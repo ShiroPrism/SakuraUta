@@ -1,0 +1,509 @@
+import { readFile, readdir, stat } from "node:fs/promises";
+import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import type { JpNlpAnalyzer } from "@okashi/jp-nlp";
+import { MecabJpNlpAnalyzer } from "@okashi/jp-nlp";
+import { parseLrcWithStats } from "@okashi/lyric-parser";
+
+export interface IndexRecord {
+  songId: string;
+  time: number;
+  base: string;
+  surface: string;
+  rawText: string;
+}
+
+export interface SongFile {
+  songId: string;
+  lrcPath: string;
+  audioPath: string;
+}
+
+interface SongState extends SongFile {
+  lrcMtimeMs: number;
+  audioMtimeMs: number;
+}
+
+export interface IndexRunSummary {
+  scannedSongs: number;
+  indexedSongs: number;
+  skippedSongs: number;
+  removedSongs: number;
+  failedSongs: number;
+}
+
+const AUDIO_EXTENSIONS = new Set([".mp3", ".flac", ".wav", ".m4a", ".ogg", ".aac", ".opus"]);
+
+function normalizePathKey(filePath: string): string {
+  return path.normalize(filePath).normalize("NFC").toLowerCase();
+}
+
+async function walkFiles(dirPath: string): Promise<string[]> {
+  const entries = await readdir(dirPath, { withFileTypes: true });
+  const files: string[] = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...(await walkFiles(fullPath)));
+      continue;
+    }
+    if (entry.isFile()) {
+      files.push(fullPath);
+    }
+  }
+
+  return files;
+}
+
+function normalizeSongId(rootDir: string, lrcPath: string): string {
+  const rel = path.relative(rootDir, lrcPath);
+  const ext = path.extname(rel);
+  return rel.slice(0, -ext.length).split(path.sep).join("/");
+}
+
+export async function scanSongFiles(rootDir: string): Promise<SongFile[]> {
+  const allFiles = await walkFiles(rootDir);
+  const audioByBasePath = new Map<string, string>();
+
+  for (const filePath of allFiles) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (!AUDIO_EXTENSIONS.has(ext)) {
+      continue;
+    }
+
+    const baseKey = normalizePathKey(filePath.slice(0, -ext.length));
+    if (!audioByBasePath.has(baseKey)) {
+      audioByBasePath.set(baseKey, filePath);
+    }
+  }
+
+  const songs: SongFile[] = [];
+  for (const filePath of allFiles) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext !== ".lrc") {
+      continue;
+    }
+
+    const baseName = filePath.slice(0, -ext.length);
+    const audioPath = audioByBasePath.get(normalizePathKey(baseName));
+
+    if (!audioPath) {
+      continue;
+    }
+
+    songs.push({
+      songId: normalizeSongId(rootDir, filePath),
+      lrcPath: filePath,
+      audioPath
+    });
+  }
+
+  songs.sort((left, right) => left.songId.localeCompare(right.songId));
+  return songs;
+}
+
+export interface Indexer {
+  rebuild(): Promise<void>;
+  index(): Promise<IndexRunSummary>;
+  upsert(records: IndexRecord[]): Promise<void>;
+}
+
+export interface SqliteIndexerOptions {
+  dbPath: string;
+  libraryDir: string;
+  analyzer?: JpNlpAnalyzer;
+  scanConcurrency?: number;
+  commitEverySongs?: number;
+}
+
+async function mapWithConcurrency<TInput, TOutput>(
+  items: TInput[],
+  concurrency: number,
+  mapper: (item: TInput, index: number) => Promise<TOutput>
+): Promise<TOutput[]> {
+  const safeConcurrency = Math.max(1, Math.floor(concurrency));
+  const results: TOutput[] = new Array(items.length);
+  let cursor = 0;
+
+  const workers = Array.from({ length: Math.min(safeConcurrency, items.length) }, async () => {
+    while (true) {
+      const index = cursor;
+      cursor += 1;
+      if (index >= items.length) {
+        return;
+      }
+
+      results[index] = await mapper(items[index], index);
+    }
+  });
+
+  await Promise.all(workers);
+  return results;
+}
+
+export class SqliteIndexer implements Indexer {
+  private readonly dbPath: string;
+  private readonly libraryDir: string;
+  private readonly analyzer: JpNlpAnalyzer;
+  private readonly scanConcurrency: number;
+  private readonly commitEverySongs: number;
+
+  constructor(options: SqliteIndexerOptions) {
+    this.dbPath = options.dbPath;
+    this.libraryDir = options.libraryDir;
+    this.analyzer = options.analyzer ?? new MecabJpNlpAnalyzer();
+    this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
+    this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
+  }
+
+  async rebuild(): Promise<void> {
+    const songs = await this.getSongStates();
+    const db = new DatabaseSync(this.dbPath);
+
+    try {
+      this.ensureSchema(db);
+      this.applyPerformancePragmas(db);
+
+      db.exec("DELETE FROM lyric_index;");
+      db.exec("DELETE FROM song_state;");
+
+      for (let i = 0; i < songs.length; i += this.commitEverySongs) {
+        const batch = songs.slice(i, i + this.commitEverySongs);
+        const preparedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) =>
+          this.prepareSongIndexData(song)
+        );
+
+        db.exec("BEGIN TRANSACTION;");
+        try {
+          for (const prepared of preparedBatch) {
+            if (!prepared.ok) {
+              console.warn(`Index failed (${prepared.song.songId}): ${prepared.errorMessage}`);
+              continue;
+            }
+
+            if (prepared.invalidLineCount > 0) {
+              console.warn(
+                `LRC warning (${prepared.song.songId}): ignored ${prepared.invalidLineCount} invalid lines`
+              );
+            }
+
+            this.upsertWithDb(db, prepared.records);
+            this.upsertSongState(db, prepared.song);
+          }
+          db.exec("COMMIT;");
+        } catch (error) {
+          db.exec("ROLLBACK;");
+          throw error;
+        }
+      }
+
+      this.optimizeFts(db);
+    } finally {
+      db.close();
+    }
+  }
+
+  async index(): Promise<IndexRunSummary> {
+    const songs = await this.getSongStates();
+    const currentState = new Map<string, SongState>();
+    for (const song of songs) {
+      currentState.set(song.songId, song);
+    }
+
+    const db = new DatabaseSync(this.dbPath);
+    try {
+      this.ensureSchema(db);
+      this.applyPerformancePragmas(db);
+
+      const previousState = this.readSongStates(db);
+      const removedSongIds = [...previousState.keys()].filter((songId) => !currentState.has(songId));
+
+      const changedSongs: SongState[] = [];
+      for (const song of songs) {
+        const prev = previousState.get(song.songId);
+        const isChanged =
+          !prev ||
+          prev.lrcMtimeMs !== song.lrcMtimeMs ||
+          prev.audioMtimeMs !== song.audioMtimeMs ||
+          prev.lrcPath !== song.lrcPath ||
+          prev.audioPath !== song.audioPath;
+
+        if (isChanged) {
+          changedSongs.push(song);
+        }
+      }
+
+      let indexedSongs = 0;
+      let failedSongs = 0;
+
+      const deleteLyricBySong = db.prepare("DELETE FROM lyric_index WHERE song_id = ?;");
+      const deleteSongState = db.prepare("DELETE FROM song_state WHERE song_id = ?;");
+
+      if (removedSongIds.length > 0) {
+        db.exec("BEGIN TRANSACTION;");
+        try {
+          for (const songId of removedSongIds) {
+            deleteLyricBySong.run(songId);
+            deleteSongState.run(songId);
+          }
+          db.exec("COMMIT;");
+        } catch (error) {
+          db.exec("ROLLBACK;");
+          throw error;
+        }
+      }
+
+      for (let i = 0; i < changedSongs.length; i += this.commitEverySongs) {
+        const batch = changedSongs.slice(i, i + this.commitEverySongs);
+        const preparedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) =>
+          this.prepareSongIndexData(song)
+        );
+
+        db.exec("BEGIN TRANSACTION;");
+        try {
+          for (const prepared of preparedBatch) {
+            deleteLyricBySong.run(prepared.song.songId);
+            if (!prepared.ok) {
+              console.warn(`Index failed (${prepared.song.songId}): ${prepared.errorMessage}`);
+              failedSongs += 1;
+              continue;
+            }
+
+            if (prepared.invalidLineCount > 0) {
+              console.warn(
+                `LRC warning (${prepared.song.songId}): ignored ${prepared.invalidLineCount} invalid lines`
+              );
+            }
+
+            this.upsertWithDb(db, prepared.records);
+            this.upsertSongState(db, prepared.song);
+            indexedSongs += 1;
+          }
+          db.exec("COMMIT;");
+        } catch (error) {
+          db.exec("ROLLBACK;");
+          throw error;
+        }
+      }
+
+      if (changedSongs.length > 0 || removedSongIds.length > 0) {
+        this.optimizeFts(db);
+      }
+
+      return {
+        scannedSongs: songs.length,
+        indexedSongs,
+        skippedSongs: songs.length - changedSongs.length,
+        removedSongs: removedSongIds.length,
+        failedSongs
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  async upsert(records: IndexRecord[]): Promise<void> {
+    if (records.length === 0) {
+      return;
+    }
+
+    const db = new DatabaseSync(this.dbPath);
+    try {
+      this.ensureSchema(db);
+      this.applyPerformancePragmas(db);
+
+      this.upsertWithDb(db, records);
+    } finally {
+      db.close();
+    }
+  }
+
+  private async getSongStates(): Promise<SongState[]> {
+    const songs = await scanSongFiles(this.libraryDir);
+    return mapWithConcurrency(songs, this.scanConcurrency, async (song) => {
+      const [lrcStat, audioStat] = await Promise.all([stat(song.lrcPath), stat(song.audioPath)]);
+      return {
+        ...song,
+        lrcMtimeMs: Math.floor(lrcStat.mtimeMs),
+        audioMtimeMs: Math.floor(audioStat.mtimeMs)
+      };
+    });
+  }
+
+  private async prepareSongIndexData(song: SongState): Promise<
+    | { ok: true; song: SongState; records: IndexRecord[]; invalidLineCount: number }
+    | { ok: false; song: SongState; errorMessage: string }
+  > {
+    try {
+      const content = await readFile(song.lrcPath, "utf8");
+      const parsed = parseLrcWithStats(content, song.songId);
+      const records = await this.buildRecords(song.songId, parsed.lines);
+      return {
+        ok: true,
+        song,
+        records,
+        invalidLineCount: parsed.invalidLineCount
+      };
+    } catch (error) {
+      return {
+        ok: false,
+        song,
+        errorMessage: (error as Error).message
+      };
+    }
+  }
+
+  private async buildRecords(
+    songId: string,
+    lines: Array<{ time: number; rawText: string }>
+  ): Promise<IndexRecord[]> {
+    const texts = lines.map((line) => line.rawText);
+    const tokenBatches = this.analyzer.analyzeBatch
+      ? await this.analyzer.analyzeBatch(texts)
+      : await Promise.all(texts.map((text) => this.analyzer.analyze(text)));
+
+    const records: IndexRecord[] = [];
+    for (let index = 0; index < lines.length; index += 1) {
+      const line = lines[index];
+      const tokens = tokenBatches[index] ?? [];
+      for (const token of tokens) {
+        records.push({
+          songId,
+          time: line.time,
+          base: token.base,
+          surface: token.surface,
+          rawText: line.rawText
+        });
+      }
+    }
+
+    return records;
+  }
+
+  private upsertWithDb(db: DatabaseSync, records: IndexRecord[]): void {
+    if (records.length === 0) {
+      return;
+    }
+
+    const insertStatement = db.prepare(`
+      INSERT INTO lyric_index (base, surface, song_id, time, raw_text)
+      VALUES (?, ?, ?, ?, ?)
+    `);
+
+    for (const record of records) {
+      insertStatement.run(
+        record.base,
+        record.surface,
+        record.songId,
+        record.time,
+        record.rawText
+      );
+    }
+  }
+
+  private readSongStates(db: DatabaseSync): Map<string, SongState> {
+    const rows = db
+      .prepare(
+        `
+          SELECT song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms
+          FROM song_state
+        `
+      )
+      .all() as Array<{
+      song_id: string;
+      lrc_path: string;
+      audio_path: string;
+      lrc_mtime_ms: number;
+      audio_mtime_ms: number;
+    }>;
+
+    const map = new Map<string, SongState>();
+    for (const row of rows) {
+      map.set(row.song_id, {
+        songId: row.song_id,
+        lrcPath: row.lrc_path,
+        audioPath: row.audio_path,
+        lrcMtimeMs: Number(row.lrc_mtime_ms),
+        audioMtimeMs: Number(row.audio_mtime_ms)
+      });
+    }
+
+    return map;
+  }
+
+  private upsertSongState(db: DatabaseSync, song: SongState): void {
+    db.prepare(
+      `
+        INSERT INTO song_state (song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?)
+        ON CONFLICT(song_id) DO UPDATE SET
+          lrc_path = excluded.lrc_path,
+          audio_path = excluded.audio_path,
+          lrc_mtime_ms = excluded.lrc_mtime_ms,
+          audio_mtime_ms = excluded.audio_mtime_ms,
+          updated_at = excluded.updated_at
+      `
+    ).run(
+      song.songId,
+      song.lrcPath,
+      song.audioPath,
+      song.lrcMtimeMs,
+      song.audioMtimeMs,
+      Date.now()
+    );
+  }
+
+  private applyPerformancePragmas(db: DatabaseSync): void {
+    db.exec("PRAGMA journal_mode = WAL;");
+    db.exec("PRAGMA synchronous = NORMAL;");
+    db.exec("PRAGMA temp_store = MEMORY;");
+  }
+
+  private optimizeFts(db: DatabaseSync): void {
+    db.prepare("INSERT INTO lyric_index(lyric_index) VALUES ('optimize');").run();
+  }
+
+  private ensureSchema(db: DatabaseSync): void {
+    db.exec(`
+      CREATE VIRTUAL TABLE IF NOT EXISTS lyric_index USING fts5(
+        base,
+        surface,
+        song_id,
+        time UNINDEXED,
+        raw_text UNINDEXED
+      );
+    `);
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS song_state (
+        song_id TEXT PRIMARY KEY,
+        lrc_path TEXT NOT NULL,
+        audio_path TEXT NOT NULL,
+        lrc_mtime_ms INTEGER NOT NULL,
+        audio_mtime_ms INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
+    `);
+  }
+}
+
+export class StubIndexer implements Indexer {
+  async rebuild(): Promise<void> {
+    return;
+  }
+
+  async index(): Promise<IndexRunSummary> {
+    return {
+      scannedSongs: 0,
+      indexedSongs: 0,
+      skippedSongs: 0,
+      removedSongs: 0,
+      failedSongs: 0
+    };
+  }
+
+  async upsert(_records: IndexRecord[]): Promise<void> {
+    return;
+  }
+}

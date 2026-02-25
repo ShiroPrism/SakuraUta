@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "baseUrl": ".",
+    "paths": {
+      "@okashi/core": ["packages/core/src/index.ts"],
+      "@okashi/jp-nlp": ["packages/jp-nlp/src/index.ts"],
+      "@okashi/lyric-parser": ["packages/lyric-parser/src/index.ts"],
+      "@okashi/indexer": ["packages/indexer/src/index.ts"],
+      "@okashi/search": ["packages/search/src/index.ts"],
+      "@okashi/cli": ["packages/cli/src/cli.ts"]
+    },
+    "strict": true,
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "outDir": "dist",
+    "types": ["node"],
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true
+  }
+}

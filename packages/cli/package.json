@@ -1,0 +1,22 @@
+{
+  "name": "@okashi/cli",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "okashi": "dist/cli.js"
+  },
+  "main": "dist/cli.js",
+  "types": "dist/cli.d.ts",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "tsx src/cli.ts",
+    "test": "node -e \"console.log('No tests yet: @okashi/cli')\""
+  },
+  "dependencies": {
+    "@okashi/indexer": "workspace:*",
+    "@okashi/jp-nlp": "workspace:*",
+    "@okashi/search": "workspace:*"
+  }
+}

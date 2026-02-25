@@ -1,0 +1,10 @@
+{
+  "name": "@okashi/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"console.log('Desktop app will be added in P3')\"",
+    "build": "node -e \"console.log('Desktop build is not initialized yet')\""
+  }
+}

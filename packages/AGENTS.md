@@ -1,0 +1,120 @@
+# AGENTS.md (for `packages/`)
+
+本文件用于给后续 AI/Coding Agent 说明：`okashi` 项目在 **P2（索引系统工程化）** 阶段已完成的实现范围、关键约束、调用方式与注意事项。
+
+---
+
+## 1) 目录职责（P2 相关）
+
+- `cli/`
+  - CLI 入口与命令编排（`search` / `rebuild` / `index`）
+  - 负责从环境变量解析路径与性能参数
+- `search/`
+  - SQLite FTS 查询服务
+  - 多候选词并集查询、结果去重（按 `song_id + time + raw_text`）
+- `jp-nlp/`
+  - NLP 抽象与 MeCab 封装（可用时优先）
+  - fallback 分词（无 MeCab 时）
+  - 日语动词变形扩展（包含一段/五段及 `する`/`来る` 特例）
+- `indexer/`
+  - 扫描库文件（LRC + 音频配对）
+  - 索引构建/增量更新（SQLite FTS5）
+  - 索引状态维护（`song_state`）
+- `lyric-parser/`
+  - LRC 行解析与统计（含非法行计数）
+- `core/`
+  - 统一数据模型（`LyricLine`, `TokenIndex`）
+
+---
+
+## 2) P2 已完成能力（基于当前聊天记录）
+
+### 2.1 索引工程化
+
+- 增量索引：`index` 命令按 `mtime` 仅更新变更歌曲。
+- 删除同步：源文件删除后会清理对应索引记录。
+- 全量重建：`rebuild` 清空并重建全部索引。
+- 性能优化：
+  - 并发扫描/预处理
+  - 分批事务提交阈值
+  - SQLite PRAGMA 优化（WAL / NORMAL / MEMORY）
+  - FTS optimize
+
+### 2.2 搜索行为
+
+- 查询词通过 NLP 分析 + 词形扩展后做 FTS 并集匹配。
+- 处理日英混写（如 `食べるhappy`）可命中 `食べる`。
+- 处理原形/变形（如 `重ねる` 与 `重ねて`）结果对齐。
+- `@okashi/search` 默认不再固定截断 20 条结果（仅在显式传 `limit` 时限制）。
+- desktop backend（`apps/desktop/src/main-dev.ts`）会将搜索结果按歌曲聚合：
+  - 同一首歌仅返回一次
+  - 歌曲下通过 `hits[]` 返回命中歌词与时间轴
+
+### 2.3 稳定性修复
+
+- 文件匹配已做大小写不敏感与 Unicode 归一化，减少漏收录。
+- fallback 规则已避免部分短 n-gram 造成的误召回（例如 `重ねる` 命中无关词）。
+- 名词句内搜索增强：fallback 索引包含单汉字 token（如 `心`）。
+
+### 2.4 测试
+
+- `jp-nlp/test/expandJapaneseVerbForms.test.ts` 已存在并覆盖核心词形扩展回归。
+
+---
+
+## 3) 常用命令
+
+在仓库根目录执行：
+
+```bash
+pnpm install
+pnpm typecheck
+pnpm test
+```
+
+CLI：
+
+```bash
+pnpm dev:cli -- rebuild
+pnpm dev:cli -- index
+pnpm dev:cli -- search 食べる
+```
+
+---
+
+## 4) 环境变量
+
+- `OKASHI_LIBRARY_DIR`：音乐库根目录（如 `F:\Music\jp`）
+- `OKASHI_DB_PATH`：SQLite 数据库路径
+- `OKASHI_SCAN_CONCURRENCY`：扫描/预处理并发（默认 `4`）
+- `OKASHI_COMMIT_EVERY_SONGS`：分批提交阈值（默认 `100`）
+
+示例（PowerShell）：
+
+```powershell
+$env:OKASHI_LIBRARY_DIR = 'F:\Music\jp'
+$env:OKASHI_SCAN_CONCURRENCY = '6'
+$env:OKASHI_COMMIT_EVERY_SONGS = '60'
+```
+
+---
+
+## 5) 约束与协作规则
+
+1. 核心逻辑必须保持 Node 可独立运行（不要把 UI 逻辑耦合进 `packages/*`）。
+2. 优先修根因，不做表面补丁。
+3. 修改分词/词形/索引策略后，需提醒执行一次 `rebuild`。
+4. 大库优先使用 `index` 而不是频繁 `rebuild`。
+5. 搜索排序与召回的改动需附带回归测试（至少在 `jp-nlp` 侧补测试）。
+
+---
+
+## 6) 后续建议（P2+）
+
+- 增加搜索相关端到端测试（`cli` 层）覆盖真实词例：
+  - `重ねる` / `重ねて`
+  - `似合う` / `似合ってる`
+  - `食べる` / `食べるhappy`
+  - `心` / 句内命中
+- 为查询扩展增加可配置阈值（例如最短长度、是否启用某些扩展）。
+- 增加索引性能统计输出（扫描/解析/写库耗时分段）。

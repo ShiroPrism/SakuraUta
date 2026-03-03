@@ -26,11 +26,14 @@ function toFtsOrTerms(terms: string[]): string {
 
 export class SqliteSearchService implements SearchService {
   private readonly dbPath: string;
-  private readonly limit: number;
+  private readonly limit?: number;
 
   constructor(options: SqliteSearchServiceOptions) {
     this.dbPath = options.dbPath;
-    this.limit = options.limit ?? 20;
+    this.limit =
+      typeof options.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0
+        ? Math.floor(options.limit)
+        : undefined;
   }
 
   async search(baseForm: string): Promise<SearchHit[]> {
@@ -51,7 +54,8 @@ export class SqliteSearchService implements SearchService {
     try {
       db = new DatabaseSync(this.dbPath);
       const statement = db.prepare(
-        `
+        this.limit
+          ? `
           SELECT song_id, time, raw_text, MIN(rank) AS best_rank
           FROM lyric_index
           WHERE lyric_index MATCH ?
@@ -59,10 +63,17 @@ export class SqliteSearchService implements SearchService {
           ORDER BY best_rank
           LIMIT ?
         `
+          : `
+          SELECT song_id, time, raw_text, MIN(rank) AS best_rank
+          FROM lyric_index
+          WHERE lyric_index MATCH ?
+          GROUP BY song_id, time, raw_text
+          ORDER BY best_rank
+        `
       );
 
       const query = toFtsOrTerms(normalizedTerms);
-      const rows = statement.all(query, this.limit) as Array<{
+      const rows = (this.limit ? statement.all(query, this.limit) : statement.all(query)) as Array<{
         song_id: string;
         time: number;
         raw_text: string;

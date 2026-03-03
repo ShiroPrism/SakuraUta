@@ -4,7 +4,7 @@
 
 ## Monorepo structure
 
-- `apps/desktop`: Electron shell (planned)
+- `apps/desktop`: Electron shell (implemented in P3)
 - `packages/core`: shared domain model and common types
 - `packages/jp-nlp`: Japanese NLP abstraction
 - `packages/lyric-parser`: LRC parser
@@ -19,6 +19,17 @@
 3. Put matched `.lrc` + audio files under `data/library`
 4. Run `pnpm dev:cli -- rebuild`
 5. Run `pnpm dev:cli -- search 食べる`
+
+Desktop (P3):
+
+- `pnpm dev:desktop`
+- `pnpm dev:desktop:browser`
+
+Current desktop search behavior:
+
+- `/api/search` returns grouped contract: one song per item
+- each song item contains `hits[]` lines for that song
+- search result count is no longer hard-capped at 20 by default
 
 For large libraries, use incremental indexing after the first rebuild:
 

@@ -389,6 +389,13 @@ function tokenizeFallback(text: string): Token[] {
 
     if (/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(chunk)) {
       const chars = [...chunk];
+
+      for (const char of chars) {
+        if (/^[\p{Script=Han}]$/u.test(char)) {
+          terms.add(char);
+        }
+      }
+
       const maxLen = Math.min(6, chars.length);
       for (let len = 2; len <= maxLen; len += 1) {
         for (let start = 0; start + len <= chars.length; start += 1) {

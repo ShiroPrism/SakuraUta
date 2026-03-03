@@ -3,8 +3,36 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "main": "dist/main.js",
   "scripts": {
-    "dev": "node -e \"console.log('Desktop app will be added in P3')\"",
-    "build": "node -e \"console.log('Desktop build is not initialized yet')\""
+    "dev": "concurrently -k \"pnpm run dev:vite\" \"pnpm run dev:electron\"",
+    "dev:electron": "pnpm run build:ts && pnpm exec wait-on http://localhost:5173 && pnpm exec electron . --dev",
+    "dev:server": "pnpm run build:ts && node dist/main-dev.js",
+    "dev:browser": "vite --config vite.config.ts --port 5173 --open",
+    "dev:vite": "vite --config vite.config.ts --port 5173",
+    "build": "pnpm run build:ts && pnpm run build:vite",
+    "build:ts": "tsc",
+    "build:vite": "vite build --config vite.config.ts"
+  },
+  "devDependencies": {
+    "@okashi/core": "workspace:*",
+    "@okashi/indexer": "workspace:*",
+    "@okashi/jp-nlp": "workspace:*",
+    "@okashi/lyric-parser": "workspace:*",
+    "@okashi/search": "workspace:*",
+    "@tailwindcss/vite": "^4.0.0",
+    "@vitejs/plugin-vue": "^5.0.4",
+    "concurrently": "^8.2.2",
+    "electron": "^34.3.0",
+    "electron-builder": "^25.0.5",
+    "tsx": "^4.20.5",
+    "tailwindcss": "^4.0.0",
+    "typescript": "^5.9.2",
+    "vite": "^5.0.11",
+    "vue": "^3.4.21",
+    "wait-on": "^7.2.0"
+  },
+  "dependencies": {
+    "vue": "^3.4.21"
   }
 }

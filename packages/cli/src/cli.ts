@@ -56,18 +56,18 @@ async function handleSearch(word: string): Promise<void> {
   for (const variant of expandJapaneseVerbForms(word)) {
     candidates.add(variant);
   }
-  for (const token of analyzed) {
-    if (token.base.trim()) {
-      candidates.add(token.base.trim());
-      for (const variant of expandJapaneseVerbForms(token.base.trim())) {
-        candidates.add(variant);
-      }
+
+  const primary = analyzed[0];
+  if (primary?.base?.trim()) {
+    candidates.add(primary.base.trim());
+    for (const variant of expandJapaneseVerbForms(primary.base.trim())) {
+      candidates.add(variant);
     }
-    if (token.surface.trim()) {
-      candidates.add(token.surface.trim());
-      for (const variant of expandJapaneseVerbForms(token.surface.trim())) {
-        candidates.add(variant);
-      }
+  }
+  if (primary?.surface?.trim()) {
+    candidates.add(primary.surface.trim());
+    for (const variant of expandJapaneseVerbForms(primary.surface.trim())) {
+      candidates.add(variant);
     }
   }
 
@@ -78,8 +78,33 @@ async function handleSearch(word: string): Promise<void> {
     return;
   }
 
+  const groupedBySong = new Map<string, Array<{ time: number; rawText?: string }>>();
   for (const hit of hits) {
-    console.log(`${hit.songId} @ ${hit.time.toFixed(2)}`);
+    const rows = groupedBySong.get(hit.songId) ?? [];
+    rows.push({ time: hit.time, rawText: hit.rawText });
+    groupedBySong.set(hit.songId, rows);
+  }
+
+  const songs = [...groupedBySong.entries()].sort(([left], [right]) => left.localeCompare(right));
+
+  for (const [songId, rows] of songs) {
+    console.log(songId);
+    const uniqueRows = new Map<string, { time: number; rawText?: string }>();
+    for (const row of rows) {
+      const key = `${row.time.toFixed(3)}|${row.rawText ?? ""}`;
+      if (!uniqueRows.has(key)) {
+        uniqueRows.set(key, row);
+      }
+    }
+
+    const sortedRows = [...uniqueRows.values()].sort((left, right) => left.time - right.time);
+    for (const row of sortedRows) {
+      if (row.rawText && row.rawText.trim().length > 0) {
+        console.log(`  [${row.time.toFixed(2)}] ${row.rawText}`);
+      } else {
+        console.log(`  [${row.time.toFixed(2)}]`);
+      }
+    }
   }
 }
 

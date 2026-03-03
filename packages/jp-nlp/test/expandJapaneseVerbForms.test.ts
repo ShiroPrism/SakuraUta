@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { expandJapaneseVerbForms } from "../src/index.js";
+import { expandJapaneseVerbForms, SimpleJpNlpAnalyzer } from "../src/index.js";
 
 function setOf(term: string): Set<string> {
   return new Set(expandJapaneseVerbForms(term));
@@ -68,4 +68,13 @@ test("dictionary and te-form produce aligned candidate unions for ichidan", () =
   assert.ok(a.has("重ねる") && b.has("重ねる"));
   assert.ok(a.has("重ねて") && b.has("重ねて"));
   assert.ok(a.has("重ねられる") && b.has("重ねられる"));
+});
+
+test("fallback analyzer extracts single kanji nouns from mixed sentence", async () => {
+  const analyzer = new SimpleJpNlpAnalyzer();
+  const tokens = await analyzer.analyze("幼い心を明日に運ぶのさ");
+  const surfaces = new Set(tokens.map((token) => token.surface));
+
+  assert.ok(surfaces.has("心"));
+  assert.ok(surfaces.has("幼い心を明日に運ぶのさ"));
 });

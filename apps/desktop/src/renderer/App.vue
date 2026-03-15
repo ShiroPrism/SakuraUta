@@ -1,16 +1,57 @@
 <template>
   <div
-    class="min-h-screen bg-[radial-gradient(circle_at_10%_20%,#6d7cf7_0%,#0f1a2f_45%,#060b18_100%)] p-7"
+    class="relative isolate h-screen overflow-hidden p-7"
   >
-    <div class="grid h-[calc(100vh-56px)] grid-cols-[0.46fr_0.54fr] gap-6 max-[1200px]:grid-cols-1 max-[1200px]:grid-rows-[52vh_1fr]">
+    <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
+      <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
+      <div class="absolute inset-0 bg-[rgba(5,10,24,0.38)]"></div>
+    </div>
+
+    <div
+      v-if="isRebuilding"
+      class="absolute inset-0 z-50 grid place-items-center bg-[rgba(4,10,22,0.62)] backdrop-blur-sm"
+    >
+      <div class="rounded-xl border border-white/20 bg-[rgba(16,26,48,0.84)] px-8 py-6 text-center text-white">
+        <p class="text-lg font-semibold">索引重建中...</p>
+        <p class="mt-2 text-sm text-[rgba(220,231,255,0.8)]">{{ rebuildStatus.message || '正在执行 rebuild，期间已禁用搜索操作' }}</p>
+        <p class="mt-1 text-xs text-[rgba(220,231,255,0.8)]">
+          {{ rebuildStatus.processedSongs }} / {{ rebuildStatus.totalSongs || '?' }}
+          <span v-if="rebuildStatus.failedSongs > 0">（失败 {{ rebuildStatus.failedSongs }}）</span>
+        </p>
+        <p v-if="rebuildStatus.currentSongId" class="mt-1 max-w-[560px] truncate text-xs text-[rgba(220,231,255,0.75)]">
+          当前：{{ rebuildStatus.currentSongId }}
+        </p>
+      </div>
+    </div>
+
+    <div class="relative z-10 grid h-[calc(100vh-56px)] grid-cols-[0.46fr_0.54fr] gap-6 max-[1200px]:grid-cols-1 max-[1200px]:grid-rows-[52vh_1fr]">
       <section
-        class="min-h-0 rounded-[18px] border border-white/20 bg-white/13 p-[22px] backdrop-blur-[14px]"
+        class="flex min-h-0 flex-col rounded-[18px] border border-white/20 bg-white/13 p-[22px] backdrop-blur-[14px]"
       >
       <div class="mb-[18px] text-white">
-        <h1 class="mb-2.5 text-[40px] leading-none font-bold">🎧 okashi</h1>
+        <div class="mb-2.5 flex items-start justify-between gap-3">
+          <h1 class="text-[40px] leading-none font-bold">🎧 okashi</h1>
+          <div class="flex gap-2 text-sm">
+            <button
+              class="cursor-pointer rounded-full border px-3 py-1"
+              :class="activePanel === 'search' ? 'border-white bg-white/20 text-white' : 'border-white/40 bg-transparent text-white/75'"
+              @click="activePanel = 'search'"
+            >
+              搜索
+            </button>
+            <button
+              class="cursor-pointer rounded-full border px-3 py-1"
+              :class="activePanel === 'settings' ? 'border-white bg-white/20 text-white' : 'border-white/40 bg-transparent text-white/75'"
+              @click="activePanel = 'settings'"
+            >
+              设置
+            </button>
+          </div>
+        </div>
         <p class="leading-[1.4]">让单词在音乐中被再次听见</p>
       </div>
 
+      <template v-if="activePanel === 'search'">
       <div class="mb-[14px] flex gap-[10px]">
         <input
           v-model="searchQuery"
@@ -18,14 +59,63 @@
           class="flex-1 rounded-[10px] border-none bg-white/95 px-4 py-[13px] text-base outline-none focus:shadow-[0_0_0_3px_rgba(148,163,255,0.45)]"
           placeholder="输入日语单词... (例如：食べる, 重ねる)"
           @keyup.enter="handleSearch"
+          :disabled="isSearchLocked"
         />
         <button
           class="min-w-[88px] cursor-pointer rounded-[10px] border-none bg-white px-[18px] py-3 text-lg font-semibold transition duration-200 ease-out hover:-translate-y-px hover:shadow-[0_6px_20px_rgba(20,25,54,0.28)] disabled:cursor-not-allowed disabled:opacity-60"
           @click="handleSearch"
-          :disabled="isSearching"
+          :disabled="isSearching || isSearchLocked"
         >
           {{ isSearching ? '搜索中...' : '搜索' }}
         </button>
+      </div>
+
+      <div v-if="searchHistory.length > 0" class="mb-3 rounded-[10px] bg-white/65 px-3 py-2">
+        <div class="mb-1 flex items-center justify-between text-xs text-[#5a6586]">
+          <span>搜索历史</span>
+          <button class="cursor-pointer text-[#516ad8]" @click="clearSearchHistory">清空</button>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button
+            v-for="(item, index) in searchHistory"
+            :key="`${item}-${index}`"
+            class="cursor-pointer rounded-full border border-[#d7deef] bg-white px-3 py-1 text-xs text-[#45506f]"
+            @click="runSearchFromHistory(item)"
+            :disabled="isSearchLocked"
+          >
+            {{ item }}
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="isSearchLocked"
+        class="mb-3 rounded-[10px] border border-[rgba(255,210,114,0.4)] bg-[rgba(255,199,72,0.16)] px-3 py-[10px] text-[#ffe8bd]"
+      >
+        正在重建索引，暂不可搜索。
+      </div>
+
+      <div v-if="queryInfo" class="mb-3 rounded-[10px] bg-[#edf2ff] px-3 py-2 text-sm text-[#3f4b6d]">
+        <div class="flex flex-wrap items-center gap-3">
+          <span>原形：{{ queryInfo.displayBase }}</span>
+          <span v-if="queryInfo.primaryToken?.reading">读音：{{ queryInfo.primaryToken.reading }}</span>
+          <span v-if="queryInfo.primaryToken?.pos">词性：{{ queryInfo.primaryToken.pos }}</span>
+          <span v-if="queryInfo.verb" class="rounded-full bg-white px-2 py-1 text-xs font-semibold text-[#4459be]">
+            {{ queryInfo.verb.verbType }}（{{ queryInfo.verb.verbClass }}）
+          </span>
+          <span v-if="queryInfo.verb" class="rounded-full bg-white px-2 py-1 text-xs text-[#5a6586]">
+            {{ queryInfo.verb.conjugationForm }}
+          </span>
+        </div>
+        <p v-if="shouldShowEnglishGloss" class="mt-1 text-xs leading-5 text-[#4a5576]">
+          英文释义：
+          <span v-if="queryGlossLoading">加载中...</span>
+          <span v-else-if="queryEnglishGlosses.length > 0">{{ queryEnglishGlosses.join(' / ') }}</span>
+          <span v-else>暂无</span>
+        </p>
+        <p v-if="queryInfo.verb" class="mt-1 text-xs leading-5 text-[#4a5576]">
+          变形规律：{{ queryInfo.verb.conjugationRule }}
+        </p>
       </div>
 
       <div
@@ -35,7 +125,7 @@
         {{ error }}
       </div>
 
-      <div class="min-h-0 h-[calc(100%-146px)] rounded-[14px] bg-[rgba(245,248,255,0.96)] p-3 overflow-y-auto">
+      <div class="min-h-0 flex-1 rounded-[14px] bg-[rgba(245,248,255,0.96)] p-3 overflow-y-auto">
         <div v-if="isSearching" class="px-[14px] py-6 text-center text-[#515b77]">正在搜索...</div>
 
         <div v-else-if="results.length === 0 && hasSearched" class="px-[14px] py-6 text-center text-[#515b77]">
@@ -63,11 +153,85 @@
                 <div class="mb-[2px] flex items-baseline gap-2">
                   <span class="text-xs text-[#999]">@ {{ formatTime(hit.time) }}</span>
                 </div>
-                <p class="text-sm leading-[1.4] text-[#666]">{{ hit.rawText }}</p>
+                <p class="text-sm leading-[1.4] text-[#666]">{{ hit.rawText ?? '' }}</p>
               </button>
             </div>
           </li>
         </ul>
+      </div>
+      </template>
+
+      <div v-else class="min-h-0 flex-1 rounded-[14px] bg-[rgba(245,248,255,0.96)] p-4 overflow-y-auto">
+        <div class="space-y-5 text-[#334061]">
+          <div>
+            <h3 class="text-base font-semibold">音乐库绝对路径</h3>
+            <p class="mt-1 text-xs text-[#5d6886]">该目录必须包含 `.lrc` 歌词文件。每次更新路径都会触发一次 rebuild。</p>
+            <div class="mt-2 flex gap-2">
+              <input
+                v-model="settingsLibraryPath"
+                class="flex-1 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
+                placeholder="例如：F:\\Music\\jp"
+                :disabled="isRebuilding"
+              />
+              <button
+                class="cursor-pointer rounded-[10px] border border-[#b9c5e6] bg-white px-3 py-2 text-sm font-semibold text-[#3f4c73] disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="isRebuilding"
+                @click="browseLibraryPath"
+              >
+                浏览...
+              </button>
+              <button
+                class="cursor-pointer rounded-[10px] bg-[#4f68d5] px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
+                :disabled="isRebuilding"
+                @click="applyLibraryPath"
+              >
+                保存并重建
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-base font-semibold">搜索历史最大条数</h3>
+            <div class="mt-2 flex items-center gap-3">
+              <input
+                v-model.number="searchHistoryLimit"
+                type="number"
+                min="1"
+                max="100"
+                class="w-28 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
+              />
+              <button
+                class="cursor-pointer rounded-[10px] bg-[#4f68d5] px-3 py-2 text-sm font-semibold text-white"
+                @click="applySearchHistoryLimit"
+              >
+                应用
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-base font-semibold">界面背景</h3>
+            <div class="mt-2 grid gap-3">
+              <label class="flex items-center gap-2 text-sm">
+                <span class="w-24 text-[#5d6886]">背景来源</span>
+                <select v-model="backgroundMode" class="rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none">
+                  <option value="album-cover">读取专辑封面（默认）</option>
+                  <option value="gradient">默认渐变</option>
+                </select>
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <span class="w-24 text-[#5d6886]">背景模糊</span>
+                <input v-model.number="backgroundBlur" type="range" min="0" max="40" step="1" class="w-56 accent-sky-400" />
+                <span class="text-xs text-[#5d6886]">{{ backgroundBlur }}px</span>
+              </label>
+              <label class="flex items-center gap-2 text-sm">
+                <span class="w-24 text-[#5d6886]">歌词注音</span>
+                <input v-model="furiganaEnabled" type="checkbox" class="h-4 w-4 accent-sky-500" />
+                <span class="text-xs text-[#5d6886]">显示日语注音（ふりがな）</span>
+              </label>
+            </div>
+          </div>
+        </div>
       </div>
       </section>
 
@@ -111,7 +275,8 @@
             "
             @click="onLyricLineClick(line.time)"
           >
-            <span class="block">{{ line.rawText }}</span>
+            <span v-if="furiganaEnabled" class="block furigana-line" v-html="line.rubyText || line.rawText"></span>
+            <span v-else class="block">{{ line.rawText }}</span>
           </div>
         </div>
         </div>
@@ -184,12 +349,20 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
 
 interface SearchHit {
   songId: string;
   time: number;
   rawText?: string;
+  tokens: Array<{
+    surface: string;
+    base: string;
+    reading?: string;
+    pos?: string;
+    matched: boolean;
+    glosses?: string[];
+  }>;
 }
 
 interface GroupedSearchResult {
@@ -197,17 +370,55 @@ interface GroupedSearchResult {
   hits: SearchHit[];
 }
 
+interface QueryTokenMeta {
+  surface: string;
+  base: string;
+  pos: string;
+  reading?: string;
+}
+
+type VerbType = '五段动词' | '一段动词' | 'サ变动词' | 'カ变动词';
+type VerbClass = '一类动词' | '二类动词' | '三类动词';
+
+interface VerbLearningInfo {
+  surface: string;
+  base: string;
+  reading?: string;
+  verbType: VerbType;
+  verbClass: VerbClass;
+  isInflected: boolean;
+  conjugationForm: string;
+  conjugationRule: string;
+}
+
+interface SearchQueryMeta {
+  word: string;
+  candidates: string[];
+  tokens: QueryTokenMeta[];
+  verb: VerbLearningInfo | null;
+}
+
+interface SearchApiResponse {
+  results: GroupedSearchResult[];
+  query?: SearchQueryMeta;
+}
+
 interface SongLine {
   time: number;
   rawText: string;
+  rubyText?: string;
 }
+
+type BackgroundMode = 'album-cover' | 'gradient';
 
 const searchQuery = ref('');
 const results = ref<GroupedSearchResult[]>([]);
 const songLines = ref<SongLine[]>([]);
 const isSearching = ref(false);
+const isRebuilding = ref(false);
 const hasSearched = ref(false);
 const error = ref('');
+const activePanel = ref<'search' | 'settings'>('search');
 const audioPlayer = ref<HTMLAudioElement | null>(null);
 const lyricsContainer = ref<HTMLDivElement | null>(null);
 const lyricLineRefs = ref<Array<HTMLElement | null>>([]);
@@ -221,11 +432,69 @@ const scrollFocusLyricIndex = ref(-1);
 const currentQueueIndex = ref(-1);
 const currentPlayingHit = ref<SearchHit | null>(null);
 const volume = ref(0.85);
+const searchHistory = ref<string[]>([]);
+const searchHistoryLimit = ref(10);
+const queryMeta = ref<SearchQueryMeta | null>(null);
+const queryEnglishGlosses = ref<string[]>([]);
+const queryGlossLoading = ref(false);
+const activeDictPreview = ref<{ hitKey: string; term: string; glosses: string[] } | null>(null);
+const dictGlossCache = ref<Record<string, string[]>>({});
+const settingsLibraryPath = ref('');
+const rebuildStatus = ref<{
+  totalSongs: number;
+  processedSongs: number;
+  failedSongs: number;
+  currentSongId: string;
+  message: string;
+  completed: boolean;
+  startedAt: number;
+  finishedAt: number;
+}>({
+  totalSongs: 0,
+  processedSongs: 0,
+  failedSongs: 0,
+  currentSongId: '',
+  message: '',
+  completed: true,
+  startedAt: 0,
+  finishedAt: 0
+});
+const backgroundMode = ref<BackgroundMode>('album-cover');
+const backgroundBlur = ref(18);
+const furiganaEnabled = ref(true);
 let hideLyricScrollTimelineTimer: number | null = null;
 let isAutoScrollingLyrics = false;
 let autoLyricScrollResetTimer: number | null = null;
 let manualLyricScrollIntentTimer: number | null = null;
 let hasManualLyricScrollIntent = false;
+let rebuildPollTimer: number | null = null;
+const SEARCH_HISTORY_KEY = 'okashi:search-history';
+const SETTINGS_KEY = 'okashi:desktop-settings';
+const DEFAULT_BACKGROUND = 'radial-gradient(circle at 10% 20%, #6d7cf7 0%, #0f1a2f 45%, #060b18 100%)';
+
+const isSearchLocked = computed(() => isRebuilding.value);
+
+const backgroundImage = ref(DEFAULT_BACKGROUND);
+
+const refreshBackgroundImage = () => {
+  if (backgroundMode.value === 'album-cover' && playingSongId.value) {
+    backgroundImage.value = `url("http://localhost:3001/api/cover-file?songId=${encodeURIComponent(playingSongId.value)}")`;
+    return;
+  }
+  backgroundImage.value = DEFAULT_BACKGROUND;
+};
+
+const backgroundLayerKey = computed(() => `${backgroundMode.value}:${playingSongId.value || 'none'}`);
+
+const backgroundLayerStyle = computed(() => {
+  return {
+    backgroundImage: backgroundImage.value,
+    backgroundSize: 'cover',
+    backgroundPosition: 'center',
+    filter: `blur(${backgroundBlur.value}px)`,
+    transform: 'scale(1.08)'
+  };
+});
 
 const nowPlayingArtist = computed(() => {
   if (!playingSongId.value) {
@@ -278,6 +547,71 @@ const playbackQueue = computed<SearchHit[]>(() =>
   results.value.flatMap((song) => song.hits.map((hit) => ({ ...hit, songId: song.songId })))
 );
 
+const queryInfo = computed(() => {
+  if (!queryMeta.value) {
+    return null;
+  }
+
+  const primaryToken = queryMeta.value.tokens[0] ?? null;
+  return {
+    primaryToken,
+    displayBase: queryMeta.value.verb?.base ?? primaryToken?.base ?? queryMeta.value.word,
+    verb: queryMeta.value.verb
+  };
+});
+
+const KATAKANA_ONLY_PATTERN = /^[\u30A1-\u30FA\u30FD\u30FE\u30FC\u30FF\u3000\s・]+$/;
+
+const isKatakanaOnly = (text: string) => {
+  const trimmed = text.trim();
+  return trimmed.length > 0 && KATAKANA_ONLY_PATTERN.test(trimmed);
+};
+
+const shouldShowEnglishGloss = computed(() => {
+  if (!queryMeta.value) {
+    return false;
+  }
+  return isKatakanaOnly(queryMeta.value.word);
+});
+
+const loadQueryEnglishGlosses = async (term: string) => {
+  const normalizedTerm = term.trim();
+  if (!normalizedTerm) {
+    queryEnglishGlosses.value = [];
+    return;
+  }
+
+  const cached = dictGlossCache.value[normalizedTerm];
+  if (cached) {
+    queryEnglishGlosses.value = cached;
+    return;
+  }
+
+  queryGlossLoading.value = true;
+  try {
+    const response = await fetch(`http://localhost:3001/api/dict?term=${encodeURIComponent(normalizedTerm)}`);
+    if (!response.ok) {
+      queryEnglishGlosses.value = [];
+      return;
+    }
+
+    const payload = (await response.json()) as { glosses?: string[] };
+    const glosses = Array.isArray(payload.glosses)
+      ? payload.glosses.filter((item) => typeof item === 'string' && item.trim().length > 0)
+      : [];
+
+    dictGlossCache.value = {
+      ...dictGlossCache.value,
+      [normalizedTerm]: glosses
+    };
+    queryEnglishGlosses.value = glosses;
+  } catch {
+    queryEnglishGlosses.value = [];
+  } finally {
+    queryGlossLoading.value = false;
+  }
+};
+
 const canPlayPrevious = computed(() => currentQueueIndex.value > 0);
 
 const canPlayNext = computed(() => {
@@ -287,6 +621,55 @@ const canPlayNext = computed(() => {
 
 const findQueueIndex = (target: SearchHit) =>
   playbackQueue.value.findIndex((item) => item.songId === target.songId && item.time === target.time);
+
+const buildHitKey = (songId: string, time: number) => `${songId}|${time}`;
+
+const resolveTokenTerm = (token: SearchHit['tokens'][number]) => token.base?.trim() || token.surface?.trim();
+
+const onTokenHover = async (hitKey: string, token: SearchHit['tokens'][number]) => {
+  const term = resolveTokenTerm(token);
+  if (!term) {
+    return;
+  }
+
+  if (token.glosses && token.glosses.length > 0) {
+    activeDictPreview.value = { hitKey, term, glosses: token.glosses };
+    return;
+  }
+
+  const cached = dictGlossCache.value[term];
+  if (cached && cached.length > 0) {
+    activeDictPreview.value = { hitKey, term, glosses: cached };
+    return;
+  }
+
+  activeDictPreview.value = { hitKey, term, glosses: [] };
+  try {
+    const response = await fetch(`http://localhost:3001/api/dict?term=${encodeURIComponent(term)}`);
+    if (!response.ok) {
+      return;
+    }
+
+    const payload = (await response.json()) as { term?: string; glosses?: string[] };
+    const glosses = Array.isArray(payload.glosses) ? payload.glosses.filter((item) => typeof item === 'string' && item.trim().length > 0) : [];
+    dictGlossCache.value = {
+      ...dictGlossCache.value,
+      [term]: glosses
+    };
+
+    if (activeDictPreview.value?.hitKey === hitKey && activeDictPreview.value.term === term) {
+      activeDictPreview.value = { hitKey, term, glosses };
+    }
+  } catch {
+    // ignore dict lookup failure
+  }
+};
+
+const onTokenLeave = (hitKey: string) => {
+  if (activeDictPreview.value?.hitKey === hitKey) {
+    activeDictPreview.value = null;
+  }
+};
 
 const scrollLyricLineToCenter = (targetIndex: number) => {
   if (targetIndex < 0) {
@@ -326,8 +709,8 @@ watch(activeLyricIndex, async (nextIndex) => {
   scrollLyricLineToCenter(nextIndex);
 });
 
-const setLyricLineRef = (element: Element | null, index: number) => {
-  lyricLineRefs.value[index] = element as HTMLElement | null;
+const setLyricLineRef = (element: Element | ComponentPublicInstance | null, index: number) => {
+  lyricLineRefs.value[index] = element instanceof HTMLElement ? element : null;
 };
 
 const formatTime = (seconds: number): string => {
@@ -347,7 +730,201 @@ const fetchSongLines = async (songId: string) => {
   lyricLineRefs.value = [];
 };
 
+const persistSearchHistory = (items: string[]) => {
+  try {
+    localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(items));
+  } catch {
+    // ignore storage write failure
+  }
+};
+
+const persistUiSettings = () => {
+  try {
+    localStorage.setItem(
+      SETTINGS_KEY,
+      JSON.stringify({
+        searchHistoryLimit: searchHistoryLimit.value,
+        backgroundMode: backgroundMode.value,
+        backgroundBlur: backgroundBlur.value,
+        furiganaEnabled: furiganaEnabled.value,
+        libraryPath: settingsLibraryPath.value
+      })
+    );
+  } catch {
+    // ignore storage write failure
+  }
+};
+
+const clampSearchHistoryLimit = (value: number): number => {
+  if (!Number.isFinite(value)) {
+    return 10;
+  }
+  return Math.min(100, Math.max(1, Math.floor(value)));
+};
+
+const trimSearchHistoryToLimit = () => {
+  const next = searchHistory.value.slice(0, searchHistoryLimit.value);
+  searchHistory.value = next;
+  persistSearchHistory(next);
+};
+
+const pushSearchHistory = (word: string) => {
+  const normalized = word.trim();
+  if (!normalized) {
+    return;
+  }
+  const next = [normalized, ...searchHistory.value.filter((item) => item !== normalized)].slice(0, searchHistoryLimit.value);
+  searchHistory.value = next;
+  persistSearchHistory(next);
+};
+
+const clearSearchHistory = () => {
+  searchHistory.value = [];
+  persistSearchHistory([]);
+};
+
+const runSearchFromHistory = async (word: string) => {
+  if (isSearchLocked.value) {
+    return;
+  }
+  searchQuery.value = word;
+  await handleSearch();
+};
+
+const applySearchHistoryLimit = () => {
+  searchHistoryLimit.value = clampSearchHistoryLimit(searchHistoryLimit.value);
+  trimSearchHistoryToLimit();
+  persistUiSettings();
+};
+
+const applyLibraryPath = async () => {
+  if (isRebuilding.value) {
+    return;
+  }
+
+  const pathValue = settingsLibraryPath.value.trim();
+  if (!pathValue) {
+    error.value = '请先填写音乐库绝对路径';
+    return;
+  }
+
+  isRebuilding.value = true;
+  error.value = '';
+  try {
+    const response = await fetch('http://localhost:3001/api/settings/library', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ libraryDir: pathValue })
+    });
+
+    const payload = (await response.json()) as { error?: string; libraryDir?: string };
+    if (!response.ok) {
+      throw new Error(payload.error || '更新路径失败');
+    }
+
+    settingsLibraryPath.value = payload.libraryDir ?? pathValue;
+    persistUiSettings();
+  } catch (updateError) {
+    error.value = `更新失败: ${updateError instanceof Error ? updateError.message : '未知错误'}`;
+  } finally {
+    await loadBackendSettings();
+    if (!isRebuilding.value) {
+      stopRebuildPolling();
+    }
+  }
+};
+
+const browseLibraryPath = async () => {
+  if (isRebuilding.value) {
+    return;
+  }
+
+  if (!window.okashi?.pickLibraryDirectory) {
+    error.value = '当前模式不支持系统目录选择，请在桌面应用中使用该功能';
+    return;
+  }
+
+  try {
+    const selectedPath = await window.okashi.pickLibraryDirectory();
+    if (selectedPath) {
+      settingsLibraryPath.value = selectedPath;
+      persistUiSettings();
+    }
+  } catch (pickError) {
+    error.value = `打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`;
+  }
+};
+
+const loadBackendSettings = async () => {
+  try {
+    const response = await fetch('http://localhost:3001/api/settings');
+    if (!response.ok) {
+      return;
+    }
+
+    const payload = (await response.json()) as {
+      libraryDir?: string;
+      rebuildInProgress?: boolean;
+      rebuildProgress?: {
+        totalSongs?: number;
+        processedSongs?: number;
+        failedSongs?: number;
+        currentSongId?: string;
+        message?: string;
+        completed?: boolean;
+        startedAt?: number;
+        finishedAt?: number;
+      };
+    };
+    if (typeof payload.libraryDir === 'string' && payload.libraryDir.trim()) {
+      settingsLibraryPath.value = payload.libraryDir;
+    }
+    isRebuilding.value = Boolean(payload.rebuildInProgress);
+
+    if (payload.rebuildProgress) {
+      rebuildStatus.value = {
+        totalSongs: Number(payload.rebuildProgress.totalSongs ?? 0),
+        processedSongs: Number(payload.rebuildProgress.processedSongs ?? 0),
+        failedSongs: Number(payload.rebuildProgress.failedSongs ?? 0),
+        currentSongId: String(payload.rebuildProgress.currentSongId ?? ''),
+        message: String(payload.rebuildProgress.message ?? ''),
+        completed: Boolean(payload.rebuildProgress.completed ?? false),
+        startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
+        finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
+      };
+    }
+  } catch {
+    // ignore backend settings read failure
+  }
+};
+
+const stopRebuildPolling = () => {
+  if (rebuildPollTimer !== null) {
+    window.clearInterval(rebuildPollTimer);
+    rebuildPollTimer = null;
+  }
+};
+
+const startRebuildPolling = () => {
+  if (rebuildPollTimer !== null) {
+    return;
+  }
+
+  rebuildPollTimer = window.setInterval(async () => {
+    await loadBackendSettings();
+    if (!isRebuilding.value) {
+      stopRebuildPolling();
+    }
+  }, 1200);
+};
+
 const handleSearch = async () => {
+  if (isSearchLocked.value) {
+    return;
+  }
+
   if (!searchQuery.value.trim()) {
     return;
   }
@@ -357,25 +934,40 @@ const handleSearch = async () => {
   hasSearched.value = true;
 
   try {
-    let data: GroupedSearchResult[];
+    let payload: SearchApiResponse | GroupedSearchResult[];
 
     if (window.okashi?.search) {
-      data = await window.okashi.search(searchQuery.value);
+      payload = await window.okashi.search(searchQuery.value);
     } else {
       const response = await fetch(`http://localhost:3001/api/search?word=${encodeURIComponent(searchQuery.value)}`);
       if (!response.ok) {
         throw new Error('搜索请求失败');
       }
-      data = await response.json();
+      payload = await response.json();
     }
 
-    results.value = data;
+    const normalized = Array.isArray(payload) ? { results: payload, query: undefined } : payload;
+    results.value = normalized.results ?? [];
+    queryMeta.value = normalized.query ?? null;
+    queryEnglishGlosses.value = [];
+    queryGlossLoading.value = false;
+
+    if (normalized.query && isKatakanaOnly(normalized.query.word)) {
+      const term =
+        normalized.query.verb?.base ?? normalized.query.tokens[0]?.base ?? normalized.query.word;
+      await loadQueryEnglishGlosses(term);
+    }
+
+    pushSearchHistory(searchQuery.value);
     if (currentPlayingHit.value) {
       currentQueueIndex.value = findQueueIndex(currentPlayingHit.value);
     }
   } catch (searchError) {
     error.value = `搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`;
     results.value = [];
+    queryMeta.value = null;
+    queryEnglishGlosses.value = [];
+    queryGlossLoading.value = false;
   } finally {
     isSearching.value = false;
   }
@@ -605,8 +1197,87 @@ const handleLoadedMetadata = () => {
   duration.value = audioPlayer.value.duration ?? 0;
   audioPlayer.value.volume = volume.value;
 };
+
+onMounted(() => {
+  try {
+    const rawSettings = localStorage.getItem(SETTINGS_KEY);
+    if (rawSettings) {
+      const parsed = JSON.parse(rawSettings) as {
+        searchHistoryLimit?: number;
+        backgroundMode?: BackgroundMode;
+        backgroundBlur?: number;
+        furiganaEnabled?: boolean;
+        libraryPath?: string;
+      };
+
+      searchHistoryLimit.value = clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
+      backgroundMode.value = parsed.backgroundMode === 'gradient' ? 'gradient' : 'album-cover';
+      backgroundBlur.value = Math.min(40, Math.max(0, Number(parsed.backgroundBlur ?? 18)));
+      furiganaEnabled.value = parsed.furiganaEnabled !== false;
+      if (typeof parsed.libraryPath === 'string' && parsed.libraryPath.trim()) {
+        settingsLibraryPath.value = parsed.libraryPath.trim();
+      }
+    }
+  } catch {
+    // ignore malformed ui settings
+  }
+
+  try {
+    const raw = localStorage.getItem(SEARCH_HISTORY_KEY);
+    if (!raw) {
+      loadBackendSettings();
+      return;
+    }
+
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) {
+      loadBackendSettings();
+      return;
+    }
+
+    searchHistory.value = parsed
+      .map((item) => (typeof item === 'string' ? item.trim() : ''))
+      .filter((item) => item.length > 0)
+      .slice(0, searchHistoryLimit.value);
+  } catch {
+    searchHistory.value = [];
+  } finally {
+    loadBackendSettings();
+  }
+});
+
+watch(isRebuilding, (next) => {
+  if (next) {
+    startRebuildPolling();
+    return;
+  }
+  stopRebuildPolling();
+});
+
+watch([backgroundMode, backgroundBlur, furiganaEnabled], () => {
+  persistUiSettings();
+});
+
+watch([backgroundMode, playingSongId], () => {
+  refreshBackgroundImage();
+}, { immediate: true });
 </script>
 
 <style>
 @import "tailwindcss";
+
+body {
+  margin: 0;
+  overflow: hidden;
+}
+
+.furigana-line ruby {
+  ruby-position: over;
+}
+
+.furigana-line rt {
+  font-size: 0.45em;
+  color: rgba(214, 224, 252, 0.7);
+  user-select: none;
+}
 </style>

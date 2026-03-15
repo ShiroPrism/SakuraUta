@@ -13,7 +13,8 @@
   - SQLite FTS 查询服务
   - 多候选词并集查询、结果去重（按 `song_id + time + raw_text`）
 - `jp-nlp/`
-  - NLP 抽象与 MeCab 封装（可用时优先）
+  - NLP 抽象与 Kuromoji 封装（搜索主链路默认）
+  - MeCab 封装保留为兼容实现
   - fallback 分词（无 MeCab 时）
   - 日语动词变形扩展（包含一段/五段及 `する`/`来る` 特例）
 - `indexer/`
@@ -42,7 +43,7 @@
 
 ### 2.2 搜索行为
 
-- 查询词通过 NLP 分析 + 词形扩展后做 FTS 并集匹配。
+- 查询词通过 Kuromoji 分析 + 词形扩展后做 `lyric_tokens`（`base_form/surface`）并集匹配。
 - 处理日英混写（如 `食べるhappy`）可命中 `食べる`。
 - 处理原形/变形（如 `重ねる` 与 `重ねて`）结果对齐。
 - `@okashi/search` 默认不再固定截断 20 条结果（仅在显式传 `limit` 时限制）。
@@ -59,6 +60,12 @@
 ### 2.4 测试
 
 - `jp-nlp/test/expandJapaneseVerbForms.test.ts` 已存在并覆盖核心词形扩展回归。
+
+### 2.5 当前索引表（已升级）
+
+- `song_lyrics`：行级歌词（`id`, `song_id`, `timestamp`, `original_text`）
+- `lyric_tokens`：词素索引（`lyric_id`, `token_index`, `surface`, `reading`, `base_form`, `pos`）
+- `song_state`：增量索引状态追踪
 
 ---
 

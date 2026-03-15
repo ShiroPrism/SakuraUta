@@ -61,6 +61,14 @@ Array<{
     songId: string;
     time: number;
     rawText?: string;
+    tokens: Array<{
+      surface: string;
+      base: string;
+      reading?: string;
+      pos?: string;
+      matched: boolean;
+      glosses?: string[];
+    }>;
   }>;
 }>
 ```

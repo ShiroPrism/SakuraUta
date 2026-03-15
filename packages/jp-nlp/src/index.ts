@@ -1,4 +1,7 @@
 import { spawnSync } from "node:child_process";
+import path from "node:path";
+import { access } from "node:fs/promises";
+import kuromoji from "kuromoji";
 
 export interface Token {
   surface: string;
@@ -539,6 +542,126 @@ export class MecabJpNlpAnalyzer implements JpNlpAnalyzer {
 
     const batches = parseMecabBatchOutput(output, texts.length);
     return batches.map((tokens, index) => (tokens.length > 0 ? tokens : tokenizeFallback(texts[index])));
+  }
+}
+
+function mapKuromojiToken(token: kuromoji.IpadicFeatures): Token {
+  const surface = token.surface_form || "";
+  const base = token.basic_form && token.basic_form !== "*" ? token.basic_form : surface;
+  const pos = [token.pos, token.pos_detail_1].filter((part) => Boolean(part && part !== "*")).join("-") || "unknown";
+  const reading = token.reading && token.reading !== "*" ? token.reading : undefined;
+
+  return {
+    surface,
+    base,
+    pos,
+    reading
+  };
+}
+
+async function resolveKuromojiDictPath(explicitPath?: string): Promise<string | null> {
+  const candidates = [
+    explicitPath,
+    process.env.KUROMOJI_DICT_PATH,
+    path.join(process.cwd(), "node_modules", "kuromoji", "dict"),
+    path.join(process.cwd(), "apps", "desktop", "node_modules", "kuromoji", "dict")
+  ].filter((candidate): candidate is string => Boolean(candidate && candidate.trim()));
+
+  for (const candidate of candidates) {
+    try {
+      await access(candidate);
+      return candidate;
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+}
+
+export interface KuromojiJpNlpAnalyzerOptions {
+  dictPath?: string;
+}
+
+export class KuromojiJpNlpAnalyzer implements JpNlpAnalyzer {
+  private tokenizerPromise: Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> | null = null;
+  private readonly dictPath?: string;
+
+  constructor(options?: KuromojiJpNlpAnalyzerOptions) {
+    this.dictPath = options?.dictPath;
+  }
+
+  private async getTokenizer(): Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> {
+    if (!this.tokenizerPromise) {
+      this.tokenizerPromise = (async () => {
+        const dictPath = await resolveKuromojiDictPath(this.dictPath);
+        if (!dictPath) {
+          return null;
+        }
+
+        return await new Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null>((resolve) => {
+          kuromoji.builder({ dicPath: dictPath }).build((error: Error | null, tokenizer?: kuromoji.Tokenizer<kuromoji.IpadicFeatures>) => {
+            if (error || !tokenizer) {
+              resolve(null);
+              return;
+            }
+            resolve(tokenizer);
+          });
+        });
+      })();
+    }
+
+    return this.tokenizerPromise;
+  }
+
+  async analyze(text: string): Promise<Token[]> {
+    const cleaned = text.trim();
+    if (!cleaned) {
+      return [];
+    }
+
+    const tokenizer = await this.getTokenizer();
+    if (!tokenizer) {
+      return tokenizeFallback(text);
+    }
+
+    try {
+      const tokens = tokenizer
+        .tokenize(text)
+        .map((token: kuromoji.IpadicFeatures) => mapKuromojiToken(token))
+        .filter((token: Token) => token.surface.trim().length > 0);
+      return tokens.length > 0 ? tokens : tokenizeFallback(text);
+    } catch {
+      return tokenizeFallback(text);
+    }
+  }
+
+  async analyzeBatch(texts: string[]): Promise<Token[][]> {
+    if (texts.length === 0) {
+      return [];
+    }
+
+    const tokenizer = await this.getTokenizer();
+    if (!tokenizer) {
+      return texts.map((text) => tokenizeFallback(text));
+    }
+
+    return texts.map((text) => {
+      const cleaned = text.trim();
+      if (!cleaned) {
+        return [];
+      }
+
+      try {
+        const tokens = tokenizer
+          .tokenize(text)
+          .map((token: kuromoji.IpadicFeatures) => mapKuromojiToken(token))
+          .filter((token: Token) => token.surface.trim().length > 0);
+        return tokens.length > 0 ? tokens : tokenizeFallback(text);
+      } catch {
+        return tokenizeFallback(text);
+      }
+    });
   }
 }
 

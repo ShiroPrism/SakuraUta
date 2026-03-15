@@ -10,4 +10,6 @@ export interface TokenIndex {
   surface: string;
   base: string;
   pos: string;
+  reading?: string;
+  matched?: boolean;
 }

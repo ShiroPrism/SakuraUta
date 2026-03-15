@@ -7,10 +7,14 @@ import { parseLrcWithStats } from "@okashi/lyric-parser";
 
 export interface IndexRecord {
   songId: string;
+  lineIndex: number;
   time: number;
   base: string;
   surface: string;
   rawText: string;
+  tokenIndex?: number;
+  reading?: string;
+  pos?: string;
 }
 
 export interface SongFile {
@@ -115,6 +119,14 @@ export interface SqliteIndexerOptions {
   analyzer?: JpNlpAnalyzer;
   scanConcurrency?: number;
   commitEverySongs?: number;
+  onRebuildProgress?: (progress: {
+    totalSongs: number;
+    processedSongs: number;
+    failedSongs: number;
+    currentSongId?: string;
+    message?: string;
+    completed: boolean;
+  }) => void;
 }
 
 async function mapWithConcurrency<TInput, TOutput>(
@@ -148,6 +160,7 @@ export class SqliteIndexer implements Indexer {
   private readonly analyzer: JpNlpAnalyzer;
   private readonly scanConcurrency: number;
   private readonly commitEverySongs: number;
+  private readonly onRebuildProgress?: SqliteIndexerOptions['onRebuildProgress'];
 
   constructor(options: SqliteIndexerOptions) {
     this.dbPath = options.dbPath;
@@ -155,17 +168,32 @@ export class SqliteIndexer implements Indexer {
     this.analyzer = options.analyzer ?? new MecabJpNlpAnalyzer();
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
+    this.onRebuildProgress = options.onRebuildProgress;
   }
 
   async rebuild(): Promise<void> {
     const songs = await this.getSongStates();
+    const totalSongs = songs.length;
+    let processedSongs = 0;
+    let failedSongs = 0;
+
+    this.onRebuildProgress?.({
+      totalSongs,
+      processedSongs,
+      failedSongs,
+      completed: false,
+      message: '开始重建索引'
+    });
+
     const db = new DatabaseSync(this.dbPath);
+    let rebuildCompleted = false;
 
     try {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
-      db.exec("DELETE FROM lyric_index;");
+      db.exec("DELETE FROM lyric_tokens;");
+      db.exec("DELETE FROM song_lyrics;");
       db.exec("DELETE FROM song_state;");
 
       for (let i = 0; i < songs.length; i += this.commitEverySongs) {
@@ -179,6 +207,16 @@ export class SqliteIndexer implements Indexer {
           for (const prepared of preparedBatch) {
             if (!prepared.ok) {
               console.warn(`Index failed (${prepared.song.songId}): ${prepared.errorMessage}`);
+              processedSongs += 1;
+              failedSongs += 1;
+              this.onRebuildProgress?.({
+                totalSongs,
+                processedSongs,
+                failedSongs,
+                currentSongId: prepared.song.songId,
+                completed: false,
+                message: `索引失败：${prepared.song.songId}`
+              });
               continue;
             }
 
@@ -190,6 +228,15 @@ export class SqliteIndexer implements Indexer {
 
             this.upsertWithDb(db, prepared.records);
             this.upsertSongState(db, prepared.song);
+            processedSongs += 1;
+            this.onRebuildProgress?.({
+              totalSongs,
+              processedSongs,
+              failedSongs,
+              currentSongId: prepared.song.songId,
+              completed: false,
+              message: `已处理：${prepared.song.songId}`
+            });
           }
           db.exec("COMMIT;");
         } catch (error) {
@@ -198,8 +245,16 @@ export class SqliteIndexer implements Indexer {
         }
       }
 
-      this.optimizeFts(db);
+      rebuildCompleted = true;
+
     } finally {
+      this.onRebuildProgress?.({
+        totalSongs,
+        processedSongs,
+        failedSongs,
+        completed: rebuildCompleted,
+        message: rebuildCompleted ? '重建完成' : '重建中断'
+      });
       db.close();
     }
   }
@@ -237,14 +292,21 @@ export class SqliteIndexer implements Indexer {
       let indexedSongs = 0;
       let failedSongs = 0;
 
-      const deleteLyricBySong = db.prepare("DELETE FROM lyric_index WHERE song_id = ?;");
+      const deleteSongLyrics = db.prepare("DELETE FROM song_lyrics WHERE song_id = ?;");
+      const deleteLyricTokens = db.prepare(`
+        DELETE FROM lyric_tokens
+        WHERE lyric_id IN (
+          SELECT id FROM song_lyrics WHERE song_id = ?
+        );
+      `);
       const deleteSongState = db.prepare("DELETE FROM song_state WHERE song_id = ?;");
 
       if (removedSongIds.length > 0) {
         db.exec("BEGIN TRANSACTION;");
         try {
           for (const songId of removedSongIds) {
-            deleteLyricBySong.run(songId);
+            deleteLyricTokens.run(songId);
+            deleteSongLyrics.run(songId);
             deleteSongState.run(songId);
           }
           db.exec("COMMIT;");
@@ -263,7 +325,8 @@ export class SqliteIndexer implements Indexer {
         db.exec("BEGIN TRANSACTION;");
         try {
           for (const prepared of preparedBatch) {
-            deleteLyricBySong.run(prepared.song.songId);
+            deleteLyricTokens.run(prepared.song.songId);
+            deleteSongLyrics.run(prepared.song.songId);
             if (!prepared.ok) {
               console.warn(`Index failed (${prepared.song.songId}): ${prepared.errorMessage}`);
               failedSongs += 1;
@@ -285,10 +348,6 @@ export class SqliteIndexer implements Indexer {
           db.exec("ROLLBACK;");
           throw error;
         }
-      }
-
-      if (changedSongs.length > 0 || removedSongIds.length > 0) {
-        this.optimizeFts(db);
       }
 
       return {
@@ -367,13 +426,18 @@ export class SqliteIndexer implements Indexer {
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       const tokens = tokenBatches[index] ?? [];
-      for (const token of tokens) {
+      for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
+        const token = tokens[tokenIndex];
         records.push({
           songId,
+          lineIndex: index,
           time: line.time,
+          tokenIndex,
           base: token.base,
           surface: token.surface,
-          rawText: line.rawText
+          rawText: line.rawText,
+          reading: token.reading,
+          pos: token.pos
         });
       }
     }
@@ -386,19 +450,43 @@ export class SqliteIndexer implements Indexer {
       return;
     }
 
-    const insertStatement = db.prepare(`
-      INSERT INTO lyric_index (base, surface, song_id, time, raw_text)
-      VALUES (?, ?, ?, ?, ?)
+    const lineMap = new Map<string, IndexRecord[]>();
+    for (const record of records) {
+      const key = `${record.songId}|${record.lineIndex}|${record.time}|${record.rawText}`;
+      const lines = lineMap.get(key) ?? [];
+      lines.push(record);
+      lineMap.set(key, lines);
+    }
+
+    const insertLine = db.prepare(`
+      INSERT INTO song_lyrics (song_id, timestamp, original_text)
+      VALUES (?, ?, ?)
     `);
 
-    for (const record of records) {
-      insertStatement.run(
-        record.base,
-        record.surface,
-        record.songId,
-        record.time,
-        record.rawText
+    const insertToken = db.prepare(`
+      INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+
+    for (const [key, tokenRecords] of lineMap) {
+      const first = tokenRecords[0];
+      const lineResult = insertLine.run(first.songId, first.time, first.rawText);
+      const lyricId = Number(lineResult.lastInsertRowid);
+
+      const sortedTokens = [...tokenRecords].sort(
+        (left, right) => (left.tokenIndex ?? 0) - (right.tokenIndex ?? 0)
       );
+
+      sortedTokens.forEach((tokenRecord, index) => {
+        insertToken.run(
+          lyricId,
+          index,
+          tokenRecord.surface,
+          tokenRecord.reading ?? null,
+          tokenRecord.base,
+          tokenRecord.pos ?? null
+        );
+      });
     }
   }
 
@@ -460,19 +548,47 @@ export class SqliteIndexer implements Indexer {
     db.exec("PRAGMA temp_store = MEMORY;");
   }
 
-  private optimizeFts(db: DatabaseSync): void {
-    db.prepare("INSERT INTO lyric_index(lyric_index) VALUES ('optimize');").run();
-  }
-
   private ensureSchema(db: DatabaseSync): void {
     db.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS lyric_index USING fts5(
-        base,
-        surface,
-        song_id,
-        time UNINDEXED,
-        raw_text UNINDEXED
+      CREATE TABLE IF NOT EXISTS song_lyrics (
+        id INTEGER PRIMARY KEY,
+        song_id TEXT NOT NULL,
+        timestamp REAL NOT NULL,
+        original_text TEXT NOT NULL
       );
+    `);
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS lyric_tokens (
+        lyric_id INTEGER NOT NULL,
+        token_index INTEGER NOT NULL,
+        surface TEXT NOT NULL,
+        reading TEXT,
+        base_form TEXT NOT NULL,
+        pos TEXT,
+        PRIMARY KEY (lyric_id, token_index),
+        FOREIGN KEY (lyric_id) REFERENCES song_lyrics(id) ON DELETE CASCADE
+      );
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_song_lyrics_song_id_time
+      ON song_lyrics(song_id, timestamp);
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_lyric_tokens_base_form
+      ON lyric_tokens(base_form);
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_lyric_tokens_surface
+      ON lyric_tokens(surface);
+    `);
+
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_lyric_tokens_lyric_id
+      ON lyric_tokens(lyric_id);
     `);
 
     db.exec(`

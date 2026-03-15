@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, Menu } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, type OpenDialogOptions } from 'electron';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -129,6 +129,23 @@ ipcMain.handle('get-app-info', () => {
     version: app.getVersion(),
     isDev
   };
+});
+
+ipcMain.handle('pick-library-directory', async () => {
+  const targetWindow = BrowserWindow.getFocusedWindow() ?? mainWindow ?? undefined;
+  const dialogOptions: OpenDialogOptions = {
+    title: '选择音乐库文件夹',
+    properties: ['openDirectory']
+  };
+  const result = targetWindow
+    ? await dialog.showOpenDialog(targetWindow, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return null;
+  }
+
+  return result.filePaths[0] ?? null;
 });
 
 function createMenu(): void {

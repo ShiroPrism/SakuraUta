@@ -35,6 +35,17 @@ For large libraries, use incremental indexing after the first rebuild:
 
 - `pnpm dev:cli -- index`
 
+JSON → SQLite (JMdict):
+
+- `pnpm convert:jmdict:db`
+- default output: `data/jmdict-eng-3.6.2.db`
+- optional args: `pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json --output data/jmdict-eng-3.6.2.db --table jmdict`
+
+Search/index migration note:
+
+- Search schema has been destructively upgraded to `song_lyrics` + `lyric_tokens`
+- After upgrading code, run `pnpm dev:cli -- rebuild` once before searching
+
 Default paths:
 
 - Library root: `data/library`

@@ -9,6 +9,7 @@
     "dev:cli": "pnpm --filter @okashi/cli start",
     "dev:desktop": "pnpm --filter @okashi/desktop dev",
     "dev:desktop:browser": "concurrently \"pnpm --filter @okashi/desktop dev:server\" \"pnpm --filter @okashi/desktop dev:vite\"",
+    "convert:jmdict:db": "node scripts/json-to-sqlite.mjs",
     "typecheck": "pnpm -r --filter ./packages/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"
   },

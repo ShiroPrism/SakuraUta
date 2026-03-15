@@ -1,7 +1,7 @@
 import path from "node:path";
 import { access, mkdir } from "node:fs/promises";
 import { SqliteIndexer } from "@okashi/indexer";
-import { MecabJpNlpAnalyzer, expandJapaneseVerbForms } from "@okashi/jp-nlp";
+import { KuromojiJpNlpAnalyzer, expandJapaneseVerbForms } from "@okashi/jp-nlp";
 import { SqliteSearchService } from "@okashi/search";
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
@@ -47,7 +47,7 @@ function printUsage(): void {
 }
 
 async function handleSearch(word: string): Promise<void> {
-  const analyzer = new MecabJpNlpAnalyzer();
+  const analyzer = new KuromojiJpNlpAnalyzer();
   const { dbPath } = await getWorkspacePaths();
   const searchService = new SqliteSearchService({ dbPath });
 
@@ -81,7 +81,17 @@ async function handleSearch(word: string): Promise<void> {
   const groupedBySong = new Map<string, Array<{ time: number; rawText?: string }>>();
   for (const hit of hits) {
     const rows = groupedBySong.get(hit.songId) ?? [];
-    rows.push({ time: hit.time, rawText: hit.rawText });
+    const tokenSummary = hit.tokens
+      .filter((token) => token.matched)
+      .map((token) => {
+        const gloss = token.glosses?.[0];
+        return gloss ? `${token.surface}[${gloss}]` : token.surface;
+      })
+      .join(", ");
+    rows.push({
+      time: hit.time,
+      rawText: tokenSummary.length > 0 ? `${hit.rawText ?? ""}  <${tokenSummary}>` : hit.rawText
+    });
     groupedBySong.set(hit.songId, rows);
   }
 
@@ -109,7 +119,7 @@ async function handleSearch(word: string): Promise<void> {
 }
 
 async function handleRebuild(): Promise<void> {
-  const analyzer = new MecabJpNlpAnalyzer();
+  const analyzer = new KuromojiJpNlpAnalyzer();
   const { dbPath, libraryDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
   const indexer = new SqliteIndexer({
@@ -117,7 +127,10 @@ async function handleRebuild(): Promise<void> {
     libraryDir,
     analyzer,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
-    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100"),
+    onRebuildProgress: (progress) => {
+      console.log(`[okashi-progress] ${JSON.stringify(progress)}`);
+    }
   });
 
   await indexer.rebuild();
@@ -125,7 +138,7 @@ async function handleRebuild(): Promise<void> {
 }
 
 async function handleIndex(): Promise<void> {
-  const analyzer = new MecabJpNlpAnalyzer();
+  const analyzer = new KuromojiJpNlpAnalyzer();
   const { dbPath, libraryDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
   const indexer = new SqliteIndexer({

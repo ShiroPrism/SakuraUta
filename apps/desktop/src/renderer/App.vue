@@ -100,21 +100,12 @@
           <span>原形：{{ queryInfo.displayBase }}</span>
           <span v-if="queryInfo.primaryToken?.reading">读音：{{ queryInfo.primaryToken.reading }}</span>
           <span v-if="queryInfo.primaryToken?.pos">词性：{{ queryInfo.primaryToken.pos }}</span>
-          <span v-if="queryInfo.verb" class="rounded-full bg-white px-2 py-1 text-xs font-semibold text-[#4459be]">
-            {{ queryInfo.verb.verbType }}（{{ queryInfo.verb.verbClass }}）
-          </span>
-          <span v-if="queryInfo.verb" class="rounded-full bg-white px-2 py-1 text-xs text-[#5a6586]">
-            {{ queryInfo.verb.conjugationForm }}
-          </span>
         </div>
         <p v-if="shouldShowEnglishGloss" class="mt-1 text-xs leading-5 text-[#4a5576]">
           英文释义：
           <span v-if="queryGlossLoading">加载中...</span>
           <span v-else-if="queryEnglishGlosses.length > 0">{{ queryEnglishGlosses.join(' / ') }}</span>
           <span v-else>暂无</span>
-        </p>
-        <p v-if="queryInfo.verb" class="mt-1 text-xs leading-5 text-[#4a5576]">
-          变形规律：{{ queryInfo.verb.conjugationRule }}
         </p>
       </div>
 
@@ -377,25 +368,10 @@ interface QueryTokenMeta {
   reading?: string;
 }
 
-type VerbType = '五段动词' | '一段动词' | 'サ变动词' | 'カ变动词';
-type VerbClass = '一类动词' | '二类动词' | '三类动词';
-
-interface VerbLearningInfo {
-  surface: string;
-  base: string;
-  reading?: string;
-  verbType: VerbType;
-  verbClass: VerbClass;
-  isInflected: boolean;
-  conjugationForm: string;
-  conjugationRule: string;
-}
-
 interface SearchQueryMeta {
   word: string;
   candidates: string[];
   tokens: QueryTokenMeta[];
-  verb: VerbLearningInfo | null;
 }
 
 interface SearchApiResponse {
@@ -555,8 +531,7 @@ const queryInfo = computed(() => {
   const primaryToken = queryMeta.value.tokens[0] ?? null;
   return {
     primaryToken,
-    displayBase: queryMeta.value.verb?.base ?? primaryToken?.base ?? queryMeta.value.word,
-    verb: queryMeta.value.verb
+    displayBase: primaryToken?.base ?? queryMeta.value.word
   };
 });
 
@@ -953,8 +928,7 @@ const handleSearch = async () => {
     queryGlossLoading.value = false;
 
     if (normalized.query && isKatakanaOnly(normalized.query.word)) {
-      const term =
-        normalized.query.verb?.base ?? normalized.query.tokens[0]?.base ?? normalized.query.word;
+      const term = normalized.query.tokens[0]?.base ?? normalized.query.word;
       await loadQueryEnglishGlosses(term);
     }
 

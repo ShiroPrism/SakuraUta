@@ -40,248 +40,12 @@ interface QueryTokenMeta {
   reading?: string;
 }
 
-type VerbType = '五段动词' | '一段动词' | 'サ变动词' | 'カ变动词';
-type VerbClass = '一类动词' | '二类动词' | '三类动词';
-
-interface VerbLearningInfo {
-  surface: string;
-  base: string;
-  reading?: string;
-  verbType: VerbType;
-  verbClass: VerbClass;
-  isInflected: boolean;
-  conjugationForm: string;
-  conjugationRule: string;
-}
-
 interface SearchApiResponse {
   results: GroupedSearchResult[];
   query: {
     word: string;
     candidates: string[];
     tokens: QueryTokenMeta[];
-    verb: VerbLearningInfo | null;
-  };
-}
-
-const ICHIDAN_PRE_RU_CHARS = new Set([
-  'い',
-  'き',
-  'ぎ',
-  'し',
-  'じ',
-  'ち',
-  'ぢ',
-  'に',
-  'ひ',
-  'び',
-  'ぴ',
-  'み',
-  'り',
-  'え',
-  'け',
-  'げ',
-  'せ',
-  'ぜ',
-  'て',
-  'で',
-  'ね',
-  'へ',
-  'べ',
-  'ぺ',
-  'め',
-  'れ'
-]);
-
-function isLikelyIchidan(word: string): boolean {
-  if (!word.endsWith('る')) {
-    return false;
-  }
-
-  const chars = [...word];
-  if (chars.length < 2) {
-    return false;
-  }
-
-  const pre = chars[chars.length - 2];
-  return ICHIDAN_PRE_RU_CHARS.has(pre);
-}
-
-function resolveVerbType(base: string): VerbType | null {
-  if (base === 'する') {
-    return 'サ变动词';
-  }
-  if (base === '来る' || base === 'くる') {
-    return 'カ变动词';
-  }
-  if (base.endsWith('る') && isLikelyIchidan(base)) {
-    return '一段动词';
-  }
-  if (/[うくぐすつぬぶむる]$/.test(base)) {
-    return '五段动词';
-  }
-  return null;
-}
-
-function resolveVerbClass(verbType: VerbType): VerbClass {
-  if (verbType === '一段动词') {
-    return '二类动词';
-  }
-  if (verbType === '五段动词') {
-    return '一类动词';
-  }
-  return '三类动词';
-}
-
-function detectConjugationForm(surface: string, base: string): { form: string; isInflected: boolean } {
-  if (!surface || !base) {
-    return { form: '基本型', isInflected: false };
-  }
-
-  if (surface === base) {
-    return { form: '基本型', isInflected: false };
-  }
-
-  if (surface.endsWith('させられる')) {
-    return { form: '使役被动型', isInflected: true };
-  }
-  if (surface.endsWith('させる') || surface.endsWith('せる')) {
-    return { form: '使役型', isInflected: true };
-  }
-  if (surface.endsWith('られる') || surface.endsWith('れる')) {
-    return { form: '可能/被动型', isInflected: true };
-  }
-  if (surface.endsWith('ない')) {
-    return { form: 'ない型（否定）', isInflected: true };
-  }
-  if (surface.endsWith('ます')) {
-    return { form: 'ます型（敬体）', isInflected: true };
-  }
-  if (surface.endsWith('れば') || surface.endsWith('ば')) {
-    return { form: 'ば型（假定）', isInflected: true };
-  }
-  if (surface.endsWith('よう') || surface.endsWith('おう')) {
-    return { form: '意志型', isInflected: true };
-  }
-  if (surface.endsWith('て') || surface.endsWith('で')) {
-    return { form: 'て型', isInflected: true };
-  }
-  if (surface.endsWith('た') || surface.endsWith('だ')) {
-    return { form: 'た型', isInflected: true };
-  }
-
-  return { form: '未识别形', isInflected: false };
-}
-
-function resolveConjugationRule(verbType: VerbType, form: string): string {
-  if (verbType === '五段动词') {
-    if (form === 'て型') {
-      return '五段动词て形：う/つ/る→って，む/ぶ/ぬ→んで，く/ぐ→いて/いで，す→して。';
-    }
-    if (form === 'た型') {
-      return '五段动词た形：对应て形把て→た、で→だ。';
-    }
-    return '五段动词（一类）：词尾在う段，常见规则为う段→い段+ます、あ段+ない、え段+ば。';
-  }
-
-  if (verbType === '一段动词') {
-    if (form === 'て型') {
-      return '一段动词て形：去る + て。';
-    }
-    if (form === 'た型') {
-      return '一段动词た形：去る + た。';
-    }
-    return '一段动词（二类）：词尾多为る，变形常用去る后接ます/ない/て/た。';
-  }
-
-  if (verbType === 'サ变动词') {
-    return 'サ变动词（三类）：する→して/した/しない/します/しよう。';
-  }
-
-  return 'カ变动词（三类）：来る（くる）→来て/来た/来ない/来ます/来よう。';
-}
-
-function inferCanonicalVerbBase(surface: string, tokenBase?: string): string | null {
-  const normalizedSurface = surface.trim();
-  if (!normalizedSurface) {
-    return null;
-  }
-
-  const candidates = new Set<string>();
-  candidates.add(normalizedSurface);
-
-  if (tokenBase?.trim()) {
-    candidates.add(tokenBase.trim());
-  }
-
-  for (const variant of expandJapaneseVerbForms(normalizedSurface)) {
-    candidates.add(variant);
-  }
-
-  type ScoredCandidate = { base: string; score: number };
-  const scored: ScoredCandidate[] = [];
-  for (const candidate of candidates) {
-    const verbType = resolveVerbType(candidate);
-    if (!verbType) {
-      continue;
-    }
-
-    let score = 0;
-    if (candidate === normalizedSurface) {
-      score += 1;
-    }
-
-    const relation = detectConjugationForm(normalizedSurface, candidate);
-    if (relation.isInflected) {
-      score += 4;
-    }
-
-    if (tokenBase?.trim() && candidate === tokenBase.trim()) {
-      score += 2;
-    }
-
-    if (verbType === 'サ变动词' || verbType === 'カ变动词') {
-      score += 1;
-    }
-
-    scored.push({ base: candidate, score });
-  }
-
-  if (scored.length === 0) {
-    return null;
-  }
-
-  scored.sort((left, right) => right.score - left.score || left.base.length - right.base.length);
-  return scored[0].base;
-}
-
-function buildVerbLearningInfo(word: string, tokens: QueryTokenMeta[]): VerbLearningInfo | null {
-  const verbToken = tokens.find((token) => token.pos.includes('動詞'));
-  const surface = (verbToken?.surface ?? word).trim();
-  const resolvedBase = inferCanonicalVerbBase(surface, verbToken?.base);
-  if (!resolvedBase) {
-    return null;
-  }
-
-  const verbType = resolveVerbType(resolvedBase);
-  if (!verbType) {
-    return null;
-  }
-
-  const conjugation = detectConjugationForm(surface, resolvedBase);
-  if (!conjugation.isInflected) {
-    return null;
-  }
-
-  return {
-    surface,
-    base: resolvedBase,
-    reading: verbToken?.reading,
-    verbType,
-    verbClass: resolveVerbClass(verbType),
-    isInflected: conjugation.isInflected,
-    conjugationForm: conjugation.form,
-    conjugationRule: resolveConjugationRule(verbType, conjugation.form)
   };
 }
 
@@ -803,8 +567,7 @@ async function handleSearch(word: string): Promise<SearchApiResponse> {
       query: {
         word,
         candidates: [],
-        tokens: [],
-        verb: null
+        tokens: []
       }
     };
   }
@@ -859,8 +622,7 @@ async function handleSearch(word: string): Promise<SearchApiResponse> {
     query: {
       word,
       candidates: [...candidates].slice(0, 16),
-      tokens: queryTokens,
-      verb: buildVerbLearningInfo(word, queryTokens)
+      tokens: queryTokens
     }
   };
 }

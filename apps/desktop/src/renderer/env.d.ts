@@ -46,16 +46,6 @@ declare global {
                 pos: string;
                 reading?: string;
               }>;
-              verb: {
-                surface: string;
-                base: string;
-                reading?: string;
-                verbType: '五段动词' | '一段动词' | 'サ变动词' | 'カ变动词';
-                verbClass: '一类动词' | '二类动词' | '三类动词';
-                isInflected: boolean;
-                conjugationForm: string;
-                conjugationRule: string;
-              } | null;
             };
           }
       >;

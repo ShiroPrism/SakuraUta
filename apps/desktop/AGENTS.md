@@ -27,6 +27,7 @@
 
 - `pnpm dev:desktop`：Electron + Vite 联调（推荐）
 - `pnpm dev:desktop:browser`：仅浏览器调试 UI
+- `pnpm dev:desktop:browser:clean`：浏览器调试（先重建 search + 清理 3001 旧进程，推荐）
 - `pnpm --filter @okashi/desktop build`：构建 desktop 包
 
 仅 desktop 子目录常用命令：
@@ -86,6 +87,15 @@ Array<{
 - 每首歌只返回一次（按 `songId` 聚合）
 - 命中行放在该歌曲的 `hits[]` 中
 - 默认不再按固定 20 条截断结果
+- `query` 元信息包含：`originalWord`、`word`、`normalizedByWanakana`、`candidates`、`tokens`
+- 候选生成策略：
+  - 罗马音输入先经 WanaKana 归一化；
+  - 用 Kuromoji 提取 `primary.base` 作为主搜索词；
+  - 追加 `hiragana` 与 `primary.reading(hiragana)`，兼容历史 fallback 索引；
+  - 对最小候选集合做一次“受控 JMDict 精确扩展”，恢复汉字/假名对称召回（如 `可愛い / かわいい`）。
+- 结果召回策略：
+  - 召回主链路为 `lyric_tokens.base_form IN (...)`；
+  - 不再依赖 `surface/reading` 并集匹配，也不再依赖辅助词性过滤。
 
 新增接口时必须同步更新：
 
@@ -108,6 +118,13 @@ Array<{
 1. `pnpm --filter @okashi/desktop build`
 2. `pnpm dev:desktop` 能启动窗口并可搜索
 3. 点击命中后可播放，拖动进度时歌词仍正确联动
+
+改搜索功能时，除上面通用检查外，必须验证以下词例：
+
+1. `可愛い / かわいい`：结果需保持对称（不写死固定数量基线）
+2. `痛い`：噪音词 `合いたい / 言いたい` 命中数应为 0
+3. `押し寄せる`：应可命中含 `押し寄せた` 的歌词
+4. `仕込む`：不得误命中 `射しこむ / 差し込む`
 
 若只改 UI，可额外使用：
 

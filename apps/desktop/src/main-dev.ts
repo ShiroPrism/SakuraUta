@@ -9,8 +9,9 @@ import { spawn } from 'node:child_process';
 import { parseFile } from 'music-metadata';
 import kuromoji from 'kuromoji';
 import { SqliteSearchService } from '@okashi/search';
-import { KuromojiJpNlpAnalyzer, expandJapaneseVerbForms } from '@okashi/jp-nlp';
+import { KuromojiJpNlpAnalyzer } from '@okashi/jp-nlp';
 import { access } from 'node:fs/promises';
+import { isJapanese as wanakanaIsJapanese, toHiragana as wanakanaToHiragana, toKana } from 'wanakana';
 
 interface SearchTokenHit {
   surface: string;
@@ -43,7 +44,9 @@ interface QueryTokenMeta {
 interface SearchApiResponse {
   results: GroupedSearchResult[];
   query: {
+    originalWord: string;
     word: string;
+    normalizedByWanakana: boolean;
     candidates: string[];
     tokens: QueryTokenMeta[];
   };
@@ -119,6 +122,125 @@ async function initializeServices(): Promise<void> {
   currentJmdictDbPath = jmdictDbPath;
   analyzer = new KuromojiJpNlpAnalyzer();
   searchService = new SqliteSearchService({ dbPath, jmdictDbPath });
+}
+
+function normalizeSearchWord(word: string): {
+  originalWord: string;
+  normalizedWord: string;
+  hiraganaWord: string;
+  normalizedByWanakana: boolean;
+} {
+  const originalWord = word.trim();
+  if (!originalWord) {
+    return {
+      originalWord: '',
+      normalizedWord: '',
+      hiraganaWord: '',
+      normalizedByWanakana: false
+    };
+  }
+
+  const normalizedWord = wanakanaIsJapanese(originalWord)
+    ? originalWord
+    : toKana(originalWord, { IMEMode: true });
+
+  return {
+    originalWord,
+    normalizedWord,
+    hiraganaWord: wanakanaToHiragana(normalizedWord),
+    normalizedByWanakana: normalizedWord !== originalWord
+  };
+}
+
+function splitDictionaryCell(value: string): string[] {
+  return value
+    .split(/\s*\|\s*|\s*；\s*|\s*;\s*|\s*、\s*|\s*／\s*|\s*\/\s*/g)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0);
+}
+
+async function expandSearchCandidatesWithDictionary(terms: string[]): Promise<string[]> {
+  const baseTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))].slice(0, 16);
+  if (baseTerms.length === 0 || !currentJmdictDbPath) {
+    return baseTerms;
+  }
+
+  const expanded = new Set(baseTerms);
+  let db: DatabaseSync | undefined;
+  try {
+    db = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
+    const tableRow = db
+      .prepare(
+        `
+          SELECT name
+          FROM sqlite_master
+          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
+          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
+          LIMIT 1
+        `
+      )
+      .get() as { name?: string } | undefined;
+
+    const tableName = tableRow?.name;
+    if (!tableName) {
+      return [...expanded].slice(0, 16);
+    }
+
+    const columns = db.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
+    const hasJapanese = columns.some((column) => column.name === 'japanese');
+    const hasKanji = columns.some((column) => column.name === 'kanji');
+    const hasKana = columns.some((column) => column.name === 'kana');
+
+    const termColumns = [
+      hasJapanese ? 'japanese' : null,
+      hasKanji ? 'kanji' : null,
+      hasKana ? 'kana' : null
+    ].filter((column): column is string => Boolean(column));
+
+    if (termColumns.length === 0) {
+      return [...expanded].slice(0, 16);
+    }
+
+    const whereClause = termColumns.map((column) => `${column} LIKE ?`).join(' OR ');
+    const statement = db.prepare(
+      `
+        SELECT ${termColumns.join(', ')}
+        FROM ${tableName}
+        WHERE ${whereClause}
+        LIMIT 20
+      `
+    );
+
+    for (const term of baseTerms) {
+      const rows = statement.all(...termColumns.map(() => `%${term}%`)) as Array<Record<string, unknown>>;
+      for (const row of rows) {
+        const rowVariants = new Set<string>();
+        for (const column of termColumns) {
+          const value = typeof row[column] === 'string' ? row[column].trim() : '';
+          if (!value) {
+            continue;
+          }
+          for (const variant of splitDictionaryCell(value)) {
+            rowVariants.add(variant);
+          }
+        }
+
+        if (!rowVariants.has(term)) {
+          continue;
+        }
+
+        for (const variant of rowVariants) {
+          expanded.add(variant);
+        }
+      }
+    }
+  } catch {
+    return [...expanded].slice(0, 16);
+  } finally {
+    db?.close();
+  }
+
+  return [...expanded].slice(0, 16);
 }
 
 async function getKuromojiTokenizer(): Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> {
@@ -199,6 +321,109 @@ function toHiragana(text: string): string {
       return char;
     })
     .join('');
+}
+
+function containsKanji(text: string): boolean {
+  return /[\p{Script=Han}]/u.test(text);
+}
+
+function expandVerbPastTeForms(base: string): string[] {
+  const word = base.trim();
+  if (!word) {
+    return [];
+  }
+
+  const chars = [...word];
+  if (chars.length < 2) {
+    return [];
+  }
+
+  const last = chars[chars.length - 1];
+  const stem = chars.slice(0, -1).join('');
+  const forms = new Set<string>();
+
+  if (last === 'る') {
+    const prev = chars[chars.length - 2] ?? '';
+    const isIchidan = /[いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ]/.test(prev);
+    if (isIchidan) {
+      forms.add(`${stem}た`);
+      forms.add(`${stem}て`);
+    } else {
+      forms.add(`${stem}った`);
+      forms.add(`${stem}って`);
+      forms.add(`${stem}た`);
+      forms.add(`${stem}て`);
+    }
+  } else if (last === 'う' || last === 'つ') {
+    forms.add(`${stem}った`);
+    forms.add(`${stem}って`);
+  } else if (last === 'む' || last === 'ぶ' || last === 'ぬ') {
+    forms.add(`${stem}んだ`);
+    forms.add(`${stem}んで`);
+  } else if (last === 'く') {
+    forms.add(`${stem}いた`);
+    forms.add(`${stem}いて`);
+  } else if (last === 'ぐ') {
+    forms.add(`${stem}いだ`);
+    forms.add(`${stem}いで`);
+  } else if (last === 'す') {
+    forms.add(`${stem}した`);
+    forms.add(`${stem}して`);
+  }
+
+  return [...forms];
+}
+
+function getPosFamily(pos?: string): string {
+  if (!pos) {
+    return '';
+  }
+
+  const normalized = pos.trim();
+  if (!normalized) {
+    return '';
+  }
+
+  return normalized.split('-')[0] ?? '';
+}
+
+function pickQueryContentPos(tokens: QueryTokenMeta[]): string {
+  for (const token of tokens) {
+    const pos = token.pos?.trim() ?? '';
+    if (!pos) {
+      continue;
+    }
+
+    if (pos.startsWith('助詞') || pos.startsWith('助動詞') || pos.startsWith('記号')) {
+      continue;
+    }
+
+    return pos;
+  }
+
+  return '';
+}
+
+function isPosCompatible(queryPos: string, hitPos?: string): boolean {
+  if (!queryPos || !hitPos) {
+    return false;
+  }
+
+  const queryFamily = getPosFamily(queryPos);
+  const hitFamily = getPosFamily(hitPos);
+  if (!queryFamily || !hitFamily) {
+    return false;
+  }
+
+  if (queryFamily !== hitFamily) {
+    return false;
+  }
+
+  if (queryPos === hitPos) {
+    return true;
+  }
+
+  return true;
 }
 
 function escapeHtml(text: string): string {
@@ -283,6 +508,26 @@ async function buildFuriganaHtmlWithFallback(
   }
 }
 
+function normalizeImageMimeType(format: string | undefined): string {
+  switch (format?.toLowerCase()) {
+    case 'image/jpeg':
+    case 'jpeg':
+    case 'jpg':
+      return 'image/jpeg';
+    case 'image/png':
+    case 'png':
+      return 'image/png';
+    case 'image/webp':
+    case 'webp':
+      return 'image/webp';
+    case 'image/gif':
+    case 'gif':
+      return 'image/gif';
+    default:
+      return 'application/octet-stream';
+  }
+}
+
 async function handleSongLines(songId: string): Promise<Array<{ time: number; rawText: string; rubyText?: string }>> {
   if (!currentDbPath || !songId.trim()) {
     return [];
@@ -346,15 +591,6 @@ function getImageMimeType(filePath: string): string {
   if (ext === '.png') return 'image/png';
   if (ext === '.webp') return 'image/webp';
   if (ext === '.bmp') return 'image/bmp';
-  return 'application/octet-stream';
-}
-
-function normalizeImageMimeType(raw?: string): string {
-  const normalized = (raw ?? '').trim().toLowerCase();
-  if (normalized === 'image/jpg') return 'image/jpeg';
-  if (normalized.startsWith('image/')) {
-    return normalized;
-  }
   return 'application/octet-stream';
 }
 
@@ -561,47 +797,52 @@ async function handleResolveCoverSource(songId: string): Promise<CoverSource | n
 
 // 处理搜索请求
 async function handleSearch(word: string): Promise<SearchApiResponse> {
+  const normalizedInput = normalizeSearchWord(word);
   if (!analyzer || !searchService) {
     return {
       results: [],
       query: {
-        word,
+        originalWord: normalizedInput.originalWord,
+        word: normalizedInput.normalizedWord,
+        normalizedByWanakana: normalizedInput.normalizedByWanakana,
         candidates: [],
         tokens: []
       }
     };
   }
 
-  const analyzed = await analyzer.analyze(word);
+  const analyzed = await analyzer.analyze(normalizedInput.normalizedWord);
   const queryTokens: QueryTokenMeta[] = analyzed.map((token) => ({
     surface: token.surface,
     base: token.base,
     pos: token.pos,
     reading: token.reading
   }));
-  const candidates = new Set<string>([word]);
 
-  for (const variant of expandJapaneseVerbForms(word)) {
-    candidates.add(variant);
+  // 构建搜索候选词：
+  //   1. 用户输入本身（normalizedWord）
+  //   2. kuromoji 原形（base）—— 处理所有变形 → 原形的归一化
+  //   3. kuromoji 读音的平假名版本 —— 兼容 fallback 索引（base_form = surface, 以假名存储）
+  const candidates = new Set<string>();
+  if (normalizedInput.normalizedWord) {
+    candidates.add(normalizedInput.normalizedWord);
   }
-
+  if (normalizedInput.hiraganaWord && normalizedInput.hiraganaWord !== normalizedInput.normalizedWord) {
+    candidates.add(normalizedInput.hiraganaWord);
+  }
   const primary = analyzed[0];
   if (primary?.base?.trim()) {
     candidates.add(primary.base.trim());
-    for (const variant of expandJapaneseVerbForms(primary.base.trim())) {
-      candidates.add(variant);
-    }
   }
-  if (primary?.surface?.trim()) {
-    candidates.add(primary.surface.trim());
-    for (const variant of expandJapaneseVerbForms(primary.surface.trim())) {
-      candidates.add(variant);
-    }
+  if (primary?.reading?.trim()) {
+    candidates.add(wanakanaToHiragana(primary.reading.trim()));
   }
 
-  const hits = await searchService.searchAny?.([...candidates].slice(0, 16));
+  const expandedCandidates = await expandSearchCandidatesWithDictionary([...candidates]);
+  const hits = await searchService.searchAny?.(expandedCandidates) ?? [];
+
   const grouped = new Map<string, SearchHitItem[]>();
-  for (const hit of hits ?? []) {
+  for (const hit of hits) {
     const lines = grouped.get(hit.songId) ?? [];
     lines.push({
       songId: hit.songId,
@@ -620,8 +861,10 @@ async function handleSearch(word: string): Promise<SearchApiResponse> {
   return {
     results,
     query: {
-      word,
-      candidates: [...candidates].slice(0, 16),
+      originalWord: normalizedInput.originalWord,
+      word: normalizedInput.normalizedWord,
+      normalizedByWanakana: normalizedInput.normalizedByWanakana,
+      candidates: expandedCandidates,
       tokens: queryTokens
     }
   };

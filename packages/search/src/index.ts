@@ -40,6 +40,13 @@ export class SqliteSearchService implements SearchService {
     this.jmdictDbPath = options.jmdictDbPath ?? path.resolve(process.cwd(), "data", "jmdict-eng-3.6.2.db");
   }
 
+  private splitDictionaryCell(value: string): string[] {
+    return value
+      .split(/\s*\|\s*|\s*；\s*|\s*;\s*|\s*、\s*|\s*／\s*|\s*\/\s*/g)
+      .map((item) => item.trim())
+      .filter((item) => item.length > 0);
+  }
+
   async search(baseForm: string): Promise<SearchHit[]> {
     return this.searchAny([baseForm]);
   }
@@ -49,7 +56,6 @@ export class SqliteSearchService implements SearchService {
       terms
       .map((term) => term.trim())
       .filter((term) => term.length > 0)
-      .slice(0, 16)
     )];
 
     if (normalizedTerms.length === 0) {
@@ -70,20 +76,22 @@ export class SqliteSearchService implements SearchService {
               sl.timestamp,
               sl.original_text,
               lt.base_form,
-              lt.surface
+              lt.surface,
+              lt.reading
             FROM lyric_tokens lt
             JOIN song_lyrics sl ON sl.id = lt.lyric_id
-            WHERE lt.base_form IN (${placeholders}) OR lt.surface IN (${placeholders})
+            WHERE lt.base_form IN (${placeholders})
             ORDER BY sl.song_id, sl.timestamp, lt.token_index
           `
         )
-        .all(...normalizedTerms, ...normalizedTerms) as Array<{
+        .all(...normalizedTerms) as Array<{
         lyric_id: number;
         song_id: string;
         timestamp: number;
         original_text: string;
         base_form: string;
         surface: string;
+        reading: string | null;
       }>;
 
       if (matchedRows.length === 0) {
@@ -150,7 +158,7 @@ export class SqliteSearchService implements SearchService {
           continue;
         }
 
-        const matched = matchedSet.has(row.base_form) || matchedSet.has(row.surface);
+        const matched = matchedSet.has(row.base_form);
         const glosses = matched ? glossMap.get(row.base_form) : undefined;
 
         hit.tokens.push({

@@ -43,7 +43,11 @@
 
 ### 2.2 搜索行为
 
-- 查询词通过 Kuromoji 分析 + 词形扩展后做 `lyric_tokens`（`base_form/surface`）并集匹配。
+- 查询词通过 Kuromoji 分析后，主链路采用 **`base_form` 精确匹配**（`IN`），不使用 `%term%` 的包含式词根匹配。
+- `@okashi/search` 查询条件已收敛为 `lyric_tokens.base_form IN (...)`（不再对 `surface/reading` 并集匹配），降低同音/子串误召回。
+- desktop backend 搜索候选词保持最小集合：`normalized word` + `hiragana` + `primary.base` + `primary.reading(hiragana)`，用于兼容历史 fallback 索引。
+- desktop backend 会对上述最小候选集合做一次“受控 JMDict 精确扩展”，用于恢复汉字/假名对称召回；扩展规则要求“词典行中存在精确词项”后才采纳，避免子串误扩展。
+- `@okashi/search` 内的词典（JMDict）仅用于命中词释义（glosses）展示，不再参与召回扩展。
 - 处理日英混写（如 `食べるhappy`）可命中 `食べる`。
 - 处理原形/变形（如 `重ねる` 与 `重ねて`）结果对齐。
 - `@okashi/search` 默认不再固定截断 20 条结果（仅在显式传 `limit` 时限制）。
@@ -113,6 +117,14 @@ $env:OKASHI_COMMIT_EVERY_SONGS = '60'
 3. 修改分词/词形/索引策略后，需提醒执行一次 `rebuild`。
 4. 大库优先使用 `index` 而不是频繁 `rebuild`。
 5. 搜索排序与召回的改动需附带回归测试（至少在 `jp-nlp` 侧补测试）。
+
+补充：涉及搜索精度策略调整时，至少手工回归以下词例：
+
+- `可愛い / かわいい`（结果对称，不写死固定数量基线）
+- `痛い`（噪音 `合いたい/言いたい` 命中数应为 0）
+- `仕込む`（禁止误命中 `差し込む/射しこむ`）
+- `押し寄せる`（应命中 `押し寄せた`）
+- `騙す` 与 `だます`（结果集合应基本一致）
 
 ---
 

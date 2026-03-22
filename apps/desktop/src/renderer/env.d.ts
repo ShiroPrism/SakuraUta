@@ -38,7 +38,9 @@ declare global {
               }>;
             }>;
             query?: {
+              originalWord: string;
               word: string;
+              normalizedByWanakana: boolean;
               candidates: string[];
               tokens: Array<{
                 surface: string;

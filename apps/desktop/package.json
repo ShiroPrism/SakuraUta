@@ -38,6 +38,7 @@
     "kuroshiro": "^1.2.0",
     "kuroshiro-analyzer-kuromoji": "^1.1.0",
     "music-metadata": "^11.12.1",
-    "vue": "^3.4.21"
+    "vue": "^3.4.21",
+    "wanakana": "^5.3.1"
   }
 }

@@ -559,10 +559,29 @@ function mapKuromojiToken(token: kuromoji.IpadicFeatures): Token {
   };
 }
 
+async function findWorkspaceRoot(startDir: string): Promise<string> {
+  let current = startDir;
+  while (true) {
+    try {
+      await access(path.join(current, "pnpm-workspace.yaml"));
+      return current;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) {
+        return startDir;
+      }
+      current = parent;
+    }
+  }
+}
+
 async function resolveKuromojiDictPath(explicitPath?: string): Promise<string | null> {
+  const workspaceRoot = await findWorkspaceRoot(process.cwd());
   const candidates = [
     explicitPath,
     process.env.KUROMOJI_DICT_PATH,
+    path.join(workspaceRoot, "apps", "desktop", "node_modules", "kuromoji", "dict"),
+    path.join(workspaceRoot, "node_modules", "kuromoji", "dict"),
     path.join(process.cwd(), "node_modules", "kuromoji", "dict"),
     path.join(process.cwd(), "apps", "desktop", "node_modules", "kuromoji", "dict")
   ].filter((candidate): candidate is string => Boolean(candidate && candidate.trim()));

@@ -33,6 +33,7 @@ Slogan：让单词在音乐中被再次听见。
 - **P2 索引系统工程化**：支持 `rebuild` / `index`、增量更新、删除同步、异常回退、性能优化。
 - **P3 Electron 最小壳**：桌面端可搜索、点击播放跳转、歌词联动高亮滚动、进度与音量控制。
 - **P3+ 搜索结果结构升级**：desktop `/api/search` 已统一为“同曲聚合 + 子歌词列表（含 token 命中/读音/释义）”固定契约。
+- **P3+ 搜索策略收敛**：搜索链路已升级为“Kuromoji 原形归一化 + `base_form` 精确匹配 + backend 受控 JMDict 候选扩展”，减少误召回并恢复汉字/假名对称召回。
 
 ### 下一目标
 
@@ -88,8 +89,11 @@ pnpm dev:cli -- search 食べる
 ```bash
 pnpm dev:desktop
 pnpm dev:desktop:browser
+pnpm dev:desktop:browser:clean
 pnpm --filter @okashi/desktop build
 ```
+
+说明：`dev:desktop:browser:clean` 会先重建 `@okashi/search` 并清理 `3001` 端口旧进程，避免旧后端缓存导致搜索行为不一致。
 
 ---
 
@@ -147,6 +151,14 @@ $env:OKASHI_COMMIT_EVERY_SONGS = '60'
 ### 改索引/分词逻辑
 
 - 建议至少覆盖回归词例：`食べる`、`重ねる/重ねて`、`心`。
+
+### 改搜索召回/精度逻辑
+
+- 必测词例：`可愛い / かわいい`（结果应对称，不写死固定数量基线）
+- 必测词例：`痛い`（噪音 `合いたい/言いたい` 命中数必须为 0）
+- 必测词例：`押し寄せる`（应可命中 `押し寄せた`）
+- 必测词例：`仕込む`（不得误命中 `差し込む/射しこむ`）
+- 必测词例：`騙す` 与 `だます`（双向一致）
 
 ---
 

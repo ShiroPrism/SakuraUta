@@ -57,7 +57,8 @@
           v-model="searchQuery"
           type="text"
           class="flex-1 rounded-[10px] border-none bg-white/95 px-4 py-[13px] text-base outline-none focus:shadow-[0_0_0_3px_rgba(148,163,255,0.45)]"
-          placeholder="输入日语单词... (例如：食べる, 重ねる)"
+          placeholder="输入日语或罗马音... (例如：食べる, taberu)"
+          @input="onSearchInput"
           @keyup.enter="handleSearch"
           :disabled="isSearchLocked"
         />
@@ -101,6 +102,9 @@
           <span v-if="queryInfo.primaryToken?.reading">读音：{{ queryInfo.primaryToken.reading }}</span>
           <span v-if="queryInfo.primaryToken?.pos">词性：{{ queryInfo.primaryToken.pos }}</span>
         </div>
+        <p v-if="queryInfo.normalizedByWanakana && queryInfo.originalWord !== queryInfo.displayWord" class="mt-1 text-xs leading-5 text-[#4a5576]">
+          已转换：{{ queryInfo.originalWord }} -> {{ queryInfo.displayWord }}
+        </p>
         <p v-if="shouldShowEnglishGloss" class="mt-1 text-xs leading-5 text-[#4a5576]">
           英文释义：
           <span v-if="queryGlossLoading">加载中...</span>
@@ -252,6 +256,7 @@
           @wheel.passive="onLyricsWheel"
           @pointerdown="onLyricsPointerDown"
           @touchstart.passive="onLyricsTouchStart"
+          @contextmenu.prevent="openLyricsContextMenu"
         >
           <div class="flex flex-col gap-3 py-[38px] pb-[90px]">
           <div
@@ -261,15 +266,81 @@
             class="flex cursor-pointer flex-col items-center text-center transition-all duration-200"
             :class="
               index === activeLyricIndex
-                ? 'text-[34px] font-semibold text-white drop-shadow-[0_0_24px_rgba(140,181,255,0.45)] max-[1200px]:text-[26px]'
-                : 'text-[28px] text-[rgba(212,222,248,0.52)] max-[1200px]:text-[22px]'
+                ? 'font-semibold text-white drop-shadow-[0_0_24px_rgba(140,181,255,0.45)]'
+                : 'text-[rgba(212,222,248,0.52)]'
             "
+            :style="getLyricLineStyle(index === activeLyricIndex)"
             @click="onLyricLineClick(line.time)"
           >
             <span v-if="furiganaEnabled" class="block furigana-line" v-html="line.rubyText || line.rawText"></span>
             <span v-else class="block">{{ line.rawText }}</span>
           </div>
         </div>
+        </div>
+
+        <div
+          v-if="isLyricsContextMenuVisible"
+          ref="lyricsContextMenuRef"
+          class="fixed z-40 min-w-[220px] rounded-xl border border-white/20 bg-[rgba(18,26,48,0.94)] p-2 text-sm text-[rgba(227,236,255,0.95)] shadow-[0_10px_30px_rgba(0,0,0,0.35)] backdrop-blur"
+          :style="{ left: `${lyricsContextMenuPosition.x}px`, top: `${lyricsContextMenuPosition.y}px` }"
+        >
+          <div class="px-2 py-1 text-xs text-[rgba(196,212,245,0.75)]">歌词字体大小</div>
+          <div class="flex items-center gap-2 px-2 py-1">
+            <button
+              class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
+              @click="decreaseLyricFontSize"
+            >
+              −
+            </button>
+            <span class="min-w-[58px] text-center text-xs">{{ lyricFontSize }}px</span>
+            <button
+              class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
+              @click="increaseLyricFontSize"
+            >
+              +
+            </button>
+            <button
+              class="ml-auto rounded-md border border-white/20 bg-white/8 px-2 py-1 text-xs hover:bg-white/16"
+              @click="resetLyricFontSize"
+            >
+              默认
+            </button>
+          </div>
+
+          <div class="my-1 h-px bg-white/10"></div>
+
+          <div class="px-2 py-1 text-xs text-[rgba(196,212,245,0.75)]">歌词点击时间偏移</div>
+          <div class="flex items-center gap-2 px-2 py-1">
+            <button
+              class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
+              @click="adjustLyricClickOffset(-0.5)"
+            >
+              ←
+            </button>
+            <div class="min-w-[90px] text-center text-xs text-sky-300">{{ lyricClickOffsetDisplay }}</div>
+            <button
+              class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
+              @click="adjustLyricClickOffset(0.5)"
+            >
+              →
+            </button>
+            <button
+              class="ml-auto rounded-md border border-white/20 bg-white/8 px-2 py-1 text-xs hover:bg-white/16"
+              @click="resetLyricClickOffset"
+            >
+              归零
+            </button>
+          </div>
+
+          <div class="my-1 h-px bg-white/10"></div>
+
+          <button
+            class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-white/12"
+            @click="toggleFuriganaFromContextMenu"
+          >
+            <span>显示日语注音</span>
+            <span class="text-xs text-sky-300">{{ furiganaEnabled ? '✓' : '' }}</span>
+          </button>
         </div>
       </div>
 
@@ -340,7 +411,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
+import { isJapanese, toKana } from 'wanakana';
 
 interface SearchHit {
   songId: string;
@@ -369,7 +441,9 @@ interface QueryTokenMeta {
 }
 
 interface SearchQueryMeta {
+  originalWord: string;
   word: string;
+  normalizedByWanakana: boolean;
   candidates: string[];
   tokens: QueryTokenMeta[];
 }
@@ -438,8 +512,14 @@ const rebuildStatus = ref<{
 const backgroundMode = ref<BackgroundMode>('album-cover');
 const backgroundBlur = ref(18);
 const furiganaEnabled = ref(true);
+const lyricFontSize = ref(28);
+const lyricClickOffset = ref(0);
+const isLyricsContextMenuVisible = ref(false);
+const lyricsContextMenuPosition = ref({ x: 0, y: 0 });
+const lyricsContextMenuRef = ref<HTMLElement | null>(null);
 let hideLyricScrollTimelineTimer: number | null = null;
 let isAutoScrollingLyrics = false;
+let isAdjustingLyricLayout = false;
 let autoLyricScrollResetTimer: number | null = null;
 let manualLyricScrollIntentTimer: number | null = null;
 let hasManualLyricScrollIntent = false;
@@ -447,6 +527,29 @@ let rebuildPollTimer: number | null = null;
 const SEARCH_HISTORY_KEY = 'okashi:search-history';
 const SETTINGS_KEY = 'okashi:desktop-settings';
 const DEFAULT_BACKGROUND = 'radial-gradient(circle at 10% 20%, #6d7cf7 0%, #0f1a2f 45%, #060b18 100%)';
+const MIN_LYRIC_FONT_SIZE = 20;
+const MAX_LYRIC_FONT_SIZE = 44;
+
+const normalizeLyricFontSize = (value: number) => {
+  if (!Number.isFinite(value)) {
+    return 28;
+  }
+  return Math.min(MAX_LYRIC_FONT_SIZE, Math.max(MIN_LYRIC_FONT_SIZE, Math.round(value)));
+};
+
+const normalizeLyricClickOffset = (value: number): number => {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  const rounded = Math.round(value * 2) / 2;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
+
+const lyricClickOffsetDisplay = computed(() => {
+  const value = lyricClickOffset.value;
+  const prefix = value > 0 ? '+' : '';
+  return `${prefix}${value.toFixed(1)}s`;
+});
 
 const isSearchLocked = computed(() => isRebuilding.value);
 
@@ -531,9 +634,33 @@ const queryInfo = computed(() => {
   const primaryToken = queryMeta.value.tokens[0] ?? null;
   return {
     primaryToken,
-    displayBase: primaryToken?.base ?? queryMeta.value.word
+    displayBase: primaryToken?.base ?? queryMeta.value.word,
+    displayWord: queryMeta.value.word,
+    originalWord: queryMeta.value.originalWord,
+    normalizedByWanakana: queryMeta.value.normalizedByWanakana
   };
 });
+
+const normalizeSearchInputForDisplay = (text: string) => {
+  if (!text) {
+    return text;
+  }
+
+  return isJapanese(text) ? text : toKana(text, { IMEMode: true });
+};
+
+const setDisplayedSearchQuery = (text: string) => {
+  searchQuery.value = normalizeSearchInputForDisplay(text);
+};
+
+const onSearchInput = (event: Event) => {
+  const target = event.target;
+  if (!(target instanceof HTMLInputElement)) {
+    return;
+  }
+
+  setDisplayedSearchQuery(target.value);
+};
 
 const KATAKANA_ONLY_PATTERN = /^[\u30A1-\u30FA\u30FD\u30FE\u30FC\u30FF\u3000\s・]+$/;
 
@@ -722,6 +849,8 @@ const persistUiSettings = () => {
         backgroundMode: backgroundMode.value,
         backgroundBlur: backgroundBlur.value,
         furiganaEnabled: furiganaEnabled.value,
+        lyricFontSize: lyricFontSize.value,
+        lyricClickOffset: lyricClickOffset.value,
         libraryPath: settingsLibraryPath.value
       })
     );
@@ -762,7 +891,7 @@ const runSearchFromHistory = async (word: string) => {
   if (isSearchLocked.value) {
     return;
   }
-  searchQuery.value = word;
+  setDisplayedSearchQuery(word);
   await handleSearch();
 };
 
@@ -932,7 +1061,7 @@ const handleSearch = async () => {
       await loadQueryEnglishGlosses(term);
     }
 
-    pushSearchHistory(searchQuery.value);
+    pushSearchHistory(normalized.query?.word ?? searchQuery.value);
     if (currentPlayingHit.value) {
       currentQueueIndex.value = findQueueIndex(currentPlayingHit.value);
     }
@@ -1037,7 +1166,7 @@ const onLyricLineClick = async (targetTime: number) => {
     return;
   }
 
-  audio.currentTime = Math.max(0, targetTime);
+  audio.currentTime = Math.max(0, targetTime + lyricClickOffset.value);
   currentPlayTime.value = audio.currentTime;
   if (audio.paused) {
     await audio.play();
@@ -1097,6 +1226,102 @@ const onLyricsTouchStart = () => {
   markManualLyricScrollIntent();
 };
 
+const closeLyricsContextMenu = () => {
+  isLyricsContextMenuVisible.value = false;
+};
+
+const keepLyricsContextMenuInViewport = (x: number, y: number) => {
+  const menuWidth = 220;
+  const menuHeight = 260;
+  const margin = 10;
+
+  return {
+    x: Math.min(Math.max(margin, x), Math.max(margin, window.innerWidth - menuWidth - margin)),
+    y: Math.min(Math.max(margin, y), Math.max(margin, window.innerHeight - menuHeight - margin))
+  };
+};
+
+const openLyricsContextMenu = (event: MouseEvent) => {
+  const fixedPosition = keepLyricsContextMenuInViewport(event.clientX, event.clientY);
+  lyricsContextMenuPosition.value = fixedPosition;
+  isLyricsContextMenuVisible.value = true;
+};
+
+const onGlobalPointerDown = (event: PointerEvent) => {
+  if (!isLyricsContextMenuVisible.value) {
+    return;
+  }
+
+  const target = event.target;
+  if (!(target instanceof Node)) {
+    closeLyricsContextMenu();
+    return;
+  }
+
+  const menuElement = lyricsContextMenuRef.value;
+  if (!menuElement || !menuElement.contains(target)) {
+    closeLyricsContextMenu();
+  }
+};
+
+const onGlobalKeyDown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    closeLyricsContextMenu();
+  }
+};
+
+const getLyricLineStyle = (isActive: boolean) => {
+  const baseSize = lyricFontSize.value;
+  const size = isActive ? Math.min(MAX_LYRIC_FONT_SIZE + 6, baseSize + 6) : baseSize;
+  return {
+    fontSize: `${size}px`
+  };
+};
+
+const updateLyricFontSize = async (nextFontSize: number) => {
+  const container = lyricsContainer.value;
+  const previousScrollTop = container?.scrollTop ?? 0;
+  lyricFontSize.value = normalizeLyricFontSize(nextFontSize);
+
+  if (!container) {
+    return;
+  }
+
+  isAdjustingLyricLayout = true;
+  await nextTick();
+  container.scrollTo({
+    top: previousScrollTop,
+    behavior: 'auto'
+  });
+  window.setTimeout(() => {
+    isAdjustingLyricLayout = false;
+  }, 80);
+};
+
+const increaseLyricFontSize = async () => {
+  await updateLyricFontSize(lyricFontSize.value + 2);
+};
+
+const decreaseLyricFontSize = async () => {
+  await updateLyricFontSize(lyricFontSize.value - 2);
+};
+
+const resetLyricFontSize = async () => {
+  await updateLyricFontSize(28);
+};
+
+const adjustLyricClickOffset = (delta: number) => {
+  lyricClickOffset.value = normalizeLyricClickOffset(lyricClickOffset.value + delta);
+};
+
+const resetLyricClickOffset = () => {
+  lyricClickOffset.value = 0;
+};
+
+const toggleFuriganaFromContextMenu = () => {
+  furiganaEnabled.value = !furiganaEnabled.value;
+};
+
 const updateScrollFocusIndex = () => {
   const container = lyricsContainer.value;
   if (!container || lyricLineRefs.value.length === 0) {
@@ -1127,13 +1352,20 @@ const updateScrollFocusIndex = () => {
 };
 
 const onLyricsScroll = () => {
+  if (isAdjustingLyricLayout) {
+    return;
+  }
+
   const fromManualIntent = hasManualLyricScrollIntent;
   if (isAutoScrollingLyrics && !fromManualIntent) {
     return;
   }
+
   if (fromManualIntent) {
+    closeLyricsContextMenu();
     hasManualLyricScrollIntent = false;
   }
+
   isLyricScrolling.value = true;
   updateScrollFocusIndex();
   clearHideLyricScrollTimer();
@@ -1173,6 +1405,9 @@ const handleLoadedMetadata = () => {
 };
 
 onMounted(() => {
+  document.addEventListener('pointerdown', onGlobalPointerDown);
+  document.addEventListener('keydown', onGlobalKeyDown);
+
   try {
     const rawSettings = localStorage.getItem(SETTINGS_KEY);
     if (rawSettings) {
@@ -1181,6 +1416,8 @@ onMounted(() => {
         backgroundMode?: BackgroundMode;
         backgroundBlur?: number;
         furiganaEnabled?: boolean;
+        lyricFontSize?: number;
+        lyricClickOffset?: number;
         libraryPath?: string;
       };
 
@@ -1188,6 +1425,8 @@ onMounted(() => {
       backgroundMode.value = parsed.backgroundMode === 'gradient' ? 'gradient' : 'album-cover';
       backgroundBlur.value = Math.min(40, Math.max(0, Number(parsed.backgroundBlur ?? 18)));
       furiganaEnabled.value = parsed.furiganaEnabled !== false;
+      lyricFontSize.value = normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
+      lyricClickOffset.value = normalizeLyricClickOffset(Number(parsed.lyricClickOffset ?? 0));
       if (typeof parsed.libraryPath === 'string' && parsed.libraryPath.trim()) {
         settingsLibraryPath.value = parsed.libraryPath.trim();
       }
@@ -1220,6 +1459,13 @@ onMounted(() => {
   }
 });
 
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onGlobalPointerDown);
+  document.removeEventListener('keydown', onGlobalKeyDown);
+  stopRebuildPolling();
+  clearHideLyricScrollTimer();
+});
+
 watch(isRebuilding, (next) => {
   if (next) {
     startRebuildPolling();
@@ -1228,7 +1474,7 @@ watch(isRebuilding, (next) => {
   stopRebuildPolling();
 });
 
-watch([backgroundMode, backgroundBlur, furiganaEnabled], () => {
+watch([backgroundMode, backgroundBlur, furiganaEnabled, lyricFontSize, lyricClickOffset], () => {
   persistUiSettings();
 });
 

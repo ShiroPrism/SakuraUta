@@ -45,8 +45,9 @@
 
 - 查询词通过 Kuromoji 分析后，主链路采用 **`base_form` 精确匹配**（`IN`），不使用 `%term%` 的包含式词根匹配。
 - `@okashi/search` 查询条件已收敛为 `lyric_tokens.base_form IN (...)`（不再对 `surface/reading` 并集匹配），降低同音/子串误召回。
-- desktop backend 搜索候选词保持最小集合：`normalized word` + `hiragana` + `primary.base` + `primary.reading(hiragana)`，用于兼容历史 fallback 索引。
-- desktop backend 会对上述最小候选集合做一次“受控 JMDict 精确扩展”，用于恢复汉字/假名对称召回；扩展规则要求“词典行中存在精确词项”后才采纳，避免子串误扩展。
+- desktop backend 搜索候选词以完整输入优先：先保留 `normalized word` + `hiragana`，并对其做一次“受控 JMDict 精确扩展”，用于恢复汉字/假名对称召回；扩展规则要求“词典行中存在精确词项”后才采纳，避免子串误扩展。
+- 若 Kuromoji 将查询稳定解析为单个内容词，则再追加该内容词的 `base_form`。
+- 若 Kuromoji 把连续日语词误切成多个动词片段（如 `射しこむ -> 射す + こむ`），desktop backend 会优先走“整词 + 写法扩展”召回，只有整词完全无结果时才回退到 token 级 `base_form` 扩展。
 - `@okashi/search` 内的词典（JMDict）仅用于命中词释义（glosses）展示，不再参与召回扩展。
 - 处理日英混写（如 `食べるhappy`）可命中 `食べる`。
 - 处理原形/变形（如 `重ねる` 与 `重ねて`）结果对齐。
@@ -96,9 +97,13 @@ pnpm dev:cli -- search 食べる
 ## 4) 环境变量
 
 - `OKASHI_LIBRARY_DIR`：音乐库根目录（如 `F:\Music\jp`）
+- `OKASHI_AUDIO_DIR`：音乐文件目录（优先于 `OKASHI_LIBRARY_DIR`）
+- `OKASHI_LYRICS_DIR`：歌词文件目录（未设置时默认等于音乐目录）
 - `OKASHI_DB_PATH`：SQLite 数据库路径
 - `OKASHI_SCAN_CONCURRENCY`：扫描/预处理并发（默认 `4`）
 - `OKASHI_COMMIT_EVERY_SONGS`：分批提交阈值（默认 `100`）
+
+说明：`OKASHI_LIBRARY_DIR` 保留用于兼容旧配置，等价于仅设置 `OKASHI_AUDIO_DIR`。
 
 示例（PowerShell）：
 
@@ -117,6 +122,7 @@ $env:OKASHI_COMMIT_EVERY_SONGS = '60'
 3. 修改分词/词形/索引策略后，需提醒执行一次 `rebuild`。
 4. 大库优先使用 `index` 而不是频繁 `rebuild`。
 5. 搜索排序与召回的改动需附带回归测试（至少在 `jp-nlp` 侧补测试）。
+6. **SQLite 兼容性**：所有 SQLite 访问统一使用 `better-sqlite3`（而非 `node:sqlite`），以兼容 Electron 内置 Node 20.x 运行时。
 
 补充：涉及搜索精度策略调整时，至少手工回归以下词例：
 

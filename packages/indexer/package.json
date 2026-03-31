@@ -19,6 +19,7 @@
   "dependencies": {
     "@okashi/core": "workspace:*",
     "@okashi/jp-nlp": "workspace:*",
-    "@okashi/lyric-parser": "workspace:*"
+    "@okashi/lyric-parser": "workspace:*",
+    "better-sqlite3": "^12.8.0"
   }
 }

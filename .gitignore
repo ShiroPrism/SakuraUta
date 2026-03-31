@@ -5,6 +5,8 @@ dist/
 *.db
 *.db-*
 *.sqlite
+apps/desktop/release
+apps/desktop/.deploy-app
 coverage/
 .vscode/
 resource/

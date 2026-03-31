@@ -34,7 +34,8 @@ Slogan：让单词在音乐中被再次听见。
 - **P3 Electron 最小壳**：桌面端可搜索、点击播放跳转、歌词联动高亮滚动、进度与音量控制。
 - **P3+ 搜索结果结构升级**：desktop `/api/search` 已统一为“同曲聚合 + 子歌词列表（含 token 命中/读音/释义）”固定契约。
 - **P3+ 搜索策略收敛**：搜索链路已升级为“Kuromoji 原形归一化 + `base_form` 精确匹配 + backend 受控 JMDict 候选扩展”，减少误召回并恢复汉字/假名对称召回。
-
+- **P3+ 歌词交互增强（desktop）**：已支持歌词区右键菜单（字号/时间偏移/注音开关）、音量与倍速弹出控制、翻译/罗马音互斥显示、罗马音整句空格化显示。- **P3+ 歌曲列表模块**：新增"歌曲"Tab，展示曲库所有歌曲（封面/标题/歌手/专辑），支持点击直接播放；新增 `/api/songs` 与 `/api/song-metadata` 接口，支持 ID3 元数据与嵌入封面提取。
+- **P3+ SQLite 兼容性升级**：全部 SQLite 访问从 `node:sqlite` 迁移至 `better-sqlite3`，兼容 Electron 内置 Node 20.x 运行时，确保打包后可直接运行。
 ### 下一目标
 
 - **P4 搜索体验优化**：命中词高亮、历史记录、读音显示、快捷键。
@@ -106,15 +107,21 @@ pnpm --filter @okashi/desktop build
 
 可选环境变量：
 
+- `OKASHI_AUDIO_DIR`（音乐文件目录）
+- `OKASHI_LYRICS_DIR`（歌词文件目录；未设置时默认跟随音乐目录）
 - `OKASHI_LIBRARY_DIR`
 - `OKASHI_DB_PATH`
 - `OKASHI_SCAN_CONCURRENCY`（默认 `4`）
 - `OKASHI_COMMIT_EVERY_SONGS`（默认 `100`）
 
+说明：`OKASHI_LIBRARY_DIR` 仍可用，等价于仅设置 `OKASHI_AUDIO_DIR`（兼容旧配置）。
+
 PowerShell 示例：
 
 ```powershell
 $env:OKASHI_LIBRARY_DIR = 'F:\Music\jp'
+$env:OKASHI_AUDIO_DIR = 'F:\Music\jp'
+$env:OKASHI_LYRICS_DIR = 'F:\Music\jp\lyrics'
 $env:OKASHI_DB_PATH = 'F:\okashi\data\okashi.sqlite'
 $env:OKASHI_SCAN_CONCURRENCY = '6'
 $env:OKASHI_COMMIT_EVERY_SONGS = '60'
@@ -147,6 +154,13 @@ $env:OKASHI_COMMIT_EVERY_SONGS = '60'
 1. `pnpm --filter @okashi/desktop build`
 2. `pnpm dev:desktop` 验证可启动、可搜索
 3. 验证点击命中后播放与歌词联动
+
+### 改歌词展示/播放器交互逻辑（desktop）
+
+- 验证歌词右键菜单：字号调节、时间偏移累加、注音开关均生效。
+- 验证切歌后时间偏移重置为 `0.0s`。
+- 验证翻译/罗马音按钮互斥，且罗马音按可读分段空格显示（非整串粘连）。
+- 验证代表词例：`不在` 搜索后进入首条歌曲，检查歌词主行、翻译行、罗马音行切换正常。
 
 ### 改索引/分词逻辑
 

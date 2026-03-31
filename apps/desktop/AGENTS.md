@@ -10,7 +10,12 @@
 - 命中结果点击播放
 - 音量控制与进度拖动
 - 歌词时间轴联动高亮滚动
+- 歌词区右键菜单（字号调节 / 时间偏移累加 / 注音开关）
+- 播放器弹出控件（垂直音量、`0.5x~1.5x` 倍速）
+- 歌词翻译与罗马音互斥显示（罗马音整句按可读分段空格展示）
+- **歌曲列表**：新增"歌曲"Tab，展示曲库全部歌曲（封面/标题/歌手/专辑），点击直接播放
 - Tailwind 样式体系（不再使用独立 `style.css`）
+- **SQLite 兼容性**：SQLite 访问统一使用 `better-sqlite3`（兼容 Electron 内置 Node 20.x）
 
 ## 2) 目录与职责
 
@@ -43,7 +48,9 @@
 - 默认媒体目录：`data/library`
 - 可通过环境变量覆盖：
   - `OKASHI_DB_PATH`
-  - `OKASHI_LIBRARY_DIR`
+  - `OKASHI_AUDIO_DIR`
+  - `OKASHI_LYRICS_DIR`
+  - `OKASHI_LIBRARY_DIR`（兼容旧配置，等价于 `OKASHI_AUDIO_DIR`）
 
 ## 5) API/IPC 契约（改动需兼容）
 
@@ -80,7 +87,22 @@ Array<{
 - `GET /api/audio-path?songId=...`
 - `GET /api/audio-file?songId=...`（支持 `Range`）
 - `GET /api/song-lines?songId=...`
+- `GET /api/songs`（返回曲库所有歌曲列表）
+- `GET /api/song-metadata?songId=...`（返回歌曲 ID3 元数据，含内嵌封面 Base64）
 - `GET /api/info`
+
+`GET /api/song-lines` 当前字段约定：
+
+```ts
+Array<{
+  time: number;
+  rawText: string;
+  rubyText?: string;
+  romajiText?: string;
+}>
+```
+
+说明：`romajiText` 由 backend 生成，要求为整句罗马音并以空格分段，Renderer 不再自行从 `rubyText` 推导罗马音。
 
 `GET /api/search` 当前约定：
 
@@ -90,12 +112,36 @@ Array<{
 - `query` 元信息包含：`originalWord`、`word`、`normalizedByWanakana`、`candidates`、`tokens`
 - 候选生成策略：
   - 罗马音输入先经 WanaKana 归一化；
-  - 用 Kuromoji 提取 `primary.base` 作为主搜索词；
-  - 追加 `hiragana` 与 `primary.reading(hiragana)`，兼容历史 fallback 索引；
-  - 对最小候选集合做一次“受控 JMDict 精确扩展”，恢复汉字/假名对称召回（如 `可愛い / かわいい`）。
+  - 优先保留完整输入（`normalized word` + `hiragana`）并做一次“受控 JMDict 精确扩展”，恢复汉字/假名对称召回（如 `可愛い / かわいい`）；
+  - 若 Kuromoji 将查询稳定解析为单个内容词，则再追加该内容词的 `base_form`；
+  - 若 Kuromoji 将一个连续日语词误切成多个动词片段（如 `射しこむ -> 射す + こむ`），优先使用“完整输入 + 词典写法扩展”召回，只有整词完全无结果时才退回 token 级 `base_form` 扩展。
 - 结果召回策略：
   - 召回主链路为 `lyric_tokens.base_form IN (...)`；
   - 不再依赖 `surface/reading` 并集匹配，也不再依赖辅助词性过滤。
+
+`GET /api/songs` 当前字段约定：
+
+```ts
+Array<{
+  songId: string;
+  title?: string;
+  artist?: string;
+}>
+```
+
+`GET /api/song-metadata?songId=...` 当前字段约定：
+
+```ts
+{
+  songId: string;
+  title?: string;
+  artist?: string;
+  album?: string;
+  coverBase64?: string;  // data:image/xxx;base64,... 格式
+}
+```
+
+说明：`coverBase64` 优先从音频文件内嵌封面提取（使用 `music-metadata` 库），若音频无内嵌封面则返回 `undefined`。
 
 新增接口时必须同步更新：
 
@@ -130,12 +176,26 @@ Array<{
 
 - `pnpm dev:desktop:browser`
 
+改歌词交互/歌词显示时，需额外验证：
+
+1. 右键菜单不会因自动滚动误关闭，字号调节不应导致歌词滚动位置抖动
+2. 时间偏移支持连续 `±0.5s` 累加，且切歌后归零
+3. 翻译与罗马音按钮互斥显示
+4. 罗马音显示为带空格分段的整句（例如 `su ki wo mi te ...`），不应出现整串粘连
+
 ## 8) 常见问题处理
 
 - 启动白屏：先确认 `vite.config.ts` 的 `root` 与 `renderer/index.html` 入口匹配
 - 无法搜索：检查 backend 是否启动并监听 `3001`
 - 无法播放：检查 `song_state.audio_path` 是否有效、`/api/audio-file` 是否返回 200/206
 - 歌词不同步：优先核对 `/api/song-lines` 返回数据与秒级时间戳
+
+## 10) 自动增量索引（新增）
+
+- desktop backend 会监听已配置的音乐/歌词目录中的 `.lrc` 与音频文件变更（新增/修改/删除）
+- 检测到变化后约 2 秒防抖触发一次 `index`（增量索引），无需手动重建
+- `rebuild` 执行期间会暂停自动增量索引，完成后恢复监听
+- 切换路径后会自动重建并重启监听到新目录
 
 ## 9) 提交与文档约定
 

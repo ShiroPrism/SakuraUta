@@ -1,0 +1,154 @@
+import { computed, nextTick, ref, type Ref } from 'vue';
+
+interface UseLyricsDisplayOptions {
+  lyricsContainer: Ref<HTMLDivElement | null>;
+}
+
+const MIN_LYRIC_FONT_SIZE = 20;
+const MAX_LYRIC_FONT_SIZE = 44;
+
+export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
+  const furiganaEnabled = ref(true);
+  const showLyricTranslation = ref(false);
+  const showLyricRomaji = ref(false);
+  const lyricFontSize = ref(28);
+  const lyricClickOffset = ref(0);
+  const isLyricsContextMenuVisible = ref(false);
+  const lyricsContextMenuPosition = ref({ x: 0, y: 0 });
+  const lyricsContextMenuRef = ref<HTMLElement | null>(null);
+  let isAdjustingLyricLayout = false;
+
+  const normalizeLyricFontSize = (value: number) => {
+    if (!Number.isFinite(value)) {
+      return 28;
+    }
+    return Math.min(MAX_LYRIC_FONT_SIZE, Math.max(MIN_LYRIC_FONT_SIZE, Math.round(value)));
+  };
+
+  const normalizeLyricClickOffset = (value: number): number => {
+    if (!Number.isFinite(value)) {
+      return 0;
+    }
+    const rounded = Math.round(value * 2) / 2;
+    return Object.is(rounded, -0) ? 0 : rounded;
+  };
+
+  const lyricClickOffsetDisplay = computed(() => {
+    const value = lyricClickOffset.value;
+    const prefix = value > 0 ? '+' : '';
+    return `${prefix}${value.toFixed(1)}s`;
+  });
+
+  const closeLyricsContextMenu = () => {
+    isLyricsContextMenuVisible.value = false;
+  };
+
+  const keepLyricsContextMenuInViewport = (x: number, y: number) => {
+    const menuWidth = 220;
+    const menuHeight = 260;
+    const margin = 10;
+
+    return {
+      x: Math.min(Math.max(margin, x), Math.max(margin, window.innerWidth - menuWidth - margin)),
+      y: Math.min(Math.max(margin, y), Math.max(margin, window.innerHeight - menuHeight - margin))
+    };
+  };
+
+  const openLyricsContextMenu = (event: MouseEvent) => {
+    const fixedPosition = keepLyricsContextMenuInViewport(event.clientX, event.clientY);
+    lyricsContextMenuPosition.value = fixedPosition;
+    isLyricsContextMenuVisible.value = true;
+  };
+
+  const toggleLyricTranslation = () => {
+    if (!showLyricTranslation.value) {
+      showLyricRomaji.value = false;
+    }
+    showLyricTranslation.value = !showLyricTranslation.value;
+  };
+
+  const toggleLyricRomaji = () => {
+    if (!showLyricRomaji.value) {
+      showLyricTranslation.value = false;
+    }
+    showLyricRomaji.value = !showLyricRomaji.value;
+  };
+
+  const getLyricLineStyle = (isActive: boolean) => {
+    const baseSize = lyricFontSize.value;
+    const size = isActive ? Math.min(MAX_LYRIC_FONT_SIZE + 6, baseSize + 6) : baseSize;
+    return {
+      fontSize: `${size}px`
+    };
+  };
+
+  const updateLyricFontSize = async (nextFontSize: number) => {
+    const container = options.lyricsContainer.value;
+    const previousScrollTop = container?.scrollTop ?? 0;
+    lyricFontSize.value = normalizeLyricFontSize(nextFontSize);
+
+    if (!container) {
+      return;
+    }
+
+    isAdjustingLyricLayout = true;
+    await nextTick();
+    container.scrollTo({
+      top: previousScrollTop,
+      behavior: 'auto'
+    });
+    window.setTimeout(() => {
+      isAdjustingLyricLayout = false;
+    }, 80);
+  };
+
+  const increaseLyricFontSize = async () => {
+    await updateLyricFontSize(lyricFontSize.value + 2);
+  };
+
+  const decreaseLyricFontSize = async () => {
+    await updateLyricFontSize(lyricFontSize.value - 2);
+  };
+
+  const resetLyricFontSize = async () => {
+    await updateLyricFontSize(28);
+  };
+
+  const adjustLyricClickOffset = (delta: number) => {
+    lyricClickOffset.value = normalizeLyricClickOffset(lyricClickOffset.value + delta);
+  };
+
+  const resetLyricClickOffset = () => {
+    lyricClickOffset.value = 0;
+  };
+
+  const toggleFuriganaFromContextMenu = () => {
+    furiganaEnabled.value = !furiganaEnabled.value;
+  };
+
+  return {
+    furiganaEnabled,
+    showLyricTranslation,
+    showLyricRomaji,
+    lyricFontSize,
+    lyricClickOffset,
+    lyricClickOffsetDisplay,
+    isLyricsContextMenuVisible,
+    lyricsContextMenuPosition,
+    lyricsContextMenuRef,
+    closeLyricsContextMenu,
+    openLyricsContextMenu,
+    toggleLyricTranslation,
+    toggleLyricRomaji,
+    getLyricLineStyle,
+    increaseLyricFontSize,
+    decreaseLyricFontSize,
+    resetLyricFontSize,
+    adjustLyricClickOffset,
+    resetLyricClickOffset,
+    toggleFuriganaFromContextMenu,
+    normalizeLyricFontSize,
+    normalizeLyricClickOffset,
+    isAdjustingLyricLayout: () => isAdjustingLyricLayout
+  };
+}

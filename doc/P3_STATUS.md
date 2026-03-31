@@ -50,6 +50,28 @@ P3（Electron 最小桌面壳）已完成，且当前实现已包含“可播放
 - 文档：
   - `P3_STATUS.md`（本文件）
 
+## P3+ 新增变更（后续完善）
+
+### 歌曲列表模块
+- 左侧新增"歌曲"Tab，展示曲库全部歌曲（封面/标题/歌手/专辑）
+- 点击歌曲直接播放，播放器与歌词面板联动
+- 新增 `/api/songs` 接口：返回曲库歌曲列表
+- 新增 `/api/song-metadata` 接口：返回单曲 ID3 元数据（含内嵌封面 Base64）
+- 新增前端组件：
+  - `SongListPanel.vue`（歌曲列表 UI）
+  - `useSongList.ts`（状态管理 composable）
+
+### SQLite 兼容性升级
+- 全部 SQLite 访问从 `node:sqlite` 迁移至 `better-sqlite3`
+- 原因：Electron 34.x 内置 Node 20.x，不支持 `node:sqlite`（需 Node 22.5+）
+- 受影响文件：
+  - `apps/desktop/src/main-dev.ts`
+  - `apps/desktop/src/services/fileResolver.ts`
+  - `apps/desktop/src/services/searchEngine.ts`
+  - `packages/search/src/index.ts`
+  - `packages/indexer/src/index.ts`
+- `.npmrc` 新增 `onlyBuiltDependencies=better-sqlite3` 以允许原生模块编译
+
 ## 启动方式
 - Electron 开发模式：
   - `pnpm dev:desktop`
@@ -59,5 +81,5 @@ P3（Electron 最小桌面壳）已完成，且当前实现已包含“可播放
   - `pnpm dev:cli -- rebuild`
 
 ## 备注
-- 控制台中 SQLite experimental warning 属于 Node 当前能力提示，不影响 P3 功能使用。
+- SQLite 已统一使用 `better-sqlite3`，不再有 `node:sqlite` 实验性警告。
 - 进入 P4 时可继续做：搜索词命中高亮、历史记录、读音显示、快捷键增强。

@@ -1,8 +1,8 @@
 packages:
   - apps/*
   - packages/*
-onlyBuiltDependencies:
+ignoredBuiltDependencies:
+  - better-sqlite3
   - electron
   - esbuild
-ignoredBuiltDependencies:
   - sharp

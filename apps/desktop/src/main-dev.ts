@@ -1,56 +1,36 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
-import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
-import { readdir } from 'node:fs/promises';
+import Database from 'better-sqlite3';
+import { watch, type FSWatcher } from 'node:fs';
+
 import { spawn } from 'node:child_process';
-import { parseFile } from 'music-metadata';
 import kuromoji from 'kuromoji';
+import Kuroshiro from 'kuroshiro';
+import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
 import { SqliteSearchService } from '@okashi/search';
 import { KuromojiJpNlpAnalyzer } from '@okashi/jp-nlp';
 import { access } from 'node:fs/promises';
-import { isJapanese as wanakanaIsJapanese, toHiragana as wanakanaToHiragana, toKana } from 'wanakana';
-
-interface SearchTokenHit {
-  surface: string;
-  base: string;
-  reading?: string;
-  pos?: string;
-  matched: boolean;
-  glosses?: string[];
-}
-
-interface SearchHitItem {
-  songId: string;
-  time: number;
-  rawText?: string;
-  tokens: SearchTokenHit[];
-}
-
-interface GroupedSearchResult {
-  songId: string;
-  hits: SearchHitItem[];
-}
-
-interface QueryTokenMeta {
-  surface: string;
-  base: string;
-  pos: string;
-  reading?: string;
-}
-
-interface SearchApiResponse {
-  results: GroupedSearchResult[];
-  query: {
-    originalWord: string;
-    word: string;
-    normalizedByWanakana: boolean;
-    candidates: string[];
-    tokens: QueryTokenMeta[];
-  };
-}
+import { toRomaji } from 'wanakana';
+import { getAudioMimeType, getImageMimeType, resolveAudioPath, resolveCoverSource } from './services/fileResolver.js';
+import { executeSearch, type SearchApiResponse } from './services/searchEngine.js';
+import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
+import {
+  handleSettingsGetRequest,
+  handleSettingsLibraryRequest,
+  type SettingsGetContext,
+  type SettingsLibraryContext
+} from './services/handlers/settingsHandlers.js';
+import {
+  handleAudioFileRequest,
+  handleAudioPathRequest,
+  handleCoverFileRequest,
+  handleSongLinesRequest,
+  handleLineTokensRequest,
+  handleWordDetailRequest,
+  handleSongsRequest,
+  handleSongMetadataRequest
+} from './services/handlers/mediaHandlers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -58,8 +38,30 @@ let searchService: SqliteSearchService | null = null;
 let analyzer: KuromojiJpNlpAnalyzer | null = null;
 let currentDbPath = '';
 let currentJmdictDbPath = '';
-let runtimeLibraryDir: string | null = null;
+let runtimeAudioDir: string | null = null;
+let runtimeLyricsDir: string | null = null;
+let runtimeSamePath: boolean | null = null;
 let rebuildInProgress = false;
+let autoIndexInProgress = false;
+let autoIndexPending = false;
+let autoIndexDebounceTimer: NodeJS.Timeout | null = null;
+let watcherReady = false;
+let watcherError = '';
+let watchedPaths: string[] = [];
+let lastLibraryChangeAt = 0;
+let lastIndexStartedAt = 0;
+let lastIndexFinishedAt = 0;
+let lastIndexSummary: {
+  scannedSongs: number;
+  indexedSongs: number;
+  skippedSongs: number;
+  removedSongs: number;
+  failedSongs: number;
+  durationMs: number;
+} | null = null;
+const AUTO_INDEX_DEBOUNCE_MS = 2000;
+const WATCHED_FILE_EXTENSIONS = new Set(['.lrc', '.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
+const libraryWatchers: FSWatcher[] = [];
 const rebuildProgress: {
   totalSongs: number;
   processedSongs: number;
@@ -80,8 +82,32 @@ const rebuildProgress: {
   finishedAt: 0
 };
 let kuromojiTokenizerPromise: Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> | null = null;
+let kuroshiroPromise: Promise<Kuroshiro | null> | null = null;
+
+function shouldWatchFileChange(fileName: string | Buffer | null): boolean {
+  if (!fileName) {
+    return true;
+  }
+
+  const normalized = fileName.toString().trim();
+  if (!normalized) {
+    return true;
+  }
+
+  const ext = path.extname(normalized).toLowerCase();
+  if (!ext) {
+    return true;
+  }
+
+  return WATCHED_FILE_EXTENSIONS.has(ext);
+}
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
+  const configuredRoot = process.env.OKASHI_APP_ROOT?.trim();
+  if (configuredRoot) {
+    return path.resolve(configuredRoot);
+  }
+
   let current = startDir;
   while (true) {
     const markerPath = path.join(current, 'pnpm-workspace.yaml');
@@ -98,19 +124,32 @@ async function findWorkspaceRoot(startDir: string): Promise<string> {
   }
 }
 
-async function getWorkspacePaths(): Promise<{ libraryDir: string; dbPath: string; jmdictDbPath: string }> {
+async function getWorkspacePaths(): Promise<{
+  audioDir: string;
+  lyricsDir: string;
+  samePath: boolean;
+  dbPath: string;
+  jmdictDbPath: string;
+}> {
   const root = await findWorkspaceRoot(process.cwd());
-  const rawLibraryDir = runtimeLibraryDir ?? process.env.OKASHI_LIBRARY_DIR;
-  const libraryDir = rawLibraryDir
-    ? path.resolve(root, rawLibraryDir)
+  const rawAudioDir = runtimeAudioDir ?? process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
+  const audioDir = rawAudioDir
+    ? path.resolve(root, rawAudioDir)
     : path.resolve(root, 'data/library');
+  const rawLyricsDir = runtimeLyricsDir ?? process.env.OKASHI_LYRICS_DIR;
+  const lyricsDir = rawLyricsDir
+    ? path.resolve(root, rawLyricsDir)
+    : audioDir;
+  const samePath = runtimeSamePath ?? path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
   const jmdictDbPath = path.resolve(root, 'data/jmdict-eng-3.6.2.db');
 
   return {
-    libraryDir,
+    audioDir,
+    lyricsDir,
+    samePath,
     dbPath,
     jmdictDbPath
   };
@@ -124,147 +163,11 @@ async function initializeServices(): Promise<void> {
   searchService = new SqliteSearchService({ dbPath, jmdictDbPath });
 }
 
-function normalizeSearchWord(word: string): {
-  originalWord: string;
-  normalizedWord: string;
-  hiraganaWord: string;
-  normalizedByWanakana: boolean;
-} {
-  const originalWord = word.trim();
-  if (!originalWord) {
-    return {
-      originalWord: '',
-      normalizedWord: '',
-      hiraganaWord: '',
-      normalizedByWanakana: false
-    };
-  }
-
-  const normalizedWord = wanakanaIsJapanese(originalWord)
-    ? originalWord
-    : toKana(originalWord, { IMEMode: true });
-
-  return {
-    originalWord,
-    normalizedWord,
-    hiraganaWord: wanakanaToHiragana(normalizedWord),
-    normalizedByWanakana: normalizedWord !== originalWord
-  };
-}
-
-function splitDictionaryCell(value: string): string[] {
-  return value
-    .split(/\s*\|\s*|\s*；\s*|\s*;\s*|\s*、\s*|\s*／\s*|\s*\/\s*/g)
-    .map((item) => item.trim())
-    .filter((item) => item.length > 0);
-}
-
-async function expandSearchCandidatesWithDictionary(terms: string[]): Promise<string[]> {
-  const baseTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))].slice(0, 16);
-  if (baseTerms.length === 0 || !currentJmdictDbPath) {
-    return baseTerms;
-  }
-
-  const expanded = new Set(baseTerms);
-  let db: DatabaseSync | undefined;
-  try {
-    db = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
-    const tableRow = db
-      .prepare(
-        `
-          SELECT name
-          FROM sqlite_master
-          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
-          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
-          LIMIT 1
-        `
-      )
-      .get() as { name?: string } | undefined;
-
-    const tableName = tableRow?.name;
-    if (!tableName) {
-      return [...expanded].slice(0, 16);
-    }
-
-    const columns = db.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
-    const hasJapanese = columns.some((column) => column.name === 'japanese');
-    const hasKanji = columns.some((column) => column.name === 'kanji');
-    const hasKana = columns.some((column) => column.name === 'kana');
-
-    const termColumns = [
-      hasJapanese ? 'japanese' : null,
-      hasKanji ? 'kanji' : null,
-      hasKana ? 'kana' : null
-    ].filter((column): column is string => Boolean(column));
-
-    if (termColumns.length === 0) {
-      return [...expanded].slice(0, 16);
-    }
-
-    const whereClause = termColumns.map((column) => `${column} LIKE ?`).join(' OR ');
-    const statement = db.prepare(
-      `
-        SELECT ${termColumns.join(', ')}
-        FROM ${tableName}
-        WHERE ${whereClause}
-        LIMIT 20
-      `
-    );
-
-    for (const term of baseTerms) {
-      const rows = statement.all(...termColumns.map(() => `%${term}%`)) as Array<Record<string, unknown>>;
-      for (const row of rows) {
-        const rowVariants = new Set<string>();
-        for (const column of termColumns) {
-          const value = typeof row[column] === 'string' ? row[column].trim() : '';
-          if (!value) {
-            continue;
-          }
-          for (const variant of splitDictionaryCell(value)) {
-            rowVariants.add(variant);
-          }
-        }
-
-        if (!rowVariants.has(term)) {
-          continue;
-        }
-
-        for (const variant of rowVariants) {
-          expanded.add(variant);
-        }
-      }
-    }
-  } catch {
-    return [...expanded].slice(0, 16);
-  } finally {
-    db?.close();
-  }
-
-  return [...expanded].slice(0, 16);
-}
-
 async function getKuromojiTokenizer(): Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> {
   if (!kuromojiTokenizerPromise) {
     kuromojiTokenizerPromise = (async () => {
       try {
-        const workspaceRoot = await findWorkspaceRoot(process.cwd());
-        const dictCandidates = [
-          path.join(__dirname, '..', 'node_modules', 'kuromoji', 'dict'),
-          path.join(process.cwd(), 'apps', 'desktop', 'node_modules', 'kuromoji', 'dict'),
-          path.join(workspaceRoot, 'apps', 'desktop', 'node_modules', 'kuromoji', 'dict'),
-          path.join(workspaceRoot, 'node_modules', 'kuromoji', 'dict')
-        ];
-
-        let dictPath = dictCandidates[dictCandidates.length - 1];
-        for (const candidate of dictCandidates) {
-          try {
-            await access(candidate);
-            dictPath = candidate;
-            break;
-          } catch {
-            continue;
-          }
-        }
+        const dictPath = await resolveKuromojiDictPath();
 
         return await new Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null>((resolve) => {
           kuromoji.builder({ dicPath: dictPath }).build((error, tokenizer) => {
@@ -286,30 +189,49 @@ async function getKuromojiTokenizer(): Promise<kuromoji.Tokenizer<kuromoji.Ipadi
   return kuromojiTokenizerPromise;
 }
 
-async function handleResolveAudioPath(songId: string): Promise<string | null> {
-  if (!currentDbPath || !songId.trim()) {
-    return null;
+async function resolveKuromojiDictPath(): Promise<string> {
+  const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  const dictCandidates = [
+    path.join(__dirname, '..', 'node_modules', 'kuromoji', 'dict'),
+    path.join(process.cwd(), 'apps', 'desktop', 'node_modules', 'kuromoji', 'dict'),
+    path.join(workspaceRoot, 'apps', 'desktop', 'node_modules', 'kuromoji', 'dict'),
+    path.join(workspaceRoot, 'node_modules', 'kuromoji', 'dict')
+  ];
+
+  let dictPath = dictCandidates[dictCandidates.length - 1];
+  for (const candidate of dictCandidates) {
+    try {
+      await access(candidate);
+      dictPath = candidate;
+      break;
+    } catch {
+      continue;
+    }
   }
 
-  let db: DatabaseSync | undefined;
-  try {
-    db = new DatabaseSync(currentDbPath, { readOnly: true });
-    const row = db
-      .prepare(
-        `
-          SELECT audio_path
-          FROM song_state
-          WHERE song_id = ?
-          LIMIT 1
-        `
-      )
-      .get(songId) as { audio_path?: string } | undefined;
-
-    return row?.audio_path ?? null;
-  } finally {
-    db?.close();
-  }
+  return dictPath;
 }
+
+async function getKuroshiro(): Promise<Kuroshiro | null> {
+  if (!kuroshiroPromise) {
+    kuroshiroPromise = (async () => {
+      try {
+        const dictPath = await resolveKuromojiDictPath();
+        const kuroshiro = new Kuroshiro();
+        await kuroshiro.init(new KuromojiAnalyzer({ dictPath }));
+        return kuroshiro;
+      } catch (error) {
+        console.warn('Kuroshiro init failed, fallback to token romaji:', error);
+        return null;
+      }
+    })();
+  }
+
+  return kuroshiroPromise;
+}
+
+const handleResolveAudioPath = (songId: string): Promise<string | null> => resolveAudioPath(currentDbPath, songId);
+const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
 
 function toHiragana(text: string): string {
   return [...text]
@@ -372,58 +294,6 @@ function expandVerbPastTeForms(base: string): string[] {
   }
 
   return [...forms];
-}
-
-function getPosFamily(pos?: string): string {
-  if (!pos) {
-    return '';
-  }
-
-  const normalized = pos.trim();
-  if (!normalized) {
-    return '';
-  }
-
-  return normalized.split('-')[0] ?? '';
-}
-
-function pickQueryContentPos(tokens: QueryTokenMeta[]): string {
-  for (const token of tokens) {
-    const pos = token.pos?.trim() ?? '';
-    if (!pos) {
-      continue;
-    }
-
-    if (pos.startsWith('助詞') || pos.startsWith('助動詞') || pos.startsWith('記号')) {
-      continue;
-    }
-
-    return pos;
-  }
-
-  return '';
-}
-
-function isPosCompatible(queryPos: string, hitPos?: string): boolean {
-  if (!queryPos || !hitPos) {
-    return false;
-  }
-
-  const queryFamily = getPosFamily(queryPos);
-  const hitFamily = getPosFamily(hitPos);
-  if (!queryFamily || !hitFamily) {
-    return false;
-  }
-
-  if (queryFamily !== hitFamily) {
-    return false;
-  }
-
-  if (queryPos === hitPos) {
-    return true;
-  }
-
-  return true;
 }
 
 function escapeHtml(text: string): string {
@@ -508,34 +378,163 @@ async function buildFuriganaHtmlWithFallback(
   }
 }
 
-function normalizeImageMimeType(format: string | undefined): string {
-  switch (format?.toLowerCase()) {
-    case 'image/jpeg':
-    case 'jpeg':
-    case 'jpg':
-      return 'image/jpeg';
-    case 'image/png':
-    case 'png':
-      return 'image/png';
-    case 'image/webp':
-    case 'webp':
-      return 'image/webp';
-    case 'image/gif':
-    case 'gif':
-      return 'image/gif';
-    default:
-      return 'application/octet-stream';
+const SMALL_KANA_PATTERN = /[ゃゅょぁぃぅぇぉゎゕゖゝゞゟ]/;
+const HIRAGANA_PATTERN = /[\u3041-\u309f]/;
+
+type RomajiUnit =
+  | {
+      type: 'kana';
+      value: string;
+    }
+  | {
+      type: 'literal';
+      value: string;
+    };
+
+function splitTextIntoRomajiUnits(text: string): RomajiUnit[] {
+  const units: RomajiUnit[] = [];
+  let literalBuffer = '';
+
+  const flushLiteralBuffer = () => {
+    const trimmed = literalBuffer.trim();
+    if (trimmed) {
+      units.push({ type: 'literal', value: trimmed });
+    }
+    literalBuffer = '';
+  };
+
+  for (const char of text) {
+    if (/\s/u.test(char)) {
+      flushLiteralBuffer();
+      continue;
+    }
+
+    if (HIRAGANA_PATTERN.test(char)) {
+      flushLiteralBuffer();
+
+      const last = units[units.length - 1];
+      if (
+        SMALL_KANA_PATTERN.test(char) &&
+        last?.type === 'kana' &&
+        last.value !== 'っ'
+      ) {
+        last.value += char;
+        continue;
+      }
+
+      units.push({ type: 'kana', value: char });
+      continue;
+    }
+
+    literalBuffer += char;
   }
+
+  flushLiteralBuffer();
+  return units;
 }
 
-async function handleSongLines(songId: string): Promise<Array<{ time: number; rawText: string; rubyText?: string }>> {
+function formatKanaAsSpacedRomaji(kanaText: string): string | undefined {
+  const normalizedKana = toHiragana(kanaText).trim();
+  if (!normalizedKana) {
+    return undefined;
+  }
+
+  const units = splitTextIntoRomajiUnits(normalizedKana);
+  const romajiParts = units
+    .map((unit, index) => {
+      const chunk = unit.value;
+      if (!chunk) {
+        return '';
+      }
+
+      if (unit.type === 'literal') {
+        return chunk;
+      }
+
+      if (chunk === 'っ') {
+        const nextKana = units.slice(index + 1).find((candidate) => candidate.type === 'kana')?.value;
+        const nextRomaji = nextKana ? toRomaji(nextKana).trim() : '';
+        const consonantCluster = nextRomaji.match(/^[^aeiou]+/i)?.[0] ?? '';
+        return consonantCluster ? `'${consonantCluster}` : `'`;
+      }
+
+      return toRomaji(chunk).trim();
+    })
+    .filter((part) => part.length > 0);
+
+  return romajiParts.length > 0 ? romajiParts.join(' ') : undefined;
+}
+
+function restoreLatinSpacingFromRawText(romajiText: string, rawText: string): string {
+  const latinPhrases = rawText.match(/[A-Za-z]+(?:\s+[A-Za-z]+)*/g) ?? [];
+  if (latinPhrases.length === 0) {
+    return romajiText;
+  }
+
+  let restored = romajiText;
+  for (const phrase of latinPhrases) {
+    const compact = phrase.replace(/\s+/g, '');
+    if (!compact) {
+      continue;
+    }
+
+    const compactPattern = new RegExp(compact.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+    restored = restored.replace(compactPattern, phrase);
+  }
+
+  return restored;
+}
+
+async function buildRomajiTextWithFallback(
+  rawText: string,
+  tokens: Array<{ surface: string; reading?: string }>
+): Promise<string | undefined> {
+  const normalized = rawText.trim();
+  if (!normalized) {
+    return undefined;
+  }
+
+  const kuroshiro = await getKuroshiro();
+  if (kuroshiro) {
+    try {
+      const hiragana = await kuroshiro.convert(rawText, { to: 'hiragana' });
+      const normalizedRomaji = formatKanaAsSpacedRomaji(hiragana);
+
+      if (normalizedRomaji) {
+        return restoreLatinSpacingFromRawText(normalizedRomaji, rawText);
+      }
+    } catch {
+      // fallback below
+    }
+  }
+
+  const readings = tokens
+    .map((token) => {
+      const reading = token.reading ? toHiragana(token.reading) : '';
+      if (reading) {
+        return reading;
+      }
+      return token.surface ?? '';
+    })
+    .join('')
+    .trim();
+
+  if (!readings) {
+    return undefined;
+  }
+
+  const fallback = formatKanaAsSpacedRomaji(readings);
+  return fallback ? restoreLatinSpacingFromRawText(fallback, rawText) : undefined;
+}
+
+async function handleSongLines(songId: string): Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>> {
   if (!currentDbPath || !songId.trim()) {
     return [];
   }
 
-  let db: DatabaseSync | undefined;
+  let db: Database.Database | undefined;
   try {
-    db = new DatabaseSync(currentDbPath, { readOnly: true });
+    db = new Database(currentDbPath, { readonly: true });
     const rows = db
       .prepare(
         `
@@ -548,10 +547,15 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
       .all(songId) as Array<{ time: number; raw_text: string }>;
 
     if (!analyzer) {
-      return rows.map((row) => ({
-        time: Number(row.time),
-        rawText: row.raw_text
-      }));
+      const lines = await Promise.all(
+        rows.map(async (row) => ({
+          time: Number(row.time),
+          rawText: row.raw_text,
+          romajiText: await buildRomajiTextWithFallback(row.raw_text, [])
+        }))
+      );
+
+      return lines;
     }
 
     const rawLines = rows.map((row) => row.raw_text);
@@ -564,7 +568,8 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
       rows.map(async (row, index) => ({
         time: Number(row.time),
         rawText: row.raw_text,
-        rubyText: await buildFuriganaHtmlWithFallback(row.raw_text, tokenized[index] ?? [])
+        rubyText: await buildFuriganaHtmlWithFallback(row.raw_text, tokenized[index] ?? []),
+        romajiText: await buildRomajiTextWithFallback(row.raw_text, tokenized[index] ?? [])
       }))
     );
 
@@ -574,77 +579,610 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
   }
 }
 
-function getAudioMimeType(filePath: string): string {
-  const ext = path.extname(filePath).toLowerCase();
-  if (ext === '.mp3') return 'audio/mpeg';
-  if (ext === '.m4a') return 'audio/mp4';
-  if (ext === '.flac') return 'audio/flac';
-  if (ext === '.wav') return 'audio/wav';
-  if (ext === '.ogg') return 'audio/ogg';
-  if (ext === '.aac') return 'audio/aac';
-  return 'application/octet-stream';
+interface SongListItem {
+  songId: string;
+  audioPath: string;
 }
 
-function getImageMimeType(filePath: string): string {
-  const ext = path.extname(filePath).toLowerCase();
-  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
-  if (ext === '.png') return 'image/png';
-  if (ext === '.webp') return 'image/webp';
-  if (ext === '.bmp') return 'image/bmp';
-  return 'application/octet-stream';
+async function handleAllSongs(): Promise<SongListItem[]> {
+  if (!currentDbPath) {
+    return [];
+  }
+
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(currentDbPath, { readonly: true });
+    const rows = db
+      .prepare(
+        `
+          SELECT song_id, audio_path
+          FROM song_state
+          ORDER BY song_id ASC
+        `
+      )
+      .all() as Array<{ song_id: string; audio_path: string }>;
+
+    return rows.map((row) => ({
+      songId: row.song_id,
+      audioPath: row.audio_path
+    }));
+  } finally {
+    db?.close();
+  }
 }
 
-type CoverSource =
-  | {
-      kind: 'embedded';
-      data: Buffer;
-      mimeType: string;
-    }
-  | {
-      kind: 'file';
-      path: string;
+interface SongMetadata {
+  songId: string;
+  title: string;
+  artist: string;
+  album: string;
+  hasCover: boolean;
+}
+
+async function handleSongMetadata(songId: string): Promise<SongMetadata | null> {
+  if (!currentDbPath || !songId.trim()) {
+    return null;
+  }
+
+  const audioPath = await resolveAudioPath(currentDbPath, songId);
+  if (!audioPath) {
+    return null;
+  }
+
+  // Fallback: parse from songId (format: "Artist - Title")
+  const fallbackParts = songId.split(' - ');
+  const fallbackArtist = fallbackParts[0] || 'Unknown Artist';
+  const fallbackTitle = fallbackParts.slice(1).join(' - ') || songId;
+
+  try {
+    const { parseFile } = await import('music-metadata');
+    const metadata = await parseFile(audioPath);
+
+    return {
+      songId,
+      title: metadata.common.title || fallbackTitle,
+      artist: metadata.common.artist || fallbackArtist,
+      album: metadata.common.album || '',
+      hasCover: (metadata.common.picture?.length ?? 0) > 0
     };
-
-async function parseJsonBody(req: import('node:http').IncomingMessage): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  } catch {
+    // ID3 parse failed, use fallback
+    return {
+      songId,
+      title: fallbackTitle,
+      artist: fallbackArtist,
+      album: '',
+      hasCover: false
+    };
   }
-
-  const raw = Buffer.concat(chunks).toString('utf-8').trim();
-  if (!raw) {
-    return {};
-  }
-
-  return JSON.parse(raw) as Record<string, unknown>;
 }
 
-async function containsLrcFile(directory: string): Promise<boolean> {
-  const queue: string[] = [directory];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (!current) {
-      continue;
-    }
+const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
+const containsKanaChars = (text: string) => KANA_CHAR_PATTERN.test(text);
 
-    const entries = await readdir(current, { withFileTypes: true });
-    for (const entry of entries) {
-      const absolutePath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        queue.push(absolutePath);
-        continue;
-      }
-
-      if (entry.isFile() && entry.name.toLowerCase().endsWith('.lrc')) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+interface LineTokensResult {
+  songId: string;
+  time: number;
+  rawText: string;
+  rubyText?: string;
+  romajiText?: string;
+  translationText?: string;
+  tokens: Array<{
+    surface: string;
+    base: string;
+    reading?: string;
+    pos?: string;
+    romaji?: string;
+    glosses?: string[];
+  }>;
 }
 
-async function runRebuildWithLibraryDir(libraryDir: string): Promise<void> {
+async function handleLineTokens(songId: string, time: number): Promise<LineTokensResult | null> {
+  if (!currentDbPath || !songId.trim()) {
+    return null;
+  }
+
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(currentDbPath, { readonly: true });
+
+    // Find the lyric line at the given time (with small tolerance)
+    const tolerance = 0.05;
+    const rows = db
+      .prepare(
+        `
+          SELECT id, timestamp AS time, original_text AS raw_text
+          FROM song_lyrics
+          WHERE song_id = ? AND ABS(timestamp - ?) < ?
+          ORDER BY ABS(timestamp - ?) ASC
+          LIMIT 2
+        `
+      )
+      .all(songId, time, tolerance, time) as Array<{ id: number; time: number; raw_text: string }>;
+
+    if (rows.length === 0) {
+      return null;
+    }
+
+    // Determine primary line (Japanese) and translation
+    const japaneseRow = rows.find((r) => containsKanaChars(r.raw_text)) ?? rows[0];
+    const translationRow = rows.find((r) => r !== japaneseRow && !containsKanaChars(r.raw_text));
+
+    // Get tokens for the Japanese line from lyric_tokens table
+    const tokenRows = db
+      .prepare(
+        `
+          SELECT token_index, surface, base_form, reading, pos
+          FROM lyric_tokens
+          WHERE lyric_id = ?
+          ORDER BY token_index ASC
+        `
+      )
+      .all(japaneseRow.id) as Array<{
+      token_index: number;
+      surface: string;
+      base_form: string;
+      reading: string | null;
+      pos: string | null;
+    }>;
+
+    // Lookup glosses for all tokens from JMDict
+    const baseFormSet = new Set(tokenRows.map((t) => t.base_form).filter((b) => b));
+    const glossMap = await lookupGlossesForTokens([...baseFormSet]);
+
+    // Build tokens array with romaji
+    const tokens = await Promise.all(
+      tokenRows.map(async (row) => {
+        const reading = row.reading ?? undefined;
+        let romaji: string | undefined;
+        if (reading) {
+          romaji = toRomaji(reading);
+        }
+        return {
+          surface: row.surface,
+          base: row.base_form,
+          reading,
+          pos: row.pos ?? undefined,
+          romaji,
+          glosses: glossMap.get(row.base_form)
+        };
+      })
+    );
+
+    // Build ruby and romaji text for display
+    const displayTokens = tokenRows.map((t) => ({
+      surface: t.surface,
+      reading: t.reading ?? undefined
+    }));
+    const rubyText = await buildFuriganaHtmlWithFallback(japaneseRow.raw_text, displayTokens);
+    const romajiText = await buildRomajiTextWithFallback(japaneseRow.raw_text, displayTokens);
+
+    return {
+      songId,
+      time: Number(japaneseRow.time),
+      rawText: japaneseRow.raw_text,
+      rubyText,
+      romajiText,
+      translationText: translationRow?.raw_text,
+      tokens
+    };
+  } finally {
+    db?.close();
+  }
+}
+
+async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, string[]>> {
+  const result = new Map<string, string[]>();
+  if (terms.length === 0 || !currentJmdictDbPath) {
+    return result;
+  }
+
+  let jmdictDb: Database.Database | undefined;
+  try {
+    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
+    const tableRow = jmdictDb
+      .prepare(
+        `
+          SELECT name
+          FROM sqlite_master
+          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
+          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
+          LIMIT 1
+        `
+      )
+      .get() as { name?: string } | undefined;
+
+    const tableName = tableRow?.name;
+    if (!tableName) {
+      return result;
+    }
+
+    const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
+    const hasJapanese = columns.some((col) => col.name === 'japanese');
+    const hasKanji = columns.some((col) => col.name === 'kanji');
+    const hasKana = columns.some((col) => col.name === 'kana');
+    const hasEnglish = columns.some((col) => col.name === 'english');
+    const hasGloss = columns.some((col) => col.name === 'gloss');
+
+    const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
+      (col): col is string => Boolean(col)
+    );
+
+    const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
+    if (termColumns.length === 0 || !glossColumn) {
+      return result;
+    }
+
+    // Use both exact match and substring match (for columns with '|' separated values like "見る | 観る")
+    const exactWhere = termColumns.map((col) => `${col} = ?`).join(' OR ');
+    const likeWhere = termColumns.map((col) => `${col} LIKE '%' || ? || '%'`).join(' OR ');
+    const statement = jmdictDb.prepare(
+      `
+        SELECT ${glossColumn} AS gloss
+        FROM ${tableName}
+        WHERE (${exactWhere}) OR (${likeWhere})
+        LIMIT 5
+      `
+    );
+
+    for (const term of terms) {
+      // params: first set for exact match, second set for LIKE
+      const params = [...termColumns.map(() => term), ...termColumns.map(() => term)];
+      const rows = statement.all(...params) as Array<{ gloss?: string | null }>;
+      const glosses = [...new Set(rows.map((r) => (r.gloss ?? '').trim()).filter((v) => v.length > 0))];
+      if (glosses.length > 0) {
+        result.set(term, glosses);
+      }
+    }
+  } catch {
+    return result;
+  } finally {
+    jmdictDb?.close();
+  }
+
+  return result;
+}
+
+interface WordDetailEntry {
+  kanji: string[];
+  kana: string[];
+  pos?: string[];
+  glosses: string[];
+}
+
+interface WordDetailResult {
+  term: string;
+  entries: WordDetailEntry[];
+}
+
+async function handleWordDetail(term: string): Promise<WordDetailResult> {
+  const normalized = term.trim();
+  if (!normalized || !currentJmdictDbPath) {
+    return { term: normalized, entries: [] };
+  }
+
+  let jmdictDb: Database.Database | undefined;
+  try {
+    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
+    const tableRow = jmdictDb
+      .prepare(
+        `
+          SELECT name
+          FROM sqlite_master
+          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
+          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
+          LIMIT 1
+        `
+      )
+      .get() as { name?: string } | undefined;
+
+    const tableName = tableRow?.name;
+    if (!tableName) {
+      return { term: normalized, entries: [] };
+    }
+
+    const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
+    const hasJapanese = columns.some((col) => col.name === 'japanese');
+    const hasKanji = columns.some((col) => col.name === 'kanji');
+    const hasKana = columns.some((col) => col.name === 'kana');
+    const hasEnglish = columns.some((col) => col.name === 'english');
+    const hasGloss = columns.some((col) => col.name === 'gloss');
+    const hasPos = columns.some((col) => col.name === 'pos');
+
+    const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
+      (col): col is string => Boolean(col)
+    );
+
+    const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
+    if (termColumns.length === 0 || !glossColumn) {
+      return { term: normalized, entries: [] };
+    }
+
+    // Build select columns
+    const selectCols = [
+      hasKanji ? 'kanji' : null,
+      hasKana ? 'kana' : null,
+      hasJapanese ? 'japanese' : null,
+      glossColumn ? `${glossColumn} AS gloss` : null,
+      hasPos ? 'pos' : null
+    ]
+      .filter((c): c is string => Boolean(c))
+      .join(', ');
+
+    // Use both exact match and substring match (for columns with '|' separated values like "見る | 観る")
+    const exactWhere = termColumns.map((col) => `${col} = ?`).join(' OR ');
+    const likeWhere = termColumns.map((col) => `${col} LIKE '%' || ? || '%'`).join(' OR ');
+    const statement = jmdictDb.prepare(
+      `
+        SELECT ${selectCols}
+        FROM ${tableName}
+        WHERE (${exactWhere}) OR (${likeWhere})
+        LIMIT 20
+      `
+    );
+
+    // params: first set for exact match, second set for LIKE
+    const params = [...termColumns.map(() => normalized), ...termColumns.map(() => normalized)];
+    const rows = statement.all(...params) as Array<{
+      kanji?: string | null;
+      kana?: string | null;
+      japanese?: string | null;
+      gloss?: string | null;
+      pos?: string | null;
+    }>;
+
+    // Group by unique kanji+kana combination
+    const entryMap = new Map<string, WordDetailEntry>();
+    for (const row of rows) {
+      const kanjiVal = row.kanji ?? row.japanese ?? '';
+      const kanaVal = row.kana ?? '';
+      const key = `${kanjiVal}|${kanaVal}`;
+
+      let entry = entryMap.get(key);
+      if (!entry) {
+        entry = {
+          kanji: kanjiVal ? [kanjiVal] : [],
+          kana: kanaVal ? [kanaVal] : [],
+          glosses: []
+        };
+        entryMap.set(key, entry);
+      }
+
+      if (row.gloss) {
+        const glossVal = row.gloss.trim();
+        if (glossVal && !entry.glosses.includes(glossVal)) {
+          entry.glosses.push(glossVal);
+        }
+      }
+
+      if (row.pos && hasPos) {
+        if (!entry.pos) {
+          entry.pos = [];
+        }
+        const posVal = row.pos.trim();
+        if (posVal && !entry.pos.includes(posVal)) {
+          entry.pos.push(posVal);
+        }
+      }
+    }
+
+    return {
+      term: normalized,
+      entries: [...entryMap.values()]
+    };
+  } catch {
+    return { term: normalized, entries: [] };
+  } finally {
+    jmdictDb?.close();
+  }
+}
+
+function clearAutoIndexDebounceTimer(): void {
+  if (!autoIndexDebounceTimer) {
+    return;
+  }
+
+  clearTimeout(autoIndexDebounceTimer);
+  autoIndexDebounceTimer = null;
+}
+
+function stopLibraryWatchers(): void {
+  clearAutoIndexDebounceTimer();
+  while (libraryWatchers.length > 0) {
+    const watcher = libraryWatchers.pop();
+    watcher?.close();
+  }
+  watchedPaths = [];
+  watcherReady = false;
+}
+
+async function runIncrementalIndexWithPaths(audioDir: string, lyricsDir: string, samePath: boolean): Promise<{
+  scannedSongs: number;
+  indexedSongs: number;
+  skippedSongs: number;
+  removedSongs: number;
+  failedSongs: number;
+  durationMs: number;
+}> {
+  const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  const startedAt = Date.now();
+  let parsedSummary: {
+    scannedSongs: number;
+    indexedSongs: number;
+    skippedSongs: number;
+    removedSongs: number;
+    failedSongs: number;
+  } | null = null;
+
+  await new Promise<void>((resolve, reject) => {
+    const isWindows = process.platform === 'win32';
+    const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
+    const args = isWindows
+      ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start index']
+      : ['--filter', '@okashi/cli', 'start', 'index'];
+
+    const child = spawn(command, args, {
+      cwd: workspaceRoot,
+      windowsHide: true,
+      env: {
+        ...process.env,
+        OKASHI_LIBRARY_DIR: audioDir,
+        OKASHI_AUDIO_DIR: audioDir,
+        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir
+      },
+      stdio: 'pipe'
+    });
+
+    child.stdout?.on('data', (chunk: Buffer) => {
+      const text = chunk.toString();
+      for (const line of text.split(/\r?\n/)) {
+        const trimmed = line.trim();
+        if (!trimmed) {
+          continue;
+        }
+
+        console.log(`[index] ${trimmed}`);
+        const marker = '[okashi-index-summary] ';
+        const markerIndex = trimmed.indexOf(marker);
+        if (markerIndex < 0) {
+          continue;
+        }
+
+        const payload = trimmed.slice(markerIndex + marker.length);
+        try {
+          const parsed = JSON.parse(payload) as {
+            scannedSongs?: number;
+            indexedSongs?: number;
+            skippedSongs?: number;
+            removedSongs?: number;
+            failedSongs?: number;
+          };
+
+          parsedSummary = {
+            scannedSongs: Number(parsed.scannedSongs ?? 0),
+            indexedSongs: Number(parsed.indexedSongs ?? 0),
+            skippedSongs: Number(parsed.skippedSongs ?? 0),
+            removedSongs: Number(parsed.removedSongs ?? 0),
+            failedSongs: Number(parsed.failedSongs ?? 0)
+          };
+        } catch {
+          // ignore malformed marker payload
+        }
+      }
+    });
+
+    child.stderr?.on('data', (chunk: Buffer) => {
+      console.error(`[index] ${chunk.toString().trim()}`);
+    });
+
+    child.on('error', (error) => {
+      reject(error);
+    });
+
+    child.on('exit', (code) => {
+      if (code === 0) {
+        resolve();
+        return;
+      }
+      reject(new Error(`index exited with code ${code}`));
+    });
+  });
+
+  const durationMs = Date.now() - startedAt;
+  const summary = parsedSummary ?? {
+    scannedSongs: 0,
+    indexedSongs: 0,
+    skippedSongs: 0,
+    removedSongs: 0,
+    failedSongs: 0
+  };
+
+  return {
+    scannedSongs: summary.scannedSongs,
+    indexedSongs: summary.indexedSongs,
+    skippedSongs: summary.skippedSongs,
+    removedSongs: summary.removedSongs,
+    failedSongs: summary.failedSongs,
+    durationMs
+  };
+}
+
+async function triggerAutoIndexNow(): Promise<void> {
+  if (autoIndexInProgress || rebuildInProgress || !autoIndexPending) {
+    return;
+  }
+
+  autoIndexPending = false;
+  autoIndexInProgress = true;
+  lastIndexStartedAt = Date.now();
+
+  try {
+    const { audioDir, lyricsDir, samePath } = await getWorkspacePaths();
+    const summary = await runIncrementalIndexWithPaths(audioDir, lyricsDir, samePath);
+    await initializeServices();
+    lastIndexSummary = summary;
+    watcherError = '';
+  } catch (error) {
+    watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
+    console.error(watcherError);
+  } finally {
+    autoIndexInProgress = false;
+    lastIndexFinishedAt = Date.now();
+    if (autoIndexPending && !rebuildInProgress) {
+      scheduleAutoIndex('pending-change');
+    }
+  }
+}
+
+function scheduleAutoIndex(reason: string): void {
+  autoIndexPending = true;
+  lastLibraryChangeAt = Date.now();
+
+  if (rebuildInProgress) {
+    return;
+  }
+
+  clearAutoIndexDebounceTimer();
+  autoIndexDebounceTimer = setTimeout(() => {
+    void triggerAutoIndexNow();
+  }, AUTO_INDEX_DEBOUNCE_MS);
+
+  console.log(`[watch] change queued (${reason})`);
+}
+
+async function startLibraryWatchers(audioDir: string, lyricsDir: string): Promise<void> {
+  stopLibraryWatchers();
+
+  const watchTargets = [...new Set([audioDir, lyricsDir].map((item) => path.resolve(item)))];
+  for (const target of watchTargets) {
+    await access(target);
+    const watcher = watch(
+      target,
+      { recursive: true },
+      (eventType, fileName) => {
+        if (!shouldWatchFileChange(fileName)) {
+          return;
+        }
+
+        const watchedFile = fileName ? fileName.toString() : '(unknown)';
+        scheduleAutoIndex(`${eventType}:${watchedFile}`);
+      }
+    );
+
+    watcher.on('error', (error) => {
+      watcherError = `目录监听异常：${error instanceof Error ? error.message : '未知错误'}`;
+      console.error(watcherError);
+      watcherReady = false;
+    });
+
+    libraryWatchers.push(watcher);
+    watchedPaths.push(target);
+  }
+
+  watcherReady = libraryWatchers.length > 0;
+}
+
+async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
@@ -667,7 +1205,9 @@ async function runRebuildWithLibraryDir(libraryDir: string): Promise<void> {
       windowsHide: true,
       env: {
         ...process.env,
-        OKASHI_LIBRARY_DIR: libraryDir
+        OKASHI_LIBRARY_DIR: audioDir,
+        OKASHI_AUDIO_DIR: audioDir,
+        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir
       },
       stdio: 'pipe'
     });
@@ -726,148 +1266,9 @@ async function runRebuildWithLibraryDir(libraryDir: string): Promise<void> {
   });
 }
 
-async function resolveEmbeddedCover(audioPath: string): Promise<{ data: Buffer; mimeType: string } | null> {
-  try {
-    const metadata = await parseFile(audioPath);
-    const picture = metadata.common.picture?.find((item) => item.data && item.data.length > 0);
-    if (!picture?.data) {
-      return null;
-    }
-
-    return {
-      data: Buffer.from(picture.data),
-      mimeType: normalizeImageMimeType(picture.format)
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function resolveDirectoryCover(audioPath: string): Promise<string | null> {
-  const directory = path.dirname(audioPath);
-  const candidates = [
-    'cover.jpg',
-    'cover.jpeg',
-    'cover.png',
-    'cover.webp',
-    'folder.jpg',
-    'folder.jpeg',
-    'folder.png',
-    'folder.webp'
-  ];
-
-  for (const fileName of candidates) {
-    const candidatePath = path.join(directory, fileName);
-    try {
-      await access(candidatePath);
-      return candidatePath;
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-}
-
-async function handleResolveCoverSource(songId: string): Promise<CoverSource | null> {
-  const audioPath = await handleResolveAudioPath(songId);
-  if (!audioPath) {
-    return null;
-  }
-
-  const embeddedCover = await resolveEmbeddedCover(audioPath);
-  if (embeddedCover) {
-    return {
-      kind: 'embedded',
-      data: embeddedCover.data,
-      mimeType: embeddedCover.mimeType
-    };
-  }
-
-  const directoryCoverPath = await resolveDirectoryCover(audioPath);
-  if (directoryCoverPath) {
-    return {
-      kind: 'file',
-      path: directoryCoverPath
-    };
-  }
-
-  return null;
-}
-
 // 处理搜索请求
 async function handleSearch(word: string): Promise<SearchApiResponse> {
-  const normalizedInput = normalizeSearchWord(word);
-  if (!analyzer || !searchService) {
-    return {
-      results: [],
-      query: {
-        originalWord: normalizedInput.originalWord,
-        word: normalizedInput.normalizedWord,
-        normalizedByWanakana: normalizedInput.normalizedByWanakana,
-        candidates: [],
-        tokens: []
-      }
-    };
-  }
-
-  const analyzed = await analyzer.analyze(normalizedInput.normalizedWord);
-  const queryTokens: QueryTokenMeta[] = analyzed.map((token) => ({
-    surface: token.surface,
-    base: token.base,
-    pos: token.pos,
-    reading: token.reading
-  }));
-
-  // 构建搜索候选词：
-  //   1. 用户输入本身（normalizedWord）
-  //   2. kuromoji 原形（base）—— 处理所有变形 → 原形的归一化
-  //   3. kuromoji 读音的平假名版本 —— 兼容 fallback 索引（base_form = surface, 以假名存储）
-  const candidates = new Set<string>();
-  if (normalizedInput.normalizedWord) {
-    candidates.add(normalizedInput.normalizedWord);
-  }
-  if (normalizedInput.hiraganaWord && normalizedInput.hiraganaWord !== normalizedInput.normalizedWord) {
-    candidates.add(normalizedInput.hiraganaWord);
-  }
-  const primary = analyzed[0];
-  if (primary?.base?.trim()) {
-    candidates.add(primary.base.trim());
-  }
-  if (primary?.reading?.trim()) {
-    candidates.add(wanakanaToHiragana(primary.reading.trim()));
-  }
-
-  const expandedCandidates = await expandSearchCandidatesWithDictionary([...candidates]);
-  const hits = await searchService.searchAny?.(expandedCandidates) ?? [];
-
-  const grouped = new Map<string, SearchHitItem[]>();
-  for (const hit of hits) {
-    const lines = grouped.get(hit.songId) ?? [];
-    lines.push({
-      songId: hit.songId,
-      time: hit.time,
-      rawText: hit.rawText,
-      tokens: hit.tokens
-    });
-    grouped.set(hit.songId, lines);
-  }
-
-  const results = [...grouped.entries()].map(([songId, lines]) => ({
-    songId,
-    hits: lines.sort((left, right) => left.time - right.time)
-  }));
-
-  return {
-    results,
-    query: {
-      originalWord: normalizedInput.originalWord,
-      word: normalizedInput.normalizedWord,
-      normalizedByWanakana: normalizedInput.normalizedByWanakana,
-      candidates: expandedCandidates,
-      tokens: queryTokens
-    }
-  };
+  return executeSearch(word, analyzer, searchService, currentJmdictDbPath);
 }
 
 async function handleDictionaryLookup(term: string): Promise<{ term: string; glosses: string[] }> {
@@ -876,9 +1277,9 @@ async function handleDictionaryLookup(term: string): Promise<{ term: string; glo
     return { term: normalized, glosses: [] };
   }
 
-  let db: DatabaseSync | undefined;
+  let db: Database.Database | undefined;
   try {
-    db = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
+    db = new Database(currentJmdictDbPath, { readonly: true });
     const tableRow = db
       .prepare(
         `
@@ -942,6 +1343,13 @@ async function handleDictionaryLookup(term: string): Promise<{ term: string; glo
 // 创建 HTTP 服务器作为后端 API
 async function startServer() {
   await initializeServices();
+  const initialPaths = await getWorkspacePaths();
+  try {
+    await startLibraryWatchers(initialPaths.audioDir, initialPaths.lyricsDir);
+  } catch (error) {
+    watcherError = `初始化目录监听失败：${error instanceof Error ? error.message : '未知错误'}`;
+    console.error(watcherError);
+  }
 
   const server = createServer(async (req, res) => {
     // 设置 CORS 头
@@ -956,206 +1364,90 @@ async function startServer() {
       return;
     }
 
-    if (req.url?.startsWith('/api/search')) {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const word = url.searchParams.get('word') || '';
-      
-      try {
-        const results = await handleSearch(word);
-        res.writeHead(200);
-        res.end(JSON.stringify(results));
-      } catch (error) {
-        console.error('Search error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Search failed' }));
-      }
-    } else if (req.url?.startsWith('/api/dict')) {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const term = url.searchParams.get('term') || '';
+    if (await handleSearchRequest(req, res, handleSearch)) {
+      return;
+    }
 
-      try {
-        const payload = await handleDictionaryLookup(term);
-        res.writeHead(200);
-        res.end(JSON.stringify(payload));
-      } catch (error) {
-        console.error('Dictionary lookup error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Dictionary lookup failed' }));
-      }
-    } else if (req.url === '/api/settings' && req.method === 'GET') {
-      try {
-        const { libraryDir } = await getWorkspacePaths();
-        res.writeHead(200);
-        res.end(
-          JSON.stringify({
-            libraryDir,
-            rebuildInProgress,
-            rebuildProgress
-          })
-        );
-      } catch (error) {
-        console.error('Settings read error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Read settings failed' }));
-      }
-    } else if (req.url === '/api/settings/library' && req.method === 'POST') {
-      if (rebuildInProgress) {
-        res.writeHead(409);
-        res.end(JSON.stringify({ error: 'Rebuild in progress' }));
-        return;
-      }
+    if (await handleDictionaryRequest(req, res, handleDictionaryLookup)) {
+      return;
+    }
 
-      try {
-        const body = await parseJsonBody(req);
-        const libraryDir = typeof body.libraryDir === 'string' ? body.libraryDir.trim() : '';
-        if (!libraryDir || !path.isAbsolute(libraryDir)) {
-          res.writeHead(400);
-          res.end(JSON.stringify({ error: 'libraryDir must be an absolute path' }));
-          return;
-        }
+    const settingsGetCtx: SettingsGetContext = {
+      getWorkspacePaths: () => getWorkspacePaths().then(({ audioDir, lyricsDir, samePath }) => ({ audioDir, lyricsDir, samePath })),
+      getStatusSnapshot: () => ({
+        rebuildInProgress,
+        rebuildProgress,
+        autoIndexInProgress,
+        autoIndexPending,
+        watcherReady,
+        watchedPaths,
+        watcherError,
+        lastLibraryChangeAt,
+        lastIndexStartedAt,
+        lastIndexFinishedAt,
+        lastIndexSummary
+      })
+    };
 
-        await access(libraryDir);
-        const hasLrc = await containsLrcFile(libraryDir);
-        if (!hasLrc) {
-          res.writeHead(400);
-          res.end(JSON.stringify({ error: '目录中未检测到 .lrc 歌词文件' }));
-          return;
-        }
+    if (await handleSettingsGetRequest(req, res, settingsGetCtx)) {
+      return;
+    }
 
-        rebuildInProgress = true;
-        runtimeLibraryDir = libraryDir;
-        await runRebuildWithLibraryDir(libraryDir);
-        await initializeServices();
+    const settingsLibraryCtx: SettingsLibraryContext = {
+      getRebuildInProgress: () => rebuildInProgress,
+      getAutoIndexInProgress: () => autoIndexInProgress,
+      getAutoIndexPending: () => autoIndexPending,
+      rebuildProgress,
+      setRebuildInProgress: (v) => { rebuildInProgress = v; },
+      setRuntimePaths: (audioDir, lyricsDir, samePath) => {
+        runtimeAudioDir = audioDir;
+        runtimeLyricsDir = lyricsDir;
+        runtimeSamePath = samePath;
+      },
+      stopLibraryWatchers,
+      runRebuildWithPaths,
+      initializeServices,
+      startLibraryWatchers,
+      scheduleAutoIndex
+    };
 
-        rebuildProgress.completed = true;
-        rebuildProgress.message = '重建完成';
-        rebuildProgress.finishedAt = Date.now();
+    if (await handleSettingsLibraryRequest(req, res, settingsLibraryCtx)) {
+      return;
+    }
 
-        res.writeHead(200);
-        res.end(JSON.stringify({ success: true, libraryDir }));
-      } catch (error) {
-        console.error('Settings update/rebuild error:', error);
-        rebuildProgress.completed = true;
-        rebuildProgress.message = `重建失败：${error instanceof Error ? error.message : '未知错误'}`;
-        rebuildProgress.finishedAt = Date.now();
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: '更新路径并重建失败' }));
-      } finally {
-        rebuildInProgress = false;
-      }
-    } else if (req.url?.startsWith('/api/audio-path')) {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const songId = url.searchParams.get('songId') || '';
+    if (await handleAudioPathRequest(req, res, handleResolveAudioPath)) {
+      return;
+    }
 
-      try {
-        const audioPath = await handleResolveAudioPath(songId);
-        res.writeHead(200);
-        res.end(JSON.stringify({ audioPath }));
-      } catch (error) {
-        console.error('Resolve audio path error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Resolve audio path failed' }));
-      }
-    } else if (req.url?.startsWith('/api/audio-file')) {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const songId = url.searchParams.get('songId') || '';
+    if (await handleAudioFileRequest(req, res, handleResolveAudioPath, getAudioMimeType)) {
+      return;
+    }
 
-      try {
-        const audioPath = await handleResolveAudioPath(songId);
-        if (!audioPath) {
-          res.writeHead(404);
-          res.end(JSON.stringify({ error: 'Audio file not found' }));
-          return;
-        }
+    if (await handleCoverFileRequest(req, res, handleResolveCoverSource, getImageMimeType)) {
+      return;
+    }
 
-        const fileStat = await stat(audioPath);
-        const totalSize = fileStat.size;
-        const mimeType = getAudioMimeType(audioPath);
-        const rangeHeader = req.headers.range;
+    if (await handleSongLinesRequest(req, res, handleSongLines)) {
+      return;
+    }
 
-        if (rangeHeader) {
-          const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
-          if (!match) {
-            res.writeHead(416);
-            res.end();
-            return;
-          }
+    if (await handleSongsRequest(req, res, handleAllSongs)) {
+      return;
+    }
 
-          const start = match[1] ? Number(match[1]) : 0;
-          const end = match[2] ? Number(match[2]) : totalSize - 1;
-          const chunkSize = end - start + 1;
+    if (await handleSongMetadataRequest(req, res, handleSongMetadata)) {
+      return;
+    }
 
-          res.writeHead(206, {
-            'Content-Range': `bytes ${start}-${end}/${totalSize}`,
-            'Accept-Ranges': 'bytes',
-            'Content-Length': String(chunkSize),
-            'Content-Type': mimeType
-          });
+    if (await handleLineTokensRequest(req, res, handleLineTokens)) {
+      return;
+    }
 
-          createReadStream(audioPath, { start, end }).pipe(res);
-          return;
-        }
+    if (await handleWordDetailRequest(req, res, handleWordDetail)) {
+      return;
+    }
 
-        res.writeHead(200, {
-          'Content-Length': String(totalSize),
-          'Content-Type': mimeType,
-          'Accept-Ranges': 'bytes'
-        });
-        createReadStream(audioPath).pipe(res);
-      } catch (error) {
-        console.error('Audio stream error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Audio stream failed' }));
-      }
-    } else if (req.url?.startsWith('/api/cover-file')) {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const songId = url.searchParams.get('songId') || '';
-
-      try {
-        const coverSource = await handleResolveCoverSource(songId);
-        if (!coverSource) {
-          res.writeHead(404);
-          res.end(JSON.stringify({ error: 'Cover not found' }));
-          return;
-        }
-
-        if (coverSource.kind === 'embedded') {
-          res.writeHead(200, {
-            'Content-Length': String(coverSource.data.length),
-            'Content-Type': coverSource.mimeType,
-            'Cache-Control': 'no-store'
-          });
-          res.end(coverSource.data);
-          return;
-        }
-
-        const fileStat = await stat(coverSource.path);
-        const mimeType = getImageMimeType(coverSource.path);
-        res.writeHead(200, {
-          'Content-Length': String(fileStat.size),
-          'Content-Type': mimeType,
-          'Cache-Control': 'no-store'
-        });
-        createReadStream(coverSource.path).pipe(res);
-      } catch (error) {
-        console.error('Cover stream error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Cover stream failed' }));
-      }
-    } else if (req.url?.startsWith('/api/song-lines')) {
-      const url = new URL(req.url, `http://${req.headers.host}`);
-      const songId = url.searchParams.get('songId') || '';
-
-      try {
-        const lines = await handleSongLines(songId);
-        res.writeHead(200);
-        res.end(JSON.stringify({ lines }));
-      } catch (error) {
-        console.error('Song lines error:', error);
-        res.writeHead(500);
-        res.end(JSON.stringify({ error: 'Song lines failed' }));
-      }
-    } else if (req.url === '/api/info') {
+    if (req.url === '/api/info') {
       res.writeHead(200);
       res.end(JSON.stringify({ version: '0.1.0', mode: 'dev-server' }));
     } else {
@@ -1170,6 +1462,14 @@ async function startServer() {
     console.log(`✓ Open your browser and navigate to http://localhost:5173`);
     console.log(`✓ API endpoint: http://localhost:${PORT}/api/search?word=<keyword>`);
   });
+
+  const shutdown = () => {
+    stopLibraryWatchers();
+    server.close();
+  };
+
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
 }
 
 startServer().catch(console.error);

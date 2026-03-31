@@ -1,4 +1,4 @@
-import { DatabaseSync } from "node:sqlite";
+import Database from "better-sqlite3";
 import path from "node:path";
 
 export interface SearchHit {
@@ -62,9 +62,9 @@ export class SqliteSearchService implements SearchService {
       return [];
     }
 
-    let db: DatabaseSync | undefined;
+    let db: Database.Database | undefined;
     try {
-      db = new DatabaseSync(this.dbPath);
+      db = new Database(this.dbPath);
 
       const placeholders = normalizedTerms.map(() => "?").join(", ");
       const matchedRows = db
@@ -202,9 +202,9 @@ export class SqliteSearchService implements SearchService {
       return result;
     }
 
-    let jmdictDb: DatabaseSync | undefined;
+    let jmdictDb: Database.Database | undefined;
     try {
-      jmdictDb = new DatabaseSync(this.jmdictDbPath, { readOnly: true });
+      jmdictDb = new Database(this.jmdictDbPath, { readonly: true });
       const tableRow = jmdictDb
         .prepare(
           `

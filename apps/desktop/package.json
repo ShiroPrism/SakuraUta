@@ -12,14 +12,10 @@
     "dev:vite": "vite --config vite.config.ts --port 5173",
     "build": "pnpm run build:ts && pnpm run build:vite",
     "build:ts": "tsc",
-    "build:vite": "vite build --config vite.config.ts"
+    "build:vite": "vite build --config vite.config.ts",
+    "package:win": "pnpm run build && node ./package-win.mjs"
   },
   "devDependencies": {
-    "@okashi/core": "workspace:*",
-    "@okashi/indexer": "workspace:*",
-    "@okashi/jp-nlp": "workspace:*",
-    "@okashi/lyric-parser": "workspace:*",
-    "@okashi/search": "workspace:*",
     "@tailwindcss/vite": "^4.0.0",
     "@vitejs/plugin-vue": "^5.0.4",
     "concurrently": "^8.2.2",
@@ -29,16 +25,61 @@
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",
     "vite": "^5.0.11",
-    "vue": "^3.4.21",
     "wait-on": "^7.2.0"
   },
   "dependencies": {
+    "@okashi/jp-nlp": "workspace:*",
+    "@okashi/search": "workspace:*",
     "@types/kuromoji": "^0.1.3",
+    "better-sqlite3": "^12.8.0",
     "kuromoji": "^0.1.2",
     "kuroshiro": "^1.2.0",
     "kuroshiro-analyzer-kuromoji": "^1.1.0",
     "music-metadata": "^11.12.1",
     "vue": "^3.4.21",
     "wanakana": "^5.3.1"
+  },
+  "build": {
+    "appId": "com.okashi.desktop",
+    "productName": "okashi",
+    "directories": {
+      "app": ".deploy-app",
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json"
+    ],
+    "npmRebuild": false,
+    "buildDependenciesFromSource": false,
+    "extraResources": [
+      {
+        "from": "../../data",
+        "to": "data",
+        "filter": [
+          "**/*",
+          "!**/*.shm",
+          "!**/*.wal"
+        ]
+      }
+    ],
+    "asar": true,
+    "win": {
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "okashi-${version}-setup-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "perMachine": false
+    }
   }
 }

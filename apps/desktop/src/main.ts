@@ -9,18 +9,29 @@ let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
 let backendReady = false;
 
+function getAppRoot(): string {
+  return app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../../..');
+}
+
+function getRendererEntryUrl(): string {
+  return pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).toString();
+}
+
 function startBackendServer(): void {
   if (backendProcess && !backendProcess.killed) {
     return;
   }
 
   const backendEntry = path.join(__dirname, 'main-dev.js');
-  backendProcess = spawn('node', [backendEntry], {
+  backendProcess = spawn(process.execPath, [backendEntry], {
     stdio: 'pipe',
     windowsHide: true,
+    cwd: getAppRoot(),
     env: {
       ...process.env,
-      NODE_ENV: 'development'
+      ELECTRON_RUN_AS_NODE: '1',
+      NODE_ENV: app.isPackaged ? 'production' : 'development',
+      OKASHI_APP_ROOT: getAppRoot()
     }
   });
 
@@ -57,7 +68,7 @@ const createWindow = (): void => {
   
   const startUrl = isDev
     ? 'http://localhost:5173'
-    : `file://${path.join(__dirname, '../renderer/dist/index.html')}`;
+    : getRendererEntryUrl();
 
   mainWindow.loadURL(startUrl);
 

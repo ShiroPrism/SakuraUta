@@ -1,6 +1,6 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import Database from "better-sqlite3";
 import type { JpNlpAnalyzer } from "@okashi/jp-nlp";
 import { MecabJpNlpAnalyzer } from "@okashi/jp-nlp";
 import { parseLrcWithStats } from "@okashi/lyric-parser";
@@ -66,38 +66,53 @@ function normalizeSongId(rootDir: string, lrcPath: string): string {
   return rel.slice(0, -ext.length).split(path.sep).join("/");
 }
 
-export async function scanSongFiles(rootDir: string): Promise<SongFile[]> {
-  const allFiles = await walkFiles(rootDir);
+function buildPairKey(rootDir: string, filePath: string, ext: string, useRelativeKey: boolean): string {
+  const withoutExt = filePath.slice(0, -ext.length);
+  if (!useRelativeKey) {
+    return normalizePathKey(withoutExt);
+  }
+
+  const rel = path.relative(rootDir, withoutExt);
+  return normalizePathKey(rel);
+}
+
+export async function scanSongFiles(
+  rootDirOrOptions: string | { audioDir: string; lyricsDir: string }
+): Promise<SongFile[]> {
+  const audioDir = typeof rootDirOrOptions === "string" ? rootDirOrOptions : rootDirOrOptions.audioDir;
+  const lyricsDir = typeof rootDirOrOptions === "string" ? rootDirOrOptions : rootDirOrOptions.lyricsDir;
+  const useRelativeKey = normalizePathKey(audioDir) !== normalizePathKey(lyricsDir);
+
+  const [audioFiles, lyricFiles] = await Promise.all([walkFiles(audioDir), walkFiles(lyricsDir)]);
   const audioByBasePath = new Map<string, string>();
 
-  for (const filePath of allFiles) {
+  for (const filePath of audioFiles) {
     const ext = path.extname(filePath).toLowerCase();
     if (!AUDIO_EXTENSIONS.has(ext)) {
       continue;
     }
 
-    const baseKey = normalizePathKey(filePath.slice(0, -ext.length));
+    const baseKey = buildPairKey(audioDir, filePath, ext, useRelativeKey);
     if (!audioByBasePath.has(baseKey)) {
       audioByBasePath.set(baseKey, filePath);
     }
   }
 
   const songs: SongFile[] = [];
-  for (const filePath of allFiles) {
+  for (const filePath of lyricFiles) {
     const ext = path.extname(filePath).toLowerCase();
     if (ext !== ".lrc") {
       continue;
     }
 
-    const baseName = filePath.slice(0, -ext.length);
-    const audioPath = audioByBasePath.get(normalizePathKey(baseName));
+    const audioPath = audioByBasePath.get(buildPairKey(lyricsDir, filePath, ext, useRelativeKey));
 
     if (!audioPath) {
       continue;
     }
 
     songs.push({
-      songId: normalizeSongId(rootDir, filePath),
+      songId: normalizeSongId(lyricsDir, filePath),
       lrcPath: filePath,
       audioPath
     });
@@ -115,7 +130,9 @@ export interface Indexer {
 
 export interface SqliteIndexerOptions {
   dbPath: string;
-  libraryDir: string;
+  libraryDir?: string;
+  audioDir?: string;
+  lyricsDir?: string;
   analyzer?: JpNlpAnalyzer;
   scanConcurrency?: number;
   commitEverySongs?: number;
@@ -156,7 +173,8 @@ async function mapWithConcurrency<TInput, TOutput>(
 
 export class SqliteIndexer implements Indexer {
   private readonly dbPath: string;
-  private readonly libraryDir: string;
+  private readonly audioDir: string;
+  private readonly lyricsDir: string;
   private readonly analyzer: JpNlpAnalyzer;
   private readonly scanConcurrency: number;
   private readonly commitEverySongs: number;
@@ -164,7 +182,13 @@ export class SqliteIndexer implements Indexer {
 
   constructor(options: SqliteIndexerOptions) {
     this.dbPath = options.dbPath;
-    this.libraryDir = options.libraryDir;
+    const fallbackLibraryDir = options.libraryDir ?? options.audioDir ?? options.lyricsDir;
+    if (!fallbackLibraryDir) {
+      throw new Error("SqliteIndexer requires libraryDir or audioDir/lyricsDir");
+    }
+
+    this.audioDir = options.audioDir ?? fallbackLibraryDir;
+    this.lyricsDir = options.lyricsDir ?? this.audioDir;
     this.analyzer = options.analyzer ?? new MecabJpNlpAnalyzer();
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
@@ -185,7 +209,7 @@ export class SqliteIndexer implements Indexer {
       message: '开始重建索引'
     });
 
-    const db = new DatabaseSync(this.dbPath);
+    const db = new Database(this.dbPath);
     let rebuildCompleted = false;
 
     try {
@@ -220,9 +244,16 @@ export class SqliteIndexer implements Indexer {
               continue;
             }
 
-            if (prepared.invalidLineCount > 0) {
+            if (prepared.invalidLineCount > 0 || prepared.duplicateTimestampLineCount > 0) {
+              const warningParts: string[] = [];
+              if (prepared.invalidLineCount > 0) {
+                warningParts.push(`${prepared.invalidLineCount} invalid lines`);
+              }
+              if (prepared.duplicateTimestampLineCount > 0) {
+                warningParts.push(`${prepared.duplicateTimestampLineCount} duplicate timestamp lines`);
+              }
               console.warn(
-                `LRC warning (${prepared.song.songId}): ignored ${prepared.invalidLineCount} invalid lines`
+                `LRC warning (${prepared.song.songId}): ignored ${warningParts.join(", ")}`
               );
             }
 
@@ -266,7 +297,7 @@ export class SqliteIndexer implements Indexer {
       currentState.set(song.songId, song);
     }
 
-    const db = new DatabaseSync(this.dbPath);
+    const db = new Database(this.dbPath);
     try {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
@@ -333,9 +364,16 @@ export class SqliteIndexer implements Indexer {
               continue;
             }
 
-            if (prepared.invalidLineCount > 0) {
+            if (prepared.invalidLineCount > 0 || prepared.duplicateTimestampLineCount > 0) {
+              const warningParts: string[] = [];
+              if (prepared.invalidLineCount > 0) {
+                warningParts.push(`${prepared.invalidLineCount} invalid lines`);
+              }
+              if (prepared.duplicateTimestampLineCount > 0) {
+                warningParts.push(`${prepared.duplicateTimestampLineCount} duplicate timestamp lines`);
+              }
               console.warn(
-                `LRC warning (${prepared.song.songId}): ignored ${prepared.invalidLineCount} invalid lines`
+                `LRC warning (${prepared.song.songId}): ignored ${warningParts.join(", ")}`
               );
             }
 
@@ -367,7 +405,7 @@ export class SqliteIndexer implements Indexer {
       return;
     }
 
-    const db = new DatabaseSync(this.dbPath);
+    const db = new Database(this.dbPath);
     try {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
@@ -379,7 +417,10 @@ export class SqliteIndexer implements Indexer {
   }
 
   private async getSongStates(): Promise<SongState[]> {
-    const songs = await scanSongFiles(this.libraryDir);
+    const songs = await scanSongFiles({
+      audioDir: this.audioDir,
+      lyricsDir: this.lyricsDir
+    });
     return mapWithConcurrency(songs, this.scanConcurrency, async (song) => {
       const [lrcStat, audioStat] = await Promise.all([stat(song.lrcPath), stat(song.audioPath)]);
       return {
@@ -391,18 +432,25 @@ export class SqliteIndexer implements Indexer {
   }
 
   private async prepareSongIndexData(song: SongState): Promise<
-    | { ok: true; song: SongState; records: IndexRecord[]; invalidLineCount: number }
+    | {
+        ok: true;
+        song: SongState;
+        records: IndexRecord[];
+        invalidLineCount: number;
+        duplicateTimestampLineCount: number;
+      }
     | { ok: false; song: SongState; errorMessage: string }
   > {
     try {
       const content = await readFile(song.lrcPath, "utf8");
       const parsed = parseLrcWithStats(content, song.songId);
-      const records = await this.buildRecords(song.songId, parsed.lines);
+      const { records, duplicateTimestampLineCount } = await this.buildRecords(song.songId, parsed.lines);
       return {
         ok: true,
         song,
         records,
-        invalidLineCount: parsed.invalidLineCount
+        invalidLineCount: parsed.invalidLineCount,
+        duplicateTimestampLineCount
       };
     } catch (error) {
       return {
@@ -416,15 +464,33 @@ export class SqliteIndexer implements Indexer {
   private async buildRecords(
     songId: string,
     lines: Array<{ time: number; rawText: string }>
-  ): Promise<IndexRecord[]> {
+  ): Promise<{ records: IndexRecord[]; duplicateTimestampLineCount: number }> {
     const texts = lines.map((line) => line.rawText);
     const tokenBatches = this.analyzer.analyzeBatch
       ? await this.analyzer.analyzeBatch(texts)
       : await Promise.all(texts.map((text) => this.analyzer.analyze(text)));
 
+    let duplicateTimestampLineCount = 0;
+    const searchableTimestamps = new Set<string>();
     const records: IndexRecord[] = [];
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
+      records.push({
+        songId,
+        lineIndex: index,
+        time: line.time,
+        base: "",
+        surface: "",
+        rawText: line.rawText
+      });
+
+      const timestampKey = line.time.toFixed(3);
+      if (searchableTimestamps.has(timestampKey)) {
+        duplicateTimestampLineCount += 1;
+        continue;
+      }
+
+      searchableTimestamps.add(timestampKey);
       const tokens = tokenBatches[index] ?? [];
       for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
         const token = tokens[tokenIndex];
@@ -442,10 +508,13 @@ export class SqliteIndexer implements Indexer {
       }
     }
 
-    return records;
+    return {
+      records,
+      duplicateTimestampLineCount
+    };
   }
 
-  private upsertWithDb(db: DatabaseSync, records: IndexRecord[]): void {
+  private upsertWithDb(db: Database.Database, records: IndexRecord[]): void {
     if (records.length === 0) {
       return;
     }
@@ -473,7 +542,11 @@ export class SqliteIndexer implements Indexer {
       const lineResult = insertLine.run(first.songId, first.time, first.rawText);
       const lyricId = Number(lineResult.lastInsertRowid);
 
-      const sortedTokens = [...tokenRecords].sort(
+      const sortedTokens = tokenRecords
+        .filter((tokenRecord) =>
+          typeof tokenRecord.tokenIndex === "number" && tokenRecord.base.trim().length > 0 && tokenRecord.surface.trim().length > 0
+        )
+        .sort(
         (left, right) => (left.tokenIndex ?? 0) - (right.tokenIndex ?? 0)
       );
 
@@ -490,7 +563,7 @@ export class SqliteIndexer implements Indexer {
     }
   }
 
-  private readSongStates(db: DatabaseSync): Map<string, SongState> {
+  private readSongStates(db: Database.Database): Map<string, SongState> {
     const rows = db
       .prepare(
         `
@@ -520,7 +593,7 @@ export class SqliteIndexer implements Indexer {
     return map;
   }
 
-  private upsertSongState(db: DatabaseSync, song: SongState): void {
+  private upsertSongState(db: Database.Database, song: SongState): void {
     db.prepare(
       `
         INSERT INTO song_state (song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, updated_at)
@@ -542,13 +615,13 @@ export class SqliteIndexer implements Indexer {
     );
   }
 
-  private applyPerformancePragmas(db: DatabaseSync): void {
+  private applyPerformancePragmas(db: Database.Database): void {
     db.exec("PRAGMA journal_mode = WAL;");
     db.exec("PRAGMA synchronous = NORMAL;");
     db.exec("PRAGMA temp_store = MEMORY;");
   }
 
-  private ensureSchema(db: DatabaseSync): void {
+  private ensureSchema(db: Database.Database): void {
     db.exec(`
       CREATE TABLE IF NOT EXISTS song_lyrics (
         id INTEGER PRIMARY KEY,

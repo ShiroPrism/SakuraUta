@@ -24,6 +24,13 @@ Desktop (P3):
 
 - `pnpm dev:desktop`
 - `pnpm dev:desktop:browser`
+- `pnpm package:desktop`
+
+Desktop auto-index behavior:
+
+- backend watches library paths for `.lrc` and audio file changes
+- add/modify/delete events trigger debounced incremental `index` (about 2s)
+- full `rebuild` is still required only for path switching or schema-level changes
 
 Current desktop search behavior:
 
@@ -53,7 +60,9 @@ Default paths:
 
 You can override paths with environment variables:
 
-- `OKASHI_LIBRARY_DIR`
+- `OKASHI_AUDIO_DIR`
+- `OKASHI_LYRICS_DIR` (defaults to `OKASHI_AUDIO_DIR`)
+- `OKASHI_LIBRARY_DIR` (legacy alias of `OKASHI_AUDIO_DIR`)
 - `OKASHI_DB_PATH`
 - `OKASHI_SCAN_CONCURRENCY` (default: `4`)
 - `OKASHI_COMMIT_EVERY_SONGS` (default: `100`)

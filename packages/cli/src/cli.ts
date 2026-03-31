@@ -21,17 +21,30 @@ async function findWorkspaceRoot(startDir: string): Promise<string> {
   }
 }
 
-async function getWorkspacePaths(): Promise<{ libraryDir: string; dbPath: string }> {
+async function getWorkspacePaths(): Promise<{
+  audioDir: string;
+  lyricsDir: string;
+  samePath: boolean;
+  dbPath: string;
+}> {
   const root = await findWorkspaceRoot(process.cwd());
-  const libraryDir = process.env.OKASHI_LIBRARY_DIR
+  const audioDir = process.env.OKASHI_AUDIO_DIR
+    ? path.resolve(root, process.env.OKASHI_AUDIO_DIR)
+    : process.env.OKASHI_LIBRARY_DIR
     ? path.resolve(root, process.env.OKASHI_LIBRARY_DIR)
     : path.resolve(root, "data/library");
+  const lyricsDir = process.env.OKASHI_LYRICS_DIR
+    ? path.resolve(root, process.env.OKASHI_LYRICS_DIR)
+    : audioDir;
+  const samePath = path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, "data/okashi.sqlite");
 
   return {
-    libraryDir,
+    audioDir,
+    lyricsDir,
+    samePath,
     dbPath
   };
 }
@@ -42,6 +55,9 @@ function printUsage(): void {
   console.log("  okashi index");
   console.log("  okashi rebuild");
   console.log("Environment:");
+  console.log("  OKASHI_AUDIO_DIR=<absolute path>");
+  console.log("  OKASHI_LYRICS_DIR=<absolute path>");
+  console.log("  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)");
   console.log("  OKASHI_SCAN_CONCURRENCY=<n>");
   console.log("  OKASHI_COMMIT_EVERY_SONGS=<n>");
 }
@@ -120,11 +136,12 @@ async function handleSearch(word: string): Promise<void> {
 
 async function handleRebuild(): Promise<void> {
   const analyzer = new KuromojiJpNlpAnalyzer();
-  const { dbPath, libraryDir } = await getWorkspacePaths();
+  const { dbPath, audioDir, lyricsDir, samePath } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
   const indexer = new SqliteIndexer({
     dbPath,
-    libraryDir,
+    audioDir,
+    lyricsDir,
     analyzer,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100"),
@@ -134,22 +151,25 @@ async function handleRebuild(): Promise<void> {
   });
 
   await indexer.rebuild();
+  console.log(`Path mode: ${samePath ? "same-path" : "split-path"}`);
   console.log(`Rebuild complete: ${dbPath}`);
 }
 
 async function handleIndex(): Promise<void> {
   const analyzer = new KuromojiJpNlpAnalyzer();
-  const { dbPath, libraryDir } = await getWorkspacePaths();
+  const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
   const indexer = new SqliteIndexer({
     dbPath,
-    libraryDir,
+    audioDir,
+    lyricsDir,
     analyzer,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
   });
 
   const summary = await indexer.index();
+  console.log(`[okashi-index-summary] ${JSON.stringify(summary)}`);
   console.log(
     `Index complete: scanned=${summary.scannedSongs}, indexed=${summary.indexedSongs}, skipped=${summary.skippedSongs}, removed=${summary.removedSongs}, failed=${summary.failedSongs}`
   );

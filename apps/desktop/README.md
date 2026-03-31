@@ -50,6 +50,12 @@ pnpm dev:desktop:browser
 pnpm --filter @okashi/desktop build
 ```
 
+打包 Windows 安装包：
+
+```bash
+pnpm package:desktop
+```
+
 ## 搜索契约
 
 ### `GET /api/search?word=...`

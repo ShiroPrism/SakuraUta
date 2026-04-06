@@ -2,14 +2,6 @@
 
 这是 `okashi` 的桌面应用子项目，基于 Electron + Vue + Vite。
 
-当前已实现：
-
-- 搜索（本地 backend + IPC）
-- 搜索结果按歌曲聚合展示（每首歌仅一次，子项为 `hits[]`）
-- 点击命中后跳转播放
-- 歌词联动高亮滚动
-- 进度拖动 + 音量控制
-
 ## 架构
 
 ```text
@@ -55,33 +47,3 @@ pnpm --filter @okashi/desktop build
 ```bash
 pnpm package:desktop
 ```
-
-## 搜索契约
-
-### `GET /api/search?word=...`
-
-固定返回分组结构：
-
-```ts
-Array<{
-  songId: string;
-  hits: Array<{
-    songId: string;
-    time: number;
-    rawText?: string;
-  }>;
-}>
-```
-
-说明：
-
-- 同一首歌只出现一次
-- 该歌曲的所有命中歌词在 `hits[]`
-- 默认不再固定截断 20 条结果
-
-## 下一步（P4）
-
-- 命中词高亮
-- 搜索历史
-- 读音显示
-- 键盘交互（Enter / ↑ / ↓）

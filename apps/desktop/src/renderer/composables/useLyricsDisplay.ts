@@ -11,6 +11,10 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const furiganaEnabled = ref(true);
   const showLyricTranslation = ref(false);
   const showLyricRomaji = ref(false);
+  const lyricPanelMode = ref<'timeline' | 'metadata'>('timeline');
+  const showMetadataTranslation = ref(true);
+  const showMetadataTimeline = ref(true);
+  const metadataCurrentLineColor = ref('#ff4d4f');
   const lyricFontSize = ref(28);
   const lyricClickOffset = ref(0);
   const isLyricsContextMenuVisible = ref(false);
@@ -74,6 +78,34 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     showLyricRomaji.value = !showLyricRomaji.value;
   };
 
+  const setLyricPanelMode = (mode: 'timeline' | 'metadata') => {
+    lyricPanelMode.value = mode;
+    if (mode !== 'timeline') {
+      closeLyricsContextMenu();
+    }
+  };
+
+  const toggleMetadataTranslation = () => {
+    showMetadataTranslation.value = !showMetadataTranslation.value;
+  };
+
+  const toggleMetadataTimeline = () => {
+    showMetadataTimeline.value = !showMetadataTimeline.value;
+  };
+
+  const normalizeMetadataCurrentLineColor = (value: string) => {
+    return /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#ff4d4f';
+  };
+
+  const onMetadataCurrentLineColorInput = (event: Event) => {
+    const target = event.target;
+    if (!(target instanceof HTMLInputElement)) {
+      return;
+    }
+
+    metadataCurrentLineColor.value = normalizeMetadataCurrentLineColor(target.value);
+  };
+
   const getLyricLineStyle = (isActive: boolean) => {
     const baseSize = lyricFontSize.value;
     const size = isActive ? Math.min(MAX_LYRIC_FONT_SIZE + 6, baseSize + 6) : baseSize;
@@ -130,6 +162,10 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     furiganaEnabled,
     showLyricTranslation,
     showLyricRomaji,
+    lyricPanelMode,
+    showMetadataTranslation,
+    showMetadataTimeline,
+    metadataCurrentLineColor,
     lyricFontSize,
     lyricClickOffset,
     lyricClickOffsetDisplay,
@@ -140,6 +176,10 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     openLyricsContextMenu,
     toggleLyricTranslation,
     toggleLyricRomaji,
+    setLyricPanelMode,
+    toggleMetadataTranslation,
+    toggleMetadataTimeline,
+    onMetadataCurrentLineColorInput,
     getLyricLineStyle,
     increaseLyricFontSize,
     decreaseLyricFontSize,
@@ -149,6 +189,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     toggleFuriganaFromContextMenu,
     normalizeLyricFontSize,
     normalizeLyricClickOffset,
+    normalizeMetadataCurrentLineColor,
     isAdjustingLyricLayout: () => isAdjustingLyricLayout
   };
 }

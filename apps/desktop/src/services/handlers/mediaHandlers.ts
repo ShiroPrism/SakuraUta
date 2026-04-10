@@ -296,6 +296,22 @@ export interface SongMetadata {
   hasCover: boolean;
 }
 
+export interface LyricsMetadataResponse {
+  sourcePath: string;
+  tags: Array<{
+    key: string;
+    label: string;
+    value: string;
+    rawText: string;
+  }>;
+  entries: Array<{
+    time: number;
+    timestampLabel: string;
+    rawText: string;
+    translationText?: string;
+  }>;
+}
+
 export async function handleSongMetadataRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -327,6 +343,43 @@ export async function handleSongMetadataRequest(
     console.error('Song metadata error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Song metadata failed' }));
+  }
+
+  return true;
+}
+
+export async function handleLyricsMetadataRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  getLyricsMetadata: (songId: string) => Promise<LyricsMetadataResponse | null>
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/lyrics-metadata')) {
+    return false;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+
+  if (!songId) {
+    res.writeHead(400);
+    res.end(JSON.stringify({ error: 'Missing songId parameter' }));
+    return true;
+  }
+
+  try {
+    const metadata = await getLyricsMetadata(songId);
+    if (!metadata) {
+      res.writeHead(404);
+      res.end(JSON.stringify({ error: 'Lyrics metadata not found' }));
+      return true;
+    }
+
+    res.writeHead(200);
+    res.end(JSON.stringify(metadata));
+  } catch (error) {
+    console.error('Lyrics metadata error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Lyrics metadata failed' }));
   }
 
   return true;

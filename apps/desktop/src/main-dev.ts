@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import { watch, type FSWatcher } from 'node:fs';
 
 import { spawn } from 'node:child_process';
@@ -12,7 +12,7 @@ import { SqliteSearchService } from '@okashi/search';
 import { KuromojiJpNlpAnalyzer } from '@okashi/jp-nlp';
 import { access } from 'node:fs/promises';
 import { toRomaji } from 'wanakana';
-import { getAudioMimeType, getImageMimeType, resolveAudioPath, resolveCoverSource } from './services/fileResolver.js';
+import { getAudioMimeType, getImageMimeType, readLyricsMetadataFile, resolveAudioPath, resolveCoverSource } from './services/fileResolver.js';
 import { executeSearch, type SearchApiResponse } from './services/searchEngine.js';
 import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
 import {
@@ -25,6 +25,7 @@ import {
   handleAudioFileRequest,
   handleAudioPathRequest,
   handleCoverFileRequest,
+  handleLyricsMetadataRequest,
   handleSongLinesRequest,
   handleLineTokensRequest,
   handleWordDetailRequest,
@@ -532,9 +533,9 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
     return [];
   }
 
-  let db: Database.Database | undefined;
+  let db: DatabaseSync | undefined;
   try {
-    db = new Database(currentDbPath, { readonly: true });
+    db = new DatabaseSync(currentDbPath, { readOnly: true });
     const rows = db
       .prepare(
         `
@@ -589,9 +590,9 @@ async function handleAllSongs(): Promise<SongListItem[]> {
     return [];
   }
 
-  let db: Database.Database | undefined;
+  let db: DatabaseSync | undefined;
   try {
-    db = new Database(currentDbPath, { readonly: true });
+    db = new DatabaseSync(currentDbPath, { readOnly: true });
     const rows = db
       .prepare(
         `
@@ -657,6 +658,14 @@ async function handleSongMetadata(songId: string): Promise<SongMetadata | null> 
   }
 }
 
+async function handleLyricsMetadata(songId: string) {
+  if (!currentDbPath || !songId.trim()) {
+    return null;
+  }
+
+  return readLyricsMetadataFile(currentDbPath, songId);
+}
+
 const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
 const containsKanaChars = (text: string) => KANA_CHAR_PATTERN.test(text);
 
@@ -682,9 +691,9 @@ async function handleLineTokens(songId: string, time: number): Promise<LineToken
     return null;
   }
 
-  let db: Database.Database | undefined;
+  let db: DatabaseSync | undefined;
   try {
-    db = new Database(currentDbPath, { readonly: true });
+    db = new DatabaseSync(currentDbPath, { readOnly: true });
 
     // Find the lyric line at the given time (with small tolerance)
     const tolerance = 0.05;
@@ -777,9 +786,9 @@ async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, stri
     return result;
   }
 
-  let jmdictDb: Database.Database | undefined;
+  let jmdictDb: DatabaseSync | undefined;
   try {
-    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
+    jmdictDb = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
     const tableRow = jmdictDb
       .prepare(
         `
@@ -861,9 +870,9 @@ async function handleWordDetail(term: string): Promise<WordDetailResult> {
     return { term: normalized, entries: [] };
   }
 
-  let jmdictDb: Database.Database | undefined;
+  let jmdictDb: DatabaseSync | undefined;
   try {
-    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
+    jmdictDb = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
     const tableRow = jmdictDb
       .prepare(
         `
@@ -1277,9 +1286,9 @@ async function handleDictionaryLookup(term: string): Promise<{ term: string; glo
     return { term: normalized, glosses: [] };
   }
 
-  let db: Database.Database | undefined;
+  let db: DatabaseSync | undefined;
   try {
-    db = new Database(currentJmdictDbPath, { readonly: true });
+    db = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
     const tableRow = db
       .prepare(
         `
@@ -1436,6 +1445,10 @@ async function startServer() {
     }
 
     if (await handleSongMetadataRequest(req, res, handleSongMetadata)) {
+      return;
+    }
+
+    if (await handleLyricsMetadataRequest(req, res, handleLyricsMetadata)) {
       return;
     }
 

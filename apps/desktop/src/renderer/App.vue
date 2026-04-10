@@ -228,19 +228,27 @@
       <section
         class="grid min-h-0 grid-rows-[auto_1fr_auto] rounded-[20px] border border-white/20 bg-[linear-gradient(180deg,rgba(5,12,28,0.8),rgba(4,9,22,0.95))] p-[30px_30px_20px] shadow-[0_20px_40px_rgba(0,0,0,0.35)]"
       >
-      <div class="text-[#f3f6ff]">
-        <h2 class="mb-2.5 text-[44px] leading-[1.08] max-[1200px]:text-[32px]">{{ nowPlayingTitle }}</h2>
+      <div class="min-w-0 text-[#f3f6ff]">
+        <h2 class="mb-2.5 truncate text-[44px] leading-[1.08] max-[1200px]:text-[32px]" :title="nowPlayingTitle">{{ nowPlayingTitle }}</h2>
         <p class="text-[rgba(217,228,255,0.75)]">{{ nowPlayingArtist }}</p>
       </div>
 
       <LyricsDisplayPanel
+        :lyric-panel-mode="lyricPanelMode"
         :is-lyric-timeline-visible="isLyricTimelineVisible"
         :timeline-display-time="timelineDisplayTime"
         :displayed-song-lines="displayedSongLines"
         :active-lyric-index="activeLyricIndex"
+        :active-lyric-time="activeLyricTime"
+        :lyrics-metadata="lyricsMetadata"
+        :is-lyrics-metadata-loading="isLyricsMetadataLoading"
+        :lyrics-metadata-error="lyricsMetadataError"
         :furigana-enabled="furiganaEnabled"
         :show-lyric-translation="showLyricTranslation"
         :show-lyric-romaji="showLyricRomaji"
+        :show-metadata-translation="showMetadataTranslation"
+        :show-metadata-timeline="showMetadataTimeline"
+        :metadata-current-line-color="metadataCurrentLineColor"
         :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
         :lyrics-context-menu-position="lyricsContextMenuPosition"
         :lyric-font-size="lyricFontSize"
@@ -256,8 +264,12 @@
         :open-lyrics-context-menu="openLyricsContextMenu"
         :on-lyric-line-click="onLyricLineClick"
         :get-lyric-line-style="getLyricLineStyle"
+        :set-lyric-panel-mode="setLyricPanelMode"
         :toggle-lyric-translation="toggleLyricTranslation"
         :toggle-lyric-romaji="toggleLyricRomaji"
+        :toggle-metadata-translation="toggleMetadataTranslation"
+        :toggle-metadata-timeline="toggleMetadataTimeline"
+        :on-metadata-current-line-color-input="onMetadataCurrentLineColorInput"
         :decrease-lyric-font-size="decreaseLyricFontSize"
         :increase-lyric-font-size="increaseLyricFontSize"
         :reset-lyric-font-size="resetLyricFontSize"
@@ -313,6 +325,7 @@ import { useSettings } from './composables/useSettings.js';
 import { useSearch } from './composables/useSearch.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
+import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
 import { useLyricsTimeline } from './composables/useLyricsTimeline.js';
 import { useTokenization } from './composables/useTokenization.js';
 import { useSongList } from './composables/useSongList.js';
@@ -332,6 +345,14 @@ interface DisplaySongLine {
   translationText?: string;
 }
 
+interface SongMetadata {
+  songId: string;
+  title: string;
+  artist: string;
+  album: string;
+  hasCover: boolean;
+}
+
 type BackgroundMode = 'album-cover' | 'gradient';
 
 const songLines = ref<SongLine[]>([]);
@@ -342,6 +363,8 @@ const activeDictPreview = ref<{ hitKey: string; term: string; glosses: string[] 
 const backgroundMode = ref<BackgroundMode>('album-cover');
 const backgroundBlur = ref(18);
 const recordNoResultSearchHistory = ref(true);
+const currentSongMetadata = ref<SongMetadata | null>(null);
+const songMetadataCache = ref<Record<string, SongMetadata>>({});
 const SETTINGS_KEY = 'okashi:desktop-settings';
 const DEFAULT_BACKGROUND = 'radial-gradient(circle at 10% 20%, #6d7cf7 0%, #0f1a2f 45%, #060b18 100%)';
 
@@ -351,6 +374,10 @@ const {
   furiganaEnabled,
   showLyricTranslation,
   showLyricRomaji,
+  lyricPanelMode,
+  showMetadataTranslation,
+  showMetadataTimeline,
+  metadataCurrentLineColor,
   lyricFontSize,
   lyricClickOffset,
   lyricClickOffsetDisplay,
@@ -361,6 +388,10 @@ const {
   openLyricsContextMenu,
   toggleLyricTranslation,
   toggleLyricRomaji,
+  setLyricPanelMode,
+  toggleMetadataTranslation,
+  toggleMetadataTimeline,
+  onMetadataCurrentLineColorInput,
   getLyricLineStyle,
   increaseLyricFontSize,
   decreaseLyricFontSize,
@@ -370,6 +401,7 @@ const {
   toggleFuriganaFromContextMenu,
   normalizeLyricFontSize,
   normalizeLyricClickOffset,
+  normalizeMetadataCurrentLineColor,
   isAdjustingLyricLayout
 } = useLyricsDisplay({
   lyricsContainer
@@ -437,20 +469,67 @@ const backgroundLayerStyle = computed(() => {
   };
 });
 
+const parseSongIdFallback = (songId: string) => {
+  const [artist = '', ...titleParts] = songId.split(' - ');
+  const title = titleParts.join(' - ');
+
+  return {
+    artist: artist || '-',
+    title: title || songId
+  };
+};
+
+const loadSongMetadata = async (songId: string) => {
+  const normalizedSongId = songId.trim();
+  if (!normalizedSongId) {
+    currentSongMetadata.value = null;
+    return;
+  }
+
+  const cached = songMetadataCache.value[normalizedSongId];
+  if (cached) {
+    currentSongMetadata.value = cached;
+    return;
+  }
+
+  try {
+    const response = await fetch(`http://localhost:3001/api/song-metadata?songId=${encodeURIComponent(normalizedSongId)}`);
+    if (!response.ok) {
+      throw new Error('Failed to load song metadata');
+    }
+
+    const metadata = await response.json() as SongMetadata;
+    songMetadataCache.value = {
+      ...songMetadataCache.value,
+      [normalizedSongId]: metadata
+    };
+
+    if (playingSongId.value === normalizedSongId) {
+      currentSongMetadata.value = metadata;
+    }
+  } catch {
+    if (playingSongId.value === normalizedSongId) {
+      currentSongMetadata.value = null;
+    }
+  }
+};
+
 const nowPlayingArtist = computed(() => {
   if (!playingSongId.value) {
     return '歌手：-';
   }
-  const [artist] = playingSongId.value.split(' - ');
-  return `歌手：${artist || '-'}`;
+
+  const fallback = parseSongIdFallback(playingSongId.value);
+  return `歌手：${currentSongMetadata.value?.artist || fallback.artist}`;
 });
 
 const nowPlayingTitle = computed(() => {
   if (!playingSongId.value) {
     return '未开始播放';
   }
-  const [, title] = playingSongId.value.split(' - ');
-  return title || playingSongId.value;
+
+  const fallback = parseSongIdFallback(playingSongId.value);
+  return currentSongMetadata.value?.title || fallback.title;
 });
 
 const playbackQueue = computed<SearchHit[]>(() =>
@@ -626,6 +705,22 @@ const {
   isAdjustingLyricLayout
 });
 
+const activeLyricTime = computed(() => {
+  if (activeLyricIndex.value < 0) {
+    return null;
+  }
+
+  return displayedSongLines.value[activeLyricIndex.value]?.time ?? null;
+});
+
+const {
+  lyricsMetadata,
+  isLyricsMetadataLoading,
+  lyricsMetadataError
+} = useLyricsMetadata({
+  playingSongId
+});
+
 const isTokenizationPanelVisible = computed(() => activePanel.value === 'tokenization');
 
 const {
@@ -662,6 +757,10 @@ const persistUiSettings = () => {
         recordNoResultSearchHistory: recordNoResultSearchHistory.value,
         showLyricTranslation: showLyricTranslation.value,
         showLyricRomaji: showLyricRomaji.value,
+        lyricPanelMode: lyricPanelMode.value,
+        showMetadataTranslation: showMetadataTranslation.value,
+        showMetadataTimeline: showMetadataTimeline.value,
+        metadataCurrentLineColor: metadataCurrentLineColor.value,
         lyricFontSize: lyricFontSize.value,
         lyricClickOffset: lyricClickOffset.value,
         audioPath: settingsAudioPath.value,
@@ -739,6 +838,10 @@ onMounted(() => {
         recordNoResultSearchHistory?: boolean;
         showLyricTranslation?: boolean;
         showLyricRomaji?: boolean;
+        lyricPanelMode?: 'timeline' | 'metadata';
+        showMetadataTranslation?: boolean;
+        showMetadataTimeline?: boolean;
+        metadataCurrentLineColor?: string;
         lyricFontSize?: number;
         lyricClickOffset?: number;
         audioPath?: string;
@@ -758,6 +861,10 @@ onMounted(() => {
       } else {
         showLyricTranslation.value = parsed.showLyricTranslation === true;
       }
+      lyricPanelMode.value = parsed.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline';
+      showMetadataTranslation.value = parsed.showMetadataTranslation !== false;
+      showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
+      metadataCurrentLineColor.value = normalizeMetadataCurrentLineColor(parsed.metadataCurrentLineColor ?? '#ff4d4f');
       lyricFontSize.value = normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
       lyricClickOffset.value = normalizeLyricClickOffset(Number(parsed.lyricClickOffset ?? 0));
       if (typeof parsed.useSameLyricsPath === 'boolean') {
@@ -798,7 +905,7 @@ onBeforeUnmount(() => {
   clearHideLyricScrollTimer();
 });
 
-watch([backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricFontSize, lyricClickOffset], () => {
+watch([backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricPanelMode, showMetadataTranslation, showMetadataTimeline, metadataCurrentLineColor, lyricFontSize, lyricClickOffset], () => {
   persistUiSettings();
 });
 
@@ -808,6 +915,17 @@ watch([settingsAudioPath, useSameLyricsPath], () => {
   }
   persistUiSettings();
 });
+
+watch(playingSongId, (songId) => {
+  if (!songId) {
+    currentSongMetadata.value = null;
+    return;
+  }
+
+  const cached = songMetadataCache.value[songId];
+  currentSongMetadata.value = cached ?? null;
+  void loadSongMetadata(songId);
+}, { immediate: true });
 
 watch([backgroundMode, playingSongId], () => {
   refreshBackgroundImage();

@@ -43,4 +43,3 @@ applyTo: "apps/desktop/src/renderer/**"
 - Root rules: `AGENTS.md`
 - Desktop-specific rules: `apps/desktop/AGENTS.md`
 - Architecture and API summary: `apps/desktop/README.md`
-- Current desktop status: `doc/P3_STATUS.md`

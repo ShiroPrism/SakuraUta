@@ -51,7 +51,19 @@
             <div class="mb-[2px] flex items-baseline gap-2">
               <span class="text-xs text-[#999]">@ {{ formatTime(hit.time) }}</span>
             </div>
-            <p class="text-sm leading-[1.4] text-[#666]">{{ hit.rawText ?? '' }}</p>
+            <p class="text-sm leading-[1.5] break-words text-[#666]">
+              <template v-if="hit.tokens.length > 0">
+                <span
+                  v-for="(token, tokenIndex) in hit.tokens"
+                  :key="`${song.songId}-${hit.time}-${hitIndex}-${tokenIndex}`"
+                  class="rounded-[4px] transition-colors"
+                  :class="token.matched ? 'bg-[#ffe79c] px-1 text-[#5f4200] shadow-[inset_0_0_0_1px_rgba(208,146,25,0.22)]' : ''"
+                >
+                  {{ token.surface }}
+                </span>
+              </template>
+              <template v-else>{{ hit.rawText ?? '' }}</template>
+            </p>
           </button>
         </div>
       </li>

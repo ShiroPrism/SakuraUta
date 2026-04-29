@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { mkdirSync, readFileSync, existsSync } from 'node:fs';
 import { dirname, extname, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import Database from 'better-sqlite3';
 
 function parseArgs(argv) {
   const options = {
@@ -166,7 +166,7 @@ function main() {
   const payload = JSON.parse(rawText);
   const { rows, sourceKey } = pickRows(payload);
 
-  const database = new DatabaseSync(outputPath);
+  const database = new Database(outputPath);
   database.exec('PRAGMA journal_mode = WAL;');
   database.exec('PRAGMA synchronous = NORMAL;');
 

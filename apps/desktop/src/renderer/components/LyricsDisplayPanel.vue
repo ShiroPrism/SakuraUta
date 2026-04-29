@@ -101,13 +101,21 @@
       :metadata="lyricsMetadata"
       :is-loading="isLyricsMetadataLoading"
       :error="lyricsMetadataError"
-      :active-lyric-time="activeLyricTime"
       :show-metadata-translation="showMetadataTranslation"
+      :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
-      :metadata-current-line-color="metadataCurrentLineColor"
       :toggle-metadata-translation="toggleMetadataTranslation"
+      :toggle-metadata-romaji="toggleMetadataRomaji"
       :toggle-metadata-timeline="toggleMetadataTimeline"
-      :on-metadata-current-line-color-input="onMetadataCurrentLineColorInput"
+      :metadata-romaji-by-time="metadataRomajiByTime"
+      :is-shadow-playing="isShadowPlaying"
+      :shadow-active-key="shadowActiveKey"
+      :shadow-is-looping="shadowIsLooping"
+      :play-single-line="playSingleLine"
+      :loop-single-line="loopSingleLine"
+      :play-multiple-segments="playMultipleSegments"
+      :loop-multiple-segments="loopMultipleSegments"
+      :stop-shadow-reading="stopShadowReading"
     />
 
     <div
@@ -201,7 +209,6 @@ interface Props {
   timelineDisplayTime: number;
   displayedSongLines: DisplaySongLine[];
   activeLyricIndex: number;
-  activeLyricTime: number | null;
   lyricsMetadata: LyricsFileMetadata | null;
   isLyricsMetadataLoading: boolean;
   lyricsMetadataError: string;
@@ -209,8 +216,9 @@ interface Props {
   showLyricTranslation: boolean;
   showLyricRomaji: boolean;
   showMetadataTranslation: boolean;
+  showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
-  metadataCurrentLineColor: string;
+  metadataRomajiByTime: Record<string, string>;
   isLyricsContextMenuVisible: boolean;
   lyricsContextMenuPosition: Point;
   lyricFontSize: number;
@@ -230,8 +238,17 @@ interface Props {
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
   toggleMetadataTranslation: () => void;
+  toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
-  onMetadataCurrentLineColorInput: (event: Event) => void;
+  // shadow reading
+  isShadowPlaying: boolean;
+  shadowActiveKey: string;
+  shadowIsLooping: boolean;
+  playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  loopSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
+  loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
+  stopShadowReading: () => void;
   decreaseLyricFontSize: () => void;
   increaseLyricFontSize: () => void;
   resetLyricFontSize: () => void;

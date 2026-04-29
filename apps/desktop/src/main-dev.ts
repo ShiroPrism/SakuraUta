@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
-import { DatabaseSync } from 'node:sqlite';
+import Database from 'better-sqlite3';
 import { watch, type FSWatcher } from 'node:fs';
 
 import { spawn } from 'node:child_process';
@@ -533,9 +533,9 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
     return [];
   }
 
-  let db: DatabaseSync | undefined;
+  let db: Database.Database | undefined;
   try {
-    db = new DatabaseSync(currentDbPath, { readOnly: true });
+    db = new Database(currentDbPath, { readonly: true });
     const rows = db
       .prepare(
         `
@@ -590,9 +590,9 @@ async function handleAllSongs(): Promise<SongListItem[]> {
     return [];
   }
 
-  let db: DatabaseSync | undefined;
+  let db: Database.Database | undefined;
   try {
-    db = new DatabaseSync(currentDbPath, { readOnly: true });
+    db = new Database(currentDbPath, { readonly: true });
     const rows = db
       .prepare(
         `
@@ -691,9 +691,9 @@ async function handleLineTokens(songId: string, time: number): Promise<LineToken
     return null;
   }
 
-  let db: DatabaseSync | undefined;
+  let db: Database.Database | undefined;
   try {
-    db = new DatabaseSync(currentDbPath, { readOnly: true });
+    db = new Database(currentDbPath, { readonly: true });
 
     // Find the lyric line at the given time (with small tolerance)
     const tolerance = 0.05;
@@ -786,9 +786,9 @@ async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, stri
     return result;
   }
 
-  let jmdictDb: DatabaseSync | undefined;
+  let jmdictDb: Database.Database | undefined;
   try {
-    jmdictDb = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
+    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
     const tableRow = jmdictDb
       .prepare(
         `
@@ -870,9 +870,9 @@ async function handleWordDetail(term: string): Promise<WordDetailResult> {
     return { term: normalized, entries: [] };
   }
 
-  let jmdictDb: DatabaseSync | undefined;
+  let jmdictDb: Database.Database | undefined;
   try {
-    jmdictDb = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
+    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
     const tableRow = jmdictDb
       .prepare(
         `
@@ -1286,9 +1286,9 @@ async function handleDictionaryLookup(term: string): Promise<{ term: string; glo
     return { term: normalized, glosses: [] };
   }
 
-  let db: DatabaseSync | undefined;
+  let db: Database.Database | undefined;
   try {
-    db = new DatabaseSync(currentJmdictDbPath, { readOnly: true });
+    db = new Database(currentJmdictDbPath, { readonly: true });
     const tableRow = db
       .prepare(
         `

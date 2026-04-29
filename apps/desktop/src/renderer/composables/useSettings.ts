@@ -57,6 +57,12 @@ export function useSettings(options: UseSettingsOptions) {
     finishedAt: 0
   });
 
+  // Anki settings
+  const ankiConnectUrl = ref('http://localhost:8765');
+  const ankiDeckName = ref('eggrolls-JLPT10k-v3');
+  const ankiMediaPath = ref('');
+  const ankiNoteType = ref('eggrolls-JLPT10k-v3');
+
   let rebuildPollTimer: number | null = null;
 
   const stopRebuildPolling = () => {
@@ -211,6 +217,22 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
+  const browseAnkiMediaPath = async () => {
+    if (!window.okashi?.pickLibraryDirectory) {
+      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
+      return;
+    }
+    try {
+      const selectedPath = await window.okashi.pickLibraryDirectory();
+      if (selectedPath) {
+        ankiMediaPath.value = selectedPath;
+        options.persistUiSettings();
+      }
+    } catch (pickError) {
+      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
+    }
+  };
+
   watch(isRebuilding, (next) => {
     if (next) {
       startRebuildPolling();
@@ -229,9 +251,14 @@ export function useSettings(options: UseSettingsOptions) {
     useSameLyricsPath,
     isRebuilding,
     rebuildStatus,
+    ankiConnectUrl,
+    ankiDeckName,
+    ankiMediaPath,
+    ankiNoteType,
     applyLibraryPath,
     browseLibraryPath,
     browseLyricsPath,
+    browseAnkiMediaPath,
     loadBackendSettings,
     startRebuildPolling,
     stopRebuildPolling

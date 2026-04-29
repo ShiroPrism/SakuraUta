@@ -2,73 +2,137 @@
 
 让单词在音乐中被再次听见。
 
-## Monorepo structure
+## 环境要求
 
-- `apps/desktop`: Electron shell (implemented in P3)
-- `packages/core`: shared domain model and common types
-- `packages/jp-nlp`: Japanese NLP abstraction
-- `packages/lyric-parser`: LRC parser
-- `packages/indexer`: SQLite/FTS indexing pipeline
-- `packages/search`: search orchestration
-- `packages/cli`: CLI entrypoint
+- **Node.js v20.18.3**（必须，通过 fnm 或 nvm 管理）
+- **pnpm v10+**
 
-## Quick start
+### 安装 Node.js 版本管理工具（推荐 fnm）
 
-1. Install pnpm and Node.js 20+
-2. Run `pnpm install`
-3. Put matched `.lrc` + audio files under `data/library`
-4. Run `pnpm dev:cli -- rebuild`
-5. Run `pnpm dev:cli -- search 食べる`
+```bash
+winget install Schniz.fnm --source winget
+```
 
-Desktop (P3):
+配置 PowerShell 自动切换（添加到 `$PROFILE`）：
 
-- `pnpm dev:desktop`
-- `pnpm dev:desktop:browser`
-- `pnpm package:desktop`
+```powershell
+fnm env --use-on-cd | Out-String | Invoke-Expression
+```
 
-Desktop auto-index behavior:
+安装指定版本并切换：
 
-- backend watches library paths for `.lrc` and audio file changes
-- add/modify/delete events trigger debounced incremental `index` (about 2s)
-- full `rebuild` is still required only for path switching or schema-level changes
+```bash
+fnm install 20.18.3
+fnm use 20.18.3
+```
 
-Current desktop search behavior:
+项目根目录已有 `.nvmrc`，支持 fnm/nvm 自动读取。
 
-- `/api/search` returns grouped contract: one song per item
-- each song item contains `hits[]` lines for that song
-- search result count is no longer hard-capped at 20 by default
+## Monorepo 结构
 
-For large libraries, use incremental indexing after the first rebuild:
+```
+apps/
+  desktop/        Electron + Vue 桌面壳
+packages/
+  core/           领域模型与共享类型
+  jp-nlp/         日语 NLP 与词形扩展
+  lyric-parser/   LRC 解析
+  indexer/        扫描、建库、增量索引
+  search/         SQLite FTS 查询与结果组织
+  cli/            CLI 入口
+data/             默认数据库与媒体目录
+scripts/          辅助脚本
+```
 
-- `pnpm dev:cli -- index`
+## 快速开始
 
-JSON → SQLite (JMdict):
+```bash
+pnpm install
+pnpm dev:cli -- rebuild          # 首次建库（或 schema 变更后必须执行）
+pnpm dev:cli -- search 食べる    # 冒烟验证
+```
 
-- `pnpm convert:jmdict:db`
-- default output: `data/jmdict-eng-3.6.2.db`
-- optional args: `pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json --output data/jmdict-eng-3.6.2.db --table jmdict`
+## 开发模式
 
-Search/index migration note:
+### 浏览器调试模式（推荐日常开发）
 
-- Search schema has been destructively upgraded to `song_lyrics` + `lyric_tokens`
-- After upgrading code, run `pnpm dev:cli -- rebuild` once before searching
+在浏览器中运行，热重载方便：
 
-Default paths:
+```bash
+pnpm dev:desktop:browser
+```
 
-- Library root: `data/library`
-- SQLite DB: `data/okashi.sqlite`
+访问 http://localhost:5173，后端 API 运行在 http://localhost:3001。
 
-You can override paths with environment variables:
+### Electron 桌面模式
 
-- `OKASHI_AUDIO_DIR`
-- `OKASHI_LYRICS_DIR` (defaults to `OKASHI_AUDIO_DIR`)
-- `OKASHI_LIBRARY_DIR` (legacy alias of `OKASHI_AUDIO_DIR`)
-- `OKASHI_DB_PATH`
-- `OKASHI_SCAN_CONCURRENCY` (default: `4`)
-- `OKASHI_COMMIT_EVERY_SONGS` (default: `100`)
+启动完整桌面应用：
 
-P2 index strategy:
+```bash
+pnpm dev:desktop
+```
 
-- `rebuild`: full rebuild (clean and rebuild all)
-- `index`: incremental update using file modification time
-- concurrent scan/preprocess + batch commit threshold are configurable via env vars above
+> 两个命令均会在启动前自动重编译 `better-sqlite3` 原生模块到对应 Node ABI，无需手动干预。
+
+### 遇到端口冲突时
+
+```bash
+pnpm dev:desktop:clean          # Electron 模式，启动前清理 3001 端口
+pnpm dev:desktop:browser:clean  # 浏览器模式，启动前清理 3001 端口
+```
+
+## 构建与发布
+
+```bash
+pnpm --filter @okashi/desktop build   # 仅编译
+pnpm package:desktop                  # 打包 Windows 安装包
+```
+
+## CLI 命令
+
+```bash
+pnpm dev:cli -- rebuild          # 全量重建索引（清空后重建）
+pnpm dev:cli -- index            # 增量索引（基于文件修改时间）
+pnpm dev:cli -- search 食べる    # 搜索
+```
+
+## 其他脚本
+
+```bash
+pnpm typecheck                   # 对所有 packages/* 类型检查
+pnpm test                        # 对所有 packages/* 运行测试
+pnpm convert:jmdict:db           # 将 JMDict JSON 转为 SQLite
+```
+
+`convert:jmdict:db` 可选参数：
+
+```bash
+pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json \
+  --output data/jmdict-eng-3.6.2.db --table jmdict
+```
+
+## 环境变量
+
+| 变量 | 默认值 | 说明 |
+|------|--------|------|
+| `OKASHI_AUDIO_DIR` | `data/library` | 音频文件目录 |
+| `OKASHI_LYRICS_DIR` | 同 `OKASHI_AUDIO_DIR` | LRC 歌词目录 |
+| `OKASHI_LIBRARY_DIR` | — | `OKASHI_AUDIO_DIR` 的兼容别名 |
+| `OKASHI_DB_PATH` | `data/okashi.sqlite` | SQLite 数据库路径 |
+| `OKASHI_SCAN_CONCURRENCY` | `4` | 并发扫描数 |
+| `OKASHI_COMMIT_EVERY_SONGS` | `100` | 批量提交阈值 |
+
+## 注意事项
+
+- **schema 变更后必须执行** `pnpm dev:cli -- rebuild`，否则搜索不工作。
+- 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state`，旧版数据库不兼容。
+- 搜索结果按歌曲分组，每首歌包含 `hits[]` 行，默认不截断结果数量。
+- 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径或 schema 变更时需要。
+- `better-sqlite3` 是原生模块，在 Electron 模式与浏览器模式间切换时需要针对不同 Node ABI 重编译，脚本已自动处理。
+
+## 文档索引
+
+- 版本变更日志：[change-log/](change-log/)
+- 桌面端架构与 API：[apps/desktop/README.md](apps/desktop/README.md)
+- 日语动词变形参考：[doc/日语动词变形规律一览表.md](doc/日语动词变形规律一览表.md)
+

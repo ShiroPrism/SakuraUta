@@ -1,6 +1,10 @@
 import { app, BrowserWindow, dialog, ipcMain, Menu, type OpenDialogOptions } from 'electron';
 import path from 'node:path';
+import { existsSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { readLyricsMetadataFile, resolveAudioPath } from './services/fileResolver.js';
+import { checkAnkiAvailable, submitAnkiCard } from './services/ankiService.js';
+import type { AnkiCardPayload } from './types/anki.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -8,6 +12,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
 let backendReady = false;
+let dbPath = '';
 
 function getAppRoot(): string {
   return app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../../..');
@@ -15,6 +20,16 @@ function getAppRoot(): string {
 
 function getRendererEntryUrl(): string {
   return pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).toString();
+}
+
+function resolveDesktopDbPath(appRoot: string): string {
+  const sqlitePath = path.join(appRoot, 'data', 'okashi.sqlite');
+  if (existsSync(sqlitePath)) {
+    return sqlitePath;
+  }
+
+  const legacyDbPath = path.join(appRoot, 'data', 'okashi.db');
+  return legacyDbPath;
 }
 
 function startBackendServer(): void {
@@ -39,6 +54,9 @@ function startBackendServer(): void {
     const message = chunk.toString();
     if (message.includes('Backend API server running')) {
       backendReady = true;
+      // Resolve db path from app root for Anki IPC handlers
+      const appRoot = getAppRoot();
+      dbPath = resolveDesktopDbPath(appRoot);
     }
     console.log(`[backend] ${message.trim()}`);
   });
@@ -58,7 +76,7 @@ const createWindow = (): void => {
     width: 1200,
     height: 800,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
+      preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true
     }
@@ -157,6 +175,32 @@ ipcMain.handle('pick-library-directory', async () => {
   }
 
   return result.filePaths[0] ?? null;
+});
+
+ipcMain.handle('anki-get-song-lyrics', async (_event, songId: string) => {
+  if (!dbPath) {
+    throw new Error('Database not ready');
+  }
+  const metadata = await readLyricsMetadataFile(dbPath, songId);
+  return metadata?.entries ?? [];
+});
+
+ipcMain.handle('anki-check-connect', async (_event, url: string) => {
+  return await checkAnkiAvailable(url);
+});
+
+ipcMain.handle('anki-submit-card', async (_event, payload: AnkiCardPayload) => {
+  if (!dbPath) {
+    return { status: 'error', message: '数据库未就绪，请稍后再试' };
+  }
+
+  // Resolve actual audio file path from database if not provided
+  let audioFilePath = payload.audioFilePath;
+  if (!audioFilePath && payload.songId) {
+    audioFilePath = (await resolveAudioPath(dbPath, payload.songId)) ?? '';
+  }
+
+  return await submitAnkiCard({ ...payload, audioFilePath });
 });
 
 function createMenu(): void {

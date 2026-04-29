@@ -13,6 +13,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const showLyricRomaji = ref(false);
   const lyricPanelMode = ref<'timeline' | 'metadata'>('timeline');
   const showMetadataTranslation = ref(true);
+  const showMetadataRomaji = ref(false);
   const showMetadataTimeline = ref(true);
   const metadataCurrentLineColor = ref('#ff4d4f');
   const lyricFontSize = ref(28);
@@ -87,6 +88,10 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
 
   const toggleMetadataTranslation = () => {
     showMetadataTranslation.value = !showMetadataTranslation.value;
+  };
+
+  const toggleMetadataRomaji = () => {
+    showMetadataRomaji.value = !showMetadataRomaji.value;
   };
 
   const toggleMetadataTimeline = () => {
@@ -164,6 +169,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     showLyricRomaji,
     lyricPanelMode,
     showMetadataTranslation,
+    showMetadataRomaji,
     showMetadataTimeline,
     metadataCurrentLineColor,
     lyricFontSize,
@@ -178,6 +184,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     toggleLyricRomaji,
     setLyricPanelMode,
     toggleMetadataTranslation,
+    toggleMetadataRomaji,
     toggleMetadataTimeline,
     onMetadataCurrentLineColorInput,
     getLyricLineStyle,

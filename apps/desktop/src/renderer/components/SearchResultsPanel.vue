@@ -42,29 +42,45 @@
       >
         <div class="mb-2 text-sm font-semibold text-[#516ad8]">{{ song.songId }}</div>
         <div class="flex flex-col gap-2">
-          <button
+          <div
             v-for="(hit, hitIndex) in song.hits"
             :key="`${song.songId}-${hit.time}-${hitIndex}`"
-            class="cursor-pointer rounded-[8px] border border-[#edf1fb] bg-[#f8faff] px-[10px] py-2 text-left transition duration-150 ease-out hover:-translate-y-px hover:shadow-[0_8px_24px_rgba(99,111,169,0.12)]"
-            @click="playResult({ ...hit, songId: song.songId })"
+            class="flex items-start gap-1.5 rounded-[8px] border border-[#edf1fb] bg-[#f8faff]"
           >
-            <div class="mb-[2px] flex items-baseline gap-2">
-              <span class="text-xs text-[#999]">@ {{ formatTime(hit.time) }}</span>
-            </div>
-            <p class="text-sm leading-[1.5] break-words text-[#666]">
-              <template v-if="hit.tokens.length > 0">
-                <span
-                  v-for="(token, tokenIndex) in hit.tokens"
-                  :key="`${song.songId}-${hit.time}-${hitIndex}-${tokenIndex}`"
-                  class="rounded-[4px] transition-colors"
-                  :class="token.matched ? 'bg-[#ffe79c] px-1 text-[#5f4200] shadow-[inset_0_0_0_1px_rgba(208,146,25,0.22)]' : ''"
-                >
-                  {{ token.surface }}
-                </span>
-              </template>
-              <template v-else>{{ hit.rawText ?? '' }}</template>
-            </p>
-          </button>
+            <button
+              class="min-w-0 flex-1 cursor-pointer px-[10px] py-2 text-left transition duration-150 ease-out hover:-translate-y-px"
+              @click="playResult({ ...hit, songId: song.songId })"
+            >
+              <div class="mb-[2px] flex items-baseline gap-2">
+                <span class="text-xs text-[#999]">@ {{ formatTime(hit.time) }}</span>
+              </div>
+              <p class="text-sm leading-[1.5] break-words text-[#666]">
+                <template v-if="hit.tokens.length > 0">
+                  <span
+                    v-for="(token, tokenIndex) in hit.tokens"
+                    :key="`${song.songId}-${hit.time}-${hitIndex}-${tokenIndex}`"
+                    class="rounded-[4px] transition-colors"
+                    :class="token.matched ? 'bg-[#ffe79c] px-1 text-[#5f4200] shadow-[inset_0_0_0_1px_rgba(208,146,25,0.22)]' : ''"
+                  >
+                    {{ token.surface }}
+                  </span>
+                </template>
+                <template v-else>{{ hit.rawText ?? '' }}</template>
+              </p>
+            </button>
+            <button
+              class="m-1.5 shrink-0 cursor-pointer self-center rounded-lg border border-[#d4dfff] bg-[#eef2ff] px-2 py-1.5 text-[11px] font-medium text-[#4f68d5] transition hover:bg-[#dce6ff] hover:text-[#3a52be]"
+              title="添加到 Anki"
+              @click.stop="openAnkiModal({
+                baseForm: hit.tokens.find(t => t.matched)?.base ?? hit.tokens[0]?.base ?? '',
+                reading: hit.tokens.find(t => t.matched)?.reading ?? '',
+                songId: song.songId,
+                hitTime: hit.time
+              })"
+            >
+              🃏
+            </button>
+          </div>
         </div>
       </li>
     </ul>
@@ -98,6 +114,7 @@ interface Props {
   results: GroupedSearchResult[];
   formatTime: (seconds: number) => string;
   playResult: (result: SearchHit) => void | Promise<void>;
+  openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
 }
 
 defineProps<Props>();

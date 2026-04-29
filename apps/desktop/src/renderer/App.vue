@@ -88,6 +88,7 @@
         :results="results"
         :format-time="formatTime"
         :play-result="playResult"
+        :open-anki-modal="openAnkiModal"
       />
       </template>
 
@@ -211,6 +212,56 @@
               </label>
             </div>
           </div>
+          <div>
+            <h3 class="text-base font-semibold">Anki 制卡</h3>
+            <p class="mt-1 text-xs text-[#5d6886]">需要安装 Anki 桌面版并启用 AnkiConnect 插件。默认笔记类型使用 eggrolls-JLPT10k-v3，卡片模板为“日-中”。</p>
+            <div class="mt-3 space-y-3">
+              <div>
+                <label class="text-xs font-medium text-[#5d6886]">AnkiConnect 地址</label>
+                <input
+                  v-model="ankiConnectUrl"
+                  class="mt-1 w-full rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
+                  placeholder="http://localhost:8765"
+                  @change="persistUiSettings"
+                />
+              </div>
+              <div>
+                <label class="text-xs font-medium text-[#5d6886]">默认牌组名称</label>
+                <input
+                  v-model="ankiDeckName"
+                  class="mt-1 w-full rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
+                  placeholder="eggrolls-JLPT10k-v3"
+                  @change="persistUiSettings"
+                />
+              </div>
+              <div>
+                <label class="text-xs font-medium text-[#5d6886]">笔记类型名称</label>
+                <input
+                  v-model="ankiNoteType"
+                  class="mt-1 w-full rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
+                  placeholder="eggrolls-JLPT10k-v3"
+                  @change="persistUiSettings"
+                />
+              </div>
+              <div>
+                <label class="text-xs font-medium text-[#5d6886]">Anki collection.media 文件夹路径</label>
+                <div class="mt-1 flex gap-2">
+                  <input
+                    v-model="ankiMediaPath"
+                    class="flex-1 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
+                    placeholder="例如：C:\\Users\\you\\AppData\\Roaming\\Anki2\\User 1\\collection.media"
+                    @change="persistUiSettings"
+                  />
+                  <button
+                    class="cursor-pointer rounded-[10px] border border-[#b9c5e6] bg-white px-3 py-2 text-sm font-semibold text-[#3f4c73]"
+                    @click="browseAnkiMediaPath"
+                  >
+                    浏览...
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -239,7 +290,6 @@
         :timeline-display-time="timelineDisplayTime"
         :displayed-song-lines="displayedSongLines"
         :active-lyric-index="activeLyricIndex"
-        :active-lyric-time="activeLyricTime"
         :lyrics-metadata="lyricsMetadata"
         :is-lyrics-metadata-loading="isLyricsMetadataLoading"
         :lyrics-metadata-error="lyricsMetadataError"
@@ -247,8 +297,9 @@
         :show-lyric-translation="showLyricTranslation"
         :show-lyric-romaji="showLyricRomaji"
         :show-metadata-translation="showMetadataTranslation"
+        :show-metadata-romaji="showMetadataRomaji"
         :show-metadata-timeline="showMetadataTimeline"
-        :metadata-current-line-color="metadataCurrentLineColor"
+        :metadata-romaji-by-time="metadataRomajiByTime"
         :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
         :lyrics-context-menu-position="lyricsContextMenuPosition"
         :lyric-font-size="lyricFontSize"
@@ -268,8 +319,16 @@
         :toggle-lyric-translation="toggleLyricTranslation"
         :toggle-lyric-romaji="toggleLyricRomaji"
         :toggle-metadata-translation="toggleMetadataTranslation"
+        :toggle-metadata-romaji="toggleMetadataRomaji"
         :toggle-metadata-timeline="toggleMetadataTimeline"
-        :on-metadata-current-line-color-input="onMetadataCurrentLineColorInput"
+        :is-shadow-playing="isShadowPlaying"
+        :shadow-active-key="shadowActiveKey"
+        :shadow-is-looping="shadowIsLooping"
+        :play-single-line="playSingleLine"
+        :loop-single-line="loopSingleLine"
+        :play-multiple-segments="playMultipleSegments"
+        :loop-multiple-segments="loopMultipleSegments"
+        :stop-shadow-reading="stopShadowReading"
         :decrease-lyric-font-size="decreaseLyricFontSize"
         :increase-lyric-font-size="increaseLyricFontSize"
         :reset-lyric-font-size="resetLyricFontSize"
@@ -308,6 +367,23 @@
       />
       </section>
     </div>
+
+    <!-- Anki Card Modal -->
+    <AnkiCardModal
+      v-if="isAnkiModalOpen && currentAnkiTarget"
+      ref="ankiModalRef"
+      :visible="isAnkiModalOpen"
+      :base-form="currentAnkiTarget.baseForm"
+      :reading="currentAnkiTarget.reading"
+      :song-id="currentAnkiTarget.songId"
+      :hit-time="currentAnkiTarget.hitTime"
+      :anki-connect-url="ankiConnectUrl"
+      :anki-deck-name="ankiDeckName"
+      :anki-media-path="ankiMediaPath"
+      :anki-note-type="ankiNoteType"
+      @close="closeAnkiModal"
+      @submit="handleAnkiSubmit"
+    />
   </div>
 </template>
 
@@ -321,6 +397,7 @@ import TokenizationPanel from './components/TokenizationPanel.vue';
 import SearchInputHistoryPanel from './components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from './components/SearchResultsPanel.vue';
 import SongListPanel from './components/SongListPanel.vue';
+import AnkiCardModal from './components/AnkiCardModal.vue';
 import { useSettings } from './composables/useSettings.js';
 import { useSearch } from './composables/useSearch.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
@@ -329,6 +406,9 @@ import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
 import { useLyricsTimeline } from './composables/useLyricsTimeline.js';
 import { useTokenization } from './composables/useTokenization.js';
 import { useSongList } from './composables/useSongList.js';
+import { useAnki } from './composables/useAnki.js';
+import { useShadowReading } from './composables/useShadowReading.js';
+import type { AnkiCardPayload } from '../types/anki.js';
 
 interface SongLine {
   time: number;
@@ -376,8 +456,8 @@ const {
   showLyricRomaji,
   lyricPanelMode,
   showMetadataTranslation,
+  showMetadataRomaji,
   showMetadataTimeline,
-  metadataCurrentLineColor,
   lyricFontSize,
   lyricClickOffset,
   lyricClickOffsetDisplay,
@@ -390,8 +470,8 @@ const {
   toggleLyricRomaji,
   setLyricPanelMode,
   toggleMetadataTranslation,
+  toggleMetadataRomaji,
   toggleMetadataTimeline,
-  onMetadataCurrentLineColorInput,
   getLyricLineStyle,
   increaseLyricFontSize,
   decreaseLyricFontSize,
@@ -401,7 +481,6 @@ const {
   toggleFuriganaFromContextMenu,
   normalizeLyricFontSize,
   normalizeLyricClickOffset,
-  normalizeMetadataCurrentLineColor,
   isAdjustingLyricLayout
 } = useLyricsDisplay({
   lyricsContainer
@@ -673,6 +752,26 @@ const {
   }
 });
 
+const {
+  isShadowPlaying,
+  shadowActiveKey,
+  shadowIsLooping,
+  playSingleLine,
+  loopSingleLine,
+  playMultipleSegments,
+  loopMultipleSegments,
+  stopShadowReading
+} = useShadowReading({
+  activeAudioUrl,
+  volume,
+  pauseMainAudio: () => {
+    const audio = audioPlayer.value;
+    if (audio && !audio.paused) {
+      audio.pause();
+    }
+  }
+});
+
 const playSongFromList = async (song: { songId: string }) => {
   // Create a minimal SearchHit-like object to play from beginning
   await playResult({
@@ -705,12 +804,15 @@ const {
   isAdjustingLyricLayout
 });
 
-const activeLyricTime = computed(() => {
-  if (activeLyricIndex.value < 0) {
-    return null;
+const metadataRomajiByTime = computed(() => {
+  const record: Record<string, string> = {};
+  for (const line of displayedSongLines.value) {
+    if (!line.romajiText) {
+      continue;
+    }
+    record[line.time.toFixed(3)] = line.romajiText;
   }
-
-  return displayedSongLines.value[activeLyricIndex.value]?.time ?? null;
+  return record;
 });
 
 const {
@@ -759,14 +861,18 @@ const persistUiSettings = () => {
         showLyricRomaji: showLyricRomaji.value,
         lyricPanelMode: lyricPanelMode.value,
         showMetadataTranslation: showMetadataTranslation.value,
+        showMetadataRomaji: showMetadataRomaji.value,
         showMetadataTimeline: showMetadataTimeline.value,
-        metadataCurrentLineColor: metadataCurrentLineColor.value,
         lyricFontSize: lyricFontSize.value,
         lyricClickOffset: lyricClickOffset.value,
         audioPath: settingsAudioPath.value,
         lyricsPath: settingsLyricsPath.value,
         useSameLyricsPath: useSameLyricsPath.value,
-        libraryPath: settingsAudioPath.value
+        libraryPath: settingsAudioPath.value,
+        ankiConnectUrl: ankiConnectUrl.value,
+        ankiDeckName: ankiDeckName.value,
+        ankiMediaPath: ankiMediaPath.value,
+        ankiNoteType: ankiNoteType.value
       })
     );
   } catch {
@@ -780,9 +886,14 @@ const {
   useSameLyricsPath,
   isRebuilding,
   rebuildStatus,
+  ankiConnectUrl,
+  ankiDeckName,
+  ankiMediaPath,
+  ankiNoteType,
   applyLibraryPath,
   browseLibraryPath,
   browseLyricsPath,
+  browseAnkiMediaPath,
   loadBackendSettings,
   stopRebuildPolling
 } = useSettings({
@@ -803,6 +914,27 @@ const {
   error: songListError,
   refreshSongs
 } = useSongList();
+
+const {
+  isAnkiModalOpen,
+  currentAnkiTarget,
+  openAnkiModal,
+  closeAnkiModal,
+  submitCard: submitAnkiCard
+} = useAnki();
+
+const ankiModalRef = ref<InstanceType<typeof AnkiCardModal> | null>(null);
+
+const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
+  const result = await submitAnkiCard(payload);
+  if (result.status === 'error') {
+    ankiModalRef.value?.setFeedback('error', result.message);
+  } else {
+    const msg = result.status === 'appended' ? `✓ 已追加例句（${payload.baseForm}）` : `✓ 已创建新卡片（${payload.baseForm}）`;
+    ankiModalRef.value?.setFeedback('success', msg);
+    setTimeout(() => closeAnkiModal(), 1800);
+  }
+};
 
 const onGlobalPointerDown = (event: PointerEvent) => {
   const target = event.target;
@@ -840,14 +972,18 @@ onMounted(() => {
         showLyricRomaji?: boolean;
         lyricPanelMode?: 'timeline' | 'metadata';
         showMetadataTranslation?: boolean;
+        showMetadataRomaji?: boolean;
         showMetadataTimeline?: boolean;
-        metadataCurrentLineColor?: string;
         lyricFontSize?: number;
         lyricClickOffset?: number;
         audioPath?: string;
         lyricsPath?: string;
         useSameLyricsPath?: boolean;
         libraryPath?: string;
+        ankiConnectUrl?: string;
+        ankiDeckName?: string;
+        ankiMediaPath?: string;
+        ankiNoteType?: string;
       };
 
       searchHistoryLimit.value = clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
@@ -863,8 +999,8 @@ onMounted(() => {
       }
       lyricPanelMode.value = parsed.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline';
       showMetadataTranslation.value = parsed.showMetadataTranslation !== false;
+      showMetadataRomaji.value = parsed.showMetadataRomaji === true;
       showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
-      metadataCurrentLineColor.value = normalizeMetadataCurrentLineColor(parsed.metadataCurrentLineColor ?? '#ff4d4f');
       lyricFontSize.value = normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
       lyricClickOffset.value = normalizeLyricClickOffset(Number(parsed.lyricClickOffset ?? 0));
       if (typeof parsed.useSameLyricsPath === 'boolean') {
@@ -883,6 +1019,20 @@ onMounted(() => {
 
       if (useSameLyricsPath.value && settingsAudioPath.value) {
         settingsLyricsPath.value = settingsAudioPath.value;
+      }
+
+      if (typeof parsed.ankiConnectUrl === 'string' && parsed.ankiConnectUrl.trim()) {
+        ankiConnectUrl.value = parsed.ankiConnectUrl.trim();
+      }
+      if (typeof parsed.ankiDeckName === 'string' && parsed.ankiDeckName.trim()) {
+        ankiDeckName.value = parsed.ankiDeckName.trim();
+      }
+      if (typeof parsed.ankiMediaPath === 'string' && parsed.ankiMediaPath.trim()) {
+        ankiMediaPath.value = parsed.ankiMediaPath.trim();
+      }
+      if (typeof parsed.ankiNoteType === 'string' && parsed.ankiNoteType.trim()) {
+        const savedNoteType = parsed.ankiNoteType.trim();
+        ankiNoteType.value = savedNoteType === 'Okashi' ? 'eggrolls-JLPT10k-v3' : savedNoteType;
       }
     }
   } catch {
@@ -905,7 +1055,7 @@ onBeforeUnmount(() => {
   clearHideLyricScrollTimer();
 });
 
-watch([backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricPanelMode, showMetadataTranslation, showMetadataTimeline, metadataCurrentLineColor, lyricFontSize, lyricClickOffset], () => {
+watch([backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricPanelMode, showMetadataTranslation, showMetadataRomaji, showMetadataTimeline, lyricFontSize, lyricClickOffset], () => {
   persistUiSettings();
 });
 

@@ -6,9 +6,11 @@
   "packageManager": "pnpm@10.5.2",
   "scripts": {
     "build": "pnpm -r --filter ./packages/* run build",
+    "postinstall": "node scripts/ensure-electron.mjs",
     "dev:cli": "pnpm --filter @okashi/cli start",
     "dev:desktop": "pnpm --filter @okashi/desktop dev",
-    "dev:desktop:browser": "concurrently \"pnpm --filter @okashi/desktop dev:server\" \"pnpm --filter @okashi/desktop dev:vite\"",
+    "dev:desktop:clean": "pnpm --filter @okashi/search build && node scripts/kill-port.mjs 3001 && pnpm --filter @okashi/desktop dev",
+    "dev:desktop:browser": "pnpm --filter @okashi/desktop rebuild:node && concurrently \"pnpm --filter @okashi/desktop dev:server\" \"pnpm --filter @okashi/desktop dev:vite\"",
     "dev:desktop:browser:clean": "pnpm --filter @okashi/search build && node scripts/kill-port.mjs 3001 && pnpm run dev:desktop:browser",
     "package:desktop": "pnpm build && pnpm --filter @okashi/desktop package:win",
     "convert:jmdict:db": "node scripts/json-to-sqlite.mjs",

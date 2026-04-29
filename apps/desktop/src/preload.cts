@@ -1,4 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
+import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from './types/anki.js';
 
 const api = {
   search: async (word: string) => {
@@ -12,13 +13,16 @@ const api = {
   },
   pickLibraryDirectory: async () => {
     return await ipcRenderer.invoke('pick-library-directory');
+  },
+  ankiGetSongLyrics: async (songId: string): Promise<AnkiLyricLine[]> => {
+    return await ipcRenderer.invoke('anki-get-song-lyrics', songId);
+  },
+  ankiCheckConnect: async (url: string): Promise<boolean> => {
+    return await ipcRenderer.invoke('anki-check-connect', url);
+  },
+  ankiSubmitCard: async (payload: AnkiCardPayload): Promise<AnkiSubmitResult> => {
+    return await ipcRenderer.invoke('anki-submit-card', payload);
   }
 };
 
 contextBridge.exposeInMainWorld('okashi', api);
-
-declare global {
-  interface Window {
-    okashi: typeof api;
-  }
-}

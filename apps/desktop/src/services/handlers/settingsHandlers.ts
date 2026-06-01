@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { access, readdir } from 'node:fs/promises';
 import path from 'node:path';
+import Database from 'better-sqlite3';
 
 export interface RebuildProgressState {
   totalSongs: number;
@@ -23,7 +24,7 @@ export interface IndexSummaryState {
 }
 
 export interface SettingsGetContext {
-  getWorkspacePaths: () => Promise<{ audioDir: string; lyricsDir: string; samePath: boolean }>;
+  getWorkspacePaths: () => Promise<{ audioDir: string; lyricsDir: string; samePath: boolean; jmdictDbPath: string }>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
@@ -39,6 +40,13 @@ export interface SettingsGetContext {
   };
 }
 
+export interface SettingsRebuildStatusContext {
+  getStatusSnapshot: () => {
+    rebuildInProgress: boolean;
+    rebuildProgress: RebuildProgressState;
+  };
+}
+
 export interface SettingsLibraryContext {
   getRebuildInProgress: () => boolean;
   getAutoIndexInProgress: () => boolean;
@@ -47,10 +55,15 @@ export interface SettingsLibraryContext {
   setRebuildInProgress: (v: boolean) => void;
   setRuntimePaths: (audioDir: string, lyricsDir: string, samePath: boolean) => void;
   stopLibraryWatchers: () => void;
-  runRebuildWithPaths: (audioDir: string, lyricsDir: string, samePath: boolean) => Promise<void>;
-  initializeServices: () => Promise<void>;
-  startLibraryWatchers: (audioDir: string, lyricsDir: string) => Promise<void>;
+  launchLibraryRebuildTask: (audioDir: string, lyricsDir: string, samePath: boolean) => void;
   scheduleAutoIndex: (reason: string) => void;
+}
+
+export interface SettingsDictionaryContext {
+  getRebuildInProgress: () => boolean;
+  getAutoIndexInProgress: () => boolean;
+  setRuntimeJmdictDbPath: (jmdictDbPath: string) => void;
+  initializeServices: () => Promise<void>;
 }
 
 async function parseJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
@@ -92,6 +105,39 @@ async function containsLrcFile(directory: string): Promise<boolean> {
   return false;
 }
 
+function validateDictionaryDatabase(filePath: string): void {
+  let db: Database.Database | undefined;
+  try {
+    db = new Database(filePath, { readonly: true, fileMustExist: true });
+    const tableRow = db
+      .prepare(
+        `
+          SELECT name
+          FROM sqlite_master
+          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
+          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
+          LIMIT 1
+        `
+      )
+      .get() as { name?: string } | undefined;
+
+    const tableName = tableRow?.name;
+    if (!tableName) {
+      throw new Error('数据库中未找到 jmdict 或 jmdict_examples 表');
+    }
+
+    const columns = db.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
+    const hasTermColumn = columns.some((column) => ['japanese', 'kanji', 'kana'].includes(column.name));
+    const hasGlossColumn = columns.some((column) => ['gloss', 'english'].includes(column.name));
+
+    if (!hasTermColumn || !hasGlossColumn) {
+      throw new Error('词典数据库缺少当前应用所需的词条或释义列');
+    }
+  } finally {
+    db?.close();
+  }
+}
+
 export async function handleSettingsGetRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -102,7 +148,7 @@ export async function handleSettingsGetRequest(
   }
 
   try {
-    const { audioDir, lyricsDir, samePath } = await ctx.getWorkspacePaths();
+    const { audioDir, lyricsDir, samePath, jmdictDbPath } = await ctx.getWorkspacePaths();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
     res.end(
@@ -110,6 +156,7 @@ export async function handleSettingsGetRequest(
         audioDir,
         lyricsDir,
         samePath,
+        jmdictDbPath,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -127,6 +174,76 @@ export async function handleSettingsGetRequest(
     console.error('Settings read error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Read settings failed' }));
+  }
+
+  return true;
+}
+
+export async function handleSettingsRebuildStatusRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SettingsRebuildStatusContext
+): Promise<boolean> {
+  if (req.url !== '/api/settings/rebuild-status' || req.method !== 'GET') {
+    return false;
+  }
+
+  try {
+    const snap = ctx.getStatusSnapshot();
+    res.writeHead(200);
+    res.end(
+      JSON.stringify({
+        rebuildInProgress: snap.rebuildInProgress,
+        rebuildProgress: snap.rebuildProgress
+      })
+    );
+  } catch (error) {
+    console.error('Rebuild status read error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Read rebuild status failed' }));
+  }
+
+  return true;
+}
+
+export async function handleSettingsDictionaryRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SettingsDictionaryContext
+): Promise<boolean> {
+  if (req.url !== '/api/settings/dictionary' || req.method !== 'POST') {
+    return false;
+  }
+
+  if (ctx.getRebuildInProgress() || ctx.getAutoIndexInProgress()) {
+    res.writeHead(409);
+    res.end(JSON.stringify({ error: 'Index or rebuild in progress' }));
+    return true;
+  }
+
+  try {
+    const body = await parseJsonBody(req);
+    const jmdictDbPath = typeof body.jmdictDbPath === 'string' ? body.jmdictDbPath.trim() : '';
+
+    if (!jmdictDbPath || !path.isAbsolute(jmdictDbPath)) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'jmdictDbPath must be an absolute path' }));
+      return true;
+    }
+
+    await access(jmdictDbPath);
+    validateDictionaryDatabase(jmdictDbPath);
+    ctx.setRuntimeJmdictDbPath(jmdictDbPath);
+    await ctx.initializeServices();
+
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true, jmdictDbPath }));
+  } catch (error) {
+    console.error('Dictionary settings update error:', error);
+    res.writeHead(500);
+    res.end(
+      JSON.stringify({ error: error instanceof Error ? error.message : '更新词典数据库路径失败' })
+    );
   }
 
   return true;
@@ -178,28 +295,14 @@ export async function handleSettingsLibraryRequest(
     ctx.stopLibraryWatchers();
     ctx.setRebuildInProgress(true);
     ctx.setRuntimePaths(audioDir, lyricsDir, samePath);
-    await ctx.runRebuildWithPaths(audioDir, lyricsDir, samePath);
-    await ctx.initializeServices();
-    await ctx.startLibraryWatchers(audioDir, lyricsDir);
+    ctx.launchLibraryRebuildTask(audioDir, lyricsDir, samePath);
 
-    ctx.rebuildProgress.completed = true;
-    ctx.rebuildProgress.message = '重建完成';
-    ctx.rebuildProgress.finishedAt = Date.now();
-
-    res.writeHead(200);
-    res.end(JSON.stringify({ success: true, audioDir, lyricsDir, samePath }));
+    res.writeHead(202);
+    res.end(JSON.stringify({ accepted: true, audioDir, lyricsDir, samePath }));
   } catch (error) {
     console.error('Settings update/rebuild error:', error);
-    ctx.rebuildProgress.completed = true;
-    ctx.rebuildProgress.message = `重建失败：${error instanceof Error ? error.message : '未知错误'}`;
-    ctx.rebuildProgress.finishedAt = Date.now();
     res.writeHead(500);
     res.end(JSON.stringify({ error: '更新路径并重建失败' }));
-  } finally {
-    ctx.setRebuildInProgress(false);
-    if (ctx.getAutoIndexPending()) {
-      ctx.scheduleAutoIndex('rebuild-finished');
-    }
   }
 
   return true;

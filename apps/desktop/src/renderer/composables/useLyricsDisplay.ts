@@ -113,9 +113,12 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
 
   const getLyricLineStyle = (isActive: boolean) => {
     const baseSize = lyricFontSize.value;
-    const size = isActive ? Math.min(MAX_LYRIC_FONT_SIZE + 6, baseSize + 6) : baseSize;
+    const size = isActive ? Math.min(MAX_LYRIC_FONT_SIZE + 4, baseSize + 4) : baseSize;
     return {
-      fontSize: `${size}px`
+      fontSize: `${size}px`,
+      opacity: isActive ? '1' : '0.72',
+      transform: isActive ? 'translateY(0) scale(1.02)' : 'translateY(1px) scale(0.985)',
+      filter: isActive ? 'saturate(1.03)' : 'saturate(0.94)'
     };
   };
 

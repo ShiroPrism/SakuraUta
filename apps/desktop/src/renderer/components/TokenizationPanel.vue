@@ -1,37 +1,37 @@
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
     <!-- Loading state -->
-    <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[rgba(220,231,255,0.75)]">
+    <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
       <span class="text-sm">加载分词中...</span>
     </div>
 
     <!-- Error state -->
-    <div v-else-if="tokensError" class="flex flex-1 items-center justify-center text-[rgba(255,160,160,0.9)]">
+    <div v-else-if="tokensError" class="flex flex-1 items-center justify-center text-[var(--ok-token-reading)]">
       <span class="text-sm">{{ tokensError }}</span>
     </div>
 
     <!-- No song playing -->
-    <div v-else-if="!lineTokens" class="flex flex-1 items-center justify-center text-[rgba(220,231,255,0.6)]">
+    <div v-else-if="!lineTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]">
       <span class="text-sm">播放歌曲后显示当前歌词分词</span>
     </div>
 
     <!-- Content -->
-    <div v-else class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <div v-else class="ok-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
       <!-- Current line display - Enhanced prominent section -->
-      <div class="mb-5 rounded-2xl border border-white/15 bg-gradient-to-br from-[rgba(180,140,220,0.2)] via-[rgba(140,180,220,0.18)] to-[rgba(140,220,200,0.2)] p-5 shadow-lg shadow-[rgba(140,180,220,0.1)]">
+      <div class="mb-5 rounded-2xl border border-[var(--ok-shell-border)] bg-[linear-gradient(135deg,rgba(237,45,122,0.16),rgba(167,78,255,0.18),rgba(64,96,239,0.18))] p-5 shadow-lg shadow-[rgba(167,78,255,0.12)]">
         <!-- Raw text with ruby - Larger and more prominent -->
         <div
-          class="text-2xl font-semibold leading-relaxed tracking-wide text-white furigana-line"
+          class="text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
           v-html="lineTokens.rubyText || lineTokens.rawText"
         ></div>
 
         <!-- Romaji - Slightly larger -->
-        <div v-if="lineTokens.romajiText" class="mt-3 text-base font-light tracking-wider text-[rgba(180,200,240,0.9)]">
+        <div v-if="lineTokens.romajiText" class="mt-3 text-base font-light tracking-wider text-[var(--ok-text-secondary)]">
           {{ lineTokens.romajiText }}
         </div>
 
         <!-- Translation - More visible -->
-        <div v-if="lineTokens.translationText" class="mt-3 text-base text-[rgba(220,225,240,0.85)]">
+        <div v-if="lineTokens.translationText" class="mt-3 text-base text-[var(--ok-text-secondary)]">
           {{ lineTokens.translationText }}
         </div>
       </div>
@@ -41,31 +41,33 @@
         <button
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
-          class="group cursor-pointer rounded-xl border border-white/10 bg-gradient-to-br from-[rgba(220,180,240,0.12)] via-[rgba(180,200,240,0.12)] to-[rgba(160,230,220,0.12)] p-3 text-left backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:shadow-[0_8px_24px_rgba(140,180,220,0.15)]"
+          class="group flex min-h-[152px] cursor-pointer flex-col rounded-xl border border-[var(--ok-shell-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.04),rgba(167,78,255,0.08),rgba(64,96,239,0.08))] p-3 text-left backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[rgba(167,78,255,0.32)] hover:shadow-[0_8px_24px_rgba(167,78,255,0.14)]"
           @click="(e) => openWordPopup(token, e)"
         >
           <!-- Reading (hiragana) -->
-          <div class="mb-0.5 text-xs text-[rgba(200,180,220,0.9)]">
+          <div class="mb-0.5 text-xs text-[var(--ok-token-reading)]">
             {{ token.reading || '' }}
           </div>
 
           <!-- Surface (main word) -->
-          <div class="text-xl font-semibold text-white">
+          <div class="text-xl font-semibold text-[var(--ok-text-primary)]">
             {{ token.surface }}
           </div>
 
           <!-- Romaji -->
-          <div v-if="token.romaji" class="mt-1 text-xs text-[rgba(160,200,220,0.85)]">
+          <div v-if="token.romaji" class="mt-1 text-xs text-[var(--ok-token-romaji)]">
             {{ token.romaji }}
           </div>
 
           <!-- Gloss (first meaning) -->
-          <div v-if="token.glosses && token.glosses.length > 0" class="mt-2 line-clamp-2 text-xs leading-relaxed text-[rgba(220,230,250,0.75)]">
-            {{ token.glosses[0] }}
+          <div class="mt-2 min-h-[2.75rem] text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+            <div v-if="token.glosses && token.glosses.length > 0" class="line-clamp-2">
+              {{ token.glosses[0] }}
+            </div>
           </div>
 
           <!-- POS badge -->
-          <div v-if="token.pos" class="mt-2 inline-block rounded-full bg-white/10 px-2 py-0.5 text-[10px] text-[rgba(200,210,230,0.7)]">
+          <div v-if="token.pos" class="mt-auto inline-block rounded-full bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]">
             {{ token.pos }}
           </div>
         </button>
@@ -142,7 +144,7 @@ const displayableTokens = computed(() => {
 
 .furigana-line :deep(rt) {
   font-size: 0.55em;
-  color: rgba(200, 180, 220, 0.85);
+  color: var(--ok-token-reading);
 }
 
 .line-clamp-2 {

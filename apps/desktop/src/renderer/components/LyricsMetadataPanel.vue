@@ -1,166 +1,184 @@
 <template>
-  <div class="flex h-full min-h-0 flex-col overflow-hidden pt-12">
-    <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex flex-wrap items-center gap-2 text-xs text-[rgba(220,231,255,0.78)]">
+  <div class="flex h-full min-h-0 flex-col overflow-hidden">
+    <div class="mb-3 rounded-[14px] border border-[var(--ok-shell-border)] bg-[rgba(255,255,255,0.02)] p-3 text-xs text-[var(--ok-text-secondary)]">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">显示</span>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 backdrop-blur-sm transition"
-          :class="showMetadataTranslation ? 'border-white bg-white/20 text-white' : 'border-white/22 bg-[rgba(12,20,40,0.56)] hover:bg-[rgba(18,30,58,0.66)]'"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          :class="showMetadataTranslation ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
           @click="toggleMetadataTranslation"
         >
           翻译
         </button>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 backdrop-blur-sm transition"
-          :class="showMetadataRomaji ? 'border-white bg-white/20 text-white' : 'border-white/22 bg-[rgba(12,20,40,0.56)] hover:bg-[rgba(18,30,58,0.66)]'"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          :class="showMetadataRomaji ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
           @click="toggleMetadataRomaji"
         >
           罗马音
         </button>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 backdrop-blur-sm transition"
-          :class="showMetadataTimeline ? 'border-white bg-white/20 text-white' : 'border-white/22 bg-[rgba(12,20,40,0.56)] hover:bg-[rgba(18,30,58,0.66)]'"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          :class="showMetadataTimeline ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
           @click="toggleMetadataTimeline"
         >
           时间轴
         </button>
+
+        <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">选择</span>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 backdrop-blur-sm transition"
-          :class="isMultiSelectEnabled ? 'border-white bg-white/20 text-white' : 'border-white/22 bg-[rgba(12,20,40,0.56)] hover:bg-[rgba(18,30,58,0.66)]'"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          :class="isMultiSelectEnabled ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
           @click="toggleMultiSelect"
         >
           多选
         </button>
-        <template v-if="isMultiSelectEnabled && selectedLineKeys.size > 0">
-          <button
-            class="cursor-pointer rounded-full border border-white/22 bg-[rgba(12,20,40,0.56)] px-3 py-1.5 text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)]"
-            @click="playSelected"
-          >
-            {{ isShadowActiveForSelected && !shadowIsLooping ? '停止' : '播放所选' }}
-          </button>
-          <button
-            class="cursor-pointer rounded-full border border-white/22 bg-[rgba(12,20,40,0.56)] px-3 py-1.5 text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)]"
-            @click="loopSelected"
-          >
-            {{ isShadowActiveForSelected && shadowIsLooping ? '停止循环' : '循环所选' }}
-          </button>
-          <button
-            class="cursor-pointer rounded-full border border-white/22 bg-[rgba(12,20,40,0.56)] px-3 py-1.5 text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)] disabled:cursor-not-allowed disabled:opacity-50"
-            :disabled="selectedLineKeys.size === 0"
-            @click="copySelectedLines"
-          >
-            {{ selectedCopyLabel }}
-          </button>
-        </template>
-        <button
-          v-else-if="isMultiSelectEnabled"
-          class="cursor-pointer rounded-full border border-white/22 bg-[rgba(12,20,40,0.56)] px-3 py-1.5 text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)] disabled:cursor-not-allowed disabled:opacity-50"
-          disabled
-          @click="copySelectedLines"
+        <span
+          v-if="isMultiSelectEnabled"
+          class="rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-[11px] text-[var(--ok-text-muted)]"
         >
-          {{ selectedCopyLabel }}
+          已选 {{ selectedLineKeys.size }} 行
+        </span>
+
+        <button
+          class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
+          @click="copyDisplayedMetadata"
+        >
+          <Copy class="h-3.5 w-3.5" />
+          {{ metadataCopyLabel }}
         </button>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2 text-xs text-[rgba(220,231,255,0.78)]">
+      <div
+        v-if="isMultiSelectEnabled"
+        class="mt-2 flex flex-wrap items-center gap-2 border-t border-[rgba(255,255,255,0.06)] pt-2"
+      >
         <button
-          class="cursor-pointer rounded-full border border-white/22 bg-[rgba(12,20,40,0.56)] px-3 py-1.5 text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)]"
-          @click="copyDisplayedMetadata"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="selectedLineKeys.size === 0"
+          @click="playSelected"
         >
-          {{ metadataCopyLabel }}
+          <Square v-if="isShadowActiveForSelected && !shadowIsLooping" class="h-3.5 w-3.5" />
+          <Play v-else class="h-3.5 w-3.5" />
+          {{ isShadowActiveForSelected && !shadowIsLooping ? '停止' : '播放所选' }}
+        </button>
+        <button
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="selectedLineKeys.size === 0"
+          @click="loopSelected"
+        >
+          <Square v-if="isShadowActiveForSelected && shadowIsLooping" class="h-3.5 w-3.5" />
+          <Repeat2 v-else class="h-3.5 w-3.5" />
+          {{ isShadowActiveForSelected && shadowIsLooping ? '停止循环' : '循环所选' }}
+        </button>
+        <button
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/22 bg-[rgba(12,20,40,0.56)] px-3 py-1.5 text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)] disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="selectedLineKeys.size === 0"
+          @click="copySelectedLines"
+        >
+          <Copy class="h-3.5 w-3.5" />
+          {{ selectedCopyLabel }}
         </button>
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto rounded-[18px] border border-white/14 bg-[rgba(7,14,29,0.46)] p-4 text-[rgba(232,239,255,0.92)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
-      <div v-if="isLoading" class="grid h-full place-items-center text-sm text-[rgba(214,224,252,0.7)]">歌词元信息加载中...</div>
+    <div class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[18px] border border-[var(--ok-shell-border)] bg-[rgba(255,255,255,0.03)] p-4 text-[var(--ok-text-primary)] shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]">
+      <div v-if="isLoading" class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]">歌词元信息加载中...</div>
 
-      <div v-else-if="error" class="rounded-[14px] border border-[rgba(255,114,114,0.35)] bg-[rgba(255,72,72,0.12)] px-4 py-3 text-sm text-[#ffd2d2]">
+      <div v-else-if="error" class="rounded-[14px] border border-[rgba(237,45,122,0.34)] bg-[rgba(237,45,122,0.12)] px-4 py-3 text-sm text-[#ffd8e8]">
         {{ error }}
       </div>
 
-      <div v-else-if="!metadata" class="grid h-full place-items-center text-sm text-[rgba(214,224,252,0.7)]">当前歌曲没有可显示的歌词文件元信息。</div>
+      <div v-else-if="!metadata" class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]">当前歌曲没有可显示的歌词文件元信息。</div>
 
       <div v-else class="select-text space-y-4">
-        <section class="rounded-[14px] border border-white/10 bg-[rgba(255,255,255,0.03)] p-3">
-          <p class="text-[11px] uppercase tracking-[0.24em] text-[rgba(177,196,234,0.62)]">LRC Source</p>
-          <p class="mt-2 break-all text-sm leading-6 text-[rgba(235,241,255,0.86)]">{{ metadata.sourcePath }}</p>
+        <section class="rounded-[14px] border border-[var(--ok-shell-border)] bg-[rgba(255,255,255,0.03)] p-3">
+          <p class="text-[11px] uppercase tracking-[0.24em] text-[var(--ok-text-muted)]">LRC Source</p>
+          <p class="mt-2 break-all text-sm leading-6 text-[var(--ok-text-primary)]">{{ metadata.sourcePath }}</p>
         </section>
 
-        <section class="rounded-[14px] border border-white/10 bg-[rgba(255,255,255,0.03)] p-3">
+        <section class="rounded-[14px] border border-[var(--ok-shell-border)] bg-[rgba(255,255,255,0.03)] p-3">
           <div class="mb-3 flex items-center justify-between gap-2">
-            <p class="text-[11px] uppercase tracking-[0.24em] text-[rgba(177,196,234,0.62)]">Text Metadata</p>
-            <span class="text-xs text-[rgba(200,214,245,0.62)]">只读，可选择复制</span>
+            <p class="text-[11px] uppercase tracking-[0.24em] text-[var(--ok-text-muted)]">Text Metadata</p>
+            <span class="text-xs text-[var(--ok-text-muted)]">只读，可选择复制</span>
           </div>
 
           <div v-if="metadata.tags.length > 0" class="grid gap-2">
-            <div v-for="tag in metadata.tags" :key="`${tag.key}-${tag.rawText}`" class="grid grid-cols-[88px_1fr] gap-3 rounded-[10px] border border-white/8 bg-[rgba(255,255,255,0.02)] px-3 py-2">
-              <span class="text-xs uppercase tracking-[0.18em] text-[rgba(180,198,235,0.7)]">{{ tag.label }}</span>
-              <span class="text-sm leading-6 text-[rgba(236,242,255,0.9)]">{{ tag.value }}</span>
+            <div v-for="tag in metadata.tags" :key="`${tag.key}-${tag.rawText}`" class="grid grid-cols-[88px_1fr] gap-3 rounded-[10px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] px-3 py-2">
+              <span class="text-xs uppercase tracking-[0.18em] text-[rgba(205,218,255,0.72)]">{{ tag.label }}</span>
+              <span class="text-sm leading-6 text-[var(--ok-text-primary)]">{{ tag.value }}</span>
             </div>
           </div>
-          <p v-else class="text-sm text-[rgba(200,214,245,0.68)]">未发现标签元信息。</p>
+          <p v-else class="text-sm text-[var(--ok-text-secondary)]">未发现标签元信息。</p>
         </section>
 
-        <section class="rounded-[14px] border border-white/10 bg-[rgba(255,255,255,0.03)] p-3">
+        <section class="rounded-[14px] border border-[var(--ok-shell-border)] bg-[rgba(255,255,255,0.03)] p-3">
           <div class="mb-3 flex items-center justify-between gap-2">
-            <p class="text-[11px] uppercase tracking-[0.24em] text-[rgba(177,196,234,0.62)]">Timed Lyrics</p>
-            <span class="text-xs text-[rgba(200,214,245,0.62)]">{{ metadata.entries.length }} 行</span>
+            <p class="text-[11px] uppercase tracking-[0.24em] text-[var(--ok-text-muted)]">Timed Lyrics</p>
+            <span class="text-xs text-[var(--ok-text-muted)]">{{ metadata.entries.length }} 行</span>
           </div>
 
           <div v-if="metadata.entries.length > 0" class="space-y-2">
             <div
               v-for="(entry, entryIndex) in metadata.entries"
               :key="buildEntryKey(entry, entryIndex)"
-              class="group rounded-[12px] border border-white/8 bg-[rgba(255,255,255,0.02)] px-3 py-2 transition-colors"
-              :class="selectedLineKeys.has(buildEntryKey(entry, entryIndex)) ? 'border-sky-300/50 bg-[rgba(143,196,255,0.12)]' : ''"
+              class="group rounded-[12px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.02)] px-3 py-2 transition-colors"
+              :class="selectedLineKeys.has(buildEntryKey(entry, entryIndex)) ? 'border-[rgba(167,78,255,0.42)] bg-[rgba(167,78,255,0.12)]' : ''"
               @click="toggleLineSelection(buildEntryKey(entry, entryIndex))"
             >
               <div class="flex items-start gap-3">
                 <label v-if="isMultiSelectEnabled" class="mt-1 flex-shrink-0">
                   <input
                     type="checkbox"
-                    class="h-4 w-4 cursor-pointer accent-sky-400"
+                    class="h-4 w-4 cursor-pointer accent-[#4060ef]"
                     :checked="selectedLineKeys.has(buildEntryKey(entry, entryIndex))"
                     @click.stop
                     @change="toggleLineSelection(buildEntryKey(entry, entryIndex))"
                   />
                 </label>
-                <span v-if="showMetadataTimeline" class="w-[72px] flex-shrink-0 pt-0.5 font-mono text-xs tracking-[0.08em] text-[rgba(170,190,233,0.76)]">{{ entry.timestampLabel }}</span>
+                <span v-if="showMetadataTimeline" class="w-[72px] flex-shrink-0 pt-0.5 font-mono text-xs tracking-[0.08em] text-[rgba(205,218,255,0.72)]">{{ entry.timestampLabel }}</span>
                 <div class="min-w-0 flex-1">
-                  <p class="whitespace-pre-wrap break-words text-base leading-7 font-medium text-[rgba(235,241,255,0.9)]">
+                  <p class="whitespace-pre-wrap break-words text-base leading-7 font-medium text-[var(--ok-text-primary)]">
                     {{ entry.rawText || ' ' }}
                   </p>
-                  <p v-if="showMetadataRomaji && getRomaji(entry.time)" class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[rgba(198,212,244,0.82)]">
+                  <p v-if="showMetadataRomaji && getRomaji(entry.time)" class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-secondary)]">
                     {{ getRomaji(entry.time) }}
                   </p>
-                  <p v-if="showMetadataTranslation && entry.translationText" class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[rgba(198,212,244,0.82)]">
+                  <p v-if="showMetadataTranslation && entry.translationText" class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-secondary)]">
                     {{ entry.translationText }}
                   </p>
                 </div>
                 <div class="ml-2 flex flex-shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100">
                   <button
-                    class="cursor-pointer rounded-md border px-2 py-1 text-xs text-[rgba(226,236,255,0.92)] backdrop-blur-sm transition"
-                    :class="shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? 'border-sky-400/70 bg-sky-400/25 text-sky-200' : 'border-white/22 bg-[rgba(12,20,40,0.56)] hover:bg-[rgba(18,30,58,0.66)]'"
+                    class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border text-[rgba(226,236,255,0.92)] transition"
+                    :class="shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? 'border-[rgba(64,96,239,0.52)] bg-[rgba(64,96,239,0.22)] text-[rgba(212,221,255,0.94)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'"
                     :title="shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? '停止播放' : '播放此句'"
                     @click.stop="playSingleLineForEntry(entry, entryIndex)"
-                  >▶</button>
+                  >
+                    <Square v-if="shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping" class="h-3.5 w-3.5" />
+                    <Play v-else class="h-3.5 w-3.5" />
+                  </button>
                   <button
-                    class="cursor-pointer rounded-md border px-2 py-1 text-xs text-[rgba(226,236,255,0.92)] backdrop-blur-sm transition"
-                    :class="shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? 'border-sky-400/70 bg-sky-400/25 text-sky-200' : 'border-white/22 bg-[rgba(12,20,40,0.56)] hover:bg-[rgba(18,30,58,0.66)]'"
+                    class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border text-[rgba(226,236,255,0.92)] transition"
+                    :class="shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? 'border-[rgba(167,78,255,0.56)] bg-[rgba(167,78,255,0.22)] text-[rgba(243,222,255,0.94)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'"
                     :title="shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? '停止循环' : '循环此句'"
                     @click.stop="loopSingleLineForEntry(entry, entryIndex)"
-                  >↺</button>
+                  >
+                    <Square v-if="shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping" class="h-3.5 w-3.5" />
+                    <Repeat2 v-else class="h-3.5 w-3.5" />
+                  </button>
                   <button
-                    class="cursor-pointer rounded-md border border-white/22 bg-[rgba(12,20,40,0.56)] px-2 py-1 text-xs text-[rgba(226,236,255,0.92)] transition hover:bg-[rgba(18,30,58,0.66)]"
+                    class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2 py-1 text-xs text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
                     @click.stop="copyLine(entry, entryIndex)"
                   >
+                    <Copy class="h-3.5 w-3.5" />
                     {{ perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制' }}
                   </button>
                 </div>
               </div>
             </div>
           </div>
-          <p v-else class="text-sm text-[rgba(200,214,245,0.68)]">未发现带时间轴的歌词内容。</p>
+          <p v-else class="text-sm text-[var(--ok-text-secondary)]">未发现带时间轴的歌词内容。</p>
         </section>
       </div>
     </div>
@@ -169,6 +187,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue';
+import { Copy, Play, Repeat2, Square } from 'lucide-vue-next';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
 interface Props {
@@ -210,7 +229,7 @@ const getEntryEndTime = (index: number): number | null => {
   const entries = props.metadata?.entries;
   if (!entries) return null;
   const next = entries[index + 1];
-  return next ? next.time : null;
+  return next ? Math.max(next.time - 0.20, 0) : null;
 };
 
 const isShadowActiveForSelected = computed(() => props.shadowActiveKey === SELECTED_MULTI_KEY && props.isShadowPlaying);

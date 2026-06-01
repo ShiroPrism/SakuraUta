@@ -6,11 +6,17 @@ export interface SongMeta {
   artist: string;
   album: string;
   hasCover: boolean;
+  fileSize: number;
+  modifiedAt: number;
+  duration: number;
 }
 
 interface SongListItem {
   songId: string;
   audioPath: string;
+  fileSize?: number;
+  modifiedAt?: number;
+  duration?: number;
 }
 
 // Parse basic info from songId (format: "Artist - Title")
@@ -55,7 +61,10 @@ export function useSongList() {
           title,
           artist,
           album: '',
-          hasCover: true // Assume has cover, let img onError handle missing
+          hasCover: true, // Assume has cover, let img onError handle missing
+          fileSize: Number(item.fileSize ?? 0),
+          modifiedAt: Number(item.modifiedAt ?? 0),
+          duration: Number(item.duration ?? 0)
         };
       });
     } catch (err) {

@@ -26,6 +26,9 @@ export interface SongFile {
 interface SongState extends SongFile {
   lrcMtimeMs: number;
   audioMtimeMs: number;
+  fileSizeBytes: number;
+  modifiedAtMs: number;
+  durationSec: number;
 }
 
 export interface IndexRunSummary {
@@ -144,6 +147,16 @@ export interface SqliteIndexerOptions {
     message?: string;
     completed: boolean;
   }) => void;
+}
+
+async function readAudioDurationSeconds(audioPath: string): Promise<number> {
+  try {
+    const { parseFile } = await import("music-metadata");
+    const metadata = await parseFile(audioPath, { duration: true });
+    return Math.max(0, Number(metadata.format.duration ?? 0));
+  } catch {
+    return 0;
+  }
 }
 
 async function mapWithConcurrency<TInput, TOutput>(
@@ -423,10 +436,14 @@ export class SqliteIndexer implements Indexer {
     });
     return mapWithConcurrency(songs, this.scanConcurrency, async (song) => {
       const [lrcStat, audioStat] = await Promise.all([stat(song.lrcPath), stat(song.audioPath)]);
+      const durationSec = await readAudioDurationSeconds(song.audioPath);
       return {
         ...song,
         lrcMtimeMs: Math.floor(lrcStat.mtimeMs),
-        audioMtimeMs: Math.floor(audioStat.mtimeMs)
+        audioMtimeMs: Math.floor(audioStat.mtimeMs),
+        fileSizeBytes: Math.max(0, Number(audioStat.size ?? 0)),
+        modifiedAtMs: Math.floor(audioStat.mtimeMs),
+        durationSec
       };
     });
   }
@@ -567,7 +584,7 @@ export class SqliteIndexer implements Indexer {
     const rows = db
       .prepare(
         `
-          SELECT song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms
+          SELECT song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, file_size_bytes, modified_at_ms, duration_sec
           FROM song_state
         `
       )
@@ -577,6 +594,9 @@ export class SqliteIndexer implements Indexer {
       audio_path: string;
       lrc_mtime_ms: number;
       audio_mtime_ms: number;
+      file_size_bytes?: number;
+      modified_at_ms?: number;
+      duration_sec?: number;
     }>;
 
     const map = new Map<string, SongState>();
@@ -586,7 +606,10 @@ export class SqliteIndexer implements Indexer {
         lrcPath: row.lrc_path,
         audioPath: row.audio_path,
         lrcMtimeMs: Number(row.lrc_mtime_ms),
-        audioMtimeMs: Number(row.audio_mtime_ms)
+        audioMtimeMs: Number(row.audio_mtime_ms),
+        fileSizeBytes: Number(row.file_size_bytes ?? 0),
+        modifiedAtMs: Number(row.modified_at_ms ?? 0),
+        durationSec: Number(row.duration_sec ?? 0)
       });
     }
 
@@ -596,13 +619,16 @@ export class SqliteIndexer implements Indexer {
   private upsertSongState(db: Database.Database, song: SongState): void {
     db.prepare(
       `
-        INSERT INTO song_state (song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO song_state (song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(song_id) DO UPDATE SET
           lrc_path = excluded.lrc_path,
           audio_path = excluded.audio_path,
           lrc_mtime_ms = excluded.lrc_mtime_ms,
           audio_mtime_ms = excluded.audio_mtime_ms,
+          file_size_bytes = excluded.file_size_bytes,
+          modified_at_ms = excluded.modified_at_ms,
+          duration_sec = excluded.duration_sec,
           updated_at = excluded.updated_at
       `
     ).run(
@@ -611,6 +637,9 @@ export class SqliteIndexer implements Indexer {
       song.audioPath,
       song.lrcMtimeMs,
       song.audioMtimeMs,
+      song.fileSizeBytes,
+      song.modifiedAtMs,
+      song.durationSec,
       Date.now()
     );
   }
@@ -671,9 +700,27 @@ export class SqliteIndexer implements Indexer {
         audio_path TEXT NOT NULL,
         lrc_mtime_ms INTEGER NOT NULL,
         audio_mtime_ms INTEGER NOT NULL,
+        file_size_bytes INTEGER NOT NULL DEFAULT 0,
+        modified_at_ms INTEGER NOT NULL DEFAULT 0,
+        duration_sec REAL NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL
       );
     `);
+
+    const songStateColumns = db.prepare(`PRAGMA table_info(song_state);`).all() as Array<{ name: string }>;
+    const hasFileSizeBytes = songStateColumns.some((column) => column.name === 'file_size_bytes');
+    const hasModifiedAtMs = songStateColumns.some((column) => column.name === 'modified_at_ms');
+    const hasDurationSec = songStateColumns.some((column) => column.name === 'duration_sec');
+
+    if (!hasFileSizeBytes) {
+      db.exec("ALTER TABLE song_state ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!hasModifiedAtMs) {
+      db.exec("ALTER TABLE song_state ADD COLUMN modified_at_ms INTEGER NOT NULL DEFAULT 0;");
+    }
+    if (!hasDurationSec) {
+      db.exec("ALTER TABLE song_state ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0;");
+    }
   }
 }
 

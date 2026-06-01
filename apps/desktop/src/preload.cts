@@ -14,6 +14,9 @@ const api = {
   pickLibraryDirectory: async () => {
     return await ipcRenderer.invoke('pick-library-directory');
   },
+  pickDictionaryDatabaseFile: async () => {
+    return await ipcRenderer.invoke('pick-dictionary-database-file');
+  },
   ankiGetSongLyrics: async (songId: string): Promise<AnkiLyricLine[]> => {
     return await ipcRenderer.invoke('anki-get-song-lyrics', songId);
   },

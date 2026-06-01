@@ -1,9 +1,9 @@
 <template>
-  <div class="border-t border-white/15 pt-[14px]">
-    <div class="grid grid-cols-[52px_1fr_52px] items-center gap-[10px] text-[rgba(220,231,255,0.76)]">
+  <div class="border-t border-[var(--ok-shell-divider)] pt-[14px]">
+    <div class="grid grid-cols-[52px_1fr_52px] items-center gap-[10px] text-[var(--ok-text-secondary)]">
       <span class="text-sm">{{ currentPlayTimeLabel }}</span>
       <input
-        class="w-full accent-amber-400"
+        class="w-full accent-[#4060ef]"
         type="range"
         min="0"
         :max="Math.max(1, duration)"
@@ -14,77 +14,90 @@
       <span class="text-sm">{{ durationLabel }}</span>
     </div>
 
-    <div class="mt-[10px] flex items-center justify-center gap-5">
+    <div class="mt-[10px] flex items-center justify-center gap-4">
+      <!-- Playback rate control — left of previous -->
+      <div ref="playbackRateControlRef" class="relative">
+        <button
+          class="min-w-[52px] cursor-pointer rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-xs text-[var(--ok-control-text)] transition duration-150 hover:bg-[var(--ok-control-hover)]"
+          @click="togglePlaybackRatePopover"
+          @wheel.prevent="onPlaybackRateWheel"
+        >
+          {{ playbackRateDisplay }}
+        </button>
+        <div
+          v-if="isPlaybackRatePopoverVisible"
+          class="absolute bottom-[calc(100%+10px)] left-1/2 z-40 -translate-x-1/2 rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-2 py-2 shadow-[0_10px_30px_rgba(8,5,18,0.38)]"
+        >
+          <div class="mb-1 text-center text-xs text-[var(--ok-text-primary)]">{{ playbackRateDisplay }}</div>
+          <div class="relative h-28 w-8">
+            <input
+              class="absolute left-1/2 top-1/2 w-[110px] -translate-x-1/2 -translate-y-1/2 -rotate-90 accent-[#4060ef]"
+              type="range"
+              min="0.5"
+              max="2.0"
+              step="0.1"
+              :value="playbackRate"
+              @input="emit('playback-rate-input', $event)"
+              @wheel.prevent="onPlaybackRateWheel"
+            />
+          </div>
+        </div>
+      </div>
+
+      <!-- Previous -->
       <button
-        class="h-[46px] w-[46px] cursor-pointer rounded-full border border-[rgba(255,255,255,0.22)] bg-[rgba(255,255,255,0.1)] text-xl text-[rgba(233,241,255,0.9)] transition duration-150 disabled:cursor-not-allowed disabled:opacity-40"
+        class="flex h-[46px] w-[46px] cursor-pointer items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition duration-150 hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-40"
         :disabled="!canPlayPrevious"
         @click="emit('previous')"
       >
-        ⏮
+        <SkipBack :size="20" />
       </button>
+
+      <!-- Play / Pause -->
       <button
-        class="h-[54px] w-[54px] cursor-pointer rounded-full border-none bg-amber-400 text-2xl shadow-[0_10px_24px_rgba(251,191,36,0.35)]"
+        class="flex h-[54px] w-[54px] cursor-pointer items-center justify-center rounded-full border-none bg-[linear-gradient(135deg,var(--colorCureidol),var(--colorCurekyunkyun))] text-white shadow-[0_12px_28px_rgba(237,45,122,0.34)]"
         @click="emit('toggle-play')"
       >
-        {{ isPlaying ? '⏸' : '▶' }}
+        <Pause v-if="isPlaying" :size="24" />
+        <Play v-else :size="24" />
       </button>
+
+      <!-- Next -->
       <button
-        class="h-[46px] w-[46px] cursor-pointer rounded-full border border-[rgba(255,255,255,0.22)] bg-[rgba(255,255,255,0.1)] text-xl text-[rgba(233,241,255,0.9)] transition duration-150 disabled:cursor-not-allowed disabled:opacity-40"
+        class="flex h-[46px] w-[46px] cursor-pointer items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition duration-150 hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-40"
         :disabled="!canPlayNext"
         @click="emit('next')"
       >
-        ⏭
+        <SkipForward :size="20" />
       </button>
-      <div class="ml-2 flex items-end gap-3 text-[rgba(220,231,255,0.86)]">
-        <div ref="playbackRateControlRef" class="relative">
-          <button
-            class="min-w-[58px] cursor-pointer rounded-full border border-[rgba(255,255,255,0.22)] bg-[rgba(255,255,255,0.1)] px-3 py-2 text-xs text-[rgba(233,241,255,0.9)] transition duration-150"
-            @click="togglePlaybackRatePopover"
-          >
-            {{ playbackRateDisplay }}
-          </button>
-          <div
-            v-if="isPlaybackRatePopoverVisible"
-            class="absolute bottom-[calc(100%+10px)] left-1/2 z-40 -translate-x-1/2 rounded-xl border border-white/20 bg-[rgba(24,28,44,0.96)] px-2 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
-          >
-            <div class="mb-1 text-center text-xs text-[rgba(228,236,255,0.95)]">{{ playbackRateDisplay }}</div>
-            <div class="relative h-28 w-8">
-              <input
-                class="absolute left-1/2 top-1/2 w-[110px] -translate-x-1/2 -translate-y-1/2 -rotate-90 accent-amber-400"
-                type="range"
-                min="0.5"
-                max="1.5"
-                step="0.1"
-                :value="playbackRate"
-                @input="emit('playback-rate-input', $event)"
-              />
-            </div>
-          </div>
-        </div>
 
-        <div ref="volumeControlRef" class="relative">
-          <button
-            class="cursor-pointer rounded-full border border-[rgba(255,255,255,0.22)] bg-[rgba(255,255,255,0.1)] px-3 py-2 text-lg leading-none text-[rgba(233,241,255,0.9)] transition duration-150"
-            @click="toggleVolumePopover"
-          >
-            {{ volume <= 0 ? '🔇' : '🔊' }}
-          </button>
-          <div
-            v-if="isVolumePopoverVisible"
-            class="absolute bottom-[calc(100%+10px)] left-1/2 z-40 -translate-x-1/2 rounded-xl border border-white/20 bg-[rgba(24,28,44,0.96)] px-2 py-2 shadow-[0_10px_30px_rgba(0,0,0,0.35)]"
-          >
-            <div class="mb-1 text-center text-xs text-[rgba(228,236,255,0.95)]">{{ Math.round(volume * 100) }}%</div>
-            <div class="relative h-28 w-8">
-              <input
-                class="absolute left-1/2 top-1/2 w-[110px] -translate-x-1/2 -translate-y-1/2 -rotate-90 accent-amber-400"
-                type="range"
-                min="0"
-                max="1"
-                step="0.01"
-                :value="volume"
-                @input="emit('volume-input', $event)"
-              />
-            </div>
+      <!-- Volume control -->
+      <div ref="volumeControlRef" class="relative">
+        <button
+          class="flex h-[46px] w-[46px] cursor-pointer items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition duration-150 hover:bg-[var(--ok-control-hover)]"
+          @click="toggleVolumePopover"
+          @wheel.prevent="onVolumeWheel"
+        >
+          <VolumeX v-if="volume <= 0" :size="20" />
+          <Volume1 v-else-if="volume < 0.5" :size="20" />
+          <Volume2 v-else :size="20" />
+        </button>
+        <div
+          v-if="isVolumePopoverVisible"
+          class="absolute bottom-[calc(100%+10px)] left-1/2 z-40 -translate-x-1/2 rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-2 py-2 shadow-[0_10px_30px_rgba(8,5,18,0.38)]"
+        >
+          <div class="mb-1 text-center text-xs text-[var(--ok-text-primary)]">{{ Math.round(volume * 100) }}%</div>
+          <div class="relative h-28 w-8">
+            <input
+              class="absolute left-1/2 top-1/2 w-[110px] -translate-x-1/2 -translate-y-1/2 -rotate-90 accent-[#4060ef]"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              :value="volume"
+              @input="emit('volume-input', $event)"
+              @wheel.prevent="onVolumeWheel"
+            />
           </div>
         </div>
       </div>
@@ -94,6 +107,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next';
 
 interface Props {
   currentPlayTime: number;
@@ -108,7 +122,7 @@ interface Props {
   volume: number;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
 
 const emit = defineEmits<{
   seek: [event: Event];
@@ -117,6 +131,8 @@ const emit = defineEmits<{
   next: [];
   'playback-rate-input': [event: Event];
   'volume-input': [event: Event];
+  'playback-rate-change': [value: number];
+  'volume-change': [value: number];
 }>();
 
 const isVolumePopoverVisible = ref(false);
@@ -165,6 +181,18 @@ const togglePlaybackRatePopover = () => {
   if (isPlaybackRatePopoverVisible.value) {
     isVolumePopoverVisible.value = false;
   }
+};
+
+const onVolumeWheel = (event: WheelEvent) => {
+  const delta = event.deltaY < 0 ? 0.05 : -0.05;
+  const newVolume = Math.min(1, Math.max(0, props.volume + delta));
+  emit('volume-change', newVolume);
+};
+
+const onPlaybackRateWheel = (event: WheelEvent) => {
+  const delta = event.deltaY < 0 ? 0.1 : -0.1;
+  const newRate = Math.min(2.0, Math.max(0.5, Math.round((props.playbackRate + delta) * 10) / 10));
+  emit('playback-rate-change', newRate);
 };
 
 onMounted(() => {

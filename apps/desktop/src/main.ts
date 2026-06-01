@@ -75,6 +75,8 @@ const createWindow = (): void => {
   mainWindow = new BrowserWindow({
     width: 1200,
     height: 800,
+    minWidth: 900,
+    minHeight: 700,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -165,6 +167,27 @@ ipcMain.handle('pick-library-directory', async () => {
   const dialogOptions: OpenDialogOptions = {
     title: '选择音乐库文件夹',
     properties: ['openDirectory']
+  };
+  const result = targetWindow
+    ? await dialog.showOpenDialog(targetWindow, dialogOptions)
+    : await dialog.showOpenDialog(dialogOptions);
+
+  if (result.canceled || result.filePaths.length === 0) {
+    return null;
+  }
+
+  return result.filePaths[0] ?? null;
+});
+
+ipcMain.handle('pick-dictionary-database-file', async () => {
+  const targetWindow = BrowserWindow.getFocusedWindow() ?? mainWindow ?? undefined;
+  const dialogOptions: OpenDialogOptions = {
+    title: '选择词典数据库文件',
+    properties: ['openFile'],
+    filters: [
+      { name: 'SQLite Database', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] },
+      { name: 'All Files', extensions: ['*'] }
+    ]
   };
   const result = targetWindow
     ? await dialog.showOpenDialog(targetWindow, dialogOptions)

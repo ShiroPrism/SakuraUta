@@ -19,6 +19,7 @@ export function useShadowReading(options: {
   const isShadowPlaying = ref(false);
   const shadowActiveKey = ref('');
   const shadowIsLooping = ref(false);
+  const shadowCurrentSegmentStart = ref<number | null>(null);
 
   // Internal playback state
   let currentSegments: ShadowSegment[] = [];
@@ -60,6 +61,7 @@ export function useShadowReading(options: {
     isShadowPlaying.value = false;
     shadowActiveKey.value = '';
     shadowIsLooping.value = false;
+    shadowCurrentSegmentStart.value = null;
     currentSegments = [];
     currentSegmentIndex = 0;
     isLooping = false;
@@ -74,6 +76,7 @@ export function useShadowReading(options: {
     }
 
     const endTime = segment.end ?? segment.start + FALLBACK_DURATION;
+    shadowCurrentSegmentStart.value = segment.start;
 
     shadowAudio.currentTime = segment.start;
 
@@ -171,6 +174,7 @@ export function useShadowReading(options: {
     isShadowPlaying,
     shadowActiveKey,
     shadowIsLooping,
+    shadowCurrentSegmentStart,
     playSingleLine,
     loopSingleLine,
     playMultipleSegments,

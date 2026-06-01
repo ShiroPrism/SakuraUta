@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, watch, type Ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 
 interface SongLine {
@@ -31,6 +31,9 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   const lyricLineRefs = ref<Array<HTMLElement | null>>([]);
   const isLyricScrolling = ref(false);
   const scrollFocusLyricIndex = ref(-1);
+  const lyricTopSpacerHeight = ref(52);
+  const lyricBottomSpacerHeight = ref(90);
+  const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let hideLyricScrollTimelineTimer: number | null = null;
   let isAutoScrollingLyrics = false;
   let autoLyricScrollResetTimer: number | null = null;
@@ -108,6 +111,57 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     return getEffectiveLyricTime(displayedSongLines.value[index].time);
   });
 
+  const getFirstLyricElement = () => {
+    for (const element of lyricLineRefs.value) {
+      if (element) {
+        return element;
+      }
+    }
+    return null;
+  };
+
+  const getLastLyricElement = () => {
+    for (let index = lyricLineRefs.value.length - 1; index >= 0; index -= 1) {
+      const element = lyricLineRefs.value[index];
+      if (element) {
+        return element;
+      }
+    }
+    return null;
+  };
+
+  const recalculateLyricEdgeSpacers = () => {
+    const container = options.lyricsContainer.value;
+    if (!container) {
+      return;
+    }
+
+    if (!displayedSongLines.value.length) {
+      lyricTopSpacerHeight.value = 52;
+      lyricBottomSpacerHeight.value = 90;
+      return;
+    }
+
+    const firstLine = getFirstLyricElement();
+    const lastLine = getLastLyricElement();
+    const containerHeight = container.clientHeight;
+    const minimumSpacer = 32;
+    const fallbackSpacer = Math.max(minimumSpacer, Math.round(containerHeight * 0.28));
+
+    const firstLineHeight = firstLine?.getBoundingClientRect().height ?? 0;
+    const lastLineHeight = lastLine?.getBoundingClientRect().height ?? firstLineHeight;
+
+    const topSpacer = firstLineHeight > 0
+      ? Math.round((containerHeight - firstLineHeight) / 2)
+      : fallbackSpacer;
+    const bottomSpacer = lastLineHeight > 0
+      ? Math.round((containerHeight - lastLineHeight) / 2)
+      : fallbackSpacer;
+
+    lyricTopSpacerHeight.value = Math.max(minimumSpacer, topSpacer);
+    lyricBottomSpacerHeight.value = Math.max(minimumSpacer, bottomSpacer);
+  };
+
   const clearHideLyricScrollTimer = () => {
     if (hideLyricScrollTimelineTimer !== null) {
       window.clearTimeout(hideLyricScrollTimelineTimer);
@@ -137,16 +191,22 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     }
     container.scrollTo({
       top: Math.max(0, offsetTop),
-      behavior: 'auto'
+      behavior: prefersReducedMotion ? 'auto' : 'smooth'
     });
     autoLyricScrollResetTimer = window.setTimeout(() => {
       isAutoScrollingLyrics = false;
       autoLyricScrollResetTimer = null;
-    }, 220);
+    }, prefersReducedMotion ? 220 : 380);
   };
 
   const setLyricLineRef = (element: Element | ComponentPublicInstance | null, index: number) => {
     lyricLineRefs.value[index] = element instanceof HTMLElement ? element : null;
+
+    if (index === 0 || index === displayedSongLines.value.length - 1) {
+      queueMicrotask(() => {
+        recalculateLyricEdgeSpacers();
+      });
+    }
   };
 
   const updateScrollFocusIndex = () => {
@@ -233,12 +293,31 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
       return;
     }
     await nextTick();
+    recalculateLyricEdgeSpacers();
     scrollLyricLineToCenter(nextIndex);
+  });
+
+  watch(displayedSongLines, async () => {
+    await nextTick();
+    recalculateLyricEdgeSpacers();
+  }, { deep: true });
+
+  onMounted(() => {
+    window.addEventListener('resize', recalculateLyricEdgeSpacers);
+    nextTick(() => {
+      recalculateLyricEdgeSpacers();
+    });
+  });
+
+  onBeforeUnmount(() => {
+    window.removeEventListener('resize', recalculateLyricEdgeSpacers);
   });
 
   return {
     displayedSongLines,
     activeLyricIndex,
+    lyricTopSpacerHeight,
+    lyricBottomSpacerHeight,
     isLyricTimelineVisible,
     timelineDisplayTime,
     setLyricLineRef,

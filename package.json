@@ -14,6 +14,7 @@
     "dev:desktop:browser:clean": "pnpm --filter @okashi/search build && node scripts/kill-port.mjs 3001 && pnpm run dev:desktop:browser",
     "package:desktop": "pnpm build && pnpm --filter @okashi/desktop package:win",
     "convert:jmdict:db": "node scripts/json-to-sqlite.mjs",
+    "convert:shougakukan:db": "node scripts/json-to-sqlite.mjs --input \"resource/shougakukan\" --output \"data/shougakukan.db\" --table jmdict --format jc",
     "typecheck": "pnpm -r --filter ./packages/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"
   },

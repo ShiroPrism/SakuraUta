@@ -1,272 +1,132 @@
-<template>
+﻿<template>
   <div
-    class="relative isolate h-screen overflow-hidden p-7"
+    class="okashi-theme relative isolate h-screen overflow-hidden p-7"
+    :data-theme="themeMode"
   >
     <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
       <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
-      <div class="absolute inset-0 bg-[rgba(5,10,24,0.38)]"></div>
+      <div class="absolute inset-0 bg-[var(--ok-overlay)]"></div>
     </div>
 
     <div
       v-if="isRebuilding"
-      class="absolute inset-0 z-50 grid place-items-center bg-[rgba(4,10,22,0.62)] backdrop-blur-sm"
+      class="pointer-events-none absolute left-4 right-4 top-4 z-50"
     >
-      <div class="rounded-xl border border-white/20 bg-[rgba(16,26,48,0.84)] px-8 py-6 text-center text-white">
-        <p class="text-lg font-semibold">索引重建中...</p>
-        <p class="mt-2 text-sm text-[rgba(220,231,255,0.8)]">{{ rebuildStatus.message || '正在执行 rebuild，期间已禁用搜索操作' }}</p>
-        <p class="mt-1 text-xs text-[rgba(220,231,255,0.8)]">
-          {{ rebuildStatus.processedSongs }} / {{ rebuildStatus.totalSongs || '?' }}
-          <span v-if="rebuildStatus.failedSongs > 0">（失败 {{ rebuildStatus.failedSongs }}）</span>
-        </p>
-        <p v-if="rebuildStatus.currentSongId" class="mt-1 max-w-[560px] truncate text-xs text-[rgba(220,231,255,0.75)]">
-          当前：{{ rebuildStatus.currentSongId }}
-        </p>
+      <div class="rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-4 py-3 text-[var(--ok-text-primary)] shadow-[0_18px_34px_rgba(8,5,18,0.36)] backdrop-blur-sm">
+        <div class="flex items-center gap-3 text-sm">
+          <p class="font-semibold">索引重建中</p>
+          <p class="min-w-0 truncate text-[var(--ok-text-secondary)]">{{ rebuildStatus.message || '后台正在更新索引，列表和播放器仍可使用' }}</p>
+          <p class="ml-auto whitespace-nowrap text-xs text-[var(--ok-text-secondary)]">
+            {{ rebuildStatus.processedSongs }} / {{ rebuildStatus.totalSongs || '?' }}
+            <span v-if="rebuildStatus.failedSongs > 0">（失败 {{ rebuildStatus.failedSongs }}）</span>
+          </p>
+        </div>
       </div>
     </div>
 
-    <div class="relative z-10 grid h-[calc(100vh-56px)] grid-cols-2 gap-6 max-[1200px]:grid-cols-1 max-[1200px]:grid-rows-[52vh_1fr]">
+    <div class="relative z-10 grid h-[calc(100vh-56px)] grid-cols-2 gap-6 max-[1120px]:grid-cols-1">
       <section
-        class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[18px] border border-white/20 bg-white/13 p-[22px] backdrop-blur-[14px]"
+        class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[18px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell)] p-[22px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-[18px] max-[1120px]:hidden"
       >
-      <div class="mb-[18px] text-white">
-        <div class="mb-2.5 flex items-start justify-between gap-3">
-          <h1 class="text-[40px] leading-none font-bold">🎧 okashi</h1>
-          <div class="flex gap-2 text-sm">
-            <button
-              class="cursor-pointer rounded-full border px-3 py-1"
-              :class="activePanel === 'search' ? 'border-white bg-white/20 text-white' : 'border-white/40 bg-transparent text-white/75'"
-              @click="activePanel = 'search'"
-            >
-              搜索
-            </button>
-            <button
-              class="cursor-pointer rounded-full border px-3 py-1"
-              :class="activePanel === 'tokenization' ? 'border-white bg-white/20 text-white' : 'border-white/40 bg-transparent text-white/75'"
-              @click="activePanel = 'tokenization'"
-            >
-              分词
-            </button>
-            <button
-              class="cursor-pointer rounded-full border px-3 py-1"
-              :class="activePanel === 'settings' ? 'border-white bg-white/20 text-white' : 'border-white/40 bg-transparent text-white/75'"
-              @click="activePanel = 'settings'"
-            >
-              设置
-            </button>
-            <button
-              class="cursor-pointer rounded-full border px-3 py-1"
-              :class="activePanel === 'song-list' ? 'border-white bg-white/20 text-white' : 'border-white/40 bg-transparent text-white/75'"
-              @click="activePanel = 'song-list'"
-            >
-              歌曲
-            </button>
-          </div>
+      <nav class="mb-4 border-b border-[var(--ok-shell-divider)] pb-3">
+        <div class="grid grid-cols-4 gap-2 max-[640px]:grid-cols-2">
+          <button
+            v-for="item in LEFT_PANEL_ITEMS"
+            :key="item.id"
+            class="cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-medium transition"
+            :class="activePanel === item.id ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)] shadow-[0_10px_22px_rgba(167,78,255,0.18)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]'"
+            @click="activePanel = item.id"
+          >{{ item.label }}</button>
         </div>
-        <p class="leading-[1.4]">让单词在音乐中被再次听见</p>
-      </div>
+      </nav>
 
-      <template v-if="activePanel === 'search'">
-      <SearchInputHistoryPanel
-        :search-query="searchQuery"
-        :is-searching="isSearching"
-        :is-search-locked="isSearchLocked"
-        :search-history="searchHistory"
-        :on-search-input="onSearchInput"
-        :handle-search="handleSearch"
-        :clear-search-history="clearSearchHistory"
-        :run-search-from-history="runSearchFromHistory"
-      />
-
-      <SearchResultsPanel
-        :query-info="queryInfo"
-        :should-show-english-gloss="shouldShowEnglishGloss"
-        :query-gloss-loading="queryGlossLoading"
-        :query-english-glosses="queryEnglishGlosses"
-        :error="error"
-        :is-searching="isSearching"
-        :has-searched="hasSearched"
-        :results="results"
-        :format-time="formatTime"
-        :play-result="playResult"
-        :open-anki-modal="openAnkiModal"
-      />
-      </template>
-
-      <template v-else-if="activePanel === 'tokenization'">
-        <TokenizationPanel
-          :line-tokens="lineTokens"
-          :is-loading-tokens="isLoadingTokens"
-          :tokens-error="tokensError"
-          :selected-token="selectedToken"
-          :word-detail="wordDetail"
-          :is-loading-word-detail="isLoadingWordDetail"
-          :is-word-popup-visible="isWordPopupVisible"
-          :word-popup-position="wordPopupPosition"
-          :open-word-popup="openWordPopup"
-          :close-word-popup="closeWordPopup"
+      <div v-show="activePanel === 'search'" class="flex min-h-0 flex-1 flex-col">
+        <SearchInputHistoryPanel
+          :search-query="searchQuery"
+          :is-searching="isSearching"
+          :is-search-locked="isSearchLocked"
+          :search-history="searchHistory"
+          :on-search-input="onSearchInput"
+          :handle-search="handleSearch"
+          :clear-search-history="clearSearchHistory"
+          :run-search-from-history="runSearchFromHistory"
+          :remove-search-history-item="removeSearchHistoryItem"
         />
-      </template>
 
-      <div v-else-if="activePanel === 'settings'" class="min-h-0 flex-1 rounded-[14px] bg-[rgba(245,248,255,0.96)] p-4 overflow-y-auto">
-        <div class="space-y-5 text-[#334061]">
-          <div>
-            <h3 class="text-base font-semibold">音乐文件绝对路径</h3>
-            <p class="mt-1 text-xs text-[#5d6886]">每次更新路径都会触发一次 rebuild。</p>
-            <div class="mt-2 flex gap-2">
-              <input
-                v-model="settingsAudioPath"
-                class="flex-1 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-                placeholder="例如：F:\\Music\\jp"
-                :disabled="isRebuilding"
-              />
-              <button
-                class="cursor-pointer rounded-[10px] border border-[#b9c5e6] bg-white px-3 py-2 text-sm font-semibold text-[#3f4c73] disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="isRebuilding"
-                @click="browseLibraryPath"
-              >
-                浏览...
-              </button>
-              <button
-                class="cursor-pointer rounded-[10px] bg-[#4f68d5] px-3 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-60"
-                :disabled="isRebuilding"
-                @click="applyLibraryPath"
-              >
-                保存并重建
-              </button>
-            </div>
-
-            <div class="mt-3 grid gap-2 text-sm">
-              <label class="flex items-center gap-2">
-                <input v-model="useSameLyricsPath" :value="true" type="radio" :disabled="isRebuilding" />
-                <span class="text-[#334061]">歌词文件与音乐文件同一路径</span>
-              </label>
-              <label class="flex items-center gap-2">
-                <input v-model="useSameLyricsPath" :value="false" type="radio" :disabled="isRebuilding" />
-                <span class="text-[#334061]">歌词文件单独路径</span>
-              </label>
-            </div>
-
-            <div v-if="!useSameLyricsPath" class="mt-3">
-              <h3 class="text-base font-semibold">歌词文件绝对路径</h3>
-              <p class="mt-1 text-xs text-[#5d6886]">该目录必须包含 `.lrc` 歌词文件。</p>
-              <div class="mt-2 flex gap-2">
-                <input
-                  v-model="settingsLyricsPath"
-                  class="flex-1 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-                  placeholder="例如：F:\\Music\\jp\\lyrics"
-                  :disabled="isRebuilding"
-                />
-                <button
-                  class="cursor-pointer rounded-[10px] border border-[#b9c5e6] bg-white px-3 py-2 text-sm font-semibold text-[#3f4c73] disabled:cursor-not-allowed disabled:opacity-60"
-                  :disabled="isRebuilding"
-                  @click="browseLyricsPath"
-                >
-                  浏览...
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <h3 class="text-base font-semibold">搜索历史最大条数</h3>
-            <div class="mt-2 flex items-center gap-3">
-              <input
-                v-model.number="searchHistoryLimit"
-                type="number"
-                min="1"
-                max="100"
-                class="w-28 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-              />
-              <button
-                class="cursor-pointer rounded-[10px] bg-[#4f68d5] px-3 py-2 text-sm font-semibold text-white"
-                @click="applySearchHistoryLimit"
-              >
-                应用
-              </button>
-            </div>
-            <label class="mt-3 flex items-center gap-2 text-sm">
-              <input v-model="recordNoResultSearchHistory" type="checkbox" class="h-4 w-4 accent-sky-500" />
-              <span class="text-[#334061]">将无搜索结果的输入写入历史记录</span>
-            </label>
-          </div>
-
-          <div>
-            <h3 class="text-base font-semibold">界面背景</h3>
-            <div class="mt-2 grid gap-3">
-              <label class="flex items-center gap-2 text-sm">
-                <span class="w-24 text-[#5d6886]">背景来源</span>
-                <select v-model="backgroundMode" class="rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none">
-                  <option value="album-cover">读取专辑封面（默认）</option>
-                  <option value="gradient">默认渐变</option>
-                </select>
-              </label>
-              <label class="flex items-center gap-2 text-sm">
-                <span class="w-24 text-[#5d6886]">背景模糊</span>
-                <input v-model.number="backgroundBlur" type="range" min="0" max="40" step="1" class="w-56 accent-sky-400" />
-                <span class="text-xs text-[#5d6886]">{{ backgroundBlur }}px</span>
-              </label>
-              <label class="flex items-center gap-2 text-sm">
-                <span class="w-24 text-[#5d6886]">歌词注音</span>
-                <input v-model="furiganaEnabled" type="checkbox" class="h-4 w-4 accent-sky-500" />
-                <span class="text-xs text-[#5d6886]">显示日语注音（ふりがな）</span>
-              </label>
-            </div>
-          </div>
-          <div>
-            <h3 class="text-base font-semibold">Anki 制卡</h3>
-            <p class="mt-1 text-xs text-[#5d6886]">需要安装 Anki 桌面版并启用 AnkiConnect 插件。默认笔记类型使用 eggrolls-JLPT10k-v3，卡片模板为“日-中”。</p>
-            <div class="mt-3 space-y-3">
-              <div>
-                <label class="text-xs font-medium text-[#5d6886]">AnkiConnect 地址</label>
-                <input
-                  v-model="ankiConnectUrl"
-                  class="mt-1 w-full rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-                  placeholder="http://localhost:8765"
-                  @change="persistUiSettings"
-                />
-              </div>
-              <div>
-                <label class="text-xs font-medium text-[#5d6886]">默认牌组名称</label>
-                <input
-                  v-model="ankiDeckName"
-                  class="mt-1 w-full rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-                  placeholder="eggrolls-JLPT10k-v3"
-                  @change="persistUiSettings"
-                />
-              </div>
-              <div>
-                <label class="text-xs font-medium text-[#5d6886]">笔记类型名称</label>
-                <input
-                  v-model="ankiNoteType"
-                  class="mt-1 w-full rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-                  placeholder="eggrolls-JLPT10k-v3"
-                  @change="persistUiSettings"
-                />
-              </div>
-              <div>
-                <label class="text-xs font-medium text-[#5d6886]">Anki collection.media 文件夹路径</label>
-                <div class="mt-1 flex gap-2">
-                  <input
-                    v-model="ankiMediaPath"
-                    class="flex-1 rounded-[10px] border border-[#d7dfef] bg-white px-3 py-2 text-sm outline-none"
-                    placeholder="例如：C:\\Users\\you\\AppData\\Roaming\\Anki2\\User 1\\collection.media"
-                    @change="persistUiSettings"
-                  />
-                  <button
-                    class="cursor-pointer rounded-[10px] border border-[#b9c5e6] bg-white px-3 py-2 text-sm font-semibold text-[#3f4c73]"
-                    @click="browseAnkiMediaPath"
-                  >
-                    浏览...
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        <SearchResultsPanel
+          :query-info="queryInfo"
+          :should-show-english-gloss="shouldShowEnglishGloss"
+          :query-gloss-loading="queryGlossLoading"
+          :query-english-glosses="queryEnglishGlosses"
+          :error="error"
+          :is-searching="isSearching"
+          :has-searched="hasSearched"
+          :results="results"
+          :format-time="formatTime"
+          :play-result="playResult"
+          :open-anki-modal="openAnkiModal"
+        />
       </div>
+
+      <TokenizationPanel
+        v-show="activePanel === 'tokenization'"
+        :line-tokens="lineTokens"
+        :is-loading-tokens="isLoadingTokens"
+        :tokens-error="tokensError"
+        :selected-token="selectedToken"
+        :word-detail="wordDetail"
+        :is-loading-word-detail="isLoadingWordDetail"
+        :is-word-popup-visible="isWordPopupVisible"
+        :word-popup-position="wordPopupPosition"
+        :open-word-popup="openWordPopup"
+        :close-word-popup="closeWordPopup"
+      />
+
+      <SettingsPanel
+        v-show="activePanel === 'settings'"
+        :audio-path="settingsAudioPath"
+        :lyrics-path="settingsLyricsPath"
+        :use-same-lyrics-path="useSameLyricsPath"
+        :dictionary-db-path="settingsDictionaryDbPath"
+        :is-rebuilding="isRebuilding"
+        :search-history-limit="searchHistoryLimit"
+        :record-no-result-search-history="recordNoResultSearchHistory"
+        :theme-mode="themeMode"
+        :background-mode="backgroundMode"
+        :background-blur="backgroundBlur"
+        :furigana-enabled="furiganaEnabled"
+        :anki-connect-url="ankiConnectUrl"
+        :anki-deck-name="ankiDeckName"
+        :anki-note-type="ankiNoteType"
+        :anki-media-path="ankiMediaPath"
+        :on-browse-audio-path="browseLibraryPath"
+        :on-apply-audio-path="applyLibraryPath"
+        :on-browse-lyrics-path="browseLyricsPath"
+        :on-browse-dictionary-db-path="browseDictionaryDbPath"
+        :on-browse-anki-media-path="browseAnkiMediaPath"
+        :on-apply-dictionary-db-path="applyDictionaryPath"
+        :on-apply-search-history-limit="applySearchHistoryLimit"
+        :on-persist="persistUiSettings"
+        :on-update-audio-path="v => { settingsAudioPath = v }"
+        :on-update-lyrics-path="v => { settingsLyricsPath = v }"
+        :on-update-use-same-lyrics-path="v => { useSameLyricsPath = v }"
+        :on-update-dictionary-db-path="v => { settingsDictionaryDbPath = v }"
+        :on-update-search-history-limit="v => { searchHistoryLimit = v }"
+        :on-update-record-no-result="v => { recordNoResultSearchHistory = v }"
+        :on-update-theme-mode="v => { themeMode = v }"
+        :on-update-background-mode="v => { backgroundMode = v }"
+        :on-update-background-blur="v => { backgroundBlur = v }"
+        :on-update-furigana-enabled="v => { furiganaEnabled = v }"
+        :on-update-anki-connect-url="v => { ankiConnectUrl = v }"
+        :on-update-anki-deck-name="v => { ankiDeckName = v }"
+        :on-update-anki-note-type="v => { ankiNoteType = v }"
+        :on-update-anki-media-path="v => { ankiMediaPath = v }"
+      />
+
+
 
       <SongListPanel
-        v-else-if="activePanel === 'song-list'"
+        v-show="activePanel === 'song-list'"
         :songs="songList"
         :is-loading="isSongListLoading"
         :error="songListError"
@@ -277,11 +137,30 @@
       </section>
 
       <section
-        class="grid min-h-0 grid-rows-[auto_1fr_auto] rounded-[20px] border border-white/20 bg-[linear-gradient(180deg,rgba(5,12,28,0.8),rgba(4,9,22,0.95))] p-[30px_30px_20px] shadow-[0_20px_40px_rgba(0,0,0,0.35)]"
+        class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-y-5 rounded-[20px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] p-[30px_30px_20px] shadow-[0_24px_56px_rgba(8,5,18,0.45)]"
       >
-      <div class="min-w-0 text-[#f3f6ff]">
-        <h2 class="mb-2.5 truncate text-[44px] leading-[1.08] max-[1200px]:text-[32px]" :title="nowPlayingTitle">{{ nowPlayingTitle }}</h2>
-        <p class="text-[rgba(217,228,255,0.75)]">{{ nowPlayingArtist }}</p>
+      <div class="flex items-start justify-between gap-4 text-[var(--ok-text-primary)] max-[1200px]:flex-col max-[1200px]:gap-2">
+        <div class="min-w-0">
+          <h2 class="mb-1.5 max-w-[500px] truncate text-[38px] leading-[1.1] font-bold max-[1200px]:text-[28px]" :title="nowPlayingTitle">{{ nowPlayingTitle }}</h2>
+          <p class="text-sm max-w-[500px] truncate text-[var(--ok-text-secondary)]">{{ nowPlayingArtist }}</p>
+        </div>
+
+        <div class="flex shrink-0 gap-2 max-[1200px]:self-end">
+          <button
+            class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+            :class="lyricPanelMode === 'timeline' ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
+            @click="setLyricPanelMode('timeline')"
+          >
+            滚动歌词
+          </button>
+          <button
+            class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+            :class="lyricPanelMode === 'metadata' ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
+            @click="setLyricPanelMode('metadata')"
+          >
+            歌词元信息
+          </button>
+        </div>
       </div>
 
       <LyricsDisplayPanel
@@ -290,6 +169,8 @@
         :timeline-display-time="timelineDisplayTime"
         :displayed-song-lines="displayedSongLines"
         :active-lyric-index="activeLyricIndex"
+        :lyric-top-spacer-height="lyricTopSpacerHeight"
+        :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
         :lyrics-metadata="lyricsMetadata"
         :is-lyrics-metadata-loading="isLyricsMetadataLoading"
         :lyrics-metadata-error="lyricsMetadataError"
@@ -315,7 +196,6 @@
         :open-lyrics-context-menu="openLyricsContextMenu"
         :on-lyric-line-click="onLyricLineClick"
         :get-lyric-line-style="getLyricLineStyle"
-        :set-lyric-panel-mode="setLyricPanelMode"
         :toggle-lyric-translation="toggleLyricTranslation"
         :toggle-lyric-romaji="toggleLyricRomaji"
         :toggle-metadata-translation="toggleMetadataTranslation"
@@ -338,6 +218,7 @@
       />
 
       <PlayerControls
+        v-if="lyricPanelMode !== 'metadata'"
         :current-play-time="currentPlayTime"
         :current-play-time-label="formatTime(currentPlayTime)"
         :duration="duration"
@@ -354,6 +235,8 @@
         @next="playNext"
         @playback-rate-input="onPlaybackRateChange"
         @volume-input="onVolumeChange"
+        @playback-rate-change="setPlaybackRate"
+        @volume-change="setVolume"
       />
 
       <audio
@@ -398,6 +281,7 @@ import SearchInputHistoryPanel from './components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from './components/SearchResultsPanel.vue';
 import SongListPanel from './components/SongListPanel.vue';
 import AnkiCardModal from './components/AnkiCardModal.vue';
+import SettingsPanel from './components/SettingsPanel.vue';
 import { useSettings } from './composables/useSettings.js';
 import { useSearch } from './composables/useSearch.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
@@ -434,19 +318,40 @@ interface SongMetadata {
 }
 
 type BackgroundMode = 'album-cover' | 'gradient';
+type ThemeMode = 'dark' | 'light';
+type LeftPanelId = 'search' | 'tokenization' | 'settings' | 'song-list';
+
+const LEFT_PANEL_ITEMS: ReadonlyArray<{ id: LeftPanelId; label: string }> = [
+  { id: 'search', label: '搜词' },
+  { id: 'tokenization', label: '分词' },
+  { id: 'song-list', label: '歌曲' },
+  { id: 'settings', label: '设置' },
+];
 
 const songLines = ref<SongLine[]>([]);
 const error = ref('');
-const activePanel = ref<'search' | 'tokenization' | 'settings' | 'song-list'>('search');
+const activePanel = ref<LeftPanelId>('search');
 const lyricsContainer = ref<HTMLDivElement | null>(null);
 const activeDictPreview = ref<{ hitKey: string; term: string; glosses: string[] } | null>(null);
 const backgroundMode = ref<BackgroundMode>('album-cover');
+const themeMode = ref<ThemeMode>('dark');
 const backgroundBlur = ref(18);
 const recordNoResultSearchHistory = ref(true);
 const currentSongMetadata = ref<SongMetadata | null>(null);
 const songMetadataCache = ref<Record<string, SongMetadata>>({});
 const SETTINGS_KEY = 'okashi:desktop-settings';
-const DEFAULT_BACKGROUND = 'radial-gradient(circle at 10% 20%, #6d7cf7 0%, #0f1a2f 45%, #060b18 100%)';
+const DARK_BACKGROUND = [
+  'radial-gradient(circle at 14% 18%, rgba(64,96,239,0.42) 0%, transparent 32%)',
+  'radial-gradient(circle at 82% 22%, rgba(237,45,122,0.30) 0%, transparent 28%)',
+  'radial-gradient(circle at 56% 86%, rgba(167,78,255,0.28) 0%, transparent 30%)',
+  'linear-gradient(145deg, #1a1332 0%, #0d0b18 100%)'
+].join(', ');
+const LIGHT_BACKGROUND = [
+  'radial-gradient(circle at 16% 16%, rgba(64,96,239,0.20) 0%, transparent 32%)',
+  'radial-gradient(circle at 82% 20%, rgba(237,45,122,0.18) 0%, transparent 28%)',
+  'radial-gradient(circle at 58% 84%, rgba(167,78,255,0.16) 0%, transparent 28%)',
+  'linear-gradient(160deg, #fff9ff 0%, #f5eeff 46%, #f6f8ff 100%)'
+].join(', ');
 
 const playbackRateDisplay = computed(() => `${playbackRate.value.toFixed(1)}x`);
 
@@ -503,6 +408,7 @@ const {
   onSearchInput,
   handleSearch,
   clearSearchHistory,
+  removeSearchHistoryItem,
   runSearchFromHistory,
   applySearchHistoryLimit,
   loadSearchHistoryFromStorage,
@@ -526,17 +432,17 @@ const {
   }
 });
 
-const backgroundImage = ref(DEFAULT_BACKGROUND);
+const backgroundImage = ref(DARK_BACKGROUND);
 
 const refreshBackgroundImage = () => {
   if (backgroundMode.value === 'album-cover' && playingSongId.value) {
     backgroundImage.value = `url("http://localhost:3001/api/cover-file?songId=${encodeURIComponent(playingSongId.value)}")`;
     return;
   }
-  backgroundImage.value = DEFAULT_BACKGROUND;
+  backgroundImage.value = themeMode.value === 'light' ? LIGHT_BACKGROUND : DARK_BACKGROUND;
 };
 
-const backgroundLayerKey = computed(() => `${backgroundMode.value}:${playingSongId.value || 'none'}`);
+const backgroundLayerKey = computed(() => `${themeMode.value}:${backgroundMode.value}:${playingSongId.value || 'none'}`);
 
 const backgroundLayerStyle = computed(() => {
   return {
@@ -734,6 +640,8 @@ const {
   onSeek,
   onVolumeChange,
   onPlaybackRateChange,
+  setVolume,
+  setPlaybackRate,
   handleAudioTimeUpdate,
   handleLoadedMetadata
 } = useAudioPlayer({
@@ -756,6 +664,7 @@ const {
   isShadowPlaying,
   shadowActiveKey,
   shadowIsLooping,
+  shadowCurrentSegmentStart,
   playSingleLine,
   loopSingleLine,
   playMultipleSegments,
@@ -772,6 +681,8 @@ const {
   }
 });
 
+const metadataPinnedTokenLineTime = ref<number | null>(null);
+
 const playSongFromList = async (song: { songId: string }) => {
   // Create a minimal SearchHit-like object to play from beginning
   await playResult({
@@ -785,6 +696,8 @@ const playSongFromList = async (song: { songId: string }) => {
 const {
   displayedSongLines,
   activeLyricIndex,
+  lyricTopSpacerHeight,
+  lyricBottomSpacerHeight,
   isLyricTimelineVisible,
   timelineDisplayTime,
   setLyricLineRef,
@@ -825,6 +738,14 @@ const {
 
 const isTokenizationPanelVisible = computed(() => activePanel.value === 'tokenization');
 
+const forcedTokenizationLineTime = computed(() => {
+  if (shadowCurrentSegmentStart.value !== null) {
+    return shadowCurrentSegmentStart.value;
+  }
+
+  return metadataPinnedTokenLineTime.value;
+});
+
 const {
   lineTokens,
   isLoadingTokens,
@@ -840,6 +761,7 @@ const {
   playingSongId,
   activeLyricIndex,
   displayedSongLines,
+  forcedLineTime: forcedTokenizationLineTime,
   isTokenizationPanelVisible,
   onOpenWordPopup: () => {
     // Pause audio when opening word detail popup
@@ -853,6 +775,7 @@ const persistUiSettings = () => {
       SETTINGS_KEY,
       JSON.stringify({
         searchHistoryLimit: searchHistoryLimit.value,
+        themeMode: themeMode.value,
         backgroundMode: backgroundMode.value,
         backgroundBlur: backgroundBlur.value,
         furiganaEnabled: furiganaEnabled.value,
@@ -868,6 +791,7 @@ const persistUiSettings = () => {
         audioPath: settingsAudioPath.value,
         lyricsPath: settingsLyricsPath.value,
         useSameLyricsPath: useSameLyricsPath.value,
+        dictionaryDbPath: settingsDictionaryDbPath.value,
         libraryPath: settingsAudioPath.value,
         ankiConnectUrl: ankiConnectUrl.value,
         ankiDeckName: ankiDeckName.value,
@@ -884,6 +808,7 @@ const {
   settingsAudioPath,
   settingsLyricsPath,
   useSameLyricsPath,
+  settingsDictionaryDbPath,
   isRebuilding,
   rebuildStatus,
   ankiConnectUrl,
@@ -891,8 +816,10 @@ const {
   ankiMediaPath,
   ankiNoteType,
   applyLibraryPath,
+  applyDictionaryPath,
   browseLibraryPath,
   browseLyricsPath,
+  browseDictionaryDbPath,
   browseAnkiMediaPath,
   loadBackendSettings,
   stopRebuildPolling
@@ -964,6 +891,7 @@ onMounted(() => {
     if (rawSettings) {
       const parsed = JSON.parse(rawSettings) as {
         searchHistoryLimit?: number;
+        themeMode?: ThemeMode;
         backgroundMode?: BackgroundMode;
         backgroundBlur?: number;
         furiganaEnabled?: boolean;
@@ -979,6 +907,7 @@ onMounted(() => {
         audioPath?: string;
         lyricsPath?: string;
         useSameLyricsPath?: boolean;
+        dictionaryDbPath?: string;
         libraryPath?: string;
         ankiConnectUrl?: string;
         ankiDeckName?: string;
@@ -987,6 +916,7 @@ onMounted(() => {
       };
 
       searchHistoryLimit.value = clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
+      themeMode.value = parsed.themeMode === 'light' ? 'light' : 'dark';
       backgroundMode.value = parsed.backgroundMode === 'gradient' ? 'gradient' : 'album-cover';
       backgroundBlur.value = Math.min(40, Math.max(0, Number(parsed.backgroundBlur ?? 18)));
       furiganaEnabled.value = parsed.furiganaEnabled !== false;
@@ -1015,6 +945,10 @@ onMounted(() => {
 
       if (typeof parsed.lyricsPath === 'string' && parsed.lyricsPath.trim()) {
         settingsLyricsPath.value = parsed.lyricsPath.trim();
+      }
+
+      if (typeof parsed.dictionaryDbPath === 'string' && parsed.dictionaryDbPath.trim()) {
+        settingsDictionaryDbPath.value = parsed.dictionaryDbPath.trim();
       }
 
       if (useSameLyricsPath.value && settingsAudioPath.value) {
@@ -1055,11 +989,11 @@ onBeforeUnmount(() => {
   clearHideLyricScrollTimer();
 });
 
-watch([backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricPanelMode, showMetadataTranslation, showMetadataRomaji, showMetadataTimeline, lyricFontSize, lyricClickOffset], () => {
+watch([themeMode, backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricPanelMode, showMetadataTranslation, showMetadataRomaji, showMetadataTimeline, lyricFontSize, lyricClickOffset], () => {
   persistUiSettings();
 });
 
-watch([settingsAudioPath, useSameLyricsPath], () => {
+watch([settingsAudioPath, useSameLyricsPath, settingsDictionaryDbPath], () => {
   if (useSameLyricsPath.value) {
     settingsLyricsPath.value = settingsAudioPath.value;
   }
@@ -1077,8 +1011,29 @@ watch(playingSongId, (songId) => {
   void loadSongMetadata(songId);
 }, { immediate: true });
 
-watch([backgroundMode, playingSongId], () => {
+watch([themeMode, backgroundMode, playingSongId], () => {
   refreshBackgroundImage();
+}, { immediate: true });
+
+watch(shadowCurrentSegmentStart, (segmentStart) => {
+  if (segmentStart !== null) {
+    metadataPinnedTokenLineTime.value = segmentStart;
+  }
+});
+
+watch([lyricPanelMode, isPlaying], ([panelMode, playing]) => {
+  if (panelMode === 'timeline' && playing) {
+    metadataPinnedTokenLineTime.value = null;
+  }
+});
+
+watch(playingSongId, () => {
+  metadataPinnedTokenLineTime.value = null;
+});
+
+// Propagate theme to <html> so Teleport-ed elements (portals to body) inherit CSS vars
+watch(themeMode, (mode) => {
+  document.documentElement.dataset.theme = mode;
 }, { immediate: true });
 </script>
 
@@ -1088,6 +1043,116 @@ watch([backgroundMode, playingSongId], () => {
 body {
   margin: 0;
   overflow: hidden;
+  background: #0d0b18;
+}
+
+.okashi-theme,
+:root {
+  --colorCurewink: #4060ef;
+  --colorCureidol: #ed2d7a;
+  --colorCurekyunkyun: #a74eff;
+  --ok-overlay: rgba(12, 8, 22, 0.44);
+  --ok-rebuild-backdrop: rgba(10, 7, 20, 0.74);
+  --ok-rebuild-card: rgba(29, 20, 51, 0.88);
+  --ok-context-menu-bg: #221739;
+  --ok-shell: rgba(26, 18, 44, 0.72);
+  --ok-shell-strong: linear-gradient(180deg, rgba(26, 18, 44, 0.9), rgba(12, 10, 25, 0.97));
+  --ok-shell-border: rgba(255, 255, 255, 0.14);
+  --ok-shell-divider: rgba(255, 255, 255, 0.1);
+  --ok-chip-hover: rgba(255, 255, 255, 0.08);
+  --ok-chip-active-bg: rgba(167, 78, 255, 0.22);
+  --ok-chip-active-border: rgba(167, 78, 255, 0.56);
+  --ok-control-bg: rgba(255, 255, 255, 0.08);
+  --ok-control-hover: rgba(255, 255, 255, 0.14);
+  --ok-control-border: rgba(255, 255, 255, 0.16);
+  --ok-control-text: rgba(247, 242, 255, 0.92);
+  --ok-text-primary: #f7f2ff;
+  --ok-text-secondary: rgba(231, 221, 248, 0.72);
+  --ok-text-muted: rgba(216, 204, 238, 0.6);
+  --ok-paper: rgba(252, 248, 255, 0.94);
+  --ok-paper-soft: rgba(246, 239, 255, 0.74);
+  --ok-paper-border: rgba(116, 96, 162, 0.18);
+  --ok-paper-text: #352c49;
+  --ok-paper-muted: #6d6388;
+  --ok-paper-subtle: #8d80ad;
+  --ok-token-reading: rgba(246, 204, 233, 0.88);
+  --ok-token-romaji: rgba(179, 197, 255, 0.84);
+  --ok-token-pos-bg: rgba(64, 96, 239, 0.14);
+  --ok-token-pos-text: rgba(205, 218, 255, 0.86);
+  --ok-entry-card-bg: rgba(255, 255, 255, 0.04);
+  --ok-badge-idol-bg: rgba(237, 45, 122, 0.14);
+  --ok-scrollbar-thumb: rgba(167, 78, 255, 0.46);
+  --ok-scrollbar-thumb-hover: rgba(167, 78, 255, 0.62);
+  --ok-scrollbar-track: rgba(255, 255, 255, 0.06);
+}
+
+.okashi-theme[data-theme='light'],
+html[data-theme='light'] {
+  --ok-overlay: rgba(255, 248, 255, 0.34);
+  --ok-rebuild-backdrop: rgba(118, 97, 170, 0.28);
+  --ok-rebuild-card: rgba(255, 251, 255, 0.94);
+  --ok-context-menu-bg: #f7f2ff;
+  --ok-shell: rgba(255, 255, 255, 0.68);
+  --ok-shell-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(247, 239, 255, 0.94));
+  --ok-shell-border: rgba(118, 97, 170, 0.16);
+  --ok-shell-divider: rgba(118, 97, 170, 0.12);
+  --ok-chip-hover: rgba(64, 96, 239, 0.06);
+  --ok-chip-active-bg: rgba(64, 96, 239, 0.10);
+  --ok-chip-active-border: rgba(64, 96, 239, 0.34);
+  --ok-control-bg: rgba(255, 255, 255, 0.72);
+  --ok-control-hover: rgba(255, 255, 255, 0.94);
+  --ok-control-border: rgba(118, 97, 170, 0.18);
+  --ok-control-text: #4a3b6b;
+  --ok-text-primary: #352c49;
+  --ok-text-secondary: rgba(74, 59, 107, 0.72);
+  --ok-text-muted: rgba(109, 99, 136, 0.72);
+  --ok-paper: rgba(255, 253, 255, 0.96);
+  --ok-paper-soft: rgba(246, 239, 255, 0.88);
+  --ok-paper-border: rgba(118, 97, 170, 0.14);
+  --ok-paper-text: #352c49;
+  --ok-paper-muted: #62567f;
+  --ok-paper-subtle: #8574a9;
+  --ok-token-reading: rgba(195, 60, 120, 0.85);
+  --ok-token-romaji: rgba(40, 65, 190, 0.80);
+  --ok-token-pos-bg: rgba(64, 96, 239, 0.10);
+  --ok-token-pos-text: rgba(40, 65, 180, 0.85);
+  --ok-entry-card-bg: rgba(255, 255, 255, 0.70);
+  --ok-badge-idol-bg: rgba(237, 45, 122, 0.10);
+  --ok-scrollbar-thumb: rgba(64, 96, 239, 0.42);
+  --ok-scrollbar-thumb-hover: rgba(64, 96, 239, 0.58);
+  --ok-scrollbar-track: rgba(118, 97, 170, 0.10);
+}
+
+.ok-scroll {
+  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ok-scrollbar-thumb) var(--ok-scrollbar-track);
+}
+
+.ok-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+.ok-scroll::-webkit-scrollbar-track {
+  background: var(--ok-scrollbar-track);
+  border-radius: 999px;
+}
+
+.ok-scroll::-webkit-scrollbar-thumb {
+  background: var(--ok-scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  transition: background-color 180ms ease-out, box-shadow 180ms ease-out;
+}
+
+.ok-scroll::-webkit-scrollbar-thumb:hover {
+  background: var(--ok-scrollbar-thumb-hover);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ok-scrollbar-thumb-hover), transparent 58%);
 }
 
 .furigana-line ruby {
@@ -1096,7 +1161,7 @@ body {
 
 .furigana-line rt {
   font-size: 0.45em;
-  color: rgba(214, 224, 252, 0.7);
+  color: rgba(218, 198, 255, 0.8);
   user-select: none;
 }
 </style>

@@ -264,6 +264,9 @@ export async function handleWordDetailRequest(
 export interface SongListItem {
   songId: string;
   audioPath: string;
+  fileSize: number;
+  modifiedAt: number;
+  duration: number;
 }
 
 export async function handleSongsRequest(
@@ -343,6 +346,67 @@ export async function handleSongMetadataRequest(
     console.error('Song metadata error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Song metadata failed' }));
+  }
+
+  return true;
+}
+
+export interface SongFileStats {
+  songId: string;
+  fileSize: number;
+  modifiedAt: number;
+  duration: number;
+}
+
+export async function handleSongStatsRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  resolveAudioPath: (songId: string) => Promise<string | null>
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/song-stats')) {
+    return false;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+
+  if (!songId) {
+    res.writeHead(400);
+    res.end(JSON.stringify({ error: 'Missing songId parameter' }));
+    return true;
+  }
+
+  try {
+    const audioPath = await resolveAudioPath(songId);
+    if (!audioPath) {
+      res.writeHead(404);
+      res.end(JSON.stringify({ error: 'Song not found' }));
+      return true;
+    }
+
+    const fileStat = await stat(audioPath);
+    let duration = 0;
+    try {
+      const { parseFile } = await import('music-metadata');
+      const metadata = await parseFile(audioPath, { duration: true });
+      duration = metadata.format.duration ?? 0;
+    } catch {
+      // duration remains 0
+    }
+
+    const result: SongFileStats = {
+      songId,
+      fileSize: fileStat.size,
+      modifiedAt: fileStat.mtimeMs,
+      duration
+    };
+
+    res.writeHead(200);
+    res.end(JSON.stringify(result));
+  } catch (error) {
+    console.error('Song stats error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Failed to get song stats' }));
   }
 
   return true;

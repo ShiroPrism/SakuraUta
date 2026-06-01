@@ -138,6 +138,21 @@ export function useSearch(options: UseSearchOptions) {
     persistSearchHistory([]);
   };
 
+  const removeSearchHistoryItem = (word: string) => {
+    const normalized = word.trim();
+    if (!normalized) {
+      return;
+    }
+
+    const next = searchHistory.value.filter((item) => item !== normalized);
+    if (next.length === searchHistory.value.length) {
+      return;
+    }
+
+    searchHistory.value = next;
+    persistSearchHistory(next);
+  };
+
   const runSearchFromHistory = async (word: string) => {
     if (options.isSearchLocked.value) {
       return;
@@ -241,6 +256,7 @@ export function useSearch(options: UseSearchOptions) {
     onSearchInput,
     handleSearch,
     clearSearchHistory,
+    removeSearchHistoryItem,
     runSearchFromHistory,
     applySearchHistoryLimit,
     setDisplayedSearchQuery,

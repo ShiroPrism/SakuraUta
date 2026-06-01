@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { access, readFile } from 'node:fs/promises';
+import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
 
@@ -34,6 +35,9 @@ export type CoverSource =
       path: string;
     };
 
+const EMBEDDED_CACHE_EXTENSIONS = ['jpg', 'png', 'webp', 'gif', 'bin'] as const;
+const pendingCoverResolutions = new Map<string, Promise<CoverSource | null>>();
+
 function normalizeImageMimeType(format: string | undefined): string {
   switch (format?.toLowerCase()) {
     case 'image/jpeg':
@@ -52,6 +56,59 @@ function normalizeImageMimeType(format: string | undefined): string {
     default:
       return 'application/octet-stream';
   }
+}
+
+function mimeTypeToExtension(mimeType: string): string {
+  if (mimeType === 'image/jpeg') return 'jpg';
+  if (mimeType === 'image/png') return 'png';
+  if (mimeType === 'image/webp') return 'webp';
+  if (mimeType === 'image/gif') return 'gif';
+  return 'bin';
+}
+
+function computeCoverCacheKey(audioPath: string, fileSize: number, mtimeMs: number): string {
+  return createHash('sha1')
+    .update(audioPath)
+    .update('|')
+    .update(String(fileSize))
+    .update('|')
+    .update(String(Math.floor(mtimeMs)))
+    .digest('hex');
+}
+
+function getCoverCacheDir(dbPath: string): string {
+  return path.join(path.dirname(dbPath), 'cover-cache');
+}
+
+function getNoEmbeddedMarkerPath(cacheDir: string, cacheKey: string): string {
+  return path.join(cacheDir, `${cacheKey}.none`);
+}
+
+async function findCachedEmbeddedCoverPath(cacheDir: string, cacheKey: string): Promise<string | null> {
+  for (const ext of EMBEDDED_CACHE_EXTENSIONS) {
+    const candidatePath = path.join(cacheDir, `${cacheKey}.${ext}`);
+    try {
+      await access(candidatePath);
+      return candidatePath;
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+}
+
+async function writeEmbeddedCoverCache(cacheDir: string, cacheKey: string, data: Buffer, mimeType: string): Promise<string> {
+  await mkdir(cacheDir, { recursive: true });
+  const extension = mimeTypeToExtension(mimeType);
+  const filePath = path.join(cacheDir, `${cacheKey}.${extension}`);
+  await writeFile(filePath, data);
+  return filePath;
+}
+
+async function markNoEmbeddedCover(cacheDir: string, cacheKey: string): Promise<void> {
+  await mkdir(cacheDir, { recursive: true });
+  await writeFile(getNoEmbeddedMarkerPath(cacheDir, cacheKey), '');
 }
 
 export async function resolveAudioPath(dbPath: string, songId: string): Promise<string | null> {
@@ -173,24 +230,67 @@ export async function resolveCoverSource(dbPath: string, songId: string): Promis
     return null;
   }
 
-  const embeddedCover = await resolveEmbeddedCover(audioPath);
-  if (embeddedCover) {
-    return {
-      kind: 'embedded',
-      data: embeddedCover.data,
-      mimeType: embeddedCover.mimeType
-    };
+  const inFlightKey = `${dbPath}::${songId}`;
+  const inFlight = pendingCoverResolutions.get(inFlightKey);
+  if (inFlight) {
+    return inFlight;
   }
 
-  const directoryCoverPath = await resolveDirectoryCover(audioPath);
-  if (directoryCoverPath) {
-    return {
-      kind: 'file',
-      path: directoryCoverPath
-    };
-  }
+  const resolvePromise = (async (): Promise<CoverSource | null> => {
+    let audioStat;
+    try {
+      audioStat = await stat(audioPath);
+    } catch {
+      return null;
+    }
 
-  return null;
+    const cacheDir = getCoverCacheDir(dbPath);
+    const cacheKey = computeCoverCacheKey(audioPath, audioStat.size, audioStat.mtimeMs);
+
+    const cachedEmbeddedPath = await findCachedEmbeddedCoverPath(cacheDir, cacheKey);
+    if (cachedEmbeddedPath) {
+      return {
+        kind: 'file',
+        path: cachedEmbeddedPath
+      };
+    }
+
+    const noEmbeddedMarkerPath = getNoEmbeddedMarkerPath(cacheDir, cacheKey);
+    const hasNoEmbeddedMarker = await access(noEmbeddedMarkerPath)
+      .then(() => true)
+      .catch(() => false);
+
+    if (!hasNoEmbeddedMarker) {
+      const embeddedCover = await resolveEmbeddedCover(audioPath);
+      if (embeddedCover) {
+        const cachedPath = await writeEmbeddedCoverCache(cacheDir, cacheKey, embeddedCover.data, embeddedCover.mimeType);
+        return {
+          kind: 'file',
+          path: cachedPath
+        };
+      }
+
+      await markNoEmbeddedCover(cacheDir, cacheKey);
+    }
+
+    const directoryCoverPath = await resolveDirectoryCover(audioPath);
+    if (directoryCoverPath) {
+      return {
+        kind: 'file',
+        path: directoryCoverPath
+      };
+    }
+
+    return null;
+  })();
+
+  pendingCoverResolutions.set(inFlightKey, resolvePromise);
+
+  try {
+    return await resolvePromise;
+  } finally {
+    pendingCoverResolutions.delete(inFlightKey);
+  }
 }
 
 const METADATA_LABELS: Record<string, string> = {

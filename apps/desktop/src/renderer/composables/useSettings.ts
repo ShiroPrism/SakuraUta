@@ -15,6 +15,21 @@ interface LoadSettingsPayload {
   audioDir?: string;
   lyricsDir?: string;
   samePath?: boolean;
+  jmdictDbPath?: string;
+  rebuildInProgress?: boolean;
+  rebuildProgress?: {
+    totalSongs?: number;
+    processedSongs?: number;
+    failedSongs?: number;
+    currentSongId?: string;
+    message?: string;
+    completed?: boolean;
+    startedAt?: number;
+    finishedAt?: number;
+  };
+}
+
+interface RebuildStatusPayload {
   rebuildInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
@@ -35,6 +50,11 @@ interface UpdateLibraryPayload {
   samePath?: boolean;
 }
 
+interface UpdateDictionaryPayload {
+  error?: string;
+  jmdictDbPath?: string;
+}
+
 interface UseSettingsOptions {
   setError: (message: string) => void;
   clearError: () => void;
@@ -45,6 +65,7 @@ export function useSettings(options: UseSettingsOptions) {
   const settingsAudioPath = ref('');
   const settingsLyricsPath = ref('');
   const useSameLyricsPath = ref(true);
+  const settingsDictionaryDbPath = ref('');
   const isRebuilding = ref(false);
   const rebuildStatus = ref<RebuildProgress>({
     totalSongs: 0,
@@ -72,6 +93,38 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
+  const applyRebuildStatus = (payload: RebuildStatusPayload) => {
+    isRebuilding.value = Boolean(payload.rebuildInProgress);
+
+    if (!payload.rebuildProgress) {
+      return;
+    }
+
+    rebuildStatus.value = {
+      totalSongs: Number(payload.rebuildProgress.totalSongs ?? 0),
+      processedSongs: Number(payload.rebuildProgress.processedSongs ?? 0),
+      failedSongs: Number(payload.rebuildProgress.failedSongs ?? 0),
+      currentSongId: String(payload.rebuildProgress.currentSongId ?? ''),
+      message: String(payload.rebuildProgress.message ?? ''),
+      completed: Boolean(payload.rebuildProgress.completed ?? false),
+      startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
+      finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
+    };
+  };
+
+  const loadRebuildStatus = async () => {
+    try {
+      const response = await fetch('http://localhost:3001/api/settings/rebuild-status');
+      if (!response.ok) {
+        return;
+      }
+
+      applyRebuildStatus((await response.json()) as RebuildStatusPayload);
+    } catch {
+      // ignore rebuild status read failure
+    }
+  };
+
   const loadBackendSettings = async () => {
     try {
       const response = await fetch('http://localhost:3001/api/settings');
@@ -89,20 +142,10 @@ export function useSettings(options: UseSettingsOptions) {
       if (typeof payload.samePath === 'boolean') {
         useSameLyricsPath.value = payload.samePath;
       }
-      isRebuilding.value = Boolean(payload.rebuildInProgress);
-
-      if (payload.rebuildProgress) {
-        rebuildStatus.value = {
-          totalSongs: Number(payload.rebuildProgress.totalSongs ?? 0),
-          processedSongs: Number(payload.rebuildProgress.processedSongs ?? 0),
-          failedSongs: Number(payload.rebuildProgress.failedSongs ?? 0),
-          currentSongId: String(payload.rebuildProgress.currentSongId ?? ''),
-          message: String(payload.rebuildProgress.message ?? ''),
-          completed: Boolean(payload.rebuildProgress.completed ?? false),
-          startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
-          finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
-        };
+      if (typeof payload.jmdictDbPath === 'string' && payload.jmdictDbPath.trim()) {
+        settingsDictionaryDbPath.value = payload.jmdictDbPath.trim();
       }
+      applyRebuildStatus(payload);
     } catch {
       // ignore backend settings read failure
     }
@@ -114,11 +157,11 @@ export function useSettings(options: UseSettingsOptions) {
     }
 
     rebuildPollTimer = window.setInterval(async () => {
-      await loadBackendSettings();
+      await loadRebuildStatus();
       if (!isRebuilding.value) {
         stopRebuildPolling();
       }
-    }, 1200);
+    }, 750);
   };
 
   const applyLibraryPath = async () => {
@@ -165,7 +208,7 @@ export function useSettings(options: UseSettingsOptions) {
     } catch (updateError) {
       options.setError(`更新失败: ${updateError instanceof Error ? updateError.message : '未知错误'}`);
     } finally {
-      await loadBackendSettings();
+      await loadRebuildStatus();
       if (!isRebuilding.value) {
         stopRebuildPolling();
       }
@@ -217,6 +260,58 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
+  const applyDictionaryPath = async () => {
+    if (isRebuilding.value) {
+      return;
+    }
+
+    const jmdictDbPath = settingsDictionaryDbPath.value.trim();
+    if (!jmdictDbPath) {
+      options.setError('请先填写词典数据库绝对路径');
+      return;
+    }
+
+    options.clearError();
+    try {
+      const response = await fetch('http://localhost:3001/api/settings/dictionary', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ jmdictDbPath })
+      });
+
+      const payload = (await response.json()) as UpdateDictionaryPayload;
+      if (!response.ok) {
+        throw new Error(payload.error || '更新词典数据库路径失败');
+      }
+
+      settingsDictionaryDbPath.value = payload.jmdictDbPath ?? jmdictDbPath;
+      options.persistUiSettings();
+    } catch (updateError) {
+      options.setError(`更新失败: ${updateError instanceof Error ? updateError.message : '未知错误'}`);
+    } finally {
+      await loadBackendSettings();
+    }
+  };
+
+  const browseDictionaryDbPath = async () => {
+    if (!window.okashi?.pickDictionaryDatabaseFile) {
+      options.setError('当前模式不支持系统文件选择，请在桌面应用中使用该功能');
+      return;
+    }
+
+    try {
+      const selectedPath = await window.okashi.pickDictionaryDatabaseFile();
+      if (selectedPath) {
+        settingsDictionaryDbPath.value = selectedPath;
+        options.persistUiSettings();
+      }
+    } catch (pickError) {
+      options.setError(`打开文件选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
+    }
+  };
+
   const browseAnkiMediaPath = async () => {
     if (!window.okashi?.pickLibraryDirectory) {
       options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
@@ -249,6 +344,7 @@ export function useSettings(options: UseSettingsOptions) {
     settingsAudioPath,
     settingsLyricsPath,
     useSameLyricsPath,
+    settingsDictionaryDbPath,
     isRebuilding,
     rebuildStatus,
     ankiConnectUrl,
@@ -256,10 +352,13 @@ export function useSettings(options: UseSettingsOptions) {
     ankiMediaPath,
     ankiNoteType,
     applyLibraryPath,
+    applyDictionaryPath,
     browseLibraryPath,
     browseLyricsPath,
+    browseDictionaryDbPath,
     browseAnkiMediaPath,
     loadBackendSettings,
+    loadRebuildStatus,
     startRebuildPolling,
     stopRebuildPolling
   };

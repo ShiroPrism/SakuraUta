@@ -11,3 +11,5 @@ apps/desktop/.deploy-app
 coverage/
 .vscode/
 resource/
+other/
+data/

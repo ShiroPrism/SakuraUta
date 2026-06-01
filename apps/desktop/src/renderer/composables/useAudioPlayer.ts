@@ -155,7 +155,23 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     const audio = audioPlayer.value;
     const target = event.target as HTMLInputElement;
     const value = Number(target.value);
-    playbackRate.value = Number.isFinite(value) ? Math.min(1.5, Math.max(0.5, value)) : playbackRate.value;
+    playbackRate.value = Number.isFinite(value) ? Math.min(2.0, Math.max(0.5, value)) : playbackRate.value;
+    if (audio) {
+      audio.playbackRate = playbackRate.value;
+    }
+  };
+
+  const setVolume = (value: number) => {
+    const audio = audioPlayer.value;
+    volume.value = Math.min(1, Math.max(0, value));
+    if (audio) {
+      audio.volume = volume.value;
+    }
+  };
+
+  const setPlaybackRate = (value: number) => {
+    const audio = audioPlayer.value;
+    playbackRate.value = Math.min(2.0, Math.max(0.5, Math.round(value * 10) / 10));
     if (audio) {
       audio.playbackRate = playbackRate.value;
     }
@@ -197,6 +213,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     onSeek,
     onVolumeChange,
     onPlaybackRateChange,
+    setVolume,
+    setPlaybackRate,
     handleAudioTimeUpdate,
     handleLoadedMetadata
   };

@@ -1,36 +1,26 @@
 <template>
-  <div class="relative mt-5 min-h-0">
-    <div class="absolute top-0 right-3 z-20 flex gap-2">
-      <button
-        class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-        :class="lyricPanelMode === 'timeline' ? 'border-white bg-white/20 text-white' : 'border-white/22 bg-[rgba(12,20,40,0.56)] text-[rgba(226,236,255,0.9)] hover:bg-[rgba(18,30,58,0.66)]'"
-        @click="setLyricPanelMode('timeline')"
-      >
-        滚动歌词
-      </button>
-      <button
-        class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-        :class="lyricPanelMode === 'metadata' ? 'border-white bg-white/20 text-white' : 'border-white/22 bg-[rgba(12,20,40,0.56)] text-[rgba(226,236,255,0.9)] hover:bg-[rgba(18,30,58,0.66)]'"
-        @click="setLyricPanelMode('metadata')"
-      >
-        歌词元信息
-      </button>
-    </div>
-
-    <template v-if="lyricPanelMode === 'timeline'">
+  <div class="relative h-full min-h-0 overflow-hidden">
+    <div v-show="lyricPanelMode === 'timeline'" class="h-full">
     <div
       v-if="isLyricTimelineVisible"
-      class="pointer-events-none absolute inset-x-0 top-1/2 z-10 flex -translate-y-1/2 items-center justify-between px-2 text-[rgba(214,224,252,0.66)]"
+      class="pointer-events-none absolute top-1/2 right-1 z-10 -translate-y-1/2"
     >
-      <span class="text-[30px] leading-none font-light tracking-[0.02em]">{{ formatTime(timelineDisplayTime) }}</span>
-      <div class="flex items-center gap-2 text-[rgba(214,224,252,0.6)]">
-        <span class="text-xl tracking-[0.3em]">······</span>
-        <span class="grid h-7 w-7 place-items-center rounded-full border border-[rgba(214,224,252,0.38)] text-sm">▶</span>
+      <div
+        class="flex w-[118px] items-center justify-between rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2 py-1.5 shadow-[0_6px_16px_rgba(8,5,18,0.2)] backdrop-blur-sm"
+      >
+        <div class="flex flex-col leading-none">
+          <span class="text-[7px] tracking-[0.18em] text-[var(--ok-text-secondary)]">TIME</span>
+          <span class="font-mono text-[15px] font-semibold tracking-[0.01em] text-[var(--ok-text-primary)]">{{ formatTime(timelineDisplayTime) }}</span>
+        </div>
+        <div class="flex items-center gap-1 text-[7px] tracking-[0.1em] text-[var(--ok-text-secondary)]">
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--colorCureidol)]"></span>
+          <span>ON</span>
+        </div>
       </div>
     </div>
 
     <div
-      class="h-full overflow-y-auto pr-2"
+      class="ok-scroll h-full overflow-y-auto pr-2"
       :ref="setLyricsContainerRef"
       @scroll="onLyricsScroll"
       @wheel.passive="onLyricsWheel"
@@ -38,16 +28,22 @@
       @touchstart.passive="onLyricsTouchStart"
       @contextmenu.prevent="openLyricsContextMenu"
     >
-      <div class="flex flex-col gap-3 py-[52px] pb-[90px]">
+      <div
+        class="flex flex-col gap-3"
+        :style="{
+          paddingTop: `${Math.max(0, lyricTopSpacerHeight)}px`,
+          paddingBottom: `${Math.max(0, lyricBottomSpacerHeight)}px`
+        }"
+      >
         <div
           v-for="(line, index) in displayedSongLines"
           :key="`${line.time}-${index}`"
           :ref="(el) => setLyricLineRef(el, index)"
-          class="flex cursor-pointer flex-col items-center text-center transition-all duration-200"
+          class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
           :class="
             index === activeLyricIndex
-              ? 'font-semibold text-white drop-shadow-[0_0_24px_rgba(140,181,255,0.45)]'
-              : 'text-[rgba(212,222,248,0.52)]'
+              ? 'font-semibold text-[var(--ok-text-primary)] drop-shadow-[0_0_26px_rgba(167,78,255,0.4)]'
+              : 'text-[var(--ok-text-muted)]'
           "
           :style="getLyricLineStyle(index === activeLyricIndex)"
           @click="onLyricLineClick(line.time)"
@@ -56,13 +52,13 @@
           <span v-else class="block">{{ line.rawText }}</span>
           <span
             v-if="showLyricRomaji && line.romajiText"
-            class="mt-1 block text-[0.56em] leading-[1.35] text-[rgba(198,212,244,0.86)]"
+            class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
           >
             {{ line.romajiText }}
           </span>
           <span
             v-if="showLyricTranslation && line.translationText"
-            class="mt-1 block text-[0.56em] leading-[1.35] text-[rgba(198,212,244,0.86)]"
+            class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
           >
             {{ line.translationText }}
           </span>
@@ -75,8 +71,8 @@
         class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
         :class="
           showLyricTranslation
-            ? 'border-white bg-white/20 text-white'
-            : 'border-white/22 bg-[rgba(12,20,40,0.56)] text-[rgba(226,236,255,0.9)] hover:bg-[rgba(18,30,58,0.66)]'
+            ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+            : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
         "
         @click="toggleLyricTranslation"
       >
@@ -86,18 +82,18 @@
         class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
         :class="
           showLyricRomaji
-            ? 'border-white bg-white/20 text-white'
-            : 'border-white/22 bg-[rgba(12,20,40,0.56)] text-[rgba(226,236,255,0.9)] hover:bg-[rgba(18,30,58,0.66)]'
+            ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+            : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
         "
         @click="toggleLyricRomaji"
       >
         罗马音
       </button>
     </div>
-    </template>
+    </div>
 
     <LyricsMetadataPanel
-      v-else
+      v-show="lyricPanelMode === 'metadata'"
       :metadata="lyricsMetadata"
       :is-loading="isLyricsMetadataLoading"
       :error="lyricsMetadataError"
@@ -121,72 +117,87 @@
     <div
       v-if="lyricPanelMode === 'timeline' && isLyricsContextMenuVisible"
       :ref="setLyricsContextMenuRef"
-      class="fixed z-40 min-w-[220px] rounded-xl border border-white/20 bg-[rgba(18,26,48,0.94)] p-2 text-sm text-[rgba(227,236,255,0.95)] shadow-[0_10px_30px_rgba(0,0,0,0.35)] backdrop-blur"
+      class="fixed z-40 min-w-[270px] rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-context-menu-bg)] p-3 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
       :style="{ left: `${lyricsContextMenuPosition.x}px`, top: `${lyricsContextMenuPosition.y}px` }"
     >
-      <div class="px-2 py-1 text-xs text-[rgba(196,212,245,0.75)]">歌词字体大小</div>
-      <div class="flex items-center gap-2 px-2 py-1">
-        <button
-          class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
-          @click="decreaseLyricFontSize"
-        >
-          −
-        </button>
-        <span class="min-w-[58px] text-center text-xs">{{ lyricFontSize }}px</span>
-        <button
-          class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
-          @click="increaseLyricFontSize"
-        >
-          +
-        </button>
-        <button
-          class="ml-auto rounded-md border border-white/20 bg-white/8 px-2 py-1 text-xs hover:bg-white/16"
-          @click="resetLyricFontSize"
-        >
-          默认
-        </button>
+      <div class="mb-2 flex items-center justify-between px-1">
+        <span class="text-[10px] tracking-[0.16em] text-[var(--ok-text-secondary)]">LYRIC TOOLS</span>
+        <span class="rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-[10px] text-[var(--ok-text-secondary)]">右键菜单</span>
       </div>
 
-      <div class="my-1 h-px bg-white/10"></div>
+      <div class="space-y-2">
+        <div class="rounded-xl border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] p-2.5">
+          <div class="mb-2 text-xs text-[var(--ok-text-secondary)]">歌词字体大小</div>
+          <div class="flex items-center gap-2">
+            <button
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              @click="decreaseLyricFontSize"
+            >
+              <Minus class="h-3.5 w-3.5" />
+            </button>
+            <span class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium">{{ lyricFontSize }}px</span>
+            <button
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              @click="increaseLyricFontSize"
+            >
+              <Plus class="h-3.5 w-3.5" />
+            </button>
+            <button
+              class="ml-auto inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] px-2.5 text-xs text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              @click="resetLyricFontSize"
+            >
+              <RotateCcw class="h-3.5 w-3.5" />
+              默认
+            </button>
+          </div>
+        </div>
 
-      <div class="px-2 py-1 text-xs text-[rgba(196,212,245,0.75)]">歌词点击时间偏移</div>
-      <div class="flex items-center gap-2 px-2 py-1">
+        <div class="rounded-xl border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] p-2.5">
+          <div class="mb-2 text-xs text-[var(--ok-text-secondary)]">歌词点击时间偏移</div>
+          <div class="flex items-center gap-2">
+            <button
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              @click="adjustLyricClickOffset(-0.5)"
+            >
+              <ChevronLeft class="h-3.5 w-3.5" />
+            </button>
+            <div class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--colorCurewink)]">{{ lyricClickOffsetDisplay }}</div>
+            <button
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              @click="adjustLyricClickOffset(0.5)"
+            >
+              <ChevronRight class="h-3.5 w-3.5" />
+            </button>
+            <button
+              class="ml-auto inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] px-2.5 text-xs text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              @click="resetLyricClickOffset"
+            >
+              <RotateCcw class="h-3.5 w-3.5" />
+              归零
+            </button>
+          </div>
+        </div>
+
         <button
-          class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
-          @click="adjustLyricClickOffset(-0.5)"
+          class="flex w-full items-center justify-between rounded-xl border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-left transition hover:bg-[var(--ok-control-hover)]"
+          @click="toggleFuriganaFromContextMenu"
         >
-          ←
-        </button>
-        <div class="min-w-[90px] text-center text-xs text-sky-300">{{ lyricClickOffsetDisplay }}</div>
-        <button
-          class="grid h-7 w-7 place-items-center rounded-md border border-white/20 bg-white/8 text-base hover:bg-white/16"
-          @click="adjustLyricClickOffset(0.5)"
-        >
-          →
-        </button>
-        <button
-          class="ml-auto rounded-md border border-white/20 bg-white/8 px-2 py-1 text-xs hover:bg-white/16"
-          @click="resetLyricClickOffset"
-        >
-          归零
+          <span class="text-sm">显示日语注音</span>
+          <span
+            class="grid h-5 w-5 place-items-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--colorCurekyunkyun)] transition"
+            :class="furiganaEnabled ? 'opacity-100' : 'opacity-40'"
+          >
+            <Check class="h-3.5 w-3.5" />
+          </span>
         </button>
       </div>
-
-      <div class="my-1 h-px bg-white/10"></div>
-
-      <button
-        class="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left hover:bg-white/12"
-        @click="toggleFuriganaFromContextMenu"
-      >
-        <span>显示日语注音</span>
-        <span class="text-xs text-sky-300">{{ furiganaEnabled ? '✓' : '' }}</span>
-      </button>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { CSSProperties, ComponentPublicInstance } from 'vue';
+import { Check, ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from 'lucide-vue-next';
 import LyricsMetadataPanel from './LyricsMetadataPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
@@ -209,6 +220,8 @@ interface Props {
   timelineDisplayTime: number;
   displayedSongLines: DisplaySongLine[];
   activeLyricIndex: number;
+  lyricTopSpacerHeight: number;
+  lyricBottomSpacerHeight: number;
   lyricsMetadata: LyricsFileMetadata | null;
   isLyricsMetadataLoading: boolean;
   lyricsMetadataError: string;
@@ -234,7 +247,6 @@ interface Props {
   openLyricsContextMenu: (event: MouseEvent) => void;
   onLyricLineClick: (time: number) => void;
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
-  setLyricPanelMode: (mode: 'timeline' | 'metadata') => void;
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
   toggleMetadataTranslation: () => void;

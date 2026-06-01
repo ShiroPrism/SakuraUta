@@ -8,6 +8,8 @@ interface UseTokenizationOptions {
   activeLyricIndex: Ref<number>;
   /** 显示的歌词行列表（用于获取时间戳） */
   displayedSongLines: Ref<Array<{ time: number; rawText: string }>>;
+  /** 强制使用该时间戳进行分词同步（例如歌词元信息里的影子播放） */
+  forcedLineTime?: Ref<number | null>;
   /** 是否显示分词面板 */
   isTokenizationPanelVisible: Ref<boolean>;
   /** 打开单词详情弹窗时的回调（用于暂停播放等） */
@@ -217,9 +219,23 @@ export function useTokenization(options: UseTokenizationOptions) {
 
   // Watch for changes to active lyric index - only fetch when panel is visible
   watch(
-    [() => options.activeLyricIndex.value, () => options.playingSongId.value, () => options.isTokenizationPanelVisible.value],
-    ([newIndex, songId, isVisible]) => {
-      if (!isVisible || newIndex < 0 || !songId) {
+    [
+      () => options.activeLyricIndex.value,
+      () => options.playingSongId.value,
+      () => options.isTokenizationPanelVisible.value,
+      () => options.forcedLineTime?.value ?? null
+    ],
+    ([newIndex, songId, isVisible, forcedLineTime]) => {
+      if (!isVisible || !songId) {
+        return;
+      }
+
+      if (forcedLineTime !== null) {
+        void fetchLineTokens(songId, forcedLineTime);
+        return;
+      }
+
+      if (newIndex < 0) {
         return;
       }
 

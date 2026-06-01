@@ -58,6 +58,7 @@ declare global {
         isDev: boolean;
       }>;
       pickLibraryDirectory(): Promise<string | null>;
+      pickDictionaryDatabaseFile(): Promise<string | null>;
       ankiGetSongLyrics(songId: string): Promise<AnkiLyricLine[]>;
       ankiCheckConnect(url: string): Promise<boolean>;
       ankiSubmitCard(payload: AnkiCardPayload): Promise<AnkiSubmitResult>;

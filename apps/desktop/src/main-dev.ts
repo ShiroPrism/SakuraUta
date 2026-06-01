@@ -17,8 +17,12 @@ import { executeSearch, type SearchApiResponse } from './services/searchEngine.j
 import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
 import {
   handleSettingsGetRequest,
+  handleSettingsRebuildStatusRequest,
+  handleSettingsDictionaryRequest,
   handleSettingsLibraryRequest,
   type SettingsGetContext,
+  type SettingsRebuildStatusContext,
+  type SettingsDictionaryContext,
   type SettingsLibraryContext
 } from './services/handlers/settingsHandlers.js';
 import {
@@ -30,7 +34,8 @@ import {
   handleLineTokensRequest,
   handleWordDetailRequest,
   handleSongsRequest,
-  handleSongMetadataRequest
+  handleSongMetadataRequest,
+  handleSongStatsRequest
 } from './services/handlers/mediaHandlers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +47,7 @@ let currentJmdictDbPath = '';
 let runtimeAudioDir: string | null = null;
 let runtimeLyricsDir: string | null = null;
 let runtimeSamePath: boolean | null = null;
+let runtimeJmdictDbPath: string | null = null;
 let rebuildInProgress = false;
 let autoIndexInProgress = false;
 let autoIndexPending = false;
@@ -84,6 +90,15 @@ const rebuildProgress: {
 };
 let kuromojiTokenizerPromise: Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> | null = null;
 let kuroshiroPromise: Promise<Kuroshiro | null> | null = null;
+
+function resolveKuroshiroCtor(): new () => Kuroshiro {
+  const candidate = Kuroshiro as unknown as { default?: unknown };
+  const ctor = (candidate?.default ?? Kuroshiro) as unknown;
+  if (typeof ctor !== 'function') {
+    throw new TypeError('Invalid Kuroshiro constructor export');
+  }
+  return ctor as new () => Kuroshiro;
+}
 
 function shouldWatchFileChange(fileName: string | Buffer | null): boolean {
   if (!fileName) {
@@ -145,7 +160,10 @@ async function getWorkspacePaths(): Promise<{
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
-  const jmdictDbPath = path.resolve(root, 'data/jmdict-eng-3.6.2.db');
+  const rawJmdictDbPath = runtimeJmdictDbPath ?? process.env.OKASHI_JMDICT_DB_PATH;
+  const jmdictDbPath = rawJmdictDbPath
+    ? path.resolve(root, rawJmdictDbPath)
+    : path.resolve(root, 'data/jmdict-eng-3.6.2.db');
 
   return {
     audioDir,
@@ -218,7 +236,8 @@ async function getKuroshiro(): Promise<Kuroshiro | null> {
     kuroshiroPromise = (async () => {
       try {
         const dictPath = await resolveKuromojiDictPath();
-        const kuroshiro = new Kuroshiro();
+        const KuroshiroCtor = resolveKuroshiroCtor();
+        const kuroshiro = new KuroshiroCtor();
         await kuroshiro.init(new KuromojiAnalyzer({ dictPath }));
         return kuroshiro;
       } catch (error) {
@@ -583,6 +602,9 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
 interface SongListItem {
   songId: string;
   audioPath: string;
+  fileSize: number;
+  modifiedAt: number;
+  duration: number;
 }
 
 async function handleAllSongs(): Promise<SongListItem[]> {
@@ -593,20 +615,49 @@ async function handleAllSongs(): Promise<SongListItem[]> {
   let db: Database.Database | undefined;
   try {
     db = new Database(currentDbPath, { readonly: true });
-    const rows = db
-      .prepare(
-        `
-          SELECT song_id, audio_path
-          FROM song_state
-          ORDER BY song_id ASC
-        `
-      )
-      .all() as Array<{ song_id: string; audio_path: string }>;
+    try {
+      const rows = db
+        .prepare(
+          `
+            SELECT song_id, audio_path, file_size_bytes, modified_at_ms, duration_sec
+            FROM song_state
+            ORDER BY song_id ASC
+          `
+        )
+        .all() as Array<{
+        song_id: string;
+        audio_path: string;
+        file_size_bytes?: number;
+        modified_at_ms?: number;
+        duration_sec?: number;
+      }>;
 
-    return rows.map((row) => ({
-      songId: row.song_id,
-      audioPath: row.audio_path
-    }));
+      return rows.map((row) => ({
+        songId: row.song_id,
+        audioPath: row.audio_path,
+        fileSize: Number(row.file_size_bytes ?? 0),
+        modifiedAt: Number(row.modified_at_ms ?? 0),
+        duration: Number(row.duration_sec ?? 0)
+      }));
+    } catch {
+      const rows = db
+        .prepare(
+          `
+            SELECT song_id, audio_path
+            FROM song_state
+            ORDER BY song_id ASC
+          `
+        )
+        .all() as Array<{ song_id: string; audio_path: string }>;
+
+      return rows.map((row) => ({
+        songId: row.song_id,
+        audioPath: row.audio_path,
+        fileSize: 0,
+        modifiedAt: 0,
+        duration: 0
+      }));
+    }
   } finally {
     db?.close();
   }
@@ -780,6 +831,21 @@ async function handleLineTokens(songId: string, time: number): Promise<LineToken
   }
 }
 
+function splitDictionaryVariants(value: string | null | undefined): string[] {
+  return (value ?? '')
+    .split('|')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+function rowMatchesDictionaryTerm(
+  row: Record<string, string | null | undefined>,
+  term: string,
+  termColumns: string[]
+): boolean {
+  return termColumns.some((column) => splitDictionaryVariants(row[column]).includes(term));
+}
+
 async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, string[]>> {
   const result = new Map<string, string[]>();
   if (terms.length === 0 || !currentJmdictDbPath) {
@@ -822,23 +888,26 @@ async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, stri
       return result;
     }
 
-    // Use both exact match and substring match (for columns with '|' separated values like "見る | 観る")
-    const exactWhere = termColumns.map((col) => `${col} = ?`).join(' OR ');
     const likeWhere = termColumns.map((col) => `${col} LIKE '%' || ? || '%'`).join(' OR ');
     const statement = jmdictDb.prepare(
       `
-        SELECT ${glossColumn} AS gloss
+        SELECT ${termColumns.join(', ')}, ${glossColumn} AS gloss
         FROM ${tableName}
-        WHERE (${exactWhere}) OR (${likeWhere})
-        LIMIT 5
+        WHERE ${likeWhere}
+        LIMIT 20
       `
     );
 
     for (const term of terms) {
-      // params: first set for exact match, second set for LIKE
-      const params = [...termColumns.map(() => term), ...termColumns.map(() => term)];
-      const rows = statement.all(...params) as Array<{ gloss?: string | null }>;
-      const glosses = [...new Set(rows.map((r) => (r.gloss ?? '').trim()).filter((v) => v.length > 0))];
+      const rows = statement.all(...termColumns.map(() => term)) as Array<Record<string, string | null | undefined> & { gloss?: string | null }>;
+      const glosses = [
+        ...new Set(
+          rows
+            .filter((row) => rowMatchesDictionaryTerm(row, term, termColumns))
+            .map((row) => (row.gloss ?? '').trim())
+            .filter((value) => value.length > 0)
+        )
+      ];
       if (glosses.length > 0) {
         result.set(term, glosses);
       }
@@ -918,21 +987,17 @@ async function handleWordDetail(term: string): Promise<WordDetailResult> {
       .filter((c): c is string => Boolean(c))
       .join(', ');
 
-    // Use both exact match and substring match (for columns with '|' separated values like "見る | 観る")
-    const exactWhere = termColumns.map((col) => `${col} = ?`).join(' OR ');
     const likeWhere = termColumns.map((col) => `${col} LIKE '%' || ? || '%'`).join(' OR ');
     const statement = jmdictDb.prepare(
       `
         SELECT ${selectCols}
         FROM ${tableName}
-        WHERE (${exactWhere}) OR (${likeWhere})
-        LIMIT 20
+        WHERE ${likeWhere}
+        LIMIT 50
       `
     );
 
-    // params: first set for exact match, second set for LIKE
-    const params = [...termColumns.map(() => normalized), ...termColumns.map(() => normalized)];
-    const rows = statement.all(...params) as Array<{
+    const rows = statement.all(...termColumns.map(() => normalized)) as Array<{
       kanji?: string | null;
       kana?: string | null;
       japanese?: string | null;
@@ -942,7 +1007,7 @@ async function handleWordDetail(term: string): Promise<WordDetailResult> {
 
     // Group by unique kanji+kana combination
     const entryMap = new Map<string, WordDetailEntry>();
-    for (const row of rows) {
+    for (const row of rows.filter((candidate) => rowMatchesDictionaryTerm(candidate, normalized, termColumns))) {
       const kanjiVal = row.kanji ?? row.japanese ?? '';
       const kanaVal = row.kana ?? '';
       const key = `${kanjiVal}|${kanaVal}`;
@@ -1203,6 +1268,7 @@ async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath
   rebuildProgress.finishedAt = 0;
 
   await new Promise<void>((resolve, reject) => {
+    const REBUILD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
     const isWindows = process.platform === 'win32';
     const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
     const args = isWindows
@@ -1220,6 +1286,25 @@ async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath
       },
       stdio: 'pipe'
     });
+
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      clearTimeout(timeout);
+      if (error) {
+        reject(error);
+        return;
+      }
+      resolve();
+    };
+
+    const timeout = setTimeout(() => {
+      child.kill();
+      finish(new Error('rebuild timeout'));
+    }, REBUILD_TIMEOUT_MS);
 
     child.stdout?.on('data', (chunk: Buffer) => {
       const text = chunk.toString();
@@ -1262,17 +1347,41 @@ async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath
     });
 
     child.on('error', (error) => {
-      reject(error);
+      finish(error);
     });
 
     child.on('exit', (code) => {
       if (code === 0) {
-        resolve();
+        finish();
         return;
       }
-      reject(new Error(`rebuild exited with code ${code}`));
+      finish(new Error(`rebuild exited with code ${code}`));
     });
   });
+}
+
+function launchLibraryRebuildTask(audioDir: string, lyricsDir: string, samePath: boolean): void {
+  void (async () => {
+    try {
+      await runRebuildWithPaths(audioDir, lyricsDir, samePath);
+      await initializeServices();
+      await startLibraryWatchers(audioDir, lyricsDir);
+
+      rebuildProgress.completed = true;
+      rebuildProgress.message = '重建完成';
+      rebuildProgress.finishedAt = Date.now();
+    } catch (error) {
+      console.error('Settings update/rebuild error:', error);
+      rebuildProgress.completed = true;
+      rebuildProgress.message = `重建失败：${error instanceof Error ? error.message : '未知错误'}`;
+      rebuildProgress.finishedAt = Date.now();
+    } finally {
+      rebuildInProgress = false;
+      if (autoIndexPending) {
+        scheduleAutoIndex('rebuild-finished');
+      }
+    }
+  })();
 }
 
 // 处理搜索请求
@@ -1382,7 +1491,7 @@ async function startServer() {
     }
 
     const settingsGetCtx: SettingsGetContext = {
-      getWorkspacePaths: () => getWorkspacePaths().then(({ audioDir, lyricsDir, samePath }) => ({ audioDir, lyricsDir, samePath })),
+      getWorkspacePaths: () => getWorkspacePaths().then(({ audioDir, lyricsDir, samePath, jmdictDbPath }) => ({ audioDir, lyricsDir, samePath, jmdictDbPath })),
       getStatusSnapshot: () => ({
         rebuildInProgress,
         rebuildProgress,
@@ -1397,6 +1506,17 @@ async function startServer() {
         lastIndexSummary
       })
     };
+
+    const settingsRebuildStatusCtx: SettingsRebuildStatusContext = {
+      getStatusSnapshot: () => ({
+        rebuildInProgress,
+        rebuildProgress
+      })
+    };
+
+    if (await handleSettingsRebuildStatusRequest(req, res, settingsRebuildStatusCtx)) {
+      return;
+    }
 
     if (await handleSettingsGetRequest(req, res, settingsGetCtx)) {
       return;
@@ -1414,13 +1534,24 @@ async function startServer() {
         runtimeSamePath = samePath;
       },
       stopLibraryWatchers,
-      runRebuildWithPaths,
-      initializeServices,
-      startLibraryWatchers,
+      launchLibraryRebuildTask,
       scheduleAutoIndex
     };
 
     if (await handleSettingsLibraryRequest(req, res, settingsLibraryCtx)) {
+      return;
+    }
+
+    const settingsDictionaryCtx: SettingsDictionaryContext = {
+      getRebuildInProgress: () => rebuildInProgress,
+      getAutoIndexInProgress: () => autoIndexInProgress,
+      setRuntimeJmdictDbPath: (jmdictDbPath) => {
+        runtimeJmdictDbPath = jmdictDbPath;
+      },
+      initializeServices
+    };
+
+    if (await handleSettingsDictionaryRequest(req, res, settingsDictionaryCtx)) {
       return;
     }
 
@@ -1445,6 +1576,10 @@ async function startServer() {
     }
 
     if (await handleSongMetadataRequest(req, res, handleSongMetadata)) {
+      return;
+    }
+
+    if (await handleSongStatsRequest(req, res, handleResolveAudioPath)) {
       return;
     }
 

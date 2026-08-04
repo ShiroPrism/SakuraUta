@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import type { JpNlpAnalyzer, Token } from "./index.js";
@@ -68,6 +69,7 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
   private readonly pending: Map<number, PendingRequest> = new Map();
   private workerReady: Promise<void> | null = null;
   private useWorker = true;
+  private shuttingDown = false;
 
   constructor(options?: { workerPath?: string; lruCapacity?: number }) {
     this.fallback = new SudachiJpNlpAnalyzer();
@@ -78,15 +80,23 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
     } else {
       // Resolve worker relative to this module.
       // When compiled (dist/worker-analyzer.js), use ./worker.js.
-      // When running under tsx (src/worker-analyzer.ts), use ./worker.ts
-      //   with the tsx loader in execArgv so the worker can interpret TS.
+      // When running under tsx (src/worker-analyzer.ts), worker_threads 无法加载
+      // TS worker（Node 原生 type-stripping 不做 .js→.ts 映射，tsx loader 也
+      // 注入不进 worker 线程，见 ADR-0007），因此优先使用编译产物
+      // ../dist/worker.js（plain node 直跑）；仅当 dist 不存在时才尝试 tsx 路径。
       const moduleUrl = new URL(import.meta.url);
       const isTypeScript = moduleUrl.pathname.endsWith(".ts");
-      const workerFile = isTypeScript ? "./worker.ts" : "./worker.js";
-      this.workerUrl = new URL(workerFile, import.meta.url);
       if (isTypeScript) {
-        // Register the tsx loader in the worker thread.
-        this.workerExecArgv = ["--import", "tsx"];
+        const compiledWorker = new URL("../dist/worker.js", import.meta.url);
+        if (existsSync(fileURLToPath(compiledWorker))) {
+          this.workerUrl = compiledWorker;
+        } else {
+          this.workerUrl = new URL("./worker.ts", import.meta.url);
+          // Register the tsx loader in the worker thread (best effort).
+          this.workerExecArgv = ["--import", "tsx"];
+        }
+      } else {
+        this.workerUrl = new URL("./worker.js", import.meta.url);
       }
     }
   }
@@ -98,6 +108,11 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
    */
   async warmup(): Promise<void> {
     await this.ensureWorker();
+    if (!this.useWorker) {
+      // 降级后 warmup 不能是 no-op：预加载进程内 WASM，
+      // 避免 7 秒冷启动落在 rebuild 中途（ADR-0007）。
+      await this.fallback.warmup();
+    }
   }
 
   private async ensureWorker(): Promise<void> {
@@ -115,7 +130,7 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
         this.worker.on("message", (res: WorkerResponse) => this.handleResponse(res));
         this.worker.on("error", (err: Error) => this.handleWorkerError(err));
         this.worker.on("exit", (code: number) => {
-          if (code !== 0) {
+          if (code !== 0 && !this.shuttingDown) {
             this.degradeToFallback(`worker exited with code ${code}`);
           }
         });
@@ -275,22 +290,20 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
     return this.fallback.analyze(text);
   }
 
+  /**
+   * 降级路径：进程内批量分词（ADR-0007 的 \n 拼接批量同样生效）。
+   * 单次批量调用约 0.5-1.5s 的同步阻塞，换取 300x 吞吐，
+   * 不再逐行 200-400ms 地同步分词。
+   */
   private async fallbackBatchYielding(texts: string[]): Promise<Token[][]> {
-    const out: Token[][] = [];
-    for (let i = 0; i < texts.length; i += 1) {
-      out.push(await this.fallback.analyze(texts[i]));
-      // Yield every 8 lines so progress callbacks and IPC can interleave.
-      if ((i + 1) % 8 === 0) {
-        await new Promise<void>((resolve) => setImmediate(resolve));
-      }
-    }
-    return out;
+    return this.fallback.analyzeBatch(texts);
   }
 
   /**
    * Terminate the worker. Safe to call multiple times. Call on app shutdown.
    */
   async terminate(): Promise<void> {
+    this.shuttingDown = true;
     if (this.worker) {
       await this.worker.terminate().catch(() => {
         // ignore

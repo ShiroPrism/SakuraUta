@@ -5,7 +5,7 @@
 ## 目标与边界
 
 - 此目录是 Electron + Vue 桌面壳，不承载可复用核心业务逻辑。
-- Renderer 不得直接访问 Node 能力；必须经 `preload.cts` 或 IPC 暴露。
+- Renderer 不得直接访问 Node 能力；必须经 `preload.ts` 或 IPC 暴露。
 - 搜索、索引、歌词解析等核心逻辑应继续放在 `packages/*` 或桌面端服务层，不写进 UI 组件。
 - NLP 能力（分词、注音、罗马音）通过 `@okashi/jp-nlp` 提供，桌面端不直接依赖 kuromoji、kuroshiro 等 NLP 库。
 - `wanakana` 仅在 renderer（Vue 前端）的 IME 输入场景直接引用；main-dev.ts 的假名/罗马字转换统一走 `@okashi/jp-nlp`。
@@ -13,16 +13,17 @@
 
 ## 关键文件
 
+- `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`）
 - `src/main.ts`：Electron Main 与窗口/IPC
 - `src/main-dev.ts`：本地 backend HTTP API
-- `src/preload.cts`：`window.okashi` 桥接（编译为 `preload.cjs`）
+- `src/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
 - `src/renderer/App.vue`：主界面与播放器联动
 - `src/renderer/env.d.ts`：Renderer 侧 API 类型
 
 ## 本地约定
 
 - 保持 `window.okashi`、HTTP API、Renderer 类型声明同步演进。
-- 若新增或修改桌面端接口，至少同步更新：`src/main-dev.ts`、`src/main.ts` 或 `src/preload.cts`、`src/renderer/env.d.ts`。
+- 若新增或修改桌面端接口，至少同步更新：`src/main-dev.ts`、`src/main.ts` 或 `src/preload.ts`、`src/renderer/env.d.ts`。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
 - SQLite 访问保持使用 `better-sqlite3`，不要回退到 `node:sqlite`。
 - 不使用emoji图标，始终使用 Lucide 库的icon图标

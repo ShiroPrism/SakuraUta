@@ -20,7 +20,7 @@
     "@okashi/core": "workspace:*",
     "@okashi/jp-nlp": "workspace:*",
     "@okashi/lyric-parser": "workspace:*",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^13.0.2",
     "music-metadata": "^11.12.1"
   }
 }

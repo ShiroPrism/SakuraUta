@@ -70,11 +70,14 @@ test("dictionary and te-form produce aligned candidate unions for ichidan", () =
   assert.ok(a.has("重ねられる") && b.has("重ねられる"));
 });
 
-test("fallback analyzer extracts single kanji nouns from mixed sentence", async () => {
+test("fallback analyzer keeps whole chunks without substring expansion", async () => {
+  // 0.4.0 起 tokenizeFallback 只保留整 chunk（不做子串展开），
+  // 避免 JMDict LIKE 误命中单字/子串，前端可凭 pos="unknown" 识别兜底数据。
   const analyzer = new SimpleJpNlpAnalyzer();
   const tokens = await analyzer.analyze("幼い心を明日に運ぶのさ");
   const surfaces = new Set(tokens.map((token) => token.surface));
 
-  assert.ok(surfaces.has("心"));
   assert.ok(surfaces.has("幼い心を明日に運ぶのさ"));
+  assert.ok(!surfaces.has("心"));
+  assert.equal(tokens.length, 1);
 });

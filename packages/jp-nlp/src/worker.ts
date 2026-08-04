@@ -1,6 +1,7 @@
 import { parentPort, type MessagePort } from "node:worker_threads";
 import {
   mapSudachiMorpheme,
+  tokenizeTextsBatched,
   TOKENIZE_MODE_C,
   type SudachiModule,
   type SudachiMorpheme,
@@ -81,7 +82,14 @@ async function handleRequest(req: WorkerRequest): Promise<WorkerResponse> {
       if (!mod) {
         return { id: req.id, ok: true, batches: req.texts.map((t) => tokenizeFallback(t)) };
       }
-      const batches = req.texts.map((text) => tokenizeText(mod, text));
+      const batched = tokenizeTextsBatched(mod, req.texts);
+      const batches = batched.map((tokens, index) => {
+        if (tokens) {
+          return tokens;
+        }
+        const cleaned = req.texts[index].trim();
+        return cleaned ? tokenizeText(mod, cleaned) : [];
+      });
       return { id: req.id, ok: true, batches };
     }
     default: {

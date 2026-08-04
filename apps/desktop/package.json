@@ -3,37 +3,32 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "main": "dist/main.js",
+  "main": "./out/main/main.js",
   "scripts": {
-    "dev": "node ../../scripts/ensure-electron.mjs && pnpm run rebuild:electron && concurrently -k \"pnpm run dev:vite\" \"pnpm run dev:electron\"",
-    "dev:electron": "pnpm run build:ts && pnpm exec wait-on http://localhost:5173 && pnpm exec electron . --dev",
-    "dev:server": "pnpm run build:ts && node dist/main-dev.js",
+    "dev": "node ../../scripts/ensure-electron.mjs && pnpm --filter @okashi/jp-nlp build && electron-vite dev",
+    "dev:server": "pnpm --filter @okashi/jp-nlp build && tsx src/main-dev.ts",
     "dev:browser": "vite --config vite.config.ts --port 5173 --open",
     "dev:vite": "vite --config vite.config.ts --port 5173",
-    "build": "pnpm run build:ts && pnpm run build:vite",
-    "build:ts": "tsc",
-    "build:vite": "vite build --config vite.config.ts",
-    "package:win": "pnpm run build && node ./package-win.mjs",
-    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
-    "rebuild:node": "npm rebuild better-sqlite3"
+    "build": "pnpm run typecheck && electron-vite build",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "package:win": "pnpm run build && node ./package-win.mjs"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@types/fluent-ffmpeg": "^2.1.28",
     "@vitejs/plugin-vue": "^5.0.4",
-    "concurrently": "^8.2.2",
     "electron": "^42.4.0",
     "electron-builder": "^26.0.0",
+    "electron-vite": "^5.0.0",
     "tailwindcss": "^4.0.0",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",
-    "vite": "^5.0.11",
-    "wait-on": "^7.2.0"
+    "vite": "^5.0.11"
   },
   "dependencies": {
     "@okashi/jp-nlp": "workspace:*",
     "@okashi/search": "workspace:*",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^13.0.2",
     "fluent-ffmpeg": "^2.1.3",
     "lucide-vue-next": "^1.0.0",
     "music-metadata": "^11.12.1",
@@ -48,7 +43,7 @@
       "output": "release"
     },
     "files": [
-      "dist/**/*",
+      "out/**/*",
       "package.json"
     ],
     "npmRebuild": false,

@@ -67,6 +67,104 @@ export function mapSudachiMorpheme(morpheme: SudachiMorpheme): Token {
 }
 
 /**
+ * sudachi-wasm 每次 tokenize 调用有 ~200-400ms 固定开销（与文本长度几乎无关，
+ * 见 ADR-0007）。批量分词把多行歌词用 \n 拼成一次调用摊薄开销：
+ * \n 在分词结果中稳定作为独立 token 出现，可据此拆回逐行结果。
+ */
+export const BATCH_LINE_LIMIT = 1000;
+
+function mapLineMorphemes(morphemes: SudachiMorpheme[], lineCount: number): Token[][] | null {
+  const lineTokens: Token[][] = Array.from({ length: lineCount }, () => []);
+  let cursor = 0;
+
+  for (const morpheme of morphemes) {
+    const surface = morpheme.surface || "";
+    if (surface.includes("\n")) {
+      // \n 应独立成 token；若与其他字符合并（跨行 token），放弃批量拆分。
+      const parts = surface.split("\n");
+      if (parts.some((part, partIndex) => part.length > 0 && partIndex < parts.length - 1)) {
+        return null;
+      }
+      if (parts[parts.length - 1].length > 0) {
+        return null;
+      }
+      cursor += parts.length - 1;
+      if (cursor >= lineCount) {
+        return null;
+      }
+      continue;
+    }
+
+    lineTokens[cursor].push(mapSudachiMorpheme(morpheme));
+  }
+
+  if (cursor !== lineCount - 1) {
+    return null;
+  }
+  return lineTokens;
+}
+
+/**
+ * 批量分词：把 texts 按 BATCH_LINE_LIMIT 分块，每块用 \n 拼接后单次调用
+ * tokenize，再拆回逐行 token。校验每行 surface 拼接是否等于原文；
+ * 校验失败的行返回 null 占位，由调用方回退单行分词。
+ */
+export function tokenizeTextsBatched(mod: SudachiModule, texts: string[]): Array<Token[] | null> {
+  const results: Array<Token[] | null> = new Array(texts.length).fill(null);
+  const chunks: Array<{ indices: number[]; joined: string }> = [];
+  let indices: number[] = [];
+  let parts: string[] = [];
+
+  const flush = () => {
+    if (indices.length > 0) {
+      chunks.push({ indices, joined: parts.join("\n") });
+      indices = [];
+      parts = [];
+    }
+  };
+
+  for (let i = 0; i < texts.length; i += 1) {
+    const cleaned = texts[i].trim();
+    if (!cleaned) {
+      results[i] = [];
+      continue;
+    }
+    if (indices.length >= BATCH_LINE_LIMIT) {
+      flush();
+    }
+    indices.push(i);
+    parts.push(cleaned);
+  }
+  flush();
+
+  for (const chunk of chunks) {
+    let morphemes: SudachiMorpheme[] | null = null;
+    try {
+      morphemes = JSON.parse(mod.tokenize(chunk.joined, TOKENIZE_MODE_C)) as SudachiMorpheme[];
+    } catch {
+      morphemes = null;
+    }
+
+    const lineTokens = morphemes ? mapLineMorphemes(morphemes, chunk.indices.length) : null;
+    const originals = chunk.joined.split("\n");
+
+    for (let line = 0; line < chunk.indices.length; line += 1) {
+      const tokens = lineTokens?.[line];
+      if (!tokens || tokens.length === 0) {
+        continue; // 保持 null，调用方回退单行分词
+      }
+      const concatenated = tokens.map((token) => token.surface).join("");
+      if (concatenated !== (originals[line] ?? "")) {
+        continue; // 校验失败，调用方回退单行分词
+      }
+      results[chunk.indices[line]] = tokens;
+    }
+  }
+
+  return results;
+}
+
+/**
  * Sudachi-based Japanese NLP analyzer.
  *
  * Uses the `sudachi` npm package (WASM bindings to sudachi.rs).
@@ -94,6 +192,14 @@ export class SudachiJpNlpAnalyzer implements JpNlpAnalyzer {
       console.warn("Failed to initialize Sudachi tokenizer:", error);
       return null;
     }
+  }
+
+  /**
+   * 预加载 WASM 模块（含 164MB 内置词典解码与实例化）。
+   * 在重建/批量分词前调用，避免首次 analyze 时承担冷启动延迟。
+   */
+  async warmup(): Promise<void> {
+    await this.getModule();
   }
 
   async analyze(text: string): Promise<Token[]> {
@@ -129,23 +235,23 @@ export class SudachiJpNlpAnalyzer implements JpNlpAnalyzer {
       return texts.map((text) => tokenizeFallback(text));
     }
 
-    return texts.map((text) => {
-      const cleaned = text.trim();
+    const batched = tokenizeTextsBatched(mod, texts);
+    const results: Token[][] = new Array(texts.length);
+    for (let i = 0; i < texts.length; i += 1) {
+      const tokens = batched[i];
+      if (tokens) {
+        results[i] = tokens;
+        continue;
+      }
+      const cleaned = texts[i].trim();
       if (!cleaned) {
-        return [];
+        results[i] = [];
+        continue;
       }
-
-      try {
-        const resultJson = mod.tokenize(cleaned, TOKENIZE_MODE_C);
-        const morphemes = JSON.parse(resultJson) as SudachiMorpheme[];
-        const tokens = morphemes
-          .map((m) => mapSudachiMorpheme(m))
-          .filter((t) => t.surface.trim().length > 0);
-        return tokens.length > 0 ? tokens : tokenizeFallback(text);
-      } catch {
-        return tokenizeFallback(text);
-      }
-    });
+      // 校验失败/空 token 的行回退单行分词（罕见路径）
+      results[i] = await this.analyze(cleaned);
+    }
+    return results;
   }
 }
 

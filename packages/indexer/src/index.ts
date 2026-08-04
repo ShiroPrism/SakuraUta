@@ -1,9 +1,16 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
-import type { JpNlpAnalyzer } from "@okashi/jp-nlp";
-import { SudachiJpNlpAnalyzer } from "@okashi/jp-nlp";
+import type { JpNlpAnalyzer, Token } from "@okashi/jp-nlp";
+import { SudachiJpNlpAnalyzer, tokenizeFallback } from "@okashi/jp-nlp";
 import { parseLrcWithStats } from "@okashi/lyric-parser";
+
+/**
+ * 行文本 → 缓存 key：trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
+ */
+function lineTokenKey(text: string): string {
+  return text.trim().normalize("NFC");
+}
 
 export interface IndexRecord {
   songId: string;
@@ -134,6 +141,10 @@ export interface Indexer {
     concurrency?: number;
     chunkSize?: number;
   }): Promise<{ filled: number; failed: number; total: number }>;
+  enrichTokens(options?: {
+    onProgress?: (processed: number, total: number, currentKey?: string) => void;
+    chunkSize?: number;
+  }): Promise<{ enriched: number; failed: number; total: number }>;
 }
 
 export interface SqliteIndexerOptions {
@@ -230,9 +241,7 @@ export class SqliteIndexer implements Indexer {
 
       for (let i = 0; i < songs.length; i += this.commitEverySongs) {
         const batch = songs.slice(i, i + this.commitEverySongs);
-        const preparedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) =>
-          this.prepareSongIndexData(song)
-        );
+        const preparedBatch = await this.prepareBatchForCommit(db, batch);
 
         db.exec("BEGIN TRANSACTION;");
         try {
@@ -357,9 +366,7 @@ export class SqliteIndexer implements Indexer {
 
       for (let i = 0; i < changedSongs.length; i += this.commitEverySongs) {
         const batch = changedSongs.slice(i, i + this.commitEverySongs);
-        const preparedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) =>
-          this.prepareSongIndexData(song)
-        );
+        const preparedBatch = await this.prepareBatchForCommit(db, batch);
 
         db.exec("BEGIN TRANSACTION;");
         try {
@@ -442,26 +449,27 @@ export class SqliteIndexer implements Indexer {
     });
   }
 
-  private async prepareSongIndexData(song: SongState): Promise<
+  /**
+   * 仅解析 LRC（不触发分词）。分词在 prepareBatchForCommit 中跨歌曲批量进行，
+   * 以摊薄 sudachi-wasm 每次调用的固定开销（ADR-0007）。
+   */
+  private async parseSongForIndex(song: SongState): Promise<
     | {
         ok: true;
         song: SongState;
-        records: IndexRecord[];
+        lines: Array<{ time: number; rawText: string }>;
         invalidLineCount: number;
-        duplicateTimestampLineCount: number;
       }
     | { ok: false; song: SongState; errorMessage: string }
   > {
     try {
       const content = await readFile(song.lrcPath, "utf8");
       const parsed = parseLrcWithStats(content, song.songId);
-      const { records, duplicateTimestampLineCount } = await this.buildRecords(song.songId, parsed.lines);
       return {
         ok: true,
         song,
-        records,
-        invalidLineCount: parsed.invalidLineCount,
-        duplicateTimestampLineCount
+        lines: parsed.lines,
+        invalidLineCount: parsed.invalidLineCount
       };
     } catch (error) {
       return {
@@ -472,15 +480,97 @@ export class SqliteIndexer implements Indexer {
     }
   }
 
-  private async buildRecords(
-    songId: string,
-    lines: Array<{ time: number; rawText: string }>
-  ): Promise<{ records: IndexRecord[]; duplicateTimestampLineCount: number }> {
-    const texts = lines.map((line) => line.rawText);
-    const tokenBatches = this.analyzer.analyzeBatch
-      ? await this.analyzer.analyzeBatch(texts)
-      : await Promise.all(texts.map((text) => this.analyzer.analyze(text)));
+  private async prepareBatchForCommit(
+    db: Database.Database,
+    batch: SongState[]
+  ): Promise<
+    Array<
+      | {
+          ok: true;
+          song: SongState;
+          records: IndexRecord[];
+          invalidLineCount: number;
+          duplicateTimestampLineCount: number;
+        }
+      | { ok: false; song: SongState; errorMessage: string }
+    >
+  > {
+    const parsedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) =>
+      this.parseSongForIndex(song)
+    );
 
+    const okParsed = parsedBatch.filter((parsed) => parsed.ok);
+    const allKeys = [
+      ...new Set(
+        okParsed
+          .flatMap((parsed) => parsed.lines.map((line) => lineTokenKey(line.rawText)))
+          .filter((key) => key.length > 0)
+      )
+    ];
+    // 两阶段入库（ADR-0007）：入库期零 WASM。
+    // 缓存命中的行直接复用持久缓存里的 sudachi token；
+    // 未命中的行先写兜底 token（整 chunk，pos=unknown），
+    // 由后台 enrichTokens 补写真实 token 并回填缓存。
+    const cache = this.readLineTokenCache(db, allKeys);
+
+    return parsedBatch.map((parsed) => {
+      if (!parsed.ok) {
+        return parsed;
+      }
+      const tokensPerLine = parsed.lines.map((line) => {
+        const key = lineTokenKey(line.rawText);
+        if (!key) {
+          return [] as Token[];
+        }
+        return cache.get(key) ?? tokenizeFallback(line.rawText);
+      });
+      const { records, duplicateTimestampLineCount } = this.buildRecordsFromTokens(
+        parsed.song.songId,
+        parsed.lines,
+        tokensPerLine
+      );
+      return {
+        ok: true as const,
+        song: parsed.song,
+        records,
+        invalidLineCount: parsed.invalidLineCount,
+        duplicateTimestampLineCount
+      };
+    });
+  }
+
+  /**
+   * 按 key 批量读取持久 token 缓存。JSON 损坏的条目视为未命中。
+   */
+  private readLineTokenCache(db: Database.Database, keys: string[]): Map<string, Token[]> {
+    const result = new Map<string, Token[]>();
+    if (keys.length === 0) {
+      return result;
+    }
+
+    const stmt = db.prepare("SELECT text_key, tokens_json FROM line_token_cache WHERE text_key = ?");
+    for (const key of keys) {
+      const row = stmt.get(key) as { text_key: string; tokens_json: string } | undefined;
+      if (!row) {
+        continue;
+      }
+      try {
+        const tokens = JSON.parse(row.tokens_json) as Token[];
+        if (Array.isArray(tokens)) {
+          result.set(key, tokens);
+        }
+      } catch {
+        // 损坏条目视为未命中，enrichTokens 会重写
+      }
+    }
+    return result;
+  }
+
+  private buildRecordsFromTokens(
+    songId: string,
+    lines: Array<{ time: number; rawText: string }>,
+    tokenBatches: Token[][]
+  ): { records: IndexRecord[]; duplicateTimestampLineCount: number } {
     let duplicateTimestampLineCount = 0;
     const searchableTimestamps = new Set<string>();
     const records: IndexRecord[] = [];
@@ -714,6 +804,115 @@ export class SqliteIndexer implements Indexer {
     }
   }
 
+  /**
+   * 两阶段入库的第二阶段（ADR-0007）：后台把兜底 token 替换为 sudachi 真实
+   * token。只对 line_token_cache 未命中的行文本分词（worker 批量），结果写穿
+   * 缓存并更新所有匹配歌词行的 lyric_tokens。可安全重复调用——只处理未缓存文本。
+   */
+  async enrichTokens(options?: {
+    onProgress?: (processed: number, total: number, currentKey?: string) => void;
+    chunkSize?: number;
+  }): Promise<{ enriched: number; failed: number; total: number }> {
+    const chunkSize = Math.max(1, options?.chunkSize ?? 250);
+
+    const db = new Database(this.dbPath);
+    try {
+      this.ensureSchema(db);
+      this.applyPerformancePragmas(db);
+
+      const rows = db.prepare("SELECT DISTINCT original_text FROM song_lyrics").all() as Array<{
+        original_text: string;
+      }>;
+
+      const keyToOriginals = new Map<string, string[]>();
+      for (const row of rows) {
+        const key = lineTokenKey(row.original_text);
+        if (!key) {
+          continue;
+        }
+        const originals = keyToOriginals.get(key) ?? [];
+        originals.push(row.original_text);
+        keyToOriginals.set(key, originals);
+      }
+
+      const cachedKeys = this.readLineTokenCache(db, [...keyToOriginals.keys()]);
+      const misses = [...keyToOriginals.keys()].filter((key) => !cachedKeys.has(key));
+      const total = misses.length;
+      let enriched = 0;
+      let failed = 0;
+
+      const insertCache = db.prepare(
+        `INSERT INTO line_token_cache (text_key, tokens_json, updated_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(text_key) DO UPDATE SET
+           tokens_json = excluded.tokens_json,
+           updated_at = excluded.updated_at`
+      );
+      const deleteOldTokens = db.prepare(
+        `DELETE FROM lyric_tokens
+         WHERE lyric_id IN (SELECT id FROM song_lyrics WHERE original_text = ?)`
+      );
+      const selectLyricIds = db.prepare("SELECT id FROM song_lyrics WHERE original_text = ?");
+      const insertToken = db.prepare(
+        `INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      );
+
+      for (let i = 0; i < misses.length; i += chunkSize) {
+        const chunkKeys = misses.slice(i, i + chunkSize);
+        const tokenBatches = this.analyzer.analyzeBatch
+          ? await this.analyzer.analyzeBatch(chunkKeys)
+          : await Promise.all(chunkKeys.map((key) => this.analyzer.analyze(key)));
+
+        db.exec("BEGIN TRANSACTION;");
+        try {
+          for (let j = 0; j < chunkKeys.length; j += 1) {
+            const key = chunkKeys[j];
+            try {
+              const analyzed = (tokenBatches[j] ?? []).filter(
+                (token) => token.surface.trim().length > 0
+              );
+              const tokens = analyzed.length > 0 ? analyzed : tokenizeFallback(key);
+              insertCache.run(key, JSON.stringify(tokens), Date.now());
+
+              for (const original of keyToOriginals.get(key) ?? []) {
+                deleteOldTokens.run(original);
+                const lyricRows = selectLyricIds.all(original) as Array<{ id: number }>;
+                for (const lyricRow of lyricRows) {
+                  tokens.forEach((token, tokenIndex) => {
+                    insertToken.run(
+                      lyricRow.id,
+                      tokenIndex,
+                      token.surface,
+                      token.reading ?? null,
+                      token.base,
+                      token.pos ?? null
+                    );
+                  });
+                }
+              }
+              enriched += 1;
+            } catch {
+              failed += 1;
+            }
+            options?.onProgress?.(enriched + failed, total, key);
+          }
+          db.exec("COMMIT;");
+        } catch (error) {
+          db.exec("ROLLBACK;");
+          throw error;
+        }
+
+        // Yield to the event loop so progress callbacks and IPC can interleave.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+
+      return { enriched, failed, total };
+    } finally {
+      db.close();
+    }
+  }
+
   private applyPerformancePragmas(db: Database.Database): void {
     db.exec("PRAGMA journal_mode = WAL;");
     db.exec("PRAGMA synchronous = NORMAL;");
@@ -764,6 +963,14 @@ export class SqliteIndexer implements Indexer {
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_lyric_tokens_lyric_id
       ON lyric_tokens(lyric_id);
+    `);
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS line_token_cache (
+        text_key TEXT PRIMARY KEY,
+        tokens_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      );
     `);
 
     db.exec(`
@@ -818,5 +1025,9 @@ export class StubIndexer implements Indexer {
 
   async backfillDurations(): Promise<{ filled: number; failed: number; total: number }> {
     return { filled: 0, failed: 0, total: 0 };
+  }
+
+  async enrichTokens(): Promise<{ enriched: number; failed: number; total: number }> {
+    return { enriched: 0, failed: 0, total: 0 };
   }
 }

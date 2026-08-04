@@ -55,6 +55,7 @@ function printUsage(): void {
   console.log("  okashi index");
   console.log("  okashi rebuild");
   console.log("  okashi backfill-durations");
+  console.log("  okashi enrich-tokens");
   console.log("Environment:");
   console.log("  OKASHI_AUDIO_DIR=<absolute path>");
   console.log("  OKASHI_LYRICS_DIR=<absolute path>");
@@ -136,20 +137,15 @@ async function handleSearch(word: string): Promise<void> {
 }
 
 async function handleRebuild(): Promise<void> {
-  const analyzer = new WorkerSudachiAnalyzer();
+  // 两阶段入库（ADR-0007）：rebuild 不再加载 sudachi WASM，
+  // 真实 token 由后台 enrich-tokens 补充。
   const { dbPath, audioDir, lyricsDir, samePath } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
-
-  // 预热 sudachi WASM（在 worker 内加载，避免 rebuild 过程中 6 秒静默）
-  console.log("加载分词引擎 (sudachi WASM, worker)...");
-  await analyzer.warmup();
-  console.log("分词引擎就绪");
 
   const indexer = new SqliteIndexer({
     dbPath,
     audioDir,
     lyricsDir,
-    analyzer,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100"),
     onRebuildProgress: (progress) => {
@@ -157,21 +153,36 @@ async function handleRebuild(): Promise<void> {
     }
   });
 
-  try {
-    await indexer.rebuild();
-    console.log(`Path mode: ${samePath ? "same-path" : "split-path"}`);
-    console.log(`Rebuild complete: ${dbPath}`);
-  } finally {
-    await analyzer.terminate();
-  }
+  await indexer.rebuild();
+  console.log(`Path mode: ${samePath ? "same-path" : "split-path"}`);
+  console.log(`Rebuild complete: ${dbPath}`);
 }
 
 async function handleIndex(): Promise<void> {
+  // 两阶段入库（ADR-0007）：index 不再加载 sudachi WASM。
+  const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
+  await mkdir(path.dirname(dbPath), { recursive: true });
+
+  const indexer = new SqliteIndexer({
+    dbPath,
+    audioDir,
+    lyricsDir,
+    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
+  });
+
+  const summary = await indexer.index();
+  console.log(`[okashi-index-summary] ${JSON.stringify(summary)}`);
+  console.log(
+    `Index complete: scanned=${summary.scannedSongs}, indexed=${summary.indexedSongs}, skipped=${summary.skippedSongs}, removed=${summary.removedSongs}, failed=${summary.failedSongs}`
+  );
+}
+
+async function handleEnrichTokens(): Promise<void> {
   const analyzer = new WorkerSudachiAnalyzer();
   const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
-  // 预热 sudachi WASM
   console.log("加载分词引擎 (sudachi WASM, worker)...");
   await analyzer.warmup();
   console.log("分词引擎就绪");
@@ -186,10 +197,15 @@ async function handleIndex(): Promise<void> {
   });
 
   try {
-    const summary = await indexer.index();
-    console.log(`[okashi-index-summary] ${JSON.stringify(summary)}`);
+    const result = await indexer.enrichTokens({
+      chunkSize: Number(process.env.OKASHI_ENRICH_CHUNK_SIZE || "250"),
+      onProgress: (processed, total, currentKey) => {
+        console.log(`[okashi-enrich-progress] ${JSON.stringify({ processed, total, currentKey })}`);
+      }
+    });
+
     console.log(
-      `Index complete: scanned=${summary.scannedSongs}, indexed=${summary.indexedSongs}, skipped=${summary.skippedSongs}, removed=${summary.removedSongs}, failed=${summary.failedSongs}`
+      `Enrich complete: enriched=${result.enriched}, failed=${result.failed}, total=${result.total}`
     );
   } finally {
     await analyzer.terminate();
@@ -222,7 +238,12 @@ async function handleBackfillDurations(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const [command, ...rest] = process.argv.slice(2);
+  const argv = process.argv.slice(2);
+  // 兼容 `pnpm dev:cli -- <cmd>`：pnpm 会把 "--" 原样透传进来
+  if (argv[0] === "--") {
+    argv.shift();
+  }
+  const [command, ...rest] = argv;
 
   if (!command) {
     printUsage();
@@ -253,6 +274,11 @@ async function main(): Promise<void> {
 
   if (command === "backfill-durations") {
     await handleBackfillDurations();
+    return;
+  }
+
+  if (command === "enrich-tokens") {
+    await handleEnrichTokens();
     return;
   }
 

@@ -1,23 +1,9 @@
 import { defineConfig } from 'vite';
-import vue from '@vitejs/plugin-vue';
-import tailwindcss from '@tailwindcss/vite';
-import path from 'node:path';
+import electronViteConfig from './electron.vite.config';
 
-export default defineConfig({
-  root: path.resolve(__dirname, 'src/renderer'),
-  plugins: [vue(), tailwindcss()],
-  resolve: {
-    alias: {
-      '@': path.resolve(__dirname, './src')
-    }
-  },
-  server: {
-    port: 5173,
-    middlewareMode: false
-  },
-  build: {
-    outDir: path.resolve(__dirname, 'dist/renderer'),
-    emptyOutDir: true,
-    target: 'esnext'
-  }
-});
+/**
+ * 纯浏览器联调模式（dev:browser / dev:desktop:browser）专用入口。
+ * renderer 配置的唯一事实来源是 electron.vite.config.ts，本文件仅做复用，
+ * 避免两份配置漂移。
+ */
+export default defineConfig(electronViteConfig.renderer);

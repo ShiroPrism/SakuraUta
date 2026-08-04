@@ -1,25 +1,37 @@
 # P3 — Electron 桌面端（当前实现）
 
-这是 `okashi` 的桌面应用子项目，基于 Electron + Vue + Vite。
+这是 `okashi` 的桌面应用子项目，基于 Electron + Vue + electron-vite。
 
 ## 架构
 
 ```text
-Electron Main (main.ts)
-  ├─ 启动 backend 子进程 (main-dev.ts, :3001)
-  └─ IPC 暴露给 Renderer (preload.ts)
+Electron Main (src/main.ts)
+  ├─ 启动 backend 子进程 (src/main-dev.ts, :3001，ELECTRON_RUN_AS_NODE)
+  └─ IPC 暴露给 Renderer (src/preload.ts → window.okashi)
 
-Renderer (Vue + Vite)
+Renderer (Vue + Vite，dev server :5173)
   └─ 通过 window.okashi 与 backend API 获取搜索/播放数据
 ```
 
+构建由 `electron.vite.config.ts` 统一编排（ADR-0006），产物输出到 `out/`：
+
+- `out/main/main.js` + `out/main/main-dev.js`（主进程与 backend）
+- `out/preload/preload.cjs`（沙箱 preload，必须 CJS）
+- `out/renderer/`（Vue 前端）
+
+原生模块 `better-sqlite3` 13.x 内置 N-API prebuilt 二进制（`prebuilds/`），
+Node 与 Electron ABI 通用，**无需 electron-rebuild**（ADR-0005）。
+
 ## 关键文件
 
+- `electron.vite.config.ts`：main/preload/renderer 构建编排
 - `src/main.ts`：Electron 主进程与 IPC
 - `src/main-dev.ts`：本地 HTTP API（搜索/音频/歌词时间轴）
 - `src/preload.ts`：`window.okashi` 桥接
 - `src/renderer/App.vue`：主界面与播放器联动逻辑
 - `src/renderer/env.d.ts`：Renderer API 类型声明
+
+`vite.config.ts` 仅复用 `electron.vite.config.ts` 的 renderer 段，供纯浏览器联调使用。
 
 ## 运行方式
 

@@ -72,7 +72,7 @@ pnpm dev:desktop:browser
 pnpm dev:desktop
 ```
 
-> 两个命令均会在启动前自动重编译 `better-sqlite3` 原生模块到对应 Node ABI，无需手动干预。
+> better-sqlite3 13.x 内置 N-API prebuilt 二进制，Node 与 Electron 通用，启动前无需任何原生模块重编译。
 
 ### 遇到端口冲突时
 
@@ -128,7 +128,7 @@ pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json \
 - 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state`，旧版数据库不兼容。
 - 搜索结果按歌曲分组，每首歌包含 `hits[]` 行，默认不截断结果数量。
 - 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径或 schema 变更时需要。
-- `better-sqlite3` 是原生模块，在 Electron 模式与浏览器模式间切换时需要针对不同 Node ABI 重编译，脚本已自动处理。
+- `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Electron 模式与浏览器模式共用同一份产物，无需按 ABI 重编译。
 
 ## 文档索引
 

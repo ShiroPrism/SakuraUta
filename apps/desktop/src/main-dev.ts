@@ -920,6 +920,9 @@ async function triggerAutoIndexNow(): Promise<void> {
     watcherError = '';
     // Fire-and-forget: backfill durations for newly indexed songs in the background.
     void triggerBackfillDurations(audioDir, lyricsDir, samePath);
+    // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
+    // with real sudachi tokens in the background (ADR-0007).
+    void triggerEnrichTokens(audioDir, lyricsDir, samePath);
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -976,6 +979,51 @@ async function triggerBackfillDurations(audioDir: string, lyricsDir: string, sam
   });
   child.on('exit', (code: number | null) => {
     console.log(`[backfill] subprocess exited with code ${code}`);
+  });
+}
+
+/**
+ * Fire-and-forget: spawn the CLI `enrich-tokens` subprocess to replace
+ * fallback tokens with real sudachi tokens in the background (two-phase
+ * ingestion, ADR-0007). Runs entirely off the HTTP event loop.
+ */
+async function triggerEnrichTokens(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
+  const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  const isWindows = process.platform === 'win32';
+  const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
+  const args = isWindows
+    ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start enrich-tokens']
+    : ['--filter', '@okashi/cli', 'start', 'enrich-tokens'];
+
+  const child = spawn(command, args, {
+    cwd: workspaceRoot,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      OKASHI_LIBRARY_DIR: audioDir,
+      OKASHI_AUDIO_DIR: audioDir,
+      OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir
+    },
+    stdio: 'pipe'
+  });
+
+  child.stdout?.on('data', (chunk: Buffer) => {
+    const text = chunk.toString();
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed) {
+        console.log(`[enrich] ${trimmed}`);
+      }
+    }
+  });
+  child.stderr?.on('data', (chunk: Buffer) => {
+    console.error(`[enrich] ${chunk.toString().trim()}`);
+  });
+  child.on('error', (err: Error) => {
+    console.error(`[enrich] subprocess error: ${err.message}`);
+  });
+  child.on('exit', (code: number | null) => {
+    console.log(`[enrich] subprocess exited with code ${code}`);
   });
 }
 
@@ -1143,6 +1191,8 @@ function launchLibraryRebuildTask(audioDir: string, lyricsDir: string, samePath:
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
       rebuildProgress.finishedAt = Date.now();
+      // Fire-and-forget: phase-2 enrichment after rebuild (ADR-0007).
+      void triggerEnrichTokens(audioDir, lyricsDir, samePath);
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
       rebuildProgress.completed = true;

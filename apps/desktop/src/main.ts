@@ -9,17 +9,31 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
+// 开发态启用 CDP 远程调试端口，供 chrome-devtools MCP 连接
+if (!app.isPackaged) {
+  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+}
+
 let mainWindow: BrowserWindow | null = null;
 let backendProcess: ChildProcess | null = null;
 let backendReady = false;
 let dbPath = '';
 
 function getAppRoot(): string {
-  return app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../../..');
+  // 开发态 main.js 位于 apps/desktop/out/main/，向上 4 级到仓库根目录
+  return app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../../../..');
 }
 
 function getRendererEntryUrl(): string {
-  return pathToFileURL(path.join(__dirname, 'renderer', 'index.html')).toString();
+  return pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).toString();
+}
+
+/**
+ * electron-vite dev 会注入 ELECTRON_RENDERER_URL（指向 renderer dev server）。
+ * 打包/preview 环境下该变量不存在，走本地 index.html。
+ */
+function getDevRendererUrl(): string | undefined {
+  return process.env['ELECTRON_RENDERER_URL'];
 }
 
 function resolveDesktopDbPath(appRoot: string): string {
@@ -78,17 +92,16 @@ const createWindow = (): void => {
     minWidth: 900,
     minHeight: 700,
     webPreferences: {
-      preload: path.join(__dirname, 'preload.cjs'),
+      preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true
     }
   });
 
-  const isDev = process.argv.includes('--dev');
-  
-  const startUrl = isDev
-    ? 'http://localhost:5173'
-    : getRendererEntryUrl();
+  const devRendererUrl = getDevRendererUrl();
+  const isDev = Boolean(devRendererUrl);
+
+  const startUrl = devRendererUrl ?? getRendererEntryUrl();
 
   mainWindow.loadURL(startUrl);
 
@@ -155,7 +168,7 @@ ipcMain.handle('resolve-audio-path', async (_event, songId: string) => {
 });
 
 ipcMain.handle('get-app-info', () => {
-  const isDev = process.argv.includes('--dev');
+  const isDev = Boolean(getDevRendererUrl());
   return {
     version: app.getVersion(),
     isDev

@@ -361,7 +361,8 @@ export interface SongFileStats {
 export async function handleSongStatsRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  resolveAudioPath: (songId: string) => Promise<string | null>
+  resolveAudioPath: (songId: string) => Promise<string | null>,
+  dbPath?: string
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/song-stats')) {
     return false;
@@ -385,13 +386,37 @@ export async function handleSongStatsRequest(
     }
 
     const fileStat = await stat(audioPath);
+
+    // Fast path: read cached duration from DB (see ADR-004).
     let duration = 0;
-    try {
-      const { parseFile } = await import('music-metadata');
-      const metadata = await parseFile(audioPath, { duration: true });
-      duration = metadata.format.duration ?? 0;
-    } catch {
-      // duration remains 0
+    if (dbPath) {
+      try {
+        const Database = (await import('better-sqlite3')).default;
+        const db = new Database(dbPath, { readonly: true });
+        try {
+          const row = db
+            .prepare('SELECT duration_sec FROM song_state WHERE song_id = ?')
+            .get(songId) as { duration_sec?: number } | undefined;
+          if (row && typeof row.duration_sec === 'number' && row.duration_sec > 0) {
+            duration = row.duration_sec;
+          }
+        } finally {
+          db.close();
+        }
+      } catch {
+        // DB read failed — fall through to parseFile below.
+      }
+    }
+
+    // Slow path: only parse the audio file if DB had no cached duration.
+    if (duration === 0) {
+      try {
+        const { parseFile } = await import('music-metadata');
+        const metadata = await parseFile(audioPath, { duration: true });
+        duration = metadata.format.duration ?? 0;
+      } catch {
+        // duration remains 0
+      }
     }
 
     const result: SongFileStats = {

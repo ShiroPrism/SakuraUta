@@ -2,7 +2,7 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { JpNlpAnalyzer } from "@okashi/jp-nlp";
-import { MecabJpNlpAnalyzer } from "@okashi/jp-nlp";
+import { SudachiJpNlpAnalyzer } from "@okashi/jp-nlp";
 import { parseLrcWithStats } from "@okashi/lyric-parser";
 
 export interface IndexRecord {
@@ -129,6 +129,11 @@ export interface Indexer {
   rebuild(): Promise<void>;
   index(): Promise<IndexRunSummary>;
   upsert(records: IndexRecord[]): Promise<void>;
+  backfillDurations(options?: {
+    onProgress?: (filled: number, total: number, currentSongId?: string) => void;
+    concurrency?: number;
+    chunkSize?: number;
+  }): Promise<{ filled: number; failed: number; total: number }>;
 }
 
 export interface SqliteIndexerOptions {
@@ -147,16 +152,6 @@ export interface SqliteIndexerOptions {
     message?: string;
     completed: boolean;
   }) => void;
-}
-
-async function readAudioDurationSeconds(audioPath: string): Promise<number> {
-  try {
-    const { parseFile } = await import("music-metadata");
-    const metadata = await parseFile(audioPath, { duration: true });
-    return Math.max(0, Number(metadata.format.duration ?? 0));
-  } catch {
-    return 0;
-  }
 }
 
 async function mapWithConcurrency<TInput, TOutput>(
@@ -202,7 +197,7 @@ export class SqliteIndexer implements Indexer {
 
     this.audioDir = options.audioDir ?? fallbackLibraryDir;
     this.lyricsDir = options.lyricsDir ?? this.audioDir;
-    this.analyzer = options.analyzer ?? new MecabJpNlpAnalyzer();
+    this.analyzer = options.analyzer ?? new SudachiJpNlpAnalyzer();
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
     this.onRebuildProgress = options.onRebuildProgress;
@@ -436,14 +431,13 @@ export class SqliteIndexer implements Indexer {
     });
     return mapWithConcurrency(songs, this.scanConcurrency, async (song) => {
       const [lrcStat, audioStat] = await Promise.all([stat(song.lrcPath), stat(song.audioPath)]);
-      const durationSec = await readAudioDurationSeconds(song.audioPath);
       return {
         ...song,
         lrcMtimeMs: Math.floor(lrcStat.mtimeMs),
         audioMtimeMs: Math.floor(audioStat.mtimeMs),
         fileSizeBytes: Math.max(0, Number(audioStat.size ?? 0)),
         modifiedAtMs: Math.floor(audioStat.mtimeMs),
-        durationSec
+        durationSec: 0
       };
     });
   }
@@ -644,10 +638,89 @@ export class SqliteIndexer implements Indexer {
     );
   }
 
+  /**
+   * Backfill duration_sec for songs where it is 0 or NULL.
+   *
+   * Runs in the indexer process (not the HTTP event loop). Parses audio files
+   * in chunks with setImmediate yields so progress callbacks can fire.
+   * Safe to call multiple times — only fills missing durations.
+   */
+  async backfillDurations(options?: {
+    onProgress?: (filled: number, total: number, currentSongId?: string) => void;
+    concurrency?: number;
+    chunkSize?: number;
+  }): Promise<{ filled: number; failed: number; total: number }> {
+    const concurrency = Math.max(1, options?.concurrency ?? 4);
+    const chunkSize = Math.max(1, options?.chunkSize ?? 25);
+
+    const { parseFile } = await import("music-metadata");
+    const db = new Database(this.dbPath);
+    try {
+      this.applyPerformancePragmas(db);
+
+      const rows = db
+        .prepare(
+          `SELECT s.song_id, s.audio_path
+           FROM song_state s
+           WHERE s.duration_sec = 0 OR s.duration_sec IS NULL
+           ORDER BY s.song_id ASC`
+        )
+        .all() as Array<{ song_id: string; audio_path: string }>;
+
+      const total = rows.length;
+      let filled = 0;
+      let failed = 0;
+
+      const updateDuration = db.prepare(
+        `UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`
+      );
+
+      for (let i = 0; i < rows.length; i += chunkSize) {
+        const chunk = rows.slice(i, i + chunkSize);
+        const results = await mapWithConcurrency(chunk, concurrency, async (row) => {
+          try {
+            const metadata = await parseFile(row.audio_path, { duration: true });
+            const duration = Math.max(0, Number(metadata.format.duration ?? 0));
+            return { songId: row.song_id, duration, ok: true };
+          } catch {
+            return { songId: row.song_id, duration: 0, ok: false };
+          }
+        });
+
+        db.exec("BEGIN TRANSACTION;");
+        try {
+          for (const result of results) {
+            if (result.ok && result.duration > 0) {
+              updateDuration.run(result.duration, Date.now(), result.songId);
+              filled += 1;
+            } else {
+              failed += 1;
+            }
+            options?.onProgress?.(filled + failed, total, result.songId);
+          }
+          db.exec("COMMIT;");
+        } catch (error) {
+          db.exec("ROLLBACK;");
+          throw error;
+        }
+
+        // Yield to the event loop so progress callbacks and IPC can interleave.
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+
+      return { filled, failed, total };
+    } finally {
+      db.close();
+    }
+  }
+
   private applyPerformancePragmas(db: Database.Database): void {
     db.exec("PRAGMA journal_mode = WAL;");
     db.exec("PRAGMA synchronous = NORMAL;");
     db.exec("PRAGMA temp_store = MEMORY;");
+    db.exec("PRAGMA mmap_size = 268435456;");    // 256MB memory-mapped I/O
+    db.exec("PRAGMA cache_size = -65536;");       // 64MB page cache (negative = KB)
+    db.exec("PRAGMA wal_autocheckpoint = 1000;");  // checkpoint every 1000 pages
   }
 
   private ensureSchema(db: Database.Database): void {
@@ -741,5 +814,9 @@ export class StubIndexer implements Indexer {
 
   async upsert(_records: IndexRecord[]): Promise<void> {
     return;
+  }
+
+  async backfillDurations(): Promise<{ filled: number; failed: number; total: number }> {
+    return { filled: 0, failed: 0, total: 0 };
   }
 }

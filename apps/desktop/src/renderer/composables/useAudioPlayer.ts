@@ -60,7 +60,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
         activeAudioUrl.value = resolvedAudioUrl;
         playingSongId.value = result.songId;
         options.onBeforeSwitchSong();
-        await options.fetchSongLines(result.songId);
+        // Lyrics are fetched AFTER audio.play() — see ADR-003.
+        // Fetching before audio.load() blocks the single-threaded HTTP backend
+        // and delays the audio file response, causing multi-second playback lag.
       }
 
       const audio = audioPlayer.value;
@@ -78,6 +80,12 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       await audio.play();
       currentPlayingHit.value = { ...result };
       currentQueueIndex.value = options.findQueueIndex(result);
+
+      // Now that audio is playing, fetch lyrics in the background.
+      // The lyrics panel populates when the request completes.
+      if (shouldResetSource) {
+        void options.fetchSongLines(result.songId);
+      }
     } catch (playError) {
       options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
     }
@@ -192,6 +200,20 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     duration.value = audioPlayer.value.duration ?? 0;
     audioPlayer.value.volume = volume.value;
     audioPlayer.value.playbackRate = playbackRate.value;
+
+    // Write duration back to the DB so the song list sort/display uses it
+    // without re-parsing the audio file — see ADR-004.
+    const songId = playingSongId.value;
+    const dur = duration.value;
+    if (songId && dur > 0) {
+      fetch('http://localhost:3001/api/song-duration', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ songId, durationSec: dur })
+      }).catch(() => {
+        // Fire-and-forget — best-effort cache write.
+      });
+    }
   };
 
   return {

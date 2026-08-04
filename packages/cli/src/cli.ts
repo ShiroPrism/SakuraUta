@@ -1,7 +1,7 @@
 import path from "node:path";
 import { access, mkdir } from "node:fs/promises";
 import { SqliteIndexer } from "@okashi/indexer";
-import { KuromojiJpNlpAnalyzer, expandJapaneseVerbForms } from "@okashi/jp-nlp";
+import { SudachiJpNlpAnalyzer, WorkerSudachiAnalyzer, expandJapaneseVerbForms } from "@okashi/jp-nlp";
 import { SqliteSearchService } from "@okashi/search";
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
@@ -54,6 +54,7 @@ function printUsage(): void {
   console.log("  okashi search <word>");
   console.log("  okashi index");
   console.log("  okashi rebuild");
+  console.log("  okashi backfill-durations");
   console.log("Environment:");
   console.log("  OKASHI_AUDIO_DIR=<absolute path>");
   console.log("  OKASHI_LYRICS_DIR=<absolute path>");
@@ -63,7 +64,7 @@ function printUsage(): void {
 }
 
 async function handleSearch(word: string): Promise<void> {
-  const analyzer = new KuromojiJpNlpAnalyzer();
+  const analyzer = new SudachiJpNlpAnalyzer();
   const { dbPath } = await getWorkspacePaths();
   const searchService = new SqliteSearchService({ dbPath });
 
@@ -135,9 +136,15 @@ async function handleSearch(word: string): Promise<void> {
 }
 
 async function handleRebuild(): Promise<void> {
-  const analyzer = new KuromojiJpNlpAnalyzer();
+  const analyzer = new WorkerSudachiAnalyzer();
   const { dbPath, audioDir, lyricsDir, samePath } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
+
+  // 预热 sudachi WASM（在 worker 内加载，避免 rebuild 过程中 6 秒静默）
+  console.log("加载分词引擎 (sudachi WASM, worker)...");
+  await analyzer.warmup();
+  console.log("分词引擎就绪");
+
   const indexer = new SqliteIndexer({
     dbPath,
     audioDir,
@@ -150,15 +157,25 @@ async function handleRebuild(): Promise<void> {
     }
   });
 
-  await indexer.rebuild();
-  console.log(`Path mode: ${samePath ? "same-path" : "split-path"}`);
-  console.log(`Rebuild complete: ${dbPath}`);
+  try {
+    await indexer.rebuild();
+    console.log(`Path mode: ${samePath ? "same-path" : "split-path"}`);
+    console.log(`Rebuild complete: ${dbPath}`);
+  } finally {
+    await analyzer.terminate();
+  }
 }
 
 async function handleIndex(): Promise<void> {
-  const analyzer = new KuromojiJpNlpAnalyzer();
+  const analyzer = new WorkerSudachiAnalyzer();
   const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
+
+  // 预热 sudachi WASM
+  console.log("加载分词引擎 (sudachi WASM, worker)...");
+  await analyzer.warmup();
+  console.log("分词引擎就绪");
+
   const indexer = new SqliteIndexer({
     dbPath,
     audioDir,
@@ -168,10 +185,39 @@ async function handleIndex(): Promise<void> {
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
   });
 
-  const summary = await indexer.index();
-  console.log(`[okashi-index-summary] ${JSON.stringify(summary)}`);
+  try {
+    const summary = await indexer.index();
+    console.log(`[okashi-index-summary] ${JSON.stringify(summary)}`);
+    console.log(
+      `Index complete: scanned=${summary.scannedSongs}, indexed=${summary.indexedSongs}, skipped=${summary.skippedSongs}, removed=${summary.removedSongs}, failed=${summary.failedSongs}`
+    );
+  } finally {
+    await analyzer.terminate();
+  }
+}
+
+async function handleBackfillDurations(): Promise<void> {
+  const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
+  await mkdir(path.dirname(dbPath), { recursive: true });
+
+  const indexer = new SqliteIndexer({
+    dbPath,
+    audioDir,
+    lyricsDir,
+    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
+  });
+
+  const result = await indexer.backfillDurations({
+    concurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
+    chunkSize: 25,
+    onProgress: (filled, total, currentSongId) => {
+      console.log(`[okashi-backfill-progress] ${JSON.stringify({ filled, total, currentSongId })}`);
+    }
+  });
+
   console.log(
-    `Index complete: scanned=${summary.scannedSongs}, indexed=${summary.indexedSongs}, skipped=${summary.skippedSongs}, removed=${summary.removedSongs}, failed=${summary.failedSongs}`
+    `Backfill complete: filled=${result.filled}, failed=${result.failed}, total=${result.total}`
   );
 }
 
@@ -202,6 +248,11 @@ async function main(): Promise<void> {
 
   if (command === "index") {
     await handleIndex();
+    return;
+  }
+
+  if (command === "backfill-durations") {
+    await handleBackfillDurations();
     return;
   }
 

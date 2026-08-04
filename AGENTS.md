@@ -12,6 +12,7 @@
 
 - `packages/*` 必须保持可在 Node 下独立运行、可 CLI 调用、可单元测试，不得依赖 Electron 或 UI。
 - Electron 仅作为桌面壳：Main / Renderer / IPC 边界必须清晰。
+- NLP 引擎为 sudachi（WASM），集成在 `packages/jp-nlp`。分词、注音、罗马音、输入标准化统一通过该包暴露。
 - 优先修根因，不做表面 patch。
 - 修改 API、IPC、数据结构时，必须同步更新调用方与类型声明。
 - 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`。
@@ -20,10 +21,10 @@
 
 - `apps/desktop`：Electron + Vue 桌面壳
 - `packages/core`：领域模型与共享类型
-- `packages/jp-nlp`：日语 NLP 与词形扩展
+- `packages/jp-nlp`：日语 NLP（sudachi 分词、词形扩展、注音、罗马音、输入标准化）
 - `packages/lyric-parser`：LRC 解析
 - `packages/indexer`：扫描、建库、增量索引
-- `packages/search`：SQLite FTS 查询与结果组织
+- `packages/search`：SQLite 查询与结果组织
 - `packages/cli`：CLI 入口
 - `data`：默认数据库与媒体目录
 - `scripts`：辅助脚本
@@ -48,6 +49,7 @@ pnpm --filter @okashi/desktop build
 - 改 `apps/desktop/*`：运行 `pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击播放、歌词联动。
 - 改搜索精度：至少回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`。
 - 改歌词/播放器交互：验证右键菜单、时间偏移累加、切歌归零、翻译/罗马音互斥、罗马音空格分段。
+- 改 NLP/索引/分词相关：需提醒用户执行一次 `pnpm dev:cli rebuild`，并验证注音和罗马音在重建后正常显示。
 
 ## 文档索引
 

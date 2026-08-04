@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { isJapanese as wanakanaIsJapanese, toHiragana as wanakanaToHiragana, toKana } from 'wanakana';
+import { normalizeJapaneseInput } from '@okashi/jp-nlp';
 import type { GroupedSearchResult, QueryTokenMeta, SearchHitItem, SearchQueryMeta, SearchTokenHit } from '../types/search.js';
 
 interface NormalizedSearchWord {
@@ -23,26 +23,7 @@ export interface SearchApiResponse {
 }
 
 function normalizeSearchWord(word: string): NormalizedSearchWord {
-  const originalWord = word.trim();
-  if (!originalWord) {
-    return {
-      originalWord: '',
-      normalizedWord: '',
-      hiraganaWord: '',
-      normalizedByWanakana: false
-    };
-  }
-
-  const normalizedWord = wanakanaIsJapanese(originalWord)
-    ? originalWord
-    : toKana(originalWord, { IMEMode: true });
-
-  return {
-    originalWord,
-    normalizedWord,
-    hiraganaWord: wanakanaToHiragana(normalizedWord),
-    normalizedByWanakana: normalizedWord !== originalWord
-  };
+  return normalizeJapaneseInput(word);
 }
 
 function splitDictionaryCell(value: string): string[] {

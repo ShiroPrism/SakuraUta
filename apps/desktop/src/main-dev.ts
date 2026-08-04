@@ -5,13 +5,18 @@ import Database from 'better-sqlite3';
 import { watch, type FSWatcher } from 'node:fs';
 
 import { spawn } from 'node:child_process';
-import kuromoji from 'kuromoji';
-import Kuroshiro from 'kuroshiro';
-import KuromojiAnalyzer from 'kuroshiro-analyzer-kuromoji';
 import { SqliteSearchService } from '@okashi/search';
-import { KuromojiJpNlpAnalyzer } from '@okashi/jp-nlp';
+import {
+  WorkerSudachiAnalyzer,
+  buildFuriganaHtml,
+  buildRomajiText,
+  toRomajiFromKana,
+  formatKanaAsSpacedRomaji,
+  restoreLatinSpacingFromRawText,
+  toHiragana,
+  type DisplayToken,
+} from '@okashi/jp-nlp';
 import { access } from 'node:fs/promises';
-import { toRomaji } from 'wanakana';
 import { getAudioMimeType, getImageMimeType, readLyricsMetadataFile, resolveAudioPath, resolveCoverSource } from './services/fileResolver.js';
 import { executeSearch, type SearchApiResponse } from './services/searchEngine.js';
 import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
@@ -41,7 +46,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let searchService: SqliteSearchService | null = null;
-let analyzer: KuromojiJpNlpAnalyzer | null = null;
+let analyzer: WorkerSudachiAnalyzer | null = null;
 let currentDbPath = '';
 let currentJmdictDbPath = '';
 let runtimeAudioDir: string | null = null;
@@ -88,18 +93,6 @@ const rebuildProgress: {
   startedAt: 0,
   finishedAt: 0
 };
-let kuromojiTokenizerPromise: Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> | null = null;
-let kuroshiroPromise: Promise<Kuroshiro | null> | null = null;
-
-function resolveKuroshiroCtor(): new () => Kuroshiro {
-  const candidate = Kuroshiro as unknown as { default?: unknown };
-  const ctor = (candidate?.default ?? Kuroshiro) as unknown;
-  if (typeof ctor !== 'function') {
-    throw new TypeError('Invalid Kuroshiro constructor export');
-  }
-  return ctor as new () => Kuroshiro;
-}
-
 function shouldWatchFileChange(fileName: string | Buffer | null): boolean {
   if (!fileName) {
     return true;
@@ -178,373 +171,51 @@ async function initializeServices(): Promise<void> {
   const { dbPath, jmdictDbPath } = await getWorkspacePaths();
   currentDbPath = dbPath;
   currentJmdictDbPath = jmdictDbPath;
-  analyzer = new KuromojiJpNlpAnalyzer();
+  analyzer = new WorkerSudachiAnalyzer();
   searchService = new SqliteSearchService({ dbPath, jmdictDbPath });
-}
-
-async function getKuromojiTokenizer(): Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> {
-  if (!kuromojiTokenizerPromise) {
-    kuromojiTokenizerPromise = (async () => {
-      try {
-        const dictPath = await resolveKuromojiDictPath();
-
-        return await new Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null>((resolve) => {
-          kuromoji.builder({ dicPath: dictPath }).build((error, tokenizer) => {
-            if (error || !tokenizer) {
-              console.warn('Kuromoji init failed, fallback to token ruby only:', error);
-              resolve(null);
-              return;
-            }
-            resolve(tokenizer);
-          });
-        });
-      } catch (error) {
-        console.warn('Kuromoji init failed, fallback to token ruby only:', error);
-        return null;
-      }
-    })();
-  }
-
-  return kuromojiTokenizerPromise;
-}
-
-async function resolveKuromojiDictPath(): Promise<string> {
-  const workspaceRoot = await findWorkspaceRoot(process.cwd());
-  const dictCandidates = [
-    path.join(__dirname, '..', 'node_modules', 'kuromoji', 'dict'),
-    path.join(process.cwd(), 'apps', 'desktop', 'node_modules', 'kuromoji', 'dict'),
-    path.join(workspaceRoot, 'apps', 'desktop', 'node_modules', 'kuromoji', 'dict'),
-    path.join(workspaceRoot, 'node_modules', 'kuromoji', 'dict')
-  ];
-
-  let dictPath = dictCandidates[dictCandidates.length - 1];
-  for (const candidate of dictCandidates) {
-    try {
-      await access(candidate);
-      dictPath = candidate;
-      break;
-    } catch {
-      continue;
-    }
-  }
-
-  return dictPath;
-}
-
-async function getKuroshiro(): Promise<Kuroshiro | null> {
-  if (!kuroshiroPromise) {
-    kuroshiroPromise = (async () => {
-      try {
-        const dictPath = await resolveKuromojiDictPath();
-        const KuroshiroCtor = resolveKuroshiroCtor();
-        const kuroshiro = new KuroshiroCtor();
-        await kuroshiro.init(new KuromojiAnalyzer({ dictPath }));
-        return kuroshiro;
-      } catch (error) {
-        console.warn('Kuroshiro init failed, fallback to token romaji:', error);
-        return null;
-      }
-    })();
-  }
-
-  return kuroshiroPromise;
 }
 
 const handleResolveAudioPath = (songId: string): Promise<string | null> => resolveAudioPath(currentDbPath, songId);
 const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
 
-function toHiragana(text: string): string {
-  return [...text]
-    .map((char) => {
-      const code = char.charCodeAt(0);
-      if (code >= 0x30a1 && code <= 0x30f6) {
-        return String.fromCharCode(code - 0x60);
-      }
-      return char;
-    })
-    .join('');
-}
-
-function containsKanji(text: string): boolean {
-  return /[\p{Script=Han}]/u.test(text);
-}
-
-function expandVerbPastTeForms(base: string): string[] {
-  const word = base.trim();
-  if (!word) {
-    return [];
-  }
-
-  const chars = [...word];
-  if (chars.length < 2) {
-    return [];
-  }
-
-  const last = chars[chars.length - 1];
-  const stem = chars.slice(0, -1).join('');
-  const forms = new Set<string>();
-
-  if (last === 'る') {
-    const prev = chars[chars.length - 2] ?? '';
-    const isIchidan = /[いきぎしじちぢにひびぴみりえけげせぜてでねへべぺめれ]/.test(prev);
-    if (isIchidan) {
-      forms.add(`${stem}た`);
-      forms.add(`${stem}て`);
-    } else {
-      forms.add(`${stem}った`);
-      forms.add(`${stem}って`);
-      forms.add(`${stem}た`);
-      forms.add(`${stem}て`);
-    }
-  } else if (last === 'う' || last === 'つ') {
-    forms.add(`${stem}った`);
-    forms.add(`${stem}って`);
-  } else if (last === 'む' || last === 'ぶ' || last === 'ぬ') {
-    forms.add(`${stem}んだ`);
-    forms.add(`${stem}んで`);
-  } else if (last === 'く') {
-    forms.add(`${stem}いた`);
-    forms.add(`${stem}いて`);
-  } else if (last === 'ぐ') {
-    forms.add(`${stem}いだ`);
-    forms.add(`${stem}いで`);
-  } else if (last === 'す') {
-    forms.add(`${stem}した`);
-    forms.add(`${stem}して`);
-  }
-
-  return [...forms];
-}
-
-function escapeHtml(text: string): string {
-  return text
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&#39;');
-}
-
-function buildFuriganaHtml(rawText: string, tokens: Array<{ surface: string; reading?: string }>): string {
-  if (!rawText.trim() || tokens.length === 0) {
-    return escapeHtml(rawText);
-  }
-
-  let cursor = 0;
-  let html = '';
-
-  for (const token of tokens) {
-    const surface = token.surface;
-    if (!surface) {
-      continue;
-    }
-
-    const at = rawText.indexOf(surface, cursor);
-    if (at < 0) {
-      continue;
-    }
-
-    if (at > cursor) {
-      html += escapeHtml(rawText.slice(cursor, at));
-    }
-
-    const hasKanji = /[\p{Script=Han}]/u.test(surface);
-    const reading = token.reading ? toHiragana(token.reading) : '';
-    if (hasKanji && reading) {
-      html += `<ruby>${escapeHtml(surface)}<rt>${escapeHtml(reading)}</rt></ruby>`;
-    } else {
-      html += escapeHtml(surface);
-    }
-
-    cursor = at + surface.length;
-  }
-
-  if (cursor < rawText.length) {
-    html += escapeHtml(rawText.slice(cursor));
-  }
-
-  return html || escapeHtml(rawText);
-}
-
 async function buildFuriganaHtmlWithFallback(
   rawText: string,
-  tokens: Array<{ surface: string; reading?: string }>
+  tokens: DisplayToken[]
 ): Promise<string> {
-  const fromTokens = buildFuriganaHtml(rawText, tokens);
-  if (fromTokens.includes('<ruby>')) {
-    return fromTokens;
-  }
-
-  const tokenizer = await getKuromojiTokenizer();
-  if (!tokenizer) {
-    return fromTokens;
-  }
-
-  try {
-    const kuromojiTokens = tokenizer.tokenize(rawText);
-    if (!kuromojiTokens || kuromojiTokens.length === 0) {
-      return fromTokens;
-    }
-
-    const convertedTokens = kuromojiTokens.map((token) => ({
-      surface: token.surface_form,
-      reading: token.reading ? toHiragana(token.reading) : undefined
-    }));
-
-    const fromKuromoji = buildFuriganaHtml(rawText, convertedTokens);
-    return fromKuromoji.includes('<ruby>') ? fromKuromoji : fromTokens;
-  } catch {
-    return fromTokens;
-  }
-}
-
-const SMALL_KANA_PATTERN = /[ゃゅょぁぃぅぇぉゎゕゖゝゞゟ]/;
-const HIRAGANA_PATTERN = /[\u3041-\u309f]/;
-
-type RomajiUnit =
-  | {
-      type: 'kana';
-      value: string;
-    }
-  | {
-      type: 'literal';
-      value: string;
-    };
-
-function splitTextIntoRomajiUnits(text: string): RomajiUnit[] {
-  const units: RomajiUnit[] = [];
-  let literalBuffer = '';
-
-  const flushLiteralBuffer = () => {
-    const trimmed = literalBuffer.trim();
-    if (trimmed) {
-      units.push({ type: 'literal', value: trimmed });
-    }
-    literalBuffer = '';
-  };
-
-  for (const char of text) {
-    if (/\s/u.test(char)) {
-      flushLiteralBuffer();
-      continue;
-    }
-
-    if (HIRAGANA_PATTERN.test(char)) {
-      flushLiteralBuffer();
-
-      const last = units[units.length - 1];
-      if (
-        SMALL_KANA_PATTERN.test(char) &&
-        last?.type === 'kana' &&
-        last.value !== 'っ'
-      ) {
-        last.value += char;
-        continue;
-      }
-
-      units.push({ type: 'kana', value: char });
-      continue;
-    }
-
-    literalBuffer += char;
-  }
-
-  flushLiteralBuffer();
-  return units;
-}
-
-function formatKanaAsSpacedRomaji(kanaText: string): string | undefined {
-  const normalizedKana = toHiragana(kanaText).trim();
-  if (!normalizedKana) {
-    return undefined;
-  }
-
-  const units = splitTextIntoRomajiUnits(normalizedKana);
-  const romajiParts = units
-    .map((unit, index) => {
-      const chunk = unit.value;
-      if (!chunk) {
-        return '';
-      }
-
-      if (unit.type === 'literal') {
-        return chunk;
-      }
-
-      if (chunk === 'っ') {
-        const nextKana = units.slice(index + 1).find((candidate) => candidate.type === 'kana')?.value;
-        const nextRomaji = nextKana ? toRomaji(nextKana).trim() : '';
-        const consonantCluster = nextRomaji.match(/^[^aeiou]+/i)?.[0] ?? '';
-        return consonantCluster ? `'${consonantCluster}` : `'`;
-      }
-
-      return toRomaji(chunk).trim();
-    })
-    .filter((part) => part.length > 0);
-
-  return romajiParts.length > 0 ? romajiParts.join(' ') : undefined;
-}
-
-function restoreLatinSpacingFromRawText(romajiText: string, rawText: string): string {
-  const latinPhrases = rawText.match(/[A-Za-z]+(?:\s+[A-Za-z]+)*/g) ?? [];
-  if (latinPhrases.length === 0) {
-    return romajiText;
-  }
-
-  let restored = romajiText;
-  for (const phrase of latinPhrases) {
-    const compact = phrase.replace(/\s+/g, '');
-    if (!compact) {
-      continue;
-    }
-
-    const compactPattern = new RegExp(compact.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
-    restored = restored.replace(compactPattern, phrase);
-  }
-
-  return restored;
+  // DB tokens are authoritative. Lines lacking readings (rare: punctuation/symbols)
+  // simply show no furigana — see ADR-003.
+  return buildFuriganaHtml(rawText, tokens);
 }
 
 async function buildRomajiTextWithFallback(
   rawText: string,
-  tokens: Array<{ surface: string; reading?: string }>
+  tokens: DisplayToken[]
 ): Promise<string | undefined> {
   const normalized = rawText.trim();
   if (!normalized) {
     return undefined;
   }
 
-  const kuroshiro = await getKuroshiro();
-  if (kuroshiro) {
-    try {
-      const hiragana = await kuroshiro.convert(rawText, { to: 'hiragana' });
-      const normalizedRomaji = formatKanaAsSpacedRomaji(hiragana);
-
-      if (normalizedRomaji) {
-        return restoreLatinSpacingFromRawText(normalizedRomaji, rawText);
-      }
-    } catch {
-      // fallback below
+  // Build romaji from token readings. If tokens lack readings, fall back to
+  // wanakana's whole-string conversion (no sudachi re-tokenize — see ADR-003).
+  const readings = tokens
+    .map((t) => (t.reading ? toHiragana(t.reading) : ''))
+    .join('')
+    .trim();
+  if (readings) {
+    const romaji = formatKanaAsSpacedRomaji(readings);
+    if (romaji) {
+      return restoreLatinSpacingFromRawText(romaji, rawText);
     }
   }
 
-  const readings = tokens
-    .map((token) => {
-      const reading = token.reading ? toHiragana(token.reading) : '';
-      if (reading) {
-        return reading;
-      }
-      return token.surface ?? '';
-    })
-    .join('')
-    .trim();
-
-  if (!readings) {
-    return undefined;
+  // Last resort: wanakana on the raw text (covers pure-kana lines).
+  const romaji = toRomajiFromKana(normalized);
+  if (romaji) {
+    return restoreLatinSpacingFromRawText(romaji, rawText);
   }
 
-  const fallback = formatKanaAsSpacedRomaji(readings);
-  return fallback ? restoreLatinSpacingFromRawText(fallback, rawText) : undefined;
+  return undefined;
 }
 
 async function handleSongLines(songId: string): Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>> {
@@ -558,39 +229,78 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
     const rows = db
       .prepare(
         `
-          SELECT timestamp AS time, original_text AS raw_text
+          SELECT id, timestamp AS time, original_text AS raw_text
           FROM song_lyrics
           WHERE song_id = ?
           ORDER BY timestamp ASC
         `
       )
-      .all(songId) as Array<{ time: number; raw_text: string }>;
+      .all(songId) as Array<{ id: number; time: number; raw_text: string }>;
 
-    if (!analyzer) {
-      const lines = await Promise.all(
-        rows.map(async (row) => ({
-          time: Number(row.time),
-          rawText: row.raw_text,
-          romajiText: await buildRomajiTextWithFallback(row.raw_text, [])
-        }))
-      );
-
-      return lines;
+    if (rows.length === 0) {
+      return [];
     }
 
-    const rawLines = rows.map((row) => row.raw_text);
-    const activeAnalyzer = analyzer;
-    const tokenized = activeAnalyzer.analyzeBatch
-      ? await activeAnalyzer.analyzeBatch(rawLines)
-      : await Promise.all(rawLines.map((line) => activeAnalyzer.analyze(line)));
+    // Bulk-fetch all tokens for these lyric lines in one query, then group by lyric_id.
+    // This is ~100ms regardless of song length vs ~20s with per-line sudachi WASM calls.
+    const lyricIds = rows.map((r) => r.id);
+    const placeholders = lyricIds.map(() => "?").join(", ");
+    const allTokenRows = db
+      .prepare(
+        `
+          SELECT lyric_id, token_index, surface, base_form, reading, pos
+          FROM lyric_tokens
+          WHERE lyric_id IN (${placeholders})
+            AND (pos IS NULL OR pos != 'unknown')
+          ORDER BY lyric_id ASC, token_index ASC
+        `
+      )
+      .all(...lyricIds) as Array<{
+      lyric_id: number;
+      token_index: number;
+      surface: string;
+      base_form: string;
+      reading: string | null;
+      pos: string | null;
+    }>;
 
+    const tokensByLyricId = new Map<number, DisplayToken[]>();
+    for (const t of allTokenRows) {
+      const list = tokensByLyricId.get(t.lyric_id) ?? [];
+      list.push({
+        surface: t.surface,
+        reading: t.reading ?? undefined
+      });
+      tokensByLyricId.set(t.lyric_id, list);
+    }
+
+    // Build lines in parallel. If DB has no tokens for a line, fall back to sudachi for that line only.
     const lines = await Promise.all(
-      rows.map(async (row, index) => ({
-        time: Number(row.time),
-        rawText: row.raw_text,
-        rubyText: await buildFuriganaHtmlWithFallback(row.raw_text, tokenized[index] ?? []),
-        romajiText: await buildRomajiTextWithFallback(row.raw_text, tokenized[index] ?? [])
-      }))
+      rows.map(async (row) => {
+        let lineTokens = tokensByLyricId.get(row.id) ?? [];
+        if (lineTokens.length === 0 && analyzer) {
+          // DB has no tokens for this line — run sudachi as one-off fallback
+          try {
+            const sudachiTokens = await analyzer.analyze(row.raw_text);
+            lineTokens = sudachiTokens.map((t) => ({
+              surface: t.surface,
+              reading: t.reading
+            }));
+          } catch {
+            // keep empty
+          }
+        }
+        const [rubyText, romajiText] = await Promise.all([
+          buildFuriganaHtmlWithFallback(row.raw_text, lineTokens),
+          buildRomajiTextWithFallback(row.raw_text, lineTokens)
+        ]);
+        return {
+          time: Number(row.time),
+          rawText: row.raw_text,
+          rubyText,
+          romajiText
+        };
+      })
     );
 
     return lines;
@@ -768,13 +478,17 @@ async function handleLineTokens(songId: string, time: number): Promise<LineToken
     const japaneseRow = rows.find((r) => containsKanaChars(r.raw_text)) ?? rows[0];
     const translationRow = rows.find((r) => r !== japaneseRow && !containsKanaChars(r.raw_text));
 
-    // Get tokens for the Japanese line from lyric_tokens table
+    // Get tokens for the Japanese line from lyric_tokens table.
+    // Filter out fallback residue (pos="unknown") so we don't show substring garbage
+    // generated by tokenizeFallback. Single-character tokens (particles like で/を/が/は/も)
+    // are kept — they are legitimate tokens, not noise.
     const tokenRows = db
       .prepare(
         `
           SELECT token_index, surface, base_form, reading, pos
           FROM lyric_tokens
           WHERE lyric_id = ?
+            AND (pos IS NULL OR pos != 'unknown')
           ORDER BY token_index ASC
         `
       )
@@ -796,7 +510,7 @@ async function handleLineTokens(songId: string, time: number): Promise<LineToken
         const reading = row.reading ?? undefined;
         let romaji: string | undefined;
         if (reading) {
-          romaji = toRomaji(reading);
+          romaji = toRomajiFromKana(reading);
         }
         return {
           surface: row.surface,
@@ -888,17 +602,23 @@ async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, stri
       return result;
     }
 
-    const likeWhere = termColumns.map((col) => `${col} LIKE '%' || ? || '%'`).join(' OR ');
+    const equalWhere = termColumns.map((col) => `${col} = ?`).join(' OR ');
     const statement = jmdictDb.prepare(
       `
         SELECT ${termColumns.join(', ')}, ${glossColumn} AS gloss
         FROM ${tableName}
-        WHERE ${likeWhere}
-        LIMIT 20
+        WHERE ${equalWhere}
+        LIMIT 8
       `
     );
 
     for (const term of terms) {
+      // Skip single-character lookups — they almost always produce noisy false hits
+      // (e.g. "り" matching 利, 里, 理, …) and are not informative in context.
+      if (term.length < 2) {
+        continue;
+      }
+
       const rows = statement.all(...termColumns.map(() => term)) as Array<Record<string, string | null | undefined> & { gloss?: string | null }>;
       const glosses = [
         ...new Set(
@@ -1102,7 +822,9 @@ async function runIncrementalIndexWithPaths(audioDir: string, lyricsDir: string,
         ...process.env,
         OKASHI_LIBRARY_DIR: audioDir,
         OKASHI_AUDIO_DIR: audioDir,
-        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir
+        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir,
+        OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
+        OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
       stdio: 'pipe'
     });
@@ -1196,6 +918,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     await initializeServices();
     lastIndexSummary = summary;
     watcherError = '';
+    // Fire-and-forget: backfill durations for newly indexed songs in the background.
+    void triggerBackfillDurations(audioDir, lyricsDir, samePath);
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -1206,6 +930,53 @@ async function triggerAutoIndexNow(): Promise<void> {
       scheduleAutoIndex('pending-change');
     }
   }
+}
+
+/**
+ * Fire-and-forget: spawn the CLI `backfill-durations` subprocess to fill in
+ * duration_sec for songs that were indexed without it. Runs entirely off the
+ * HTTP event loop — see ADR-004.
+ */
+async function triggerBackfillDurations(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
+  const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  const isWindows = process.platform === 'win32';
+  const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
+  const args = isWindows
+    ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start backfill-durations']
+    : ['--filter', '@okashi/cli', 'start', 'backfill-durations'];
+
+  const child = spawn(command, args, {
+    cwd: workspaceRoot,
+    windowsHide: true,
+    env: {
+      ...process.env,
+      OKASHI_LIBRARY_DIR: audioDir,
+      OKASHI_AUDIO_DIR: audioDir,
+      OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir,
+      OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
+      OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
+    },
+    stdio: 'pipe'
+  });
+
+  child.stdout?.on('data', (chunk: Buffer) => {
+    const text = chunk.toString();
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      if (trimmed) {
+        console.log(`[backfill] ${trimmed}`);
+      }
+    }
+  });
+  child.stderr?.on('data', (chunk: Buffer) => {
+    console.error(`[backfill] ${chunk.toString().trim()}`);
+  });
+  child.on('error', (err: Error) => {
+    console.error(`[backfill] subprocess error: ${err.message}`);
+  });
+  child.on('exit', (code: number | null) => {
+    console.log(`[backfill] subprocess exited with code ${code}`);
+  });
 }
 
 function scheduleAutoIndex(reason: string): void {
@@ -1282,7 +1053,9 @@ async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath
         ...process.env,
         OKASHI_LIBRARY_DIR: audioDir,
         OKASHI_AUDIO_DIR: audioDir,
-        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir
+        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir,
+        OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
+        OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
       stdio: 'pipe'
     });
@@ -1579,7 +1352,7 @@ async function startServer() {
       return;
     }
 
-    if (await handleSongStatsRequest(req, res, handleResolveAudioPath)) {
+    if (await handleSongStatsRequest(req, res, handleResolveAudioPath, currentDbPath)) {
       return;
     }
 
@@ -1592,6 +1365,43 @@ async function startServer() {
     }
 
     if (await handleWordDetailRequest(req, res, handleWordDetail)) {
+      return;
+    }
+
+    // PUT /api/song-duration — write back duration from <audio> loadedmetadata.
+    // See ADR-004: durations are resolved lazily and cached in song_state.
+    if (req.method === 'PUT' && req.url?.startsWith('/api/song-duration')) {
+      try {
+        const body = await new Promise<string>((resolve, reject) => {
+          let data = '';
+          req.on('data', (chunk: Buffer) => {
+            data += chunk.toString();
+          });
+          req.on('end', () => resolve(data));
+          req.on('error', reject);
+        });
+        const payload = JSON.parse(body) as { songId?: string; durationSec?: number };
+        if (!payload.songId || typeof payload.durationSec !== 'number') {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: 'Missing songId or durationSec' }));
+          return;
+        }
+        if (currentDbPath) {
+          const db = new Database(currentDbPath);
+          try {
+            db.prepare(
+              `UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`
+            ).run(payload.durationSec, Date.now(), payload.songId);
+          } finally {
+            db.close();
+          }
+        }
+        res.writeHead(200);
+        res.end(JSON.stringify({ ok: true }));
+      } catch (err) {
+        res.writeHead(500);
+        res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'unknown' }));
+      }
       return;
     }
 
@@ -1614,6 +1424,8 @@ async function startServer() {
   const shutdown = () => {
     stopLibraryWatchers();
     server.close();
+    // Terminate the sudachi worker to release the 164MB WASM dictionary.
+    void analyzer?.terminate();
   };
 
   process.on('SIGINT', shutdown);

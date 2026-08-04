@@ -111,8 +111,8 @@ interface Props {
 
 const props = defineProps<Props>();
 
-// Filter out punctuation and particles to show meaningful tokens
-const SKIP_POS_PATTERN = /^(記号|補助記号|空白)/;
+// Filter out punctuation, particles, and fallback residue (pos="unknown")
+const SKIP_POS_PATTERN = /^(記号|補助記号|空白|unknown)$/;
 
 const displayableTokens = computed(() => {
   if (!props.lineTokens?.tokens) {
@@ -128,7 +128,7 @@ const displayableTokens = computed(() => {
     if (/^[\s\p{P}\p{S}]+$/u.test(token.surface)) {
       return false;
     }
-    // Skip symbol POS (but keep particles, verbs, nouns, etc.)
+    // Skip symbol POS and fallback-residue POS (but keep particles, verbs, nouns, etc.)
     if (token.pos && SKIP_POS_PATTERN.test(token.pos)) {
       return false;
     }

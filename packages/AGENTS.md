@@ -13,7 +13,7 @@
 
 - `cli`：CLI 命令编排与环境变量解析
 - `core`：领域模型与共享类型
-- `jp-nlp`：Kuromoji / fallback / 词形扩展
+- `jp-nlp`：sudachi WASM 分词（worker_threads 承载）、注音、罗马音、词形扩展
 - `lyric-parser`：LRC 解析与统计
 - `indexer`：扫描、建库、增量更新、状态维护
 - `search`：FTS 查询、去重、结果组织

@@ -1,8 +1,3 @@
-import { spawnSync } from "node:child_process";
-import path from "node:path";
-import { access } from "node:fs/promises";
-import kuromoji from "kuromoji";
-
 export interface Token {
   surface: string;
   base: string;
@@ -373,46 +368,26 @@ export function expandJapaneseVerbForms(term: string): string[] {
   return [...variants].filter((value) => value.length > 0);
 }
 
-function tokenizeFallback(text: string): Token[] {
+export function tokenizeFallback(text: string): Token[] {
   const cleaned = text.trim();
   if (!cleaned) {
     return [];
   }
 
+  // Last-resort fallback when sudachi is unavailable.
+  // Only emit whole chunks (no substring explosion) so that:
+  //   - JMDict LIKE matching won't false-hit on single characters / sub-strings
+  //   - The frontend POS filter can recognize these as fallback data via pos="unknown"
   const chunks =
-    cleaned.match(/([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+|[A-Za-z0-9]+(?:['’._-][A-Za-z0-9]+)*)/gu) ?? [];
+    cleaned.match(
+      /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+|[A-Za-z0-9]+(?:['’._-][A-Za-z0-9]+)*)/gu
+    ) ?? [];
 
   if (chunks.length === 0) {
     return [];
   }
 
-  const terms = new Set<string>();
-  for (const chunk of chunks) {
-    terms.add(chunk);
-
-    if (/^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+$/u.test(chunk)) {
-      const chars = [...chunk];
-
-      for (const char of chars) {
-        if (/^[\p{Script=Han}]$/u.test(char)) {
-          terms.add(char);
-        }
-      }
-
-      const maxLen = Math.min(6, chars.length);
-      for (let len = 2; len <= maxLen; len += 1) {
-        for (let start = 0; start + len <= chars.length; start += 1) {
-          terms.add(chars.slice(start, start + len).join(""));
-        }
-      }
-
-      if (chunk.endsWith("う") && chars.length >= 2) {
-        terms.add(chars.slice(0, -1).join(""));
-      }
-    }
-  }
-
-  return [...terms].map((surface) => ({
+  return chunks.map((surface) => ({
     surface,
     base: surface,
     pos: "unknown"
@@ -429,259 +404,18 @@ export class SimpleJpNlpAnalyzer implements JpNlpAnalyzer {
   }
 }
 
-function parseMecabOutput(stdout: string): Token[] {
-  const tokens: Token[] = [];
-
-  for (const line of stdout.split(/\r?\n/)) {
-    if (!line || line === "EOS") {
-      continue;
-    }
-
-    const [surface, featureText = ""] = line.split("\t");
-    if (!surface) {
-      continue;
-    }
-
-    const features = featureText.split(",");
-    const pos = features[0] || "unknown";
-    const base = features[6] && features[6] !== "*" ? features[6] : surface;
-    const reading = features[7] && features[7] !== "*" ? features[7] : undefined;
-
-    tokens.push({
-      surface,
-      base,
-      pos,
-      reading
-    });
-  }
-
-  return tokens;
-}
-
-function parseMecabBatchOutput(stdout: string, expectedCount: number): Token[][] {
-  const groups: Token[][] = [];
-  let current: Token[] = [];
-
-  for (const line of stdout.split(/\r?\n/)) {
-    if (!line) {
-      continue;
-    }
-
-    if (line === "EOS") {
-      groups.push(current);
-      current = [];
-      continue;
-    }
-
-    const [surface, featureText = ""] = line.split("\t");
-    if (!surface) {
-      continue;
-    }
-
-    const features = featureText.split(",");
-    const pos = features[0] || "unknown";
-    const base = features[6] && features[6] !== "*" ? features[6] : surface;
-    const reading = features[7] && features[7] !== "*" ? features[7] : undefined;
-
-    current.push({
-      surface,
-      base,
-      pos,
-      reading
-    });
-  }
-
-  if (current.length > 0) {
-    groups.push(current);
-  }
-
-  if (groups.length < expectedCount) {
-    while (groups.length < expectedCount) {
-      groups.push([]);
-    }
-  } else if (groups.length > expectedCount) {
-    groups.length = expectedCount;
-  }
-
-  return groups;
-}
-
-function runMecab(text: string): string | null {
-  const result = spawnSync("mecab", [], {
-    input: text,
-    encoding: "utf8"
-  });
-
-  if (result.error || result.status !== 0) {
-    return null;
-  }
-
-  return result.stdout ?? "";
-}
-
-export class MecabJpNlpAnalyzer implements JpNlpAnalyzer {
-  async analyze(text: string): Promise<Token[]> {
-    const output = runMecab(text);
-    if (output === null) {
-      return tokenizeFallback(text);
-    }
-
-    const tokens = parseMecabOutput(output);
-    return tokens.length > 0 ? tokens : tokenizeFallback(text);
-  }
-
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
-    if (texts.length === 0) {
-      return [];
-    }
-
-    const output = runMecab(texts.join("\n"));
-    if (output === null) {
-      return texts.map((text) => tokenizeFallback(text));
-    }
-
-    const batches = parseMecabBatchOutput(output, texts.length);
-    return batches.map((tokens, index) => (tokens.length > 0 ? tokens : tokenizeFallback(texts[index])));
-  }
-}
-
-function mapKuromojiToken(token: kuromoji.IpadicFeatures): Token {
-  const surface = token.surface_form || "";
-  const base = token.basic_form && token.basic_form !== "*" ? token.basic_form : surface;
-  const pos = [token.pos, token.pos_detail_1].filter((part) => Boolean(part && part !== "*")).join("-") || "unknown";
-  const reading = token.reading && token.reading !== "*" ? token.reading : undefined;
-
-  return {
-    surface,
-    base,
-    pos,
-    reading
-  };
-}
-
-async function findWorkspaceRoot(startDir: string): Promise<string> {
-  let current = startDir;
-  while (true) {
-    try {
-      await access(path.join(current, "pnpm-workspace.yaml"));
-      return current;
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) {
-        return startDir;
-      }
-      current = parent;
-    }
-  }
-}
-
-async function resolveKuromojiDictPath(explicitPath?: string): Promise<string | null> {
-  const workspaceRoot = await findWorkspaceRoot(process.cwd());
-  const candidates = [
-    explicitPath,
-    process.env.KUROMOJI_DICT_PATH,
-    path.join(workspaceRoot, "apps", "desktop", "node_modules", "kuromoji", "dict"),
-    path.join(workspaceRoot, "node_modules", "kuromoji", "dict"),
-    path.join(process.cwd(), "node_modules", "kuromoji", "dict"),
-    path.join(process.cwd(), "apps", "desktop", "node_modules", "kuromoji", "dict")
-  ].filter((candidate): candidate is string => Boolean(candidate && candidate.trim()));
-
-  for (const candidate of candidates) {
-    try {
-      await access(candidate);
-      return candidate;
-    } catch {
-      continue;
-    }
-  }
-
-  return null;
-}
-
-export interface KuromojiJpNlpAnalyzerOptions {
-  dictPath?: string;
-}
-
-export class KuromojiJpNlpAnalyzer implements JpNlpAnalyzer {
-  private tokenizerPromise: Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> | null = null;
-  private readonly dictPath?: string;
-
-  constructor(options?: KuromojiJpNlpAnalyzerOptions) {
-    this.dictPath = options?.dictPath;
-  }
-
-  private async getTokenizer(): Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null> {
-    if (!this.tokenizerPromise) {
-      this.tokenizerPromise = (async () => {
-        const dictPath = await resolveKuromojiDictPath(this.dictPath);
-        if (!dictPath) {
-          return null;
-        }
-
-        return await new Promise<kuromoji.Tokenizer<kuromoji.IpadicFeatures> | null>((resolve) => {
-          kuromoji.builder({ dicPath: dictPath }).build((error: Error | null, tokenizer?: kuromoji.Tokenizer<kuromoji.IpadicFeatures>) => {
-            if (error || !tokenizer) {
-              resolve(null);
-              return;
-            }
-            resolve(tokenizer);
-          });
-        });
-      })();
-    }
-
-    return this.tokenizerPromise;
-  }
-
-  async analyze(text: string): Promise<Token[]> {
-    const cleaned = text.trim();
-    if (!cleaned) {
-      return [];
-    }
-
-    const tokenizer = await this.getTokenizer();
-    if (!tokenizer) {
-      return tokenizeFallback(text);
-    }
-
-    try {
-      const tokens = tokenizer
-        .tokenize(text)
-        .map((token: kuromoji.IpadicFeatures) => mapKuromojiToken(token))
-        .filter((token: Token) => token.surface.trim().length > 0);
-      return tokens.length > 0 ? tokens : tokenizeFallback(text);
-    } catch {
-      return tokenizeFallback(text);
-    }
-  }
-
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
-    if (texts.length === 0) {
-      return [];
-    }
-
-    const tokenizer = await this.getTokenizer();
-    if (!tokenizer) {
-      return texts.map((text) => tokenizeFallback(text));
-    }
-
-    return texts.map((text) => {
-      const cleaned = text.trim();
-      if (!cleaned) {
-        return [];
-      }
-
-      try {
-        const tokens = tokenizer
-          .tokenize(text)
-          .map((token: kuromoji.IpadicFeatures) => mapKuromojiToken(token))
-          .filter((token: Token) => token.surface.trim().length > 0);
-        return tokens.length > 0 ? tokens : tokenizeFallback(text);
-      } catch {
-        return tokenizeFallback(text);
-      }
-    });
-  }
-}
-
 export class StubJpNlpAnalyzer extends SimpleJpNlpAnalyzer {}
+
+// Sudachi-based analyzer
+export { SudachiJpNlpAnalyzer } from "./sudachi-analyzer.js";
+export { WorkerSudachiAnalyzer } from "./worker-analyzer.js";
+
+// Romaji / Furigana helpers (extracted from main-dev.ts)
+export { toHiragana, buildRomajiText, toRomajiFromKana, formatKanaAsSpacedRomaji, restoreLatinSpacingFromRawText } from "./romaji.js";
+export type { DisplayToken } from "./romaji.js";
+export { containsKanji, buildFuriganaHtml } from "./furigana.js";
+
+// Input normalization
+export { normalizeJapaneseInput } from "./normalize.js";
+export type { NormalizedJapaneseInput } from "./normalize.js";
+

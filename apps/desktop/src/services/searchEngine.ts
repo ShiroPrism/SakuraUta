@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { normalizeJapaneseInput } from '@okashi/jp-nlp';
+import { containsHangul, normalizeJapaneseInput } from '@okashi/jp-nlp';
 import type { GroupedSearchResult, QueryTokenMeta, SearchHitItem, SearchQueryMeta, SearchTokenHit } from '../types/search.js';
 
 interface NormalizedSearchWord {
@@ -23,6 +23,17 @@ export interface SearchApiResponse {
 }
 
 function normalizeSearchWord(word: string): NormalizedSearchWord {
+  const trimmed = word.trim();
+  // ADR-0008 查询侧语种闸门：wanakana 的罗马音→假名只适用于日语；
+  // 谚文输入若走 toKana 会被破坏，直接透传原文。
+  if (containsHangul(trimmed)) {
+    return {
+      originalWord: trimmed,
+      normalizedWord: trimmed,
+      hiraganaWord: trimmed,
+      normalizedByWanakana: false
+    };
+  }
   return normalizeJapaneseInput(word);
 }
 
@@ -191,6 +202,10 @@ export async function executeSearch(
   }));
 
   const wholeWordCandidates = new Set<string>();
+  if (normalizedInput.originalWord) {
+    // ADR-0008：原文始终是候选（拉丁原文可直接命中英语歌词）
+    wholeWordCandidates.add(normalizedInput.originalWord);
+  }
   if (normalizedInput.normalizedWord) {
     wholeWordCandidates.add(normalizedInput.normalizedWord);
   }

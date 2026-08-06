@@ -1,7 +1,7 @@
 import path from "node:path";
 import { access, mkdir } from "node:fs/promises";
 import { SqliteIndexer } from "@okashi/indexer";
-import { SudachiJpNlpAnalyzer, WorkerSudachiAnalyzer, expandJapaneseVerbForms } from "@okashi/jp-nlp";
+import { LinderaAnalyzer, WorkerAnalyzer, expandJapaneseVerbForms, isLikelyJapaneseText, resolveDictPaths } from "@okashi/jp-nlp";
 import { SqliteSearchService } from "@okashi/search";
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
@@ -60,32 +60,45 @@ function printUsage(): void {
   console.log("  OKASHI_AUDIO_DIR=<absolute path>");
   console.log("  OKASHI_LYRICS_DIR=<absolute path>");
   console.log("  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)");
+  console.log("  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)");
   console.log("  OKASHI_SCAN_CONCURRENCY=<n>");
   console.log("  OKASHI_COMMIT_EVERY_SONGS=<n>");
+  console.log("Note: run `node scripts/fetch-lindera-dicts.mjs` once to download dictionaries.");
 }
 
 async function handleSearch(word: string): Promise<void> {
-  const analyzer = new SudachiJpNlpAnalyzer();
+  const analyzer = new LinderaAnalyzer({
+    dictDir: resolveDictPaths().dictDir,
+    userDictDir: resolveDictPaths().userDictDir,
+    quiet: false
+  });
   const { dbPath } = await getWorkspacePaths();
   const searchService = new SqliteSearchService({ dbPath });
 
   const analyzed = await analyzer.analyze(word);
   const candidates = new Set<string>([word]);
-  for (const variant of expandJapaneseVerbForms(word)) {
-    candidates.add(variant);
+  // 动词变形扩展只对日语安全（ADR-0008 查询侧语种闸门）
+  if (isLikelyJapaneseText(word)) {
+    for (const variant of expandJapaneseVerbForms(word)) {
+      candidates.add(variant);
+    }
   }
 
   const primary = analyzed[0];
   if (primary?.base?.trim()) {
     candidates.add(primary.base.trim());
-    for (const variant of expandJapaneseVerbForms(primary.base.trim())) {
-      candidates.add(variant);
+    if (isLikelyJapaneseText(primary.base.trim())) {
+      for (const variant of expandJapaneseVerbForms(primary.base.trim())) {
+        candidates.add(variant);
+      }
     }
   }
   if (primary?.surface?.trim()) {
     candidates.add(primary.surface.trim());
-    for (const variant of expandJapaneseVerbForms(primary.surface.trim())) {
-      candidates.add(variant);
+    if (isLikelyJapaneseText(primary.surface.trim())) {
+      for (const variant of expandJapaneseVerbForms(primary.surface.trim())) {
+        candidates.add(variant);
+      }
     }
   }
 
@@ -137,7 +150,7 @@ async function handleSearch(word: string): Promise<void> {
 }
 
 async function handleRebuild(): Promise<void> {
-  // 两阶段入库（ADR-0007）：rebuild 不再加载 sudachi WASM，
+  // 两阶段入库（ADR-0007）：rebuild 不加载分词引擎，
   // 真实 token 由后台 enrich-tokens 补充。
   const { dbPath, audioDir, lyricsDir, samePath } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
@@ -159,7 +172,7 @@ async function handleRebuild(): Promise<void> {
 }
 
 async function handleIndex(): Promise<void> {
-  // 两阶段入库（ADR-0007）：index 不再加载 sudachi WASM。
+  // 两阶段入库（ADR-0007）：index 不加载分词引擎。
   const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
@@ -179,11 +192,12 @@ async function handleIndex(): Promise<void> {
 }
 
 async function handleEnrichTokens(): Promise<void> {
-  const analyzer = new WorkerSudachiAnalyzer();
+  const paths = resolveDictPaths();
+  const analyzer = new WorkerAnalyzer({ dictDir: paths.dictDir, userDictDir: paths.userDictDir });
   const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
-  console.log("加载分词引擎 (sudachi WASM, worker)...");
+  console.log("加载分词引擎 (lindera native, worker)...");
   await analyzer.warmup();
   console.log("分词引擎就绪");
 

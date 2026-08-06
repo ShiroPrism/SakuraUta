@@ -6,28 +6,37 @@
 
 | 术语 | 定义 |
 |------|------|
-| **Token** | 分析器输出的形态素单元，包含 `surface`（表层形）、`base`（词典形）、`pos`（词性）、`reading`（平假名注音）。由 `JpNlpAnalyzer.analyze()` 返回。 |
-| **Reading** | Token 的平假名发音。源自 sudachi 的 `dictionary_form`（片假名）经 `katakanaToHiragana` 转换。用于 furigana 和 romaji 生成。 |
-| **Base form** | Token 的词典形/lemma（原形）。源自 sudachi 的 `normalized_form`。用于搜索匹配（如"食べた"→"食べる"）。 |
-| **Sudachi** | 日语形态分析器（sudachi.rs）的 WASM 编译版（`sudachi ^0.1.5` npm 包）。okashi 的唯一 NLP 引擎。词典 164MB 内置于 WASM 二进制。 |
-| **Mode C** | sudachi 分词模式 C（数值 2）：最长切分 + 命名实体识别。适合歌词中长词和专有名词。另有 Mode A（短切分）和 Mode B（中切分），本项目不使用。 |
-| **WASM** | WebAssembly。sudachi 编译为 WASM，在 Node 中通过 `import('sudachi')` 动态加载。`tokenize()` 是同步调用（ADR-0002 缓解）。实测每次调用有 ~200-400ms 固定开销（与文本长度几乎无关，发布版 0.1.5 疑似未优化构建），真实歌词约 9ms/行（mode C）——批量分词的动机（ADR-0007）。 |
-| **批量分词** | 把多行歌词用 `\n` 拼成单次 `tokenize` 调用摊薄固定开销（`\n` 稳定独立成 token，可拆回逐行并逐行校验 surface 拼接，失败回退单行）。实测 1000 行/调用 ≈ 0.7ms/行（短文本）。`tokenizeTextsBatched` 实现，worker 与进程内共用（ADR-0007）。 |
+| **Token** | 分析器输出的形态素单元，包含 `surface`（表层形）、`base`（词典形）、`pos`（词性）、`reading`（注音：ja 平假名 / zh 拼音）、`lang?`（引擎语种 ja/ko/zh/en，ADR-0008）。由 `JpNlpAnalyzer.analyze()` 返回。 |
+| **Reading** | Token 的注音。ja：源自 IPADIC reading（片假名）经映射层转平假名；zh：CC-CEDICT 拼音；ko：ko-dic 읽기（通常等于 surface）。用于 furigana 和 romaji 生成。 |
+| **Base form** | Token 的词典形/lemma（原形）。ja：IPADIC `base_form`；zh：CC-CEDICT 简体形（繁→简归一）；ko：无 lemma，取 surface（已知缺口）；en：小写词形。用于搜索匹配（如"食べた"→"食べる"）。 |
+| **Sudachi**（历史） | 0.4.0–0.7.0 的日语引擎：sudachi.rs 的第三方 WASM wrapper（`sudachi@0.1.5`，上游 2021 停更），164MB 词典内嵌、每次调用 200–400ms 固定开销。**0.8.0 已被 Lindera 替换**（ADR-0008）。 |
+| **Mode C**（历史） | sudachi 分词模式 C（数值 2）。0.8.0 起由 Lindera `normal` 模式承接（Phase 0 定案：五词回归全过，decompose 与 normal 输出一致）。 |
+| **WASM**（历史） | 0.7.0 及以前 sudachi 的运行形态。0.8.0 起 NLP 引擎为 native N-API 绑定，WASM 退出分词链路（ADR-0008）。 |
+| **批量分词**（历史） | ADR-0007 的 `\n` 拼接单次调用技巧，用于摊薄 sudachi-wasm 每次 200–400ms 固定开销。0.8.0 随 sudachi 移除（native 绑定 0.013ms/call，逐行直调即可）。 |
+| **Lindera** | okashi 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC）、韩（ko-dic）、中（CC-CEDICT），无英语支持（en 走内置正则 tokenizer）。 |
+| **lindera-nodejs** | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）。okashi 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内，由 `pnpm fetch:dicts` 下载（版本 pin + sha256）。实测 0.013ms/call（sudachi-wasm 423ms）。 |
+| **词典资产管线** | `scripts/fetch-lindera-dicts.mjs`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。解压后体积：ipadic 56MB / ko-dic 110MB / cc-cedict 28MB。缺失时分析器降级兜底 token 并告警。 |
+| **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。修改后重启 backend 生效，已入库内容需 rebuild。 |
+| **Decompose 模式** | Lindera 的复合词拆分模式（penalty 驱动），语义上对标 sudachi Mode C。Phase 0 定案用 normal（回归词输出一致，避免过度拆分）。 |
+| **ko-dic** | Lindera 韩语词典（mecab-ko-dic 2.1.1，Apache-2.0，zip 34.8MB / 解压 110MB）。⚠️ 无 lemma/原形字段（官方明示），韩语搜索按 surface 匹配；含 reading/first_pos/last_pos/type(Inflect/Compound/Preanalysis) 字段留作活用扩展。 |
+| **CC-CEDICT** | Lindera 中文词典（CC BY-SA 3.0 数据，zip 10.0MB / 解压 28MB）。schema 含 pinyin/繁体/简体/英文释义：pinyin 作中文 reading，简体字段作 base（繁→简搜索），释义相当于中文 JMDict。分发需在应用内署名数据源。 |
+| **语种路由** | 分词前置层（0.8.0 落地，ADR-0008，`language.ts`）：每行 NFC 后按 script 判定——含假名→整行 ja（汉字不拆给 zh）、谚文→ko、汉字→zh、拉丁→内置 en tokenizer；Token 携带 `lang`。查询侧同源闸门：`isLikelyJapaneseText` 控制动词变形扩展与 wanakana 归一，谚文输入跳过 toKana。 |
+| **napi-sudachi** | `@nikkei/napi-sudachi`：日经维护的 sudachi.rs napi-rs 绑定（Apache-2.0），直出 Mode C/normalizedForm/readingForm，配 SudachiDict（core 68.9MB）。调研结论（0.8.0）：仅日语、单一机构维护，作为 Lindera 日语精度闸门失败时的回退备选——**闸门通过，未启用**。 |
 
 ## 架构 / 运行时
 
 | 术语 | 定义 |
 |------|------|
-| **worker_threads** | Node.js 内置的进程级线程 API。okashi 用单 worker 承载 sudachi WASM，解除主线程阻塞（ADR-0002）。 |
+| **worker_threads** | Node.js 内置的进程级线程 API。okashi 用单 worker 承载分词引擎（0.8.0 起为 Lindera native 绑定），解除主线程阻塞（ADR-0002，ADR-0008）。 |
 | **utilityProcess** | Electron 的进程 API。okashi **不使用**——桌面端后端是 Node http server，用 worker_threads 而非 utilityProcess。 |
-| **LRU 缓存** | `WorkerSudachiAnalyzer` 内部的 1000 条 FIFO LRU 缓存，键为歌词行文本。重复播放同曲时跳过 worker 通信。 |
+| **LRU 缓存** | `WorkerAnalyzer` 内部的 1000 条 FIFO LRU 缓存，键为歌词行文本。重复播放同曲时跳过 worker 通信。 |
 
 ## 数据模型
 
 | 术语 | 定义 |
 |------|------|
 | **LRC** | `[mm:ss.xx]` 时间戳歌词格式，由 `@okashi/lyric-parser` 的 `parseLrcWithStats` 解析。 |
-| **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`）。索引期写入，查询期只读。 |
+| **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读。`lang` 列为 0.8.0 新增（含旧库 ALTER 迁移）。 |
 | **song_state** | SQLite 表，跟踪每首歌的文件元数据（`lrc_mtime_ms`/`audio_mtime_ms`/`file_size_bytes`/`duration_sec`）用于增量索引。 |
 | **song_lyrics** | SQLite 表，每行一条记录（`song_id`/`timestamp`/`original_text`）。 |
 | **JMDict** | 日英词典（`data/jmdict-eng-3.6.2.db`），用于释义查询（`lookupGlosses`）。 |
@@ -45,10 +54,10 @@
 | 术语 | 定义 |
 |------|------|
 | **增量索引** | `index()` 方法：stat 文件 → mtime diff → 仅处理变更歌曲。未变歌曲保留 DB 数据。 |
-| **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不再在入库期跑 sudachi（ADR-0007）。 |
-| **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零 WASM；阶段二（后台 `enrichTokens`）把未缓存行文本用 sudachi 分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 后 fire-and-forget 派生 `enrich-tokens` 子进程。 |
-| **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。 |
-| **line_token_cache** | SQLite 表：行文本（trim+NFC 为 key）→ sudachi token JSON 的持久缓存。内容寻址、跨 rebuild 复用，使二次及以后的 rebuild 秒级且 token 完整（ADR-0007）。 |
+| **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不在入库期跑分词引擎（ADR-0007）。 |
+| **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 后 fire-and-forget 派生 `enrich-tokens` 子进程。 |
+| **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s），分词本身可忽略。 |
+| **line_token_cache** | SQLite 表：行文本（引擎前缀+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`，引擎切换自动失效旧缓存。 |
 | **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。 |
 | **回填** | `backfillDurations()` 方法：为 `duration_sec = 0` 的歌曲后台解析音频时长并写回 DB（ADR-004）。 |
 | **动词变形扩展** | `expandJapaneseVerbForms`：将搜索词扩展为各种变形（て形、た形、可能形等），扩大召回。 |

@@ -12,7 +12,7 @@
 
 - `packages/*` 必须保持可在 Node 下独立运行、可 CLI 调用、可单元测试，不得依赖 Electron 或 UI。
 - Electron 仅作为桌面壳：Main / Renderer / IPC 边界必须清晰。
-- NLP 引擎为 sudachi（WASM），集成在 `packages/jp-nlp`。分词、注音、罗马音、输入标准化统一通过该包暴露。
+- NLP 引擎为 Lindera（lindera-nodejs 原生绑定，ADR-0008），集成在 `packages/jp-nlp`：日语（IPADIC）/韩语（ko-dic）/中文（CC-CEDICT）形态素分析 + 内置英语 tokenizer。分词、语种路由、注音、罗马音、输入标准化统一通过该包暴露。词典为外部资产，新环境先 `pnpm fetch:dicts`。
 - 优先修根因，不做表面 patch。
 - 修改 API、IPC、数据结构时，必须同步更新调用方与类型声明。
 - 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`。
@@ -21,7 +21,7 @@
 
 - `apps/desktop`：Electron + Vue 桌面壳
 - `packages/core`：领域模型与共享类型
-- `packages/jp-nlp`：日语 NLP（sudachi 分词、词形扩展、注音、罗马音、输入标准化）
+- `packages/jp-nlp`：多语言 NLP（Lindera 日/韩/中分词、英语 tokenizer、语种路由、用户词典、词形扩展、注音、罗马音、输入标准化）
 - `packages/lyric-parser`：LRC 解析
 - `packages/indexer`：扫描、建库、增量索引
 - `packages/search`：SQLite 查询与结果组织
@@ -33,6 +33,7 @@
 
 ```bash
 pnpm install
+pnpm fetch:dicts
 pnpm typecheck
 pnpm test
 pnpm dev:cli -- rebuild

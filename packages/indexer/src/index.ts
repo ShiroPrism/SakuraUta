@@ -2,14 +2,17 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
 import type { JpNlpAnalyzer, Token } from "@okashi/jp-nlp";
-import { SudachiJpNlpAnalyzer, tokenizeFallback } from "@okashi/jp-nlp";
+import { LinderaAnalyzer, tokenizeFallback } from "@okashi/jp-nlp";
 import { parseLrcWithStats } from "@okashi/lyric-parser";
 
 /**
- * 行文本 → 缓存 key：trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
+ * 行文本 → 缓存 key：引擎版本前缀 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
+ * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效。
  */
+const LINE_TOKEN_KEY_PREFIX = "lindera-v5:";
+
 function lineTokenKey(text: string): string {
-  return text.trim().normalize("NFC");
+  return LINE_TOKEN_KEY_PREFIX + text.trim().normalize("NFC");
 }
 
 export interface IndexRecord {
@@ -22,6 +25,7 @@ export interface IndexRecord {
   tokenIndex?: number;
   reading?: string;
   pos?: string;
+  lang?: string;
 }
 
 export interface SongFile {
@@ -208,7 +212,7 @@ export class SqliteIndexer implements Indexer {
 
     this.audioDir = options.audioDir ?? fallbackLibraryDir;
     this.lyricsDir = options.lyricsDir ?? this.audioDir;
-    this.analyzer = options.analyzer ?? new SudachiJpNlpAnalyzer();
+    this.analyzer = options.analyzer ?? new LinderaAnalyzer();
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
     this.onRebuildProgress = options.onRebuildProgress;
@@ -450,8 +454,8 @@ export class SqliteIndexer implements Indexer {
   }
 
   /**
-   * 仅解析 LRC（不触发分词）。分词在 prepareBatchForCommit 中跨歌曲批量进行，
-   * 以摊薄 sudachi-wasm 每次调用的固定开销（ADR-0007）。
+   * 仅解析 LRC（不触发分词）。token 在 prepareBatchForCommit 中按行文本
+   * 查 line_token_cache 或写兜底（两阶段入库，ADR-0007）。
    */
   private async parseSongForIndex(song: SongState): Promise<
     | {
@@ -507,8 +511,8 @@ export class SqliteIndexer implements Indexer {
           .filter((key) => key.length > 0)
       )
     ];
-    // 两阶段入库（ADR-0007）：入库期零 WASM。
-    // 缓存命中的行直接复用持久缓存里的 sudachi token；
+    // 两阶段入库（ADR-0007）：入库期不跑分词引擎。
+    // 缓存命中的行直接复用持久缓存里的真实 token；
     // 未命中的行先写兜底 token（整 chunk，pos=unknown），
     // 由后台 enrichTokens 补写真实 token 并回填缓存。
     const cache = this.readLineTokenCache(db, allKeys);
@@ -604,7 +608,8 @@ export class SqliteIndexer implements Indexer {
           surface: token.surface,
           rawText: line.rawText,
           reading: token.reading,
-          pos: token.pos
+          pos: token.pos,
+          lang: token.lang
         });
       }
     }
@@ -634,8 +639,8 @@ export class SqliteIndexer implements Indexer {
     `);
 
     const insertToken = db.prepare(`
-      INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos)
-      VALUES (?, ?, ?, ?, ?, ?)
+      INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
 
     for (const [key, tokenRecords] of lineMap) {
@@ -658,7 +663,8 @@ export class SqliteIndexer implements Indexer {
           tokenRecord.surface,
           tokenRecord.reading ?? null,
           tokenRecord.base,
-          tokenRecord.pos ?? null
+          tokenRecord.pos ?? null,
+          tokenRecord.lang ?? "ja"
         );
       });
     }
@@ -805,9 +811,9 @@ export class SqliteIndexer implements Indexer {
   }
 
   /**
-   * 两阶段入库的第二阶段（ADR-0007）：后台把兜底 token 替换为 sudachi 真实
-   * token。只对 line_token_cache 未命中的行文本分词（worker 批量），结果写穿
-   * 缓存并更新所有匹配歌词行的 lyric_tokens。可安全重复调用——只处理未缓存文本。
+   * 两阶段入库的第二阶段（ADR-0007）：后台把兜底 token 替换为真实
+   * token。只对 line_token_cache 未命中的行文本分词（多语言路由，ADR-0008），
+   * 结果写穿缓存并更新所有匹配歌词行的 lyric_tokens。可安全重复调用——只处理未缓存文本。
    */
   async enrichTokens(options?: {
     onProgress?: (processed: number, total: number, currentKey?: string) => void;
@@ -854,8 +860,8 @@ export class SqliteIndexer implements Indexer {
       );
       const selectLyricIds = db.prepare("SELECT id FROM song_lyrics WHERE original_text = ?");
       const insertToken = db.prepare(
-        `INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos)
-         VALUES (?, ?, ?, ?, ?, ?)`
+        `INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
       );
 
       for (let i = 0; i < misses.length; i += chunkSize) {
@@ -886,7 +892,8 @@ export class SqliteIndexer implements Indexer {
                       token.surface,
                       token.reading ?? null,
                       token.base,
-                      token.pos ?? null
+                      token.pos ?? null,
+                      token.lang ?? "ja"
                     );
                   });
                 }
@@ -940,10 +947,17 @@ export class SqliteIndexer implements Indexer {
         reading TEXT,
         base_form TEXT NOT NULL,
         pos TEXT,
+        lang TEXT NOT NULL DEFAULT 'ja',
         PRIMARY KEY (lyric_id, token_index),
         FOREIGN KEY (lyric_id) REFERENCES song_lyrics(id) ON DELETE CASCADE
       );
     `);
+
+    // 迁移：0.8.0 之前的库没有 lang 列（ADR-0008）。
+    const tokenColumns = db.prepare("PRAGMA table_info(lyric_tokens);").all() as Array<{ name: string }>;
+    if (!tokenColumns.some((column) => column.name === "lang")) {
+      db.exec("ALTER TABLE lyric_tokens ADD COLUMN lang TEXT NOT NULL DEFAULT 'ja';");
+    }
 
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_song_lyrics_song_id_time

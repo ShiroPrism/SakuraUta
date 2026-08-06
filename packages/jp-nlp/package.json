@@ -17,7 +17,7 @@
     "test": "tsx --test test/**/*.test.ts"
   },
   "dependencies": {
-    "sudachi": "^0.1.5",
+    "lindera-nodejs": "5.0.1",
     "wanakana": "^5.3.1"
   }
 }

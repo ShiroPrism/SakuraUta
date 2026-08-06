@@ -7,7 +7,8 @@ import { watch, type FSWatcher } from 'node:fs';
 import { spawn } from 'node:child_process';
 import { SqliteSearchService } from '@okashi/search';
 import {
-  WorkerSudachiAnalyzer,
+  WorkerAnalyzer,
+  resolveDictPaths,
   buildFuriganaHtml,
   buildRomajiText,
   toRomajiFromKana,
@@ -46,7 +47,7 @@ import {
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let searchService: SqliteSearchService | null = null;
-let analyzer: WorkerSudachiAnalyzer | null = null;
+let analyzer: WorkerAnalyzer | null = null;
 let currentDbPath = '';
 let currentJmdictDbPath = '';
 let runtimeAudioDir: string | null = null;
@@ -171,7 +172,8 @@ async function initializeServices(): Promise<void> {
   const { dbPath, jmdictDbPath } = await getWorkspacePaths();
   currentDbPath = dbPath;
   currentJmdictDbPath = jmdictDbPath;
-  analyzer = new WorkerSudachiAnalyzer();
+  const dictPaths = resolveDictPaths();
+  analyzer = new WorkerAnalyzer({ dictDir: dictPaths.dictDir, userDictDir: dictPaths.userDictDir });
   searchService = new SqliteSearchService({ dbPath, jmdictDbPath });
 }
 
@@ -197,7 +199,7 @@ async function buildRomajiTextWithFallback(
   }
 
   // Build romaji from token readings. If tokens lack readings, fall back to
-  // wanakana's whole-string conversion (no sudachi re-tokenize — see ADR-003).
+  // wanakana's whole-string conversion (no analyzer re-tokenize — see ADR-003).
   const readings = tokens
     .map((t) => (t.reading ? toHiragana(t.reading) : ''))
     .join('')
@@ -242,7 +244,7 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
     }
 
     // Bulk-fetch all tokens for these lyric lines in one query, then group by lyric_id.
-    // This is ~100ms regardless of song length vs ~20s with per-line sudachi WASM calls.
+    // This is ~100ms regardless of song length vs seconds with per-line analyzer calls.
     const lyricIds = rows.map((r) => r.id);
     const placeholders = lyricIds.map(() => "?").join(", ");
     const allTokenRows = db
@@ -274,15 +276,15 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
       tokensByLyricId.set(t.lyric_id, list);
     }
 
-    // Build lines in parallel. If DB has no tokens for a line, fall back to sudachi for that line only.
+    // Build lines in parallel. If DB has no tokens for a line, fall back to the analyzer for that line only.
     const lines = await Promise.all(
       rows.map(async (row) => {
         let lineTokens = tokensByLyricId.get(row.id) ?? [];
         if (lineTokens.length === 0 && analyzer) {
-          // DB has no tokens for this line — run sudachi as one-off fallback
+          // DB has no tokens for this line — run the analyzer as one-off fallback
           try {
-            const sudachiTokens = await analyzer.analyze(row.raw_text);
-            lineTokens = sudachiTokens.map((t) => ({
+            const analyzedTokens = await analyzer.analyze(row.raw_text);
+            lineTokens = analyzedTokens.map((t) => ({
               surface: t.surface,
               reading: t.reading
             }));
@@ -921,7 +923,7 @@ async function triggerAutoIndexNow(): Promise<void> {
     // Fire-and-forget: backfill durations for newly indexed songs in the background.
     void triggerBackfillDurations(audioDir, lyricsDir, samePath);
     // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
-    // with real sudachi tokens in the background (ADR-0007).
+    // with real tokens in the background (ADR-0007).
     void triggerEnrichTokens(audioDir, lyricsDir, samePath);
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
@@ -984,8 +986,8 @@ async function triggerBackfillDurations(audioDir: string, lyricsDir: string, sam
 
 /**
  * Fire-and-forget: spawn the CLI `enrich-tokens` subprocess to replace
- * fallback tokens with real sudachi tokens in the background (two-phase
- * ingestion, ADR-0007). Runs entirely off the HTTP event loop.
+ * fallback tokens with real tokens in the background (two-phase
+ * ingestion, ADR-0007; engine: lindera, ADR-0008). Runs entirely off the HTTP event loop.
  */
 async function triggerEnrichTokens(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
@@ -1474,7 +1476,7 @@ async function startServer() {
   const shutdown = () => {
     stopLibraryWatchers();
     server.close();
-    // Terminate the sudachi worker to release the 164MB WASM dictionary.
+    // Terminate the analyzer worker to release dictionary memory.
     void analyzer?.terminate();
   };
 

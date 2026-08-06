@@ -119,9 +119,9 @@ importers:
 
   packages/jp-nlp:
     dependencies:
-      sudachi:
-        specifier: ^0.1.5
-        version: 0.1.5
+      lindera-nodejs:
+        specifier: 5.0.1
+        version: 5.0.1
       wanakana:
         specifier: ^5.3.1
         version: 5.3.1
@@ -2057,6 +2057,48 @@ packages:
     resolution: {integrity: sha512-l51N2r93WmGUye3WuFoN5k10zyvrVs0qfKBhyC5ogUQ6Ew6JUSswh78mbSO+IU3nTWsyOArqPCcShdQSadghBQ==}
     engines: {node: '>= 12.0.0'}
 
+  lindera-nodejs-darwin-arm64@5.0.1:
+    resolution: {integrity: sha512-FwSCW5FWjr3xWwdshqPD+GUqQQyBeuI/kjM7iNR2v4nJkDk2V5SBBfhL8wsrNhLkTCEsYarmD2o1/Ov9nm0lVA==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+    cpu: [arm64]
+    os: [darwin]
+
+  lindera-nodejs-darwin-x64@5.0.1:
+    resolution: {integrity: sha512-slXIZ/a1PKQkvXMt27oj25dsKTWoWKuDDfoD9K/YO19QHcUV/9FH5LWoJ7wR5nK7bJ2vttTPfwFTUIBTrCZjXw==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+    cpu: [x64]
+    os: [darwin]
+
+  lindera-nodejs-linux-arm64-gnu@5.0.1:
+    resolution: {integrity: sha512-iXxDKcRl/v5nnYVU+8LLya+XWxaaMAjPM/a+zSKphDQqol0RsXRjtslYA/6IVavklyr5+uB4t5E6eUOSo2ELBw==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+    cpu: [arm64]
+    os: [linux]
+    libc: [glibc]
+
+  lindera-nodejs-linux-x64-gnu@5.0.1:
+    resolution: {integrity: sha512-GsA8ZyP4zzQdcup2I+eC2Tmnet4DQ9zfvNVkk4Bgk/AHM10v0PgcV4JcbTHddhNC4eIInuZUXNqNMG2iDH6ngw==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+    cpu: [x64]
+    os: [linux]
+    libc: [glibc]
+
+  lindera-nodejs-win32-arm64-msvc@5.0.1:
+    resolution: {integrity: sha512-mGzNb/BJilyMYjtNSWhJhZF7i22zYia9jucJpKG8xyjkQva/1dVBhSy8DGqsLc2aed/fn4RgyYRZzeSTvQ6UwQ==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+    cpu: [arm64]
+    os: [win32]
+
+  lindera-nodejs-win32-x64-msvc@5.0.1:
+    resolution: {integrity: sha512-ZW2TRfjcFdrc7UFrsNpMIKMxouWvGcONgVDMcOP9yGJfNDzlor/RVXkhc8O9FJt04mcdApZUJ/R+LrXj5VgBqA==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+    cpu: [x64]
+    os: [win32]
+
+  lindera-nodejs@5.0.1:
+    resolution: {integrity: sha512-PhgVx+ysFTuS8PZiul/dzjeFUK/zlFon1vpoQLOwNE7EvFyMg1TRCbrthrk3wVYuB8G/KGMShM59Kb/6zuR/sA==}
+    engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
+
   lodash.defaults@4.2.0:
     resolution: {integrity: sha512-qjxPLHd3r5DnsdGacqOMU6pb/avJzdh9tFX2ymgoZE27BmjXrNy/y4LoaiTeAb+O3gL8AfpJGtqfX/ae2leYYQ==}
 
@@ -2099,6 +2141,7 @@ packages:
 
   lucide-vue-next@1.0.0:
     resolution: {integrity: sha512-V6SPvx1IHTj/UY+FrIYWV5faISsPSb8BnWSFDxAtezWKvWc9ZZ40PDrdu1/Qb5vg4lHWr1hs1BAMGVGm6V1Xdg==}
+    deprecated: Package deprecated. Please use @lucide/vue instead.
     peerDependencies:
       vue: '>=3.0.1'
 
@@ -2573,9 +2616,6 @@ packages:
   strtok3@10.3.4:
     resolution: {integrity: sha512-KIy5nylvC5le1OdaaoCJ07L+8iQzJHGH6pWDuzS+d07Cu7n1MZ2x26P8ZKIWfbK02+XIL8Mp4RkWeqdUCrDMfg==}
     engines: {node: '>=18'}
-
-  sudachi@0.1.5:
-    resolution: {integrity: sha512-sZn/ofVtfCnOdhyyeMWIEaTwDB4iat9UbrskSiin0gBBnkitfE46estP8yjwF7MaEWKFVh//9GPd/RUQ2RhnGA==}
 
   sumchecker@3.0.1:
     resolution: {integrity: sha512-MvjXzkz/BOfyVDkG0oFOtBxHX2u3gKbMHIF/dXblZsgD3BWOFLmHovIpZY7BykJdAjcqRCBi1WYBNdEC9yI7vg==}
@@ -4805,6 +4845,33 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.31.1
       lightningcss-win32-x64-msvc: 1.31.1
 
+  lindera-nodejs-darwin-arm64@5.0.1:
+    optional: true
+
+  lindera-nodejs-darwin-x64@5.0.1:
+    optional: true
+
+  lindera-nodejs-linux-arm64-gnu@5.0.1:
+    optional: true
+
+  lindera-nodejs-linux-x64-gnu@5.0.1:
+    optional: true
+
+  lindera-nodejs-win32-arm64-msvc@5.0.1:
+    optional: true
+
+  lindera-nodejs-win32-x64-msvc@5.0.1:
+    optional: true
+
+  lindera-nodejs@5.0.1:
+    optionalDependencies:
+      lindera-nodejs-darwin-arm64: 5.0.1
+      lindera-nodejs-darwin-x64: 5.0.1
+      lindera-nodejs-linux-arm64-gnu: 5.0.1
+      lindera-nodejs-linux-x64-gnu: 5.0.1
+      lindera-nodejs-win32-arm64-msvc: 5.0.1
+      lindera-nodejs-win32-x64-msvc: 5.0.1
+
   lodash.defaults@4.2.0: {}
 
   lodash.difference@4.5.0: {}
@@ -5352,8 +5419,6 @@ snapshots:
   strtok3@10.3.4:
     dependencies:
       '@tokenizer/token': 0.3.0
-
-  sudachi@0.1.5: {}
 
   sumchecker@3.0.1:
     dependencies:

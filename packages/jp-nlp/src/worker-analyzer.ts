@@ -1,9 +1,8 @@
 import { Worker } from "node:worker_threads";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import path from "node:path";
 import type { JpNlpAnalyzer, Token } from "./index.js";
-import { SudachiJpNlpAnalyzer } from "./sudachi-analyzer.js";
+import { LinderaAnalyzer, type LinderaAnalyzerOptions } from "./lindera-analyzer.js";
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
 const DEFAULT_LRU_CAPACITY = 1000;
@@ -49,18 +48,19 @@ class FifoLruCache {
 }
 
 /**
- * Sudachi analyzer backed by a worker_threads Worker.
+ * Lindera analyzer backed by a worker_threads Worker.
  *
- * The WASM tokenizer runs in a single worker (WASM itself is single-threaded;
- * multiple workers would each load the 164MB dictionary with no parallelism gain).
- * The main thread is never blocked — all tokenize calls become awaitable.
+ * 分词跑在单 worker 里：native 调用是同步的，批量富化（数万行）放 worker
+ * 可保持主线程事件循环零阻塞；主线程的 analyze() 全部 awaitable。
+ * 词典只加载一份（ADR-0002 的单 worker 决策在 native 时代依然成立：
+ * 多 worker = N 份词典内存，无并发收益）。
  *
- * Falls back to the in-process SudachiJpNlpAnalyzer (with setImmediate yields) if
- * the worker cannot be spawned. This keeps the package Electron-free and
- * unit-testable per AGENTS.md.
+ * worker 不可用时降级为进程内 LinderaAnalyzer，保持包无 Electron 依赖、
+ * 可单元测试（AGENTS.md）。
  */
-export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
-  private readonly fallback: SudachiJpNlpAnalyzer;
+export class WorkerAnalyzer implements JpNlpAnalyzer {
+  private readonly fallback: LinderaAnalyzer;
+  private readonly analyzerOptions: LinderaAnalyzerOptions;
   private readonly cache: FifoLruCache;
   private worker: Worker | null = null;
   private workerUrl: URL;
@@ -71,12 +71,14 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
   private useWorker = true;
   private shuttingDown = false;
 
-  constructor(options?: { workerPath?: string; lruCapacity?: number }) {
-    this.fallback = new SudachiJpNlpAnalyzer();
-    this.cache = new FifoLruCache(options?.lruCapacity ?? DEFAULT_LRU_CAPACITY);
+  constructor(options?: LinderaAnalyzerOptions & { workerPath?: string; lruCapacity?: number }) {
+    const { workerPath, lruCapacity, ...analyzerOptions } = options ?? {};
+    this.analyzerOptions = analyzerOptions;
+    this.fallback = new LinderaAnalyzer({ ...analyzerOptions, quiet: false });
+    this.cache = new FifoLruCache(lruCapacity ?? DEFAULT_LRU_CAPACITY);
 
-    if (options?.workerPath) {
-      this.workerUrl = new URL(`file://${options.workerPath}`);
+    if (workerPath) {
+      this.workerUrl = new URL(`file://${workerPath}`);
     } else {
       // Resolve worker relative to this module.
       // When compiled (dist/worker-analyzer.js), use ./worker.js.
@@ -102,15 +104,13 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
   }
 
   /**
-   * Pre-load the WASM module inside the worker. Safe to call multiple times.
-   * Await this before the first analyze() to avoid cold-start latency on the
-   * first song.
+   * Pre-load dictionaries inside the worker. Safe to call multiple times.
+   * Await this before heavy batch work to avoid cold-start latency.
    */
   async warmup(): Promise<void> {
     await this.ensureWorker();
     if (!this.useWorker) {
-      // 降级后 warmup 不能是 no-op：预加载进程内 WASM，
-      // 避免 7 秒冷启动落在 rebuild 中途（ADR-0007）。
+      // 降级后 warmup 不能是 no-op：预加载进程内词典（ADR-0007）。
       await this.fallback.warmup();
     }
   }
@@ -126,7 +126,10 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
     this.workerReady = (async () => {
       try {
         const workerPath = fileURLToPath(this.workerUrl);
-        this.worker = new Worker(workerPath, { execArgv: this.workerExecArgv });
+        this.worker = new Worker(workerPath, {
+          execArgv: this.workerExecArgv,
+          workerData: this.analyzerOptions
+        });
         this.worker.on("message", (res: WorkerResponse) => this.handleResponse(res));
         this.worker.on("error", (err: Error) => this.handleWorkerError(err));
         this.worker.on("exit", (code: number) => {
@@ -135,7 +138,7 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
           }
         });
 
-        // Warm up the WASM module inside the worker.
+        // Warm up the analyzer inside the worker.
         await this.sendRequest({ id: this.nextId++, type: "warmup" });
       } catch (err) {
         this.degradeToFallback(err instanceof Error ? err.message : String(err));
@@ -224,10 +227,10 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
           tokens = await this.fallback.analyze(cleaned);
         }
       } else {
-        tokens = await this.fallbackYielding(cleaned);
+        tokens = await this.fallback.analyze(cleaned);
       }
     } else {
-      tokens = await this.fallbackYielding(cleaned);
+      tokens = await this.fallback.analyze(cleaned);
     }
 
     this.cache.set(cleaned, tokens);
@@ -267,10 +270,10 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
           batches = await this.fallback.analyzeBatch(missTexts);
         }
       } else {
-        batches = await this.fallbackBatchYielding(missTexts);
+        batches = await this.fallback.analyzeBatch(missTexts);
       }
     } else {
-      batches = await this.fallbackBatchYielding(missTexts);
+      batches = await this.fallback.analyzeBatch(missTexts);
     }
 
     for (let i = 0; i < misses.length; i += 1) {
@@ -280,23 +283,6 @@ export class WorkerSudachiAnalyzer implements JpNlpAnalyzer {
     }
 
     return results;
-  }
-
-  /**
-   * Fallback: in-process sync tokenize, but yield to the event loop between
-   * calls so the main thread is not fully blocked during batch indexing.
-   */
-  private async fallbackYielding(text: string): Promise<Token[]> {
-    return this.fallback.analyze(text);
-  }
-
-  /**
-   * 降级路径：进程内批量分词（ADR-0007 的 \n 拼接批量同样生效）。
-   * 单次批量调用约 0.5-1.5s 的同步阻塞，换取 300x 吞吐，
-   * 不再逐行 200-400ms 地同步分词。
-   */
-  private async fallbackBatchYielding(texts: string[]): Promise<Token[][]> {
-    return this.fallback.analyzeBatch(texts);
   }
 
   /**

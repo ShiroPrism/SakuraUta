@@ -1,8 +1,14 @@
+import { detectLanguage, type LanguageCode } from "./language.js";
+
+export type { LanguageCode } from "./language.js";
+
 export interface Token {
   surface: string;
   base: string;
   pos: string;
   reading?: string;
+  /** 产生该 token 的引擎语种（ADR-0008）。兜底/历史 token 可缺省。 */
+  lang?: LanguageCode;
 }
 
 export interface JpNlpAnalyzer {
@@ -374,7 +380,7 @@ export function tokenizeFallback(text: string): Token[] {
     return [];
   }
 
-  // Last-resort fallback when sudachi is unavailable.
+  // Last-resort fallback when the tokenizer engine is unavailable.
   // Only emit whole chunks (no substring explosion) so that:
   //   - JMDict LIKE matching won't false-hit on single characters / sub-strings
   //   - The frontend POS filter can recognize these as fallback data via pos="unknown"
@@ -387,10 +393,13 @@ export function tokenizeFallback(text: string): Token[] {
     return [];
   }
 
+  const lang = detectLanguage(cleaned) ?? undefined;
+
   return chunks.map((surface) => ({
     surface,
     base: surface,
-    pos: "unknown"
+    pos: "unknown",
+    ...(lang ? { lang } : {})
   }));
 }
 
@@ -406,9 +415,20 @@ export class SimpleJpNlpAnalyzer implements JpNlpAnalyzer {
 
 export class StubJpNlpAnalyzer extends SimpleJpNlpAnalyzer {}
 
-// Sudachi-based analyzer
-export { SudachiJpNlpAnalyzer } from "./sudachi-analyzer.js";
-export { WorkerSudachiAnalyzer } from "./worker-analyzer.js";
+// Lindera-based multilingual analyzer (ADR-0008)
+export { LinderaAnalyzer } from "./lindera-analyzer.js";
+export type { LinderaAnalyzerOptions, LinderaMode } from "./lindera-analyzer.js";
+export { WorkerAnalyzer } from "./worker-analyzer.js";
+
+// Language detection / routing
+export { detectLanguage, containsKana, containsHangul, containsHan, containsLatin, isLikelyJapaneseText } from "./language.js";
+
+// Built-in English tokenizer (Lindera has no English support)
+export { tokenizeEnglish } from "./en-tokenizer.js";
+
+// Dictionary asset resolution
+export { resolveDictDir, resolveDictPaths } from "./dict-paths.js";
+export type { DictPaths } from "./dict-paths.js";
 
 // Romaji / Furigana helpers (extracted from main-dev.ts)
 export { toHiragana, buildRomajiText, toRomajiFromKana, formatKanaAsSpacedRomaji, restoreLatinSpacingFromRawText } from "./romaji.js";

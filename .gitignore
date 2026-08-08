@@ -1,5 +1,4 @@
 node_modules/
-.playwright-mcp/
 dist/
 out/
 *.log
@@ -10,7 +9,12 @@ out/
 apps/desktop/release
 apps/desktop/.deploy-app
 coverage/
+.*/
 .vscode/
 resource/
 other/
 data/
+.workbuddy/
+.agents/
+.playwright-mcp/
+.serena/

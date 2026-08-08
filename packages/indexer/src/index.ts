@@ -1,18 +1,19 @@
 import { readFile, readdir, stat } from "node:fs/promises";
 import path from "node:path";
 import Database from "better-sqlite3";
-import type { JpNlpAnalyzer, Token } from "@okashi/jp-nlp";
-import { LinderaAnalyzer, tokenizeFallback } from "@okashi/jp-nlp";
+import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from "@okashi/jp-nlp";
+import { LinderaAnalyzer, tokenizeFallback, detectLanguage, detectSongPrimaryLanguage } from "@okashi/jp-nlp";
 import { parseLrcWithStats } from "@okashi/lyric-parser";
 
 /**
- * 行文本 → 缓存 key：引擎版本前缀 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
- * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效。
+ * 行文本 → 缓存 key：引擎版本前缀 + 路由结果 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
+ * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效；
+ * 0.9.2 起 key 含路由结果（ADR-0010：同一行文本在不同歌曲主语种下路由可能不同）。
  */
-const LINE_TOKEN_KEY_PREFIX = "lindera-v5:";
+const LINE_TOKEN_KEY_PREFIX = "lindera-v6:";
 
-function lineTokenKey(text: string): string {
-  return LINE_TOKEN_KEY_PREFIX + text.trim().normalize("NFC");
+function lineTokenKey(text: string, route: LanguageCode | null): string {
+  return LINE_TOKEN_KEY_PREFIX + (route ?? "x") + ":" + text.trim().normalize("NFC");
 }
 
 export interface IndexRecord {
@@ -504,10 +505,22 @@ export class SqliteIndexer implements Indexer {
     );
 
     const okParsed = parsedBatch.filter((parsed) => parsed.ok);
+    // ADR-0010：入库期先做歌曲级主语种判定，行级路由随行携带 context。
+    const contextBySong = new Map<string, LanguageContext>();
+    for (const parsed of okParsed) {
+      contextBySong.set(parsed.song.songId, {
+        songPrimary: detectSongPrimaryLanguage(parsed.lines.map((line) => line.rawText))
+      });
+    }
+    const routeFor = (songId: string, text: string): LanguageCode | null =>
+      detectLanguage(text, contextBySong.get(songId));
+
     const allKeys = [
       ...new Set(
         okParsed
-          .flatMap((parsed) => parsed.lines.map((line) => lineTokenKey(line.rawText)))
+          .flatMap((parsed) =>
+            parsed.lines.map((line) => lineTokenKey(line.rawText, routeFor(parsed.song.songId, line.rawText)))
+          )
           .filter((key) => key.length > 0)
       )
     ];
@@ -521,12 +534,13 @@ export class SqliteIndexer implements Indexer {
       if (!parsed.ok) {
         return parsed;
       }
+      const context = contextBySong.get(parsed.song.songId) ?? {};
       const tokensPerLine = parsed.lines.map((line) => {
-        const key = lineTokenKey(line.rawText);
+        const key = lineTokenKey(line.rawText, detectLanguage(line.rawText, context));
         if (!key) {
           return [] as Token[];
         }
-        return cache.get(key) ?? tokenizeFallback(line.rawText);
+        return cache.get(key) ?? tokenizeFallback(line.rawText, context);
       });
       const { records, duplicateTimestampLineCount } = this.buildRecordsFromTokens(
         parsed.song.songId,
@@ -826,19 +840,36 @@ export class SqliteIndexer implements Indexer {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
-      const rows = db.prepare("SELECT DISTINCT original_text FROM song_lyrics").all() as Array<{
+      const rows = db.prepare("SELECT song_id, original_text FROM song_lyrics").all() as Array<{
+        song_id: string;
         original_text: string;
       }>;
 
-      const keyToOriginals = new Map<string, string[]>();
+      // ADR-0010：歌曲级主语种判定 → 行级路由 context。同一行文本在不同
+      // 主语种歌曲里路由可能不同，缓存 key 含路由结果，按 (key) 维度分别富化。
+      const linesBySong = new Map<string, string[]>();
       for (const row of rows) {
-        const key = lineTokenKey(row.original_text);
+        const lines = linesBySong.get(row.song_id) ?? [];
+        lines.push(row.original_text);
+        linesBySong.set(row.song_id, lines);
+      }
+      const contextBySong = new Map<string, LanguageContext>();
+      for (const [songId, lines] of linesBySong) {
+        contextBySong.set(songId, { songPrimary: detectSongPrimaryLanguage(lines) });
+      }
+
+      const keyToOriginals = new Map<string, Set<string>>();
+      const keyToContext = new Map<string, LanguageContext>();
+      for (const row of rows) {
+        const context = contextBySong.get(row.song_id) ?? {};
+        const key = lineTokenKey(row.original_text, detectLanguage(row.original_text, context));
         if (!key) {
           continue;
         }
-        const originals = keyToOriginals.get(key) ?? [];
-        originals.push(row.original_text);
+        const originals = keyToOriginals.get(key) ?? new Set<string>();
+        originals.add(row.original_text);
         keyToOriginals.set(key, originals);
+        keyToContext.set(key, context);
       }
 
       const cachedKeys = this.readLineTokenCache(db, [...keyToOriginals.keys()]);
@@ -866,9 +897,17 @@ export class SqliteIndexer implements Indexer {
 
       for (let i = 0; i < misses.length; i += chunkSize) {
         const chunkKeys = misses.slice(i, i + chunkSize);
+        // 修复（0.9.0）：分词输入必须是原始歌词文本，不是带引擎前缀的缓存 key。
+        // 0.8.0 曾误将 key（"lindera-v5:..."）送入分词器，污染全库 token。
+        const chunkTexts = chunkKeys.map(
+          (key) => keyToOriginals.get(key)?.values().next().value ?? key
+        );
+        const chunkContexts = chunkKeys.map((key) => keyToContext.get(key) ?? null);
         const tokenBatches = this.analyzer.analyzeBatch
-          ? await this.analyzer.analyzeBatch(chunkKeys)
-          : await Promise.all(chunkKeys.map((key) => this.analyzer.analyze(key)));
+          ? await this.analyzer.analyzeBatch(chunkTexts, chunkContexts)
+          : await Promise.all(
+              chunkTexts.map((text, index) => this.analyzer.analyze(text, chunkContexts[index] ?? undefined))
+            );
 
         db.exec("BEGIN TRANSACTION;");
         try {
@@ -878,10 +917,10 @@ export class SqliteIndexer implements Indexer {
               const analyzed = (tokenBatches[j] ?? []).filter(
                 (token) => token.surface.trim().length > 0
               );
-              const tokens = analyzed.length > 0 ? analyzed : tokenizeFallback(key);
+              const tokens = analyzed.length > 0 ? analyzed : tokenizeFallback(chunkTexts[j], chunkContexts[j] ?? undefined);
               insertCache.run(key, JSON.stringify(tokens), Date.now());
 
-              for (const original of keyToOriginals.get(key) ?? []) {
+              for (const original of keyToOriginals.get(key) ?? new Set<string>()) {
                 deleteOldTokens.run(original);
                 const lyricRows = selectLyricIds.all(original) as Array<{ id: number }>;
                 for (const lyricRow of lyricRows) {

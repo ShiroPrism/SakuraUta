@@ -26,10 +26,20 @@ import {
 import type { JpNlpAnalyzer, Token } from "./index.js";
 import { tokenizeFallback } from "./index.js";
 import { tokenizeEnglish } from "./en-tokenizer.js";
-import { detectLanguage, type LanguageCode } from "./language.js";
+import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from "./language.js";
 import { resolveDictDir } from "./dict-paths.js";
 
 export type LinderaMode = "normal" | "decompose";
+
+/**
+ * 查询专用双路解析结果（ADR-0009）：
+ * routed 为语种路由结果（zh/ko/en 查询保持正确），
+ * jaPath 为含汉字查询追加的 IPADIC 一路（非汉字查询为 null）。
+ */
+export interface SearchAnalysis {
+  routed: Token[];
+  jaPath: Token[] | null;
+}
 
 export interface LinderaAnalyzerOptions {
   /** 词典根目录（含 lindera-ipadic/ 等）。默认 resolveDictDir()。 */
@@ -230,14 +240,23 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     }
   }
 
-  tokenizeLine(text: string): Token[] {
+  tokenizeLine(text: string, context?: LanguageContext): Token[] {
     const cleaned = text.trim();
     if (!cleaned) {
       return [];
     }
 
-    const lang = detectLanguage(cleaned);
+    const lang = detectLanguage(cleaned, context);
     if (lang === null) {
+      return [];
+    }
+    return this.tokenizeAs(cleaned, lang);
+  }
+
+  /** 按显式指定语种分词（不做语种检测）。供双路搜索分析使用（ADR-0009）。 */
+  tokenizeAs(text: string, lang: LanguageCode): Token[] {
+    const cleaned = text.trim();
+    if (!cleaned) {
       return [];
     }
     if (lang === "en") {
@@ -263,15 +282,39 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     }
   }
 
-  async analyze(text: string): Promise<Token[]> {
-    return this.tokenizeLine(text);
+  async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
+    return this.tokenizeLine(text, context);
+  }
+
+  /**
+   * 查询专用双路解析（ADR-0009）。
+   *
+   * 纯汉字文本无假名线索，detectLanguage 判 zh → base 被 CC-CEDICT 简体化，
+   * 与日语索引的 base_form 错位漏检（夢→梦）。因此含汉字且路由非 ja 的查询
+   * 追加 IPADIC 一路（jaPath），调用方取两路 base 并集构造候选。
+   * 行级索引路由不受影响（中文翻译歌词行仍走 zh）。
+   */
+  async analyzeForSearch(text: string): Promise<SearchAnalysis> {
+    const cleaned = text.trim();
+    if (!cleaned) {
+      return { routed: [], jaPath: null };
+    }
+
+    const routed = this.tokenizeLine(cleaned);
+    const lang = detectLanguage(cleaned);
+    const jaPath =
+      lang !== null && lang !== "ja" && containsHan(cleaned)
+        ? this.tokenizeAs(cleaned, "ja")
+        : null;
+
+    return { routed, jaPath };
   }
 
   /**
    * 批量分词。native 绑定单次调用开销 ~0.013ms（Phase 0 实测），
    * 不再需要 ADR-0007 的 \n 拼接技巧，直接逐行调用。
    */
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
-    return texts.map((text) => this.tokenizeLine(text));
+  async analyzeBatch(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]> {
+    return texts.map((text, index) => this.tokenizeLine(text, contexts?.[index] ?? undefined));
   }
 }

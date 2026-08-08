@@ -17,7 +17,16 @@ export interface SearchHit {
 
 export interface SearchService {
   search(baseForm: string): Promise<SearchHit[]>;
-  searchAny?(terms: string[]): Promise<SearchHit[]>;
+  searchAny?(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]>;
+}
+
+/**
+ * searchAny 选项（ADR：搜索相关性排序）。
+ * primaryTerm 为用户输入的原始查询词，用于判定"整词命中"——
+ * 歌词原文包含该词（或某个 token 的 base_form 等于该词）时置顶。
+ */
+export interface SearchAnyOptions {
+  primaryTerm?: string;
 }
 
 export interface SqliteSearchServiceOptions {
@@ -51,7 +60,7 @@ export class SqliteSearchService implements SearchService {
     return this.searchAny([baseForm]);
   }
 
-  async searchAny(terms: string[]): Promise<SearchHit[]> {
+  async searchAny(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]> {
     const normalizedTerms = [...new Set(
       terms
       .map((term) => term.trim())
@@ -61,6 +70,9 @@ export class SqliteSearchService implements SearchService {
     if (normalizedTerms.length === 0) {
       return [];
     }
+
+    // 整词命中判定用的主查询词（NFC 归一）
+    const primaryTerm = options?.primaryTerm?.trim().normalize("NFC") ?? "";
 
     let db: Database.Database | undefined;
     try {
@@ -100,11 +112,18 @@ export class SqliteSearchService implements SearchService {
 
       const matchedSet = new Set(normalizedTerms);
       const matchedCountByLyricId = new Map<number, number>();
+      const matchedTermsByLyricId = new Map<number, Set<string>>();
       const lyricMetaById = new Map<number, { songId: string; time: number; rawText: string }>();
       const matchedBaseForms = new Set<string>();
 
       for (const row of matchedRows) {
         matchedCountByLyricId.set(row.lyric_id, (matchedCountByLyricId.get(row.lyric_id) ?? 0) + 1);
+        let matchedTerms = matchedTermsByLyricId.get(row.lyric_id);
+        if (!matchedTerms) {
+          matchedTerms = new Set<string>();
+          matchedTermsByLyricId.set(row.lyric_id, matchedTerms);
+        }
+        matchedTerms.add(row.base_form);
         lyricMetaById.set(row.lyric_id, {
           songId: row.song_id,
           time: Number(row.timestamp),
@@ -171,12 +190,43 @@ export class SqliteSearchService implements SearchService {
         });
       }
 
+      // 相关性排序（0.9.1）：
+      //   1. 整词命中强度降序：
+      //        2 = 某 token 的 base_form 恰等于 primaryTerm（干净整词命中）
+      //        1 = 原文包含 primaryTerm，但无单 token 等于它（如被 zh 路由拆成 金/輪/際 的行）
+      //        0 = 非整词命中（仅子词/变体命中）
+      //      修复"金輪際"干净整词命中被拆散子词匹配压在下面、又与纯子词结果混排的问题。
+      //   2. 同强度内按命中的去重查询词数（匹配率）降序。
+      //   3. 再按命中 token 行数降序，最后 songId/time 稳定排序。
+      const wholeStrengthByLyricId = new Map<number, number>();
+      for (const [lyricId, meta] of lyricMetaById) {
+        let strength = 0;
+        if (primaryTerm) {
+          const tokenIsWhole = matchedTermsByLyricId.get(lyricId)?.has(primaryTerm) ?? false;
+          const textContains = (meta.rawText ?? "").normalize("NFC").includes(primaryTerm);
+          strength = tokenIsWhole ? 2 : textContains ? 1 : 0;
+        }
+        wholeStrengthByLyricId.set(lyricId, strength);
+      }
+
       const ranked = [...hitsByLyricId.entries()]
         .sort((left, right) => {
-          const leftScore = matchedCountByLyricId.get(left[0]) ?? 0;
-          const rightScore = matchedCountByLyricId.get(right[0]) ?? 0;
-          if (leftScore !== rightScore) {
-            return rightScore - leftScore;
+          const leftStrength = wholeStrengthByLyricId.get(left[0]) ?? 0;
+          const rightStrength = wholeStrengthByLyricId.get(right[0]) ?? 0;
+          if (leftStrength !== rightStrength) {
+            return rightStrength - leftStrength;
+          }
+
+          const leftTerms = matchedTermsByLyricId.get(left[0])?.size ?? 0;
+          const rightTerms = matchedTermsByLyricId.get(right[0])?.size ?? 0;
+          if (leftTerms !== rightTerms) {
+            return rightTerms - leftTerms;
+          }
+
+          const leftCount = matchedCountByLyricId.get(left[0]) ?? 0;
+          const rightCount = matchedCountByLyricId.get(right[0]) ?? 0;
+          if (leftCount !== rightCount) {
+            return rightCount - leftCount;
           }
 
           if (left[1].songId !== right[1].songId) {
@@ -275,7 +325,7 @@ export class StubSearchService implements SearchService {
     return [];
   }
 
-  async searchAny(_terms: string[]): Promise<SearchHit[]> {
+  async searchAny(_terms: string[], _options?: SearchAnyOptions): Promise<SearchHit[]> {
     return [];
   }
 }

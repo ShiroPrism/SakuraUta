@@ -1,8 +1,11 @@
 import path from "node:path";
 import { access, mkdir } from "node:fs/promises";
 import { SqliteIndexer } from "@okashi/indexer";
-import { LinderaAnalyzer, WorkerAnalyzer, expandJapaneseVerbForms, isLikelyJapaneseText, resolveDictPaths } from "@okashi/jp-nlp";
+import { LinderaAnalyzer, WorkerAnalyzer, expandJapaneseVerbForms, expandKanjiVariants, containsHan, isLikelyJapaneseText, resolveDictPaths } from "@okashi/jp-nlp";
 import { SqliteSearchService } from "@okashi/search";
+
+/** ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。 */
+const SEARCH_CANDIDATE_BUDGET = 32;
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
   let current = startDir;
@@ -75,34 +78,54 @@ async function handleSearch(word: string): Promise<void> {
   const { dbPath } = await getWorkspacePaths();
   const searchService = new SqliteSearchService({ dbPath });
 
-  const analyzed = await analyzer.analyze(word);
-  const candidates = new Set<string>([word]);
-  // 动词变形扩展只对日语安全（ADR-0008 查询侧语种闸门）
+  // ADR-0009 双路解析：纯汉字查询追加 IPADIC 一路，避免被 CC-CEDICT 简体化漏检。
+  const analysis = await analyzer.analyzeForSearch(word);
+
+  const candidates: string[] = [];
+  const seen = new Set<string>();
+  const addCandidate = (term?: string | null): void => {
+    const trimmed = term?.trim();
+    if (!trimmed || seen.has(trimmed)) {
+      return;
+    }
+    seen.add(trimmed);
+    candidates.push(trimmed);
+  };
+
+  // 第一层：原文（精确优先）
+  addCandidate(word);
   if (isLikelyJapaneseText(word)) {
     for (const variant of expandJapaneseVerbForms(word)) {
-      candidates.add(variant);
+      addCandidate(variant);
     }
   }
 
-  const primary = analyzed[0];
-  if (primary?.base?.trim()) {
-    candidates.add(primary.base.trim());
-    if (isLikelyJapaneseText(primary.base.trim())) {
-      for (const variant of expandJapaneseVerbForms(primary.base.trim())) {
-        candidates.add(variant);
-      }
-    }
-  }
-  if (primary?.surface?.trim()) {
-    candidates.add(primary.surface.trim());
-    if (isLikelyJapaneseText(primary.surface.trim())) {
-      for (const variant of expandJapaneseVerbForms(primary.surface.trim())) {
-        candidates.add(variant);
+  // 第二层：双路 token 的 base/surface（ja 路优先于 routed 路）
+  for (const tokenSource of [analysis.jaPath, analysis.routed]) {
+    for (const token of tokenSource ?? []) {
+      addCandidate(token.base);
+      addCandidate(token.surface);
+      if (isLikelyJapaneseText(token.base)) {
+        for (const variant of expandJapaneseVerbForms(token.base)) {
+          addCandidate(variant);
+        }
       }
     }
   }
 
-  const hits = await searchService.searchAny?.([...candidates].slice(0, 16));
+  // 第三层：汉字变体扩展（跨输入法互搜：铁/鐵/鉄），填充剩余预算
+  for (const seed of [...seen]) {
+    if (!containsHan(seed)) {
+      continue;
+    }
+    for (const variant of expandKanjiVariants(seed)) {
+      addCandidate(variant);
+    }
+  }
+
+  const hits = await searchService.searchAny?.(candidates.slice(0, SEARCH_CANDIDATE_BUDGET), {
+    primaryTerm: word
+  });
 
   if (!hits || hits.length === 0) {
     console.log(`No result for: ${word}`);
@@ -126,7 +149,8 @@ async function handleSearch(word: string): Promise<void> {
     groupedBySong.set(hit.songId, rows);
   }
 
-  const songs = [...groupedBySong.entries()].sort(([left], [right]) => left.localeCompare(right));
+  // 保留 searchAny 的相关性顺序（整词命中置顶）：不再按歌名字母序重排
+  const songs = [...groupedBySong.entries()];
 
   for (const [songId, rows] of songs) {
     console.log(songId);
@@ -138,7 +162,8 @@ async function handleSearch(word: string): Promise<void> {
       }
     }
 
-    const sortedRows = [...uniqueRows.values()].sort((left, right) => left.time - right.time);
+    // 保留相关性顺序（searchAny 已按整词命中/匹配率排序，同分才按时间升序）
+    const sortedRows = [...uniqueRows.values()];
     for (const row of sortedRows) {
       if (row.rawText && row.rawText.trim().length > 0) {
         console.log(`  [${row.time.toFixed(2)}] ${row.rawText}`);

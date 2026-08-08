@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import {
   LinderaAnalyzer,
   detectLanguage,
+  detectSongPrimaryLanguage,
   isLikelyJapaneseText,
   tokenizeEnglish,
   tokenizeFallback,
@@ -55,6 +56,32 @@ test("isLikelyJapaneseText: 查询侧闸门", () => {
   assert.equal(isLikelyJapaneseText("hello"), false);
   assert.equal(isLikelyJapaneseText("사랑해"), false);
   assert.equal(isLikelyJapaneseText(""), false);
+});
+
+test("detectSongPrimaryLanguage: 假名行占比阈值（ADR-0010）", () => {
+  // 2/4 = 0.5 ≥ 0.3 → ja
+  assert.equal(detectSongPrimaryLanguage(["食べる", "すごい", "金輪際", "hello"]), "ja");
+  // 1/4 = 0.25 < 0.3 → null
+  assert.equal(detectSongPrimaryLanguage(["食べる", "金輪際", "雨", "hello"]), null);
+  // 空白行不计入分母
+  assert.equal(detectSongPrimaryLanguage(["食べる", "", "  ", "金輪際"]), "ja");
+  assert.equal(detectSongPrimaryLanguage([]), null);
+  assert.equal(detectSongPrimaryLanguage(["金輪際", "一生懸命"]), null);
+});
+
+test("detectLanguage: 歌曲主语种覆写纯汉字行（ADR-0010）", () => {
+  // 无 context：纯汉字 → zh（现状）
+  assert.equal(detectLanguage("金輪際"), "zh");
+  assert.equal(detectLanguage("金輪際 get you so ready to crave"), "zh");
+  // 日语主导歌曲：覆写为 ja
+  assert.equal(detectLanguage("金輪際", { songPrimary: "ja" }), "ja");
+  assert.equal(detectLanguage("金輪際 get you so ready to crave", { songPrimary: "ja" }), "ja");
+  // 非日语歌曲（songPrimary null）：保持 zh
+  assert.equal(detectLanguage("金輪際", { songPrimary: null }), "zh");
+  // 假名/谚文/拉丁行不受覆写影响
+  assert.equal(detectLanguage("食べる", { songPrimary: "ja" }), "ja");
+  assert.equal(detectLanguage("사랑해", { songPrimary: "ja" }), "ko");
+  assert.equal(detectLanguage("hello world", { songPrimary: "ja" }), "en");
 });
 
 // ---------------------------------------------------------------------------

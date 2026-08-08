@@ -57,6 +57,17 @@ export function resolveDictDir(startDir: string = process.cwd()): string {
   return path.join(root ?? startDir, "data", "dicts");
 }
 
+/**
+ * 解析仓库根的静态资产目录 assets/。
+ *
+ * 约定：data/ 存放动态生成物（数据库、词典下载缓存，gitignore）；
+ * 长久不变的静态文件（如 ADR-0009 汉字变体表）放 <root>/assets/ 并受 git 管理。
+ */
+export function resolveAssetsDir(startDir: string = process.cwd()): string {
+  const root = findWorkspaceRoot(startDir);
+  return path.join(root ?? startDir, "assets");
+}
+
 export function resolveDictPaths(startDir?: string): DictPaths {
   const dictDir = resolveDictDir(startDir);
   const repoRoot = findWorkspaceRoot(startDir ?? process.cwd()) ?? startDir ?? process.cwd();

@@ -1,6 +1,6 @@
-import { detectLanguage, type LanguageCode } from "./language.js";
+import { detectLanguage, type LanguageCode, type LanguageContext } from "./language.js";
 
-export type { LanguageCode } from "./language.js";
+export type { LanguageCode, LanguageContext } from "./language.js";
 
 export interface Token {
   surface: string;
@@ -12,8 +12,8 @@ export interface Token {
 }
 
 export interface JpNlpAnalyzer {
-  analyze(text: string): Promise<Token[]>;
-  analyzeBatch?(texts: string[]): Promise<Token[][]>;
+  analyze(text: string, context?: LanguageContext): Promise<Token[]>;
+  analyzeBatch?(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]>;
 }
 
 const GODAN_TE_RULES: Array<{ ending: string; te: string; ta: string; de?: string; da?: string }> = [
@@ -374,7 +374,7 @@ export function expandJapaneseVerbForms(term: string): string[] {
   return [...variants].filter((value) => value.length > 0);
 }
 
-export function tokenizeFallback(text: string): Token[] {
+export function tokenizeFallback(text: string, context?: LanguageContext): Token[] {
   const cleaned = text.trim();
   if (!cleaned) {
     return [];
@@ -393,7 +393,7 @@ export function tokenizeFallback(text: string): Token[] {
     return [];
   }
 
-  const lang = detectLanguage(cleaned) ?? undefined;
+  const lang = detectLanguage(cleaned, context) ?? undefined;
 
   return chunks.map((surface) => ({
     surface,
@@ -404,12 +404,12 @@ export function tokenizeFallback(text: string): Token[] {
 }
 
 export class SimpleJpNlpAnalyzer implements JpNlpAnalyzer {
-  async analyze(text: string): Promise<Token[]> {
-    return tokenizeFallback(text);
+  async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
+    return tokenizeFallback(text, context);
   }
 
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
-    return texts.map((text) => tokenizeFallback(text));
+  async analyzeBatch(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]> {
+    return texts.map((text, index) => tokenizeFallback(text, contexts?.[index] ?? undefined));
   }
 }
 
@@ -417,14 +417,26 @@ export class StubJpNlpAnalyzer extends SimpleJpNlpAnalyzer {}
 
 // Lindera-based multilingual analyzer (ADR-0008)
 export { LinderaAnalyzer } from "./lindera-analyzer.js";
-export type { LinderaAnalyzerOptions, LinderaMode } from "./lindera-analyzer.js";
+export type { LinderaAnalyzerOptions, LinderaMode, SearchAnalysis } from "./lindera-analyzer.js";
 export { WorkerAnalyzer } from "./worker-analyzer.js";
 
 // Language detection / routing
-export { detectLanguage, containsKana, containsHangul, containsHan, containsLatin, isLikelyJapaneseText } from "./language.js";
+export {
+  detectLanguage,
+  detectSongPrimaryLanguage,
+  SONG_PRIMARY_KANA_LINE_RATIO,
+  containsKana,
+  containsHangul,
+  containsHan,
+  containsLatin,
+  isLikelyJapaneseText
+} from "./language.js";
 
 // Built-in English tokenizer (Lindera has no English support)
 export { tokenizeEnglish } from "./en-tokenizer.js";
+
+// Kanji variant expansion for cross-IME search (ADR-0009)
+export { expandKanjiVariants } from "./kanji-variants.js";
 
 // Dictionary asset resolution
 export { resolveDictDir, resolveDictPaths } from "./dict-paths.js";

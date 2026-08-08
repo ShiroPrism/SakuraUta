@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { containsHangul, normalizeJapaneseInput } from '@okashi/jp-nlp';
+import { containsHan, containsHangul, expandKanjiVariants, normalizeJapaneseInput } from '@okashi/jp-nlp';
 import type { GroupedSearchResult, QueryTokenMeta, SearchHitItem, SearchQueryMeta, SearchTokenHit } from '../types/search.js';
 
 interface NormalizedSearchWord {
@@ -9,12 +9,27 @@ interface NormalizedSearchWord {
   normalizedByWanakana: boolean;
 }
 
-interface SearchAnalyzerLike {
-  analyze(text: string): Promise<Array<{ surface: string; base: string; pos: string; reading?: string }>>;
+interface SearchTokenLike {
+  surface: string;
+  base: string;
+  pos: string;
+  reading?: string;
 }
 
+interface SearchAnalyzerLike {
+  analyze(text: string): Promise<SearchTokenLike[]>;
+  /** ADR-0009 双路解析。缺失时降级为单路 analyze。 */
+  analyzeForSearch?(text: string): Promise<{ routed: SearchTokenLike[]; jaPath: SearchTokenLike[] | null }>;
+}
+
+/** ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。 */
+const SEARCH_CANDIDATE_BUDGET = 32;
+
 interface SearchServiceLike {
-  searchAny?: (terms: string[]) => Promise<Array<{ songId: string; time: number; rawText?: string; tokens: SearchTokenHit[] }>>;
+  searchAny?: (
+    terms: string[],
+    options?: { primaryTerm?: string }
+  ) => Promise<Array<{ songId: string; time: number; rawText?: string; tokens: SearchTokenHit[] }>>;
 }
 
 export interface SearchApiResponse {
@@ -45,7 +60,7 @@ function splitDictionaryCell(value: string): string[] {
 }
 
 async function expandSearchCandidatesWithDictionary(terms: string[], jmdictDbPath: string): Promise<string[]> {
-  const baseTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))].slice(0, 16);
+  const baseTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))].slice(0, SEARCH_CANDIDATE_BUDGET);
   if (baseTerms.length === 0 || !jmdictDbPath) {
     return baseTerms;
   }
@@ -68,7 +83,7 @@ async function expandSearchCandidatesWithDictionary(terms: string[], jmdictDbPat
 
     const tableName = tableRow?.name;
     if (!tableName) {
-      return [...expanded].slice(0, 16);
+      return [...expanded].slice(0, SEARCH_CANDIDATE_BUDGET);
     }
 
     const columns = db.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
@@ -83,7 +98,7 @@ async function expandSearchCandidatesWithDictionary(terms: string[], jmdictDbPat
     ].filter((column): column is string => Boolean(column));
 
     if (termColumns.length === 0) {
-      return [...expanded].slice(0, 16);
+      return [...expanded].slice(0, SEARCH_CANDIDATE_BUDGET);
     }
 
     const whereClause = termColumns.map((column) => `${column} LIKE ?`).join(' OR ');
@@ -122,12 +137,12 @@ async function expandSearchCandidatesWithDictionary(terms: string[], jmdictDbPat
       }
     }
   } catch {
-    return [...expanded].slice(0, 16);
+    return [...expanded].slice(0, SEARCH_CANDIDATE_BUDGET);
   } finally {
     db?.close();
   }
 
-  return [...expanded].slice(0, 16);
+  return [...expanded].slice(0, SEARCH_CANDIDATE_BUDGET);
 }
 
 function isContentTokenPos(pos?: string): boolean {
@@ -167,9 +182,11 @@ function groupSearchResults(
     grouped.set(hit.songId, lines);
   }
 
+  // 保留 searchAny 的相关性顺序（整词命中置顶、匹配率降序）：
+  // 歌曲分组按首条命中的相关性顺序（Map 插入序），同歌内保持命中顺序。
   return [...grouped.entries()].map(([songId, lines]) => ({
     songId,
-    hits: lines.sort((left, right) => left.time - right.time)
+    hits: lines
   }));
 }
 
@@ -193,7 +210,13 @@ export async function executeSearch(
     };
   }
 
-  const analyzed = await analyzer.analyze(normalizedInput.normalizedWord);
+  // ADR-0009 双路解析：纯汉字查询追加 IPADIC 一路，避免被 CC-CEDICT 简体化漏检。
+  const analysis = analyzer.analyzeForSearch
+    ? await analyzer.analyzeForSearch(normalizedInput.normalizedWord)
+    : { routed: await analyzer.analyze(normalizedInput.normalizedWord), jaPath: null };
+
+  // 展示与内容词逻辑优先 ja 路（日语汉字查询不再显示中文词性/拼音）
+  const analyzed = analysis.jaPath && analysis.jaPath.length > 0 ? analysis.jaPath : analysis.routed;
   const queryTokens: QueryTokenMeta[] = analyzed.map((token) => ({
     surface: token.surface,
     base: token.base,
@@ -236,28 +259,44 @@ export async function executeSearch(
 
   const directCandidates = new Set<string>(expandedWholeWordCandidates);
   const expansionSeeds = new Set<string>();
-  for (const token of analyzed) {
-    if (!isContentTokenPos(token.pos)) {
-      continue;
-    }
+  // 双路 base 并入候选（ja 路优先展示，routed 路保证 zh/ko/en 查询召回；Set 天然去重）
+  for (const tokenSource of [analyzed, analysis.routed]) {
+    for (const token of tokenSource) {
+      if (!isContentTokenPos(token.pos)) {
+        continue;
+      }
 
-    const base = token.base?.trim() ?? '';
-    if (!base) {
-      continue;
-    }
+      const base = token.base?.trim() ?? '';
+      if (!base) {
+        continue;
+      }
 
-    directCandidates.add(base);
-    expansionSeeds.add(base);
+      directCandidates.add(base);
+      expansionSeeds.add(base);
+    }
   }
 
-  const expandedCandidates = [...new Set([
+  const expandedCandidates = new Set([
     ...directCandidates,
     ...(await expandSearchCandidatesWithDictionary(
       expansionSeeds.size > 0 ? [...expansionSeeds] : [...directCandidates],
       jmdictDbPath
     ))
-  ])];
-  const hits = await searchService.searchAny?.(expandedCandidates) ?? [];
+  ]);
+
+  // ADR-0009 汉字变体扩展（跨输入法互搜：铁/鐵/鉄），随后按分层预算截断
+  for (const term of [...expandedCandidates]) {
+    if (!containsHan(term)) {
+      continue;
+    }
+    for (const variant of expandKanjiVariants(term)) {
+      expandedCandidates.add(variant);
+    }
+  }
+  const finalCandidates = [...expandedCandidates].slice(0, SEARCH_CANDIDATE_BUDGET);
+  const hits = await searchService.searchAny?.(finalCandidates, {
+    primaryTerm: normalizedInput.originalWord
+  }) ?? [];
 
   return {
     results: groupSearchResults(hits),
@@ -265,7 +304,7 @@ export async function executeSearch(
       originalWord: normalizedInput.originalWord,
       word: normalizedInput.normalizedWord,
       normalizedByWanakana: normalizedInput.normalizedByWanakana,
-      candidates: expandedCandidates,
+      candidates: finalCandidates,
       tokens: queryTokens
     }
   };

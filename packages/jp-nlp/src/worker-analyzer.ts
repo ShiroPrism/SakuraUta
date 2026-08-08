@@ -2,18 +2,28 @@ import { Worker } from "node:worker_threads";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { JpNlpAnalyzer, Token } from "./index.js";
-import { LinderaAnalyzer, type LinderaAnalyzerOptions } from "./lindera-analyzer.js";
+import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from "./lindera-analyzer.js";
+import type { LanguageContext } from "./language.js";
 import type { WorkerRequest, WorkerResponse } from "./worker.js";
 
 const DEFAULT_LRU_CAPACITY = 1000;
 
 interface PendingRequest {
-  resolve: (value: Token[] | Token[][]) => void;
+  resolve: (value: Token[] | Token[][] | SearchAnalysis) => void;
   reject: (error: Error) => void;
 }
 
 /**
- * LRU cache keyed by raw text. FIFO eviction to keep memory bounded.
+ * LRU 缓存 key：context 前缀 + 原文（ADR-0010：同一行文本在不同
+ * 歌曲主语种下路由可能不同，key 必须带 context 前缀）。
+ */
+function cacheKeyFor(cleaned: string, context?: LanguageContext | null): string {
+  return context?.songPrimary ? context.songPrimary + "::" + cleaned : cleaned;
+}
+
+/**
+ * LRU cache keyed by context-prefixed text (see cacheKeyFor).
+ * FIFO eviction to keep memory bounded.
  * Repeat playback of the same song hits the cache and skips the worker round-trip.
  */
 class FifoLruCache {
@@ -160,6 +170,8 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
         pending.resolve(res.tokens);
       } else if ("batches" in res) {
         pending.resolve(res.batches);
+      } else if ("analysis" in res) {
+        pending.resolve(res.analysis);
       } else {
         // warmup response — resolve with empty array (unused)
         pending.resolve([]);
@@ -193,7 +205,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
     this.workerReady = null;
   }
 
-  private sendRequest(req: WorkerRequest): Promise<Token[] | Token[][]> {
+  private sendRequest(req: WorkerRequest): Promise<Token[] | Token[][] | SearchAnalysis> {
     return new Promise((resolve, reject) => {
       if (!this.worker) {
         reject(new Error("worker not initialized"));
@@ -204,13 +216,14 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
     });
   }
 
-  async analyze(text: string): Promise<Token[]> {
+  async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
     const cleaned = text.trim();
     if (!cleaned) {
       return [];
     }
 
-    const cached = this.cache.get(cleaned);
+    const cacheKey = cacheKeyFor(cleaned, context);
+    const cached = this.cache.get(cacheKey);
     if (cached) {
       return cached;
     }
@@ -220,38 +233,47 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
       await this.ensureWorker();
       if (this.useWorker && this.worker) {
         try {
-          const result = (await this.sendRequest({ id: this.nextId++, type: "analyze", text: cleaned })) as Token[];
+          const result = (await this.sendRequest({
+            id: this.nextId++,
+            type: "analyze",
+            text: cleaned,
+            context: context ?? null
+          })) as Token[];
           tokens = result;
         } catch {
           // Worker failed mid-request — fall through to fallback.
-          tokens = await this.fallback.analyze(cleaned);
+          tokens = await this.fallback.analyze(cleaned, context);
         }
       } else {
-        tokens = await this.fallback.analyze(cleaned);
+        tokens = await this.fallback.analyze(cleaned, context);
       }
     } else {
-      tokens = await this.fallback.analyze(cleaned);
+      tokens = await this.fallback.analyze(cleaned, context);
     }
 
-    this.cache.set(cleaned, tokens);
+    this.cache.set(cacheKey, tokens);
     return tokens;
   }
 
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
+  async analyzeBatch(
+    texts: string[],
+    contexts?: Array<LanguageContext | null>
+  ): Promise<Token[][]> {
     if (texts.length === 0) {
       return [];
     }
 
     // Serve as many as possible from cache; collect misses.
     const results: Token[][] = new Array(texts.length);
-    const misses: Array<{ index: number; text: string }> = [];
+    const misses: Array<{ index: number; text: string; context?: LanguageContext | null }> = [];
     for (let i = 0; i < texts.length; i += 1) {
       const cleaned = texts[i].trim();
-      const cached = this.cache.get(cleaned);
+      const context = contexts?.[i] ?? undefined;
+      const cached = this.cache.get(cacheKeyFor(cleaned, context));
       if (cached) {
         results[i] = cached;
       } else {
-        misses.push({ index: i, text: cleaned });
+        misses.push({ index: i, text: cleaned, context });
       }
     }
 
@@ -260,29 +282,62 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
     }
 
     const missTexts = misses.map((m) => m.text);
+    const missContexts = misses.map((m) => m.context ?? null);
     let batches: Token[][];
     if (this.useWorker) {
       await this.ensureWorker();
       if (this.useWorker && this.worker) {
         try {
-          batches = (await this.sendRequest({ id: this.nextId++, type: "analyzeBatch", texts: missTexts })) as Token[][];
+          batches = (await this.sendRequest({
+            id: this.nextId++,
+            type: "analyzeBatch",
+            texts: missTexts,
+            contexts: missContexts
+          })) as Token[][];
         } catch {
-          batches = await this.fallback.analyzeBatch(missTexts);
+          batches = await this.fallback.analyzeBatch(missTexts, missContexts);
         }
       } else {
-        batches = await this.fallback.analyzeBatch(missTexts);
+        batches = await this.fallback.analyzeBatch(missTexts, missContexts);
       }
     } else {
-      batches = await this.fallback.analyzeBatch(missTexts);
+      batches = await this.fallback.analyzeBatch(missTexts, missContexts);
     }
 
     for (let i = 0; i < misses.length; i += 1) {
-      const { index, text } = misses[i];
+      const { index, text, context } = misses[i];
       results[index] = batches[i];
-      this.cache.set(text, batches[i]);
+      this.cache.set(cacheKeyFor(text, context), batches[i]);
     }
 
     return results;
+  }
+
+  /**
+   * 查询专用双路解析（ADR-0009）：含汉字且路由非 ja 的查询追加 IPADIC 一路。
+   * 查询频次低且文本短，不进 LRU 缓存。
+   */
+  async analyzeForSearch(text: string): Promise<SearchAnalysis> {
+    const cleaned = text.trim();
+    if (!cleaned) {
+      return { routed: [], jaPath: null };
+    }
+
+    if (this.useWorker) {
+      await this.ensureWorker();
+      if (this.useWorker && this.worker) {
+        try {
+          return (await this.sendRequest({
+            id: this.nextId++,
+            type: "analyzeForSearch",
+            text: cleaned
+          })) as SearchAnalysis;
+        } catch {
+          return this.fallback.analyzeForSearch(cleaned);
+        }
+      }
+    }
+    return this.fallback.analyzeForSearch(cleaned);
   }
 
   /**

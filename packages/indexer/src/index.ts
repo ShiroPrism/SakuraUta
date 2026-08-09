@@ -81,56 +81,82 @@ function normalizeSongId(rootDir: string, lrcPath: string): string {
   return rel.slice(0, -ext.length).split(path.sep).join('/');
 }
 
-function buildPairKey(rootDir: string, filePath: string, ext: string, useRelativeKey: boolean): string {
+/**
+ * Compute a pairing key from a file path relative to its own directory.
+ * Used for multi-folder scanning where audio and lyrics may live in
+ * different folder trees. The key is the relative path (without extension)
+ * normalized to lowercase + NFC, using '/' as separator.
+ */
+function buildRelativeBaseKey(rootDir: string, filePath: string, ext: string): string {
   const withoutExt = filePath.slice(0, -ext.length);
-  if (!useRelativeKey) {
-    return normalizePathKey(withoutExt);
-  }
-
   const rel = path.relative(rootDir, withoutExt);
   return normalizePathKey(rel);
 }
 
-export async function scanSongFiles(
-  rootDirOrOptions: string | { audioDir: string; lyricsDir: string }
-): Promise<SongFile[]> {
-  const audioDir = typeof rootDirOrOptions === 'string' ? rootDirOrOptions : rootDirOrOptions.audioDir;
-  const lyricsDir = typeof rootDirOrOptions === 'string' ? rootDirOrOptions : rootDirOrOptions.lyricsDir;
-  const useRelativeKey = normalizePathKey(audioDir) !== normalizePathKey(lyricsDir);
+type ScanOptions = string | { audioDir: string; lyricsDir: string } | { audioDirs: string[]; lyricsDirs: string[] };
 
-  const [audioFiles, lyricFiles] = await Promise.all([walkFiles(audioDir), walkFiles(lyricsDir)]);
-  const audioByBasePath = new Map<string, string>();
+/** Normalize the various accepted argument shapes into parallel arrays. */
+function normalizeScanArgs(args: ScanOptions): { audioDirs: string[]; lyricsDirs: string[] } {
+  if (typeof args === 'string') {
+    return { audioDirs: [args], lyricsDirs: [args] };
+  }
+  if ('audioDirs' in args) {
+    return {
+      audioDirs: args.audioDirs.length > 0 ? args.audioDirs : ['.'],
+      lyricsDirs: args.lyricsDirs.length > 0 ? args.lyricsDirs : ['.']
+    };
+  }
+  // Legacy single-dir shape
+  return { audioDirs: [args.audioDir], lyricsDirs: [args.lyricsDir] };
+}
 
-  for (const filePath of audioFiles) {
-    const ext = path.extname(filePath).toLowerCase();
-    if (!AUDIO_EXTENSIONS.has(ext)) {
-      continue;
-    }
+export async function scanSongFiles(args: ScanOptions): Promise<SongFile[]> {
+  const { audioDirs, lyricsDirs } = normalizeScanArgs(args);
 
-    const baseKey = buildPairKey(audioDir, filePath, ext, useRelativeKey);
-    if (!audioByBasePath.has(baseKey)) {
-      audioByBasePath.set(baseKey, filePath);
+  // Walk every audio dir and every lyrics dir in parallel.
+  const audioWalks = await Promise.all(audioDirs.map((d) => walkFiles(d)));
+  const lyricWalks = await Promise.all(lyricsDirs.map((d) => walkFiles(d)));
+
+  // Build a global map: baseKey → audioPath. baseKey is the file path
+  // relative to its owning dir, without extension, normalized.
+  // This allows pairing across different folder trees (e.g. audio in
+  // F:\Music\jp\ and lyrics in F:\Lyrics\jp\ with matching sub paths).
+  const audioByBaseKey = new Map<string, string>();
+  for (let dirIdx = 0; dirIdx < audioDirs.length; dirIdx++) {
+    const dir = audioDirs[dirIdx];
+    for (const filePath of audioWalks[dirIdx]) {
+      const ext = path.extname(filePath).toLowerCase();
+      if (!AUDIO_EXTENSIONS.has(ext)) {
+        continue;
+      }
+      const baseKey = buildRelativeBaseKey(dir, filePath, ext);
+      if (audioByBaseKey.has(baseKey)) {
+        console.warn(`[scan] Duplicate audio baseKey "${baseKey}" — keeping first, skipping ${filePath}`);
+        continue;
+      }
+      audioByBaseKey.set(baseKey, filePath);
     }
   }
 
   const songs: SongFile[] = [];
-  for (const filePath of lyricFiles) {
-    const ext = path.extname(filePath).toLowerCase();
-    if (ext !== '.lrc') {
-      continue;
+  for (let dirIdx = 0; dirIdx < lyricsDirs.length; dirIdx++) {
+    const dir = lyricsDirs[dirIdx];
+    for (const filePath of lyricWalks[dirIdx]) {
+      const ext = path.extname(filePath).toLowerCase();
+      if (ext !== '.lrc') {
+        continue;
+      }
+      const baseKey = buildRelativeBaseKey(dir, filePath, ext);
+      const audioPath = audioByBaseKey.get(baseKey);
+      if (!audioPath) {
+        continue;
+      }
+      songs.push({
+        songId: normalizeSongId(dir, filePath),
+        lrcPath: filePath,
+        audioPath
+      });
     }
-
-    const audioPath = audioByBasePath.get(buildPairKey(lyricsDir, filePath, ext, useRelativeKey));
-
-    if (!audioPath) {
-      continue;
-    }
-
-    songs.push({
-      songId: normalizeSongId(lyricsDir, filePath),
-      lrcPath: filePath,
-      audioPath
-    });
   }
 
   songs.sort((left, right) => left.songId.localeCompare(right.songId));
@@ -154,9 +180,16 @@ export interface Indexer {
 
 export interface SqliteIndexerOptions {
   dbPath: string;
+  /** Legacy single-dir fallback — internally wrapped to [value]. */
   libraryDir?: string;
+  /** Legacy single-dir fallback — internally wrapped to [value]. */
   audioDir?: string;
+  /** Legacy single-dir fallback — internally wrapped to [value]. */
   lyricsDir?: string;
+  /** Multi-folder audio directories (preferred over audioDir). */
+  audioDirs?: string[];
+  /** Multi-folder lyrics directories (preferred over lyricsDir). */
+  lyricsDirs?: string[];
   analyzer?: JpNlpAnalyzer;
   scanConcurrency?: number;
   commitEverySongs?: number;
@@ -197,8 +230,8 @@ async function mapWithConcurrency<TInput, TOutput>(
 
 export class SqliteIndexer implements Indexer {
   private readonly dbPath: string;
-  private readonly audioDir: string;
-  private readonly lyricsDir: string;
+  private readonly audioDirs: string[];
+  private readonly lyricsDirs: string[];
   private readonly analyzer: JpNlpAnalyzer;
   private readonly scanConcurrency: number;
   private readonly commitEverySongs: number;
@@ -206,13 +239,26 @@ export class SqliteIndexer implements Indexer {
 
   constructor(options: SqliteIndexerOptions) {
     this.dbPath = options.dbPath;
-    const fallbackLibraryDir = options.libraryDir ?? options.audioDir ?? options.lyricsDir;
-    if (!fallbackLibraryDir) {
-      throw new Error('SqliteIndexer requires libraryDir or audioDir/lyricsDir');
+
+    // Resolve audio dirs: prefer audioDirs array, fall back to audioDir, then libraryDir.
+    const legacyAudio = options.audioDir ?? options.libraryDir ?? options.lyricsDir;
+    if (options.audioDirs && options.audioDirs.length > 0) {
+      this.audioDirs = options.audioDirs;
+    } else if (legacyAudio) {
+      this.audioDirs = [legacyAudio];
+    } else {
+      throw new Error('SqliteIndexer requires audioDirs or audioDir/libraryDir');
     }
 
-    this.audioDir = options.audioDir ?? fallbackLibraryDir;
-    this.lyricsDir = options.lyricsDir ?? this.audioDir;
+    // Resolve lyrics dirs: prefer lyricsDirs array, fall back to lyricsDir, then audioDirs.
+    if (options.lyricsDirs && options.lyricsDirs.length > 0) {
+      this.lyricsDirs = options.lyricsDirs;
+    } else if (options.lyricsDir) {
+      this.lyricsDirs = [options.lyricsDir];
+    } else {
+      this.lyricsDirs = [...this.audioDirs];
+    }
+
     this.analyzer = options.analyzer ?? new LinderaAnalyzer();
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
@@ -450,8 +496,8 @@ export class SqliteIndexer implements Indexer {
 
   private async getSongStates(): Promise<SongState[]> {
     const songs = await scanSongFiles({
-      audioDir: this.audioDir,
-      lyricsDir: this.lyricsDir
+      audioDirs: this.audioDirs,
+      lyricsDirs: this.lyricsDirs
     });
     return mapWithConcurrency(songs, this.scanConcurrency, async (song) => {
       const [lrcStat, audioStat] = await Promise.all([stat(song.lrcPath), stat(song.audioPath)]);

@@ -33,27 +33,37 @@ async function findWorkspaceRoot(startDir: string): Promise<string> {
 }
 
 async function getWorkspacePaths(): Promise<{
-  audioDir: string;
-  lyricsDir: string;
-  samePath: boolean;
+  audioDirs: string[];
+  lyricsDirs: string[];
   dbPath: string;
 }> {
   const root = await findWorkspaceRoot(process.cwd());
-  const audioDir = process.env.OKASHI_AUDIO_DIR
-    ? path.resolve(root, process.env.OKASHI_AUDIO_DIR)
-    : process.env.OKASHI_LIBRARY_DIR
-      ? path.resolve(root, process.env.OKASHI_LIBRARY_DIR)
-      : path.resolve(root, 'data/library');
-  const lyricsDir = process.env.OKASHI_LYRICS_DIR ? path.resolve(root, process.env.OKASHI_LYRICS_DIR) : audioDir;
-  const samePath = path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
+
+  // Backend may pass multiple dirs joined by path.delimiter (; on Windows, : on Unix)
+  const envAudioRaw = process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
+  const envLyricsRaw = process.env.OKASHI_LYRICS_DIR;
+
+  const audioDirs = envAudioRaw
+    ? envAudioRaw
+        .split(path.delimiter)
+        .filter((d) => d.length > 0)
+        .map((d) => path.resolve(root, d))
+    : [path.resolve(root, 'data/library')];
+
+  const lyricsDirs = envLyricsRaw
+    ? envLyricsRaw
+        .split(path.delimiter)
+        .filter((d) => d.length > 0)
+        .map((d) => path.resolve(root, d))
+    : [...audioDirs];
+
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
 
   return {
-    audioDir,
-    lyricsDir,
-    samePath,
+    audioDirs,
+    lyricsDirs,
     dbPath
   };
 }
@@ -183,13 +193,13 @@ async function handleSearch(word: string): Promise<void> {
 async function handleRebuild(): Promise<void> {
   // 两阶段入库（ADR-0007）：rebuild 不加载分词引擎，
   // 真实 token 由后台 enrich-tokens 补充。
-  const { dbPath, audioDir, lyricsDir, samePath } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
     dbPath,
-    audioDir,
-    lyricsDir,
+    audioDirs,
+    lyricsDirs,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100'),
     onRebuildProgress: (progress) => {
@@ -198,19 +208,18 @@ async function handleRebuild(): Promise<void> {
   });
 
   await indexer.rebuild();
-  console.log(`Path mode: ${samePath ? 'same-path' : 'split-path'}`);
   console.log(`Rebuild complete: ${dbPath}`);
 }
 
 async function handleIndex(): Promise<void> {
   // 两阶段入库（ADR-0007）：index 不加载分词引擎。
-  const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
     dbPath,
-    audioDir,
-    lyricsDir,
+    audioDirs,
+    lyricsDirs,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
@@ -225,7 +234,7 @@ async function handleIndex(): Promise<void> {
 async function handleEnrichTokens(): Promise<void> {
   const paths = resolveDictPaths();
   const analyzer = new WorkerAnalyzer({ dictDir: paths.dictDir, userDictDir: paths.userDictDir });
-  const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   console.log('加载分词引擎 (lindera native, worker)...');
@@ -234,8 +243,8 @@ async function handleEnrichTokens(): Promise<void> {
 
   const indexer = new SqliteIndexer({
     dbPath,
-    audioDir,
-    lyricsDir,
+    audioDirs,
+    lyricsDirs,
     analyzer,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
@@ -256,13 +265,13 @@ async function handleEnrichTokens(): Promise<void> {
 }
 
 async function handleBackfillDurations(): Promise<void> {
-  const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
     dbPath,
-    audioDir,
-    lyricsDir,
+    audioDirs,
+    lyricsDirs,
     scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });

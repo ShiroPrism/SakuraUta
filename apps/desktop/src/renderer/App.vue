@@ -88,9 +88,8 @@
 
         <SettingsPanel
           v-show="activePanel === 'settings'"
-          :audio-path="settingsAudioPath"
-          :lyrics-path="settingsLyricsPath"
-          :use-same-lyrics-path="useSameLyricsPath"
+          :audio-dirs="settingsAudioDirs"
+          :lyrics-dirs="settingsLyricsDirs"
           :dictionary-db-path="settingsDictionaryDbPath"
           :is-rebuilding="isRebuilding"
           :search-history-limit="searchHistoryLimit"
@@ -103,29 +102,16 @@
           :anki-deck-name="ankiDeckName"
           :anki-note-type="ankiNoteType"
           :anki-media-path="ankiMediaPath"
-          :on-browse-audio-path="browseLibraryPath"
-          :on-apply-audio-path="applyLibraryPath"
-          :on-browse-lyrics-path="browseLyricsPath"
+          :on-browse-audio-dir="browseAudioDir"
+          :on-apply-library-path="applyLibraryPath"
+          :on-browse-lyrics-dir="browseLyricsDir"
+          :on-remove-audio-dir="removeAudioDir"
+          :on-remove-lyrics-dir="removeLyricsDir"
           :on-browse-dictionary-db-path="browseDictionaryDbPath"
           :on-browse-anki-media-path="browseAnkiMediaPath"
           :on-apply-dictionary-db-path="applyDictionaryPath"
           :on-apply-search-history-limit="applySearchHistoryLimit"
           :on-persist="persistUiSettings"
-          :on-update-audio-path="
-            (v) => {
-              settingsAudioPath = v;
-            }
-          "
-          :on-update-lyrics-path="
-            (v) => {
-              settingsLyricsPath = v;
-            }
-          "
-          :on-update-use-same-lyrics-path="
-            (v) => {
-              useSameLyricsPath = v;
-            }
-          "
           :on-update-dictionary-db-path="
             (v) => {
               settingsDictionaryDbPath = v;
@@ -802,11 +788,9 @@ const persistUiSettings = () => {
         showMetadataTimeline: showMetadataTimeline.value,
         lyricFontSize: lyricFontSize.value,
         lyricClickOffset: lyricClickOffset.value,
-        audioPath: settingsAudioPath.value,
-        lyricsPath: settingsLyricsPath.value,
-        useSameLyricsPath: useSameLyricsPath.value,
+        audioDirs: settingsAudioDirs.value,
+        lyricsDirs: settingsLyricsDirs.value,
         dictionaryDbPath: settingsDictionaryDbPath.value,
-        libraryPath: settingsAudioPath.value,
         ankiConnectUrl: ankiConnectUrl.value,
         ankiDeckName: ankiDeckName.value,
         ankiMediaPath: ankiMediaPath.value,
@@ -819,9 +803,8 @@ const persistUiSettings = () => {
 };
 
 const {
-  settingsAudioPath,
-  settingsLyricsPath,
-  useSameLyricsPath,
+  settingsAudioDirs,
+  settingsLyricsDirs,
   settingsDictionaryDbPath,
   isRebuilding,
   rebuildStatus,
@@ -831,8 +814,10 @@ const {
   ankiNoteType,
   applyLibraryPath,
   applyDictionaryPath,
-  browseLibraryPath,
-  browseLyricsPath,
+  browseAudioDir,
+  browseLyricsDir,
+  removeAudioDir,
+  removeLyricsDir,
   browseDictionaryDbPath,
   browseAnkiMediaPath,
   loadBackendSettings,
@@ -908,10 +893,13 @@ onMounted(() => {
         showMetadataTimeline?: boolean;
         lyricFontSize?: number;
         lyricClickOffset?: number;
+        audioDirs?: string[];
+        lyricsDirs?: string[];
+        dictionaryDbPath?: string;
+        // Legacy keys for migration
         audioPath?: string;
         lyricsPath?: string;
         useSameLyricsPath?: boolean;
-        dictionaryDbPath?: string;
         libraryPath?: string;
         ankiConnectUrl?: string;
         ankiDeckName?: string;
@@ -937,26 +925,31 @@ onMounted(() => {
       showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
       lyricFontSize.value = normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
       lyricClickOffset.value = normalizeLyricClickOffset(Number(parsed.lyricClickOffset ?? 0));
-      if (typeof parsed.useSameLyricsPath === 'boolean') {
-        useSameLyricsPath.value = parsed.useSameLyricsPath;
-      }
-
-      if (typeof parsed.audioPath === 'string' && parsed.audioPath.trim()) {
-        settingsAudioPath.value = parsed.audioPath.trim();
+      // Restore audioDirs/lyricsDirs (with migration from legacy single-path keys)
+      if (Array.isArray(parsed.audioDirs) && parsed.audioDirs.length > 0) {
+        settingsAudioDirs.value = parsed.audioDirs.filter((v) => typeof v === 'string' && v.trim());
+      } else if (typeof parsed.audioPath === 'string' && parsed.audioPath.trim()) {
+        // Migrate from legacy audioPath
+        settingsAudioDirs.value = [parsed.audioPath.trim()];
       } else if (typeof parsed.libraryPath === 'string' && parsed.libraryPath.trim()) {
-        settingsAudioPath.value = parsed.libraryPath.trim();
+        // Migrate from legacy libraryPath
+        settingsAudioDirs.value = [parsed.libraryPath.trim()];
       }
 
-      if (typeof parsed.lyricsPath === 'string' && parsed.lyricsPath.trim()) {
-        settingsLyricsPath.value = parsed.lyricsPath.trim();
+      if (Array.isArray(parsed.lyricsDirs) && parsed.lyricsDirs.length > 0) {
+        settingsLyricsDirs.value = parsed.lyricsDirs.filter((v) => typeof v === 'string' && v.trim());
+      } else {
+        // Migrate from legacy lyricsPath or useSameLyricsPath
+        const legacySame = typeof parsed.useSameLyricsPath === 'boolean' ? parsed.useSameLyricsPath : true;
+        if (!legacySame && typeof parsed.lyricsPath === 'string' && parsed.lyricsPath.trim()) {
+          settingsLyricsDirs.value = [parsed.lyricsPath.trim()];
+        } else if (settingsAudioDirs.value.length > 0) {
+          settingsLyricsDirs.value = [...settingsAudioDirs.value];
+        }
       }
 
       if (typeof parsed.dictionaryDbPath === 'string' && parsed.dictionaryDbPath.trim()) {
         settingsDictionaryDbPath.value = parsed.dictionaryDbPath.trim();
-      }
-
-      if (useSameLyricsPath.value && settingsAudioPath.value) {
-        settingsLyricsPath.value = settingsAudioPath.value;
       }
 
       if (typeof parsed.ankiConnectUrl === 'string' && parsed.ankiConnectUrl.trim()) {
@@ -1014,10 +1007,7 @@ watch(
   }
 );
 
-watch([settingsAudioPath, useSameLyricsPath, settingsDictionaryDbPath], () => {
-  if (useSameLyricsPath.value) {
-    settingsLyricsPath.value = settingsAudioPath.value;
-  }
+watch([settingsAudioDirs, settingsLyricsDirs, settingsDictionaryDbPath], () => {
   persistUiSettings();
 });
 

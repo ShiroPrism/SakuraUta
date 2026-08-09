@@ -6,75 +6,94 @@
     <section class="border-b border-[var(--ok-paper-border)] px-5 py-4">
       <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-paper-subtle)]">音乐库</h4>
       <p class="mb-2 text-xs text-[var(--ok-paper-subtle)]">保存后会在后台触发 rebuild，可在顶部查看进度。</p>
-      <div class="flex gap-1.5">
-        <input
-          :value="audioPath"
-          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)] disabled:opacity-50"
-          placeholder="例如：F:\Music\jp"
-          :disabled="isRebuilding"
-          @input="(e) => onUpdateAudioPath((e.target as HTMLInputElement).value)"
-        />
+
+      <!-- 音频文件夹列表 -->
+      <div class="mb-1.5 flex items-center justify-between">
+        <span class="text-xs font-medium text-[var(--ok-paper-muted)]">音频文件夹</span>
         <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-2.5 py-1 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="isRebuilding"
-          @click="onBrowseAudioPath"
+          @click="onBrowseAudioDir"
         >
-          浏览
-        </button>
-        <button
-          class="shrink-0 cursor-pointer rounded-lg bg-[var(--colorCureidol)] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#d92a70] disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="isRebuilding"
-          @click="onApplyAudioPath"
-        >
-          保存并重建
+          + 添加文件夹
         </button>
       </div>
+      <div v-if="audioDirs.length > 0" class="mb-3 space-y-1.5">
+        <div
+          v-for="(dir, index) in audioDirs"
+          :key="'audio-' + index"
+          class="flex items-center gap-2 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm"
+        >
+          <svg class="h-4 w-4 shrink-0 text-[var(--colorCureidol)]" viewBox="0 0 20 20" fill="currentColor">
+            <path
+              fill-rule="evenodd"
+              d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+          <span class="min-w-0 flex-1 truncate text-[var(--ok-paper-text)]">{{ dir }}</span>
+          <button
+            class="shrink-0 cursor-pointer text-[var(--ok-paper-subtle)] transition hover:text-[var(--colorCureidol)] disabled:cursor-not-allowed disabled:opacity-30"
+            :disabled="isRebuilding"
+            @click="onRemoveAudioDir(index)"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p v-else class="mb-3 text-xs text-[var(--ok-paper-subtle)]">暂无音频文件夹，点击上方按钮添加。</p>
 
-      <div
-        class="mt-3 inline-flex rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] p-0.5 text-xs"
+      <!-- 歌词文件夹列表 -->
+      <div class="mb-1.5 flex items-center justify-between">
+        <span class="text-xs font-medium text-[var(--ok-paper-muted)]">歌词文件夹</span>
+        <button
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-2.5 py-1 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+          :disabled="isRebuilding"
+          @click="onBrowseLyricsDir"
+        >
+          + 添加文件夹
+        </button>
+      </div>
+      <div v-if="lyricsDirs.length > 0" class="mb-3 space-y-1.5">
+        <div
+          v-for="(dir, index) in lyricsDirs"
+          :key="'lyrics-' + index"
+          class="flex items-center gap-2 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm"
+        >
+          <svg class="h-4 w-4 shrink-0 text-[var(--colorCureidol)]" viewBox="0 0 20 20" fill="currentColor">
+            <path
+              fill-rule="evenodd"
+              d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
+              clip-rule="evenodd"
+            />
+          </svg>
+          <span class="min-w-0 flex-1 truncate text-[var(--ok-paper-text)]">{{ dir }}</span>
+          <button
+            class="shrink-0 cursor-pointer text-[var(--ok-paper-subtle)] transition hover:text-[var(--colorCureidol)] disabled:cursor-not-allowed disabled:opacity-30"
+            :disabled="isRebuilding"
+            @click="onRemoveLyricsDir(index)"
+          >
+            <svg class="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
+              <path
+                d="M6.28 5.22a.75.75 0 0 0-1.06 1.06L8.94 10l-3.72 3.72a.75.75 0 1 0 1.06 1.06L10 11.06l3.72 3.72a.75.75 0 1 0 1.06-1.06L11.06 10l3.72-3.72a.75.75 0 0 0-1.06-1.06L10 8.94 6.28 5.22Z"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p v-else class="mb-3 text-xs text-[var(--ok-paper-subtle)]">暂无歌词文件夹，点击上方按钮添加。</p>
+
+      <button
+        class="w-full cursor-pointer rounded-lg bg-[var(--colorCureidol)] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#d92a70] disabled:cursor-not-allowed disabled:opacity-50"
+        :disabled="isRebuilding"
+        @click="onApplyLibraryPath"
       >
-        <button
-          class="rounded-md px-3 py-1.5 transition"
-          :class="
-            useSameLyricsPath
-              ? 'bg-[var(--colorCureidol)] font-medium text-white'
-              : 'text-[var(--ok-paper-muted)] hover:text-[var(--ok-paper-text)]'
-          "
-          :disabled="isRebuilding"
-          @click="onUpdateUseSameLyricsPath(true)"
-        >
-          歌词同音乐路径
-        </button>
-        <button
-          class="rounded-md px-3 py-1.5 transition"
-          :class="
-            !useSameLyricsPath
-              ? 'bg-[var(--colorCureidol)] font-medium text-white'
-              : 'text-[var(--ok-paper-muted)] hover:text-[var(--ok-paper-text)]'
-          "
-          :disabled="isRebuilding"
-          @click="onUpdateUseSameLyricsPath(false)"
-        >
-          单独歌词路径
-        </button>
-      </div>
-
-      <div v-if="!useSameLyricsPath" class="mt-2.5 flex gap-1.5">
-        <input
-          :value="lyricsPath"
-          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)] disabled:opacity-50"
-          placeholder="例如：F:\Music\jp\lyrics"
-          :disabled="isRebuilding"
-          @input="(e) => onUpdateLyricsPath((e.target as HTMLInputElement).value)"
-        />
-        <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
-          :disabled="isRebuilding"
-          @click="onBrowseLyricsPath"
-        >
-          浏览
-        </button>
-      </div>
+        保存并重建
+      </button>
     </section>
 
     <!-- 词典数据库 -->
@@ -277,9 +296,8 @@
 
 <script setup lang="ts">
 interface Props {
-  audioPath: string;
-  lyricsPath: string;
-  useSameLyricsPath: boolean;
+  audioDirs: string[];
+  lyricsDirs: string[];
   dictionaryDbPath: string;
   isRebuilding: boolean;
   searchHistoryLimit: number;
@@ -292,17 +310,16 @@ interface Props {
   ankiDeckName: string;
   ankiNoteType: string;
   ankiMediaPath: string;
-  onBrowseAudioPath: () => void;
-  onApplyAudioPath: () => void;
-  onBrowseLyricsPath: () => void;
+  onBrowseAudioDir: () => void;
+  onApplyLibraryPath: () => void;
+  onBrowseLyricsDir: () => void;
+  onRemoveAudioDir: (index: number) => void;
+  onRemoveLyricsDir: (index: number) => void;
   onBrowseDictionaryDbPath: () => void;
   onBrowseAnkiMediaPath: () => void;
   onApplyDictionaryDbPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
-  onUpdateAudioPath: (v: string) => void;
-  onUpdateLyricsPath: (v: string) => void;
-  onUpdateUseSameLyricsPath: (v: boolean) => void;
   onUpdateDictionaryDbPath: (v: string) => void;
   onUpdateSearchHistoryLimit: (v: number) => void;
   onUpdateRecordNoResult: (v: boolean) => void;

@@ -24,7 +24,7 @@ export interface IndexSummaryState {
 }
 
 export interface SettingsGetContext {
-  getWorkspacePaths: () => Promise<{ audioDir: string; lyricsDir: string; samePath: boolean; jmdictDbPath: string }>;
+  getWorkspacePaths: () => Promise<{ audioDirs: string[]; lyricsDirs: string[]; jmdictDbPath: string }>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
@@ -53,9 +53,10 @@ export interface SettingsLibraryContext {
   getAutoIndexPending: () => boolean;
   rebuildProgress: RebuildProgressState;
   setRebuildInProgress: (v: boolean) => void;
-  setRuntimePaths: (audioDir: string, lyricsDir: string, samePath: boolean) => void;
+  setRuntimePaths: (audioDirs: string[], lyricsDirs: string[]) => void;
+  saveSettingsJson: (audioDirs: string[], lyricsDirs: string[]) => Promise<void>;
   stopLibraryWatchers: () => void;
-  launchLibraryRebuildTask: (audioDir: string, lyricsDir: string, samePath: boolean) => void;
+  launchLibraryRebuildTask: (audioDirs: string[], lyricsDirs: string[]) => void;
   scheduleAutoIndex: (reason: string) => void;
 }
 
@@ -148,14 +149,13 @@ export async function handleSettingsGetRequest(
   }
 
   try {
-    const { audioDir, lyricsDir, samePath, jmdictDbPath } = await ctx.getWorkspacePaths();
+    const { audioDirs, lyricsDirs, jmdictDbPath } = await ctx.getWorkspacePaths();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
     res.end(
       JSON.stringify({
-        audioDir,
-        lyricsDir,
-        samePath,
+        audioDirs,
+        lyricsDirs,
         jmdictDbPath,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
@@ -264,39 +264,73 @@ export async function handleSettingsLibraryRequest(
 
   try {
     const body = await parseJsonBody(req);
-    const audioDir = typeof body.audioDir === 'string' ? body.audioDir.trim() : '';
-    const samePath = typeof body.samePath === 'boolean' ? body.samePath : true;
-    const lyricsDirRaw = typeof body.lyricsDir === 'string' ? body.lyricsDir.trim() : '';
-    const lyricsDir = samePath ? audioDir : lyricsDirRaw;
+    const audioDirs = Array.isArray(body.audioDirs)
+      ? body.audioDirs
+          .filter((v): v is string => typeof v === 'string')
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0)
+      : [];
+    const lyricsDirs = Array.isArray(body.lyricsDirs)
+      ? body.lyricsDirs
+          .filter((v): v is string => typeof v === 'string')
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0)
+      : [];
 
-    if (!audioDir || !path.isAbsolute(audioDir)) {
+    if (audioDirs.length === 0) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: 'audioDir must be an absolute path' }));
+      res.end(JSON.stringify({ error: '至少需要一个音频文件夹' }));
       return true;
     }
 
-    if (!lyricsDir || !path.isAbsolute(lyricsDir)) {
+    if (lyricsDirs.length === 0) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: 'lyricsDir must be an absolute path' }));
+      res.end(JSON.stringify({ error: '至少需要一个歌词文件夹' }));
       return true;
     }
 
-    await access(audioDir);
-    await access(lyricsDir);
-    const hasLrc = await containsLrcFile(lyricsDir);
-    if (!hasLrc) {
+    // Validate every path is absolute and accessible
+    for (const dir of audioDirs) {
+      if (!path.isAbsolute(dir)) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: `音频路径必须是绝对路径: ${dir}` }));
+        return true;
+      }
+      await access(dir);
+    }
+    for (const dir of lyricsDirs) {
+      if (!path.isAbsolute(dir)) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: `歌词路径必须是绝对路径: ${dir}` }));
+        return true;
+      }
+      await access(dir);
+    }
+
+    // Check that at least one lyrics dir contains a .lrc file
+    let foundLrc = false;
+    for (const dir of lyricsDirs) {
+      if (await containsLrcFile(dir)) {
+        foundLrc = true;
+        break;
+      }
+    }
+    if (!foundLrc) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: '目录中未检测到 .lrc 歌词文件' }));
+      res.end(JSON.stringify({ error: '歌词目录中未检测到 .lrc 歌词文件' }));
       return true;
     }
+
+    // Persist to settings.json
+    await ctx.saveSettingsJson(audioDirs, lyricsDirs);
 
     ctx.stopLibraryWatchers();
     ctx.setRebuildInProgress(true);
-    ctx.setRuntimePaths(audioDir, lyricsDir, samePath);
-    ctx.launchLibraryRebuildTask(audioDir, lyricsDir, samePath);
+    ctx.setRuntimePaths(audioDirs, lyricsDirs);
+    ctx.launchLibraryRebuildTask(audioDirs, lyricsDirs);
 
     res.writeHead(202);
-    res.end(JSON.stringify({ accepted: true, audioDir, lyricsDir, samePath }));
+    res.end(JSON.stringify({ accepted: true, audioDirs, lyricsDirs }));
   } catch (error) {
     console.error('Settings update/rebuild error:', error);
     res.writeHead(500);

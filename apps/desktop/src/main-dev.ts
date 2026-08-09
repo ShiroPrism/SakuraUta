@@ -16,13 +16,15 @@ import {
   toHiragana,
   type DisplayToken
 } from '@okashi/jp-nlp';
-import { access } from 'node:fs/promises';
+import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
 import {
   getAudioMimeType,
   getImageMimeType,
   readLyricsMetadataFile,
   resolveAudioPath,
-  resolveCoverSource
+  resolveCoverSource,
+  closeReadOnlyDbs,
+  clearPathCaches
 } from './services/fileResolver.js';
 import { executeSearch, type SearchApiResponse } from './services/searchEngine.js';
 import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
@@ -63,9 +65,8 @@ let searchService: SqliteSearchService | null = null;
 let analyzer: WorkerAnalyzer | null = null;
 let currentDbPath = '';
 let currentJmdictDbPath = '';
-let runtimeAudioDir: string | null = null;
-let runtimeLyricsDir: string | null = null;
-let runtimeSamePath: boolean | null = null;
+let runtimeAudioDirs: string[] | null = null;
+let runtimeLyricsDirs: string[] | null = null;
 let runtimeJmdictDbPath: string | null = null;
 let rebuildInProgress = false;
 let autoIndexInProgress = false;
@@ -147,20 +148,59 @@ async function findWorkspaceRoot(startDir: string): Promise<string> {
   }
 }
 
+interface SettingsJson {
+  audioDirs?: string[];
+  lyricsDirs?: string[];
+}
+
+async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
+  const settingsPath = path.resolve(root, 'data/settings.json');
+  try {
+    const content = await readFile(settingsPath, 'utf8');
+    return JSON.parse(content) as SettingsJson;
+  } catch {
+    return null;
+  }
+}
+
+async function saveSettingsJson(root: string, audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+  const settingsPath = path.resolve(root, 'data/settings.json');
+  const dir = path.dirname(settingsPath);
+  await mkdir(dir, { recursive: true });
+  await writeFile(settingsPath, JSON.stringify({ audioDirs, lyricsDirs }, null, 2), 'utf8');
+}
+
 async function getWorkspacePaths(): Promise<{
-  audioDir: string;
-  lyricsDir: string;
-  samePath: boolean;
+  audioDirs: string[];
+  lyricsDirs: string[];
   dbPath: string;
   jmdictDbPath: string;
 }> {
   const root = await findWorkspaceRoot(process.cwd());
-  const rawAudioDir = runtimeAudioDir ?? process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
-  const audioDir = rawAudioDir ? path.resolve(root, rawAudioDir) : path.resolve(root, 'data/library');
-  const rawLyricsDir = runtimeLyricsDir ?? process.env.OKASHI_LYRICS_DIR;
-  const lyricsDir = rawLyricsDir ? path.resolve(root, rawLyricsDir) : audioDir;
-  const samePath =
-    runtimeSamePath ?? path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
+  const settings = await loadSettingsJson(root);
+
+  // Priority: runtime override → settings.json → env fallback → default
+  let audioDirs: string[];
+  let lyricsDirs: string[];
+
+  if (runtimeAudioDirs && runtimeAudioDirs.length > 0) {
+    audioDirs = runtimeAudioDirs.map((d) => path.resolve(root, d));
+  } else if (settings?.audioDirs && settings.audioDirs.length > 0) {
+    audioDirs = settings.audioDirs.map((d) => path.resolve(root, d));
+  } else {
+    const envAudio = process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
+    audioDirs = envAudio ? [path.resolve(root, envAudio)] : [path.resolve(root, 'data/library')];
+  }
+
+  if (runtimeLyricsDirs && runtimeLyricsDirs.length > 0) {
+    lyricsDirs = runtimeLyricsDirs.map((d) => path.resolve(root, d));
+  } else if (settings?.lyricsDirs && settings.lyricsDirs.length > 0) {
+    lyricsDirs = settings.lyricsDirs.map((d) => path.resolve(root, d));
+  } else {
+    const envLyrics = process.env.OKASHI_LYRICS_DIR;
+    lyricsDirs = envLyrics ? [path.resolve(root, envLyrics)] : [...audioDirs];
+  }
+
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
@@ -170,9 +210,8 @@ async function getWorkspacePaths(): Promise<{
     : path.resolve(root, 'data/jmdict-eng-3.6.2.db');
 
   return {
-    audioDir,
-    lyricsDir,
-    samePath,
+    audioDirs,
+    lyricsDirs,
     dbPath,
     jmdictDbPath
   };
@@ -404,19 +443,57 @@ async function handleSongMetadata(songId: string): Promise<SongMetadata | null> 
   const fallbackArtist = fallbackParts[0] || 'Unknown Artist';
   const fallbackTitle = fallbackParts.slice(1).join(' - ') || songId;
 
+  // Fast path: check if metadata is cached in song_state.
+  // Columns: meta_title, meta_artist, meta_album, meta_has_cover (added lazily via ALTER).
+  let db: Database.Database | undefined;
   try {
+    db = new Database(currentDbPath);
+    // Ensure columns exist (idempotent)
+    const cols = db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>;
+    const colNames = new Set(cols.map((c) => c.name));
+    if (!colNames.has('meta_title')) {
+      db.exec('ALTER TABLE song_state ADD COLUMN meta_title TEXT');
+    }
+    if (!colNames.has('meta_artist')) {
+      db.exec('ALTER TABLE song_state ADD COLUMN meta_artist TEXT');
+    }
+    if (!colNames.has('meta_album')) {
+      db.exec('ALTER TABLE song_state ADD COLUMN meta_album TEXT');
+    }
+    if (!colNames.has('meta_has_cover')) {
+      db.exec('ALTER TABLE song_state ADD COLUMN meta_has_cover INTEGER DEFAULT 0');
+    }
+
+    const row = db
+      .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
+      .get(songId) as
+      { meta_title?: string; meta_artist?: string; meta_album?: string; meta_has_cover?: number } | undefined;
+
+    if (row && row.meta_title != null) {
+      // Cache hit — no parseFile needed.
+      return {
+        songId,
+        title: row.meta_title || fallbackTitle,
+        artist: row.meta_artist || fallbackArtist,
+        album: row.meta_album || '',
+        hasCover: Boolean(row.meta_has_cover)
+      };
+    }
+
+    // Cache miss — parse the audio file once and write back.
     const { parseFile } = await import('music-metadata');
     const metadata = await parseFile(audioPath);
+    const title = metadata.common.title || fallbackTitle;
+    const artist = metadata.common.artist || fallbackArtist;
+    const album = metadata.common.album || '';
+    const hasCover = (metadata.common.picture?.length ?? 0) > 0;
 
-    return {
-      songId,
-      title: metadata.common.title || fallbackTitle,
-      artist: metadata.common.artist || fallbackArtist,
-      album: metadata.common.album || '',
-      hasCover: (metadata.common.picture?.length ?? 0) > 0
-    };
+    db.prepare(
+      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ?, updated_at = ? WHERE song_id = ?'
+    ).run(title, artist, album, hasCover ? 1 : 0, Date.now(), songId);
+
+    return { songId, title, artist, album, hasCover };
   } catch {
-    // ID3 parse failed, use fallback
     return {
       songId,
       title: fallbackTitle,
@@ -424,6 +501,8 @@ async function handleSongMetadata(songId: string): Promise<SongMetadata | null> 
       album: '',
       hasCover: false
     };
+  } finally {
+    db?.close();
   }
 }
 
@@ -801,9 +880,8 @@ function stopLibraryWatchers(): void {
 }
 
 async function runIncrementalIndexWithPaths(
-  audioDir: string,
-  lyricsDir: string,
-  samePath: boolean
+  audioDirs: string[],
+  lyricsDirs: string[]
 ): Promise<{
   scannedSongs: number;
   indexedSongs: number;
@@ -834,9 +912,8 @@ async function runIncrementalIndexWithPaths(
       windowsHide: true,
       env: {
         ...process.env,
-        OKASHI_LIBRARY_DIR: audioDir,
-        OKASHI_AUDIO_DIR: audioDir,
-        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir,
+        OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
+        OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
         OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
@@ -927,16 +1004,18 @@ async function triggerAutoIndexNow(): Promise<void> {
   lastIndexStartedAt = Date.now();
 
   try {
-    const { audioDir, lyricsDir, samePath } = await getWorkspacePaths();
-    const summary = await runIncrementalIndexWithPaths(audioDir, lyricsDir, samePath);
+    const { audioDirs, lyricsDirs } = await getWorkspacePaths();
+    const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs);
     await initializeServices();
+    // Clear cached paths — incremental index may have added/removed/changed songs.
+    clearPathCaches();
     lastIndexSummary = summary;
     watcherError = '';
     // Fire-and-forget: backfill durations for newly indexed songs in the background.
-    void triggerBackfillDurations(audioDir, lyricsDir, samePath);
+    void triggerBackfillDurations(audioDirs, lyricsDirs);
     // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
     // with real tokens in the background (ADR-0007).
-    void triggerEnrichTokens(audioDir, lyricsDir, samePath);
+    void triggerEnrichTokens(audioDirs, lyricsDirs);
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -954,7 +1033,7 @@ async function triggerAutoIndexNow(): Promise<void> {
  * duration_sec for songs that were indexed without it. Runs entirely off the
  * HTTP event loop — see ADR-004.
  */
-async function triggerBackfillDurations(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
+async function triggerBackfillDurations(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
   const isWindows = process.platform === 'win32';
   const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
@@ -967,9 +1046,8 @@ async function triggerBackfillDurations(audioDir: string, lyricsDir: string, sam
     windowsHide: true,
     env: {
       ...process.env,
-      OKASHI_LIBRARY_DIR: audioDir,
-      OKASHI_AUDIO_DIR: audioDir,
-      OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir,
+      OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
+      OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
       OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
       OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
     },
@@ -1001,7 +1079,7 @@ async function triggerBackfillDurations(audioDir: string, lyricsDir: string, sam
  * fallback tokens with real tokens in the background (two-phase
  * ingestion, ADR-0007; engine: lindera, ADR-0008). Runs entirely off the HTTP event loop.
  */
-async function triggerEnrichTokens(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
+async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
   const isWindows = process.platform === 'win32';
   const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
@@ -1014,9 +1092,8 @@ async function triggerEnrichTokens(audioDir: string, lyricsDir: string, samePath
     windowsHide: true,
     env: {
       ...process.env,
-      OKASHI_LIBRARY_DIR: audioDir,
-      OKASHI_AUDIO_DIR: audioDir,
-      OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir
+      OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
+      OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter)
     },
     stdio: 'pipe'
   });
@@ -1057,10 +1134,10 @@ function scheduleAutoIndex(reason: string): void {
   console.log(`[watch] change queued (${reason})`);
 }
 
-async function startLibraryWatchers(audioDir: string, lyricsDir: string): Promise<void> {
+async function startLibraryWatchers(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
   stopLibraryWatchers();
 
-  const watchTargets = [...new Set([audioDir, lyricsDir].map((item) => path.resolve(item)))];
+  const watchTargets = [...new Set([...audioDirs, ...lyricsDirs].map((item) => path.resolve(item)))];
   for (const target of watchTargets) {
     await access(target);
     const watcher = watch(target, { recursive: true }, (eventType, fileName) => {
@@ -1085,7 +1162,7 @@ async function startLibraryWatchers(audioDir: string, lyricsDir: string): Promis
   watcherReady = libraryWatchers.length > 0;
 }
 
-async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath: boolean): Promise<void> {
+async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
@@ -1109,9 +1186,8 @@ async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath
       windowsHide: true,
       env: {
         ...process.env,
-        OKASHI_LIBRARY_DIR: audioDir,
-        OKASHI_AUDIO_DIR: audioDir,
-        OKASHI_LYRICS_DIR: samePath ? audioDir : lyricsDir,
+        OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
+        OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
         OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
@@ -1191,18 +1267,21 @@ async function runRebuildWithPaths(audioDir: string, lyricsDir: string, samePath
   });
 }
 
-function launchLibraryRebuildTask(audioDir: string, lyricsDir: string, samePath: boolean): void {
+function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string[]): void {
   void (async () => {
     try {
-      await runRebuildWithPaths(audioDir, lyricsDir, samePath);
+      await runRebuildWithPaths(audioDirs, lyricsDirs);
       await initializeServices();
-      await startLibraryWatchers(audioDir, lyricsDir);
+      // Clear cached paths and DB connections — rebuild may have changed song_state rows.
+      clearPathCaches();
+      closeReadOnlyDbs();
+      await startLibraryWatchers(audioDirs, lyricsDirs);
 
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
       rebuildProgress.finishedAt = Date.now();
       // Fire-and-forget: phase-2 enrichment after rebuild (ADR-0007).
-      void triggerEnrichTokens(audioDir, lyricsDir, samePath);
+      void triggerEnrichTokens(audioDirs, lyricsDirs);
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
       rebuildProgress.completed = true;
@@ -1294,7 +1373,7 @@ async function startServer() {
   await initializeServices();
   const initialPaths = await getWorkspacePaths();
   try {
-    await startLibraryWatchers(initialPaths.audioDir, initialPaths.lyricsDir);
+    await startLibraryWatchers(initialPaths.audioDirs, initialPaths.lyricsDirs);
   } catch (error) {
     watcherError = `初始化目录监听失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -1328,10 +1407,9 @@ async function startServer() {
 
     const settingsGetCtx: SettingsGetContext = {
       getWorkspacePaths: () =>
-        getWorkspacePaths().then(({ audioDir, lyricsDir, samePath, jmdictDbPath }) => ({
-          audioDir,
-          lyricsDir,
-          samePath,
+        getWorkspacePaths().then(({ audioDirs, lyricsDirs, jmdictDbPath }) => ({
+          audioDirs,
+          lyricsDirs,
           jmdictDbPath
         })),
       getStatusSnapshot: () => ({
@@ -1372,10 +1450,13 @@ async function startServer() {
       setRebuildInProgress: (v) => {
         rebuildInProgress = v;
       },
-      setRuntimePaths: (audioDir, lyricsDir, samePath) => {
-        runtimeAudioDir = audioDir;
-        runtimeLyricsDir = lyricsDir;
-        runtimeSamePath = samePath;
+      setRuntimePaths: (audioDirs, lyricsDirs) => {
+        runtimeAudioDirs = audioDirs;
+        runtimeLyricsDirs = lyricsDirs;
+      },
+      saveSettingsJson: async (audioDirs, lyricsDirs) => {
+        const root = await findWorkspaceRoot(process.cwd());
+        await saveSettingsJson(root, audioDirs, lyricsDirs);
       },
       stopLibraryWatchers,
       launchLibraryRebuildTask,
@@ -1500,6 +1581,8 @@ async function startServer() {
     server.close();
     // Terminate the analyzer worker to release dictionary memory.
     void analyzer?.terminate();
+    // Close cached read-only DB connections.
+    closeReadOnlyDbs();
   };
 
   process.on('SIGINT', shutdown);

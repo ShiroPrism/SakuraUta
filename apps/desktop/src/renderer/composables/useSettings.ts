@@ -12,9 +12,8 @@ interface RebuildProgress {
 }
 
 interface LoadSettingsPayload {
-  audioDir?: string;
-  lyricsDir?: string;
-  samePath?: boolean;
+  audioDirs?: string[];
+  lyricsDirs?: string[];
   jmdictDbPath?: string;
   rebuildInProgress?: boolean;
   rebuildProgress?: {
@@ -45,9 +44,8 @@ interface RebuildStatusPayload {
 
 interface UpdateLibraryPayload {
   error?: string;
-  audioDir?: string;
-  lyricsDir?: string;
-  samePath?: boolean;
+  audioDirs?: string[];
+  lyricsDirs?: string[];
 }
 
 interface UpdateDictionaryPayload {
@@ -62,9 +60,8 @@ interface UseSettingsOptions {
 }
 
 export function useSettings(options: UseSettingsOptions) {
-  const settingsAudioPath = ref('');
-  const settingsLyricsPath = ref('');
-  const useSameLyricsPath = ref(true);
+  const settingsAudioDirs = ref<string[]>([]);
+  const settingsLyricsDirs = ref<string[]>([]);
   const settingsDictionaryDbPath = ref('');
   const isRebuilding = ref(false);
   const rebuildStatus = ref<RebuildProgress>({
@@ -133,14 +130,11 @@ export function useSettings(options: UseSettingsOptions) {
       }
 
       const payload = (await response.json()) as LoadSettingsPayload;
-      if (typeof payload.audioDir === 'string' && payload.audioDir.trim()) {
-        settingsAudioPath.value = payload.audioDir;
+      if (Array.isArray(payload.audioDirs)) {
+        settingsAudioDirs.value = payload.audioDirs.filter((v) => typeof v === 'string' && v.trim());
       }
-      if (typeof payload.lyricsDir === 'string' && payload.lyricsDir.trim()) {
-        settingsLyricsPath.value = payload.lyricsDir;
-      }
-      if (typeof payload.samePath === 'boolean') {
-        useSameLyricsPath.value = payload.samePath;
+      if (Array.isArray(payload.lyricsDirs)) {
+        settingsLyricsDirs.value = payload.lyricsDirs.filter((v) => typeof v === 'string' && v.trim());
       }
       if (typeof payload.jmdictDbPath === 'string' && payload.jmdictDbPath.trim()) {
         settingsDictionaryDbPath.value = payload.jmdictDbPath.trim();
@@ -169,15 +163,15 @@ export function useSettings(options: UseSettingsOptions) {
       return;
     }
 
-    const audioDir = settingsAudioPath.value.trim();
-    if (!audioDir) {
-      options.setError('请先填写音乐文件绝对路径');
+    const audioDirs = settingsAudioDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
+    if (audioDirs.length === 0) {
+      options.setError('请先添加至少一个音频文件夹');
       return;
     }
 
-    const lyricsDir = useSameLyricsPath.value ? audioDir : settingsLyricsPath.value.trim();
-    if (!lyricsDir) {
-      options.setError('请先填写歌词文件绝对路径');
+    const lyricsDirs = settingsLyricsDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
+    if (lyricsDirs.length === 0) {
+      options.setError('请先添加至少一个歌词文件夹');
       return;
     }
 
@@ -190,9 +184,8 @@ export function useSettings(options: UseSettingsOptions) {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          audioDir,
-          lyricsDir,
-          samePath: useSameLyricsPath.value
+          audioDirs,
+          lyricsDirs
         })
       });
 
@@ -201,9 +194,12 @@ export function useSettings(options: UseSettingsOptions) {
         throw new Error(payload.error || '更新路径失败');
       }
 
-      settingsAudioPath.value = payload.audioDir ?? audioDir;
-      settingsLyricsPath.value = payload.lyricsDir ?? lyricsDir;
-      useSameLyricsPath.value = payload.samePath ?? useSameLyricsPath.value;
+      if (Array.isArray(payload.audioDirs)) {
+        settingsAudioDirs.value = payload.audioDirs;
+      }
+      if (Array.isArray(payload.lyricsDirs)) {
+        settingsLyricsDirs.value = payload.lyricsDirs;
+      }
       options.persistUiSettings();
     } catch (updateError) {
       options.setError(`更新失败: ${updateError instanceof Error ? updateError.message : '未知错误'}`);
@@ -215,7 +211,7 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
-  const browseLibraryPath = async () => {
+  const browseAudioDir = async () => {
     if (isRebuilding.value) {
       return;
     }
@@ -228,10 +224,7 @@ export function useSettings(options: UseSettingsOptions) {
     try {
       const selectedPath = await window.okashi.pickLibraryDirectory();
       if (selectedPath) {
-        settingsAudioPath.value = selectedPath;
-        if (useSameLyricsPath.value) {
-          settingsLyricsPath.value = selectedPath;
-        }
+        settingsAudioDirs.value = [...settingsAudioDirs.value, selectedPath];
         options.persistUiSettings();
       }
     } catch (pickError) {
@@ -239,7 +232,7 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
-  const browseLyricsPath = async () => {
+  const browseLyricsDir = async () => {
     if (isRebuilding.value) {
       return;
     }
@@ -252,12 +245,22 @@ export function useSettings(options: UseSettingsOptions) {
     try {
       const selectedPath = await window.okashi.pickLibraryDirectory();
       if (selectedPath) {
-        settingsLyricsPath.value = selectedPath;
+        settingsLyricsDirs.value = [...settingsLyricsDirs.value, selectedPath];
         options.persistUiSettings();
       }
     } catch (pickError) {
       options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
     }
+  };
+
+  const removeAudioDir = (index: number) => {
+    settingsAudioDirs.value = settingsAudioDirs.value.filter((_, i) => i !== index);
+    options.persistUiSettings();
+  };
+
+  const removeLyricsDir = (index: number) => {
+    settingsLyricsDirs.value = settingsLyricsDirs.value.filter((_, i) => i !== index);
+    options.persistUiSettings();
   };
 
   const applyDictionaryPath = async () => {
@@ -341,9 +344,8 @@ export function useSettings(options: UseSettingsOptions) {
   });
 
   return {
-    settingsAudioPath,
-    settingsLyricsPath,
-    useSameLyricsPath,
+    settingsAudioDirs,
+    settingsLyricsDirs,
     settingsDictionaryDbPath,
     isRebuilding,
     rebuildStatus,
@@ -353,8 +355,10 @@ export function useSettings(options: UseSettingsOptions) {
     ankiNoteType,
     applyLibraryPath,
     applyDictionaryPath,
-    browseLibraryPath,
-    browseLyricsPath,
+    browseAudioDir,
+    browseLyricsDir,
+    removeAudioDir,
+    removeLyricsDir,
     browseDictionaryDbPath,
     browseAnkiMediaPath,
     loadBackendSettings,

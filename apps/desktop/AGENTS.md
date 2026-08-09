@@ -11,6 +11,14 @@
 - `wanakana` 仅在 renderer（Vue 前端）的 IME 输入场景直接引用；main-dev.ts 的假名/罗马字转换统一走 `@okashi/jp-nlp`。
 - 不随意修改默认开发端口：Vite `5173`，backend `3001`。
 
+## 与 Trellis Spec 的分工
+
+- AGENTS 负责桌面端必须立即遵守的边界、命令、回归项。
+- 组件/composable/状态/类型等实现规范优先看 Trellis 前端文档：
+	- [.trellis/spec/frontend/index.md](../../.trellis/spec/frontend/index.md)
+	- [.trellis/spec/frontend/component-guidelines.md](../../.trellis/spec/frontend/component-guidelines.md)
+	- [.trellis/spec/frontend/quality-guidelines.md](../../.trellis/spec/frontend/quality-guidelines.md)
+
 ## 关键文件
 
 - `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`）
@@ -26,7 +34,7 @@
 - 若新增或修改桌面端接口，至少同步更新：`src/main-dev.ts`、`src/main.ts` 或 `src/preload.ts`、`src/renderer/env.d.ts`。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
 - SQLite 访问保持使用 `better-sqlite3`，不要回退到 `node:sqlite`。
-- 不使用emoji图标，始终使用 Lucide 库的icon图标
+- 不使用 emoji 图标，始终使用 Lucide 图标库。
 
 ## 常用命令
 
@@ -43,12 +51,14 @@ pnpm --filter @okashi/desktop build
 - 改搜索 UI 或结果结构：额外回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`。
 - 改跨语言/汉字搜索：额外回归 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，并确认日语汉字查询的 token 展示为日语词性/读音（ADR-0009）。
 - 改歌词/播放器交互：验证右键菜单不误关闭、字号调整不引起抖动、时间偏移可连续 `±0.5s` 累加且切歌归零、翻译/罗马音互斥、罗马音按空格分段显示。
+- 改索引/分词/召回/schema 相关流程时：提醒执行 `pnpm dev:cli -- rebuild`。
 
 ## 文档索引
 
 - 桌面端架构与启动方式： [README.md](README.md)
 - 全局协作规则： [../../AGENTS.md](../../AGENTS.md)
 - 版本变更日志： [../change-log/*](../change-log/*)
+- Trellis 仓库规范： [../../.trellis/spec/guides/repository-architecture-and-operations.md](../../.trellis/spec/guides/repository-architecture-and-operations.md)
 
 ## 文档维护
 

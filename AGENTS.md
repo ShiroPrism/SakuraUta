@@ -1,6 +1,12 @@
 # AGENTS.md — okashi
 
-本文件是仓库级入口说明。默认适用于整个 monorepo；若子目录存在更近的 `AGENTS.md`，则由更近文件覆盖对应范围。
+本文件是仓库级快速协作规则。默认适用于整个 monorepo；若子目录存在更近的 `AGENTS.md`，则由更近文件覆盖对应范围。
+
+## 使用原则
+
+- AGENTS 只放必须立即遵守的硬约束与验证要求。
+- 设计背景、演进细节、历史决策优先放到 `.trellis/spec/*`、`doc/adr/*`、`change-log/*`。
+- 修改前先定位作用域：全仓规则看本文件，桌面端看 `apps/desktop/AGENTS.md`，核心包看 `packages/AGENTS.md`。
 
 ## 作用域
 
@@ -12,7 +18,7 @@
 
 - `packages/*` 必须保持可在 Node 下独立运行、可 CLI 调用、可单元测试，不得依赖 Electron 或 UI。
 - Electron 仅作为桌面壳：Main / Renderer / IPC 边界必须清晰。
-- NLP 引擎为 Lindera（lindera-nodejs 原生绑定，ADR-0008），集成在 `packages/jp-nlp`：日语（IPADIC）/韩语（ko-dic）/中文（CC-CEDICT）形态素分析 + 内置英语 tokenizer。分词、语种路由、注音、罗马音、输入标准化统一通过该包暴露。词典为外部资产，新环境先 `pnpm fetch:dicts`。
+- NLP 能力统一通过 `packages/jp-nlp` 暴露（Lindera 多语分词、语种路由、注音、罗马音、输入标准化）。词典为外部资产，新环境先 `pnpm fetch:dicts`。
 - 优先修根因，不做表面 patch。
 - 修改 API、IPC、数据结构时，必须同步更新调用方与类型声明。
 - 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`。
@@ -52,7 +58,7 @@ pnpm --filter @okashi/desktop build
 - 改跨语言/汉字搜索：至少回归 `梦 → 夢`、`铁 / 鐵 → 鉄`（跨输入法互搜）、`愛 / 風`（纯汉字不被简体化），见 ADR-0009。
 - 改歌曲级/索引路由：至少回归日语歌纯汉字行走 ja（`金輪際` 整词 token + キンリンザイ 注音，不出拼音）、纯拉丁行仍走 en、非日语歌行为不变，见 ADR-0010。
 - 改歌词/播放器交互：验证右键菜单、时间偏移累加、切歌归零、翻译/罗马音互斥、罗马音空格分段。
-- 改 NLP/索引/分词相关：需提醒用户执行一次 `pnpm dev:cli rebuild`，并验证注音和罗马音在重建后正常显示。
+- 改 NLP/索引/分词相关：需提醒用户执行一次 `pnpm dev:cli -- rebuild`，并验证注音和罗马音在重建后正常显示。
 
 ## 文档索引
 
@@ -61,9 +67,33 @@ pnpm --filter @okashi/desktop build
 - 桌面端架构与 API 摘要： [apps/desktop/README.md](apps/desktop/README.md)
 - 已实现功能的历史存档文件： [doc/archive/*](doc/archive/*)
 - 日语动词变形参考： [doc/日语动词变形规律一览表.md](doc/日语动词变形规律一览表.md)
+- Trellis 仓库规范： [.trellis/spec/guides/repository-architecture-and-operations.md](.trellis/spec/guides/repository-architecture-and-operations.md)
+- Trellis 前端规范入口： [.trellis/spec/frontend/index.md](.trellis/spec/frontend/index.md)
 
 ## 文档维护
 
 - 行为变化优先更新到 [../change-log/*](../change-log/*) 中，每次新建一个小版本的日志文件，而不是继续向 `AGENTS.md` 堆叠实现细节。
 - 版本号约定：大范围依赖变更 / 功能重构 → 提升次版本（如 `0.8.0`、`0.9.0`）；小问题修复 → 只提升修订号（如 `0.9.0` → `0.9.1`）。
 - 仅把“所有 agent 都必须知道的规则”保留在 AGENTS；背景说明、阶段总结、详细契约放到现有文档并在此链接。
+  
+<!-- TRELLIS:START -->
+# Trellis Instructions
+
+These instructions are for AI assistants working in this project.
+
+This project is managed by Trellis. The working knowledge you need lives under `.trellis/`:
+
+- `.trellis/workflow.md` — development phases, when to create tasks, skill routing
+- `.trellis/spec/` — package- and layer-scoped coding guidelines (read before writing code in a given layer)
+- `.trellis/workspace/` — per-developer journals and session traces
+- `.trellis/tasks/` — active and archived tasks (PRDs, research, jsonl context)
+
+If a Trellis command is available on your platform (e.g. `/trellis:finish-work`, `/trellis:continue`), prefer it over manual steps. Not every platform exposes every command.
+
+If you're using Codex or another agent-capable tool, additional project-scoped helpers may live in:
+- `.agents/skills/` — reusable Trellis skills
+- `.codex/agents/` — optional custom subagents
+
+Managed by Trellis. Edits outside this block are preserved; edits inside may be overwritten by a future `trellis update`.
+
+<!-- TRELLIS:END -->

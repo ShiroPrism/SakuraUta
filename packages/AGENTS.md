@@ -9,6 +9,12 @@
 - 优先修索引、分词、召回、数据建模的根因，不做只在桌面端兜底的补丁。
 - SQLite 访问统一使用 `better-sqlite3`。
 
+## 与 Trellis Spec 的分工
+
+- AGENTS 负责核心包层的硬约束、命令与验收底线。
+- 架构和操作细节优先看 Trellis 仓库规范：
+	- [../.trellis/spec/guides/repository-architecture-and-operations.md](../.trellis/spec/guides/repository-architecture-and-operations.md)
+
 ## 包职责
 
 - `cli`：CLI 命令编排与环境变量解析
@@ -33,6 +39,7 @@ pnpm dev:cli -- search 食べる
 - 修改索引、分词、召回、schema 后，提醒执行 `pnpm dev:cli -- rebuild`。
 - 搜索精度相关改动应附带测试；至少优先补到 `jp-nlp` 或直接相关包。
 - 大库场景优先走 `index`，不要把频繁 `rebuild` 当日常流程。
+- 变更 API/数据结构时，必须同步更新调用方与类型声明。
 
 ## 验证重点
 
@@ -47,6 +54,7 @@ pnpm dev:cli -- search 食べる
 - 版本变更日志： [../change-log/*](../change-log/*)
 - 动词变形参考： [../doc/日语动词变形规律一览表.md](../doc/日语动词变形规律一览表.md)
 - 搜索包补充说明： [search/README.md](search/README.md)
+- ADR 决策记录： [../doc/adr/*](../doc/adr/*)
 
 ## 文档维护
 

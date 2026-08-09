@@ -36,7 +36,7 @@ export function parseLrcWithStats(content: string, songId: string): ParsedLrcRes
   let invalidLineCount = 0;
   const lines: LyricLine[] = [];
 
-  for (const line of content.split(/\r?\n/)) {
+  for (const line of content.split(/\r\n|\n|\r/)) {
     const parsed = parseLrcLine(line, songId);
     if (parsed) {
       lines.push(parsed);

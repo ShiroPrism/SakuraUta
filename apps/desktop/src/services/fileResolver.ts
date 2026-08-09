@@ -116,29 +116,59 @@ async function markNoEmbeddedCover(cacheDir: string, cacheKey: string): Promise<
   await writeFile(getNoEmbeddedMarkerPath(cacheDir, cacheKey), '');
 }
 
+// Persistent read-only DB connection cache — avoids repeated open/close overhead
+// on every resolveAudioPath/resolveLyricsPath call (better-sqlite3 is synchronous,
+// each open/close blocks the event loop).
+const readOnlyDbCache = new Map<string, Database.Database>();
+
+function getReadOnlyDb(dbPath: string): Database.Database {
+  let db = readOnlyDbCache.get(dbPath);
+  if (!db) {
+    db = new Database(dbPath, { readonly: true });
+    db.pragma('journal_mode = WAL');
+    readOnlyDbCache.set(dbPath, db);
+  }
+  return db;
+}
+
+export function closeReadOnlyDbs(): void {
+  for (const db of readOnlyDbCache.values()) {
+    try {
+      db.close();
+    } catch {
+      // ignore
+    }
+  }
+  readOnlyDbCache.clear();
+}
+
+// In-memory cache for audioPath/lyricsPath lookups (songId → path).
+// song_state paths don't change during a session (only on rebuild/index).
+const audioPathCache = new Map<string, string | null>();
+const lyricsPathCache = new Map<string, string | null>();
+
+export function clearPathCaches(): void {
+  audioPathCache.clear();
+  lyricsPathCache.clear();
+}
+
 export async function resolveAudioPath(dbPath: string, songId: string): Promise<string | null> {
   if (!dbPath || !songId.trim()) {
     return null;
   }
 
-  let db: Database.Database | undefined;
-  try {
-    db = new Database(dbPath, { readonly: true });
-    const row = db
-      .prepare(
-        `
-          SELECT audio_path
-          FROM song_state
-          WHERE song_id = ?
-          LIMIT 1
-        `
-      )
-      .get(songId) as { audio_path?: string } | undefined;
-
-    return row?.audio_path ?? null;
-  } finally {
-    db?.close();
+  const cacheKey = `${dbPath}::${songId}`;
+  if (audioPathCache.has(cacheKey)) {
+    return audioPathCache.get(cacheKey) ?? null;
   }
+
+  const db = getReadOnlyDb(dbPath);
+  const row = db.prepare('SELECT audio_path FROM song_state WHERE song_id = ? LIMIT 1').get(songId) as
+    { audio_path?: string } | undefined;
+
+  const result = row?.audio_path ?? null;
+  audioPathCache.set(cacheKey, result);
+  return result;
 }
 
 export async function resolveLyricsPath(dbPath: string, songId: string): Promise<string | null> {
@@ -146,24 +176,18 @@ export async function resolveLyricsPath(dbPath: string, songId: string): Promise
     return null;
   }
 
-  let db: Database.Database | undefined;
-  try {
-    db = new Database(dbPath, { readonly: true });
-    const row = db
-      .prepare(
-        `
-          SELECT lrc_path
-          FROM song_state
-          WHERE song_id = ?
-          LIMIT 1
-        `
-      )
-      .get(songId) as { lrc_path?: string } | undefined;
-
-    return row?.lrc_path ?? null;
-  } finally {
-    db?.close();
+  const cacheKey = `${dbPath}::${songId}`;
+  if (lyricsPathCache.has(cacheKey)) {
+    return lyricsPathCache.get(cacheKey) ?? null;
   }
+
+  const db = getReadOnlyDb(dbPath);
+  const row = db.prepare('SELECT lrc_path FROM song_state WHERE song_id = ? LIMIT 1').get(songId) as
+    { lrc_path?: string } | undefined;
+
+  const result = row?.lrc_path ?? null;
+  lyricsPathCache.set(cacheKey, result);
+  return result;
 }
 
 export function getAudioMimeType(filePath: string): string {
@@ -340,7 +364,7 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   const timedLines: Array<{ time: number; rawText: string; order: number }> = [];
   let order = 0;
 
-  for (const sourceLine of content.split(/\r?\n/)) {
+  for (const sourceLine of content.split(/\r\n|\n|\r/)) {
     const trimmedLine = sourceLine.trim();
     if (!trimmedLine) {
       continue;

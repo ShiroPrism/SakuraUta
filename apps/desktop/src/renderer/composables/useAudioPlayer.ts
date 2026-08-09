@@ -60,9 +60,10 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
         activeAudioUrl.value = resolvedAudioUrl;
         playingSongId.value = result.songId;
         options.onBeforeSwitchSong();
-        // Lyrics are fetched AFTER audio.play() — see ADR-003.
-        // Fetching before audio.load() blocks the single-threaded HTTP backend
-        // and delays the audio file response, causing multi-second playback lag.
+        // Fire lyrics fetch in parallel with audio loading — the server
+        // can handle both concurrently now that DB connections are cached
+        // and metadata is lazily persisted (no repeated parseFile blocking).
+        void options.fetchSongLines(result.songId);
       }
 
       const audio = audioPlayer.value;
@@ -80,12 +81,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       await audio.play();
       currentPlayingHit.value = { ...result };
       currentQueueIndex.value = options.findQueueIndex(result);
-
-      // Now that audio is playing, fetch lyrics in the background.
-      // The lyrics panel populates when the request completes.
-      if (shouldResetSource) {
-        void options.fetchSongLines(result.songId);
-      }
     } catch (playError) {
       options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
     }

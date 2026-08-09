@@ -158,7 +158,10 @@ const onGlobalPointerDown = (event: PointerEvent) => {
   }
 
   const playbackRateControlElement = playbackRateControlRef.value;
-  if (isPlaybackRatePopoverVisible.value && (!playbackRateControlElement || !playbackRateControlElement.contains(target))) {
+  if (
+    isPlaybackRatePopoverVisible.value &&
+    (!playbackRateControlElement || !playbackRateControlElement.contains(target))
+  ) {
     isPlaybackRatePopoverVisible.value = false;
   }
 };

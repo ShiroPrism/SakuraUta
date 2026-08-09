@@ -105,13 +105,42 @@ const EGGROLLS_BACK = `{{FrontSide}}<hr>
 </div>`;
 
 const EGGROLLS_FIELDS = [
-  'NoteID', 'VocabKanji', 'VocabPitch', 'VocabPoS', 'VocabFurigana',
-  'VocabDefSC', 'VocabDefTC', 'VocabPlus', 'VocabAudio',
-  'SentType1', 'SentKanji1', 'SentFurigana1', 'SentDefSC1', 'SentDefTC1', 'SentAudio1',
-  'SentType2', 'SentKanji2', 'SentFurigana2', 'SentDefSC2', 'SentDefTC2', 'SentAudio2',
-  'SentType3', 'SentKanji3', 'SentFurigana3', 'SentDefSC3', 'SentDefTC3', 'SentAudio3',
-  'SentType4', 'SentKanji4', 'SentFurigana4', 'SentDefSC4', 'SentDefTC4', 'SentAudio4',
-  'Order', 'Alt1', 'Alt2'
+  'NoteID',
+  'VocabKanji',
+  'VocabPitch',
+  'VocabPoS',
+  'VocabFurigana',
+  'VocabDefSC',
+  'VocabDefTC',
+  'VocabPlus',
+  'VocabAudio',
+  'SentType1',
+  'SentKanji1',
+  'SentFurigana1',
+  'SentDefSC1',
+  'SentDefTC1',
+  'SentAudio1',
+  'SentType2',
+  'SentKanji2',
+  'SentFurigana2',
+  'SentDefSC2',
+  'SentDefTC2',
+  'SentAudio2',
+  'SentType3',
+  'SentKanji3',
+  'SentFurigana3',
+  'SentDefSC3',
+  'SentDefTC3',
+  'SentAudio3',
+  'SentType4',
+  'SentKanji4',
+  'SentFurigana4',
+  'SentDefSC4',
+  'SentDefTC4',
+  'SentAudio4',
+  'Order',
+  'Alt1',
+  'Alt2'
 ];
 
 async function ensureNoteTypeExists(url: string, noteType: string): Promise<void> {
@@ -132,12 +161,7 @@ async function ensureNoteTypeExists(url: string, noteType: string): Promise<void
   });
 }
 
-
-export async function addNewNote(
-  url: string,
-  payload: AnkiCardPayload,
-  audioFilename: string
-): Promise<number> {
+export async function addNewNote(url: string, payload: AnkiCardPayload, audioFilename: string): Promise<number> {
   // Build sentence text from selected lines (all lines form a single sentence)
   const sentKanji = payload.selectedLines.map((l) => l.rawText).join('');
   const sentDefSC = payload.selectedLines
@@ -146,16 +170,42 @@ export async function addNewNote(
     .join(' ');
 
   const fields: Record<string, string> = {
-    NoteID: String(Date.now()), VocabKanji: payload.baseForm, VocabPitch: '', VocabPoS: '',
-    VocabFurigana: payload.reading, VocabDefSC: '', VocabDefTC: '',
-    VocabPlus: '', VocabAudio: '',
-    SentType1: '', SentKanji1: sentKanji, SentFurigana1: '',
-    SentDefSC1: sentDefSC, SentDefTC1: '',
+    NoteID: String(Date.now()),
+    VocabKanji: payload.baseForm,
+    VocabPitch: '',
+    VocabPoS: '',
+    VocabFurigana: payload.reading,
+    VocabDefSC: '',
+    VocabDefTC: '',
+    VocabPlus: '',
+    VocabAudio: '',
+    SentType1: '',
+    SentKanji1: sentKanji,
+    SentFurigana1: '',
+    SentDefSC1: sentDefSC,
+    SentDefTC1: '',
     SentAudio1: audioFilename ? `[sound:${audioFilename}]` : '',
-    SentType2: '', SentKanji2: '', SentFurigana2: '', SentDefSC2: '', SentDefTC2: '', SentAudio2: '',
-    SentType3: '', SentKanji3: '', SentFurigana3: '', SentDefSC3: '', SentDefTC3: '', SentAudio3: '',
-    SentType4: '', SentKanji4: '', SentFurigana4: '', SentDefSC4: '', SentDefTC4: '', SentAudio4: '',
-    Order: '', Alt1: '', Alt2: ''
+    SentType2: '',
+    SentKanji2: '',
+    SentFurigana2: '',
+    SentDefSC2: '',
+    SentDefTC2: '',
+    SentAudio2: '',
+    SentType3: '',
+    SentKanji3: '',
+    SentFurigana3: '',
+    SentDefSC3: '',
+    SentDefTC3: '',
+    SentAudio3: '',
+    SentType4: '',
+    SentKanji4: '',
+    SentFurigana4: '',
+    SentDefSC4: '',
+    SentDefTC4: '',
+    SentAudio4: '',
+    Order: '',
+    Alt1: '',
+    Alt2: ''
   };
 
   const note = {
@@ -179,11 +229,9 @@ export async function appendToExistingNote(
   payload: AnkiCardPayload,
   audioFilename: string
 ): Promise<void> {
-  const notesInfo = await callAnkiConnect<Array<{ fields: Record<string, { value: string }> }>>(
-    url,
-    'notesInfo',
-    { notes: [noteId] }
-  );
+  const notesInfo = await callAnkiConnect<Array<{ fields: Record<string, { value: string }> }>>(url, 'notesInfo', {
+    notes: [noteId]
+  });
   const existing = notesInfo?.[0];
   if (!existing) {
     throw new Error('Note not found for update');
@@ -289,25 +337,14 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
       const safeBase = payload.baseForm.replace(/[^\w\u3000-\u9fff\u30a0-\u30ff\u3040-\u309f]/g, '_');
       const timestamp = Date.now();
       audioFilename = `okashi_${safeBase}_${timestamp}${ext === '.mp3' ? '.mp3' : '.mp3'}`;
-      await sliceAudio(
-        payload.audioFilePath,
-        payload.audioStartSec,
-        payload.audioEndSec,
-        mediaPath,
-        audioFilename
-      );
+      await sliceAudio(payload.audioFilePath, payload.audioStartSec, payload.audioEndSec, mediaPath, audioFilename);
     } catch (audioErr) {
       const audioMsg = audioErr instanceof Error ? audioErr.message : '音频切片失败';
       return { status: 'error', message: audioMsg };
     }
   }
 
-  const duplicate = await findDuplicateNote(
-    payload.ankiConnectUrl,
-    payload.deckName,
-    payload.baseForm,
-    noteType
-  );
+  const duplicate = await findDuplicateNote(payload.ankiConnectUrl, payload.deckName, payload.baseForm, noteType);
 
   // Ensure the note type exists (creates it if needed)
   await ensureNoteTypeExists(payload.ankiConnectUrl, noteType);
@@ -318,12 +355,7 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
   };
 
   if (duplicate) {
-    await appendToExistingNote(
-      payload.ankiConnectUrl,
-      duplicate.noteId,
-      normalizedPayload,
-      audioFilename
-    );
+    await appendToExistingNote(payload.ankiConnectUrl, duplicate.noteId, normalizedPayload, audioFilename);
     return {
       status: 'appended',
       message: `已追加例句到已有笔记（VocabKanji: ${payload.baseForm}）`,

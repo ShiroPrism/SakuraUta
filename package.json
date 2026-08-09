@@ -1,12 +1,20 @@
 {
   "name": "okashi",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.9.3",
   "description": "okashi monorepo",
   "packageManager": "pnpm@10.5.2",
+  "engines": {
+    "node": "^20.17.0 || ^22.13.0 || >=23.5.0",
+    "pnpm": ">=10"
+  },
   "scripts": {
+    "prepare": "husky",
     "build": "pnpm -r --filter ./packages/* run build",
     "postinstall": "node scripts/ensure-electron.mjs",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "prettier --write \"apps/**/*.{ts,vue,css,html}\" \"packages/**/*.ts\" \"scripts/**/*.mjs\" \"*.{json,mjs}\"",
     "dev:cli": "pnpm --filter @okashi/jp-nlp build && pnpm --filter @okashi/cli start",
     "dev:desktop": "pnpm --filter @okashi/desktop dev",
     "dev:desktop:clean": "pnpm --filter @okashi/search build && node scripts/kill-port.mjs 3001 && pnpm --filter @okashi/desktop dev",
@@ -17,15 +25,33 @@
     "package:desktop": "pnpm build && pnpm --filter @okashi/desktop package:win",
     "convert:jmdict:db": "node scripts/json-to-sqlite.mjs",
     "convert:shougakukan:db": "node scripts/json-to-sqlite.mjs --input \"resource/shougakukan\" --output \"data/shougakukan.db\" --table jmdict --format jc",
-    "typecheck": "pnpm -r --filter ./packages/* run typecheck",
+    "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"
   },
+  "lint-staged": {
+    "*.{ts,js,mjs,cjs,vue}": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.{json,css,html}": [
+      "prettier --write"
+    ]
+  },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^24.3.0",
     "better-sqlite3": "^13.0.2",
     "concurrently": "^8.2.2",
+    "eslint": "^10.8.1",
+    "eslint-config-prettier": "^10.1.8",
+    "eslint-plugin-vue": "^10.10.0",
+    "globals": "^17.9.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.3.0",
+    "prettier": "^3.9.6",
     "tsx": "^4.20.5",
-    "typescript": "^5.9.2"
+    "typescript": "^5.9.2",
+    "typescript-eslint": "^8.66.0"
   }
 }

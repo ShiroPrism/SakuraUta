@@ -34,7 +34,11 @@ function toPlainAnkiPayload(payload: AnkiCardPayload): AnkiCardPayload {
   };
 }
 
-async function callAnkiConnect<T = unknown>(url: string, action: string, params: Record<string, unknown> = {}): Promise<T> {
+async function callAnkiConnect<T = unknown>(
+  url: string,
+  action: string,
+  params: Record<string, unknown> = {}
+): Promise<T> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -51,13 +55,42 @@ async function ensureNoteTypeExists(url: string, noteType: string): Promise<void
   if (existingModels.includes(noteType)) return;
 
   const eggrollsFields = [
-    'NoteID', 'VocabKanji', 'VocabPitch', 'VocabPoS', 'VocabFurigana',
-    'VocabDefSC', 'VocabDefTC', 'VocabPlus', 'VocabAudio',
-    'SentType1', 'SentKanji1', 'SentFurigana1', 'SentDefSC1', 'SentDefTC1', 'SentAudio1',
-    'SentType2', 'SentKanji2', 'SentFurigana2', 'SentDefSC2', 'SentDefTC2', 'SentAudio2',
-    'SentType3', 'SentKanji3', 'SentFurigana3', 'SentDefSC3', 'SentDefTC3', 'SentAudio3',
-    'SentType4', 'SentKanji4', 'SentFurigana4', 'SentDefSC4', 'SentDefTC4', 'SentAudio4',
-    'Order', 'Alt1', 'Alt2'
+    'NoteID',
+    'VocabKanji',
+    'VocabPitch',
+    'VocabPoS',
+    'VocabFurigana',
+    'VocabDefSC',
+    'VocabDefTC',
+    'VocabPlus',
+    'VocabAudio',
+    'SentType1',
+    'SentKanji1',
+    'SentFurigana1',
+    'SentDefSC1',
+    'SentDefTC1',
+    'SentAudio1',
+    'SentType2',
+    'SentKanji2',
+    'SentFurigana2',
+    'SentDefSC2',
+    'SentDefTC2',
+    'SentAudio2',
+    'SentType3',
+    'SentKanji3',
+    'SentFurigana3',
+    'SentDefSC3',
+    'SentDefTC3',
+    'SentAudio3',
+    'SentType4',
+    'SentKanji4',
+    'SentFurigana4',
+    'SentDefSC4',
+    'SentDefTC4',
+    'SentAudio4',
+    'Order',
+    'Alt1',
+    'Alt2'
   ];
   const css = `.card{font-family:"Noto Sans JP",Arial,sans-serif;font-size:18px;text-align:center;color:#333;background:#fff}.vocab{font-size:2em;font-weight:bold;margin-bottom:8px}.reading{font-size:1em;color:#888;margin-bottom:16px}.sentences{text-align:left;line-height:1.8;margin-top:12px}.sentence-jp{font-size:1em}.sentence-def{font-size:.9em;color:#555}hr{border:none;border-top:1px solid #ddd;margin:12px 0}`;
   const front = `<div class="vocab">{{VocabKanji}}</div><div class="reading">{{VocabFurigana}}</div>`;
@@ -75,7 +108,9 @@ async function submitCardDirect(payload: AnkiCardPayload): Promise<AnkiSubmitRes
   const url = payload.ankiConnectUrl;
   const noteType = normalizeNoteType(payload.noteType);
 
-  const available = await callAnkiConnect<string[]>(url, 'deckNames').then(() => true).catch(() => false);
+  const available = await callAnkiConnect<string[]>(url, 'deckNames')
+    .then(() => true)
+    .catch(() => false);
   if (!available) {
     return { status: 'error', message: '无法连接到 Anki，请确保 Anki 正在运行且已安装 AnkiConnect 插件' };
   }
@@ -91,9 +126,9 @@ async function submitCardDirect(payload: AnkiCardPayload): Promise<AnkiSubmitRes
 
   if (noteIds.length > 0) {
     const noteId = noteIds[0];
-    const notesInfo = await callAnkiConnect<Array<{ fields: Record<string, { value: string }> }>>(
-      url, 'notesInfo', { notes: [noteId] }
-    );
+    const notesInfo = await callAnkiConnect<Array<{ fields: Record<string, { value: string }> }>>(url, 'notesInfo', {
+      notes: [noteId]
+    });
     const existing = notesInfo?.[0];
 
     // Find first empty SentKanji slot
@@ -125,15 +160,42 @@ async function submitCardDirect(payload: AnkiCardPayload): Promise<AnkiSubmitRes
   await ensureNoteTypeExists(url, noteType);
 
   const fields: Record<string, string> = {
-    NoteID: String(Date.now()), VocabKanji: payload.baseForm, VocabPitch: '', VocabPoS: '',
-    VocabFurigana: payload.reading, VocabDefSC: '', VocabDefTC: '',
-    VocabPlus: '', VocabAudio: '',
-    SentType1: '', SentKanji1: sentKanji, SentFurigana1: '',
-    SentDefSC1: sentDefSC, SentDefTC1: '', SentAudio1: '',
-    SentType2: '', SentKanji2: '', SentFurigana2: '', SentDefSC2: '', SentDefTC2: '', SentAudio2: '',
-    SentType3: '', SentKanji3: '', SentFurigana3: '', SentDefSC3: '', SentDefTC3: '', SentAudio3: '',
-    SentType4: '', SentKanji4: '', SentFurigana4: '', SentDefSC4: '', SentDefTC4: '', SentAudio4: '',
-    Order: '', Alt1: '', Alt2: ''
+    NoteID: String(Date.now()),
+    VocabKanji: payload.baseForm,
+    VocabPitch: '',
+    VocabPoS: '',
+    VocabFurigana: payload.reading,
+    VocabDefSC: '',
+    VocabDefTC: '',
+    VocabPlus: '',
+    VocabAudio: '',
+    SentType1: '',
+    SentKanji1: sentKanji,
+    SentFurigana1: '',
+    SentDefSC1: sentDefSC,
+    SentDefTC1: '',
+    SentAudio1: '',
+    SentType2: '',
+    SentKanji2: '',
+    SentFurigana2: '',
+    SentDefSC2: '',
+    SentDefTC2: '',
+    SentAudio2: '',
+    SentType3: '',
+    SentKanji3: '',
+    SentFurigana3: '',
+    SentDefSC3: '',
+    SentDefTC3: '',
+    SentAudio3: '',
+    SentType4: '',
+    SentKanji4: '',
+    SentFurigana4: '',
+    SentDefSC4: '',
+    SentDefTC4: '',
+    SentAudio4: '',
+    Order: '',
+    Alt1: '',
+    Alt2: ''
   };
 
   const note = {

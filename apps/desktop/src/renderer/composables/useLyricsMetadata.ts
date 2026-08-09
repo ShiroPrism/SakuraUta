@@ -49,12 +49,14 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
     lyricsMetadataError.value = '';
 
     try {
-      const response = await fetch(`http://localhost:3001/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`);
+      const response = await fetch(
+        `http://localhost:3001/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`
+      );
       if (!response.ok) {
         throw new Error('加载歌词元信息失败');
       }
 
-      const payload = await response.json() as LyricsFileMetadata;
+      const payload = (await response.json()) as LyricsFileMetadata;
       metadataCache.value = {
         ...metadataCache.value,
         [normalizedSongId]: payload
@@ -75,17 +77,21 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
     }
   };
 
-  watch(options.playingSongId, (songId) => {
-    if (!songId) {
-      lyricsMetadata.value = null;
-      lyricsMetadataError.value = '';
-      isLyricsMetadataLoading.value = false;
-      return;
-    }
+  watch(
+    options.playingSongId,
+    (songId) => {
+      if (!songId) {
+        lyricsMetadata.value = null;
+        lyricsMetadataError.value = '';
+        isLyricsMetadataLoading.value = false;
+        return;
+      }
 
-    lyricsMetadata.value = metadataCache.value[songId] ?? null;
-    void loadLyricsMetadata(songId);
-  }, { immediate: true });
+      lyricsMetadata.value = metadataCache.value[songId] ?? null;
+      void loadLyricsMetadata(songId);
+    },
+    { immediate: true }
+  );
 
   return {
     lyricsMetadata,

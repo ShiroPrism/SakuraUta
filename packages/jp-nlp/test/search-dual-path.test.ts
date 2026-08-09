@@ -4,56 +4,56 @@
  * 变体表测试不需要词典；双路解析测试需要 ipadic/cc-cedict（缺失时 skip）。
  */
 
-import test from "node:test";
-import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import { LinderaAnalyzer, expandKanjiVariants, resolveDictDir } from "../src/index.js";
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { LinderaAnalyzer, expandKanjiVariants, resolveDictDir } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dictDir = resolveDictDir(path.join(__dirname, ".."));
-const hasIpadic = existsSync(path.join(dictDir, "lindera-ipadic"));
-const hasCcCedict = existsSync(path.join(dictDir, "lindera-cc-cedict"));
+const dictDir = resolveDictDir(path.join(__dirname, '..'));
+const hasIpadic = existsSync(path.join(dictDir, 'lindera-ipadic'));
+const hasCcCedict = existsSync(path.join(dictDir, 'lindera-cc-cedict'));
 const hasBothDicts = hasIpadic && hasCcCedict;
 
 // ---------------------------------------------------------------------------
 // 汉字变体扩展（不依赖词典）
 // ---------------------------------------------------------------------------
 
-test("expandKanjiVariants: 铁→鐵→鉄 链式闭包", () => {
-  const variants = expandKanjiVariants("铁");
-  assert.ok(variants.includes("鐵"), `expected 鐵 in ${variants.join(",")}`);
-  assert.ok(variants.includes("鉄"), `expected 鉄（两步闭包）in ${variants.join(",")}`);
-  assert.ok(!variants.includes("铁"), "变体列表不含原词自身");
+test('expandKanjiVariants: 铁→鐵→鉄 链式闭包', () => {
+  const variants = expandKanjiVariants('铁');
+  assert.ok(variants.includes('鐵'), `expected 鐵 in ${variants.join(',')}`);
+  assert.ok(variants.includes('鉄'), `expected 鉄（两步闭包）in ${variants.join(',')}`);
+  assert.ok(!variants.includes('铁'), '变体列表不含原词自身');
 });
 
-test("expandKanjiVariants: 对称性（日本新字体反查简繁）", () => {
-  const variants = expandKanjiVariants("鉄");
-  assert.ok(variants.includes("鐵"), `expected 鐵 in ${variants.join(",")}`);
-  assert.ok(variants.includes("铁"), `expected 铁 in ${variants.join(",")}`);
+test('expandKanjiVariants: 对称性（日本新字体反查简繁）', () => {
+  const variants = expandKanjiVariants('鉄');
+  assert.ok(variants.includes('鐵'), `expected 鐵 in ${variants.join(',')}`);
+  assert.ok(variants.includes('铁'), `expected 铁 in ${variants.join(',')}`);
 });
 
-test("expandKanjiVariants: 夢↔梦 简繁对照", () => {
-  assert.ok(expandKanjiVariants("夢").includes("梦"));
-  assert.ok(expandKanjiVariants("梦").includes("夢"));
+test('expandKanjiVariants: 夢↔梦 简繁对照', () => {
+  assert.ok(expandKanjiVariants('夢').includes('梦'));
+  assert.ok(expandKanjiVariants('梦').includes('夢'));
 });
 
-test("expandKanjiVariants: 二字词级对照（電腦↔电脑）", () => {
-  const variants = expandKanjiVariants("电脑");
-  assert.ok(variants.includes("電腦"), `expected 電腦 in ${variants.join(",")}`);
+test('expandKanjiVariants: 二字词级对照（電腦↔电脑）', () => {
+  const variants = expandKanjiVariants('电脑');
+  assert.ok(variants.includes('電腦'), `expected 電腦 in ${variants.join(',')}`);
 });
 
-test("expandKanjiVariants: 非汉字与空输入返回空", () => {
-  assert.deepEqual(expandKanjiVariants("hello"), []);
-  assert.deepEqual(expandKanjiVariants("たべる"), []);
-  assert.deepEqual(expandKanjiVariants("사랑해"), []);
-  assert.deepEqual(expandKanjiVariants(""), []);
-  assert.deepEqual(expandKanjiVariants("  "), []);
+test('expandKanjiVariants: 非汉字与空输入返回空', () => {
+  assert.deepEqual(expandKanjiVariants('hello'), []);
+  assert.deepEqual(expandKanjiVariants('たべる'), []);
+  assert.deepEqual(expandKanjiVariants('사랑해'), []);
+  assert.deepEqual(expandKanjiVariants(''), []);
+  assert.deepEqual(expandKanjiVariants('  '), []);
 });
 
-test("expandKanjiVariants: limit 生效", () => {
-  const variants = expandKanjiVariants("铁", 1);
+test('expandKanjiVariants: limit 生效', () => {
+  const variants = expandKanjiVariants('铁', 1);
   assert.ok(variants.length <= 1);
 });
 
@@ -61,78 +61,101 @@ test("expandKanjiVariants: limit 生效", () => {
 // 查询层双路解析
 // ---------------------------------------------------------------------------
 
-test("analyzeForSearch: 纯汉字日语词追加 ja 路（夢→base 夢）", { skip: !hasBothDicts && "missing dictionaries" }, async () => {
+test(
+  'analyzeForSearch: 纯汉字日语词追加 ja 路（夢→base 夢）',
+  { skip: !hasBothDicts && 'missing dictionaries' },
+  async () => {
+    const analyzer = new LinderaAnalyzer({ dictDir });
+
+    const analysis = await analyzer.analyzeForSearch('夢');
+    // routed 路（zh）：base 被 CC-CEDICT 简体化——这正是 bug 现场，必须保留
+    assert.ok(
+      analysis.routed.some((t) => t.base === '梦' && t.lang === 'zh'),
+      'routed zh path kept'
+    );
+    // ja 路：base 为日语原形 夢，修复漏检
+    assert.ok(analysis.jaPath, 'jaPath should exist for pure-kanji query');
+    assert.ok(
+      analysis.jaPath!.some((t) => t.base === '夢' && t.lang === 'ja'),
+      'ja path gives Japanese base'
+    );
+  }
+);
+
+test('analyzeForSearch: 愛/風 双路 base 均在场', { skip: !hasBothDicts && 'missing dictionaries' }, async () => {
   const analyzer = new LinderaAnalyzer({ dictDir });
 
-  const analysis = await analyzer.analyzeForSearch("夢");
-  // routed 路（zh）：base 被 CC-CEDICT 简体化——这正是 bug 现场，必须保留
-  assert.ok(analysis.routed.some((t) => t.base === "梦" && t.lang === "zh"), "routed zh path kept");
-  // ja 路：base 为日语原形 夢，修复漏检
-  assert.ok(analysis.jaPath, "jaPath should exist for pure-kanji query");
-  assert.ok(analysis.jaPath!.some((t) => t.base === "夢" && t.lang === "ja"), "ja path gives Japanese base");
-});
-
-test("analyzeForSearch: 愛/風 双路 base 均在场", { skip: !hasBothDicts && "missing dictionaries" }, async () => {
-  const analyzer = new LinderaAnalyzer({ dictDir });
-
-  for (const [word, jaBase] of [["愛", "愛"], ["風", "風"]] as const) {
+  for (const [word, jaBase] of [
+    ['愛', '愛'],
+    ['風', '風']
+  ] as const) {
     const analysis = await analyzer.analyzeForSearch(word);
-    assert.ok(analysis.jaPath?.some((t) => t.base === jaBase), `${word}: ja base`);
+    assert.ok(
+      analysis.jaPath?.some((t) => t.base === jaBase),
+      `${word}: ja base`
+    );
   }
 });
 
-test("analyzeForSearch: 含假名查询不触发附加路", { skip: !hasIpadic && "missing ipadic" }, async () => {
+test('analyzeForSearch: 含假名查询不触发附加路', { skip: !hasIpadic && 'missing ipadic' }, async () => {
   const analyzer = new LinderaAnalyzer({ dictDir });
 
-  const analysis = await analyzer.analyzeForSearch("鉄の心");
+  const analysis = await analyzer.analyzeForSearch('鉄の心');
   assert.equal(analysis.jaPath, null);
   assert.ok(analysis.routed.length > 0);
-  assert.ok(analysis.routed.every((t) => t.lang === "ja"));
+  assert.ok(analysis.routed.every((t) => t.lang === 'ja'));
 });
 
-test("analyzeForSearch: 拉丁/谚文查询无 jaPath", async () => {
+test('analyzeForSearch: 拉丁/谚文查询无 jaPath', async () => {
   const analyzer = new LinderaAnalyzer({ dictDir });
 
-  const en = await analyzer.analyzeForSearch("hello world");
+  const en = await analyzer.analyzeForSearch('hello world');
   assert.equal(en.jaPath, null);
-  assert.ok(en.routed.every((t) => t.lang === "en"));
+  assert.ok(en.routed.every((t) => t.lang === 'en'));
 
-  const ko = await analyzer.analyzeForSearch("사랑해");
+  const ko = await analyzer.analyzeForSearch('사랑해');
   assert.equal(ko.jaPath, null);
 });
 
-test("analyzeForSearch: 含假名多词「夢の中」走 routed ja 路", { skip: !hasIpadic && "missing ipadic" }, async () => {
+test('analyzeForSearch: 含假名多词「夢の中」走 routed ja 路', { skip: !hasIpadic && 'missing ipadic' }, async () => {
   const analyzer = new LinderaAnalyzer({ dictDir });
 
-  const analysis = await analyzer.analyzeForSearch("夢の中");
+  const analysis = await analyzer.analyzeForSearch('夢の中');
   // 含假名 → 路由本就是 ja，无需附加路
   assert.equal(analysis.jaPath, null);
   const bases = analysis.routed.map((t) => t.base);
-  assert.ok(bases.includes("夢"), `bases should include 夢, got ${bases.join(",")}`);
-  assert.ok(bases.includes("中"), `bases should include 中, got ${bases.join(",")}`);
+  assert.ok(bases.includes('夢'), `bases should include 夢, got ${bases.join(',')}`);
+  assert.ok(bases.includes('中'), `bases should include 中, got ${bases.join(',')}`);
 });
 
-test("analyzeForSearch: 纯汉字多词双路（暴風雨）", { skip: !hasBothDicts && "missing dictionaries" }, async () => {
+test('analyzeForSearch: 纯汉字多词双路（暴風雨）', { skip: !hasBothDicts && 'missing dictionaries' }, async () => {
   const analyzer = new LinderaAnalyzer({ dictDir });
 
-  const analysis = await analyzer.analyzeForSearch("暴風雨");
-  assert.ok(analysis.jaPath && analysis.jaPath.length > 0, "pure-kanji multi-morpheme query gets ja path");
+  const analysis = await analyzer.analyzeForSearch('暴風雨');
+  assert.ok(analysis.jaPath && analysis.jaPath.length > 0, 'pure-kanji multi-morpheme query gets ja path');
   const jaBases = analysis.jaPath!.map((t) => t.base);
-  assert.ok(jaBases.includes("暴風雨") || jaBases.some((b) => b.includes("風")), `ja bases: ${jaBases.join(",")}`);
+  assert.ok(jaBases.includes('暴風雨') || jaBases.some((b) => b.includes('風')), `ja bases: ${jaBases.join(',')}`);
 });
 
 // ---------------------------------------------------------------------------
 // Worker 链路
 // ---------------------------------------------------------------------------
 
-test("WorkerAnalyzer.analyzeForSearch: worker 协议双路结果", { skip: !hasBothDicts && "missing dictionaries" }, async () => {
-  const { WorkerAnalyzer } = await import("../src/worker-analyzer.js");
-  const worker = new WorkerAnalyzer({ dictDir });
-  try {
-    await worker.warmup();
-    const analysis = await worker.analyzeForSearch("夢");
-    assert.ok(analysis.jaPath?.some((t) => t.base === "夢"), "worker dual path works");
-  } finally {
-    await worker.terminate();
+test(
+  'WorkerAnalyzer.analyzeForSearch: worker 协议双路结果',
+  { skip: !hasBothDicts && 'missing dictionaries' },
+  async () => {
+    const { WorkerAnalyzer } = await import('../src/worker-analyzer.js');
+    const worker = new WorkerAnalyzer({ dictDir });
+    try {
+      await worker.warmup();
+      const analysis = await worker.analyzeForSearch('夢');
+      assert.ok(
+        analysis.jaPath?.some((t) => t.base === '夢'),
+        'worker dual path works'
+      );
+    } finally {
+      await worker.terminate();
+    }
   }
-});
+);

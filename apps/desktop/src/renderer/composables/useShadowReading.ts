@@ -14,7 +14,13 @@ export function useShadowReading(options: {
   const shadowAudio = new Audio();
 
   // Keep shadow volume in sync with main player
-  watch(options.volume, (v) => { shadowAudio.volume = v; }, { immediate: true });
+  watch(
+    options.volume,
+    (v) => {
+      shadowAudio.volume = v;
+    },
+    { immediate: true }
+  );
 
   const isShadowPlaying = ref(false);
   const shadowActiveKey = ref('');

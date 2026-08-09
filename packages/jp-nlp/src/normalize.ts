@@ -5,7 +5,7 @@
  * Uses wanakana for IME-style input conversion (romaji → kana).
  */
 
-import { isJapanese, toHiragana as wanakanaToHiragana, toKana } from "wanakana";
+import { isJapanese, toHiragana as wanakanaToHiragana, toKana } from 'wanakana';
 
 export interface NormalizedJapaneseInput {
   /** The original user input, trimmed */
@@ -29,21 +29,19 @@ export function normalizeJapaneseInput(word: string): NormalizedJapaneseInput {
   const originalWord = word.trim();
   if (!originalWord) {
     return {
-      originalWord: "",
-      normalizedWord: "",
-      hiraganaWord: "",
-      normalizedByWanakana: false,
+      originalWord: '',
+      normalizedWord: '',
+      hiraganaWord: '',
+      normalizedByWanakana: false
     };
   }
 
-  const normalizedWord = isJapanese(originalWord)
-    ? originalWord
-    : toKana(originalWord, { IMEMode: true });
+  const normalizedWord = isJapanese(originalWord) ? originalWord : toKana(originalWord, { IMEMode: true });
 
   return {
     originalWord,
     normalizedWord,
     hiraganaWord: wanakanaToHiragana(normalizedWord),
-    normalizedByWanakana: normalizedWord !== originalWord,
+    normalizedByWanakana: normalizedWord !== originalWord
   };
 }

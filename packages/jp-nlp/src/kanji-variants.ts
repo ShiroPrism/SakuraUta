@@ -9,10 +9,10 @@
  *   - kanji-variants-kyushin.json：新字体↔旧字体，源自文化庁《常用漢字表》
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
-import { containsHan } from "./language.js";
-import { resolveAssetsDir } from "./dict-paths.js";
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { containsHan } from './language.js';
+import { resolveAssetsDir } from './dict-paths.js';
 
 interface TradSimpTable {
   chars: Record<string, string>;
@@ -37,11 +37,11 @@ let cachedTables: VariantTables | null | undefined;
 
 function loadJsonIfExists(fileName: string): Record<string, unknown> | null {
   try {
-    const filePath = path.join(resolveAssetsDir(), "kanji-variants", fileName);
+    const filePath = path.join(resolveAssetsDir(), 'kanji-variants', fileName);
     if (!existsSync(filePath)) {
       return null;
     }
-    return JSON.parse(readFileSync(filePath, "utf8")) as Record<string, unknown>;
+    return JSON.parse(readFileSync(filePath, 'utf8')) as Record<string, unknown>;
   } catch {
     return null;
   }
@@ -67,8 +67,8 @@ function getTables(): VariantTables | null {
     return cachedTables;
   }
 
-  const tradSimp = loadJsonIfExists("kanji-variants-trad-simp.json") as TradSimpTable | null;
-  const kyushin = loadJsonIfExists("kanji-variants-kyushin.json") as KyushinTable | null;
+  const tradSimp = loadJsonIfExists('kanji-variants-trad-simp.json') as TradSimpTable | null;
+  const kyushin = loadJsonIfExists('kanji-variants-kyushin.json') as KyushinTable | null;
   if (!tradSimp && !kyushin) {
     cachedTables = null;
     return null;
@@ -88,11 +88,7 @@ function getTables(): VariantTables | null {
 }
 
 /** 词级整词查表；未命中则退到字级逐字替换。 */
-function applyTransform(
-  text: string,
-  wordMap: Map<string, string>,
-  charMap: Map<string, string>
-): string | null {
+function applyTransform(text: string, wordMap: Map<string, string>, charMap: Map<string, string>): string | null {
   const whole = wordMap.get(text);
   if (whole) {
     return whole;
@@ -108,7 +104,7 @@ function applyTransform(
       }
       return char;
     })
-    .join("");
+    .join('');
 
   return changed ? mapped : null;
 }

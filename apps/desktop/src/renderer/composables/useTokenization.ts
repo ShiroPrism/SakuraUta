@@ -47,7 +47,7 @@ export function useTokenization(options: UseTokenizationOptions) {
   const fetchLineTokensInternal = async (
     songId: string,
     time: number,
-    isPreload: boolean = false
+    _isPreload: boolean = false
   ): Promise<LineTokensResponse | null> => {
     if (!songId) {
       return null;
@@ -85,7 +85,7 @@ export function useTokenization(options: UseTokenizationOptions) {
         // Store in cache
         tokensCache.set(cacheKey, data);
         return data;
-      } catch (error) {
+      } catch {
         // Don't cache errors, just return null
         return null;
       } finally {
@@ -175,9 +175,7 @@ export function useTokenization(options: UseTokenizationOptions) {
     isLoadingWordDetail.value = true;
 
     try {
-      const response = await fetch(
-        `http://localhost:3001/api/word-detail?term=${encodeURIComponent(term)}`
-      );
+      const response = await fetch(`http://localhost:3001/api/word-detail?term=${encodeURIComponent(term)}`);
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);

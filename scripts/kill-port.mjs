@@ -25,7 +25,7 @@ try {
       } else {
         console.log(`✓ Port ${port} is free`);
       }
-    } catch (e) {
+    } catch {
       // netstat found nothing (port is free)
       console.log(`✓ Port ${port} is free`);
     }
@@ -34,7 +34,7 @@ try {
     try {
       const output = execSync(`lsof -ti:${port}`, { encoding: 'utf-8' }).trim();
       if (output) {
-        const pids = output.split('\n').filter(pid => pid.length > 0);
+        const pids = output.split('\n').filter((pid) => pid.length > 0);
         for (const pid of pids) {
           try {
             execSync(`kill -9 ${pid}`, { stdio: 'ignore' });

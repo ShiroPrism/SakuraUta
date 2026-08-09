@@ -1,5 +1,5 @@
-import Database from "better-sqlite3";
-import path from "node:path";
+import Database from 'better-sqlite3';
+import path from 'node:path';
 
 export interface SearchHit {
   songId: string;
@@ -46,7 +46,7 @@ export class SqliteSearchService implements SearchService {
       typeof options.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0
         ? Math.floor(options.limit)
         : undefined;
-    this.jmdictDbPath = options.jmdictDbPath ?? path.resolve(process.cwd(), "data", "jmdict-eng-3.6.2.db");
+    this.jmdictDbPath = options.jmdictDbPath ?? path.resolve(process.cwd(), 'data', 'jmdict-eng-3.6.2.db');
   }
 
   private splitDictionaryCell(value: string): string[] {
@@ -61,24 +61,20 @@ export class SqliteSearchService implements SearchService {
   }
 
   async searchAny(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]> {
-    const normalizedTerms = [...new Set(
-      terms
-      .map((term) => term.trim())
-      .filter((term) => term.length > 0)
-    )];
+    const normalizedTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))];
 
     if (normalizedTerms.length === 0) {
       return [];
     }
 
     // 整词命中判定用的主查询词（NFC 归一）
-    const primaryTerm = options?.primaryTerm?.trim().normalize("NFC") ?? "";
+    const primaryTerm = options?.primaryTerm?.trim().normalize('NFC') ?? '';
 
     let db: Database.Database | undefined;
     try {
       db = new Database(this.dbPath);
 
-      const placeholders = normalizedTerms.map(() => "?").join(", ");
+      const placeholders = normalizedTerms.map(() => '?').join(', ');
       const matchedRows = db
         .prepare(
           `
@@ -136,7 +132,7 @@ export class SqliteSearchService implements SearchService {
       }
 
       const lyricIds = [...lyricMetaById.keys()];
-      const lyricPlaceholders = lyricIds.map(() => "?").join(", ");
+      const lyricPlaceholders = lyricIds.map(() => '?').join(', ');
       const tokenRows = db
         .prepare(
           `
@@ -203,7 +199,7 @@ export class SqliteSearchService implements SearchService {
         let strength = 0;
         if (primaryTerm) {
           const tokenIsWhole = matchedTermsByLyricId.get(lyricId)?.has(primaryTerm) ?? false;
-          const textContains = (meta.rawText ?? "").normalize("NFC").includes(primaryTerm);
+          const textContains = (meta.rawText ?? '').normalize('NFC').includes(primaryTerm);
           strength = tokenIsWhole ? 2 : textContains ? 1 : 0;
         }
         wholeStrengthByLyricId.set(lyricId, strength);
@@ -272,27 +268,23 @@ export class SqliteSearchService implements SearchService {
         return result;
       }
 
-      const columns = jmdictDb
-        .prepare(`PRAGMA table_info(${tableName});`)
-        .all() as Array<{ name: string }>;
-      const hasJapanese = columns.some((column) => column.name === "japanese");
-      const hasKanji = columns.some((column) => column.name === "kanji");
-      const hasKana = columns.some((column) => column.name === "kana");
-      const hasEnglish = columns.some((column) => column.name === "english");
-      const hasGloss = columns.some((column) => column.name === "gloss");
+      const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
+      const hasJapanese = columns.some((column) => column.name === 'japanese');
+      const hasKanji = columns.some((column) => column.name === 'kanji');
+      const hasKana = columns.some((column) => column.name === 'kana');
+      const hasEnglish = columns.some((column) => column.name === 'english');
+      const hasGloss = columns.some((column) => column.name === 'gloss');
 
-      const termColumns = [
-        hasJapanese ? "japanese" : null,
-        hasKanji ? "kanji" : null,
-        hasKana ? "kana" : null
-      ].filter((column): column is string => Boolean(column));
+      const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
+        (column): column is string => Boolean(column)
+      );
 
-      const glossColumn = hasGloss ? "gloss" : hasEnglish ? "english" : null;
+      const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
       if (termColumns.length === 0 || !glossColumn) {
         return result;
       }
 
-      const whereClause = termColumns.map((column) => `${column} = ?`).join(" OR ");
+      const whereClause = termColumns.map((column) => `${column} = ?`).join(' OR ');
       const statement = jmdictDb.prepare(
         `
           SELECT ${glossColumn} AS gloss
@@ -305,7 +297,7 @@ export class SqliteSearchService implements SearchService {
       for (const term of normalizedTerms) {
         const params = termColumns.map(() => term);
         const rows = statement.all(...params) as Array<{ gloss?: string | null }>;
-        const glosses = [...new Set(rows.map((row) => (row.gloss ?? "").trim()).filter((value) => value.length > 0))];
+        const glosses = [...new Set(rows.map((row) => (row.gloss ?? '').trim()).filter((value) => value.length > 0))];
         if (glosses.length > 0) {
           result.set(term, glosses);
         }

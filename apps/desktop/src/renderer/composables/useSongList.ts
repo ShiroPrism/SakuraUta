@@ -51,8 +51,8 @@ export function useSongList() {
         throw new Error('Failed to fetch songs');
       }
 
-      const data = await res.json() as { songs: SongListItem[] };
-      
+      const data = (await res.json()) as { songs: SongListItem[] };
+
       // Immediately populate list with parsed songId info (no API calls needed)
       songs.value = data.songs.map((item) => {
         const { title, artist } = parseSongId(item.songId);

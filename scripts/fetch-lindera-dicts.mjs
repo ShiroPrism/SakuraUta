@@ -13,22 +13,22 @@
  * See ADR-0008 / doc/plan/分词功能优化.md.
  */
 
-import { createWriteStream, existsSync, readFileSync, readdirSync } from "node:fs";
-import { mkdir, rename, rm, stat, readFile, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import https from "node:https";
-import { execFileSync } from "node:child_process";
-import { pipeline } from "node:stream/promises";
+import { createWriteStream, existsSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdir, rename, rm, stat, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import https from 'node:https';
+import { execFileSync } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, "..");
-const dictsDir = path.resolve(repoRoot, "data", "dicts");
-const cacheDir = path.resolve(repoRoot, "data", "dicts-cache");
+const repoRoot = path.resolve(__dirname, '..');
+const dictsDir = path.resolve(repoRoot, 'data', 'dicts');
+const cacheDir = path.resolve(repoRoot, 'data', 'dicts-cache');
 
 /** Pinned release version of the lindera monorepo. */
-const LINDERA_VERSION = "5.0.1";
+const LINDERA_VERSION = '5.0.1';
 
 /**
  * sha256 pins. A value of null means "not pinned yet" — the script will
@@ -36,22 +36,22 @@ const LINDERA_VERSION = "5.0.1";
  */
 const DICTIONARIES = [
   {
-    name: "ipadic",
-    label: "Japanese (IPADIC)",
+    name: 'ipadic',
+    label: 'Japanese (IPADIC)',
     zip: `lindera-ipadic-${LINDERA_VERSION}.zip`,
-    sha256: "f499256b8a1b24b5cedbb1ff6fc3358356bdd0f108dbbfe68119da348e5145c8"
+    sha256: 'f499256b8a1b24b5cedbb1ff6fc3358356bdd0f108dbbfe68119da348e5145c8'
   },
   {
-    name: "ko-dic",
-    label: "Korean (ko-dic)",
+    name: 'ko-dic',
+    label: 'Korean (ko-dic)',
     zip: `lindera-ko-dic-${LINDERA_VERSION}.zip`,
-    sha256: "69885c6d6d573dc8a8f004b0d23e6c3b6a012e49701552366647767c9a4e4df7"
+    sha256: '69885c6d6d573dc8a8f004b0d23e6c3b6a012e49701552366647767c9a4e4df7'
   },
   {
-    name: "cc-cedict",
-    label: "Chinese (CC-CEDICT)",
+    name: 'cc-cedict',
+    label: 'Chinese (CC-CEDICT)',
     zip: `lindera-cc-cedict-${LINDERA_VERSION}.zip`,
-    sha256: "5d69b526c52f0ebca18469918931607befca76d900cd27c62ee176b5d404acd8"
+    sha256: '5d69b526c52f0ebca18469918931607befca76d900cd27c62ee176b5d404acd8'
   }
 ];
 
@@ -60,9 +60,9 @@ function releaseUrl(zip) {
 }
 
 function sha256File(filePath) {
-  const hash = createHash("sha256");
+  const hash = createHash('sha256');
   hash.update(new Uint8Array(readFileSync(filePath)));
-  return hash.digest("hex");
+  return hash.digest('hex');
 }
 
 async function downloadFile(url, dest, redirects = 0) {
@@ -70,7 +70,7 @@ async function downloadFile(url, dest, redirects = 0) {
     throw new Error(`Too many redirects for ${url}`);
   }
   await new Promise((resolve, reject) => {
-    const request = https.get(url, { headers: { "User-Agent": "okashi-fetch-dicts" } }, (response) => {
+    const request = https.get(url, { headers: { 'User-Agent': 'okashi-fetch-dicts' } }, (response) => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
         response.resume();
         resolve(downloadFile(response.headers.location, dest, redirects + 1));
@@ -83,7 +83,7 @@ async function downloadFile(url, dest, redirects = 0) {
       }
       pipeline(response, createWriteStream(dest)).then(resolve).catch(reject);
     });
-    request.on("error", reject);
+    request.on('error', reject);
   });
 }
 
@@ -93,26 +93,26 @@ async function downloadFile(url, dest, redirects = 0) {
  * - Unix: unzip，回退 bsdtar（macOS/Linux 的 tar 支持 zip）
  */
 function extractZip(zipPath, outDir) {
-  if (process.platform === "win32") {
+  if (process.platform === 'win32') {
     const command = `Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' -DestinationPath '${outDir.replaceAll("'", "''")}' -Force`;
-    execFileSync("powershell", ["-NoProfile", "-Command", command], { stdio: "pipe" });
+    execFileSync('powershell', ['-NoProfile', '-Command', command], { stdio: 'pipe' });
     return;
   }
 
   try {
-    execFileSync("unzip", ["-q", zipPath, "-d", outDir], { stdio: "pipe" });
+    execFileSync('unzip', ['-q', zipPath, '-d', outDir], { stdio: 'pipe' });
   } catch {
-    execFileSync("tar", ["-xf", zipPath, "-C", outDir], { stdio: "pipe" });
+    execFileSync('tar', ['-xf', zipPath, '-C', outDir], { stdio: 'pipe' });
   }
 }
 
 async function ensureDict(dict) {
   const targetDir = path.join(dictsDir, `lindera-${dict.name}`);
-  const markerFile = path.join(targetDir, ".okashi-dict-pin");
-  const pin = `${LINDERA_VERSION}:${dict.sha256 ?? "unpinned"}`;
+  const markerFile = path.join(targetDir, '.okashi-dict-pin');
+  const pin = `${LINDERA_VERSION}:${dict.sha256 ?? 'unpinned'}`;
 
   if (existsSync(markerFile)) {
-    const existing = (await readFile(markerFile, "utf8")).trim();
+    const existing = (await readFile(markerFile, 'utf8')).trim();
     if (existing === pin) {
       console.log(`[fetch-dicts] ${dict.label}: up-to-date (${targetDir})`);
       return;
@@ -162,20 +162,18 @@ async function ensureDict(dict) {
   await rm(targetDir, { recursive: true, force: true });
   await rename(sourceDir, targetDir);
   await rm(stageDir, { recursive: true, force: true });
-  await writeFile(markerFile, pin, "utf8");
+  await writeFile(markerFile, pin, 'utf8');
 
   console.log(`[fetch-dicts] ${dict.label}: ready at ${targetDir}`);
 }
 
 async function main() {
-  const wanted = process.argv.slice(2).filter((arg) => arg !== "--");
-  const selected = wanted.length > 0
-    ? DICTIONARIES.filter((dict) => wanted.includes(dict.name))
-    : DICTIONARIES;
+  const wanted = process.argv.slice(2).filter((arg) => arg !== '--');
+  const selected = wanted.length > 0 ? DICTIONARIES.filter((dict) => wanted.includes(dict.name)) : DICTIONARIES;
 
   if (selected.length === 0) {
-    console.error(`[fetch-dicts] unknown dictionary name(s): ${wanted.join(", ")}`);
-    console.error(`[fetch-dicts] available: ${DICTIONARIES.map((dict) => dict.name).join(", ")}`);
+    console.error(`[fetch-dicts] unknown dictionary name(s): ${wanted.join(', ')}`);
+    console.error(`[fetch-dicts] available: ${DICTIONARIES.map((dict) => dict.name).join(', ')}`);
     process.exitCode = 1;
     return;
   }

@@ -5,8 +5,8 @@
  * 下载到 data/dicts/lindera-<name>/（版本 pin + sha256）。
  */
 
-import { accessSync } from "node:fs";
-import path from "node:path";
+import { accessSync } from 'node:fs';
+import path from 'node:path';
 
 export interface DictPaths {
   dictDir: string;
@@ -32,7 +32,7 @@ function exists(filePath: string): boolean {
 function findWorkspaceRoot(startDir: string): string | null {
   let current = startDir;
   for (;;) {
-    if (exists(path.join(current, "pnpm-workspace.yaml"))) {
+    if (exists(path.join(current, 'pnpm-workspace.yaml'))) {
       return current;
     }
     const parent = path.dirname(current);
@@ -54,7 +54,7 @@ export function resolveDictDir(startDir: string = process.cwd()): string {
     return path.resolve(process.env.OKASHI_DICT_DIR);
   }
   const root = findWorkspaceRoot(startDir);
-  return path.join(root ?? startDir, "data", "dicts");
+  return path.join(root ?? startDir, 'data', 'dicts');
 }
 
 /**
@@ -65,7 +65,7 @@ export function resolveDictDir(startDir: string = process.cwd()): string {
  */
 export function resolveAssetsDir(startDir: string = process.cwd()): string {
   const root = findWorkspaceRoot(startDir);
-  return path.join(root ?? startDir, "assets");
+  return path.join(root ?? startDir, 'assets');
 }
 
 export function resolveDictPaths(startDir?: string): DictPaths {
@@ -73,9 +73,9 @@ export function resolveDictPaths(startDir?: string): DictPaths {
   const repoRoot = findWorkspaceRoot(startDir ?? process.cwd()) ?? startDir ?? process.cwd();
   return {
     dictDir,
-    ipadic: path.join(dictDir, "lindera-ipadic"),
-    koDic: path.join(dictDir, "lindera-ko-dic"),
-    ccCedict: path.join(dictDir, "lindera-cc-cedict"),
-    userDictDir: path.join(repoRoot, "data", "user-dict")
+    ipadic: path.join(dictDir, 'lindera-ipadic'),
+    koDic: path.join(dictDir, 'lindera-ko-dic'),
+    ccCedict: path.join(dictDir, 'lindera-cc-cedict'),
+    userDictDir: path.join(repoRoot, 'data', 'user-dict')
   };
 }

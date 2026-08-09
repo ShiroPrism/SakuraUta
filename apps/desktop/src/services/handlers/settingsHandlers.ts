@@ -241,9 +241,7 @@ export async function handleSettingsDictionaryRequest(
   } catch (error) {
     console.error('Dictionary settings update error:', error);
     res.writeHead(500);
-    res.end(
-      JSON.stringify({ error: error instanceof Error ? error.message : '更新词典数据库路径失败' })
-    );
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新词典数据库路径失败' }));
   }
 
   return true;

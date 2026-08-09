@@ -1,6 +1,12 @@
 import Database from 'better-sqlite3';
 import { containsHan, containsHangul, expandKanjiVariants, normalizeJapaneseInput } from '@okashi/jp-nlp';
-import type { GroupedSearchResult, QueryTokenMeta, SearchHitItem, SearchQueryMeta, SearchTokenHit } from '../types/search.js';
+import type {
+  GroupedSearchResult,
+  QueryTokenMeta,
+  SearchHitItem,
+  SearchQueryMeta,
+  SearchTokenHit
+} from '../types/search.js';
 
 interface NormalizedSearchWord {
   originalWord: string;
@@ -60,7 +66,10 @@ function splitDictionaryCell(value: string): string[] {
 }
 
 async function expandSearchCandidatesWithDictionary(terms: string[], jmdictDbPath: string): Promise<string[]> {
-  const baseTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))].slice(0, SEARCH_CANDIDATE_BUDGET);
+  const baseTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))].slice(
+    0,
+    SEARCH_CANDIDATE_BUDGET
+  );
   if (baseTerms.length === 0 || !jmdictDbPath) {
     return baseTerms;
   }
@@ -91,11 +100,9 @@ async function expandSearchCandidatesWithDictionary(terms: string[], jmdictDbPat
     const hasKanji = columns.some((column) => column.name === 'kanji');
     const hasKana = columns.some((column) => column.name === 'kana');
 
-    const termColumns = [
-      hasJapanese ? 'japanese' : null,
-      hasKanji ? 'kanji' : null,
-      hasKana ? 'kana' : null
-    ].filter((column): column is string => Boolean(column));
+    const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
+      (column): column is string => Boolean(column)
+    );
 
     if (termColumns.length === 0) {
       return [...expanded].slice(0, SEARCH_CANDIDATE_BUDGET);
@@ -236,13 +243,15 @@ export async function executeSearch(
     wholeWordCandidates.add(normalizedInput.hiraganaWord);
   }
 
-  const expandedWholeWordCandidates = [...new Set([
-    ...wholeWordCandidates,
-    ...(await expandSearchCandidatesWithDictionary([...wholeWordCandidates], jmdictDbPath))
-  ])];
+  const expandedWholeWordCandidates = [
+    ...new Set([
+      ...wholeWordCandidates,
+      ...(await expandSearchCandidatesWithDictionary([...wholeWordCandidates], jmdictDbPath))
+    ])
+  ];
 
   if (shouldPreferWholeWordSearch(queryTokens, normalizedInput.normalizedWord)) {
-    const wholeWordHits = await searchService.searchAny?.(expandedWholeWordCandidates) ?? [];
+    const wholeWordHits = (await searchService.searchAny?.(expandedWholeWordCandidates)) ?? [];
     if (wholeWordHits.length > 0) {
       return {
         results: groupSearchResults(wholeWordHits),
@@ -294,9 +303,10 @@ export async function executeSearch(
     }
   }
   const finalCandidates = [...expandedCandidates].slice(0, SEARCH_CANDIDATE_BUDGET);
-  const hits = await searchService.searchAny?.(finalCandidates, {
-    primaryTerm: normalizedInput.originalWord
-  }) ?? [];
+  const hits =
+    (await searchService.searchAny?.(finalCandidates, {
+      primaryTerm: normalizedInput.originalWord
+    })) ?? [];
 
   return {
     results: groupSearchResults(hits),

@@ -1,6 +1,6 @@
 import { computed, ref, type Ref } from 'vue';
 import { isJapanese, toKana } from 'wanakana';
-import type { GroupedSearchResult, SearchHitItem as SearchHit, SearchQueryMeta } from '../../types/search.js';
+import type { GroupedSearchResult, SearchQueryMeta } from '../../types/search.js';
 
 interface SearchApiResponse {
   results: GroupedSearchResult[];
@@ -128,7 +128,10 @@ export function useSearch(options: UseSearchOptions) {
     if (!normalized) {
       return;
     }
-    const next = [normalized, ...searchHistory.value.filter((item) => item !== normalized)].slice(0, searchHistoryLimit.value);
+    const next = [normalized, ...searchHistory.value.filter((item) => item !== normalized)].slice(
+      0,
+      searchHistoryLimit.value
+    );
     searchHistory.value = next;
     persistSearchHistory(next);
   };

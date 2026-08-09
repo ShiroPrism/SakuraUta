@@ -1,8 +1,16 @@
-import path from "node:path";
-import { access, mkdir } from "node:fs/promises";
-import { SqliteIndexer } from "@okashi/indexer";
-import { LinderaAnalyzer, WorkerAnalyzer, expandJapaneseVerbForms, expandKanjiVariants, containsHan, isLikelyJapaneseText, resolveDictPaths } from "@okashi/jp-nlp";
-import { SqliteSearchService } from "@okashi/search";
+import path from 'node:path';
+import { access, mkdir } from 'node:fs/promises';
+import { SqliteIndexer } from '@okashi/indexer';
+import {
+  LinderaAnalyzer,
+  WorkerAnalyzer,
+  expandJapaneseVerbForms,
+  expandKanjiVariants,
+  containsHan,
+  isLikelyJapaneseText,
+  resolveDictPaths
+} from '@okashi/jp-nlp';
+import { SqliteSearchService } from '@okashi/search';
 
 /** ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。 */
 const SEARCH_CANDIDATE_BUDGET = 32;
@@ -10,7 +18,7 @@ const SEARCH_CANDIDATE_BUDGET = 32;
 async function findWorkspaceRoot(startDir: string): Promise<string> {
   let current = startDir;
   while (true) {
-    const markerPath = path.join(current, "pnpm-workspace.yaml");
+    const markerPath = path.join(current, 'pnpm-workspace.yaml');
     try {
       await access(markerPath);
       return current;
@@ -34,15 +42,13 @@ async function getWorkspacePaths(): Promise<{
   const audioDir = process.env.OKASHI_AUDIO_DIR
     ? path.resolve(root, process.env.OKASHI_AUDIO_DIR)
     : process.env.OKASHI_LIBRARY_DIR
-    ? path.resolve(root, process.env.OKASHI_LIBRARY_DIR)
-    : path.resolve(root, "data/library");
-  const lyricsDir = process.env.OKASHI_LYRICS_DIR
-    ? path.resolve(root, process.env.OKASHI_LYRICS_DIR)
-    : audioDir;
+      ? path.resolve(root, process.env.OKASHI_LIBRARY_DIR)
+      : path.resolve(root, 'data/library');
+  const lyricsDir = process.env.OKASHI_LYRICS_DIR ? path.resolve(root, process.env.OKASHI_LYRICS_DIR) : audioDir;
   const samePath = path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
-    : path.resolve(root, "data/okashi.sqlite");
+    : path.resolve(root, 'data/okashi.sqlite');
 
   return {
     audioDir,
@@ -53,20 +59,20 @@ async function getWorkspacePaths(): Promise<{
 }
 
 function printUsage(): void {
-  console.log("Usage:");
-  console.log("  okashi search <word>");
-  console.log("  okashi index");
-  console.log("  okashi rebuild");
-  console.log("  okashi backfill-durations");
-  console.log("  okashi enrich-tokens");
-  console.log("Environment:");
-  console.log("  OKASHI_AUDIO_DIR=<absolute path>");
-  console.log("  OKASHI_LYRICS_DIR=<absolute path>");
-  console.log("  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)");
-  console.log("  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)");
-  console.log("  OKASHI_SCAN_CONCURRENCY=<n>");
-  console.log("  OKASHI_COMMIT_EVERY_SONGS=<n>");
-  console.log("Note: run `node scripts/fetch-lindera-dicts.mjs` once to download dictionaries.");
+  console.log('Usage:');
+  console.log('  okashi search <word>');
+  console.log('  okashi index');
+  console.log('  okashi rebuild');
+  console.log('  okashi backfill-durations');
+  console.log('  okashi enrich-tokens');
+  console.log('Environment:');
+  console.log('  OKASHI_AUDIO_DIR=<absolute path>');
+  console.log('  OKASHI_LYRICS_DIR=<absolute path>');
+  console.log('  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)');
+  console.log('  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)');
+  console.log('  OKASHI_SCAN_CONCURRENCY=<n>');
+  console.log('  OKASHI_COMMIT_EVERY_SONGS=<n>');
+  console.log('Note: run `node scripts/fetch-lindera-dicts.mjs` once to download dictionaries.');
 }
 
 async function handleSearch(word: string): Promise<void> {
@@ -141,10 +147,10 @@ async function handleSearch(word: string): Promise<void> {
         const gloss = token.glosses?.[0];
         return gloss ? `${token.surface}[${gloss}]` : token.surface;
       })
-      .join(", ");
+      .join(', ');
     rows.push({
       time: hit.time,
-      rawText: tokenSummary.length > 0 ? `${hit.rawText ?? ""}  <${tokenSummary}>` : hit.rawText
+      rawText: tokenSummary.length > 0 ? `${hit.rawText ?? ''}  <${tokenSummary}>` : hit.rawText
     });
     groupedBySong.set(hit.songId, rows);
   }
@@ -156,7 +162,7 @@ async function handleSearch(word: string): Promise<void> {
     console.log(songId);
     const uniqueRows = new Map<string, { time: number; rawText?: string }>();
     for (const row of rows) {
-      const key = `${row.time.toFixed(3)}|${row.rawText ?? ""}`;
+      const key = `${row.time.toFixed(3)}|${row.rawText ?? ''}`;
       if (!uniqueRows.has(key)) {
         uniqueRows.set(key, row);
       }
@@ -184,15 +190,15 @@ async function handleRebuild(): Promise<void> {
     dbPath,
     audioDir,
     lyricsDir,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
-    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100"),
+    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100'),
     onRebuildProgress: (progress) => {
       console.log(`[okashi-progress] ${JSON.stringify(progress)}`);
     }
   });
 
   await indexer.rebuild();
-  console.log(`Path mode: ${samePath ? "same-path" : "split-path"}`);
+  console.log(`Path mode: ${samePath ? 'same-path' : 'split-path'}`);
   console.log(`Rebuild complete: ${dbPath}`);
 }
 
@@ -205,8 +211,8 @@ async function handleIndex(): Promise<void> {
     dbPath,
     audioDir,
     lyricsDir,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
-    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
+    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
   const summary = await indexer.index();
@@ -222,30 +228,28 @@ async function handleEnrichTokens(): Promise<void> {
   const { dbPath, audioDir, lyricsDir } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
-  console.log("加载分词引擎 (lindera native, worker)...");
+  console.log('加载分词引擎 (lindera native, worker)...');
   await analyzer.warmup();
-  console.log("分词引擎就绪");
+  console.log('分词引擎就绪');
 
   const indexer = new SqliteIndexer({
     dbPath,
     audioDir,
     lyricsDir,
     analyzer,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
-    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
+    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
   try {
     const result = await indexer.enrichTokens({
-      chunkSize: Number(process.env.OKASHI_ENRICH_CHUNK_SIZE || "250"),
+      chunkSize: Number(process.env.OKASHI_ENRICH_CHUNK_SIZE || '250'),
       onProgress: (processed, total, currentKey) => {
         console.log(`[okashi-enrich-progress] ${JSON.stringify({ processed, total, currentKey })}`);
       }
     });
 
-    console.log(
-      `Enrich complete: enriched=${result.enriched}, failed=${result.failed}, total=${result.total}`
-    );
+    console.log(`Enrich complete: enriched=${result.enriched}, failed=${result.failed}, total=${result.total}`);
   } finally {
     await analyzer.terminate();
   }
@@ -259,27 +263,25 @@ async function handleBackfillDurations(): Promise<void> {
     dbPath,
     audioDir,
     lyricsDir,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
-    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || "100")
+    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
   const result = await indexer.backfillDurations({
-    concurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || "4"),
+    concurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
     chunkSize: 25,
     onProgress: (filled, total, currentSongId) => {
       console.log(`[okashi-backfill-progress] ${JSON.stringify({ filled, total, currentSongId })}`);
     }
   });
 
-  console.log(
-    `Backfill complete: filled=${result.filled}, failed=${result.failed}, total=${result.total}`
-  );
+  console.log(`Backfill complete: filled=${result.filled}, failed=${result.failed}, total=${result.total}`);
 }
 
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // 兼容 `pnpm dev:cli -- <cmd>`：pnpm 会把 "--" 原样透传进来
-  if (argv[0] === "--") {
+  if (argv[0] === '--') {
     argv.shift();
   }
   const [command, ...rest] = argv;
@@ -290,10 +292,10 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (command === "search") {
+  if (command === 'search') {
     const word = rest[0];
     if (!word) {
-      console.error("Missing <word>");
+      console.error('Missing <word>');
       process.exitCode = 1;
       return;
     }
@@ -301,22 +303,22 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (command === "rebuild") {
+  if (command === 'rebuild') {
     await handleRebuild();
     return;
   }
 
-  if (command === "index") {
+  if (command === 'index') {
     await handleIndex();
     return;
   }
 
-  if (command === "backfill-durations") {
+  if (command === 'backfill-durations') {
     await handleBackfillDurations();
     return;
   }
 
-  if (command === "enrich-tokens") {
+  if (command === 'enrich-tokens') {
     await handleEnrichTokens();
     return;
   }

@@ -10,7 +10,7 @@
  *   5. 其他（纯符号/空白）→ null
  */
 
-export type LanguageCode = "ja" | "ko" | "zh" | "en";
+export type LanguageCode = 'ja' | 'ko' | 'zh' | 'en';
 
 /**
  * 路由上下文（ADR-0010）：索引侧把歌曲级判定结果随行传入，
@@ -55,18 +55,18 @@ export function containsLatin(text: string): boolean {
  * 覆写为 ja——日语主导歌曲里的纯汉字行（金輪際 / 一生懸命）不再拆给 zh。
  */
 export function detectLanguage(text: string, context?: LanguageContext): LanguageCode | null {
-  const normalized = text.normalize("NFC");
+  const normalized = text.normalize('NFC');
   if (containsKana(normalized)) {
-    return "ja";
+    return 'ja';
   }
   if (containsHangul(normalized)) {
-    return "ko";
+    return 'ko';
   }
   if (containsHan(normalized)) {
-    return context?.songPrimary === "ja" ? "ja" : "zh";
+    return context?.songPrimary === 'ja' ? 'ja' : 'zh';
   }
   if (containsLatin(normalized)) {
-    return "en";
+    return 'en';
   }
   return null;
 }
@@ -80,7 +80,7 @@ export function detectSongPrimaryLanguage(lineTexts: Iterable<string>): Language
   let total = 0;
   let kanaLines = 0;
   for (const raw of lineTexts) {
-    const text = raw.normalize("NFC").trim();
+    const text = raw.normalize('NFC').trim();
     if (!text) {
       continue;
     }
@@ -92,7 +92,7 @@ export function detectSongPrimaryLanguage(lineTexts: Iterable<string>): Language
   if (total === 0) {
     return null;
   }
-  return kanaLines / total >= SONG_PRIMARY_KANA_LINE_RATIO ? "ja" : null;
+  return kanaLines / total >= SONG_PRIMARY_KANA_LINE_RATIO ? 'ja' : null;
 }
 
 /**
@@ -100,9 +100,11 @@ export function detectSongPrimaryLanguage(lineTexts: Iterable<string>): Language
  * 用于查询侧闸门：动词变形扩展、wanakana 罗马音→假名转换只对日语安全。
  */
 export function isLikelyJapaneseText(text: string): boolean {
-  const normalized = text.normalize("NFC").trim();
+  const normalized = text.normalize('NFC').trim();
   if (!normalized) {
     return false;
   }
-  return containsKana(normalized) || (containsHan(normalized) && !containsHangul(normalized) && !containsLatin(normalized));
+  return (
+    containsKana(normalized) || (containsHan(normalized) && !containsHangul(normalized) && !containsLatin(normalized))
+  );
 }

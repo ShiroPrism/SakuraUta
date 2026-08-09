@@ -1,6 +1,6 @@
-import { detectLanguage, type LanguageCode, type LanguageContext } from "./language.js";
+import { detectLanguage, type LanguageCode, type LanguageContext } from './language.js';
 
-export type { LanguageCode, LanguageContext } from "./language.js";
+export type { LanguageCode, LanguageContext } from './language.js';
 
 export interface Token {
   surface: string;
@@ -17,15 +17,15 @@ export interface JpNlpAnalyzer {
 }
 
 const GODAN_TE_RULES: Array<{ ending: string; te: string; ta: string; de?: string; da?: string }> = [
-  { ending: "う", te: "って", ta: "った" },
-  { ending: "つ", te: "って", ta: "った" },
-  { ending: "る", te: "って", ta: "った" },
-  { ending: "む", te: "んで", ta: "んだ", de: "んで", da: "んだ" },
-  { ending: "ぶ", te: "んで", ta: "んだ", de: "んで", da: "んだ" },
-  { ending: "ぬ", te: "んで", ta: "んだ", de: "んで", da: "んだ" },
-  { ending: "く", te: "いて", ta: "いた" },
-  { ending: "ぐ", te: "いで", ta: "いだ", de: "いで", da: "いだ" },
-  { ending: "す", te: "して", ta: "した" }
+  { ending: 'う', te: 'って', ta: 'った' },
+  { ending: 'つ', te: 'って', ta: 'った' },
+  { ending: 'る', te: 'って', ta: 'った' },
+  { ending: 'む', te: 'んで', ta: 'んだ', de: 'んで', da: 'んだ' },
+  { ending: 'ぶ', te: 'んで', ta: 'んだ', de: 'んで', da: 'んだ' },
+  { ending: 'ぬ', te: 'んで', ta: 'んだ', de: 'んで', da: 'んだ' },
+  { ending: 'く', te: 'いて', ta: 'いた' },
+  { ending: 'ぐ', te: 'いで', ta: 'いだ', de: 'いで', da: 'いだ' },
+  { ending: 'す', te: 'して', ta: 'した' }
 ];
 
 const GODAN_ENDING_TRANSFORMS: Record<
@@ -37,15 +37,15 @@ const GODAN_ENDING_TRANSFORMS: Record<
     o: string;
   }
 > = {
-  う: { a: "わ", i: "い", e: "え", o: "お" },
-  く: { a: "か", i: "き", e: "け", o: "こ" },
-  ぐ: { a: "が", i: "ぎ", e: "げ", o: "ご" },
-  す: { a: "さ", i: "し", e: "せ", o: "そ" },
-  つ: { a: "た", i: "ち", e: "て", o: "と" },
-  ぬ: { a: "な", i: "に", e: "ね", o: "の" },
-  ぶ: { a: "ば", i: "び", e: "べ", o: "ぼ" },
-  む: { a: "ま", i: "み", e: "め", o: "も" },
-  る: { a: "ら", i: "り", e: "れ", o: "ろ" }
+  う: { a: 'わ', i: 'い', e: 'え', o: 'お' },
+  く: { a: 'か', i: 'き', e: 'け', o: 'こ' },
+  ぐ: { a: 'が', i: 'ぎ', e: 'げ', o: 'ご' },
+  す: { a: 'さ', i: 'し', e: 'せ', o: 'そ' },
+  つ: { a: 'た', i: 'ち', e: 'て', o: 'と' },
+  ぬ: { a: 'な', i: 'に', e: 'ね', o: 'の' },
+  ぶ: { a: 'ば', i: 'び', e: 'べ', o: 'ぼ' },
+  む: { a: 'ま', i: 'み', e: 'め', o: 'も' },
+  る: { a: 'ら', i: 'り', e: 'れ', o: 'ろ' }
 };
 
 function splitLastChar(word: string): { stem: string; last: string } | null {
@@ -60,7 +60,7 @@ function splitLastChar(word: string): { stem: string; last: string } | null {
   }
 
   return {
-    stem: chars.join(""),
+    stem: chars.join(''),
     last
   };
 }
@@ -70,36 +70,36 @@ function isLikelyJapaneseWord(word: string): boolean {
 }
 
 const ICHIDAN_PRE_RU_CHARS = new Set([
-  "い",
-  "き",
-  "ぎ",
-  "し",
-  "じ",
-  "ち",
-  "ぢ",
-  "に",
-  "ひ",
-  "び",
-  "ぴ",
-  "み",
-  "り",
-  "え",
-  "け",
-  "げ",
-  "せ",
-  "ぜ",
-  "て",
-  "で",
-  "ね",
-  "へ",
-  "べ",
-  "ぺ",
-  "め",
-  "れ"
+  'い',
+  'き',
+  'ぎ',
+  'し',
+  'じ',
+  'ち',
+  'ぢ',
+  'に',
+  'ひ',
+  'び',
+  'ぴ',
+  'み',
+  'り',
+  'え',
+  'け',
+  'げ',
+  'せ',
+  'ぜ',
+  'て',
+  'で',
+  'ね',
+  'へ',
+  'べ',
+  'ぺ',
+  'め',
+  'れ'
 ]);
 
 function isLikelyIchidan(word: string): boolean {
-  if (!word.endsWith("る")) {
+  if (!word.endsWith('る')) {
     return false;
   }
 
@@ -122,7 +122,7 @@ export function expandJapaneseVerbForms(term: string): string[] {
   const endsWith = (suffix: string): boolean => normalized.endsWith(suffix);
 
   const addIchidanForms = (dictionary: string): void => {
-    if (!dictionary.endsWith("る") || dictionary.length < 2) {
+    if (!dictionary.endsWith('る') || dictionary.length < 2) {
       return;
     }
     const stem = dictionary.slice(0, -1);
@@ -158,7 +158,7 @@ export function expandJapaneseVerbForms(term: string): string[] {
       if (rule.da) {
         variants.add(`${split.stem}${rule.da}`);
       }
-      if (rule.ending === "す") {
+      if (rule.ending === 'す') {
         variants.add(`${split.stem}します`);
         variants.add(`${split.stem}しない`);
         variants.add(`${split.stem}しろ`);
@@ -204,168 +204,166 @@ export function expandJapaneseVerbForms(term: string): string[] {
   };
 
   const addSuruVariants = (): void => {
-    variants.add("する");
-    variants.add("して");
-    variants.add("した");
-    variants.add("しない");
-    variants.add("します");
-    variants.add("しよう");
-    variants.add("すれば");
-    variants.add("しろ");
-    variants.add("される");
-    variants.add("させる");
-    variants.add("させられる");
-    variants.add("できる");
+    variants.add('する');
+    variants.add('して');
+    variants.add('した');
+    variants.add('しない');
+    variants.add('します');
+    variants.add('しよう');
+    variants.add('すれば');
+    variants.add('しろ');
+    variants.add('される');
+    variants.add('させる');
+    variants.add('させられる');
+    variants.add('できる');
   };
 
   const addKuruVariants = (): void => {
-    variants.add("来る");
-    variants.add("くる");
-    variants.add("来て");
-    variants.add("きて");
-    variants.add("来た");
-    variants.add("きた");
-    variants.add("来ない");
-    variants.add("こない");
-    variants.add("来ます");
-    variants.add("きます");
-    variants.add("来られる");
-    variants.add("こられる");
-    variants.add("来させる");
-    variants.add("こさせる");
-    variants.add("来させられる");
-    variants.add("こさせられる");
-    variants.add("来よう");
-    variants.add("こよう");
-    variants.add("来れば");
-    variants.add("くれば");
-    variants.add("来い");
-    variants.add("こい");
+    variants.add('来る');
+    variants.add('くる');
+    variants.add('来て');
+    variants.add('きて');
+    variants.add('来た');
+    variants.add('きた');
+    variants.add('来ない');
+    variants.add('こない');
+    variants.add('来ます');
+    variants.add('きます');
+    variants.add('来られる');
+    variants.add('こられる');
+    variants.add('来させる');
+    variants.add('こさせる');
+    variants.add('来させられる');
+    variants.add('こさせられる');
+    variants.add('来よう');
+    variants.add('こよう');
+    variants.add('来れば');
+    variants.add('くれば');
+    variants.add('来い');
+    variants.add('こい');
   };
 
   const split = splitLastChar(normalized);
   if (split && Object.hasOwn(GODAN_ENDING_TRANSFORMS, split.last)) {
-    if (split.last !== "る" || !isLikelyIchidan(normalized)) {
+    if (split.last !== 'る' || !isLikelyIchidan(normalized)) {
       addGodanForwardForms(normalized);
     }
   }
 
-  if (endsWith("る")) {
+  if (endsWith('る')) {
     addGodanReverseForms(normalized);
     addIchidanForms(normalized);
   }
 
-  if (endsWith("て")) {
+  if (endsWith('て')) {
     const stem = normalized.slice(0, -1);
     addIchidanForms(`${stem}る`);
 
-    if (normalized.endsWith("って")) {
+    if (normalized.endsWith('って')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}う`);
       variants.add(`${root}つ`);
       variants.add(`${root}る`);
-    } else if (normalized.endsWith("んで")) {
+    } else if (normalized.endsWith('んで')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}む`);
       variants.add(`${root}ぶ`);
       variants.add(`${root}ぬ`);
-    } else if (normalized.endsWith("いて")) {
+    } else if (normalized.endsWith('いて')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}く`);
-    } else if (normalized.endsWith("いで")) {
+    } else if (normalized.endsWith('いで')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}ぐ`);
-    } else if (normalized.endsWith("して")) {
+    } else if (normalized.endsWith('して')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}す`);
       variants.add(`${root}する`);
     }
   }
 
-  if (endsWith("た")) {
+  if (endsWith('た')) {
     const stem = normalized.slice(0, -1);
     addIchidanForms(`${stem}る`);
 
-    if (normalized.endsWith("った")) {
+    if (normalized.endsWith('った')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}う`);
       variants.add(`${root}つ`);
       variants.add(`${root}る`);
-    } else if (normalized.endsWith("んだ")) {
+    } else if (normalized.endsWith('んだ')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}む`);
       variants.add(`${root}ぶ`);
       variants.add(`${root}ぬ`);
-    } else if (normalized.endsWith("いた")) {
+    } else if (normalized.endsWith('いた')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}く`);
-    } else if (normalized.endsWith("いだ")) {
+    } else if (normalized.endsWith('いだ')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}ぐ`);
-    } else if (normalized.endsWith("した")) {
+    } else if (normalized.endsWith('した')) {
       const root = normalized.slice(0, -2);
       variants.add(`${root}す`);
       variants.add(`${root}する`);
     }
   }
 
-  if (endsWith("ます")) {
+  if (endsWith('ます')) {
     const stem = normalized.slice(0, -2);
     addIchidanForms(`${stem}る`);
     variants.add(`${stem}す`);
   }
 
-  if (endsWith("ない")) {
+  if (endsWith('ない')) {
     const stem = normalized.slice(0, -2);
     addIchidanForms(`${stem}る`);
     addGodanReverseForms(normalized);
   }
 
-  if (endsWith("られる")) {
+  if (endsWith('られる')) {
     const stem = normalized.slice(0, -3);
     addIchidanForms(`${stem}る`);
   }
 
-  if (endsWith("させる")) {
+  if (endsWith('させる')) {
     const stem = normalized.slice(0, -3);
     addIchidanForms(`${stem}る`);
   }
 
-  if (endsWith("させられる")) {
+  if (endsWith('させられる')) {
     const stem = normalized.slice(0, -5);
     addIchidanForms(`${stem}る`);
   }
 
-  if (endsWith("ます")) {
+  if (endsWith('ます')) {
     addGodanReverseForms(normalized);
   }
 
-  if (endsWith("れば") || endsWith("よう") || endsWith("れる") || endsWith("せる") || endsWith("せられる")) {
+  if (endsWith('れば') || endsWith('よう') || endsWith('れる') || endsWith('せる') || endsWith('せられる')) {
     addGodanReverseForms(normalized);
   }
 
-  if (
-    ["する", "して", "した", "しない", "します", "される", "させる", "させられる", "できる"].includes(normalized)
-  ) {
+  if (['する', 'して', 'した', 'しない', 'します', 'される', 'させる', 'させられる', 'できる'].includes(normalized)) {
     addSuruVariants();
   }
 
   if (
     [
-      "来る",
-      "くる",
-      "来て",
-      "きて",
-      "来た",
-      "きた",
-      "来ない",
-      "こない",
-      "来られる",
-      "こられる",
-      "来させる",
-      "こさせる",
-      "来させられる",
-      "こさせられる"
+      '来る',
+      'くる',
+      '来て',
+      'きて',
+      '来た',
+      'きた',
+      '来ない',
+      'こない',
+      '来られる',
+      'こられる',
+      '来させる',
+      'こさせる',
+      '来させられる',
+      'こさせられる'
     ].includes(normalized)
   ) {
     addKuruVariants();
@@ -398,7 +396,7 @@ export function tokenizeFallback(text: string, context?: LanguageContext): Token
   return chunks.map((surface) => ({
     surface,
     base: surface,
-    pos: "unknown",
+    pos: 'unknown',
     ...(lang ? { lang } : {})
   }));
 }
@@ -416,9 +414,9 @@ export class SimpleJpNlpAnalyzer implements JpNlpAnalyzer {
 export class StubJpNlpAnalyzer extends SimpleJpNlpAnalyzer {}
 
 // Lindera-based multilingual analyzer (ADR-0008)
-export { LinderaAnalyzer } from "./lindera-analyzer.js";
-export type { LinderaAnalyzerOptions, LinderaMode, SearchAnalysis } from "./lindera-analyzer.js";
-export { WorkerAnalyzer } from "./worker-analyzer.js";
+export { LinderaAnalyzer } from './lindera-analyzer.js';
+export type { LinderaAnalyzerOptions, LinderaMode, SearchAnalysis } from './lindera-analyzer.js';
+export { WorkerAnalyzer } from './worker-analyzer.js';
 
 // Language detection / routing
 export {
@@ -430,24 +428,29 @@ export {
   containsHan,
   containsLatin,
   isLikelyJapaneseText
-} from "./language.js";
+} from './language.js';
 
 // Built-in English tokenizer (Lindera has no English support)
-export { tokenizeEnglish } from "./en-tokenizer.js";
+export { tokenizeEnglish } from './en-tokenizer.js';
 
 // Kanji variant expansion for cross-IME search (ADR-0009)
-export { expandKanjiVariants } from "./kanji-variants.js";
+export { expandKanjiVariants } from './kanji-variants.js';
 
 // Dictionary asset resolution
-export { resolveDictDir, resolveDictPaths } from "./dict-paths.js";
-export type { DictPaths } from "./dict-paths.js";
+export { resolveDictDir, resolveDictPaths } from './dict-paths.js';
+export type { DictPaths } from './dict-paths.js';
 
 // Romaji / Furigana helpers (extracted from main-dev.ts)
-export { toHiragana, buildRomajiText, toRomajiFromKana, formatKanaAsSpacedRomaji, restoreLatinSpacingFromRawText } from "./romaji.js";
-export type { DisplayToken } from "./romaji.js";
-export { containsKanji, buildFuriganaHtml } from "./furigana.js";
+export {
+  toHiragana,
+  buildRomajiText,
+  toRomajiFromKana,
+  formatKanaAsSpacedRomaji,
+  restoreLatinSpacingFromRawText
+} from './romaji.js';
+export type { DisplayToken } from './romaji.js';
+export { containsKanji, buildFuriganaHtml } from './furigana.js';
 
 // Input normalization
-export { normalizeJapaneseInput } from "./normalize.js";
-export type { NormalizedJapaneseInput } from "./normalize.js";
-
+export { normalizeJapaneseInput } from './normalize.js';
+export type { NormalizedJapaneseInput } from './normalize.js';

@@ -3,7 +3,7 @@ dist/
 out/
 *.log
 .DS_Store
-*.db
+*.db的32
 *.db-*
 *.sqlite
 apps/desktop/release
@@ -18,3 +18,8 @@ data/
 .agents/
 .playwright-mcp/
 .serena/
+# npm 残留 lockfile（本仓库仅使用 pnpm，见 ADR-0011 Phase 0）
+package-lock.json
+
+# .github 需要入库（CI workflow / 协作文档），`.*/` 规则的例外
+.github/

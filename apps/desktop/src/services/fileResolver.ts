@@ -98,7 +98,12 @@ async function findCachedEmbeddedCoverPath(cacheDir: string, cacheKey: string): 
   return null;
 }
 
-async function writeEmbeddedCoverCache(cacheDir: string, cacheKey: string, data: Buffer, mimeType: string): Promise<string> {
+async function writeEmbeddedCoverCache(
+  cacheDir: string,
+  cacheKey: string,
+  data: Buffer,
+  mimeType: string
+): Promise<string> {
   await mkdir(cacheDir, { recursive: true });
   const extension = mimeTypeToExtension(mimeType);
   const filePath = path.join(cacheDir, `${cacheKey}.${extension}`);
@@ -263,7 +268,12 @@ export async function resolveCoverSource(dbPath: string, songId: string): Promis
     if (!hasNoEmbeddedMarker) {
       const embeddedCover = await resolveEmbeddedCover(audioPath);
       if (embeddedCover) {
-        const cachedPath = await writeEmbeddedCoverCache(cacheDir, cacheKey, embeddedCover.data, embeddedCover.mimeType);
+        const cachedPath = await writeEmbeddedCoverCache(
+          cacheDir,
+          cacheKey,
+          embeddedCover.data,
+          embeddedCover.mimeType
+        );
         return {
           kind: 'file',
           path: cachedPath
@@ -347,7 +357,7 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
         timedLines.push({
           time: minutes * 60 + seconds + milli / 1000,
           rawText,
-          order: order += 1
+          order: (order += 1)
         });
       }
       continue;

@@ -9,31 +9,31 @@
  *
  * Usage: node scripts/bench-tokenize.mjs [--lindera-only] [--limit N]
  */
-import path from "node:path";
-import { performance } from "node:perf_hooks";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { createRequire } from "node:module";
+import path from 'node:path';
+import { performance } from 'node:perf_hooks';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, "..");
-const dictsDir = path.join(repoRoot, "data", "dicts");
-const dbPath = process.env.OKASHI_DB_PATH || path.join(repoRoot, "data", "okashi.sqlite");
+const repoRoot = path.resolve(__dirname, '..');
+const dictsDir = path.join(repoRoot, 'data', 'dicts');
+const dbPath = process.env.OKASHI_DB_PATH || path.join(repoRoot, 'data', 'okashi.sqlite');
 
 const args = process.argv.slice(2);
-const linderaOnly = args.includes("--lindera-only");
-const limitIndex = args.indexOf("--limit");
+const linderaOnly = args.includes('--lindera-only');
+const limitIndex = args.indexOf('--limit');
 const lineLimit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 
-const jpNlpRequire = createRequire(path.join(repoRoot, "packages", "jp-nlp", "package.json"));
-const indexerRequire = createRequire(path.join(repoRoot, "packages", "indexer", "package.json"));
+const jpNlpRequire = createRequire(path.join(repoRoot, 'packages', 'jp-nlp', 'package.json'));
+const indexerRequire = createRequire(path.join(repoRoot, 'packages', 'indexer', 'package.json'));
 
 const rssMb = () => (process.memoryUsage.rss() / 1048576).toFixed(0);
 
 // ---- corpus ----------------------------------------------------------------
-const Database = indexerRequire("better-sqlite3");
+const Database = indexerRequire('better-sqlite3');
 const db = new Database(dbPath, { readonly: true });
 const lines = db
-  .prepare("SELECT DISTINCT original_text FROM song_lyrics")
+  .prepare('SELECT DISTINCT original_text FROM song_lyrics')
   .all()
   .map((row) => row.original_text.trim())
   .filter((text) => text.length > 0);
@@ -48,21 +48,21 @@ function median(values) {
 
 // ---- lindera ---------------------------------------------------------------
 async function benchLindera() {
-  console.log("\n== lindera-nodejs (ipadic, normal) ==");
-  const mod = await import(pathToFileURL(jpNlpRequire.resolve("lindera-nodejs")).href);
+  console.log('\n== lindera-nodejs (ipadic, normal) ==');
+  const mod = await import(pathToFileURL(jpNlpRequire.resolve('lindera-nodejs')).href);
   const api = mod.default ?? mod;
 
   let t0 = performance.now();
-  const dict = api.loadDictionary(path.join(dictsDir, "lindera-ipadic"));
-  const tokenizer = new api.Tokenizer(dict, "normal");
-  tokenizer.tokenize("test");
+  const dict = api.loadDictionary(path.join(dictsDir, 'lindera-ipadic'));
+  const tokenizer = new api.Tokenizer(dict, 'normal');
+  tokenizer.tokenize('test');
   console.log(`cold load: ${(performance.now() - t0).toFixed(0)}ms (rss ${rssMb()}MB)`);
 
   // Per-call overhead: 200 single-char calls
   t0 = performance.now();
   const callCount = 200;
   for (let i = 0; i < callCount; i += 1) {
-    tokenizer.tokenize("夢");
+    tokenizer.tokenize('夢');
   }
   const overhead = (performance.now() - t0) / callCount;
   console.log(`per-call overhead: ${overhead.toFixed(3)}ms/call (1-char tokenize)`);
@@ -83,18 +83,18 @@ async function benchLindera() {
 
 // ---- sudachi-wasm (current baseline) ---------------------------------------
 async function benchSudachi() {
-  console.log("\n== sudachi-wasm 0.1.5 (current baseline) ==");
-  const mod = await import(pathToFileURL(jpNlpRequire.resolve("sudachi")).href);
+  console.log('\n== sudachi-wasm 0.1.5 (current baseline) ==');
+  const mod = await import(pathToFileURL(jpNlpRequire.resolve('sudachi')).href);
 
   let t0 = performance.now();
-  mod.tokenize("test", 2);
+  mod.tokenize('test', 2);
   console.log(`cold load: ${((performance.now() - t0) / 1000).toFixed(1)}s (rss ${rssMb()}MB)`);
 
   const callCount = 5;
   const overheads = [];
   for (let i = 0; i < callCount; i += 1) {
     const start = performance.now();
-    mod.tokenize("夢", 2);
+    mod.tokenize('夢', 2);
     overheads.push(performance.now() - start);
   }
   console.log(`per-call overhead: ${median(overheads).toFixed(0)}ms/call (median of ${callCount})`);

@@ -1,6 +1,6 @@
 {
   "name": "@okashi/cli",
-  "version": "0.1.0",
+  "version": "0.9.3",
   "private": true,
   "type": "module",
   "bin": {
@@ -9,7 +9,7 @@
   "main": "dist/cli.js",
   "types": "dist/cli.d.ts",
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "start": "tsx src/cli.ts",
     "test": "node -e \"console.log('No tests yet: @okashi/cli')\""

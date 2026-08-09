@@ -7,7 +7,7 @@
  * Uses wanakana for kana→romaji conversion.
  */
 
-import { toRomaji as wanakanaToRomaji } from "wanakana";
+import { toRomaji as wanakanaToRomaji } from 'wanakana';
 
 // Re-export for convenience
 export { wanakanaToRomaji as toRomajiFromKana };
@@ -32,26 +32,24 @@ export function toHiragana(text: string): string {
       }
       return char;
     })
-    .join("");
+    .join('');
 }
 
 const SMALL_KANA_PATTERN = /[ゃゅょぁぃぅぇぉゎゕゖゝゞゟ]/;
 const HIRAGANA_PATTERN = /[\u3041-\u309f]/;
 
-type RomajiUnit =
-  | { type: "kana"; value: string }
-  | { type: "literal"; value: string };
+type RomajiUnit = { type: 'kana'; value: string } | { type: 'literal'; value: string };
 
 function splitTextIntoRomajiUnits(text: string): RomajiUnit[] {
   const units: RomajiUnit[] = [];
-  let literalBuffer = "";
+  let literalBuffer = '';
 
   const flushLiteralBuffer = () => {
     const trimmed = literalBuffer.trim();
     if (trimmed) {
-      units.push({ type: "literal", value: trimmed });
+      units.push({ type: 'literal', value: trimmed });
     }
-    literalBuffer = "";
+    literalBuffer = '';
   };
 
   for (const char of text) {
@@ -64,16 +62,12 @@ function splitTextIntoRomajiUnits(text: string): RomajiUnit[] {
       flushLiteralBuffer();
 
       const last = units[units.length - 1];
-      if (
-        SMALL_KANA_PATTERN.test(char) &&
-        last?.type === "kana" &&
-        last.value !== "っ"
-      ) {
+      if (SMALL_KANA_PATTERN.test(char) && last?.type === 'kana' && last.value !== 'っ') {
         last.value += char;
         continue;
       }
 
-      units.push({ type: "kana", value: char });
+      units.push({ type: 'kana', value: char });
       continue;
     }
 
@@ -99,20 +93,17 @@ export function formatKanaAsSpacedRomaji(kanaText: string): string | undefined {
     .map((unit, index) => {
       const chunk = unit.value;
       if (!chunk) {
-        return "";
+        return '';
       }
 
-      if (unit.type === "literal") {
+      if (unit.type === 'literal') {
         return chunk;
       }
 
-      if (chunk === "っ") {
-        const nextKana = units
-          .slice(index + 1)
-          .find((candidate) => candidate.type === "kana")?.value;
-        const nextRomaji = nextKana ? wanakanaToRomaji(nextKana).trim() : "";
-        const consonantCluster =
-          nextRomaji.match(/^[^aeiou]+/i)?.[0] ?? "";
+      if (chunk === 'っ') {
+        const nextKana = units.slice(index + 1).find((candidate) => candidate.type === 'kana')?.value;
+        const nextRomaji = nextKana ? wanakanaToRomaji(nextKana).trim() : '';
+        const consonantCluster = nextRomaji.match(/^[^aeiou]+/i)?.[0] ?? '';
         return consonantCluster ? `'${consonantCluster}` : `'`;
       }
 
@@ -120,16 +111,13 @@ export function formatKanaAsSpacedRomaji(kanaText: string): string | undefined {
     })
     .filter((part) => part.length > 0);
 
-  return romajiParts.length > 0 ? romajiParts.join(" ") : undefined;
+  return romajiParts.length > 0 ? romajiParts.join(' ') : undefined;
 }
 
 /**
  * Restore original Latin word spacing from the raw text into the romaji output.
  */
-export function restoreLatinSpacingFromRawText(
-  romajiText: string,
-  rawText: string
-): string {
+export function restoreLatinSpacingFromRawText(romajiText: string, rawText: string): string {
   const latinPhrases = rawText.match(/[A-Za-z]+(?:\s+[A-Za-z]+)*/g) ?? [];
   if (latinPhrases.length === 0) {
     return romajiText;
@@ -137,13 +125,13 @@ export function restoreLatinSpacingFromRawText(
 
   let restored = romajiText;
   for (const phrase of latinPhrases) {
-    const compact = phrase.replace(/\s+/g, "");
+    const compact = phrase.replace(/\s+/g, '');
     if (!compact) {
       continue;
     }
 
-    const escaped = compact.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const compactPattern = new RegExp(escaped, "gi");
+    const escaped = compact.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const compactPattern = new RegExp(escaped, 'gi');
     restored = restored.replace(compactPattern, phrase);
   }
 
@@ -156,10 +144,7 @@ export function restoreLatinSpacingFromRawText(
  * Uses token readings when available, falling back to wanakana's toRomaji.
  * This replaces the old kuroshiro-based approach.
  */
-export function buildRomajiText(
-  rawText: string,
-  tokens: DisplayToken[]
-): string | undefined {
+export function buildRomajiText(rawText: string, tokens: DisplayToken[]): string | undefined {
   const normalized = rawText.trim();
   if (!normalized) {
     return undefined;
@@ -168,14 +153,14 @@ export function buildRomajiText(
   // Build a hiragana reading from tokens
   const readings = tokens
     .map((token) => {
-      const reading = token.reading ? toHiragana(token.reading) : "";
+      const reading = token.reading ? toHiragana(token.reading) : '';
       if (reading) {
         return reading;
       }
       // For tokens without reading (e.g., punctuation), just use the surface
-      return token.surface ?? "";
+      return token.surface ?? '';
     })
-    .join("")
+    .join('')
     .trim();
 
   if (!readings) {

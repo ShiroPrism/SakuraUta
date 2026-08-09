@@ -1,10 +1,7 @@
 <template>
   <Teleport to="body">
     <!-- Backdrop -->
-    <div
-      class="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm"
-      @click="emit('close')"
-    ></div>
+    <div class="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" @click="emit('close')"></div>
 
     <!-- Popup -->
     <div
@@ -21,9 +18,7 @@
       </button>
 
       <!-- Loading state -->
-      <div v-if="isLoading" class="py-8 text-center text-[var(--ok-text-secondary)]">
-        加载中...
-      </div>
+      <div v-if="isLoading" class="py-8 text-center text-[var(--ok-text-secondary)]">加载中...</div>
 
       <!-- Content -->
       <template v-else>
@@ -79,11 +74,7 @@
 
             <!-- Kana forms -->
             <div v-if="entry.kana.length > 0" class="mb-2 flex flex-wrap gap-2">
-              <span
-                v-for="kn in entry.kana"
-                :key="kn"
-                class="text-sm text-[var(--ok-token-reading)]"
-              >
+              <span v-for="kn in entry.kana" :key="kn" class="text-sm text-[var(--ok-token-reading)]">
                 {{ kn }}
               </span>
             </div>

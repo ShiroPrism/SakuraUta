@@ -12,6 +12,13 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const root = resolve(__dirname, '..');
 
+// CI 质量门（typecheck/test/electron-vite 打包）不需要 Electron 二进制，
+// 设置 ELECTRON_SKIP_BINARY_DOWNLOAD=1 跳过约 100MB 的下载。
+if (process.env.ELECTRON_SKIP_BINARY_DOWNLOAD === '1') {
+  console.log('✓ ELECTRON_SKIP_BINARY_DOWNLOAD=1 — skip Electron binary check');
+  process.exit(0);
+}
+
 // pnpm 在 monorepo 中 electron 的实际路径
 // 先找 apps/desktop/node_modules，再找根 node_modules
 function findElectronPkg() {
@@ -25,10 +32,12 @@ function findElectronPkg() {
         if (!existsSync(store)) return [];
         const { readdirSync } = require('node:fs');
         return readdirSync(store)
-          .filter(d => d.startsWith('electron@'))
-          .map(d => join(store, d, 'node_modules', 'electron'));
-      } catch { return []; }
-    })(),
+          .filter((d) => d.startsWith('electron@'))
+          .map((d) => join(store, d, 'node_modules', 'electron'));
+      } catch {
+        return [];
+      }
+    })()
   ];
   for (const c of candidates) {
     if (existsSync(join(c, 'package.json'))) return c;

@@ -152,9 +152,7 @@ ipcMain.handle('resolve-audio-path', async (_event, songId: string) => {
     throw new Error('Search backend is not ready');
   }
 
-  const response = await fetch(
-    `http://localhost:3001/api/audio-path?songId=${encodeURIComponent(songId)}`
-  );
+  const response = await fetch(`http://localhost:3001/api/audio-path?songId=${encodeURIComponent(songId)}`);
   if (!response.ok) {
     throw new Error(`Resolve audio path failed: ${response.status}`);
   }
@@ -240,7 +238,7 @@ ipcMain.handle('anki-submit-card', async (_event, payload: AnkiCardPayload) => {
 });
 
 function createMenu(): void {
-  const template: any[] = [
+  const template: Electron.MenuItemConstructorOptions[] = [
     {
       label: 'File',
       submenu: [

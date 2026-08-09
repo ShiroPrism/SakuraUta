@@ -18,7 +18,10 @@
     </button>
   </div>
 
-  <div v-if="props.searchHistory.length > 0" class="mb-3 rounded-[10px] border border-[var(--ok-paper-border)] bg-[var(--ok-paper-soft)] px-3 py-2">
+  <div
+    v-if="props.searchHistory.length > 0"
+    class="mb-3 rounded-[10px] border border-[var(--ok-paper-border)] bg-[var(--ok-paper-soft)] px-3 py-2"
+  >
     <div class="mb-1 flex items-center justify-between text-xs text-[var(--ok-paper-muted)]">
       <span>搜索历史</span>
       <div class="flex items-center gap-3">
@@ -38,11 +41,7 @@
       class="gap-2"
       :class="isHistoryExpanded ? 'flex flex-wrap' : 'flex flex-nowrap overflow-hidden'"
     >
-      <div
-        v-for="(item, index) in visibleHistory"
-        :key="`${item}-${index}`"
-        class="group relative shrink-0"
-      >
+      <div v-for="(item, index) in visibleHistory" :key="`${item}-${index}`" class="group relative shrink-0">
         <button
           class="cursor-pointer rounded-full border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.86)] px-3 py-1 text-xs text-[var(--ok-paper-text)] transition hover:border-[rgba(64,96,239,0.24)] hover:bg-[rgba(64,96,239,0.08)]"
           @click="props.runSearchFromHistory(item)"

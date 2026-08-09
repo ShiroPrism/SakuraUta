@@ -10,15 +10,20 @@ import {
   WorkerAnalyzer,
   resolveDictPaths,
   buildFuriganaHtml,
-  buildRomajiText,
   toRomajiFromKana,
   formatKanaAsSpacedRomaji,
   restoreLatinSpacingFromRawText,
   toHiragana,
-  type DisplayToken,
+  type DisplayToken
 } from '@okashi/jp-nlp';
 import { access } from 'node:fs/promises';
-import { getAudioMimeType, getImageMimeType, readLyricsMetadataFile, resolveAudioPath, resolveCoverSource } from './services/fileResolver.js';
+import {
+  getAudioMimeType,
+  getImageMimeType,
+  readLyricsMetadataFile,
+  resolveAudioPath,
+  resolveCoverSource
+} from './services/fileResolver.js';
 import { executeSearch, type SearchApiResponse } from './services/searchEngine.js';
 import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
 import {
@@ -45,6 +50,14 @@ import {
 } from './services/handlers/mediaHandlers.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+// CORS Origin 白名单（ADR-0011 Phase 0）：
+// - 开发态：vite renderer（:5173）
+// - 打包态：file:// 页面的 fetch 携带 Origin: null
+// 残留风险：'null' 可被本地恶意代码用沙箱 iframe 伪造；彻底方案是 ADR-0011 Phase 5
+// 的单数据通道（IPC-first）。当前配合 127.0.0.1 回环绑定与 JSON preflight 要求，
+// 已消除局域网敞口与任意网页直连两类攻击面。
+const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
 let searchService: SqliteSearchService | null = null;
 let analyzer: WorkerAnalyzer | null = null;
@@ -143,14 +156,11 @@ async function getWorkspacePaths(): Promise<{
 }> {
   const root = await findWorkspaceRoot(process.cwd());
   const rawAudioDir = runtimeAudioDir ?? process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
-  const audioDir = rawAudioDir
-    ? path.resolve(root, rawAudioDir)
-    : path.resolve(root, 'data/library');
+  const audioDir = rawAudioDir ? path.resolve(root, rawAudioDir) : path.resolve(root, 'data/library');
   const rawLyricsDir = runtimeLyricsDir ?? process.env.OKASHI_LYRICS_DIR;
-  const lyricsDir = rawLyricsDir
-    ? path.resolve(root, rawLyricsDir)
-    : audioDir;
-  const samePath = runtimeSamePath ?? path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
+  const lyricsDir = rawLyricsDir ? path.resolve(root, rawLyricsDir) : audioDir;
+  const samePath =
+    runtimeSamePath ?? path.normalize(audioDir).toLowerCase() === path.normalize(lyricsDir).toLowerCase();
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
@@ -180,19 +190,13 @@ async function initializeServices(): Promise<void> {
 const handleResolveAudioPath = (songId: string): Promise<string | null> => resolveAudioPath(currentDbPath, songId);
 const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
 
-async function buildFuriganaHtmlWithFallback(
-  rawText: string,
-  tokens: DisplayToken[]
-): Promise<string> {
+async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
   // DB tokens are authoritative. Lines lacking readings (rare: punctuation/symbols)
   // simply show no furigana — see ADR-003.
   return buildFuriganaHtml(rawText, tokens);
 }
 
-async function buildRomajiTextWithFallback(
-  rawText: string,
-  tokens: DisplayToken[]
-): Promise<string | undefined> {
+async function buildRomajiTextWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string | undefined> {
   const normalized = rawText.trim();
   if (!normalized) {
     return undefined;
@@ -220,7 +224,9 @@ async function buildRomajiTextWithFallback(
   return undefined;
 }
 
-async function handleSongLines(songId: string): Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>> {
+async function handleSongLines(
+  songId: string
+): Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>> {
   if (!currentDbPath || !songId.trim()) {
     return [];
   }
@@ -246,7 +252,7 @@ async function handleSongLines(songId: string): Promise<Array<{ time: number; ra
     // Bulk-fetch all tokens for these lyric lines in one query, then group by lyric_id.
     // This is ~100ms regardless of song length vs seconds with per-line analyzer calls.
     const lyricIds = rows.map((r) => r.id);
-    const placeholders = lyricIds.map(() => "?").join(", ");
+    const placeholders = lyricIds.map(() => '?').join(', ');
     const allTokenRows = db
       .prepare(
         `
@@ -621,7 +627,9 @@ async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, stri
         continue;
       }
 
-      const rows = statement.all(...termColumns.map(() => term)) as Array<Record<string, string | null | undefined> & { gloss?: string | null }>;
+      const rows = statement.all(...termColumns.map(() => term)) as Array<
+        Record<string, string | null | undefined> & { gloss?: string | null }
+      >;
       const glosses = [
         ...new Set(
           rows
@@ -792,7 +800,11 @@ function stopLibraryWatchers(): void {
   watcherReady = false;
 }
 
-async function runIncrementalIndexWithPaths(audioDir: string, lyricsDir: string, samePath: boolean): Promise<{
+async function runIncrementalIndexWithPaths(
+  audioDir: string,
+  lyricsDir: string,
+  samePath: boolean
+): Promise<{
   scannedSongs: number;
   indexedSongs: number;
   skippedSongs: number;
@@ -1051,18 +1063,14 @@ async function startLibraryWatchers(audioDir: string, lyricsDir: string): Promis
   const watchTargets = [...new Set([audioDir, lyricsDir].map((item) => path.resolve(item)))];
   for (const target of watchTargets) {
     await access(target);
-    const watcher = watch(
-      target,
-      { recursive: true },
-      (eventType, fileName) => {
-        if (!shouldWatchFileChange(fileName)) {
-          return;
-        }
-
-        const watchedFile = fileName ? fileName.toString() : '(unknown)';
-        scheduleAutoIndex(`${eventType}:${watchedFile}`);
+    const watcher = watch(target, { recursive: true }, (eventType, fileName) => {
+      if (!shouldWatchFileChange(fileName)) {
+        return;
       }
-    );
+
+      const watchedFile = fileName ? fileName.toString() : '(unknown)';
+      scheduleAutoIndex(`${eventType}:${watchedFile}`);
+    });
 
     watcher.on('error', (error) => {
       watcherError = `目录监听异常：${error instanceof Error ? error.message : '未知错误'}`;
@@ -1247,11 +1255,9 @@ async function handleDictionaryLookup(term: string): Promise<{ term: string; glo
     const hasEnglish = columns.some((column) => column.name === 'english');
     const hasGloss = columns.some((column) => column.name === 'gloss');
 
-    const termColumns = [
-      hasJapanese ? 'japanese' : null,
-      hasKanji ? 'kanji' : null,
-      hasKana ? 'kana' : null
-    ].filter((column): column is string => Boolean(column));
+    const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
+      (column): column is string => Boolean(column)
+    );
 
     const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
     if (termColumns.length === 0 || !glossColumn) {
@@ -1295,10 +1301,15 @@ async function startServer() {
   }
 
   const server = createServer(async (req, res) => {
-    // 设置 CORS 头
-    res.setHeader('Access-Control-Allow-Origin', '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    // CORS：仅回显白名单来源（ADR-0011 Phase 0）。
+    // 打包态 renderer 以 file:// 加载，fetch 携带 Origin: null；开发态为 vite :5173。
+    const requestOrigin = req.headers.origin;
+    if (requestOrigin && ALLOWED_ORIGINS.has(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    }
     res.setHeader('Content-Type', 'application/json');
 
     if (req.method === 'OPTIONS') {
@@ -1316,7 +1327,13 @@ async function startServer() {
     }
 
     const settingsGetCtx: SettingsGetContext = {
-      getWorkspacePaths: () => getWorkspacePaths().then(({ audioDir, lyricsDir, samePath, jmdictDbPath }) => ({ audioDir, lyricsDir, samePath, jmdictDbPath })),
+      getWorkspacePaths: () =>
+        getWorkspacePaths().then(({ audioDir, lyricsDir, samePath, jmdictDbPath }) => ({
+          audioDir,
+          lyricsDir,
+          samePath,
+          jmdictDbPath
+        })),
       getStatusSnapshot: () => ({
         rebuildInProgress,
         rebuildProgress,
@@ -1352,7 +1369,9 @@ async function startServer() {
       getAutoIndexInProgress: () => autoIndexInProgress,
       getAutoIndexPending: () => autoIndexPending,
       rebuildProgress,
-      setRebuildInProgress: (v) => { rebuildInProgress = v; },
+      setRebuildInProgress: (v) => {
+        rebuildInProgress = v;
+      },
       setRuntimePaths: (audioDir, lyricsDir, samePath) => {
         runtimeAudioDir = audioDir;
         runtimeLyricsDir = lyricsDir;
@@ -1441,9 +1460,11 @@ async function startServer() {
         if (currentDbPath) {
           const db = new Database(currentDbPath);
           try {
-            db.prepare(
-              `UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`
-            ).run(payload.durationSec, Date.now(), payload.songId);
+            db.prepare(`UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`).run(
+              payload.durationSec,
+              Date.now(),
+              payload.songId
+            );
           } finally {
             db.close();
           }
@@ -1459,7 +1480,7 @@ async function startServer() {
 
     if (req.url === '/api/info') {
       res.writeHead(200);
-      res.end(JSON.stringify({ version: '0.1.0', mode: 'dev-server' }));
+      res.end(JSON.stringify({ version: '0.9.3', mode: 'dev-server' }));
     } else {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'Not found' }));
@@ -1467,8 +1488,9 @@ async function startServer() {
   });
 
   const PORT = 3001;
-  server.listen(PORT, () => {
-    console.log(`✓ Backend API server running at http://localhost:${PORT}`);
+  // 仅绑定回环地址（ADR-0011 Phase 0）：backend 是本机私有服务，不应被局域网直达。
+  server.listen(PORT, '127.0.0.1', () => {
+    console.log(`✓ Backend API server running at http://127.0.0.1:${PORT}`);
     console.log(`✓ Open your browser and navigate to http://localhost:5173`);
     console.log(`✓ API endpoint: http://localhost:${PORT}/api/search?word=<keyword>`);
   });

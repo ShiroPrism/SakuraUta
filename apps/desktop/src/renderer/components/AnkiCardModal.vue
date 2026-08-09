@@ -1,10 +1,7 @@
 <template>
   <Teleport to="body">
     <!-- Backdrop -->
-    <div
-      class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm"
-      @click="handleClose"
-    ></div>
+    <div class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" @click="handleClose"></div>
 
     <!-- Modal -->
     <div
@@ -15,7 +12,10 @@
         <div class="flex-1 pr-4">
           <div class="flex items-baseline gap-3">
             <span class="text-2xl font-bold text-white">{{ baseForm }}</span>
-            <span v-if="reading" class="rounded-full bg-[rgba(64,96,239,0.18)] px-2.5 py-0.5 text-sm text-[rgba(205,218,255,0.9)]">
+            <span
+              v-if="reading"
+              class="rounded-full bg-[rgba(64,96,239,0.18)] px-2.5 py-0.5 text-sm text-[rgba(205,218,255,0.9)]"
+            >
               {{ reading }}
             </span>
           </div>
@@ -50,19 +50,19 @@
 
       <!-- Lyric list -->
       <div class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div v-if="isLoadingLyrics" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
-          加载歌词中...
-        </div>
+        <div v-if="isLoadingLyrics" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">加载歌词中...</div>
         <div v-else-if="displayLines.length === 0" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
           该歌曲暂无歌词数据
         </div>
         <div v-else class="space-y-1">
           <label
-            v-for="(line, idx) in displayLines"
+            v-for="line in displayLines"
             :key="line.time"
             class="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 transition"
             :class="[
-              selectedTimes.has(line.time) ? 'border border-[rgba(167,78,255,0.42)] bg-[rgba(167,78,255,0.14)]' : 'border border-transparent hover:bg-white/5',
+              selectedTimes.has(line.time)
+                ? 'border border-[rgba(167,78,255,0.42)] bg-[rgba(167,78,255,0.14)]'
+                : 'border border-transparent hover:bg-white/5',
               isHitLine(line.time) ? 'shadow-[inset_0_0_0_1px_rgba(64,96,239,0.28)]' : ''
             ]"
           >
@@ -77,7 +77,8 @@
                 <span
                   class="text-sm leading-relaxed"
                   :class="isHitLine(line.time) ? 'text-[rgba(205,218,255,0.94)]' : 'text-[var(--ok-text-secondary)]'"
-                >{{ line.rawText }}</span>
+                  >{{ line.rawText }}</span
+                >
               </div>
               <div v-if="line.translationText" class="mt-0.5 pl-[3.25rem] text-xs text-[var(--ok-text-muted)]">
                 {{ line.translationText }}
@@ -93,7 +94,9 @@
         <div class="rounded-lg bg-white/5 px-3 py-2 text-sm leading-relaxed text-[var(--ok-text-secondary)]">
           <div v-for="(line, i) in selectedLines" :key="line.time">
             <span>{{ line.rawText }}</span>
-            <span v-if="line.translationText" class="ml-2 text-xs text-[var(--ok-text-muted)]">{{ line.translationText }}</span>
+            <span v-if="line.translationText" class="ml-2 text-xs text-[var(--ok-text-muted)]">{{
+              line.translationText
+            }}</span>
             <br v-if="i < selectedLines.length - 1" />
           </div>
         </div>
@@ -177,15 +180,7 @@ const hitTimes = computed(() => {
 const isHitLine = (time: number) => hitTimes.value.has(time);
 
 // Ordered selected lines for preview / submission
-const selectedLines = computed(() =>
-  allLines.value.filter((l) => selectedTimes.value.has(l.time))
-);
-
-function formatTime(sec: number): string {
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-}
+const selectedLines = computed(() => allLines.value.filter((l) => selectedTimes.value.has(l.time)));
 
 function toggleLine(time: number) {
   const next = new Set(selectedTimes.value);
@@ -219,7 +214,7 @@ async function loadLyrics() {
   try {
     const response = await fetch(`http://localhost:3001/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`);
     if (!response.ok) throw new Error('歌词加载失败');
-    const payload = await response.json() as { entries: AnkiLyricLine[] };
+    const payload = (await response.json()) as { entries: AnkiLyricLine[] };
     allLines.value = payload.entries ?? [];
     // Pre-select the hit line
     selectedTimes.value = new Set([props.hitTime]);
@@ -241,9 +236,8 @@ async function handleSubmit() {
   const audioStartSec = sorted[0].time;
   const lastSelected = sorted[sorted.length - 1];
   const linesAfterLast = allLines.value.filter((l) => l.time > lastSelected.time);
-  const audioEndSec = linesAfterLast.length > 0
-    ? Math.min(linesAfterLast[0].time, lastSelected.time + 4)
-    : lastSelected.time + 2;
+  const audioEndSec =
+    linesAfterLast.length > 0 ? Math.min(linesAfterLast[0].time, lastSelected.time + 4) : lastSelected.time + 2;
 
   const payload: AnkiCardPayload = {
     baseForm: props.baseForm,
@@ -276,18 +270,24 @@ function setFeedback(type: 'success' | 'error', message: string) {
 // Expose so parent can set feedback after submit resolves
 defineExpose({ setFeedback });
 
-watch(() => props.visible, (val) => {
-  if (val) {
-    localDeckName.value = props.ankiDeckName;
-    submitFeedback.value = null;
-    isSubmitting.value = false;
-    loadLyrics();
+watch(
+  () => props.visible,
+  (val) => {
+    if (val) {
+      localDeckName.value = props.ankiDeckName;
+      submitFeedback.value = null;
+      isSubmitting.value = false;
+      loadLyrics();
+    }
   }
-});
+);
 
-watch(() => props.ankiDeckName, (val) => {
-  localDeckName.value = val;
-});
+watch(
+  () => props.ankiDeckName,
+  (val) => {
+    localDeckName.value = val;
+  }
+);
 
 const handleKeydown = (e: KeyboardEvent) => {
   if (e.key === 'Escape' && props.visible) {

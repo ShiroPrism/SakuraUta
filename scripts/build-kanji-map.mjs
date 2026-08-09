@@ -15,27 +15,29 @@
  * Usage: node scripts/build-kanji-map.mjs
  */
 
-import { createWriteStream, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { mkdir, rename } from "node:fs/promises";
-import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-import https from "node:https";
-import { pipeline } from "node:stream/promises";
+import { createWriteStream, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdir, rename } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import https from 'node:https';
+import { pipeline } from 'node:stream/promises';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const repoRoot = path.resolve(__dirname, "..");
-const cacheDir = path.join(repoRoot, "data", "dicts-cache");
-const assetsDir = path.join(repoRoot, "assets", "kanji-variants");
+const repoRoot = path.resolve(__dirname, '..');
+const cacheDir = path.join(repoRoot, 'data', 'dicts-cache');
+const assetsDir = path.join(repoRoot, 'assets', 'kanji-variants');
 
-const CEDICT_URL = "https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz";
-const CEDICT_FILE = path.join(cacheDir, "cedict_1_0_ts_utf-8_mdbg.txt.gz");
+const CEDICT_URL = 'https://www.mdbg.net/chinese/export/cedict/cedict_1_0_ts_utf-8_mdbg.txt.gz';
+const CEDICT_FILE = path.join(cacheDir, 'cedict_1_0_ts_utf-8_mdbg.txt.gz');
 /** 快照 pin（CC-CEDICT 持续更新；更新快照需同时替换此值）。 */
-const CEDICT_SHA256 = "d722c784cab3b3b346d09672aab46533f95e0e0c163d6040854ef76ca8e9504a";
+const CEDICT_SHA256 = 'd722c784cab3b3b346d09672aab46533f95e0e0c163d6040854ef76ca8e9504a';
 
 function sha256File(filePath) {
-  return createHash("sha256").update(new Uint8Array(readFileSync(filePath))).digest("hex");
+  return createHash('sha256')
+    .update(new Uint8Array(readFileSync(filePath)))
+    .digest('hex');
 }
 
 async function downloadFile(url, dest, redirects = 0) {
@@ -43,7 +45,7 @@ async function downloadFile(url, dest, redirects = 0) {
     throw new Error(`Too many redirects for ${url}`);
   }
   await new Promise((resolve, reject) => {
-    const request = https.get(url, { headers: { "User-Agent": "okashi-build-kanji-map" } }, (response) => {
+    const request = https.get(url, { headers: { 'User-Agent': 'okashi-build-kanji-map' } }, (response) => {
       if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
         response.resume();
         resolve(downloadFile(response.headers.location, dest, redirects + 1));
@@ -56,7 +58,7 @@ async function downloadFile(url, dest, redirects = 0) {
       }
       pipeline(response, createWriteStream(dest)).then(resolve).catch(reject);
     });
-    request.on("error", reject);
+    request.on('error', reject);
   });
 }
 
@@ -74,14 +76,14 @@ async function ensureCedict() {
       `[build-kanji-map] CC-CEDICT sha256 mismatch!\n  pinned ${CEDICT_SHA256}\n  actual ${actual}\n如为有意更新快照，请替换脚本内 CEDICT_SHA256。`
     );
   }
-  return gunzipSync(readFileSync(CEDICT_FILE)).toString("utf8");
+  return gunzipSync(readFileSync(CEDICT_FILE)).toString('utf8');
 }
 
 function buildTradSimp(cedictText) {
   const chars = new Map();
   const words = new Map();
-  for (const line of cedictText.split("\n")) {
-    if (!line || line.startsWith("#")) {
+  for (const line of cedictText.split('\n')) {
+    if (!line || line.startsWith('#')) {
       continue;
     }
     const match = line.match(/^(\S+)\s+(\S+)\s+\[/);
@@ -117,8 +119,8 @@ function normalizePairValue(value) {
 }
 
 function buildKyushin() {
-  const shinjitai = JSON.parse(readFileSync(path.join(assetsDir, "sources", "shinjitai.json"), "utf8"));
-  const kyujitai = JSON.parse(readFileSync(path.join(assetsDir, "sources", "kyujitai.json"), "utf8"));
+  const shinjitai = JSON.parse(readFileSync(path.join(assetsDir, 'sources', 'shinjitai.json'), 'utf8'));
+  const kyujitai = JSON.parse(readFileSync(path.join(assetsDir, 'sources', 'kyujitai.json'), 'utf8'));
 
   const newToOld = {};
   for (const [shin, kyuList] of Object.entries(shinjitai)) {
@@ -146,16 +148,16 @@ async function main() {
   const cedictText = await ensureCedict();
 
   const tradSimp = buildTradSimp(cedictText);
-  const tradSimpPath = path.join(assetsDir, "kanji-variants-trad-simp.json");
-  writeFileSync(tradSimpPath, JSON.stringify(tradSimp), "utf8");
+  const tradSimpPath = path.join(assetsDir, 'kanji-variants-trad-simp.json');
+  writeFileSync(tradSimpPath, JSON.stringify(tradSimp), 'utf8');
   console.log(
     `[build-kanji-map] trad-simp: ${Object.keys(tradSimp.chars).length} chars, ` +
       `${Object.keys(tradSimp.words).length} words → ${path.relative(repoRoot, tradSimpPath)}`
   );
 
   const kyushin = buildKyushin();
-  const kyushinPath = path.join(assetsDir, "kanji-variants-kyushin.json");
-  writeFileSync(kyushinPath, JSON.stringify(kyushin), "utf8");
+  const kyushinPath = path.join(assetsDir, 'kanji-variants-kyushin.json');
+  writeFileSync(kyushinPath, JSON.stringify(kyushin), 'utf8');
   console.log(
     `[build-kanji-map] kyushin: ${Object.keys(kyushin.newToOld).length} new→old, ` +
       `${Object.keys(kyushin.oldToNew).length} old→new → ${path.relative(repoRoot, kyushinPath)}`

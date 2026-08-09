@@ -8,12 +8,14 @@ const payload = await fetchJson('あからさま');
 
 const hitSummaries = payload.results.slice(0, 30).map((song) => {
   const lines = song.hits.map((hit) => {
-    const matchedTokens = hit.tokens.filter((token) => token.matched).map((token) => ({
-      surface: token.surface,
-      base: token.base,
-      pos: token.pos,
-      reading: token.reading
-    }));
+    const matchedTokens = hit.tokens
+      .filter((token) => token.matched)
+      .map((token) => ({
+        surface: token.surface,
+        base: token.base,
+        pos: token.pos,
+        reading: token.reading
+      }));
 
     return {
       time: hit.time,
@@ -29,8 +31,14 @@ const hitSummaries = payload.results.slice(0, 30).map((song) => {
   };
 });
 
-console.log(JSON.stringify({
-  query: payload.query,
-  resultSongCount: payload.results.length,
-  resultPreview: hitSummaries
-}, null, 2));
+console.log(
+  JSON.stringify(
+    {
+      query: payload.query,
+      resultSongCount: payload.results.length,
+      resultPreview: hitSummaries
+    },
+    null,
+    2
+  )
+);

@@ -4,7 +4,7 @@
 
 ## 环境要求
 
-- **Node.js v20.18.3**（必须，通过 fnm 或 nvm 管理）
+- **Node.js 24.x**（与 `.nvmrc` 一致，通过 fnm 或 nvm 管理；Lindera 引擎最低要求 `^20.17.0 || ^22.13.0 || >=23.5.0`）
 - **pnpm v10+**
 
 ### 安装 Node.js 版本管理工具（推荐 fnm）
@@ -22,8 +22,8 @@ fnm env --use-on-cd | Out-String | Invoke-Expression
 安装指定版本并切换：
 
 ```bash
-fnm install 20.18.3
-fnm use 20.18.3
+fnm install 24
+fnm use 24
 ```
 
 项目根目录已有 `.nvmrc`，支持 fnm/nvm 自动读取。

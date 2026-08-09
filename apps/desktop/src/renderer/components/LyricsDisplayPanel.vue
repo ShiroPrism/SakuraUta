@@ -1,95 +1,94 @@
 <template>
   <div class="relative h-full min-h-0 overflow-hidden">
     <div v-show="lyricPanelMode === 'timeline'" class="h-full">
-    <div
-      v-if="isLyricTimelineVisible"
-      class="pointer-events-none absolute top-1/2 right-1 z-10 -translate-y-1/2"
-    >
-      <div
-        class="flex w-[118px] items-center justify-between rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2 py-1.5 shadow-[0_6px_16px_rgba(8,5,18,0.2)] backdrop-blur-sm"
-      >
-        <div class="flex flex-col leading-none">
-          <span class="text-[7px] tracking-[0.18em] text-[var(--ok-text-secondary)]">TIME</span>
-          <span class="font-mono text-[15px] font-semibold tracking-[0.01em] text-[var(--ok-text-primary)]">{{ formatTime(timelineDisplayTime) }}</span>
-        </div>
-        <div class="flex items-center gap-1 text-[7px] tracking-[0.1em] text-[var(--ok-text-secondary)]">
-          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--colorCureidol)]"></span>
-          <span>ON</span>
+      <div v-if="isLyricTimelineVisible" class="pointer-events-none absolute top-1/2 right-1 z-10 -translate-y-1/2">
+        <div
+          class="flex w-[118px] items-center justify-between rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2 py-1.5 shadow-[0_6px_16px_rgba(8,5,18,0.2)] backdrop-blur-sm"
+        >
+          <div class="flex flex-col leading-none">
+            <span class="text-[7px] tracking-[0.18em] text-[var(--ok-text-secondary)]">TIME</span>
+            <span class="font-mono text-[15px] font-semibold tracking-[0.01em] text-[var(--ok-text-primary)]">{{
+              formatTime(timelineDisplayTime)
+            }}</span>
+          </div>
+          <div class="flex items-center gap-1 text-[7px] tracking-[0.1em] text-[var(--ok-text-secondary)]">
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--colorCureidol)]"></span>
+            <span>ON</span>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div
-      class="ok-scroll h-full overflow-y-auto pr-2"
-      :ref="setLyricsContainerRef"
-      @scroll="onLyricsScroll"
-      @wheel.passive="onLyricsWheel"
-      @pointerdown="onLyricsPointerDown"
-      @touchstart.passive="onLyricsTouchStart"
-      @contextmenu.prevent="openLyricsContextMenu"
-    >
       <div
-        class="flex flex-col gap-3"
-        :style="{
-          paddingTop: `${Math.max(0, lyricTopSpacerHeight)}px`,
-          paddingBottom: `${Math.max(0, lyricBottomSpacerHeight)}px`
-        }"
+        class="ok-scroll h-full overflow-y-auto pr-2"
+        :ref="setLyricsContainerRef"
+        @scroll="onLyricsScroll"
+        @wheel.passive="onLyricsWheel"
+        @pointerdown="onLyricsPointerDown"
+        @touchstart.passive="onLyricsTouchStart"
+        @contextmenu.prevent="openLyricsContextMenu"
       >
         <div
-          v-for="(line, index) in displayedSongLines"
-          :key="`${line.time}-${index}`"
-          :ref="(el) => setLyricLineRef(el, index)"
-          class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
-          :class="
-            index === activeLyricIndex
-              ? 'font-semibold text-[var(--ok-text-primary)] drop-shadow-[0_0_26px_rgba(167,78,255,0.4)]'
-              : 'text-[var(--ok-text-muted)]'
-          "
-          :style="getLyricLineStyle(index === activeLyricIndex)"
-          @click="onLyricLineClick(line.time)"
+          class="flex flex-col gap-3"
+          :style="{
+            paddingTop: `${Math.max(0, lyricTopSpacerHeight)}px`,
+            paddingBottom: `${Math.max(0, lyricBottomSpacerHeight)}px`
+          }"
         >
-          <span v-if="furiganaEnabled" class="block furigana-line" v-html="line.rubyText || line.rawText"></span>
-          <span v-else class="block">{{ line.rawText }}</span>
-          <span
-            v-if="showLyricRomaji && line.romajiText"
-            class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
+          <div
+            v-for="(line, index) in displayedSongLines"
+            :key="`${line.time}-${index}`"
+            :ref="(el) => setLyricLineRef(el, index)"
+            class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
+            :class="
+              index === activeLyricIndex
+                ? 'font-semibold text-[var(--ok-text-primary)] drop-shadow-[0_0_26px_rgba(167,78,255,0.4)]'
+                : 'text-[var(--ok-text-muted)]'
+            "
+            :style="getLyricLineStyle(index === activeLyricIndex)"
+            @click="onLyricLineClick(line.time)"
           >
-            {{ line.romajiText }}
-          </span>
-          <span
-            v-if="showLyricTranslation && line.translationText"
-            class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
-          >
-            {{ line.translationText }}
-          </span>
+            <span v-if="furiganaEnabled" class="block furigana-line" v-html="line.rubyText || line.rawText"></span>
+            <span v-else class="block">{{ line.rawText }}</span>
+            <span
+              v-if="showLyricRomaji && line.romajiText"
+              class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
+            >
+              {{ line.romajiText }}
+            </span>
+            <span
+              v-if="showLyricTranslation && line.translationText"
+              class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
+            >
+              {{ line.translationText }}
+            </span>
+          </div>
         </div>
       </div>
-    </div>
 
-    <div class="absolute right-3 bottom-3 z-20 flex gap-2">
-      <button
-        class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-        :class="
-          showLyricTranslation
-            ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-            : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-        "
-        @click="toggleLyricTranslation"
-      >
-        翻译
-      </button>
-      <button
-        class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-        :class="
-          showLyricRomaji
-            ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-            : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-        "
-        @click="toggleLyricRomaji"
-      >
-        罗马音
-      </button>
-    </div>
+      <div class="absolute right-3 bottom-3 z-20 flex gap-2">
+        <button
+          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+          :class="
+            showLyricTranslation
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          @click="toggleLyricTranslation"
+        >
+          翻译
+        </button>
+        <button
+          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+          :class="
+            showLyricRomaji
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          @click="toggleLyricRomaji"
+        >
+          罗马音
+        </button>
+      </div>
     </div>
 
     <LyricsMetadataPanel
@@ -122,7 +121,10 @@
     >
       <div class="mb-2 flex items-center justify-between px-1">
         <span class="text-[10px] tracking-[0.16em] text-[var(--ok-text-secondary)]">LYRIC TOOLS</span>
-        <span class="rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-[10px] text-[var(--ok-text-secondary)]">右键菜单</span>
+        <span
+          class="rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
+          >右键菜单</span
+        >
       </div>
 
       <div class="space-y-2">
@@ -135,7 +137,10 @@
             >
               <Minus class="h-3.5 w-3.5" />
             </button>
-            <span class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium">{{ lyricFontSize }}px</span>
+            <span
+              class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium"
+              >{{ lyricFontSize }}px</span
+            >
             <button
               class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="increaseLyricFontSize"
@@ -161,7 +166,11 @@
             >
               <ChevronLeft class="h-3.5 w-3.5" />
             </button>
-            <div class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--colorCurewink)]">{{ lyricClickOffsetDisplay }}</div>
+            <div
+              class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--colorCurewink)]"
+            >
+              {{ lyricClickOffsetDisplay }}
+            </div>
             <button
               class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="adjustLyricClickOffset(0.5)"

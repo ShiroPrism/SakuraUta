@@ -10,7 +10,7 @@ function parseArgs(argv) {
     table: 'jmdict',
     format: 'auto',
     inputProvided: false,
-    outputProvided: false,
+    outputProvided: false
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -82,7 +82,7 @@ function splitLeadingPinyin(text) {
 
   return {
     pinyin,
-    remainder: remainder || null,
+    remainder: remainder || null
   };
 }
 
@@ -166,7 +166,7 @@ function loadInput(inputPath) {
       sourceKey,
       payload,
       inputKind: 'json-file',
-      meta: {},
+      meta: {}
     };
   }
 
@@ -201,8 +201,8 @@ function loadInput(inputPath) {
     inputKind: 'term-bank-directory',
     meta: {
       file_count: String(files.length),
-      files: JSON.stringify(files),
-    },
+      files: JSON.stringify(files)
+    }
   };
 }
 
@@ -230,7 +230,7 @@ function pickRows(payload) {
 
   return {
     rows: payload[candidateKey],
-    sourceKey: candidateKey,
+    sourceKey: candidateKey
   };
 }
 
@@ -285,7 +285,7 @@ function toRecordJC(row) {
       kanji: null,
       kana: null,
       gloss: null,
-      jsonText: JSON.stringify(row),
+      jsonText: JSON.stringify(row)
     };
   }
   const headword = typeof row[0] === 'string' ? normalizeWhitespace(row[0]) : null;
@@ -297,7 +297,7 @@ function toRecordJC(row) {
     kanji: headword,
     kana: null,
     gloss,
-    jsonText: JSON.stringify(row),
+    jsonText: JSON.stringify(row)
   };
 }
 
@@ -316,7 +316,7 @@ function toRecord(row, format) {
       kanji: headword,
       kana: pickKanaFromGlossary(glossary),
       gloss: pickGlossFromGlossary(glossary),
-      jsonText: JSON.stringify(row),
+      jsonText: JSON.stringify(row)
     };
   }
 
@@ -326,7 +326,7 @@ function toRecord(row, format) {
       kanji: null,
       kana: null,
       gloss: null,
-      jsonText: JSON.stringify(row),
+      jsonText: JSON.stringify(row)
     };
   }
 
@@ -344,7 +344,7 @@ function toRecord(row, format) {
     kanji,
     kana,
     gloss,
-    jsonText: JSON.stringify(row),
+    jsonText: JSON.stringify(row)
   };
 }
 
@@ -400,9 +400,7 @@ function main() {
 
   const batchSize = 2000;
   for (let start = 0; start < rows.length; start += batchSize) {
-    const chunk = rows
-      .slice(start, start + batchSize)
-      .map((row, offset) => ({ row, index: start + offset }));
+    const chunk = rows.slice(start, start + batchSize).map((row, offset) => ({ row, index: start + offset }));
     database.exec('BEGIN;');
     try {
       for (const item of chunk) {
@@ -413,7 +411,7 @@ function main() {
           record.kanji,
           record.kana,
           record.gloss,
-          record.jsonText,
+          record.jsonText
         );
       }
       database.exec('COMMIT;');

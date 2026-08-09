@@ -1,0 +1,12 @@
+node_modules
+dist
+out
+data
+.deploy-app
+release
+coverage
+pnpm-lock.yaml
+assets/kanji-variants
+.github
+*.md
+change-log

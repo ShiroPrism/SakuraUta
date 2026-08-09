@@ -1,19 +1,19 @@
-import { readFile, readdir, stat } from "node:fs/promises";
-import path from "node:path";
-import Database from "better-sqlite3";
-import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from "@okashi/jp-nlp";
-import { LinderaAnalyzer, tokenizeFallback, detectLanguage, detectSongPrimaryLanguage } from "@okashi/jp-nlp";
-import { parseLrcWithStats } from "@okashi/lyric-parser";
+import { readFile, readdir, stat } from 'node:fs/promises';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
+import { LinderaAnalyzer, tokenizeFallback, detectLanguage, detectSongPrimaryLanguage } from '@okashi/jp-nlp';
+import { parseLrcWithStats } from '@okashi/lyric-parser';
 
 /**
  * 行文本 → 缓存 key：引擎版本前缀 + 路由结果 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
  * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效；
  * 0.9.2 起 key 含路由结果（ADR-0010：同一行文本在不同歌曲主语种下路由可能不同）。
  */
-const LINE_TOKEN_KEY_PREFIX = "lindera-v6:";
+const LINE_TOKEN_KEY_PREFIX = 'lindera-v6:';
 
 function lineTokenKey(text: string, route: LanguageCode | null): string {
-  return LINE_TOKEN_KEY_PREFIX + (route ?? "x") + ":" + text.trim().normalize("NFC");
+  return LINE_TOKEN_KEY_PREFIX + (route ?? 'x') + ':' + text.trim().normalize('NFC');
 }
 
 export interface IndexRecord {
@@ -51,10 +51,10 @@ export interface IndexRunSummary {
   failedSongs: number;
 }
 
-const AUDIO_EXTENSIONS = new Set([".mp3", ".flac", ".wav", ".m4a", ".ogg", ".aac", ".opus"]);
+const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
 
 function normalizePathKey(filePath: string): string {
-  return path.normalize(filePath).normalize("NFC").toLowerCase();
+  return path.normalize(filePath).normalize('NFC').toLowerCase();
 }
 
 async function walkFiles(dirPath: string): Promise<string[]> {
@@ -78,7 +78,7 @@ async function walkFiles(dirPath: string): Promise<string[]> {
 function normalizeSongId(rootDir: string, lrcPath: string): string {
   const rel = path.relative(rootDir, lrcPath);
   const ext = path.extname(rel);
-  return rel.slice(0, -ext.length).split(path.sep).join("/");
+  return rel.slice(0, -ext.length).split(path.sep).join('/');
 }
 
 function buildPairKey(rootDir: string, filePath: string, ext: string, useRelativeKey: boolean): string {
@@ -94,8 +94,8 @@ function buildPairKey(rootDir: string, filePath: string, ext: string, useRelativ
 export async function scanSongFiles(
   rootDirOrOptions: string | { audioDir: string; lyricsDir: string }
 ): Promise<SongFile[]> {
-  const audioDir = typeof rootDirOrOptions === "string" ? rootDirOrOptions : rootDirOrOptions.audioDir;
-  const lyricsDir = typeof rootDirOrOptions === "string" ? rootDirOrOptions : rootDirOrOptions.lyricsDir;
+  const audioDir = typeof rootDirOrOptions === 'string' ? rootDirOrOptions : rootDirOrOptions.audioDir;
+  const lyricsDir = typeof rootDirOrOptions === 'string' ? rootDirOrOptions : rootDirOrOptions.lyricsDir;
   const useRelativeKey = normalizePathKey(audioDir) !== normalizePathKey(lyricsDir);
 
   const [audioFiles, lyricFiles] = await Promise.all([walkFiles(audioDir), walkFiles(lyricsDir)]);
@@ -116,7 +116,7 @@ export async function scanSongFiles(
   const songs: SongFile[] = [];
   for (const filePath of lyricFiles) {
     const ext = path.extname(filePath).toLowerCase();
-    if (ext !== ".lrc") {
+    if (ext !== '.lrc') {
       continue;
     }
 
@@ -208,7 +208,7 @@ export class SqliteIndexer implements Indexer {
     this.dbPath = options.dbPath;
     const fallbackLibraryDir = options.libraryDir ?? options.audioDir ?? options.lyricsDir;
     if (!fallbackLibraryDir) {
-      throw new Error("SqliteIndexer requires libraryDir or audioDir/lyricsDir");
+      throw new Error('SqliteIndexer requires libraryDir or audioDir/lyricsDir');
     }
 
     this.audioDir = options.audioDir ?? fallbackLibraryDir;
@@ -240,15 +240,20 @@ export class SqliteIndexer implements Indexer {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
-      db.exec("DELETE FROM lyric_tokens;");
-      db.exec("DELETE FROM song_lyrics;");
-      db.exec("DELETE FROM song_state;");
+      // ADR-0011 Phase 1：时长是懒解析出的缓存状态（ADR-0004），rebuild 不得清零。
+      // 扫描产物 durationSec 恒为 0（见 getSongStates），先读库内现有状态，
+      // 重建后按 songId 回填，避免每次 rebuild 都需重新解码全部音频。
+      const existingStates = this.readSongStates(db);
+
+      db.exec('DELETE FROM lyric_tokens;');
+      db.exec('DELETE FROM song_lyrics;');
+      db.exec('DELETE FROM song_state;');
 
       for (let i = 0; i < songs.length; i += this.commitEverySongs) {
         const batch = songs.slice(i, i + this.commitEverySongs);
         const preparedBatch = await this.prepareBatchForCommit(db, batch);
 
-        db.exec("BEGIN TRANSACTION;");
+        db.exec('BEGIN TRANSACTION;');
         try {
           for (const prepared of preparedBatch) {
             if (!prepared.ok) {
@@ -274,13 +279,15 @@ export class SqliteIndexer implements Indexer {
               if (prepared.duplicateTimestampLineCount > 0) {
                 warningParts.push(`${prepared.duplicateTimestampLineCount} duplicate timestamp lines`);
               }
-              console.warn(
-                `LRC warning (${prepared.song.songId}): ignored ${warningParts.join(", ")}`
-              );
+              console.warn(`LRC warning (${prepared.song.songId}): ignored ${warningParts.join(', ')}`);
             }
 
             this.upsertWithDb(db, prepared.records);
-            this.upsertSongState(db, prepared.song);
+            const previous = existingStates.get(prepared.song.songId);
+            this.upsertSongState(db, {
+              ...prepared.song,
+              durationSec: previous?.durationSec ?? prepared.song.durationSec
+            });
             processedSongs += 1;
             this.onRebuildProgress?.({
               totalSongs,
@@ -291,15 +298,14 @@ export class SqliteIndexer implements Indexer {
               message: `已处理：${prepared.song.songId}`
             });
           }
-          db.exec("COMMIT;");
+          db.exec('COMMIT;');
         } catch (error) {
-          db.exec("ROLLBACK;");
+          db.exec('ROLLBACK;');
           throw error;
         }
       }
 
       rebuildCompleted = true;
-
     } finally {
       this.onRebuildProgress?.({
         totalSongs,
@@ -345,26 +351,26 @@ export class SqliteIndexer implements Indexer {
       let indexedSongs = 0;
       let failedSongs = 0;
 
-      const deleteSongLyrics = db.prepare("DELETE FROM song_lyrics WHERE song_id = ?;");
+      const deleteSongLyrics = db.prepare('DELETE FROM song_lyrics WHERE song_id = ?;');
       const deleteLyricTokens = db.prepare(`
         DELETE FROM lyric_tokens
         WHERE lyric_id IN (
           SELECT id FROM song_lyrics WHERE song_id = ?
         );
       `);
-      const deleteSongState = db.prepare("DELETE FROM song_state WHERE song_id = ?;");
+      const deleteSongState = db.prepare('DELETE FROM song_state WHERE song_id = ?;');
 
       if (removedSongIds.length > 0) {
-        db.exec("BEGIN TRANSACTION;");
+        db.exec('BEGIN TRANSACTION;');
         try {
           for (const songId of removedSongIds) {
             deleteLyricTokens.run(songId);
             deleteSongLyrics.run(songId);
             deleteSongState.run(songId);
           }
-          db.exec("COMMIT;");
+          db.exec('COMMIT;');
         } catch (error) {
-          db.exec("ROLLBACK;");
+          db.exec('ROLLBACK;');
           throw error;
         }
       }
@@ -373,7 +379,7 @@ export class SqliteIndexer implements Indexer {
         const batch = changedSongs.slice(i, i + this.commitEverySongs);
         const preparedBatch = await this.prepareBatchForCommit(db, batch);
 
-        db.exec("BEGIN TRANSACTION;");
+        db.exec('BEGIN TRANSACTION;');
         try {
           for (const prepared of preparedBatch) {
             deleteLyricTokens.run(prepared.song.songId);
@@ -392,18 +398,24 @@ export class SqliteIndexer implements Indexer {
               if (prepared.duplicateTimestampLineCount > 0) {
                 warningParts.push(`${prepared.duplicateTimestampLineCount} duplicate timestamp lines`);
               }
-              console.warn(
-                `LRC warning (${prepared.song.songId}): ignored ${warningParts.join(", ")}`
-              );
+              console.warn(`LRC warning (${prepared.song.songId}): ignored ${warningParts.join(', ')}`);
             }
 
             this.upsertWithDb(db, prepared.records);
-            this.upsertSongState(db, prepared.song);
+            const previous = previousState.get(prepared.song.songId);
+            const audioUnchanged =
+              previous !== undefined &&
+              previous.audioPath === prepared.song.audioPath &&
+              previous.audioMtimeMs === prepared.song.audioMtimeMs;
+            this.upsertSongState(
+              db,
+              audioUnchanged ? { ...prepared.song, durationSec: previous.durationSec } : prepared.song
+            );
             indexedSongs += 1;
           }
-          db.exec("COMMIT;");
+          db.exec('COMMIT;');
         } catch (error) {
-          db.exec("ROLLBACK;");
+          db.exec('ROLLBACK;');
           throw error;
         }
       }
@@ -468,7 +480,7 @@ export class SqliteIndexer implements Indexer {
     | { ok: false; song: SongState; errorMessage: string }
   > {
     try {
-      const content = await readFile(song.lrcPath, "utf8");
+      const content = await readFile(song.lrcPath, 'utf8');
       const parsed = parseLrcWithStats(content, song.songId);
       return {
         ok: true,
@@ -500,9 +512,7 @@ export class SqliteIndexer implements Indexer {
       | { ok: false; song: SongState; errorMessage: string }
     >
   > {
-    const parsedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) =>
-      this.parseSongForIndex(song)
-    );
+    const parsedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) => this.parseSongForIndex(song));
 
     const okParsed = parsedBatch.filter((parsed) => parsed.ok);
     // ADR-0010：入库期先做歌曲级主语种判定，行级路由随行携带 context。
@@ -566,7 +576,7 @@ export class SqliteIndexer implements Indexer {
       return result;
     }
 
-    const stmt = db.prepare("SELECT text_key, tokens_json FROM line_token_cache WHERE text_key = ?");
+    const stmt = db.prepare('SELECT text_key, tokens_json FROM line_token_cache WHERE text_key = ?');
     for (const key of keys) {
       const row = stmt.get(key) as { text_key: string; tokens_json: string } | undefined;
       if (!row) {
@@ -598,8 +608,8 @@ export class SqliteIndexer implements Indexer {
         songId,
         lineIndex: index,
         time: line.time,
-        base: "",
-        surface: "",
+        base: '',
+        surface: '',
         rawText: line.rawText
       });
 
@@ -657,18 +667,19 @@ export class SqliteIndexer implements Indexer {
       VALUES (?, ?, ?, ?, ?, ?, ?)
     `);
 
-    for (const [key, tokenRecords] of lineMap) {
+    for (const [, tokenRecords] of lineMap) {
       const first = tokenRecords[0];
       const lineResult = insertLine.run(first.songId, first.time, first.rawText);
       const lyricId = Number(lineResult.lastInsertRowid);
 
       const sortedTokens = tokenRecords
-        .filter((tokenRecord) =>
-          typeof tokenRecord.tokenIndex === "number" && tokenRecord.base.trim().length > 0 && tokenRecord.surface.trim().length > 0
+        .filter(
+          (tokenRecord) =>
+            typeof tokenRecord.tokenIndex === 'number' &&
+            tokenRecord.base.trim().length > 0 &&
+            tokenRecord.surface.trim().length > 0
         )
-        .sort(
-        (left, right) => (left.tokenIndex ?? 0) - (right.tokenIndex ?? 0)
-      );
+        .sort((left, right) => (left.tokenIndex ?? 0) - (right.tokenIndex ?? 0));
 
       sortedTokens.forEach((tokenRecord, index) => {
         insertToken.run(
@@ -678,7 +689,7 @@ export class SqliteIndexer implements Indexer {
           tokenRecord.reading ?? null,
           tokenRecord.base,
           tokenRecord.pos ?? null,
-          tokenRecord.lang ?? "ja"
+          tokenRecord.lang ?? 'ja'
         );
       });
     }
@@ -763,7 +774,7 @@ export class SqliteIndexer implements Indexer {
     const concurrency = Math.max(1, options?.concurrency ?? 4);
     const chunkSize = Math.max(1, options?.chunkSize ?? 25);
 
-    const { parseFile } = await import("music-metadata");
+    const { parseFile } = await import('music-metadata');
     const db = new Database(this.dbPath);
     try {
       this.applyPerformancePragmas(db);
@@ -781,9 +792,7 @@ export class SqliteIndexer implements Indexer {
       let filled = 0;
       let failed = 0;
 
-      const updateDuration = db.prepare(
-        `UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`
-      );
+      const updateDuration = db.prepare(`UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`);
 
       for (let i = 0; i < rows.length; i += chunkSize) {
         const chunk = rows.slice(i, i + chunkSize);
@@ -797,7 +806,7 @@ export class SqliteIndexer implements Indexer {
           }
         });
 
-        db.exec("BEGIN TRANSACTION;");
+        db.exec('BEGIN TRANSACTION;');
         try {
           for (const result of results) {
             if (result.ok && result.duration > 0) {
@@ -808,9 +817,9 @@ export class SqliteIndexer implements Indexer {
             }
             options?.onProgress?.(filled + failed, total, result.songId);
           }
-          db.exec("COMMIT;");
+          db.exec('COMMIT;');
         } catch (error) {
-          db.exec("ROLLBACK;");
+          db.exec('ROLLBACK;');
           throw error;
         }
 
@@ -840,7 +849,7 @@ export class SqliteIndexer implements Indexer {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
-      const rows = db.prepare("SELECT song_id, original_text FROM song_lyrics").all() as Array<{
+      const rows = db.prepare('SELECT song_id, original_text FROM song_lyrics').all() as Array<{
         song_id: string;
         original_text: string;
       }>;
@@ -889,7 +898,7 @@ export class SqliteIndexer implements Indexer {
         `DELETE FROM lyric_tokens
          WHERE lyric_id IN (SELECT id FROM song_lyrics WHERE original_text = ?)`
       );
-      const selectLyricIds = db.prepare("SELECT id FROM song_lyrics WHERE original_text = ?");
+      const selectLyricIds = db.prepare('SELECT id FROM song_lyrics WHERE original_text = ?');
       const insertToken = db.prepare(
         `INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -899,9 +908,7 @@ export class SqliteIndexer implements Indexer {
         const chunkKeys = misses.slice(i, i + chunkSize);
         // 修复（0.9.0）：分词输入必须是原始歌词文本，不是带引擎前缀的缓存 key。
         // 0.8.0 曾误将 key（"lindera-v5:..."）送入分词器，污染全库 token。
-        const chunkTexts = chunkKeys.map(
-          (key) => keyToOriginals.get(key)?.values().next().value ?? key
-        );
+        const chunkTexts = chunkKeys.map((key) => keyToOriginals.get(key)?.values().next().value ?? key);
         const chunkContexts = chunkKeys.map((key) => keyToContext.get(key) ?? null);
         const tokenBatches = this.analyzer.analyzeBatch
           ? await this.analyzer.analyzeBatch(chunkTexts, chunkContexts)
@@ -909,15 +916,14 @@ export class SqliteIndexer implements Indexer {
               chunkTexts.map((text, index) => this.analyzer.analyze(text, chunkContexts[index] ?? undefined))
             );
 
-        db.exec("BEGIN TRANSACTION;");
+        db.exec('BEGIN TRANSACTION;');
         try {
           for (let j = 0; j < chunkKeys.length; j += 1) {
             const key = chunkKeys[j];
             try {
-              const analyzed = (tokenBatches[j] ?? []).filter(
-                (token) => token.surface.trim().length > 0
-              );
-              const tokens = analyzed.length > 0 ? analyzed : tokenizeFallback(chunkTexts[j], chunkContexts[j] ?? undefined);
+              const analyzed = (tokenBatches[j] ?? []).filter((token) => token.surface.trim().length > 0);
+              const tokens =
+                analyzed.length > 0 ? analyzed : tokenizeFallback(chunkTexts[j], chunkContexts[j] ?? undefined);
               insertCache.run(key, JSON.stringify(tokens), Date.now());
 
               for (const original of keyToOriginals.get(key) ?? new Set<string>()) {
@@ -932,7 +938,7 @@ export class SqliteIndexer implements Indexer {
                       token.reading ?? null,
                       token.base,
                       token.pos ?? null,
-                      token.lang ?? "ja"
+                      token.lang ?? 'ja'
                     );
                   });
                 }
@@ -943,9 +949,9 @@ export class SqliteIndexer implements Indexer {
             }
             options?.onProgress?.(enriched + failed, total, key);
           }
-          db.exec("COMMIT;");
+          db.exec('COMMIT;');
         } catch (error) {
-          db.exec("ROLLBACK;");
+          db.exec('ROLLBACK;');
           throw error;
         }
 
@@ -960,12 +966,12 @@ export class SqliteIndexer implements Indexer {
   }
 
   private applyPerformancePragmas(db: Database.Database): void {
-    db.exec("PRAGMA journal_mode = WAL;");
-    db.exec("PRAGMA synchronous = NORMAL;");
-    db.exec("PRAGMA temp_store = MEMORY;");
-    db.exec("PRAGMA mmap_size = 268435456;");    // 256MB memory-mapped I/O
-    db.exec("PRAGMA cache_size = -65536;");       // 64MB page cache (negative = KB)
-    db.exec("PRAGMA wal_autocheckpoint = 1000;");  // checkpoint every 1000 pages
+    db.exec('PRAGMA journal_mode = WAL;');
+    db.exec('PRAGMA synchronous = NORMAL;');
+    db.exec('PRAGMA temp_store = MEMORY;');
+    db.exec('PRAGMA mmap_size = 268435456;'); // 256MB memory-mapped I/O
+    db.exec('PRAGMA cache_size = -65536;'); // 64MB page cache (negative = KB)
+    db.exec('PRAGMA wal_autocheckpoint = 1000;'); // checkpoint every 1000 pages
   }
 
   private ensureSchema(db: Database.Database): void {
@@ -993,8 +999,8 @@ export class SqliteIndexer implements Indexer {
     `);
 
     // 迁移：0.8.0 之前的库没有 lang 列（ADR-0008）。
-    const tokenColumns = db.prepare("PRAGMA table_info(lyric_tokens);").all() as Array<{ name: string }>;
-    if (!tokenColumns.some((column) => column.name === "lang")) {
+    const tokenColumns = db.prepare('PRAGMA table_info(lyric_tokens);').all() as Array<{ name: string }>;
+    if (!tokenColumns.some((column) => column.name === 'lang')) {
       db.exec("ALTER TABLE lyric_tokens ADD COLUMN lang TEXT NOT NULL DEFAULT 'ja';");
     }
 
@@ -1046,13 +1052,13 @@ export class SqliteIndexer implements Indexer {
     const hasDurationSec = songStateColumns.some((column) => column.name === 'duration_sec');
 
     if (!hasFileSizeBytes) {
-      db.exec("ALTER TABLE song_state ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;");
+      db.exec('ALTER TABLE song_state ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;');
     }
     if (!hasModifiedAtMs) {
-      db.exec("ALTER TABLE song_state ADD COLUMN modified_at_ms INTEGER NOT NULL DEFAULT 0;");
+      db.exec('ALTER TABLE song_state ADD COLUMN modified_at_ms INTEGER NOT NULL DEFAULT 0;');
     }
     if (!hasDurationSec) {
-      db.exec("ALTER TABLE song_state ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0;");
+      db.exec('ALTER TABLE song_state ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0;');
     }
   }
 }

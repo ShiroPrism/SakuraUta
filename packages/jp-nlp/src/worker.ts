@@ -1,16 +1,16 @@
-import { parentPort, workerData, type MessagePort } from "node:worker_threads";
-import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from "./lindera-analyzer.js";
-import { tokenizeFallback, type Token } from "./index.js";
-import type { LanguageContext } from "./language.js";
+import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
+import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from './lindera-analyzer.js';
+import { tokenizeFallback, type Token } from './index.js';
+import type { LanguageContext } from './language.js';
 
 /**
  * Worker request protocol — sent from WorkerAnalyzer (main thread).
  */
 export type WorkerRequest =
-  | { id: number; type: "warmup" }
-  | { id: number; type: "analyze"; text: string; context?: LanguageContext | null }
-  | { id: number; type: "analyzeBatch"; texts: string[]; contexts?: Array<LanguageContext | null> }
-  | { id: number; type: "analyzeForSearch"; text: string };
+  | { id: number; type: 'warmup' }
+  | { id: number; type: 'analyze'; text: string; context?: LanguageContext | null }
+  | { id: number; type: 'analyzeBatch'; texts: string[]; contexts?: Array<LanguageContext | null> }
+  | { id: number; type: 'analyzeForSearch'; text: string };
 
 /**
  * Worker response protocol — sent back to WorkerAnalyzer.
@@ -31,11 +31,11 @@ const analyzer = new LinderaAnalyzer((workerData ?? {}) as LinderaAnalyzerOption
 
 async function handleRequest(req: WorkerRequest): Promise<WorkerResponse> {
   switch (req.type) {
-    case "warmup": {
+    case 'warmup': {
       await analyzer.warmup();
       return { id: req.id, ok: true, warmed: true };
     }
-    case "analyze": {
+    case 'analyze': {
       try {
         const tokens = await analyzer.analyze(req.text, req.context ?? undefined);
         return { id: req.id, ok: true, tokens };
@@ -43,7 +43,7 @@ async function handleRequest(req: WorkerRequest): Promise<WorkerResponse> {
         return { id: req.id, ok: true, tokens: tokenizeFallback(req.text, req.context ?? undefined) };
       }
     }
-    case "analyzeBatch": {
+    case 'analyzeBatch': {
       if (req.texts.length === 0) {
         return { id: req.id, ok: true, batches: [] };
       }
@@ -58,7 +58,7 @@ async function handleRequest(req: WorkerRequest): Promise<WorkerResponse> {
         };
       }
     }
-    case "analyzeForSearch": {
+    case 'analyzeForSearch': {
       try {
         const analysis = await analyzer.analyzeForSearch(req.text);
         return { id: req.id, ok: true, analysis };
@@ -76,7 +76,7 @@ async function handleRequest(req: WorkerRequest): Promise<WorkerResponse> {
  * Entry point — wires the parent port message handler.
  */
 function attach(port: MessagePort): void {
-  port.on("message", async (req: WorkerRequest) => {
+  port.on('message', async (req: WorkerRequest) => {
     try {
       const res = await handleRequest(req);
       port.postMessage(res);

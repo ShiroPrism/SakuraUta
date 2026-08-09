@@ -13,8 +13,8 @@
  *   cc-cedict: [0-3]词性四级 [4]pinyin [5]traditional [6]simplified [7]definition
  */
 
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import {
   Tokenizer,
   loadDictionary,
@@ -22,14 +22,14 @@ import {
   type Dictionary,
   type Token as LinderaToken,
   type UserDictionary
-} from "lindera-nodejs";
-import type { JpNlpAnalyzer, Token } from "./index.js";
-import { tokenizeFallback } from "./index.js";
-import { tokenizeEnglish } from "./en-tokenizer.js";
-import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from "./language.js";
-import { resolveDictDir } from "./dict-paths.js";
+} from 'lindera-nodejs';
+import type { JpNlpAnalyzer, Token } from './index.js';
+import { tokenizeFallback } from './index.js';
+import { tokenizeEnglish } from './en-tokenizer.js';
+import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
+import { resolveDictDir } from './dict-paths.js';
 
-export type LinderaMode = "normal" | "decompose";
+export type LinderaMode = 'normal' | 'decompose';
 
 /**
  * 查询专用双路解析结果（ADR-0009）：
@@ -56,10 +56,10 @@ const IPADIC_FIELD = { posStart: 0, posEnd: 3, baseForm: 6, reading: 7 };
 const KO_DIC_FIELD = { tag: 0, reading: 3 };
 const CC_CEDICT_FIELD = { posStart: 0, posEnd: 3, pinyin: 4, simplified: 6 };
 
-const LANG_DICT_DIR_NAME: Record<Exclude<LanguageCode, "en">, string> = {
-  ja: "lindera-ipadic",
-  ko: "lindera-ko-dic",
-  zh: "lindera-cc-cedict"
+const LANG_DICT_DIR_NAME: Record<Exclude<LanguageCode, 'en'>, string> = {
+  ja: 'lindera-ipadic',
+  ko: 'lindera-ko-dic',
+  zh: 'lindera-cc-cedict'
 };
 
 function katakanaToHiragana(text: string): string {
@@ -71,26 +71,26 @@ function katakanaToHiragana(text: string): string {
       }
       return char;
     })
-    .join("");
+    .join('');
 }
 
 function cleanField(value: string | null | undefined): string | undefined {
-  if (!value || value === "*") {
+  if (!value || value === '*') {
     return undefined;
   }
   return value;
 }
 
 function joinPos(details: string[], start: number, end: number): string {
-  const parts = details.slice(start, end + 1).filter((p) => p && p !== "*");
-  return parts.length > 0 ? parts.join("-") : "unknown";
+  const parts = details.slice(start, end + 1).filter((p) => p && p !== '*');
+  return parts.length > 0 ? parts.join('-') : 'unknown';
 }
 
 function mapJapaneseToken(token: LinderaToken): Token {
   const details = token.details;
   const surface = token.surface;
   if (token.isUnknown || details.length === 0) {
-    return { surface, base: surface, pos: "unknown", lang: "ja" };
+    return { surface, base: surface, pos: 'unknown', lang: 'ja' };
   }
   const readingKatakana = cleanField(details[IPADIC_FIELD.reading]);
   return {
@@ -98,7 +98,7 @@ function mapJapaneseToken(token: LinderaToken): Token {
     base: cleanField(details[IPADIC_FIELD.baseForm]) ?? surface,
     pos: joinPos(details, IPADIC_FIELD.posStart, IPADIC_FIELD.posEnd),
     reading: readingKatakana ? katakanaToHiragana(readingKatakana) : undefined,
-    lang: "ja"
+    lang: 'ja'
   };
 }
 
@@ -106,16 +106,16 @@ function mapKoreanToken(token: LinderaToken): Token {
   const details = token.details;
   const surface = token.surface;
   if (token.isUnknown || details.length === 0) {
-    return { surface, base: surface, pos: "unknown", lang: "ko" };
+    return { surface, base: surface, pos: 'unknown', lang: 'ko' };
   }
   // ko-dic 无 lemma 字段（官方 README 明示）：base 取 surface，
   // 活用还原留待未来规则层（ADR-0008 已知缺口）。
   return {
     surface,
     base: surface,
-    pos: cleanField(details[KO_DIC_FIELD.tag]) ?? "unknown",
+    pos: cleanField(details[KO_DIC_FIELD.tag]) ?? 'unknown',
     reading: cleanField(details[KO_DIC_FIELD.reading]),
-    lang: "ko"
+    lang: 'ko'
   };
 }
 
@@ -123,7 +123,7 @@ function mapChineseToken(token: LinderaToken): Token {
   const details = token.details;
   const surface = token.surface;
   if (token.isUnknown || details.length === 0) {
-    return { surface, base: surface, pos: "unknown", lang: "zh" };
+    return { surface, base: surface, pos: 'unknown', lang: 'zh' };
   }
   // base 取简体形：繁体输入 token 归一到简体，支持繁→简搜索（ADR-0008 §4.3）。
   return {
@@ -131,7 +131,7 @@ function mapChineseToken(token: LinderaToken): Token {
     base: cleanField(details[CC_CEDICT_FIELD.simplified]) ?? surface,
     pos: joinPos(details, CC_CEDICT_FIELD.posStart, CC_CEDICT_FIELD.posEnd),
     reading: cleanField(details[CC_CEDICT_FIELD.pinyin]),
-    lang: "zh"
+    lang: 'zh'
   };
 }
 
@@ -153,14 +153,14 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
 
   constructor(options?: LinderaAnalyzerOptions) {
     this.dictDir = options?.dictDir ?? resolveDictDir();
-    this.mode = options?.mode ?? "normal";
+    this.mode = options?.mode ?? 'normal';
     this.userDictDir = options?.userDictDir;
     this.quiet = options?.quiet ?? true;
   }
 
   /** 预加载日语词典（默认主语种）。ko/zh 保持懒加载。 */
   async warmup(): Promise<void> {
-    this.getLang("ja");
+    this.getLang('ja');
   }
 
   private log(message: string): void {
@@ -177,19 +177,16 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     console.warn(`[lindera] ${message}`);
   }
 
-  private getLang(lang: Exclude<LanguageCode, "en">): LoadedLang | null {
+  private getLang(lang: Exclude<LanguageCode, 'en'>): LoadedLang | null {
     if (this.loaded.has(lang)) {
       return this.loaded.get(lang) ?? null;
     }
 
-    let result: LoadedLang | null = null;
     const dictPath = path.join(this.dictDir, LANG_DICT_DIR_NAME[lang]);
+    let result: LoadedLang | null;
     try {
       if (!existsSync(dictPath)) {
-        this.warnOnce(
-          lang,
-          `词典缺失：${dictPath} 不存在。运行 \`node scripts/fetch-lindera-dicts.mjs\` 下载。`
-        );
+        this.warnOnce(lang, `词典缺失：${dictPath} 不存在。运行 \`node scripts/fetch-lindera-dicts.mjs\` 下载。`);
         this.loaded.set(lang, null);
         return null;
       }
@@ -200,7 +197,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
         ? new Tokenizer(dictionary, this.mode, userDictionary)
         : new Tokenizer(dictionary, this.mode);
       result = { tokenizer };
-      this.log(`${lang} tokenizer ready${userDictionary ? " (with user dictionary)" : ""}`);
+      this.log(`${lang} tokenizer ready${userDictionary ? ' (with user dictionary)' : ''}`);
     } catch (error) {
       this.warnOnce(lang, `${lang} 词典加载失败：${error instanceof Error ? error.message : String(error)}`);
       result = null;
@@ -215,7 +212,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
    * 由 loadUserDictionary 直接加载（官方示例用法），metadata 必须取自
    * 主词典以对齐 schema。每次加载主词典时同步加载，CSV 缺失则跳过。
    */
-  private tryLoadUserDictionary(lang: Exclude<LanguageCode, "en">, dictionary: Dictionary): UserDictionary | null {
+  private tryLoadUserDictionary(lang: Exclude<LanguageCode, 'en'>, dictionary: Dictionary): UserDictionary | null {
     if (!this.userDictDir) {
       return null;
     }
@@ -224,8 +221,8 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
       return null;
     }
 
-    const content = readFileSync(csvPath, "utf8");
-    const hasEntry = content.split(/\r?\n/).some((line) => line.trim().length > 0 && !line.startsWith("#"));
+    const content = readFileSync(csvPath, 'utf8');
+    const hasEntry = content.split(/\r?\n/).some((line) => line.trim().length > 0 && !line.startsWith('#'));
     if (!hasEntry) {
       return null;
     }
@@ -235,7 +232,10 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
       this.log(`user dictionary loaded: ${csvPath}`);
       return userDictionary;
     } catch (error) {
-      this.warnOnce(`user-${lang}`, `用户词典加载失败（忽略）：${error instanceof Error ? error.message : String(error)}`);
+      this.warnOnce(
+        `user-${lang}`,
+        `用户词典加载失败（忽略）：${error instanceof Error ? error.message : String(error)}`
+      );
       return null;
     }
   }
@@ -259,7 +259,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     if (!cleaned) {
       return [];
     }
-    if (lang === "en") {
+    if (lang === 'en') {
       return tokenizeEnglish(cleaned);
     }
 
@@ -270,14 +270,14 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
 
     try {
       const rawTokens = loaded.tokenizer.tokenize(cleaned);
-      const mapper =
-        lang === "ja" ? mapJapaneseToken : lang === "ko" ? mapKoreanToken : mapChineseToken;
-      const tokens = rawTokens
-        .map((token) => mapper(token))
-        .filter((token) => token.surface.trim().length > 0);
+      const mapper = lang === 'ja' ? mapJapaneseToken : lang === 'ko' ? mapKoreanToken : mapChineseToken;
+      const tokens = rawTokens.map((token) => mapper(token)).filter((token) => token.surface.trim().length > 0);
       return tokens.length > 0 ? tokens : tokenizeFallback(cleaned);
     } catch (error) {
-      this.warnOnce(`tokenize-${lang}`, `${lang} 分词失败，回退兜底：${error instanceof Error ? error.message : String(error)}`);
+      this.warnOnce(
+        `tokenize-${lang}`,
+        `${lang} 分词失败，回退兜底：${error instanceof Error ? error.message : String(error)}`
+      );
       return tokenizeFallback(cleaned);
     }
   }
@@ -302,10 +302,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
 
     const routed = this.tokenizeLine(cleaned);
     const lang = detectLanguage(cleaned);
-    const jaPath =
-      lang !== null && lang !== "ja" && containsHan(cleaned)
-        ? this.tokenizeAs(cleaned, "ja")
-        : null;
+    const jaPath = lang !== null && lang !== 'ja' && containsHan(cleaned) ? this.tokenizeAs(cleaned, 'ja') : null;
 
     return { routed, jaPath };
   }

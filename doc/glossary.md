@@ -78,3 +78,21 @@
 | **EPERM / 文件锁** | Windows 下被进程加载的 `.node`（DLL）允许改名但禁止删除，`unlink` 报 `EPERM`。排查方式：PowerShell 枚举各进程 Modules 中落在仓库 `node_modules` 内的文件（ADR-0005）。 |
 | **out/** | electron-vite 产物目录：`out/main`（main.js + main-dev.js）、`out/preload`（preload.cjs）、`out/renderer`。取代旧的 `dist/`。 |
 | **ELECTRON_RENDERER_URL** | electron-vite dev 注入的环境变量，指向 renderer dev server。main.ts 据此判定 dev 模式并加载页面。 |
+
+## 工程审计（2026-08-08）
+
+以下术语来自 2026-08-08 工程健康审计（ADR-0011），用于统一描述已确认的结构性债务。
+
+| 术语 | 定义 |
+|------|------|
+| **双数据通道** | renderer 同时经 preload/IPC（8 方法）与直连 HTTP :3001（15 处 fetch + 3 处 URL 引用，其中 3 处写操作：时长回写/触发重建/词典切换）两条路径访问数据层的现状。contextIsolation 的安全投资因 HTTP 旁路未兑现。ADR-0011 决议：最终只保留一条数据通道（媒体流例外）。 |
+| **main-dev backend** | `apps/desktop/src/main-dev.ts`：名为 "dev" 实为随安装包发布的生产 backend（1487 行，HTTP 路由/直查 SQL/NLP 编排/fs.watch/4 条 spawn 管线五合一）。全仓最大上帝文件与误导命名。Phase 5 拆分并更名 `backend/server.ts`。 |
+| **打包态 spawn 断裂** | 生产包内仍 spawn `pnpm --filter @okashi/cli`（main-dev.ts:815 起），而 resources 无 pnpm/CLI——index/backfill/enrich/rebuild 四管线在发布版静默失败。P0 问题 F-02。 |
+| **rebuild 即迁移** | 当前 schema 演进机制：改表结构后靠文档约定提醒全量 rebuild。代价：`user_version` 恒为 0、rebuild 附带清空歌曲时长（indexer:452 把 duration 置 0）、无断点恢复。Phase 2 以 user_version 迁移 runner 取代。 |
+| **派生表 / 用户数据表** | ADR-0011 固化的数据分层概念：派生表（lyric_tokens 等）可随时重建；用户/外部数据表（翻译、远端 id、同步水位）rebuild 必须保留。当前架构无此分层，是 API 同步的第一障碍。 |
+| **静默降级** | 系统在关键资产缺失时不报错的文化模式：词典缺失→整句兜底 token（精度崩塌无告警）、worker 挂→进程内降级、search 异常→`catch { return [] }`。0.4.0 fallback 垃圾数据与 0.9.0 enrich 污染事故的共同放大器。 |
+| **契约多份拷贝** | 同一契约在多处手抄且平行漂移：schema 知识三份（indexer DDL / search SQL / ranking 测试）、候选生成两套（cli.ts:82-128 vs searchEngine.ts:193-311，已分叉）、类型多份（SongMetadata×3）。Phase 2 收敛为单一权威。 |
+| **考古层** | 已退役实现残留于仓库的沉积物：`search/src/index.js`（上一代 node:sqlite+FTS5 实现，且已提交进 src/）、`jp-nlp/dist/sudachi-analyzer.js`、`.deploy-app/AGENTS.md`（Kuromoji 时代）、生产库中 189 万行的废弃 FTS 表 `lyric_index`。 |
+| **安全基线四缺** | Electron 层缺失的四项基线：CSP、导航锁定（will-navigate/setWindowOpenHandler）、权限请求处理器、autoUpdater。与 backend 网络敞口（F-01）共同构成 Electron 安全模型的 D+ 评级。 |
+| **媒体 kind 维度** | 字幕搜索（SRT/ASS）的缺失抽象：schema/类型/扫描/查询四层均无"文本来源类型"字段（indexer:119 仅认 .lrc），且 songId 与 lrc 路径绑死、无配对音频不入库。Phase 3 的前置工作。 |
+| **同步水位** | API 同步所需的增量标记。当前 `upsertSongState` 整行覆盖且 updated_at 每次刷 `Date.now()`，无法充当水位；删歌为硬删、无墓碑。Phase 4 的前置工作。 |

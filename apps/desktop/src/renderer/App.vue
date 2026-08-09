@@ -1,21 +1,19 @@
 ﻿<template>
-  <div
-    class="okashi-theme relative isolate h-screen overflow-hidden p-7"
-    :data-theme="themeMode"
-  >
+  <div class="okashi-theme relative isolate h-screen overflow-hidden p-7" :data-theme="themeMode">
     <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
       <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
       <div class="absolute inset-0 bg-[var(--ok-overlay)]"></div>
     </div>
 
-    <div
-      v-if="isRebuilding"
-      class="pointer-events-none absolute left-4 right-4 top-4 z-50"
-    >
-      <div class="rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-4 py-3 text-[var(--ok-text-primary)] shadow-[0_18px_34px_rgba(8,5,18,0.36)] backdrop-blur-sm">
+    <div v-if="isRebuilding" class="pointer-events-none absolute left-4 right-4 top-4 z-50">
+      <div
+        class="rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-4 py-3 text-[var(--ok-text-primary)] shadow-[0_18px_34px_rgba(8,5,18,0.36)] backdrop-blur-sm"
+      >
         <div class="flex items-center gap-3 text-sm">
           <p class="font-semibold">索引重建中</p>
-          <p class="min-w-0 truncate text-[var(--ok-text-secondary)]">{{ rebuildStatus.message || '后台正在更新索引，列表和播放器仍可使用' }}</p>
+          <p class="min-w-0 truncate text-[var(--ok-text-secondary)]">
+            {{ rebuildStatus.message || '后台正在更新索引，列表和播放器仍可使用' }}
+          </p>
           <p class="ml-auto whitespace-nowrap text-xs text-[var(--ok-text-secondary)]">
             {{ rebuildStatus.processedSongs }} / {{ rebuildStatus.totalSongs || '?' }}
             <span v-if="rebuildStatus.failedSongs > 0">（失败 {{ rebuildStatus.failedSongs }}）</span>
@@ -28,226 +26,301 @@
       <section
         class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[18px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell)] p-[22px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-[18px] max-[1120px]:hidden"
       >
-      <nav class="mb-4 border-b border-[var(--ok-shell-divider)] pb-3">
-        <div class="grid grid-cols-4 gap-2 max-[640px]:grid-cols-2">
-          <button
-            v-for="item in LEFT_PANEL_ITEMS"
-            :key="item.id"
-            class="cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-medium transition"
-            :class="activePanel === item.id ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)] shadow-[0_10px_22px_rgba(167,78,255,0.18)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]'"
-            @click="activePanel = item.id"
-          >{{ item.label }}</button>
+        <nav class="mb-4 border-b border-[var(--ok-shell-divider)] pb-3">
+          <div class="grid grid-cols-4 gap-2 max-[640px]:grid-cols-2">
+            <button
+              v-for="item in LEFT_PANEL_ITEMS"
+              :key="item.id"
+              class="cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-medium transition"
+              :class="
+                activePanel === item.id
+                  ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)] shadow-[0_10px_22px_rgba(167,78,255,0.18)]'
+                  : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]'
+              "
+              @click="activePanel = item.id"
+            >
+              {{ item.label }}
+            </button>
+          </div>
+        </nav>
+
+        <div v-show="activePanel === 'search'" class="flex min-h-0 flex-1 flex-col">
+          <SearchInputHistoryPanel
+            :search-query="searchQuery"
+            :is-searching="isSearching"
+            :is-search-locked="isSearchLocked"
+            :search-history="searchHistory"
+            :on-search-input="onSearchInput"
+            :handle-search="handleSearch"
+            :clear-search-history="clearSearchHistory"
+            :run-search-from-history="runSearchFromHistory"
+            :remove-search-history-item="removeSearchHistoryItem"
+          />
+
+          <SearchResultsPanel
+            :query-info="queryInfo"
+            :should-show-english-gloss="shouldShowEnglishGloss"
+            :query-gloss-loading="queryGlossLoading"
+            :query-english-glosses="queryEnglishGlosses"
+            :error="error"
+            :is-searching="isSearching"
+            :has-searched="hasSearched"
+            :results="results"
+            :format-time="formatTime"
+            :play-result="playResult"
+            :open-anki-modal="openAnkiModal"
+          />
         </div>
-      </nav>
 
-      <div v-show="activePanel === 'search'" class="flex min-h-0 flex-1 flex-col">
-        <SearchInputHistoryPanel
-          :search-query="searchQuery"
-          :is-searching="isSearching"
-          :is-search-locked="isSearchLocked"
-          :search-history="searchHistory"
-          :on-search-input="onSearchInput"
-          :handle-search="handleSearch"
-          :clear-search-history="clearSearchHistory"
-          :run-search-from-history="runSearchFromHistory"
-          :remove-search-history-item="removeSearchHistoryItem"
+        <TokenizationPanel
+          v-show="activePanel === 'tokenization'"
+          :line-tokens="lineTokens"
+          :is-loading-tokens="isLoadingTokens"
+          :tokens-error="tokensError"
+          :selected-token="selectedToken"
+          :word-detail="wordDetail"
+          :is-loading-word-detail="isLoadingWordDetail"
+          :is-word-popup-visible="isWordPopupVisible"
+          :word-popup-position="wordPopupPosition"
+          :open-word-popup="openWordPopup"
+          :close-word-popup="closeWordPopup"
         />
 
-        <SearchResultsPanel
-          :query-info="queryInfo"
-          :should-show-english-gloss="shouldShowEnglishGloss"
-          :query-gloss-loading="queryGlossLoading"
-          :query-english-glosses="queryEnglishGlosses"
-          :error="error"
-          :is-searching="isSearching"
-          :has-searched="hasSearched"
-          :results="results"
-          :format-time="formatTime"
-          :play-result="playResult"
-          :open-anki-modal="openAnkiModal"
+        <SettingsPanel
+          v-show="activePanel === 'settings'"
+          :audio-path="settingsAudioPath"
+          :lyrics-path="settingsLyricsPath"
+          :use-same-lyrics-path="useSameLyricsPath"
+          :dictionary-db-path="settingsDictionaryDbPath"
+          :is-rebuilding="isRebuilding"
+          :search-history-limit="searchHistoryLimit"
+          :record-no-result-search-history="recordNoResultSearchHistory"
+          :theme-mode="themeMode"
+          :background-mode="backgroundMode"
+          :background-blur="backgroundBlur"
+          :furigana-enabled="furiganaEnabled"
+          :anki-connect-url="ankiConnectUrl"
+          :anki-deck-name="ankiDeckName"
+          :anki-note-type="ankiNoteType"
+          :anki-media-path="ankiMediaPath"
+          :on-browse-audio-path="browseLibraryPath"
+          :on-apply-audio-path="applyLibraryPath"
+          :on-browse-lyrics-path="browseLyricsPath"
+          :on-browse-dictionary-db-path="browseDictionaryDbPath"
+          :on-browse-anki-media-path="browseAnkiMediaPath"
+          :on-apply-dictionary-db-path="applyDictionaryPath"
+          :on-apply-search-history-limit="applySearchHistoryLimit"
+          :on-persist="persistUiSettings"
+          :on-update-audio-path="
+            (v) => {
+              settingsAudioPath = v;
+            }
+          "
+          :on-update-lyrics-path="
+            (v) => {
+              settingsLyricsPath = v;
+            }
+          "
+          :on-update-use-same-lyrics-path="
+            (v) => {
+              useSameLyricsPath = v;
+            }
+          "
+          :on-update-dictionary-db-path="
+            (v) => {
+              settingsDictionaryDbPath = v;
+            }
+          "
+          :on-update-search-history-limit="
+            (v) => {
+              searchHistoryLimit = v;
+            }
+          "
+          :on-update-record-no-result="
+            (v) => {
+              recordNoResultSearchHistory = v;
+            }
+          "
+          :on-update-theme-mode="
+            (v) => {
+              themeMode = v;
+            }
+          "
+          :on-update-background-mode="
+            (v) => {
+              backgroundMode = v;
+            }
+          "
+          :on-update-background-blur="
+            (v) => {
+              backgroundBlur = v;
+            }
+          "
+          :on-update-furigana-enabled="
+            (v) => {
+              furiganaEnabled = v;
+            }
+          "
+          :on-update-anki-connect-url="
+            (v) => {
+              ankiConnectUrl = v;
+            }
+          "
+          :on-update-anki-deck-name="
+            (v) => {
+              ankiDeckName = v;
+            }
+          "
+          :on-update-anki-note-type="
+            (v) => {
+              ankiNoteType = v;
+            }
+          "
+          :on-update-anki-media-path="
+            (v) => {
+              ankiMediaPath = v;
+            }
+          "
         />
-      </div>
 
-      <TokenizationPanel
-        v-show="activePanel === 'tokenization'"
-        :line-tokens="lineTokens"
-        :is-loading-tokens="isLoadingTokens"
-        :tokens-error="tokensError"
-        :selected-token="selectedToken"
-        :word-detail="wordDetail"
-        :is-loading-word-detail="isLoadingWordDetail"
-        :is-word-popup-visible="isWordPopupVisible"
-        :word-popup-position="wordPopupPosition"
-        :open-word-popup="openWordPopup"
-        :close-word-popup="closeWordPopup"
-      />
-
-      <SettingsPanel
-        v-show="activePanel === 'settings'"
-        :audio-path="settingsAudioPath"
-        :lyrics-path="settingsLyricsPath"
-        :use-same-lyrics-path="useSameLyricsPath"
-        :dictionary-db-path="settingsDictionaryDbPath"
-        :is-rebuilding="isRebuilding"
-        :search-history-limit="searchHistoryLimit"
-        :record-no-result-search-history="recordNoResultSearchHistory"
-        :theme-mode="themeMode"
-        :background-mode="backgroundMode"
-        :background-blur="backgroundBlur"
-        :furigana-enabled="furiganaEnabled"
-        :anki-connect-url="ankiConnectUrl"
-        :anki-deck-name="ankiDeckName"
-        :anki-note-type="ankiNoteType"
-        :anki-media-path="ankiMediaPath"
-        :on-browse-audio-path="browseLibraryPath"
-        :on-apply-audio-path="applyLibraryPath"
-        :on-browse-lyrics-path="browseLyricsPath"
-        :on-browse-dictionary-db-path="browseDictionaryDbPath"
-        :on-browse-anki-media-path="browseAnkiMediaPath"
-        :on-apply-dictionary-db-path="applyDictionaryPath"
-        :on-apply-search-history-limit="applySearchHistoryLimit"
-        :on-persist="persistUiSettings"
-        :on-update-audio-path="v => { settingsAudioPath = v }"
-        :on-update-lyrics-path="v => { settingsLyricsPath = v }"
-        :on-update-use-same-lyrics-path="v => { useSameLyricsPath = v }"
-        :on-update-dictionary-db-path="v => { settingsDictionaryDbPath = v }"
-        :on-update-search-history-limit="v => { searchHistoryLimit = v }"
-        :on-update-record-no-result="v => { recordNoResultSearchHistory = v }"
-        :on-update-theme-mode="v => { themeMode = v }"
-        :on-update-background-mode="v => { backgroundMode = v }"
-        :on-update-background-blur="v => { backgroundBlur = v }"
-        :on-update-furigana-enabled="v => { furiganaEnabled = v }"
-        :on-update-anki-connect-url="v => { ankiConnectUrl = v }"
-        :on-update-anki-deck-name="v => { ankiDeckName = v }"
-        :on-update-anki-note-type="v => { ankiNoteType = v }"
-        :on-update-anki-media-path="v => { ankiMediaPath = v }"
-      />
-
-
-
-      <SongListPanel
-        v-show="activePanel === 'song-list'"
-        :songs="songList"
-        :is-loading="isSongListLoading"
-        :error="songListError"
-        :playing-song-id="playingSongId"
-        @play="playSongFromList"
-        @refresh="refreshSongs"
-      />
+        <SongListPanel
+          v-show="activePanel === 'song-list'"
+          :songs="songList"
+          :is-loading="isSongListLoading"
+          :error="songListError"
+          :playing-song-id="playingSongId"
+          @play="playSongFromList"
+          @refresh="refreshSongs"
+        />
       </section>
 
       <section
         class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-y-5 rounded-[20px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] p-[30px_30px_20px] shadow-[0_24px_56px_rgba(8,5,18,0.45)]"
       >
-      <div class="flex items-start justify-between gap-4 text-[var(--ok-text-primary)] max-[1200px]:flex-col max-[1200px]:gap-2">
-        <div class="min-w-0">
-          <h2 class="mb-1.5 max-w-[500px] truncate text-[38px] leading-[1.1] font-bold max-[1200px]:text-[28px]" :title="nowPlayingTitle">{{ nowPlayingTitle }}</h2>
-          <p class="text-sm max-w-[500px] truncate text-[var(--ok-text-secondary)]">{{ nowPlayingArtist }}</p>
+        <div
+          class="flex items-start justify-between gap-4 text-[var(--ok-text-primary)] max-[1200px]:flex-col max-[1200px]:gap-2"
+        >
+          <div class="min-w-0">
+            <h2
+              class="mb-1.5 max-w-[500px] truncate text-[38px] leading-[1.1] font-bold max-[1200px]:text-[28px]"
+              :title="nowPlayingTitle"
+            >
+              {{ nowPlayingTitle }}
+            </h2>
+            <p class="text-sm max-w-[500px] truncate text-[var(--ok-text-secondary)]">{{ nowPlayingArtist }}</p>
+          </div>
+
+          <div class="flex shrink-0 gap-2 max-[1200px]:self-end">
+            <button
+              class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+              :class="
+                lyricPanelMode === 'timeline'
+                  ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                  : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+              "
+              @click="setLyricPanelMode('timeline')"
+            >
+              滚动歌词
+            </button>
+            <button
+              class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+              :class="
+                lyricPanelMode === 'metadata'
+                  ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                  : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+              "
+              @click="setLyricPanelMode('metadata')"
+            >
+              歌词元信息
+            </button>
+          </div>
         </div>
 
-        <div class="flex shrink-0 gap-2 max-[1200px]:self-end">
-          <button
-            class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-            :class="lyricPanelMode === 'timeline' ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
-            @click="setLyricPanelMode('timeline')"
-          >
-            滚动歌词
-          </button>
-          <button
-            class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-            :class="lyricPanelMode === 'metadata' ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]' : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'"
-            @click="setLyricPanelMode('metadata')"
-          >
-            歌词元信息
-          </button>
-        </div>
-      </div>
+        <LyricsDisplayPanel
+          :lyric-panel-mode="lyricPanelMode"
+          :is-lyric-timeline-visible="isLyricTimelineVisible"
+          :timeline-display-time="timelineDisplayTime"
+          :displayed-song-lines="displayedSongLines"
+          :active-lyric-index="activeLyricIndex"
+          :lyric-top-spacer-height="lyricTopSpacerHeight"
+          :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
+          :lyrics-metadata="lyricsMetadata"
+          :is-lyrics-metadata-loading="isLyricsMetadataLoading"
+          :lyrics-metadata-error="lyricsMetadataError"
+          :furigana-enabled="furiganaEnabled"
+          :show-lyric-translation="showLyricTranslation"
+          :show-lyric-romaji="showLyricRomaji"
+          :show-metadata-translation="showMetadataTranslation"
+          :show-metadata-romaji="showMetadataRomaji"
+          :show-metadata-timeline="showMetadataTimeline"
+          :metadata-romaji-by-time="metadataRomajiByTime"
+          :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
+          :lyrics-context-menu-position="lyricsContextMenuPosition"
+          :lyric-font-size="lyricFontSize"
+          :lyric-click-offset-display="lyricClickOffsetDisplay"
+          :format-time="formatTime"
+          :set-lyrics-container-ref="setLyricsContainerRef"
+          :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
+          :set-lyric-line-ref="setLyricLineRef"
+          :on-lyrics-scroll="onLyricsScroll"
+          :on-lyrics-wheel="onLyricsWheel"
+          :on-lyrics-pointer-down="onLyricsPointerDown"
+          :on-lyrics-touch-start="onLyricsTouchStart"
+          :open-lyrics-context-menu="openLyricsContextMenu"
+          :on-lyric-line-click="onLyricLineClick"
+          :get-lyric-line-style="getLyricLineStyle"
+          :toggle-lyric-translation="toggleLyricTranslation"
+          :toggle-lyric-romaji="toggleLyricRomaji"
+          :toggle-metadata-translation="toggleMetadataTranslation"
+          :toggle-metadata-romaji="toggleMetadataRomaji"
+          :toggle-metadata-timeline="toggleMetadataTimeline"
+          :is-shadow-playing="isShadowPlaying"
+          :shadow-active-key="shadowActiveKey"
+          :shadow-is-looping="shadowIsLooping"
+          :play-single-line="playSingleLine"
+          :loop-single-line="loopSingleLine"
+          :play-multiple-segments="playMultipleSegments"
+          :loop-multiple-segments="loopMultipleSegments"
+          :stop-shadow-reading="stopShadowReading"
+          :decrease-lyric-font-size="decreaseLyricFontSize"
+          :increase-lyric-font-size="increaseLyricFontSize"
+          :reset-lyric-font-size="resetLyricFontSize"
+          :adjust-lyric-click-offset="adjustLyricClickOffset"
+          :reset-lyric-click-offset="resetLyricClickOffset"
+          :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+        />
 
-      <LyricsDisplayPanel
-        :lyric-panel-mode="lyricPanelMode"
-        :is-lyric-timeline-visible="isLyricTimelineVisible"
-        :timeline-display-time="timelineDisplayTime"
-        :displayed-song-lines="displayedSongLines"
-        :active-lyric-index="activeLyricIndex"
-        :lyric-top-spacer-height="lyricTopSpacerHeight"
-        :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
-        :lyrics-metadata="lyricsMetadata"
-        :is-lyrics-metadata-loading="isLyricsMetadataLoading"
-        :lyrics-metadata-error="lyricsMetadataError"
-        :furigana-enabled="furiganaEnabled"
-        :show-lyric-translation="showLyricTranslation"
-        :show-lyric-romaji="showLyricRomaji"
-        :show-metadata-translation="showMetadataTranslation"
-        :show-metadata-romaji="showMetadataRomaji"
-        :show-metadata-timeline="showMetadataTimeline"
-        :metadata-romaji-by-time="metadataRomajiByTime"
-        :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
-        :lyrics-context-menu-position="lyricsContextMenuPosition"
-        :lyric-font-size="lyricFontSize"
-        :lyric-click-offset-display="lyricClickOffsetDisplay"
-        :format-time="formatTime"
-        :set-lyrics-container-ref="setLyricsContainerRef"
-        :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
-        :set-lyric-line-ref="setLyricLineRef"
-        :on-lyrics-scroll="onLyricsScroll"
-        :on-lyrics-wheel="onLyricsWheel"
-        :on-lyrics-pointer-down="onLyricsPointerDown"
-        :on-lyrics-touch-start="onLyricsTouchStart"
-        :open-lyrics-context-menu="openLyricsContextMenu"
-        :on-lyric-line-click="onLyricLineClick"
-        :get-lyric-line-style="getLyricLineStyle"
-        :toggle-lyric-translation="toggleLyricTranslation"
-        :toggle-lyric-romaji="toggleLyricRomaji"
-        :toggle-metadata-translation="toggleMetadataTranslation"
-        :toggle-metadata-romaji="toggleMetadataRomaji"
-        :toggle-metadata-timeline="toggleMetadataTimeline"
-        :is-shadow-playing="isShadowPlaying"
-        :shadow-active-key="shadowActiveKey"
-        :shadow-is-looping="shadowIsLooping"
-        :play-single-line="playSingleLine"
-        :loop-single-line="loopSingleLine"
-        :play-multiple-segments="playMultipleSegments"
-        :loop-multiple-segments="loopMultipleSegments"
-        :stop-shadow-reading="stopShadowReading"
-        :decrease-lyric-font-size="decreaseLyricFontSize"
-        :increase-lyric-font-size="increaseLyricFontSize"
-        :reset-lyric-font-size="resetLyricFontSize"
-        :adjust-lyric-click-offset="adjustLyricClickOffset"
-        :reset-lyric-click-offset="resetLyricClickOffset"
-        :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
-      />
+        <PlayerControls
+          v-if="lyricPanelMode !== 'metadata'"
+          :current-play-time="currentPlayTime"
+          :current-play-time-label="formatTime(currentPlayTime)"
+          :duration="duration"
+          :duration-label="formatTime(duration)"
+          :can-play-previous="canPlayPrevious"
+          :can-play-next="canPlayNext"
+          :is-playing="isPlaying"
+          :playback-rate-display="playbackRateDisplay"
+          :playback-rate="playbackRate"
+          :volume="volume"
+          @seek="onSeek"
+          @previous="playPrevious"
+          @toggle-play="togglePlay"
+          @next="playNext"
+          @playback-rate-input="onPlaybackRateChange"
+          @volume-input="onVolumeChange"
+          @playback-rate-change="setPlaybackRate"
+          @volume-change="setVolume"
+        />
 
-      <PlayerControls
-        v-if="lyricPanelMode !== 'metadata'"
-        :current-play-time="currentPlayTime"
-        :current-play-time-label="formatTime(currentPlayTime)"
-        :duration="duration"
-        :duration-label="formatTime(duration)"
-        :can-play-previous="canPlayPrevious"
-        :can-play-next="canPlayNext"
-        :is-playing="isPlaying"
-        :playback-rate-display="playbackRateDisplay"
-        :playback-rate="playbackRate"
-        :volume="volume"
-        @seek="onSeek"
-        @previous="playPrevious"
-        @toggle-play="togglePlay"
-        @next="playNext"
-        @playback-rate-input="onPlaybackRateChange"
-        @volume-input="onVolumeChange"
-        @playback-rate-change="setPlaybackRate"
-        @volume-change="setVolume"
-      />
-
-      <audio
-        ref="audioPlayer"
-        :src="activeAudioUrl"
-        class="hidden"
-        @timeupdate="handleAudioTimeUpdate"
-        @loadedmetadata="handleLoadedMetadata"
-        @play="isPlaying = true"
-        @pause="isPlaying = false"
-      />
+        <audio
+          ref="audioPlayer"
+          :src="activeAudioUrl"
+          class="hidden"
+          @timeupdate="handleAudioTimeUpdate"
+          @loadedmetadata="handleLoadedMetadata"
+          @play="isPlaying = true"
+          @pause="isPlaying = false"
+        />
       </section>
     </div>
 
@@ -301,14 +374,6 @@ interface SongLine {
   romajiText?: string;
 }
 
-interface DisplaySongLine {
-  time: number;
-  rawText: string;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-}
-
 interface SongMetadata {
   songId: string;
   title: string;
@@ -325,14 +390,13 @@ const LEFT_PANEL_ITEMS: ReadonlyArray<{ id: LeftPanelId; label: string }> = [
   { id: 'search', label: '搜词' },
   { id: 'tokenization', label: '分词' },
   { id: 'song-list', label: '歌曲' },
-  { id: 'settings', label: '设置' },
+  { id: 'settings', label: '设置' }
 ];
 
 const songLines = ref<SongLine[]>([]);
 const error = ref('');
 const activePanel = ref<LeftPanelId>('search');
 const lyricsContainer = ref<HTMLDivElement | null>(null);
-const activeDictPreview = ref<{ hitKey: string; term: string; glosses: string[] } | null>(null);
 const backgroundMode = ref<BackgroundMode>('album-cover');
 const themeMode = ref<ThemeMode>('dark');
 const backgroundBlur = ref(18);
@@ -403,7 +467,6 @@ const {
   queryMeta,
   queryEnglishGlosses,
   queryGlossLoading,
-  dictGlossCache,
   shouldShowEnglishGloss,
   onSearchInput,
   handleSearch,
@@ -442,7 +505,9 @@ const refreshBackgroundImage = () => {
   backgroundImage.value = themeMode.value === 'light' ? LIGHT_BACKGROUND : DARK_BACKGROUND;
 };
 
-const backgroundLayerKey = computed(() => `${themeMode.value}:${backgroundMode.value}:${playingSongId.value || 'none'}`);
+const backgroundLayerKey = computed(
+  () => `${themeMode.value}:${backgroundMode.value}:${playingSongId.value || 'none'}`
+);
 
 const backgroundLayerStyle = computed(() => {
   return {
@@ -478,12 +543,14 @@ const loadSongMetadata = async (songId: string) => {
   }
 
   try {
-    const response = await fetch(`http://localhost:3001/api/song-metadata?songId=${encodeURIComponent(normalizedSongId)}`);
+    const response = await fetch(
+      `http://localhost:3001/api/song-metadata?songId=${encodeURIComponent(normalizedSongId)}`
+    );
     if (!response.ok) {
       throw new Error('Failed to load song metadata');
     }
 
-    const metadata = await response.json() as SongMetadata;
+    const metadata = (await response.json()) as SongMetadata;
     songMetadataCache.value = {
       ...songMetadataCache.value,
       [normalizedSongId]: metadata
@@ -545,55 +612,6 @@ const canPlayNext = computed(() => {
 
 const findQueueIndex = (target: SearchHit) =>
   playbackQueue.value.findIndex((item) => item.songId === target.songId && item.time === target.time);
-
-const buildHitKey = (songId: string, time: number) => `${songId}|${time}`;
-
-const resolveTokenTerm = (token: SearchHit['tokens'][number]) => token.base?.trim() || token.surface?.trim();
-
-const onTokenHover = async (hitKey: string, token: SearchHit['tokens'][number]) => {
-  const term = resolveTokenTerm(token);
-  if (!term) {
-    return;
-  }
-
-  if (token.glosses && token.glosses.length > 0) {
-    activeDictPreview.value = { hitKey, term, glosses: token.glosses };
-    return;
-  }
-
-  const cached = dictGlossCache.value[term];
-  if (cached && cached.length > 0) {
-    activeDictPreview.value = { hitKey, term, glosses: cached };
-    return;
-  }
-
-  activeDictPreview.value = { hitKey, term, glosses: [] };
-  try {
-    const response = await fetch(`http://localhost:3001/api/dict?term=${encodeURIComponent(term)}`);
-    if (!response.ok) {
-      return;
-    }
-
-    const payload = (await response.json()) as { term?: string; glosses?: string[] };
-    const glosses = Array.isArray(payload.glosses) ? payload.glosses.filter((item) => typeof item === 'string' && item.trim().length > 0) : [];
-    dictGlossCache.value = {
-      ...dictGlossCache.value,
-      [term]: glosses
-    };
-
-    if (activeDictPreview.value?.hitKey === hitKey && activeDictPreview.value.term === term) {
-      activeDictPreview.value = { hitKey, term, glosses };
-    }
-  } catch {
-    // ignore dict lookup failure
-  }
-};
-
-const onTokenLeave = (hitKey: string) => {
-  if (activeDictPreview.value?.hitKey === hitKey) {
-    activeDictPreview.value = null;
-  }
-};
 
 const formatTime = (seconds: number): string => {
   const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
@@ -728,11 +746,7 @@ const metadataRomajiByTime = computed(() => {
   return record;
 });
 
-const {
-  lyricsMetadata,
-  isLyricsMetadataLoading,
-  lyricsMetadataError
-} = useLyricsMetadata({
+const { lyricsMetadata, isLyricsMetadataLoading, lyricsMetadataError } = useLyricsMetadata({
   playingSongId
 });
 
@@ -835,20 +849,9 @@ const {
   }
 });
 
-const {
-  songs: songList,
-  isLoading: isSongListLoading,
-  error: songListError,
-  refreshSongs
-} = useSongList();
+const { songs: songList, isLoading: isSongListLoading, error: songListError, refreshSongs } = useSongList();
 
-const {
-  isAnkiModalOpen,
-  currentAnkiTarget,
-  openAnkiModal,
-  closeAnkiModal,
-  submitCard: submitAnkiCard
-} = useAnki();
+const { isAnkiModalOpen, currentAnkiTarget, openAnkiModal, closeAnkiModal, submitCard: submitAnkiCard } = useAnki();
 
 const ankiModalRef = ref<InstanceType<typeof AnkiCardModal> | null>(null);
 
@@ -857,7 +860,8 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
   if (result.status === 'error') {
     ankiModalRef.value?.setFeedback('error', result.message);
   } else {
-    const msg = result.status === 'appended' ? `✓ 已追加例句（${payload.baseForm}）` : `✓ 已创建新卡片（${payload.baseForm}）`;
+    const msg =
+      result.status === 'appended' ? `✓ 已追加例句（${payload.baseForm}）` : `✓ 已创建新卡片（${payload.baseForm}）`;
     ankiModalRef.value?.setFeedback('success', msg);
     setTimeout(() => closeAnkiModal(), 1800);
   }
@@ -989,9 +993,26 @@ onBeforeUnmount(() => {
   clearHideLyricScrollTimer();
 });
 
-watch([themeMode, backgroundMode, backgroundBlur, furiganaEnabled, recordNoResultSearchHistory, showLyricTranslation, showLyricRomaji, lyricPanelMode, showMetadataTranslation, showMetadataRomaji, showMetadataTimeline, lyricFontSize, lyricClickOffset], () => {
-  persistUiSettings();
-});
+watch(
+  [
+    themeMode,
+    backgroundMode,
+    backgroundBlur,
+    furiganaEnabled,
+    recordNoResultSearchHistory,
+    showLyricTranslation,
+    showLyricRomaji,
+    lyricPanelMode,
+    showMetadataTranslation,
+    showMetadataRomaji,
+    showMetadataTimeline,
+    lyricFontSize,
+    lyricClickOffset
+  ],
+  () => {
+    persistUiSettings();
+  }
+);
 
 watch([settingsAudioPath, useSameLyricsPath, settingsDictionaryDbPath], () => {
   if (useSameLyricsPath.value) {
@@ -1000,20 +1021,28 @@ watch([settingsAudioPath, useSameLyricsPath, settingsDictionaryDbPath], () => {
   persistUiSettings();
 });
 
-watch(playingSongId, (songId) => {
-  if (!songId) {
-    currentSongMetadata.value = null;
-    return;
-  }
+watch(
+  playingSongId,
+  (songId) => {
+    if (!songId) {
+      currentSongMetadata.value = null;
+      return;
+    }
 
-  const cached = songMetadataCache.value[songId];
-  currentSongMetadata.value = cached ?? null;
-  void loadSongMetadata(songId);
-}, { immediate: true });
+    const cached = songMetadataCache.value[songId];
+    currentSongMetadata.value = cached ?? null;
+    void loadSongMetadata(songId);
+  },
+  { immediate: true }
+);
 
-watch([themeMode, backgroundMode, playingSongId], () => {
-  refreshBackgroundImage();
-}, { immediate: true });
+watch(
+  [themeMode, backgroundMode, playingSongId],
+  () => {
+    refreshBackgroundImage();
+  },
+  { immediate: true }
+);
 
 watch(shadowCurrentSegmentStart, (segmentStart) => {
   if (segmentStart !== null) {
@@ -1032,13 +1061,17 @@ watch(playingSongId, () => {
 });
 
 // Propagate theme to <html> so Teleport-ed elements (portals to body) inherit CSS vars
-watch(themeMode, (mode) => {
-  document.documentElement.dataset.theme = mode;
-}, { immediate: true });
+watch(
+  themeMode,
+  (mode) => {
+    document.documentElement.dataset.theme = mode;
+  },
+  { immediate: true }
+);
 </script>
 
 <style>
-@import "tailwindcss";
+@import 'tailwindcss';
 
 body {
   margin: 0;
@@ -1097,7 +1130,7 @@ html[data-theme='light'] {
   --ok-shell-border: rgba(118, 97, 170, 0.16);
   --ok-shell-divider: rgba(118, 97, 170, 0.12);
   --ok-chip-hover: rgba(64, 96, 239, 0.06);
-  --ok-chip-active-bg: rgba(64, 96, 239, 0.10);
+  --ok-chip-active-bg: rgba(64, 96, 239, 0.1);
   --ok-chip-active-border: rgba(64, 96, 239, 0.34);
   --ok-control-bg: rgba(255, 255, 255, 0.72);
   --ok-control-hover: rgba(255, 255, 255, 0.94);
@@ -1113,14 +1146,14 @@ html[data-theme='light'] {
   --ok-paper-muted: #62567f;
   --ok-paper-subtle: #8574a9;
   --ok-token-reading: rgba(195, 60, 120, 0.85);
-  --ok-token-romaji: rgba(40, 65, 190, 0.80);
-  --ok-token-pos-bg: rgba(64, 96, 239, 0.10);
+  --ok-token-romaji: rgba(40, 65, 190, 0.8);
+  --ok-token-pos-bg: rgba(64, 96, 239, 0.1);
   --ok-token-pos-text: rgba(40, 65, 180, 0.85);
-  --ok-entry-card-bg: rgba(255, 255, 255, 0.70);
-  --ok-badge-idol-bg: rgba(237, 45, 122, 0.10);
+  --ok-entry-card-bg: rgba(255, 255, 255, 0.7);
+  --ok-badge-idol-bg: rgba(237, 45, 122, 0.1);
   --ok-scrollbar-thumb: rgba(64, 96, 239, 0.42);
   --ok-scrollbar-thumb-hover: rgba(64, 96, 239, 0.58);
-  --ok-scrollbar-track: rgba(118, 97, 170, 0.10);
+  --ok-scrollbar-track: rgba(118, 97, 170, 0.1);
 }
 
 .ok-scroll {
@@ -1144,7 +1177,9 @@ html[data-theme='light'] {
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
-  transition: background-color 180ms ease-out, box-shadow 180ms ease-out;
+  transition:
+    background-color 180ms ease-out,
+    box-shadow 180ms ease-out;
 }
 
 .ok-scroll::-webkit-scrollbar-thumb:hover {

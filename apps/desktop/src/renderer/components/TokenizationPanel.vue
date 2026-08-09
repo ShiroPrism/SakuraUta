@@ -18,7 +18,9 @@
     <!-- Content -->
     <div v-else class="ok-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
       <!-- Current line display - Enhanced prominent section -->
-      <div class="mb-5 rounded-2xl border border-[var(--ok-shell-border)] bg-[linear-gradient(135deg,rgba(237,45,122,0.16),rgba(167,78,255,0.18),rgba(64,96,239,0.18))] p-5 shadow-lg shadow-[rgba(167,78,255,0.12)]">
+      <div
+        class="mb-5 rounded-2xl border border-[var(--ok-shell-border)] bg-[linear-gradient(135deg,rgba(237,45,122,0.16),rgba(167,78,255,0.18),rgba(64,96,239,0.18))] p-5 shadow-lg shadow-[rgba(167,78,255,0.12)]"
+      >
         <!-- Raw text with ruby - Larger and more prominent -->
         <div
           class="text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
@@ -26,7 +28,10 @@
         ></div>
 
         <!-- Romaji - Slightly larger -->
-        <div v-if="lineTokens.romajiText" class="mt-3 text-base font-light tracking-wider text-[var(--ok-text-secondary)]">
+        <div
+          v-if="lineTokens.romajiText"
+          class="mt-3 text-base font-light tracking-wider text-[var(--ok-text-secondary)]"
+        >
           {{ lineTokens.romajiText }}
         </div>
 
@@ -67,7 +72,10 @@
           </div>
 
           <!-- POS badge -->
-          <div v-if="token.pos" class="mt-auto inline-block rounded-full bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]">
+          <div
+            v-if="token.pos"
+            class="mt-auto inline-block rounded-full bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]"
+          >
             {{ token.pos }}
           </div>
         </button>

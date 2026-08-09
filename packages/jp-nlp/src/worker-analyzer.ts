@@ -1,10 +1,10 @@
-import { Worker } from "node:worker_threads";
-import { existsSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import type { JpNlpAnalyzer, Token } from "./index.js";
-import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from "./lindera-analyzer.js";
-import type { LanguageContext } from "./language.js";
-import type { WorkerRequest, WorkerResponse } from "./worker.js";
+import { Worker } from 'node:worker_threads';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import type { JpNlpAnalyzer, Token } from './index.js';
+import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from './lindera-analyzer.js';
+import type { LanguageContext } from './language.js';
+import type { WorkerRequest, WorkerResponse } from './worker.js';
 
 const DEFAULT_LRU_CAPACITY = 1000;
 
@@ -18,7 +18,7 @@ interface PendingRequest {
  * 歌曲主语种下路由可能不同，key 必须带 context 前缀）。
  */
 function cacheKeyFor(cleaned: string, context?: LanguageContext | null): string {
-  return context?.songPrimary ? context.songPrimary + "::" + cleaned : cleaned;
+  return context?.songPrimary ? context.songPrimary + '::' + cleaned : cleaned;
 }
 
 /**
@@ -97,18 +97,18 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
       // 注入不进 worker 线程，见 ADR-0007），因此优先使用编译产物
       // ../dist/worker.js（plain node 直跑）；仅当 dist 不存在时才尝试 tsx 路径。
       const moduleUrl = new URL(import.meta.url);
-      const isTypeScript = moduleUrl.pathname.endsWith(".ts");
+      const isTypeScript = moduleUrl.pathname.endsWith('.ts');
       if (isTypeScript) {
-        const compiledWorker = new URL("../dist/worker.js", import.meta.url);
+        const compiledWorker = new URL('../dist/worker.js', import.meta.url);
         if (existsSync(fileURLToPath(compiledWorker))) {
           this.workerUrl = compiledWorker;
         } else {
-          this.workerUrl = new URL("./worker.ts", import.meta.url);
+          this.workerUrl = new URL('./worker.ts', import.meta.url);
           // Register the tsx loader in the worker thread (best effort).
-          this.workerExecArgv = ["--import", "tsx"];
+          this.workerExecArgv = ['--import', 'tsx'];
         }
       } else {
-        this.workerUrl = new URL("./worker.js", import.meta.url);
+        this.workerUrl = new URL('./worker.js', import.meta.url);
       }
     }
   }
@@ -140,16 +140,16 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
           execArgv: this.workerExecArgv,
           workerData: this.analyzerOptions
         });
-        this.worker.on("message", (res: WorkerResponse) => this.handleResponse(res));
-        this.worker.on("error", (err: Error) => this.handleWorkerError(err));
-        this.worker.on("exit", (code: number) => {
+        this.worker.on('message', (res: WorkerResponse) => this.handleResponse(res));
+        this.worker.on('error', (err: Error) => this.handleWorkerError(err));
+        this.worker.on('exit', (code: number) => {
           if (code !== 0 && !this.shuttingDown) {
             this.degradeToFallback(`worker exited with code ${code}`);
           }
         });
 
         // Warm up the analyzer inside the worker.
-        await this.sendRequest({ id: this.nextId++, type: "warmup" });
+        await this.sendRequest({ id: this.nextId++, type: 'warmup' });
       } catch (err) {
         this.degradeToFallback(err instanceof Error ? err.message : String(err));
       }
@@ -166,11 +166,11 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
     this.pending.delete(res.id);
 
     if (res.ok) {
-      if ("tokens" in res) {
+      if ('tokens' in res) {
         pending.resolve(res.tokens);
-      } else if ("batches" in res) {
+      } else if ('batches' in res) {
         pending.resolve(res.batches);
-      } else if ("analysis" in res) {
+      } else if ('analysis' in res) {
         pending.resolve(res.analysis);
       } else {
         // warmup response — resolve with empty array (unused)
@@ -208,7 +208,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
   private sendRequest(req: WorkerRequest): Promise<Token[] | Token[][] | SearchAnalysis> {
     return new Promise((resolve, reject) => {
       if (!this.worker) {
-        reject(new Error("worker not initialized"));
+        reject(new Error('worker not initialized'));
         return;
       }
       this.pending.set(req.id, { resolve, reject });
@@ -235,7 +235,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
         try {
           const result = (await this.sendRequest({
             id: this.nextId++,
-            type: "analyze",
+            type: 'analyze',
             text: cleaned,
             context: context ?? null
           })) as Token[];
@@ -255,10 +255,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
     return tokens;
   }
 
-  async analyzeBatch(
-    texts: string[],
-    contexts?: Array<LanguageContext | null>
-  ): Promise<Token[][]> {
+  async analyzeBatch(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]> {
     if (texts.length === 0) {
       return [];
     }
@@ -290,7 +287,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
         try {
           batches = (await this.sendRequest({
             id: this.nextId++,
-            type: "analyzeBatch",
+            type: 'analyzeBatch',
             texts: missTexts,
             contexts: missContexts
           })) as Token[][];
@@ -329,7 +326,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
         try {
           return (await this.sendRequest({
             id: this.nextId++,
-            type: "analyzeForSearch",
+            type: 'analyzeForSearch',
             text: cleaned
           })) as SearchAnalysis;
         } catch {

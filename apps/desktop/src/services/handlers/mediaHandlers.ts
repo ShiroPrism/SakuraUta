@@ -143,7 +143,9 @@ export async function handleCoverFileRequest(
 export async function handleSongLinesRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  getSongLines: (songId: string) => Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>>
+  getSongLines: (
+    songId: string
+  ) => Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/song-lines')) {
     return false;
@@ -394,9 +396,8 @@ export async function handleSongStatsRequest(
         const Database = (await import('better-sqlite3')).default;
         const db = new Database(dbPath, { readonly: true });
         try {
-          const row = db
-            .prepare('SELECT duration_sec FROM song_state WHERE song_id = ?')
-            .get(songId) as { duration_sec?: number } | undefined;
+          const row = db.prepare('SELECT duration_sec FROM song_state WHERE song_id = ?').get(songId) as
+            { duration_sec?: number } | undefined;
           if (row && typeof row.duration_sec === 'number' && row.duration_sec > 0) {
             duration = row.duration_sec;
           }

@@ -100,9 +100,7 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
 
   const timelineDisplayTime = computed(() => {
     const index =
-      isLyricScrolling.value && scrollFocusLyricIndex.value >= 0
-        ? scrollFocusLyricIndex.value
-        : activeLyricIndex.value;
+      isLyricScrolling.value && scrollFocusLyricIndex.value >= 0 ? scrollFocusLyricIndex.value : activeLyricIndex.value;
 
     if (index < 0 || index >= displayedSongLines.value.length) {
       return options.currentPlayTime.value;
@@ -151,12 +149,8 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     const firstLineHeight = firstLine?.getBoundingClientRect().height ?? 0;
     const lastLineHeight = lastLine?.getBoundingClientRect().height ?? firstLineHeight;
 
-    const topSpacer = firstLineHeight > 0
-      ? Math.round((containerHeight - firstLineHeight) / 2)
-      : fallbackSpacer;
-    const bottomSpacer = lastLineHeight > 0
-      ? Math.round((containerHeight - lastLineHeight) / 2)
-      : fallbackSpacer;
+    const topSpacer = firstLineHeight > 0 ? Math.round((containerHeight - firstLineHeight) / 2) : fallbackSpacer;
+    const bottomSpacer = lastLineHeight > 0 ? Math.round((containerHeight - lastLineHeight) / 2) : fallbackSpacer;
 
     lyricTopSpacerHeight.value = Math.max(minimumSpacer, topSpacer);
     lyricBottomSpacerHeight.value = Math.max(minimumSpacer, bottomSpacer);
@@ -193,10 +187,13 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
       top: Math.max(0, offsetTop),
       behavior: prefersReducedMotion ? 'auto' : 'smooth'
     });
-    autoLyricScrollResetTimer = window.setTimeout(() => {
-      isAutoScrollingLyrics = false;
-      autoLyricScrollResetTimer = null;
-    }, prefersReducedMotion ? 220 : 380);
+    autoLyricScrollResetTimer = window.setTimeout(
+      () => {
+        isAutoScrollingLyrics = false;
+        autoLyricScrollResetTimer = null;
+      },
+      prefersReducedMotion ? 220 : 380
+    );
   };
 
   const setLyricLineRef = (element: Element | ComponentPublicInstance | null, index: number) => {
@@ -297,10 +294,14 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     scrollLyricLineToCenter(nextIndex);
   });
 
-  watch(displayedSongLines, async () => {
-    await nextTick();
-    recalculateLyricEdgeSpacers();
-  }, { deep: true });
+  watch(
+    displayedSongLines,
+    async () => {
+      await nextTick();
+      recalculateLyricEdgeSpacers();
+    },
+    { deep: true }
+  );
 
   onMounted(() => {
     window.addEventListener('resize', recalculateLyricEdgeSpacers);

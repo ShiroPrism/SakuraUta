@@ -3,7 +3,7 @@
  * Lindera 不支持英语；拉丁文本用正则切词 + lowercase。
  */
 
-import type { Token } from "./index.js";
+import type { Token } from './index.js';
 
 const RE_EN_WORD = /[A-Za-z0-9]+(?:['\u2019._-][A-Za-z0-9]+)*/g;
 
@@ -27,12 +27,12 @@ export function tokenizeEnglish(text: string): Token[] {
         if (!symbol.trim()) {
           continue;
         }
-        tokens.push({ surface: symbol, base: symbol, pos: "symbol", lang: "en" });
+        tokens.push({ surface: symbol, base: symbol, pos: 'symbol', lang: 'en' });
       }
     }
     const word = match[0];
     const lower = word.toLowerCase();
-    tokens.push({ surface: word, base: lower, pos: "word", lang: "en" });
+    tokens.push({ surface: word, base: lower, pos: 'word', lang: 'en' });
     cursor = index + word.length;
   }
 
@@ -41,7 +41,7 @@ export function tokenizeEnglish(text: string): Token[] {
       if (!symbol.trim()) {
         continue;
       }
-      tokens.push({ surface: symbol, base: symbol, pos: "symbol", lang: "en" });
+      tokens.push({ surface: symbol, base: symbol, pos: 'symbol', lang: 'en' });
     }
   }
 

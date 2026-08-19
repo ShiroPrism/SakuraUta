@@ -1,5 +1,5 @@
 <template>
-  <div class="border-t border-[var(--ok-shell-divider)] pt-[14px]">
+  <div :class="compact ? '' : 'border-t border-[var(--ok-shell-divider)] pt-[14px]'">
     <div class="grid grid-cols-[52px_1fr_52px] items-center gap-[10px] text-[var(--ok-text-secondary)]">
       <span class="text-sm">{{ currentPlayTimeLabel }}</span>
       <input
@@ -120,9 +120,12 @@ interface Props {
   playbackRateDisplay: string;
   playbackRate: number;
   volume: number;
+  compact?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  compact: false
+});
 
 const emit = defineEmits<{
   seek: [event: Event];

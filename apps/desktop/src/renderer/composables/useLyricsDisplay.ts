@@ -7,11 +7,13 @@ interface UseLyricsDisplayOptions {
 const MIN_LYRIC_FONT_SIZE = 20;
 const MAX_LYRIC_FONT_SIZE = 44;
 
+export type LyricPanelMode = 'timeline' | 'tokenization' | 'metadata';
+
 export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const furiganaEnabled = ref(true);
   const showLyricTranslation = ref(false);
   const showLyricRomaji = ref(false);
-  const lyricPanelMode = ref<'timeline' | 'metadata'>('timeline');
+  const lyricPanelMode = ref<LyricPanelMode>('timeline');
   const showMetadataTranslation = ref(true);
   const showMetadataRomaji = ref(false);
   const showMetadataTimeline = ref(true);
@@ -79,7 +81,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     showLyricRomaji.value = !showLyricRomaji.value;
   };
 
-  const setLyricPanelMode = (mode: 'timeline' | 'metadata') => {
+  const setLyricPanelMode = (mode: LyricPanelMode) => {
     lyricPanelMode.value = mode;
     if (mode !== 'timeline') {
       closeLyricsContextMenu();

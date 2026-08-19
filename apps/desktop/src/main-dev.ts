@@ -1561,7 +1561,7 @@ async function startServer() {
 
     if (req.url === '/api/info') {
       res.writeHead(200);
-      res.end(JSON.stringify({ version: '0.9.3', mode: 'dev-server' }));
+      res.end(JSON.stringify({ version: '0.10.0', mode: 'dev-server' }));
     } else {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'Not found' }));

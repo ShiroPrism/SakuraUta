@@ -1,0 +1,82 @@
+<template>
+  <footer
+    class="flex h-[84px] flex-shrink-0 items-center justify-between gap-4 border-t border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-5 backdrop-blur-[18px]"
+  >
+    <div class="flex min-w-0 flex-1 items-center gap-3">
+      <div
+        class="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(8,5,18,0.24)]"
+      >
+        <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
+        <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
+          <Music :size="20" />
+        </div>
+      </div>
+      <div class="min-w-0">
+        <p class="truncate text-sm font-semibold text-[var(--ok-text-primary)]">{{ title }}</p>
+        <p class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
+      </div>
+    </div>
+
+    <div class="flex flex-1 justify-center">
+      <PlayerControls
+        :current-play-time="currentPlayTime"
+        :current-play-time-label="currentPlayTimeLabel"
+        :duration="duration"
+        :duration-label="durationLabel"
+        :can-play-previous="canPlayPrevious"
+        :can-play-next="canPlayNext"
+        :is-playing="isPlaying"
+        :playback-rate-display="playbackRateDisplay"
+        :playback-rate="playbackRate"
+        :volume="volume"
+        compact
+        @seek="$emit('seek', $event)"
+        @previous="$emit('previous')"
+        @toggle-play="$emit('toggle-play')"
+        @next="$emit('next')"
+        @playback-rate-input="$emit('playback-rate-input', $event)"
+        @volume-input="$emit('volume-input', $event)"
+        @playback-rate-change="$emit('playback-rate-change', $event)"
+        @volume-change="$emit('volume-change', $event)"
+      />
+    </div>
+
+    <div class="flex flex-1 justify-end">
+      <!-- Placeholder for future extra controls (e.g. playback queue, devices) -->
+    </div>
+  </footer>
+</template>
+
+<script setup lang="ts">
+import { Music } from 'lucide-vue-next';
+import PlayerControls from '../PlayerControls.vue';
+
+interface Props {
+  title: string;
+  artist: string;
+  coverUrl?: string;
+  currentPlayTime: number;
+  currentPlayTimeLabel: string;
+  duration: number;
+  durationLabel: string;
+  canPlayPrevious: boolean;
+  canPlayNext: boolean;
+  isPlaying: boolean;
+  playbackRateDisplay: string;
+  playbackRate: number;
+  volume: number;
+}
+
+defineProps<Props>();
+
+defineEmits<{
+  seek: [event: Event];
+  previous: [];
+  'toggle-play': [];
+  next: [];
+  'playback-rate-input': [event: Event];
+  'volume-input': [event: Event];
+  'playback-rate-change': [value: number];
+  'volume-change': [value: number];
+}>();
+</script>

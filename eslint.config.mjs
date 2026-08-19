@@ -20,7 +20,8 @@ export default tseslint.config(
       '**/.deploy-app/**',
       '**/release/**',
       '**/coverage/**',
-      'assets/kanji-variants/**'
+      'assets/kanji-variants/**',
+      '.tmp-esm-test/**'
     ]
   },
   js.configs.recommended,

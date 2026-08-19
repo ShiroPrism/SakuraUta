@@ -22,34 +22,31 @@
       </div>
     </div>
 
-    <div class="relative z-10 grid h-[calc(100vh-56px)] grid-cols-2 gap-6 max-[1120px]:grid-cols-1">
-      <section
-        class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-[18px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell)] p-[22px] shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] backdrop-blur-[18px] max-[1120px]:hidden"
-      >
-        <nav class="mb-4 border-b border-[var(--ok-shell-divider)] pb-3">
-          <div class="grid grid-cols-4 gap-2 max-[640px]:grid-cols-2">
-            <button
-              v-for="item in LEFT_PANEL_ITEMS"
-              :key="item.id"
-              class="cursor-pointer rounded-xl border px-3 py-2.5 text-sm font-medium transition"
-              :class="
-                activePanel === item.id
-                  ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)] shadow-[0_10px_22px_rgba(167,78,255,0.18)]'
-                  : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]'
-              "
-              @click="activePanel = item.id"
-            >
-              {{ item.label }}
-            </button>
-          </div>
-        </nav>
+    <div
+      class="relative z-10 flex h-[calc(100vh-56px)] flex-col overflow-hidden rounded-[18px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell)] shadow-[0_24px_56px_rgba(8,5,18,0.45)]"
+    >
+      <div class="flex min-h-0 flex-1">
+        <SidebarNav :items="sidebarItems" :current-view="currentView" @select="navigateTo" />
 
-        <div v-show="activePanel === 'search'" class="flex min-h-0 flex-1 flex-col">
-          <SearchInputHistoryPanel
+        <main class="ok-scroll relative min-h-0 flex-1 overflow-y-auto">
+          <HomeView v-if="currentView === 'home'" :recently-played="recentlyPlayed" @play-song="playSongById" />
+
+          <SearchView
+            v-else-if="currentView === 'search'"
             :search-query="searchQuery"
             :is-searching="isSearching"
             :is-search-locked="isSearchLocked"
             :search-history="searchHistory"
+            :query-info="queryInfo"
+            :should-show-english-gloss="shouldShowEnglishGloss"
+            :query-gloss-loading="queryGlossLoading"
+            :query-english-glosses="queryEnglishGlosses"
+            :error="error"
+            :has-searched="hasSearched"
+            :results="results"
+            :format-time="formatTime"
+            :play-result="playResult"
+            :open-anki-modal="openAnkiModal"
             :on-search-input="onSearchInput"
             :handle-search="handleSearch"
             :clear-search-history="clearSearchHistory"
@@ -57,257 +54,204 @@
             :remove-search-history-item="removeSearchHistoryItem"
           />
 
-          <SearchResultsPanel
-            :query-info="queryInfo"
-            :should-show-english-gloss="shouldShowEnglishGloss"
-            :query-gloss-loading="queryGlossLoading"
-            :query-english-glosses="queryEnglishGlosses"
-            :error="error"
-            :is-searching="isSearching"
-            :has-searched="hasSearched"
-            :results="results"
-            :format-time="formatTime"
-            :play-result="playResult"
-            :open-anki-modal="openAnkiModal"
+          <LibraryView
+            v-else-if="currentView === 'library'"
+            :songs="songList"
+            :is-loading="isSongListLoading"
+            :error="songListError"
+            :playing-song-id="playingSongId"
+            @play="playSongFromList"
+            @refresh="refreshSongs"
           />
-        </div>
 
-        <TokenizationPanel
-          v-show="activePanel === 'tokenization'"
-          :line-tokens="lineTokens"
-          :is-loading-tokens="isLoadingTokens"
-          :tokens-error="tokensError"
-          :selected-token="selectedToken"
-          :word-detail="wordDetail"
-          :is-loading-word-detail="isLoadingWordDetail"
-          :is-word-popup-visible="isWordPopupVisible"
-          :word-popup-position="wordPopupPosition"
-          :open-word-popup="openWordPopup"
-          :close-word-popup="closeWordPopup"
-        />
+          <NowPlayingView
+            v-else-if="currentView === 'now-playing'"
+            :now-playing-title="nowPlayingTitle"
+            :now-playing-artist="nowPlayingArtist"
+            :lyric-panel-mode="lyricPanelMode"
+            :is-lyric-timeline-visible="isLyricTimelineVisible"
+            :timeline-display-time="timelineDisplayTime"
+            :displayed-song-lines="displayedSongLines"
+            :active-lyric-index="activeLyricIndex"
+            :lyric-top-spacer-height="lyricTopSpacerHeight"
+            :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
+            :lyrics-metadata="lyricsMetadata"
+            :is-lyrics-metadata-loading="isLyricsMetadataLoading"
+            :lyrics-metadata-error="lyricsMetadataError"
+            :furigana-enabled="furiganaEnabled"
+            :show-lyric-translation="showLyricTranslation"
+            :show-lyric-romaji="showLyricRomaji"
+            :show-metadata-translation="showMetadataTranslation"
+            :show-metadata-romaji="showMetadataRomaji"
+            :show-metadata-timeline="showMetadataTimeline"
+            :metadata-romaji-by-time="metadataRomajiByTime"
+            :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
+            :lyrics-context-menu-position="lyricsContextMenuPosition"
+            :lyric-font-size="lyricFontSize"
+            :lyric-click-offset-display="lyricClickOffsetDisplay"
+            :line-tokens="lineTokens"
+            :is-loading-tokens="isLoadingTokens"
+            :tokens-error="tokensError"
+            :selected-token="selectedToken"
+            :word-detail="wordDetail"
+            :is-loading-word-detail="isLoadingWordDetail"
+            :is-word-popup-visible="isWordPopupVisible"
+            :word-popup-position="wordPopupPosition"
+            :is-shadow-playing="isShadowPlaying"
+            :shadow-active-key="shadowActiveKey"
+            :shadow-is-looping="shadowIsLooping"
+            :format-time="formatTime"
+            :set-lyrics-container-ref="setLyricsContainerRef"
+            :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
+            :set-lyric-line-ref="setLyricLineRef"
+            :on-lyrics-scroll="onLyricsScroll"
+            :on-lyrics-wheel="onLyricsWheel"
+            :on-lyrics-pointer-down="onLyricsPointerDown"
+            :on-lyrics-touch-start="onLyricsTouchStart"
+            :open-lyrics-context-menu="openLyricsContextMenu"
+            :on-lyric-line-click="seekToLyricTime"
+            :get-lyric-line-style="getLyricLineStyle"
+            :toggle-lyric-translation="toggleLyricTranslation"
+            :toggle-lyric-romaji="toggleLyricRomaji"
+            :toggle-metadata-translation="toggleMetadataTranslation"
+            :toggle-metadata-romaji="toggleMetadataRomaji"
+            :toggle-metadata-timeline="toggleMetadataTimeline"
+            :play-single-line="playSingleLine"
+            :loop-single-line="loopSingleLine"
+            :play-multiple-segments="playMultipleSegments"
+            :loop-multiple-segments="loopMultipleSegments"
+            :stop-shadow-reading="stopShadowReading"
+            :decrease-lyric-font-size="decreaseLyricFontSize"
+            :increase-lyric-font-size="increaseLyricFontSize"
+            :reset-lyric-font-size="resetLyricFontSize"
+            :adjust-lyric-click-offset="adjustLyricClickOffset"
+            :reset-lyric-click-offset="resetLyricClickOffset"
+            :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+            :open-word-popup="openWordPopup"
+            :close-word-popup="closeWordPopup"
+            :set-lyric-panel-mode="setLyricPanelMode"
+          />
 
-        <SettingsPanel
-          v-show="activePanel === 'settings'"
-          :audio-dirs="settingsAudioDirs"
-          :lyrics-dirs="settingsLyricsDirs"
-          :dictionary-db-path="settingsDictionaryDbPath"
-          :is-rebuilding="isRebuilding"
-          :search-history-limit="searchHistoryLimit"
-          :record-no-result-search-history="recordNoResultSearchHistory"
-          :theme-mode="themeMode"
-          :background-mode="backgroundMode"
-          :background-blur="backgroundBlur"
-          :furigana-enabled="furiganaEnabled"
-          :anki-connect-url="ankiConnectUrl"
-          :anki-deck-name="ankiDeckName"
-          :anki-note-type="ankiNoteType"
-          :anki-media-path="ankiMediaPath"
-          :on-browse-audio-dir="browseAudioDir"
-          :on-apply-library-path="applyLibraryPath"
-          :on-browse-lyrics-dir="browseLyricsDir"
-          :on-remove-audio-dir="removeAudioDir"
-          :on-remove-lyrics-dir="removeLyricsDir"
-          :on-browse-dictionary-db-path="browseDictionaryDbPath"
-          :on-browse-anki-media-path="browseAnkiMediaPath"
-          :on-apply-dictionary-db-path="applyDictionaryPath"
-          :on-apply-search-history-limit="applySearchHistoryLimit"
-          :on-persist="persistUiSettings"
-          :on-update-dictionary-db-path="
-            (v) => {
-              settingsDictionaryDbPath = v;
-            }
-          "
-          :on-update-search-history-limit="
-            (v) => {
-              searchHistoryLimit = v;
-            }
-          "
-          :on-update-record-no-result="
-            (v) => {
-              recordNoResultSearchHistory = v;
-            }
-          "
-          :on-update-theme-mode="
-            (v) => {
-              themeMode = v;
-            }
-          "
-          :on-update-background-mode="
-            (v) => {
-              backgroundMode = v;
-            }
-          "
-          :on-update-background-blur="
-            (v) => {
-              backgroundBlur = v;
-            }
-          "
-          :on-update-furigana-enabled="
-            (v) => {
-              furiganaEnabled = v;
-            }
-          "
-          :on-update-anki-connect-url="
-            (v) => {
-              ankiConnectUrl = v;
-            }
-          "
-          :on-update-anki-deck-name="
-            (v) => {
-              ankiDeckName = v;
-            }
-          "
-          :on-update-anki-note-type="
-            (v) => {
-              ankiNoteType = v;
-            }
-          "
-          :on-update-anki-media-path="
-            (v) => {
-              ankiMediaPath = v;
-            }
-          "
-        />
+          <PlaylistListView
+            v-else-if="currentView === 'playlists'"
+            :playlists="playlists"
+            @create-playlist="createPlaylist"
+            @select-playlist="navigateTo('playlist-detail', { playlistId: $event })"
+          />
 
-        <SongListPanel
-          v-show="activePanel === 'song-list'"
-          :songs="songList"
-          :is-loading="isSongListLoading"
-          :error="songListError"
-          :playing-song-id="playingSongId"
-          @play="playSongFromList"
-          @refresh="refreshSongs"
-        />
-      </section>
+          <PlaylistDetailView
+            v-else-if="currentView === 'playlist-detail'"
+            :playlist="currentPlaylist"
+            @back="navigateBack"
+            @play-song="playSongById"
+          />
 
-      <section
-        class="grid min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-y-5 rounded-[20px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] p-[30px_30px_20px] shadow-[0_24px_56px_rgba(8,5,18,0.45)]"
-      >
-        <div
-          class="flex items-start justify-between gap-4 text-[var(--ok-text-primary)] max-[1200px]:flex-col max-[1200px]:gap-2"
-        >
-          <div class="min-w-0">
-            <h2
-              class="mb-1.5 max-w-[500px] truncate text-[38px] leading-[1.1] font-bold max-[1200px]:text-[28px]"
-              :title="nowPlayingTitle"
-            >
-              {{ nowPlayingTitle }}
-            </h2>
-            <p class="text-sm max-w-[500px] truncate text-[var(--ok-text-secondary)]">{{ nowPlayingArtist }}</p>
-          </div>
+          <WordStatsView
+            v-else-if="currentView === 'word-stats'"
+            :stats="wordStats"
+            :scope="wordStatsScope"
+            @update-scope="onUpdateWordStatsScope"
+          />
 
-          <div class="flex shrink-0 gap-2 max-[1200px]:self-end">
-            <button
-              class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-              :class="
-                lyricPanelMode === 'timeline'
-                  ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-                  : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-              "
-              @click="setLyricPanelMode('timeline')"
-            >
-              滚动歌词
-            </button>
-            <button
-              class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
-              :class="
-                lyricPanelMode === 'metadata'
-                  ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-                  : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-              "
-              @click="setLyricPanelMode('metadata')"
-            >
-              歌词元信息
-            </button>
-          </div>
-        </div>
+          <GojuuonView
+            v-else-if="currentView === 'gojuuon'"
+            :kana-grid="kanaGrid"
+            @select-kana="navigateTo('gojuuon-words', { kana: $event })"
+          />
 
-        <LyricsDisplayPanel
-          :lyric-panel-mode="lyricPanelMode"
-          :is-lyric-timeline-visible="isLyricTimelineVisible"
-          :timeline-display-time="timelineDisplayTime"
-          :displayed-song-lines="displayedSongLines"
-          :active-lyric-index="activeLyricIndex"
-          :lyric-top-spacer-height="lyricTopSpacerHeight"
-          :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
-          :lyrics-metadata="lyricsMetadata"
-          :is-lyrics-metadata-loading="isLyricsMetadataLoading"
-          :lyrics-metadata-error="lyricsMetadataError"
-          :furigana-enabled="furiganaEnabled"
-          :show-lyric-translation="showLyricTranslation"
-          :show-lyric-romaji="showLyricRomaji"
-          :show-metadata-translation="showMetadataTranslation"
-          :show-metadata-romaji="showMetadataRomaji"
-          :show-metadata-timeline="showMetadataTimeline"
-          :metadata-romaji-by-time="metadataRomajiByTime"
-          :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
-          :lyrics-context-menu-position="lyricsContextMenuPosition"
-          :lyric-font-size="lyricFontSize"
-          :lyric-click-offset-display="lyricClickOffsetDisplay"
-          :format-time="formatTime"
-          :set-lyrics-container-ref="setLyricsContainerRef"
-          :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
-          :set-lyric-line-ref="setLyricLineRef"
-          :on-lyrics-scroll="onLyricsScroll"
-          :on-lyrics-wheel="onLyricsWheel"
-          :on-lyrics-pointer-down="onLyricsPointerDown"
-          :on-lyrics-touch-start="onLyricsTouchStart"
-          :open-lyrics-context-menu="openLyricsContextMenu"
-          :on-lyric-line-click="onLyricLineClick"
-          :get-lyric-line-style="getLyricLineStyle"
-          :toggle-lyric-translation="toggleLyricTranslation"
-          :toggle-lyric-romaji="toggleLyricRomaji"
-          :toggle-metadata-translation="toggleMetadataTranslation"
-          :toggle-metadata-romaji="toggleMetadataRomaji"
-          :toggle-metadata-timeline="toggleMetadataTimeline"
-          :is-shadow-playing="isShadowPlaying"
-          :shadow-active-key="shadowActiveKey"
-          :shadow-is-looping="shadowIsLooping"
-          :play-single-line="playSingleLine"
-          :loop-single-line="loopSingleLine"
-          :play-multiple-segments="playMultipleSegments"
-          :loop-multiple-segments="loopMultipleSegments"
-          :stop-shadow-reading="stopShadowReading"
-          :decrease-lyric-font-size="decreaseLyricFontSize"
-          :increase-lyric-font-size="increaseLyricFontSize"
-          :reset-lyric-font-size="resetLyricFontSize"
-          :adjust-lyric-click-offset="adjustLyricClickOffset"
-          :reset-lyric-click-offset="resetLyricClickOffset"
-          :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
-        />
+          <GojuuonWordListView
+            v-else-if="currentView === 'gojuuon-words'"
+            :kana="gojuuonKana"
+            :words="gojuuonWords"
+            @back="navigateBack"
+            @select-word="onSelectGojuuonWord"
+          />
 
-        <PlayerControls
-          v-if="lyricPanelMode !== 'metadata'"
-          :current-play-time="currentPlayTime"
-          :current-play-time-label="formatTime(currentPlayTime)"
-          :duration="duration"
-          :duration-label="formatTime(duration)"
-          :can-play-previous="canPlayPrevious"
-          :can-play-next="canPlayNext"
-          :is-playing="isPlaying"
-          :playback-rate-display="playbackRateDisplay"
-          :playback-rate="playbackRate"
-          :volume="volume"
-          @seek="onSeek"
-          @previous="playPrevious"
-          @toggle-play="togglePlay"
-          @next="playNext"
-          @playback-rate-input="onPlaybackRateChange"
-          @volume-input="onVolumeChange"
-          @playback-rate-change="setPlaybackRate"
-          @volume-change="setVolume"
-        />
+          <ImportView
+            v-else-if="currentView === 'import'"
+            :platforms="importPlatforms"
+            :selected-platform="importSelectedPlatform"
+            :url="importUrl"
+            :is-parsing="importIsParsing"
+            @select-platform="selectImportPlatform"
+            @update-url="importUrl = $event"
+            @parse="handleParseImport"
+          />
 
-        <audio
-          ref="audioPlayer"
-          :src="activeAudioUrl"
-          class="hidden"
-          @timeupdate="handleAudioTimeUpdate"
-          @loadedmetadata="handleLoadedMetadata"
-          @play="isPlaying = true"
-          @pause="isPlaying = false"
-        />
-      </section>
+          <SettingsView
+            v-else-if="currentView === 'settings'"
+            :audio-dirs="settingsAudioDirs"
+            :lyrics-dirs="settingsLyricsDirs"
+            :dictionary-db-path="settingsDictionaryDbPath"
+            :is-rebuilding="isRebuilding"
+            :search-history-limit="searchHistoryLimit"
+            :record-no-result-search-history="recordNoResultSearchHistory"
+            :theme-mode="themeMode"
+            :background-mode="backgroundMode"
+            :background-blur="backgroundBlur"
+            :furigana-enabled="furiganaEnabled"
+            :anki-connect-url="ankiConnectUrl"
+            :anki-deck-name="ankiDeckName"
+            :anki-note-type="ankiNoteType"
+            :anki-media-path="ankiMediaPath"
+            :on-browse-audio-dir="browseAudioDir"
+            :on-apply-library-path="applyLibraryPath"
+            :on-browse-lyrics-dir="browseLyricsDir"
+            :on-remove-audio-dir="removeAudioDir"
+            :on-remove-lyrics-dir="removeLyricsDir"
+            :on-browse-dictionary-db-path="browseDictionaryDbPath"
+            :on-browse-anki-media-path="browseAnkiMediaPath"
+            :on-apply-dictionary-db-path="applyDictionaryPath"
+            :on-apply-search-history-limit="applySearchHistoryLimit"
+            :on-persist="persistUiSettings"
+            @update:dictionaryDbPath="settingsDictionaryDbPath = $event"
+            @update:searchHistoryLimit="onUpdateSearchHistoryLimit"
+            @update:recordNoResultSearchHistory="recordNoResultSearchHistory = $event"
+            @update:themeMode="themeMode = $event"
+            @update:backgroundMode="backgroundMode = $event"
+            @update:backgroundBlur="backgroundBlur = $event"
+            @update:furiganaEnabled="furiganaEnabled = $event"
+            @update:ankiConnectUrl="ankiConnectUrl = $event"
+            @update:ankiDeckName="ankiDeckName = $event"
+            @update:ankiNoteType="ankiNoteType = $event"
+            @update:ankiMediaPath="ankiMediaPath = $event"
+          />
+        </main>
+      </div>
+
+      <BottomPlayerBar
+        :title="nowPlayingTitle"
+        :artist="nowPlayingArtist"
+        :cover-url="currentCoverUrl"
+        :current-play-time="currentPlayTime"
+        :current-play-time-label="formatTime(currentPlayTime)"
+        :duration="duration"
+        :duration-label="formatTime(duration)"
+        :can-play-previous="canPlayPrevious"
+        :can-play-next="canPlayNext"
+        :is-playing="isPlaying"
+        :playback-rate-display="playbackRateDisplay"
+        :playback-rate="playbackRate"
+        :volume="volume"
+        @seek="onSeek"
+        @previous="playPrevious"
+        @toggle-play="togglePlay"
+        @next="playNext"
+        @playback-rate-input="onPlaybackRateChange"
+        @volume-input="onVolumeChange"
+        @playback-rate-change="setPlaybackRate"
+        @volume-change="setVolume"
+      />
+
+      <audio
+        ref="audioPlayer"
+        :src="activeAudioUrl"
+        class="hidden"
+        @timeupdate="handleAudioTimeUpdate"
+        @loadedmetadata="handleLoadedMetadata"
+        @play="isPlaying = true"
+        @pause="isPlaying = false"
+      />
     </div>
 
     <!-- Anki Card Modal -->
@@ -330,17 +274,28 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
-import type { SearchHitItem as SearchHit } from '../types/search.js';
-import LyricsDisplayPanel from './components/LyricsDisplayPanel.vue';
-import PlayerControls from './components/PlayerControls.vue';
-import TokenizationPanel from './components/TokenizationPanel.vue';
-import SearchInputHistoryPanel from './components/SearchInputHistoryPanel.vue';
-import SearchResultsPanel from './components/SearchResultsPanel.vue';
-import SongListPanel from './components/SongListPanel.vue';
+import SidebarNav from './components/navigation/SidebarNav.vue';
+import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
 import AnkiCardModal from './components/AnkiCardModal.vue';
-import SettingsPanel from './components/SettingsPanel.vue';
+import HomeView from './views/HomeView.vue';
+import SearchView from './views/SearchView.vue';
+import LibraryView from './views/LibraryView.vue';
+import NowPlayingView from './views/NowPlayingView.vue';
+import PlaylistListView from './views/PlaylistListView.vue';
+import PlaylistDetailView from './views/PlaylistDetailView.vue';
+import WordStatsView from './views/WordStatsView.vue';
+import GojuuonView from './views/GojuuonView.vue';
+import GojuuonWordListView from './views/GojuuonWordListView.vue';
+import ImportView from './views/ImportView.vue';
+import SettingsView from './views/SettingsView.vue';
+import { useNavigation } from './composables/useNavigation.js';
+import { useRecentlyPlayed } from './composables/useRecentlyPlayed.js';
+import { usePlaylists } from './composables/usePlaylists.js';
+import { useWordStats } from './composables/useWordStats.js';
+import { useGojuuon } from './composables/useGojuuon.js';
+import { useImport } from './composables/useImport.js';
 import { useSettings } from './composables/useSettings.js';
 import { useSearch } from './composables/useSearch.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
@@ -352,6 +307,8 @@ import { useSongList } from './composables/useSongList.js';
 import { useAnki } from './composables/useAnki.js';
 import { useShadowReading } from './composables/useShadowReading.js';
 import type { AnkiCardPayload } from '../types/anki.js';
+import type { SearchHitItem } from '../types/search.js';
+import { AudioPlayerStateKey, AudioPlayerActionsKey } from './types/ui.js';
 
 interface SongLine {
   time: number;
@@ -370,18 +327,9 @@ interface SongMetadata {
 
 type BackgroundMode = 'album-cover' | 'gradient';
 type ThemeMode = 'dark' | 'light';
-type LeftPanelId = 'search' | 'tokenization' | 'settings' | 'song-list';
-
-const LEFT_PANEL_ITEMS: ReadonlyArray<{ id: LeftPanelId; label: string }> = [
-  { id: 'search', label: '搜词' },
-  { id: 'tokenization', label: '分词' },
-  { id: 'song-list', label: '歌曲' },
-  { id: 'settings', label: '设置' }
-];
 
 const songLines = ref<SongLine[]>([]);
 const error = ref('');
-const activePanel = ref<LeftPanelId>('search');
 const lyricsContainer = ref<HTMLDivElement | null>(null);
 const backgroundMode = ref<BackgroundMode>('album-cover');
 const themeMode = ref<ThemeMode>('dark');
@@ -403,6 +351,49 @@ const LIGHT_BACKGROUND = [
   'linear-gradient(160deg, #fff9ff 0%, #f5eeff 46%, #f6f8ff 100%)'
 ].join(', ');
 
+// Navigation and prototype data
+const { currentView, viewParams, sidebarItems, navigateTo, navigateBack } = useNavigation();
+const { recentlyPlayed, recordRecentlyPlayed } = useRecentlyPlayed();
+const { playlists, createPlaylist, addPlaylist } = usePlaylists();
+const { scope: wordStatsScope, stats: wordStats, setScope: setWordStatsScope } = useWordStats();
+const { kanaGrid, getWordsByKana } = useGojuuon();
+const {
+  platforms: importPlatforms,
+  selectedPlatform: importSelectedPlatform,
+  url: importUrl,
+  isParsing: importIsParsing,
+  selectPlatform: selectImportPlatform,
+  parsePlaylist
+} = useImport();
+
+const currentPlaylist = computed(() => {
+  const playlistId = viewParams.value.playlistId;
+  if (!playlistId) return undefined;
+  return playlists.value.find((p) => p.id === playlistId);
+});
+
+const gojuuonKana = computed(() => viewParams.value.kana ?? '');
+const gojuuonWords = computed(() => getWordsByKana(gojuuonKana.value));
+
+const onUpdateWordStatsScope = (value: string) => {
+  if (value === 'library' || value === 'playlist') {
+    setWordStatsScope(value);
+  }
+};
+
+const onSelectGojuuonWord = () => {
+  // PROTOTYPE-MOCK: navigate to now-playing as a placeholder for song/lyric mock
+  navigateTo('now-playing');
+};
+
+const handleParseImport = async () => {
+  const result = await parsePlaylist();
+  if (result) {
+    addPlaylist(result);
+  }
+};
+
+// Audio and lyrics state
 const playbackRateDisplay = computed(() => `${playbackRate.value.toFixed(1)}x`);
 
 const {
@@ -570,7 +561,12 @@ const nowPlayingTitle = computed(() => {
   return currentSongMetadata.value?.title || fallback.title;
 });
 
-const playbackQueue = computed<SearchHit[]>(() =>
+const currentCoverUrl = computed(() => {
+  if (!playingSongId.value) return undefined;
+  return `http://localhost:3001/api/cover-file?songId=${encodeURIComponent(playingSongId.value)}`;
+});
+
+const playbackQueue = computed<SearchHitItem[]>(() =>
   results.value.flatMap((song) => song.hits.map((hit) => ({ ...hit, songId: song.songId })))
 );
 
@@ -596,7 +592,7 @@ const canPlayNext = computed(() => {
   return queueLength > 0 && currentQueueIndex.value >= 0 && currentQueueIndex.value < queueLength - 1;
 });
 
-const findQueueIndex = (target: SearchHit) =>
+const findQueueIndex = (target: SearchHitItem) =>
   playbackQueue.value.findIndex((item) => item.songId === target.songId && item.time === target.time);
 
 const formatTime = (seconds: number): string => {
@@ -636,7 +632,7 @@ const {
   currentPlayingHit,
   volume,
   playbackRate,
-  playResult,
+  playResult: originalPlayResult,
   playPrevious,
   playNext,
   onLyricLineClick,
@@ -664,6 +660,26 @@ const {
   }
 });
 
+const playResult = async (hit: SearchHitItem) => {
+  await originalPlayResult(hit);
+  if (playingSongId.value) {
+    const fallback = parseSongIdFallback(playingSongId.value);
+    recordRecentlyPlayed(playingSongId.value, fallback.title, fallback.artist, currentCoverUrl.value);
+  }
+};
+
+const seekToLyricTime = (time: number) => {
+  void onLyricLineClick(time);
+};
+
+const playSongById = async (songId: string) => {
+  await playResult({ songId, time: 0, rawText: '', tokens: [] });
+};
+
+const playSongFromList = async (song: { songId: string }) => {
+  await playResult({ songId: song.songId, time: 0, rawText: '', tokens: [] });
+};
+
 const {
   isShadowPlaying,
   shadowActiveKey,
@@ -686,16 +702,6 @@ const {
 });
 
 const metadataPinnedTokenLineTime = ref<number | null>(null);
-
-const playSongFromList = async (song: { songId: string }) => {
-  // Create a minimal SearchHit-like object to play from beginning
-  await playResult({
-    songId: song.songId,
-    time: 0,
-    rawText: '',
-    tokens: []
-  });
-};
 
 const {
   displayedSongLines,
@@ -736,7 +742,7 @@ const { lyricsMetadata, isLyricsMetadataLoading, lyricsMetadataError } = useLyri
   playingSongId
 });
 
-const isTokenizationPanelVisible = computed(() => activePanel.value === 'tokenization');
+const isTokenizationPanelVisible = computed(() => lyricPanelMode.value === 'tokenization');
 
 const forcedTokenizationLineTime = computed(() => {
   if (shadowCurrentSegmentStart.value !== null) {
@@ -852,6 +858,10 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
   }
 };
 
+const onUpdateSearchHistoryLimit = (value: number) => {
+  searchHistoryLimit.value = value;
+};
+
 const onGlobalPointerDown = (event: PointerEvent) => {
   const target = event.target;
   if (!(target instanceof Node)) {
@@ -887,7 +897,7 @@ onMounted(() => {
         recordNoResultSearchHistory?: boolean;
         showLyricTranslation?: boolean;
         showLyricRomaji?: boolean;
-        lyricPanelMode?: 'timeline' | 'metadata';
+        lyricPanelMode?: 'timeline' | 'tokenization' | 'metadata';
         showMetadataTranslation?: boolean;
         showMetadataRomaji?: boolean;
         showMetadataTimeline?: boolean;
@@ -896,7 +906,6 @@ onMounted(() => {
         audioDirs?: string[];
         lyricsDirs?: string[];
         dictionaryDbPath?: string;
-        // Legacy keys for migration
         audioPath?: string;
         lyricsPath?: string;
         useSameLyricsPath?: boolean;
@@ -919,27 +928,26 @@ onMounted(() => {
       } else {
         showLyricTranslation.value = parsed.showLyricTranslation === true;
       }
-      lyricPanelMode.value = parsed.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline';
+      lyricPanelMode.value = ['timeline', 'tokenization', 'metadata'].includes(parsed.lyricPanelMode as string)
+        ? (parsed.lyricPanelMode as 'timeline' | 'tokenization' | 'metadata')
+        : 'timeline';
       showMetadataTranslation.value = parsed.showMetadataTranslation !== false;
       showMetadataRomaji.value = parsed.showMetadataRomaji === true;
       showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
       lyricFontSize.value = normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
       lyricClickOffset.value = normalizeLyricClickOffset(Number(parsed.lyricClickOffset ?? 0));
-      // Restore audioDirs/lyricsDirs (with migration from legacy single-path keys)
+
       if (Array.isArray(parsed.audioDirs) && parsed.audioDirs.length > 0) {
         settingsAudioDirs.value = parsed.audioDirs.filter((v) => typeof v === 'string' && v.trim());
       } else if (typeof parsed.audioPath === 'string' && parsed.audioPath.trim()) {
-        // Migrate from legacy audioPath
         settingsAudioDirs.value = [parsed.audioPath.trim()];
       } else if (typeof parsed.libraryPath === 'string' && parsed.libraryPath.trim()) {
-        // Migrate from legacy libraryPath
         settingsAudioDirs.value = [parsed.libraryPath.trim()];
       }
 
       if (Array.isArray(parsed.lyricsDirs) && parsed.lyricsDirs.length > 0) {
         settingsLyricsDirs.value = parsed.lyricsDirs.filter((v) => typeof v === 'string' && v.trim());
       } else {
-        // Migrate from legacy lyricsPath or useSameLyricsPath
         const legacySame = typeof parsed.useSameLyricsPath === 'boolean' ? parsed.useSameLyricsPath : true;
         if (!legacySame && typeof parsed.lyricsPath === 'string' && parsed.lyricsPath.trim()) {
           settingsLyricsDirs.value = [parsed.lyricsPath.trim()];
@@ -1058,11 +1066,29 @@ watch(
   },
   { immediate: true }
 );
+
+// Provide global audio player state and actions to avoid prop drilling in deeper views
+provide(AudioPlayerStateKey, {
+  playingSongId,
+  isPlaying,
+  currentPlayTime,
+  duration,
+  volume,
+  playbackRate
+});
+
+provide(AudioPlayerActionsKey, {
+  playResult,
+  togglePlay,
+  playPrevious,
+  playNext,
+  onSeek: seekToLyricTime,
+  setVolume,
+  setPlaybackRate
+});
 </script>
 
 <style>
-@import 'tailwindcss';
-
 body {
   margin: 0;
   overflow: hidden;

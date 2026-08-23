@@ -62,6 +62,11 @@ declare global {
       ankiGetSongLyrics(songId: string): Promise<AnkiLyricLine[]>;
       ankiCheckConnect(url: string): Promise<boolean>;
       ankiSubmitCard(payload: AnkiCardPayload): Promise<AnkiSubmitResult>;
+      windowMinimize(): Promise<void>;
+      windowMaximize(): Promise<void>;
+      windowClose(): Promise<void>;
+      windowIsMaximized(): Promise<boolean>;
+      onWindowMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
     };
   }
 }

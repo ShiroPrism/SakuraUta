@@ -25,6 +25,25 @@ const api = {
   },
   ankiSubmitCard: async (payload: AnkiCardPayload): Promise<AnkiSubmitResult> => {
     return await ipcRenderer.invoke('anki-submit-card', payload);
+  },
+  windowMinimize: async () => {
+    await ipcRenderer.invoke('window-minimize');
+  },
+  windowMaximize: async () => {
+    await ipcRenderer.invoke('window-maximize');
+  },
+  windowClose: async () => {
+    await ipcRenderer.invoke('window-close');
+  },
+  windowIsMaximized: async () => {
+    return await ipcRenderer.invoke('window-is-maximized');
+  },
+  onWindowMaximizedChange: (callback: (isMaximized: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, isMaximized: boolean) => callback(isMaximized);
+    ipcRenderer.on('window-maximized-state', handler);
+    return () => {
+      ipcRenderer.off('window-maximized-state', handler);
+    };
   }
 };
 

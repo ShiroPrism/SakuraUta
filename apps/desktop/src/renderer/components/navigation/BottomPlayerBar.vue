@@ -3,14 +3,15 @@
     class="flex h-[84px] flex-shrink-0 items-center justify-between gap-4 border-t border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-5 backdrop-blur-[18px]"
   >
     <div class="flex min-w-0 flex-1 items-center gap-3">
-      <div
-        class="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(8,5,18,0.24)]"
+      <button
+        class="h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(8,5,18,0.24)] transition hover:ring-2 hover:ring-[var(--ok-chip-active-border)]"
+        @click="$emit('open-now-playing')"
       >
         <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
         <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
           <Music :size="20" />
         </div>
-      </div>
+      </button>
       <div class="min-w-0">
         <p class="truncate text-sm font-semibold text-[var(--ok-text-primary)]">{{ title }}</p>
         <p class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
@@ -78,5 +79,6 @@ defineEmits<{
   'volume-input': [event: Event];
   'playback-rate-change': [value: number];
   'volume-change': [value: number];
+  'open-now-playing': [];
 }>();
 </script>

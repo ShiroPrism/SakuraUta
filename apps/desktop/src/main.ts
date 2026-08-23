@@ -91,6 +91,8 @@ const createWindow = (): void => {
     height: 800,
     minWidth: 900,
     minHeight: 700,
+    frame: false,
+    titleBarStyle: 'hidden',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
       nodeIntegration: false,
@@ -112,12 +114,21 @@ const createWindow = (): void => {
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
+
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window-maximized-state', true);
+  });
+
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window-maximized-state', false);
+  });
 };
 
 app.on('ready', async () => {
   startBackendServer();
   createWindow();
   createMenu();
+  registerWindowControlHandlers();
 });
 
 app.on('window-all-closed', () => {
@@ -238,32 +249,56 @@ ipcMain.handle('anki-submit-card', async (_event, payload: AnkiCardPayload) => {
 });
 
 function createMenu(): void {
-  const template: Electron.MenuItemConstructorOptions[] = [
-    {
-      label: 'File',
-      submenu: [
-        {
-          label: 'Exit',
-          accelerator: 'CmdOrCtrl+Q',
-          click: () => {
-            app.quit();
-          }
-        }
-      ]
-    },
-    {
-      label: 'Edit',
-      submenu: [
-        { label: 'Undo', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
-        { label: 'Redo', accelerator: 'CmdOrCtrl+Y', role: 'redo' },
-        { type: 'separator' },
-        { label: 'Cut', accelerator: 'CmdOrCtrl+X', role: 'cut' },
-        { label: 'Copy', accelerator: 'CmdOrCtrl+C', role: 'copy' },
-        { label: 'Paste', accelerator: 'CmdOrCtrl+V', role: 'paste' }
-      ]
-    }
-  ];
+  // Use a minimal hidden menu on macOS to keep Cmd+Q and edit roles working.
+  // On Windows/Linux the menu bar is hidden entirely.
+  if (process.platform === 'darwin') {
+    const template: Electron.MenuItemConstructorOptions[] = [
+      {
+        label: 'Okashi',
+        submenu: [{ label: '退出', accelerator: 'CmdOrCtrl+Q', role: 'quit' }]
+      },
+      {
+        label: '编辑',
+        submenu: [
+          { label: '撤销', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
+          { label: '重做', accelerator: 'CmdOrCtrl+Y', role: 'redo' },
+          { type: 'separator' },
+          { label: '剪切', accelerator: 'CmdOrCtrl+X', role: 'cut' },
+          { label: '复制', accelerator: 'CmdOrCtrl+C', role: 'copy' },
+          { label: '粘贴', accelerator: 'CmdOrCtrl+V', role: 'paste' }
+        ]
+      }
+    ];
+    const menu = Menu.buildFromTemplate(template);
+    Menu.setApplicationMenu(menu);
+    return;
+  }
 
-  const menu = Menu.buildFromTemplate(template);
-  Menu.setApplicationMenu(menu);
+  Menu.setApplicationMenu(null);
+}
+
+function registerWindowControlHandlers(): void {
+  ipcMain.handle('window-minimize', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    target?.minimize();
+  });
+
+  ipcMain.handle('window-maximize', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    if (target?.isMaximized()) {
+      target.unmaximize();
+    } else {
+      target?.maximize();
+    }
+  });
+
+  ipcMain.handle('window-close', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    target?.close();
+  });
+
+  ipcMain.handle('window-is-maximized', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    return target?.isMaximized() ?? false;
+  });
 }

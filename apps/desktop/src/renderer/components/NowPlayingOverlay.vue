@@ -1,0 +1,266 @@
+<template>
+  <Teleport to="body">
+    <Transition
+      enter-active-class="transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
+      enter-from-class="opacity-0 translate-y-8 scale-[0.98]"
+      enter-to-class="opacity-100 translate-y-0 scale-100"
+      leave-active-class="transition duration-200 ease-in"
+      leave-from-class="opacity-100 translate-y-0 scale-100"
+      leave-to-class="opacity-0 translate-y-8 scale-[0.98]"
+    >
+      <div
+        v-if="visible"
+        class="fixed inset-0 z-50 flex flex-col"
+        :class="themeMode === 'dark' ? 'bg-[#0d0b18]' : 'bg-[#f5f0ff]'"
+        :data-theme="themeMode"
+      >
+        <!-- Overlay header -->
+        <div
+          class="flex h-[38px] flex-shrink-0 items-center justify-between border-b border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-3"
+        >
+          <button
+            class="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+            @click="$emit('close')"
+          >
+            <ChevronDown :size="20" />
+          </button>
+          <span class="text-xs text-[var(--ok-text-secondary)]">正在播放</span>
+          <div class="h-7 w-7"></div>
+        </div>
+
+        <!-- Main two-column content -->
+        <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-6">
+          <!-- Left panel -->
+          <div
+            class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)]"
+          >
+            <div class="flex border-b border-[var(--ok-shell-border)] p-2">
+              <button
+                v-for="tab in LEFT_TABS"
+                :key="tab.id"
+                class="flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition"
+                :class="
+                  leftTab === tab.id
+                    ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                    : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
+                "
+                @click="leftTab = tab.id"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <div class="min-h-0 flex-1 p-4">
+              <AlbumCoverView
+                v-if="leftTab === 'cover'"
+                :title="nowPlayingTitle"
+                :artist="nowPlayingArtist"
+                :cover-url="coverUrl"
+              />
+              <TokenizationPanel
+                v-else
+                :line-tokens="lineTokens"
+                :is-loading-tokens="isLoadingTokens"
+                :tokens-error="tokensError"
+                :selected-token="selectedToken"
+                :word-detail="wordDetail"
+                :is-loading-word-detail="isLoadingWordDetail"
+                :is-word-popup-visible="isWordPopupVisible"
+                :word-popup-position="wordPopupPosition"
+                :open-word-popup="openWordPopup"
+                :close-word-popup="closeWordPopup"
+              />
+            </div>
+          </div>
+
+          <!-- Right panel -->
+          <div
+            class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)]"
+          >
+            <div class="flex border-b border-[var(--ok-shell-border)] p-2">
+              <button
+                v-for="tab in RIGHT_TABS"
+                :key="tab.id"
+                class="flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition"
+                :class="
+                  rightTab === tab.id
+                    ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                    : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
+                "
+                @click="rightTab = tab.id"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+            <div class="min-h-0 flex-1 p-4">
+              <LyricsDisplayPanel
+                :lyric-panel-mode="rightTab"
+                :is-lyric-timeline-visible="isLyricTimelineVisible"
+                :timeline-display-time="timelineDisplayTime"
+                :displayed-song-lines="displayedSongLines"
+                :active-lyric-index="activeLyricIndex"
+                :lyric-top-spacer-height="lyricTopSpacerHeight"
+                :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
+                :lyrics-metadata="lyricsMetadata"
+                :is-lyrics-metadata-loading="isLyricsMetadataLoading"
+                :lyrics-metadata-error="lyricsMetadataError"
+                :furigana-enabled="furiganaEnabled"
+                :show-lyric-translation="showLyricTranslation"
+                :show-lyric-romaji="showLyricRomaji"
+                :show-metadata-translation="showMetadataTranslation"
+                :show-metadata-romaji="showMetadataRomaji"
+                :show-metadata-timeline="showMetadataTimeline"
+                :metadata-romaji-by-time="metadataRomajiByTime"
+                :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
+                :lyrics-context-menu-position="lyricsContextMenuPosition"
+                :lyric-font-size="lyricFontSize"
+                :lyric-click-offset-display="lyricClickOffsetDisplay"
+                :format-time="formatTime"
+                :set-lyrics-container-ref="setLyricsContainerRef"
+                :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
+                :set-lyric-line-ref="setLyricLineRef"
+                :on-lyrics-scroll="onLyricsScroll"
+                :on-lyrics-wheel="onLyricsWheel"
+                :on-lyrics-pointer-down="onLyricsPointerDown"
+                :on-lyrics-touch-start="onLyricsTouchStart"
+                :open-lyrics-context-menu="openLyricsContextMenu"
+                :on-lyric-line-click="onLyricLineClick"
+                :get-lyric-line-style="getLyricLineStyle"
+                :toggle-lyric-translation="toggleLyricTranslation"
+                :toggle-lyric-romaji="toggleLyricRomaji"
+                :toggle-metadata-translation="toggleMetadataTranslation"
+                :toggle-metadata-romaji="toggleMetadataRomaji"
+                :toggle-metadata-timeline="toggleMetadataTimeline"
+                :is-shadow-playing="isShadowPlaying"
+                :shadow-active-key="shadowActiveKey ?? ''"
+                :shadow-is-looping="shadowIsLooping"
+                :play-single-line="playSingleLine"
+                :loop-single-line="loopSingleLine"
+                :play-multiple-segments="playMultipleSegments"
+                :loop-multiple-segments="loopMultipleSegments"
+                :stop-shadow-reading="stopShadowReading"
+                :decrease-lyric-font-size="decreaseLyricFontSize"
+                :increase-lyric-font-size="increaseLyricFontSize"
+                :reset-lyric-font-size="resetLyricFontSize"
+                :adjust-lyric-click-offset="adjustLyricClickOffset"
+                :reset-lyric-click-offset="resetLyricClickOffset"
+                :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </Transition>
+  </Teleport>
+</template>
+
+<script setup lang="ts">
+import { ref, type ComponentPublicInstance, type CSSProperties } from 'vue';
+import { ChevronDown } from 'lucide-vue-next';
+import AlbumCoverView from './AlbumCoverView.vue';
+import TokenizationPanel from './TokenizationPanel.vue';
+import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
+import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
+import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
+import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
+
+interface DisplaySongLine {
+  time: number;
+  rawText: string;
+  rubyText?: string;
+  romajiText?: string;
+  translationText?: string;
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+const LEFT_TABS: { id: 'cover' | 'tokenization'; label: string }[] = [
+  { id: 'cover', label: '专辑图' },
+  { id: 'tokenization', label: '分词' }
+];
+
+const RIGHT_TABS: { id: LyricPanelMode; label: string }[] = [
+  { id: 'timeline', label: '滚动歌词' },
+  { id: 'metadata', label: '歌词元信息' }
+];
+
+interface Props {
+  visible: boolean;
+  themeMode: 'dark' | 'light';
+  nowPlayingTitle: string;
+  nowPlayingArtist: string;
+  coverUrl?: string;
+  lyricPanelMode: LyricPanelMode;
+  isLyricTimelineVisible: boolean;
+  timelineDisplayTime: number;
+  displayedSongLines: DisplaySongLine[];
+  activeLyricIndex: number;
+  lyricTopSpacerHeight: number;
+  lyricBottomSpacerHeight: number;
+  lyricsMetadata: LyricsFileMetadata | null;
+  isLyricsMetadataLoading: boolean;
+  lyricsMetadataError: string;
+  furiganaEnabled: boolean;
+  showLyricTranslation: boolean;
+  showLyricRomaji: boolean;
+  showMetadataTranslation: boolean;
+  showMetadataRomaji: boolean;
+  showMetadataTimeline: boolean;
+  metadataRomajiByTime: Record<string, string>;
+  isLyricsContextMenuVisible: boolean;
+  lyricsContextMenuPosition: Point;
+  lyricFontSize: number;
+  lyricClickOffsetDisplay: string;
+  lineTokens: LineTokensResponse | null;
+  isLoadingTokens: boolean;
+  tokensError: string;
+  selectedToken: TokenDetail | null;
+  wordDetail: WordDetailResponse | null;
+  isLoadingWordDetail: boolean;
+  isWordPopupVisible: boolean;
+  wordPopupPosition: Point;
+  isShadowPlaying: boolean;
+  shadowActiveKey: string | null;
+  shadowIsLooping: boolean;
+  formatTime: (seconds: number) => string;
+  setLyricsContainerRef: (element: Element | ComponentPublicInstance | null) => void;
+  setLyricsContextMenuRef: (element: Element | ComponentPublicInstance | null) => void;
+  setLyricLineRef: (element: Element | ComponentPublicInstance | null, index: number) => void;
+  onLyricsScroll: () => void;
+  onLyricsWheel: () => void;
+  onLyricsPointerDown: () => void;
+  onLyricsTouchStart: () => void;
+  openLyricsContextMenu: (event: MouseEvent) => void;
+  onLyricLineClick: (time: number) => void;
+  getLyricLineStyle: (isActive: boolean) => CSSProperties;
+  toggleLyricTranslation: () => void;
+  toggleLyricRomaji: () => void;
+  toggleMetadataTranslation: () => void;
+  toggleMetadataRomaji: () => void;
+  toggleMetadataTimeline: () => void;
+  playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  loopSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
+  loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
+  stopShadowReading: () => void;
+  decreaseLyricFontSize: () => void;
+  increaseLyricFontSize: () => void;
+  resetLyricFontSize: () => void;
+  adjustLyricClickOffset: (delta: number) => void;
+  resetLyricClickOffset: () => void;
+  toggleFuriganaFromContextMenu: () => void;
+  openWordPopup: (token: TokenDetail, event: MouseEvent) => void;
+  closeWordPopup: () => void;
+}
+
+const props = defineProps<Props>();
+
+defineEmits<{
+  close: [];
+}>();
+
+const leftTab = ref<'cover' | 'tokenization'>('cover');
+const rightTab = ref<LyricPanelMode>(props.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline');
+</script>

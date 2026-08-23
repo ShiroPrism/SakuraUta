@@ -1,11 +1,11 @@
 ﻿<template>
-  <div class="okashi-theme relative isolate h-screen overflow-hidden p-7" :data-theme="themeMode">
+  <div class="okashi-theme relative isolate h-screen w-screen overflow-hidden" :data-theme="themeMode">
     <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
       <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
       <div class="absolute inset-0 bg-[var(--ok-overlay)]"></div>
     </div>
 
-    <div v-if="isRebuilding" class="pointer-events-none absolute left-4 right-4 top-4 z-50">
+    <div v-if="isRebuilding" class="pointer-events-none absolute left-4 right-4 top-12 z-50">
       <div
         class="rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-4 py-3 text-[var(--ok-text-primary)] shadow-[0_18px_34px_rgba(8,5,18,0.36)] backdrop-blur-sm"
       >
@@ -22,9 +22,9 @@
       </div>
     </div>
 
-    <div
-      class="relative z-10 flex h-[calc(100vh-56px)] flex-col overflow-hidden rounded-[18px] border border-[var(--ok-shell-border)] bg-[var(--ok-shell)] shadow-[0_24px_56px_rgba(8,5,18,0.45)]"
-    >
+    <CustomTitleBar class="relative z-20" @navigate-settings="navigateTo('settings')" />
+
+    <div class="relative z-10 flex h-[calc(100vh-38px-84px)] flex-col overflow-hidden bg-[var(--ok-shell)]">
       <div class="flex min-h-0 flex-1">
         <SidebarNav :items="sidebarItems" :current-view="currentView" @select="navigateTo" />
 
@@ -52,6 +52,12 @@
             :clear-search-history="clearSearchHistory"
             :run-search-from-history="runSearchFromHistory"
             :remove-search-history-item="removeSearchHistoryItem"
+            :displayed-song-lines="displayedSongLines"
+            :active-lyric-index="activeLyricIndex"
+            :furigana-enabled="furiganaEnabled"
+            :show-lyric-translation="showLyricTranslation"
+            :show-lyric-romaji="showLyricRomaji"
+            :on-lyric-line-click="seekToLyricTime"
           />
 
           <LibraryView
@@ -62,74 +68,6 @@
             :playing-song-id="playingSongId"
             @play="playSongFromList"
             @refresh="refreshSongs"
-          />
-
-          <NowPlayingView
-            v-else-if="currentView === 'now-playing'"
-            :now-playing-title="nowPlayingTitle"
-            :now-playing-artist="nowPlayingArtist"
-            :lyric-panel-mode="lyricPanelMode"
-            :is-lyric-timeline-visible="isLyricTimelineVisible"
-            :timeline-display-time="timelineDisplayTime"
-            :displayed-song-lines="displayedSongLines"
-            :active-lyric-index="activeLyricIndex"
-            :lyric-top-spacer-height="lyricTopSpacerHeight"
-            :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
-            :lyrics-metadata="lyricsMetadata"
-            :is-lyrics-metadata-loading="isLyricsMetadataLoading"
-            :lyrics-metadata-error="lyricsMetadataError"
-            :furigana-enabled="furiganaEnabled"
-            :show-lyric-translation="showLyricTranslation"
-            :show-lyric-romaji="showLyricRomaji"
-            :show-metadata-translation="showMetadataTranslation"
-            :show-metadata-romaji="showMetadataRomaji"
-            :show-metadata-timeline="showMetadataTimeline"
-            :metadata-romaji-by-time="metadataRomajiByTime"
-            :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
-            :lyrics-context-menu-position="lyricsContextMenuPosition"
-            :lyric-font-size="lyricFontSize"
-            :lyric-click-offset-display="lyricClickOffsetDisplay"
-            :line-tokens="lineTokens"
-            :is-loading-tokens="isLoadingTokens"
-            :tokens-error="tokensError"
-            :selected-token="selectedToken"
-            :word-detail="wordDetail"
-            :is-loading-word-detail="isLoadingWordDetail"
-            :is-word-popup-visible="isWordPopupVisible"
-            :word-popup-position="wordPopupPosition"
-            :is-shadow-playing="isShadowPlaying"
-            :shadow-active-key="shadowActiveKey"
-            :shadow-is-looping="shadowIsLooping"
-            :format-time="formatTime"
-            :set-lyrics-container-ref="setLyricsContainerRef"
-            :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
-            :set-lyric-line-ref="setLyricLineRef"
-            :on-lyrics-scroll="onLyricsScroll"
-            :on-lyrics-wheel="onLyricsWheel"
-            :on-lyrics-pointer-down="onLyricsPointerDown"
-            :on-lyrics-touch-start="onLyricsTouchStart"
-            :open-lyrics-context-menu="openLyricsContextMenu"
-            :on-lyric-line-click="seekToLyricTime"
-            :get-lyric-line-style="getLyricLineStyle"
-            :toggle-lyric-translation="toggleLyricTranslation"
-            :toggle-lyric-romaji="toggleLyricRomaji"
-            :toggle-metadata-translation="toggleMetadataTranslation"
-            :toggle-metadata-romaji="toggleMetadataRomaji"
-            :toggle-metadata-timeline="toggleMetadataTimeline"
-            :play-single-line="playSingleLine"
-            :loop-single-line="loopSingleLine"
-            :play-multiple-segments="playMultipleSegments"
-            :loop-multiple-segments="loopMultipleSegments"
-            :stop-shadow-reading="stopShadowReading"
-            :decrease-lyric-font-size="decreaseLyricFontSize"
-            :increase-lyric-font-size="increaseLyricFontSize"
-            :reset-lyric-font-size="resetLyricFontSize"
-            :adjust-lyric-click-offset="adjustLyricClickOffset"
-            :reset-lyric-click-offset="resetLyricClickOffset"
-            :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
-            :open-word-popup="openWordPopup"
-            :close-word-popup="closeWordPopup"
-            :set-lyric-panel-mode="setLyricPanelMode"
           />
 
           <PlaylistListView
@@ -241,6 +179,7 @@
         @volume-input="onVolumeChange"
         @playback-rate-change="setPlaybackRate"
         @volume-change="setVolume"
+        @open-now-playing="isNowPlayingOpen = true"
       />
 
       <audio
@@ -253,6 +192,76 @@
         @pause="isPlaying = false"
       />
     </div>
+
+    <NowPlayingOverlay
+      :visible="isNowPlayingOpen"
+      :theme-mode="themeMode"
+      :now-playing-title="nowPlayingTitle"
+      :now-playing-artist="nowPlayingArtist"
+      :cover-url="currentCoverUrl"
+      :lyric-panel-mode="lyricPanelMode"
+      :is-lyric-timeline-visible="isLyricTimelineVisible"
+      :timeline-display-time="timelineDisplayTime"
+      :displayed-song-lines="displayedSongLines"
+      :active-lyric-index="activeLyricIndex"
+      :lyric-top-spacer-height="lyricTopSpacerHeight"
+      :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
+      :lyrics-metadata="lyricsMetadata"
+      :is-lyrics-metadata-loading="isLyricsMetadataLoading"
+      :lyrics-metadata-error="lyricsMetadataError"
+      :furigana-enabled="furiganaEnabled"
+      :show-lyric-translation="showLyricTranslation"
+      :show-lyric-romaji="showLyricRomaji"
+      :show-metadata-translation="showMetadataTranslation"
+      :show-metadata-romaji="showMetadataRomaji"
+      :show-metadata-timeline="showMetadataTimeline"
+      :metadata-romaji-by-time="metadataRomajiByTime"
+      :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
+      :lyrics-context-menu-position="lyricsContextMenuPosition"
+      :lyric-font-size="lyricFontSize"
+      :lyric-click-offset-display="lyricClickOffsetDisplay"
+      :line-tokens="lineTokens"
+      :is-loading-tokens="isLoadingTokens"
+      :tokens-error="tokensError"
+      :selected-token="selectedToken"
+      :word-detail="wordDetail"
+      :is-loading-word-detail="isLoadingWordDetail"
+      :is-word-popup-visible="isWordPopupVisible"
+      :word-popup-position="wordPopupPosition"
+      :is-shadow-playing="isShadowPlaying"
+      :shadow-active-key="shadowActiveKey"
+      :shadow-is-looping="shadowIsLooping"
+      :format-time="formatTime"
+      :set-lyrics-container-ref="setLyricsContainerRef"
+      :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
+      :set-lyric-line-ref="setLyricLineRef"
+      :on-lyrics-scroll="onLyricsScroll"
+      :on-lyrics-wheel="onLyricsWheel"
+      :on-lyrics-pointer-down="onLyricsPointerDown"
+      :on-lyrics-touch-start="onLyricsTouchStart"
+      :open-lyrics-context-menu="openLyricsContextMenu"
+      :on-lyric-line-click="seekToLyricTime"
+      :get-lyric-line-style="getLyricLineStyle"
+      :toggle-lyric-translation="toggleLyricTranslation"
+      :toggle-lyric-romaji="toggleLyricRomaji"
+      :toggle-metadata-translation="toggleMetadataTranslation"
+      :toggle-metadata-romaji="toggleMetadataRomaji"
+      :toggle-metadata-timeline="toggleMetadataTimeline"
+      :play-single-line="playSingleLine"
+      :loop-single-line="loopSingleLine"
+      :play-multiple-segments="playMultipleSegments"
+      :loop-multiple-segments="loopMultipleSegments"
+      :stop-shadow-reading="stopShadowReading"
+      :decrease-lyric-font-size="decreaseLyricFontSize"
+      :increase-lyric-font-size="increaseLyricFontSize"
+      :reset-lyric-font-size="resetLyricFontSize"
+      :adjust-lyric-click-offset="adjustLyricClickOffset"
+      :reset-lyric-click-offset="resetLyricClickOffset"
+      :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+      :open-word-popup="openWordPopup"
+      :close-word-popup="closeWordPopup"
+      @close="isNowPlayingOpen = false"
+    />
 
     <!-- Anki Card Modal -->
     <AnkiCardModal
@@ -278,11 +287,12 @@ import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
+import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
+import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
 import AnkiCardModal from './components/AnkiCardModal.vue';
 import HomeView from './views/HomeView.vue';
 import SearchView from './views/SearchView.vue';
 import LibraryView from './views/LibraryView.vue';
-import NowPlayingView from './views/NowPlayingView.vue';
 import PlaylistListView from './views/PlaylistListView.vue';
 import PlaylistDetailView from './views/PlaylistDetailView.vue';
 import WordStatsView from './views/WordStatsView.vue';
@@ -337,6 +347,7 @@ const backgroundBlur = ref(18);
 const recordNoResultSearchHistory = ref(true);
 const currentSongMetadata = ref<SongMetadata | null>(null);
 const songMetadataCache = ref<Record<string, SongMetadata>>({});
+const isNowPlayingOpen = ref(false);
 const SETTINGS_KEY = 'okashi:desktop-settings';
 const DARK_BACKGROUND = [
   'radial-gradient(circle at 14% 18%, rgba(64,96,239,0.42) 0%, transparent 32%)',
@@ -414,7 +425,6 @@ const {
   openLyricsContextMenu,
   toggleLyricTranslation,
   toggleLyricRomaji,
-  setLyricPanelMode,
   toggleMetadataTranslation,
   toggleMetadataRomaji,
   toggleMetadataTimeline,

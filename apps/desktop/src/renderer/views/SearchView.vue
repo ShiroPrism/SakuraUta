@@ -2,7 +2,7 @@
   <div class="flex h-full flex-col p-6">
     <PageHeader title="搜词" subtitle="通过歌词中的单词寻找例句与歌曲" />
 
-    <div class="mt-5 grid h-full min-h-0 flex-1 grid-cols-[1fr_420px] gap-4">
+    <div class="mt-5 grid h-full min-h-0 flex-1 grid-cols-2 gap-4">
       <!-- Left: search input + results -->
       <div class="flex min-h-0 flex-col gap-4">
         <SearchInputHistoryPanel

@@ -24,7 +24,7 @@
 
     <CustomTitleBar class="relative z-20" @navigate-settings="navigateTo('settings')" />
 
-    <div class="relative z-10 flex h-[calc(100vh-38px-84px)] flex-col overflow-hidden bg-[var(--ok-shell)]">
+    <div class="relative z-10 flex h-[calc(100vh-38px)] flex-col overflow-hidden bg-[var(--ok-shell)]">
       <div class="flex min-h-0 flex-1">
         <SidebarNav :items="sidebarItems" :current-view="currentView" @select="navigateTo" />
 

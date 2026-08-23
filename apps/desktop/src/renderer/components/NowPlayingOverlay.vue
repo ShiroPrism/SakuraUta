@@ -2,15 +2,15 @@
   <Teleport to="body">
     <Transition
       enter-active-class="transition duration-300 ease-[cubic-bezier(0.22,1,0.36,1)]"
-      enter-from-class="opacity-0 translate-y-8 scale-[0.98]"
-      enter-to-class="opacity-100 translate-y-0 scale-100"
+      enter-from-class="opacity-0 translate-y-full"
+      enter-to-class="opacity-100 translate-y-0"
       leave-active-class="transition duration-200 ease-in"
-      leave-from-class="opacity-100 translate-y-0 scale-100"
-      leave-to-class="opacity-0 translate-y-8 scale-[0.98]"
+      leave-from-class="opacity-100 translate-y-0"
+      leave-to-class="opacity-0 translate-y-full"
     >
       <div
         v-if="visible"
-        class="fixed inset-0 z-50 flex flex-col"
+        class="fixed left-0 right-0 top-[38px] bottom-[84px] z-50 flex flex-col"
         :class="themeMode === 'dark' ? 'bg-[#0d0b18]' : 'bg-[#f5f0ff]'"
         :data-theme="themeMode"
       >
@@ -154,7 +154,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, type ComponentPublicInstance, type CSSProperties } from 'vue';
+import { ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
 import { ChevronDown } from 'lucide-vue-next';
 import AlbumCoverView from './AlbumCoverView.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
@@ -263,4 +263,14 @@ defineEmits<{
 
 const leftTab = ref<'cover' | 'tokenization'>('cover');
 const rightTab = ref<LyricPanelMode>(props.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline');
+
+watch(
+  () => props.visible,
+  (isVisible) => {
+    if (isVisible) {
+      // Default to tokenized lyrics when a song is already playing.
+      leftTab.value = props.nowPlayingTitle !== '未开始播放' ? 'tokenization' : 'cover';
+    }
+  }
+);
 </script>

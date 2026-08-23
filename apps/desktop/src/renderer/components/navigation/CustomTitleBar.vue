@@ -36,9 +36,9 @@
       </div>
     </div>
 
-    <!-- Center: draggable title area -->
+    <!-- Center: draggable title area showing the current page title -->
     <div class="drag flex h-full flex-1 items-center justify-center truncate text-xs text-[var(--ok-text-secondary)]">
-      <span>Okashi</span>
+      <span>{{ pageTitle || 'Okashi' }}</span>
     </div>
 
     <!-- Right: window controls -->
@@ -70,6 +70,12 @@ import { ref } from 'vue';
 import { onClickOutside } from '@vueuse/core';
 import { Music, Minus, Square, Copy, X, Settings } from 'lucide-vue-next';
 import { useWindowControls } from '../../composables/useWindowControls.js';
+
+interface Props {
+  pageTitle?: string;
+}
+
+defineProps<Props>();
 
 const emit = defineEmits<{
   'navigate-settings': [];

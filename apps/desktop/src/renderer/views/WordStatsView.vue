@@ -1,8 +1,6 @@
 <template>
   <div class="flex h-full flex-col p-6">
-    <PageHeader title="歌词统计" subtitle="日语单词在歌词中出现次数与占比" />
-
-    <div class="mt-6 flex min-h-0 flex-1 flex-col gap-4">
+    <div class="flex min-h-0 flex-1 flex-col gap-4">
       <div class="flex items-center justify-between">
         <MockBadge />
         <select
@@ -38,7 +36,6 @@
 </template>
 
 <script setup lang="ts">
-import PageHeader from '../components/common/PageHeader.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
 import MockBadge from '../components/common/MockBadge.vue';
 import type { WordStat } from '../types/ui.js';

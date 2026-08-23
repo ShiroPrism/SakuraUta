@@ -1,8 +1,6 @@
 <template>
   <div class="flex h-full flex-col p-6">
-    <PageHeader title="搜词" subtitle="通过歌词中的单词寻找例句与歌曲" />
-
-    <div class="mt-5 grid h-full min-h-0 flex-1 grid-cols-2 gap-4">
+    <div class="grid h-full min-h-0 flex-1 grid-cols-2 gap-4">
       <!-- Left: search input + results -->
       <div class="flex min-h-0 flex-col gap-4">
         <SearchInputHistoryPanel
@@ -56,7 +54,9 @@
             :furigana-enabled="furiganaEnabled"
             :show-romaji="showLyricRomaji"
             :show-translation="showLyricTranslation"
+            :is-manual-scroll-active="isManualLyricScrollActive"
             @line-click="onLyricLineClick"
+            @manual-scroll="onLyricsManualScroll"
           />
         </div>
       </div>
@@ -66,7 +66,6 @@
 
 <script setup lang="ts">
 import { Music } from 'lucide-vue-next';
-import PageHeader from '../components/common/PageHeader.vue';
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import SimpleLyricsPanel from '../components/SimpleLyricsPanel.vue';
@@ -113,6 +112,8 @@ interface Props {
   showLyricTranslation: boolean;
   showLyricRomaji: boolean;
   onLyricLineClick: (time: number) => void;
+  isManualLyricScrollActive: () => boolean;
+  onLyricsManualScroll: () => void;
 }
 
 defineProps<Props>();

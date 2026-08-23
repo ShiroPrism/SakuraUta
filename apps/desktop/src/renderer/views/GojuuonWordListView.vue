@@ -1,8 +1,16 @@
 <template>
   <div class="flex h-full flex-col p-6">
-    <PageHeader :title="`${kana} 开头的单词`" subtitle="点击单词查看出现的歌曲" show-back @back="$emit('back')" />
+    <div>
+      <button
+        class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        aria-label="返回"
+        @click="$emit('back')"
+      >
+        <ArrowLeft :size="16" />
+      </button>
+    </div>
 
-    <div class="mt-6 flex min-h-0 flex-1 flex-col gap-4">
+    <div class="mt-4 flex min-h-0 flex-1 flex-col gap-4">
       <MockBadge />
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="flex flex-col gap-2">
@@ -25,7 +33,7 @@
 </template>
 
 <script setup lang="ts">
-import PageHeader from '../components/common/PageHeader.vue';
+import { ArrowLeft } from 'lucide-vue-next';
 import MockBadge from '../components/common/MockBadge.vue';
 import type { GojuuonWord } from '../types/ui.js';
 

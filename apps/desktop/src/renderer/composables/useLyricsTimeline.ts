@@ -1,5 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
+import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
 interface SongLine {
   time: number;
@@ -183,10 +184,12 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     if (autoLyricScrollResetTimer !== null) {
       window.clearTimeout(autoLyricScrollResetTimer);
     }
-    container.scrollTo({
-      top: Math.max(0, offsetTop),
-      behavior: prefersReducedMotion ? 'auto' : 'smooth'
-    });
+    // Native smooth scrollTo is broken in this Electron renderer; animate manually.
+    if (prefersReducedMotion) {
+      container.scrollTo({ top: Math.max(0, offsetTop), behavior: 'auto' });
+    } else {
+      smoothScrollTo(container, offsetTop);
+    }
     autoLyricScrollResetTimer = window.setTimeout(
       () => {
         isAutoScrollingLyrics = false;
@@ -237,6 +240,10 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
 
   const markManualLyricScrollIntent = () => {
     hasManualLyricScrollIntent = true;
+    const container = options.lyricsContainer.value;
+    if (container) {
+      cancelSmoothScroll(container);
+    }
     if (manualLyricScrollIntentTimer !== null) {
       window.clearTimeout(manualLyricScrollIntentTimer);
     }
@@ -255,6 +262,12 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   };
 
   const onLyricsTouchStart = () => {
+    markManualLyricScrollIntent();
+  };
+
+  const isManualLyricScrollActive = () => hasManualLyricScrollIntent;
+
+  const markManualLyricScroll = () => {
     markManualLyricScrollIntent();
   };
 
@@ -326,6 +339,8 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     onLyricsWheel,
     onLyricsPointerDown,
     onLyricsTouchStart,
+    isManualLyricScrollActive,
+    markManualLyricScroll,
     getEffectiveLyricTime,
     clearHideLyricScrollTimer
   };

@@ -1,10 +1,24 @@
 <template>
-  <div ref="containerRef" class="ok-scroll h-full overflow-y-auto pr-2">
-    <div class="flex flex-col gap-3 py-8">
+  <div
+    class="ok-scroll h-full overflow-y-auto pr-2"
+    @wheel="
+      onManualScroll();
+      $emit('manual-scroll');
+    "
+    @pointerdown="
+      onManualScroll();
+      $emit('manual-scroll');
+    "
+    @touchstart="
+      onManualScroll();
+      $emit('manual-scroll');
+    "
+  >
+    <div ref="containerRef" class="flex flex-col gap-3 py-8">
       <div
         v-for="(line, index) in displayedSongLines"
         :key="`${line.time}-${index}`"
-        ref="(el) => setLineRef(el, index)"
+        :ref="setLineRefFor(index)"
         class="flex cursor-pointer flex-col items-center text-center transition-[opacity,color] duration-300"
         :class="
           index === activeLyricIndex
@@ -33,7 +47,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, nextTick } from 'vue';
+import { onMounted, onBeforeUpdate, ref, watch, nextTick } from 'vue';
+import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
 interface DisplaySongLine {
   time: number;
@@ -49,43 +64,71 @@ interface Props {
   furiganaEnabled: boolean;
   showRomaji: boolean;
   showTranslation: boolean;
+  isManualScrollActive?: () => boolean;
 }
 
 const props = defineProps<Props>();
 
 defineEmits<{
   'line-click': [time: number];
+  'manual-scroll': [];
 }>();
+
+const getScroller = () => containerRef.value?.parentElement ?? null;
+
+const onManualScroll = () => {
+  const scroller = getScroller();
+  if (scroller) {
+    cancelSmoothScroll(scroller);
+  }
+};
 
 const containerRef = ref<HTMLDivElement | null>(null);
 const lineRefs = ref<(HTMLElement | null)[]>([]);
 
-const setLineRef = (el: Element | unknown, index: number) => {
-  if (el instanceof HTMLElement) {
-    lineRefs.value[index] = el;
+// Cached per-index function refs: inline arrow refs in v-for are not supported by Vue.
+const setLineRefFor = (index: number) => (el: Element | unknown) => {
+  lineRefs.value[index] = el instanceof HTMLElement ? el : null;
+};
+
+onBeforeUpdate(() => {
+  lineRefs.value = [];
+});
+
+const centerActiveLine = (index: number, behavior: ScrollBehavior) => {
+  if (index < 0 || index >= lineRefs.value.length) return;
+  // containerRef points at the inner content wrapper; the scrollable box is its parent.
+  const scroller = getScroller();
+  const target = lineRefs.value[index];
+  if (!scroller || !target) return;
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const desiredTop = scrollerRect.height / 2 - targetRect.height / 2;
+  const currentOffset = targetRect.top - scrollerRect.top;
+  const top = scroller.scrollTop + currentOffset - desiredTop;
+  // Native smooth scrollTo is broken in this Electron renderer; animate manually.
+  if (behavior === 'smooth') {
+    smoothScrollTo(scroller, top);
+  } else {
+    scroller.scrollTo({ top, behavior });
   }
 };
 
-// Satisfy the linter that setLineRef is referenced in script scope as well as template.
-void setLineRef;
+// Position the current line on first render so the panel follows an already-playing song.
+onMounted(() => {
+  void nextTick(() => {
+    centerActiveLine(props.activeLyricIndex, 'auto');
+  });
+});
 
 watch(
   () => props.activeLyricIndex,
   (index) => {
-    if (index < 0 || index >= lineRefs.value.length) return;
-    const container = containerRef.value;
-    const target = lineRefs.value[index];
-    if (!container || !target) return;
-
+    // Respect manual browsing: shared intent flag is set by wheel/pointer/touch handlers.
+    if (props.isManualScrollActive?.()) return;
     void nextTick(() => {
-      const containerRect = container.getBoundingClientRect();
-      const targetRect = target.getBoundingClientRect();
-      const desiredTop = containerRect.height / 2 - targetRect.height / 2;
-      const currentOffset = targetRect.top - containerRect.top;
-      container.scrollTo({
-        top: container.scrollTop + currentOffset - desiredTop,
-        behavior: 'smooth'
-      });
+      centerActiveLine(index, 'smooth');
     });
   }
 );

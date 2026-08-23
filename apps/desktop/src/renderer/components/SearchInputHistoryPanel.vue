@@ -76,7 +76,7 @@
         <span
           v-for="(item, index) in props.searchHistory"
           :key="`measure-${item}-${index}`"
-          :ref="(el) => setMeasureItemRef(el, index)"
+          :ref="measureItemRefFor(index)"
           class="rounded-full border border-[var(--ok-paper-border)] px-3 py-1 text-xs whitespace-nowrap"
         >
           {{ item }}
@@ -136,6 +136,11 @@ const setMeasureItemRef = (element: Element | null, index: number) => {
     return;
   }
   measureItemRefs.value[index] = element;
+};
+
+// Cached per-index function refs: inline arrow refs inside v-for are not supported by Vue.
+const measureItemRefFor = (index: number) => (element: Element | null) => {
+  setMeasureItemRef(element, index);
 };
 
 const recalculateCollapsedHistory = () => {

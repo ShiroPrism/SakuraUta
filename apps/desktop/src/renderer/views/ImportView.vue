@@ -1,8 +1,6 @@
 <template>
   <div class="flex h-full flex-col p-6">
-    <PageHeader title="导入歌单" subtitle="从各大音乐平台导入歌单链接" />
-
-    <div class="mt-6 flex max-w-2xl flex-col gap-6">
+    <div class="flex max-w-2xl flex-col gap-6">
       <MockBadge />
 
       <section>
@@ -51,7 +49,6 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import PageHeader from '../components/common/PageHeader.vue';
 import MockBadge from '../components/common/MockBadge.vue';
 import type { ImportPlatform } from '../types/ui.js';
 

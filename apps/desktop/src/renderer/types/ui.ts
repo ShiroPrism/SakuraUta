@@ -6,7 +6,6 @@ export type ViewId =
   | 'home'
   | 'search'
   | 'library'
-  | 'now-playing'
   | 'playlists'
   | 'playlist-detail'
   | 'word-stats'

@@ -1,8 +1,6 @@
 <template>
   <div class="flex h-full flex-col overflow-hidden">
-    <PageHeader title="设置" subtitle="音乐库路径、主题与偏好" class="px-6 pt-6" />
-
-    <div class="mt-5 min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+    <div class="min-h-0 flex-1 overflow-y-auto px-6 py-6">
       <SettingsPanel
         :audio-dirs="audioDirs"
         :lyrics-dirs="lyricsDirs"
@@ -45,7 +43,6 @@
 </template>
 
 <script setup lang="ts">
-import PageHeader from '../components/common/PageHeader.vue';
 import SettingsPanel from '../components/SettingsPanel.vue';
 
 type ThemeMode = 'dark' | 'light';

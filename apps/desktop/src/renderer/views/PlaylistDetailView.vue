@@ -1,13 +1,16 @@
 <template>
   <div class="flex h-full flex-col p-6">
-    <PageHeader
-      :title="playlist?.name ?? '播放列表'"
-      :subtitle="playlist?.description"
-      show-back
-      @back="$emit('back')"
-    />
+    <div>
+      <button
+        class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        aria-label="返回"
+        @click="$emit('back')"
+      >
+        <ArrowLeft :size="16" />
+      </button>
+    </div>
 
-    <div class="mt-6 flex flex-col gap-4">
+    <div class="mt-4 flex flex-col gap-4">
       <div class="flex items-center gap-3">
         <MockBadge />
         <p class="text-sm text-[var(--ok-text-secondary)]">共 {{ playlist?.songIds.length ?? 0 }} 首歌曲</p>
@@ -41,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import PageHeader from '../components/common/PageHeader.vue';
+import { ArrowLeft } from 'lucide-vue-next';
 import MockBadge from '../components/common/MockBadge.vue';
 import type { Playlist } from '../types/ui.js';
 

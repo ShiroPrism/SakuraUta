@@ -10,9 +10,9 @@
       <span class="text-sm">{{ tokensError }}</span>
     </div>
 
-    <!-- No song playing -->
+    <!-- Empty state: distinguish "no song" from "no tokens for current line" -->
     <div v-else-if="!lineTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]">
-      <span class="text-sm">播放歌曲后显示当前歌词分词</span>
+      <span class="text-sm">{{ hasPlayingSong ? '当前歌词行暂无分词数据' : '播放歌曲后显示当前歌词分词' }}</span>
     </div>
 
     <!-- Content -->
@@ -108,6 +108,7 @@ interface Props {
   lineTokens: LineTokensResponse | null;
   isLoadingTokens: boolean;
   tokensError: string;
+  hasPlayingSong?: boolean;
   selectedToken: TokenDetail | null;
   wordDetail: WordDetailResponse | null;
   isLoadingWordDetail: boolean;

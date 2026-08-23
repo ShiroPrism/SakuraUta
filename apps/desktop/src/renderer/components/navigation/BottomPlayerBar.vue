@@ -1,6 +1,7 @@
 <template>
+  <!-- Fixed + teleported in App.vue so the bar stays above the now-playing overlay (z-40). -->
   <footer
-    class="flex h-[84px] flex-shrink-0 items-center justify-between gap-4 border-t border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-5 backdrop-blur-[18px]"
+    class="fixed bottom-0 left-0 right-0 z-50 flex h-[84px] items-center justify-between gap-4 border-t border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-5 backdrop-blur-[18px]"
   >
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button

@@ -37,7 +37,7 @@
           <div
             v-for="(line, index) in displayedSongLines"
             :key="`${line.time}-${index}`"
-            :ref="(el) => setLyricLineRef(el, index)"
+            :ref="lyricLineRefFor(index)"
             class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
             :class="
               index === activeLyricIndex
@@ -278,5 +278,10 @@ interface Props {
   toggleFuriganaFromContextMenu: () => void;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+// Cached per-index function refs: inline arrow refs inside v-for are not supported by Vue.
+const lyricLineRefFor = (index: number) => (el: Element | ComponentPublicInstance | null) => {
+  props.setLyricLineRef(el, index);
+};
 </script>

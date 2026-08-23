@@ -22,7 +22,7 @@
       </div>
     </div>
 
-    <CustomTitleBar class="relative z-20" @navigate-settings="navigateTo('settings')" />
+    <CustomTitleBar class="relative z-20" :page-title="pageTitle" @navigate-settings="navigateTo('settings')" />
 
     <div class="relative z-10 flex h-[calc(100vh-38px)] flex-col overflow-hidden bg-[var(--ok-shell)]">
       <div class="flex min-h-0 flex-1">
@@ -58,6 +58,8 @@
             :show-lyric-translation="showLyricTranslation"
             :show-lyric-romaji="showLyricRomaji"
             :on-lyric-line-click="seekToLyricTime"
+            :is-manual-lyric-scroll-active="isManualLyricScrollActive"
+            :on-lyrics-manual-scroll="markManualLyricScroll"
           />
 
           <LibraryView
@@ -157,6 +159,21 @@
         </main>
       </div>
 
+      <!-- Spacer for the fixed bottom player bar (teleported below so it can sit above the overlay) -->
+      <div class="h-[84px] flex-shrink-0"></div>
+
+      <audio
+        ref="audioPlayer"
+        :src="activeAudioUrl"
+        class="hidden"
+        @timeupdate="handleAudioTimeUpdate"
+        @loadedmetadata="handleLoadedMetadata"
+        @play="isPlaying = true"
+        @pause="isPlaying = false"
+      />
+    </div>
+
+    <Teleport to="body">
       <BottomPlayerBar
         :title="nowPlayingTitle"
         :artist="nowPlayingArtist"
@@ -179,23 +196,15 @@
         @volume-input="onVolumeChange"
         @playback-rate-change="setPlaybackRate"
         @volume-change="setVolume"
-        @open-now-playing="isNowPlayingOpen = true"
+        @open-now-playing="openNowPlaying"
       />
-
-      <audio
-        ref="audioPlayer"
-        :src="activeAudioUrl"
-        class="hidden"
-        @timeupdate="handleAudioTimeUpdate"
-        @loadedmetadata="handleLoadedMetadata"
-        @play="isPlaying = true"
-        @pause="isPlaying = false"
-      />
-    </div>
+    </Teleport>
 
     <NowPlayingOverlay
       :visible="isNowPlayingOpen"
       :theme-mode="themeMode"
+      :has-playing-song="!!playingSongId"
+      v-model:left-tab="nowPlayingLeftTab"
       :now-playing-title="nowPlayingTitle"
       :now-playing-artist="nowPlayingArtist"
       :cover-url="currentCoverUrl"
@@ -318,7 +327,7 @@ import { useAnki } from './composables/useAnki.js';
 import { useShadowReading } from './composables/useShadowReading.js';
 import type { AnkiCardPayload } from '../types/anki.js';
 import type { SearchHitItem } from '../types/search.js';
-import { AudioPlayerStateKey, AudioPlayerActionsKey } from './types/ui.js';
+import { AudioPlayerStateKey, AudioPlayerActionsKey, type ViewId } from './types/ui.js';
 
 interface SongLine {
   time: number;
@@ -348,6 +357,7 @@ const recordNoResultSearchHistory = ref(true);
 const currentSongMetadata = ref<SongMetadata | null>(null);
 const songMetadataCache = ref<Record<string, SongMetadata>>({});
 const isNowPlayingOpen = ref(false);
+const nowPlayingLeftTab = ref<'cover' | 'tokenization'>('cover');
 const SETTINGS_KEY = 'okashi:desktop-settings';
 const DARK_BACKGROUND = [
   'radial-gradient(circle at 14% 18%, rgba(64,96,239,0.42) 0%, transparent 32%)',
@@ -386,6 +396,28 @@ const currentPlaylist = computed(() => {
 const gojuuonKana = computed(() => viewParams.value.kana ?? '');
 const gojuuonWords = computed(() => getWordsByKana(gojuuonKana.value));
 
+// Titles shown in the custom title bar; per-page PageHeader hints were removed.
+const PAGE_TITLES: Partial<Record<ViewId, string>> = {
+  home: '首页',
+  search: '搜词',
+  library: '歌曲库',
+  playlists: '播放列表',
+  'word-stats': '歌词统计',
+  gojuuon: '五十音',
+  import: '导入',
+  settings: '设置'
+};
+
+const pageTitle = computed(() => {
+  if (currentView.value === 'playlist-detail') {
+    return currentPlaylist.value?.name ?? '播放列表';
+  }
+  if (currentView.value === 'gojuuon-words') {
+    return `${gojuuonKana.value} 开头的单词`;
+  }
+  return PAGE_TITLES[currentView.value] ?? 'Okashi';
+});
+
 const onUpdateWordStatsScope = (value: string) => {
   if (value === 'library' || value === 'playlist') {
     setWordStatsScope(value);
@@ -393,8 +425,8 @@ const onUpdateWordStatsScope = (value: string) => {
 };
 
 const onSelectGojuuonWord = () => {
-  // PROTOTYPE-MOCK: navigate to now-playing as a placeholder for song/lyric mock
-  navigateTo('now-playing');
+  // PROTOTYPE-MOCK: open the now-playing overlay as a placeholder for song/lyric mock
+  openNowPlaying();
 };
 
 const handleParseImport = async () => {
@@ -678,6 +710,12 @@ const playResult = async (hit: SearchHitItem) => {
   }
 };
 
+const openNowPlaying = () => {
+  // Default to tokenized lyrics when a song is already playing.
+  nowPlayingLeftTab.value = playingSongId.value ? 'tokenization' : 'cover';
+  isNowPlayingOpen.value = true;
+};
+
 const seekToLyricTime = (time: number) => {
   void onLyricLineClick(time);
 };
@@ -725,6 +763,8 @@ const {
   onLyricsWheel,
   onLyricsPointerDown,
   onLyricsTouchStart,
+  isManualLyricScrollActive,
+  markManualLyricScroll,
   clearHideLyricScrollTimer
 } = useLyricsTimeline({
   songLines,
@@ -752,7 +792,7 @@ const { lyricsMetadata, isLyricsMetadataLoading, lyricsMetadataError } = useLyri
   playingSongId
 });
 
-const isTokenizationPanelVisible = computed(() => lyricPanelMode.value === 'tokenization');
+const isTokenizationPanelVisible = computed(() => isNowPlayingOpen.value && nowPlayingLeftTab.value === 'tokenization');
 
 const forcedTokenizationLineTime = computed(() => {
   if (shadowCurrentSegmentStart.value !== null) {

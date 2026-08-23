@@ -9,9 +9,15 @@ import { spawn, type ChildProcess } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-// 开发态启用 CDP 远程调试端口，供 chrome-devtools MCP 连接
+// 开发态启用 CDP 远程调试端口，供 Playwright MCP / chrome-devtools MCP 连接接管 Electron。
+// 端口可由 OKASHI_DEBUG_PORT 覆盖（默认 9222）；OKASHI_DEBUG_ADDRESS 可指定监听地址
+// （不设置时由 Chromium 默认回环监听）。仅 dev 环境（未打包）生效，避免生产暴露调试端口。
 if (!app.isPackaged) {
-  app.commandLine.appendSwitch('remote-debugging-port', '9222');
+  const debugPort = process.env['OKASHI_DEBUG_PORT'] ?? '9222';
+  app.commandLine.appendSwitch('remote-debugging-port', debugPort);
+  if (process.env['OKASHI_DEBUG_ADDRESS']) {
+    app.commandLine.appendSwitch('remote-debugging-address', process.env['OKASHI_DEBUG_ADDRESS']);
+  }
 }
 
 let mainWindow: BrowserWindow | null = null;

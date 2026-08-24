@@ -188,6 +188,7 @@
         :playback-rate-display="playbackRateDisplay"
         :playback-rate="playbackRate"
         :volume="volume"
+        :is-now-playing-open="isNowPlayingOpen"
         @seek="onSeek"
         @previous="playPrevious"
         @toggle-play="togglePlay"
@@ -196,7 +197,7 @@
         @volume-input="onVolumeChange"
         @playback-rate-change="setPlaybackRate"
         @volume-change="setVolume"
-        @open-now-playing="openNowPlaying"
+        @toggle-now-playing="toggleNowPlaying"
       />
     </Teleport>
 
@@ -717,6 +718,14 @@ const openNowPlaying = () => {
   // Default to tokenized lyrics when a song is already playing.
   nowPlayingLeftTab.value = playingSongId.value ? 'tokenization' : 'cover';
   isNowPlayingOpen.value = true;
+};
+
+const toggleNowPlaying = () => {
+  if (isNowPlayingOpen.value) {
+    isNowPlayingOpen.value = false;
+    return;
+  }
+  openNowPlaying();
 };
 
 const seekToLyricTime = (time: number) => {

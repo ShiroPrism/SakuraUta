@@ -5,13 +5,20 @@
   >
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
-        class="h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(8,5,18,0.24)] transition hover:ring-2 hover:ring-[var(--ok-chip-active-border)]"
-        @click="$emit('open-now-playing')"
+        class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(8,5,18,0.24)] transition hover:ring-2 hover:ring-[var(--ok-chip-active-border)]"
+        @click="$emit('toggle-now-playing')"
       >
         <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
         <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
           <Music :size="20" />
         </div>
+        <span
+          v-if="isNowPlayingOpen"
+          class="ok-now-playing-hint pointer-events-none absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ok-shell-strong)] text-[var(--ok-text-primary)] shadow-[0_2px_6px_rgba(8,5,18,0.34)] backdrop-blur-[6px]"
+          aria-hidden="true"
+        >
+          <ChevronDown :size="14" />
+        </span>
       </button>
       <div class="min-w-0">
         <p class="truncate text-sm font-semibold text-[var(--ok-text-primary)]">{{ title }}</p>
@@ -50,7 +57,7 @@
 </template>
 
 <script setup lang="ts">
-import { Music } from 'lucide-vue-next';
+import { ChevronDown, Music } from 'lucide-vue-next';
 import PlayerControls from '../PlayerControls.vue';
 
 interface Props {
@@ -67,6 +74,7 @@ interface Props {
   playbackRateDisplay: string;
   playbackRate: number;
   volume: number;
+  isNowPlayingOpen: boolean;
 }
 
 defineProps<Props>();
@@ -80,6 +88,28 @@ defineEmits<{
   'volume-input': [event: Event];
   'playback-rate-change': [value: number];
   'volume-change': [value: number];
-  'open-now-playing': [];
+  'toggle-now-playing': [];
 }>();
 </script>
+
+<style scoped>
+.ok-now-playing-hint {
+  animation: ok-now-playing-bounce 1.6s ease-in-out infinite;
+}
+
+@keyframes ok-now-playing-bounce {
+  0%,
+  100% {
+    transform: translateY(-2px);
+  }
+  50% {
+    transform: translateY(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ok-now-playing-hint {
+    animation: none;
+  }
+}
+</style>

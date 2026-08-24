@@ -409,6 +409,9 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
 };
 
 const pageTitle = computed(() => {
+  if (isNowPlayingOpen.value) {
+    return '正在播放';
+  }
   if (currentView.value === 'playlist-detail') {
     return currentPlaylist.value?.name ?? '播放列表';
   }

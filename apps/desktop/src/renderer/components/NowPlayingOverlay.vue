@@ -6,20 +6,6 @@
       :class="[themeMode === 'dark' ? 'bg-[#0d0b18]' : 'bg-[#f5f0ff]', leaving ? 'ok-np-leave' : 'ok-np-enter']"
       :data-theme="themeMode"
     >
-      <!-- Overlay header -->
-      <div
-        class="flex h-[38px] flex-shrink-0 items-center justify-between border-b border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-3"
-      >
-        <button
-          class="flex h-7 w-7 items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
-          @click="$emit('close')"
-        >
-          <ChevronDown :size="20" />
-        </button>
-        <span class="text-xs text-[var(--ok-text-secondary)]">正在播放</span>
-        <div class="h-7 w-7"></div>
-      </div>
-
       <!-- Main two-column content (bottom padding keeps content clear of the player bar above) -->
       <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-6 pb-[100px]">
         <!-- Left panel -->
@@ -147,7 +133,6 @@
 
 <script setup lang="ts">
 import { ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
-import { ChevronDown } from 'lucide-vue-next';
 import AlbumCoverView from './AlbumCoverView.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';

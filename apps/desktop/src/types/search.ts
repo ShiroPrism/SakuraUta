@@ -14,6 +14,15 @@ export interface SearchHitItem {
   tokens: SearchTokenHit[];
 }
 
+/**
+ * A self-owned playback queue entry: a flattened search hit plus the title of
+ * the song it belongs to (derived from the `songId` "artist - title" format),
+ * so the queue panel can render entries without touching search results.
+ */
+export interface QueueEntry extends SearchHitItem {
+  songTitle: string;
+}
+
 export interface GroupedSearchResult {
   songId: string;
   hits: SearchHitItem[];

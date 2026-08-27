@@ -275,6 +275,18 @@
       @close="isNowPlayingOpen = false"
     />
 
+    <!-- Playback queue slide-over panel (subtask C); teleports itself to body -->
+    <QueuePanel
+      :open="isQueuePanelOpen"
+      :queue="playbackQueue"
+      :current-index="currentQueueIndex"
+      :playing="hasCurrentQueueItem"
+      :format-time="formatTime"
+      @close="closeQueuePanel"
+      @play="playQueueItem"
+      @remove="removeQueueItem"
+    />
+
     <!-- Anki Card Modal -->
     <AnkiCardModal
       v-if="isAnkiModalOpen && currentAnkiTarget"
@@ -301,6 +313,7 @@ import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
 import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
 import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
+import QueuePanel from './components/QueuePanel.vue';
 import AnkiCardModal from './components/AnkiCardModal.vue';
 import HomeView from './views/HomeView.vue';
 import SearchView from './views/SearchView.vue';
@@ -329,7 +342,7 @@ import { useSongList } from './composables/useSongList.js';
 import { useAnki } from './composables/useAnki.js';
 import { useShadowReading } from './composables/useShadowReading.js';
 import type { AnkiCardPayload } from '../types/anki.js';
-import type { SearchHitItem } from '../types/search.js';
+import type { GroupedSearchResult, QueueEntry, SearchHitItem } from '../types/search.js';
 import { AudioPlayerStateKey, AudioPlayerActionsKey, type ViewId } from './types/ui.js';
 
 interface SongLine {
@@ -360,7 +373,8 @@ const recordNoResultSearchHistory = ref(true);
 const currentSongMetadata = ref<SongMetadata | null>(null);
 const songMetadataCache = ref<Record<string, SongMetadata>>({});
 const isNowPlayingOpen = ref(false);
-// Queue panel body is subtask C scope; this state powers the player bar toggle.
+// Queue panel open state (subtask C): toggled by the player-bar queue button,
+// closed by the panel header X or Escape.
 const isQueuePanelOpen = ref(false);
 const nowPlayingLeftTab = ref<'cover' | 'tokenization'>('cover');
 const SETTINGS_KEY = 'okashi:desktop-settings';
@@ -507,6 +521,8 @@ const {
     persistUiSettings();
   },
   onSearchCompleted: () => {
+    // Self-owned queue: every completed search replaces the queue wholesale.
+    playbackQueue.value = buildQueueFromResults(results.value);
     if (currentPlayingHit.value) {
       currentQueueIndex.value = findQueueIndex(currentPlayingHit.value);
     }
@@ -608,9 +624,19 @@ const currentCoverUrl = computed(() => {
   return `http://localhost:3001/api/cover-file?songId=${encodeURIComponent(playingSongId.value)}`;
 });
 
-const playbackQueue = computed<SearchHitItem[]>(() =>
-  results.value.flatMap((song) => song.hits.map((hit) => ({ ...hit, songId: song.songId })))
-);
+// Self-owned playback queue (subtask C). It used to be a computed flattening of
+// search results; it is now an owned ref replaced wholesale on each new search,
+// so the queue panel can remove entries without touching search result data.
+const playbackQueue = ref<QueueEntry[]>([]);
+
+const buildQueueFromResults = (searchResults: GroupedSearchResult[]): QueueEntry[] =>
+  searchResults.flatMap((song) =>
+    song.hits.map((hit) => ({
+      ...hit,
+      songId: song.songId,
+      songTitle: parseSongIdFallback(song.songId).title
+    }))
+  );
 
 const queryInfo = computed(() => {
   if (!queryMeta.value) {
@@ -726,6 +752,37 @@ const toggleNowPlaying = () => {
 
 const toggleQueuePanel = () => {
   isQueuePanelOpen.value = !isQueuePanelOpen.value;
+};
+
+const closeQueuePanel = () => {
+  isQueuePanelOpen.value = false;
+};
+
+// Whether a current queue entry exists. Bound to currentQueueIndex validity
+// instead of the audio play/pause state so highlight and remove protection
+// stay correct while paused.
+const hasCurrentQueueItem = computed(() => currentQueueIndex.value >= 0);
+
+const playQueueItem = async (index: number) => {
+  const entry = playbackQueue.value[index];
+  if (!entry) {
+    return;
+  }
+  await playResult(entry);
+};
+
+const removeQueueItem = (index: number) => {
+  if (index < 0 || index >= playbackQueue.value.length) {
+    return;
+  }
+  // The current entry cannot be removed (the panel also hides its remove button).
+  if (index === currentQueueIndex.value) {
+    return;
+  }
+  if (index < currentQueueIndex.value) {
+    currentQueueIndex.value -= 1;
+  }
+  playbackQueue.value.splice(index, 1);
 };
 
 const seekToLyricTime = (time: number) => {

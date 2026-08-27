@@ -2,7 +2,9 @@ import { ref, type Ref } from 'vue';
 import type { SearchHitItem as SearchHit } from '../../types/search.js';
 
 interface UseAudioPlayerOptions {
-  playbackQueue: Ref<SearchHit[]>;
+  // The player only reads queue entries; the readonly ref keeps this option
+  // covariant so callers can pass queues of narrower entry types (e.g. QueueEntry).
+  playbackQueue: Readonly<Ref<SearchHit[]>>;
   fetchSongLines: (songId: string) => Promise<void>;
   findQueueIndex: (target: SearchHit) => number;
   getEffectiveLyricTime: (lineTime: number) => number;

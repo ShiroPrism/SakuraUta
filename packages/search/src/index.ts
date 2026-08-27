@@ -29,6 +29,28 @@ export interface SearchAnyOptions {
   primaryTerm?: string;
 }
 
+/** 词频统计词性筛选（ADR-0013）：content 为默认实词口径（名/动/形容/副词）。 */
+export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
+
+export interface WordStatsOptions {
+  posFilter?: WordStatsPosFilter; // 默认 'content'
+  songIds?: string[]; // 提供时只统计这些歌（播放列表范围）
+  limit?: number; // 默认 200，0/负数 = 不限
+}
+
+export interface WordStatEntry {
+  word: string; // base_form（词典形）
+  reading: string; // 众数读音（平假名；缺失回退 surface）
+  pos: string; // 众数词性（原始 IPADIC 串，如 名詞-一般）
+  count: number;
+}
+
+export interface WordStatsResult {
+  entries: WordStatEntry[];
+  totalCount: number; // 当前口径下全部计入 token 数（占比分母，不受 limit 影响）
+  totalWords: number; // 去重词典形总数（同口径）
+}
+
 export interface SqliteSearchServiceOptions {
   dbPath: string;
   limit?: number;
@@ -236,6 +258,133 @@ export class SqliteSearchService implements SearchService {
       return this.limit ? ranked.slice(0, this.limit) : ranked;
     } catch {
       return [];
+    } finally {
+      db?.close();
+    }
+  }
+
+  /** posFilter → lyric_tokens.pos 前缀条件（design.md §1 映射表）。 */
+  private static readonly WORD_STATS_POS_CONDITIONS: Record<Exclude<WordStatsPosFilter, 'all'>, string> = {
+    content: "(lt.pos LIKE '名詞%' OR lt.pos LIKE '動詞%' OR lt.pos LIKE '形容詞%' OR lt.pos LIKE '副詞%')",
+    noun: "lt.pos LIKE '名詞%'",
+    verb: "lt.pos LIKE '動詞%'",
+    adjective: "lt.pos LIKE '形容詞%'",
+    adverb: "lt.pos LIKE '副詞%'"
+  };
+
+  /**
+   * 歌词词频统计（ADR-0013）：按词典形聚合 lyric_tokens 的出现次数。
+   *
+   * 口径：仅计 lang='ja'、pos != 'unknown'（兜底 token）、非空 base_form 的 token；
+   * posFilter 默认 'content'（名/動/形容/副詞）。SQL 按 (base_form, pos, reading)
+   * 组合分组，JS 内归并出每个词典形的总次数与众数 pos/reading（平票取先出现者，稳定）。
+   * 出错时静默降级为空结果（与 searchAny 一致），由调用方呈现错误态。
+   */
+  async wordStats(options?: WordStatsOptions): Promise<WordStatsResult> {
+    const emptyResult: WordStatsResult = { entries: [], totalCount: 0, totalWords: 0 };
+
+    const posFilter: WordStatsPosFilter = options?.posFilter ?? 'content';
+    const songIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
+
+    // limit：未提供默认 200；0/负数 = 不限
+    let effectiveLimit = 200;
+    if (typeof options?.limit === 'number' && Number.isFinite(options.limit)) {
+      effectiveLimit = options.limit > 0 ? Math.floor(options.limit) : 0;
+    }
+
+    let db: Database.Database | undefined;
+    try {
+      db = new Database(this.dbPath, { readonly: true });
+
+      const whereClauses = ["lt.lang = 'ja'", "lt.pos != 'unknown'", "lt.base_form != ''"];
+      if (posFilter !== 'all') {
+        whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[posFilter]);
+      }
+      if (songIds.length > 0) {
+        whereClauses.push(`sl.song_id IN (${songIds.map(() => '?').join(', ')})`);
+      }
+
+      const rows = db
+        .prepare(
+          `
+            SELECT lt.base_form, lt.pos, COALESCE(NULLIF(lt.reading, '*'), lt.surface) AS reading, COUNT(*) AS c
+            FROM lyric_tokens lt
+            JOIN song_lyrics sl ON sl.id = lt.lyric_id
+            WHERE ${whereClauses.join(' AND ')}
+            GROUP BY lt.base_form, lt.pos, reading
+          `
+        )
+        .all(...songIds) as Array<{
+        base_form: string;
+        pos: string | null;
+        reading: string | null;
+        c: number | bigint;
+      }>;
+
+      interface WordAgg {
+        word: string;
+        count: number;
+        posCounts: Map<string, number>;
+        readingCounts: Map<string, number>;
+      }
+
+      const byWord = new Map<string, WordAgg>();
+      let totalCount = 0;
+
+      for (const row of rows) {
+        const count = Number(row.c);
+        if (!Number.isFinite(count) || count <= 0) {
+          continue;
+        }
+        totalCount += count;
+
+        let agg = byWord.get(row.base_form);
+        if (!agg) {
+          agg = { word: row.base_form, count: 0, posCounts: new Map(), readingCounts: new Map() };
+          byWord.set(row.base_form, agg);
+        }
+        agg.count += count;
+
+        const pos = row.pos ?? '';
+        agg.posCounts.set(pos, (agg.posCounts.get(pos) ?? 0) + count);
+        const reading = row.reading ?? '';
+        agg.readingCounts.set(reading, (agg.readingCounts.get(reading) ?? 0) + count);
+      }
+
+      // 众数：取累计次数最大者；平票时保留先出现项（稳定）。
+      const pickModal = (counts: Map<string, number>): string => {
+        let modal = '';
+        let modalCount = -1;
+        for (const [value, valueCount] of counts) {
+          if (valueCount > modalCount) {
+            modal = value;
+            modalCount = valueCount;
+          }
+        }
+        return modal;
+      };
+
+      const merged = [...byWord.values()].map((agg): WordStatEntry => ({
+        word: agg.word,
+        reading: pickModal(agg.readingCounts),
+        pos: pickModal(agg.posCounts),
+        count: agg.count
+      }));
+
+      merged.sort((a, b) => {
+        if (b.count !== a.count) {
+          return b.count - a.count;
+        }
+        return a.word < b.word ? -1 : a.word > b.word ? 1 : 0;
+      });
+
+      return {
+        entries: effectiveLimit > 0 ? merged.slice(0, effectiveLimit) : merged,
+        totalCount,
+        totalWords: byWord.size
+      };
+    } catch {
+      return emptyResult;
     } finally {
       db?.close();
     }

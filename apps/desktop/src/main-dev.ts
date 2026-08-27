@@ -27,7 +27,11 @@ import {
   clearPathCaches
 } from './services/fileResolver.js';
 import { executeSearch, type SearchApiResponse } from './services/searchEngine.js';
-import { handleDictionaryRequest, handleSearchRequest } from './services/handlers/queryHandlers.js';
+import {
+  handleDictionaryRequest,
+  handleSearchRequest,
+  handleWordStatsRequest
+} from './services/handlers/queryHandlers.js';
 import {
   handleSettingsGetRequest,
   handleSettingsRebuildStatusRequest,
@@ -1398,6 +1402,17 @@ async function startServer() {
     }
 
     if (await handleSearchRequest(req, res, handleSearch)) {
+      return;
+    }
+
+    if (
+      await handleWordStatsRequest(req, res, (options) => {
+        if (!searchService) {
+          return Promise.resolve({ entries: [], totalCount: 0, totalWords: 0 });
+        }
+        return searchService.wordStats(options);
+      })
+    ) {
       return;
     }
 

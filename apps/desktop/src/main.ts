@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readLyricsMetadataFile, resolveAudioPath } from './services/fileResolver.js';
 import { checkAnkiAvailable, submitAnkiCard } from './services/ankiService.js';
 import type { AnkiCardPayload } from './types/anki.js';
+import type { WordStatsQuery } from './types/wordStats.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -160,6 +161,30 @@ ipcMain.handle('search', async (_event, word: string) => {
   const response = await fetch(`http://localhost:3001/api/search?word=${encodeURIComponent(word)}`);
   if (!response.ok) {
     throw new Error(`Search request failed: ${response.status}`);
+  }
+  return await response.json();
+});
+
+ipcMain.handle('word-stats', async (_event, query: Partial<WordStatsQuery> = {}) => {
+  if (!backendReady) {
+    throw new Error('Search backend is not ready');
+  }
+  const params = new URLSearchParams();
+  if (query.scope) {
+    params.set('scope', query.scope);
+  }
+  if (query.pos) {
+    params.set('pos', query.pos);
+  }
+  if (typeof query.limit === 'number') {
+    params.set('limit', String(query.limit));
+  }
+  if (query.songIds && query.songIds.length > 0) {
+    params.set('songIds', query.songIds.join(','));
+  }
+  const response = await fetch(`http://localhost:3001/api/word-stats?${params.toString()}`);
+  if (!response.ok) {
+    throw new Error(`Word stats request failed: ${response.status}`);
   }
   return await response.json();
 });

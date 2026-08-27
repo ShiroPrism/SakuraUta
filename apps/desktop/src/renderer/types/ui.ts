@@ -47,9 +47,10 @@ export interface Playlist {
 export interface WordStat {
   word: string;
   reading: string;
+  romaji: string;
+  pos: string;
   count: number;
   percentage: number;
-  exampleSongId?: string;
 }
 
 export interface GojuuonWord {

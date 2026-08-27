@@ -1,5 +1,6 @@
 /// <reference types="electron" />
 import type { AnkiLyricLine, AnkiCardPayload, AnkiSubmitResult } from '../types/anki.js';
+import type { WordStatsQuery, WordStatsApiResponse } from '../types/wordStats.js';
 
 declare global {
   interface Window {
@@ -52,6 +53,7 @@ declare global {
             };
           }
       >;
+      wordStats(query: Partial<WordStatsQuery>): Promise<WordStatsApiResponse>;
       resolveAudioPath(songId: string): Promise<string | null>;
       getAppInfo(): Promise<{
         version: string;

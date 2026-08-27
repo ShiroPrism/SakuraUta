@@ -1,35 +1,84 @@
 <template>
   <div class="flex h-full flex-col p-6">
     <div class="flex min-h-0 flex-1 flex-col gap-4">
-      <div class="flex items-center justify-between">
-        <MockBadge />
-        <select
-          :value="scope"
-          class="rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)]"
-          @change="$emit('update:scope', ($event.target as HTMLSelectElement).value)"
-        >
-          <option value="library">整个曲库</option>
-          <option value="playlist">当前播放列表</option>
-        </select>
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <select
+            :value="scope"
+            class="rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)]"
+            @change="$emit('update:scope', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="library">整个曲库</option>
+            <option value="playlist">当前播放列表</option>
+          </select>
+          <select
+            :value="posFilter"
+            class="rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)]"
+            @change="$emit('update:pos-filter', ($event.target as HTMLSelectElement).value)"
+          >
+            <option value="content">实词</option>
+            <option value="noun">名词</option>
+            <option value="verb">动词</option>
+            <option value="adjective">形容词</option>
+            <option value="adverb">副词</option>
+            <option value="all">全部</option>
+          </select>
+        </div>
+        <p v-if="!isLoading && !loadError && stats.length > 0" class="text-xs text-[var(--ok-text-muted)]">
+          共 {{ totalCount }} 次 · {{ totalWords }} 个单词
+        </p>
       </div>
 
       <div
         class="min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-4"
       >
-        <table class="w-full text-left text-sm">
-          <thead class="sticky top-0 bg-[var(--ok-surface-1)] text-[var(--ok-text-secondary)]">
-            <tr>
-              <th class="pb-2 font-medium">#</th>
-              <th class="pb-2 font-medium">单词</th>
-              <th class="pb-2 font-medium">读音</th>
-              <th class="pb-2 font-medium">次数</th>
-              <th class="pb-2 font-medium">占比</th>
-            </tr>
-          </thead>
-          <tbody class="text-[var(--ok-text-primary)]">
-            <WordStatRow v-for="(stat, index) in stats" :key="stat.word" :rank="index + 1" :stat="stat" />
-          </tbody>
-        </table>
+        <div v-if="isLoading" class="flex h-full items-center justify-center text-sm text-[var(--ok-text-secondary)]">
+          正在加载词频统计...
+        </div>
+        <div v-else-if="loadError" class="flex h-full items-center justify-center text-sm text-[var(--ok-danger)]">
+          {{ loadError }}
+        </div>
+        <div
+          v-else-if="stats.length === 0"
+          class="flex h-full items-center justify-center text-sm text-[var(--ok-text-muted)]"
+        >
+          {{ scope === 'playlist' ? '当前播放列表为空' : '暂无词频数据' }}
+        </div>
+        <template v-else>
+          <table class="w-full text-left text-sm">
+            <thead class="sticky top-0 bg-[var(--ok-surface-1)] text-[var(--ok-text-secondary)]">
+              <tr>
+                <th class="pb-2 font-medium">#</th>
+                <th class="pb-2 font-medium">单词</th>
+                <th class="pb-2 font-medium">读音</th>
+                <th class="pb-2 font-medium">词性</th>
+                <th class="pb-2 font-medium">罗马音</th>
+                <th class="pb-2 font-medium">次数</th>
+                <th class="pb-2 font-medium">占比</th>
+              </tr>
+            </thead>
+            <tbody class="text-[var(--ok-text-primary)]">
+              <WordStatRow
+                v-for="(stat, index) in stats"
+                :key="stat.word"
+                :rank="index + 1"
+                :stat="stat"
+                @select="$emit('select-word', $event)"
+              />
+            </tbody>
+          </table>
+
+          <div v-if="remainingCount > 0" class="mt-4 flex flex-col items-center gap-2">
+            <p class="text-xs text-[var(--ok-text-muted)]">还有 {{ remainingCount }} 个单词</p>
+            <button
+              type="button"
+              class="rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-4 py-1.5 text-sm text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-chip-hover)]"
+              @click="$emit('load-more')"
+            >
+              加载更多
+            </button>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -37,17 +86,25 @@
 
 <script setup lang="ts">
 import WordStatRow from '../components/stats/WordStatRow.vue';
-import MockBadge from '../components/common/MockBadge.vue';
 import type { WordStat } from '../types/ui.js';
 
 interface Props {
   stats: WordStat[];
   scope: string;
+  posFilter: string;
+  totalCount: number;
+  totalWords: number;
+  remainingCount: number;
+  isLoading: boolean;
+  loadError: string;
 }
 
 defineProps<Props>();
 
 defineEmits<{
   'update:scope': [value: string];
+  'update:pos-filter': [value: string];
+  'load-more': [];
+  'select-word': [word: string];
 }>();
 </script>

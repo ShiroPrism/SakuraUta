@@ -90,7 +90,16 @@
             v-else-if="currentView === 'word-stats'"
             :stats="wordStats"
             :scope="wordStatsScope"
-            @update-scope="onUpdateWordStatsScope"
+            :pos-filter="wordStatsPosFilter"
+            :total-count="wordStatsTotalCount"
+            :total-words="wordStatsTotalWords"
+            :remaining-count="wordStatsRemainingCount"
+            :is-loading="wordStatsIsLoading"
+            :load-error="wordStatsLoadError"
+            @update:scope="onUpdateWordStatsScope"
+            @update:pos-filter="onUpdateWordStatsPosFilter"
+            @load-more="loadMoreWordStats"
+            @select-word="onSelectStatWord"
           />
 
           <GojuuonView
@@ -386,7 +395,18 @@ const FLAT_BACKGROUND = 'none';
 const { currentView, viewParams, sidebarItems, navigateTo, navigateBack } = useNavigation();
 const { recentlyPlayed, recordRecentlyPlayed } = useRecentlyPlayed();
 const { playlists, createPlaylist, addPlaylist } = usePlaylists();
-const { scope: wordStatsScope, stats: wordStats, setScope: setWordStatsScope } = useWordStats();
+const {
+  scope: wordStatsScope,
+  posFilter: wordStatsPosFilter,
+  stats: wordStats,
+  totalCount: wordStatsTotalCount,
+  totalWords: wordStatsTotalWords,
+  remainingCount: wordStatsRemainingCount,
+  isLoading: wordStatsIsLoading,
+  loadError: wordStatsLoadError,
+  loadStats: loadWordStats,
+  loadMore: loadMoreWordStats
+} = useWordStats();
 const { kanaGrid, getWordsByKana } = useGojuuon();
 const {
   platforms: importPlatforms,
@@ -432,9 +452,32 @@ const pageTitle = computed(() => {
 });
 
 const onUpdateWordStatsScope = (value: string) => {
-  if (value === 'library' || value === 'playlist') {
-    setWordStatsScope(value);
+  if (value !== 'library' && value !== 'playlist') {
+    return;
   }
+  // playbackQueue 在下方定义，取词放运行时回调里避免定义顺序问题
+  const queueSongIds = [...new Set(playbackQueue.value.map((item) => item.songId))];
+  void loadWordStats(value, wordStatsPosFilter.value, queueSongIds);
+};
+
+const onUpdateWordStatsPosFilter = (value: string) => {
+  if (
+    value !== 'content' &&
+    value !== 'noun' &&
+    value !== 'verb' &&
+    value !== 'adjective' &&
+    value !== 'adverb' &&
+    value !== 'all'
+  ) {
+    return;
+  }
+  const queueSongIds = [...new Set(playbackQueue.value.map((item) => item.songId))];
+  void loadWordStats(wordStatsScope.value, value, queueSongIds);
+};
+
+const onSelectStatWord = (word: string) => {
+  void runSearchFromHistory(word);
+  navigateTo('search');
 };
 
 const onSelectGojuuonWord = () => {
@@ -637,6 +680,19 @@ const buildQueueFromResults = (searchResults: GroupedSearchResult[]): QueueEntry
       songTitle: parseSongIdFallback(song.songId).title
     }))
   );
+
+// 进入歌词统计页时触发加载（同参数在 useWordStats 内去重；离开不清状态，返回保留筛选与数据）
+watch(
+  currentView,
+  (view) => {
+    if (view !== 'word-stats') {
+      return;
+    }
+    const queueSongIds = [...new Set(playbackQueue.value.map((item) => item.songId))];
+    void loadWordStats(wordStatsScope.value, wordStatsPosFilter.value, queueSongIds);
+  },
+  { immediate: true }
+);
 
 const queryInfo = computed(() => {
   if (!queryMeta.value) {

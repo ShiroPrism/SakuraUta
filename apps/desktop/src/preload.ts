@@ -1,9 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from './types/anki.js';
+import type { WordStatsQuery, WordStatsApiResponse } from './types/wordStats.js';
 
 const api = {
   search: async (word: string) => {
     return await ipcRenderer.invoke('search', word);
+  },
+  wordStats: async (query: WordStatsQuery): Promise<WordStatsApiResponse> => {
+    return await ipcRenderer.invoke('word-stats', query);
   },
   resolveAudioPath: async (songId: string) => {
     return await ipcRenderer.invoke('resolve-audio-path', songId);

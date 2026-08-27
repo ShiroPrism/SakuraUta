@@ -68,6 +68,16 @@
 | **歌曲主语种** | `detectSongPrimaryLanguage`（0.9.2 落地，ADR-0010）：含假名行占非空行比例 ≥ 0.3 → `"ja"`，否则 `null`。索引侧（入库/富化）对整首歌调用一次，结果经 `LanguageContext.songPrimary` 传入行级路由。查询侧不用。 |
 | **路由覆写** | `detectLanguage(text, context)`（0.9.2 落地，ADR-0010）：`songPrimary === "ja"` 时含汉字且无假名/谚文的行由 zh 覆写为 ja（金輪際 / 一生懸命不再拆给 zh、注音不再出拼音）。假名/谚文/拉丁行与非日语歌曲不受影响。取代 ADR-0009"行级路由不改"的观测结论。 |
 
+## 词频统计
+
+以下术语由歌词统计功能（0.12.0，ADR-0013）引入。
+
+| 术语 | 定义 |
+|------|------|
+| **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词频次统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、記号、空 `base_form`。多读音/多词性取众数展示。 |
+| **实词口径** | 词频统计默认口径：`pos LIKE '名詞%' / '動詞%' / '形容詞%' / '副詞%'` 白名单。与 `searchEngine.ts` 的 `isContentTokenPos`（黑名单排除助詞/助動詞/記号）互为镜像但定义独立。 |
+| **统计范围（scope）** | `library` = 整个曲库；`playlist` = 当前播放队列的歌曲集合（渲染进程 `playbackQueue` 去重 songIds 传参）。注意：此处「播放列表」指队列，非歌单（`usePlaylists`，仍为 mock）。 |
+
 ## 构建 / 工具链
 
 | 术语 | 定义 |

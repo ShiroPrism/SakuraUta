@@ -14,10 +14,10 @@
       </div>
 
       <div
-        class="min-h-0 flex-1 overflow-y-auto rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] p-4"
+        class="min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-4"
       >
         <table class="w-full text-left text-sm">
-          <thead class="sticky top-0 bg-[var(--ok-shell-strong)] text-[var(--ok-text-secondary)]">
+          <thead class="sticky top-0 bg-[var(--ok-surface-1)] text-[var(--ok-text-secondary)]">
             <tr>
               <th class="pb-2 font-medium">#</th>
               <th class="pb-2 font-medium">单词</th>

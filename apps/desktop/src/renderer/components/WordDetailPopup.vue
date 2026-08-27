@@ -1,12 +1,12 @@
 <template>
   <Teleport to="body">
     <!-- Backdrop -->
-    <div class="fixed inset-0 z-40 bg-black/30 backdrop-blur-sm" @click="emit('close')"></div>
+    <div class="fixed inset-0 z-40 bg-black/30" @click="emit('close')"></div>
 
     <!-- Popup -->
     <div
       ref="popupRef"
-      class="ok-scroll fixed z-50 max-h-[70vh] w-[340px] max-w-[90vw] overflow-y-auto rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] p-5 shadow-[0_16px_48px_rgba(8,5,18,0.42)] backdrop-blur-xl"
+      class="ok-scroll fixed z-50 max-h-[70vh] w-[340px] max-w-[90vw] overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-5 shadow-[0_16px_48px_rgba(8,5,18,0.42)]"
       :style="popupStyle"
     >
       <!-- Close button -->
@@ -38,7 +38,7 @@
         <!-- Base form (if different from surface) -->
         <div
           v-if="selectedToken?.base && selectedToken.base !== selectedToken.surface"
-          class="mb-4 rounded-lg bg-[var(--ok-entry-card-bg)] px-3 py-2"
+          class="mb-4 rounded-lg bg-[var(--ok-surface-2)] px-3 py-2"
         >
           <span class="text-xs text-[var(--ok-text-muted)]">辞書形：</span>
           <span class="ml-1 text-[var(--ok-text-primary)]">{{ selectedToken.base }}</span>
@@ -52,21 +52,21 @@
         </div>
 
         <!-- Divider -->
-        <div class="mb-4 h-px bg-[var(--ok-shell-divider)]"></div>
+        <div class="mb-4 h-px bg-[var(--ok-divider)]"></div>
 
         <!-- Word entries from JMDict -->
         <div v-if="wordDetail?.entries && wordDetail.entries.length > 0" class="space-y-4">
           <div
             v-for="(entry, index) in wordDetail.entries"
             :key="index"
-            class="rounded-lg border border-[var(--ok-shell-border)] bg-[var(--ok-entry-card-bg)] p-3"
+            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3"
           >
             <!-- Kanji forms -->
             <div v-if="entry.kanji.length > 0" class="mb-2 flex flex-wrap gap-2">
               <span
                 v-for="k in entry.kanji"
                 :key="k"
-                class="rounded bg-[var(--ok-badge-idol-bg)] px-2 py-0.5 text-sm text-[var(--ok-text-primary)]"
+                class="rounded bg-[var(--ok-badge-accent-bg)] px-2 py-0.5 text-sm text-[var(--ok-text-primary)]"
               >
                 {{ k }}
               </span>

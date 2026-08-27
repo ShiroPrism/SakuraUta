@@ -6,7 +6,7 @@
     </div>
 
     <!-- Error state -->
-    <div v-else-if="tokensError" class="flex flex-1 items-center justify-center text-[var(--ok-token-reading)]">
+    <div v-else-if="tokensError" class="flex flex-1 items-center justify-center text-[var(--ok-danger)]">
       <span class="text-sm">{{ tokensError }}</span>
     </div>
 
@@ -18,9 +18,7 @@
     <!-- Content -->
     <div v-else class="ok-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
       <!-- Current line display - Enhanced prominent section -->
-      <div
-        class="mb-5 rounded-2xl border border-[var(--ok-shell-border)] bg-[linear-gradient(135deg,rgba(237,45,122,0.16),rgba(167,78,255,0.18),rgba(64,96,239,0.18))] p-5 shadow-lg shadow-[rgba(167,78,255,0.12)]"
-      >
+      <div class="mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5">
         <!-- Raw text with ruby - Larger and more prominent -->
         <div
           class="text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
@@ -46,7 +44,7 @@
         <button
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
-          class="group flex min-h-[152px] cursor-pointer flex-col rounded-xl border border-[var(--ok-shell-border)] bg-[linear-gradient(135deg,rgba(255,255,255,0.04),rgba(167,78,255,0.08),rgba(64,96,239,0.08))] p-3 text-left backdrop-blur-sm transition-all duration-200 hover:-translate-y-0.5 hover:border-[rgba(167,78,255,0.32)] hover:shadow-[0_8px_24px_rgba(167,78,255,0.14)]"
+          class="group flex min-h-[152px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
           @click="(e) => openWordPopup(token, e)"
         >
           <!-- Reading (hiragana) -->

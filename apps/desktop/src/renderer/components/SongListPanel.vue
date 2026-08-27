@@ -12,7 +12,7 @@
             v-model="filterQuery"
             type="text"
             placeholder="按歌名/歌手筛选"
-            class="h-6 w-40 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] pl-7 pr-2.5 text-xs text-[var(--ok-text-primary)] placeholder:text-[var(--ok-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--colorCurekyunkyun)]"
+            class="h-6 w-40 rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] pl-7 pr-2.5 text-xs text-[var(--ok-text-primary)] placeholder:text-[var(--ok-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--ok-accent-text)]"
           />
         </div>
 
@@ -32,7 +32,7 @@
           <!-- Sort dropdown -->
           <div
             v-if="showSortMenu"
-            class="absolute right-0 top-full z-50 mt-1.5 min-w-[160px] overflow-hidden rounded-xl border border-[var(--ok-control-border)] bg-[var(--ok-shell-strong)] shadow-[0_8px_32px_rgba(8,5,18,0.55)] backdrop-blur-sm"
+            class="absolute right-0 top-full z-50 mt-1.5 min-w-[160px] overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_8px_32px_rgba(8,5,18,0.55)]"
           >
             <div class="p-1">
               <div
@@ -40,7 +40,7 @@
                 :key="option.field"
                 class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs text-[var(--ok-text-primary)] hover:bg-[var(--ok-control-hover)] transition-colors"
                 :class="{
-                  'text-[var(--colorCurekyunkyun)]': sortField === option.field
+                  'text-[var(--ok-accent-text)]': sortField === option.field
                 }"
                 @click="selectSort(option.field)"
               >
@@ -76,7 +76,7 @@
     </div>
 
     <!-- Error state -->
-    <div v-else-if="error" class="flex flex-1 items-center justify-center text-[rgba(255,181,214,0.9)]">
+    <div v-else-if="error" class="flex flex-1 items-center justify-center text-[var(--ok-danger)]">
       <span>{{ error }}</span>
     </div>
 
@@ -98,7 +98,7 @@
           :key="song.songId"
           class="group relative flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-2.5 py-2 transition-colors hover:bg-[var(--ok-control-bg)]"
           :class="{
-            'border-[rgba(167,78,255,0.32)] bg-[rgba(167,78,255,0.12)] ring-1 ring-[rgba(167,78,255,0.2)]':
+            'border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)]':
               song.songId === playingSongId
           }"
           @click="$emit('play', song)"
@@ -106,7 +106,7 @@
           @mouseleave="cancelHoverTimer"
         >
           <!-- Cover thumbnail -->
-          <div class="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-[rgba(255,255,255,0.08)]">
+          <div class="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]">
             <!-- Default icon (always rendered, behind cover) -->
             <div class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">
               <Music class="h-5 w-5 opacity-50" />
@@ -126,19 +126,19 @@
             <div
               class="truncate text-sm font-medium text-[var(--ok-text-primary)]"
               :class="{
-                'text-[var(--colorCurekyunkyun)]': song.songId === playingSongId
+                'text-[var(--ok-accent-text)]': song.songId === playingSongId
               }"
             >
               {{ song.title }}
             </div>
             <div class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]">
               {{ song.artist }}
-              <span v-if="song.album" class="text-[rgba(216,204,238,0.45)]"> · {{ song.album }}</span>
+              <span v-if="song.album" class="text-[var(--ok-text-muted)]"> · {{ song.album }}</span>
             </div>
           </div>
 
           <!-- Playing indicator -->
-          <div v-if="song.songId === playingSongId" class="flex-shrink-0 text-[var(--colorCureidol)]">
+          <div v-if="song.songId === playingSongId" class="flex-shrink-0 text-[var(--ok-accent-text)]">
             <Volume2 class="h-4 w-4" />
           </div>
 
@@ -146,7 +146,7 @@
           <Transition name="tooltip-fade">
             <div
               v-if="tooltipSongId === song.songId"
-              class="pointer-events-none absolute right-0 top-full z-50 mt-1.5 w-52 rounded-xl border border-[var(--ok-control-border)] bg-[var(--ok-shell-strong)] p-3 shadow-[0_8px_32px_rgba(8,5,18,0.55)] backdrop-blur-sm"
+              class="pointer-events-none absolute right-0 top-full z-50 mt-1.5 w-52 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 shadow-[0_8px_32px_rgba(8,5,18,0.55)]"
               @click.stop
             >
               <div class="space-y-2">

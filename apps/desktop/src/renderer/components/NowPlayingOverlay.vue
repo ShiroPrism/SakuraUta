@@ -2,17 +2,17 @@
   <Teleport to="body">
     <div
       v-if="rendered"
-      class="fixed left-0 right-0 top-[38px] bottom-0 z-40 flex flex-col"
-      :class="[themeMode === 'dark' ? 'bg-[#0d0b18]' : 'bg-[#f5f0ff]', leaving ? 'ok-np-leave' : 'ok-np-enter']"
+      class="fixed left-0 right-0 top-[38px] bottom-0 z-40 flex flex-col bg-[var(--ok-base)]"
+      :class="[leaving ? 'ok-np-leave' : 'ok-np-enter']"
       :data-theme="themeMode"
     >
       <!-- Main two-column content (bottom padding keeps content clear of the player bar above) -->
       <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-6 pb-[100px]">
         <!-- Left panel -->
         <div
-          class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)]"
+          class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
-          <div class="flex border-b border-[var(--ok-shell-border)] p-2">
+          <div class="flex border-b border-[var(--ok-border)] p-2">
             <button
               v-for="tab in LEFT_TABS"
               :key="tab.id"
@@ -53,9 +53,9 @@
 
         <!-- Right panel -->
         <div
-          class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)]"
+          class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
-          <div class="flex border-b border-[var(--ok-shell-border)] p-2">
+          <div class="flex border-b border-[var(--ok-border)] p-2">
             <button
               v-for="tab in RIGHT_TABS"
               :key="tab.id"

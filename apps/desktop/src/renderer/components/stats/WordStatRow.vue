@@ -1,5 +1,5 @@
 <template>
-  <tr class="border-b border-[var(--ok-shell-divider)] transition hover:bg-[var(--ok-chip-hover)]">
+  <tr class="border-b border-[var(--ok-divider)] transition hover:bg-[var(--ok-chip-hover)]">
     <td class="py-2.5 pr-4 text-[var(--ok-text-muted)]">{{ rank }}</td>
     <td class="py-2.5 pr-4 font-medium text-[var(--ok-text-primary)]">{{ stat.word }}</td>
     <td class="py-2.5 pr-4 text-[var(--ok-text-secondary)]">{{ stat.reading }}</td>
@@ -8,7 +8,7 @@
       <div class="flex items-center gap-2">
         <div class="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--ok-control-bg)]">
           <div
-            class="h-full rounded-full bg-[var(--colorCurekyunkyun)]"
+            class="h-full rounded-full bg-[var(--ok-accent)]"
             :style="{ width: `${Math.min(100, stat.percentage * 100)}%` }"
           ></div>
         </div>

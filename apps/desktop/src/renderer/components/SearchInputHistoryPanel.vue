@@ -3,14 +3,14 @@
     <input
       :value="props.searchQuery"
       type="text"
-      class="flex-1 rounded-[10px] border border-[var(--ok-paper-border)] bg-[var(--ok-paper)] px-4 py-[13px] text-base text-[var(--ok-paper-text)] outline-none placeholder:text-[var(--ok-paper-subtle)] focus:shadow-[0_0_0_3px_rgba(64,96,239,0.24)]"
+      class="flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-4 py-[13px] text-base text-[var(--ok-text-primary)] outline-none placeholder:text-[var(--ok-text-muted)] focus:border-[var(--ok-accent-text)]"
       placeholder="输入日语或罗马音... (例如：食べる, taberu)"
       @input="props.onSearchInput"
       @keyup.enter="props.handleSearch"
       :disabled="props.isSearchLocked"
     />
     <button
-      class="min-w-[88px] cursor-pointer rounded-[10px] border-none bg-[var(--colorCureidol)] px-[18px] py-3 text-lg font-semibold text-white shadow-[0_10px_24px_rgba(237,45,122,0.24)] transition duration-200 ease-out hover:-translate-y-px hover:bg-[#d92a70] hover:shadow-[0_14px_28px_rgba(237,45,122,0.3)] disabled:cursor-not-allowed disabled:opacity-60"
+      class="min-w-[88px] cursor-pointer rounded-lg border-none bg-[var(--ok-accent)] px-[18px] py-3 text-lg font-semibold text-[var(--ok-on-accent)] transition-colors duration-200 hover:bg-[var(--ok-accent-hover)] disabled:cursor-not-allowed disabled:opacity-60"
       @click="props.handleSearch"
       :disabled="props.isSearching || props.isSearchLocked"
     >
@@ -20,19 +20,19 @@
 
   <div
     v-if="props.searchHistory.length > 0"
-    class="mb-3 rounded-[10px] border border-[var(--ok-paper-border)] bg-[var(--ok-paper-soft)] px-3 py-2"
+    class="mb-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2"
   >
-    <div class="mb-1 flex items-center justify-between text-xs text-[var(--ok-paper-muted)]">
+    <div class="mb-1 flex items-center justify-between text-xs text-[var(--ok-text-muted)]">
       <span>搜索历史</span>
       <div class="flex items-center gap-3">
         <button
-          class="inline-flex cursor-pointer items-center gap-1 text-[var(--colorCurewink)]"
+          class="inline-flex cursor-pointer items-center gap-1 text-[var(--ok-accent-text)]"
           @click="isHistoryExpanded = !isHistoryExpanded"
         >
           <component :is="isHistoryExpanded ? ChevronUp : ChevronDown" class="h-3.5 w-3.5" />
           {{ isHistoryExpanded ? '收起' : '展开' }}
         </button>
-        <button class="cursor-pointer text-[var(--colorCurewink)]" @click="props.clearSearchHistory">清空</button>
+        <button class="cursor-pointer text-[var(--ok-accent-text)]" @click="props.clearSearchHistory">清空</button>
       </div>
     </div>
 
@@ -43,7 +43,7 @@
     >
       <div v-for="(item, index) in visibleHistory" :key="`${item}-${index}`" class="group relative shrink-0">
         <button
-          class="cursor-pointer rounded-full border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.86)] px-3 py-1 text-xs text-[var(--ok-paper-text)] transition hover:border-[rgba(64,96,239,0.24)] hover:bg-[rgba(64,96,239,0.08)]"
+          class="cursor-pointer rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1 text-xs text-[var(--ok-text-primary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] hover:bg-[var(--ok-control-hover)]"
           @click="props.runSearchFromHistory(item)"
           :disabled="props.isSearchLocked"
         >
@@ -51,7 +51,7 @@
         </button>
 
         <button
-          class="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-paper-border)] bg-[var(--ok-paper)] text-[var(--ok-paper-muted)] opacity-0 shadow-sm transition hover:border-[rgba(237,45,122,0.34)] hover:text-[var(--colorCureidol)] group-hover:opacity-100 focus-visible:opacity-100"
+          class="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-muted)] opacity-0 transition-colors hover:border-[var(--ok-danger)] hover:text-[var(--ok-danger)] group-hover:opacity-100 focus-visible:opacity-100"
           @click.stop="props.removeSearchHistoryItem(item)"
           :disabled="props.isSearchLocked"
           :aria-label="`删除搜索历史 ${item}`"
@@ -63,7 +63,7 @@
 
       <button
         v-if="showCollapsedEllipsis"
-        class="shrink-0 cursor-pointer rounded-full border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.86)] px-3 py-1 text-xs text-[var(--ok-paper-muted)] transition hover:border-[rgba(64,96,239,0.24)] hover:bg-[rgba(64,96,239,0.08)] hover:text-[var(--ok-paper-text)]"
+        class="shrink-0 cursor-pointer rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1 text-xs text-[var(--ok-text-muted)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
         @click="isHistoryExpanded = true"
         title="展开更多搜索历史"
       >
@@ -77,13 +77,13 @@
           v-for="(item, index) in props.searchHistory"
           :key="`measure-${item}-${index}`"
           :ref="measureItemRefFor(index)"
-          class="rounded-full border border-[var(--ok-paper-border)] px-3 py-1 text-xs whitespace-nowrap"
+          class="rounded-full border border-[var(--ok-border)] px-3 py-1 text-xs whitespace-nowrap"
         >
           {{ item }}
         </span>
         <span
           ref="measureEllipsisRef"
-          class="rounded-full border border-[var(--ok-paper-border)] px-3 py-1 text-xs whitespace-nowrap"
+          class="rounded-full border border-[var(--ok-border)] px-3 py-1 text-xs whitespace-nowrap"
         >
           ...
         </span>
@@ -93,7 +93,7 @@
 
   <div
     v-if="props.isSearchLocked"
-    class="mb-3 rounded-[10px] border border-[rgba(167,78,255,0.34)] bg-[rgba(167,78,255,0.12)] px-3 py-[10px] text-[rgba(247,230,255,0.9)]"
+    class="mb-3 rounded-[10px] border border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)] px-3 py-[10px] text-[var(--ok-text-primary)]"
   >
     正在重建索引，暂不可搜索。
   </div>

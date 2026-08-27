@@ -1,6 +1,6 @@
 <template>
   <header
-    class="flex h-[38px] flex-shrink-0 select-none items-center justify-between border-b border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)]"
+    class="flex h-[38px] flex-shrink-0 select-none items-center justify-between border-b border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
     data-testid="custom-title-bar"
   >
     <!-- Left: app icon + menu -->
@@ -16,7 +16,7 @@
       <div
         v-if="appMenuOpen"
         ref="appMenuRef"
-        class="absolute top-9 left-2 z-50 min-w-[140px] rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-context-menu-bg)] p-1.5 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
+        class="absolute top-9 left-2 z-50 min-w-[140px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-1.5 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
       >
         <button
           class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)]"
@@ -25,7 +25,7 @@
           <Settings :size="14" />
           <span>设置</span>
         </button>
-        <div class="my-1 h-px bg-[var(--ok-shell-divider)]"></div>
+        <div class="my-1 h-px bg-[var(--ok-divider)]"></div>
         <button
           class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)]"
           @click="quitApp"
@@ -56,7 +56,7 @@
         <component :is="isMaximized ? Copy : Square" :size="14" />
       </button>
       <button
-        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--colorCureidol)] hover:text-white"
+        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
         @click="close"
       >
         <X :size="16" />

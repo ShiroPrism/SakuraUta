@@ -21,9 +21,7 @@
         :ref="setLineRefFor(index)"
         class="flex cursor-pointer flex-col items-center text-center transition-[opacity,color] duration-300"
         :class="
-          index === activeLyricIndex
-            ? 'font-semibold text-[var(--ok-text-primary)] drop-shadow-[0_0_20px_rgba(167,78,255,0.35)]'
-            : 'text-[var(--ok-text-muted)]'
+          index === activeLyricIndex ? 'font-semibold text-[var(--ok-accent-text)]' : 'text-[var(--ok-text-muted)]'
         "
         @click="$emit('line-click', line.time)"
       >

@@ -12,7 +12,7 @@
             }}</span>
           </div>
           <div class="flex items-center gap-1 text-[7px] tracking-[0.1em] text-[var(--ok-text-secondary)]">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--colorCureidol)]"></span>
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ok-accent)]"></span>
             <span>ON</span>
           </div>
         </div>
@@ -40,9 +40,7 @@
             :ref="lyricLineRefFor(index)"
             class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
             :class="
-              index === activeLyricIndex
-                ? 'font-semibold text-[var(--ok-text-primary)] drop-shadow-[0_0_26px_rgba(167,78,255,0.4)]'
-                : 'text-[var(--ok-text-muted)]'
+              index === activeLyricIndex ? 'font-semibold text-[var(--ok-accent-text)]' : 'text-[var(--ok-text-muted)]'
             "
             :style="getLyricLineStyle(index === activeLyricIndex)"
             @click="onLyricLineClick(line.time)"
@@ -67,7 +65,7 @@
 
       <div class="absolute right-3 bottom-3 z-20 flex gap-2">
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs transition"
           :class="
             showLyricTranslation
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
@@ -78,7 +76,7 @@
           翻译
         </button>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs backdrop-blur-sm transition"
+          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs transition"
           :class="
             showLyricRomaji
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
@@ -116,7 +114,7 @@
     <div
       v-if="lyricPanelMode === 'timeline' && isLyricsContextMenuVisible"
       :ref="setLyricsContextMenuRef"
-      class="fixed z-40 min-w-[270px] rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-context-menu-bg)] p-3 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
+      class="fixed z-40 min-w-[270px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-3 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
       :style="{ left: `${lyricsContextMenuPosition.x}px`, top: `${lyricsContextMenuPosition.y}px` }"
     >
       <div class="mb-2 flex items-center justify-between px-1">
@@ -132,7 +130,7 @@
           <div class="mb-2 text-xs text-[var(--ok-text-secondary)]">歌词字体大小</div>
           <div class="flex items-center gap-2">
             <button
-              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="decreaseLyricFontSize"
             >
               <Minus class="h-3.5 w-3.5" />
@@ -142,13 +140,13 @@
               >{{ lyricFontSize }}px</span
             >
             <button
-              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="increaseLyricFontSize"
             >
               <Plus class="h-3.5 w-3.5" />
             </button>
             <button
-              class="ml-auto inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] px-2.5 text-xs text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="ml-auto inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] px-2.5 text-xs text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="resetLyricFontSize"
             >
               <RotateCcw class="h-3.5 w-3.5" />
@@ -161,24 +159,24 @@
           <div class="mb-2 text-xs text-[var(--ok-text-secondary)]">歌词点击时间偏移</div>
           <div class="flex items-center gap-2">
             <button
-              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="adjustLyricClickOffset(-0.5)"
             >
               <ChevronLeft class="h-3.5 w-3.5" />
             </button>
             <div
-              class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--colorCurewink)]"
+              class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--ok-accent-text)]"
             >
               {{ lyricClickOffsetDisplay }}
             </div>
             <button
-              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="grid h-8 w-8 place-items-center rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="adjustLyricClickOffset(0.5)"
             >
               <ChevronRight class="h-3.5 w-3.5" />
             </button>
             <button
-              class="ml-auto inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-shell)] px-2.5 text-xs text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="ml-auto inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] px-2.5 text-xs text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               @click="resetLyricClickOffset"
             >
               <RotateCcw class="h-3.5 w-3.5" />
@@ -193,7 +191,7 @@
         >
           <span class="text-sm">显示日语注音</span>
           <span
-            class="grid h-5 w-5 place-items-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-shell)] text-[var(--colorCurekyunkyun)] transition"
+            class="grid h-5 w-5 place-items-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-accent-text)] transition"
             :class="furiganaEnabled ? 'opacity-100' : 'opacity-40'"
           >
             <Check class="h-3.5 w-3.5" />

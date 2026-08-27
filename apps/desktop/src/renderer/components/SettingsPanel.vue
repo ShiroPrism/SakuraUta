@@ -1,17 +1,17 @@
 <template>
   <div
-    class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[14px] border border-[var(--ok-paper-border)] bg-[var(--ok-paper)] text-[var(--ok-paper-text)]"
+    class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] text-[var(--ok-text-primary)]"
   >
     <!-- 音乐库 -->
-    <section class="border-b border-[var(--ok-paper-border)] px-5 py-4">
-      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-paper-subtle)]">音乐库</h4>
-      <p class="mb-2 text-xs text-[var(--ok-paper-subtle)]">保存后会在后台触发 rebuild，可在顶部查看进度。</p>
+    <section class="border-b border-[var(--ok-border)] px-5 py-4">
+      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">音乐库</h4>
+      <p class="mb-2 text-xs text-[var(--ok-text-muted)]">保存后会在后台触发 rebuild，可在顶部查看进度。</p>
 
       <!-- 音频文件夹列表 -->
       <div class="mb-1.5 flex items-center justify-between">
-        <span class="text-xs font-medium text-[var(--ok-paper-muted)]">音频文件夹</span>
+        <span class="text-xs font-medium text-[var(--ok-text-secondary)]">音频文件夹</span>
         <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-2.5 py-1 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="isRebuilding"
           @click="onBrowseAudioDir"
         >
@@ -22,18 +22,18 @@
         <div
           v-for="(dir, index) in audioDirs"
           :key="'audio-' + index"
-          class="flex items-center gap-2 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm"
+          class="flex items-center gap-2 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm"
         >
-          <svg class="h-4 w-4 shrink-0 text-[var(--colorCureidol)]" viewBox="0 0 20 20" fill="currentColor">
+          <svg class="h-4 w-4 shrink-0 text-[var(--ok-accent-text)]" viewBox="0 0 20 20" fill="currentColor">
             <path
               fill-rule="evenodd"
               d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
               clip-rule="evenodd"
             />
           </svg>
-          <span class="min-w-0 flex-1 truncate text-[var(--ok-paper-text)]">{{ dir }}</span>
+          <span class="min-w-0 flex-1 truncate text-[var(--ok-text-primary)]">{{ dir }}</span>
           <button
-            class="shrink-0 cursor-pointer text-[var(--ok-paper-subtle)] transition hover:text-[var(--colorCureidol)] disabled:cursor-not-allowed disabled:opacity-30"
+            class="shrink-0 cursor-pointer text-[var(--ok-text-muted)] transition hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-30"
             :disabled="isRebuilding"
             @click="onRemoveAudioDir(index)"
           >
@@ -45,13 +45,13 @@
           </button>
         </div>
       </div>
-      <p v-else class="mb-3 text-xs text-[var(--ok-paper-subtle)]">暂无音频文件夹，点击上方按钮添加。</p>
+      <p v-else class="mb-3 text-xs text-[var(--ok-text-muted)]">暂无音频文件夹，点击上方按钮添加。</p>
 
       <!-- 歌词文件夹列表 -->
       <div class="mb-1.5 flex items-center justify-between">
-        <span class="text-xs font-medium text-[var(--ok-paper-muted)]">歌词文件夹</span>
+        <span class="text-xs font-medium text-[var(--ok-text-secondary)]">歌词文件夹</span>
         <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-2.5 py-1 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
           :disabled="isRebuilding"
           @click="onBrowseLyricsDir"
         >
@@ -62,18 +62,18 @@
         <div
           v-for="(dir, index) in lyricsDirs"
           :key="'lyrics-' + index"
-          class="flex items-center gap-2 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm"
+          class="flex items-center gap-2 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm"
         >
-          <svg class="h-4 w-4 shrink-0 text-[var(--colorCureidol)]" viewBox="0 0 20 20" fill="currentColor">
+          <svg class="h-4 w-4 shrink-0 text-[var(--ok-accent-text)]" viewBox="0 0 20 20" fill="currentColor">
             <path
               fill-rule="evenodd"
               d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
               clip-rule="evenodd"
             />
           </svg>
-          <span class="min-w-0 flex-1 truncate text-[var(--ok-paper-text)]">{{ dir }}</span>
+          <span class="min-w-0 flex-1 truncate text-[var(--ok-text-primary)]">{{ dir }}</span>
           <button
-            class="shrink-0 cursor-pointer text-[var(--ok-paper-subtle)] transition hover:text-[var(--colorCureidol)] disabled:cursor-not-allowed disabled:opacity-30"
+            class="shrink-0 cursor-pointer text-[var(--ok-text-muted)] transition hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-30"
             :disabled="isRebuilding"
             @click="onRemoveLyricsDir(index)"
           >
@@ -85,10 +85,10 @@
           </button>
         </div>
       </div>
-      <p v-else class="mb-3 text-xs text-[var(--ok-paper-subtle)]">暂无歌词文件夹，点击上方按钮添加。</p>
+      <p v-else class="mb-3 text-xs text-[var(--ok-text-muted)]">暂无歌词文件夹，点击上方按钮添加。</p>
 
       <button
-        class="w-full cursor-pointer rounded-lg bg-[var(--colorCureidol)] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#d92a70] disabled:cursor-not-allowed disabled:opacity-50"
+        class="w-full cursor-pointer rounded-lg bg-[var(--ok-cta)] px-3 py-2 text-xs font-semibold text-[var(--ok-on-cta)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="isRebuilding"
         @click="onApplyLibraryPath"
       >
@@ -97,26 +97,26 @@
     </section>
 
     <!-- 词典数据库 -->
-    <section class="border-b border-[var(--ok-paper-border)] px-5 py-4">
-      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-paper-subtle)]">词典数据库</h4>
-      <p class="mb-2 text-xs leading-relaxed text-[var(--ok-paper-subtle)]">
+    <section class="border-b border-[var(--ok-border)] px-5 py-4">
+      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">词典数据库</h4>
+      <p class="mb-2 text-xs leading-relaxed text-[var(--ok-text-muted)]">
         切换用于查词和释义补全的 SQLite 词典库。数据库需包含 `jmdict` 或 `jmdict_examples` 表，以及词条列和释义列。
       </p>
       <div class="flex gap-1.5">
         <input
           :value="dictionaryDbPath"
-          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)]"
+          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
           placeholder="例如：F:\okashi\data\shogakukan-jc.db"
           @input="(e) => onUpdateDictionaryDbPath((e.target as HTMLInputElement).value)"
         />
         <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)]"
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)]"
           @click="onBrowseDictionaryDbPath"
         >
           浏览
         </button>
         <button
-          class="shrink-0 cursor-pointer rounded-lg bg-[var(--colorCurewink)] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[#3550d2]"
+          class="shrink-0 cursor-pointer rounded-lg bg-[var(--ok-accent)] px-3 py-2 text-xs font-semibold text-[var(--ok-on-accent)] transition-colors hover:bg-[var(--ok-accent-hover)]"
           @click="onApplyDictionaryDbPath"
         >
           应用
@@ -125,20 +125,18 @@
     </section>
 
     <!-- 界面外观 -->
-    <section class="border-b border-[var(--ok-paper-border)] px-5 py-4">
-      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-paper-subtle)]">界面外观</h4>
+    <section class="border-b border-[var(--ok-border)] px-5 py-4">
+      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">界面外观</h4>
       <div class="space-y-2.5 text-sm">
         <div class="flex items-center justify-between gap-3">
-          <span class="text-[var(--ok-paper-muted)]">界面主题</span>
-          <div
-            class="inline-flex rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] p-0.5 text-xs"
-          >
+          <span class="text-[var(--ok-text-secondary)]">界面主题</span>
+          <div class="inline-flex rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] p-0.5 text-xs">
             <button
               class="rounded-md px-3 py-1.5 transition"
               :class="
                 themeMode === 'dark'
-                  ? 'bg-[var(--colorCurekyunkyun)] font-medium text-white'
-                  : 'text-[var(--ok-paper-muted)] hover:text-[var(--ok-paper-text)]'
+                  ? 'bg-[var(--ok-accent)] font-medium text-[var(--ok-on-accent)]'
+                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
               "
               @click="onUpdateThemeMode('dark')"
             >
@@ -148,8 +146,8 @@
               class="rounded-md px-3 py-1.5 transition"
               :class="
                 themeMode === 'light'
-                  ? 'bg-[var(--colorCurewink)] font-medium text-white'
-                  : 'text-[var(--ok-paper-muted)] hover:text-[var(--ok-paper-text)]'
+                  ? 'bg-[var(--ok-accent)] font-medium text-[var(--ok-on-accent)]'
+                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
               "
               @click="onUpdateThemeMode('light')"
             >
@@ -159,19 +157,19 @@
         </div>
 
         <div class="flex items-center justify-between">
-          <span class="text-[var(--ok-paper-muted)]">背景来源</span>
+          <span class="text-[var(--ok-text-secondary)]">背景来源</span>
           <select
             :value="backgroundMode"
-            class="rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-2.5 py-1.5 text-sm text-[var(--ok-paper-text)] outline-none"
+            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none"
             @change="(e) => onUpdateBackgroundMode((e.target as HTMLSelectElement).value as 'album-cover' | 'gradient')"
           >
             <option value="album-cover">专辑封面</option>
-            <option value="gradient">默认渐变</option>
+            <option value="gradient">默认底色</option>
           </select>
         </div>
 
         <div class="flex items-center justify-between gap-3">
-          <span class="text-[var(--ok-paper-muted)]">背景模糊</span>
+          <span class="text-[var(--ok-text-secondary)]">背景模糊</span>
           <div class="flex items-center gap-2">
             <input
               :value="backgroundBlur"
@@ -179,55 +177,53 @@
               min="0"
               max="40"
               step="1"
-              class="w-40 accent-[#4060ef]"
+              class="w-40 accent-[var(--ok-accent)]"
               @input="(e) => onUpdateBackgroundBlur(Number((e.target as HTMLInputElement).value))"
             />
-            <span class="w-9 text-right text-xs tabular-nums text-[var(--ok-paper-subtle)]"
-              >{{ backgroundBlur }}px</span
-            >
+            <span class="w-9 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">{{ backgroundBlur }}px</span>
           </div>
         </div>
 
         <div class="flex items-center justify-between">
-          <span class="text-[var(--ok-paper-muted)]">歌词注音</span>
+          <span class="text-[var(--ok-text-secondary)]">歌词注音</span>
           <label class="flex cursor-pointer items-center gap-2">
             <input
               :checked="furiganaEnabled"
               type="checkbox"
-              class="h-4 w-4 accent-[#4060ef]"
+              class="h-4 w-4 accent-[var(--ok-accent)]"
               @change="(e) => onUpdateFuriganaEnabled((e.target as HTMLInputElement).checked)"
             />
-            <span class="text-xs text-[var(--ok-paper-subtle)]">显示假名注音</span>
+            <span class="text-xs text-[var(--ok-text-muted)]">显示假名注音</span>
           </label>
         </div>
       </div>
     </section>
 
     <!-- 搜索历史 -->
-    <section class="border-b border-[var(--ok-paper-border)] px-5 py-4">
-      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-paper-subtle)]">搜索历史</h4>
+    <section class="border-b border-[var(--ok-border)] px-5 py-4">
+      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">搜索历史</h4>
       <div class="flex items-center gap-2">
         <input
           :value="searchHistoryLimit"
           type="number"
           min="1"
           max="100"
-          class="w-20 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-1.5 text-sm tabular-nums outline-none"
+          class="w-20 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm tabular-nums outline-none"
           @input="(e) => onUpdateSearchHistoryLimit(Number((e.target as HTMLInputElement).value))"
         />
-        <span class="text-xs text-[var(--ok-paper-subtle)]">条上限</span>
+        <span class="text-xs text-[var(--ok-text-muted)]">条上限</span>
         <button
-          class="ml-auto cursor-pointer rounded-lg bg-[var(--colorCurewink)] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-[#3550d2]"
+          class="ml-auto cursor-pointer rounded-lg bg-[var(--ok-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ok-on-accent)] transition-colors hover:bg-[var(--ok-accent-hover)]"
           @click="onApplySearchHistoryLimit"
         >
           应用
         </button>
       </div>
-      <label class="mt-2.5 flex cursor-pointer items-center gap-2 text-sm text-[var(--ok-paper-text)]">
+      <label class="mt-2.5 flex cursor-pointer items-center gap-2 text-sm text-[var(--ok-text-primary)]">
         <input
           :checked="recordNoResultSearchHistory"
           type="checkbox"
-          class="h-4 w-4 accent-[#4060ef]"
+          class="h-4 w-4 accent-[var(--ok-accent)]"
           @change="(e) => onUpdateRecordNoResult((e.target as HTMLInputElement).checked)"
         />
         <span>将无结果的搜索写入历史记录</span>
@@ -236,53 +232,53 @@
 
     <!-- Anki 制卡 -->
     <section class="px-5 py-4">
-      <h4 class="mb-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-paper-subtle)]">Anki 制卡</h4>
-      <p class="mb-3 text-xs leading-relaxed text-[var(--ok-paper-subtle)]">
+      <h4 class="mb-1 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">Anki 制卡</h4>
+      <p class="mb-3 text-xs leading-relaxed text-[var(--ok-text-muted)]">
         需要 Anki 桌面版 + AnkiConnect 插件。默认笔记类型为 eggrolls-JLPT10k-v3，卡片模板为"日-中"。
       </p>
       <div class="grid grid-cols-2 gap-x-3 gap-y-3">
         <div>
-          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-paper-subtle)]">AnkiConnect 地址</label>
+          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">AnkiConnect 地址</label>
           <input
             :value="ankiConnectUrl"
-            class="w-full rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)]"
+            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
             placeholder="http://localhost:8765"
             @input="(e) => onUpdateAnkiConnectUrl((e.target as HTMLInputElement).value)"
             @change="onPersist"
           />
         </div>
         <div>
-          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-paper-subtle)]">默认牌组</label>
+          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">默认牌组</label>
           <input
             :value="ankiDeckName"
-            class="w-full rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)]"
+            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
             placeholder="eggrolls-JLPT10k-v3"
             @input="(e) => onUpdateAnkiDeckName((e.target as HTMLInputElement).value)"
             @change="onPersist"
           />
         </div>
         <div>
-          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-paper-subtle)]">笔记类型</label>
+          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">笔记类型</label>
           <input
             :value="ankiNoteType"
-            class="w-full rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)]"
+            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
             placeholder="eggrolls-JLPT10k-v3"
             @input="(e) => onUpdateAnkiNoteType((e.target as HTMLInputElement).value)"
             @change="onPersist"
           />
         </div>
         <div class="col-span-2">
-          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-paper-subtle)]">collection.media 路径</label>
+          <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">collection.media 路径</label>
           <div class="flex gap-1.5">
             <input
               :value="ankiMediaPath"
-              class="min-w-0 flex-1 rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-sm outline-none transition focus:border-[var(--colorCurewink)]"
+              class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
               placeholder="C:\Users\you\AppData\Roaming\Anki2\User 1\collection.media"
               @input="(e) => onUpdateAnkiMediaPath((e.target as HTMLInputElement).value)"
               @change="onPersist"
             />
             <button
-              class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-paper-border)] bg-[rgba(255,255,255,0.88)] px-3 py-2 text-xs font-medium text-[var(--ok-paper-text)] transition hover:bg-[rgba(64,96,239,0.08)]"
+              class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)]"
               @click="onBrowseAnkiMediaPath"
             >
               浏览

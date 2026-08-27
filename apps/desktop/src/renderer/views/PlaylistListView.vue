@@ -4,7 +4,7 @@
       <div class="flex items-center justify-between">
         <MockBadge />
         <button
-          class="cursor-pointer rounded-lg bg-[var(--colorCureidol)] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
+          class="cursor-pointer rounded-lg bg-[var(--ok-cta)] px-4 py-2 text-sm font-medium text-[var(--ok-on-cta)] transition hover:opacity-90"
           @click="$emit('create-playlist')"
         >
           新建播放列表

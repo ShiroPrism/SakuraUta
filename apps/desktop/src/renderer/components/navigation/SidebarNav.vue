@@ -1,11 +1,9 @@
 <template>
   <aside
-    class="flex h-full w-[220px] flex-shrink-0 flex-col border-r border-[var(--ok-shell-border)] bg-[var(--ok-shell)] backdrop-blur-[18px]"
+    class="flex h-full w-[220px] flex-shrink-0 flex-col border-r border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
   >
     <div class="flex items-center gap-3 px-5 py-6">
-      <div
-        class="flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(135deg,var(--colorCureidol),var(--colorCurekyunkyun))] text-white shadow-[0_8px_20px_rgba(237,45,122,0.28)]"
-      >
+      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--ok-accent)] text-[var(--ok-on-accent)]">
         <Music :size="20" />
       </div>
       <div>
@@ -21,7 +19,7 @@
             class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-150"
             :class="
               currentView === item.id
-                ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)] shadow-[0_8px_18px_rgba(167,78,255,0.14)]'
+                ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
                 : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
             "
             @click="onSelect(item.id)"
@@ -33,7 +31,7 @@
       </ul>
     </nav>
 
-    <div class="border-t border-[var(--ok-shell-divider)] px-5 py-4">
+    <div class="border-t border-[var(--ok-divider)] px-5 py-4">
       <p class="text-[10px] text-[var(--ok-text-muted)]">Okashi · UI 重构原型</p>
     </div>
   </aside>

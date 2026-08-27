@@ -1,20 +1,20 @@
 <template>
   <Teleport to="body">
     <!-- Backdrop -->
-    <div class="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm" @click="handleClose"></div>
+    <div class="fixed inset-0 z-40 bg-black/50" @click="handleClose"></div>
 
     <!-- Modal -->
     <div
-      class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[540px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] shadow-[0_20px_60px_rgba(8,5,18,0.5)] backdrop-blur-xl"
+      class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[540px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_20px_60px_rgba(8,5,18,0.5)]"
     >
       <!-- Header -->
-      <div class="flex items-start justify-between border-b border-[var(--ok-shell-divider)] px-6 py-4">
+      <div class="flex items-start justify-between border-b border-[var(--ok-divider)] px-6 py-4">
         <div class="flex-1 pr-4">
           <div class="flex items-baseline gap-3">
-            <span class="text-2xl font-bold text-white">{{ baseForm }}</span>
+            <span class="text-2xl font-bold text-[var(--ok-text-primary)]">{{ baseForm }}</span>
             <span
               v-if="reading"
-              class="rounded-full bg-[rgba(64,96,239,0.18)] px-2.5 py-0.5 text-sm text-[rgba(205,218,255,0.9)]"
+              class="rounded-full bg-[var(--ok-accent-wash)] px-2.5 py-0.5 text-sm text-[var(--ok-accent-text)]"
             >
               {{ reading }}
             </span>
@@ -30,12 +30,12 @@
       </div>
 
       <!-- Quick range selector -->
-      <div class="flex items-center gap-2 border-b border-[var(--ok-shell-divider)] px-6 py-2.5">
+      <div class="flex items-center gap-2 border-b border-[var(--ok-divider)] px-6 py-2.5">
         <span class="text-xs text-[var(--ok-text-muted)]">快速选中命中行的</span>
         <button
           v-for="range in [1, 2, 3]"
           :key="range"
-          class="cursor-pointer rounded-full border border-[var(--ok-control-border)] px-3 py-0.5 text-xs text-[var(--ok-text-secondary)] transition hover:border-[var(--colorCurewink)] hover:text-[rgba(205,218,255,0.94)]"
+          class="cursor-pointer rounded-full border border-[var(--ok-border)] px-3 py-0.5 text-xs text-[var(--ok-text-secondary)] transition hover:border-[var(--ok-accent-text)] hover:text-[var(--ok-text-primary)]"
           @click="selectRange(range)"
         >
           ±{{ range }} 行
@@ -61,14 +61,16 @@
             class="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 transition"
             :class="[
               selectedTimes.has(line.time)
-                ? 'border border-[rgba(167,78,255,0.42)] bg-[rgba(167,78,255,0.14)]'
-                : 'border border-transparent hover:bg-white/5',
-              isHitLine(line.time) ? 'shadow-[inset_0_0_0_1px_rgba(64,96,239,0.28)]' : ''
+                ? 'border border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)]'
+                : 'border border-transparent hover:bg-[var(--ok-control-hover)]',
+              isHitLine(line.time)
+                ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-accent-text)_40%,transparent)]'
+                : ''
             ]"
           >
             <input
               type="checkbox"
-              class="mt-0.5 h-4 w-4 shrink-0 accent-[#4060ef]"
+              class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--ok-accent)]"
               :checked="selectedTimes.has(line.time)"
               @change="toggleLine(line.time)"
             />
@@ -76,7 +78,7 @@
               <div class="flex items-baseline gap-2">
                 <span
                   class="text-sm leading-relaxed"
-                  :class="isHitLine(line.time) ? 'text-[rgba(205,218,255,0.94)]' : 'text-[var(--ok-text-secondary)]'"
+                  :class="isHitLine(line.time) ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-secondary)]'"
                   >{{ line.rawText }}</span
                 >
               </div>
@@ -89,9 +91,11 @@
       </div>
 
       <!-- Back preview -->
-      <div v-if="selectedLines.length > 0" class="border-t border-[var(--ok-shell-divider)] px-6 py-3">
+      <div v-if="selectedLines.length > 0" class="border-t border-[var(--ok-divider)] px-6 py-3">
         <p class="mb-1 text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">Back 预览（例句）</p>
-        <div class="rounded-lg bg-white/5 px-3 py-2 text-sm leading-relaxed text-[var(--ok-text-secondary)]">
+        <div
+          class="rounded-lg bg-[var(--ok-control-bg)] px-3 py-2 text-sm leading-relaxed text-[var(--ok-text-secondary)]"
+        >
           <div v-for="(line, i) in selectedLines" :key="line.time">
             <span>{{ line.rawText }}</span>
             <span v-if="line.translationText" class="ml-2 text-xs text-[var(--ok-text-muted)]">{{
@@ -103,19 +107,19 @@
       </div>
 
       <!-- Footer: deck name + submit -->
-      <div class="flex items-center gap-3 border-t border-[var(--ok-shell-divider)] px-6 py-4">
+      <div class="flex items-center gap-3 border-t border-[var(--ok-divider)] px-6 py-4">
         <div class="flex flex-1 flex-col gap-1">
           <label class="text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">牌组名称</label>
           <input
             v-model="localDeckName"
-            class="rounded-lg border border-[var(--ok-shell-border)] bg-white/5 px-3 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none transition focus:border-[var(--colorCurewink)] placeholder:text-[rgba(255,255,255,0.25)]"
+            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none transition focus:border-[var(--ok-accent-text)] placeholder:text-[var(--ok-text-muted)]"
             placeholder="eggrolls-JLPT10k-v3"
           />
         </div>
         <div class="flex flex-col items-end gap-1">
           <span class="text-[10px] text-transparent">_</span>
           <button
-            class="cursor-pointer rounded-xl bg-[linear-gradient(135deg,var(--colorCureidol),var(--colorCurekyunkyun))] px-5 py-2 text-sm font-semibold text-white transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+            class="cursor-pointer rounded-lg bg-[var(--ok-accent)] px-5 py-2 text-sm font-semibold text-[var(--ok-on-accent)] transition hover:bg-[var(--ok-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="selectedLines.length === 0 || isSubmitting"
             @click="handleSubmit"
           >
@@ -128,8 +132,8 @@
       <!-- Status feedback -->
       <div
         v-if="submitFeedback"
-        class="border-t border-[var(--ok-shell-divider)] px-6 py-3 text-sm"
-        :class="submitFeedback.type === 'error' ? 'text-[#ffb6cf]' : 'text-[rgba(205,218,255,0.94)]'"
+        class="border-t border-[var(--ok-divider)] px-6 py-3 text-sm"
+        :class="submitFeedback.type === 'error' ? 'text-[var(--ok-danger)]' : 'text-[var(--ok-accent-text)]'"
       >
         {{ submitFeedback.message }}
       </div>

@@ -32,9 +32,9 @@
 
       <!-- Right: live scrolling lyrics -->
       <div
-        class="flex min-h-0 flex-col overflow-hidden rounded-2xl border border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)]"
+        class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
       >
-        <div class="border-b border-[var(--ok-shell-border)] px-4 py-3">
+        <div class="border-b border-[var(--ok-border)] px-4 py-3">
           <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">当前歌词</h3>
           <p class="text-xs text-[var(--ok-text-muted)]">跟随播放实时滚动</p>
         </div>

@@ -24,7 +24,7 @@
 
     <CustomTitleBar class="relative z-20" :page-title="pageTitle" @navigate-settings="navigateTo('settings')" />
 
-    <div class="relative z-10 flex h-[calc(100vh-38px)] flex-col overflow-hidden bg-[var(--ok-shell)]">
+    <div class="relative z-10 flex h-[calc(100vh-38px)] flex-col overflow-hidden bg-[var(--ok-base)]">
       <div class="flex min-h-0 flex-1">
         <SidebarNav :items="sidebarItems" :current-view="currentView" @select="navigateTo" />
 
@@ -360,18 +360,9 @@ const songMetadataCache = ref<Record<string, SongMetadata>>({});
 const isNowPlayingOpen = ref(false);
 const nowPlayingLeftTab = ref<'cover' | 'tokenization'>('cover');
 const SETTINGS_KEY = 'okashi:desktop-settings';
-const DARK_BACKGROUND = [
-  'radial-gradient(circle at 14% 18%, rgba(64,96,239,0.42) 0%, transparent 32%)',
-  'radial-gradient(circle at 82% 22%, rgba(237,45,122,0.30) 0%, transparent 28%)',
-  'radial-gradient(circle at 56% 86%, rgba(167,78,255,0.28) 0%, transparent 30%)',
-  'linear-gradient(145deg, #1a1332 0%, #0d0b18 100%)'
-].join(', ');
-const LIGHT_BACKGROUND = [
-  'radial-gradient(circle at 16% 16%, rgba(64,96,239,0.20) 0%, transparent 32%)',
-  'radial-gradient(circle at 82% 20%, rgba(237,45,122,0.18) 0%, transparent 28%)',
-  'radial-gradient(circle at 58% 84%, rgba(167,78,255,0.16) 0%, transparent 28%)',
-  'linear-gradient(160deg, #fff9ff 0%, #f5eeff 46%, #f6f8ff 100%)'
-].join(', ');
+// ADR-0012: decorative gradient backgrounds (radial glow spots + diagonal base gradient) were removed.
+// The flat page background comes from the `--ok-base` token; only the album-cover image branch remains.
+const FLAT_BACKGROUND = 'none';
 
 // Navigation and prototype data
 const { currentView, viewParams, sidebarItems, navigateTo, navigateBack } = useNavigation();
@@ -518,14 +509,15 @@ const {
   }
 });
 
-const backgroundImage = ref(DARK_BACKGROUND);
+const backgroundImage = ref(FLAT_BACKGROUND);
 
 const refreshBackgroundImage = () => {
   if (backgroundMode.value === 'album-cover' && playingSongId.value) {
     backgroundImage.value = `url("http://localhost:3001/api/cover-file?songId=${encodeURIComponent(playingSongId.value)}")`;
     return;
   }
-  backgroundImage.value = themeMode.value === 'light' ? LIGHT_BACKGROUND : DARK_BACKGROUND;
+  // Flat single-color background: the visible color comes from the --ok-base token.
+  backgroundImage.value = FLAT_BACKGROUND;
 };
 
 const backgroundLayerKey = computed(
@@ -1154,84 +1146,105 @@ provide(AudioPlayerActionsKey, {
 body {
   margin: 0;
   overflow: hidden;
-  background: #0d0b18;
+  background: var(--ok-base);
 }
 
 .okashi-theme,
 :root {
-  --colorCurewink: #4060ef;
-  --colorCureidol: #ed2d7a;
-  --colorCurekyunkyun: #a74eff;
+  /* ── Core tokens — ADR-0012 / DESIGN.md ── */
+  --ok-base: #0e0c16;
+  --ok-surface-1: #171423;
+  --ok-surface-2: #1e1a2e;
+  --ok-surface-3: #262138;
+  --ok-border: rgba(235, 231, 246, 0.1);
+  --ok-divider: rgba(235, 231, 246, 0.06);
+  --ok-text-primary: #f1eef8;
+  --ok-text-secondary: #b6b0c6;
+  --ok-text-muted: #8d87a0;
+  --ok-accent: #655cae;
+  --ok-accent-hover: #766dbd;
+  --ok-on-accent: #ffffff;
+  --ok-accent-text: #a9a1dd;
+  --ok-accent-wash: rgba(169, 161, 221, 0.12);
+  --ok-cta: #f1eef8;
+  --ok-on-cta: #171423;
+  --ok-danger: #d96a73;
   --ok-overlay: rgba(12, 8, 22, 0.44);
-  --ok-rebuild-backdrop: rgba(10, 7, 20, 0.74);
-  --ok-rebuild-card: rgba(29, 20, 51, 0.88);
-  --ok-context-menu-bg: #221739;
-  --ok-shell: rgba(26, 18, 44, 0.72);
-  --ok-shell-strong: linear-gradient(180deg, rgba(26, 18, 44, 0.9), rgba(12, 10, 25, 0.97));
-  --ok-shell-border: rgba(255, 255, 255, 0.14);
-  --ok-shell-divider: rgba(255, 255, 255, 0.1);
-  --ok-chip-hover: rgba(255, 255, 255, 0.08);
-  --ok-chip-active-bg: rgba(167, 78, 255, 0.22);
-  --ok-chip-active-border: rgba(167, 78, 255, 0.56);
-  --ok-control-bg: rgba(255, 255, 255, 0.08);
-  --ok-control-hover: rgba(255, 255, 255, 0.14);
-  --ok-control-border: rgba(255, 255, 255, 0.16);
-  --ok-control-text: rgba(247, 242, 255, 0.92);
-  --ok-text-primary: #f7f2ff;
-  --ok-text-secondary: rgba(231, 221, 248, 0.72);
-  --ok-text-muted: rgba(216, 204, 238, 0.6);
-  --ok-paper: rgba(252, 248, 255, 0.94);
-  --ok-paper-soft: rgba(246, 239, 255, 0.74);
-  --ok-paper-border: rgba(116, 96, 162, 0.18);
-  --ok-paper-text: #352c49;
-  --ok-paper-muted: #6d6388;
-  --ok-paper-subtle: #8d80ad;
-  --ok-token-reading: rgba(246, 204, 233, 0.88);
-  --ok-token-romaji: rgba(179, 197, 255, 0.84);
-  --ok-token-pos-bg: rgba(64, 96, 239, 0.14);
-  --ok-token-pos-text: rgba(205, 218, 255, 0.86);
-  --ok-entry-card-bg: rgba(255, 255, 255, 0.04);
-  --ok-badge-idol-bg: rgba(237, 45, 122, 0.14);
-  --ok-scrollbar-thumb: rgba(167, 78, 255, 0.46);
-  --ok-scrollbar-thumb-hover: rgba(167, 78, 255, 0.62);
-  --ok-scrollbar-track: rgba(255, 255, 255, 0.06);
+
+  /* ── Motion tokens ── */
+  --ok-motion-quick: 120ms;
+  --ok-motion-base: 200ms;
+  --ok-motion-slow: 320ms;
+  --ok-ease: cubic-bezier(0.32, 0.72, 0, 1);
+
+  /* ── Compat aliases: values rebased on the new palette, consumed by not-yet-migrated components ── */
+  --ok-shell: var(--ok-surface-1);
+  /* Transitional flat value; remove once subtask B rewrites BottomPlayerBar. */
+  --ok-shell-strong: var(--ok-surface-2);
+  --ok-shell-border: var(--ok-border);
+  --ok-shell-divider: var(--ok-divider);
+  --ok-chip-hover: rgba(235, 231, 246, 0.06);
+  --ok-chip-active-bg: var(--ok-accent-wash);
+  --ok-chip-active-border: color-mix(in srgb, var(--ok-accent-text) 58%, transparent);
+  --ok-control-bg: rgba(235, 231, 246, 0.06);
+  --ok-control-hover: rgba(235, 231, 246, 0.11);
+  --ok-control-border: var(--ok-border);
+  --ok-control-text: var(--ok-text-primary);
+  --ok-token-reading: var(--ok-accent-text);
+  --ok-token-romaji: var(--ok-text-secondary);
+  --ok-token-pos-bg: var(--ok-accent-wash);
+  --ok-token-pos-text: var(--ok-accent-text);
+  --ok-entry-card-bg: rgba(235, 231, 246, 0.04);
+  --ok-badge-accent-bg: var(--ok-accent-wash);
+  --ok-rebuild-card: var(--ok-surface-3);
+  --ok-context-menu-bg: var(--ok-surface-3);
+  --ok-scrollbar-thumb: rgba(169, 161, 221, 0.34);
+  --ok-scrollbar-thumb-hover: rgba(169, 161, 221, 0.52);
+  --ok-scrollbar-track: rgba(235, 231, 246, 0.05);
+
+  /* ── Deprecated transitional aliases: only PlayerControls.vue (subtask B scope) consumes these.
+     Remove once subtask B rewrites the player controls. ── */
+  --colorCurewink: var(--ok-accent-text);
+  --colorCureidol: var(--ok-accent);
+  --colorCurekyunkyun: var(--ok-accent);
 }
 
 .okashi-theme[data-theme='light'],
 html[data-theme='light'] {
+  --ok-base: #faf9fc;
+  --ok-surface-1: #ffffff;
+  --ok-surface-2: #f3f1f8;
+  --ok-surface-3: #e9e6f2;
+  --ok-border: rgba(23, 20, 38, 0.1);
+  --ok-divider: rgba(23, 20, 38, 0.06);
+  --ok-text-primary: #1d1930;
+  --ok-text-secondary: #55506a;
+  --ok-text-muted: #6f6a85;
+  --ok-accent: #564d99;
+  --ok-accent-hover: #4a4187;
+  --ok-accent-text: #564d99;
+  --ok-accent-wash: rgba(86, 77, 153, 0.08);
+  --ok-cta: #1d1930;
+  --ok-on-cta: #ffffff;
+  --ok-danger: #c0392b;
   --ok-overlay: rgba(255, 248, 255, 0.34);
-  --ok-rebuild-backdrop: rgba(118, 97, 170, 0.28);
-  --ok-rebuild-card: rgba(255, 251, 255, 0.94);
-  --ok-context-menu-bg: #f7f2ff;
-  --ok-shell: rgba(255, 255, 255, 0.68);
-  --ok-shell-strong: linear-gradient(180deg, rgba(255, 255, 255, 0.82), rgba(247, 239, 255, 0.94));
-  --ok-shell-border: rgba(118, 97, 170, 0.16);
-  --ok-shell-divider: rgba(118, 97, 170, 0.12);
-  --ok-chip-hover: rgba(64, 96, 239, 0.06);
-  --ok-chip-active-bg: rgba(64, 96, 239, 0.1);
-  --ok-chip-active-border: rgba(64, 96, 239, 0.34);
-  --ok-control-bg: rgba(255, 255, 255, 0.72);
-  --ok-control-hover: rgba(255, 255, 255, 0.94);
-  --ok-control-border: rgba(118, 97, 170, 0.18);
-  --ok-control-text: #4a3b6b;
-  --ok-text-primary: #352c49;
-  --ok-text-secondary: rgba(74, 59, 107, 0.72);
-  --ok-text-muted: rgba(109, 99, 136, 0.72);
-  --ok-paper: rgba(255, 253, 255, 0.96);
-  --ok-paper-soft: rgba(246, 239, 255, 0.88);
-  --ok-paper-border: rgba(118, 97, 170, 0.14);
-  --ok-paper-text: #352c49;
-  --ok-paper-muted: #62567f;
-  --ok-paper-subtle: #8574a9;
-  --ok-token-reading: rgba(195, 60, 120, 0.85);
-  --ok-token-romaji: rgba(40, 65, 190, 0.8);
-  --ok-token-pos-bg: rgba(64, 96, 239, 0.1);
-  --ok-token-pos-text: rgba(40, 65, 180, 0.85);
-  --ok-entry-card-bg: rgba(255, 255, 255, 0.7);
-  --ok-badge-idol-bg: rgba(237, 45, 122, 0.1);
-  --ok-scrollbar-thumb: rgba(64, 96, 239, 0.42);
-  --ok-scrollbar-thumb-hover: rgba(64, 96, 239, 0.58);
-  --ok-scrollbar-track: rgba(118, 97, 170, 0.1);
+
+  --ok-chip-hover: rgba(23, 20, 38, 0.05);
+  --ok-control-bg: rgba(23, 20, 38, 0.04);
+  --ok-control-hover: rgba(23, 20, 38, 0.08);
+  --ok-entry-card-bg: rgba(255, 255, 255, 0.72);
+  --ok-scrollbar-thumb: rgba(29, 25, 48, 0.22);
+  --ok-scrollbar-thumb-hover: rgba(29, 25, 48, 0.36);
+  --ok-scrollbar-track: rgba(23, 20, 38, 0.05);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .okashi-theme,
+  :root {
+    --ok-motion-quick: 0.01ms;
+    --ok-motion-base: 0.01ms;
+    --ok-motion-slow: 0.01ms;
+  }
 }
 
 .ok-scroll {
@@ -1274,7 +1287,7 @@ html[data-theme='light'] {
 
 .furigana-line rt {
   font-size: 0.45em;
-  color: rgba(218, 198, 255, 0.8);
+  color: var(--ok-token-reading);
   user-select: none;
 }
 </style>

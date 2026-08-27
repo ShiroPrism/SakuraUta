@@ -33,6 +33,7 @@
 - 保持 `window.okashi`、HTTP API、Renderer 类型声明同步演进。
 - 若新增或修改桌面端接口，至少同步更新：`src/main-dev.ts`、`src/main.ts` 或 `src/preload.ts`、`src/renderer/env.d.ts`。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
+- UI 组件优先使用现有 `shadcn-vue` 组件；仅在没有合适组件或确有定制需求时自行实现。
 - SQLite 访问保持使用 `better-sqlite3`，不要回退到 `node:sqlite`。
 - 不使用 emoji 图标，始终使用 Lucide 图标库。
 

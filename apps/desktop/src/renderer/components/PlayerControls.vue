@@ -27,8 +27,39 @@
       <span class="ok-player-controls__time">{{ durationLabel }}</span>
     </div>
 
-    <!-- Bottom row: 中部控件 -->
+    <!-- Bottom row: 中部控件（倍速 | 随机 | 上一首 | 播放 | 下一首 | 单曲循环 | 音量） -->
     <div class="ok-player-controls__buttons-row">
+      <!-- Playback rate control — button row left end -->
+      <div ref="playbackRateControlRef" class="ok-player-controls__anchored">
+        <button
+          class="ok-player-controls__rate-btn"
+          :class="{ 'is-open': isPlaybackRatePopoverVisible }"
+          type="button"
+          aria-label="播放倍速"
+          :aria-expanded="isPlaybackRatePopoverVisible"
+          @click="togglePlaybackRatePopover"
+          @wheel.prevent="onPlaybackRateWheel"
+        >
+          {{ playbackRateDisplay }}
+        </button>
+        <div v-if="isPlaybackRatePopoverVisible" class="ok-player-controls__popover">
+          <div class="ok-player-controls__popover-value">{{ playbackRateDisplay }}</div>
+          <div class="ok-player-controls__popover-slider">
+            <input
+              class="ok-player-controls__range"
+              type="range"
+              min="0.5"
+              max="2.0"
+              step="0.1"
+              :value="playbackRate"
+              aria-label="播放倍速滑杆"
+              @input="emit('playback-rate-input', $event)"
+              @wheel.prevent="onPlaybackRateWheel"
+            />
+          </div>
+        </div>
+      </div>
+
       <button class="ok-player-controls__icon-btn" type="button" aria-label="随机播放">
         <Shuffle :size="16" />
       </button>
@@ -62,14 +93,46 @@
       <button class="ok-player-controls__icon-btn" type="button" aria-label="单曲循环">
         <Repeat :size="16" />
       </button>
-      <span class="ok-player-controls__floating-time">{{ currentPlayTimeLabel }}</span>
+
+      <!-- Volume control — button row right end -->
+      <div ref="volumeControlRef" class="ok-player-controls__anchored">
+        <button
+          class="ok-player-controls__icon-btn"
+          :class="{ 'is-open': isVolumePopoverVisible }"
+          type="button"
+          aria-label="音量"
+          :aria-expanded="isVolumePopoverVisible"
+          @click="toggleVolumePopover"
+          @wheel.prevent="onVolumeWheel"
+        >
+          <VolumeX v-if="volume <= 0" :size="18" />
+          <Volume1 v-else-if="volume < 0.5" :size="18" />
+          <Volume2 v-else :size="18" />
+        </button>
+        <div v-if="isVolumePopoverVisible" class="ok-player-controls__popover">
+          <div class="ok-player-controls__popover-value">{{ Math.round(volume * 100) }}%</div>
+          <div class="ok-player-controls__popover-slider">
+            <input
+              class="ok-player-controls__range"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              :value="volume"
+              aria-label="音量滑杆"
+              @input="emit('volume-input', $event)"
+              @wheel.prevent="onVolumeWheel"
+            />
+          </div>
+        </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
-import { Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next';
 
 interface Props {
   currentPlayTime: number;
@@ -179,6 +242,82 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   event.preventDefault();
   emit('seek', { target: { value: nextTime } } as unknown as Event);
 };
+
+// ── Playback rate / volume popovers ──
+
+const isVolumePopoverVisible = ref(false);
+const isPlaybackRatePopoverVisible = ref(false);
+const volumeControlRef = ref<HTMLElement | null>(null);
+const playbackRateControlRef = ref<HTMLElement | null>(null);
+
+const closePopovers = () => {
+  isVolumePopoverVisible.value = false;
+  isPlaybackRatePopoverVisible.value = false;
+};
+
+const onGlobalPointerDown = (event: PointerEvent) => {
+  const target = event.target;
+  if (!(target instanceof Node)) {
+    closePopovers();
+    return;
+  }
+
+  const volumeControlElement = volumeControlRef.value;
+  if (isVolumePopoverVisible.value && (!volumeControlElement || !volumeControlElement.contains(target))) {
+    isVolumePopoverVisible.value = false;
+  }
+
+  const playbackRateControlElement = playbackRateControlRef.value;
+  if (
+    isPlaybackRatePopoverVisible.value &&
+    (!playbackRateControlElement || !playbackRateControlElement.contains(target))
+  ) {
+    isPlaybackRatePopoverVisible.value = false;
+  }
+};
+
+// One Escape closes every open popover at once (no layered arbitration).
+const onGlobalKeyDown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    closePopovers();
+  }
+};
+
+const toggleVolumePopover = () => {
+  isVolumePopoverVisible.value = !isVolumePopoverVisible.value;
+  if (isVolumePopoverVisible.value) {
+    isPlaybackRatePopoverVisible.value = false;
+  }
+};
+
+const togglePlaybackRatePopover = () => {
+  isPlaybackRatePopoverVisible.value = !isPlaybackRatePopoverVisible.value;
+  if (isPlaybackRatePopoverVisible.value) {
+    isVolumePopoverVisible.value = false;
+  }
+};
+
+const onVolumeWheel = (event: WheelEvent) => {
+  const delta = event.deltaY < 0 ? 0.05 : -0.05;
+  const newVolume = Math.min(1, Math.max(0, Math.round((props.volume + delta) * 100) / 100));
+  emit('volume-change', newVolume);
+};
+
+const onPlaybackRateWheel = (event: WheelEvent) => {
+  const delta = event.deltaY < 0 ? 0.1 : -0.1;
+  const newRate = Math.min(2.0, Math.max(0.5, Math.round((props.playbackRate + delta) * 10) / 10));
+  emit('playback-rate-change', newRate);
+};
+
+onMounted(() => {
+  document.addEventListener('pointerdown', onGlobalPointerDown);
+  document.addEventListener('keydown', onGlobalKeyDown);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener('pointerdown', onGlobalPointerDown);
+  document.removeEventListener('keydown', onGlobalKeyDown);
+});
 </script>
 
 <style scoped>
@@ -213,10 +352,10 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   position: relative;
   height: 4px;
   border-radius: 9999px;
-  background: var(--ok-control-bg);
+  background: var(--ok-surface-3);
   cursor: pointer;
   outline: none;
-  transition: height 140ms ease;
+  transition: height var(--ok-motion-quick) var(--ok-ease);
   touch-action: none;
 }
 
@@ -233,7 +372,7 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   height: 100%;
   width: 0;
   border-radius: inherit;
-  background: linear-gradient(90deg, var(--colorCurewink), var(--colorCurekyunkyun));
+  background: var(--ok-accent-text);
   pointer-events: none;
 }
 
@@ -243,15 +382,14 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: var(--colorCurewink);
-  box-shadow: 0 0 0 2px color-mix(in oklab, var(--colorCurewink), transparent 60%);
+  background: var(--ok-accent-text);
   transform: translate(-50%, -50%);
   pointer-events: none;
   opacity: 0;
   transition:
-    opacity 140ms ease,
-    width 140ms ease,
-    height 140ms ease;
+    opacity var(--ok-motion-quick) var(--ok-ease),
+    width var(--ok-motion-quick) var(--ok-ease),
+    height var(--ok-motion-quick) var(--ok-ease);
 }
 
 .ok-player-controls__track.is-hover .ok-player-controls__track-thumb,
@@ -269,7 +407,11 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 20px;
+  gap: 12px;
+}
+
+.ok-player-controls__anchored {
+  position: relative;
 }
 
 .ok-player-controls__icon-btn {
@@ -279,17 +421,20 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   height: 36px;
   width: 36px;
   border-radius: 9999px;
-  border: 1px solid var(--ok-control-border);
-  background: var(--ok-control-bg);
-  color: var(--ok-control-text);
+  border: none;
+  background: transparent;
+  color: var(--ok-text-secondary);
   cursor: pointer;
   transition:
-    background-color 150ms ease,
-    transform 100ms ease;
+    background-color var(--ok-motion-quick) var(--ok-ease),
+    color var(--ok-motion-quick) var(--ok-ease),
+    transform var(--ok-motion-quick) var(--ok-ease);
 }
 
-.ok-player-controls__icon-btn:hover:not(:disabled) {
-  background: var(--ok-control-hover);
+.ok-player-controls__icon-btn:hover:not(:disabled),
+.ok-player-controls__icon-btn.is-open {
+  background: var(--ok-accent-wash);
+  color: var(--ok-accent-text);
 }
 
 .ok-player-controls__icon-btn:active:not(:disabled) {
@@ -301,6 +446,37 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   opacity: 0.4;
 }
 
+.ok-player-controls__rate-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 9999px;
+  border: 1px solid var(--ok-border);
+  background: transparent;
+  color: var(--ok-text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    background-color var(--ok-motion-quick) var(--ok-ease),
+    border-color var(--ok-motion-quick) var(--ok-ease),
+    color var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-player-controls__rate-btn:hover {
+  background: var(--ok-accent-wash);
+  color: var(--ok-accent-text);
+}
+
+.ok-player-controls__rate-btn.is-open {
+  background: var(--ok-accent-wash);
+  border-color: var(--ok-accent-text);
+  color: var(--ok-accent-text);
+}
+
 .ok-player-controls__play-btn {
   display: inline-flex;
   align-items: center;
@@ -309,38 +485,67 @@ const onProgressKeyDown = (event: KeyboardEvent) => {
   width: 54px;
   border-radius: 9999px;
   border: none;
-  background: linear-gradient(135deg, var(--colorCureidol), var(--colorCurekyunkyun));
-  color: #fff;
+  background: var(--ok-cta);
+  color: var(--ok-on-cta);
   cursor: pointer;
-  box-shadow: 0 12px 28px rgba(237, 45, 122, 0.34);
   transition:
-    transform 100ms ease,
-    box-shadow 200ms ease;
+    filter var(--ok-motion-quick) var(--ok-ease),
+    transform var(--ok-motion-quick) var(--ok-ease);
 }
 
 .ok-player-controls__play-btn:hover {
-  box-shadow: 0 16px 36px rgba(237, 45, 122, 0.42);
+  filter: brightness(1.08);
 }
 
 .ok-player-controls__play-btn:active {
   transform: scale(0.96);
 }
 
-.ok-player-controls__floating-time {
-  margin-left: auto;
-  font-size: 11px;
+.ok-player-controls__popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--ok-border);
+  background: var(--ok-surface-2);
+  box-shadow: 0 10px 30px rgba(5, 3, 12, 0.45);
+}
+
+.ok-player-controls__popover-value {
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
-  color: var(--ok-text-secondary);
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: color-mix(in oklab, var(--ok-control-bg), transparent 30%);
+  color: var(--ok-text-primary);
+}
+
+.ok-player-controls__popover-slider {
+  position: relative;
+  height: 112px;
+  width: 32px;
+}
+
+.ok-player-controls__range {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 110px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  accent-color: var(--ok-accent-text);
+  cursor: pointer;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .ok-player-controls__track,
   .ok-player-controls__track-thumb,
   .ok-player-controls__play-btn,
-  .ok-player-controls__icon-btn {
+  .ok-player-controls__icon-btn,
+  .ok-player-controls__rate-btn {
     transition: none;
   }
 }

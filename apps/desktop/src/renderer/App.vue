@@ -189,6 +189,7 @@
         :playback-rate="playbackRate"
         :volume="volume"
         :is-now-playing-open="isNowPlayingOpen"
+        :is-queue-panel-open="isQueuePanelOpen"
         @seek="onSeek"
         @previous="playPrevious"
         @toggle-play="togglePlay"
@@ -198,6 +199,7 @@
         @playback-rate-change="setPlaybackRate"
         @volume-change="setVolume"
         @toggle-now-playing="toggleNowPlaying"
+        @toggle-queue-panel="toggleQueuePanel"
       />
     </Teleport>
 
@@ -358,6 +360,8 @@ const recordNoResultSearchHistory = ref(true);
 const currentSongMetadata = ref<SongMetadata | null>(null);
 const songMetadataCache = ref<Record<string, SongMetadata>>({});
 const isNowPlayingOpen = ref(false);
+// Queue panel body is subtask C scope; this state powers the player bar toggle.
+const isQueuePanelOpen = ref(false);
 const nowPlayingLeftTab = ref<'cover' | 'tokenization'>('cover');
 const SETTINGS_KEY = 'okashi:desktop-settings';
 // ADR-0012: decorative gradient backgrounds (radial glow spots + diagonal base gradient) were removed.
@@ -718,6 +722,10 @@ const toggleNowPlaying = () => {
     return;
   }
   openNowPlaying();
+};
+
+const toggleQueuePanel = () => {
+  isQueuePanelOpen.value = !isQueuePanelOpen.value;
 };
 
 const seekToLyricTime = (time: number) => {
@@ -1178,9 +1186,6 @@ body {
   --ok-ease: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* ── Compat aliases: values rebased on the new palette, consumed by not-yet-migrated components ── */
-  --ok-shell: var(--ok-surface-1);
-  /* Transitional flat value; remove once subtask B rewrites BottomPlayerBar. */
-  --ok-shell-strong: var(--ok-surface-2);
   --ok-shell-border: var(--ok-border);
   --ok-shell-divider: var(--ok-divider);
   --ok-chip-hover: rgba(235, 231, 246, 0.06);
@@ -1201,12 +1206,6 @@ body {
   --ok-scrollbar-thumb: rgba(169, 161, 221, 0.34);
   --ok-scrollbar-thumb-hover: rgba(169, 161, 221, 0.52);
   --ok-scrollbar-track: rgba(235, 231, 246, 0.05);
-
-  /* ── Deprecated transitional aliases: only PlayerControls.vue (subtask B scope) consumes these.
-     Remove once subtask B rewrites the player controls. ── */
-  --colorCurewink: var(--ok-accent-text);
-  --colorCureidol: var(--ok-accent);
-  --colorCurekyunkyun: var(--ok-accent);
 }
 
 .okashi-theme[data-theme='light'],

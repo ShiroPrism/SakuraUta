@@ -1,7 +1,7 @@
 <template>
   <!-- Fixed + teleported in App.vue so the bar stays above the now-playing overlay (z-40). -->
   <footer
-    class="fixed bottom-0 left-0 right-0 z-50 flex h-[84px] items-center justify-between gap-4 border-t border-[var(--ok-shell-border)] bg-[var(--ok-shell-strong)] px-5 backdrop-blur-[18px]"
+    class="fixed bottom-0 left-0 right-0 z-50 flex h-[84px] items-center justify-between gap-4 border-t border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-5 backdrop-blur-[18px]"
   >
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
@@ -14,7 +14,7 @@
         </div>
         <span
           v-if="isNowPlayingOpen"
-          class="ok-now-playing-hint pointer-events-none absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ok-shell-strong)] text-[var(--ok-text-primary)] shadow-[0_2px_6px_rgba(8,5,18,0.34)] backdrop-blur-[6px]"
+          class="ok-now-playing-hint pointer-events-none absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ok-surface-2)] text-[var(--ok-text-primary)] shadow-[0_2px_6px_rgba(8,5,18,0.34)] backdrop-blur-[6px]"
           aria-hidden="true"
         >
           <ChevronDown :size="14" />
@@ -50,14 +50,23 @@
       />
     </div>
 
-    <div class="flex flex-1 justify-end">
-      <!-- Placeholder for future extra controls (e.g. playback queue, devices) -->
+    <div class="flex flex-1 items-center justify-end">
+      <button
+        class="ok-queue-toggle"
+        :class="{ 'is-active': isQueuePanelOpen }"
+        type="button"
+        aria-label="播放队列"
+        :aria-pressed="isQueuePanelOpen"
+        @click="$emit('toggle-queue-panel')"
+      >
+        <ListMusic :size="20" />
+      </button>
     </div>
   </footer>
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, Music } from 'lucide-vue-next';
+import { ChevronDown, ListMusic, Music } from 'lucide-vue-next';
 import PlayerControls from '../PlayerControls.vue';
 
 interface Props {
@@ -75,6 +84,7 @@ interface Props {
   playbackRate: number;
   volume: number;
   isNowPlayingOpen: boolean;
+  isQueuePanelOpen: boolean;
 }
 
 defineProps<Props>();
@@ -89,10 +99,33 @@ defineEmits<{
   'playback-rate-change': [value: number];
   'volume-change': [value: number];
   'toggle-now-playing': [];
+  'toggle-queue-panel': [];
 }>();
 </script>
 
 <style scoped>
+.ok-queue-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  width: 40px;
+  border-radius: 9999px;
+  border: none;
+  background: transparent;
+  color: var(--ok-text-secondary);
+  cursor: pointer;
+  transition:
+    background-color var(--ok-motion-quick) var(--ok-ease),
+    color var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-queue-toggle:hover,
+.ok-queue-toggle.is-active {
+  background: var(--ok-accent-wash);
+  color: var(--ok-accent-text);
+}
+
 .ok-now-playing-hint {
   animation: ok-now-playing-bounce 1.6s ease-in-out infinite;
 }
@@ -110,6 +143,10 @@ defineEmits<{
 @media (prefers-reduced-motion: reduce) {
   .ok-now-playing-hint {
     animation: none;
+  }
+
+  .ok-queue-toggle {
+    transition: none;
   }
 }
 </style>

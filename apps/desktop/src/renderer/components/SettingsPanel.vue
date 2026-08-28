@@ -11,7 +11,7 @@
       <div class="mb-1.5 flex items-center justify-between">
         <span class="text-xs font-medium text-[var(--ok-text-secondary)]">音频文件夹</span>
         <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="isRebuilding"
           @click="onBrowseAudioDir"
         >
@@ -33,7 +33,7 @@
           </svg>
           <span class="min-w-0 flex-1 truncate text-[var(--ok-text-primary)]">{{ dir }}</span>
           <button
-            class="shrink-0 cursor-pointer text-[var(--ok-text-muted)] transition hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-30"
+            class="shrink-0 cursor-pointer text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
             :disabled="isRebuilding"
             @click="onRemoveAudioDir(index)"
           >
@@ -51,7 +51,7 @@
       <div class="mb-1.5 flex items-center justify-between">
         <span class="text-xs font-medium text-[var(--ok-text-secondary)]">歌词文件夹</span>
         <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-xs font-medium text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="isRebuilding"
           @click="onBrowseLyricsDir"
         >
@@ -73,7 +73,7 @@
           </svg>
           <span class="min-w-0 flex-1 truncate text-[var(--ok-text-primary)]">{{ dir }}</span>
           <button
-            class="shrink-0 cursor-pointer text-[var(--ok-text-muted)] transition hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-30"
+            class="shrink-0 cursor-pointer text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
             :disabled="isRebuilding"
             @click="onRemoveLyricsDir(index)"
           >
@@ -88,7 +88,7 @@
       <p v-else class="mb-3 text-xs text-[var(--ok-text-muted)]">暂无歌词文件夹，点击上方按钮添加。</p>
 
       <button
-        class="w-full cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        class="w-full cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
         :disabled="isRebuilding"
         @click="onApplyLibraryPath"
       >
@@ -116,7 +116,7 @@
           浏览
         </button>
         <button
-          class="shrink-0 cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)]"
+          class="shrink-0 cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)]"
           @click="onApplyDictionaryDbPath"
         >
           应用
@@ -132,10 +132,10 @@
           <span class="text-[var(--ok-text-secondary)]">界面主题</span>
           <div class="inline-flex rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] p-0.5 text-xs">
             <button
-              class="rounded-md px-3 py-1.5 transition"
+              class="cursor-pointer rounded-md px-3 py-1.5 transition-colors"
               :class="
                 themeMode === 'dark'
-                  ? 'bg-[var(--ok-brand)] font-medium text-[var(--ok-brand-foreground)]'
+                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
                   : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
               "
               @click="onUpdateThemeMode('dark')"
@@ -143,10 +143,10 @@
               暗色
             </button>
             <button
-              class="rounded-md px-3 py-1.5 transition"
+              class="cursor-pointer rounded-md px-3 py-1.5 transition-colors"
               :class="
                 themeMode === 'light'
-                  ? 'bg-[var(--ok-brand)] font-medium text-[var(--ok-brand-foreground)]'
+                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
                   : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
               "
               @click="onUpdateThemeMode('light')"
@@ -160,7 +160,7 @@
           <span class="text-[var(--ok-text-secondary)]">背景来源</span>
           <select
             :value="backgroundMode"
-            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none"
+            class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none transition-colors focus:border-[var(--ok-brand-text)]"
             @change="(e) => onUpdateBackgroundMode((e.target as HTMLSelectElement).value as 'album-cover' | 'gradient')"
           >
             <option value="album-cover">专辑封面</option>
@@ -208,12 +208,12 @@
           type="number"
           min="1"
           max="100"
-          class="w-20 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm tabular-nums outline-none"
+          class="w-20 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm tabular-nums outline-none transition-colors focus:border-[var(--ok-brand-text)]"
           @input="(e) => onUpdateSearchHistoryLimit(Number((e.target as HTMLInputElement).value))"
         />
         <span class="text-xs text-[var(--ok-text-muted)]">条上限</span>
         <button
-          class="ml-auto cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-1.5 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)]"
+          class="ml-auto cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-1.5 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)]"
           @click="onApplySearchHistoryLimit"
         >
           应用

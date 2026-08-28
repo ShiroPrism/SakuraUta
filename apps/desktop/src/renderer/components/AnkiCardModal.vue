@@ -23,9 +23,10 @@
         </div>
         <button
           class="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+          aria-label="关闭"
           @click="handleClose"
         >
-          ✕
+          <X class="h-4 w-4" />
         </button>
       </div>
 
@@ -119,12 +120,13 @@
         <div class="flex flex-col items-end gap-1">
           <span class="text-[10px] text-transparent">_</span>
           <button
-            class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-5 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-5 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
             :disabled="selectedLines.length === 0 || isSubmitting"
             @click="handleSubmit"
           >
+            <Layers class="h-4 w-4" />
             <span v-if="isSubmitting">制卡中...</span>
-            <span v-else>🃏 制卡</span>
+            <span v-else>制卡</span>
           </button>
         </div>
       </div>
@@ -143,6 +145,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
+import { Layers, X } from 'lucide-vue-next';
 import type { AnkiLyricLine, AnkiCardPayload } from '../../types/anki.js';
 
 interface Props {

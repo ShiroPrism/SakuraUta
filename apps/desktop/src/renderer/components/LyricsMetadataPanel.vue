@@ -72,7 +72,7 @@
         class="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--ok-divider)] pt-2"
       >
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
           @click="playSelected"
         >
@@ -81,7 +81,7 @@
           {{ isShadowActiveForSelected && !shadowIsLooping ? '停止' : '播放所选' }}
         </button>
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
           @click="loopSelected"
         >
@@ -90,7 +90,7 @@
           {{ isShadowActiveForSelected && shadowIsLooping ? '停止循环' : '循环所选' }}
         </button>
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
           @click="copySelectedLines"
         >

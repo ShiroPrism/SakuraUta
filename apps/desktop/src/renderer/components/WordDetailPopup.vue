@@ -12,9 +12,10 @@
       <!-- Close button -->
       <button
         class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        aria-label="关闭"
         @click="emit('close')"
       >
-        ✕
+        <X class="h-4 w-4" />
       </button>
 
       <!-- Loading state -->
@@ -121,6 +122,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { X } from 'lucide-vue-next';
 import type { TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
 
 interface Point {

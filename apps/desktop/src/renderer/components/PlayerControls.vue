@@ -436,7 +436,7 @@ onBeforeUnmount(() => {
     transform var(--ok-motion-quick) var(--ok-ease);
 }
 
-.ok-player-controls__icon-btn:hover:not(:disabled) {
+.ok-player-controls__icon-btn:hover:not(:disabled):not(.is-open) {
   background: var(--ok-surface-3);
   color: var(--ok-text-primary);
 }

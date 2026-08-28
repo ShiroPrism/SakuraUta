@@ -4,7 +4,10 @@
       <section>
         <h3 class="mb-3 text-lg font-semibold text-[var(--ok-text-primary)]">最近播放</h3>
         <MockBadge />
-        <div class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+        <p v-if="recentlyPlayed.length === 0" class="mt-3 text-sm text-[var(--ok-text-muted)]">
+          暂无播放记录，去搜词页找一首歌开始听吧。
+        </p>
+        <div v-else class="mt-3 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
           <CoverCard
             v-for="item in recentlyPlayed"
             :key="item.songId + item.playedAt"

@@ -87,7 +87,7 @@
               </p>
             </button>
             <button
-              class="m-1.5 shrink-0 cursor-pointer self-center rounded-lg border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
               title="添加到 Anki"
               @click.stop="
                 openAnkiModal({
@@ -98,7 +98,8 @@
                 })
               "
             >
-              🃏
+              <Layers class="h-3.5 w-3.5" />
+              Anki
             </button>
           </div>
         </div>
@@ -108,6 +109,7 @@
 </template>
 
 <script setup lang="ts">
+import { Layers } from 'lucide-vue-next';
 import type { GroupedSearchResult, SearchHitItem as SearchHit } from '../../types/search.js';
 
 interface QueryInfo {

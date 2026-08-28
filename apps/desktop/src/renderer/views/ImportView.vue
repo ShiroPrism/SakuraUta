@@ -37,7 +37,7 @@
       </section>
 
       <button
-        class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-4 py-2 text-sm font-medium text-[var(--ok-brand-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-4 py-2 text-sm font-medium text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
         :disabled="!url || isParsing"
         @click="$emit('parse')"
       >

@@ -136,8 +136,9 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
 
 ### 输入
 
-- 底 `--ok-surface-2`，1px `--ok-border-strong`（聚焦/激活可升 `--ok-border-emphasis`），
-  聚焦时边框换 `--ok-brand`/`--ok-brand-text` + 3px `--ok-brand-subtle` 环；不使用发光。
+- 底 `--ok-surface-2`（业务输入可用 `--ok-control-bg` 低透明底），1px `--ok-border-strong`；
+  聚焦保持 `--ok-border-strong` 边 + 2px `--ok-brand` 焦点环（shadcn 原语），或边框换
+  `--ok-brand-text`（业务输入）；禁用 = `--ok-text-disabled` 字 + `--ok-border-emphasis` 边。不使用发光。
 
 ### 浮层与弹窗
 
@@ -165,18 +166,20 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
 - 播放主键：`--ok-brand` 圆形填充 + 白图标，hover→`--ok-brand-hover`，active→`--ok-brand-active`。
 - 进度条填充：`--ok-brand`；缓冲/轨道保持中性。Slider（音量/字号等）：`--ok-brand`。
 - 当前播放歌曲（列表/队列/底栏）：标题/指示用 `--ok-brand-text`（仅标题/指示，不整行染色）。
-- Focus ring：`--ok-brand`（2px，offset 1px）。Active Tab：`--ok-brand-subtle` + `--ok-brand-text`
+- Focus ring：2px `--ok-brand`；正文控件 offset 1px，圆形播放键/进度条的 offset 可放宽至
+  2–3px 保可见。Active Tab：`--ok-brand-subtle` + `--ok-brand-text`
   或顶部 2px `--ok-brand` 指示。
 - 平面表面 + 顶边框；细节由子任务 B–D 按本契约补全。
 
-## 8. 对比度实测表
+## 8. 对比度实测表（终版）
 
 测量方法：在运行中的 Electron 渲染进程内（CDP `Runtime.evaluate` 注入）用
 `getComputedStyle` 读取各 token 的解析色值，按 WCAG 相对亮度公式
-（`0.2126R + 0.7152G + 0.0722B`，sRGB 反伽马）计算。
+（`0.2126R + 0.7152G + 0.0722B`，sRGB 反伽马）计算；半透明洗层先按
+alpha 合成到目标表面再计算。
 
-> 下表为按最终色值（ADR-0014 / 子任务 A）以 WCAG 公式直接计算的**计算值，
-> 待运行实测复核**；若实测出现偏差，以实测为准回填本表。
+> 下表为 **2026-08-28 运行实测终版**（子任务 D，暗/亮双模式各实测一次）；
+> 实测值与子任务 A 的计算值完全一致，未出现需要回填修正的偏差。
 
 ### Dark
 
@@ -188,12 +191,16 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
 | secondary @surface-2 | 6.33:1 | ✅ |
 | muted @surface-1 | 5.53:1 | ✅ |
 | muted @surface-2 | 5.06:1 | ✅ |
+| muted @surface-3 | 4.65:1 | ✅ |
 | brand-text @base | 6.51:1 | ✅ |
 | brand-text @surface-1 | 6.11:1 | ✅ |
 | brand-text @surface-2 | 5.60:1 | ✅ |
 | brand-text @surface-3 | 5.14:1 | ✅ |
+| brand-text @brand-subtle 洗层(surface-2) | 5.05:1 | ✅（命中高亮/徽章） |
+| primary @brand-subtle 洗层(surface-1) | 14.54:1 | ✅（侧栏选中） |
 | brand-foreground @brand | 3.99:1 | ✅（非文本 ≥3:1；小字禁用） |
 | danger @base | 4.82:1 | ✅ |
+| danger @surface-1 | 4.53:1 | ✅ |
 | brand 填充 @surface-1（非文本） | 4.44:1 | ✅（≥3:1） |
 | text-disabled @surface-1 | 2.29:1 | ⚪（禁用态，WCAG 豁免） |
 
@@ -202,20 +209,26 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
 | 组合 | 比值 | 达标（AA） |
 |------|------|-----------|
 | primary @surface-1 | 17.72:1 | ✅ |
+| primary @base | 16.97:1 | ✅ |
 | secondary @surface-1 | 7.73:1 | ✅ |
 | secondary @surface-2 | 7.03:1 | ✅ |
 | muted @surface-1 | 5.28:1 | ✅ |
 | muted @surface-2 | 4.81:1 | ✅ |
+| brand-text @base | 5.32:1 | ✅ |
 | brand-text @surface-1 | 5.55:1 | ✅ |
 | brand-text @surface-2 | 5.05:1 | ✅ |
+| brand-text @brand-subtle 洗层(surface-2) | 4.53:1 | ✅（命中高亮/徽章） |
+| primary @brand-subtle 洗层(surface-1) | 15.83:1 | ✅（侧栏选中） |
 | brand-foreground @brand | 3.99:1 | ✅（非文本 ≥3:1；小字禁用） |
-| danger @白 | 4.80:1 | ✅ |
-| text-disabled @surface-1 | — | ⚪（禁用态，WCAG 豁免） |
+| danger @surface-1（白） | 4.80:1 | ✅ |
+| brand 填充 @surface-1（非文本） | 3.99:1 | ✅（≥3:1） |
+| text-disabled @surface-1 | 2.56:1 | ⚪（禁用态，WCAG 豁免） |
 
-> 瞬态说明：`--ok-brand-hover` 为 hover 过渡态（暗 `#F04E8F` 白字 3.39:1、亮 `#D92068` 白字 4.82:1；
-> 暗色 active `#D01E67` 白字 5.17:1），不作为稳定阅读面。
-> 亮色 `--ok-text-muted` 对 `--ok-surface-3` 为 4.16:1，仅出现在亮色菜单/悬停等瞬态表面，
-> 稳定阅读面（surface-1/2）均达标；亮色为次级验收面，不做进一步压暗以免伤灰阶层次。
+> 瞬态说明（不作为稳定阅读面）：暗 `--ok-brand-hover` 白字 3.39:1、亮 4.82:1；
+> 暗 `--ok-brand-active` 白字 5.17:1、亮 5.83:1（均为填充按钮瞬态）。
+> 亮色 `--ok-text-muted` 对 `--ok-surface-3` 为 4.16:1、`--ok-brand-text` 对
+> `--ok-surface-3` 为 4.37:1，仅出现在亮色菜单/悬停等瞬态表面；稳定阅读面
+> （surface-1/2）全部达标。亮色为次级验收面，不再进一步压暗以免伤灰阶层次。
 
 ## 9. Do / Don't
 

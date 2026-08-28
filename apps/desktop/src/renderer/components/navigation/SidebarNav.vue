@@ -18,12 +18,13 @@
       <ul class="flex flex-col gap-1">
         <li v-for="item in items" :key="item.id">
           <button
-            class="flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition duration-150"
+            class="flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3 py-2.5 text-sm font-medium transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)] disabled:pointer-events-none disabled:opacity-50"
             :class="
               currentView === item.id
-                ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-                : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
+                ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                : 'border-transparent text-[var(--ok-text-secondary)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)]'
             "
+            :aria-current="currentView === item.id ? 'page' : undefined"
             @click="onSelect(item.id)"
           >
             <component :is="item.icon" :size="20" />

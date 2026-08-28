@@ -1,14 +1,18 @@
 <template>
   <header
-    class="flex h-[38px] flex-shrink-0 select-none items-center justify-between border-b border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+    class="flex h-[38px] flex-shrink-0 select-none items-center justify-between border-b border-[var(--ok-divider)] bg-[var(--ok-surface-1)]"
     data-testid="custom-title-bar"
   >
     <!-- Left: app icon + menu -->
     <div class="flex h-full items-center gap-1 px-2 no-drag">
       <div
         ref="menuTriggerRef"
-        class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        role="button"
+        tabindex="0"
+        class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
         @click="toggleAppMenu"
+        @keydown.enter.prevent="toggleAppMenu"
+        @keydown.space.prevent="toggleAppMenu"
       >
         <Music :size="16" />
       </div>
@@ -19,7 +23,7 @@
         class="absolute top-9 left-2 z-50 min-w-[140px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-1.5 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(0,0,0,0.34)]"
       >
         <button
-          class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)]"
+          class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
           @click="navigateToSettings"
         >
           <Settings :size="14" />
@@ -27,7 +31,7 @@
         </button>
         <div class="my-1 h-px bg-[var(--ok-divider)]"></div>
         <button
-          class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)]"
+          class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
           @click="quitApp"
         >
           <X :size="14" />
@@ -44,19 +48,19 @@
     <!-- Right: window controls -->
     <div v-if="isElectron" class="flex h-full items-center no-drag">
       <button
-        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
         @click="minimize"
       >
         <Minus :size="16" />
       </button>
       <button
-        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
         @click="maximize"
       >
         <component :is="isMaximized ? Copy : Square" :size="14" />
       </button>
       <button
-        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-danger)] hover:text-[var(--ok-brand-foreground)] active:brightness-90 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
         @click="close"
       >
         <X :size="16" />

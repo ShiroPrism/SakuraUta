@@ -96,10 +96,17 @@
             :remaining-count="wordStatsRemainingCount"
             :is-loading="wordStatsIsLoading"
             :load-error="wordStatsLoadError"
+            :detail-token="wordStatsDetailToken"
+            :word-detail="wordStatsWordDetail"
+            :is-loading-word-detail="wordStatsIsLoadingWordDetail"
+            :is-word-detail-visible="wordStatsIsWordDetailVisible"
+            :word-detail-position="wordStatsWordDetailPosition"
             @update:scope="onUpdateWordStatsScope"
             @update:pos-filter="onUpdateWordStatsPosFilter"
             @load-more="loadMoreWordStats"
             @select-word="onSelectStatWord"
+            @open-detail="openWordStatsDetail"
+            @close-detail="closeWordStatsDetail"
           />
 
           <GojuuonView
@@ -405,7 +412,14 @@ const {
   isLoading: wordStatsIsLoading,
   loadError: wordStatsLoadError,
   loadStats: loadWordStats,
-  loadMore: loadMoreWordStats
+  loadMore: loadMoreWordStats,
+  detailToken: wordStatsDetailToken,
+  wordDetail: wordStatsWordDetail,
+  isLoadingWordDetail: wordStatsIsLoadingWordDetail,
+  isWordDetailVisible: wordStatsIsWordDetailVisible,
+  wordDetailPosition: wordStatsWordDetailPosition,
+  openWordDetail: openWordStatsDetail,
+  closeWordDetail: closeWordStatsDetail
 } = useWordStats();
 const { kanaGrid, getWordsByKana } = useGojuuon();
 const {

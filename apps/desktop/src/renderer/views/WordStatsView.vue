@@ -50,11 +50,12 @@
               <tr>
                 <th class="pb-2 font-medium">#</th>
                 <th class="pb-2 font-medium">单词</th>
-                <th class="pb-2 font-medium">读音</th>
-                <th class="pb-2 font-medium">词性</th>
+                <th class="pb-2 font-medium">平假名</th>
                 <th class="pb-2 font-medium">罗马音</th>
+                <th class="pb-2 font-medium">词性</th>
                 <th class="pb-2 font-medium">次数</th>
                 <th class="pb-2 font-medium">占比</th>
+                <th class="pb-2 text-center font-medium">搜词</th>
               </tr>
             </thead>
             <tbody class="text-[var(--ok-text-primary)]">
@@ -64,6 +65,7 @@
                 :rank="index + 1"
                 :stat="stat"
                 @select="$emit('select-word', $event)"
+                @detail="(rowStat, event) => $emit('open-detail', rowStat, event)"
               />
             </tbody>
           </table>
@@ -81,12 +83,23 @@
         </template>
       </div>
     </div>
+
+    <WordDetailPopup
+      v-if="isWordDetailVisible"
+      :selected-token="detailToken"
+      :word-detail="wordDetail"
+      :is-loading="isLoadingWordDetail"
+      :position="wordDetailPosition"
+      @close="$emit('close-detail')"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
+import WordDetailPopup from '../components/WordDetailPopup.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
 import type { WordStat } from '../types/ui.js';
+import type { TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
 
 interface Props {
   stats: WordStat[];
@@ -97,6 +110,11 @@ interface Props {
   remainingCount: number;
   isLoading: boolean;
   loadError: string;
+  detailToken: TokenDetail | null;
+  wordDetail: WordDetailResponse | null;
+  isLoadingWordDetail: boolean;
+  isWordDetailVisible: boolean;
+  wordDetailPosition: { x: number; y: number };
 }
 
 defineProps<Props>();
@@ -106,5 +124,7 @@ defineEmits<{
   'update:pos-filter': [value: string];
   'load-more': [];
   'select-word': [word: string];
+  'open-detail': [stat: WordStat, event: MouseEvent];
+  'close-detail': [];
 }>();
 </script>

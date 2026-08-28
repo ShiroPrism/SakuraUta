@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import type { WordStat } from '../types/ui.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '../../types/wordStats.js';
+import type { TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
 
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;
@@ -19,6 +20,13 @@ export function useWordStats() {
   const visibleCount = ref(PAGE_SIZE);
   const isLoading = ref(false);
   const loadError = ref('');
+
+  // 词典弹窗状态（行点击打开，复用 WordDetailPopup）
+  const detailToken = ref<TokenDetail | null>(null);
+  const wordDetail = ref<WordDetailResponse | null>(null);
+  const isLoadingWordDetail = ref(false);
+  const isWordDetailVisible = ref(false);
+  const wordDetailPosition = ref({ x: 0, y: 0 });
 
   // 按 (scope, posFilter, songIds 签名) 缓存已加载数据，同参不重复请求
   const statsCache = new Map<string, CachedWordStats>();
@@ -150,6 +158,57 @@ export function useWordStats() {
     }
   };
 
+  // 词典弹窗：行点击打开，直连 /api/word-detail（与 useTokenization.fetchWordDetail 一致）
+  let wordDetailSeq = 0;
+
+  const openWordDetail = async (stat: WordStat, event: MouseEvent): Promise<void> => {
+    const target = event.currentTarget as HTMLElement;
+    const rect = target.getBoundingClientRect();
+    wordDetailPosition.value = {
+      x: rect.left,
+      y: rect.bottom + 8
+    };
+
+    detailToken.value = {
+      surface: stat.word,
+      base: stat.word,
+      reading: stat.reading,
+      pos: stat.pos,
+      romaji: stat.romaji
+    };
+    wordDetail.value = null;
+    isLoadingWordDetail.value = true;
+    isWordDetailVisible.value = true;
+
+    const seq = ++wordDetailSeq;
+    try {
+      const response = await fetch(`http://localhost:3001/api/word-detail?term=${encodeURIComponent(stat.word)}`);
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+      const data = (await response.json()) as WordDetailResponse;
+      if (seq === wordDetailSeq) {
+        wordDetail.value = data;
+      }
+    } catch {
+      if (seq === wordDetailSeq) {
+        wordDetail.value = null;
+      }
+    } finally {
+      if (seq === wordDetailSeq) {
+        isLoadingWordDetail.value = false;
+      }
+    }
+  };
+
+  const closeWordDetail = (): void => {
+    wordDetailSeq += 1; // 作废在途请求
+    isWordDetailVisible.value = false;
+    detailToken.value = null;
+    wordDetail.value = null;
+    isLoadingWordDetail.value = false;
+  };
+
   return {
     scope,
     posFilter,
@@ -161,6 +220,13 @@ export function useWordStats() {
     isLoading,
     loadError,
     loadStats,
-    loadMore
+    loadMore,
+    detailToken,
+    wordDetail,
+    isLoadingWordDetail,
+    isWordDetailVisible,
+    wordDetailPosition,
+    openWordDetail,
+    closeWordDetail
   };
 }

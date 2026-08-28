@@ -372,7 +372,7 @@ onBeforeUnmount(() => {
   height: 100%;
   width: 0;
   border-radius: inherit;
-  background: var(--ok-accent-text);
+  background: var(--ok-brand);
   pointer-events: none;
 }
 
@@ -382,7 +382,7 @@ onBeforeUnmount(() => {
   width: 12px;
   height: 12px;
   border-radius: 9999px;
-  background: var(--ok-accent-text);
+  background: var(--ok-brand);
   transform: translate(-50%, -50%);
   pointer-events: none;
   opacity: 0;
@@ -433,8 +433,8 @@ onBeforeUnmount(() => {
 
 .ok-player-controls__icon-btn:hover:not(:disabled),
 .ok-player-controls__icon-btn.is-open {
-  background: var(--ok-accent-wash);
-  color: var(--ok-accent-text);
+  background: var(--ok-brand-subtle);
+  color: var(--ok-brand-text);
 }
 
 .ok-player-controls__icon-btn:active:not(:disabled) {
@@ -467,14 +467,14 @@ onBeforeUnmount(() => {
 }
 
 .ok-player-controls__rate-btn:hover {
-  background: var(--ok-accent-wash);
-  color: var(--ok-accent-text);
+  background: var(--ok-brand-subtle);
+  color: var(--ok-brand-text);
 }
 
 .ok-player-controls__rate-btn.is-open {
-  background: var(--ok-accent-wash);
-  border-color: var(--ok-accent-text);
-  color: var(--ok-accent-text);
+  background: var(--ok-brand-subtle);
+  border-color: var(--ok-brand-text);
+  color: var(--ok-brand-text);
 }
 
 .ok-player-controls__play-btn {
@@ -485,8 +485,8 @@ onBeforeUnmount(() => {
   width: 54px;
   border-radius: 9999px;
   border: none;
-  background: var(--ok-cta);
-  color: var(--ok-on-cta);
+  background: var(--ok-brand);
+  color: var(--ok-brand-foreground);
   cursor: pointer;
   transition:
     filter var(--ok-motion-quick) var(--ok-ease),
@@ -515,7 +515,7 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   border: 1px solid var(--ok-border);
   background: var(--ok-surface-2);
-  box-shadow: 0 10px 30px rgba(5, 3, 12, 0.45);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
 }
 
 .ok-player-controls__popover-value {
@@ -536,7 +536,7 @@ onBeforeUnmount(() => {
   top: 50%;
   width: 110px;
   transform: translate(-50%, -50%) rotate(-90deg);
-  accent-color: var(--ok-accent-text);
+  accent-color: var(--ok-brand);
   cursor: pointer;
 }
 

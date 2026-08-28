@@ -7,7 +7,7 @@
 
     <div v-if="isRebuilding" class="pointer-events-none absolute left-4 right-4 top-12 z-50">
       <div
-        class="rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-4 py-3 text-[var(--ok-text-primary)] shadow-[0_18px_34px_rgba(8,5,18,0.36)] backdrop-blur-sm"
+        class="rounded-xl border border-[var(--ok-shell-border)] bg-[var(--ok-rebuild-card)] px-4 py-3 text-[var(--ok-text-primary)] shadow-[0_18px_34px_rgba(0,0,0,0.36)] backdrop-blur-sm"
       >
         <div class="flex items-center gap-3 text-sm">
           <p class="font-semibold">索引重建中</p>
@@ -1286,25 +1286,29 @@ body {
 
 .okashi-theme,
 :root {
-  /* ── Core tokens — ADR-0012 / DESIGN.md ── */
-  --ok-base: #0e0c16;
-  --ok-surface-1: #171423;
-  --ok-surface-2: #1e1a2e;
-  --ok-surface-3: #262138;
-  --ok-border: rgba(235, 231, 246, 0.1);
-  --ok-divider: rgba(235, 231, 246, 0.06);
-  --ok-text-primary: #f1eef8;
-  --ok-text-secondary: #b6b0c6;
-  --ok-text-muted: #8d87a0;
-  --ok-accent: #655cae;
-  --ok-accent-hover: #766dbd;
-  --ok-on-accent: #ffffff;
-  --ok-accent-text: #a9a1dd;
-  --ok-accent-wash: rgba(169, 161, 221, 0.12);
-  --ok-cta: #f1eef8;
-  --ok-on-cta: #171423;
-  --ok-danger: #d96a73;
-  --ok-overlay: rgba(12, 8, 22, 0.44);
+  /* ── Core tokens — ADR-0014 / DESIGN.md ── */
+  --ok-base: #111113;
+  --ok-surface-1: #18181b;
+  --ok-surface-2: #202024;
+  --ok-surface-3: #27272a;
+  --ok-surface-active: #303035;
+  --ok-divider: #212124;
+  --ok-border: #27272a;
+  --ok-border-strong: #3f3f46;
+  --ok-border-emphasis: #52525b;
+  --ok-text-primary: #f4f4f5;
+  --ok-text-secondary: #a1a1aa;
+  --ok-text-muted: #8f8f98;
+  --ok-text-disabled: #52525b;
+  --ok-brand: #ed2d7a;
+  --ok-brand-hover: #f04e8f;
+  --ok-brand-active: #d01e67;
+  --ok-brand-text: #f06a9c;
+  --ok-brand-subtle: rgba(237, 45, 122, 0.12);
+  --ok-brand-muted: rgba(237, 45, 122, 0.45);
+  --ok-brand-foreground: #ffffff;
+  --ok-danger: #e5484d;
+  --ok-overlay: rgba(0, 0, 0, 0.5);
 
   /* ── Motion tokens ── */
   --ok-motion-quick: 120ms;
@@ -1312,56 +1316,61 @@ body {
   --ok-motion-slow: 320ms;
   --ok-ease: cubic-bezier(0.32, 0.72, 0, 1);
 
-  /* ── Compat aliases: values rebased on the new palette, consumed by not-yet-migrated components ── */
+  /* ── Compat aliases: reference core tokens, consumed by not-yet-migrated components ── */
   --ok-shell-border: var(--ok-border);
   --ok-shell-divider: var(--ok-divider);
-  --ok-chip-hover: rgba(235, 231, 246, 0.06);
-  --ok-chip-active-bg: var(--ok-accent-wash);
-  --ok-chip-active-border: color-mix(in srgb, var(--ok-accent-text) 58%, transparent);
-  --ok-control-bg: rgba(235, 231, 246, 0.06);
-  --ok-control-hover: rgba(235, 231, 246, 0.11);
+  --ok-chip-hover: rgba(244, 244, 245, 0.06);
+  --ok-chip-active-bg: var(--ok-brand-subtle);
+  --ok-chip-active-border: color-mix(in srgb, var(--ok-brand-text) 58%, transparent);
+  --ok-control-bg: rgba(244, 244, 245, 0.06);
+  --ok-control-hover: rgba(244, 244, 245, 0.11);
   --ok-control-border: var(--ok-border);
   --ok-control-text: var(--ok-text-primary);
-  --ok-token-reading: var(--ok-accent-text);
+  --ok-token-reading: var(--ok-brand-text);
   --ok-token-romaji: var(--ok-text-secondary);
-  --ok-token-pos-bg: var(--ok-accent-wash);
-  --ok-token-pos-text: var(--ok-accent-text);
-  --ok-entry-card-bg: rgba(235, 231, 246, 0.04);
-  --ok-badge-accent-bg: var(--ok-accent-wash);
+  --ok-token-pos-bg: var(--ok-brand-subtle);
+  --ok-token-pos-text: var(--ok-brand-text);
+  --ok-entry-card-bg: rgba(244, 244, 245, 0.04);
+  --ok-badge-accent-bg: var(--ok-brand-subtle);
   --ok-rebuild-card: var(--ok-surface-3);
   --ok-context-menu-bg: var(--ok-surface-3);
-  --ok-scrollbar-thumb: rgba(169, 161, 221, 0.34);
-  --ok-scrollbar-thumb-hover: rgba(169, 161, 221, 0.52);
-  --ok-scrollbar-track: rgba(235, 231, 246, 0.05);
+  --ok-scrollbar-thumb: rgba(161, 161, 170, 0.3);
+  --ok-scrollbar-thumb-hover: rgba(161, 161, 170, 0.48);
+  --ok-scrollbar-track: rgba(244, 244, 245, 0.05);
 }
 
 .okashi-theme[data-theme='light'],
 html[data-theme='light'] {
-  --ok-base: #faf9fc;
+  --ok-base: #fafafa;
   --ok-surface-1: #ffffff;
-  --ok-surface-2: #f3f1f8;
-  --ok-surface-3: #e9e6f2;
-  --ok-border: rgba(23, 20, 38, 0.1);
-  --ok-divider: rgba(23, 20, 38, 0.06);
-  --ok-text-primary: #1d1930;
-  --ok-text-secondary: #55506a;
-  --ok-text-muted: #6f6a85;
-  --ok-accent: #564d99;
-  --ok-accent-hover: #4a4187;
-  --ok-accent-text: #564d99;
-  --ok-accent-wash: rgba(86, 77, 153, 0.08);
-  --ok-cta: #1d1930;
-  --ok-on-cta: #ffffff;
-  --ok-danger: #c0392b;
-  --ok-overlay: rgba(255, 248, 255, 0.34);
+  --ok-surface-2: #f4f4f5;
+  --ok-surface-3: #e4e4e7;
+  --ok-surface-active: #d4d4d8;
+  --ok-divider: #ececef;
+  --ok-border: #e4e4e7;
+  --ok-border-strong: #d4d4d8;
+  --ok-border-emphasis: #a1a1aa;
+  --ok-text-primary: #18181b;
+  --ok-text-secondary: #52525b;
+  --ok-text-muted: #6b6b73;
+  --ok-text-disabled: #a1a1aa;
+  --ok-brand: #ed2d7a;
+  --ok-brand-hover: #d92068;
+  --ok-brand-active: #c21a5d;
+  --ok-brand-text: #c71e60;
+  --ok-brand-subtle: rgba(237, 45, 122, 0.08);
+  --ok-brand-muted: rgba(237, 45, 122, 0.45);
+  --ok-brand-foreground: #ffffff;
+  --ok-danger: #d03b3b;
+  --ok-overlay: rgba(255, 255, 255, 0.4);
 
-  --ok-chip-hover: rgba(23, 20, 38, 0.05);
-  --ok-control-bg: rgba(23, 20, 38, 0.04);
-  --ok-control-hover: rgba(23, 20, 38, 0.08);
+  --ok-chip-hover: rgba(24, 24, 27, 0.05);
+  --ok-control-bg: rgba(24, 24, 27, 0.04);
+  --ok-control-hover: rgba(24, 24, 27, 0.08);
   --ok-entry-card-bg: rgba(255, 255, 255, 0.72);
-  --ok-scrollbar-thumb: rgba(29, 25, 48, 0.22);
-  --ok-scrollbar-thumb-hover: rgba(29, 25, 48, 0.36);
-  --ok-scrollbar-track: rgba(23, 20, 38, 0.05);
+  --ok-scrollbar-thumb: rgba(24, 24, 27, 0.22);
+  --ok-scrollbar-thumb-hover: rgba(24, 24, 27, 0.36);
+  --ok-scrollbar-track: rgba(24, 24, 27, 0.05);
 }
 
 @media (prefers-reduced-motion: reduce) {

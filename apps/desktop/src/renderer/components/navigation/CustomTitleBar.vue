@@ -16,7 +16,7 @@
       <div
         v-if="appMenuOpen"
         ref="appMenuRef"
-        class="absolute top-9 left-2 z-50 min-w-[140px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-1.5 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
+        class="absolute top-9 left-2 z-50 min-w-[140px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-1.5 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(0,0,0,0.34)]"
       >
         <button
           class="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left transition hover:bg-[var(--ok-control-hover)]"

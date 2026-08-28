@@ -2,78 +2,90 @@
 
 > 本文件是设计契约。UI 变更以本文件的 token 表为准；实现位于
 > `apps/desktop/src/renderer/App.vue` 全局 `<style>`（`--ok-*` 变量，暗色为默认、`[data-theme='light']` 覆盖）。
-> 决策依据：[ADR-0012](doc/adr/0012-design-system-restraint.md)。
+> 决策依据：[ADR-0012](doc/adr/0012-design-system-restraint.md)（决策 3–7 仍有效）+
+> [ADR-0014](doc/adr/0014-cureidol-pink-brand-system.md)（取代 ADR-0012 决策 1–2）。
 
 ## 1. 主题与氛围
 
-Okashi 是一间夜间自习室里的听歌工作台：用户戴着耳机反复听一句歌词、看清一个词根、决定是否跟读或制卡。
+Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复听一句歌词、看清一个词根、决定是否跟读或制卡。
 
-- 保留**紫夜底色**与**明暗双模式**；暗色是默认工作模式，亮色是日间阅读模式。
-- **单一低饱和紫系强调色**承担焦点、滑杆、激活、当前高亮语义；不再使用三枚高饱和主题色。
+- **中性锌底色** + **明暗双模式**：暗色是默认工作模式与主验收面，亮色是等价推导的日间模式。
+- **唯一品牌色 `#ED2D7A`（CureIdol Pink）**：只点缀交互与状态——当前播放、选中、焦点、播放键、进度条、主操作按钮；禁止大面积铺色、粉色正文。
 - **平面表面 + 边框分层**：不使用装饰性渐变、光斑、发光（glow）、彩色阴影。层次由表面阶梯（surface ladder）与 1px 边框表达。
-- 主操作（播放、搜索、保存、导入）使用**高对比中性 CTA**（暗色模式亮面深字，亮色模式深面亮字），代替原来的「主操作粉」。
+- 主操作（播放、搜索、保存、导入）使用**品牌填充**（`--ok-brand` + 白色图标/文本），每个视图最多一个。
 - 唯一例外：**专辑封面背景模式**基于真实图片（模糊 + 遮罩），属于内容而非装饰，予以保留。
 
-氛围关键词：沉静、平面、专注、可读。
+氛围关键词：中性、平面、专注、可读、品牌点缀。
 
 ## 2. 颜色体系
 
-### 2.1 表面阶梯（Dark，默认）
+### 2.1 中性色板（Dark，默认）
 
 | Token | 值 | 用途 |
 |-------|-----|------|
-| `--ok-base` | `#0e0c16` | 页面底色（平面单色，无渐变） |
-| `--ok-surface-1` | `#171423` | 面板、侧栏、标题栏外壳 |
-| `--ok-surface-2` | `#1e1a2e` | 卡片、输入底、浮层 |
-| `--ok-surface-3` | `#262138` | hover/raised、菜单、激活底 |
-| `--ok-border` | `rgba(235,231,246,0.10)` | 常规边框（1px） |
-| `--ok-divider` | `rgba(235,231,246,0.06)` | 分隔线 |
+| `--ok-base` | `#111113` | 页面底色（平面单色，无渐变） |
+| `--ok-surface-1` | `#18181B` | 面板、侧栏、标题栏外壳 |
+| `--ok-surface-2` | `#202024` | 卡片、输入底、浮层 |
+| `--ok-surface-3` | `#27272A` | hover/raised、菜单 |
+| `--ok-surface-active` | `#303035` | active/pressed（新增） |
+| `--ok-divider` | `#212124` | 分隔线（比边框更弱，推导值） |
+| `--ok-border` | `#27272A` | **默认边框 = 最弱档**（见下方修正 2） |
+| `--ok-border-strong` | `#3F3F46` | 输入/控件边框（新增） |
+| `--ok-border-emphasis` | `#52525B` | 聚焦辅助/禁用边框（新增） |
+| `--ok-text-primary` | `#F4F4F5` | 主文本 |
+| `--ok-text-secondary` | `#A1A1AA` | 辅助文本、歌词副文 |
+| `--ok-text-muted` | `#8F8F98` | 次弱文本、时间戳（见下方修正 1） |
+| `--ok-text-disabled` | `#52525B` | 禁用文本（WCAG 豁免，新增） |
 
-### 2.2 文本与强调（Dark）
+**修正 1（文本第三级）**：用户给定 `#71717A` 对 `#18181B` 实测约 3.6:1，不满足正文 ≥4.5:1；
+取中性无紫的 `#8F8F98`（5.53:1 @surface-1、5.06:1 @surface-2），达标且保持锌灰阶气质。
 
-| Token | 值 | 用途 | 实测对比度 |
-|-------|-----|------|-----------|
-| `--ok-text-primary` | `#f1eef8` | 主文本 | 15.79:1 @surface-1（16.92:1 @base） |
-| `--ok-text-secondary` | `#b6b0c6` | 辅助文本、歌词副文 | 8.63:1 @surface-1 |
-| `--ok-text-muted` | `#8d87a0` | 次弱文本、时间戳 | 5.26:1 @surface-1 |
-| `--ok-accent` | `#655cae` | 强调填充（按钮、滑杆填充、Logo 块） | — |
-| `--ok-accent-hover` | `#766dbd` | 强调填充 hover（瞬态） | — |
-| `--ok-on-accent` | `#ffffff` | 强调填充上的文字/图标 | 5.68:1 @accent |
-| `--ok-accent-text` | `#a9a1dd` | 强调文字、链接、当前歌词、进度填充 | 8.15:1 @base（7.61:1 @surface-1） |
-| `--ok-accent-wash` | `rgba(169,161,221,0.12)` | 选中/激活背景洗层 | — |
-| `--ok-cta` | `#f1eef8` | 主操作填充（播放、搜索、保存） | — |
-| `--ok-on-cta` | `#171423` | CTA 上的图标/文字 | 15.79:1 @cta |
-| `--ok-danger` | `#d96a73` | 破坏性操作、错误文本 | 5.78:1 @base |
-| `--ok-overlay` | `rgba(12,8,22,0.44)` | 封面背景模式遮罩（非装饰，保留） | — |
+**修正 2（边框档位分配）**：默认 `--ok-border` 采用最弱档 `#27272A`，避免所有卡片边框整体变重；
+输入/控件类逐点升级到 `--ok-border-strong`。
 
-### 2.3 表面与文本（Light 覆盖）
+### 2.2 品牌色家族与语义色（Dark）
 
-| Token | 值 | 用途 / 实测对比度 |
+| Token | 值 | 用途 |
 |-------|-----|------|
-| `--ok-base` | `#faf9fc` | 页面底色 |
-| `--ok-surface-1` | `#ffffff` | 面板、侧栏外壳 |
-| `--ok-surface-2` | `#f3f1f8` | 卡片、输入底、浮层 |
-| `--ok-surface-3` | `#e9e6f2` | hover/raised、菜单 |
-| `--ok-border` | `rgba(23,20,38,0.10)` | 常规边框 |
-| `--ok-divider` | `rgba(23,20,38,0.06)` | 分隔线 |
-| `--ok-text-primary` | `#1d1930` | 17.02:1 @surface-1 |
-| `--ok-text-secondary` | `#55506a` | 7.66:1 @surface-1 |
-| `--ok-text-muted` | `#6f6a85` | 5.15:1 @surface-1 |
-| `--ok-accent` / `--ok-accent-hover` | `#564d99` / `#4a4187` | 强调填充；白字 7.20:1 @accent |
-| `--ok-on-accent` | `#ffffff` | 7.20:1 @accent |
-| `--ok-accent-text` | `#564d99` | 7.20:1 @surface-1（6.43:1 @surface-2） |
-| `--ok-accent-wash` | `rgba(86,77,153,0.08)` | 选中/激活洗层 |
-| `--ok-cta` / `--ok-on-cta` | `#1d1930` / `#ffffff` | 亮色 CTA 反转为深底白字，17.02:1 |
-| `--ok-danger` | `#c0392b` | 5.44:1 @白 |
-| `--ok-overlay` | `rgba(255,248,255,0.34)` | 封面遮罩（亮色） |
+| `--ok-brand` | `#ED2D7A` | **锁定**。填充：播放键、进度条、Primary 按钮、Slider、Logo |
+| `--ok-brand-hover` | `#F04E8F` | 品牌填充 hover（瞬态） |
+| `--ok-brand-active` | `#D01E67` | 品牌填充 active/pressed |
+| `--ok-brand-text` | `#F06A9C` | 品牌**文本**：当前歌词行、链接、当前播放标题 |
+| `--ok-brand-subtle` | `rgba(237,45,122,0.12)` | 选中/激活洗层 |
+| `--ok-brand-muted` | `rgba(237,45,122,0.45)` | 品牌弱边框/徽章边 |
+| `--ok-brand-foreground` | `#FFFFFF` | 品牌填充上的图标/大字（3.99:1，非文本 ≥3:1；小字禁用） |
+| `--ok-danger` | `#E5484D` | 破坏性操作、错误文本（由 `#d96a73` 改偏正红，避免与品牌粉混淆） |
+| `--ok-overlay` | `rgba(0,0,0,0.50)` | 封面背景模式遮罩（中性黑，非装饰） |
+
+> `#ED2D7A` 直接作文本对 surface-1 约 4.4:1，临界不达标，故文本语义用 `--ok-brand-text`
+> 提亮变体（同色相）；填充场景一律原值 `#ED2D7A`，亮色模式不褪色。
+
+### 2.3 Light 覆盖（等价推导，品牌不褪色）
+
+| Token | 值 | 用途 |
+|-------|-----|------|
+| `--ok-base / surface-1/2/3` | `#FAFAFA / #FFFFFF / #F4F4F5 / #E4E4E7` | 锌白阶 |
+| `--ok-surface-active` | `#D4D4D8` | active/pressed |
+| `--ok-divider` | `#ECECEF` | 分隔线（亮色阶梯取值：介于 surface-2 与 surface-3 之间） |
+| `--ok-border / strong / emphasis` | `#E4E4E7 / #D4D4D8 / #A1A1AA` | 边框三档 |
+| `--ok-text-primary / secondary` | `#18181B / #52525B` | 主/辅文本 |
+| `--ok-text-muted` | `#6B6B73` | 次弱文本（`#71717A` 在 surface-2 上 4.45 临界，压暗一档） |
+| `--ok-text-disabled` | `#A1A1AA` | 禁用文本 |
+| `--ok-brand` | `#ED2D7A` | 填充保持原值（白字图标 3.99:1 ≥3:1） |
+| `--ok-brand-hover / active` | `#D92068 / #C21A5D` | 亮色下 hover/active 加深 |
+| `--ok-brand-text` | `#C71E60` | 品牌文本（5.55:1 @白，亮色文本必须加深） |
+| `--ok-brand-subtle` | `rgba(237,45,122,0.08)` | 选中/激活洗层 |
+| `--ok-brand-muted` | `rgba(237,45,122,0.45)` | 品牌弱边框（与暗色同值） |
+| `--ok-danger` | `#D03B3B` | 4.80:1 @白 |
+| `--ok-overlay` | `rgba(255,255,255,0.40)` | 封面遮罩（亮色，中性白酌定） |
 
 ### 2.4 应用规则
 
-- 文本颜色**只使用实心色**（不再用低透明度白/紫直接叠加），保证对比度可控、双模式一致。
-- 强调色只做**点缀**：焦点、当前态、滑杆填充、激活指示；禁止大面积铺色。
-- 错误/破坏性一律走 `--ok-danger`，不得从强调色推导。
+- 文本颜色**只使用实心色**（不用低透明度白/灰直接叠加），保证对比度可控、双模式一致。
+- 品牌色只做**点缀**（白名单见 ADR-0014 决策 1）：焦点、当前态、滑杆填充、激活指示；禁止大面积铺色。
+- 错误/破坏性一律走 `--ok-danger`，不得从品牌色推导。
 - 非文本控件（图标、边框、填充轨道）对比度 ≥ 3:1；正文 ≥ 4.5:1；大字 ≥ 3:1（WCAG AA）。
-- 选中/激活 = `--ok-accent-wash` 背景 + `--ok-accent-text` 文本（可选 1px 强调色边框），不用彩色侧边竖条。
+- 选中/激活 = `--ok-brand-subtle` 背景 + `--ok-text-primary`/`--ok-brand-text` 文本（可选 1px `--ok-brand-muted` 边框），不用彩色侧边竖条。
 
 ## 3. 排版
 
@@ -115,75 +127,95 @@ Okashi 是一间夜间自习室里的听歌工作台：用户戴着耳机反复�
 
 ### 按钮
 
-- **主操作（CTA）**：`--ok-cta` 填充 + `--ok-on-cta` 文本；悬停用亮度/不透明度微调，不加彩色阴影。例：搜索、保存并重建、解析导入、新建歌单。
-- **强调按钮**：`--ok-accent` 填充 + `--ok-on-accent`；hover 用 `--ok-accent-hover`。例：应用、制卡。
+- **主操作（Primary/CTA）**：`--ok-brand` 填充 + `--ok-brand-foreground` 图标/文本；每视图最多一个；
+  hover 用 `--ok-brand-hover`（亮色 `#D92068`），active 用 `--ok-brand-active`；不加彩色阴影。
+  例：搜索、保存并重建、解析导入、新建歌单、制卡提交。
+- **强调按钮**：保持填充语义，值随 `--ok-brand` 家族；与主操作同视图冲突时降为次级。例：应用。
 - **次级按钮**：透明/`--ok-surface-2` 底 + 1px `--ok-border` + `--ok-text-primary`。
 - **危险**：`--ok-danger`（文本或填充），仅用于删除/破坏。
 
 ### 输入
 
-- 底 `--ok-surface-2`，1px `--ok-border`，聚焦时边框换 `--ok-accent-text` + 3px `--ok-accent-wash` 环；不使用发光。
+- 底 `--ok-surface-2`，1px `--ok-border-strong`（聚焦/激活可升 `--ok-border-emphasis`），
+  聚焦时边框换 `--ok-brand`/`--ok-brand-text` + 3px `--ok-brand-subtle` 环；不使用发光。
 
 ### 浮层与弹窗
 
-- 底 `--ok-surface-2`/`--ok-surface-3`（菜单），1px `--ok-border`，允许功能性投影（单色深阴影）帮助分层，禁止彩色阴影与 glassmorphism 模糊。
+- 底 `--ok-surface-2`/`--ok-surface-3`（菜单），1px `--ok-border`，允许功能性投影
+  （中性黑阴影 `rgba(0,0,0,…)`）帮助分层，禁止彩色阴影与 glassmorphism 模糊。
 
 ### 歌词
 
-- 当前行：`--ok-accent-text` + 加粗，**无光晕**；非当前行 `--ok-text-muted`；罗马音/翻译 `--ok-text-secondary`。
+- 当前行：`--ok-brand-text` + 加粗，**无光晕**；非当前行 `--ok-text-muted`；罗马音/翻译 `--ok-text-secondary`。
 
 ### 搜索结果
 
-- 容器 `--ok-surface-1`，歌曲卡 `--ok-surface-2`，命中行 `--ok-surface-3`；命中词高亮 = `--ok-accent-wash` 底 + `--ok-accent-text` 字。
-- 歌曲标题用 `--ok-accent-text`（可跳转的信息语义）。
+- 容器 `--ok-surface-1`，歌曲卡 `--ok-surface-2`，命中行 `--ok-surface-3`；
+  命中词高亮 = `--ok-brand-subtle` 底 + `--ok-brand-text` 字。
+- 歌曲标题用 `--ok-brand-text`（可跳转的信息语义）。
 
 ### 导航
 
-- 侧栏项：默认 `--ok-text-secondary`；hover `--ok-surface-3` 洗层；激活 `--ok-accent-wash` + `--ok-text-primary`。Logo 为 `--ok-accent` 单色块 + `--ok-on-accent` 图标。
+- 侧栏项：默认 `--ok-text-secondary`；hover `--ok-surface-3` 洗层；
+  激活 `--ok-brand-subtle` 底 + `--ok-text-primary`（可选 1px `--ok-brand-muted` 边）。
+  Logo 为 `--ok-brand` 单色块 + `--ok-brand-foreground` 图标。
 
-### 底部播放栏
+### 播放器
 
-- 平面表面 + 顶边框；进度填充与控件细节由子任务 B 按本契约补全。
+- 播放主键：`--ok-brand` 圆形填充 + 白图标，hover→`--ok-brand-hover`，active→`--ok-brand-active`。
+- 进度条填充：`--ok-brand`；缓冲/轨道保持中性。Slider（音量/字号等）：`--ok-brand`。
+- 当前播放歌曲（列表/队列/底栏）：标题/指示用 `--ok-brand-text`（仅标题/指示，不整行染色）。
+- Focus ring：`--ok-brand`（2px，offset 1px）。Active Tab：`--ok-brand-subtle` + `--ok-brand-text`
+  或顶部 2px `--ok-brand` 指示。
+- 平面表面 + 顶边框；细节由子任务 B–D 按本契约补全。
 
 ## 8. 对比度实测表
 
 测量方法：在运行中的 Electron 渲染进程内（CDP `Runtime.evaluate` 注入）用
 `getComputedStyle` 读取各 token 的解析色值，按 WCAG 相对亮度公式
-（`0.2126R + 0.7152G + 0.0722B`，sRGB 反伽马）计算；测量日期 2026-08-27；
-实测值与按色值直接计算的结果逐项一致。
+（`0.2126R + 0.7152G + 0.0722B`，sRGB 反伽马）计算。
+
+> 下表为按最终色值（ADR-0014 / 子任务 A）以 WCAG 公式直接计算的**计算值，
+> 待运行实测复核**；若实测出现偏差，以实测为准回填本表。
 
 ### Dark
 
 | 组合 | 比值 | 达标（AA） |
 |------|------|-----------|
-| primary @surface-1 | 15.79:1 | ✅（≥4.5） |
-| primary @base | 16.92:1 | ✅ |
-| secondary @surface-1 | 8.63:1 | ✅ |
-| secondary @surface-2 | 8.06:1 | ✅ |
-| muted @surface-1 | 5.26:1 | ✅ |
-| muted @surface-2 | 4.91:1 | ✅ |
-| accent-text @base | 8.15:1 | ✅ |
-| accent-text @surface-1 | 7.61:1 | ✅ |
-| on-accent @accent | 5.68:1 | ✅ |
-| on-cta @cta | 15.79:1 | ✅ |
-| danger @base | 5.78:1 | ✅ |
+| primary @surface-1 | 16.12:1 | ✅（≥4.5） |
+| primary @base | 17.16:1 | ✅ |
+| secondary @surface-1 | 6.91:1 | ✅ |
+| secondary @surface-2 | 6.33:1 | ✅ |
+| muted @surface-1 | 5.53:1 | ✅ |
+| muted @surface-2 | 5.06:1 | ✅ |
+| brand-text @base | 6.51:1 | ✅ |
+| brand-text @surface-1 | 6.11:1 | ✅ |
+| brand-text @surface-2 | 5.60:1 | ✅ |
+| brand-text @surface-3 | 5.14:1 | ✅ |
+| brand-foreground @brand | 3.99:1 | ✅（非文本 ≥3:1；小字禁用） |
+| danger @base | 4.82:1 | ✅ |
+| brand 填充 @surface-1（非文本） | 4.44:1 | ✅（≥3:1） |
+| text-disabled @surface-1 | 2.29:1 | ⚪（禁用态，WCAG 豁免） |
 
 ### Light
 
 | 组合 | 比值 | 达标（AA） |
 |------|------|-----------|
-| primary @surface-1 | 17.02:1 | ✅ |
-| secondary @surface-1 | 7.66:1 | ✅ |
-| secondary @surface-2 | 6.84:1 | ✅ |
-| muted @surface-1 | 5.15:1 | ✅ |
-| muted @surface-2 | 4.60:1 | ✅ |
-| accent-text @surface-1 | 7.20:1 | ✅ |
-| accent-text @surface-2 | 6.43:1 | ✅ |
-| on-accent @accent | 7.20:1 | ✅ |
-| on-cta @cta | 17.02:1 | ✅ |
-| danger @white | 5.44:1 | ✅ |
+| primary @surface-1 | 17.72:1 | ✅ |
+| secondary @surface-1 | 7.73:1 | ✅ |
+| secondary @surface-2 | 7.03:1 | ✅ |
+| muted @surface-1 | 5.28:1 | ✅ |
+| muted @surface-2 | 4.81:1 | ✅ |
+| brand-text @surface-1 | 5.55:1 | ✅ |
+| brand-text @surface-2 | 5.05:1 | ✅ |
+| brand-foreground @brand | 3.99:1 | ✅（非文本 ≥3:1；小字禁用） |
+| danger @白 | 4.80:1 | ✅ |
+| text-disabled @surface-1 | — | ⚪（禁用态，WCAG 豁免） |
 
-> 瞬态说明：`--ok-accent-hover` 为 hover 过渡态（暗 `#766dbd` 白字 4.48:1），不作为稳定阅读面。
+> 瞬态说明：`--ok-brand-hover` 为 hover 过渡态（暗 `#F04E8F` 白字 3.39:1、亮 `#D92068` 白字 4.82:1；
+> 暗色 active `#D01E67` 白字 5.17:1），不作为稳定阅读面。
+> 亮色 `--ok-text-muted` 对 `--ok-surface-3` 为 4.16:1，仅出现在亮色菜单/悬停等瞬态表面，
+> 稳定阅读面（surface-1/2）均达标；亮色为次级验收面，不做进一步压暗以免伤灰阶层次。
 
 ## 9. Do / Don't
 
@@ -191,36 +223,42 @@ Okashi 是一间夜间自习室里的听歌工作台：用户戴着耳机反复�
 
 - 用表面阶梯 + 1px 边框表达层次。
 - 用 `--ok-*` token，双模式各写一份覆盖。
-- 让当前歌词、当前播放一眼可见（强调色点缀 + 结构差异）。
+- 让当前歌词、当前播放一眼可见（品牌色点缀 + 结构差异）。
 - 保持动效三档与统一缓动。
 
 ### Don't
 
 - 不要引入任何装饰性 `linear-gradient` / `radial-gradient`、光斑、glow、彩色阴影（唯一豁免：专辑封面真实图片背景）。
-- 不要恢复 `--colorCurewink / --colorCureidol / --colorCurekyunkyun` 三色体系。
+- 三色体系（`--colorCurewink / --colorCureidol / --colorCurekyunkyun`）已废止；
+  `#ED2D7A` 为唯一品牌色，禁止引入第二 Accent，也禁止用 Tailwind 默认 `pink-*` / `rose-*` 作品牌色。
+- 不要大面积粉色背景 / 粉色正文 / 全粉按钮边框卡片；品牌色只出现在白名单场景（ADR-0014 决策 1）。
 - 不要用低透明度文本色直接叠加（对比度不可控）。
 - 不要用颜色单独承载语义；配合图标、文案或位置。
 - 不要使用 emoji 图标，一律 Lucide。
 
 ## 10. Token 总表（实现清单）
 
-核心：`--ok-base`、`--ok-surface-1/2/3`、`--ok-border`、`--ok-divider`、`--ok-text-primary/secondary/muted`、
-`--ok-accent`、`--ok-accent-hover`、`--ok-on-accent`、`--ok-accent-text`、`--ok-accent-wash`、
-`--ok-cta`、`--ok-on-cta`、`--ok-danger`、`--ok-overlay`、
-`--ok-motion-quick/base/slow`、`--ok-ease`。
+核心：`--ok-base`、`--ok-surface-1/2/3`、`--ok-surface-active`、`--ok-divider`、
+`--ok-border`、`--ok-border-strong`、`--ok-border-emphasis`、
+`--ok-text-primary/secondary/muted/disabled`、
+`--ok-brand`、`--ok-brand-hover`、`--ok-brand-active`、`--ok-brand-text`、
+`--ok-brand-subtle`、`--ok-brand-muted`、`--ok-brand-foreground`、
+`--ok-danger`、`--ok-overlay`、`--ok-motion-quick/base/slow`、`--ok-ease`。
 
-兼容别名（值已重建到新色板，供未迁移组件消费，最终将随组件迁移删除）：
-`--ok-shell`、`--ok-shell-strong`（过渡平面值，待子任务 B 重写 BottomPlayerBar 后删除）、
+兼容别名（全部以 `var()` 引用核心值，自动跟随新色板，供未迁移组件消费，最终将随组件迁移删除）：
 `--ok-shell-border`、`--ok-shell-divider`、`--ok-chip-hover/active-bg/active-border`、
 `--ok-control-bg/hover/border/text`、`--ok-token-reading/romaji/pos-bg/pos-text`、
-`--ok-entry-card-bg`、`--ok-badge-accent-bg`、`--ok-rebuild-card`、`--ok-context-menu-bg`、`--ok-scrollbar-*`。
+`--ok-entry-card-bg`、`--ok-badge-accent-bg`、`--ok-rebuild-card`、`--ok-context-menu-bg`、
+`--ok-scrollbar-thumb/thumb-hover/track`（紫色引用已改中性锌：暗 `rgba(161,161,170,0.30)` / hover `0.48`、
+亮 `rgba(24,24,27,0.22)` / hover `0.36`，track 为低透明中性白/黑）。
 
-已废弃（禁止新引用）：`--ok-paper*`（纸面概念取消，并入表面阶梯）、`--colorCure*` 三色（仅保留过渡别名供子任务 B 前的 PlayerControls 消费）。
+已废弃（禁止新引用）：`--ok-accent*` 家族与 `--ok-cta / --ok-on-cta`（ADR-0014 废止，由 `--ok-brand*` 取代）、
+`--ok-paper*`（纸面概念取消，并入表面阶梯）、`--colorCure*` 三色（三色体系已废止）。
 
 ## 11. 术语表
 
 - **播放队列（queue）**：实际播放的有序命中序列（搜索命中展平）。子任务 C 后为自有状态。
 - **歌单（playlist）**：用户歌集（`usePlaylists`），与队列是两套概念；界面文案不得混用。
 - **表面阶梯（surface ladder）**：base → surface-1 → surface-2 → surface-3 的平面分层体系，越靠前越深/越底层。
-- **洗层（wash）**：低透明度强调色背景，用于选中/激活态。
-- **CTA**：主操作按钮（高对比中性填充），每个视图最多一个。
+- **洗层（wash）**：低透明度品牌色背景（`--ok-brand-subtle`），用于选中/激活态。
+- **CTA**：主操作按钮（品牌填充 `--ok-brand`），每个视图最多一个。

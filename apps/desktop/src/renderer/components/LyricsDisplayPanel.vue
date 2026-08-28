@@ -3,7 +3,7 @@
     <div v-show="lyricPanelMode === 'timeline'" class="h-full">
       <div v-if="isLyricTimelineVisible" class="pointer-events-none absolute top-1/2 right-1 z-10 -translate-y-1/2">
         <div
-          class="flex w-[118px] items-center justify-between rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2 py-1.5 shadow-[0_6px_16px_rgba(8,5,18,0.2)] backdrop-blur-sm"
+          class="flex w-[118px] items-center justify-between rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2 py-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.2)] backdrop-blur-sm"
         >
           <div class="flex flex-col leading-none">
             <span class="text-[7px] tracking-[0.18em] text-[var(--ok-text-secondary)]">TIME</span>
@@ -12,7 +12,7 @@
             }}</span>
           </div>
           <div class="flex items-center gap-1 text-[7px] tracking-[0.1em] text-[var(--ok-text-secondary)]">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ok-accent)]"></span>
+            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ok-brand)]"></span>
             <span>ON</span>
           </div>
         </div>
@@ -40,7 +40,7 @@
             :ref="lyricLineRefFor(index)"
             class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
             :class="
-              index === activeLyricIndex ? 'font-semibold text-[var(--ok-accent-text)]' : 'text-[var(--ok-text-muted)]'
+              index === activeLyricIndex ? 'font-semibold text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'
             "
             :style="getLyricLineStyle(index === activeLyricIndex)"
             @click="onLyricLineClick(line.time)"
@@ -114,7 +114,7 @@
     <div
       v-if="lyricPanelMode === 'timeline' && isLyricsContextMenuVisible"
       :ref="setLyricsContextMenuRef"
-      class="fixed z-40 min-w-[270px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-3 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(8,5,18,0.34)]"
+      class="fixed z-40 min-w-[270px] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-3 text-sm text-[var(--ok-text-primary)] shadow-[0_16px_36px_rgba(0,0,0,0.34)]"
       :style="{ left: `${lyricsContextMenuPosition.x}px`, top: `${lyricsContextMenuPosition.y}px` }"
     >
       <div class="mb-2 flex items-center justify-between px-1">
@@ -165,7 +165,7 @@
               <ChevronLeft class="h-3.5 w-3.5" />
             </button>
             <div
-              class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--ok-accent-text)]"
+              class="w-[78px] rounded-lg border border-[var(--ok-control-border)] bg-[color-mix(in_srgb,var(--ok-control-bg)_70%,transparent)] px-2 py-1 text-center text-xs font-medium text-[var(--ok-brand-text)]"
             >
               {{ lyricClickOffsetDisplay }}
             </div>
@@ -191,7 +191,7 @@
         >
           <span class="text-sm">显示日语注音</span>
           <span
-            class="grid h-5 w-5 place-items-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-accent-text)] transition"
+            class="grid h-5 w-5 place-items-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-surface-3)] text-[var(--ok-brand-text)] transition"
             :class="furiganaEnabled ? 'opacity-100' : 'opacity-40'"
           >
             <Check class="h-3.5 w-3.5" />

@@ -156,7 +156,7 @@
               class="group rounded-[10px] border border-[var(--ok-divider)] bg-transparent px-3 py-2 transition-colors"
               :class="
                 selectedLineKeys.has(buildEntryKey(entry, entryIndex))
-                  ? 'border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)]'
+                  ? 'border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)]'
                   : ''
               "
               @click="toggleLineSelection(buildEntryKey(entry, entryIndex))"
@@ -165,7 +165,7 @@
                 <label v-if="isMultiSelectEnabled" class="mt-1 flex-shrink-0">
                   <input
                     type="checkbox"
-                    class="h-4 w-4 cursor-pointer accent-[var(--ok-accent)]"
+                    class="h-4 w-4 cursor-pointer accent-[var(--ok-brand)]"
                     :checked="selectedLineKeys.has(buildEntryKey(entry, entryIndex))"
                     @click.stop
                     @change="toggleLineSelection(buildEntryKey(entry, entryIndex))"
@@ -200,7 +200,7 @@
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border text-[var(--ok-text-primary)] transition"
                     :class="
                       shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping
-                        ? 'border-[color-mix(in_srgb,var(--ok-accent-text)_58%,transparent)] bg-[var(--ok-accent-wash)] text-[var(--ok-accent-text)]'
+                        ? 'border-[color-mix(in_srgb,var(--ok-brand-text)_58%,transparent)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
                         : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'
                     "
                     :title="
@@ -218,7 +218,7 @@
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border text-[var(--ok-text-primary)] transition"
                     :class="
                       shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping
-                        ? 'border-[color-mix(in_srgb,var(--ok-accent-text)_58%,transparent)] bg-[var(--ok-accent-wash)] text-[var(--ok-accent-text)]'
+                        ? 'border-[color-mix(in_srgb,var(--ok-brand-text)_58%,transparent)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
                         : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'
                     "
                     :title="

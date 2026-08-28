@@ -19,7 +19,7 @@
       <div class="flex items-center gap-2">
         <div class="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--ok-control-bg)]">
           <div
-            class="h-full rounded-full bg-[var(--ok-accent)]"
+            class="h-full rounded-full bg-[var(--ok-brand)]"
             :style="{ width: `${Math.min(100, stat.percentage * 100)}%` }"
           ></div>
         </div>

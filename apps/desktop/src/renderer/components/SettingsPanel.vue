@@ -24,7 +24,7 @@
           :key="'audio-' + index"
           class="flex items-center gap-2 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm"
         >
-          <svg class="h-4 w-4 shrink-0 text-[var(--ok-accent-text)]" viewBox="0 0 20 20" fill="currentColor">
+          <svg class="h-4 w-4 shrink-0 text-[var(--ok-brand-text)]" viewBox="0 0 20 20" fill="currentColor">
             <path
               fill-rule="evenodd"
               d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
@@ -64,7 +64,7 @@
           :key="'lyrics-' + index"
           class="flex items-center gap-2 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm"
         >
-          <svg class="h-4 w-4 shrink-0 text-[var(--ok-accent-text)]" viewBox="0 0 20 20" fill="currentColor">
+          <svg class="h-4 w-4 shrink-0 text-[var(--ok-brand-text)]" viewBox="0 0 20 20" fill="currentColor">
             <path
               fill-rule="evenodd"
               d="M16.704 4.153a.75.75 0 0 1 .143 1.052l-8 10.5a.75.75 0 0 1-1.127.075l-4.5-4.5a.75.75 0 0 1 1.06-1.06l3.894 3.893 7.48-9.817a.75.75 0 0 1 1.05-.143Z"
@@ -88,7 +88,7 @@
       <p v-else class="mb-3 text-xs text-[var(--ok-text-muted)]">暂无歌词文件夹，点击上方按钮添加。</p>
 
       <button
-        class="w-full cursor-pointer rounded-lg bg-[var(--ok-cta)] px-3 py-2 text-xs font-semibold text-[var(--ok-on-cta)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        class="w-full cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="isRebuilding"
         @click="onApplyLibraryPath"
       >
@@ -105,7 +105,7 @@
       <div class="flex gap-1.5">
         <input
           :value="dictionaryDbPath"
-          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
+          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-brand-text)]"
           placeholder="例如：F:\okashi\data\shogakukan-jc.db"
           @input="(e) => onUpdateDictionaryDbPath((e.target as HTMLInputElement).value)"
         />
@@ -116,7 +116,7 @@
           浏览
         </button>
         <button
-          class="shrink-0 cursor-pointer rounded-lg bg-[var(--ok-accent)] px-3 py-2 text-xs font-semibold text-[var(--ok-on-accent)] transition-colors hover:bg-[var(--ok-accent-hover)]"
+          class="shrink-0 cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)]"
           @click="onApplyDictionaryDbPath"
         >
           应用
@@ -135,7 +135,7 @@
               class="rounded-md px-3 py-1.5 transition"
               :class="
                 themeMode === 'dark'
-                  ? 'bg-[var(--ok-accent)] font-medium text-[var(--ok-on-accent)]'
+                  ? 'bg-[var(--ok-brand)] font-medium text-[var(--ok-brand-foreground)]'
                   : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
               "
               @click="onUpdateThemeMode('dark')"
@@ -146,7 +146,7 @@
               class="rounded-md px-3 py-1.5 transition"
               :class="
                 themeMode === 'light'
-                  ? 'bg-[var(--ok-accent)] font-medium text-[var(--ok-on-accent)]'
+                  ? 'bg-[var(--ok-brand)] font-medium text-[var(--ok-brand-foreground)]'
                   : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
               "
               @click="onUpdateThemeMode('light')"
@@ -177,7 +177,7 @@
               min="0"
               max="40"
               step="1"
-              class="w-40 accent-[var(--ok-accent)]"
+              class="w-40 accent-[var(--ok-brand)]"
               @input="(e) => onUpdateBackgroundBlur(Number((e.target as HTMLInputElement).value))"
             />
             <span class="w-9 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">{{ backgroundBlur }}px</span>
@@ -190,7 +190,7 @@
             <input
               :checked="furiganaEnabled"
               type="checkbox"
-              class="h-4 w-4 accent-[var(--ok-accent)]"
+              class="h-4 w-4 accent-[var(--ok-brand)]"
               @change="(e) => onUpdateFuriganaEnabled((e.target as HTMLInputElement).checked)"
             />
             <span class="text-xs text-[var(--ok-text-muted)]">显示假名注音</span>
@@ -213,7 +213,7 @@
         />
         <span class="text-xs text-[var(--ok-text-muted)]">条上限</span>
         <button
-          class="ml-auto cursor-pointer rounded-lg bg-[var(--ok-accent)] px-3 py-1.5 text-xs font-semibold text-[var(--ok-on-accent)] transition-colors hover:bg-[var(--ok-accent-hover)]"
+          class="ml-auto cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-1.5 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)]"
           @click="onApplySearchHistoryLimit"
         >
           应用
@@ -223,7 +223,7 @@
         <input
           :checked="recordNoResultSearchHistory"
           type="checkbox"
-          class="h-4 w-4 accent-[var(--ok-accent)]"
+          class="h-4 w-4 accent-[var(--ok-brand)]"
           @change="(e) => onUpdateRecordNoResult((e.target as HTMLInputElement).checked)"
         />
         <span>将无结果的搜索写入历史记录</span>
@@ -241,7 +241,7 @@
           <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">AnkiConnect 地址</label>
           <input
             :value="ankiConnectUrl"
-            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
+            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-brand-text)]"
             placeholder="http://localhost:8765"
             @input="(e) => onUpdateAnkiConnectUrl((e.target as HTMLInputElement).value)"
             @change="onPersist"
@@ -251,7 +251,7 @@
           <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">默认牌组</label>
           <input
             :value="ankiDeckName"
-            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
+            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-brand-text)]"
             placeholder="eggrolls-JLPT10k-v3"
             @input="(e) => onUpdateAnkiDeckName((e.target as HTMLInputElement).value)"
             @change="onPersist"
@@ -261,7 +261,7 @@
           <label class="mb-1 block text-[10px] font-medium text-[var(--ok-text-muted)]">笔记类型</label>
           <input
             :value="ankiNoteType"
-            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
+            class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-brand-text)]"
             placeholder="eggrolls-JLPT10k-v3"
             @input="(e) => onUpdateAnkiNoteType((e.target as HTMLInputElement).value)"
             @change="onPersist"
@@ -272,7 +272,7 @@
           <div class="flex gap-1.5">
             <input
               :value="ankiMediaPath"
-              class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-accent-text)]"
+              class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-brand-text)]"
               placeholder="C:\Users\you\AppData\Roaming\Anki2\User 1\collection.media"
               @input="(e) => onUpdateAnkiMediaPath((e.target as HTMLInputElement).value)"
               @change="onPersist"

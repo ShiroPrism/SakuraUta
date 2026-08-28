@@ -44,7 +44,7 @@
         <button
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
-          class="group flex min-h-[152px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
+          class="group flex min-h-[152px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
           @click="(e) => openWordPopup(token, e)"
         >
           <!-- Reading (hiragana) -->

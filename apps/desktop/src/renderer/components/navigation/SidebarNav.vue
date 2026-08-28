@@ -3,7 +3,9 @@
     class="flex h-full w-[220px] flex-shrink-0 flex-col border-r border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
   >
     <div class="flex items-center gap-3 px-5 py-6">
-      <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--ok-accent)] text-[var(--ok-on-accent)]">
+      <div
+        class="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--ok-brand)] text-[var(--ok-brand-foreground)]"
+      >
         <Music :size="20" />
       </div>
       <div>

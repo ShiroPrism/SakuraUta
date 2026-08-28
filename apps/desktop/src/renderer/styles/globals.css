@@ -3,75 +3,47 @@
 
 @custom-variant dark (&:is([data-theme="dark"] *));
 
+/*
+ * shadcn semantic layer. All values reference the --ok-* design tokens defined in
+ * App.vue's global <style> (ADR-0014 / DESIGN.md). Theme switching is automatic:
+ * the --ok-* tokens flip under [data-theme='light'], so no separate light block here.
+ * Note: shadcn's `--accent` keeps its "hover surface" (neutral) meaning; brand
+ * semantics always go through the --ok-brand-* tokens / brand utilities.
+ */
 :root {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
+  --background: var(--ok-base);
+  --foreground: var(--ok-text-primary);
+  --card: var(--ok-surface-2);
+  --card-foreground: var(--ok-text-primary);
+  --popover: var(--ok-surface-2);
+  --popover-foreground: var(--ok-text-primary);
+  --primary: var(--ok-brand);
+  --primary-foreground: var(--ok-brand-foreground);
+  --secondary: var(--ok-surface-2);
+  --secondary-foreground: var(--ok-text-primary);
+  --muted: var(--ok-surface-3);
+  --muted-foreground: var(--ok-text-muted);
+  --accent: var(--ok-surface-3);
+  --accent-foreground: var(--ok-text-primary);
+  --destructive: var(--ok-danger);
+  --destructive-foreground: var(--ok-brand-foreground);
+  --border: var(--ok-border-strong);
+  --input: var(--ok-border-strong);
+  --ring: var(--ok-brand);
   --chart-1: oklch(0.488 0.243 264.376);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.769 0.188 70.08);
   --chart-4: oklch(0.627 0.265 303.9);
   --chart-5: oklch(0.645 0.246 16.439);
   --radius: 0.625rem;
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
-}
-
-[data-theme='light'] {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: var(--ok-surface-1);
+  --sidebar-foreground: var(--ok-text-primary);
+  --sidebar-primary: var(--ok-brand);
+  --sidebar-primary-foreground: var(--ok-brand-foreground);
+  --sidebar-accent: var(--ok-surface-3);
+  --sidebar-accent-foreground: var(--ok-text-primary);
+  --sidebar-border: var(--ok-border);
+  --sidebar-ring: var(--ok-brand);
 }
 
 @theme inline {
@@ -114,6 +86,17 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  /* Brand + surface utilities (ADR-0014): bg-brand, bg-brand-subtle, text-brand-text, bg-surface-2, … */
+  --color-brand: var(--ok-brand);
+  --color-brand-hover: var(--ok-brand-hover);
+  --color-brand-active: var(--ok-brand-active);
+  --color-brand-text: var(--ok-brand-text);
+  --color-brand-subtle: var(--ok-brand-subtle);
+  --color-base: var(--ok-base);
+  --color-surface-1: var(--ok-surface-1);
+  --color-surface-2: var(--ok-surface-2);
+  --color-surface-3: var(--ok-surface-3);
+  --color-surface-active: var(--ok-surface-active);
 }
 
 @layer base {

@@ -30,14 +30,14 @@
           type="text"
           :value="url"
           :placeholder="currentPlatform?.placeholder"
-          class="w-full rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-4 py-2 text-sm text-[var(--ok-text-primary)] placeholder:text-[var(--ok-text-muted)] focus:border-[var(--ok-accent-text)] focus:outline-none"
+          class="w-full rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-4 py-2 text-sm text-[var(--ok-text-primary)] placeholder:text-[var(--ok-text-muted)] focus:border-[var(--ok-brand-text)] focus:outline-none"
           @input="$emit('update:url', ($event.target as HTMLInputElement).value)"
         />
         <p class="mt-1 text-xs text-[var(--ok-text-muted)]">示例：{{ currentPlatform?.exampleUrl }}</p>
       </section>
 
       <button
-        class="cursor-pointer rounded-lg bg-[var(--ok-cta)] px-4 py-2 text-sm font-medium text-[var(--ok-on-cta)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+        class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-4 py-2 text-sm font-medium text-[var(--ok-brand-foreground)] transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!url || isParsing"
         @click="$emit('parse')"
       >

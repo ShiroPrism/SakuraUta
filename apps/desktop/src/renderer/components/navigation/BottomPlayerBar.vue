@@ -5,7 +5,7 @@
   >
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
-        class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(8,5,18,0.24)] transition hover:ring-2 hover:ring-[var(--ok-chip-active-border)]"
+        class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-chip-active-border)]"
         @click="$emit('toggle-now-playing')"
       >
         <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
@@ -14,7 +14,7 @@
         </div>
         <span
           v-if="isNowPlayingOpen"
-          class="ok-now-playing-hint pointer-events-none absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ok-surface-2)] text-[var(--ok-text-primary)] shadow-[0_2px_6px_rgba(8,5,18,0.34)] backdrop-blur-[6px]"
+          class="ok-now-playing-hint pointer-events-none absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ok-surface-2)] text-[var(--ok-text-primary)] shadow-[0_2px_6px_rgba(0,0,0,0.34)] backdrop-blur-[6px]"
           aria-hidden="true"
         >
           <ChevronDown :size="14" />
@@ -122,8 +122,8 @@ defineEmits<{
 
 .ok-queue-toggle:hover,
 .ok-queue-toggle.is-active {
-  background: var(--ok-accent-wash);
-  color: var(--ok-accent-text);
+  background: var(--ok-brand-subtle);
+  color: var(--ok-brand-text);
 }
 
 .ok-now-playing-hint {

@@ -5,7 +5,7 @@
 
     <!-- Modal -->
     <div
-      class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[540px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_20px_60px_rgba(8,5,18,0.5)]"
+      class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[540px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
     >
       <!-- Header -->
       <div class="flex items-start justify-between border-b border-[var(--ok-divider)] px-6 py-4">
@@ -14,7 +14,7 @@
             <span class="text-2xl font-bold text-[var(--ok-text-primary)]">{{ baseForm }}</span>
             <span
               v-if="reading"
-              class="rounded-full bg-[var(--ok-accent-wash)] px-2.5 py-0.5 text-sm text-[var(--ok-accent-text)]"
+              class="rounded-full bg-[var(--ok-brand-subtle)] px-2.5 py-0.5 text-sm text-[var(--ok-brand-text)]"
             >
               {{ reading }}
             </span>
@@ -35,7 +35,7 @@
         <button
           v-for="range in [1, 2, 3]"
           :key="range"
-          class="cursor-pointer rounded-full border border-[var(--ok-border)] px-3 py-0.5 text-xs text-[var(--ok-text-secondary)] transition hover:border-[var(--ok-accent-text)] hover:text-[var(--ok-text-primary)]"
+          class="cursor-pointer rounded-full border border-[var(--ok-border)] px-3 py-0.5 text-xs text-[var(--ok-text-secondary)] transition hover:border-[var(--ok-brand-text)] hover:text-[var(--ok-text-primary)]"
           @click="selectRange(range)"
         >
           ±{{ range }} 行
@@ -61,16 +61,16 @@
             class="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 transition"
             :class="[
               selectedTimes.has(line.time)
-                ? 'border border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)]'
+                ? 'border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)]'
                 : 'border border-transparent hover:bg-[var(--ok-control-hover)]',
               isHitLine(line.time)
-                ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-accent-text)_40%,transparent)]'
+                ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-brand-text)_40%,transparent)]'
                 : ''
             ]"
           >
             <input
               type="checkbox"
-              class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--ok-accent)]"
+              class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--ok-brand)]"
               :checked="selectedTimes.has(line.time)"
               @change="toggleLine(line.time)"
             />
@@ -112,14 +112,14 @@
           <label class="text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">牌组名称</label>
           <input
             v-model="localDeckName"
-            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none transition focus:border-[var(--ok-accent-text)] placeholder:text-[var(--ok-text-muted)]"
+            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none transition focus:border-[var(--ok-brand-text)] placeholder:text-[var(--ok-text-muted)]"
             placeholder="eggrolls-JLPT10k-v3"
           />
         </div>
         <div class="flex flex-col items-end gap-1">
           <span class="text-[10px] text-transparent">_</span>
           <button
-            class="cursor-pointer rounded-lg bg-[var(--ok-accent)] px-5 py-2 text-sm font-semibold text-[var(--ok-on-accent)] transition hover:bg-[var(--ok-accent-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-5 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50"
             :disabled="selectedLines.length === 0 || isSubmitting"
             @click="handleSubmit"
           >
@@ -133,7 +133,7 @@
       <div
         v-if="submitFeedback"
         class="border-t border-[var(--ok-divider)] px-6 py-3 text-sm"
-        :class="submitFeedback.type === 'error' ? 'text-[var(--ok-danger)]' : 'text-[var(--ok-accent-text)]'"
+        :class="submitFeedback.type === 'error' ? 'text-[var(--ok-danger)]' : 'text-[var(--ok-brand-text)]'"
       >
         {{ submitFeedback.message }}
       </div>

@@ -10,7 +10,7 @@
       >
       <span
         v-if="queryInfo.primaryToken?.pos"
-        class="rounded-full border border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)] px-2 py-0.5 text-xs font-semibold text-[var(--ok-accent-text)]"
+        class="rounded-full border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--ok-brand-text)]"
         >词性：{{ queryInfo.primaryToken.pos }}</span
       >
     </div>
@@ -54,7 +54,7 @@
         :key="`${song.songId}-${songIndex}`"
         class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-[10px] py-3"
       >
-        <div class="mb-2 text-sm font-semibold text-[var(--ok-accent-text)]">{{ song.songId }}</div>
+        <div class="mb-2 text-sm font-semibold text-[var(--ok-brand-text)]">{{ song.songId }}</div>
         <div class="flex flex-col gap-2">
           <div
             v-for="(hit, hitIndex) in song.hits"
@@ -76,7 +76,7 @@
                     class="rounded-[4px] transition-colors"
                     :class="
                       token.matched
-                        ? 'bg-[var(--ok-accent-wash)] px-1 text-[var(--ok-accent-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-accent-text)_40%,transparent)]'
+                        ? 'bg-[var(--ok-brand-subtle)] px-1 text-[var(--ok-brand-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-brand-text)_40%,transparent)]'
                         : ''
                     "
                   >
@@ -87,7 +87,7 @@
               </p>
             </button>
             <button
-              class="m-1.5 shrink-0 cursor-pointer self-center rounded-lg border border-[color-mix(in_srgb,var(--ok-accent-text)_45%,transparent)] bg-[var(--ok-accent-wash)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-accent-text)] transition-colors hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+              class="m-1.5 shrink-0 cursor-pointer self-center rounded-lg border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
               title="添加到 Anki"
               @click.stop="
                 openAnkiModal({

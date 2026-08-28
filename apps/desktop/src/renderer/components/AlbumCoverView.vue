@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-full flex-col items-center justify-center gap-6 p-8">
     <div
-      class="aspect-square w-full max-w-[420px] overflow-hidden rounded-3xl bg-[var(--ok-control-bg)] shadow-[0_24px_60px_rgba(8,5,18,0.45)]"
+      class="aspect-square w-full max-w-[420px] overflow-hidden rounded-3xl bg-[var(--ok-control-bg)] shadow-[0_24px_60px_rgba(0,0,0,0.45)]"
     >
       <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="album cover" />
       <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">

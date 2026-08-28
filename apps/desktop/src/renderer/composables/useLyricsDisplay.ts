@@ -17,7 +17,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const showMetadataTranslation = ref(true);
   const showMetadataRomaji = ref(false);
   const showMetadataTimeline = ref(true);
-  const metadataCurrentLineColor = ref('#ff4d4f');
+  const metadataCurrentLineColor = ref('var(--ok-brand-text)');
   const lyricFontSize = ref(28);
   const lyricClickOffset = ref(0);
   const isLyricsContextMenuVisible = ref(false);
@@ -101,7 +101,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   };
 
   const normalizeMetadataCurrentLineColor = (value: string) => {
-    return /^#[0-9a-fA-F]{6}$/.test(value) ? value : '#ff4d4f';
+    return /^#[0-9a-fA-F]{6}$/.test(value) ? value : 'var(--ok-brand-text)';
   };
 
   const onMetadataCurrentLineColorInput = (event: Event) => {

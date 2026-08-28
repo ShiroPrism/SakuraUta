@@ -3,7 +3,7 @@
     class="group flex cursor-pointer flex-col gap-2 rounded-xl p-3 text-left transition duration-150 hover:bg-[var(--ok-chip-hover)]"
   >
     <div
-      class="aspect-square w-full overflow-hidden rounded-xl bg-[var(--ok-control-bg)] shadow-[0_8px_20px_rgba(8,5,18,0.24)] transition duration-150 group-hover:shadow-[0_12px_28px_rgba(8,5,18,0.32)]"
+      class="aspect-square w-full overflow-hidden rounded-xl bg-[var(--ok-control-bg)] shadow-[0_8px_20px_rgba(0,0,0,0.24)] transition duration-150 group-hover:shadow-[0_12px_28px_rgba(0,0,0,0.32)]"
     >
       <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" :alt="title" />
       <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">

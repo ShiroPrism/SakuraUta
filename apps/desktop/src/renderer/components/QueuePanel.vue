@@ -218,7 +218,7 @@ onBeforeUnmount(() => {
 }
 
 .ok-queue-panel__item.is-current {
-  background: var(--ok-accent-wash);
+  background: var(--ok-brand-subtle);
 }
 
 .ok-queue-panel__indicator {
@@ -227,7 +227,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   width: 16px;
-  color: var(--ok-accent-text);
+  color: var(--ok-brand-text);
 }
 
 .ok-queue-panel__texts {
@@ -248,7 +248,7 @@ onBeforeUnmount(() => {
 }
 
 .ok-queue-panel__item.is-current .ok-queue-panel__lyric {
-  color: var(--ok-accent-text);
+  color: var(--ok-brand-text);
 }
 
 .ok-queue-panel__song {

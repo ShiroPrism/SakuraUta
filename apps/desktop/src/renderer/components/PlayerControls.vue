@@ -365,6 +365,11 @@ onBeforeUnmount(() => {
   height: 6px;
 }
 
+.ok-player-controls__track:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 3px;
+}
+
 .ok-player-controls__track-fill {
   position: absolute;
   left: 0;
@@ -431,19 +436,34 @@ onBeforeUnmount(() => {
     transform var(--ok-motion-quick) var(--ok-ease);
 }
 
-.ok-player-controls__icon-btn:hover:not(:disabled),
+.ok-player-controls__icon-btn:hover:not(:disabled) {
+  background: var(--ok-surface-3);
+  color: var(--ok-text-primary);
+}
+
 .ok-player-controls__icon-btn.is-open {
   background: var(--ok-brand-subtle);
   color: var(--ok-brand-text);
 }
 
+/* Toggled-on state hook (e.g. shuffle/repeat once wired): brand icon only. */
+.ok-player-controls__icon-btn.is-active {
+  color: var(--ok-brand-text);
+}
+
 .ok-player-controls__icon-btn:active:not(:disabled) {
+  background: var(--ok-surface-active);
   transform: scale(0.94);
 }
 
+.ok-player-controls__icon-btn:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 2px;
+}
+
 .ok-player-controls__icon-btn:disabled {
+  color: var(--ok-text-disabled);
   cursor: not-allowed;
-  opacity: 0.4;
 }
 
 .ok-player-controls__rate-btn {
@@ -467,14 +487,23 @@ onBeforeUnmount(() => {
 }
 
 .ok-player-controls__rate-btn:hover {
-  background: var(--ok-brand-subtle);
-  color: var(--ok-brand-text);
+  background: var(--ok-surface-3);
+  color: var(--ok-text-primary);
 }
 
 .ok-player-controls__rate-btn.is-open {
   background: var(--ok-brand-subtle);
   border-color: var(--ok-brand-text);
   color: var(--ok-brand-text);
+}
+
+.ok-player-controls__rate-btn:active {
+  background: var(--ok-surface-active);
+}
+
+.ok-player-controls__rate-btn:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 2px;
 }
 
 .ok-player-controls__play-btn {
@@ -489,16 +518,28 @@ onBeforeUnmount(() => {
   color: var(--ok-brand-foreground);
   cursor: pointer;
   transition:
-    filter var(--ok-motion-quick) var(--ok-ease),
+    background-color var(--ok-motion-quick) var(--ok-ease),
     transform var(--ok-motion-quick) var(--ok-ease);
 }
 
-.ok-player-controls__play-btn:hover {
-  filter: brightness(1.08);
+.ok-player-controls__play-btn:hover:not(:disabled) {
+  background: var(--ok-brand-hover);
 }
 
-.ok-player-controls__play-btn:active {
+.ok-player-controls__play-btn:active:not(:disabled) {
+  background: var(--ok-brand-active);
   transform: scale(0.96);
+}
+
+.ok-player-controls__play-btn:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 3px;
+}
+
+.ok-player-controls__play-btn:disabled {
+  background: var(--ok-surface-3);
+  color: var(--ok-text-disabled);
+  cursor: not-allowed;
 }
 
 .ok-player-controls__popover {

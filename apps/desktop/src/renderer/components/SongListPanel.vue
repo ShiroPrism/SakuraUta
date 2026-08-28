@@ -38,10 +38,8 @@
               <div
                 v-for="option in SORT_OPTIONS"
                 :key="option.field"
-                class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs text-[var(--ok-text-primary)] hover:bg-[var(--ok-control-hover)] transition-colors"
-                :class="{
-                  'text-[var(--ok-brand-text)]': sortField === option.field
-                }"
+                class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors hover:bg-[var(--ok-control-hover)]"
+                :class="sortField === option.field ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
                 @click="selectSort(option.field)"
               >
                 <div class="flex items-center gap-2">
@@ -85,7 +83,7 @@
       v-else-if="songs.length === 0"
       class="flex flex-1 flex-col items-center justify-center text-[var(--ok-text-muted)]"
     >
-      <Music class="mb-3 h-10 w-10 opacity-40" />
+      <Music class="mb-3 h-10 w-10 opacity-60" />
       <span class="mt-2">暂无歌曲</span>
       <span class="mt-1 text-xs">请在设置中配置音乐文件路径</span>
     </div>
@@ -96,11 +94,7 @@
         <div
           v-for="song in renderedSongs"
           :key="song.songId"
-          class="group relative flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-2.5 py-2 transition-colors hover:bg-[var(--ok-control-bg)]"
-          :class="{
-            'border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)]':
-              song.songId === playingSongId
-          }"
+          class="group relative flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-2.5 py-2 transition-colors hover:bg-[var(--ok-surface-3)]"
           @click="$emit('play', song)"
           @mouseenter="startHoverTimer(song)"
           @mouseleave="cancelHoverTimer"
@@ -109,7 +103,7 @@
           <div class="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]">
             <!-- Default icon (always rendered, behind cover) -->
             <div class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">
-              <Music class="h-5 w-5 opacity-50" />
+              <Music class="h-5 w-5 opacity-60" />
             </div>
             <!-- Cover image (loads lazily, covers icon when successful) -->
             <img
@@ -124,10 +118,8 @@
           <!-- Song info -->
           <div class="min-w-0 flex-1">
             <div
-              class="truncate text-sm font-medium text-[var(--ok-text-primary)]"
-              :class="{
-                'text-[var(--ok-brand-text)]': song.songId === playingSongId
-              }"
+              class="truncate text-sm font-medium"
+              :class="song.songId === playingSongId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
             >
               {{ song.title }}
             </div>

@@ -5,7 +5,7 @@
   >
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
-        class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-chip-active-border)]"
+        class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-border-emphasis)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
         @click="$emit('toggle-now-playing')"
       >
         <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
@@ -21,7 +21,7 @@
         </span>
       </button>
       <div class="min-w-0">
-        <p class="truncate text-sm font-semibold text-[var(--ok-text-primary)]">{{ title }}</p>
+        <p class="truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ title }}</p>
         <p class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
       </div>
     </div>
@@ -120,10 +120,23 @@ defineEmits<{
     color var(--ok-motion-quick) var(--ok-ease);
 }
 
-.ok-queue-toggle:hover,
+.ok-queue-toggle:hover {
+  background: var(--ok-surface-3);
+  color: var(--ok-text-primary);
+}
+
+.ok-queue-toggle:active {
+  background: var(--ok-surface-active);
+}
+
 .ok-queue-toggle.is-active {
   background: var(--ok-brand-subtle);
   color: var(--ok-brand-text);
+}
+
+.ok-queue-toggle:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 2px;
 }
 
 .ok-now-playing-hint {

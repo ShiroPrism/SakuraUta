@@ -166,6 +166,15 @@ onBeforeUnmount(() => {
   color: var(--ok-text-primary);
 }
 
+.ok-queue-panel__close:active {
+  background: var(--ok-surface-active);
+}
+
+.ok-queue-panel__close:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 1px;
+}
+
 .ok-queue-panel__empty {
   display: flex;
   flex: 1;
@@ -214,11 +223,16 @@ onBeforeUnmount(() => {
 }
 
 .ok-queue-panel__item:hover {
-  background: var(--ok-surface-2);
+  background: var(--ok-surface-3);
 }
 
-.ok-queue-panel__item.is-current {
-  background: var(--ok-brand-subtle);
+.ok-queue-panel__item:active {
+  background: var(--ok-surface-active);
+}
+
+.ok-queue-panel__item:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 1px;
 }
 
 .ok-queue-panel__indicator {
@@ -288,6 +302,11 @@ onBeforeUnmount(() => {
 .ok-queue-panel__entry:hover .ok-queue-panel__remove,
 .ok-queue-panel__remove:focus-visible {
   opacity: 1;
+}
+
+.ok-queue-panel__remove:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 1px;
 }
 
 .ok-queue-panel__remove:hover {

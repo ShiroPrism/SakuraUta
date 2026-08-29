@@ -3,7 +3,8 @@
     <input
       :value="props.searchQuery"
       type="text"
-      class="flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-4 py-[13px] text-base text-[var(--ok-text-primary)] outline-none placeholder:text-[var(--ok-text-muted)] focus:border-[var(--ok-brand-text)]"
+      class="flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-4 py-[13px] text-base outline-none placeholder:text-[var(--ok-text-muted)] focus:border-[var(--ok-brand-text)]"
+      :style="{ color: 'var(--ok-text-primary)' }"
       placeholder="输入日语或罗马音... (例如：食べる, taberu)"
       @input="props.onSearchInput"
       @keyup.enter="props.handleSearch"

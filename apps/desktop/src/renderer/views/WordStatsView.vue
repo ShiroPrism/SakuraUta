@@ -5,7 +5,8 @@
         <div class="flex items-center gap-2">
           <select
             :value="scope"
-            class="rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)]"
+            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-sm"
+            :style="{ color: 'var(--ok-text-primary)' }"
             @change="$emit('update:scope', ($event.target as HTMLSelectElement).value)"
           >
             <option value="library">整个曲库</option>
@@ -13,7 +14,8 @@
           </select>
           <select
             :value="posFilter"
-            class="rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)]"
+            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-sm"
+            :style="{ color: 'var(--ok-text-primary)' }"
             @change="$emit('update:pos-filter', ($event.target as HTMLSelectElement).value)"
           >
             <option value="content">实词</option>

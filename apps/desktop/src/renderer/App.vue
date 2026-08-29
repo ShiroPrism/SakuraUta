@@ -22,11 +22,22 @@
       </div>
     </div>
 
-    <CustomTitleBar class="relative z-20" :page-title="pageTitle" @navigate-settings="navigateTo('settings')" />
+    <div class="relative z-10 flex h-screen">
+      <SidebarNav
+        :items="sidebarItems"
+        :current-view="currentView"
+        :collapsed="sidebarCollapsed"
+        @select="navigateTo"
+      />
 
-    <div class="relative z-10 flex h-[calc(100vh-38px)] flex-col overflow-hidden bg-[var(--ok-base)]">
-      <div class="flex min-h-0 flex-1">
-        <SidebarNav :items="sidebarItems" :current-view="currentView" @select="navigateTo" />
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col bg-[var(--ok-base)]">
+        <CustomTitleBar
+          class="relative z-20"
+          :page-title="pageTitle"
+          :sidebar-collapsed="sidebarCollapsed"
+          @navigate-settings="navigateTo('settings')"
+          @toggle-sidebar="sidebarCollapsed = !sidebarCollapsed"
+        />
 
         <main class="ok-scroll relative min-h-0 flex-1 overflow-y-auto">
           <HomeView v-if="currentView === 'home'" :recently-played="recentlyPlayed" @play-song="playSongById" />
@@ -173,20 +184,20 @@
             @update:ankiMediaPath="ankiMediaPath = $event"
           />
         </main>
+
+        <!-- Spacer for the fixed bottom player bar (teleported below so it can sit above the overlay) -->
+        <div class="h-[84px] flex-shrink-0"></div>
+
+        <audio
+          ref="audioPlayer"
+          :src="activeAudioUrl"
+          class="hidden"
+          @timeupdate="handleAudioTimeUpdate"
+          @loadedmetadata="handleLoadedMetadata"
+          @play="isPlaying = true"
+          @pause="isPlaying = false"
+        />
       </div>
-
-      <!-- Spacer for the fixed bottom player bar (teleported below so it can sit above the overlay) -->
-      <div class="h-[84px] flex-shrink-0"></div>
-
-      <audio
-        ref="audioPlayer"
-        :src="activeAudioUrl"
-        class="hidden"
-        @timeupdate="handleAudioTimeUpdate"
-        @loadedmetadata="handleLoadedMetadata"
-        @play="isPlaying = true"
-        @pause="isPlaying = false"
-      />
     </div>
 
     <Teleport to="body">
@@ -400,6 +411,10 @@ const FLAT_BACKGROUND = 'none';
 
 // Navigation and prototype data
 const { currentView, viewParams, sidebarItems, navigateTo, navigateBack } = useNavigation();
+
+const sidebarCollapsed = ref(localStorage.getItem('okashi:sidebar-collapsed') === 'true');
+watch(sidebarCollapsed, (v) => localStorage.setItem('okashi:sidebar-collapsed', String(v)));
+
 const { recentlyPlayed, recordRecentlyPlayed } = useRecentlyPlayed();
 const { playlists, createPlaylist, addPlaylist } = usePlaylists();
 const {

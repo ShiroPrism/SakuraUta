@@ -3,8 +3,16 @@
     class="flex h-[38px] flex-shrink-0 select-none items-center justify-between border-b border-[var(--ok-divider)] bg-[var(--ok-surface-1)]"
     data-testid="custom-title-bar"
   >
-    <!-- Left: app icon + menu -->
+    <!-- Left: sidebar toggle + app icon + menu -->
     <div class="flex h-full items-center gap-1 px-2 no-drag">
+      <button
+        class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+        :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+        @click="emit('toggle-sidebar')"
+      >
+        <component :is="sidebarCollapsed ? PanelLeftOpen : PanelLeftClose" :size="16" />
+      </button>
+
       <div
         ref="menuTriggerRef"
         role="button"
@@ -72,17 +80,19 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { onClickOutside } from '@vueuse/core';
-import { Music, Minus, Square, Copy, X, Settings } from 'lucide-vue-next';
+import { Music, Minus, Square, Copy, X, Settings, PanelLeftOpen, PanelLeftClose } from 'lucide-vue-next';
 import { useWindowControls } from '../../composables/useWindowControls.js';
 
 interface Props {
   pageTitle?: string;
+  sidebarCollapsed?: boolean;
 }
 
 defineProps<Props>();
 
 const emit = defineEmits<{
   'navigate-settings': [];
+  'toggle-sidebar': [];
 }>();
 
 const { isElectron, isMaximized, minimize, maximize, close } = useWindowControls();

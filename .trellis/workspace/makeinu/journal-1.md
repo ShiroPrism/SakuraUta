@@ -1,0 +1,214 @@
+# Journal - makeinu (Part 1)
+
+> AI development session journal
+> Started: 2026-08-09
+
+---
+
+
+
+## Session 1: 多文件夹音乐库重构 + 播放延迟优化 + LRC解析修复
+
+**Date**: 2026-08-09
+**Task**: 多文件夹音乐库重构 + 播放延迟优化 + LRC解析修复
+**Branch**: `main`
+
+### Summary
+
+Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json持久化+watcher多文件夹; SettingsPanel/useSettings/App.vue 多文件夹UI+localStorage迁移; fileResolver持久化DB连接+路径缓存; handleSongMetadata懒缓存到song_state; fetchSongLines提前并行; lyric-parser修复\r换行LRC解析为0行bug
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7d01682` | (see git log) |
+| `0cfb539` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+---
+
+## Session 2: 在线音乐平台 Provider 集成（后端）
+
+**Date**: 2026-08-09
+**Task**: 08-09-online-music-providers
+**Branch**: `main`
+
+### Summary
+
+参考 listen1 开源实现，新建 `packages/online-music` 能力层，集成 netease/qq/kuwo/migu 四平台的搜索/歌单广场/榜单/播放URL/歌词。统一 Promise 化 `MusicProvider` 契约；netease weapi/eapi 用 node:crypto+BigInt 复刻（零新增依赖）；kuwo token+Secret 头；migu 无签名端点+播放降档；qq vkey 128k。自动换源（kuwo→qq→migu 撞库）默认开启；内存 cookie jar / LRU / URL TTL / 曲目备忘录；在线歌词 lyric-parser 时间轴 + jp-nlp 实时注音罗马音（不落库）。后端独立路由族 `/api/online/*`（onlineHandlers.ts + main-dev.ts 接线），CLI `online search/url/lyric/playlist` 子命令族。在线曲目不入索引、不落库，本地搜索零改动。
+
+四平台真实网络冒烟全通过（netease 320k / kuwo / migu / qq-smartbox），VIP/版权正确置灰走换源。33 单测全绿，全仓 typecheck/test/desktop build 全绿，本地搜索基线无回归。
+
+### 决策记录
+
+- ADR-0012 已成文（含三轮 grill-with-docs 拷问决策）
+- glossary 新增"在线音乐集成"节（7 术语）
+- change-log/0.10.0.md；全仓版本 0.9.3 → 0.10.0
+
+### Status
+
+[OK] **Completed**（代码未提交，待用户确认）
+
+
+## Session 2: Okashi 桌面端 UI 重构原型框架收尾
+
+**Date**: 2026-08-19
+**Task**: Okashi 桌面端 UI 重构原型框架收尾
+**Branch**: `main`
+
+### Summary
+
+完成桌面端 Spotify/Apple Music 风格三栏 UI 重构原型：安装 shadcn-vue（new-york）并接入 Tailwind CSS v4 与 @lucide/vue；新增 SidebarNav、BottomPlayerBar、多视图路由、单词统计、五十音、导入等视图与组合式函数；修复 defineEmits 语法、未使用变量与 .tmp-esm-test lint 报错；通过 pnpm lint、typecheck、build；版本号提至 0.10.0。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `16bc6d7` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 3: 播放器 UI 修复：歌词跟随、正在播放覆盖层、页面标题 (0.10.1)
+
+**Date**: 2026-08-23
+**Task**: 播放器 UI 修复：歌词跟随、正在播放覆盖层、页面标题 (0.10.1)
+**Branch**: `main`
+
+### Summary
+
+修复三个 0.10.0 遗留 bug：(1) 搜词页歌词不随播放滚动——根因是 v-for 内联函数 ref 失效、Electron 渲染进程忽略 smooth scrollTo 且 requestAnimationFrame 从不触发，新增 setTimeout 驱动的 smoothScroll 工具并重排容器 ref；(2) 正在播放覆盖层分词可见性改为受控 leftTab、动画改 CSS keyframes 状态机、播放栏 Teleport z-50 压住覆盖层；(3) 移除全部 PageHeader，标题栏中间显示页面标题。平台限制沉淀到 frontend/quality-guidelines.md。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c2c389d` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 4: 设计系统克制化 + 播放栏补全 + 播放队列面板（0.11.0）
+
+**Date**: 2026-08-28
+**Task**: 设计系统克制化 + 播放栏补全 + 播放队列面板（0.11.0）
+**Branch**: `main`
+
+### Summary
+
+父任务+三子任务落地：按克制化原则重写 DESIGN.md 与 --ok-* 主题（去装饰渐变/光斑，WCAG AA，ADR-0012）；恢复底栏倍速/音量控件并修复 0.10.2 引入的样式异常；新增播放队列右侧滑出面板（队列自有化、条目移除与索引修正、三种关闭路径）。CDP 实测回归通过，变更日志 0.11.0 完成。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6b078ec` | (see git log) |
+| `abe612a` | (see git log) |
+| `47bd9df` | (see git log) |
+| `685839e` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 5: 歌词统计功能——真实词频 + 词性/罗马音列 + 点击跳转搜词（0.12.0）
+
+**Date**: 2026-08-28
+**Task**: 歌词统计功能：真实词频 + 词性/罗马音列 + 点击跳转搜词
+**Branch**: `main`
+
+### Summary
+
+把只有 mock UI 的歌词统计页接到真实数据：`SqliteSearchService.wordStats()` 聚合 `lyric_tokens`（实词口径、base_form 归并、众数读音/词性，ADR-0013），新增 `/api/word-stats` 端点与 `word-stats` IPC 通道（三端点同步），前端双范围（整个曲库/当前播放列表，后者取运行时播放队列去重 songIds）+ 词性筛选 + 每页 200 加载更多，点击单词 `runSearchFromHistory` 直达搜词。无 schema 变更、不需要 rebuild。调试发现并修复原型遗留隐性 bug：`App.vue` 用连字符形式 `@update-scope` 监听组件冒号形式 `emit('update:scope')`，Vue 3 不做该方向回退导致下拉一直无效。CDP 实测回归：筛选切换总数 202885/14180 → 69136/3335、空队列空态、点击跳转与历史写入、返回状态保留、可愛い/痛い 搜索回归均通过；typecheck（7 项目）/ 全部测试（含 5 个新增）/ desktop build 全绿。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `07da718` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 6: 歌词统计修正——JMdict 原型读音 + 列序调整 + 词典查看/搜词列（0.12.1）
+
+**Date**: 2026-08-28
+**Task**: 歌词统计修正：JMdict 原型读音修复 + 列序调整 + 词典查看/搜词列
+**Branch**: `main`
+
+### Summary
+
+修复 0.12.0 变形词读音错误：众数读音常来自活用形表层（知る：知ら 335 > 知る 63 → しら）。`SqliteSearchService` 新增 JMdict 读音索引（懒加载全表流式遍历，多值单元格 ' | ' 拆分，众数在候选中保留、否则取词典首候选、无匹配保留、词典缺失失败开放；留存 ~36MB）。列调整：读音→平假名、罗马音移到词性前、末列新增搜词图标列；行点击改为复用 WordDetailPopup + /api/word-detail 的词典弹窗，原跳转搜词移到搜词列（@click.stop）。CDP 实测：知る→しる/行く→いく/見る→みる/君→きみ保留/てる 保留；弹窗开关、搜词跳转、筛选/加载更多/搜索回归全部通过；61 测试与 7 项目 typecheck、desktop build 全绿。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6288c07` | (see git log) |
+
+### Status
+
+[OK] **Completed**
+
+---
+
+## Session 7: UI 视觉重构——CureIdol Pink 品牌色系统与中性深色底（0.13.0）
+
+**Date**: 2026-08-28
+**Task**: 父任务 08-28-ui-brand-color-system + 子任务 A/B/C/D（全部归档）
+**Branch**: `main`
+
+### Summary
+
+按用户品牌决策把 0.11.0「紫夜自习室」反转为「中性深色音乐播放器 + CureIdol Pink」：#ED2D7A 成为唯一品牌色（填充锁定原值，文本语义用提亮变体保 AA），中性锌色板取代紫底，中性高对比 CTA 退役并入品牌。ADR-0014 取代/修订 ADR-0012 决策 1-2（保留无渐变/AA/8px/动效三档）。四阶段：A 契约修订 + --ok-accent*→--ok-brand* 全库改名（106 处）+ globals.css 对齐；B 外壳侧栏导航六状态；C 播放键/进度条/当前行品牌落位（顺带修复条件类级联失效）；D shadcn 原语状态补齐 + 页面收尾 + 全局兜底焦点环。DESIGN.md §8 对比度 37 组实测回填全达标。CDP 自动化回归：播放 50/50、歌词联动 21/21、六状态实测、双模式全视图截图。红线全过：品牌实心填充全应用仅 5 处。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a906276` | feat(desktop): 品牌色系统重建——中性锌底 + CureIdol Pink #ED2D7A |
+| `1fc78e8` | feat(desktop): 外壳与侧栏接入新品牌色系统——导航六状态补齐 |
+| `ac45639` | feat(desktop): 歌曲列表与播放栏品牌色落位——播放键六状态、当前行仅标题染色 |
+| `466cd4b` | feat(desktop): 基础组件状态补齐与页面收尾——品牌色重构完成 (0.13.0) |
+| `c022b33` | docs: 0.13.0 变更日志——CureIdol Pink 品牌色系统与中性深色底 |
+
+### Notes
+
+- 两处对用户基准值的推导修正（均按其「可读性优先」条款）：三级文本 #71717A→#8F8F98（原值 3.6:1 不达 AA）；默认边框取最弱档 #27272A（避免全卡片明显边框）。
+- 遗留人工项：歌词字号抖动、真实右键体感、进度拖动手感、有翻译数据歌曲的互斥展示；设置页两个「应用」强调按钮按严口径是否降级由设计师裁定。
+- 验证教训：重复启动第二实例会因端口/用户目录冲突半死，停止时可能连带清理既有实例——已写入项目记忆。
+
+### Status
+
+[OK] **Completed**
+
+
+## Session 5: 侧边栏收起展开与顶部菜单栏重构 (0.14.0)
+
+**Date**: 2026-08-30
+**Task**: 侧边栏收起展开与顶部菜单栏重构 (0.14.0)
+**Branch**: `main`
+
+### Summary
+
+侧边栏提升为全窗口高度并支持收起/展开（71px/220px，localStorage 持久化），顶部菜单栏缩减到内容区且标题居中，切换入口置于菜单栏左侧。收起动画文字经 max-width 渐进遮盖，图标全程零位移、两态内边距一致（各 13px）。全程用 Playwright Electron 实测 DOM 坐标验证。附带修复 .gitignore 的 .*/ 规则，.trellis/ 归档与日志纳入版本控制。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6f7f13a` | (see git log) |
+
+### Status
+
+[OK] **Completed**

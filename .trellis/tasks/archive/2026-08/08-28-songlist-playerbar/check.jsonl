@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/08-28-songlist-playerbar/prd.md", "reason": "验收标准（播放全流程回归、截图、无硬编码色）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/design.md", "reason": "播放键/进度条/当前行品牌落位规范（检查依据）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/prd.md", "reason": "品牌色白名单与红线（品牌过量检查）"}
+{"file": "apps/desktop/AGENTS.md", "reason": "歌词/播放器交互回归清单"}

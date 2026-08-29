@@ -1,0 +1,5 @@
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/prd.md", "reason": "验收红线与跨子任务验收标准（检查基准）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/design.md", "reason": "token 取值表与对比度要求（检查依据）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层禁止模式检查清单"}
+{"file": "doc/adr/0012-design-system-restraint.md", "reason": "确认保留项（无渐变/AA/8px/动效三档）未被破坏"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端验证重点与回归项"}

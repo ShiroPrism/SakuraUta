@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/08-28-layout-sidebar/prd.md", "reason": "验收标准（侧栏状态截图、对比度、无硬编码色）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/design.md", "reason": "表面阶梯与选中态规范（检查依据）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/prd.md", "reason": "品牌色白名单与红线（品牌过量检查）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层禁止模式检查清单"}

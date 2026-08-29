@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/08-28-color-system-tokens/prd.md", "reason": "验收标准（grep 零残留、对比度回填、构建通过）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/design.md", "reason": "token 目标取值表（逐项比对实现）"}
+{"file": "doc/adr/0012-design-system-restraint.md", "reason": "确认保留项（无渐变/AA/8px/动效三档）未被破坏"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层禁止模式检查清单"}

@@ -1,0 +1,31 @@
+{
+  "id": "ui-brand-color-system",
+  "name": "ui-brand-color-system",
+  "title": "UI 视觉重构：CureIdol Pink 品牌色系统",
+  "description": "",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-08-28",
+  "completedAt": "2026-08-29",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "08-28-color-system-tokens",
+    "08-28-layout-sidebar",
+    "08-28-songlist-playerbar",
+    "08-28-components-pages"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量检查标准（检查阶段对照）"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "核对三处接口同步（main-dev / preload / env.d.ts）无遗漏"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "验证矩阵：typecheck/test/build/手工回归清单"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端回归重点：搜索、播放、歌词联动不破坏"}
+{"file": "packages/AGENTS.md", "reason": "packages 层验证：typecheck + test + 静默降级文化检查"}
+{"file": "doc/adr/0012-design-system-restraint.md", "reason": "核对新 UI 未引入渐变/阴影/新色值"}

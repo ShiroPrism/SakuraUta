@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库边界、验证矩阵与操作不变量；新增 packages 与后端接线必读"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "在线能力跨 packages/backend/CLI 多层，数据流与契约边界思考"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "http 封装/cookie jar/LRU 等基础设施避免与现有工具重复造轮子"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "env.d.ts 类型与后端接线的桌面端约定入口（本期仅类型同步，不做 UI）"}
+{"file": "doc/adr/0012-online-music-providers.md", "reason": "本任务全部设计决策与取舍的权威记录"}
+{"file": "doc/glossary.md", "reason": "在线音乐集成术语表（online-music 包/Provider/换源/URL TTL/置灰）"}

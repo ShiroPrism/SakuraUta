@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "跨层改动（packages/search → backend → IPC → renderer）的边界与验证矩阵"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "数据契约跨 4 层传递（WordStatEntry/ApiResponse/UI 类型），防契约漂移"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "重写 useWordStats composable 的规范"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "WordStatsView/WordStatRow 哑组件改造规范"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "composable 状态挂载在 App.vue 的既有模式"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "env.d.ts / preload / 响应类型的同步要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端硬边界：IPC/HTTP 双通道、接口三处同步、Tailwind/shadcn/Lucide 约定"}
+{"file": "packages/AGENTS.md", "reason": "packages 层约束：Node 可独立运行、可单测、不依赖 UI"}
+{"file": "doc/adr/0012-design-system-restraint.md", "reason": "UI 必须遵循克制化设计契约（--ok-* token、无渐变无阴影）"}
+{"file": "doc/glossary.md", "reason": "术语口径：Token/base form/reading/兜底 token/播放队列 vs 歌单"}

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Frontend Quality Check section — verify renderer invariants after changes"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Code reuse checklist — before modifying constants/config, search first; avoid duplicate patterns across layers"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer consistency check — data format changes between main/renderer/indexer layers"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Repository validation matrix — verify search/index behavior changes against AGENTS query matrix"}

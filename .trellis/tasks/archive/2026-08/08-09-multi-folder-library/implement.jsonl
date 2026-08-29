@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Frontend spec layer — Pre-Development Checklist and key invariants for renderer changes (window.okashi bridge, Tailwind, no Node direct access)"}
+{"file": ".trellis/spec/guides/index.md", "reason": "Cross-package thinking guides — code reuse, cross-layer thinking triggers for multi-layer refactoring"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Repository boundaries and validation matrix — required before search/index/NLP changes"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Data flow across main/renderer/indexer layers — this task touches all three"}
+{"file": ".trellis/tasks/08-09-multi-folder-library/design.md", "reason": "Technical design: baseKey strategy, data flow, contracts, migration, key files"}
+{"file": ".trellis/tasks/08-09-multi-folder-library/implement.md", "reason": "Execution plan: phased checklist A-D, validation commands, risky files, rollback points"}

@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/08-28-components-pages/prd.md", "reason": "验收标准（六状态齐备、全视图回归、对比度终版）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/design.md", "reason": "组件语义映射与对比度要求（检查依据）"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/prd.md", "reason": "跨子任务验收标准与红线（整合评审基准）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层禁止模式检查清单"}

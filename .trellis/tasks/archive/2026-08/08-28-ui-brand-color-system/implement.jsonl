@@ -1,0 +1,7 @@
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/prd.md", "reason": "父任务需求源、禁止事项红线、任务地图与跨子任务验收标准"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/design.md", "reason": "唯一技术设计：新旧 token 映射、色板取值与推导修正、组件语义映射、契约修订方案"}
+{"file": ".trellis/tasks/08-28-ui-brand-color-system/implement.md", "reason": "执行顺序、验证命令、评审门与回滚点"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "渲染层工程规范入口与开发前检查清单"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层禁止模式（含样式与图标约定）"}
+{"file": "doc/adr/0012-design-system-restraint.md", "reason": "被取代/修订的前任设计决策，ADR-0014 需引用"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界、命令与验证重点"}

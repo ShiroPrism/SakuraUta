@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Defines renderer scope, bridge contract sync rules, and Tailwind constraints for the UI refactor."}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Guidelines for Vue SFC props/events, presentation-focused components, and interaction patterns to preserve during lyrics panel reuse."}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "Rules for component-local vs composable-managed state; App.vue remains composition root for shared playback/lyrics state."}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "Type boundary and synchronization rules for preload bridge and shared domain types."}
+{"file": "apps/desktop/AGENTS.md", "reason": "Desktop-specific boundaries: renderer must not access Node directly; window.okashi / IPC sync requirements."}

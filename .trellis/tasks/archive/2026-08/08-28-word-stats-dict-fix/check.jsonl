@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/index.md", "reason": "验证矩阵与 AI 评审误报甄别规则入口"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对验证命令矩阵：typecheck / test / desktop build / CDP 回归"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 质量检查项（状态、可访问性、动画限制）"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "新增 props/emits 与 TokenDetail 组装的类型安全检查"}
+{"file": "doc/adr/0013-word-stats-content-words.md", "reason": "验收对照：实词口径与读音修正决策是否落实"}

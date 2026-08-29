@@ -1,0 +1,4 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "Validation commands and regression matrix for desktop UI/lyrics/player changes."}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Quality expectations for renderer code, including build/type-check gates."}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Re-check component contracts and preserved interaction patterns after implementation."}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "Verify bridge/API type synchronization and avoid implicit any in new IPC code."}

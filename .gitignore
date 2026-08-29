@@ -10,6 +10,13 @@ apps/desktop/release
 apps/desktop/.deploy-app
 coverage/
 .*/
+!.trellis/
+# Trellis 运行时产物不入库（归档任务与会话日志需追踪）
+.trellis/.backup-*
+.trellis/worktrees/
+.trellis/.template-hashes.json
+.trellis/.runtime/
+.trellis/.cache/
 .vscode/
 resource/
 other/

@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "验收矩阵：packages 改动须过 typecheck/test/CLI 冒烟；desktop 改动须过 build"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "env.d.ts 类型同步与接口一致性检查"}
+{"file": "doc/adr/0012-online-music-providers.md", "reason": "验收口径：不落库/独立路由族/换源/置灰显式上报/不污染本地搜索"}
+{"file": "doc/glossary.md", "reason": "术语一致性：置灰、临时播放、URL TTL、换源等命名是否落实"}
+{"file": "doc/adr/0011-engineering-audit-baseline.md", "reason": "静默降级反模式检查——上游失败必须显式上报而非空数组"}

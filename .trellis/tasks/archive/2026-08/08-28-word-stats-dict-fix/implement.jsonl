@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "packages/* 与 apps/desktop 边界、验证矩阵；本次改动跨 packages/search 与桌面端"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "读音解析跨 search 包→handler→renderer 的数据流契约检查"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "词典弹窗与 fetch 必须复用 WordDetailPopup/useTokenization 既有模式，不新写"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 作用域与双通道（window.okashi/HTTP）约束入口"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "useWordStats 新增弹窗状态的 composable 规范"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "WordStatRow/WordStatsView 组件改动规范"}
+{"file": "doc/adr/0013-word-stats-content-words.md", "reason": "词频口径与既有决策背景；本任务将追加读音修正小节"}

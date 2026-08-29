@@ -1,0 +1,79 @@
+# Repository Architecture and Operations Guide
+
+This guide captures stable project knowledge migrated from AGENTS and changelog milestones.
+
+## 1. Monorepo Architecture
+
+- `apps/desktop`: Electron + Vue shell (UI, desktop runtime orchestration).
+- `packages/*`: core Node-capable capabilities (CLI-invokable, testable, non-UI).
+- `data`: runtime database, dictionaries, cache, user dictionary artifacts.
+- `assets`: static mapping resources (for example kanji-variant maps).
+- `doc/adr`: architecture decision records and historical rationale.
+- `scripts`: operational and maintenance tooling.
+
+## 2. Core Boundaries (Non-Negotiable)
+
+- `packages/*` must remain independent from Electron/renderer dependencies.
+- Electron is shell-only; keep Main, Preload/IPC, and Renderer responsibilities clear.
+- NLP engine integration is centered in `packages/jp-nlp` (Lindera + language routing + reading/romaji/normalization).
+- Prefer root-cause fixes over renderer-side symptom patches.
+- API/IPC/data structure changes require synchronized caller and type declaration updates.
+
+## 3. Operational Invariants
+
+- Dictionaries are external assets; new environment setup includes `pnpm fetch:dicts`.
+- Changes touching indexing/tokenization/recall/schema must include a rebuild reminder:
+  - `pnpm dev:cli -- rebuild`
+- Search quality work should preserve project regression baseline:
+  - `可愛い / かわいい`
+  - `痛い`
+  - `押し寄せる`
+  - `仕込む`
+  - `騙す / だます`
+- Cross-language and kanji-variant regression baseline:
+  - `梦 -> 夢`
+  - `铁 / 鐵 -> 鉄`
+  - `愛 / 風`
+
+## 4. Desktop-Specific Guardrails
+
+- Renderer must not directly use Node capabilities.
+- Use bridge/API contracts consistently across:
+  - `apps/desktop/src/main-dev.ts`
+  - `apps/desktop/src/main.ts` / `apps/desktop/src/preload.ts`
+  - `apps/desktop/src/renderer/env.d.ts`
+- Keep default development ports stable unless explicitly required (`5173`, `3001`).
+
+## 5. Validation Matrix
+
+### Package-layer changes
+
+- `pnpm typecheck`
+- `pnpm test`
+- `pnpm dev:cli -- search <keyword>` (smoke)
+
+### Desktop-layer changes
+
+- `pnpm --filter @okashi/desktop build`
+- Manual verification: app startup, search, click-to-play, lyrics sync
+
+### Search / routing / NLP-sensitive changes
+
+- Run regression set from section 3.
+- Validate language-routing expectations for Japanese-song kanji lines (ADR-0010 behavior).
+
+## 6. Milestone Knowledge from Changelog (Durable Summary)
+
+- `0.1.x`: Node-first package architecture and CLI indexing/search baseline established.
+- `0.2.x - 0.3.x`: desktop shell and modular renderer/composables architecture matured.
+- `0.4.x - 0.8.x`: NLP engine evolution (kuromoji -> sudachi -> Lindera) and performance architecture upgrades.
+- `0.7.x - 0.9.x`: two-phase indexing/enrichment, multilingual and kanji-variant search improvements, ranking and routing hardening.
+- `0.9.3`: engineering health hardening (quality net, build-chain reliability, safety tightening).
+
+Use changelog files for exact chronology. Use this guide for durable operational expectations.
+
+## 7. Documentation Placement Rules
+
+- Keep AGENTS concise: immediate guardrails and command-level obligations.
+- Put detailed behavioral changes in `change-log/*`.
+- Put stable coding and architecture conventions in `.trellis/spec/*`.

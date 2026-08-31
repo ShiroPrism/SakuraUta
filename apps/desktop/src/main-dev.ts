@@ -366,6 +366,10 @@ interface SongListItem {
   fileSize: number;
   modifiedAt: number;
   duration: number;
+  title: string;
+  artist: string;
+  album: string;
+  hasCover: boolean;
 }
 
 async function handleAllSongs(): Promise<SongListItem[]> {
@@ -375,50 +379,65 @@ async function handleAllSongs(): Promise<SongListItem[]> {
 
   let db: Database.Database | undefined;
   try {
-    db = new Database(currentDbPath, { readonly: true });
-    try {
-      const rows = db
-        .prepare(
-          `
-            SELECT song_id, audio_path, file_size_bytes, modified_at_ms, duration_sec
-            FROM song_state
-            ORDER BY song_id ASC
-          `
-        )
-        .all() as Array<{
-        song_id: string;
-        audio_path: string;
-        file_size_bytes?: number;
-        modified_at_ms?: number;
-        duration_sec?: number;
-      }>;
+    db = new Database(currentDbPath);
+    ensureSongMetadataColumns(db);
+    const columns = new Set(
+      (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((c) => c.name)
+    );
+    const rows = db
+      .prepare(
+        `
+          SELECT
+            song_id,
+            audio_path,
+            ${columns.has('file_size_bytes') ? 'file_size_bytes' : '0'} AS file_size_bytes,
+            ${columns.has('modified_at_ms') ? 'modified_at_ms' : '0'} AS modified_at_ms,
+            ${columns.has('duration_sec') ? 'duration_sec' : '0'} AS duration_sec,
+            meta_title,
+            meta_artist,
+            meta_album,
+            meta_has_cover
+          FROM song_state
+          ORDER BY song_id ASC
+        `
+      )
+      .all() as SongStateRow[];
 
-      return rows.map((row) => ({
+    const missingMetadataRows = rows.filter((row) => row.meta_title == null);
+    let nextMissingIndex = 0;
+    const cacheMetadata = db.prepare(
+      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
+    );
+    const workerCount = Math.min(4, missingMetadataRows.length);
+
+    await Promise.all(
+      Array.from({ length: workerCount }, async () => {
+        while (nextMissingIndex < missingMetadataRows.length) {
+          const row = missingMetadataRows[nextMissingIndex++];
+          const metadata = await readSongMetadata(row.song_id, row.audio_path);
+          cacheMetadata.run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, row.song_id);
+          row.meta_title = metadata.title;
+          row.meta_artist = metadata.artist;
+          row.meta_album = metadata.album;
+          row.meta_has_cover = metadata.hasCover ? 1 : 0;
+        }
+      })
+    );
+
+    return rows.map((row) => {
+      const fallback = parseSongIdFallback(row.song_id);
+      return {
         songId: row.song_id,
         audioPath: row.audio_path,
         fileSize: Number(row.file_size_bytes ?? 0),
         modifiedAt: Number(row.modified_at_ms ?? 0),
-        duration: Number(row.duration_sec ?? 0)
-      }));
-    } catch {
-      const rows = db
-        .prepare(
-          `
-            SELECT song_id, audio_path
-            FROM song_state
-            ORDER BY song_id ASC
-          `
-        )
-        .all() as Array<{ song_id: string; audio_path: string }>;
-
-      return rows.map((row) => ({
-        songId: row.song_id,
-        audioPath: row.audio_path,
-        fileSize: 0,
-        modifiedAt: 0,
-        duration: 0
-      }));
-    }
+        duration: Number(row.duration_sec ?? 0),
+        title: row.meta_title || fallback.title,
+        artist: row.meta_artist || fallback.artist,
+        album: row.meta_album || '',
+        hasCover: Boolean(row.meta_has_cover)
+      };
+    });
   } finally {
     db?.close();
   }
@@ -432,6 +451,61 @@ interface SongMetadata {
   hasCover: boolean;
 }
 
+interface SongStateRow {
+  song_id: string;
+  audio_path: string;
+  file_size_bytes?: number;
+  modified_at_ms?: number;
+  duration_sec?: number;
+  meta_title?: string | null;
+  meta_artist?: string | null;
+  meta_album?: string | null;
+  meta_has_cover?: number | null;
+}
+
+function parseSongIdFallback(songId: string): Pick<SongMetadata, 'title' | 'artist'> {
+  const parts = songId.split(' - ');
+  return {
+    artist: parts[0] || 'Unknown Artist',
+    title: parts.slice(1).join(' - ') || songId
+  };
+}
+
+function ensureSongMetadataColumns(db: Database.Database): void {
+  const columnNames = new Set(
+    (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((column) => column.name)
+  );
+  if (!columnNames.has('meta_title')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_title TEXT');
+  }
+  if (!columnNames.has('meta_artist')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_artist TEXT');
+  }
+  if (!columnNames.has('meta_album')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_album TEXT');
+  }
+  if (!columnNames.has('meta_has_cover')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_has_cover INTEGER DEFAULT 0');
+  }
+}
+
+async function readSongMetadata(songId: string, audioPath: string): Promise<SongMetadata> {
+  const fallback = parseSongIdFallback(songId);
+  try {
+    const { parseFile } = await import('music-metadata');
+    const metadata = await parseFile(audioPath);
+    return {
+      songId,
+      title: metadata.common.title || fallback.title,
+      artist: metadata.common.artist || fallback.artist,
+      album: metadata.common.album || '',
+      hasCover: (metadata.common.picture?.length ?? 0) > 0
+    };
+  } catch {
+    return { songId, ...fallback, album: '', hasCover: false };
+  }
+}
+
 async function handleSongMetadata(songId: string): Promise<SongMetadata | null> {
   if (!currentDbPath || !songId.trim()) {
     return null;
@@ -442,31 +516,13 @@ async function handleSongMetadata(songId: string): Promise<SongMetadata | null> 
     return null;
   }
 
-  // Fallback: parse from songId (format: "Artist - Title")
-  const fallbackParts = songId.split(' - ');
-  const fallbackArtist = fallbackParts[0] || 'Unknown Artist';
-  const fallbackTitle = fallbackParts.slice(1).join(' - ') || songId;
+  const fallback = parseSongIdFallback(songId);
 
   // Fast path: check if metadata is cached in song_state.
-  // Columns: meta_title, meta_artist, meta_album, meta_has_cover (added lazily via ALTER).
   let db: Database.Database | undefined;
   try {
     db = new Database(currentDbPath);
-    // Ensure columns exist (idempotent)
-    const cols = db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>;
-    const colNames = new Set(cols.map((c) => c.name));
-    if (!colNames.has('meta_title')) {
-      db.exec('ALTER TABLE song_state ADD COLUMN meta_title TEXT');
-    }
-    if (!colNames.has('meta_artist')) {
-      db.exec('ALTER TABLE song_state ADD COLUMN meta_artist TEXT');
-    }
-    if (!colNames.has('meta_album')) {
-      db.exec('ALTER TABLE song_state ADD COLUMN meta_album TEXT');
-    }
-    if (!colNames.has('meta_has_cover')) {
-      db.exec('ALTER TABLE song_state ADD COLUMN meta_has_cover INTEGER DEFAULT 0');
-    }
+    ensureSongMetadataColumns(db);
 
     const row = db
       .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
@@ -477,31 +533,25 @@ async function handleSongMetadata(songId: string): Promise<SongMetadata | null> 
       // Cache hit — no parseFile needed.
       return {
         songId,
-        title: row.meta_title || fallbackTitle,
-        artist: row.meta_artist || fallbackArtist,
+        title: row.meta_title || fallback.title,
+        artist: row.meta_artist || fallback.artist,
         album: row.meta_album || '',
         hasCover: Boolean(row.meta_has_cover)
       };
     }
 
     // Cache miss — parse the audio file once and write back.
-    const { parseFile } = await import('music-metadata');
-    const metadata = await parseFile(audioPath);
-    const title = metadata.common.title || fallbackTitle;
-    const artist = metadata.common.artist || fallbackArtist;
-    const album = metadata.common.album || '';
-    const hasCover = (metadata.common.picture?.length ?? 0) > 0;
-
+    const metadata = await readSongMetadata(songId, audioPath);
     db.prepare(
-      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ?, updated_at = ? WHERE song_id = ?'
-    ).run(title, artist, album, hasCover ? 1 : 0, Date.now(), songId);
+      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
+    ).run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, songId);
 
-    return { songId, title, artist, album, hasCover };
+    return metadata;
   } catch {
     return {
       songId,
-      title: fallbackTitle,
-      artist: fallbackArtist,
+      title: fallback.title,
+      artist: fallback.artist,
       album: '',
       hasCover: false
     };

@@ -1,8 +1,9 @@
 <template>
-  <div class="flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-    <!-- Header with count + sort button -->
+  <div class="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
     <div class="mb-3 flex flex-shrink-0 items-center justify-between">
-      <span class="text-sm text-[var(--ok-text-secondary)]"> 共 {{ songs.length }} 首歌曲 </span>
+      <span class="text-sm text-[var(--ok-text-secondary)]">
+        {{ songs.length }} 首歌曲 · {{ formatFileSize(totalFileSize) }}
+      </span>
       <div class="flex items-center gap-2">
         <div class="relative">
           <Search
@@ -16,47 +17,48 @@
           />
         </div>
 
-        <!-- Sort button -->
-        <div class="relative" ref="sortMenuRef">
+        <div ref="sortMenuRef" class="relative">
           <button
-            class="flex cursor-pointer items-center gap-1 rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-xs text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)] transition-colors"
+            type="button"
+            class="flex cursor-pointer items-center gap-1 rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-xs text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
             :class="{ 'bg-[var(--ok-control-hover)]': showSortMenu }"
-            @click="showSortMenu = !showSortMenu"
             title="排序"
+            @click="showSortMenu = !showSortMenu"
           >
             <ArrowUpDown class="h-3 w-3" />
             <span>{{ currentSortLabel }}</span>
             <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showSortMenu }" />
           </button>
 
-          <!-- Sort dropdown -->
           <div
             v-if="showSortMenu"
             class="absolute right-0 top-full z-50 mt-1.5 min-w-[160px] overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_8px_32px_rgba(0,0,0,0.55)]"
           >
             <div class="p-1">
-              <div
+              <button
                 v-for="option in SORT_OPTIONS"
                 :key="option.field"
-                class="flex cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-xs transition-colors hover:bg-[var(--ok-control-hover)]"
+                type="button"
+                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--ok-control-hover)]"
                 :class="sortField === option.field ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
                 @click="selectSort(option.field)"
               >
-                <div class="flex items-center gap-2">
+                <span class="flex items-center gap-2">
                   <component :is="option.icon" class="h-3.5 w-3.5 flex-shrink-0" />
                   <span>{{ option.label }}</span>
-                </div>
-                <div v-if="sortField === option.field" class="flex items-center">
+                </span>
+                <span v-if="sortField === option.field" class="flex items-center">
                   <ArrowUp v-if="sortOrder === 'asc'" class="h-3 w-3" />
                   <ArrowDown v-else class="h-3 w-3" />
-                </div>
-              </div>
+                </span>
+              </button>
             </div>
           </div>
         </div>
 
         <button
-          class="cursor-pointer rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-xs text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]"
+          type="button"
+          class="cursor-pointer rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-xs text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
           :disabled="isLoading"
           @click="$emit('refresh')"
         >
@@ -65,7 +67,6 @@
       </div>
     </div>
 
-    <!-- Loading state -->
     <div
       v-if="isLoading && songs.length === 0"
       class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]"
@@ -73,12 +74,10 @@
       <span>加载中...</span>
     </div>
 
-    <!-- Error state -->
     <div v-else-if="error" class="flex flex-1 items-center justify-center text-[var(--ok-danger)]">
       <span>{{ error }}</span>
     </div>
 
-    <!-- Empty state -->
     <div
       v-else-if="songs.length === 0"
       class="flex flex-1 flex-col items-center justify-center text-[var(--ok-text-muted)]"
@@ -88,133 +87,127 @@
       <span class="mt-1 text-xs">请在设置中配置音乐文件路径</span>
     </div>
 
-    <!-- Song list -->
-    <div v-else ref="listContainerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto pr-1" @scroll="onListScroll">
-      <div class="space-y-1.5">
-        <div
-          v-for="song in renderedSongs"
-          :key="song.songId"
-          class="group relative flex cursor-pointer items-center gap-3 rounded-lg border border-transparent px-2.5 py-2 transition-colors hover:bg-[var(--ok-surface-3)]"
-          @click="$emit('play', song)"
-          @mouseenter="startHoverTimer(song)"
-          @mouseleave="cancelHoverTimer"
-        >
-          <!-- Cover thumbnail -->
-          <div class="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]">
-            <!-- Default icon (always rendered, behind cover) -->
-            <div class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">
-              <Music class="h-5 w-5 opacity-60" />
-            </div>
-            <!-- Cover image (loads lazily, covers icon when successful) -->
-            <img
-              v-if="readyCoverIds.has(song.songId)"
-              :src="getCoverSrc(song.songId)"
-              :alt="song.title"
-              class="absolute inset-0 h-full w-full object-cover"
-              loading="lazy"
-            />
-          </div>
+    <div v-else class="flex min-h-0 flex-1 flex-col">
+      <div
+        class="ml-2.5 mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_82px] gap-3 border-b border-[var(--ok-divider)] px-2.5 py-2 text-[11px] font-medium text-[var(--ok-text-muted)]"
+      >
+        <span>#</span>
+        <span>歌曲</span>
+        <span>专辑</span>
+        <span>时长</span>
+        <span>大小</span>
+      </div>
 
-          <!-- Song info -->
-          <div class="min-w-0 flex-1">
-            <div
-              class="truncate text-sm font-medium"
-              :class="song.songId === playingSongId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
+      <div ref="listContainerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto pr-1" @scroll="onListScroll">
+        <div class="relative" :style="{ height: `${totalListHeight}px` }">
+          <div class="absolute inset-x-0 top-0" :style="{ transform: `translateY(${virtualOffset}px)` }">
+            <button
+              v-for="{ song, index } in virtualSongs"
+              :key="song.songId"
+              type="button"
+              class="mt-1 grid h-[72px] w-full cursor-pointer grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_82px] items-center gap-3 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-2.5 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+              :class="
+                song.songId === playingSongId
+                  ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
+                  : 'border-transparent'
+              "
+              :aria-label="`播放 ${song.title} - ${song.artist}`"
+              @click="$emit('play', song)"
             >
-              {{ song.title }}
-            </div>
-            <div class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]">
-              {{ song.artist }}
-              <span v-if="song.album" class="text-[var(--ok-text-muted)]"> · {{ song.album }}</span>
-            </div>
+              <span class="text-xs tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
+
+              <span class="flex min-w-0 items-center gap-3">
+                <span
+                  class="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]"
+                  aria-hidden="true"
+                >
+                  <span class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">
+                    <Music class="h-4 w-4" />
+                  </span>
+                  <img
+                    v-if="readyCoverIds.has(song.songId)"
+                    :src="getCoverSrc(song.songId)"
+                    :alt="`${song.title} cover`"
+                    class="absolute inset-0 h-full w-full object-cover"
+                  />
+                </span>
+                <span class="min-w-0">
+                  <span
+                    class="flex min-w-0 items-center gap-1 truncate text-sm font-medium"
+                    :class="
+                      song.songId === playingSongId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'
+                    "
+                  >
+                    <Volume2
+                      v-if="song.songId === playingSongId"
+                      class="h-3.5 w-3.5 flex-shrink-0"
+                      aria-label="正在播放"
+                    />
+                    <span class="truncate">{{ song.title }}</span>
+                  </span>
+                  <span class="mt-0.5 block truncate text-xs text-[var(--ok-text-muted)]">{{ song.artist }}</span>
+                </span>
+              </span>
+
+              <span class="truncate text-xs text-[var(--ok-text-secondary)]">{{ song.album || '—' }}</span>
+              <span class="text-xs tabular-nums text-[var(--ok-text-secondary)]">
+                {{ formatDuration(song.duration) }}
+              </span>
+              <span class="text-xs tabular-nums text-[var(--ok-text-secondary)]">
+                {{ formatFileSize(song.fileSize) }}
+              </span>
+            </button>
           </div>
-
-          <!-- Playing indicator -->
-          <div v-if="song.songId === playingSongId" class="flex-shrink-0 text-[var(--ok-brand-text)]">
-            <Volume2 class="h-4 w-4" />
-          </div>
-
-          <!-- Hover detail tooltip -->
-          <Transition name="tooltip-fade">
-            <div
-              v-if="tooltipSongId === song.songId"
-              class="pointer-events-none absolute right-0 top-full z-50 mt-1.5 w-52 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 shadow-[0_8px_32px_rgba(0,0,0,0.55)]"
-              @click.stop
-            >
-              <div class="space-y-2">
-                <div class="flex items-center gap-2 text-xs text-[var(--ok-text-secondary)]">
-                  <Clock class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-text-muted)]" />
-                  <span class="text-[var(--ok-text-muted)]">时长</span>
-                  <span class="ml-auto font-medium text-[var(--ok-text-primary)]">{{
-                    formatDuration(song.duration)
-                  }}</span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-[var(--ok-text-secondary)]">
-                  <HardDrive class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-text-muted)]" />
-                  <span class="text-[var(--ok-text-muted)]">大小</span>
-                  <span class="ml-auto font-medium text-[var(--ok-text-primary)]">{{
-                    formatFileSize(song.fileSize)
-                  }}</span>
-                </div>
-                <div class="flex items-center gap-2 text-xs text-[var(--ok-text-secondary)]">
-                  <CalendarDays class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-text-muted)]" />
-                  <span class="text-[var(--ok-text-muted)]">修改</span>
-                  <span class="ml-auto font-medium text-[var(--ok-text-primary)]">{{
-                    formatDate(song.modifiedAt)
-                  }}</span>
-                </div>
-              </div>
-            </div>
-          </Transition>
-        </div>
-
-        <div v-if="hasMoreSongs" class="flex justify-center pt-1">
-          <button
-            class="cursor-pointer rounded-full border border-[var(--ok-control-border)] px-3 py-1 text-xs text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
-            @click="loadMoreSongs"
-          >
-            加载更多（{{ renderedSongs.length }} / {{ filteredSongs.length }}）
-          </button>
         </div>
       </div>
     </div>
+
+    <button
+      type="button"
+      class="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] shadow-[0_4px_12px_rgba(0,0,0,0.28)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-control-bg)]"
+      :disabled="!canLocatePlayingSong"
+      :aria-label="canLocatePlayingSong ? '定位当前播放歌曲' : '当前播放歌曲不在筛选结果中'"
+      :title="canLocatePlayingSong ? '定位当前播放歌曲' : '当前播放歌曲不在筛选结果中'"
+      @click="locatePlayingSong"
+    >
+      <Crosshair class="h-4 w-4" />
+    </button>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onBeforeUnmount, nextTick } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
-  Music,
-  Volume2,
-  Search,
-  ArrowUpDown,
-  ArrowUp,
   ArrowDown,
-  ChevronDown,
-  Clock,
-  HardDrive,
+  ArrowUp,
+  ArrowUpDown,
   CalendarDays,
-  User,
+  ChevronDown,
+  Crosshair,
+  FolderOpen,
+  Music,
+  Search,
   Timer,
-  FolderOpen
+  User,
+  Volume2
 } from 'lucide-vue-next';
 import type { SongMeta } from '../composables/useSongList.js';
+import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
-// ─── Props & Emits ──────────────────────────────────────────────────────────
-
-const props = defineProps<{
+interface Props {
   songs: SongMeta[];
+  totalFileSize: number;
   isLoading: boolean;
   error: string;
-  playingSongId: string;
-}>();
+  playingSongId: string | null;
+}
+
+const props = defineProps<Props>();
 
 defineEmits<{
   play: [song: SongMeta];
   refresh: [];
 }>();
-
-// ─── Sort ────────────────────────────────────────────────────────────────────
 
 type SortField = 'title' | 'artist' | 'duration' | 'fileSize' | 'modifiedAt';
 type SortOrder = 'asc' | 'desc';
@@ -233,13 +226,22 @@ const SORT_OPTIONS: SortOption[] = [
   { field: 'modifiedAt', label: '修改时间', icon: CalendarDays }
 ];
 
+const ROW_HEIGHT = 80;
+const OVERSCAN_ROWS = 6;
+const MAX_ACTIVE_COVERS = 4;
+
 const sortField = ref<SortField>('title');
 const sortOrder = ref<SortOrder>('asc');
 const showSortMenu = ref(false);
 const sortMenuRef = ref<HTMLElement | null>(null);
 const filterQuery = ref('');
+const listContainerRef = ref<HTMLElement | null>(null);
+const scrollTop = ref(0);
+const viewportHeight = ref(0);
 
-const currentSortLabel = computed(() => SORT_OPTIONS.find((o) => o.field === sortField.value)?.label ?? '排序');
+const currentSortLabel = computed(
+  () => SORT_OPTIONS.find((option) => option.field === sortField.value)?.label ?? '排序'
+);
 
 function selectSort(field: SortField) {
   if (sortField.value === field) {
@@ -248,60 +250,33 @@ function selectSort(field: SortField) {
     sortField.value = field;
     sortOrder.value = 'asc';
   }
-  showSortMenu.value = false;
 }
-
-// ─── Sorted Songs ─────────────────────────────────────────────────────────────
 
 function toSortNumber(value: number): number | null {
-  if (!Number.isFinite(value) || value <= 0) {
-    return null;
-  }
-  return value;
+  return Number.isFinite(value) && value > 0 ? value : null;
 }
 
-function compareNullableNumber(a: number, b: number, dir: number): number {
+function compareNullableNumber(a: number, b: number, direction: number): number {
   const left = toSortNumber(a);
   const right = toSortNumber(b);
-
-  if (left === null && right === null) {
-    return 0;
-  }
-  if (left === null) {
-    return 1;
-  }
-  if (right === null) {
-    return -1;
-  }
-
-  return (left - right) * dir;
+  if (left === null && right === null) return 0;
+  if (left === null) return 1;
+  if (right === null) return -1;
+  return (left - right) * direction;
 }
 
 const sortedSongs = computed(() => {
   const list = [...props.songs];
-  const field = sortField.value;
-  const order = sortOrder.value;
-  const dir = order === 'asc' ? 1 : -1;
+  const direction = sortOrder.value === 'asc' ? 1 : -1;
 
   list.sort((a, b) => {
-    let cmp = 0;
-    if (field === 'title') {
-      cmp = a.title.localeCompare(b.title, 'ja') * dir;
-    } else if (field === 'artist') {
-      cmp = a.artist.localeCompare(b.artist, 'ja') * dir;
-    } else if (field === 'duration') {
-      cmp = compareNullableNumber(a.duration, b.duration, dir);
-    } else if (field === 'fileSize') {
-      cmp = compareNullableNumber(a.fileSize, b.fileSize, dir);
-    } else if (field === 'modifiedAt') {
-      cmp = compareNullableNumber(a.modifiedAt, b.modifiedAt, dir);
-    }
-
-    if (cmp !== 0) {
-      return cmp;
-    }
-
-    return a.title.localeCompare(b.title, 'ja');
+    const comparison =
+      sortField.value === 'title'
+        ? a.title.localeCompare(b.title, 'ja') * direction
+        : sortField.value === 'artist'
+          ? a.artist.localeCompare(b.artist, 'ja') * direction
+          : compareNullableNumber(a[sortField.value], b[sortField.value], direction);
+    return comparison || a.title.localeCompare(b.title, 'ja');
   });
 
   return list;
@@ -309,74 +284,88 @@ const sortedSongs = computed(() => {
 
 function normalizeSearchTokens(input: string): string[] {
   const normalized = input.toLocaleLowerCase('ja').replace(/\s+/g, ' ').trim();
-  if (!normalized) {
-    return [];
-  }
-  return normalized.split(' ').filter(Boolean);
-}
-
-function toSearchableText(song: SongMeta): string {
-  return `${song.title} ${song.artist}`.toLocaleLowerCase('ja');
+  return normalized ? normalized.split(' ').filter(Boolean) : [];
 }
 
 const filteredSongs = computed(() => {
   const tokens = normalizeSearchTokens(filterQuery.value);
-  if (tokens.length === 0) {
-    return sortedSongs.value;
-  }
+  if (tokens.length === 0) return sortedSongs.value;
 
   return sortedSongs.value.filter((song) => {
-    const haystack = toSearchableText(song);
-    return tokens.every((token) => haystack.includes(token));
+    const searchableText = `${song.title} ${song.artist}`.toLocaleLowerCase('ja');
+    return tokens.every((token) => searchableText.includes(token));
   });
 });
 
-// ─── Windowed Render ──────────────────────────────────────────────────────────
+const virtualRange = computed(() => {
+  const firstVisible = Math.floor(scrollTop.value / ROW_HEIGHT);
+  const visibleRows = Math.ceil(viewportHeight.value / ROW_HEIGHT);
+  const start = Math.max(0, firstVisible - OVERSCAN_ROWS);
+  const end = Math.min(filteredSongs.value.length, firstVisible + visibleRows + OVERSCAN_ROWS);
+  return { start, end };
+});
 
-const INITIAL_VISIBLE_COUNT = 120;
-const LOAD_MORE_STEP = 80;
-const LOAD_MORE_THRESHOLD_PX = 260;
-
-const listContainerRef = ref<HTMLElement | null>(null);
-const visibleCount = ref(INITIAL_VISIBLE_COUNT);
-
-const renderedSongs = computed(() => filteredSongs.value.slice(0, visibleCount.value));
-const hasMoreSongs = computed(() => renderedSongs.value.length < filteredSongs.value.length);
-
-function loadMoreSongs() {
-  visibleCount.value = Math.min(filteredSongs.value.length, visibleCount.value + LOAD_MORE_STEP);
-}
+const virtualSongs = computed(() =>
+  filteredSongs.value.slice(virtualRange.value.start, virtualRange.value.end).map((song, offset) => ({
+    song,
+    index: virtualRange.value.start + offset
+  }))
+);
+const virtualOffset = computed(() => virtualRange.value.start * ROW_HEIGHT);
+const totalListHeight = computed(() => filteredSongs.value.length * ROW_HEIGHT);
+const playingSongIndex = computed(() => filteredSongs.value.findIndex((song) => song.songId === props.playingSongId));
+const canLocatePlayingSong = computed(() => playingSongIndex.value >= 0);
 
 function onListScroll(event: Event) {
-  const target = event.target as HTMLElement;
-  const nearBottom = target.scrollTop + target.clientHeight >= target.scrollHeight - LOAD_MORE_THRESHOLD_PX;
-  if (nearBottom) {
-    loadMoreSongs();
-  }
+  scrollTop.value = (event.target as HTMLElement).scrollTop;
 }
 
-watch(sortedSongs, async () => {
-  visibleCount.value = INITIAL_VISIBLE_COUNT;
-  coverQueue.length = 0;
-  queuedCoverIds.clear();
-  activeCoverIds.value = new Set();
-  await nextTick();
-  if (listContainerRef.value) {
-    listContainerRef.value.scrollTop = 0;
+function locatePlayingSong() {
+  const container = listContainerRef.value;
+  if (!container || playingSongIndex.value < 0) return;
+
+  const targetTop = playingSongIndex.value * ROW_HEIGHT - (container.clientHeight - ROW_HEIGHT) / 2;
+  smoothScrollTo(container, targetTop);
+  if (locateTimer !== null) {
+    window.clearTimeout(locateTimer);
   }
-});
+  locateTimer = window.setTimeout(() => {
+    scrollTop.value = container.scrollTop;
+    void nextTick(() => queueRenderedCovers());
+  }, 336);
+}
 
-watch(filterQuery, async () => {
-  visibleCount.value = INITIAL_VISIBLE_COUNT;
-  await nextTick();
-  if (listContainerRef.value) {
-    listContainerRef.value.scrollTop = 0;
-  }
-});
+let resizeObserver: ResizeObserver | null = null;
+let locateTimer: number | null = null;
 
-// ─── Cover Queue ──────────────────────────────────────────────────────────────
+function observeViewport(container: HTMLElement | null) {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  if (!container) return;
 
-const MAX_ACTIVE_COVERS = 4;
+  const updateViewport = () => {
+    viewportHeight.value = container.clientHeight;
+    scrollTop.value = container.scrollTop;
+  };
+  updateViewport();
+  resizeObserver = new ResizeObserver(updateViewport);
+  resizeObserver.observe(container);
+}
+
+function resetVirtualViewport() {
+  scrollTop.value = 0;
+  resetCoverQueue();
+  void nextTick(() => {
+    if (listContainerRef.value) {
+      listContainerRef.value.scrollTop = 0;
+      viewportHeight.value = listContainerRef.value.clientHeight;
+    }
+  });
+}
+
+watch(listContainerRef, observeViewport);
+watch(filteredSongs, resetVirtualViewport);
+
 const coverQueue: string[] = [];
 const queuedCoverIds = new Set<string>();
 const activeCoverIds = ref(new Set<string>());
@@ -398,34 +387,49 @@ function updateCoverSet(setRef: { value: Set<string> }, songId: string, add: boo
   setRef.value = next;
 }
 
+function resetCoverQueue() {
+  coverQueue.length = 0;
+  queuedCoverIds.clear();
+  for (const loader of activeCoverLoads.values()) {
+    loader.onload = null;
+    loader.onerror = null;
+    loader.src = '';
+  }
+  activeCoverLoads.clear();
+  activeCoverIds.value = new Set();
+}
+
+function settleCover(songId: string, loaded: boolean) {
+  const loader = activeCoverLoads.get(songId);
+  if (loader) {
+    loader.onload = null;
+    loader.onerror = null;
+    activeCoverLoads.delete(songId);
+  }
+  updateCoverSet(activeCoverIds, songId, false);
+  updateCoverSet(loaded ? readyCoverIds : failedCoverIds, songId, true);
+  processCoverQueue();
+}
+
 function processCoverQueue() {
   while (activeCoverIds.value.size < MAX_ACTIVE_COVERS && coverQueue.length > 0) {
     const songId = coverQueue.shift();
-    if (!songId) {
-      continue;
-    }
-
+    if (!songId) continue;
     queuedCoverIds.delete(songId);
-    if (readyCoverIds.value.has(songId) || failedCoverIds.value.has(songId)) {
+    if (readyCoverIds.value.has(songId) || failedCoverIds.value.has(songId) || activeCoverIds.value.has(songId))
       continue;
-    }
 
     updateCoverSet(activeCoverIds, songId, true);
     const preload = new Image();
     activeCoverLoads.set(songId, preload);
-    preload.onload = () => {
-      activeCoverLoads.delete(songId);
-      settleCover(songId, true);
-    };
-    preload.onerror = () => {
-      activeCoverLoads.delete(songId);
-      settleCover(songId, false);
-    };
+    preload.onload = () => settleCover(songId, true);
+    preload.onerror = () => settleCover(songId, false);
     preload.src = coverUrl(songId);
   }
 }
 
-function enqueueCover(songId: string) {
+function enqueueCover(song: SongMeta) {
+  const { songId } = song;
   if (
     readyCoverIds.value.has(songId) ||
     failedCoverIds.value.has(songId) ||
@@ -434,122 +438,61 @@ function enqueueCover(songId: string) {
   ) {
     return;
   }
-
   queuedCoverIds.add(songId);
   coverQueue.push(songId);
   processCoverQueue();
 }
 
+function queueRenderedCovers() {
+  for (const { song } of virtualSongs.value) {
+    enqueueCover(song);
+  }
+}
+
 watch(
-  renderedSongs,
-  (songs) => {
-    for (const song of songs) {
-      enqueueCover(song.songId);
-    }
+  virtualSongs,
+  () => {
+    void nextTick(() => queueRenderedCovers());
   },
   { immediate: true }
 );
 
-function settleCover(songId: string, loaded: boolean) {
-  const activeLoad = activeCoverLoads.get(songId);
-  if (activeLoad) {
-    activeLoad.onload = null;
-    activeLoad.onerror = null;
-    activeCoverLoads.delete(songId);
-  }
-
-  if (activeCoverIds.value.has(songId)) {
-    updateCoverSet(activeCoverIds, songId, false);
-  }
-
-  if (loaded) {
-    updateCoverSet(readyCoverIds, songId, true);
-  } else {
-    updateCoverSet(failedCoverIds, songId, true);
-  }
-
-  processCoverQueue();
-}
-
 function getCoverSrc(songId: string): string | undefined {
-  if (readyCoverIds.value.has(songId)) {
-    return coverUrl(songId);
-  }
-  return undefined;
+  return readyCoverIds.value.has(songId) ? coverUrl(songId) : undefined;
 }
 
-// ─── Hover Tooltip ───────────────────────────────────────────────────────────
-
-const tooltipSongId = ref<string | null>(null);
-let hoverTimer: ReturnType<typeof setTimeout> | null = null;
-
-function startHoverTimer(song: SongMeta) {
-  cancelHoverTimer();
-  hoverTimer = setTimeout(() => {
-    tooltipSongId.value = song.songId;
-  }, 450);
-}
-
-function cancelHoverTimer() {
-  if (hoverTimer !== null) {
-    clearTimeout(hoverTimer);
-    hoverTimer = null;
-  }
-  tooltipSongId.value = null;
-}
-
-// Close sort menu on outside click
-function onDocumentClick(e: MouseEvent) {
-  if (showSortMenu.value && sortMenuRef.value && !sortMenuRef.value.contains(e.target as Node)) {
+function onDocumentClick(event: MouseEvent) {
+  if (showSortMenu.value && sortMenuRef.value && !sortMenuRef.value.contains(event.target as Node)) {
     showSortMenu.value = false;
   }
 }
+
 document.addEventListener('click', onDocumentClick);
 
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick);
-  if (hoverTimer !== null) clearTimeout(hoverTimer);
-  coverQueue.length = 0;
-  queuedCoverIds.clear();
-  for (const loader of activeCoverLoads.values()) {
-    loader.onload = null;
-    loader.onerror = null;
+  resizeObserver?.disconnect();
+  if (locateTimer !== null) {
+    window.clearTimeout(locateTimer);
   }
-  activeCoverLoads.clear();
+  if (listContainerRef.value) {
+    cancelSmoothScroll(listContainerRef.value);
+  }
+  resetCoverQueue();
 });
 
-// ─── Formatters ───────────────────────────────────────────────────────────────
-
 function formatDuration(seconds: number): string {
-  if (seconds <= 0) return '--:--';
-  const m = Math.floor(seconds / 60);
-  const s = Math.floor(seconds % 60);
-  return `${m}:${String(s).padStart(2, '0')}`;
+  if (!Number.isFinite(seconds) || seconds <= 0) return '--:--';
+  const minutes = Math.floor(seconds / 60);
+  const remainingSeconds = Math.floor(seconds % 60);
+  return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
 }
 
 function formatFileSize(bytes: number): string {
-  if (bytes <= 0) return '—';
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function formatDate(ms: number): string {
-  if (!ms) return '—';
-  const d = new Date(ms);
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
+  const value = bytes / 1024 ** unitIndex;
+  return unitIndex === 0 ? `${Math.round(value)} ${units[unitIndex]}` : `${value.toFixed(1)} ${units[unitIndex]}`;
 }
 </script>
-
-<style scoped>
-.tooltip-fade-enter-active,
-.tooltip-fade-leave-active {
-  transition:
-    opacity 0.15s ease,
-    transform 0.15s ease;
-}
-.tooltip-fade-enter-from,
-.tooltip-fade-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-</style>

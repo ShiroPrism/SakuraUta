@@ -1,8 +1,9 @@
 <template>
   <div class="flex h-full flex-col p-6">
-    <div class="min-h-0 flex-1">
+    <div class="flex min-h-0 flex-1">
       <SongListPanel
         :songs="songs"
+        :total-file-size="totalFileSize"
         :is-loading="isLoading"
         :error="error"
         :playing-song-id="playingSongId"
@@ -15,17 +16,11 @@
 
 <script setup lang="ts">
 import SongListPanel from '../components/SongListPanel.vue';
-
-interface SongItem {
-  songId: string;
-  audioPath: string;
-  fileSize: number;
-  modifiedAt: number;
-  duration?: number;
-}
+import type { SongMeta } from '../composables/useSongList.js';
 
 interface Props {
-  songs: SongItem[];
+  songs: SongMeta[];
+  totalFileSize: number;
   isLoading: boolean;
   error: string;
   playingSongId: string | null;
@@ -34,7 +29,7 @@ interface Props {
 defineProps<Props>();
 
 defineEmits<{
-  play: [song: SongItem];
+  play: [song: SongMeta];
   refresh: [];
 }>();
 </script>

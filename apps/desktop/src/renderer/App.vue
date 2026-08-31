@@ -76,6 +76,7 @@
           <LibraryView
             v-else-if="currentView === 'library'"
             :songs="songList"
+            :total-file-size="songListTotalFileSize"
             :is-loading="isSongListLoading"
             :error="songListError"
             :playing-song-id="playingSongId"
@@ -1044,7 +1045,13 @@ const {
   }
 });
 
-const { songs: songList, isLoading: isSongListLoading, error: songListError, refreshSongs } = useSongList();
+const {
+  songs: songList,
+  totalFileSize: songListTotalFileSize,
+  isLoading: isSongListLoading,
+  error: songListError,
+  refreshSongs
+} = useSongList();
 
 const { isAnkiModalOpen, currentAnkiTarget, openAnkiModal, closeAnkiModal, submitCard: submitAnkiCard } = useAnki();
 

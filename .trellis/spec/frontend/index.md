@@ -26,6 +26,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - [State Management](./state-management.md)
 - [Quality Guidelines](./quality-guidelines.md)
 - [Type Safety](./type-safety.md)
+- [Library List Contract](./library-list-contract.md)
 
 ## Key Frontend Invariants
 

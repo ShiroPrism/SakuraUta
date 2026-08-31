@@ -269,6 +269,10 @@ export interface SongListItem {
   fileSize: number;
   modifiedAt: number;
   duration: number;
+  title: string;
+  artist: string;
+  album: string;
+  hasCover: boolean;
 }
 
 export async function handleSongsRequest(

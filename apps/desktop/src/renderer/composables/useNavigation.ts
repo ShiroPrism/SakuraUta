@@ -32,10 +32,6 @@ export function useNavigation() {
       navigateTo('playlists');
       return;
     }
-    if (currentView.value === 'gojuuon-words') {
-      navigateTo('gojuuon');
-      return;
-    }
     navigateTo('home');
   };
 

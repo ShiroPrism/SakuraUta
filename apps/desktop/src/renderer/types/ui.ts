@@ -3,20 +3,10 @@ import type { LucideIcon } from 'lucide-vue-next';
 import type { SearchHitItem } from '@/types/search.js';
 
 export type ViewId =
-  | 'home'
-  | 'search'
-  | 'library'
-  | 'playlists'
-  | 'playlist-detail'
-  | 'word-stats'
-  | 'gojuuon'
-  | 'gojuuon-words'
-  | 'import'
-  | 'settings';
+  'home' | 'search' | 'library' | 'playlists' | 'playlist-detail' | 'word-stats' | 'gojuuon' | 'import' | 'settings';
 
 export interface ViewParams {
   playlistId?: string;
-  kana?: string;
 }
 
 export interface SidebarItem {
@@ -51,13 +41,6 @@ export interface WordStat {
   pos: string;
   count: number;
   percentage: number;
-}
-
-export interface GojuuonWord {
-  word: string;
-  reading: string;
-  meaning?: string;
-  songIds: string[];
 }
 
 export interface ImportPlatform {

@@ -23,6 +23,7 @@ export function useShadowReading(options: {
   );
 
   const isShadowPlaying = ref(false);
+  const isShadowPaused = ref(false);
   const shadowActiveKey = ref('');
   const shadowIsLooping = ref(false);
   const shadowCurrentSegmentStart = ref<number | null>(null);
@@ -65,6 +66,7 @@ export function useShadowReading(options: {
     }
     shadowAudio.pause();
     isShadowPlaying.value = false;
+    isShadowPaused.value = false;
     shadowActiveKey.value = '';
     shadowIsLooping.value = false;
     shadowCurrentSegmentStart.value = null;
@@ -135,6 +137,9 @@ export function useShadowReading(options: {
       return;
     }
 
+    // Fresh run (new key or restart): clear any stale paused flag from a previous run
+    isShadowPaused.value = false;
+
     // Sync audio source
     const url = options.activeAudioUrl.value;
     if (!url) return;
@@ -176,8 +181,23 @@ export function useShadowReading(options: {
     cleanup();
   };
 
+  /** Pause the active shadow playback (no-op unless currently playing and not already paused). */
+  const pauseShadowReading = () => {
+    if (!isShadowPlaying.value || isShadowPaused.value) return;
+    shadowAudio.pause();
+    isShadowPaused.value = true;
+  };
+
+  /** Resume a paused shadow playback (no-op unless paused). End-of-line stop stays effective after resume. */
+  const resumeShadowReading = () => {
+    if (!isShadowPlaying.value || !isShadowPaused.value) return;
+    void shadowAudio.play();
+    isShadowPaused.value = false;
+  };
+
   return {
     isShadowPlaying,
+    isShadowPaused,
     shadowActiveKey,
     shadowIsLooping,
     shadowCurrentSegmentStart,
@@ -185,6 +205,8 @@ export function useShadowReading(options: {
     loopSingleLine,
     playMultipleSegments,
     loopMultipleSegments,
-    stopShadowReading
+    stopShadowReading,
+    pauseShadowReading,
+    resumeShadowReading
   };
 }

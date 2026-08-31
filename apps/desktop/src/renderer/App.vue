@@ -123,16 +123,29 @@
 
           <GojuuonView
             v-else-if="currentView === 'gojuuon'"
-            :kana-grid="kanaGrid"
-            @select-kana="navigateTo('gojuuon-words', { kana: $event })"
-          />
-
-          <GojuuonWordListView
-            v-else-if="currentView === 'gojuuon-words'"
-            :kana="gojuuonKana"
-            :words="gojuuonWords"
-            @back="navigateBack"
-            @select-word="onSelectGojuuonWord"
+            :kana-grid="gojuuonKanaGrid"
+            :display-mode="gojuuonDisplayMode"
+            :selected-kana="gojuuonSelectedKana"
+            :visible-starts="gojuuonVisibleStarts"
+            :visible-contains="gojuuonVisibleContains"
+            :remaining-starts-count="gojuuonRemainingStartsCount"
+            :remaining-contains-count="gojuuonRemainingContainsCount"
+            :total-count="gojuuonTotalCount"
+            :is-loading="gojuuonIsLoading"
+            :load-error="gojuuonLoadError"
+            :expanded-word="gojuuonExpandedWord"
+            :lyrics-loading="gojuuonLyricsLoading"
+            :lyrics-errors="gojuuonLyricsErrors"
+            :get-word-lyrics="getGojuuonWordLyrics"
+            :get-line-end-time="getGojuuonLineEndTime"
+            :line-play-state="gojuuonLinePlayState"
+            :format-time="formatTime"
+            :play-line="onGojuuonLinePlay"
+            @select-kana="gojuuonSelectKana"
+            @update:display-mode="gojuuonSetDisplayMode"
+            @toggle-word="gojuuonToggleWord"
+            @load-more-starts="loadMoreGojuuonStarts"
+            @load-more-contains="loadMoreGojuuonContains"
           />
 
           <ImportView
@@ -350,7 +363,6 @@ import PlaylistListView from './views/PlaylistListView.vue';
 import PlaylistDetailView from './views/PlaylistDetailView.vue';
 import WordStatsView from './views/WordStatsView.vue';
 import GojuuonView from './views/GojuuonView.vue';
-import GojuuonWordListView from './views/GojuuonWordListView.vue';
 import ImportView from './views/ImportView.vue';
 import SettingsView from './views/SettingsView.vue';
 import { useNavigation } from './composables/useNavigation.js';
@@ -371,6 +383,7 @@ import { useAnki } from './composables/useAnki.js';
 import { useShadowReading } from './composables/useShadowReading.js';
 import type { AnkiCardPayload } from '../types/anki.js';
 import type { GroupedSearchResult, QueueEntry, SearchHitItem } from '../types/search.js';
+import type { GojuuonLinePlayPayload } from '../types/gojuuon.js';
 import { AudioPlayerStateKey, AudioPlayerActionsKey, type ViewId } from './types/ui.js';
 
 interface SongLine {
@@ -437,7 +450,32 @@ const {
   openWordDetail: openWordStatsDetail,
   closeWordDetail: closeWordStatsDetail
 } = useWordStats();
-const { kanaGrid, getWordsByKana } = useGojuuon();
+const {
+  kanaGrid: gojuuonKanaGrid,
+  displayMode: gojuuonDisplayMode,
+  setDisplayMode: gojuuonSetDisplayMode,
+  selectedKana: gojuuonSelectedKana,
+  selectKana: gojuuonSelectKana,
+  isLoading: gojuuonIsLoading,
+  loadError: gojuuonLoadError,
+  loadEntries: loadGojuuonEntries,
+  totalCount: gojuuonTotalCount,
+  visibleStarts: gojuuonVisibleStarts,
+  visibleContains: gojuuonVisibleContains,
+  remainingStartsCount: gojuuonRemainingStartsCount,
+  remainingContainsCount: gojuuonRemainingContainsCount,
+  loadMoreStarts: loadMoreGojuuonStarts,
+  loadMoreContains: loadMoreGojuuonContains,
+  expandedWord: gojuuonExpandedWord,
+  toggleWord: gojuuonToggleWord,
+  getWordLyrics: getGojuuonWordLyrics,
+  getLineEndTime: getGojuuonLineEndTime,
+  lyricsLoading: gojuuonLyricsLoading,
+  lyricsErrors: gojuuonLyricsErrors
+} = useGojuuon({
+  // stopGojuuonLine 在下方影子实例处定义；回调在用户交互时才执行，无定义顺序问题
+  onStopPlayback: () => stopGojuuonLine()
+});
 const {
   platforms: importPlatforms,
   selectedPlatform: importSelectedPlatform,
@@ -452,9 +490,6 @@ const currentPlaylist = computed(() => {
   if (!playlistId) return undefined;
   return playlists.value.find((p) => p.id === playlistId);
 });
-
-const gojuuonKana = computed(() => viewParams.value.kana ?? '');
-const gojuuonWords = computed(() => getWordsByKana(gojuuonKana.value));
 
 // Titles shown in the custom title bar; per-page PageHeader hints were removed.
 const PAGE_TITLES: Partial<Record<ViewId, string>> = {
@@ -474,9 +509,6 @@ const pageTitle = computed(() => {
   }
   if (currentView.value === 'playlist-detail') {
     return currentPlaylist.value?.name ?? '播放列表';
-  }
-  if (currentView.value === 'gojuuon-words') {
-    return `${gojuuonKana.value} 开头的单词`;
   }
   return PAGE_TITLES[currentView.value] ?? 'Okashi';
 });
@@ -508,11 +540,6 @@ const onUpdateWordStatsPosFilter = (value: string) => {
 const onSelectStatWord = (word: string) => {
   void runSearchFromHistory(word);
   navigateTo('search');
-};
-
-const onSelectGojuuonWord = () => {
-  // PROTOTYPE-MOCK: open the now-playing overlay as a placeholder for song/lyric mock
-  openNowPlaying();
 };
 
 const handleParseImport = async () => {
@@ -902,6 +929,57 @@ const {
       audio.pause();
     }
   }
+});
+
+// ── 五十音单句播放：第二个影子实例（自有音频 URL，与全局播放器相互独立）──
+// 启动时暂停全局播放；句尾自动停止；结束后全局不自动恢复、不写最近播放。
+const gojuuonAudioUrl = ref('');
+const {
+  isShadowPlaying: isGojuuonLinePlaying,
+  isShadowPaused: isGojuuonLinePaused,
+  shadowActiveKey: gojuuonLineActiveKey,
+  playSingleLine: playGojuuonLineSegment,
+  pauseShadowReading: pauseGojuuonLine,
+  resumeShadowReading: resumeGojuuonLine,
+  stopShadowReading: stopGojuuonLine
+} = useShadowReading({
+  activeAudioUrl: gojuuonAudioUrl,
+  volume,
+  pauseMainAudio: () => {
+    const audio = audioPlayer.value;
+    if (audio && !audio.paused) {
+      audio.pause();
+    }
+  }
+});
+
+const gojuuonLinePlayState = computed(() => ({
+  activeKey: gojuuonLineActiveKey.value,
+  isPlaying: isGojuuonLinePlaying.value,
+  isPaused: isGojuuonLinePaused.value
+}));
+
+// 状态机路由（设计 §3）：同 key 点播放中 = 暂停，点暂停中 = 继续；其余情况切换播放该句
+const onGojuuonLinePlay = (payload: GojuuonLinePlayPayload) => {
+  if (gojuuonLineActiveKey.value === payload.key) {
+    if (isGojuuonLinePaused.value) {
+      resumeGojuuonLine();
+    } else {
+      pauseGojuuonLine();
+    }
+    return;
+  }
+  gojuuonAudioUrl.value = `http://localhost:3001/api/audio-file?songId=${encodeURIComponent(payload.songId)}`;
+  playGojuuonLineSegment(payload.time, payload.end, payload.key);
+};
+
+// 进入五十音页拉取单词全集（composable 内生命周期缓存，仅首次真正请求）；离开时停止单句播放
+watch(currentView, (view) => {
+  if (view === 'gojuuon') {
+    void loadGojuuonEntries();
+    return;
+  }
+  stopGojuuonLine();
 });
 
 const metadataPinnedTokenLineTime = ref<number | null>(null);

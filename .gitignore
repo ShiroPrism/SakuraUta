@@ -20,7 +20,8 @@ coverage/
 .vscode/
 resource/
 other/
-data/
+# 仅忽略仓库根的数据目录（数据库/词典/媒体）；锚定以免误伤源码目录（如 apps/desktop/src/renderer/data/）
+/data/
 .workbuddy/
 .agents/
 .playwright-mcp/

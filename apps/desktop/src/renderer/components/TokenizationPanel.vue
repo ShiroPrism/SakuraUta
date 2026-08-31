@@ -26,15 +26,12 @@
         ></div>
 
         <!-- Romaji - Slightly larger -->
-        <div
-          v-if="lineTokens.romajiText"
-          class="mt-3 text-base font-light tracking-wider text-[var(--ok-text-secondary)]"
-        >
+        <div v-if="lineTokens.romajiText" class="mt-3 font-light tracking-wider text-[var(--ok-text-secondary)]">
           {{ lineTokens.romajiText }}
         </div>
 
         <!-- Translation - More visible -->
-        <div v-if="lineTokens.translationText" class="mt-3 text-base text-[var(--ok-text-secondary)]">
+        <div v-if="lineTokens.translationText" class="mt-3 text-[var(--ok-text-secondary)]">
           {{ lineTokens.translationText }}
         </div>
       </div>

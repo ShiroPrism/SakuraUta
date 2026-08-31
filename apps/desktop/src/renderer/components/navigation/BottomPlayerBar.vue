@@ -14,10 +14,10 @@
         </div>
         <span
           v-if="isNowPlayingOpen"
-          class="ok-now-playing-hint pointer-events-none absolute right-1 top-1 inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--ok-surface-2)] text-[var(--ok-text-primary)] shadow-[0_2px_6px_rgba(0,0,0,0.34)] backdrop-blur-[6px]"
+          class="ok-now-playing-hint pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45"
           aria-hidden="true"
         >
-          <ChevronDown :size="14" />
+          <ChevronDown class="ok-now-playing-hint__icon" :size="24" />
         </span>
       </button>
       <div class="min-w-0">
@@ -140,21 +140,25 @@ defineEmits<{
 }
 
 .ok-now-playing-hint {
-  animation: ok-now-playing-bounce 1.6s ease-in-out infinite;
+  color: #fff;
+}
+
+.ok-now-playing-hint__icon {
+  animation: ok-now-playing-bounce 1.2s ease-in-out infinite;
 }
 
 @keyframes ok-now-playing-bounce {
   0%,
   100% {
-    transform: translateY(-2px);
+    transform: translateY(-4px);
   }
   50% {
-    transform: translateY(2px);
+    transform: translateY(4px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ok-now-playing-hint {
+  .ok-now-playing-hint__icon {
     animation: none;
   }
 

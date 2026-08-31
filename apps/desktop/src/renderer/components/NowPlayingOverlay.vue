@@ -2,7 +2,7 @@
   <Teleport to="body">
     <div
       v-if="rendered"
-      class="fixed left-0 right-0 top-[38px] bottom-0 z-40 flex flex-col bg-[var(--ok-base)]"
+      class="fixed inset-0 z-40 flex flex-col bg-[var(--ok-base)]"
       :class="[leaving ? 'ok-np-leave' : 'ok-np-enter']"
       :data-theme="themeMode"
     >
@@ -27,7 +27,7 @@
               {{ tab.label }}
             </button>
           </div>
-          <div class="min-h-0 flex-1 p-4">
+          <div class="flex min-h-0 flex-1 flex-col p-4">
             <AlbumCoverView
               v-if="leftTab === 'cover'"
               :title="nowPlayingTitle"

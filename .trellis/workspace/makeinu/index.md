@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 5
-- **Last Active**: 2026-08-30
+- **Total Sessions**: 6
+- **Last Active**: 2026-08-31
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~214 | Active |
+| `journal-1.md` | ~235 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 6 | 2026-08-31 | 歌曲库全量虚拟列表重构 | `a808db9` | `main` |
 | 5 | 2026-08-30 | 侧边栏收起展开与顶部菜单栏重构 (0.14.0) | `6f7f13a` | `main` |
 | 4 | 2026-08-28 | 设计系统克制化 + 播放栏补全 + 播放队列面板（0.11.0） | `6b078ec`, `abe612a`, `47bd9df`, `685839e` | `main` |
 | 3 | 2026-08-23 | 播放器 UI 修复：歌词跟随、正在播放覆盖层、页面标题 (0.10.1) | `c2c389d` | `main` |

@@ -212,3 +212,24 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 6: 歌曲库全量虚拟列表重构
+
+**Date**: 2026-08-31
+**Task**: 歌曲库全量虚拟列表重构
+**Branch**: `main`
+
+### Summary
+
+重构歌曲库为全量数据载荷与虚拟化列表，补齐批量元数据、总大小、当前播放定位、表格对齐与排序菜单连续选择；修复 Electron 开发态 IPv4 Vite 监听。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `a808db9` | (see git log) |
+
+### Status
+
+[OK] **Completed**

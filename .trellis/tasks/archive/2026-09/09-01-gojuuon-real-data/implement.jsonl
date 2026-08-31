@@ -1,0 +1,11 @@
+{"file": ".trellis/tasks/09-01-gojuuon-real-data/prd.md", "reason": "需求与验收标准（含匹配规则、单句播放行为、移除范围）"}
+{"file": ".trellis/tasks/09-01-gojuuon-real-data/design.md", "reason": "技术设计：数据流、播放状态机、文件契约、移除清单"}
+{"file": ".trellis/tasks/09-01-gojuuon-real-data/implement.md", "reason": "分阶段执行计划与门禁"}
+{"file": "CONTEXT.md", "reason": "领域术语表：五十音图、开头/包含匹配、单句播放等规范用词"}
+{"file": "AGENTS.md", "reason": "全仓硬约束与验证要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界：window.okashi 桥接、Tailwind、shadcn-vue、Lucide、接口同步要求"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端规范入口与关键不变量"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件编写规范（展示型组件、props/emits）"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "composable 状态组织规范"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "类型安全要求"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构边界与操作不变量"}

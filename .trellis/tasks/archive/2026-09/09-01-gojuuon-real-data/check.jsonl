@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/09-01-gojuuon-real-data/prd.md", "reason": "验收标准清单（检查时逐条对照）"}
+{"file": ".trellis/tasks/09-01-gojuuon-real-data/design.md", "reason": "核对实现是否符合设计契约（状态机、移除清单、增量扩展约束）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量检查标准"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "关键前端不变量（renderer 边界、样式体系）"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端验证重点与接口同步要求"}
+{"file": "AGENTS.md", "reason": "全仓验证要求（typecheck/build/回归）"}

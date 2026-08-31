@@ -233,3 +233,25 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 7: 五十音页面真实数据改造
+
+**Date**: 2026-09-01
+**Task**: 09-01-gojuuon-real-data
+**Branch**: `main`
+
+### Summary
+
+五十音页面从 mock 原型改造为真实功能：左图（平假名/片假名/对照三模式）右词（读音开头/包含匹配、罗马音排序、每组 50 条分页加载），单开手风琴惰性加载歌词句并复用影子播放做局部单句播放（增量扩展暂停/继续，不破坏既有语义）；移除旧「X 开头的单词」子页面。附带修复 .gitignore 未锚定 `data/` 误伤 renderer/data 源码目录（mockData.ts 首次入库），新增领域术语表 CONTEXT.md。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4a7c555` | (see git log) |
+| `5e90e8a` | (see git log) |
+
+### Status
+
+[OK] **Completed**

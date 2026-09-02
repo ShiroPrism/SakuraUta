@@ -1,6 +1,6 @@
 import { computed, ref, type Ref } from 'vue';
 import { isJapanese, toKana } from 'wanakana';
-import type { GroupedSearchResult, SearchQueryMeta } from '../../types/search.js';
+import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 
 interface SearchApiResponse {
   results: GroupedSearchResult[];

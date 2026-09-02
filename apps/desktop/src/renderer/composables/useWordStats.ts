@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
 import type { WordStat } from '../types/ui.js';
-import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '../../types/wordStats.js';
-import type { TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
+import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
+import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;

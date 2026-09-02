@@ -91,7 +91,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
+import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {

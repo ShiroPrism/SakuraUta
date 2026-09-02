@@ -123,7 +123,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { X } from 'lucide-vue-next';
-import type { TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
+import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 
 interface Point {
   x: number;

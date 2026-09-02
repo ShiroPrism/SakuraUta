@@ -1,5 +1,5 @@
 import { ref, type Ref } from 'vue';
-import type { SearchHitItem as SearchHit } from '../../types/search.js';
+import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
 
 interface UseAudioPlayerOptions {
   // The player only reads queue entries; the readonly ref keeps this option

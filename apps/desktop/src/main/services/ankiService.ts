@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import ffmpeg from 'fluent-ffmpeg';
-import type { AnkiCardPayload, AnkiSubmitResult, DuplicateNoteInfo } from '../types/anki.js';
+import type { AnkiCardPayload, AnkiSubmitResult, DuplicateNoteInfo } from '@shared/types/anki.js';
 
 interface AnkiConnectRequest {
   action: string;

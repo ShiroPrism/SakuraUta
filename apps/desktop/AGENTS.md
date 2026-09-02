@@ -8,7 +8,7 @@
 - Renderer 不得直接访问 Node 能力；必须经 `preload.ts` 或 IPC 暴露。
 - 搜索、索引、歌词解析等核心逻辑应继续放在 `packages/*` 或桌面端服务层，不写进 UI 组件。
 - NLP 能力（分词、注音、罗马音）通过 `@okashi/jp-nlp` 提供，桌面端不直接依赖 kuromoji、kuroshiro 等 NLP 库。
-- `wanakana` 仅在 renderer（Vue 前端）的 IME 输入场景直接引用；main-dev.ts 的假名/罗马字转换统一走 `@okashi/jp-nlp`。
+- `wanakana` 仅在 renderer（Vue 前端）的 IME 输入场景直接引用；main 侧的假名/罗马字转换统一走 `@okashi/jp-nlp`。
 - 不随意修改默认开发端口：Vite `5173`，backend `3001`。
 
 ## 与 Trellis Spec 的分工
@@ -19,19 +19,29 @@
 	- [.trellis/spec/frontend/component-guidelines.md](../../.trellis/spec/frontend/component-guidelines.md)
 	- [.trellis/spec/frontend/quality-guidelines.md](../../.trellis/spec/frontend/quality-guidelines.md)
 
-## 关键文件
+## 目录结构（src/）
 
-- `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`）
-- `src/main.ts`：Electron Main 与窗口/IPC
-- `src/main-dev.ts`：本地 backend HTTP API
-- `src/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
+- `src/main/`：Electron Main 进程，单一入口 `index.ts`（通过 `app.isPackaged` 区分开发/生产，不再有 `main.ts`/`main-dev.ts` 双入口）
+  - `handlers/`：IPC/HTTP 路由控制层（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts`）
+  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典、词频统计）→ `songLibraryService.ts`（歌曲行/元数据/分词/词条详情）/`libraryIndexer.ts`（增量索引/重建/文件监听状态机）；另有 `ankiService.ts`、`fileResolver.ts`、`searchEngine.ts`
+  - `server/apiServer.ts`：进程内 HTTP API（`127.0.0.1:3001`），供 renderer 部分端点直接 `fetch()`
+  - `windows/mainWindow.ts`：窗口/菜单/窗口控制 IPC 创建逻辑
+- `src/preload/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
+- `src/shared/types/*`：跨 main/preload/renderer 共享类型，通过 `@shared/*` 别名引用（同时在 `electron.vite.config.ts` 与 `tsconfig.json` 中配置）
 - `src/renderer/App.vue`：主界面与播放器联动
 - `src/renderer/env.d.ts`：Renderer 侧 API 类型
+- `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`），main 构建入口固定为 `src/main/index.ts`
+
+## 新增 main/ 子模块时的约束
+
+- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（参考现有依赖顺序：`workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer` → `apiServer` → `index.ts`）。
+- `main/index.ts` 只做 CDP 调试端口设置、`app` 生命周期钩子、`ipcMain.handle` 转发，不写业务逻辑；业务逻辑一律下沉到 `services/`。
 
 ## 本地约定
 
 - 保持 `window.okashi`、HTTP API、Renderer 类型声明同步演进。
-- 若新增或修改桌面端接口，至少同步更新：`src/main-dev.ts`、`src/main.ts` 或 `src/preload.ts`、`src/renderer/env.d.ts`。
+- 若新增或修改桌面端接口，至少同步更新：`src/main/index.ts`（及相应 `main/services/*`、`main/handlers/*`）、`src/preload/preload.ts`、`src/renderer/env.d.ts`。
+- 跨层共享类型放 `src/shared/types/*` 并通过 `@shared/*` 引用，不要用相对路径穿透 `main/preload/renderer` 层级。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
 - UI 组件优先使用现有 `shadcn-vue` 组件；仅在没有合适组件或确有定制需求时自行实现。
 - SQLite 访问保持使用 `better-sqlite3`，不要回退到 `node:sqlite`。

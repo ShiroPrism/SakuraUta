@@ -69,7 +69,7 @@ import { Music } from 'lucide-vue-next';
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import SimpleLyricsPanel from '../components/SimpleLyricsPanel.vue';
-import type { SearchHitItem } from '../types/search.js';
+import type { SearchHitItem } from '@shared/types/search.js';
 
 interface DisplaySongLine {
   time: number;

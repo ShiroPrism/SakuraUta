@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from './types/anki.js';
-import type { WordStatsQuery, WordStatsApiResponse } from './types/wordStats.js';
+import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from '@shared/types/anki.js';
+import type { WordStatsQuery, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
 const api = {
   search: async (word: string) => {

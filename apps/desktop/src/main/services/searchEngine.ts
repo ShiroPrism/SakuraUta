@@ -6,7 +6,7 @@ import type {
   SearchHitItem,
   SearchQueryMeta,
   SearchTokenHit
-} from '../types/search.js';
+} from '@shared/types/search.js';
 
 interface NormalizedSearchWord {
   originalWord: string;

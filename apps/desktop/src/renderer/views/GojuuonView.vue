@@ -60,7 +60,7 @@ import type {
   GojuuonLinePlayState,
   GojuuonWordEntry,
   GojuuonWordLyrics
-} from '../../types/gojuuon.js';
+} from '@shared/types/gojuuon.js';
 
 interface Props {
   kanaGrid: string[];

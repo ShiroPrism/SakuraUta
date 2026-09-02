@@ -1,7 +1,7 @@
 import { computed, ref } from 'vue';
-import type { WordStatsApiResponse } from '../../types/wordStats.js';
-import type { GroupedSearchResult } from '../../types/search.js';
-import type { GojuuonSongLine, GojuuonWordEntry, GojuuonWordLyrics } from '../../types/gojuuon.js';
+import type { WordStatsApiResponse } from '@shared/types/wordStats.js';
+import type { GroupedSearchResult } from '@shared/types/search.js';
+import type { GojuuonSongLine, GojuuonWordEntry, GojuuonWordLyrics } from '@shared/types/gojuuon.js';
 import { GOJUUON_GRID, type KanaDisplayMode } from '../data/gojuuon.js';
 
 interface SearchApiResponse {

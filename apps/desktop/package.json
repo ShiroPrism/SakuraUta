@@ -6,7 +6,6 @@
   "main": "./out/main/main.js",
   "scripts": {
     "dev": "node ../../scripts/ensure-electron.mjs && pnpm --filter @okashi/jp-nlp build && electron-vite dev",
-    "dev:server": "pnpm --filter @okashi/jp-nlp build && tsx src/main-dev.ts",
     "dev:browser": "vite --config vite.config.ts --port 5173 --open",
     "dev:vite": "vite --config vite.config.ts --port 5173",
     "build": "pnpm run typecheck && electron-vite build",

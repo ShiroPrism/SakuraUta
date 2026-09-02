@@ -110,7 +110,7 @@
 
 <script setup lang="ts">
 import { Layers } from 'lucide-vue-next';
-import type { GroupedSearchResult, SearchHitItem as SearchHit } from '../../types/search.js';
+import type { GroupedSearchResult, SearchHitItem as SearchHit } from '@shared/types/search.js';
 
 interface QueryInfo {
   primaryToken: {

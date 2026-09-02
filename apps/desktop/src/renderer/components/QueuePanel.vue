@@ -54,7 +54,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue';
 import { ListMusic, Volume2, X } from 'lucide-vue-next';
-import type { QueueEntry } from '../../types/search.js';
+import type { QueueEntry } from '@shared/types/search.js';
 
 interface Props {
   open: boolean;

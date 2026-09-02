@@ -1,8 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { toRomajiFromKana } from '@okashi/jp-nlp';
 import type { WordStatsOptions, WordStatsPosFilter, WordStatsResult } from '@okashi/search';
-import type { SearchApiResponse } from '../searchEngine.js';
-import type { WordStatsApiEntry, WordStatsApiResponse } from '../../types/wordStats.js';
+import type { SearchApiResponse } from '../services/searchEngine.js';
+import type { WordStatsApiEntry, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
 const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
   'content',

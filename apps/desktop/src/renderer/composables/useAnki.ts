@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import type { AnkiModalTarget, AnkiCardPayload, AnkiSubmitResult } from '../../types/anki.js';
+import type { AnkiModalTarget, AnkiCardPayload, AnkiSubmitResult } from '@shared/types/anki.js';
 
 // --- Direct AnkiConnect HTTP helpers (used as fallback when IPC is not available) ---
 

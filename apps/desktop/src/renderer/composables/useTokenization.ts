@@ -1,5 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
-import type { LineTokensResponse, WordDetailResponse, TokenDetail } from '../../types/tokenization.js';
+import type { LineTokensResponse, WordDetailResponse, TokenDetail } from '@shared/types/tokenization.js';
 
 interface UseTokenizationOptions {
   /** 当前播放的歌曲 ID */

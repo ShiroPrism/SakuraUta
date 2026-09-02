@@ -1,7 +1,7 @@
 import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
-import type { CoverSource } from '../fileResolver.js';
+import type { CoverSource } from '../services/fileResolver.js';
 
 export async function handleAudioPathRequest(
   req: IncomingMessage,

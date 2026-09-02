@@ -1,6 +1,6 @@
 /// <reference types="electron" />
-import type { AnkiLyricLine, AnkiCardPayload, AnkiSubmitResult } from '../types/anki.js';
-import type { WordStatsQuery, WordStatsApiResponse } from '../types/wordStats.js';
+import type { AnkiLyricLine, AnkiCardPayload, AnkiSubmitResult } from '@shared/types/anki.js';
+import type { WordStatsQuery, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
 declare global {
   interface Window {

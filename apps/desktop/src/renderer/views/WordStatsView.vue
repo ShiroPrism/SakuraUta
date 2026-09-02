@@ -101,7 +101,7 @@
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
 import type { WordStat } from '../types/ui.js';
-import type { TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
+import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 
 interface Props {
   stats: WordStat[];

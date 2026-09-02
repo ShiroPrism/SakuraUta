@@ -381,9 +381,9 @@ import { useTokenization } from './composables/useTokenization.js';
 import { useSongList } from './composables/useSongList.js';
 import { useAnki } from './composables/useAnki.js';
 import { useShadowReading } from './composables/useShadowReading.js';
-import type { AnkiCardPayload } from '../types/anki.js';
-import type { GroupedSearchResult, QueueEntry, SearchHitItem } from '../types/search.js';
-import type { GojuuonLinePlayPayload } from '../types/gojuuon.js';
+import type { AnkiCardPayload } from '@shared/types/anki.js';
+import type { GroupedSearchResult, QueueEntry, SearchHitItem } from '@shared/types/search.js';
+import type { GojuuonLinePlayPayload } from '@shared/types/gojuuon.js';
 import { AudioPlayerStateKey, AudioPlayerActionsKey, type ViewId } from './types/ui.js';
 
 interface SongLine {

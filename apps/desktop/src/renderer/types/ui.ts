@@ -1,6 +1,6 @@
 import type { Component, InjectionKey, Ref } from 'vue';
 import type { LucideIcon } from 'lucide-vue-next';
-import type { SearchHitItem } from '@/types/search.js';
+import type { SearchHitItem } from '@shared/types/search.js';
 
 export type ViewId =
   'home' | 'search' | 'library' | 'playlists' | 'playlist-detail' | 'word-stats' | 'gojuuon' | 'import' | 'settings';

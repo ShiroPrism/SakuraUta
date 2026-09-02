@@ -137,7 +137,7 @@ import AlbumCoverView from './AlbumCoverView.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
-import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '../../types/tokenization.js';
+import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 
 interface DisplaySongLine {

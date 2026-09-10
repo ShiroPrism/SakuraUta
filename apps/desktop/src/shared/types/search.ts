@@ -4,7 +4,6 @@ export interface SearchTokenHit {
   reading?: string;
   pos?: string;
   matched: boolean;
-  glosses?: string[];
 }
 
 export interface SearchHitItem {

@@ -2,15 +2,21 @@ import { app } from 'electron';
 import { createServer } from 'node:http';
 import Database from 'better-sqlite3';
 
-import { handleDictionaryRequest, handleSearchRequest, handleWordStatsRequest } from '../handlers/queryHandlers.js';
+import { handleSearchRequest, handleWordStatsRequest } from '../handlers/queryHandlers.js';
+import {
+  handleDeleteDictionaryRequest,
+  handleImportDictionaryRequest,
+  handleListDictionariesRequest,
+  handleReorderDictionariesRequest,
+  handleSetDictionaryEnabledRequest,
+  handleWordDetailRequest
+} from '../handlers/dictionaryHandlers.js';
 import {
   handleSettingsGetRequest,
   handleSettingsRebuildStatusRequest,
-  handleSettingsDictionaryRequest,
   handleSettingsLibraryRequest,
   type SettingsGetContext,
   type SettingsRebuildStatusContext,
-  type SettingsDictionaryContext,
   type SettingsLibraryContext
 } from '../handlers/settingsHandlers.js';
 import {
@@ -20,38 +26,27 @@ import {
   handleLyricsMetadataRequest,
   handleSongLinesRequest,
   handleLineTokensRequest,
-  handleWordDetailRequest,
   handleSongsRequest,
   handleSongMetadataRequest,
   handleSongStatsRequest
 } from '../handlers/mediaHandlers.js';
 import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
+import { closeDictionaryService } from '../services/dictionaryService.js';
+import * as dictionaryService from '../services/dictionaryService.js';
 import * as workspaceConfig from '../services/workspaceConfig.js';
 import * as searchRuntime from '../services/searchRuntime.js';
 import * as libraryIndexer from '../services/libraryIndexer.js';
 import * as songLibraryService from '../services/songLibraryService.js';
 
-// CORS Origin 白名单（ADR-0011 Phase 0）：
-// - 开发态：vite renderer（:5173）
-// - 打包态：file:// 页面的 fetch 携带 Origin: null
-// 残留风险：'null' 可被本地恶意代码用沙箱 iframe 伪造；彻底方案是 ADR-0011 Phase 5
-// 的单数据通道（IPC-first）。当前配合 127.0.0.1 回环绑定与 JSON preflight 要求，
-// 已消除局域网敞口与任意网页直连两类攻击面。
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
-/**
- * 启动进程内 HTTP API 服务器（原 main-dev.ts 独立子进程逻辑，现与 Electron 主进程合并，
- * 不再 spawn 单独的 Node 子进程）。渲染进程仍通过 http://127.0.0.1:3001 的 fetch 访问这些路由。
- */
 export async function startInProcessApiServer(): Promise<void> {
   const server = createServer(async (req, res) => {
-    // CORS：仅回显白名单来源（ADR-0011 Phase 0）。
-    // 打包态 renderer 以 file:// 加载，fetch 携带 Origin: null；开发态为 vite :5173。
     const requestOrigin = req.headers.origin;
     if (requestOrigin && ALLOWED_ORIGINS.has(requestOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     }
     res.setHeader('Content-Type', 'application/json');
@@ -78,16 +73,35 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    if (await handleDictionaryRequest(req, res, searchRuntime.handleDictionaryLookup)) {
+    if (await handleListDictionariesRequest(req, res, dictionaryService.listDictionaries)) {
+      return;
+    }
+
+    if (await handleImportDictionaryRequest(req, res, dictionaryService.importDictionary)) {
+      return;
+    }
+
+    if (await handleSetDictionaryEnabledRequest(req, res, dictionaryService.setDictionaryEnabled)) {
+      return;
+    }
+
+    if (await handleReorderDictionariesRequest(req, res, dictionaryService.reorderDictionaries)) {
+      return;
+    }
+
+    if (await handleDeleteDictionaryRequest(req, res, dictionaryService.removeDictionary)) {
+      return;
+    }
+
+    if (await handleWordDetailRequest(req, res, dictionaryService.lookupToken)) {
       return;
     }
 
     const settingsGetCtx: SettingsGetContext = {
       getWorkspacePaths: () =>
-        workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs, jmdictDbPath }) => ({
+        workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs }) => ({
           audioDirs,
-          lyricsDirs,
-          jmdictDbPath
+          lyricsDirs
         })),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
@@ -121,17 +135,6 @@ export async function startInProcessApiServer(): Promise<void> {
     };
 
     if (await handleSettingsLibraryRequest(req, res, settingsLibraryCtx)) {
-      return;
-    }
-
-    const settingsDictionaryCtx: SettingsDictionaryContext = {
-      getRebuildInProgress: () => libraryIndexer.getRebuildStatusSnapshot().rebuildInProgress,
-      getAutoIndexInProgress: () => libraryIndexer.getStatusSnapshot().autoIndexInProgress,
-      setRuntimeJmdictDbPath: workspaceConfig.setRuntimeJmdictDbPath,
-      initializeServices: searchRuntime.initializeServices
-    };
-
-    if (await handleSettingsDictionaryRequest(req, res, settingsDictionaryCtx)) {
       return;
     }
 
@@ -173,12 +176,6 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    if (await handleWordDetailRequest(req, res, songLibraryService.handleWordDetail)) {
-      return;
-    }
-
-    // PUT /api/song-duration — write back duration from <audio> loadedmetadata.
-    // See ADR-004: durations are resolved lazily and cached in song_state.
     if (req.method === 'PUT' && req.url?.startsWith('/api/song-duration')) {
       try {
         const body = await new Promise<string>((resolve, reject) => {
@@ -227,7 +224,6 @@ export async function startInProcessApiServer(): Promise<void> {
   });
 
   const PORT = 3001;
-  // 仅绑定回环地址（ADR-0011 Phase 0）：backend 是本机私有服务，不应被局域网直达。
   await new Promise<void>((resolve) => {
     server.listen(PORT, '127.0.0.1', () => {
       console.log(`✓ In-process backend API server running at http://127.0.0.1:${PORT}`);
@@ -238,10 +234,9 @@ export async function startInProcessApiServer(): Promise<void> {
   const shutdown = () => {
     libraryIndexer.stopLibraryWatchers();
     server.close();
-    // Terminate the analyzer worker to release dictionary memory.
     void searchRuntime.getAnalyzer()?.terminate();
-    // Close cached read-only DB connections.
     closeReadOnlyDbs();
+    closeDictionaryService();
   };
 
   process.on('SIGINT', shutdown);

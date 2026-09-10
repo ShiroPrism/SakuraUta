@@ -4,7 +4,6 @@
       <SettingsPanel
         :audio-dirs="audioDirs"
         :lyrics-dirs="lyricsDirs"
-        :dictionary-db-path="dictionaryDbPath"
         :is-rebuilding="isRebuilding"
         :search-history-limit="searchHistoryLimit"
         :record-no-result-search-history="recordNoResultSearchHistory"
@@ -21,12 +20,9 @@
         :on-browse-lyrics-dir="onBrowseLyricsDir"
         :on-remove-audio-dir="onRemoveAudioDir"
         :on-remove-lyrics-dir="onRemoveLyricsDir"
-        :on-browse-dictionary-db-path="onBrowseDictionaryDbPath"
         :on-browse-anki-media-path="onBrowseAnkiMediaPath"
-        :on-apply-dictionary-db-path="onApplyDictionaryDbPath"
         :on-apply-search-history-limit="onApplySearchHistoryLimit"
         :on-persist="onPersist"
-        :on-update-dictionary-db-path="(v) => $emit('update:dictionaryDbPath', v)"
         :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
         :on-update-record-no-result="(v) => $emit('update:recordNoResultSearchHistory', v)"
         :on-update-theme-mode="(v) => $emit('update:themeMode', v)"
@@ -51,7 +47,6 @@ type BackgroundMode = 'album-cover' | 'gradient';
 interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
-  dictionaryDbPath: string;
   isRebuilding: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -68,9 +63,7 @@ interface Props {
   onBrowseLyricsDir: () => void;
   onRemoveAudioDir: (dir: string) => void;
   onRemoveLyricsDir: (dir: string) => void;
-  onBrowseDictionaryDbPath: () => void;
   onBrowseAnkiMediaPath: () => void;
-  onApplyDictionaryDbPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
 }
@@ -78,7 +71,6 @@ interface Props {
 defineProps<Props>();
 
 defineEmits<{
-  'update:dictionaryDbPath': [value: string];
   'update:searchHistoryLimit': [value: number];
   'update:recordNoResultSearchHistory': [value: boolean];
   'update:themeMode': [value: ThemeMode];

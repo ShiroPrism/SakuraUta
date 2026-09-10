@@ -96,32 +96,10 @@
       </button>
     </section>
 
-    <!-- 词典数据库 -->
+    <!-- 词典 -->
     <section class="border-b border-[var(--ok-border)] px-5 py-4">
-      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">词典数据库</h4>
-      <p class="mb-2 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-        切换用于查词和释义补全的 SQLite 词典库。数据库需包含 `jmdict` 或 `jmdict_examples` 表，以及词条列和释义列。
-      </p>
-      <div class="flex gap-1.5">
-        <input
-          :value="dictionaryDbPath"
-          class="min-w-0 flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm outline-none transition focus:border-[var(--ok-brand-text)]"
-          placeholder="例如：F:\okashi\data\shogakukan-jc.db"
-          @input="(e) => onUpdateDictionaryDbPath((e.target as HTMLInputElement).value)"
-        />
-        <button
-          class="shrink-0 cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-xs font-medium text-[var(--ok-text-primary)] transition hover:bg-[var(--ok-control-hover)]"
-          @click="onBrowseDictionaryDbPath"
-        >
-          浏览
-        </button>
-        <button
-          class="shrink-0 cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)]"
-          @click="onApplyDictionaryDbPath"
-        >
-          应用
-        </button>
-      </div>
+      <h4 class="mb-3 text-[10px] font-semibold uppercase tracking-widest text-[var(--ok-text-muted)]">词典</h4>
+      <DictionaryManager />
     </section>
 
     <!-- 界面外观 -->
@@ -291,10 +269,11 @@
 </template>
 
 <script setup lang="ts">
+import DictionaryManager from './DictionaryManager.vue';
+
 interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
-  dictionaryDbPath: string;
   isRebuilding: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -311,12 +290,9 @@ interface Props {
   onBrowseLyricsDir: () => void;
   onRemoveAudioDir: (index: number) => void;
   onRemoveLyricsDir: (index: number) => void;
-  onBrowseDictionaryDbPath: () => void;
   onBrowseAnkiMediaPath: () => void;
-  onApplyDictionaryDbPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
-  onUpdateDictionaryDbPath: (v: string) => void;
   onUpdateSearchHistoryLimit: (v: number) => void;
   onUpdateRecordNoResult: (v: boolean) => void;
   onUpdateThemeMode: (v: 'dark' | 'light') => void;

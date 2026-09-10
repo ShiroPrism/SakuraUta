@@ -180,7 +180,6 @@ export interface LineTokensResult {
     reading?: string;
     pos?: string;
     romaji?: string;
-    glosses?: string[];
   }>;
 }
 
@@ -217,47 +216,6 @@ export async function handleLineTokensRequest(
     console.error('Line tokens error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Line tokens failed' }));
-  }
-
-  return true;
-}
-
-export interface WordDetailResult {
-  term: string;
-  entries: Array<{
-    kanji: string[];
-    kana: string[];
-    pos?: string[];
-    glosses: string[];
-  }>;
-}
-
-export async function handleWordDetailRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  getWordDetail: (term: string) => Promise<WordDetailResult>
-): Promise<boolean> {
-  if (!req.url?.startsWith('/api/word-detail')) {
-    return false;
-  }
-
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const term = url.searchParams.get('term') || '';
-
-  if (!term) {
-    res.writeHead(400);
-    res.end(JSON.stringify({ error: 'Missing term parameter' }));
-    return true;
-  }
-
-  try {
-    const result = await getWordDetail(term);
-    res.writeHead(200);
-    res.end(JSON.stringify(result));
-  } catch (error) {
-    console.error('Word detail error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Word detail failed' }));
   }
 
   return true;

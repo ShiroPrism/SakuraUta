@@ -20,12 +20,6 @@
     >
       已转换：{{ queryInfo.originalWord }} -> {{ queryInfo.displayWord }}
     </p>
-    <p v-if="shouldShowEnglishGloss" class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
-      英文释义：
-      <span v-if="queryGlossLoading">加载中...</span>
-      <span v-else-if="queryEnglishGlosses.length > 0">{{ queryEnglishGlosses.join(' / ') }}</span>
-      <span v-else>暂无</span>
-    </p>
   </div>
 
   <div
@@ -127,9 +121,6 @@ interface QueryInfo {
 
 interface Props {
   queryInfo: QueryInfo | null;
-  shouldShowEnglishGloss: boolean;
-  queryGlossLoading: boolean;
-  queryEnglishGlosses: string[];
   error: string;
   isSearching: boolean;
   hasSearched: boolean;

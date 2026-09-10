@@ -3,7 +3,6 @@ import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
 
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
-let runtimeJmdictDbPath: string | null = null;
 
 export async function findWorkspaceRoot(startDir: string): Promise<string> {
   const configuredRoot = process.env.OKASHI_APP_ROOT?.trim();
@@ -30,6 +29,7 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
 export interface SettingsJson {
   audioDirs?: string[];
   lyricsDirs?: string[];
+  dictionaryDbPath?: string;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -45,20 +45,20 @@ export async function loadSettingsJson(root: string): Promise<SettingsJson | nul
 export async function saveSettingsJson(root: string, audioDirs: string[], lyricsDirs: string[]): Promise<void> {
   const settingsPath = path.resolve(root, 'data/settings.json');
   const dir = path.dirname(settingsPath);
+  const existing = (await loadSettingsJson(root)) ?? {};
   await mkdir(dir, { recursive: true });
-  await writeFile(settingsPath, JSON.stringify({ audioDirs, lyricsDirs }, null, 2), 'utf8');
+  await writeFile(settingsPath, JSON.stringify({ ...existing, audioDirs, lyricsDirs }, null, 2), 'utf8');
 }
 
 export async function getWorkspacePaths(): Promise<{
   audioDirs: string[];
   lyricsDirs: string[];
   dbPath: string;
-  jmdictDbPath: string;
+  dictionaryDbPath: string;
 }> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
 
-  // Priority: runtime override → settings.json → env fallback → default
   let audioDirs: string[];
   let lyricsDirs: string[];
 
@@ -83,24 +83,20 @@ export async function getWorkspacePaths(): Promise<{
   const dbPathResolved = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
-  const rawJmdictDbPath = runtimeJmdictDbPath ?? process.env.OKASHI_JMDICT_DB_PATH;
-  const jmdictDbPath = rawJmdictDbPath
-    ? path.resolve(root, rawJmdictDbPath)
-    : path.resolve(root, 'data/jmdict-eng-3.6.2.db');
+  const rawDictionaryDbPath = process.env.OKASHI_DICTIONARY_DB_PATH?.trim() || settings?.dictionaryDbPath?.trim();
+  const dictionaryDbPath = rawDictionaryDbPath
+    ? path.resolve(root, rawDictionaryDbPath)
+    : path.resolve(root, 'data/dictionaries.sqlite');
 
   return {
     audioDirs,
     lyricsDirs,
     dbPath: dbPathResolved,
-    jmdictDbPath
+    dictionaryDbPath
   };
 }
 
 export function setRuntimeLibraryPaths(audioDirs: string[], lyricsDirs: string[]): void {
   runtimeAudioDirs = audioDirs;
   runtimeLyricsDirs = lyricsDirs;
-}
-
-export function setRuntimeJmdictDbPath(jmdictDbPath: string): void {
-  runtimeJmdictDbPath = jmdictDbPath;
 }

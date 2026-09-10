@@ -6,12 +6,12 @@
     <!-- Popup -->
     <div
       ref="popupRef"
-      class="ok-scroll fixed z-50 max-h-[70vh] w-[340px] max-w-[90vw] overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-5 shadow-[0_16px_48px_rgba(0,0,0,0.42)]"
+      class="ok-scroll fixed z-50 max-h-[70vh] w-[360px] max-w-[90vw] overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_16px_48px_rgba(0,0,0,0.42)]"
       :style="popupStyle"
     >
       <!-- Close button -->
       <button
-        class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
+        class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)]"
         aria-label="关闭"
         @click="emit('close')"
       >
@@ -19,101 +19,107 @@
       </button>
 
       <!-- Loading state -->
-      <div v-if="isLoading" class="py-8 text-center text-[var(--ok-text-secondary)]">加载中...</div>
+      <div v-if="isLoading" class="px-5 py-10 text-center text-sm text-[var(--ok-text-secondary)]">加载中...</div>
 
       <!-- Content -->
       <template v-else>
-        <!-- Header: Surface + Reading -->
-        <div class="mb-4 pr-8">
-          <div class="text-3xl font-bold text-[var(--ok-text-primary)]">
+        <!-- Header: surface + reading + romaji -->
+        <div class="px-4 pb-3 pt-5">
+          <div class="text-2xl font-bold leading-tight text-[var(--ok-text-primary)]">
             {{ selectedToken?.surface }}
           </div>
-          <div v-if="selectedToken?.reading" class="mt-1 text-base text-[var(--ok-token-reading)]">
-            {{ selectedToken.reading }}
-            <span v-if="selectedToken?.romaji" class="ml-2 text-[var(--ok-token-romaji)]">
-              ({{ selectedToken.romaji }})
+          <div
+            v-if="selectedToken?.reading || selectedToken?.romaji"
+            class="mt-1 flex items-baseline gap-2 text-[13px]"
+          >
+            <span v-if="selectedToken?.reading" class="text-[var(--ok-token-reading)]">
+              {{ selectedToken.reading }}
+            </span>
+            <span v-if="selectedToken?.reading && selectedToken?.romaji" class="text-[var(--ok-text-muted)]">·</span>
+            <span v-if="selectedToken?.romaji" class="text-[var(--ok-token-romaji)]">
+              {{ selectedToken.romaji }}
+            </span>
+          </div>
+
+          <!-- Chips: base form + POS -->
+          <div
+            v-if="(selectedToken?.base && selectedToken.base !== selectedToken.surface) || selectedToken?.pos"
+            class="mt-3 flex flex-wrap items-center gap-1.5"
+          >
+            <span
+              v-if="selectedToken?.base && selectedToken.base !== selectedToken.surface"
+              class="inline-flex items-center gap-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-3)] px-2 py-0.5 text-[11px] text-[var(--ok-text-secondary)]"
+            >
+              <span class="text-[var(--ok-text-muted)]">辞書形</span>
+              <span class="font-medium text-[var(--ok-text-primary)]">{{ selectedToken.base }}</span>
+            </span>
+            <span
+              v-if="selectedToken?.pos"
+              class="inline-flex items-center rounded-md bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--ok-token-pos-text)]"
+            >
+              {{ selectedToken.pos }}
             </span>
           </div>
         </div>
 
-        <!-- Base form (if different from surface) -->
-        <div
-          v-if="selectedToken?.base && selectedToken.base !== selectedToken.surface"
-          class="mb-4 rounded-lg bg-[var(--ok-surface-2)] px-3 py-2"
-        >
-          <span class="text-xs text-[var(--ok-text-muted)]">辞書形：</span>
-          <span class="ml-1 text-[var(--ok-text-primary)]">{{ selectedToken.base }}</span>
-        </div>
-
-        <!-- POS -->
-        <div v-if="selectedToken?.pos" class="mb-4">
-          <span class="rounded-full bg-[var(--ok-token-pos-bg)] px-2.5 py-1 text-xs text-[var(--ok-token-pos-text)]">
-            {{ selectedToken.pos }}
-          </span>
-        </div>
-
-        <!-- Divider -->
-        <div class="mb-4 h-px bg-[var(--ok-divider)]"></div>
-
-        <!-- Word entries from JMDict -->
-        <div v-if="wordDetail?.entries && wordDetail.entries.length > 0" class="space-y-4">
-          <div
-            v-for="(entry, index) in wordDetail.entries"
-            :key="index"
-            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3"
-          >
-            <!-- Kanji forms -->
-            <div v-if="entry.kanji.length > 0" class="mb-2 flex flex-wrap gap-2">
-              <span
-                v-for="k in entry.kanji"
-                :key="k"
-                class="rounded bg-[var(--ok-badge-accent-bg)] px-2 py-0.5 text-sm text-[var(--ok-text-primary)]"
-              >
-                {{ k }}
+        <!-- Dictionary results (grouped by dictionary) -->
+        <div v-if="wordDetail?.results && wordDetail.results.length > 0" class="space-y-4 px-4 pb-4">
+          <div v-for="result in wordDetail.results" :key="result.dictionaryId" class="space-y-2">
+            <!-- Dictionary group caption -->
+            <div class="flex items-center gap-1.5 px-1 text-[11px] text-[var(--ok-text-muted)]">
+              <BookOpen class="h-3 w-3 shrink-0" />
+              <span class="font-medium">{{ result.dictionaryTitle }}</span>
+              <span v-if="result.entries.length > 1" class="text-[var(--ok-text-muted)]">
+                · {{ result.entries.length }} 条
               </span>
             </div>
 
-            <!-- Kana forms -->
-            <div v-if="entry.kana.length > 0" class="mb-2 flex flex-wrap gap-2">
-              <span v-for="kn in entry.kana" :key="kn" class="text-sm text-[var(--ok-token-reading)]">
-                {{ kn }}
-              </span>
-            </div>
-
-            <!-- POS tags -->
-            <div v-if="entry.pos && entry.pos.length > 0" class="mb-2 flex flex-wrap gap-1.5">
-              <span
-                v-for="p in entry.pos"
-                :key="p"
-                class="rounded bg-[var(--ok-token-pos-bg)] px-1.5 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]"
+            <!-- Entry cards -->
+            <div
+              v-for="entry in result.entries"
+              :key="entry.id"
+              class="overflow-hidden rounded-lg border"
+              :class="entry.matchRank === 0 ? 'border-[var(--ok-brand-muted)]' : 'border-[var(--ok-border)]'"
+            >
+              <!-- Entry header: expression + reading + exact-match badge -->
+              <div
+                class="flex items-baseline gap-2 px-3 py-2"
+                :class="entry.matchRank === 0 ? 'bg-[var(--ok-brand-subtle)]' : 'bg-[var(--ok-surface-3)]'"
               >
-                {{ p }}
-              </span>
-            </div>
+                <span class="text-sm font-semibold leading-snug text-[var(--ok-text-primary)]">
+                  {{ entry.expression }}
+                </span>
+                <span
+                  v-if="entry.reading && entry.reading !== entry.expression"
+                  class="text-[11px] text-[var(--ok-text-secondary)]"
+                >
+                  {{ entry.reading }}
+                </span>
+                <span
+                  v-if="entry.matchRank === 0"
+                  class="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--ok-brand-text)]"
+                >
+                  <Check class="h-3 w-3" />
+                  一致
+                </span>
+              </div>
 
-            <!-- Glosses -->
-            <ul v-if="entry.glosses.length > 0" class="mt-2 space-y-1 pl-4">
-              <li
-                v-for="(gloss, gi) in entry.glosses"
-                :key="gi"
-                class="list-disc text-sm leading-relaxed text-[var(--ok-text-secondary)]"
-              >
-                {{ gloss }}
-              </li>
-            </ul>
+              <!-- Sandboxed glossary (paper surface, auto height) -->
+              <iframe
+                :srcdoc="entry.glossaryHtml"
+                sandbox="allow-same-origin"
+                title="词典释义"
+                class="block h-12 w-full border-0"
+                @load="onGlossaryFrameLoad"
+              />
+            </div>
           </div>
         </div>
 
         <!-- No entries found -->
-        <div v-else-if="!isLoading" class="py-4 text-center text-[var(--ok-text-muted)]">
-          <p>未找到词典释义</p>
-          <p v-if="selectedToken?.glosses && selectedToken.glosses.length > 0" class="mt-3 text-left">
-            <span class="text-xs text-[var(--ok-text-muted)]">简要释义：</span>
-            <br />
-            <span class="text-sm text-[var(--ok-text-secondary)]">
-              {{ selectedToken.glosses.join('; ') }}
-            </span>
-          </p>
+        <div v-else class="px-4 pb-5 pt-1 text-center">
+          <p class="text-sm text-[var(--ok-text-muted)]">未找到词典释义</p>
+          <p class="mt-1 text-[11px] text-[var(--ok-text-muted)]">可在 设置 → 词典 中导入 Yomitan 词典</p>
         </div>
       </template>
     </div>
@@ -122,7 +128,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { X } from 'lucide-vue-next';
+import { X, BookOpen, Check } from 'lucide-vue-next';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 
 interface Point {
@@ -144,12 +150,47 @@ const emit = defineEmits<{
 
 const popupRef = ref<HTMLElement | null>(null);
 
+/** App 主题由根组件同步到 <html data-theme>（见 App.vue），弹窗 Teleport 到 body 仍可读取。 */
+const isDarkTheme = (): boolean => document.documentElement.dataset.theme !== 'light';
+
+/** 把当前主题同步进沙箱 iframe（same-origin，可写 class；词典 CSS 不动，由文档内置 .ok-dict-dark 反色规则接管）。 */
+const applyGlossaryTheme = (frame: HTMLIFrameElement): void => {
+  try {
+    frame.contentDocument?.documentElement.classList.toggle('ok-dict-dark', isDarkTheme());
+  } catch {
+    // Cross-origin access failed; keep the default light paper.
+  }
+};
+
+const rethemeAllGlossaryFrames = (): void => {
+  popupRef.value?.querySelectorAll('iframe').forEach((el) => applyGlossaryTheme(el as HTMLIFrameElement));
+};
+
+/**
+ * Auto-sizes a sandboxed glossary iframe to its content. `allow-same-origin`
+ * lets the parent read `contentDocument` (no `allow-scripts`, so dictionary
+ * content still cannot run anything) and measure the rendered paper height,
+ * replacing the fixed crop with a natural fit.
+ */
+const onGlossaryFrameLoad = (event: Event): void => {
+  const frame = event.currentTarget as HTMLIFrameElement;
+  applyGlossaryTheme(frame);
+  try {
+    const doc = frame.contentDocument;
+    if (!doc || !doc.body) return;
+    const height = Math.max(doc.documentElement.scrollHeight, doc.body.scrollHeight);
+    frame.style.height = `${Math.max(height, 40)}px`;
+  } catch {
+    // Cross-origin access failed; keep the default height.
+  }
+};
+
 // Compute popup position, ensuring it stays within viewport
 const popupStyle = computed(() => {
   const padding = 16;
   const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 800;
   const viewportHeight = typeof window !== 'undefined' ? window.innerHeight : 600;
-  const popupWidth = 340;
+  const popupWidth = 360;
   const popupMaxHeight = viewportHeight * 0.7;
 
   let x = props.position.x;
@@ -188,11 +229,18 @@ const handleKeydown = (e: KeyboardEvent) => {
   }
 };
 
+// 主题在弹窗打开期间被切换时，实时同步所有已加载的释义 iframe。
+let themeObserver: MutationObserver | null = null;
+
 onMounted(() => {
   document.addEventListener('keydown', handleKeydown);
+  themeObserver = new MutationObserver(rethemeAllGlossaryFrames);
+  themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 });
 
 onUnmounted(() => {
   document.removeEventListener('keydown', handleKeydown);
+  themeObserver?.disconnect();
+  themeObserver = null;
 });
 </script>

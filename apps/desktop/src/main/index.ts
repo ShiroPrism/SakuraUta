@@ -138,12 +138,12 @@ ipcMain.handle('pick-library-directory', () =>
   })
 );
 
-ipcMain.handle('pick-dictionary-database-file', () =>
+ipcMain.handle('pick-yomitan-zip-file', () =>
   pickPath({
-    title: '选择词典数据库文件',
+    title: '选择 Yomitan 词典压缩包',
     properties: ['openFile'],
     filters: [
-      { name: 'SQLite Database', extensions: ['db', 'sqlite', 'sqlite3', 'db3'] },
+      { name: 'Yomitan Dictionary', extensions: ['zip'] },
       { name: 'All Files', extensions: ['*'] }
     ]
   })

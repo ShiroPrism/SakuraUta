@@ -1,4 +1,4 @@
-import { computed, ref, type Ref } from 'vue';
+import { ref, type Ref } from 'vue';
 import { isJapanese, toKana } from 'wanakana';
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 
@@ -17,7 +17,6 @@ interface UseSearchOptions {
 }
 
 const SEARCH_HISTORY_KEY = 'okashi:search-history';
-const KATAKANA_ONLY_PATTERN = /^[\u30A1-\u30FA\u30FD\u30FE\u30FC\u30FF\u3000\s・]+$/;
 
 export function useSearch(options: UseSearchOptions) {
   const searchQuery = ref('');
@@ -27,9 +26,6 @@ export function useSearch(options: UseSearchOptions) {
   const searchHistory = ref<string[]>([]);
   const searchHistoryLimit = ref(10);
   const queryMeta = ref<SearchQueryMeta | null>(null);
-  const queryEnglishGlosses = ref<string[]>([]);
-  const queryGlossLoading = ref(false);
-  const dictGlossCache = ref<Record<string, string[]>>({});
 
   const normalizeSearchInputForDisplay = (text: string) => {
     if (!text) {
@@ -50,56 +46,6 @@ export function useSearch(options: UseSearchOptions) {
     }
 
     setDisplayedSearchQuery(target.value);
-  };
-
-  const isKatakanaOnly = (text: string) => {
-    const trimmed = text.trim();
-    return trimmed.length > 0 && KATAKANA_ONLY_PATTERN.test(trimmed);
-  };
-
-  const shouldShowEnglishGloss = computed(() => {
-    if (!queryMeta.value) {
-      return false;
-    }
-    return isKatakanaOnly(queryMeta.value.word);
-  });
-
-  const loadQueryEnglishGlosses = async (term: string) => {
-    const normalizedTerm = term.trim();
-    if (!normalizedTerm) {
-      queryEnglishGlosses.value = [];
-      return;
-    }
-
-    const cached = dictGlossCache.value[normalizedTerm];
-    if (cached) {
-      queryEnglishGlosses.value = cached;
-      return;
-    }
-
-    queryGlossLoading.value = true;
-    try {
-      const response = await fetch(`http://localhost:3001/api/dict?term=${encodeURIComponent(normalizedTerm)}`);
-      if (!response.ok) {
-        queryEnglishGlosses.value = [];
-        return;
-      }
-
-      const payload = (await response.json()) as { glosses?: string[] };
-      const glosses = Array.isArray(payload.glosses)
-        ? payload.glosses.filter((item) => typeof item === 'string' && item.trim().length > 0)
-        : [];
-
-      dictGlossCache.value = {
-        ...dictGlossCache.value,
-        [normalizedTerm]: glosses
-      };
-      queryEnglishGlosses.value = glosses;
-    } catch {
-      queryEnglishGlosses.value = [];
-    } finally {
-      queryGlossLoading.value = false;
-    }
   };
 
   const persistSearchHistory = (items: string[]) => {
@@ -220,13 +166,6 @@ export function useSearch(options: UseSearchOptions) {
       const normalized = Array.isArray(payload) ? { results: payload, query: undefined } : payload;
       results.value = normalized.results ?? [];
       queryMeta.value = normalized.query ?? null;
-      queryEnglishGlosses.value = [];
-      queryGlossLoading.value = false;
-
-      if (normalized.query && isKatakanaOnly(normalized.query.word)) {
-        const term = normalized.query.tokens[0]?.base ?? normalized.query.word;
-        await loadQueryEnglishGlosses(term);
-      }
 
       const normalizedWord = normalized.query?.word ?? searchQuery.value;
       if (options.recordNoResultSearchHistory.value || results.value.length > 0) {
@@ -237,8 +176,6 @@ export function useSearch(options: UseSearchOptions) {
       options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
       results.value = [];
       queryMeta.value = null;
-      queryEnglishGlosses.value = [];
-      queryGlossLoading.value = false;
     } finally {
       isSearching.value = false;
     }
@@ -252,10 +189,6 @@ export function useSearch(options: UseSearchOptions) {
     searchHistory,
     searchHistoryLimit,
     queryMeta,
-    queryEnglishGlosses,
-    queryGlossLoading,
-    dictGlossCache,
-    shouldShowEnglishGloss,
     onSearchInput,
     handleSearch,
     clearSearchHistory,

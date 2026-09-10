@@ -182,7 +182,13 @@ export function useWordStats() {
 
     const seq = ++wordDetailSeq;
     try {
-      const response = await fetch(`http://localhost:3001/api/word-detail?term=${encodeURIComponent(stat.word)}`);
+      const params = new URLSearchParams();
+      params.set('surface', stat.word);
+      params.set('base', stat.word);
+      if (stat.reading) {
+        params.set('reading', stat.reading);
+      }
+      const response = await fetch(`http://localhost:3001/api/word-detail?${params.toString()}`);
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
       }

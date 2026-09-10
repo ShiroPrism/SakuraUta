@@ -17,9 +17,6 @@
 
         <SearchResultsPanel
           :query-info="queryInfo"
-          :should-show-english-gloss="shouldShowEnglishGloss"
-          :query-gloss-loading="queryGlossLoading"
-          :query-english-glosses="queryEnglishGlosses"
           :error="error"
           :is-searching="isSearching"
           :has-searched="hasSearched"
@@ -91,9 +88,6 @@ interface Props {
     originalWord: string;
     normalizedByWanakana: string | undefined;
   } | null;
-  shouldShowEnglishGloss: boolean;
-  queryGlossLoading: boolean;
-  queryEnglishGlosses: string[];
   error: string;
   hasSearched: boolean;
   results: { songId: string; hits: SearchHitItem[] }[];

@@ -71,7 +71,7 @@ test('searchAny: 整词命中强度排序（干净整词 > 原文含词拆词 > 
   const dbPath = path.join(dir, 'rank.sqlite');
   try {
     setupDb(dbPath);
-    const service = new SqliteSearchService({ dbPath, jmdictDbPath: path.join(dir, 'missing-jmdict.db') });
+    const service = new SqliteSearchService({ dbPath });
 
     return service.searchAny?.(['金輪際', '金', '輪', '際'], { primaryTerm: '金輪際' }).then((hits) => {
       assert.ok(hits && hits.length === 3, `expected 3 hits, got ${hits?.length}`);
@@ -95,7 +95,7 @@ test('searchAny: 无 primaryTerm 时退回匹配词数排序（不报错）', ()
   const dbPath = path.join(dir, 'rank.sqlite');
   try {
     setupDb(dbPath);
-    const service = new SqliteSearchService({ dbPath, jmdictDbPath: path.join(dir, 'missing-jmdict.db') });
+    const service = new SqliteSearchService({ dbPath });
 
     return service.searchAny?.(['金', '輪', '際']).then((hits) => {
       // 只搜子词、无 金輪際 整词候选：整词行（token=金輪際）不命中，仅拆词行与子词行命中。

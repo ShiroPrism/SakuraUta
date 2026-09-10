@@ -48,3 +48,27 @@ _Avoid_: 主播放器、音乐播放器
 **单句播放（Line Playback）**:
 只播放某句歌词对应时间区间、播完自动停止的局部播放，与全局播放器相互独立；启动时暂停全局播放，结束后不自动恢复。同一时刻至多一句在播。
 _Avoid_: 局部播放、试听、影子播放（实现层的影子播放器是其承载方式，不是领域术语）
+
+### 词典与释义
+
+**词典（Dictionary）**:
+从外部导入、转换到 Sakura_Uta 本地 SQLite 词典库中的字典数据，含标题、词条、tag 与样式等元数据。Yomitan 只是当前支持的一种输入格式。
+_Avoid_: 词典数据库路径（该旧 JMDict 路径选择概念已移除）
+
+**词典库（Dictionary Store）**:
+独立于歌曲索引库的本地 SQLite 词典存储（默认 `data/dictionaries.sqlite`），领域模型与外部词典格式解耦。
+
+**词条（Entry）**:
+词典中一个词的记录，含词形（expression）、读音（reading）、词性/常用度标签（definitionTags / termTags / rules）、打分与释义列表。
+
+**释义（Glossary）**:
+词条下的释义内容列表，每个释义可为纯文本（text）或结构化内容（structured-content）。
+
+**结构化释义（Structured Content）**:
+保留嵌套富文本结构（ruby 注音、语义样式类、表格等）的词典释义内容，而非压平成纯文本。
+
+**词典查询（Dictionary Lookup）**:
+点击歌词 token 后，按 `surface / base_form / reading` 到本地词典库查词、按词典优先级合并返回释义的过程。
+
+**沙箱渲染（Sandboxed Rendering）**:
+词典 HTML/CSS 内容在隔离的 `<iframe sandbox>` 中渲染，无脚本、无外联资源加载，与应用自身 UI 完全隔离。

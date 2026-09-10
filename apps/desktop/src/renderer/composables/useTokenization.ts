@@ -166,8 +166,19 @@ export function useTokenization(options: UseTokenizationOptions) {
     pendingRequests.clear();
   };
 
-  const fetchWordDetail = async (term: string) => {
-    if (!term) {
+  const fetchWordDetail = async (query: { surface?: string; base?: string; reading?: string }) => {
+    const params = new URLSearchParams();
+    if (query.surface) {
+      params.set('surface', query.surface);
+    }
+    if (query.base) {
+      params.set('base', query.base);
+    }
+    if (query.reading) {
+      params.set('reading', query.reading);
+    }
+
+    if ([...params.keys()].length === 0) {
       wordDetail.value = null;
       return;
     }
@@ -175,7 +186,7 @@ export function useTokenization(options: UseTokenizationOptions) {
     isLoadingWordDetail.value = true;
 
     try {
-      const response = await fetch(`http://localhost:3001/api/word-detail?term=${encodeURIComponent(term)}`);
+      const response = await fetch(`http://localhost:3001/api/word-detail?${params.toString()}`);
 
       if (!response.ok) {
         throw new Error(`HTTP ${response.status}`);
@@ -205,8 +216,12 @@ export function useTokenization(options: UseTokenizationOptions) {
       y: rect.bottom + 8
     };
 
-    // Fetch detailed word info using the base form
-    await fetchWordDetail(token.base || token.surface);
+    // Fetch detailed word info by surface / base form / reading
+    await fetchWordDetail({
+      surface: token.surface,
+      base: token.base,
+      reading: token.reading
+    });
   };
 
   const closeWordPopup = () => {

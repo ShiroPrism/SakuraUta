@@ -26,6 +26,7 @@
   },
   "dependencies": {
     "@lucide/vue": "^1.32.0",
+    "@okashi/dictionary": "workspace:*",
     "@okashi/jp-nlp": "workspace:*",
     "@okashi/search": "workspace:*",
     "@vueuse/core": "^14.4.0",

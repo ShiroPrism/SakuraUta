@@ -59,13 +59,6 @@
             {{ token.romaji }}
           </div>
 
-          <!-- Gloss (first meaning) -->
-          <div class="mt-2 min-h-[2.75rem] text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-            <div v-if="token.glosses && token.glosses.length > 0" class="line-clamp-2">
-              {{ token.glosses[0] }}
-            </div>
-          </div>
-
           <!-- POS badge -->
           <div
             v-if="token.pos"

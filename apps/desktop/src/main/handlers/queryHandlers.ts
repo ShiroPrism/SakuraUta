@@ -27,7 +27,6 @@ export async function handleWordStatsRequest(
   const posParam = url.searchParams.get('pos') ?? '';
   const posFilter = (WORD_STATS_POS_FILTERS.has(posParam) ? posParam : 'content') as WordStatsPosFilter;
 
-  // 播放列表范围：前端必须附 songIds（逗号分隔）；为空直接返回空结果。
   const songIds =
     scope === 'playlist'
       ? [
@@ -101,31 +100,6 @@ export async function handleSearchRequest(
     console.error('Search error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Search failed' }));
-  }
-
-  return true;
-}
-
-export async function handleDictionaryRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  handleDictionaryLookup: (term: string) => Promise<{ term: string; glosses: string[] }>
-): Promise<boolean> {
-  if (!req.url?.startsWith('/api/dict')) {
-    return false;
-  }
-
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const term = url.searchParams.get('term') || '';
-
-  try {
-    const payload = await handleDictionaryLookup(term);
-    res.writeHead(200);
-    res.end(JSON.stringify(payload));
-  } catch (error) {
-    console.error('Dictionary lookup error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Dictionary lookup failed' }));
   }
 
   return true;

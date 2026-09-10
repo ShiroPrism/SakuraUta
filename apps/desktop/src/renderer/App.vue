@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="okashi-theme relative isolate h-screen w-screen overflow-hidden" :data-theme="themeMode">
     <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
       <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
@@ -49,9 +49,6 @@
             :is-search-locked="isSearchLocked"
             :search-history="searchHistory"
             :query-info="queryInfo"
-            :should-show-english-gloss="shouldShowEnglishGloss"
-            :query-gloss-loading="queryGlossLoading"
-            :query-english-glosses="queryEnglishGlosses"
             :error="error"
             :has-searched="hasSearched"
             :results="results"
@@ -163,7 +160,6 @@
             v-else-if="currentView === 'settings'"
             :audio-dirs="settingsAudioDirs"
             :lyrics-dirs="settingsLyricsDirs"
-            :dictionary-db-path="settingsDictionaryDbPath"
             :is-rebuilding="isRebuilding"
             :search-history-limit="searchHistoryLimit"
             :record-no-result-search-history="recordNoResultSearchHistory"
@@ -180,12 +176,9 @@
             :on-browse-lyrics-dir="browseLyricsDir"
             :on-remove-audio-dir="removeAudioDir"
             :on-remove-lyrics-dir="removeLyricsDir"
-            :on-browse-dictionary-db-path="browseDictionaryDbPath"
             :on-browse-anki-media-path="browseAnkiMediaPath"
-            :on-apply-dictionary-db-path="applyDictionaryPath"
             :on-apply-search-history-limit="applySearchHistoryLimit"
             :on-persist="persistUiSettings"
-            @update:dictionaryDbPath="settingsDictionaryDbPath = $event"
             @update:searchHistoryLimit="onUpdateSearchHistoryLimit"
             @update:recordNoResultSearchHistory="recordNoResultSearchHistory = $event"
             @update:themeMode="themeMode = $event"
@@ -597,9 +590,6 @@ const {
   searchHistory,
   searchHistoryLimit,
   queryMeta,
-  queryEnglishGlosses,
-  queryGlossLoading,
-  shouldShowEnglishGloss,
   onSearchInput,
   handleSearch,
   clearSearchHistory,
@@ -1079,7 +1069,6 @@ const persistUiSettings = () => {
         lyricClickOffset: lyricClickOffset.value,
         audioDirs: settingsAudioDirs.value,
         lyricsDirs: settingsLyricsDirs.value,
-        dictionaryDbPath: settingsDictionaryDbPath.value,
         ankiConnectUrl: ankiConnectUrl.value,
         ankiDeckName: ankiDeckName.value,
         ankiMediaPath: ankiMediaPath.value,
@@ -1094,7 +1083,6 @@ const persistUiSettings = () => {
 const {
   settingsAudioDirs,
   settingsLyricsDirs,
-  settingsDictionaryDbPath,
   isRebuilding,
   rebuildStatus,
   ankiConnectUrl,
@@ -1102,12 +1090,10 @@ const {
   ankiMediaPath,
   ankiNoteType,
   applyLibraryPath,
-  applyDictionaryPath,
   browseAudioDir,
   browseLyricsDir,
   removeAudioDir,
   removeLyricsDir,
-  browseDictionaryDbPath,
   browseAnkiMediaPath,
   loadBackendSettings,
   stopRebuildPolling
@@ -1194,7 +1180,6 @@ onMounted(() => {
         lyricClickOffset?: number;
         audioDirs?: string[];
         lyricsDirs?: string[];
-        dictionaryDbPath?: string;
         audioPath?: string;
         lyricsPath?: string;
         useSameLyricsPath?: boolean;
@@ -1243,10 +1228,6 @@ onMounted(() => {
         } else if (settingsAudioDirs.value.length > 0) {
           settingsLyricsDirs.value = [...settingsAudioDirs.value];
         }
-      }
-
-      if (typeof parsed.dictionaryDbPath === 'string' && parsed.dictionaryDbPath.trim()) {
-        settingsDictionaryDbPath.value = parsed.dictionaryDbPath.trim();
       }
 
       if (typeof parsed.ankiConnectUrl === 'string' && parsed.ankiConnectUrl.trim()) {
@@ -1304,7 +1285,7 @@ watch(
   }
 );
 
-watch([settingsAudioDirs, settingsLyricsDirs, settingsDictionaryDbPath], () => {
+watch([settingsAudioDirs, settingsLyricsDirs], () => {
   persistUiSettings();
 });
 

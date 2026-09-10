@@ -24,7 +24,10 @@ export default defineConfig({
       emptyOutDir: true,
       rollupOptions: {
         input: {
-          main: path.resolve(__dirname, 'src/main/index.ts')
+          main: path.resolve(__dirname, 'src/main/index.ts'),
+          // 词典导入 worker（见 dictionaryImportWorker.ts）：CPU 密集的 SQLite
+          // 同步写必须在主进程事件循环之外执行，否则导入期间 UI/IPC 冻结。
+          dictionaryImportWorker: path.resolve(__dirname, 'src/main/services/dictionaryImportWorker.ts')
         }
       }
     }

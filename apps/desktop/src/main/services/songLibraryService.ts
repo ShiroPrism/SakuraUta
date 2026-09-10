@@ -10,7 +10,7 @@ import {
 } from '@okashi/jp-nlp';
 
 import { readLyricsMetadataFile, resolveAudioPath } from './fileResolver.js';
-import { getAnalyzer, getCurrentDbPath, getCurrentJmdictDbPath } from './searchRuntime.js';
+import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
   // DB tokens are authoritative. Lines lacking readings (rare: punctuation/symbols)
@@ -371,7 +371,6 @@ interface LineTokensResult {
     reading?: string;
     pos?: string;
     romaji?: string;
-    glosses?: string[];
   }>;
 }
 
@@ -429,28 +428,21 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       pos: string | null;
     }>;
 
-    // Lookup glosses for all tokens from JMDict
-    const baseFormSet = new Set(tokenRows.map((t) => t.base_form).filter((b) => b));
-    const glossMap = await lookupGlossesForTokens([...baseFormSet]);
-
     // Build tokens array with romaji
-    const tokens = await Promise.all(
-      tokenRows.map(async (row) => {
-        const reading = row.reading ?? undefined;
-        let romaji: string | undefined;
-        if (reading) {
-          romaji = toRomajiFromKana(reading);
-        }
-        return {
-          surface: row.surface,
-          base: row.base_form,
-          reading,
-          pos: row.pos ?? undefined,
-          romaji,
-          glosses: glossMap.get(row.base_form)
-        };
-      })
-    );
+    const tokens = tokenRows.map((row) => {
+      const reading = row.reading ?? undefined;
+      let romaji: string | undefined;
+      if (reading) {
+        romaji = toRomajiFromKana(reading);
+      }
+      return {
+        surface: row.surface,
+        base: row.base_form,
+        reading,
+        pos: row.pos ?? undefined,
+        romaji
+      };
+    });
 
     // Build ruby and romaji text for display
     const displayTokens = tokenRows.map((t) => ({
@@ -471,235 +463,5 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     };
   } finally {
     db?.close();
-  }
-}
-
-function splitDictionaryVariants(value: string | null | undefined): string[] {
-  return (value ?? '')
-    .split('|')
-    .map((part) => part.trim())
-    .filter((part) => part.length > 0);
-}
-
-function rowMatchesDictionaryTerm(
-  row: Record<string, string | null | undefined>,
-  term: string,
-  termColumns: string[]
-): boolean {
-  return termColumns.some((column) => splitDictionaryVariants(row[column]).includes(term));
-}
-
-async function lookupGlossesForTokens(terms: string[]): Promise<Map<string, string[]>> {
-  const currentJmdictDbPath = getCurrentJmdictDbPath();
-  const result = new Map<string, string[]>();
-  if (terms.length === 0 || !currentJmdictDbPath) {
-    return result;
-  }
-
-  let jmdictDb: Database.Database | undefined;
-  try {
-    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
-    const tableRow = jmdictDb
-      .prepare(
-        `
-          SELECT name
-          FROM sqlite_master
-          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
-          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
-          LIMIT 1
-        `
-      )
-      .get() as { name?: string } | undefined;
-
-    const tableName = tableRow?.name;
-    if (!tableName) {
-      return result;
-    }
-
-    const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
-    const hasJapanese = columns.some((col) => col.name === 'japanese');
-    const hasKanji = columns.some((col) => col.name === 'kanji');
-    const hasKana = columns.some((col) => col.name === 'kana');
-    const hasEnglish = columns.some((col) => col.name === 'english');
-    const hasGloss = columns.some((col) => col.name === 'gloss');
-
-    const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
-      (col): col is string => Boolean(col)
-    );
-
-    const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
-    if (termColumns.length === 0 || !glossColumn) {
-      return result;
-    }
-
-    const equalWhere = termColumns.map((col) => `${col} = ?`).join(' OR ');
-    const statement = jmdictDb.prepare(
-      `
-        SELECT ${termColumns.join(', ')}, ${glossColumn} AS gloss
-        FROM ${tableName}
-        WHERE ${equalWhere}
-        LIMIT 8
-      `
-    );
-
-    for (const term of terms) {
-      // Skip single-character lookups — they almost always produce noisy false hits
-      // (e.g. "り" matching 利, 里, 理, …) and are not informative in context.
-      if (term.length < 2) {
-        continue;
-      }
-
-      const rows = statement.all(...termColumns.map(() => term)) as Array<
-        Record<string, string | null | undefined> & { gloss?: string | null }
-      >;
-      const glosses = [
-        ...new Set(
-          rows
-            .filter((row) => rowMatchesDictionaryTerm(row, term, termColumns))
-            .map((row) => (row.gloss ?? '').trim())
-            .filter((value) => value.length > 0)
-        )
-      ];
-      if (glosses.length > 0) {
-        result.set(term, glosses);
-      }
-    }
-  } catch {
-    return result;
-  } finally {
-    jmdictDb?.close();
-  }
-
-  return result;
-}
-
-interface WordDetailEntry {
-  kanji: string[];
-  kana: string[];
-  pos?: string[];
-  glosses: string[];
-}
-
-interface WordDetailResult {
-  term: string;
-  entries: WordDetailEntry[];
-}
-
-export async function handleWordDetail(term: string): Promise<WordDetailResult> {
-  const currentJmdictDbPath = getCurrentJmdictDbPath();
-  const normalized = term.trim();
-  if (!normalized || !currentJmdictDbPath) {
-    return { term: normalized, entries: [] };
-  }
-
-  let jmdictDb: Database.Database | undefined;
-  try {
-    jmdictDb = new Database(currentJmdictDbPath, { readonly: true });
-    const tableRow = jmdictDb
-      .prepare(
-        `
-          SELECT name
-          FROM sqlite_master
-          WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
-          ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
-          LIMIT 1
-        `
-      )
-      .get() as { name?: string } | undefined;
-
-    const tableName = tableRow?.name;
-    if (!tableName) {
-      return { term: normalized, entries: [] };
-    }
-
-    const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
-    const hasJapanese = columns.some((col) => col.name === 'japanese');
-    const hasKanji = columns.some((col) => col.name === 'kanji');
-    const hasKana = columns.some((col) => col.name === 'kana');
-    const hasEnglish = columns.some((col) => col.name === 'english');
-    const hasGloss = columns.some((col) => col.name === 'gloss');
-    const hasPos = columns.some((col) => col.name === 'pos');
-
-    const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
-      (col): col is string => Boolean(col)
-    );
-
-    const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
-    if (termColumns.length === 0 || !glossColumn) {
-      return { term: normalized, entries: [] };
-    }
-
-    // Build select columns
-    const selectCols = [
-      hasKanji ? 'kanji' : null,
-      hasKana ? 'kana' : null,
-      hasJapanese ? 'japanese' : null,
-      glossColumn ? `${glossColumn} AS gloss` : null,
-      hasPos ? 'pos' : null
-    ]
-      .filter((c): c is string => Boolean(c))
-      .join(', ');
-
-    const likeWhere = termColumns.map((col) => `${col} LIKE '%' || ? || '%'`).join(' OR ');
-    const statement = jmdictDb.prepare(
-      `
-        SELECT ${selectCols}
-        FROM ${tableName}
-        WHERE ${likeWhere}
-        LIMIT 50
-      `
-    );
-
-    const rows = statement.all(...termColumns.map(() => normalized)) as Array<{
-      kanji?: string | null;
-      kana?: string | null;
-      japanese?: string | null;
-      gloss?: string | null;
-      pos?: string | null;
-    }>;
-
-    // Group by unique kanji+kana combination
-    const entryMap = new Map<string, WordDetailEntry>();
-    for (const row of rows.filter((candidate) => rowMatchesDictionaryTerm(candidate, normalized, termColumns))) {
-      const kanjiVal = row.kanji ?? row.japanese ?? '';
-      const kanaVal = row.kana ?? '';
-      const key = `${kanjiVal}|${kanaVal}`;
-
-      let entry = entryMap.get(key);
-      if (!entry) {
-        entry = {
-          kanji: kanjiVal ? [kanjiVal] : [],
-          kana: kanaVal ? [kanaVal] : [],
-          glosses: []
-        };
-        entryMap.set(key, entry);
-      }
-
-      if (row.gloss) {
-        const glossVal = row.gloss.trim();
-        if (glossVal && !entry.glosses.includes(glossVal)) {
-          entry.glosses.push(glossVal);
-        }
-      }
-
-      if (row.pos && hasPos) {
-        if (!entry.pos) {
-          entry.pos = [];
-        }
-        const posVal = row.pos.trim();
-        if (posVal && !entry.pos.includes(posVal)) {
-          entry.pos.push(posVal);
-        }
-      }
-    }
-
-    return {
-      term: normalized,
-      entries: [...entryMap.values()]
-    };
-  } catch {
-    return { term: normalized, entries: [] };
-  } finally {
-    jmdictDb?.close();
   }
 }

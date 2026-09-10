@@ -10,6 +10,7 @@
       "@okashi/lyric-parser": ["packages/lyric-parser/src/index.ts"],
       "@okashi/indexer": ["packages/indexer/src/index.ts"],
       "@okashi/search": ["packages/search/src/index.ts"],
+      "@okashi/dictionary": ["packages/dictionary/src/index.ts"],
       "@okashi/cli": ["packages/cli/src/cli.ts"]
     },
     "strict": true,

@@ -11,6 +11,7 @@ import {
   resolveDictPaths
 } from '@okashi/jp-nlp';
 import { SqliteSearchService } from '@okashi/search';
+import { DictionaryStore, importYomitanZip } from '@okashi/dictionary';
 
 /** ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。 */
 const SEARCH_CANDIDATE_BUDGET = 32;
@@ -36,6 +37,7 @@ async function getWorkspacePaths(): Promise<{
   audioDirs: string[];
   lyricsDirs: string[];
   dbPath: string;
+  dictionaryDbPath: string;
 }> {
   const root = await findWorkspaceRoot(process.cwd());
 
@@ -61,10 +63,15 @@ async function getWorkspacePaths(): Promise<{
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
 
+  const dictionaryDbPath = process.env.OKASHI_DICTIONARY_DB_PATH
+    ? path.resolve(root, process.env.OKASHI_DICTIONARY_DB_PATH)
+    : path.resolve(root, 'data/dictionaries.sqlite');
+
   return {
     audioDirs,
     lyricsDirs,
-    dbPath
+    dbPath,
+    dictionaryDbPath
   };
 }
 
@@ -75,6 +82,12 @@ function printUsage(): void {
   console.log('  okashi rebuild');
   console.log('  okashi backfill-durations');
   console.log('  okashi enrich-tokens');
+  console.log('  okashi dict import <zip-path>');
+  console.log('  okashi dict list');
+  console.log('  okashi dict remove <dictionary-id>');
+  console.log('  okashi dict enable <dictionary-id>');
+  console.log('  okashi dict disable <dictionary-id>');
+  console.log('  okashi dict lookup <term>');
   console.log('Environment:');
   console.log('  OKASHI_AUDIO_DIR=<absolute path>');
   console.log('  OKASHI_LYRICS_DIR=<absolute path>');
@@ -153,10 +166,7 @@ async function handleSearch(word: string): Promise<void> {
     const rows = groupedBySong.get(hit.songId) ?? [];
     const tokenSummary = hit.tokens
       .filter((token) => token.matched)
-      .map((token) => {
-        const gloss = token.glosses?.[0];
-        return gloss ? `${token.surface}[${gloss}]` : token.surface;
-      })
+      .map((token) => token.surface)
       .join(', ');
     rows.push({
       time: hit.time,
@@ -287,6 +297,98 @@ async function handleBackfillDurations(): Promise<void> {
   console.log(`Backfill complete: filled=${result.filled}, failed=${result.failed}, total=${result.total}`);
 }
 
+async function handleDictCommand(rest: string[]): Promise<void> {
+  const [sub, ...args] = rest;
+  const { dictionaryDbPath } = await getWorkspacePaths();
+  const store = new DictionaryStore(dictionaryDbPath);
+  try {
+    if (sub === 'import') {
+      const zipPath = args[0];
+      if (!zipPath) {
+        console.error('Missing <zip-path>');
+        process.exitCode = 1;
+        return;
+      }
+      const resolvedZipPath = path.resolve(process.cwd(), zipPath);
+      const summary = await importYomitanZip({ zipPath: resolvedZipPath, store });
+      console.log(
+        `Imported "${summary.title}" (id=${summary.dictionaryId}): ${summary.entryCount} entries, ${summary.termMetaCount} meta rows, ${summary.tagCount} tags${summary.hasStyles ? ', with styles.css' : ''}.`
+      );
+      return;
+    }
+
+    if (sub === 'list') {
+      const dictionaries = store.list();
+      if (dictionaries.length === 0) {
+        console.log('No dictionaries imported yet.');
+        return;
+      }
+      for (const dict of dictionaries) {
+        console.log(
+          `[${dict.enabled ? 'x' : ' '}] priority=${dict.priority} id=${dict.id} "${dict.title}" (${dict.entryCount} entries, ${dict.sourceFormat})`
+        );
+      }
+      return;
+    }
+
+    if (sub === 'remove') {
+      const id = args[0];
+      if (!id) {
+        console.error('Missing <dictionary-id>');
+        process.exitCode = 1;
+        return;
+      }
+      const removed = store.remove(id);
+      console.log(removed ? `Removed dictionary ${id}.` : `No dictionary found with id ${id}.`);
+      return;
+    }
+
+    if (sub === 'enable' || sub === 'disable') {
+      const id = args[0];
+      if (!id) {
+        console.error('Missing <dictionary-id>');
+        process.exitCode = 1;
+        return;
+      }
+      const changed = store.setEnabled(id, sub === 'enable');
+      console.log(
+        changed
+          ? `${sub === 'enable' ? 'Enabled' : 'Disabled'} dictionary ${id}.`
+          : `No dictionary found with id ${id}.`
+      );
+      return;
+    }
+
+    if (sub === 'lookup') {
+      const term = args[0];
+      if (!term) {
+        console.error('Missing <term>');
+        process.exitCode = 1;
+        return;
+      }
+      const results = store.lookup([term]);
+      if (results.length === 0) {
+        console.log(`No entries found for "${term}".`);
+        return;
+      }
+      for (const result of results) {
+        console.log(`--- ${result.dictionaryTitle} (priority ${result.priority}) ---`);
+        for (const entry of result.entries) {
+          console.log(`${entry.expression} [${entry.reading}]`);
+          console.log(JSON.stringify(entry.glossary, null, 2));
+        }
+      }
+      return;
+    }
+
+    console.error(`Unknown dict subcommand: ${sub}`);
+    printUsage();
+    process.exitCode = 1;
+  } finally {
+    store.close();
+  }
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // 兼容 `pnpm dev:cli -- <cmd>`：pnpm 会把 "--" 原样透传进来
@@ -329,6 +431,11 @@ async function main(): Promise<void> {
 
   if (command === 'enrich-tokens') {
     await handleEnrichTokens();
+    return;
+  }
+
+  if (command === 'dict') {
+    await handleDictCommand(rest);
     return;
   }
 

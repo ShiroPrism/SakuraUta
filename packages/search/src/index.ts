@@ -1,5 +1,4 @@
 import Database from 'better-sqlite3';
-import path from 'node:path';
 
 export interface SearchHit {
   songId: string;
@@ -11,7 +10,6 @@ export interface SearchHit {
     reading?: string;
     pos?: string;
     matched: boolean;
-    glosses?: string[];
   }>;
 }
 
@@ -54,21 +52,11 @@ export interface WordStatsResult {
 export interface SqliteSearchServiceOptions {
   dbPath: string;
   limit?: number;
-  jmdictDbPath?: string;
 }
 
 export class SqliteSearchService implements SearchService {
   private readonly dbPath: string;
   private readonly limit?: number;
-  private readonly jmdictDbPath: string;
-
-  /**
-   * JMdict 读音索引（懒加载，进程生命周期内复用）：
-   * undefined = 未构建；null = 构建失败/词典缺失（失败开放，读音保持众数）；
-   * Map = 就绪。key 为 kanji/kana 单元格按 ' | ' 拆分后的单个词形，
-   * value 为候选读音（命中行 kana 拆分去重后 ' | ' 拼接）。
-   */
-  private readingsIndex: Map<string, string> | null | undefined = undefined;
 
   constructor(options: SqliteSearchServiceOptions) {
     this.dbPath = options.dbPath;
@@ -76,14 +64,6 @@ export class SqliteSearchService implements SearchService {
       typeof options.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0
         ? Math.floor(options.limit)
         : undefined;
-    this.jmdictDbPath = options.jmdictDbPath ?? path.resolve(process.cwd(), 'data', 'jmdict-eng-3.6.2.db');
-  }
-
-  private splitDictionaryCell(value: string): string[] {
-    return value
-      .split(/\s*\|\s*|\s*；\s*|\s*;\s*|\s*、\s*|\s*／\s*|\s*\/\s*/g)
-      .map((item) => item.trim())
-      .filter((item) => item.length > 0);
   }
 
   async search(baseForm: string): Promise<SearchHit[]> {
@@ -140,7 +120,6 @@ export class SqliteSearchService implements SearchService {
       const matchedCountByLyricId = new Map<number, number>();
       const matchedTermsByLyricId = new Map<number, Set<string>>();
       const lyricMetaById = new Map<number, { songId: string; time: number; rawText: string }>();
-      const matchedBaseForms = new Set<string>();
 
       for (const row of matchedRows) {
         matchedCountByLyricId.set(row.lyric_id, (matchedCountByLyricId.get(row.lyric_id) ?? 0) + 1);
@@ -155,10 +134,6 @@ export class SqliteSearchService implements SearchService {
           time: Number(row.timestamp),
           rawText: row.original_text
         });
-
-        if (row.base_form && matchedSet.has(row.base_form)) {
-          matchedBaseForms.add(row.base_form);
-        }
       }
 
       const lyricIds = [...lyricMetaById.keys()];
@@ -181,7 +156,6 @@ export class SqliteSearchService implements SearchService {
         pos: string | null;
       }>;
 
-      const glossMap = this.lookupGlosses([...matchedBaseForms]);
       const hitsByLyricId = new Map<number, SearchHit>();
 
       for (const lyricId of lyricIds) {
@@ -203,16 +177,12 @@ export class SqliteSearchService implements SearchService {
           continue;
         }
 
-        const matched = matchedSet.has(row.base_form);
-        const glosses = matched ? glossMap.get(row.base_form) : undefined;
-
         hit.tokens.push({
           surface: row.surface,
           base: row.base_form,
           reading: row.reading ?? undefined,
           pos: row.pos ?? undefined,
-          matched,
-          glosses: glosses && glosses.length > 0 ? glosses : undefined
+          matched: matchedSet.has(row.base_form)
         });
       }
 
@@ -379,29 +349,6 @@ export class SqliteSearchService implements SearchService {
         count: agg.count
       }));
 
-      // JMdict 原型读音修正：众数读音常来自活用形表层（知る 家族 知ら 335 > 知る 63
-      // → 众数 しら），以词典中原型读音为准。规则：
-      //   1. 索引未就绪（缺失/构建失败）或该词无候选 → 保留众数；
-      //   2. 众数读音在候选中 → 保留众数（保护 君 くん/きみ 类多读音词的语境众数）；
-      //   3. 否则取首个候选（JMdict 行序）。
-      if (this.readingsIndex === undefined) {
-        this.readingsIndex = this.buildReadingsIndex();
-      }
-      const readingsIndex = this.readingsIndex;
-      if (readingsIndex) {
-        for (const entry of merged) {
-          const candidatesCell = readingsIndex.get(entry.word);
-          if (!candidatesCell) {
-            continue;
-          }
-          const candidates = this.splitDictionaryCell(candidatesCell);
-          if (candidates.length === 0 || candidates.includes(entry.reading)) {
-            continue;
-          }
-          entry.reading = candidates[0];
-        }
-      }
-
       merged.sort((a, b) => {
         if (b.count !== a.count) {
           return b.count - a.count;
@@ -419,165 +366,6 @@ export class SqliteSearchService implements SearchService {
     } finally {
       db?.close();
     }
-  }
-
-  /**
-   * 构建 JMdict 读音索引（词表静态，构建一次后进程内复用）。
-   *
-   * 全表流式遍历（等价查询 `kanji=? OR kana=?` 不走索引且漏配多值单元格，实测更慢）：
-   * kanji/kana 单元格按 ' | ' 等多值分隔符拆分，每个词形 key 登记该行全部
-   * kana 拆分值为候选（去重，' | ' 拼接存回）。词典缺失/损坏等任何异常 →
-   * 返回 null（失败开放：读音保持众数，功能降级不报错）。
-   */
-  private buildReadingsIndex(): Map<string, string> | null {
-    let jmdictDb: Database.Database | undefined;
-    try {
-      jmdictDb = new Database(this.jmdictDbPath, { readonly: true });
-      const tableRow = jmdictDb
-        .prepare(
-          `
-            SELECT name
-            FROM sqlite_master
-            WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
-            ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
-            LIMIT 1
-          `
-        )
-        .get() as { name?: string } | undefined;
-
-      const tableName = tableRow?.name;
-      if (!tableName) {
-        return null;
-      }
-
-      const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
-      const hasKanji = columns.some((column) => column.name === 'kanji');
-      const hasKana = columns.some((column) => column.name === 'kana');
-      if (!hasKanji || !hasKana) {
-        return null;
-      }
-
-      // 直接构建最终索引：45 万词形量级下，中间态 Map<key, Set> 会造成数百 MB
-      // 瞬时堆峰值；这里对读音串做内部化（intern）去重，值串在追加时判重。
-      const internedReadings = new Map<string, string>();
-      const internReading = (reading: string): string => {
-        const existing = internedReadings.get(reading);
-        if (existing) {
-          return existing;
-        }
-        internedReadings.set(reading, reading);
-        return reading;
-      };
-
-      const index = new Map<string, string>();
-      const register = (form: string, readings: string[]): void => {
-        const key = internReading(form);
-        let candidates = index.get(key);
-        for (const reading of readings) {
-          const value = internReading(reading);
-          if (candidates === undefined) {
-            candidates = value;
-          } else if (candidates === value) {
-            continue;
-          } else if (` ${candidates} `.includes(` ${value} `)) {
-            continue;
-          } else {
-            candidates = `${candidates} | ${value}`;
-          }
-        }
-        index.set(key, candidates ?? '');
-      };
-
-      const statement = jmdictDb.prepare(`SELECT kanji, kana FROM ${tableName}`);
-      for (const row of statement.iterate() as IterableIterator<{ kanji: string | null; kana: string | null }>) {
-        const readings = this.splitDictionaryCell(row.kana ?? '').map(internReading);
-        if (readings.length === 0) {
-          continue;
-        }
-        for (const form of this.splitDictionaryCell(row.kanji ?? '')) {
-          register(form, readings);
-        }
-        // kana 单元格本身也是词形（kana 专条 kanji 为空，如 する）
-        for (const form of readings) {
-          register(form, readings);
-        }
-      }
-      return index;
-    } catch {
-      return null;
-    } finally {
-      jmdictDb?.close();
-    }
-  }
-
-  private lookupGlosses(terms: string[]): Map<string, string[]> {
-    const normalizedTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))];
-    const result = new Map<string, string[]>();
-    if (normalizedTerms.length === 0) {
-      return result;
-    }
-
-    let jmdictDb: Database.Database | undefined;
-    try {
-      jmdictDb = new Database(this.jmdictDbPath, { readonly: true });
-      const tableRow = jmdictDb
-        .prepare(
-          `
-            SELECT name
-            FROM sqlite_master
-            WHERE type = 'table' AND name IN ('jmdict', 'jmdict_examples')
-            ORDER BY CASE name WHEN 'jmdict' THEN 0 ELSE 1 END
-            LIMIT 1
-          `
-        )
-        .get() as { name?: string } | undefined;
-
-      const tableName = tableRow?.name;
-      if (!tableName) {
-        return result;
-      }
-
-      const columns = jmdictDb.prepare(`PRAGMA table_info(${tableName});`).all() as Array<{ name: string }>;
-      const hasJapanese = columns.some((column) => column.name === 'japanese');
-      const hasKanji = columns.some((column) => column.name === 'kanji');
-      const hasKana = columns.some((column) => column.name === 'kana');
-      const hasEnglish = columns.some((column) => column.name === 'english');
-      const hasGloss = columns.some((column) => column.name === 'gloss');
-
-      const termColumns = [hasJapanese ? 'japanese' : null, hasKanji ? 'kanji' : null, hasKana ? 'kana' : null].filter(
-        (column): column is string => Boolean(column)
-      );
-
-      const glossColumn = hasGloss ? 'gloss' : hasEnglish ? 'english' : null;
-      if (termColumns.length === 0 || !glossColumn) {
-        return result;
-      }
-
-      const whereClause = termColumns.map((column) => `${column} = ?`).join(' OR ');
-      const statement = jmdictDb.prepare(
-        `
-          SELECT ${glossColumn} AS gloss
-          FROM ${tableName}
-          WHERE ${whereClause}
-          LIMIT 5
-        `
-      );
-
-      for (const term of normalizedTerms) {
-        const params = termColumns.map(() => term);
-        const rows = statement.all(...params) as Array<{ gloss?: string | null }>;
-        const glosses = [...new Set(rows.map((row) => (row.gloss ?? '').trim()).filter((value) => value.length > 0))];
-        if (glosses.length > 0) {
-          result.set(term, glosses);
-        }
-      }
-    } catch {
-      return result;
-    } finally {
-      jmdictDb?.close();
-    }
-
-    return result;
   }
 }
 

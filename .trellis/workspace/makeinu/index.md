@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 6
-- **Last Active**: 2026-08-31
+- **Total Sessions**: 7
+- **Last Active**: 2026-09-12
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~235 | Active |
+| `journal-1.md` | ~276 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 7 | 2026-09-12 | indexer 两阶段扫描重构（ADR-0016） | - | `main` |
 | 6 | 2026-08-31 | 歌曲库全量虚拟列表重构 | `a808db9` | `main` |
 | 5 | 2026-08-30 | 侧边栏收起展开与顶部菜单栏重构 (0.14.0) | `6f7f13a` | `main` |
 | 4 | 2026-08-28 | 设计系统克制化 + 播放栏补全 + 播放队列面板（0.11.0） | `6b078ec`, `abe612a`, `47bd9df`, `685839e` | `main` |

@@ -255,3 +255,22 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 7: indexer 两阶段扫描重构（ADR-0016）
+
+**Date**: 2026-09-12
+**Task**: indexer 两阶段扫描重构（ADR-0016）
+**Branch**: `main`
+
+### Summary
+
+基于 SPlayer-Next scanner 模型重构 indexer 扫描链路：新增 scanner.ts（串行遍历+根去重+受限 stat 池），index/rebuild 增加不可用目录删除豁免，audio 增量判据加 size，scanConcurrency/processConcurrency 分职；18 测试全绿，真实 F 盘掉线场景实测无误删。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**

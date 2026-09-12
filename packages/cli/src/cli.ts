@@ -75,6 +75,18 @@ async function getWorkspacePaths(): Promise<{
   };
 }
 
+/** ADR-0016：并发 env 解析。未设置时返回 undefined，让 indexer 的串行默认值（1）生效。 */
+function resolveIndexerConcurrency(): { scanConcurrency?: number; processConcurrency?: number } {
+  return {
+    scanConcurrency: process.env.OKASHI_SCAN_CONCURRENCY
+      ? Number(process.env.OKASHI_SCAN_CONCURRENCY)
+      : undefined,
+    processConcurrency: process.env.OKASHI_PROCESS_CONCURRENCY
+      ? Number(process.env.OKASHI_PROCESS_CONCURRENCY)
+      : undefined
+  };
+}
+
 function printUsage(): void {
   console.log('Usage:');
   console.log('  okashi search <word>');
@@ -93,7 +105,8 @@ function printUsage(): void {
   console.log('  OKASHI_LYRICS_DIR=<absolute path>');
   console.log('  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)');
   console.log('  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)');
-  console.log('  OKASHI_SCAN_CONCURRENCY=<n>');
+  console.log('  OKASHI_SCAN_CONCURRENCY=<n> (stat 并发，默认 1 串行；U 盘保持默认，健康盘可调高)');
+  console.log('  OKASHI_PROCESS_CONCURRENCY=<n> (LRC 读取/解析并发，默认 1 串行；健康盘可调高)');
   console.log('  OKASHI_COMMIT_EVERY_SONGS=<n>');
   console.log('Note: run `node scripts/fetch-lindera-dicts.mjs` once to download dictionaries.');
 }
@@ -210,7 +223,7 @@ async function handleRebuild(): Promise<void> {
     dbPath,
     audioDirs,
     lyricsDirs,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100'),
     onRebuildProgress: (progress) => {
       console.log(`[okashi-progress] ${JSON.stringify(progress)}`);
@@ -230,7 +243,7 @@ async function handleIndex(): Promise<void> {
     dbPath,
     audioDirs,
     lyricsDirs,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
@@ -256,7 +269,7 @@ async function handleEnrichTokens(): Promise<void> {
     audioDirs,
     lyricsDirs,
     analyzer,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
@@ -282,12 +295,15 @@ async function handleBackfillDurations(): Promise<void> {
     dbPath,
     audioDirs,
     lyricsDirs,
-    scanConcurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
   const result = await indexer.backfillDurations({
-    concurrency: Number(process.env.OKASHI_SCAN_CONCURRENCY || '4'),
+    // 音频解码默认串行（ADR-0016）；健康盘可通过 OKASHI_PROCESS_CONCURRENCY 调高。
+    concurrency: process.env.OKASHI_PROCESS_CONCURRENCY
+      ? Number(process.env.OKASHI_PROCESS_CONCURRENCY)
+      : undefined,
     chunkSize: 25,
     onProgress: (filled, total, currentSongId) => {
       console.log(`[okashi-backfill-progress] ${JSON.stringify({ filled, total, currentSongId })}`);

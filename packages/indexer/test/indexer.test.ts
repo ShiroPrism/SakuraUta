@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fsPromises from 'node:fs/promises';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -139,6 +140,160 @@ test('index 增量：删除文件后记录随之移除', async () => {
     assert.equal(countRows(dbPath, 'song_state'), 0);
     assert.equal(countRows(dbPath, 'song_lyrics'), 0);
     assert.equal(countRows(dbPath, 'lyric_tokens'), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('index 增量：audio size 变化（mtime 不变）触发重索引（ADR-0016）', async () => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+
+    // 改写音频内容（size 变化）但用 utimes 钉回原 mtime，
+    // 模拟 FAT32 秒级 mtime 粒度下漏检的场景。
+    const audioPath = path.join(dir, 'song1.mp3');
+    const before = await fsPromises.stat(audioPath);
+    await writeFile(audioPath, Buffer.alloc(64, 1));
+    await fsPromises.utimes(audioPath, before.atime, before.mtime);
+
+    const summary = await indexer.index();
+    assert.equal(summary.indexedSongs, 1, 'size 变化应触发重索引');
+    assert.equal(summary.skippedSongs, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('index 目录不可用时不删除已有记录（ADR-0016 宁漏勿误）', async () => {
+  const { dir } = await makeLibrary();
+  // DB 放在库目录之外，模拟 U 盘（库目录）掉线而本地索引仍在。
+  const dbDir = await mkdtemp(path.join(tmpdir(), 'okashi-indexer-db-'));
+  const dbPath = path.join(dbDir, 'test.sqlite');
+  try {
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+    assert.equal(countRows(dbPath, 'song_state'), 1);
+
+    // 模拟 U 盘掉线：整个库目录消失。
+    await rm(dir, { recursive: true, force: true });
+    const summary = await indexer.index();
+
+    assert.equal(summary.removedSongs, 0, '不可用根下的歌曲不得判删除');
+    assert.equal(summary.unavailableDirs?.length, 1, 'summary 应透出不可用根');
+    assert.equal(countRows(dbPath, 'song_state'), 1);
+    assert.equal(countRows(dbPath, 'song_lyrics'), 2);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(dbDir, { recursive: true, force: true });
+  }
+});
+
+test('rebuild 目录不可用时保留已有记录与时长（ADR-0016）', async () => {
+  const { dir } = await makeLibrary();
+  const dbDir = await mkdtemp(path.join(tmpdir(), 'okashi-indexer-db-'));
+  const dbPath = path.join(dbDir, 'test.sqlite');
+  try {
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+
+    const db = new Database(dbPath);
+    db.prepare('UPDATE song_state SET duration_sec = ? WHERE song_id = ?').run(213.5, songId);
+    db.close();
+
+    await rm(dir, { recursive: true, force: true });
+    await indexer.rebuild();
+
+    assert.equal(countRows(dbPath, 'song_state'), 1, 'rebuild 不得清空不可用根下的记录');
+    assert.equal(countRows(dbPath, 'song_lyrics'), 2);
+    assert.equal(readDuration(dbPath, songId), 213.5, '时长缓存应保留');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+    await rm(dbDir, { recursive: true, force: true });
+  }
+});
+
+test('index stat 失败时跳过该歌曲且不删除其记录（ADR-0016）', async (t) => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    await writeFile(path.join(dir, 'song2.mp3'), Buffer.from('dummy-audio-bytes'));
+    await writeFile(path.join(dir, 'song2.lrc'), LRC_TWO_LINES, 'utf8');
+
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+    assert.equal(countRows(dbPath, 'song_state'), 2);
+
+    // 第二轮：song2 的文件 stat 失败（模拟 I/O 错误）。
+    const originalStat = fsPromises.stat.bind(fsPromises);
+    t.mock.method(fsPromises, 'stat', async (...args: Parameters<typeof fsPromises.stat>) => {
+      const target = String(args[0]);
+      if (target.includes('song2.')) {
+        throw new Error('EIO: i/o error');
+      }
+      return originalStat(...args);
+    });
+
+    const summary = await indexer.index();
+
+    assert.equal(summary.scannedSongs, 1, 'stat 失败的歌曲不应计入 scanned');
+    assert.equal(summary.indexedSongs, 0);
+    assert.equal(summary.removedSongs, 0, 'stat 失败不得触发删除');
+    assert.equal(summary.unavailableDirs?.length, 1);
+    assert.equal(countRows(dbPath, 'song_state'), 2, '两首歌的记录都应保留');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('index 大量文件：首轮全量入库，二轮未变化全跳过（ADR-0016）', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-indexer-bulk-'));
+  const dbPath = path.join(dir, 'bulk.sqlite');
+  try {
+    const songCount = 200;
+    for (let i = 0; i < songCount; i += 1) {
+      await writeFile(path.join(dir, `song${i}.mp3`), Buffer.from('dummy-audio-bytes'));
+      await writeFile(path.join(dir, `song${i}.lrc`), LRC_TWO_LINES, 'utf8');
+    }
+
+    const indexer = makeIndexer(dir, dbPath);
+    const first = await indexer.index();
+    assert.equal(first.indexedSongs, songCount);
+
+    const second = await indexer.index();
+    assert.equal(second.indexedSongs, 0, '未变化文件不应重处理');
+    assert.equal(second.skippedSongs, songCount);
+    assert.equal(second.removedSongs, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('index 阶段二熔断：LRC 读取连续失败后剩余歌曲快速失败（ADR-0016）', async (t) => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    // 共 4 首歌：song1 + song2/3/4。
+    for (let i = 2; i <= 4; i += 1) {
+      await writeFile(path.join(dir, `song${i}.mp3`), Buffer.from('dummy-audio-bytes'));
+      await writeFile(path.join(dir, `song${i}.lrc`), LRC_TWO_LINES, 'utf8');
+    }
+
+    // 首轮即让 readFile 全部失败（模拟扫描后、入库前 U 盘掉线）。
+    const readFileMock = t.mock.method(fsPromises, 'readFile', async () => {
+      throw new Error('EIO: i/o error');
+    });
+
+    const indexer = makeIndexer(dir, dbPath);
+    const summary = await indexer.index();
+
+    // processConcurrency 默认 1（串行）→ 顺序确定：
+    // song1 ✗(1) → song2 ✗(2) → song3 ✗(3) 熔断 → song4 快速失败（不发起 readFile）。
+    assert.equal(readFileMock.mock.callCount(), 3, '跳闸后不应再对死盘发起 readFile');
+    assert.equal(summary.failedSongs, 4);
+    assert.equal(summary.indexedSongs, 0);
+    assert.equal(summary.removedSongs, 0);
+    assert.equal(countRows(dbPath, 'song_state'), 0, '全部失败时不应有入库记录');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

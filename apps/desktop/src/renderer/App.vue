@@ -1137,6 +1137,9 @@ const onUpdateSearchHistoryLimit = (value: number) => {
   searchHistoryLimit.value = value;
 };
 
+// 曲库变更（增量索引 / 重建 / 时长回填 / metadata 补全完成）自动刷新歌曲列表。
+let unsubscribeLibraryUpdated: (() => void) | null = null;
+
 const onGlobalPointerDown = (event: PointerEvent) => {
   const target = event.target;
   if (!(target instanceof Node)) {
@@ -1159,6 +1162,10 @@ const onGlobalKeyDown = (event: KeyboardEvent) => {
 onMounted(() => {
   document.addEventListener('pointerdown', onGlobalPointerDown);
   document.addEventListener('keydown', onGlobalKeyDown);
+
+  unsubscribeLibraryUpdated = window.okashi?.onLibraryUpdated?.(() => {
+    void refreshSongs();
+  }) ?? null;
 
   try {
     const rawSettings = localStorage.getItem(SETTINGS_KEY);
@@ -1262,6 +1269,8 @@ onBeforeUnmount(() => {
   document.removeEventListener('keydown', onGlobalKeyDown);
   stopRebuildPolling();
   clearHideLyricScrollTimer();
+  unsubscribeLibraryUpdated?.();
+  unsubscribeLibraryUpdated = null;
 });
 
 watch(

@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { access } from 'node:fs/promises';
 
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
+import { emitLibraryUpdated } from './libraryEvents.js';
 import { findWorkspaceRoot, getWorkspacePaths } from './workspaceConfig.js';
 import { initializeServices } from './searchRuntime.js';
 
@@ -117,6 +118,9 @@ async function runIncrementalIndexWithPaths(
       ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start index']
       : ['--filter', '@okashi/cli', 'start', 'index'];
 
+    // ADR-0016：不再强制注入并发默认值——未设置 OKASHI_SCAN_CONCURRENCY /
+    // OKASHI_PROCESS_CONCURRENCY 时让 indexer 的串行默认值（1）生效
+    // （慢速 U 盘友好）；用户显式设置的值经 ...process.env 自然透传。
     const child = spawn(command, args, {
       cwd: workspaceRoot,
       windowsHide: true,
@@ -124,7 +128,6 @@ async function runIncrementalIndexWithPaths(
         ...process.env,
         OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
         OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-        OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
       stdio: 'pipe'
@@ -221,6 +224,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     clearPathCaches();
     lastIndexSummary = summary;
     watcherError = '';
+    // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表。
+    emitLibraryUpdated();
     // Fire-and-forget: backfill durations for newly indexed songs in the background.
     void triggerBackfillDurations(audioDirs, lyricsDirs);
     // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
@@ -258,7 +263,6 @@ async function triggerBackfillDurations(audioDirs: string[], lyricsDirs: string[
       ...process.env,
       OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
       OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-      OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
       OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
     },
     stdio: 'pipe'
@@ -281,6 +285,10 @@ async function triggerBackfillDurations(audioDirs: string[], lyricsDirs: string[
   });
   child.on('exit', (code: number | null) => {
     console.log(`[backfill] subprocess exited with code ${code}`);
+    if (code === 0) {
+      // 时长已回填（ADR-0016）：歌曲列表的 duration 列需要刷新。
+      emitLibraryUpdated();
+    }
   });
 }
 
@@ -398,7 +406,6 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): P
         ...process.env,
         OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
         OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-        OKASHI_SCAN_CONCURRENCY: process.env.OKASHI_SCAN_CONCURRENCY || '4',
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
       stdio: 'pipe'
@@ -490,6 +497,8 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
       rebuildProgress.finishedAt = Date.now();
+      // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表。
+      emitLibraryUpdated();
       // Fire-and-forget: phase-2 enrichment after rebuild (ADR-0007).
       void triggerEnrichTokens(audioDirs, lyricsDirs);
     } catch (error) {

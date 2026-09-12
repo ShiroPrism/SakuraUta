@@ -38,6 +38,35 @@ export type CoverSource =
 const EMBEDDED_CACHE_EXTENSIONS = ['jpg', 'png', 'webp', 'gif', 'bin'] as const;
 const pendingCoverResolutions = new Map<string, Promise<CoverSource | null>>();
 
+/**
+ * 每驱动器串行执行器（ADR-0016 查询路径）：同一驱动器（盘符/根）上的
+ * 重型音频 I/O（封面解析 parseFile、metadata 补全）在此排队执行——
+ * 任何时刻对同一块盘最多 1 个未完成请求，与 indexer 的串行模型一致，
+ * 避免列表刷新/封面加载对慢速 U 盘形成并发轰击（掉盘根因之一）。
+ * 轻量操作（stat/access/播放流）不经过此队列。
+ */
+const driveQueues = new Map<string, Promise<void>>();
+
+export async function runExclusivePerDrive<T>(drivePath: string, task: () => Promise<T>): Promise<T> {
+  const key = path.parse(path.resolve(drivePath)).root.toLowerCase();
+  const previous = driveQueues.get(key) ?? Promise.resolve();
+  const result = (async () => {
+    await previous;
+    return task();
+  })();
+  const tail = result.then(
+    () => undefined,
+    () => undefined
+  );
+  driveQueues.set(key, tail);
+  void tail.then(() => {
+    if (driveQueues.get(key) === tail) {
+      driveQueues.delete(key);
+    }
+  });
+  return result;
+}
+
 function normalizeImageMimeType(format: string | undefined): string {
   switch (format?.toLowerCase()) {
     case 'image/jpeg':
@@ -265,7 +294,7 @@ export async function resolveCoverSource(dbPath: string, songId: string): Promis
     return inFlight;
   }
 
-  const resolvePromise = (async (): Promise<CoverSource | null> => {
+  const resolvePromise = runExclusivePerDrive(audioPath, async (): Promise<CoverSource | null> => {
     let audioStat;
     try {
       audioStat = await stat(audioPath);
@@ -316,7 +345,7 @@ export async function resolveCoverSource(dbPath: string, songId: string): Promis
     }
 
     return null;
-  })();
+  });
 
   pendingCoverResolutions.set(inFlightKey, resolvePromise);
 

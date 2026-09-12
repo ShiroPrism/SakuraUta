@@ -1,9 +1,22 @@
-import { readFile, readdir, stat } from 'node:fs/promises';
-import path from 'node:path';
+import fsPromises from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
 import { LinderaAnalyzer, tokenizeFallback, detectLanguage, detectSongPrimaryLanguage } from '@okashi/jp-nlp';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
+import {
+  DriveCircuit,
+  mapWithConcurrency,
+  normalizeScanArgs,
+  scanLibrary,
+  walkAndPair,
+  isPathUnderRoot,
+  type ScanOutcome,
+  type ScanOptions,
+  type ScannedSong,
+  type SongFile
+} from './scanner.js';
+
+export type { SongFile } from './scanner.js';
 
 /**
  * 行文本 → 缓存 key：引擎版本前缀 + 路由结果 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
@@ -29,12 +42,6 @@ export interface IndexRecord {
   lang?: string;
 }
 
-export interface SongFile {
-  songId: string;
-  lrcPath: string;
-  audioPath: string;
-}
-
 interface SongState extends SongFile {
   lrcMtimeMs: number;
   audioMtimeMs: number;
@@ -43,124 +50,40 @@ interface SongState extends SongFile {
   durationSec: number;
 }
 
+function toSongState(song: ScannedSong): SongState {
+  return { ...song, modifiedAtMs: song.audioMtimeMs, durationSec: 0 };
+}
+
 export interface IndexRunSummary {
   scannedSongs: number;
   indexedSongs: number;
   skippedSongs: number;
   removedSongs: number;
   failedSongs: number;
-}
-
-const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
-
-function normalizePathKey(filePath: string): string {
-  return path.normalize(filePath).normalize('NFC').toLowerCase();
-}
-
-async function walkFiles(dirPath: string): Promise<string[]> {
-  const entries = await readdir(dirPath, { withFileTypes: true });
-  const files: string[] = [];
-
-  for (const entry of entries) {
-    const fullPath = path.join(dirPath, entry.name);
-    if (entry.isDirectory()) {
-      files.push(...(await walkFiles(fullPath)));
-      continue;
-    }
-    if (entry.isFile()) {
-      files.push(fullPath);
-    }
-  }
-
-  return files;
-}
-
-function normalizeSongId(rootDir: string, lrcPath: string): string {
-  const rel = path.relative(rootDir, lrcPath);
-  const ext = path.extname(rel);
-  return rel.slice(0, -ext.length).split(path.sep).join('/');
+  /** 本轮不可用的扫描根（ADR-0016）：这些根下的删除判定被豁免。 */
+  unavailableDirs?: string[];
 }
 
 /**
- * Compute a pairing key from a file path relative to its own directory.
- * Used for multi-folder scanning where audio and lyrics may live in
- * different folder trees. The key is the relative path (without extension)
- * normalized to lowercase + NFC, using '/' as separator.
+ * 删除豁免（ADR-0016，借鉴 SPlayer-Next unavailable_dirs 语义）：
+ * 歌曲的 lrc 或 audio 路径落在任一不可用根下时，本轮不得判删除。
  */
-function buildRelativeBaseKey(rootDir: string, filePath: string, ext: string): string {
-  const withoutExt = filePath.slice(0, -ext.length);
-  const rel = path.relative(rootDir, withoutExt);
-  return normalizePathKey(rel);
+function isExemptFromRemoval(
+  song: Pick<SongState, 'lrcPath' | 'audioPath'>,
+  unavailableDirs: string[]
+): boolean {
+  return unavailableDirs.some(
+    (root) => isPathUnderRoot(song.lrcPath, root) || isPathUnderRoot(song.audioPath, root)
+  );
 }
 
-type ScanOptions = string | { audioDir: string; lyricsDir: string } | { audioDirs: string[]; lyricsDirs: string[] };
-
-/** Normalize the various accepted argument shapes into parallel arrays. */
-function normalizeScanArgs(args: ScanOptions): { audioDirs: string[]; lyricsDirs: string[] } {
-  if (typeof args === 'string') {
-    return { audioDirs: [args], lyricsDirs: [args] };
-  }
-  if ('audioDirs' in args) {
-    return {
-      audioDirs: args.audioDirs.length > 0 ? args.audioDirs : ['.'],
-      lyricsDirs: args.lyricsDirs.length > 0 ? args.lyricsDirs : ['.']
-    };
-  }
-  // Legacy single-dir shape
-  return { audioDirs: [args.audioDir], lyricsDirs: [args.lyricsDir] };
-}
-
+/**
+ * 扫描并配对歌曲（文件系统阶段，见 scanner.ts）。容忍不可用根：
+ * 不可访问的根会被跳过并 warn，而不是让整轮扫描失败。
+ */
 export async function scanSongFiles(args: ScanOptions): Promise<SongFile[]> {
   const { audioDirs, lyricsDirs } = normalizeScanArgs(args);
-
-  // Walk every audio dir and every lyrics dir in parallel.
-  const audioWalks = await Promise.all(audioDirs.map((d) => walkFiles(d)));
-  const lyricWalks = await Promise.all(lyricsDirs.map((d) => walkFiles(d)));
-
-  // Build a global map: baseKey → audioPath. baseKey is the file path
-  // relative to its owning dir, without extension, normalized.
-  // This allows pairing across different folder trees (e.g. audio in
-  // F:\Music\jp\ and lyrics in F:\Lyrics\jp\ with matching sub paths).
-  const audioByBaseKey = new Map<string, string>();
-  for (let dirIdx = 0; dirIdx < audioDirs.length; dirIdx++) {
-    const dir = audioDirs[dirIdx];
-    for (const filePath of audioWalks[dirIdx]) {
-      const ext = path.extname(filePath).toLowerCase();
-      if (!AUDIO_EXTENSIONS.has(ext)) {
-        continue;
-      }
-      const baseKey = buildRelativeBaseKey(dir, filePath, ext);
-      if (audioByBaseKey.has(baseKey)) {
-        console.warn(`[scan] Duplicate audio baseKey "${baseKey}" — keeping first, skipping ${filePath}`);
-        continue;
-      }
-      audioByBaseKey.set(baseKey, filePath);
-    }
-  }
-
-  const songs: SongFile[] = [];
-  for (let dirIdx = 0; dirIdx < lyricsDirs.length; dirIdx++) {
-    const dir = lyricsDirs[dirIdx];
-    for (const filePath of lyricWalks[dirIdx]) {
-      const ext = path.extname(filePath).toLowerCase();
-      if (ext !== '.lrc') {
-        continue;
-      }
-      const baseKey = buildRelativeBaseKey(dir, filePath, ext);
-      const audioPath = audioByBaseKey.get(baseKey);
-      if (!audioPath) {
-        continue;
-      }
-      songs.push({
-        songId: normalizeSongId(dir, filePath),
-        lrcPath: filePath,
-        audioPath
-      });
-    }
-  }
-
-  songs.sort((left, right) => left.songId.localeCompare(right.songId));
-  return songs;
+  return walkAndPair(audioDirs, lyricsDirs);
 }
 
 export interface Indexer {
@@ -191,7 +114,10 @@ export interface SqliteIndexerOptions {
   /** Multi-folder lyrics directories (preferred over lyricsDir). */
   lyricsDirs?: string[];
   analyzer?: JpNlpAnalyzer;
+  /** 文件系统 stat 池上限（扫描阶段，ADR-0016）。默认 1（串行，对齐 SPlayer；U 盘保持默认，健康盘可调高）。 */
   scanConcurrency?: number;
+  /** LRC 读取与解析池上限（昂贵处理阶段，ADR-0016）。默认 1（串行）。 */
+  processConcurrency?: number;
   commitEverySongs?: number;
   onRebuildProgress?: (progress: {
     totalSongs: number;
@@ -203,37 +129,13 @@ export interface SqliteIndexerOptions {
   }) => void;
 }
 
-async function mapWithConcurrency<TInput, TOutput>(
-  items: TInput[],
-  concurrency: number,
-  mapper: (item: TInput, index: number) => Promise<TOutput>
-): Promise<TOutput[]> {
-  const safeConcurrency = Math.max(1, Math.floor(concurrency));
-  const results: TOutput[] = new Array(items.length);
-  let cursor = 0;
-
-  const workers = Array.from({ length: Math.min(safeConcurrency, items.length) }, async () => {
-    while (true) {
-      const index = cursor;
-      cursor += 1;
-      if (index >= items.length) {
-        return;
-      }
-
-      results[index] = await mapper(items[index], index);
-    }
-  });
-
-  await Promise.all(workers);
-  return results;
-}
-
 export class SqliteIndexer implements Indexer {
   private readonly dbPath: string;
   private readonly audioDirs: string[];
   private readonly lyricsDirs: string[];
   private readonly analyzer: JpNlpAnalyzer;
   private readonly scanConcurrency: number;
+  private readonly processConcurrency: number;
   private readonly commitEverySongs: number;
   private readonly onRebuildProgress?: SqliteIndexerOptions['onRebuildProgress'];
 
@@ -260,13 +162,15 @@ export class SqliteIndexer implements Indexer {
     }
 
     this.analyzer = options.analyzer ?? new LinderaAnalyzer();
-    this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 4);
+    this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 1);
+    this.processConcurrency = Math.max(1, options.processConcurrency ?? 1);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
     this.onRebuildProgress = options.onRebuildProgress;
   }
 
   async rebuild(): Promise<void> {
-    const songs = await this.getSongStates();
+    const outcome = await this.runScan();
+    const songs = outcome.songs.map(toSongState);
     const totalSongs = songs.length;
     let processedSongs = 0;
     let failedSongs = 0;
@@ -287,17 +191,51 @@ export class SqliteIndexer implements Indexer {
       this.applyPerformancePragmas(db);
 
       // ADR-0011 Phase 1：时长是懒解析出的缓存状态（ADR-0004），rebuild 不得清零。
-      // 扫描产物 durationSec 恒为 0（见 getSongStates），先读库内现有状态，
+      // 扫描产物 durationSec 恒为 0（见 runScan），先读库内现有状态，
       // 重建后按 songId 回填，避免每次 rebuild 都需重新解码全部音频。
       const existingStates = this.readSongStates(db);
 
-      db.exec('DELETE FROM lyric_tokens;');
-      db.exec('DELETE FROM song_lyrics;');
-      db.exec('DELETE FROM song_state;');
+      // ADR-0016：不可用根（U 盘掉线等）下、且本轮没有被重新扫到的歌曲，
+      // 保留其全部索引行——rebuild 不得因目录暂时不可见而清空曲库。
+      const rescannedSongIds = new Set(songs.map((song) => song.songId));
+      const protectedSongIds = [...existingStates.values()]
+        .filter((state) => !rescannedSongIds.has(state.songId))
+        .filter((state) => isExemptFromRemoval(state, outcome.unavailableDirs))
+        .map((state) => state.songId);
+
+      db.exec('BEGIN TRANSACTION;');
+      try {
+        if (protectedSongIds.length === 0) {
+          db.exec('DELETE FROM lyric_tokens;');
+          db.exec('DELETE FROM song_lyrics;');
+          db.exec('DELETE FROM song_state;');
+        } else {
+          db.exec('CREATE TEMP TABLE IF NOT EXISTS rebuild_protected_ids (song_id TEXT PRIMARY KEY);');
+          db.exec('DELETE FROM rebuild_protected_ids;');
+          const insertProtected = db.prepare('INSERT INTO rebuild_protected_ids (song_id) VALUES (?);');
+          for (const songId of protectedSongIds) {
+            insertProtected.run(songId);
+          }
+          db.exec(`
+            DELETE FROM lyric_tokens
+            WHERE lyric_id IN (
+              SELECT id FROM song_lyrics
+              WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids)
+            );
+          `);
+          db.exec('DELETE FROM song_lyrics WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
+          db.exec('DELETE FROM song_state WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
+          db.exec('DROP TABLE rebuild_protected_ids;');
+        }
+        db.exec('COMMIT;');
+      } catch (error) {
+        db.exec('ROLLBACK;');
+        throw error;
+      }
 
       for (let i = 0; i < songs.length; i += this.commitEverySongs) {
         const batch = songs.slice(i, i + this.commitEverySongs);
-        const preparedBatch = await this.prepareBatchForCommit(db, batch);
+        const preparedBatch = await this.prepareBatchForCommit(db, batch, outcome.circuit);
 
         db.exec('BEGIN TRANSACTION;');
         try {
@@ -365,7 +303,8 @@ export class SqliteIndexer implements Indexer {
   }
 
   async index(): Promise<IndexRunSummary> {
-    const songs = await this.getSongStates();
+    const outcome = await this.runScan();
+    const songs = outcome.songs.map(toSongState);
     const currentState = new Map<string, SongState>();
     for (const song of songs) {
       currentState.set(song.songId, song);
@@ -377,15 +316,25 @@ export class SqliteIndexer implements Indexer {
       this.applyPerformancePragmas(db);
 
       const previousState = this.readSongStates(db);
-      const removedSongIds = [...previousState.keys()].filter((songId) => !currentState.has(songId));
+      // ADR-0016：本轮没见到的歌曲判删除，但不可用根（U 盘掉线、
+      // 目录暂时不可访问、stat 失败）下的歌曲豁免——宁漏勿误。
+      const removedSongIds = [...previousState.keys()].filter((songId) => {
+        if (currentState.has(songId)) {
+          return false;
+        }
+        return !isExemptFromRemoval(previousState.get(songId)!, outcome.unavailableDirs);
+      });
 
       const changedSongs: SongState[] = [];
       for (const song of songs) {
         const prev = previousState.get(song.songId);
+        // 增量判据：lrc 侧 path + mtime；audio 侧 path + mtime + size
+        // （FAT32/exFAT 的 mtime 只有秒级粒度，size 兜底漏检，ADR-0016）。
         const isChanged =
           !prev ||
           prev.lrcMtimeMs !== song.lrcMtimeMs ||
           prev.audioMtimeMs !== song.audioMtimeMs ||
+          prev.fileSizeBytes !== song.fileSizeBytes ||
           prev.lrcPath !== song.lrcPath ||
           prev.audioPath !== song.audioPath;
 
@@ -423,7 +372,7 @@ export class SqliteIndexer implements Indexer {
 
       for (let i = 0; i < changedSongs.length; i += this.commitEverySongs) {
         const batch = changedSongs.slice(i, i + this.commitEverySongs);
-        const preparedBatch = await this.prepareBatchForCommit(db, batch);
+        const preparedBatch = await this.prepareBatchForCommit(db, batch, outcome.circuit);
 
         db.exec('BEGIN TRANSACTION;');
         try {
@@ -449,10 +398,12 @@ export class SqliteIndexer implements Indexer {
 
             this.upsertWithDb(db, prepared.records);
             const previous = previousState.get(prepared.song.songId);
+            // 音频未变（path + mtime + size）时保留时长缓存（ADR-0011 / ADR-0016）。
             const audioUnchanged =
               previous !== undefined &&
               previous.audioPath === prepared.song.audioPath &&
-              previous.audioMtimeMs === prepared.song.audioMtimeMs;
+              previous.audioMtimeMs === prepared.song.audioMtimeMs &&
+              previous.fileSizeBytes === prepared.song.fileSizeBytes;
             this.upsertSongState(
               db,
               audioUnchanged ? { ...prepared.song, durationSec: previous.durationSec } : prepared.song
@@ -471,7 +422,8 @@ export class SqliteIndexer implements Indexer {
         indexedSongs,
         skippedSongs: songs.length - changedSongs.length,
         removedSongs: removedSongIds.length,
-        failedSongs
+        failedSongs,
+        unavailableDirs: outcome.unavailableDirs
       };
     } finally {
       db.close();
@@ -494,29 +446,31 @@ export class SqliteIndexer implements Indexer {
     }
   }
 
-  private async getSongStates(): Promise<SongState[]> {
-    const songs = await scanSongFiles({
+  /**
+   * 两阶段扫描的阶段一（ADR-0016）：串行遍历 + 受限 stat（scanner.ts）。
+   * 不可用根记入 warn，由调用方（index/rebuild）做删除豁免。
+   */
+  private async runScan(): Promise<ScanOutcome> {
+    const outcome = await scanLibrary({
       audioDirs: this.audioDirs,
-      lyricsDirs: this.lyricsDirs
+      lyricsDirs: this.lyricsDirs,
+      statConcurrency: this.scanConcurrency
     });
-    return mapWithConcurrency(songs, this.scanConcurrency, async (song) => {
-      const [lrcStat, audioStat] = await Promise.all([stat(song.lrcPath), stat(song.audioPath)]);
-      return {
-        ...song,
-        lrcMtimeMs: Math.floor(lrcStat.mtimeMs),
-        audioMtimeMs: Math.floor(audioStat.mtimeMs),
-        fileSizeBytes: Math.max(0, Number(audioStat.size ?? 0)),
-        modifiedAtMs: Math.floor(audioStat.mtimeMs),
-        durationSec: 0
-      };
-    });
+    if (outcome.unavailableDirs.length > 0) {
+      console.warn(`[scan] 以下目录本轮不可用，已跳过其删除判定：${outcome.unavailableDirs.join(', ')}`);
+    }
+    return outcome;
   }
 
   /**
    * 仅解析 LRC（不触发分词）。token 在 prepareBatchForCommit 中按行文本
    * 查 line_token_cache 或写兜底（两阶段入库，ADR-0007）。
+   * 共享阶段一的驱动器熔断器：跳闸后快速失败，不再向死盘发 readFile。
    */
-  private async parseSongForIndex(song: SongState): Promise<
+  private async parseSongForIndex(
+    song: SongState,
+    circuit: DriveCircuit
+  ): Promise<
     | {
         ok: true;
         song: SongState;
@@ -525,8 +479,12 @@ export class SqliteIndexer implements Indexer {
       }
     | { ok: false; song: SongState; errorMessage: string }
   > {
+    if (circuit.isTripped(song.lrcPath)) {
+      return { ok: false, song, errorMessage: 'drive circuit open' };
+    }
     try {
-      const content = await readFile(song.lrcPath, 'utf8');
+      const content = await fsPromises.readFile(song.lrcPath, 'utf8');
+      circuit.recordSuccess(song.lrcPath);
       const parsed = parseLrcWithStats(content, song.songId);
       return {
         ok: true,
@@ -535,6 +493,7 @@ export class SqliteIndexer implements Indexer {
         invalidLineCount: parsed.invalidLineCount
       };
     } catch (error) {
+      circuit.recordFailure(song.lrcPath);
       return {
         ok: false,
         song,
@@ -545,7 +504,8 @@ export class SqliteIndexer implements Indexer {
 
   private async prepareBatchForCommit(
     db: Database.Database,
-    batch: SongState[]
+    batch: SongState[],
+    circuit: DriveCircuit
   ): Promise<
     Array<
       | {
@@ -558,7 +518,9 @@ export class SqliteIndexer implements Indexer {
       | { ok: false; song: SongState; errorMessage: string }
     >
   > {
-    const parsedBatch = await mapWithConcurrency(batch, this.scanConcurrency, (song) => this.parseSongForIndex(song));
+    const parsedBatch = await mapWithConcurrency(batch, this.processConcurrency, (song) =>
+      this.parseSongForIndex(song, circuit)
+    );
 
     const okParsed = parsedBatch.filter((parsed) => parsed.ok);
     // ADR-0010：入库期先做歌曲级主语种判定，行级路由随行携带 context。
@@ -817,8 +779,10 @@ export class SqliteIndexer implements Indexer {
     concurrency?: number;
     chunkSize?: number;
   }): Promise<{ filled: number; failed: number; total: number }> {
-    const concurrency = Math.max(1, options?.concurrency ?? 4);
+    // 默认串行（ADR-0016）：音频解码是最重的 I/O，对齐 SPlayer 的单请求模型。
+    const concurrency = Math.max(1, options?.concurrency ?? 1);
     const chunkSize = Math.max(1, options?.chunkSize ?? 25);
+    const circuit = new DriveCircuit();
 
     const { parseFile } = await import('music-metadata');
     const db = new Database(this.dbPath);
@@ -843,11 +807,16 @@ export class SqliteIndexer implements Indexer {
       for (let i = 0; i < rows.length; i += chunkSize) {
         const chunk = rows.slice(i, i + chunkSize);
         const results = await mapWithConcurrency(chunk, concurrency, async (row) => {
+          if (circuit.isTripped(row.audio_path)) {
+            return { songId: row.song_id, duration: 0, ok: false };
+          }
           try {
             const metadata = await parseFile(row.audio_path, { duration: true });
+            circuit.recordSuccess(row.audio_path);
             const duration = Math.max(0, Number(metadata.format.duration ?? 0));
             return { songId: row.song_id, duration, ok: true };
           } catch {
+            circuit.recordFailure(row.audio_path);
             return { songId: row.song_id, duration: 0, ok: false };
           }
         });
@@ -1120,7 +1089,8 @@ export class StubIndexer implements Indexer {
       indexedSongs: 0,
       skippedSongs: 0,
       removedSongs: 0,
-      failedSongs: 0
+      failedSongs: 0,
+      unavailableDirs: []
     };
   }
 

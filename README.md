@@ -119,7 +119,8 @@ pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json \
 | `OKASHI_LYRICS_DIR` | 同 `OKASHI_AUDIO_DIR` | LRC 歌词目录 |
 | `OKASHI_LIBRARY_DIR` | — | `OKASHI_AUDIO_DIR` 的兼容别名 |
 | `OKASHI_DB_PATH` | `data/okashi.sqlite` | SQLite 数据库路径 |
-| `OKASHI_SCAN_CONCURRENCY` | `4` | 并发扫描数 |
+| `OKASHI_SCAN_CONCURRENCY` | `1` | 文件系统 stat 并发（串行对 U 盘友好；健康盘可调高） |
+| `OKASHI_PROCESS_CONCURRENCY` | `1` | LRC 读取/解析并发（健康盘可调高） |
 | `OKASHI_COMMIT_EVERY_SONGS` | `100` | 批量提交阈值 |
 
 ## 注意事项

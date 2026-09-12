@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { readLyricsMetadataFile, resolveAudioPath } from './services/fileResolver.js';
 import { checkAnkiAvailable, submitAnkiCard } from './services/ankiService.js';
+import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
@@ -89,6 +90,11 @@ app.on('ready', async () => {
   createMainWindow();
   createMenu();
   registerWindowControlHandlers();
+
+  // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套）。
+  onLibraryUpdated(() => {
+    getMainWindow()?.webContents.send('library-index-updated');
+  });
 });
 
 app.on('window-all-closed', () => {

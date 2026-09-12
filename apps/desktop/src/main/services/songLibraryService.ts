@@ -9,7 +9,8 @@ import {
   type DisplayToken
 } from '@okashi/jp-nlp';
 
-import { readLyricsMetadataFile, resolveAudioPath } from './fileResolver.js';
+import { readLyricsMetadataFile, resolveAudioPath, runExclusivePerDrive } from './fileResolver.js';
+import { emitLibraryUpdated } from './libraryEvents.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
@@ -156,6 +157,46 @@ interface SongListItem {
   hasCover: boolean;
 }
 
+/**
+ * 后台 metadata 补全（ADR-0016 查询路径）：/api/songs 立即返回缓存行 +
+ * songId 解析的 fallback，缺失行由此处**串行**（每驱动器互斥）补读音频
+ * 头并写回 song_state，完成后 emitLibraryUpdated 让前端自动刷新。
+ * 防重入：同一时刻只跑一轮；期间新出现的缺失行等下一轮 /api/songs 触发。
+ */
+let metadataBackfillInFlight: Promise<void> | null = null;
+
+function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: string; audio_path: string }>): void {
+  if (metadataBackfillInFlight || missingRows.length === 0) {
+    return;
+  }
+
+  metadataBackfillInFlight = (async () => {
+    const db = new Database(dbPath);
+    try {
+      ensureSongMetadataColumns(db);
+      const cacheMetadata = db.prepare(
+        'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
+      );
+      for (const row of missingRows) {
+        try {
+          const metadata = await readSongMetadata(row.song_id, row.audio_path);
+          cacheMetadata.run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, row.song_id);
+        } catch {
+          // 单曲失败不阻断后续补全
+        }
+      }
+    } finally {
+      db.close();
+    }
+    emitLibraryUpdated();
+  })().finally(() => {
+    metadataBackfillInFlight = null;
+  });
+
+  // 后台运行，不阻塞调用方；异常已在 readSongMetadata 单曲粒度吞掉。
+  metadataBackfillInFlight.catch(() => undefined);
+}
+
 export async function handleAllSongs(): Promise<SongListItem[]> {
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath) {
@@ -188,26 +229,13 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
       )
       .all() as SongStateRow[];
 
-    const missingMetadataRows = rows.filter((row) => row.meta_title == null);
-    let nextMissingIndex = 0;
-    const cacheMetadata = db.prepare(
-      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
-    );
-    const workerCount = Math.min(4, missingMetadataRows.length);
-
-    await Promise.all(
-      Array.from({ length: workerCount }, async () => {
-        while (nextMissingIndex < missingMetadataRows.length) {
-          const row = missingMetadataRows[nextMissingIndex++];
-          const metadata = await readSongMetadata(row.song_id, row.audio_path);
-          cacheMetadata.run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, row.song_id);
-          row.meta_title = metadata.title;
-          row.meta_artist = metadata.artist;
-          row.meta_album = metadata.album;
-          row.meta_has_cover = metadata.hasCover ? 1 : 0;
-        }
-      })
-    );
+    // 秒回：缺失 metadata 的行先用 songId 解析的 fallback 展示；
+    // 真实 title/artist/album 由后台串行补全（不再 4 路并发 parseFile
+    // 轰击库盘——那是列表刷新触发掉盘的根因，ADR-0016）。
+    const missingRows = rows
+      .filter((row) => row.meta_title == null)
+      .map((row) => ({ song_id: row.song_id, audio_path: row.audio_path }));
+    startMetadataBackfill(currentDbPath, missingRows);
 
     return rows.map((row) => {
       const fallback = parseSongIdFallback(row.song_id);
@@ -278,7 +306,8 @@ async function readSongMetadata(songId: string, audioPath: string): Promise<Song
   const fallback = parseSongIdFallback(songId);
   try {
     const { parseFile } = await import('music-metadata');
-    const metadata = await parseFile(audioPath);
+    // 每驱动器互斥（ADR-0016）：与封面解析共享同一队列，避免并发音频解析。
+    const metadata = await runExclusivePerDrive(audioPath, () => parseFile(audioPath));
     return {
       songId,
       title: metadata.common.title || fallback.title,

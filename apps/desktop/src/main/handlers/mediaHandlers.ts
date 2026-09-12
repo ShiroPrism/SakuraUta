@@ -117,7 +117,9 @@ export async function handleCoverFileRequest(
       res.writeHead(200, {
         'Content-Length': String(coverSource.data.length),
         'Content-Type': coverSource.mimeType,
-        'Cache-Control': 'no-store'
+        // 封面按 (path, size, mtime) 落盘缓存、内容稳定：允许浏览器缓存，
+        // 列表刷新不再重打库盘（ADR-0016 查询路径）。
+        'Cache-Control': 'max-age=3600'
       });
       res.end(coverSource.data);
       return true;
@@ -128,7 +130,7 @@ export async function handleCoverFileRequest(
     res.writeHead(200, {
       'Content-Length': String(fileStat.size),
       'Content-Type': mimeType,
-      'Cache-Control': 'no-store'
+      'Cache-Control': 'max-age=3600'
     });
     createReadStream(coverSource.path).pipe(res);
   } catch (error) {

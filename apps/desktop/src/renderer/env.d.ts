@@ -25,6 +25,7 @@ declare global {
       windowClose(): Promise<void>;
       windowIsMaximized(): Promise<boolean>;
       onWindowMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
+      onLibraryUpdated(callback: () => void): () => void;
     };
   }
 }

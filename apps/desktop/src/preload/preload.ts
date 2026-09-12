@@ -48,6 +48,13 @@ const api = {
     return () => {
       ipcRenderer.off('window-maximized-state', handler);
     };
+  },
+  onLibraryUpdated: (callback: () => void) => {
+    const handler = () => callback();
+    ipcRenderer.on('library-index-updated', handler);
+    return () => {
+      ipcRenderer.off('library-index-updated', handler);
+    };
   }
 };
 

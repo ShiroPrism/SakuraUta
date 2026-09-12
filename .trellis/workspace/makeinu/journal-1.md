@@ -274,3 +274,22 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 8: 查询路径串行化与曲库自动刷新（ADR-0016 第三轮）
+
+**Date**: 2026-09-12
+**Task**: 查询路径串行化与曲库自动刷新（ADR-0016 第三轮）
+**Branch**: `main`
+
+### Summary
+
+修复歌曲库刷新掉盘：/api/songs 秒回+后台串行 metadata 补全、runExclusivePerDrive 每驱动器互斥（封面+metadata 共享队列）、cover-file max-age 缓存、libraryEvents IPC 自动刷新链路。实测 63ms 秒回、1356 首补全全程盘在线、fetch 计数器验证无操作自动刷新。
+
+### Git Commits
+
+(No commits - planning session)
+
+### Status
+
+[OK] **Completed**

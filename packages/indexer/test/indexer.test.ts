@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { SqliteIndexer, scanSongFiles } from '../src/index.js';
-import { StubJpNlpAnalyzer } from '@okashi/jp-nlp';
+import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type Token } from '@okashi/jp-nlp';
 
 const LRC_TWO_LINES = `[00:01.00]最初の行
 [00:02.50]二番目の行
@@ -330,6 +330,83 @@ test('schema 黄金主：四表列清单是稳定契约', async () => {
         'lang'
       ]);
       assert.deepEqual(columnsOf('line_token_cache'), ['text_key', 'tokens_json', 'updated_at']);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+/** 确定性分析器：每字符一个 token，base 加后缀便于区分阶段一兜底 token。 */
+class FixedCharAnalyzer implements JpNlpAnalyzer {
+  async analyze(text: string): Promise<Token[]> {
+    return [...text.trim()].map((char) => ({
+      surface: char,
+      base: `${char}!`,
+      pos: '名詞',
+      lang: 'ja' as const
+    }));
+  }
+}
+
+test('enrichTokens：替换兜底 token、共享行文本的多首歌同步替换、缓存幂等', async () => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    // song2 与 song1 共享同一行文本「最初の行」：同一 original_text 对应多个 lyric_id。
+    await writeFile(path.join(dir, 'song2.mp3'), Buffer.from('dummy-audio-bytes'));
+    await writeFile(path.join(dir, 'song2.lrc'), '[00:09.00]最初の行\n', 'utf8');
+
+    // 阶段一：Stub 分析器 → 兜底 token（pos=unknown，整 chunk 单 token）。
+    await makeIndexer(dir, dbPath).index();
+
+    // 阶段二：真实分析器富化（0.17.2：original_text → lyric ids 内存映射路径）。
+    const enricher = new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new FixedCharAnalyzer()
+    });
+    const result = await enricher.enrichTokens();
+    // 唯一行文本：最初の行 / 二番目の行 → 2 个 miss key。
+    assert.equal(result.total, 2);
+    assert.equal(result.enriched, 2);
+    assert.equal(result.failed, 0);
+
+    const db = new Database(dbPath);
+    try {
+      // 兜底 token 全部被替换：无 pos='unknown' 残留。
+      const unknown = db.prepare("SELECT COUNT(*) AS n FROM lyric_tokens WHERE pos = 'unknown'").get() as {
+        n: number;
+      };
+      assert.equal(unknown.n, 0, '兜底 token 应被富化替换');
+
+      // 共享行文本的两首歌（两个 lyric_id）都持有分析器 token。
+      const sharedRows = db
+        .prepare(
+          `SELECT lt.lyric_id, COUNT(*) AS n
+           FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE sl.original_text = '最初の行'
+           GROUP BY lt.lyric_id`
+        )
+        .all() as Array<{ lyric_id: number; n: number }>;
+      assert.equal(sharedRows.length, 2, '共享行文本的两个 lyric 行都应有 token');
+      // 最初の行 = 4 字符 → 每行 4 个 token。
+      assert.ok(sharedRows.every((row) => row.n === 4));
+
+      const sample = db
+        .prepare(
+          `SELECT lt.base_form FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE sl.original_text = '最初の行' ORDER BY lt.lyric_id, lt.token_index LIMIT 1`
+        )
+        .get() as { base_form: string };
+      assert.equal(sample.base_form, '最!', 'token 应来自 FixedCharAnalyzer 而非兜底');
+
+      // 幂等：缓存全命中 → 0 miss。
+      const rerun = await enricher.enrichTokens();
+      assert.equal(rerun.total, 0);
+      assert.equal(rerun.enriched, 0);
     } finally {
       db.close();
     }

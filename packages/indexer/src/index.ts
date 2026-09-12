@@ -865,7 +865,8 @@ export class SqliteIndexer implements Indexer {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
-      const rows = db.prepare('SELECT song_id, original_text FROM song_lyrics').all() as Array<{
+      const rows = db.prepare('SELECT id, song_id, original_text FROM song_lyrics').all() as Array<{
+        id: number;
         song_id: string;
         original_text: string;
       }>;
@@ -873,10 +874,17 @@ export class SqliteIndexer implements Indexer {
       // ADR-0010：歌曲级主语种判定 → 行级路由 context。同一行文本在不同
       // 主语种歌曲里路由可能不同，缓存 key 含路由结果，按 (key) 维度分别富化。
       const linesBySong = new Map<string, string[]>();
+      // original_text → lyric ids 内存映射（0.17.2 写入瓶颈优化）：富化不再逐 key
+      // 全表扫描 song_lyrics（无 original_text 索引，5.4 万 key × 77k 行 = 分钟级），
+      // 行集在富化开始时快照——中途并发入库的新行由下一轮富化兜底（幂等设计）。
+      const lyricIdsByOriginal = new Map<string, number[]>();
       for (const row of rows) {
         const lines = linesBySong.get(row.song_id) ?? [];
         lines.push(row.original_text);
         linesBySong.set(row.song_id, lines);
+        const ids = lyricIdsByOriginal.get(row.original_text) ?? [];
+        ids.push(row.id);
+        lyricIdsByOriginal.set(row.original_text, ids);
       }
       const contextBySong = new Map<string, LanguageContext>();
       for (const [songId, lines] of linesBySong) {
@@ -910,11 +918,8 @@ export class SqliteIndexer implements Indexer {
            tokens_json = excluded.tokens_json,
            updated_at = excluded.updated_at`
       );
-      const deleteOldTokens = db.prepare(
-        `DELETE FROM lyric_tokens
-         WHERE lyric_id IN (SELECT id FROM song_lyrics WHERE original_text = ?)`
-      );
-      const selectLyricIds = db.prepare('SELECT id FROM song_lyrics WHERE original_text = ?');
+      // PK (lyric_id, token_index) 前缀删除，走索引；配合内存映射消除全表扫描。
+      const deleteTokensByLyricId = db.prepare('DELETE FROM lyric_tokens WHERE lyric_id = ?');
       const insertToken = db.prepare(
         `INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -943,12 +948,12 @@ export class SqliteIndexer implements Indexer {
               insertCache.run(key, JSON.stringify(tokens), Date.now());
 
               for (const original of keyToOriginals.get(key) ?? new Set<string>()) {
-                deleteOldTokens.run(original);
-                const lyricRows = selectLyricIds.all(original) as Array<{ id: number }>;
-                for (const lyricRow of lyricRows) {
-                  tokens.forEach((token, tokenIndex) => {
+                for (const lyricId of lyricIdsByOriginal.get(original) ?? []) {
+                  deleteTokensByLyricId.run(lyricId);
+                  for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
+                    const token = tokens[tokenIndex];
                     insertToken.run(
-                      lyricRow.id,
+                      lyricId,
                       tokenIndex,
                       token.surface,
                       token.reading ?? null,
@@ -956,7 +961,7 @@ export class SqliteIndexer implements Indexer {
                       token.pos ?? null,
                       token.lang ?? 'ja'
                     );
-                  });
+                  }
                 }
               }
               enriched += 1;

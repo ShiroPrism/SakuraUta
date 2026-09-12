@@ -56,7 +56,7 @@
 | **增量索引** | `index()` 方法：stat 文件 → mtime diff → 仅处理变更歌曲。未变歌曲保留 DB 数据。 |
 | **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不在入库期跑分词引擎（ADR-0007）。 |
 | **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 后 fire-and-forget 派生 `enrich-tokens` 子进程。 |
-| **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s），分词本身可忽略。 |
+| **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s，5.4 万 key ≈ 16 分钟）；0.17.2 根因修复——瓶颈实为逐 key 对 `song_lyrics.original_text` 的两次**无索引全表扫描**（DELETE 子查询 + SELECT），改为富化开始时一次全量读取构建 `original_text → lyric_ids` 内存映射 + 按 PK 前缀删除，实测 ~650 key/s（**≈11×**，含进程/词典启动开销的端到端值）。行集为快照语义：富化中途并发入库的新行由下一轮兜底。 |
 | **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由；0.17.1 起 `lindera-v7:`——未知词保留 unk.def 真实词性（ADR-0008 映射口径变化）。 |
 | **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。0.17.1 起与"未知词 token"区分：lindera 未知词（isUnknown）保留 unk.def 真实词性（嗤→名詞-一般、カワイイ→名詞-固有名詞-組織），不再压成 unknown——此前真实生僻字词会从分词面板/注音/搜索整体消失。 |
 | **回填** | `backfillDurations()` 方法：为 `duration_sec = 0` 的歌曲后台解析音频时长并写回 DB（ADR-004）。 |

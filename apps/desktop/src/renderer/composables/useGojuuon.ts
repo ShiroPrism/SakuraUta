@@ -1,8 +1,9 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import type { WordStatsApiResponse } from '@shared/types/wordStats.js';
 import type { GroupedSearchResult } from '@shared/types/search.js';
 import type { GojuuonSongLine, GojuuonWordEntry, GojuuonWordLyrics } from '@shared/types/gojuuon.js';
 import { GOJUUON_GRID, type KanaDisplayMode } from '../data/gojuuon.js';
+import { onCorpusChanged } from './useLibraryRevision.js';
 
 interface SearchApiResponse {
   results: GroupedSearchResult[];
@@ -44,6 +45,18 @@ export function useGojuuon(options: UseGojuuonOptions) {
   const lyricsCache = new Map<string, GojuuonWordLyrics>();
   const lyricsLoading = ref<Record<string, boolean>>({});
   const lyricsErrors = ref<Record<string, string>>({});
+
+  // 曲库变更（ADR-0018）：单词全集来自 /api/word-stats，歌词句来自 song_lyrics，
+  // 两者都是曲库派生数据——版本前进即作废，下一次进入页面/重载会重新拉取。
+  const stopCorpusSubscription = onCorpusChanged(() => {
+    entriesLoaded = false;
+    lyricsCache.clear();
+  });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      stopCorpusSubscription();
+    });
+  }
 
   // ── 每组独立分页：开头组与包含组各自先渲染前 PAGE_SIZE 个 ──
   const visibleStartsCount = ref(PAGE_SIZE);

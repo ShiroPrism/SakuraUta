@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from '@shared/types/anki.js';
+import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 import type { WordStatsQuery, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
 const api = {
@@ -49,12 +50,15 @@ const api = {
       ipcRenderer.off('window-maximized-state', handler);
     };
   },
-  onLibraryUpdated: (callback: () => void) => {
-    const handler = () => callback();
+  onLibraryUpdated: (callback: (payload: LibraryUpdatedPayload) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: LibraryUpdatedPayload) => callback(payload);
     ipcRenderer.on('library-index-updated', handler);
     return () => {
       ipcRenderer.off('library-index-updated', handler);
     };
+  },
+  getLibraryRevision: async (): Promise<number> => {
+    return await ipcRenderer.invoke('library-revision');
   }
 };
 

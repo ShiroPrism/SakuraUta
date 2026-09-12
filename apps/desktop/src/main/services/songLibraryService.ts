@@ -188,7 +188,7 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
     } finally {
       db.close();
     }
-    emitLibraryUpdated();
+    emitLibraryUpdated('metadata');
   })().finally(() => {
     metadataBackfillInFlight = null;
   });

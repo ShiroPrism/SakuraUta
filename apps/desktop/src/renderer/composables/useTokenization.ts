@@ -1,5 +1,6 @@
-import { ref, watch, type Ref } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { LineTokensResponse, WordDetailResponse, TokenDetail } from '@shared/types/tokenization.js';
+import { onCorpusChanged } from './useLibraryRevision.js';
 
 interface UseTokenizationOptions {
   /** 当前播放的歌曲 ID */
@@ -40,6 +41,17 @@ export function useTokenization(options: UseTokenizationOptions) {
   const tokensCache = new Map<string, LineTokensResponse>();
   // Track in-flight requests to avoid duplicate fetches
   const pendingRequests = new Map<string, Promise<LineTokensResponse | null>>();
+
+  // 曲库变更（ADR-0018）：songId 是「相对扫描根」的路径（scanner.normalizeSongId），
+  // 换库后同一个 songId 可能指向另一首歌——不清则会把旧库的分词行串到新库上。
+  const stopCorpusSubscription = onCorpusChanged(() => {
+    tokensCache.clear();
+  });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      stopCorpusSubscription();
+    });
+  }
 
   let fetchAbortController: AbortController | null = null;
 

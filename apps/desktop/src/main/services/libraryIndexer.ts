@@ -224,8 +224,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     clearPathCaches();
     lastIndexSummary = summary;
     watcherError = '';
-    // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表。
-    emitLibraryUpdated();
+    // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
+    emitLibraryUpdated('index');
     // Fire-and-forget: backfill durations for newly indexed songs in the background.
     void triggerBackfillDurations(audioDirs, lyricsDirs);
     // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
@@ -333,6 +333,12 @@ async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[]): P
   });
   child.on('exit', (code: number | null) => {
     console.log(`[enrich] subprocess exited with code ${code}`);
+    if (code === 0) {
+      // ADR-0018：phase-2 把兜底 token 换成真实 token，词频统计口径随之变化
+      // （兜底 token 的 pos='unknown' 本就不计入），此前不发事件会让统计页
+      // 长时间停留在富化前的口径。此处补齐事件通知。
+      emitLibraryUpdated('enrich');
+    }
   });
 }
 
@@ -497,8 +503,8 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
       rebuildProgress.finishedAt = Date.now();
-      // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表。
-      emitLibraryUpdated();
+      // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
+      emitLibraryUpdated('rebuild');
       // Fire-and-forget: phase-2 enrichment after rebuild (ADR-0007).
       void triggerEnrichTokens(audioDirs, lyricsDirs);
     } catch (error) {

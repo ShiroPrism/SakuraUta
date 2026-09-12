@@ -1,5 +1,6 @@
 /// <reference types="electron" />
 import type { AnkiLyricLine, AnkiCardPayload, AnkiSubmitResult } from '@shared/types/anki.js';
+import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 import type { WordStatsQuery, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
@@ -25,7 +26,8 @@ declare global {
       windowClose(): Promise<void>;
       windowIsMaximized(): Promise<boolean>;
       onWindowMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
-      onLibraryUpdated(callback: () => void): () => void;
+      onLibraryUpdated(callback: (payload: LibraryUpdatedPayload) => void): () => void;
+      getLibraryRevision(): Promise<number>;
     };
   }
 }

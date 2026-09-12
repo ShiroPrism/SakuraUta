@@ -26,7 +26,10 @@
             <option value="all">全部</option>
           </select>
         </div>
-        <p v-if="!isLoading && !loadError && stats.length > 0" class="text-xs text-[var(--ok-text-muted)]">
+        <p
+          v-if="!isLoading && !loadError && !isRebuilding && stats.length > 0"
+          class="text-xs text-[var(--ok-text-muted)]"
+        >
           共 {{ totalCount }} 次 · {{ totalWords }} 个单词
         </p>
       </div>
@@ -39,6 +42,12 @@
         </div>
         <div v-else-if="loadError" class="flex h-full items-center justify-center text-sm text-[var(--ok-danger)]">
           {{ loadError }}
+        </div>
+        <div
+          v-else-if="isRebuilding"
+          class="flex h-full items-center justify-center text-sm text-[var(--ok-text-secondary)]"
+        >
+          曲库正在重建索引，词频统计将在完成后自动更新
         </div>
         <div
           v-else-if="stats.length === 0"
@@ -112,6 +121,8 @@ interface Props {
   remainingCount: number;
   isLoading: boolean;
   loadError: string;
+  /** 曲库重建进行中（ADR-0018）：此时 lyric_tokens 正在被重写，不展示统计以免误导 */
+  isRebuilding: boolean;
   detailToken: TokenDetail | null;
   wordDetail: WordDetailResponse | null;
   isLoadingWordDetail: boolean;

@@ -75,11 +75,23 @@
 
 | 术语 | 定义 |
 |------|------|
-| **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词频次统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、空 `base_form`，以及一切非歌词文字 token（歌词文字判定，0.17.3 / ADR-0017——标点/符号/空格在任何口径下都不计入）。多读音/多词性取众数展示。 |
+| **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词频次统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、空 `base_form`，以及一切非歌词文字 token（歌词文字判定，0.17.3 / ADR-0017——标点/符号/空格在任何口径下都不计入）。多读音/多词性取众数展示。renderer 侧缓存以曲库版本为归属（0.17.4 / ADR-0018），换库后不重建库也必须失效。 |
 | **实词口径** | 词频统计默认口径：`pos LIKE '名詞%' / '動詞%' / '形容詞%' / '副詞%'` 白名单，外加歌词文字判定兜底。与 `searchEngine.ts` 的 `isContentTokenPos`（黑名单排除助詞/助動詞/記号）互为镜像但定义独立。 |
 | **统计范围（scope）** | `library` = 整个曲库；`playlist` = 当前播放队列的歌曲集合（渲染进程 `playbackQueue` 去重 songIds 传参）。注意：此处「播放列表」指队列，非歌单（`usePlaylists`，仍为 mock）。 |
 | **歌词文字判定** | `isLyricToken`（0.17.3 落地，ADR-0017，`@okashi/core`）：两步合取——① 词性非记号类（IPADIC `記号-*`/`補助記号-*`/`空白-*`、en tokenizer `symbol`、ko-dic `SY`/`SF`/`SE`/`SSO`/`SSC`/`SP`）；② 词典形去掉长音符与叠字符后仍含至少一个 Unicode `L`/`N` 字符（语言无关）。入库（indexer 两阶段写库前）与统计（`wordStats` 归并前）共用同一函数。纯词性黑名单不足以挡下 Lindera 给 ASCII 符号串的 unk.def 兜底词性 `名詞-サ変接続`（实测「(」曾居实词榜第 2、2864 次）。 |
 | **署名行判定** | `isCreditLine`（0.17.3 落地，ADR-0017，`@okashi/lyric-parser`）：行首「词/曲/编曲/作词/作曲/演唱/Lyrics by/Composed by 等 + 冒号或 by」窄形态。`parseLrcWithStats` 命中即整行排除并计入 `creditLineCount`（实测真实库 77,311 行命中 2,880 行 / 覆盖 1,231 首歌，无误伤、无歌曲变空）。 |
+
+## 曲库版本与缓存失效
+
+以下术语由 0.17.4 引入（ADR-0018），用于描述"查询参数没变但曲库换了"这一类陈旧数据的治理。
+
+| 术语 | 定义 |
+|------|------|
+| **曲库版本（library revision）** | 主进程会话内单调递增计数（`main/services/libraryEvents.ts`），`emitLibraryUpdated(reason)` 每次自增并广播 `{revision, reason}`；`reason ∈ {index, rebuild, enrich, backfill-durations, metadata}` 仅供排查，判定只看版本是否前进。进程重启归零无碍：renderer 缓存同为会话级。 |
+| **曲库变更事件** | 主进程 → renderer 的单向广播：`libraryEvents` → IPC `library-index-updated`（带 `{revision, reason}` 载荷）→ `preload.onLibraryUpdated`。原用于刷新歌曲列表（ADR-0016），0.17.4 起同时承载派生缓存作废信号；`enrich-tokens` 完成事件为本版补齐（此前 phase 2 完成后静默）。 |
+| **曲库版本探测** | 进入派生数据页面前的主动对版本：IPC `library-revision`（桌面端）或 HTTP `GET /api/library-revision`（浏览器模式），实现 `useLibraryRevision.syncCorpusRevision`。事件可能丢失（窗口未就绪等），探测保证"回到页面时版本一定对过"。 |
+| **派生缓存失效（corpus invalidation）** | renderer 侧规则：缓存条目记录取数时的曲库版本，命中条件为「签名相同 **且** 版本相同」；版本前进经 `onCorpusChanged` 广播，各 composable 就地作废（`useWordStats` / `useGojuuon` / `useTokenization`）。拉取期间版本再次前进则丢弃响应（不入缓存、不上屏）。 |
+| **songId 串味** | `tokensCache` 一类以 `songId:time` 为键的缓存的固有风险：songId 是相对扫描根的路径（`scanner.normalizeSongId`），换库后同一 songId 可能指向另一首歌，复用即把上一库的歌词行贴到新库的歌上。由曲库版本失效消除。 |
 
 ## 构建 / 工具链
 

@@ -105,6 +105,7 @@
             :remaining-count="wordStatsRemainingCount"
             :is-loading="wordStatsIsLoading"
             :load-error="wordStatsLoadError"
+            :is-rebuilding="isRebuilding"
             :detail-token="wordStatsDetailToken"
             :word-detail="wordStatsWordDetail"
             :is-loading-word-detail="wordStatsIsLoadingWordDetail"
@@ -362,6 +363,7 @@ import { useNavigation } from './composables/useNavigation.js';
 import { useRecentlyPlayed } from './composables/useRecentlyPlayed.js';
 import { usePlaylists } from './composables/usePlaylists.js';
 import { useWordStats } from './composables/useWordStats.js';
+import { applyLibraryUpdatedPayload, syncCorpusRevision } from './composables/useLibraryRevision.js';
 import { useGojuuon } from './composables/useGojuuon.js';
 import { useImport } from './composables/useImport.js';
 import { useSettings } from './composables/useSettings.js';
@@ -728,18 +730,8 @@ const buildQueueFromResults = (searchResults: GroupedSearchResult[]): QueueEntry
     }))
   );
 
-// 进入歌词统计页时触发加载（同参数在 useWordStats 内去重；离开不清状态，返回保留筛选与数据）
-watch(
-  currentView,
-  (view) => {
-    if (view !== 'word-stats') {
-      return;
-    }
-    const queueSongIds = [...new Set(playbackQueue.value.map((item) => item.songId))];
-    void loadWordStats(wordStatsScope.value, wordStatsPosFilter.value, queueSongIds);
-  },
-  { immediate: true }
-);
+// 进入歌词统计页时的加载逻辑见下方 useSettings/useSongList 之后（ADR-0018）：
+// 需要 isRebuilding 与 playbackQueue 都就绪，故与重载助手集中定义。
 
 const queryInfo = computed(() => {
   if (!queryMeta.value) {
@@ -1117,6 +1109,56 @@ const {
   refreshSongs
 } = useSongList();
 
+// ── 曲库派生数据的刷新（ADR-0018）────────────────────────────────────────────
+// 词频统计与五十音单词全集都来自当前曲库。音乐库路径由 D:\Music\jp 改为 F:\music\jp
+// 后，查询参数（scope=library 时 songIds 恒为空）一字未变，此前缓存签名认为「同参、
+// 可复用」，于是旧库数据被无限期沿用——曲库版本（useLibraryRevision）就是补上的那一维。
+
+const reloadWordStats = () => {
+  const queueSongIds = [...new Set(playbackQueue.value.map((item) => item.songId))];
+  void loadWordStats(wordStatsScope.value, wordStatsPosFilter.value, queueSongIds);
+};
+
+// 进入歌词统计页：先对一次曲库版本（事件可能丢失，探测是兜底），再决定是否取数。
+// 重建进行中不取——重建会先清空再分批写回 lyric_tokens，此刻取到的是半量数据；
+// 重建结束由 isRebuilding 落回 false 触发补取。
+const enterWordStatsView = async () => {
+  await syncCorpusRevision();
+  if (isRebuilding.value) {
+    return;
+  }
+  reloadWordStats();
+};
+
+// 曲库变更时，正在看的派生数据页需要重新取数。
+const reloadVisibleDerivedData = () => {
+  if (currentView.value === 'word-stats') {
+    if (!isRebuilding.value) {
+      reloadWordStats();
+    }
+    return;
+  }
+  if (currentView.value === 'gojuuon') {
+    void loadGojuuonEntries();
+  }
+};
+
+// 进入歌词统计页时触发加载（同参数在 useWordStats 内按曲库版本去重；离开不清状态，
+// 返回保留筛选与数据，但版本已变时会重新拉取）
+watch(currentView, (view) => {
+  if (view !== 'word-stats') {
+    return;
+  }
+  void enterWordStatsView();
+});
+
+// 重建结束时补一次：重建期间被跳过的加载（以及重建完成事件早于轮询落回时）在此收口。
+watch(isRebuilding, (next) => {
+  if (!next) {
+    reloadVisibleDerivedData();
+  }
+});
+
 const { isAnkiModalOpen, currentAnkiTarget, openAnkiModal, closeAnkiModal, submitCard: submitAnkiCard } = useAnki();
 
 const ankiModalRef = ref<InstanceType<typeof AnkiCardModal> | null>(null);
@@ -1163,8 +1205,12 @@ onMounted(() => {
   document.addEventListener('pointerdown', onGlobalPointerDown);
   document.addEventListener('keydown', onGlobalKeyDown);
 
-  unsubscribeLibraryUpdated = window.okashi?.onLibraryUpdated?.(() => {
+  unsubscribeLibraryUpdated = window.okashi?.onLibraryUpdated?.((payload) => {
+    // ADR-0018：曲库版本前进 → 各 composable 订阅的派生缓存就地作废；
+    // 界面层再刷新歌曲列表与「正在看的」派生数据页。
+    applyLibraryUpdatedPayload(payload);
     void refreshSongs();
+    reloadVisibleDerivedData();
   }) ?? null;
 
   try {

@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { readLyricsMetadataFile, resolveAudioPath } from './services/fileResolver.js';
 import { checkAnkiAvailable, submitAnkiCard } from './services/ankiService.js';
-import { onLibraryUpdated } from './services/libraryEvents.js';
+import { getLibraryRevision, onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
@@ -91,9 +91,10 @@ app.on('ready', async () => {
   createMenu();
   registerWindowControlHandlers();
 
-  // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套）。
-  onLibraryUpdated(() => {
-    getMainWindow()?.webContents.send('library-index-updated');
+  // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套），
+  // 并带上曲库版本号让 renderer 作废派生缓存（ADR-0018）。
+  onLibraryUpdated((payload) => {
+    getMainWindow()?.webContents.send('library-index-updated', payload);
   });
 });
 
@@ -122,6 +123,10 @@ ipcMain.handle('word-stats', async (_event, query: Partial<WordStatsQuery> = {})
   }
   return searchRuntime.getWordStats(query);
 });
+
+// 曲库版本探测（ADR-0018）：renderer 进入派生数据页面前主动对一次版本，
+// 避免依赖「事件必然送达」——事件丢失时缓存也能靠版本比对作废。
+ipcMain.handle('library-revision', () => getLibraryRevision());
 
 ipcMain.handle('resolve-audio-path', async (_event, songId: string) => {
   if (!searchRuntime.isReady()) {

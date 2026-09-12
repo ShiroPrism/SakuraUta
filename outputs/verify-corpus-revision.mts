@@ -1,0 +1,197 @@
+/**
+ * ADR-0018 行为实测：曲库版本变更后，派生缓存必须作废。
+ *
+ * 用假的 window.okashi 桥驱动真实 composable（不替换 composable 内部实现），
+ * 完整复现用户报的场景：音乐库路径 D:\Music\jp → F:\music\jp 重建后，
+ * 查询参数（scope=library&pos=content）一字未变，统计页是否还会拿到旧库词条。
+ *
+ * 运行：node node_modules/tsx/dist/cli.mjs outputs/verify-corpus-revision.mts
+ */
+import assert from 'node:assert/strict';
+
+interface Entry {
+  word: string;
+  reading: string;
+  romaji: string;
+  pos: string;
+  count: number;
+  percentage: number;
+}
+
+interface Payload {
+  entries: Entry[];
+  totalCount: number;
+  totalWords: number;
+}
+
+/** 假后端：当前"库里"的词条。换库 = 换掉这个变量。 */
+let libraryPayload: Payload = makeLibrary('D:/Music/jp', ['君', '夢']);
+/** 假主进程的曲库版本（只有事件或探测才会同步到 renderer）。 */
+let backendRevision = 0;
+/** wordStats 请求计数（命中缓存则不计）。 */
+let statsRequests = 0;
+/** 用于制造"拉取期间曲库又变了"的门闸。 */
+let fetchGate: Promise<void> | null = null;
+
+function makeLibrary(path: string, words: string[]): Payload {
+  const entries: Entry[] = words.map((word, index) => ({
+    word,
+    reading: word === '君' ? 'きみ' : word === '夢' ? 'ゆめ' : word,
+    romaji: '',
+    pos: '名詞-一般',
+    count: 100 - index,
+    percentage: 0.5
+  }));
+  return { entries, totalCount: 100, totalWords: entries.length, pathOf: path } as Payload;
+}
+
+const libraryPathOf = (payload: unknown): string => (payload as { pathOf?: string }).pathOf ?? '';
+
+interface WindowStub {
+  okashi: {
+    wordStats: (query: { scope: string; pos: string }) => Promise<Payload>;
+    getLibraryRevision: () => Promise<number>;
+  };
+}
+
+(globalThis as unknown as { window: WindowStub }).window = {
+  okashi: {
+    wordStats: async () => {
+      statsRequests += 1;
+      if (fetchGate) {
+        await fetchGate;
+      }
+      return libraryPayload;
+    },
+    getLibraryRevision: async () => backendRevision
+  }
+};
+
+const { useWordStats } = await import('../apps/desktop/src/renderer/composables/useWordStats.js');
+const { useGojuuon } = await import('../apps/desktop/src/renderer/composables/useGojuuon.js');
+const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } = await import(
+  '../apps/desktop/src/renderer/composables/useLibraryRevision.js'
+);
+
+const wordStats = useWordStats();
+const firstWord = (): string => wordStats.stats.value[0]?.word ?? '(空)';
+const checkpoints: string[] = [];
+const record = (label: string, detail: string): void => {
+  checkpoints.push(`${label.padEnd(34)} ${detail}`);
+  console.log(`  ${label.padEnd(34)} ${detail}`);
+};
+
+// ── 场景 1：同库同参数重复进入页面 → 命中缓存，不重复请求 ──────────────────────
+console.log('\n== 场景 1：同参数重复进入（曲库版本未变）==');
+await wordStats.loadStats('library', 'content');
+const requestsAfterFirstLoad = statsRequests;
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsAfterFirstLoad, '版本未变时应命中缓存，不重复请求');
+assert.equal(firstWord(), '君');
+record('首次加载 / 二次加载', `请求 ${requestsAfterFirstLoad} 次 / 仍 ${requestsAfterFirstLoad} 次 → 命中缓存`);
+
+// ── 场景 2：控制组——只按参数签名判定时，缓存会一直复用旧库数据 ────────────────
+// 这正是原 bug 的机制：主进程换了库（backendRevision 前进），但 renderer 既没收到
+// 事件也没探测，签名相同 → 旧库数据被无限期沿用。
+console.log('\n== 场景 2：控制组（只有参数签名，没有版本信号）==');
+libraryPayload = makeLibrary('F:/music/jp', ['痛い', '星']);
+backendRevision = 1;
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsAfterFirstLoad, '无版本信号时不会重新请求（复现原 bug）');
+assert.equal(firstWord(), '君', '展示的仍是旧库 D:/Music/jp 的词条');
+record('换库后再次进入', `请求仍 ${statsRequests} 次，榜首仍是旧库的「${firstWord()}」← 原 bug`);
+
+// ── 场景 3：重建完成事件到达 → 缓存作废并取到新库数据 ─────────────────────────
+console.log('\n== 场景 3：曲库变更事件到达（rebuild）==');
+applyLibraryUpdatedPayload({ revision: backendRevision, reason: 'rebuild' });
+assert.equal(getCorpusRevision(), 1, '事件里的版本号被采纳');
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsAfterFirstLoad + 1, '版本前进后必须重新请求');
+assert.equal(firstWord(), '痛い', '展示新库 F:/music/jp 的词条');
+record('事件后重新进入', `请求 ${statsRequests} 次，榜首「${firstWord()}」← 已切到新库`);
+
+// ── 场景 4：事件丢失，靠进入页面时的主动探测兜底 ──────────────────────────────
+console.log('\n== 场景 4：事件丢失 + 进入页面时主动探测 ==');
+libraryPayload = makeLibrary('F:/music/jp', ['風']);
+backendRevision = 2; // 主进程已前进，但 renderer 没收到事件
+const requestsBeforeProbe = statsRequests;
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsBeforeProbe, '（探测前）事件丢失 → 仍命中缓存');
+const moved = await syncCorpusRevision(); // App.vue 进入页面前调用
+assert.equal(moved, true, '探测发现版本前进');
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsBeforeProbe + 1, '探测后必须重新请求');
+assert.equal(firstWord(), '風');
+record('探测兜底', `探测前仍吃缓存 → 探测后请求 ${statsRequests} 次，榜首「${firstWord()}」`);
+
+// ── 场景 5：拉取期间曲库又变了 → 半截响应不入缓存、不上屏 ─────────────────────
+console.log('\n== 场景 5：拉取期间曲库再次变更 ==');
+libraryPayload = makeLibrary('F:/music/jp', ['雪']);
+let releaseFetch: () => void = () => undefined;
+fetchGate = new Promise<void>((resolve) => {
+  releaseFetch = resolve;
+});
+const inflight = wordStats.loadStats('library', 'content');
+applyLibraryUpdatedPayload({ revision: 3, reason: 'enrich' }); // 拉取途中版本又前进
+const requestsBeforeRelease = statsRequests;
+releaseFetch();
+await inflight;
+fetchGate = null;
+assert.equal(firstWord(), '風', '版本已变的半截响应不上屏');
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsBeforeRelease + 1, '半截响应没有进缓存（否则这里不会再请求）');
+assert.equal(firstWord(), '雪');
+record('在途变更', `丢弃半截响应 → 重新请求 ${statsRequests} 次，榜首「${firstWord()}」`);
+
+// ── 场景 6：迟到事件（版本号小于已知版本）不误作废缓存 ────────────────────────
+console.log('\n== 场景 6：迟到事件不误作废 ==');
+const requestsBeforeLateEvent = statsRequests;
+applyLibraryUpdatedPayload({ revision: 2, reason: 'index' });
+assert.equal(getCorpusRevision(), 3, '版本不回退');
+await wordStats.loadStats('library', 'content');
+assert.equal(statsRequests, requestsBeforeLateEvent, '迟到事件不应触发重新请求');
+record('迟到事件', `请求仍 ${statsRequests} 次 → 命中缓存`);
+
+// ── 场景 7：五十音单词全集（同一类派生缓存）同样按版本作废 ─────────────────────
+console.log('\n== 场景 7：五十音单词全集 ==');
+const gojuuon = useGojuuon({ onStopPlayback: () => undefined });
+libraryPayload = makeLibrary('F:/music/jp', ['あおい', 'きれい']);
+await gojuuon.loadEntries();
+const requestsAfterGojuuonFirst = statsRequests;
+await gojuuon.loadEntries();
+assert.equal(statsRequests, requestsAfterGojuuonFirst, '同曲库命中生命周期缓存');
+libraryPayload = makeLibrary('F:/music/jp', ['うたう']);
+applyLibraryUpdatedPayload({ revision: 4, reason: 'rebuild' });
+await gojuuon.loadEntries();
+assert.equal(statsRequests, requestsAfterGojuuonFirst + 1, '版本前进后必须重新拉取单词全集');
+assert.equal(gojuuon.entries.value[0]?.word, 'うたう');
+record('单词全集', `版本前进 → 请求 ${statsRequests} 次，首条「${gojuuon.entries.value[0]?.word}」`);
+
+// ── 场景 8：版本单调性 ────────────────────────────────────────────────────────
+console.log('\n== 场景 8：版本单调性 ==');
+assert.equal(applyCorpusRevision(4), false, '相同版本不触发作废');
+assert.equal(applyCorpusRevision(1), false, '更小版本不回退');
+assert.equal(applyCorpusRevision(9), true, '更大版本被采纳');
+record('单调性', `当前版本 ${getCorpusRevision()}（4/1 被忽略，9 被采纳）`);
+
+// ── 场景 9：主进程侧契约（libraryEvents）────────────────────────────────────────
+console.log('\n== 场景 9：主进程事件契约 ==');
+const libraryEvents = await import('../apps/desktop/src/main/services/libraryEvents.js');
+const received: Array<{ revision: number; reason: string }> = [];
+const unsubscribe = libraryEvents.onLibraryUpdated((payload) => {
+  received.push({ revision: payload.revision, reason: payload.reason });
+});
+assert.equal(libraryEvents.getLibraryRevision(), 0, '初始版本为 0');
+libraryEvents.emitLibraryUpdated('rebuild');
+libraryEvents.emitLibraryUpdated('enrich');
+unsubscribe();
+libraryEvents.emitLibraryUpdated('index'); // 退订后不再收到
+assert.deepEqual(received, [
+  { revision: 1, reason: 'rebuild' },
+  { revision: 2, reason: 'enrich' }
+]);
+assert.equal(libraryEvents.getLibraryRevision(), 3, '版本随事件单调递增');
+record('主进程事件', `revision 0→3，载荷 reason 透传（rebuild/enrich/index）`);
+
+console.log('\n全部断言通过。曲库版本号最终为', getCorpusRevision(), '；假后端累计收到', statsRequests, '次统计请求。');
+void libraryPathOf;

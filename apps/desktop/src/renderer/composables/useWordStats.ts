@@ -1,7 +1,8 @@
-import { computed, ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import type { WordStat } from '../types/ui.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;
@@ -9,6 +10,8 @@ const PAGE_SIZE = 200;
 interface CachedWordStats {
   payload: WordStatsApiResponse;
   visibleCount: number;
+  /** 取这份数据时的曲库版本（ADR-0018）：版本不符即属于上一个曲库，不可复用。 */
+  revision: number;
 }
 
 export function useWordStats() {
@@ -28,10 +31,24 @@ export function useWordStats() {
   const isWordDetailVisible = ref(false);
   const wordDetailPosition = ref({ x: 0, y: 0 });
 
-  // 按 (scope, posFilter, songIds 签名) 缓存已加载数据，同参不重复请求
+  // 按 (scope, posFilter, songIds 签名) 缓存已加载数据，同参不重复请求。
+  // 缓存条目额外记曲库版本：签名只描述「查询什么」，版本描述「查的是哪个曲库」——
+  // 音乐库路径变更后签名可以完全不变（scope=library 时 songIds 恒为空），只靠签名
+  // 会永久复用旧库数据（ADR-0018）。
   const statsCache = new Map<string, CachedWordStats>();
   let loadedSignature = '';
   let requestSeq = 0;
+
+  // 曲库变更（重建/增量索引/富化完成）→ 缓存整体作废，下次进入页面必然重新拉取。
+  const stopCorpusSubscription = onCorpusChanged(() => {
+    statsCache.clear();
+    loadedSignature = '';
+  });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      stopCorpusSubscription();
+    });
+  }
 
   const visibleStats = computed(() => stats.value.slice(0, visibleCount.value));
   const remainingCount = computed(() => Math.max(0, stats.value.length - visibleCount.value));
@@ -100,16 +117,21 @@ export function useWordStats() {
     const signature = buildSignature(nextScope, nextPosFilter, songIds);
     const cached = statsCache.get(signature);
     if (cached) {
-      loadedSignature = signature;
-      applyPayload(cached.payload);
-      visibleCount.value = cached.visibleCount;
-      loadError.value = '';
-      isLoading.value = false;
-      return;
+      if (cached.revision === getCorpusRevision()) {
+        loadedSignature = signature;
+        applyPayload(cached.payload);
+        visibleCount.value = cached.visibleCount;
+        loadError.value = '';
+        isLoading.value = false;
+        return;
+      }
+      // 版本已前进：这份缓存属于上一个曲库，丢弃后按 miss 处理
+      statsCache.delete(signature);
     }
 
     isLoading.value = true;
     loadError.value = '';
+    const requestRevision = getCorpusRevision();
 
     try {
       // 全量拉取（limit=0）：14k 行量级约 1.5MB，前端切片展示，避免反复请求
@@ -121,6 +143,11 @@ export function useWordStats() {
       if (seq !== requestSeq) {
         return; // 参数已再次切换，丢弃过期响应
       }
+      if (getCorpusRevision() !== requestRevision) {
+        // 拉取期间曲库又变了（重建/索引落库）：这份响应属于上一个曲库，
+        // 既不入缓存也不上屏；变更事件会触发重载。
+        return;
+      }
 
       if (nextScope === 'playlist') {
         // 播放队列实时变化：只保留最新一次播放列表缓存
@@ -130,7 +157,7 @@ export function useWordStats() {
           }
         }
       }
-      statsCache.set(signature, { payload, visibleCount: PAGE_SIZE });
+      statsCache.set(signature, { payload, visibleCount: PAGE_SIZE, revision: requestRevision });
       loadedSignature = signature;
       applyPayload(payload);
       visibleCount.value = PAGE_SIZE;

@@ -36,6 +36,7 @@ import * as dictionaryService from '../services/dictionaryService.js';
 import * as workspaceConfig from '../services/workspaceConfig.js';
 import * as searchRuntime from '../services/searchRuntime.js';
 import * as libraryIndexer from '../services/libraryIndexer.js';
+import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
@@ -211,6 +212,14 @@ export async function startInProcessApiServer(): Promise<void> {
         res.writeHead(500);
         res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'unknown' }));
       }
+      return;
+    }
+
+    // 曲库版本探测（ADR-0018）：浏览器模式（无 preload 桥）下 renderer 走这里对版本，
+    // 与 IPC 'library-revision' 同源同值。
+    if (req.url === '/api/library-revision' && req.method === 'GET') {
+      res.writeHead(200);
+      res.end(JSON.stringify({ revision: libraryEvents.getLibraryRevision() }));
       return;
     }
 

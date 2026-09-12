@@ -32,7 +32,9 @@
 
 - `wordStats()` 按 `base_form` 聚合 `lyric_tokens` 计数；
 - 词性与读音都取众数；
-- `totalCount` / `totalWords` 不受 `limit` 影响。
+- `totalCount` / `totalWords` 不受 `limit` 影响；
+- 口径（ADR-0013 + ADR-0017）：`lang='ja'` + `pos != 'unknown'` + 非空 `base_form` + **歌词文字判定**（`@okashi/core` 的 `isLyricToken`）——标点/符号/空格在任何口径下都不计入，「全部」口径只放开虚词。判定在 JS 归并前应用，因此**未重建的存量库也立刻正确**（老库里的 ASCII 符号带 IPADIC 兜底词性 `名詞-サ変接続`，纯词性白名单挡不下，实测「(」曾居实词榜第 2）。
+- 署名行（`词：`/`曲：`/`编曲：`）在解析层整行排除（ADR-0017），其 token 只在未重建的存量库里出现。
 
 ## 与 desktop 的协作约定
 

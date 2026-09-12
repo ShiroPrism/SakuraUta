@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { isLyricToken } from '@okashi/core';
 
 export interface SearchHit {
   songId: string;
@@ -256,7 +257,9 @@ export class SqliteSearchService implements SearchService {
   /**
    * 歌词词频统计（ADR-0013）：按词典形聚合 lyric_tokens 的出现次数。
    *
-   * 口径：仅计 lang='ja'、pos != 'unknown'（兜底 token）、非空 base_form 的 token；
+   * 口径：仅计 lang='ja'、pos != 'unknown'（兜底 token）、非空 base_form，
+   * 且通过歌词文字判定（ADR-0017）的 token——标点/符号/空格在任何口径下都不计入，
+   * 「全部」口径只放开虚词。
    * posFilter 默认 'content'（名/動/形容/副詞）。SQL 按 (base_form, pos, reading)
    * 组合分组，JS 内归并出每个词典形的总次数与众数 pos/reading（平票取先出现者，稳定）。
    * 出错时静默降级为空结果（与 searchAny 一致），由调用方呈现错误态。
@@ -315,6 +318,12 @@ export class SqliteSearchService implements SearchService {
       for (const row of rows) {
         const count = Number(row.c);
         if (!Number.isFinite(count) || count <= 0) {
+          continue;
+        }
+        // ADR-0017：歌词文字判定兜底过滤。存量库（未重建）里仍存有标点 token，
+        // 其中 ASCII 符号带 IPADIC unk.def 兜底词性 名詞-サ変接続（实测「(」曾居实词榜第 2），
+        // 会被实词白名单放过，故在归并前用与入库同一判定挡下。
+        if (!isLyricToken({ base: row.base_form, pos: row.pos })) {
           continue;
         }
         totalCount += count;

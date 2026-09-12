@@ -414,3 +414,132 @@ test('enrichTokens：替换兜底 token、共享行文本的多首歌同步替�
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+/** 模拟 Lindera 的符号输出：ASCII/全角符号拿到 unk.def 兜底词性 名詞-サ変接続。 */
+class SymbolEmittingAnalyzer implements JpNlpAnalyzer {
+  async analyze(text: string): Promise<Token[]> {
+    const tokens: Token[] = [];
+    if (text.includes('はい')) {
+      tokens.push({ surface: 'はい', base: 'はい', pos: '名詞-一般', reading: 'はい', lang: 'ja' });
+    }
+    tokens.push({ surface: '♪', base: '♪', pos: '名詞-サ変接続', lang: 'ja' });
+    tokens.push({ surface: '(', base: '(', pos: '名詞-サ変接続', lang: 'ja' });
+    tokens.push({ surface: '。', base: '。', pos: '記号-句点', lang: 'ja' });
+    return tokens;
+  }
+}
+
+function countSymbolTokens(dbPath: string): number {
+  const db = new Database(dbPath);
+  try {
+    const row = db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM lyric_tokens
+         WHERE pos LIKE '記号%' OR pos LIKE '補助記号%' OR pos LIKE '空白%' OR pos = 'symbol'
+            OR base_form IN ('♪', '(', ')', '。', '、', '：', 'ー', '々')`
+      )
+      .get() as { n: number };
+    return Number(row.n);
+  } finally {
+    db.close();
+  }
+}
+
+test('非歌词 token 不入库：阶段二富化与阶段一缓存回填两路都被挡下（ADR-0017）', async () => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    // 歌词行含符号，模拟真实库「はい♪(。」的形态
+    await writeFile(path.join(dir, 'song1.lrc'), '[00:01.00]はい♪(。\n', 'utf8');
+
+    // 阶段一：兜底 token 入库（无符号）
+    await makeIndexer(dir, dbPath).index();
+    assert.equal(countSymbolTokens(dbPath), 0, '阶段一不应写入符号 token');
+
+    // 阶段二：真实引擎富化——分析器输出含符号，写库前应被过滤
+    const enricher = new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new SymbolEmittingAnalyzer()
+    });
+    const enriched = await enricher.enrichTokens();
+    assert.equal(enriched.enriched, 1);
+    assert.equal(countSymbolTokens(dbPath), 0, '阶段二富化不得写入符号 token');
+
+    const db = new Database(dbPath);
+    try {
+      const kept = db.prepare("SELECT base_form FROM lyric_tokens WHERE base_form = 'はい'").all();
+      assert.equal(kept.length, 1, '真实歌词词条应保留');
+      // 缓存保留引擎原始输出（含符号）——旧缓存不得污染重建结果
+      const cached = db.prepare('SELECT tokens_json FROM line_token_cache').all() as Array<{
+        tokens_json: string;
+      }>;
+      assert.equal(cached.length, 1);
+      assert.ok(cached[0].tokens_json.includes('♪'), '缓存保存引擎原始输出，过滤只发生在写库前');
+    } finally {
+      db.close();
+    }
+
+    // 重建：阶段一从（含符号的）缓存回填，仍不得把符号写进 lyric_tokens
+    await enricher.rebuild();
+    assert.equal(countSymbolTokens(dbPath), 0, '旧缓存回填路径同样受过滤保护');
+    assert.equal(countRows(dbPath, 'song_lyrics'), 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('署名行整行不入库：既不进统计也不进播放歌词（ADR-0017）', async () => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    await writeFile(
+      path.join(dir, 'song1.lrc'),
+      [
+        '[00:02.58]词：川上洋平',
+        '[00:03.91]曲：川上洋平',
+        '[00:05.53]编曲：[Alexandros]/Takashi Saze',
+        '[00:35.92]最初の行',
+        '[00:39.36]二番目の行'
+      ].join('\n'),
+      'utf8'
+    );
+
+    const summary = await makeIndexer(dir, dbPath).index();
+    assert.equal(summary.indexedSongs, 1);
+    assert.equal(countRows(dbPath, 'song_lyrics'), 2, '三行署名行应整行排除，只留两行歌词');
+
+    const db = new Database(dbPath);
+    try {
+      const rows = db.prepare('SELECT original_text FROM song_lyrics ORDER BY timestamp').all() as Array<{
+        original_text: string;
+      }>;
+      assert.deepEqual(
+        rows.map((row) => row.original_text),
+        ['最初の行', '二番目の行']
+      );
+      // 署名行文本的 token 一律不存在
+      const staffTokens = db
+        .prepare("SELECT COUNT(*) AS n FROM lyric_tokens WHERE base_form IN ('曲', '词', '编', '詞')")
+        .get() as { n: number };
+      assert.equal(Number(staffTokens.n), 0);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('只有署名行的歌词文件：零歌词行且索引不失败（ADR-0017 边界）', async () => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    await writeFile(path.join(dir, 'song1.lrc'), '[00:01.00]词：匿名\n[00:02.00]曲：匿名\n', 'utf8');
+
+    const summary = await makeIndexer(dir, dbPath).index();
+    assert.equal(summary.indexedSongs, 1, '署名行被排除不等于索引失败');
+    assert.equal(summary.failedSongs, 0);
+    assert.equal(countRows(dbPath, 'song_lyrics'), 0);
+    assert.equal(countRows(dbPath, 'lyric_tokens'), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -1,3 +1,4 @@
+import { isLyricToken } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
@@ -629,7 +630,9 @@ export class SqliteIndexer implements Indexer {
       }
 
       searchableTimestamps.add(timestampKey);
-      const tokens = tokenBatches[index] ?? [];
+      // ADR-0017：入库前挡下非歌词 token（标点/符号/空格/长音符），
+      // 使 lyric_tokens 只承载真实歌词文字，统计与检索共用同一口径。
+      const tokens = (tokenBatches[index] ?? []).filter(isLyricToken);
       for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
         const token = tokens[tokenIndex];
         records.push({
@@ -943,9 +946,12 @@ export class SqliteIndexer implements Indexer {
             const key = chunkKeys[j];
             try {
               const analyzed = (tokenBatches[j] ?? []).filter((token) => token.surface.trim().length > 0);
-              const tokens =
+              const rawTokens =
                 analyzed.length > 0 ? analyzed : tokenizeFallback(chunkTexts[j], chunkContexts[j] ?? undefined);
-              insertCache.run(key, JSON.stringify(tokens), Date.now());
+              // 缓存保留引擎原始输出（判定口径变化不应引起缓存 key 失效，ADR-0017）；
+              // 非歌词 token 只在写库前挡下，与阶段一 buildRecordsFromTokens 同一判定。
+              insertCache.run(key, JSON.stringify(rawTokens), Date.now());
+              const tokens = rawTokens.filter(isLyricToken);
 
               for (const original of keyToOriginals.get(key) ?? new Set<string>()) {
                 for (const lyricId of lyricIdsByOriginal.get(original) ?? []) {

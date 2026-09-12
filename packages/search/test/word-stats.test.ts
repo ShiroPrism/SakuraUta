@@ -170,3 +170,98 @@ test('wordStats: totalCount/totalWords 不受 limit 影响；0 = 不限', () =>
     const unlimited = await service.wordStats({ limit: 0 });
     assert.equal(unlimited.entries.length, 2, 'limit=0 应返回全部');
   }));
+
+/**
+ * 存量库口径守护（ADR-0017）：老库里存有标点 token，
+ * 其中 ASCII 符号带 IPADIC unk.def 兜底词性 名詞-サ変接続，会被实词白名单放过。
+ */
+function setupSymbolDb(dbPath: string): void {
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE song_lyrics (
+      id INTEGER PRIMARY KEY,
+      song_id TEXT NOT NULL,
+      timestamp REAL NOT NULL,
+      original_text TEXT NOT NULL
+    );
+    CREATE TABLE lyric_tokens (
+      lyric_id INTEGER NOT NULL,
+      token_index INTEGER NOT NULL,
+      surface TEXT NOT NULL,
+      reading TEXT,
+      base_form TEXT NOT NULL,
+      pos TEXT,
+      lang TEXT NOT NULL DEFAULT 'ja',
+      PRIMARY KEY (lyric_id, token_index)
+    );
+  `);
+
+  db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)').run(
+    1,
+    'song-sym',
+    1.0,
+    'はい♪(。'
+  );
+  const insertToken = db.prepare(
+    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  );
+  const push = (index: number, surface: string, reading: string, base: string, pos: string): void => {
+    insertToken.run(1, index, surface, reading, base, pos, 'ja');
+  };
+  // 实词白名单会放过的符号：名詞-サ変接続（Lindera unk.def 兜底词性）
+  push(0, '(', '(', '(', '名詞-サ変接続');
+  push(1, '(', '(', '(', '名詞-サ変接続');
+  push(2, '(', '(', '(', '名詞-サ変接続');
+  push(3, '♪', '♪', '♪', '名詞-サ変接続');
+  push(4, '♪', '♪', '♪', '名詞-サ変接続');
+  // 词性本就是记号类的符号
+  push(5, '：', '：', '：', '記号-一般');
+  push(6, '。', '。', '。', '記号-句点');
+  push(7, 'ー', 'ー', 'ー', '名詞-一般');
+  // 真实歌词词条
+  push(8, '愛', 'あい', '愛', '名詞-一般');
+  push(9, '愛', 'あい', '愛', '名詞-一般');
+  push(10, '走る', 'はしる', '走る', '動詞-自立');
+
+  db.close();
+}
+
+async function withSymbolDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'okashi-word-stats-sym-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    setupSymbolDb(dbPath);
+    const service = new SqliteSearchService({ dbPath });
+    await run(service);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('wordStats: 存量库标点 token 不计入（实词榜与全部口径都不出现）', () =>
+  withSymbolDb(async (service) => {
+    const content = await service.wordStats({ posFilter: 'content' });
+    assert.deepEqual(
+      content.entries.map((entry) => entry.word),
+      ['愛', '走る'],
+      '标点（含被标成 名詞-サ変接続 的 ASCII 符号）不得进入实词榜'
+    );
+    assert.equal(content.totalCount, 3, '分母只含真实歌词文字');
+    assert.equal(content.totalWords, 2);
+
+    const all = await service.wordStats({ posFilter: 'all' });
+    assert.deepEqual(
+      all.entries.map((entry) => entry.word),
+      ['愛', '走る'],
+      '「全部」口径只放开虚词，标点在任何口径下都不计入'
+    );
+    assert.equal(all.totalCount, 3);
+    assert.equal(all.totalWords, 2);
+
+    const noun = await service.wordStats({ posFilter: 'noun' });
+    assert.deepEqual(
+      noun.entries.map((entry) => entry.word),
+      ['愛']
+    );
+    assert.equal(noun.totalCount, 2);
+  }));

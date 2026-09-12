@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseLrcLine, parseLrcWithStats } from '../src/index.js';
+import { isCreditLine, parseLrcLine, parseLrcWithStats } from '../src/index.js';
 
 test('标准时间戳：分秒 + 两位小数', () => {
   const line = parseLrcLine('[00:01.50]歌詞', 's1');
@@ -73,4 +73,58 @@ test('parseLrcWithStats：纯空内容零行零错', () => {
   const result = parseLrcWithStats('', 's1');
   assert.equal(result.lines.length, 0);
   assert.equal(result.invalidLineCount, 0);
+  assert.equal(result.creditLineCount, 0);
+});
+
+test('isCreditLine：词曲编曲等署名行命中（含半角冒号与空格写法）', () => {
+  for (const text of [
+    '词：川上洋平',
+    '曲：13.3g',
+    '编曲：[Alexandros]/Takashi Saze',
+    '作词 : yura',
+    '词 ： 青山绅一郎',
+    '作曲：神前暁',
+    '演唱：しぐれうい',
+    '歌：園田智代子（CV.白石晴香）',
+    'Lyrics by：菅野祐悟',
+    'Composed by：Hiroyuki Sawano',
+    'Lyrics by 菅野祐悟',
+    'Producer：Yoshiki'
+  ]) {
+    assert.equal(isCreditLine(text), true, `${JSON.stringify(text)} 应判为署名行`);
+  }
+});
+
+test('isCreditLine：真歌词不误伤', () => {
+  for (const text of [
+    '君のことが好き',
+    '曲がり角で君を見た',
+    '歌うよ朝が来るまで',
+    '詞にならない想い',
+    'music が止まらない夜',
+    'Love ：それでも進む',
+    '',
+    '　'
+  ]) {
+    assert.equal(isCreditLine(text), false, `${JSON.stringify(text)} 不应判为署名行`);
+  }
+});
+
+test('parseLrcWithStats：署名行整行排除并单独计数（真歌词行保留）', () => {
+  const content = [
+    '[00:00.49]閃光 - [Alexandros]',
+    '[00:02.58]词：川上洋平',
+    '[00:03.91]曲：川上洋平',
+    '[00:05.53]编曲：[Alexandros]/Takashi Saze',
+    '[00:35.92]Blinding lights are fading out from the night',
+    '[00:39.36]曲がり角で君を見た'
+  ].join('\n');
+
+  const result = parseLrcWithStats(content, 's1');
+  assert.equal(result.creditLineCount, 3, '词/曲/编曲 三行应被排除');
+  assert.deepEqual(
+    result.lines.map((line) => line.rawText),
+    ['閃光 - [Alexandros]', 'Blinding lights are fading out from the night', '曲がり角で君を見た']
+  );
+  assert.equal(result.invalidLineCount, 0, '署名行不是非法行');
 });

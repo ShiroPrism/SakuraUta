@@ -21,9 +21,10 @@ export type { SongFile } from './scanner.js';
 /**
  * 行文本 → 缓存 key：引擎版本前缀 + 路由结果 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
  * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效；
- * 0.9.2 起 key 含路由结果（ADR-0010：同一行文本在不同歌曲主语种下路由可能不同）。
+ * 0.9.2 起 key 含路由结果（ADR-0010：同一行文本在不同歌曲主语种下路由可能不同）；
+ * v7：未知词保留 unk.def 真实词性（嗤→名詞-一般）+ 用户词典，token 映射口径变化。
  */
-const LINE_TOKEN_KEY_PREFIX = 'lindera-v6:';
+const LINE_TOKEN_KEY_PREFIX = 'lindera-v7:';
 
 function lineTokenKey(text: string, route: LanguageCode | null): string {
   return LINE_TOKEN_KEY_PREFIX + (route ?? 'x') + ':' + text.trim().normalize('NFC');
@@ -1027,6 +1028,13 @@ export class SqliteIndexer implements Indexer {
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_lyric_tokens_base_form
       ON lyric_tokens(base_form);
+    `);
+
+    // reading 索引：searchAny 的 base_form OR reading 跨形召回（可愛い↔かわいい↔カワイイ）
+    // 依赖两列都有索引，否则 OR 退化为全表扫描。CREATE IF NOT EXISTS 对旧库幂等升级。
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_lyric_tokens_reading
+      ON lyric_tokens(reading);
     `);
 
     db.exec(`

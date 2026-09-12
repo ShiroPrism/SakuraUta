@@ -11,6 +11,10 @@
  *   ipadic   : [0-3]词性四级 [4]活用型 [5]活用形 [6]base_form [7]reading(片假名) [8]pronunciation
  *   ko-dic   : [0]tag [1]meaning [2]presence [3]reading [4]type [5]first_pos [6]last_pos [7]expression（无 lemma）
  *   cc-cedict: [0-3]词性四级 [4]pinyin [5]traditional [6]simplified [7]definition
+ *
+ * 未知词（isUnknown）：details 携带 unk.def 兜底词性（嗤→名詞-一般、
+ * カワイイ→名詞-固有名詞-組織），映射层保留真实词性；base=surface、无 reading。
+ * 仅 details 为空的引擎异常与 tokenizeFallback 兜底输出 pos='unknown'。
  */
 
 import { existsSync, readFileSync } from 'node:fs';
@@ -27,6 +31,7 @@ import type { JpNlpAnalyzer, Token } from './index.js';
 import { tokenizeFallback } from './index.js';
 import { tokenizeEnglish } from './en-tokenizer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
+import { katakanaToHiragana } from './reading-variants.js';
 import { resolveDictDir } from './dict-paths.js';
 
 export type LinderaMode = 'normal' | 'decompose';
@@ -62,18 +67,6 @@ const LANG_DICT_DIR_NAME: Record<Exclude<LanguageCode, 'en'>, string> = {
   zh: 'lindera-cc-cedict'
 };
 
-function katakanaToHiragana(text: string): string {
-  return [...text]
-    .map((char) => {
-      const code = char.charCodeAt(0);
-      if (code >= 0x30a1 && code <= 0x30f6) {
-        return String.fromCharCode(code - 0x60);
-      }
-      return char;
-    })
-    .join('');
-}
-
 function cleanField(value: string | null | undefined): string | undefined {
   if (!value || value === '*') {
     return undefined;
@@ -89,7 +82,10 @@ function joinPos(details: string[], start: number, end: number): string {
 function mapJapaneseToken(token: LinderaToken): Token {
   const details = token.details;
   const surface = token.surface;
-  if (token.isUnknown || details.length === 0) {
+  // 未知词（isUnknown，unk.def 兜底）的 details 携带真实词性（如 嗤→名詞-一般），
+  // 走正常映射保留词性使其可显示/可搜索；base/reading 为 * 时自然降级为 surface/无读音。
+  // details 为空才是引擎异常，压回 'unknown'（与 tokenizeFallback 兜底同口径，可被过滤）。
+  if (details.length === 0) {
     return { surface, base: surface, pos: 'unknown', lang: 'ja' };
   }
   const readingKatakana = cleanField(details[IPADIC_FIELD.reading]);
@@ -105,7 +101,8 @@ function mapJapaneseToken(token: LinderaToken): Token {
 function mapKoreanToken(token: LinderaToken): Token {
   const details = token.details;
   const surface = token.surface;
-  if (token.isUnknown || details.length === 0) {
+  // 同 mapJapaneseToken：未知词 details 有词性则保留，全 * / 空才降级 unknown。
+  if (details.length === 0) {
     return { surface, base: surface, pos: 'unknown', lang: 'ko' };
   }
   // ko-dic 无 lemma 字段（官方 README 明示）：base 取 surface，
@@ -122,7 +119,8 @@ function mapKoreanToken(token: LinderaToken): Token {
 function mapChineseToken(token: LinderaToken): Token {
   const details = token.details;
   const surface = token.surface;
-  if (token.isUnknown || details.length === 0) {
+  // 同 mapJapaneseToken：未知词 details 有词性则保留，全 * / 空才降级 unknown。
+  if (details.length === 0) {
     return { surface, base: surface, pos: 'unknown', lang: 'zh' };
   }
   // base 取简体形：繁体输入 token 归一到简体，支持繁→简搜索（ADR-0008 §4.3）。

@@ -436,6 +436,14 @@ export { tokenizeEnglish } from './en-tokenizer.js';
 // Kanji variant expansion for cross-IME search (ADR-0009)
 export { expandKanjiVariants } from './kanji-variants.js';
 
+// Reading variant expansion for cross-form Japanese search (可愛い ↔ かわいい ↔ カワイイ)
+export {
+  expandKanaVariants,
+  expandReadingCandidates,
+  hiraganaToKatakana,
+  katakanaToHiragana
+} from './reading-variants.js';
+
 // Dictionary asset resolution
 export { resolveDictDir, resolveDictPaths } from './dict-paths.js';
 export type { DictPaths } from './dict-paths.js';

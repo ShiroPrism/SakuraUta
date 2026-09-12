@@ -16,7 +16,7 @@
 | **Lindera** | okashi 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC）、韩（ko-dic）、中（CC-CEDICT），无英语支持（en 走内置正则 tokenizer）。 |
 | **lindera-nodejs** | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）。okashi 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内，由 `pnpm fetch:dicts` 下载（版本 pin + sha256）。实测 0.013ms/call（sudachi-wasm 423ms）。 |
 | **词典资产管线** | `scripts/fetch-lindera-dicts.mjs`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。解压后体积：ipadic 56MB / ko-dic 110MB / cc-cedict 28MB。缺失时分析器降级兜底 token 并告警。 |
-| **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。修改后重启 backend 生效，已入库内容需 rebuild。 |
+| **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading，reading 为片假名）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。⚠️ CSV 不支持 `#` 注释行（lindera 解析器 panic）；仓库种子 `ja.csv`（嗤う 等词条）经 .gitignore 白名单随仓库分发。修改后重启 backend 生效，已入库内容需 rebuild。 |
 | **Decompose 模式** | Lindera 的复合词拆分模式（penalty 驱动），语义上对标 sudachi Mode C。Phase 0 定案用 normal（回归词输出一致，避免过度拆分）。 |
 | **ko-dic** | Lindera 韩语词典（mecab-ko-dic 2.1.1，Apache-2.0，zip 34.8MB / 解压 110MB）。⚠️ 无 lemma/原形字段（官方明示），韩语搜索按 surface 匹配；含 reading/first_pos/last_pos/type(Inflect/Compound/Preanalysis) 字段留作活用扩展。 |
 | **CC-CEDICT** | Lindera 中文词典（CC BY-SA 3.0 数据，zip 10.0MB / 解压 28MB）。schema 含 pinyin/繁体/简体/英文释义：pinyin 作中文 reading，简体字段作 base（繁→简搜索），释义相当于中文 JMDict。分发需在应用内署名数据源。 |
@@ -57,10 +57,11 @@
 | **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不在入库期跑分词引擎（ADR-0007）。 |
 | **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 后 fire-and-forget 派生 `enrich-tokens` 子进程。 |
 | **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s），分词本身可忽略。 |
-| **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由。 |
-| **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。 |
+| **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由；0.17.1 起 `lindera-v7:`——未知词保留 unk.def 真实词性（ADR-0008 映射口径变化）。 |
+| **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。0.17.1 起与"未知词 token"区分：lindera 未知词（isUnknown）保留 unk.def 真实词性（嗤→名詞-一般、カワイイ→名詞-固有名詞-組織），不再压成 unknown——此前真实生僻字词会从分词面板/注音/搜索整体消失。 |
 | **回填** | `backfillDurations()` 方法：为 `duration_sec = 0` 的歌曲后台解析音频时长并写回 DB（ADR-004）。 |
 | **动词变形扩展** | `expandJapaneseVerbForms`：将搜索词扩展为各种变形（て形、た形、可能形等），扩大召回。 |
+| **读音候选扩展** | `expandReadingCandidates` / `expandKanaVariants`（0.17.1 落地，jp-nlp）：查询侧把 ja 实词 token 的 reading（平假名）及其片假名形加入候选，配合 `searchAny` 的 `base_form OR reading` 列匹配，实现跨形召回（可愛い ↔ かわいい ↔ カワイイ）。纯查询侧、无需 rebuild 即生效；同音异词噪声由相关性排序压底。取代 0.14 前被 845c71c 重构误删的 JMdict 候选扩展（jmdict.db 已被 ADR-0015 词典库取代，未恢复）。 |
 | **双路召回** | 查询层策略（0.9.0 落地，ADR-0009）：含汉字的查询同时走路由引擎与 ja（IPADIC）两路分析，候选取并集后 `base_form IN` 匹配。修复"日语汉字查询被识别成中文"（纯汉字无假名线索 → detectLanguage 判 zh → base 被简体化）。查询侧不受索引侧路由覆写影响（ADR-0010）。 |
 | **汉字变体扩展** | `expandKanjiVariants`（0.9.0 落地，ADR-0009）：新字体↔旧字体（文化庁常用漢字表 362 对）与简体↔繁体（CC-CEDICT 源文本派生 3.5k 单字 + 35.6k 词对）两张静态 JSON 表（存于仓库根 `assets/kanji-variants/`）的对称闭包（深度 2，可达 铁→鐵→鉄），使跨输入法互搜成立。只作用于查询候选，不改索引。数据由 `scripts/build-kanji-map.mjs` 再生。约定：`data/` 只放动态生成物（gitignore），静态资产放根目录 `assets/`。 |
 | **analyzeForSearch** | jp-nlp 查询专用分析入口（0.9.0 落地，ADR-0009）：返回 `{ routed, jaPath }` 双路结果，供 CLI/桌面端构造候选；区别于索引侧 `analyze`（单路由）。worker 协议同名请求。 |

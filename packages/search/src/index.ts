@@ -84,6 +84,8 @@ export class SqliteSearchService implements SearchService {
     try {
       db = new Database(this.dbPath);
 
+      // 跨形召回：base_form 精确匹配 + reading 列匹配（可愛い ↔ かわいい ↔ カワイイ，
+      // 查询侧由 expandReadingCandidates 构造读音候选；同音噪声由相关性排序压底）。
       const placeholders = normalizedTerms.map(() => '?').join(', ');
       const matchedRows = db
         .prepare(
@@ -98,11 +100,11 @@ export class SqliteSearchService implements SearchService {
               lt.reading
             FROM lyric_tokens lt
             JOIN song_lyrics sl ON sl.id = lt.lyric_id
-            WHERE lt.base_form IN (${placeholders})
+            WHERE (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
             ORDER BY sl.song_id, sl.timestamp, lt.token_index
           `
         )
-        .all(...normalizedTerms) as Array<{
+        .all(...normalizedTerms, ...normalizedTerms) as Array<{
         lyric_id: number;
         song_id: string;
         timestamp: number;
@@ -182,7 +184,8 @@ export class SqliteSearchService implements SearchService {
           base: row.base_form,
           reading: row.reading ?? undefined,
           pos: row.pos ?? undefined,
-          matched: matchedSet.has(row.base_form)
+          matched:
+            matchedSet.has(row.base_form) || (row.reading != null && matchedSet.has(row.reading))
         });
       }
 
@@ -190,7 +193,7 @@ export class SqliteSearchService implements SearchService {
       //   1. 整词命中强度降序：
       //        2 = 某 token 的 base_form 恰等于 primaryTerm（干净整词命中）
       //        1 = 原文包含 primaryTerm，但无单 token 等于它（如被 zh 路由拆成 金/輪/際 的行）
-      //        0 = 非整词命中（仅子词/变体命中）
+      //        0 = 非整词命中（仅子词/变体/读音命中）
       //      修复"金輪際"干净整词命中被拆散子词匹配压在下面、又与纯子词结果混排的问题。
       //   2. 同强度内按命中的去重查询词数（匹配率）降序。
       //   3. 再按命中 token 行数降序，最后 songId/time 稳定排序。

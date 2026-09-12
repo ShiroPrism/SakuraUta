@@ -5,7 +5,9 @@ import {
   LinderaAnalyzer,
   WorkerAnalyzer,
   expandJapaneseVerbForms,
+  expandKanaVariants,
   expandKanjiVariants,
+  expandReadingCandidates,
   containsHan,
   isLikelyJapaneseText,
   resolveDictPaths
@@ -134,15 +136,19 @@ async function handleSearch(word: string): Promise<void> {
     candidates.push(trimmed);
   };
 
-  // 第一层：原文（精确优先）
+  // 第一层：原文（精确优先）+ 纯假名的另一脚本形（かわいい ↔ カワイイ）
   addCandidate(word);
+  for (const variant of expandKanaVariants(word)) {
+    addCandidate(variant);
+  }
   if (isLikelyJapaneseText(word)) {
     for (const variant of expandJapaneseVerbForms(word)) {
       addCandidate(variant);
     }
   }
 
-  // 第二层：双路 token 的 base/surface（ja 路优先于 routed 路）
+  // 第二层：双路 token 的 base/surface/读音（ja 路优先于 routed 路）。
+  // 读音候选（reading + 假名脚本变体）配合 reading 列匹配，跨形命中 可愛い ↔ かわいい ↔ カワイイ。
   for (const tokenSource of [analysis.jaPath, analysis.routed]) {
     for (const token of tokenSource ?? []) {
       addCandidate(token.base);
@@ -152,6 +158,9 @@ async function handleSearch(word: string): Promise<void> {
           addCandidate(variant);
         }
       }
+    }
+    for (const reading of expandReadingCandidates(tokenSource ?? [])) {
+      addCandidate(reading);
     }
   }
 

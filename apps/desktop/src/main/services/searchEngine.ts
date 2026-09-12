@@ -1,4 +1,11 @@
-import { containsHan, containsHangul, expandKanjiVariants, normalizeJapaneseInput } from '@okashi/jp-nlp';
+import {
+  containsHan,
+  containsHangul,
+  expandKanaVariants,
+  expandKanjiVariants,
+  expandReadingCandidates,
+  normalizeJapaneseInput
+} from '@okashi/jp-nlp';
 import type {
   GroupedSearchResult,
   QueryTokenMeta,
@@ -19,6 +26,7 @@ interface SearchTokenLike {
   base: string;
   pos: string;
   reading?: string;
+  lang?: 'ja' | 'ko' | 'zh' | 'en';
 }
 
 interface SearchAnalyzerLike {
@@ -137,6 +145,12 @@ export async function executeSearch(
   if (normalizedInput.hiraganaWord && normalizedInput.hiraganaWord !== normalizedInput.normalizedWord) {
     wholeWordCandidates.add(normalizedInput.hiraganaWord);
   }
+  // 纯假名查询补另一脚本形（かわいい ↔ カワイイ），整词优先路径同样跨形。
+  for (const term of [...wholeWordCandidates]) {
+    for (const variant of expandKanaVariants(term)) {
+      wholeWordCandidates.add(variant);
+    }
+  }
 
   const expandedWholeWordCandidates = [...wholeWordCandidates];
 
@@ -158,17 +172,18 @@ export async function executeSearch(
 
   const expandedCandidates = new Set<string>(expandedWholeWordCandidates);
   for (const tokenSource of [analyzed, analysis.routed]) {
-    for (const token of tokenSource) {
-      if (!isContentTokenPos(token.pos)) {
-        continue;
-      }
-
+    const contentTokens = tokenSource.filter((token) => isContentTokenPos(token.pos));
+    for (const token of contentTokens) {
       const base = token.base?.trim() ?? '';
-      if (!base) {
-        continue;
+      if (base) {
+        expandedCandidates.add(base);
       }
-
-      expandedCandidates.add(base);
+    }
+    // 跨形召回：ja 实词 token 的 reading（+假名脚本变体）入候选，配合 reading 列
+    // 匹配命中 可愛い ↔ かわいい ↔ カワイイ（zh 拼音/ko 谚文不入候选；
+    // 助词读音如 を 会淹没结果，仅与 base 同口径取实词）。
+    for (const reading of expandReadingCandidates(contentTokens)) {
+      expandedCandidates.add(reading);
     }
   }
 

@@ -20,8 +20,11 @@ coverage/
 .vscode/
 resource/
 other/
-# 仅忽略仓库根的数据目录（数据库/词典/媒体）；锚定以免误伤源码目录（如 apps/desktop/src/renderer/data/）
-/data/
+# 仅忽略仓库根的数据目录内容（数据库/词典/媒体）；锚定以免误伤源码目录（如 apps/desktop/src/renderer/data/）
+# 注意用 /* 而非 /data/：目录本身被排除时 git 不下钻，下面的 user-dict 白名单会失效
+/data/*
+# 用户词典种子随仓库分发（IPADIC 未收录词，如 嗤う），用户自增词条可本地维护
+!/data/user-dict/
 .workbuddy/
 .agents/
 .playwright-mcp/

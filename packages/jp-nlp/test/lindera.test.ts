@@ -163,6 +163,43 @@ test(
 );
 
 // ---------------------------------------------------------------------------
+// 未知词保留 unk.def 真实词性（嗤 不再被压成 pos='unknown' 而从显示/搜索消失）
+// ---------------------------------------------------------------------------
+
+test(
+  'Lindera ja: 未知词保留 unk.def 真实词性（嗤）',
+  { skip: !hasIpadic && 'missing lindera-ipadic' },
+  async () => {
+    const analyzer = new LinderaAnalyzer({ dictDir });
+    const tokens = await analyzer.analyze('あなたを嗤う闇ごと');
+
+    // surface 拼接 === 原文：嗤 不丢字
+    assert.equal(tokens.map((t) => t.surface).join(''), 'あなたを嗤う闇ごと');
+
+    const shi = tokens.find((t) => t.surface === '嗤');
+    assert.ok(shi, '嗤 token 应存在（IPADIC 未收录，走 unk.def 兜底）');
+    assert.equal(shi.pos, '名詞-一般'); // 真实词性，不再是 unknown
+    assert.equal(shi.base, '嗤');
+    assert.equal(shi.reading, undefined); // 未知词无读音
+    assert.equal(shi.lang, 'ja');
+  }
+);
+
+test(
+  'Lindera ja: 片假名未知词保留词性与 surface 作 base（カワイイ）',
+  { skip: !hasIpadic && 'missing lindera-ipadic' },
+  async () => {
+    const analyzer = new LinderaAnalyzer({ dictDir });
+    const tokens = await analyzer.analyze('カワイイ');
+    assert.equal(tokens.length, 1);
+    const token = tokens[0];
+    assert.notEqual(token.pos, 'unknown');
+    assert.equal(token.pos, '名詞-固有名詞-組織'); // unk.def 片假名兜底词性
+    assert.equal(token.base, 'カワイイ'); // base=surface，可被 base_form 精确召回
+  }
+);
+
+// ---------------------------------------------------------------------------
 // 中文 / 韩语 / 混合路由
 // ---------------------------------------------------------------------------
 
@@ -232,6 +269,23 @@ test('用户词典: CSV 挂载后自定义词整词切分', { skip: !hasIpadic &
   assert.equal(custom.reading, 'てすとご'); // テストゴ → 平假名
   assert.ok(custom.pos.startsWith('名詞'));
 });
+
+test(
+  '用户词典: 仓库种子 data/user-dict/ja.csv（嗤う）随仓库分发且生效',
+  { skip: !hasIpadic && 'missing lindera-ipadic' },
+  async () => {
+    const seedPath = path.join(__dirname, '..', '..', '..', 'data', 'user-dict', 'ja.csv');
+    assert.ok(existsSync(seedPath), 'data/user-dict/ja.csv 种子应随仓库分发（.gitignore 已开白名单）');
+
+    const analyzer = new LinderaAnalyzer({ dictDir, userDictDir: path.dirname(seedPath) });
+    const tokens = await analyzer.analyze('あなたを嗤う闇ごと');
+    const verb = tokens.find((t) => t.surface === '嗤う');
+    assert.ok(verb, `嗤う 应整词切分，got: ${tokens.map((t) => t.surface).join('/')}`);
+    assert.ok(verb.pos.startsWith('動詞'));
+    assert.equal(verb.reading, 'わらう'); // ワラウ → 平假名，romaji 生命线
+    assert.equal(verb.base, '嗤う');
+  }
+);
 
 // ---------------------------------------------------------------------------
 // Worker 链路（dist/worker.js 存在时走 worker，否则进程内降级）

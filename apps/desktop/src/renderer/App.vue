@@ -114,6 +114,7 @@
             @update:scope="onUpdateWordStatsScope"
             @update:pos-filter="onUpdateWordStatsPosFilter"
             @load-more="loadMoreWordStats"
+            @retry="reloadWordStats"
             @select-word="onSelectStatWord"
             @open-detail="openWordStatsDetail"
             @close-detail="closeWordStatsDetail"

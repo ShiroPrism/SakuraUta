@@ -3,7 +3,7 @@
     class="cursor-pointer border-b border-[var(--ok-divider)] transition hover:bg-[var(--ok-chip-hover)]"
     @click="$emit('detail', stat, $event)"
   >
-    <td class="py-2.5 pr-4 text-[var(--ok-text-muted)]">{{ rank }}</td>
+    <td class="py-2.5 pr-4 pl-4 tabular-nums text-[var(--ok-text-muted)]">{{ rank }}</td>
     <td class="py-2.5 pr-4 font-medium text-[var(--ok-text-primary)]">{{ stat.word }}</td>
     <td class="py-2.5 pr-4 text-[var(--ok-text-secondary)]">{{ stat.reading }}</td>
     <td class="py-2.5 pr-4 text-xs text-[var(--ok-token-romaji)]">{{ stat.romaji }}</td>
@@ -14,7 +14,7 @@
         {{ stat.pos }}
       </span>
     </td>
-    <td class="py-2.5 pr-4 text-[var(--ok-text-primary)]">{{ stat.count }}</td>
+    <td class="py-2.5 pr-4 tabular-nums text-[var(--ok-text-primary)]">{{ stat.count }}</td>
     <td class="py-2.5 pr-4">
       <div class="flex items-center gap-2">
         <div class="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--ok-control-bg)]">
@@ -23,7 +23,7 @@
             :style="{ width: `${Math.min(100, stat.percentage * 100)}%` }"
           ></div>
         </div>
-        <span class="text-xs text-[var(--ok-text-muted)]">{{ (stat.percentage * 100).toFixed(1) }}%</span>
+        <span class="text-xs tabular-nums text-[var(--ok-text-muted)]">{{ (stat.percentage * 100).toFixed(1) }}%</span>
       </div>
     </td>
     <td class="py-2.5 text-center">

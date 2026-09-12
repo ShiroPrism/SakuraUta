@@ -90,8 +90,14 @@ function readRevisionFromPayload(payload: unknown): number {
  */
 export async function syncCorpusRevision(): Promise<boolean> {
   try {
-    if (window.okashi?.getLibraryRevision) {
-      return applyCorpusRevision(Number(await window.okashi.getLibraryRevision()));
+    if (window.okashi) {
+      // 桌面端只走 IPC：桥在但方法缺失意味着主进程/preload 是旧构建，
+      // 此时静默跳过，不退化成 HTTP（那只会换来一个 404 控制台噪声）。
+      const bridge: { getLibraryRevision?: () => Promise<number> } = window.okashi;
+      if (!bridge.getLibraryRevision) {
+        return false;
+      }
+      return applyCorpusRevision(Number(await bridge.getLibraryRevision()));
     }
 
     const response = await fetch('http://localhost:3001/api/library-revision');

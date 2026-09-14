@@ -59,6 +59,9 @@ importers:
       '@lucide/vue':
         specifier: ^1.32.0
         version: 1.32.0(vue@3.5.29(typescript@5.9.3))
+      '@okashi/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@okashi/dictionary':
         specifier: workspace:*
         version: link:../../packages/dictionary

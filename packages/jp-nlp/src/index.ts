@@ -448,6 +448,40 @@ export {
 export { resolveDictDir, resolveDictPaths } from './dict-paths.js';
 export type { DictPaths } from './dict-paths.js';
 
+// Tokenizer dictionary catalog（ADR-0020）：受管分词词典清单 + 选择解析
+export {
+  DEFAULT_JA_DICT_KIND,
+  JA_TOKENIZER_DICTIONARIES,
+  LINDERA_RELEASES_BASE,
+  TOKENIZER_DICTIONARIES,
+  compareSemver,
+  dictionaryAssetName,
+  dictionaryDirName,
+  dictionaryDownloadUrl,
+  findTokenizerDictionary,
+  isConfigurableTokenizerDictionary,
+  isDictionaryAvailable,
+  isKnownTokenizerDictionary,
+  resolveJaDictKind
+} from './dict-catalog.js';
+export type { TokenizerDictionarySettings, TokenizerDictionarySpec } from './dict-catalog.js';
+
+// Tokenizer dictionary installer（ADR-0020）：下载/校验/解压/原子落盘，单份实现
+export { installDictionary, inspectDictionary } from './dict-install.js';
+export type {
+  DictionaryInstallState,
+  InstallDictionaryOptions,
+  InstallDictionaryResult,
+  InstallProgress
+} from './dict-install.js';
+
+// Dictionary field mapping（schema-driven，ADR-0008/0020）
+export { DETAIL_OFFSET, loadFieldMapping, resolveFieldMapping } from './dict-schema.js';
+export type { DictFieldMapping } from './dict-schema.js';
+
+// 引擎绑定版本：下载版本由它推导（ADR-0020）
+export { getEngineBindingVersion } from './engine-version.js';
+
 // Romaji / Furigana helpers (extracted from main-dev.ts)
 export {
   toHiragana,

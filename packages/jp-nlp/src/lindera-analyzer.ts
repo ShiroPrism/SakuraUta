@@ -6,11 +6,13 @@
  * - 英语：Lindera 不支持，走内置 tokenizeEnglish
  * - 用户词典：data/user-dict/<lang>.csv → buildUserDictionary 挂载
  *
- * Token.details 字段位置来自各词典 metadata.json schema（v5.0.1 实测核验），
- * 词典版本 pin 在 scripts/fetch-lindera-dicts.mjs，字段常量随之固定：
- *   ipadic   : [0-3]词性四级 [4]活用型 [5]活用形 [6]base_form [7]reading(片假名) [8]pronunciation
- *   ko-dic   : [0]tag [1]meaning [2]presence [3]reading [4]type [5]first_pos [6]last_pos [7]expression（无 lemma）
- *   cc-cedict: [0-3]词性四级 [4]pinyin [5]traditional [6]simplified [7]definition
+ * Token.details 字段位置：
+ *   - ja：**按词典自身 schema 定位**（`dict-schema.ts`，ADR-0008 §26 的硬要求）。
+ *     可换 IPADIC / IPADIC-NEologd / UniDic / SudachiDict，各词典字段布局不同，
+ *     实测硬编码 IPADIC 字段位会在 UniDic 上把 base 与 reading 整体互换（ADR-0020）。
+ *   - ko / zh：仍固定字段位（本任务不开放这两条链路的词典切换），约定如下：
+ *     ko-dic   : [0]tag [1]meaning [2]presence [3]reading [4]type [5]first_pos [6]last_pos [7]expression（无 lemma）
+ *     cc-cedict: [0-3]词性四级 [4]pinyin [5]traditional [6]simplified [7]definition
  *
  * 未知词（isUnknown）：details 携带 unk.def 兜底词性（嗤→名詞-一般、
  * カワイイ→名詞-固有名詞-組織），映射层保留真实词性；base=surface、无 reading。
@@ -33,6 +35,8 @@ import { tokenizeEnglish } from './en-tokenizer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
 import { katakanaToHiragana } from './reading-variants.js';
 import { resolveDictDir } from './dict-paths.js';
+import { loadFieldMapping, type DictFieldMapping } from './dict-schema.js';
+import { DEFAULT_JA_DICT_KIND } from './dict-catalog.js';
 
 export type LinderaMode = 'normal' | 'decompose';
 
@@ -49,6 +53,11 @@ export interface SearchAnalysis {
 export interface LinderaAnalyzerOptions {
   /** 词典根目录（含 lindera-ipadic/ 等）。默认 resolveDictDir()。 */
   dictDir?: string;
+  /**
+   * 日语分词词典选择（ADR-0020）：目录名为 `lindera-<jaDictKind>`。
+   * 默认 `DEFAULT_JA_DICT_KIND`（ipadic）。字段位由该词典的 schema 自动定位。
+   */
+  jaDictKind?: string;
   /** 分词模式。Phase 0 定案 normal（回归词全过，避免复合词过度拆分）。 */
   mode?: LinderaMode;
   /** 启用用户词典的目录（内含 ja.csv / ko.csv / zh.csv，可选）。 */
@@ -57,9 +66,10 @@ export interface LinderaAnalyzerOptions {
   quiet?: boolean;
 }
 
-const IPADIC_FIELD = { posStart: 0, posEnd: 3, baseForm: 6, reading: 7 };
 const KO_DIC_FIELD = { tag: 0, reading: 3 };
-const CC_CEDICT_FIELD = { posStart: 0, posEnd: 3, pinyin: 4, simplified: 6 };
+const CC_CEDICT_FIELD = { pinyin: 4, simplified: 6 };
+/** cc-cedict 的词性四级字段位（ko/zh 仍固定，不随词典切换）。 */
+const CC_CEDICT_POS_INDEXES = [0, 1, 2, 3] as const;
 
 const LANG_DICT_DIR_NAME: Record<Exclude<LanguageCode, 'en'>, string> = {
   ja: 'lindera-ipadic',
@@ -74,12 +84,16 @@ function cleanField(value: string | null | undefined): string | undefined {
   return value;
 }
 
-function joinPos(details: string[], start: number, end: number): string {
-  const parts = details.slice(start, end + 1).filter((p) => p && p !== '*');
+function joinPos(details: string[], indexes: readonly number[]): string {
+  const parts = indexes.map((index) => details[index]).filter((part) => part && part !== '*');
   return parts.length > 0 ? parts.join('-') : 'unknown';
 }
 
-function mapJapaneseToken(token: LinderaToken): Token {
+/**
+ * 日语 token 映射。字段位由词典自身 schema 决定（`dict-schema.ts`），
+ * 因此同一份映射代码可服务 IPADIC / NEologd / UniDic / SudachiDict。
+ */
+function mapJapaneseToken(token: LinderaToken, mapping: DictFieldMapping): Token {
   const details = token.details;
   const surface = token.surface;
   // 未知词（isUnknown，unk.def 兜底）的 details 携带真实词性（如 嗤→名詞-一般），
@@ -88,12 +102,13 @@ function mapJapaneseToken(token: LinderaToken): Token {
   if (details.length === 0) {
     return { surface, base: surface, pos: 'unknown', lang: 'ja' };
   }
-  const readingKatakana = cleanField(details[IPADIC_FIELD.reading]);
+  const readingRaw = mapping.readingIndex === undefined ? undefined : cleanField(details[mapping.readingIndex]);
+  const baseRaw = mapping.baseIndex === undefined ? undefined : cleanField(details[mapping.baseIndex]);
   return {
     surface,
-    base: cleanField(details[IPADIC_FIELD.baseForm]) ?? surface,
-    pos: joinPos(details, IPADIC_FIELD.posStart, IPADIC_FIELD.posEnd),
-    reading: readingKatakana ? katakanaToHiragana(readingKatakana) : undefined,
+    base: baseRaw ?? surface,
+    pos: joinPos(details, mapping.posIndexes),
+    reading: readingRaw ? katakanaToHiragana(readingRaw) : undefined,
     lang: 'ja'
   };
 }
@@ -127,7 +142,7 @@ function mapChineseToken(token: LinderaToken): Token {
   return {
     surface,
     base: cleanField(details[CC_CEDICT_FIELD.simplified]) ?? surface,
-    pos: joinPos(details, CC_CEDICT_FIELD.posStart, CC_CEDICT_FIELD.posEnd),
+    pos: joinPos(details, CC_CEDICT_POS_INDEXES),
     reading: cleanField(details[CC_CEDICT_FIELD.pinyin]),
     lang: 'zh'
   };
@@ -135,6 +150,8 @@ function mapChineseToken(token: LinderaToken): Token {
 
 interface LoadedLang {
   tokenizer: Tokenizer;
+  /** ja 的字段定位由词典 schema 决定；ko/zh 不使用（走各自的固定字段位）。 */
+  mapping?: DictFieldMapping;
 }
 
 /**
@@ -146,6 +163,8 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
   private readonly mode: LinderaMode;
   private readonly userDictDir?: string;
   private readonly quiet: boolean;
+  /** 日语分词词典选择（ADR-0020）：目录名为 `lindera-<kind>`。 */
+  private readonly jaDictKind: string;
   private readonly loaded = new Map<LanguageCode, LoadedLang | null>();
   private warnedMissing = new Set<string>();
 
@@ -154,6 +173,12 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     this.mode = options?.mode ?? 'normal';
     this.userDictDir = options?.userDictDir;
     this.quiet = options?.quiet ?? true;
+    this.jaDictKind = options?.jaDictKind ?? DEFAULT_JA_DICT_KIND;
+  }
+
+  /** 当前使用的日语分词词典 id（供状态展示与调试）。 */
+  get jaDictionary(): string {
+    return this.jaDictKind;
   }
 
   /** 预加载日语词典（默认主语种）。ko/zh 保持懒加载。 */
@@ -180,7 +205,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
       return this.loaded.get(lang) ?? null;
     }
 
-    const dictPath = path.join(this.dictDir, LANG_DICT_DIR_NAME[lang]);
+    const dictPath = this.resolveLangDictPath(lang);
     let result: LoadedLang | null;
     try {
       if (!existsSync(dictPath)) {
@@ -189,13 +214,22 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
         return null;
       }
 
+      // ja 的字段位必须先解析出来：schema 不可用时不降级到硬编码，
+      // 因为错位的 base/reading 会污染全库，比降级到兜底 token 更糟（ADR-0020）。
+      const mapping = lang === 'ja' ? loadFieldMapping(dictPath) : undefined;
+
       const dictionary: Dictionary = loadDictionary(dictPath);
       const userDictionary = this.tryLoadUserDictionary(lang, dictionary);
       const tokenizer = userDictionary
         ? new Tokenizer(dictionary, this.mode, userDictionary)
         : new Tokenizer(dictionary, this.mode);
-      result = { tokenizer };
-      this.log(`${lang} tokenizer ready${userDictionary ? ' (with user dictionary)' : ''}`);
+      result = { tokenizer, mapping };
+      this.log(
+        `${lang} tokenizer ready${userDictionary ? ' (with user dictionary)' : ''}` +
+          (mapping
+            ? ` [dict=${mapping.dictionaryName} base=${mapping.baseFieldName ?? 'none'}@${mapping.baseIndex ?? '-'} reading@${mapping.readingIndex ?? '-'}]`
+            : '')
+      );
     } catch (error) {
       this.warnOnce(lang, `${lang} 词典加载失败：${error instanceof Error ? error.message : String(error)}`);
       result = null;
@@ -203,6 +237,15 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
 
     this.loaded.set(lang, result);
     return result;
+  }
+
+  /**
+   * 解析某语种的词典目录。ja 允许被「日语分词词典选择」覆盖（ADR-0020）：
+   * 由 `jaDictKind` 决定目录名 `lindera-<kind>`；ko/zh 仍走固定映射。
+   */
+  private resolveLangDictPath(lang: Exclude<LanguageCode, 'en'>): string {
+    const dirName = lang === 'ja' ? `lindera-${this.jaDictKind}` : LANG_DICT_DIR_NAME[lang];
+    return path.join(this.dictDir, dirName);
   }
 
   /**
@@ -266,10 +309,24 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
       return tokenizeFallback(cleaned);
     }
 
+    // ja 的映射器需要词典 schema 定位结果；若它缺失说明加载期出了岔子，
+    // 此时宁可回退兜底 token 也不要按未知字段位硬猜（错位数据会污染全库）。
+    if (lang === 'ja' && !loaded.mapping) {
+      this.warnOnce('ja-mapping', 'ja 词典缺少字段定位（schema 未就绪），回退兜底 token。');
+      return tokenizeFallback(cleaned);
+    }
+
     try {
       const rawTokens = loaded.tokenizer.tokenize(cleaned);
-      const mapper = lang === 'ja' ? mapJapaneseToken : lang === 'ko' ? mapKoreanToken : mapChineseToken;
-      const tokens = rawTokens.map((token) => mapper(token)).filter((token) => token.surface.trim().length > 0);
+      const tokens = rawTokens
+        .map((token) =>
+          lang === 'ja'
+            ? mapJapaneseToken(token, loaded.mapping as DictFieldMapping)
+            : lang === 'ko'
+              ? mapKoreanToken(token)
+              : mapChineseToken(token)
+        )
+        .filter((token) => token.surface.trim().length > 0);
       return tokens.length > 0 ? tokens : tokenizeFallback(cleaned);
     } catch (error) {
       this.warnOnce(

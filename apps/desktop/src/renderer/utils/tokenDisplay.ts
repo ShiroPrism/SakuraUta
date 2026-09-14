@@ -10,18 +10,10 @@
  */
 
 import type { TokenDetail } from '@shared/types/tokenization.js';
+import { classifyPos, posHead, type PosClass } from '@okashi/core';
 
 /** 符号类词性：不是歌词文字，播放面板与调试页的"隐藏符号"开关都排除它们。 */
 export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown)$/;
-
-/** 词性首段。IPADIC 形如 `名詞-普通名詞-一般`，取首段作为词性类别。 */
-export function posHead(pos?: string): string {
-  if (!pos) {
-    return '';
-  }
-  const [head] = pos.split('-');
-  return head?.trim() ?? '';
-}
 
 /** 词形本身是否承载内容（非空白、非纯标点/符号）。 */
 export function hasDisplayableSurface(surface: string): boolean {
@@ -47,20 +39,10 @@ export function isDisplayableToken(token: TokenDetail): boolean {
 /**
  * 词块的粗粒度类别，用于只靠现有 `--ok-*` token 表达层级
  * （实词 = 实底 + 主文本色，语法词 = 透明底 + 次级色，其他 = 虚线边框 + muted）。
+ *
+ * `classifyPos` / `posHead` / `PosClass` 的实现与常量已上提到 `@okashi/core`
+ * （词性口径的单一来源，ADR-0020）：此处**再导出**而非重写，使后端词频统计的
+ * 实词口径与前端层级分类不可能各写一份。本文件只保留**展示特有**的判定
+ * （`SYMBOL_POS_PATTERN` 等），它与入库口径刻意不同源（ADR-0017）。
  */
-export type PosClass = 'content' | 'particle' | 'other';
-
-const CONTENT_POS_HEADS: ReadonlySet<string> = new Set(['名詞', '動詞', '形容詞', '形容動詞', '副詞']);
-
-const PARTICLE_POS_HEADS: ReadonlySet<string> = new Set(['助詞', '助動詞']);
-
-export function classifyPos(pos?: string): PosClass {
-  const head = posHead(pos);
-  if (CONTENT_POS_HEADS.has(head)) {
-    return 'content';
-  }
-  if (PARTICLE_POS_HEADS.has(head)) {
-    return 'particle';
-  }
-  return 'other';
-}
+export { classifyPos, posHead, type PosClass };

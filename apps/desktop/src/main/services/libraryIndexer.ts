@@ -5,7 +5,12 @@ import { access } from 'node:fs/promises';
 
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
-import { findWorkspaceRoot, getWorkspacePaths } from './workspaceConfig.js';
+import {
+  commitTokenizerDictionaryEffective,
+  findWorkspaceRoot,
+  getWorkspacePaths,
+  resolveDesiredJaDictKind
+} from './workspaceConfig.js';
 import { initializeServices } from './searchRuntime.js';
 
 export interface IndexSummaryState {
@@ -110,6 +115,7 @@ async function runIncrementalIndexWithPaths(
     removedSongs: number;
     failedSongs: number;
   } | null = null;
+  const jaDictKind = await resolveDesiredJaDictKind();
 
   await new Promise<void>((resolve, reject) => {
     const isWindows = process.platform === 'win32';
@@ -128,6 +134,8 @@ async function runIncrementalIndexWithPaths(
         ...process.env,
         OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
         OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+        // 增量索引同样要分词，词典选择必须与重建保持一致（ADR-0020）。
+        OKASHI_TOKENIZER_DICT_JA: jaDictKind,
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
       stdio: 'pipe'
@@ -304,6 +312,8 @@ async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[]): P
   const args = isWindows
     ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start enrich-tokens']
     : ['--filter', '@okashi/cli', 'start', 'enrich-tokens'];
+  // 富化会把缓存/兜底 token 换成真 token，词典不同则结果不同，必须与重建一致（ADR-0020）。
+  const jaDictKind = await resolveDesiredJaDictKind();
 
   const child = spawn(command, args, {
     cwd: workspaceRoot,
@@ -311,7 +321,9 @@ async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[]): P
     env: {
       ...process.env,
       OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
-      OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter)
+      OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+      // 富化会把缓存/兜底 token 换成真 token，词典不同则结果不同。
+      OKASHI_TOKENIZER_DICT_JA: jaDictKind
     },
     stdio: 'pipe'
   });
@@ -397,6 +409,10 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): P
   rebuildProgress.startedAt = Date.now();
   rebuildProgress.finishedAt = 0;
 
+  // 解析要在 Promise 执行器之外做（执行器不是 async 函数）。
+  // 传**期望值**：重建的目的就是把用户选中的词典建成生效值。
+  const jaDictKind = await resolveDesiredJaDictKind();
+
   await new Promise<void>((resolve, reject) => {
     const REBUILD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
     const isWindows = process.platform === 'win32';
@@ -412,6 +428,9 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): P
         ...process.env,
         OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
         OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+        // CLI 不读 data/settings.json：不显式传下去，子进程会按默认 IPADIC 重建，
+        // 而主进程按新词典查询——静默错配（ADR-0020）。
+        OKASHI_TOKENIZER_DICT_JA: jaDictKind,
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
       },
       stdio: 'pipe'
@@ -494,6 +513,10 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
   void (async () => {
     try {
       await runRebuildWithPaths(audioDirs, lyricsDirs);
+      // 重建成功 → 把"期望值"固化为"生效值"，此后查询侧与索引侧都是新词典。
+      // 必须在 initializeServices 之前：它按生效值构造分析器（ADR-0020）。
+      // 重建失败则走 catch，生效值保持旧值，查询侧继续与旧索引同源。
+      await commitTokenizerDictionaryEffective();
       await initializeServices();
       // Clear cached paths and DB connections — rebuild may have changed song_state rows.
       clearPathCaches();

@@ -2,7 +2,14 @@ import { isLyricToken } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
-import { LinderaAnalyzer, tokenizeFallback, detectLanguage, detectSongPrimaryLanguage } from '@okashi/jp-nlp';
+import {
+  DEFAULT_JA_DICT_KIND,
+  LinderaAnalyzer,
+  tokenizeFallback,
+  detectLanguage,
+  detectSongPrimaryLanguage,
+  resolveDictPaths
+} from '@okashi/jp-nlp';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
 import {
   DriveCircuit,
@@ -20,15 +27,28 @@ import {
 export type { SongFile } from './scanner.js';
 
 /**
- * 行文本 → 缓存 key：引擎版本前缀 + 路由结果 + trim + NFC（ADR-0007 两阶段入库的持久缓存地址）。
+ * 行文本 → 缓存 key：引擎版本前缀 + 词典标识 + 路由结果 + trim + NFC
+ * （ADR-0007 两阶段入库的持久缓存地址）。
  * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效；
  * 0.9.2 起 key 含路由结果（ADR-0010：同一行文本在不同歌曲主语种下路由可能不同）；
- * v7：未知词保留 unk.def 真实词性（嗤→名詞-一般）+ 用户词典，token 映射口径变化。
+ * v7：未知词保留 unk.def 真实词性（嗤→名詞-一般）+ 用户词典，token 映射口径变化；
+ * v8：字段映射改为按词典 schema 定位，并纳入日语分词词典标识（ADR-0020）。
  */
-const LINE_TOKEN_KEY_PREFIX = 'lindera-v7:';
+const LINE_TOKEN_KEY_PREFIX = 'lindera-v8:';
 
-function lineTokenKey(text: string, route: LanguageCode | null): string {
-  return LINE_TOKEN_KEY_PREFIX + (route ?? 'x') + ':' + text.trim().normalize('NFC');
+/**
+ * 行分词缓存键。三段必须齐备：
+ *   - 版本前缀：引擎或映射口径变化时自增，使旧缓存自动失效（v7 → v8 是
+ *     schema-driven 字段映射，ADR-0008/0020）；
+ *   - 路由：同一行文本在不同歌曲主语种下路由可能不同（ADR-0010）；
+ *   - **日语分词词典标识**：换词典会改变切分与 base/reading，而 `rebuild` 并**不清理**
+ *     `line_token_cache`（只清 lyric_tokens/song_lyrics/song_state）。键里不带词典标识
+ *     的话，换词典后 index 阶段会命中旧词典写入的真 token 并当作自己的结果入库。
+ */
+function lineTokenKey(text: string, route: LanguageCode | null, jaDictKind: string): string {
+  return (
+    LINE_TOKEN_KEY_PREFIX + jaDictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC')
+  );
 }
 
 export interface IndexRecord {
@@ -116,6 +136,11 @@ export interface SqliteIndexerOptions {
   /** Multi-folder lyrics directories (preferred over lyricsDir). */
   lyricsDirs?: string[];
   analyzer?: JpNlpAnalyzer;
+  /**
+   * 日语分词词典选择（ADR-0020）。仅在未显式传 `analyzer` 时生效，
+   * 用于构造内置分析器；未传则用 `@okashi/jp-nlp` 的默认值（ipadic）。
+   */
+  jaDictKind?: string;
   /** 文件系统 stat 池上限（扫描阶段，ADR-0016）。默认 1（串行，对齐 SPlayer；U 盘保持默认，健康盘可调高）。 */
   scanConcurrency?: number;
   /** LRC 读取与解析池上限（昂贵处理阶段，ADR-0016）。默认 1（串行）。 */
@@ -136,6 +161,8 @@ export class SqliteIndexer implements Indexer {
   private readonly audioDirs: string[];
   private readonly lyricsDirs: string[];
   private readonly analyzer: JpNlpAnalyzer;
+  /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
+  private readonly jaDictKind: string;
   private readonly scanConcurrency: number;
   private readonly processConcurrency: number;
   private readonly commitEverySongs: number;
@@ -163,7 +190,23 @@ export class SqliteIndexer implements Indexer {
       this.lyricsDirs = [...this.audioDirs];
     }
 
-    this.analyzer = options.analyzer ?? new LinderaAnalyzer();
+    // 内置分析器必须显式带上词典目录、用户词典目录与日语词典选择：
+    //   - dictDir/userDictDir：裸 `new LinderaAnalyzer()` 会连 data/user-dict/ja.csv
+    //     一起丢掉，导致重建与富化（enrich 走 CLI 显式传入）口径不一致；
+    //   - jaDictKind：换词典后重建必须用选中的那套，否则子进程悄悄按 ipadic 建库，
+    //     而主进程按新词典查询（ADR-0020 记的就是这个错配）。
+    const analyzerOptions = options.analyzer
+      ? null
+      : (() => {
+          const dictPaths = resolveDictPaths();
+          return {
+            dictDir: dictPaths.dictDir,
+            userDictDir: dictPaths.userDictDir,
+            jaDictKind: options.jaDictKind
+          };
+        })();
+    this.analyzer = options.analyzer ?? new LinderaAnalyzer(analyzerOptions ?? undefined);
+    this.jaDictKind = options.jaDictKind ?? DEFAULT_JA_DICT_KIND;
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 1);
     this.processConcurrency = Math.max(1, options.processConcurrency ?? 1);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
@@ -539,7 +582,9 @@ export class SqliteIndexer implements Indexer {
       ...new Set(
         okParsed
           .flatMap((parsed) =>
-            parsed.lines.map((line) => lineTokenKey(line.rawText, routeFor(parsed.song.songId, line.rawText)))
+            parsed.lines.map((line) =>
+              lineTokenKey(line.rawText, routeFor(parsed.song.songId, line.rawText), this.jaDictKind)
+            )
           )
           .filter((key) => key.length > 0)
       )
@@ -556,7 +601,7 @@ export class SqliteIndexer implements Indexer {
       }
       const context = contextBySong.get(parsed.song.songId) ?? {};
       const tokensPerLine = parsed.lines.map((line) => {
-        const key = lineTokenKey(line.rawText, detectLanguage(line.rawText, context));
+        const key = lineTokenKey(line.rawText, detectLanguage(line.rawText, context), this.jaDictKind);
         if (!key) {
           return [] as Token[];
         }
@@ -898,7 +943,7 @@ export class SqliteIndexer implements Indexer {
       const keyToContext = new Map<string, LanguageContext>();
       for (const row of rows) {
         const context = contextBySong.get(row.song_id) ?? {};
-        const key = lineTokenKey(row.original_text, detectLanguage(row.original_text, context));
+        const key = lineTokenKey(row.original_text, detectLanguage(row.original_text, context), this.jaDictKind);
         if (!key) {
           continue;
         }

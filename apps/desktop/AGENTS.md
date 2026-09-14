@@ -67,6 +67,9 @@ pnpm --filter @okashi/desktop build
 - 改分词调试页（`views/TokenizerView.vue`、`composables/useTokenizer.ts`、`/api/tokenize`）：验证多行含空行时行号与输入对齐、纯符号行显示「该行无 token」、语言徽标随行走（含 kana→ja、纯汉字无上下文→zh、纯拉丁→en）、「隐藏符号/未知词」默认关闭时可见 `記号` token、点击词块弹词典；并确认**零副作用**——`song_lyrics`/`lyric_tokens` 行数不变、`/api/library-revision` 不前进（ADR-0019）。
 - 改 token 展示口径（`renderer/utils/tokenDisplay.ts`）：播放面板与分词调试页共用该判定，两处一起回归；调试页可见 token 应是播放面板的**超集**（差集 = 被过滤的符号与 `unknown`）。
 - 改词典弹窗取数（`composables/useWordDetailPopup.ts`）：回归「播放面板点词块会暂停播放」与「切歌关闭弹窗」。
+- 改分词词典配置（`components/TokenizerDictionaryPanel.vue`、`composables/useTokenizerDictionaries.ts`、`services/dictionaryAssets.ts`、`/api/tokenizer-dictionaries*`）：验证下载进度百分比上行、pin 命中时幂等跳过、未下载/绑定版本不足的词典不可选用且给出原因、`sudachidict` 在绑定 5.x 下显示禁用而非消失；并确认选中后 `/api/tokenizer-dictionaries` 的 `desired` 变而 `effective` 不变、`rebuildRequired` 为 true，**且查询侧仍走旧词典**（重建后才切换，ADR-0020）。
+- 改「分词词典」相关 UI 时注意：本视图唯一的品牌 CTA 仍是音乐库的「保存并重建」，新 section 内所有动作一律次级/ghost（`DESIGN.md`：每视图最多一个 CTA）。
+- 改词典试跑（`POST /api/tokenize` 的 `previewDictionary`）：验证预览标注出现、非法/不可配置的取值被忽略并回落生效词典，且**零副作用**——`song_lyrics`/`lyric_tokens`/`line_token_cache` 行数与 `/api/library-revision` 均不变（ADR-0020）。
 
 ## 文档索引
 

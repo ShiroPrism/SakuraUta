@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { isLyricToken } from '@okashi/core';
+import { CONTENT_POS_HEADS, isLyricToken } from '@okashi/core';
 
 export interface SearchHit {
   songId: string;
@@ -245,14 +245,37 @@ export class SqliteSearchService implements SearchService {
     }
   }
 
-  /** posFilter → lyric_tokens.pos 前缀条件（design.md §1 映射表）。 */
-  private static readonly WORD_STATS_POS_CONDITIONS: Record<Exclude<WordStatsPosFilter, 'all'>, string> = {
-    content: "(lt.pos LIKE '名詞%' OR lt.pos LIKE '動詞%' OR lt.pos LIKE '形容詞%' OR lt.pos LIKE '副詞%')",
-    noun: "lt.pos LIKE '名詞%'",
-    verb: "lt.pos LIKE '動詞%'",
-    adjective: "lt.pos LIKE '形容詞%'",
-    adverb: "lt.pos LIKE '副詞%'"
-  };
+  /**
+   * posFilter → lyric_tokens.pos 前缀条件（design.md §1 映射表）。
+   *
+   * 前缀集合来自 `@okashi/core` 的单一口径，**不在此写字面量**：换分词词典时
+   * 词性体系会变（UniDic/SudachiDict 用 `形状詞` 而非 IPADIC 的 `名詞-形容動詞語幹`），
+   * 口径若在前后端各写一份，就会出现「统计漏词但界面还能显示」这类静默不一致。
+   */
+  private static readonly WORD_STATS_POS_CONDITIONS: Record<Exclude<WordStatsPosFilter, 'all'>, string> =
+    (() => {
+      const like = (heads: readonly string[]): string =>
+        `(${heads.map((head) => `lt.pos LIKE '${head}%'`).join(' OR ')})`;
+      const headsFor = (filter: string): readonly string[] => {
+        switch (filter) {
+          case 'noun':
+            return ['名詞'];
+          case 'verb':
+            return ['動詞'];
+          case 'adjective':
+            return ['形容詞'];
+          case 'adverb':
+            return ['副詞'];
+          default:
+            return CONTENT_POS_HEADS;
+        }
+      };
+      const filters = ['content', 'noun', 'verb', 'adjective', 'adverb'] as const;
+      return Object.fromEntries(filters.map((filter) => [filter, like(headsFor(filter))])) as Record<
+        Exclude<WordStatsPosFilter, 'all'>,
+        string
+      >;
+    })();
 
   /**
    * 歌词词频统计（ADR-0013）：按词典形聚合 lyric_tokens 的出现次数。

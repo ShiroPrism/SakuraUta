@@ -97,16 +97,31 @@
       </footer>
     </section>
 
-    <!-- ═══════════════════ 词典 ═══════════════════ -->
+    <!-- ═══════════════════ 释义词典 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">词典</h3>
+        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">释义词典</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
           导入 Yomitan .zip 词典后，点击歌词或统计里的单词即可查看释义。
+          它决定「切出来的词是什么意思」；决定「怎么切」的是下面的分词词典。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
         <DictionaryManager />
+      </div>
+    </section>
+
+    <!-- ═══════════════════ 分词词典 ═══════════════════ -->
+    <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+      <header class="px-5 pt-4">
+        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">分词词典</h3>
+        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+          日语歌词用哪套词典切词。换词典会改变切分结果与每个词的词典形、读音，
+          因此切换后需要重建一次索引；在此之前查询仍按当前词典工作。
+        </p>
+      </header>
+      <div class="px-5 pt-4 pb-5">
+        <TokenizerDictionaryPanel />
       </div>
     </section>
 
@@ -365,6 +380,7 @@
 import { computed } from 'vue';
 import { FileText, FolderOpen, Plus, X } from 'lucide-vue-next';
 import DictionaryManager from './DictionaryManager.vue';
+import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 
 export type BackgroundMode = 'album-cover' | 'flat';

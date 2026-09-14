@@ -1,0 +1,172 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+import type {
+  TokenizerDictionariesResponse,
+  TokenizerDictionarySelectResponse
+} from '@shared/types/tokenizerDictionary.js';
+import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
+
+const LIST_PATH = '/api/tokenizer-dictionaries';
+const DOWNLOAD_PATH = '/api/tokenizer-dictionaries/download';
+const SELECT_PATH = '/api/tokenizer-dictionaries/select';
+
+const MAX_BODY_BYTES = 8 * 1024;
+
+interface TokenizerDictionaryContext {
+  getStatus: (options?: { rebuilding?: boolean }) => Promise<TokenizerDictionariesResponse>;
+  startDownload: (id: string) => { started: boolean; reason?: string };
+  select: (id: string) => Promise<
+    { ok: true; rebuildRequired: boolean } | { ok: false; reason: string }
+  >;
+  isDownloading: () => boolean;
+  isRebuilding: () => boolean;
+}
+
+function readId(body: Record<string, unknown>): string | null {
+  return typeof body.id === 'string' && body.id.trim().length > 0 ? body.id.trim() : null;
+}
+
+/**
+ * GET /api/tokenizer-dictionaries —— 设置页「分词词典」的状态快照。
+ */
+export async function handleTokenizerDictionariesListRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  context: TokenizerDictionaryContext
+): Promise<boolean> {
+  if (req.url !== LIST_PATH || req.method !== 'GET') {
+    return false;
+  }
+  try {
+    const payload = await context.getStatus({ rebuilding: context.isRebuilding() });
+    res.writeHead(200);
+    res.end(JSON.stringify(payload));
+  } catch (error) {
+    console.error('Tokenizer dictionary status error:', error);
+    res.writeHead(500);
+    res.end(
+      JSON.stringify({
+        error: error instanceof Error ? error.message : 'Failed to read dictionary status'
+      })
+    );
+  }
+  return true;
+}
+
+/**
+ * POST /api/tokenizer-dictionaries/download —— 启动下载，**立即返回**。
+ *
+ * 下载是分钟级长任务（NEologd 约 290MB），所以这里只负责起任务；进度由
+ * 上面的状态端点轮询——与曲库重建同一种模式，不引入第二套进度机制。
+ */
+export async function handleTokenizerDictionaryDownloadRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  context: TokenizerDictionaryContext
+): Promise<boolean> {
+  if (req.url !== DOWNLOAD_PATH || req.method !== 'POST') {
+    return false;
+  }
+  try {
+    const body = await parseJsonBody(req, MAX_BODY_BYTES);
+    const id = readId(body);
+    if (id === null) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'id must be a non-empty string' }));
+      return true;
+    }
+
+    // 重建进行中不接受换词典：中途换口径会让这轮重建产出半新半旧的数据。
+    if (context.isRebuilding()) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: '正在重建索引，请等重建结束后再下载词典。' }));
+      return true;
+    }
+
+    const result = context.startDownload(id);
+    if (!result.started) {
+      // 已有任务在跑 → 409 冲突；其它原因（未知 id / 绑定版本不足）→ 400。
+      const status = context.isDownloading() ? 409 : 400;
+      res.writeHead(status);
+      res.end(JSON.stringify({ error: result.reason ?? '无法开始下载' }));
+      return true;
+    }
+
+    res.writeHead(202);
+    res.end(JSON.stringify({ started: true, id }));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('Tokenizer dictionary download error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Failed to start dictionary download' }));
+  }
+  return true;
+}
+
+/**
+ * POST /api/tokenizer-dictionaries/select —— 选用某套词典。
+ *
+ * 只写入"期望值"；真正生效要等一次全库重建（响应里的 rebuildRequired 告知 UI）。
+ */
+export async function handleTokenizerDictionarySelectRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  context: TokenizerDictionaryContext
+): Promise<boolean> {
+  if (req.url !== SELECT_PATH || req.method !== 'POST') {
+    return false;
+  }
+  try {
+    const body = await parseJsonBody(req, MAX_BODY_BYTES);
+    const id = readId(body);
+    if (id === null) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'id must be a non-empty string' }));
+      return true;
+    }
+
+    if (context.isRebuilding()) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: '正在重建索引，请等重建结束后再切换词典。' }));
+      return true;
+    }
+
+    const result = await context.select(id);
+    if (!result.ok) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: result.reason }));
+      return true;
+    }
+
+    const payload: TokenizerDictionarySelectResponse = {
+      selected: id,
+      rebuildRequired: result.rebuildRequired
+    };
+    res.writeHead(200);
+    res.end(JSON.stringify(payload));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('Tokenizer dictionary select error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Failed to select dictionary' }));
+  }
+  return true;
+}

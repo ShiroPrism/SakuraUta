@@ -31,8 +31,14 @@ import {
   handleSongStatsRequest
 } from '../handlers/mediaHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
+import {
+  handleTokenizerDictionariesListRequest,
+  handleTokenizerDictionaryDownloadRequest,
+  handleTokenizerDictionarySelectRequest
+} from '../handlers/tokenizerDictionaryHandlers.js';
 import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
+import * as dictionaryAssets from '../services/dictionaryAssets.js';
 import * as dictionaryService from '../services/dictionaryService.js';
 import * as workspaceConfig from '../services/workspaceConfig.js';
 import * as searchRuntime from '../services/searchRuntime.js';
@@ -64,6 +70,26 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleTokenizeRequest(req, res, searchRuntime.handleTokenize)) {
+      return;
+    }
+
+    const tokenizerDictionaryCtx = {
+      getStatus: (options?: { rebuilding?: boolean }) => dictionaryAssets.getDictionaryStatus(options),
+      startDownload: (id: string) => dictionaryAssets.startDictionaryDownload(id),
+      select: (id: string) => dictionaryAssets.selectDictionary(id),
+      isDownloading: () => dictionaryAssets.isDownloading(),
+      isRebuilding: () => libraryIndexer.getStatusSnapshot().rebuildInProgress
+    };
+
+    if (await handleTokenizerDictionariesListRequest(req, res, tokenizerDictionaryCtx)) {
+      return;
+    }
+
+    if (await handleTokenizerDictionaryDownloadRequest(req, res, tokenizerDictionaryCtx)) {
+      return;
+    }
+
+    if (await handleTokenizerDictionarySelectRequest(req, res, tokenizerDictionaryCtx)) {
       return;
     }
 

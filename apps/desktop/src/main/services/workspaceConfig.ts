@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
 
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
@@ -30,6 +31,12 @@ export interface SettingsJson {
   audioDirs?: string[];
   lyricsDirs?: string[];
   dictionaryDbPath?: string;
+  /**
+   * 日语分词词典选择（ADR-0020）。它是**曲库级配置**而非界面偏好：
+   * 换它等于换分词口径，既有索引与派生统计随之失效。落在这里是因为
+   * 主进程与 CLI 重建子进程都必须读到（localStorage 对子进程不可达）。
+   */
+  tokenizerDictionary?: TokenizerDictionarySettings;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -42,12 +49,83 @@ export async function loadSettingsJson(root: string): Promise<SettingsJson | nul
   }
 }
 
-export async function saveSettingsJson(root: string, audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+/**
+ * 读-合并-写地更新 `data/settings.json`。
+ *
+ * 必须用 patch 语义而不是整体覆盖：`audioDirs`/`lyricsDirs`/`dictionaryDbPath`/
+ * `tokenizerDictionary` 由不同的入口分别保存，整体覆盖会互相抹掉对方的字段。
+ */
+export async function patchSettingsJson(root: string, patch: Partial<SettingsJson>): Promise<void> {
   const settingsPath = path.resolve(root, 'data/settings.json');
   const dir = path.dirname(settingsPath);
   const existing = (await loadSettingsJson(root)) ?? {};
   await mkdir(dir, { recursive: true });
-  await writeFile(settingsPath, JSON.stringify({ ...existing, audioDirs, lyricsDirs }, null, 2), 'utf8');
+  await writeFile(settingsPath, JSON.stringify({ ...existing, ...patch }, null, 2), 'utf8');
+}
+
+export async function saveSettingsJson(root: string, audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+  await patchSettingsJson(root, { audioDirs, lyricsDirs });
+}
+
+/** 读取日语分词词典选择（缺省或损坏时返回空对象，由 jp-nlp 的优先级规则兜底）。 */
+export async function readTokenizerDictionarySettings(): Promise<TokenizerDictionarySettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  return settings?.tokenizerDictionary ?? {};
+}
+
+/**
+ * 写入用户选择的日语分词词典（读-合并-写，不触碰曲库路径等其它字段）。
+ *
+ * **只改期望值 `ja`，不动生效值 `effectiveJa`**：生效值要等重建成功才回填，
+ * 在那之前查询侧仍按旧词典工作，保证查询与索引同源（见 `TokenizerDictionarySettings`）。
+ * 若此前没有生效值（首次配置），把它钉在当时的实际值上，避免"选了但没重建"时
+ * 查询侧提前切过去。
+ */
+export async function writeTokenizerDictionarySetting(id: string): Promise<void> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  const previous = settings?.tokenizerDictionary ?? {};
+  await patchSettingsJson(root, {
+    tokenizerDictionary: {
+      ...previous,
+      ja: id,
+      effectiveJa: previous.effectiveJa ?? previous.ja ?? DEFAULT_JA_DICT_KIND
+    }
+  });
+}
+
+/** 重建成功后回填生效值：此后查询侧与索引侧都使用新词典。 */
+export async function commitTokenizerDictionaryEffective(): Promise<void> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  const previous = settings?.tokenizerDictionary ?? {};
+  if (!previous.ja || previous.effectiveJa === previous.ja) {
+    return;
+  }
+  await patchSettingsJson(root, { tokenizerDictionary: { ...previous, effectiveJa: previous.ja } });
+}
+
+/**
+ * 查询侧要用的词典 id（与当前索引同源）。
+ */
+export async function resolveEffectiveJaDictKind(): Promise<string> {
+  return resolveJaDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'effective'
+  });
+}
+
+/**
+ * 重建要用的词典 id（用户选择的目标）。
+ */
+export async function resolveDesiredJaDictKind(): Promise<string> {
+  return resolveJaDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'desired'
+  });
 }
 
 export async function getWorkspacePaths(): Promise<{

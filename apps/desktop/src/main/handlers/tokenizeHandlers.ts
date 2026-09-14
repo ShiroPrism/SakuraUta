@@ -16,7 +16,7 @@ const MAX_BODY_BYTES = MAX_TEXT_CHARS * 3;
 export async function handleTokenizeRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  tokenize: (text: string) => Promise<TokenizeApiResponse>
+  tokenize: (text: string, previewDictionary?: string | null) => Promise<TokenizeApiResponse>
 ): Promise<boolean> {
   if (req.url !== '/api/tokenize' || req.method !== 'POST') {
     return false;
@@ -25,6 +25,12 @@ export async function handleTokenizeRequest(
   try {
     const body = await parseJsonBody(req, MAX_BODY_BYTES);
     const text = typeof body.text === 'string' ? body.text : null;
+    // 词典试跑（ADR-0020）：可选参数，非字符串/空串都按"不试跑"处理，
+    // 由主进程再校验一次 id 是否在可配置清单内。
+    const previewDictionary =
+      typeof body.previewDictionary === 'string' && body.previewDictionary.trim().length > 0
+        ? body.previewDictionary.trim()
+        : null;
 
     if (text === null) {
       res.writeHead(400);
@@ -38,7 +44,7 @@ export async function handleTokenizeRequest(
       return true;
     }
 
-    const payload = await tokenize(text);
+    const payload = await tokenize(text, previewDictionary);
     res.writeHead(200);
     res.end(JSON.stringify(payload));
   } catch (error) {

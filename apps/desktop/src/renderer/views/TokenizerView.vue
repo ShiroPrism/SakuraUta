@@ -21,9 +21,28 @@
         ></textarea>
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <p class="text-xs tabular-nums text-[var(--ok-text-muted)]">
-            {{ inputLineCount }} 行 · {{ charCount }} 字符
-          </p>
+          <div class="flex items-center gap-2">
+            <p class="text-xs tabular-nums text-[var(--ok-text-muted)]">
+              {{ inputLineCount }} 行 · {{ charCount }} 字符
+            </p>
+            <!--
+              词典试跑（ADR-0020）：换词典要付一次全库重建，先在这里看候选词典的切分效果。
+              零副作用——不改词典选择、不写库、不推进曲库版本。
+            -->
+            <label v-if="previewOptions.length > 1" class="flex items-center gap-1.5">
+              <span class="text-xs text-[var(--ok-text-muted)]">词典</span>
+              <select
+                :value="previewDictionary"
+                class="h-7 cursor-pointer rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-1.5 text-xs text-[var(--ok-text-primary)] outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="试跑词典"
+                @change="emit('update:previewDictionary', ($event.target as HTMLSelectElement).value)"
+              >
+                <option v-for="option in previewOptions" :key="option.id" :value="option.id">
+                  {{ option.label }}{{ option.id === effectiveDictionary ? '（当前）' : '' }}
+                </option>
+              </select>
+            </label>
+          </div>
 
           <div class="flex items-center gap-2">
             <Button variant="ghost" size="sm" @click="emit('fill-sample')">
@@ -93,6 +112,22 @@
           <span>引擎 mode = {{ result.engine.mode }}</span>
           <span>{{ result.elapsedMs }} ms</span>
           <span v-if="hideSymbols">已隐藏 {{ hiddenCount }} 个符号/未知词</span>
+        </div>
+
+        <!--
+          试跑提示：必须显眼且措辞明确。否则用户会以为词典已经切过去了，
+          而真实索引仍是旧词典建的——这正是 ADR-0019 担心的"口径混淆"。
+        -->
+        <div
+          v-if="isPreviewing"
+          class="flex items-start gap-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-2)] px-5 py-2"
+          role="status"
+        >
+          <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
+          <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+            预览：<span class="font-medium text-[var(--ok-text-primary)]">{{ previewLabel }}</span>，索引未重建。
+            这里只是试跑效果，搜索与词频统计仍按当前词典的口径。
+          </p>
         </div>
 
         <!-- 错误态 -->
@@ -177,6 +212,16 @@ interface Props {
   displayLines: DisplayLine[];
   tableRows: TokenTableRow[];
   dictionaryMayBeMissing: boolean;
+  /** 试跑词典 id（`''` = 用当前生效词典）。 */
+  previewDictionary: string;
+  /** 可试跑的词典（已安装且可用）。 */
+  previewOptions: Array<{ id: string; label: string }>;
+  /** 当前生效词典 id。 */
+  effectiveDictionary: string;
+  /** 是否处于试跑态。 */
+  isPreviewing: boolean;
+  /** 试跑词典的展示名。 */
+  previewLabel: string;
   selectedToken: TokenDetail | null;
   wordDetail: WordDetailResponse | null;
   isLoadingWordDetail: boolean;
@@ -189,6 +234,7 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   'update:inputText': [value: string];
   'update:hideSymbols': [value: boolean];
+  'update:previewDictionary': [value: string];
   submit: [];
   clear: [];
   'fill-sample': [];

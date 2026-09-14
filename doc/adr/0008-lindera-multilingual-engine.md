@@ -58,3 +58,13 @@ okashi 计划把分词从"仅日语"扩展为中日韩英四语词性分词。�
 4. `line_token_cache` key 加 `lindera-v5:` 前缀实现引擎切换自动失效；`lyric_tokens` 加 `lang` 列（含 ALTER 迁移）。
 5. 词典 sha256 pin 落地：ipadic f499…45c8 / ko-dic 6988…4df7 / cc-cedict 5d69…acd8（`scripts/fetch-lindera-dicts.mjs`）。
 6. 回退闸门未启用：日语回归全绿，`@nikkei/napi-sudachi` 保持备选不引入。
+
+## 修正（0.20.0，2026-09-14）——字段映射补做 schema-driven
+
+上文第 2 条要求「Token 映射经词典 schema（`metadata().schema`）定位字段，禁止硬编码」，但 0.8.0 的实现**并未落实**：`lindera-analyzer.ts` 用的是硬编码常量 `IPADIC_FIELD = { posStart: 0, posEnd: 3, baseForm: 6, reading: 7 }`。在只有 ipadic 参与时它恰好正确，所以一直没暴露。
+
+0.20.0 开放日语分词词典选择（ADR-0020）后该缺口立刻致命：UniDic 的 `reading` 在 details[6]、词典形是 `orthographic_base_form` 在 details[10]，沿用旧常量会把 **base 与 reading 整体互换**（实测 `悲しみ` → base=`カナシミ`、read=`悲しみ`），并静默污染全库。
+
+现已在 `packages/jp-nlp/src/dict-schema.ts` 落实：字段位由 `<dictPath>/metadata.json` 的 `dictionary_schema.fields` 定位，`details[i] === fields[i + 4]`（依据 `Schema.get_custom_fields()` 定义为 "Fields beyond index 3"）。**不从绑定取 schema**——实测 `lindera-nodejs@5.0.1` 的 `Metadata` 不含 schema。
+
+对 `ipadic` 的定位结果与旧常量逐字段一致，因此本次修正对该词典**零行为变化**，并被回归测试锁定。ko/zh 两条链路仍用固定字段位（本次不开放它们的词典切换）。详见 ADR-0020。

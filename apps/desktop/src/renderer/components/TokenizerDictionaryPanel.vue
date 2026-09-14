@@ -1,0 +1,196 @@
+<template>
+  <div>
+    <div class="mb-1.5 flex items-center justify-between gap-3">
+      <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">可配置的分词词典</h4>
+      <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">
+        引擎 lindera-nodejs {{ bindingVersion || '…' }}
+      </span>
+    </div>
+
+    <!-- 已选择但索引仍是旧词典：这期间查询侧仍按旧词典工作，必须让用户看到 -->
+    <div
+      v-if="rebuildRequired"
+      class="mb-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
+      role="status"
+    >
+      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
+      <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+        已选择「{{ labelOf(desired) }}」，但当前索引仍由「{{ labelOf(effective) }}」建立。
+        到「音乐库」执行一次重建后，切换才会生效。
+      </p>
+    </div>
+
+    <p v-if="error" class="mb-2 text-xs text-[var(--ok-danger)]" role="alert">{{ error }}</p>
+    <p v-else-if="notice" class="mb-2 text-xs text-[var(--ok-text-secondary)]" role="status">{{ notice }}</p>
+
+    <p v-if="isLoading" class="py-1 text-xs text-[var(--ok-text-muted)]">加载中…</p>
+
+    <ul v-else class="divide-y divide-[var(--ok-divider)]">
+      <li v-for="item in items" :key="item.id" class="flex items-start gap-3 py-2.5">
+        <BookMarked
+          class="mt-0.5 size-4 shrink-0"
+          :class="item.available ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
+          aria-hidden="true"
+        />
+
+        <div class="min-w-0 flex-1">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span
+              class="text-[13px]"
+              :class="item.available ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-disabled)]'"
+            >
+              {{ item.label }}
+            </span>
+            <span
+              v-if="badgeOf(item)"
+              class="rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
+              :class="
+                item.effective
+                  ? 'bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
+                  : 'bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)]'
+              "
+            >
+              {{ badgeOf(item) }}
+            </span>
+          </div>
+
+          <p class="mt-0.5 text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ item.description }}</p>
+
+          <!-- 下载中：百分比 + 细进度条（进度条不是动作，用现有 token，不引入新色） -->
+          <div v-if="item.downloading" class="mt-1.5">
+            <div class="h-1 w-full max-w-[280px] overflow-hidden rounded-full bg-[var(--ok-surface-3)]">
+              <div
+                class="h-full rounded-full bg-[var(--ok-brand)] transition-[width] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
+                :style="{ width: `${progressWidth(item)}%` }"
+              />
+            </div>
+            <p class="mt-1 text-xs text-[var(--ok-text-muted)] tabular-nums">{{ progressText(item) }}</p>
+          </div>
+
+          <p v-else-if="item.error" class="mt-1 text-xs text-[var(--ok-danger)]">{{ item.error }}</p>
+
+          <p v-else-if="!item.available" class="mt-1 text-xs text-[var(--ok-text-disabled)]">
+            需要 lindera-nodejs ≥ {{ item.minBindingVersion }}，当前绑定为 {{ bindingVersion }}
+          </p>
+
+          <p v-else-if="!item.sha256Pinned" class="mt-1 text-xs text-[var(--ok-text-muted)]">
+            官方未提供校验值，首次下载后会输出 sha256 供回填
+          </p>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1.5">
+          <button
+            v-if="!item.available || item.downloading"
+            class="inline-flex h-8 cursor-not-allowed items-center rounded-md border border-[var(--ok-border-emphasis)] px-2.5 text-xs font-medium text-[var(--ok-text-disabled)]"
+            disabled
+            :aria-label="`${item.label} 当前不可操作`"
+          >
+            {{ item.downloading ? '下载中' : '不可用' }}
+          </button>
+
+          <template v-else>
+            <button
+              v-if="!item.installed"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+              :aria-label="`下载 ${item.label}`"
+              @click="download(item.id)"
+            >
+              <Download class="size-3.5" aria-hidden="true" />
+              {{ sizeLabel(item) }}
+            </button>
+
+            <button
+              v-if="item.installed && !item.selected"
+              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+              :aria-label="`选用 ${item.label}`"
+              @click="select(item.id)"
+            >
+              <Check class="size-3.5" aria-hidden="true" />
+              选用
+            </button>
+
+            <button
+              v-if="item.installed"
+              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+              :aria-label="`重新下载 ${item.label}`"
+              @click="download(item.id)"
+            >
+              <RefreshCw class="size-3.5" aria-hidden="true" />
+              重下
+            </button>
+          </template>
+        </div>
+      </li>
+    </ul>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { onMounted } from 'vue';
+import { BookMarked, Check, Download, RefreshCw, TriangleAlert } from 'lucide-vue-next';
+
+import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
+import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
+
+const {
+  items,
+  bindingVersion,
+  desired,
+  effective,
+  rebuildRequired,
+  isLoading,
+  error,
+  notice,
+  load,
+  download,
+  select
+} = useTokenizerDictionaries();
+
+onMounted(() => {
+  void load();
+});
+
+const labelOf = (id: string): string => items.value.find((item) => item.id === id)?.label ?? id;
+
+/** 状态徽标：使用中优先于"已选择待重建"，未安装/不可用不显示徽标。 */
+const badgeOf = (item: TokenizerDictionaryItem): string => {
+  if (item.effective) {
+    return '使用中';
+  }
+  if (item.selected) {
+    return '已选择 · 待重建';
+  }
+  if (item.installed) {
+    return '已下载';
+  }
+  return '';
+};
+
+const formatSize = (bytes: number): string => {
+  if (!bytes || bytes <= 0) {
+    return '';
+  }
+  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}GB` : `${(bytes / 1e6).toFixed(1)}MB`;
+};
+
+const sizeLabel = (item: TokenizerDictionaryItem): string => {
+  const size = formatSize(item.approxSizeBytes);
+  return size ? `下载 ${size}` : '下载';
+};
+
+/** 总字节未知时用不确定态（来回 30%），不假装知道百分比。 */
+const progressWidth = (item: TokenizerDictionaryItem): number => {
+  if (item.totalBytes > 0 && item.progressPercent !== null && item.progressPercent >= 0) {
+    return item.progressPercent;
+  }
+  return 30;
+};
+
+const progressText = (item: TokenizerDictionaryItem): string => {
+  if (item.totalBytes > 0) {
+    const percent = item.progressPercent !== null && item.progressPercent >= 0 ? `${item.progressPercent}%` : '…';
+    return `${percent} · ${formatSize(item.receivedBytes)} / ${formatSize(item.totalBytes)}`;
+  }
+  return item.receivedBytes > 0 ? `已下载 ${formatSize(item.receivedBytes)}` : '正在连接…';
+};
+</script>

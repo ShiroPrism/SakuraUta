@@ -1,6 +1,7 @@
 import { computed, ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
+import type { TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
 
@@ -73,6 +74,16 @@ export function useTokenizer() {
   const hideSymbols = ref(false);
   const copyState = ref<'idle' | 'done' | 'failed'>('idle');
 
+  /**
+   * 词典试跑（ADR-0020）：`''` = 用当前生效词典（与索引同源）；非空 = 用该词典试跑。
+   * 试跑零副作用，仅影响本页展示，不改词典选择、不写库。
+   */
+  const previewDictionary = ref('');
+  /** 当前生效的词典 id（用于文案与"是否在试跑"判断）。 */
+  const effectiveDictionary = ref('');
+  /** 可试跑的词典：已安装且绑定版本支持的那些。 */
+  const previewOptions = ref<Array<{ id: string; label: string }>>([]);
+
   const popup = useWordDetailPopup();
 
   // 竞态：只认最后一次请求的结果（快速连点「分析」时旧响应不得上屏）。
@@ -136,6 +147,43 @@ export function useTokenizer() {
     return unknown / payload.tokenCount >= UNKNOWN_DOMINANCE;
   });
 
+  /** 是否处于试跑态（选了非当前生效词典）。 */
+  const isPreviewing = computed(
+    () => previewDictionary.value.length > 0 && previewDictionary.value !== effectiveDictionary.value
+  );
+
+  /** 试跑词典的展示名，用于在结果区显式标注「索引未重建」。 */
+  const previewLabel = computed(
+    () => previewOptions.value.find((option) => option.id === previewDictionary.value)?.label ?? previewDictionary.value
+  );
+
+  /**
+   * 载入可试跑的词典：只列**已安装且绑定版本支持**的项。
+   * 未下载的词典试跑必然失败，列出来只会让人点了报错。
+   */
+  const loadPreviewOptions = async (): Promise<void> => {
+    try {
+      const response = await fetch('http://localhost:3001/api/tokenizer-dictionaries');
+      if (!response.ok) {
+        return;
+      }
+      const payload = (await response.json()) as TokenizerDictionariesResponse;
+      effectiveDictionary.value = payload.effective;
+      previewOptions.value = payload.items
+        .filter((item) => item.installed && item.available)
+        .map((item) => ({ id: item.id, label: item.label }));
+      // 选项变了以后，已选中的试跑词典可能已不可用（如被移除），此时退回生效词典。
+      if (
+        previewDictionary.value &&
+        !previewOptions.value.some((option) => option.id === previewDictionary.value)
+      ) {
+        previewDictionary.value = '';
+      }
+    } catch {
+      // 取不到就只提供"当前词典"一项，不阻塞调试主流程。
+    }
+  };
+
   const analyze = async (): Promise<void> => {
     const text = inputText.value;
     if (text.trim().length === 0) {
@@ -150,7 +198,11 @@ export function useTokenizer() {
       const response = await fetch('http://localhost:3001/api/tokenize', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text })
+        // 试跑词典（ADR-0020）：只在用户显式选了候选词典时带上；
+        // 服务端会再校验一次 id，且试跑全程零副作用。
+        body: JSON.stringify(
+          previewDictionary.value ? { text, previewDictionary: previewDictionary.value } : { text }
+        )
       });
 
       if (!response.ok) {
@@ -217,6 +269,11 @@ export function useTokenizer() {
     error,
     hideSymbols,
     copyState,
+    previewDictionary,
+    previewOptions,
+    effectiveDictionary,
+    isPreviewing,
+    previewLabel,
 
     charCount,
     inputLineCount,
@@ -230,6 +287,7 @@ export function useTokenizer() {
     clearInput,
     fillSample,
     copyResultJson,
+    loadPreviewOptions,
 
     ...popup
   };

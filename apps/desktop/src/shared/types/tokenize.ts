@@ -20,6 +20,14 @@ export type TokenLang = 'ja' | 'ko' | 'zh' | 'en';
 export interface TokenizeApiRequest {
   /** 待分析文本；服务端按 `\n` / `\r\n` 切行、逐行独立分词。 */
   text: string;
+  /**
+   * 用某套**已下载但未生效**的分词词典试跑本次分析（ADR-0020 的"词典试跑"）。
+   *
+   * 用途：换词典要付一次全库重建，先在这里看候选词典的切分效果再决定是否切换。
+   * **零副作用**：不写库、不改词典选择、不推进曲库版本，也不写任何缓存。
+   * 省略时用当前生效的词典（与索引同源）。
+   */
+  previewDictionary?: string;
 }
 
 export interface TokenizeLineResult {
@@ -43,8 +51,13 @@ export interface TokenizeApiResponse {
   lineCount: number;
   /** 全部行的 token 总数。 */
   tokenCount: number;
-  /** 当前引擎口径（只读展示，页面不提供切换）。 */
-  engine: { mode: 'normal' };
+  /**
+   * 当前引擎口径（只读展示，页面不提供 mode 切换）。
+   *
+   * `previewDictionary` 为本次实际用于试跑的词典 id；未试跑时为 null。
+   * 它是**预览**而非已生效的选择——界面必须据此标注"索引未重建"。
+   */
+  engine: { mode: 'normal'; previewDictionary: string | null };
   /** 服务端本次分析耗时（ms），调试信息。 */
   elapsedMs: number;
 }

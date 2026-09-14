@@ -161,6 +161,11 @@
             :display-lines="tokenizerDisplayLines"
             :table-rows="tokenizerTableRows"
             :dictionary-may-be-missing="tokenizerDictionaryMayBeMissing"
+            :preview-dictionary="tokenizerPreviewDictionary"
+            :preview-options="tokenizerPreviewOptions"
+            :effective-dictionary="tokenizerEffectiveDictionary"
+            :is-previewing="tokenizerIsPreviewing"
+            :preview-label="tokenizerPreviewLabel"
             :selected-token="tokenizerSelectedToken"
             :word-detail="tokenizerWordDetail"
             :is-loading-word-detail="tokenizerIsLoadingWordDetail"
@@ -168,6 +173,7 @@
             :word-popup-position="tokenizerWordPopupPosition"
             @update:inputText="tokenizerInputText = $event"
             @update:hideSymbols="tokenizerHideSymbols = $event"
+            @update:previewDictionary="tokenizerPreviewDictionary = $event"
             @submit="tokenizerAnalyze"
             @clear="tokenizerClearInput"
             @fill-sample="tokenizerFillSample"
@@ -520,10 +526,16 @@ const {
   displayLines: tokenizerDisplayLines,
   tableRows: tokenizerTableRows,
   dictionaryMayBeMissing: tokenizerDictionaryMayBeMissing,
+  previewDictionary: tokenizerPreviewDictionary,
+  previewOptions: tokenizerPreviewOptions,
+  effectiveDictionary: tokenizerEffectiveDictionary,
+  isPreviewing: tokenizerIsPreviewing,
+  previewLabel: tokenizerPreviewLabel,
   analyze: tokenizerAnalyze,
   clearInput: tokenizerClearInput,
   fillSample: tokenizerFillSample,
   copyResultJson: tokenizerCopyResultJson,
+  loadPreviewOptions: tokenizerLoadPreviewOptions,
   selectedToken: tokenizerSelectedToken,
   wordDetail: tokenizerWordDetail,
   isLoadingWordDetail: tokenizerIsLoadingWordDetail,
@@ -1021,6 +1033,12 @@ const onGojuuonLinePlay = (payload: GojuuonLinePlayPayload) => {
 watch(currentView, (view) => {
   if (view === 'gojuuon') {
     void loadGojuuonEntries();
+    return;
+  }
+  // 进入分词调试页时刷新可试跑词典：设置页里可能刚下载/切换过，
+  // 每次进入都对一次，避免列表停留在旧状态（与派生页进页面对版本的既有做法一致）。
+  if (view === 'tokenize') {
+    void tokenizerLoadPreviewOptions();
     return;
   }
   stopGojuuonLine();

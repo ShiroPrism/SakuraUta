@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { access, mkdir } from 'node:fs/promises';
+import { access, mkdir, readFile } from 'node:fs/promises';
 import { SqliteIndexer } from '@okashi/indexer';
 import {
   LinderaAnalyzer,
@@ -10,7 +10,9 @@ import {
   expandReadingCandidates,
   containsHan,
   isLikelyJapaneseText,
-  resolveDictPaths
+  resolveDictPaths,
+  resolveJaDictKind,
+  type TokenizerDictionarySettings
 } from '@okashi/jp-nlp';
 import { SqliteSearchService } from '@okashi/search';
 import { DictionaryStore, importYomitanZip } from '@okashi/dictionary';
@@ -33,6 +35,48 @@ async function findWorkspaceRoot(startDir: string): Promise<string> {
       current = parent;
     }
   }
+}
+
+/**
+ * 读取 `data/settings.json` 里的日语分词词典选择。
+ *
+ * CLI 历史上完全不读 settings.json（只认环境变量），但分词词典选择是**曲库级配置**：
+ * 用户从设置页切了词典、再手动跑 `dev:cli -- rebuild`，若不读配置就会拿默认 ipadic
+ * 重建，写出与选择不符的索引。故此处补上最小读取（缺文件/坏 JSON 一律按空处理）。
+ */
+async function readTokenizerDictionarySettings(): Promise<TokenizerDictionarySettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  try {
+    const raw = await readFile(path.resolve(root, 'data/settings.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { tokenizerDictionary?: TokenizerDictionarySettings };
+    return parsed.tokenizerDictionary ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * 构建类命令（rebuild / index / enrich-tokens）要用的词典：**期望值**。
+ * 这些命令的目的就是把用户选中的词典建成生效值。
+ */
+async function resolveJaDictKindForBuild(): Promise<string> {
+  return resolveJaDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'desired'
+  });
+}
+
+/**
+ * 查询类命令（search）要用的词典：**生效值**（当前索引实际用的那套）。
+ * 与索引同源，避免"查询侧新词典 / 索引侧旧词典"的静默错配（ADR-0020）。
+ */
+async function resolveJaDictKindForQuery(): Promise<string> {
+  return resolveJaDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'effective'
+  });
 }
 
 async function getWorkspacePaths(): Promise<{
@@ -107,6 +151,11 @@ function printUsage(): void {
   console.log('  OKASHI_LYRICS_DIR=<absolute path>');
   console.log('  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)');
   console.log('  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)');
+  console.log(
+    '  OKASHI_TOKENIZER_DICT_JA=<id> (日语分词词典：ipadic | ipadic-neologd | unidic | sudachidict)'
+  );
+  console.log('     未设置时读 data/settings.json 的 tokenizerDictionary；查询类命令用 effectiveJa，');
+  console.log('     构建类命令（rebuild/index/enrich-tokens）用 ja。桌面端重建时会自动注入。');
   console.log('  OKASHI_SCAN_CONCURRENCY=<n> (stat 并发，默认 1 串行；U 盘保持默认，健康盘可调高)');
   console.log('  OKASHI_PROCESS_CONCURRENCY=<n> (LRC 读取/解析并发，默认 1 串行；健康盘可调高)');
   console.log('  OKASHI_COMMIT_EVERY_SONGS=<n>');
@@ -117,6 +166,8 @@ async function handleSearch(word: string): Promise<void> {
   const analyzer = new LinderaAnalyzer({
     dictDir: resolveDictPaths().dictDir,
     userDictDir: resolveDictPaths().userDictDir,
+    // 查询侧用生效值，与现有索引同源（ADR-0020）。
+    jaDictKind: await resolveJaDictKindForQuery(),
     quiet: false
   });
   const { dbPath } = await getWorkspacePaths();
@@ -232,6 +283,8 @@ async function handleRebuild(): Promise<void> {
     dbPath,
     audioDirs,
     lyricsDirs,
+    // 重建要按用户选中的词典建库（期望值），并由子进程环境变量与主进程对齐（ADR-0020）。
+    jaDictKind: await resolveJaDictKindForBuild(),
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100'),
     onRebuildProgress: (progress) => {
@@ -252,6 +305,9 @@ async function handleIndex(): Promise<void> {
     dbPath,
     audioDirs,
     lyricsDirs,
+    // 本阶段不跑引擎，但会按含词典标识的键读写 line_token_cache；键必须与
+    // 第二阶段的 enrich-tokens 对齐，否则缓存永远不命中（ADR-0020）。
+    jaDictKind: await resolveJaDictKindForBuild(),
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
@@ -265,19 +321,22 @@ async function handleIndex(): Promise<void> {
 
 async function handleEnrichTokens(): Promise<void> {
   const paths = resolveDictPaths();
-  const analyzer = new WorkerAnalyzer({ dictDir: paths.dictDir, userDictDir: paths.userDictDir });
+  const jaDictKind = await resolveJaDictKindForBuild();
+  const analyzer = new WorkerAnalyzer({ dictDir: paths.dictDir, userDictDir: paths.userDictDir, jaDictKind });
   const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   console.log('加载分词引擎 (lindera native, worker)...');
   await analyzer.warmup();
-  console.log('分词引擎就绪');
+  console.log(`分词引擎就绪（日语词典：${jaDictKind}）`);
 
   const indexer = new SqliteIndexer({
     dbPath,
     audioDirs,
     lyricsDirs,
     analyzer,
+    // analyzer 用的是这个词典，缓存键必须一致，否则每轮都重新分词。
+    jaDictKind,
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });

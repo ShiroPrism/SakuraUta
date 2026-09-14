@@ -1,0 +1,29 @@
+{
+  "id": "lindera-dict-config",
+  "name": "lindera-dict-config",
+  "title": "设置页 Lindera 分词词典配置（日语四选 + 下载 + 引擎字段映射兼容）",
+  "description": "设置页新增「分词词典」：日语可选 IPADIC / IPADIC-NEologd / UniDic / SudachiDict，用户可下载并切换；切换为曲库级变更需重建。含 schema-driven 字段映射（还 ADR-0008 债务）与词性体系兼容（形状詞）。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": "packages/core,packages/jp-nlp,packages/indexer,packages/search,packages/cli,apps/desktop,scripts",
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-09-14",
+  "completedAt": "2026-09-14",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "target_version": "0.20.0",
+    "blocking_finding": "sudachidict 无 5.x 官方预构建资产且 npm 无 lindera-nodejs 6.x，当前绑定下不可用；处置为声明+运行时禁用"
+  }
+}

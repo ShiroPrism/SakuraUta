@@ -1,0 +1,13 @@
+{"file": "AGENTS.md", "reason": "全仓硬约束：packages/* 必须保持 Node 纯净、NLP 能力统一由 @okashi/jp-nlp 暴露、改索引/分词后需 rebuild、回归矩阵与验证要求"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "跨层边界与验证矩阵、操作不变量——本任务跨 packages/core|jp-nlp|indexer|search|cli 与 apps/desktop 五层"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "配置字段需在主进程、CLI 子进程、renderer 三处一致；词典选择是新增 config 字段"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "下载器与字段映射必须单份实现（先搜再写），避免 ADR-0011 记录的第二份镜像拷贝"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "渲染进程边界：不得直连 Node/fs，API 契约变更需同步 main/preload/env.d.ts"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新增设置页 section 与词典列表组件的组件规范"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量门禁（含 typecheck 不检查 .vue、以 build 为准的既有教训）"}
+{"file": "DESIGN.md", "reason": "设置页层级契约：section 卡片、四级文本阶梯、每视图唯一品牌 CTA、禁用态 token"}
+{"file": "doc/adr/0008-lindera-multilingual-engine.md", "reason": "被本任务修正的核心 ADR：明文要求字段映射经 metadata().schema 定位、禁止硬编码；词典为外部资产 + 版本 pin + sha256"}
+{"file": "doc/adr/0017-lyric-text-ingestion-filter.md", "reason": "标点/符号不入库口径（isSymbolPos 前缀集），换词典后必须仍成立"}
+{"file": "doc/adr/0018-library-revision-cache-invalidation.md", "reason": "派生数据以曲库版本为缓存归属；换词典后的失效链路必须挂曲库版本"}
+{"file": "doc/adr/0019-tokenizer-debug-page.md", "reason": "调试页零副作用硬约束 + 直出引擎原始输出承诺 + 拒绝 mode/语种切换的理由（词典预览需在此立场下论证）"}
+{"file": "CONTEXT.md", "reason": "领域术语表，本任务新增分词词典/释义词典/词典目录/日语分词词典选择四个术语"}

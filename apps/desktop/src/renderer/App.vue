@@ -40,193 +40,11 @@
         />
 
         <main class="ok-scroll relative min-h-0 flex-1 overflow-y-auto">
-          <HomeView v-if="currentView === 'home'" :recently-played="recentlyPlayed" @play-song="playSongById" />
-
-          <SearchView
-            v-else-if="currentView === 'search'"
-            :search-query="searchQuery"
-            :is-searching="isSearching"
-            :is-search-locked="isSearchLocked"
-            :search-history="searchHistory"
-            :query-info="queryInfo"
-            :error="error"
-            :has-searched="hasSearched"
-            :results="results"
-            :format-time="formatTime"
-            :play-result="playResult"
-            :open-anki-modal="openAnkiModal"
-            :on-search-input="onSearchInput"
-            :handle-search="handleSearch"
-            :clear-search-history="clearSearchHistory"
-            :run-search-from-history="runSearchFromHistory"
-            :remove-search-history-item="removeSearchHistoryItem"
-            :displayed-song-lines="displayedSongLines"
-            :active-lyric-index="activeLyricIndex"
-            :furigana-enabled="furiganaEnabled"
-            :show-lyric-translation="showLyricTranslation"
-            :show-lyric-romaji="showLyricRomaji"
-            :on-lyric-line-click="seekToLyricTime"
-            :is-manual-lyric-scroll-active="isManualLyricScrollActive"
-            :on-lyrics-manual-scroll="markManualLyricScroll"
-          />
-
-          <LibraryView
-            v-else-if="currentView === 'library'"
-            :songs="songList"
-            :total-file-size="songListTotalFileSize"
-            :is-loading="isSongListLoading"
-            :error="songListError"
-            :playing-song-id="playingSongId"
-            @play="playSongFromList"
-            @refresh="refreshSongs"
-          />
-
-          <PlaylistListView
-            v-else-if="currentView === 'playlists'"
-            :playlists="playlists"
-            @create-playlist="createPlaylist"
-            @select-playlist="navigateTo('playlist-detail', { playlistId: $event })"
-          />
-
-          <PlaylistDetailView
-            v-else-if="currentView === 'playlist-detail'"
-            :playlist="currentPlaylist"
-            @back="navigateBack"
-            @play-song="playSongById"
-          />
-
-          <WordStatsView
-            v-else-if="currentView === 'word-stats'"
-            :stats="wordStats"
-            :scope="wordStatsScope"
-            :pos-filter="wordStatsPosFilter"
-            :total-count="wordStatsTotalCount"
-            :total-words="wordStatsTotalWords"
-            :remaining-count="wordStatsRemainingCount"
-            :is-loading="wordStatsIsLoading"
-            :load-error="wordStatsLoadError"
-            :is-rebuilding="isRebuilding"
-            :detail-token="wordStatsDetailToken"
-            :word-detail="wordStatsWordDetail"
-            :is-loading-word-detail="wordStatsIsLoadingWordDetail"
-            :is-word-detail-visible="wordStatsIsWordDetailVisible"
-            :word-detail-position="wordStatsWordDetailPosition"
-            @update:scope="onUpdateWordStatsScope"
-            @update:pos-filter="onUpdateWordStatsPosFilter"
-            @load-more="loadMoreWordStats"
-            @retry="reloadWordStats"
-            @select-word="onSelectStatWord"
-            @open-detail="openWordStatsDetail"
-            @close-detail="closeWordStatsDetail"
-          />
-
-          <GojuuonView
-            v-else-if="currentView === 'gojuuon'"
-            :kana-grid="gojuuonKanaGrid"
-            :display-mode="gojuuonDisplayMode"
-            :selected-kana="gojuuonSelectedKana"
-            :visible-starts="gojuuonVisibleStarts"
-            :visible-contains="gojuuonVisibleContains"
-            :remaining-starts-count="gojuuonRemainingStartsCount"
-            :remaining-contains-count="gojuuonRemainingContainsCount"
-            :total-count="gojuuonTotalCount"
-            :is-loading="gojuuonIsLoading"
-            :load-error="gojuuonLoadError"
-            :expanded-word="gojuuonExpandedWord"
-            :lyrics-loading="gojuuonLyricsLoading"
-            :lyrics-errors="gojuuonLyricsErrors"
-            :get-word-lyrics="getGojuuonWordLyrics"
-            :get-line-end-time="getGojuuonLineEndTime"
-            :line-play-state="gojuuonLinePlayState"
-            :format-time="formatTime"
-            :play-line="onGojuuonLinePlay"
-            @select-kana="gojuuonSelectKana"
-            @update:display-mode="gojuuonSetDisplayMode"
-            @toggle-word="gojuuonToggleWord"
-            @load-more-starts="loadMoreGojuuonStarts"
-            @load-more-contains="loadMoreGojuuonContains"
-          />
-
-          <TokenizerView
-            v-else-if="currentView === 'tokenize'"
-            :input-text="tokenizerInputText"
-            :result="tokenizerResult"
-            :is-analyzing="tokenizerIsLoading"
-            :error="tokenizerError"
-            :hide-symbols="tokenizerHideSymbols"
-            :copy-state="tokenizerCopyState"
-            :char-count="tokenizerCharCount"
-            :input-line-count="tokenizerInputLineCount"
-            :can-submit="tokenizerCanSubmit"
-            :display-lines="tokenizerDisplayLines"
-            :table-rows="tokenizerTableRows"
-            :dictionary-may-be-missing="tokenizerDictionaryMayBeMissing"
-            :preview-dictionary="tokenizerPreviewDictionary"
-            :preview-options="tokenizerPreviewOptions"
-            :effective-dictionary="tokenizerEffectiveDictionary"
-            :is-previewing="tokenizerIsPreviewing"
-            :preview-label="tokenizerPreviewLabel"
-            :selected-token="tokenizerSelectedToken"
-            :word-detail="tokenizerWordDetail"
-            :is-loading-word-detail="tokenizerIsLoadingWordDetail"
-            :is-word-popup-visible="tokenizerIsWordPopupVisible"
-            :word-popup-position="tokenizerWordPopupPosition"
-            @update:inputText="tokenizerInputText = $event"
-            @update:hideSymbols="tokenizerHideSymbols = $event"
-            @update:previewDictionary="tokenizerPreviewDictionary = $event"
-            @submit="tokenizerAnalyze"
-            @clear="tokenizerClearInput"
-            @fill-sample="tokenizerFillSample"
-            @copy-json="tokenizerCopyResultJson"
-            @select-token="tokenizerOpenWordPopup"
-            @close-popup="tokenizerCloseWordPopup"
-          />
-
-          <ImportView
-            v-else-if="currentView === 'import'"
-            :platforms="importPlatforms"
-            :selected-platform="importSelectedPlatform"
-            :url="importUrl"
-            :is-parsing="importIsParsing"
-            @select-platform="selectImportPlatform"
-            @update-url="importUrl = $event"
-            @parse="handleParseImport"
-          />
-
-          <SettingsView
-            v-else-if="currentView === 'settings'"
-            :audio-dirs="settingsAudioDirs"
-            :lyrics-dirs="settingsLyricsDirs"
-            :is-rebuilding="isRebuilding"
-            :search-history-limit="searchHistoryLimit"
-            :record-no-result-search-history="recordNoResultSearchHistory"
-            :theme-mode="themeMode"
-            :background-mode="backgroundMode"
-            :background-blur="backgroundBlur"
-            :furigana-enabled="furiganaEnabled"
-            :anki-connect-url="ankiConnectUrl"
-            :anki-deck-name="ankiDeckName"
-            :anki-note-type="ankiNoteType"
-            :anki-media-path="ankiMediaPath"
-            :on-browse-audio-dir="browseAudioDir"
-            :on-apply-library-path="applyLibraryPath"
-            :on-browse-lyrics-dir="browseLyricsDir"
-            :on-remove-audio-dir="removeAudioDir"
-            :on-remove-lyrics-dir="removeLyricsDir"
-            :on-browse-anki-media-path="browseAnkiMediaPath"
-            :on-apply-search-history-limit="applySearchHistoryLimit"
-            :on-persist="persistUiSettings"
-            @update:searchHistoryLimit="onUpdateSearchHistoryLimit"
-            @update:recordNoResultSearchHistory="recordNoResultSearchHistory = $event"
-            @update:themeMode="themeMode = $event"
-            @update:backgroundMode="backgroundMode = $event"
-            @update:backgroundBlur="backgroundBlur = $event"
-            @update:furiganaEnabled="furiganaEnabled = $event"
-            @update:ankiConnectUrl="ankiConnectUrl = $event"
-            @update:ankiDeckName="ankiDeckName = $event"
-            @update:ankiNoteType="ankiNoteType = $event"
-            @update:ankiMediaPath="ankiMediaPath = $event"
-          />
+          <!-- 顶层页面由 router 切换（ADR-0021）；各 View 仍由 App.vue 统一供数，
+               props/事件按路由 name 从 viewBindings 取，数据流不变。 -->
+          <RouterView v-slot="{ Component }">
+            <component :is="Component" v-bind="viewBindings" />
+          </RouterView>
         </main>
 
         <!-- Spacer for the fixed bottom player bar (teleported below so it can sit above the overlay) -->
@@ -380,23 +198,14 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
 import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
 import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
 import QueuePanel from './components/QueuePanel.vue';
 import AnkiCardModal from './components/AnkiCardModal.vue';
-import HomeView from './views/HomeView.vue';
-import SearchView from './views/SearchView.vue';
-import LibraryView from './views/LibraryView.vue';
-import PlaylistListView from './views/PlaylistListView.vue';
-import PlaylistDetailView from './views/PlaylistDetailView.vue';
-import WordStatsView from './views/WordStatsView.vue';
-import GojuuonView from './views/GojuuonView.vue';
-import TokenizerView from './views/TokenizerView.vue';
-import ImportView from './views/ImportView.vue';
-import SettingsView from './views/SettingsView.vue';
-import { useNavigation } from './composables/useNavigation.js';
+import { SIDEBAR_ITEMS } from './router.js';
 import { useRecentlyPlayed } from './composables/useRecentlyPlayed.js';
 import { usePlaylists } from './composables/usePlaylists.js';
 import { useWordStats } from './composables/useWordStats.js';
@@ -458,8 +267,27 @@ const SETTINGS_KEY = 'okashi:desktop-settings';
 // The flat page background comes from the `--ok-base` token; only the album-cover image branch remains.
 const FLAT_BACKGROUND = 'none';
 
-// Navigation and prototype data
-const { currentView, viewParams, sidebarItems, navigateTo, navigateBack } = useNavigation();
+// Navigation：router 是唯一导航事实源（ADR-0021）；hash 持久化与启动恢复见 router.ts
+const route = useRoute();
+const router = useRouter();
+const currentView = computed<ViewId>(() => {
+  const name = route.name;
+  return typeof name === 'string' ? (name as ViewId) : 'home';
+});
+const sidebarItems = SIDEBAR_ITEMS;
+
+const navigateTo = (view: ViewId, params?: { playlistId?: string }) => {
+  void router.push(params ? { name: view, params } : { name: view });
+};
+
+const navigateBack = () => {
+  // 与既有语义一致：子视图回父列表页，其余回首页
+  if (currentView.value === 'playlist-detail') {
+    void router.push({ name: 'playlists' });
+    return;
+  }
+  void router.push({ name: 'home' });
+};
 
 const sidebarCollapsed = ref(localStorage.getItem('okashi:sidebar-collapsed') === 'true');
 watch(sidebarCollapsed, (v) => localStorage.setItem('okashi:sidebar-collapsed', String(v)));
@@ -554,7 +382,8 @@ const {
 } = useImport();
 
 const currentPlaylist = computed(() => {
-  const playlistId = viewParams.value.playlistId;
+  const raw = route.params.playlistId;
+  const playlistId = Array.isArray(raw) ? raw[0] : raw;
   if (!playlistId) return undefined;
   return playlists.value.find((p) => p.id === playlistId);
 });
@@ -1472,6 +1301,226 @@ watch(
   },
   { immediate: true }
 );
+
+// ── RouterView 绑定表（ADR-0021）──────────────────────────────────────────────
+// 等价于原先每个 View 的 v-if 分支模板绑定：数据仍由 App.vue 的 composables 统一持有，
+// 这里按路由 name 组装 props / 事件（onXxx 键，kebab 事件经 Vue camelize 匹配）下发给当前 View。
+const viewBindings = computed<Record<string, unknown>>(() => {
+  switch (currentView.value) {
+    case 'home':
+      return {
+        recentlyPlayed: recentlyPlayed.value,
+        onPlaySong: playSongById
+      };
+    case 'search':
+      return {
+        searchQuery: searchQuery.value,
+        isSearching: isSearching.value,
+        isSearchLocked: isSearchLocked.value,
+        searchHistory: searchHistory.value,
+        queryInfo: queryInfo.value,
+        error: error.value,
+        hasSearched: hasSearched.value,
+        results: results.value,
+        formatTime,
+        playResult,
+        openAnkiModal,
+        onSearchInput,
+        handleSearch,
+        clearSearchHistory,
+        runSearchFromHistory,
+        removeSearchHistoryItem,
+        displayedSongLines: displayedSongLines.value,
+        activeLyricIndex: activeLyricIndex.value,
+        furiganaEnabled: furiganaEnabled.value,
+        showLyricTranslation: showLyricTranslation.value,
+        showLyricRomaji: showLyricRomaji.value,
+        onLyricLineClick: seekToLyricTime,
+        isManualLyricScrollActive,
+        onLyricsManualScroll: markManualLyricScroll
+      };
+    case 'library':
+      return {
+        songs: songList.value,
+        totalFileSize: songListTotalFileSize.value,
+        isLoading: isSongListLoading.value,
+        error: songListError.value,
+        playingSongId: playingSongId.value,
+        onPlay: playSongFromList,
+        onRefresh: refreshSongs
+      };
+    case 'playlists':
+      return {
+        playlists: playlists.value,
+        onCreatePlaylist: createPlaylist,
+        onSelectPlaylist: (playlistId: string) => navigateTo('playlist-detail', { playlistId })
+      };
+    case 'playlist-detail':
+      return {
+        playlist: currentPlaylist.value,
+        onBack: navigateBack,
+        onPlaySong: playSongById
+      };
+    case 'word-stats':
+      return {
+        stats: wordStats.value,
+        scope: wordStatsScope.value,
+        posFilter: wordStatsPosFilter.value,
+        totalCount: wordStatsTotalCount.value,
+        totalWords: wordStatsTotalWords.value,
+        remainingCount: wordStatsRemainingCount.value,
+        isLoading: wordStatsIsLoading.value,
+        loadError: wordStatsLoadError.value,
+        isRebuilding: isRebuilding.value,
+        detailToken: wordStatsDetailToken.value,
+        wordDetail: wordStatsWordDetail.value,
+        isLoadingWordDetail: wordStatsIsLoadingWordDetail.value,
+        isWordDetailVisible: wordStatsIsWordDetailVisible.value,
+        wordDetailPosition: wordStatsWordDetailPosition.value,
+        'onUpdate:scope': onUpdateWordStatsScope,
+        'onUpdate:posFilter': onUpdateWordStatsPosFilter,
+        onLoadMore: loadMoreWordStats,
+        onRetry: reloadWordStats,
+        onSelectWord: onSelectStatWord,
+        onOpenDetail: openWordStatsDetail,
+        onCloseDetail: closeWordStatsDetail
+      };
+    case 'gojuuon':
+      return {
+        kanaGrid: gojuuonKanaGrid.value,
+        displayMode: gojuuonDisplayMode.value,
+        selectedKana: gojuuonSelectedKana.value,
+        visibleStarts: gojuuonVisibleStarts.value,
+        visibleContains: gojuuonVisibleContains.value,
+        remainingStartsCount: gojuuonRemainingStartsCount.value,
+        remainingContainsCount: gojuuonRemainingContainsCount.value,
+        totalCount: gojuuonTotalCount.value,
+        isLoading: gojuuonIsLoading.value,
+        loadError: gojuuonLoadError.value,
+        expandedWord: gojuuonExpandedWord.value,
+        lyricsLoading: gojuuonLyricsLoading.value,
+        lyricsErrors: gojuuonLyricsErrors.value,
+        getWordLyrics: getGojuuonWordLyrics,
+        getLineEndTime: getGojuuonLineEndTime,
+        linePlayState: gojuuonLinePlayState.value,
+        formatTime,
+        playLine: onGojuuonLinePlay,
+        onSelectKana: gojuuonSelectKana,
+        'onUpdate:displayMode': gojuuonSetDisplayMode,
+        onToggleWord: gojuuonToggleWord,
+        onLoadMoreStarts: loadMoreGojuuonStarts,
+        onLoadMoreContains: loadMoreGojuuonContains
+      };
+    case 'tokenize':
+      return {
+        inputText: tokenizerInputText.value,
+        result: tokenizerResult.value,
+        isAnalyzing: tokenizerIsLoading.value,
+        error: tokenizerError.value,
+        hideSymbols: tokenizerHideSymbols.value,
+        copyState: tokenizerCopyState.value,
+        charCount: tokenizerCharCount.value,
+        inputLineCount: tokenizerInputLineCount.value,
+        canSubmit: tokenizerCanSubmit.value,
+        displayLines: tokenizerDisplayLines.value,
+        tableRows: tokenizerTableRows.value,
+        dictionaryMayBeMissing: tokenizerDictionaryMayBeMissing.value,
+        previewDictionary: tokenizerPreviewDictionary.value,
+        previewOptions: tokenizerPreviewOptions.value,
+        effectiveDictionary: tokenizerEffectiveDictionary.value,
+        isPreviewing: tokenizerIsPreviewing.value,
+        previewLabel: tokenizerPreviewLabel.value,
+        selectedToken: tokenizerSelectedToken.value,
+        wordDetail: tokenizerWordDetail.value,
+        isLoadingWordDetail: tokenizerIsLoadingWordDetail.value,
+        isWordPopupVisible: tokenizerIsWordPopupVisible.value,
+        wordPopupPosition: tokenizerWordPopupPosition.value,
+        'onUpdate:inputText': (value: string) => {
+          tokenizerInputText.value = value;
+        },
+        'onUpdate:hideSymbols': (value: boolean) => {
+          tokenizerHideSymbols.value = value;
+        },
+        'onUpdate:previewDictionary': (value: string) => {
+          tokenizerPreviewDictionary.value = value;
+        },
+        onSubmit: tokenizerAnalyze,
+        onClear: tokenizerClearInput,
+        onFillSample: tokenizerFillSample,
+        onCopyJson: tokenizerCopyResultJson,
+        onSelectToken: tokenizerOpenWordPopup,
+        onClosePopup: tokenizerCloseWordPopup
+      };
+    case 'import':
+      return {
+        platforms: importPlatforms.value,
+        selectedPlatform: importSelectedPlatform.value,
+        url: importUrl.value,
+        isParsing: importIsParsing.value,
+        onSelectPlatform: selectImportPlatform,
+        // 既有行为：原模板监听的是 `update-url`（与 emit 的 `update:url` 不匹配，实为死监听），
+        // 为不改变行为原样保留，未在路由改造中顺手修复。
+        onUpdateUrl: (value: string) => {
+          importUrl.value = value;
+        },
+        onParse: handleParseImport
+      };
+    case 'settings':
+      return {
+        audioDirs: settingsAudioDirs.value,
+        lyricsDirs: settingsLyricsDirs.value,
+        isRebuilding: isRebuilding.value,
+        searchHistoryLimit: searchHistoryLimit.value,
+        recordNoResultSearchHistory: recordNoResultSearchHistory.value,
+        themeMode: themeMode.value,
+        backgroundMode: backgroundMode.value,
+        backgroundBlur: backgroundBlur.value,
+        furiganaEnabled: furiganaEnabled.value,
+        ankiConnectUrl: ankiConnectUrl.value,
+        ankiDeckName: ankiDeckName.value,
+        ankiNoteType: ankiNoteType.value,
+        ankiMediaPath: ankiMediaPath.value,
+        onBrowseAudioDir: browseAudioDir,
+        onApplyLibraryPath: applyLibraryPath,
+        onBrowseLyricsDir: browseLyricsDir,
+        onRemoveAudioDir: removeAudioDir,
+        onRemoveLyricsDir: removeLyricsDir,
+        onBrowseAnkiMediaPath: browseAnkiMediaPath,
+        onApplySearchHistoryLimit: applySearchHistoryLimit,
+        onPersist: persistUiSettings,
+        'onUpdate:searchHistoryLimit': onUpdateSearchHistoryLimit,
+        'onUpdate:recordNoResultSearchHistory': (value: boolean) => {
+          recordNoResultSearchHistory.value = value;
+        },
+        'onUpdate:themeMode': (value: ThemeMode) => {
+          themeMode.value = value;
+        },
+        'onUpdate:backgroundMode': (value: BackgroundMode) => {
+          backgroundMode.value = value;
+        },
+        'onUpdate:backgroundBlur': (value: number) => {
+          backgroundBlur.value = value;
+        },
+        'onUpdate:furiganaEnabled': (value: boolean) => {
+          furiganaEnabled.value = value;
+        },
+        'onUpdate:ankiConnectUrl': (value: string) => {
+          ankiConnectUrl.value = value;
+        },
+        'onUpdate:ankiDeckName': (value: string) => {
+          ankiDeckName.value = value;
+        },
+        'onUpdate:ankiNoteType': (value: string) => {
+          ankiNoteType.value = value;
+        },
+        'onUpdate:ankiMediaPath': (value: string) => {
+          ankiMediaPath.value = value;
+        }
+      };
+    default:
+      return {};
+  }
+});
 
 // Provide global audio player state and actions to avoid prop drilling in deeper views
 provide(AudioPlayerStateKey, {

@@ -1,7 +1,8 @@
-import type { Component, InjectionKey, Ref } from 'vue';
+import type { InjectionKey, Ref } from 'vue';
 import type { LucideIcon } from 'lucide-vue-next';
 import type { SearchHitItem } from '@shared/types/search.js';
 
+/** 顶层路由 name（router.ts 的路由表按此命名），sidebar 之外的 'playlist-detail' 是唯一子视图 */
 export type ViewId =
   | 'home'
   | 'search'
@@ -14,15 +15,10 @@ export type ViewId =
   | 'import'
   | 'settings';
 
-export interface ViewParams {
-  playlistId?: string;
-}
-
 export interface SidebarItem {
   id: ViewId;
   label: string;
   icon: LucideIcon;
-  view: string;
 }
 
 export interface RecentlyPlayedItem {
@@ -80,5 +76,3 @@ export interface AudioPlayerActions {
 
 export const AudioPlayerStateKey: InjectionKey<AudioPlayerState> = Symbol('AudioPlayerState');
 export const AudioPlayerActionsKey: InjectionKey<AudioPlayerActions> = Symbol('AudioPlayerActions');
-
-export type ViewComponentMap = Record<ViewId, Component>;

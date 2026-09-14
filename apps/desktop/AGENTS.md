@@ -28,7 +28,8 @@
   - `windows/mainWindow.ts`：窗口/菜单/窗口控制 IPC 创建逻辑
 - `src/preload/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
 - `src/shared/types/*`：跨 main/preload/renderer 共享类型，通过 `@shared/*` 别名引用（同时在 `electron.vite.config.ts` 与 `tsconfig.json` 中配置）
-- `src/renderer/App.vue`：主界面与播放器联动
+- `src/renderer/router.ts`：顶层路由唯一事实源（ADR-0021）——路由表、`SIDEBAR_ITEMS`、启动路由恢复（hash 模式，须在 `createRouter` 前以 `history.replaceState` 种入恢复目标）
+- `src/renderer/App.vue`：主界面与播放器联动；顶层页面经 `<RouterView>` + `viewBindings`（按路由 name 组装的 props/事件表）切换，全局播放器/浮层/弹窗在 RouterView 外
 - `src/renderer/env.d.ts`：Renderer 侧 API 类型
 - `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`），main 构建入口固定为 `src/main/index.ts`
 

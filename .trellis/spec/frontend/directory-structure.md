@@ -8,9 +8,22 @@ Primary frontend code lives in `apps/desktop/src/renderer`:
 apps/desktop/src/renderer/
 	App.vue
 	main.ts
+	router.ts
 	index.html
 	env.d.ts
+	views/
+		HomeView.vue
+		SearchView.vue
+		LibraryView.vue
+		PlaylistListView.vue
+		PlaylistDetailView.vue
+		WordStatsView.vue
+		GojuuonView.vue
+		TokenizerView.vue
+		ImportView.vue
+		SettingsView.vue
 	components/
+		navigation/
 		SearchInputHistoryPanel.vue
 		SearchResultsPanel.vue
 		PlayerControls.vue
@@ -33,6 +46,13 @@ apps/desktop/src/renderer/
 		useShadowReading.ts
 		useAnki.ts
 ```
+
+## Routing
+
+- `router.ts` is the single source of top-level navigation (ADR-0021): route table (`RouteRecordRaw`), `SIDEBAR_ITEMS`, and the pre-`createRouter` startup-route seeding all live here.
+- Route names reuse the `ViewId` union from `types/ui.ts`; views are eager-imported (no route-level code splitting in Electron).
+- Only sidebar-level pages are routed (`/playlists/:playlistId` is the sole parametrized sub-route). Overlays, modals, the bottom player bar, and in-page sections (dictionary manager inside Settings) stay regular components.
+- History mode is `createWebHashHistory` — required because production loads `index.html` over `file://` with no history fallback.
 
 ## Ownership Rules
 

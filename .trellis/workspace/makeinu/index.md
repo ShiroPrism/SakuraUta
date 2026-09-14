@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 9
+- **Total Sessions**: 10
 - **Last Active**: 2026-09-14
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~337 | Active |
+| `journal-1.md` | ~359 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 10 | 2026-09-14 | 分词词典配置落地（0.20.0）与 git 历史复原 | `b31b068`, `2973cb0` | `main` |
 | 9 | 2026-09-14 | 新增 Lindera 分词调试页（0.19.0） | `2f7ac57` | `main` |
 | 8 | 2026-09-12 | 查询路径串行化与曲库自动刷新（ADR-0016 第三轮） | - | `main` |
 | 7 | 2026-09-12 | indexer 两阶段扫描重构（ADR-0016） | - | `main` |

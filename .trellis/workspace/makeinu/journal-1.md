@@ -335,3 +335,25 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 
 - 重启应用后复核「非法 JSON 返回 400」——该处主进程改动提交时尚未重启生效
 - 遗留债：useWordStats.ts 仍是 /api/word-detail 的第二份实现，可另开任务迁移到 useWordDetailPopup
+
+
+## Session 10: 分词词典配置落地（0.20.0）与 git 历史复原
+
+**Date**: 2026-09-14
+**Task**: 分词词典配置落地（0.20.0）与 git 历史复原
+**Branch**: `main`
+
+### Summary
+
+完成 0.20.0 分词词典配置：设置页日语四选（IPADIC/NEologd/UniDic/SudachiDict，SudachiDict 因绑定 5.x 禁用）、官方 Releases 下载（进度+sha256+原子落盘）、schema-driven 字段映射（补 ADR-0008，IPADIC 零回归由等价性测试锁定）、形状詞 计入实词口径、ja/effectiveJa 双值防查询与索引错配、line_token_cache 键升 v8、调试页词典试跑（零副作用）。期间发生 git gc 事故（stash 被 SIGTERM 打断炸掉 refs+松散对象）：经远端 HTTPS fetch 恢复 9 个提交，其余 4 个按 reflog+change-log/ADR 重建（内容经 WorkBuddy file-history 快照哈希/重放校验，字节级恢复；0.19.0 统计 23 files +1296/−131 与日志记录一致）。已设 gc.auto 0。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b31b068` | (see git log) |
+| `2973cb0` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -1,6 +1,7 @@
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
-import type { LineTokensResponse, WordDetailResponse, TokenDetail } from '@shared/types/tokenization.js';
+import type { LineTokensResponse } from '@shared/types/tokenization.js';
 import { onCorpusChanged } from './useLibraryRevision.js';
+import { useWordDetailPopup } from './useWordDetailPopup.js';
 
 interface UseTokenizationOptions {
   /** 当前播放的歌曲 ID */
@@ -30,12 +31,9 @@ export function useTokenization(options: UseTokenizationOptions) {
   const isLoadingTokens = ref(false);
   const tokensError = ref('');
 
-  // Word detail popup state
-  const selectedToken = ref<TokenDetail | null>(null);
-  const wordDetail = ref<WordDetailResponse | null>(null);
-  const isLoadingWordDetail = ref(false);
-  const isWordPopupVisible = ref(false);
-  const wordPopupPosition = ref({ x: 0, y: 0 });
+  // Word detail popup state — 与分词调试页共用同一实现（useWordDetailPopup）。
+  // 打开弹窗前暂停播放由 onBeforeOpen 承担。
+  const popup = useWordDetailPopup({ onBeforeOpen: () => options.onOpenWordPopup?.() });
 
   // Cache for tokens data - cleared on song change
   const tokensCache = new Map<string, LineTokensResponse>();
@@ -178,69 +176,7 @@ export function useTokenization(options: UseTokenizationOptions) {
     pendingRequests.clear();
   };
 
-  const fetchWordDetail = async (query: { surface?: string; base?: string; reading?: string }) => {
-    const params = new URLSearchParams();
-    if (query.surface) {
-      params.set('surface', query.surface);
-    }
-    if (query.base) {
-      params.set('base', query.base);
-    }
-    if (query.reading) {
-      params.set('reading', query.reading);
-    }
-
-    if ([...params.keys()].length === 0) {
-      wordDetail.value = null;
-      return;
-    }
-
-    isLoadingWordDetail.value = true;
-
-    try {
-      const response = await fetch(`http://localhost:3001/api/word-detail?${params.toString()}`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const data = (await response.json()) as WordDetailResponse;
-      wordDetail.value = data;
-    } catch {
-      wordDetail.value = null;
-    } finally {
-      isLoadingWordDetail.value = false;
-    }
-  };
-
-  const openWordPopup = async (token: TokenDetail, event: MouseEvent) => {
-    // Call the callback (e.g., pause audio)
-    options.onOpenWordPopup?.();
-
-    selectedToken.value = token;
-    isWordPopupVisible.value = true;
-
-    // Position popup below the clicked element
-    const target = event.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    wordPopupPosition.value = {
-      x: rect.left,
-      y: rect.bottom + 8
-    };
-
-    // Fetch detailed word info by surface / base form / reading
-    await fetchWordDetail({
-      surface: token.surface,
-      base: token.base,
-      reading: token.reading
-    });
-  };
-
-  const closeWordPopup = () => {
-    isWordPopupVisible.value = false;
-    selectedToken.value = null;
-    wordDetail.value = null;
-  };
+  const closeWordPopup = popup.closeWordPopup;
 
   // Watch for changes to active lyric index - only fetch when panel is visible
   watch(
@@ -299,16 +235,16 @@ export function useTokenization(options: UseTokenizationOptions) {
     isLoadingTokens,
     tokensError,
 
-    // Word popup state
-    selectedToken,
-    wordDetail,
-    isLoadingWordDetail,
-    isWordPopupVisible,
-    wordPopupPosition,
+    // Word popup state（字段名与抽取前一致，调用方无需改动）
+    selectedToken: popup.selectedToken,
+    wordDetail: popup.wordDetail,
+    isLoadingWordDetail: popup.isLoadingWordDetail,
+    isWordPopupVisible: popup.isWordPopupVisible,
+    wordPopupPosition: popup.wordPopupPosition,
 
     // Actions
     fetchLineTokens,
-    openWordPopup,
+    openWordPopup: popup.openWordPopup,
     closeWordPopup
   };
 }

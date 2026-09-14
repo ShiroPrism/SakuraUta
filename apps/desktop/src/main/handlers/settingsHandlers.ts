@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { access, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
+import { parseJsonBody } from './httpBody.js';
+
 export interface RebuildProgressState {
   totalSongs: number;
   processedSongs: number;
@@ -57,20 +59,6 @@ export interface SettingsLibraryContext {
   stopLibraryWatchers: () => void;
   launchLibraryRebuildTask: (audioDirs: string[], lyricsDirs: string[]) => void;
   scheduleAutoIndex: (reason: string) => void;
-}
-
-async function parseJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-
-  const raw = Buffer.concat(chunks).toString('utf-8').trim();
-  if (!raw) {
-    return {};
-  }
-
-  return JSON.parse(raw) as Record<string, unknown>;
 }
 
 async function containsLrcFile(directory: string): Promise<boolean> {

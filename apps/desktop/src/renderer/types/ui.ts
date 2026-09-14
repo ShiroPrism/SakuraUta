@@ -3,7 +3,16 @@ import type { LucideIcon } from 'lucide-vue-next';
 import type { SearchHitItem } from '@shared/types/search.js';
 
 export type ViewId =
-  'home' | 'search' | 'library' | 'playlists' | 'playlist-detail' | 'word-stats' | 'gojuuon' | 'import' | 'settings';
+  | 'home'
+  | 'search'
+  | 'library'
+  | 'playlists'
+  | 'playlist-detail'
+  | 'word-stats'
+  | 'gojuuon'
+  | 'tokenize'
+  | 'import'
+  | 'settings';
 
 export interface ViewParams {
   playlistId?: string;

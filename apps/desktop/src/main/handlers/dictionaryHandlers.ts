@@ -8,20 +8,7 @@ import {
 } from '@okashi/dictionary';
 import type { WordDetailResponse } from '@shared/types/tokenization.js';
 import { buildLookupCandidates, buildWordDetailResponse } from '../services/dictionaryService.js';
-
-async function parseJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-
-  const raw = Buffer.concat(chunks).toString('utf-8').trim();
-  if (!raw) {
-    return {};
-  }
-
-  return JSON.parse(raw) as Record<string, unknown>;
-}
+import { parseJsonBody } from './httpBody.js';
 
 function getUrl(req: IncomingMessage): URL {
   return new URL(req.url ?? '', `http://${req.headers.host}`);

@@ -1,0 +1,220 @@
+<template>
+  <div class="flex h-full flex-col p-6">
+    <div class="mx-auto flex min-h-0 w-full max-w-[1080px] flex-1 flex-col gap-4">
+      <!-- 输入卡片 -->
+      <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-5">
+        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">待分词文本</h3>
+        <p class="mt-1 text-xs text-[var(--ok-text-muted)]">
+          粘贴日文句子或歌词行。按行独立分词，空行保留占位；结果展示引擎直出的全部 token（含标点），不做美化。
+        </p>
+
+        <textarea
+          :value="inputText"
+          rows="5"
+          spellcheck="false"
+          placeholder="例：食べる、走る。&#10;まだ夢の中で"
+          aria-label="待分词文本"
+          class="mt-3 w-full resize-y rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 font-mono text-sm leading-relaxed text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring"
+          @input="emit('update:inputText', ($event.target as HTMLTextAreaElement).value)"
+          @keydown.ctrl.enter.prevent="emit('submit')"
+          @keydown.meta.enter.prevent="emit('submit')"
+        ></textarea>
+
+        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
+          <p class="text-xs tabular-nums text-[var(--ok-text-muted)]">
+            {{ inputLineCount }} 行 · {{ charCount }} 字符
+          </p>
+
+          <div class="flex items-center gap-2">
+            <Button variant="ghost" size="sm" @click="emit('fill-sample')">
+              <Lightbulb />
+              填入示例
+            </Button>
+            <Button variant="ghost" size="sm" :disabled="inputText.length === 0" @click="emit('clear')">
+              <Eraser />
+              清空
+            </Button>
+            <!-- 本视图唯一品牌 CTA -->
+            <Button :disabled="!canSubmit" @click="emit('submit')">
+              <Loader2 v-if="isAnalyzing" class="animate-spin" />
+              <ScanText v-else />
+              {{ isAnalyzing ? '分析中…' : '分析' }}
+            </Button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 结果卡片 -->
+      <section class="flex min-h-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+        <!-- 工具行：视图切换 + 过滤 + 摘要 -->
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-5 py-3">
+          <Tabs v-model="activeTab" class="w-fit">
+            <TabsList>
+              <TabsTrigger value="flow">
+                <ListTree />
+                分かち書き
+              </TabsTrigger>
+              <TabsTrigger value="table">
+                <Table2 />
+                词表
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+
+          <div class="flex flex-wrap items-center gap-3">
+            <Button
+              variant="ghost"
+              size="sm"
+              :aria-pressed="hideSymbols"
+              :class="hideSymbols ? 'text-[var(--ok-brand-text)]' : undefined"
+              @click="emit('update:hideSymbols', !hideSymbols)"
+            >
+              <EyeOff v-if="hideSymbols" />
+              <Eye v-else />
+              {{ hideSymbols ? '已隐藏符号/未知词' : '隐藏符号/未知词' }}
+            </Button>
+
+            <Button variant="ghost" size="sm" :disabled="result === null" @click="emit('copy-json')">
+              <Check v-if="copyState === 'done'" class="text-[var(--ok-brand-text)]" />
+              <TriangleAlert v-else-if="copyState === 'failed'" class="text-[var(--ok-danger)]" />
+              <Copy v-else />
+              {{ copyButtonLabel }}
+            </Button>
+          </div>
+        </div>
+
+        <!-- 摘要行 -->
+        <div
+          v-if="result && result.tokenCount > 0"
+          class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--ok-divider)] px-5 py-2 text-xs tabular-nums text-[var(--ok-text-muted)]"
+        >
+          <span>{{ result.lineCount }} 行</span>
+          <span>{{ result.tokenCount }} token</span>
+          <span>引擎 mode = {{ result.engine.mode }}</span>
+          <span>{{ result.elapsedMs }} ms</span>
+          <span v-if="hideSymbols">已隐藏 {{ hiddenCount }} 个符号/未知词</span>
+        </div>
+
+        <!-- 错误态 -->
+        <div v-if="error" class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-danger)]">
+          {{ error }}
+        </div>
+
+        <!-- 空态 -->
+        <div
+          v-else-if="!result"
+          class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-text-muted)]"
+        >
+          输入文本后点「分析」，这里会显示分词结果
+        </div>
+
+        <div v-else-if="result.tokenCount === 0" class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-text-muted)]">
+          输入里没有可被引擎接管的文字（纯符号或空白）
+        </div>
+
+        <!-- 结果内容 -->
+        <template v-else>
+          <p
+            v-if="dictionaryMayBeMissing"
+            class="flex items-center gap-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-2)] px-5 py-2 text-xs text-[var(--ok-text-secondary)]"
+          >
+            <TriangleAlert class="size-3.5 shrink-0 text-[var(--ok-danger)]" aria-hidden="true" />
+            几乎所有 token 的词性都是 unknown —— 引擎可能已降级为兜底分词，请确认词典资产已就绪（pnpm fetch:dicts）。
+          </p>
+
+          <!-- 分かち書き -->
+          <div v-if="activeTab === 'flow'" class="ok-scroll min-h-0 flex-1 divide-y divide-[var(--ok-divider)] overflow-y-auto">
+            <TokenLineFlow
+              v-for="line in displayLines"
+              :key="line.lineIndex"
+              :line-index="line.lineIndex"
+              :text="line.text"
+              :lang="line.lang"
+              :tokens="line.tokens"
+              @select="(token, event) => emit('select-token', token, event)"
+            />
+          </div>
+
+          <!-- 词表 -->
+          <TokenTable v-else :rows="tableRows" @select="(token, event) => emit('select-token', token, event)" />
+        </template>
+      </section>
+    </div>
+
+    <WordDetailPopup
+      v-if="isWordPopupVisible"
+      :selected-token="selectedToken"
+      :word-detail="wordDetail"
+      :is-loading="isLoadingWordDetail"
+      :position="wordPopupPosition"
+      @close="emit('close-popup')"
+    />
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Copy, Check, Eraser, Eye, EyeOff, Lightbulb, ListTree, Loader2, ScanText, Table2, TriangleAlert } from 'lucide-vue-next';
+import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
+import { Button } from '../components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
+import TokenLineFlow from '../components/tokenizer/TokenLineFlow.vue';
+import TokenTable from '../components/tokenizer/TokenTable.vue';
+import WordDetailPopup from '../components/WordDetailPopup.vue';
+import type { DisplayLine, TokenTableRow } from '../composables/useTokenizer.js';
+
+interface Props {
+  inputText: string;
+  result: TokenizeApiResponse | null;
+  isAnalyzing: boolean;
+  error: string;
+  hideSymbols: boolean;
+  copyState: 'idle' | 'done' | 'failed';
+  charCount: number;
+  inputLineCount: number;
+  canSubmit: boolean;
+  displayLines: DisplayLine[];
+  tableRows: TokenTableRow[];
+  dictionaryMayBeMissing: boolean;
+  selectedToken: TokenDetail | null;
+  wordDetail: WordDetailResponse | null;
+  isLoadingWordDetail: boolean;
+  isWordPopupVisible: boolean;
+  wordPopupPosition: { x: number; y: number };
+}
+
+const props = defineProps<Props>();
+
+const emit = defineEmits<{
+  'update:inputText': [value: string];
+  'update:hideSymbols': [value: boolean];
+  submit: [];
+  clear: [];
+  'fill-sample': [];
+  'copy-json': [];
+  'select-token': [token: TokenDetail, event: MouseEvent];
+  'close-popup': [];
+}>();
+
+const activeTab = ref<'flow' | 'table'>('flow');
+
+const copyButtonLabel = computed(() => {
+  if (props.copyState === 'done') {
+    return '已复制';
+  }
+  if (props.copyState === 'failed') {
+    return '复制失败';
+  }
+  return '复制 JSON';
+});
+
+/** 被过滤掉的 token 数，用于在摘要行说明「隐藏」不是没分析出来。 */
+const hiddenCount = computed(() => {
+  if (!props.result) {
+    return 0;
+  }
+  const shown = props.displayLines.reduce((sum, line) => sum + line.tokens.length, 0);
+  return props.result.tokenCount - shown;
+});
+</script>

@@ -64,6 +64,9 @@ pnpm --filter @okashi/desktop build
 - 改歌词/播放器交互：验证右键菜单不误关闭、字号调整不引起抖动、时间偏移可连续 `±0.5s` 累加且切歌归零、翻译/罗马音互斥、罗马音按空格分段显示。
 - 改曲库路径/重建/索引进度事件（`libraryEvents`、`/api/settings/library`）：在设置页把音乐库路径换成另一个目录并重建，验证「歌词统计」「五十音」两页**切到新库数据**（缓存按曲库版本失效）、重建期间统计页展示"重建中"而非旧数据、重建完成后自动更新，且歌曲列表自动刷新（ADR-0018）。
 - 改索引/分词/召回/schema 相关流程时：提醒执行 `pnpm dev:cli -- rebuild`。
+- 改分词调试页（`views/TokenizerView.vue`、`composables/useTokenizer.ts`、`/api/tokenize`）：验证多行含空行时行号与输入对齐、纯符号行显示「该行无 token」、语言徽标随行走（含 kana→ja、纯汉字无上下文→zh、纯拉丁→en）、「隐藏符号/未知词」默认关闭时可见 `記号` token、点击词块弹词典；并确认**零副作用**——`song_lyrics`/`lyric_tokens` 行数不变、`/api/library-revision` 不前进（ADR-0019）。
+- 改 token 展示口径（`renderer/utils/tokenDisplay.ts`）：播放面板与分词调试页共用该判定，两处一起回归；调试页可见 token 应是播放面板的**超集**（差集 = 被过滤的符号与 `unknown`）。
+- 改词典弹窗取数（`composables/useWordDetailPopup.ts`）：回归「播放面板点词块会暂停播放」与「切歌关闭弹窗」。
 
 ## 文档索引
 

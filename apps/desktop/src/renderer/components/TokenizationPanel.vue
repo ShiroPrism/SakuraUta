@@ -85,6 +85,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { isDisplayableToken } from '../utils/tokenDisplay.js';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {
@@ -108,30 +109,8 @@ interface Props {
 
 const props = defineProps<Props>();
 
-// Filter out punctuation, particles, and fallback residue (pos="unknown")
-const SKIP_POS_PATTERN = /^(記号|補助記号|空白|unknown)$/;
-
-const displayableTokens = computed(() => {
-  if (!props.lineTokens?.tokens) {
-    return [];
-  }
-
-  return props.lineTokens.tokens.filter((token) => {
-    // Skip empty surfaces
-    if (!token.surface.trim()) {
-      return false;
-    }
-    // Skip pure punctuation
-    if (/^[\s\p{P}\p{S}]+$/u.test(token.surface)) {
-      return false;
-    }
-    // Skip symbol POS and fallback-residue POS (but keep particles, verbs, nouns, etc.)
-    if (token.pos && SKIP_POS_PATTERN.test(token.pos)) {
-      return false;
-    }
-    return true;
-  });
-});
+// 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
+const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);
 </script>
 
 <style scoped>

@@ -2,12 +2,21 @@
  * 分词显示模块相关类型定义
  */
 
+import type { TokenLang } from './tokenize.js';
+
 export interface TokenDetail {
   surface: string;
   base: string;
   reading?: string;
   pos?: string;
   romaji?: string;
+  /**
+   * 产生该 token 的引擎语种（路由结果）。
+   *
+   * 仅实时分析链路（`POST /api/tokenize`）填充；`/api/line-tokens` 读库，
+   * 入库数据不带该字段，消费方必须用 `token.lang ?? null` 而不是假设存在。
+   */
+  lang?: TokenLang;
 }
 
 export interface WordDetailEntry {

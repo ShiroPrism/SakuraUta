@@ -30,6 +30,7 @@ import {
   handleSongMetadataRequest,
   handleSongStatsRequest
 } from '../handlers/mediaHandlers.js';
+import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
 import * as dictionaryService from '../services/dictionaryService.js';
@@ -59,6 +60,10 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleSearchRequest(req, res, searchRuntime.handleSearch)) {
+      return;
+    }
+
+    if (await handleTokenizeRequest(req, res, searchRuntime.handleTokenize)) {
       return;
     }
 

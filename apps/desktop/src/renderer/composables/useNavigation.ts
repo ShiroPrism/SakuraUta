@@ -1,5 +1,5 @@
 import { ref, computed, watch, onMounted } from 'vue';
-import { Home, Search, Library, ListMusic, BarChart3, Grid3x3, Download, Settings } from 'lucide-vue-next';
+import { Home, Search, Library, ListMusic, BarChart3, Grid3x3, ScanText, Download, Settings } from 'lucide-vue-next';
 import type { ViewId, ViewParams, SidebarItem } from '../types/ui.js';
 
 const NAVIGATION_STORAGE_KEY = 'okashi:desktop-nav';
@@ -11,6 +11,7 @@ const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'playlists', label: '播放列表', icon: ListMusic, view: 'PlaylistListView' },
   { id: 'word-stats', label: '歌词统计', icon: BarChart3, view: 'WordStatsView' },
   { id: 'gojuuon', label: '五十音', icon: Grid3x3, view: 'GojuuonView' },
+  { id: 'tokenize', label: '分词', icon: ScanText, view: 'TokenizerView' },
   { id: 'import', label: '导入', icon: Download, view: 'ImportView' },
   { id: 'settings', label: '设置', icon: Settings, view: 'SettingsView' }
 ];

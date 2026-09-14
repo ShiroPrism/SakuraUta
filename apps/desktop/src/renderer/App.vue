@@ -147,6 +147,35 @@
             @load-more-contains="loadMoreGojuuonContains"
           />
 
+          <TokenizerView
+            v-else-if="currentView === 'tokenize'"
+            :input-text="tokenizerInputText"
+            :result="tokenizerResult"
+            :is-analyzing="tokenizerIsLoading"
+            :error="tokenizerError"
+            :hide-symbols="tokenizerHideSymbols"
+            :copy-state="tokenizerCopyState"
+            :char-count="tokenizerCharCount"
+            :input-line-count="tokenizerInputLineCount"
+            :can-submit="tokenizerCanSubmit"
+            :display-lines="tokenizerDisplayLines"
+            :table-rows="tokenizerTableRows"
+            :dictionary-may-be-missing="tokenizerDictionaryMayBeMissing"
+            :selected-token="tokenizerSelectedToken"
+            :word-detail="tokenizerWordDetail"
+            :is-loading-word-detail="tokenizerIsLoadingWordDetail"
+            :is-word-popup-visible="tokenizerIsWordPopupVisible"
+            :word-popup-position="tokenizerWordPopupPosition"
+            @update:inputText="tokenizerInputText = $event"
+            @update:hideSymbols="tokenizerHideSymbols = $event"
+            @submit="tokenizerAnalyze"
+            @clear="tokenizerClearInput"
+            @fill-sample="tokenizerFillSample"
+            @copy-json="tokenizerCopyResultJson"
+            @select-token="tokenizerOpenWordPopup"
+            @close-popup="tokenizerCloseWordPopup"
+          />
+
           <ImportView
             v-else-if="currentView === 'import'"
             :platforms="importPlatforms"
@@ -358,6 +387,7 @@ import PlaylistListView from './views/PlaylistListView.vue';
 import PlaylistDetailView from './views/PlaylistDetailView.vue';
 import WordStatsView from './views/WordStatsView.vue';
 import GojuuonView from './views/GojuuonView.vue';
+import TokenizerView from './views/TokenizerView.vue';
 import ImportView from './views/ImportView.vue';
 import SettingsView from './views/SettingsView.vue';
 import { useNavigation } from './composables/useNavigation.js';
@@ -366,6 +396,7 @@ import { usePlaylists } from './composables/usePlaylists.js';
 import { useWordStats } from './composables/useWordStats.js';
 import { applyLibraryUpdatedPayload, syncCorpusRevision } from './composables/useLibraryRevision.js';
 import { useGojuuon } from './composables/useGojuuon.js';
+import { useTokenizer } from './composables/useTokenizer.js';
 import { useImport } from './composables/useImport.js';
 import { useSettings } from './composables/useSettings.js';
 import { useSearch } from './composables/useSearch.js';
@@ -474,6 +505,33 @@ const {
   // stopGojuuonLine 在下方影子实例处定义；回调在用户交互时才执行，无定义顺序问题
   onStopPlayback: () => stopGojuuonLine()
 });
+
+// 分词调试页：无副作用工具页（不写库、不影响曲库版本），与播放器无耦合。
+const {
+  inputText: tokenizerInputText,
+  result: tokenizerResult,
+  isLoading: tokenizerIsLoading,
+  error: tokenizerError,
+  hideSymbols: tokenizerHideSymbols,
+  copyState: tokenizerCopyState,
+  charCount: tokenizerCharCount,
+  inputLineCount: tokenizerInputLineCount,
+  canSubmit: tokenizerCanSubmit,
+  displayLines: tokenizerDisplayLines,
+  tableRows: tokenizerTableRows,
+  dictionaryMayBeMissing: tokenizerDictionaryMayBeMissing,
+  analyze: tokenizerAnalyze,
+  clearInput: tokenizerClearInput,
+  fillSample: tokenizerFillSample,
+  copyResultJson: tokenizerCopyResultJson,
+  selectedToken: tokenizerSelectedToken,
+  wordDetail: tokenizerWordDetail,
+  isLoadingWordDetail: tokenizerIsLoadingWordDetail,
+  isWordPopupVisible: tokenizerIsWordPopupVisible,
+  wordPopupPosition: tokenizerWordPopupPosition,
+  openWordPopup: tokenizerOpenWordPopup,
+  closeWordPopup: tokenizerCloseWordPopup
+} = useTokenizer();
 const {
   platforms: importPlatforms,
   selectedPlatform: importSelectedPlatform,
@@ -497,6 +555,7 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   playlists: '播放列表',
   'word-stats': '歌词统计',
   gojuuon: '五十音',
+  tokenize: '分词',
   import: '导入',
   settings: '设置'
 };

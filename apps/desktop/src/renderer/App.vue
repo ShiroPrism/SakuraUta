@@ -397,7 +397,9 @@ interface SongMetadata {
   hasCover: boolean;
 }
 
-type BackgroundMode = 'album-cover' | 'gradient';
+// ADR-0012 移除装饰渐变后，原 'gradient' 分支只剩「无封面图 → 纯色底」一种含义，
+// 枚举值随之更名 'flat'（localStorage 里旧的 'gradient' 在加载处一并归一到 'flat'）。
+type BackgroundMode = 'album-cover' | 'flat';
 type ThemeMode = 'dark' | 'light';
 
 const songLines = ref<SongLine[]>([]);
@@ -1246,7 +1248,8 @@ onMounted(() => {
 
       searchHistoryLimit.value = clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
       themeMode.value = parsed.themeMode === 'light' ? 'light' : 'dark';
-      backgroundMode.value = parsed.backgroundMode === 'gradient' ? 'gradient' : 'album-cover';
+      // 旧值 'gradient'（装饰渐变，ADR-0012 已移除）与其余未知值统一归到 'flat'。
+      backgroundMode.value = parsed.backgroundMode === 'album-cover' ? 'album-cover' : 'flat';
       backgroundBlur.value = Math.min(40, Math.max(0, Number(parsed.backgroundBlur ?? 18)));
       furiganaEnabled.value = parsed.furiganaEnabled !== false;
       recordNoResultSearchHistory.value = parsed.recordNoResultSearchHistory !== false;

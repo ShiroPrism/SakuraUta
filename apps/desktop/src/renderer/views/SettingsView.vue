@@ -1,39 +1,42 @@
 <template>
   <div class="flex h-full flex-col overflow-hidden">
-    <div class="min-h-0 flex-1 overflow-y-auto px-6 py-6">
-      <SettingsPanel
-        :audio-dirs="audioDirs"
-        :lyrics-dirs="lyricsDirs"
-        :is-rebuilding="isRebuilding"
-        :search-history-limit="searchHistoryLimit"
-        :record-no-result-search-history="recordNoResultSearchHistory"
-        :theme-mode="themeMode"
-        :background-mode="backgroundMode"
-        :background-blur="backgroundBlur"
-        :furigana-enabled="furiganaEnabled"
-        :anki-connect-url="ankiConnectUrl"
-        :anki-deck-name="ankiDeckName"
-        :anki-note-type="ankiNoteType"
-        :anki-media-path="ankiMediaPath"
-        :on-browse-audio-dir="onBrowseAudioDir"
-        :on-apply-library-path="onApplyLibraryPath"
-        :on-browse-lyrics-dir="onBrowseLyricsDir"
-        :on-remove-audio-dir="onRemoveAudioDir"
-        :on-remove-lyrics-dir="onRemoveLyricsDir"
-        :on-browse-anki-media-path="onBrowseAnkiMediaPath"
-        :on-apply-search-history-limit="onApplySearchHistoryLimit"
-        :on-persist="onPersist"
-        :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
-        :on-update-record-no-result="(v) => $emit('update:recordNoResultSearchHistory', v)"
-        :on-update-theme-mode="(v) => $emit('update:themeMode', v)"
-        :on-update-background-mode="(v) => $emit('update:backgroundMode', v)"
-        :on-update-background-blur="(v) => $emit('update:backgroundBlur', v)"
-        :on-update-furigana-enabled="(v) => $emit('update:furiganaEnabled', v)"
-        :on-update-anki-connect-url="(v) => $emit('update:ankiConnectUrl', v)"
-        :on-update-anki-deck-name="(v) => $emit('update:ankiDeckName', v)"
-        :on-update-anki-note-type="(v) => $emit('update:ankiNoteType', v)"
-        :on-update-anki-media-path="(v) => $emit('update:ankiMediaPath', v)"
-      />
+    <!-- 设置页内容列：限宽居中，避免满宽布局把行内控件拉到视口两端 -->
+    <div class="ok-scroll min-h-0 flex-1 overflow-y-auto px-6 py-6">
+      <div class="mx-auto w-full max-w-[1080px]">
+        <SettingsPanel
+          :audio-dirs="audioDirs"
+          :lyrics-dirs="lyricsDirs"
+          :is-rebuilding="isRebuilding"
+          :search-history-limit="searchHistoryLimit"
+          :record-no-result-search-history="recordNoResultSearchHistory"
+          :theme-mode="themeMode"
+          :background-mode="backgroundMode"
+          :background-blur="backgroundBlur"
+          :furigana-enabled="furiganaEnabled"
+          :anki-connect-url="ankiConnectUrl"
+          :anki-deck-name="ankiDeckName"
+          :anki-note-type="ankiNoteType"
+          :anki-media-path="ankiMediaPath"
+          :on-browse-audio-dir="onBrowseAudioDir"
+          :on-apply-library-path="onApplyLibraryPath"
+          :on-browse-lyrics-dir="onBrowseLyricsDir"
+          :on-remove-audio-dir="onRemoveAudioDir"
+          :on-remove-lyrics-dir="onRemoveLyricsDir"
+          :on-browse-anki-media-path="onBrowseAnkiMediaPath"
+          :on-apply-search-history-limit="onApplySearchHistoryLimit"
+          :on-persist="onPersist"
+          :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
+          :on-update-record-no-result="(v) => $emit('update:recordNoResultSearchHistory', v)"
+          :on-update-theme-mode="(v) => $emit('update:themeMode', v)"
+          :on-update-background-mode="(v) => $emit('update:backgroundMode', v)"
+          :on-update-background-blur="(v) => $emit('update:backgroundBlur', v)"
+          :on-update-furigana-enabled="(v) => $emit('update:furiganaEnabled', v)"
+          :on-update-anki-connect-url="(v) => $emit('update:ankiConnectUrl', v)"
+          :on-update-anki-deck-name="(v) => $emit('update:ankiDeckName', v)"
+          :on-update-anki-note-type="(v) => $emit('update:ankiNoteType', v)"
+          :on-update-anki-media-path="(v) => $emit('update:ankiMediaPath', v)"
+        />
+      </div>
     </div>
   </div>
 </template>
@@ -42,7 +45,7 @@
 import SettingsPanel from '../components/SettingsPanel.vue';
 
 type ThemeMode = 'dark' | 'light';
-type BackgroundMode = 'album-cover' | 'gradient';
+type BackgroundMode = 'album-cover' | 'flat';
 
 interface Props {
   audioDirs: string[];

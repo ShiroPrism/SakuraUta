@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 8
-- **Last Active**: 2026-09-12
+- **Total Sessions**: 9
+- **Last Active**: 2026-09-14
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~295 | Active |
+| `journal-1.md` | ~337 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 9 | 2026-09-14 | 新增 Lindera 分词调试页（0.19.0） | `2f7ac57` | `main` |
 | 8 | 2026-09-12 | 查询路径串行化与曲库自动刷新（ADR-0016 第三轮） | - | `main` |
 | 7 | 2026-09-12 | indexer 两阶段扫描重构（ADR-0016） | - | `main` |
 | 6 | 2026-08-31 | 歌曲库全量虚拟列表重构 | `a808db9` | `main` |

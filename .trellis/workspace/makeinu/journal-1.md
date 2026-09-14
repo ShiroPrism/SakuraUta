@@ -293,3 +293,45 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 9: 新增 Lindera 分词调试页（0.19.0）
+
+**Date**: 2026-09-14
+**Task**: 新增 Lindera 分词调试页（0.19.0）
+**Branch**: `main`
+
+### Summary
+
+侧栏新增「分词」页：手动粘贴文本 → 实时调用 @okashi/jp-nlp（Lindera）分词，以「分かち書き」词块流与「词表」双视图展示，可点击查词典、复制 JSON。新增 POST /api/tokenize；抽出 token 展示判定与词典弹窗的共用实现；零副作用（不写库、不推进曲库版本）。
+
+### Main Changes
+
+- 新增 POST /api/tokenize：服务端切行后单次 analyzeBatch；行语种取该行首个 token 的 lang 而不重算 detectLanguage；罗马音在主进程算；错误契约为 20 万字符上限 413 / text 非字符串 400 / 非法 JSON 400
+- 新增 views/TokenizerView.vue、composables/useTokenizer.ts、components/tokenizer/{TokenLineFlow,TokenTable}.vue、shared/types/tokenize.ts，以及侧栏入口（ViewId=tokenize）
+- 默认直出引擎原始输出（含 記号/補助記号/空白/unknown），过滤降级为默认关闭的开关；调试页可见 token 是播放面板的超集（ADR-0019）
+- 受控重构：renderer/utils/tokenDisplay.ts（播放面板改用，消除内联的第二份判定）；renderer/composables/useWordDetailPopup.ts（useTokenization 内部改用，对外字段名不变，点词块暂停播放语义保留）；main/handlers/httpBody.ts（合并 settingsHandlers 与 dictionaryHandlers 里两份逐字相同的 parseJsonBody）
+- TokenDetail 新增可选 lang；文档：doc/adr/0019-tokenizer-debug-page.md、change-log/0.19.0.md、CONTEXT.md 三个词条、apps/desktop/AGENTS.md 回归项
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2f7ac57` | (see git log) |
+
+### Testing
+
+- [OK] playwright-electron 接管 dev 实例跑完 18 条验收：多行与空行行号对齐、纯符号行显示「该行无 token」、语种徽标 ja/en/zh、隐藏符号开关、点词块与表格行弹出词典、复制 JSON、Ctrl+Enter 提交
+- [OK] 回归：播放面板分词卡片渲染 + 点卡片弹词典（含暂停播放、切歌关闭弹窗）；歌词统计页 200 行渲染 + 行点击查词
+- [OK] 搜索矩阵 可愛い/かわいい/痛い/押し寄せる/仕込む/騙す/だます 与 梦→夢、铁/鐵→鉄、愛/風 全过；pnpm --filter @okashi/desktop build 通过
+- [OK] 副作用 A/B：连续 15 次 tokenize 前后 song_state/song_lyrics/lyric_tokens 行数不变，/api/library-revision 恒为 0
+- [OK] 运行期抓到并修掉两处：TokenLineFlow.vue 相对导入写错一级（tsc 不检查 .vue，类型检查放行、运行时 500）；剪贴板在窗口无焦点时抛 NotAllowedError，已加 execCommand 兜底
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 重启应用后复核「非法 JSON 返回 400」——该处主进程改动提交时尚未重启生效
+- 遗留债：useWordStats.ts 仍是 /api/word-detail 的第二份实现，可另开任务迁移到 useWordDetailPopup

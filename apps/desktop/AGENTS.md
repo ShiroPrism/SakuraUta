@@ -29,7 +29,8 @@
 - `src/preload/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
 - `src/shared/types/*`：跨 main/preload/renderer 共享类型，通过 `@shared/*` 别名引用（同时在 `electron.vite.config.ts` 与 `tsconfig.json` 中配置）
 - `src/renderer/router.ts`：顶层路由唯一事实源（ADR-0021）——路由表、`SIDEBAR_ITEMS`、启动路由恢复（hash 模式，须在 `createRouter` 前以 `history.replaceState` 种入恢复目标）
-- `src/renderer/App.vue`：主界面与播放器联动；顶层页面经 `<RouterView>` + `viewBindings`（按路由 name 组装的 props/事件表）切换，全局播放器/浮层/弹窗在 RouterView 外
+- `src/renderer/App.vue`：**组合根**（ADR-0022）——只做模块装配、模板绑定、`provide` 与挂载引导；状态与规则在 `composables/use*.ts`，View 的 props/事件投影在 `composables/useViewBindings.ts`；设计令牌（`--ok-*`）与全局兜底样式仍留在其 `<style>` 中（不新增全局样式文件）
+- `src/renderer/composables/useViewBindings.ts`：RouterView 绑定表唯一位置（ADR-0021/0022）——按路由 name 组装 props/事件；新增 View 必须在此补 case 并同步 `ViewBindingContext`
 - `src/renderer/env.d.ts`：Renderer 侧 API 类型
 - `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`），main 构建入口固定为 `src/main/index.ts`
 
@@ -60,6 +61,7 @@ pnpm --filter @okashi/desktop build
 ## 验证重点
 
 - 通用改动：`pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击命中后播放、歌词联动。
+- 改 App shell（App.vue / `composables/useViewBindings.ts` / shell 类 composable）或路由绑定：跑 `outputs/verify-app-shell.mjs`（需 dev 应用在 `127.0.0.1:9222` 上运行），它覆盖启动、侧栏九页、五十音图 46 格、搜索→点播→歌词联动、队列面板、正在播放浮层与歌词右键菜单、设置页、分词页（含零副作用）、歌词统计页与控制台零错误断言。
 - 改搜索 UI 或结果结构：额外回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`。
 - 改跨语言/汉字搜索：额外回归 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，并确认日语汉字查询的 token 展示为日语词性/读音（ADR-0009）。
 - 改歌词/播放器交互：验证右键菜单不误关闭、字号调整不引起抖动、时间偏移可连续 `±0.5s` 累加且切歌归零、翻译/罗马音互斥、罗马音按空格分段显示。

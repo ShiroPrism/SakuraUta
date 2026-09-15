@@ -1,13 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
-
-interface SongLine {
-  time: number;
-  rawText: string;
-  rubyText?: string;
-  romajiText?: string;
-}
+import type { SongLine } from '../types/media.js';
 
 interface DisplaySongLine {
   time: number;
@@ -316,6 +310,21 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     { deep: true }
   );
 
+  /**
+   * 按时间戳（3 位小数）索引的罗马音。歌词元信息面板有自己的条目时间，
+   * 无法直接用行对象，故在此把 displayedSongLines 的罗马音摊成查表。
+   */
+  const romajiByTime = computed(() => {
+    const record: Record<string, string> = {};
+    for (const line of displayedSongLines.value) {
+      if (!line.romajiText) {
+        continue;
+      }
+      record[line.time.toFixed(3)] = line.romajiText;
+    }
+    return record;
+  });
+
   onMounted(() => {
     window.addEventListener('resize', recalculateLyricEdgeSpacers);
     nextTick(() => {
@@ -325,11 +334,14 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
 
   onBeforeUnmount(() => {
     window.removeEventListener('resize', recalculateLyricEdgeSpacers);
+    // 隐藏滚动提示的定时器由本模块拥有，卸载时自行收口（此前由 App.vue 代为清理）。
+    clearHideLyricScrollTimer();
   });
 
   return {
     displayedSongLines,
     activeLyricIndex,
+    romajiByTime,
     lyricTopSpacerHeight,
     lyricBottomSpacerHeight,
     isLyricTimelineVisible,

@@ -5,6 +5,11 @@ interface UseAudioPlayerOptions {
   // The player only reads queue entries; the readonly ref keeps this option
   // covariant so callers can pass queues of narrower entry types (e.g. QueueEntry).
   playbackQueue: Readonly<Ref<SearchHit[]>>;
+  /**
+   * 当前队列游标。**所有权在队列侧**（usePlaybackQueue）：删除队列条目会引起游标平移，
+   * 那是队列语义；播放器只读写传入的 ref，不再自己创建。
+   */
+  currentQueueIndex: Ref<number>;
   fetchSongLines: (songId: string) => Promise<void>;
   findQueueIndex: (target: SearchHit) => number;
   getEffectiveLyricTime: (lineTime: number) => number;
@@ -20,7 +25,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   const currentPlayTime = ref(0);
   const duration = ref(0);
   const isPlaying = ref(false);
-  const currentQueueIndex = ref(-1);
   const currentPlayingHit = ref<SearchHit | null>(null);
   const volume = ref(0.2);
   const playbackRate = ref(1);
@@ -82,18 +86,18 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       currentPlayTime.value = audio.currentTime;
       await audio.play();
       currentPlayingHit.value = { ...result };
-      currentQueueIndex.value = options.findQueueIndex(result);
+      options.currentQueueIndex.value = options.findQueueIndex(result);
     } catch (playError) {
       options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
     }
   };
 
   const playPrevious = async () => {
-    if (currentQueueIndex.value <= 0) {
+    if (options.currentQueueIndex.value <= 0) {
       return;
     }
 
-    const targetIndex = currentQueueIndex.value - 1;
+    const targetIndex = options.currentQueueIndex.value - 1;
     const target = options.playbackQueue.value[targetIndex];
     if (!target) {
       return;
@@ -102,7 +106,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   };
 
   const playNext = async () => {
-    const targetIndex = currentQueueIndex.value + 1;
+    const targetIndex = options.currentQueueIndex.value + 1;
     const target = options.playbackQueue.value[targetIndex];
     if (!target) {
       return;
@@ -220,7 +224,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     currentPlayTime,
     duration,
     isPlaying,
-    currentQueueIndex,
+    currentQueueIndex: options.currentQueueIndex,
     currentPlayingHit,
     volume,
     playbackRate,

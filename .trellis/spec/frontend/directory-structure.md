@@ -45,6 +45,19 @@ apps/desktop/src/renderer/
 		useTokenization.ts
 		useShadowReading.ts
 		useAnki.ts
+		# App shell（ADR-0022，组合根的组成部分）
+		useViewBindings.ts
+		useAppNavigation.ts
+		useAppearance.ts
+		useUiPreferences.ts
+		usePlaybackQueue.ts
+		usePlaybackPanels.ts
+		useNowPlaying.ts
+		useSongLyrics.ts
+		useGojuuonLinePlayback.ts
+		useTokenizationSync.ts
+		useDerivedDataRefresh.ts
+		useViewEntryEffects.ts
 ```
 
 ## Routing
@@ -56,16 +69,20 @@ apps/desktop/src/renderer/
 
 ## Ownership Rules
 
-- `App.vue`: composition root, page-level wiring, panel orchestration.
+- `App.vue`: composition root only — module assembly, template binding, `provide`, mount bootstrap. No business rules (ADR-0022).
 - `components/*`: view panels and focused UI interactions.
-- `composables/*`: reusable stateful behavior (search, playback, lyrics, settings, tokenization).
+- `composables/*`: reusable stateful behavior (search, playback, lyrics, settings, tokenization) **and** the app-shell modules that own shell state/rules (navigation, appearance, preferences, queue, panels, derived-data refresh).
+- `utils/*`: pure helpers with no Vue state (`formatTime`, `parseSongIdFallback`, `tokenDisplay`, `smoothScroll`).
+- `types/*`: renderer-local types (`ui.ts` for view/UI state, `media.ts` for media API payload shapes).
 - `env.d.ts`: renderer-facing type contract for bridge/API surface.
 
 ## Placement Rules for New Code
 
+- If a piece of state or a rule has a name, it belongs in a composable — not in `App.vue` (ADR-0022). The composition root may only wire modules together.
 - If logic is reusable across multiple panels, put it in a composable.
 - If logic is a one-panel rendering concern, keep it in that panel component.
 - If logic belongs to search/index/NLP behavior, implement it in backend/package layer, not renderer.
+- Cross-module circular needs (queue cursor ↔ player, search completion ↔ queue, shadow playback ↔ panel visibility) are wired with runtime callbacks in the composition root, not by relaxing module boundaries.
 
 ## Naming Conventions
 

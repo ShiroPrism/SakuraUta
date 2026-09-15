@@ -9,7 +9,6 @@ interface SearchApiResponse {
 
 interface UseSearchOptions {
   isSearchLocked: Ref<boolean>;
-  recordNoResultSearchHistory: Ref<boolean>;
   setError: (message: string) => void;
   clearError: () => void;
   persistUiSettings: () => void;
@@ -25,6 +24,8 @@ export function useSearch(options: UseSearchOptions) {
   const hasSearched = ref(false);
   const searchHistory = ref<string[]>([]);
   const searchHistoryLimit = ref(10);
+  // 「无结果的查询也进历史」开关：属于搜索行为本身，由本模块持有（持久化见 useUiPreferences）。
+  const recordNoResultSearchHistory = ref(true);
   const queryMeta = ref<SearchQueryMeta | null>(null);
 
   const normalizeSearchInputForDisplay = (text: string) => {
@@ -168,7 +169,7 @@ export function useSearch(options: UseSearchOptions) {
       queryMeta.value = normalized.query ?? null;
 
       const normalizedWord = normalized.query?.word ?? searchQuery.value;
-      if (options.recordNoResultSearchHistory.value || results.value.length > 0) {
+      if (recordNoResultSearchHistory.value || results.value.length > 0) {
         pushSearchHistory(normalizedWord);
       }
       options.onSearchCompleted();
@@ -188,6 +189,7 @@ export function useSearch(options: UseSearchOptions) {
     hasSearched,
     searchHistory,
     searchHistoryLimit,
+    recordNoResultSearchHistory,
     queryMeta,
     onSearchInput,
     handleSearch,

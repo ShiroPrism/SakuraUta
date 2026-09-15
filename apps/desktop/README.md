@@ -28,7 +28,9 @@ Node 与 Electron ABI 通用，**无需 electron-rebuild**（ADR-0005）。
 - `src/main.ts`：Electron 主进程与 IPC
 - `src/main-dev.ts`：本地 HTTP API（搜索/音频/歌词时间轴）
 - `src/preload.ts`：`window.okashi` 桥接
-- `src/renderer/App.vue`：主界面与播放器联动逻辑
+- `src/renderer/App.vue`：组合根（装配 composable + 模板绑定 + 挂载引导，ADR-0022）
+- `src/renderer/composables/`：状态与规则所在（含 App shell 模块：导航、外观、偏好、队列、浮层开关、派生数据刷新）
+- `src/renderer/composables/useViewBindings.ts`：RouterView 的 props/事件投影表（ADR-0021/0022）
 - `src/renderer/env.d.ts`：Renderer API 类型声明
 
 `vite.config.ts` 仅复用 `electron.vite.config.ts` 的 renderer 段，供纯浏览器联调使用。

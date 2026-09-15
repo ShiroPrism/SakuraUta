@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, type Ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
 
 interface UseLyricsDisplayOptions {
   lyricsContainer: Ref<HTMLDivElement | null>;
@@ -167,6 +167,38 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const toggleFuriganaFromContextMenu = () => {
     furiganaEnabled.value = !furiganaEnabled.value;
   };
+
+  // ── 右键菜单的「点击外部 / Esc 关闭」───────────────────────────────────────
+  // 菜单状态与菜单元素都在本模块，故关闭监听也归本模块：此前挂在 App.vue 上，
+  // 等于让组合根代管别人的状态。
+  const onGlobalPointerDown = (event: PointerEvent) => {
+    const target = event.target;
+    if (!(target instanceof Node)) {
+      closeLyricsContextMenu();
+      return;
+    }
+
+    const menuElement = lyricsContextMenuRef.value;
+    if (isLyricsContextMenuVisible.value && (!menuElement || !menuElement.contains(target))) {
+      closeLyricsContextMenu();
+    }
+  };
+
+  const onGlobalKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') {
+      closeLyricsContextMenu();
+    }
+  };
+
+  onMounted(() => {
+    document.addEventListener('pointerdown', onGlobalPointerDown);
+    document.addEventListener('keydown', onGlobalKeyDown);
+  });
+
+  onBeforeUnmount(() => {
+    document.removeEventListener('pointerdown', onGlobalPointerDown);
+    document.removeEventListener('keydown', onGlobalKeyDown);
+  });
 
   return {
     furiganaEnabled,

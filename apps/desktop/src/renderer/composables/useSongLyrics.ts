@@ -2,26 +2,63 @@ import { ref } from 'vue';
 import type { SongLine } from '../types/media.js';
 
 /**
- * 当前歌曲的歌词行（`/api/song-lines`）。
+ * 按 songId 归属的歌词行缓存（`/api/song-lines`）。
  *
- * 切歌时由播放器（useAudioPlayer 的 onBeforeSwitchSong 之后）并行拉取，行数据供
- * 时间轴（useLyricsTimeline）与分词同步（useTokenization）共同消费，故独立成模块：
- * 谁都不拥有它、谁都要读它。
+ * 两个读者、一份数据（ADR-0023）：
+ * - **播放上下文**取当前播放歌曲的行（`App.vue` 用 computed 投影），供时间轴与分词同步消费；
+ * - **搜索上下文**取选中命中所在歌曲的行，供命中上下文窗口消费。
+ *
+ * 命中常属于另一首并未播放的歌，所以它不能再像以前那样是一个"当前歌曲"的 ref ——
+ * 那会让播放链路读到命中歌曲的歌词。谁都不"拥有"这些行，谁都要按 songId 去读。
  */
 export function useSongLyrics() {
-  const songLines = ref<SongLine[]>([]);
+  const linesBySongId = ref<Record<string, SongLine[]>>({});
+  /** 同一 songId 的在途请求：命中行与其音频会并发触发同一首的加载，必须合并。 */
+  const pendingRequests = new Map<string, Promise<SongLine[]>>();
 
-  const fetchSongLines = async (songId: string) => {
-    const response = await fetch(`http://localhost:3001/api/song-lines?songId=${encodeURIComponent(songId)}`);
-    if (!response.ok) {
-      throw new Error('加载歌词时间轴失败');
+  const ensureSongLines = async (songId: string): Promise<SongLine[]> => {
+    const normalizedSongId = songId.trim();
+    if (!normalizedSongId) {
+      return [];
     }
-    const payload = (await response.json()) as { lines?: SongLine[] };
-    songLines.value = payload.lines ?? [];
+
+    const cached = linesBySongId.value[normalizedSongId];
+    if (cached) {
+      return cached;
+    }
+
+    const pending = pendingRequests.get(normalizedSongId);
+    if (pending) {
+      return pending;
+    }
+
+    const request = (async () => {
+      const response = await fetch(
+        `http://localhost:3001/api/song-lines?songId=${encodeURIComponent(normalizedSongId)}`
+      );
+      if (!response.ok) {
+        throw new Error('加载歌词时间轴失败');
+      }
+
+      const payload = (await response.json()) as { lines?: SongLine[] };
+      const lines = payload.lines ?? [];
+      linesBySongId.value = { ...linesBySongId.value, [normalizedSongId]: lines };
+      return lines;
+    })();
+
+    pendingRequests.set(normalizedSongId, request);
+    try {
+      return await request;
+    } finally {
+      pendingRequests.delete(normalizedSongId);
+    }
   };
 
+  /** 只读缓存；未加载过返回空数组（加载走 `ensureSongLines`）。 */
+  const getSongLines = (songId: string): SongLine[] => linesBySongId.value[songId] ?? [];
+
   return {
-    songLines,
-    fetchSongLines
+    ensureSongLines,
+    getSongLines
   };
 }

@@ -57,7 +57,7 @@
           >
             <button
               class="min-w-0 flex-1 cursor-pointer rounded-[8px] px-[10px] py-2 text-left transition-colors duration-150 ease-out hover:bg-[var(--ok-control-hover)]"
-              @click="playResult({ ...hit, songId: song.songId })"
+              @click="playHit({ ...hit, songId: song.songId })"
             >
               <div class="mb-[2px] flex items-baseline gap-2">
                 <span class="text-xs text-[var(--ok-text-muted)]">@ {{ formatTime(hit.time) }}</span>
@@ -79,6 +79,14 @@
                 </template>
                 <template v-else>{{ hit.rawText ?? '' }}</template>
               </p>
+            </button>
+            <button
+              class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[color-mix(in_srgb,var(--ok-brand)_18%,transparent)]"
+              title="加入播放队列并打开全屏学习面板"
+              @click.stop="playHitGlobally({ ...hit, songId: song.songId })"
+            >
+              <ListMusic class="h-3.5 w-3.5" />
+              全局播放
             </button>
             <button
               class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
@@ -103,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { Layers } from 'lucide-vue-next';
+import { Layers, ListMusic } from 'lucide-vue-next';
 import type { GroupedSearchResult, SearchHitItem as SearchHit } from '@shared/types/search.js';
 
 interface QueryInfo {
@@ -126,7 +134,16 @@ interface Props {
   hasSearched: boolean;
   results: GroupedSearchResult[];
   formatTime: (seconds: number) => string;
-  playResult: (result: SearchHit) => void | Promise<void>;
+  /**
+   * 点命中本体：选中它并**单句播放（试听）**这一句（ADR-0023）。
+   * 只发生在搜索上下文里：不改全局播放状态、不打开面板。
+   */
+  playHit: (result: SearchHit) => void | Promise<void>;
+  /**
+   * 命中条目上的「全局播放」按钮：装载播放队列、定位到这一句并开始播放，
+   * 然后打开全屏学习面板。与 `playHit` 是两件事（按钮上带 `@click.stop`）。
+   */
+  playHitGlobally: (result: SearchHit) => void | Promise<void>;
   openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
 }
 

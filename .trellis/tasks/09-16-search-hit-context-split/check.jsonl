@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量门禁清单：本任务必须用 build 而非 typecheck 证明 .vue 正确"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对搜索上下文与播放上下文是否真的互不驱动、有没有残留的第三套歌词状态"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对 App Shell Boundaries 与 Domain Terms 是否已随本次重构更新"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对重复是否真的消除：DisplaySongLine 单一来源、音频 URL 单一来源、无第二份合并逻辑"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 App.vue 装配 → useViewBindings 投影 → View props → 面板的整条链没有漏改或残留死 prop"}

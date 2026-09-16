@@ -139,14 +139,7 @@ import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
-
-interface DisplaySongLine {
-  time: number;
-  rawText: string;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-}
+import type { DisplayLyricLine } from '../types/lyrics.js';
 
 interface Point {
   x: number;
@@ -174,7 +167,7 @@ interface Props {
   lyricPanelMode: LyricPanelMode;
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
-  displayedSongLines: DisplaySongLine[];
+  displayedSongLines: DisplayLyricLine[];
   activeLyricIndex: number;
   lyricTopSpacerHeight: number;
   lyricBottomSpacerHeight: number;

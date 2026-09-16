@@ -207,14 +207,7 @@ import type { CSSProperties, ComponentPublicInstance } from 'vue';
 import { Check, ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from 'lucide-vue-next';
 import LyricsMetadataPanel from './LyricsMetadataPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
-
-interface DisplaySongLine {
-  time: number;
-  rawText: string;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-}
+import type { DisplayLyricLine } from '../types/lyrics.js';
 
 interface Point {
   x: number;
@@ -225,7 +218,7 @@ interface Props {
   lyricPanelMode: 'timeline' | 'metadata';
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
-  displayedSongLines: DisplaySongLine[];
+  displayedSongLines: DisplayLyricLine[];
   activeLyricIndex: number;
   lyricTopSpacerHeight: number;
   lyricBottomSpacerHeight: number;

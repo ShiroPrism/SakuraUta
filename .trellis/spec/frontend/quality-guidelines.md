@@ -69,7 +69,7 @@ Verified failures in this app's Electron renderer — do not rely on these platf
 - `requestAnimationFrame` callbacks never fire (verified in isolation); timers (`setTimeout`) still work. Do not drive any animation or polling loop with rAF.
 - For animated scrolling use the timer-driven helper `renderer/utils/smoothScroll.ts` (`smoothScrollTo` / `cancelSmoothScroll`). Keep its animation state on the DOM element, not in module-level variables: Vite dev can load the same module twice under different URL forms.
 - Vue `<Transition>` enter/leave class completion detection (`transitionend`) is unreliable; overlay enter/leave animations should use CSS `@keyframes` plus a manual state machine with `setTimeout` (see `NowPlayingOverlay.vue`).
-- Inline arrow function refs inside `v-for` are not supported by Vue and never receive elements; use cached per-index function refs and reset the ref array in `onBeforeUpdate` (see `SimpleLyricsPanel.vue`).
+- Inline arrow function refs inside `v-for` are not supported by Vue and never receive elements; either pass a shared per-index setter down as a prop (see `useLyricsTimeline.setLyricLineRef` → `LyricsDisplayPanel.vue`) or cache per-index function refs and reset the ref array in `onBeforeUpdate`.
 - Tailwind v4 `translate-*` utilities set the native `translate` property, not `transform`; probe `getComputedStyle(el).translate` when debugging.
 
 ### Formatting Config
@@ -80,7 +80,9 @@ ESLint (`eslint.config.mjs`): flat config, `@typescript-eslint/recommended` + `e
 ## Validation Requirements for Frontend Changes
 
 - Run: `pnpm --filter @okashi/desktop build`.
+- ⚠️ **Neither `typecheck` nor `build` type-checks `.vue` files.** `tsc -p tsconfig.json` does not include `.vue`, and `electron-vite`'s esbuild/vite pass only strips types. Verified twice: a wrong relative import inside `<script setup>` (0.19.0) and a call to an **unexported** composable function from `App.vue` (0.23.0) both passed every command-line gate and only failed at runtime. **After touching `App.vue`, a View, or a component, the only trustworthy acceptance is exercising that path in the running app.**
 - Manually verify: app startup, search, click-to-play, lyrics synchronization.
+- When a composable's return shape changes, grep `App.vue` for `useXxx.<member>` call sites and confirm each member is actually exported — `.vue` gives no compile-time protection for this.
 - For search-related UI changes, include regression checks:
 	- `可愛い / かわいい`
 	- `痛い`

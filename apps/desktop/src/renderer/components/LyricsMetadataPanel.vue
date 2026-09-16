@@ -101,7 +101,11 @@
     </div>
 
     <div
+      ref="scrollerRef"
       class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-4 text-[var(--ok-text-primary)]"
+      @wheel="markManualScrollIntent"
+      @pointerdown="markManualScrollIntent"
+      @touchstart="markManualScrollIntent"
     >
       <div v-if="isLoading" class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]">
         歌词元信息加载中...
@@ -153,12 +157,10 @@
             <div
               v-for="(entry, entryIndex) in metadata.entries"
               :key="buildEntryKey(entry, entryIndex)"
-              class="group rounded-[10px] border border-[var(--ok-divider)] bg-transparent px-3 py-2 transition-colors"
-              :class="
-                selectedLineKeys.has(buildEntryKey(entry, entryIndex))
-                  ? 'border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)]'
-                  : ''
-              "
+              :data-located-entry="isLocatedEntry(entry) ? 'true' : undefined"
+              :aria-current="isLocatedEntry(entry) ? 'true' : undefined"
+              class="group rounded-[10px] border px-3 py-2 transition-colors"
+              :class="entryRowClass(entry, entryIndex)"
               @click="toggleLineSelection(buildEntryKey(entry, entryIndex))"
             >
               <div class="flex items-start gap-3">
@@ -173,14 +175,22 @@
                 </label>
                 <span
                   v-if="showMetadataTimeline"
-                  class="w-[72px] flex-shrink-0 pt-0.5 font-mono text-xs tracking-[0.08em] text-[var(--ok-text-muted)]"
+                  class="w-[72px] flex-shrink-0 pt-0.5 font-mono text-xs tracking-[0.08em]"
+                  :class="isLocatedEntry(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'"
                   >{{ entry.timestampLabel }}</span
                 >
                 <div class="min-w-0 flex-1">
                   <p
-                    class="whitespace-pre-wrap break-words text-base leading-7 font-medium text-[var(--ok-text-primary)]"
+                    class="whitespace-pre-wrap break-words leading-7 font-medium"
+                    :class="isLocatedEntry(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
                   >
                     {{ entry.rawText || ' ' }}
+                    <span
+                      v-if="isLocatedEntry(entry)"
+                      class="ml-2 inline-block rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 align-middle text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
+                    >
+                      {{ selectedEntryLabel ?? '命中' }}
+                    </span>
                   </p>
                   <p
                     v-if="showMetadataRomaji && getRomaji(entry.time)"
@@ -251,8 +261,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed } from 'vue';
+import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue';
 import { Copy, Play, Repeat2, Square } from 'lucide-vue-next';
+import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
 interface Props {
@@ -275,6 +286,12 @@ interface Props {
   playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   stopShadowReading: () => void;
+  /**
+   * 需要定位并高亮的条目时间。搜索上下文传入命中句时间；不传（全屏播放面板的用法）时不定位。
+   */
+  selectedEntryTime?: number | null;
+  /** 定位条目的标记文本 —— a11y 要求不能只靠颜色表达，故给一个文字/位置线索。 */
+  selectedEntryLabel?: string;
 }
 
 const props = defineProps<Props>();
@@ -290,6 +307,153 @@ const keyForTime = (time: number) => time.toFixed(3);
 
 const buildEntryKey = (entry: { time: number; rawText: string }, index: number) =>
   `${entry.time.toFixed(3)}:${index}:${entry.rawText}`;
+
+/* ── 定位条目（搜索上下文）───────────────────────────────────────────────────
+ * 命中句与元信息条目的时间同源，正常情况下逐位相等；容差只为避免最后一位往返差异
+ * 让高亮静默消失（与 utils/lyricLines.ts 的匹配容差同值）。
+ */
+const LOCATED_TIME_EPSILON = 0.005;
+
+const isLocatedEntry = (entry: { time: number }): boolean =>
+  props.selectedEntryTime !== null &&
+  props.selectedEntryTime !== undefined &&
+  Math.abs(entry.time - props.selectedEntryTime) <= LOCATED_TIME_EPSILON;
+
+/**
+ * 行容器的状态样式。
+ *
+ * 三种互不相同的含义，不能只靠颜色区分（PRODUCT.md 的无障碍要求）：
+ * - **定位条目**：`--ok-brand-subtle` 洗层 + 1px `--ok-brand-muted` 边 + 品牌色文本 + 「命中」文字标记
+ * - **多选选中**：同一洗层但无边，靠复选框作非颜色线索
+ * - 其余：1px `--ok-divider` 边、透明底
+ * 依据 DESIGN.md「选中/激活 = brand-subtle 底 + brand-text 文本 + 可选 1px brand-muted 边，不用彩色侧边竖条」。
+ */
+const entryRowClass = (entry: { time: number; rawText: string }, index: number) => {
+  if (isLocatedEntry(entry)) {
+    return 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]';
+  }
+  if (selectedLineKeys.value.has(buildEntryKey(entry, index))) {
+    return 'border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)]';
+  }
+  return 'border-[var(--ok-divider)] bg-transparent';
+};
+
+const scrollerRef = ref<HTMLDivElement | null>(null);
+/** 用户自己滚动过就不再自动定位，避免和用户抢滚动。 */
+let hasManualScrollIntent = false;
+let centeringTimers: number[] = [];
+/** 与目标位置的容差：小于它就认为"已经到位"，不做无谓的动画。 */
+const CENTER_TOLERANCE_PX = 6;
+
+const clearCenteringTimers = () => {
+  for (const timer of centeringTimers) {
+    window.clearTimeout(timer);
+  }
+  centeringTimers = [];
+};
+
+/** 把定位条目滚到面板可视区中部（原生 smooth scrollTo 在此渲染器里无效，走既有动画助手）。 */
+const centerLocatedEntry = () => {
+  const scroller = scrollerRef.value;
+  if (!scroller) {
+    return;
+  }
+  const target = scroller.querySelector<HTMLElement>('[data-located-entry="true"]');
+  if (!target) {
+    return;
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const targetTopInScroller = targetRect.top - scrollerRect.top + scroller.scrollTop;
+  const desiredTop = targetTopInScroller - (scroller.clientHeight - targetRect.height) / 2;
+  const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const clampedTop = Math.min(Math.max(0, desiredTop), maxTop);
+
+  // 已经到位就别再动它 —— 重试与"开关切换后复查"都会走到这里。
+  if (Math.abs(scroller.scrollTop - clampedTop) <= CENTER_TOLERANCE_PX) {
+    return;
+  }
+
+  cancelSmoothScroll(scroller);
+  smoothScrollTo(scroller, clampedTop);
+};
+
+/**
+ * 定位安排：立刻一次 + 两次延时重试。
+ *
+ * 条目高度不是一次到位的 —— 罗马音来自另一份请求（`metadataRomajiByTime`），显示开关
+ * 也会改变行高。只滚一次就会在行高变化后偏离目标，表现成"有时没滑到对应项"。
+ * 重试是廉价的（已到位直接返回），且是**有界**的两次，不是轮询。
+ */
+const scheduleCenterLocatedEntry = () => {
+  clearCenteringTimers();
+  void nextTick(() => {
+    if (!hasManualScrollIntent) {
+      centerLocatedEntry();
+    }
+  });
+  for (const delay of [140, 380]) {
+    centeringTimers.push(
+      window.setTimeout(() => {
+        if (!hasManualScrollIntent) {
+          centerLocatedEntry();
+        }
+      }, delay)
+    );
+  }
+};
+
+const markManualScrollIntent = () => {
+  hasManualScrollIntent = true;
+  // 只标记意图不够：已经在飞行中的动画会继续每 16ms 改写 scrollTop，把用户的滚动拽回去。
+  // 必须同时打断它（与 useLyricsTimeline 的 markManualLyricScrollIntent 同一做法）。
+  const scroller = scrollerRef.value;
+  if (scroller) {
+    cancelSmoothScroll(scroller);
+  }
+};
+
+/**
+ * 定位目标的身份。
+ *
+ * 只有它变化（换了命中、换了歌）才算"新的定位需求"；元信息/罗马音晚到、开关切换都只是
+ * 同一目标的重新布局。把两者混为一谈会让"用户已手动滚动"的标记被数据到达清掉，
+ * 于是重试又把位置拽回目标 —— 正是实测里出现过的问题。
+ */
+const locatedTargetKey = () => `${props.selectedEntryTime ?? ''}|${props.metadata?.sourcePath ?? ''}`;
+let lastLocatedTargetKey = '';
+
+// 换定位目标、换歌、条目数量变化、罗马音到达、显示开关切换 —— 都会改变可见行高，
+// 因此都要重新核对位置。但只有换了目标才重置"用户已滚动"的意图。
+watch(
+  [
+    () => props.selectedEntryTime,
+    () => props.metadata?.sourcePath,
+    () => props.metadata?.entries.length,
+    () => props.metadataRomajiByTime,
+    () => props.showMetadataRomaji,
+    () => props.showMetadataTranslation,
+    () => props.showMetadataTimeline
+  ],
+  () => {
+    const key = locatedTargetKey();
+    if (key !== lastLocatedTargetKey) {
+      lastLocatedTargetKey = key;
+      hasManualScrollIntent = false;
+    }
+
+    if (hasManualScrollIntent) {
+      clearCenteringTimers();
+      return;
+    }
+
+    scheduleCenterLocatedEntry();
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(clearCenteringTimers);
 
 const getEntryEndTime = (index: number): number | null => {
   const entries = props.metadata?.entries;

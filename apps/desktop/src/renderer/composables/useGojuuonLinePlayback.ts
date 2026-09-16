@@ -1,6 +1,7 @@
-import { computed, ref, type Ref } from 'vue';
+import { computed, type Ref } from 'vue';
 import type { GojuuonLinePlayPayload, GojuuonLinePlayState } from '@shared/types/gojuuon.js';
 import { useShadowReading } from './useShadowReading.js';
+import { getSongAudioUrl } from '../utils/audioUrl.js';
 
 interface UseGojuuonLinePlaybackOptions {
   volume: Ref<number>;
@@ -9,13 +10,12 @@ interface UseGojuuonLinePlaybackOptions {
 }
 
 /**
- * 五十音单句播放：第二个影子实例（自有音频 URL，与全局播放器相互独立）。
+ * 五十音单句播放：第二个影子实例（按载荷里的 songId 取音频，与全局播放器相互独立）。
  *
  * 启动时暂停全局播放；句尾自动停止；结束后全局不自动恢复、不写最近播放。
  * 状态机的输入是歌词行点击载荷（key = `${songId}@${time}`）。
  */
 export function useGojuuonLinePlayback(options: UseGojuuonLinePlaybackOptions) {
-  const gojuuonAudioUrl = ref('');
   const {
     isShadowPlaying,
     isShadowPaused,
@@ -25,7 +25,7 @@ export function useGojuuonLinePlayback(options: UseGojuuonLinePlaybackOptions) {
     resumeShadowReading,
     stopShadowReading
   } = useShadowReading({
-    activeAudioUrl: gojuuonAudioUrl,
+    resolveAudioUrl: getSongAudioUrl,
     volume: options.volume,
     pauseMainAudio: options.pauseMainAudio
   });
@@ -46,8 +46,7 @@ export function useGojuuonLinePlayback(options: UseGojuuonLinePlaybackOptions) {
       }
       return;
     }
-    gojuuonAudioUrl.value = `http://localhost:3001/api/audio-file?songId=${encodeURIComponent(payload.songId)}`;
-    playSingleLine(payload.time, payload.end, payload.key);
+    playSingleLine(payload.time, payload.end, payload.key, payload.songId);
   };
 
   return {

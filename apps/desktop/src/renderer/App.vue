@@ -230,6 +230,7 @@ import { usePlaybackQueue } from './composables/usePlaybackQueue.js';
 import { usePlaylists } from './composables/usePlaylists.js';
 import { useRecentlyPlayed } from './composables/useRecentlyPlayed.js';
 import { useSearch } from './composables/useSearch.js';
+import { useSearchHitContext } from './composables/useSearchHitContext.js';
 import { useSettings } from './composables/useSettings.js';
 import { useShadowReading } from './composables/useShadowReading.js';
 import { useSongList } from './composables/useSongList.js';
@@ -242,6 +243,7 @@ import { useViewBindings } from './composables/useViewBindings.js';
 import { useViewEntryEffects } from './composables/useViewEntryEffects.js';
 import { useWordStats } from './composables/useWordStats.js';
 import { formatTime } from './utils/playbackTime.js';
+import { getSongAudioUrl } from './utils/audioUrl.js';
 import { parseSongIdFallback } from './utils/songId.js';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
@@ -285,10 +287,6 @@ const search = useSearch({
   },
   persistUiSettings: () => {
     prefs.persistUiSettings();
-  },
-  onSearchCompleted: () => {
-    // Self-owned queue: every completed search replaces the queue wholesale.
-    queue.replaceFromResults(search.results.value);
   }
 });
 
@@ -299,7 +297,7 @@ const gojuuon = useGojuuon({
 });
 const tokenizer = useTokenizer();
 const importFlow = useImport();
-const songLyrics = useSongLyrics();
+const songLineStore = useSongLyrics();
 
 // 歌词显示状态（字号、偏移、右键菜单、翻译/罗马音开关）
 const lyricsContainer = ref<HTMLDivElement | null>(null);
@@ -310,7 +308,7 @@ const lyrics = useLyricsDisplay({ lyricsContainer });
 const audio = useAudioPlayer({
   playbackQueue: queue.playbackQueue,
   currentQueueIndex: queue.currentQueueIndex,
-  fetchSongLines: songLyrics.fetchSongLines,
+  ensureSongLines: songLineStore.ensureSongLines,
   findQueueIndex: queue.findQueueIndex,
   getEffectiveLyricTime: (lineTime) => lyricsTimeline.getEffectiveLyricTime(lineTime),
   onBeforeSwitchSong: () => {
@@ -324,8 +322,12 @@ const audio = useAudioPlayer({
   }
 });
 
+// 播放上下文的歌词行投影：从按 songId 归属的缓存里取"当前播放歌曲"那一份（ADR-0023）。
+// 搜索侧的命中上下文读同一缓存里的另一首歌，两边不共用 ref，因此互不驱动。
+const playbackSongLines = computed(() => songLineStore.getSongLines(audio.playingSongId.value));
+
 const lyricsTimeline = useLyricsTimeline({
-  songLines: songLyrics.songLines,
+  songLines: playbackSongLines,
   currentPlayTime: audio.currentPlayTime,
   lyricClickOffset: lyrics.lyricClickOffset,
   lyricsContainer,
@@ -335,8 +337,28 @@ const lyricsTimeline = useLyricsTimeline({
   isAdjustingLyricLayout: lyrics.isAdjustingLyricLayout
 });
 
-const { lyricsMetadata, isLyricsMetadataLoading, lyricsMetadataError } = useLyricsMetadata({
-  playingSongId: audio.playingSongId
+// 歌词元信息的按 songId 键共享缓存（ADR-0023）：播放上下文跟随当前播放歌曲自动加载，
+// 搜索上下文按需加载命中歌曲的元信息，两者读同一份缓存、各自投影自己那个 songId。
+const lyricsMetadataStore = useLyricsMetadata({ primarySongId: audio.playingSongId });
+const lyricsMetadata = computed(() => lyricsMetadataStore.getLyricsMetadata(audio.playingSongId.value));
+const isLyricsMetadataLoading = computed(() =>
+  lyricsMetadataStore.isLoadingLyricsMetadata(audio.playingSongId.value)
+);
+const lyricsMetadataError = computed(() => lyricsMetadataStore.getLyricsMetadataError(audio.playingSongId.value));
+
+// 搜索上下文（ADR-0023）：只由"选中的搜索命中"与"当前结果集"驱动，
+// 不读 currentPlayTime / playingSongId / activeLyricIndex。
+const hitContext = useSearchHitContext({
+  results: search.results,
+  ensureSongLines: songLineStore.ensureSongLines,
+  getSongLines: songLineStore.getSongLines,
+  ensureLyricsMetadata: lyricsMetadataStore.ensureLyricsMetadata,
+  getLyricsMetadata: lyricsMetadataStore.getLyricsMetadata,
+  isLoadingLyricsMetadata: lyricsMetadataStore.isLoadingLyricsMetadata,
+  getLyricsMetadataError: lyricsMetadataStore.getLyricsMetadataError,
+  setError: (message) => {
+    error.value = message;
+  }
 });
 
 const nowPlaying = useNowPlaying({ playingSongId: audio.playingSongId });
@@ -351,7 +373,7 @@ const pauseMainAudio = () => {
 };
 
 const shadow = useShadowReading({
-  activeAudioUrl: audio.activeAudioUrl,
+  resolveAudioUrl: getSongAudioUrl,
   volume: audio.volume,
   pauseMainAudio
 });
@@ -466,6 +488,68 @@ const playSongById = async (songId: string) => {
 
 const playSongFromList = async (song: { songId: string }) => {
   await playResult({ songId: song.songId, time: 0, rawText: '', tokens: [] });
+};
+
+// ── 搜索上下文 ↔ 播放上下文：只有两条受控交叉边（ADR-0023）─────────────────────
+
+/** 试听命中窗口里的某一行（含命中行自身）。**不触碰任何全局播放状态。** */
+const playHitLine = (time: number) => {
+  const target = hitContext.buildPreviewTarget(time);
+  if (!target) {
+    return;
+  }
+  shadow.playSingleLine(target.start, target.end, target.key, target.songId);
+};
+
+// 搜索页内嵌的歌词元信息面板：单句播放的目标恒为"选中命中所在的歌曲"。
+// 组件 prop 签名不含 songId（与全屏面板同一套契约），所以按当前命中歌曲注入 ——
+// 这样同一个面板组件在两处分别是"当前播放歌曲"与"选中命中歌曲"，不需要第二套 UI。
+// 裸播放函数在 §4 解构；这里都是调用时才求值，无定义顺序问题。
+const hitSongId = () => hitContext.selectedHit.value?.songId ?? '';
+
+const playHitLineSingle = (startSec: number, endSec: number | null, key: string) =>
+  playSingleLineInSong(startSec, endSec, key, hitSongId());
+
+const loopHitLineSingle = (startSec: number, endSec: number | null, key: string) =>
+  loopSingleLineInSong(startSec, endSec, key, hitSongId());
+
+const playHitLines = (segments: { start: number; end: number | null }[], key: string) =>
+  playMultipleSegmentsInSong(segments, key, hitSongId());
+
+const loopHitLines = (segments: { start: number; end: number | null }[], key: string) =>
+  loopMultipleSegmentsInSong(segments, key, hitSongId());
+
+/**
+ * 点搜索命中 = 选中命中 + 单句播放。
+ *
+ * 不写 playingSongId / currentPlayingHit / currentQueueIndex / activeAudioUrl，
+ * 不改全局音频源，不记「最近播放」，也不打开全屏面板 —— 这些都只属于播放上下文。
+ */
+let hitSelectionToken = 0;
+
+const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
+  const token = (hitSelectionToken += 1);
+  await hitContext.selectHit(hit);
+
+  // 选中要等两份数据（元信息 + 展示行）就绪，期间用户可能又点了别的命中。
+  // 过期的这次必须放弃试听，否则它会用**新命中**的歌曲去放**旧命中**那一句的时间。
+  if (token !== hitSelectionToken) {
+    return;
+  }
+  playHitLine(hit.time);
+};
+
+/**
+ * 命中 → 全局播放（唯一显式入口）。
+ *
+ * 装载队列（该次搜索的全部命中）→ 队列游标落在该命中 → 定位到该句时间并播放 →
+ * 记录「最近播放」→ 打开全屏学习面板。
+ */
+const playSearchHitGlobally = async (hit: SearchHitItem & { songId: string }) => {
+  void hitContext.selectHit(hit);
+  queue.replaceFromResults(search.results.value);
+  await playResult({ songId: hit.songId, time: hit.time, rawText: hit.rawText, tokens: hit.tokens });
+  panels.openNowPlaying();
 };
 
 const seekToLyricTime = (time: number) => {
@@ -618,12 +702,27 @@ const {
   isShadowPlaying,
   shadowActiveKey,
   shadowIsLooping,
-  playSingleLine,
-  loopSingleLine,
-  playMultipleSegments,
-  loopMultipleSegments,
+  playSingleLine: playSingleLineInSong,
+  loopSingleLine: loopSingleLineInSong,
+  playMultipleSegments: playMultipleSegmentsInSong,
+  loopMultipleSegments: loopMultipleSegmentsInSong,
   stopShadowReading
 } = shadow;
+
+// 歌词面板侧的单句播放目标恒为「当前播放歌曲」：那块面板只呈现这首歌（ADR-0023）。
+// 搜索侧的命中上下文不走这四个包装 —— 它自己带上命中歌曲的 songId。
+// 包装同时也把组件的 prop 签名（不含 songId）与影子播放的"必须指明歌曲"契约隔开。
+const playSingleLine = (startSec: number, endSec: number | null, key: string) =>
+  playSingleLineInSong(startSec, endSec, key, audio.playingSongId.value);
+
+const loopSingleLine = (startSec: number, endSec: number | null, key: string) =>
+  loopSingleLineInSong(startSec, endSec, key, audio.playingSongId.value);
+
+const playMultipleSegments = (segments: { start: number; end: number | null }[], key: string) =>
+  playMultipleSegmentsInSong(segments, key, audio.playingSongId.value);
+
+const loopMultipleSegments = (segments: { start: number; end: number | null }[], key: string) =>
+  loopMultipleSegmentsInSong(segments, key, audio.playingSongId.value);
 const { isRebuilding, rebuildStatus, ankiConnectUrl, ankiDeckName, ankiMediaPath, ankiNoteType } = settings;
 
 // ── 5. RouterView 绑定表（ADR-0021）───────────────────────────────────────────
@@ -640,7 +739,12 @@ const viewBindings = useViewBindings({
   importFlow,
   settings,
   lyrics,
-  lyricsTimeline,
+  hitContext,
+  linePlayback: {
+    activeKey: shadow.shadowActiveKey,
+    isPlaying: shadow.isShadowPlaying,
+    isLooping: shadow.shadowIsLooping
+  },
   audio,
   derived,
   shell: {
@@ -652,6 +756,13 @@ const viewBindings = useViewBindings({
     playResult,
     playSongById,
     playSongFromList,
+    selectSearchHit,
+    playSearchHitGlobally,
+    playHitLineSingle,
+    loopHitLineSingle,
+    playHitLines,
+    loopHitLines,
+    stopShadowReading,
     seekToLyricTime,
     onSelectStatWord,
     onParseImport: handleParseImport,

@@ -1,5 +1,6 @@
 import { ref, type Ref } from 'vue';
 import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
+import { getSongAudioUrl } from '../utils/audioUrl.js';
 
 interface UseAudioPlayerOptions {
   // The player only reads queue entries; the readonly ref keeps this option
@@ -10,7 +11,8 @@ interface UseAudioPlayerOptions {
    * 那是队列语义；播放器只读写传入的 ref，不再自己创建。
    */
   currentQueueIndex: Ref<number>;
-  fetchSongLines: (songId: string) => Promise<void>;
+  /** 确保某首歌的歌词行已加载（按 songId 缓存，重复调用不重复请求）。 */
+  ensureSongLines: (songId: string) => Promise<unknown>;
   findQueueIndex: (target: SearchHit) => number;
   getEffectiveLyricTime: (lineTime: number) => number;
   onBeforeSwitchSong: () => void;
@@ -59,7 +61,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     options.clearError();
 
     try {
-      const resolvedAudioUrl = `http://localhost:3001/api/audio-file?songId=${encodeURIComponent(result.songId)}`;
+      const resolvedAudioUrl = getSongAudioUrl(result.songId);
 
       const shouldResetSource = activeAudioUrl.value !== resolvedAudioUrl;
       if (shouldResetSource) {
@@ -69,7 +71,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
         // Fire lyrics fetch in parallel with audio loading — the server
         // can handle both concurrently now that DB connections are cached
         // and metadata is lazily persisted (no repeated parseFile blocking).
-        void options.fetchSongLines(result.songId);
+        void options.ensureSongLines(result.songId);
       }
 
       const audio = audioPlayer.value;

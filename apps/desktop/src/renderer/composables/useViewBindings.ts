@@ -11,9 +11,9 @@ import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
 import type { useImport } from './useImport.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
-import type { useLyricsTimeline } from './useLyricsTimeline.js';
 import type { usePlaylists } from './usePlaylists.js';
 import type { useSearch } from './useSearch.js';
+import type { useSearchHitContext } from './useSearchHitContext.js';
 import type { useSettings } from './useSettings.js';
 import type { useSongList } from './useSongList.js';
 import type { useTokenizer } from './useTokenizer.js';
@@ -40,7 +40,20 @@ export interface ViewBindingContext {
   importFlow: ReturnType<typeof useImport>;
   settings: ReturnType<typeof useSettings>;
   lyrics: ReturnType<typeof useLyricsDisplay>;
-  lyricsTimeline: ReturnType<typeof useLyricsTimeline>;
+  /**
+   * 搜索上下文（ADR-0023）：只被搜索视图消费，与播放上下文（`lyricsTimeline`）互不驱动。
+   * 播放上下文的时间轴派生刻意**不**进这张表 —— 它只投影到全屏播放面板。
+   */
+  hitContext: ReturnType<typeof useSearchHitContext>;
+  /**
+   * 单句播放（影子播放）的活动状态。一个实例同时服务歌词面板的「播放此句」与搜索命中面板的
+   * 「试听这句」—— 两处是同一能力的两个入口，不是两套状态。
+   */
+  linePlayback: {
+    activeKey: Ref<string>;
+    isPlaying: Ref<boolean>;
+    isLooping: Ref<boolean>;
+  };
   audio: ReturnType<typeof useAudioPlayer>;
   derived: ReturnType<typeof useDerivedDataRefresh>;
   /** 组合根自持的界面状态与跨子系统动作。 */
@@ -53,6 +66,17 @@ export interface ViewBindingContext {
     playResult: (hit: SearchHitItem) => Promise<void>;
     playSongById: (songId: string) => Promise<void>;
     playSongFromList: (song: { songId: string }) => Promise<void>;
+    /** 点搜索命中：选中命中 + 单句播放（只发生在搜索上下文里）。 */
+    selectSearchHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;
+    /** 命中条目上的「全局播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
+    playSearchHitGlobally: (hit: SearchHitItem & { songId: string }) => Promise<void>;
+    /** 搜索页内嵌面板的单句播放包装：目标恒为选中命中所在的歌曲。 */
+    playHitLineSingle: (startSec: number, endSec: number | null, key: string) => void;
+    loopHitLineSingle: (startSec: number, endSec: number | null, key: string) => void;
+    playHitLines: (segments: { start: number; end: number | null }[], key: string) => void;
+    loopHitLines: (segments: { start: number; end: number | null }[], key: string) => void;
+    /** 停止当前单句播放（两处入口共用同一个影子播放实例）。 */
+    stopShadowReading: () => void;
     seekToLyricTime: (time: number) => void;
     onSelectStatWord: (word: string) => void;
     onParseImport: () => void | Promise<void>;
@@ -63,7 +87,7 @@ export interface ViewBindingContext {
 
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
   const { nav, appearance, search, songLibrary, playlists, wordStats, gojuuon, gojuuonLine, tokenizer } = context;
-  const { importFlow, settings, lyrics, lyricsTimeline, audio, derived, shell } = context;
+  const { importFlow, settings, lyrics, hitContext, linePlayback, audio, derived, shell } = context;
 
   // 搜索结果里用于展示的查询词信息（首选 token / 展示形 / 原文）。
   const queryInfo = computed(() => {
@@ -99,21 +123,42 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           hasSearched: search.hasSearched.value,
           results: search.results.value,
           formatTime: shell.formatTime,
-          playResult: shell.playResult,
+          playHit: shell.selectSearchHit,
           openAnkiModal: shell.openAnkiModal,
           onSearchInput: search.onSearchInput,
           handleSearch: search.handleSearch,
           clearSearchHistory: search.clearSearchHistory,
           runSearchFromHistory: search.runSearchFromHistory,
           removeSearchHistoryItem: search.removeSearchHistoryItem,
-          displayedSongLines: lyricsTimeline.displayedSongLines.value,
-          activeLyricIndex: lyricsTimeline.activeLyricIndex.value,
-          furiganaEnabled: lyrics.furiganaEnabled.value,
-          showLyricTranslation: lyrics.showLyricTranslation.value,
-          showLyricRomaji: lyrics.showLyricRomaji.value,
-          onLyricLineClick: shell.seekToLyricTime,
-          isManualLyricScrollActive: lyricsTimeline.isManualLyricScrollActive,
-          onLyricsManualScroll: lyricsTimeline.markManualLyricScroll
+          // ── 搜索上下文（ADR-0023）────────────────────────────────────────────
+          // 这里**只**投影命中驱动的状态。播放上下文的 displayedSongLines /
+          // activeLyricIndex / 滚动同步一律不再进搜索页 —— 那是搜索页曾跟随播放滚动的根因。
+          // 命中身份：只保留"是否已选中"（右栏空态判据；身份信息由左栏结果条目承载）
+          hitSelected: !!hitContext.selectedHit.value,
+          // 命中歌曲的歌词元信息（与全屏面板同一个共享缓存、同一份展示口径）
+          hitMetadata: hitContext.lyricsMetadata.value,
+          isHitMetadataLoading: hitContext.isLoadingMetadata.value,
+          hitMetadataError: hitContext.metadataError.value,
+          hitMetadataRomajiByTime: hitContext.songRomajiByTime.value,
+          // 定位与高亮：由命中句时间驱动，与 currentTime 无关
+          hitEntryTime: hitContext.selectedHit.value?.time ?? null,
+          // 面板内的显示开关（界面偏好，不是播放状态）
+          showMetadataTranslation: lyrics.showMetadataTranslation.value,
+          showMetadataRomaji: lyrics.showMetadataRomaji.value,
+          showMetadataTimeline: lyrics.showMetadataTimeline.value,
+          toggleMetadataTranslation: lyrics.toggleMetadataTranslation,
+          toggleMetadataRomaji: lyrics.toggleMetadataRomaji,
+          toggleMetadataTimeline: lyrics.toggleMetadataTimeline,
+          // 单句播放（试听）：活动键与播放态来自唯一的影子播放实例
+          isShadowPlaying: linePlayback.isPlaying.value,
+          shadowActiveKey: linePlayback.activeKey.value,
+          shadowIsLooping: linePlayback.isLooping.value,
+          playHitGlobally: shell.playSearchHitGlobally,
+          playSingleLine: shell.playHitLineSingle,
+          loopSingleLine: shell.loopHitLineSingle,
+          playMultipleSegments: shell.playHitLines,
+          loopMultipleSegments: shell.loopHitLines,
+          stopShadowReading: shell.stopShadowReading
         };
       case 'library':
         return {

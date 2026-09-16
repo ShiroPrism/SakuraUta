@@ -22,38 +22,47 @@
           :has-searched="hasSearched"
           :results="results"
           :format-time="formatTime"
-          :play-result="playResult"
+          :play-hit="playHit"
+          :play-hit-globally="playHitGlobally"
           :open-anki-modal="openAnkiModal"
         />
       </div>
 
-      <!-- Right: live scrolling lyrics -->
+      <!-- Right: 命中歌曲的完整歌词元信息，命中句被定位并高亮；
+           内容由选中的搜索命中驱动，与 currentTime 无关。 -->
       <div
-        class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+        class="flex h-full min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
       >
-        <div class="border-b border-[var(--ok-border)] px-4 py-3">
-          <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">当前歌词</h3>
-          <p class="text-xs text-[var(--ok-text-muted)]">跟随播放实时滚动</p>
+        <div
+          v-if="!hitSelected"
+          class="flex min-h-0 flex-1 flex-col items-center justify-center text-[var(--ok-text-muted)]"
+        >
+          <MousePointerClick :size="32" class="mb-3 opacity-40" />
+          <p class="text-sm">尚未选中搜索命中</p>
+          <p class="mt-1 text-xs">点左侧搜索结果里的一句，这里显示它在整首歌里的位置</p>
         </div>
-        <div class="min-h-0 flex-1 p-3">
-          <div
-            v-if="displayedSongLines.length === 0"
-            class="flex h-full flex-col items-center justify-center text-[var(--ok-text-muted)]"
-          >
-            <Music :size="32" class="mb-3 opacity-40" />
-            <p class="text-sm">未播放歌曲</p>
-            <p class="mt-1 text-xs">搜索并播放歌曲后显示歌词</p>
-          </div>
-          <SimpleLyricsPanel
-            v-else
-            :displayed-song-lines="displayedSongLines"
-            :active-lyric-index="activeLyricIndex"
-            :furigana-enabled="furiganaEnabled"
-            :show-romaji="showLyricRomaji"
-            :show-translation="showLyricTranslation"
-            :is-manual-scroll-active="isManualLyricScrollActive"
-            @line-click="onLyricLineClick"
-            @manual-scroll="onLyricsManualScroll"
+
+        <div v-else class="min-h-0 flex-1 p-3">
+          <LyricsMetadataPanel
+            :metadata="hitMetadata"
+            :is-loading="isHitMetadataLoading"
+            :error="hitMetadataError"
+            :show-metadata-translation="showMetadataTranslation"
+            :show-metadata-romaji="showMetadataRomaji"
+            :show-metadata-timeline="showMetadataTimeline"
+            :toggle-metadata-translation="toggleMetadataTranslation"
+            :toggle-metadata-romaji="toggleMetadataRomaji"
+            :toggle-metadata-timeline="toggleMetadataTimeline"
+            :metadata-romaji-by-time="hitMetadataRomajiByTime"
+            :is-shadow-playing="isShadowPlaying"
+            :shadow-active-key="shadowActiveKey"
+            :shadow-is-looping="shadowIsLooping"
+            :play-single-line="playSingleLine"
+            :loop-single-line="loopSingleLine"
+            :play-multiple-segments="playMultipleSegments"
+            :loop-multiple-segments="loopMultipleSegments"
+            :stop-shadow-reading="stopShadowReading"
+            :selected-entry-time="hitEntryTime"
           />
         </div>
       </div>
@@ -62,19 +71,20 @@
 </template>
 
 <script setup lang="ts">
-import { Music } from 'lucide-vue-next';
+import { MousePointerClick } from 'lucide-vue-next';
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
-import SimpleLyricsPanel from '../components/SimpleLyricsPanel.vue';
+import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';
 import type { SearchHitItem } from '@shared/types/search.js';
+import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
-interface DisplaySongLine {
-  time: number;
-  rawText: string;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-}
+/**
+ * 搜索视图：搜索、搜索结果，以及**选中命中在整首歌里的位置**（ADR-0023）。
+ *
+ * 右栏完整复用歌词元信息面板 —— 不做行窗口裁剪，命中句靠滚动定位 + 选中高亮指出。
+ * 右栏内容由选中的搜索命中驱动，与 `currentTime` 无关；本视图也不含任何播放控制器。
+ * 进全局播放器的入口在**左侧每个命中条目**的「全局播放」按钮上（会顺带打开全屏学习面板）。
+ */
 
 interface Props {
   searchQuery: string;
@@ -92,22 +102,39 @@ interface Props {
   hasSearched: boolean;
   results: { songId: string; hits: SearchHitItem[] }[];
   formatTime: (seconds: number) => string;
-  playResult: (hit: SearchHitItem & { songId: string }) => Promise<void>;
+  /** 点命中本体：选中命中 + 单句播放（试听），不碰全局播放状态。 */
+  playHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;
+  /** 命中条目上的「全局播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
+  playHitGlobally: (hit: SearchHitItem & { songId: string }) => Promise<void>;
   openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
   onSearchInput: (value: string) => void;
   handleSearch: () => Promise<void>;
   clearSearchHistory: () => void;
   runSearchFromHistory: (term: string) => void;
   removeSearchHistoryItem: (term: string) => void;
-  // Lyrics panel state
-  displayedSongLines: DisplaySongLine[];
-  activeLyricIndex: number;
-  furiganaEnabled: boolean;
-  showLyricTranslation: boolean;
-  showLyricRomaji: boolean;
-  onLyricLineClick: (time: number) => void;
-  isManualLyricScrollActive: () => boolean;
-  onLyricsManualScroll: () => void;
+  // ── 命中上下文（搜索上下文，与播放状态无关）────────────────────────────────
+  hitSelected: boolean;
+  /** 命中句时间：面板据此定位并高亮；与 currentTime 无关。 */
+  hitEntryTime: number | null;
+  hitMetadata: LyricsFileMetadata | null;
+  isHitMetadataLoading: boolean;
+  hitMetadataError: string;
+  hitMetadataRomajiByTime: Record<string, string>;
+  showMetadataTranslation: boolean;
+  showMetadataRomaji: boolean;
+  showMetadataTimeline: boolean;
+  toggleMetadataTranslation: () => void;
+  toggleMetadataRomaji: () => void;
+  toggleMetadataTimeline: () => void;
+  // 唯一的影子播放实例（与全屏面板共用），活动键指向"哪一句正在被试听"
+  isShadowPlaying: boolean;
+  shadowActiveKey: string;
+  shadowIsLooping: boolean;
+  playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  loopSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
+  loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
+  stopShadowReading: () => void;
 }
 
 defineProps<Props>();

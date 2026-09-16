@@ -51,6 +51,7 @@ export function usePlaybackPanels(options: UsePlaybackPanelsOptions) {
     isNowPlayingOpen,
     nowPlayingLeftTab,
     isQueuePanelOpen,
+    openNowPlaying,
     closeNowPlaying,
     toggleNowPlaying,
     toggleQueuePanel,

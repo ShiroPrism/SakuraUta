@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端层边界与关键不变量；含 Domain Terms (Playback) 与 App Shell Boundaries，本任务要在此就近补充搜索/播放上下文边界"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新增 HitContextPanel.vue 必须遵循的组件约定"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "新增 useSearchHitContext 与改造 useSongLyrics / useShadowReading / useLyricsTimeline 的 composable 约定"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "状态归属规则；本任务的核心就是把歌词行数据与命中选中状态归位"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "DisplayLyricLine 单一来源收敛与 props/契约类型收紧"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "新增 types/ utils/ composables/ components/ 文件的落位"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验证门禁；确认 pnpm --filter @okashi/desktop build 是唯一能编译 .vue 的门禁"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库边界与验证矩阵；确认 packages/* 零改动、不需要重建索引"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "本任务要消除 4 处 DisplaySongLine 重复与 2 处音频 URL 重复，先查再写"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "搜索上下文/播放上下文的数据流跨多个 composable 与组件，需按跨层思路核对"}

@@ -1,26 +1,22 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
+import { buildDisplayLyricLines, buildRomajiByTime } from '../utils/lyricLines.js';
+import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { SongLine } from '../types/media.js';
 
-interface DisplaySongLine {
-  time: number;
-  rawText: string;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-}
-
 interface UseLyricsTimelineOptions {
-  songLines: Ref<SongLine[]>;
+  /**
+   * 当前播放歌曲的歌词行（由 `App.vue` 从按 songId 归属的歌词行缓存投影而来），
+   * 因此用只读 ref —— 本模块只读它，不拥有它。
+   */
+  songLines: Readonly<Ref<SongLine[]>>;
   currentPlayTime: Ref<number>;
   lyricClickOffset: Ref<number>;
   lyricsContainer: Ref<HTMLDivElement | null>;
   closeLyricsContextMenu: () => void;
   isAdjustingLyricLayout: () => boolean;
 }
-
-const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
 
 export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   const lyricLineRefs = ref<Array<HTMLElement | null>>([]);
@@ -36,44 +32,10 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   let hasManualLyricScrollIntent = false;
 
   const getEffectiveLyricTime = (lineTime: number) => Math.max(0, lineTime + options.lyricClickOffset.value);
-  const containsKanaChars = (text: string) => KANA_CHAR_PATTERN.test(text);
 
-  const displayedSongLines = computed<DisplaySongLine[]>(() => {
-    if (!options.songLines.value.length) {
-      return [];
-    }
-
-    const grouped = new Map<string, SongLine[]>();
-    for (const line of options.songLines.value) {
-      const key = line.time.toFixed(3);
-      const current = grouped.get(key);
-      if (current) {
-        current.push(line);
-      } else {
-        grouped.set(key, [line]);
-      }
-    }
-
-    const merged: DisplaySongLine[] = [];
-    for (const linesAtSameTime of grouped.values()) {
-      const japaneseLine = linesAtSameTime.find((item) => containsKanaChars(item.rawText));
-      const primary = japaneseLine ?? linesAtSameTime[0];
-      const noKanaInGroup = linesAtSameTime.every((item) => !containsKanaChars(item.rawText));
-      const translation = noKanaInGroup
-        ? linesAtSameTime[1]
-        : linesAtSameTime.find((item) => item !== primary && !containsKanaChars(item.rawText));
-
-      merged.push({
-        time: primary.time,
-        rawText: primary.rawText,
-        rubyText: primary.rubyText,
-        romajiText: primary.romajiText,
-        translationText: translation?.rawText
-      });
-    }
-
-    return merged;
-  });
+  // 展示行的构造口径与搜索侧的命中上下文窗口共用一份实现（ADR-0023）：
+  // 同一批歌词在两处显示的文本必然一致，差异只来自各自的取行范围。
+  const displayedSongLines = computed<DisplayLyricLine[]>(() => buildDisplayLyricLines(options.songLines.value));
 
   const activeLyricIndex = computed(() => {
     if (!displayedSongLines.value.length) {
@@ -313,17 +275,9 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   /**
    * 按时间戳（3 位小数）索引的罗马音。歌词元信息面板有自己的条目时间，
    * 无法直接用行对象，故在此把 displayedSongLines 的罗马音摊成查表。
+   * 构造口径与搜索上下文共用一份实现（`buildRomajiByTime`）。
    */
-  const romajiByTime = computed(() => {
-    const record: Record<string, string> = {};
-    for (const line of displayedSongLines.value) {
-      if (!line.romajiText) {
-        continue;
-      }
-      record[line.time.toFixed(3)] = line.romajiText;
-    }
-    return record;
-  });
+  const romajiByTime = computed(() => buildRomajiByTime(displayedSongLines.value));
 
   onMounted(() => {
     window.addEventListener('resize', recalculateLyricEdgeSpacers);

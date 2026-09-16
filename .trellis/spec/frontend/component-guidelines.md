@@ -54,12 +54,19 @@ const emit = defineEmits<{
 
 ## Interaction Patterns to Preserve
 
-- Search result click should continue to align playback and lyrics timeline.
+- **Search result click = 单句播放（试听选中句）**，不改全局播放状态、不写「最近播放」、不打开全屏面板；「全局播放」按钮才是进全局播放器的入口（ADR-0023）。不要让点击命中重新变成"直接切歌 + 全屏学习面板"的隐式联动。
 - Lyrics interaction behavior should preserve current usability constraints:
 	- context menu interaction
 	- cumulative time offset behavior
 	- reset on song switch
 	- translation/romaji mutual exclusivity
+
+## Component Contract Convention
+
+- 面板组件的 props/事件用类型化 `defineProps` + `defineEmits`；事件名 kebab-case（如 `play-line` / `play-global`）。
+- 回调函数 prop（`playHit` / `formatTime` 之类由 View 直接下传的）与本仓既有面板并存，选择时不制造同一个组件内的两套风格。
+- **同一个词在两个上下文里出现时不要合并**：`LyricsMetadataPanel` 的定位高亮（搜索上下文的「命中」句）、`LyricsDisplayPanel` 的播放行高亮（播放上下文的 `activeLyricIndex`）、影子播放的活动键（哪一句正在被试听）是三个独立概念，来源、驱动与样式都要分开。
+- **靠 prop 的"可选性"复用面板，而不是复制一份**：`LyricsMetadataPanel` 在搜索页与全屏面板是同一个组件，差异只有"是否传 `selectedEntryTime`"（是否定位高亮）。新增需求优先考虑加可选 prop 而不是分叉组件。
 
 ## Common Mistakes to Avoid
 

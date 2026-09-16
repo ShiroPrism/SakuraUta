@@ -6,11 +6,26 @@ interface ShadowSegment {
   end: number | null;
 }
 
-export function useShadowReading(options: {
-  activeAudioUrl: Ref<string>;
+interface UseShadowReadingOptions {
+  /**
+   * 按 songId 解析音频地址。
+   *
+   * 曾经是一个由调用方在外面赋值的 `activeAudioUrl` ref，实际取值就是"全局播放器当前那首歌"，
+   * 于是"试听另一首歌的某一句"做不到（搜索结果命中常属于另一首歌）。改成按 songId 解析后，
+   * 播放目标由每次播放请求显式给出。
+   */
+  resolveAudioUrl: (songId: string) => string;
   volume: Ref<number>;
   pauseMainAudio: () => void;
-}) {
+}
+
+/**
+ * 单句播放（影子播放）：用独立 `<audio>` 播放若干时间区间，与全局播放器相互独立。
+ *
+ * 每个播放入口都必须给出 `songId` —— 目标歌曲是"放哪首歌的哪一段"这件事的一半，
+ * 留默认值就等于把它重新变成隐含状态。暂停全局播放、句尾自停、不自动恢复都是既有语义。
+ */
+export function useShadowReading(options: UseShadowReadingOptions) {
   const shadowAudio = new Audio();
 
   // Keep shadow volume in sync with main player
@@ -34,8 +49,41 @@ export function useShadowReading(options: {
   let isLooping = false;
   let stopRequested = false;
   let cleanupTimeUpdate: (() => void) | null = null;
+  /**
+   * 本次播放的世代号。
+   *
+   * 每次 start/stop/pause/resume 都自增；所有异步续段（等待音频就绪、play() 的
+   * Promise、换段）在继续前都必须确认自己仍是当前世代，否则直接放弃。
+   * 没有它时，上一次尝试的失败回调会清掉**新的**播放状态，表现为"点了播放却没声音"。
+   */
+  let playbackGeneration = 0;
 
   const FALLBACK_DURATION = 5; // seconds to play for the last entry
+
+  /** 等待音频元数据就绪。未就绪就写 currentTime 会被丢弃，play() 也可能被中断。 */
+  const ensureShadowReady = async () => {
+    if (shadowAudio.readyState >= 1) {
+      return;
+    }
+
+    await new Promise<void>((resolve, reject) => {
+      const detach = () => {
+        shadowAudio.removeEventListener('loadedmetadata', onLoadedMetadata);
+        shadowAudio.removeEventListener('error', onError);
+      };
+      const onLoadedMetadata = () => {
+        detach();
+        resolve();
+      };
+      const onError = () => {
+        detach();
+        reject(new Error('音频加载失败'));
+      };
+
+      shadowAudio.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+      shadowAudio.addEventListener('error', onError, { once: true });
+    });
+  };
 
   /**
    * Merge segments whose end === next.start so consecutive LRC lines
@@ -76,7 +124,11 @@ export function useShadowReading(options: {
     stopRequested = false;
   };
 
-  const playSegment = (segment: ShadowSegment) => {
+  const playSegment = async (segment: ShadowSegment, generation: number) => {
+    if (generation !== playbackGeneration) {
+      return;
+    }
+
     // Remove old listener if any
     if (cleanupTimeUpdate) {
       cleanupTimeUpdate();
@@ -84,11 +136,31 @@ export function useShadowReading(options: {
     }
 
     const endTime = segment.end ?? segment.start + FALLBACK_DURATION;
-    shadowCurrentSegmentStart.value = segment.start;
 
+    // 音频源刚换过时必须等元数据就绪，否则 currentTime 与 play() 都可能被丢弃。
+    try {
+      await ensureShadowReady();
+    } catch {
+      if (generation === playbackGeneration) {
+        cleanup();
+      }
+      return;
+    }
+    if (generation !== playbackGeneration) {
+      return;
+    }
+    // 等待期间被暂停：不要用就绪后的 seek+play 覆盖暂停意图。
+    if (isShadowPaused.value) {
+      return;
+    }
+
+    shadowCurrentSegmentStart.value = segment.start;
     shadowAudio.currentTime = segment.start;
 
     const onTimeUpdate = () => {
+      if (generation !== playbackGeneration) {
+        return;
+      }
       if (shadowAudio.currentTime >= endTime) {
         if (stopRequested) {
           cleanup();
@@ -99,11 +171,11 @@ export function useShadowReading(options: {
         const nextIndex = currentSegmentIndex + 1;
         if (nextIndex < currentSegments.length) {
           currentSegmentIndex = nextIndex;
-          playSegment(currentSegments[nextIndex]);
+          void playSegment(currentSegments[nextIndex], generation);
         } else if (isLooping) {
           // Restart from first segment
           currentSegmentIndex = 0;
-          playSegment(currentSegments[0]);
+          void playSegment(currentSegments[0], generation);
         } else {
           cleanup();
         }
@@ -113,13 +185,36 @@ export function useShadowReading(options: {
     shadowAudio.addEventListener('timeupdate', onTimeUpdate);
     cleanupTimeUpdate = () => shadowAudio.removeEventListener('timeupdate', onTimeUpdate);
 
-    shadowAudio.play().catch(() => {
-      cleanup();
-    });
+    try {
+      await shadowAudio.play();
+    } catch {
+      // 只有仍然是当前世代才算真失败：上一次尝试被新目标打断时，
+      // 它的 play() 会以 AbortError 拒绝，此时清理会误伤正在播的那一段。
+      if (generation === playbackGeneration) {
+        cleanup();
+      }
+    }
   };
 
-  const startPlayback = (rawSegments: ShadowSegment[], loop: boolean, key: string) => {
+  const startPlayback = (rawSegments: ShadowSegment[], loop: boolean, key: string, songId: string) => {
     if (rawSegments.length === 0) return;
+
+    // 同 key 同模式再点 = 停止。放在取源之前：停止不需要知道音频地址。
+    if (shadowActiveKey.value === key && shadowIsLooping.value === loop && isShadowPlaying.value) {
+      playbackGeneration += 1;
+      cleanup();
+      return;
+    }
+
+    // 目标解析失败时**什么都不动** —— 尤其不暂停全局播放器，
+    // 否则会留下"音乐被暂停且没别的东西在响"的假死状态。
+    const url = options.resolveAudioUrl(songId);
+    if (!url) {
+      return;
+    }
+
+    playbackGeneration += 1;
+    const generation = playbackGeneration;
 
     // Pause the main audio — not resumed after shadow reading ends (per requirements)
     options.pauseMainAudio();
@@ -131,18 +226,10 @@ export function useShadowReading(options: {
     shadowAudio.pause();
     stopRequested = false;
 
-    // If same key and same mode: toggle off
-    if (shadowActiveKey.value === key && shadowIsLooping.value === loop && isShadowPlaying.value) {
-      cleanup();
-      return;
-    }
-
     // Fresh run (new key or restart): clear any stale paused flag from a previous run
     isShadowPaused.value = false;
 
-    // Sync audio source
-    const url = options.activeAudioUrl.value;
-    if (!url) return;
+    // Sync audio source to the requested target song
     if (shadowAudio.src !== url) {
       shadowAudio.src = url;
     }
@@ -157,27 +244,29 @@ export function useShadowReading(options: {
     shadowActiveKey.value = key;
     shadowIsLooping.value = loop;
 
-    playSegment(segments[0]);
+    void playSegment(segments[0], generation);
   };
 
-  const playSingleLine = (startSec: number, endSec: number | null, key: string) => {
-    startPlayback([{ start: startSec, end: endSec }], false, key);
+  const playSingleLine = (startSec: number, endSec: number | null, key: string, songId: string) => {
+    startPlayback([{ start: startSec, end: endSec }], false, key, songId);
   };
 
-  const loopSingleLine = (startSec: number, endSec: number | null, key: string) => {
-    startPlayback([{ start: startSec, end: endSec }], true, key);
+  const loopSingleLine = (startSec: number, endSec: number | null, key: string, songId: string) => {
+    startPlayback([{ start: startSec, end: endSec }], true, key, songId);
   };
 
-  const playMultipleSegments = (segments: ShadowSegment[], key: string) => {
-    startPlayback(segments, false, key);
+  const playMultipleSegments = (segments: ShadowSegment[], key: string, songId: string) => {
+    startPlayback(segments, false, key, songId);
   };
 
-  const loopMultipleSegments = (segments: ShadowSegment[], key: string) => {
-    startPlayback(segments, true, key);
+  const loopMultipleSegments = (segments: ShadowSegment[], key: string, songId: string) => {
+    startPlayback(segments, true, key, songId);
   };
 
   const stopShadowReading = () => {
     stopRequested = true;
+    // 让在途的"等待就绪 → seek → play"续段作废，否则它会在停止后把声音放起来。
+    playbackGeneration += 1;
     cleanup();
   };
 

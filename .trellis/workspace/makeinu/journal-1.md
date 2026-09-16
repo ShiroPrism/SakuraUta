@@ -357,3 +357,45 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 11: 搜索命中上下文与播放上下文分离（ADR-0023 / 0.23.0）
+
+**Date**: 2026-09-16
+**Task**: 搜索命中上下文与播放上下文分离（ADR-0023 / 0.23.0）
+**Branch**: `main`
+
+### Summary
+
+把搜索页右栏从「跟随全局播放的实时歌词」改为「由选中搜索命中驱动的静态上下文」，右栏完整复用 LyricsMetadataPanel（定位+高亮命中句）；「全局播放」下移到每个搜索结果条目并自动打开全屏学习面板；修掉点击播放卡住与右栏定位不稳两个缺陷。
+
+### Main Changes
+
+- SearchView 删除 5 项播放派生投影，右栏只由选中命中+结果集驱动；实测播放推进 8s 搜索页内容逐字不变
+- 右栏复用 LyricsMetadataPanel（新增可选 selectedEntryTime/selectedEntryLabel），删右栏标题条与 HitContextPanel 方案
+- 「全局播放」下移到搜索结果条目：装队列→落游标→定位播放→记最近播放→自动打开全屏面板
+- useSongLyrics / useLyricsMetadata 改造为 songId 键缓存；展示行构造、罗马音查表、音频 URL、DisplayLyricLine 各收敛为单一来源
+- useShadowReading 播放目标改必填 songId；引入 playbackGeneration 世代号消除 play() 竞态
+- LyricsMetadataPanel 定位改有界重试 + 打断飞行动画 + 只在定位目标变化时重置手动滚动意图
+- 删除 SimpleLyricsPanel.vue 与 useSearch.onSearchCompleted；不新增第三套歌词状态
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0cc228c` | (see git log) |
+
+### Testing
+
+- [OK] pnpm typecheck 0 error；pnpm test 6 包 fail=0；pnpm --filter @okashi/desktop build 通过
+- [OK] dev 态 + CDP 实机逐条核对 AC1–AC34：试听 0 次 play 拒绝、极限连点收敛到最后一次命中、定位精确居中、手动滚动不被拽回、搜索页不跟随播放
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 遗留：/api/line-tokens 在 pinned/影子时间不落在 song_lyrics.timestamp ±0.05s 时返回 404（既有缺陷，未修）
+- 遗留：useLyricsMetadata 缓存未挂曲库版本（ADR-0018 要求 songId 键派生缓存订阅 useLibraryRevision）
+- 遗留：useWordStats.ts 自带第二份词详情弹窗状态与取数

@@ -1,8 +1,20 @@
 <template>
   <!-- Fixed + teleported in App.vue so the bar stays above the now-playing overlay (z-40). -->
   <footer
-    class="fixed bottom-0 left-0 right-0 z-50 flex h-[84px] items-center justify-between gap-4 border-t border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-5 backdrop-blur-[18px]"
+    class="fixed bottom-0 left-0 right-0 z-50 flex h-[84px] items-center justify-between gap-4 bg-[var(--ok-surface-2)] px-5 backdrop-blur-[18px]"
   >
+    <!--
+      顶边框由进度条取代：默认 2px + --ok-border 与原来的 border-t 完全一致，
+      播放时从左侧长出品牌色填充，hover/拖动再变粗、变亮并浮出 Thumb。
+    -->
+    <PlayerProgressBar
+      :current-play-time="currentPlayTime"
+      :current-play-time-label="currentPlayTimeLabel"
+      :duration="duration"
+      :duration-label="durationLabel"
+      @seek="$emit('seek', $event)"
+    />
+
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
         class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-border-emphasis)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
@@ -28,9 +40,7 @@
 
     <div class="flex flex-1 justify-center">
       <PlayerControls
-        :current-play-time="currentPlayTime"
         :current-play-time-label="currentPlayTimeLabel"
-        :duration="duration"
         :duration-label="durationLabel"
         :can-play-previous="canPlayPrevious"
         :can-play-next="canPlayNext"
@@ -38,8 +48,6 @@
         :playback-rate-display="playbackRateDisplay"
         :playback-rate="playbackRate"
         :volume="volume"
-        compact
-        @seek="$emit('seek', $event)"
         @previous="$emit('previous')"
         @toggle-play="$emit('toggle-play')"
         @next="$emit('next')"
@@ -68,6 +76,7 @@
 <script setup lang="ts">
 import { ChevronDown, ListMusic, Music } from 'lucide-vue-next';
 import PlayerControls from '../PlayerControls.vue';
+import PlayerProgressBar from '../PlayerProgressBar.vue';
 
 interface Props {
   title: string;

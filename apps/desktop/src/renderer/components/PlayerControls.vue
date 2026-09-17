@@ -1,68 +1,50 @@
 <template>
-  <div class="ok-player-controls" :class="{ 'is-compact': compact }">
-    <!-- Top row: 时间戳 + 进度条 -->
-    <div class="ok-player-controls__progress-row">
-      <span class="ok-player-controls__time">{{ currentPlayTimeLabel }}</span>
-      <div
-        ref="progressTrackRef"
-        class="ok-player-controls__track"
-        :class="{ 'is-hover': isProgressHover, 'is-dragging': isProgressDragging }"
-        role="slider"
-        tabindex="0"
-        :aria-valuemin="0"
-        :aria-valuemax="Math.max(1, duration)"
-        :aria-valuenow="currentPlayTime"
-        :aria-valuetext="currentPlayTimeLabel"
-        @pointerenter="onProgressPointerEnter"
-        @pointerleave="onProgressPointerLeave"
-        @pointerdown="onProgressPointerDown"
-        @pointermove="onProgressPointerMove"
-        @pointerup="onProgressPointerUp"
-        @pointercancel="onProgressPointerUp"
-        @keydown="onProgressKeyDown"
+  <div class="ok-player-controls">
+    <!-- 播放倍速 —— 左侧。按钮常驻；其上方浮层随悬浮/聚焦出现 -->
+    <div
+      ref="playbackRateControlRef"
+      class="ok-player-controls__anchored"
+      @pointerenter="isPlaybackRateHovered = true"
+      @pointerleave="isPlaybackRateHovered = false"
+      @focusin="isPlaybackRateFocused = true"
+      @focusout="onPlaybackRateFocusOut"
+      @wheel.prevent="onPlaybackRateWheel"
+    >
+      <button
+        class="ok-player-controls__rate-btn"
+        :class="{ 'is-open': isPlaybackRatePopoverVisible }"
+        type="button"
+        aria-label="播放倍速"
+        :aria-expanded="isPlaybackRatePopoverVisible"
+        @mousedown.prevent
       >
-        <div class="ok-player-controls__track-fill" :style="{ width: `${progressPercent}%` }"></div>
-        <div class="ok-player-controls__track-thumb" :style="{ left: `${progressPercent}%` }"></div>
-      </div>
-      <span class="ok-player-controls__time">{{ durationLabel }}</span>
-    </div>
-
-    <!-- Bottom row: 中部控件（倍速 | 随机 | 上一首 | 播放 | 下一首 | 单曲循环 | 音量） -->
-    <div class="ok-player-controls__buttons-row">
-      <!-- Playback rate control — button row left end -->
-      <div ref="playbackRateControlRef" class="ok-player-controls__anchored">
-        <button
-          class="ok-player-controls__rate-btn"
-          :class="{ 'is-open': isPlaybackRatePopoverVisible }"
-          type="button"
-          aria-label="播放倍速"
-          :aria-expanded="isPlaybackRatePopoverVisible"
-          @click="togglePlaybackRatePopover"
-          @wheel.prevent="onPlaybackRateWheel"
-        >
-          {{ playbackRateDisplay }}
-        </button>
+        {{ playbackRateDisplay }}
+      </button>
+      <Transition name="ok-popover">
         <div v-if="isPlaybackRatePopoverVisible" class="ok-player-controls__popover">
-          <div class="ok-player-controls__popover-value">{{ playbackRateDisplay }}</div>
-          <div class="ok-player-controls__popover-slider">
-            <input
-              class="ok-player-controls__range"
-              type="range"
-              min="0.5"
-              max="2.0"
-              step="0.1"
-              :value="playbackRate"
-              aria-label="播放倍速滑杆"
-              @input="emit('playback-rate-input', $event)"
-              @wheel.prevent="onPlaybackRateWheel"
-            />
+          <div class="ok-player-controls__popover-card">
+            <div class="ok-player-controls__popover-value">{{ playbackRateDisplay }}</div>
+            <div class="ok-player-controls__popover-slider">
+              <input
+                class="ok-player-controls__range"
+                type="range"
+                min="0.5"
+                max="2.0"
+                step="0.1"
+                :value="playbackRate"
+                aria-label="播放倍速滑杆"
+                @input="emit('playback-rate-input', $event)"
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </Transition>
+    </div>
 
-      <button class="ok-player-controls__icon-btn" type="button" aria-label="随机播放">
-        <Shuffle :size="16" />
-      </button>
+    <!-- 已播放时长：分列传送带两侧，与顶部进度条的读数方向一致 -->
+    <span class="ok-player-controls__time is-elapsed">{{ currentPlayTimeLabel }}</span>
+
+    <div class="ok-player-controls__transport">
       <button
         class="ok-player-controls__icon-btn"
         type="button"
@@ -90,54 +72,62 @@
       >
         <SkipForward :size="20" />
       </button>
-      <button class="ok-player-controls__icon-btn" type="button" aria-label="单曲循环">
-        <Repeat :size="16" />
-      </button>
+    </div>
 
-      <!-- Volume control — button row right end -->
-      <div ref="volumeControlRef" class="ok-player-controls__anchored">
-        <button
-          class="ok-player-controls__icon-btn"
-          :class="{ 'is-open': isVolumePopoverVisible }"
-          type="button"
-          aria-label="音量"
-          :aria-expanded="isVolumePopoverVisible"
-          @click="toggleVolumePopover"
-          @wheel.prevent="onVolumeWheel"
-        >
-          <VolumeX v-if="volume <= 0" :size="18" />
-          <Volume1 v-else-if="volume < 0.5" :size="18" />
-          <Volume2 v-else :size="18" />
-        </button>
+    <!-- 总时长 -->
+    <span class="ok-player-controls__time is-duration">{{ durationLabel }}</span>
+
+    <!-- 音量 —— 右侧。按钮常驻；其上方浮层随悬浮/聚焦出现 -->
+    <div
+      ref="volumeControlRef"
+      class="ok-player-controls__anchored"
+      @pointerenter="isVolumeHovered = true"
+      @pointerleave="isVolumeHovered = false"
+      @focusin="isVolumeFocused = true"
+      @focusout="onVolumeFocusOut"
+      @wheel.prevent="onVolumeWheel"
+    >
+      <button
+        class="ok-player-controls__icon-btn"
+        :class="{ 'is-open': isVolumePopoverVisible }"
+        type="button"
+        aria-label="音量"
+        :aria-expanded="isVolumePopoverVisible"
+        @mousedown.prevent
+      >
+        <VolumeX v-if="volume <= 0" :size="18" />
+        <Volume1 v-else-if="volume < 0.5" :size="18" />
+        <Volume2 v-else :size="18" />
+      </button>
+      <Transition name="ok-popover">
         <div v-if="isVolumePopoverVisible" class="ok-player-controls__popover">
-          <div class="ok-player-controls__popover-value">{{ Math.round(volume * 100) }}%</div>
-          <div class="ok-player-controls__popover-slider">
-            <input
-              class="ok-player-controls__range"
-              type="range"
-              min="0"
-              max="1"
-              step="0.01"
-              :value="volume"
-              aria-label="音量滑杆"
-              @input="emit('volume-input', $event)"
-              @wheel.prevent="onVolumeWheel"
-            />
+          <div class="ok-player-controls__popover-card">
+            <div class="ok-player-controls__popover-value">{{ Math.round(volume * 100) }}%</div>
+            <div class="ok-player-controls__popover-slider">
+              <input
+                class="ok-player-controls__range"
+                type="range"
+                min="0"
+                max="1"
+                step="0.01"
+                :value="volume"
+                aria-label="音量滑杆"
+                @input="emit('volume-input', $event)"
+              />
+            </div>
           </div>
         </div>
-      </div>
+      </Transition>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Pause, Play, Repeat, Shuffle, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next';
+import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next';
 
 interface Props {
-  currentPlayTime: number;
   currentPlayTimeLabel: string;
-  duration: number;
   durationLabel: string;
   canPlayPrevious: boolean;
   canPlayNext: boolean;
@@ -145,17 +135,14 @@ interface Props {
   playbackRateDisplay?: string;
   playbackRate?: number;
   volume: number;
-  compact?: boolean;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   playbackRateDisplay: '1.0x',
-  playbackRate: 1,
-  compact: false
+  playbackRate: 1
 });
 
 const emit = defineEmits<{
-  seek: [event: Event];
   previous: [];
   'toggle-play': [];
   next: [];
@@ -165,136 +152,42 @@ const emit = defineEmits<{
   'volume-change': [value: number];
 }>();
 
-const progressTrackRef = ref<HTMLDivElement | null>(null);
-const isProgressHover = ref(false);
-const isProgressDragging = ref(false);
+// ── 倍速 / 音量浮层 ──
+//
+// 触发器（图标按钮）**常驻可见**；上方那块可滚轮调节的浮层随「悬浮到该区域」出现。
+// 两种开启来源：指针（鼠标用户）与键盘焦点（Tab 到按钮即展开，再 Tab 进滑杆）。
+// 浮层是悬浮区的 DOM 子元素，所以指针从按钮移进浮层时不会 leave —— 配合 Popover 的透明桥接层，
+// 「按钮 → 浮层」是一条连续的命中路径，不会中途闪掉。
+//
+// 触发器上的 `@mousedown.prevent`：不让鼠标点击把焦点留给自己。否则点一下就 focus，
+// 浮层会被焦点钉住、鼠标移开也不收（键盘焦点仍可正常进入，只是不经由鼠标）。
+const isVolumeHovered = ref(false);
+const isVolumeFocused = ref(false);
+const isPlaybackRateHovered = ref(false);
+const isPlaybackRateFocused = ref(false);
 
-const progressPercent = computed(() => {
-  const safeDuration = Math.max(1, props.duration);
-  const ratio = Math.max(0, Math.min(1, props.currentPlayTime / safeDuration));
-  return ratio * 100;
-});
+const isVolumePopoverVisible = computed(() => isVolumeHovered.value || isVolumeFocused.value);
+const isPlaybackRatePopoverVisible = computed(() => isPlaybackRateHovered.value || isPlaybackRateFocused.value);
 
-const onProgressPointerEnter = () => {
-  isProgressHover.value = true;
-};
-
-const onProgressPointerLeave = () => {
-  if (!isProgressDragging.value) {
-    isProgressHover.value = false;
-  }
-};
-
-const emitSeekAtClientX = (clientX: number) => {
-  const track = progressTrackRef.value;
-  if (!track) {
-    return;
-  }
-  const rect = track.getBoundingClientRect();
-  if (rect.width <= 0) {
-    return;
-  }
-  const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  const nextTime = ratio * Math.max(1, props.duration);
-  // Synthesize an event-like payload compatible with useAudioPlayer.onSeek
-  emit('seek', { target: { value: nextTime } } as unknown as Event);
-};
-
-const onProgressPointerDown = (event: PointerEvent) => {
-  if (event.button !== 0) {
-    return;
-  }
-  isProgressDragging.value = true;
-  progressTrackRef.value?.setPointerCapture?.(event.pointerId);
-  emitSeekAtClientX(event.clientX);
-};
-
-const onProgressPointerMove = (event: PointerEvent) => {
-  if (!isProgressDragging.value) {
-    return;
-  }
-  emitSeekAtClientX(event.clientX);
-};
-
-const onProgressPointerUp = (event: PointerEvent) => {
-  if (!isProgressDragging.value) {
-    return;
-  }
-  isProgressDragging.value = false;
-  isProgressHover.value = false;
-  progressTrackRef.value?.releasePointerCapture?.(event.pointerId);
-};
-
-const onProgressKeyDown = (event: KeyboardEvent) => {
-  const step = event.shiftKey ? 5 : 1;
-  let nextTime = props.currentPlayTime;
-  if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
-    nextTime = Math.min(props.duration, nextTime + step);
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
-    nextTime = Math.max(0, nextTime - step);
-  } else if (event.key === 'Home') {
-    nextTime = 0;
-  } else if (event.key === 'End') {
-    nextTime = Math.max(0, props.duration);
-  } else {
-    return;
-  }
-  event.preventDefault();
-  emit('seek', { target: { value: nextTime } } as unknown as Event);
-};
-
-// ── Playback rate / volume popovers ──
-
-const isVolumePopoverVisible = ref(false);
-const isPlaybackRatePopoverVisible = ref(false);
 const volumeControlRef = ref<HTMLElement | null>(null);
 const playbackRateControlRef = ref<HTMLElement | null>(null);
 
-const closePopovers = () => {
-  isVolumePopoverVisible.value = false;
-  isPlaybackRatePopoverVisible.value = false;
-};
+const containsNode = (root: HTMLElement | null, node: EventTarget | null) =>
+  root !== null && node instanceof Node && root.contains(node);
 
-const onGlobalPointerDown = (event: PointerEvent) => {
-  const target = event.target;
-  if (!(target instanceof Node)) {
-    closePopovers();
+// 焦点在同一悬浮区内平移（按钮 → 滑杆）不算离开，否则浮层会在两次 Tab 之间被卸载。
+const onPlaybackRateFocusOut = (event: FocusEvent) => {
+  if (containsNode(playbackRateControlRef.value, event.relatedTarget)) {
     return;
   }
-
-  const volumeControlElement = volumeControlRef.value;
-  if (isVolumePopoverVisible.value && (!volumeControlElement || !volumeControlElement.contains(target))) {
-    isVolumePopoverVisible.value = false;
-  }
-
-  const playbackRateControlElement = playbackRateControlRef.value;
-  if (
-    isPlaybackRatePopoverVisible.value &&
-    (!playbackRateControlElement || !playbackRateControlElement.contains(target))
-  ) {
-    isPlaybackRatePopoverVisible.value = false;
-  }
+  isPlaybackRateFocused.value = false;
 };
 
-// One Escape closes every open popover at once (no layered arbitration).
-const onGlobalKeyDown = (event: KeyboardEvent) => {
-  if (event.key === 'Escape') {
-    closePopovers();
+const onVolumeFocusOut = (event: FocusEvent) => {
+  if (containsNode(volumeControlRef.value, event.relatedTarget)) {
+    return;
   }
-};
-
-const toggleVolumePopover = () => {
-  isVolumePopoverVisible.value = !isVolumePopoverVisible.value;
-  if (isVolumePopoverVisible.value) {
-    isPlaybackRatePopoverVisible.value = false;
-  }
-};
-
-const togglePlaybackRatePopover = () => {
-  isPlaybackRatePopoverVisible.value = !isPlaybackRatePopoverVisible.value;
-  if (isPlaybackRatePopoverVisible.value) {
-    isVolumePopoverVisible.value = false;
-  }
+  isVolumeFocused.value = false;
 };
 
 const onVolumeWheel = (event: WheelEvent) => {
@@ -309,13 +202,25 @@ const onPlaybackRateWheel = (event: WheelEvent) => {
   emit('playback-rate-change', newRate);
 };
 
+// Escape 是键盘用户的收尾动作：让焦点离开悬浮区，浮层随之收起（指针若还停在那里则维持展开）。
+const onGlobalKeyDown = (event: KeyboardEvent) => {
+  if (event.key !== 'Escape') {
+    return;
+  }
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement)) {
+    return;
+  }
+  if (containsNode(playbackRateControlRef.value, active) || containsNode(volumeControlRef.value, active)) {
+    active.blur();
+  }
+};
+
 onMounted(() => {
-  document.addEventListener('pointerdown', onGlobalPointerDown);
   document.addEventListener('keydown', onGlobalKeyDown);
 });
 
 onBeforeUnmount(() => {
-  document.removeEventListener('pointerdown', onGlobalPointerDown);
   document.removeEventListener('keydown', onGlobalKeyDown);
 });
 </script>
@@ -323,96 +228,31 @@ onBeforeUnmount(() => {
 <style scoped>
 .ok-player-controls {
   display: flex;
-  flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
   width: 100%;
   color: var(--ok-text-secondary);
   user-select: none;
 }
 
-.ok-player-controls.is-compact {
-  padding-top: 0;
-}
-
-.ok-player-controls__progress-row {
-  display: grid;
-  grid-template-columns: 52px 1fr 52px;
-  align-items: center;
-  gap: 10px;
-}
-
-.ok-player-controls__time {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  color: var(--ok-text-secondary);
-  text-align: center;
-}
-
-.ok-player-controls__track {
-  position: relative;
-  height: 4px;
-  border-radius: 9999px;
-  background: var(--ok-surface-3);
-  cursor: pointer;
-  outline: none;
-  transition: height var(--ok-motion-quick) var(--ok-ease);
-  touch-action: none;
-}
-
-.ok-player-controls__track.is-hover,
-.ok-player-controls__track.is-dragging,
-.ok-player-controls__track:focus-visible {
-  height: 6px;
-}
-
-.ok-player-controls__track:focus-visible {
-  outline: 2px solid var(--ok-brand);
-  outline-offset: 3px;
-}
-
-.ok-player-controls__track-fill {
-  position: absolute;
-  left: 0;
-  top: 0;
-  height: 100%;
-  width: 0;
-  border-radius: inherit;
-  background: var(--ok-brand);
-  pointer-events: none;
-}
-
-.ok-player-controls__track-thumb {
-  position: absolute;
-  top: 50%;
-  width: 12px;
-  height: 12px;
-  border-radius: 9999px;
-  background: var(--ok-brand);
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  opacity: 0;
-  transition:
-    opacity var(--ok-motion-quick) var(--ok-ease),
-    width var(--ok-motion-quick) var(--ok-ease),
-    height var(--ok-motion-quick) var(--ok-ease);
-}
-
-.ok-player-controls__track.is-hover .ok-player-controls__track-thumb,
-.ok-player-controls__track.is-dragging .ok-player-controls__track-thumb,
-.ok-player-controls__track:focus-visible .ok-player-controls__track-thumb {
-  opacity: 1;
-}
-
-.ok-player-controls__track.is-dragging .ok-player-controls__track-thumb {
-  width: 14px;
-  height: 14px;
-}
-
-.ok-player-controls__buttons-row {
+.ok-player-controls__transport {
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 12px;
+}
+
+/* 等宽 + tabular-nums：秒数跳动时传送带不会左右漂移 */
+.ok-player-controls__time {
+  min-width: 44px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  color: var(--ok-text-muted);
+}
+
+.ok-player-controls__time.is-elapsed {
+  color: var(--ok-text-secondary);
 }
 
 .ok-player-controls__anchored {
@@ -446,7 +286,7 @@ onBeforeUnmount(() => {
   color: var(--ok-brand-text);
 }
 
-/* Toggled-on state hook (e.g. shuffle/repeat once wired): brand icon only. */
+/* Toggled-on state hook: brand icon only. */
 .ok-player-controls__icon-btn.is-active {
   color: var(--ok-brand-text);
 }
@@ -542,12 +382,21 @@ onBeforeUnmount(() => {
   cursor: not-allowed;
 }
 
+/*
+  浮层外壳是**透明桥接层**：底边贴住按钮上沿（bottom: 100%），再用 padding-bottom 造出 10px 视觉间隙。
+  间隙必须落在浮层自己的盒子里，否则指针从按钮走向浮层时会先离开悬浮区，
+  浮层会在到达之前就收起 —— 表现为"一往上移就闪掉、够不到滑杆"。
+*/
 .ok-player-controls__popover {
   position: absolute;
-  bottom: calc(100% + 10px);
+  bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
   z-index: 40;
+  padding-bottom: 10px;
+}
+
+.ok-player-controls__popover-card {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -557,6 +406,19 @@ onBeforeUnmount(() => {
   border: 1px solid var(--ok-border);
   background: var(--ok-surface-2);
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+}
+
+.ok-popover-enter-active,
+.ok-popover-leave-active {
+  transition:
+    opacity var(--ok-motion-quick) var(--ok-ease),
+    transform var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-popover-enter-from,
+.ok-popover-leave-to {
+  opacity: 0;
+  transform: translateX(-50%) translateY(4px);
 }
 
 .ok-player-controls__popover-value {
@@ -582,11 +444,14 @@ onBeforeUnmount(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ok-player-controls__track,
-  .ok-player-controls__track-thumb,
   .ok-player-controls__play-btn,
   .ok-player-controls__icon-btn,
   .ok-player-controls__rate-btn {
+    transition: none;
+  }
+
+  .ok-popover-enter-active,
+  .ok-popover-leave-active {
     transition: none;
   }
 }

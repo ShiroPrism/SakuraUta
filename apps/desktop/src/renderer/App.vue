@@ -853,6 +853,8 @@ body {
   --ok-brand-foreground: #ffffff;
   --ok-danger: #e5484d;
   --ok-overlay: rgba(0, 0, 0, 0.5);
+  /* 顶边进度条在 hover/拖动时的品牌柔光；置为 transparent 即可整套退回「无发光」契约 */
+  --ok-progress-halo: rgba(237, 45, 122, 0.34);
 
   /* ── Motion tokens ── */
   --ok-motion-quick: 120ms;
@@ -907,6 +909,7 @@ html[data-theme='light'] {
   --ok-brand-foreground: #ffffff;
   --ok-danger: #d03b3b;
   --ok-overlay: rgba(255, 255, 255, 0.4);
+  --ok-progress-halo: rgba(237, 45, 122, 0.28);
 
   --ok-chip-hover: rgba(24, 24, 27, 0.05);
   --ok-control-bg: rgba(24, 24, 27, 0.04);

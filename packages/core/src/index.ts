@@ -18,6 +18,42 @@ export {
   type PosClass
 } from './pos-taxonomy.js';
 
+/**
+ * 媒体类型（ADR-0027）：媒体条目的判别维度。
+ *
+ * 曲库从 0.29.0 起同时容纳「音频条目」与「视频条目」，两者共用 `song_lyrics` /
+ * `lyric_tokens` / 搜索链，只在这一列上分叉。它是全仓唯一来源，不得在调用方写字面量。
+ */
+export type MediaKind = 'audio' | 'video';
+
+/**
+ * 视频条目 `songId` 的命名空间前缀（ADR-0027）。
+ *
+ * 视频条目的 songId = `'video:' + <视频文件相对视频根的去扩展名正斜杠路径>`，
+ * **以视频文件为基准**（换一份字幕不换身份）。加前缀的两个作用：
+ * ① 三个以 songId 为键的既有派生缓存（歌词行 / 歌词元信息 / 行缓存）天然不命中视频条目；
+ * ② 日志与 DOM 上一眼可辨。
+ */
+export const VIDEO_SONG_ID_PREFIX = 'video:';
+
+/** `songId` 是否为视频条目（ADR-0027）。 */
+export function isVideoSongId(songId: string): boolean {
+  return songId.startsWith(VIDEO_SONG_ID_PREFIX);
+}
+
+/**
+ * 剥掉媒体命名空间前缀，得到「`Artist - Title`」形态的展示用标识（ADR-0027）。
+ * 展示层凡解析 songId 的地方都必须先过这一步，否则视频条目的标题会带 `video:`。
+ */
+export function stripMediaPrefix(songId: string): string {
+  return isVideoSongId(songId) ? songId.slice(VIDEO_SONG_ID_PREFIX.length) : songId;
+}
+
+/** 由 `songId` 前缀推出媒体类型（与 `song_state.media_kind` 同源，见 ADR-0027）。 */
+export function mediaKindOfSongId(songId: string): MediaKind {
+  return isVideoSongId(songId) ? 'video' : 'audio';
+}
+
 export interface LyricLine {
   songId: string;
   time: number;

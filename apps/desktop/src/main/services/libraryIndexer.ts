@@ -45,7 +45,21 @@ let lastIndexStartedAt = 0;
 let lastIndexFinishedAt = 0;
 let lastIndexSummary: IndexSummaryState | null = null;
 const AUTO_INDEX_DEBOUNCE_MS = 2000;
-const WATCHED_FILE_EXTENSIONS = new Set(['.lrc', '.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
+/** 触发自动索引的文件扩展名：歌词/音频 + 视频/字幕（ADR-0027 §4）。 */
+const WATCHED_FILE_EXTENSIONS = new Set([
+  '.lrc',
+  '.mp3',
+  '.flac',
+  '.wav',
+  '.m4a',
+  '.ogg',
+  '.aac',
+  '.opus',
+  '.mkv',
+  '.mp4',
+  '.ass',
+  '.srt'
+]);
 const libraryWatchers: FSWatcher[] = [];
 const rebuildProgress: RebuildProgressState = {
   totalSongs: 0,
@@ -95,9 +109,24 @@ export function stopLibraryWatchers(): void {
   watcherReady = false;
 }
 
+/**
+ * 视频目录的取数口（ADR-0027 §4）。
+ *
+ * 调用方（HTTP 接线层 `main/server/apiServer.ts`）显式传值时以它为准；未传时回落到
+ * `settings.json` / 运行时路径 —— 这样重建、增量索引与文件监听都会按用户配好的
+ * 视频目录工作，而不依赖接线层是否已经把 `videoDirs` 透传进来。
+ */
+async function resolveVideoDirs(videoDirs?: string[]): Promise<string[]> {
+  if (videoDirs) {
+    return videoDirs;
+  }
+  return (await getWorkspacePaths()).videoDirs;
+}
+
 async function runIncrementalIndexWithPaths(
   audioDirs: string[],
-  lyricsDirs: string[]
+  lyricsDirs: string[],
+  videoDirs?: string[]
 ): Promise<{
   scannedSongs: number;
   indexedSongs: number;
@@ -108,6 +137,7 @@ async function runIncrementalIndexWithPaths(
 }> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
   const startedAt = Date.now();
+  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
   let parsedSummary: {
     scannedSongs: number;
     indexedSongs: number;
@@ -134,6 +164,7 @@ async function runIncrementalIndexWithPaths(
         ...process.env,
         OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
         OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+        OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
         // 增量索引同样要分词，词典选择必须与重建保持一致（ADR-0020）。
         OKASHI_TOKENIZER_DICT_JA: jaDictKind,
         OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
@@ -225,8 +256,8 @@ async function triggerAutoIndexNow(): Promise<void> {
   lastIndexStartedAt = Date.now();
 
   try {
-    const { audioDirs, lyricsDirs } = await getWorkspacePaths();
-    const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs);
+    const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+    const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs, videoDirs);
     await initializeServices();
     // Clear cached paths — incremental index may have added/removed/changed songs.
     clearPathCaches();
@@ -235,10 +266,10 @@ async function triggerAutoIndexNow(): Promise<void> {
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
     emitLibraryUpdated('index');
     // Fire-and-forget: backfill durations for newly indexed songs in the background.
-    void triggerBackfillDurations(audioDirs, lyricsDirs);
+    void triggerBackfillDurations(audioDirs, lyricsDirs, videoDirs);
     // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
     // with real tokens in the background (ADR-0007).
-    void triggerEnrichTokens(audioDirs, lyricsDirs);
+    void triggerEnrichTokens(audioDirs, lyricsDirs, videoDirs);
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -256,8 +287,13 @@ async function triggerAutoIndexNow(): Promise<void> {
  * duration_sec for songs that were indexed without it. Runs entirely off the
  * main-process event loop — see ADR-004.
  */
-async function triggerBackfillDurations(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+async function triggerBackfillDurations(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs?: string[]
+): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
   const isWindows = process.platform === 'win32';
   const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
   const args = isWindows
@@ -271,6 +307,7 @@ async function triggerBackfillDurations(audioDirs: string[], lyricsDirs: string[
       ...process.env,
       OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
       OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+      OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
       OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
     },
     stdio: 'pipe'
@@ -305,8 +342,9 @@ async function triggerBackfillDurations(audioDirs: string[], lyricsDirs: string[
  * fallback tokens with real tokens in the background (two-phase
  * ingestion, ADR-0007; engine: lindera, ADR-0008). Runs entirely off the main-process event loop.
  */
-async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
   const isWindows = process.platform === 'win32';
   const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
   const args = isWindows
@@ -322,6 +360,7 @@ async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[]): P
       ...process.env,
       OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
       OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+      OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
       // 富化会把缓存/兜底 token 换成真 token，词典不同则结果不同。
       OKASHI_TOKENIZER_DICT_JA: jaDictKind
     },
@@ -370,10 +409,19 @@ export function scheduleAutoIndex(reason: string): void {
   console.log(`[watch] change queued (${reason})`);
 }
 
-export async function startLibraryWatchers(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+export async function startLibraryWatchers(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs?: string[]
+): Promise<void> {
   stopLibraryWatchers();
 
-  const watchTargets = [...new Set([...audioDirs, ...lyricsDirs].map((item) => path.resolve(item)))];
+  // videoDirs 走同一个取数口：启动路径（main/index.ts）只传前两个数组，
+  // 若不在这里回落，用户配好的视频目录永远不会被监听，字幕/视频改动不触发增量索引。
+  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
+  const watchTargets = [
+    ...new Set([...audioDirs, ...lyricsDirs, ...resolvedVideoDirs].map((item) => path.resolve(item)))
+  ];
   for (const target of watchTargets) {
     await access(target);
     const watcher = watch(target, { recursive: true }, (eventType, fileName) => {
@@ -398,8 +446,11 @@ export async function startLibraryWatchers(audioDirs: string[], lyricsDirs: stri
   watcherReady = libraryWatchers.length > 0;
 }
 
-async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): Promise<void> {
+async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): Promise<void> {
   const workspaceRoot = await findWorkspaceRoot(process.cwd());
+  // 视频目录的取数口与增量索引同源（resolveVideoDirs）：接线层没透传时回落到
+  // settings.json。CLI 不读 data/settings.json，少了这个环境变量视频条目永远建不出来。
+  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
   rebuildProgress.failedSongs = 0;
@@ -428,6 +479,7 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): P
         ...process.env,
         OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
         OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
+        OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
         // CLI 不读 data/settings.json：不显式传下去，子进程会按默认 IPADIC 重建，
         // 而主进程按新词典查询——静默错配（ADR-0020）。
         OKASHI_TOKENIZER_DICT_JA: jaDictKind,
@@ -509,10 +561,10 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[]): P
   });
 }
 
-export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string[]): void {
+export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): void {
   void (async () => {
     try {
-      await runRebuildWithPaths(audioDirs, lyricsDirs);
+      await runRebuildWithPaths(audioDirs, lyricsDirs, videoDirs);
       // 重建成功 → 把"期望值"固化为"生效值"，此后查询侧与索引侧都是新词典。
       // 必须在 initializeServices 之前：它按生效值构造分析器（ADR-0020）。
       // 重建失败则走 catch，生效值保持旧值，查询侧继续与旧索引同源。
@@ -521,7 +573,7 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       // Clear cached paths and DB connections — rebuild may have changed song_state rows.
       clearPathCaches();
       closeReadOnlyDbs();
-      await startLibraryWatchers(audioDirs, lyricsDirs);
+      await startLibraryWatchers(audioDirs, lyricsDirs, videoDirs);
 
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
@@ -529,7 +581,7 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
       emitLibraryUpdated('rebuild');
       // Fire-and-forget: phase-2 enrichment after rebuild (ADR-0007).
-      void triggerEnrichTokens(audioDirs, lyricsDirs);
+      void triggerEnrichTokens(audioDirs, lyricsDirs, videoDirs);
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
       rebuildProgress.completed = true;

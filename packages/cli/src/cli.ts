@@ -82,6 +82,7 @@ async function resolveJaDictKindForQuery(): Promise<string> {
 async function getWorkspacePaths(): Promise<{
   audioDirs: string[];
   lyricsDirs: string[];
+  videoDirs: string[];
   dbPath: string;
   dictionaryDbPath: string;
 }> {
@@ -90,6 +91,8 @@ async function getWorkspacePaths(): Promise<{
   // Backend may pass multiple dirs joined by path.delimiter (; on Windows, : on Unix)
   const envAudioRaw = process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
   const envLyricsRaw = process.env.OKASHI_LYRICS_DIR;
+  // 视频目录（ADR-0027 §4）：未设置 = 不扫视频（与改动前行为一致）
+  const envVideoRaw = process.env.OKASHI_VIDEO_DIR;
 
   const audioDirs = envAudioRaw
     ? envAudioRaw
@@ -105,6 +108,13 @@ async function getWorkspacePaths(): Promise<{
         .map((d) => path.resolve(root, d))
     : [...audioDirs];
 
+  const videoDirs = envVideoRaw
+    ? envVideoRaw
+        .split(path.delimiter)
+        .filter((d) => d.length > 0)
+        .map((d) => path.resolve(root, d))
+    : [];
+
   const dbPath = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
@@ -116,6 +126,7 @@ async function getWorkspacePaths(): Promise<{
   return {
     audioDirs,
     lyricsDirs,
+    videoDirs,
     dbPath,
     dictionaryDbPath
   };
@@ -124,9 +135,7 @@ async function getWorkspacePaths(): Promise<{
 /** ADR-0016：并发 env 解析。未设置时返回 undefined，让 indexer 的串行默认值（1）生效。 */
 function resolveIndexerConcurrency(): { scanConcurrency?: number; processConcurrency?: number } {
   return {
-    scanConcurrency: process.env.OKASHI_SCAN_CONCURRENCY
-      ? Number(process.env.OKASHI_SCAN_CONCURRENCY)
-      : undefined,
+    scanConcurrency: process.env.OKASHI_SCAN_CONCURRENCY ? Number(process.env.OKASHI_SCAN_CONCURRENCY) : undefined,
     processConcurrency: process.env.OKASHI_PROCESS_CONCURRENCY
       ? Number(process.env.OKASHI_PROCESS_CONCURRENCY)
       : undefined
@@ -149,11 +158,10 @@ function printUsage(): void {
   console.log('Environment:');
   console.log('  OKASHI_AUDIO_DIR=<absolute path>');
   console.log('  OKASHI_LYRICS_DIR=<absolute path>');
+  console.log('  OKASHI_VIDEO_DIR=<absolute path> (视频目录：其下查 .mkv/.mp4 与同目录树的 .ass/.srt 外挂字幕)');
   console.log('  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)');
   console.log('  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)');
-  console.log(
-    '  OKASHI_TOKENIZER_DICT_JA=<id> (日语分词词典：ipadic | ipadic-neologd | unidic | sudachidict)'
-  );
+  console.log('  OKASHI_TOKENIZER_DICT_JA=<id> (日语分词词典：ipadic | ipadic-neologd | unidic | sudachidict)');
   console.log('     未设置时读 data/settings.json 的 tokenizerDictionary；查询类命令用 effectiveJa，');
   console.log('     构建类命令（rebuild/index/enrich-tokens）用 ja。桌面端重建时会自动注入。');
   console.log('  OKASHI_SCAN_CONCURRENCY=<n> (stat 并发，默认 1 串行；U 盘保持默认，健康盘可调高)');
@@ -234,27 +242,28 @@ async function handleSearch(word: string): Promise<void> {
     return;
   }
 
-  const groupedBySong = new Map<string, Array<{ time: number; rawText?: string }>>();
+  const groupedBySong = new Map<string, { mediaKind: string; rows: Array<{ time: number; rawText?: string }> }>();
   for (const hit of hits) {
-    const rows = groupedBySong.get(hit.songId) ?? [];
+    const group = groupedBySong.get(hit.songId) ?? { mediaKind: hit.mediaKind, rows: [] };
     const tokenSummary = hit.tokens
       .filter((token) => token.matched)
       .map((token) => token.surface)
       .join(', ');
-    rows.push({
+    group.rows.push({
       time: hit.time,
       rawText: tokenSummary.length > 0 ? `${hit.rawText ?? ''}  <${tokenSummary}>` : hit.rawText
     });
-    groupedBySong.set(hit.songId, rows);
+    groupedBySong.set(hit.songId, group);
   }
 
   // 保留 searchAny 的相关性顺序（整词命中置顶）：不再按歌名字母序重排
   const songs = [...groupedBySong.entries()];
 
-  for (const [songId, rows] of songs) {
-    console.log(songId);
+  for (const [songId, group] of songs) {
+    // 媒体类型只在视频条目上标注：音频侧输出与改动前逐字节一致（回归可比对）
+    console.log(group.mediaKind === 'video' ? `${songId}  [video]` : songId);
     const uniqueRows = new Map<string, { time: number; rawText?: string }>();
-    for (const row of rows) {
+    for (const row of group.rows) {
       const key = `${row.time.toFixed(3)}|${row.rawText ?? ''}`;
       if (!uniqueRows.has(key)) {
         uniqueRows.set(key, row);
@@ -276,13 +285,14 @@ async function handleSearch(word: string): Promise<void> {
 async function handleRebuild(): Promise<void> {
   // 两阶段入库（ADR-0007）：rebuild 不加载分词引擎，
   // 真实 token 由后台 enrich-tokens 补充。
-  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
     dbPath,
     audioDirs,
     lyricsDirs,
+    videoDirs,
     // 重建要按用户选中的词典建库（期望值），并由子进程环境变量与主进程对齐（ADR-0020）。
     jaDictKind: await resolveJaDictKindForBuild(),
     ...resolveIndexerConcurrency(),
@@ -298,13 +308,14 @@ async function handleRebuild(): Promise<void> {
 
 async function handleIndex(): Promise<void> {
   // 两阶段入库（ADR-0007）：index 不加载分词引擎。
-  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
     dbPath,
     audioDirs,
     lyricsDirs,
+    videoDirs,
     // 本阶段不跑引擎，但会按含词典标识的键读写 line_token_cache；键必须与
     // 第二阶段的 enrich-tokens 对齐，否则缓存永远不命中（ADR-0020）。
     jaDictKind: await resolveJaDictKindForBuild(),
@@ -323,7 +334,7 @@ async function handleEnrichTokens(): Promise<void> {
   const paths = resolveDictPaths();
   const jaDictKind = await resolveJaDictKindForBuild();
   const analyzer = new WorkerAnalyzer({ dictDir: paths.dictDir, userDictDir: paths.userDictDir, jaDictKind });
-  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   console.log('加载分词引擎 (lindera native, worker)...');
@@ -334,6 +345,7 @@ async function handleEnrichTokens(): Promise<void> {
     dbPath,
     audioDirs,
     lyricsDirs,
+    videoDirs,
     analyzer,
     // analyzer 用的是这个词典，缓存键必须一致，否则每轮都重新分词。
     jaDictKind,
@@ -356,22 +368,21 @@ async function handleEnrichTokens(): Promise<void> {
 }
 
 async function handleBackfillDurations(): Promise<void> {
-  const { dbPath, audioDirs, lyricsDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
     dbPath,
     audioDirs,
     lyricsDirs,
+    videoDirs,
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
 
   const result = await indexer.backfillDurations({
     // 音频解码默认串行（ADR-0016）；健康盘可通过 OKASHI_PROCESS_CONCURRENCY 调高。
-    concurrency: process.env.OKASHI_PROCESS_CONCURRENCY
-      ? Number(process.env.OKASHI_PROCESS_CONCURRENCY)
-      : undefined,
+    concurrency: process.env.OKASHI_PROCESS_CONCURRENCY ? Number(process.env.OKASHI_PROCESS_CONCURRENCY) : undefined,
     chunkSize: 25,
     onProgress: (filled, total, currentSongId) => {
       console.log(`[okashi-backfill-progress] ${JSON.stringify({ filled, total, currentSongId })}`);

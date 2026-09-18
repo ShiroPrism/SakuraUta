@@ -14,6 +14,7 @@ interface RebuildProgress {
 interface LoadSettingsPayload {
   audioDirs?: string[];
   lyricsDirs?: string[];
+  videoDirs?: string[];
   rebuildInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
@@ -45,6 +46,7 @@ interface UpdateLibraryPayload {
   error?: string;
   audioDirs?: string[];
   lyricsDirs?: string[];
+  videoDirs?: string[];
 }
 
 interface UseSettingsOptions {
@@ -56,6 +58,11 @@ interface UseSettingsOptions {
 export function useSettings(options: UseSettingsOptions) {
   const settingsAudioDirs = ref<string[]>([]);
   const settingsLyricsDirs = ref<string[]>([]);
+  /**
+   * 视频目录（ADR-0027 §4）：空数组 = 不扫视频，是合法状态，与音频/歌词目录
+   * 「至少一个」的校验刻意不同（见 applyLibraryPath）。
+   */
+  const settingsVideoDirs = ref<string[]>([]);
   const isRebuilding = ref(false);
   const rebuildStatus = ref<RebuildProgress>({
     totalSongs: 0,
@@ -129,6 +136,9 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.lyricsDirs)) {
         settingsLyricsDirs.value = payload.lyricsDirs.filter((v) => typeof v === 'string' && v.trim());
       }
+      if (Array.isArray(payload.videoDirs)) {
+        settingsVideoDirs.value = payload.videoDirs.filter((v) => typeof v === 'string' && v.trim());
+      }
       applyRebuildStatus(payload);
     } catch {
       // ignore backend settings read failure
@@ -165,6 +175,9 @@ export function useSettings(options: UseSettingsOptions) {
       return;
     }
 
+    // 视频目录可以为空（不扫视频）；只有非空时才由后端校验「绝对路径 + 可访问」。
+    const videoDirs = settingsVideoDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
+
     isRebuilding.value = true;
     options.clearError();
     try {
@@ -175,7 +188,8 @@ export function useSettings(options: UseSettingsOptions) {
         },
         body: JSON.stringify({
           audioDirs,
-          lyricsDirs
+          lyricsDirs,
+          videoDirs
         })
       });
 
@@ -189,6 +203,9 @@ export function useSettings(options: UseSettingsOptions) {
       }
       if (Array.isArray(payload.lyricsDirs)) {
         settingsLyricsDirs.value = payload.lyricsDirs;
+      }
+      if (Array.isArray(payload.videoDirs)) {
+        settingsVideoDirs.value = payload.videoDirs;
       }
       options.persistUiSettings();
     } catch (updateError) {
@@ -243,6 +260,27 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
+  const browseVideoDir = async () => {
+    if (isRebuilding.value) {
+      return;
+    }
+
+    if (!window.okashi?.pickLibraryDirectory) {
+      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
+      return;
+    }
+
+    try {
+      const selectedPath = await window.okashi.pickLibraryDirectory();
+      if (selectedPath) {
+        settingsVideoDirs.value = [...settingsVideoDirs.value, selectedPath];
+        options.persistUiSettings();
+      }
+    } catch (pickError) {
+      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
+    }
+  };
+
   const removeAudioDir = (index: number) => {
     settingsAudioDirs.value = settingsAudioDirs.value.filter((_, i) => i !== index);
     options.persistUiSettings();
@@ -250,6 +288,11 @@ export function useSettings(options: UseSettingsOptions) {
 
   const removeLyricsDir = (index: number) => {
     settingsLyricsDirs.value = settingsLyricsDirs.value.filter((_, i) => i !== index);
+    options.persistUiSettings();
+  };
+
+  const removeVideoDir = (index: number) => {
+    settingsVideoDirs.value = settingsVideoDirs.value.filter((_, i) => i !== index);
     options.persistUiSettings();
   };
 
@@ -284,6 +327,7 @@ export function useSettings(options: UseSettingsOptions) {
   return {
     settingsAudioDirs,
     settingsLyricsDirs,
+    settingsVideoDirs,
     isRebuilding,
     rebuildStatus,
     ankiConnectUrl,
@@ -293,8 +337,10 @@ export function useSettings(options: UseSettingsOptions) {
     applyLibraryPath,
     browseAudioDir,
     browseLyricsDir,
+    browseVideoDir,
     removeAudioDir,
     removeLyricsDir,
+    removeVideoDir,
     browseAnkiMediaPath,
     loadBackendSettings,
     loadRebuildStatus,

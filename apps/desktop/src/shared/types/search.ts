@@ -1,3 +1,5 @@
+import type { MediaKind } from '@okashi/core';
+
 export interface SearchTokenHit {
   surface: string;
   base: string;
@@ -10,6 +12,8 @@ export interface SearchHitItem {
   songId: string;
   time: number;
   rawText?: string;
+  /** 媒体类型（ADR-0027 §4.4）：命中行来自音频条目还是视频条目。 */
+  mediaKind: MediaKind;
   tokens: SearchTokenHit[];
 }
 
@@ -24,6 +28,8 @@ export interface QueueEntry extends SearchHitItem {
 
 export interface GroupedSearchResult {
   songId: string;
+  /** 归属条目的媒体类型（组内所有命中同源，故放在组上）。 */
+  mediaKind: MediaKind;
   hits: SearchHitItem[];
 }
 

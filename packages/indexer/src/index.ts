@@ -1,4 +1,4 @@
-import { isLyricToken } from '@okashi/core';
+import { isLyricToken, mediaKindOfSongId } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
@@ -10,7 +10,7 @@ import {
   detectSongPrimaryLanguage,
   resolveDictPaths
 } from '@okashi/jp-nlp';
-import { parseLrcWithStats } from '@okashi/lyric-parser';
+import { detectSubtitleFormat, parseLrcWithStats, parseSubtitle } from '@okashi/lyric-parser';
 import {
   DriveCircuit,
   mapWithConcurrency,
@@ -21,7 +21,8 @@ import {
   type ScanOutcome,
   type ScanOptions,
   type ScannedSong,
-  type SongFile
+  type SongFile,
+  type SubtitleSourceRecord
 } from './scanner.js';
 
 export type { SongFile } from './scanner.js';
@@ -46,9 +47,7 @@ const LINE_TOKEN_KEY_PREFIX = 'lindera-v8:';
  *     的话，换词典后 index 阶段会命中旧词典写入的真 token 并当作自己的结果入库。
  */
 function lineTokenKey(text: string, route: LanguageCode | null, jaDictKind: string): string {
-  return (
-    LINE_TOKEN_KEY_PREFIX + jaDictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC')
-  );
+  return LINE_TOKEN_KEY_PREFIX + jaDictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC');
 }
 
 export interface IndexRecord {
@@ -87,16 +86,25 @@ export interface IndexRunSummary {
 }
 
 /**
- * 删除豁免（ADR-0016，借鉴 SPlayer-Next unavailable_dirs 语义）：
- * 歌曲的 lrc 或 audio 路径落在任一不可用根下时，本轮不得判删除。
+ * 按视频条目归组本轮扫到的字幕源（含落选者），供 `subtitle_source` 落库。
  */
-function isExemptFromRemoval(
-  song: Pick<SongState, 'lrcPath' | 'audioPath'>,
-  unavailableDirs: string[]
-): boolean {
-  return unavailableDirs.some(
-    (root) => isPathUnderRoot(song.lrcPath, root) || isPathUnderRoot(song.audioPath, root)
-  );
+function groupSubtitleSourcesBySong(outcome: ScanOutcome): Map<string, SubtitleSourceRecord[]> {
+  const grouped = new Map<string, SubtitleSourceRecord[]>();
+  for (const source of outcome.subtitleSources) {
+    const list = grouped.get(source.videoSongId) ?? [];
+    list.push(source);
+    grouped.set(source.videoSongId, list);
+  }
+  return grouped;
+}
+
+/**
+ * 删除豁免（ADR-0016，借鉴 SPlayer-Next unavailable_dirs 语义）：
+ * 条目的 lrc 或 audio 路径落在任一不可用根下时，本轮不得判删除。
+ * 视频条目的语义不变：`lrcPath` 是字幕、`audioPath` 是视频（ADR-0027 §3 的列名重载）。
+ */
+function isExemptFromRemoval(song: Pick<SongState, 'lrcPath' | 'audioPath'>, unavailableDirs: string[]): boolean {
+  return unavailableDirs.some((root) => isPathUnderRoot(song.lrcPath, root) || isPathUnderRoot(song.audioPath, root));
 }
 
 /**
@@ -104,8 +112,8 @@ function isExemptFromRemoval(
  * 不可访问的根会被跳过并 warn，而不是让整轮扫描失败。
  */
 export async function scanSongFiles(args: ScanOptions): Promise<SongFile[]> {
-  const { audioDirs, lyricsDirs } = normalizeScanArgs(args);
-  return walkAndPair(audioDirs, lyricsDirs);
+  const { audioDirs, lyricsDirs, videoDirs } = normalizeScanArgs(args);
+  return walkAndPair(audioDirs, lyricsDirs, videoDirs);
 }
 
 export interface Indexer {
@@ -135,6 +143,11 @@ export interface SqliteIndexerOptions {
   audioDirs?: string[];
   /** Multi-folder lyrics directories (preferred over lyricsDir). */
   lyricsDirs?: string[];
+  /**
+   * 视频目录（ADR-0027 §4）：其下查视频（`.mkv` / `.mp4`）与同目录树的外挂字幕
+   * （`.ass` / `.srt`）。缺省 `[]` = 不扫视频，行为与改动前一致。
+   */
+  videoDirs?: string[];
   analyzer?: JpNlpAnalyzer;
   /**
    * 日语分词词典选择（ADR-0020）。仅在未显式传 `analyzer` 时生效，
@@ -160,6 +173,7 @@ export class SqliteIndexer implements Indexer {
   private readonly dbPath: string;
   private readonly audioDirs: string[];
   private readonly lyricsDirs: string[];
+  private readonly videoDirs: string[];
   private readonly analyzer: JpNlpAnalyzer;
   /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
   private readonly jaDictKind: string;
@@ -190,6 +204,9 @@ export class SqliteIndexer implements Indexer {
       this.lyricsDirs = [...this.audioDirs];
     }
 
+    // 视频目录缺省为空数组：不配视频目录时扫描行为与改动前完全一致（ADR-0027 §6）。
+    this.videoDirs = (options.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
+
     // 内置分析器必须显式带上词典目录、用户词典目录与日语词典选择：
     //   - dictDir/userDictDir：裸 `new LinderaAnalyzer()` 会连 data/user-dict/ja.csv
     //     一起丢掉，导致重建与富化（enrich 走 CLI 显式传入）口径不一致；
@@ -216,6 +233,7 @@ export class SqliteIndexer implements Indexer {
   async rebuild(): Promise<void> {
     const outcome = await this.runScan();
     const songs = outcome.songs.map(toSongState);
+    const subtitleSourcesBySongId = groupSubtitleSourcesBySong(outcome);
     const totalSongs = songs.length;
     let processedSongs = 0;
     let failedSongs = 0;
@@ -251,9 +269,11 @@ export class SqliteIndexer implements Indexer {
       db.exec('BEGIN TRANSACTION;');
       try {
         if (protectedSongIds.length === 0) {
+          // 清空不分媒体类型（R4.5）：音频条目与视频条目一次清干净。
           db.exec('DELETE FROM lyric_tokens;');
           db.exec('DELETE FROM song_lyrics;');
           db.exec('DELETE FROM song_state;');
+          db.exec('DELETE FROM subtitle_source;');
         } else {
           db.exec('CREATE TEMP TABLE IF NOT EXISTS rebuild_protected_ids (song_id TEXT PRIMARY KEY);');
           db.exec('DELETE FROM rebuild_protected_ids;');
@@ -270,6 +290,10 @@ export class SqliteIndexer implements Indexer {
           `);
           db.exec('DELETE FROM song_lyrics WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
           db.exec('DELETE FROM song_state WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
+          // ADR-0016 的豁免同样覆盖 `subtitle_source`（被豁免条目下的字幕源不得被清掉）。
+          db.exec(
+            'DELETE FROM subtitle_source WHERE video_song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);'
+          );
           db.exec('DROP TABLE rebuild_protected_ids;');
         }
         db.exec('COMMIT;');
@@ -308,7 +332,7 @@ export class SqliteIndexer implements Indexer {
               if (prepared.duplicateTimestampLineCount > 0) {
                 warningParts.push(`${prepared.duplicateTimestampLineCount} duplicate timestamp lines`);
               }
-              console.warn(`LRC warning (${prepared.song.songId}): ignored ${warningParts.join(', ')}`);
+              console.warn(`Lyrics warning (${prepared.song.songId}): ignored ${warningParts.join(', ')}`);
             }
 
             this.upsertWithDb(db, prepared.records);
@@ -317,6 +341,11 @@ export class SqliteIndexer implements Indexer {
               ...prepared.song,
               durationSec: previous?.durationSec ?? prepared.song.durationSec
             });
+            this.upsertSubtitleSources(
+              db,
+              prepared.song.songId,
+              subtitleSourcesBySongId.get(prepared.song.songId) ?? []
+            );
             processedSongs += 1;
             this.onRebuildProgress?.({
               totalSongs,
@@ -350,6 +379,7 @@ export class SqliteIndexer implements Indexer {
   async index(): Promise<IndexRunSummary> {
     const outcome = await this.runScan();
     const songs = outcome.songs.map(toSongState);
+    const subtitleSourcesBySongId = groupSubtitleSourcesBySong(outcome);
     const currentState = new Map<string, SongState>();
     for (const song of songs) {
       currentState.set(song.songId, song);
@@ -399,6 +429,7 @@ export class SqliteIndexer implements Indexer {
         );
       `);
       const deleteSongState = db.prepare('DELETE FROM song_state WHERE song_id = ?;');
+      const deleteSubtitleSources = db.prepare('DELETE FROM subtitle_source WHERE video_song_id = ?;');
 
       if (removedSongIds.length > 0) {
         db.exec('BEGIN TRANSACTION;');
@@ -407,6 +438,8 @@ export class SqliteIndexer implements Indexer {
             deleteLyricTokens.run(songId);
             deleteSongLyrics.run(songId);
             deleteSongState.run(songId);
+            // 视频条目被删时清掉该 songId 的全部字幕源行
+            deleteSubtitleSources.run(songId);
           }
           db.exec('COMMIT;');
         } catch (error) {
@@ -424,6 +457,7 @@ export class SqliteIndexer implements Indexer {
           for (const prepared of preparedBatch) {
             deleteLyricTokens.run(prepared.song.songId);
             deleteSongLyrics.run(prepared.song.songId);
+            deleteSubtitleSources.run(prepared.song.songId);
             if (!prepared.ok) {
               console.warn(`Index failed (${prepared.song.songId}): ${prepared.errorMessage}`);
               failedSongs += 1;
@@ -438,7 +472,7 @@ export class SqliteIndexer implements Indexer {
               if (prepared.duplicateTimestampLineCount > 0) {
                 warningParts.push(`${prepared.duplicateTimestampLineCount} duplicate timestamp lines`);
               }
-              console.warn(`LRC warning (${prepared.song.songId}): ignored ${warningParts.join(', ')}`);
+              console.warn(`Lyrics warning (${prepared.song.songId}): ignored ${warningParts.join(', ')}`);
             }
 
             this.upsertWithDb(db, prepared.records);
@@ -452,6 +486,11 @@ export class SqliteIndexer implements Indexer {
             this.upsertSongState(
               db,
               audioUnchanged ? { ...prepared.song, durationSec: previous.durationSec } : prepared.song
+            );
+            this.upsertSubtitleSources(
+              db,
+              prepared.song.songId,
+              subtitleSourcesBySongId.get(prepared.song.songId) ?? []
             );
             indexedSongs += 1;
           }
@@ -499,6 +538,7 @@ export class SqliteIndexer implements Indexer {
     const outcome = await scanLibrary({
       audioDirs: this.audioDirs,
       lyricsDirs: this.lyricsDirs,
+      videoDirs: this.videoDirs,
       statConcurrency: this.scanConcurrency
     });
     if (outcome.unavailableDirs.length > 0) {
@@ -508,9 +548,13 @@ export class SqliteIndexer implements Indexer {
   }
 
   /**
-   * 仅解析 LRC（不触发分词）。token 在 prepareBatchForCommit 中按行文本
-   * 查 line_token_cache 或写兜底（两阶段入库，ADR-0007）。
-   * 共享阶段一的驱动器熔断器：跳闸后快速失败，不再向死盘发 readFile。
+   * 只解析文本文件（不触发分词），按媒体类型分派：
+   * - `audio` → `.lrc`（既有 `parseLrcWithStats`，行为零变化）；
+   * - `video` → 字幕（`parseSubtitle`），**只取 `role='text'` 的正文轨** ——
+   *   译文轨（`role='translation'`）不入库、不进分词（ADR-0029 §4 的红线）。
+   *
+   * token 在 prepareBatchForCommit 中按行文本查 line_token_cache 或写兜底
+   * （两阶段入库，ADR-0007）。共享阶段一的驱动器熔断器：跳闸后快速失败。
    */
   private async parseSongForIndex(
     song: SongState,
@@ -530,6 +574,26 @@ export class SqliteIndexer implements Indexer {
     try {
       const content = await fsPromises.readFile(song.lrcPath, 'utf8');
       circuit.recordSuccess(song.lrcPath);
+
+      if (song.mediaKind === 'video') {
+        const format = detectSubtitleFormat(song.lrcPath);
+        if (!format) {
+          return { ok: false, song, errorMessage: `unsupported subtitle format: ${song.lrcPath}` };
+        }
+        const parsed = parseSubtitle(content, format);
+        return {
+          ok: true,
+          song,
+          lines: parsed.lines
+            .filter((line) => line.role === 'text')
+            .map((line) => ({
+              time: line.time,
+              rawText: line.rawText
+            })),
+          invalidLineCount: parsed.counts.invalid
+        };
+      }
+
       const parsed = parseLrcWithStats(content, song.songId);
       return {
         ok: true,
@@ -714,9 +778,11 @@ export class SqliteIndexer implements Indexer {
       lineMap.set(key, lines);
     }
 
+    // media_kind 由 songId 前缀推出（ADR-0027 §1：`video:` 是身份的**唯一**来源），
+    // 不从 `IndexRecord` 收字段 —— 这样 `upsert()` 的既有调用方形状不变。
     const insertLine = db.prepare(`
-      INSERT INTO song_lyrics (song_id, timestamp, original_text)
-      VALUES (?, ?, ?)
+      INSERT INTO song_lyrics (song_id, timestamp, original_text, media_kind)
+      VALUES (?, ?, ?, ?)
     `);
 
     const insertToken = db.prepare(`
@@ -726,7 +792,7 @@ export class SqliteIndexer implements Indexer {
 
     for (const [, tokenRecords] of lineMap) {
       const first = tokenRecords[0];
-      const lineResult = insertLine.run(first.songId, first.time, first.rawText);
+      const lineResult = insertLine.run(first.songId, first.time, first.rawText, mediaKindOfSongId(first.songId));
       const lyricId = Number(lineResult.lastInsertRowid);
 
       const sortedTokens = tokenRecords
@@ -756,7 +822,7 @@ export class SqliteIndexer implements Indexer {
     const rows = db
       .prepare(
         `
-          SELECT song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, file_size_bytes, modified_at_ms, duration_sec
+          SELECT song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, media_kind
           FROM song_state
         `
       )
@@ -769,6 +835,7 @@ export class SqliteIndexer implements Indexer {
       file_size_bytes?: number;
       modified_at_ms?: number;
       duration_sec?: number;
+      media_kind?: string;
     }>;
 
     const map = new Map<string, SongState>();
@@ -777,6 +844,7 @@ export class SqliteIndexer implements Indexer {
         songId: row.song_id,
         lrcPath: row.lrc_path,
         audioPath: row.audio_path,
+        mediaKind: row.media_kind === 'video' ? 'video' : 'audio',
         lrcMtimeMs: Number(row.lrc_mtime_ms),
         audioMtimeMs: Number(row.audio_mtime_ms),
         fileSizeBytes: Number(row.file_size_bytes ?? 0),
@@ -791,11 +859,12 @@ export class SqliteIndexer implements Indexer {
   private upsertSongState(db: Database.Database, song: SongState): void {
     db.prepare(
       `
-        INSERT INTO song_state (song_id, lrc_path, audio_path, lrc_mtime_ms, audio_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO song_state (song_id, lrc_path, audio_path, media_kind, lrc_mtime_ms, audio_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(song_id) DO UPDATE SET
           lrc_path = excluded.lrc_path,
           audio_path = excluded.audio_path,
+          media_kind = excluded.media_kind,
           lrc_mtime_ms = excluded.lrc_mtime_ms,
           audio_mtime_ms = excluded.audio_mtime_ms,
           file_size_bytes = excluded.file_size_bytes,
@@ -807,6 +876,7 @@ export class SqliteIndexer implements Indexer {
       song.songId,
       song.lrcPath,
       song.audioPath,
+      song.mediaKind,
       song.lrcMtimeMs,
       song.audioMtimeMs,
       song.fileSizeBytes,
@@ -814,6 +884,34 @@ export class SqliteIndexer implements Indexer {
       song.durationSec,
       Date.now()
     );
+  }
+
+  /**
+   * 写入一份视频下的全部字幕源（含落选者）。`subtitle_source` 是**纯诊断表**，
+   * 不参与任何查询路径；落选字幕不产生歌词行（ADR-0027 §2 / §4）。
+   */
+  private upsertSubtitleSources(db: Database.Database, songId: string, sources: SubtitleSourceRecord[]): void {
+    db.prepare('DELETE FROM subtitle_source WHERE video_song_id = ?;').run(songId);
+    if (sources.length === 0) {
+      return;
+    }
+    const insert = db.prepare(
+      `
+        INSERT INTO subtitle_source (video_song_id, path, format, lang_suffix, is_primary, mtime_ms, size_bytes)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+      `
+    );
+    for (const source of sources) {
+      insert.run(
+        source.videoSongId,
+        source.path,
+        source.format,
+        source.langSuffix,
+        source.isPrimary ? 1 : 0,
+        source.mtimeMs,
+        source.sizeBytes
+      );
+    }
   }
 
   /**
@@ -1052,7 +1150,8 @@ export class SqliteIndexer implements Indexer {
         id INTEGER PRIMARY KEY,
         song_id TEXT NOT NULL,
         timestamp REAL NOT NULL,
-        original_text TEXT NOT NULL
+        original_text TEXT NOT NULL,
+        media_kind TEXT NOT NULL DEFAULT 'audio'
       );
     `);
 
@@ -1074,6 +1173,14 @@ export class SqliteIndexer implements Indexer {
     const tokenColumns = db.prepare('PRAGMA table_info(lyric_tokens);').all() as Array<{ name: string }>;
     if (!tokenColumns.some((column) => column.name === 'lang')) {
       db.exec("ALTER TABLE lyric_tokens ADD COLUMN lang TEXT NOT NULL DEFAULT 'ja';");
+    }
+
+    // 迁移：0.29.0 之前的库没有 media_kind 列（ADR-0027 §2）。
+    // 既有行靠 DEFAULT 'audio' 自动归位，不需要回填脚本。ALTER 追加在列尾，
+    // 因此新建库（列写在 CREATE 里）与迁移库的列顺序一致。
+    const lyricColumns = db.prepare('PRAGMA table_info(song_lyrics);').all() as Array<{ name: string }>;
+    if (!lyricColumns.some((column) => column.name === 'media_kind')) {
+      db.exec("ALTER TABLE song_lyrics ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");
     }
 
     db.exec(`
@@ -1121,14 +1228,23 @@ export class SqliteIndexer implements Indexer {
         file_size_bytes INTEGER NOT NULL DEFAULT 0,
         modified_at_ms INTEGER NOT NULL DEFAULT 0,
         duration_sec REAL NOT NULL DEFAULT 0,
-        updated_at INTEGER NOT NULL
+        updated_at INTEGER NOT NULL,
+        media_kind TEXT NOT NULL DEFAULT 'audio'
       );
     `);
 
+    // ⚠️ 列名语义重载（ADR-0027 §3）：视频条目下
+    //   lrc_path     = **首选字幕文件**路径（.ass/.srt）
+    //   audio_path   = **视频文件**路径
+    //   lrc_mtime_ms / audio_mtime_ms = 上面两者的 mtime
+    //   file_size_bytes = 视频文件大小
+    // 重命名会同时触到 resolveLyricsPath / resolveAudioPath / 增量判定 / 删除豁免
+    // 四条链路，本期保留旧列名，取舍写进 ADR-0027。
     const songStateColumns = db.prepare(`PRAGMA table_info(song_state);`).all() as Array<{ name: string }>;
     const hasFileSizeBytes = songStateColumns.some((column) => column.name === 'file_size_bytes');
     const hasModifiedAtMs = songStateColumns.some((column) => column.name === 'modified_at_ms');
     const hasDurationSec = songStateColumns.some((column) => column.name === 'duration_sec');
+    const hasSongStateMediaKind = songStateColumns.some((column) => column.name === 'media_kind');
 
     if (!hasFileSizeBytes) {
       db.exec('ALTER TABLE song_state ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;');
@@ -1139,6 +1255,24 @@ export class SqliteIndexer implements Indexer {
     if (!hasDurationSec) {
       db.exec('ALTER TABLE song_state ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0;');
     }
+    if (!hasSongStateMediaKind) {
+      db.exec("ALTER TABLE song_state ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");
+    }
+
+    // 字幕源登记表（ADR-0027 §2）：**纯诊断**，记录一份视频下的全部字幕文件
+    // （含落选者），不参与任何查询路径、不参与增量判定。
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS subtitle_source (
+        video_song_id TEXT NOT NULL,
+        path TEXT NOT NULL,
+        format TEXT NOT NULL,
+        lang_suffix TEXT,
+        is_primary INTEGER NOT NULL DEFAULT 0,
+        mtime_ms INTEGER NOT NULL DEFAULT 0,
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        PRIMARY KEY (video_song_id, path)
+      );
+    `);
   }
 }
 

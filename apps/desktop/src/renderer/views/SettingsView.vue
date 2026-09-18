@@ -6,6 +6,7 @@
         <SettingsPanel
           :audio-dirs="audioDirs"
           :lyrics-dirs="lyricsDirs"
+          :video-dirs="videoDirs"
           :is-rebuilding="isRebuilding"
           :search-history-limit="searchHistoryLimit"
           :record-no-result-search-history="recordNoResultSearchHistory"
@@ -22,6 +23,8 @@
           :on-browse-lyrics-dir="onBrowseLyricsDir"
           :on-remove-audio-dir="onRemoveAudioDir"
           :on-remove-lyrics-dir="onRemoveLyricsDir"
+          :on-browse-video-dir="onBrowseVideoDir"
+          :on-remove-video-dir="onRemoveVideoDir"
           :on-browse-anki-media-path="onBrowseAnkiMediaPath"
           :on-apply-search-history-limit="onApplySearchHistoryLimit"
           :on-persist="onPersist"
@@ -50,6 +53,11 @@ type BackgroundMode = 'album-cover' | 'flat';
 interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
+  /**
+   * 视频目录（ADR-0027 §4）。它与两个回调一起由组合根经 `useViewBindings` 透传；
+   * 在这条接线到位前保持可选（缺省即「不扫视频」），避免出现缺 prop 的运行时告警。
+   */
+  videoDirs?: string[];
   isRebuilding: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -66,6 +74,8 @@ interface Props {
   onBrowseLyricsDir: () => void;
   onRemoveAudioDir: (dir: string) => void;
   onRemoveLyricsDir: (dir: string) => void;
+  onBrowseVideoDir?: () => void;
+  onRemoveVideoDir?: (index: number) => void;
   onBrowseAnkiMediaPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;

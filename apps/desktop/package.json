@@ -29,6 +29,7 @@
     "@okashi/core": "workspace:*",
     "@okashi/dictionary": "workspace:*",
     "@okashi/jp-nlp": "workspace:*",
+    "@okashi/lyric-parser": "workspace:*",
     "@okashi/search": "workspace:*",
     "@vueuse/core": "^14.4.0",
     "better-sqlite3": "^13.0.2",

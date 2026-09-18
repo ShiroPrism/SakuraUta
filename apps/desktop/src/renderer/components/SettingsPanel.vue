@@ -39,7 +39,9 @@
               </button>
             </li>
           </ul>
-          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">尚未添加音频文件夹，点击右上角「添加」选择目录。</p>
+          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">
+            尚未添加音频文件夹，点击右上角「添加」选择目录。
+          </p>
         </div>
 
         <!-- 歌词文件夹 -->
@@ -75,16 +77,56 @@
             尚未添加歌词文件夹，目录中需至少包含一个 .lrc 文件。
           </p>
         </div>
+
+        <!-- 视频文件夹（ADR-0027 §4）：与视频同目录树的外挂字幕（.ass/.srt）由此进入曲库。
+             没有配套字幕的视频不产生条目，因此目录里没有字幕时不会有任何新增。
+             整块以「接线是否到位」为准渲染：回调由组合根经 useViewBindings 透传，
+             在它到位前整块不出现，而不是给用户一个点了没反应的「添加」。 -->
+        <div v-if="onBrowseVideoDir">
+          <div class="mb-1.5 flex items-center justify-between gap-3">
+            <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">视频文件夹</h4>
+            <button
+              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
+              :disabled="isRebuilding"
+              @click="onBrowseVideoDir?.()"
+            >
+              <Plus class="size-3.5" aria-hidden="true" />
+              添加
+            </button>
+          </div>
+          <ul v-if="videoDirList.length > 0" class="divide-y divide-[var(--ok-divider)]">
+            <li v-for="(dir, index) in videoDirList" :key="'video-' + index" class="flex items-center gap-3 py-2">
+              <Video class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <span class="min-w-0 flex-1 truncate text-[13px] text-[var(--ok-text-primary)]" :title="dir">
+                {{ dir }}
+              </span>
+              <button
+                class="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+                :disabled="isRebuilding"
+                :aria-label="`移除视频文件夹 ${dir}`"
+                @click="onRemoveVideoDir?.(index)"
+              >
+                <X class="size-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          </ul>
+          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">
+            尚未添加视频文件夹（可留空）。目录中需有同名外挂字幕（.ass / .srt）的 .mkv / .mp4 才会入库。
+          </p>
+        </div>
       </div>
 
       <footer
         class="flex items-center justify-between gap-4 rounded-b-[10px] border-t border-[var(--ok-divider)] px-5 py-3.5"
       >
-        <p class="min-w-0 truncate text-xs" :class="isRebuilding ? 'text-[var(--ok-text-secondary)]' : 'text-[var(--ok-text-muted)]'">
+        <p
+          class="min-w-0 truncate text-xs"
+          :class="isRebuilding ? 'text-[var(--ok-text-secondary)]' : 'text-[var(--ok-text-muted)]'"
+        >
           {{
             isRebuilding
               ? '正在后台重建索引，完成后歌曲列表会自动刷新…'
-              : `${audioDirs.length} 个音频文件夹 · ${lyricsDirs.length} 个歌词文件夹`
+              : `${audioDirs.length} 个音频文件夹 · ${lyricsDirs.length} 个歌词文件夹${videoDirList.length > 0 ? ` · ${videoDirList.length} 个视频文件夹` : ''}`
           }}
         </p>
         <button
@@ -194,7 +236,10 @@
         <!-- 背景模糊 -->
         <div class="flex items-center justify-between gap-6 py-3">
           <div class="min-w-0">
-            <p class="text-[13px]" :class="blurAvailable ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-secondary)]'">
+            <p
+              class="text-[13px]"
+              :class="blurAvailable ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-secondary)]'"
+            >
               背景模糊
             </p>
             <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
@@ -300,7 +345,8 @@
       <header class="px-5 pt-4">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">Anki 制卡</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          需要 Anki 桌面版 + AnkiConnect 插件；笔记类型缺失时会按 eggrolls-JLPT10k-v3 字段自动创建，卡片模板为「日-中」。
+          需要 Anki 桌面版 + AnkiConnect 插件；笔记类型缺失时会按 eggrolls-JLPT10k-v3
+          字段自动创建，卡片模板为「日-中」。
         </p>
       </header>
 
@@ -309,7 +355,9 @@
         <div>
           <h4 class="mb-3 text-xs font-medium text-[var(--ok-text-secondary)]">连接</h4>
           <div class="max-w-[420px]">
-            <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-connect-url">AnkiConnect 地址</label>
+            <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-connect-url"
+              >AnkiConnect 地址</label
+            >
             <input
               id="anki-connect-url"
               :value="ankiConnectUrl"
@@ -378,7 +426,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { FileText, FolderOpen, Plus, X } from '@lucide/vue';
+import { FileText, FolderOpen, Plus, Video, X } from '@lucide/vue';
 import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
@@ -388,6 +436,8 @@ export type BackgroundMode = 'album-cover' | 'flat';
 interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
+  /** 视频目录（ADR-0027 §4）。接线未到位时缺省为空列表。 */
+  videoDirs?: string[];
   isRebuilding: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -404,6 +454,8 @@ interface Props {
   onBrowseLyricsDir: () => void;
   onRemoveAudioDir: (index: number) => void;
   onRemoveLyricsDir: (index: number) => void;
+  onBrowseVideoDir?: () => void;
+  onRemoveVideoDir?: (index: number) => void;
   onBrowseAnkiMediaPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
@@ -427,4 +479,7 @@ const props = defineProps<Props>();
  * 而不是留给用户一个拖了没反应的滑杆。
  */
 const blurAvailable = computed(() => props.backgroundMode === 'album-cover');
+
+/** 视频目录列表：prop 缺省（接线未完成）时按空列表渲染，避免模板里到处判空。 */
+const videoDirList = computed(() => props.videoDirs ?? []);
 </script>

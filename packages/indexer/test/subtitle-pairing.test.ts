@@ -1,0 +1,344 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { StubJpNlpAnalyzer } from '@okashi/jp-nlp';
+import { SqliteIndexer } from '../src/index.js';
+import {
+  normalizeScanArgs,
+  normalizeSubtitleLanguageSuffix,
+  pickPrimarySubtitle,
+  scanLibrary,
+  walkAndPair,
+  type ScanOutcome
+} from '../src/scanner.js';
+
+/**
+ * 视频 × 字幕的配对与入库单测（C1 prd R3 / R4 / AC4–AC5 的可离线部分）。
+ *
+ * 夹具全部在临时目录里现造，不碰 `resource/`（那两份真字幕只作**解析**夹具）。
+ * 配对只看文件基名，与字幕内容无关，故这里的字幕内容用最小合成文本。
+ */
+
+const VIDEO_BASE = '[SweetSub&VCB-Studio] Oniichan ha Oshimai! [01][Ma10p_1080p][x265_flac_2ac3]';
+
+const ASS_CONTENT = [
+  '[Script Info]',
+  'ScriptType: v4.00+',
+  '',
+  '[Events]',
+  'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+  'Dialogue: 0,0:00:01.00,0:00:02.00,Text - JP,,0,0,0,,日本語の行',
+  'Dialogue: 0,0:00:01.00,0:00:02.00,Text - CN,,0,0,0,,中文字幕行',
+  'Dialogue: 0,0:00:03.00,0:00:04.00,Text - JP,,0,0,0,,二行目の日本語',
+  'Dialogue: 0,0:00:05.00,0:00:06.00,Sign,,0,0,0,,{\\pos(0,0)\\clip(m 0 0 1 1)}片头卡',
+  ''
+].join('\n');
+
+const SRT_CONTENT = ['1', '00:00:01,000 --> 00:00:02,000', '日本語のみ', ''].join('\n');
+
+async function makeTree(): Promise<string> {
+  return mkdtemp(path.join(tmpdir(), 'okashi-subtitle-pairing-'));
+}
+
+async function writeVideo(dir: string, base: string, subtitleNames: string[]): Promise<void> {
+  await writeFile(path.join(dir, `${base}.mkv`), Buffer.from('dummy-video-bytes'));
+  for (const subtitleName of subtitleNames) {
+    const content = subtitleName.endsWith('.srt') ? SRT_CONTENT : ASS_CONTENT;
+    await writeFile(path.join(dir, subtitleName), content, 'utf8');
+  }
+}
+
+function countRows(dbPath: string, table: string, where = '1=1'): number {
+  const db = new Database(dbPath);
+  try {
+    const row = db.prepare(`SELECT COUNT(*) AS n FROM ${table} WHERE ${where}`).get() as { n: number };
+    return Number(row.n);
+  } finally {
+    db.close();
+  }
+}
+
+function readRows<T>(dbPath: string, sql: string): T[] {
+  const db = new Database(dbPath);
+  try {
+    return db.prepare(sql).all() as T[];
+  } finally {
+    db.close();
+  }
+}
+
+test('normalizeSubtitleLanguageSuffix：只剥一层语言后缀', () => {
+  assert.equal(normalizeSubtitleLanguageSuffix(`${VIDEO_BASE}.chs`.toLowerCase()), VIDEO_BASE.toLowerCase());
+  assert.equal(normalizeSubtitleLanguageSuffix('show.ja'), 'show');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.5'), 'show.5', '序号后缀不是语言后缀');
+  assert.equal(normalizeSubtitleLanguageSuffix('show'), 'show');
+  assert.equal(normalizeSubtitleLanguageSuffix('dir/show.cht'), 'dir/show');
+});
+
+test('pickPrimarySubtitle：.ass > .srt；ja/jp > chs/sc/zh > cht/tc > 无后缀 > 其他', () => {
+  assert.equal(pickPrimarySubtitle(['show.chs.ass', 'show.cht.ass']), 'show.chs.ass');
+  assert.equal(pickPrimarySubtitle(['show.ass', 'show.srt']), 'show.ass');
+  assert.equal(pickPrimarySubtitle(['show.srt', 'show.chs.ass']), 'show.chs.ass');
+  assert.equal(pickPrimarySubtitle(['show.chs.ass', 'show.ja.ass']), 'show.ja.ass');
+  assert.equal(pickPrimarySubtitle(['show.cht.ass', 'show.chs.ass']), 'show.chs.ass');
+  assert.equal(pickPrimarySubtitle(['show.eng.ass', 'show.ass']), 'show.ass');
+  assert.equal(pickPrimarySubtitle(['b/show.chs.ass', 'a/show.chs.ass']), 'a/show.chs.ass', '同优先级按字典序');
+});
+
+test('配对：chs.ass + cht.ass + .mkv → 1 个候选、首选 chs、落选 1 条', async () => {
+  const root = await makeTree();
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`, `${VIDEO_BASE}.cht.ass`]);
+
+    const outcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
+    assert.equal(outcome.songs.length, 1);
+    assert.equal(outcome.songs[0].mediaKind, 'video');
+    assert.equal(outcome.songs[0].songId, `video:${VIDEO_BASE}`);
+    assert.ok(outcome.songs[0].lrcPath.endsWith('.chs.ass'), '首选必须是 chs');
+    assert.ok(outcome.songs[0].audioPath.endsWith('.mkv'));
+
+    assert.equal(outcome.subtitleSources.length, 2);
+    const primary = outcome.subtitleSources.filter((source) => source.isPrimary);
+    const nonPrimary = outcome.subtitleSources.filter((source) => !source.isPrimary);
+    assert.equal(primary.length, 1);
+    assert.equal(nonPrimary.length, 1);
+    assert.equal(primary[0].langSuffix, 'chs');
+    assert.equal(primary[0].format, 'ass');
+    assert.equal(nonPrimary[0].langSuffix, 'cht');
+    assert.equal(primary[0].videoSongId, `video:${VIDEO_BASE}`);
+    assert.ok(primary[0].sizeBytes > 0, '首选字幕应从主 stat 带上 size');
+    assert.ok(nonPrimary[0].sizeBytes > 0, '落选字幕也应探测到 size（诊断表用）');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('配对：只有 .srt → 首选它（无 .ass 时的降级）', async () => {
+  const root = await makeTree();
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.srt`]);
+
+    const outcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
+    assert.equal(outcome.songs.length, 1);
+    assert.ok(outcome.songs[0].lrcPath.endsWith('.srt'));
+    assert.equal(outcome.subtitleSources.length, 1);
+    assert.equal(outcome.subtitleSources[0].isPrimary, true);
+    assert.equal(outcome.subtitleSources[0].langSuffix, null);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('配对：字幕无视频 → 0 个候选（孤儿字幕丢弃）', async () => {
+  const root = await makeTree();
+  try {
+    await writeFile(path.join(root, `${VIDEO_BASE}.chs.ass`), ASS_CONTENT, 'utf8');
+
+    const outcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
+    assert.equal(outcome.songs.length, 0);
+    assert.equal(outcome.subtitleSources.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('配对：视频无字幕 → 0 个候选（没有可搜文本）', async () => {
+  const root = await makeTree();
+  try {
+    await writeFile(path.join(root, `${VIDEO_BASE}.mkv`), Buffer.from('dummy-video-bytes'));
+
+    const outcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
+    assert.equal(outcome.songs.length, 0);
+    assert.equal(outcome.subtitleSources.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('配对：视频根里同时有音频/LRC 时两组各自独立产出（video: 前缀不撞 songId）', async () => {
+  const root = await makeTree();
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`]);
+    await writeFile(path.join(root, 'song1.mp3'), Buffer.from('dummy-audio'));
+    await writeFile(path.join(root, 'song1.lrc'), '[00:01.00]テスト\n', 'utf8');
+
+    const outcome = await scanLibrary({
+      audioDirs: [root],
+      lyricsDirs: [root],
+      videoDirs: [root]
+    });
+    assert.deepEqual(
+      outcome.songs.map((song) => [song.songId, song.mediaKind]).sort(),
+      [
+        ['song1', 'audio'],
+        [`video:${VIDEO_BASE}`, 'video']
+      ].sort()
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('配对：不传 videoDirs 时扫描结果与改动前一致（音频零回归）', async () => {
+  const root = await makeTree();
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`]);
+    await writeFile(path.join(root, 'song1.mp3'), Buffer.from('dummy-audio'));
+    await writeFile(path.join(root, 'song1.lrc'), '[00:01.00]テスト\n', 'utf8');
+
+    const songs = await walkAndPair([root], [root]);
+    assert.deepEqual(
+      songs.map((song) => song.songId),
+      ['song1']
+    );
+
+    const outcome = await scanLibrary({ audioDirs: [root], lyricsDirs: [root] });
+    assert.equal(outcome.songs.length, 1);
+    assert.deepEqual(outcome.subtitleSources, []);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('normalizeScanArgs：videoDirs 缺省为空数组，显式传入时透传', () => {
+  assert.deepEqual(normalizeScanArgs('/lib'), { audioDirs: ['/lib'], lyricsDirs: ['/lib'], videoDirs: [] });
+  assert.deepEqual(normalizeScanArgs({ audioDir: '/a', lyricsDir: '/l' }), {
+    audioDirs: ['/a'],
+    lyricsDirs: ['/l'],
+    videoDirs: []
+  });
+  assert.deepEqual(normalizeScanArgs({ audioDirs: ['/a'], lyricsDirs: ['/l'], videoDirs: ['/v1', '  ', '/v2'] }), {
+    audioDirs: ['/a'],
+    lyricsDirs: ['/l'],
+    videoDirs: ['/v1', '/v2']
+  });
+});
+
+// ── 入库（R4）：只有 role='text' 的正文轨进 song_lyrics，译文轨零入库 ──
+
+function makeVideoIndexer(dir: string, dbPath: string): SqliteIndexer {
+  return new SqliteIndexer({
+    dbPath,
+    audioDirs: [dir],
+    lyricsDirs: [dir],
+    videoDirs: [dir],
+    analyzer: new StubJpNlpAnalyzer()
+  });
+}
+
+test('视频入库：只写正文轨、写 media_kind=video、落选字幕只进 subtitle_source', async () => {
+  const root = await makeTree();
+  const dbPath = path.join(root, 'test.sqlite');
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`, `${VIDEO_BASE}.srt`]);
+
+    const indexer = makeVideoIndexer(root, dbPath);
+    await indexer.rebuild();
+
+    const songId = `video:${VIDEO_BASE}`;
+    assert.equal(countRows(dbPath, 'song_state'), 1);
+    assert.equal(countRows(dbPath, 'song_state', "media_kind = 'video'"), 1);
+    assert.equal(countRows(dbPath, 'song_lyrics'), 2, 'ASS 里 2 条正文轨（Sign 卡被排除）');
+    assert.equal(countRows(dbPath, 'song_lyrics', "media_kind = 'video'"), 2);
+
+    const texts = readRows<{ original_text: string }>(
+      dbPath,
+      'SELECT original_text FROM song_lyrics ORDER BY timestamp'
+    ).map((row) => row.original_text);
+    assert.deepEqual(texts, ['日本語の行', '二行目の日本語']);
+    assert.equal(countRows(dbPath, 'song_lyrics', "original_text LIKE '%中文字幕行%'"), 0, '译文轨不入库');
+
+    const state = readRows<{ lrc_path: string; audio_path: string }>(
+      dbPath,
+      'SELECT lrc_path, audio_path FROM song_state'
+    )[0];
+    assert.ok(state.lrc_path.endsWith('.chs.ass'), 'lrc_path 存首选字幕');
+    assert.ok(state.audio_path.endsWith('.mkv'), 'audio_path 存视频');
+
+    const subtitleSources = readRows<{ path: string; is_primary: number; lang_suffix: string | null }>(
+      dbPath,
+      'SELECT path, is_primary, lang_suffix FROM subtitle_source ORDER BY is_primary DESC, path'
+    );
+    assert.equal(subtitleSources.length, 2);
+    assert.equal(subtitleSources.filter((row) => row.is_primary === 1).length, 1);
+    assert.equal(subtitleSources.filter((row) => row.is_primary === 0).length, 1);
+    assert.ok(subtitleSources.find((row) => row.is_primary === 0)?.path.endsWith('.srt'));
+
+    // 字幕走的是同一条两阶段分词链（兜底 token）
+    assert.ok(countRows(dbPath, 'lyric_tokens') > 0);
+    assert.equal(countRows(dbPath, 'song_lyrics', `song_id = '${songId.replace(/'/g, "''")}'`), 2);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('视频增量：字幕 mtime 变化会重跑该条目，视频补齐后条目出现', async () => {
+  const root = await makeTree();
+  const dbPath = path.join(root, 'test.sqlite');
+  try {
+    const subtitlePath = path.join(root, `${VIDEO_BASE}.chs.ass`);
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`]);
+
+    const indexer = makeVideoIndexer(root, dbPath);
+    const first = await indexer.index();
+    assert.equal(first.indexedSongs, 1);
+    assert.equal(countRows(dbPath, 'song_lyrics'), 2);
+
+    const second = await indexer.index();
+    assert.equal(second.indexedSongs, 0, '未变化时应跳过');
+    assert.equal(second.skippedSongs, 1);
+
+    // 改字幕内容 + 钉一个新的 mtime → 必须重跑（R4.4）
+    await writeFile(
+      subtitlePath,
+      `${ASS_CONTENT}Dialogue: 0,0:00:07.00,0:00:08.00,Text - JP,,0,0,0,,追加の行\n`,
+      'utf8'
+    );
+    const now = new Date(Date.now() + 5000);
+    await utimes(subtitlePath, now, now);
+    const third = await indexer.index();
+    assert.equal(third.indexedSongs, 1, '字幕变化应触发重索引');
+    assert.equal(countRows(dbPath, 'song_lyrics'), 3);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('视频删除：整条记录（song_state / song_lyrics / subtitle_source）一并移除', async () => {
+  const root = await makeTree();
+  const dbPath = path.join(root, 'test.sqlite');
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`, `${VIDEO_BASE}.cht.ass`]);
+    const indexer = makeVideoIndexer(root, dbPath);
+    await indexer.index();
+    assert.equal(countRows(dbPath, 'song_state'), 1);
+    assert.equal(countRows(dbPath, 'subtitle_source'), 2);
+
+    await rm(path.join(root, `${VIDEO_BASE}.mkv`));
+    const summary = await indexer.index();
+    assert.equal(summary.removedSongs, 1);
+    assert.equal(countRows(dbPath, 'song_state'), 0);
+    assert.equal(countRows(dbPath, 'song_lyrics'), 0);
+    assert.equal(countRows(dbPath, 'subtitle_source'), 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('子目录里的视频与字幕同样按相对路径配对并生成分层 songId', async () => {
+  const root = await makeTree();
+  try {
+    const seasonDir = path.join(root, 'Season 1');
+    await mkdir(seasonDir, { recursive: true });
+    await writeVideo(seasonDir, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`]);
+
+    const outcome: ScanOutcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
+    assert.equal(outcome.songs.length, 1);
+    assert.equal(outcome.songs[0].songId, `video:Season 1/${VIDEO_BASE}`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

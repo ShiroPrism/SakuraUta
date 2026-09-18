@@ -68,6 +68,9 @@ importers:
       '@okashi/jp-nlp':
         specifier: workspace:*
         version: link:../../packages/jp-nlp
+      '@okashi/lyric-parser':
+        specifier: workspace:*
+        version: link:../../packages/lyric-parser
       '@okashi/search':
         specifier: workspace:*
         version: link:../../packages/search

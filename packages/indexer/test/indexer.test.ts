@@ -299,7 +299,7 @@ test('index 阶段二熔断：LRC 读取连续失败后剩余歌曲快速失败�
   }
 });
 
-test('schema 黄金主：四表列清单是稳定契约', async () => {
+test('schema 黄金主：五表列清单是稳定契约', async () => {
   const { dir, dbPath } = await makeLibrary();
   try {
     await makeIndexer(dir, dbPath).index();
@@ -317,9 +317,10 @@ test('schema 黄金主：四表列清单是稳定契约', async () => {
         'file_size_bytes',
         'modified_at_ms',
         'duration_sec',
-        'updated_at'
+        'updated_at',
+        'media_kind'
       ]);
-      assert.deepEqual(columnsOf('song_lyrics'), ['id', 'song_id', 'timestamp', 'original_text']);
+      assert.deepEqual(columnsOf('song_lyrics'), ['id', 'song_id', 'timestamp', 'original_text', 'media_kind']);
       assert.deepEqual(columnsOf('lyric_tokens'), [
         'lyric_id',
         'token_index',
@@ -330,6 +331,48 @@ test('schema 黄金主：四表列清单是稳定契约', async () => {
         'lang'
       ]);
       assert.deepEqual(columnsOf('line_token_cache'), ['text_key', 'tokens_json', 'updated_at']);
+      assert.deepEqual(columnsOf('subtitle_source'), [
+        'video_song_id',
+        'path',
+        'format',
+        'lang_suffix',
+        'is_primary',
+        'mtime_ms',
+        'size_bytes'
+      ]);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('schema 迁移幂等：重复 ensureSchema（多次 index）不重复加列', async () => {
+  const { dir, dbPath } = await makeLibrary();
+  try {
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+    await indexer.index();
+    await indexer.rebuild();
+
+    const db = new Database(dbPath);
+    try {
+      const columns = (db.prepare('PRAGMA table_info(song_lyrics)').all() as Array<{ name: string }>).map(
+        (row) => row.name
+      );
+      assert.equal(columns.filter((name) => name === 'media_kind').length, 1);
+      const songStateColumns = (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map(
+        (row) => row.name
+      );
+      assert.equal(songStateColumns.filter((name) => name === 'media_kind').length, 1);
+      // 既有行靠 DEFAULT 归位为 audio（旧库平滑升级）
+      assert.equal(
+        Number(
+          (db.prepare("SELECT COUNT(*) AS n FROM song_lyrics WHERE media_kind = 'audio'").get() as { n: number }).n
+        ),
+        2
+      );
     } finally {
       db.close();
     }

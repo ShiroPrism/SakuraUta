@@ -26,7 +26,8 @@ function setupDb(dbPath: string): void {
       id INTEGER PRIMARY KEY,
       song_id TEXT NOT NULL,
       timestamp REAL NOT NULL,
-      original_text TEXT NOT NULL
+      original_text TEXT NOT NULL,
+      media_kind TEXT NOT NULL DEFAULT 'audio'
     );
     CREATE TABLE lyric_tokens (
       lyric_id INTEGER NOT NULL,

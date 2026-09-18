@@ -25,7 +25,11 @@ export interface IndexSummaryState {
 }
 
 export interface SettingsGetContext {
-  getWorkspacePaths: () => Promise<{ audioDirs: string[]; lyricsDirs: string[] }>;
+  /**
+   * `videoDirs` 是可选的：接线层（`main/server/apiServer.ts`）尚未透传时，
+   * 这里按空数组回给界面，而不是让类型不成立（见 C1 报告的接线项）。
+   */
+  getWorkspacePaths: () => Promise<{ audioDirs: string[]; lyricsDirs: string[]; videoDirs?: string[] }>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
@@ -54,10 +58,10 @@ export interface SettingsLibraryContext {
   getAutoIndexPending: () => boolean;
   rebuildProgress: RebuildProgressState;
   setRebuildInProgress: (v: boolean) => void;
-  setRuntimePaths: (audioDirs: string[], lyricsDirs: string[]) => void;
-  saveSettingsJson: (audioDirs: string[], lyricsDirs: string[]) => Promise<void>;
+  setRuntimePaths: (audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]) => void;
+  saveSettingsJson: (audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]) => Promise<void>;
   stopLibraryWatchers: () => void;
-  launchLibraryRebuildTask: (audioDirs: string[], lyricsDirs: string[]) => void;
+  launchLibraryRebuildTask: (audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]) => void;
   scheduleAutoIndex: (reason: string) => void;
 }
 
@@ -96,13 +100,15 @@ export async function handleSettingsGetRequest(
   }
 
   try {
-    const { audioDirs, lyricsDirs } = await ctx.getWorkspacePaths();
+    const { audioDirs, lyricsDirs, videoDirs } = await ctx.getWorkspacePaths();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
     res.end(
       JSON.stringify({
         audioDirs,
         lyricsDirs,
+        // 未配视频目录时回空数组（开关关闭态），界面据此渲染空列表
+        videoDirs: videoDirs ?? [],
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -181,6 +187,12 @@ export async function handleSettingsLibraryRequest(
           .map((v) => v.trim())
           .filter((v) => v.length > 0)
       : [];
+    const videoDirs = Array.isArray(body.videoDirs)
+      ? body.videoDirs
+          .filter((v): v is string => typeof v === 'string')
+          .map((v) => v.trim())
+          .filter((v) => v.length > 0)
+      : [];
 
     if (audioDirs.length === 0) {
       res.writeHead(400);
@@ -224,8 +236,19 @@ export async function handleSettingsLibraryRequest(
       return true;
     }
 
-    ctx.setRuntimePaths(audioDirs, lyricsDirs);
-    await ctx.saveSettingsJson(audioDirs, lyricsDirs);
+    // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容：
+    // 配了空目录是合法的（开关开启但暂时没有片子），与歌词目录的 .lrc 校验刻意不同。
+    for (const dir of videoDirs) {
+      if (!path.isAbsolute(dir)) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: `视频路径必须是绝对路径: ${dir}` }));
+        return true;
+      }
+      await access(dir);
+    }
+
+    ctx.setRuntimePaths(audioDirs, lyricsDirs, videoDirs);
+    await ctx.saveSettingsJson(audioDirs, lyricsDirs, videoDirs);
 
     ctx.rebuildProgress.totalSongs = 0;
     ctx.rebuildProgress.processedSongs = 0;
@@ -238,13 +261,13 @@ export async function handleSettingsLibraryRequest(
     ctx.setRebuildInProgress(true);
 
     ctx.stopLibraryWatchers();
-    ctx.launchLibraryRebuildTask(audioDirs, lyricsDirs);
+    ctx.launchLibraryRebuildTask(audioDirs, lyricsDirs, videoDirs);
     if (ctx.getAutoIndexPending()) {
       ctx.scheduleAutoIndex('settings-save-after-rebuild');
     }
 
     res.writeHead(200);
-    res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs }));
+    res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs, videoDirs }));
   } catch (error) {
     console.error('Library settings update error:', error);
     res.writeHead(500);

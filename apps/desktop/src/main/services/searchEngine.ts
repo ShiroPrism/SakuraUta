@@ -6,6 +6,7 @@ import {
   expandReadingCandidates,
   normalizeJapaneseInput
 } from '@okashi/jp-nlp';
+import type { MediaKind } from '@okashi/core';
 import type {
   GroupedSearchResult,
   QueryTokenMeta,
@@ -40,7 +41,9 @@ interface SearchServiceLike {
   searchAny?: (
     terms: string[],
     options?: { primaryTerm?: string }
-  ) => Promise<Array<{ songId: string; time: number; rawText?: string; tokens: SearchTokenHit[] }>>;
+  ) => Promise<
+    Array<{ songId: string; time: number; rawText?: string; mediaKind: MediaKind; tokens: SearchTokenHit[] }>
+  >;
 }
 
 export interface SearchApiResponse {
@@ -84,23 +87,27 @@ function shouldPreferWholeWordSearch(tokens: QueryTokenMeta[], normalizedWord: s
 }
 
 function groupSearchResults(
-  hits: Array<{ songId: string; time: number; rawText?: string; tokens: SearchTokenHit[] }>
+  hits: Array<{ songId: string; time: number; rawText?: string; mediaKind: MediaKind; tokens: SearchTokenHit[] }>
 ): GroupedSearchResult[] {
-  const grouped = new Map<string, SearchHitItem[]>();
+  const grouped = new Map<string, { mediaKind: MediaKind; lines: SearchHitItem[] }>();
   for (const hit of hits) {
-    const lines = grouped.get(hit.songId) ?? [];
-    lines.push({
+    // mediaKind 由每行带出（ADR-0027 §4.4）：同一 songId 的行必然同类型，
+    // 取首个命中的值即可，供卡片徽标直接读取。
+    const group = grouped.get(hit.songId) ?? { mediaKind: hit.mediaKind, lines: [] };
+    group.lines.push({
       songId: hit.songId,
       time: hit.time,
       rawText: hit.rawText,
+      mediaKind: hit.mediaKind,
       tokens: hit.tokens
     });
-    grouped.set(hit.songId, lines);
+    grouped.set(hit.songId, group);
   }
 
-  return [...grouped.entries()].map(([songId, lines]) => ({
+  return [...grouped.entries()].map(([songId, group]) => ({
     songId,
-    hits: lines
+    mediaKind: group.mediaKind,
+    hits: group.lines
   }));
 }
 

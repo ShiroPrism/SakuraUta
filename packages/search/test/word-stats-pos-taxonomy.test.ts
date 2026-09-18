@@ -27,7 +27,8 @@ function setupDb(dbPath: string): void {
       id INTEGER PRIMARY KEY,
       song_id TEXT NOT NULL,
       timestamp REAL NOT NULL,
-      original_text TEXT NOT NULL
+      original_text TEXT NOT NULL,
+      media_kind TEXT NOT NULL DEFAULT 'audio'
     );
     CREATE TABLE lyric_tokens (
       lyric_id INTEGER NOT NULL,
@@ -113,8 +114,5 @@ test('wordStats: content 与 all 的差额只来自虚词，不来自被漏掉�
     const all = await service.wordStats({ posFilter: 'all' });
     // 本夹具里没有助词/助动词，故两口径的实词集合应当一致；
     // 若 形状詞 漏词，content 会少一个词而 all 不会。
-    assert.deepEqual(
-      [...content.entries.map((e) => e.word)].sort(),
-      [...all.entries.map((e) => e.word)].sort()
-    );
+    assert.deepEqual([...content.entries.map((e) => e.word)].sort(), [...all.entries.map((e) => e.word)].sort());
   }));

@@ -4,6 +4,7 @@ import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettin
 
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
+let runtimeVideoDirs: string[] | null = null;
 
 export async function findWorkspaceRoot(startDir: string): Promise<string> {
   const configuredRoot = process.env.OKASHI_APP_ROOT?.trim();
@@ -30,6 +31,11 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
 export interface SettingsJson {
   audioDirs?: string[];
   lyricsDirs?: string[];
+  /**
+   * 视频目录（ADR-0027 §4）。缺失或空数组 = 不扫视频（开关关闭态）：
+   * 此时扫描路径、耗时与结果与引入视频前完全一致（父 design §6 兼容性要求）。
+   */
+  videoDirs?: string[];
   dictionaryDbPath?: string;
   /**
    * 日语分词词典选择（ADR-0020）。它是**曲库级配置**而非界面偏好：
@@ -63,8 +69,21 @@ export async function patchSettingsJson(root: string, patch: Partial<SettingsJso
   await writeFile(settingsPath, JSON.stringify({ ...existing, ...patch }, null, 2), 'utf8');
 }
 
-export async function saveSettingsJson(root: string, audioDirs: string[], lyricsDirs: string[]): Promise<void> {
-  await patchSettingsJson(root, { audioDirs, lyricsDirs });
+/**
+ * 保存曲库路径。`videoDirs` 省略（`undefined`）时**不触碰** settings.json 里已有的
+ * `videoDirs`：调用方（HTTP 接线层）尚未透传该参数时不能把用户配好的视频目录抹掉。
+ */
+export async function saveSettingsJson(
+  root: string,
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs?: string[]
+): Promise<void> {
+  const patch: Partial<SettingsJson> = { audioDirs, lyricsDirs };
+  if (videoDirs !== undefined) {
+    patch.videoDirs = videoDirs;
+  }
+  await patchSettingsJson(root, patch);
 }
 
 /** 读取日语分词词典选择（缺省或损坏时返回空对象，由 jp-nlp 的优先级规则兜底）。 */
@@ -131,6 +150,7 @@ export async function resolveDesiredJaDictKind(): Promise<string> {
 export async function getWorkspacePaths(): Promise<{
   audioDirs: string[];
   lyricsDirs: string[];
+  videoDirs: string[];
   dbPath: string;
   dictionaryDbPath: string;
 }> {
@@ -139,6 +159,7 @@ export async function getWorkspacePaths(): Promise<{
 
   let audioDirs: string[];
   let lyricsDirs: string[];
+  let videoDirs: string[];
 
   if (runtimeAudioDirs && runtimeAudioDirs.length > 0) {
     audioDirs = runtimeAudioDirs.map((d) => path.resolve(root, d));
@@ -158,6 +179,16 @@ export async function getWorkspacePaths(): Promise<{
     lyricsDirs = envLyrics ? [path.resolve(root, envLyrics)] : [...audioDirs];
   }
 
+  // 视频目录**不**回落到音频目录：空数组就是「不扫视频」的开关关闭态。
+  if (runtimeVideoDirs !== null) {
+    videoDirs = runtimeVideoDirs.map((d) => path.resolve(root, d));
+  } else if (settings?.videoDirs && settings.videoDirs.length > 0) {
+    videoDirs = settings.videoDirs.map((d) => path.resolve(root, d));
+  } else {
+    const envVideo = process.env.OKASHI_VIDEO_DIR;
+    videoDirs = envVideo ? [path.resolve(root, envVideo)] : [];
+  }
+
   const dbPathResolved = process.env.OKASHI_DB_PATH
     ? path.resolve(root, process.env.OKASHI_DB_PATH)
     : path.resolve(root, 'data/okashi.sqlite');
@@ -169,12 +200,16 @@ export async function getWorkspacePaths(): Promise<{
   return {
     audioDirs,
     lyricsDirs,
+    videoDirs,
     dbPath: dbPathResolved,
     dictionaryDbPath
   };
 }
 
-export function setRuntimeLibraryPaths(audioDirs: string[], lyricsDirs: string[]): void {
+export function setRuntimeLibraryPaths(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): void {
   runtimeAudioDirs = audioDirs;
   runtimeLyricsDirs = lyricsDirs;
+  if (videoDirs !== undefined) {
+    runtimeVideoDirs = videoDirs;
+  }
 }

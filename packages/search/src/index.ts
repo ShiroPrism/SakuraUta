@@ -1,10 +1,12 @@
 import Database from 'better-sqlite3';
-import { CONTENT_POS_HEADS, isLyricToken } from '@okashi/core';
+import { CONTENT_POS_HEADS, isLyricToken, type MediaKind } from '@okashi/core';
 
 export interface SearchHit {
   songId: string;
   time: number;
   rawText?: string;
+  /** 媒体类型（ADR-0027）：命中行来自音频条目还是视频条目。 */
+  mediaKind: MediaKind;
   tokens: Array<{
     surface: string;
     base: string;
@@ -55,6 +57,17 @@ export interface SqliteSearchServiceOptions {
   limit?: number;
 }
 
+/**
+ * `song_lyrics.media_kind` 是否已存在（ADR-0027 §2 的迁移只在重建/增量索引里跑）。
+ * 每次查询都读 PRAGMA 而不缓存：`searchAny` 本来就每次新开一条连接，
+ * PRAGMA 的代价可以忽略；缓存反而会在「重建刚补上列」的同一会话里读到过期结果，
+ * 让视频条目的徽标一直显示成音频。
+ */
+function hasSongLyricsMediaKind(db: Database.Database): boolean {
+  const columns = db.prepare('PRAGMA table_info(song_lyrics);').all() as Array<{ name: string }>;
+  return columns.some((column) => column.name === 'media_kind');
+}
+
 export class SqliteSearchService implements SearchService {
   private readonly dbPath: string;
   private readonly limit?: number;
@@ -88,6 +101,11 @@ export class SqliteSearchService implements SearchService {
       // 跨形召回：base_form 精确匹配 + reading 列匹配（可愛い ↔ かわいい ↔ カワイイ，
       // 查询侧由 expandReadingCandidates 构造读音候选；同音噪声由相关性排序压底）。
       const placeholders = normalizedTerms.map(() => '?').join(', ');
+      // `song_lyrics.media_kind` 是 0.29.0 的后加列（ADR-0027 §2），而 schema 迁移只在
+      // 重建/增量索引里跑（「rebuild 即迁移」）：升级后、重建前的旧库没有这一列。
+      // 此时退回常量 'audio'（旧库不可能有视频条目），否则整条查询抛错、被下面的
+      // `catch` 吞成「零命中」——那是一种看不见的静默失败。
+      const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
       const matchedRows = db
         .prepare(
           `
@@ -96,6 +114,7 @@ export class SqliteSearchService implements SearchService {
               sl.song_id,
               sl.timestamp,
               sl.original_text,
+              ${mediaKindColumn} AS media_kind,
               lt.base_form,
               lt.surface,
               lt.reading
@@ -110,6 +129,7 @@ export class SqliteSearchService implements SearchService {
         song_id: string;
         timestamp: number;
         original_text: string;
+        media_kind: string | null;
         base_form: string;
         surface: string;
         reading: string | null;
@@ -122,7 +142,7 @@ export class SqliteSearchService implements SearchService {
       const matchedSet = new Set(normalizedTerms);
       const matchedCountByLyricId = new Map<number, number>();
       const matchedTermsByLyricId = new Map<number, Set<string>>();
-      const lyricMetaById = new Map<number, { songId: string; time: number; rawText: string }>();
+      const lyricMetaById = new Map<number, { songId: string; time: number; rawText: string; mediaKind: MediaKind }>();
 
       for (const row of matchedRows) {
         matchedCountByLyricId.set(row.lyric_id, (matchedCountByLyricId.get(row.lyric_id) ?? 0) + 1);
@@ -135,7 +155,9 @@ export class SqliteSearchService implements SearchService {
         lyricMetaById.set(row.lyric_id, {
           songId: row.song_id,
           time: Number(row.timestamp),
-          rawText: row.original_text
+          rawText: row.original_text,
+          // 媒体类型从 song_lyrics.media_kind 带出（ADR-0027 §4.4）：卡片徽标不必再查库
+          mediaKind: row.media_kind === 'video' ? 'video' : 'audio'
         });
       }
 
@@ -170,6 +192,7 @@ export class SqliteSearchService implements SearchService {
           songId: meta.songId,
           time: meta.time,
           rawText: meta.rawText,
+          mediaKind: meta.mediaKind,
           tokens: []
         });
       }
@@ -185,8 +208,7 @@ export class SqliteSearchService implements SearchService {
           base: row.base_form,
           reading: row.reading ?? undefined,
           pos: row.pos ?? undefined,
-          matched:
-            matchedSet.has(row.base_form) || (row.reading != null && matchedSet.has(row.reading))
+          matched: matchedSet.has(row.base_form) || (row.reading != null && matchedSet.has(row.reading))
         });
       }
 
@@ -252,30 +274,29 @@ export class SqliteSearchService implements SearchService {
    * 词性体系会变（UniDic/SudachiDict 用 `形状詞` 而非 IPADIC 的 `名詞-形容動詞語幹`），
    * 口径若在前后端各写一份，就会出现「统计漏词但界面还能显示」这类静默不一致。
    */
-  private static readonly WORD_STATS_POS_CONDITIONS: Record<Exclude<WordStatsPosFilter, 'all'>, string> =
-    (() => {
-      const like = (heads: readonly string[]): string =>
-        `(${heads.map((head) => `lt.pos LIKE '${head}%'`).join(' OR ')})`;
-      const headsFor = (filter: string): readonly string[] => {
-        switch (filter) {
-          case 'noun':
-            return ['名詞'];
-          case 'verb':
-            return ['動詞'];
-          case 'adjective':
-            return ['形容詞'];
-          case 'adverb':
-            return ['副詞'];
-          default:
-            return CONTENT_POS_HEADS;
-        }
-      };
-      const filters = ['content', 'noun', 'verb', 'adjective', 'adverb'] as const;
-      return Object.fromEntries(filters.map((filter) => [filter, like(headsFor(filter))])) as Record<
-        Exclude<WordStatsPosFilter, 'all'>,
-        string
-      >;
-    })();
+  private static readonly WORD_STATS_POS_CONDITIONS: Record<Exclude<WordStatsPosFilter, 'all'>, string> = (() => {
+    const like = (heads: readonly string[]): string =>
+      `(${heads.map((head) => `lt.pos LIKE '${head}%'`).join(' OR ')})`;
+    const headsFor = (filter: string): readonly string[] => {
+      switch (filter) {
+        case 'noun':
+          return ['名詞'];
+        case 'verb':
+          return ['動詞'];
+        case 'adjective':
+          return ['形容詞'];
+        case 'adverb':
+          return ['副詞'];
+        default:
+          return CONTENT_POS_HEADS;
+      }
+    };
+    const filters = ['content', 'noun', 'verb', 'adjective', 'adverb'] as const;
+    return Object.fromEntries(filters.map((filter) => [filter, like(headsFor(filter))])) as Record<
+      Exclude<WordStatsPosFilter, 'all'>,
+      string
+    >;
+  })();
 
   /**
    * 歌词词频统计（ADR-0013）：按词典形聚合 lyric_tokens 的出现次数。

@@ -210,6 +210,11 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
     const columns = new Set(
       (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((c) => c.name)
     );
+    // 曲库列表**只收音频**（父任务 design.md 的 Out：视频不进曲库列表 / 歌单 / 最近播放）。
+    // 视频条目的 `songId` 带 `video:` 前缀、`audio_path` 存的是 `.mkv`（列名语义重载，
+    // ADR-0027 §2.2），混进来会让标题 fallback 带前缀、点播放 404（`resolveAudioPath`
+    // 已排除视频）。`media_kind` 是后加列：旧库缺列时退回旧查询（那时不可能有视频条目）。
+    const mediaKindFilter = columns.has('media_kind') ? "WHERE media_kind = 'audio'" : '';
     const rows = db
       .prepare(
         `
@@ -224,6 +229,7 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
             meta_album,
             meta_has_cover
           FROM song_state
+          ${mediaKindFilter}
           ORDER BY song_id ASC
         `
       )

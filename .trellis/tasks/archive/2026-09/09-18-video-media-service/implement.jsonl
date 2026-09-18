@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端层关键不变量：播放互斥与世代号纪律（ADR-0026）——视频播放器是第四个执行者，必须逐条对齐"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "新增 useVideoPlayer 的 composable 约定（模块级状态 vs 组件内状态的取舍、选项注入形状）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "媒体 URL 的唯一拼接点、Range 逻辑不复写、不新建第二套播放器状态"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "main 进程端点与 IPC/HTTP 的既有形状，以及『改 main/** 后必须重启 dev』的操作纪律"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁与实机验证：视频播放只能在实机验证（去掉 --disable-gpu），不能靠 typecheck"}

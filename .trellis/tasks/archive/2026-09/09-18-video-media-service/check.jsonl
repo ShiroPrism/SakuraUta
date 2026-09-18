@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对四路互斥与世代号在视频链路上真的成立（播放互斥矩阵、第一个 await 之前的同步段）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "核对 useVideoPlayer 的状态归属符合 composable 约定，没有把播放状态塞进组件"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对『模块级单例 + 宿主注册』这一形态是否越界（是否引入了事实上的全局状态管理）"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 songId → resolveVideoPath → HTTP 端点 → <video> 的整条链没有绕过 media_kind 判定"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对外挂字幕不被误当作媒体轨、以及没有引入转码/缓存这一被否决的方案"}

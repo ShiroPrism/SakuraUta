@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新增 VideoPlaybackPanel.vue 与媒体类型徽标必须遵循的组件约定（props 形状、无 emits、无自持状态）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "接线涉及 usePlaybackQueue / useAudioPlayer / useVideoPlayer 的改动与新增 setCursorToHit"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "两套上下文（搜索/播放）的边界：视频面板属于播放上下文的呈现面，搜索页的静态定位属于搜索上下文"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "新增组件与 utils 的落位（components/ 与 utils/centerRowInScroller.ts）"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "App Shell 边界与 View 投影规则：不新增路由、useViewBindings 只加字段不改形状"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁：desktop build 是唯一能编译 .vue 的门禁，且 .vue 改动必须实机验收"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "两个最容易犯的重复：第二份居中滚动实现、第二份视频呈现组件"}

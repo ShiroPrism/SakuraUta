@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对重复是否真的消除：只有一个视频呈现组件、只有一份居中滚动、只有一处视频 URL 拼接"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 搜索 mediaKind → View 投影 → 卡片/底栏/面板徽标 → 右栏切换 的整条链没有漏改或残留死 prop"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "核对组件的 props 契约、无自持播放状态、行形制复用而非新发明"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对搜索上下文仍不读播放进度、播放上下文仍不读搜索状态；视频面板的静态/跟随两态是否按约定分派"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对 App Shell 边界与 Key Frontend Invariants（含 ADR-0026）在 prev/next 上移后仍然成立"}

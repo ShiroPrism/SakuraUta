@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 12
+- **Total Sessions**: 13
 - **Last Active**: 2026-09-18
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~422 | Active |
+| `journal-1.md` | ~443 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 13 | 2026-09-18 | 图标依赖统一：lucide-vue-next → @lucide/vue（0.28.0） | `703cd46` | `main` |
 | 12 | 2026-09-18 | 全屏播放面板左栏换播放队列 + 歌级播放入口与滚动纪律 + playResult 世代号修复（0.27.0） | `3352b38` | `main` |
 | 11 | 2026-09-16 | 搜索命中上下文与播放上下文分离（ADR-0023 / 0.23.0） | `0cc228c` | `main` |
 | 10 | 2026-09-14 | 分词词典配置落地（0.20.0）与 git 历史复原 | `b31b068`, `2973cb0` | `main` |

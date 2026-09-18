@@ -420,3 +420,24 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 13: 图标依赖统一：lucide-vue-next → @lucide/vue（0.28.0）
+
+**Date**: 2026-09-18
+**Task**: 图标依赖统一：lucide-vue-next → @lucide/vue（0.28.0）
+**Branch**: `main`
+
+### Summary
+
+用户原始诉求方向是反的：实测 luke… 已弃用 —— 更正：lucide-vue-next@1.0.0 被官方标记 deprecated 且 v1 文档写明它被改名为 @lucide/vue，经用户确认改为反向迁移。31 个 renderer 文件换 import 来源；4 组符号改 canonical 名（Home→House、Loader2→LoaderCircle、Filter→Funnel、BarChart3→ChartColumn，两包图标本体相同故零视觉变化）；types/ui.ts 的 LucideIcon 只换包名；移除旧包依赖（lockfile 0 增/13 删，仅涉及该包），@lucide/vue 按用户决定锁 ^1.32.0 不升到 1.47.0（升级会额外重绘 Table2/VolumeX，另开任务）。验证：typecheck/lint/test/build 全绿，产物 1,210,002→1,212,341 B(+0.19%)、旧包字样 0 次；因 AGENTS.md 要求的 outputs/verify-app-shell.mjs 仓库内不存在，改用浏览器连 5173 逐页采集实际渲染的 svg.lucide 类名做冒烟。规划期自判「新包未导出 LucideIcon」被实现子代理以 tsc 探针证伪（错因：export\{ 正则匹配不到 export type {），prd/design/research 已同步改正。遗留：升级 1.47.x 需重跑几何比对；ui/dialog 与 ui/dropdown-menu 共 5 个组件在全 renderer 零引用方（死代码，未处理）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `703cd46` | (see git log) |
+
+### Status
+
+[OK] **Completed**

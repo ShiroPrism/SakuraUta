@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { stripMediaPrefix } from '@okashi/core';
 import type { GroupedSearchResult, QueueEntry, SearchHitItem } from '@shared/types/search.js';
 import { parseSongIdFallback } from '../utils/songId.js';
 
@@ -22,7 +23,8 @@ const buildQueueFromResults = (searchResults: GroupedSearchResult[]): QueueEntry
     song.hits.map((hit) => ({
       ...hit,
       songId: song.songId,
-      songTitle: parseSongIdFallback(song.songId).title
+      // 展示名先剥 `video:` 命名空间前缀再走既有 `artist - title` 兜底解析（R3.7）。
+      songTitle: parseSongIdFallback(stripMediaPrefix(song.songId)).title
     }))
   );
 
@@ -94,6 +96,23 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     }
   };
 
+  /**
+   * 把游标挪到某个命中（**视频分支专用**）。
+   *
+   * 音频侧不需要它：`useAudioPlayer.playResult` 在第一个 `await` 之前就把
+   * `currentPlayingHit` 与游标一起乐观写好（ADR-0026 的「请求即落点」）。
+   * 视频走 `useVideoPlayer.playVideoLine`，它只写自己的身份（`currentVideoHit`），
+   * 而游标归本模块所有 —— 所以视频分支必须由调用方显式调一次本函数。
+   *
+   * ⚠️ 别把它变成"两处都写"：音频分支再写一次会与乐观写入重复，且失败回滚口径会分叉。
+   */
+  const setCursorToHit = (hit: SearchHitItem) => {
+    const index = findQueueIndex(hit);
+    if (index >= 0) {
+      currentQueueIndex.value = index;
+    }
+  };
+
   return {
     playbackQueue,
     currentQueueIndex,
@@ -104,6 +123,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     replaceFromResults,
     playQueueItem,
     removeQueueItem,
-    alignCursorToSongStart
+    alignCursorToSongStart,
+    setCursorToHit
   };
 }

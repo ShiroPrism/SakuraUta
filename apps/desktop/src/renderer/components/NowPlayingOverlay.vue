@@ -13,6 +13,7 @@
         :revealed="chromeRevealed"
         :title="nowPlayingTitle"
         :artist="nowPlayingArtist"
+        :media-kind="mediaKind"
         @close="$emit('close')"
       />
 
@@ -64,8 +65,19 @@
           </div>
         </div>
 
-        <!-- Right panel -->
+        <!-- Right panel：当前条目是**视频**时整体替换（不渲染右栏页签）——
+             「滚动歌词 / 歌词元信息」那套只服务音频条目。左栏（队列 / 分词）不变：
+             视频条目的分词面板照常可用（它的行就在 song_lyrics 里）。 -->
         <div
+          v-if="currentMediaIsVideo"
+          class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-4"
+          data-testid="now-playing-right-video"
+        >
+          <VideoPlaybackPanel v-bind="videoPanel" />
+        </div>
+
+        <div
+          v-else
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
           <div class="flex border-b border-[var(--ok-border)] p-2">
@@ -150,13 +162,14 @@ import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
 import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
+import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { QueueEntry } from '@shared/types/search.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
-import type { NowPlayingLeftTab } from '../types/ui.js';
+import type { MediaBadgeKind, NowPlayingLeftTab, VideoPanelBinding } from '../types/ui.js';
 
 interface Point {
   x: number;
@@ -180,6 +193,16 @@ interface Props {
   leftTab: NowPlayingLeftTab;
   nowPlayingTitle: string;
   nowPlayingArtist: string;
+  /** 当前媒体的类型徽标（底栏与这里共用同一个 atom）；未播任何媒体时为 null。 */
+  mediaKind: MediaBadgeKind;
+  /**
+   * 当前媒体是不是视频。为真时右栏**整体替换**为视频播放面板、不渲染右栏页签（U2 后半）。
+   */
+  currentMediaIsVideo: boolean;
+  /**
+   * 视频播放面板的输入面（组合根组装）。`currentMediaIsVideo` 为真时必定有值。
+   */
+  videoPanel: VideoPanelBinding;
   /** 左栏「播放队列」数据（命中句级的自持有队列，播放上下文）。 */
   playbackQueue: QueueEntry[];
   currentQueueIndex: number;

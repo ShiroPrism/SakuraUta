@@ -43,8 +43,13 @@
           <p class="mt-1 text-xs">点左侧搜索结果里的一句，这里显示它在整首歌里的位置</p>
         </div>
 
+        <!-- 右栏按**媒体类型**切换：
+             视频命中 → 视频播放面板（同一个组件，全屏面板右栏也用它）；
+             音频命中 → 原样的歌词元信息面板（音频路径零变化）。 -->
         <div v-else class="min-h-0 flex-1 p-3">
+          <VideoPlaybackPanel v-if="hitVideo" v-bind="hitVideo" />
           <LyricsMetadataPanel
+            v-else
             :metadata="hitMetadata"
             :is-loading="isHitMetadataLoading"
             :error="hitMetadataError"
@@ -76,7 +81,10 @@ import { MousePointerClick } from '@lucide/vue';
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';
+import VideoPlaybackPanel from '../components/VideoPlaybackPanel.vue';
+import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
+import type { VideoPanelBinding } from '../types/ui.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
 /**
@@ -118,6 +126,13 @@ interface Props {
   removeSearchHistoryItem: (term: string) => void;
   // ── 命中上下文（搜索上下文，与播放状态无关）────────────────────────────────
   hitSelected: boolean;
+  /** 选中命中的媒体类型（读命中数据的 `mediaKind`）；未选中为 null。 */
+  hitMediaKind: MediaKind | null;
+  /**
+   * 选中命中是视频条目时的视频播放面板输入面（由组合根组装，`v-bind` 一次性投进组件）；
+   * 音频条目或未选中时为 null。
+   */
+  hitVideo: VideoPanelBinding | null;
   /** 命中句时间：面板据此定位并高亮；与 currentTime 无关。 */
   hitEntryTime: number | null;
   hitMetadata: LyricsFileMetadata | null;

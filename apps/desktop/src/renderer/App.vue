@@ -54,24 +54,25 @@
 
     <Teleport to="body">
       <BottomPlayerBar
-        :title="nowPlayingTitle"
-        :artist="nowPlayingArtist"
-        :cover-url="currentCoverUrl"
-        :current-play-time="currentPlayTime"
-        :current-play-time-label="formatTime(currentPlayTime)"
-        :duration="duration"
-        :duration-label="formatTime(duration)"
+        :title="playerTitle"
+        :artist="playerArtist"
+        :cover-url="playerCoverUrl"
+        :media-kind="playerMediaKind"
+        :current-play-time="playerCurrentTime"
+        :current-play-time-label="formatTime(playerCurrentTime)"
+        :duration="playerDuration"
+        :duration-label="formatTime(playerDuration)"
         :can-play-previous="canPlayPrevious"
         :can-play-next="canPlayNext"
-        :is-playing="isPlaying"
+        :is-playing="playerIsPlaying"
         :playback-rate-display="playbackRateDisplay"
         :playback-rate="playbackRate"
         :volume="volume"
         :is-now-playing-open="isNowPlayingOpen"
         :is-queue-panel-open="isQueuePanelOpen"
-        @seek="onSeek"
+        @seek="onPlayerSeek"
         @previous="playPrevious"
-        @toggle-play="togglePlay"
+        @toggle-play="toggleCurrentMedia"
         @next="playNext"
         @playback-rate-input="onPlaybackRateChange"
         @volume-input="onVolumeChange"
@@ -85,10 +86,13 @@
     <NowPlayingOverlay
       :visible="isNowPlayingOpen"
       :theme-mode="themeMode"
-      :has-playing-song="!!playingSongId"
+      :has-playing-song="!!currentMediaSongId"
       v-model:left-tab="nowPlayingLeftTab"
-      :now-playing-title="nowPlayingTitle"
-      :now-playing-artist="nowPlayingArtist"
+      :now-playing-title="playerTitle"
+      :now-playing-artist="playerArtist"
+      :media-kind="playerMediaKind"
+      :current-media-is-video="currentMediaIsVideo"
+      :video-panel="nowPlayingVideoPanel"
       :playback-queue="playbackQueue"
       :current-queue-index="currentQueueIndex"
       :play-queue-entry="playQueueItem"
@@ -207,7 +211,7 @@
  * 设计令牌（`--ok-*`）与全局样式仍留在本文件的 <style> 中：DESIGN.md、ADR-0014、
  * styles/globals.css 与 apps/desktop/AGENTS.md 都以它为归属地，不属于本次拆分范围。
  */
-import { computed, onMounted, provide, ref } from 'vue';
+import { computed, nextTick, onMounted, provide, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
@@ -242,15 +246,20 @@ import { useTokenization } from './composables/useTokenization.js';
 import { useTokenizationSync } from './composables/useTokenizationSync.js';
 import { useTokenizer } from './composables/useTokenizer.js';
 import { useUiPreferences } from './composables/useUiPreferences.js';
+import { useVideoPlayer } from './composables/useVideoPlayer.js';
 import { useViewBindings } from './composables/useViewBindings.js';
 import { useViewEntryEffects } from './composables/useViewEntryEffects.js';
 import { useWordStats } from './composables/useWordStats.js';
 import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
+import { getSongVideoUrl } from './utils/mediaUrl.js';
+import { buildDisplayLyricLines } from './utils/lyricLines.js';
 import { parseSongIdFallback } from './utils/songId.js';
+import { stripMediaPrefix, mediaKindOfSongId, type MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
 import { AudioPlayerStateKey, AudioPlayerActionsKey } from './types/ui.js';
+import type { MediaBadgeKind, VideoPanelBinding } from './types/ui.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
 const error = ref('');
@@ -264,7 +273,8 @@ const recentlyPlayedCtl = useRecentlyPlayed();
 
 const panels = usePlaybackPanels({
   // openNowPlaying 决定左侧默认页签，点击时才读播放器状态。
-  getPlayingSongId: () => audio.playingSongId.value
+  // 读的是**统一后的当前媒体**：视频条目也要落「分词」（它同样是"有东西在播"）。
+  getPlayingSongId: () => currentMediaSongId.value
 });
 
 const nav = useAppNavigation({
@@ -272,8 +282,10 @@ const nav = useAppNavigation({
 });
 
 const queue = usePlaybackQueue({
-  getPlayingHit: () => audio.currentPlayingHit.value,
-  playEntry: (hit) => playResult(hit)
+  // 统一后的「当前播放命中」：音频优先，视频兜底（ADR-0023/0026 的唯一口径）。
+  // ⚠️ 视频起播时会清掉音频侧的身份，所以两者不会同时为真（见 currentMediaIsVideo）。
+  getPlayingHit: () => currentPlayingHit.value,
+  playEntry: (hit) => playQueueEntry(hit)
 });
 
 // 重建期间禁用搜索（搜索打到半量索引上没有意义）
@@ -308,7 +320,6 @@ const lyrics = useLyricsDisplay({ lyricsContainer });
 // 播放器：时间轴与播放器互相依赖（时间轴要 currentPlayTime，播放器要有效歌词时间），
 // 故播放器侧用运行时回调取时间轴的偏移换算。
 const audio = useAudioPlayer({
-  playbackQueue: queue.playbackQueue,
   currentQueueIndex: queue.currentQueueIndex,
   ensureSongLines: songLineStore.ensureSongLines,
   findQueueIndex: queue.findQueueIndex,
@@ -316,12 +327,14 @@ const audio = useAudioPlayer({
   onBeforeSwitchSong: () => {
     lyrics.lyricClickOffset.value = 0;
   },
-  // 全局播放器的"开始播放"一律先打断影子播放的两个实例（搜索/面板单句播放、五十音单句），
-  // 保证同一时刻只有一个音频在响。回调在用户交互时才执行 —— shadow / gojuuonLine 在本模块之后创建，
-  // 与 `queue.playEntry: (hit) => playResult(hit)` 同一个模式，无定义顺序问题。
+  // 全局播放器的"开始播放"一律先打断影子播放的两个实例（搜索/面板单句播放、五十音单句）
+  // 与视频播放器，保证同一时刻只有一路在响（ADR-0026 的矩阵扩为四路）。
+  // 回调在用户交互时才执行 —— shadow / gojuuonLine / video 在本模块之后创建，
+  // 与 `queue.playEntry: (hit) => playQueueEntry(hit)` 同一个模式，无定义顺序问题。
   stopOtherPlayback: () => {
     shadow.stopShadowReading();
     gojuuonLine.stopGojuuonLine();
+    video.pauseVideo();
   },
   setError: (message) => {
     error.value = message;
@@ -350,9 +363,7 @@ const lyricsTimeline = useLyricsTimeline({
 // 搜索上下文按需加载命中歌曲的元信息，两者读同一份缓存、各自投影自己那个 songId。
 const lyricsMetadataStore = useLyricsMetadata({ primarySongId: audio.playingSongId });
 const lyricsMetadata = computed(() => lyricsMetadataStore.getLyricsMetadata(audio.playingSongId.value));
-const isLyricsMetadataLoading = computed(() =>
-  lyricsMetadataStore.isLoadingLyricsMetadata(audio.playingSongId.value)
-);
+const isLyricsMetadataLoading = computed(() => lyricsMetadataStore.isLoadingLyricsMetadata(audio.playingSongId.value));
 const lyricsMetadataError = computed(() => lyricsMetadataStore.getLyricsMetadataError(audio.playingSongId.value));
 
 // 搜索上下文（ADR-0023）：只由"选中的搜索命中"与"当前结果集"驱动，
@@ -382,22 +393,137 @@ const pauseMainAudio = () => {
 };
 
 // 两个影子实例互斥：启动任一边都让另一边静默（回调在交互时才执行，gojuuonLine 在下一行才创建）。
+// 第四路（视频）也在这里被打断 —— 三路音频的每一格都显式写出来，不靠"顺带覆盖"（ADR-0026）。
 const shadow = useShadowReading({
   resolveAudioUrl: getSongAudioUrl,
   volume: audio.volume,
   pauseMainAudio,
-  stopOtherPlayback: () => gojuuonLine.stopGojuuonLine()
+  stopOtherPlayback: () => {
+    gojuuonLine.stopGojuuonLine();
+    video.pauseVideo();
+  }
 });
 
 const gojuuonLine = useGojuuonLinePlayback({
   volume: audio.volume,
   pauseMainAudio,
-  stopOtherPlayback: () => shadow.stopShadowReading()
+  stopOtherPlayback: () => {
+    shadow.stopShadowReading();
+    video.pauseVideo();
+  }
 });
 
+/**
+ * 视频播放器（第四路，ADR-0026/0028）。
+ *
+ * 它的 `stopOtherPlayback` 必须**显式**调满三路：主 `<audio>`（`pauseMainAudio` —— 这就是
+ * 主音频的"被外部暂停"出口：只 `pause()`、不复位世代号，`isPlaying` 由模板的 `@pause` 写），
+ * 影子一与影子二。回调在交互时才执行，故这里引用后创建的常量是安全的。
+ */
+const video = useVideoPlayer({
+  resolveVideoUrl: getSongVideoUrl,
+  stopOtherPlayback: () => {
+    pauseMainAudio();
+    // 互斥的**身份半边**：视频起播时清掉音频侧"当前播放的命中"。
+    // 没有这一步，`currentPlayingHit`（音频 ?? 视频）与 `currentMediaIsVideo` 都会停在
+    // 上一次音频落点上 —— 底栏标题、进度来源、面板右栏会一起指向一个已经不在播的音频。
+    // 只清身份，不动 `audio.playingSongId`（那是"上一次播的歌"，属于音频侧自己的记忆）。
+    audio.currentPlayingHit.value = null;
+    shadow.stopShadowReading();
+    gojuuonLine.stopGojuuonLine();
+  }
+});
+
+// ── 播放上下文的「当前媒体」：音频与视频合并成同一套概念 ────────────────────────
+// 队列游标、底栏、全屏面板与分词都不关心媒体类型，只关心"现在是谁在播"。
+// 这三条是**唯一**的合并口径，别在组件里再各判一次。
+
+/** 当前播放的命中：音频优先、视频兜底（`usePlaybackQueue.getPlayingHit` 消费它做游标重对齐）。 */
+const currentPlayingHit = computed(() => audio.currentPlayingHit.value ?? video.currentVideoHit.value);
+
+/** 当前媒体是不是视频。两条判据同时成立才为真（音频身份为空的那些时刻才轮到视频）。 */
+const currentMediaIsVideo = computed(() => !audio.currentPlayingHit.value && !!video.currentVideoSongId.value);
+
+/** 当前媒体的 songId（底栏标题、分词面板、歌词元信息都按它取数）。 */
+const currentMediaSongId = computed(() =>
+  currentMediaIsVideo.value ? (video.currentVideoSongId.value ?? '') : audio.playingSongId.value
+);
+
+/** 当前媒体的播放态（底栏按钮与分词同步都按它判）。 */
+const currentMediaIsPlaying = computed(() =>
+  currentMediaIsVideo.value ? video.isVideoPlaying.value : audio.isPlaying.value
+);
+
+// ── 视频条目的字幕数据（与音频同一套共享缓存，不新建数据源）─────────────────────
+// `/api/lyrics-metadata` 对视频条目返回同一个 `LyricsFileMetadata` 形状（C1 的字幕分支）；
+// `useLyricsMetadata` 的 primarySongId 仍然只跟音频，视频条目的元信息在这里按需补取。
+watch(
+  () => video.currentVideoSongId.value,
+  (songId) => {
+    if (songId) {
+      void lyricsMetadataStore.ensureLyricsMetadata(songId);
+    }
+  },
+  { immediate: true }
+);
+
+// 视频条目的歌词行（`song_lyrics` 里就有，分词面板要用它）。
+watch(
+  () => video.currentVideoSongId.value,
+  (songId) => {
+    if (songId) {
+      void songLineStore.ensureSongLines(songId);
+    }
+  },
+  { immediate: true }
+);
+
+const videoLyricsMetadata = computed(() => {
+  const songId = video.currentVideoSongId.value;
+  return songId ? lyricsMetadataStore.getLyricsMetadata(songId) : null;
+});
+const isVideoLyricsMetadataLoading = computed(() => {
+  const songId = video.currentVideoSongId.value;
+  return songId ? lyricsMetadataStore.isLoadingLyricsMetadata(songId) : false;
+});
+const videoLyricsMetadataError = computed(() => {
+  const songId = video.currentVideoSongId.value;
+  return songId ? lyricsMetadataStore.getLyricsMetadataError(songId) : '';
+});
+
+/** 视频条目的展示行（与音频同一构造口径），供分词面板同步用。 */
+const videoDisplayLines = computed(() =>
+  buildDisplayLyricLines(songLineStore.getSongLines(video.currentVideoSongId.value ?? ''))
+);
+
+/** 视频条目的当前行下标：「最后一个 `time ≤ 当前播放时间`」——全应用同一规则。 */
+const videoActiveLineIndex = computed(() => {
+  const lines = videoDisplayLines.value;
+  if (lines.length === 0) {
+    return -1;
+  }
+  let index = -1;
+  for (let cursor = 0; cursor < lines.length; cursor += 1) {
+    if (lines[cursor].time <= video.videoCurrentTime.value) {
+      index = cursor;
+    } else {
+      break;
+    }
+  }
+  return index >= 0 ? index : 0;
+});
+
+/** 分词面板的同步输入：**当前媒体**（音频走时间轴，视频走自己的行与下标）。 */
+const currentMediaDisplayLines = computed(() =>
+  currentMediaIsVideo.value ? videoDisplayLines.value : lyricsTimeline.displayedSongLines.value
+);
+const currentMediaActiveLineIndex = computed(() =>
+  currentMediaIsVideo.value ? videoActiveLineIndex.value : lyricsTimeline.activeLyricIndex.value
+);
+
 const tokenizationSync = useTokenizationSync({
-  playingSongId: audio.playingSongId,
-  isPlaying: audio.isPlaying,
+  playingSongId: currentMediaSongId,
+  isPlaying: currentMediaIsPlaying,
   isNowPlayingOpen: panels.isNowPlayingOpen,
   nowPlayingLeftTab: panels.nowPlayingLeftTab,
   lyricPanelMode: lyrics.lyricPanelMode,
@@ -405,9 +531,9 @@ const tokenizationSync = useTokenizationSync({
 });
 
 const tokenization = useTokenization({
-  playingSongId: audio.playingSongId,
-  activeLyricIndex: lyricsTimeline.activeLyricIndex,
-  displayedSongLines: lyricsTimeline.displayedSongLines,
+  playingSongId: currentMediaSongId,
+  activeLyricIndex: currentMediaActiveLineIndex,
+  displayedSongLines: currentMediaDisplayLines,
   forcedLineTime: tokenizationSync.forcedLineTime,
   isTokenizationPanelVisible: tokenizationSync.isTokenizationPanelVisible,
   onOpenWordPopup: () => {
@@ -494,12 +620,73 @@ const playResult = async (hit: SearchHitItem) => {
   }
 };
 
+/**
+ * 入队播放某个队列条目的**唯一分派点**（design §3.2）。
+ *
+ * 音频与视频的落点纪律不同，所以分派必须在一处，不能靠"两个播放器各自兜底"：
+ * - **音频**：`audio.playResult` 自带乐观写入（第一个 `await` 之前就写 `currentPlayingHit`
+ *   与队列游标），这里**不要**再写一次游标 —— 重复写会与失败回滚口径分叉。
+ * - **视频**：`video.playVideoLine` 只写自己的身份，游标归队列所有 → 必须显式 `setCursorToHit`。
+ *
+ * 另外视频是**线性媒体**：没有画面宿主时它无处可放（`useVideoPlayer` 会把播放意图登记成
+ * 待办，永远等不到消费），所以这里保证面板开着 —— 打开面板 → 等右栏宿主挂载 → 再起播。
+ */
+const playQueueEntry = async (hit: SearchHitItem) => {
+  if (hit.mediaKind !== 'video') {
+    await playResult(hit);
+    return;
+  }
+
+  queue.setCursorToHit(hit);
+  const openedHere = !panels.isNowPlayingOpen.value;
+  if (openedHere) {
+    panels.openNowPlaying();
+  }
+  // 等 Vue 把面板右栏的 `<video>` 挂出来（模板 ref 回调完成 owner 注册）再起播，
+  // 否则播放会打在正在卸载的旧宿主元素上。
+  await nextTick();
+  await video.playVideoLine(hit.songId, hit.time);
+  if (openedHere) {
+    // 视频身份是 `playVideoLine` 的乐观写入，晚于第一次开面板 —— 左栏默认落点用的是
+    // "当前媒体"，所以这里在身份就位后重算一次（与音频侧"进面板第一眼是分词"同一口径）。
+    // ⚠️ 只在**本次开的面板**上重算：否则按「下一条」走到视频会把用户手里选好的页签抢走。
+    panels.openNowPlaying();
+  }
+};
+
+/**
+ * 上一条 / 下一条。
+ *
+ * 从 `useAudioPlayer` 上移到组合根（design §3.2）：它们必须按媒体类型分派 ——
+ * 队列里可能有视频条目，直接交给 `<audio>` 必然错。顺手补上 `canPlayNext` /
+ * `canPlayPrevious` 守卫（ADR-0026 记录的遗留：原来只判下标、不判边界）。
+ */
+const playNext = async () => {
+  if (!queue.canPlayNext.value) {
+    return;
+  }
+  const target = queue.playbackQueue.value[queue.currentQueueIndex.value + 1];
+  if (target) {
+    await playQueueEntry(target);
+  }
+};
+
+const playPrevious = async () => {
+  if (!queue.canPlayPrevious.value) {
+    return;
+  }
+  const target = queue.playbackQueue.value[queue.currentQueueIndex.value - 1];
+  if (target) {
+    await playQueueEntry(target);
+  }
+};
+
 const playSongById = async (songId: string) => {
-  await playResult({ songId, time: 0, rawText: '', tokens: [] });
+  await playResult({ songId, time: 0, rawText: '', mediaKind: 'audio', tokens: [] });
 };
 
 const playSongFromList = async (song: { songId: string }) => {
-  await playResult({ songId: song.songId, time: 0, rawText: '', tokens: [] });
+  await playResult({ songId: song.songId, time: 0, rawText: '', mediaKind: 'audio', tokens: [] });
 };
 
 // ── 歌级播放（从 0 秒整曲）───────────────────────────────────────────────────
@@ -512,17 +699,29 @@ const playSongFromList = async (song: { songId: string }) => {
 // 高亮消失、底部条上一条/下一条双双变灰）。
 
 /** 搜索结果卡片上的 ▶：装载该次搜索的播放队列 → 游标落到该歌首条命中 → 从 0 秒播放整曲。 */
-const playSongFromSearchResults = async (songId: string) => {
+const playSongFromSearchResults = async (songId: string, mediaKind: MediaKind = 'audio') => {
   queue.replaceFromResults(search.results.value);
   // ⚠️ 游标要在播放之前落：整曲播放（time = 0）不是队列项，`playResult` 的乐观写入会因
   // `findQueueIndex` 失配而跳过，落点只能由这里给。
   queue.alignCursorToSongStart(songId);
+  if (mediaKind === 'video') {
+    // 视频条目不能交给 `<audio>`（.mkv 会 404）：▶ 对视频 = 从 0 秒起播，
+    // 画面宿主是搜索页右栏（视频条目一旦被选中就会挂出视频面板）。
+    await video.playVideoLine(songId, 0);
+    return;
+  }
   await playSongById(songId);
 };
 
 /** 播放队列卡片上的 ▶：队列已在位，游标落到该歌首条命中 → 从 0 秒播放整曲。 */
 const playQueueSong = async (songId: string) => {
   queue.alignCursorToSongStart(songId);
+  const entry = queue.playbackQueue.value.find((item) => item.songId === songId);
+  if (entry?.mediaKind === 'video') {
+    queue.setCursorToHit(entry);
+    await video.playVideoLine(songId, 0);
+    return;
+  }
   await playSongById(songId);
 };
 
@@ -556,10 +755,15 @@ const loopHitLines = (segments: { start: number; end: number | null }[], key: st
   loopMultipleSegmentsInSong(segments, key, hitSongId());
 
 /**
- * 点搜索命中 = 选中命中 + 单句播放。
+ * 点搜索命中 = 选中命中 + 「试听」这一句。
  *
- * 不写 playingSongId / currentPlayingHit / currentQueueIndex / activeAudioUrl，
- * 不改全局音频源，不记「最近播放」，也不打开全屏面板 —— 这些都只属于播放上下文。
+ * 音频与视频的试听语义**刻意不同**（父设计 §2.8，别为"一致"统一掉）：
+ * - 音频 = 单句试听（影子播放，播到句尾自停）；
+ * - 视频 = seek 到该句起点并**继续往下播** —— 视频是线性媒体，停在句尾会把画面断在半句话上，
+ *   而且"按区间播放"的语义属于歌词学习，不适用于视频。
+ *
+ * 两条路径都不写 playingSongId / currentQueueIndex / activeAudioUrl，不改全局音频源，
+ * 不记「最近播放」，也不打开全屏面板 —— 打开面板是「全局播放」的职责。
  */
 let hitSelectionToken = 0;
 
@@ -572,6 +776,14 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
   if (token !== hitSelectionToken) {
     return;
   }
+
+  if (hit.mediaKind === 'video') {
+    // 视频的"当前媒体"由 `useVideoPlayer` 自己持有身份（写 `currentVideoHit`），
+    // 队列游标不在这里动 —— 单句试听不是"入队播放"。
+    await video.playVideoLine(hit.songId, hit.time);
+    return;
+  }
+
   playHitLine(hit.time);
 };
 
@@ -579,12 +791,13 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
  * 命中 → 全局播放（唯一显式入口）。
  *
  * 装载队列（该次搜索的全部命中）→ 队列游标落在该命中 → 定位到该句时间并播放 →
- * 记录「最近播放」→ 打开全屏学习面板。
+ * 打开全屏学习面板。媒体分派全在 `playQueueEntry` 里：视频分支会先把面板打开、
+ * 等右栏的视频宿主挂出来再起播（组合根只负责"走统一入口"）。
  */
 const playSearchHitGlobally = async (hit: SearchHitItem & { songId: string }) => {
   void hitContext.selectHit(hit);
   queue.replaceFromResults(search.results.value);
-  await playResult({ songId: hit.songId, time: hit.time, rawText: hit.rawText, tokens: hit.tokens });
+  await playQueueEntry({ ...hit });
   panels.openNowPlaying();
 };
 
@@ -607,6 +820,99 @@ const handleParseImport = async () => {
 const onUpdateSearchHistoryLimit = (value: number) => {
   search.searchHistoryLimit.value = value;
 };
+
+/**
+ * 搜索页视频面板的次级入口「在全屏播放面板中打开」。
+ *
+ * 复用「全局播放」那一条路径（装队列 + 定位该句 + 起播 + 开面板），不新开一条边：
+ * 它是同一个意图的另一个按钮，不是第二套语义。
+ */
+const openSelectedHitInNowPlaying = () => {
+  const selected = hitContext.selectedHit.value;
+  if (!selected) {
+    return;
+  }
+  void playSearchHitGlobally({
+    songId: selected.songId,
+    time: selected.time,
+    rawText: selected.rawText,
+    mediaKind: mediaKindOfSongId(selected.songId),
+    tokens: selected.tokens
+  });
+};
+
+// ── 2.5 播放上下文的展示投影（底栏播放条 / 全屏面板标题栏）──────────────────────
+//
+// 视频条目的展示名必须先剥 `video:` 前缀再走既有的 `artist - title` 兜底解析（R3.7）。
+// 音频侧维持原样：元数据仍来自 /api/song-metadata，失败才回落兜底。
+
+const videoDisplayName = computed(() => {
+  const songId = video.currentVideoSongId.value;
+  return songId ? parseSongIdFallback(stripMediaPrefix(songId)) : null;
+});
+
+const playerTitle = computed(() =>
+  currentMediaIsVideo.value ? (videoDisplayName.value?.title ?? '未开始播放') : nowPlaying.nowPlayingTitle.value
+);
+
+const playerArtist = computed(() =>
+  currentMediaIsVideo.value ? `歌手：${videoDisplayName.value?.artist ?? '-'}` : nowPlaying.nowPlayingArtist.value
+);
+
+// 视频本期不抽帧（父设计 Out），拿 `/api/cover-file` 只会得到 404 → 回落"无封面"占位。
+const playerCoverUrl = computed(() => (currentMediaIsVideo.value ? undefined : nowPlaying.currentCoverUrl.value));
+
+const playerCurrentTime = computed(() =>
+  currentMediaIsVideo.value ? video.videoCurrentTime.value : audio.currentPlayTime.value
+);
+const playerDuration = computed(() => (currentMediaIsVideo.value ? video.videoDuration.value : audio.duration.value));
+const playerIsPlaying = computed(() =>
+  currentMediaIsVideo.value ? video.isVideoPlaying.value : audio.isPlaying.value
+);
+
+/** 播放条的媒体类型徽标：没播任何媒体时不显示（避免"未开始播放"旁边挂一枚徽标）。 */
+const playerMediaKind = computed<MediaBadgeKind>(() =>
+  currentMediaSongId.value ? (currentMediaIsVideo.value ? 'video' : 'audio') : null
+);
+
+/** 播放/暂停按钮作用于**当前媒体**（视频时调 `toggleVideo`）。 */
+const toggleCurrentMedia = () => {
+  if (currentMediaIsVideo.value) {
+    video.toggleVideo();
+    return;
+  }
+  void audio.togglePlay();
+};
+
+/** 进度条拖动：在音频/视频之间切换执行者。进度条本体仍只有一处（不新增第二套进度条）。 */
+const onPlayerSeek = (event: Event) => {
+  if (currentMediaIsVideo.value) {
+    const target = event.target as HTMLInputElement;
+    video.seekVideo(Number(target.value));
+    return;
+  }
+  onSeek(event);
+};
+
+/** 全屏播放面板右栏的视频输入面（宿主 = 面板；跟随播放进度，走平滑滚动）。 */
+const nowPlayingVideoPanel = computed<VideoPanelBinding>(() => ({
+  songId: video.currentVideoSongId.value ?? '',
+  entries: videoLyricsMetadata.value?.entries ?? [],
+  isLoading: isVideoLyricsMetadataLoading.value,
+  error: videoLyricsMetadataError.value,
+  activeTime: video.videoCurrentTime.value,
+  follow: true,
+  isPlaying: video.isVideoPlaying.value,
+  videoError: video.videoError.value,
+  videoDecodeFailed: video.videoDecodeFailed.value,
+  attachVideoElement: video.attachVideoElement,
+  detachVideoElement: video.detachVideoElement,
+  seekVideo: video.seekVideo,
+  toggleVideo: video.toggleVideo,
+  formatTime,
+  canHost: true,
+  getLyricLineStyle: lyrics.getLyricLineStyle
+}));
 
 const toggleSidebar = () => {
   nav.sidebarCollapsed.value = !nav.sidebarCollapsed.value;
@@ -651,19 +957,14 @@ const {
   closeNowPlaying,
   closeQueuePanel
 } = panels;
-const { nowPlayingTitle, nowPlayingArtist, currentCoverUrl } = nowPlaying;
+// 标题栏/底栏的展示名不再直接取 `nowPlaying` 的三个投影 —— 它们只认音频。
+// 统一后的口径见 §2.5 的 playerTitle / playerArtist / playerCoverUrl。
 const {
   audioPlayer,
   activeAudioUrl,
-  playingSongId,
-  currentPlayTime,
-  duration,
   isPlaying,
   volume,
   playbackRate,
-  togglePlay,
-  playPrevious,
-  playNext,
   onSeek,
   onVolumeChange,
   onPlaybackRateChange,
@@ -776,6 +1077,8 @@ const viewBindings = useViewBindings({
   settings,
   lyrics,
   hitContext,
+  panels,
+  video,
   linePlayback: {
     activeKey: shadow.shadowActiveKey,
     isPlaying: shadow.isShadowPlaying,
@@ -796,6 +1099,7 @@ const viewBindings = useViewBindings({
     playQueueSong,
     selectSearchHit,
     playSearchHitGlobally,
+    openHitInNowPlaying: openSelectedHitInNowPlaying,
     playHitLineSingle,
     loopHitLineSingle,
     playHitLines,
@@ -836,8 +1140,9 @@ provide(AudioPlayerStateKey, {
 provide(AudioPlayerActionsKey, {
   playResult,
   togglePlay: audio.togglePlay,
-  playPrevious: audio.playPrevious,
-  playNext: audio.playNext,
+  // 上一条/下一条的执行者现在是组合根（按媒体类型分派），不再是 `useAudioPlayer` 的成员。
+  playPrevious,
+  playNext,
   onSeek: seekToLyricTime,
   setVolume: audio.setVolume,
   setPlaybackRate: audio.setPlaybackRate

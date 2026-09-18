@@ -5,13 +5,16 @@
       标题本身仍不是播放入口（ADR-0024 D4）：想从某句接着听，点卡内的命中行。
     -->
     <div class="mb-2 flex items-center gap-2">
-      <div class="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ songId }}</div>
+      <!-- 媒体类型徽标：值直接读命中数据的 `mediaKind`（不查库、不在卡片里按 songId 前缀二次判断）。
+           队列卡片与搜索卡片共用这一处 markup，所以两处都会显示。 -->
+      <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
+      <div class="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ displayTitle }}</div>
       <button
         v-if="onPlaySong"
         class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--ok-border)] text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
-        :aria-label="`从开头播放 ${songId}`"
-        :title="`从开头播放 ${songId}`"
-        @click.stop="onPlaySong(songId)"
+        :aria-label="`从开头播放 ${displayTitle}`"
+        :title="`从开头播放 ${displayTitle}`"
+        @click.stop="onPlaySong(songId, mediaKind ?? 'audio')"
       >
         <Play class="h-3.5 w-3.5" />
       </button>
@@ -93,11 +96,15 @@
 
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
+import { computed } from 'vue';
 import { Layers, Play, Volume2 } from '@lucide/vue';
+import { stripMediaPrefix } from '@okashi/core';
+import MediaKindBadge from './MediaKindBadge.vue';
+import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 
 interface Props {
-  /** 卡片标题；直接用 `songId` 原文（"Artist - Title"），与搜索页一致。 */
+  /** 卡片标题的来源；渲染时先 `stripMediaPrefix`（视频条目的 `video:` 前缀不进展示），回调用值仍是原文。 */
   songId: string;
   hits: SearchHitItem[];
   formatTime: (seconds: number) => string;
@@ -108,8 +115,11 @@ interface Props {
   onHitClick: (hit: SearchHitItem, index: number) => void;
   /** 当前生效的命中行时间（同一张卡内 `time` 唯一）。不传 = 无激活行（搜索页）。 */
   activeHitTime?: number | null;
-  /** 传则渲染标题行右侧的**歌级播放按钮**：从 0 秒开始播放整曲（不是从命中句开始）。 */
-  onPlaySong?: (songId: string) => void;
+  /**
+   * 传则渲染标题行右侧的**歌级播放按钮**：从 0 秒开始播放整曲（不是从命中句开始）。
+   * 第二个参数是媒体类型：调用方据此把视频条目分派给视频播放器（音频/视频不同执行者）。
+   */
+  onPlaySong?: (songId: string, mediaKind: MediaKind) => void;
   /** 命中行 DOM 注册（滚动定位用）。不传则不注册。 */
   setHitRowRef?: (element: Element | ComponentPublicInstance | null, index: number) => void;
   /** 传则渲染行尾的「Anki」按钮（命中词条 → 制卡弹窗）。 */
@@ -117,6 +127,18 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+/**
+ * 媒体类型：**直接读命中数据**（R1.1）——组内所有命中同源，取第一行即可。
+ * 卡片不查库、不按 songId 前缀二次判断。
+ */
+const mediaKind = computed<MediaKind | null>(() => props.hits[0]?.mediaKind ?? null);
+
+/**
+ * 卡片标题：视频条目的 songId 带 `video:` 命名空间前缀，**展示前必须剥掉**（R3.7），
+ * 否则底栏/队列卡片上会出现 `video:`。`songId` 本身保持原文 —— 它是回调用身份，不是展示文本。
+ */
+const displayTitle = computed(() => stripMediaPrefix(props.songId));
 
 const isActiveHit = (hit: SearchHitItem) => {
   const active = props.activeHitTime;

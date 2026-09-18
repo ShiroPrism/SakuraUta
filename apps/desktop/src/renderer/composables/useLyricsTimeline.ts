@@ -1,6 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
-import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
+import { cancelSmoothScroll } from '../utils/smoothScroll.js';
+import { centerRowInScroller } from '../utils/centerRowInScroller.js';
 import { buildDisplayLyricLines, buildRomajiByTime } from '../utils/lyricLines.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { SongLine } from '../types/media.js';
@@ -127,6 +128,9 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
    * - `'smooth'`（默认）：播放推进时的跟随滚动，保持平滑位移。
    * - `'instant'`：歌词面**刚上屏**或行刚异步到达时的首次定位 —— 此时面板多半还在播自己的
    *   入场动画，用户不该看见歌词「从错的位置滑过来」，所以直接落位（并取消可能残留的平滑滚动）。
+   *
+   * ⚠️ 定位实现本身已提取到 `utils/centerRowInScroller.ts`（视频字幕列表共用同一份）；
+   * 本函数只保留「模块内状态 + 重试结构」——**别**把重试结构或触发点搬走。
    */
   const scrollLyricLineToCenter = (targetIndex: number, mode: 'smooth' | 'instant' = 'smooth') => {
     if (targetIndex < 0) {
@@ -139,22 +143,11 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
       return;
     }
 
-    const containerRect = container.getBoundingClientRect();
-    const lineRect = lineElement.getBoundingClientRect();
-    const lineTopInContainer = lineRect.top - containerRect.top + container.scrollTop;
-    const offsetTop = lineTopInContainer - (container.clientHeight - lineRect.height) / 2;
-
     isAutoScrollingLyrics = true;
     if (autoLyricScrollResetTimer !== null) {
       window.clearTimeout(autoLyricScrollResetTimer);
     }
-    // Native smooth scrollTo is broken in this Electron renderer; animate manually.
-    if (mode === 'instant' || prefersReducedMotion) {
-      cancelSmoothScroll(container);
-      container.scrollTo({ top: Math.max(0, offsetTop), behavior: 'auto' });
-    } else {
-      smoothScrollTo(container, offsetTop);
-    }
+    centerRowInScroller(container, lineElement, mode);
     autoLyricScrollResetTimer = window.setTimeout(
       () => {
         isAutoScrollingLyrics = false;

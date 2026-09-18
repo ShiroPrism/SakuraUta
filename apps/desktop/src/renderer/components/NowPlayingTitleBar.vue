@@ -23,6 +23,8 @@
          dragging the window is only possible from here while the panel is open). -->
     <div class="drag flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 px-3">
       <template v-if="title">
+        <!-- 媒体类型徽标与底栏播放条是同一个 atom：两处显示必然一致，不各写一份（R1.4）。 -->
+        <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
         <span class="truncate text-xs font-medium text-[var(--ok-brand-text)]">{{ title }}</span>
         <template v-if="artist">
           <span class="text-xs text-[var(--ok-text-muted)]" aria-hidden="true">&middot;</span>
@@ -68,7 +70,9 @@
 
 <script setup lang="ts">
 import { Maximize, Minimize, Minus, Square, Copy, X } from '@lucide/vue';
+import MediaKindBadge from './MediaKindBadge.vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
+import type { MediaBadgeKind } from '../types/ui.js';
 
 interface Props {
   /**
@@ -78,6 +82,8 @@ interface Props {
   revealed: boolean;
   title: string;
   artist: string;
+  /** 当前媒体的类型徽标（音频/视频）；未播任何媒体时不显示。 */
+  mediaKind: MediaBadgeKind;
 }
 
 defineProps<Props>();

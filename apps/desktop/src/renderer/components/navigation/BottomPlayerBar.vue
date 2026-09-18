@@ -32,8 +32,12 @@
           <ChevronDown class="ok-now-playing-hint__icon" :size="24" />
         </span>
       </button>
-      <div class="min-w-0">
-        <p class="truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ title }}</p>
+      <div class="flex min-w-0 flex-col gap-0.5">
+        <!-- 媒体类型徽标：与全屏面板标题栏是同一个 atom（R1.4），避免"正在播的是音频还是视频"混淆。 -->
+        <div class="flex min-w-0 items-center gap-1.5">
+          <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
+          <p class="min-w-0 truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ title }}</p>
+        </div>
         <p class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
       </div>
     </div>
@@ -77,10 +81,14 @@
 import { ChevronDown, ListMusic, Music } from '@lucide/vue';
 import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
+import MediaKindBadge from '../MediaKindBadge.vue';
+import type { MediaBadgeKind } from '../../types/ui.js';
 
 interface Props {
   title: string;
   artist: string;
+  /** 当前媒体的类型徽标（音频/视频）；未播任何媒体时为 null。 */
+  mediaKind: MediaBadgeKind;
   coverUrl?: string;
   currentPlayTime: number;
   currentPlayTimeLabel: string;

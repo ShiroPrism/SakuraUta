@@ -3,12 +3,12 @@ import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
 import { getSongAudioUrl } from '../utils/audioUrl.js';
 
 interface UseAudioPlayerOptions {
-  // The player only reads queue entries; the readonly ref keeps this option
-  // covariant so callers can pass queues of narrower entry types (e.g. QueueEntry).
-  playbackQueue: Readonly<Ref<SearchHit[]>>;
   /**
    * 当前队列游标。**所有权在队列侧**（usePlaybackQueue）：删除队列条目会引起游标平移，
    * 那是队列语义；播放器只读写传入的 ref，不再自己创建。
+   *
+   * 播放器不再读队列内容本身：上一条/下一条已上移到组合根（`App.vue` 的
+   * `playNext` / `playPrevious`），因为它必须按媒体类型分派（视频条目不能交给 `<audio>`）。
    */
   currentQueueIndex: Ref<number>;
   /** 确保某首歌的歌词行已加载（按 songId 缓存，重复调用不重复请求）。 */
@@ -159,28 +159,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     }
   };
 
-  const playPrevious = async () => {
-    if (options.currentQueueIndex.value <= 0) {
-      return;
-    }
-
-    const targetIndex = options.currentQueueIndex.value - 1;
-    const target = options.playbackQueue.value[targetIndex];
-    if (!target) {
-      return;
-    }
-    await playResult(target);
-  };
-
-  const playNext = async () => {
-    const targetIndex = options.currentQueueIndex.value + 1;
-    const target = options.playbackQueue.value[targetIndex];
-    if (!target) {
-      return;
-    }
-    await playResult(target);
-  };
-
   const onLyricLineClick = async (targetTime: number) => {
     const audio = audioPlayer.value;
     if (!audio || !activeAudioUrl.value) {
@@ -300,8 +278,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     volume,
     playbackRate,
     playResult,
-    playPrevious,
-    playNext,
     onLyricLineClick,
     togglePlay,
     onSeek,

@@ -1,8 +1,9 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
+import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { BackgroundMode, ThemeMode } from './useAppearance.js';
-import type { RecentlyPlayedItem } from '../types/ui.js';
+import type { RecentlyPlayedItem, VideoPanelBinding } from '../types/ui.js';
 import type { useAppNavigation } from './useAppNavigation.js';
 import type { useAppearance } from './useAppearance.js';
 import type { useAudioPlayer } from './useAudioPlayer.js';
@@ -11,12 +12,14 @@ import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
 import type { useImport } from './useImport.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
+import type { usePlaybackPanels } from './usePlaybackPanels.js';
 import type { usePlaylists } from './usePlaylists.js';
 import type { useSearch } from './useSearch.js';
 import type { useSearchHitContext } from './useSearchHitContext.js';
 import type { useSettings } from './useSettings.js';
 import type { useSongList } from './useSongList.js';
 import type { useTokenizer } from './useTokenizer.js';
+import type { useVideoPlayer } from './useVideoPlayer.js';
 import type { useWordStats } from './useWordStats.js';
 
 // ── RouterView 绑定表（ADR-0021）──────────────────────────────────────────────
@@ -46,6 +49,16 @@ export interface ViewBindingContext {
    */
   hitContext: ReturnType<typeof useSearchHitContext>;
   /**
+   * 播放浮层开关（搜索页的视频宿主需要它：面板打开时让出画面，避免两个解码上下文）。
+   * 只读投影，不在绑定表里改它的状态。
+   */
+  panels: ReturnType<typeof usePlaybackPanels>;
+  /**
+   * 视频播放器状态（搜索页右栏的视频面板消费）。**只读**投影：
+   * 组件内不持播放器状态，动作也原样从组合根注入。
+   */
+  video: ReturnType<typeof useVideoPlayer>;
+  /**
    * 单句播放（影子播放）的活动状态。一个实例同时服务歌词面板的「播放此句」与搜索命中面板的
    * 「试听这句」—— 两处是同一能力的两个入口，不是两套状态。
    */
@@ -74,6 +87,11 @@ export interface ViewBindingContext {
     selectSearchHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;
     /** 命中条目上的「全局播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
     playSearchHitGlobally: (hit: SearchHitItem & { songId: string }) => Promise<void>;
+    /**
+     * 搜索页视频面板的次级入口「在全屏播放面板中打开」。
+     * 复用「全局播放」那条路径；`playQueueEntry` 负责按媒体类型分派。
+     */
+    openHitInNowPlaying: () => void;
     /** 搜索页内嵌面板的单句播放包装：目标恒为选中命中所在的歌曲。 */
     playHitLineSingle: (startSec: number, endSec: number | null, key: string) => void;
     loopHitLineSingle: (startSec: number, endSec: number | null, key: string) => void;
@@ -91,7 +109,7 @@ export interface ViewBindingContext {
 
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
   const { nav, appearance, search, songLibrary, playlists, wordStats, gojuuon, gojuuonLine, tokenizer } = context;
-  const { importFlow, settings, lyrics, hitContext, linePlayback, audio, derived, shell } = context;
+  const { importFlow, settings, lyrics, hitContext, linePlayback, audio, derived, shell, panels, video } = context;
 
   // 搜索结果里用于展示的查询词信息（首选 token / 展示形 / 原文）。
   const queryInfo = computed(() => {
@@ -108,6 +126,56 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
       normalizedByWanakana: search.queryMeta.value.normalizedByWanakana
     };
   });
+
+  /**
+   * 选中命中所属的结果组（媒体类型从**命中数据**读，不在绑定表里按 songId 前缀二次判断）。
+   * 选中的命中一定来自这批结果；结果集被替换时 `useSearchHitContext` 会清空选中，
+   * 所以取不到组 = 选中已失效，右栏回落空态。
+   */
+  const selectedHitGroup = computed(() => {
+    const songId = hitContext.selectedHit.value?.songId;
+    if (!songId) {
+      return null;
+    }
+    return search.results.value.find((result) => result.songId === songId) ?? null;
+  });
+
+  /**
+   * 搜索页右栏的视频输入面。
+   *
+   * - 只在「选中的是视频条目」时有值（音频条目走原样的 `LyricsMetadataPanel`，零变化）；
+   * - `activeTime`：未播这条视频时用命中句时间（静态定位），开播后跟播放时间；
+   * - `follow: false` 是刻意的（design §2）：搜索页是**命中上下文**的呈现面，静态；
+   *   全屏面板那份是播放上下文，跟随。
+   */
+  const buildHitVideoPanelBinding = (): VideoPanelBinding | null => {
+    const selected = hitContext.selectedHit.value;
+    const group = selectedHitGroup.value;
+    if (!selected || group?.mediaKind !== 'video') {
+      return null;
+    }
+
+    return {
+      songId: selected.songId,
+      entries: hitContext.lyricsMetadata.value?.entries ?? [],
+      isLoading: hitContext.isLoadingMetadata.value,
+      error: hitContext.metadataError.value,
+      activeTime: video.currentVideoSongId.value === selected.songId ? video.videoCurrentTime.value : selected.time,
+      follow: false,
+      isPlaying: video.isVideoPlaying.value,
+      videoError: video.videoError.value,
+      videoDecodeFailed: video.videoDecodeFailed.value,
+      attachVideoElement: video.attachVideoElement,
+      detachVideoElement: video.detachVideoElement,
+      seekVideo: video.seekVideo,
+      toggleVideo: video.toggleVideo,
+      onOpenNowPlaying: shell.openHitInNowPlaying,
+      formatTime: shell.formatTime,
+      // 面板打开时它盖住了搜索页：让全屏面板当画面宿主，避免两个解码上下文。
+      canHost: !panels.isNowPlayingOpen.value,
+      getLyricLineStyle: lyrics.getLyricLineStyle
+    };
+  };
 
   return computed<Record<string, unknown>>(() => {
     switch (nav.currentView.value) {
@@ -140,6 +208,9 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           // activeLyricIndex / 滚动同步一律不再进搜索页 —— 那是搜索页曾跟随播放滚动的根因。
           // 命中身份：只保留"是否已选中"（右栏空态判据；身份信息由左栏结果条目承载）
           hitSelected: !!hitContext.selectedHit.value,
+          // 右栏按**媒体类型**切换（音频 → 歌词元信息，原样；视频 → 视频播放面板）
+          hitMediaKind: (selectedHitGroup.value?.mediaKind ?? null) as MediaKind | null,
+          hitVideo: buildHitVideoPanelBinding(),
           // 命中歌曲的歌词元信息（与全屏面板同一个共享缓存、同一份展示口径）
           hitMetadata: hitContext.lyricsMetadata.value,
           isHitMetadataLoading: hitContext.isLoadingMetadata.value,
@@ -297,6 +368,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
         return {
           audioDirs: settings.settingsAudioDirs.value,
           lyricsDirs: settings.settingsLyricsDirs.value,
+          // 视频目录（C1 已把 `SettingsPanel` 的输入面写好，这里只是把它接通）
+          videoDirs: settings.settingsVideoDirs.value,
           isRebuilding: settings.isRebuilding.value,
           searchHistoryLimit: search.searchHistoryLimit.value,
           recordNoResultSearchHistory: search.recordNoResultSearchHistory.value,
@@ -313,6 +386,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onBrowseLyricsDir: settings.browseLyricsDir,
           onRemoveAudioDir: settings.removeAudioDir,
           onRemoveLyricsDir: settings.removeLyricsDir,
+          onBrowseVideoDir: settings.browseVideoDir,
+          onRemoveVideoDir: settings.removeVideoDir,
           onBrowseAnkiMediaPath: settings.browseAnkiMediaPath,
           onApplySearchHistoryLimit: search.applySearchHistoryLimit,
           onPersist: shell.persistUiSettings,

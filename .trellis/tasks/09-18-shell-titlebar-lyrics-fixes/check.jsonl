@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/09-18-shell-titlebar-lyrics-fixes/prd.md", "reason": "逐条核对 Acceptance Criteria，尤其是 R3 的量化判据（偏差 ≤6px、不得出现 scrollTop 恒 0 区间）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量门禁清单"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端验证重点：改标题栏/歌词交互各自要回归哪些项；以及改 main/preload 才需要重启应用"}
+{"file": "DESIGN.md", "reason": "R2 新按钮的视觉契约核对（token、hover/active/focus 三档、无新视觉语言）"}

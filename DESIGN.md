@@ -164,6 +164,15 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
 - 侧栏项：默认 `--ok-text-secondary`；hover `--ok-surface-3` 洗层；
   激活 `--ok-brand-subtle` 底 + `--ok-text-primary`（可选 1px `--ok-brand-muted` 边）。
   Logo 为 `--ok-brand` 单色块 + `--ok-brand-foreground` 图标。
+- **主标题栏中段的语义只有「当前页面名」**（`useAppNavigation.pageTitle`）：`PLAYER` 面板开闭、
+  播放状态、队列状态一律不影响它。曾经在 `isNowPlayingOpen` 时返回「正在播放」，但面板展开后
+  会盖住整条标题栏，该分支的可观测效果只剩「长任务期 + 面板入场动画期」的错文案，故废止。
+- **左侧簇 = [收起/展开侧栏] + [全屏]**（`h-7 w-7 rounded-md` 图标按钮，同簇同形制）：
+  全屏按钮 `aria-label="全屏"` + `aria-pressed`，图标 `Maximize` ↔ `Minimize`，`title` 随态切换。
+  这里**不再有应用菜单**（原「音乐 icon」是设置/退出的触发器，图标语义与功能不符，已移除）：
+  设置走侧栏，退出走窗口 X（Windows）或 Cmd+Q（macOS 已注册）。
+- 右侧簇 = [最小化 / 最大化·还原 / 退出应用]，`h-full w-[46px]` 等高按钮，
+  三者均带 `aria-label` 与 `title`；只有「退出应用」的 hover 走 `--ok-danger`。
 
 ### 全屏播放面板标题栏（`NowPlayingTitleBar.vue`）
 

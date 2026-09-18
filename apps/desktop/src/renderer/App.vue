@@ -26,7 +26,6 @@
           class="relative z-20"
           :page-title="pageTitle"
           :sidebar-collapsed="sidebarCollapsed"
-          @navigate-settings="navigateTo('settings')"
           @toggle-sidebar="toggleSidebar"
         />
 
@@ -265,8 +264,7 @@ const panels = usePlaybackPanels({
 });
 
 const nav = useAppNavigation({
-  playlists: playlistsCtl.playlists,
-  isNowPlayingOpen: panels.isNowPlayingOpen
+  playlists: playlistsCtl.playlists
 });
 
 const queue = usePlaybackQueue({

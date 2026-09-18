@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "搜索上下文 vs 播放上下文的分界与两条受控交叉边：R1/R3 都必须先确认自己改的是哪一侧，避免把播放上下文的东西塞进搜索侧或反之"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "R3 要改 useLyricsTimeline 的 options（新增面板可见性只读入参），先按本仓 composable 规范确定入参形态与所有权边界"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "R2 改 CustomTitleBar：按钮形制、props/emits 约定、以及「靠 prop 可选性复用而不是分叉组件」的取舍规则"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "三项的门禁与验收口径（build 是唯一有效前端门禁、实机走一遍的理由）"}
+{"file": "DESIGN.md", "reason": "R2 的按钮形制与 §7「导航」小节的选中态/图标规范；R1 涉及的标题栏语义"}
+{"file": "change-log/0.25.0.md", "reason": "本轮之前的顶栏 chrome 契约与新增的 window-*-fullscreen IPC / useWindowControls.isFullScreen|toggleFullscreen —— R2 直接复用，不必再查实现"}
+{"file": ".trellis/tasks/09-18-shell-titlebar-lyrics-fixes/prd.md", "reason": "本任务的验收标准与实测基线（R1/R3 的量化判据）"}

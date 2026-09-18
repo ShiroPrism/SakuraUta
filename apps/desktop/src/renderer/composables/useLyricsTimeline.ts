@@ -120,7 +120,15 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     }
   };
 
-  const scrollLyricLineToCenter = (targetIndex: number) => {
+  /**
+   * 把某行滚到容器垂直中心。
+   *
+   * `mode`：
+   * - `'smooth'`（默认）：播放推进时的跟随滚动，保持平滑位移。
+   * - `'instant'`：歌词面**刚上屏**或行刚异步到达时的首次定位 —— 此时面板多半还在播自己的
+   *   入场动画，用户不该看见歌词「从错的位置滑过来」，所以直接落位（并取消可能残留的平滑滚动）。
+   */
+  const scrollLyricLineToCenter = (targetIndex: number, mode: 'smooth' | 'instant' = 'smooth') => {
     if (targetIndex < 0) {
       return;
     }
@@ -141,7 +149,8 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
       window.clearTimeout(autoLyricScrollResetTimer);
     }
     // Native smooth scrollTo is broken in this Electron renderer; animate manually.
-    if (prefersReducedMotion) {
+    if (mode === 'instant' || prefersReducedMotion) {
+      cancelSmoothScroll(container);
       container.scrollTo({ top: Math.max(0, offsetTop), behavior: 'auto' });
     } else {
       smoothScrollTo(container, offsetTop);
@@ -227,6 +236,104 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     markManualLyricScrollIntent();
   };
 
+  /** 有界重试节奏（ms），与搜索侧 `centerLocatedEntry` 的「立即 + 140ms + 380ms」同一口径。 */
+  const CENTER_ATTEMPT_DELAYS_MS = [0, 140, 380];
+
+  let centerAttemptTimers: number[] = [];
+  let lyricsSurfaceObserver: ResizeObserver | null = null;
+  let lastSurfaceHeight = 0;
+
+  const cancelCenterAttempts = () => {
+    centerAttemptTimers.forEach((timer) => window.clearTimeout(timer));
+    centerAttemptTimers = [];
+  };
+
+  /**
+   * 歌词面是否「真的能测」：容器已挂载且被布局出高度。
+   *
+   * `LyricsDisplayPanel` 用 `v-show` 切页签，隐藏态 `clientHeight` 为 0；面板关闭时整棵子树
+   * 卸载、容器 ref 变回 null。这一条判据同时覆盖「不该触发定位」的两种情形，因此不必把
+   * 面板/页签状态搬进播放上下文（页签的实时值是 `NowPlayingOverlay` 的局部 ref，
+   * `props.lyricPanelMode` 与它可能不一致，不能拿来当判据）。
+   */
+  const isLyricsSurfaceMeasurable = () => {
+    const container = options.lyricsContainer.value;
+    return container !== null && container.clientHeight > 0;
+  };
+
+  /**
+   * 请求把当前活动行居中。
+   *
+   * 面板打开时活动行索引通常**没有变化**（`watch(activeLyricIndex)` 不会触发），而行元素/容器
+   * 又要等面板挂载才有 ref（`scrollLyricLineToCenter` 拿不到 ref 会直接 return）—— 所以
+   * 「请求居中」与「真正能居中」必须解耦：按 `CENTER_ATTEMPT_DELAYS_MS` 尝试，首个测得准的胜出。
+   *
+   * 触发点：容器 ref 由 null 变元素（面板打开 / 切到滚动歌词页签）、`displayedSongLines` 变化
+   * （歌词异步到达）、`activeLyricIndex` 变化（跟随滚动）。
+   */
+  const requestActiveLyricCenter = (mode: 'smooth' | 'instant' = 'smooth') => {
+    cancelCenterAttempts();
+
+    CENTER_ATTEMPT_DELAYS_MS.forEach((delay) => {
+      centerAttemptTimers.push(
+        window.setTimeout(async () => {
+          const index = activeLyricIndex.value;
+          // 用户正在手动滚动（或刚滚过）时不抢位置 —— 手动意图优先，与本模块既有规则一致。
+          if (index < 0 || isLyricScrolling.value || isManualLyricScrollActive() || !isLyricsSurfaceMeasurable()) {
+            return;
+          }
+          if (!lyricLineRefs.value[index]) {
+            return;
+          }
+
+          cancelCenterAttempts();
+          // 留白高度是反应式的，必须先算再等一拍：否则量到的仍是旧布局下的偏移。
+          recalculateLyricEdgeSpacers();
+          await nextTick();
+          scrollLyricLineToCenter(index, mode);
+        }, delay)
+      );
+    });
+  };
+
+  /**
+   * 容器 ref 变化 = 歌词面刚上屏 / 刚下屏（面板开关或页签切换都会经过这里）。
+   * 上屏即请求定位；下屏收掉未完成的尝试，避免对已卸载的容器动手。
+   */
+  watch(
+    () => options.lyricsContainer.value,
+    (container) => {
+      lyricsSurfaceObserver?.disconnect();
+      lyricsSurfaceObserver = null;
+      lastSurfaceHeight = container?.clientHeight ?? 0;
+
+      if (!container) {
+        cancelCenterAttempts();
+        return;
+      }
+
+      // 闭包里保持非空收窄（参数可能被重新赋值，TS 不会把收窄带进闭包）。
+      const surface = container;
+      requestActiveLyricCenter('instant');
+
+      // 面板打开时容器可能还没被布局（高度为 0），而页签切换（`v-show`）只改高度、不换 ref，
+      // 所以用「0 → 有高度」这一次跃迁把这两条路径都补上；普通窗口缩放（非零 → 非零）
+      // 不重排滚动位置。
+      if (typeof ResizeObserver === 'undefined') {
+        return;
+      }
+      lyricsSurfaceObserver = new ResizeObserver(() => {
+        const height = surface.clientHeight;
+        if (lastSurfaceHeight <= 0 && height > 0) {
+          requestActiveLyricCenter('instant');
+        }
+        lastSurfaceHeight = height;
+      });
+      lyricsSurfaceObserver.observe(surface);
+    },
+    { immediate: true }
+  );
+
   const onLyricsScroll = () => {
     if (options.isAdjustingLyricLayout()) {
       return;
@@ -254,13 +361,12 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     }, 850);
   };
 
-  watch(activeLyricIndex, async (nextIndex) => {
+  watch(activeLyricIndex, (nextIndex) => {
     if (nextIndex < 0 || isLyricScrolling.value) {
       return;
     }
-    await nextTick();
-    recalculateLyricEdgeSpacers();
-    scrollLyricLineToCenter(nextIndex);
+    // 走同一条有界重试：索引变化可能发生在行还没挂载时（面板刚打开那一拍里塞着约 1s 的长任务）。
+    requestActiveLyricCenter();
   });
 
   watch(
@@ -268,6 +374,8 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     async () => {
       await nextTick();
       recalculateLyricEdgeSpacers();
+      // 歌词可能是异步到达的（面板先上屏、行后到），到达即补一次定位；同样是首屏定位，走瞬时落位。
+      requestActiveLyricCenter('instant');
     },
     { deep: true }
   );
@@ -290,6 +398,10 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     window.removeEventListener('resize', recalculateLyricEdgeSpacers);
     // 隐藏滚动提示的定时器由本模块拥有，卸载时自行收口（此前由 App.vue 代为清理）。
     clearHideLyricScrollTimer();
+    // 居中重试的定时器与歌词面观察者同样由本模块拥有。
+    cancelCenterAttempts();
+    lyricsSurfaceObserver?.disconnect();
+    lyricsSurfaceObserver = null;
   });
 
   return {

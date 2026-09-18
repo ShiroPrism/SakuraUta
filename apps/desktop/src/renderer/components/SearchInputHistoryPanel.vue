@@ -1,5 +1,5 @@
 <template>
-  <div class="mb-[14px] flex gap-[10px]">
+  <div class="flex gap-[10px]">
     <input
       :value="props.searchQuery"
       type="text"
@@ -21,7 +21,7 @@
 
   <div
     v-if="props.searchHistory.length > 0"
-    class="mb-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2"
+    class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2"
   >
     <div class="mb-1 flex items-center justify-between text-xs text-[var(--ok-text-muted)]">
       <span>搜索历史</span>

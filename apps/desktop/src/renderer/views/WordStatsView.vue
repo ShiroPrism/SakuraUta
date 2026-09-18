@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col p-6">
+  <div class="flex h-full flex-col p-4">
     <div class="flex min-h-0 flex-1 flex-col gap-4">
       <!-- 工具条：统计范围 / 词性筛选 + 总量摘要 -->
       <div class="flex flex-wrap items-center justify-between gap-3">
@@ -56,7 +56,9 @@
 
         <template v-else-if="isLoading || stats.length > 0">
           <table class="w-full text-left text-sm">
-            <caption class="sr-only">按词典形聚合的歌词用词频次，含读音、词性、次数与占比</caption>
+            <caption class="sr-only">
+              按词典形聚合的歌词用词频次，含读音、词性、次数与占比
+            </caption>
             <thead>
               <tr>
                 <th
@@ -74,7 +76,12 @@
             <!-- 首屏加载：骨架，列结构与真实行一致 -->
             <tbody v-if="isLoading" class="text-[var(--ok-text-primary)]" role="status" aria-live="polite">
               <tr v-for="(row, rowIndex) in SKELETON_ROWS" :key="rowIndex">
-                <td v-for="(width, cellIndex) in row" :key="cellIndex" class="py-2.5 pr-4" :class="COLUMNS[cellIndex].class">
+                <td
+                  v-for="(width, cellIndex) in row"
+                  :key="cellIndex"
+                  class="py-2.5 pr-4"
+                  :class="COLUMNS[cellIndex].class"
+                >
                   <Skeleton class="h-3.5 rounded-sm" :style="{ width }" />
                 </td>
               </tr>
@@ -108,10 +115,7 @@
           </div>
         </template>
 
-        <div
-          v-else-if="loadError"
-          class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center"
-        >
+        <div v-else-if="loadError" class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
           <p class="text-sm text-[var(--ok-danger)]">{{ loadError }}</p>
           <button
             type="button"

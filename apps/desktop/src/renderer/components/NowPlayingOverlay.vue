@@ -17,7 +17,7 @@
       />
 
       <!-- Main two-column content (bottom padding keeps content clear of the player bar above) -->
-      <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-6 pb-[100px]">
+      <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-4 pb-[100px]">
         <!-- Left panel -->
         <div
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"

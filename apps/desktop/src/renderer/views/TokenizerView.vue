@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col p-6">
+  <div class="flex h-full flex-col p-4">
     <div class="mx-auto flex min-h-0 w-full max-w-[1080px] flex-1 flex-col gap-4">
       <!-- 输入卡片 -->
       <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-5">
@@ -64,7 +64,9 @@
       </section>
 
       <!-- 结果卡片 -->
-      <section class="flex min-h-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+      <section
+        class="flex min-h-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+      >
         <!-- 工具行：视图切换 + 过滤 + 摘要 -->
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-5 py-3">
           <Tabs v-model="activeTab" class="w-fit">
@@ -125,8 +127,8 @@
         >
           <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
           <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-            预览：<span class="font-medium text-[var(--ok-text-primary)]">{{ previewLabel }}</span>，索引未重建。
-            这里只是试跑效果，搜索与词频统计仍按当前词典的口径。
+            预览：<span class="font-medium text-[var(--ok-text-primary)]">{{ previewLabel }}</span
+            >，索引未重建。 这里只是试跑效果，搜索与词频统计仍按当前词典的口径。
           </p>
         </div>
 
@@ -143,7 +145,10 @@
           输入文本后点「分析」，这里会显示分词结果
         </div>
 
-        <div v-else-if="result.tokenCount === 0" class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-text-muted)]">
+        <div
+          v-else-if="result.tokenCount === 0"
+          class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-text-muted)]"
+        >
           输入里没有可被引擎接管的文字（纯符号或空白）
         </div>
 
@@ -158,7 +163,10 @@
           </p>
 
           <!-- 分かち書き -->
-          <div v-if="activeTab === 'flow'" class="ok-scroll min-h-0 flex-1 divide-y divide-[var(--ok-divider)] overflow-y-auto">
+          <div
+            v-if="activeTab === 'flow'"
+            class="ok-scroll min-h-0 flex-1 divide-y divide-[var(--ok-divider)] overflow-y-auto"
+          >
             <TokenLineFlow
               v-for="line in displayLines"
               :key="line.lineIndex"
@@ -189,7 +197,19 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Copy, Check, Eraser, Eye, EyeOff, Lightbulb, ListTree, LoaderCircle, ScanText, Table2, TriangleAlert } from '@lucide/vue';
+import {
+  Copy,
+  Check,
+  Eraser,
+  Eye,
+  EyeOff,
+  Lightbulb,
+  ListTree,
+  LoaderCircle,
+  ScanText,
+  Table2,
+  TriangleAlert
+} from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
 import { Button } from '../components/ui/button';

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col p-6">
+  <div class="flex h-full flex-col p-4">
     <div class="flex flex-col gap-6">
       <section>
         <h3 class="mb-3 text-lg font-semibold text-[var(--ok-text-primary)]">最近播放</h3>

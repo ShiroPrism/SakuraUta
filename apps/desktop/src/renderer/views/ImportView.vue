@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col p-6">
+  <div class="flex h-full flex-col p-4">
     <div class="flex max-w-2xl flex-col gap-6">
       <MockBadge />
 

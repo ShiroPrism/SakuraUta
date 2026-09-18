@@ -1,7 +1,7 @@
 <template>
   <div
     v-if="queryInfo"
-    class="mb-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2 text-sm text-[var(--ok-text-primary)]"
+    class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2 text-sm text-[var(--ok-text-primary)]"
   >
     <div class="flex flex-wrap items-center gap-3">
       <span class="font-medium text-[var(--ok-text-primary)]">原形：{{ queryInfo.displayBase }}</span>
@@ -24,7 +24,7 @@
 
   <div
     v-if="error"
-    class="mb-3 rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-3 py-[10px] text-[var(--ok-danger)]"
+    class="rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-3 py-[10px] text-[var(--ok-danger)]"
   >
     {{ error }}
   </div>

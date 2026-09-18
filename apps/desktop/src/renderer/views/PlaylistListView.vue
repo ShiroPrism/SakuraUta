@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col p-6">
+  <div class="flex h-full flex-col p-4">
     <div class="flex flex-col gap-4">
       <div class="flex items-center justify-between">
         <MockBadge />

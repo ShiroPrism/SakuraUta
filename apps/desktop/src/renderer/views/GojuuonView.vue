@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full gap-6 p-6">
+  <div class="flex h-full gap-6 p-4">
     <!-- 左栏：五十音图（三种假名显示模式） -->
     <div class="flex w-[420px] shrink-0 flex-col gap-4">
       <Tabs :model-value="displayMode" @update:model-value="onUpdateDisplayMode">

@@ -1,5 +1,5 @@
 <template>
-  <div class="flex h-full flex-col p-6">
+  <div class="flex h-full flex-col p-4">
     <div class="flex min-h-0 flex-1">
       <SongListPanel
         :songs="songs"

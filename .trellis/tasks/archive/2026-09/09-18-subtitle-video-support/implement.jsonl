@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本任务是跨层集成（packages 解析/索引 → 主进程端点与设置 → 渲染层播放与呈现），集成验收必须按跨层思路逐段核对"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库边界与验证矩阵；确认哪些层能动、验证命令是什么、重建索引走桌面端入口"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "三条红线（不写第二份『时间戳→展示行』构造、不写第二份居中实现、不建第二套播放器状态）要靠这份指南的『先查再写』流程守住"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端层边界与关键不变量（含 ADR-0026 的世代号纪律），集成验收要确认视频链路没有破坏它们"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量门禁：确认 pnpm --filter @okashi/desktop build 是唯一能编译 .vue 的门禁"}

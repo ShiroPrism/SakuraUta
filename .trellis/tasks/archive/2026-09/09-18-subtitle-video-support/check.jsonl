@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "集成验收的核心方法：从字幕文件到屏幕上的字幕行，整条链每一段都要有可观测的验证点"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "确认验证矩阵与『改 packages 后必须先 pnpm build / 重建走桌面端入口』这两条操作纪律"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁与实机验收的关系：.vue 改动只能靠实机验收"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对前端不变量（播放互斥、世代号、状态归属）在四路互斥与视频面板接入后仍然成立"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "mediaKind 跨 packages → shared types → renderer 的类型一致性核对（三处同名类型必须同步）"}

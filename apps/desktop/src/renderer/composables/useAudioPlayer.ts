@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { nextTick, ref, type Ref } from 'vue';
 import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
 import { getSongAudioUrl } from '../utils/audioUrl.js';
 
@@ -16,6 +16,14 @@ interface UseAudioPlayerOptions {
   findQueueIndex: (target: SearchHit) => number;
   getEffectiveLyricTime: (lineTime: number) => number;
   onBeforeSwitchSong: () => void;
+  /**
+   * 让**其它**播放器静默（影子播放的各个实例：搜索/歌词面板的单句播放、五十音单句）。
+   *
+   * 全局播放器的每一次"开始播放"都会先调它，保证**同一时刻只有一个音频在响**：否则
+   * "先点单句播放（试听）再点全局播放"会让两路叠着响。反向的那一半由影子播放自己负责
+   * （它启动时 `pauseMainAudio`）。
+   */
+  stopOtherPlayback: () => void;
   setError: (message: string) => void;
   clearError: () => void;
 }
@@ -80,10 +88,28 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     const generation = (playGeneration += 1);
     options.clearError();
 
-    try {
-      const resolvedAudioUrl = getSongAudioUrl(result.songId);
+    // 一开始播放就让其它播放器静默，且必须与"请求发出"同一拍（第一个 await 之前）：
+    // 否则"先点单句播放、紧接着点全局播放"会出现两路音频叠着响。
+    options.stopOtherPlayback();
 
-      const shouldResetSource = activeAudioUrl.value !== resolvedAudioUrl;
+    const resolvedAudioUrl = getSongAudioUrl(result.songId);
+    const shouldResetSource = activeAudioUrl.value !== resolvedAudioUrl;
+
+    // ── 乐观落点 ──────────────────────────────────────────────────────────────
+    // 游标与"当前命中"随**请求**立即前进，不等音频就绪。两处原因：
+    //  1. 加载窗口内（实测可达 ~2.5s）按底栏「下一条」会基于**上一次**落点前进，而不是刚点的那一条；
+    //  2. 高亮/上下曲可用性本来就该反映"我要去的地方"，不必等媒体就绪。
+    // 整曲播放（`time = 0`）不是队列项，`findQueueIndex` 必然失配 → 此时**不动**游标，
+    // 由调用方 `usePlaybackQueue.alignCursorToSongStart` 决定落点。
+    const previousPlayingHit = currentPlayingHit.value;
+    const previousQueueIndex = options.currentQueueIndex.value;
+    const hitQueueIndex = options.findQueueIndex(result);
+    currentPlayingHit.value = { ...result };
+    if (hitQueueIndex >= 0) {
+      options.currentQueueIndex.value = hitQueueIndex;
+    }
+
+    try {
       if (shouldResetSource) {
         // 这一段在第一个 `await` 之前同步跑完：后发起的请求必然覆盖先发起的，无需世代号。
         activeAudioUrl.value = resolvedAudioUrl;
@@ -101,6 +127,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       }
 
       if (shouldResetSource) {
+        // ⚠️ 必须等 Vue 把 `:src` 刷到元素上再 `load()`：`load()` 作用在元素**当时**的 src 上，
+        // 而 ref 写入到属性更新之间隔着一次刷新 —— 实测不等待时 `load()` 打的是**上一首**的 src，
+        // 只是靠"`load()` 会把 readyState 归零、逼 `ensureAudioReady` 去等新资源"侥幸成立，
+        // 且白白多一次对旧资源的请求。
+        await nextTick();
+        if (isStalePlay(generation)) {
+          return;
+        }
         audio.load();
       }
 
@@ -112,16 +146,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       audio.currentTime = Math.max(0, result.time);
       currentPlayTime.value = audio.currentTime;
       await audio.play();
-      if (isStalePlay(generation)) {
-        return;
-      }
-      currentPlayingHit.value = { ...result };
-      options.currentQueueIndex.value = options.findQueueIndex(result);
+      // 起播成功后不再写游标/当前命中：落点已在上面乐观写过。
     } catch (playError) {
       // 被新请求取代时静默退出：那次 AbortError 是我们自己造成的，不是用户该看到的失败。
       if (isStalePlay(generation)) {
         return;
       }
+      // 回滚乐观落点：宁可回到"上一次真正起播成功的目标"，也绝不报告一个没到达的落点。
+      currentPlayingHit.value = previousPlayingHit;
+      options.currentQueueIndex.value = previousQueueIndex;
       options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
     }
   };
@@ -157,6 +190,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     audio.currentTime = options.getEffectiveLyricTime(targetTime);
     currentPlayTime.value = audio.currentTime;
     if (audio.paused) {
+      // 恢复全局播放同样要让其它播放器静默（同一时刻只允许一个音频在响）。
+      options.stopOtherPlayback();
       await audio.play();
     }
   };
@@ -168,6 +203,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     }
 
     if (audio.paused) {
+      // 同上：全局播放器的"开始播放"一律先打断其它播放器。
+      options.stopOtherPlayback();
       await audio.play();
       return;
     }

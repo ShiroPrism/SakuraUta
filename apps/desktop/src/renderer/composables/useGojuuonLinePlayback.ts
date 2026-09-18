@@ -7,6 +7,8 @@ interface UseGojuuonLinePlaybackOptions {
   volume: Ref<number>;
   /** 启动单句播放前暂停全局播放器。 */
   pauseMainAudio: () => void;
+  /** 启动单句播放前让另一个影子实例（搜索/歌词面板的单句播放）静默。 */
+  stopOtherPlayback?: () => void;
 }
 
 /**
@@ -27,7 +29,8 @@ export function useGojuuonLinePlayback(options: UseGojuuonLinePlaybackOptions) {
   } = useShadowReading({
     resolveAudioUrl: getSongAudioUrl,
     volume: options.volume,
-    pauseMainAudio: options.pauseMainAudio
+    pauseMainAudio: options.pauseMainAudio,
+    stopOtherPlayback: options.stopOtherPlayback
   });
 
   const linePlayState = computed<GojuuonLinePlayState>(() => ({

@@ -1,6 +1,6 @@
 # ADR-0025: 歌级播放入口与队列列表的滚动纪律
 
-- 状态：已接受（2026-09-18）
+- 状态：已接受（2026-09-18）；**决策 3 的"落点机制"同日由 [ADR-0026](./0026-playback-exclusivity-and-optimistic-cursor.md) 调整**（结论不变：游标仍落到该歌首条命中；改的是"谁来落、什么时候落"）
 - 相关：ADR-0022（App.vue 组合根边界）、ADR-0023（搜索命中上下文与播放上下文分离，本 ADR **修订其"只有两条交叉边"的结论**）、ADR-0024（全屏播放面板左栏 = 播放队列）
 
 ## 背景
@@ -40,6 +40,10 @@
 整曲播放**没有命中句身份**。`useAudioPlayer.playResult` 结束时无条件写 `currentQueueIndex = findQueueIndex(result)`，而 `findQueueIndex` 是 `songId + time` **双键**匹配，队列里通常不存在 `time === 0` 的项 → 游标被打成 **-1** → 当前项高亮消失、`canPlayNext`/`canPlayPrevious` 双双为假（底部播放条的「上一条/下一条」直接变灰）。
 
 回落规则：游标指向**该歌在队列里的第一条命中**。命中句序列的模型**没有改变**：游标仍指向某条命中，上/下一条仍沿命中句走。
+
+> **机制调整（ADR-0026 决策 2）**：`playResult` 改为"请求即落点"（乐观写入，整曲播放失配时不动游标），
+> 因此现在的实现是**调用方在播放之前**调 `alignCursorToSongStart`（`playSongFromSearchResults` /
+> `playQueueSong` 都是"先落游标、再 `playSongById`"），而不是播放完再修正。结论与验收标准均不变。
 
 ### 4. 滚动纪律：只有"非用户在列表内点击"引起的游标/队列变化才滚动居中
 

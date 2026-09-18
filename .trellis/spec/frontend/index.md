@@ -38,6 +38,12 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   `useShadowReading` 的 `playbackGeneration` 是同一形状。否则：① 陈旧请求把 `currentTime` /
   `currentPlayingHit` / 队列游标写回旧值（音频前进了、高亮停在旧行）；② 它被新请求的 `load()` 打断产生的
   AbortError 会被当成"播放失败"弹给用户（0.27.0 实测两条都发生过）。
+- **同一时刻只允许一个音频在响**（ADR-0026）：应用有**三路**独立音频 —— 全局播放器（模板里的唯一 `<audio>`）、
+  搜索/面板的单句播放（`useShadowReading` 实例一）、五十音单句（实例二）。**任一路"开始播放"都必须先让另外两路静默**
+  （全局侧 `stopOtherPlayback` 在 `playResult`/`togglePlay` 恢复/`onLyricLineClick` 起播三处、且必须在第一个 `await` 之前；
+  影子侧在 `pauseMainAudio()` 之后、且必须在同-key-停止与取源失败两处 `return` 之后）。新增任何发声能力前先接上这条。
+- **游标是"请求即落点"**（ADR-0026）：`playResult` 在第一个 `await` 之前写 `currentPlayingHit` 与队列游标，失败回滚；
+  整曲播放（`time = 0`）不是队列项 → 不动游标，落点由调用方 `queue.alignCursorToSongStart` 在**播放之前**给。
 
 ## Domain Terms (Playback)
 

@@ -17,6 +17,12 @@ interface UseShadowReadingOptions {
   resolveAudioUrl: (songId: string) => string;
   volume: Ref<number>;
   pauseMainAudio: () => void;
+  /**
+   * 让**另一个**影子播放实例静默。本模块被实例化两次（搜索/歌词面板的单句播放、五十音单句），
+   * 两者是各自独立的 `<audio>`，互不知道对方存在 —— 没有这个回调时"先点五十音单句、再点搜索里的
+   * 单句播放"会两路同时响。可选：单实例场景不需要传。
+   */
+  stopOtherPlayback?: () => void;
 }
 
 /**
@@ -218,6 +224,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
 
     // Pause the main audio — not resumed after shadow reading ends (per requirements)
     options.pauseMainAudio();
+    // 并让另一个影子实例静默：同一时刻只允许一个音频在响。
+    // ⚠️ 必须放在上面两处 return（同 key 停止、取源失败）之后 —— 那些分支不该影响别的播放器。
+    options.stopOtherPlayback?.();
 
     if (cleanupTimeUpdate) {
       cleanupTimeUpdate();

@@ -316,6 +316,13 @@ const audio = useAudioPlayer({
   onBeforeSwitchSong: () => {
     lyrics.lyricClickOffset.value = 0;
   },
+  // 全局播放器的"开始播放"一律先打断影子播放的两个实例（搜索/面板单句播放、五十音单句），
+  // 保证同一时刻只有一个音频在响。回调在用户交互时才执行 —— shadow / gojuuonLine 在本模块之后创建，
+  // 与 `queue.playEntry: (hit) => playResult(hit)` 同一个模式，无定义顺序问题。
+  stopOtherPlayback: () => {
+    shadow.stopShadowReading();
+    gojuuonLine.stopGojuuonLine();
+  },
   setError: (message) => {
     error.value = message;
   },
@@ -374,15 +381,18 @@ const pauseMainAudio = () => {
   }
 };
 
+// 两个影子实例互斥：启动任一边都让另一边静默（回调在交互时才执行，gojuuonLine 在下一行才创建）。
 const shadow = useShadowReading({
   resolveAudioUrl: getSongAudioUrl,
   volume: audio.volume,
-  pauseMainAudio
+  pauseMainAudio,
+  stopOtherPlayback: () => gojuuonLine.stopGojuuonLine()
 });
 
 const gojuuonLine = useGojuuonLinePlayback({
   volume: audio.volume,
-  pauseMainAudio
+  pauseMainAudio,
+  stopOtherPlayback: () => shadow.stopShadowReading()
 });
 
 const tokenizationSync = useTokenizationSync({
@@ -501,17 +511,19 @@ const playSongFromList = async (song: { songId: string }) => {
 // 「整曲播放没有命中句身份」这件事由 `queue.alignCursorToSongStart` 兜住（否则游标会被写成 -1，
 // 高亮消失、底部条上一条/下一条双双变灰）。
 
-/** 搜索结果卡片上的 ▶：装载该次搜索的播放队列 → 从 0 秒播放 → 游标回落到该歌首条命中。 */
+/** 搜索结果卡片上的 ▶：装载该次搜索的播放队列 → 游标落到该歌首条命中 → 从 0 秒播放整曲。 */
 const playSongFromSearchResults = async (songId: string) => {
-  await playSongById(songId);
   queue.replaceFromResults(search.results.value);
+  // ⚠️ 游标要在播放之前落：整曲播放（time = 0）不是队列项，`playResult` 的乐观写入会因
+  // `findQueueIndex` 失配而跳过，落点只能由这里给。
   queue.alignCursorToSongStart(songId);
+  await playSongById(songId);
 };
 
-/** 播放队列卡片上的 ▶：队列已在位，从 0 秒播放 → 游标回落到该歌首条命中。 */
+/** 播放队列卡片上的 ▶：队列已在位，游标落到该歌首条命中 → 从 0 秒播放整曲。 */
 const playQueueSong = async (songId: string) => {
-  await playSongById(songId);
   queue.alignCursorToSongStart(songId);
+  await playSongById(songId);
 };
 
 // ── 搜索上下文 ↔ 播放上下文：只有两条受控交叉边（ADR-0023）─────────────────────

@@ -54,7 +54,9 @@ async function bootstrapBackend(): Promise<void> {
   await searchRuntime.initializeServices();
   const initialPaths = await workspaceConfig.getWorkspacePaths();
   try {
-    await libraryIndexer.startLibraryWatchers(initialPaths.audioDirs, initialPaths.lyricsDirs);
+    // videoDirs 一并交给监听器：不传时它自己会回落到 settings.json（同源取数），
+    // 显式透传是为了让「启动即监听用户配好的视频目录」这件事在读代码时就成立。
+    await libraryIndexer.startLibraryWatchers(initialPaths.audioDirs, initialPaths.lyricsDirs, initialPaths.videoDirs);
   } catch (error) {
     const watcherError = `初始化目录监听失败：${error instanceof Error ? error.message : '未知错误'}`;
     libraryIndexer.setWatcherError(watcherError);

@@ -1,0 +1,497 @@
+import { computed, nextTick, ref, shallowRef, type Ref } from 'vue';
+
+import { getSongVideoUrl } from '../utils/mediaUrl.js';
+
+/**
+ * 与音频侧 `currentPlayingHit` 同形的**最小命中身份**（ADR-0023/0026）：
+ * 队列游标与底栏的「当前播放的命中」只需要 `songId + time`，
+ * 上层（C3）用一个 computed 把音频与视频两份身份合并成同一套概念，不必区分媒体类型。
+ */
+export interface VideoHitIdentity {
+  songId: string;
+  time: number;
+}
+
+interface UseVideoPlayerOptions {
+  /**
+   * 让**另外三路**静默（主 `<audio>`、影子一、影子二）。
+   *
+   * 与 `useAudioPlayer.stopOtherPlayback` 同一契约：播放器只管"我要开始播了"，
+   * 谁需要被静默由组合根（App.vue）接线（ADR-0026 扩为四路）。
+   */
+  stopOtherPlayback: () => void;
+  /** 按 songId 拼视频源（唯一拼接点是 `utils/mediaUrl.ts`）。 */
+  resolveVideoUrl: (songId: string) => string;
+}
+
+/** `useVideoPlayer` 的对外契约（C3 消费；形状冻结，见本任务 design §4）。 */
+export interface UseVideoPlayer {
+  // 状态（只读）
+  currentVideoHit: Readonly<Ref<VideoHitIdentity | null>>;
+  currentVideoSongId: Readonly<Ref<string | null>>;
+  isVideoPlaying: Ref<boolean>;
+  videoCurrentTime: Ref<number>;
+  videoDuration: Ref<number>;
+  videoError: Ref<string | null>;
+  videoDecodeFailed: Ref<boolean>;
+
+  // 宿主生命周期
+  attachVideoElement: (el: HTMLVideoElement | null) => void;
+  detachVideoElement: (el: HTMLVideoElement | null) => void;
+
+  // 动作
+  playVideoLine: (songId: string, time: number) => Promise<void>;
+  toggleVideo: () => void;
+  seekVideo: (time: number) => void;
+  pauseVideo: () => void;
+  stopVideo: () => void;
+
+  // 组合根注入（与 useAudioPlayer / useShadowReading 同形）
+  options: UseVideoPlayerOptions;
+}
+
+/**
+ * 内置视频播放器（**模块级单例**，ADR-0022「状态下沉为 composable、不引入 Pinia」）。
+ *
+ * 为什么状态在模块级而元素归宿主：画面必须长在面板里，但播放状态要跨宿主存活
+ * （搜索页右栏 → 全屏面板）。把 `<video>` 放在 App.vue 当隐藏元素后用 Teleport 搬运
+ * 会打断播放；把状态放进组件里则两个宿主各持一份、底栏读不到统一真相。
+ * 于是取中间方案：**状态单例 + 元素 owner 注册**（同一时刻只有一个宿主在播）。
+ *
+ * 纪律与 `useAudioPlayer.playResult` **逐条对齐**（本任务 design §2.5）：
+ * 互斥在第一个 `await` 之前、乐观落点、世代号、`nextTick`、AbortError 静默、
+ * `loadedmetadata` 回写时长；`videoDecodeFailed` 只认真实 `error` 事件，
+ * **不用** `canPlayType`（ADR-0028 第 1 条）。
+ */
+
+// ── 模块级状态 ────────────────────────────────────────────────────────────────
+// 用 shallowRef 存 DOM 元素：Vue 的深度代理包装 DOM 对象是有害的（属性访问、事件、
+// 身份比较都会被劫持）；`useShadowReading` 里的 `new Audio()` 不在 ref 里所以没这问题。
+const ownerElement = shallowRef<HTMLVideoElement | null>(null);
+const currentVideoHit = shallowRef<VideoHitIdentity | null>(null);
+const currentVideoSongId = computed(() => currentVideoHit.value?.songId ?? null);
+const isVideoPlaying = ref(false);
+const videoCurrentTime = ref(0);
+const videoDuration = ref(0);
+const videoError = ref<string | null>(null);
+const videoDecodeFailed = ref(false);
+
+/**
+ * 播放请求世代号（不必是 ref：不被模板消费）。
+ *
+ * 与 `useAudioPlayer.playGeneration` 同形：`playVideoLine` 有两个挂起点（等元数据就绪、
+ * 等 `play()` 起播），期间用户完全可能又点另一条命中。没有世代号会把旧位置写回、
+ * 并把新请求造成的 `AbortError` 当失败弹给用户（ADR-0026 记录的两种失效形态）。
+ */
+let videoPlayGeneration = 0;
+/** 宿主未挂载时登记的播放意图，由 `attachVideoElement` 消费（design §2.4 第 4 步）。 */
+let pendingTarget: VideoHitIdentity | null = null;
+/**
+ * 当前赋给元素的源。**不能**用 `el.src` 比对：读回的是浏览器归一化后的绝对地址，
+ * 与 `encodeURIComponent` 过的 URL 可能不等（与 `useAudioPlayer.activeAudioUrl` 同理由）。
+ */
+let activeVideoUrl = '';
+
+/** 组合根注入（唯一装配点，ADR-0022）。未被装配时的兜底：不自造互斥、URL 走唯一拼接点。 */
+const defaultOptions: UseVideoPlayerOptions = {
+  stopOtherPlayback: () => {},
+  resolveVideoUrl: getSongVideoUrl
+};
+let playbackOptions: UseVideoPlayerOptions | null = null;
+
+const MEDIA_ERROR_ABORTED = 1;
+
+const MEDIA_ERROR_LABELS: Record<number, string> = {
+  1: '加载被中止',
+  2: '网络错误',
+  3: '解码失败',
+  4: '格式不支持'
+};
+
+const isAbortError = (error: unknown): boolean =>
+  (error as { name?: string } | null | undefined)?.name === 'AbortError';
+
+const describeMediaError = (mediaError: MediaError | null): string => {
+  const label = mediaError ? (MEDIA_ERROR_LABELS[mediaError.code] ?? '未知错误') : '未知错误';
+  const code = mediaError ? String(mediaError.code) : '?';
+  const detail = mediaError?.message ? `：${mediaError.message}` : '';
+  return `该视频无法播放（MediaError ${code} · ${label}${detail}）`;
+};
+
+/**
+ * 时长回写（ADR-004 的既有约定，与 `useAudioPlayer.handleLoadedMetadata` 同形）：
+ * 让底栏进度条与列表排序不必再解一遍媒体文件。视频与音频共用同一端点。
+ */
+const writeDurationBack = (): void => {
+  const songId = currentVideoHit.value?.songId;
+  const durationSec = videoDuration.value;
+  if (!songId || !(durationSec > 0)) {
+    return;
+  }
+
+  fetch('http://localhost:3001/api/song-duration', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ songId, durationSec })
+  }).catch(() => {
+    // Fire-and-forget — best-effort cache write.
+  });
+};
+
+const handleElementTimeUpdate = (event: Event): void => {
+  videoCurrentTime.value = (event.currentTarget as HTMLVideoElement).currentTime;
+};
+
+const handleElementPlay = (): void => {
+  isVideoPlaying.value = true;
+};
+
+const handleElementPause = (): void => {
+  isVideoPlaying.value = false;
+};
+
+const handleElementLoadedMetadata = (event: Event): void => {
+  const element = event.currentTarget as HTMLVideoElement;
+  videoDuration.value = Number.isFinite(element.duration) ? element.duration : 0;
+  writeDurationBack();
+};
+
+/**
+ * 降级判据**只能**是真实 `error` 事件（R3.6）：`canPlayType('video/x-matroska')` 返
+ * `"maybe"`、`codecs="hvc1"` 返空串，而实测两者都能播（ADR-0028）。
+ */
+const handleElementError = (event: Event): void => {
+  const element = event.currentTarget as HTMLVideoElement;
+  // 我们自己清源时（stopVideo / detach 先 removeAttribute('src')）也可能收到 error：
+  // 没有 src 就不是"这份媒体解不了"，忽略。
+  if (!element.getAttribute('src')) {
+    return;
+  }
+  // 换源会中断上一次加载：那是我们造成的，不是用户该看到的失败。
+  if (element.error?.code === MEDIA_ERROR_ABORTED) {
+    return;
+  }
+
+  videoDecodeFailed.value = true;
+  videoError.value = describeMediaError(element.error);
+};
+
+const addElementListeners = (element: HTMLVideoElement): void => {
+  element.addEventListener('timeupdate', handleElementTimeUpdate);
+  element.addEventListener('play', handleElementPlay);
+  element.addEventListener('pause', handleElementPause);
+  element.addEventListener('loadedmetadata', handleElementLoadedMetadata);
+  element.addEventListener('error', handleElementError);
+};
+
+const removeElementListeners = (element: HTMLVideoElement): void => {
+  element.removeEventListener('timeupdate', handleElementTimeUpdate);
+  element.removeEventListener('play', handleElementPlay);
+  element.removeEventListener('pause', handleElementPause);
+  element.removeEventListener('loadedmetadata', handleElementLoadedMetadata);
+  element.removeEventListener('error', handleElementError);
+};
+
+/** 清源：`removeAttribute('src')` 后再 `load()`，避免"半个请求挂住"（design §2.3 规则 2）。 */
+const clearElementSource = (element: HTMLVideoElement): void => {
+  element.removeAttribute('src');
+  element.load();
+  activeVideoUrl = '';
+};
+
+/**
+ * 元素是否停在"没有可用资源"的终态。
+ *
+ * 为什么必须单独判它：`src` 是同一个值时（用户重试同一行）我们不会重设属性，而**加载失败是终态**
+ * —— `NETWORK_NO_SOURCE` 与 `error !== null` 之后不会再有 `loadedmetadata`/`error` 事件，
+ * 等待元数据的 Promise 会永远挂住（实测：源曾 404 一次后再点同一行，表现为"一直转圈"）。
+ * 此时必须显式重跑一次加载算法。
+ */
+const needsSourceReload = (element: HTMLVideoElement): boolean =>
+  element.error !== null || element.networkState === HTMLMediaElement.NETWORK_NO_SOURCE;
+
+type MediaReadyStatus = 'loaded' | 'error' | 'stale';
+
+/**
+ * 等元数据就绪；已就绪立即返回。内部也判世代号（design §2.4 第 9 步）：
+ * 等待期间被新请求取代时返回 `'stale'`，调用方不得再写任何播放状态。
+ */
+const waitForMetadata = (element: HTMLVideoElement, generation: number): Promise<MediaReadyStatus> =>
+  new Promise<MediaReadyStatus>((resolve) => {
+    if (element.readyState >= 1) {
+      resolve(generation === videoPlayGeneration ? 'loaded' : 'stale');
+      return;
+    }
+
+    const cleanup = (): void => {
+      element.removeEventListener('loadedmetadata', onLoadedMetadata);
+      element.removeEventListener('error', onError);
+    };
+    const onLoadedMetadata = (): void => {
+      cleanup();
+      resolve(generation === videoPlayGeneration ? 'loaded' : 'stale');
+    };
+    const onError = (): void => {
+      cleanup();
+      resolve(generation === videoPlayGeneration ? 'error' : 'stale');
+    };
+
+    element.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
+    element.addEventListener('error', onError, { once: true });
+  });
+
+/**
+ * 播放一条视频命中（视频模式的全局播放动作）。
+ *
+ * ⚠️ 与音频侧的**刻意差异**（父设计 §2.8）：视频是线性媒体，命中行只是"从这里开始"，
+ * 不设句尾停止点、不参与影子播放。这不是遗漏，别去「统一」掉。
+ */
+const playVideoLine = async (songId: string, time: number): Promise<void> => {
+  const generation = (videoPlayGeneration += 1);
+  const options = playbackOptions ?? defaultOptions;
+
+  // ⚠️ 互斥必须在**第一个 await 之前**（R4.4）：否则"点视频 → 紧接着点单句试听/全局播放"
+  // 会出现两路同时出声（ADR-0026 的教训）。
+  options.stopOtherPlayback();
+
+  const previousHit = currentVideoHit.value;
+  const previousTime = videoCurrentTime.value;
+  const targetTime = Number.isFinite(time) && time > 0 ? time : 0;
+
+  // ── 乐观落点 ─────────────────────────────────────────────────────────────
+  // 身份随**请求**立即前进，不等媒体就绪：底栏标题、队列游标与高亮本来就该反映
+  // "我要去的地方"（同 useAudioPlayer.playResult 的理由）。
+  currentVideoHit.value = { songId, time: targetTime };
+  videoCurrentTime.value = targetTime;
+  videoDecodeFailed.value = false;
+  videoError.value = null;
+
+  const element = ownerElement.value;
+  if (!element) {
+    // 宿主还没挂载（切换右侧组件有一帧的延迟，而 play() 不能等）：登记待办，
+    // 由 `attachVideoElement` 消费。这条分支是必须的（design §2.4 第 4 步）。
+    pendingTarget = { songId, time: targetTime };
+    return;
+  }
+  pendingTarget = null;
+
+  const resolvedUrl = options.resolveVideoUrl(songId);
+  const shouldResetSource = activeVideoUrl !== resolvedUrl;
+  const shouldReloadSameSource = !shouldResetSource && needsSourceReload(element);
+  if (shouldResetSource) {
+    // 直接给元素赋 src（元素归宿主所有，宿主不持有 URL 状态）。赋值本身就会触发
+    // 资源加载算法，因此这里不需要再调 `load()`。
+    activeVideoUrl = resolvedUrl;
+    element.src = resolvedUrl;
+  } else if (shouldReloadSameSource) {
+    // 同一份源、但元素停在上一次的失败终态：显式重跑加载算法（否则等待永远不返回）。
+    element.load();
+  }
+  if (shouldResetSource || shouldReloadSameSource) {
+    // 中止/重跑加载会把元素置回 paused，但**不保证**发 pause 事件（实测：换到解不了的源后
+    // 元素 paused=true 而 isVideoPlaying 仍停在 true）→ 这里显式收口一次，随后由 play 事件重新点亮。
+    isVideoPlaying.value = false;
+  }
+
+  // 等 Vue 把宿主的绑定刷完（与 useAudioPlayer 的教训同源：在刷新前动播放状态会
+  // 作用在旧源上），且必须在这一拍之后才判世代号。
+  await nextTick();
+  if (generation !== videoPlayGeneration) {
+    return;
+  }
+
+  const ready = await waitForMetadata(element, generation);
+  if (ready === 'stale') {
+    return;
+  }
+  if (ready === 'error') {
+    // `error` 事件已经写过 videoError / videoDecodeFailed，这里只兜住"事件丢失"的情形。
+    if (!videoError.value) {
+      videoError.value = describeMediaError(element.error);
+    }
+    videoDecodeFailed.value = true;
+    currentVideoHit.value = previousHit;
+    videoCurrentTime.value = previousTime;
+    return;
+  }
+
+  if (generation !== videoPlayGeneration) {
+    return;
+  }
+  element.currentTime = targetTime;
+  videoCurrentTime.value = targetTime;
+
+  try {
+    await element.play();
+    // 起播成功后不再写身份：落点已在上面乐观写过。
+  } catch (playError) {
+    // 被新请求取代时静默退出：那次 AbortError 是我们自己造成的。
+    if (generation !== videoPlayGeneration || isAbortError(playError)) {
+      return;
+    }
+    if ((playError as { name?: string }).name === 'NotSupportedError') {
+      // 源真的放不了：与 error 事件同一处置（给降级提示，而不是空白画面）。
+      videoDecodeFailed.value = true;
+    }
+    videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
+    currentVideoHit.value = previousHit;
+    videoCurrentTime.value = previousTime;
+  }
+};
+
+/** 宿主注册：新 owner 接棒时必须让旧 owner 停住（同一时刻只有一个元素在播，R3.2）。 */
+const attachVideoElement = (element: HTMLVideoElement | null): void => {
+  if (!element || ownerElement.value === element) {
+    return;
+  }
+
+  const previousOwner = ownerElement.value;
+  if (previousOwner) {
+    pauseVideo();
+    // 显式收口：`pause()` 的 pause 事件是异步排队的，而我们在同一拍里就摘掉了旧 owner 的
+    // 监听 —— 那一下事件不会再被收到，不写就会停在"正在播"的假状态（实测）。
+    isVideoPlaying.value = false;
+    removeElementListeners(previousOwner);
+  }
+  ownerElement.value = element;
+  addElementListeners(element);
+
+  // 待办目标优先：宿主未挂载时登记的播放意图在这里消费。
+  if (pendingTarget) {
+    const target = pendingTarget;
+    pendingTarget = null;
+    void playVideoLine(target.songId, target.time);
+    return;
+  }
+
+  // 没有新的播放意图：只把"当前媒体"的源与位置铺回元素，**不自动播放**（R3.8）。
+  const songId = currentVideoSongId.value;
+  if (!songId) {
+    return;
+  }
+  const options = playbackOptions ?? defaultOptions;
+  const resolvedUrl = options.resolveVideoUrl(songId);
+  // ⚠️ 必须无条件给**这个元素**赋源：`activeVideoUrl` 记的是"最近赋过的值"，旧 owner 的源
+  // 不能算在新元素头上，否则新宿主的画面是空的（实测：宿主切换后 <video> 无 src）。
+  activeVideoUrl = resolvedUrl;
+  element.src = resolvedUrl;
+
+  const restoreTime = videoCurrentTime.value;
+  if (restoreTime > 0) {
+    // 未就绪时写 currentTime 会被丢弃 → 等元数据。（世代号传当前值：期间若有新的
+    // 播放请求，这次恢复会被判为 stale 而放弃。）
+    void waitForMetadata(element, videoPlayGeneration).then((status) => {
+      if (status === 'loaded' && ownerElement.value === element) {
+        element.currentTime = restoreTime;
+      }
+    });
+  }
+};
+
+/**
+ * 宿主卸载：停流并清 `videoCurrentTime`，但**保留** `currentVideoHit`/`currentVideoSongId`
+ * —— 全局播放器的"当前媒体"仍然是它（底栏继续显示、队列游标仍能对齐，R3.8）。
+ * 也不清 `videoDecodeFailed`（下一个源成功时由 `playVideoLine` 清）。
+ */
+const detachVideoElement = (element: HTMLVideoElement | null): void => {
+  if (!element || ownerElement.value !== element) {
+    return;
+  }
+
+  removeElementListeners(element);
+  element.pause();
+  clearElementSource(element);
+  ownerElement.value = null;
+  isVideoPlaying.value = false;
+  videoCurrentTime.value = 0;
+};
+
+/** 互斥用：只暂停，保留目标与身份（可恢复）。 */
+const pauseVideo = (): void => {
+  const element = ownerElement.value;
+  if (element && !element.paused) {
+    element.pause();
+  }
+};
+
+/** 清源与状态（切走时用）。owner 卸载不走这里 —— 那条路径要求保留 `currentVideoHit`。 */
+const stopVideo = (): void => {
+  // 让在途的"等元数据 → seek → play"续段作废。
+  videoPlayGeneration += 1;
+  pendingTarget = null;
+
+  const element = ownerElement.value;
+  if (element) {
+    element.pause();
+    clearElementSource(element);
+  } else {
+    activeVideoUrl = '';
+  }
+
+  isVideoPlaying.value = false;
+  videoCurrentTime.value = 0;
+  videoDuration.value = 0;
+  videoError.value = null;
+  videoDecodeFailed.value = false;
+  currentVideoHit.value = null;
+};
+
+const toggleVideo = (): void => {
+  const element = ownerElement.value;
+  if (!element || !element.getAttribute('src')) {
+    return;
+  }
+
+  if (element.paused) {
+    // 恢复播放同样要先打断另外三路（同一时刻只允许一路在响）。
+    (playbackOptions ?? defaultOptions).stopOtherPlayback();
+    void element.play().catch((playError: unknown) => {
+      if (isAbortError(playError)) {
+        return;
+      }
+      videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
+    });
+    return;
+  }
+
+  element.pause();
+};
+
+/** 定位（字幕行点击 / 进度条拖动）。**不**改 `currentVideoHit`：与音频侧一致，命中身份是"播放目标"而非实时位置。 */
+const seekVideo = (time: number): void => {
+  const target = Number.isFinite(time) && time > 0 ? time : 0;
+  const element = ownerElement.value;
+  if (element) {
+    element.currentTime = target;
+  }
+  videoCurrentTime.value = target;
+};
+
+function buildApi(): UseVideoPlayer {
+  return {
+    currentVideoHit,
+    currentVideoSongId,
+    isVideoPlaying,
+    videoCurrentTime,
+    videoDuration,
+    videoError,
+    videoDecodeFailed,
+    attachVideoElement,
+    detachVideoElement,
+    playVideoLine,
+    toggleVideo,
+    seekVideo,
+    pauseVideo,
+    stopVideo,
+    // 由组合根一次性给出（ADR-0022）。重复装配不覆盖：视频状态是单例，
+    // 面板/组件可以用同一个 composable 只读地取状态，不会把组合根的接线冲掉。
+    options: playbackOptions ?? defaultOptions
+  };
+}
+
+export function useVideoPlayer(options?: UseVideoPlayerOptions): UseVideoPlayer {
+  if (options && playbackOptions === null) {
+    playbackOptions = options;
+  }
+  return buildApi();
+}

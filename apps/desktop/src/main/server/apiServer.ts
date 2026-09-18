@@ -28,7 +28,9 @@ import {
   handleLineTokensRequest,
   handleSongsRequest,
   handleSongMetadataRequest,
-  handleSongStatsRequest
+  handleSongStatsRequest,
+  handleVideoFileRequest,
+  handleVideoPathRequest
 } from '../handlers/mediaHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import {
@@ -37,6 +39,12 @@ import {
   handleTokenizerDictionarySelectRequest
 } from '../handlers/tokenizerDictionaryHandlers.js';
 import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
+import {
+  closeVideoReadOnlyDbs,
+  clearVideoPathCaches,
+  getVideoMimeType,
+  resolveVideoPath
+} from '../services/videoResolver.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
 import * as dictionaryAssets from '../services/dictionaryAssets.js';
 import * as dictionaryService from '../services/dictionaryService.js';
@@ -49,6 +57,14 @@ import * as songLibraryService from '../services/songLibraryService.js';
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
 export async function startInProcessApiServer(): Promise<void> {
+  // 视频路径缓存必须与「曲库变更」同寿：`libraryIndexer` 在索引完成点只清它自己那份
+  // 音频/歌词路径缓存（`fileResolver.clearPathCaches`），本模块的缓存是新文件、它不认识。
+  // 不作废的话，新入库的视频条目在本进程内会一直命中缓存的 `null` → 端点 404
+  // （旧库首次重建前 `media_kind` 列还不存在，这个时序是真实存在的）。
+  libraryEvents.onLibraryUpdated(() => {
+    clearVideoPathCaches();
+  });
+
   const server = createServer(async (req, res) => {
     const requestOrigin = req.headers.origin;
     if (requestOrigin && ALLOWED_ORIGINS.has(requestOrigin)) {
@@ -131,9 +147,12 @@ export async function startInProcessApiServer(): Promise<void> {
 
     const settingsGetCtx: SettingsGetContext = {
       getWorkspacePaths: () =>
-        workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs }) => ({
+        workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs, videoDirs }) => ({
           audioDirs,
-          lyricsDirs
+          lyricsDirs,
+          // 必须透传：不透传时 GET /api/settings 永远回 `videoDirs: []`，
+          // 界面里用户配好的视频目录会在刷新后消失。
+          videoDirs
         })),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
@@ -157,9 +176,11 @@ export async function startInProcessApiServer(): Promise<void> {
       rebuildProgress: libraryIndexer.getRebuildStatusSnapshot().rebuildProgress,
       setRebuildInProgress: libraryIndexer.setRebuildInProgress,
       setRuntimePaths: workspaceConfig.setRuntimeLibraryPaths,
-      saveSettingsJson: async (audioDirs, lyricsDirs) => {
+      saveSettingsJson: async (audioDirs, lyricsDirs, videoDirs) => {
         const root = await workspaceConfig.findWorkspaceRoot(process.cwd());
-        await workspaceConfig.saveSettingsJson(root, audioDirs, lyricsDirs);
+        // 第三个参数必须透传：不透传时 `saveSettingsJson` 按 patch 语义把 videoDirs
+        // 当成"未提供"，用户配好的视频目录不会落到 settings.json（重启即丢）。
+        await workspaceConfig.saveSettingsJson(root, audioDirs, lyricsDirs, videoDirs);
       },
       stopLibraryWatchers: libraryIndexer.stopLibraryWatchers,
       launchLibraryRebuildTask: libraryIndexer.launchLibraryRebuildTask,
@@ -175,6 +196,18 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleAudioFileRequest(req, res, searchRuntime.handleResolveAudioPath, getAudioMimeType)) {
+      return;
+    }
+
+    // 视频端点与音频端点同形状、同库同源（DB 路径取当前查询库，与音频一致）。
+    // `resolveVideoPath` 带 `media_kind = 'video'` 条件 → 音频 songId 在这里拿不到路径（404）。
+    const handleResolveVideoPath = (songId: string) => resolveVideoPath(searchRuntime.getCurrentDbPath(), songId);
+
+    if (await handleVideoPathRequest(req, res, handleResolveVideoPath)) {
+      return;
+    }
+
+    if (await handleVideoFileRequest(req, res, handleResolveVideoPath, getVideoMimeType)) {
       return;
     }
 
@@ -276,6 +309,7 @@ export async function startInProcessApiServer(): Promise<void> {
     server.close();
     void searchRuntime.getAnalyzer()?.terminate();
     closeReadOnlyDbs();
+    closeVideoReadOnlyDbs();
     closeDictionaryService();
   };
 

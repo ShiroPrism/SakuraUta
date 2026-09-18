@@ -92,6 +92,104 @@ export async function handleAudioFileRequest(
   return true;
 }
 
+/**
+ * 视频路径查询（调试用）：与 `handleAudioPathRequest` 同形。
+ */
+export async function handleVideoPathRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  resolveVideoPath: (songId: string) => Promise<string | null>
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/video-path')) {
+    return false;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+
+  try {
+    const videoPath = await resolveVideoPath(songId);
+    res.writeHead(200);
+    res.end(JSON.stringify({ videoPath }));
+  } catch (error) {
+    console.error('Resolve video path error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Resolve video path failed' }));
+  }
+
+  return true;
+}
+
+/**
+ * 视频流端点：与 `handleAudioFileRequest` **同形状**（Range / 206 / Content-Range /
+ * Accept-Ranges / createReadStream）。Range 解析是那段简化正则的原样复制 ——
+ * 实测 Chromium 只发 `bytes=0-`、`bytes=<近尾>-`、`bytes=<偏移>-` 三种，都在覆盖范围内；
+ * 抽公共函数会让已验收的 `<audio>` 链路一并进入回归面（父设计 §2.6）。
+ */
+export async function handleVideoFileRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  resolveVideoPath: (songId: string) => Promise<string | null>,
+  getVideoMimeType: (filePath: string) => string
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/video-file')) {
+    return false;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+
+  try {
+    const videoPath = await resolveVideoPath(songId);
+    if (!videoPath) {
+      res.writeHead(404);
+      res.end(JSON.stringify({ error: 'Video file not found' }));
+      return true;
+    }
+
+    const fileStat = await stat(videoPath);
+    const totalSize = fileStat.size;
+    const mimeType = getVideoMimeType(videoPath);
+    const rangeHeader = req.headers.range;
+
+    if (rangeHeader) {
+      const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+      if (!match) {
+        res.writeHead(416);
+        res.end();
+        return true;
+      }
+
+      const start = match[1] ? Number(match[1]) : 0;
+      const end = match[2] ? Number(match[2]) : totalSize - 1;
+      const chunkSize = end - start + 1;
+
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': String(chunkSize),
+        'Content-Type': mimeType
+      });
+
+      createReadStream(videoPath, { start, end }).pipe(res);
+      return true;
+    }
+
+    res.writeHead(200, {
+      'Content-Length': String(totalSize),
+      'Content-Type': mimeType,
+      'Accept-Ranges': 'bytes'
+    });
+    createReadStream(videoPath).pipe(res);
+  } catch (error) {
+    console.error('Video stream error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Video stream failed' }));
+  }
+
+  return true;
+}
+
 export async function handleCoverFileRequest(
   req: IncomingMessage,
   res: ServerResponse,

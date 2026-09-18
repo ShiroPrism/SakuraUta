@@ -1,5 +1,5 @@
 import type { InjectionKey, Ref } from 'vue';
-import type { LucideIcon } from 'lucide-vue-next';
+import type { LucideIcon } from '@lucide/vue';
 import type { SearchHitItem } from '@shared/types/search.js';
 
 /** 顶层路由 name（router.ts 的路由表按此命名），sidebar 之外的 'playlist-detail' 是唯一子视图 */

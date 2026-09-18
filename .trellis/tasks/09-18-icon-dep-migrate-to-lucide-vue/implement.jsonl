@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/09-18-icon-dep-migrate-to-lucide-vue/research/lucide-package-audit.md", "reason": "换包可行性实测证据：57 个图标名兼容性、4 个 canonical 改名映射、LucideIcon 未导出缺口、55/57 图形一致而 BookOpen/CalendarDays 有变、1.32.0→1.47.0 漂移代价"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "types/ui.ts 的 LucideIcon 类型契约替代方案（typeof 派生）须符合仓库类型安全约定"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "SFC 模板标签名与 setup import 具名同步的写法约定，涉及 4 个图标改名点"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "第 59 行图标 import 示例需同步改为 @lucide/vue，实现与规范不得长期矛盾"}

@@ -71,7 +71,7 @@
 </template>
 
 <script setup lang="ts">
-import { Maximize, Minimize, Minus, Square, Copy, X, PanelLeftOpen, PanelLeftClose } from 'lucide-vue-next';
+import { Maximize, Minimize, Minus, Square, Copy, X, PanelLeftOpen, PanelLeftClose } from '@lucide/vue';
 import { useWindowControls } from '../../composables/useWindowControls.js';
 
 interface Props {

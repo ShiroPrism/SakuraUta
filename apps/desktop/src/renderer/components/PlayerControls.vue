@@ -124,7 +124,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from 'lucide-vue-next';
+import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from '@lucide/vue';
 
 interface Props {
   currentPlayTimeLabel: string;

@@ -53,7 +53,7 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue';
-import { BookOpen, Plus } from 'lucide-vue-next';
+import { BookOpen, Plus } from '@lucide/vue';
 import { useDictionaries } from '../composables/useDictionaries.js';
 
 const { dictionaries, isLoading, isImporting, error, load, pickAndImport, setEnabled, remove } = useDictionaries();

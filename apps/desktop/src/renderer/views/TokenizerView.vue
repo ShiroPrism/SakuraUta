@@ -55,7 +55,7 @@
             </Button>
             <!-- 本视图唯一品牌 CTA -->
             <Button :disabled="!canSubmit" @click="emit('submit')">
-              <Loader2 v-if="isAnalyzing" class="animate-spin" />
+              <LoaderCircle v-if="isAnalyzing" class="animate-spin" />
               <ScanText v-else />
               {{ isAnalyzing ? '分析中…' : '分析' }}
             </Button>
@@ -189,7 +189,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Copy, Check, Eraser, Eye, EyeOff, Lightbulb, ListTree, Loader2, ScanText, Table2, TriangleAlert } from 'lucide-vue-next';
+import { Copy, Check, Eraser, Eye, EyeOff, Lightbulb, ListTree, LoaderCircle, ScanText, Table2, TriangleAlert } from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
 import { Button } from '../components/ui/button';

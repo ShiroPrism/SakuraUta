@@ -128,7 +128,7 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { X, BookOpen, Check } from 'lucide-vue-next';
+import { X, BookOpen, Check } from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 
 interface Point {

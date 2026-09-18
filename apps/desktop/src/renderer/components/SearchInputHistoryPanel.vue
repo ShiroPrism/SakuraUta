@@ -102,7 +102,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ChevronDown, ChevronUp, X } from 'lucide-vue-next';
+import { ChevronDown, ChevronUp, X } from '@lucide/vue';
 
 interface Props {
   searchQuery: string;

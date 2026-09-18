@@ -262,7 +262,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue';
-import { Copy, Play, Repeat2, Square } from 'lucide-vue-next';
+import { Copy, Play, Repeat2, Square } from '@lucide/vue';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 

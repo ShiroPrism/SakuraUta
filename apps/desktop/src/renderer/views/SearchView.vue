@@ -72,7 +72,7 @@
 </template>
 
 <script setup lang="ts">
-import { MousePointerClick } from 'lucide-vue-next';
+import { MousePointerClick } from '@lucide/vue';
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';

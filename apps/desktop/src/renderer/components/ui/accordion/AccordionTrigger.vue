@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { AccordionTriggerProps } from 'reka-ui';
 import type { HTMLAttributes } from 'vue';
-import { ChevronDown } from 'lucide-vue-next';
+import { ChevronDown } from '@lucide/vue';
 import { reactiveOmit } from '@vueuse/core';
 import { AccordionHeader, AccordionTrigger } from 'reka-ui';
 import { cn } from '@/renderer/lib/utils';

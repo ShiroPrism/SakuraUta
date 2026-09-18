@@ -21,7 +21,7 @@
 
           <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
             <SelectTrigger aria-label="词性筛选">
-              <Filter class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <Funnel class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -50,7 +50,7 @@
           v-if="isRebuilding"
           class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-sm text-[var(--ok-text-secondary)]"
         >
-          <Loader2 class="size-4 animate-spin text-[var(--ok-text-muted)]" aria-hidden="true" />
+          <LoaderCircle class="size-4 animate-spin text-[var(--ok-text-muted)]" aria-hidden="true" />
           <p>曲库正在重建索引，词频统计将在完成后自动更新</p>
         </div>
 
@@ -101,7 +101,7 @@
             class="flex items-center justify-center px-4 pt-3 pb-4 text-xs text-[var(--ok-text-muted)]"
           >
             <span v-if="isLoadingMore" class="inline-flex items-center gap-2 tabular-nums">
-              <Loader2 class="size-3.5 animate-spin" aria-hidden="true" />
+              <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
               正在加载更多单词…
             </span>
             <span v-else-if="remainingCount === 0" class="tabular-nums">已显示全部 {{ stats.length }} 个单词</span>
@@ -142,7 +142,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { Filter, Library, ListMusic, Loader2 } from 'lucide-vue-next';
+import { Funnel, Library, ListMusic, LoaderCircle } from '@lucide/vue';
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';

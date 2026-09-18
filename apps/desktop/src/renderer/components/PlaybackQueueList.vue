@@ -29,7 +29,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
-import { ListMusic } from 'lucide-vue-next';
+import { ListMusic } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
 import type { QueueEntry, SearchHitItem } from '@shared/types/search.js';
 

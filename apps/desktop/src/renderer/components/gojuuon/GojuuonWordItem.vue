@@ -62,7 +62,7 @@
 </template>
 
 <script setup lang="ts">
-import { Pause, Play } from 'lucide-vue-next';
+import { Pause, Play } from '@lucide/vue';
 import { AccordionContent, AccordionItem, AccordionTrigger } from '../ui/accordion';
 import type { SearchHitItem } from '../../../types/search.js';
 import type {

@@ -190,7 +190,7 @@ import {
   Timer,
   User,
   Volume2
-} from 'lucide-vue-next';
+} from '@lucide/vue';
 import type { SongMeta } from '../composables/useSongList.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 

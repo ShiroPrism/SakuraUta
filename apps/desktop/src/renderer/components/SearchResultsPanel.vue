@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { ListMusic } from 'lucide-vue-next';
+import { ListMusic } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
 import type { GroupedSearchResult, SearchHitItem as SearchHit } from '@shared/types/search.js';
 

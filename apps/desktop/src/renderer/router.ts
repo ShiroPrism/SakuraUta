@@ -1,6 +1,6 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import { Home, Search, Library, ListMusic, BarChart3, Grid3x3, ScanText, Download, Settings } from 'lucide-vue-next';
+import { House, Search, Library, ListMusic, ChartColumn, Grid3x3, ScanText, Download, Settings } from '@lucide/vue';
 import HomeView from './views/HomeView.vue';
 import SearchView from './views/SearchView.vue';
 import LibraryView from './views/LibraryView.vue';
@@ -22,11 +22,11 @@ import type { SidebarItem } from './types/ui.js';
 const NAVIGATION_STORAGE_KEY = 'okashi:desktop-nav';
 
 export const SIDEBAR_ITEMS: SidebarItem[] = [
-  { id: 'home', label: '首页', icon: Home },
+  { id: 'home', label: '首页', icon: House },
   { id: 'search', label: '搜词', icon: Search },
   { id: 'library', label: '歌曲', icon: Library },
   { id: 'playlists', label: '歌单', icon: ListMusic },
-  { id: 'word-stats', label: '歌词统计', icon: BarChart3 },
+  { id: 'word-stats', label: '歌词统计', icon: ChartColumn },
   { id: 'gojuuon', label: '五十音', icon: Grid3x3 },
   { id: 'tokenize', label: '分词', icon: ScanText },
   { id: 'import', label: '导入', icon: Download },

@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { Maximize, Minimize, Minus, Square, Copy, X } from 'lucide-vue-next';
+import { Maximize, Minimize, Minus, Square, Copy, X } from '@lucide/vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
 
 interface Props {

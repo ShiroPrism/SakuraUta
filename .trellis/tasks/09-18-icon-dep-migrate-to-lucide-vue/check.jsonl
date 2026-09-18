@@ -1,0 +1,4 @@
+{"file": ".trellis/tasks/09-18-icon-dep-migrate-to-lucide-vue/research/lucide-package-audit.md", "reason": "核对验收口径：残留 grep 应为 0、图形差异只允许 BookOpen/CalendarDays 两处、版本仍锁 ^1.32.0"}
+{"file": ".trellis/tasks/09-18-icon-dep-migrate-to-lucide-vue/prd.md", "reason": "R1–R8 与验收清单是本次检查的判定基准"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查规范示例已随依赖一并更新、图标用法未引入新的质量偏差"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "确认改动未越界到 packages/*，桌面壳与核心包边界不变（R8）"}

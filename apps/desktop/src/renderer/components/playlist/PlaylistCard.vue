@@ -20,7 +20,7 @@
 </template>
 
 <script setup lang="ts">
-import { ListMusic } from 'lucide-vue-next';
+import { ListMusic } from '@lucide/vue';
 import type { Playlist } from '../../types/ui.js';
 
 interface Props {

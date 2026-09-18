@@ -56,10 +56,13 @@ document.documentElement.dataset.theme = isLight ? 'light' : 'dark';
 ### Icons: Lucide Only
 
 ```ts
-import { PlayIcon, PauseIcon, SearchIcon } from 'lucide-vue-next';
+// 唯一图标依赖：@lucide/vue（lucide-vue-next 已被官方改名成它并标记 deprecated，不得再引入）
+import { Play, Pause, Search } from '@lucide/vue';
 ```
 
 Never use emoji as UI icons.
+
+导入具名一律用 canonical 名，不用上游 alias（`House` 而非 `Home`、`LoaderCircle` 而非 `Loader2`、`Funnel` 而非 `Filter`、`ChartColumn` 而非 `BarChart3`）：alias 是兼容层，上游可在大版本移除。类型同理走 `import type { LucideIcon } from '@lucide/vue'`。
 
 ### Renderer Environment Limitations (Electron)
 

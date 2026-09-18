@@ -93,7 +93,7 @@
 
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
-import { Layers, Play, Volume2 } from 'lucide-vue-next';
+import { Layers, Play, Volume2 } from '@lucide/vue';
 import type { SearchHitItem } from '@shared/types/search.js';
 
 interface Props {

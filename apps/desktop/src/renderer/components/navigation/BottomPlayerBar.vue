@@ -74,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ListMusic, Music } from 'lucide-vue-next';
+import { ChevronDown, ListMusic, Music } from '@lucide/vue';
 import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
 

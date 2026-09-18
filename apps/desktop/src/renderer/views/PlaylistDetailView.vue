@@ -44,7 +44,7 @@
 </template>
 
 <script setup lang="ts">
-import { ArrowLeft } from 'lucide-vue-next';
+import { ArrowLeft } from '@lucide/vue';
 import MockBadge from '../components/common/MockBadge.vue';
 import type { Playlist } from '../types/ui.js';
 

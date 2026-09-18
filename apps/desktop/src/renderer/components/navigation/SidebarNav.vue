@@ -47,7 +47,7 @@
 </template>
 
 <script setup lang="ts">
-import { Music } from 'lucide-vue-next';
+import { Music } from '@lucide/vue';
 import type { ViewId, SidebarItem } from '../../types/ui.js';
 
 interface Props {

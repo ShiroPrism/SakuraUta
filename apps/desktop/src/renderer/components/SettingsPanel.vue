@@ -378,7 +378,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { FileText, FolderOpen, Plus, X } from 'lucide-vue-next';
+import { FileText, FolderOpen, Plus, X } from '@lucide/vue';
 import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';

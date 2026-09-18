@@ -127,7 +127,7 @@
 
 <script setup lang="ts">
 import { onMounted } from 'vue';
-import { BookMarked, Check, Download, RefreshCw, TriangleAlert } from 'lucide-vue-next';
+import { BookMarked, Check, Download, RefreshCw, TriangleAlert } from '@lucide/vue';
 
 import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';

@@ -145,7 +145,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { Layers, X } from 'lucide-vue-next';
+import { Layers, X } from '@lucide/vue';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
 
 interface Props {

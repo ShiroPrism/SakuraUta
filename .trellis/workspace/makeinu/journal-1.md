@@ -441,3 +441,27 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 14: ASS/SRT 字幕解析与视频播放支持（0.29.0）
+
+**Date**: 2026-09-19
+**Task**: ASS/SRT 字幕解析与视频播放支持（0.29.0）
+**Branch**: `main`
+
+### Summary
+
+新增 ASS/SRT 字幕解析入库与视频播放：媒体模型泛化（media_kind + video: 命名空间）、视频目录扫描与字幕配对、/api/video-file Range 端点与 useVideoPlayer 内置播放器（四路互斥）、VideoPlaybackPanel 上视频下字幕与媒体类型徽标；视频直放不转码（实测 Electron 42 能解 HEVC mkv）。真数据 12 集入库（4361 行、22432 token 全 ja、零丢行），门禁全绿。新增 ADR-0027/0028/0029。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7e9341e` | (see git log) |
+| `5caaffc` | (see git log) |
+| `40699bf` | (see git log) |
+| `efdb98d` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "本任务最容易犯的错是另写一份『同时间戳分组/挑主行/译文配对』或另写一份 LRC 解析；先查再写"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "解析产物要从 packages 一路走到 song_lyrics / lyric_tokens / 搜索 / 元信息端点，需按跨层核对每一段"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "packages/* 必须可在 Node 下独立运行与单测；确认包边界、构建与重建索引的操作纪律"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "SearchHit / SearchHitItem / GroupedSearchResult 三处同名类型必须同步加 mediaKind"}
+{"file": ".trellis/spec/frontend/library-list-contract.md", "reason": "曲库/歌曲列表的数据契约；本任务明确不把视频放进曲库列表，核对这条边界不被顺手破坏"}

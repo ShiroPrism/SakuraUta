@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对是否真的没有第二份『同时间戳分组 / 挑主行 / 译文配对』实现、没有第二份 LRC 解析分支"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 subtitle → timedCandidates → readLyricsMetadataFile.entries → 前端 props 的形状一致性，以及 mediaKind 是否一路传到搜索响应"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对 packages/* 的独立可测性与构建顺序（改导出先 pnpm build），以及重建索引的操作入口"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "核对 SearchHit / SearchHitItem / GroupedSearchResult 三处 mediaKind 一致，且 core 的 MediaKind 是唯一定义源"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁清单：typecheck + desktop build，以及『.vue 改动只能实机验收』的边界"}

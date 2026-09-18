@@ -2,10 +2,20 @@
   <Teleport to="body">
     <div
       v-if="rendered"
+      ref="panelRootRef"
       class="fixed inset-0 z-40 flex flex-col bg-[var(--ok-base)]"
       :class="[leaving ? 'ok-np-leave' : 'ok-np-enter']"
+      :style="{ '--np-enter-ms': cssMs(enterMs), '--np-leave-ms': cssMs(leaveMs) }"
       :data-theme="themeMode"
+      @animationend="onPanelAnimationEnd"
     >
+      <NowPlayingTitleBar
+        :revealed="chromeRevealed"
+        :title="nowPlayingTitle"
+        :artist="nowPlayingArtist"
+        @close="$emit('close')"
+      />
+
       <!-- Main two-column content (bottom padding keeps content clear of the player bar above) -->
       <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-6 pb-[100px]">
         <!-- Left panel -->
@@ -134,8 +144,10 @@
 <script setup lang="ts">
 import { ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
 import AlbumCoverView from './AlbumCoverView.vue';
+import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
+import { useWindowControls } from '../composables/useWindowControls.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
@@ -238,21 +250,96 @@ const rightTab = ref<LyricPanelMode>(props.lyricPanelMode === 'metadata' ? 'meta
 
 // Self-timed slide animation: Vue <Transition> transitionend detection proved unreliable
 // in this shell, so drive enter/leave with CSS keyframes and explicit timers instead.
+//
+// 下面两个常量是面板入场/出场时长的**唯一来源**：既喂给 CSS（`--np-enter-ms` /
+// `--np-leave-ms`），又喂给 JS 计时器。分开写死两处，改一处就会让标题栏的入场闸门
+// 与动画实际结束时刻错位。
+const PANEL_ENTER_MS = 300;
+const PANEL_LEAVE_MS = 220;
+
+/**
+ * 动效降级判据与 `App.vue` 里的 `prefers-reduced-motion` 令牌覆写一致。降级时 JS 计时归零
+ * （标题栏不该为一段不存在的动画干等 300ms），但 CSS 时长保留 0.01ms 而不是写 0 ——
+ * 0 会让 `animation-fill-mode: both` 的终态生效时机依赖浏览器实现细节。
+ */
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const enterMs = reducedMotion ? 0 : PANEL_ENTER_MS;
+const leaveMs = reducedMotion ? 0 : PANEL_LEAVE_MS;
+const cssMs = (ms: number) => `${Math.max(ms, 0.01)}ms`;
+
 const rendered = ref(props.visible);
 const leaving = ref(false);
+const panelRootRef = ref<HTMLElement | null>(null);
+
+/**
+ * 标题栏入场闸门：面板入场动画**真正结束**之后才置 true，标题栏据此把透明度从 0 过渡到 1。
+ * 面板每次打开都会重播入场动画，所以每次都先归零；归零与「面板开始入场」落在同一拍渲染里，
+ * 浏览器不会把它读成一次过渡，因此不会闪一下。
+ */
+const chromeRevealed = ref(false);
 let leaveTimer: number | null = null;
+let revealTimer: number | null = null;
+
+/**
+ * 保险丝时长：窗口不可见或首帧被长任务吃掉时动画可能压根不跑，`animationend` 也就不会来，
+ * 标题栏不能因此永远停在 opacity 0。
+ */
+const REVEAL_FUSE_EXTRA_MS = 400;
+
+const clearLeaveTimer = () => {
+  if (leaveTimer !== null) {
+    window.clearTimeout(leaveTimer);
+    leaveTimer = null;
+  }
+};
+
+const revealChrome = () => {
+  if (revealTimer !== null) {
+    window.clearTimeout(revealTimer);
+    revealTimer = null;
+  }
+  chromeRevealed.value = true;
+};
+
+const scheduleChromeReveal = () => {
+  if (revealTimer !== null) {
+    window.clearTimeout(revealTimer);
+  }
+  chromeRevealed.value = false;
+  revealTimer = window.setTimeout(revealChrome, enterMs + REVEAL_FUSE_EXTRA_MS);
+};
+
+/**
+ * 闸门挂在面板入场动画的 `animationend` 上，而不是「插入 DOM 后等 300ms」的计时器。
+ * 实测（CDP 文档时间轴，同一次打开）：面板动画 startTime=200059、duration=300、终点 200359，
+ * 而插入 DOM 发生在 199892 —— 动画起点被同拍里装载队列/定位/起播的长任务推迟了约 167ms。
+ * 从插入那刻起算的 300ms 计时器会在 200192 翻闸门、200209 就开始淡入，比动画真实终点
+ * **早 150ms**，即面板还在滑入时标题栏已经浮现，不满足「先完整播完入场动画」。
+ * `animationend` 天然对齐动画的真实终点，长短任务都追得上。
+ *
+ * ⚠️ scoped 样式会把关键帧重命名（`ok-np-slide-in` → `ok-np-slide-in-0829f847`），
+ * 所以这里只能前缀匹配，不能判等。
+ */
+const PANEL_ENTER_ANIMATION_PREFIX = 'ok-np-slide-in';
+
+const onPanelAnimationEnd = (event: AnimationEvent) => {
+  // 子元素的动画同样会冒泡上来，必须限定在面板根节点自己的动画上。
+  if (event.target !== panelRootRef.value) return;
+  if (!event.animationName.startsWith(PANEL_ENTER_ANIMATION_PREFIX)) return;
+  revealChrome();
+};
+
+const { exitFullScreen } = useWindowControls();
 
 watch(
   () => props.visible,
   (isVisible) => {
-    if (leaveTimer !== null) {
-      window.clearTimeout(leaveTimer);
-      leaveTimer = null;
-    }
+    clearLeaveTimer();
 
     if (isVisible) {
       leaving.value = false;
       rendered.value = true;
+      scheduleChromeReveal();
       return;
     }
 
@@ -260,23 +347,35 @@ watch(
       return;
     }
 
+    // 入场没播完就被关掉：补齐标题栏，让滑出去的是一块完整的面板（此时入场动画已被
+    // `ok-np-leave` 取消，`animationend` 不会再来，只能在这里直接补）。
+    revealChrome();
     leaving.value = true;
     leaveTimer = window.setTimeout(() => {
       leaving.value = false;
       rendered.value = false;
       leaveTimer = null;
-    }, 220);
+      // 全屏是这块「全屏播放面板」自己申请的状态，面板退场后必须归还：否则主界面留在一个
+      // OS 全屏里，主标题栏的「最大化」会退化成看不出反应的死键。
+      void exitFullScreen();
+    }, leaveMs);
   }
 );
+
+// 面板挂载时就已是打开态（正常流程不会发生，`isNowPlayingOpen` 初值为 false）也要计时，
+// 否则标题栏会永远停在 opacity 0。
+if (props.visible) {
+  scheduleChromeReveal();
+}
 </script>
 
 <style scoped>
 .ok-np-enter {
-  animation: ok-np-slide-in 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: ok-np-slide-in var(--np-enter-ms, 300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .ok-np-leave {
-  animation: ok-np-slide-out 220ms ease-in both;
+  animation: ok-np-slide-out var(--np-leave-ms, 220ms) ease-in both;
 }
 
 @keyframes ok-np-slide-in {

@@ -50,6 +50,22 @@ const api = {
       ipcRenderer.off('window-maximized-state', handler);
     };
   },
+  windowToggleFullscreen: async (): Promise<boolean> => {
+    return await ipcRenderer.invoke('window-toggle-fullscreen');
+  },
+  windowIsFullscreen: async (): Promise<boolean> => {
+    return await ipcRenderer.invoke('window-is-fullscreen');
+  },
+  windowExitFullscreen: async () => {
+    await ipcRenderer.invoke('window-exit-fullscreen');
+  },
+  onWindowFullscreenChange: (callback: (isFullScreen: boolean) => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, isFullScreen: boolean) => callback(isFullScreen);
+    ipcRenderer.on('window-fullscreen-state', handler);
+    return () => {
+      ipcRenderer.off('window-fullscreen-state', handler);
+    };
+  },
   onLibraryUpdated: (callback: (payload: LibraryUpdatedPayload) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, payload: LibraryUpdatedPayload) => callback(payload);
     ipcRenderer.on('library-index-updated', handler);

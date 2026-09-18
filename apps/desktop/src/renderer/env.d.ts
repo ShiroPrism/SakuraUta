@@ -25,7 +25,11 @@ declare global {
       windowMaximize(): Promise<void>;
       windowClose(): Promise<void>;
       windowIsMaximized(): Promise<boolean>;
+      windowToggleFullscreen(): Promise<boolean>;
+      windowIsFullscreen(): Promise<boolean>;
+      windowExitFullscreen(): Promise<void>;
       onWindowMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
+      onWindowFullscreenChange(callback: (isFullScreen: boolean) => void): () => void;
       onLibraryUpdated(callback: (payload: LibraryUpdatedPayload) => void): () => void;
       getLibraryRevision(): Promise<number>;
     };

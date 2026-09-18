@@ -60,6 +60,16 @@ export function createMainWindow(): BrowserWindow {
     mainWindow?.webContents.send('window-maximized-state', false);
   });
 
+  // 全屏状态同样双通道回传：按钮点击走 invoke 的返回值，OS 侧发起的切换
+  // （F11 / macOS 绿灯 / 系统手势）只能靠这两个事件，否则按钮图标会与实际状态脱节。
+  mainWindow.on('enter-full-screen', () => {
+    mainWindow?.webContents.send('window-fullscreen-state', true);
+  });
+
+  mainWindow.on('leave-full-screen', () => {
+    mainWindow?.webContents.send('window-fullscreen-state', false);
+  });
+
   return mainWindow;
 }
 
@@ -115,5 +125,30 @@ export function registerWindowControlHandlers(): void {
   ipcMain.handle('window-is-maximized', () => {
     const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
     return target?.isMaximized() ?? false;
+  });
+
+  /**
+   * 全屏切换。返回的是**意图值**而不是切换后的 `isFullScreen()`：Windows 上
+   * `setFullScreen` 是异步生效的，立刻回读会拿到旧值，按钮图标就会先画错再被
+   * `window-fullscreen-state` 事件纠回来（一次可见的抖动）。真实终态以事件为准。
+   */
+  ipcMain.handle('window-toggle-fullscreen', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    if (!target) return false;
+    const next = !target.isFullScreen();
+    target.setFullScreen(next);
+    return next;
+  });
+
+  ipcMain.handle('window-is-fullscreen', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    return target?.isFullScreen() ?? false;
+  });
+
+  ipcMain.handle('window-exit-fullscreen', () => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    if (target?.isFullScreen()) {
+      target.setFullScreen(false);
+    }
   });
 }

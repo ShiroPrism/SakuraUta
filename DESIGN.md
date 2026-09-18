@@ -165,6 +165,31 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
   激活 `--ok-brand-subtle` 底 + `--ok-text-primary`（可选 1px `--ok-brand-muted` 边）。
   Logo 为 `--ok-brand` 单色块 + `--ok-brand-foreground` 图标。
 
+### 全屏播放面板标题栏（`NowPlayingTitleBar.vue`）
+
+全屏播放面板铺满窗口、盖住主标题栏，所以窗口控制必须随它一起出现。这块栏**刻意复刻主标题栏的
+几何与表面**（`h-[38px]` + `bg-[--ok-surface-1]` + `border-b border-[--ok-divider]`，`38px` 等高，
+右侧按钮 `w-[46px]` 等高），读起来是「同一套窗口 chrome 被搬进了面板」，而不是另起一套按钮语言。
+
+- **两簇分置**：左侧是**视图模式**控件（全屏，`h-7 w-7` 圆角图标按钮，同主标题栏左侧簇）；
+  右侧是**窗口控制**（最小化 / 最大化·还原 / 关闭，`h-full w-[46px]`，同主标题栏右侧簇）。
+  顺序、尺寸、hover 档位（`--ok-surface-3` / `--ok-surface-active`）与主标题栏逐项一致，
+  「最右侧 = 关闭」不需要重新学。**关闭**在这里指**关闭播放面板**，不是退出应用。
+- 中段承载曲目身份（曲名 `--ok-brand-text` + `·` + 艺人 `--ok-text-muted`，均 `text-xs`，
+  truncate）并作为**窗口拖拽区**（`-webkit-app-region: drag`，两簇 `no-drag`）：面板打开时
+  这是窗口唯一可拖的地方。
+- **关闭按钮不用 `--ok-danger`**：这里与主标题栏不同，关闭面板是可逆的非破坏操作，
+  而 `--ok-danger` 按 §2.1/§7 仅保留给删除/破坏。语义由 X 图标与「最右侧」位置承载。
+- 图标状态必须变体可见：全屏 `Maximize` ↔ `Minimize`，最大化 `Square` ↔ `Copy`，
+  并带 `aria-pressed` 与随态文案（`进入全屏`/`退出全屏`、`最大化`/`还原窗口`）。
+- **入场闸门**：面板入场动画**完整播完**之后，标题栏才把透明度从 0 过渡到 1（`--ok-motion-base`
+  + `--ok-ease`，纯 opacity，不带位移）。闸门信号取自面板动画自己的 `animationend`
+  （scoped 样式会重命名关键帧，须前缀匹配 `ok-np-slide-in`），不取自计时器——实测面板动画的
+  起点会比「插入 DOM」晚约 167ms，固定计时器会让淡入早于动画终点约 150ms 开始。
+  动画未播期间标题栏 `opacity: 0` + `inert` + `pointer-events: none`，不可点、不可 Tab 到。
+- 全屏是面板自己申请的状态，面板退场后必须归还（否则主界面停在 OS 全屏里，主标题栏的
+  「最大化」会退化成看不出反应的死键）。
+
 ### 播放器
 
 - 播放主键：`--ok-brand` 圆形填充 + 白图标，hover→`--ok-brand-hover`，active→`--ok-brand-active`。

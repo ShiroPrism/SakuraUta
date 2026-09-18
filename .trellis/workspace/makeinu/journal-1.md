@@ -399,3 +399,24 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 - 遗留：/api/line-tokens 在 pinned/影子时间不落在 song_lyrics.timestamp ±0.05s 时返回 404（既有缺陷，未修）
 - 遗留：useLyricsMetadata 缓存未挂曲库版本（ADR-0018 要求 songId 键派生缓存订阅 useLibraryRevision）
 - 遗留：useWordStats.ts 自带第二份词详情弹窗状态与取数
+
+
+## Session 12: 全屏播放面板左栏换播放队列 + 歌级播放入口与滚动纪律 + playResult 世代号修复（0.27.0）
+
+**Date**: 2026-09-18
+**Task**: 全屏播放面板左栏换播放队列 + 歌级播放入口与滚动纪律 + playResult 世代号修复（0.27.0）
+**Branch**: `main`
+
+### Summary
+
+面板左栏「专辑图」→「播放队列」：队列按歌分组、卡片复用搜索结果单点实现（SongHitsCard），面板内点行=从该行播到曲末；新增歌级播放按钮 ▶（两处，从 0 秒起播，搜索页顺带装队列）；列表滚动纪律改为「只有非用户在列表内点击的触发才滚动居中」；修 useAudioPlayer.playResult 缺世代号导致的陈旧写回与假错误。文档：ADR-0024/0025、CONTEXT.md 词条、DESIGN.md §7/§11、frontend spec invariants、change-log 0.27.0。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3352b38` | (see git log) |
+
+### Status
+
+[OK] **Completed**

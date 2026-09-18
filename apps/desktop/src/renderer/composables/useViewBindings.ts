@@ -66,6 +66,10 @@ export interface ViewBindingContext {
     playResult: (hit: SearchHitItem) => Promise<void>;
     playSongById: (songId: string) => Promise<void>;
     playSongFromList: (song: { songId: string }) => Promise<void>;
+    /** 搜索卡片上的歌级播放按钮（▶）：装队列 + 从 0 秒播放整曲，不选中命中、不打开面板（ADR-0025）。 */
+    playSongFromSearchResults: (songId: string) => Promise<void>;
+    /** 播放队列卡片上的歌级播放按钮（▶）：队列已在位，从 0 秒播放整曲。 */
+    playQueueSong: (songId: string) => Promise<void>;
     /** 点搜索命中：选中命中 + 单句播放（只发生在搜索上下文里）。 */
     selectSearchHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;
     /** 命中条目上的「全局播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
@@ -124,6 +128,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           results: search.results.value,
           formatTime: shell.formatTime,
           playHit: shell.selectSearchHit,
+          onPlaySong: shell.playSongFromSearchResults,
           openAnkiModal: shell.openAnkiModal,
           onSearchInput: search.onSearchInput,
           handleSearch: search.handleSearch,

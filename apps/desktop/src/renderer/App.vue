@@ -89,7 +89,11 @@
       v-model:left-tab="nowPlayingLeftTab"
       :now-playing-title="nowPlayingTitle"
       :now-playing-artist="nowPlayingArtist"
-      :cover-url="currentCoverUrl"
+      :playback-queue="playbackQueue"
+      :current-queue-index="currentQueueIndex"
+      :play-queue-entry="playQueueItem"
+      :play-queue-song="playQueueSong"
+      :open-anki-modal="openAnkiModal"
       :lyric-panel-mode="lyricPanelMode"
       :is-lyric-timeline-visible="isLyricTimelineVisible"
       :timeline-display-time="timelineDisplayTime"
@@ -466,7 +470,7 @@ useViewEntryEffects({
 
 // ── 2. 跨子系统接线与视图回调 ─────────────────────────────────────────────────
 
-/** 播放 + 记最近播放（播放器自身不认识最近播放列表）。 */
+/** 播放 + 记最近播放（播放器自身不认识「最近播放」记录）。 */
 const playResult = async (hit: SearchHitItem) => {
   await audio.playResult(hit);
   if (audio.playingSongId.value) {
@@ -486,6 +490,28 @@ const playSongById = async (songId: string) => {
 
 const playSongFromList = async (song: { songId: string }) => {
   await playResult({ songId: song.songId, time: 0, rawText: '', tokens: [] });
+};
+
+// ── 歌级播放（从 0 秒整曲）───────────────────────────────────────────────────
+//
+// 两个入口都是"从这首歌的开头播"，区别只在于**队列要不要顺带装载**：
+//   · 搜索页的卡片 ▶：这次搜索还没装载过队列，顺带装载（保持"面板里展示的队列 = 当前这首歌所属的结果集"）；
+//   · 面板队列里的卡片 ▶：队列已经在位，只播放。
+// 两者都**不选中命中、不打开全屏面板** —— 那是「全局播放」按钮的职责（ADR-0023/0025）。
+// 「整曲播放没有命中句身份」这件事由 `queue.alignCursorToSongStart` 兜住（否则游标会被写成 -1，
+// 高亮消失、底部条上一条/下一条双双变灰）。
+
+/** 搜索结果卡片上的 ▶：装载该次搜索的播放队列 → 从 0 秒播放 → 游标回落到该歌首条命中。 */
+const playSongFromSearchResults = async (songId: string) => {
+  await playSongById(songId);
+  queue.replaceFromResults(search.results.value);
+  queue.alignCursorToSongStart(songId);
+};
+
+/** 播放队列卡片上的 ▶：队列已在位，从 0 秒播放 → 游标回落到该歌首条命中。 */
+const playQueueSong = async (songId: string) => {
+  await playSongById(songId);
+  queue.alignCursorToSongStart(songId);
 };
 
 // ── 搜索上下文 ↔ 播放上下文：只有两条受控交叉边（ADR-0023）─────────────────────
@@ -754,6 +780,8 @@ const viewBindings = useViewBindings({
     playResult,
     playSongById,
     playSongFromList,
+    playSongFromSearchResults,
+    playQueueSong,
     selectSearchHit,
     playSearchHitGlobally,
     playHitLineSingle,

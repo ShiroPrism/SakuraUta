@@ -15,7 +15,7 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   home: '首页',
   search: '搜词',
   library: '歌曲库',
-  playlists: '播放列表',
+  playlists: '歌单',
   'word-stats': '歌词统计',
   gojuuon: '五十音',
   tokenize: '分词',
@@ -72,7 +72,7 @@ export function useAppNavigation(options: UseAppNavigationOptions) {
    */
   const pageTitle = computed(() => {
     if (currentView.value === 'playlist-detail') {
-      return currentPlaylist.value?.name ?? '播放列表';
+      return currentPlaylist.value?.name ?? '歌单';
     }
     return PAGE_TITLES[currentView.value] ?? 'Okashi';
   });

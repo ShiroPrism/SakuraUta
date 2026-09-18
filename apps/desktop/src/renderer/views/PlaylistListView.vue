@@ -7,7 +7,7 @@
           class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-4 py-2 text-sm font-medium text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)]"
           @click="$emit('create-playlist')"
         >
-          新建播放列表
+          新建歌单
         </button>
       </div>
 

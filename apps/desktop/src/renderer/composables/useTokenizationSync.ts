@@ -1,11 +1,12 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
+import type { NowPlayingLeftTab } from '../types/ui.js';
 
 interface UseTokenizationSyncOptions {
   playingSongId: Ref<string>;
   isPlaying: Ref<boolean>;
   isNowPlayingOpen: Ref<boolean>;
-  nowPlayingLeftTab: Ref<'cover' | 'tokenization'>;
+  nowPlayingLeftTab: Ref<NowPlayingLeftTab>;
   lyricPanelMode: Ref<LyricPanelMode>;
   /** 影子播放（歌词元信息面板的单句朗读）当前句起点；null = 未在影子播放。 */
   shadowCurrentSegmentStart: Ref<number | null>;

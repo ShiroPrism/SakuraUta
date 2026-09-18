@@ -33,11 +33,16 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - Renderer uses `window.okashi` bridge and HTTP API; it must not call Node APIs directly.
 - Tailwind is the primary styling system; avoid introducing a second global styling framework.
 - Search/index/NLP logic belongs to core packages and backend services, not renderer components.
+- **异步播放动作必须认世代号**：任何跨越挂起点（等音频元数据、等 `play()` 起播）之后还要写播放状态的代码，
+  都必须在每次写之前重新确认"自己没被更新的请求取代"——`useAudioPlayer` 的 `playGeneration`、
+  `useShadowReading` 的 `playbackGeneration` 是同一形状。否则：① 陈旧请求把 `currentTime` /
+  `currentPlayingHit` / 队列游标写回旧值（音频前进了、高亮停在旧行）；② 它被新请求的 `load()` 打断产生的
+  AbortError 会被当成"播放失败"弹给用户（0.27.0 实测两条都发生过）。
 
 ## Domain Terms (Playback)
 
-- 播放队列 (queue): flattened search hits, owned `ref<QueueEntry[]>` in `composables/usePlaybackQueue.ts` (队列游标同属该模块); rendered by `QueuePanel.vue`. Removable entries, current item protected. **装载时机 = 点「全局播放」**（不再由搜索完成触发，ADR-0023）。
-- 歌单 / 播放列表页 (playlist): user song collections (`usePlaylists`, currently mock data); the sidebar「播放列表」nav points here. Do not conflate with the playback queue when planning features.
+- 播放队列 (queue): flattened search hits, owned `ref<QueueEntry[]>` in `composables/usePlaybackQueue.ts` (队列游标同属该模块). **两个呈现面**：底栏滑出的 `QueuePanel.vue`（平铺，可移除，当前项受保护）与全屏播放面板左栏的「播放队列」`PlaybackQueueList.vue`（按 songId 分组的歌级卡片，复用 `SongHitsCard.vue`，ADR-0024）。**装载时机 = 点「全局播放」**（不再由搜索完成触发，ADR-0023）；会话内存在、整体替换、不持久化。
+- 歌单 / 歌单页 (playlist): user song collections (`usePlaylists`, currently mock data); the sidebar「歌单」nav points here（0.27.0 起由「播放列表」改名，以区别于播放队列）。Do not conflate with the playback queue when planning features.
 
 ## Context Boundaries (Search vs Playback, ADR-0023)
 
@@ -50,8 +55,12 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 | 界面 | `SearchView` → `LyricsMetadataPanel`（定位 + 高亮命中句） | `NowPlayingOverlay` → `LyricsDisplayPanel` / `TokenizationPanel` |
 
 - **搜索页不得出现任何由 `currentPlayTime` / `playingSongId` / `activeLyricIndex` 派生的内容**，也不得有播放控制器。绑定表 `useViewBindings` 的 `search` case 只投影搜索上下文与界面偏好（显示开关属界面偏好，可投影）。
-- 两条受控交叉边：**单句播放**（点结果条目本体 / 点面板「播放此句」→ 影子播放，不改全局播放状态、不打开面板）与**全局播放**（结果条目上的按钮 → 装载队列 + 定位 + 播放 + 记最近播放 + **打开全屏学习面板**）。新增"从搜索进播放"的能力必须先判断它属于哪一条。
+- 三条受控交叉边：**单句播放**（点结果条目本体 / 点面板「播放此句」→ 影子播放，不改全局播放状态、不打开面板）、**全局播放**（结果条目上的按钮 → 装载队列 + 定位到该句 + 播放 + 记最近播放 + **打开全屏学习面板**），以及 **歌级播放 ▶**（歌曲卡片标题行右侧的按钮 → 装载队列 + **从 0 秒**播放整曲 + 记最近播放，**不**选中命中、**不**打开面板；ADR-0025）。新增"从搜索进播放"的能力必须先判断它属于哪一条。
+- **列表内的用户点击不移动视图**（ADR-0025）：`PlaybackQueueList.vue` 的滚动居中只由**非用户在列表内点击**的变化触发（打开页签的首屏落位、底栏上一条/下一条、队列被替换、将来跟随播放进度）。点命中行或点 ▶ 一律不滚动。⚠️ 抑制标记要排除游标 `-1` 的中间态（整曲播放会先写 -1 再回落，否则抑制被吃掉）。
 - **「全局播放」的入口在搜索结果条目上，不在右栏面板上**；右栏没有标题条（命中身份由结果条目承载）。
+- **全屏播放面板左栏的「播放队列」（ADR-0024）不是第三条交叉边**：它是播放上下文的第二个呈现面，
+  点命中行 = 点队列项（`playQueueItem` → 从该行播到曲末），**不触碰搜索上下文**。它与搜索页结果项
+  **外观相同、交互刻意相反**（搜索页 = 单句试听）。要让二者一致前先读 ADR-0024 决策 4。
 - **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。

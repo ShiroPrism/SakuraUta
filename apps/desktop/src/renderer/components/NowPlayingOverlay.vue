@@ -38,11 +38,14 @@
             </button>
           </div>
           <div class="flex min-h-0 flex-1 flex-col p-4">
-            <AlbumCoverView
-              v-if="leftTab === 'cover'"
-              :title="nowPlayingTitle"
-              :artist="nowPlayingArtist"
-              :cover-url="coverUrl"
+            <PlaybackQueueList
+              v-if="leftTab === 'queue'"
+              :queue="playbackQueue"
+              :current-index="currentQueueIndex"
+              :format-time="formatTime"
+              :on-play-entry="playQueueEntry"
+              :on-play-song="playQueueSong"
+              :open-anki-modal="openAnkiModal"
             />
             <TokenizationPanel
               v-else
@@ -143,23 +146,25 @@
 
 <script setup lang="ts">
 import { ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
-import AlbumCoverView from './AlbumCoverView.vue';
 import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
+import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import type { QueueEntry } from '@shared/types/search.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
+import type { NowPlayingLeftTab } from '../types/ui.js';
 
 interface Point {
   x: number;
   y: number;
 }
 
-const LEFT_TABS: { id: 'cover' | 'tokenization'; label: string }[] = [
-  { id: 'cover', label: '专辑图' },
+const LEFT_TABS: { id: NowPlayingLeftTab; label: string }[] = [
+  { id: 'queue', label: '播放队列' },
   { id: 'tokenization', label: '分词' }
 ];
 
@@ -172,10 +177,17 @@ interface Props {
   visible: boolean;
   themeMode: 'dark' | 'light';
   hasPlayingSong: boolean;
-  leftTab: 'cover' | 'tokenization';
+  leftTab: NowPlayingLeftTab;
   nowPlayingTitle: string;
   nowPlayingArtist: string;
-  coverUrl?: string;
+  /** 左栏「播放队列」数据（命中句级的自持有队列，播放上下文）。 */
+  playbackQueue: QueueEntry[];
+  currentQueueIndex: number;
+  /** 点队列项 = 从该行播到曲末（`usePlaybackQueue.playQueueItem`）。 */
+  playQueueEntry: (index: number) => void;
+  /** 队列卡片的歌级播放按钮 = 从 0 秒播整曲（队列已在位，只播放并回落游标）。 */
+  playQueueSong: (songId: string) => void;
+  openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
   lyricPanelMode: LyricPanelMode;
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
@@ -243,7 +255,7 @@ const props = defineProps<Props>();
 
 defineEmits<{
   close: [];
-  'update:leftTab': [tab: 'cover' | 'tokenization'];
+  'update:leftTab': [tab: NowPlayingLeftTab];
 }>();
 
 const rightTab = ref<LyricPanelMode>(props.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline');

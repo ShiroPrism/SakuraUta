@@ -99,7 +99,7 @@ export const MOCK_IMPORT_PLATFORMS: ImportPlatform[] = [
 export const MOCK_IMPORT_RESULT: Playlist = {
   id: 'imported-1',
   name: '导入的歌单',
-  description: '从外部平台导入的播放列表',
+  description: '从外部平台导入的歌单',
   songIds: ['song-10', 'song-11', 'song-12'],
   createdAt: Date.now(),
   updatedAt: Date.now()

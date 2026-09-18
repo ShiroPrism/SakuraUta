@@ -34,7 +34,7 @@ export function usePlaylists() {
   const createPlaylist = (name: string, description?: string) => {
     const playlist: Playlist = {
       id: `playlist-${Date.now()}`,
-      name: name || '未命名播放列表',
+      name: name || '未命名歌单',
       description,
       songIds: [],
       createdAt: Date.now(),

@@ -57,7 +57,27 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     });
   };
 
+  /**
+   * 播放请求世代号。
+   *
+   * `playResult` 有两个挂起点（等音频元数据就绪、等 `play()` 真正起播），期间用户完全可能又发起一次播放
+   * （点队列里另一条命中、按底栏「下一条」、点卡片 ▶）。没有世代号时，**先发起的慢请求会在恢复后把旧结果
+   * 写回**，实测两种失效形态（0.27.0 实测记录）：
+   *
+   * 1. 音频已经前进到下一条，`currentTime` 被拨回旧位置、`currentPlayingHit` 与队列游标一起退回旧项
+   *    —— 表现为"高亮停在旧行、下一条看起来没生效"；
+   * 2. 陈旧请求的 `await audio.play()` 被新请求的 `audio.load()` 打断而 reject（AbortError），
+   *    于是 `catch` 给用户弹一条**假错误**「播放失败: The play() request was interrupted by a new load
+   *    request.」——播放本身其实是好的。
+   *
+   * 与 `useShadowReading.playbackGeneration` 同一形状：**异步续段与失败清理都必须认世代号**。
+   */
+  let playGeneration = 0;
+
+  const isStalePlay = (generation: number) => generation !== playGeneration;
+
   const playResult = async (result: SearchHit) => {
+    const generation = (playGeneration += 1);
     options.clearError();
 
     try {
@@ -65,6 +85,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
 
       const shouldResetSource = activeAudioUrl.value !== resolvedAudioUrl;
       if (shouldResetSource) {
+        // 这一段在第一个 `await` 之前同步跑完：后发起的请求必然覆盖先发起的，无需世代号。
         activeAudioUrl.value = resolvedAudioUrl;
         playingSongId.value = result.songId;
         options.onBeforeSwitchSong();
@@ -84,12 +105,23 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       }
 
       await ensureAudioReady(audio);
+      // ⚠️ 从这里起每一次写状态前都要重新确认自己没被取代：否则会把新请求的位置/游标覆盖回旧值。
+      if (isStalePlay(generation)) {
+        return;
+      }
       audio.currentTime = Math.max(0, result.time);
       currentPlayTime.value = audio.currentTime;
       await audio.play();
+      if (isStalePlay(generation)) {
+        return;
+      }
       currentPlayingHit.value = { ...result };
       options.currentQueueIndex.value = options.findQueueIndex(result);
     } catch (playError) {
+      // 被新请求取代时静默退出：那次 AbortError 是我们自己造成的，不是用户该看到的失败。
+      if (isStalePlay(generation)) {
+        return;
+      }
       options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
     }
   };

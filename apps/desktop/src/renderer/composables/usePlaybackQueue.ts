@@ -77,6 +77,23 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     playbackQueue.value.splice(index, 1);
   };
 
+  /**
+   * 游标回落到某首歌在队列里的**第一条命中**。
+   *
+   * 专供"从 0 秒整曲播放"（搜索结果卡片与播放队列卡片上的歌级播放按钮）：这种播放没有命中句身份，
+   * `findQueueIndex` 的 `songId + time` 双键必然失配（队列里通常没有 `time === 0` 的项），
+   * 游标会被 `useAudioPlayer.playResult` 写成 -1 —— 于是当前项高亮消失、`canPlayNext`/`canPlayPrevious`
+   * 双双为假（底部播放条的「上一条/下一条」直接变灰）。这里显式给"正在播的这首歌"一个落点。
+   *
+   * ⚠️ 命中句序列的语义没有改变：游标仍然指向某条命中（该歌的第一条），上/下一条仍沿命中句走。
+   */
+  const alignCursorToSongStart = (songId: string) => {
+    const index = playbackQueue.value.findIndex((entry) => entry.songId === songId);
+    if (index >= 0) {
+      currentQueueIndex.value = index;
+    }
+  };
+
   return {
     playbackQueue,
     currentQueueIndex,
@@ -86,6 +103,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     hasCurrentQueueItem,
     replaceFromResults,
     playQueueItem,
-    removeQueueItem
+    removeQueueItem,
+    alignCursorToSongStart
   };
 }

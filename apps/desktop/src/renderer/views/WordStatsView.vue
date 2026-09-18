@@ -15,7 +15,7 @@
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="library">整个曲库</SelectItem>
-              <SelectItem value="playlist">当前播放列表</SelectItem>
+              <SelectItem value="playlist">当前播放队列</SelectItem>
             </SelectContent>
           </Select>
 
@@ -332,7 +332,7 @@ onBeforeUnmount(() => {
 });
 
 const emptyTitle = computed(() =>
-  props.scope === 'playlist' ? '当前播放列表还没有可统计的内容' : '这个口径下没有可统计的歌词词条'
+  props.scope === 'playlist' ? '当前播放队列还没有可统计的内容' : '这个口径下没有可统计的歌词词条'
 );
 
 const emptyHint = computed(() =>

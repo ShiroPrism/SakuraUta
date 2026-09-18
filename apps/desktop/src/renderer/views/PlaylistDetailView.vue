@@ -37,7 +37,7 @@
         v-else
         class="mt-8 flex flex-col items-center justify-center rounded-xl border border-dashed border-[var(--ok-shell-border)] py-12 text-[var(--ok-text-muted)]"
       >
-        <p class="text-sm">该播放列表暂无歌曲</p>
+        <p class="text-sm">该歌单暂无歌曲</p>
       </div>
     </div>
   </div>

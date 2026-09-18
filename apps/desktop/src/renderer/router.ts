@@ -25,7 +25,7 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'home', label: '首页', icon: Home },
   { id: 'search', label: '搜词', icon: Search },
   { id: 'library', label: '歌曲', icon: Library },
-  { id: 'playlists', label: '播放列表', icon: ListMusic },
+  { id: 'playlists', label: '歌单', icon: ListMusic },
   { id: 'word-stats', label: '歌词统计', icon: BarChart3 },
   { id: 'gojuuon', label: '五十音', icon: Grid3x3 },
   { id: 'tokenize', label: '分词', icon: ScanText },

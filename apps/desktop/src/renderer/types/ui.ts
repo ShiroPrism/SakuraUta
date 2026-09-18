@@ -15,6 +15,15 @@ export type ViewId =
   | 'import'
   | 'settings';
 
+/**
+ * 全屏播放面板左栏页签（ADR-0024）。
+ *
+ * 收口在类型层是必要的：这个联合类型的值集每变一次，都要同时改
+ * `usePlaybackPanels`（默认落点）、`useTokenizationSync`（分词面板可见性）
+ * 与 `NowPlayingOverlay`（标签表 + props/emits），漏一处就是静默失效。
+ */
+export type NowPlayingLeftTab = 'queue' | 'tokenization';
+
 export interface SidebarItem {
   id: ViewId;
   label: string;

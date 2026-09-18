@@ -42,76 +42,40 @@
       输入关键词开始搜索。
     </div>
 
+    <!--
+      卡片本体（歌曲卡 + 命中行 + 「Anki」）由 `SongHitsCard` 提供，与全屏播放面板左栏的「播放队列」
+      共用同一份 markup——"视觉一致"靠同一个组件保证，不靠两处保持同步（ADR-0024）。
+      搜索页与面板的差异只有两处：点行 = 单句试听（这里），且行尾保留「全局播放」按钮。
+    -->
     <ul v-else class="flex list-none flex-col gap-3">
-      <li
+      <SongHitsCard
         v-for="(song, songIndex) in results"
         :key="`${song.songId}-${songIndex}`"
-        class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-[10px] py-3"
+        :song-id="song.songId"
+        :hits="song.hits"
+        :format-time="formatTime"
+        :on-hit-click="playHit"
+        :on-play-song="onPlaySong"
+        :open-anki-modal="openAnkiModal"
       >
-        <div class="mb-2 text-sm font-semibold text-[var(--ok-brand-text)]">{{ song.songId }}</div>
-        <div class="flex flex-col gap-2">
-          <div
-            v-for="(hit, hitIndex) in song.hits"
-            :key="`${song.songId}-${hit.time}-${hitIndex}`"
-            class="flex items-start gap-1.5 rounded-[8px] border border-[var(--ok-divider)] bg-[var(--ok-control-bg)]"
+        <template #hit-actions="{ hit }">
+          <button
+            class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[color-mix(in_srgb,var(--ok-brand)_18%,transparent)]"
+            title="加入播放队列并打开全屏学习面板"
+            @click.stop="playHitGlobally(hit)"
           >
-            <button
-              class="min-w-0 flex-1 cursor-pointer rounded-[8px] px-[10px] py-2 text-left transition-colors duration-150 ease-out hover:bg-[var(--ok-control-hover)]"
-              @click="playHit({ ...hit, songId: song.songId })"
-            >
-              <div class="mb-[2px] flex items-baseline gap-2">
-                <span class="text-xs text-[var(--ok-text-muted)]">@ {{ formatTime(hit.time) }}</span>
-              </div>
-              <p class="text-sm leading-[1.5] break-words text-[var(--ok-text-secondary)]">
-                <template v-if="hit.tokens.length > 0">
-                  <span
-                    v-for="(token, tokenIndex) in hit.tokens"
-                    :key="`${song.songId}-${hit.time}-${hitIndex}-${tokenIndex}`"
-                    class="rounded-[4px] transition-colors"
-                    :class="
-                      token.matched
-                        ? 'bg-[var(--ok-brand-subtle)] px-1 text-[var(--ok-brand-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-brand-text)_40%,transparent)]'
-                        : ''
-                    "
-                  >
-                    {{ token.surface }}
-                  </span>
-                </template>
-                <template v-else>{{ hit.rawText ?? '' }}</template>
-              </p>
-            </button>
-            <button
-              class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[color-mix(in_srgb,var(--ok-brand)_18%,transparent)]"
-              title="加入播放队列并打开全屏学习面板"
-              @click.stop="playHitGlobally({ ...hit, songId: song.songId })"
-            >
-              <ListMusic class="h-3.5 w-3.5" />
-              全局播放
-            </button>
-            <button
-              class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
-              title="添加到 Anki"
-              @click.stop="
-                openAnkiModal({
-                  baseForm: hit.tokens.find((t) => t.matched)?.base ?? hit.tokens[0]?.base ?? '',
-                  reading: hit.tokens.find((t) => t.matched)?.reading ?? '',
-                  songId: song.songId,
-                  hitTime: hit.time
-                })
-              "
-            >
-              <Layers class="h-3.5 w-3.5" />
-              Anki
-            </button>
-          </div>
-        </div>
-      </li>
+            <ListMusic class="h-3.5 w-3.5" />
+            全局播放
+          </button>
+        </template>
+      </SongHitsCard>
     </ul>
   </div>
 </template>
 
 <script setup lang="ts">
-import { Layers, ListMusic } from 'lucide-vue-next';
+import { ListMusic } from 'lucide-vue-next';
+import SongHitsCard from './SongHitsCard.vue';
 import type { GroupedSearchResult, SearchHitItem as SearchHit } from '@shared/types/search.js';
 
 interface QueryInfo {
@@ -144,6 +108,14 @@ interface Props {
    * 然后打开全屏学习面板。与 `playHit` 是两件事（按钮上带 `@click.stop`）。
    */
   playHitGlobally: (result: SearchHit) => void | Promise<void>;
+  /**
+   * 卡片标题行右侧的歌级播放按钮：**从 0 秒开始播整曲**（与 `playHit` 的试听一句、`playHitGlobally`
+   * 的"从命中句起播"都不同）。
+   *
+   * ⚠️ 这是"从搜索进全局播放"的第二条路径（ADR-0025）：它会装载该次搜索的播放队列，但**不选中命中**、
+   * **不打开全屏面板**。改动它之前先读那篇 ADR。
+   */
+  onPlaySong: (songId: string) => void | Promise<void>;
   openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
 }
 

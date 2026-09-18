@@ -102,7 +102,7 @@ export function useWordStats() {
 
     const songIds = nextScope === 'playlist' ? normalizeSongIds(queueSongIds) : [];
 
-    // 播放列表范围且播放队列为空：不发请求，直接进入空态
+    // 播放队列范围且播放队列为空：不发请求，直接进入空态
     if (nextScope === 'playlist' && songIds.length === 0) {
       loadedSignature = buildSignature(nextScope, nextPosFilter, songIds);
       stats.value = [];
@@ -150,7 +150,7 @@ export function useWordStats() {
       }
 
       if (nextScope === 'playlist') {
-        // 播放队列实时变化：只保留最新一次播放列表缓存
+        // 播放队列实时变化：只保留最新一次播放队列缓存
         for (const key of [...statsCache.keys()]) {
           if (key.startsWith('playlist|')) {
             statsCache.delete(key);

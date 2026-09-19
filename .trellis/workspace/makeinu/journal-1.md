@@ -546,3 +546,24 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 
 - 视频首次播放沿用音频那份输出设置（音量默认 0.2，该默认值在本仓无文档解释）→ 视频初始偏轻；若要上调是同时影响音频的独立决策
 - 输出设置仍不持久化（与音频侧现状一致）
+
+
+## Session 18: 视频命中行单句试听（字幕结束时间落库）+ 按钮改名 + 移除视频面板次级入口（0.31.0）
+
+**Date**: 2026-09-20
+**Task**: 视频命中行单句试听（字幕结束时间落库）+ 按钮改名 + 移除视频面板次级入口（0.31.0）
+**Branch**: `main`
+
+### Summary
+
+视频命中行点行改为只播一句（previewVideoLine + 句尾边界生命周期），地基是字幕自带结束时间落库（song_lyrics.end_sec → /api/song-lines endTime）；命中条目按钮「全局播放」→「入队播放」；删除视频面板「在全屏播放面板中打开」。新增 ADR-0032 与 change-log 0.31.0。门禁全绿 + 实机（用户实例 CDP）AC2–AC9 全部通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7c48e9d` | (see git log) |
+
+### Status
+
+[OK] **Completed**

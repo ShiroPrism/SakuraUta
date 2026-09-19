@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 17
-- **Last Active**: 2026-09-19
+- **Total Sessions**: 18
+- **Last Active**: 2026-09-20
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~548 | Active |
+| `journal-1.md` | ~569 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 18 | 2026-09-20 | 视频命中行单句试听（字幕结束时间落库）+ 按钮改名 + 移除视频面板次级入口（0.31.0） | `7c48e9d` | `main` |
 | 17 | 2026-09-19 | 视频播放接入底栏输出设置（音量/倍速，0.30.1） | `fadb7c0` | `main` |
 | 16 | 2026-09-19 | 批次 B：schema 标识符改名与幂等迁移（0.30.0） | `e7e0b28`, `9957957` | `main` |
 | 15 | 2026-09-19 | 视频命名债审计 + 批次 A：命名规范落地与零 schema 收敛 | `122e0df`, `840386f` | `main` |

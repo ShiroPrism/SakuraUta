@@ -1,4 +1,4 @@
-import { computed, nextTick, ref, shallowRef, type Ref } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue';
 
 import { getSongVideoUrl } from '../utils/mediaUrl.js';
 
@@ -22,6 +22,17 @@ interface UseVideoPlayerOptions {
   stopOtherPlayback: () => void;
   /** 按 songId 拼视频源（唯一拼接点是 `utils/mediaUrl.ts`）。 */
   resolveVideoUrl: (songId: string) => string;
+  /**
+   * 输出设置（音量 / 播放倍速）的**唯一来源**：与 `useAudioPlayer.volume` /
+   * `useAudioPlayer.playbackRate` 同一份 ref（ADR-0031）。
+   *
+   * 视频**不自持**一份：底栏只有一套音量/倍速控件，它作用于「当前媒体」，而 `<video>`
+   * 只是被同一份值扇出的**第四个媒体实例**（前三个是主 `<audio>` 与两个影子）。
+   * 与 `useShadowReading` 的 `volume` 选项同形、同样必填 —— 由组合根接线（ADR-0022）。
+   * 必填是刻意的：漏接会在编译期暴露，而这次 bug 的成因正是"少接了一路"。
+   */
+  volume: Ref<number>;
+  playbackRate: Ref<number>;
 }
 
 /** `useVideoPlayer` 的对外契约（C3 消费；形状冻结，见本任务 design §4）。 */
@@ -92,12 +103,52 @@ let pendingTarget: VideoHitIdentity | null = null;
  */
 let activeVideoUrl = '';
 
+/**
+ * 未被装配时的输出设置兜底：`1 / 1` 不是"某个策略值"，而是媒体元素的**自身默认**——
+ * 兜底的作用是"别去改元素"，而不是替组合根决定音量（同 `stopOtherPlayback: () => {}` 的语气）。
+ */
+const unwiredVolume = ref(1);
+const unwiredPlaybackRate = ref(1);
+
 /** 组合根注入（唯一装配点，ADR-0022）。未被装配时的兜底：不自造互斥、URL 走唯一拼接点。 */
 const defaultOptions: UseVideoPlayerOptions = {
   stopOtherPlayback: () => {},
-  resolveVideoUrl: getSongVideoUrl
+  resolveVideoUrl: getSongVideoUrl,
+  volume: unwiredVolume,
+  playbackRate: unwiredPlaybackRate
 };
 let playbackOptions: UseVideoPlayerOptions | null = null;
+
+/**
+ * 把当前输出设置（音量 / 倍速）落到视频元素上（ADR-0031）。
+ *
+ * 三个调用点，各挡一类失效，**缺一不可**：
+ * ① 输出设置的 watcher —— 用户拖音量/切倍速时实时响应（这两个都是实时属性，改它们
+ *    **不需要** seek、换源或重载）；
+ * ② `attachVideoElement` —— 元素归宿主所有，开关全屏面板会**销毁并新建** `<video>`
+ *    （搜索页右栏 ↔ 全屏面板），新元素必须继承当前值。只写 watcher 的话，"切到全屏
+ *    面板后倍速打回 1.0"，看起来就像没修；
+ * ③ `handleElementLoadedMetadata` —— 一次载入算法跑完后重新断言（与音频侧
+ *    `useAudioPlayer.handleLoadedMetadata` 同形），不必先查证"载入会不会重置倍速"。
+ *
+ * 与影子实例（`useShadowReading`）的**刻意差异**：那边的元素是它自己 `new Audio()` 的、
+ * 随 composable 一起诞生，所以 `{ immediate: true }` 就够了；这里的元素后到，回填必须在 attach 处。
+ */
+const applyOutputSettings = (element: HTMLVideoElement): void => {
+  const options = playbackOptions ?? defaultOptions;
+  const volumeValue = options.volume.value;
+  const rateValue = options.playbackRate.value;
+
+  // 音量越界会抛 IndexSizeError，[0, 1] 是规范的硬约束，必须钳制。
+  if (Number.isFinite(volumeValue)) {
+    element.volume = Math.min(1, Math.max(0, volumeValue));
+  }
+  // 倍速 ≤ 0 会抛 NotSupportedError，NaN 会被引擎忽略。底栏的 0.5–2.0 是**控件**的范围
+  // （由 `useAudioPlayer` 的写入侧钳制），不在元素层重复实现 —— 这里只挡规范不允许的值。
+  if (Number.isFinite(rateValue) && rateValue > 0) {
+    element.playbackRate = rateValue;
+  }
+};
 
 const MEDIA_ERROR_ABORTED = 1;
 
@@ -153,6 +204,10 @@ const handleElementPause = (): void => {
 const handleElementLoadedMetadata = (event: Event): void => {
   const element = event.currentTarget as HTMLVideoElement;
   videoDuration.value = Number.isFinite(element.duration) ? element.duration : 0;
+  // 每次元数据就绪（= 一次载入算法跑完）都重新断言输出设置：不去依赖"载入到底会不会把
+  // `playbackRate` 打回 `defaultPlaybackRate`"这个未被实测的细节。与音频侧
+  // `useAudioPlayer.handleLoadedMetadata` 里那两行同形、同理由。
+  applyOutputSettings(element);
   writeDurationBack();
 };
 
@@ -355,6 +410,9 @@ const attachVideoElement = (element: HTMLVideoElement | null): void => {
   }
   ownerElement.value = element;
   addElementListeners(element);
+  // 新宿主元素继承当前输出设置（ADR-0031）。**这一步不能省**：开关全屏面板会销毁并新建
+  // `<video>`，而音量/倍速是单例状态、不在元素上 —— 不回填就等于"切个页面倍速就没了"。
+  applyOutputSettings(element);
 
   // 待办目标优先：宿主未挂载时登记的播放意图在这里消费。
   if (pendingTarget) {
@@ -492,6 +550,17 @@ function buildApi(): UseVideoPlayer {
 export function useVideoPlayer(options?: UseVideoPlayerOptions): UseVideoPlayer {
   if (options && playbackOptions === null) {
     playbackOptions = options;
+    // 输出设置的镜像只注册**一次**，与 `playbackOptions` 共用同一条"装配一次、重复装配不覆盖"
+    // 规则（上面的注释）。watcher 因此绑在组合根的作用域上 —— 组合根是应用级常驻组件，
+    // 与这几个单例状态同寿，不会出现"某个面板卸载了、音量就不再跟随"的怪事。
+    //
+    // 元素此刻可能还不存在（宿主未挂载）→ 这里什么都不做即可：`attachVideoElement` 会回填。
+    watch([options.volume, options.playbackRate], () => {
+      const element = ownerElement.value;
+      if (element) {
+        applyOutputSettings(element);
+      }
+    });
   }
   return buildApi();
 }

@@ -419,9 +419,15 @@ const gojuuonLine = useGojuuonLinePlayback({
  * 它的 `stopOtherPlayback` 必须**显式**调满三路：主 `<audio>`（`pauseMainAudio` —— 这就是
  * 主音频的"被外部暂停"出口：只 `pause()`、不复位世代号，`isPlaying` 由模板的 `@pause` 写），
  * 影子一与影子二。回调在交互时才执行，故这里引用后创建的常量是安全的。
+ *
+ * `volume` / `playbackRate` 传的是**音频侧那同一份 ref**（ADR-0031）：底栏只有一套音量/倍速
+ * 控件，它作用于「当前媒体」，而 `<video>` 只是被同一份值扇出的第四个媒体实例 ——
+ * 与上面两个影子实例的 `volume: audio.volume` 完全同形，**不是**第二份状态。
  */
 const video = useVideoPlayer({
   resolveVideoUrl: getSongVideoUrl,
+  volume: audio.volume,
+  playbackRate: audio.playbackRate,
   stopOtherPlayback: () => {
     pauseMainAudio();
     // 互斥的**身份半边**：视频起播时清掉音频侧"当前播放的命中"。

@@ -44,24 +44,24 @@
 
 ## 阶段 3：集成验收（父任务）
 
-- [ ] **M1 数据不丢**：用 B0 备份库（旧列名）→ 新代码打开 → `song_state` 列名收敛为 `text_path`/`media_path`/`text_mtime_ms`/`media_mtime_ms`，且 `COUNT(*)` = **1367**
-- [ ] **M2 幂等**：再打开一次，不报错、列名不变
-- [ ] **M3 表改名保数据**：`song_subtitles` 行数 = **11**，`is_primary=1` / `format='ass'` 分布与迁移前一致
-- [ ] **M4 反向可重入**：手工 RENAME 回旧名 → 新代码仍能通过双名兜底读到数据
-- [ ] **M5 不需要重建**：迁移后直接实机播放视频，未触发全量重建、audio 侧 `duration_sec` 回填值仍在
-- [ ] **视频回归（`D:\temp`）**：配对 11 集、`song_lyrics` video 3570 行；搜索 → 视频徽标 → 点命中行 → 右栏切视频组件并起播 → seek 到该句并继续播 → 字幕居中跟随 → 「全局播放」→ 面板右栏整体替换 → 底栏进度与标题（无 `video:` 前缀）
-- [ ] **音频回归**：`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 与改动前一致；跨语言 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風` 不变；`song_lyrics` audio = **74405**
-- [ ] **grep 断言**：`lrc_path|audio_path|lrcPath|audioPath|subtitle_source|SubtitleSourceRecord` 在 `packages/*/src` `apps/desktop/src`（排除 dist）0 命中；白名单 = 迁移代码里的旧名字面量
-- [ ] 视频实测**必须去掉 `--disable-gpu`**（开发机 `pnpm dev:desktop` 既有参数带它），否则会误判成「播不了」
+- [x] **M1 数据不丢**：用 B0 备份库（旧列名）→ 新代码打开 → `song_state` 列名收敛为 `text_path`/`media_path`/`text_mtime_ms`/`media_mtime_ms`，且 `COUNT(*)` = **1367**
+- [x] **M2 幂等**：再打开一次，不报错、列名不变
+- [x] **M3 表改名保数据**：`song_subtitles` 行数 = **11**，`is_primary=1` / `format='ass'` 分布与迁移前一致
+- [x] **M4 反向可重入**：手工 RENAME 回旧名 → 新代码仍能通过双名兜底读到数据
+- [x] **M5 不需要重建**：迁移后直接实机播放视频，未触发全量重建、audio 侧 `duration_sec` 回填值仍在
+- [x] **视频回归（`D:\temp`）**：配对 11 集、`song_lyrics` video 3570 行；搜索 → 视频徽标 → 点命中行 → 右栏切视频组件并起播 → seek 到该句并继续播 → 字幕居中跟随 → 「全局播放」→ 面板右栏整体替换 → 底栏进度与标题（无 `video:` 前缀）
+- [x] **音频回归**：`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 与改动前一致；跨语言 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風` 不变；`song_lyrics` audio = **74405**
+- [x] **grep 断言**：`lrc_path|audio_path|lrcPath|audioPath|subtitle_source|SubtitleSourceRecord` 在 `packages/*/src` `apps/desktop/src`（排除 dist）0 命中；白名单 = 迁移代码里的旧名字面量
+- [x] 视频实测**必须去掉 `--disable-gpu`**（开发机 `pnpm dev:desktop` 既有参数带它），否则会误判成「播不了」
 
 ## 阶段 4：文档收尾（父任务）
 
-- [ ] 新建 `change-log/0.30.0.md`：结论先行、新增能力、改动清单（按层）、实测对照、**升级注意（回滚不能只 `git revert`）**、已知遗留
-- [ ] `ADR-0027` 加「分叉说明」栏：§3 与「后续重构方向」条目已被 ADR-0030 取代，保留原文供追溯
-- [ ] `AGENTS.md`：SQLite 改名能力的事实提示（若阶段 1 未落）
-- [ ] `.trellis/spec/guides/repository-architecture-and-operations.md`：加一行指针 → ADR-0030
-- [ ] 登记「双名兜底待删」为待办（阶段 2 遗留）
-- [ ] `task.py archive` 两个子任务 → 父任务
+- [x] 新建 `change-log/0.30.0.md`：结论先行、新增能力、改动清单（按层）、实测对照、**升级注意（回滚不能只 `git revert`）**、已知遗留
+- [x] `ADR-0027` 加「分叉说明」栏：§3 与「后续重构方向」条目已被 ADR-0030 取代，保留原文供追溯
+- [x] `AGENTS.md`：SQLite 改名能力的事实提示（若阶段 1 未落）
+- [x] `.trellis/spec/guides/repository-architecture-and-operations.md`：加一行指针 → ADR-0030
+- [x] 登记「双名兜底待删」为待办（阶段 2 遗留）
+- [x] `task.py archive` 两个子任务 → 父任务
 
 ## 门禁命令（每个阶段收尾都跑）
 

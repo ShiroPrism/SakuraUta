@@ -26,6 +26,8 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
   规范只约束**新对象**；既有反例已登记为债，不得顺手收敛。
   ⚠️ 同一 ADR 还纠正了一条会误导读者的旧陈述：SQLite **支持** `RENAME COLUMN` / `RENAME TO` / `DROP COLUMN`，
   改 schema 标识符**不需要重建索引库**。迁移走 `PRAGMA table_info` 探测 + 幂等 RENAME，且必须同时挂读路径自愈点。
+  ⓘ **待办（有期限）**：0.30.0 引入的「新名优先 → 旧名兜底」只读探针（`resolveIndexColumn` 的旧名分支）在
+  下一次任意索引运行后即失效，应当删除 —— 留着会成为新的考古层。
 - Dictionaries are external assets; new environment setup includes `pnpm fetch:dicts`.
 - Changes touching indexing/tokenization/recall/schema must include a rebuild reminder:
   - `pnpm dev:cli -- rebuild`

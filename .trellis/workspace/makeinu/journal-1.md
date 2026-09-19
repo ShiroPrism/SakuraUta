@@ -487,3 +487,25 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 16: 批次 B：schema 标识符改名与幂等迁移（0.30.0）
+
+**Date**: 2026-09-19
+**Task**: 批次 B：schema 标识符改名与幂等迁移（0.30.0）
+**Branch**: `main`
+
+### Summary
+
+按 ADR-0030 完成批次 B：song_state 四列改名（lrc_path/audio_path→text_path/media_path 及两个 mtime）、subtitle_source→song_subtitles（video_song_id/path→song_id/subtitle_path）、TS 全链路换名。迁移做成单点实现放 @okashi/core（schema-migration.ts，结构化类型避免 core 依赖 better-sqlite3），三层落点=写路径权威点 indexer.ensureSchema 第一行 + 读路径自愈点 songLibraryService.ensureSongStateSchema + 只读双名兜底 resolveIndexColumn；硬约束是迁移必须在任何 CREATE TABLE IF NOT EXISTS 之前（否则新表先建成空表、旧数据被留下），已有专门测试覆盖。新增 schema-identifiers.test.ts 5 用例；191 tests·186 pass·0 fail。MCP 接入运行中的 dev 实例实测 M1–M5 全过：真库由读路径自愈点迁移、未触发重建、逐表行数与基线一致；点命中行起播（2.8s 内 currentTime +2.82s、error null、1920×1080）、全局播放右栏整体替换、四路互斥成立、底栏进度跟随、全页无 video: 前缀、字幕当前行跟随（341 行中恰好一行 opacity:1/font-size:32px，与库中 timestamp≤t 的最大一行完全对应）、console 0 errors、integrity_check ok。另查明启动报 EADDRINUSE 3001 是多 dev 实例叠加的端口冲突（与本次改动无关），仓库自带 pnpm dev:desktop:clean 可解。产出 change-log/0.30.0.md（含升级注意：回滚不能只 git revert）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e7e0b28` | (see git log) |
+| `9957957` | (see git log) |
+
+### Status
+
+[OK] **Completed**

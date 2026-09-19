@@ -509,3 +509,40 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 17: 视频播放接入底栏输出设置（音量/倍速，0.30.1）
+
+**Date**: 2026-09-19
+**Task**: 视频播放接入底栏输出设置（音量/倍速，0.30.1）
+**Branch**: `main`
+
+### Summary
+
+底栏音量/倍速对视频无效的根因不是绑定失效，而是控制面从未接上第四路：这两个值归 useAudioPlayer，四个写入点只写隐藏的 audio 元素，useVideoPlayer 无对应状态。按 ADR-0031 把 video 当作被同一份 ref 扇出的第四个媒体实例（与两路影子实例同形）：新增两个必填 Ref 注入 + 三个落值点（watcher / attachVideoElement 回填 / loadedmetadata 重断言），其中 attach 回填不可省（视频有两个宿主，开关全屏面板会销毁并新建元素）。实机验过两种宿主、宿主切换回填、音频侧无回归与四路互斥，门禁两次通过，纯 renderer 无需重建索引。顺带定性一条差点误判的控制台噪声：Maximum recursive updates in VideoPlaybackPanel 与 Invalid watch source undefined at App 是同一次 HMR 混合态的产物（Vite 已推新 useVideoPlayer.js，浏览器里还是旧 App.vue），重载后同路径 0 条复现。
+
+### Main Changes
+
+- useVideoPlayer.ts：UseVideoPlayerOptions 新增必填 volume / playbackRate（Ref<number>）、applyOutputSettings、三个落值点与 ref(1)/ref(1) 兜底
+- App.vue：装配处传 audio.volume / audio.playbackRate，与两路影子同形；底栏绑定、PlayerControls 与音频写入路径一行未改
+- 文档：ADR-0031、change-log/0.30.1.md、CONTEXT.md 两条词条（当前媒体 / 输出设置）、AGENTS.md 一条验证要求
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fadb7c0` | (see git log) |
+
+### Testing
+
+- [OK] pnpm --filter @okashi/desktop build 两次通过（tsc --noEmit + 2593 modules，两次产物 hash 一致）
+- [OK] CDP 实机：新挂载 video 的 volume=0.2（元素默认 1.0，该数字即 attach 回填生效的证据）；拖滑杆 0.2→0.55→0.28、倍速 1.5→0.7→0.6→1.9 逐次同步；滚轮路径同步；宿主切换后 0.28/0.9 → 音频会话改 0.6 后切回 0.6/0.9；音频侧回归正常；四路互斥 playing 元素数=1
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 视频首次播放沿用音频那份输出设置（音量默认 0.2，该默认值在本仓无文档解释）→ 视频初始偏轻；若要上调是同时影响音频的独立决策
+- 输出设置仍不持久化（与音频侧现状一致）

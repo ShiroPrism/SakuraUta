@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 16
+- **Total Sessions**: 17
 - **Last Active**: 2026-09-19
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~511 | Active |
+| `journal-1.md` | ~548 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 17 | 2026-09-19 | 视频播放接入底栏输出设置（音量/倍速，0.30.1） | `fadb7c0` | `main` |
 | 16 | 2026-09-19 | 批次 B：schema 标识符改名与幂等迁移（0.30.0） | `e7e0b28`, `9957957` | `main` |
 | 15 | 2026-09-19 | 视频命名债审计 + 批次 A：命名规范落地与零 schema 收敛 | `122e0df`, `840386f` | `main` |
 | 14 | 2026-09-19 | ASS/SRT 字幕解析与视频播放支持（0.29.0） | `7e9341e`, `5caaffc`, `40699bf`, `efdb98d` | `main` |

@@ -1,0 +1,6 @@
+{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "核对：19 处目标名逐一比对 ADR-0030 §2；『明确不改』清单里的项（resolveAudioPath / /api/audio-* / file_size_bytes / 表名）确实没被改"}
+{"file": ".trellis/tasks/09-19-index-schema-naming/design.md", "reason": "核对：三层落点是否都落了；表改名是否确实在列改名之前；双名兜底是否只出现在只读路径"}
+{"file": ".trellis/tasks/09-19-index-schema-naming/prd.md", "reason": "核对：验收标准 A3/A4 与 M1–M5 是否都被实测覆盖，含『11 不是 12』与 video duration 为 0 的解释"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对：门禁跑齐；测试是否用备份库而非改坏真实库；备份文件没有被提交进 git"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对：grep 断言白名单只含迁移代码里的旧名字面量，其余 0 命中；三份 schema 拷贝同步"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对：列名解析（新名优先 → 旧名兜底）只有一处实现形状，没有在两个 resolver 里各写一套不同的判断"}

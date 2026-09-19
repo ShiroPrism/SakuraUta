@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对：MEDIA_KINDS / isMediaKind / 前缀系列是否仍各自只有一处实现；没有为断言新写一套枚举字面量"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对：门禁是否跑齐（含 pnpm build）；本批次零 schema，须能证明 diff 里没有 SQL DDL 变化"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对：新增的枚举断言在 indexer 与桌面端读路径是否行为一致（非法值兜底 + 告警一次，不静默不抛错）"}
+{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "核对：本批次是否只落了 N8 与 §5（kind 消歧），没有越界去改 N1/N2/N6/N7 的既有反例"}
+{"file": "outputs/video-naming-debt-audit-2026-09-19.md", "reason": "核对：P1-8（kind 同词异义）的两处取值域是否都被点到，且 StatJob 与 MediaKind 没有被合并"}

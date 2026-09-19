@@ -1,4 +1,4 @@
-import { isLyricToken, mediaKindOfSongId } from '@okashi/core';
+import { MEDIA_KINDS, isLyricToken, isMediaKind, mediaKindOfSongId, type MediaKind } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
 import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
@@ -181,6 +181,12 @@ export class SqliteIndexer implements Indexer {
   private readonly processConcurrency: number;
   private readonly commitEverySongs: number;
   private readonly onRebuildProgress?: SqliteIndexerOptions['onRebuildProgress'];
+  /**
+   * `readSongStates` 里遇到非法 `media_kind` 的告警闸门（ADR-0030 N8）。
+   * 每个索引器实例只告警一次：非法值会被按 `'audio'` 兜底，但**不允许静默** ——
+   * 项目有「静默降级」的历史包袱（见 `doc/glossary.md`），一次性告警是有意的折中。
+   */
+  private warnedInvalidMediaKind = false;
 
   constructor(options: SqliteIndexerOptions) {
     this.dbPath = options.dbPath;
@@ -844,7 +850,7 @@ export class SqliteIndexer implements Indexer {
         songId: row.song_id,
         lrcPath: row.lrc_path,
         audioPath: row.audio_path,
-        mediaKind: row.media_kind === 'video' ? 'video' : 'audio',
+        mediaKind: this.resolveMediaKind(row.media_kind),
         lrcMtimeMs: Number(row.lrc_mtime_ms),
         audioMtimeMs: Number(row.audio_mtime_ms),
         fileSizeBytes: Number(row.file_size_bytes ?? 0),
@@ -854,6 +860,32 @@ export class SqliteIndexer implements Indexer {
     }
 
     return map;
+  }
+
+  /**
+   * `media_kind` 的读取口径（ADR-0030 N8）：这是全库唯一一处「DB 裸 TEXT → MediaKind」的入口。
+   *
+   * - 合法值 → 原样使用；
+   * - **缺列 / 缺值** → `'audio'`（`media_kind` 是 0.29.0 的后加列，老库缺列时不可能有视频条目，
+   *   与 `search` 与 `fileResolver` 的兜底同源）；
+   * - **非法值**（列存在但存了别的东西）→ 同样按 `'audio'` 兜底，但**告警一次**。
+   *   选兜底而非抛错，是为了不把老库变成不可用；选告警而非静默，是为了不制造又一次静默降级。
+   */
+  private resolveMediaKind(raw: string | undefined): MediaKind {
+    if (raw === undefined || raw === null) {
+      return 'audio';
+    }
+    if (isMediaKind(raw)) {
+      return raw;
+    }
+    if (!this.warnedInvalidMediaKind) {
+      this.warnedInvalidMediaKind = true;
+      console.warn(
+        `[indexer] song_state.media_kind 出现非预期取值 ${JSON.stringify(raw)}，本轮按 'audio' 兜底；` +
+          `合法取值为 ${MEDIA_KINDS.join(' / ')}（ADR-0030 N8）`
+      );
+    }
+    return 'audio';
   }
 
   private upsertSongState(db: Database.Database, song: SongState): void {
@@ -1240,6 +1272,13 @@ export class SqliteIndexer implements Indexer {
     //   file_size_bytes = 视频文件大小
     // 重命名会同时触到 resolveLyricsPath / resolveAudioPath / 增量判定 / 删除豁免
     // 四条链路，本期保留旧列名，取舍写进 ADR-0027。
+    //
+    // 📌 批次 B 会改名（ADR-0030 §2）：`lrc_path` → `text_path`、`audio_path` → `media_path`、
+    // `lrc_mtime_ms`/`audio_mtime_ms` → `text_mtime_ms`/`media_mtime_ms`。
+    // 依据是实测：SQLite 3.53.4 的 `ALTER TABLE … RENAME COLUMN` 保留数据、自动改写依赖视图与索引，
+    // 改名**不需要重建索引库** —— ADR-0027 §3 的「重命名成本明显高于收益」所依据的
+    // 「SQLite 不支持 drop column」是错误前提，已被 ADR-0030 §背景推翻。
+    // 在那之前**不要**新增对这四个列名的依赖；改名时此注释块随列一起改写。
     const songStateColumns = db.prepare(`PRAGMA table_info(song_state);`).all() as Array<{ name: string }>;
     const hasFileSizeBytes = songStateColumns.some((column) => column.name === 'file_size_bytes');
     const hasModifiedAtMs = songStateColumns.some((column) => column.name === 'modified_at_ms');

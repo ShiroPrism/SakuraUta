@@ -119,5 +119,5 @@
 | **契约多份拷贝** | 同一契约在多处手抄且平行漂移：schema 知识三份（indexer DDL / search SQL / ranking 测试）、候选生成两套（cli.ts:82-128 vs searchEngine.ts:193-311，已分叉）、类型多份（SongMetadata×3）。Phase 2 收敛为单一权威。 |
 | **考古层** | 已退役实现残留于仓库的沉积物：`search/src/index.js`（上一代 node:sqlite+FTS5 实现，且已提交进 src/）、`jp-nlp/dist/sudachi-analyzer.js`、`.deploy-app/AGENTS.md`（Kuromoji 时代）、生产库中 189 万行的废弃 FTS 表 `lyric_index`。 |
 | **安全基线四缺** | Electron 层缺失的四项基线：CSP、导航锁定（will-navigate/setWindowOpenHandler）、权限请求处理器、autoUpdater。与 backend 网络敞口（F-01）共同构成 Electron 安全模型的 D+ 评级。 |
-| **媒体 kind 维度** | 字幕搜索（SRT/ASS）的缺失抽象：schema/类型/扫描/查询四层均无"文本来源类型"字段（indexer:119 仅认 .lrc），且 songId 与 lrc 路径绑死、无配对音频不入库。Phase 3 的前置工作。 |
+| ~~**媒体 kind 维度**~~ | <del>字幕搜索（SRT/ASS）的缺失抽象：schema/类型/扫描/查询四层均无"文本来源类型"字段（indexer:119 仅认 .lrc），且 songId 与 lrc 路径绑死、无配对音频不入库。Phase 3 的前置工作。</del><br>**✅ 已兑现（0.29.0）**：`media_kind` 判别列 + `video:` songId 命名空间已落地。见 ADR-0027。残留的**命名**债（`song_state` 列名语义重载、`subtitle_source` 词根游离）见 ADR-0030。 |
 | **同步水位** | API 同步所需的增量标记。当前 `upsertSongState` 整行覆盖且 updated_at 每次刷 `Date.now()`，无法充当水位；删歌为硬删、无墓碑。Phase 4 的前置工作。 |

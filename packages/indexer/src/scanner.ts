@@ -594,8 +594,15 @@ export async function walkAndPair(
 
 interface StatJob {
   candidateIndex: number;
-  /** 文本侧（`.lrc` / 字幕）与媒体侧（音频 / 视频）各一组，语义按 mediaKind 归位。 */
-  kind: 'lrc' | 'subtitle' | 'audio' | 'video';
+  /**
+   * 文本侧（`.lrc` / 字幕）与媒体侧（音频 / 视频）各一组，语义按 mediaKind 归位。
+   *
+   * ⚠️ 字段叫 `jobKind` 而不是 `kind`（ADR-0030 §5）：这是**扫描期的文件分类**，
+   * 与入库后的媒体身份 `MediaKind`（`'audio' | 'video'`）**不是一回事** —— 取值域重合纯属巧合
+   * （本字段额外区分「歌词 vs 字幕」）。两者共用 `kind` 一词会让 `grep kind` 同时命中
+   * 两套逻辑，改 `MediaKind` 时容易误伤扫描分支。**不要**把它们合并成一个类型。
+   */
+  jobKind: 'lrc' | 'subtitle' | 'audio' | 'video';
   filePath: string;
   root: string;
 }
@@ -633,13 +640,13 @@ export async function scanLibrary(options: {
   const statJobs: StatJob[] = candidates.flatMap((candidate, candidateIndex) => [
     {
       candidateIndex,
-      kind: candidate.mediaKind === 'video' ? ('subtitle' as const) : ('lrc' as const),
+      jobKind: candidate.mediaKind === 'video' ? ('subtitle' as const) : ('lrc' as const),
       filePath: candidate.lrcPath,
       root: candidate.lrcRoot
     },
     {
       candidateIndex,
-      kind: candidate.mediaKind === 'video' ? ('video' as const) : ('audio' as const),
+      jobKind: candidate.mediaKind === 'video' ? ('video' as const) : ('audio' as const),
       filePath: candidate.audioPath,
       root: candidate.audioRoot
     }
@@ -674,7 +681,7 @@ export async function scanLibrary(options: {
       );
       continue;
     }
-    if (result.job.kind === 'lrc' || result.job.kind === 'subtitle') {
+    if (result.job.jobKind === 'lrc' || result.job.jobKind === 'subtitle') {
       textStats.set(result.job.candidateIndex, { mtimeMs: result.mtimeMs, sizeBytes: result.sizeBytes });
     } else {
       mediaStats.set(result.job.candidateIndex, { mtimeMs: result.mtimeMs, sizeBytes: result.sizeBytes });

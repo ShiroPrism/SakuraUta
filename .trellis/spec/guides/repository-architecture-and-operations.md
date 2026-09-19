@@ -21,6 +21,11 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
 
 ## 3. Operational Invariants
 
+- **索引库 schema 命名有规范**：新建表/列前先读 `doc/adr/0030-index-schema-naming-conventions.md`
+  （表名主体与单复数、外键、路径列、mtime 列、布尔列、时间戳单位、枚举列、代理主键共 9 条）。
+  规范只约束**新对象**；既有反例已登记为债，不得顺手收敛。
+  ⚠️ 同一 ADR 还纠正了一条会误导读者的旧陈述：SQLite **支持** `RENAME COLUMN` / `RENAME TO` / `DROP COLUMN`，
+  改 schema 标识符**不需要重建索引库**。迁移走 `PRAGMA table_info` 探测 + 幂等 RENAME，且必须同时挂读路径自愈点。
 - Dictionaries are external assets; new environment setup includes `pnpm fetch:dicts`.
 - Changes touching indexing/tokenization/recall/schema must include a rebuild reminder:
   - `pnpm dev:cli -- rebuild`

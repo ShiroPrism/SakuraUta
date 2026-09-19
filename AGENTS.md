@@ -63,6 +63,12 @@ pnpm --filter @okashi/desktop build
 - 改分词词典选择/字段映射/词性口径：至少回归 ① **ipadic 逐字段零变化**（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading` 与改动前一致）；② 换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；③ `形状詞` 类 な-形容词仍进实词口径（`綺麗`/`静か`/`大切`）；④ 标点在上面两条口径下仍不入榜；见 ADR-0008/0020。另注意：**词典版本必须与 `lindera-nodejs` 绑定版本对齐**，不能取"最新"。
 - 改字幕解析/字幕配对（`packages/lyric-parser` 的字幕侧、`packages/indexer` 的扫描配对）：运行 `node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/test/*.test.ts" "packages/indexer/test/*.test.ts"`。夹具是 `resource/` 下两份**真实**字幕（SweetSub 的 `.chs.ass`、NanakoRaws 的 `.srt`），至少回归：`Comment`/`Sign`/`Ruby`/`Name=Credit` 全排除、`text` 与 `translation` 行数、`Format:` 字段顺序打乱后结果不变、清洗后无 `{` 与字面 `\N`、SRT 无 BOM 且多行 cue 合并、一份视频多份字幕的首选优先级。见 ADR-0029。
 - 改媒体模型（`media_kind` 列 / `video:` 命名空间 / `subtitle_source` 表）：先 `pnpm build`（包间解析走 `dist`）再 `pnpm typecheck`；schema 迁移是幂等的 `ALTER TABLE`，但**必须**提醒执行一次重建（`pnpm dev:cli -- rebuild` 或桌面端「保存并重建」）让旧库补列并让视频条目落库。不配视频目录时扫描路径、耗时与音频侧结果必须与改动前一致。见 ADR-0027。
+- ⚠️ **改 schema 标识符（表名/列名）不需要重建索引库**：SQLite **3.53.4**（better-sqlite3 13.0.2）支持
+  `ALTER TABLE … RENAME COLUMN`（3.25+）、`ALTER TABLE … RENAME TO`（3.1+）、`DROP COLUMN`（3.35+）；
+  改名**保留数据、自动改写依赖的索引与视图**。写法沿用 `ensureSchema()` 既有惯例：`PRAGMA table_info` 探测 + 幂等 RENAME（双向可重入）。
+  ⚠️ 迁移**不能只挂 `ensureSchema()`** —— 它只在 indexer 侧调用，而读路径（`fileResolver` / `videoResolver` / `songLibraryService`）是纯只读的、可能先于任何一次索引运行；必须同时挂读路径自愈点，否则「新代码 + 未迁移旧库」会查询不存在的列名。
+  ⓘ 历史上仓内多处记有「SQLite 不支持 drop column，改名要重建」，**那是错的**，曾据此把一次可做的收敛判为「成本高于收益」。见 ADR-0030。
+- 改索引库命名：先读命名规范 `doc/adr/0030-index-schema-naming-conventions.md`（表名主体/单复数、外键、路径列、mtime 列、布尔列、时间戳单位、枚举列、代理主键共 9 条）。规范**只约束新对象**；既有反例已登记为债，不得顺手收敛。
 
 ## 文档索引
 

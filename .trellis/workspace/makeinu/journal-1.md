@@ -465,3 +465,25 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 15: 视频命名债审计 + 批次 A：命名规范落地与零 schema 收敛
+
+**Date**: 2026-09-19
+**Task**: 视频命名债审计 + 批次 A：命名规范落地与零 schema 收敛
+**Branch**: `main`
+
+### Summary
+
+审计 0.29.0 视频功能的命名技术债（10 条），推翻「SQLite 改名要重建」这一错误前提（实测 3.53.4 的 RENAME COLUMN 保留数据、自动改写依赖视图/索引）；产出 ADR-0030（9 条索引库命名规范 + 目标名总表 + 探测式迁移设计）与两批次计划，并建 Trellis 任务树（父 index-schema-naming + 批次 A/B）。批次 A 已完成并合入：MEDIA_KINDS 成为媒体类型唯一真源、StatJob.kind→jobKind 消歧、readSongStates 抽 resolveMediaKind（非法值兜底+告警一次）、ADR-0027 加分叉说明、AGENTS.md 纠正改名能力、glossary 标失效；零 schema 变更，门禁全绿，测试 186·181 pass·0 fail，实证脚本在真实数据上跑通 scanLibrary 与 media_kind 取值域。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `122e0df` | (see git log) |
+| `840386f` | (see git log) |
+
+### Status
+
+[OK] **Completed**

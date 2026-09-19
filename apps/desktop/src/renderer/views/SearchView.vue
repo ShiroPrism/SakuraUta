@@ -92,7 +92,7 @@ import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
  *
  * 右栏完整复用歌词元信息面板 —— 不做行窗口裁剪，命中句靠滚动定位 + 选中高亮指出。
  * 右栏内容由选中的搜索命中驱动，与 `currentTime` 无关；本视图也不含任何播放控制器。
- * 两个进全局播放器的入口（ADR-0023/0025）：命中条目的「全局播放」按钮（装队列 + 从该句起播 + 打开
+ * 两个进全局播放器的入口（ADR-0023/0025）：命中条目的「入队播放」按钮（装队列 + 从该句起播 + 打开
  * 全屏学习面板），以及歌曲卡片标题行右侧的 ▶（装队列 + 从 0 秒起播，不选中命中、不打开面板）。
  */
 
@@ -114,7 +114,7 @@ interface Props {
   formatTime: (seconds: number) => string;
   /** 点命中本体：选中命中 + 单句播放（试听），不碰全局播放状态。 */
   playHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;
-  /** 命中条目上的「全局播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
+  /** 命中条目上的「入队播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
   playHitGlobally: (hit: SearchHitItem & { songId: string }) => Promise<void>;
   /** 歌曲卡片标题行右侧的 ▶：装队列 + 从 0 秒播放整曲，不选中命中、不打开面板（ADR-0025）。 */
   onPlaySong: (songId: string) => void | Promise<void>;

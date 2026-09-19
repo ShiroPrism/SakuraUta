@@ -24,7 +24,7 @@ export function usePlaybackPanels(options: UsePlaybackPanelsOptions) {
 
   const openNowPlaying = () => {
     // Default to tokenized lyrics when a song is already playing.
-    // ⚠️ 保持现状口径（ADR-0024 D7）：从搜索结果点「全局播放」进来时**有歌在播**，因此默认落在
+    // ⚠️ 保持现状口径（ADR-0024 D7）：从搜索结果点「入队播放」进来时**有歌在播**，因此默认落在
     // 「分词」而不是刚装载好的「播放队列」——这是被明确接受的行为，不要顺手"修正"它。
     nowPlayingLeftTab.value = options.getPlayingSongId() ? 'tokenization' : 'queue';
     isNowPlayingOpen.value = true;

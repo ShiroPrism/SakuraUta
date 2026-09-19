@@ -85,13 +85,8 @@ export interface ViewBindingContext {
     playQueueSong: (songId: string) => Promise<void>;
     /** 点搜索命中：选中命中 + 单句播放（只发生在搜索上下文里）。 */
     selectSearchHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;
-    /** 命中条目上的「全局播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
+    /** 命中条目上的「入队播放」：装队列 + 定位播放 + 打开全屏学习面板。 */
     playSearchHitGlobally: (hit: SearchHitItem & { songId: string }) => Promise<void>;
-    /**
-     * 搜索页视频面板的次级入口「在全屏播放面板中打开」。
-     * 复用「全局播放」那条路径；`playQueueEntry` 负责按媒体类型分派。
-     */
-    openHitInNowPlaying: () => void;
     /** 搜索页内嵌面板的单句播放包装：目标恒为选中命中所在的歌曲。 */
     playHitLineSingle: (startSec: number, endSec: number | null, key: string) => void;
     loopHitLineSingle: (startSec: number, endSec: number | null, key: string) => void;
@@ -169,7 +164,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
       detachVideoElement: video.detachVideoElement,
       seekVideo: video.seekVideo,
       toggleVideo: video.toggleVideo,
-      onOpenNowPlaying: shell.openHitInNowPlaying,
       formatTime: shell.formatTime,
       // 面板打开时它盖住了搜索页：让全屏面板当画面宿主，避免两个解码上下文。
       canHost: !panels.isNowPlayingOpen.value,

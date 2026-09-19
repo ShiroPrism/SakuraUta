@@ -23,14 +23,28 @@ const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
  */
 const TIME_MATCH_EPSILON = 0.005;
 
-/** 命中行结束时间的回退量：下一行时间减去它，避免咬到下一行的第一个音。 */
+/**
+ * 结束时间的**回退**量：没有自带结束时间的行（`.lrc` 的常态），用下一行时间减去它，
+ * 避免咬到下一行的第一个音。有自带结束时间的行（字幕）**不走**这条。
+ */
 const LINE_END_GAP = 0.2;
+
+/**
+ * 播放某一行时的兜底时长（秒）：这一行**既没有自带结束时间、也没有下一行**时使用。
+ *
+ * 与 `useShadowReading` 里原本的本地常量同值同义 —— 两处（音频影子、视频试听）必须一致，
+ * 所以放在这里做单点。它是**兜底**，不是口径：字幕行有自带结束时间时（ADR-0032）不会走到它。
+ */
+export const FALLBACK_LINE_DURATION_SEC = 5;
 
 const containsKanaChars = (text: string) => KANA_CHAR_PATTERN.test(text);
 
 /**
  * 把存储层的原始歌词行折成展示行：同一时间戳的多条行合并为一行，
  * 含假名的那条作原文（无则取第一条），另一条无假名的作译文。
+ *
+ * `endTime` 取组内非空值的 **max**（ADR-0032）—— 与解析器合并同时间戳正文轨的口径一致；
+ * 全组都没有自带结束时间则为 `null`（`.lrc` 的常态，由 `getDisplayLineEndTime` 回退到推断）。
  */
 export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[] {
   if (!songLines.length) {
@@ -57,9 +71,18 @@ export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[
       ? linesAtSameTime[1]
       : linesAtSameTime.find((item) => item !== primary && !containsKanaChars(item.rawText));
 
+    let endTime: number | null = null;
+    for (const item of linesAtSameTime) {
+      const candidate = item.endTime;
+      if (typeof candidate === 'number' && (endTime === null || candidate > endTime)) {
+        endTime = candidate;
+      }
+    }
+
     merged.push({
       time: primary.time,
       rawText: primary.rawText,
+      endTime,
       rubyText: primary.rubyText,
       romajiText: primary.romajiText,
       translationText: translation?.rawText
@@ -79,12 +102,22 @@ export function findDisplayLineIndex(lines: DisplayLyricLine[], time: number): n
 }
 
 /**
- * 第 index 行的播放结束时间：下一行时间减去回退量；末行返回 null
- * （由单句播放侧沿用其兜底时长）。index 为 -1 时同样返回 null（未定位到该行）。
+ * 第 index 行的播放结束时间 —— **结束时间的唯一口径**（三级，按优先级）：
+ *
+ * 1. 本行**自带**的 `endTime`（字幕源文件给了结束时间，ADR-0032）→ 原样使用，
+ *    **不减** `LINE_END_GAP`：那是发布组的数据，不是推断；
+ * 2. 否则下一行时间减去 `LINE_END_GAP`（`.lrc` 的既有口径，行为逐字不变）；
+ * 3. 否则 `null`（末行且无自带结束时间）→ 由播放侧用 `FALLBACK_LINE_DURATION_SEC` 兜底。
+ *
+ * `index` 为 -1 时同样返回 `null`（未定位到该行）。
  */
 export function getDisplayLineEndTime(lines: DisplayLyricLine[], index: number): number | null {
   if (index < 0) {
     return null;
+  }
+  const ownEndTime = lines[index].endTime;
+  if (typeof ownEndTime === 'number') {
+    return ownEndTime;
   }
   const next = lines[index + 1];
   return next ? Math.max(next.time - LINE_END_GAP, 0) : null;

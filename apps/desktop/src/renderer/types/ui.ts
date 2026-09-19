@@ -119,8 +119,6 @@ export interface VideoPanelBinding {
   detachVideoElement: (element: HTMLVideoElement | null) => void;
   seekVideo: (time: number) => void;
   toggleVideo: () => void;
-  /** 仅搜索页宿主传（面板里不传）：在全屏播放面板中打开。 */
-  onOpenNowPlaying?: () => void;
   formatTime: (seconds: number) => string;
   /**
    * 本实例是否是「画面宿主」。false = 只显示占位与「在此播放」（**不渲染 `<video>`**，

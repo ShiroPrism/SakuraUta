@@ -5,7 +5,7 @@
       class="flex flex-1 flex-col items-center justify-center gap-2 px-[14px] py-6 text-center text-[var(--ok-text-muted)]"
     >
       <ListMusic class="h-7 w-7" aria-hidden="true" />
-      <p class="text-sm leading-6">播放队列为空：在搜索结果里点「全局播放」装载本次搜索的全部命中。</p>
+      <p class="text-sm leading-6">播放队列为空：在搜索结果里点「入队播放」装载本次搜索的全部命中。</p>
     </div>
 
     <div v-else ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto">

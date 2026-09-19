@@ -1,5 +1,7 @@
 import { ref, watch, type Ref } from 'vue';
 
+import { FALLBACK_LINE_DURATION_SEC } from '../utils/lyricLines.js';
+
 interface ShadowSegment {
   start: number;
   /** null means play until ~5 s after start (last entry fall-back) */
@@ -64,7 +66,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
    */
   let playbackGeneration = 0;
 
-  const FALLBACK_DURATION = 5; // seconds to play for the last entry
+  // 兜底时长与视频试听共用同一个常量（`utils/lyricLines.ts`）：两处必须一致。
+  // 注意它是**兜底**：有下一行时用"下一行 − 0.2s"（由调用方在 `getDisplayLineEndTime` 里算好），
+  // 字幕行则有自己的结束时间，不会走到这里。
 
   /** 等待音频元数据就绪。未就绪就写 currentTime 会被丢弃，play() 也可能被中断。 */
   const ensureShadowReady = async () => {
@@ -141,7 +145,7 @@ export function useShadowReading(options: UseShadowReadingOptions) {
       cleanupTimeUpdate = null;
     }
 
-    const endTime = segment.end ?? segment.start + FALLBACK_DURATION;
+    const endTime = segment.end ?? segment.start + FALLBACK_LINE_DURATION_SEC;
 
     // 音频源刚换过时必须等元数据就绪，否则 currentTime 与 play() 都可能被丢弃。
     try {

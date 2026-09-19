@@ -66,13 +66,13 @@ export async function handleSongLines(
     const rows = db
       .prepare(
         `
-          SELECT id, timestamp AS time, original_text AS raw_text
+          SELECT id, timestamp AS time, original_text AS raw_text, end_sec AS end_time
           FROM song_lyrics
           WHERE song_id = ?
           ORDER BY timestamp ASC
         `
       )
-      .all(songId) as Array<{ id: number; time: number; raw_text: string }>;
+      .all(songId) as Array<{ id: number; time: number; raw_text: string; end_time: number | null }>;
 
     if (rows.length === 0) {
       return [];
@@ -134,6 +134,9 @@ export async function handleSongLines(
         return {
           time: Number(row.time),
           rawText: row.raw_text,
+          // 字幕**自带**结束时间（ADR-0032）；`.lrc` 行恒为 null（它没有结束时间）。
+          // 消费方据此决定"播到自带句尾"还是退回"下一行 − 0.2s"的推断。
+          endTime: row.end_time === null ? null : Number(row.end_time),
           rubyText,
           romajiText
         };

@@ -255,7 +255,7 @@ import { getSongAudioUrl } from './utils/audioUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { buildDisplayLyricLines } from './utils/lyricLines.js';
 import { parseSongIdFallback } from './utils/songId.js';
-import { stripMediaPrefix, mediaKindOfSongId, type MediaKind } from '@okashi/core';
+import { stripMediaPrefix, type MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
 import { AudioPlayerStateKey, AudioPlayerActionsKey } from './types/ui.js';
@@ -700,7 +700,7 @@ const playSongFromList = async (song: { songId: string }) => {
 // 两个入口都是"从这首歌的开头播"，区别只在于**队列要不要顺带装载**：
 //   · 搜索页的卡片 ▶：这次搜索还没装载过队列，顺带装载（保持"面板里展示的队列 = 当前这首歌所属的结果集"）；
 //   · 面板队列里的卡片 ▶：队列已经在位，只播放。
-// 两者都**不选中命中、不打开全屏面板** —— 那是「全局播放」按钮的职责（ADR-0023/0025）。
+// 两者都**不选中命中、不打开全屏面板** —— 那是「入队播放」按钮的职责（ADR-0023/0025）。
 // 「整曲播放没有命中句身份」这件事由 `queue.alignCursorToSongStart` 兜住（否则游标会被写成 -1，
 // 高亮消失、底部条上一条/下一条双双变灰）。
 
@@ -763,13 +763,16 @@ const loopHitLines = (segments: { start: number; end: number | null }[], key: st
 /**
  * 点搜索命中 = 选中命中 + 「试听」这一句。
  *
- * 音频与视频的试听语义**刻意不同**（父设计 §2.8，别为"一致"统一掉）：
- * - 音频 = 单句试听（影子播放，播到句尾自停）；
- * - 视频 = seek 到该句起点并**继续往下播** —— 视频是线性媒体，停在句尾会把画面断在半句话上，
- *   而且"按区间播放"的语义属于歌词学习，不适用于视频。
+ * 音频与视频**现在是同一条语义**（ADR-0032 取代了 0.29.0 的"视频继续往下播"）：
+ * 两者都是"只播这一句、播完自停"。差别只在执行者：
+ * - 音频 = 影子播放（独立 `<audio>` + `timeupdate` 越界自停）；
+ * - 视频 = 视频播放器的 `previewVideoLine`（宿主 `<video>` + 句尾边界自停）。
+ *
+ * 结束点的口径两者共用 `hitContext.buildPreviewTarget`：优先用**字幕自带的结束时间**，
+ * 没有才退到"下一行 − 0.2s"，再没有才由播放侧兜底 —— 见 `utils/lyricLines.ts`。
  *
  * 两条路径都不写 playingSongId / currentQueueIndex / activeAudioUrl，不改全局音频源，
- * 不记「最近播放」，也不打开全屏面板 —— 打开面板是「全局播放」的职责。
+ * 不记「最近播放」，也不打开全屏面板 —— 打开面板是「入队播放」的职责。
  */
 let hitSelectionToken = 0;
 
@@ -786,7 +789,11 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
   if (hit.mediaKind === 'video') {
     // 视频的"当前媒体"由 `useVideoPlayer` 自己持有身份（写 `currentVideoHit`），
     // 队列游标不在这里动 —— 单句试听不是"入队播放"。
-    await video.playVideoLine(hit.songId, hit.time);
+    const target = hitContext.buildPreviewTarget(hit.time);
+    if (!target) {
+      return;
+    }
+    await video.previewVideoLine(target.songId, target.start, target.end, target.key);
     return;
   }
 
@@ -794,7 +801,7 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
 };
 
 /**
- * 命中 → 全局播放（唯一显式入口）。
+ * 命中 → 全局播放（唯一显式入口；**界面文案是「入队播放」**，见 ADR-0032）。
  *
  * 装载队列（该次搜索的全部命中）→ 队列游标落在该命中 → 定位到该句时间并播放 →
  * 打开全屏学习面板。媒体分派全在 `playQueueEntry` 里：视频分支会先把面板打开、
@@ -825,26 +832,6 @@ const handleParseImport = async () => {
 
 const onUpdateSearchHistoryLimit = (value: number) => {
   search.searchHistoryLimit.value = value;
-};
-
-/**
- * 搜索页视频面板的次级入口「在全屏播放面板中打开」。
- *
- * 复用「全局播放」那一条路径（装队列 + 定位该句 + 起播 + 开面板），不新开一条边：
- * 它是同一个意图的另一个按钮，不是第二套语义。
- */
-const openSelectedHitInNowPlaying = () => {
-  const selected = hitContext.selectedHit.value;
-  if (!selected) {
-    return;
-  }
-  void playSearchHitGlobally({
-    songId: selected.songId,
-    time: selected.time,
-    rawText: selected.rawText,
-    mediaKind: mediaKindOfSongId(selected.songId),
-    tokens: selected.tokens
-  });
 };
 
 // ── 2.5 播放上下文的展示投影（底栏播放条 / 全屏面板标题栏）──────────────────────
@@ -1105,7 +1092,6 @@ const viewBindings = useViewBindings({
     playQueueSong,
     selectSearchHit,
     playSearchHitGlobally,
-    openHitInNowPlaying: openSelectedHitInNowPlaying,
     playHitLineSingle,
     loopHitLineSingle,
     playHitLines,

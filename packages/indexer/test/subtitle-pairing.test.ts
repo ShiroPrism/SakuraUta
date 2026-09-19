@@ -275,6 +275,73 @@ test('视频入库：只写正文轨、写 media_kind=video、落选字幕只进
   }
 });
 
+/**
+ * 字幕**自带**结束时间入库（ADR-0032）：它是"视频命中行只播一句"的地基。
+ * 三面一起锁：字幕行写 end_sec、同时间戳正文轨合并后取 max、`.lrc` 行恒 NULL（不得伪造）。
+ */
+test('字幕自带结束时间入库：写 end_sec、同时间戳取 max、LRC 行恒 NULL（ADR-0032）', async () => {
+  const root = await makeTree();
+  const dbPath = path.join(root, 'test.sqlite');
+  const MERGED_BASE = '[Test] Merged Text Track';
+  const MERGED_ASS = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    '',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    // 同一 Start 的两条**正文轨**（同时说话）：上游解析器合并为一行、endTime 取 max。
+    'Dialogue: 0,0:00:01.00,0:00:02.00,Text - JP,,0,0,0,,同時発話A',
+    'Dialogue: 0,0:00:01.00,0:00:03.50,Text - JP,,0,0,0,,同時発話B',
+    ''
+  ].join('\n');
+
+  try {
+    await writeVideo(root, VIDEO_BASE, [`${VIDEO_BASE}.chs.ass`]);
+    await writeFile(path.join(root, `${MERGED_BASE}.mkv`), Buffer.from('dummy-video-bytes'));
+    await writeFile(path.join(root, `${MERGED_BASE}.ass`), MERGED_ASS, 'utf8');
+    // 同树再放一首音频 + LRC：`.lrc` 格式没有结束时间 → 该列必须保持 NULL。
+    await writeFile(path.join(root, 'song1.mp3'), Buffer.from('dummy-audio-bytes'));
+    await writeFile(path.join(root, 'song1.lrc'), '[00:01.00]最初の行\n[00:02.50]二番目の行\n', 'utf8');
+
+    await makeVideoIndexer(root, dbPath).rebuild();
+
+    // ASS 夹具的正文轨：1.0→2.0、3.0→4.0（Sign 卡与译文轨不入库）
+    const videoEnds = readRows<{ timestamp: number; end_sec: number | null }>(
+      dbPath,
+      `SELECT timestamp, end_sec FROM song_lyrics WHERE media_kind = 'video' AND song_id = 'video:${VIDEO_BASE}' ORDER BY timestamp`
+    );
+    assert.deepEqual(
+      videoEnds.map((row) => [Number(row.timestamp), row.end_sec]),
+      [
+        [1, 2],
+        [3, 4]
+      ]
+    );
+
+    // 合并行：一行、endTime 取 max（3.5 而不是 2.0）
+    const mergedRows = readRows<{ timestamp: number; original_text: string; end_sec: number | null }>(
+      dbPath,
+      `SELECT timestamp, original_text, end_sec FROM song_lyrics WHERE song_id = 'video:${MERGED_BASE}'`
+    );
+    assert.equal(mergedRows.length, 1, '同时间戳正文轨在入库前已合并为一行');
+    assert.equal(Number(mergedRows[0].timestamp), 1);
+    assert.equal(mergedRows[0].end_sec, 3.5);
+    assert.equal(mergedRows[0].original_text, '同時発話A\n同時発話B');
+
+    const audioEnds = readRows<{ end_sec: number | null }>(
+      dbPath,
+      "SELECT end_sec FROM song_lyrics WHERE media_kind = 'audio'"
+    );
+    assert.equal(audioEnds.length, 2);
+    assert.ok(
+      audioEnds.every((row) => row.end_sec === null),
+      'LRC 行不得被写入结束时间（推断口径留在消费侧）'
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('视频增量：字幕 mtime 变化会重跑该条目，视频补齐后条目出现', async () => {
   const root = await makeTree();
   const dbPath = path.join(root, 'test.sqlite');

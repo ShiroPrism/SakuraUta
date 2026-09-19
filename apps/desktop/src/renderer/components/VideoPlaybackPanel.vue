@@ -9,7 +9,10 @@
     1. 不做注音 / 罗马音（本期范围外）；
     2. 不做工具栏（翻译/罗马音/时间轴/多选/复制是歌词学习能力）；
     3. 不做第二套播放控制（播放/暂停/进度留在底栏播放条的既有实现里）；
-    4. 点行 = seek 并**继续播**（不设句尾停止点 —— 视频是线性媒体）。
+    4. 点行 = seek 并**保持当前播放/暂停状态**（不设句尾停止点 —— 这里是"跳到这一句"，
+       不是"试听这一句"）。
+       ⚠️ 与**搜索结果卡片里的命中行**刻意不同：那边点行 = 单句试听、播完自停（ADR-0032）。
+       同形不同交互是有意保留的：本列表是定位面，改成播放会同时破坏"暂停态点行仍是暂停态"。
   -->
   <div class="flex h-full min-h-0 flex-col overflow-hidden" data-testid="video-playback-panel">
     <!-- 上半「视频舞台」：按原始宽高比**完整**显示（object-contain），高度上限为容器 56%。
@@ -27,7 +30,7 @@
         playsinline
       ></video>
 
-      <!-- 非宿主：**不渲染 `<video>`**（避免两个解码上下文），只给占位与次级入口 -->
+      <!-- 非宿主：**不渲染 `<video>`**（避免两个解码上下文），只给占位与「在此播放」 -->
       <div
         v-else
         class="flex flex-col items-center justify-center gap-3 px-6 text-center"
@@ -134,19 +137,6 @@
         </div>
       </div>
     </div>
-
-    <!-- 唯一的次级入口（仅搜索页宿主传）：在全屏播放面板中打开。
-         面板里不传 —— 它本来就是面板。 -->
-    <div v-if="onOpenNowPlaying" class="mt-2 flex justify-end">
-      <button
-        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[var(--ok-border-emphasis)] hover:text-[var(--ok-text-primary)]"
-        type="button"
-        @click="onOpenNowPlaying"
-      >
-        <Maximize2 :size="12" />
-        在全屏播放面板中打开
-      </button>
-    </div>
   </div>
 </template>
 
@@ -161,7 +151,7 @@ import {
   type ComponentPublicInstance,
   type CSSProperties
 } from 'vue';
-import { Maximize2, VideoOff } from '@lucide/vue';
+import { VideoOff } from '@lucide/vue';
 import { centerRowInScroller } from '../utils/centerRowInScroller.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 
@@ -183,7 +173,6 @@ interface Props {
   detachVideoElement: (element: HTMLVideoElement | null) => void;
   seekVideo: (time: number) => void;
   toggleVideo: () => void;
-  onOpenNowPlaying?: () => void;
   formatTime: (seconds: number) => string;
   canHost: boolean;
   /** 行形制（字号/透明度/位移）复用 `useLyricsDisplay.getLyricLineStyle`，不重写。 */

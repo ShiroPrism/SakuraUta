@@ -320,7 +320,14 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
         'updated_at',
         'media_kind'
       ]);
-      assert.deepEqual(columnsOf('song_lyrics'), ['id', 'song_id', 'timestamp', 'original_text', 'media_kind']);
+      assert.deepEqual(columnsOf('song_lyrics'), [
+        'id',
+        'song_id',
+        'timestamp',
+        'original_text',
+        'media_kind',
+        'end_sec'
+      ]);
       assert.deepEqual(columnsOf('lyric_tokens'), [
         'lyric_id',
         'token_index',
@@ -362,6 +369,8 @@ test('schema 迁移幂等：重复 ensureSchema（多次 index）不重复加列
         (row) => row.name
       );
       assert.equal(columns.filter((name) => name === 'media_kind').length, 1);
+      // end_sec 同理：重复 index/rebuild 不得把列加两遍（ADR-0032）
+      assert.equal(columns.filter((name) => name === 'end_sec').length, 1);
       const songStateColumns = (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map(
         (row) => row.name
       );

@@ -171,7 +171,7 @@ export function useSearch(options: UseSearchOptions) {
       if (recordNoResultSearchHistory.value || results.value.length > 0) {
         pushSearchHistory(normalizedWord);
       }
-      // 搜索不改写任何播放侧状态：播放队列由「全局播放」装载（ADR-0023）。
+      // 搜索不改写任何播放侧状态：播放队列由「入队播放」装载（ADR-0023）。
     } catch (searchError) {
       options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
       results.value = [];

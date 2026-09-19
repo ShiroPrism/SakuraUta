@@ -15,6 +15,15 @@
 export interface DisplayLyricLine {
   time: number;
   rawText: string;
+  /**
+   * 本行的**自带结束时间**（秒），来自字幕源文件（ADR-0032）；`null` = 没有
+   * （`.lrc` 行全部如此）。组内多条原始行时取非空值的 max，与解析器的
+   * "同时间戳正文轨合并取 max"同一口径。
+   *
+   * 结束时间的**三级口径**在 `getDisplayLineEndTime` 里（自带 > 下一行 − 0.2s > null），
+   * 不要在消费方另写一份。
+   */
+  endTime: number | null;
   rubyText?: string;
   romajiText?: string;
   translationText?: string;

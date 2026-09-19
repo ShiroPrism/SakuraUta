@@ -68,6 +68,14 @@ export interface IndexRecord {
   reading?: string;
   pos?: string;
   lang?: string;
+  /**
+   * 该行的**自带结束时间**（秒）。只有字幕来源才有 —— `.lrc` 格式没有结束时间，
+   * 音频行一律 `undefined`（入库为 NULL），音频侧的"下一行 − 0.2s"推断因此保持不变。
+   *
+   * 一行内的**每一条记录**都带同一个值（含 `base:''` 的哨兵行与各 token 行）：
+   * `upsertWithDb` 取 `first.endTime`，这样不必依赖"哨兵一定是第一条"这一隐式不变量。
+   */
+  endTime?: number | null;
 }
 
 interface SongState extends SongFile {
@@ -576,7 +584,11 @@ export class SqliteIndexer implements Indexer {
     | {
         ok: true;
         song: SongState;
-        lines: Array<{ time: number; rawText: string }>;
+        /**
+         * `endTime` 只有字幕来源会填（`.lrc` 没有结束时间，字段缺省）。
+         * 形状与 `IndexRecord.endTime` 同一口径，一路带到入库。
+         */
+        lines: Array<{ time: number; rawText: string; endTime?: number | null }>;
         invalidLineCount: number;
       }
     | { ok: false; song: SongState; errorMessage: string }
@@ -601,7 +613,10 @@ export class SqliteIndexer implements Indexer {
             .filter((line) => line.role === 'text')
             .map((line) => ({
               time: line.time,
-              rawText: line.rawText
+              rawText: line.rawText,
+              // 字幕**自带**结束时间（ADR-0032）：同时间戳正文轨已在上游合并并取 max。
+              // 这里曾把它丢掉，导致下游只能用"下一行 − 0.2s"推断。
+              endTime: line.endTime
             })),
           invalidLineCount: parsed.counts.invalid
         };
@@ -728,7 +743,7 @@ export class SqliteIndexer implements Indexer {
 
   private buildRecordsFromTokens(
     songId: string,
-    lines: Array<{ time: number; rawText: string }>,
+    lines: Array<{ time: number; rawText: string; endTime?: number | null }>,
     tokenBatches: Token[][]
   ): { records: IndexRecord[]; duplicateTimestampLineCount: number } {
     let duplicateTimestampLineCount = 0;
@@ -736,13 +751,17 @@ export class SqliteIndexer implements Indexer {
     const records: IndexRecord[] = [];
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
+      // 一行的所有记录带同一个 endTime（含哨兵与各 token 行）：入库取 `first.endTime`，
+      // 不依赖"哨兵必为第一条"。`.lrc` 行的 `line.endTime` 为 undefined → 入库为 NULL。
+      const endTime = line.endTime ?? null;
       records.push({
         songId,
         lineIndex: index,
         time: line.time,
         base: '',
         surface: '',
-        rawText: line.rawText
+        rawText: line.rawText,
+        endTime
       });
 
       const timestampKey = line.time.toFixed(3);
@@ -767,7 +786,8 @@ export class SqliteIndexer implements Indexer {
           rawText: line.rawText,
           reading: token.reading,
           pos: token.pos,
-          lang: token.lang
+          lang: token.lang,
+          endTime
         });
       }
     }
@@ -793,9 +813,12 @@ export class SqliteIndexer implements Indexer {
 
     // media_kind 由 songId 前缀推出（ADR-0027 §1：`video:` 是身份的**唯一**来源），
     // 不从 `IndexRecord` 收字段 —— 这样 `upsert()` 的既有调用方形状不变。
+    //
+    // `end_sec` 不同：它**推不出来**，只能由解析结果带进来（ADR-0032）。所以它是
+    // `IndexRecord` 的字段，与本函数的其他字段一样从 `first` 取。
     const insertLine = db.prepare(`
-      INSERT INTO song_lyrics (song_id, timestamp, original_text, media_kind)
-      VALUES (?, ?, ?, ?)
+      INSERT INTO song_lyrics (song_id, timestamp, original_text, media_kind, end_sec)
+      VALUES (?, ?, ?, ?, ?)
     `);
 
     const insertToken = db.prepare(`
@@ -805,7 +828,13 @@ export class SqliteIndexer implements Indexer {
 
     for (const [, tokenRecords] of lineMap) {
       const first = tokenRecords[0];
-      const lineResult = insertLine.run(first.songId, first.time, first.rawText, mediaKindOfSongId(first.songId));
+      const lineResult = insertLine.run(
+        first.songId,
+        first.time,
+        first.rawText,
+        mediaKindOfSongId(first.songId),
+        first.endTime ?? null
+      );
       const lyricId = Number(lineResult.lastInsertRowid);
 
       const sortedTokens = tokenRecords
@@ -1194,7 +1223,8 @@ export class SqliteIndexer implements Indexer {
         song_id TEXT NOT NULL,
         timestamp REAL NOT NULL,
         original_text TEXT NOT NULL,
-        media_kind TEXT NOT NULL DEFAULT 'audio'
+        media_kind TEXT NOT NULL DEFAULT 'audio',
+        end_sec REAL
       );
     `);
 
@@ -1224,6 +1254,15 @@ export class SqliteIndexer implements Indexer {
     const lyricColumns = db.prepare('PRAGMA table_info(song_lyrics);').all() as Array<{ name: string }>;
     if (!lyricColumns.some((column) => column.name === 'media_kind')) {
       db.exec("ALTER TABLE song_lyrics ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");
+    }
+
+    // 迁移：0.31.0 之前的库没有 end_sec 列（ADR-0032）。
+    // 列本身可加，但**值**要等一次重新解析该文件才写进去 —— 增量索引按 mtime 跳过未改文件，
+    // 所以旧库的视频行会停在 NULL（行为退回"下一行 − 0.2s"推断，功能不坏），
+    // 想要字幕真值结束时间必须**重建一次**。
+    // ⚠️ 本项目未发布，故**有意不写**读路径自愈与只读缺列兜底（那是发布期需求，见 C4/ADR-0032）。
+    if (!lyricColumns.some((column) => column.name === 'end_sec')) {
+      db.exec('ALTER TABLE song_lyrics ADD COLUMN end_sec REAL;');
     }
 
     db.exec(`

@@ -1,6 +1,7 @@
 import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue';
 
 import { getSongVideoUrl } from '../utils/mediaUrl.js';
+import { FALLBACK_LINE_DURATION_SEC } from '../utils/lyricLines.js';
 
 /**
  * 与音频侧 `currentPlayingHit` 同形的**最小命中身份**（ADR-0023/0026）：
@@ -51,7 +52,19 @@ export interface UseVideoPlayer {
   detachVideoElement: (el: HTMLVideoElement | null) => void;
 
   // 动作
+  /**
+   * 从这句起**连续播到片尾**（入队播放 / 队列行 / 上一条·下一条 / 卡片 ▶ 都走它）。
+   * 会解除可能存在的句尾边界。
+   */
   playVideoLine: (songId: string, time: number) => Promise<void>;
+  /**
+   * 只播这一句（**搜索命中行的单句试听**，ADR-0032）：到 `end` 秒自动暂停。
+   *
+   * - `end` = 该句结束时间（秒），来自字幕自带结束时间（`getDisplayLineEndTime` 的三级口径）；
+   *   为 `null` 时退到 `start + FALLBACK_LINE_DURATION_SEC`；
+   * - `key` = `buildLinePlaybackKey(songId, start)`：**同一个 key 再点 = 停止**（与音频试听同口径）。
+   */
+  previewVideoLine: (songId: string, start: number, end: number | null, key: string) => Promise<void>;
   toggleVideo: () => void;
   seekVideo: (time: number) => void;
   pauseVideo: () => void;
@@ -73,6 +86,9 @@ export interface UseVideoPlayer {
  * 互斥在第一个 `await` 之前、乐观落点、世代号、`nextTick`、AbortError 静默、
  * `loadedmetadata` 回写时长；`videoDecodeFailed` 只认真实 `error` 事件，
  * **不用** `canPlayType`（ADR-0028 第 1 条）。
+ *
+ * 此外它还是**句尾边界**（单句试听）的唯一持有者（ADR-0032）：边界随试听请求武装、
+ * 随任何非试听的起播/定位解除，从不寄存在元素或组件上。
  */
 
 // ── 模块级状态 ────────────────────────────────────────────────────────────────
@@ -95,8 +111,24 @@ const videoDecodeFailed = ref(false);
  * 并把新请求造成的 `AbortError` 当失败弹给用户（ADR-0026 记录的两种失效形态）。
  */
 let videoPlayGeneration = 0;
-/** 宿主未挂载时登记的播放意图，由 `attachVideoElement` 消费（design §2.4 第 4 步）。 */
-let pendingTarget: VideoHitIdentity | null = null;
+
+/**
+ * 已武装的**句尾边界**（秒）与它所属的试听行键（ADR-0032）；`null` / `''` = 无边界。
+ *
+ * 边界属于**试听请求**，不属于媒体元素：`previewVideoLine` 武装它，其余任何"起播/定位"
+ * （`playVideoLine` / `seekVideo` / 停流 / 宿主卸载）都解除它。暂停与恢复**不动**它 ——
+ * 与音频影子同口径（"end-of-line stop stays effective after resume"）。
+ *
+ * 不是响应式：它是播放动作的内部约束，没有任何界面读它（元素属性才是唯一真相）。
+ */
+let lineEndSec: number | null = null;
+let previewKey = '';
+
+/**
+ * 宿主未挂载时登记的播放意图，由 `attachVideoElement` 消费（design §2.4 第 4 步）。
+ * 句尾边界随意图一起带走 —— 否则"命中行的试听请求早于宿主挂载"会丢掉试听语义。
+ */
+let pendingTarget: { songId: string; time: number; endSec: number | null; key: string } | null = null;
 /**
  * 当前赋给元素的源。**不能**用 `el.src` 比对：读回的是浏览器归一化后的绝对地址，
  * 与 `encodeURIComponent` 过的 URL 可能不等（与 `useAudioPlayer.activeAudioUrl` 同理由）。
@@ -189,8 +221,44 @@ const writeDurationBack = (): void => {
   });
 };
 
+/**
+ * 解除句尾边界（连同试听行键）。**所有"非试听"的起播与定位都必须调它**，
+ * 否则会留下一个陈旧边界：表现为"下次随便播点什么，播到一半自己停住"。
+ */
+const clearLineBoundary = (): void => {
+  lineEndSec = null;
+  previewKey = '';
+};
+
+/** 武装 / 覆盖句尾边界（`null` = 本次请求不带边界 → 等价于解除）。 */
+const applyLineBoundary = (boundary: { endSec: number; key: string } | null): void => {
+  lineEndSec = boundary ? boundary.endSec : null;
+  previewKey = boundary ? boundary.key : '';
+};
+
+/**
+ * 试听停止的**唯一收口**（句尾到点、同一行再点共用）：停流 + 解除边界。
+ *
+ * 保留 `currentVideoHit` / `videoCurrentTime`：这条视频仍是「当前媒体」（底栏继续显示、
+ * 队列游标仍能对齐），画面停在句尾那一帧 —— **不**回退到句首（ADR-0032 的决策：
+ * 与音频试听一致，停止即停在结束位置）。
+ */
+const stopVideoPreview = (): void => {
+  clearLineBoundary();
+  const element = ownerElement.value;
+  if (element && !element.paused) {
+    element.pause();
+  }
+};
+
 const handleElementTimeUpdate = (event: Event): void => {
-  videoCurrentTime.value = (event.currentTarget as HTMLVideoElement).currentTime;
+  const element = event.currentTarget as HTMLVideoElement;
+  videoCurrentTime.value = element.currentTime;
+  // 句尾边界：到点即停。判定用 `>=` 而不是相等 —— `timeupdate` 的粒度约 250ms，
+  // 实际会略微越过句尾（与音频影子同一精度，ADR-0032 已接受这一代价）。
+  if (lineEndSec !== null && element.currentTime >= lineEndSec) {
+    stopVideoPreview();
+  }
 };
 
 const handleElementPlay = (): void => {
@@ -296,12 +364,17 @@ const waitForMetadata = (element: HTMLVideoElement, generation: number): Promise
   });
 
 /**
- * 播放一条视频命中（视频模式的全局播放动作）。
+ * 起播的**唯一实现**（`playVideoLine` / `previewVideoLine` 都走它，区别只在 `boundary`）。
  *
- * ⚠️ 与音频侧的**刻意差异**（父设计 §2.8）：视频是线性媒体，命中行只是"从这里开始"，
- * 不设句尾停止点、不参与影子播放。这不是遗漏，别去「统一」掉。
+ * `boundary` 非空 = 只播到该句结束（单句试听，ADR-0032）；为空 = 从这点起连续播到片尾。
+ * 武装边界与"乐观落点"同拍，**都在第一个 await 之前** —— 边界是"请求"的属性，
+ * 不是元素的属性（与 ADR-0026 的互斥纪律同源）。
  */
-const playVideoLine = async (songId: string, time: number): Promise<void> => {
+const startVideoPlayback = async (
+  songId: string,
+  time: number,
+  boundary: { endSec: number; key: string } | null
+): Promise<void> => {
   const generation = (videoPlayGeneration += 1);
   const options = playbackOptions ?? defaultOptions;
 
@@ -320,12 +393,20 @@ const playVideoLine = async (songId: string, time: number): Promise<void> => {
   videoCurrentTime.value = targetTime;
   videoDecodeFailed.value = false;
   videoError.value = null;
+  // 边界同样随请求立即武装/解除：`null` 会把它清掉，所以任何"非试听"的起播
+  // 天然解除上一个试听留下的边界（ADR-0032）。
+  applyLineBoundary(boundary);
 
   const element = ownerElement.value;
   if (!element) {
     // 宿主还没挂载（切换右侧组件有一帧的延迟，而 play() 不能等）：登记待办，
     // 由 `attachVideoElement` 消费。这条分支是必须的（design §2.4 第 4 步）。
-    pendingTarget = { songId, time: targetTime };
+    pendingTarget = {
+      songId,
+      time: targetTime,
+      endSec: boundary?.endSec ?? null,
+      key: boundary?.key ?? ''
+    };
     return;
   }
   pendingTarget = null;
@@ -367,6 +448,8 @@ const playVideoLine = async (songId: string, time: number): Promise<void> => {
     videoDecodeFailed.value = true;
     currentVideoHit.value = previousHit;
     videoCurrentTime.value = previousTime;
+    // 回滚也要解除边界：否则会留下一个"下次起播莫名停住"的陈旧句尾。
+    clearLineBoundary();
     return;
   }
 
@@ -391,7 +474,47 @@ const playVideoLine = async (songId: string, time: number): Promise<void> => {
     videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
     currentVideoHit.value = previousHit;
     videoCurrentTime.value = previousTime;
+    // 同上：失败回滚时不留陈旧边界。
+    clearLineBoundary();
   }
+};
+
+/**
+ * 从这句起**连续播到片尾**（入队播放 / 队列行 / 上一条·下一条 / 卡片 ▶）。
+ *
+ * 与 `previewVideoLine` 的分野只有一件：**不带句尾边界**。"视频是线性媒体所以不设停止点"
+ * 这一 0.29.0 的取舍已被 ADR-0032 取代 —— 现在「连续播」是这类入口的语义选择，
+ * 而搜索命中行的试听是"只播一句"。
+ */
+const playVideoLine = async (songId: string, time: number): Promise<void> =>
+  startVideoPlayback(songId, time, null);
+
+/**
+ * 只播这一句（搜索命中行的**单句试听**，ADR-0032）。
+ *
+ * - `end` 为 `null`（没有自带结束时间、也没有下一行）时退到兜底时长 —— 与音频影子同值同源；
+ * - `end` 落在起点之前（脏数据）：同样退到兜底，而不是"起播即停"；
+ * - 同一个 `key` 再点 = 停止（镜像 `useShadowReading.startPlayback` 的"同 key 同模式再点"）。
+ *   该判定必须在取源与任何 `await` 之前 —— 停止不需要知道视频地址。
+ */
+const previewVideoLine = async (
+  songId: string,
+  start: number,
+  end: number | null,
+  key: string
+): Promise<void> => {
+  const startSec = Number.isFinite(start) && start > 0 ? start : 0;
+  const endSec =
+    typeof end === 'number' && Number.isFinite(end) && end > startSec
+      ? end
+      : startSec + FALLBACK_LINE_DURATION_SEC;
+
+  if (key !== '' && previewKey === key && isVideoPlaying.value) {
+    stopVideoPreview();
+    return;
+  }
+
+  await startVideoPlayback(songId, startSec, { endSec, key });
 };
 
 /** 宿主注册：新 owner 接棒时必须让旧 owner 停住（同一时刻只有一个元素在播，R3.2）。 */
@@ -414,11 +537,15 @@ const attachVideoElement = (element: HTMLVideoElement | null): void => {
   // `<video>`，而音量/倍速是单例状态、不在元素上 —— 不回填就等于"切个页面倍速就没了"。
   applyOutputSettings(element);
 
-  // 待办目标优先：宿主未挂载时登记的播放意图在这里消费。
+  // 待办目标优先：宿主未挂载时登记的播放意图在这里消费（含它的句尾边界）。
   if (pendingTarget) {
     const target = pendingTarget;
     pendingTarget = null;
-    void playVideoLine(target.songId, target.time);
+    void startVideoPlayback(
+      target.songId,
+      target.time,
+      target.endSec === null ? null : { endSec: target.endSec, key: target.key }
+    );
     return;
   }
 
@@ -462,9 +589,16 @@ const detachVideoElement = (element: HTMLVideoElement | null): void => {
   ownerElement.value = null;
   isVideoPlaying.value = false;
   videoCurrentTime.value = 0;
+  // 宿主卸载 = 位置已复位：留着边界只会变成"恢复播放后莫名停住"（ADR-0032 的边界生命周期表）。
+  clearLineBoundary();
 };
 
-/** 互斥用：只暂停，保留目标与身份（可恢复）。 */
+/**
+ * 互斥用：只暂停，保留目标与身份（可恢复）。
+ *
+ * **不解除句尾边界**：视频的互斥是"暂停"而不是"终止"（与影子播放的终止不同），
+ * 恢复后仍应在该句尾停 —— 与音频影子的"end-of-line stop stays effective after resume"同口径。
+ */
 const pauseVideo = (): void => {
   const element = ownerElement.value;
   if (element && !element.paused) {
@@ -477,6 +611,7 @@ const stopVideo = (): void => {
   // 让在途的"等元数据 → seek → play"续段作废。
   videoPlayGeneration += 1;
   pendingTarget = null;
+  clearLineBoundary();
 
   const element = ownerElement.value;
   if (element) {
@@ -515,9 +650,15 @@ const toggleVideo = (): void => {
   element.pause();
 };
 
-/** 定位（字幕行点击 / 进度条拖动）。**不**改 `currentVideoHit`：与音频侧一致，命中身份是"播放目标"而非实时位置。 */
+/**
+ * 定位（字幕行点击 / 进度条拖动）。**不**改 `currentVideoHit`：与音频侧一致，命中身份是"播放目标"而非实时位置。
+ *
+ * 同时**解除句尾边界**：用户显式挑了位置 = 接管了播放，旧试听的句尾不该再拦下来（ADR-0032）。
+ * 这是"右栏点字幕行不会因为上一次试听而停住"的实现点。
+ */
 const seekVideo = (time: number): void => {
   const target = Number.isFinite(time) && time > 0 ? time : 0;
+  clearLineBoundary();
   const element = ownerElement.value;
   if (element) {
     element.currentTime = target;
@@ -537,6 +678,7 @@ function buildApi(): UseVideoPlayer {
     attachVideoElement,
     detachVideoElement,
     playVideoLine,
+    previewVideoLine,
     toggleVideo,
     seekVideo,
     pauseVideo,

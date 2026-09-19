@@ -45,7 +45,7 @@
     <!--
       卡片本体（歌曲卡 + 命中行 + 「Anki」）由 `SongHitsCard` 提供，与全屏播放面板左栏的「播放队列」
       共用同一份 markup——"视觉一致"靠同一个组件保证，不靠两处保持同步（ADR-0024）。
-      搜索页与面板的差异只有两处：点行 = 单句试听（这里），且行尾保留「全局播放」按钮。
+      搜索页与面板的差异只有两处：点行 = 单句试听（这里），且行尾保留「入队播放」按钮。
     -->
     <ul v-else class="flex list-none flex-col gap-3">
       <SongHitsCard
@@ -59,13 +59,19 @@
         :open-anki-modal="openAnkiModal"
       >
         <template #hit-actions="{ hit }">
+          <!--
+            文案是「入队播放」而不是「全局播放」（ADR-0032）：这个按钮的真实动作是
+            **装载播放队列 + 从这一句开始播放 + 打开学习面板**，「入队」把它说清楚了；
+            「全局播放」作为**领域词**保留（它命名的是那条交叉边，不是按钮文字）。
+            ⚠️ 不要把标签改成「查看分词」之类只描述落点的词 —— 它含起播，说"查看"会让人预期落空。
+          -->
           <button
             class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[color-mix(in_srgb,var(--ok-brand)_18%,transparent)]"
-            title="加入播放队列并打开全屏学习面板"
+            title="装载本次搜索的全部命中、从这句开始播放、并打开学习面板"
             @click.stop="playHitGlobally(hit)"
           >
             <ListMusic class="h-3.5 w-3.5" />
-            全局播放
+            入队播放
           </button>
         </template>
       </SongHitsCard>
@@ -104,8 +110,8 @@ interface Props {
    */
   playHit: (result: SearchHit) => void | Promise<void>;
   /**
-   * 命中条目上的「全局播放」按钮：装载播放队列、定位到这一句并开始播放，
-   * 然后打开全屏学习面板。与 `playHit` 是两件事（按钮上带 `@click.stop`）。
+   * 命中条目上的「入队播放」按钮（界面文案；领域词仍是「全局播放」）：装载播放队列、
+   * 定位到这一句并开始播放，然后打开全屏学习面板。与 `playHit` 是两件事（按钮上带 `@click.stop`）。
    */
   playHitGlobally: (result: SearchHit) => void | Promise<void>;
   /**

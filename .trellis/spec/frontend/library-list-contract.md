@@ -17,6 +17,7 @@
 ### 3. Contracts
 
 - `songId`, `audioPath`, `title`, and `artist` are strings. `album` may be an empty string.
+  ⓘ `audioPath` 在 0.30.0 起读自 `song_state.media_path`（原名 `audio_path`，ADR-0030 §2）。字段名保持不变是因为**本列表只收音频**（`WHERE media_kind = 'audio'`），它拿到的确为音频文件路径 —— 中性的列名不等于消费方要放弃自己的具名。
 - `fileSize`, `modifiedAt`, and `duration` are finite numeric values, with zero representing unavailable file metadata.
 - `hasCover` only confirms embedded metadata artwork. The renderer must still attempt the cover endpoint because folder-based artwork is also supported.
 - Backend enriches missing metadata with a bounded concurrent read and persists it in `song_state` cache columns. A single unreadable file must use parsed title/artist fallbacks rather than failing the complete response.

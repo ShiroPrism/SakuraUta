@@ -17,6 +17,10 @@
 > 而读路径是纯只读的、可能先于任何一次索引运行 —— 迁移必须同时挂到读路径自愈点。
 >
 > 原文按 ADR 惯例保留，供追溯当时的取舍语境。**当前有效的决策以 ADR-0030 为准。**
+>
+> 另：本 ADR 决策 4 提到的诊断表 `subtitle_source` 已在 0.30.0 改名为 **`song_subtitles`**
+> （列 `video_song_id` / `path` → `song_id` / `subtitle_path`），理由见 ADR-0030 §2。
+> 下文出现的 `subtitle_source` 一律指该表。
 
 ## 背景
 

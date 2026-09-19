@@ -26,9 +26,9 @@ export interface SongFile {
    * 文本文件路径（列名沿用旧名，语义重载，ADR-0027 §3）：
    * 音频条目是 `.lrc`；**视频条目是首选字幕文件**（`.ass` / `.srt`）。
    */
-  lrcPath: string;
+  textPath: string;
   /** 媒体文件路径：音频条目是音频文件；**视频条目是视频文件**。 */
-  audioPath: string;
+  mediaPath: string;
   /** 媒体类型（ADR-0027）：`audio` | `video`。 */
   mediaKind: MediaKind;
 }
@@ -36,20 +36,20 @@ export interface SongFile {
 /** 通过 stat 的配对歌曲（阶段一产物，进入昂贵处理前的完整文件状态）。 */
 export interface ScannedSong extends SongFile {
   /** 文本侧 mtime：音频条目 = `.lrc`；视频条目 = **首选字幕**。 */
-  lrcMtimeMs: number;
+  textMtimeMs: number;
   /** 媒体侧 mtime：音频条目 = 音频；视频条目 = **视频**。 */
-  audioMtimeMs: number;
+  mediaMtimeMs: number;
   /** 媒体文件大小（音频 / 视频）。 */
   fileSizeBytes: number;
 }
 
 /**
- * 一份视频下配对到的字幕源（纯诊断，写入 `subtitle_source` 表，不参与任何查询路径）。
+ * 一份视频下配对到的字幕源（纯诊断，写入 `song_subtitles` 表，不参与任何查询路径）。
  * 落选字幕（`isPrimary=false`）**不产生任何歌词行**（ADR-0027 §4）。
  */
-export interface SubtitleSourceRecord {
-  videoSongId: string;
-  path: string;
+export interface SubtitleFileRecord {
+  songId: string;
+  subtitlePath: string;
   /** `'ass'` | `'srt'`。 */
   format: string;
   /** 语言后缀（`chs` / `ja` …）；无后缀为 `null`。 */
@@ -66,8 +66,8 @@ export interface ScanOutcome {
   unavailableDirs: string[];
   /** 本轮扫描的驱动器熔断器（run 级）：阶段二（LRC 读取）应继续传入，掉盘后快速失败。 */
   circuit: DriveCircuit;
-  /** 本轮配对到的**全部**字幕源（含落选者），供调用方写 `subtitle_source`。 */
-  subtitleSources: SubtitleSourceRecord[];
+  /** 本轮配对到的**全部**字幕源（含落选者），供调用方写 `song_subtitles`。 */
+  subtitleFiles: SubtitleFileRecord[];
 }
 
 /**
@@ -201,7 +201,7 @@ export function normalizeSubtitleLanguageSuffix(baseKey: string): string {
  *
  * 输入是**字幕文件路径**（不是基名）。优先级：
  * ① `.ass` > `.srt`；② 同格式 `ja/jp` > `chs/sc/zh` > `cht/tc` > 无后缀 > 其他；
- * ③ 再按路径字典序。落选者由调用方写 `subtitle_source(is_primary=0)`，不产生歌词行。
+ * ③ 再按路径字典序。落选者由调用方写 `song_subtitles(is_primary=0)`，不产生歌词行。
  */
 export function pickPrimarySubtitle(candidates: string[]): string {
   if (candidates.length === 0) {
@@ -273,8 +273,8 @@ export async function mapWithConcurrency<TInput, TOutput>(
   return results;
 }
 
-function normalizeSongId(rootDir: string, lrcPath: string): string {
-  const rel = path.relative(rootDir, lrcPath);
+function normalizeSongId(rootDir: string, textPath: string): string {
+  const rel = path.relative(rootDir, textPath);
   const ext = path.extname(rel);
   return rel.slice(0, -ext.length).split(path.sep).join('/');
 }
@@ -498,8 +498,8 @@ async function walkAndPairCandidates(
       seenSongIds.add(songId);
       candidates.push({
         songId,
-        lrcPath: filePath,
-        audioPath: audio.path,
+        textPath: filePath,
+        mediaPath: audio.path,
         mediaKind: 'audio',
         lrcRoot: usage.root,
         audioRoot: audio.root
@@ -540,7 +540,7 @@ async function walkAndPairCandidates(
     if (!video) {
       continue;
     }
-    // 路径序固定下来：首选判定与 subtitle_source 的落库顺序都由此确定
+    // 路径序固定下来：首选判定与 song_subtitles 的落库顺序都由此确定
     subtitles.sort((left, right) => left.path.localeCompare(right.path));
     const primaryPath = pickPrimarySubtitle(subtitles.map((subtitle) => subtitle.path));
     const primary = subtitles.find((subtitle) => subtitle.path === primaryPath) ?? subtitles[0];
@@ -553,8 +553,8 @@ async function walkAndPairCandidates(
     seenSongIds.add(songId);
     candidates.push({
       songId,
-      lrcPath: primary.path,
-      audioPath: video.path,
+      textPath: primary.path,
+      mediaPath: video.path,
       mediaKind: 'video',
       lrcRoot: primary.root,
       audioRoot: video.root,
@@ -584,10 +584,10 @@ export async function walkAndPair(
   if (unavailableDirs.length > 0) {
     console.warn(`[scan] 以下目录本轮不可用：${unavailableDirs.join(', ')}`);
   }
-  return candidates.map(({ songId, lrcPath, audioPath, mediaKind }) => ({
+  return candidates.map(({ songId, textPath, mediaPath, mediaKind }) => ({
     songId,
-    lrcPath,
-    audioPath,
+    textPath,
+    mediaPath,
     mediaKind
   }));
 }
@@ -641,13 +641,13 @@ export async function scanLibrary(options: {
     {
       candidateIndex,
       jobKind: candidate.mediaKind === 'video' ? ('subtitle' as const) : ('lrc' as const),
-      filePath: candidate.lrcPath,
+      filePath: candidate.textPath,
       root: candidate.lrcRoot
     },
     {
       candidateIndex,
       jobKind: candidate.mediaKind === 'video' ? ('video' as const) : ('audio' as const),
-      filePath: candidate.audioPath,
+      filePath: candidate.mediaPath,
       root: candidate.audioRoot
     }
   ]);
@@ -689,9 +689,9 @@ export async function scanLibrary(options: {
   }
 
   const songs: ScannedSong[] = [];
-  /** 存活视频条目 → 其全部字幕源（用于补 stat 落选字幕并写 subtitle_source）。 */
+  /** 存活视频条目 → 其全部字幕源（用于补 stat 落选字幕并写 song_subtitles）。 */
   const survivingVideoSubtitles: Array<{
-    videoSongId: string;
+    songId: string;
     primaryPath: string;
     subtitles: SubtitleCandidate[];
   }> = [];
@@ -706,40 +706,40 @@ export async function scanLibrary(options: {
     }
     songs.push({
       songId: candidate.songId,
-      lrcPath: candidate.lrcPath,
-      audioPath: candidate.audioPath,
+      textPath: candidate.textPath,
+      mediaPath: candidate.mediaPath,
       mediaKind: candidate.mediaKind,
-      lrcMtimeMs: text.mtimeMs,
-      audioMtimeMs: media.mtimeMs,
+      textMtimeMs: text.mtimeMs,
+      mediaMtimeMs: media.mtimeMs,
       fileSizeBytes: media.sizeBytes
     });
 
     if (candidate.mediaKind === 'video' && candidate.subtitleCandidates) {
       survivingVideoSubtitles.push({
-        videoSongId: candidate.songId,
-        primaryPath: candidate.lrcPath,
+        songId: candidate.songId,
+        primaryPath: candidate.textPath,
         subtitles: candidate.subtitleCandidates
       });
     }
   }
 
-  const subtitleSources = await buildSubtitleSources(survivingVideoSubtitles, textStats, candidates, circuit);
-  return { songs, unavailableDirs: [...unavailable], circuit, subtitleSources };
+  const subtitleFiles = await buildSubtitleSources(survivingVideoSubtitles, textStats, candidates, circuit);
+  return { songs, unavailableDirs: [...unavailable], circuit, subtitleFiles };
 }
 
 /**
- * 组装 `subtitle_source` 的落库数据。
+ * 组装 `song_subtitles` 的落库数据。
  *
  * 首选字幕的 mtime/size 复用主 stat 的结果；**落选字幕**另做一次探测（纯诊断数据）。
  * 这一轮失败**不**把所属根标为不可用、也不影响条目产出 —— 诊断表的可用性不参与
  * 删除判定与增量判定（宁漏勿误只针对索引数据本身）。
  */
 async function buildSubtitleSources(
-  videos: Array<{ videoSongId: string; primaryPath: string; subtitles: SubtitleCandidate[] }>,
+  videos: Array<{ songId: string; primaryPath: string; subtitles: SubtitleCandidate[] }>,
   textStats: Map<number, { mtimeMs: number; sizeBytes: number }>,
   candidates: PairedCandidate[],
   circuit: DriveCircuit
-): Promise<SubtitleSourceRecord[]> {
+): Promise<SubtitleFileRecord[]> {
   if (videos.length === 0) {
     return [];
   }
@@ -752,11 +752,11 @@ async function buildSubtitleSources(
     }
   }
 
-  const secondaryJobs: Array<{ videoSongId: string; subtitle: SubtitleCandidate }> = [];
+  const secondaryJobs: Array<{ songId: string; subtitle: SubtitleCandidate }> = [];
   for (const video of videos) {
     for (const subtitle of video.subtitles) {
       if (subtitle.path !== video.primaryPath) {
-        secondaryJobs.push({ videoSongId: video.videoSongId, subtitle });
+        secondaryJobs.push({ songId: video.songId, subtitle });
       }
     }
   }
@@ -776,7 +776,7 @@ async function buildSubtitleSources(
     });
     for (const result of results) {
       if (result.ok) {
-        secondaryStats.set(`${result.job.videoSongId}\u0000${result.job.subtitle.path}`, {
+        secondaryStats.set(`${result.job.songId}\u0000${result.job.subtitle.path}`, {
           mtimeMs: result.mtimeMs,
           sizeBytes: result.sizeBytes
         });
@@ -784,17 +784,17 @@ async function buildSubtitleSources(
     }
   }
 
-  const records: SubtitleSourceRecord[] = [];
+  const records: SubtitleFileRecord[] = [];
   for (const video of videos) {
-    const primaryStats = primaryStatsBySongId.get(video.videoSongId);
+    const primaryStats = primaryStatsBySongId.get(video.songId);
     for (const subtitle of video.subtitles) {
       const isPrimary = subtitle.path === video.primaryPath;
       const stats = isPrimary
         ? (primaryStats ?? { mtimeMs: 0, sizeBytes: 0 })
-        : (secondaryStats.get(`${video.videoSongId}\u0000${subtitle.path}`) ?? { mtimeMs: 0, sizeBytes: 0 });
+        : (secondaryStats.get(`${video.songId}\u0000${subtitle.path}`) ?? { mtimeMs: 0, sizeBytes: 0 });
       records.push({
-        videoSongId: video.videoSongId,
-        path: subtitle.path,
+        songId: video.songId,
+        subtitlePath: subtitle.path,
         format: subtitle.format,
         langSuffix: subtitle.langSuffix,
         isPrimary,

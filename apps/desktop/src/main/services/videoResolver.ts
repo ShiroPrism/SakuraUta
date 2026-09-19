@@ -1,5 +1,6 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { resolveIndexColumn } from '@okashi/core';
 
 /**
  * 视频条目的路径解析与 MIME 判定。
@@ -60,8 +61,8 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
  * 只对**视频条目**生效：查询必须带 `media_kind = 'video'`，这样「音频 songId 打到视频端点」
  * 会自然拿不到任何行（→ 404），比事后按扩展名判断可靠得多。
  *
- * 命中的路径来自 `song_state.audio_path` —— 视频条目下这一列存的是**视频文件**
- * （ADR-0027 的列名语义重载，设计 §2.2）。
+ * 命中的路径来自 `song_state.media_path` —— 视频条目下这一列存的是**视频文件**
+ * （ADR-0030 §2：中性列名，与 `resolveAudioPath` 读的是**同一列**，靠 `media_kind` 分派）。
  */
 export async function resolveVideoPath(dbPath: string, songId: string): Promise<string | null> {
   if (!dbPath || !songId.trim()) {
@@ -76,10 +77,12 @@ export async function resolveVideoPath(dbPath: string, songId: string): Promise<
   const db = getReadOnlyDb(dbPath);
   let result: string | null = null;
   if (hasColumn(db, 'song_state', 'media_kind')) {
+    // 列名 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）→ 现名优先、旧名兜底。
+    const mediaColumn = resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path');
     const row = db
-      .prepare("SELECT audio_path FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1")
-      .get(songId) as { audio_path?: string } | undefined;
-    result = row?.audio_path ?? null;
+      .prepare(`SELECT ${mediaColumn} AS path FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`)
+      .get(songId) as { path?: string } | undefined;
+    result = row?.path ?? null;
   }
 
   videoPathCache.set(cacheKey, result);

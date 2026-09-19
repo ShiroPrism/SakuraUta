@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3';
 
+import { migrateIndexSchemaIdentifiers, resolveIndexColumn } from '@okashi/core';
 import {
   buildFuriganaHtml,
   toRomajiFromKana,
@@ -165,7 +166,7 @@ interface SongListItem {
  */
 let metadataBackfillInFlight: Promise<void> | null = null;
 
-function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: string; audio_path: string }>): void {
+function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: string; media_path: string }>): void {
   if (metadataBackfillInFlight || missingRows.length === 0) {
     return;
   }
@@ -179,7 +180,7 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
       );
       for (const row of missingRows) {
         try {
-          const metadata = await readSongMetadata(row.song_id, row.audio_path);
+          const metadata = await readSongMetadata(row.song_id, row.media_path);
           cacheMetadata.run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, row.song_id);
         } catch {
           // 单曲失败不阻断后续补全
@@ -206,21 +207,22 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
   let db: Database.Database | undefined;
   try {
     db = new Database(currentDbPath);
-    ensureSongMetadataColumns(db);
+    ensureSongStateSchema(db);
     const columns = new Set(
       (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((c) => c.name)
     );
     // 曲库列表**只收音频**（父任务 design.md 的 Out：视频不进曲库列表 / 歌单 / 最近播放）。
-    // 视频条目的 `songId` 带 `video:` 前缀、`audio_path` 存的是 `.mkv`（列名语义重载，
-    // ADR-0027 §2.2），混进来会让标题 fallback 带前缀、点播放 404（`resolveAudioPath`
-    // 已排除视频）。`media_kind` 是后加列：旧库缺列时退回旧查询（那时不可能有视频条目）。
+    // 视频条目的 `songId` 带 `video:` 前缀、`media_path` 存的是视频文件，混进来会让标题
+    // fallback 带前缀、点播放 404（`resolveAudioPath` 已排除视频）。
+    // `media_kind` 是后加列：旧库缺列时退回旧查询（那时不可能有视频条目）。
     const mediaKindFilter = columns.has('media_kind') ? "WHERE media_kind = 'audio'" : '';
+    const mediaColumn = resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path');
     const rows = db
       .prepare(
         `
           SELECT
             song_id,
-            audio_path,
+            ${mediaColumn} AS media_path,
             ${columns.has('file_size_bytes') ? 'file_size_bytes' : '0'} AS file_size_bytes,
             ${columns.has('modified_at_ms') ? 'modified_at_ms' : '0'} AS modified_at_ms,
             ${columns.has('duration_sec') ? 'duration_sec' : '0'} AS duration_sec,
@@ -240,14 +242,14 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
     // 轰击库盘——那是列表刷新触发掉盘的根因，ADR-0016）。
     const missingRows = rows
       .filter((row) => row.meta_title == null)
-      .map((row) => ({ song_id: row.song_id, audio_path: row.audio_path }));
+      .map((row) => ({ song_id: row.song_id, media_path: row.media_path }));
     startMetadataBackfill(currentDbPath, missingRows);
 
     return rows.map((row) => {
       const fallback = parseSongIdFallback(row.song_id);
       return {
         songId: row.song_id,
-        audioPath: row.audio_path,
+        audioPath: row.media_path,
         fileSize: Number(row.file_size_bytes ?? 0),
         modifiedAt: Number(row.modified_at_ms ?? 0),
         duration: Number(row.duration_sec ?? 0),
@@ -272,7 +274,8 @@ interface SongMetadata {
 
 interface SongStateRow {
   song_id: string;
-  audio_path: string;
+  /** `song_state.media_path`（0.30.0 由 `audio_path` 改名，ADR-0030 §2）。列表只收音频，故值确为音频文件。 */
+  media_path: string;
   file_size_bytes?: number;
   modified_at_ms?: number;
   duration_sec?: number;
@@ -288,6 +291,27 @@ function parseSongIdFallback(songId: string): Pick<SongMetadata, 'title' | 'arti
     artist: parts[0] || 'Unknown Artist',
     title: parts.slice(1).join(' - ') || songId
   };
+}
+
+/**
+ * **读路径自愈点**（ADR-0030 §3 的第 ① 层）：打开即迁移，用户不需要任何手动重建。
+ *
+ * 为什么必须在读路径上也做一次：写路径的权威迁移点是 `indexer.ensureSchema()`，但它只在
+ * index / rebuild / backfill / enrich 时被调用，而本函数所在的读路径是**纯只读**的、
+ * 可能先于任何一次索引运行。缺这一层，「新代码 + 未迁移的旧库」会查询不存在的列名 ——
+ * 表现为打开应用就查不到歌，且没有任何解释。
+ *
+ * 这是一个**有先例**的位置：`ensureSongMetadataColumns` 本就在读路径上
+ * `new Database(path)` 读写并 `ADD COLUMN`（见 ADR-0030 §3）。
+ *
+ * ⚠️ 改名清单本身**不是**在这里定义的 —— 它来自 `@okashi/core` 的
+ * `migrateIndexSchemaIdentifiers()`，与 indexer 共用同一份实现。desktop 刻意不依赖
+ * `@okashi/indexer`（那会把 jp-nlp / lindera 原生绑定与 music-metadata 一起打进 main 进程），
+ * 若各写一份清单就会产生两份会漂移的改名表 —— 而消除这类漂移正是本次重构的目的。
+ */
+function ensureSongStateSchema(db: Database.Database): void {
+  migrateIndexSchemaIdentifiers(db);
+  ensureSongMetadataColumns(db);
 }
 
 function ensureSongMetadataColumns(db: Database.Database): void {

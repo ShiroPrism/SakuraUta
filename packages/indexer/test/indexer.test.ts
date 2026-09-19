@@ -17,14 +17,14 @@ const LRC_THREE_LINES = `[00:01.00]最初の行
 [00:04.00]三番目の行
 `;
 
-async function makeLibrary(): Promise<{ dir: string; dbPath: string; lrcPath: string }> {
+async function makeLibrary(): Promise<{ dir: string; dbPath: string; textPath: string }> {
   const dir = await mkdtemp(path.join(tmpdir(), 'okashi-indexer-test-'));
   await writeFile(path.join(dir, 'song1.mp3'), Buffer.from('dummy-audio-bytes'));
-  const lrcPath = path.join(dir, 'song1.lrc');
-  await writeFile(lrcPath, LRC_TWO_LINES, 'utf8');
+  const textPath = path.join(dir, 'song1.lrc');
+  await writeFile(textPath, LRC_TWO_LINES, 'utf8');
   // 无配对音频的歌词文件：扫描层应忽略（当前语义，见 audit F 清单「无音频不入库」）。
   await writeFile(path.join(dir, 'orphan.lrc'), '[00:01.00]孤立\n', 'utf8');
-  return { dir, dbPath: path.join(dir, 'test.sqlite'), lrcPath };
+  return { dir, dbPath: path.join(dir, 'test.sqlite'), textPath };
 }
 
 function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
@@ -104,7 +104,7 @@ test('rebuild 保留已有歌曲时长（ADR-0011 Phase 1 回归）', async () =
 });
 
 test('index 增量：仅 LRC 变更时保留时长；歌词内容更新生效', async () => {
-  const { dir, dbPath, lrcPath } = await makeLibrary();
+  const { dir, dbPath, textPath } = await makeLibrary();
   try {
     const indexer = makeIndexer(dir, dbPath);
     await indexer.index();
@@ -114,7 +114,7 @@ test('index 增量：仅 LRC 变更时保留时长；歌词内容更新生效', 
     db.prepare('UPDATE song_state SET duration_sec = ? WHERE song_id = ?').run(180, songId);
     db.close();
 
-    await writeFile(lrcPath, LRC_THREE_LINES, 'utf8');
+    await writeFile(textPath, LRC_THREE_LINES, 'utf8');
     const summary = await indexer.index();
 
     assert.equal(summary.indexedSongs, 1, 'LRC mtime 变化应触发重索引');
@@ -153,10 +153,10 @@ test('index 增量：audio size 变化（mtime 不变）触发重索引（ADR-00
 
     // 改写音频内容（size 变化）但用 utimes 钉回原 mtime，
     // 模拟 FAT32 秒级 mtime 粒度下漏检的场景。
-    const audioPath = path.join(dir, 'song1.mp3');
-    const before = await fsPromises.stat(audioPath);
-    await writeFile(audioPath, Buffer.alloc(64, 1));
-    await fsPromises.utimes(audioPath, before.atime, before.mtime);
+    const mediaPath = path.join(dir, 'song1.mp3');
+    const before = await fsPromises.stat(mediaPath);
+    await writeFile(mediaPath, Buffer.alloc(64, 1));
+    await fsPromises.utimes(mediaPath, before.atime, before.mtime);
 
     const summary = await indexer.index();
     assert.equal(summary.indexedSongs, 1, 'size 变化应触发重索引');
@@ -310,10 +310,10 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
 
       assert.deepEqual(columnsOf('song_state'), [
         'song_id',
-        'lrc_path',
-        'audio_path',
-        'lrc_mtime_ms',
-        'audio_mtime_ms',
+        'text_path',
+        'media_path',
+        'text_mtime_ms',
+        'media_mtime_ms',
         'file_size_bytes',
         'modified_at_ms',
         'duration_sec',
@@ -331,9 +331,9 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
         'lang'
       ]);
       assert.deepEqual(columnsOf('line_token_cache'), ['text_key', 'tokens_json', 'updated_at']);
-      assert.deepEqual(columnsOf('subtitle_source'), [
-        'video_song_id',
-        'path',
+      assert.deepEqual(columnsOf('song_subtitles'), [
+        'song_id',
+        'subtitle_path',
         'format',
         'lang_suffix',
         'is_primary',

@@ -88,6 +88,17 @@ if (!has(new) && has(old)) db.exec(`ALTER TABLE song_state RENAME COLUMN ${old} 
 
 另加**双名兜底**：只读探针（`fileResolver.hasColumn` / `videoResolver.hasColumn`）在读取 `song_state` 的路径/mtime 列时，按「新名优先 → 旧名兜底」解析，作为「迁移失败 / 库只读」时的第二道防线。窗口的收敛点是**下一次任意一次索引运行**。
 
+#### 3.1 改名清单的实现位置：`@okashi/core`，单点实现
+
+实施时发现上述「两处」若各写一份改名清单，就有了**两份会漂移的改名表** —— 而消除这类漂移正是本 ADR 的目的。desktop 又刻意不依赖 `@okashi/indexer`（那会把 `jp-nlp` / lindera 原生绑定与 `music-metadata` 一起打进 main 进程）。
+
+因此清单与迁移器落在 **`packages/core/src/schema-migration.ts`**（`migrateIndexSchemaIdentifiers()` + `resolveIndexColumn()`），由 indexer 与 desktop 共用：
+- `core` 无运行时依赖、已是 desktop 依赖；
+- 它本来就持有 `MEDIA_KINDS`（`media_kind` 列的值域契约），把「列该叫什么」放在同一处属同一类归属；
+- 迁移器只依赖**结构化类型** `SchemaMigrationDb`（`prepare().all()` + `exec()`），因此 `core` 不引入 `better-sqlite3` 依赖。
+
+⚠️ 与之配套的**顺序硬约束**（写进函数文档与调用点注释）：迁移必须在**任何 `CREATE TABLE IF NOT EXISTS` 之前**执行。否则 `CREATE TABLE IF NOT EXISTS song_subtitles` 会先建出一张空的新表，使 `RENAME TO` 因「现名已存在」被跳过，旧数据被留在没人读的表里。
+
 ### 4. 不在 DB 层加枚举 CHECK 约束
 
 `media_kind` 保持裸 `TEXT NOT NULL DEFAULT 'audio'`。

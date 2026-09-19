@@ -3,6 +3,7 @@ import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
+import { resolveIndexColumn } from '@okashi/core';
 import { detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
 
 export interface LyricsMetadataTag {
@@ -147,7 +148,7 @@ async function markNoEmbeddedCover(cacheDir: string, cacheKey: string): Promise<
 }
 
 // Persistent read-only DB connection cache — avoids repeated open/close overhead
-// on every resolveAudioPath/resolveLyricsPath call (better-sqlite3 is synchronous,
+// on every resolveAudioPath/resolveTextPath call (better-sqlite3 is synchronous,
 // each open/close blocks the event loop).
 const readOnlyDbCache = new Map<string, Database.Database>();
 
@@ -172,14 +173,14 @@ export function closeReadOnlyDbs(): void {
   readOnlyDbCache.clear();
 }
 
-// In-memory cache for audioPath/lyricsPath lookups (songId → path).
+// In-memory cache for audioPath/textPath lookups (songId → path).
 // song_state paths don't change during a session (only on rebuild/index).
 const audioPathCache = new Map<string, string | null>();
-const lyricsPathCache = new Map<string, string | null>();
+const textPathCache = new Map<string, string | null>();
 
 export function clearPathCaches(): void {
   audioPathCache.clear();
-  lyricsPathCache.clear();
+  textPathCache.clear();
 }
 
 /**
@@ -204,35 +205,47 @@ export async function resolveAudioPath(dbPath: string, songId: string): Promise<
   }
 
   const db = getReadOnlyDb(dbPath);
-  // 视频条目的 `song_state.audio_path` 存的是**视频文件**（ADR-0027 §2.2 的列名语义重载），
-  // 它绝不是 `<audio>` 的合法源（`.mkv` 会被当音频喂进去），因此在这里就排除。
+  // 列名在 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）。用「现名优先 → 旧名兜底」，
+  // 覆盖「新代码遇到尚未迁移的旧库」这一窗口（读路径可能先于任何一次索引运行）。
+  // 别名 `AS path` 把列名差异吃掉，行类型因此与列名无关。
+  const mediaColumn = resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path');
+  // 视频条目的 `media_path` 存的是**视频文件**，它绝不是 `<audio>` 的合法源
+  // （`.mkv` 会被当音频喂进去），因此在这里就排除。
   // 老库没有 media_kind 列时退回旧查询：那里不可能存在视频条目，两种查询等价。
   const query = hasColumn(db, 'song_state', 'media_kind')
-    ? "SELECT audio_path FROM song_state WHERE song_id = ? AND media_kind <> 'video' LIMIT 1"
-    : 'SELECT audio_path FROM song_state WHERE song_id = ? LIMIT 1';
-  const row = db.prepare(query).get(songId) as { audio_path?: string } | undefined;
+    ? `SELECT ${mediaColumn} AS path FROM song_state WHERE song_id = ? AND media_kind <> 'video' LIMIT 1`
+    : `SELECT ${mediaColumn} AS path FROM song_state WHERE song_id = ? LIMIT 1`;
+  const row = db.prepare(query).get(songId) as { path?: string } | undefined;
 
-  const result = row?.audio_path ?? null;
+  const result = row?.path ?? null;
   audioPathCache.set(cacheKey, result);
   return result;
 }
 
-export async function resolveLyricsPath(dbPath: string, songId: string): Promise<string | null> {
+/**
+ * 解析条目的**文本文件**路径：音频条目是 `.lrc`，视频条目是**首选字幕**（`.ass` / `.srt`）。
+ *
+ * 0.30.0 由 `resolveLyricsPath` 改名（ADR-0030 §2）：旧名对视频条目说谎 —— 它返回的确实是字幕，
+ * 而 `text` 同时覆盖歌词与字幕，不预设格式。与列 `song_state.text_path` 同词。
+ */
+export async function resolveTextPath(dbPath: string, songId: string): Promise<string | null> {
   if (!dbPath || !songId.trim()) {
     return null;
   }
 
   const cacheKey = `${dbPath}::${songId}`;
-  if (lyricsPathCache.has(cacheKey)) {
-    return lyricsPathCache.get(cacheKey) ?? null;
+  if (textPathCache.has(cacheKey)) {
+    return textPathCache.get(cacheKey) ?? null;
   }
 
   const db = getReadOnlyDb(dbPath);
-  const row = db.prepare('SELECT lrc_path FROM song_state WHERE song_id = ? LIMIT 1').get(songId) as
-    { lrc_path?: string } | undefined;
+  const textColumn = resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path');
+  const row = db.prepare(`SELECT ${textColumn} AS path FROM song_state WHERE song_id = ? LIMIT 1`).get(songId) as
+    | { path?: string }
+    | undefined;
 
-  const result = row?.lrc_path ?? null;
-  lyricsPathCache.set(cacheKey, result);
+  const result = row?.path ?? null;
+  textPathCache.set(cacheKey, result);
   return result;
 }
 
@@ -465,24 +478,25 @@ function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry[] {
 }
 
 export async function readLyricsMetadataFile(dbPath: string, songId: string): Promise<LyricsFileMetadata | null> {
-  const lyricsPath = await resolveLyricsPath(dbPath, songId);
-  if (!lyricsPath) {
+  const textPath = await resolveTextPath(dbPath, songId);
+  if (!textPath) {
     return null;
   }
 
-  const content = await readFile(lyricsPath, 'utf8');
+  const content = await readFile(textPath, 'utf8');
 
-  // 视频条目的 `lrc_path` 存的是**字幕文件**（ADR-0027 §2.2 的列名语义重载）。
+  // 视频条目的 `text_path` 存的是**字幕文件**（ADR-0030 §2 的中性列名），而 `resolveTextPath`
+  // 返回的正是它 —— 函数名与列名同词，不再有「resolveLyricsPath 却返回字幕」这种错位。
   // 字幕没有 `[ti:]` / `[ar:]` 这类标签 → `tags` 恒为空数组；
   // entries 走与 LRC 分支**同一段**分组逻辑，形状一字不变（C1 design.md §7 / R5.5）。
   if (resolveSongMediaKind(dbPath, songId) === 'video') {
-    const format = detectSubtitleFormat(lyricsPath);
+    const format = detectSubtitleFormat(textPath);
     if (!format) {
       // 不变量被破坏（扫描器只配 `.ass` / `.srt`）：给空视图而不是把字幕按 LRC 解析成垃圾。
-      return { sourcePath: lyricsPath, tags: [], entries: [] };
+      return { sourcePath: textPath, tags: [], entries: [] };
     }
     const { timedCandidates } = parseSubtitle(content, format);
-    return { sourcePath: lyricsPath, tags: [], entries: buildLyricsEntries(timedCandidates) };
+    return { sourcePath: textPath, tags: [], entries: buildLyricsEntries(timedCandidates) };
   }
 
   const tags: LyricsMetadataTag[] = [];
@@ -528,7 +542,7 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   }
 
   return {
-    sourcePath: lyricsPath,
+    sourcePath: textPath,
     tags,
     entries: buildLyricsEntries(timedLines)
   };

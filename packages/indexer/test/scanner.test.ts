@@ -79,7 +79,7 @@ test('跨 lyricsDirs 重复 songId first-wins（ADR-0016）', async () => {
       [path.join(root, 'lyrics1'), path.join(root, 'lyrics2')]
     );
     assert.equal(songs.length, 1);
-    assert.ok(songs[0].lrcPath.includes('lyrics1'), '应保留第一个 lyrics 根的文件');
+    assert.ok(songs[0].textPath.includes('lyrics1'), '应保留第一个 lyrics 根的文件');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

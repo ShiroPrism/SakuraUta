@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "搜索/播放两套上下文的边界与三条受控交叉边：本次改的正是「命中行 → 单句试听」这条边，必须确认没把它变成第四条边（不写游标、不开面板）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "useVideoPlayer 新增 previewVideoLine 与边界状态的落位：播放动作与世代号纪律属于 composable，不属于组件"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "「句尾边界」是播放上下文的新状态：必须归播放器单例持有，不得放进组件或搜索上下文"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "跨层类型同步：SongLine（main 载荷同构）与 DisplayLyricLine（派生展示）两个类型都要加 endTime，且 /api/song-lines 形状与主进程声明必须一致"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁口径：desktop build 是唯一编译 .vue 的门禁，且 .vue 改动必须实机验收（本任务改了 VideoPlaybackPanel/SearchResultsPanel/App.vue）"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本任务横跨 解析器 → indexer → SQLite → /api/song-lines → renderer 展示行 → 视频播放器 六层，逐层核对形状与默认值（NULL 语义）是本任务最主要的漏改风险"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库边界与验证矩阵：schema 变更落在 indexer 的 ensureSchema、重建走桌面端入口、包间经 dist 解析"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "两处最易重复的实现：第二份「句尾结束时间」算法、第二份 5s 兜底常量 —— 都必须复用 lyricLines.ts 的既有单点"}

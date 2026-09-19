@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 endTime 从字幕解析到 /api/song-lines 的整条链无断点、无第二处来源；核对 LRC 行仍为 NULL 而非被伪造"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对结束时间算法与 5s 兜底各只有一处实现；核对没有为视频另写第二份「行播放键」算法（复用 buildLinePlaybackKey）"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对仍在三条受控交叉边之内（搜索命中行试听不写队列游标、不开面板）；核对 App Shell 边界未被破坏（业务规则留在 composable）"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对新边界状态的归属：单例持有、随请求武装/解除，不进入组件 props、不进入搜索上下文"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "核对 useVideoPlayer 的契约变更是一处、注释同步、且 useShadowReading 仅换常量来源不改行为"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "核对 SongLine/DisplayLyricLine/VideoPanelBinding 三处类型改动与主进程声明一致，且移除 onOpenNowPlaying 后无残留引用"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "核对门禁结果与「.vue 改动必须实机验收」：AC3–AC8 的实机证据是否齐"}

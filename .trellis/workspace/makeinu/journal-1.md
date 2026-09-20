@@ -567,3 +567,24 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 19: 视频面板译文开关与正文禁选、分词面板罗马音/译文口径与卡片显隐、字幕跟随修复
+
+**Date**: 2026-09-20
+**Task**: 视频面板译文开关与正文禁选、分词面板罗马音/译文口径与卡片显隐、字幕跟随修复
+**Branch**: `main`
+
+### Summary
+
+五项功能 + 两个 bug 修复，同一批提交（0.32.0，ADR-0033）。① 视频字幕面板新增独立「翻译」开关（showSubtitleTranslation，默认显示，刻意不共享音频侧 showLyricTranslation）；② 滚动歌词/视频字幕正文禁选禁复制（只落滚动容器 select-none，元信息页签与视频报错块用 select-text 保全）；③ 分词面板句级罗马音改按分词（jp-nlp 新增 buildPerTokenRomajiText），滚动歌词保持逐假名单位；④ 修复视频条目分词面板无译文（根因：译文轨按 ADR-0029 §4 不入库，handleLineTokens 却从库里找 —— 改走展示层读原字幕文件）；⑤ 分词面板「当前行卡片」改居中文本控件 + grid-template-rows 折叠动效（DESIGN.md §6 新增动效例外 2）。两个 bug：⑥ 视频条目分词面板译文缺失（同上④）；⑦ 字幕列表被手动滚动后自动跟随永久失效（无时限 isFollowingSuppressed → 850ms 稳定窗 + 窗口后按 follow && (isPlaying || 窗内当前行变过) 回中）。实证：门禁全绿（core 15 / jp-nlp 78 / lyric-parser 30 / dictionary 15 / search 16 / indexer 46，fail 0）；用户实机实例经 CDP 完成 AC1–AC15 全量回归（含三轮滚动回中 Δ=0、连续拖动 1.8s 不被打断、暂停态 seek 补回中、搜索页静态面不追播），控制台零 error/warning。无需重建索引。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `efcc491` | (see git log) |
+
+### Status
+
+[OK] **Completed**

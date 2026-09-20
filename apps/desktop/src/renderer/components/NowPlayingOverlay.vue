@@ -165,7 +165,6 @@ import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
-import { useWindowControls } from '../composables/useWindowControls.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { QueueEntry } from '@shared/types/search.js';
@@ -373,8 +372,6 @@ const onPanelAnimationEnd = (event: AnimationEvent) => {
   revealChrome();
 };
 
-const { exitFullScreen } = useWindowControls();
-
 watch(
   () => props.visible,
   (isVisible) => {
@@ -399,9 +396,13 @@ watch(
       leaving.value = false;
       rendered.value = false;
       leaveTimer = null;
-      // 全屏是这块「全屏播放面板」自己申请的状态，面板退场后必须归还：否则主界面留在一个
-      // OS 全屏里，主标题栏的「最大化」会退化成看不出反应的死键。
-      void exitFullScreen();
+      // ⚠️ 这里**刻意不做任何全屏补偿**：全屏是纯用户态 —— 内外两个全屏按钮都只是「即时切换
+      // 当次状态」，谁点的谁负责，面板的开关生命周期完全不参与。
+      //
+      // 0.25.0–0.32.0 期间此处曾无条件 `exitFullScreen()`，前提是「全屏只可能是本面板申请的」。
+      // 0.26.0 给外层标题栏加了全屏按钮（外加 F11 / 系统手势）后该前提已不成立，于是在全屏
+      // 状态下关面板会把**不是面板申请的**那次全屏一并归还 —— 关面板变成隐式的退出全屏。
+      // 见 change-log/0.32.1.md。别再把全屏状态塞回面板的生命周期。
     }, leaveMs);
   }
 );

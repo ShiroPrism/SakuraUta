@@ -38,6 +38,13 @@ export function useWindowControls() {
     isFullScreen.value = await window.okashi.windowToggleFullscreen();
   };
 
+  /**
+   * 幂等退出全屏的窗口控制原语（与 `toggleFullscreen` 对称）。
+   *
+   * ⚠️ **不要把它挂到任何面板的打开/关闭生命周期上**：全屏是纯用户态，面板的开关不得改变
+   * 全屏状态。0.25.0–0.32.0 期间 `NowPlayingOverlay` 曾在退场回调里无条件调用本函数，导致
+   * 「全屏下关面板 = 隐式退出全屏」。见 change-log/0.32.1.md。
+   */
   const exitFullScreen = async () => {
     if (!isElectron) return;
     await window.okashi.windowExitFullscreen();

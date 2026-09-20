@@ -167,7 +167,11 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
       formatTime: shell.formatTime,
       // 面板打开时它盖住了搜索页：让全屏面板当画面宿主，避免两个解码上下文。
       canHost: !panels.isNowPlayingOpen.value,
-      getLyricLineStyle: lyrics.getLyricLineStyle
+      getLyricLineStyle: lyrics.getLyricLineStyle,
+      // ⚠️ 视频面板的第二份投影（第一份 = App.vue 的 nowPlayingVideoPanel）：两处必须同时补，
+      // 漏这里就是「搜索页右栏没有这枚开关」或「两处状态不一致」（AC4）。
+      showTranslation: lyrics.showSubtitleTranslation.value,
+      toggleTranslation: lyrics.toggleSubtitleTranslation
     };
   };
 

@@ -1,5 +1,27 @@
 <template>
   <div class="flex min-h-0 flex-1 flex-col">
+    <!-- 工具条：**必须恒在**（排在状态分支链之前）—— 否则把「当前行卡片」关掉、又恰好进了
+         空态/错误态，就再也点不回来了（R5.5）。
+         形态是**居中文本控件**（无边框、无底色、非 pill，R5.1）；
+         状态三重线索 = 文案 + 箭头方向 + aria-expanded（R5.6，不靠颜色表达）。 -->
+    <div class="flex flex-none items-center justify-center pb-2">
+      <button
+        type="button"
+        class="inline-flex cursor-pointer items-center gap-1 text-xs text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:text-[var(--ok-brand-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+        :aria-expanded="showSentenceBox"
+        aria-controls="ok-token-sentence-card"
+        @click="toggleSentenceBox"
+      >
+        <!-- 展开时指向「向上收起」，收起时指向「向下展开」—— 与内容在控件下方的方向一致。 -->
+        <ChevronDown
+          class="h-3.5 w-3.5 transition-transform duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
+          :class="showSentenceBox ? 'rotate-180' : 'rotate-0'"
+          aria-hidden="true"
+        />
+        {{ showSentenceBox ? '隐藏原句' : '查看原句' }}
+      </button>
+    </div>
+
     <!-- Loading state -->
     <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
       <span class="text-sm">加载分词中...</span>
@@ -17,22 +39,33 @@
 
     <!-- Content -->
     <div v-else class="ok-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <!-- Current line display - Enhanced prominent section -->
-      <div class="mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5">
-        <!-- Raw text with ruby - Larger and more prominent -->
-        <div
-          class="text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
-          v-html="lineTokens.rubyText || lineTokens.rawText"
-        ></div>
+      <!-- 「当前行卡片」（原句 + 句级罗马音 + 译文整块）受顶部文本控件控制；
+           ⚠️ 保持挂载 + 类切换折叠（design.md D9）：`v-if` 卸载后没有可过渡的元素，
+           `v-show` 的 `display: none` 同样没有中间态，所以收起态只用 class 表达（R5.8）。
+           卡片内无交互元素，故 `aria-hidden` 不会造成「隐藏但仍可 Tab」。
+           token 网格是它的独立兄弟节点，不受影响（R5.4）。 -->
+      <div class="ok-sentence-collapse" :class="{ 'is-collapsed': !showSentenceBox }" :aria-hidden="!showSentenceBox">
+        <div class="ok-sentence-collapse-inner">
+          <div
+            id="ok-token-sentence-card"
+            class="mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5"
+          >
+            <!-- Raw text with ruby - Larger and more prominent -->
+            <div
+              class="text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
+              v-html="lineTokens.rubyText || lineTokens.rawText"
+            ></div>
 
-        <!-- Romaji - Slightly larger -->
-        <div v-if="lineTokens.romajiText" class="mt-3 font-light tracking-wider text-[var(--ok-text-secondary)]">
-          {{ lineTokens.romajiText }}
-        </div>
+            <!-- Romaji - Slightly larger -->
+            <div v-if="lineTokens.romajiText" class="mt-3 font-light tracking-wider text-[var(--ok-text-secondary)]">
+              {{ lineTokens.romajiText }}
+            </div>
 
-        <!-- Translation - More visible -->
-        <div v-if="lineTokens.translationText" class="mt-3 text-[var(--ok-text-secondary)]">
-          {{ lineTokens.translationText }}
+            <!-- Translation - More visible -->
+            <div v-if="lineTokens.translationText" class="mt-3 text-[var(--ok-text-secondary)]">
+              {{ lineTokens.translationText }}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -84,6 +117,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { ChevronDown } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
 import WordDetailPopup from './WordDetailPopup.vue';
@@ -98,6 +132,9 @@ interface Props {
   isLoadingTokens: boolean;
   tokensError: string;
   hasPlayingSong?: boolean;
+  /** 顶部文本控件控制的「当前行卡片」整块显隐（音频/视频共用同一个偏好，R5.3）。 */
+  showSentenceBox: boolean;
+  toggleSentenceBox: () => void;
   selectedToken: TokenDetail | null;
   wordDetail: WordDetailResponse | null;
   isLoadingWordDetail: boolean;
@@ -114,6 +151,37 @@ const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDispl
 </script>
 
 <style scoped>
+/* 「当前行卡片」的下拉框式开合 —— DESIGN.md §6 动效例外 2 的唯一使用点（ADR-0033 决策 4）。
+   边界：① 只用于 disclosure 型开合，不用于 hover / 装饰；② 时长固定 --ok-motion-base；
+   ③ overflow:hidden 把重排锁在本面板的滚动容器内，不牵动面板外；④ 走 token，
+   从而自动继承 App.vue 里 prefers-reduced-motion 对 --ok-motion-* 的归零覆写（R5.9）。
+   ⚠️ 不要改成内联 style / JS 量高 / max-height 魔数 —— 那会绕过 reduced-motion 覆写且无中间态。 */
+.ok-sentence-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--ok-motion-base) var(--ok-ease);
+}
+
+.ok-sentence-collapse.is-collapsed {
+  grid-template-rows: 0fr;
+}
+
+.ok-sentence-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--ok-motion-base) var(--ok-ease),
+    transform var(--ok-motion-base) var(--ok-ease);
+}
+
+/* 收起时补一点淡出与上移（位移 ≤4px，不做 scale / blur / 阴影）。 */
+.ok-sentence-collapse.is-collapsed .ok-sentence-collapse-inner {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
 .furigana-line :deep(ruby) {
   ruby-align: center;
 }

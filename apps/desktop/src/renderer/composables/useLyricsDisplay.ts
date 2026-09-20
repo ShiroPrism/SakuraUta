@@ -13,6 +13,16 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const furiganaEnabled = ref(true);
   const showLyricTranslation = ref(false);
   const showLyricRomaji = ref(false);
+  /**
+   * 视频字幕的译文显示开关（ADR-0033）。
+   *
+   * ⚠️ 与 `showLyricTranslation` 是**刻意独立**的两枚开关，不共享也不互斥：视频面板没有
+   * 罗马音，音频侧点「罗马音」会把 `showLyricTranslation` 顶掉，若共享就会连带把视频字幕
+   * 译文一起关掉（用户会读成 bug）。故 `toggleSubtitleTranslation` 里**不写**任何互斥分支。
+   */
+  const showSubtitleTranslation = ref(true);
+  /** 分词面板「当前行卡片」（原句 + 注音 + 罗马音 + 译文整块）的显隐开关（ADR-0033）。 */
+  const showTokenSentenceBox = ref(true);
   const lyricPanelMode = ref<LyricPanelMode>('timeline');
   const showMetadataTranslation = ref(true);
   const showMetadataRomaji = ref(false);
@@ -79,6 +89,18 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
       showLyricTranslation.value = false;
     }
     showLyricRomaji.value = !showLyricRomaji.value;
+  };
+
+  /**
+   * 视频字幕译文的显隐。⚠️ **不写**互斥分支、**不碰** `showLyricTranslation`（见 ref 处注释）。
+   */
+  const toggleSubtitleTranslation = () => {
+    showSubtitleTranslation.value = !showSubtitleTranslation.value;
+  };
+
+  /** 分词面板「当前行卡片」的显隐（音频/视频共用同一个偏好，R5.3）。 */
+  const toggleTokenSentenceBox = () => {
+    showTokenSentenceBox.value = !showTokenSentenceBox.value;
   };
 
   const setLyricPanelMode = (mode: LyricPanelMode) => {
@@ -204,6 +226,8 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     furiganaEnabled,
     showLyricTranslation,
     showLyricRomaji,
+    showSubtitleTranslation,
+    showTokenSentenceBox,
     lyricPanelMode,
     showMetadataTranslation,
     showMetadataRomaji,
@@ -219,6 +243,8 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     openLyricsContextMenu,
     toggleLyricTranslation,
     toggleLyricRomaji,
+    toggleSubtitleTranslation,
+    toggleTokenSentenceBox,
     setLyricPanelMode,
     toggleMetadataTranslation,
     toggleMetadataRomaji,

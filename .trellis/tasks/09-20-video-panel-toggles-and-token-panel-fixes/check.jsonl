@@ -1,0 +1,9 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 R4 的读取路径整链无断点、译文配对只有一处实现、视频条目确认不再从 song_lyrics 找译文、音频分支逐字未变"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对没有第三份译文归并、没有第二份逐分词罗马音、没有第二份 select-none 封装；核对 buildRomajiTextWithFallback 仍只服务滚动歌词"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对四条改动都在既有边界内：无新路由、无新交叉边、App.vue 只做装配"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对两个新偏好的归属、默认值 true、持久化写法与「刻意独立」的语义；核对没有把可见性另存为第二份状态"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "核对四处绑定同步无残留：VideoPanelBinding、SFC Props、App.vue 传参、useViewBindings 的搜索页 hitVideo 投影"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "核对 pill 双态 class 与音频侧逐字一致、状态不只靠颜色、未新增设计 token、作用域未误伤元信息页签"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "核对门禁结果与实机证据：AC1-AC11 是否逐条有证据，尤其是 .vue 改动必须实机"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对「无需重建索引」的结论有据（罗马音读时计算、lyric_tokens 无 romaji 列），以及 change-log 编号口径 0.32.0"}

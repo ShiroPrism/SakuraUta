@@ -241,8 +241,7 @@ export async function resolveTextPath(dbPath: string, songId: string): Promise<s
   const db = getReadOnlyDb(dbPath);
   const textColumn = resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path');
   const row = db.prepare(`SELECT ${textColumn} AS path FROM song_state WHERE song_id = ? LIMIT 1`).get(songId) as
-    | { path?: string }
-    | undefined;
+    { path?: string } | undefined;
 
   const result = row?.path ?? null;
   textPathCache.set(cacheKey, result);
@@ -254,8 +253,12 @@ export async function resolveTextPath(dbPath: string, songId: string): Promise<s
  *
  * `media_kind` 是后加列：旧库在 indexer 的 `ensureSchema` 之前没有它，那时也不可能
  * 存在视频条目，因此按 `'audio'` 兜底（与 `resolveAudioPath` 的守卫同源）。
+ *
+ * ⚠️ **所有读路径判媒体类型都必须走本函数**（不要自己去 `SELECT media_kind`）：列存在性
+ * 守卫只在这里有一份，自己去查会让"旧库缺列"的兜底漏一处。`handleLineTokens` 的
+ * 译文分叉也复用它 —— 与 `readLyricsMetadataFile` 内部用**同一个**判别器，两处不可能分叉。
  */
-function resolveSongMediaKind(dbPath: string, songId: string): 'audio' | 'video' {
+export function resolveSongMediaKind(dbPath: string, songId: string): 'audio' | 'video' {
   const db = getReadOnlyDb(dbPath);
   if (!hasColumn(db, 'song_state', 'media_kind')) {
     return 'audio';
@@ -475,6 +478,29 @@ function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry[] {
       };
     })
     .sort((left, right) => left.time - right.time);
+}
+
+/**
+ * 取与给定时点最接近（容差内）的条目译文；无则 `undefined`。
+ *
+ * ⚠️ 本函数**只做按时间查表**：译文与主行怎么配对、什么时候算"同一条"完全归
+ * `buildLyricsEntries`（译文归并的实现只有那里一处，见 ADR-0029 §4 / ADR-0033）。
+ * 调用方（`handleLineTokens` 的视频分支）把它的 `entries` 原样喂进来，从而与视频字幕面板
+ * 读到**逐字相同**的译文（R4.4）。
+ */
+export function pickTranslationTextAtTime(
+  entries: LyricsMetadataEntry[],
+  time: number,
+  tolerance = 0.05
+): string | undefined {
+  let best: LyricsMetadataEntry | undefined;
+  for (const entry of entries) {
+    const delta = Math.abs(entry.time - time);
+    if (delta < tolerance && (!best || delta < Math.abs(best.time - time))) {
+      best = entry;
+    }
+  }
+  return best?.translationText;
 }
 
 export async function readLyricsMetadataFile(dbPath: string, songId: string): Promise<LyricsFileMetadata | null> {

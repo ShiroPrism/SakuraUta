@@ -73,6 +73,8 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。
+- ⚠️ **但句级罗马音有两条刻意不同源的口径，别合并**：滚动歌词的罗马音行（`/api/song-lines`）走 `formatKanaAsSpacedRomaji`（**逐假名单位**，跟唱用）；分词面板的句级串（`/api/line-tokens`）走 `buildPerTokenRomajiText`（**按分词**，看词用）。判定"这是重复实现还是刻意分叉"的方法见 `guides/code-reuse-thinking-guide.md` Pattern 5，决策见 ADR-0033 决策 1。
+- ⚠️ **译文只在展示层存在**（ADR-0029 §4 / ADR-0033 决策 5）：任何要显示译文的展示面都必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile` → `buildLyricsEntries`），**不得**从 `song_lyrics` 里找译文 —— 字幕译文轨不入库，只有音频条目因 LRC 不过滤 role 才"恰好"能在库里找到。判媒体类型走 `resolveSongMediaKind`，不要自己 `SELECT media_kind`。
 - `LyricsDisplayPanel` 是**全应用唯一**的实时歌词展示组件；非实时数据不得复用它。
 
 

@@ -46,7 +46,7 @@
 | 术语 | 定义 |
 |------|------|
 | **Furigana** | 汉字上方注音的 ruby 标注。由 `buildFuriganaHtml` 生成 `<ruby>` HTML。 |
-| **Romaji** | 日文罗马字（拉丁字母转写）。由 token readings 经 `formatKanaAsSpacedRomaji` 生成，按原始文本空格分段。 |
+| **Romaji** | 日文罗马字（拉丁字母转写）。**有两条刻意不同源的分段口径**（ADR-0033）：**按假名单位**（per-kana-unit，`formatKanaAsSpacedRomaji`）服务**滚动歌词**的罗马音行，`心配して` → `shi n pa i shi te`；**按分词**（per-token，`buildPerTokenRomajiText`）服务**分词面板**的句级串，`心配して` → `shinpai shi te`。两者都是**读时计算**（`lyric_tokens` 没有 romaji 列），改口径不需要重建索引。 |
 | **DisplayToken** | `{ surface: string; reading?: string }`——furigana/romaji 显示所需的最小 token 结构。 |
 
 ## 索引 / 搜索

@@ -1,0 +1,10 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "四条改动全在播放面板内，必须确认没有新增「搜索上下文 ↔ 播放上下文」交叉边、App Shell 边界未被破坏（业务规则留在 composable）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "useLyricsDisplay 新增两个显示偏好与其 toggle：偏好归 composable 而非组件；useUiPreferences 五处同步（StoredUiSettings / Options / persist / restore / watch）"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "两个新偏好的归属与默认值：视频译文开关刻意独立于音频翻译、不参与互斥；两个开关的可见性由状态派生而非另存"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "VideoPanelBinding 与 SFC 内联 interface Props 必须成对同步（defineProps 不解析跨文件根类型）；四处投影（types/ui.ts / SFC / App.vue / useViewBindings 的搜索页 hitVideo）"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "译文 span 与两枚 pill 开关的样式复用：沿用 chip-active/control 双态、状态不只靠颜色、不新增设计 token、禁彩色侧边竖条"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁口径：desktop build 是唯一编译 .vue 的门禁；本次改了 3 个 .vue，AC1-AC10 必须实机验收"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "R4 横跨 jp-nlp dist → main songLibraryService → /api/line-tokens → renderer useTokenization → TokenizationPanel 五层；R3 横跨 jp-nlp → dist → main → HTTP，逐层核对形状与 undefined 语义"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "三处最易重复：第三份译文归并（必须复用 fileResolver.buildLyricsEntries）、第二份逐分词罗马音组装（落在 jp-nlp 单点）、第二份禁选写法（沿用既有 select-none 散点做法）"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包间运行时解析走 dist：改 jp-nlp 导出后必须先 pnpm build；本次不涉及 schema 与索引，故不需要重建（与 CLI rebuild 的坑无关）"}

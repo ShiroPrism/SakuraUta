@@ -76,6 +76,17 @@ ADR-0017 为「歌词文件」立下了口径：带时间戳但内容是署名�
 - `role='translation'` → **不入库、不进分词**，只在展示层作为对应日语行的译文。
 - 这样「中文字幕污染 `lang='ja'` 词频」在**结构上不可能发生**，而不是靠事后过滤。
 
+> **注记（2026-09-20 / ADR-0033 决策 5）** —— 本节只说了"不入库"，没说够"怎么取"。它的推论必须
+> 一并遵守：**任何**要显示译文的展示面（滚动歌词、歌词元信息、视频字幕列表，以及
+> **分词面板的当前行卡片**）都必须走 `fileResolver` 的**读原文件**路径
+> （`readLyricsMetadataFile` → `buildLyricsEntries`），**不得**从 `song_lyrics` 里找译文。
+>
+> 这条推论曾被真实绊倒一次：`handleLineTokens` 从库里找「同时间戳的不含假名行」当译文 ——
+> 那条路径**只在音频上成立**（`parseLrcWithStats` 不过滤 role，双语 LRC 的译文行恰好也入库了），
+> 视频条目的 `translationText` 因此**恒为 `undefined`**，而渲染代码早就写好了。
+> 判媒体类型请走 `resolveSongMediaKind`（带列存在性守卫，且与 `readLyricsMetadataFile` 同源），
+> 不要自己 `SELECT media_kind`。详见 `doc/adr/0033-per-token-romaji-and-subtitle-translation-display.md`。
+
 ### 5. 文本清洗与时间
 
 - 剥 `{...}` 覆写块；`\N` / `\n` / SRT 换行统一归一成 `\n` **保留为行内换行**（不拆成多条，保持「一个时间戳一条文本」的既有模型）；压掉 NBSP 与全角空格；`trim()`；清洗后无字符 → `excluded`。

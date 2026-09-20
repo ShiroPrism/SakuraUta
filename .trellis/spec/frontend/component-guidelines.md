@@ -51,6 +51,19 @@ const emit = defineEmits<{
 - `DESIGN.md` (repo root) is the visual source of truth. Colors, spacing, and motion must come from the `--ok-*` token set defined in `App.vue`; do not introduce parallel token names or hard-code hex values outside `App.vue`.
 - No decorative gradients or background blobs. The only sanctioned non-flat visual element is the album-cover photo mode. CTA surfaces are solid.
 - Motion uses the three-step palette (`--ok-motion-quick/base/slow`) and `--ok-ease`; avoid ad-hoc durations/easings.
+- **文本可选性（`user-select`）的作用域落在"内容容器"，不落在"面板容器"**：要禁选就加在**滚动容器**上（`LyricsDisplayPanel` / `VideoPlaybackPanel` 的 `ok-scroll` 那一层），不要加在面板根 —— 面板里可能嵌着**本该可选**的东西：`LyricsMetadataPanel` 是 `LyricsDisplayPanel` 的**子组件**（自带 `select-text` + 三个复制按钮），视频字幕容器的**错误块**（报错文本要贴进 issue）也靠 `select-text` 反选回来。也不要做全局 `user-select: none` —— 「哪些面可选」是逐面的决定（ADR-0033 决策 3）。
+- **面板内的工具栏/开关一律排在该面板"状态分支链"之外（恒在）**：`TokenizationPanel` 的顶部工具条必须先于 `v-if / v-else-if / v-else` 那串渲染 —— 它控制的内容一旦被收起、而面板又恰好进入空态/错误态，工具条若跟着消失就**再也点不回来**了。同理参考 `LyricsMetadataPanel` 的工具条位置。
+
+### 「用户手动滚动意图」标记的三条硬要求
+
+自动跟随的滚动容器（歌词 / 字幕 / 元信息）都要回答"用户自己滚了，我还要不要把他拽回去"。仓里现有三处实现（`useLyricsTimeline`、`LyricsMetadataPanel`、`VideoPlaybackPanel`），踩过的坑都在这里：
+
+1. ⚠️ **必须是带时限的标记，不能是永久布尔量**。`VideoPlaybackPanel` 曾用 `ref(false)`，只在「点行」「换条目」两处复位 —— 结果**滚过一次之后整个条目的跟随永久失效**（0.32.0 实机 bug）。正确形状：置位 + `setTimeout` 到点自动清（`useLyricsTimeline` 是 320ms 意图窗 + 850ms 稳定窗；`VideoPlaybackPanel` 用单一 850ms 窗）。
+   ⚠️ **本条（以及下面第 3 条的 scroll 续期）有一个被文档化的例外**：`LyricsMetadataPanel` 至今仍是**无时限**的 `hasManualScrollIntent` —— 它只认三个真实输入事件，没有 `@scroll` 续期，且只在「定位目标身份」（`locatedTargetKey`：换命中 / 换歌）变化时复位。这是 R6.8 / design D10 的**刻意不动**（静态命中面，语义可辩），**不是**漏改，也不是可以照抄的样板：新写自动跟随容器请抄上面两条带时限的。除它以外，仓里不应再有永久性的抑制布尔量。
+2. ⚠️ **置位时必须打断在飞的平滑滚动**（`cancelSmoothScroll(container)`）。否则那个动画每 16ms 改写一次 `scrollTop`，会一边被用户拖动一边往回拽。
+3. ⚠️ **只认真实输入事件**（`wheel` / `pointerdown` / `touchstart`），程序化滚动不得置位；并且 `scroll` 事件只能**续期已有的手动意图**（`if (!hasManualScrollIntent) return;`）—— 否则回中自己触发的 `scroll` 会给自己续期，形成"回不去"的死锁。
+
+**恢复跟随的条件按"面"决定**：跟随面（`follow: true`）回到当前行；**静态定位面**（搜索页右栏的 `follow: false`）不追播，但意图照样要过期，否则后续落位也会永久失效。暂停时不要把人拽回去（他正在读）—— **除非这期间当前行被 seek 挪走了**（底栏进度条 / 键盘）：那说明用户读到的已不是"当前行"，位置是陈旧的，得补一次回中。判据：武装时记下当前行，窗口结束时比对。
 
 ## Interaction Patterns to Preserve
 
@@ -73,3 +86,7 @@ const emit = defineEmits<{
 - Moving package/backend logic into renderer components.
 - Adding API fields in UI without updating bridge/backend declarations.
 - Re-implementing normalization/tokenization logic in component code.
+- **新增 `VideoPanelBinding` 字段时只改一处**：`VideoPanelBinding` 有**四份**必须同时改的声明 —— `types/ui.ts`、`VideoPlaybackPanel.vue` 的内联 `interface Props`（SFC 的 `defineProps` **不解析**跨文件导入的根类型，故就地再声明一份）、`App.vue` 的 `nowPlayingVideoPanel` computed、`useViewBindings.ts` 的 `buildHitVideoPanelBinding()`（搜索页宿主那份投影）。漏第四份 = 搜索页右栏缺功能；漏第二份 = 编译期不报错但运行时是 `undefined`。
+- **把"两处开关共享同一个 ref"当成"一致"**：同名的显示偏好可以**刻意独立**。音频侧「翻译 ↔ 罗马音」互斥会改写 `showLyricTranslation`；视频字幕的译文开关若共享它，就会在用户点音频「罗马音」时被连带关掉。独立偏好写在同一个 composable 里、注释写清"不共享的理由"（ADR-0033 决策 2）。
+- **工具栏/开关放在状态分支链之内**：内容被收起 + 面板进空态 = 开关一起消失，用户无法恢复（见 Styling 最后一条）。
+- **顺手把 `select-none` 撒在面板容器或全局**：会禁掉本该可选的诊断/元信息文本（见 Styling 的 `user-select` 作用域条款）。

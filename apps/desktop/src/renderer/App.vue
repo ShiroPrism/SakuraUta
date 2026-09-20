@@ -111,6 +111,7 @@
       :furigana-enabled="furiganaEnabled"
       :show-lyric-translation="showLyricTranslation"
       :show-lyric-romaji="showLyricRomaji"
+      :show-token-sentence-box="showTokenSentenceBox"
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
@@ -143,6 +144,7 @@
       :get-lyric-line-style="getLyricLineStyle"
       :toggle-lyric-translation="toggleLyricTranslation"
       :toggle-lyric-romaji="toggleLyricRomaji"
+      :toggle-token-sentence-box="toggleTokenSentenceBox"
       :toggle-metadata-translation="toggleMetadataTranslation"
       :toggle-metadata-romaji="toggleMetadataRomaji"
       :toggle-metadata-timeline="toggleMetadataTimeline"
@@ -575,6 +577,8 @@ const prefs = useUiPreferences({
   furiganaEnabled: lyrics.furiganaEnabled,
   showLyricTranslation: lyrics.showLyricTranslation,
   showLyricRomaji: lyrics.showLyricRomaji,
+  showSubtitleTranslation: lyrics.showSubtitleTranslation,
+  showTokenSentenceBox: lyrics.showTokenSentenceBox,
   lyricPanelMode: lyrics.lyricPanelMode,
   showMetadataTranslation: lyrics.showMetadataTranslation,
   showMetadataRomaji: lyrics.showMetadataRomaji,
@@ -904,7 +908,10 @@ const nowPlayingVideoPanel = computed<VideoPanelBinding>(() => ({
   toggleVideo: video.toggleVideo,
   formatTime,
   canHost: true,
-  getLyricLineStyle: lyrics.getLyricLineStyle
+  getLyricLineStyle: lyrics.getLyricLineStyle,
+  // 字幕译文开关：与音频侧 `showLyricTranslation` 刻意独立（ADR-0033）。
+  showTranslation: lyrics.showSubtitleTranslation.value,
+  toggleTranslation: lyrics.toggleSubtitleTranslation
 }));
 
 const toggleSidebar = () => {
@@ -979,6 +986,7 @@ const {
   furiganaEnabled,
   showLyricTranslation,
   showLyricRomaji,
+  showTokenSentenceBox,
   lyricPanelMode,
   showMetadataTranslation,
   showMetadataRomaji,
@@ -991,6 +999,7 @@ const {
   getLyricLineStyle,
   toggleLyricTranslation,
   toggleLyricRomaji,
+  toggleTokenSentenceBox,
   toggleMetadataTranslation,
   toggleMetadataRomaji,
   toggleMetadataTimeline,

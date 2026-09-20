@@ -22,6 +22,10 @@ type StoredUiSettings = {
   recordNoResultSearchHistory?: boolean;
   showLyricTranslation?: boolean;
   showLyricRomaji?: boolean;
+  /** 视频字幕的译文开关（ADR-0033）。与 `showLyricTranslation` 刻意独立，默认 true = 显示。 */
+  showSubtitleTranslation?: boolean;
+  /** 分词面板「当前行卡片」的显隐（ADR-0033），默认 true = 显示。 */
+  showTokenSentenceBox?: boolean;
   lyricPanelMode?: LyricPanelMode;
   showMetadataTranslation?: boolean;
   showMetadataRomaji?: boolean;
@@ -53,6 +57,8 @@ interface UseUiPreferencesOptions {
   furiganaEnabled: Ref<boolean>;
   showLyricTranslation: Ref<boolean>;
   showLyricRomaji: Ref<boolean>;
+  showSubtitleTranslation: Ref<boolean>;
+  showTokenSentenceBox: Ref<boolean>;
   lyricPanelMode: Ref<LyricPanelMode>;
   showMetadataTranslation: Ref<boolean>;
   showMetadataRomaji: Ref<boolean>;
@@ -84,6 +90,8 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           recordNoResultSearchHistory: options.recordNoResultSearchHistory.value,
           showLyricTranslation: options.showLyricTranslation.value,
           showLyricRomaji: options.showLyricRomaji.value,
+          showSubtitleTranslation: options.showSubtitleTranslation.value,
+          showTokenSentenceBox: options.showTokenSentenceBox.value,
           lyricPanelMode: options.lyricPanelMode.value,
           showMetadataTranslation: options.showMetadataTranslation.value,
           showMetadataRomaji: options.showMetadataRomaji.value,
@@ -130,6 +138,9 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
         ? (parsed.lyricPanelMode as LyricPanelMode)
         : 'timeline';
       options.showMetadataTranslation.value = parsed.showMetadataTranslation !== false;
+      // 默认 true 的写法（与 showMetadataTranslation 同款）：缺失/刷新后仍为「显示」。
+      options.showSubtitleTranslation.value = parsed.showSubtitleTranslation !== false;
+      options.showTokenSentenceBox.value = parsed.showTokenSentenceBox !== false;
       options.showMetadataRomaji.value = parsed.showMetadataRomaji === true;
       options.showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
       options.lyricFontSize.value = options.normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
@@ -181,6 +192,8 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       options.recordNoResultSearchHistory,
       options.showLyricTranslation,
       options.showLyricRomaji,
+      options.showSubtitleTranslation,
+      options.showTokenSentenceBox,
       options.lyricPanelMode,
       options.showMetadataTranslation,
       options.showMetadataRomaji,

@@ -486,6 +486,7 @@ export { getEngineBindingVersion } from './engine-version.js';
 export {
   toHiragana,
   buildRomajiText,
+  buildPerTokenRomajiText,
   toRomajiFromKana,
   formatKanaAsSpacedRomaji,
   restoreLatinSpacingFromRawText

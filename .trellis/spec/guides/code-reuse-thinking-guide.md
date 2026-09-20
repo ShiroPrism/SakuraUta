@@ -81,6 +81,52 @@ if (isThreadEvent(ev)) {
 **Rule**: If the same untyped payload field is read in 2+ places, create a
 shared type guard / normalizer / projection before adding a third reader.
 
+### Pattern 5 (counter-example): Two Same-Named Conventions That Are *Deliberately* Different Sources
+
+**Not every duplicate is duplication.** Before "unifying" two implementations that
+produce the same *kind* of output, check whether they were split on purpose.
+
+This repo has three live examples:
+
+| Same name | Two sources | Decided by |
+| --- | --- | --- |
+| 歌词文字判定 | ingestion (`isLyricToken`, `@okashi/core`) vs display (`isDisplayableToken`, `utils/tokenDisplay.ts`) | ADR-0017 |
+| 语言角色判定 | ingestion (subtitle style family) vs display (contains-kana) | ADR-0029 §3 |
+| 句级罗马音分段 | per-kana-unit (`formatKanaAsSpacedRomaji`, scrolling lyrics) vs per-token (`buildPerTokenRomajiText`, tokenization panel) | ADR-0033 |
+
+**Bad**: "these two do the same thing, let me merge them behind a `mode` flag"
+
+```typescript
+// The two conversion *functions* differ (per-mora vs whole-word wanakana),
+// so a mode flag would just be two implementations wearing one name.
+export function formatKanaAsSpacedRomaji(kana: string, mode: 'mora' | 'token') { ... }
+```
+
+**Good**: keep them separate, and make the split legible from both sides
+
+```typescript
+// 逐假名单位：滚动歌词的罗马音行
+export function formatKanaAsSpacedRomaji(kanaText: string): string | undefined { ... }
+
+// 逐分词：分词面板的句级串（⚠️ 与上一条刻意不同源，ADR-0033）
+export function buildPerTokenRomajiText(tokens: DisplayToken[]): string | undefined { ... }
+```
+
+**The test for "deliberate"**: each side's consumer has a *different reason* for
+wanting its own output. Scrolling lyrics want per-beat readability; the
+tokenization panel wants visible word boundaries. Both are legitimate.
+
+**Rule**: A deliberate split must be recorded in an ADR **and** cross-referenced
+by comments on *both* implementations — at least one with a `⚠️ 刻意不同源`
+marker naming the other. An unrecorded split is indistinguishable from an
+accident, and the next reader will "fix" it.
+
+**But**: the split must stop at the boundary it was made for. The two romaji
+conventions may differ *per panel*; the **pairing logic underneath them (which
+translation belongs to which line) must still have exactly one implementation**
+(`buildLyricsEntries`). Different *rendering of the same fact* is fine; two
+opinions about *what the fact is* is a bug.
+
 ---
 
 ## When to Abstract

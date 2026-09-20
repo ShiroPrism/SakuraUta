@@ -127,6 +127,12 @@ export interface VideoPanelBinding {
   canHost: boolean;
   /** 行形制复用 `useLyricsDisplay.getLyricLineStyle`（不重写），故由宿主注入。 */
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
+  /**
+   * 字幕译文的显示开关（ADR-0033）。**与音频侧的 `showLyricTranslation` 刻意独立**：
+   * 视频面板没有罗马音，音频侧的「翻译 ↔ 罗马音」互斥不该影响这里。
+   */
+  showTranslation: boolean;
+  toggleTranslation: () => void;
 }
 
 /** 媒体类型徽标的值域：没播任何媒体时不显示徽标。 */

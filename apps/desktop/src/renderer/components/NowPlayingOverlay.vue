@@ -54,6 +54,8 @@
               :line-tokens="lineTokens"
               :is-loading-tokens="isLoadingTokens"
               :tokens-error="tokensError"
+              :show-sentence-box="showTokenSentenceBox"
+              :toggle-sentence-box="toggleTokenSentenceBox"
               :selected-token="selectedToken"
               :word-detail="wordDetail"
               :is-loading-word-detail="isLoadingWordDetail"
@@ -224,6 +226,12 @@ interface Props {
   furiganaEnabled: boolean;
   showLyricTranslation: boolean;
   showLyricRomaji: boolean;
+  /**
+   * 分词面板「当前行卡片」的显隐（ADR-0033），音频/视频共用。
+   * ⚠️ 视频字幕的译文开关**不在这里** —— 视频面板整块走 `videoPanel` 对象（`v-bind`），
+   * 单独再声明两个 props 会是没人用的死 API 面。
+   */
+  showTokenSentenceBox: boolean;
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
@@ -256,6 +264,7 @@ interface Props {
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
+  toggleTokenSentenceBox: () => void;
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;

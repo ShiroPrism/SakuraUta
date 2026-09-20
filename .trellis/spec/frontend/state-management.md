@@ -65,18 +65,38 @@ const isSearching = ref(false);
 
 ### Persistence via Settings Contract
 
-UI settings that survive restarts go through the existing backend/settings bridge, not ad-hoc `localStorage`:
+**There are two persistence channels — pick by who needs to read the value.**
 
-```ts
-// useSettings.ts — persisted via window.okashi bridge
-const persistUiSettings = () => {
-  window.okashi.saveSettings({
-    playbackRate: playbackRate.value,
-    volume: volume.value,
-    themeMode: themeMode.value,
-  });
-};
-```
+1. **纯界面偏好 → `localStorage`**，唯一键 `okashi:desktop-settings`。
+   `useUiPreferences.ts` 是**唯一**的读写点（`persistUiSettings` / `restoreUiPreferences`），
+   状态本身仍归各自的 composable（如 `useLyricsDisplay`）。启动恢复由 `App.vue` 在挂载时调用
+   `restoreUiPreferences()`，必须在 `useSearch.loadSearchHistoryFromStorage()` **之前**。
+
+   ```ts
+   // useUiPreferences.ts
+   export const UI_SETTINGS_STORAGE_KEY = 'okashi:desktop-settings';
+   // 默认「开」的布尔偏好用 `!== false` 恢复（缺字段时保持开启）
+   options.showTokenSentenceBox.value = parsed.showTokenSentenceBox !== false;
+   ```
+
+   ⚠️ **新增一个偏好要同步改 5 处**：`StoredUiSettings` 类型、`UseUiPreferencesOptions`、
+   `persistUiSettings` 的写入对象、`restoreUiPreferences` 的恢复、`watch([...])` 的订阅数组。
+   漏第 5 处 = 值改了但从不落盘；漏第 4 处 = 刷新后悄悄回默认。
+
+   其余 `localStorage` 键各自归它的 composable 所有、不在本模块范围内：侧栏折叠
+   (`useAppNavigation`)、歌单 (`usePlaylists`)、最近播放 (`useRecentlyPlayed`)、
+   搜索历史 (`useSearch`)、导航位置 (`router.ts`)。
+
+2. **需要主进程消费的设置 → 后端**：`POST /api/settings` → `saveSettingsJson()` →
+   `workspaceConfig` 写 `data/settings.json`。**只有曲库目录**（`audioDirs` / `lyricsDirs` /
+   `videoDirs`）走这条。这类值同时会在 `localStorage` 里留一份供首屏恢复，但**真源是
+   `data/settings.json`**（主进程扫描要用）。
+
+   ⚠️ **`window.okashi` 存在，但它是窄面 IPC 桥，不是通用设置通道**。`preload.ts` 暴露的
+   只有：`search` / `wordStats` / `resolveAudioPath` / `getAppInfo` / 目录选择 / 窗口控制 /
+   `onLibraryUpdated` / `getLibraryRevision` / Anki 三个方法。**没有** `saveSettings`。
+   renderer 的其余通信一律走 `http://localhost:3001/api/*`。
+   本节曾写成"UI 设置走 `window.okashi.saveSettings` 桥"，与代码不符，已按实际通道更正。
 
 ## Sync and Drift Controls
 
@@ -87,3 +107,5 @@ const persistUiSettings = () => {
 
 - Creating competing sources of truth between local state and backend payload.
 - Encoding search relevance rules in renderer sorting when backend already defines ranking semantics.
+- **新增 UI 偏好时只改 `useUiPreferences.ts` 的一半**：`persistUiSettings` / `restoreUiPreferences` / `watch` 三处任一漏掉，症状都是"看起来生效、重启后回默认"（见上节 5 处清单）。
+- **把同名的显示偏好做成共享 ref 当"一致性"**：交互语义不同就该独立（音频侧「翻译 ↔ 罗马音」互斥会改写 `showLyricTranslation`；视频字幕的译文开关共享它就会被连带关掉）。独立偏好的理由必须写在 ref 的注释里（ADR-0033 决策 2）。

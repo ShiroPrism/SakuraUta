@@ -19,7 +19,7 @@
       </div>
 
       <div
-        class="ok-scroll h-full overflow-y-auto pr-2"
+        class="ok-scroll h-full overflow-y-auto pr-2 select-none"
         :ref="setLyricsContainerRef"
         @scroll="onLyricsScroll"
         @wheel.passive="onLyricsWheel"

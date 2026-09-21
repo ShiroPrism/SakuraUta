@@ -120,15 +120,29 @@ const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4']);
 const SUBTITLE_EXTENSIONS = new Set(['.ass', '.srt']);
 
 /**
- * 字幕文件的语言后缀（`Show.chs.ass` → `chs`）。配对时先剥掉它再与视频比基名：
+ * 字幕语言的**原子码表**（`Show.chs.ass` → `chs`）。配对时先剥掉末位语言后缀再与视频比基名：
  * 一份视频的多语言字幕（chs/cht/ja…）必须都配到同一个视频条目上。
+ *
+ * 它同时是 `segmentLanguageCodes()` 的原子码集合：末位 token 允许是这些码的**组合**
+ * （`scjp` = `sc` + `jp`），故这里只列原子码、不列组合本身。
  */
 const SUBTITLE_LANGUAGE_SUFFIXES = new Set(['chs', 'cht', 'sc', 'tc', 'zh', 'ja', 'jp', 'jpn', 'chi', 'eng']);
+
+/**
+ * 切分用码表：按长度降序，保证「最长优先」（`jpn` 必须先于 `jp` 尝试，
+ * 否则 `jpn` 会被切成 `jp` + `n` 而误判失败）。同一长度的相对顺序不影响结果。
+ */
+const SUBTITLE_LANGUAGE_CODES_LONGEST_FIRST = [...SUBTITLE_LANGUAGE_SUFFIXES].sort(
+  (left, right) => right.length - left.length
+);
 
 /** 基名（相对路径去扩展名，已 lowercase + NFC）末尾的 `.xxx` 片段。 */
 const TRAILING_DOTTED_TOKEN_REGEX = /\.([a-z0-9]+)$/;
 
-/** 首选字幕的同格式语言优先级：`ja/jp` > `chs/sc/zh` > `cht/tc` > 无后缀 > 其他。 */
+/**
+ * 首选字幕的同格式语言优先级：`ja/jp` > `chs/sc/zh` > `cht/tc` > 无后缀 > 其他。
+ * 复合后缀（`scjp`/`tcjp`）按**向量**比较，见 `languageRankVector()`。
+ */
 const SUBTITLE_LANGUAGE_RANK = new Map<string, number>([
   ['ja', 0],
   ['jp', 0],
@@ -172,21 +186,69 @@ export function normalizeScanArgs(args: ScanOptions): {
   return { audioDirs: [args.audioDir], lyricsDirs: [args.lyricsDir], videoDirs: [] };
 }
 
-/** 基名末尾的语言后缀（`show.chs` → `chs`），不是语言后缀则 null。 */
+/**
+ * 把 token **完全**切成语言码序列（`scjp` → `['sc','jp']`）；无法完全切分则 `null`。
+ *
+ * 最长优先 + 回溯：`jp` 是 `jpn` 的前缀，若先匹配短码，`jpn` 会被切成 `jp` + `n`
+ * （`n` 不是码）而误判失败。回溯点记录在 `deadEnds`，避免重复搜索同一位置。
+ *
+ * 反例（一律 `null`）：`5` / `01` / `pv` / `720p` / `x265` / `scn` / `jap` / 空串。
+ */
+function segmentLanguageCodes(token: string): string[] | null {
+  if (token.length === 0) {
+    return null;
+  }
+
+  const segment = (start: number, deadEnds: Set<number>): string[] | null => {
+    if (start === token.length) {
+      return [];
+    }
+    if (deadEnds.has(start)) {
+      return null;
+    }
+    for (const code of SUBTITLE_LANGUAGE_CODES_LONGEST_FIRST) {
+      if (!token.startsWith(code, start)) {
+        continue;
+      }
+      const tail = segment(start + code.length, deadEnds);
+      if (tail !== null) {
+        return [code, ...tail];
+      }
+    }
+    deadEnds.add(start);
+    return null;
+  };
+
+  return segment(0, new Set<number>());
+}
+
+/**
+ * 基名末尾的语言后缀（`show.chs` → `chs`，`show.scjp` → `scjp`），不是语言后缀则 `null`。
+ *
+ * 判定口径是末位 token「**可由原子码完全切分**」（而非整体命中白名单）：
+ * 枚举白名单每遇到一种新的发布形态就要打一次补丁（`scjp`/`tcjp` 的 bug 即由此而来），
+ * 切分判定一次覆盖任意组合（`jpsc` / `chsjp` / `chtjp` …）。
+ * 返回的是**整个 token**，调用方据此剥掉整段（含点）。
+ */
 function subtitleLanguageSuffix(baseKey: string): string | null {
   const match = TRAILING_DOTTED_TOKEN_REGEX.exec(baseKey);
   if (!match) {
     return null;
   }
-  return SUBTITLE_LANGUAGE_SUFFIXES.has(match[1]) ? match[1] : null;
+  return segmentLanguageCodes(match[1]) === null ? null : match[1];
 }
 
 /**
  * 剥掉基名末尾的语言后缀，得到与视频相同的配对键（ADR-0027 §4）。
  *
  * 输入是 `buildRelativeBaseKey()` 的产物（相对路径、去扩展名、lowercase + NFC、`/` 分隔）。
- * 只剥一层：`Show.ja.chs.ass` 这种双后缀不在真实发布形态里，不猜测（避免把
- * 标题里本来就有的 `.zh` 之类的片段误当语言后缀反复剥）。
+ *
+ * **只剥一层是刻意的**（不递归）：递归会把 `Show.ja.chs` 吃成 `Show`，把配对判据从
+ * 「键相等」放宽成「前缀相等」，误配风险随之升高。
+ * 但末位 token 允许是**语言码组合**而非单个码：`scjp`（简体+日语）/ `tcjp`（繁体+日语）
+ * 必须整段剥掉，否则字幕键 `…[flac].scjp` 永远不等于视频键 `…[flac]`。
+ * 真实反例：`[DBD-Raws][…][01][1080P][BDRip][HEVC-10bit][FLAC].scjp.ass` / `.tcjp.ass`
+ * （修复前该发布 22 份字幕配对成功 0 份，无一条目入库）。
  */
 export function normalizeSubtitleLanguageSuffix(baseKey: string): string {
   const suffix = subtitleLanguageSuffix(baseKey);
@@ -197,39 +259,67 @@ export function normalizeSubtitleLanguageSuffix(baseKey: string): string {
 }
 
 /**
+ * 基名的**语言优先级向量**（ADR-0027 §4 的优先级在复合后缀下的推广）。
+ *
+ * 切分出的各码各自查 rank（查不到落 `SUBTITLE_LANGUAGE_RANK_OTHER`，如 `eng`），
+ * 再**升序**排列；无语言后缀的是 `[NONE]`。复合码没有单一标量语义 ——
+ * 压成标量会让 `scjp`/`tcjp` 双双落入「其他」档（比无后缀还低），两者同值只能靠
+ * 路径字典序分胜负。向量化后 `[0] < [0,1] < [0,2] < [1] < [2] < [3] < [4]`：
+ * `ja` > `scjp` > `tcjp` > `chs` > `cht` > 无后缀 > 其他，与既有优先级同构。
+ */
+function languageRankVector(baseKey: string): number[] {
+  const suffix = subtitleLanguageSuffix(baseKey);
+  const codes = suffix === null ? null : segmentLanguageCodes(suffix);
+  if (codes === null) {
+    return [SUBTITLE_LANGUAGE_RANK_NONE];
+  }
+  return codes
+    .map((code) => SUBTITLE_LANGUAGE_RANK.get(code) ?? SUBTITLE_LANGUAGE_RANK_OTHER)
+    .sort((left, right) => left - right);
+}
+
+/** 语言优先级向量比较：逐元素比较，**短前缀先于长前缀**（`[0]` < `[0,1]` < `[1]`）。 */
+function compareLanguageRankVectors(left: number[], right: number[]): number {
+  const shared = Math.min(left.length, right.length);
+  for (let index = 0; index < shared; index += 1) {
+    if (left[index] !== right[index]) {
+      return left[index] - right[index];
+    }
+  }
+  return left.length - right.length;
+}
+
+/**
  * 从多份候选字幕里挑首选（ADR-0027 §4 / prd R3.4）。
  *
  * 输入是**字幕文件路径**（不是基名）。优先级：
- * ① `.ass` > `.srt`；② 同格式 `ja/jp` > `chs/sc/zh` > `cht/tc` > 无后缀 > 其他；
- * ③ 再按路径字典序。落选者由调用方写 `song_subtitles(is_primary=0)`，不产生歌词行。
+ * ① `.ass` > `.srt`；② 同格式按语言优先级向量（`ja/jp` > `scjp` > `tcjp` > `chs/sc/zh`
+ * > `cht/tc` > 无后缀 > 其他）；③ 再按路径字典序。
+ * 落选者由调用方写 `song_subtitles(is_primary=0)`，不产生歌词行。
  */
 export function pickPrimarySubtitle(candidates: string[]): string {
   if (candidates.length === 0) {
     return '';
   }
 
-  const rankOf = (filePath: string): [number, number, string] => {
+  const rankOf = (filePath: string): { format: number; language: number[] } => {
     const extension = path.extname(filePath).toLowerCase();
     const formatRank = extension === '.ass' ? 0 : extension === '.srt' ? 1 : 2;
     const baseKey = normalizePathKey(filePath.slice(0, -extension.length));
-    const suffix = subtitleLanguageSuffix(baseKey);
-    const languageRank =
-      suffix === null
-        ? SUBTITLE_LANGUAGE_RANK_NONE
-        : (SUBTITLE_LANGUAGE_RANK.get(suffix) ?? SUBTITLE_LANGUAGE_RANK_OTHER);
-    return [formatRank, languageRank, filePath];
+    return { format: formatRank, language: languageRankVector(baseKey) };
   };
 
   const sorted = [...candidates].sort((left, right) => {
-    const [leftFormat, leftLanguage, leftPath] = rankOf(left);
-    const [rightFormat, rightLanguage, rightPath] = rankOf(right);
-    if (leftFormat !== rightFormat) {
-      return leftFormat - rightFormat;
+    const leftRank = rankOf(left);
+    const rightRank = rankOf(right);
+    if (leftRank.format !== rightRank.format) {
+      return leftRank.format - rightRank.format;
     }
-    if (leftLanguage !== rightLanguage) {
-      return leftLanguage - rightLanguage;
+    const languageDiff = compareLanguageRankVectors(leftRank.language, rightRank.language);
+    if (languageDiff !== 0) {
+      return languageDiff;
     }
-    return leftPath.localeCompare(rightPath);
+    return left.localeCompare(right);
   });
 
   return sorted[0];

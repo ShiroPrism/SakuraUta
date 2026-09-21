@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查比较器重写是否改变了对外导出的既有排序行为（`.ass` > `.srt`、无后缀 → rank [3]、`eng` 仍落「其他」档）"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "复查配对口径变更是否意外改动了入库/查询/展示行为（应为零改动）"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "确认测试与门禁命令跑全、交付产物（change-log / ADR / AGENTS）按仓库惯例补齐"}
+{"file": "doc/adr/0027-media-model-generalization.md", "reason": "核对新的排序向量化结果是否与 §4 既有优先级序完全一致（ja > scjp > tcjp > chs > cht > 无后缀 > 其他）"}

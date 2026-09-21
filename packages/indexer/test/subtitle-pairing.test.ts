@@ -88,6 +88,82 @@ test('pickPrimarySubtitle：.ass > .srt；ja/jp > chs/sc/zh > cht/tc > 无后缀
   assert.equal(pickPrimarySubtitle(['b/show.chs.ass', 'a/show.chs.ass']), 'a/show.chs.ass', '同优先级按字典序');
 });
 
+/**
+ * 复合语言后缀（`.scjp.ass` = 简体+日语 / `.tcjp.ass` = 繁体+日语）：
+ * 末位 token 只要是**语言码的组合**就整段剥掉。
+ * 真实反例：`[DBD-Raws][…][01][1080P][BDRip][HEVC-10bit][FLAC].scjp.ass`（修复前配对成功 0 份）。
+ */
+test('normalizeSubtitleLanguageSuffix：复合语言后缀整体剥离，非语言 token 一律不剥', () => {
+  assert.equal(normalizeSubtitleLanguageSuffix('show.scjp'), 'show');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.tcjp'), 'show');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.jpsc'), 'show', '反序组合同样成立');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.jpn'), 'show', 'jpn 不得被切成 jp + n');
+  assert.equal(normalizeSubtitleLanguageSuffix('dir/show.scjp'), 'dir/show');
+
+  assert.equal(normalizeSubtitleLanguageSuffix('show.01'), 'show.01', '序号后缀不是语言后缀');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.pv'), 'show.pv');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.720p'), 'show.720p');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.x265'), 'show.x265');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.scn'), 'show.scn', 'scn = sc + n，n 不是码');
+  assert.equal(normalizeSubtitleLanguageSuffix('show.jap'), 'show.jap', 'jap = ja + p，p 不是码');
+
+  assert.equal(normalizeSubtitleLanguageSuffix('show.ja.chs'), 'show.ja', '只剥一层，不递归');
+});
+
+test('pickPrimarySubtitle：复合后缀按语言优先级向量排序（ja > scjp > tcjp > 无后缀）', () => {
+  assert.equal(pickPrimarySubtitle(['show.scjp.ass', 'show.tcjp.ass']), 'show.scjp.ass');
+  assert.equal(pickPrimarySubtitle(['show.ja.ass', 'show.scjp.ass']), 'show.ja.ass');
+  assert.equal(pickPrimarySubtitle(['show.scjp.ass', 'show.ass']), 'show.scjp.ass', '无后缀不得压过双语轨');
+  assert.equal(
+    pickPrimarySubtitle(['b/show.scjp.ass', 'a/show.tcjp.ass']),
+    'b/show.scjp.ass',
+    'scjp 胜 tcjp 由向量决定，与路径字典序无关'
+  );
+  assert.equal(pickPrimarySubtitle(['show.scjp.srt', 'show.cht.ass']), 'show.cht.ass', '.ass > .srt 仍优先于语言');
+
+  // 完整优先级阶梯：ja > scjp > tcjp > chs > cht > 无后缀 > eng（ADR-0027 §4 的向量推广）
+  const ladder = [
+    'show.ja.ass',
+    'show.scjp.ass',
+    'show.tcjp.ass',
+    'show.chs.ass',
+    'show.cht.ass',
+    'show.ass',
+    'show.eng.ass'
+  ];
+  for (let index = 0; index + 1 < ladder.length; index += 1) {
+    assert.equal(
+      pickPrimarySubtitle([ladder[index + 1], ladder[index]]),
+      ladder[index],
+      `${ladder[index]} 应优先于 ${ladder[index + 1]}`
+    );
+  }
+  // `jpn` 必须切成 ['jpn']（rank 0）而不是 ['jp','n']：后者切分失败会落成「无后缀」而输给 ja
+  assert.equal(pickPrimarySubtitle(['a/show.jpn.ass', 'b/show.ja.ass']), 'a/show.jpn.ass', 'jpn 与 ja 同档，按字典序');
+});
+
+test('配对：scjp.ass + tcjp.ass + .mkv → 1 个候选、2 条字幕记录、首选 scjp', async () => {
+  const COMPOUND_BASE = '[DBD-Raws][Oshi no Ko][01][1080P][BDRip][HEVC-10bit][FLAC]';
+  const root = await makeTree();
+  try {
+    await writeVideo(root, COMPOUND_BASE, [`${COMPOUND_BASE}.tcjp.ass`, `${COMPOUND_BASE}.scjp.ass`]);
+
+    const outcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
+    assert.equal(outcome.songs.length, 1);
+    assert.equal(outcome.songs[0].songId, `video:${COMPOUND_BASE}`);
+    assert.equal(outcome.songs[0].mediaKind, 'video');
+    assert.ok(outcome.songs[0].textPath.endsWith('.scjp.ass'), '首选是 scjp');
+
+    assert.equal(outcome.subtitleFiles.length, 2);
+    const primary = outcome.subtitleFiles.filter((source) => source.isPrimary);
+    assert.equal(primary.length, 1);
+    assert.equal(primary[0].langSuffix, 'scjp');
+    assert.deepEqual(outcome.subtitleFiles.map((source) => source.langSuffix).sort(), ['scjp', 'tcjp']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('配对：chs.ass + cht.ass + .mkv → 1 个候选、首选 chs、落选 1 条', async () => {
   const root = await makeTree();
   try {

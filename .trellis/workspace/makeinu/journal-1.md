@@ -609,3 +609,25 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 21: 退役 outputs 目录：工具与检查脚本归位
+
+**Date**: 2026-09-21
+**Task**: 退役 outputs 目录：工具与检查脚本归位
+**Branch**: `main`
+
+### Summary
+
+outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（工具与历史验收脚本→scripts/、事故档案与命名债审计→doc/），3 个跟踪文件+2 个日志删除；probe-15 重写为 test/video-subtitle-pairing-check.mjs（默认自造合成夹具、--root 接真实根、退出码 0/1/2），对拍证明不是空过（降级 dist → 11 项全 FAIL）；.gitignore 登记 outputs/；新增 package.json 入口与 change-log/0.32.4.md；AGENTS.md 新增产物放置纪律。零行为变更。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2fdc2a7` | (see git log) |
+| `2cd45ad` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -135,5 +135,4 @@ pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json \
 
 - 版本变更日志：[change-log/](change-log/)
 - 桌面端架构与 API：[apps/desktop/README.md](apps/desktop/README.md)
-- 日语动词变形参考：[doc/日语动词变形规律一览表.md](doc/日语动词变形规律一览表.md)
 

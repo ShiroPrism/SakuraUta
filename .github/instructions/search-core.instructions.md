@@ -41,5 +41,4 @@ applyTo: "packages/search/src/**, packages/jp-nlp/src/**, packages/jp-nlp/test/*
 
 - Root rules: `AGENTS.md`
 - Package rules: `packages/AGENTS.md`
-- Verb-form reference: `doc/日语动词变形规律一览表.md`
 - Search package notes: `packages/search/README.md`

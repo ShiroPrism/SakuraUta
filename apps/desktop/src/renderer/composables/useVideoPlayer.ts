@@ -68,6 +68,8 @@ export interface UseVideoPlayer {
   toggleVideo: () => void;
   seekVideo: (time: number) => void;
   pauseVideo: () => void;
+  /** 恢复被 `pauseVideo` 暂停的播放（不打断别路、保留句尾边界，ADR-0034）。 */
+  resumeVideo: () => void;
   stopVideo: () => void;
 
   // 组合根注入（与 useAudioPlayer / useShadowReading 同形）
@@ -486,8 +488,7 @@ const startVideoPlayback = async (
  * 这一 0.29.0 的取舍已被 ADR-0032 取代 —— 现在「连续播」是这类入口的语义选择，
  * 而搜索命中行的试听是"只播一句"。
  */
-const playVideoLine = async (songId: string, time: number): Promise<void> =>
-  startVideoPlayback(songId, time, null);
+const playVideoLine = async (songId: string, time: number): Promise<void> => startVideoPlayback(songId, time, null);
 
 /**
  * 只播这一句（搜索命中行的**单句试听**，ADR-0032）。
@@ -497,17 +498,10 @@ const playVideoLine = async (songId: string, time: number): Promise<void> =>
  * - 同一个 `key` 再点 = 停止（镜像 `useShadowReading.startPlayback` 的"同 key 同模式再点"）。
  *   该判定必须在取源与任何 `await` 之前 —— 停止不需要知道视频地址。
  */
-const previewVideoLine = async (
-  songId: string,
-  start: number,
-  end: number | null,
-  key: string
-): Promise<void> => {
+const previewVideoLine = async (songId: string, start: number, end: number | null, key: string): Promise<void> => {
   const startSec = Number.isFinite(start) && start > 0 ? start : 0;
   const endSec =
-    typeof end === 'number' && Number.isFinite(end) && end > startSec
-      ? end
-      : startSec + FALLBACK_LINE_DURATION_SEC;
+    typeof end === 'number' && Number.isFinite(end) && end > startSec ? end : startSec + FALLBACK_LINE_DURATION_SEC;
 
   if (key !== '' && previewKey === key && isVideoPlaying.value) {
     stopVideoPreview();
@@ -606,6 +600,33 @@ const pauseVideo = (): void => {
   }
 };
 
+/**
+ * 恢复被 `pauseVideo` 暂停的播放（释义弹窗关闭后的"插曲式暂停"收尾，ADR-0034）。
+ *
+ * 与 `toggleVideo` 的恢复分支有两处**刻意不同**：
+ * 1. **不调 `stopOtherPlayback`** —— 恢复不是"开始一次新的播放"而是"回到原处"；
+ *    若此刻已有别路在响，说明播放上下文已经变了，那是调用方（`usePlaybackInterlude`）
+ *    先放弃恢复的责任，不在这里把人家打断。
+ * 2. **保留句尾边界**（与 `pauseVideo` 同口径）：释义暂停不是"用户接管播放"
+ *    （那是 `seekVideo` 的语义），所以单句试听恢复后仍应在本句尾停。
+ *
+ * 元素已被宿主卸载（`detachVideoElement` 清源并把 `videoCurrentTime` 归零）或本来在播时，
+ * **静默放弃** —— 插曲的收尾不该给用户弹出任何播放错误。
+ */
+const resumeVideo = (): void => {
+  const element = ownerElement.value;
+  if (!element || !element.getAttribute('src') || !element.paused) {
+    return;
+  }
+
+  void element.play().catch((playError: unknown) => {
+    if (isAbortError(playError)) {
+      return;
+    }
+    videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
+  });
+};
+
 /** 清源与状态（切走时用）。owner 卸载不走这里 —— 那条路径要求保留 `currentVideoHit`。 */
 const stopVideo = (): void => {
   // 让在途的"等元数据 → seek → play"续段作废。
@@ -682,6 +703,7 @@ function buildApi(): UseVideoPlayer {
     toggleVideo,
     seekVideo,
     pauseVideo,
+    resumeVideo,
     stopVideo,
     // 由组合根一次性给出（ADR-0022）。重复装配不覆盖：视频状态是单例，
     // 面板/组件可以用同一个 composable 只读地取状态，不会把组合根的接线冲掉。

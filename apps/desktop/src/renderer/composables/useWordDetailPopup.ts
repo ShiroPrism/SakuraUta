@@ -10,6 +10,20 @@ export interface Point {
 interface UseWordDetailPopupOptions {
   /** 打开弹窗前调用（例如播放面板需要暂停播放）。 */
   onBeforeOpen?: () => void;
+  /**
+   * **用户主动关闭**弹窗后调用（遮罩 / X / ESC 三条路径）。
+   *
+   * 释义暂停在这里恢复（ADR-0034）—— 只有用户自己关窗才算"看完回来了"。
+   * 弹窗本来就没开着时不会触发，所以重复调用不会引起多余的恢复。
+   */
+  onAfterClose?: () => void;
+  /**
+   * 弹窗被**上下文收走**后调用（切歌、播放面板关闭/切页签）。
+   *
+   * 与 `onAfterClose` 分开是刻意的：这些路径下播放上下文已经变了，
+   * `usePlaybackInterlude` 必须**放弃恢复**，只清掉记录。
+   */
+  onAfterDismiss?: () => void;
 }
 
 /**
@@ -64,7 +78,13 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   };
 
   const openWordPopup = async (token: TokenDetail, event: MouseEvent) => {
-    options.onBeforeOpen?.();
+    // ⚠️ 只在**关闭 → 打开**这条边上通知，不在"弹窗开着时又点了一个词卡"时通知。
+    // `onBeforeOpen` 的消费者要的是"弹窗开起来了"这个事件（释义暂停在它上面开始，ADR-0034），
+    // 而换词只是换了内容：再通知一次，插曲就会在"播放早已被自己暂停"的状态下重开一轮，
+    // 记录被清空 → 用户最终关窗时什么都不恢复。
+    if (!isWordPopupVisible.value) {
+      options.onBeforeOpen?.();
+    }
 
     selectedToken.value = token;
     isWordPopupVisible.value = true;
@@ -86,10 +106,38 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     });
   };
 
-  const closeWordPopup = () => {
+  const resetPopupState = () => {
     isWordPopupVisible.value = false;
     selectedToken.value = null;
     wordDetail.value = null;
+  };
+
+  /**
+   * 用户主动关闭（遮罩 / X / ESC）。
+   *
+   * ⚠️ 只有"当时真的开着"才通知 —— 否则切歌等路径留下的重复调用会把
+   * 一次不属于它的恢复动作触发出去。
+   */
+  const closeWordPopup = () => {
+    if (!isWordPopupVisible.value) {
+      return;
+    }
+    resetPopupState();
+    options.onAfterClose?.();
+  };
+
+  /**
+   * 被上下文收走（切歌 / 面板关闭）：只关，**不**走 `onAfterClose`。
+   *
+   * 这些路径下播放上下文已经变了，`usePlaybackInterlude` 必须放弃恢复而不是把新播放
+   * 打断 —— 它们改调 `onAfterDismiss` 只为清掉那条待恢复记录。
+   */
+  const dismissWordPopup = () => {
+    if (!isWordPopupVisible.value) {
+      return;
+    }
+    resetPopupState();
+    options.onAfterDismiss?.();
   };
 
   return {
@@ -99,6 +147,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     isWordPopupVisible,
     wordPopupPosition,
     openWordPopup,
-    closeWordPopup
+    closeWordPopup,
+    dismissWordPopup
   };
 }

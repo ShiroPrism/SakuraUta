@@ -189,6 +189,46 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     audio.pause();
   };
 
+  /**
+   * 暂停全局播放器：**只暂停**，保留 `currentTime`、源与"当前播放的命中"，可恢复。
+   *
+   * 与 `stopShadowReading` / `stopVideo` 那种清进度的终止不同 —— 这是「插曲式暂停」
+   * （ADR-0034）与四路互斥共用的出口：互斥打断全局播放器走的也是这一条（只 `pause()`、
+   * 不复位世代号；`isPlaying` 由模板的 `@pause` 写回）。
+   */
+  const pauseAudio = (): void => {
+    const audio = audioPlayer.value;
+    if (audio && !audio.paused) {
+      audio.pause();
+    }
+  };
+
+  /**
+   * 恢复全局播放器（释义弹窗关闭后 / 插曲结束时用，ADR-0034）。
+   *
+   * ⚠️ **不调 `stopOtherPlayback`**：恢复不是"开始一次新的播放"，而是"回到原处"。
+   * 若此刻已有别路在响，说明播放上下文已经变了 —— 那是调用方（`usePlaybackInterlude`）
+   * 先放弃恢复的责任，不是在这里把人家打断。
+   *
+   * 只在 `paused` 时动手（避免与用户的播放按钮打架），无源时静默放弃。
+   */
+  const resumeAudio = async (): Promise<void> => {
+    const audio = audioPlayer.value;
+    if (!audio || !activeAudioUrl.value || !audio.paused) {
+      return;
+    }
+
+    try {
+      await audio.play();
+    } catch (playError) {
+      // 与换源/换曲撞车时 `play()` 会被新的 `load()` 打断 —— 那是正常结果，不是失败。
+      if ((playError as { name?: string } | null | undefined)?.name === 'AbortError') {
+        return;
+      }
+      options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
+    }
+  };
+
   const onSeek = (event: Event) => {
     const audio = audioPlayer.value;
     if (!audio) {
@@ -280,6 +320,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     playResult,
     onLyricLineClick,
     togglePlay,
+    pauseAudio,
+    resumeAudio,
     onSeek,
     onVolumeChange,
     onPlaybackRateChange,

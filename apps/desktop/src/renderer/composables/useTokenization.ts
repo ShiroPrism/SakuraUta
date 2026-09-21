@@ -16,6 +16,10 @@ interface UseTokenizationOptions {
   isTokenizationPanelVisible: Ref<boolean>;
   /** 打开单词详情弹窗时的回调（用于暂停播放等） */
   onOpenWordPopup?: () => void;
+  /** **用户主动关闭**弹窗时的回调（用于恢复被本次暂停的播放，ADR-0034） */
+  onCloseWordPopup?: () => void;
+  /** 弹窗被**上下文收走**（切歌 / 面板关闭）时的回调（放弃恢复，只清记录，ADR-0034） */
+  onDismissWordPopup?: () => void;
 }
 
 // Cache key generator
@@ -31,9 +35,12 @@ export function useTokenization(options: UseTokenizationOptions) {
   const isLoadingTokens = ref(false);
   const tokensError = ref('');
 
-  // Word detail popup state — 与分词调试页共用同一实现（useWordDetailPopup）。
-  // 打开弹窗前暂停播放由 onBeforeOpen 承担。
-  const popup = useWordDetailPopup({ onBeforeOpen: () => options.onOpenWordPopup?.() });
+  // 打开弹窗前暂停播放 / 关闭后恢复播放，由 onBeforeOpen / onAfterClose 承担（ADR-0034）。
+  const popup = useWordDetailPopup({
+    onBeforeOpen: () => options.onOpenWordPopup?.(),
+    onAfterClose: () => options.onCloseWordPopup?.(),
+    onAfterDismiss: () => options.onDismissWordPopup?.()
+  });
 
   // Cache for tokens data - cleared on song change
   const tokensCache = new Map<string, LineTokensResponse>();
@@ -176,7 +183,13 @@ export function useTokenization(options: UseTokenizationOptions) {
     pendingRequests.clear();
   };
 
+  /** 用户主动关闭（模板 `@close`）：会通知组合根恢复播放（ADR-0034）。 */
   const closeWordPopup = popup.closeWordPopup;
+  /**
+   * 被上下文收走（切歌 / 面板不可见）：只关弹窗，**不**恢复播放，并让组合根清掉
+   * 待恢复记录 —— 播放上下文已经变了，恢复的会是错的对象（ADR-0034）。
+   */
+  const dismissWordPopup = popup.dismissWordPopup;
 
   // Watch for changes to active lyric index - only fetch when panel is visible
   watch(
@@ -210,21 +223,21 @@ export function useTokenization(options: UseTokenizationOptions) {
     { immediate: true }
   );
 
-  // Clear cache and close popup when song changes
+  // Clear cache and dismiss popup when song changes
   watch(
     () => options.playingSongId.value,
     () => {
       clearCache();
-      closeWordPopup();
+      dismissWordPopup();
     }
   );
 
-  // Close popup when panel becomes invisible
+  // Dismiss popup when panel becomes invisible
   watch(
     () => options.isTokenizationPanelVisible.value,
     (isVisible) => {
       if (!isVisible) {
-        closeWordPopup();
+        dismissWordPopup();
       }
     }
   );
@@ -245,6 +258,7 @@ export function useTokenization(options: UseTokenizationOptions) {
     // Actions
     fetchLineTokens,
     openWordPopup: popup.openWordPopup,
-    closeWordPopup
+    closeWordPopup,
+    dismissWordPopup
   };
 }

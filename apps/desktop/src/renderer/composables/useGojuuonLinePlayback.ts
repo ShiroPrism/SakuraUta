@@ -55,6 +55,10 @@ export function useGojuuonLinePlayback(options: UseGojuuonLinePlaybackOptions) {
   return {
     linePlayState,
     playLine,
-    stopGojuuonLine: stopShadowReading
+    stopGojuuonLine: stopShadowReading,
+    // 以领域名转出影子的暂停/恢复，使它成为与主 audio / 影子一 / 视频平级的第四路
+    // （`usePlaybackInterlude` 的 lane 按这组形状取用，ADR-0034）。
+    pauseGojuuonLine: pauseShadowReading,
+    resumeGojuuonLine: resumeShadowReading
   };
 }

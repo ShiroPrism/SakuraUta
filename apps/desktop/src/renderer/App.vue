@@ -235,6 +235,7 @@ import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
 import { useLyricsTimeline } from './composables/useLyricsTimeline.js';
 import { useNowPlaying } from './composables/useNowPlaying.js';
 import { usePlaybackPanels } from './composables/usePlaybackPanels.js';
+import { usePlaybackInterlude } from './composables/usePlaybackInterlude.js';
 import { usePlaybackQueue } from './composables/usePlaybackQueue.js';
 import { usePlaylists } from './composables/usePlaylists.js';
 import { useRecentlyPlayed } from './composables/useRecentlyPlayed.js';
@@ -386,12 +387,11 @@ const hitContext = useSearchHitContext({
 const nowPlaying = useNowPlaying({ playingSongId: audio.playingSongId });
 const appearance = useAppearance({ playingSongId: audio.playingSongId });
 
-// 影子播放（歌词面板逐句朗读 / 五十音单句）都要求先暂停全局播放器
+// 影子播放（歌词面板逐句朗读 / 五十音单句）都要求先暂停全局播放器。
+// 就是 `useAudioPlayer.pauseAudio` 的领域命名（只 `pause()`、不复位世代号，
+// `isPlaying` 由模板的 `@pause` 写回）—— 不要再手写一遍 `element.pause()`。
 const pauseMainAudio = () => {
-  const element = audio.audioPlayer.value;
-  if (element && !element.paused) {
-    element.pause();
-  }
+  audio.pauseAudio();
 };
 
 // 两个影子实例互斥：启动任一边都让另一边静默（回调在交互时才执行，gojuuonLine 在下一行才创建）。
@@ -538,16 +538,60 @@ const tokenizationSync = useTokenizationSync({
   shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart
 });
 
+/**
+ * 释义暂停（ADR-0034）的四路接线。
+ *
+ * 作用范围是「**此刻正在响的那一路**」而不是白名单：四路互斥保证至多一路在响，而
+ * `openNowPlaying` 只置标志、**不停影子播放**，所以「搜索页点单句试听 → 开面板 → 点词卡」
+ * 时在响的是影子一，且它正通过 `forcedLineTime` 驱动着分词面板的当前行 —— 写死
+ * 「audio + video」会漏掉它。
+ *
+ * ⚠️ 各 lane 的 `pause` / `resume` 必须成对取自同一路：`pauseAudio` ↔ `resumeAudio`
+ * 这类配对**刻意不复用 `toggleXxx`** —— 恢复不是"切换"，不该有把在播的按停这一半。
+ * 视频那条用既有的 `pauseVideo`（自述"只暂停、保留目标与身份、不解除句尾边界"），
+ * 恢复走新增的 `resumeVideo`（同样不解除边界，也不打断别路）。
+ */
+const interlude = usePlaybackInterlude({
+  lanes: [
+    {
+      id: 'audio',
+      isSounding: () => audio.isPlaying.value,
+      pause: audio.pauseAudio,
+      resume: () => void audio.resumeAudio()
+    },
+    {
+      id: 'shadow',
+      isSounding: () => shadow.isShadowPlaying.value && !shadow.isShadowPaused.value,
+      pause: shadow.pauseShadowReading,
+      resume: shadow.resumeShadowReading
+    },
+    {
+      id: 'gojuuon',
+      isSounding: () => gojuuonLine.linePlayState.value.isPlaying && !gojuuonLine.linePlayState.value.isPaused,
+      pause: gojuuonLine.pauseGojuuonLine,
+      resume: gojuuonLine.resumeGojuuonLine
+    },
+    {
+      id: 'video',
+      isSounding: () => video.isVideoPlaying.value,
+      pause: video.pauseVideo,
+      resume: video.resumeVideo
+    }
+  ]
+});
+
 const tokenization = useTokenization({
   playingSongId: currentMediaSongId,
   activeLyricIndex: currentMediaActiveLineIndex,
   displayedSongLines: currentMediaDisplayLines,
   forcedLineTime: tokenizationSync.forcedLineTime,
   isTokenizationPanelVisible: tokenizationSync.isTokenizationPanelVisible,
-  onOpenWordPopup: () => {
-    // Pause audio when opening word detail popup
-    audio.audioPlayer.value?.pause();
-  }
+  // 释义暂停（ADR-0034）：点词卡弹出释义弹窗时暂停「此刻正在响的那一路」，用户关闭弹窗后
+  // **只恢复它**。两条内部关闭路径（切歌 / 面板不可见）走 onDismissWordPopup —— 播放上下文
+  // 已经变了，必须放弃恢复而不是把新播放打断，只清掉那条待恢复记录。
+  onOpenWordPopup: () => interlude.beginInterlude(),
+  onCloseWordPopup: () => interlude.endInterlude(),
+  onDismissWordPopup: () => interlude.abandonInterlude()
 });
 
 const settings = useSettings({

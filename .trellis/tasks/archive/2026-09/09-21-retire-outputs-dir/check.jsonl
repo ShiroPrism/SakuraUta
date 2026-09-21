@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对迁移后的目录职责是否与既有划分一致（scripts/ 放工具、根 test/ 放手工检查、doc/ 放档案），以及门禁命令是否跑全"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "用「改任何值先搜索」反向验收：确认没有漏改的 outputs/ 引用、也没有新旧路径共存"}
+{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "核对迁移后 ADR 的输入引用指向真实存在的文件（无悬空引用）"}
+{"file": "doc/adr/0018-library-revision-cache-invalidation.md", "reason": "同上：核对 verify-corpus-revision.mts 的新路径可解析、且未误改其结论描述"}

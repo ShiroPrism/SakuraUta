@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库布局与操作口径的唯一来源：本次是目录治理，必须遵守既有的目录职责划分、验证矩阵与提交纪律"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "该指南的「Pre-Modification Rule：改任何值之前先全仓搜索」正是本次文档同步的方法论（引用 outputs/ 的位置必须一并改，否则留下新的悬空引用）"}
+{"file": "change-log/0.32.3.md", "reason": "前置会话产物：其中的「已知悬空引用」盘点与「提交事故」附节是本次迁移的直接输入，也记录了 lint-staged 删文件的原因与规避方式"}
+{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "引用了本次要迁移的两份命名债文档（video-naming-*.md），迁移后必须同步其路径"}
+{"file": "doc/adr/0018-library-revision-cache-invalidation.md", "reason": "引用了本次要迁移的 verify-corpus-revision.mts（2 处），迁移后必须同步其路径"}

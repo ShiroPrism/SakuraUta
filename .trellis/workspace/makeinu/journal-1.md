@@ -631,3 +631,24 @@ outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 22: 释义弹窗的播放插曲：打开暂停、关闭只恢复被暂停的那一路
+
+**Date**: 2026-09-22
+**Task**: 释义弹窗的播放插曲：打开暂停、关闭只恢复被暂停的那一路
+**Branch**: `main`
+
+### Summary
+
+修掉「点词卡查释义」里音乐与视频不一致的两个毛病：视频完全不暂停、音频只暂停不恢复。统一为暂停「此刻正在响的那一路」，用户主动关闭后只恢复被本次暂停的那一路；切歌/关面板等上下文收走路径不恢复；收尾时别路在响则放弃恢复。新增 usePlaybackInterlude 与四路 lane 装配，补 pauseAudio/resumeAudio/resumeVideo，新增环境无关回归检查 check:playback-interlude（11 条断言，含 5 处旧行为对拍全部变红）。正本 ADR-0034 与 change-log/0.32.5.md。实机九宫格由用户验收通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `929b303` | (see git log) |
+
+### Status
+
+[OK] **Completed**

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 19
-- **Last Active**: 2026-09-20
+- **Total Sessions**: 20
+- **Last Active**: 2026-09-21
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~590 | Active |
+| `journal-1.md` | ~611 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 20 | 2026-09-21 | 视频外挂字幕复合语言后缀 scjp/tcjp 配对修复 | `0a8b6a2` | `main` |
 | 19 | 2026-09-20 | 视频面板译文开关与正文禁选、分词面板罗马音/译文口径与卡片显隐、字幕跟随修复 | `efcc491` | `main` |
 | 18 | 2026-09-20 | 视频命中行单句试听（字幕结束时间落库）+ 按钮改名 + 移除视频面板次级入口（0.31.0） | `7c48e9d` | `main` |
 | 17 | 2026-09-19 | 视频播放接入底栏输出设置（音量/倍速，0.30.1） | `fadb7c0` | `main` |

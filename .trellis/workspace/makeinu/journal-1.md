@@ -588,3 +588,24 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 20: 视频外挂字幕复合语言后缀 scjp/tcjp 配对修复
+
+**Date**: 2026-09-21
+**Task**: 视频外挂字幕复合语言后缀 scjp/tcjp 配对修复
+**Branch**: `main`
+
+### Summary
+
+修复 scanner.ts 字幕配对的后缀判定：从「枚举白名单」改为「末位 token 可由原子码完全切分」（最长优先+回溯），仍只剥一层；首选排序由标量改为向量（ja > scjp > tcjp > chs > cht > 无后缀 > eng）。真实目录验收 11 集条目/22 份字幕，旧行为对拍 4 项 FAIL。无 schema 迁移，需重建索引。另记录：提交时 lint-staged 失败导致 63 个已跟踪文件被删（已从 index 恢复）+ 15 个未跟踪文件永久丢失。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0a8b6a2` | (see git log) |
+
+### Status
+
+[OK] **Completed**

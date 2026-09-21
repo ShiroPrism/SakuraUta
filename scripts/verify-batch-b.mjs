@@ -34,10 +34,17 @@ const check = (label, actual, expected) => {
   console.log(`  ${ok ? '✓' : '✗'} ${label}: ${actual}${ok ? '' : ` （期望 ${expected}）`}`);
 };
 
-const columnsOf = (db, table) => (db.prepare(`PRAGMA table_info(${table})`).all()).map((r) => r.name);
+const columnsOf = (db, table) =>
+  db
+    .prepare(`PRAGMA table_info(${table})`)
+    .all()
+    .map((r) => r.name);
 const count = (db, sql) => db.prepare(sql).get().n;
 const tablesOf = (db) =>
-  db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map((r) => r.name);
+  db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+    .all()
+    .map((r) => r.name);
 
 if (!existsSync(SOURCE)) {
   console.error(`源库快照不存在：${SOURCE}（先跑 VACUUM INTO 生成）`);
@@ -92,7 +99,9 @@ try {
   check('line_token_cache 行数', count(db, 'SELECT COUNT(*) AS n FROM line_token_cache'), EXPECT.line_token_cache);
 
   const afterVideo = db
-    .prepare("SELECT song_id, text_path, media_path FROM song_state WHERE media_kind = 'video' ORDER BY song_id LIMIT 1")
+    .prepare(
+      "SELECT song_id, text_path, media_path FROM song_state WHERE media_kind = 'video' ORDER BY song_id LIMIT 1"
+    )
     .get();
   console.log(`  样例视频条目：${afterVideo.song_id}`);
   console.log(`    text_path  = ${afterVideo.text_path}`);
@@ -140,21 +149,13 @@ try {
   console.log(
     `  改回后 resolveIndexColumn(text_path)= ${resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path')}（应为 lrc_path）`
   );
-  check(
-    '改回后解析到旧名',
-    resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path'),
-    'lrc_path'
-  );
+  check('改回后解析到旧名', resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path'), 'lrc_path');
   const back = migrateIndexSchemaIdentifiers(db);
   check('反向后再迁移 renamedTable', back.renamedTable, true);
   check('反向后再迁移 renamedColumns 数', back.renamedColumns.length, 6);
   check('重新收敛到 text_path', columnsOf(db, 'song_state')[1], 'text_path');
   check('重新收敛到 song_subtitles', count(db, 'SELECT COUNT(*) AS n FROM song_subtitles'), EXPECT.song_subtitles);
-  check(
-    '重新收敛后解析到现名',
-    resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path'),
-    'text_path'
-  );
+  check('重新收敛后解析到现名', resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path'), 'text_path');
 } finally {
   db.close();
   rmSync(WORK, { force: true });

@@ -10,6 +10,7 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
 - `assets`: static mapping resources (for example kanji-variant maps).
 - `doc/adr`: architecture decision records and historical rationale.
 - `scripts`: operational and maintenance tooling.
+- `test`: root-level **manual** regression checks (parameterized, environment-independent — the fixture-based default must pass on any machine; real paths only as an optional `--root` argument). `pnpm test` does **not** run them; every script here needs an explicit entry in the root `package.json` (for example `pnpm check:subtitle-pairing`). Unit tests stay in `packages/*/test/`.
 
 ## 2. Core Boundaries (Non-Negotiable)
 
@@ -84,3 +85,4 @@ Use changelog files for exact chronology. Use this guide for durable operational
 - Keep AGENTS concise: immediate guardrails and command-level obligations.
 - Put detailed behavioral changes in `change-log/*`.
 - Put stable coding and architecture conventions in `.trellis/spec/*`.
+- **Artifact placement (no parallel artifact directories)**: do not recreate an `outputs/`-style catch-all directory. Route new artifacts by responsibility — hand-run regression checks → root `test/` (parameterized + environment-independent), reusable tooling → `scripts/`, reports / audits / incident archives → the Trellis task directory or `doc/`, runtime logs and screenshots → not committed. Anything a change-log or AGENTS verification clause will reference must be committed when written; one-shot diagnostic scripts are not committed. See `change-log/0.32.4.md`.

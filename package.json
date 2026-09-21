@@ -23,6 +23,7 @@
     "fetch:dicts": "tsx scripts/fetch-lindera-dicts.mts",
     "bench:tokenize": "node scripts/bench-tokenize.mjs",
     "package:desktop": "pnpm build && pnpm --filter @okashi/desktop package:win",
+    "check:subtitle-pairing": "node test/video-subtitle-pairing-check.mjs",
     "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"
   },

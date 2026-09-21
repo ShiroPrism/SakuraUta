@@ -13,7 +13,7 @@ import { onMounted, onUnmounted, readonly, ref } from 'vue';
  * ⚠️ **Electron 的两个窗口状态事件不等价、也不互补**：
  * - `enter-full-screen` / `leave-full-screen` **只在真实过渡时发**；实测「全屏态下点最大化」
  *   这条路径上窗口会静默退出全屏（`windowIsFullscreen()` 约 110ms 后翻转为 false），
- *   而 **`leave-full-screen` 一次都不发**（`outputs/probe-14-titlebar-state-sync.mjs`）。
+ *   而 **`leave-full-screen` 一次都不发**（该探针已丢失，见 `change-log/0.32.2.md`）。
  * - `maximize` / `unmaximize` 相对可靠，但主进程的 `window-maximize` 是 toggle 语义
  *   （它按自己的 `isMaximized()` 决定 maximize 还是 unmaximize），连点时的终态同样只能看事件。
  *
@@ -84,8 +84,7 @@ async function reconcileWindowState(): Promise<void> {
     ]);
     if (epoch !== stateEpoch) return;
     applyReadback(maximized, fullScreen);
-    const stable =
-      previous !== null && previous.maximized === maximized && previous.fullScreen === fullScreen;
+    const stable = previous !== null && previous.maximized === maximized && previous.fullScreen === fullScreen;
     if (stable && Date.now() - startedAt >= RECONCILE_MIN_WINDOW_MS) return;
     previous = { maximized, fullScreen };
   }

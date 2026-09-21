@@ -75,7 +75,7 @@ These guides help you **ask the right questions before coding**.
 > **实例（`change-log/0.32.3.md`）**：报"Windows 上 alist 网络挂载盘解析不到视频字幕、搜不到"。
 > 实测该盘 `stat` 1ms、13 次 `readdir` **0 失败**、`Dirent` **0 个无法判型**、抽样 `stat` 全部 0–1ms —— 盘完全健康。
 > 真因是字幕后缀的**命名形态**（`.scjp.ass` / `.tcjp.ass` 复合语言后缀不在判定集合内）。
-> **先量文件系统层（readdir 失败数 / 无法判型条目数 / stat 耗时），再怀疑盘。** 取证脚本 `outputs/probe-15-*.mjs`。
+> **先量文件系统层（readdir 失败数 / 无法判型条目数 / stat 耗时），再怀疑盘。** 取证脚本 `test/video-subtitle-pairing-check.mjs`（`--root <dir>` 接真实根，无参数则自造夹具）。
 
 ### When You Write a "Guardrail Reason" into a Plan, Comment, or ADR
 

@@ -32,14 +32,8 @@ other/
 # npm 残留 lockfile（本仓库仅使用 pnpm，见 ADR-0011 Phase 0）
 package-lock.json
 
-# outputs/ 下的运行日志（与 *.png 证据文件区分：日志是运行时产物，不入库）
-outputs/*.log
-
-# git 恢复期间的备份与产物（outputs/*.log 已在上面单独忽略）
-outputs/*.png
-outputs/git-backup-*/
-outputs/recovered-*/
-outputs/git-recovery-*
-outputs/git-rebuild-*
-outputs/rebuild-*
-outputs/index-dump-*
+# outputs/ 已退役（change-log/0.32.4.md）：目录不在当前树中，产物一律按职责归位 ——
+# 手工跑的回归检查 → 根 test/（且必须环境无关）、工具 → scripts/、
+# 报告 / 审计 / 事故档案 → Trellis 任务目录或 doc/、运行时日志与截图 → 不提交。
+# 整目录忽略，取代原先逐类忽略（outputs/*.log、outputs/*.png、git-backup-* 等）。
+outputs/

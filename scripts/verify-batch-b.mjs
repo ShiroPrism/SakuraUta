@@ -5,7 +5,7 @@
  * 且它的 WAL 有 GB 级未 checkpoint 数据。迁移机制的正确性与「库当前是否被占用」无关，
  * 因此在副本上验完再把收敛交给应用下次启动时的读路径自愈点。
  *
- * 用法：node outputs/verify-batch-b.mjs
+ * 用法：node scripts/verify-batch-b.mjs
  */
 
 import { copyFileSync, existsSync, rmSync } from 'node:fs';

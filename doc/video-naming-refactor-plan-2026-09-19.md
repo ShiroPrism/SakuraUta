@@ -1,7 +1,7 @@
 # 视频/字幕功能的命名债务：修复与重构计划
 
 - **日期**：2026-09-19
-- **输入**：`outputs/video-naming-debt-audit-2026-09-19.md`（审计）、`doc/adr/0030-index-schema-naming-conventions.md`（规范与决策）
+- **输入**：`doc/video-naming-debt-audit-2026-09-19.md`（审计）、`doc/adr/0030-index-schema-naming-conventions.md`（规范与决策）
 - **前置约束**：视频功能实测已正常，本次改造**不得**改变任何可观察行为；验收基线取自当前 `data/okashi.sqlite`
 - **视频验证目录**：`D:\temp`（12 集 `.mp4` + 同名 `.ass`，喵萌奶茶屋 JPSC）
 

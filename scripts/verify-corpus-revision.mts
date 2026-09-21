@@ -5,7 +5,7 @@
  * 完整复现用户报的场景：音乐库路径 D:\Music\jp → F:\music\jp 重建后，
  * 查询参数（scope=library&pos=content）一字未变，统计页是否还会拿到旧库词条。
  *
- * 运行：node node_modules/tsx/dist/cli.mjs outputs/verify-corpus-revision.mts
+ * 运行：node node_modules/tsx/dist/cli.mjs scripts/verify-corpus-revision.mts
  */
 import assert from 'node:assert/strict';
 

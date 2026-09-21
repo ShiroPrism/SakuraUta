@@ -1,5 +1,5 @@
 /* 直连 Electron 渲染进程 CDP 端口截图（MCP 截图超时时的兜底路径）
- * 用法：node cdp-shot.mjs <pageId> <outPath>
+ * 用法：node scripts/cdp-shot.mjs <pageId> <outPath>
  */
 import { writeFileSync } from 'node:fs';
 

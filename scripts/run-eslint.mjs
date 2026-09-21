@@ -5,8 +5,8 @@
  * （退出码 1、stdout 中文乱码），拿到的结果不可信。Node API 不受影响。
  *
  * 用法：
- *   node outputs/run-eslint.mjs                                  # 默认跑 git 已改动的文件
- *   node outputs/run-eslint.mjs packages/core/src/index.ts ...   # 指定文件
+ *   node scripts/run-eslint.mjs                                  # 默认跑 git 已改动的文件
+ *   node scripts/run-eslint.mjs packages/core/src/index.ts ...   # 指定文件
  */
 
 import { execFileSync } from 'node:child_process';

@@ -8,7 +8,7 @@
  * 刻意不碰 data/okashi.sqlite（只读打开），也不做任何写入 / DDL。
  * 注意：字段名仍是 `lrcPath` / `audioPath` —— 改名属于批次 B（ADR-0030 §2），本脚本**故意**用旧名，
  * 这样批次 B 改名后本脚本必须同步更新，形同一次天然的键位检查。
- * 用法：node outputs/verify-batch-a.mjs
+ * 用法：node scripts/verify-batch-a.mjs
  */
 
 import Database from 'better-sqlite3';

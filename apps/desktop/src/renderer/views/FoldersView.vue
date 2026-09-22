@@ -10,13 +10,15 @@
       :song-count="librarySongCount"
       @select="$emit('select', $event)"
       @toggle="$emit('toggle', $event)"
+      @expand-all="$emit('expandAll')"
+      @collapse-all="$emit('collapseAll')"
     />
 
     <!-- 右栏：当前目录的歌曲列表（递归口径，与左栏数字同源） -->
     <section class="flex min-h-0 min-w-0 flex-1 flex-col">
       <header class="mb-3 flex flex-shrink-0 items-baseline justify-between gap-3">
         <div class="flex min-w-0 items-baseline gap-2">
-          <span class="truncate text-sm font-medium text-[var(--ok-text-primary)]">{{ breadcrumbLabel }}</span>
+          <span class="truncate text-base font-semibold text-[var(--ok-text-primary)]">{{ breadcrumbLabel }}</span>
           <span
             v-if="breadcrumbAbsolutePath"
             class="truncate text-xs text-[var(--ok-text-muted)]"
@@ -75,6 +77,8 @@ const props = defineProps<Props>();
 defineEmits<{
   select: [id: string];
   toggle: [id: string];
+  expandAll: [];
+  collapseAll: [];
   play: [song: SongMeta];
   refresh: [];
 }>();

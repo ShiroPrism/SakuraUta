@@ -115,6 +115,14 @@ pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
 - Anything needing **element truth or real data** is real-machine territory: drive the running dev instance
   with `scripts/cdp-eval.mjs` (`--list` / `--expr "..."` / `--file <path>`; attaches to `127.0.0.1:9222`).
   Such probes are not environment-agnostic, so they must not go into `test/` — delete them after use.
+- ⚠️ **Probing a theme switch: set BOTH places.** The theme lives twice — `App.vue` binds `data-theme` on
+  the app root div (`:data-theme="themeMode"`) **and** `useAppearance` writes it to `<html>`; the light
+  overrides match `.okashi-theme[data-theme='light'], html[data-theme='light']`. Setting only
+  `document.documentElement.dataset.theme = 'dark'` leaves the root div saying `light`, so the light tokens
+  keep applying and your "dark" measurements are silently identical to the light ones (hit 2026-09-22).
+  Set both, measure, then restore both.
+- When a composable's **return shape** changes (not just its internals), Vite HMR will not pick it up —
+  call `location.reload()` on the dev instance before probing, or you will measure the old build.
 - Root `test/` remains for **package-layer** checks (no `vue`), with an entry in the root `package.json`
   (`check:library-roots` is the reference example).
 

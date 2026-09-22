@@ -228,3 +228,37 @@ test('歌曲顺序变化不影响计数（树的形状只由目录决定）', ()
     ['F:\\Root', 'F:\\Root\\A', 'F:\\Root\\A\\sub', 'F:\\Root\\B']
   );
 });
+
+test('expandAll / collapseAll / resetExpansion 三者语义不同，且都不动选中', () => {
+  // 选一个非根目录，用于证明批量展开合上不会顺带改选中（选中归路由 query）
+  const { api } = setup(FIXTURE_SONGS, FIXTURE_ROOTS, 'F:\\Root\\B');
+  assert.equal(api.selectedNode.value.id, 'F:\\Root\\B');
+
+  api.expandAll();
+  assert.deepEqual(
+    api.rows.value.map((row) => row.node.name),
+    ['Root', 'A', 'sub', 'B'],
+    '全部展开 ⇒ 每一层都打开（最深一层 sub 可见）'
+  );
+  assert.equal(
+    api.rows.value.filter((row) => row.hasChildren).every((row) => row.isExpanded),
+    true,
+    '每个有子节点的行都处于展开态'
+  );
+
+  api.collapseAll();
+  assert.deepEqual(
+    api.rows.value.map((row) => row.node.name),
+    ['Root'],
+    '全部合上 ⇒ 连根一起折叠，只剩顶层（这正是它与 resetExpansion 的区别）'
+  );
+
+  api.resetExpansion();
+  assert.deepEqual(
+    api.rows.value.map((row) => row.node.name),
+    ['Root', 'A', 'B'],
+    'resetExpansion ⇒ 回到"只展开根"'
+  );
+
+  assert.equal(api.selectedNode.value.id, 'F:\\Root\\B', '三条路径都不得改变选中目录');
+});

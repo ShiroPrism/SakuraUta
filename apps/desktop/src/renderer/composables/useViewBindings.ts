@@ -270,6 +270,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           playingSongId: audio.playingSongId.value,
           onSelect: nav.navigateToFolder,
           onToggle: folders.toggleExpand,
+          onExpandAll: folders.expandAll,
+          onCollapseAll: folders.collapseAll,
           onPlay: shell.playSongFromList,
           onRefresh: songLibrary.refreshSongs
         };

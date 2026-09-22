@@ -1,13 +1,37 @@
 <template>
-  <aside class="flex h-full w-[260px] shrink-0 flex-col gap-3">
-    <div class="flex items-baseline justify-between gap-2 px-1">
-      <span class="text-sm font-medium text-[var(--ok-text-primary)]">文件夹</span>
-      <span class="text-[11px] text-[var(--ok-text-muted)]">{{ directoryCount }} 个目录 · {{ songCount }} 首</span>
+  <aside
+    class="flex h-full w-[280px] shrink-0 flex-col gap-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
+  >
+    <div class="flex flex-shrink-0 flex-col gap-0.5">
+      <div class="flex items-center gap-2">
+        <span class="text-sm font-semibold text-[var(--ok-text-primary)]">文件夹</span>
+        <div class="ml-auto flex items-center gap-1">
+          <button
+            type="button"
+            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+            title="全部展开"
+            aria-label="全部展开"
+            @click="$emit('expandAll')"
+          >
+            <ChevronsUpDown class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+            title="全部合上"
+            aria-label="全部合上"
+            @click="$emit('collapseAll')"
+          >
+            <ChevronsDownUp class="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      </div>
+      <span class="text-xs text-[var(--ok-text-muted)]">{{ directoryCount }} 个目录 · {{ songCount }} 首</span>
     </div>
 
-    <div v-if="error" class="px-1 text-xs text-[var(--ok-danger)]">{{ error }}</div>
-    <div v-else-if="isLoading && rows.length === 0" class="px-1 text-xs text-[var(--ok-text-muted)]">加载中...</div>
-    <div v-else-if="rows.length === 0" class="px-1 text-xs text-[var(--ok-text-muted)]">暂无曲库目录</div>
+    <div v-if="error" class="text-xs text-[var(--ok-danger)]">{{ error }}</div>
+    <div v-else-if="isLoading && rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">加载中...</div>
+    <div v-else-if="rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">暂无曲库目录</div>
 
     <ul v-else role="tree" aria-label="曲库目录树" class="ok-scroll min-h-0 flex-1 overflow-y-auto">
       <li
@@ -35,18 +59,14 @@
 
         <button
           type="button"
-          class="flex min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg py-1 pl-0.5 pr-1 text-left text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          class="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg pl-0.5 pr-1 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
           :class="row.node.id === selectedId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
           @click="$emit('select', row.node.id)"
         >
-          <FolderOpen
-            v-if="row.isExpanded"
-            class="h-3.5 w-3.5 shrink-0 text-[var(--ok-text-muted)]"
-            aria-hidden="true"
-          />
-          <Folder v-else class="h-3.5 w-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+          <FolderOpen v-if="row.isExpanded" class="h-4 w-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+          <Folder v-else class="h-4 w-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
           <span class="min-w-0 flex-1 truncate">{{ row.node.name }}</span>
-          <span class="shrink-0 tabular-nums text-[11px] text-[var(--ok-text-muted)]">{{ row.node.songCount }}</span>
+          <span class="shrink-0 tabular-nums text-xs text-[var(--ok-text-muted)]">{{ row.node.songCount }}</span>
         </button>
       </li>
     </ul>
@@ -54,7 +74,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronRight, Folder, FolderOpen } from '@lucide/vue';
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen } from '@lucide/vue';
 import type { LibraryFolderRow } from '../composables/useLibraryFolders.js';
 
 interface Props {
@@ -74,5 +94,8 @@ defineProps<Props>();
 defineEmits<{
   select: [id: string];
   toggle: [id: string];
+  /** 批量操作：只改展开态，不动选中目录（选中归路由 query，由父级持有）。 */
+  expandAll: [];
+  collapseAll: [];
 }>();
 </script>

@@ -1,0 +1,6 @@
+{"file": "DESIGN.md", "reason": "逐条核对：左栏表面是否只用 surface-1 + 1px --ok-border、圆角是否 10px 容器档、字号是否落在 14–16/11–12 阶梯内、动效是否走 token（无内联时长）、是否误加了第二个品牌填充按钮。"}
+{"file": "PRODUCT.md", "reason": "核对主次取舍是否与产品原则一致：内容侧（右栏）是否真的比导航侧（左栏）更重；有没有把左栏做成「企业数据后台」式的密集表格式导航。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "核对门禁是否按该文件口径执行：pnpm check:renderer 是否覆盖新断言、实机取证是否用了 scripts/cdp-eval.mjs、`.vue` 的类型盲区是否用实机走查兜住。"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "核对组件侧：FolderTreePanel 是否只做渲染与 emit（没有把展开集合逻辑写进组件）、两个新按钮是否可键盘到达并带 aria-label。"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对状态归属：expandAll / collapseAll 落在 composable、且没有改变 requestedId / 路由 / 选中节点的语义（AC5 的根据）。"}
+{"file": "doc/adr/0035-library-directory-tree-basis.md", "reason": "本视图的建树与状态正本：核对该 ADR 的决策（节点身份 = dirPath、默认只展开根、递归口径）未被本次纯表现层改动破坏。"}

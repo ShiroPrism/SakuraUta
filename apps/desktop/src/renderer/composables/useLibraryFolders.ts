@@ -284,6 +284,33 @@ export function useLibraryFolders(options: UseLibraryFoldersOptions) {
   };
 
   /**
+   * 展开每一层（左栏「全部展开」）。
+   *
+   * 只收集**有子节点**的节点 —— 与 `rows` 的 `hasChildren` 判据同源。叶子进不进集合都不影响
+   * 渲染，但少一半无意义的状态。
+   */
+  const expandAll = () => {
+    const next = new Set<string>();
+    for (const [id, node] of nodeIndex.value) {
+      if (node.children.length > 0) {
+        next.add(id);
+      }
+    }
+    expandedIds.value = next;
+  };
+
+  /**
+   * 合上每一层（左栏「全部合上」）：**连根一起折叠**，只剩顶层可见。
+   *
+   * ⚠️ 与 `resetExpansion()` **不是**一回事：那个是"只展开根"（进入本视图时的默认形态）。
+   * 只有 `expandAll` ↔ `collapseAll` 互为严格相反操作；`resetExpansion` 是回到初始视角。
+   * 两者都只动展开态，不碰选中目录（选中归路由 query）。
+   */
+  const collapseAll = () => {
+    expandedIds.value = new Set();
+  };
+
+  /**
    * 复位到"只展开根"。由组合根在**进入本视图**时触发（`useViewEntryEffects`）：
    * 展开态刻意不持久化，而本 composable 归组合根持有，不复位就会跨页面留存。
    */
@@ -362,6 +389,8 @@ export function useLibraryFolders(options: UseLibraryFoldersOptions) {
     selectedTotalSize,
     emptyHint,
     toggleExpand,
+    expandAll,
+    collapseAll,
     resetExpansion
   };
 }

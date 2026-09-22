@@ -16,18 +16,30 @@
 
     <!-- 右栏：当前目录的歌曲列表（递归口径，与左栏数字同源） -->
     <section class="flex min-h-0 min-w-0 flex-1 flex-col">
+      <!-- 头部三段的**空间归属是显式契约**，别随手改 class ——
+           ① 标题：`shrink-0` + `max-w-[40%]`，宽度只取决于自己的文案，**永不被路径挤压**，
+              并给自己封顶，防止超长名字把路径挤没；
+           ② 绝对路径：`min-w-0 flex-1`，专职**吸收剩余空间**并以省略号收尾（完整值在 title 里），
+              所以它的起点只随标题长度变化，不随自己文案变化；
+           ③ 计数：`shrink-0 max-w-[45%]` + 右锚定，自己不让位也不溢出。
+           三者上限合计 ≤85%，⇒ 路径永远拿得到一份最小宽度，整行不会溢出、也不会把谁压到 0 宽。
+           ⚠️ `truncate` 只负责"超出显示省略号"，**不负责阻止自己被 flex 收缩**；缺了 `min-w-0`
+           或 `shrink-0`，两个 truncate 兄弟就会按比例互相压缩 —— 表现是"别人的文案一变，
+           自己的省略号位置就跟着跳"。 -->
       <header class="mb-3 flex flex-shrink-0 items-baseline justify-between gap-3">
-        <div class="flex min-w-0 items-baseline gap-2">
-          <span class="truncate text-base font-semibold text-[var(--ok-text-primary)]">{{ breadcrumbLabel }}</span>
+        <div class="flex min-w-0 flex-1 items-baseline gap-2">
+          <span class="max-w-[40%] shrink-0 truncate text-base font-semibold text-[var(--ok-text-primary)]">{{
+            breadcrumbLabel
+          }}</span>
           <span
             v-if="breadcrumbAbsolutePath"
-            class="truncate text-xs text-[var(--ok-text-muted)]"
+            class="min-w-0 flex-1 truncate text-xs text-[var(--ok-text-muted)]"
             :title="breadcrumbAbsolutePath"
           >
             {{ breadcrumbAbsolutePath }}
           </span>
         </div>
-        <span v-if="selectedNode" class="shrink-0 text-xs text-[var(--ok-text-muted)]">
+        <span v-if="selectedNode" class="max-w-[45%] shrink-0 truncate text-xs text-[var(--ok-text-muted)]">
           本层 {{ selectedNode.directCount }} 首 · 含子目录 {{ selectedNode.songCount }} 首
         </span>
       </header>

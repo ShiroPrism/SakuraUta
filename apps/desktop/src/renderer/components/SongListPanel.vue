@@ -1,10 +1,10 @@
 <template>
   <div class="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-    <div class="mb-3 flex flex-shrink-0 items-center justify-between">
-      <span class="text-sm text-[var(--ok-text-secondary)]">
+    <div class="mb-3 flex flex-shrink-0 items-center justify-between gap-3">
+      <span class="min-w-0 truncate text-sm text-[var(--ok-text-secondary)]">
         {{ songs.length }} 首歌曲 · {{ formatFileSize(totalFileSize) }}
       </span>
-      <div class="flex items-center gap-2">
+      <div class="flex shrink-0 items-center gap-2">
         <div class="relative">
           <Search
             class="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ok-text-muted)]"
@@ -26,7 +26,10 @@
             @click="showSortMenu = !showSortMenu"
           >
             <ArrowUpDown class="h-3 w-3" />
-            <span>{{ currentSortLabel }}</span>
+            <!-- 标签占**固定宽度**的槽：让两侧图标的位置不随文案变化（`auto` 宽度会让整簇左移）。
+                 ⚠️ 52px 不是随手取的：实测 4 个汉字的排序项自然宽度正好 48px，槽宽若取 48 就是
+                 **零余量**，换个字体栈/DPI 就会冒出省略号（本组件「歌曲」页共用）。52px 留 4px 余量。 -->
+            <span class="w-[52px] truncate text-left">{{ currentSortLabel }}</span>
             <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showSortMenu }" />
           </button>
 

@@ -97,6 +97,27 @@ ESLint (`eslint.config.mjs`): flat config, `@typescript-eslint/recommended` + `e
 	- `铁 / 鐵 -> 鉄`
 	- `愛 / 風`
 
+### Renderer Regression Tests and Real-Machine Probes
+
+Renderer logic (composables / `utils`) is unit-testable **without Electron**, but the entry point must live
+in `apps/desktop`: the root `node_modules` has **no** `vue`, so `import 'vue'` from a root `test/*.mjs` fails
+with `ERR_MODULE_NOT_FOUND` (verified 2026-09-22).
+
+```bash
+pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
+```
+
+- New scripts go in `apps/desktop/test/<topic>.test.mjs`, using `node:test` + `node:assert/strict`.
+- Keep them environment-agnostic: no real disk, no network, no running app — build synthetic fixtures.
+- Only pure derivation belongs here. Assertions must be **discriminating**: prove it by applying a
+  degradation (e.g. drop the recursive accumulation in `useLibraryFolders`), confirm the intended
+  assertions — and only those — go red, then revert.
+- Anything needing **element truth or real data** is real-machine territory: drive the running dev instance
+  with `scripts/cdp-eval.mjs` (`--list` / `--expr "..."` / `--file <path>`; attaches to `127.0.0.1:9222`).
+  Such probes are not environment-agnostic, so they must not go into `test/` — delete them after use.
+- Root `test/` remains for **package-layer** checks (no `vue`), with an entry in the root `package.json`
+  (`check:library-roots` is the reference example).
+
 ## Review Checklist
 
 - Is renderer free of Node/Electron direct dependency leakage?

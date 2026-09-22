@@ -142,10 +142,12 @@ pnpm dev:desktop                                          # 实机（见 §3）
 - [x] `implement.jsonl` / `check.jsonl` 已把 `_example` 换成真实的 spec 条目。
 - [x] 最终规划摘要已呈现，且用户**在摘要之后**明确批准。
 
-## 6. 检查阶段留下的两条遗留（**不要顺手做**，需单独决策）
+## 6. 收尾阶段留下的遗留（**不要顺手做**，需单独决策）
 
-1. **AC3 的树断言无法固化成回归脚本**：根目录 `test/*.mjs` **不能 `import 'vue'`**
-   （root `node_modules` 里没有 vue，实测 `ERR_MODULE_NOT_FOUND`）。要固化需二选一：
-   ① 给根加 `vue` devDependency；② 在 `apps/desktop/` 下建测试入口。
-   两条都超出本任务最小改动 —— 检查阶段用**临时脚本**验证后按其纪律删除，结论已记入 change-log。
-2. **`directoryCount` 把「未归属」哨兵节点算作一个"目录"**（有未归属时多 1）。产品语义未定，未改。
+1. ~~**AC3 的树断言无法固化成回归脚本**~~ → **已解决（2026-09-22 实机复核那轮）**：
+   在 `apps/desktop/test/` 下建了 renderer 层测试入口（`pnpm check:renderer`），
+   `library-folders.test.mjs` 8 条断言覆盖 AC2/AC3/AC8 + 选中回落 + 未归属 + 空态文案，并做过退化对拍。
+   根因是根 `node_modules` 无 `vue`，故入口必须落在 `apps/desktop`。
+2. **`directoryCount` 把「未归属」哨兵节点算作一个"目录"**（有未归属时多 1）；
+   且它数的是全部节点（含未展开的第三层），所以可能大于可见行数（实测「7 个目录」/ 6 行可见）。
+   产品语义未定，未改。

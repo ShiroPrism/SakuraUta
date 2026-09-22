@@ -26,6 +26,7 @@
     "check:subtitle-pairing": "node test/video-subtitle-pairing-check.mjs",
     "check:playback-interlude": "node node_modules/tsx/dist/cli.mjs --test \"test/check-playback-interlude.mjs\"",
     "check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"test/check-library-roots.mjs\"",
+    "check:renderer": "pnpm --filter @okashi/desktop test:renderer",
     "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"
   },

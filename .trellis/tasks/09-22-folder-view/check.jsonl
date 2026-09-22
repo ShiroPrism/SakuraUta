@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/library-list-contract.md", "reason": "核对契约是否按 design.md §3.1 精确落地：新增字段正确、既有字段语义与排序未变、文档 §2/§4 已同步（R4 / AC12）。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量门禁清单：typecheck / build / eslint 的通过口径，以及'`.vue` 不被类型检查覆盖'这一事实对验收方式的要求。"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "回归不变量：搜索与播放两套上下文互不驱动、列表内用户点击不移动视图、四路互斥 —— 新视图不得污染这些边（R12）。"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "核对类型兜底是否真的生效（roots 非数组、relativeDir 缺失 → 退化为单一未归属节点而不是崩溃）。"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查是否制造了平行实现：行 markup 必须只有 SongListPanel 一份、虚拟化只有一份、树构造只有一份。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对交付纪律：新增检查脚本已登记根 package.json 且环境无关、change-log/0.33.0.md 已写、package.json 版本未动、产物没有落到平行目录。"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核对状态归属：业务规则都在 composable 里、App.vue 只装配、组件内没有藏着回调里的判定分支。"}

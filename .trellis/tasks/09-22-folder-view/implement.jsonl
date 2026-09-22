@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/frontend/library-list-contract.md", "reason": "本任务唯一的对外契约变更：GET /api/songs 新增 roots 与 rootPath/relativeDir/dirPath。实现必须按 design.md §3.1 落地，并在收尾时同步该文件（R4 / AC12）。"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "新文件落位与命名规则：FoldersView.vue / FolderTreePanel.vue / useLibraryFolders.ts 的归属，以及'避免为同一领域引入平行命名'。R1 与 design.md §1 落点表据此执行。"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端不变量与 App Shell 边界：新增 View 必须在 useViewBindings 补 case（ADR-0021/0022）、渲染层不得直连 Node、播放侧世代号与四路互斥的既有约束（R1/R8/R12）。"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新组件 FolderTreePanel.vue 与 FoldersView.vue 的编写规范：组件只做渲染、状态与规则上收、ARIA 与交互形制。"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "新 composable useLibraryFolders.ts 的规范：入参/返回值形状、响应式来源、与组合根的装配关系（R8）。"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "状态归属判据：树的派生与选中回落要有名字、落在 composable；选中态进路由 query、展开态留视图内存（R8 与 design.md §6）。"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "SongMeta 与 SongListPanel props 的类型扩展，以及'新字段缺失时的存在性兜底'（design.md §8 兼容矩阵）。"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用的判据：R6 要求复用 SongListPanel 而不是复制行 markup 与虚拟化实现；同时提醒'同形不同源'的例外判断。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "产物放置纪律：test/check-library-roots.mjs 必须环境无关且在根 package.json 有入口；交付 = 一个新的 change-log/0.33.0.md，package.json 版本不动。"}

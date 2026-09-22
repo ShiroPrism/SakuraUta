@@ -324,6 +324,12 @@ export async function handleLineTokensRequest(
 export interface SongListItem {
   songId: string;
   audioPath: string;
+  /** 所属音频扫描根（与 `roots` 逐字相同）；无归属为 `null`（0.33.0，文件夹视图）。 */
+  rootPath: string | null;
+  /** 相对所属根的目录（正斜杠，根下直存为 `''`）；无归属为 `null`。 */
+  relativeDir: string | null;
+  /** 文件所在目录的绝对路径。 */
+  dirPath: string;
   fileSize: number;
   modifiedAt: number;
   duration: number;
@@ -333,19 +339,26 @@ export interface SongListItem {
   hasCover: boolean;
 }
 
+export interface SongsResponse {
+  songs: SongListItem[];
+  roots: string[];
+}
+
 export async function handleSongsRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  getAllSongs: () => Promise<SongListItem[]>
+  getAllSongs: () => Promise<SongsResponse>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/songs') || req.url?.startsWith('/api/song-')) {
     return false;
   }
 
   try {
-    const songs = await getAllSongs();
+    // 服务层已给出完整响应体（含 `roots`）：这里原样透传，不在此处再次组装 ——
+    // 否则"根列表"会在两个地方各拼一次，漂移时只有界面能发现。
+    const payload = await getAllSongs();
     res.writeHead(200);
-    res.end(JSON.stringify({ songs }));
+    res.end(JSON.stringify(payload));
   } catch (error) {
     console.error('Songs list error:', error);
     res.writeHead(500);

@@ -230,6 +230,7 @@ import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
 import { useGojuuon } from './composables/useGojuuon.js';
 import { useGojuuonLinePlayback } from './composables/useGojuuonLinePlayback.js';
 import { useImport } from './composables/useImport.js';
+import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
 import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
 import { useLyricsTimeline } from './composables/useLyricsTimeline.js';
@@ -610,6 +611,14 @@ const { isAnkiModalOpen, currentAnkiTarget, openAnkiModal, closeAnkiModal, submi
 
 const songLibrary = useSongList();
 
+// 曲库目录树（文件夹视图的派生）：只吃 `songLibrary` 的同一份全量数据与路由 query 里的
+// 选中目录，不自己取数 —— 切目录因此不产生新请求（AC4），曲库刷新时随 `songs` 自动重建。
+const folderTree = useLibraryFolders({
+  songs: songLibrary.songs,
+  roots: songLibrary.roots,
+  requestedId: nav.currentFolderId
+});
+
 // UI 偏好的持久化适配层（localStorage 单键）。必须在它接管的 ref 全部创建之后。
 const prefs = useUiPreferences({
   searchHistoryLimit: search.searchHistoryLimit,
@@ -655,7 +664,8 @@ useViewEntryEffects({
   loadGojuuonEntries: gojuuon.loadEntries,
   loadTokenizerPreviewOptions: tokenizer.loadPreviewOptions,
   stopGojuuonLine: gojuuonLine.stopGojuuonLine,
-  enterWordStatsView: derived.enterWordStatsView
+  enterWordStatsView: derived.enterWordStatsView,
+  resetFolderExpansion: folderTree.resetExpansion
 });
 
 // ── 2. 跨子系统接线与视图回调 ─────────────────────────────────────────────────
@@ -1114,6 +1124,7 @@ const viewBindings = useViewBindings({
   appearance,
   search,
   songLibrary,
+  folders: folderTree,
   playlists: playlistsCtl,
   wordStats,
   gojuuon,

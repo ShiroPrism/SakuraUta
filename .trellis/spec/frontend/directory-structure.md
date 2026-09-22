@@ -15,6 +15,7 @@ apps/desktop/src/renderer/
 		HomeView.vue
 		SearchView.vue
 		LibraryView.vue
+		FoldersView.vue
 		PlaylistListView.vue
 		PlaylistDetailView.vue
 		WordStatsView.vue
@@ -30,6 +31,7 @@ apps/desktop/src/renderer/
 		LyricsDisplayPanel.vue
 		LyricsMetadataPanel.vue
 		SongListPanel.vue
+		FolderTreePanel.vue
 		SettingsPanel.vue
 		TokenizationPanel.vue
 		AnkiCardModal.vue
@@ -41,6 +43,7 @@ apps/desktop/src/renderer/
 		useLyricsMetadata.ts
 		useLyricsTimeline.ts
 		useSongList.ts
+		useLibraryFolders.ts
 		useSettings.ts
 		useTokenization.ts
 		useShadowReading.ts

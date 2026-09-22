@@ -15,6 +15,7 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   home: '首页',
   search: '搜词',
   library: '歌曲库',
+  folders: '文件夹',
   playlists: '歌单',
   'word-stats': '歌词统计',
   gojuuon: '五十音',
@@ -55,6 +56,29 @@ export function useAppNavigation(options: UseAppNavigationOptions) {
   const sidebarCollapsed = ref(localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === 'true');
   watch(sidebarCollapsed, (v) => localStorage.setItem(SIDEBAR_COLLAPSED_KEY, String(v)));
 
+  /**
+   * 文件夹视图的选中目录（路由 query `?dir=`，绝对目录路径）。
+   *
+   * 只做字符串身份读写：**不解析成路径**、不规整、不比对大小写 —— 它是节点的 `id`，
+   * 存在性判定在 `useLibraryFolders` 里对 `nodeIndex` 做（命中不了就走回落链）。
+   * vue-router 自己会对 query 值做百分号编码/解码，这里再 `encodeURIComponent` 就成了
+   * 双重编码，解码回来后永远匹配不上节点 id。
+   */
+  const currentFolderId = computed<string | null>(() => {
+    const raw = route.query.dir;
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    return typeof value === 'string' && value ? value : null;
+  });
+
+  /**
+   * 切换选中目录用 `replace`：`afterEach` 会把 `to.fullPath` 写进 localStorage，
+   * 所以"刷新 / 重启恢复选中"照样成立（AC7），而不必为浏览动作堆历史记录
+   * —— 否则 Back 会变成"逐个目录回退"，与它的语义（回到上一个页面）不符。
+   */
+  const navigateToFolder = (id: string) => {
+    void router.replace({ name: 'folders', query: { dir: id } });
+  };
+
   const currentPlaylist = computed(() => {
     const raw = route.params.playlistId;
     const playlistId = Array.isArray(raw) ? raw[0] : raw;
@@ -83,6 +107,8 @@ export function useAppNavigation(options: UseAppNavigationOptions) {
     sidebarCollapsed,
     navigateTo,
     navigateBack,
+    currentFolderId,
+    navigateToFolder,
     currentPlaylist,
     pageTitle
   };

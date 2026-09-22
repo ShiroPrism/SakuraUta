@@ -9,6 +9,7 @@ export type ViewId =
   | 'home'
   | 'search'
   | 'library'
+  | 'folders'
   | 'playlists'
   | 'playlist-detail'
   | 'word-stats'

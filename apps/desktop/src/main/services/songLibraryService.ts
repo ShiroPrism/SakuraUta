@@ -1,3 +1,4 @@
+import path from 'node:path';
 import Database from 'better-sqlite3';
 
 import { migrateIndexSchemaIdentifiers, resolveIndexColumn } from '@okashi/core';
@@ -18,6 +19,7 @@ import {
   resolveSongMediaKind,
   runExclusivePerDrive
 } from './fileResolver.js';
+import { dedupeRoots, resolveLibraryRoot } from './libraryRoots.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 
@@ -164,6 +166,12 @@ export async function handleSongLines(
 interface SongListItem {
   songId: string;
   audioPath: string;
+  /** 所属音频扫描根（与响应里的 `roots` **逐字相同**）；不属于任何根时为 `null`。 */
+  rootPath: string | null;
+  /** 相对所属根的目录（正斜杠，根下直存为 `''`）；无归属时为 `null`。 */
+  relativeDir: string | null;
+  /** 文件所在目录的**绝对路径**（节点身份 + 面包屑绝对部分）；无归属也照给。 */
+  dirPath: string;
   fileSize: number;
   modifiedAt: number;
   duration: number;
@@ -171,6 +179,12 @@ interface SongListItem {
   artist: string;
   album: string;
   hasCover: boolean;
+}
+
+export interface SongsResponse {
+  songs: SongListItem[];
+  /** 配置的音频扫描根，按配置顺序、逐字返回（规整后重复的只留首次拼写）。 */
+  roots: string[];
 }
 
 /**
@@ -213,10 +227,18 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
   metadataBackfillInFlight.catch(() => undefined);
 }
 
-export async function handleAllSongs(): Promise<SongListItem[]> {
+/**
+ * 全库列表 + 归属信息（文件夹视图的建树基准，design.md §3.1）。
+ *
+ * `roots` 由调用方**一次读取**后传入：响应里的 `roots` 与每条歌曲的 `rootPath`
+ * 必须同源，否则"同一次读取"之后再各读一次配置会拿到半新半旧的两份根列表。
+ * 去重也在这里做一次，`roots` 与逐条归属共用同一份结果。
+ */
+export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
+  const libraryRoots = dedupeRoots(roots);
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath) {
-    return [];
+    return { songs: [], roots: libraryRoots };
   }
 
   let db: Database.Database | undefined;
@@ -260,11 +282,18 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
       .map((row) => ({ song_id: row.song_id, media_path: row.media_path }));
     startMetadataBackfill(currentDbPath, missingRows);
 
-    return rows.map((row) => {
+    const songs = rows.map((row): SongListItem => {
       const fallback = parseSongIdFallback(row.song_id);
+      // 归属基准 = `media_path` 相对**音频扫描根**（不是 songId —— 那个相对的是歌词根，
+      // 两者可分开配置，见 ADR-0035）。无归属时两个字段为 null，条目仍带 dirPath 照常返回，
+      // 由 renderer 收进「未归属」节点，不静默消失（prd R9）。
+      const match = resolveLibraryRoot(row.media_path, libraryRoots);
       return {
         songId: row.song_id,
         audioPath: row.media_path,
+        rootPath: match?.rootPath ?? null,
+        relativeDir: match?.relativeDir ?? null,
+        dirPath: typeof row.media_path === 'string' ? path.dirname(row.media_path) : '',
         fileSize: Number(row.file_size_bytes ?? 0),
         modifiedAt: Number(row.modified_at_ms ?? 0),
         duration: Number(row.duration_sec ?? 0),
@@ -274,6 +303,8 @@ export async function handleAllSongs(): Promise<SongListItem[]> {
         hasCover: Boolean(row.meta_has_cover)
       };
     });
+
+    return { songs, roots: libraryRoots };
   } finally {
     db?.close();
   }

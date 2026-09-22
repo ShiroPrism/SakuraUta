@@ -20,13 +20,14 @@
 
 ### 2. 只路由 sidebar 级顶层页面
 
-路由表与 sidebar 九项 1:1，外加唯一的参数子路由：
+路由表与 sidebar 各项 1:1，外加唯一的参数子路由（0.33.0 起 sidebar 为十项，新增 `folders`）：
 
 | path | name | View |
 | --- | --- | --- |
 | `/` | home | HomeView |
 | `/search` | search | SearchView |
 | `/library` | library | LibraryView |
+| `/folders` | folders | FoldersView |
 | `/playlists` | playlists | PlaylistListView |
 | `/playlists/:playlistId` | playlist-detail | PlaylistDetailView |
 | `/word-stats` | word-stats | WordStatsView |

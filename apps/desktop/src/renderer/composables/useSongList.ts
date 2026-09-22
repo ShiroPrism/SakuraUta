@@ -9,11 +9,23 @@ export interface SongMeta {
   fileSize: number;
   modifiedAt: number;
   duration: number;
+  /**
+   * 所属音频扫描根（文件夹视图的建树基准，0.33.0）。无归属、或响应来自旧主进程时为 `null`
+   * —— 后者让整库退化成「未归属」平铺列表，而不是崩或空（design.md §8）。
+   */
+  rootPath: string | null;
+  /** 相对所属根的目录（正斜杠，根下直存为 `''`）。无归属 / 旧响应为 `null`。 */
+  relativeDir: string | null;
+  /** 文件所在目录的绝对路径（节点身份 + 面包屑绝对部分）；缺失时退化为 `''`。 */
+  dirPath: string;
 }
 
 interface SongListItem {
   songId: string;
   audioPath: string;
+  rootPath?: string | null;
+  relativeDir?: string | null;
+  dirPath?: string | null;
   fileSize?: number;
   modifiedAt?: number;
   duration?: number;
@@ -40,6 +52,8 @@ function parseSongId(songId: string): { title: string; artist: string } {
 
 export function useSongList() {
   const songs = ref<SongMeta[]>([]);
+  /** 配置的音频扫描根（随 `/api/songs` 同一次返回，不是设置页的草稿态）。 */
+  const roots = ref<string[]>([]);
   const isLoading = ref(false);
   const error = ref('');
 
@@ -58,8 +72,13 @@ export function useSongList() {
         throw new Error('Failed to fetch songs');
       }
 
-      const data = (await res.json()) as { songs: SongListItem[] };
+      const data = (await res.json()) as { songs: SongListItem[]; roots?: unknown };
 
+      // 逐字段的存在性兜底（design.md §8）：旧主进程不返回 `roots` / `relativeDir` 时，
+      // 全部歌曲落进「未归属」平铺节点 —— 界面退化成一条平铺列表，不崩、不空。
+      roots.value = Array.isArray(data.roots)
+        ? data.roots.filter((root): root is string => typeof root === 'string')
+        : [];
       songs.value = data.songs.map((item) => {
         const fallback = parseSongId(item.songId);
         return {
@@ -70,7 +89,10 @@ export function useSongList() {
           hasCover: Boolean(item.hasCover),
           fileSize: Number(item.fileSize ?? 0),
           modifiedAt: Number(item.modifiedAt ?? 0),
-          duration: Number(item.duration ?? 0)
+          duration: Number(item.duration ?? 0),
+          rootPath: typeof item.rootPath === 'string' ? item.rootPath : null,
+          relativeDir: typeof item.relativeDir === 'string' ? item.relativeDir : null,
+          dirPath: typeof item.dirPath === 'string' ? item.dirPath : ''
         };
       });
     } catch (err) {
@@ -90,6 +112,7 @@ export function useSongList() {
 
   return {
     songs,
+    roots,
     songCount,
     totalFileSize,
     isLoading,

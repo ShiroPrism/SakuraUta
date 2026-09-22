@@ -7,6 +7,8 @@ interface UseViewEntryEffectsOptions {
   loadTokenizerPreviewOptions: () => void | Promise<void>;
   stopGojuuonLine: () => void;
   enterWordStatsView: () => void | Promise<void>;
+  /** 文件夹视图：展开态不持久化，每次进入复位到"只展开根"（prd AC8）。 */
+  resetFolderExpansion: () => void;
 }
 
 /**
@@ -42,5 +44,14 @@ export function useViewEntryEffects(options: UseViewEntryEffectsOptions) {
       return;
     }
     void options.enterWordStatsView();
+  });
+
+  // 进入文件夹视图 = 新的一次浏览：展开态刻意不持久化（R8），而树归组合根持有、
+  // 不复位就会跨页面留存。**刻意独立成一个 watch**：并进上面第一个 watch 会让
+  // 进入 folders 时跳过 `stopGojuuonLine()`（那是一条既有行为，不是顺手能改的）。
+  watch(options.currentView, (view) => {
+    if (view === 'folders') {
+      options.resetFolderExpansion();
+    }
   });
 }

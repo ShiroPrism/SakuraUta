@@ -11,6 +11,7 @@ import type { useDerivedDataRefresh } from './useDerivedDataRefresh.js';
 import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
 import type { useImport } from './useImport.js';
+import type { useLibraryFolders } from './useLibraryFolders.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
 import type { usePlaybackPanels } from './usePlaybackPanels.js';
 import type { usePlaylists } from './usePlaylists.js';
@@ -35,6 +36,11 @@ export interface ViewBindingContext {
   appearance: ReturnType<typeof useAppearance>;
   search: ReturnType<typeof useSearch>;
   songLibrary: ReturnType<typeof useSongList>;
+  /**
+   * 曲库目录树（文件夹视图）。派生自 `songLibrary.songs/roots` 与路由 query 里的选中目录；
+   * 展开态只留内存（ADR-0018 的曲库变更会经 `refreshSongs` 自动重建本树，无需新订阅）。
+   */
+  folders: ReturnType<typeof useLibraryFolders>;
   playlists: ReturnType<typeof usePlaylists>;
   wordStats: ReturnType<typeof useWordStats>;
   gojuuon: ReturnType<typeof useGojuuon>;
@@ -103,8 +109,10 @@ export interface ViewBindingContext {
 }
 
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
-  const { nav, appearance, search, songLibrary, playlists, wordStats, gojuuon, gojuuonLine, tokenizer } = context;
-  const { importFlow, settings, lyrics, hitContext, linePlayback, audio, derived, shell, panels, video } = context;
+  const { nav, appearance, search, songLibrary, folders, playlists, wordStats, gojuuon, gojuuonLine, tokenizer } =
+    context;
+  const { importFlow, settings, lyrics, hitContext, linePlayback } = context;
+  const { audio, derived, shell, panels, video } = context;
 
   // 搜索结果里用于展示的查询词信息（首选 token / 展示形 / 原文）。
   const queryInfo = computed(() => {
@@ -241,6 +249,27 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           isLoading: songLibrary.isLoading.value,
           error: songLibrary.error.value,
           playingSongId: audio.playingSongId.value,
+          onPlay: shell.playSongFromList,
+          onRefresh: songLibrary.refreshSongs
+        };
+      case 'folders':
+        // 切目录只改路由 query（`nav.navigateToFolder` → replace），右栏数据是同一份全量
+        // `songLibrary.songs` 的派生 —— 所以**不产生新的网络请求**（AC4）。
+        // 播放与「歌曲」页**逐字同形**：同一个 `playSongFromList`（不装队列、不开面板，R7）。
+        return {
+          rows: folders.rows.value,
+          selectedId: folders.selectedNode.value?.id ?? null,
+          selectedNode: folders.selectedNode.value,
+          selectedSongs: folders.selectedSongs.value,
+          selectedTotalSize: folders.selectedTotalSize.value,
+          emptyHint: folders.emptyHint.value,
+          directoryCount: folders.directoryCount.value,
+          librarySongCount: songLibrary.songCount.value,
+          isLoading: songLibrary.isLoading.value,
+          error: songLibrary.error.value,
+          playingSongId: audio.playingSongId.value,
+          onSelect: nav.navigateToFolder,
+          onToggle: folders.toggleExpand,
           onPlay: shell.playSongFromList,
           onRefresh: songLibrary.refreshSongs
         };

@@ -84,7 +84,7 @@
     >
       <Music class="mb-3 h-10 w-10 opacity-60" />
       <span class="mt-2">暂无歌曲</span>
-      <span class="mt-1 text-xs">请在设置中配置音乐文件路径</span>
+      <span class="mt-1 text-xs">{{ emptyHintText }}</span>
     </div>
 
     <div v-else class="flex min-h-0 flex-1 flex-col">
@@ -185,6 +185,7 @@ import {
   ChevronDown,
   Crosshair,
   FolderOpen,
+  FolderTree,
   Music,
   Search,
   Timer,
@@ -200,6 +201,13 @@ interface Props {
   isLoading: boolean;
   error: string;
   playingSongId: string | null;
+  /**
+   * 空态副文案（可选）。缺省时沿用既有文案 —— 「歌曲」页的表现一字不变。
+   * 文件夹视图用它区分「库里一首歌都没有」与「这个目录下没有歌」（prd AC6）。
+   */
+  emptyHint?: string;
+  /** 初始排序字段（可选）。缺省 `'title'`，即既有行为。 */
+  initialSortField?: SortField;
 }
 
 const props = defineProps<Props>();
@@ -209,7 +217,7 @@ defineEmits<{
   refresh: [];
 }>();
 
-type SortField = 'title' | 'artist' | 'duration' | 'fileSize' | 'modifiedAt';
+type SortField = 'title' | 'artist' | 'duration' | 'fileSize' | 'modifiedAt' | 'path';
 type SortOrder = 'asc' | 'desc';
 
 interface SortOption {
@@ -223,14 +231,18 @@ const SORT_OPTIONS: SortOption[] = [
   { field: 'artist', label: '歌手', icon: User },
   { field: 'duration', label: '时长', icon: Timer },
   { field: 'fileSize', label: '文件大小', icon: FolderOpen },
-  { field: 'modifiedAt', label: '修改时间', icon: CalendarDays }
+  { field: 'modifiedAt', label: '修改时间', icon: CalendarDays },
+  { field: 'path', label: '文件路径', icon: FolderTree }
 ];
+
+const DEFAULT_EMPTY_HINT = '请在设置中配置音乐文件路径';
 
 const ROW_HEIGHT = 80;
 const OVERSCAN_ROWS = 6;
 const MAX_ACTIVE_COVERS = 4;
 
-const sortField = ref<SortField>('title');
+// 初值 = 可选 prop 覆盖（缺省 'title'）。只影响初始值，后续用户点排序项照旧走 selectSort。
+const sortField = ref<SortField>(props.initialSortField ?? 'title');
 const sortOrder = ref<SortOrder>('asc');
 const showSortMenu = ref(false);
 const sortMenuRef = ref<HTMLElement | null>(null);
@@ -242,6 +254,8 @@ const viewportHeight = ref(0);
 const currentSortLabel = computed(
   () => SORT_OPTIONS.find((option) => option.field === sortField.value)?.label ?? '排序'
 );
+
+const emptyHintText = computed(() => props.emptyHint ?? DEFAULT_EMPTY_HINT);
 
 function selectSort(field: SortField) {
   if (sortField.value === field) {
@@ -265,17 +279,29 @@ function compareNullableNumber(a: number, b: number, direction: number): number 
   return (left - right) * direction;
 }
 
+/** 码点序（`<` / `>` 比较），用于「文件路径」：与后端 `ORDER BY song_id ASC` 的 BINARY 同序。 */
+function compareCodePoints(a: string, b: string): number {
+  if (a < b) return -1;
+  if (a > b) return 1;
+  return 0;
+}
+
 const sortedSongs = computed(() => {
   const list = [...props.songs];
   const direction = sortOrder.value === 'asc' ? 1 : -1;
 
   list.sort((a, b) => {
+    // 「文件路径」= `songId` 的**码点序**：`songId` 恒等于音频文件相对路径（去扩展名，
+    // scanner 的配对要求），且后端本来就是这条序（BINARY）。这里用 `localeCompare`
+    // 会与后端同数据不同序。
     const comparison =
       sortField.value === 'title'
         ? a.title.localeCompare(b.title, 'ja') * direction
         : sortField.value === 'artist'
           ? a.artist.localeCompare(b.artist, 'ja') * direction
-          : compareNullableNumber(a[sortField.value], b[sortField.value], direction);
+          : sortField.value === 'path'
+            ? compareCodePoints(a.songId, b.songId) * direction
+            : compareNullableNumber(a[sortField.value], b[sortField.value], direction);
     return comparison || a.title.localeCompare(b.title, 'ja');
   });
 

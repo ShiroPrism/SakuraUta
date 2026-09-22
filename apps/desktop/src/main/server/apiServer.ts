@@ -219,7 +219,15 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    if (await handleSongsRequest(req, res, songLibraryService.handleAllSongs)) {
+    // 请求时**一次**读配置：同一份 `audioDirs` 既当响应的 `roots`、又当逐条归属的基准。
+    // 不新增 `/api/library-roots` 端点（那会与设置页产生第二份"有哪些根"的真相），
+    // 也**不得**用 `useSettings` 的草稿态（那是编辑面，可能含未保存的目录）。
+    if (
+      await handleSongsRequest(req, res, async () => {
+        const { audioDirs } = await workspaceConfig.getWorkspacePaths();
+        return songLibraryService.handleAllSongs(audioDirs);
+      })
+    ) {
       return;
     }
 

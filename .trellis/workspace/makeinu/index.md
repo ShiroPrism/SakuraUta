@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 23
+- **Total Sessions**: 24
 - **Last Active**: 2026-09-22
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~676 | Active |
+| `journal-1.md` | ~697 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 24 | 2026-09-22 | 文件夹视图 UI 优化：左右层级 / 左栏字号 / 一键展开合上 | `fc8f8b9` | `main` |
 | 23 | 2026-09-22 | 文件夹视图：规划 → 实现 → 实机复核 → 建 renderer 测试入口 | `9a7f29b`, `a55f5ba` | `main` |
 | 22 | 2026-09-22 | 释义弹窗的播放插曲：打开暂停、关闭只恢复被暂停的那一路 | `929b303` | `main` |
 | 21 | 2026-09-21 | 退役 outputs 目录：工具与检查脚本归位 | `2fdc2a7`, `2cd45ad` | `main` |

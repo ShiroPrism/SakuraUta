@@ -674,3 +674,24 @@ outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 24: 文件夹视图 UI 优化：左右层级 / 左栏字号 / 一键展开合上
+
+**Date**: 2026-09-22
+**Task**: 文件夹视图 UI 优化：左右层级 / 左栏字号 / 一键展开合上
+**Branch**: `main`
+
+### Summary
+
+三项表现层优化：左栏由裸内容变为有边界的导航面（surface-1 + 1px 边框 + 10px 圆角，宽 280），右栏刻意不套壳以避开卡片套卡片；目录名 12→14px、计数 11→12px；右栏目录名升 16px semibold 建立内容为主的主次档差；左栏头部新增全部展开/合上（次级 ghost，不占唯一 CTA 名额），useLibraryFolders 新增 expandAll/collapseAll。check:renderer 9/9 含两条退化对拍，实机 CDP 取证亮暗双色表面 token、展开 7 行=独立节点总数、右栏与路由全程未变。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fc8f8b9` | (see git log) |
+
+### Status
+
+[OK] **Completed**

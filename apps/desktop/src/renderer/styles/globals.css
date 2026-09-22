@@ -103,4 +103,15 @@
   * {
     @apply border-border outline-ring/50;
   }
+
+  /*
+   * 基准文字色。⚠️ 不可删 —— 少了它，任何「漏写 color 类」的元素都会沿继承链落到
+   * CSS 初始值纯黑（`rgb(0,0,0)`）：亮色下看着正常（黑压白），暗色下直接不可读
+   * （实测 `#000` @ `--ok-surface-1` = 1.19:1）。这不是兜底美化，是「暗色模式唯一
+   * 不出黑字」的结构性保证。见 change-log/0.33.3.md。
+   * 注意 `--foreground` 由 `:root` 指向 `--ok-text-primary`，随 [data-theme] 自动翻转。
+   */
+  body {
+    @apply text-foreground;
+  }
 }

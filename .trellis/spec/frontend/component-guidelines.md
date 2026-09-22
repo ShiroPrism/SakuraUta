@@ -53,6 +53,9 @@ const emit = defineEmits<{
 - Motion uses the three-step palette (`--ok-motion-quick/base/slow`) and `--ok-ease`; avoid ad-hoc durations/easings.
 - **文本可选性（`user-select`）的作用域落在"内容容器"，不落在"面板容器"**：要禁选就加在**滚动容器**上（`LyricsDisplayPanel` / `VideoPlaybackPanel` 的 `ok-scroll` 那一层），不要加在面板根 —— 面板里可能嵌着**本该可选**的东西：`LyricsMetadataPanel` 是 `LyricsDisplayPanel` 的**子组件**（自带 `select-text` + 三个复制按钮），视频字幕容器的**错误块**（报错文本要贴进 issue）也靠 `select-text` 反选回来。也不要做全局 `user-select: none` —— 「哪些面可选」是逐面的决定（ADR-0033 决策 3）。
 - **面板内的工具栏/开关一律排在该面板"状态分支链"之外（恒在）**：`TokenizationPanel` 的顶部工具条必须先于 `v-if / v-else-if / v-else` 那串渲染 —— 它控制的内容一旦被收起、而面板又恰好进入空态/错误态，工具条若跟着消失就**再也点不回来**了。同理参考 `LyricsMetadataPanel` 的工具条位置。
+- **每个承载文字的元素都必须自带颜色类，不得依赖继承**：文字色要么是 `--ok-*` token 的 `text-[var(--ok-…)]`，要么是 `components/ui/**` 内的 shadcn 语义名（`text-foreground` / `text-muted-foreground`）。缺了颜色类的元素会沿继承链落到 CSS 初始值**纯黑**：亮色下看着正常（黑压白），**暗色下直接不可读**（实测 `#000` @ `--ok-surface-1` = 1.19:1）。
+  这条在 0.33.3 之前**是真空白**：`globals.css` 的 `@layer base` 只写了 `*`，漏掉了 shadcn 模板里的 `body { text-foreground }`，于是"漏写颜色类"没有任何拦截。现已补上 `body` 基准色（**不可删**，它是"暗色模式不出现纯黑字"的结构性保证），但**基准色是安全网、不是许可证** —— 新元素照旧要自己写颜色类。
+  排查口径：**任何 computed `color === rgb(0,0,0)` 的文字都是漏了颜色类**（本仓没有任何 token 是纯黑）。逐路由扫法见 `change-log/0.33.3.md`，注意要排除祖先链上 `aria-hidden` / `opacity:0` 的隐藏量尺条，否则会收到假阳性（`SearchInputHistoryPanel` 里就有一条 `aria-hidden` 的测量容器）。
 
 ### 「用户手动滚动意图」标记的三条硬要求
 
@@ -106,3 +109,7 @@ const emit = defineEmits<{
   样张与全部实测数据见 `change-log/0.33.2.md`；`FoldersView.vue` 的 header 上留了契约注释。
   取证方式：用 `scripts/cdp-eval.mjs` **改写受控文案**再逐元素量 `getBoundingClientRect` ——
   1~2px 的压缩肉眼看不出，只能靠量。
+- **不写颜色类、指望继承兜底**：亮色下看不出来（黑压白底），暗色下就是不可读的纯黑字。
+  这类漏洞在亮色模式里**没有任何症状**，所以只会在切到暗色时被撞到（0.33.3 的 `ghost` 变体与分词页那两个按钮就是这样活的）。
+  判据一句话：**computed `color === rgb(0,0,0)` 的文字元素，必然是漏了颜色类**（本仓无纯黑 token）。
+  颜色类的归属规则见 Styling 的最后两条。

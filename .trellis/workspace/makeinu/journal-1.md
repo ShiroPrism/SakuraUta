@@ -652,3 +652,25 @@ outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 23: 文件夹视图：规划 → 实现 → 实机复核 → 建 renderer 测试入口
+
+**Date**: 2026-09-22
+**Task**: 文件夹视图：规划 → 实现 → 实机复核 → 建 renderer 测试入口
+**Branch**: `main`
+
+### Summary
+
+新增顶层视图「文件夹」按已入库目录浏览曲库（左栏曲库目录树 + 右栏递归口径歌曲列表，点行即播）。/api/songs 纯新增 roots 与 rootPath/relativeDir/dirPath，不新增端点、不需要重建索引。建树基准用 media_path 相对音频根而非 songId（ADR-0035）。实机 CDP 复核 AC1–AC10 可测项全通过，AC3 独立对拍 11/11，切目录零请求。新建 apps/desktop/test/ 前端回归入口（根 node_modules 无 vue 故必须落此）与 scripts/cdp-eval.mjs。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9a7f29b` | (see git log) |
+| `a55f5ba` | (see git log) |
+
+### Status
+
+[OK] **Completed**

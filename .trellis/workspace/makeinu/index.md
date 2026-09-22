@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 22
+- **Total Sessions**: 23
 - **Last Active**: 2026-09-22
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~654 | Active |
+| `journal-1.md` | ~676 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 23 | 2026-09-22 | 文件夹视图：规划 → 实现 → 实机复核 → 建 renderer 测试入口 | `9a7f29b`, `a55f5ba` | `main` |
 | 22 | 2026-09-22 | 释义弹窗的播放插曲：打开暂停、关闭只恢复被暂停的那一路 | `929b303` | `main` |
 | 21 | 2026-09-21 | 退役 outputs 目录：工具与检查脚本归位 | `2fdc2a7`, `2cd45ad` | `main` |
 | 20 | 2026-09-21 | 视频外挂字幕复合语言后缀 scjp/tcjp 配对修复 | `0a8b6a2` | `main` |

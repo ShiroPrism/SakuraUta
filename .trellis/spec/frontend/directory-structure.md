@@ -12,16 +12,12 @@ apps/desktop/src/renderer/
 	index.html
 	env.d.ts
 	views/
-		HomeView.vue
 		SearchView.vue
 		LibraryView.vue
 		FoldersView.vue
-		PlaylistListView.vue
-		PlaylistDetailView.vue
 		WordStatsView.vue
 		GojuuonView.vue
 		TokenizerView.vue
-		ImportView.vue
 		SettingsView.vue
 	components/
 		navigation/
@@ -65,9 +61,10 @@ apps/desktop/src/renderer/
 
 ## Routing
 
-- `router.ts` is the single source of top-level navigation (ADR-0021): route table (`RouteRecordRaw`), `SIDEBAR_ITEMS`, and the pre-`createRouter` startup-route seeding all live here.
+- `router.ts` is the single source of top-level navigation (ADR-0021): route table (`RouteRecordRaw`), `SIDEBAR_ITEMS`, and the pre-`createRouter` startup-route seeding all live here. `SIDEBAR_ITEMS` **is** the whitelist used by startup-route restore (`readStoredRoutePath`) — do not introduce a second view list.
 - Route names reuse the `ViewId` union from `types/ui.ts`; views are eager-imported (no route-level code splitting in Electron).
-- Only sidebar-level pages are routed (`/playlists/:playlistId` is the sole parametrized sub-route). Overlays, modals, the bottom player bar, and in-page sections (dictionary manager inside Settings) stay regular components.
+- **No parametrized sub-route exists any more** (0.34.0 removed `/playlists/:playlistId`; the folder view's selected directory is a `?dir=` **query on the same view**, not a nested route). Overlays, modals, the bottom player bar, and in-page sections (dictionary manager inside Settings) stay regular components.
+- `/` is a pure `redirect` to `/search` — **「搜词」is the landing page**, and it is the first `SIDEBAR_ITEMS` entry. There is no `home` route name: route `name` ↔ sidebar `id` is one-to-one, which is what the sidebar highlight and `pageTitle` derive from.
 - History mode is `createWebHashHistory` — required because production loads `index.html` over `file://` with no history fallback.
 
 ## Ownership Rules

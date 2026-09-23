@@ -84,8 +84,9 @@ const isSearching = ref(false);
    漏第 5 处 = 值改了但从不落盘；漏第 4 处 = 刷新后悄悄回默认。
 
    其余 `localStorage` 键各自归它的 composable 所有、不在本模块范围内：侧栏折叠
-   (`useAppNavigation`)、歌单 (`usePlaylists`)、最近播放 (`useRecentlyPlayed`)、
-   搜索历史 (`useSearch`)、导航位置 (`router.ts`)。
+   (`useAppNavigation`)、搜索历史 (`useSearch`)、导航位置 (`router.ts`)。
+   ⚠️ 0.34.0 起 `okashi:playlists` 与 `okashi:recently-played` 成为**死键**（歌单/首页已移除，
+   不再读写）—— 别拿它们当"仍在使用的键"的样板，也别为它们写清理代码（见 change-log/0.34.0.md）。
 
 2. **需要主进程消费的设置 → 后端**：`POST /api/settings` → `saveSettingsJson()` →
    `workspaceConfig` 写 `data/settings.json`。**只有曲库目录**（`audioDirs` / `lyricsDirs` /

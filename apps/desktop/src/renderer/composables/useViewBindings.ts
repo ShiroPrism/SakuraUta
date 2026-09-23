@@ -3,18 +3,16 @@ import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { BackgroundMode, ThemeMode } from './useAppearance.js';
-import type { RecentlyPlayedItem, VideoPanelBinding } from '../types/ui.js';
+import type { VideoPanelBinding } from '../types/ui.js';
 import type { useAppNavigation } from './useAppNavigation.js';
 import type { useAppearance } from './useAppearance.js';
 import type { useAudioPlayer } from './useAudioPlayer.js';
 import type { useDerivedDataRefresh } from './useDerivedDataRefresh.js';
 import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
-import type { useImport } from './useImport.js';
 import type { useLibraryFolders } from './useLibraryFolders.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
 import type { usePlaybackPanels } from './usePlaybackPanels.js';
-import type { usePlaylists } from './usePlaylists.js';
 import type { useSearch } from './useSearch.js';
 import type { useSearchHitContext } from './useSearchHitContext.js';
 import type { useSettings } from './useSettings.js';
@@ -41,12 +39,10 @@ export interface ViewBindingContext {
    * 展开态只留内存（ADR-0018 的曲库变更会经 `refreshSongs` 自动重建本树，无需新订阅）。
    */
   folders: ReturnType<typeof useLibraryFolders>;
-  playlists: ReturnType<typeof usePlaylists>;
   wordStats: ReturnType<typeof useWordStats>;
   gojuuon: ReturnType<typeof useGojuuon>;
   gojuuonLine: ReturnType<typeof useGojuuonLinePlayback>;
   tokenizer: ReturnType<typeof useTokenizer>;
-  importFlow: ReturnType<typeof useImport>;
   settings: ReturnType<typeof useSettings>;
   lyrics: ReturnType<typeof useLyricsDisplay>;
   /**
@@ -79,7 +75,6 @@ export interface ViewBindingContext {
   shell: {
     error: Ref<string>;
     isSearchLocked: Ref<boolean>;
-    recentlyPlayed: Ref<RecentlyPlayedItem[]>;
     formatTime: (seconds: number) => string;
     persistUiSettings: () => void;
     playResult: (hit: SearchHitItem) => Promise<void>;
@@ -102,16 +97,14 @@ export interface ViewBindingContext {
     stopShadowReading: () => void;
     seekToLyricTime: (time: number) => void;
     onSelectStatWord: (word: string) => void;
-    onParseImport: () => void | Promise<void>;
     onUpdateSearchHistoryLimit: (value: number) => void;
     openAnkiModal: (payload: AnkiCardPayload) => void;
   };
 }
 
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
-  const { nav, appearance, search, songLibrary, folders, playlists, wordStats, gojuuon, gojuuonLine, tokenizer } =
-    context;
-  const { importFlow, settings, lyrics, hitContext, linePlayback } = context;
+  const { nav, appearance, search, songLibrary, folders, wordStats, gojuuon, gojuuonLine, tokenizer } = context;
+  const { settings, lyrics, hitContext, linePlayback } = context;
   const { audio, derived, shell, panels, video } = context;
 
   // 搜索结果里用于展示的查询词信息（首选 token / 展示形 / 原文）。
@@ -185,11 +178,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
 
   return computed<Record<string, unknown>>(() => {
     switch (nav.currentView.value) {
-      case 'home':
-        return {
-          recentlyPlayed: shell.recentlyPlayed.value,
-          onPlaySong: shell.playSongById
-        };
       case 'search':
         return {
           searchQuery: search.searchQuery.value,
@@ -274,18 +262,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onCollapseAll: folders.collapseAll,
           onPlay: shell.playSongFromList,
           onRefresh: songLibrary.refreshSongs
-        };
-      case 'playlists':
-        return {
-          playlists: playlists.playlists.value,
-          onCreatePlaylist: playlists.createPlaylist,
-          onSelectPlaylist: (playlistId: string) => nav.navigateTo('playlist-detail', { playlistId })
-        };
-      case 'playlist-detail':
-        return {
-          playlist: nav.currentPlaylist.value,
-          onBack: nav.navigateBack,
-          onPlaySong: shell.playSongById
         };
       case 'word-stats':
         return {
@@ -378,20 +354,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onCopyJson: tokenizer.copyResultJson,
           onSelectToken: tokenizer.openWordPopup,
           onClosePopup: tokenizer.closeWordPopup
-        };
-      case 'import':
-        return {
-          platforms: importFlow.platforms.value,
-          selectedPlatform: importFlow.selectedPlatform.value,
-          url: importFlow.url.value,
-          isParsing: importFlow.isParsing.value,
-          onSelectPlatform: importFlow.selectPlatform,
-          // 既有行为：原模板监听的是 `update-url`（与 emit 的 `update:url` 不匹配，实为死监听），
-          // 为不改变行为原样保留，未在路由改造中顺手修复。
-          onUpdateUrl: (value: string) => {
-            importFlow.url.value = value;
-          },
-          onParse: shell.onParseImport
         };
       case 'settings':
         return {

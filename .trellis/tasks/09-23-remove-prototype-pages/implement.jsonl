@@ -1,0 +1,13 @@
+{"file": "AGENTS.md", "reason": "全仓硬约束：改 apps/desktop 的验证要求、回归矩阵、产物放置纪律、文档同步要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界：router.ts 是顶层路由唯一事实源、App.vue 是组合根、useViewBindings 是 RouterView 绑定表唯一位置、改 App shell 后的实机覆盖面"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "路由与上下文边界：搜索/播放两套上下文互不驱动、三条受控交叉边、新增/删除顶层视图时必须同步的落点"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "状态归属：App.vue 只装配、View 的 props/事件只在 useViewBindings、localStorage 各键归属"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "View 组件的输入面与页面主内容外边距等组件规范；被删组件的引用面必须清干净"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "门禁口径：typecheck 与 build 都不检查 .vue，实机是唯一可信验收；Lucide canonical 名"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "产物放置纪律（0.32.4）：手工回归检查放根 test/、必须环境无关、要在根 package.json 挂入口"}
+{"file": "DESIGN.md", "reason": "设计契约：每视图最多一个品牌 CTA、侧栏选中态形制、不得为已删页面留空壳目的地"}
+{"file": "CONTEXT.md", "reason": "领域术语表：顶层视图 / 子视图 / 歌单 / 播放队列 的定义与 _Avoid_ 约定，本任务要改这四处"}
+{"file": "doc/adr/0021-vue-router-top-level-navigation.md", "reason": "路由唯一事实源与 navigateBack / 启动恢复的既有语义，本任务要改这两处"}
+{"file": "doc/adr/0023-search-hit-context-vs-playback-context.md", "reason": "三条交叉边（单句播放 / 全局播放 / 歌级 ▶）的契约，本任务不得回归"}
+{"file": "doc/adr/0024-playing-queue-in-now-playing-panel.md", "reason": "记录过「playlist 一词曾有多个所指」与歌单改名决策——本任务删歌单后该歧义自解，可据此避免误删词频统计的 scope"}
+{"file": "doc/adr/0035-library-directory-tree-basis.md", "reason": "文件夹视图的 ?dir= 路由 query 契约与恢复行为，本任务加白名单校验时必须不破坏它"}

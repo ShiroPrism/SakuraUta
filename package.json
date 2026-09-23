@@ -27,6 +27,8 @@
     "check:playback-interlude": "node node_modules/tsx/dist/cli.mjs --test \"test/check-playback-interlude.mjs\"",
     "check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"test/check-library-roots.mjs\"",
     "check:theme-tokens": "node --test \"test/check-theme-token-collisions.mjs\"",
+    "check:prototype-pages": "node --test \"test/check-prototype-pages-removed.mjs\"",
+    "probe:landing": "node scripts/probe-34-landing-page.mjs",
     "check:renderer": "pnpm --filter @okashi/desktop test:renderer",
     "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"

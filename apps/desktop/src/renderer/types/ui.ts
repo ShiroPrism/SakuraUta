@@ -4,19 +4,14 @@ import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 
-/** 顶层路由 name（router.ts 的路由表按此命名），sidebar 之外的 'playlist-detail' 是唯一子视图 */
-export type ViewId =
-  | 'home'
-  | 'search'
-  | 'library'
-  | 'folders'
-  | 'playlists'
-  | 'playlist-detail'
-  | 'word-stats'
-  | 'gojuuon'
-  | 'tokenize'
-  | 'import'
-  | 'settings';
+/**
+ * 顶层路由 name（router.ts 的路由表按此命名）。
+ *
+ * 与 `SIDEBAR_ITEMS` 的 id **一一对应** —— 侧栏高亮（`currentView === item.id`）与
+ * `pageTitle` 都直接按这个对应关系派生，所以不存在「不占侧栏入口的子视图」值。
+ * 0.34.0 起「首页（最近播放）/ 歌单 / 导入」三个原型页连同它们的 id 一起移除。
+ */
+export type ViewId = 'search' | 'library' | 'folders' | 'word-stats' | 'gojuuon' | 'tokenize' | 'settings';
 
 /**
  * 全屏播放面板左栏页签（ADR-0024）。
@@ -33,24 +28,6 @@ export interface SidebarItem {
   icon: LucideIcon;
 }
 
-export interface RecentlyPlayedItem {
-  songId: string;
-  title: string;
-  artist: string;
-  coverUrl?: string;
-  playedAt: number;
-}
-
-export interface Playlist {
-  id: string;
-  name: string;
-  description?: string;
-  coverUrl?: string;
-  songIds: string[];
-  createdAt: number;
-  updatedAt: number;
-}
-
 export interface WordStat {
   word: string;
   reading: string;
@@ -58,13 +35,6 @@ export interface WordStat {
   pos: string;
   count: number;
   percentage: number;
-}
-
-export interface ImportPlatform {
-  id: string;
-  name: string;
-  placeholder: string;
-  exampleUrl: string;
 }
 
 export interface AudioPlayerState {

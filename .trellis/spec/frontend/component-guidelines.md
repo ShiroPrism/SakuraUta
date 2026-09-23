@@ -83,7 +83,7 @@ const emit = defineEmits<{
 
 ## Interaction Patterns to Preserve
 
-- **Search result click = 单句播放（试听选中句）**，不改全局播放状态、不写「最近播放」、不打开全屏面板；「全局播放」按钮才是进全局播放器的入口（ADR-0023）。不要让点击命中重新变成"直接切歌 + 全屏学习面板"的隐式联动。
+- **Search result click = 单句播放（试听选中句）**，不改全局播放状态、不写全局播放入口状态（0.34.0 前这里写作"不写「最近播放」"，那套记录已随首页删除）、不打开全屏面板；「全局播放」按钮才是进全局播放器的入口（ADR-0023）。不要让点击命中重新变成"直接切歌 + 全屏学习面板"的隐式联动。
 - Lyrics interaction behavior should preserve current usability constraints:
 	- context menu interaction
 	- cumulative time offset behavior

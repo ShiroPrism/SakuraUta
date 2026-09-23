@@ -48,7 +48,8 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 ## Domain Terms (Playback)
 
 - 播放队列 (queue): flattened search hits, owned `ref<QueueEntry[]>` in `composables/usePlaybackQueue.ts` (队列游标同属该模块). **两个呈现面**：底栏滑出的 `QueuePanel.vue`（平铺，可移除，当前项受保护）与全屏播放面板左栏的「播放队列」`PlaybackQueueList.vue`（按 songId 分组的歌级卡片，复用 `SongHitsCard.vue`，ADR-0024）。**装载时机 = 点「入队播放」**（界面文案；领域词仍是「全局播放」）（不再由搜索完成触发，ADR-0023）；会话内存在、整体替换、不持久化。
-- 歌单 / 歌单页 (playlist): user song collections (`usePlaylists`, currently mock data); the sidebar「歌单」nav points here（0.27.0 起由「播放列表」改名，以区别于播放队列）。Do not conflate with the playback queue when planning features.
+- ⚠️ **`playlist` 一词在本仓唯一所指是播放队列** —— 词频统计的 `scope: 'playlist'`（界面文案「当前播放队列」，取词范围 = `playbackQueue` 去重后的 songIds），与「歌单」毫无关系。**别按字面把它读成歌单，更不要顺手改名或删除**：删掉它不会报错，只会静默废掉一个统计范围（回归断言见 `test/check-prototype-pages-removed.mjs` 组 E）。
+- 歌单 / 歌单页 (playlist): **已于 0.34.0 连同首页、导入三个纯 mock 原型页一起移除**（侧栏 10 → 7 项），`usePlaylists` / `PlaylistCard` / 两个歌单 View 与 `data/mockData.ts` 均已删除。规划新功能时不要再假定存在「用户歌集」这一实体；将来若要重做，它必须与播放队列保持两套概念（历史讨论见 ADR-0024）。
 
 ## Context Boundaries (Search vs Playback, ADR-0023)
 
@@ -61,7 +62,8 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 | 界面 | `SearchView` → `LyricsMetadataPanel`（定位 + 高亮命中句） | `NowPlayingOverlay` → `LyricsDisplayPanel` / `TokenizationPanel` |
 
 - **搜索页不得出现任何由 `currentPlayTime` / `playingSongId` / `activeLyricIndex` 派生的内容**，也不得有播放控制器。绑定表 `useViewBindings` 的 `search` case 只投影搜索上下文与界面偏好（显示开关属界面偏好，可投影）。
-- 三条受控交叉边：**单句播放**（点结果条目本体 → 单句试听，不改全局播放状态、不打开面板；**音频与视频同口径**，见下一条）、**全局播放**（结果条目上的按钮，**界面文案是「入队播放」** → 装载队列 + 定位到该句 + 播放 + 记最近播放 + **打开全屏学习面板**），以及 **歌级播放 ▶**（歌曲卡片标题行右侧的按钮 → 装载队列 + **从 0 秒**播放整曲 + 记最近播放，**不**选中命中、**不**打开面板；ADR-0025）。新增"从搜索进播放"的能力必须先判断它属于哪一条。
+- 三条受控交叉边：**单句播放**（点结果条目本体 → 单句试听，不改全局播放状态、不打开面板；**音频与视频同口径**，见下一条）、**全局播放**（结果条目上的按钮，**界面文案是「入队播放」** → 装载队列 + 定位到该句 + 播放 + **打开全屏学习面板**），以及 **歌级播放 ▶**（歌曲卡片标题行右侧的按钮 → 装载队列 + **从 0 秒**播放整曲，**不**选中命中、**不**打开面板；ADR-0025）。新增"从搜索进播放"的能力必须先判断它属于哪一条。
+  ⚠️ 0.34.0 起这三条**都不再写「最近播放」** —— 那套记录随首页一起删除（见 Domain Terms 的歌单条目）。
 - **点结果条目本体 = 单句试听，音频与视频同一语义、不同执行者**（ADR-0032）：音频走 `useShadowReading`（独立 `<audio>`），视频走 `useVideoPlayer.previewVideoLine`（宿主 `<video>` + **句尾边界**）。两边共用同一份结束点口径（`utils/lyricLines.ts` 的 `getDisplayLineEndTime`：行自带结束时间 > 下一行 − 0.2s > 兜底 5s）。
   - ⚠️ **句尾边界属于"试听请求"，不属于媒体元素**：`playVideoLine` / `seekVideo` / `stopVideo` / `detachVideoElement` 都解除它；`toggleVideo` 的恢复分支与 `pauseVideo` 保留它；失败回滚也要解除。漏掉任一处会表现成"下次起播莫名停住"。
   - ⚠️ **与「视频播放面板」的字幕行同形不同交互**：面板里点行是**定位**（`seekVideo`，保持当前播放/暂停状态 —— 不自动起播、不设停止点），不是播放。改之前先读 ADR-0032 §决策 3。

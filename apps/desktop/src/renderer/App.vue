@@ -208,7 +208,7 @@
  *   - 曲库变更后的派生数据刷新：useDerivedDataRefresh（ADR-0018）
  *   - 进入页面的副作用：useViewEntryEffects
  *   - RouterView 的 props/事件投影：useViewBindings（ADR-0021）
- * 这里不再出现业务规则：只剩「谁调用谁」和跨子系统的接线（播放→最近播放、提示 error）。
+ * 这里不再出现业务规则：只剩「谁调用谁」和跨子系统的接线（播放分派、提示 error）。
  *
  * 设计令牌（`--ok-*`）与全局样式仍留在本文件的 <style> 中：DESIGN.md、ADR-0014、
  * styles/globals.css 与 apps/desktop/AGENTS.md 都以它为归属地，不属于本次拆分范围。
@@ -229,7 +229,6 @@ import { useAnki } from './composables/useAnki.js';
 import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
 import { useGojuuon } from './composables/useGojuuon.js';
 import { useGojuuonLinePlayback } from './composables/useGojuuonLinePlayback.js';
-import { useImport } from './composables/useImport.js';
 import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
 import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
@@ -238,8 +237,6 @@ import { useNowPlaying } from './composables/useNowPlaying.js';
 import { usePlaybackPanels } from './composables/usePlaybackPanels.js';
 import { usePlaybackInterlude } from './composables/usePlaybackInterlude.js';
 import { usePlaybackQueue } from './composables/usePlaybackQueue.js';
-import { usePlaylists } from './composables/usePlaylists.js';
-import { useRecentlyPlayed } from './composables/useRecentlyPlayed.js';
 import { useSearch } from './composables/useSearch.js';
 import { useSearchHitContext } from './composables/useSearchHitContext.js';
 import { useSettings } from './composables/useSettings.js';
@@ -272,18 +269,13 @@ const error = ref('');
 // 创建顺序即依赖顺序：先创建的把 ref 交给后创建的（跨模块且「被调用时才生效」的
 // 依赖走运行时回调，见下方注释），避免相互 import 的顺序耦合。
 
-const playlistsCtl = usePlaylists();
-const recentlyPlayedCtl = useRecentlyPlayed();
-
 const panels = usePlaybackPanels({
   // openNowPlaying 决定左侧默认页签，点击时才读播放器状态。
   // 读的是**统一后的当前媒体**：视频条目也要落「分词」（它同样是"有东西在播"）。
   getPlayingSongId: () => currentMediaSongId.value
 });
 
-const nav = useAppNavigation({
-  playlists: playlistsCtl.playlists
-});
+const nav = useAppNavigation();
 
 const queue = usePlaybackQueue({
   // 统一后的「当前播放命中」：音频优先，视频兜底（ADR-0023/0026 的唯一口径）。
@@ -314,7 +306,6 @@ const gojuuon = useGojuuon({
   onStopPlayback: () => gojuuonLine.stopGojuuonLine()
 });
 const tokenizer = useTokenizer();
-const importFlow = useImport();
 const songLineStore = useSongLyrics();
 
 // 歌词显示状态（字号、偏移、右键菜单、翻译/罗马音开关）
@@ -670,18 +661,14 @@ useViewEntryEffects({
 
 // ── 2. 跨子系统接线与视图回调 ─────────────────────────────────────────────────
 
-/** 播放 + 记最近播放（播放器自身不认识「最近播放」记录）。 */
+/**
+ * 播放一条命中（组合根的统一入口）。
+ *
+ * 乐观写入「当前播放命中 + 队列游标」与失败回滚都在 `useAudioPlayer.playResult` 里，
+ * 组合根这一层只做分派 —— 别把播放状态管理搬到这里。
+ */
 const playResult = async (hit: SearchHitItem) => {
   await audio.playResult(hit);
-  if (audio.playingSongId.value) {
-    const fallback = parseSongIdFallback(audio.playingSongId.value);
-    recentlyPlayedCtl.recordRecentlyPlayed(
-      audio.playingSongId.value,
-      fallback.title,
-      fallback.artist,
-      nowPlaying.currentCoverUrl.value
-    );
-  }
 };
 
 /**
@@ -830,7 +817,7 @@ const loopHitLines = (segments: { start: number; end: number | null }[], key: st
  * 没有才退到"下一行 − 0.2s"，再没有才由播放侧兜底 —— 见 `utils/lyricLines.ts`。
  *
  * 两条路径都不写 playingSongId / currentQueueIndex / activeAudioUrl，不改全局音频源，
- * 不记「最近播放」，也不打开全屏面板 —— 打开面板是「入队播放」的职责。
+ * 不写全局播放状态，也不打开全屏面板 —— 打开面板是「入队播放」的职责。
  */
 let hitSelectionToken = 0;
 
@@ -879,13 +866,6 @@ const seekToLyricTime = (time: number) => {
 const onSelectStatWord = (word: string) => {
   void search.runSearchFromHistory(word);
   nav.navigateTo('search');
-};
-
-const handleParseImport = async () => {
-  const result = await importFlow.parsePlaylist();
-  if (result) {
-    playlistsCtl.addPlaylist(result);
-  }
 };
 
 const onUpdateSearchHistoryLimit = (value: number) => {
@@ -1125,12 +1105,10 @@ const viewBindings = useViewBindings({
   search,
   songLibrary,
   folders: folderTree,
-  playlists: playlistsCtl,
   wordStats,
   gojuuon,
   gojuuonLine,
   tokenizer,
-  importFlow,
   settings,
   lyrics,
   hitContext,
@@ -1146,7 +1124,6 @@ const viewBindings = useViewBindings({
   shell: {
     error,
     isSearchLocked,
-    recentlyPlayed: recentlyPlayedCtl.recentlyPlayed,
     formatTime,
     persistUiSettings: prefs.persistUiSettings,
     playResult,
@@ -1163,7 +1140,6 @@ const viewBindings = useViewBindings({
     stopShadowReading,
     seekToLyricTime,
     onSelectStatWord,
-    onParseImport: handleParseImport,
     onUpdateSearchHistoryLimit,
     openAnkiModal
   }

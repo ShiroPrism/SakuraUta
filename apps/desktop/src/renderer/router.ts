@@ -1,27 +1,12 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import {
-  House,
-  Search,
-  Library,
-  FolderTree,
-  ListMusic,
-  ChartColumn,
-  Grid3x3,
-  ScanText,
-  Download,
-  Settings
-} from '@lucide/vue';
-import HomeView from './views/HomeView.vue';
+import { Search, Library, FolderTree, ChartColumn, Grid3x3, ScanText, Settings } from '@lucide/vue';
 import SearchView from './views/SearchView.vue';
 import LibraryView from './views/LibraryView.vue';
 import FoldersView from './views/FoldersView.vue';
-import PlaylistListView from './views/PlaylistListView.vue';
-import PlaylistDetailView from './views/PlaylistDetailView.vue';
 import WordStatsView from './views/WordStatsView.vue';
 import GojuuonView from './views/GojuuonView.vue';
 import TokenizerView from './views/TokenizerView.vue';
-import ImportView from './views/ImportView.vue';
 import SettingsView from './views/SettingsView.vue';
 import type { SidebarItem } from './types/ui.js';
 
@@ -29,41 +14,42 @@ import type { SidebarItem } from './types/ui.js';
  * 顶层路由（ADR-0021）：router 只负责 sidebar 级页面切换；
  * 弹窗（NowPlayingOverlay/QueuePanel/AnkiCardModal）与底部播放条不属于路由。
  * 路由 name 复用既有 ViewId 值，SidebarNav / PAGE_TITLES 等按 name 对齐。
+ *
+ * 这里的路由表与 `SIDEBAR_ITEMS` 是**同一份视图清单**：`/` 只是重定向、不占 name，
+ * `SIDEBAR_ITEMS` 的 id 集合同时充当「启动恢复白名单」（见下方 readStoredRoutePath）。
+ * 新增顶层视图必须两处同时补，否则那个视图无法从陈旧导航里恢复。
  */
 
 const NAVIGATION_STORAGE_KEY = 'okashi:desktop-nav';
 
 export const SIDEBAR_ITEMS: SidebarItem[] = [
-  { id: 'home', label: '首页', icon: House },
+  // 「搜词」是落地页（`/` → `/search`），故位于首项。
   { id: 'search', label: '搜词', icon: Search },
   { id: 'library', label: '歌曲', icon: Library },
   // 「文件夹」= 按磁盘目录浏览曲库（领域术语是「曲库目录」，见 CONTEXT.md）。
   // 位置紧随「歌曲」：两者是同一份数据的两种切法，相邻才读得出这层关系。
   { id: 'folders', label: '文件夹', icon: FolderTree },
-  { id: 'playlists', label: '歌单', icon: ListMusic },
   { id: 'word-stats', label: '歌词统计', icon: ChartColumn },
   { id: 'gojuuon', label: '五十音', icon: Grid3x3 },
   { id: 'tokenize', label: '分词', icon: ScanText },
-  { id: 'import', label: '导入', icon: Download },
   { id: 'settings', label: '设置', icon: Settings }
 ];
 
 const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'home', component: HomeView },
+  // 搜词是应用落地页：根路径只做重定向，刻意不保留 `home` 这个 name ——
+  // 「路由 name 与侧栏 id 一一对应」是侧栏高亮与 pageTitle 的前提。
+  { path: '/', redirect: '/search' },
   { path: '/search', name: 'search', component: SearchView },
   { path: '/library', name: 'library', component: LibraryView },
   // 选中目录走 query（`?dir=<绝对目录路径>`）：多根下相对路径会重名，且视图内 state
   // 无法在刷新后恢复。hash 模式下 query 随 fullPath 一起进 localStorage（见 afterEach）。
   { path: '/folders', name: 'folders', component: FoldersView },
-  { path: '/playlists', name: 'playlists', component: PlaylistListView },
-  { path: '/playlists/:playlistId', name: 'playlist-detail', component: PlaylistDetailView },
   { path: '/word-stats', name: 'word-stats', component: WordStatsView },
   { path: '/gojuuon', name: 'gojuuon', component: GojuuonView },
   { path: '/tokenize', name: 'tokenize', component: TokenizerView },
-  { path: '/import', name: 'import', component: ImportView },
   { path: '/settings', name: 'settings', component: SettingsView },
-  // 未知 hash 兜底回首页，避免渲染无 bindings 的空白视图
-  { path: '/:pathMatch(.*)*', redirect: '/' }
+  // 未知 hash 兜底回落地页，避免渲染无 bindings 的空白视图
+  { path: '/:pathMatch(.*)*', redirect: '/search' }
 ];
 
 // ── 启动恢复（应用完全重启时 loadURL 固定入口、无 hash）──────────────────────
@@ -71,17 +57,38 @@ const routes: RouteRecordRaw[] = [
 // location.hash 作为初始位置，因此 seed 必须在 createRouter 之前完成；
 // router 初始导航直达目标，无需与二次 replace 竞态。
 
-// 旧格式（useNavigation 时代）：{ currentView, viewParams } → 路由 path
-const legacyNavToPath = (payload: { currentView?: unknown; viewParams?: { playlistId?: string } }): string | null => {
+// 旧格式（useNavigation 时代）：{ currentView, viewParams } → 路由 path。
+// 只认现存的顶层视图 id（白名单与 SIDEBAR_ITEMS 同源，不另立第二份清单）；
+// 其中「歌单详情」那条带 `viewParams` 的旧格式分支随歌单页一起删除。
+const legacyNavToPath = (payload: { currentView?: unknown }): string | null => {
   const view = payload.currentView;
-  if (view === 'playlist-detail') {
-    const playlistId = payload.viewParams?.playlistId;
-    return playlistId ? `/playlists/${encodeURIComponent(playlistId)}` : null;
-  }
   return SIDEBAR_ITEMS.some((item) => item.id === view) ? `/${String(view)}` : null;
 };
 
-/** 读上次路由：新格式 { hash } 优先，兼容旧格式 { currentView, viewParams }。 */
+/**
+ * 存储里的路径是否指向一个**现存**的顶层视图。
+ *
+ * `/` 放行（它自己会 redirect 到搜词）；其余必须是 `/<id>` 的**精确形**（比对时剥掉 query，
+ * 但返回给调用方的仍是带 query 的原值 —— 文件夹视图靠 `?dir=` 恢复选中目录，ADR-0035）。
+ * 之所以要求精确而不是"首段匹配"：`/search/xxx` 这种既不存在、也不该被种进 URL 的路径
+ * 一旦放行，初始导航会先渲染一次兜底再重定向。
+ */
+const isKnownViewPath = (storedPath: string): boolean => {
+  if (storedPath === '/') {
+    return true;
+  }
+  const pathname = storedPath.split('?')[0];
+  return SIDEBAR_ITEMS.some((item) => pathname === `/${item.id}`);
+};
+
+/**
+ * 读上次路由：新格式 { hash } 优先，兼容旧格式 { currentView, viewParams }。
+ *
+ * ⚠️ 白名单校验不可省：`seedInitialRoute` 用 `history.replaceState` 直接把存储值种进 URL，
+ * 不走路由导航 —— 老用户机器上残留的 `/home` / `/import` / `/playlists/xxx` 会被原样种进去，
+ * 初始导航再渲染一次兜底、多一帧空白（兜底 redirect 只对**真实导航**生效）。
+ * 未命中的存储值一律返回 `null` ⇒ 不种 URL ⇒ 走 `/` → `/search`。
+ */
 const readStoredRoutePath = (): string | null => {
   try {
     const raw = localStorage.getItem(NAVIGATION_STORAGE_KEY);
@@ -91,10 +98,9 @@ const readStoredRoutePath = (): string | null => {
     const parsed = JSON.parse(raw) as {
       hash?: unknown;
       currentView?: unknown;
-      viewParams?: { playlistId?: string };
     };
     if (typeof parsed.hash === 'string' && parsed.hash.startsWith('/')) {
-      return parsed.hash;
+      return isKnownViewPath(parsed.hash) ? parsed.hash : null;
     }
     return legacyNavToPath(parsed);
   } catch {

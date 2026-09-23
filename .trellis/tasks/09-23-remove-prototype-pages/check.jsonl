@@ -1,0 +1,14 @@
+{"file": "AGENTS.md", "reason": "验证要求章节：改 apps/desktop 需 build 并验证启动/搜索/播放/歌词联动；本任务的全部回归项据此列举"}
+{"file": "apps/desktop/AGENTS.md", "reason": "App shell / 路由绑定改动的实机覆盖面原文（启动、侧栏页数、搜索→点播→歌词联动、分词页零副作用、歌词统计页、控制台零错误）——检查时逐项核对"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端门禁：以 electron-vite build 为准（tsc 不检查 .vue）；据此判断「构建通过」是否足以作为验收"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "核查 ViewId 收敛后类型与调用方是否同步、有无残留的 as ViewId 之类的逃逸断言"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "核查 useViewBindings 的投影是否只做投影、有无为已删视图留下多余分支；localStorage 键清单是否与代码一致"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核查新增回归脚本是否符合 0.32.4 的产物放置与「环境无关」纪律，以及是否在根 package.json 挂了入口"}
+{"file": "DESIGN.md", "reason": "核查侧栏选中态形制未被改动、没有为已删页面留空壳目的地、无第二品牌 CTA 混入"}
+{"file": "CONTEXT.md", "reason": "核查词表已如实更新（歌单词条删除、子视图词条标注无实例），且未把「播放队列」误改成歌单相关表述"}
+{"file": "doc/adr/0021-vue-router-top-level-navigation.md", "reason": "核查重定向与 navigateBack 的改动是否与 ADR 记录的语义冲突，冲突处是否已在 change-log 说明"}
+{"file": "doc/adr/0023-search-hit-context-vs-playback-context.md", "reason": "核查三条交叉边未被误改（useViewBindings 的 case 'search' 应逐字未变）"}
+{"file": "doc/adr/0035-library-directory-tree-basis.md", "reason": "核查新增的导航白名单校验没有破坏 ?dir= 的恢复，且没有重新引入预编码"}
+{"file": ".trellis/tasks/09-23-remove-prototype-pages/prd.md", "reason": "AC1–AC10 逐条核对，作为检查清单"}
+{"file": ".trellis/tasks/09-23-remove-prototype-pages/design.md", "reason": "核查实现是否偏离设计：§1.2 禁区文件未被改动、§2.3 白名单实现方式、§4 已否决方案未被偷偷采用"}
+{"file": ".trellis/tasks/09-23-remove-prototype-pages/implement.md", "reason": "核查 7.5 的脚本断言组 A–D 与「旧行为对拍」自证是否都做了、10.1 的 spec 同步是否完成"}

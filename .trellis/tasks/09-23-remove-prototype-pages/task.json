@@ -1,0 +1,28 @@
+{
+  "id": "remove-prototype-pages",
+  "name": "remove-prototype-pages",
+  "title": "移除首页/歌单/导入三个原型页，搜词成为落地页",
+  "description": "彻底删除 HomeView(最近播放)、/playlists(/playlists/:id)、/import 三个纯 mock 原型页及其路由、侧栏项、composable、mock 数据与类型；把 / 重定向到 /search，搜词成为启动落地页；导航恢复路径加白名单校验以免陈旧 hash 落到已删视图。",
+  "status": "in_progress",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-09-23",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "target_version": "0.34.0"
+  }
+}

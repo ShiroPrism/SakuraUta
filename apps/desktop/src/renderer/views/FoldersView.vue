@@ -28,7 +28,10 @@
            自己的省略号位置就跟着跳"。 -->
       <header class="mb-3 flex flex-shrink-0 items-baseline justify-between gap-3">
         <div class="flex min-w-0 flex-1 items-baseline gap-2">
-          <span class="max-w-[40%] shrink-0 truncate text-base font-semibold text-[var(--ok-text-primary)]">{{
+          <!-- 16px 由继承得到（html/body 基准就是 16px），**不要**补 `text-base`：
+               0.33.4 前它会被 `--color-base` 撞名成 `color: var(--ok-base)`（= 页面底色），
+               把标题涂成与背景同色。撞名已在本轮修掉，但这里没必要再去踩那个名字。 -->
+          <span class="max-w-[40%] shrink-0 truncate font-semibold text-[var(--ok-text-primary)]">{{
             breadcrumbLabel
           }}</span>
           <span

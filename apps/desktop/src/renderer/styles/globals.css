@@ -92,7 +92,16 @@
   --color-brand-active: var(--ok-brand-active);
   --color-brand-text: var(--ok-brand-text);
   --color-brand-subtle: var(--ok-brand-subtle);
-  --color-base: var(--ok-base);
+  /*
+   * ⚠️ 此处**不得**注册 `--color-base: var(--ok-base)` —— 0.33.4 实机事故。
+   * `base` 与 Tailwind 内置的**字号档位名** `--text-base` 撞名 ⇒ `text-base` 这个类名会被
+   * 生成成 `color: var(--ok-base)`（**而不是** `font-size: 1rem`），也就是「把字涂成页面底色」：
+   * 亮色 `#FAFAFA`、暗色 `#111113`，两种模式下都与背景同色 ⇒ 文字不可见，且**亮色下毫无异样可辨**。
+   * 实测：`apps/desktop/out/renderer/assets/*.css` 里只有 `.text-base{color:var(--ok-base)}` 一条，
+   * 字号版本根本不生成（`--color-*` 覆盖了内置 `--text-*`）。
+   * 页面底色请用 `bg-[var(--ok-base)]`（`App.vue` 就是这么写的）。
+   * 一般规则：**自定义颜色 token 名不得与 Tailwind 内置命名空间（字号档位 xs/sm/base/lg/xl/2xl…）撞名**。
+   */
   --color-surface-1: var(--ok-surface-1);
   --color-surface-2: var(--ok-surface-2);
   --color-surface-3: var(--ok-surface-3);

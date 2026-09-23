@@ -55,7 +55,20 @@ const emit = defineEmits<{
 - **面板内的工具栏/开关一律排在该面板"状态分支链"之外（恒在）**：`TokenizationPanel` 的顶部工具条必须先于 `v-if / v-else-if / v-else` 那串渲染 —— 它控制的内容一旦被收起、而面板又恰好进入空态/错误态，工具条若跟着消失就**再也点不回来**了。同理参考 `LyricsMetadataPanel` 的工具条位置。
 - **每个承载文字的元素都必须自带颜色类，不得依赖继承**：文字色要么是 `--ok-*` token 的 `text-[var(--ok-…)]`，要么是 `components/ui/**` 内的 shadcn 语义名（`text-foreground` / `text-muted-foreground`）。缺了颜色类的元素会沿继承链落到 CSS 初始值**纯黑**：亮色下看着正常（黑压白），**暗色下直接不可读**（实测 `#000` @ `--ok-surface-1` = 1.19:1）。
   这条在 0.33.3 之前**是真空白**：`globals.css` 的 `@layer base` 只写了 `*`，漏掉了 shadcn 模板里的 `body { text-foreground }`，于是"漏写颜色类"没有任何拦截。现已补上 `body` 基准色（**不可删**，它是"暗色模式不出现纯黑字"的结构性保证），但**基准色是安全网、不是许可证** —— 新元素照旧要自己写颜色类。
-  排查口径：**任何 computed `color === rgb(0,0,0)` 的文字都是漏了颜色类**（本仓没有任何 token 是纯黑）。逐路由扫法见 `change-log/0.33.3.md`，注意要排除祖先链上 `aria-hidden` / `opacity:0` 的隐藏量尺条，否则会收到假阳性（`SearchInputHistoryPanel` 里就有一条 `aria-hidden` 的测量容器）。
+  排查口径（**两种签名都要查**）：① **computed `color === rgb(0,0,0)`** ⇒ 漏了颜色类（本仓无纯黑 token）；
+  ② **computed `color` 恰好等于 `--ok-base` 的颜色**（亮 `#FAFAFA` / 暗 `#111113`）⇒ 被
+  `text-<某个与字号档位同名的颜色>` 涂成了页面底色（0.33.4）。
+  逐路由扫法见 `change-log/0.33.3.md` / `0.33.4.md`，注意要排除祖先链上 `aria-hidden` / `opacity:0`
+  的隐藏量尺条，否则会收到假阳性（`SearchInputHistoryPanel` 里就有一条 `aria-hidden` 的测量容器）。
+- ⚠️ **自定义 `--color-X` 不得与 Tailwind 内置命名空间撞名**，最危险的是**字号档位名**
+  （`xs / sm / base / lg / xl / 2xl … 9xl`）：Tailwind v4 的 `text-` 工具类**同时消费** `--text-*`（字号）
+  与 `--color-*`（颜色）。0.33.4 的实机事故就是在 `@theme inline` 注册了 `--color-base`，于是
+  `text-base` 生成成 `color: var(--ok-base)`（**字号版本根本不生成**）——「把字涂成页面底色」，
+  亮色下几乎看不出、暗色下才显形。`pnpm check:theme-tokens` 静态守着这条（含档位清单从 Tailwind
+  自身 `theme.css` 读取）。页面底色写 `bg-[var(--ok-base)]`，别走 `bg-base` 这类派生工具类。
+- ⚠️ **判断一条类名是否安全，要看它"生成出来的规则"，不要按它"按常理应该是什么"去推断**：
+  0.33.4 里正是按常理把 `text-base` 当成了字号、进而把一个正确的本地修复判成"空操作"并还原。
+  查法：DevTools 的规则面板（记得**递归进 `@layer`**，顶层 `cssRules` 看不到工具类）或构建产物。
 
 ### 「用户手动滚动意图」标记的三条硬要求
 
@@ -112,4 +125,10 @@ const emit = defineEmits<{
 - **不写颜色类、指望继承兜底**：亮色下看不出来（黑压白底），暗色下就是不可读的纯黑字。
   这类漏洞在亮色模式里**没有任何症状**，所以只会在切到暗色时被撞到（0.33.3 的 `ghost` 变体与分词页那两个按钮就是这样活的）。
   判据一句话：**computed `color === rgb(0,0,0)` 的文字元素，必然是漏了颜色类**（本仓无纯黑 token）。
-  颜色类的归属规则见 Styling 的最后两条。
+  颜色类的归属规则、以及**两种不可见文字的签名**见 Styling 那两条。
+- **注册一个与 Tailwind 内置命名空间同名的颜色 token**：`--color-base` 把 `text-base` 从"16px 字号"
+  变成了"把字涂成页面底色"，两模式都不可见（0.33.4）。危险的尤其是**字号档位名**（`base` / `sm` / `lg` …），
+  因为 `text-` 同时吃字号和颜色两侧。**新增 `--color-*` 前先想一遍这个名字在 Tailwind 里是不是已有含义**，
+  跑 `pnpm check:theme-tokens` 复核。
+- **按"常理"判断一条类名干了什么**：`text-base` 看着就是字号，实际生成的是颜色规则。
+  要下结论必须去看**生成的规则**（DevTools 规则面板，**记得递归进 `@layer`**；或构建产物）。

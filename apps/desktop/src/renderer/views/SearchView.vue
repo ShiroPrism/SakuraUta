@@ -22,6 +22,7 @@
           :has-searched="hasSearched"
           :results="results"
           :format-time="formatTime"
+          :active-hit-time="hitEntryTime"
           :play-hit="playHit"
           :play-hit-globally="playHitGlobally"
           :on-play-song="onPlaySong"
@@ -133,7 +134,11 @@ interface Props {
    * 音频条目或未选中时为 null。
    */
   hitVideo: VideoPanelBinding | null;
-  /** 命中句时间：面板据此定位并高亮；与 currentTime 无关。 */
+  /**
+   * 选中命中句的时间。**两个消费者，一份事实**：① 右栏歌词元信息面板据此定位并高亮命中句
+   * （`selectedEntryTime`）；② 左栏结果列表据此给那一行打选中态（`activeHitTime` → `SongHitsCard`）。
+   * 与播放进度（`currentTime`）无关 —— 搜索页不得由播放状态派生任何东西（ADR-0023）。
+   */
   hitEntryTime: number | null;
   hitMetadata: LyricsFileMetadata | null;
   isHitMetadataLoading: boolean;

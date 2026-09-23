@@ -14,6 +14,7 @@
  *   pnpm probe:landing
  *   node scripts/probe-34-landing-page.mjs --port 9222
  *   node scripts/probe-34-landing-page.mjs --keep-console   # 额外打印捕获到的 console 明细
+ *   node scripts/probe-34-landing-page.mjs --shot <path>     # 把「命中行已选中」那一刻存成 png（写到仓库外）
  *
  * 前置：dev 应用已启动（`pnpm dev:desktop`，dev 下 main 会开 CDP 9222）。
  * 判据全部取 **URL + DOM + console 事件**，不看图标也不看文案猜测。
@@ -23,6 +24,7 @@
  * 跑完会把导航位置留在搜词页 —— 不影响曲库与设置。
  */
 import { request } from 'node:http';
+import { writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const argv = process.argv.slice(2);
@@ -437,13 +439,23 @@ check(
   clickedHit && rightPanelChanged,
   `点击=${clickedHit} 右栏已变=${rightPanelChanged}`
 );
-// ⓘ 信息项（**不判失败**）：搜索页的命中行目前**不会**拿到 `aria-current="true"`。
-// 根因是既有的：`SongHitsCard` 的选中态读 `activeHitTime`，而全仓只有 `PlaybackQueueList`（播放上下文）
-// 传了它 —— `SearchResultsPanel` / `SearchView` 从未传过（这两个文件本版未改动）。
-// 即：左栏结果行的"选中"标记是**既有缺口**，与本版改动无关；右栏的定位高亮由 `hitEntryTime` 负责，是通的。
-const hitRowMarked = await evaluate('!!document.querySelector(\'ul li button[aria-current="true"]\')');
-console.log(
-  `ⓘ 命中行 aria-current：${hitRowMarked ? '已标记' : '未标记（既有缺口：SearchResultsPanel 未传 activeHitTime，非本版引入）'}`
+// 判据：命中行拿到 `aria-current="true"` + **非颜色线索**（`Volume2` 图标）+ 行容器吃到品牌洗层底。
+// 0.34.1 前这一条是**失败的**：`SearchResultsPanel` / `SearchView` 从未把选中句时间传给命中行。
+const activeHitMark = await evaluate(`(() => {
+   const row = document.querySelector('ul li button[aria-current="true"]');
+   if (!row) return { marked: false, icons: [], wrapperClass: '' };
+   return {
+     marked: true,
+     icons: [...row.querySelectorAll('svg')].map((icon) => String(icon.getAttribute('class') ?? '')),
+     wrapperClass: String(row.parentElement?.className ?? '')
+   };
+ })()`);
+const markHasIcon = activeHitMark.icons.some((className) => className.includes('volume'));
+const markHasWash = activeHitMark.wrapperClass.includes('ok-brand-subtle');
+check(
+  'AC9 命中行选中态完整：aria-current + 非颜色线索 + 品牌洗层底（DESIGN §7「状态不能只靠颜色」）',
+  activeHitMark.marked && markHasIcon && markHasWash,
+  `aria-current=${activeHitMark.marked} 图标=${JSON.stringify(activeHitMark.icons)} 洗层底=${markHasWash}`
 );
 const crossErrors = errorsSince(mark);
 check(
@@ -451,6 +463,14 @@ check(
   crossErrors.length === 0,
   crossErrors.map((e) => e.text).join(' | ')
 );
+
+// ⓘ 可选：把「命中行已选中」这一刻拍下来（`--shot <path>`）——选中态是**视觉**修复，
+// 截图比断言更适合人工复核。⚠️ 截图不进仓库（0.32.4 产物纪律），路径由调用方给、写到仓库外。
+if (flag('--shot')) {
+  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+  writeFileSync(flag('--shot'), Buffer.from(shot.data, 'base64'));
+  console.log(`ⓘ 截图已写入 ${flag('--shot')}`);
+}
 
 // ── AC10 「入队播放」打开播放面板 → 关闭回搜词（全局播放这条边）──────────────
 // 判据取面板标题栏的关闭键（`aria-label="关闭播放面板"`）在不在 DOM 里。

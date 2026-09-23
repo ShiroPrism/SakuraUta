@@ -716,3 +716,24 @@ outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 26: 0.34.1 补上搜索页命中行的选中态（既有缺口）
+
+**Date**: 2026-09-23
+**Task**: 0.34.1 补上搜索页命中行的选中态（既有缺口）
+**Branch**: `main`
+
+### Summary
+
+SongHitsCard 的 activeHitTime 全仓只有 PlaybackQueueList（播放上下文）传过，SearchResultsPanel/SearchView 从未传 ⇒ 搜索页命中行恒无选中态（aria-current / 洗层底 / Volume2 非颜色线索三样一起缺席），而 DESIGN.md §7 与 spec/frontend/index.md 都承诺了它们 —— 契约已写、接线漏了。修法：SearchResultsPanel 新增 prop activeHitTime 透传、SearchView 传 hitEntryTime（同一份事实的第二个消费者，零新状态；ADR-0023 不破）。探针把原信息项升级成硬断言并新增 --shot 截图，实机 33/33。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `28aec86` | (see git log) |
+
+### Status
+
+[OK] **Completed**

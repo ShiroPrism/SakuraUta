@@ -695,3 +695,24 @@ outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 25: 移除首页/歌单/导入三个原型页，搜词成为落地页
+
+**Date**: 2026-09-23
+**Task**: 移除首页/歌单/导入三个原型页，搜词成为落地页
+**Branch**: `main`
+
+### Summary
+
+删掉三个 PROTOTYPE-MOCK 页面（首页=最近播放 / 歌单 / 导入）及其路由·侧栏项·composable·mock 数据·类型（11 文件）；/ 改 redirect 到 /search，搜词成为落地页，侧栏 10→7 项；启动路由恢复加白名单校验，陈旧 hash 不再被种进 URL。刻意不动词频统计的 scope='playlist'（那是播放队列）与 packages/online-music。新增 test/check-prototype-pages-removed.mjs（5 组断言 + 旧行为对拍）与 scripts/probe-34-landing-page.mjs（实机 CDP 32/32）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ac6cc3f` | (see git log) |
+
+### Status
+
+[OK] **Completed**

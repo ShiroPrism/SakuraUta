@@ -1,4 +1,5 @@
 import { onMounted, onUnmounted, readonly, ref } from 'vue';
+import { armShellEasing } from './useShellResizeEasing.js';
 
 /**
  * 窗口状态（全屏 / 最大化）的**唯一事实源**。
@@ -132,6 +133,10 @@ const minimize = async () => {
 const maximize = async (): Promise<void> => {
   if (!isElectron) return;
   bumpEpoch();
+  // ⚠️ 必须在第一个 `await` **之前**：CSS 过渡要求 `transition-property` 在尺寸变化发生**之前**
+  // 就已生效，等 `window-maximized-state` 事件回来再挂类已经晚了（见 `useShellResizeEasing` 的
+  // `armShellEasing` 注释）。这里也是「状态即将改变」的唯一位置，全仓只有这三处需要提前布置。
+  armShellEasing();
   await window.okashi.windowMaximize();
   scheduleReconcile();
 };
@@ -142,6 +147,7 @@ const maximize = async (): Promise<void> => {
 const toggleFullscreen = async (): Promise<void> => {
   if (!isElectron) return;
   const epoch = bumpEpoch();
+  armShellEasing(); // 同 `maximize`：必须在 `await` 之前，否则过渡不会启动
   const next = await window.okashi.windowToggleFullscreen();
   if (epoch === stateEpoch) {
     isFullScreen.value = next;
@@ -159,6 +165,7 @@ const toggleFullscreen = async (): Promise<void> => {
 const exitFullScreen = async (): Promise<void> => {
   if (!isElectron) return;
   const epoch = bumpEpoch();
+  armShellEasing(); // 同 `maximize`：必须在 `await` 之前，否则过渡不会启动
   await window.okashi.windowExitFullscreen();
   if (epoch === stateEpoch) {
     isFullScreen.value = false;

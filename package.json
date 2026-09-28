@@ -29,6 +29,7 @@
     "check:theme-tokens": "node --test \"test/check-theme-token-collisions.mjs\"",
     "check:prototype-pages": "node --test \"test/check-prototype-pages-removed.mjs\"",
     "probe:landing": "node scripts/probe-34-landing-page.mjs",
+    "probe:window-resize": "node scripts/probe-35-window-resize.mjs",
     "check:renderer": "pnpm --filter @okashi/desktop test:renderer",
     "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"

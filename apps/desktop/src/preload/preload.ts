@@ -59,6 +59,14 @@ const api = {
   windowExitFullscreen: async () => {
     await ipcRenderer.invoke('window-exit-fullscreen');
   },
+  /**
+   * 窗口底色（`frame: false` 时尺寸过渡期露出的区域）跟随主题。
+   * 入参只有两个合法值（亮 `#fafafa` / 暗 `#111113`，主进程侧有白名单校验）；
+   * 返回的是**主进程回读的实际生效值**，供探针比对两侧真值。
+   */
+  windowSetBackgroundColor: async (color: string): Promise<string> => {
+    return await ipcRenderer.invoke('window-set-background-color', color);
+  },
   onWindowFullscreenChange: (callback: (isFullScreen: boolean) => void) => {
     const handler = (_event: Electron.IpcRendererEvent, isFullScreen: boolean) => callback(isFullScreen);
     ipcRenderer.on('window-fullscreen-state', handler);

@@ -1,6 +1,6 @@
 <template>
   <aside
-    class="relative z-50 flex h-screen flex-shrink-0 flex-col border-r border-[var(--ok-border)] bg-[var(--ok-surface-1)] transition-all duration-200 ease-in-out"
+    class="relative z-50 flex h-screen flex-shrink-0 flex-col border-r border-[var(--ok-border)] bg-[var(--ok-surface-1)] transition-[width] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
     :class="collapsed ? 'w-[71px]' : 'w-[220px]'"
   >
     <!-- Logo area: identical layout in both states so the icon never shifts -->
@@ -11,7 +11,7 @@
         <Music :size="20" />
       </div>
       <div
-        class="min-w-0 overflow-hidden transition-all duration-200 ease-in-out"
+        class="min-w-0 overflow-hidden transition-[max-width,opacity] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
         :class="collapsed ? 'max-w-0 opacity-0' : 'max-w-[140px] opacity-100'"
       >
         <h1 class="whitespace-nowrap text-base font-bold" style="color: var(--ok-brand)">SakuraUta</h1>
@@ -23,7 +23,7 @@
       <ul class="flex flex-col gap-1">
         <li v-for="item in items" :key="item.id">
           <button
-            class="flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition duration-150 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)] disabled:pointer-events-none disabled:text-[var(--ok-text-disabled)]"
+            class="flex w-full cursor-pointer items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-sm font-medium transition duration-[var(--ok-motion-quick)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)] disabled:pointer-events-none disabled:text-[var(--ok-text-disabled)]"
             :class="
               currentView === item.id
                 ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-brand)]'
@@ -35,7 +35,7 @@
           >
             <component :is="item.icon" :size="20" class="flex-shrink-0" />
             <span
-              class="overflow-hidden whitespace-nowrap transition-all duration-200 ease-in-out"
+              class="overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
               :class="collapsed ? 'max-w-0 opacity-0' : 'max-w-[150px] opacity-100'"
               >{{ item.label }}</span
             >

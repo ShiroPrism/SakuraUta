@@ -1,5 +1,11 @@
 <template>
-  <div class="okashi-theme relative isolate h-screen w-screen overflow-hidden" :data-theme="themeMode">
+  <!-- `ok-shell-easing` 只存在于「离散尺寸跳变」的过渡窗口内（useShellResizeEasing）：
+       带类才声明 width/height 过渡 ⇒ 最大化 / 还原 / 全屏切换缓动，拖拽缩放天然无过渡。 -->
+  <div
+    class="okashi-theme relative isolate h-screen w-screen overflow-hidden"
+    :class="{ 'ok-shell-easing': shellEasing }"
+    :data-theme="themeMode"
+  >
     <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
       <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
       <div class="absolute inset-0 bg-[var(--ok-overlay)]"></div>
@@ -241,6 +247,7 @@ import { useSearch } from './composables/useSearch.js';
 import { useSearchHitContext } from './composables/useSearchHitContext.js';
 import { useSettings } from './composables/useSettings.js';
 import { useShadowReading } from './composables/useShadowReading.js';
+import { useShellResizeEasing } from './composables/useShellResizeEasing.js';
 import { useSongList } from './composables/useSongList.js';
 import { useSongLyrics } from './composables/useSongLyrics.js';
 import { useTokenization } from './composables/useTokenization.js';
@@ -378,6 +385,11 @@ const hitContext = useSearchHitContext({
 
 const nowPlaying = useNowPlaying({ playingSongId: audio.playingSongId });
 const appearance = useAppearance({ playingSongId: audio.playingSongId });
+
+// 离散尺寸跳变（最大化 / 还原 / 全屏切换）的过渡窗口开关（0.35.0 R3、DESIGN.md §6 例外 4、
+// ADR-0036）。它只**订阅**既有的窗口状态事件来开一个类，不参与 `useWindowControls` 的真值收敛；
+// 根容器靠这个类决定「此刻是否声明 width/height 过渡」—— 拖拽连续缩放不在窗口内，故天然无过渡。
+const { shellEasing } = useShellResizeEasing();
 
 // 影子播放（歌词面板逐句朗读 / 五十音单句）都要求先暂停全局播放器。
 // 就是 `useAudioPlayer.pauseAudio` 的领域命名（只 `pause()`、不复位世代号，
@@ -1302,6 +1314,15 @@ html[data-theme='light'] {
     --ok-motion-base: 0.01ms;
     --ok-motion-slow: 0.01ms;
   }
+}
+
+/* 例外 4（DESIGN.md §6）：窗口的【离散】尺寸跳变（最大化 / 还原 / 全屏切换）在根容器上缓动。
+   只在过渡窗口内挂类 ⇒ 拖拽连续缩放这条路径【天然】没有过渡声明（内容始终与光标同帧）。
+   走 token ⇒ prefers-reduced-motion 下自动归零。类由 useShellResizeEasing 挂 / 摘。 */
+.ok-shell-easing {
+  transition:
+    width var(--ok-motion-base) var(--ok-ease),
+    height var(--ok-motion-base) var(--ok-ease);
 }
 
 .ok-scroll {

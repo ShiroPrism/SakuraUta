@@ -28,6 +28,8 @@ declare global {
       windowToggleFullscreen(): Promise<boolean>;
       windowIsFullscreen(): Promise<boolean>;
       windowExitFullscreen(): Promise<void>;
+      /** 把主题底色交给主进程（窗口 `frame: false` 时的露底区域）；返回主进程回读值。 */
+      windowSetBackgroundColor(color: string): Promise<string>;
       onWindowMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
       onWindowFullscreenChange(callback: (isFullScreen: boolean) => void): () => void;
       onLibraryUpdated(callback: (payload: LibraryUpdatedPayload) => void): () => void;

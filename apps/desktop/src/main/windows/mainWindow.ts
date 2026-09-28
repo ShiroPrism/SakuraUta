@@ -6,6 +6,16 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 let mainWindow: BrowserWindow | null = null;
 
+/**
+ * 主题底色白名单：亮 `#fafafa` / 暗 `#111113`，与渲染层 `App.vue` 主题块的 `--ok-base`
+ * 是**同一份事实**（同步点见 `renderer/composables/useAppearance.ts`）。
+ *
+ * 为什么需要它：窗口是 `frame: false`，尺寸过渡期露出的区域由窗口自身的 `backgroundColor` 填充
+ * ——不设就回落到 Electron 默认底色（白），暗色主题下会闪白（R2）。而主题是渲染层持有的持久化
+ * 偏好，主进程不知道，所以由渲染层在主题变化时经 `window-set-background-color` 送过来。
+ */
+export const WINDOW_BACKGROUND_COLORS = ['#fafafa', '#111113'] as const;
+
 export function getMainWindow(): BrowserWindow | null {
   return mainWindow;
 }
@@ -30,6 +40,9 @@ export function createMainWindow(): BrowserWindow {
     minHeight: 700,
     frame: false,
     titleBarStyle: 'hidden',
+    // 首帧底色：与 `useAppearance` 的默认 `themeMode = 'dark'` 一致，保证「启动 → 主题同步」
+    // 之间那一小段不闪白（渲染层挂载后会按实际主题覆写，见 `window-set-background-color`）。
+    backgroundColor: '#111113',
     webPreferences: {
       preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
       nodeIntegration: false,
@@ -150,5 +163,26 @@ export function registerWindowControlHandlers(): void {
     if (target?.isFullScreen()) {
       target.setFullScreen(false);
     }
+  });
+
+  /**
+   * 窗口底色：**只服务** `frame: false` 窗口在尺寸过渡期露出的那块区域（R2）。
+   *
+   * - **入参白名单**：只接受 `WINDOW_BACKGROUND_COLORS`，其余忽略并保持原值 —— 不让任意字符串
+   *   到达 `setBackgroundColor`（Electron 对非法颜色串会抛）。
+   * - 返回 `win.getBackgroundColor()`（**主进程回读的实际生效值**），而**不是**入参值：
+   *   探针据此比对「渲染层认为的底色」与「主进程真值」两侧一致，无需另开读接口。
+   * - 底色初值在 `createMainWindow` 里给（`#111113`，与默认暗色主题一致）；本 handler 只做后续同步。
+   */
+  ipcMain.handle('window-set-background-color', (_event, color: unknown) => {
+    const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
+    if (
+      target &&
+      typeof color === 'string' &&
+      WINDOW_BACKGROUND_COLORS.includes(color as (typeof WINDOW_BACKGROUND_COLORS)[number])
+    ) {
+      target.setBackgroundColor(color);
+    }
+    return target?.getBackgroundColor() ?? '';
   });
 }

@@ -13,6 +13,19 @@ export type ThemeMode = 'dark' | 'light';
 // The flat page background comes from the `--ok-base` token; only the album-cover image branch remains.
 const FLAT_BACKGROUND = 'none';
 
+/**
+ * 主题底色 —— `frame: false` 窗口在尺寸过渡期露出的区域由**主进程**的窗口 `backgroundColor`
+ * 填充，主进程不知道主题，所以这里把当前主题的底色交给它（R2）。
+ *
+ * ⚠️ **这两个值与 `App.vue` 主题块里的 `--ok-base` 是同一份事实**（暗 `#111113` / 亮 `#fafafa`），
+ * 改一处必须同步改另一处；`scripts/probe-35-window-resize.mjs` 的 AC3 会拿页面实时读到的
+ * `--ok-base` 与主进程回读值对拍，两处一旦漂移探针会直接变红。
+ */
+const THEME_BASE_COLOR: Record<ThemeMode, string> = {
+  dark: '#111113',
+  light: '#fafafa'
+};
+
 interface UseAppearanceOptions {
   playingSongId: Ref<string>;
 }
@@ -60,11 +73,14 @@ export function useAppearance(options: UseAppearanceOptions) {
     { immediate: true }
   );
 
-  // Propagate theme to <html> so Teleport-ed elements (portals to body) inherit CSS vars
+  // Propagate theme to <html> so Teleport-ed elements (portals to body) inherit CSS vars,
+  // and hand the matching base color to the main process (window backgroundColor, see R2).
   watch(
     themeMode,
     (mode) => {
       document.documentElement.dataset.theme = mode;
+      // `window.okashi` 只在 Electron 里存在（`dev:desktop:browser` 直接开 vite 时没有），故可选链。
+      void window.okashi?.windowSetBackgroundColor?.(THEME_BASE_COLOR[mode]);
     },
     { immediate: true }
   );

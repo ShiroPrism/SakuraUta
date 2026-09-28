@@ -125,7 +125,17 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
 - 统一缓动 `--ok-ease: cubic-bezier(0.32, 0.72, 0, 1)`。
 - `prefers-reduced-motion: reduce` 时全部降为 0.01ms。
 - 允许的动效：背景色/透明度变化、轻微位移（≤4px）、按压缩放。禁止：布局属性动画、开场编排、循环背景动效、发光脉冲。
-  （例外 1：底栏顶边进度条 2→5→7px 的 `height` 过渡。该元素 `position: absolute` 且无内容，不触发兄弟节点重排，等价于纯视觉变化。）
+  （例外 1：底栏顶边进度条 2→5→7px 的 `height` 过渡。该元素 `position: absolute` 且无内容，不触发兄弟节点重排，等价于纯视觉变化。
+  判据即这条：**绝对定位、无内容、不推动兄弟**。使用点清单（三处，不得再有未登记项）：
+  ① `PlayerProgressBar.vue` 的 `.ok-progress__track`：`height` + `margin-top` ——
+     margin-top 是「绕 1px 轴线对称变粗」实现的另一半（任意时刻恒满足 margin-top = −height/2），
+     不是独立的布局动画，与 height 视作同一对；
+  ② `PlayerProgressBar.vue` 的 `.ok-progress__thumb`：`width` + `height` ——
+     同为绝对定位的无内容圆点，且两值在三态（静息 / hover / 拖动）下恒定、实际不会变化，
+     过渡声明只是与 track 同源书写；
+  ③ `TokenizerDictionaryPanel.vue` 的下载进度填充条：`width` ——
+     与 `ok-progress` 同族语义：**值驱动**（下载百分比上行）、非窗口尺寸驱动，且外层轨道 `overflow-hidden` 锁定重排。
+  共同边界：被过渡属性不得随窗口尺寸变化；时长必须走 motion token（自动继承 `prefers-reduced-motion` 归零）。）
   （例外 2：**可折叠内容块的开合**（`grid-template-rows: 1fr ↔ 0fr`，当前唯一使用点：分词面板「查看/隐藏原句」控件）。
   与例外 1 的判据不同 —— 它**确实**触发一个兄弟节点（token 网格）重排，而那个重排**就是语义本身**：
   "这块内容已移出文档流、下面的东西上移"。瞬间跳变会让用户丢失"刚才那块去哪了"的位置感。
@@ -158,6 +168,19 @@ Sakura_Uta 是一台**中性深色音乐播放器**：用户戴着耳机反复�
      所以三个变更原语（`maximize` / `toggleFullscreen` / `exitFullScreen`）都必须在第一个 `await`
      **之前**调用 `armShellEasing()`。OS 侧发起的跳变（Win+↑、贴靠、双击标题栏）无法提前布置，
      那些路径上**不保证**有缓动 —— 这是机制的已知边界，不要假装它成立。见 ADR-0036。）
+
+  （**例外 5：手风琴内容开合**（`ui/accordion/AccordionContent.vue`；当前使用点：五十音页词目的歌词句卡片）。
+  语义与例外 2 同为 **disclosure 型开合** —— "这块内容展开/收起了"就是语义本身，瞬间跳变会让用户丢失位置感；
+  但实现机制不同：不是 `grid-template-rows: 1fr↔0fr`，而是 tw-animate-css 的 **height keyframes**
+  （`animate-accordion-down/up`，起止值取 reka-ui 的测量值 `--reka-accordion-content-height`），
+  故与例外 2 分开写、判据独立。边界三条，缺一不可：
+  ① 只用于**手风琴内容本体**的 disclosure 开合，不得挪作 hover、装饰或入场编排；
+  ② 时长必须走动效 token：由 `App.vue` 的全局覆写把 `[data-slot='accordion-content']` 的
+     `animation-duration` 定为 `--ok-motion-base`（组件库自带的 0.2s 内联时长**不得**直接生效，
+     也不得在组件里另写内联时长）；
+  ③ `prefers-reduced-motion: reduce` 下必须**归零**：同一 media query 里对该选择器显式
+     `animation: none` —— keyframes 动画不像过渡那样天然跟随 token 归零，不显式关掉就会
+     在「减少动态效果」下照常播放（0.35.1 前的实况）。）
 
 ## 7. 组件规范
 

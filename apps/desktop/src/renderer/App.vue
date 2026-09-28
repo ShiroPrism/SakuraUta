@@ -1314,6 +1314,19 @@ html[data-theme='light'] {
     --ok-motion-base: 0.01ms;
     --ok-motion-slow: 0.01ms;
   }
+
+  /* 例外 5（DESIGN.md §6）边界③：keyframes 动画不像过渡那样天然跟随 token 归零，必须显式关掉。 */
+  .okashi-theme [data-slot='accordion-content'] {
+    animation: none;
+  }
+}
+
+/* 例外 5（DESIGN.md §6）：手风琴内容开合 —— tw-animate-css 自带的 height keyframes
+   （animate-accordion-down/up，起止值取 reka-ui 的 --reka-accordion-content-height 测量值）
+   接入 motion token：覆写组件库的 0.2s 内联时长，让时长统一走 --ok-motion-base。
+   选择器锚在 AccordionContent.vue 实际渲染的 data-slot 上（shadcn-vue 契约）。 */
+.okashi-theme [data-slot='accordion-content'] {
+  animation-duration: var(--ok-motion-base);
 }
 
 /* 例外 4（DESIGN.md §6）：窗口的【离散】尺寸跳变（最大化 / 还原 / 全屏切换）在根容器上缓动。

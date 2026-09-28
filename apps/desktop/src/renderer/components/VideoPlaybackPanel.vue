@@ -259,6 +259,15 @@ let manualScrollIntentTimer: number | null = null;
 /** 用户**开始**滚走那一刻的"当前行"。窗口结束时若它变了，说明这期间有 seek 把当前位置挪走了。 */
 let manualScrollIntentIndexAtArm = -1;
 let surfaceObserver: ResizeObserver | null = null;
+/** surfaceObserver 回调的 rAF 合帧句柄（R1）：一帧内多次 RO 触发只跑一轮「读→写→居中」。 */
+let surfaceRafId: number | null = null;
+
+const cancelSurfaceRaf = () => {
+  if (surfaceRafId !== null) {
+    cancelAnimationFrame(surfaceRafId);
+    surfaceRafId = null;
+  }
+};
 
 /**
  * 这份字幕里**是否真有译文**。右下角「翻译」pill 的渲染条件用它而不是 `entries.length > 0`：
@@ -321,7 +330,9 @@ const centerRow = (index: number, mode: 'instant' | 'smooth') => {
 
 const measureSpacer = () => {
   const container = scrollerRef.value;
-  spacerHeight.value = container ? Math.round(container.clientHeight / 2) : 0;
+  // 读写分离（R1）：先把几何读完，再动响应式 ref —— 不得在写表达式里夹读。
+  const nextHeight = container ? Math.round(container.clientHeight / 2) : 0;
+  spacerHeight.value = nextHeight;
 };
 
 const rowRefFor = (index: number) => (element: Element | ComponentPublicInstance | null) => {
@@ -451,10 +462,18 @@ onMounted(() => {
     return;
   }
   // 窗口尺寸变化会改变可见行数（AC5）：留白与居中都要跟着重算，否则当前行会偏离中心。
+  // rAF 合帧（R1）：RO 回调只**调度**，连续触发时后一次覆盖前一次；读（clientHeight）与
+  // 写（spacerHeight → nextTick 后的 scrollTop）都收敛到同一帧内的一轮。
+  // ⚠️ centerRow 的 nextTick 保留：它依赖 spacer 写入后的 DOM 更新再测量（既有语义，ADR-0032 的
+  // 句尾边界与居中结果均不受调度层影响）。
   surfaceObserver = new ResizeObserver(() => {
-    measureSpacer();
-    void nextTick(() => {
-      centerRow(activeIndex.value, 'instant');
+    cancelSurfaceRaf();
+    surfaceRafId = requestAnimationFrame(() => {
+      surfaceRafId = null;
+      measureSpacer();
+      void nextTick(() => {
+        centerRow(activeIndex.value, 'instant');
+      });
     });
   });
   surfaceObserver.observe(container);
@@ -463,6 +482,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   surfaceObserver?.disconnect();
   surfaceObserver = null;
+  cancelSurfaceRaf();
   rowElements.clear();
   // 稳定窗计时器由本组件拥有，卸载时自行收口（否则回调会对已卸载的容器动手）。
   resetManualScrollIntent();

@@ -23,6 +23,13 @@
  *         结构上不可能在微任务内到达）—— 见 ADR-0036 已知债 §5 / `DESIGN.md §6` 例外 4 边界⑤。
  *         ⚠️ 该判据要求**点击前该类缺席**（否则会读到上一次跳变的残留类 ⇒ 假绿）。
  *         ⚠️ **默认【跳过】本条**（见下），只有加 `--window-toggle` 才跑。
+ *   AC6  `#/gojuuon` **全页**过渡扫描（09-28 任务 R5）：页面内不存在 duration 非 0 的
+ *        `transition-property: all`；不存在「元素宽度依赖视口（flex-grow>0 / 百分比宽）且带
+ *        非 0 duration 的 width/height 过渡」的元素。历史病灶正是本路由的 `AccordionTrigger`
+ *        （`flex-1` + `transition-all` ⇒ 窗口缩放时宽度被 150ms 缓动拖尾）。
+ *        ⚠️ 本条会**临时导航**到 `#/gojuuon` 并点击第一个五十音格（让词卡手风琴真的渲染进 DOM，
+ *        否则扫描覆盖不到 trigger）；收尾把 hash 与 localStorage 的导航记忆复原成进入时的值
+ *        （`AC6-c` 断言保证）—— 文件头「不碰 hash / localStorage」的承诺对 AC6 豁免这一条。
  *
  * ⚠️ 为什么 AC5-b 默认不跑（2026-09-24 复核新增，实测非推断）：
  * 它会**真的**最大化 / 还原用户的窗口 —— 主进程真值（`BrowserWindow.getBounds()`）实测：
@@ -67,7 +74,8 @@
  *   node scripts/probe-35-window-resize.mjs --port 9222 --host 127.0.0.1
  *
  * 前置：dev 应用已启动。**本探针默认不改用户的任何状态**（不碰 localStorage / hash / 主题，
- * 也**不**动真实窗口）；结束时把 layout viewport 还原成进入时的尺寸（`AC0` 断言保证）。
+ * 也**不**动真实窗口；唯一例外是 AC6 —— 它临时切到 `#/gojuuon`、点一个五十音格，跑完复原，
+ * 复原本身也是断言 `AC6-c`）；结束时把 layout viewport 还原成进入时的尺寸（`AC0` 断言保证）。
  * 唯一会真的动窗口的是 `--window-toggle` 下的 AC5-b（见上）。
  * 退出码：0 全过 / 1 有失败。
  */
@@ -284,9 +292,10 @@ const readSettledGeo = async () => {
  * 理由：本探针是回归网，不能因为**与 R1 无关的既存写法**在任何路由上变红。
  * `transition-property: all` 只有在元素的尺寸**会被窗口驱动**时才是本条的缺陷类；
  * 外壳链路（根 → 第二层 → 主标题栏 / `aside` / 右侧主列 / `main` / 底栏）正是被窗口驱动的那一串。
- * 仓库里另有 `components/ui/button/index.ts` 与 `components/ui/accordion/AccordionTrigger.vue`
- * 带 `transition-all` —— 它们是**同一反模式**但按钮不随窗口改尺寸，属既存债，不是本版回归；
- * 收敛与否由后续任务决定。搞混两者会让探针在打开分词页/五十音词卡时假红。
+ * 历史上仓库里另有 `components/ui/button/index.ts` 与 `components/ui/accordion/AccordionTrigger.vue`
+ * 带 `transition-all`（同一反模式的既存债）—— 09-28 任务已把它们收窄为显式属性列表，
+ * `allHitsOther` 正常应**恒为空**；保留这条「只报告不判红」的通道，是为了让探针不因与外壳链路
+ * 无关的写法在任何路由上假红，五十音页的全页硬判由下面的 AC6 承接。
  *
  * ⚠️ 主标题栏（`[data-testid="custom-title-bar"]`）**必须**在锚点里：它是**有可见表面**的
  * 外壳 chrome（`bg-[--ok-surface-1]`，宽度跟右主列）。实测（2026-09-23 复核）—— 把
@@ -651,8 +660,8 @@ try {
     info(
       `AC2 透明报告（不计失败）：外壳链路之外另有 ${ac2.allHitsOther.length} 处 transition-property: all —— ` +
         `${describe(ac2.allHitsOther, 3)}。` +
-        `这些元素的尺寸不被窗口驱动，不属本条缺陷类（同反模式的既存债，收敛与否由后续任务决定）；` +
-        `把它们判红会让探针在打开分词页 Button / 五十音词卡手风琴时假红。`
+        `这些元素的尺寸不被窗口驱动，不属本条缺陷类。⚠️ 09-28 任务后全仓 transition-all 应为 0 处，` +
+        `本行出现任何命中都值得追查（可能是新引入的回潮）；五十音页的全页硬判由 AC6 承接。`
     );
   }
   if (ac2.reportOnly.length > 0) {
@@ -663,6 +672,155 @@ try {
         `与文本度量 / 间距类装饰性过渡。`
     );
   }
+
+  // ── AC6 #/gojuuon 全页过渡扫描（09-28 任务 R5）────────────────────────────
+  /**
+   * 与 AC2 的分工：AC2 只硬判**外壳链路**（当前路由），AC6 把硬判扩到五十音页的**全部元素** ——
+   * 该路由的 `AccordionTrigger` 是 `flex-1`（宽度随视口），历史上带 `transition-all`，
+   * 窗口缩放时宽度被 150ms 缓动拖尾（09-28 任务的 B 类根因）。两条断言：
+   *   AC6-a 全页不存在 duration 非 0 的 `transition-property: all`
+   *         （⚠️ `all` 必须显式当超集处理：按 /width|height/ 扫属性名匹配不到字符串 "all"；
+   *           computed style 的默认值就是 `all` + `0s`，所以必须配 duration ≥ 1ms 过滤）；
+   *   AC6-b 不存在「非 0 duration 的 width/height 过渡 且 元素宽度依赖视口」的元素。
+   *         视口依赖的判据（启发式，只对**已经声明了 width/height 过渡**的少数元素适用）：
+   *         flex-grow > 0（flex-1 家族）、内联 style 的宽度是百分比、或 Tailwind 百分比宽类
+   *         （w-full / w-screen / w-[…%] / w-N/M）。命中 DESIGN.md §6 已登记例外的归类不判红。
+   */
+  const AC6_SCAN = `(() => {
+    const toMs = (value) => {
+      const trimmed = String(value).trim();
+      const n = parseFloat(trimmed);
+      if (!Number.isFinite(n)) return 0;
+      return trimmed.endsWith('ms') ? n : n * 1000;
+    };
+    // 已登记例外（DESIGN.md §6）—— 与 AC2_SCAN 的 REGISTERED_EXCEPTIONS 同一事实源，命中即归类。
+    const REGISTERED = [
+      { id: '例外 1 进度条 track/thumb', match: (el, prop, cls) => /ok-progress/.test(cls) && (prop === 'width' || prop === 'height') },
+      { id: '例外 3 侧栏折叠', match: (el, prop) => (prop === 'width' || prop === 'max-width') && el.closest('aside') !== null },
+      { id: '例外 4 根容器离散跳变', match: (el, prop, cls) => cls.includes('ok-shell-easing') && (prop === 'width' || prop === 'height') }
+    ];
+    const viewportDrivenWidth = (el, cs, cls) => {
+      if (Number.parseFloat(cs.flexGrow) > 0) return true;
+      const inline = el.getAttribute('style') || '';
+      if (/(^|[;\\s])(max-|min-)?width\\s*:[^;]*%/.test(inline)) return true;
+      return /(?:^|\\s)w-(?:full|screen|\\[[^\\]]*%\\]|\\d+\\/\\d+)(?:\\s|$)/.test(cls);
+    };
+    const allHits = [];
+    const layoutHits = [];
+    const registered = [];
+    let scanned = 0;
+    for (const el of document.body.querySelectorAll('*')) {
+      scanned += 1;
+      const cs = getComputedStyle(el);
+      const props = cs.transitionProperty.split(',').map((s) => s.trim());
+      const durs = cs.transitionDuration.split(',').map(toMs);
+      const cls = el.getAttribute('class') || ''; // getAttribute：SVG 的 className 不是字符串
+      props.forEach((prop, index) => {
+        // duration < 1ms 视为无过渡（含 reduced-motion 下 token 被归零成 0.01ms 的哨兵值）。
+        if ((durs[index % durs.length] ?? 0) < 1) return;
+        const desc = { tag: el.tagName, cls: cls.slice(0, 90), prop };
+        if (prop === 'all') {
+          allHits.push(desc); // all 是布局属性超集，任何例外都不覆盖它 ⇒ 一律硬判
+          return;
+        }
+        if (prop === 'width' || prop === 'height') {
+          const exception = REGISTERED.find((item) => item.match(el, prop, cls));
+          if (exception) {
+            registered.push({ ...desc, exception: exception.id });
+            return;
+          }
+          if (viewportDrivenWidth(el, cs, cls)) layoutHits.push(desc);
+        }
+      });
+    }
+    const hasTrigger = document.querySelector('[data-slot="accordion-trigger"]') !== null;
+    return { allHits, layoutHits, registered, scanned, hasTrigger };
+  })()`;
+
+  // 记录进入时的路由与导航记忆（AC6-c 收尾要复原成这份快照）。
+  const navBefore = await evaluate(
+    `(() => ({ hash: location.hash, nav: localStorage.getItem('okashi:desktop-nav') }))()`
+  );
+  const alreadyGojuuon = String(navBefore?.hash ?? '').startsWith('#/gojuuon');
+  if (!alreadyGojuuon) {
+    await evaluate(`(() => { location.hash = '#/gojuuon'; })()`);
+  }
+  // 等渲染稳定：hash 已切换 + main 子树节点数连续两次采样相同（五十音词目是异步加载的）。
+  let previousNodes = -1;
+  let stableRounds = 0;
+  for (let attempt = 0; attempt < 12 && stableRounds < 2; attempt += 1) {
+    await delay(250);
+    const state = await evaluate(
+      `(() => ({ hash: location.hash, nodes: document.querySelector('main') ? document.querySelector('main').querySelectorAll('*').length : 0 }))()`
+    );
+    if (!String(state?.hash ?? '').startsWith('#/gojuuon')) continue;
+    if (state.nodes === previousNodes) stableRounds += 1;
+    else stableRounds = 0;
+    previousNodes = state.nodes;
+  }
+  // 词卡手风琴要**点开一个音**才会渲染（GojuuonWordItem 在选中格子后才出现）——不点的话
+  // 扫描根本覆盖不到 AccordionTrigger 这个历史病灶，对拍（把 transition-all 放回）也不会红。
+  // 点击只改本路由的内存态，AC6 收尾会导航走，无残留。词目为空（用户未配库）时如实标注、不判失败。
+  const triggerProbe = await evaluate(`(async () => {
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    if (document.querySelector('[data-slot="accordion-trigger"]')) return { clicked: false, reason: 'trigger 已在' };
+    const tile = document.querySelector('main button.aspect-square');
+    if (!tile) return { clicked: false, reason: '找不到五十音格' };
+    tile.click();
+    for (let i = 0; i < 20; i += 1) {
+      await wait(150);
+      if (document.querySelector('[data-slot="accordion-trigger"]')) return { clicked: true };
+    }
+    return { clicked: true, reason: '点击后 3s 内未出现 trigger（词目可能为空）' };
+  })()`);
+
+  const ac6 = await evaluate(AC6_SCAN);
+  check(
+    `AC6-a #/gojuuon 全页（${ac6?.scanned ?? '?'} 个元素）不存在 duration 非 0 的 transition-property: all`,
+    Boolean(ac6) && ac6.allHits.length === 0,
+    !ac6 ? '扫描未返回结果' : ac6.allHits.length === 0 ? '0 命中' : describe(ac6.allHits)
+  );
+  check(
+    'AC6-b #/gojuuon 全页不存在「宽度依赖视口（flex-1 / 百分比宽）且带非 0 duration width/height 过渡」的元素',
+    Boolean(ac6) && ac6.layoutHits.length === 0,
+    !ac6 ? '扫描未返回结果' : ac6.layoutHits.length === 0 ? '0 命中' : describe(ac6.layoutHits)
+  );
+  if (ac6 && ac6.registered.length > 0) {
+    info(`AC6 已登记例外（不计失败）：${describe(ac6.registered, 3)}`);
+  }
+  if (ac6 && !ac6.hasTrigger) {
+    info(
+      `⚠️ AC6 覆盖缺口：本次扫描时页面里**没有** accordion trigger（${triggerProbe?.reason ?? '原因未知'}）` +
+        ' —— AccordionTrigger 的历史病灶位未被覆盖（空库容忍，不判失败）。配置曲库后重跑可补上。'
+    );
+  }
+
+  // 收尾：导航回进入时的路由。router.afterEach 会把 localStorage 的导航记忆写回复原后的路径，
+  // 但「进入时无 hash / 记忆值与快照不符」的边角要用快照显式兜底 —— 与 AC0 / AC3-d 同一原则：
+  // 收尾复原必须是**断言**，不能只打一行 ⓘ。
+  const restoreHash = String(navBefore?.hash || '#/');
+  if (!alreadyGojuuon) {
+    await evaluate(`(() => { location.hash = ${JSON.stringify(restoreHash)}; })()`);
+    await delay(400);
+  }
+  await evaluate(
+    `(() => {
+      const snapshot = ${JSON.stringify(navBefore?.nav ?? null)};
+      if (snapshot !== null && localStorage.getItem('okashi:desktop-nav') !== snapshot) {
+        localStorage.setItem('okashi:desktop-nav', snapshot);
+      }
+    })()`
+  );
+  const navAfter = await evaluate(
+    `(() => ({ hash: location.hash, nav: localStorage.getItem('okashi:desktop-nav') }))()`
+  );
+  check(
+    `AC6-c 收尾：路由与导航记忆已复原成进入时状态（${restoreHash}）`,
+    String(navAfter?.hash ?? '') === restoreHash &&
+      (navBefore?.nav === null || navBefore?.nav === undefined || navAfter?.nav === navBefore.nav),
+    `hash 进入=${navBefore?.hash || '(空)'} → 结束=${navAfter?.hash}；` +
+      `导航记忆 进入=${navBefore?.nav ?? '(空)'} → 结束=${navAfter?.nav ?? '(空)'}`
+  );
 
   // ── AC3 窗口底色跟随主题 ──────────────────────────────────────────────────
   const expectedToken = THEME_BASE[env.theme] ?? THEME_BASE.dark;

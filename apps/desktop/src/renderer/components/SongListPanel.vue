@@ -366,18 +366,45 @@ function locatePlayingSong() {
 
 let resizeObserver: ResizeObserver | null = null;
 let locateTimer: number | null = null;
+/** 视口同步的 rAF 合帧句柄（R1）：RO 一帧内多次触发只跑一轮「读→写」。 */
+let viewportRafId: number | null = null;
+
+function cancelViewportRaf() {
+  if (viewportRafId !== null) {
+    cancelAnimationFrame(viewportRafId);
+    viewportRafId = null;
+  }
+}
 
 function observeViewport(container: HTMLElement | null) {
   resizeObserver?.disconnect();
   resizeObserver = null;
+  cancelViewportRaf();
   if (!container) return;
 
   const updateViewport = () => {
-    viewportHeight.value = container.clientHeight;
-    scrollTop.value = container.scrollTop;
+    // 读段：先把几何一次读完，再进写段（R1 读写分离）。
+    const nextHeight = container.clientHeight;
+    const nextScrollTop = container.scrollTop;
+    // 写段：值未变则不写 —— 拖拽缩放时 RO 可能反复回调而视口并未变化，
+    // 冗余写会白白触发一轮 Vue 更新（虚拟列表窗口 computed 全链重算）。
+    if (viewportHeight.value !== nextHeight) {
+      viewportHeight.value = nextHeight;
+    }
+    if (scrollTop.value !== nextScrollTop) {
+      scrollTop.value = nextScrollTop;
+    }
   };
+  // 首测同步执行（容器刚挂上，虚拟列表要立刻有正确的窗口）；后续 RO 回调只**调度**，
+  // 连续触发时后一次覆盖前一次，一帧至多一轮。窗口计算逻辑本身不动。
   updateViewport();
-  resizeObserver = new ResizeObserver(updateViewport);
+  resizeObserver = new ResizeObserver(() => {
+    cancelViewportRaf();
+    viewportRafId = requestAnimationFrame(() => {
+      viewportRafId = null;
+      updateViewport();
+    });
+  });
   resizeObserver.observe(container);
 }
 
@@ -501,6 +528,7 @@ document.addEventListener('click', onDocumentClick);
 onBeforeUnmount(() => {
   document.removeEventListener('click', onDocumentClick);
   resizeObserver?.disconnect();
+  cancelViewportRaf();
   if (locateTimer !== null) {
     window.clearTimeout(locateTimer);
   }

@@ -380,15 +380,38 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
    */
   const romajiByTime = computed(() => buildRomajiByTime(displayedSongLines.value));
 
+  /**
+   * resize → rAF 合帧（R1）：拖拽缩放时每个 resize 事件都直调 `recalculateLyricEdgeSpacers`
+   * 会让每帧各跑一轮「读几何 → 写响应式」（= 每帧多次强制同步布局）。改为回调只**调度**：
+   * 连续触发时后一次覆盖前一次，一帧至多执行一轮；执行体内部的「先读后写」顺序保持不变。
+   * ⚠️ 只包调度层 —— 其余调用点（行 ref 落位、歌词到达、居中前补算）仍是同步直调，语义不变；
+   * 「0→有高度」ResizeObserver 跃迁重居中（上方 watch）也不经过这里。
+   */
+  let spacerRecalcRafId: number | null = null;
+
+  const scheduleSpacerRecalcOnResize = () => {
+    if (spacerRecalcRafId !== null) {
+      cancelAnimationFrame(spacerRecalcRafId);
+    }
+    spacerRecalcRafId = requestAnimationFrame(() => {
+      spacerRecalcRafId = null;
+      recalculateLyricEdgeSpacers();
+    });
+  };
+
   onMounted(() => {
-    window.addEventListener('resize', recalculateLyricEdgeSpacers);
+    window.addEventListener('resize', scheduleSpacerRecalcOnResize);
     nextTick(() => {
       recalculateLyricEdgeSpacers();
     });
   });
 
   onBeforeUnmount(() => {
-    window.removeEventListener('resize', recalculateLyricEdgeSpacers);
+    window.removeEventListener('resize', scheduleSpacerRecalcOnResize);
+    if (spacerRecalcRafId !== null) {
+      cancelAnimationFrame(spacerRecalcRafId);
+      spacerRecalcRafId = null;
+    }
     // 隐藏滚动提示的定时器由本模块拥有，卸载时自行收口（此前由 App.vue 代为清理）。
     clearHideLyricScrollTimer();
     // 居中重试的定时器与歌词面观察者同样由本模块拥有。

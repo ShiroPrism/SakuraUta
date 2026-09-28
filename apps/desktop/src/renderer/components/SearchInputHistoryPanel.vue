@@ -144,6 +144,15 @@ const measureItemRefFor = (index: number) => (element: Element | null) => {
   setMeasureItemRef(element, index);
 };
 
+/**
+ * 「一次测量 → 纯 JS 计算 → 一次写」（R1）：
+ * - **读段**：容器 `clientWidth` + 隐藏测量层的全部条目宽度与省略号宽度，一次读完。
+ *   测量层（模板底部 `aria-hidden` 那份）恒渲染**全部**历史条目，宽度与 `collapsedVisibleCount`
+ *   无关 ⇒ 读不需要分多轮，测量结果也不会被本函数自己的写改变；
+ * - **算段**：可容纳条数在 JS 里累加求出，不触碰 DOM；
+ * - **写段**：最后只写 `collapsedVisibleCount` / `showCollapsedEllipsis`，写完即止，**不再回读**。
+ * 调度层见下方 `scheduleRecalculateCollapsedHistory`（rAF 合帧）。展开态（非 collapsed）行为不变。
+ */
 const recalculateCollapsedHistory = () => {
   const total = props.searchHistory.length;
 
@@ -159,6 +168,7 @@ const recalculateCollapsedHistory = () => {
     return;
   }
 
+  // ── 读段（一次测量）──
   const containerWidth = collapsedContainerRef.value?.clientWidth ?? 0;
   const ellipsisWidth = measureEllipsisRef.value?.offsetWidth ?? 0;
   const itemWidths = props.searchHistory.map((_, index) => measureItemRefs.value[index]?.offsetWidth ?? 0);
@@ -169,6 +179,7 @@ const recalculateCollapsedHistory = () => {
     return;
   }
 
+  // ── 算段（纯 JS 累加，不触碰 DOM）──
   let usedWidth = 0;
   let fitCount = 0;
 
@@ -186,13 +197,36 @@ const recalculateCollapsedHistory = () => {
     break;
   }
 
+  // ── 写段（一次写，写完不回读）──
   collapsedVisibleCount.value = fitCount;
   showCollapsedEllipsis.value = fitCount < total;
 };
 
+/** rAF 合帧句柄（R1）：拖拽缩放时 resize 一帧多次触发，只跑一轮「测量→计算→写」。 */
+let recalcRafId: number | null = null;
+/** 卸载守卫：nextTick 回调在卸载后仍会执行，若无守卫会在 cancel 之后调度出无人取消的 rAF。 */
+let unmounted = false;
+
+const cancelScheduledRecalculate = () => {
+  if (recalcRafId !== null) {
+    cancelAnimationFrame(recalcRafId);
+    recalcRafId = null;
+  }
+};
+
 const scheduleRecalculateCollapsedHistory = () => {
+  // 先等 Vue 把 DOM flush 完：历史条目刚变化时隐藏测量层的 span 还没渲染、
+  // 展开态刚切换时容器的 class（flex-wrap ↔ nowrap）还没换上，此刻测量会拿到旧布局。
   void nextTick(() => {
-    recalculateCollapsedHistory();
+    if (unmounted) {
+      return;
+    }
+    // 再进 rAF 合帧：连续触发时后一次调度覆盖前一次，测量落在下一帧的新布局上。
+    cancelScheduledRecalculate();
+    recalcRafId = requestAnimationFrame(() => {
+      recalcRafId = null;
+      recalculateCollapsedHistory();
+    });
   });
 };
 
@@ -218,6 +252,8 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
   window.removeEventListener('resize', handleWindowResize);
+  cancelScheduledRecalculate();
 });
 </script>

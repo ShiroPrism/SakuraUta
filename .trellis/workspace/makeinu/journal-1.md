@@ -759,3 +759,24 @@ SongHitsCard 的 activeHitTime 全仓只有 PlaybackQueueList（播放上下文�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 28: 单词/整句 TTS 朗读（VOICEVOX）+ VVM 模型管理 (0.36.0/0.36.1)
+
+**Date**: 2026-09-28
+**Task**: 单词/整句 TTS 朗读（VOICEVOX）+ VVM 模型管理 (0.36.0/0.36.1)
+**Branch**: `main`
+
+### Summary
+
+grill-with-docs 17 问定案后落地：一期只做 VOICEVOX（LunaTranslator 调研证实 A.I.VOICE/VoiceRoid 是 C++ 子进程直驱专有 SDK DLL、无 HTTP API，单独立项），新增 packages/tts（HTTP 客户端 audio_query 注入 speedScale → synthesis、磁盘缓存、引擎生命周期 手填>注册表>默认路径 + spawn vv-engine/run.exe + --enable_mock、VVM 管理），desktop 侧 ttsService + /api/tts/* 九端点 + /api/settings/tts + pick-vvm-model-file IPC，renderer useTtsPlayer（音量注入全局输出设置同一份 ref、语速独立）+ 设置页「语音合成」section + 释义弹窗朗读单词（文本 = token reading 假名，听到的音 = 页面注的音）+ 分词面板当前行朗读整句，CLI 增 tts 子命令。朗读是插曲（ADR-0034）的第二个触发源而非第五条 lane，为此把 usePlaybackInterlude 升级为 owner 引用计数（begin/end/abandon 带 owner，全部松手才恢复）—— 修掉实机复现的「弹窗仍开着、朗读播完就把音乐恢复」。VVM 验收踩到真事故：清单取 releases/latest 把需要 core ≥0.16.2 的 n0.vvm 装到 core 0.16.0 引擎上，/speakers 直接 500（/version 仍 200），移出即恢复；根因修复为按 GET /core_versions 匹配 release tag（vvm 仓库 tag 即 core 版本）+ 仅 404 才回落 latest，并加「我们执行的重启必须做 /speakers 健康检查、失败自动移入 data/tts-models/quarantine/ 并二次重启」；Q17=A 后本地已存在的模型一律 installed（引擎自带构建与仓库 asset 字节不同是常态，实测 s0.vvm），update_available 状态整体移除，只补缺不覆盖；离线（core 未知）时下载按钮禁用并给原因。缓存键统一为 sha256("voicevox:<引擎版本>"|speakerId|speed|text) 并收敛到 voicevoxCacheKey()（此前 desktop 用 speakerUuid、CLI 用引擎版本，同一段音频落两份）。另修 SettingsView 漏透传 4 个 TTS props 导致子组件渲染异常连坐整个 RouterView（搜索页整页空白，typecheck/build 都抓不到）。实机（CDP，引擎 0.25.2 @ D:\VOICEVOX）逐条验收：弹窗/整句/换词/切歌/手动暂停/影子一 六类插曲场景、离线置灰 + 代启动 ~1s 上线、语速 1.0x=0.50s vs 1.5x=0.33s、缓存命中 27ms、n0.vvm 下载 73MB sha256 一致 + 导入不兼容模型触发 rolled_back + 二次重启恢复 43 角色。质量闸：tts 54 过/1 skip、check:renderer 16/16、check:playback-interlude 18/18（新增 7 条 owner 断言）、typecheck/desktop build/CLI 冒烟全绿。经验入 spec 四处：View 透传壳三层同改（component-guidelines）、owner 引用计数契约（hook-guidelines）、外部资产清单按运行时绑定版本选 + 装后功能端点健康检查与 quarantine 回滚（repository-architecture-and-operations）、electron-vite dev 只 HMR renderer 故改 main/packages 必须手动重启且 HMR 会留下陈旧单例装配（quality-guidelines）。ADR-0037 + change-log 0.36.0/0.36.1 + 两份 AGENTS 回归项同步。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ae18424` | (see git log) |
+
+### Status
+
+[OK] **Completed**

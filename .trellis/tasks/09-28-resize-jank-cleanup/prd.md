@@ -1,7 +1,8 @@
-# 窗口缩放残余抖动：resize 高频读写合帧 + 内层布局过渡收口
+# 窗口缩放残余抖动收口 + 最小尺寸布局取证（合并任务）
 
-> 父任务：`.trellis/tasks/09-23-window-resize-ux`。前置：0.35.0（commit `157f809`，任务 `archive/2026-09/09-23-resize-smooth`）已完成外壳同帧收敛、窗口主题底色、离散跳变缓动。本任务收口**残余**问题。
-> 调研证据：`research/survey-2026-09-28.md`（本次全仓只读调研，含文件:行号）。
+> 2026-09-28 合并：原父任务 `09-23-window-resize-ux` 与 `09-23-min-size-layout`（planning，未启动）的全部范围并入本任务，两者已归档。
+> 前置：0.35.0（commit `157f809`，任务 `archive/2026-09/09-23-resize-smooth`）已完成外壳同帧收敛、窗口主题底色、离散跳变缓动。本任务收口**残余**问题。
+> 调研证据：`research/survey-2026-09-28.md`（全仓只读调研，含文件:行号）；`research/min-size-inherited.md`（继承自 min-size-layout 的取证结论与机制清单）。
 
 ## Goal
 
@@ -31,6 +32,8 @@
   无论哪种，必须在 `DESIGN.md §6` 登记（新例外或并入例外 2 的使用点清单）。
 - **R4 文档漂移收口**：`PlayerProgressBar.vue:287-291` thumb 的 `width`/`height` 过渡、`TokenizerDictionaryPanel.vue:63` 下载进度的 `width` 过渡 —— 各自「补登记 §6 例外」或「改造为合规」，二选一，不留未登记项。
 - **R5 回归网扩展**：`scripts/probe-35-window-resize.mjs` 的 AC2 外壳链路判据扩展至覆盖 `AccordionTrigger`（resize 时不得存在非 0 duration 的视口驱动宽度过渡）；新增断言沿用「实测 computed style / 几何」判据，不看截图。
+- **R6 最小尺寸取证探针（继承自 min-size-layout，探针先行）**：交付 `scripts/probe-36-min-window-size.mjs`（根 `package.json` 入口 `probe:min-window-size`），用 `Emulation.setDeviceMetricsOverride({ width:900, height:700, dontSetVisibleSize:true })` 扫描 7 个顶层路由 × {侧栏收起, 展开}，断言四类：① 硬裁剪（最近裁剪祖先为 `hidden/clip` 且与视口相交却超出其 padding box；`auto/scroll` 可滚动看到的不算）；② 交互元素被遮挡（`elementFromPoint` 命中无关子树；播放面板打开时测量范围收窄到面板内部）；③ 页面级横向溢出 = 0；④ 被挤压（固定 px `shrink-0` 列的兄弟列 `scrollWidth` 超自身宽度）。**该探针同时也是 R1–R4 改动后最小尺寸不回归的守门员。**
+- **R7 最小尺寸缺陷修复（证据门控）**：**只有 R6 探针判红的项才允许修**，按 `research/min-size-inherited.md` 的机制清单（M1–M5）对号入座；2026-09-23 的取证在 900×700 下**未复现**任何缺陷（唯一「紧」的点：`GojuuonView.vue:3` 左栏 `w-[420px] shrink-0`，侧栏展开时右栏仅 183px）。若探针全绿，则本子范围以「探针 + 诚实记录未复现」收口，**不做任何无证据的布局改动**。任何会改变既定视觉的降级手段（换行/折叠/横向滚动/隐藏次要信息/收窄固定列）必须先向用户请示裁定。
 
 ## Constraints
 
@@ -39,6 +42,8 @@
 - 不引入新的状态管理、通用 resize hook 抽象、第三方动画库、Electron 原生窗口 hack。rAF 合帧就地写在各链路内部，三行相似代码好过一个过早抽象。
 - 不得破坏既有行为契约：歌词首屏定位 ≤6px（apps/desktop AGENTS）、单句试听句尾边界（ADR-0032）、播放插曲暂停/恢复（ADR-0034）、`useLyricsTimeline` 的「0→有高度」ResizeObserver 跃迁重居中。
 - 新增/改动动效一律走 motion token，`transition-property` 不得为 `all`（DESIGN.md §6 总则）。
+- **不得**通过抬高 `minWidth`/`minHeight` 回避最小尺寸问题（根因若在布局，抬下限只是把问题推到别的尺寸）；若最终确需调整，须在 change-log 单独说明为什么布局无法自适应。
+- 最小尺寸子范围（R7）只改版式（class / 容器结构），不改播放 / 队列 / 搜索的**行为**。
 
 ## Acceptance Criteria
 
@@ -53,16 +58,18 @@
 - [ ] **AC5** `DESIGN.md §6` 无未登记的布局属性过渡（R3/R4 的登记或改造全部落盘）；例外编号与判据延续现有格式。
 - [ ] **AC6** 扩展后的 `pnpm probe:window-resize` 全绿；且新断言经「旧行为对拍」（把 `AccordionTrigger` 的 `transition-all` 放回 → 断言变红 → 撤除）。
 - [ ] **AC7** `pnpm --filter @okashi/desktop build` 通过；`pnpm lint` 0 problem；控制台零错误。
+- [ ] **AC8** `pnpm probe:min-window-size` 可独立运行并给出逐项结论；判红项要么已按 R7 修复并复跑转绿，要么已把「需用户裁定的视觉降级」登记为待决项并**未擅自改布局**。
+- [ ] **AC9** 最小尺寸探针经「测量脚手架假阳性」三查：① 未把「滚动出屏」当「被裁剪」；② 未把「浮层有意遮盖」当「被遮挡」；③ 未按属性名扫描过渡而漏掉 `all`（详见 `research/min-size-inherited.md` §陷阱）。
 
 ## Out of Scope
 
 - 最小化动画（OS 原生，渲染层无事可做）。
 - OS 侧发起的最大化/贴靠无缓动问题（ADR-0036 已知边界，禁止 hack）。
-- 最小尺寸（900×700）下的布局溢出 / 裁剪 —— 见 sibling `09-23-min-size-layout`。
 - 歌词行 `transition-[...,font-size]`（`LyricsDisplayPanel.vue:41` / `VideoPlaybackPanel.vue:131`）：字号随激活态而非窗口尺寸变化，暂列为观察项，不在本任务改。
 
 ## Notes
 
 - 改的是 `.vue` 与 composable ⇒ `typecheck` / `build` 不检查 `.vue` 模板类型，**唯一可信验收是实机走查 AC3/AC4**（探针只覆盖声明层）。
+- **实机测试通道（用户已指定）**：连 `playwright_electron` MCP 自行测试；CDP 直连（`127.0.0.1:9222`）作为探针通道并行可用。若两者都起不来（历史上有沙箱 GPU 崩溃记录），请用户在交互式终端跑 `pnpm dev:desktop` 后再测。
 - 窗口被遮挡时 Chromium 不产帧，缓动/过渡不推进 —— 实机复核必须窗口在前台。
-- 版本号：小问题修复档，`0.35.0 → 0.35.1`（若 R3 选了改造方案 (a) 涉及视觉变化，评估是否升 `0.36.0`）。
+- 版本号：无视觉/布局变化 → `0.35.1`；R7 落地了任何版式改动或 R3 选了方案 (a) → `0.36.0`。

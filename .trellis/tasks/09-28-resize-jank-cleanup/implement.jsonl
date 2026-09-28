@@ -1,1 +1,6 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端开发前置清单与质量检查入口"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件/composable 编写规范；本任务改 4 条 resize 链路与 ui/accordion、ui/button"}
+{"file": "DESIGN.md", "reason": "§6 动效契约与例外 1-4 全文；本任务要扩写例外 1、新增例外 5，并遵守『禁 transition-all / 禁内联 duration / 布局属性过渡必须登记』总则"}
+{"file": ".trellis/tasks/09-28-resize-jank-cleanup/research/survey-2026-09-28.md", "reason": "全仓调研：4 条高频读写链路、2 处 transition-all、AccordionContent 契约脱节点、外壳 DOM 层级、motion token 体系，全部含文件:行号"}
+{"file": ".trellis/tasks/09-28-resize-jank-cleanup/research/min-size-inherited.md", "reason": "最小尺寸继承取证：900×700 未复现结论、机制清单 M1-M5、probe-36 设计要求、假阳性三陷阱"}
+{"file": "doc/adr/0036-shell-size-transitions.md", "reason": "例外 4（离散跳变缓动）的边界与已知债；本任务不得破坏 arm/开窗时序，也不得为 OS 侧跳变加 hack"}

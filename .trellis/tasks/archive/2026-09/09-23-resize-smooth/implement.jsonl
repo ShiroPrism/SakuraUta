@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端开发前置清单与质量检查入口"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件编写规范；本任务改 SidebarNav.vue 与 App.vue 根元素"}
+{"file": "DESIGN.md", "reason": "§6 动效契约（三档 motion token、禁止内联 transition-duration、禁止布局属性动画及两条例外）、窗口状态的唯一来源、全屏是纯用户态；本任务若要开第 3 条例外必须改这里"}
+{"file": ".trellis/tasks/09-23-resize-smooth/research/2026-09-23-窗口缩放取证.md", "reason": "实机取证：根因（aside 的 transition-property=all）、外壳结构与类名、主进程缺 backgroundColor 与 IPC 缺口、CDP Emulation 用法、测量脚本三个假阳性教训"}

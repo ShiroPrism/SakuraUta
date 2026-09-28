@@ -372,6 +372,12 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           ankiDeckName: settings.ankiDeckName.value,
           ankiNoteType: settings.ankiNoteType.value,
           ankiMediaPath: settings.ankiMediaPath.value,
+          // TTS 设置本体（引擎路径手填 / 声线 / 语速）；引擎与模型的运行时状态
+          // 由 SettingsPanel 内的 TtsSettingsPanel 自取自持，不走这张表。
+          ttsEnginePath: settings.ttsEnginePath.value,
+          ttsVoiceId: settings.ttsVoiceId.value,
+          ttsSpeed: settings.ttsSpeed.value,
+          onSaveTtsSettings: settings.saveTtsSettings,
           onBrowseAudioDir: settings.browseAudioDir,
           onApplyLibraryPath: settings.applyLibraryPath,
           onBrowseLyricsDir: settings.browseLyricsDir,

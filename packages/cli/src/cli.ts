@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { access, mkdir, readFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { SqliteIndexer } from '@okashi/indexer';
 import {
   LinderaAnalyzer,
@@ -16,6 +16,15 @@ import {
 } from '@okashi/jp-nlp';
 import { SqliteSearchService } from '@okashi/search';
 import { DictionaryStore, importYomitanZip } from '@okashi/dictionary';
+import {
+  TtsCache,
+  VoicevoxEngineClient,
+  VoicevoxEngineManager,
+  VoicevoxTtsEngine,
+  isTtsError,
+  voicevoxCacheKey,
+  type Voice
+} from '@okashi/tts';
 
 /** ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。 */
 const SEARCH_CANDIDATE_BUDGET = 32;
@@ -50,6 +59,28 @@ async function readTokenizerDictionarySettings(): Promise<TokenizerDictionarySet
     const raw = await readFile(path.resolve(root, 'data/settings.json'), 'utf8');
     const parsed = JSON.parse(raw) as { tokenizerDictionary?: TokenizerDictionarySettings };
     return parsed.tokenizerDictionary ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/** settings.json 的 TTS 节（与桌面端 ttsService 共用形状，见 design.md）。 */
+interface TtsSettings {
+  enginePath?: string;
+  voiceId?: string;
+  speed?: number;
+}
+
+/**
+ * 读取 `data/settings.json` 的 `tts` 节。与分词词典同理：声线/语速/引擎路径是
+ * 曲库级配置，CLI 的 `tts` 子命令应跟随设置页选择（缺文件/坏 JSON 一律按空处理）。
+ */
+async function readTtsSettings(): Promise<TtsSettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  try {
+    const raw = await readFile(path.resolve(root, 'data/settings.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { tts?: TtsSettings };
+    return parsed.tts ?? {};
   } catch {
     return {};
   }
@@ -155,6 +186,9 @@ function printUsage(): void {
   console.log('  okashi dict enable <dictionary-id>');
   console.log('  okashi dict disable <dictionary-id>');
   console.log('  okashi dict lookup <term>');
+  console.log(
+    '  okashi tts <text> [--engine <path>] [--voice <style-id>] [--speed <0.5-2.0>] [--out <path>] [--enable-mock]'
+  );
   console.log('Environment:');
   console.log('  OKASHI_AUDIO_DIR=<absolute path>');
   console.log('  OKASHI_LYRICS_DIR=<absolute path>');
@@ -167,6 +201,9 @@ function printUsage(): void {
   console.log('  OKASHI_SCAN_CONCURRENCY=<n> (stat 并发，默认 1 串行；U 盘保持默认，健康盘可调高)');
   console.log('  OKASHI_PROCESS_CONCURRENCY=<n> (LRC 读取/解析并发，默认 1 串行；健康盘可调高)');
   console.log('  OKASHI_COMMIT_EVERY_SONGS=<n>');
+  console.log(
+    '  OKASHI_TTS_ENGINE_PATH=<path> (VOICEVOX 引擎 exe 或安装目录；优先级：--engine > 本变量 > settings.json tts.enginePath > 自动探测)'
+  );
   console.log('Note: run `node scripts/fetch-lindera-dicts.mjs` once to download dictionaries.');
 }
 
@@ -484,6 +521,159 @@ async function handleDictCommand(rest: string[]): Promise<void> {
   }
 }
 
+interface TtsCliArgs {
+  text?: string;
+  enginePath?: string;
+  voiceId?: string;
+  speed?: number;
+  outPath?: string;
+  mock: boolean;
+}
+
+function parseTtsArgs(rest: string[]): TtsCliArgs {
+  const args: TtsCliArgs = { mock: false };
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    const takeValue = (flag: string): string => {
+      const value = rest[i + 1];
+      if (value === undefined) {
+        throw new Error(`${flag} 缺少参数值`);
+      }
+      i += 1;
+      return value;
+    };
+    if (arg === '--enable-mock') {
+      args.mock = true;
+    } else if (arg === '--engine') {
+      args.enginePath = takeValue(arg);
+    } else if (arg === '--voice') {
+      args.voiceId = takeValue(arg);
+    } else if (arg === '--speed') {
+      args.speed = Number(takeValue(arg));
+    } else if (arg === '--out') {
+      args.outPath = takeValue(arg);
+    } else if (arg.startsWith('--')) {
+      throw new Error(`未知参数: ${arg}`);
+    } else if (args.text === undefined) {
+      args.text = arg;
+    } else {
+      throw new Error(`多余的位置参数: ${arg}（text 只需一个，含空格请加引号）`);
+    }
+  }
+  return args;
+}
+
+/**
+ * `tts <text>` 冒烟子命令（design.md CLI 冒烟 / implement.md 步骤 7）。
+ *
+ * 引擎路径优先级：`--engine` > `OKASHI_TTS_ENGINE_PATH` > settings.json `tts.enginePath`
+ * > 自动探测（注册表 → 默认路径，由 EngineManager 负责）。声线默认第一个角色，
+ * `--voice` 或设置页选择可覆盖；语速默认 1.0。结果落盘：`--out` 指定路径，
+ * 否则进 `data/tts-cache/`（hash 名，命中即直接复用不重复合成）。
+ *
+ * 进程归属：CLI 拉起的引擎是 detached 的用户级服务，命令结束后**不回收**
+ * （与桌面端「代启动」语义一致）；引擎本来就在线时只借用。
+ */
+async function handleTts(rest: string[]): Promise<void> {
+  let args: TtsCliArgs;
+  try {
+    args = parseTtsArgs(rest);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+    return;
+  }
+  if (!args.text) {
+    console.error('Missing <text>');
+    process.exitCode = 1;
+    return;
+  }
+
+  const settings = await readTtsSettings();
+  const speed = args.speed ?? settings.speed ?? 1.0;
+  if (!Number.isFinite(speed) || speed < 0.5 || speed > 2.0) {
+    console.error(`--speed 超出范围（0.5–2.0）：${String(args.speed)}`);
+    process.exitCode = 1;
+    return;
+  }
+  const enginePath = args.enginePath ?? process.env.OKASHI_TTS_ENGINE_PATH ?? settings.enginePath;
+
+  try {
+    const client = new VoicevoxEngineClient();
+    const manager = new VoicevoxEngineManager({ client, manualPath: enginePath });
+    const startedAt = Date.now();
+    const started = await manager.ensureRunning({ mock: args.mock });
+    const engine = new VoicevoxTtsEngine({ manager, client });
+
+    const voices = await engine.listVoices();
+    if (voices.length === 0) {
+      console.error('引擎未返回任何声线');
+      process.exitCode = 1;
+      return;
+    }
+    const wantedVoiceId = args.voiceId ?? settings.voiceId;
+    const voice: Voice | undefined = wantedVoiceId ? voices.find((item) => item.id === wantedVoiceId) : voices[0];
+    if (!voice) {
+      console.error(
+        `未找到声线 id=${wantedVoiceId}；可用：${voices.map((item) => `${item.id}=${item.name}`).join(', ')}`
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    const engineState = started.alreadyRunning ? '已在运行' : `已由 CLI 启动 (pid=${started.pid ?? '?'})`;
+    console.log(`引擎: VOICEVOX ${started.version}（${engineState}${args.mock ? '，--enable-mock' : ''}）`);
+    console.log(`声线: ${voice.name}（${voice.styleName}, id=${voice.id}）  语速: ${speed}`);
+
+    const root = await findWorkspaceRoot(process.cwd());
+    let outPath: string;
+    let cacheHit = false;
+    let synthesizeMs = 0;
+    if (args.outPath) {
+      outPath = path.resolve(process.cwd(), args.outPath);
+      const synthStart = Date.now();
+      const wav = await engine.synthesize({ text: args.text, voiceId: voice.id, speed });
+      synthesizeMs = Date.now() - synthStart;
+      await mkdir(path.dirname(outPath), { recursive: true });
+      await writeFile(outPath, wav);
+    } else {
+      const cache = new TtsCache({ dir: path.resolve(root, 'data/tts-cache') });
+      // 键构造走包内共用函数（与桌面端 ttsService.speak 同一口径，ADR-0037 决策 6）。
+      const key = voicevoxCacheKey({
+        engineVersion: started.version,
+        speakerId: voice.styleId,
+        speed,
+        text: args.text
+      });
+      const cached = await cache.get(key);
+      outPath = cache.filePath(key);
+      if (cached) {
+        cacheHit = true;
+      } else {
+        const synthStart = Date.now();
+        const wav = await engine.synthesize({ text: args.text, voiceId: voice.id, speed });
+        synthesizeMs = Date.now() - synthStart;
+        outPath = await cache.set(key, wav);
+      }
+    }
+
+    const totalMs = Date.now() - startedAt;
+    if (cacheHit) {
+      console.log(`缓存命中（未合成），总耗时 ${totalMs}ms`);
+    } else {
+      console.log(`合成耗时 ${synthesizeMs}ms，总耗时 ${totalMs}ms`);
+    }
+    console.log(`输出: ${outPath}`);
+  } catch (error) {
+    if (isTtsError(error)) {
+      console.error(`TTS 失败（${error.kind}）: ${error.message}`);
+      process.exitCode = 1;
+      return;
+    }
+    throw error;
+  }
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // 兼容 `pnpm dev:cli -- <cmd>`：pnpm 会把 "--" 原样透传进来
@@ -531,6 +721,11 @@ async function main(): Promise<void> {
 
   if (command === 'dict') {
     await handleDictCommand(rest);
+    return;
+  }
+
+  if (command === 'tts') {
+    await handleTts(rest);
     return;
   }
 

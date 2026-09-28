@@ -15,10 +15,25 @@ import {
   handleSettingsGetRequest,
   handleSettingsRebuildStatusRequest,
   handleSettingsLibraryRequest,
+  handleSettingsTtsRequest,
   type SettingsGetContext,
   type SettingsRebuildStatusContext,
-  type SettingsLibraryContext
+  type SettingsLibraryContext,
+  type SettingsTtsContext
 } from '../handlers/settingsHandlers.js';
+import {
+  handleTtsCacheClearRequest,
+  handleTtsEngineStartRequest,
+  handleTtsModelImportRequest,
+  handleTtsModelInstallRequest,
+  handleTtsModelRestartEngineRequest,
+  handleTtsModelRollbackRequest,
+  handleTtsModelsRequest,
+  handleTtsSpeakRequest,
+  handleTtsStatusRequest,
+  handleTtsVoicesRequest,
+  type TtsHandlerContext
+} from '../handlers/ttsHandlers.js';
 import {
   handleAudioFileRequest,
   handleAudioPathRequest,
@@ -53,6 +68,7 @@ import * as searchRuntime from '../services/searchRuntime.js';
 import * as libraryIndexer from '../services/libraryIndexer.js';
 import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
+import * as ttsService from '../services/ttsService.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
@@ -145,6 +161,62 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
+    // TTS：与 searchRuntime 同级的独立服务，不进入既有依赖链。
+    // 模型下载进度走「POST 起任务 + GET /api/tts/models 轮询」——与分词词典同一模式。
+    const ttsCtx: TtsHandlerContext = {
+      getStatus: () => ttsService.getStatus(),
+      listVoices: () => ttsService.listVoices(),
+      speak: (text) => ttsService.speak(text),
+      startEngine: () => ttsService.startEngine(),
+      getModels: () => ttsService.getModels(),
+      startModelInstall: (name) => ttsService.startModelInstall(name),
+      isInstalling: () => ttsService.isInstalling(),
+      importModel: (sourcePath) => ttsService.importModel(sourcePath),
+      restartEngine: () => ttsService.restartEngine(),
+      rollbackModel: (name) => ttsService.rollbackModel(name),
+      clearCache: () => ttsService.clearCache()
+    };
+
+    if (await handleTtsStatusRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsVoicesRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsSpeakRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsEngineStartRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsModelsRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsModelInstallRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsModelImportRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsModelRestartEngineRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsModelRollbackRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    if (await handleTtsCacheClearRequest(req, res, ttsCtx)) {
+      return;
+    }
+
     const settingsGetCtx: SettingsGetContext = {
       getWorkspacePaths: () =>
         workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs, videoDirs }) => ({
@@ -154,6 +226,7 @@ export async function startInProcessApiServer(): Promise<void> {
           // 界面里用户配好的视频目录会在刷新后消失。
           videoDirs
         })),
+      getTtsSettings: () => workspaceConfig.readTtsSettings(),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
 
@@ -188,6 +261,14 @@ export async function startInProcessApiServer(): Promise<void> {
     };
 
     if (await handleSettingsLibraryRequest(req, res, settingsLibraryCtx)) {
+      return;
+    }
+
+    const settingsTtsCtx: SettingsTtsContext = {
+      saveTtsSettings: (patch) => workspaceConfig.writeTtsSettings(patch)
+    };
+
+    if (await handleSettingsTtsRequest(req, res, settingsTtsCtx)) {
       return;
     }
 

@@ -30,6 +30,19 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
   ⓘ **待办（有期限）**：0.30.0 引入的「新名优先 → 旧名兜底」只读探针（`resolveIndexColumn` 的旧名分支）在
   下一次任意索引运行后即失效，应当删除 —— 留着会成为新的考古层。
 - Dictionaries are external assets; new environment setup includes `pnpm fetch:dicts`.
+- **外部资产清单必须按「本地运行时绑定版本」选，不得取 latest**：
+  - 词典：版本随 `lindera-nodejs` 绑定版本（ADR-0008/0020）。
+  - VOICEVOX 语音模型（VVM）：`github.com/VOICEVOX/voicevox_vvm` 的 **release tag 就是 VOICEVOX CORE 版本号**，
+    所以先 `GET /core_versions` 再按 `releases/tags/<core>` 取清单；仅 tag 404 才回落 `releases/latest` 并在 UI 警示
+    （ADR-0037）。⚠️ 实测取 latest 的后果：把需要 core ≥0.16.2 的 `n0.vvm` 装到 core 0.16.0 的引擎上，
+    `GET /speakers` 直接 500（而 `/version` 仍 200 —— 健康检查必须打**功能端点**，不能只打版本端点），
+    整个朗读功能不可用，移出该文件重启即恢复。
+  - **凡是我们执行了「装资产 + 重启运行时」，就必须做功能端点健康检查，失败自动回滚**：
+    移到 `data/<…>/quarantine/` 保留取证（不要直接删）→ 二次重启 → 再检查；仍失败要把两个路径报给 UI。
+    用户自己启动的运行时我们无权重启，则返回 `restart_required` + 模型名，UI 给「回滚该模型」按钮。
+  - **本地已存在的资产一律视为 installed**，不得因 sha 与官方 asset 不同就提供「覆盖更新」——
+    运行时自带的构建与仓库 asset 字节不同是常态（实测 `s0.vvm`：引擎自带 `e97971e3…` vs 仓库 `7f9c76d0…`，
+    同一 core 版本），而覆盖资产正是上面那条能把运行时打挂的操作。资产管理只做「补缺 + 用户显式导入」。
 - Changes touching indexing/tokenization/recall/schema must include a rebuild reminder:
   - `pnpm dev:cli -- rebuild`
 - Search quality work should preserve project regression baseline:

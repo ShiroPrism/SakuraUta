@@ -1,0 +1,7 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界：main/services 依赖顺序、IPC/preload/env.d.ts 同步点、常用命令与验证重点"}
+{"file": "AGENTS.md", "reason": "全仓硬约束：packages/* 必须 Node 独立可运行可 CLI 可单测；产物放置纪律"}
+{"file": "doc/adr/0034-definition-popup-playback-interlude.md", "reason": "插曲机制语义与七条回归；TTS 朗读是插曲的第二个触发源（消费者），不是第五 lane"}
+{"file": "doc/adr/0031-output-settings-shared-across-media-instances.md", "reason": "输出设置单例惯例：TTS 音量注入同一份 ref，不自持第二份"}
+{"file": "packages/jp-nlp/src/dict-install.ts", "reason": "下载管线模板：fetch + sha256 + 磁盘预检 + 解压 + 进度，VVM 下载同构复用"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端规范入口（renderer 阶段必读）"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库结构与包职责惯例，新包 packages/tts 落点依据"}

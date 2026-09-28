@@ -85,6 +85,16 @@ ESLint (`eslint.config.mjs`): flat config, `@typescript-eslint/recommended` + `e
 - Run: `pnpm --filter @okashi/desktop build`.
 - ⚠️ **Neither `typecheck` nor `build` type-checks `.vue` files.** `tsc -p tsconfig.json` does not include `.vue`, and `electron-vite`'s esbuild/vite pass only strips types. Verified twice: a wrong relative import inside `<script setup>` (0.19.0) and a call to an **unexported** composable function from `App.vue` (0.23.0) both passed every command-line gate and only failed at runtime. **After touching `App.vue`, a View, or a component, the only trustworthy acceptance is exercising that path in the running app.**
 - Manually verify: app startup, search, click-to-play, lyrics synchronization.
+- ⚠️ **改了 `main/**`、`preload/**` 或任何 `packages/*`（desktop 走 dist 解析）之后，必须手动重启 dev 应用**：
+  `pnpm dev:desktop` 的 electron-vite **只对 renderer 做 HMR**，main 进程不会自动重启（实测 dev 日志里
+  只有 `[vite] hmr update …​.vue` 一类条目，main 侧改动一条不出现）。
+  **陈旧 main 的症状**：新端点 404、`window.okashi.xxx` 是 `undefined`、行为与刚改的代码不符 ——
+  而这些症状长得像"我的改动没生效/写错了"，很容易误判去改代码。
+  **实机验收前的固定动作**：确认要验的 main 侧改动已加载（例如 `curl` 一次新端点看是否 404），再开始走 UI。
+  顺带一条同源陷阱：**renderer 的 HMR 会让模块级单例 composable 留下陈旧装配**
+  （`useTtsPlayer` 的「装配一次、不覆盖」会把旧 `App.vue` 注入的回调一直留着）——
+  验 composable 之间的接线时，**整页 reload 或重启应用**再测，别拿 HMR 后的状态当结论
+  （实测：HMR 状态下整句朗读不暂停音乐，reload 后同一段代码完全正常）。
 - When a composable's return shape changes, grep `App.vue` for `useXxx.<member>` call sites and confirm each member is actually exported — `.vue` gives no compile-time protection for this.
 - For search-related UI changes, include regression checks:
 	- `可愛い / かわいい`

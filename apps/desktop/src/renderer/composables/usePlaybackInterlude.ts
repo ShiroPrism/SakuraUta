@@ -49,8 +49,18 @@ interface UsePlaybackInterludeOptions {
  *    `abandonInterlude()`：不恢复，并清掉记录，免得残留记录在下一次关闭上误触发。
  */
 export function usePlaybackInterlude(options: UsePlaybackInterludeOptions) {
-  /** 被**本次**插曲暂停的那一路的 id；`null` = 本次没暂停任何东西。 */
+  /** 被本次插曲暂停的那一路的 id；`null` = 本次没暂停任何东西。 */
   const suspendedLaneId = ref<string | null>(null);
+
+  /**
+   * 持有本次暂停的触发源集合（owner，如 `popup` / `tts`，ADR-0037）。
+   *
+   * 插曲机制有多个触发源（释义弹窗、TTS 朗读），它们可以**嵌套**：弹窗开着时点朗读，
+   * 或整句朗读中又点开词卡。恢复必须等**所有**持有者都松手 —— 任何一个触发源收尾
+   * 都只注销自己，记录清空的那一刻才恢复被暂停的路。单记录无 owner 时，后收尾的
+   * 触发源会把别人的记录消费掉（弹窗还开着、音乐却在单词朗读播完时提前恢复）。
+   */
+  const owners = new Set<string>();
 
   /** 只读投影：回归探针靠它断言"到底暂停了哪一路"。 */
   const interludeLaneId = computed(() => suspendedLaneId.value);
@@ -58,16 +68,16 @@ export function usePlaybackInterlude(options: UsePlaybackInterludeOptions) {
   const laneById = (id: string | null): InterludeLane | null =>
     id === null ? null : (options.lanes.find((lane) => lane.id === id) ?? null);
 
-  /** 插曲开始（打开释义弹窗）：暂停此刻正在响的那一路。 */
-  const beginInterlude = (): void => {
-    // 插曲**进行中**再次 begin = 无操作。
+  /** 插曲开始（打开释义弹窗 / 起播 TTS 朗读）：暂停此刻正在响的那一路。 */
+  const beginInterlude = (owner: string): void => {
+    // 已有暂停在进行 = 嵌套触发：只登记 owner，不二次暂停。
     //
-    // 插曲由「界面是否开着」定义，不由调用次数定义。现实来源是"点开词卡 A 又点了词卡 B"：
-    // 那一刻播放早已被我们暂停，再扫一遍只会"扫不到在响的路"，从而把记录清成 null ——
-    // 用户最终关窗时便什么都不恢复。而"记录过期"这种情形由 `abandonInterlude` 承担
-    // （切歌 / 面板关闭两条路径都会调它），不需要 begin 顺手清；真漏了也只是恢复一次
-    // 无处可恢复的对象（各路的 `resume` 会静默放弃），代价远小于"永不恢复"。
+    // 插曲由「界面是否开着 / 朗读是否在响」定义，不由调用次数定义。现实来源是"点开词卡 A
+    // 又点了词卡 B"：那一刻播放早已被我们暂停，再扫一遍只会"扫不到在响的路"，从而把记录
+    // 清成 null —— 用户最终关窗时便什么都不恢复。owner 登记是幂等的（Set），重复 begin
+    // 同一 owner 仍是无操作（ADR-0034 ⑦ 换词场景的边沿语义不变）。
     if (suspendedLaneId.value !== null) {
+      owners.add(owner);
       return;
     }
 
@@ -78,10 +88,20 @@ export function usePlaybackInterlude(options: UsePlaybackInterludeOptions) {
 
     lane.pause();
     suspendedLaneId.value = lane.id;
+    owners.add(owner);
   };
 
-  /** 插曲结束（用户主动关闭释义弹窗）：只恢复被本次暂停的那一路。 */
-  const endInterlude = (): void => {
+  /** 插曲结束（用户主动关闭弹窗 / 朗读播完）：所有持有者都松手后才恢复那一路。 */
+  const endInterlude = (owner: string): void => {
+    if (!owners.has(owner)) {
+      // 记录不归这个触发源所有（嵌套时后开的那个不持有暂停）——别替别人收尾。
+      return;
+    }
+    owners.delete(owner);
+    if (owners.size > 0) {
+      return;
+    }
+
     const lane = laneById(suspendedLaneId.value);
     suspendedLaneId.value = null;
     if (!lane) {
@@ -97,9 +117,12 @@ export function usePlaybackInterlude(options: UsePlaybackInterludeOptions) {
     lane.resume();
   };
 
-  /** 插曲被打断（切歌 / 面板关闭把弹窗收走）：不恢复，并清掉记录。 */
-  const abandonInterlude = (): void => {
-    suspendedLaneId.value = null;
+  /** 插曲被打断（切歌 / 面板关闭把界面收走）：不恢复，只注销该 owner 的持有。 */
+  const abandonInterlude = (owner: string): void => {
+    owners.delete(owner);
+    if (owners.size === 0) {
+      suspendedLaneId.value = null;
+    }
   };
 
   return {

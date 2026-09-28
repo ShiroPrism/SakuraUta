@@ -253,6 +253,7 @@ import { useSongLyrics } from './composables/useSongLyrics.js';
 import { useTokenization } from './composables/useTokenization.js';
 import { useTokenizationSync } from './composables/useTokenizationSync.js';
 import { useTokenizer } from './composables/useTokenizer.js';
+import { useTtsPlayer } from './composables/useTtsPlayer.js';
 import { useUiPreferences } from './composables/useUiPreferences.js';
 import { useVideoPlayer } from './composables/useVideoPlayer.js';
 import { useViewBindings } from './composables/useViewBindings.js';
@@ -592,10 +593,41 @@ const tokenization = useTokenization({
   isTokenizationPanelVisible: tokenizationSync.isTokenizationPanelVisible,
   // 释义暂停（ADR-0034）：点词卡弹出释义弹窗时暂停「此刻正在响的那一路」，用户关闭弹窗后
   // **只恢复它**。两条内部关闭路径（切歌 / 面板不可见）走 onDismissWordPopup —— 播放上下文
-  // 已经变了，必须放弃恢复而不是把新播放打断，只清掉那条待恢复记录。
-  onOpenWordPopup: () => interlude.beginInterlude(),
-  onCloseWordPopup: () => interlude.endInterlude(),
-  onDismissWordPopup: () => interlude.abandonInterlude()
+  // 已经变了，必须放弃恢复而不是把新播放打断，只注销 popup 这条持有。
+  // 三个回调都带 owner（ADR-0037）：弹窗与 TTS 朗读可嵌套持有同一次暂停，
+  // 收尾各注销各的，全部松手才恢复 —— 不需要也不允许再靠「先问 TTS 是否在响」的守卫。
+  onOpenWordPopup: () => interlude.beginInterlude('popup'),
+  onCloseWordPopup: () => interlude.endInterlude('popup'),
+  onDismissWordPopup: () => interlude.abandonInterlude('popup')
+});
+
+/**
+ * TTS 朗读（单词 / 整句）—— ADR-0034 插曲机制的**第二个触发源**（消费者，不是第五条 lane）。
+ *
+ * 装配只做三件事：
+ *  1. 音量注入全局输出设置的**同一份 ref**（ADR-0031，与影子/视频同一形状，TTS 不自持第二份）；
+ *  2. 插曲回调接入同一个 `usePlaybackInterlude` 实例（ADR-0034 已知债 4：多触发源必须复用
+ *     同一实例，否则两条插曲互相覆盖记录）——起播前 begin、播完/停止/失败 end、上下文消失 abandon；
+ *  3. 「上下文收走」的出口：弹窗路径（切歌 / 面板不可见 → dismiss）已由上面 useTokenization
+ *     的三个回调覆盖，这里补的是**整句朗读**所在的上下文 —— 切歌与分词面板不可见
+ *     （关面板 / 切左栏页签）时停掉朗读且**不恢复**（abandon 语义，与 ADR-0034 路径 3/4/5 对齐）。
+ *     `tts.abandon()` 在没有朗读在进行时是无操作，不会替弹窗那条插曲收尾。
+ */
+const tts = useTtsPlayer({
+  volume: audio.volume,
+  beginInterlude: () => interlude.beginInterlude('tts'),
+  endInterlude: () => interlude.endInterlude('tts'),
+  abandonInterlude: () => interlude.abandonInterlude('tts')
+});
+
+watch(currentMediaSongId, () => {
+  tts.abandon();
+});
+
+watch(tokenizationSync.isTokenizationPanelVisible, (visible, wasVisible) => {
+  if (wasVisible && !visible) {
+    tts.abandon();
+  }
 });
 
 const settings = useSettings({

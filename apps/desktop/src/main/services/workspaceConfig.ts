@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
 import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
+import type { TtsSettings } from '@shared/types/tts.js';
 
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
@@ -43,6 +44,12 @@ export interface SettingsJson {
    * 主进程与 CLI 重建子进程都必须读到（localStorage 对子进程不可达）。
    */
   tokenizerDictionary?: TokenizerDictionarySettings;
+  /**
+   * TTS（语音合成朗读）设置。只增字段不动既有键；三个字段全部可选，
+   * 缺省时走 `readTtsSettings` 的归一化默认（enginePath '' = 自动探测、
+   * voiceId '' = 首个角色、speed 1.0）。
+   */
+  tts?: Partial<TtsSettings>;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -112,6 +119,43 @@ export async function writeTokenizerDictionarySetting(id: string): Promise<void>
       effectiveJa: previous.effectiveJa ?? previous.ja ?? DEFAULT_JA_DICT_KIND
     }
   });
+}
+
+export const DEFAULT_TTS_SPEED = 1.0;
+
+/**
+ * 读取 TTS 设置并归一化：缺省/损坏字段回落到默认值。
+ * 引擎路径**没有**代码内默认值 —— 空串 = 未手填（走自动探测），
+ * 手填值只由 settings.json 承载（不写死任何机器路径进源码）。
+ */
+export async function readTtsSettings(): Promise<TtsSettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  const tts = settings?.tts ?? {};
+  return {
+    enginePath: typeof tts.enginePath === 'string' ? tts.enginePath : '',
+    voiceId: typeof tts.voiceId === 'string' ? tts.voiceId : '',
+    speed: typeof tts.speed === 'number' && Number.isFinite(tts.speed) ? tts.speed : DEFAULT_TTS_SPEED
+  };
+}
+
+/** 读-合并-写地更新 TTS 设置（不触碰曲库路径、分词词典等其它字段），返回归一化后的全量。 */
+export async function writeTtsSettings(patch: Partial<TtsSettings>): Promise<TtsSettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  const previous = settings?.tts ?? {};
+  const next: Partial<TtsSettings> = { ...previous };
+  if (patch.enginePath !== undefined) {
+    next.enginePath = patch.enginePath;
+  }
+  if (patch.voiceId !== undefined) {
+    next.voiceId = patch.voiceId;
+  }
+  if (patch.speed !== undefined) {
+    next.speed = patch.speed;
+  }
+  await patchSettingsJson(root, { tts: next });
+  return readTtsSettings();
 }
 
 /** 重建成功后回填生效值：此后查询侧与索引侧都使用新词典。 */

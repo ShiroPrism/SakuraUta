@@ -167,6 +167,25 @@
       </div>
     </section>
 
+    <!-- ═══════════════════ 语音合成 ═══════════════════ -->
+    <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+      <header class="px-5 pt-4">
+        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">语音合成</h3>
+        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+          由本机 VOICEVOX 引擎提供单词 / 整句朗读（释义弹窗与分词面板的朗读按钮）。
+          引擎需自行安装；语音模型（VVM）决定可用声线。
+        </p>
+      </header>
+      <div class="px-5 pt-4 pb-5">
+        <TtsSettingsPanel
+          :engine-path="ttsEnginePath"
+          :voice-id="ttsVoiceId"
+          :speed="ttsSpeed"
+          :on-save-tts-settings="onSaveTtsSettings"
+        />
+      </div>
+    </section>
+
     <!-- ═══════════════════ 界面外观 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
@@ -429,7 +448,9 @@ import { computed } from 'vue';
 import { FileText, FolderOpen, Plus, Video, X } from '@lucide/vue';
 import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
+import TtsSettingsPanel from './TtsSettingsPanel.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import type { TtsSettingsPatch } from '@shared/types/tts.js';
 
 export type BackgroundMode = 'album-cover' | 'flat';
 
@@ -449,6 +470,11 @@ interface Props {
   ankiDeckName: string;
   ankiNoteType: string;
   ankiMediaPath: string;
+  /** TTS 设置本体（归 useSettings 所有）；引擎/模型的运行时状态由子面板自持。 */
+  ttsEnginePath: string;
+  ttsVoiceId: string;
+  ttsSpeed: number;
+  onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
   onBrowseLyricsDir: () => void;

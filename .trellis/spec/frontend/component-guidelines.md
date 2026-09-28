@@ -42,6 +42,9 @@ const emit = defineEmits<{
 - Components must not import Node-only modules.
 - Any bridge/API payload assumptions should be typed and kept consistent with `env.d.ts`.
 - If UI needs new data fields from backend, update backend handler and renderer type contract together.
+- **给 Panel 加 props 时，必须同时改它的 View 透传壳**：`SettingsPanel` ← `SettingsView` ← `useViewBindings.ts` 是三层，
+  只在绑定表和 Panel 两处加字段、漏掉中间那层 View 的 `defineProps` + 模板转发，Panel 收到的就是 `undefined`。
+  后果不是"少一个功能"而是**整棵 RouterView 崩**（见 Common Mistakes 对应条目）。
 
 ## Styling
 
@@ -104,6 +107,14 @@ const emit = defineEmits<{
 - Re-implementing normalization/tokenization logic in component code.
 - **新增 `VideoPanelBinding` 字段时只改一处**：`VideoPanelBinding` 有**四份**必须同时改的声明 —— `types/ui.ts`、`VideoPlaybackPanel.vue` 的内联 `interface Props`（SFC 的 `defineProps` **不解析**跨文件导入的根类型，故就地再声明一份）、`App.vue` 的 `nowPlayingVideoPanel` computed、`useViewBindings.ts` 的 `buildHitVideoPanelBinding()`（搜索页宿主那份投影）。漏第四份 = 搜索页右栏缺功能；漏第二份 = 编译期不报错但运行时是 `undefined`。
 - **把"两处开关共享同一个 ref"当成"一致"**：同名的显示偏好可以**刻意独立**。音频侧「翻译 ↔ 罗马音」互斥会改写 `showLyricTranslation`；视频字幕的译文开关若共享它，就会在用户点音频「罗马音」时被连带关掉。独立偏好写在同一个 composable 里、注释写清"不共享的理由"（ADR-0033 决策 2）。
+- **漏改 View 透传壳的 `defineProps`**：给 `SettingsPanel` 加了 4 个 TTS props、`useViewBindings.ts` 也绑了，
+  但 `SettingsView.vue`（纯透传壳）没声明也没转发 → Panel 收到 `undefined` → 子组件 `TtsSettingsPanel` 渲染函数抛错。
+  **症状远超故障点**：Vue 的渲染异常没有被边界拦住，整个 `<RouterView>` 的更新链一起失败 ——
+  实测**搜索页整页空白**（`document.querySelectorAll('input').length === 0`，主区域只剩页标题），
+  而故障组件在设置页。定位靠 CDP 抓控制台：`Missing required prop: "ttsEnginePath"` + `Unhandled error during execution of render function`。
+  ⚠️ `typecheck` 与 `build` **都抓不到**（`.vue` 不在类型检查范围），只有实机能发现。
+  **改法**：三层一起改 —— View 的 `interface Props` + 模板 `:tts-xxx="ttsXxx"` 转发 + 绑定表；
+  改完在实机上**逐页走一遍**（不只走被改的那页），因为连坐的是整个 RouterView。
 - **工具栏/开关放在状态分支链之内**：内容被收起 + 面板进空态 = 开关一起消失，用户无法恢复（见 Styling 最后一条）。
 - **顺手把 `select-none` 撒在面板容器或全局**：会禁掉本该可选的诊断/元信息文本（见 Styling 的 `user-select` 作用域条款）。
 - **把 `truncate` 当成"防挤压"手段**：`truncate` 是 `overflow:hidden` + `text-overflow:ellipsis` + `white-space:nowrap`，

@@ -48,11 +48,25 @@
         <div class="ok-sentence-collapse-inner">
           <div
             id="ok-token-sentence-card"
-            class="mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5"
+            class="relative mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5"
           >
+            <!-- 整句朗读（TTS）：合成文本 = 歌词原文整行；key 按 歌曲+行时间 稳定。
+                 引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
+            <button
+              class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
+              :disabled="lineSpeakDisabled"
+              :title="lineSpeakTitle"
+              :aria-label="lineSpeakTitle"
+              @click="onSpeakLine"
+            >
+              <LoaderCircle v-if="isLineSynthesizing" class="h-4 w-4 animate-spin" />
+              <Square v-else-if="isLineSpeaking" class="h-3.5 w-3.5" />
+              <Volume2 v-else class="h-4 w-4" />
+            </button>
+
             <!-- Raw text with ruby - Larger and more prominent -->
             <div
-              class="text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
+              class="pr-9 text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
               v-html="lineTokens.rubyText || lineTokens.rawText"
             ></div>
 
@@ -116,10 +130,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { ChevronDown } from '@lucide/vue';
+import { computed, onMounted, onUnmounted } from 'vue';
+import { ChevronDown, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
+import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {
@@ -148,6 +163,46 @@ const props = defineProps<Props>();
 
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
 const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);
+
+// ── 整句朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────
+// 合成文本 = 歌词原文整行（design 决策 1）；key 按「歌曲 + 行时间」稳定，换行即换 key。
+const tts = useTtsPlayer();
+
+/** 面板卸载（关面板 / 切左栏页签）时收尾自己发起的朗读用；与弹窗同理，不能依赖卸载时的 props。 */
+let activeLineSpeakKey = '';
+
+const lineSpeakKey = computed(() =>
+  props.lineTokens ? `line:${props.lineTokens.songId}:${props.lineTokens.time}` : ''
+);
+const isLineSynthesizing = computed(
+  () => lineSpeakKey.value !== '' && tts.synthesizingKey.value === lineSpeakKey.value
+);
+const isLineSpeaking = computed(() => lineSpeakKey.value !== '' && tts.playingKey.value === lineSpeakKey.value);
+const lineSpeakDisabled = computed(() => !props.lineTokens?.rawText.trim() || tts.engineOffline.value);
+const lineSpeakTitle = computed(() => {
+  if (tts.engineOffline.value) {
+    return 'VOICEVOX 引擎未连接，请到设置页启动';
+  }
+  if (isLineSpeaking.value || isLineSynthesizing.value) {
+    return '停止朗读';
+  }
+  return '朗读整句';
+});
+
+const onSpeakLine = (): void => {
+  activeLineSpeakKey = lineSpeakKey.value;
+  void tts.speak(props.lineTokens?.rawText ?? '', lineSpeakKey.value, 'line');
+};
+
+onMounted(() => {
+  // 面板挂载时对齐一次引擎在线状态（按钮置灰判据）。
+  void tts.refreshEngineState();
+});
+
+onUnmounted(() => {
+  // 面板被收走时停掉自己发起的整句朗读；插曲记录由组合根的 abandon 路径清理（不恢复）。
+  tts.stopKey(activeLineSpeakKey);
+});
 </script>
 
 <style scoped>

@@ -74,6 +74,9 @@ importers:
       '@okashi/search':
         specifier: workspace:*
         version: link:../../packages/search
+      '@okashi/tts':
+        specifier: workspace:*
+        version: link:../../packages/tts
       '@vueuse/core':
         specifier: ^14.4.0
         version: 14.4.0(vue@3.5.29(typescript@5.9.3))
@@ -156,6 +159,9 @@ importers:
       '@okashi/search':
         specifier: workspace:*
         version: link:../search
+      '@okashi/tts':
+        specifier: workspace:*
+        version: link:../tts
 
   packages/core: {}
 
@@ -219,6 +225,8 @@ importers:
       better-sqlite3:
         specifier: ^13.0.2
         version: 13.0.2
+
+  packages/tts: {}
 
 packages:
 

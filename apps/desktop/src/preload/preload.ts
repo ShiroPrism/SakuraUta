@@ -22,6 +22,10 @@ const api = {
   pickYomitanZipFile: async () => {
     return await ipcRenderer.invoke('pick-yomitan-zip-file');
   },
+  /** TTS 设置页「导入本地 .vvm」的文件选择对话框（导入本身走 POST /api/tts/models/import）。 */
+  pickVvmModelFile: async () => {
+    return await ipcRenderer.invoke('pick-vvm-model-file');
+  },
   ankiGetSongLyrics: async (songId: string): Promise<AnkiLyricLine[]> => {
     return await ipcRenderer.invoke('anki-get-song-lyrics', songId);
   },

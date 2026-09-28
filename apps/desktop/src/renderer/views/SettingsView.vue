@@ -18,6 +18,10 @@
           :anki-deck-name="ankiDeckName"
           :anki-note-type="ankiNoteType"
           :anki-media-path="ankiMediaPath"
+          :tts-engine-path="ttsEnginePath"
+          :tts-voice-id="ttsVoiceId"
+          :tts-speed="ttsSpeed"
+          :on-save-tts-settings="onSaveTtsSettings"
           :on-browse-audio-dir="onBrowseAudioDir"
           :on-apply-library-path="onApplyLibraryPath"
           :on-browse-lyrics-dir="onBrowseLyricsDir"
@@ -46,6 +50,7 @@
 
 <script setup lang="ts">
 import SettingsPanel from '../components/SettingsPanel.vue';
+import type { TtsSettingsPatch } from '@shared/types/tts.js';
 
 type ThemeMode = 'dark' | 'light';
 type BackgroundMode = 'album-cover' | 'flat';
@@ -69,6 +74,10 @@ interface Props {
   ankiDeckName: string;
   ankiNoteType: string;
   ankiMediaPath: string;
+  ttsEnginePath: string;
+  ttsVoiceId: string;
+  ttsSpeed: number;
+  onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
   onBrowseLyricsDir: () => void;

@@ -23,10 +23,25 @@
 
       <!-- Content -->
       <template v-else>
-        <!-- Header: surface + reading + romaji -->
+        <!-- Header: surface + speak button + reading + romaji -->
         <div class="px-4 pb-3 pt-5">
-          <div class="text-2xl font-bold leading-tight text-[var(--ok-text-primary)]">
-            {{ selectedToken?.surface }}
+          <div class="flex items-start justify-between gap-2 pr-6">
+            <div class="min-w-0 text-2xl font-bold leading-tight text-[var(--ok-text-primary)]">
+              {{ selectedToken?.surface }}
+            </div>
+            <!-- 单词朗读（TTS）：合成文本 = token 的 reading 假名（听到的音 = 页面注的音）。
+                 引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
+            <button
+              class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
+              :disabled="speakDisabled"
+              :title="speakTitle"
+              :aria-label="speakTitle"
+              @click="onSpeak"
+            >
+              <LoaderCircle v-if="isSynthesizing" class="h-4 w-4 animate-spin" />
+              <Square v-else-if="isSpeaking" class="h-3.5 w-3.5" />
+              <Volume2 v-else class="h-4 w-4" />
+            </button>
           </div>
           <div
             v-if="selectedToken?.reading || selectedToken?.romaji"
@@ -128,8 +143,9 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { X, BookOpen, Check } from '@lucide/vue';
+import { X, BookOpen, Check, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
 interface Point {
   x: number;
@@ -149,6 +165,41 @@ const emit = defineEmits<{
 }>();
 
 const popupRef = ref<HTMLElement | null>(null);
+
+// ── 单词朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────
+// 合成文本 = token 的 reading 假名（design 决策 1：听到的音 = 页面注的音），
+// 没有 reading 时退回 surface。key 稳定（surface + reading），同 key 再点 = 停止。
+const tts = useTtsPlayer();
+
+/**
+ * 本弹窗发起朗读时用的 key。
+ * ⚠️ 关闭路径（`closeWordPopup` / `dismissWordPopup`）会把 `selectedToken` 先置 null 再卸载，
+ * 所以卸载时必须用**挂载/点击时捕获**的 key，不能依赖当时的 props —— 否则会留下一段
+ * 弹窗已消失却还在响的朗读。
+ */
+let activeSpeakKey = '';
+
+const speakText = computed(() => (props.selectedToken?.reading || props.selectedToken?.surface || '').trim());
+const speakKey = computed(() =>
+  props.selectedToken ? `word:${props.selectedToken.surface}:${props.selectedToken.reading ?? ''}` : ''
+);
+const isSynthesizing = computed(() => speakKey.value !== '' && tts.synthesizingKey.value === speakKey.value);
+const isSpeaking = computed(() => speakKey.value !== '' && tts.playingKey.value === speakKey.value);
+const speakDisabled = computed(() => !speakText.value || tts.engineOffline.value);
+const speakTitle = computed(() => {
+  if (tts.engineOffline.value) {
+    return 'VOICEVOX 引擎未连接，请到设置页启动';
+  }
+  if (isSpeaking.value || isSynthesizing.value) {
+    return '停止朗读';
+  }
+  return '朗读单词';
+});
+
+const onSpeak = (): void => {
+  activeSpeakKey = speakKey.value;
+  void tts.speak(speakText.value, speakKey.value, 'word');
+};
 
 /** App 主题由根组件同步到 <html data-theme>（见 App.vue），弹窗 Teleport 到 body 仍可读取。 */
 const isDarkTheme = (): boolean => document.documentElement.dataset.theme !== 'light';
@@ -233,12 +284,19 @@ const handleKeydown = (e: KeyboardEvent) => {
 let themeObserver: MutationObserver | null = null;
 
 onMounted(() => {
+  activeSpeakKey = speakKey.value;
+  // 打开弹窗时对齐一次引擎在线状态（按钮置灰判据；设置页启动引擎后再次打开即为最新）。
+  void tts.refreshEngineState();
   document.addEventListener('keydown', handleKeydown);
   themeObserver = new MutationObserver(rethemeAllGlossaryFrames);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 });
 
 onUnmounted(() => {
+  // 弹窗消失 = 本次朗读的上下文收走：停掉自己发起的那段（不碰别的入口发起的朗读）。
+  // 插曲的恢复/放弃已由组合根的关闭路径（onAfterClose / onAfterDismiss）决定，
+  // 这里 stopKey 触发的 endInterlude 在 dismiss 路径上是无操作（记录已被 abandon 清掉）。
+  tts.stopKey(activeSpeakKey);
   document.removeEventListener('keydown', handleKeydown);
   themeObserver?.disconnect();
   themeObserver = null;

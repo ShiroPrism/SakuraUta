@@ -162,6 +162,18 @@ ipcMain.handle('pick-yomitan-zip-file', () =>
   })
 );
 
+// TTS 设置页「导入本地 .vvm」的选文件对话框（导入本身走 POST /api/tts/models/import）。
+ipcMain.handle('pick-vvm-model-file', () =>
+  pickPath({
+    title: '选择 VOICEVOX 模型文件',
+    properties: ['openFile'],
+    filters: [
+      { name: 'VOICEVOX Model', extensions: ['vvm'] },
+      { name: 'All Files', extensions: ['*'] }
+    ]
+  })
+);
+
 ipcMain.handle('anki-get-song-lyrics', async (_event, songId: string) => {
   if (!dbPath) {
     throw new Error('Database not ready');

@@ -68,6 +68,33 @@ export function useSearch(options: UseSearchOptions) {
   ```
 - Lifecycle hooks (`onMounted`, `onBeforeUnmount`) may be used directly inside composables.
 
+### Convention: 多触发源共享的「暂停—恢复」机制 = owner 引用计数
+
+**问题**：一个可恢复的暂停（`usePlaybackInterlude`：暂停正在响的那一路、事后恢复）如果有**多个触发源**
+（释义弹窗、TTS 朗读……），用「单条记录」存被暂停的那一路必然出错 —— 后收尾的那个触发源会把别人的记录消费掉。
+
+**实测故障**（0.36.x，TTS 朗读接入时）：弹窗打开 → 音乐暂停（记录 = audio）→ 点朗读 → 朗读结束调 `endInterlude`
+→ 记录被消费、音乐恢复，**而弹窗还开着**（用户还在读释义）。ADR-0034 的「关窗才恢复」被破坏。
+
+**契约**（`usePlaybackInterlude`，ADR-0037）：
+
+```ts
+beginInterlude(owner: string): void;   // 无记录 → 暂停正在响的一路并登记 owner；已有记录 → 只登记（幂等，Set）
+endInterlude(owner: string): void;     // owners 不含该 owner → 完全无操作；删除后 owners 非空 → 不恢复；空了才恢复
+abandonInterlude(owner: string): void; // 只注销该 owner，不恢复；owners 空了才清记录
+```
+
+不变式：**`owners ≠ ∅ ⟺ 记录 ≠ null`**。恢复只在「最后一个持有者松手」时发生，且仍要过 ADR-0034 那道
+「别路已在响 → 放弃恢复」的闸。
+
+**装配**：owner 字符串由组合根（`App.vue`）在注入时固定（`'popup'` / `'tts'`），composable 内部不认识具体触发源。
+新增触发源 = 加一个 owner 名 + 三个回调，**不要**加 lane、也不要在别处写「先问另一个触发源是否在忙」的守卫
+（那种守卫正是单记录机制的补丁，owner 化后必须删掉）。
+
+**测试**：`test/check-playback-interlude.mjs`（`pnpm check:playback-interlude`，环境无关）已钉住嵌套持有、
+反序嵌套、非持有者 end 无操作、按 owner abandon、别路在响放弃恢复、无 sounding lane 不登记、同 owner 重复 begin 幂等。
+改这个 composable 必须跑它。
+
 ### Convention: resize / ResizeObserver 几何处理器 = rAF 合帧 + 读前置写后置
 
 **What**：任何由 `window resize` / `ResizeObserver` 驱动、需要「读几何 → 写响应式或 DOM」的处理器，

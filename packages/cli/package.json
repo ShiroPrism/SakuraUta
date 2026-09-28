@@ -18,6 +18,7 @@
     "@okashi/dictionary": "workspace:*",
     "@okashi/indexer": "workspace:*",
     "@okashi/jp-nlp": "workspace:*",
-    "@okashi/search": "workspace:*"
+    "@okashi/search": "workspace:*",
+    "@okashi/tts": "workspace:*"
   }
 }

@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { access, readdir } from 'node:fs/promises';
 import path from 'node:path';
 
-import { parseJsonBody } from './httpBody.js';
+import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 export interface RebuildProgressState {
   totalSongs: number;
@@ -30,6 +31,8 @@ export interface SettingsGetContext {
    * 这里按空数组回给界面，而不是让类型不成立（见 C1 报告的接线项）。
    */
   getWorkspacePaths: () => Promise<{ audioDirs: string[]; lyricsDirs: string[]; videoDirs?: string[] }>;
+  /** TTS 设置（settings.json `tts` 节归一化形状）；随 `/api/settings` 一并下发。 */
+  getTtsSettings: () => Promise<TtsSettings>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
@@ -101,6 +104,7 @@ export async function handleSettingsGetRequest(
 
   try {
     const { audioDirs, lyricsDirs, videoDirs } = await ctx.getWorkspacePaths();
+    const tts = await ctx.getTtsSettings();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
     res.end(
@@ -109,6 +113,7 @@ export async function handleSettingsGetRequest(
         lyricsDirs,
         // 未配视频目录时回空数组（开关关闭态），界面据此渲染空列表
         videoDirs: videoDirs ?? [],
+        tts,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -272,6 +277,91 @@ export async function handleSettingsLibraryRequest(
     console.error('Library settings update error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新路径失败' }));
+  }
+
+  return true;
+}
+
+export interface SettingsTtsContext {
+  saveTtsSettings: (patch: TtsSettingsPatch) => Promise<TtsSettings>;
+}
+
+const TTS_SPEED_MIN = 0.5;
+const TTS_SPEED_MAX = 2.0;
+const SETTINGS_TTS_MAX_BODY_BYTES = 8 * 1024;
+
+/**
+ * POST /api/settings/tts —— TTS 设置的写入（patch 语义，任意子集）。
+ *
+ * 独立于 `/api/settings/library`：TTS 是界面偏好级配置，**不触发重建**，
+ * 也不受「重建进行中 409」约束；settings.json schema 只增字段不动既有键。
+ */
+export async function handleSettingsTtsRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SettingsTtsContext
+): Promise<boolean> {
+  if (req.url !== '/api/settings/tts' || req.method !== 'POST') {
+    return false;
+  }
+
+  try {
+    const body = await parseJsonBody(req, SETTINGS_TTS_MAX_BODY_BYTES);
+    const patch: TtsSettingsPatch = {};
+
+    if (body.enginePath !== undefined) {
+      if (typeof body.enginePath !== 'string') {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: 'enginePath must be a string' }));
+        return true;
+      }
+      patch.enginePath = body.enginePath.trim();
+    }
+    if (body.voiceId !== undefined) {
+      if (typeof body.voiceId !== 'string') {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: 'voiceId must be a string' }));
+        return true;
+      }
+      patch.voiceId = body.voiceId.trim();
+    }
+    if (body.speed !== undefined) {
+      if (typeof body.speed !== 'number' || !Number.isFinite(body.speed)) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: 'speed must be a finite number' }));
+        return true;
+      }
+      if (body.speed < TTS_SPEED_MIN || body.speed > TTS_SPEED_MAX) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: `speed must be between ${TTS_SPEED_MIN} and ${TTS_SPEED_MAX}` }));
+        return true;
+      }
+      patch.speed = body.speed;
+    }
+
+    if (Object.keys(patch).length === 0) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: '至少提供一个字段：enginePath / voiceId / speed' }));
+      return true;
+    }
+
+    const tts = await ctx.saveTtsSettings(patch);
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true, tts }));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('TTS settings update error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新 TTS 设置失败' }));
   }
 
   return true;

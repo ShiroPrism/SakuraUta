@@ -3,7 +3,7 @@
   "name": "resize-jank-cleanup",
   "title": "窗口缩放残余抖动：resize 高频读写合帧 + 内层布局过渡收口",
   "description": "",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

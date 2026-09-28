@@ -114,7 +114,18 @@ pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
   assertions — and only those — go red, then revert.
 - Anything needing **element truth or real data** is real-machine territory: drive the running dev instance
   with `scripts/cdp-eval.mjs` (`--list` / `--expr "..."` / `--file <path>`; attaches to `127.0.0.1:9222`).
-  Such probes are not environment-agnostic, so they must not go into `test/` — delete them after use.
+  Such probes are not environment-agnostic, so they must not go into `test/` — **可复现的回归探针**放
+  `scripts/probe-NN-<topic>.mjs` 并在根 `package.json` 有入口（参考 `probe:window-resize` =
+  probe-35、`probe:min-window-size` = probe-36）；一次性取证脚本用完即删。
+- ⚠️ **窗口被遮挡时 Chromium 不产帧**（`document.hidden=true`）：rAF / ResizeObserver / CSS 过渡与动画
+  **全部不推进**，此时任何「合帧后行为」「缓动观感」类断言都测不到（几何与 computed style 的**同步**读取仍有效）。
+  Windows 前台锁拿不下（`AppActivate` / `AttachThreadInput` / `bringToFront` 都试过，无效）——
+  **请用户把窗口点到前台**再继续；先跑一个 rAF 采样确认 `hidden=false` 再开始。
+- ⚠️ **Playwright 的 `page.setViewportSize` 会把页面视口钉死**（按 CDP 会话隔离的 Emulation 覆写）：
+  之后真实窗口变化（最大化/还原）**不会**传导到页面（outer 变了、inner 不动），且 Electron 下
+  `setViewportSize(null)` 不支持、从另一个 `newCDPSession` 发 `clearDeviceMetricsOverride` 也清不掉
+  （覆写状态属于 Playwright 自己的会话）。出路：探针自行 clear（probe-35 `--window-toggle` 的做法），
+  或断开重连 MCP。做「真窗口尺寸变化」的断言前必须先确认没有残留覆写（对比 `innerWidth` 与 `outerWidth`）。
 - ⚠️ **Probing a theme switch: set BOTH places.** The theme lives twice — `App.vue` binds `data-theme` on
   the app root div (`:data-theme="themeMode"`) **and** `useAppearance` writes it to `<html>`; the light
   overrides match `.okashi-theme[data-theme='light'], html[data-theme='light']`. Setting only

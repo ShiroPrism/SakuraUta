@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 26
-- **Last Active**: 2026-09-23
+- **Total Sessions**: 27
+- **Last Active**: 2026-09-28
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~739 | Active |
+| `journal-1.md` | ~761 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 27 | 2026-09-28 | 窗口缩放残余抖动收口 + 最小尺寸取证 (0.35.1) | `28d197b`, `393e285` | `main` |
 | 26 | 2026-09-23 | 0.34.1 补上搜索页命中行的选中态（既有缺口） | `28aec86` | `main` |
 | 25 | 2026-09-23 | 移除首页/歌单/导入三个原型页，搜词成为落地页 | `ac6cc3f` | `main` |
 | 24 | 2026-09-22 | 文件夹视图 UI 优化：左右层级 / 左栏字号 / 一键展开合上 | `fc8f8b9` | `main` |

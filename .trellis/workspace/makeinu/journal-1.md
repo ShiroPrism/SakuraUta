@@ -737,3 +737,25 @@ SongHitsCard 的 activeHitTime 全仓只有 PlaybackQueueList（播放上下文�
 ### Status
 
 [OK] **Completed**
+
+
+## Session 27: 窗口缩放残余抖动收口 + 最小尺寸取证 (0.35.1)
+
+**Date**: 2026-09-28
+**Task**: 窗口缩放残余抖动收口 + 最小尺寸取证 (0.35.1)
+**Branch**: `main`
+
+### Summary
+
+并入并归档 09-23 两个遗留任务后完成 09-28-resize-jank-cleanup：4 条 resize/RO 链路 rAF 合帧（歌词 spacer/虚拟列表/视频字幕居中/搜索历史），全仓 transition-all 清零（button/AccordionTrigger 收窄），AccordionContent 动画接入 motion token + reduced-motion 归零并登记 DESIGN.md §6 例外 5（例外 1 扩写）。probe-35 新增 AC6 gojuuon 全页扫描（对拍红→绿，--window-toggle 下 16/16 全绿）；新增 probe-36 最小尺寸探针，900×700 全绿未复现缺陷（修掉探针自身 3 个假阳性/残留缺陷）。playwright_electron MCP 实机走查：歌词 spacer 三档视口精确等于理论值、活动行居中 ≤0.6px；歌曲列表虚拟窗口跟随且 scrollTop 保持；视频单句试听自停+字幕行居中 ≤1px；历史面板两档零溢出；trigger 与父容器宽差 0px；reduced-motion 下 animation:none；7 路由控制台零错误。缓动观感留人工前台复核。经验入 spec：rAF 合帧惯例（hook-guidelines）、窗口遮挡不产帧与 Playwright viewport 钉死陷阱（quality-guidelines）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `28d197b` | (see git log) |
+| `393e285` | (see git log) |
+
+### Status
+
+[OK] **Completed**

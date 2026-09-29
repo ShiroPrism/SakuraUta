@@ -17,7 +17,8 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 	- `apps/desktop/src/preload/preload.ts` (仅原生面：对话框 / 窗口 / 事件)
 	- `apps/desktop/src/renderer/env.d.ts`
 	- 服务端对应实现：`apps/desktop/src/main/handlers/*`（transport）与 `apps/desktop/src/main/usecases/*`（规则/整形）
-- If search behavior, tokenization behavior, or payload shape changes, plan regression checks using the AGENTS query matrix.
+- If search behavior, tokenization behavior, or payload shape changes, plan regression checks with the baseline
+  query sets in `apps/desktop/AGENTS.md` / `packages/AGENTS.md` (their 验证重点 sections).
 
 ## Guidelines Index
 

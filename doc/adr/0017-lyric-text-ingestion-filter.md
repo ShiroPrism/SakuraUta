@@ -45,7 +45,7 @@
 
 ## 后果
 
-- **需执行一次 `pnpm dev:cli -- rebuild`（桌面端会自动富化）**：署名行污染与库内标点要重建后才从库里消失。⚠️ CLI 的 `rebuild`/`index` 不读 `data/settings.json`（只认 `OKASHI_AUDIO_DIR` / `OKASHI_LYRICS_DIR`），裸跑会用默认路径 `data/library` 并**清空已有索引**（0.17.1 已记录该陷阱）——建议走桌面端的重建入口，或显式带上两个环境变量。
+- **需执行一次 `pnpm dev:cli -- rebuild`（桌面端会自动富化）**：署名行污染与库内标点要重建后才从库里消失。⚠️ CLI 的 `rebuild`/`index` 不读 `data/settings.json`（只认 `OKASHI_AUDIO_DIR` / `OKASHI_LYRICS_DIR`），裸跑会用默认路径 `data/library` 并**清空已有索引**（0.17.1 已记录该陷阱）——建议走桌面端的重建入口，或显式带上两个环境变量。（ⓘ 0.37.0 C5 起该陷阱已消除：CLI 与桌面端**同源解析** `data/settings.json`，见 ADR-0038 决策 6 / `change-log/0.37.0.md`。）
 - 不重建时：统计已正确（读侧兜底），但 `lyric_tokens` 仍含历史标点，署名行 token（`：`2720、`曲`1498、`词`1125 量级）仍会计入统计。
 - **已知未覆盖**：首行"标题 - 艺人"形态（如 `閃光 - [Alexandros] (アレキサンドロス)`）仍是合法歌词句，其 token 照常计入；模式化识别误伤风险高于收益，不纳入本次范围。
 - 纯符号行（`♪♪♪`、`...`）重建后 token 数为 0；显示层走既有分析器回退，行为与今日一致。

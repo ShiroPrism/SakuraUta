@@ -41,7 +41,7 @@ pnpm dev:cli -- search 食べる
 - ⚠️ 新增"两个进程都要遵守"的规则/常量（路径解析、默认值、字段名清单、口径判定）时，落在 `core`；**禁止**在 desktop 与 cli 各写一份（审计 A-04 的教训：曾因此让 `dev:cli -- rebuild` 按默认值解析并清空索引）。
 - 改 `search` 的查询路径时：保持错误模型不变（失败抛错、零命中正常返回），并跑 `packages/search/test/error-model.test.ts`。
 - 搜索精度相关改动应附带测试；至少优先补到 `jp-nlp` 或直接相关包。
-- 改分词词典相关（`jp-nlp` 的 `dict-catalog`/`dict-schema`/`dict-install`，或 `core` 的词性口径、`indexer` 的缓存键）：注意 ① **字段映射必须按词典 schema 定位，不得硬编码字段位**（ADR-0008/0020）；② 词典下载版本必须随 `lindera-nodejs` 绑定版本，不能取"最新"；③ 新增/调整日语词典时，`line_token_cache` 键必须带词典标识，否则会命中旧词典的 token；④ 词性口径（实词/语法词）只能有 `core` 一处来源。回归项见仓库根 AGENTS.md。
+- 改分词词典相关（`jp-nlp` 的 `dict-catalog`/`dict-schema`/`dict-install`，或 `core` 的词性口径、`indexer` 的缓存键）：注意 ① **字段映射必须按词典 schema 定位，不得硬编码字段位**（ADR-0008/0020）；② 词典下载版本必须随 `lindera-nodejs` 绑定版本，不能取"最新"；③ 新增/调整日语词典时，`line_token_cache` 键必须带词典标识，否则会命中旧词典的 token；④ 词性口径（实词/语法词）只能有 `core` 一处来源。回归项见下方「验证重点」与 ADR-0008/0020。
 - 大库场景优先走 `index`，不要把频繁 `rebuild` 当日常流程。
 - 变更 API/数据结构时，必须同步更新调用方与类型声明。
 
@@ -54,6 +54,11 @@ pnpm dev:cli -- search 食べる
 - `indexer` / `cli` 改动：`pnpm dev:cli -- index` 在真实曲库上应给出 `removedSongs=0` 且库内行数不变（同源解析的判据）。
 - 搜索/召回改动至少回归：`可愛い / かわいい`、`痛い`、`仕込む`、`押し寄せる`、`騙す / だます`。
 - 跨语言/汉字搜索改动至少回归：`梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`（ADR-0009）。
+- `lyric-parser` / `indexer` 字幕侧改动：跑 `pnpm check:subtitle-pairing`（合成夹具模式，环境无关），并守 ADR-0029 口径 —— `Comment`/`Sign`/`Ruby`/`Name=Credit` 全排除、`Format:` 字段顺序无关、清洗后无 `{` 与字面 `\N`、SRT 无 BOM 且多行 cue 合并、一份视频多份字幕首选序 `ja` > `scjp` > `tcjp` > `chs` > `cht` > 无后缀、语言后缀**只剥一层**（`show.5` / `show.720p` 不得误剥）。
+- 歌词文字判定 / 词频统计口径改动（ADR-0017）：标点不入榜（`(` `)` `♪` `ー` `々` 不出现在实词榜与「全部」口径）与署名行不入库（`词：`/`曲：`/`编曲：` 行不进 `song_lyrics`）必须同时回归。
+- 分词词典字段映射 / 词性口径改动（ADR-0008/0020）：ipadic 逐字段零变化（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading`）；换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；`形状詞` 类な-形容词仍进实词口径；标点在上述口径下仍不入榜。
+- 句级罗马音两条口径**刻意不同源**（ADR-0033），别为"统一"合并回一个函数：分词面板按**分词**分段（`心配して` → `shinpai shi te`）、滚动歌词按**假名单位**（`shi n pa i shi te`）；逐分词口径**不要**加 `toHiragana`。改任一条都**不需要重建索引**（罗马音读时计算）。
+- 媒体模型改动（`media_kind` 列 / `video:` 命名空间 / 字幕表）：先 `pnpm build` 再 `pnpm typecheck`；schema 迁移是幂等 `ALTER TABLE`，但**必须提醒做一次重建**让旧库补列、视频条目落库（ADR-0027）。⚠️ 改索引库**列名/表名不需要重建**——改名由自愈迁移完成（ADR-0030）；收敛点只有 desktop 的 `indexDb` 一处。
 
 ## 文档索引
 

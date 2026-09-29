@@ -87,6 +87,11 @@ pnpm --filter @okashi/desktop build
 - 改分词词典配置（`components/TokenizerDictionaryPanel.vue`、`composables/useTokenizerDictionaries.ts`、`services/dictionaryAssets.ts`、`/api/tokenizer-dictionaries*`）：验证下载进度百分比上行、pin 命中时幂等跳过、未下载/绑定版本不足的词典不可选用且给出原因、`sudachidict` 在绑定 5.x 下显示禁用而非消失；并确认选中后 `/api/tokenizer-dictionaries` 的 `desired` 变而 `effective` 不变、`rebuildRequired` 为 true，**且查询侧仍走旧词典**（重建后才切换，ADR-0020）。
 - 改「分词词典」相关 UI 时注意：本视图唯一的品牌 CTA 仍是音乐库的「保存并重建」，新 section 内所有动作一律次级/ghost（`DESIGN.md`：每视图最多一个 CTA）。
 - 改词典试跑（`POST /api/tokenize` 的 `previewDictionary`）：验证预览标注出现、非法/不可配置的取值被忽略并回落生效词典，且**零副作用**——`song_lyrics`/`lyric_tokens`/`line_token_cache` 行数与 `/api/library-revision` 均不变（ADR-0020）。
+- 改**视频命中行的单句试听**（`selectSearchHit` 视频分支、`useVideoPlayer.previewVideoLine`、`getDisplayLineEndTime`）：点视频命中行 = **只播该句并自停**（结束点 = 字幕自带结束时间，不是"一直播下去"）；六条**解除句尾边界**的路径（拖底栏进度 / 点右栏字幕行 / 上一条·下一条 / 命中条目「入队播放」/ 队列行 / 卡片 ▶）都不被旧边界打断；同一个 key 再点 = **停止**；⚠️ **右栏字幕行行为不变**（定位 + 保持当前 paused 状态，别为"一致"改成播一句）。见 ADR-0032。
+- 改**字幕结束时间链路**（`song_lyrics.end_sec`、`/api/song-lines` 的 `endTime`、`DisplayLyricLine.endTime`）：① 重建后视频行的 `end_sec` = 字幕源文件 `Dialogue` 的 `End`（同时间戳正文轨取 max）；② `.lrc` 行该列**恒 NULL**（音频侧继续用"下一行 − 0.2s"推断）；③ 并发/重复索引不重复加列。见 ADR-0030 §3 / ADR-0032。
+- 改**输出设置（音量 / 倍速）**链路：视频在两种宿主（搜索页右栏 / 全屏面板）下拖滑杆与滚轮都**实时**改 `<video>.volume` / `playbackRate`；**开关面板后新挂载的 `<video>` 继承当前值**（最易漏：元素归宿主、状态归单例）；音频侧不回归，且四路互斥仍成立（起播后 playing 元素数 = 1）。⚠️ 视频**不自持**第二份输出设置。见 ADR-0031。
+- 改**任何展示面的译文**（滚动歌词 / 歌词元信息 / 视频字幕列表 / 分词面板当前行卡片）：必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile`），**不得**从 `song_lyrics` 里找译文（译文轨按 ADR-0029 §4 不入库，只有音频条目"恰好"能在库里找到）；判媒体类型走 `resolveSongMediaKind`（带列存在性守卫），不要自己 `SELECT media_kind`。见 ADR-0033 决策 5。
+- 改**播放面板文本可选性 / 工具栏开关**：作用域必须落在**滚动容器**上，不要落在面板容器 —— `LyricsMetadataPanel` 是 `LyricsDisplayPanel` 的子组件且自述「只读，可选择复制」，整块 `select-none` 会顺手禁掉它。见 ADR-0033 决策 3。
 
 ## 文档索引
 

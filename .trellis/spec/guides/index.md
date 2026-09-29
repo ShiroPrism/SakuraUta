@@ -21,7 +21,7 @@ These guides help you **ask the right questions before coding**.
 
 | Guide | Purpose | When to Use |
 |-------|---------|-------------|
-| [Repository Architecture and Operations Guide](./repository-architecture-and-operations.md) | Project boundaries, validation matrix, and operational invariants | Before cross-layer work, search/index/NLP changes, or architecture-sensitive edits |
+| [Repository Architecture and Operations Guide](./repository-architecture-and-operations.md) | Operational invariants with no other home (CDP port / graceful restart / leftover TODO) + pointers to the authoritative AGENTS / ADR rules | Before cross-layer work, search/index/NLP changes, or architecture-sensitive edits |
 | [Code Reuse Thinking Guide](./code-reuse-thinking-guide.md) | Identify patterns and reduce duplication | When you notice repeated patterns |
 | [Cross-Layer Thinking Guide](./cross-layer-thinking-guide.md) | Think through data flow across layers | Features spanning multiple layers |
 

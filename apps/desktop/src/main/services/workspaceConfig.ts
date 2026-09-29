@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { access, readFile, writeFile, mkdir } from 'node:fs/promises';
+import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
 import type { TtsSettings } from '@shared/types/tts.js';
 
@@ -256,4 +256,91 @@ export function setRuntimeLibraryPaths(audioDirs: string[], lyricsDirs: string[]
   if (videoDirs !== undefined) {
     runtimeVideoDirs = videoDirs;
   }
+}
+
+/** 歌词目录校验：递归找一份 `.lrc`。 */
+async function containsLrcFile(directory: string): Promise<boolean> {
+  const queue: string[] = [directory];
+  while (queue.length > 0) {
+    const current = queue.shift();
+    if (!current) {
+      continue;
+    }
+
+    const entries = await readdir(current, { withFileTypes: true });
+    for (const entry of entries) {
+      const absolutePath = path.join(current, entry.name);
+      if (entry.isDirectory()) {
+        queue.push(absolutePath);
+        continue;
+      }
+
+      if (entry.isFile() && entry.name.toLowerCase().endsWith('.lrc')) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+export type LibraryPathValidation = { ok: true } | { ok: false; message: string };
+
+/**
+ * 曲库路径校验（ADR-0038 决策 4 / 审计 A-06）。
+ *
+ * 原先这套策略整段写在 HTTP handler 里（含遍历歌词目录树），规则只存在于传输层、
+ * 也没有第二个调用方 —— 现在归 service，handler 只解析请求体。
+ *
+ * ⚠️ 逐条错误**文案是前端契约**，不得改动。
+ * `access()` 的失败（目录不可访问）刻意向外抛：与既有行为一致，由 handler 的 catch 包成 500。
+ */
+export async function validateLibraryPaths(input: {
+  audioDirs: string[];
+  lyricsDirs: string[];
+  videoDirs: string[];
+}): Promise<LibraryPathValidation> {
+  const { audioDirs, lyricsDirs, videoDirs } = input;
+
+  if (audioDirs.length === 0) {
+    return { ok: false, message: '至少需要一个音频文件夹' };
+  }
+  if (lyricsDirs.length === 0) {
+    return { ok: false, message: '至少需要一个歌词文件夹' };
+  }
+
+  for (const dir of audioDirs) {
+    if (!path.isAbsolute(dir)) {
+      return { ok: false, message: `音频路径必须是绝对路径: ${dir}` };
+    }
+    await access(dir);
+  }
+  for (const dir of lyricsDirs) {
+    if (!path.isAbsolute(dir)) {
+      return { ok: false, message: `歌词路径必须是绝对路径: ${dir}` };
+    }
+    await access(dir);
+  }
+
+  let foundLrc = false;
+  for (const dir of lyricsDirs) {
+    if (await containsLrcFile(dir)) {
+      foundLrc = true;
+      break;
+    }
+  }
+  if (!foundLrc) {
+    return { ok: false, message: '歌词目录中未检测到 .lrc 歌词文件' };
+  }
+
+  // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容：
+  // 配了空目录是合法的（开关开启但暂时没有片子），与歌词目录的 .lrc 校验刻意不同。
+  for (const dir of videoDirs) {
+    if (!path.isAbsolute(dir)) {
+      return { ok: false, message: `视频路径必须是绝对路径: ${dir}` };
+    }
+    await access(dir);
+  }
+
+  return { ok: true };
 }

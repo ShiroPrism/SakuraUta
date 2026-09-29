@@ -1,8 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { access, readdir } from 'node:fs/promises';
-import path from 'node:path';
 
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import { validateLibraryPaths } from '../services/workspaceConfig.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 export interface RebuildProgressState {
@@ -55,42 +54,16 @@ export interface SettingsRebuildStatusContext {
   };
 }
 
+/**
+ * 设置页「保存并重建」的依赖面（ADR-0038 决策 4）。
+ *
+ * 路径校验（含歌词目录遍历）在 `workspaceConfig.validateLibraryPaths`，
+ * 保存与重建编排在 `libraryIndexer.requestRebuild` —— 本层只解析请求体并写响应。
+ */
 export interface SettingsLibraryContext {
   getRebuildInProgress: () => boolean;
   getAutoIndexInProgress: () => boolean;
-  getAutoIndexPending: () => boolean;
-  rebuildProgress: RebuildProgressState;
-  setRebuildInProgress: (v: boolean) => void;
-  setRuntimePaths: (audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]) => void;
-  saveSettingsJson: (audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]) => Promise<void>;
-  stopLibraryWatchers: () => void;
-  launchLibraryRebuildTask: (audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]) => void;
-  scheduleAutoIndex: (reason: string) => void;
-}
-
-async function containsLrcFile(directory: string): Promise<boolean> {
-  const queue: string[] = [directory];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (!current) {
-      continue;
-    }
-
-    const entries = await readdir(current, { withFileTypes: true });
-    for (const entry of entries) {
-      const absolutePath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        queue.push(absolutePath);
-        continue;
-      }
-
-      if (entry.isFile() && entry.name.toLowerCase().endsWith('.lrc')) {
-        return true;
-      }
-    }
-  }
-
-  return false;
+  requestRebuild: (paths: { audioDirs: string[]; lyricsDirs: string[]; videoDirs: string[] }) => Promise<void>;
 }
 
 export async function handleSettingsGetRequest(
@@ -180,96 +153,28 @@ export async function handleSettingsLibraryRequest(
 
   try {
     const body = await parseJsonBody(req);
-    const audioDirs = Array.isArray(body.audioDirs)
-      ? body.audioDirs
-          .filter((v): v is string => typeof v === 'string')
-          .map((v) => v.trim())
-          .filter((v) => v.length > 0)
-      : [];
-    const lyricsDirs = Array.isArray(body.lyricsDirs)
-      ? body.lyricsDirs
-          .filter((v): v is string => typeof v === 'string')
-          .map((v) => v.trim())
-          .filter((v) => v.length > 0)
-      : [];
-    const videoDirs = Array.isArray(body.videoDirs)
-      ? body.videoDirs
-          .filter((v): v is string => typeof v === 'string')
-          .map((v) => v.trim())
-          .filter((v) => v.length > 0)
-      : [];
+    const normalizeDirs = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value
+            .filter((item): item is string => typeof item === 'string')
+            .map((item) => item.trim())
+            .filter((item) => item.length > 0)
+        : [];
 
-    if (audioDirs.length === 0) {
+    const audioDirs = normalizeDirs(body.audioDirs);
+    const lyricsDirs = normalizeDirs(body.lyricsDirs);
+    const videoDirs = normalizeDirs(body.videoDirs);
+
+    // 策略（非空 / 绝对路径 / 可访问 / 歌词目录须含 .lrc / 视频目录豁免）在 service 侧；
+    // 逐条文案是前端契约，见 `validateLibraryPaths`。
+    const validation = await validateLibraryPaths({ audioDirs, lyricsDirs, videoDirs });
+    if (!validation.ok) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: '至少需要一个音频文件夹' }));
+      res.end(JSON.stringify({ error: validation.message }));
       return true;
     }
 
-    if (lyricsDirs.length === 0) {
-      res.writeHead(400);
-      res.end(JSON.stringify({ error: '至少需要一个歌词文件夹' }));
-      return true;
-    }
-
-    for (const dir of audioDirs) {
-      if (!path.isAbsolute(dir)) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: `音频路径必须是绝对路径: ${dir}` }));
-        return true;
-      }
-      await access(dir);
-    }
-    for (const dir of lyricsDirs) {
-      if (!path.isAbsolute(dir)) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: `歌词路径必须是绝对路径: ${dir}` }));
-        return true;
-      }
-      await access(dir);
-    }
-
-    let foundLrc = false;
-    for (const dir of lyricsDirs) {
-      if (await containsLrcFile(dir)) {
-        foundLrc = true;
-        break;
-      }
-    }
-    if (!foundLrc) {
-      res.writeHead(400);
-      res.end(JSON.stringify({ error: '歌词目录中未检测到 .lrc 歌词文件' }));
-      return true;
-    }
-
-    // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容：
-    // 配了空目录是合法的（开关开启但暂时没有片子），与歌词目录的 .lrc 校验刻意不同。
-    for (const dir of videoDirs) {
-      if (!path.isAbsolute(dir)) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: `视频路径必须是绝对路径: ${dir}` }));
-        return true;
-      }
-      await access(dir);
-    }
-
-    ctx.setRuntimePaths(audioDirs, lyricsDirs, videoDirs);
-    await ctx.saveSettingsJson(audioDirs, lyricsDirs, videoDirs);
-
-    ctx.rebuildProgress.totalSongs = 0;
-    ctx.rebuildProgress.processedSongs = 0;
-    ctx.rebuildProgress.failedSongs = 0;
-    ctx.rebuildProgress.currentSongId = '';
-    ctx.rebuildProgress.message = '准备重建索引...';
-    ctx.rebuildProgress.completed = false;
-    ctx.rebuildProgress.startedAt = Date.now();
-    ctx.rebuildProgress.finishedAt = 0;
-    ctx.setRebuildInProgress(true);
-
-    ctx.stopLibraryWatchers();
-    ctx.launchLibraryRebuildTask(audioDirs, lyricsDirs, videoDirs);
-    if (ctx.getAutoIndexPending()) {
-      ctx.scheduleAutoIndex('settings-save-after-rebuild');
-    }
+    await ctx.requestRebuild({ audioDirs, lyricsDirs, videoDirs });
 
     res.writeHead(200);
     res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs, videoDirs }));

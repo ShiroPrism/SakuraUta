@@ -1,8 +1,6 @@
 import { app } from 'electron';
 import { createServer } from 'node:http';
 
-import { openIndexWrite } from '../services/indexDb.js';
-
 import { handleSearchRequest, handleWordStatsRequest } from '../handlers/queryHandlers.js';
 import {
   handleDeleteDictionaryRequest,
@@ -246,19 +244,8 @@ export async function startInProcessApiServer(): Promise<void> {
     const settingsLibraryCtx: SettingsLibraryContext = {
       getRebuildInProgress: () => libraryIndexer.getRebuildStatusSnapshot().rebuildInProgress,
       getAutoIndexInProgress: () => libraryIndexer.getStatusSnapshot().autoIndexInProgress,
-      getAutoIndexPending: () => libraryIndexer.getStatusSnapshot().autoIndexPending,
-      rebuildProgress: libraryIndexer.getRebuildStatusSnapshot().rebuildProgress,
-      setRebuildInProgress: libraryIndexer.setRebuildInProgress,
-      setRuntimePaths: workspaceConfig.setRuntimeLibraryPaths,
-      saveSettingsJson: async (audioDirs, lyricsDirs, videoDirs) => {
-        const root = await workspaceConfig.findWorkspaceRoot(process.cwd());
-        // 第三个参数必须透传：不透传时 `saveSettingsJson` 按 patch 语义把 videoDirs
-        // 当成"未提供"，用户配好的视频目录不会落到 settings.json（重启即丢）。
-        await workspaceConfig.saveSettingsJson(root, audioDirs, lyricsDirs, videoDirs);
-      },
-      stopLibraryWatchers: libraryIndexer.stopLibraryWatchers,
-      launchLibraryRebuildTask: libraryIndexer.launchLibraryRebuildTask,
-      scheduleAutoIndex: libraryIndexer.scheduleAutoIndex
+      // 路径校验与重建编排都在 service 侧（ADR-0038 决策 4）；这里不再拼装 runtime/save/watcher。
+      requestRebuild: (paths) => libraryIndexer.requestRebuild(paths)
     };
 
     if (await handleSettingsLibraryRequest(req, res, settingsLibraryCtx)) {
@@ -347,19 +334,8 @@ export async function startInProcessApiServer(): Promise<void> {
           res.end(JSON.stringify({ error: 'Missing songId or durationSec' }));
           return;
         }
-        const currentDbPath = searchRuntime.getCurrentDbPath();
-        if (currentDbPath) {
-          const db = openIndexWrite(currentDbPath);
-          try {
-            db.prepare(`UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`).run(
-              payload.durationSec,
-              Date.now(),
-              payload.songId
-            );
-          } finally {
-            db.close();
-          }
-        }
+        // 写入归 service（ADR-0038 决策 4）：本层只校验请求体形状。
+        await songLibraryService.updateDurationSec(payload.songId, payload.durationSec);
         res.writeHead(200);
         res.end(JSON.stringify({ ok: true }));
       } catch (err) {

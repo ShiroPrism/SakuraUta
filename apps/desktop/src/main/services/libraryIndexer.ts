@@ -7,7 +7,14 @@ import type { IndexRunSummary } from '@okashi/indexer';
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
 import { cancelCurrentIndexTask, startIndexTask, type IndexTaskProgress } from './indexTaskRunner.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
-import { commitTokenizerDictionaryEffective, getWorkspacePaths, resolveDesiredJaDictKind } from './workspaceConfig.js';
+import {
+  commitTokenizerDictionaryEffective,
+  findWorkspaceRoot,
+  getWorkspacePaths,
+  resolveDesiredJaDictKind,
+  saveSettingsJson,
+  setRuntimeLibraryPaths
+} from './workspaceConfig.js';
 import { initializeServices } from './searchRuntime.js';
 
 export interface IndexSummaryState {
@@ -498,31 +505,63 @@ export async function cancelIndexTasks(): Promise<void> {
   await cancelCurrentIndexTask();
 }
 
+/**
+ * 设置页「保存并重建」的编排（ADR-0038 决策 4 / 审计 A-06）。
+ *
+ * 这段编排原先整个住在 HTTP handler 里，而且**就地改写 `rebuildProgress` 的 8 个字段**
+ * （那是 service 内部状态对象）—— 现在归 service，handler 只解析请求体并写响应。
+ * 顺序与语义逐条保持：运行时路径 → 落盘 → 进度重置 → 置位 → 停监听 → 启任务 → 补排自动索引。
+ */
+export async function requestRebuild(paths: {
+  audioDirs: string[];
+  lyricsDirs: string[];
+  videoDirs?: string[];
+}): Promise<void> {
+  const { audioDirs, lyricsDirs, videoDirs } = paths;
+
+  setRuntimeLibraryPaths(audioDirs, lyricsDirs, videoDirs);
+  const root = await findWorkspaceRoot(process.cwd());
+  await saveSettingsJson(root, audioDirs, lyricsDirs, videoDirs);
+
+  rebuildProgress.totalSongs = 0;
+  rebuildProgress.processedSongs = 0;
+  rebuildProgress.failedSongs = 0;
+  rebuildProgress.currentSongId = '';
+  rebuildProgress.message = '准备重建索引...';
+  rebuildProgress.completed = false;
+  rebuildProgress.startedAt = Date.now();
+  rebuildProgress.finishedAt = 0;
+  rebuildInProgress = true;
+
+  stopLibraryWatchers();
+  launchLibraryRebuildTask(audioDirs, lyricsDirs, videoDirs);
+  if (autoIndexPending) {
+    scheduleAutoIndex('settings-save-after-rebuild');
+  }
+}
+
 export function getStatusSnapshot() {
   return {
     rebuildInProgress,
-    rebuildProgress,
+    // 快照是**拷贝**：调用方（HTTP 层）不得再直接改写 service 状态（ADR-0038 决策 4）。
+    rebuildProgress: { ...rebuildProgress },
     autoIndexInProgress,
     autoIndexPending,
     watcherReady,
-    watchedPaths,
+    watchedPaths: [...watchedPaths],
     watcherError,
     lastLibraryChangeAt,
     lastIndexStartedAt,
     lastIndexFinishedAt,
-    lastIndexSummary
+    lastIndexSummary: lastIndexSummary ? { ...lastIndexSummary } : null
   };
 }
 
 export function getRebuildStatusSnapshot() {
   return {
     rebuildInProgress,
-    rebuildProgress
+    rebuildProgress: { ...rebuildProgress }
   };
-}
-
-export function setRebuildInProgress(value: boolean): void {
-  rebuildInProgress = value;
 }
 
 export function setWatcherError(value: string): void {

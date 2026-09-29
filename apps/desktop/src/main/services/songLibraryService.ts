@@ -416,6 +416,30 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   }
 }
 
+/**
+ * 时长回写（播放器实测时长，ADR-0004）。
+ *
+ * 原先这段 UPDATE 直接写在 HTTP handler 里（审计 A-06）—— 现在归 service，
+ * 连接经唯一入口 `indexDb`（ADR-0038 决策 2）。
+ */
+export async function updateDurationSec(songId: string, durationSec: number): Promise<void> {
+  const currentDbPath = getCurrentDbPath();
+  if (!currentDbPath) {
+    return;
+  }
+
+  const db = openIndexWrite(currentDbPath);
+  try {
+    db.prepare('UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?').run(
+      durationSec,
+      Date.now(),
+      songId
+    );
+  } finally {
+    db.close();
+  }
+}
+
 export async function handleLyricsMetadata(songId: string) {
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath || !songId.trim()) {

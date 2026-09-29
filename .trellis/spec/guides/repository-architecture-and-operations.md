@@ -72,6 +72,10 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
 - The index DB is opened only through `src/main/services/indexDb.ts`; read paths are read-only
   (pooled read handles must not be closed by callers).
 - Keep default development ports stable unless explicitly required (`5173`, `3001`, CDP `9222`).
+- Restart the dev app **gracefully** (`(Get-Process electron).CloseMainWindow()`, then `taskkill` only as a
+  fallback): force-killing Electron leaks the DevTools listen handle — port `9222` stays `LISTENING`
+  after the process dies ("幽灵端口"), so the next instance cannot bind it
+  (`Cannot start http server for devtools`) and CDP-driven checks fail until the machine is rebooted.
 
 ## 5. Validation Matrix
 

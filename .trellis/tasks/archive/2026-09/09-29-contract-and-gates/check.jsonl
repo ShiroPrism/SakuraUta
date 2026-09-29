@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": "doc/adr/0038-architecture-convergence.md", "reason": "验收：状态为已接受、正文无悬空表述、与 AGENTS 条文一一对应"}
+{"file": "doc/architecture-audit-2026-09-29.md", "reason": "验收：门禁四项断言与 A-01/A-05/A-06/A-07 的收网条件一致"}

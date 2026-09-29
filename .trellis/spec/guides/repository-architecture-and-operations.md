@@ -20,12 +20,6 @@
 - **重启 dev 实例一律优雅关闭**：`(Get-Process electron).CloseMainWindow()`，等其自行退出；`taskkill` 仅作兜底 —— 强杀就是在制造幽灵。
 - 9222 已被幽灵占据时的**绕行**：用 `OKASHI_DEBUG_PORT=<port>`（如 9223）启动新实例，CDP 检查换端点 —— `pnpm check:app-shell -- --cdp http://127.0.0.1:9223`，不必等重启机器。
 
-### 索引 schema「旧名兜底」探针（到期待办）
-
-- `resolveIndexColumn`（`packages/core/src/schema-migration.ts`）的「新名优先 → 旧名兜底」只读分支，是 ADR-0030 §3 改名迁移的**有期限过渡态**（0.37.0 明示「另行收网」，未随该批清理）。
-- 到期条件（0.30.0 记录）：任意一次索引运行完成 schema 自愈收敛后，旧列名不复存在 ⇒ 兜底分支成为死代码。
-- 现状：0.37.0 已完成多轮索引与重建，**条件已满足**；清理（删 legacy 兜底分支 + 收敛调用点）属独立的小代码任务，未清理前保留本记录。
-
 ### 其他
 
 - `assets/`：静态映射资源（如汉字变体 map），非运行时产物。

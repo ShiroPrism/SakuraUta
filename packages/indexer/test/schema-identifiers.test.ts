@@ -6,8 +6,7 @@
  *   2. 幂等：反复迁移不报错、不改变结果；
  *   3. **双向可重入**：把现名手工改回旧名后，再迁移一次仍然收敛 —— 这是回滚路径的可行性前提；
  *   4. 表改名必须在列改名**之前**（否则会打在随后被改名的表上）；
- *   5. 现名已存在时不得再改名（防止 `CREATE TABLE IF NOT EXISTS` 抢跑建出空表后旧数据被留下）；
- *   6. 只读兜底 `resolveIndexColumn` 的解析顺序：现名优先 → 旧名兜底 → 现名。
+ *   5. 现名已存在时不得再改名（防止 `CREATE TABLE IF NOT EXISTS` 抢跑建出空表后旧数据被留下）。
  */
 
 import { test } from 'node:test';
@@ -16,12 +15,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import {
-  LEGACY_SUBTITLE_TABLE,
-  SUBTITLE_TABLE,
-  migrateIndexSchemaIdentifiers,
-  resolveIndexColumn
-} from '@okashi/core';
+import { LEGACY_SUBTITLE_TABLE, SUBTITLE_TABLE, migrateIndexSchemaIdentifiers } from '@okashi/core';
 
 /** 0.29.x 的 `song_state` / `subtitle_source`（旧列名），只建本次改名涉及的表。 */
 const LEGACY_DDL = `
@@ -119,9 +113,9 @@ test('迁移：旧名 → 现名，且数据一字不丢（RENAME 而非重建�
         'mtime_ms',
         'size_bytes'
       ]);
-      const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>).map(
-        (row) => row.name
-      );
+      const tables = (
+        db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>
+      ).map((row) => row.name);
       assert.ok(!tables.includes(LEGACY_SUBTITLE_TABLE), '旧表名必须消失，不能留下空壳');
 
       // 数据不丢：列顺序不变，值随列名一起搬过去
@@ -141,7 +135,7 @@ test('迁移：旧名 → 现名，且数据一字不丢（RENAME 而非重建�
 
       assert.equal((db.prepare('SELECT COUNT(*) AS n FROM song_subtitles').get() as { n: number }).n, beforeSubs.n);
       assert.equal(
-        (db.prepare("SELECT COUNT(*) AS n FROM song_subtitles WHERE is_primary = 1").get() as { n: number }).n,
+        (db.prepare('SELECT COUNT(*) AS n FROM song_subtitles WHERE is_primary = 1').get() as { n: number }).n,
         1
       );
       assert.ok(
@@ -216,7 +210,9 @@ test('现名已存在时不得再改表名（防 CREATE TABLE IF NOT EXISTS 抢�
       // 新表已存在（空），旧表也有数据。迁移必须**不动**旧表 —— 这会把问题暴露成一个显式的
       // 「旧数据留在旧表里」，而不是静默地把它藏起来。正因如此，调用方必须把迁移放在建表之前
       // （`SqliteIndexer.ensureSchema` 的第一行就是这么做的）。
-      db.exec('CREATE TABLE song_subtitles (song_id TEXT NOT NULL, subtitle_path TEXT NOT NULL, format TEXT NOT NULL, lang_suffix TEXT, is_primary INTEGER NOT NULL DEFAULT 0, mtime_ms INTEGER NOT NULL DEFAULT 0, size_bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (song_id, subtitle_path));');
+      db.exec(
+        'CREATE TABLE song_subtitles (song_id TEXT NOT NULL, subtitle_path TEXT NOT NULL, format TEXT NOT NULL, lang_suffix TEXT, is_primary INTEGER NOT NULL DEFAULT 0, mtime_ms INTEGER NOT NULL DEFAULT 0, size_bytes INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (song_id, subtitle_path));'
+      );
 
       const report = migrateIndexSchemaIdentifiers(db);
       assert.equal(report.renamedTable, false, '现名存在 → 不改表名');
@@ -229,28 +225,6 @@ test('现名已存在时不得再改表名（防 CREATE TABLE IF NOT EXISTS 抢�
       assert.equal((db.prepare('SELECT COUNT(*) AS n FROM song_subtitles').get() as { n: number }).n, 0);
       // song_state 的列改名与表无关，照常执行
       assert.equal(report.renamedColumns.length, 4);
-    } finally {
-      db.close();
-    }
-  });
-});
-
-test('只读兜底 resolveIndexColumn：现名优先 → 旧名兜底 → 现名', async () => {
-  await makeLegacyDb((dbPath) => {
-    const db = new Database(dbPath);
-    try {
-      // 迁移前：旧库 → 解析到旧名
-      assert.equal(resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path'), 'lrc_path');
-      assert.equal(resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path'), 'audio_path');
-
-      migrateIndexSchemaIdentifiers(db);
-
-      // 迁移后：解析到现名
-      assert.equal(resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path'), 'text_path');
-      assert.equal(resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path'), 'media_path');
-
-      // 表都不存在（全新库）：返回现名 —— 让查询自然报错，而不是静默取到错列
-      assert.equal(resolveIndexColumn(db, 'not_a_table', 'text_path', 'lrc_path'), 'text_path');
     } finally {
       db.close();
     }

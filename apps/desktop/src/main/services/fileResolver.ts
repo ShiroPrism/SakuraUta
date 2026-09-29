@@ -3,7 +3,6 @@ import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
-import { resolveIndexColumn } from '@okashi/core';
 import { detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
 
 import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
@@ -190,16 +189,15 @@ export async function resolveAudioPath(dbPath: string, songId: string): Promise<
   }
 
   const db = getReadOnlyDb(dbPath);
-  // 列名在 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）。用「现名优先 → 旧名兜底」，
-  // 覆盖「新代码遇到尚未迁移的旧库」这一窗口（读路径可能先于任何一次索引运行）。
-  // 别名 `AS path` 把列名差异吃掉，行类型因此与列名无关。
-  const mediaColumn = resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path');
+  // 列名在 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）：句柄必经 `indexDb` 收敛，
+  // 拿得到连接就说明列名已是现名（旧名兜底已收网，见 change-log/0.37.1.md）。
+  // 别名 `AS path` 保持行类型与列名无关。
   // 视频条目的 `media_path` 存的是**视频文件**，它绝不是 `<audio>` 的合法源
   // （`.mkv` 会被当音频喂进去），因此在这里就排除。
   // 老库没有 media_kind 列时退回旧查询：那里不可能存在视频条目，两种查询等价。
   const query = hasColumn(db, 'song_state', 'media_kind')
-    ? `SELECT ${mediaColumn} AS path FROM song_state WHERE song_id = ? AND media_kind <> 'video' LIMIT 1`
-    : `SELECT ${mediaColumn} AS path FROM song_state WHERE song_id = ? LIMIT 1`;
+    ? "SELECT media_path AS path FROM song_state WHERE song_id = ? AND media_kind <> 'video' LIMIT 1"
+    : 'SELECT media_path AS path FROM song_state WHERE song_id = ? LIMIT 1';
   const row = db.prepare(query).get(songId) as { path?: string } | undefined;
 
   const result = row?.path ?? null;
@@ -224,8 +222,7 @@ export async function resolveTextPath(dbPath: string, songId: string): Promise<s
   }
 
   const db = getReadOnlyDb(dbPath);
-  const textColumn = resolveIndexColumn(db, 'song_state', 'text_path', 'lrc_path');
-  const row = db.prepare(`SELECT ${textColumn} AS path FROM song_state WHERE song_id = ? LIMIT 1`).get(songId) as
+  const row = db.prepare('SELECT text_path AS path FROM song_state WHERE song_id = ? LIMIT 1').get(songId) as
     { path?: string } | undefined;
 
   const result = row?.path ?? null;

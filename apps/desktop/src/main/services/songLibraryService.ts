@@ -1,7 +1,6 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { resolveIndexColumn } from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
@@ -253,13 +252,12 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
     // fallback 带前缀、点播放 404（`resolveAudioPath` 已排除视频）。
     // `media_kind` 是后加列：旧库缺列时退回旧查询（那时不可能有视频条目）。
     const mediaKindFilter = columns.has('media_kind') ? "WHERE media_kind = 'audio'" : '';
-    const mediaColumn = resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path');
     const rows = db
       .prepare(
         `
           SELECT
             song_id,
-            ${mediaColumn} AS media_path,
+            media_path,
             ${columns.has('file_size_bytes') ? 'file_size_bytes' : '0'} AS file_size_bytes,
             ${columns.has('modified_at_ms') ? 'modified_at_ms' : '0'} AS modified_at_ms,
             ${columns.has('duration_sec') ? 'duration_sec' : '0'} AS duration_sec,

@@ -1,6 +1,5 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { resolveIndexColumn } from '@okashi/core';
 
 import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
 
@@ -62,10 +61,9 @@ export async function resolveVideoPath(dbPath: string, songId: string): Promise<
   const db = getReadOnlyDb(dbPath);
   let result: string | null = null;
   if (hasColumn(db, 'song_state', 'media_kind')) {
-    // 列名 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）→ 现名优先、旧名兜底。
-    const mediaColumn = resolveIndexColumn(db, 'song_state', 'media_path', 'audio_path');
+    // 列名 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）：句柄必经 `indexDb` 收敛，直接用现名。
     const row = db
-      .prepare(`SELECT ${mediaColumn} AS path FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`)
+      .prepare(`SELECT media_path AS path FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`)
       .get(songId) as { path?: string } | undefined;
     result = row?.path ?? null;
   }

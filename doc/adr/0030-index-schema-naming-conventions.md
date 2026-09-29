@@ -86,7 +86,7 @@ if (!has(new) && has(old)) db.exec(`ALTER TABLE song_state RENAME COLUMN ${old} 
 1. **读路径自愈点**：`apps/desktop/src/main/services/songLibraryService.ts` 的 `ensureSongMetadataColumns`（它在读路径上 `new Database(path)` 读写并 `ADD COLUMN`，**先例已存在**）。把 RENAME 放在同一处 → 「打开即迁移」，用户无需重建。
 2. **写路径权威点**：`packages/indexer/src/index.ts` 的 `ensureSchema()` 照旧，保证任何一次 rebuild / index 之后 schema 一定收敛。
 
-另加**双名兜底**：只读探针（`fileResolver.hasColumn` / `videoResolver.hasColumn`）在读取 `song_state` 的路径/mtime 列时，按「新名优先 → 旧名兜底」解析，作为「迁移失败 / 库只读」时的第二道防线。窗口的收敛点是**下一次任意一次索引运行**。
+另加**双名兜底**：只读探针（`fileResolver.hasColumn` / `videoResolver.hasColumn`）在读取 `song_state` 的路径/mtime 列时，按「新名优先 → 旧名兜底」解析，作为「迁移失败 / 库只读」时的第二道防线。窗口的收敛点是**下一次任意一次索引运行**。（ⓘ 0.37.1 收网：兜底探针 `resolveIndexColumn` 已删除 —— C2 之后库句柄必经 `indexDb` 收敛才可拿到（迁移失败时打开即报错，不再有「降级可读」路径），兜底在结构上不可达；同批把「读路径自愈点」的现状更正为上文的 `services/indexDb.ts`（ADR-0038 决策 2），`migrateIndexSchemaIdentifiers` 与顺序硬约束不变。见 `change-log/0.37.1.md`。）
 
 #### 3.1 改名清单的实现位置：`@okashi/core`，单点实现
 

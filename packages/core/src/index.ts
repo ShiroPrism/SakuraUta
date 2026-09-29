@@ -18,14 +18,13 @@ export {
   type PosClass
 } from './pos-taxonomy.js';
 
-// 索引库 schema 标识符的迁移与兼容解析（ADR-0030 §3）：跨进程共享的持久化契约，单点实现
+// 索引库 schema 标识符的迁移（ADR-0030 §3）：跨进程共享的持久化契约，单点实现
 export {
   LEGACY_SUBTITLE_TABLE,
   SONG_STATE_RENAMES,
   SUBTITLE_RENAMES,
   SUBTITLE_TABLE,
   migrateIndexSchemaIdentifiers,
-  resolveIndexColumn,
   type SchemaMigrationDb,
   type SchemaMigrationReport,
   type SchemaRenamePair

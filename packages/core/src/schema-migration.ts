@@ -6,9 +6,9 @@
  * 「哪个列应该叫什么」是**跨进程共享的持久化契约**，不是某一侧的实现细节：
  *
  * - 写路径权威点：`packages/indexer` 的 `ensureSchema()`（任何一次 index / rebuild 后必定收敛）；
- * - 读路径自愈点：`apps/desktop` main 的 `songLibraryService.ensureSongMetadataColumns()`
- *   —— `ensureSchema()` 只在 indexer 侧调用，而读路径是纯只读的、**可能先于任何一次索引运行**。
- *   缺它就会出现「用户升级后打开应用就查不到歌」。
+ * - 读路径自愈点：`apps/desktop` main 的 `services/indexDb.ts`（任何一次打开前收敛一次；
+ *   ADR-0038 决策 2 之前散在 `songLibraryService` 等处）。`ensureSchema()` 只在 indexer 侧调用，
+ *   而读路径是纯只读的、**可能先于任何一次索引运行**，缺它就会出现「用户升级后打开应用就查不到歌」。
  *
  * 两者分处不同包（读路径在 desktop main，写路径在 indexer；ADR-0038 之后桌面端经
  * worker_thread 调用 indexer，两包仍互不依赖），因此若各写一份，就有了**两份会漂移的改名清单** ——
@@ -71,18 +71,6 @@ function hasTable(db: SchemaMigrationDb, table: string): boolean {
 function columnNames(db: SchemaMigrationDb, table: string): Set<string> {
   const rows = db.prepare(`PRAGMA table_info(${table});`).all() as Array<{ name: string }>;
   return new Set(rows.map((row) => row.name));
-}
-
-/**
- * 解析「该用哪个列名读」：**现名优先 → 旧名兜底 → 现名**（都没有时返回现名，让查询自然报错而不是静默取错列）。
- *
- * 这是 ADR-0030 §3 的第三层（只读兜底）：即使迁移没能执行（库只读、迁移抛错），
- * 只读路径也不会立刻崩掉。⚠️ **它是有期限的过渡态** —— 下一次任意索引运行后库必定收敛到现名，
- * 届时散落在调用方的旧名分支应当删除，否则会变成新的考古层。
- */
-export function resolveIndexColumn(db: SchemaMigrationDb, table: string, current: string, legacy: string): string {
-  const columns = columnNames(db, table);
-  return columns.has(current) ? current : columns.has(legacy) ? legacy : current;
 }
 
 /** 一次迁移做了什么（供日志与测试断言）。 */

@@ -397,6 +397,8 @@ export async function startInProcessApiServer(): Promise<void> {
 
   const shutdown = () => {
     libraryIndexer.stopLibraryWatchers();
+    // 索引族任务由 worker 承担：退出时 terminate，避免旧实现那种「子进程无人收」的状况。
+    void libraryIndexer.cancelIndexTasks();
     server.close();
     void searchRuntime.getAnalyzer()?.terminate();
     closeReadOnlyDbs();

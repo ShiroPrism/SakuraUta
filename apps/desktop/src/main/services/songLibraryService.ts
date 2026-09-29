@@ -353,8 +353,8 @@ function parseSongIdFallback(songId: string): Pick<SongMetadata, 'title' | 'arti
  * `new Database(path)` 读写并 `ADD COLUMN`（见 ADR-0030 §3）。
  *
  * ⚠️ 改名清单本身**不是**在这里定义的 —— 它来自 `@okashi/core` 的
- * `migrateIndexSchemaIdentifiers()`，与 indexer 共用同一份实现。desktop 刻意不依赖
- * `@okashi/indexer`（那会把 jp-nlp / lindera 原生绑定与 music-metadata 一起打进 main 进程），
+ * `migrateIndexSchemaIdentifiers()`，与 indexer 共用同一份实现（ADR-0038 之后桌面端
+ * 经 worker_thread 调用 indexer，但读路径仍不依赖 `@okashi/indexer` 包），
  * 若各写一份清单就会产生两份会漂移的改名表 —— 而消除这类漂移正是本次重构的目的。
  */
 function ensureSongStateSchema(db: Database.Database): void {

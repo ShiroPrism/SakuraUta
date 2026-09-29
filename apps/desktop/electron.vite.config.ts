@@ -27,7 +27,10 @@ export default defineConfig({
           main: path.resolve(__dirname, 'src/main/index.ts'),
           // 词典导入 worker（见 dictionaryImportWorker.ts）：CPU 密集的 SQLite
           // 同步写必须在主进程事件循环之外执行，否则导入期间 UI/IPC 冻结。
-          dictionaryImportWorker: path.resolve(__dirname, 'src/main/services/dictionaryImportWorker.ts')
+          dictionaryImportWorker: path.resolve(__dirname, 'src/main/services/dictionaryImportWorker.ts'),
+          // 索引族 worker（ADR-0038 决策 1）：index/rebuild/backfill/enrich 在
+          // worker_thread 内直调 @okashi/indexer，取代旧的 pnpm spawn CLI 链路。
+          indexWorker: path.resolve(__dirname, 'src/main/workers/indexWorker.ts')
         }
       }
     }

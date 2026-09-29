@@ -65,6 +65,9 @@ importers:
       '@okashi/dictionary':
         specifier: workspace:*
         version: link:../../packages/dictionary
+      '@okashi/indexer':
+        specifier: workspace:*
+        version: link:../../packages/indexer
       '@okashi/jp-nlp':
         specifier: workspace:*
         version: link:../../packages/jp-nlp

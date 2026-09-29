@@ -10,8 +10,8 @@
  *   —— `ensureSchema()` 只在 indexer 侧调用，而读路径是纯只读的、**可能先于任何一次索引运行**。
  *   缺它就会出现「用户升级后打开应用就查不到歌」。
  *
- * 两者分处不同包（desktop 刻意不依赖 `@okashi/indexer` —— 那会把 `jp-nlp` / lindera 原生绑定
- * 与 `music-metadata` 一起打进 main 进程），因此若各写一份，就有了**两份会漂移的改名清单** ——
+ * 两者分处不同包（读路径在 desktop main，写路径在 indexer；ADR-0038 之后桌面端经
+ * worker_thread 调用 indexer，两包仍互不依赖），因此若各写一份，就有了**两份会漂移的改名清单** ——
  * 而消除这类漂移正是本次重构的目的。放在 `core` 里即可只写一份：`core` 无运行时依赖、
  * 已是 desktop 依赖、且它本来就持有 `MEDIA_KINDS`（`media_kind` 列的值域契约），同一类归属。
  *
@@ -80,12 +80,7 @@ function columnNames(db: SchemaMigrationDb, table: string): Set<string> {
  * 只读路径也不会立刻崩掉。⚠️ **它是有期限的过渡态** —— 下一次任意索引运行后库必定收敛到现名，
  * 届时散落在调用方的旧名分支应当删除，否则会变成新的考古层。
  */
-export function resolveIndexColumn(
-  db: SchemaMigrationDb,
-  table: string,
-  current: string,
-  legacy: string
-): string {
+export function resolveIndexColumn(db: SchemaMigrationDb, table: string, current: string, legacy: string): string {
   const columns = columnNames(db, table);
   return columns.has(current) ? current : columns.has(legacy) ? legacy : current;
 }

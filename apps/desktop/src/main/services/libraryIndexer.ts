@@ -1,20 +1,15 @@
 import path from 'node:path';
 import { watch, type FSWatcher } from 'node:fs';
-import { spawn } from 'node:child_process';
 import { access } from 'node:fs/promises';
 
+import type { IndexRunSummary } from '@okashi/indexer';
+
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
+import { cancelCurrentIndexTask, startIndexTask, type IndexTaskProgress } from './indexTaskRunner.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
-import {
-  commitTokenizerDictionaryEffective,
-  findWorkspaceRoot,
-  getWorkspacePaths,
-  resolveDesiredJaDictKind
-} from './workspaceConfig.js';
+import { commitTokenizerDictionaryEffective, getWorkspacePaths, resolveDesiredJaDictKind } from './workspaceConfig.js';
 import { initializeServices } from './searchRuntime.js';
 
-// arch-gate:allow-no-child-process 现状：索引族仍以 `pnpm --filter @okashi/cli` 子进程执行（审计 A-01/A-02）。
-// 由 C1（.trellis/tasks/09-29-index-in-worker）改为 worker_thread 内执行后删除本豁免。
 export interface IndexSummaryState {
   scannedSongs: number;
   indexedSongs: number;
@@ -47,6 +42,8 @@ let lastIndexStartedAt = 0;
 let lastIndexFinishedAt = 0;
 let lastIndexSummary: IndexSummaryState | null = null;
 const AUTO_INDEX_DEBOUNCE_MS = 2000;
+/** 重建的兜底看护：超时即取消 worker（旧实现是 2h 超时 + `child.kill()`，Windows 下杀不掉孙进程）。 */
+const REBUILD_SAFETY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 /** 触发自动索引的文件扩展名：歌词/音频 + 视频/字幕（ADR-0027 §4）。 */
 const WATCHED_FILE_EXTENSIONS = new Set([
   '.lrc',
@@ -125,126 +122,83 @@ async function resolveVideoDirs(videoDirs?: string[]): Promise<string[]> {
   return (await getWorkspacePaths()).videoDirs;
 }
 
+/** 并发上限来自 env（ADR-0016）：未设置/非法时交给 indexer 的串行默认值（1）。 */
+function readConcurrencyFromEnv(): { scanConcurrency?: number; processConcurrency?: number } {
+  const scan = Number(process.env.OKASHI_SCAN_CONCURRENCY);
+  const processLimit = Number(process.env.OKASHI_PROCESS_CONCURRENCY);
+  return {
+    scanConcurrency: Number.isFinite(scan) && scan > 0 ? scan : undefined,
+    processConcurrency: Number.isFinite(processLimit) && processLimit > 0 ? processLimit : undefined
+  };
+}
+
+function readPositiveEnvNumber(name: string, fallback: number): number {
+  const value = Number(process.env[name]);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/**
+ * 索引族任务的公共入参（ADR-0038 决策 1/5）。
+ *
+ * dbPath 与查询侧同源（`workspaceConfig.getWorkspacePaths`）：旧链路里 CLI 子进程
+ * 自己解析一遍（只认 env + 默认值），主进程再解析一遍，两份真相靠手抄 env 对齐。
+ * 词典一律取**期望值**：重建的目的就是把用户选中的词典建成生效值（ADR-0020）。
+ */
+async function buildIndexTaskRequest(dirs: {
+  audioDirs: string[];
+  lyricsDirs: string[];
+  videoDirs: string[];
+}): Promise<{
+  dbPath: string;
+  audioDirs: string[];
+  lyricsDirs: string[];
+  videoDirs: string[];
+  jaDictKind: string;
+  commitEverySongs: number;
+  scanConcurrency?: number;
+  processConcurrency?: number;
+  enrichChunkSize: number;
+  backfillChunkSize: number;
+}> {
+  const { dbPath } = await getWorkspacePaths();
+  return {
+    dbPath,
+    audioDirs: dirs.audioDirs,
+    lyricsDirs: dirs.lyricsDirs,
+    videoDirs: dirs.videoDirs,
+    jaDictKind: await resolveDesiredJaDictKind(),
+    commitEverySongs: readPositiveEnvNumber('OKASHI_COMMIT_EVERY_SONGS', 50),
+    ...readConcurrencyFromEnv(),
+    enrichChunkSize: readPositiveEnvNumber('OKASHI_ENRICH_CHUNK_SIZE', 250),
+    backfillChunkSize: 25
+  };
+}
+
 async function runIncrementalIndexWithPaths(
   audioDirs: string[],
   lyricsDirs: string[],
   videoDirs?: string[]
-): Promise<{
-  scannedSongs: number;
-  indexedSongs: number;
-  skippedSongs: number;
-  removedSongs: number;
-  failedSongs: number;
-  durationMs: number;
-}> {
-  const workspaceRoot = await findWorkspaceRoot(process.cwd());
+): Promise<IndexSummaryState> {
   const startedAt = Date.now();
   const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
-  let parsedSummary: {
-    scannedSongs: number;
-    indexedSongs: number;
-    skippedSongs: number;
-    removedSongs: number;
-    failedSongs: number;
-  } | null = null;
-  const jaDictKind = await resolveDesiredJaDictKind();
-
-  await new Promise<void>((resolve, reject) => {
-    const isWindows = process.platform === 'win32';
-    const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
-    const args = isWindows
-      ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start index']
-      : ['--filter', '@okashi/cli', 'start', 'index'];
-
-    // ADR-0016：不再强制注入并发默认值——未设置 OKASHI_SCAN_CONCURRENCY /
-    // OKASHI_PROCESS_CONCURRENCY 时让 indexer 的串行默认值（1）生效
-    // （慢速 U 盘友好）；用户显式设置的值经 ...process.env 自然透传。
-    const child = spawn(command, args, {
-      cwd: workspaceRoot,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
-        OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-        OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
-        // 增量索引同样要分词，词典选择必须与重建保持一致（ADR-0020）。
-        OKASHI_TOKENIZER_DICT_JA: jaDictKind,
-        OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
-      },
-      stdio: 'pipe'
-    });
-
-    child.stdout?.on('data', (chunk: Buffer) => {
-      const text = chunk.toString();
-      for (const line of text.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed) {
-          continue;
-        }
-
-        console.log(`[index] ${trimmed}`);
-        const marker = '[okashi-index-summary] ';
-        const markerIndex = trimmed.indexOf(marker);
-        if (markerIndex < 0) {
-          continue;
-        }
-
-        const payload = trimmed.slice(markerIndex + marker.length);
-        try {
-          const parsed = JSON.parse(payload) as {
-            scannedSongs?: number;
-            indexedSongs?: number;
-            skippedSongs?: number;
-            removedSongs?: number;
-            failedSongs?: number;
-          };
-
-          parsedSummary = {
-            scannedSongs: Number(parsed.scannedSongs ?? 0),
-            indexedSongs: Number(parsed.indexedSongs ?? 0),
-            skippedSongs: Number(parsed.skippedSongs ?? 0),
-            removedSongs: Number(parsed.removedSongs ?? 0),
-            failedSongs: Number(parsed.failedSongs ?? 0)
-          };
-        } catch {
-          // ignore malformed marker payload
-        }
-      }
-    });
-
-    child.stderr?.on('data', (chunk: Buffer) => {
-      console.error(`[index] ${chunk.toString().trim()}`);
-    });
-
-    child.on('error', (error) => {
-      reject(error);
-    });
-
-    child.on('exit', (code) => {
-      if (code === 0) {
-        resolve();
-        return;
-      }
-      reject(new Error(`index exited with code ${code}`));
-    });
+  const task = await startIndexTask({
+    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs: resolvedVideoDirs })),
+    mode: 'index'
   });
 
-  const durationMs = Date.now() - startedAt;
-  const summary = parsedSummary ?? {
-    scannedSongs: 0,
-    indexedSongs: 0,
-    skippedSongs: 0,
-    removedSongs: 0,
-    failedSongs: 0
-  };
+  const result = await task.done;
+  if (!result.ok) {
+    throw new Error(result.cancelled ? '增量索引已取消' : (result.error ?? '增量索引失败'));
+  }
 
+  const summary = (result.summary ?? {}) as Partial<IndexRunSummary>;
   return {
-    scannedSongs: summary.scannedSongs,
-    indexedSongs: summary.indexedSongs,
-    skippedSongs: summary.skippedSongs,
-    removedSongs: summary.removedSongs,
-    failedSongs: summary.failedSongs,
-    durationMs
+    scannedSongs: Number(summary.scannedSongs ?? 0),
+    indexedSongs: Number(summary.indexedSongs ?? 0),
+    skippedSongs: Number(summary.skippedSongs ?? 0),
+    removedSongs: Number(summary.removedSongs ?? 0),
+    failedSongs: Number(summary.failedSongs ?? 0),
+    durationMs: Date.now() - startedAt
   };
 }
 
@@ -267,11 +221,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     watcherError = '';
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
     emitLibraryUpdated('index');
-    // Fire-and-forget: backfill durations for newly indexed songs in the background.
-    void triggerBackfillDurations(audioDirs, lyricsDirs, videoDirs);
-    // Fire-and-forget: two-phase ingestion phase 2 — replace fallback tokens
-    // with real tokens in the background (ADR-0007).
-    void triggerEnrichTokens(audioDirs, lyricsDirs, videoDirs);
+    // 索引完成后的后台阶段：backfill → enrich 串行链（ADR-004 / ADR-0007）。
+    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true });
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -285,113 +236,112 @@ async function triggerAutoIndexNow(): Promise<void> {
 }
 
 /**
- * Fire-and-forget: spawn the CLI `backfill-durations` subprocess to fill in
- * duration_sec for songs that were indexed without it. Runs entirely off the
- * main-process event loop — see ADR-004.
+ * Fire-and-forget: 后台补齐 `duration_sec`（ADR-004）。
+ *
+ * 返回终态，供后台阶段链决定是否继续（被 rebuild 抢占时中止本轮）。
  */
-async function triggerBackfillDurations(
+async function runBackfillTask(
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs?: string[]
-): Promise<void> {
-  const workspaceRoot = await findWorkspaceRoot(process.cwd());
-  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
-  const isWindows = process.platform === 'win32';
-  const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
-  const args = isWindows
-    ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start backfill-durations']
-    : ['--filter', '@okashi/cli', 'start', 'backfill-durations'];
-
-  const child = spawn(command, args, {
-    cwd: workspaceRoot,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
-      OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-      OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
-      OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
-    },
-    stdio: 'pipe'
-  });
-
-  child.stdout?.on('data', (chunk: Buffer) => {
-    const text = chunk.toString();
-    for (const line of text.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (trimmed) {
-        console.log(`[backfill] ${trimmed}`);
-      }
-    }
-  });
-  child.stderr?.on('data', (chunk: Buffer) => {
-    console.error(`[backfill] ${chunk.toString().trim()}`);
-  });
-  child.on('error', (err: Error) => {
-    console.error(`[backfill] subprocess error: ${err.message}`);
-  });
-  child.on('exit', (code: number | null) => {
-    console.log(`[backfill] subprocess exited with code ${code}`);
-    if (code === 0) {
+  videoDirs: string[]
+): Promise<'ok' | 'cancelled' | 'failed'> {
+  try {
+    const task = await startIndexTask({
+      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+      mode: 'backfill'
+    });
+    const result = await task.done;
+    if (result.ok) {
       // 时长已回填（ADR-0016）：歌曲列表的 duration 列需要刷新。
       emitLibraryUpdated();
+      return 'ok';
     }
-  });
+    console.error(`[backfill] ${result.cancelled ? 'cancelled' : (result.error ?? 'failed')}`);
+    return result.cancelled ? 'cancelled' : 'failed';
+  } catch (error) {
+    console.error(`[backfill] ${error instanceof Error ? error.message : String(error)}`);
+    return 'failed';
+  }
 }
 
 /**
- * Fire-and-forget: spawn the CLI `enrich-tokens` subprocess to replace
- * fallback tokens with real tokens in the background (two-phase
- * ingestion, ADR-0007; engine: lindera, ADR-0008). Runs entirely off the main-process event loop.
+ * Fire-and-forget: 两阶段入库的第二阶段（ADR-0007 / ADR-0008）——把兜底 token
+ * 换成真实 token；`line_token_cache` 幂等，不需要重建。
  */
-async function triggerEnrichTokens(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): Promise<void> {
-  const workspaceRoot = await findWorkspaceRoot(process.cwd());
-  const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
-  const isWindows = process.platform === 'win32';
-  const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
-  const args = isWindows
-    ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start enrich-tokens']
-    : ['--filter', '@okashi/cli', 'start', 'enrich-tokens'];
-  // 富化会把缓存/兜底 token 换成真 token，词典不同则结果不同，必须与重建一致（ADR-0020）。
-  const jaDictKind = await resolveDesiredJaDictKind();
-
-  const child = spawn(command, args, {
-    cwd: workspaceRoot,
-    windowsHide: true,
-    env: {
-      ...process.env,
-      OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
-      OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-      OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
-      // 富化会把缓存/兜底 token 换成真 token，词典不同则结果不同。
-      OKASHI_TOKENIZER_DICT_JA: jaDictKind
-    },
-    stdio: 'pipe'
-  });
-
-  child.stdout?.on('data', (chunk: Buffer) => {
-    const text = chunk.toString();
-    for (const line of text.split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (trimmed) {
-        console.log(`[enrich] ${trimmed}`);
-      }
-    }
-  });
-  child.stderr?.on('data', (chunk: Buffer) => {
-    console.error(`[enrich] ${chunk.toString().trim()}`);
-  });
-  child.on('error', (err: Error) => {
-    console.error(`[enrich] subprocess error: ${err.message}`);
-  });
-  child.on('exit', (code: number | null) => {
-    console.log(`[enrich] subprocess exited with code ${code}`);
-    if (code === 0) {
+async function runEnrichTask(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs: string[]
+): Promise<'ok' | 'cancelled' | 'failed'> {
+  try {
+    const task = await startIndexTask({
+      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+      mode: 'enrich'
+    });
+    const result = await task.done;
+    if (result.ok) {
       // ADR-0018：phase-2 把兜底 token 换成真实 token，词频统计口径随之变化
       // （兜底 token 的 pos='unknown' 本就不计入），此前不发事件会让统计页
       // 长时间停留在富化前的口径。此处补齐事件通知。
       emitLibraryUpdated('enrich');
+      return 'ok';
     }
+    console.error(`[enrich] ${result.cancelled ? 'cancelled' : (result.error ?? 'failed')}`);
+    return result.cancelled ? 'cancelled' : 'failed';
+  } catch (error) {
+    console.error(`[enrich] ${error instanceof Error ? error.message : String(error)}`);
+    return 'failed';
+  }
+}
+
+interface BackgroundPhaseDirs {
+  audioDirs: string[];
+  lyricsDirs: string[];
+  videoDirs: string[];
+  /** 增量索引路径为 true；rebuild 路径为 false（重建已保全旧时长，不为新歌全量解码音频）。 */
+  includeBackfill: boolean;
+}
+
+let backgroundPhaseInFlight: Promise<void> | null = null;
+let backgroundPhasePending: BackgroundPhaseDirs | null = null;
+
+/**
+ * 索引完成后的后台阶段：**（可选 backfill）→ enrich 串行**（ADR-004 / ADR-0007）。
+ *
+ * 为什么串行并合并而不是各起一个任务：索引族同一时刻只允许一个任务（ADR-0038 决策 5），
+ * 而 backfill 与 enrich 都要写同一个库 —— 并发起会让后者被运行器拒掉（实测富化被静默跳过，
+ * 兜底 token 留在库里）。连续多轮索引（watcher 抖动）也不叠加 N 条链，只保留最后一轮的目标。
+ * 被 rebuild 抢占（task cancelled）时中止本轮：rebuild 完成后会自带一条新链。
+ */
+async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
+  let dirs: BackgroundPhaseDirs | null = initial;
+  while (dirs) {
+    const current: BackgroundPhaseDirs = dirs;
+    if (current.includeBackfill) {
+      const backfillResult = await runBackfillTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      if (backfillResult === 'cancelled') {
+        backgroundPhasePending = null;
+        return;
+      }
+    }
+    const enrichResult = await runEnrichTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+    if (enrichResult === 'cancelled') {
+      backgroundPhasePending = null;
+      return;
+    }
+    dirs = backgroundPhasePending;
+    backgroundPhasePending = null;
+  }
+}
+
+/** 排队后台阶段：已有链在跑时只覆盖目标（合并），不并发、不叠加。 */
+function scheduleBackgroundPhase(dirs: BackgroundPhaseDirs): void {
+  if (backgroundPhaseInFlight) {
+    backgroundPhasePending = dirs;
+    return;
+  }
+  backgroundPhaseInFlight = runBackgroundPhase(dirs).finally(() => {
+    backgroundPhaseInFlight = null;
   });
 }
 
@@ -448,10 +398,30 @@ export async function startLibraryWatchers(
   watcherReady = libraryWatchers.length > 0;
 }
 
+/** 进度事件 → 对外状态（字段名与含义保持 `/api/settings` 既有契约，只是写入者变成运行器）。 */
+function applyRebuildProgress(progress: IndexTaskProgress): void {
+  if (typeof progress.total === 'number') {
+    rebuildProgress.totalSongs = progress.total;
+  }
+  if (typeof progress.processed === 'number') {
+    rebuildProgress.processedSongs = progress.processed;
+  }
+  if (typeof progress.failed === 'number') {
+    rebuildProgress.failedSongs = progress.failed;
+  }
+  if (typeof progress.currentSongId === 'string') {
+    rebuildProgress.currentSongId = progress.currentSongId;
+  }
+  if (typeof progress.message === 'string') {
+    rebuildProgress.message = progress.message;
+  }
+  if (typeof progress.completed === 'boolean') {
+    rebuildProgress.completed = progress.completed;
+  }
+}
+
 async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): Promise<void> {
-  const workspaceRoot = await findWorkspaceRoot(process.cwd());
-  // 视频目录的取数口与增量索引同源（resolveVideoDirs）：接线层没透传时回落到
-  // settings.json。CLI 不读 data/settings.json，少了这个环境变量视频条目永远建不出来。
+  // 视频目录的取数口与增量索引同源（resolveVideoDirs）：接线层没透传时回落到 settings.json。
   const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
@@ -462,105 +432,24 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[], vi
   rebuildProgress.startedAt = Date.now();
   rebuildProgress.finishedAt = 0;
 
-  // 解析要在 Promise 执行器之外做（执行器不是 async 函数）。
-  // 传**期望值**：重建的目的就是把用户选中的词典建成生效值。
-  const jaDictKind = await resolveDesiredJaDictKind();
-
-  await new Promise<void>((resolve, reject) => {
-    const REBUILD_TIMEOUT_MS = 2 * 60 * 60 * 1000;
-    const isWindows = process.platform === 'win32';
-    const command = isWindows ? process.env.ComSpec || 'cmd.exe' : 'pnpm';
-    const args = isWindows
-      ? ['/d', '/s', '/c', 'pnpm --filter @okashi/cli start rebuild']
-      : ['--filter', '@okashi/cli', 'start', 'rebuild'];
-
-    const child = spawn(command, args, {
-      cwd: workspaceRoot,
-      windowsHide: true,
-      env: {
-        ...process.env,
-        OKASHI_AUDIO_DIR: audioDirs.join(path.delimiter),
-        OKASHI_LYRICS_DIR: lyricsDirs.join(path.delimiter),
-        OKASHI_VIDEO_DIR: resolvedVideoDirs.join(path.delimiter),
-        // CLI 不读 data/settings.json：不显式传下去，子进程会按默认 IPADIC 重建，
-        // 而主进程按新词典查询——静默错配（ADR-0020）。
-        OKASHI_TOKENIZER_DICT_JA: jaDictKind,
-        OKASHI_COMMIT_EVERY_SONGS: process.env.OKASHI_COMMIT_EVERY_SONGS || '50'
-      },
-      stdio: 'pipe'
-    });
-
-    let settled = false;
-    const finish = (error?: Error) => {
-      if (settled) {
-        return;
-      }
-      settled = true;
-      clearTimeout(timeout);
-      if (error) {
-        reject(error);
-        return;
-      }
-      resolve();
-    };
-
-    const timeout = setTimeout(() => {
-      child.kill();
-      finish(new Error('rebuild timeout'));
-    }, REBUILD_TIMEOUT_MS);
-
-    child.stdout?.on('data', (chunk: Buffer) => {
-      const text = chunk.toString();
-      for (const line of text.split(/\r?\n/)) {
-        const trimmed = line.trim();
-        if (!trimmed) {
-          continue;
-        }
-        console.log(`[rebuild] ${trimmed}`);
-
-        const marker = '[okashi-progress] ';
-        const markerIndex = trimmed.indexOf(marker);
-        if (markerIndex >= 0) {
-          const payload = trimmed.slice(markerIndex + marker.length);
-          try {
-            const progress = JSON.parse(payload) as {
-              totalSongs?: number;
-              processedSongs?: number;
-              failedSongs?: number;
-              currentSongId?: string;
-              message?: string;
-              completed?: boolean;
-            };
-
-            rebuildProgress.totalSongs = Number(progress.totalSongs ?? rebuildProgress.totalSongs);
-            rebuildProgress.processedSongs = Number(progress.processedSongs ?? rebuildProgress.processedSongs);
-            rebuildProgress.failedSongs = Number(progress.failedSongs ?? rebuildProgress.failedSongs);
-            rebuildProgress.currentSongId = String(progress.currentSongId ?? rebuildProgress.currentSongId);
-            rebuildProgress.message = String(progress.message ?? rebuildProgress.message);
-            rebuildProgress.completed = Boolean(progress.completed ?? rebuildProgress.completed);
-          } catch {
-            // ignore malformed progress payload
-          }
-        }
-      }
-    });
-
-    child.stderr?.on('data', (chunk: Buffer) => {
-      console.error(`[rebuild] ${chunk.toString().trim()}`);
-    });
-
-    child.on('error', (error) => {
-      finish(error);
-    });
-
-    child.on('exit', (code) => {
-      if (code === 0) {
-        finish();
-        return;
-      }
-      finish(new Error(`rebuild exited with code ${code}`));
-    });
+  const task = await startIndexTask({
+    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs: resolvedVideoDirs })),
+    mode: 'rebuild',
+    onProgress: applyRebuildProgress
   });
+
+  const safetyTimeout = setTimeout(() => {
+    task.cancel();
+  }, REBUILD_SAFETY_TIMEOUT_MS);
+
+  try {
+    const result = await task.done;
+    if (!result.ok) {
+      throw new Error(result.cancelled ? '重建已取消' : (result.error ?? '重建失败'));
+    }
+  } finally {
+    clearTimeout(safetyTimeout);
+  }
 }
 
 export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): void {
@@ -582,8 +471,14 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       rebuildProgress.finishedAt = Date.now();
       // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
       emitLibraryUpdated('rebuild');
-      // Fire-and-forget: phase-2 enrichment after rebuild (ADR-0007).
-      void triggerEnrichTokens(audioDirs, lyricsDirs, videoDirs);
+      // 重建后的后台阶段（ADR-0007）：只跑 enrich —— 重建已保全旧时长，
+      // 不为新歌触发一次全量音频解码（那是 backfill 的语义，只在增量索引后跑）。
+      scheduleBackgroundPhase({
+        audioDirs,
+        lyricsDirs,
+        videoDirs: await resolveVideoDirs(videoDirs),
+        includeBackfill: false
+      });
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
       rebuildProgress.completed = true;
@@ -596,6 +491,11 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       }
     }
   })();
+}
+
+/** 应用退出时收掉在跑的索引族任务（替代旧实现「什么都不杀」的状况）。 */
+export async function cancelIndexTasks(): Promise<void> {
+  await cancelCurrentIndexTask();
 }
 
 export function getStatusSnapshot() {

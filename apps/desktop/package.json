@@ -5,7 +5,7 @@
   "type": "module",
   "main": "./out/main/main.js",
   "scripts": {
-    "dev": "node ../../scripts/ensure-electron.mjs && pnpm --filter @okashi/jp-nlp build && electron-vite dev",
+    "dev": "node ../../scripts/ensure-electron.mjs && pnpm --filter @okashi/jp-nlp build && pnpm --filter @okashi/indexer build && electron-vite dev",
     "dev:browser": "vite --config vite.config.ts --port 5173 --open",
     "dev:vite": "vite --config vite.config.ts --port 5173",
     "build": "pnpm run typecheck && electron-vite build",
@@ -29,6 +29,7 @@
     "@lucide/vue": "^1.32.0",
     "@okashi/core": "workspace:*",
     "@okashi/dictionary": "workspace:*",
+    "@okashi/indexer": "workspace:*",
     "@okashi/jp-nlp": "workspace:*",
     "@okashi/lyric-parser": "workspace:*",
     "@okashi/search": "workspace:*",

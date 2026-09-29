@@ -1,11 +1,11 @@
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
 import path from 'node:path';
 import { existsSync } from 'node:fs';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 import { readLyricsMetadataFile, resolveAudioPath } from './services/fileResolver.js';
 import { checkAnkiAvailable, submitAnkiCard } from './services/ankiService.js';
-import { getLibraryRevision, onLibraryUpdated } from './services/libraryEvents.js';
+import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
@@ -18,7 +18,6 @@ import {
   registerWindowControlHandlers
 } from './windows/mainWindow.js';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
-import type { WordStatsQuery } from '@shared/types/wordStats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -112,32 +111,9 @@ app.on('activate', () => {
   }
 });
 
-ipcMain.handle('search', async (_event, word: string) => {
-  if (!searchRuntime.isReady()) {
-    throw new Error('Search backend is not ready');
-  }
-  return searchRuntime.handleSearch(word);
-});
-
-ipcMain.handle('word-stats', async (_event, query: Partial<WordStatsQuery> = {}) => {
-  if (!searchRuntime.getSearchService()) {
-    throw new Error('Search backend is not ready');
-  }
-  return searchRuntime.getWordStats(query);
-});
-
-// 曲库版本探测（ADR-0018）：renderer 进入派生数据页面前主动对一次版本，
-// 避免依赖「事件必然送达」——事件丢失时缓存也能靠版本比对作废。
-ipcMain.handle('library-revision', () => getLibraryRevision());
-
-ipcMain.handle('resolve-audio-path', async (_event, songId: string) => {
-  if (!searchRuntime.isReady()) {
-    throw new Error('Search backend is not ready');
-  }
-
-  const audioPath = await searchRuntime.handleResolveAudioPath(songId);
-  return audioPath ? pathToFileURL(audioPath).toString() : null;
-});
+// 曲库相关业务（search / word-stats / resolve-audio-path / library-revision）**全部走 HTTP**：
+// renderer 的 `utils/apiClient.ts` 是唯一传输入口（ADR-0038 决策 3）。IPC 只保留原生面
+// （对话框 / 窗口控制）与事件推送（`library-index-updated`）—— 见下方 onLibraryUpdated。
 
 ipcMain.handle('get-app-info', () => ({
   version: app.getVersion(),

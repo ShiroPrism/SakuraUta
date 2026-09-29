@@ -184,18 +184,22 @@ function bumpEpoch(): number {
 }
 
 function subscribe(): void {
-  unsubscribeMaximized = window.okashi.onWindowMaximizedChange((maximized) => {
-    bumpEpoch();
-    isMaximized.value = maximized;
-    // 最大化事件之后必须补校验：实测 Windows 上「全屏态下最大化」会**静默**退出全屏且不发
-    // full-screen 事件，只处理事件值会让全屏那一维永远停在旧值上。
-    scheduleReconcile();
-  });
-  unsubscribeFullScreen = window.okashi.onWindowFullscreenChange((fullScreen) => {
-    bumpEpoch();
-    isFullScreen.value = fullScreen;
-    scheduleReconcile();
-  });
+  // 纯浏览器模式（`dev:desktop:browser`）没有 `window.okashi`：桥调用一律跳过
+  // （`scheduleReconcile` 自身也有 `isElectron` 守卫，两个 resize/focus 监听无害）。
+  if (isElectron) {
+    unsubscribeMaximized = window.okashi.onWindowMaximizedChange((maximized) => {
+      bumpEpoch();
+      isMaximized.value = maximized;
+      // 最大化事件之后必须补校验：实测 Windows 上「全屏态下最大化」会**静默**退出全屏且不发
+      // full-screen 事件，只处理事件值会让全屏那一维永远停在旧值上。
+      scheduleReconcile();
+    });
+    unsubscribeFullScreen = window.okashi.onWindowFullscreenChange((fullScreen) => {
+      bumpEpoch();
+      isFullScreen.value = fullScreen;
+      scheduleReconcile();
+    });
+  }
   window.addEventListener('resize', onWindowResize);
   window.addEventListener('focus', onWindowFocus);
 }

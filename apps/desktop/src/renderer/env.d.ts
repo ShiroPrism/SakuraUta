@@ -1,17 +1,16 @@
 /// <reference types="electron" />
 import type { AnkiLyricLine, AnkiCardPayload, AnkiSubmitResult } from '@shared/types/anki.js';
 import type { LibraryUpdatedPayload } from '@shared/types/library.js';
-import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
-import type { WordStatsQuery, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
+/**
+ * `window.okashi`：**原生面**桥（ADR-0038 决策 3）。
+ * 业务数据一律走 HTTP（见 `renderer/utils/apiClient.ts`）；媒体字节走 URL（`utils/audioUrl.ts`）。
+ * 这里只保留三类：文件对话框、窗口控制、事件订阅。
+ * ⚠️ 新增业务方法前先读 ADR-0038 决策 3 —— 业务面不走 IPC。
+ */
 declare global {
   interface Window {
     okashi: {
-      search(
-        word: string
-      ): Promise<GroupedSearchResult[] | { results: GroupedSearchResult[]; query?: SearchQueryMeta }>;
-      wordStats(query: Partial<WordStatsQuery>): Promise<WordStatsApiResponse>;
-      resolveAudioPath(songId: string): Promise<string | null>;
       getAppInfo(): Promise<{
         version: string;
         isDev: boolean;
@@ -35,7 +34,6 @@ declare global {
       onWindowMaximizedChange(callback: (isMaximized: boolean) => void): () => void;
       onWindowFullscreenChange(callback: (isFullScreen: boolean) => void): () => void;
       onLibraryUpdated(callback: (payload: LibraryUpdatedPayload) => void): () => void;
-      getLibraryRevision(): Promise<number>;
     };
   }
 }

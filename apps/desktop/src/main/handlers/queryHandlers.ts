@@ -1,17 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { toRomajiFromKana } from '@okashi/jp-nlp';
-import type { WordStatsOptions, WordStatsPosFilter, WordStatsResult } from '@okashi/search';
+import type { WordStatsOptions, WordStatsResult } from '@okashi/search';
 import type { SearchApiResponse } from '../services/searchEngine.js';
-import type { WordStatsApiEntry, WordStatsApiResponse } from '@shared/types/wordStats.js';
-
-const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
-  'content',
-  'noun',
-  'verb',
-  'adjective',
-  'adverb',
-  'all'
-]);
+import { resolveWordStatsPosFilter, toWordStatsApiResponse } from '../usecases/wordStats.js';
+import type { WordStatsApiResponse } from '@shared/types/wordStats.js';
 
 export async function handleWordStatsRequest(
   req: IncomingMessage,
@@ -24,8 +15,7 @@ export async function handleWordStatsRequest(
 
   const url = new URL(req.url, `http://${req.headers.host}`);
   const scope = url.searchParams.get('scope') ?? 'library';
-  const posParam = url.searchParams.get('pos') ?? '';
-  const posFilter = (WORD_STATS_POS_FILTERS.has(posParam) ? posParam : 'content') as WordStatsPosFilter;
+  const posFilter = resolveWordStatsPosFilter(url.searchParams.get('pos'));
 
   const songIds =
     scope === 'playlist'
@@ -55,20 +45,7 @@ export async function handleWordStatsRequest(
       limit: Number.isNaN(parsedLimit) ? undefined : parsedLimit
     });
 
-    const entries: WordStatsApiEntry[] = result.entries.map((entry) => ({
-      word: entry.word,
-      reading: entry.reading,
-      romaji: entry.reading ? toRomajiFromKana(entry.reading) : '',
-      pos: entry.pos,
-      count: entry.count,
-      percentage: result.totalCount > 0 ? entry.count / result.totalCount : 0
-    }));
-
-    const payload: WordStatsApiResponse = {
-      entries,
-      totalCount: result.totalCount,
-      totalWords: result.totalWords
-    };
+    const payload: WordStatsApiResponse = toWordStatsApiResponse(result);
     res.writeHead(200);
     res.end(JSON.stringify(payload));
   } catch (error) {

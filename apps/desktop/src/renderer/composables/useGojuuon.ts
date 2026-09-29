@@ -1,16 +1,9 @@
 import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import type { WordStatsApiResponse } from '@shared/types/wordStats.js';
-import type { GroupedSearchResult } from '@shared/types/search.js';
 import type { GojuuonSongLine, GojuuonWordEntry, GojuuonWordLyrics } from '@shared/types/gojuuon.js';
 import { GOJUUON_GRID, type KanaDisplayMode } from '../data/gojuuon.js';
+import { apiClient } from '../utils/apiClient.js';
 import { onCorpusChanged } from './useLibraryRevision.js';
-
-// arch-gate:allow-no-ipc-business-search 现状：五十音页的 search / wordStats 走 IPC 优先的二分（审计 A-05）。
-// 由 C3（.trellis/tasks/09-29-one-business-channel）收敛到统一 apiClient 后删除本豁免。
-
-interface SearchApiResponse {
-  results: GroupedSearchResult[];
-}
 
 export interface UseGojuuonOptions {
   /**
@@ -69,20 +62,8 @@ export function useGojuuon(options: UseGojuuonOptions) {
     displayMode.value = mode;
   };
 
-  const fetchWordStats = async (): Promise<WordStatsApiResponse> => {
-    if (window.okashi?.wordStats) {
-      return await window.okashi.wordStats({ scope: 'library', pos: 'content', limit: 0 });
-    }
-    const params = new URLSearchParams();
-    params.set('scope', 'library');
-    params.set('pos', 'content');
-    params.set('limit', '0');
-    const response = await fetch(`http://localhost:3001/api/word-stats?${params.toString()}`);
-    if (!response.ok) {
-      throw new Error('词频统计请求失败');
-    }
-    return (await response.json()) as WordStatsApiResponse;
-  };
+  const fetchWordStats = async (): Promise<WordStatsApiResponse> =>
+    apiClient.wordStats({ scope: 'library', pos: 'content', limit: 0 });
 
   const loadEntries = async (): Promise<void> => {
     if (entriesLoaded) {
@@ -173,29 +154,11 @@ export function useGojuuon(options: UseGojuuonOptions) {
 
   // ── 展开单词时惰性加载：search(word) 与 song-lines × N 并行，结果按词缓存 ──
   const fetchWordLyrics = async (word: string): Promise<GojuuonWordLyrics> => {
-    let payload: SearchApiResponse | GroupedSearchResult[];
-    if (window.okashi?.search) {
-      const raw = await window.okashi.search(word);
-      payload = Array.isArray(raw) ? { results: raw } : raw;
-    } else {
-      const response = await fetch(`http://localhost:3001/api/search?word=${encodeURIComponent(word)}`);
-      if (!response.ok) {
-        throw new Error('搜索请求失败');
-      }
-      const raw = (await response.json()) as SearchApiResponse | GroupedSearchResult[];
-      payload = Array.isArray(raw) ? { results: raw } : raw;
-    }
+    const payload = await apiClient.search(word);
 
     const groups = payload.results ?? [];
     const lineResponses = await Promise.all(
-      groups.map(async (group) => {
-        const response = await fetch(`http://localhost:3001/api/song-lines?songId=${encodeURIComponent(group.songId)}`);
-        if (!response.ok) {
-          throw new Error('歌词时间轴请求失败');
-        }
-        const linesPayload = (await response.json()) as { lines?: GojuuonSongLine[] };
-        return { songId: group.songId, lines: linesPayload.lines ?? [] };
-      })
+      groups.map(async (group) => ({ songId: group.songId, lines: await apiClient.songLines(group.songId) }))
     );
 
     const linesBySong: Record<string, GojuuonSongLine[]> = {};

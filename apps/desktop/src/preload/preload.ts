@@ -1,18 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from '@shared/types/anki.js';
 import type { LibraryUpdatedPayload } from '@shared/types/library.js';
-import type { WordStatsQuery, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
+/**
+ * `window.okashi`：**原生面**桥（ADR-0038 决策 3 / 审计 A-05）。
+ * 业务数据一律走 HTTP（`renderer/utils/apiClient.ts`）；这里只有三类：
+ * 文件对话框、窗口控制、事件订阅。**新增业务方法前先读 ADR-0038 决策 3。**
+ */
 const api = {
-  search: async (word: string) => {
-    return await ipcRenderer.invoke('search', word);
-  },
-  wordStats: async (query: WordStatsQuery): Promise<WordStatsApiResponse> => {
-    return await ipcRenderer.invoke('word-stats', query);
-  },
-  resolveAudioPath: async (songId: string) => {
-    return await ipcRenderer.invoke('resolve-audio-path', songId);
-  },
   getAppInfo: async () => {
     return await ipcRenderer.invoke('get-app-info');
   },
@@ -84,9 +79,6 @@ const api = {
     return () => {
       ipcRenderer.off('library-index-updated', handler);
     };
-  },
-  getLibraryRevision: async (): Promise<number> => {
-    return await ipcRenderer.invoke('library-revision');
   }
 };
 

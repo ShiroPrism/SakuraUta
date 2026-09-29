@@ -1,4 +1,4 @@
-import { SqliteSearchService, type WordStatsPosFilter } from '@okashi/search';
+import { SqliteSearchService } from '@okashi/search';
 import {
   DEFAULT_JA_DICT_KIND,
   LinderaAnalyzer,
@@ -10,19 +10,9 @@ import {
 
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse, TokenizeLineResult } from '@shared/types/tokenize.js';
-import type { WordStatsApiEntry, WordStatsApiResponse, WordStatsQuery } from '@shared/types/wordStats.js';
 import { executeSearch, type SearchApiResponse } from './searchEngine.js';
 import { resolveAudioPath, resolveCoverSource } from './fileResolver.js';
 import { getWorkspacePaths, resolveEffectiveJaDictKind } from './workspaceConfig.js';
-
-const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
-  'content',
-  'noun',
-  'verb',
-  'adjective',
-  'adverb',
-  'all'
-]);
 
 let analyzer: WorkerAnalyzer | null = null;
 let searchService: SqliteSearchService | null = null;
@@ -202,33 +192,5 @@ function getPreviewAnalyzer(jaDictKind: string): LinderaAnalyzer {
   return created;
 }
 
-export async function getWordStats(query: Partial<WordStatsQuery> = {}): Promise<WordStatsApiResponse> {
-  if (!searchService) {
-    throw new Error('Search backend is not ready');
-  }
-
-  const posParam = query.pos ?? '';
-  const posFilter = (WORD_STATS_POS_FILTERS.has(posParam) ? posParam : 'content') as WordStatsPosFilter;
-  const songIds = query.songIds && query.songIds.length > 0 ? query.songIds : undefined;
-
-  const result = await searchService.wordStats({
-    posFilter,
-    songIds,
-    limit: typeof query.limit === 'number' ? query.limit : undefined
-  });
-
-  const entries: WordStatsApiEntry[] = result.entries.map((entry) => ({
-    word: entry.word,
-    reading: entry.reading,
-    romaji: entry.reading ? toRomajiFromKana(entry.reading) : '',
-    pos: entry.pos,
-    count: entry.count,
-    percentage: result.totalCount > 0 ? entry.count / result.totalCount : 0
-  }));
-
-  return {
-    entries,
-    totalCount: result.totalCount,
-    totalWords: result.totalWords
-  };
-}
+// 词频统计的响应整形已收敛到 `main/usecases/wordStats.ts`（ADR-0038 决策 4）：
+// 本模块只负责 searchService 的生命周期与查询转发，不再持有词性白名单与 API 形状。

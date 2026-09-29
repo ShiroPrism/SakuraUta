@@ -3,9 +3,7 @@ import type { WordStat } from '../types/ui.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
-
-// arch-gate:allow-no-ipc-business-search 现状：词频走 IPC 优先的二分（审计 A-05）。
-// 由 C3（.trellis/tasks/09-29-one-business-channel）收敛到统一 apiClient 后删除本豁免。
+import { apiClient } from '../utils/apiClient.js';
 
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;
@@ -68,22 +66,7 @@ export function useWordStats() {
     pos: WordStatsPosFilter;
     songIds?: string[];
   }): Promise<WordStatsApiResponse> => {
-    if (window.okashi?.wordStats) {
-      return await window.okashi.wordStats({ ...query, limit: 0 });
-    }
-
-    const params = new URLSearchParams();
-    params.set('scope', query.scope);
-    params.set('pos', query.pos);
-    params.set('limit', '0');
-    if (query.songIds && query.songIds.length > 0) {
-      params.set('songIds', query.songIds.join(','));
-    }
-    const response = await fetch(`http://localhost:3001/api/word-stats?${params.toString()}`);
-    if (!response.ok) {
-      throw new Error('词频统计请求失败');
-    }
-    return (await response.json()) as WordStatsApiResponse;
+    return apiClient.wordStats({ ...query, limit: 0 });
   };
 
   const applyPayload = (payload: WordStatsApiResponse): void => {

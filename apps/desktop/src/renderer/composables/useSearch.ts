@@ -2,13 +2,7 @@ import { ref, type Ref } from 'vue';
 import { isJapanese, toKana } from 'wanakana';
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 
-// arch-gate:allow-no-ipc-business-search 现状：renderer 逐个 composable 自行二选一 IPC/HTTP（审计 A-05）。
-// 由 C3（.trellis/tasks/09-29-one-business-channel）收敛到统一 apiClient 后删除本豁免。
-
-interface SearchApiResponse {
-  results: GroupedSearchResult[];
-  query?: SearchQueryMeta;
-}
+import { apiClient } from '../utils/apiClient.js';
 
 interface UseSearchOptions {
   isSearchLocked: Ref<boolean>;
@@ -154,23 +148,12 @@ export function useSearch(options: UseSearchOptions) {
     hasSearched.value = true;
 
     try {
-      let payload: SearchApiResponse | GroupedSearchResult[];
+      const payload = await apiClient.search(searchQuery.value);
 
-      if (window.okashi?.search) {
-        payload = await window.okashi.search(searchQuery.value);
-      } else {
-        const response = await fetch(`http://localhost:3001/api/search?word=${encodeURIComponent(searchQuery.value)}`);
-        if (!response.ok) {
-          throw new Error('搜索请求失败');
-        }
-        payload = await response.json();
-      }
+      results.value = payload.results ?? [];
+      queryMeta.value = payload.query ?? null;
 
-      const normalized = Array.isArray(payload) ? { results: payload, query: undefined } : payload;
-      results.value = normalized.results ?? [];
-      queryMeta.value = normalized.query ?? null;
-
-      const normalizedWord = normalized.query?.word ?? searchQuery.value;
+      const normalizedWord = payload.query?.word ?? searchQuery.value;
       if (recordNoResultSearchHistory.value || results.value.length > 0) {
         pushSearchHistory(normalizedWord);
       }

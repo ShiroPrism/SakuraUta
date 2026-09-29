@@ -2,6 +2,8 @@ import { ref } from 'vue';
 
 import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 
+import { apiClient } from '../utils/apiClient.js';
+
 /**
  * 曲库版本（ADR-0018）：renderer 侧的唯一权威副本 + 派生缓存作废广播。
  *
@@ -11,8 +13,8 @@ import type { LibraryUpdatedPayload } from '@shared/types/library.js';
  * 会被无限期复用。只有把「曲库版本」并入缓存归属，才能识别这种变化。
  *
  * 两个版本来源（互为兜底）：
- * 1. 主进程推送的 `library-index-updated` 事件（载荷带 revision）；
- * 2. 进入派生数据页面前的主动探测（IPC 'library-revision' / HTTP /api/library-revision）。
+ * 1. 主进程推送的 `library-index-updated` 事件（载荷带 revision，走 IPC —— 原生面）；
+ * 2. 进入派生数据页面前的主动探测（HTTP `/api/library-revision`，见 `utils/apiClient`）。
  *    事件在窗口不存在等极端情形下可能丢失，探测保证「回到页面时版本一定是对过的」。
  *
  * 版本只前进不回退：探测结果小于等于本地已知版本时视为无变化（不广播、不作废）。
@@ -85,26 +87,13 @@ function readRevisionFromPayload(payload: unknown): number {
 }
 
 /**
- * 主动探测主进程当前曲库版本。IPC 桥优先（桌面端），否则回落到 HTTP（浏览器模式）。
+ * 主动探测主进程当前曲库版本（HTTP；ADR-0018 的「探测」通道）。
+ * 事件推送（`onLibraryUpdated`）不走这里 —— 那是原生面。
  * 探测失败保持现有版本；返回是否发生了版本前进。
  */
 export async function syncCorpusRevision(): Promise<boolean> {
   try {
-    if (window.okashi) {
-      // 桌面端只走 IPC：桥在但方法缺失意味着主进程/preload 是旧构建，
-      // 此时静默跳过，不退化成 HTTP（那只会换来一个 404 控制台噪声）。
-      const bridge: { getLibraryRevision?: () => Promise<number> } = window.okashi;
-      if (!bridge.getLibraryRevision) {
-        return false;
-      }
-      return applyCorpusRevision(Number(await bridge.getLibraryRevision()));
-    }
-
-    const response = await fetch('http://localhost:3001/api/library-revision');
-    if (!response.ok) {
-      return false;
-    }
-    return applyCorpusRevision(readRevisionFromPayload(await response.json()));
+    return applyCorpusRevision(readRevisionFromPayload(await apiClient.libraryRevision()));
   } catch {
     return false;
   }

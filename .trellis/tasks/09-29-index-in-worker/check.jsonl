@@ -1,0 +1,3 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": "doc/architecture-audit-2026-09-29.md", "reason": "验收口径：V1 无进程外调用、V5 并发窗口关闭、V6 打包态可用"}
+{"file": "apps/desktop/AGENTS.md", "reason": "验收：既有行为契约（进度字段、事件时机、watcher 语义）逐条不变"}

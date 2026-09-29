@@ -1,0 +1,350 @@
+#!/usr/bin/env node
+/**
+ * 架构边界门禁（ADR-0038 / Trellis C0）
+ *
+ * 四条断言（每条都对应一次已确认的架构问题，见 `doc/architecture-audit-2026-09-29.md`）：
+ *
+ * | 门禁 id | 断言 | 收敛批次 |
+ * | --- | --- | --- |
+ * | `no-child-process` | `apps/desktop/src/main` 内不得启动子进程 / 调 pnpm CLI | C1 `09-29-index-in-worker` |
+ * | `single-db-entry` | 索引库连接只能从 `main/services/indexDb.ts` 打开 | C2 `09-29-single-db-entry` |
+ * | `no-ipc-business-search` | renderer 业务查询只走 HTTP，不再 `window.okashi?.search / wordStats` 二选一 | C3 `09-29-one-business-channel` |
+ * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
+ *
+ * ## 豁免机制（可见的债，不是静默放过）
+ *
+ * 在文件内任意一行写 `// arch-gate:allow-<门禁 id> <理由>` 即整文件豁免该门禁，
+ * **理由不能为空**（空理由视为未豁免，仍然失败）。命中豁免时脚本打印
+ * `WARN allow[<id>] <file> — <理由>`，批次完成后应逐条删除这些豁免并收网。
+ *
+ * ## 运行
+ *
+ * ```bash
+ * pnpm check:architecture                 # 默认扫仓库根
+ * node --test test/check-architecture.mjs  # 含夹具自检（环境无关）
+ * node --test test/check-architecture.mjs -- --root <dir>   # 指定根（探针/演练用）
+ * ```
+ *
+ * 夹具用例全部用 `os.tmpdir()` 下的自造目录，默认参数下即可通过，不依赖任何真实用户路径。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_ROOT = path.resolve(HERE, '..');
+
+const SCAN_EXTENSIONS = new Set(['.ts', '.mts', '.mjs', '.vue']);
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', '.deploy-app', '.git', 'release']);
+
+/** 门禁定义：id / 人类可读标题 / 扫描范围（仓库相对路径）/ 命中模式 / 免检白名单。 */
+export const GATES = [
+  {
+    id: 'no-child-process',
+    title: 'main 不启动子进程（索引族经 worker_thread 执行）',
+    scopes: ['apps/desktop/src/main'],
+    patterns: [
+      { regex: /child_process/, hint: '不得引入 node:child_process' },
+      {
+        regex: /\b(?:spawn|fork|execFile|execFileSync|execSync)\s*\(/,
+        hint: '不得启动子进程（C1 起索引走 worker_thread）'
+      },
+      { regex: /pnpm\s+--filter/, hint: '不得以 pnpm 调用 @okashi/cli' }
+    ],
+    allowlist: []
+  },
+  {
+    id: 'single-db-entry',
+    title: '索引库连接只从 services/indexDb.ts 打开',
+    scopes: ['apps/desktop/src/main'],
+    patterns: [{ regex: /new\s+Database\s*\(/, hint: '经 services/indexDb.ts 取连接（C2）' }],
+    allowlist: ['apps/desktop/src/main/services/indexDb.ts']
+  },
+  {
+    id: 'no-ipc-business-search',
+    title: 'renderer 业务查询只走 HTTP（不再二选一）',
+    scopes: ['apps/desktop/src/renderer'],
+    patterns: [{ regex: /window\.okashi\??\.(?:search|wordStats)\b/, hint: '业务查询统一走 renderer apiClient（C3）' }],
+    allowlist: []
+  },
+  {
+    id: 'handler-no-db',
+    title: 'handlers 不直接访问数据库',
+    scopes: ['apps/desktop/src/main/handlers'],
+    patterns: [{ regex: /better-sqlite3/, hint: 'handler 只做 transport，数据库经 service/usecase（C4）' }],
+    allowlist: []
+  }
+];
+
+const EXEMPTION_RE = /arch-gate:allow-([a-z-]+)\s*(.*)$/;
+
+function isCommentLine(line) {
+  const trimmed = line.trim();
+  return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || trimmed.startsWith('<!--');
+}
+
+async function walkFiles(dir, collected = []) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  for (const entry of entries) {
+    if (entry.isDirectory()) {
+      if (SKIP_DIRS.has(entry.name)) {
+        continue;
+      }
+      await walkFiles(path.join(dir, entry.name), collected);
+      continue;
+    }
+    if (!entry.isFile()) {
+      continue;
+    }
+    if (SCAN_EXTENSIONS.has(path.extname(entry.name))) {
+      collected.push(path.join(dir, entry.name));
+    }
+  }
+  return collected;
+}
+
+/**
+ * 扫描单个门禁。返回 `{ violations, exemptions }`。
+ * - violations：未豁免的命中，`{ file, line, text, hint }`
+ * - exemptions：命中但整文件已豁免，`{ file, reason, hits }`
+ */
+export async function scanGate(gate, root) {
+  const violations = [];
+  const exemptions = [];
+
+  for (const scope of gate.scopes) {
+    const scopeDir = path.join(root, scope);
+    if (!existsSync(scopeDir)) {
+      continue;
+    }
+
+    for (const filePath of await walkFiles(scopeDir)) {
+      const relPath = path.relative(root, filePath).split(path.sep).join('/');
+      if (gate.allowlist.includes(relPath)) {
+        continue;
+      }
+
+      const lines = (await readFile(filePath, 'utf8')).split(/\r?\n/);
+
+      let exemptionReason = null;
+      for (const line of lines) {
+        const match = EXEMPTION_RE.exec(line);
+        if (!match || match[1] !== gate.id) {
+          continue;
+        }
+        const reason = match[2].trim();
+        if (reason.length === 0) {
+          // 无理由的豁免不算豁免 —— 强制留下"为什么"。
+          continue;
+        }
+        exemptionReason = reason;
+        break;
+      }
+
+      const hits = [];
+      lines.forEach((line, index) => {
+        if (isCommentLine(line) || EXEMPTION_RE.test(line)) {
+          return;
+        }
+        for (const pattern of gate.patterns) {
+          if (pattern.regex.test(line)) {
+            hits.push({ file: relPath, line: index + 1, text: line.trim(), hint: pattern.hint });
+            break;
+          }
+        }
+      });
+
+      if (hits.length === 0) {
+        continue;
+      }
+      if (exemptionReason) {
+        exemptions.push({ file: relPath, reason: exemptionReason, hits: hits.length });
+        continue;
+      }
+      violations.push(...hits);
+    }
+  }
+
+  return { gate: gate.id, violations, exemptions };
+}
+
+export async function scanAllGates(root) {
+  const results = [];
+  for (const gate of GATES) {
+    results.push(await scanGate(gate, root));
+  }
+  return results;
+}
+
+function formatViolations(result) {
+  return result.violations.map((v) => `  ${v.file}:${v.line}  期望：${v.hint}\n    命中：${v.text}`).join('\n');
+}
+
+function parseRootArg() {
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === '--root' && argv[i + 1]) {
+      return path.resolve(argv[i + 1]);
+    }
+    if (argv[i].startsWith('--root=')) {
+      return path.resolve(argv[i].slice('--root='.length));
+    }
+  }
+  return null;
+}
+
+const CLI_ROOT = parseRootArg() ?? DEFAULT_ROOT;
+
+async function makeFixtureRoot(files) {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'arch-gate-'));
+  for (const [relPath, content] of Object.entries(files)) {
+    const target = path.join(root, relPath);
+    await mkdir(path.dirname(target), { recursive: true });
+    await writeFile(target, content, 'utf8');
+  }
+  return root;
+}
+
+function gateById(id) {
+  const gate = GATES.find((item) => item.id === id);
+  assert.ok(gate, `未定义的门禁 id: ${id}`);
+  return gate;
+}
+
+// ---------------------------------------------------------------------------
+// 夹具自检：证明检测器真的会失败 / 真的认豁免（默认参数即可跑，环境无关）
+// ---------------------------------------------------------------------------
+
+test('夹具：no-child-process 能检出 spawn 与 pnpm CLI 调用', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/x.ts': [
+      "import { spawn } from 'node:child_process';",
+      "spawn('pnpm', ['--filter', '@okashi/cli', 'start', 'index']);"
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('no-child-process'), root);
+    assert.ok(result.violations.length >= 2, `应命中至少 2 处，实际 ${result.violations.length}`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：注释里的历史说明不算违规（workspaceConfig / dictionaryAssets 的现状）', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/y.ts': [
+      "// 历史实现：path.join(current, 'pnpm-workspace.yaml')",
+      '// 与 `pnpm fetch:dicts` 共用一份实现'
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('no-child-process'), root);
+    assert.equal(result.violations.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：带理由的豁免生效并记为 warning', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/z.ts': [
+      '// arch-gate:allow-no-child-process 由 C1 收敛：索引族改为 worker_thread 后删除',
+      "import { spawn } from 'node:child_process';"
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('no-child-process'), root);
+    assert.equal(result.violations.length, 0);
+    assert.equal(result.exemptions.length, 1);
+    assert.match(result.exemptions[0].reason, /C1/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：空理由的豁免不生效（强制写清为什么）', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/w.ts': [
+      '// arch-gate:allow-no-child-process',
+      "import { spawn } from 'node:child_process';"
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('no-child-process'), root);
+    assert.ok(result.violations.length > 0, '空理由应视为未豁免');
+    assert.equal(result.exemptions.length, 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：single-db-entry 只放行 indexDb.ts（白名单）', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/indexDb.ts': 'const db = new Database(dbPath);',
+    'apps/desktop/src/main/services/other.ts': 'const db = new Database(dbPath);',
+    'apps/desktop/src/main/services/doc.ts': ' * `new Database(path)` 读写并 ADD COLUMN'
+  });
+  try {
+    const result = await scanGate(gateById('single-db-entry'), root);
+    assert.equal(result.violations.length, 1, '只应命中 other.ts（白名单与注释行都不算）');
+    assert.equal(result.violations[0].file, 'apps/desktop/src/main/services/other.ts');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：handler-no-db 检出动态 import better-sqlite3', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/handlers/h.ts': "const Database = (await import('better-sqlite3')).default;"
+  });
+  try {
+    const result = await scanGate(gateById('handler-no-db'), root);
+    assert.equal(result.violations.length, 1);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：no-ipc-business-search 只针对 search / wordStats（原生面方法不受影响）', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/renderer/composables/a.ts': [
+      'if (window.okashi?.search) {',
+      'const payload = await window.okashi.wordStats({});',
+      'await window.okashi.pickLibraryDirectory();',
+      'window.okashi?.onLibraryUpdated?.(() => {});'
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('no-ipc-business-search'), root);
+    assert.equal(result.violations.length, 2, 'search 与 wordStats 各一处，原生面不计');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// 仓库扫描：四条门禁在真实仓库上的结果（豁免以 WARN 呈现）
+// ---------------------------------------------------------------------------
+
+test('仓库扫描：四条门禁无未豁免命中', async () => {
+  const results = await scanAllGates(CLI_ROOT);
+  for (const result of results) {
+    for (const exemption of result.exemptions) {
+      console.log(`WARN allow[${result.gate}] ${exemption.file}（${exemption.hits} 处）— ${exemption.reason}`);
+    }
+    console.log(
+      `[arch-gate] ${result.gate}: violations=${result.violations.length} exemptions=${result.exemptions.length}`
+    );
+  }
+
+  const failing = results.filter((result) => result.violations.length > 0);
+  assert.equal(
+    failing.length,
+    0,
+    `架构门禁失败（${failing.length} 条）：\n${failing.map((result) => `${result.gate}\n${formatViolations(result)}`).join('\n')}`
+  );
+});

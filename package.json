@@ -28,6 +28,7 @@
     "check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"test/check-library-roots.mjs\"",
     "check:theme-tokens": "node --test \"test/check-theme-token-collisions.mjs\"",
     "check:prototype-pages": "node --test \"test/check-prototype-pages-removed.mjs\"",
+    "check:architecture": "node --test \"test/check-architecture.mjs\"",
     "probe:landing": "node scripts/probe-34-landing-page.mjs",
     "probe:window-resize": "node scripts/probe-35-window-resize.mjs",
     "probe:min-window-size": "node scripts/probe-36-min-window-size.mjs",

@@ -3,6 +3,10 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
 import type { CoverSource } from '../services/fileResolver.js';
 
+// arch-gate:allow-single-db-entry 现状：`/api/song-stats` 在 handler 内自开只读连接（审计 A-06/A-07）。
+// arch-gate:allow-handler-no-db 现状：同上，动态 import better-sqlite3。
+// 由 C2（连接收敛）与 C4（handler 下沉）完成后删除本豁免。
+
 export async function handleAudioPathRequest(
   req: IncomingMessage,
   res: ServerResponse,

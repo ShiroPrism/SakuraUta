@@ -23,6 +23,8 @@ import { dedupeRoots, resolveLibraryRoot } from './libraryRoots.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 
+// arch-gate:allow-single-db-entry 现状：本模块 5 处自开连接（含读路径以 rw 打开，审计 A-07）。
+// 由 C2（.trellis/tasks/09-29-single-db-entry）收敛到 main/services/indexDb.ts 后删除本豁免。
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
   // DB tokens are authoritative. Lines lacking readings (rare: punctuation/symbols)
   // simply show no furigana — see ADR-003.

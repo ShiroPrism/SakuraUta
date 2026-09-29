@@ -5,6 +5,9 @@ import type { GojuuonSongLine, GojuuonWordEntry, GojuuonWordLyrics } from '@shar
 import { GOJUUON_GRID, type KanaDisplayMode } from '../data/gojuuon.js';
 import { onCorpusChanged } from './useLibraryRevision.js';
 
+// arch-gate:allow-no-ipc-business-search 现状：五十音页的 search / wordStats 走 IPC 优先的二分（审计 A-05）。
+// 由 C3（.trellis/tasks/09-29-one-business-channel）收敛到统一 apiClient 后删除本豁免。
+
 interface SearchApiResponse {
   results: GroupedSearchResult[];
 }

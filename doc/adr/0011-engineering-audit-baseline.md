@@ -46,3 +46,12 @@
 - Phase 0 的 backend 绑定/鉴权改动需要回归桌面端全链路（启动、搜索、播放、歌词联动），按 apps/desktop AGENTS.md 验证清单执行。
 - Phase 2 修复包入口（tsconfig paths / dist 结构）会影响 tsx 直跑与 worker 产物路径，需同时验证 `dev:cli`、`dev:desktop` 与打包链路。
 - 总投入估算 4–6 周（单人节奏）；若功能窗口紧迫，Phase 0–1 是不可压缩的最小集。
+
+## 后续（2026-09-29）
+
+2026-09-29 的只读架构审计（`doc/architecture-audit-2026-09-29.md`）复核本 ADR 登记的债务。**上文原样保留供追溯**，本节只追加状态（编号沿用上文）：
+
+- **F-02 仍未清偿**：打包态 spawn 断裂仍在，现状位置是 `apps/desktop/src/main/services/libraryIndexer.ts` 的四个 spawn 点（`main-dev.ts` 已不存在）。清偿批次 **C1**（`.trellis/tasks/09-29-index-in-worker`）—— 改为 worker_thread 内直调 `@okashi/indexer`，CLI 退为开发/运维入口；门禁 `no-child-process` 盯住回归。引导性事实：当年「desktop 不能依赖 indexer」的理由已失效（`@okashi/jp-nlp` / `better-sqlite3` / `music-metadata` 本就在 main 中使用），见 ADR-0038 §背景。
+- **决策 3（单通道）细化并定案**：定为 **HTTP-first**（媒体字节为唯一例外，IPC 只承载原生面与事件），执行批次 C3；原文「IPC-first 或 HTTP-first 二选一」的二选一已完成。见 ADR-0038 决策 3。
+- **F-06（契约多份拷贝）以新形态复发**：搜索编排在 `packages/cli/src/cli.ts:210-320` 与 `apps/desktop/src/main/services/searchEngine.ts:114-220` 各一份且已分叉（审计 A-03）；由 C1（桌面端不再走 CLI）与 C5（配置/解析单一来源）收敛。
+- **新增清偿批次**：C0（契约与边界门禁）、C2（索引库唯一入口，审计 A-07）、C4（handler 下沉与任务状态只读，A-06）、C6（去掉静默降级，A-08）。父任务与子任务映射见 `.trellis/tasks/09-29-arch-convergence/prd.md`。

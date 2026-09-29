@@ -12,6 +12,8 @@ import { resolveIndexColumn } from '@okashi/core';
  * `clearPathCaches:179` 同形，需要清理时各自调用自己的那个。
  */
 
+// arch-gate:allow-single-db-entry 现状：与 fileResolver 同形，本模块另持一份只读池（审计 A-07）。
+// 由 C2（.trellis/tasks/09-29-single-db-entry）收敛到 main/services/indexDb.ts 后删除本豁免。
 // 与 fileResolver 同形：better-sqlite3 是同步 API，每次 open/close 都阻塞事件循环，
 // 而 `<video>` 一次播放会发多个 Range 请求 → 句柄必须复用。
 const readOnlyDbCache = new Map<string, Database.Database>();

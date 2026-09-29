@@ -2,6 +2,9 @@ import { ref, type Ref } from 'vue';
 import { isJapanese, toKana } from 'wanakana';
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 
+// arch-gate:allow-no-ipc-business-search 现状：renderer 逐个 composable 自行二选一 IPC/HTTP（审计 A-05）。
+// 由 C3（.trellis/tasks/09-29-one-business-channel）收敛到统一 apiClient 后删除本豁免。
+
 interface SearchApiResponse {
   results: GroupedSearchResult[];
   query?: SearchQueryMeta;

@@ -4,6 +4,9 @@ import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 
+// arch-gate:allow-no-ipc-business-search 现状：词频走 IPC 优先的二分（审计 A-05）。
+// 由 C3（.trellis/tasks/09-29-one-business-channel）收敛到统一 apiClient 后删除本豁免。
+
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;
 

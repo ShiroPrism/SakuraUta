@@ -21,7 +21,11 @@
 - NLP 能力统一通过 `packages/jp-nlp` 暴露（Lindera 多语分词、语种路由、注音、罗马音、输入标准化）。词典为外部资产，新环境先 `pnpm fetch:dicts`。
 - 优先修根因，不做表面 patch。
 - 修改 API、IPC、数据结构时，必须同步更新调用方与类型声明。
-- 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`。
+- 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`（⚠️ C1 起桌面端索引族不再经 CLI；在 C5 让 CLI 读取 `data/settings.json` 之前，CLI 裸跑 rebuild 会按 env/默认值解析曲库、可能清空现有索引 —— 需要重建时优先走桌面端「保存并重建」）。
+- ⚠️ **桌面端不得以子进程方式调用 `@okashi/cli` / `pnpm`**：索引族（index / rebuild / backfill-durations / enrich-tokens）由 **worker_thread 内执行的 `@okashi/indexer`** 承担；`@okashi/cli` 是开发 / 运维 / CI 入口，不是运行时依赖。见 ADR-0038 决策 1（C1 `09-29-index-in-worker` 落地，落地前现状以门禁豁免登记）。
+- ⚠️ **索引库连接只有一个入口**：`apps/desktop/src/main` 内 `new Database` 只允许出现在 `main/services/indexDb.ts`；读路径一律 readonly。见 ADR-0038 决策 2（C2 落地）。
+- ⚠️ **业务通道 HTTP-first**：新增业务能力一律走进程内 HTTP（`127.0.0.1:3001`），媒体字节（`/api/audio-file`、`/api/video-file`、`/api/cover-file`）是唯一例外；IPC 只承载原生面（对话框 / 窗口控制 / 事件推送）。renderer **不得**按「IPC or HTTP」自行二选一 —— 传输决策只在 api client 一处。见 ADR-0038 决策 3（C3 落地）。
+- ⚠️ **`main/handlers/*` 只做 transport**：参数解析、形状校验、状态码、写响应；禁止业务规则、文件系统遍历、SQL / `new Database`、改写 service 运行时状态对象。见 ADR-0038 决策 4（C4 落地）。
 
 ## 仓库结构
 
@@ -52,6 +56,8 @@ pnpm --filter @okashi/desktop build
 
 ## 验证要求
 
+- 任何改动后：运行 `pnpm check:architecture`（四条边界门禁：main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）。既有豁免以 `// arch-gate:allow-<id> <理由>` 逐条登记在文件里；**批次完成后要删除豁免收网，而不是放宽门禁**。
+- 改索引族（index / rebuild / backfill-durations / enrich-tokens）或 worker 链路：除常规门禁外，必须在**打包产物**（`pnpm package:desktop` 或 `.deploy-app`）上至少完成一次增量索引与一次重建 —— 打包态曾是这四条管线的静默断裂点（ADR-0011 F-02 / ADR-0038 §背景）。
 - 改 `packages/*`：运行 `pnpm typecheck`、`pnpm test`，并至少做一次 `pnpm dev:cli -- search <关键词>` 冒烟验证。
 - 改 `apps/desktop/*`：运行 `pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击播放、歌词联动。
 - 改搜索精度：至少回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`。
@@ -83,6 +89,7 @@ pnpm --filter @okashi/desktop build
 ## 文档索引
 
 - 快速开始与环境变量： [README.md](README.md)
+- 架构审计与收敛决策（2026-09-29）： [doc/architecture-audit-2026-09-29.md](doc/architecture-audit-2026-09-29.md)、[doc/adr/0038-architecture-convergence.md](doc/adr/0038-architecture-convergence.md)
 - 版本变更日志： [change-log/*](change-log/*)
 - 桌面端架构与 API 摘要： [apps/desktop/README.md](apps/desktop/README.md)
 - Trellis 仓库规范： [.trellis/spec/guides/repository-architecture-and-operations.md](.trellis/spec/guides/repository-architecture-and-operations.md)

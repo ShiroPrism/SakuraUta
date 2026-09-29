@@ -147,6 +147,8 @@ async function markNoEmbeddedCover(cacheDir: string, cacheKey: string): Promise<
   await writeFile(getNoEmbeddedMarkerPath(cacheDir, cacheKey), '');
 }
 
+// arch-gate:allow-single-db-entry 现状：本模块自持只读连接池（审计 A-07 的 8 个入口之一）。
+// 由 C2（.trellis/tasks/09-29-single-db-entry）收敛到 main/services/indexDb.ts 后删除本豁免。
 // Persistent read-only DB connection cache — avoids repeated open/close overhead
 // on every resolveAudioPath/resolveTextPath call (better-sqlite3 is synchronous,
 // each open/close blocks the event loop).

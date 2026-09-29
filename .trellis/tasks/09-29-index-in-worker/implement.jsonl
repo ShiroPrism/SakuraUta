@@ -1,0 +1,5 @@
+{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": "doc/adr/0038-architecture-convergence.md", "reason": "决策 1（worker 执行）与决策 5（任务句柄）的权威定义，含边界与不做清单"}
+{"file": "doc/architecture-audit-2026-09-29.md", "reason": "A-01/A-02/A-04/A-09 的证据与删除面清单（四个 spawn 点、两处 stdout 解析器）"}
+{"file": "apps/desktop/AGENTS.md", "reason": "改 main/** 的纪律与回归清单（重启 dev 应用、搜索/播放/歌词联动走查）"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库级架构与操作规范（包边界、构建链、产物纪律）"}

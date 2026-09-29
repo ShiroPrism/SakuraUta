@@ -30,6 +30,8 @@
 | **worker_threads** | Node.js 内置的进程级线程 API。okashi 用单 worker 承载分词引擎（0.8.0 起为 Lindera native 绑定），解除主线程阻塞（ADR-0002，ADR-0008）。 |
 | **utilityProcess** | Electron 的进程 API。okashi **不使用**——桌面端后端是 Node http server，用 worker_threads 而非 utilityProcess。 |
 | **LRU 缓存** | `WorkerAnalyzer` 内部的 1000 条 FIFO LRU 缓存，键为歌词行文本。重复播放同曲时跳过 worker 通信。 |
+| **索引任务句柄** | 索引族四类任务（index / rebuild / backfill-durations / enrich-tokens）的统一生命期契约：`{ kind, startedAt, progress, cancel(), done }`，族内**同一时刻至多一个**；新任务启动前先 cancel 在跑的那个（rebuild/index 会 cancel 在跑的 enrich/backfill，因为其结果必然作废）。取代「fire-and-forget 子进程 + stdout 标记 + 无句柄」的旧形态。见 ADR-0038 决策 5，落地批次 C1。 |
+| **用例层** | `main/usecases/*`：承载「业务规则 + 响应整形」的薄层，让 `handlers/*` 退回纯 transport。**刻意只落三处**（`wordStats` 整形 / `libraryRebuild` 编排 / `songDuration` 写入）—— 它是职责边界，不是分层架构，不要再扩成通用 pattern。见 ADR-0038 决策 4。 |
 
 ## 数据模型
 
@@ -110,9 +112,9 @@
 
 | 术语 | 定义 |
 |------|------|
-| **双数据通道** | renderer 同时经 preload/IPC（8 方法）与直连 HTTP :3001（15 处 fetch + 3 处 URL 引用，其中 3 处写操作：时长回写/触发重建/词典切换）两条路径访问数据层的现状。contextIsolation 的安全投资因 HTTP 旁路未兑现。ADR-0011 决议：最终只保留一条数据通道（媒体流例外）。 |
+| **双数据通道** | renderer 同时经 preload/IPC（8 方法）与直连 HTTP :3001（15 处 fetch + 3 处 URL 引用，其中 3 处写操作：时长回写/触发重建/词典切换）两条路径访问数据层的现状。contextIsolation 的安全投资因 HTTP 旁路未兑现。ADR-0011 决议：最终只保留一条数据通道（媒体流例外）。<br>**→ 2026-09-29**：决议细化为 **HTTP-first**（媒体字节为唯一例外；IPC 只承载原生面与事件），清偿批次 C3（`.trellis/tasks/09-29-one-business-channel`），见 ADR-0038 决策 3。⚠️ 规模已漂移：HTTP 面从 15 处涨到 ≈40 路由，IPC 只剩 7 个业务方法（见 `doc/architecture-audit-2026-09-29.md` §三 A-05）。 |
 | **main-dev backend** | `apps/desktop/src/main-dev.ts`：名为 "dev" 实为随安装包发布的生产 backend（1487 行，HTTP 路由/直查 SQL/NLP 编排/fs.watch/4 条 spawn 管线五合一）。全仓最大上帝文件与误导命名。Phase 5 拆分并更名 `backend/server.ts`。 |
-| **打包态 spawn 断裂** | 生产包内仍 spawn `pnpm --filter @okashi/cli`（main-dev.ts:815 起），而 resources 无 pnpm/CLI——index/backfill/enrich/rebuild 四管线在发布版静默失败。P0 问题 F-02。 |
+| **打包态 spawn 断裂** | 生产包内仍 spawn `pnpm --filter @okashi/cli`（main-dev.ts:815 起），而 resources 无 pnpm/CLI——index/backfill/enrich/rebuild 四管线在发布版静默失败。P0 问题 F-02。<br>**→ 2026-09-29**：**仍未清偿**（`main-dev.ts` 已不存在，现状位置是 `apps/desktop/src/main/services/libraryIndexer.ts` 的四个 spawn 点）。清偿批次 C1（`.trellis/tasks/09-29-index-in-worker`）：改为 worker_thread 内直调 `@okashi/indexer`，CLI 退为开发/运维入口；门禁 `no-child-process` 盯住回归。见 ADR-0038 决策 1。 |
 | **rebuild 即迁移** | 当前 schema 演进机制：改表结构后靠文档约定提醒全量 rebuild。代价：`user_version` 恒为 0、rebuild 附带清空歌曲时长（indexer:452 把 duration 置 0）、无断点恢复。Phase 2 以 user_version 迁移 runner 取代。 |
 | **派生表 / 用户数据表** | ADR-0011 固化的数据分层概念：派生表（lyric_tokens 等）可随时重建；用户/外部数据表（翻译、远端 id、同步水位）rebuild 必须保留。当前架构无此分层，是 API 同步的第一障碍。 |
 | **静默降级** | 系统在关键资产缺失时不报错的文化模式：词典缺失→整句兜底 token（精度崩塌无告警）、worker 挂→进程内降级、search 异常→`catch { return [] }`。0.4.0 fallback 垃圾数据与 0.9.0 enrich 污染事故的共同放大器。 |

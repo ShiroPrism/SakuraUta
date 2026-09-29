@@ -13,6 +13,8 @@ import {
 } from './workspaceConfig.js';
 import { initializeServices } from './searchRuntime.js';
 
+// arch-gate:allow-no-child-process 现状：索引族仍以 `pnpm --filter @okashi/cli` 子进程执行（审计 A-01/A-02）。
+// 由 C1（.trellis/tasks/09-29-index-in-worker）改为 worker_thread 内执行后删除本豁免。
 export interface IndexSummaryState {
   scannedSongs: number;
   indexedSongs: number;

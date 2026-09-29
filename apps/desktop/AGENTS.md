@@ -22,8 +22,11 @@
 ## 目录结构（src/）
 
 - `src/main/`：Electron Main 进程，单一入口 `index.ts`（通过 `app.isPackaged` 区分开发/生产，不再有 `main.ts`/`main-dev.ts` 双入口）
-  - `handlers/`：IPC/HTTP 路由控制层（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts`）
-  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典、词频统计）→ `songLibraryService.ts`（歌曲行/元数据/分词/词条详情）/`libraryIndexer.ts`（增量索引/重建/文件监听状态机）；另有 `ankiService.ts`、`fileResolver.ts`、`searchEngine.ts`
+  - `handlers/`：**transport 层**（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts` 等）—— 只做参数解析 / 形状校验 / 状态码 / 写响应；**禁止**业务规则、文件系统遍历、SQL 与 `new Database`、改写 service 运行时状态对象（ADR-0038 决策 4）
+  - `usecases/`：承载真正含规则或重复的用例（当前规划三处：`wordStats` 整形 / `libraryRebuild` 编排 / `songDuration` 写入）；新业务规则放这里，**不要落回 handler**（C3/C4 落地）
+  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典、词频统计）→ `songLibraryService.ts`（歌曲行/元数据/分词/词条详情）/`libraryIndexer.ts`（索引族编排与文件监听状态机）；另有 `ankiService.ts`、`fileResolver.ts`、`searchEngine.ts`、`dictionaryService.ts`、`ttsService.ts`、`libraryEvents.ts`
+    - `services/indexDb.ts`：**索引库唯一连接入口**（readonly / rw 两态 + pragma + schema 收敛一次）；其它模块不得 `new Database`（C2 落地）
+    - `services/indexTaskRunner.ts` + `workers/indexWorker.ts`：索引族的任务句柄与 worker_thread 执行体（C1 落地）—— 桌面端不得再 spawn `pnpm` / CLI
   - `server/apiServer.ts`：进程内 HTTP API（`127.0.0.1:3001`），供 renderer 部分端点直接 `fetch()`
   - `windows/mainWindow.ts`：窗口/菜单/窗口控制 IPC 创建逻辑
 - `src/preload/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
@@ -36,7 +39,8 @@
 
 ## 新增 main/ 子模块时的约束
 
-- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（参考现有依赖顺序：`workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer` → `apiServer` → `index.ts`）。
+- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（参考现有依赖顺序：`workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer` → `apiServer` → `index.ts`）。C1/C2 之后新增 `indexDb`（被所有人依赖、自身不依赖任何人）与 `indexTaskRunner`（依赖 `indexDb`、被 `libraryIndexer` 依赖）；`workers/` 与 `usecases/` 不参与该链。
+- 边界门禁 `pnpm check:architecture` 会断言上面四条边界（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）：新增违规会被拦下；确需暂缓的按 `// arch-gate:allow-<id> <理由>` 在文件里登记，**批次完成后删除豁免收网**。
 - `main/index.ts` 只做 CDP 调试端口设置、`app` 生命周期钩子、`ipcMain.handle` 转发，不写业务逻辑；业务逻辑一律下沉到 `services/`。
 
 ## 本地约定

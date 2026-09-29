@@ -46,7 +46,7 @@
 | 播放互斥 / 插曲 / 输出设置 / 视频句尾边界 | ADR-0023–0026 / 0031 / 0032 / 0034 |
 | TTS 朗读 / VVM 模型 | ADR-0037 |
 | 桌面端任何实现级改动 | `apps/desktop/AGENTS.md` §验证重点（逐模块回归清单） |
-| 包级契约（core / search / indexer / cli） | `packages/AGENTS.md` §包级验证底线 |
+| 包级契约（core / search / indexer / cli） | `packages/AGENTS.md` §验证重点 |
 
 ## 仓库结构
 

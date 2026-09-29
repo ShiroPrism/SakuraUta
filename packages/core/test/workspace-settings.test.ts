@@ -1,0 +1,88 @@
+/**
+ * 曲库路径解析（ADR-0038 决策 6 / 审计 A-04）单元测试。
+ *
+ * 这些用例守护的是**优先级本身**：改它等于改「桌面端与 CLI 读哪个库」，
+ * 一旦漂移就会出现「CLI 裸跑 rebuild 清空索引」那类静默事故。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { resolveWorkspacePaths } from '../src/index.js';
+
+const ROOT = process.platform === 'win32' ? 'C:\\repo' : '/repo';
+const abs = (...parts: string[]) => path.resolve(ROOT, ...parts);
+
+test('默认值：无 settings、无 env、无 runtime', () => {
+  const resolved = resolveWorkspacePaths({ root: ROOT });
+  assert.deepEqual(resolved.audioDirs, [abs('data/library')]);
+  assert.deepEqual(resolved.lyricsDirs, [abs('data/library')]);
+  assert.deepEqual(resolved.videoDirs, []);
+  assert.equal(resolved.dbPath, abs('data/okashi.sqlite'));
+  assert.equal(resolved.dictionaryDbPath, abs('data/dictionaries.sqlite'));
+});
+
+test('settings.json 优先于 env（CLI 裸跑不再按默认值解析曲库）', () => {
+  const resolved = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { audioDirs: ['F:\\Music'], lyricsDirs: ['F:\\Music'], videoDirs: ['F:\\Videos'] },
+    env: { OKASHI_AUDIO_DIR: 'D:\\other' }
+  });
+  assert.deepEqual(resolved.audioDirs, ['F:\\Music']);
+  assert.deepEqual(resolved.lyricsDirs, ['F:\\Music']);
+  assert.deepEqual(resolved.videoDirs, ['F:\\Videos']);
+});
+
+test('runtime 覆盖优先于 settings', () => {
+  const resolved = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { audioDirs: ['F:\\Music'] },
+    runtime: { audioDirs: ['G:\\New'] }
+  });
+  assert.deepEqual(resolved.audioDirs, ['G:\\New']);
+});
+
+test('env 覆盖：多值按平台分隔符切分，legacy 别名仍可用', () => {
+  const twoDirs = ['D:\\a', 'D:\\b'].join(path.delimiter);
+  const resolved = resolveWorkspacePaths({
+    root: ROOT,
+    env: { OKASHI_AUDIO_DIR: twoDirs, OKASHI_VIDEO_DIR: 'E:\\v' }
+  });
+  assert.deepEqual(resolved.audioDirs, ['D:\\a', 'D:\\b']);
+  assert.deepEqual(resolved.videoDirs, ['E:\\v']);
+
+  const legacy = resolveWorkspacePaths({ root: ROOT, env: { OKASHI_LIBRARY_DIR: 'D:\\legacy' } });
+  assert.deepEqual(legacy.audioDirs, ['D:\\legacy']);
+});
+
+test('歌词目录缺省回落到音频目录；显式为空数组的 runtime 不触发回落之外的语义', () => {
+  const resolved = resolveWorkspacePaths({ root: ROOT, settings: { audioDirs: ['F:\\Music'] } });
+  assert.deepEqual(resolved.lyricsDirs, ['F:\\Music']);
+
+  // runtime.videoDirs 显式为空数组 = 明确「不扫视频」（不得回落到 settings / env）
+  const noVideo = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { videoDirs: ['F:\\Videos'] },
+    runtime: { videoDirs: [] }
+  });
+  assert.deepEqual(noVideo.videoDirs, []);
+});
+
+test('dbPath / dictionaryDbPath 的 env 优先级与空白容错', () => {
+  const resolved = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { dictionaryDbPath: 'data/from-settings.sqlite' },
+    env: { OKASHI_DB_PATH: 'data/custom.sqlite', OKASHI_DICTIONARY_DB_PATH: '   ' }
+  });
+  assert.equal(resolved.dbPath, abs('data/custom.sqlite'));
+  // 空白 env 视为未设置 → 回落 settings
+  assert.equal(resolved.dictionaryDbPath, abs('data/from-settings.sqlite'));
+});
+
+test('settings 里的空数组视为未提供（不是「显式关闭」）', () => {
+  const resolved = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { audioDirs: [] },
+    env: { OKASHI_AUDIO_DIR: 'D:\\env' }
+  });
+  assert.deepEqual(resolved.audioDirs, ['D:\\env']);
+});

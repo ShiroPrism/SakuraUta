@@ -31,6 +31,18 @@ export {
   type SchemaRenamePair
 } from './schema-migration.js';
 
+// 曲库路径解析（ADR-0038 决策 6）：桌面端与 CLI 共用的优先级 / 默认值 / env 变量名单点实现
+export {
+  DEFAULT_AUDIO_DIR,
+  DEFAULT_DB_RELATIVE_PATH,
+  DEFAULT_DICTIONARY_DB_RELATIVE_PATH,
+  resolveWorkspacePaths,
+  type ResolveWorkspacePathsInput,
+  type ResolvedWorkspacePaths,
+  type RuntimeLibraryPaths,
+  type WorkspacePathSettings
+} from './workspace-settings.js';
+
 /**
  * 媒体类型的**取值集合**（ADR-0027 / ADR-0030 N8）：唯一的真源。
  *

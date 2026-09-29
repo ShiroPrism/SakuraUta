@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
 import { SqliteIndexer } from '@okashi/indexer';
 import {
   LinderaAnalyzer,
@@ -47,18 +48,30 @@ async function findWorkspaceRoot(startDir: string): Promise<string> {
 }
 
 /**
- * 读取 `data/settings.json` 里的日语分词词典选择。
+ * 读取 `data/settings.json`（一次读取，三个消费者共用）。
  *
- * CLI 历史上完全不读 settings.json（只认环境变量），但分词词典选择是**曲库级配置**：
- * 用户从设置页切了词典、再手动跑 `dev:cli -- rebuild`，若不读配置就会拿默认 ipadic
- * 重建，写出与选择不符的索引。故此处补上最小读取（缺文件/坏 JSON 一律按空处理）。
+ * CLI 历史上完全不读 settings.json（只认环境变量），但曲库路径与分词词典选择都是
+ * **曲库级配置**：用户从设置页配好路径、再手动跑 `dev:cli -- rebuild`，若不读配置就会
+ * 按默认值（`data/library`）解析并**清空真实索引**（审计 A-04）。缺文件/坏 JSON 一律按空处理。
  */
-async function readTokenizerDictionarySettings(): Promise<TokenizerDictionarySettings> {
-  const root = await findWorkspaceRoot(process.cwd());
+async function readWorkspaceSettings(root: string): Promise<{
+  audioDirs?: string[];
+  lyricsDirs?: string[];
+  videoDirs?: string[];
+  dictionaryDbPath?: string;
+  tokenizerDictionary?: TokenizerDictionarySettings;
+  tts?: TtsSettings;
+}> {
   try {
     const raw = await readFile(path.resolve(root, 'data/settings.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { tokenizerDictionary?: TokenizerDictionarySettings };
-    return parsed.tokenizerDictionary ?? {};
+    return JSON.parse(raw) as {
+      audioDirs?: string[];
+      lyricsDirs?: string[];
+      videoDirs?: string[];
+      dictionaryDbPath?: string;
+      tokenizerDictionary?: TokenizerDictionarySettings;
+      tts?: TtsSettings;
+    };
   } catch {
     return {};
   }
@@ -71,19 +84,19 @@ interface TtsSettings {
   speed?: number;
 }
 
+/** 日语分词词典选择（读 settings.json 的 `tokenizerDictionary` 节）。 */
+async function readTokenizerDictionarySettings(): Promise<TokenizerDictionarySettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  return (await readWorkspaceSettings(root)).tokenizerDictionary ?? {};
+}
+
 /**
  * 读取 `data/settings.json` 的 `tts` 节。与分词词典同理：声线/语速/引擎路径是
  * 曲库级配置，CLI 的 `tts` 子命令应跟随设置页选择（缺文件/坏 JSON 一律按空处理）。
  */
 async function readTtsSettings(): Promise<TtsSettings> {
   const root = await findWorkspaceRoot(process.cwd());
-  try {
-    const raw = await readFile(path.resolve(root, 'data/settings.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { tts?: TtsSettings };
-    return parsed.tts ?? {};
-  } catch {
-    return {};
-  }
+  return (await readWorkspaceSettings(root)).tts ?? {};
 }
 
 /**
@@ -110,57 +123,17 @@ async function resolveJaDictKindForQuery(): Promise<string> {
   });
 }
 
-async function getWorkspacePaths(): Promise<{
-  audioDirs: string[];
-  lyricsDirs: string[];
-  videoDirs: string[];
-  dbPath: string;
-  dictionaryDbPath: string;
-}> {
+/**
+ * 解析曲库路径与数据库路径（ADR-0038 决策 6 / 审计 A-04）。
+ *
+ * 读 `data/settings.json` 后交给 `@okashi/core` 的**单一实现**（与桌面端同源）——
+ * 优先级、env 变量名与默认值不再在本文件手抄；env 仍是 override（桌面端重建时注入）。
+ * 直接效果：`dev:cli -- rebuild` 不再按默认值解析曲库、**不再清空真实索引**。
+ */
+async function getWorkspacePaths(): Promise<ResolvedWorkspacePaths> {
   const root = await findWorkspaceRoot(process.cwd());
-
-  // Backend may pass multiple dirs joined by path.delimiter (; on Windows, : on Unix)
-  const envAudioRaw = process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
-  const envLyricsRaw = process.env.OKASHI_LYRICS_DIR;
-  // 视频目录（ADR-0027 §4）：未设置 = 不扫视频（与改动前行为一致）
-  const envVideoRaw = process.env.OKASHI_VIDEO_DIR;
-
-  const audioDirs = envAudioRaw
-    ? envAudioRaw
-        .split(path.delimiter)
-        .filter((d) => d.length > 0)
-        .map((d) => path.resolve(root, d))
-    : [path.resolve(root, 'data/library')];
-
-  const lyricsDirs = envLyricsRaw
-    ? envLyricsRaw
-        .split(path.delimiter)
-        .filter((d) => d.length > 0)
-        .map((d) => path.resolve(root, d))
-    : [...audioDirs];
-
-  const videoDirs = envVideoRaw
-    ? envVideoRaw
-        .split(path.delimiter)
-        .filter((d) => d.length > 0)
-        .map((d) => path.resolve(root, d))
-    : [];
-
-  const dbPath = process.env.OKASHI_DB_PATH
-    ? path.resolve(root, process.env.OKASHI_DB_PATH)
-    : path.resolve(root, 'data/okashi.sqlite');
-
-  const dictionaryDbPath = process.env.OKASHI_DICTIONARY_DB_PATH
-    ? path.resolve(root, process.env.OKASHI_DICTIONARY_DB_PATH)
-    : path.resolve(root, 'data/dictionaries.sqlite');
-
-  return {
-    audioDirs,
-    lyricsDirs,
-    videoDirs,
-    dbPath,
-    dictionaryDbPath
-  };
+  const settings = await readWorkspaceSettings(root);
+  return resolveWorkspacePaths({ root, settings, env: process.env });
 }
 
 /** ADR-0016：并发 env 解析。未设置时返回 undefined，让 indexer 的串行默认值（1）生效。 */

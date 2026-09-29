@@ -1,6 +1,7 @@
 import path from 'node:path';
 import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
+import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
 import type { TtsSettings } from '@shared/types/tts.js';
 
 let runtimeAudioDirs: string[] | null = null;
@@ -191,63 +192,26 @@ export async function resolveDesiredJaDictKind(): Promise<string> {
   });
 }
 
-export async function getWorkspacePaths(): Promise<{
-  audioDirs: string[];
-  lyricsDirs: string[];
-  videoDirs: string[];
-  dbPath: string;
-  dictionaryDbPath: string;
-}> {
+/**
+ * 解析曲库路径与数据库路径。
+ *
+ * 优先级（运行时 → settings.json → env → 默认值）、env 变量名与默认值**不在本文件**：
+ * 单一实现在 `@okashi/core` 的 `resolveWorkspacePaths`（ADR-0038 决策 6 / 审计 A-04），
+ * CLI 侧调用同一函数 —— 两侧各写一份就是「CLI 裸跑 rebuild 清空索引」那类事故的土壤。
+ */
+export async function getWorkspacePaths(): Promise<ResolvedWorkspacePaths> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
-
-  let audioDirs: string[];
-  let lyricsDirs: string[];
-  let videoDirs: string[];
-
-  if (runtimeAudioDirs && runtimeAudioDirs.length > 0) {
-    audioDirs = runtimeAudioDirs.map((d) => path.resolve(root, d));
-  } else if (settings?.audioDirs && settings.audioDirs.length > 0) {
-    audioDirs = settings.audioDirs.map((d) => path.resolve(root, d));
-  } else {
-    const envAudio = process.env.OKASHI_AUDIO_DIR ?? process.env.OKASHI_LIBRARY_DIR;
-    audioDirs = envAudio ? [path.resolve(root, envAudio)] : [path.resolve(root, 'data/library')];
-  }
-
-  if (runtimeLyricsDirs && runtimeLyricsDirs.length > 0) {
-    lyricsDirs = runtimeLyricsDirs.map((d) => path.resolve(root, d));
-  } else if (settings?.lyricsDirs && settings.lyricsDirs.length > 0) {
-    lyricsDirs = settings.lyricsDirs.map((d) => path.resolve(root, d));
-  } else {
-    const envLyrics = process.env.OKASHI_LYRICS_DIR;
-    lyricsDirs = envLyrics ? [path.resolve(root, envLyrics)] : [...audioDirs];
-  }
-
-  // 视频目录**不**回落到音频目录：空数组就是「不扫视频」的开关关闭态。
-  if (runtimeVideoDirs !== null) {
-    videoDirs = runtimeVideoDirs.map((d) => path.resolve(root, d));
-  } else if (settings?.videoDirs && settings.videoDirs.length > 0) {
-    videoDirs = settings.videoDirs.map((d) => path.resolve(root, d));
-  } else {
-    const envVideo = process.env.OKASHI_VIDEO_DIR;
-    videoDirs = envVideo ? [path.resolve(root, envVideo)] : [];
-  }
-
-  const dbPathResolved = process.env.OKASHI_DB_PATH
-    ? path.resolve(root, process.env.OKASHI_DB_PATH)
-    : path.resolve(root, 'data/okashi.sqlite');
-  const rawDictionaryDbPath = process.env.OKASHI_DICTIONARY_DB_PATH?.trim() || settings?.dictionaryDbPath?.trim();
-  const dictionaryDbPath = rawDictionaryDbPath
-    ? path.resolve(root, rawDictionaryDbPath)
-    : path.resolve(root, 'data/dictionaries.sqlite');
-
-  return {
-    audioDirs,
-    lyricsDirs,
-    videoDirs,
-    dbPath: dbPathResolved,
-    dictionaryDbPath
-  };
+  return resolveWorkspacePaths({
+    root,
+    settings,
+    env: process.env,
+    runtime: {
+      audioDirs: runtimeAudioDirs,
+      lyricsDirs: runtimeLyricsDirs,
+      videoDirs: runtimeVideoDirs
+    }
+  });
 }
 
 export function setRuntimeLibraryPaths(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): void {

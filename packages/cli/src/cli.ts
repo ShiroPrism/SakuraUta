@@ -15,7 +15,7 @@ import {
   resolveJaDictKind,
   type TokenizerDictionarySettings
 } from '@okashi/jp-nlp';
-import { SqliteSearchService } from '@okashi/search';
+import { SqliteSearchService, type SearchHit } from '@okashi/search';
 import { DictionaryStore, importYomitanZip } from '@okashi/dictionary';
 import {
   TtsCache,
@@ -243,11 +243,25 @@ async function handleSearch(word: string): Promise<void> {
     }
   }
 
-  const hits = await searchService.searchAny?.(candidates.slice(0, SEARCH_CANDIDATE_BUDGET), {
-    primaryTerm: word
-  });
+  // C6：查询失败不再静默成「无结果」——显式报错并让退出码非零（返回 null 表示已报错）。
+  const runSearch = async (): Promise<SearchHit[] | null> => {
+    try {
+      return (
+        (await searchService.searchAny?.(candidates.slice(0, SEARCH_CANDIDATE_BUDGET), { primaryTerm: word })) ?? []
+      );
+    } catch (error) {
+      console.error(`Search failed: ${error instanceof Error ? error.message : String(error)}`);
+      process.exitCode = 1;
+      return null;
+    }
+  };
 
-  if (!hits || hits.length === 0) {
+  const hits = await runSearch();
+  if (!hits) {
+    return;
+  }
+
+  if (hits.length === 0) {
     console.log(`No result for: ${word}`);
     return;
   }

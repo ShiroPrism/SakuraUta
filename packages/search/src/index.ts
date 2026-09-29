@@ -33,6 +33,27 @@ export interface SearchAnyOptions {
 /** 词频统计词性筛选（ADR-0013）：content 为默认实词口径（名/动/形容/副词）。 */
 export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
 
+/**
+ * 查询失败（ADR-0038 决策 6 之后的 C6 / 审计 A-08）。
+ *
+ * 此前 `searchAny` / `wordStats` 把任何异常都吞成「零命中 / 空结果」——调用方与用户
+ * 无法区分「没有匹配」与「查询坏了」，而本仓已因这类静默降级踩过坑（见
+ * `doc/glossary.md` 的「静默降级」与视频命名审计的「静默零命中」）。
+ *
+ * `code` 只分两类，够调用方决定怎么呈现即可，不做错误码体系：
+ * - `db_unavailable`：打不开索引库（缺文件、损坏、权限）；
+ * - `sql_failed`：库能打开但查询失败。
+ */
+export class SearchQueryError extends Error {
+  readonly code: 'db_unavailable' | 'sql_failed';
+
+  constructor(message: string, code: 'db_unavailable' | 'sql_failed') {
+    super(message);
+    this.name = 'SearchQueryError';
+    this.code = code;
+  }
+}
+
 export interface WordStatsOptions {
   posFilter?: WordStatsPosFilter; // 默认 'content'
   songIds?: string[]; // 提供时只统计这些歌（播放列表范围）
@@ -94,10 +115,15 @@ export class SqliteSearchService implements SearchService {
     // 整词命中判定用的主查询词（NFC 归一）
     const primaryTerm = options?.primaryTerm?.trim().normalize('NFC') ?? '';
 
-    let db: Database.Database | undefined;
+    let db: Database.Database;
     try {
       db = new Database(this.dbPath);
+    } catch {
+      // 打开失败 = 库不可用（C6）：显式抛错，不再吞成零命中。
+      throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
+    }
 
+    try {
       // 跨形召回：base_form 精确匹配 + reading 列匹配（可愛い ↔ かわいい ↔ カワイイ，
       // 查询侧由 expandReadingCandidates 构造读音候选；同音噪声由相关性排序压底）。
       const placeholders = normalizedTerms.map(() => '?').join(', ');
@@ -260,10 +286,14 @@ export class SqliteSearchService implements SearchService {
         .map((entry) => entry[1]);
 
       return this.limit ? ranked.slice(0, this.limit) : ranked;
-    } catch {
-      return [];
+    } catch (error) {
+      // 查询失败 = 库能打开但 SQL 坏了（C6）：显式抛错，让界面区分「没有结果」与「查询失败」。
+      throw new SearchQueryError(
+        `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
+        'sql_failed'
+      );
     } finally {
-      db?.close();
+      db.close();
     }
   }
 
@@ -306,11 +336,9 @@ export class SqliteSearchService implements SearchService {
    * 「全部」口径只放开虚词。
    * posFilter 默认 'content'（名/動/形容/副詞）。SQL 按 (base_form, pos, reading)
    * 组合分组，JS 内归并出每个词典形的总次数与众数 pos/reading（平票取先出现者，稳定）。
-   * 出错时静默降级为空结果（与 searchAny 一致），由调用方呈现错误态。
+   * 查询失败抛 `SearchQueryError`（C6）：不再静默降级为空结果。
    */
   async wordStats(options?: WordStatsOptions): Promise<WordStatsResult> {
-    const emptyResult: WordStatsResult = { entries: [], totalCount: 0, totalWords: 0 };
-
     const posFilter: WordStatsPosFilter = options?.posFilter ?? 'content';
     const songIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
 
@@ -320,10 +348,14 @@ export class SqliteSearchService implements SearchService {
       effectiveLimit = options.limit > 0 ? Math.floor(options.limit) : 0;
     }
 
-    let db: Database.Database | undefined;
+    let db: Database.Database;
     try {
       db = new Database(this.dbPath, { readonly: true });
+    } catch {
+      throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
+    }
 
+    try {
       const whereClauses = ["lt.lang = 'ja'", "lt.pos != 'unknown'", "lt.base_form != ''"];
       if (posFilter !== 'all') {
         whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[posFilter]);
@@ -417,10 +449,13 @@ export class SqliteSearchService implements SearchService {
         totalCount,
         totalWords: byWord.size
       };
-    } catch {
-      return emptyResult;
+    } catch (error) {
+      throw new SearchQueryError(
+        `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
+        'sql_failed'
+      );
     } finally {
-      db?.close();
+      db.close();
     }
   }
 }

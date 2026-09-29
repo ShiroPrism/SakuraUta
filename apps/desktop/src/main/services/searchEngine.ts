@@ -118,16 +118,10 @@ export async function executeSearch(
 ): Promise<SearchApiResponse> {
   const normalizedInput = normalizeSearchWord(word);
   if (!analyzer || !searchService) {
-    return {
-      results: [],
-      query: {
-        originalWord: normalizedInput.originalWord,
-        word: normalizedInput.normalizedWord,
-        normalizedByWanakana: normalizedInput.normalizedByWanakana,
-        candidates: [],
-        tokens: []
-      }
-    };
+    // C6（审计 A-08）：后端未就绪**显式报错**，不再返回空结果 —— 空结果会让界面
+    // 显示「没有找到结果」，与「查询坏了」不可区分。启动期 bootstrap 在开窗前完成，
+    // 走到这里通常意味着初始化失败（如索引库不可用），属于该被看见的错误。
+    throw new Error('搜索后端未就绪（analyzer / searchService 未初始化）');
   }
 
   const analysis = analyzer.analyzeForSearch

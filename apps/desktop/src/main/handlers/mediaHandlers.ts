@@ -2,10 +2,7 @@ import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
 import type { CoverSource } from '../services/fileResolver.js';
-
-// arch-gate:allow-single-db-entry 现状：`/api/song-stats` 在 handler 内自开只读连接（审计 A-06/A-07）。
-// arch-gate:allow-handler-no-db 现状：同上，动态 import better-sqlite3。
-// 由 C2（连接收敛）与 C4（handler 下沉）完成后删除本豁免。
+import { openIndexReadOnce } from '../services/indexDb.js';
 
 export async function handleAudioPathRequest(
   req: IncomingMessage,
@@ -472,8 +469,7 @@ export async function handleSongStatsRequest(
     let duration = 0;
     if (dbPath) {
       try {
-        const Database = (await import('better-sqlite3')).default;
-        const db = new Database(dbPath, { readonly: true });
+        const db = openIndexReadOnce(dbPath);
         try {
           const row = db.prepare('SELECT duration_sec FROM song_state WHERE song_id = ?').get(songId) as
             { duration_sec?: number } | undefined;

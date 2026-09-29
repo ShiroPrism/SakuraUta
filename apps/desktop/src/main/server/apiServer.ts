@@ -1,6 +1,7 @@
 import { app } from 'electron';
 import { createServer } from 'node:http';
-import Database from 'better-sqlite3';
+
+import { openIndexWrite } from '../services/indexDb.js';
 
 import { handleSearchRequest, handleWordStatsRequest } from '../handlers/queryHandlers.js';
 import {
@@ -70,8 +71,6 @@ import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
 import * as ttsService from '../services/ttsService.js';
 
-// arch-gate:allow-single-db-entry 现状：`PUT /api/song-duration` 在 handler 内直接开库写（审计 A-06/A-07）。
-// 由 C2（连接收敛）与 C4（写入下沉）完成后删除本豁免。
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
 export async function startInProcessApiServer(): Promise<void> {
@@ -350,7 +349,7 @@ export async function startInProcessApiServer(): Promise<void> {
         }
         const currentDbPath = searchRuntime.getCurrentDbPath();
         if (currentDbPath) {
-          const db = new Database(currentDbPath);
+          const db = openIndexWrite(currentDbPath);
           try {
             db.prepare(`UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?`).run(
               payload.durationSec,

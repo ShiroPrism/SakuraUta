@@ -1,7 +1,7 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { migrateIndexSchemaIdentifiers, resolveIndexColumn } from '@okashi/core';
+import { resolveIndexColumn } from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
@@ -22,9 +22,9 @@ import {
 import { dedupeRoots, resolveLibraryRoot } from './libraryRoots.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
+import { openIndexReadOnce, openIndexWrite } from './indexDb.js';
 
-// arch-gate:allow-single-db-entry 现状：本模块 5 处自开连接（含读路径以 rw 打开，审计 A-07）。
-// 由 C2（.trellis/tasks/09-29-single-db-entry）收敛到 main/services/indexDb.ts 后删除本豁免。
+// 连接与 schema 收敛统一走 `indexDb`（ADR-0038 决策 2）；本模块只读/短写，不自己 open。
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
   // DB tokens are authoritative. Lines lacking readings (rare: punctuation/symbols)
   // simply show no furigana — see ADR-003.
@@ -78,7 +78,7 @@ export async function handleSongLines(
 
   let db: Database.Database | undefined;
   try {
-    db = new Database(currentDbPath, { readonly: true });
+    db = openIndexReadOnce(currentDbPath);
     const rows = db
       .prepare(
         `
@@ -203,9 +203,8 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
   }
 
   metadataBackfillInFlight = (async () => {
-    const db = new Database(dbPath);
+    const db = openIndexWrite(dbPath);
     try {
-      ensureSongMetadataColumns(db);
       const cacheMetadata = db.prepare(
         'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
       );
@@ -245,8 +244,7 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
 
   let db: Database.Database | undefined;
   try {
-    db = new Database(currentDbPath);
-    ensureSongStateSchema(db);
+    db = openIndexReadOnce(currentDbPath);
     const columns = new Set(
       (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((c) => c.name)
     );
@@ -341,44 +339,10 @@ function parseSongIdFallback(songId: string): Pick<SongMetadata, 'title' | 'arti
   };
 }
 
-/**
- * **读路径自愈点**（ADR-0030 §3 的第 ① 层）：打开即迁移，用户不需要任何手动重建。
- *
- * 为什么必须在读路径上也做一次：写路径的权威迁移点是 `indexer.ensureSchema()`，但它只在
- * index / rebuild / backfill / enrich 时被调用，而本函数所在的读路径是**纯只读**的、
- * 可能先于任何一次索引运行。缺这一层，「新代码 + 未迁移的旧库」会查询不存在的列名 ——
- * 表现为打开应用就查不到歌，且没有任何解释。
- *
- * 这是一个**有先例**的位置：`ensureSongMetadataColumns` 本就在读路径上
- * `new Database(path)` 读写并 `ADD COLUMN`（见 ADR-0030 §3）。
- *
- * ⚠️ 改名清单本身**不是**在这里定义的 —— 它来自 `@okashi/core` 的
- * `migrateIndexSchemaIdentifiers()`，与 indexer 共用同一份实现（ADR-0038 之后桌面端
- * 经 worker_thread 调用 indexer，但读路径仍不依赖 `@okashi/indexer` 包），
- * 若各写一份清单就会产生两份会漂移的改名表 —— 而消除这类漂移正是本次重构的目的。
- */
-function ensureSongStateSchema(db: Database.Database): void {
-  migrateIndexSchemaIdentifiers(db);
-  ensureSongMetadataColumns(db);
-}
-
-function ensureSongMetadataColumns(db: Database.Database): void {
-  const columnNames = new Set(
-    (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((column) => column.name)
-  );
-  if (!columnNames.has('meta_title')) {
-    db.exec('ALTER TABLE song_state ADD COLUMN meta_title TEXT');
-  }
-  if (!columnNames.has('meta_artist')) {
-    db.exec('ALTER TABLE song_state ADD COLUMN meta_artist TEXT');
-  }
-  if (!columnNames.has('meta_album')) {
-    db.exec('ALTER TABLE song_state ADD COLUMN meta_album TEXT');
-  }
-  if (!columnNames.has('meta_has_cover')) {
-    db.exec('ALTER TABLE song_state ADD COLUMN meta_has_cover INTEGER DEFAULT 0');
-  }
-}
+// 读路径自愈点已收敛到唯一入口（ADR-0038 决策 2 / 审计 A-07）：
+// `indexDb` 在**任何一次打开索引库**（只读或写）前都会先跑一次
+// `migrateIndexSchemaIdentifiers` + `meta_*` 补列，因此本模块不再持有 schema 知识，
+// 也不再为了跑迁移而把读路径开成 rw。
 
 async function readSongMetadata(songId: string, audioPath: string): Promise<SongMetadata> {
   const fallback = parseSongIdFallback(songId);
@@ -414,8 +378,7 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   // Fast path: check if metadata is cached in song_state.
   let db: Database.Database | undefined;
   try {
-    db = new Database(currentDbPath);
-    ensureSongMetadataColumns(db);
+    db = openIndexWrite(currentDbPath);
 
     const row = db
       .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
@@ -489,7 +452,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
 
   let db: Database.Database | undefined;
   try {
-    db = new Database(currentDbPath, { readonly: true });
+    db = openIndexReadOnce(currentDbPath);
 
     // Find the lyric line at the given time (with small tolerance)
     const tolerance = 0.05;

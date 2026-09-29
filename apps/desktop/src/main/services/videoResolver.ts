@@ -2,6 +2,8 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { resolveIndexColumn } from '@okashi/core';
 
+import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
+
 /**
  * 视频条目的路径解析与 MIME 判定。
  *
@@ -12,32 +14,13 @@ import { resolveIndexColumn } from '@okashi/core';
  * `clearPathCaches:179` 同形，需要清理时各自调用自己的那个。
  */
 
-// arch-gate:allow-single-db-entry 现状：与 fileResolver 同形，本模块另持一份只读池（审计 A-07）。
-// 由 C2（.trellis/tasks/09-29-single-db-entry）收敛到 main/services/indexDb.ts 后删除本豁免。
-// 与 fileResolver 同形：better-sqlite3 是同步 API，每次 open/close 都阻塞事件循环，
-// 而 `<video>` 一次播放会发多个 Range 请求 → 句柄必须复用。
-const readOnlyDbCache = new Map<string, Database.Database>();
+// 只读句柄归 `indexDb` 池所有（ADR-0038 决策 2）：<video> 一次播放会发多个 Range 请求，
+// 句柄必须复用，但池只留一份。关闭语义保留（`closeVideoReadOnlyDbs` 与 `closeReadOnlyDbs` 同源）。
+const getReadOnlyDb = openIndexRead;
 
-function getReadOnlyDb(dbPath: string): Database.Database {
-  let db = readOnlyDbCache.get(dbPath);
-  if (!db) {
-    db = new Database(dbPath, { readonly: true });
-    db.pragma('journal_mode = WAL');
-    readOnlyDbCache.set(dbPath, db);
-  }
-  return db;
-}
-
-/** 进程退出时收掉只读句柄（与 `fileResolver.closeReadOnlyDbs` 同形，各关各的）。 */
+/** 进程退出时收掉只读句柄（转发到唯一入口；重复调用是空操作）。 */
 export function closeVideoReadOnlyDbs(): void {
-  for (const db of readOnlyDbCache.values()) {
-    try {
-      db.close();
-    } catch {
-      // ignore
-    }
-  }
-  readOnlyDbCache.clear();
+  closeIndexReadDbs();
 }
 
 // songId → 视频路径。索引重建期间路径不会变（与音频侧同一口径）。

@@ -1,0 +1,131 @@
+/**
+ * 索引库（`data/okashi.sqlite`）的**唯一连接入口**（ADR-0038 决策 2）。
+ *
+ * 为什么要有这个模块（审计 A-07）：
+ * - 此前 desktop 侧有 8 个 `new Database` 入口、三种连接纪律（常驻池 / 每次新开 /
+ *   读路径以 rw 打开），两处 handler 直接开库；pragma 与 schema 收敛点各写各的。
+ * - 「读路径以 rw 打开」的真实动机是**跑迁移**（`ensureSongStateSchema`），
+ *   于是迁移与查询混在同一个连接里，无法判断某次打开到底会不会写库。
+ *
+ * 现在的纪律：
+ * - `openIndexRead(dbPath)`：只读、按路径池化；**首次打开前**用一次性写连接把 schema 收敛掉
+ *   （`migrateIndexSchemaIdentifiers` + `meta_*` 补列），此后查询路径永不写库。
+ * - `openIndexWrite(dbPath)`：每次新建，**调用方负责 `close()`**（写操作都是短事务）。
+ * - 调用方**不得** `close()` 只读池返回的连接（池化句柄归本模块所有）。
+ */
+import Database from 'better-sqlite3';
+import { migrateIndexSchemaIdentifiers } from '@okashi/core';
+
+/** 只读连接池：better-sqlite3 是同步 API，每次 open/close 都阻塞事件循环；`<video>` 一次
+ *  播放会发多个 Range 请求、歌曲列表会命中多次路径解析 —— 句柄必须复用。 */
+const readOnlyDbs = new Map<string, Database.Database>();
+
+/** 已完成 schema 收敛的库路径（进程内一次，替代此前「每次调用都探测/ALTER」的形态）。 */
+const schemaConverged = new Set<string>();
+
+/** 与 `packages/indexer` 的 `applyPerformancePragmas` 同源（写连接用）。 */
+function applyWritePragmas(db: Database.Database): void {
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA synchronous = NORMAL;');
+  db.exec('PRAGMA temp_store = MEMORY;');
+  db.exec('PRAGMA mmap_size = 268435456;');
+  db.exec('PRAGMA cache_size = -65536;');
+  db.exec('PRAGMA wal_autocheckpoint = 1000;');
+}
+
+/** `song_state` 是否存在（全新库/未索引过时不存在，不能盲目 ALTER）。 */
+function hasSongStateTable(db: Database.Database): boolean {
+  const rows = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'song_state'")
+    .all() as Array<{ name: string }>;
+  return rows.length > 0;
+}
+
+/** `meta_*` 是后加列（元数据缓存）；在库已建表时才补，缺表时留给 indexer 的 ensureSchema 建。 */
+function ensureSongMetadataColumns(db: Database.Database): void {
+  const columnNames = new Set(
+    (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((column) => column.name)
+  );
+  if (!columnNames.has('meta_title')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_title TEXT');
+  }
+  if (!columnNames.has('meta_artist')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_artist TEXT');
+  }
+  if (!columnNames.has('meta_album')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_album TEXT');
+  }
+  if (!columnNames.has('meta_has_cover')) {
+    db.exec('ALTER TABLE song_state ADD COLUMN meta_has_cover INTEGER DEFAULT 0');
+  }
+}
+
+/**
+ * 首次打开某个库路径时收敛一次 schema（ADR-0030 §3 的读路径自愈点）。
+ *
+ * ⚠️ 顺序与 indexer 的 `ensureSchema` 一致：改名迁移必须在任何 CREATE/ALTER 之前
+ * （反过来的话「表还是旧名、列已是新名」的中间态会让人查不出问题）。
+ */
+function ensureSchemaConverged(dbPath: string): void {
+  if (schemaConverged.has(dbPath)) {
+    return;
+  }
+  const db = new Database(dbPath);
+  try {
+    applyWritePragmas(db);
+    if (hasSongStateTable(db)) {
+      migrateIndexSchemaIdentifiers(db);
+      ensureSongMetadataColumns(db);
+    }
+  } finally {
+    db.close();
+  }
+  schemaConverged.add(dbPath);
+}
+
+/** 只读连接（池化）。首次打开前确保 schema 已收敛。 */
+export function openIndexRead(dbPath: string): Database.Database {
+  const cached = readOnlyDbs.get(dbPath);
+  if (cached) {
+    return cached;
+  }
+
+  ensureSchemaConverged(dbPath);
+  const db = new Database(dbPath, { readonly: true });
+  db.pragma('journal_mode = WAL');
+  readOnlyDbs.set(dbPath, db);
+  return db;
+}
+
+/** 写连接（每次新建，调用方 `close()`）。 */
+export function openIndexWrite(dbPath: string): Database.Database {
+  ensureSchemaConverged(dbPath);
+  const db = new Database(dbPath);
+  applyWritePragmas(db);
+  return db;
+}
+
+/**
+ * 一次性只读连接（调用方 `close()`）。
+ *
+ * 用于单次查询（歌词行 / 行 token / 曲库列表）：池化对这些调用收益有限，
+ * 而「不得 close 池句柄」的纪律对一次性读取反而容易踩错，故显式区分两种入口。
+ */
+export function openIndexReadOnce(dbPath: string): Database.Database {
+  ensureSchemaConverged(dbPath);
+  const db = new Database(dbPath, { readonly: true });
+  db.pragma('journal_mode = WAL');
+  return db;
+}
+
+/** 关闭全部只读池（历史入口名见 `fileResolver.closeReadOnlyDbs` / `videoResolver.closeVideoReadOnlyDbs`）。 */
+export function closeIndexReadDbs(): void {
+  for (const db of readOnlyDbs.values()) {
+    try {
+      db.close();
+    } catch {
+      // ignore
+    }
+  }
+  readOnlyDbs.clear();
+}

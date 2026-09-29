@@ -6,6 +6,8 @@ import { parseFile } from 'music-metadata';
 import { resolveIndexColumn } from '@okashi/core';
 import { detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
 
+import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
+
 export interface LyricsMetadataTag {
   key: string;
   label: string;
@@ -147,32 +149,13 @@ async function markNoEmbeddedCover(cacheDir: string, cacheKey: string): Promise<
   await writeFile(getNoEmbeddedMarkerPath(cacheDir, cacheKey), '');
 }
 
-// arch-gate:allow-single-db-entry 现状：本模块自持只读连接池（审计 A-07 的 8 个入口之一）。
-// 由 C2（.trellis/tasks/09-29-single-db-entry）收敛到 main/services/indexDb.ts 后删除本豁免。
-// Persistent read-only DB connection cache — avoids repeated open/close overhead
-// on every resolveAudioPath/resolveTextPath call (better-sqlite3 is synchronous,
-// each open/close blocks the event loop).
-const readOnlyDbCache = new Map<string, Database.Database>();
-
-function getReadOnlyDb(dbPath: string): Database.Database {
-  let db = readOnlyDbCache.get(dbPath);
-  if (!db) {
-    db = new Database(dbPath, { readonly: true });
-    db.pragma('journal_mode = WAL');
-    readOnlyDbCache.set(dbPath, db);
-  }
-  return db;
-}
+// 只读连接池已收敛到唯一入口（ADR-0038 决策 2 / 审计 A-07）：本模块不再自己 open，
+// 只读句柄归 `indexDb` 池所有（调用方不得 close）。关闭语义保留给 shutdown / rebuild 后的
+// 既有调用点，内部转发。
+const getReadOnlyDb = openIndexRead;
 
 export function closeReadOnlyDbs(): void {
-  for (const db of readOnlyDbCache.values()) {
-    try {
-      db.close();
-    } catch {
-      // ignore
-    }
-  }
-  readOnlyDbCache.clear();
+  closeIndexReadDbs();
 }
 
 // In-memory cache for audioPath/textPath lookups (songId → path).

@@ -59,11 +59,19 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
 ## 4. Desktop-Specific Guardrails
 
 - Renderer must not directly use Node capabilities.
-- Use bridge/API contracts consistently across:
-  - `apps/desktop/src/main-dev.ts`
-  - `apps/desktop/src/main.ts` / `apps/desktop/src/preload.ts`
+- Business data goes over HTTP (in-process `127.0.0.1:3001`, ADR-0038 decision 3); IPC carries
+  native surfaces only (file dialogs / window controls / event pushes). Renderer-side entry points:
+  - `apps/desktop/src/renderer/utils/apiClient.ts` (the only business client)
+  - `apps/desktop/src/renderer/utils/audioUrl.ts` / `mediaUrl.ts` (media bytes — explicit exception)
+- Keep bridge contracts consistent across:
+  - `apps/desktop/src/main/index.ts` + `apps/desktop/src/main/handlers/*`
+  - `apps/desktop/src/preload/preload.ts`
   - `apps/desktop/src/renderer/env.d.ts`
-- Keep default development ports stable unless explicitly required (`5173`, `3001`).
+- The index family runs in a worker_thread (`src/main/workers/indexWorker.ts`) driven by
+  `src/main/services/indexTaskRunner.ts`; never spawn `pnpm` / the CLI from the desktop app.
+- The index DB is opened only through `src/main/services/indexDb.ts`; read paths are read-only
+  (pooled read handles must not be closed by callers).
+- Keep default development ports stable unless explicitly required (`5173`, `3001`, CDP `9222`).
 
 ## 5. Validation Matrix
 
@@ -76,7 +84,14 @@ This guide captures stable project knowledge migrated from AGENTS and changelog 
 ### Desktop-layer changes
 
 - `pnpm --filter @okashi/desktop build`
+- `pnpm check:architecture` (four boundary gates; exemptions must be retired, not relaxed)
 - Manual verification: app startup, search, click-to-play, lyrics sync
+- Index-family / worker changes: one incremental index + one rebuild on the **packaged** artifact
+  (`pnpm package:desktop` or `.deploy-app`), plus one **cancelled** rebuild (no lingering InProgress)
+- After editing `packages/*` sources: run `pnpm build` **before** desktop runtime verification —
+  cross-package resolution goes through `dist`
+- Validation cases asserting rejection/failure must use temp fixture dirs, never a real library root
+  (see `change-log/0.37.0.md` incident record)
 
 ### Search / routing / NLP-sensitive changes
 

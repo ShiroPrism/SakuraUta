@@ -13,9 +13,10 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - Read `apps/desktop/AGENTS.md` for desktop boundary rules.
 - Confirm the change stays in renderer scope and does not add Node/Electron direct access.
 - Check whether API contract changes require synchronized updates in:
-	- `apps/desktop/src/main-dev.ts`
-	- `apps/desktop/src/preload.ts`
+	- `apps/desktop/src/renderer/utils/apiClient.ts` (renderer 唯一业务传输入口，走 HTTP)
+	- `apps/desktop/src/preload/preload.ts` (仅原生面：对话框 / 窗口 / 事件)
 	- `apps/desktop/src/renderer/env.d.ts`
+	- 服务端对应实现：`apps/desktop/src/main/handlers/*`（transport）与 `apps/desktop/src/main/usecases/*`（规则/整形）
 - If search behavior, tokenization behavior, or payload shape changes, plan regression checks using the AGENTS query matrix.
 
 ## Guidelines Index

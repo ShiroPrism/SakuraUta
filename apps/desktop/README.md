@@ -5,17 +5,22 @@
 ## 架构
 
 ```text
-Electron Main (src/main.ts)
-  ├─ 启动 backend 子进程 (src/main-dev.ts, :3001，ELECTRON_RUN_AS_NODE)
-  └─ IPC 暴露给 Renderer (src/preload.ts → window.okashi)
+Electron Main (src/main/index.ts — 单一入口)
+  ├─ 进程内 HTTP API（src/main/server/apiServer.ts，127.0.0.1:3001）—— renderer 的唯一业务通道
+  ├─ 索引族 worker（src/main/workers/indexWorker.ts）—— worker_thread 内直调 @okashi/indexer，不经 CLI
+  └─ IPC 只暴露原生面（src/preload/preload.ts → window.okashi）：文件对话框 / 窗口控制 / 事件推送
 
 Renderer (Vue + Vite，dev server :5173)
-  └─ 通过 window.okashi 与 backend API 获取搜索/播放数据
+  ├─ 业务数据：src/renderer/utils/apiClient.ts（HTTP）
+  └─ 媒体字节：src/renderer/utils/audioUrl.ts / mediaUrl.ts（URL，唯一例外）
 ```
+
+上面的边界由 ADR-0038 固化，并由 `pnpm check:architecture` 的四条门禁断言
+（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）。
 
 构建由 `electron.vite.config.ts` 统一编排（ADR-0006），产物输出到 `out/`：
 
-- `out/main/main.js` + `out/main/main-dev.js`（主进程与 backend）
+- `out/main/main.js`（主进程）+ `out/main/indexWorker.js`（索引 worker）+ `out/main/dictionaryImportWorker.js`（词典导入 worker）
 - `out/preload/preload.cjs`（沙箱 preload，必须 CJS）
 - `out/renderer/`（Vue 前端）
 
@@ -24,10 +29,14 @@ Node 与 Electron ABI 通用，**无需 electron-rebuild**（ADR-0005）。
 
 ## 关键文件
 
-- `electron.vite.config.ts`：main/preload/renderer 构建编排
-- `src/main.ts`：Electron 主进程与 IPC
-- `src/main-dev.ts`：本地 HTTP API（搜索/音频/歌词时间轴）
-- `src/preload.ts`：`window.okashi` 桥接
+- `electron.vite.config.ts`：main/preload/renderer 构建编排（**新增 worker 入口必须在此注册**）
+- `src/main/index.ts`：Electron 主进程（bootstrap + `ipcMain.handle` 原生面转发）
+- `src/main/server/apiServer.ts`：进程内 HTTP API（搜索 / 歌曲 / 歌词 / 词典 / TTS / 设置）
+- `src/main/handlers/`：transport 层（解析 / 校验 / 状态码）；`src/main/usecases/`：含规则的用例
+- `src/main/services/indexDb.ts`：索引库唯一连接入口（ADR-0038 决策 2）
+- `src/main/workers/indexWorker.ts` + `src/main/services/indexTaskRunner.ts`：索引族执行体与任务句柄（ADR-0038 决策 1/5）
+- `src/preload/preload.ts`：`window.okashi` 桥接（仅文件对话框 / 窗口控制 / 事件）
+- `src/renderer/utils/apiClient.ts`：renderer 唯一业务传输入口（ADR-0038 决策 3）
 - `src/renderer/App.vue`：组合根（装配 composable + 模板绑定 + 挂载引导，ADR-0022）
 - `src/renderer/composables/`：状态与规则所在（含 App shell 模块：导航、外观、偏好、队列、浮层开关、派生数据刷新）
 - `src/renderer/composables/useViewBindings.ts`：RouterView 的 props/事件投影表（ADR-0021/0022）

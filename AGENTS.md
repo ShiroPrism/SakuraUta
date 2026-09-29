@@ -21,21 +21,24 @@
 - NLP 能力统一通过 `packages/jp-nlp` 暴露（Lindera 多语分词、语种路由、注音、罗马音、输入标准化）。词典为外部资产，新环境先 `pnpm fetch:dicts`。
 - 优先修根因，不做表面 patch。
 - 修改 API、IPC、数据结构时，必须同步更新调用方与类型声明。
-- 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`（⚠️ C1 起桌面端索引族不再经 CLI；在 C5 让 CLI 读取 `data/settings.json` 之前，CLI 裸跑 rebuild 会按 env/默认值解析曲库、可能清空现有索引 —— 需要重建时优先走桌面端「保存并重建」）。
-- ⚠️ **桌面端不得以子进程方式调用 `@okashi/cli` / `pnpm`**：索引族（index / rebuild / backfill-durations / enrich-tokens）由 **worker_thread 内执行的 `@okashi/indexer`** 承担；`@okashi/cli` 是开发 / 运维 / CI 入口，不是运行时依赖。见 ADR-0038 决策 1（C1 `09-29-index-in-worker` 落地，落地前现状以门禁豁免登记）。
-- ⚠️ **索引库连接只有一个入口**：`apps/desktop/src/main` 内 `new Database` 只允许出现在 `main/services/indexDb.ts`；读路径一律 readonly。见 ADR-0038 决策 2（C2 落地）。
-- ⚠️ **业务通道 HTTP-first**：新增业务能力一律走进程内 HTTP（`127.0.0.1:3001`），媒体字节（`/api/audio-file`、`/api/video-file`、`/api/cover-file`）是唯一例外；IPC 只承载原生面（对话框 / 窗口控制 / 事件推送）。renderer **不得**按「IPC or HTTP」自行二选一 —— 传输决策只在 api client 一处。见 ADR-0038 决策 3（C3 落地）。
-- ⚠️ **`main/handlers/*` 只做 transport**：参数解析、形状校验、状态码、写响应；禁止业务规则、文件系统遍历、SQL / `new Database`、改写 service 运行时状态对象。见 ADR-0038 决策 4（C4 落地）。
+- 修改索引、分词、召回或数据库 schema 后，必须提醒执行一次 `pnpm dev:cli -- rebuild`（CLI 与桌面端**同源解析** `data/settings.json`；日常重建入口仍是桌面端「保存并重建」）。
+- ⚠️ **索引族只在 worker 内执行，桌面端不得启动子进程**：index / rebuild / backfill-durations / enrich-tokens 一律经 `main/services/indexTaskRunner.ts` 在 worker_thread 内直调 `@okashi/indexer`；`@okashi/cli` 是开发 / 运维 / CI 入口，**不是运行时依赖**。族内**同一时刻至多一个任务**；索引完成后的后台阶段是 `backfill → enrich` **串行链**（各自 fire-and-forget 会互相顶掉、静默漏富化）；**rebuild 只跑 enrich**（不触发全量音频解码）。见 ADR-0038 决策 1/5。
+- ⚠️ **索引库连接只有一个入口**：`apps/desktop/src/main` 内 `new Database` 只允许出现在 `main/services/indexDb.ts`（池化只读 `openIndexRead` / 一次性只读 `openIndexReadOnce` / 短写 `openIndexWrite`）；**池句柄调用方不得 close**；读路径一律 readonly；schema 收敛（改名迁移 + 补列）只在该入口按库路径发生一次。见 ADR-0038 决策 2。
+- ⚠️ **业务通道 HTTP-first**：新增业务能力一律走进程内 HTTP（`127.0.0.1:3001`），媒体字节（`/api/audio-file`、`/api/video-file`、`/api/cover-file`）是唯一例外；IPC 只承载原生面（对话框 / 窗口控制 / 事件推送）。renderer 唯一业务入口是 `renderer/utils/apiClient.ts`，**不得**再写「IPC or HTTP」二选一。见 ADR-0038 决策 3。
+- ⚠️ **`main/handlers/*` 只做 transport**：参数解析、形状校验、状态码、写响应；含规则或整形的用例放 `main/usecases/*`（**只三处**：词频整形 / 重建编排 / 时长写入）——不得把新规则堆回 handler，也不得把它扩成通用分层。见 ADR-0038 决策 4。
+- ⚠️ **不得再造第二份真相**：跨进程共享的解析/口径只在 `@okashi/core`（schema 改名清单、曲库路径解析、词性口径、歌词文字判定）；配置解析优先级只在 `resolveWorkspacePaths`；同一能力不得出现第二实现 / 第二传输 / 第二连接。登记过的历史债见 [审计报告](doc/architecture-audit-2026-09-29.md)。
+- ⚠️ **已知未收敛（改前必读）**：搜索召回的候选编排在桌面端是 `main/services/searchEngine.ts`，CLI 的 `handleSearch` 是**待收敛的第二实现**（审计 A-03，两处已分叉）——改召回/候选口径必须两处同改并在 change-log 记录，直到收敛。
+- ⚠️ **不引入无 ADR 依据的抽象**：`utilityProcess` / 通用 JobRegistry / 事件总线 / 新 package 均属 ADR-0038 的「明确不做」，需要时先修订 ADR。
 
 ## 仓库结构
 
-- `apps/desktop`：Electron + Vue 桌面壳
-- `packages/core`：领域模型与共享类型
+- `apps/desktop`：Electron + Vue 桌面壳（索引族在 worker 内直调 indexer，不经 CLI）
+- `packages/core`：领域模型、共享类型与**跨进程契约**（schema 改名清单、曲库路径解析、词性口径、歌词文字判定）
 - `packages/jp-nlp`：多语言 NLP（Lindera 日/韩/中分词、英语 tokenizer、语种路由、用户词典、词形扩展、注音、罗马音、输入标准化）
 - `packages/lyric-parser`：LRC 解析
-- `packages/indexer`：扫描、建库、增量索引
-- `packages/search`：SQLite 查询与结果组织
-- `packages/cli`：CLI 入口
+- `packages/indexer`：扫描、建库、增量索引（被 desktop 的 worker 与 CLI 共用）
+- `packages/search`：SQLite 查询与结果组织（查询失败抛 `SearchQueryError`，不得吞成空结果）
+- `packages/cli`：开发/运维入口，读 `data/settings.json` 与桌面端同源解析路径
 - `data`：默认数据库与媒体目录
 - `scripts`：辅助脚本
 
@@ -57,7 +60,10 @@ pnpm --filter @okashi/desktop build
 ## 验证要求
 
 - 任何改动后：运行 `pnpm check:architecture`（四条边界门禁：main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）。既有豁免以 `// arch-gate:allow-<id> <理由>` 逐条登记在文件里；**批次完成后要删除豁免收网，而不是放宽门禁**。
-- 改索引族（index / rebuild / backfill-durations / enrich-tokens）或 worker 链路：除常规门禁外，必须在**打包产物**（`pnpm package:desktop` 或 `.deploy-app`）上至少完成一次增量索引与一次重建 —— 打包态曾是这四条管线的静默断裂点（ADR-0011 F-02 / ADR-0038 §背景）。
+- 改索引族（index / rebuild / backfill-durations / enrich-tokens）或 worker 链路：除常规门禁外，必须在**打包产物**（`pnpm package:desktop` 或 `.deploy-app`）上至少完成一次增量索引与一次重建 —— 打包态曾是这四条管线的静默断裂点（ADR-0011 F-02 / ADR-0038 §背景）；并实测一次**取消重建**（worker 终止、进度不残留 InProgress）。
+- ⚠️ 改 `packages/*` 源码后要做桌面端运行时验证：**必须先 `pnpm build`** —— 包间解析走 `dist`，否则验的是旧行为（已踩过一次）。
+- ⚠️ 校验类验证（「这个输入应当被拒绝 / 应当失败」）**一律用临时夹具目录**，不得拿真实曲库根当"应当失败"的输入 —— 曾因此以错误歌词根启动过一次重建并清空索引（见 [change-log/0.37.0.md](change-log/0.37.0.md) 的事故记录）。
+- 改配置解析 / 曲库路径链路：以 `pnpm dev:cli -- index` 作为同源判据 —— 应返回 `scannedSongs` 为真实曲库规模且 `removedSongs=0`、库内行数不变。
 - 改 `packages/*`：运行 `pnpm typecheck`、`pnpm test`，并至少做一次 `pnpm dev:cli -- search <关键词>` 冒烟验证。
 - 改 `apps/desktop/*`：运行 `pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击播放、歌词联动。
 - 改搜索精度：至少回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`。

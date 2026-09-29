@@ -21,13 +21,13 @@
 
 ## 目录结构（src/）
 
-- `src/main/`：Electron Main 进程，单一入口 `index.ts`（通过 `app.isPackaged` 区分开发/生产，不再有 `main.ts`/`main-dev.ts` 双入口）
+- `src/main/`：Electron Main 进程，单一入口 `index.ts`（通过 `app.isPackaged` 区分开发/生产）
   - `handlers/`：**transport 层**（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts` 等）—— 只做参数解析 / 形状校验 / 状态码 / 写响应；**禁止**业务规则、文件系统遍历、SQL 与 `new Database`、改写 service 运行时状态对象（ADR-0038 决策 4）
-  - `usecases/`：承载真正含规则或重复的用例（当前规划三处：`wordStats` 整形 / `libraryRebuild` 编排 / `songDuration` 写入）；新业务规则放这里，**不要落回 handler**（C3/C4 落地）
-  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典、词频统计）→ `songLibraryService.ts`（歌曲行/元数据/分词/词条详情）/`libraryIndexer.ts`（索引族编排与文件监听状态机）；另有 `ankiService.ts`、`fileResolver.ts`、`searchEngine.ts`、`dictionaryService.ts`、`ttsService.ts`、`libraryEvents.ts`
-    - `services/indexDb.ts`：**索引库唯一连接入口**（readonly / rw 两态 + pragma + schema 收敛一次）；其它模块不得 `new Database`（C2 落地）
-    - `services/indexTaskRunner.ts` + `workers/indexWorker.ts`：索引族的任务句柄与 worker_thread 执行体（C1 落地）—— 桌面端不得再 spawn `pnpm` / CLI
-  - `server/apiServer.ts`：进程内 HTTP API（`127.0.0.1:3001`），供 renderer 部分端点直接 `fetch()`
+  - `usecases/`：含规则或整形的用例（**只三处**：`word-stats` 整形 / 重建编排 / 时长写入）；新规则先想这里，**不要落回 handler**，也不要把它扩成通用分层
+  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典）→ `songLibraryService.ts`（歌曲行/元数据/分词/时长）/`libraryIndexer.ts`（索引族编排与文件监听状态机）；另有 `ankiService.ts`、`fileResolver.ts`、`videoResolver.ts`、`searchEngine.ts`、`dictionaryService.ts`、`ttsService.ts`、`libraryEvents.ts`
+    - `services/indexDb.ts`：**索引库唯一连接入口**（`openIndexRead` 池化只读 / `openIndexReadOnce` 一次性只读 / `openIndexWrite` 短写；首次打开收敛 schema 一次）——其它模块不得 `new Database`，**池句柄调用方不得 close**
+    - `services/indexTaskRunner.ts` + `workers/indexWorker.ts`：索引族的任务句柄（族内串行、可取消、退出收敛）与 worker_thread 执行体 —— 桌面端不得再 spawn `pnpm` / CLI
+  - `server/apiServer.ts`：进程内 HTTP API（`127.0.0.1:3001`）—— **唯一业务通道**（媒体字节与原生对话框除外）
   - `windows/mainWindow.ts`：窗口/菜单/窗口控制 IPC 创建逻辑
 - `src/preload/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
 - `src/shared/types/*`：跨 main/preload/renderer 共享类型，通过 `@shared/*` 别名引用（同时在 `electron.vite.config.ts` 与 `tsconfig.json` 中配置）
@@ -39,7 +39,8 @@
 
 ## 新增 main/ 子模块时的约束
 
-- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（参考现有依赖顺序：`workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer` → `apiServer` → `index.ts`）。C1/C2 之后新增 `indexDb`（被所有人依赖、自身不依赖任何人）与 `indexTaskRunner`（依赖 `indexDb`、被 `libraryIndexer` 依赖）；`workers/` 与 `usecases/` 不参与该链。
+- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（依赖顺序：`indexDb`（被所有人依赖、自身不依赖任何人）与 `workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer`（其任务句柄 `indexTaskRunner` 依赖 `indexDb`）→ `apiServer` → `index.ts`）；`workers/` 与 `usecases/` 不参与该链。
+- ⚠️ **新增 / 移动 worker 入口时必须在 `electron.vite.config.ts` 的 main rollup `input` 里注册**，且引用 URL 用 `new URL('./<name>.js', import.meta.url)` —— 本目录模块会被打进 `out/main/main.js`，只有**同目录**解析才对（写成 `../workers/…` 会在运行时 `Cannot find module`，已踩过一次）。
 - 边界门禁 `pnpm check:architecture` 会断言上面四条边界（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）：新增违规会被拦下；确需暂缓的按 `// arch-gate:allow-<id> <理由>` 在文件里登记，**批次完成后删除豁免收网**。
 - `main/index.ts` 只做 CDP 调试端口设置、`app` 生命周期钩子、`ipcMain.handle` 转发，不写业务逻辑；业务逻辑一律下沉到 `services/`。
 
@@ -65,6 +66,10 @@ pnpm --filter @okashi/desktop build
 ## 验证重点
 
 - 通用改动：`pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击命中后播放、歌词联动。
+- 改索引族 / worker / 任务句柄（`libraryIndexer`、`indexTaskRunner`、`workers/indexWorker`）：`pnpm check:architecture`；实机跑一次增量索引 + 一次重建，并**取消**一次重建（worker 终止、进度不残留 InProgress、随后可立即重启任务）；`/api/settings` 的进度/状态字段名与语义**逐字不变**；打包产物（`pnpm package:desktop` 或 `.deploy-app`）上再跑一次增量索引。⚠️ 改 `packages/*` 后先 `pnpm build` 再验桌面端（包间解析走 `dist`）。
+- 改数据库访问：`grep -rn "new Database" apps/desktop/src/main` 只应命中 `services/indexDb.ts`；读路径不得写库；旧库首开应能自动收敛 schema（改名迁移 + 补列）。
+- 改传输 / handler / apiClient：业务一律 HTTP；新增 IPC 方法前先确认它属于「原生面」三类（对话框 / 窗口 / 事件）；`dev:desktop:browser`（无 preload）下业务页可用且控制台 **0 error**。
+- 改曲库路径校验 / 设置页「保存并重建」：六条错误文案**逐字不变**；校验类用例一律用**临时夹具目录**（不得拿真实曲库根当"应当失败"的输入，见 change-log/0.37.0.md 的事故记录）。
 - 改 App shell（App.vue / `composables/useViewBindings.ts` / shell 类 composable）或路由绑定：⚠️ 原 `verify-app-shell.mjs` **仓库内已丢失**（自 09-18 起；0.32.4 起产物不再进平行目录，回归检查一律放根 `test/` 且必须环境无关）—— 请按下列覆盖面用直连 CDP 逐项实测（dev 应用在 `127.0.0.1:9222` 上运行），覆盖面为启动、侧栏七页、五十音图 46 格、搜索→点播→歌词联动、队列面板、正在播放浮层与歌词右键菜单、设置页、分词页（含零副作用）、歌词统计页与控制台零错误断言。
 - 改搜索 UI 或结果结构：额外回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`。
 - 改跨语言/汉字搜索：额外回归 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，并确认日语汉字查询的 token 展示为日语词性/读音（ADR-0009）。

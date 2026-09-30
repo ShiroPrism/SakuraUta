@@ -4,7 +4,9 @@
  * 覆盖：路径解析三优先级（手填 > 注册表 > 默认路径）、目录下
  * `vv-engine\run.exe` 优先于 `VOICEVOX.exe`、modelDir 推导、
  * ensureRunning（在线短路 / spawn + 轮询上线 / 启动超时 / 未安装）、
- * spawn 身份记录与 stopEngine（kill 后等下线）、--enable_mock 参数。
+ * spawn 身份记录与 stopEngine（kill 后等下线）、--enable_mock 参数、
+ * 生命周期收口（超时 kill + 清身份 / 引擎自崩清身份 / 用户自启绝不误杀 /
+ * 迟到 exit 不误清新身份）。
  */
 
 import test from 'node:test';
@@ -271,4 +273,129 @@ test('stopEngine：kill 后轮询至下线并清空身份；未 spawn 过返回 
   assert.equal(await manager.stopEngine(), true);
   assert.equal(manager.wasSpawnedByUs(), false);
   assert.equal(manager.getSpawnedInfo(), null);
+});
+
+// ── 生命周期收口：超时清理 / 自崩清理 / 归属回归 / 迟到 exit ──────────────
+
+/** 带事件面的 fake child：捕获 `on()` 注册的监听器，`emit()` 手动触发（模拟引擎自崩 / 迟到的 exit）。 */
+interface EventfulFakeChild extends SpawnedChild {
+  killCalls: number;
+  emit(event: 'exit' | 'error'): void;
+}
+
+function eventfulFakeChild(pid: number, onKill: () => void = () => undefined): EventfulFakeChild {
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>();
+  const child: EventfulFakeChild = {
+    pid,
+    killCalls: 0,
+    unref: () => undefined,
+    kill: () => {
+      child.killCalls += 1;
+      onKill();
+      return true;
+    },
+    on: (event, listener) => {
+      const list = listeners.get(event) ?? [];
+      list.push(listener);
+      listeners.set(event, list);
+      return child;
+    },
+    emit: (event) => {
+      for (const listener of listeners.get(event) ?? []) {
+        listener();
+      }
+    }
+  };
+  return child;
+}
+
+test('启动超时：kill 刚 spawn 的 child 并清空身份（不留孤儿、不说谎）', async () => {
+  const engine: FakeEngine = { online: false, versionCalls: 0, failTimesBeforeOnline: Number.MAX_SAFE_INTEGER };
+  const child = eventfulFakeChild(1);
+  const spawnImpl: SpawnLike = () => child;
+  const exe = 'D:/VOICEVOX/vv-engine/run.exe';
+  const { manager } = makeManager({
+    engine,
+    manualPath: exe,
+    fs: fakeFs([exe]),
+    spawn: spawnImpl,
+    startTimeoutMs: 30
+  });
+
+  await assert.rejects(
+    () => manager.ensureRunning(),
+    (error: unknown) => error instanceof TtsError && error.kind === 'engine_offline' && /超时/.test(error.message)
+  );
+  assert.ok(child.killCalls >= 1, '超时的 child 必须被 kill');
+  assert.equal(manager.wasSpawnedByUs(), false, '超时后不得留下假身份');
+  assert.equal(manager.getSpawnedInfo(), null);
+});
+
+test('引擎自崩：exit 监听清身份，随后 stopEngine 返回 false 且不再 kill', async () => {
+  const engine: FakeEngine = { online: false, versionCalls: 0, failTimesBeforeOnline: 0 };
+  const child = eventfulFakeChild(4321, () => {
+    engine.online = false;
+  });
+  const spawnImpl: SpawnLike = () => {
+    engine.online = true;
+    return child;
+  };
+  const exe = 'D:/VOICEVOX/vv-engine/run.exe';
+  const { manager } = makeManager({ engine, manualPath: exe, fs: fakeFs([exe]), spawn: spawnImpl });
+
+  await manager.ensureRunning();
+  assert.equal(manager.wasSpawnedByUs(), true);
+
+  engine.online = false;
+  child.emit('exit');
+  assert.equal(manager.wasSpawnedByUs(), false, '引擎自崩后不得对已死引擎说谎');
+
+  const killCallsBefore = child.killCalls;
+  assert.equal(await manager.stopEngine(), false, '已死引擎视同没 spawn 过，不得再动手');
+  assert.equal(child.killCalls, killCallsBefore);
+});
+
+test('归属回归：用户自启引擎（alreadyRunning）→ 不记身份、stopEngine 返回 false 且不 kill', async () => {
+  const engine: FakeEngine = { online: true, versionCalls: 0, failTimesBeforeOnline: 0 };
+  const child = eventfulFakeChild(999);
+  const spawnImpl: SpawnLike = () => child;
+  const { manager } = makeManager({ engine, spawn: spawnImpl });
+
+  const result = await manager.ensureRunning();
+  assert.equal(result.alreadyRunning, true);
+  assert.equal(manager.wasSpawnedByUs(), false);
+  assert.equal(await manager.stopEngine(), false);
+  assert.equal(child.killCalls, 0, '绝不动用户的引擎');
+});
+
+test('迟到 exit 不误清新身份：旧 child 的 exit 不影响之后重新 spawn 的归属', async () => {
+  const engine: FakeEngine = { online: false, versionCalls: 0, failTimesBeforeOnline: 0 };
+  const children: EventfulFakeChild[] = [];
+  const spawnImpl: SpawnLike = () => {
+    const child = eventfulFakeChild(1000 + children.length, () => {
+      engine.online = false;
+    });
+    children.push(child);
+    engine.online = true;
+    return child;
+  };
+  const exe = 'D:/VOICEVOX/vv-engine/run.exe';
+  const { manager } = makeManager({ engine, manualPath: exe, fs: fakeFs([exe]), spawn: spawnImpl });
+
+  await manager.ensureRunning();
+  const a = children[0];
+  assert.equal(manager.wasSpawnedByUs(), true);
+
+  engine.online = false;
+  a.emit('exit');
+  assert.equal(manager.wasSpawnedByUs(), false);
+
+  await manager.ensureRunning();
+  const b = children[1];
+  assert.equal(manager.wasSpawnedByUs(), true);
+  assert.equal(manager.getSpawnedInfo()?.pid, b.pid);
+
+  a.emit('exit');
+  assert.equal(manager.wasSpawnedByUs(), true, '新 child 的身份不得被旧 child 迟到的 exit 清掉');
+  assert.equal(manager.getSpawnedInfo()?.pid, b.pid);
 });

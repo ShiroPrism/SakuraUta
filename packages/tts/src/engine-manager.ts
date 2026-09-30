@@ -45,11 +45,13 @@ export interface SpawnedEngineInfo {
   startedAt: number;
 }
 
-/** 可注入的 spawn 形状（只用到这三个成员）。 */
+/** 可注入的 spawn 形状（只用到这几个成员）。 */
 export interface SpawnedChild {
   pid?: number;
   kill(signal?: string | number): unknown;
   unref?(): unknown;
+  // 可选成员：测试替身（fake child）没有事件面，挂监听处一律用可选链跳过。
+  on?(event: 'exit' | 'error', listener: (...args: unknown[]) => void): unknown;
 }
 
 export type SpawnLike = (
@@ -222,6 +224,16 @@ export class VoicevoxEngineManager {
     const args = options.mock ? ['--enable_mock'] : [];
     const child = this.spawnImpl(resolution.exePath, args, { detached: true, stdio: 'ignore' });
     child.unref?.();
+    // 引擎自崩时清掉身份，wasSpawnedByUs() 不得对已死引擎说谎。
+    // 必须比对身份：迟到的旧 child exit 不得清掉之后重新 spawn 的新身份。
+    child.on?.('exit', () => {
+      if (this.spawned?.child === child) {
+        this.spawned = null;
+      }
+    });
+    // spawn 已消失的 exe 会异步 emit 'error'（existsSync 预检只是 TOCTOU 保护）；
+    // 无人监听会炸掉宿主进程，这里吞掉，失败由下面的轮询超时统一给出。
+    child.on?.('error', () => {});
     this.spawned = {
       pid: child.pid,
       exePath: resolution.exePath,
@@ -237,6 +249,15 @@ export class VoicevoxEngineManager {
         return { alreadyRunning: false, version, pid: child.pid };
       }
       if (Date.now() >= deadline) {
+        // 先回收再抛错（顺序颠倒会让清理不可达）：超时不留孤儿、不留假身份。
+        try {
+          child.kill();
+        } catch {
+          // 进程可能已自行退出，清身份即可。
+        }
+        if (this.spawned?.child === child) {
+          this.spawned = null;
+        }
         throw new TtsError('engine_offline', `VOICEVOX 引擎启动超时（${this.startTimeoutMs}ms 内未上线）`);
       }
       await sleep(this.pollIntervalMs);

@@ -27,7 +27,7 @@
 4. **事件本身还缺一块**：`triggerEnrichTokens`（两阶段入库 phase 2，把兜底 token 换成真实 token，直接影响统计口径）退出时**不发** `library-index-updated`——即便加了失效逻辑，富化完成也不会通知前端。
 5. **重建中途读库会读到半量数据**：`rebuild()` 先 `DELETE` 全部 `lyric_tokens/song_lyrics/song_state`，再按 `commitEverySongs` 分批写回。重建期间查询得到的是"部分曲库"的统计（词条数、占比全错），此前统计页对此毫无防护。
 
-控制组实测（`scripts/verify-corpus-revision.mts`，场景 2）：换库后再次进入统计页 —— 请求数不变（仍 1 次），榜首仍是旧库的「君」。这就是 bug 的完整机制。
+控制组实测（`apps/desktop/test/corpus-revision.test.mts`，场景 2）：换库后再次进入统计页 —— 请求数不变（仍 1 次），榜首仍是旧库的「君」。这就是 bug 的完整机制。
 
 ## 决策
 
@@ -70,4 +70,4 @@
 **遗留（未纳入本次）：**
 
 - **DB 不记录"索引来源路径"**：手工改 `data/settings.json` 或裸跑 CLI `rebuild`（不读 settings.json，历史上会把索引清空）后，索引内容与当前设置的路径可能不一致，UI 无从识别。修法是给库加一份 provenance（`meta` 表：audio_dirs/lyrics_dirs/last_revision）并在设置页提示"索引与当前路径不一致，建议重建"——涉及 schema 与 CLI，独立评估。
-- **桌面端无测试框架**：本次以 `scripts/verify-corpus-revision.mts`（假 `window.okashi` 桥驱动真实 composable，9 个场景）验证缓存失效行为，未落地为常驻测试。长期应给 `apps/desktop` 配一个 renderer 侧的 `node:test` 入口。
+- **桌面端无测试框架**：本次以 `apps/desktop/test/corpus-revision.test.mts`（假后端驱动真实 composable，9 个场景）验证缓存失效行为，未落地为常驻测试。长期应给 `apps/desktop` 配一个 renderer 侧的 `node:test` 入口。（ⓘ 0.37.x：该脚本已归位 `apps/desktop/test/` 并配 `pnpm check:corpus-revision` 入口；renderer 侧 `node:test` 入口亦已存在（`pnpm check:renderer`），本脚本保持脚本式断言。）

@@ -1,11 +1,16 @@
 /**
  * ADR-0018 行为实测：曲库版本变更后，派生缓存必须作废。
  *
- * 用假的 window.okashi 桥驱动真实 composable（不替换 composable 内部实现），
- * 完整复现用户报的场景：音乐库路径 D:\Music\jp → F:\music\jp 重建后，
- * 查询参数（scope=library&pos=content）一字未变，统计页是否还会拿到旧库词条。
+ * 用假后端（stub `globalThis.fetch`；0.37.0 C3 起业务走 HTTP，见 ADR-0038 决策 3）驱动
+ * 真实 composable（不替换 composable 内部实现），完整复现用户报的场景：
+ * 音乐库路径 D:\Music\jp → F:\music\jp 重建后，查询参数（scope=library&pos=content）
+ * 一字未变，统计页是否还会拿到旧库词条。
  *
- * 运行：node node_modules/tsx/dist/cli.mjs scripts/verify-corpus-revision.mts
+ * ⚠️ 历史注记：原实现 stub 的是 `window.okashi` 桥；C3（HTTP-first）后该桥的业务方法已删，
+ * stub 失效导致断言全挂。本文件已改为 stub fetch —— 断言与场景一字未改。
+ *
+ * 运行：pnpm check:corpus-revision
+ *   （或 node node_modules/tsx/dist/cli.mjs apps/desktop/test/corpus-revision.test.mts）
  */
 import assert from 'node:assert/strict';
 
@@ -47,30 +52,32 @@ function makeLibrary(path: string, words: string[]): Payload {
 
 const libraryPathOf = (payload: unknown): string => (payload as { pathOf?: string }).pathOf ?? '';
 
-interface WindowStub {
-  okashi: {
-    wordStats: (query: { scope: string; pos: string }) => Promise<Payload>;
-    getLibraryRevision: () => Promise<number>;
-  };
-}
+/** 最小 window stub：不驱动数据（数据走 fetch），只为事件订阅类代码的可选链留一个对象。 */
+(globalThis as unknown as { window: { okashi: Record<string, unknown> } }).window = { okashi: {} };
 
-(globalThis as unknown as { window: WindowStub }).window = {
-  okashi: {
-    wordStats: async () => {
-      statsRequests += 1;
-      if (fetchGate) {
-        await fetchGate;
-      }
-      return libraryPayload;
-    },
-    getLibraryRevision: async () => backendRevision
+const jsonResponse = (data: unknown): Response =>
+  new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+// 假后端：桩掉 HTTP 业务通道（apiClient 走 fetch）。请求计数与门闸语义与原 window.okashi stub 一致。
+(globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  if (url.includes('/api/word-stats')) {
+    statsRequests += 1;
+    if (fetchGate) {
+      await fetchGate;
+    }
+    return jsonResponse(libraryPayload);
   }
-};
+  if (url.includes('/api/library-revision')) {
+    return jsonResponse({ revision: backendRevision });
+  }
+  throw new Error(`unexpected fetch: ${url}`);
+}) as typeof fetch;
 
-const { useWordStats } = await import('../apps/desktop/src/renderer/composables/useWordStats.js');
-const { useGojuuon } = await import('../apps/desktop/src/renderer/composables/useGojuuon.js');
+const { useWordStats } = await import('../src/renderer/composables/useWordStats.js');
+const { useGojuuon } = await import('../src/renderer/composables/useGojuuon.js');
 const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } = await import(
-  '../apps/desktop/src/renderer/composables/useLibraryRevision.js'
+  '../src/renderer/composables/useLibraryRevision.js'
 );
 
 const wordStats = useWordStats();
@@ -176,7 +183,7 @@ record('单调性', `当前版本 ${getCorpusRevision()}（4/1 被忽略，9 被
 
 // ── 场景 9：主进程侧契约（libraryEvents）────────────────────────────────────────
 console.log('\n== 场景 9：主进程事件契约 ==');
-const libraryEvents = await import('../apps/desktop/src/main/services/libraryEvents.js');
+const libraryEvents = await import('../src/main/services/libraryEvents.js');
 const received: Array<{ revision: number; reason: string }> = [];
 const unsubscribe = libraryEvents.onLibraryUpdated((payload) => {
   received.push({ revision: payload.revision, reason: payload.reason });

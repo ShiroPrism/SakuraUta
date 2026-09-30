@@ -93,6 +93,9 @@ pnpm --filter @okashi/desktop build
 - ⚠️ **产物放置纪律：禁止新建 `outputs/` 式平行产物目录。** ① 手工回归检查 → 根 `tests/`（**必须环境无关**：默认参数用自造夹具，真实路径仅作可选参数；**每个脚本都要在根 `package.json` 有入口**，否则会变成死脚本目录）；② 可复用工具 → `scripts/`；③ 报告 / 审计 / 事故 → Trellis 任务目录或 `docs/`；④ 运行时日志与截图 → 不提交。单元测试放 `packages/*/test/`（`pnpm test` 不会跑到根 `tests/`）。
 - **目录命名：集合性质用复数。** 根级目录中表示「一组同类文件」的用复数（`docs/`、`tests/`、`scripts/`、`packages/`、`apps/`）；根级测试目录固定 `tests/`、根级文档目录固定 `docs/`。不机械改特殊语义或工具要求的目录（`.github/`、`node_modules/` 等），也不顺手改包内与 `apps/*` 内的子目录名（如 `packages/*/test/`、`apps/desktop/test/`）。
 - **重命名纪律：文件夹 / 文件重命名必须单独提交一个 Commit（用 `git mv`）**，严禁与大幅内容修改混在同一 Commit —— 保障 Git 历史可追溯；路径引用在同批的后续 Commit 统一修正。
+- **`tests/` 与 `scripts/` 的职责分工**：`tests/` 判断「代码对不对」—— 验证行为 / 回归检查 / 架构门禁（自动断言、失败即红、**必须环境无关**、每个脚本都要有根 `package.json` 入口）；`scripts/` 帮助「开发者做事情」—— 开发 / 调试 / 构建 / 环境准备 / 数据处理 / bench / **实机探测（CDP）** / 维护（允许环境相关；一次性诊断用完即删）。
+- **命名语义**：`check-*` 自动断言（归 `tests/`）；`probe-*` / `bench-*` / `debug-*` / `build-*` / `fetch-*` / `ensure-*` / `kill-*` 归 `scripts/`；`verify-*` 按用途定 —— 断言型且环境无关 → `tests/`，依赖真机 / 真数据 → `scripts/`。**不得新建平行脚本目录**。
+- **何时放包内**：验证包内 / 桌面端内部逻辑（或需要该包依赖，如 renderer 的 `vue`）→ 放 `packages/*/test/` 或 `apps/desktop/test/`，不强行上移到根。
 - 行为变化写入 [change-log/*](change-log/*)，每次新建一个小版本文件，不要堆进 AGENTS。
 - 版本号：依赖大改 / 功能重构 → 提升次版本；小修 → 只提升修订号。
 - **分层纪律**：本文件只放全仓硬约束与入口；功能级回归清单放 `apps/desktop/AGENTS.md`，包级底线放 `packages/AGENTS.md`，背景与历史放 ADR / change-log / spec。

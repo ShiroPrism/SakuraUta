@@ -8,16 +8,22 @@
 
 - 上游（desktop backend）会先做输入归一化（含 WanaKana 罗马音转假名）。
 - `searchAny(terms)` 内会：
-  - 去重、去空白；
-  - 限制最多 16 个候选词。
+  - 去重、去空白。
+  - ⚠️ **不做候选数量截断**。本文曾写「限制最多 16 个候选词」，与代码不符：
+    `16` 是 ADR-0009 之前的旧值，现行预算是 **32**，而且截断发生在**调用方**
+    （desktop 的 `searchEngine.ts` 与 CLI 的 `handleSearch` 各自 `.slice(0, 32)`），
+    本包内既无预算常量也无 `slice`。
 
 ### 2) SQLite 查询方式
 
 核心查询对 `lyric_tokens` 做并集匹配：
 
 - `lt.base_form IN (...)`
-- `lt.surface IN (...)`
 - `lt.reading IN (...)`
+
+⚠️ **不匹配 `lt.surface`**（本文曾把它列进 WHERE，与代码不符 —— `surface` 只被 SELECT
+出来供命中行展示 token 用）。这也解释了为什么「把 `token.surface` 放进候选」在召回上
+没有任何效果：它只会白占预算名额。
 
 其中 `base_form` 是词根精确匹配，不做 `%term%` 包含匹配。
 

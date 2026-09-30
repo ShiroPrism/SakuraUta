@@ -11,13 +11,14 @@
  *   - `<img src>` / CSS `background-image` → `utils/coverUrl.ts`（`/api/cover-file`）
  *   - `POST /api/tts/speak`：响应体是音频 blob，带 AbortController 与 generation 守卫
  *     （`useTtsPlayer`）。性质同上，只是触发动作是 POST 而非媒体元素的 src。
- *   前四类是 ADR-0038 决策 3 的显式例外；`cover-file` 亦已在该决策中点名。
+ *   前三类是 ADR-0038 决策 3 点名的媒体字节例外；`/api/tts/speak` 与之同类（响应体是音频），
+ *   只是触发动作是 POST 而非媒体元素的 src，故一并登记在此，避免被当成"漏收"。
  * - **原生面**仍走 `window.okashi` 且**必须**走 IPC：文件对话框、窗口控制、事件订阅
  *   （`useDerivedDataRefresh` 的 `onLibraryUpdated`、`useWindowControls` 等）。
  */
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
-import type { GojuuonSongLine } from '@shared/types/gojuuon.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
+import type { SongLine } from '../types/media.js';
 import { API_BASE } from './apiBase.js';
 
 /**
@@ -104,16 +105,25 @@ export function apiDelete<T>(path: string, label: string): Promise<T> {
 }
 
 /**
- * 把传输失败翻译成用户文案的**唯一规则**：服务端给了 `{error}` 就用它，否则用调用点自己的默认文案。
+ * 把传输失败翻译成用户文案的**唯一规则**，语义与各调用点收敛前逐字等价：
  *
- * 语义刻意与各调用点收敛前的 `payload.error || '<默认文案>'` **逐字等价** —— 没有 `{error}` 时
- * 必须回落到调用点的默认文案，而不是 `ApiError.message`（那会带上「（HTTP 400）」尾巴）。
+ * 1. `ApiError` → 服务端给了 `{error}` 就用它，否则用调用点自己的默认文案。
+ *    注意这里**不能**回落到 `ApiError.message` —— 没有 detail 时 message 带「（HTTP 400）」尾巴，
+ *    而收敛前显示的是纯默认文案。
+ * 2. 其它 `Error`（网络失败等）→ 用它自己的 message，与收敛前 `err.message` 一致。
+ * 3. 非 Error → 默认文案。
  *
- * 此前这条规则在每个 composable 各写一遍，`useTtsEngine` 还另有一个 `readErrorMessage`；
- * 那是同一条规则的多份实现。
+ * 此前这条规则在每个 composable 各写一遍（`payload.error || 'X'`），`useTtsEngine` 还另有一个
+ * `readErrorMessage` —— 同一条规则的多份实现。
  */
 export function apiErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof ApiError && error.detail ? error.detail : fallback;
+  if (error instanceof ApiError) {
+    return error.detail ?? fallback;
+  }
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return fallback;
 }
 
 export interface SearchApiResponse {
@@ -145,9 +155,16 @@ export const apiClient = {
     return request<WordStatsApiResponse>(`/api/word-stats?${qs}`, '词频统计请求');
   },
 
-  /** 歌词时间轴（含注音 / 罗马音 / 字幕自带结束时间，ADR-0032/0033）。 */
-  async songLines(songId: string): Promise<GojuuonSongLine[]> {
-    const payload = await request<{ lines?: GojuuonSongLine[] }>(
+  /**
+   * 歌词时间轴（含注音 / 罗马音 / 字幕自带结束时间，ADR-0032/0033）。
+   *
+   * 返回**完整**行形状：`/api/song-lines` 只有一个响应形状，而此前这里把它声明成五十音页
+   * 够用的窄视图 `GojuuonSongLine`（只有 `time` / `rawText?`），导致 `useSongLyrics` 无法
+   * 复用本方法、只能自己再拼一次 URL 与 `{lines}` 解包 —— 那就是被收掉的第二份实现。
+   * 窄视图仍由 `useGojuuon` 在自己的状态里声明（`SongLine[]` 可赋给 `GojuuonSongLine[]`）。
+   */
+  async songLines(songId: string): Promise<SongLine[]> {
+    const payload = await request<{ lines?: SongLine[] }>(
       `/api/song-lines?songId=${encodeURIComponent(songId)}`,
       '歌词时间轴请求'
     );

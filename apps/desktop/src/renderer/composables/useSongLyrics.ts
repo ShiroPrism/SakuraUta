@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import type { SongLine } from '../types/media.js';
+import { ApiError, apiClient } from '../utils/apiClient.js';
 
 /**
  * 按 songId 归属的歌词行缓存（`/api/song-lines`）。
@@ -33,15 +34,14 @@ export function useSongLyrics() {
     }
 
     const request = (async () => {
-      const response = await fetch(
-        `http://localhost:3001/api/song-lines?songId=${encodeURIComponent(normalizedSongId)}`
-      );
-      if (!response.ok) {
-        throw new Error('加载歌词时间轴失败');
+      let lines: SongLine[];
+      try {
+        lines = await apiClient.songLines(normalizedSongId);
+      } catch (error) {
+        // 收敛前非 2xx 抛的是固定文案（**不**展示服务端 `{error}`），而 `useSearchHitContext:91`
+        // 会把 message 拼进「加载歌词失败: …」给用户看 —— 这条错误语义按 Q15 原样保留。
+        throw error instanceof ApiError ? new Error('加载歌词时间轴失败') : error;
       }
-
-      const payload = (await response.json()) as { lines?: SongLine[] };
-      const lines = payload.lines ?? [];
       linesBySongId.value = { ...linesBySongId.value, [normalizedSongId]: lines };
       return lines;
     })();

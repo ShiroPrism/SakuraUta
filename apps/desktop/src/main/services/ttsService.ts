@@ -59,24 +59,53 @@ interface TtsRuntime {
 let runtime: TtsRuntime | null = null;
 let cache: TtsCache | null = null;
 let vvmManager: VvmModelManager | null = null;
+/** 并发闸：并发调用共用同一次构建，杜绝双 spawn（不是任务句柄抽象，ADR-0037 决策 5）。 */
+let runtimeInflight: Promise<TtsRuntime> | null = null;
 
-/** 当前装配；手填路径变了就重建（spawn 身份记录随旧 Manager 一起丢弃）。 */
+/** 当前装配；手填路径变了就重建 —— 重建前回收旧 Manager spawn 的引擎（用户自启的 stopEngine 会拒绝，绝不误杀）。 */
 async function getRuntime(): Promise<TtsRuntime> {
   const settings = await readTtsSettings();
   const manualPath = settings.enginePath.trim();
   if (runtime && runtime.manualPath === manualPath) {
     return runtime;
   }
+  if (runtimeInflight) {
+    return runtimeInflight;
+  }
+  runtimeInflight = (async () => {
+    const next = buildRuntime(manualPath);
+    const prev = runtime;
+    // 先换后停：stopEngine 最长 10s，先停后换会让这期间的所有 TTS 请求无处可去。
+    runtime = next;
+    if (prev && prev !== next) {
+      await stopQuietly(prev.manager);
+    }
+    return next;
+  })().finally(() => {
+    runtimeInflight = null;
+  });
+  return runtimeInflight;
+}
+
+function buildRuntime(manualPath: string): TtsRuntime {
   const client = new VoicevoxEngineClient();
   const manager = new VoicevoxEngineManager({ client, manualPath: manualPath || undefined });
-  runtime = {
+  return {
     manualPath,
     client,
     manager,
     engine: new VoicevoxTtsEngine({ manager, client }),
     engineVersion: null
   };
-  return runtime;
+}
+
+/** 停旧引擎失败不得阻塞新装配：一次引擎卡死不能让 TTS 整体不可用。 */
+async function stopQuietly(manager: VoicevoxEngineManager): Promise<void> {
+  try {
+    await manager.stopEngine();
+  } catch (error) {
+    console.error('[tts] 停止旧引擎失败（不阻塞新装配）：', error);
+  }
 }
 
 async function getCache(): Promise<TtsCache> {
@@ -181,11 +210,42 @@ export async function speak(text: string): Promise<Buffer> {
   return wav;
 }
 
+let startInflight: Promise<TtsStatus> | null = null;
+
 /** `POST /api/tts/engine/start`：代启动（spawn + 轮询上线），返回启动后的状态快照。 */
 export async function startEngine(): Promise<TtsStatus> {
-  const rt = await getRuntime();
-  await rt.manager.ensureRunning();
-  return getStatus();
+  // 并发闸：两个并发代启动会在同一 manager 上双 ensureRunning → 双 spawn，
+  // 第二个覆盖 spawn 身份，第一个 child 句柄永久丢失（本次会话内无法再回收）。
+  if (startInflight) {
+    return startInflight;
+  }
+  startInflight = (async () => {
+    const rt = await getRuntime();
+    await rt.manager.ensureRunning();
+    return getStatus();
+  })().finally(() => {
+    startInflight = null;
+  });
+  return startInflight;
+}
+
+/**
+ * 退出编排入口（main/index.ts 的 before-quit 闸门 / apiServer 的 SIGINT·SIGTERM
+ * best-effort）：停掉本进程 spawn 的引擎。用户自启的引擎 stopEngine 返回 false
+ * 且不动手，绝不误杀。幂等：先摘掉 runtime 引用再停，重复/并发调用直接空转；
+ * 任何异常都吞掉记日志（退出路径不得抛）。
+ */
+export async function shutdownTts(): Promise<void> {
+  const rt = runtime;
+  if (!rt) {
+    return;
+  }
+  runtime = null;
+  try {
+    await rt.manager.stopEngine();
+  } catch (error) {
+    console.error('[tts] 退出时停止引擎失败：', error);
+  }
 }
 
 // ---------------------------------------------------------------------------

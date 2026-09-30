@@ -75,7 +75,7 @@ pnpm typecheck
 pnpm --filter @okashi/desktop build
 
 # 全量单测
-node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"
 ```
 
 ⚠️ `.vue` 类型不被任何门禁覆盖 → 改了 `.vue` 后唯一可信验收是**实机走一遍该路径**。

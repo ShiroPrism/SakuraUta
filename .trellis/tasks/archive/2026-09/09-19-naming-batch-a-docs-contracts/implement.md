@@ -8,7 +8,7 @@
 
 - [ ] 0.1 确认工作区干净，且 ADR-0030 已存在（父任务阶段 0 产出）
 - [ ] 0.2 `git status --porcelain` 核对无 ` D` 条目（工作区可能缺受控文件而 git 报干净）
-- [ ] 0.3 记录提交前基线：`node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"` 的通过/跳过数
+- [ ] 0.3 记录提交前基线：`node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"` 的通过/跳过数
 
 ## 阶段 1：代码（先做，便于用改后的代码验证文档描述）
 
@@ -23,7 +23,7 @@
 ```bash
 pnpm build
 pnpm typecheck
-node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"
 ```
 结果：`pnpm build` ✓ / `pnpm typecheck` ✓ / 测试 **186 tests · 181 pass · 0 fail · 5 skip**
 （5 个 skip 全部是夹具缺失：`resource/` 被 .gitignore 且当前工作区不存在、`F:\Videos` 不存在 —— 本机已改用 `D:\temp`。
@@ -72,7 +72,7 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 pnpm build
 pnpm typecheck
 pnpm --filter @okashi/desktop build
-node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"
 ```
 结果：全部 ✓（desktop build 含 `vite build` 三段，全绿）
 

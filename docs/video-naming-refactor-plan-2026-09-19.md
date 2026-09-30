@@ -161,7 +161,7 @@ A 的门禁：`pnpm build` → `pnpm typecheck` → `pnpm --filter @okashi/deskt
 pnpm build                                    # 包间解析走 dist，改 core 导出后必须
 pnpm typecheck
 pnpm --filter @okashi/desktop build           # 有效前端门禁（唯一覆盖 .vue 的构建）
-node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"
 ```
 
 ⚠️ `.vue` 类型不被任何门禁覆盖 → 改了 `.vue` 后**唯一可信验收是实机走一遍该路径**。

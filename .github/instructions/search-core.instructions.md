@@ -26,7 +26,7 @@ applyTo: "packages/search/src/**, packages/jp-nlp/src/**, packages/jp-nlp/tests/
 
 ## Tests And Verification
 
-- Search-quality changes should add or update targeted tests whenever practical. `jp-nlp/test/expandJapaneseVerbForms.test.ts` is the first place to extend verb-form regressions.
+- Search-quality changes should add or update targeted tests whenever practical. `jp-nlp/tests/expandJapaneseVerbForms.test.ts` is the first place to extend verb-form regressions.
 - At minimum, run `pnpm typecheck`, `pnpm test`, and one CLI smoke search after changes in these packages.
 - For recall or precision changes, recheck `可愛い / かわいい`, `痛い`, `押し寄せる`, `仕込む`, and `騙す / だます`.
 - If indexing, token schema, or recall inputs change, remind the user to run `pnpm dev:cli -- rebuild`.

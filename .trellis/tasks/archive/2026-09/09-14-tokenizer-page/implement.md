@@ -11,7 +11,7 @@ node node_modules/typescript/bin/tsc -p apps/desktop/tsconfig.json --noEmit
 pnpm --filter @okashi/desktop build
 
 # 单测（包级）
-node node_modules/tsx/dist/cli.mjs --test "packages/*/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/*/tests/*.test.ts"
 ```
 
 > 注意：`packages/*` 本任务零改动，`pnpm typecheck` 只需在收尾时跑一次全量。
@@ -144,7 +144,7 @@ node -e "const D=require('better-sqlite3');const db=new D('data/okashi.sqlite',{
 ```powershell
 node node_modules/typescript/bin/tsc -p tsconfig.base.json --noEmit   # 若存在全量入口则用之，否则逐个包
 pnpm --filter @okashi/desktop build
-node node_modules/tsx/dist/cli.mjs --test "packages/*/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/*/tests/*.test.ts"
 ```
 
 - [ ] **S4.6** AC14/AC15 搜索回归矩阵（桌面端点搜索验证）。

@@ -28,7 +28,7 @@ C2  video-media-service       ──┘
 
 1. **`resolveVideoPath` 落在新文件 `main/services/videoResolver.ts`**（不塞进 `fileResolver.ts`），这样两个 agent 的文件集完全不交。它可以自己按 `readonly: true` 打开库并加同形的路径缓存 —— 这是一处**被接受的轻微重复**（换来零冲突），记录在此。
 2. `resolveAudioPath` 必须排除视频条目（否则 `.mkv` 会被当音频源给 `<audio>`）—— 这一行由 **C1** 在 `fileResolver.ts` 里改，C2 不得动该文件。
-3. **桌面端构建只由 C2 跑**（`pnpm --filter @okashi/desktop build` 会写同一个 `out/`）；C1 只跑 `pnpm build`（packages）、`pnpm typecheck`、`node node_modules/tsx/dist/cli.mjs --test "packages/*/test/*.test.ts"`。集成阶段由父任务统一再跑一次全量门禁。
+3. **桌面端构建只由 C2 跑**（`pnpm --filter @okashi/desktop build` 会写同一个 `out/`）；C1 只跑 `pnpm build`（packages）、`pnpm typecheck`、`node node_modules/tsx/dist/cli.mjs --test "packages/*/tests/*.test.ts"`。集成阶段由父任务统一再跑一次全量门禁。
 4. **谁都不许 `git commit` / `git add`**：提交是 Phase 3 的事，由父任务在集成验收后统一做。
 5. 谁都不许动 `mainWindow.ts` 的 `webPreferences`、`pnpm-lock.yaml`、`packages/jp-nlp/**`。
 6. C3 的文件（`components/VideoPlaybackPanel.vue`、`components/MediaKindBadge.vue`、`utils/centerRowInScroller.ts`、`SearchView.vue`、`NowPlayingOverlay.vue`、`BottomPlayerBar.vue`、`NowPlayingTitleBar.vue`、`SongHitsCard.vue`、`usePlaybackQueue.ts`、`useAudioPlayer.ts`、`useViewBindings.ts`）本轮**谁都不碰** —— 它们属于 C3。
@@ -98,7 +98,7 @@ pnpm --filter @okashi/desktop build
 
 # 全量类型检查与单测
 pnpm typecheck
-node node_modules/tsx/dist/cli.mjs --test "packages/*/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/*/tests/*.test.ts"
 
 # 搜索回归（音频侧，口径不许变）
 pnpm dev:cli -- search 可愛い

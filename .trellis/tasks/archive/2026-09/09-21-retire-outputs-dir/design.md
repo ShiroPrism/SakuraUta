@@ -70,7 +70,7 @@ node tests/video-subtitle-pairing-check.mjs --help       # 用法
 
 | 目录 | 内容 | 谁跑 |
 | --- | --- | --- |
-| `packages/*/test/` | 单元测试（合成夹具、无外部依赖） | `pnpm test` 自动跑 |
+| `packages/*/tests/` | 单元测试（合成夹具、无外部依赖） | `pnpm test` 自动跑 |
 | **根 `tests/`（本次启用）** | **参数化检查脚本**：默认合成夹具自检，可选接真实路径 | 手工 / `pnpm check:subtitle-pairing` |
 
 根 `package.json` 新增：

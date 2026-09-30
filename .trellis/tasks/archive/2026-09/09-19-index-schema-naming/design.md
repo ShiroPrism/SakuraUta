@@ -138,7 +138,7 @@ packages/indexer/src/index.ts:253 / 390 / 524 / 1011
 pnpm build                                     # 包间解析走 dist，改 core 导出后必须
 pnpm typecheck
 pnpm --filter @okashi/desktop build            # 唯一能编译 .vue 的门禁
-node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"
 ```
 
 ⚠️ `.vue` 类型不被任何门禁覆盖 → 改了 `.vue` 后**唯一可信验收是实机走一遍该路径**。

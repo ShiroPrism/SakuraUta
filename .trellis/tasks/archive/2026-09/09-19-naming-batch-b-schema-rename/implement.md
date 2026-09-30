@@ -47,7 +47,7 @@
 pnpm build
 pnpm typecheck
 pnpm --filter @okashi/desktop build
-node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/**/tests/*.test.ts"
 ```
 
 ## 阶段 4：契约测试

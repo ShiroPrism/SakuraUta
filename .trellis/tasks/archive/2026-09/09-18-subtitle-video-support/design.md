@@ -316,7 +316,7 @@ export interface UseVideoPlayer { /* 见 C2 design §4；含 videoRef, isVideoPl
 
 | 层 | 手段 |
 | --- | --- |
-| 解析器 | `node node_modules/tsx/dist/cli.mjs --test packages/*/test/*.test.ts`；用 `resource/` 两份真实字幕做夹具，断言行数 / 首行时间 / 被排除行数 / 译文轨条数 |
+| 解析器 | `node node_modules/tsx/dist/cli.mjs --test packages/*/tests/*.test.ts`；用 `resource/` 两份真实字幕做夹具，断言行数 / 首行时间 / 被排除行数 / 译文轨条数 |
 | 索引 | 真数据：把 `F:\Videos\[SweetSub&VCB-Studio] Oniichan ha Oshimai! [Ma10p_1080p]` 配成视频目录 → 桌面端重建 → 直接查库断言 `media_kind` 分布与 `subtitle_source` |
 | 搜索 | `pnpm dev:cli -- search <字幕里出现过的日文词>`；再跑音频侧五词回归 |
 | 前端 | **`pnpm --filter @okashi/desktop build`**（唯一能编译 `.vue` 的门禁）+ 实机逐条走 AC2–AC6 |

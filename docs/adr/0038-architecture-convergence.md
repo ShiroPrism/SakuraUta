@@ -21,6 +21,8 @@
 - `apps/desktop/src/main` 新增索引 worker 入口（与既有两个 worker 同形：`services/dictionaryImportWorker.ts`、`@okashi/jp-nlp` 的 `WorkerAnalyzer`），worker 内 `new SqliteIndexer(...)`，进度与结果走**结构化 postMessage**，不再有文本标记协议。
 - desktop `package.json` 增加 `@okashi/indexer` 依赖（零新增传递依赖）；`apps/desktop` 的 dev/build 前置需构建 indexer 的 `dist`。
 - `@okashi/cli` **保留原样**（`packages/*` 必须可在 Node 下独立运行、可 CLI 调用 —— 根 AGENTS 硬约束），用途收窄为：开发、运维、CI、单机排查。桌面端不再 spawn 任何 `pnpm`/CLI 子进程。
+
+  > **修订注记（2026-09-30，ADR-0039）**：本条括注引用的「可 CLI 调用 —— 根 AGENTS 硬约束」**已不存在**于当前 root `AGENTS.md`（现行表述是「`@okashi/cli` 只作开发 / 运维 / CI 入口，**不是运行时依赖**」+「`packages/*` … 必须可在 Node 下直接导入与测试」）；`packages/AGENTS.md:7` 已同步删除该要求。且 `lyric-parser` 没有任何 CLI 命令（只经 `indexer` 间接使用），该约束对它从来就不成立。本段正文按 ADR 冻结纪律保留原样，只在此注记更正。
 - **不选同进程直调**：better-sqlite3 同步写 + 目录遍历会冻结 Main 的事件循环（HTTP/IPC 全部停摆），这正是当前进程边界的唯一正当理由；worker 保留该隔离而丢掉进程外的全部代价（打包、协议、env 抄配置、不可取消）。
 
 ### 2. desktop 侧唯一数据入口 `main/services/indexDb.ts`
@@ -34,8 +36,12 @@
 
 - 业务 API 唯一走进程内 HTTP（`127.0.0.1:3001`，Origin 白名单已具备）；**媒体字节（audio-file / video-file / cover-file）例外** —— `<audio>`/`<video>`/CSS 无法走 IPC。
 - IPC 保留：原生对话框（pick-*）、窗口控制（window-*）、事件推送（library-index-updated 与 window-*-state）、以及随设置页走的能力（get-app-info）。
+
+  > **修订注记（2026-09-30，ADR-0039）**：本保留清单是**封闭的**且不含 Anki，而 Anki 的三个业务方法（`anki-submit-card` / `anki-check-connect` / `anki-get-song-lyrics`，后两条在收敛前已是死链）曾长期在 IPC 上承载业务能力 —— 代码与本 ADR 直接矛盾，且无任何 ADR 背书（`no-ipc-business-search` 门禁当时只匹配 `search|wordStats`，拦不住它）。已由 0.38.0 收敛：Anki 业务能力迁到 `POST /api/anki/cards`，只保留复用 `pick-library-directory` 的原生系统目录对话框；`window.okashi` 面现**恰好等于**白名单，由 `ipc-native-surface-only` 门禁断言。见 ADR-0039 决策 2。正文按冻结纪律保留原样。
 - renderer 收敛为**一个 api client 模块**，删除 7+ 处「IPC or HTTP」二选一与旧形状容错；`search` / `word-stats` 两个 IPC 业务方法随迁移删除（preload 与 `renderer/env.d.ts` 同步）。
 - `dev:desktop:browser`（无 Electron 的纯浏览器联调）因此继续成立——这是 HTTP-first 相对 IPC-first 的决定性优势。
+
+  > **修订注记（2026-09-30，ADR-0039）**：按环境定位策略（ADR-0039 决策 8），`dev:desktop:browser` 是**开发辅助环境、不是产品运行目标**，因此「浏览器联调继续可用」**不能作为** HTTP-first 的主要理由。HTTP-first 的正当理由是「单一传输、消灭 IPC-or-HTTP 二选一、消灭第二实现」；浏览器联调可用只是**附带收益**。正文按冻结纪律保留原样。
 
 ### 4. Handler = transport；少量用例层承载业务规则与响应形状
 
@@ -62,6 +68,8 @@
 
 - ADR-0011 的 F-02 从「等着在发布时爆炸」变成在 C1 一次性消除；打包态 index/rebuild/enrich/backfill 恢复可用，且新增可取消、可重试、有终态。
 - 同一根因（进程外 CLI）派生出的三个问题（配置手抄、搜索分叉、任务无句柄）随 C1/C5/C3 一起消解，而不是分别打补丁。
+
+  > **修订注记（2026-09-30，ADR-0039）**：本条对「搜索分叉」**不成立**：CLI `handleSearch` 的候选编排并未随 C1/C5/C3 消解，而是长期作为与桌面端 `searchEngine.ts` 已分叉的第二实现存在（审计 A-03；root `AGENTS.md` 曾长期把它登记为「⚠️ 已知未收敛」）。实际由 **ADR-0039** 于 0.38.0 收敛：编排单一实现在 `@okashi/jp-nlp` 的 `buildSearchCandidates`，两侧分歧以 `SEARCH_CANDIDATE_PRESETS` 参数固化，门禁 `pnpm check:search-recall`（golden 逐位比对）+ `single-recall-orchestration`（首次覆盖 `packages/cli/src`）。见 ADR-0039 决策 5。正文按冻结纪律保留原样。
 - 数据入口收敛后，「读路径会写库」「handler 直接开库」「schema 谁开谁改」三类隐患有唯一落点；ADR-0030 §3 的读路径自愈点从「多处挂」变为「一处挂」。
 - 业务通道收敛后，新增业务面只需在一个 client、一个路由表、一处整形里各写一次。
 

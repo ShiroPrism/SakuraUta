@@ -41,14 +41,7 @@ export function posHead(pos?: string | null): string {
  * 否则换词典就会漏掉整类词（IPADIC 实际产出的是 `名詞-形容動詞語幹`，其首段是
  * `名詞`；`形容動詞` 这一项是为体系完整性保留，`形状詞` 则被 UniDic/Sudachi 实际使用）。
  */
-export const CONTENT_POS_HEADS: readonly string[] = [
-  '名詞',
-  '動詞',
-  '形容詞',
-  '形容動詞',
-  '形状詞',
-  '副詞'
-];
+export const CONTENT_POS_HEADS: readonly string[] = ['名詞', '動詞', '形容詞', '形容動詞', '形状詞', '副詞'];
 
 /** 语法词（助词/助动词）词性的首段集合。 */
 export const PARTICLE_POS_HEADS: readonly string[] = ['助詞', '助動詞'];
@@ -74,4 +67,35 @@ export function classifyPos(pos?: string | null): PosClass {
 /** 词性是否属于实词口径。 */
 export function isContentPos(pos?: string | null): boolean {
   return classifyPos(pos) === 'content';
+}
+
+/**
+ * **召回口径**（ADR-0039）：token 词性是否进入搜索候选。
+ *
+ * ⚠️ 本文件从此**刻意并存两个词性谓词**，不得合并 —— 合并会静默改变搜索召回：
+ * - `isContentPos`（上方）= **包含式**白名单（ADR-0013/0017 词频统计与展示口径），
+ *   只认 `CONTENT_POS_HEADS`，`unknown` / `接続詞` / `感動詞` 一律排除；
+ * - `isRecallContentPos`（本函数）= **排除式**规则（召回口径），只排除
+ *   `助詞` / `助動詞` / `記号`，因此 `unknown` / `接続詞` / `感動詞` 会**放行**。
+ *
+ * 它由桌面端 `searchEngine.ts` 的本地 `isContentTokenPos` 原样搬入（2026-09-30 收口，
+ * 零行为改变），消费方：`@okashi/jp-nlp` 的 `buildSearchCandidates`（posFilter='content'）
+ * 与桌面端的「整词优先早退」判定（`shouldPreferWholeWordSearch`）。
+ *
+ * 三步语义都必须保留（少任何一步都会改变召回）：
+ * ① `pos?.trim() ?? ''` ② **空串返回 `false`**（pos 缺失的 token 被排除，不放行）
+ * ③ 排除 助詞 / 助動詞 / 記号 前缀。
+ *
+ * 已知债务（Q27，**有意不修**）：排除式规则不覆盖 UniDic 的 `補助記号` / `空白`
+ * 与引擎的 symbol 类词性 —— 换 UniDic 时标点会漏进候选。修它会改变 UniDic 下的召回，
+ * 落在「不改变搜索行为」禁区内；已由 `packages/core/tests/pos-taxonomy.test.ts`
+ * 把现状钉成「有意为之」而不是「没人发现」。
+ */
+export function isRecallContentPos(pos?: string | null): boolean {
+  const normalized = pos?.trim() ?? '';
+  if (!normalized) {
+    return false;
+  }
+
+  return !(normalized.startsWith('助詞') || normalized.startsWith('助動詞') || normalized.startsWith('記号'));
 }

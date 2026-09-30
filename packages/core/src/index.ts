@@ -8,12 +8,15 @@ export {
   type LyricTokenLike
 } from './lyric-text.js';
 
-// 词性口径（ADR-0013/0020）：跨分词词典都成立的「实词/语法词」分类，单一来源
+// 词性口径（ADR-0013/0020）：跨分词词典都成立的「实词/语法词」分类，单一来源。
+// ⚠️ 两个谓词刻意并存（ADR-0039）：isContentPos = 词频统计口径（包含式）、
+// isRecallContentPos = 搜索召回口径（排除式），合并会静默改变召回。
 export {
   CONTENT_POS_HEADS,
   PARTICLE_POS_HEADS,
   classifyPos,
   isContentPos,
+  isRecallContentPos,
   posHead,
   type PosClass
 } from './pos-taxonomy.js';

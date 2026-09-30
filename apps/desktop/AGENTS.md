@@ -22,9 +22,9 @@
 ## 目录结构（src/）
 
 - `src/main/`：Electron Main 进程，单一入口 `index.ts`（通过 `app.isPackaged` 区分开发/生产）
-  - `handlers/`：**transport 层**（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts` 等）—— 只做参数解析 / 形状校验 / 状态码 / 写响应；**禁止**业务规则、文件系统遍历、SQL 与 `new Database`、改写 service 运行时状态对象（ADR-0038 决策 4）
+  - `handlers/`：**transport 层**（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts`、`ankiHandlers.ts` 等）—— 只做参数解析 / 形状校验 / 状态码 / 写响应；**禁止**业务规则、文件系统遍历、SQL 与 `new Database`、改写 service 运行时状态对象（ADR-0038 决策 4）
   - `usecases/`：含规则或整形的用例（**只三处**：`word-stats` 整形 / 重建编排 / 时长写入）；新规则先想这里，**不要落回 handler**，也不要把它扩成通用分层
-  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典）→ `songLibraryService.ts`（歌曲行/元数据/分词/时长）/`libraryIndexer.ts`（索引族编排与文件监听状态机）；另有 `ankiService.ts`、`fileResolver.ts`、`videoResolver.ts`、`searchEngine.ts`、`dictionaryService.ts`、`ttsService.ts`、`libraryEvents.ts`
+  - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典）→ `songLibraryService.ts`（歌曲行/元数据/分词/时长）/`libraryIndexer.ts`（索引族编排与文件监听状态机）；另有 `ankiService.ts`（制卡编排 + AnkiConnect 客户端 + ffmpeg 音频切片；下游是 `handlers/ankiHandlers.ts` 的 HTTP 路由，**不再有 IPC**）、`fileResolver.ts`、`videoResolver.ts`、`searchEngine.ts`、`dictionaryService.ts`、`ttsService.ts`、`libraryEvents.ts`
     - `services/indexDb.ts`：**索引库唯一连接入口**（`openIndexRead` 池化只读 / `openIndexReadOnce` 一次性只读 / `openIndexWrite` 短写；首次打开收敛 schema 一次）——其它模块不得 `new Database`，**池句柄调用方不得 close**
     - `services/indexTaskRunner.ts` + `workers/indexWorker.ts`：索引族的任务句柄（族内串行、可取消、退出收敛）与 worker_thread 执行体 —— 桌面端不得再 spawn `pnpm` / CLI
   - `server/apiServer.ts`：进程内 HTTP API（`127.0.0.1:3001`）—— **唯一业务通道**（媒体字节与原生对话框除外）
@@ -43,7 +43,7 @@
 
 ## 本地约定
 
-- 接口同步演进：新增或修改桌面端接口时，至少同步 `src/main/index.ts`（及相应 `main/services/*`、`main/handlers/*`）、`src/preload/preload.ts`、`src/renderer/env.d.ts` —— `window.okashi` / HTTP API / Renderer 类型声明三方一致。
+- 接口同步演进：**业务接口**只需同步 `src/main/handlers/*`（及相应 `main/services/*`）与 renderer 侧类型/调用方 —— 业务面只有 HTTP 一条通道。**原生面**（`pick-*` / `window-*` / `on*` / `get-app-info`）才需要三方一致：`src/main/index.ts`、`src/preload/preload.ts`、`src/renderer/env.d.ts`。往 `window.okashi` 加业务方法会被 `pnpm check:architecture` 的 `ipc-native-surface-only` 门禁拦住（Anki 曾长期在 IPC 上承载业务，0.38.0 已收敛）。
 - 跨层共享类型放 `src/shared/types/*` 并通过 `@shared/*` 引用，不要用相对路径穿透 `main/preload/renderer` 层级。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
 - UI 组件优先使用现有 `shadcn-vue` 组件；仅在没有合适组件或确有定制需求时自行实现。

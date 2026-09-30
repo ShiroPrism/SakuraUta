@@ -93,11 +93,20 @@ const isSearching = ref(false);
    `videoDirs`）走这条。这类值同时会在 `localStorage` 里留一份供首屏恢复，但**真源是
    `data/settings.json`**（主进程扫描要用）。
 
-   ⚠️ **`window.okashi` 存在，但它是窄面 IPC 桥，不是通用设置通道**。`preload.ts` 暴露的
-   只有：`search` / `wordStats` / `resolveAudioPath` / `getAppInfo` / 目录选择 / 窗口控制 /
-   `onLibraryUpdated` / `getLibraryRevision` / Anki 三个方法。**没有** `saveSettings`。
-   renderer 的其余通信一律走 `http://localhost:3001/api/*`。
-   本节曾写成"UI 设置走 `window.okashi.saveSettings` 桥"，与代码不符，已按实际通道更正。
+   ⚠️ **`window.okashi` 存在，但它是原生面 IPC 桥，不是业务通道**（ADR-0038 决策 3）。
+   `preload.ts` 暴露的只有 15 个成员，**全属原生面三类**：文件对话框 `pick*`（3 个：
+   `pickLibraryDirectory` / `pickYomitanZipFile` / `pickVvmModelFile`）、窗口控制 `window*`（8 个）、
+   事件订阅 `on*`（3 个：`onWindowMaximizedChange` / `onWindowFullscreenChange` / `onLibraryUpdated`），
+   外加 `getAppInfo`。**没有任何业务方法**，也**没有** `saveSettings`。
+   renderer 的业务通信一律经 `renderer/utils/apiClient.ts`（基址只有 `renderer/utils/apiBase.ts`
+   一份，`127.0.0.1:3001`）；媒体字节走 `utils/audioUrl.ts` / `mediaUrl.ts` / `coverUrl.ts`。
+
+   ⚠️ **本节已两次与代码不符**：先写成「UI 设置走 `window.okashi.saveSettings` 桥」；更正后又列了
+   `search` / `wordStats` / `resolveAudioPath` / `getLibraryRevision` / Anki 三个方法 —— 前四个早随
+   ADR-0038:37 的迁移删除，Anki 三个于 0.38.0 收敛到 `POST /api/anki/cards`。
+   **散文清单必然再漂移**，所以这份清单现在由 `pnpm check:architecture` 的
+   `ipc-native-surface-only` 门禁断言（白名单 = `pick*` / `window*` / `on*` / `getAppInfo`）。
+   改 `preload.ts` 时**以门禁为准**，别只改本文；门禁变红说明你正在往原生面里塞业务能力。
 
 ## Sync and Drift Controls
 

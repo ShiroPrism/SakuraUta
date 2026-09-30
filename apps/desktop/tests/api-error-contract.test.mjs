@@ -1,0 +1,79 @@
+/**
+ * apiClient 的错误契约与基址单一真相。
+ *
+ * 收敛前每个 composable 自己写 `payload.error || '默认文案'`；收敛后统一走 `ApiError.detail`
+ * 与 `apiErrorMessage`。本测试钉住两者之间**必须逐字等价**的不变量 —— 尤其是「没有服务端
+ * 文案时，不得把『（HTTP 400）』这个尾巴漏给用户」，以及 `apps/desktop/AGENTS.md` 要求的
+ * 「六条曲库路径错误文案逐字不变」。
+ *
+ * 环境无关：纯函数，不触网、不触库、不需要 Electron。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ApiError, apiErrorMessage } from '../src/renderer/utils/apiClient.ts';
+import { API_BASE } from '../src/renderer/utils/apiBase.ts';
+import { getSongAudioUrl } from '../src/renderer/utils/audioUrl.ts';
+import { getSongVideoUrl } from '../src/renderer/utils/mediaUrl.ts';
+import { getSongCoverUrl } from '../src/renderer/utils/coverUrl.ts';
+
+/** `workspaceConfig.validateLibraryPaths` 的六条文案（前端契约，逐字）。 */
+const LIBRARY_PATH_MESSAGES = [
+  '至少需要一个音频文件夹',
+  '至少需要一个歌词文件夹',
+  '音频路径必须是绝对路径: relative-not-abs',
+  '歌词路径必须是绝对路径: relative-not-abs',
+  '歌词目录中未检测到 .lrc 歌词文件',
+  '视频路径必须是绝对路径: relative-not-abs'
+];
+
+test('ApiError 有 detail 时 message 就是 detail 本身，不拼任何前缀', () => {
+  const err = new ApiError('至少需要一个音频文件夹', 400, '至少需要一个音频文件夹');
+  assert.equal(err.message, '至少需要一个音频文件夹');
+  assert.equal(err.detail, '至少需要一个音频文件夹');
+  assert.equal(err.status, 400);
+  assert.equal(err.name, 'ApiError');
+  assert.ok(err instanceof Error);
+});
+
+test('ApiError 无 detail 时 detail 为 null，调用点据此回落到自己的默认文案', () => {
+  assert.equal(new ApiError('更新路径失败（HTTP 500）', 500).detail, null);
+});
+
+test('六条曲库路径文案经 useSettings 的映射后逐字不变', () => {
+  for (const message of LIBRARY_PATH_MESSAGES) {
+    // useSettings.applyLibraryPath 的 catch：`更新失败: ${apiErrorMessage(e, '更新路径失败')}`
+    const displayed = `更新失败: ${apiErrorMessage(new ApiError(message, 400, message), '更新路径失败')}`;
+    assert.equal(displayed, `更新失败: ${message}`);
+  }
+});
+
+test('apiErrorMessage：无服务端文案时回落调用点默认文案，不漏出「（HTTP n）」尾巴', () => {
+  const err = new ApiError('更新路径失败（HTTP 500）', 500, null);
+  assert.equal(apiErrorMessage(err, '更新路径失败'), '更新路径失败');
+});
+
+test('apiErrorMessage：非 ApiError 的 Error 用它自己的 message（等价于收敛前的 err.message）', () => {
+  assert.equal(apiErrorMessage(new TypeError('Failed to fetch'), '更新路径失败'), 'Failed to fetch');
+});
+
+test('apiErrorMessage：非 Error 的抛出回落默认文案', () => {
+  assert.equal(apiErrorMessage('boom', '更新路径失败'), '更新路径失败');
+  assert.equal(apiErrorMessage(undefined, '保存 TTS 设置失败'), '保存 TTS 设置失败');
+});
+
+test('基址只有一份真相，业务 JSON 与三个媒体 URL 构造器共用它', () => {
+  // 服务端只绑 IPv4；写 localhost 会在偏好 IPv6 的机器上先解析到 ::1 而连不上。
+  assert.equal(API_BASE, 'http://127.0.0.1:3001');
+  const urls = [getSongAudioUrl('a/b.flac'), getSongVideoUrl('video:x.mkv'), getSongCoverUrl('a/b.flac')];
+  for (const url of urls) {
+    assert.ok(url.startsWith(`${API_BASE}/api/`), url);
+    assert.ok(!url.includes('localhost'), url);
+  }
+});
+
+test('三个媒体 URL 构造器对 songId 做百分号编码', () => {
+  const songId = 'a b&c.flac';
+  assert.equal(getSongAudioUrl(songId), `${API_BASE}/api/audio-file?songId=a%20b%26c.flac`);
+  assert.equal(getSongVideoUrl(songId), `${API_BASE}/api/video-file?songId=a%20b%26c.flac`);
+  assert.equal(getSongCoverUrl(songId), `${API_BASE}/api/cover-file?songId=a%20b%26c.flac`);
+});

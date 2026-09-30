@@ -24,8 +24,9 @@ export async function handleListDictionariesRequest(
   }
 
   try {
+    const dictionaries = await list();
     res.writeHead(200);
-    res.end(JSON.stringify({ dictionaries: await list() }));
+    res.end(JSON.stringify({ dictionaries }));
   } catch (error) {
     console.error('List dictionaries error:', error);
     res.writeHead(500);
@@ -53,8 +54,9 @@ export async function handleImportDictionaryRequest(
       return true;
     }
 
+    const summary = await importDictionary(zipPath);
     res.writeHead(200);
-    res.end(JSON.stringify({ summary: await importDictionary(zipPath) }));
+    res.end(JSON.stringify({ summary }));
   } catch (error) {
     if (error instanceof DictionaryImportError) {
       res.writeHead(400);

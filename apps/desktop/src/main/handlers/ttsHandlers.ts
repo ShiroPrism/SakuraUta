@@ -50,6 +50,13 @@ function ttsErrorStatus(kind: TtsErrorKind): number {
 }
 
 function sendTtsError(res: ServerResponse, error: unknown, fallback: string): void {
+  if (res.headersSent) {
+    // 响应头已发出时再 writeHead 会抛 ERR_HTTP_HEADERS_SENT，而它从 catch 内抛出会变成
+    // **主进程的 UnhandledPromiseRejection**（客户端则永远等不到 body、挂到超时）。
+    // 只记日志。根因（writeHead 早于 await）已在各 handler 修掉，这里是兜底。
+    console.error(`${fallback}（响应头已发出，无法回错误状态码）:`, error);
+    return;
+  }
   if (isTtsError(error)) {
     res.writeHead(ttsErrorStatus(error.kind));
     res.end(JSON.stringify({ error: error.message, code: error.kind }));
@@ -89,8 +96,9 @@ export async function handleTtsStatusRequest(
     return false;
   }
   try {
+    const status = await ctx.getStatus();
     res.writeHead(200);
-    res.end(JSON.stringify(await ctx.getStatus()));
+    res.end(JSON.stringify(status));
   } catch (error) {
     sendTtsError(res, error, 'TTS status read failed');
   }
@@ -107,8 +115,9 @@ export async function handleTtsVoicesRequest(
     return false;
   }
   try {
+    const voices = await ctx.listVoices();
     res.writeHead(200);
-    res.end(JSON.stringify(await ctx.listVoices()));
+    res.end(JSON.stringify(voices));
   } catch (error) {
     sendTtsError(res, error, 'TTS voices read failed');
   }
@@ -175,8 +184,9 @@ export async function handleTtsEngineStartRequest(
     return false;
   }
   try {
+    const started = await ctx.startEngine();
     res.writeHead(200);
-    res.end(JSON.stringify(await ctx.startEngine()));
+    res.end(JSON.stringify(started));
   } catch (error) {
     sendTtsError(res, error, 'TTS engine start failed');
   }
@@ -193,8 +203,9 @@ export async function handleTtsModelsRequest(
     return false;
   }
   try {
+    const models = await ctx.getModels();
     res.writeHead(200);
-    res.end(JSON.stringify(await ctx.getModels()));
+    res.end(JSON.stringify(models));
   } catch (error) {
     sendTtsError(res, error, 'TTS models read failed');
   }

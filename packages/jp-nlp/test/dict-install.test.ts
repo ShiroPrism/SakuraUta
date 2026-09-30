@@ -117,7 +117,10 @@ test('installDictionary：缓存 zip 的 sha256 不匹配 → 拒绝安装、删
     assert.equal(existsSync(path.join(existingDir, 'dict.words')), true, '既有词典不应被破坏');
     assert.equal(existsSync(path.join(existingDir, '.okashi-dict-pin')), true, '既有 pin 不应被删除');
     // 不留 stage 残留
-    assert.equal(readdirSync(ws.dictDir).some((name) => name.startsWith('.stage-')), false);
+    assert.equal(
+      readdirSync(ws.dictDir).some((name) => name.startsWith('.stage-')),
+      false
+    );
   } finally {
     ws.dispose();
   }
@@ -137,7 +140,10 @@ test('installDictionary：下载不可用（HTTP 失败）→ 报错且不留 .p
     );
     const leftovers = readdirSync(ws.cacheDir).filter((name) => name.endsWith('.part'));
     assert.deepEqual(leftovers, [], `不应留下半成品 zip，实际：${leftovers.join(', ')}`);
-    assert.equal(readdirSync(ws.dictDir).some((name) => name.startsWith('.stage-')), false);
+    assert.equal(
+      readdirSync(ws.dictDir).some((name) => name.startsWith('.stage-')),
+      false
+    );
   } finally {
     ws.dispose();
   }

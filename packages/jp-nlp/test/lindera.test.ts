@@ -166,24 +166,20 @@ test(
 // 未知词保留 unk.def 真实词性（嗤 不再被压成 pos='unknown' 而从显示/搜索消失）
 // ---------------------------------------------------------------------------
 
-test(
-  'Lindera ja: 未知词保留 unk.def 真实词性（嗤）',
-  { skip: !hasIpadic && 'missing lindera-ipadic' },
-  async () => {
-    const analyzer = new LinderaAnalyzer({ dictDir });
-    const tokens = await analyzer.analyze('あなたを嗤う闇ごと');
+test('Lindera ja: 未知词保留 unk.def 真实词性（嗤）', { skip: !hasIpadic && 'missing lindera-ipadic' }, async () => {
+  const analyzer = new LinderaAnalyzer({ dictDir });
+  const tokens = await analyzer.analyze('あなたを嗤う闇ごと');
 
-    // surface 拼接 === 原文：嗤 不丢字
-    assert.equal(tokens.map((t) => t.surface).join(''), 'あなたを嗤う闇ごと');
+  // surface 拼接 === 原文：嗤 不丢字
+  assert.equal(tokens.map((t) => t.surface).join(''), 'あなたを嗤う闇ごと');
 
-    const shi = tokens.find((t) => t.surface === '嗤');
-    assert.ok(shi, '嗤 token 应存在（IPADIC 未收录，走 unk.def 兜底）');
-    assert.equal(shi.pos, '名詞-一般'); // 真实词性，不再是 unknown
-    assert.equal(shi.base, '嗤');
-    assert.equal(shi.reading, undefined); // 未知词无读音
-    assert.equal(shi.lang, 'ja');
-  }
-);
+  const shi = tokens.find((t) => t.surface === '嗤');
+  assert.ok(shi, '嗤 token 应存在（IPADIC 未收录，走 unk.def 兜底）');
+  assert.equal(shi.pos, '名詞-一般'); // 真实词性，不再是 unknown
+  assert.equal(shi.base, '嗤');
+  assert.equal(shi.reading, undefined); // 未知词无读音
+  assert.equal(shi.lang, 'ja');
+});
 
 test(
   'Lindera ja: 片假名未知词保留词性与 surface 作 base（カワイイ）',

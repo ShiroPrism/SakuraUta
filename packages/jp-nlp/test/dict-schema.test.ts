@@ -38,25 +38,63 @@ const hasIpadic = existsSync(path.join(ipadicPath, 'metadata.json'));
 /** 各词典真实的 dictionary_schema.fields（取自官方 metadata.json）。 */
 const SCHEMA_FIELDS = {
   ipadic: [
-    'surface', 'left_context_id', 'right_context_id', 'cost',
-    'part_of_speech', 'part_of_speech_subcategory_1', 'part_of_speech_subcategory_2',
-    'part_of_speech_subcategory_3', 'conjugation_form', 'conjugation_type',
-    'base_form', 'reading', 'pronunciation'
+    'surface',
+    'left_context_id',
+    'right_context_id',
+    'cost',
+    'part_of_speech',
+    'part_of_speech_subcategory_1',
+    'part_of_speech_subcategory_2',
+    'part_of_speech_subcategory_3',
+    'conjugation_form',
+    'conjugation_type',
+    'base_form',
+    'reading',
+    'pronunciation'
   ],
   unidic: [
-    'surface', 'left_context_id', 'right_context_id', 'cost',
-    'part_of_speech', 'part_of_speech_subcategory_1', 'part_of_speech_subcategory_2',
-    'part_of_speech_subcategory_3', 'conjugation_type', 'conjugation_form',
-    'reading', 'lexeme', 'orthographic_surface_form', 'phonological_surface_form',
-    'orthographic_base_form', 'phonological_base_form', 'word_type',
-    'initial_mutation_type', 'initial_mutation_form', 'final_mutation_type', 'final_mutation_form'
+    'surface',
+    'left_context_id',
+    'right_context_id',
+    'cost',
+    'part_of_speech',
+    'part_of_speech_subcategory_1',
+    'part_of_speech_subcategory_2',
+    'part_of_speech_subcategory_3',
+    'conjugation_type',
+    'conjugation_form',
+    'reading',
+    'lexeme',
+    'orthographic_surface_form',
+    'phonological_surface_form',
+    'orthographic_base_form',
+    'phonological_base_form',
+    'word_type',
+    'initial_mutation_type',
+    'initial_mutation_form',
+    'final_mutation_type',
+    'final_mutation_form'
   ],
   sudachidict: [
-    'surface', 'left_context_id', 'right_context_id', 'cost',
-    'display_surface', 'part_of_speech', 'part_of_speech_subcategory_1',
-    'part_of_speech_subcategory_2', 'part_of_speech_subcategory_3',
-    'conjugation_type', 'conjugation_form', 'reading', 'normalized_form',
-    'dictionary_form_id', 'split_mode', 'split_a', 'split_b', 'word_structure', 'synonym_group_ids'
+    'surface',
+    'left_context_id',
+    'right_context_id',
+    'cost',
+    'display_surface',
+    'part_of_speech',
+    'part_of_speech_subcategory_1',
+    'part_of_speech_subcategory_2',
+    'part_of_speech_subcategory_3',
+    'conjugation_type',
+    'conjugation_form',
+    'reading',
+    'normalized_form',
+    'dictionary_form_id',
+    'split_mode',
+    'split_a',
+    'split_b',
+    'word_structure',
+    'synonym_group_ids'
   ]
 } as const;
 
@@ -109,7 +147,14 @@ test('resolveFieldMapping：sudachidict 退到 normalized_form，且词性区间
 
 test('resolveFieldMapping：字段缺失时返回 undefined 而不是猜一个位置', () => {
   // fields: part_of_speech@4 → details 0；reading@5 → details 1；无任何 base_form 候选
-  const noBase = resolveFieldMapping(['surface', 'left_context_id', 'right_context_id', 'cost', 'part_of_speech', 'reading']);
+  const noBase = resolveFieldMapping([
+    'surface',
+    'left_context_id',
+    'right_context_id',
+    'cost',
+    'part_of_speech',
+    'reading'
+  ]);
   assert.equal(noBase.baseIndex, undefined);
   assert.equal(noBase.baseFieldName, undefined);
   assert.equal(noBase.readingIndex, 1);
@@ -220,8 +265,14 @@ test('compareSemver：按数字段比较，长度不等时补 0', () => {
 // ---------------------------------------------------------------------------
 
 test('resolveJaDictKind：优先级 显式 > 环境变量 > 设置文件 > 默认', () => {
-  assert.equal(resolveJaDictKind({ explicit: 'unidic', env: { OKASHI_TOKENIZER_DICT_JA: 'ipadic' }, settings: { ja: 'ipadic' } }), 'unidic');
-  assert.equal(resolveJaDictKind({ env: { OKASHI_TOKENIZER_DICT_JA: 'unidic' }, settings: { ja: 'ipadic' } }), 'unidic');
+  assert.equal(
+    resolveJaDictKind({ explicit: 'unidic', env: { OKASHI_TOKENIZER_DICT_JA: 'ipadic' }, settings: { ja: 'ipadic' } }),
+    'unidic'
+  );
+  assert.equal(
+    resolveJaDictKind({ env: { OKASHI_TOKENIZER_DICT_JA: 'unidic' }, settings: { ja: 'ipadic' } }),
+    'unidic'
+  );
   assert.equal(resolveJaDictKind({ settings: { ja: 'ipadic-neologd' } }), 'ipadic-neologd');
   assert.equal(resolveJaDictKind({}), DEFAULT_JA_DICT_KIND);
   assert.equal(resolveJaDictKind(), DEFAULT_JA_DICT_KIND);

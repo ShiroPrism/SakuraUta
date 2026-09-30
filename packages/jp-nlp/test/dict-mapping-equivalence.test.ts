@@ -53,10 +53,11 @@ function legacyValues(details: string[]) {
   return {
     base: clean(details[LEGACY_IPADIC_FIELD.baseForm]),
     reading: clean(details[LEGACY_IPADIC_FIELD.reading]),
-    pos: details
-      .slice(LEGACY_IPADIC_FIELD.posStart, LEGACY_IPADIC_FIELD.posEnd + 1)
-      .filter((part) => part && part !== '*')
-      .join('-') || 'unknown'
+    pos:
+      details
+        .slice(LEGACY_IPADIC_FIELD.posStart, LEGACY_IPADIC_FIELD.posEnd + 1)
+        .filter((part) => part && part !== '*')
+        .join('-') || 'unknown'
   };
 }
 
@@ -65,7 +66,11 @@ function schemaValues(details: string[], mapping: ReturnType<typeof resolveField
   return {
     base: mapping.baseIndex === undefined ? undefined : clean(details[mapping.baseIndex]),
     reading: mapping.readingIndex === undefined ? undefined : clean(details[mapping.readingIndex]),
-    pos: mapping.posIndexes.map((index) => details[index]).filter((part) => part && part !== '*').join('-') || 'unknown'
+    pos:
+      mapping.posIndexes
+        .map((index) => details[index])
+        .filter((part) => part && part !== '*')
+        .join('-') || 'unknown'
   };
 }
 

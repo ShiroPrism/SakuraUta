@@ -17,16 +17,66 @@ test('isLyricText：假名/汉字/拉丁/数字均算歌词文字', () => {
 });
 
 test('isLyricText：标点/符号/空格/纯长音符与叠字符不算', () => {
-  for (const text of ['', ' ', '　', '。', '、', '：', '？', '！', '(', ')', '/', '♪', '☆', '…', '・', '＆', '→', 'ー', 'ーー', '々', 'ーーー', ')/', '(《', '“', '】']) {
+  for (const text of [
+    '',
+    ' ',
+    '　',
+    '。',
+    '、',
+    '：',
+    '？',
+    '！',
+    '(',
+    ')',
+    '/',
+    '♪',
+    '☆',
+    '…',
+    '・',
+    '＆',
+    '→',
+    'ー',
+    'ーー',
+    '々',
+    'ーーー',
+    ')/',
+    '(《',
+    '“',
+    '】'
+  ]) {
     assert.equal(isLyricText(text), false, `${JSON.stringify(text)} 不应算歌词文字`);
   }
 });
 
 test('isSymbolPos：记号/空白/symbol/ko-dic 符号 tag 命中，其他词性不命中', () => {
-  for (const pos of ['記号', '記号-一般', '記号-括弧開', '記号-アルファベット', '補助記号-読点', '空白', 'symbol', 'SY', 'SF', 'SSO', 'SSC', 'SP']) {
+  for (const pos of [
+    '記号',
+    '記号-一般',
+    '記号-括弧開',
+    '記号-アルファベット',
+    '補助記号-読点',
+    '空白',
+    'symbol',
+    'SY',
+    'SF',
+    'SSO',
+    'SSC',
+    'SP'
+  ]) {
     assert.equal(isSymbolPos(pos), true, `${pos} 应判为记号类`);
   }
-  for (const pos of ['名詞-一般', '名詞-サ変接続', '動詞-自立', '助詞-格助詞-一般', 'word', 'SL', 'NNG', 'unknown', '', '  ']) {
+  for (const pos of [
+    '名詞-一般',
+    '名詞-サ変接続',
+    '動詞-自立',
+    '助詞-格助詞-一般',
+    'word',
+    'SL',
+    'NNG',
+    'unknown',
+    '',
+    '  '
+  ]) {
     assert.equal(isSymbolPos(pos), false, `${pos} 不应判为记号类`);
   }
   assert.equal(isSymbolPos(undefined), false);

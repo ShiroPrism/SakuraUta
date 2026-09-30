@@ -2,6 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue';
 
 import { getSongVideoUrl } from '../utils/mediaUrl.js';
 import { FALLBACK_LINE_DURATION_SEC } from '../utils/lyricLines.js';
+import { apiClient } from '../utils/apiClient.js';
 
 /**
  * 与音频侧 `currentPlayingHit` 同形的**最小命中身份**（ADR-0023/0026）：
@@ -214,11 +215,7 @@ const writeDurationBack = (): void => {
     return;
   }
 
-  fetch('http://localhost:3001/api/song-duration', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ songId, durationSec })
-  }).catch(() => {
+  apiClient.updateSongDuration(songId, durationSec).catch(() => {
     // Fire-and-forget — best-effort cache write.
   });
 };

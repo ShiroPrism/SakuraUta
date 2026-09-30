@@ -1,6 +1,7 @@
 import { nextTick, ref, type Ref } from 'vue';
 import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
 import { getSongAudioUrl } from '../utils/audioUrl.js';
+import { apiClient } from '../utils/apiClient.js';
 
 interface UseAudioPlayerOptions {
   /**
@@ -296,11 +297,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     const songId = playingSongId.value;
     const dur = duration.value;
     if (songId && dur > 0) {
-      fetch('http://localhost:3001/api/song-duration', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ songId, durationSec: dur })
-      }).catch(() => {
+      apiClient.updateSongDuration(songId, dur).catch(() => {
         // Fire-and-forget — best-effort cache write.
       });
     }

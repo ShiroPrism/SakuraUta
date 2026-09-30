@@ -19,14 +19,14 @@
 - [ ] 新增 `src/subtitle/text.ts`（覆写标签剥离、新行归一、空白压缩）与 `src/subtitle/style-role.ts`（样式族判定表，见本任务 `design.md` §3）。
 - [ ] 新增 `src/subtitle/ass.ts`（`Format:` 行驱动）与 `src/subtitle/srt.ts`（BOM 剥离、多行 cue 合并）。
 - [ ] 新增 `src/subtitle/index.ts`：`detectSubtitleFormat` / `parseSubtitle`（输出 `lines` + `counts` + `timedCandidates`）。
-- [ ] 写单测 `packages/lyric-parser/test/subtitle.test.ts`，夹具**直接读 `resource/` 下那两份真实文件**（路径用相对仓库根解析）：
+- [ ] 写单测 `packages/lyric-parser/tests/subtitle.test.ts`，夹具**直接读 `resource/` 下那两份真实文件**（路径用相对仓库根解析）：
   - ASS：`Comment` 全排除；`Sign`/`Ruby`/`Credit` 全排除；`role='text'` 与 `role='translation'` 行数落进预期区间；无 `rawText` 含 `{` 或字面 `\N`。
   - ASS：把 `Format:` 行的字段顺序打乱，解析结果保持不变。
   - SRT：首条 `rawText` 不含 `\uFEFF`；条数正确；多行 cue 合并为含 `\n` 的单条；`(まひろ)` 保留。
 - [ ] 验证：
   ```bash
   pnpm --filter @okashi/lyric-parser run build
-  node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/test/*.test.ts"
+  node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/tests/*.test.ts"
   ```
 - [ ] **回滚点 A**：此阶段只新增文件 + 纯搬迁，若解析器方向有误可直接丢弃 `src/subtitle/`。
 
@@ -43,7 +43,7 @@
 
 - [ ] `scanner.ts`：`VIDEO_EXTENSIONS` / `SUBTITLE_EXTENSIONS`、`normalizeSubtitleLanguageSuffix()`、`pickPrimarySubtitle()`、`videoByBaseKey`、第三个配对循环、`StatJob.kind` 扩为 4 值、`ScanOutcome.subtitleSources`。
 - [ ] `normalizeScanArgs` 支持 `videoDirs`；`SongFile` / `ScannedSong` 加 `mediaKind`。
-- [ ] 单测 `packages/indexer/test/subtitle-pairing.test.ts`（临时目录造文件，不碰真数据）：
+- [ ] 单测 `packages/indexer/tests/subtitle-pairing.test.ts`（临时目录造文件，不碰真数据）：
   - `…[01]…chs.ass` + `…[01]…cht.ass` + `…[01]….mkv` → 1 个候选、首选 chs、落选 1 条；
   - 只有 `.srt` → 首选该 srt；
   - 字幕无同名视频 → 0 个候选；
@@ -51,7 +51,7 @@
 - [ ] 验证：
   ```bash
   pnpm --filter @okashi/indexer run build
-  node node_modules/tsx/dist/cli.mjs --test "packages/indexer/test/*.test.ts"
+  node node_modules/tsx/dist/cli.mjs --test "packages/indexer/tests/*.test.ts"
   ```
 
 ## 阶段 4：入库与增量

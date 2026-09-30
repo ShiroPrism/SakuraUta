@@ -1,6 +1,6 @@
 /**
  * VVM 模型「是否允许下载」的**纯判定**（单一来源；`TtsSettingsPanel.vue` 的
- * 按钮禁用与原因文案都从这里来，环境无关断言见 `apps/desktop/test/tts-model-download.test.mjs`）。
+ * 按钮禁用与原因文案都从这里来，环境无关断言见 `apps/desktop/tests/tts-model-download.test.mjs`）。
  *
  * 背景（ADR-0037 决策 5 的实机事故）：官方清单必须按引擎 core 版本匹配
  * `releases/tags/<core>`；引擎离线/探测失败时服务端回落 `releases/latest` 且

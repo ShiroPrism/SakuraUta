@@ -145,7 +145,7 @@ pnpm dev:desktop                                          # 实机（见 §3）
 ## 6. 收尾阶段留下的遗留（**不要顺手做**，需单独决策）
 
 1. ~~**AC3 的树断言无法固化成回归脚本**~~ → **已解决（2026-09-22 实机复核那轮）**：
-   在 `apps/desktop/test/` 下建了 renderer 层测试入口（`pnpm check:renderer`），
+   在 `apps/desktop/tests/` 下建了 renderer 层测试入口（`pnpm check:renderer`），
    `library-folders.test.mjs` 8 条断言覆盖 AC2/AC3/AC8 + 选中回落 + 未归属 + 空态文案，并做过退化对拍。
    根因是根 `node_modules` 无 `vue`，故入口必须落在 `apps/desktop`。
 2. **`directoryCount` 把「未归属」哨兵节点算作一个"目录"**（有未归属时多 1）；

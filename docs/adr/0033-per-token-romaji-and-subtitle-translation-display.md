@@ -33,7 +33,7 @@
   3. 词形也不含 `[A-Za-z0-9]` → **跳过**（不占位、不产生空空格）。
 - ⚠️ 逐分词口径**刻意不做 `toHiragana`**，而 `formatKanaAsSpacedRomaji` 的第一行就做了。两个理由，缺一不可：
   1. **不变量**：`tokens[].romaji`（token 卡片上那一行）是 `toRomajiFromKana(reading)`，也不做 `toHiragana`。两边都不做，「句级串 == 各 token 卡片 romaji 的空格连接」才严格成立；一旦句级串单方面做了，长音符处就会出现「上面写 `ko-hi-`、卡片写 `koohii`」的分叉。
-  2. **长音正确性**：wanakana 只在**片假名**阶段把 `ー` 双写元音（`コーヒー`→`koohii`），先转平假名会退化成 `ko-hi-`（`ー` 在平假名串里只能原样映射成 `-`）。而库里读到的 `reading` 由 `lindera-analyzer` 做过 `katakanaToHiragana`（是平假名），所以真实数据走 `こーひー`→`ko-hi-`（**与 token 卡片今天的显示一致，不是新引入的怪值**）；片假名输入才拿到 `koohii`。两条都锁进了 `packages/jp-nlp/test/romaji.test.ts`，防止以后有人"顺手加回 `toHiragana`"。
+  2. **长音正确性**：wanakana 只在**片假名**阶段把 `ー` 双写元音（`コーヒー`→`koohii`），先转平假名会退化成 `ko-hi-`（`ー` 在平假名串里只能原样映射成 `-`）。而库里读到的 `reading` 由 `lindera-analyzer` 做过 `katakanaToHiragana`（是平假名），所以真实数据走 `こーひー`→`ko-hi-`（**与 token 卡片今天的显示一致，不是新引入的怪值**）；片假名输入才拿到 `koohii`。两条都锁进了 `packages/jp-nlp/tests/romaji.test.ts`，防止以后有人"顺手加回 `toHiragana`"。
 - **断词随分词词典变化**，这是本决策必须接受的代价：换 IPADIC / NEologd / UniDic 后同一行的切法不同，句级罗马音的分段也会变（`shinpai shi te` vs `shinpaishite`）。滚动歌词那条口径**不受**影响（它本来就抹掉边界）。
 
 ### 2. 视频字幕的译文开关是**独立偏好**，不与音频翻译共享、也不参与互斥

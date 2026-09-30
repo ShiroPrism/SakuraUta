@@ -15,7 +15,7 @@
 - R2 桌面 `workspaceConfig.ts` 改为「读文件 + 调纯函数」；删除重复的默认值与优先级分支。
 - R3 CLI 增加读 `data/settings.json` 的能力（构建类命令的曲库路径与词典选择与设置页同源）；`OKASHI_LIBRARY_DIR` 保留在纯函数内并标注 legacy。
 - R4 分词词典 desired / effective 双值语义（ADR-0020）不变，且成为「保存后需重建才生效」配置的样板写法（在注释中写明）。
-- R5 单测：纯函数必须可在 Node 下独立测试（多组 env/settings/runtime 组合 + 默认值 + legacy 别名），落在 `packages/core/test/`。
+- R5 单测：纯函数必须可在 Node 下独立测试（多组 env/settings/runtime 组合 + 默认值 + legacy 别名），落在 `packages/core/tests/`。
 
 ## Acceptance Criteria
 

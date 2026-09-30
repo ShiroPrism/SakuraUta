@@ -117,7 +117,7 @@ with `ERR_MODULE_NOT_FOUND` (verified 2026-09-22).
 pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
 ```
 
-- New scripts go in `apps/desktop/test/<topic>.test.mjs`, using `node:test` + `node:assert/strict`.
+- New scripts go in `apps/desktop/tests/<topic>.test.mjs`, using `node:test` + `node:assert/strict`.
 - Keep them environment-agnostic: no real disk, no network, no running app — build synthetic fixtures.
 - Only pure derivation belongs here. Assertions must be **discriminating**: prove it by applying a
   degradation (e.g. drop the recursive accumulation in `useLibraryFolders`), confirm the intended

@@ -14,7 +14,7 @@
 
 - [x] 1.1 `packages/core/src/index.ts`：导出 `MEDIA_KINDS`（`as const`）与 `isMediaKind` 谓词函数；`MediaKind` 改为 `(typeof MEDIA_KINDS)[number]`（集合成为唯一真源）
 - [x] 1.2 `packages/core/src/index.ts`：`VIDEO_SONG_ID_PREFIX` 注释增「无 `AUDIO_*` 对称常量、`stripMediaPrefix` 用泛称是有意为之」
-- [x] 1.3 `packages/core/test/media-kind-contract.test.ts`：5 组断言（前缀往返 / 无前缀不变 / 剥离幂等 / 枚举一致 / 拒绝 `subtitle`·`lrc` 等 jobKind 取值）
+- [x] 1.3 `packages/core/tests/media-kind-contract.test.ts`：5 组断言（前缀往返 / 无前缀不变 / 剥离幂等 / 枚举一致 / 拒绝 `subtitle`·`lrc` 等 jobKind 取值）
 - [x] 1.4 `packages/indexer/src/scanner.ts`：`StatJob.kind` → `jobKind`（定义 + 2 处构造 + 1 处消费；接口注释写明「不得与 `MediaKind` 合并」）
 - [x] 1.5 `packages/indexer/src/index.ts`：新增私有 `resolveMediaKind(raw)`，`readSongStates` 改走它；非法值按 `'audio'` 兜底 + 每实例一次 `console.warn`（闸门字段 `warnedInvalidMediaKind`）
 - [x] 1.6 `packages/indexer/src/index.ts`：`song_state` 列旁注释增「批次 B 会改名 + 依据是实测 RENAME 能力 + 在那之前不要新增对这四个列名的依赖」
@@ -64,7 +64,7 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 > ```
 > 最后两行同时是**批次 B 改名的实证依据**：列名与内容的错位在真实数据上可见。
 >
-> `readSongStates` 的覆盖另有单测背书：`packages/indexer/test/indexer.test.ts` 多次调用 `index()`
+> `readSongStates` 的覆盖另有单测背书：`packages/indexer/tests/indexer.test.ts` 多次调用 `index()`
 > （含 `:261/:264` 的「二次索引」→ 第二次必然读回第一次写入的 `media_kind`）。
 
 **门禁 2**：
@@ -96,7 +96,7 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 
 - `MEDIA_KINDS` / `isMediaKind` 可从 `@okashi/core` 导入（供批次 B 与断言使用）
 - `StatJob.jobKind` 改名完成
-- `video:` 前缀往返契约测试存在且通过（`packages/core/test/media-kind-contract.test.ts`）
+- `video:` 前缀往返契约测试存在且通过（`packages/core/tests/media-kind-contract.test.ts`）
 - ADR-0027 分叉说明已加；`AGENTS.md` / `glossary.md` / spec guides 的事实纠正已落
 - 实证脚本 `outputs/verify-batch-a.mjs`（批次 B 可复用为「改名前后行为不变」的对照工具 ——
   它故意使用旧字段名，批次 B 改名时必须同步更新，形同一次天然的键位检查）

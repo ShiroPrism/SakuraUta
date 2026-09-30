@@ -1,7 +1,7 @@
 ---
 description: "Use when editing packages/search, packages/jp-nlp, or packages/indexer. Covers retrieval strategy, base_form and token handling, package boundaries, test expectations, and rebuild reminders after schema or indexing changes."
 name: "Search Core Guidelines"
-applyTo: "packages/search/src/**, packages/jp-nlp/src/**, packages/jp-nlp/test/**, packages/indexer/src/**"
+applyTo: "packages/search/src/**, packages/jp-nlp/src/**, packages/jp-nlp/tests/**, packages/indexer/src/**"
 ---
 
 # Search Core Guidelines

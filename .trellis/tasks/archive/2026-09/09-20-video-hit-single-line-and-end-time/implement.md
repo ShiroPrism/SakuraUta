@@ -78,7 +78,7 @@
 pnpm build                                              # 包 dist（desktop 经 dist 解析导出）
 pnpm --filter @okashi/desktop build                     # 唯一能编译 .vue 的门禁
 pnpm typecheck
-node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/test/*.test.ts" "packages/indexer/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/tests/*.test.ts" "packages/indexer/tests/*.test.ts"
 pnpm test                                               # 全量；基线 186 / 181 pass / 5 skip
 ```
 

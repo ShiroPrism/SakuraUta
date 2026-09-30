@@ -22,7 +22,7 @@
    把 `@expand-all` / `@collapse-all` 往上传；**右栏 `<section>` 不动**。
 4. **`composables/useViewBindings.ts`**：`folders` case 透传 `onExpandAll` / `onCollapseAll`。
    （`App.vue` 模板一行不改 —— `RouterView` 已通用。）
-5. **`apps/desktop/test/library-folders.test.mjs`**：补两条断言 + 退化对拍（见 `design.md §3`）。
+5. **`apps/desktop/tests/library-folders.test.mjs`**：补两条断言 + 退化对拍（见 `design.md §3`）。
 6. **门禁 + 实机走查**（见 §2/§3）。
 7. **文档**：`change-log/0.33.1.md`；若 spec 需要，补 `directory-structure.md`
    （本任务不新增文件，预计无需改 spec）。
@@ -39,7 +39,7 @@ pnpm exec eslint apps/desktop/src/renderer/components/FolderTreePanel.vue \
   apps/desktop/src/renderer/views/FoldersView.vue \
   apps/desktop/src/renderer/composables/useLibraryFolders.ts \
   apps/desktop/src/renderer/composables/useViewBindings.ts \
-  apps/desktop/test/library-folders.test.mjs
+  apps/desktop/tests/library-folders.test.mjs
 ```
 
 ## 3. 实机走查（判据取元素真值 + 计算样式，不看图标）

@@ -22,7 +22,7 @@
 - [ ] `grep -n "catch" packages/search/src/index.ts` 中不再出现 `return []` / `return emptyResult` 形态的静默降级（逐条说明保留项）。
 - [ ] 造错验证：把 dbPath 指向不存在文件（或以只读方式制造 SQL 失败）→ `/api/search` 返回 5xx；界面出现「查询失败」态而非「没有结果」。
 - [ ] 正常回归不变：`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`、`梦 → 夢`、`铁 / 鐵 → 鉄` 结果与改动前一致；零命中查询仍为正常空态。
-- [ ] `pnpm test`：`packages/search/test/*` 增补失败路径用例（抛错而非空数组）。
+- [ ] `pnpm test`：`packages/search/tests/*` 增补失败路径用例（抛错而非空数组）。
 - [ ] change-log 有条目。
 
 ## 依赖与顺序

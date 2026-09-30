@@ -56,7 +56,7 @@
 - [ ] **AC6** 两个按钮键盘可达（Tab 顺序在树之前）、焦点环可见、hover 走 `--ok-motion-quick`。
 - [ ] **AC7** 门禁：`pnpm check:renderer`、`pnpm check:library-roots`、`pnpm typecheck`、
       `pnpm --filter @okashi/desktop build`、eslint 全过；实机走查用 `scripts/cdp-eval.mjs` 逐条取证。
-- [ ] **AC8** 若 `useLibraryFolders` 新增方法，`apps/desktop/test/library-folders.test.mjs` 补断言
+- [ ] **AC8** 若 `useLibraryFolders` 新增方法，`apps/desktop/tests/library-folders.test.mjs` 补断言
       （环境无关），并做一次退化对拍证明新断言可判别。
 
 ## Out of Scope
@@ -82,4 +82,4 @@
 - 实施前先给用户过一张视觉方向图（层级这种东西口头描述否决不准）。
 - 落点：`components/FolderTreePanel.vue`、`views/FoldersView.vue`、
   `composables/useLibraryFolders.ts`（新增 `expandAll` / `collapseAll`）、
-  `apps/desktop/test/library-folders.test.mjs`。
+  `apps/desktop/tests/library-folders.test.mjs`。

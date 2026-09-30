@@ -139,11 +139,11 @@ const row = db.prepare(`SELECT ${textColumn} AS p FROM song_state WHERE song_id 
 
 | 测试 | 落点 |
 | --- | --- |
-| `song_state` 列名清单 | `packages/indexer/test/indexer.test.ts:302-342`（既有「schema 黄金主」，升级为新列名） |
+| `song_state` 列名清单 | `packages/indexer/tests/indexer.test.ts:302-342`（既有「schema 黄金主」，升级为新列名） |
 | `song_subtitles` 列名清单 | 同上（既有条目已含 `subtitle_source` 7 列，同步改名） |
 | 迁移幂等 | 新增：建旧 schema → 迁移 → 断言列名；再迁移一次 → 断言不变 |
 | 反向可重入 | 新增：建新 schema → 手工 RENAME 回旧名 → 走双名兜底断言仍可读 |
-| `media_kind` 取值域 | 沿用批次 A 的 `packages/core/test/` 断言，**不新写** |
+| `media_kind` 取值域 | 沿用批次 A 的 `packages/core/tests/` 断言，**不新写** |
 
 ## 4. 风险
 

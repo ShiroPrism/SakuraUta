@@ -39,7 +39,7 @@ pnpm dev:cli -- search 食べる
 - 修改索引、分词、召回、schema 后，提醒执行 `pnpm dev:cli -- rebuild`（CLI 现与桌面端同源解析 `data/settings.json`；桌面端日常入口仍是「保存并重建」）。
 - ⚠️ 改 `packages/*` 源码后要在桌面端做运行时验证：**先 `pnpm build`**（包间解析走 `dist`，否则验的是旧行为）。
 - ⚠️ 新增"两个进程都要遵守"的规则/常量（路径解析、默认值、字段名清单、口径判定）时，落在 `core`；**禁止**在 desktop 与 cli 各写一份（审计 A-04 的教训：曾因此让 `dev:cli -- rebuild` 按默认值解析并清空索引）。
-- 改 `search` 的查询路径时：保持错误模型不变（失败抛错、零命中正常返回），并跑 `packages/search/test/error-model.test.ts`。
+- 改 `search` 的查询路径时：保持错误模型不变（失败抛错、零命中正常返回），并跑 `packages/search/tests/error-model.test.ts`。
 - 搜索精度相关改动应附带测试；至少优先补到 `jp-nlp` 或直接相关包。
 - 改分词词典相关（`jp-nlp` 的 `dict-catalog`/`dict-schema`/`dict-install`，或 `core` 的词性口径、`indexer` 的缓存键）：注意 ① **字段映射必须按词典 schema 定位，不得硬编码字段位**（ADR-0008/0020）；② 词典下载版本必须随 `lindera-nodejs` 绑定版本，不能取"最新"；③ 新增/调整日语词典时，`line_token_cache` 键必须带词典标识，否则会命中旧词典的 token；④ 词性口径（实词/语法词）只能有 `core` 一处来源。回归项见下方「验证重点」与 ADR-0008/0020。
 - 大库场景优先走 `index`，不要把频繁 `rebuild` 当日常流程。
@@ -49,7 +49,7 @@ pnpm dev:cli -- search 食べる
 
 - 至少运行 `pnpm typecheck`、`pnpm test`。
 - 至少做一次 CLI 冒烟搜索。
-- `core` 新增/修改纯函数（路径解析、口径判定、改名清单）：必须在 `packages/core/test/` 有环境无关的用例（优先级矩阵、默认值、空数组语义等）。
+- `core` 新增/修改纯函数（路径解析、口径判定、改名清单）：必须在 `packages/core/tests/` 有环境无关的用例（优先级矩阵、默认值、空数组语义等）。
 - `search` 改动：`error-model` 用例必须绿（坏库 → 抛 `db_unavailable`；缺表 → `sql_failed`；零命中 → 正常空数组）。
 - `indexer` / `cli` 改动：`pnpm dev:cli -- index` 在真实曲库上应给出 `removedSongs=0` 且库内行数不变（同源解析的判据）。
 - 搜索/召回改动至少回归：`可愛い / かわいい`、`痛い`、`仕込む`、`押し寄せる`、`騙す / だます`。

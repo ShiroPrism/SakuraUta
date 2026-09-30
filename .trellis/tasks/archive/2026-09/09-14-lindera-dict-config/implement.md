@@ -23,7 +23,7 @@
 
 - [ ] `packages/core/src/lyric-text.ts` 新增 `CONTENT_POS_HEADS`（含 `形状詞`）、`PARTICLE_POS_HEADS`、`posHead()`
 - [ ] `packages/core/src/index.ts` 导出新增面
-- [ ] 补测：`packages/core/test/lyric-text.test.ts` 增 `形状詞-一般` 归为 content、`補助記号-句点` 归为符号
+- [ ] 补测：`packages/core/tests/lyric-text.test.ts` 增 `形状詞-一般` 归为 content、`補助記号-句点` 归为符号
 - [ ] `packages/search/src/index.ts` 的 `WORD_STATS_POS_CONDITIONS` 改为由常量生成
 - [ ] `apps/desktop/package.json` 增加 `@okashi/core` 依赖（`workspace:*`）
 - [ ] `renderer/utils/tokenDisplay.ts` 的 `classifyPos` 与 `posHead` 改用 core 实现
@@ -43,7 +43,7 @@ node node_modules/typescript/bin/tsc -p packages/search/tsconfig.build.json
   - `base` 优先级 `base_form` → `orthographic_base_form` → `normalized_form`
   - 失败抛错（不静默回退）
 - [ ] `lindera-analyzer.ts` 删除 `IPADIC_FIELD`，`ja` 映射改用 mapping；`KO_DIC_FIELD`/`CC_CEDICT_FIELD` 本次**保持硬编码**（不动 zh/ko，缩小爆炸半径）
-- [ ] 单测：`packages/jp-nlp/test/dict-schema.test.ts`
+- [ ] 单测：`packages/jp-nlp/tests/dict-schema.test.ts`
   - ipadic mapping 必须等于 `{posIndexes:[0,1,2,3], baseIndex:6, readingIndex:7}`
   - unidic mapping 必须等于 `{posIndexes:[0,1,2,3], baseIndex:10, readingIndex:6}`
   - `metadata.json` 缺失时抛错
@@ -53,7 +53,7 @@ node node_modules/typescript/bin/tsc -p packages/search/tsconfig.build.json
 pnpm --filter @okashi/jp-nlp build && pnpm --filter @okashi/jp-nlp test
 node outputs/probe-unidic.mjs   # 探针：ipadic 逐字段一致
 ```
-**回归要点**：`packages/jp-nlp/test/lindera.test.ts` 全绿；回归词逐字段一致（AC10）。
+**回归要点**：`packages/jp-nlp/tests/lindera.test.ts` 全绿；回归词逐字段一致（AC10）。
 
 ### A3 ja 词典目录可覆盖
 
@@ -99,7 +99,7 @@ OKASHI_TOKENIZER_DICT_JA=ipadic pnpm dev:cli -- search 食べる
 - [ ] `index.ts` 导出新增面
 - [ ] `scripts/fetch-lindera-dicts.mjs` → `scripts/fetch-lindera-dicts.mts`，改为薄包装；根 `package.json` 的 `fetch:dicts` 改 `tsx scripts/fetch-lindera-dicts.mts`；`prettier` 脚本 glob 补 `scripts/**/*.mts`
 - [ ] 采集并 pin 新词典的 sha256（`ipadic-neologd` / `unidic` / `sudachidict`）
-- [ ] 单测：`packages/jp-nlp/test/dict-install.test.ts`（用本地 zip fixture 覆盖：pin 命中幂等、hash 不匹配拒绝、失败清理）
+- [ ] 单测：`packages/jp-nlp/tests/dict-install.test.ts`（用本地 zip fixture 覆盖：pin 命中幂等、hash 不匹配拒绝、失败清理）
 
 **验证（必须先做）**
 ```bash

@@ -40,7 +40,7 @@
 
 ### R4 契约测试
 
-- R4.1 `song_state` 列名清单断言（升级既有「schema 黄金主」测试，`packages/indexer/test/indexer.test.ts:302-342`）。
+- R4.1 `song_state` 列名清单断言（升级既有「schema 黄金主」测试，`packages/indexer/tests/indexer.test.ts:302-342`）。
 - R4.2 `song_subtitles` 列名清单断言。
 - R4.3 迁移幂等断言：同库连续打开两次，列名与行数不变。
 - R4.4 反向可重入断言：手工 RENAME 回旧名后，新代码经双名兜底仍能读到数据。
@@ -49,7 +49,7 @@
 ### R5 三份 schema 拷贝同步
 
 - R5.1 `packages/indexer/src/index.ts` 的 DDL（`CREATE TABLE` + `ensureSchema` 迁移）。
-- R5.2 `packages/indexer/test/indexer.test.ts` 的黄金主列清单。
+- R5.2 `packages/indexer/tests/indexer.test.ts` 的黄金主列清单。
 - R5.3 `packages/search` —— **已核实不引用这两列**（只引用 `media_kind`），无需改动；需在 implement 里留一条核对记录。
 
 ### R6 回归与文档

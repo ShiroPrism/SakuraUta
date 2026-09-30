@@ -38,7 +38,7 @@
   **保留** `SUBTITLE_LANGUAGE_RANK_NONE` / `_OTHER`（`eng` 仍走 `OTHER`）。
   - 验收：`scjp` > `tcjp` > 无后缀的排序在本目录给出**确定解**，不依赖字典序巧合
 
-- [ ] **S5 补单测**（`packages/indexer/test/subtitle-pairing.test.ts`）
+- [ ] **S5 补单测**（`packages/indexer/tests/subtitle-pairing.test.ts`）
   - `normalizeSubtitleLanguageSuffix`：新增 `scjp` / `tcjp` / `jpsc` / `jpn` 正例，
     `show.5` / `show.01` / `show.pv` / `show.720p` 反例，`show.ja.chs` 只剥一层
   - `pickPrimarySubtitle`：新增 `['show.scjp.ass','show.tcjp.ass'] → scjp`、
@@ -48,7 +48,7 @@
 
 ## 验证
 
-- [ ] **V1** 单测：`node node_modules/tsx/dist/cli.mjs --test "packages/indexer/test/*.test.ts"`
+- [ ] **V1** 单测：`node node_modules/tsx/dist/cli.mjs --test "packages/indexer/tests/*.test.ts"`
 - [ ] **V2** 类型与门禁：`pnpm typecheck`
 - [ ] **V3** 包产物刷新（探针要走 dist）：`pnpm --filter @okashi/indexer build`
 - [ ] **V4 真实目录探针改造**：把 `outputs/probe-15-alist-network-drive-scan.mjs` 中

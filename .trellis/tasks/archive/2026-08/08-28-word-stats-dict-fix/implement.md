@@ -5,7 +5,7 @@
 ### Step 1：packages/search 读音解析 + 单测
 
 - [ ] `packages/search/src/index.ts`：新增私有 `readingsIndex`（懒加载、失败开放，结构见 design.md §1.2）与构建方法；`wordStats()` 归并后按 §1.3 规则修正 `reading`。
-- [ ] `packages/search/test/word-stats.test.ts` 追加 4 类用例（原型解析 / 众数保留 / 无匹配保留 / kana 专条），jmdict fixture 用临时库（含 `" | "` 多值单元格）。
+- [ ] `packages/search/tests/word-stats.test.ts` 追加 4 类用例（原型解析 / 众数保留 / 无匹配保留 / kana 专条），jmdict fixture 用临时库（含 `" | "` 多值单元格）。
 - 验证：`pnpm --filter @okashi/search test`、`pnpm typecheck`。
 
 ### Step 2：前端列调整 + 搜词列

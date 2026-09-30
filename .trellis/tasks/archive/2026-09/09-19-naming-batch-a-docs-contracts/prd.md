@@ -44,7 +44,7 @@
 
 - R5.1 `video:` 前缀往返：`isVideoSongId(VIDEO_SONG_ID_PREFIX + x)` 为真；`stripMediaPrefix(VIDEO_SONG_ID_PREFIX + x) === x`；`mediaKindOfSongId(VIDEO_SONG_ID_PREFIX + x) === 'video'`；不含前缀的 songId 三个函数行为不变。
 - R5.2 `MEDIA_KINDS` 与 `MediaKind` 类型一致（集合元素与类型取值域双向覆盖）。
-- R5.3 测试落在 `packages/core/test/`（既有 `lyric-text.test.ts` / `pos-taxonomy.test.ts` 同目录同模式）。**列名清单断言不在这里** —— 它属于批次 B。
+- R5.3 测试落在 `packages/core/tests/`（既有 `lyric-text.test.ts` / `pos-taxonomy.test.ts` 同目录同模式）。**列名清单断言不在这里** —— 它属于批次 B。
 
 ### R6 预留注释
 
@@ -58,7 +58,7 @@
 - [ ] AC3 `docs/glossary.md` 的失效条目已标记；该文件其余部分未动。
 - [ ] AC4 `grep -rn "\.kind" packages/indexer/src/scanner.ts` 不再命中 `StatJob`；`StatJob` 全部改为引用 `jobKind`。
 - [ ] AC5 `MEDIA_KINDS` 与断言函数可从 `@okashi/core` 导入；索引器两处读取点已过断言。
-- [ ] AC6 `packages/core/test/` 下新增前缀往返与枚举一致性测试，全绿。
+- [ ] AC6 `packages/core/tests/` 下新增前缀往返与枚举一致性测试，全绿。
 - [ ] AC7 门禁全绿：`pnpm build` / `pnpm typecheck` / `pnpm --filter @okashi/desktop build` / 全量 `node --test`。
 - [ ] AC8 实机对 `D:\temp` 走查视频路径**无行为变化**（本批次不碰 DB，此条是回归确认而非期望变化）。
 - [ ] AC9 全仓 `git diff` 中**不出现任何 `ALTER TABLE` / `CREATE TABLE` 的新增或修改**（零 schema 的机械证明）。

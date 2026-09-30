@@ -74,7 +74,7 @@
   另：这两个函数是**对外导出的公开 API**（仓内唯一调用点在视频字幕归组；音频侧不经过它们），
   故「`.ass` > `.srt`」与「无后缀」两档既有排序不得因本次改动而变（向后兼容，非音频侧共用）。
 - **R5** 剥离函数 `normalizeSubtitleLanguageSuffix()` 是**导出函数**，其对外语义变化必须由单测覆盖
-  （`packages/indexer/test/subtitle-pairing.test.ts`）。
+  （`packages/indexer/tests/subtitle-pairing.test.ts`）。
 - **R6** `scanner.ts:188-190` 的注释与其「双后缀不在真实发布形态里」的论断必须更正，
   并把真实反例（`scjp`/`tcjp`）写进去。
 - **R7** 配对口径变更后需要一次**重建索引**（`pnpm dev:cli -- rebuild` 或桌面端「保存并重建」）；
@@ -86,7 +86,7 @@
 
 - [ ] **AC1** 对 `.scjp.ass` / `.tcjp.ass`，`normalizeSubtitleLanguageSuffix()` 返回视频基名
       （剥掉整个 token，含点）。
-- [ ] **AC2** `packages/indexer/test/subtitle-pairing.test.ts:76` 既有断言
+- [ ] **AC2** `packages/indexer/tests/subtitle-pairing.test.ts:76` 既有断言
       「`show.5` 不被剥」继续通过；新增断言覆盖 `scjp` / `tcjp` / 反序（如 `jpsc`）。
 - [ ] **AC3** 对真实目录跑扫描，**配对成功 ≥ 11 份**（原为 0），无字幕视频数由 46 降至 ≤ 35。
 - [ ] **AC4** `pnpm --filter @okashi/indexer test` 与 `pnpm typecheck` 通过。

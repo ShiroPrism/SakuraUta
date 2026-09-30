@@ -72,7 +72,7 @@ closeWordDetail(): 复位全部状态
 
 ## 3. 测试策略
 
-- `packages/search/test/word-stats.test.ts` 追加：临时 jmdict fixture（多值单元格）验证 ① 活用形词解析为原型读音（知る→しる）② 众数在候选中保留（君类）③ 无匹配保留（てる 类）④ kana 专条（する）。
+- `packages/search/tests/word-stats.test.ts` 追加：临时 jmdict fixture（多值单元格）验证 ① 活用形词解析为原型读音（知る→しる）② 众数在候选中保留（君类）③ 无匹配保留（てる 类）④ kana 专条（する）。
 - E2E（CDP :9222）：知る/行く/見る 读音与罗马音正确；列序与表头；行点击弹窗出释义并可关闭；搜词图标跳转不触发弹窗；筛选/加载更多/返回状态保留回归。
 
 ## 4. 版本与文档

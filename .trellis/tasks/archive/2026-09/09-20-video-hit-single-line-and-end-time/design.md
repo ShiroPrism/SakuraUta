@@ -208,7 +208,7 @@ playHitLine(hit.time);   // 音频：不变
 pnpm build
 
 # 2. 字幕 / 索引 / 解析测试（含新增断言）
-node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/test/*.test.ts" "packages/indexer/test/*.test.ts"
+node node_modules/tsx/dist/cli.mjs --test "packages/lyric-parser/tests/*.test.ts" "packages/indexer/tests/*.test.ts"
 # 全量基线：pnpm test（基线 186 tests / 181 pass / 0 fail / 5 skip；skip 数是环境量）
 
 # 3. 前端门禁（唯一编译 .vue 的）

@@ -10,7 +10,7 @@
  * stub 失效导致断言全挂。本文件已改为 stub fetch —— 断言与场景一字未改。
  *
  * 运行：pnpm check:corpus-revision
- *   （或 node node_modules/tsx/dist/cli.mjs apps/desktop/test/corpus-revision.test.mts）
+ *   （或 node node_modules/tsx/dist/cli.mjs apps/desktop/tests/corpus-revision.test.mts）
  */
 import assert from 'node:assert/strict';
 

@@ -527,7 +527,7 @@ const manifestFallbackWarning = computed(() => {
 
 /**
  * 整份清单共用的下载闸门（纯判定在 `utils/ttsModelDownload.ts`，断言见
- * `apps/desktop/test/tts-model-download.test.mjs`）：判据 `manifestSource` /
+ * `apps/desktop/tests/tts-model-download.test.mjs`）：判据 `manifestSource` /
  * `engineCoreVersion` 都是清单级的，逐项调用结果一致，state 取可下载态即可。
  * 引擎在线但 tag 404 回落 latest（engineCoreVersion 有值）→ 仍允许（知情选择，
  * 上面的警示文案保留）；引擎离线（engineCoreVersion 为空）→ 禁止。

@@ -123,7 +123,7 @@
 | A7 | `StatJob.kind` → `jobKind` 消歧（纯 TS） | `packages/indexer/src/scanner.ts` + 调用方 |
 | A8 | `@okashi/core` 导出显式枚举集合 `MEDIA_KINDS` + 运行时断言；`media_kind` 读出后过断言（非法值按 `'audio'` 兜底并告警一次） | `packages/core/src/index.ts`、`packages/indexer/src/index.ts:825/847` |
 | A9 | 补 `VIDEO_SONG_ID_PREFIX` 的注释：说明「无 `AUDIO_*` 对称常量、`stripMediaPrefix` 用泛称」是**有意为之** | `packages/core/src/index.ts:32-53` |
-| A10 | 命名契约测试（非 schema 部分）：`video:` 前缀往返断言 | `packages/core/test/` |
+| A10 | 命名契约测试（非 schema 部分）：`video:` 前缀往返断言 | `packages/core/tests/` |
 | A11 | `song_state` 两列旁注释加一句「目标名见 ADR-0030 §2，改名在批次 B」 | `packages/indexer/src/index.ts:1236-1240` |
 
 A 的门禁：`pnpm build` → `pnpm typecheck` → `pnpm --filter @okashi/desktop build` → 相关包 `node --test` → 实机走一遍视频（不重建）。
@@ -145,7 +145,7 @@ A 的门禁：`pnpm build` → `pnpm typecheck` → `pnpm --filter @okashi/deskt
 | B5 | `apps/desktop/src/main/services/fileResolver.ts`：`resolveLyricsPath` → `resolveTextPath`；`hasColumn` 探针改为「新名优先 → 旧名兜底」；`readLyricsMetadataFile` 换新名 |
 | B6 | `apps/desktop/src/main/services/videoResolver.ts`：同上双名兜底 |
 | B7 | `apps/desktop/src/main/handlers/mediaHandlers.ts`、`apps/desktop/src/main/index.ts`、`renderer/composables/useSongList.ts`、`renderer/composables/useUiPreferences.ts`：随类型改名同步（`lrcPath`/`audioPath` 属性） |
-| B8 | 三份 schema 拷贝同步：① indexer DDL；② `packages/indexer/test/indexer.test.ts:302-342` 黄金主测试改新列名清单；③ 已核实 `packages/search` 不引用这两列（只引用 `media_kind`），无需改 |
+| B8 | 三份 schema 拷贝同步：① indexer DDL；② `packages/indexer/tests/indexer.test.ts:302-342` 黄金主测试改新列名清单；③ 已核实 `packages/search` 不引用这两列（只引用 `media_kind`），无需改 |
 | B9 | 命名契约测试：断言 `song_state` 列名清单、`song_subtitles` 列名清单、`media_kind` 取值域与 `MEDIA_KINDS` 一致 |
 | B10 | 反向迁移测试：手工造旧 schema DB → 新代码打开 → 断言列名已收敛且行数/内容不变；再打开一次断言幂等 |
 

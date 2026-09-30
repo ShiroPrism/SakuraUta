@@ -130,7 +130,7 @@ export interface MusicProvider {
 - **单测（不依赖外网）**：契约形状、置灰判定（fee/purl/copyright 各分支）、LRU/TTL、cookie jar 解析、换源编排（mock provider 注入）、相似度匹配、netease 加密向量（用已知明文/密文对做 golden test）、kuwo Secret 哈希 golden test。
 - **集成（mock fetch）**：http 层重试/超时/限流。
 - **手动冒烟（真实网络）**：四平台各跑一遍 search→trackUrl→lyric，记录到 implement.md 的验证清单。
-- 沿用仓库 `tsx --test test/**/*.test.ts` 惯例。
+- 沿用仓库 `tsx --test tests/**/*.test.ts` 惯例。
 
 ## 12. 兼容性与回滚
 

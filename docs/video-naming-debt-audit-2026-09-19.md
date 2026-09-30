@@ -15,7 +15,7 @@
 | schema 定义点 | `ensureSchema()` @ `packages/indexer/src/index.ts:1147` | — |
 | `lrc_path`/`audio_path` 字面量 | **38 处** SQL 列名，分布在 4 个文件 | grep（排除 dist） |
 | `lrcPath`/`audioPath` 属性 | **77 处** TS 属性，分布在 8 个文件 | grep（排除 dist） |
-| schema 知识拷贝数 | **3 份**（indexer DDL / search SQL / ranking 与 indexer 黄金主测试） | `docs/glossary.md`「契约多份拷贝」条目 + `packages/indexer/test/indexer.test.ts:302-342` |
+| schema 知识拷贝数 | **3 份**（indexer DDL / search SQL / ranking 与 indexer 黄金主测试） | `docs/glossary.md`「契约多份拷贝」条目 + `packages/indexer/tests/indexer.test.ts:302-342` |
 
 ### 实测：`ALTER TABLE RENAME COLUMN` 可用
 
@@ -38,7 +38,7 @@ ALTER TABLE song_state RENAME COLUMN lrc_path TO text_path;
 `song_state.lrc_path` 存**字幕**路径、`audio_path` 存**视频**路径。测试已把谎言变成断言：
 
 ```
-packages/indexer/test/subtitle-pairing.test.ts:254-259
+packages/indexer/tests/subtitle-pairing.test.ts:254-259
   state.lrc_path.endsWith('.chs.ass')
   state.audio_path.endsWith('.mkv')
 ```
@@ -62,7 +62,7 @@ packages/indexer/test/subtitle-pairing.test.ts:254-259
 - 定义：`packages/core/src/index.ts:37-53`（`VIDEO_SONG_ID_PREFIX` / `isVideoSongId` / `stripMediaPrefix` / `mediaKindOfSongId`）
 - 提醒注释 4 处：`App.vue:846`、`SongHitsCard.vue:138-139`、`usePlaybackQueue.ts:26`、ADR-0027:55
 - 生产侧唯一拼接点：`packages/indexer/src/scanner.ts:548`
-- 测试硬编码字面量：`packages/search/test/media-kind.test.ts:53,120`
+- 测试硬编码字面量：`packages/search/tests/media-kind.test.ts:53,120`
 
 ### P1-4 常量命名不对称
 
@@ -102,7 +102,7 @@ packages/indexer/test/subtitle-pairing.test.ts:254-259
 
 ### P2-9 `subtitle_source` 只写不读
 
-生产代码 **0 个读取点**（仅 `DELETE`/`INSERT`）；只有测试读（`packages/indexer/test/subtitle-pairing.test.ts:261-263,318,325`）。
+生产代码 **0 个读取点**（仅 `DELETE`/`INSERT`）；只有测试读（`packages/indexer/tests/subtitle-pairing.test.ts:261-263,318,325`）。
 三处文档均已承认：`ADR-0027:55`、`ADR-0029:120`、`change-log/0.29.0.md:66`。
 
 风险不是功能缺陷，而是**它会被当成"没人用的表"清理掉** —— 而它是唯一记录落选字幕的地方（换字幕诊断的唯一入口，不重建不可恢复）。

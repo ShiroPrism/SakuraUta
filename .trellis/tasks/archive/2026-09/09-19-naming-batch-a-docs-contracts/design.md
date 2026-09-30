@@ -75,7 +75,7 @@ export function isMediaKind(value: unknown): value is MediaKind;
 | `packages/indexer/src/index.ts:1236-1240` | 列旁注释增「目标名见 ADR-0030 §2，改名在批次 B」 |
 | `packages/core/src/index.ts:32-36` | `VIDEO_SONG_ID_PREFIX` 注释增「无 `AUDIO_*` 对称常量是有意为之」 |
 
-### 2.5 契约测试（`packages/core/test/media-kind.test.ts`）
+### 2.5 契约测试（`packages/core/tests/media-kind.test.ts`）
 
 断言集：
 
@@ -85,9 +85,9 @@ export function isMediaKind(value: unknown): value is MediaKind;
 4. **枚举一致**：`MEDIA_KINDS` 的每个元素都满足 `isMediaKind`；`isMediaKind` 对非集合值（`'subtitle'` / `''` / `null` / `undefined` / `1`）为假。
 5. **不误伤**：`isMediaKind('subtitle')` 为假 —— 明确 `StatJob` 的取值域**不属于** `MediaKind`（防后人合并）。
 
-测试框架：`tsx --test`（`packages/core/package.json` 的 `test` 脚本 = `tsx --test test/**/*.test.ts`），与既有测试同形。
+测试框架：`tsx --test`（`packages/core/package.json` 的 `test` 脚本 = `tsx --test tests/**/*.test.ts`），与既有测试同形。
 
-⚠️ 注意 `packages/search/test/media-kind.test.ts` **已存在同名文件**（在不同包）。本文件在 `packages/core/test/` 下，
+⚠️ 注意 `packages/search/tests/media-kind.test.ts` **已存在同名文件**（在不同包）。本文件在 `packages/core/tests/` 下，
 命名冲突只在阅读时可能造成混淆；如需避免，可命名为 `media-kind-contract.test.ts`。
 
 ## 3. 与批次 B 的接口

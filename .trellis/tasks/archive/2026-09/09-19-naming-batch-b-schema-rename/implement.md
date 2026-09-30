@@ -7,7 +7,7 @@
 
 ## 阶段 0：备份与准备
 
-- [x] 0.1 确认批次 A 已合入：`MEDIA_KINDS` 可从 `@okashi/core` 导入；`packages/core/test/` 的前缀往返测试通过
+- [x] 0.1 确认批次 A 已合入：`MEDIA_KINDS` 可从 `@okashi/core` 导入；`packages/core/tests/` 的前缀往返测试通过
 - [x] 0.2 **备份真实库** —— ⚠️ **不能只 `cp`**：当时库正被运行中的应用持有、WAL 有 1.32 GB，`cp` 出来的主文件不保证一致。
       改用 `VACUUM INTO 'data/okashi.sqlite.bak-20260919'`（178 MB），并逐表比对行数与列名确认与活库一致 —— 后经 M1 用同一份快照跑通
 - [x] 0.3 **记录迁移前基线**（用备份库或迁移前的库）：
@@ -52,8 +52,8 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 
 ## 阶段 4：契约测试
 
-- [x] 4.1 `packages/indexer/test/indexer.test.ts:302-342` 黄金主列清单更新为 `text_path` / `media_path` / `text_mtime_ms` / `media_mtime_ms` / `song_subtitles` 新列名
-- [x] 4.2 新增迁移幂等测试 → 落在 `packages/indexer/test/schema-identifiers.test.ts`（5 个用例：数据不丢 / 幂等 / 反向可重入 / 顺序陷阱 / 双名兜底解析）
+- [x] 4.1 `packages/indexer/tests/indexer.test.ts:302-342` 黄金主列清单更新为 `text_path` / `media_path` / `text_mtime_ms` / `media_mtime_ms` / `song_subtitles` 新列名
+- [x] 4.2 新增迁移幂等测试 → 落在 `packages/indexer/tests/schema-identifiers.test.ts`（5 个用例：数据不丢 / 幂等 / 反向可重入 / 顺序陷阱 / 双名兜底解析）
 - [x] 4.3 新增反向可重入测试：新 schema → 手工 RENAME 回旧名 → 断言双名兜底仍可读
 - [x] 4.4 核对 `packages/search` **无需改**（只引用 `media_kind`，不引用这两列）—— 留一条核对记录
 

@@ -84,7 +84,7 @@ const collapseAll = () => {
 - `resetExpansion()` 语义不变（进页面 = 只展开根），仍由 `useViewEntryEffects` 在进入 `/folders` 时触发。
 - `watch(topLevelIds)` 的重播种逻辑不变：`expandAll` 之后若曲库刷新，仍按"保留仍存在的 id + 补新顶层"处理。
 
-## 3. 测试（`apps/desktop/test/library-folders.test.mjs`）
+## 3. 测试（`apps/desktop/tests/library-folders.test.mjs`）
 
 补两条断言（环境无关，沿用既有合成 fixture）：
 

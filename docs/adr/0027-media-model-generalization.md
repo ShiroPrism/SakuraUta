@@ -31,7 +31,7 @@
 3. `scanner.ts:313` 的歌词扩展名判定是 `ext !== '.lrc'`（精确比较）；
 4. `SearchHit` / `GroupedSearchResult` 只有 `songId`，没有任何「文本来源类型」字段。
 
-`doc/glossary.md:122` 早已把「媒体 kind 维度缺失」登记为后续阶段的前置债务。
+`docs/glossary.md:122` 早已把「媒体 kind 维度缺失」登记为后续阶段的前置债务。
 
 现在要支持「视频 + 外挂字幕（ASS/SRT）」，必须回答两个问题：**视频条目的身份怎么表达**、**它的文本存在哪里**。
 

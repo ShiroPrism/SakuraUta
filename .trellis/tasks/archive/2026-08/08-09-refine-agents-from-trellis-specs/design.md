@@ -18,7 +18,7 @@ AGENTS files are the first-touch instruction surface, but some content now overl
 - `packages/AGENTS.md`
 - `.trellis/spec/guides/repository-architecture-and-operations.md`
 - `.trellis/spec/frontend/index.md`
-- Current repository structure (`apps/desktop`, `packages/*`, `doc/adr`, `change-log`).
+- Current repository structure (`apps/desktop`, `packages/*`, `docs/adr`, `change-log`).
 
 ## Approach
 

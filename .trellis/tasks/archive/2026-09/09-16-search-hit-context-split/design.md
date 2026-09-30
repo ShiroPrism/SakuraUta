@@ -14,7 +14,7 @@
 | `renderer/components` | 展示 | ✅ 新增 1 个，删 1 个，改 2 个（仅类型导入） |
 | `renderer/views` | 页面 | ✅ 改 1 个（`SearchView.vue`） |
 | `App.vue`（组合根） | 装配 | ✅ 改（新增 2 个跨子系统动作 + 2 处装配调整） |
-| `CONTEXT.md` / `doc/adr` / `change-log` | 文档 | ✅ 新增/更新 |
+| `CONTEXT.md` / `docs/adr` / `change-log` | 文档 | ✅ 新增/更新 |
 
 **关键结论**：本任务**完全没有后端口径变化**，是一个纯 renderer 层的状态归属重构。所有"新能力"都只是把已有的影子播放与歌词行数据重新归属。
 

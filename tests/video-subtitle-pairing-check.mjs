@@ -6,9 +6,9 @@
  * 「视频 + 外挂字幕」能配成条目、首选字幕选对、且没有把根标成不可用。
  *
  * 用法：
- *   node test/video-subtitle-pairing-check.mjs                # 合成夹具模式（默认，任何机器都能跑）
- *   node test/video-subtitle-pairing-check.mjs --root <dir>   # 真实视频根模式
- *   node test/video-subtitle-pairing-check.mjs --help
+ *   node tests/video-subtitle-pairing-check.mjs                # 合成夹具模式（默认，任何机器都能跑）
+ *   node tests/video-subtitle-pairing-check.mjs --root <dir>   # 真实视频根模式
+ *   node tests/video-subtitle-pairing-check.mjs --help
  *
  * 退出码：0 全过 / 1 断言失败 / 2 用法错误或前置条件缺失。
  *
@@ -45,9 +45,9 @@ const MINIMAL_ASS = [
 ].join('\n');
 
 const USAGE = `用法：
-  node test/video-subtitle-pairing-check.mjs                # 合成夹具模式（默认，环境无关）
-  node test/video-subtitle-pairing-check.mjs --root <dir>   # 真实视频根模式
-  node test/video-subtitle-pairing-check.mjs --help
+  node tests/video-subtitle-pairing-check.mjs                # 合成夹具模式（默认，环境无关）
+  node tests/video-subtitle-pairing-check.mjs --root <dir>   # 真实视频根模式
+  node tests/video-subtitle-pairing-check.mjs --help
 
 退出码：0 全过 / 1 断言失败 / 2 用法错误或前置条件缺失。
 

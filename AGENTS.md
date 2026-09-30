@@ -83,14 +83,16 @@ pnpm --filter @okashi/desktop build
 
 - 环境变量与快速开始： [README.md](README.md)
 - 桌面端架构与启动： [apps/desktop/README.md](apps/desktop/README.md)
-- 架构审计与收敛决策： [doc/architecture-audit-2026-09-29.md](doc/architecture-audit-2026-09-29.md) · [ADR-0038](doc/adr/0038-architecture-convergence.md)
-- 决策记录： [doc/adr/*](doc/adr/*)（按上表取入口）· 索引库命名规范： [ADR-0030](doc/adr/0030-index-schema-naming-conventions.md)
+- 架构审计与收敛决策： [docs/architecture-audit-2026-09-29.md](docs/architecture-audit-2026-09-29.md) · [ADR-0038](docs/adr/0038-architecture-convergence.md)
+- 决策记录： [docs/adr/*](docs/adr/*)（按上表取入口）· 索引库命名规范： [ADR-0030](docs/adr/0030-index-schema-naming-conventions.md)
 - 版本变更日志： [change-log/*](change-log/*)
 - Trellis 规范： [仓库架构与运维](.trellis/spec/guides/repository-architecture-and-operations.md) · [前端入口](.trellis/spec/frontend/index.md)
 
 ## 文档维护
 
-- ⚠️ **产物放置纪律：禁止新建 `outputs/` 式平行产物目录。** ① 手工回归检查 → 根 `test/`（**必须环境无关**：默认参数用自造夹具，真实路径仅作可选参数；**每个脚本都要在根 `package.json` 有入口**，否则会变成死脚本目录）；② 可复用工具 → `scripts/`；③ 报告 / 审计 / 事故 → Trellis 任务目录或 `doc/`；④ 运行时日志与截图 → 不提交。单元测试放 `packages/*/test/`（`pnpm test` 不会跑到根 `test/`）。
+- ⚠️ **产物放置纪律：禁止新建 `outputs/` 式平行产物目录。** ① 手工回归检查 → 根 `tests/`（**必须环境无关**：默认参数用自造夹具，真实路径仅作可选参数；**每个脚本都要在根 `package.json` 有入口**，否则会变成死脚本目录）；② 可复用工具 → `scripts/`；③ 报告 / 审计 / 事故 → Trellis 任务目录或 `docs/`；④ 运行时日志与截图 → 不提交。单元测试放 `packages/*/test/`（`pnpm test` 不会跑到根 `tests/`）。
+- **目录命名：集合性质用复数。** 根级目录中表示「一组同类文件」的用复数（`docs/`、`tests/`、`scripts/`、`packages/`、`apps/`）；根级测试目录固定 `tests/`、根级文档目录固定 `docs/`。不机械改特殊语义或工具要求的目录（`.github/`、`node_modules/` 等），也不顺手改包内与 `apps/*` 内的子目录名（如 `packages/*/test/`、`apps/desktop/test/`）。
+- **重命名纪律：文件夹 / 文件重命名必须单独提交一个 Commit（用 `git mv`）**，严禁与大幅内容修改混在同一 Commit —— 保障 Git 历史可追溯；路径引用在同批的后续 Commit 统一修正。
 - 行为变化写入 [change-log/*](change-log/*)，每次新建一个小版本文件，不要堆进 AGENTS。
 - 版本号：依赖大改 / 功能重构 → 提升次版本；小修 → 只提升修订号。
 - **分层纪律**：本文件只放全仓硬约束与入口；功能级回归清单放 `apps/desktop/AGENTS.md`，包级底线放 `packages/AGENTS.md`，背景与历史放 ADR / change-log / spec。

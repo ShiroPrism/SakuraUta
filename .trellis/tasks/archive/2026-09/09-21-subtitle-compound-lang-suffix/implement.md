@@ -61,7 +61,7 @@
 
 ## 文档
 
-- [ ] **D1** `doc/adr/0027-media-model-generalization.md` §4：在首选规则处补一句
+- [ ] **D1** `docs/adr/0027-media-model-generalization.md` §4：在首选规则处补一句
       末位语言后缀允许**语言码组合**（`scjp` = `sc`+`jp`），仍只剥一层；
       并记该组合在 rank 上按**向量**比较（`ja` > `scjp` > `tcjp` > `chs` > `cht` > 无后缀 > 其他）。
 - [ ] **D2** `AGENTS.md`：在「改字幕解析/字幕配对」那条验证条款里补回归项 ——

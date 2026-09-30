@@ -1,5 +1,5 @@
 {"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "核对：门禁是否按『改 packages/* 与改 apps/desktop/*』分别跑齐；是否有 CLI 裸跑 rebuild 清空索引的风险"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对：三份 schema 拷贝（indexer DDL / search SQL / 黄金主测试）是否同步；读路径与写路径的迁移落点是否都覆盖"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "核对：MEDIA_KINDS 是否确为唯一真源，没有引入第二套『媒体种类』词汇；没有第二套迁移实现"}
-{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "核对：9 条规范与目标名总表是否被逐条满足；『明确不改』清单里的项是否真的没被顺手改"}
+{"file": "docs/adr/0030-index-schema-naming-conventions.md", "reason": "核对：9 条规范与目标名总表是否被逐条满足；『明确不改』清单里的项是否真的没被顺手改"}
 {"file": "outputs/video-naming-refactor-plan-2026-09-19.md", "reason": "核对：批次 A 的 A1–A11 与验收项是否逐条落地；撤回项（CONTEXT 映射、resolveAudioPath 改名）是否确实没做"}

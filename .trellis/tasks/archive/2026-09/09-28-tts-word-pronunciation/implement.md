@@ -60,7 +60,7 @@
 
 ### 9. 收尾
 
-- [ ] ADR-0037（`doc/adr/0037-tts-engine-abstraction-and-interlude.md`）。
+- [ ] ADR-0037（`docs/adr/0037-tts-engine-abstraction-and-interlude.md`）。
 - [ ] change-log/0.36.0.md；版本号 0.35.1 → 0.36.0。
 - [ ] AGENTS.md 补回归项（TTS 插曲链路 / VVM 管理 / 引擎代启动）。
 - [ ] `pnpm typecheck && pnpm test && pnpm --filter @okashi/desktop build` 全绿后提交。

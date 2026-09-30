@@ -1,5 +1,5 @@
 {"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
-{"file": "doc/architecture-audit-2026-09-29.md", "reason": "债务编号与证据的唯一来源（A-01..A-12），本任务的规则与门禁必须逐条对应"}
-{"file": "doc/adr/0038-architecture-convergence.md", "reason": "六条决策的权威记录；ADR 定稿（状态改已接受）是本任务 R1"}
+{"file": "docs/architecture-audit-2026-09-29.md", "reason": "债务编号与证据的唯一来源（A-01..A-12），本任务的规则与门禁必须逐条对应"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "六条决策的权威记录；ADR 定稿（状态改已接受）是本任务 R1"}
 {"file": "AGENTS.md", "reason": "根规则载体，需按既有文风追加四条硬约束与两条验证要求"}
-{"file": "doc/glossary.md", "reason": "ADR-0011 债务登记册定位（只标注、不改定位），术语条目落点"}
+{"file": "docs/glossary.md", "reason": "ADR-0011 债务登记册定位（只标注、不改定位），术语条目落点"}

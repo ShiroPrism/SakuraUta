@@ -2,7 +2,7 @@
 
 ## 边界
 
-- 只改渲染进程视觉层：`apps/desktop/src/renderer` + 根 `DESIGN.md` + `doc/adr/0012`（已写）。
+- 只改渲染进程视觉层：`apps/desktop/src/renderer` + 根 `DESIGN.md` + `docs/adr/0012`（已写）。
 - 明确不碰：`PlayerControls.vue`、`BottomPlayerBar.vue`（子任务 B 全权）；队列相关（子任务 C）；`packages/*`、IPC、preload。
 
 ## 新 Token 体系

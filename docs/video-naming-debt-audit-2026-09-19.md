@@ -15,7 +15,7 @@
 | schema 定义点 | `ensureSchema()` @ `packages/indexer/src/index.ts:1147` | — |
 | `lrc_path`/`audio_path` 字面量 | **38 处** SQL 列名，分布在 4 个文件 | grep（排除 dist） |
 | `lrcPath`/`audioPath` 属性 | **77 处** TS 属性，分布在 8 个文件 | grep（排除 dist） |
-| schema 知识拷贝数 | **3 份**（indexer DDL / search SQL / ranking 与 indexer 黄金主测试） | `doc/glossary.md`「契约多份拷贝」条目 + `packages/indexer/test/indexer.test.ts:302-342` |
+| schema 知识拷贝数 | **3 份**（indexer DDL / search SQL / ranking 与 indexer 黄金主测试） | `docs/glossary.md`「契约多份拷贝」条目 + `packages/indexer/test/indexer.test.ts:302-342` |
 
 ### 实测：`ALTER TABLE RENAME COLUMN` 可用
 
@@ -114,8 +114,8 @@ packages/indexer/test/subtitle-pairing.test.ts:254-259
 | `CONTEXT.md:148` | 词条「媒体类型（**Media Type**）」vs 代码 `MediaKind` / 列 `media_kind` |
 | `CONTEXT.md:144` | 词条「媒体条目（Media Item）」在代码中**无对应标识** |
 | `CONTEXT.md:152` | 词条「字幕文件（Subtitle File）」vs 代码 `SubtitleSourceRecord`（`scanner.ts:50`） |
-| `doc/glossary.md:122` | 「**媒体 kind 维度**缺失…Phase 3 的前置工作」= **已失效**（0.29.0 已实现） |
-| `doc/glossary.md` | 与 `CONTEXT.md` 两份「术语表」职责重叠、词汇不一致 |
+| `docs/glossary.md:122` | 「**媒体 kind 维度**缺失…Phase 3 的前置工作」= **已失效**（0.29.0 已实现） |
+| `docs/glossary.md` | 与 `CONTEXT.md` 两份「术语表」职责重叠、词汇不一致 |
 | 归档 `09-18-subtitle-video-support/design.md` | §2.4 写 `stripSubtitleLanguageSuffix()`，§4.3 与子任务写 `normalizeSubtitleLanguageSuffix()`（落地的是后者）→ 归档契约漂移 |
 | `ADR-0029:117` | `packages/lyric-parser` 包名名不副实（现含字幕解析），改名留后续 |
 
@@ -138,4 +138,4 @@ packages/indexer/test/subtitle-pairing.test.ts:254-259
 
 1. **无 schema 命名规范**：`.trellis/spec/` 下只有 `frontend/` 与 `guides/`，没有任何「表/列命名约定」文档。P1-7 的漂移没有任何权威判定依据。
 2. **ADR-0027「后续重构方向」未闭环**：`ADR-0027:56` 写明「`lrc_path`/`audio_path` → `text_path`/`media_path`，并让 `media_kind` 成为显式枚举约束」，但该条既未被实施也未被排期，处于「承诺了但没主」的状态。
-3. **`doc/glossary.md` 定位不清**：名为术语表，实为「术语 + 工程审计债登记」（ADR-0011 追加）。至少 1 条已失效。
+3. **`docs/glossary.md` 定位不清**：名为术语表，实为「术语 + 工程审计债登记」（ADR-0011 追加）。至少 1 条已失效。

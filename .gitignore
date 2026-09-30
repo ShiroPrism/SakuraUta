@@ -33,7 +33,7 @@ other/
 package-lock.json
 
 # outputs/ 已退役（change-log/0.32.4.md）：目录不在当前树中，产物一律按职责归位 ——
-# 手工跑的回归检查 → 根 test/（且必须环境无关）、工具 → scripts/、
-# 报告 / 审计 / 事故档案 → Trellis 任务目录或 doc/、运行时日志与截图 → 不提交。
+# 手工跑的回归检查 → 根 tests/（且必须环境无关）、工具 → scripts/、
+# 报告 / 审计 / 事故档案 → Trellis 任务目录或 docs/、运行时日志与截图 → 不提交。
 # 整目录忽略，取代原先逐类忽略（outputs/*.log、outputs/*.png、git-backup-* 等）。
 outputs/

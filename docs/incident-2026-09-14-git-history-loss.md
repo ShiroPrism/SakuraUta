@@ -47,7 +47,7 @@ c786c1c  f5c1ce5  c85ddf9  5ba1fa2  12271dd  ef8de1b  2184d95
 
 ## 仍然完好的东西
 
-- 工作区全部文件（含 0.19.0 的 `TokenizerView.vue`、`doc/adr/0019-*`、`change-log/0.19.0.md`，以及本任务的全部新增/改动）
+- 工作区全部文件（含 0.19.0 的 `TokenizerView.vue`、`docs/adr/0019-*`、`change-log/0.19.0.md`，以及本任务的全部新增/改动）
 - `.git/index`（暂存区状态）
 - `.git/logs/`（reflog，14 条顶端记录）
 - `.git/packed-refs`（`origin/main = 019371e`、`origin/listen1_back_end`）

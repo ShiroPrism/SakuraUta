@@ -4,8 +4,8 @@
 
 | 类别 | 内容 |
 | --- | --- |
-| **新增** | `test/video-subtitle-pairing-check.mjs`（参数化检查）、`scripts/run-eslint.mjs`、`scripts/cdp-shot.mjs`、`scripts/verify-batch-a.mjs`、`scripts/verify-batch-b.mjs`、`scripts/verify-corpus-revision.mts`、`scripts/verify-lyric-text.mts`、`doc/incident-2026-09-14-git-history-loss.md`、`doc/video-naming-debt-audit-2026-09-19.md`、`doc/video-naming-refactor-plan-2026-09-19.md`、`change-log/0.32.4.md` |
-| **修改** | `.gitignore`（加 `outputs/`）、根 `package.json`（加检查入口）、`AGENTS.md`、`apps/desktop/AGENTS.md`、`.trellis/spec/guides/index.md`、`doc/adr/0018-*.md`、`doc/adr/0030-*.md`、`change-log/0.32.3.md`、`resource/git-sync-2026-09-18.md`、`apps/desktop/src/renderer/composables/useWindowControls.ts`（**仅 1 行注释**）、活记忆 3 个（`MEMORY.md` / `MEMORY-verification.md` / `MEMORY-schema.md`） |
+| **新增** | `tests/video-subtitle-pairing-check.mjs`（参数化检查）、`scripts/run-eslint.mjs`、`scripts/cdp-shot.mjs`、`scripts/verify-batch-a.mjs`、`scripts/verify-batch-b.mjs`、`scripts/verify-corpus-revision.mts`、`scripts/verify-lyric-text.mts`、`docs/incident-2026-09-14-git-history-loss.md`、`docs/video-naming-debt-audit-2026-09-19.md`、`docs/video-naming-refactor-plan-2026-09-19.md`、`change-log/0.32.4.md` |
+| **修改** | `.gitignore`（加 `outputs/`）、根 `package.json`（加检查入口）、`AGENTS.md`、`apps/desktop/AGENTS.md`、`.trellis/spec/guides/index.md`、`docs/adr/0018-*.md`、`docs/adr/0030-*.md`、`change-log/0.32.3.md`、`resource/git-sync-2026-09-18.md`、`apps/desktop/src/renderer/composables/useWindowControls.ts`（**仅 1 行注释**）、活记忆 3 个（`MEMORY.md` / `MEMORY-verification.md` / `MEMORY-schema.md`） |
 | **删除** | `outputs/` 整个目录（12 个跟踪文件 + 2 个 gitignored 日志） |
 | **明确不改** | `change-log/0.17.4 / 0.22.0 / 0.27.0 / 0.32.0–0.32.2`、`.trellis/workspace/makeinu/journal-1.md`、`.workbuddy/memory/2026-*.md` 历史日志、`.trellis/tasks/archive/**` —— **历史文档记录当时事实，不篡改** |
 
@@ -16,7 +16,7 @@
 用户原始诉求包含「把 outputs 从**整个 git 提交历史**里删除」。逐字执行 = `git filter-repo --path outputs --invert-paths`
 = 重写全部 commit。**本仓库有实证表明这类操作会炸：**
 
-`outputs/git-incident-2026-09-14.md`（本次将迁往 `doc/`）原文：
+`outputs/git-incident-2026-09-14.md`（本次将迁往 `docs/`）原文：
 
 > `git stash -u` … 触发 `git gc --auto`。该 gc 正在 **`pack-refs --prune` + `prune`** 的过程中被 **SIGTERM** 杀死
 > …… 于是留下：`refs/heads/` 整个消失、`objects/XX/` 松散对象全部为空 …… **reflog 里的 13 个提交，
@@ -38,9 +38,9 @@
 ### 3.1 两种模式、同一套断言
 
 ```
-node test/video-subtitle-pairing-check.mjs              # 合成夹具模式（默认，环境无关）
-node test/video-subtitle-pairing-check.mjs --root <dir> # 真实视频根模式
-node test/video-subtitle-pairing-check.mjs --help       # 用法
+node tests/video-subtitle-pairing-check.mjs              # 合成夹具模式（默认，环境无关）
+node tests/video-subtitle-pairing-check.mjs --root <dir> # 真实视频根模式
+node tests/video-subtitle-pairing-check.mjs --help       # 用法
 ```
 
 | 模式 | 数据源 | 断言 |
@@ -66,25 +66,25 @@ node test/video-subtitle-pairing-check.mjs --help       # 用法
   日常检查脚本只做正向断言，避免为了保留对拍而把旧逻辑抄进仓库。
 - **不在脚本里写任何绝对路径**（原 `Y:\夸克网盘\…` 硬编码是本次要消灭的缺陷本身）。
 
-## 4. 根 `test/` 的定位与跑法（R5）
+## 4. 根 `tests/` 的定位与跑法（R5）
 
 | 目录 | 内容 | 谁跑 |
 | --- | --- | --- |
 | `packages/*/test/` | 单元测试（合成夹具、无外部依赖） | `pnpm test` 自动跑 |
-| **根 `test/`（本次启用）** | **参数化检查脚本**：默认合成夹具自检，可选接真实路径 | 手工 / `pnpm check:subtitle-pairing` |
+| **根 `tests/`（本次启用）** | **参数化检查脚本**：默认合成夹具自检，可选接真实路径 | 手工 / `pnpm check:subtitle-pairing` |
 
 根 `package.json` 新增：
 
 ```json
-"check:subtitle-pairing": "node test/video-subtitle-pairing-check.mjs"
+"check:subtitle-pairing": "node tests/video-subtitle-pairing-check.mjs"
 ```
 
-⚠️ **必须在文档里写明**：`pnpm test` 是 `pnpm -r --filter ./packages/* run test`，**不会**跑到根 `test/` ——
+⚠️ **必须在文档里写明**：`pnpm test` 是 `pnpm -r --filter ./packages/* run test`，**不会**跑到根 `tests/` ——
 否则这里会变成下一个"死脚本"目录。（这正是 `outputs/` 的前车之鉴。）
 
 ## 5. 迁移方式
 
-- 保留类文件一律用 **`git mv`**（保留 rename 检测，历史可追）：`scripts/*`、`doc/*`。
+- 保留类文件一律用 **`git mv`**（保留 rename 检测，历史可追）：`scripts/*`、`docs/*`。
 - 删除类（`desktop-player-ui-update-summary.md`、`electron-view.png`、两个 `.log`）直接 `git rm`（`.log` 本就未跟踪，直接删文件）。
 - 全部迁完后 `outputs/` 目录为空 → `.gitignore` 加 `outputs/`，`git rm -r outputs` 收尾。
 
@@ -94,12 +94,12 @@ node test/video-subtitle-pairing-check.mjs --help       # 用法
 | --- | --- |
 | `apps/desktop/src/renderer/composables/useWindowControls.ts:16` | 注释里的 `（outputs/probe-14-…mjs）` → 去掉路径，改为「（该探针已丢失，见 `change-log/0.32.2.md`）」 |
 | `AGENTS.md` / `apps/desktop/AGENTS.md` | 把「跑 `outputs/xxx`」统一改为新路径或「该脚本已迁至 `scripts/`／已丢失」 |
-| `.trellis/spec/guides/index.md:78` | `outputs/probe-15-*.mjs` → `test/video-subtitle-pairing-check.mjs` |
-| `doc/adr/0018-*.md`（2 处） | `outputs/verify-corpus-revision.mts` → `scripts/verify-corpus-revision.mts` |
-| `doc/adr/0030-*.md`（1 处） | 输入文档 `outputs/video-naming-*.md` → `doc/video-naming-*.md` |
-| `change-log/0.32.3.md` | 探针路径 → `test/video-subtitle-pairing-check.mjs`；日志引用改述（日志随 outputs 移除） |
-| `resource/git-sync-2026-09-18.md` | 事故档案路径 → `doc/incident-2026-09-14-git-history-loss.md` |
-| 活记忆 3 个 | 路径同步 + 新增纪律：「回归检查一律放根 `test/` 且必须环境无关；工具放 `scripts/`；不再新建 `outputs/` 式目录」 |
+| `.trellis/spec/guides/index.md:78` | `outputs/probe-15-*.mjs` → `tests/video-subtitle-pairing-check.mjs` |
+| `docs/adr/0018-*.md`（2 处） | `outputs/verify-corpus-revision.mts` → `scripts/verify-corpus-revision.mts` |
+| `docs/adr/0030-*.md`（1 处） | 输入文档 `outputs/video-naming-*.md` → `docs/video-naming-*.md` |
+| `change-log/0.32.3.md` | 探针路径 → `tests/video-subtitle-pairing-check.mjs`；日志引用改述（日志随 outputs 移除） |
+| `resource/git-sync-2026-09-18.md` | 事故档案路径 → `docs/incident-2026-09-14-git-history-loss.md` |
+| 活记忆 3 个 | 路径同步 + 新增纪律：「回归检查一律放根 `tests/` 且必须环境无关；工具放 `scripts/`；不再新建 `outputs/` 式目录」 |
 
 ## 7. 回滚
 

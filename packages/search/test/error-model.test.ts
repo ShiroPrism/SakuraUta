@@ -2,7 +2,7 @@
  * 显式错误模型（C6 / 审计 A-08）：查询失败必须抛错，而不是静默成「零命中 / 空结果」。
  *
  * 这些用例是**行为契约**：任何把异常吞成空结果的「优化」都会让界面重新无法区分
- * 「没有匹配」与「查询坏了」——本仓已因静默降级踩过坑（doc/glossary.md「静默降级」）。
+ * 「没有匹配」与「查询坏了」——本仓已因静默降级踩过坑（docs/glossary.md「静默降级」）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

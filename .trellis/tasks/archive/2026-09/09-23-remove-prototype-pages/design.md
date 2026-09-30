@@ -103,7 +103,7 @@
 | 是否新开 ADR | **不开** | 开一条「移除原型页」ADR | domain-modeling 的三条判据第 1 条（难以回退）不成立：纯代码删除，`git revert` 即可回退。决策理由写进 change-log |
 | `home` 路由 name | 彻底删除 | 保留 `{ path:'/', name:'home', component: SearchView }` | 会让「路由 name ↔ 侧栏 id」一一对应关系破掉，侧栏高亮与 `pageTitle` 都要特判 |
 | `packages/online-music/` | 不动 | 顺手删除 | 未入库 + 被 gitignore ⇒ 删除不可恢复；且不属于本次功能范围 |
-| 回归方式 | 新增 `test/check-*.mjs` + 实机 CDP | 只手工点一遍 | 本任务的核心风险是「多删/少删」，脚本化断言可复跑；且 `.vue` 类型不被门禁覆盖，必须有实机这一层 |
+| 回归方式 | 新增 `tests/check-*.mjs` + 实机 CDP | 只手工点一遍 | 本任务的核心风险是「多删/少删」，脚本化断言可复跑；且 `.vue` 类型不被门禁覆盖，必须有实机这一层 |
 
 ## 5. 兼容性、升级注意与回滚
 
@@ -128,7 +128,7 @@
 | 静态 | `pnpm typecheck` | `ViewId` 收敛后的漏改（AC1/AC6） |
 | 构建 | `pnpm --filter @okashi/desktop build` | 路由 import 指向已删文件、图标 import 冗余（AC6） |
 | 全仓检索 | `rg` 死符号清单 | 残留引用（AC8） |
-| 脚本（环境无关） | `test/check-prototype-pages-removed.mjs` | 侧栏项集合与顺序、死符号清单（AC1/AC8） |
+| 脚本（环境无关） | `tests/check-prototype-pages-removed.mjs` | 侧栏项集合与顺序、死符号清单（AC1/AC8） |
 | 实机（CDP `127.0.0.1:9222`） | 直连 WebSocket 自取真值 | 落地页、陈旧深链、陈旧 localStorage、七页零错误、词频统计 scope、三条交叉边（AC2–AC5、AC7、AC9、AC10） |
 
-⚠️ **脚本与实机必须分工**：`.vue` 的类型不被任何门禁检查，所以「实机走一遍」是**唯一可信验收**，脚本不能替代它；反过来，全仓死符号与侧栏项集合用脚本跑更可靠。脚本**必须环境无关**（真实库路径只作 `--root` 参数），并按 0.32.4 的产物纪律放在根 `test/`、在根 `package.json` 挂入口。
+⚠️ **脚本与实机必须分工**：`.vue` 的类型不被任何门禁检查，所以「实机走一遍」是**唯一可信验收**，脚本不能替代它；反过来，全仓死符号与侧栏项集合用脚本跑更可靠。脚本**必须环境无关**（真实库路径只作 `--root` 参数），并按 0.32.4 的产物纪律放在根 `tests/`、在根 `package.json` 挂入口。

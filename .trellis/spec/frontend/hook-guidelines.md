@@ -91,7 +91,7 @@ abandonInterlude(owner: string): void; // 只注销该 owner，不恢复；owner
 新增触发源 = 加一个 owner 名 + 三个回调，**不要**加 lane、也不要在别处写「先问另一个触发源是否在忙」的守卫
 （那种守卫正是单记录机制的补丁，owner 化后必须删掉）。
 
-**测试**：`test/check-playback-interlude.mjs`（`pnpm check:playback-interlude`，环境无关）已钉住嵌套持有、
+**测试**：`tests/check-playback-interlude.mjs`（`pnpm check:playback-interlude`，环境无关）已钉住嵌套持有、
 反序嵌套、非持有者 end 无操作、按 owner abandon、别路在响放弃恢复、无 sounding lane 不登记、同 owner 重复 begin 幂等。
 改这个 composable 必须跑它。
 

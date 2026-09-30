@@ -1,7 +1,7 @@
 # 技术设计：批次 A —— 命名规范落地与零 schema 收敛
 
 > 父任务：`.trellis/tasks/09-19-index-schema-naming`
-> 规范正文：`doc/adr/0030-index-schema-naming-conventions.md`
+> 规范正文：`docs/adr/0030-index-schema-naming-conventions.md`
 > 本文件只写**本批次的具体改动形状**，不复述规范。
 
 ## 1. 边界
@@ -61,15 +61,15 @@ export function isMediaKind(value: unknown): value is MediaKind;
 为什么是兜底 + 告警而不是抛错：`media_kind` 是 0.29.0 的后加列，老库缺列时既有代码已按 `'audio'` 兜底
 （`search/src/index.ts:108`、`fileResolver.ts:247`）。把这条既有约定改成抛错会让老库直接不可用 —— 超出本批次范围。
 
-为什么必须告警：项目有「静默降级」的历史包袱（见 `doc/glossary.md` 该条目）。非法值不告警 = 又一个静默降级。
+为什么必须告警：项目有「静默降级」的历史包袱（见 `docs/glossary.md` 该条目）。非法值不告警 = 又一个静默降级。
 
 ### 2.4 文档改动
 
 | 文件 | 改动 |
 | --- | --- |
-| `doc/adr/0027-media-model-generalization.md` | 在 §3 与「后果 · 后续重构方向」各加一条分叉说明块，指明已被 ADR-0030 取代。**原文一字不删** |
+| `docs/adr/0027-media-model-generalization.md` | 在 §3 与「后果 · 后续重构方向」各加一条分叉说明块，指明已被 ADR-0030 取代。**原文一字不删** |
 | `AGENTS.md` | 「验证要求」节增一条事实提示（版本号 + 三个 RENAME/DROP 能力 + 「不需要重建」+ 探测式迁移惯例） |
-| `doc/glossary.md` | `:122`「媒体 kind 维度」条目加失效标记与指向 ADR-0027 |
+| `docs/glossary.md` | `:122`「媒体 kind 维度」条目加失效标记与指向 ADR-0027 |
 | `.trellis/spec/guides/repository-architecture-and-operations.md` | 增一行指针 → ADR-0030 |
 | `CONTEXT.md` | **只核对不改**（纯词汇表；无代码标识） |
 | `packages/indexer/src/index.ts:1236-1240` | 列旁注释增「目标名见 ADR-0030 §2，改名在批次 B」 |

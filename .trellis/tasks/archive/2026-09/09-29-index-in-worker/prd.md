@@ -6,8 +6,8 @@
 
 ## Background
 
-- 审计证据：`doc/architecture-audit-2026-09-29.md` 的 A-01 / A-02 / A-04 / A-09；四个 spawn 点 `main/services/libraryIndexer.ts:150-173`、`:296-314`、`:349-368`、`:467-489`；stdout 标记解析 `:184-210`、`:519-543`。
-- 决策：`doc/adr/0038-architecture-convergence.md` 决策 1（worker）与决策 5（任务句柄）。
+- 审计证据：`docs/architecture-audit-2026-09-29.md` 的 A-01 / A-02 / A-04 / A-09；四个 spawn 点 `main/services/libraryIndexer.ts:150-173`、`:296-314`、`:349-368`、`:467-489`；stdout 标记解析 `:184-210`、`:519-543`。
+- 决策：`docs/adr/0038-architecture-convergence.md` 决策 1（worker）与决策 5（任务句柄）。
 - 前置事实（已核）：desktop 已直接依赖 `@okashi/jp-nlp` / `better-sqlite3` / `music-metadata`，加 `@okashi/indexer` **零新增传递依赖**；仓库已有两个 worker_thread 先例（`main/services/dictionaryImportWorker.ts`、`@okashi/jp-nlp` 的 `WorkerAnalyzer`）。
 - 父级技术设计：[../09-29-arch-convergence/design.md](../09-29-arch-convergence/design.md) §2 C1。
 

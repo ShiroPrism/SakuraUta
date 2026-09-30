@@ -33,7 +33,7 @@
 ### Step 5：文档与收尾
 
 - [ ] `change-log/0.12.1.md`；`apps/desktop/package.json` 0.12.0 → 0.12.1。
-- [ ] `doc/adr/0013-word-stats-content-words.md` 追加「读音修正」小节。
+- [ ] `docs/adr/0013-word-stats-content-words.md` 追加「读音修正」小节。
 - [ ] `.trellis` journal；最终检查后 `task.py finish` + `task.py archive`。
 
 ## 最终检查清单（check 阶段）

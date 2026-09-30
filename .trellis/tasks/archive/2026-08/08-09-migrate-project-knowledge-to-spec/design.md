@@ -20,7 +20,7 @@ Current project conventions live across AGENTS files and changelog history, whil
 - Historical evolution references:
   - `change-log/0.1.0.md` to `change-log/0.9.3.md`
 - Repository layout:
-  - monorepo roots under `apps/`, `packages/`, `assets/`, `data/`, `doc/`, `scripts/`
+  - monorepo roots under `apps/`, `packages/`, `assets/`, `data/`, `docs/`, `scripts/`
 
 ## Target Spec Surface
 

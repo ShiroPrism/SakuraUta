@@ -53,7 +53,7 @@ Windows 的大小写不敏感、目录边界（`F:\Music` 不得吞掉 `F:\Music
 左栏显示小写、且节点身份不再等于 DB 里的真值。
 
 实现单点：`apps/desktop/src/main/services/libraryRoots.ts`（**只吃字符串**，不 import Electron / DB / Vue，
-因此可被一个环境无关的脚本直接钉死：`test/check-library-roots.mjs`）。
+因此可被一个环境无关的脚本直接钉死：`tests/check-library-roots.mjs`）。
 
 ### 2. 「有哪些根」与「谁属于哪个根」必须**同源、同一次读取**
 

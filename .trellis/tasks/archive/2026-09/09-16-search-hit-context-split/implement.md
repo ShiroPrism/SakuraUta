@@ -165,7 +165,7 @@ pnpm test
 - [ ] **S4.1** `CONTEXT.md`：
       - 「歌词与播放」节补 **搜索结果命中（Search Hit）**、**命中上下文（Hit Context）**
       - **单句播放**词条：删除 `_Avoid_` 里的「局部播放」，改为标注界面文案「试听这句」与「全局播放」的区分
-- [ ] **S4.2** 新增 `doc/adr/0023-search-hit-context-vs-playback-context.md`：决策、受影响的状态归属、两条受控交叉边、被删除的旧状态、被拒绝的替代方案（复用 `LyricsMetadataPanel` 本体 / 命中上下文自建歌词缓存 / 命名连带重命名）。
+- [ ] **S4.2** 新增 `docs/adr/0023-search-hit-context-vs-playback-context.md`：决策、受影响的状态归属、两条受控交叉边、被删除的旧状态、被拒绝的替代方案（复用 `LyricsMetadataPanel` 本体 / 命中上下文自建歌词缓存 / 命名连带重命名）。
 - [ ] **S4.3** 新增 `change-log/0.23.0.md`。
 - [ ] **S4.4** `.trellis/spec/frontend/index.md` 的 "Domain Terms (Playback)" 节补一句搜索上下文/播放上下文的边界（该文件已有该节，属就近更新）。
 - [ ] **S4.5** 全量门禁与回归：

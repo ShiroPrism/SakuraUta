@@ -163,5 +163,5 @@ ADR-0034 的原语义**全部保留**：①范围 = 正在响的一路（非白�
 
 ## 已知债 / 待办
 
-1. ~~`test/check-playback-interlude.mjs` 仍以无参形式调用三个动作，「多 owner 嵌套」没有环境无关断言~~ **已偿还（随 0.36.1）**：原 11 条断言全部改为显式带 owner 调用，并补 7 条 owner 引用计数断言 —— 嵌套 begin 双 owner → 单方 end 不恢复 → 双方 end 才恢复；反序嵌套；非持有者 end 无操作；abandon 按 owner 注销；多 owner 收尾时别路在响仍放弃恢复（ADR-0034 约束③）；无 sounding lane 时 begin 不登记 owner；同 owner 重复 begin Set 幂等。`pnpm check:playback-interlude` 18/18。
+1. ~~`tests/check-playback-interlude.mjs` 仍以无参形式调用三个动作，「多 owner 嵌套」没有环境无关断言~~ **已偿还（随 0.36.1）**：原 11 条断言全部改为显式带 owner 调用，并补 7 条 owner 引用计数断言 —— 嵌套 begin 双 owner → 单方 end 不恢复 → 双方 end 才恢复；反序嵌套；非持有者 end 无操作；abandon 按 owner 注销；多 owner 收尾时别路在响仍放弃恢复（ADR-0034 约束③）；无 sounding lane 时 begin 不登记 owner；同 owner 重复 begin Set 幂等。`pnpm check:playback-interlude` 18/18。
 2. **引擎状态刷新是被动的**（见负面 5）：若将来要主动心跳，落点是 `ttsService`，别在 renderer 里加轮询。

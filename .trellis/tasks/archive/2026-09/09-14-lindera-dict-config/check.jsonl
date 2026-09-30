@@ -6,6 +6,6 @@
 {"file": "DESIGN.md", "reason": "核查设置页层级契约与每视图唯一品牌 CTA 是否被遵守（新 section 不得引入第二个 CTA）"}
 {"file": ".trellis/tasks/09-14-lindera-dict-config/prd.md", "reason": "AC1-AC21 逐条核对，作为检查清单"}
 {"file": ".trellis/tasks/09-14-lindera-dict-config/design.md", "reason": "核查实现是否偏离设计（尤其 §5 词性单一来源、§6.2 环境变量注入、§7.1 缓存前缀）"}
-{"file": "doc/adr/0008-lindera-multilingual-engine.md", "reason": "确认硬编码字段映射已被 schema-driven 取代，且 ipadic 结果零变化"}
-{"file": "doc/adr/0017-lyric-text-ingestion-filter.md", "reason": "回归标点不入榜与署名行不入库两项口径"}
-{"file": "doc/adr/0019-tokenizer-debug-page.md", "reason": "确认预览未破坏零副作用约束与直出原始输出的承诺"}
+{"file": "docs/adr/0008-lindera-multilingual-engine.md", "reason": "确认硬编码字段映射已被 schema-driven 取代，且 ipadic 结果零变化"}
+{"file": "docs/adr/0017-lyric-text-ingestion-filter.md", "reason": "回归标点不入榜与署名行不入库两项口径"}
+{"file": "docs/adr/0019-tokenizer-debug-page.md", "reason": "确认预览未破坏零副作用约束与直出原始输出的承诺"}

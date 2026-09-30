@@ -8,7 +8,7 @@
 2. **数据入口**：desktop 侧 `new Database` 收敛到唯一入口，读路径只读、schema 收敛点唯一（A-07）。
 3. **业务通道**：HTTP-first 落地为可执行决议，renderer 收敛到一个 api client，handler 退回 transport 职责（A-05/A-06）。
 
-审计证据与问题编号见 [doc/architecture-audit-2026-09-29.md](../../../doc/architecture-audit-2026-09-29.md)；决策依据见 [ADR-0038](../../../doc/adr/0038-architecture-convergence.md)。
+审计证据与问题编号见 [docs/architecture-audit-2026-09-29.md](../../../docs/architecture-audit-2026-09-29.md)；决策依据见 [ADR-0038](../../../docs/adr/0038-architecture-convergence.md)。
 
 ## Background
 
@@ -48,7 +48,7 @@
 
 | 子任务 | 交付物 | 依赖 | 验收要点 |
 |---|---|---|---|
-| `09-29-contract-and-gates`（C0） | ADR-0038 定稿、AGENTS 条目、`doc/glossary.md` 债务标注、边界 grep 门禁脚本 | — | 门禁脚本在引入违规时失败；文档与 ADR 无悬空表述 |
+| `09-29-contract-and-gates`（C0） | ADR-0038 定稿、AGENTS 条目、`docs/glossary.md` 债务标注、边界 grep 门禁脚本 | — | 门禁脚本在引入违规时失败；文档与 ADR 无悬空表述 |
 | `09-29-index-in-worker`（C1） | 索引 worker 入口 + 任务句柄 + 删除四处 pnpm spawn + desktop 依赖 indexer | C0 | R1/R2 + 取消实测 + 索引结果与基线一致 |
 | `09-29-single-db-entry`（C2） | `main/services/indexDb.ts` 唯一入口；6 类调用点收敛 | C0（可与 C1 并行） | R3 + 四条读路径实机回归 |
 | `09-29-one-business-channel`（C3） | renderer api client；删除 7+ 处二分与 2 个 IPC 业务方法；wordStats 整形合一 | C0 | R4 + 搜索/五十音/词频/Anki 四页实机 |
@@ -65,6 +65,6 @@
 
 ## Notes
 
-- 审计报告：[doc/architecture-audit-2026-09-29.md](../../../doc/architecture-audit-2026-09-29.md)
-- 决策：[doc/adr/0038-architecture-convergence.md](../../../doc/adr/0038-architecture-convergence.md)
+- 审计报告：[docs/architecture-audit-2026-09-29.md](../../../docs/architecture-audit-2026-09-29.md)
+- 决策：[docs/adr/0038-architecture-convergence.md](../../../docs/adr/0038-architecture-convergence.md)
 - 技术设计见本任务 `design.md`；C0/C1 的执行计划见各自子任务目录。

@@ -1,6 +1,6 @@
 # 架构收敛：技术设计
 
-对应需求见 [prd.md](./prd.md)；决策依据见 [ADR-0038](../../../doc/adr/0038-architecture-convergence.md)；审计证据见 [doc/architecture-audit-2026-09-29.md](../../../doc/architecture-audit-2026-09-29.md)。
+对应需求见 [prd.md](./prd.md)；决策依据见 [ADR-0038](../../../docs/adr/0038-architecture-convergence.md)；审计证据见 [docs/architecture-audit-2026-09-29.md](../../../docs/architecture-audit-2026-09-29.md)。
 
 ## 1. 目标架构
 
@@ -39,7 +39,7 @@ packages
 
 ### C0 立契约（`09-29-contract-and-gates`）
 
-- 产出：ADR-0038 定稿；根 `AGENTS.md` 与 `apps/desktop/AGENTS.md` 加条目（索引执行方式 / 唯一 DB 入口 / 传输裁决 / handler 边界）；`doc/glossary.md` 的「双数据通道」「打包态 spawn 断裂」标注清偿状态并新增「任务句柄」「用例层」；新增边界门禁脚本（根 `test/`，环境无关）。
+- 产出：ADR-0038 定稿；根 `AGENTS.md` 与 `apps/desktop/AGENTS.md` 加条目（索引执行方式 / 唯一 DB 入口 / 传输裁决 / handler 边界）；`docs/glossary.md` 的「双数据通道」「打包态 spawn 断裂」标注清偿状态并新增「任务句柄」「用例层」；新增边界门禁脚本（根 `tests/`，环境无关）。
 - 门禁形态：一条 `pnpm check:architecture`（node --test），断言四项 grep：① main 内无 `pnpm`/`spawn(`；② main 内 `new Database` 仅白名单文件；③ renderer 内无 `window.okashi?.search|wordStats`；④ handlers 内无 `better-sqlite3` import。白名单注释可豁免并留痕。
 - 兼容/回滚：纯文档 + 新增测试脚本，`git revert` 即回。
 
@@ -147,13 +147,13 @@ C0（契约+门禁）──┬─→ C1（索引 worker，P0）
 
 | 文件 | 改动 |
 |---|---|
-| `doc/adr/0038-architecture-convergence.md` | 本轮已产出（提案）；C0 评审后改「已接受」 |
-| `doc/architecture-audit-2026-09-29.md` | 本轮已产出；C0 后作为债务基线被 AGENTS 引用 |
+| `docs/adr/0038-architecture-convergence.md` | 本轮已产出（提案）；C0 评审后改「已接受」 |
+| `docs/architecture-audit-2026-09-29.md` | 本轮已产出；C0 后作为债务基线被 AGENTS 引用 |
 | 根 `AGENTS.md` | 新增 4 条硬约束 + 验证要求（打包态四管线、取消实测、边界门禁） |
 | `apps/desktop/AGENTS.md` | 目录结构段重写（handlers/usecases/services/server/indexDb/indexTaskRunner）+ handler 边界禁令 |
-| `doc/glossary.md` | 债务册：F-02 / 双数据通道 标注清偿；新增术语「索引任务句柄」「用例层」 |
-| `doc/adr/0011` | C0 时补一段「后续」：决策 3 由 ADR-0038 细化落实，F-02 由 C1 清偿 |
-| `doc/adr/0030` | §3 补一句：读路径自愈点的唯一落点改由 `indexDb` 承担（C2 后） |
+| `docs/glossary.md` | 债务册：F-02 / 双数据通道 标注清偿；新增术语「索引任务句柄」「用例层」 |
+| `docs/adr/0011` | C0 时补一段「后续」：决策 3 由 ADR-0038 细化落实，F-02 由 C1 清偿 |
+| `docs/adr/0030` | §3 补一句：读路径自愈点的唯一落点改由 `indexDb` 承担（C2 后） |
 | `change-log/0.37.0.md`（新） | 行为变化（进度来源、错误模型）、升级注意（CLI 不再被桌面调用）、明确不做清单 |
 | `packages/core/src/schema-migration.ts` / `main/services/songLibraryService.ts` 注释 | 删除已失效的「不能依赖 indexer」理由（C1 时随代码一并改） |
 

@@ -38,7 +38,7 @@ aside height = 703.2  vs  documentElement.clientHeight = 703   ← 已经不同�
   2026-09-24 实测：一次全量强制重排 median **0.1ms**（max 2.5ms，2004 节点）⇒ 200ms 约 12 帧累计约 1.2ms，
   **远低于**「吃掉主线程」量级 ⇒ **条件门通过，本条落地**。详见 `design.md §4.1`。
 - **R4 契约合规**：新增动效必须走 motion token；`transition-property` 不得为 `all`；
-  若要为布局属性开新例外，必须在 `DESIGN.md §6` 登记**并**写 `doc/adr/` 一篇。
+  若要为布局属性开新例外，必须在 `DESIGN.md §6` 登记**并**写 `docs/adr/` 一篇。
 - **R5 回归网**：交付一个可复现探针，并经「旧行为对拍」证明它能抓住 R1 的缺陷。
 
 ## Constraints
@@ -62,7 +62,7 @@ aside height = 703.2  vs  documentElement.clientHeight = 703   ← 已经不同�
       **创建时即为当前主题色**，并在主题切换后跟手更新；断言取「页面内读到的实时值」与「主进程真值」两侧一致。
 - [ ] **AC4** 拖拽语义下无缓动：连续多次相邻尺寸变化，每次变化后**首帧**几何即等于目标尺寸（不经过中间值）。
 - [ ] **AC5** 离散跳变缓动已落地：`DESIGN.md §6` 出现**例外 3（侧栏折叠）**与**例外 4（窗口离散尺寸跳变）**，
-      `doc/adr/0036-*` 存在；且探针能**区分**「离散跳变（带 `ok-shell-easing` ⇒ 声明了尺寸过渡）」
+      `docs/adr/0036-*` 存在；且探针能**区分**「离散跳变（带 `ok-shell-easing` ⇒ 声明了尺寸过渡）」
       与「拖拽语义（无该类 ⇒ 无过渡）」两条路径。
 - [ ] **AC2-c** `SidebarNav.vue:26` 不再有内联 `transition-duration`（改用 `var(--ok-motion-quick)`）。
 - [ ] **AC6** `pnpm --filter @okashi/desktop build` 通过；`pnpm lint` 0 problem。

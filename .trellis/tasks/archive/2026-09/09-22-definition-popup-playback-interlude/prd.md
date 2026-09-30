@@ -118,6 +118,6 @@ ADR-0026 明文：「**互斥打断 = 终止**」，且「若要暂停后从原�
 
 ## Notes
 
-- 本任务的**正本**是 `doc/adr/0034-definition-popup-playback-interlude.md`；
+- 本任务的**正本**是 `docs/adr/0034-definition-popup-playback-interlude.md`；
   术语落 `CONTEXT.md` 的「歌词与播放」节。
 - 交付形态：一次改动 = 一个新的 `change-log/<版本>.md`。

@@ -7,7 +7,7 @@
 
 okashi 计划把分词从"仅日语"扩展为中日韩英四语词性分词。现行引擎 `sudachi@0.1.5`（sudachi.rs 的第三方 WASM wrapper）已被 ADR-0007 实测定性：每次 `tokenize` 固定开销 200–400ms、冷启动 ~7s、164MB 词典内嵌单文件、上游 2021 年停更。围绕它积累的三笔架构债（`\n` 拼接批量分词、两阶段入库 + `line_token_cache`、worker 编译产物入口）证明了 wrapper 层开销已是系统主矛盾。
 
-2026-08-06 调研（详见 [doc/plan/分词功能优化.md](../plan/分词功能优化.md)）核实的关键事实：
+2026-08-06 调研（详见 [docs/plan/分词功能优化.md](../plan/分词功能优化.md)）核实的关键事实：
 
 1. `lindera-nodejs@5.0.1`（MIT，napi-rs）为 Lindera 官方 Node 绑定，当日发布、维护极活跃；6 平台 prebuilds（含 win32-x64-msvc），无需自建 Rust 工具链，与 ADR-0005 的 N-API prebuilt 路线同构。
 2. Lindera 以词典切换覆盖 ja（IPADIC 15.1MB / UniDic 51.9MB / NEologd 291MB）、ko（ko-dic 34.8MB）、zh（CC-CEDICT 10.0MB / Jieba 23.7MB），zip 均从 GitHub Releases 分发；API 含 decompose 模式（≈ sudachi Mode C）、用户词典（CSV 三列）、filters、N-best。

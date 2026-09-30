@@ -8,7 +8,7 @@ import path from 'node:path';
  * 反推。归属与路径规整属文件系统层，故落在主进程（design.md Key Decisions）。
  *
  * ⚠️ 本模块**只吃字符串**：不 import Electron / better-sqlite3 / vue。
- * 这样 `test/check-library-roots.mjs` 能直接在 node 里把六条规则钉死（环境无关，
+ * 这样 `tests/check-library-roots.mjs` 能直接在 node 里把六条规则钉死（环境无关，
  * 不需要真实磁盘、不需要运行中的应用）。
  */
 

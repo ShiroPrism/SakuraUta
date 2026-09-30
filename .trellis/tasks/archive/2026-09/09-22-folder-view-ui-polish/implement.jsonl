@@ -2,5 +2,5 @@
 {"file": "PRODUCT.md", "reason": "判断「哪一侧为主」的产品依据：设计原则 1「让歌词成为主角」与 5「在高密度信息里保持节奏」，以及反参考中「不要做成企业数据后台」。左栏退为导航面、右栏（内容）为主，是这两条的直接推论。"}
 {"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "FolderTreePanel.vue 的改动规范：组件只做渲染、状态与规则上收、交互与 ARIA 形制、按钮类别（次级图标按钮的类名惯例）。"}
 {"file": ".trellis/spec/frontend/state-management.md", "reason": "新增的 expandAll / collapseAll 必须落在 useLibraryFolders（有名字的规则进 composable），组件只 emit；App.vue 只做装配。"}
-{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验收口径：`.vue` 不被 typecheck/build 检查类型 ⇒ 唯一可信验收是实机；renderer 回归测试入口是 `pnpm check:renderer`（根 test/ 无 vue），实机探针走 scripts/cdp-eval.mjs。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验收口径：`.vue` 不被 typecheck/build 检查类型 ⇒ 唯一可信验收是实机；renderer 回归测试入口是 `pnpm check:renderer`（根 tests/ 无 vue），实机探针走 scripts/cdp-eval.mjs。"}
 {"file": ".trellis/spec/frontend/index.md", "reason": "App Shell 边界（ADR-0021/0022）：新增 View 的绑定在 useViewBindings 补 case，App.vue 模板不改；四路互斥与播放侧世代号等不变量不得被本次改动带偏。"}

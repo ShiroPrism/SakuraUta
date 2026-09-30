@@ -21,8 +21,8 @@ C2  video-media-service       ──┘
 
 | 归属 | 独占可写 | 明确不可写 |
 | --- | --- | --- |
-| **C1** | `packages/**`（含 `jp-nlp` 之外的全部）、`apps/desktop/src/main/services/fileResolver.ts`、`main/services/libraryIndexer.ts`、`main/handlers/settingsHandlers.ts`、`main/services/workspaceConfig.ts`（或其等价模块）、`apps/desktop/src/shared/types/**`、`apps/desktop/src/renderer/views/SettingsView.vue`、`composables/useSettings.ts`、`CONTEXT.md`、`doc/adr/0027`、`doc/adr/0029`、`AGENTS.md` | 不得写 `mediaHandlers.ts` / `apiServer.ts` 的端点注册区 / `main/index.ts` / `renderer/utils/mediaUrl.ts` / `composables/useVideoPlayer.ts` / `App.vue` / `doc/adr/0028` |
-| **C2** | `apps/desktop/src/main/services/videoResolver.ts`（新增）、`main/handlers/mediaHandlers.ts`、`main/server/apiServer.ts`、`main/index.ts`、`renderer/utils/mediaUrl.ts`（新增）、`renderer/composables/useVideoPlayer.ts`（新增）、`App.vue` **仅互斥接线区**、`doc/adr/0028` | 不得写 `fileResolver.ts`（改由 C1 代做「`resolveAudioPath` 排除视频条目」那一行）、不得写 `packages/**`、不得写 settings 相关文件 |
+| **C1** | `packages/**`（含 `jp-nlp` 之外的全部）、`apps/desktop/src/main/services/fileResolver.ts`、`main/services/libraryIndexer.ts`、`main/handlers/settingsHandlers.ts`、`main/services/workspaceConfig.ts`（或其等价模块）、`apps/desktop/src/shared/types/**`、`apps/desktop/src/renderer/views/SettingsView.vue`、`composables/useSettings.ts`、`CONTEXT.md`、`docs/adr/0027`、`docs/adr/0029`、`AGENTS.md` | 不得写 `mediaHandlers.ts` / `apiServer.ts` 的端点注册区 / `main/index.ts` / `renderer/utils/mediaUrl.ts` / `composables/useVideoPlayer.ts` / `App.vue` / `docs/adr/0028` |
+| **C2** | `apps/desktop/src/main/services/videoResolver.ts`（新增）、`main/handlers/mediaHandlers.ts`、`main/server/apiServer.ts`、`main/index.ts`、`renderer/utils/mediaUrl.ts`（新增）、`renderer/composables/useVideoPlayer.ts`（新增）、`App.vue` **仅互斥接线区**、`docs/adr/0028` | 不得写 `fileResolver.ts`（改由 C1 代做「`resolveAudioPath` 排除视频条目」那一行）、不得写 `packages/**`、不得写 settings 相关文件 |
 
 配套纪律：
 

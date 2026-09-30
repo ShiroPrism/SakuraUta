@@ -18,14 +18,14 @@
 
 ### R1 规范落地
 
-- R1.1 `doc/adr/0030-index-schema-naming-conventions.md` 已产出（父任务阶段 0），本批次负责**把它接进既有文档体系**。
+- R1.1 `docs/adr/0030-index-schema-naming-conventions.md` 已产出（父任务阶段 0），本批次负责**把它接进既有文档体系**。
 - R1.2 `ADR-0027` 增「分叉说明」：§3（接受列名重载）与「后续重构方向」条目已被 ADR-0030 取代，**保留原文供追溯**，不得删改原决策文本。
 - R1.3 `.trellis/spec/guides/repository-architecture-and-operations.md` 增一行指针 → ADR-0030（规范正文不复制进 spec）。
 
 ### R2 事实纠偏
 
 - R2.1 `AGENTS.md` 增一条：SQLite 3.53.4（better-sqlite3 13.0.2）支持 `ALTER TABLE … RENAME COLUMN`（3.25+）/ `RENAME TO`（3.1+）/ `DROP COLUMN`（3.35+）；改名**保留数据、自动改写依赖索引与视图**，**不需要重建索引库**；schema 标识符改名走 `PRAGMA table_info` 探测 + 幂等 RENAME。
-- R2.2 `doc/glossary.md:122`「媒体 kind 维度缺失…Phase 3 的前置工作」标失效（已由 0.29.0 兑现），**不改编排定位**（它是 ADR-0011 的审计债登记册）。
+- R2.2 `docs/glossary.md:122`「媒体 kind 维度缺失…Phase 3 的前置工作」标失效（已由 0.29.0 兑现），**不改编排定位**（它是 ADR-0011 的审计债登记册）。
 - R2.3 `CONTEXT.md` **只核对措辞**：确认媒体与字幕节的领域词与代码无冲突用词。**不得**在其中写入代码标识（`CONTEXT.md` 是纯词汇表）。映射由 ADR-0030 §2 承担。
 
 ### R3 消歧
@@ -55,7 +55,7 @@
 
 - [ ] AC1 ADR-0027 的分叉说明已加，原文未删改；ADR-0030 被 `ADR-0027` 与 spec guides 双向引用。
 - [ ] AC2 `AGENTS.md` 的 SQLite 事实提示已加，措辞为事实陈述（含版本号与「不需要重建」结论）。
-- [ ] AC3 `doc/glossary.md` 的失效条目已标记；该文件其余部分未动。
+- [ ] AC3 `docs/glossary.md` 的失效条目已标记；该文件其余部分未动。
 - [ ] AC4 `grep -rn "\.kind" packages/indexer/src/scanner.ts` 不再命中 `StatJob`；`StatJob` 全部改为引用 `jobKind`。
 - [ ] AC5 `MEDIA_KINDS` 与断言函数可从 `@okashi/core` 导入；索引器两处读取点已过断言。
 - [ ] AC6 `packages/core/test/` 下新增前缀往返与枚举一致性测试，全绿。

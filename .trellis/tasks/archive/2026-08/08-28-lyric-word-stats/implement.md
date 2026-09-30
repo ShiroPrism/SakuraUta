@@ -39,8 +39,8 @@
 
 ### Step 6：文档
 
-- [ ] `doc/adr/0013-word-stats-content-words.md`：词频统计口径与交互决策。
-- [ ] `doc/glossary.md`：新增术语（词频统计、实词口径、统计范围）。
+- [ ] `docs/adr/0013-word-stats-content-words.md`：词频统计口径与交互决策。
+- [ ] `docs/glossary.md`：新增术语（词频统计、实词口径、统计范围）。
 - [ ] `change-log/0.12.0.md`：功能变更日志。
 - [ ] `.trellis` journal 记录；`task.py finish` 前跑最终检查。
 

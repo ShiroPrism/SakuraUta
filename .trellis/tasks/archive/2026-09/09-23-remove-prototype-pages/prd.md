@@ -67,7 +67,7 @@
 - R6.3 更新 `CONTEXT.md`：删除「歌单（Playlist）」词条；「子视图（Sub-view）」词条保留但标注「当前无实例（原 `playlist-detail` 已移除）」并说明 `?dir=` 是同视图参数而非子视图。
 - R6.4 更新 `apps/desktop/AGENTS.md`：回归覆盖面里的「侧栏九页」改为「侧栏七页」，并与实际项数对齐。
 - R6.5 更新 `DESIGN.md`：品牌 CTA 举例去掉「解析导入」「新建歌单」；歌单术语段改为历史说明。
-- R6.6 新增 `test/check-prototype-pages-removed.mjs`（**环境无关**，真实库路径只作 `--root` 参数）并在根 `package.json` 加脚本入口。
+- R6.6 新增 `tests/check-prototype-pages-removed.mjs`（**环境无关**，真实库路径只作 `--root` 参数）并在根 `package.json` 加脚本入口。
 - R6.7 `.trellis/spec/frontend/*` 的同步（歌单词条、`state-management.md` 的 localStorage 键清单、`index.md` 里两处「记最近播放」）在 Phase 3.3 执行，由 `trellis-update-spec` 承载。
 
 ## Out of Scope
@@ -86,9 +86,9 @@
 - [ ] **AC5** 歌词统计页「统计范围」两个选项（整个曲库 / 当前播放队列）都能取到数据、切换正常 —— `scope=playlist` 链路未被误伤。
 - [ ] **AC6** `pnpm typecheck` 与 `pnpm --filter @okashi/desktop build` 均通过。
 - [ ] **AC7** 七个顶层视图逐个切换（含五十音图 46 格、分词页、设置页）控制台零错误。
-- [ ] **AC8** 全仓检索 `RecentlyPlayed|recently-played|usePlaylists|useImport|MOCK_IMPORT|MOCK_PLAYLISTS|MOCK_RECENTLY|HomeView|ImportView|PlaylistListView|PlaylistDetailView|PlaylistCard|CoverCard|MockBadge` 在 `apps/ packages/ test/ scripts/` 下**零命中**（`change-log/`、`doc/`、`.trellis/spec/` 的历史记录除外）。
+- [ ] **AC8** 全仓检索 `RecentlyPlayed|recently-played|usePlaylists|useImport|MOCK_IMPORT|MOCK_PLAYLISTS|MOCK_RECENTLY|HomeView|ImportView|PlaylistListView|PlaylistDetailView|PlaylistCard|CoverCard|MockBadge` 在 `apps/ packages/ tests/ scripts/` 下**零命中**（`change-log/`、`docs/`、`.trellis/spec/` 的历史记录除外）。
 - [ ] **AC9** 三条「从搜索进播放」交叉边行为不变：点命中 = 单句试听（播完自停）、「入队播放」= 装队列 + 定位 + 开面板、歌级 ▶ = 从 0 秒播整曲且不开面板。
-- [ ] **AC10** 全屏播放面板开/关、底栏播放条、队列面板不受影响；`test/check-playback-interlude.mjs` 与 `test/check-library-roots.mjs` 仍通过。
+- [ ] **AC10** 全屏播放面板开/关、底栏播放条、队列面板不受影响；`tests/check-playback-interlude.mjs` 与 `tests/check-library-roots.mjs` 仍通过。
 
 ## Notes
 

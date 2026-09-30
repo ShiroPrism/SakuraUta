@@ -38,7 +38,7 @@ export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'ad
  *
  * 此前 `searchAny` / `wordStats` 把任何异常都吞成「零命中 / 空结果」——调用方与用户
  * 无法区分「没有匹配」与「查询坏了」，而本仓已因这类静默降级踩过坑（见
- * `doc/glossary.md` 的「静默降级」与视频命名审计的「静默零命中」）。
+ * `docs/glossary.md` 的「静默降级」与视频命名审计的「静默零命中」）。
  *
  * `code` 只分两类，够调用方决定怎么呈现即可，不做错误码体系：
  * - `db_unavailable`：打不开索引库（缺文件、损坏、权限）；

@@ -43,4 +43,4 @@
 ## Notes
 
 - 技术设计见 design.md；执行计划见 implement.md。
-- 配套产出：ADR-0013（词频统计口径与交互）、doc/glossary.md 新术语。
+- 配套产出：ADR-0013（词频统计口径与交互）、docs/glossary.md 新术语。

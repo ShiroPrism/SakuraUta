@@ -85,4 +85,4 @@
 
 - 真实文件的勘查结论在父 `design.md` §2.0，实现前请先读那一节，不要凭 ASS/SRT 的通用印象写解析器。
 - `resource/README.md` 讲的是 Lindera 用户词典，与本任务无关；`resource/` 下那两份字幕文件只是**格式样本与单测夹具**，不要把它们配成扫描目录。
-- `doc/archive/temp.md` 里有一份旧视频蓝图（推荐 mpv + 新建 `video_subtitles` 表），**已废弃**，不要照它做。
+- `docs/archive/temp.md` 里有一份旧视频蓝图（推荐 mpv + 新建 `video_subtitles` 表），**已废弃**，不要照它做。

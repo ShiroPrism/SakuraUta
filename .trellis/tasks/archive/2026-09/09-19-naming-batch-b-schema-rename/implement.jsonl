@@ -1,6 +1,6 @@
 {"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "schema 变更后的重建纪律（走桌面端入口，不用 CLI 裸跑）+ 门禁矩阵 + 『改 main/** 后必须重启 dev』"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "schema 知识三份拷贝的同步；以及『读路径可能先于迁移』这一跨层时序问题（ensureSchema 只在 indexer 跑）"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Pre-Modification Rule：~160 处标识符改名必须逐处 grep；且不许新写第二套迁移实现（读路径自愈点与 ensureSchema 共用同一形状）"}
-{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "冻结目标名（§2）与迁移设计（§3）——本任务的唯一权威形状来源，不得偏离"}
-{"file": "doc/adr/0027-media-model-generalization.md", "reason": "被本任务推翻的 §3 与『后续重构方向』条目；理解原取舍才能正确改写列旁注释"}
+{"file": "docs/adr/0030-index-schema-naming-conventions.md", "reason": "冻结目标名（§2）与迁移设计（§3）——本任务的唯一权威形状来源，不得偏离"}
+{"file": "docs/adr/0027-media-model-generalization.md", "reason": "被本任务推翻的 §3 与『后续重构方向』条目；理解原取舍才能正确改写列旁注释"}
 {"file": ".trellis/tasks/09-19-index-schema-naming/design.md", "reason": "父任务的共享设计：三层落点、收敛矩阵、回滚方式、基线数字"}

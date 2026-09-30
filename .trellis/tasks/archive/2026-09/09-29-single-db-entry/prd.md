@@ -6,7 +6,7 @@
 
 ## Background
 
-- 审计证据（A-07）：`doc/architecture-audit-2026-09-29.md` 第三节。入口清单：`fileResolver.ts:158`（readonly 池）、`videoResolver.ts:22`（readonly 池）、`songLibraryService.ts:79/204/246/415/490`（含两处 rw 与一处「为跑迁移而 rw 打开」）、`apiServer.ts:351`（handler 内 rw 写入）、`mediaHandlers.ts:472`（handler 内 readonly）；WAL 设置不一致；`ensureSongStateSchema` / `ensureSongMetadataColumns` / `migrateIndexSchemaIdentifiers` 三处 schema 触点在读路径上。
+- 审计证据（A-07）：`docs/architecture-audit-2026-09-29.md` 第三节。入口清单：`fileResolver.ts:158`（readonly 池）、`videoResolver.ts:22`（readonly 池）、`songLibraryService.ts:79/204/246/415/490`（含两处 rw 与一处「为跑迁移而 rw 打开」）、`apiServer.ts:351`（handler 内 rw 写入）、`mediaHandlers.ts:472`（handler 内 readonly）；WAL 设置不一致；`ensureSongStateSchema` / `ensureSongMetadataColumns` / `migrateIndexSchemaIdentifiers` 三处 schema 触点在读路径上。
 - 决策：ADR-0038 决策 2；父级设计 §2 C2。
 
 ## Requirements

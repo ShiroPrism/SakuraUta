@@ -434,7 +434,7 @@ apps/desktop/out/preload/preload.cjs                            windowSetBackgro
    在这两处注入 `transition-property: all` 只会落进「透明报告」、**不会判红**（实测：注入到两处标签元素
    → `allHitsOther` 2 条、`AC2-a` 仍绿）。这是**刻意的**取舍（否则打开分词页/五十音词卡会假红），
    但下一个人要清楚：它们不在回归网的硬判范围内。
-7. **未误伤**（核对项）：`useWindowControls.ts`、`App.vue`、`DESIGN.md`、`doc/adr/` 均不在本轮 diff 内
+7. **未误伤**（核对项）：`useWindowControls.ts`、`App.vue`、`DESIGN.md`、`docs/adr/` 均不在本轮 diff 内
    （`git status` 佐证：只 6 个文件 + 新探针 + `package.json` 入口）⇒ 「窗口状态唯一来源」（收敛轮数 / 最短观测窗口 /
    世代守卫）与「全屏是纯用户态」都未被触碰；也没给外壳加 width/height 过渡（R3 条件门未实现，符合预期）。
 8. 探针的**状态面**复核：只**读** `location.hash` 与 `dataset.theme`，无 `localStorage` / `sessionStorage` 写入、
@@ -449,7 +449,7 @@ apps/desktop/out/preload/preload.cjs                            windowSetBackgro
 > 环境：同上（`127.0.0.1:9222` 的 dev 实例，`#/search`，主题 `light`、`prefers-reduced-motion=false`）。
 > 本轮**代码改动**：`useShellResizeEasing.ts`（新）、`App.vue`（根容器绑类 + 全局 `.ok-shell-easing`）、
 > `SidebarNav.vue:26`（内联 `duration-150` → `duration-[var(--ok-motion-quick)]`）、
-> `DESIGN.md §6`（例外 3 / 4）、`doc/adr/0036-*.md`（新）、探针（追加两条 + AC2 例外归类）。
+> `DESIGN.md §6`（例外 3 / 4）、`docs/adr/0036-*.md`（新）、探针（追加两条 + AC2 例外归类）。
 > `useWindowControls.ts` **一行未动**。
 
 ### 8.1 终态：`node scripts/probe-35-window-resize.mjs` → **13/13 全绿，退出码 0**
@@ -670,7 +670,7 @@ npx prettier --check <同上一组>                          # 全部已格式�
 ## 10. 2026-09-24 增量复核（`trellis-check`）：`armShellEasing`「提前布置」这一组
 
 > **范围**：只复核 §9 之后的增量 —— `useShellResizeEasing.armShellEasing()`（新增导出）、`useWindowControls`
-> 的三处调用、`DESIGN.md §6` 例外 4 边界⑤、`doc/adr/0036-*.md` 已知债 §5、探针 `AC5-b` 改「点真实标题栏按钮 +
+> 的三处调用、`DESIGN.md §6` 例外 4 边界⑤、`docs/adr/0036-*.md` 已知债 §5、探针 `AC5-b` 改「点真实标题栏按钮 +
 > `preArmed`」、`change-log/0.35.0.md` 未验证 §2、`.workbuddy/memory/2026-09-24.md`。
 > ⚠️ §9.6 里那句「`useWindowControls.ts` 一行未改（`git status` 里不存在它）」**已被本轮增量取代**：
 > 现在它是 `1 file changed, 7 insertions(+)`（1 行 import + 3 处调用 + 3 行注释）；`reconcileWindowState`

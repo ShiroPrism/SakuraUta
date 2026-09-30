@@ -3,11 +3,11 @@
  *
  * 用法：
  *   pnpm check:prototype-pages                                    # 扫本仓库（默认）
- *   node --test "test/check-prototype-pages-removed.mjs"          # 同上，显式走 test runner
- *   node test/check-prototype-pages-removed.mjs --root <repo>     # 扫另一棵仓库树（直接跑，见下）
+ *   node --test "tests/check-prototype-pages-removed.mjs"          # 同上，显式走 test runner
+ *   node tests/check-prototype-pages-removed.mjs --root <repo>     # 扫另一棵仓库树（直接跑，见下）
  *   OKASHI_REPO_ROOT=<repo> pnpm check:prototype-pages            # 换根的另一条路（推荐）
  *
- * ⚠️ `--root` 只在**直接跑**（`node test/…`）时可用：`node --test <file>` 会把 `--` 之后的东西
+ * ⚠️ `--root` 只在**直接跑**（`node tests/…`）时可用：`node --test <file>` 会把 `--` 之后的东西
  * 交给 Node 自己的 CLI 解析，参数**到不了测试文件**（实测：`-- --root=<不存在的路径>` 仍扫默认仓库、
  * 全绿）。要在 test runner 下换根，用环境变量 `OKASHI_REPO_ROOT`（实测有效）。
  *
@@ -30,9 +30,9 @@
  * 覆盖面见 `apps/desktop/AGENTS.md` 的 App shell 条款；判据见任务的 AC1–AC10。
  *
  * ── ⚠️ 自指陷阱：本文件里的符号一律用 `sym(...)` 片段拼出 ──────────────────────
- * 本文件自己就住在 `test/**` 里，而验收要求「全仓检索死符号 **零命中**」（`apps/ packages/ test/ scripts/`）。
+ * 本文件自己就住在 `tests/**` 里，而验收要求「全仓检索死符号 **零命中**」（`apps/ packages/ tests/ scripts/`）。
  * 把死符号直接写成整串，本文件就会**自己命中自己** —— 要么被迫给这条验收开一个「本文件除外」的口子
- * （那口子迟早会盖住真的残留），要么就得把扫描面从 `test/**` 里摘掉（那就漏掉了别处的残留）。
+ * （那口子迟早会盖住真的残留），要么就得把扫描面从 `tests/**` 里摘掉（那就漏掉了别处的残留）。
  * 所以下面所有符号都由 `sym()` 拼接，文件里不存在任何一个**连续的**死符号串。
  * ⚠️ 改本文件时请保持这一约定：新加符号走 `sym(...)`。这一条同时被步骤 8.4 的人工检索守着。
  *

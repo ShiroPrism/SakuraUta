@@ -1,9 +1,9 @@
 # 架构审计：进程边界 / 数据入口 / 业务通道（2026-09-29）
 
 - **性质**：只读架构审计（未运行程序、未改代码）
-- **输入**：`AGENTS.md`（根 / apps/desktop）、`CONTEXT.md`、`doc/adr/0001–0037`、`doc/glossary.md`、`doc/video-naming-*-2026-09-19.md`、`change-log/*`、`.trellis/workflow.md`，以及 `apps/desktop/src/main/**`（25 文件）与 `packages/*/src` 的全部关键路径
+- **输入**：`AGENTS.md`（根 / apps/desktop）、`CONTEXT.md`、`docs/adr/0001–0037`、`docs/glossary.md`、`docs/video-naming-*-2026-09-19.md`、`change-log/*`、`.trellis/workflow.md`，以及 `apps/desktop/src/main/**`（25 文件）与 `packages/*/src` 的全部关键路径
 - **前置基线**：ADR-0011（2026-08-08 工程健康审计）的 17 项债务清单与 Phase 0–5 偿还顺序仍有效；本报告引用其编号，并登记 ADR-0011 之后新产生的问题
-- **产出**：本报告 + `doc/adr/0038-architecture-convergence.md`（决策草案）+ Trellis 任务树 `09-29-arch-convergence`（父 + C0–C6）
+- **产出**：本报告 + `docs/adr/0038-architecture-convergence.md`（决策草案）+ Trellis 任务树 `09-29-arch-convergence`（父 + C0–C6）
 - **下游**：`09-29-contract-and-gates`（立契约）→ `09-29-index-in-worker`（唯一 P0）
 
 ---
@@ -102,7 +102,7 @@
 
 - 两套 `findWorkspaceRoot`（`workspaceConfig.ts:10-30` / `cli.ts:32-47`）；两套 `getWorkspacePaths`，**解析顺序不同**：桌面 `runtime → settings → env → 默认`（`workspaceConfig.ts:194-251`），CLI **只认 env**（`cli.ts:113-164`）
 - 默认值 `data/library`、`data/okashi.sqlite`、`data/dictionaries.sqlite` 各写一遍（`workspaceConfig.ts:214/238/242`；`cli.ts:133/151/155`）；`settings.json` 的 `tokenizerDictionary` / `tts` 各读一遍
-- 代价：每次 spawn 都要手抄 5 个路径 + 词典 id 到 env（`libraryIndexer.ts:163-171` 等四处），代码明写「不显式传下去就是**静默错配**」（`:483-485`）；CLI 裸跑 rebuild 会**清空索引**（`doc/video-naming-refactor-plan-2026-09-19.md:152`）
+- 代价：每次 spawn 都要手抄 5 个路径 + 词典 id 到 env（`libraryIndexer.ts:163-171` 等四处），代码明写「不显式传下去就是**静默错配**」（`:483-485`）；CLI 裸跑 rebuild 会**清空索引**（`docs/video-naming-refactor-plan-2026-09-19.md:152`）
 - 反例（应保留的模式）：分词词典 **desired / effective 双值**是这套配置里唯一健康的（`workspaceConfig.ts:103-122`、`:161-192`）
 
 ### A-05 (P1) 双传输：HTTP 已是主业务通道，ADR-0011「单通道」决议悬空且已进一步漂移

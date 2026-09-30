@@ -86,10 +86,10 @@
 
 ## 阶段 5 · 文档（与代码同一次提交）
 
-- [ ] 5.1 新建 `doc/adr/0033-per-token-romaji-and-subtitle-translation-display.md`（三条决策 + 代价 + 交叉引用 ADR-0018/0029/0032）。
-- [ ] 5.2 `doc/adr/0029-subtitle-ingestion-policy.md` §4 下补注记（**不改原文**）。
+- [ ] 5.1 新建 `docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md`（三条决策 + 代价 + 交叉引用 ADR-0018/0029/0032）。
+- [ ] 5.2 `docs/adr/0029-subtitle-ingestion-policy.md` §4 下补注记（**不改原文**）。
 - [ ] 5.3 `CONTEXT.md` 新增「字幕列表（Subtitle List）」「滚动歌词（Scrolling Lyrics）」两个术语（放「歌词与播放」/「媒体与字幕」小节，含 `_Avoid_`）。
-- [ ] 5.4 `doc/glossary.md` 重写 Romaji 一条（两种口径 + 各自的服务面）。
+- [ ] 5.4 `docs/glossary.md` 重写 Romaji 一条（两种口径 + 各自的服务面）。
 - [ ] 5.5 新建 `change-log/0.32.0.md`：五条改动 + 结论先行 + 改动清单（按层）+ **升级注意**（罗马音分段口径变化 / 译文开关默认值 / 无需重建索引）。
 - [ ] 5.6 `AGENTS.md` 的「验证要求」加一条：改**句级罗马音口径**时至少回归「分词面板按分词、滚动歌词按假名单位」两条口径各自不变形。
 
@@ -139,7 +139,7 @@
 ## 阶段 7 · 文档缺陷清理与契约修订
 
 - [ ] 7.1 `DESIGN.md` §6 加例外 2（可折叠内容块的开合，四条边界）—— 与 6.x 同批提交，**不可拆**（代码先上、契约后补 = 静默违反）。
-- [ ] 7.2 `doc/adr/0033-*` 决策 4 扩写（控件形制 + 动效 + 契约修订的理由与边界），备选方案表补 5 条被否的动效做法。
+- [ ] 7.2 `docs/adr/0033-*` 决策 4 扩写（控件形制 + 动效 + 契约修订的理由与边界），备选方案表补 5 条被否的动效做法。
 - [ ] 7.3 `.trellis/spec/guides/cross-layer-thinking-guide.md` **去重**：删除重复的 `Cross-Platform Template Consistency` / `Generated Runtime Template Upgrade Consistency` / `Mode-Detection Probe Checklist` 各一份；把错位在 `Versioned Documentation Boundary` 里的 Codex-inline 实例**移回**它所属的 `Generated Runtime Template Upgrade Consistency`（第一份缺这个实例、第二份有）。**合并而非盲删**。→ 已完成：**327 → 299 行**（净减 28 行，+48 / −76），`Codex inline` 实例由 2 处收敛为 1 处；质检另修回一处被删的空行（缺空行会让 `…root release tree.` + `---` 被 CommonMark 判成 setext 标题）。
 - [ ] 7.4 `change-log/0.32.0.md` 补记控件改造、动效与 §6 契约修订。
 

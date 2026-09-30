@@ -1,5 +1,5 @@
 {"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库级操作口径：验证命令、重建索引流程、以及「改 packages/* 必须跑 typecheck + test + 冒烟」的门禁要求"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本次改动落在「扫描配对」一层，但后果穿透到入库/查询/展示三层；用其检查跨层影响面与边界"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "pickPrimarySubtitle / normalizeSubtitleLanguageSuffix 是本包对外导出的公开 API，重写比较器必须保住其既有排序行为（向后兼容）"}
-{"file": "doc/adr/0027-media-model-generalization.md", "reason": "§4 定义了「一份视频多份字幕 / 只有一份首选」与首选优先级，本次复合后缀口径必须与其同构而非另立规则"}
-{"file": "doc/adr/0029-subtitle-ingestion-policy.md", "reason": "字幕→歌词行的入库边界（只有首选字幕产生歌词行、落选者零入库），确认本任务不越界改入库策略"}
+{"file": "docs/adr/0027-media-model-generalization.md", "reason": "§4 定义了「一份视频多份字幕 / 只有一份首选」与首选优先级，本次复合后缀口径必须与其同构而非另立规则"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "字幕→歌词行的入库边界（只有首选字幕产生歌词行、落选者零入库），确认本任务不越界改入库策略"}

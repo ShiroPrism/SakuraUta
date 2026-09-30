@@ -246,10 +246,10 @@ export function pickTranslationTextAtTime(
 
 | 文件 | 动作 |
 | --- | --- |
-| `doc/adr/0033-per-token-romaji-and-subtitle-translation-display.md` | **新建**。记三条决策：① 句级罗马音在**分词面板**改按分词分段、滚动歌词保持逐假名单位（**两条口径刻意不同源**，含"断词随分词词典变化"的代价）；② 视频字幕译文开关是**独立偏好**，不与音频翻译共享/互斥；③ 歌词/字幕正文禁选、元信息页签除外。附 R4 的读取路径规则。 |
-| `doc/adr/0029-subtitle-ingestion-policy.md` | §4 下补一条**注记**（不改原文）：译文只作展示 ≠ 只有字幕面板能取；**任何**展示面（含分词面板的句级卡片）都必须走 `fileResolver` 的文件读取路径，**不得**在 DB 里找译文。已真实绊倒过一次。 |
+| `docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md` | **新建**。记三条决策：① 句级罗马音在**分词面板**改按分词分段、滚动歌词保持逐假名单位（**两条口径刻意不同源**，含"断词随分词词典变化"的代价）；② 视频字幕译文开关是**独立偏好**，不与音频翻译共享/互斥；③ 歌词/字幕正文禁选、元信息页签除外。附 R4 的读取路径规则。 |
+| `docs/adr/0029-subtitle-ingestion-policy.md` | §4 下补一条**注记**（不改原文）：译文只作展示 ≠ 只有字幕面板能取；**任何**展示面（含分词面板的句级卡片）都必须走 `fileResolver` 的文件读取路径，**不得**在 DB 里找译文。已真实绊倒过一次。 |
 | `CONTEXT.md` | 新增两个术语：**字幕列表（Subtitle List）** = 视频播放面板下半的可滚动字幕面（现有 `_Avoid_` 把"字幕面板"列为避免叫法，需要一个正面词）；**滚动歌词（Scrolling Lyrics）** = 播放面板的实时歌词面。两者都是**非路由界面**的子区块。 |
-| `doc/glossary.md` | 重写 Romaji 一条：现行有两种口径 —— **按假名单位（per-kana-unit）**= `formatKanaAsSpacedRomaji`，服务滚动歌词；**按分词（per-token）**= `buildPerTokenRomajiText`，服务分词面板句级串。 |
+| `docs/glossary.md` | 重写 Romaji 一条：现行有两种口径 —— **按假名单位（per-kana-unit）**= `formatKanaAsSpacedRomaji`，服务滚动歌词；**按分词（per-token）**= `buildPerTokenRomajiText`，服务分词面板句级串。 |
 | `change-log/0.32.0.md` | 新建（次版本提升：功能改动）。含"升级注意"：罗马音分段口径变化、译文开关默认值。 |
 
 ### D8 版本号

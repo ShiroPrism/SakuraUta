@@ -6,7 +6,7 @@
 
 ## Background
 
-- 审计证据（A-06）：`doc/architecture-audit-2026-09-29.md` 第三节。`settingsHandlers.ts:71-94` 的 `containsLrcFile`（handler 内 BFS 遍历用户目录）、`:202-253` 的路径策略、`:255-272` 的重建编排（含就地改写 `rebuildProgress` 8 个字段）；`apiServer.ts:333-369` 的 `PUT /api/song-duration` 直接 `new Database` + UPDATE；`mediaHandlers.ts:467-485` handler 内开库。
+- 审计证据（A-06）：`docs/architecture-audit-2026-09-29.md` 第三节。`settingsHandlers.ts:71-94` 的 `containsLrcFile`（handler 内 BFS 遍历用户目录）、`:202-253` 的路径策略、`:255-272` 的重建编排（含就地改写 `rebuildProgress` 8 个字段）；`apiServer.ts:333-369` 的 `PUT /api/song-duration` 直接 `new Database` + UPDATE；`mediaHandlers.ts:467-485` handler 内开库。
 - 决策：ADR-0038 决策 4；父级设计 §2 C4。
 
 ## Requirements

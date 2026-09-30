@@ -50,7 +50,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 ## Domain Terms (Playback)
 
 - 播放队列 (queue): flattened search hits, owned `ref<QueueEntry[]>` in `composables/usePlaybackQueue.ts` (队列游标同属该模块). **两个呈现面**：底栏滑出的 `QueuePanel.vue`（平铺，可移除，当前项受保护）与全屏播放面板左栏的「播放队列」`PlaybackQueueList.vue`（按 songId 分组的歌级卡片，复用 `SongHitsCard.vue`，ADR-0024）。**装载时机 = 点「入队播放」**（界面文案；领域词仍是「全局播放」）（不再由搜索完成触发，ADR-0023）；会话内存在、整体替换、不持久化。
-- ⚠️ **`playlist` 一词在本仓唯一所指是播放队列** —— 词频统计的 `scope: 'playlist'`（界面文案「当前播放队列」，取词范围 = `playbackQueue` 去重后的 songIds），与「歌单」毫无关系。**别按字面把它读成歌单，更不要顺手改名或删除**：删掉它不会报错，只会静默废掉一个统计范围（回归断言见 `test/check-prototype-pages-removed.mjs` 组 E）。
+- ⚠️ **`playlist` 一词在本仓唯一所指是播放队列** —— 词频统计的 `scope: 'playlist'`（界面文案「当前播放队列」，取词范围 = `playbackQueue` 去重后的 songIds），与「歌单」毫无关系。**别按字面把它读成歌单，更不要顺手改名或删除**：删掉它不会报错，只会静默废掉一个统计范围（回归断言见 `tests/check-prototype-pages-removed.mjs` 组 E）。
 - 歌单 / 歌单页 (playlist): **已于 0.34.0 连同首页、导入三个纯 mock 原型页一起移除**（侧栏 10 → 7 项），`usePlaylists` / `PlaylistCard` / 两个歌单 View 与 `data/mockData.ts` 均已删除。规划新功能时不要再假定存在「用户歌集」这一实体；将来若要重做，它必须与播放队列保持两套概念（历史讨论见 ADR-0024）。
 
 ## Context Boundaries (Search vs Playback, ADR-0023)

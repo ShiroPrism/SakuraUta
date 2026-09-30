@@ -6,7 +6,7 @@
 
 ## Background
 
-- 审计证据（A-05）：`doc/architecture-audit-2026-09-29.md` 第三节。现状：HTTP ≈40 路由已是主业务通道；IPC 只剩 7 个业务方法；renderer 有 7+ 处 `window.okashi?.x ? IPC : fetch` 二分（`useSearch.ts:156`、`useGojuuon.ts:70/174`、`useWordStats.ts:69`、`useLibraryRevision.ts:103`、`useAnki.ts:229/253`）与 2 处旧形状容错（`useGojuuon.ts:176-183`）；`wordStats` 整形两份（`handlers/queryHandlers.ts:58-71` vs `services/searchRuntime.ts:220-233`），白名单两份。
+- 审计证据（A-05）：`docs/architecture-audit-2026-09-29.md` 第三节。现状：HTTP ≈40 路由已是主业务通道；IPC 只剩 7 个业务方法；renderer 有 7+ 处 `window.okashi?.x ? IPC : fetch` 二分（`useSearch.ts:156`、`useGojuuon.ts:70/174`、`useWordStats.ts:69`、`useLibraryRevision.ts:103`、`useAnki.ts:229/253`）与 2 处旧形状容错（`useGojuuon.ts:176-183`）；`wordStats` 整形两份（`handlers/queryHandlers.ts:58-71` vs `services/searchRuntime.ts:220-233`），白名单两份。
 - 决策：ADR-0038 决策 3/4；父级设计 §2 C3。
 
 ## Requirements

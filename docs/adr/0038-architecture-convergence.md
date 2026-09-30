@@ -1,12 +1,12 @@
 # ADR-0038: 架构收敛 —— 索引执行模型、单一数据入口与业务通道
 
-- 状态：**已接受（2026-09-29）**。本文件由 2026-09-29 只读架构审计产出，与 `doc/architecture-audit-2026-09-29.md` 配套；六条决策已确认，执行批次见 Trellis `09-29-arch-convergence`（C0 立契约 → C1 索引 worker，其余 C2–C6 见父任务 `design.md` §4）。
+- 状态：**已接受（2026-09-29）**。本文件由 2026-09-29 只读架构审计产出，与 `docs/architecture-audit-2026-09-29.md` 配套；六条决策已确认，执行批次见 Trellis `09-29-arch-convergence`（C0 立契约 → C1 索引 worker，其余 C2–C6 见父任务 `design.md` §4）。
 - 相关：ADR-0011（工程健康审计基线与债务偿还顺序——本 ADR **落实其悬空的决策 3、清偿其未结的 F-02/F-06**）、ADR-0027（媒体模型泛化）、ADR-0030（索引库命名规范，§3 的读路径自愈点将由本 ADR 收敛到唯一入口）、ADR-0020（分词词典 desired/effective——本 ADR 把它推广为「配置单一解析」的样板）
 - 对 ADR-0011 决策 3 的关系：**细化而非反转** —— 原文是「IPC-first 或 HTTP-first 二选一，媒体流例外」，本 ADR 选定 HTTP-first 并补齐「IPC 保留哪些面」的定义。
 
 ## 背景
 
-2026-09-29 对 `main` 做只读架构审计（方法、证据与问题编号见 `doc/architecture-audit-2026-09-29.md`）。三个顶级事实决定了本 ADR 的存在：
+2026-09-29 对 `main` 做只读架构审计（方法、证据与问题编号见 `docs/architecture-audit-2026-09-29.md`）。三个顶级事实决定了本 ADR 的存在：
 
 1. **索引链路是进程外的 CLI 调用，且无所有权**。`apps/desktop/src/main/services/libraryIndexer.ts` 的四个 spawn 点全部是 `cmd.exe /c pnpm --filter @okashi/cli start {index|rebuild|backfill-durations|enrich-tokens}`（`:150-173`、`:296-314`、`:349-368`、`:467-489`），靠 stdout 文本标记协议回传结果（`[okashi-index-summary]` / `[okashi-progress]`），index/backfill/enrich 无超时、不存句柄、退出不 kill。ADR-0011 的 F-02（「打包产物仍 spawn pnpm，而 resources 中无 pnpm/CLI」）五个月未清偿：打包清单只有 `out/**` + `package.json`，全仓无打包态分支。同一个根因还派生出配置双解析（A-04：CLI 只认 env，每次 spawn 手抄 5 个路径）、搜索编排分叉（A-03：`cli.ts:210-320` 与 `main/services/searchEngine.ts:114-220` 是两份已分叉的实现，`SEARCH_CANDIDATE_BUDGET=32` 各写一遍）。
 2. **数据入口无归属**。`data/okashi.sqlite` 在 desktop 进程内至少有 8 个 `new Database` 入口（`fileResolver.ts:158`、`videoResolver.ts:22`、`songLibraryService.ts:79/204/246/415/490`、`apiServer.ts:351`、`mediaHandlers.ts:472`），三种连接纪律（常驻池 / 每次新开 / 读路径以 rw 打开），两处 handler 直接开库（其中 `PUT /api/song-duration` 在 HTTP handler 内直接 UPDATE，绕过全部 service）。

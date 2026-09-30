@@ -3,4 +3,4 @@
 {"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "核对门禁是否按该文件口径执行：pnpm check:renderer 是否覆盖新断言、实机取证是否用了 scripts/cdp-eval.mjs、`.vue` 的类型盲区是否用实机走查兜住。"}
 {"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "核对组件侧：FolderTreePanel 是否只做渲染与 emit（没有把展开集合逻辑写进组件）、两个新按钮是否可键盘到达并带 aria-label。"}
 {"file": ".trellis/spec/frontend/state-management.md", "reason": "核对状态归属：expandAll / collapseAll 落在 composable、且没有改变 requestedId / 路由 / 选中节点的语义（AC5 的根据）。"}
-{"file": "doc/adr/0035-library-directory-tree-basis.md", "reason": "本视图的建树与状态正本：核对该 ADR 的决策（节点身份 = dirPath、默认只展开根、递归口径）未被本次纯表现层改动破坏。"}
+{"file": "docs/adr/0035-library-directory-tree-basis.md", "reason": "本视图的建树与状态正本：核对该 ADR 的决策（节点身份 = dirPath、默认只展开根、递归口径）未被本次纯表现层改动破坏。"}

@@ -85,7 +85,7 @@ ADR-0017 为「歌词文件」立下了口径：带时间戳但内容是署名�
 > 那条路径**只在音频上成立**（`parseLrcWithStats` 不过滤 role，双语 LRC 的译文行恰好也入库了），
 > 视频条目的 `translationText` 因此**恒为 `undefined`**，而渲染代码早就写好了。
 > 判媒体类型请走 `resolveSongMediaKind`（带列存在性守卫，且与 `readLyricsMetadataFile` 同源），
-> 不要自己 `SELECT media_kind`。详见 `doc/adr/0033-per-token-romaji-and-subtitle-translation-display.md`。
+> 不要自己 `SELECT media_kind`。详见 `docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md`。
 
 ### 5. 文本清洗与时间
 

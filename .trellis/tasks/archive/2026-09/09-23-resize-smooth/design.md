@@ -14,7 +14,7 @@
 | `apps/desktop/src/renderer/composables/useAppearance.ts` | 主题 watch 内同步窗口底色 |
 | `scripts/probe-35-window-resize.mjs`（新增） | 探针 |
 | `package.json` | `probe:window-resize` 入口 |
-| `DESIGN.md` + `doc/adr/0036-shell-size-transitions.md` | §6 新增例外 3（侧栏折叠）与例外 4（窗口离散尺寸跳变） |
+| `DESIGN.md` + `docs/adr/0036-shell-size-transitions.md` | §6 新增例外 3（侧栏折叠）与例外 4（窗口离散尺寸跳变） |
 | `change-log/0.35.0.md`（新增） | 交付记录 |
 
 **不改**：状态归属（`useWindowControls` / `usePlaybackQueue` / …）、路由、IPC 既有语义、队列与播放、数据库 / schema。
@@ -135,7 +135,7 @@ reflowMs  min 0    median 0.1    max 2.5
     —— 这正是本版把 `transition-all` 收窄成 `transition-[width]` 的根本原因。
   - **例外 4（窗口离散尺寸跳变）**：仅**最大化 / 还原 / 进入退出全屏**，`width` / `height` 于根容器。
     **不用于**拖拽连续缩放、hover、装饰、入场编排。
-- `doc/adr/0036-shell-size-transitions.md`：记录「为什么拖拽不缓动、离散跳变缓动」的权衡，
+- `docs/adr/0036-shell-size-transitions.md`：记录「为什么拖拽不缓动、离散跳变缓动」的权衡，
   以及「为什么外壳不能用 `transition-property: all`」。
 
 ⚠️ 例外 2 的边界③（`overflow: hidden` 把重排锁在**该面板的滚动容器内**）**不适用**于例外 3：

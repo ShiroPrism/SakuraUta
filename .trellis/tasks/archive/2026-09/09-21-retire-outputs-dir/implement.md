@@ -20,12 +20,12 @@
   `git mv` 迁 `verify-batch-a.mjs`、`verify-batch-b.mjs`、`verify-corpus-revision.mts`、`verify-lyric-text.mts`。
   ⚠️ **内容不动**（它们是一次性实证，只需可查可重跑）。
 
-- [ ] **S3 档案与审计归位（`doc/`）**
-  `git mv outputs/git-incident-2026-09-14.md doc/incident-2026-09-14-git-history-loss.md`；
-  `git mv` 迁两份 `video-naming-*.md` 到 `doc/`。
+- [ ] **S3 档案与审计归位（`docs/`）**
+  `git mv outputs/git-incident-2026-09-14.md docs/incident-2026-09-14-git-history-loss.md`；
+  `git mv` 迁两份 `video-naming-*.md` 到 `docs/`。
 
-- [ ] **S4 参数化检查脚本（`test/`）**
-  新建 `test/video-subtitle-pairing-check.mjs`（`outputs/probe-15-alist-network-drive-scan.mjs` 的重写版）：
+- [ ] **S4 参数化检查脚本（`tests/`）**
+  新建 `tests/video-subtitle-pairing-check.mjs`（`outputs/probe-15-alist-network-drive-scan.mjs` 的重写版）：
   - 合成夹具模式（默认）：`mkdtemp` 造 `.mkv` + `.scjp.ass` + `.tcjp.ass` → 跑 `scanLibrary` → 断言
     `songs.length === 1`、`subtitleFiles.length === 2`、首选 `.scjp.ass`、`langSuffix` ∈ {`scjp`,`tcjp`}、
     `unavailableDirs` 为空；跑完清理临时目录。
@@ -36,7 +36,7 @@
 
 - [ ] **S5 根检查入口**
   根 `package.json` 的 `scripts` 增加
-  `"check:subtitle-pairing": "node test/video-subtitle-pairing-check.mjs"`。
+  `"check:subtitle-pairing": "node tests/video-subtitle-pairing-check.mjs"`。
   ⚠️ 不要把它并入 `test`（`pnpm test` 只跑 `packages/*`）。
 
 - [ ] **S6 删除垃圾 + 收尾 `outputs/`**
@@ -47,8 +47,8 @@
 - [ ] **S7 文档同步**（严格按 design §6 的矩阵逐项改）
   - `useWindowControls.ts:16` 注释去路径
   - `AGENTS.md` / `apps/desktop/AGENTS.md`：旧 `outputs/xxx` 引用改为新路径或「已迁移/已丢失」
-  - `.trellis/spec/guides/index.md:78` → `test/video-subtitle-pairing-check.mjs`
-  - `doc/adr/0018`（2 处）、`doc/adr/0030`（1 处）→ 新路径
+  - `.trellis/spec/guides/index.md:78` → `tests/video-subtitle-pairing-check.mjs`
+  - `docs/adr/0018`（2 处）、`docs/adr/0030`（1 处）→ 新路径
   - `change-log/0.32.3.md` → 探针路径改新路径；日志引用改述
   - `resource/git-sync-2026-09-18.md` → 事故档案新路径
   - 活记忆 3 个（`MEMORY.md` / `MEMORY-verification.md` / `MEMORY-schema.md`）→ 路径 + 纪律
@@ -56,9 +56,9 @@
 - [ ] **S8 新增纪律（防再发，写进 `AGENTS.md`）**
   在「文档维护」附近加一条，明确：
   > **禁止新建 `outputs/` 式的平行产物目录**。新产物一律按职责归位：
-  > ① 会被手工运行的**回归检查** → 根 `test/`，且**必须环境无关**（默认参数下用自造夹具即可通过，
+  > ① 会被手工运行的**回归检查** → 根 `tests/`，且**必须环境无关**（默认参数下用自造夹具即可通过，
   > 真实路径只作为可选参数）；② **工具** → `scripts/`；③ **报告 / 审计 / 事故档案** →
-  > Trellis 任务目录（`prd.md`/`design.md`/`implement.md`/`research/`）或 `doc/`；
+  > Trellis 任务目录（`prd.md`/`design.md`/`implement.md`/`research/`）或 `docs/`；
   > ④ **运行时日志与截图** → 不提交。
 
 - [ ] **S9 变更日志**
@@ -68,11 +68,11 @@
 
 ## 验证
 
-- [ ] **V1** `node test/video-subtitle-pairing-check.mjs --help` → 打印用法，exit 0
-- [ ] **V2** `node test/video-subtitle-pairing-check.mjs`（**无参数**，环境无关性证明）→ exit 0
-- [ ] **V3** `node test/video-subtitle-pairing-check.mjs --root "Y:\夸克网盘\アニメ\[DBD-Raws][【我推的孩子】]…"`
+- [ ] **V1** `node tests/video-subtitle-pairing-check.mjs --help` → 打印用法，exit 0
+- [ ] **V2** `node tests/video-subtitle-pairing-check.mjs`（**无参数**，环境无关性证明）→ exit 0
+- [ ] **V3** `node tests/video-subtitle-pairing-check.mjs --root "Y:\夸克网盘\アニメ\[DBD-Raws][【我推的孩子】]…"`
       → exit 0（该盘离线时允许失败，但**必须打印明确的"根不可读"而非静默通过**）
-- [ ] **V4** `node test/video-subtitle-pairing-check.mjs --bogus` → exit 2
+- [ ] **V4** `node tests/video-subtitle-pairing-check.mjs --bogus` → exit 2
 - [ ] **V5** `pnpm test` / `pnpm typecheck` / `pnpm --filter @okashi/desktop build` 全绿
 - [ ] **V6 引用完整性**：
       `grep -rn "outputs/" .`（排除 `change-log/0.17.4|0.22.0|0.27.0|0.32.0|0.32.1|0.32.2`、

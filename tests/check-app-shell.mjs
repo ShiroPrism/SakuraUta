@@ -12,7 +12,7 @@
  * 用法：
  *   pnpm check:app-shell
  *   pnpm check:app-shell -- --cdp
- *   node test/check-app-shell.mjs -- --cdp http://127.0.0.1:9222
+ *   node tests/check-app-shell.mjs -- --cdp http://127.0.0.1:9222
  *
  * ⚠️ 实机模式要求 9222 可用。**重启 dev 实例请用优雅关闭**（`(Get-Process electron).CloseMainWindow()`，
  * 等其退出后再 `taskkill` 兜底）—— 强杀 Electron 会泄漏 DevTools 监听句柄，进程死后 9222 仍是

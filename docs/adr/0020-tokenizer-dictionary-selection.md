@@ -102,12 +102,12 @@
 
 ## 参考
 
-- `doc/adr/0008-lindera-multilingual-engine.md`——多语言引擎与词典外部资产；本文修正其「禁止硬编码字段映射」未落实之处
-- `doc/adr/0007-two-phase-ingestion-batched-tokenize.md`——`line_token_cache` 与两阶段入库
-- `doc/adr/0010-song-level-language-override.md`——缓存键含路由结果（本文再叠加词典标识）
-- `doc/adr/0011-engineering-audit-baseline.md`——镜像拷贝类债务（下载器单份实现即为此）
-- `doc/adr/0013-word-stats-content-words.md`——实词口径（本文让它跨词典成立）
-- `doc/adr/0017-lyric-text-ingestion-filter.md`——标点不入库口径；换词典后仍成立
-- `doc/adr/0018-library-revision-cache-invalidation.md`——派生数据以曲库版本为归属
-- `doc/adr/0019-tokenizer-debug-page.md`——调制页零副作用与「直出原始输出」；本文的试跑护栏与其对齐
+- `docs/adr/0008-lindera-multilingual-engine.md`——多语言引擎与词典外部资产；本文修正其「禁止硬编码字段映射」未落实之处
+- `docs/adr/0007-two-phase-ingestion-batched-tokenize.md`——`line_token_cache` 与两阶段入库
+- `docs/adr/0010-song-level-language-override.md`——缓存键含路由结果（本文再叠加词典标识）
+- `docs/adr/0011-engineering-audit-baseline.md`——镜像拷贝类债务（下载器单份实现即为此）
+- `docs/adr/0013-word-stats-content-words.md`——实词口径（本文让它跨词典成立）
+- `docs/adr/0017-lyric-text-ingestion-filter.md`——标点不入库口径；换词典后仍成立
+- `docs/adr/0018-library-revision-cache-invalidation.md`——派生数据以曲库版本为归属
+- `docs/adr/0019-tokenizer-debug-page.md`——调制页零副作用与「直出原始输出」；本文的试跑护栏与其对齐
 - `.trellis/tasks/09-14-lindera-dict-config/`——PRD / 设计 / 执行计划

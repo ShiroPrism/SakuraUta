@@ -6,7 +6,7 @@
 
 ## Background
 
-- 审计证据（A-08）：`doc/architecture-audit-2026-09-29.md` 第三节。`packages/search/src/index.ts:263-264`（`searchAny` 失败 = 零命中）、`:420-421`（`wordStats` 失败 = 空结果）；对照：`08-09-online-music-providers/prd.md` 已把「禁止吞错返回空数组」写入 PRD；`libraryIndexer` 的 `parsedSummary ?? 0` 属同类（由 C1 一并消除，因为协议改为 postMessage 后不再有解析失败）。
+- 审计证据（A-08）：`docs/architecture-audit-2026-09-29.md` 第三节。`packages/search/src/index.ts:263-264`（`searchAny` 失败 = 零命中）、`:420-421`（`wordStats` 失败 = 空结果）；对照：`08-09-online-music-providers/prd.md` 已把「禁止吞错返回空数组」写入 PRD；`libraryIndexer` 的 `parsedSummary ?? 0` 属同类（由 C1 一并消除，因为协议改为 postMessage 后不再有解析失败）。
 - 决策：ADR-0038 未包含此项（独立验收）；父级设计 §2 C6。
 
 ## Requirements

@@ -52,9 +52,9 @@
 
 ## 参考
 
-- `doc/adr/0008-lindera-multilingual-engine.md`——`normal` 模式与全库索引口径的定案
-- `doc/adr/0009-query-dual-path-kanji-variants.md`——纯汉字查询的双路问题（调试页让该现象可见）
-- `doc/adr/0011-engineering-audit-baseline.md`——镜像拷贝类债务
-- `doc/adr/0017-lyric-text-ingestion-filter.md`——入库口径（与本文的展示口径**刻意不同源**）
-- `doc/adr/0018-library-revision-cache-invalidation.md`——派生数据归属；调试页不参与
+- `docs/adr/0008-lindera-multilingual-engine.md`——`normal` 模式与全库索引口径的定案
+- `docs/adr/0009-query-dual-path-kanji-variants.md`——纯汉字查询的双路问题（调试页让该现象可见）
+- `docs/adr/0011-engineering-audit-baseline.md`——镜像拷贝类债务
+- `docs/adr/0017-lyric-text-ingestion-filter.md`——入库口径（与本文的展示口径**刻意不同源**）
+- `docs/adr/0018-library-revision-cache-invalidation.md`——派生数据归属；调试页不参与
 - `.trellis/tasks/09-14-tokenizer-page/`——PRD / 设计 / 执行计划

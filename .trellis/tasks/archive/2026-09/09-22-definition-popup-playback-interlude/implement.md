@@ -30,7 +30,7 @@
 | `pnpm exec eslint <7 个改动文件>` | 通过（零输出） |
 | `pnpm check:playback-interlude` | 11/11 通过 |
 
-## 新增回归检查：`test/check-playback-interlude.mjs`
+## 新增回归检查：`tests/check-playback-interlude.mjs`
 
 环境无关（自造假 lane + `fetch` 打桩，不需要运行中的应用 / 真实媒体 / 某个盘），入口登记在根
 `package.json` 的 `check:playback-interlude`。覆盖 R2–R5 里**看不到、只能推**的约束：

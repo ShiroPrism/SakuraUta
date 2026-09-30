@@ -9,7 +9,7 @@
 2. **禁区**（`design.md` §1.2）：`shared/types/wordStats.ts`、`main/handlers/queryHandlers.ts`、`useDerivedDataRefresh.ts`、`useWordStats.ts`、`WordStatsView.vue` 里的 `'playlist'` 是**播放队列**，不是歌单。删错了不会报错，只会静默废掉「歌词统计 → 当前播放队列」这个统计范围。
 3. **推荐顺序 = 先改类型、再按编译错误收尾**：`ViewId` 一收敛，`pnpm typecheck` 会把「漏删一处」全部炸出来（`SidebarItem.id`、`PAGE_TITLES`、`useViewBindings` 的 switch、`currentView`）。这比人工 grep 可靠。
 4. **`.vue` 的类型不被任何门禁检查**（`typecheck` 与 `build` 都不看），所以「路由 name 指向已删组件」「模板 props 不匹配」只能靠**实机**暴露 → 步骤 9 不可省。
-5. 全仓 grep 时排除 `node_modules/`、`dist/`、`change-log/`、`doc/`、`.trellis/`（后三者是历史记录，**不得**改写 ADR）。
+5. 全仓 grep 时排除 `node_modules/`、`dist/`、`change-log/`、`docs/`、`.trellis/`（后三者是历史记录，**不得**改写 ADR）。
 
 ---
 
@@ -86,15 +86,15 @@
 - [ ] 7.2 `CONTEXT.md`：删「歌单（Playlist）」词条（含 `_Avoid_` 行）；「子视图（Sub-view）」词条改为标注「当前无实例 —— 原唯一实例 `playlist-detail` 已移除；`/folders?dir=` 是同一顶层视图的**参数**，不是子视图」。**不要**动其他词条。
 - [ ] 7.3 `apps/desktop/AGENTS.md`：`侧栏九页` → `侧栏七页`（并与实际项数一致）。
 - [ ] 7.4 `DESIGN.md`：品牌 CTA 举例去掉「解析导入」「新建歌单」（换成现存动作，如「保存并重建」「制卡提交」）；`404` 行附近的「歌单（playlist）：用户歌集…」段改为历史说明（**已移除**，并注明 `playlist` 一词现在唯一所指 = 播放队列）。
-- [ ] 7.5 `test/check-prototype-pages-removed.mjs`（新建，**环境无关**）：
+- [ ] 7.5 `tests/check-prototype-pages-removed.mjs`（新建，**环境无关**）：
   - 载入方式：`node --test`，**不得 import `router.ts`** —— 它 import 了 `.vue`，Node 无法解析。改为**读源码文本**做断言。
   - 断言组 A（侧栏契约）：从 `apps/desktop/src/renderer/router.ts` 文本里解析 `SIDEBAR_ITEMS` 数组块，断言 id 序列**恰为** `['search','library','folders','word-stats','gojuuon','tokenize','settings']`，且 label 序列为 `['搜词','歌曲','文件夹','歌词统计','五十音','分词','设置']`。
   - 断言组 B（路由契约）：断言 `router.ts` 文本含 `redirect: '/search'` 且**不含** `name: 'home'`、`name: 'playlists'`、`name: 'playlist-detail'`、`name: 'import'`、`component: HomeView`、`path: '/playlists'`、`path: '/import'`。
   - 断言组 C（`ViewId` 契约）：解析 `types/ui.ts` 的 `ViewId` 联合，断言集合 = 上面 7 个。
-  - 断言组 D（死符号清扫）：遍历 `apps/**`、`packages/**/*.ts`、`test/**`、`scripts/**`（跳过 `node_modules`、`dist`、`.map`），断言**零命中**：`RecentlyPlayed` / `recently-played` / `useRecentlyPlayed` / `usePlaylists` / `useImport` / `MOCK_RECENTLY_PLAYED` / `MOCK_PLAYLISTS` / `MOCK_IMPORT_` / `HomeView` / `ImportView` / `PlaylistListView` / `PlaylistDetailView` / `PlaylistCard` / `CoverCard` / `MockBadge` / `'playlist-detail'` / `'home'`（**`'home'` 只对 `apps/desktop/src/**` 生效**，且注意别把 `'playlist'`（词频统计 scope）匹配进去 —— 用带引号的精确串，不要用裸 `playlist`）。
+  - 断言组 D（死符号清扫）：遍历 `apps/**`、`packages/**/*.ts`、`tests/**`、`scripts/**`（跳过 `node_modules`、`dist`、`.map`），断言**零命中**：`RecentlyPlayed` / `recently-played` / `useRecentlyPlayed` / `usePlaylists` / `useImport` / `MOCK_RECENTLY_PLAYED` / `MOCK_PLAYLISTS` / `MOCK_IMPORT_` / `HomeView` / `ImportView` / `PlaylistListView` / `PlaylistDetailView` / `PlaylistCard` / `CoverCard` / `MockBadge` / `'playlist-detail'` / `'home'`（**`'home'` 只对 `apps/desktop/src/**` 生效**，且注意别把 `'playlist'`（词频统计 scope）匹配进去 —— 用带引号的精确串，不要用裸 `playlist`）。
   - ⚠️**自证抓得住 bug**：先按「旧行为对拍」验证 —— 在临时分支/stash 外把 `router.ts` 的 SIDEBAR_ITEMS 加回一个 `home` 项，脚本应变红；撤除后变绿。把这次对拍写进脚本头注释。
   - 头注释写明：本脚本**替代不了**实机验收（`.vue` 类型不被门禁覆盖），元素层验收见 `AGENTS.md`。
-- [ ] 7.6 根 `package.json` 加脚本入口：`"check:prototype-pages": "node --test \"test/check-prototype-pages-removed.mjs\""`。**`version` 字段不动**（保持 `0.9.3`）。
+- [ ] 7.6 根 `package.json` 加脚本入口：`"check:prototype-pages": "node --test \"tests/check-prototype-pages-removed.mjs\""`。**`version` 字段不动**（保持 `0.9.3`）。
 
 ## 8. 静态验证（全绿才能进步骤 9）
 

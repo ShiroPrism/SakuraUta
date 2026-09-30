@@ -65,7 +65,7 @@ pnpm dev:cli -- search 食べる
 - 全局协作规则： [../AGENTS.md](../AGENTS.md)
 - 版本变更日志： [../change-log/*](../change-log/*)
 - 搜索包补充说明： [search/README.md](search/README.md)
-- ADR 决策记录： [../doc/adr/*](../doc/adr/*)
+- ADR 决策记录： [../docs/adr/*](../docs/adr/*)
 
 ## 文档维护
 

@@ -5,7 +5,7 @@
 > 目标版本：`0.30.0`（当前 `change-log` 最新为 `0.29.0`）
 > 定位：本任务是**需求源与共享设计源**，不直接改代码；实现与逐项验收在两个子任务里，父任务负责集成验收与文档收尾。
 > 决策评审：2026-09-19，8 项决策全部定稿（见 §已确认决策）。
-> 规范落点：`doc/adr/0030-index-schema-naming-conventions.md`（本任务产出的规范性 ADR）
+> 规范落点：`docs/adr/0030-index-schema-naming-conventions.md`（本任务产出的规范性 ADR）
 
 ## Goal
 
@@ -42,7 +42,7 @@
 | Q4 | `lrc_path`/`audio_path` → **`text_path`/`media_path`**（`lrc_mtime_ms`/`audio_mtime_ms` 同步），**且 TS 侧一并改名**；不做「视图别名」式半修 | ADR-0030 §2 |
 | Q5 | 迁移走**探测式双向幂等 RENAME**，不重建索引库；`user_version` 迁移 runner **另开任务** | ADR-0030 §3 |
 | Q6 | `media_kind` **不加 DB CHECK**；改为 TS 显式枚举导出 + 运行时断言；顺手把 `StatJob.kind` → `jobKind` 消歧 | ADR-0030 §4/§5 |
-| Q7 | 文档：新建 ADR-0030；`.trellis/spec/guides/` 加一行指针；`doc/glossary.md` 只标失效**不改编排定位** | §Task Map |
+| Q7 | 文档：新建 ADR-0030；`.trellis/spec/guides/` 加一行指针；`docs/glossary.md` 只标失效**不改编排定位** | §Task Map |
 | Q8 | 验证：升级黄金主测试为命名契约测试（3 条断言）；任务拆成 A / B 两个 | §Task Map |
 
 **决策轮中的两处自我修正**（已在计划文档记录）：
@@ -80,10 +80,10 @@
 
 ### R5 文档
 
-- R5.1 新建 `doc/adr/0030-index-schema-naming-conventions.md`（**已完成**）。
+- R5.1 新建 `docs/adr/0030-index-schema-naming-conventions.md`（**已完成**）。
 - R5.2 `ADR-0027` 加「分叉说明」：§3 与「后续重构方向」条目已被 ADR-0030 取代，**保留原文供追溯**。
 - R5.3 `AGENTS.md` 增事实性提示：SQLite 支持 `RENAME COLUMN` / `RENAME TO` / `DROP COLUMN`，改名**不需要重建**。
-- R5.4 `doc/glossary.md:122` 标失效（已由 0.29.0 兑现），**不改编排定位**。
+- R5.4 `docs/glossary.md:122` 标失效（已由 0.29.0 兑现），**不改编排定位**。
 - R5.5 `change-log/0.30.0.md` 含「升级注意」：**回滚不能只 `git revert`**（库已改名，旧代码读不到），需反向 RENAME 或重建。
 
 ### R6 验证
@@ -133,5 +133,5 @@
 
 ## Notes
 
-- 执行细节见 `outputs/video-naming-refactor-plan-2026-09-19.md`；规范与目标名见 `doc/adr/0030-index-schema-naming-conventions.md`。
+- 执行细节见 `outputs/video-naming-refactor-plan-2026-09-19.md`；规范与目标名见 `docs/adr/0030-index-schema-naming-conventions.md`。
 - 审计证据见 `outputs/video-naming-debt-audit-2026-09-19.md`（10 条债 + 6 个咬人场景）。

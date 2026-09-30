@@ -110,7 +110,7 @@ ESLint (`eslint.config.mjs`): flat config, `@typescript-eslint/recommended` + `e
 ### Renderer Regression Tests and Real-Machine Probes
 
 Renderer logic (composables / `utils`) is unit-testable **without Electron**, but the entry point must live
-in `apps/desktop`: the root `node_modules` has **no** `vue`, so `import 'vue'` from a root `test/*.mjs` fails
+in `apps/desktop`: the root `node_modules` has **no** `vue`, so `import 'vue'` from a root `tests/*.mjs` fails
 with `ERR_MODULE_NOT_FOUND` (verified 2026-09-22).
 
 ```bash
@@ -124,7 +124,7 @@ pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
   assertions — and only those — go red, then revert.
 - Anything needing **element truth or real data** is real-machine territory: drive the running dev instance
   with `scripts/cdp-eval.mjs` (`--list` / `--expr "..."` / `--file <path>`; attaches to `127.0.0.1:9222`).
-  Such probes are not environment-agnostic, so they must not go into `test/` — **可复现的回归探针**放
+  Such probes are not environment-agnostic, so they must not go into `tests/` — **可复现的回归探针**放
   `scripts/probe-NN-<topic>.mjs` 并在根 `package.json` 有入口（参考 `probe:window-resize` =
   probe-35、`probe:min-window-size` = probe-36）；一次性取证脚本用完即删。
 - ⚠️ **窗口被遮挡时 Chromium 不产帧**（`document.hidden=true`）：rAF / ResizeObserver / CSS 过渡与动画
@@ -144,7 +144,7 @@ pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
   Set both, measure, then restore both.
 - When a composable's **return shape** changes (not just its internals), Vite HMR will not pick it up —
   call `location.reload()` on the dev instance before probing, or you will measure the old build.
-- Root `test/` remains for **package-layer** checks (no `vue`), with an entry in the root `package.json`
+- Root `tests/` remains for **package-layer** checks (no `vue`), with an entry in the root `package.json`
   (`check:library-roots` is the reference example).
 
 ## Review Checklist

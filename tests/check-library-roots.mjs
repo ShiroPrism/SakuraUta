@@ -3,7 +3,7 @@
  *
  * 用法：
  *   pnpm check:library-roots
- *   node node_modules/tsx/dist/cli.mjs --test "test/check-library-roots.mjs"
+ *   node node_modules/tsx/dist/cli.mjs --test "tests/check-library-roots.mjs"
  *
  * 环境无关：全部输入都是**纯字符串**，不碰真实磁盘、不需要运行中的应用，也不依赖
  * 某个盘符存在。`normalizeRoot` 里的 `path.resolve` 会给相对输入补上 cwd —— 但两侧

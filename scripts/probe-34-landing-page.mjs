@@ -4,7 +4,7 @@
  * 为什么需要它：本版的两道门禁**都看不见 `.vue`**（`pnpm typecheck` 只认 `.ts`，
  * `electron-vite build` 同样不检查 `.vue`），所以「陈旧 hash 会不会把应用种到已删视图」
  * 「落地页到底是不是搜词」「侧栏高亮落在哪一项」只能靠 attach 到**用户交互式终端里跑着的
- * dev 实例**（`127.0.0.1:9222`）自取真值。静态那一半在 `test/check-prototype-pages-removed.mjs`；
+ * dev 实例**（`127.0.0.1:9222`）自取真值。静态那一半在 `tests/check-prototype-pages-removed.mjs`；
  * 本探针管另一半（DOM + URL + console）。
  *
  * 命名沿用仓库既有惯例 `probe-<change-log 序号>-<主题>.mjs`（见 AGENTS.md 提到的

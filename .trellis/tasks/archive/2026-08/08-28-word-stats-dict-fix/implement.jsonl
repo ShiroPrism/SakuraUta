@@ -4,4 +4,4 @@
 {"file": ".trellis/spec/frontend/index.md", "reason": "renderer 作用域与双通道（window.okashi/HTTP）约束入口"}
 {"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "useWordStats 新增弹窗状态的 composable 规范"}
 {"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "WordStatRow/WordStatsView 组件改动规范"}
-{"file": "doc/adr/0013-word-stats-content-words.md", "reason": "词频口径与既有决策背景；本任务将追加读音修正小节"}
+{"file": "docs/adr/0013-word-stats-content-words.md", "reason": "词频口径与既有决策背景；本任务将追加读音修正小节"}

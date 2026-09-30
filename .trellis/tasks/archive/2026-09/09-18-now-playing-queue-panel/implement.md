@@ -62,7 +62,7 @@ grep -rn "播放列表" apps/desktop/src   # 只允许 mockData.ts 的 Apple/You
 
 ### S6 文档
 
-15. `doc/adr/0024-playing-queue-in-now-playing-panel.md`（新）：三条决策 + **失效陈述扫描**。
+15. `docs/adr/0024-playing-queue-in-now-playing-panel.md`（新）：三条决策 + **失效陈述扫描**。
 16. `DESIGN.md`：§7 新增「全屏播放面板左栏（播放队列）」；§7「搜索结果」注明该卡片为搜索页与面板共用；
     §11 术语表补「播放队列」「歌单」。
 17. `.trellis/spec/frontend/index.md`：Domain Terms 段（队列的两个呈现面 + 侧栏入口改名 + 面板内点行不属于新交叉边）。

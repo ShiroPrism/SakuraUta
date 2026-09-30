@@ -20,7 +20,7 @@
 
 - [x] 命名技术债审计 → `outputs/video-naming-debt-audit-2026-09-19.md`（10 条债 + 6 个咬人场景 + 实测证据）
 - [x] 决策轮 8 项定稿（父 `prd.md` §已确认决策）
-- [x] 规范与目标名定稿 → `doc/adr/0030-index-schema-naming-conventions.md`
+- [x] 规范与目标名定稿 → `docs/adr/0030-index-schema-naming-conventions.md`
 - [x] 执行计划 → `outputs/video-naming-refactor-plan-2026-09-19.md`
 - [x] 基线实测（`song_state` 1367 / `song_lyrics` 77975 / `subtitle_source` 11）
 - [x] 父任务三件套 + 两个子任务建立
@@ -94,5 +94,5 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 1. 双名兜底（`fileResolver` / `videoResolver` 的旧名分支）是有期限的过渡态，下次索引运行后应删除。
 2. `subtitle_source` / `song_subtitles` 仍只写不读（无 UI 展示落选字幕）。
 3. 既有命名债（`line_token_cache` 词根、`updated_at` 单位、`dictionaries.enabled`、`dictionary_*`）已登记未收敛。
-4. `user_version` 迁移 runner 未引入（`doc/glossary.md` 的 Phase 2 诉求）。
+4. `user_version` 迁移 runner 未引入（`docs/glossary.md` 的 Phase 2 诉求）。
 5. `packages/lyric-parser` 包名仍名不副实（ADR-0029）。

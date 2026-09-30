@@ -64,7 +64,7 @@
 
 ## 阶段 4：文档与收尾
 
-- [x] 新建 `doc/adr/0032-*.md`：两个决策 + 反转声明（指向 `09-18-video-panel-and-badges/design.md` §5、`change-log/0.29.0.md`、被打回的两处代码注释）+ 被否决方案表。
+- [x] 新建 `docs/adr/0032-*.md`：两个决策 + 反转声明（指向 `09-18-video-panel-and-badges/design.md` §5、`change-log/0.29.0.md`、被打回的两处代码注释）+ 被否决方案表。
 - [x] 新建 `change-log/0.31.0.md`：三条改动 + 实测对照表（实机数据）+ 升级注意（需重建一次；回滚口径见 design §5）。
 - [x] `CONTEXT.md`：单句播放 / 字幕行 / 全局播放 三个词条各补一句（见 design §5）。
 - [x] `AGENTS.md`：新增两条回归要求（视频命中行 = 单句试听，别统一右栏行；字幕结束时间链路的三条回归）。

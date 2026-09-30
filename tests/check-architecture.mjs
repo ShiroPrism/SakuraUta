@@ -2,7 +2,7 @@
 /**
  * 架构边界门禁（ADR-0038 / Trellis C0）
  *
- * 四条断言（每条都对应一次已确认的架构问题，见 `doc/architecture-audit-2026-09-29.md`）：
+ * 四条断言（每条都对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`）：
  *
  * | 门禁 id | 断言 | 收敛批次 |
  * | --- | --- | --- |
@@ -21,8 +21,8 @@
  *
  * ```bash
  * pnpm check:architecture                 # 默认扫仓库根
- * node --test test/check-architecture.mjs  # 含夹具自检（环境无关）
- * node --test test/check-architecture.mjs -- --root <dir>   # 指定根（探针/演练用）
+ * node --test tests/check-architecture.mjs  # 含夹具自检（环境无关）
+ * node --test tests/check-architecture.mjs -- --root <dir>   # 指定根（探针/演练用）
  * ```
  *
  * 夹具用例全部用 `os.tmpdir()` 下的自造目录，默认参数下即可通过，不依赖任何真实用户路径。

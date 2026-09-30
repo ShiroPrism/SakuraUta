@@ -10,7 +10,7 @@
 
 把这个「本地日语歌词检索与学习」应用从**单一媒体模型**（音频 + LRC）泛化为**音频与视频两类媒体**：让视频的外挂字幕文件（ASS / SRT）也能被解析、入库、分词，进入与歌词完全同一套搜索与学习链路；并为视频提供一块专用的右侧播放区（上半视频、下半字幕）。
 
-本次要还的技术债：`doc/glossary.md:122` 已登记「媒体 kind 维度缺失」为 Phase 3 前置；`.trellis/tasks/archive/2026-09/09-16-search-hit-context-split/prd.md:80` 的 R6.1 明确「本次**不**实现 video、SRT、ASS、字幕播放器」，本次正是那笔预留的兑现。
+本次要还的技术债：`docs/glossary.md:122` 已登记「媒体 kind 维度缺失」为 Phase 3 前置；`.trellis/tasks/archive/2026-09/09-16-search-hit-context-split/prd.md:80` 的 R6.1 明确「本次**不**实现 video、SRT、ASS、字幕播放器」，本次正是那笔预留的兑现。
 
 ## 需求来源（用户原始要求）
 

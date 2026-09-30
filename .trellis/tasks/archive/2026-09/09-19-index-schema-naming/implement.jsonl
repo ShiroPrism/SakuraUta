@@ -1,6 +1,6 @@
 {"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库边界与验证矩阵、『改 packages/* 与改 apps/desktop/* 各自的门禁』、以及重建走桌面端入口而非 CLI 裸跑的操作纪律"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "schema 知识有三份拷贝（indexer DDL / search SQL / 黄金主测试）——本任务的改名必须逐份点名，漏一份就是静默零命中"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Pre-Modification Rule：改任何标识符前先 grep 全仓；本次改的是『常量级的名字』，同一条纪律适用"}
-{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "本任务的规范与冻结目标名（父任务产出，作为两个子任务的共享上下文）"}
+{"file": "docs/adr/0030-index-schema-naming-conventions.md", "reason": "本任务的规范与冻结目标名（父任务产出，作为两个子任务的共享上下文）"}
 {"file": "outputs/video-naming-debt-audit-2026-09-19.md", "reason": "10 条命名债与 6 个咬人场景的实测证据；判断某处『该不该改』时的依据"}
 {"file": "outputs/video-naming-refactor-plan-2026-09-19.md", "reason": "批次 A/B 的切分理由、分步执行与验证方式（本任务实施层的计划源）"}

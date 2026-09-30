@@ -6,7 +6,7 @@
 
 ## Background
 
-- 审计证据（A-04）：`doc/architecture-audit-2026-09-29.md` 第三节。两套 `findWorkspaceRoot`（`workspaceConfig.ts:10-30` / `cli.ts:32-47`）；两套 `getWorkspacePaths`（桌面 `runtime → settings → env → 默认`；CLI 只认 env）；默认值 `data/library` / `data/okashi.sqlite` / `data/dictionaries.sqlite` 各写一遍；`tokenizerDictionary` / `tts` 各读一份；`OKASHI_LIBRARY_DIR` 是 legacy 别名；桌面端每次 spawn 手抄 env（C1 后该机制消失）。
+- 审计证据（A-04）：`docs/architecture-audit-2026-09-29.md` 第三节。两套 `findWorkspaceRoot`（`workspaceConfig.ts:10-30` / `cli.ts:32-47`）；两套 `getWorkspacePaths`（桌面 `runtime → settings → env → 默认`；CLI 只认 env）；默认值 `data/library` / `data/okashi.sqlite` / `data/dictionaries.sqlite` 各写一遍；`tokenizerDictionary` / `tts` 各读一份；`OKASHI_LIBRARY_DIR` 是 legacy 别名；桌面端每次 spawn 手抄 env（C1 后该机制消失）。
 - 决策：ADR-0038 决策 6；父级设计 §2 C5。
 
 ## Requirements

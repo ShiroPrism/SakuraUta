@@ -1,6 +1,6 @@
 {"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "门禁矩阵与『改 @okashi/core 导出后必须先 pnpm build（包间解析走 dist）』的操作纪律"}
 {"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "『改任何常量或配置前先 grep』——本批次改 StatJob 字段名与新增 MEDIA_KINDS，属同一类；且要求枚举只有一处真源"}
 {"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "枚举值与断言要跨 indexer / desktop main / renderer 一致；『你正在新增一个 config 字段』正是该指南的触发条件"}
-{"file": "doc/adr/0030-index-schema-naming-conventions.md", "reason": "本批次要落地的规范（N8 枚举列 = 应用层枚举 + TS 导出 + 运行时断言，不加 DB CHECK）与 §2 的『明确不改』清单"}
-{"file": "doc/adr/0027-media-model-generalization.md", "reason": "本批次要给它加分叉说明；同时是 VIDEO_SONG_ID_PREFIX 系列设计意图的原始依据"}
+{"file": "docs/adr/0030-index-schema-naming-conventions.md", "reason": "本批次要落地的规范（N8 枚举列 = 应用层枚举 + TS 导出 + 运行时断言，不加 DB CHECK）与 §2 的『明确不改』清单"}
+{"file": "docs/adr/0027-media-model-generalization.md", "reason": "本批次要给它加分叉说明；同时是 VIDEO_SONG_ID_PREFIX 系列设计意图的原始依据"}
 {"file": "outputs/video-naming-debt-audit-2026-09-19.md", "reason": "P1-4（常量不对称）与 P2-10（文档失效陈述）的证据与行号"}

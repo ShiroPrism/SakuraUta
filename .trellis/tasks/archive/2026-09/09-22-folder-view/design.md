@@ -230,7 +230,7 @@ FoldersView.vue                          ← 只做布局与转发，零业务�
 | --- | --- | --- |
 | 1 | `SongListPanel` 是「歌曲」页的共享组件，三处扩展可能回归它 | 三处**全部可选、默认值不变**；验收时实机走一遍「歌曲」页（排序默认仍是歌曲名、空态文案不变） |
 | 2 | `.vue` **不被 `typecheck` / `build` 检查类型** | 唯一可信验收 = 实机走一遍 AC1–AC10（`pnpm dev:desktop`） |
-| 3 | Windows 路径匹配的边界（大小写、目录边界、嵌套根、尾分隔符、UNC） | 落到 `libraryRoots.ts` 纯函数 + 一个新脚本 `test/check-library-roots.mjs`（环境无关、纯字符串，登记根 `package.json` 的 `check:library-roots`）把它钉死 |
+| 3 | Windows 路径匹配的边界（大小写、目录边界、嵌套根、尾分隔符、UNC） | 落到 `libraryRoots.ts` 纯函数 + 一个新脚本 `tests/check-library-roots.mjs`（环境无关、纯字符串，登记根 `package.json` 的 `check:library-roots`）把它钉死 |
 | 4 | 路由 query 里的 Windows 绝对路径编码/回环 | **不手动编码** —— vue-router 自己 encode/decode，预编码 = 双重编码 ⇒ 解码后永不等于节点 id。已用 `createMemoryHistory` 实测含非 ASCII、空格、`% & = + ? #` 的路径往返逐字无损 |
 | 5 | 目录极多时左栏很长（无虚拟化） | 已接受（v1 不做树内搜索、不虚拟化）；展开态默认只到根，实际可见行数有限 |
 | 6 | 右栏的「N 首歌曲」出现两处（组件自带 + 视图头部拆分） | 两处数字必须一致（AC3）；不为此改共享组件的既有信息行 |

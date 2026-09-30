@@ -21,12 +21,12 @@
 
 1. **新增 `apps/desktop/src/main/services/libraryRoots.ts`**：`normalizeRoot()` / `resolveLibraryRoot()` /
    `dedupeRoots()`，按 `design.md` §4 的六条规则实现。**不 import Electron / DB / Vue**。
-2. **新增 `test/check-library-roots.mjs`**（`node --test`，纯字符串、环境无关，真实路径只作参数）：
+2. **新增 `tests/check-library-roots.mjs`**（`node --test`，纯字符串、环境无关，真实路径只作参数）：
    六条规则共 **9 条**断言 —— ① 大小写不敏感；② 目录边界（`F:\Music` **不**吞 `F:\Music2`）；
    ③ 嵌套根取最长；④ 尾分隔符；⑤ 正斜杠与反斜杠混用等价；⑥ 重复根去重且保留首次拼写；
    ⑦ 重复根在 `roots` 与逐条归属中**同源**；⑧ 根下直存得 `relativeDir === ''`；⑨ 无归属返回 `null`。
    同步在根 `package.json` 加
-   `"check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"test/check-library-roots.mjs\""`。
+   `"check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-library-roots.mjs\""`。
    ▶ 跑：`pnpm check:library-roots`
 3. **改 `main/services/songLibraryService.ts`**：`handleAllSongs(roots: string[])` →
    `Promise<{ songs: SongListItem[]; roots: string[] }>`；每条歌曲附 `rootPath` / `relativeDir` / `dirPath`
@@ -83,7 +83,7 @@
       §4 错误矩阵加一行"`roots` / `relativeDir` 缺失时退化"。
     - `.trellis/spec/frontend/directory-structure.md`：Views 补 `FoldersView.vue`、Components 补
       `FolderTreePanel.vue`、Composables 补 `useLibraryFolders.ts`。
-19. **新增 `doc/adr/0035-*.md`**：建树基准为什么用 `media_path` 而不是就在手边的 `songId`
+19. **新增 `docs/adr/0035-*.md`**：建树基准为什么用 `media_path` 而不是就在手边的 `songId`
     （正本；`prd.md` Notes 已挂指针）。
 20. **新增 `change-log/0.33.0.md`**（新特性 → 提 minor；下一个号是 **0.33.0**，当前最新 0.32.5）。
     `package.json` 版本号**不动**。

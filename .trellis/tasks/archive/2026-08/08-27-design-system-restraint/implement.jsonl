@@ -2,4 +2,4 @@
 {"file": ".trellis/spec/frontend/index.md", "reason": "前端规范入口"}
 {"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件样式与结构约定"}
 {"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量底线"}
-{"file": "doc/adr/0012-design-system-restraint.md", "reason": "本次设计系统改造的决策依据与token方向"}
+{"file": "docs/adr/0012-design-system-restraint.md", "reason": "本次设计系统改造的决策依据与token方向"}

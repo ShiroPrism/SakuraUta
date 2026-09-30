@@ -90,7 +90,7 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 | 底栏进度 | `aria-valuetext = "8:33 / 23:40"`、随后 `"8:57 / 23:40"`，跟随视频 |
 | `video:` 前缀 | 全页文本 **0 命中**；卡片/底栏/面板标题均显示无前缀标题 |
 | **字幕当前行跟随** | 在 `videoTime=558.5` 时，341 行字幕里**恰好一行**为 `opacity:1 / font-size:32px`（其余全为 `0.72 / 28px`），文案「言わせておけばー」；库中该视频 `timestamp ≤ 558.5` 的最大一行正是 **555.59 `言わせておけばー`** —— 完全对应。区分手段是透明度+字号，非单一颜色线索 |
-| renderer console | 0 errors；唯一警告是既有的 Electron dev CSP 警告（`doc/glossary.md` 的「安全基线四缺」，非本次引入） |
+| renderer console | 0 errors；唯一警告是既有的 Electron dev CSP 警告（`docs/glossary.md` 的「安全基线四缺」，非本次引入） |
 | 全程结束后库 | 逐表行数与基线一致、`PRAGMA integrity_check = ok`、schema 为新名 |
 
 ### 排查结论：启动时 `listen EADDRINUSE 127.0.0.1:3001`（与本次改动无关）

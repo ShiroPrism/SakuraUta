@@ -17,7 +17,7 @@
 
 ## Acceptance Criteria
 
-- [ ] ADR-0014 已写入 `doc/adr/`（原计划编号 0013 被占用，顺延），明确取代/修订 ADR-0012 决策 1–2、保留 3–7
+- [ ] ADR-0014 已写入 `docs/adr/`（原计划编号 0013 被占用，顺延），明确取代/修订 ADR-0012 决策 1–2、保留 3–7
 - [ ] DESIGN.md §1/§2/§7/§9/§10 已更新；§8 对比度表按最终色值以 WCAG 公式计算回填并独立复核（暗全项达标，文本 ≥4.5:1、非文本 ≥3:1；亮模式同；运行实测复核留待父任务阶段 3 终版）
 - [ ] `pnpm typecheck` 与 `pnpm --filter @okashi/desktop build` 通过
 - [ ] grep 零残留：`--ok-accent`、`--ok-cta`、`#655cae`、`#a9a1dd`、`#766dbd`、`#0e0c16`、`#171423`、`#1e1a2e`、`#262138`、`pink-`、`rose-`、`#ff4d4f`、`rgba(8,5,18`

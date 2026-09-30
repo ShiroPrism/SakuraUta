@@ -1,7 +1,7 @@
 # 视频/字幕功能的命名债务：修复与重构计划
 
 - **日期**：2026-09-19
-- **输入**：`doc/video-naming-debt-audit-2026-09-19.md`（审计）、`doc/adr/0030-index-schema-naming-conventions.md`（规范与决策）
+- **输入**：`docs/video-naming-debt-audit-2026-09-19.md`（审计）、`docs/adr/0030-index-schema-naming-conventions.md`（规范与决策）
 - **前置约束**：视频功能实测已正常，本次改造**不得**改变任何可观察行为；验收基线取自当前 `data/okashi.sqlite`
 - **视频验证目录**：`D:\temp`（12 集 `.mp4` + 同名 `.ass`，喵萌奶茶屋 JPSC）
 
@@ -20,7 +20,7 @@
 | P1 | A-7 | 新表一次性引入三种风格漂移（`is_primary` / `mtime_ms` / 无代理键复合主键） | `index.ts:1269-1273` |
 | P1 | A-8 | `media_kind` 裸 TEXT 无约束；`scanner.ts:598` 的 `StatJob.kind` 同词异义 | `index.ts:1154/1232`；`scanner.ts:598` |
 | P2 | A-9 | `subtitle_source` 生产代码 0 读取点，有被当死表清理的风险 | 全仓 `FROM subtitle_source` 0 命中 |
-| P2 | A-10 | `CONTEXT.md` 的 `Media Type` 搜不到 `MediaKind`；`doc/glossary.md:122` 已失效 | `CONTEXT.md:148`；`glossary.md:122` |
+| P2 | A-10 | `CONTEXT.md` 的 `Media Type` 搜不到 `MediaKind`；`docs/glossary.md:122` 已失效 | `CONTEXT.md:148`；`glossary.md:122` |
 
 ## 二、影响分析（摘要）
 
@@ -82,7 +82,7 @@
 | 新库（`text_path`…） | 新代码 | ① 探测到新名，不动；③ 走新名 |
 | 任意 | 旧代码（回滚后） | 需先反向 RENAME 或重建（见 §5.4） |
 
-⚠️ **③ 是有期限的过渡态**：下一次任意索引运行后库必定收敛到新名，兜底分支应当删除。**必须留一条待办**，否则它会变成新的考古层（`doc/glossary.md` 的「考古层」条目）。
+⚠️ **③ 是有期限的过渡态**：下一次任意索引运行后库必定收敛到新名，兜底分支应当删除。**必须留一条待办**，否则它会变成新的考古层（`docs/glossary.md` 的「考古层」条目）。
 
 ### 3.3 目标名一览
 
@@ -114,11 +114,11 @@
 
 | 步 | 动作 | 落点 |
 | --- | --- | --- |
-| A1 | 新增 ADR-0030（本次已产出，待评审） | `doc/adr/0030-index-schema-naming-conventions.md` |
-| A2 | `ADR-0027` 加「分叉说明」：§3 与「后续重构方向」条目已由 ADR-0030 取代，**保留原文供追溯** | `doc/adr/0027-media-model-generalization.md` |
+| A1 | 新增 ADR-0030（本次已产出，待评审） | `docs/adr/0030-index-schema-naming-conventions.md` |
+| A2 | `ADR-0027` 加「分叉说明」：§3 与「后续重构方向」条目已由 ADR-0030 取代，**保留原文供追溯** | `docs/adr/0027-media-model-generalization.md` |
 | A3 | `AGENTS.md` 增一条事实性提示：SQLite 3.53.4 支持 `RENAME COLUMN` / `RENAME TO` / `DROP COLUMN`，改名**不需要重建**；历史上「改名要重建」的说法是错的 | `AGENTS.md` 验证要求节 |
 | ~~A4~~ | ~~`CONTEXT.md` 增「领域词 ↔ 代码标识」映射列~~ → **撤回**（见下方说明）。改为：核对 `CONTEXT.md` 媒体与字幕节措辞，确认无与代码冲突的用词即可，**不在其中塞代码标识** | `CONTEXT.md` |
-| A5 | `doc/glossary.md:122` 标失效：加「已于 0.29.0 兑现，见 ADR-0027」，**不改它的定位**（它是 ADR-0011 的审计债登记册） | `doc/glossary.md` |
+| A5 | `docs/glossary.md:122` 标失效：加「已于 0.29.0 兑现，见 ADR-0027」，**不改它的定位**（它是 ADR-0011 的审计债登记册） | `docs/glossary.md` |
 | A6 | `.trellis/spec/guides/` 加一行指针 → ADR-0030 | `repository-architecture-and-operations.md` |
 | A7 | `StatJob.kind` → `jobKind` 消歧（纯 TS） | `packages/indexer/src/scanner.ts` + 调用方 |
 | A8 | `@okashi/core` 导出显式枚举集合 `MEDIA_KINDS` + 运行时断言；`media_kind` 读出后过断言（非法值按 `'audio'` 兜底并告警一次） | `packages/core/src/index.ts`、`packages/indexer/src/index.ts:825/847` |
@@ -242,7 +242,7 @@ grep -rn "lrc_path\|audio_path\|lrcPath\|audioPath\|subtitle_source\|SubtitleSou
 
 1. 不收敛既有命名债（`line_token_cache` 词根、`updated_at` 单位、`dictionaries.enabled`、`dictionary_*` 风格）—— 只在审计里登记。
 2. 不给 `subtitle_source` / `song_subtitles` 加读路径（设置页展示落选字幕）—— 独立特性。
-3. 不引入 `user_version` 迁移 runner —— 独立任务（`doc/glossary.md` 的 Phase 2 诉求）。
+3. 不引入 `user_version` 迁移 runner —— 独立任务（`docs/glossary.md` 的 Phase 2 诉求）。
 4. 不改 HTTP 路由与 `utils/audioUrl.ts`（名字准确，且无命名债）。
 5. 不改 `packages/lyric-parser` 包名（ADR-0029 已登记为「名不副实」，改名会打断 dist 解析链与 lockfile）。
 6. 不重建索引库、不重扫视频目录（除验证需要的实机走查）。

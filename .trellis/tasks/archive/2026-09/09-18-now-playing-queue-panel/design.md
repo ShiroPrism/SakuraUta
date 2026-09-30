@@ -116,7 +116,7 @@ export type NowPlayingLeftTab = 'queue' | 'tokenization';
 - **不动的**：`mockData.ts:88,94` 的 `Apple Music / YouTube Music 播放列表链接`（外部平台专名）；
   `Playlist` 类型、localStorage 键 `okashi:playlists`、路由 id `playlists`。
 - 文档：`CONTEXT.md`（已写两词条）、`DESIGN.md` §7 + §11、`.trellis/spec/frontend/index.md` 的
-  Domain Terms 段、新增 `doc/adr/0024-*.md`、新增 `change-log/0.27.0.md`。
+  Domain Terms 段、新增 `docs/adr/0024-*.md`、新增 `change-log/0.27.0.md`。
 
 ## 4. 取舍与备选
 

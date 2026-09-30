@@ -2,12 +2,12 @@
  * 桌面端 **renderer 层** 的回归测试入口（`pnpm --filter @okashi/desktop test:renderer`，
  * 或根目录 `pnpm check:renderer`）。
  *
- * 为什么这个入口必须落在 `apps/desktop/` 而不是根 `test/`：
+ * 为什么这个入口必须落在 `apps/desktop/` 而不是根 `tests/`：
  * renderer 的 composable 依赖 `vue`，而根 `node_modules` 里**没有** `vue`
- * （实测根 `test/*.mjs` 里 `import 'vue'` 会 `ERR_MODULE_NOT_FOUND`）。
+ * （实测根 `tests/*.mjs` 里 `import 'vue'` 会 `ERR_MODULE_NOT_FOUND`）。
  * 放在这里就能用上 `apps/desktop/node_modules` 的 `vue` + 本包 devDependency 的 `tsx`。
  *
- * 新增脚本的规矩（与根 `test/` 同口径）：
+ * 新增脚本的规矩（与根 `tests/` 同口径）：
  * - 文件名 `<主题>.test.mjs`，用 `node:test` + `node:assert/strict`；
  * - **环境无关**：不读真实磁盘、不连网络、不依赖运行中的应用；真实路径只作参数传入；
  * - 只测**纯派生逻辑**（composable / utils）。需要元素真值或真实数据的验收属于实机走查，

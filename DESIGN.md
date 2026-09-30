@@ -2,8 +2,8 @@
 
 > 本文件是设计契约。UI 变更以本文件的 token 表为准；实现位于
 > `apps/desktop/src/renderer/App.vue` 全局 `<style>`（`--ok-*` 变量，暗色为默认、`[data-theme='light']` 覆盖）。
-> 决策依据：[ADR-0012](doc/adr/0012-design-system-restraint.md)（决策 3–7 仍有效）+
-> [ADR-0014](doc/adr/0014-cureidol-pink-brand-system.md)（取代 ADR-0012 决策 1–2）。
+> 决策依据：[ADR-0012](docs/adr/0012-design-system-restraint.md)（决策 3–7 仍有效）+
+> [ADR-0014](docs/adr/0014-cureidol-pink-brand-system.md)（取代 ADR-0012 决策 1–2）。
 
 ## 1. 主题与氛围
 

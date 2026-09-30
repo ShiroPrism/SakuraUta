@@ -7,7 +7,7 @@
 | 产品代码（唯一） | `packages/indexer/src/scanner.ts` | `:122-144` 语言码表与 rank 表、`:176-182` `subtitleLanguageSuffix()`、`:206-236` `pickPrimarySubtitle()` 的比较器 |
 | 单测 | `packages/indexer/test/subtitle-pairing.test.ts` | 新增复合后缀断言；既有断言保持不动 |
 | 取证 | `outputs/probe-15-alist-network-drive-scan.mjs` | 改为**调用真实代码**（`@okashi/indexer` 的 `scanLibrary`），并做旧行为对拍 |
-| 文档 | `doc/adr/0027-media-model-generalization.md` §4、`AGENTS.md`、`change-log/0.32.3.md` | 口径说明 + 回归条款 + 版本记录 |
+| 文档 | `docs/adr/0027-media-model-generalization.md` §4、`AGENTS.md`、`change-log/0.32.3.md` | 口径说明 + 回归条款 + 版本记录 |
 
 **明确不动**：`packages/indexer/src/index.ts`（入库链）、schema（无列/表变更）、`
 song_subtitles` 表结构、媒体身份规则（`video:` 前缀 / `songId` 以视频为基准）、

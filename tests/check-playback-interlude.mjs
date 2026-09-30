@@ -3,7 +3,7 @@
  *
  * 用法：
  *   pnpm check:playback-interlude
- *   node node_modules/tsx/dist/cli.mjs --test "test/check-playback-interlude.mjs"
+ *   node node_modules/tsx/dist/cli.mjs --test "tests/check-playback-interlude.mjs"
  *
  * 环境无关：全部夹具都在本文件里自造（假 lane），不需要运行中的应用、真实媒体或某个盘。
  * 它测的是**契约本身**（哪一路被暂停、何时恢复、何时放弃、谁持有这次暂停），不是浏览器里的

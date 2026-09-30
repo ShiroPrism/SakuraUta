@@ -133,7 +133,7 @@ const row = db.prepare(`SELECT ${textColumn} AS p FROM song_state WHERE song_id 
 ### 2.4 过渡态待办
 
 ③ 的旧名分支在**下一次任意索引运行后**必定失效（库已收敛）。必须在 change-log 的已知遗留里留一条，
-否则它会变成 `doc/glossary.md` 说的那种「考古层」。
+否则它会变成 `docs/glossary.md` 说的那种「考古层」。
 
 ## 3. 契约测试
 

@@ -80,7 +80,7 @@
 - **R7** 配对口径变更后需要一次**重建索引**（`pnpm dev:cli -- rebuild` 或桌面端「保存并重建」）；
   **不涉及 schema 迁移**（无列名/表名变化，无新列）。
 - **R8** 不配视频目录时（`videoDirs` 为空）的扫描路径、耗时与音频侧结果必须与改动前一致。
-- **R9** 若涉及 ADR 措辞，须同步更新 `doc/adr/0027-*.md` §4 与 `AGENTS.md` 的对应验证条款。
+- **R9** 若涉及 ADR 措辞，须同步更新 `docs/adr/0027-*.md` §4 与 `AGENTS.md` 的对应验证条款。
 
 ## Acceptance Criteria
 

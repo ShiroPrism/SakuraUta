@@ -78,7 +78,7 @@ closeWordDetail(): 复位全部状态
 ## 4. 版本与文档
 
 - `change-log/0.12.1.md`（bug 修复 + 小增量 → 修订号）；`apps/desktop/package.json` 0.12.0 → 0.12.1。
-- `doc/adr/0013-word-stats-content-words.md` 追加「读音修正」小节（决策：词典候选优先、众数保护规则）。
+- `docs/adr/0013-word-stats-content-words.md` 追加「读音修正」小节（决策：词典候选优先、众数保护规则）。
 
 ## 5. 风险与回滚
 

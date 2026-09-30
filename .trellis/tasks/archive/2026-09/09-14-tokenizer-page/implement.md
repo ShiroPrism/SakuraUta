@@ -136,7 +136,7 @@ node -e "const D=require('better-sqlite3');const db=new D('data/okashi.sqlite',{
 ## 阶段 4：收尾
 
 - [ ] **S4.1** 更新 `CONTEXT.md` 词条：**分词调试（Tokenizer Debug）**、**分词行（Tokenized Line）**、**引擎路由语种（Routed Language）**。
-- [ ] **S4.2** 新建 `doc/adr/0019-tokenizer-debug-page.md`，记录"调试页展示引擎直出 token、与入库/派生数据解耦"这条决策（含与播放面板过滤口径的刻意分叉）。
+- [ ] **S4.2** 新建 `docs/adr/0019-tokenizer-debug-page.md`，记录"调试页展示引擎直出 token、与入库/派生数据解耦"这条决策（含与播放面板过滤口径的刻意分叉）。
 - [ ] **S4.3** 更新 `apps/desktop/AGENTS.md` 验证重点：新增一条「改分词调试页」的回归说明（不改 AGENTS 的边界章节）。
 - [ ] **S4.4** 新增 `change-log/0.19.0-*.md`（次版本：新增一个视图 + 一处受控重构）。
 - [ ] **S4.5** 全量验证：

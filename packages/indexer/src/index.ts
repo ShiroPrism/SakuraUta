@@ -199,7 +199,7 @@ export class SqliteIndexer implements Indexer {
   /**
    * `readSongStates` 里遇到非法 `media_kind` 的告警闸门（ADR-0030 N8）。
    * 每个索引器实例只告警一次：非法值会被按 `'audio'` 兜底，但**不允许静默** ——
-   * 项目有「静默降级」的历史包袱（见 `doc/glossary.md`），一次性告警是有意的折中。
+   * 项目有「静默降级」的历史包袱（见 `docs/glossary.md`），一次性告警是有意的折中。
    */
   private warnedInvalidMediaKind = false;
 
@@ -312,9 +312,7 @@ export class SqliteIndexer implements Indexer {
           db.exec('DELETE FROM song_lyrics WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
           db.exec('DELETE FROM song_state WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
           // ADR-0016 的豁免同样覆盖 `song_subtitles`（被豁免条目下的字幕源不得被清掉）。
-          db.exec(
-            'DELETE FROM song_subtitles WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);'
-          );
+          db.exec('DELETE FROM song_subtitles WHERE song_id NOT IN (SELECT song_id FROM rebuild_protected_ids);');
           db.exec('DROP TABLE rebuild_protected_ids;');
         }
         db.exec('COMMIT;');
@@ -362,11 +360,7 @@ export class SqliteIndexer implements Indexer {
               ...prepared.song,
               durationSec: previous?.durationSec ?? prepared.song.durationSec
             });
-            this.upsertSubtitleFiles(
-              db,
-              prepared.song.songId,
-              subtitleFilesBySongId.get(prepared.song.songId) ?? []
-            );
+            this.upsertSubtitleFiles(db, prepared.song.songId, subtitleFilesBySongId.get(prepared.song.songId) ?? []);
             processedSongs += 1;
             this.onRebuildProgress?.({
               totalSongs,
@@ -508,11 +502,7 @@ export class SqliteIndexer implements Indexer {
               db,
               audioUnchanged ? { ...prepared.song, durationSec: previous.durationSec } : prepared.song
             );
-            this.upsertSubtitleFiles(
-              db,
-              prepared.song.songId,
-              subtitleFilesBySongId.get(prepared.song.songId) ?? []
-            );
+            this.upsertSubtitleFiles(db, prepared.song.songId, subtitleFilesBySongId.get(prepared.song.songId) ?? []);
             indexedSongs += 1;
           }
           db.exec('COMMIT;');

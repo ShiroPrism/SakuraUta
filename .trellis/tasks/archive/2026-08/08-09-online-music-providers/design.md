@@ -1,6 +1,6 @@
 # 技术设计 — 在线音乐平台 Provider 集成
 
-对应任务：`08-09-online-music-providers`。需求与验收见 [prd.md](./prd.md)，决策背景见 [ADR-0012](../../doc/adr/0012-online-music-providers.md)。
+对应任务：`08-09-online-music-providers`。需求与验收见 [prd.md](./prd.md)，决策背景见 [ADR-0012](../../docs/adr/0012-online-music-providers.md)。
 
 本文只写"怎么建"：边界、契约、数据流、取舍、回滚形态。
 

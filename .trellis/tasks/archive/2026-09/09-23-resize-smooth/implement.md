@@ -88,7 +88,7 @@ pnpm probe:window-resize                 # 期望：AC3 转绿
 - [ ] `DESIGN.md §6`：新增**例外 3（侧栏折叠）**与**例外 4（窗口离散尺寸跳变）**。
       ⚠️ **两条分开写**，判据不同（见 `design.md §4.4`）；**不要**并入例外 2 —— 例外 2 的边界③
       （`overflow: hidden` 把重排锁在该面板的滚动容器内）对侧栏折叠**不成立**。
-- [ ] 新增 `doc/adr/0036-shell-size-transitions.md`。
+- [ ] 新增 `docs/adr/0036-shell-size-transitions.md`。
 - [ ] `SidebarNav.vue:26` 的内联 `duration-150` → `duration-[var(--ok-motion-quick)]`
       （`--ok-motion-quick` = 120ms，与 150ms 同档；这是「禁内联 `transition-duration`」的收口）。
 
@@ -120,4 +120,4 @@ grep -n "例外 3\|例外 4" DESIGN.md      # 应有命中
 - [ ] AC1–AC7 全部有结论（通过 / 或按证据否决并写明）。
 - [ ] 探针在根 `package.json` 有入口，且能独立运行。
 - [ ] 无新增 JS 尺寸轮询 / 常驻 timer。
-- [ ] `DESIGN.md` / `doc/adr/` / `change-log/` 三处与该版本实际行为一致（改动前做「失效陈述扫描」）。
+- [ ] `DESIGN.md` / `docs/adr/` / `change-log/` 三处与该版本实际行为一致（改动前做「失效陈述扫描」）。

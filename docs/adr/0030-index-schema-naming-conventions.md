@@ -2,7 +2,7 @@
 
 - **状态**：accepted（2026-09-19）
 - **相关**：ADR-0027（媒体模型泛化 —— **本 ADR 推翻其 §3 的取舍与「后续重构方向」条目**）、ADR-0016（两阶段扫描 / 删除豁免）、ADR-0018（曲库版本）、ADR-0029（字幕入库口径）
-- **输入**：`doc/video-naming-debt-audit-2026-09-19.md`（命名技术债审计）、`doc/video-naming-refactor-plan-2026-09-19.md`（执行计划）
+- **输入**：`docs/video-naming-debt-audit-2026-09-19.md`（命名技术债审计）、`docs/video-naming-refactor-plan-2026-09-19.md`（执行计划）
 
 ## 背景
 

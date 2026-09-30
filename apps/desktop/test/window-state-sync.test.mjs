@@ -10,7 +10,7 @@
  *   ③ 面板关 / 开（消费者 detach / attach）后状态原样保持。
  *
  * 放在 `apps/desktop/test/` 的原因：本用例要 import 渲染层的 `vue`，必须与组合式函数解析到
- * **同一份** Vue 实例（放仓库根 `test/` 会解析失败或拿到第二份实例）。
+ * **同一份** Vue 实例（放仓库根 `tests/` 会解析失败或拿到第二份实例）。
  * 运行：`pnpm check:window-state`（根入口）或 `pnpm --filter @okashi/desktop test:renderer`。
  */
 import { test } from 'node:test';

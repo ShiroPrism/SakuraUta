@@ -311,7 +311,7 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 - 新增 views/TokenizerView.vue、composables/useTokenizer.ts、components/tokenizer/{TokenLineFlow,TokenTable}.vue、shared/types/tokenize.ts，以及侧栏入口（ViewId=tokenize）
 - 默认直出引擎原始输出（含 記号/補助記号/空白/unknown），过滤降级为默认关闭的开关；调试页可见 token 是播放面板的超集（ADR-0019）
 - 受控重构：renderer/utils/tokenDisplay.ts（播放面板改用，消除内联的第二份判定）；renderer/composables/useWordDetailPopup.ts（useTokenization 内部改用，对外字段名不变，点词块暂停播放语义保留）；main/handlers/httpBody.ts（合并 settingsHandlers 与 dictionaryHandlers 里两份逐字相同的 parseJsonBody）
-- TokenDetail 新增可选 lang；文档：doc/adr/0019-tokenizer-debug-page.md、change-log/0.19.0.md、CONTEXT.md 三个词条、apps/desktop/AGENTS.md 回归项
+- TokenDetail 新增可选 lang；文档：docs/adr/0019-tokenizer-debug-page.md、change-log/0.19.0.md、CONTEXT.md 三个词条、apps/desktop/AGENTS.md 回归项
 
 ### Git Commits
 
@@ -619,7 +619,7 @@ Phase A-D: indexer/cli/main-dev/settingsHandlers 多目录扫描+settings.json�
 
 ### Summary
 
-outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（工具与历史验收脚本→scripts/、事故档案与命名债审计→doc/），3 个跟踪文件+2 个日志删除；probe-15 重写为 test/video-subtitle-pairing-check.mjs（默认自造合成夹具、--root 接真实根、退出码 0/1/2），对拍证明不是空过（降级 dist → 11 项全 FAIL）；.gitignore 登记 outputs/；新增 package.json 入口与 change-log/0.32.4.md；AGENTS.md 新增产物放置纪律。零行为变更。
+outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（工具与历史验收脚本→scripts/、事故档案与命名债审计→docs/），3 个跟踪文件+2 个日志删除；probe-15 重写为 tests/video-subtitle-pairing-check.mjs（默认自造合成夹具、--root 接真实根、退出码 0/1/2），对拍证明不是空过（降级 dist → 11 项全 FAIL）；.gitignore 登记 outputs/；新增 package.json 入口与 change-log/0.32.4.md；AGENTS.md 新增产物放置纪律。零行为变更。
 
 ### Git Commits
 
@@ -705,7 +705,7 @@ outputs/ 从当前树退役（不重写历史）：9 个文件 git mv 归位（�
 
 ### Summary
 
-删掉三个 PROTOTYPE-MOCK 页面（首页=最近播放 / 歌单 / 导入）及其路由·侧栏项·composable·mock 数据·类型（11 文件）；/ 改 redirect 到 /search，搜词成为落地页，侧栏 10→7 项；启动路由恢复加白名单校验，陈旧 hash 不再被种进 URL。刻意不动词频统计的 scope='playlist'（那是播放队列）与 packages/online-music。新增 test/check-prototype-pages-removed.mjs（5 组断言 + 旧行为对拍）与 scripts/probe-34-landing-page.mjs（实机 CDP 32/32）。
+删掉三个 PROTOTYPE-MOCK 页面（首页=最近播放 / 歌单 / 导入）及其路由·侧栏项·composable·mock 数据·类型（11 文件）；/ 改 redirect 到 /search，搜词成为落地页，侧栏 10→7 项；启动路由恢复加白名单校验，陈旧 hash 不再被种进 URL。刻意不动词频统计的 scope='playlist'（那是播放队列）与 packages/online-music。新增 tests/check-prototype-pages-removed.mjs（5 组断言 + 旧行为对拍）与 scripts/probe-34-landing-page.mjs（实机 CDP 32/32）。
 
 ### Git Commits
 

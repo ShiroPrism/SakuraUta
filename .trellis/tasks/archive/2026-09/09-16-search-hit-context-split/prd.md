@@ -160,7 +160,7 @@
 - [ ] AC26 `rg "interface DisplaySongLine"` 为 0 命中；`DisplayLyricLine` 只有 `types/lyrics.ts` 一处 interface 声明（单一来源）。
 - [ ] AC27 `SimpleLyricsPanel` 全仓无引用；`onSearchCompleted` 全仓无引用。
 - [ ] AC28 `useLyricsTimeline.activeLyricIndex` 的消费方只剩全屏面板链路（搜索页不再消费）。
-- [ ] AC29 `CONTEXT.md` 含新词条；`doc/adr/0023-*.md` 存在；`change-log/0.23.0.md` 存在。
+- [ ] AC29 `CONTEXT.md` 含新词条；`docs/adr/0023-*.md` 存在；`change-log/0.23.0.md` 存在。
 
 ## Notes
 

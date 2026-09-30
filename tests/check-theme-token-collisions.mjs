@@ -3,7 +3,7 @@
  *
  * 用法：
  *   pnpm check:theme-tokens
- *   node --test "test/check-theme-token-collisions.mjs"
+ *   node --test "tests/check-theme-token-collisions.mjs"
  *
  * 环境无关：只读两个文本文件（`globals.css` 与 Tailwind 的 `theme.css`），不碰磁盘路径、
  * 不需要运行中的应用。

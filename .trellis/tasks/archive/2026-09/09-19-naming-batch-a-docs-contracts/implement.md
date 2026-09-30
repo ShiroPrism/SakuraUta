@@ -32,9 +32,9 @@ node node_modules/tsx/dist/cli.mjs --test "packages/**/test/*.test.ts"
 
 ## 阶段 2：文档
 
-- [x] 2.1 `doc/adr/0027-media-model-generalization.md`：文首加分叉说明块 + §3 标题下加推翻标记 + 「后续重构方向」条目加「已由 ADR-0030 承接」；**原文一字未删**
+- [x] 2.1 `docs/adr/0027-media-model-generalization.md`：文首加分叉说明块 + §3 标题下加推翻标记 + 「后续重构方向」条目加「已由 ADR-0030 承接」；**原文一字未删**
 - [x] 2.2 `AGENTS.md`：增 2 条 —— ① schema 标识符改名不需要重建（含版本号、三个能力、探测式迁移惯例、**不能只挂 `ensureSchema`** 的原因、以及「历史上那句是错的」）；② 改索引库命名先读 ADR-0030（9 条）
-- [x] 2.3 `doc/glossary.md:122`：失效标记（删除线 + 「✅ 已兑现（0.29.0）」+ 指向 ADR-0027/0030）；该文件其余内容未动
+- [x] 2.3 `docs/glossary.md:122`：失效标记（删除线 + 「✅ 已兑现（0.29.0）」+ 指向 ADR-0027/0030）；该文件其余内容未动
 - [x] 2.4 `.trellis/spec/guides/repository-architecture-and-operations.md` §3：加一行指针 → ADR-0030（含改名能力纠正）
 - [x] 2.5 `CONTEXT.md`：核对媒体与字幕节措辞 —— 领域词（媒体类型 / 媒体条目 / 字幕文件 / 字幕行 / 视频播放面板）与代码无**冲突**用词；按约定**未写入任何代码标识**
 

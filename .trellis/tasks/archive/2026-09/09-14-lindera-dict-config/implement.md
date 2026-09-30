@@ -165,8 +165,8 @@ curl -s http://127.0.0.1:3001/api/library-revision
 
 ## 阶段 G：文档与收尾
 
-- [ ] `doc/adr/0020-tokenizer-dictionary-selection.md`（新建，见下方门槛判断）
-- [ ] 更新 `doc/adr/0008-...md`：补记「字段映射已按 schema-driven 落地」并修正原文与之不符之处
+- [ ] `docs/adr/0020-tokenizer-dictionary-selection.md`（新建，见下方门槛判断）
+- [ ] 更新 `docs/adr/0008-...md`：补记「字段映射已按 schema-driven 落地」并修正原文与之不符之处
 - [ ] `CONTEXT.md` 补 4 个术语（分词词典 / 释义词典 / 词典目录 / 日语分词词典选择）
 - [ ] `change-log/0.20.0.md`
 - [ ] `AGENTS.md` 回归矩阵补「换词典」项

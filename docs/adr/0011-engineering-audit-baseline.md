@@ -8,7 +8,7 @@
 2026-08-08 以 Staff Engineer 视角对全仓做只读工程健康审计（基线 `main` @ `3dfe44b`）。审计前经 grilling 确认三项前提：
 
 1. **范围**：全面均衡——desktop 壳与 IPC/安全、核心包边界与数据流、工程基建与依赖管理，三线并行深挖。
-2. **产出位置**：审计主报告放工作区；本 ADR 与术语表增量沉淀进仓库 `doc/`，不修改任何代码。
+2. **产出位置**：审计主报告放工作区；本 ADR 与术语表增量沉淀进仓库 `docs/`，不修改任何代码。
 3. **排序原则**：重构路线以「字幕搜索 / API 同步能低成本落地」为北极星，而非单纯的债务美学。
 
 审计确认的四个顶级事实（完整论证与证据索引见主报告，此处只固化结论）：
@@ -31,7 +31,7 @@
 3. **固化两条架构决策**，作为后续实现的约束：
    - renderer 与 backend 之间最终只保留一条数据通道（IPC-first 或 HTTP-first 二选一，媒体流例外），双通道状态视为缺陷而非特性；
    - 数据表必须显式区分"派生表"（tokens，rebuild 可清）与"用户/外部数据表"（翻译、远端 id、同步水位，rebuild 必须保留）——这是 API 同步的准入条件。
-4. **术语沉淀**：本次审计产生的共享词汇（双数据通道、rebuild 即迁移、静默降级、契约多份拷贝、考古层等）已追加进 `doc/glossary.md`「工程审计」节。
+4. **术语沉淀**：本次审计产生的共享词汇（双数据通道、rebuild 即迁移、静默降级、契约多份拷贝、考古层等）已追加进 `docs/glossary.md`「工程审计」节。
 
 ## Consequences
 
@@ -49,7 +49,7 @@
 
 ## 后续（2026-09-29）
 
-2026-09-29 的只读架构审计（`doc/architecture-audit-2026-09-29.md`）复核本 ADR 登记的债务。**上文原样保留供追溯**，本节只追加状态（编号沿用上文）：
+2026-09-29 的只读架构审计（`docs/architecture-audit-2026-09-29.md`）复核本 ADR 登记的债务。**上文原样保留供追溯**，本节只追加状态（编号沿用上文）：
 
 - **F-02 仍未清偿**：打包态 spawn 断裂仍在，现状位置是 `apps/desktop/src/main/services/libraryIndexer.ts` 的四个 spawn 点（`main-dev.ts` 已不存在）。清偿批次 **C1**（`.trellis/tasks/09-29-index-in-worker`）—— 改为 worker_thread 内直调 `@okashi/indexer`，CLI 退为开发/运维入口；门禁 `no-child-process` 盯住回归。引导性事实：当年「desktop 不能依赖 indexer」的理由已失效（`@okashi/jp-nlp` / `better-sqlite3` / `music-metadata` 本就在 main 中使用），见 ADR-0038 §背景。
 - **决策 3（单通道）细化并定案**：定为 **HTTP-first**（媒体字节为唯一例外，IPC 只承载原生面与事件），执行批次 C3；原文「IPC-first 或 HTTP-first 二选一」的二选一已完成。见 ADR-0038 决策 3。

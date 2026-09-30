@@ -4,7 +4,7 @@
 
 参考 listen1 开源实现（listen1_chrome_extension 为本体，listen1_desktop 只是套 submodule 的 Electron 壳），新建 `packages/online-music` 包，把 netease / qq / kuwo / migu 四平台的开放接口能力（搜索、歌单广场、榜单、播放 URL、歌词）集成进 okashi 后端，补齐本地曲库缺曲的在线收听场景。
 
-**本任务只交付后端**：包 + `/api/online/*` HTTP 路由族 + CLI `online` 子命令族 + 测试。前端 UI 面板另开任务。决策全量记录见 [ADR-0012](../../doc/adr/0012-online-music-providers.md)。
+**本任务只交付后端**：包 + `/api/online/*` HTTP 路由族 + CLI `online` 子命令族 + 测试。前端 UI 面板另开任务。决策全量记录见 [ADR-0012](../../docs/adr/0012-online-music-providers.md)。
 
 ## Background / 探针结论
 

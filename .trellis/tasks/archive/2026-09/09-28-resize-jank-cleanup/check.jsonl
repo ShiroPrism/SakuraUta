@@ -2,5 +2,5 @@
 {"file": "DESIGN.md", "reason": "§6 例外登记格式与总则，用于核对例外 1 扩写、例外 5 新增是否合规、是否有未登记布局过渡"}
 {"file": ".trellis/tasks/09-28-resize-jank-cleanup/prd.md", "reason": "AC1-AC9 判据原文；check 时逐条对号"}
 {"file": ".trellis/tasks/09-28-resize-jank-cleanup/research/min-size-inherited.md", "reason": "AC9 假阳性三陷阱与探针设计要求（dontSetVisibleSize、最近裁剪祖先、elementFromPoint 口径）"}
-{"file": "doc/adr/0032-subtitle-end-time-and-video-line-preview.md", "reason": "VideoPlaybackPanel 句尾边界契约——合帧改动不得破坏单句试听/解除边界六路径"}
-{"file": "doc/adr/0034-definition-popup-playback-interlude.md", "reason": "播放插曲暂停/恢复契约——歌词/视频面板改动的行为红线"}
+{"file": "docs/adr/0032-subtitle-end-time-and-video-line-preview.md", "reason": "VideoPlaybackPanel 句尾边界契约——合帧改动不得破坏单句试听/解除边界六路径"}
+{"file": "docs/adr/0034-definition-popup-playback-interlude.md", "reason": "播放插曲暂停/恢复契约——歌词/视频面板改动的行为红线"}

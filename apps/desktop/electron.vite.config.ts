@@ -60,6 +60,14 @@ export default defineConfig({
   renderer: {
     root: path.resolve(__dirname, 'src/renderer'),
     plugins: [vue(), tailwindcss()],
+    // `@okashi/core` 是 workspace linked 包：Vite 默认不预构建 linked 依赖，直接对
+    // `packages/core/dist/index.js`（含 `export … from './xxx.js'` 的 re-export 链）做 ESM 分析。
+    // 实测该分析会得到**错误的导出集**（只有 default）——消费方全部报
+    // "does not provide an export named 'stripMediaPrefix'" → renderer 挂载失败（黑屏）。
+    // 强制预构建（esbuild 打包 + 导出分析）可稳定拿到完整导出。
+    optimizeDeps: {
+      include: ['@okashi/core']
+    },
     resolve: {
       alias: {
         '@': path.resolve(__dirname, './src'),

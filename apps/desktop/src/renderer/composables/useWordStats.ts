@@ -3,7 +3,7 @@ import type { WordStat } from '../types/ui.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
-import { apiClient } from '../utils/apiClient.js';
+import { apiClient, apiGet } from '../utils/apiClient.js';
 
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;
@@ -201,11 +201,7 @@ export function useWordStats() {
       if (stat.reading) {
         params.set('reading', stat.reading);
       }
-      const response = await fetch(`http://localhost:3001/api/word-detail?${params.toString()}`);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const data = (await response.json()) as WordDetailResponse;
+      const data = await apiGet<WordDetailResponse>(`/api/word-detail?${params.toString()}`, '加载词详情');
       if (seq === wordDetailSeq) {
         wordDetail.value = data;
       }

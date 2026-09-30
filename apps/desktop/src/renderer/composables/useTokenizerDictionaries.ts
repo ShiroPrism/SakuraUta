@@ -14,8 +14,8 @@ import type {
   TokenizerDictionaryItem,
   TokenizerDictionarySelectResponse
 } from '@shared/types/tokenizerDictionary.js';
+import { ApiError, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
-const API_BASE = 'http://localhost:3001/api/tokenizer-dictionaries';
 const POLL_INTERVAL_MS = 800;
 
 export function useTokenizerDictionaries() {
@@ -54,11 +54,7 @@ export function useTokenizerDictionaries() {
       isLoading.value = true;
     }
     try {
-      const response = await fetch(API_BASE);
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      applyPayload((await response.json()) as TokenizerDictionariesResponse);
+      applyPayload(await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典'));
       if (!options?.silent) {
         error.value = '';
       }
@@ -70,7 +66,14 @@ export function useTokenizerDictionaries() {
       }
     } catch (loadError) {
       if (!options?.silent) {
-        error.value = `加载分词词典失败：${loadError instanceof Error ? loadError.message : '未知错误'}`;
+        // 收敛前非 2xx 抛固定 `HTTP n`、不读服务端错误体，该语义逐字保留（不展示 ApiError.detail）。
+        error.value = `加载分词词典失败：${
+          loadError instanceof ApiError
+            ? `HTTP ${loadError.status}`
+            : loadError instanceof Error
+              ? loadError.message
+              : '未知错误'
+        }`;
       }
     } finally {
       if (!options?.silent) {
@@ -92,19 +95,18 @@ export function useTokenizerDictionaries() {
     error.value = '';
     notice.value = '';
     try {
-      const response = await fetch(`${API_BASE}/download`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || '无法开始下载');
-      }
+      await apiPost('/api/tokenizer-dictionaries/download', '下载分词词典', { id });
       await load({ silent: true });
       startPolling();
     } catch (downloadError) {
-      error.value = `${downloadError instanceof Error ? downloadError.message : '下载失败'}`;
+      // 收敛前两个兜底本就不同（HTTP 失败='无法开始下载'，非 Error='下载失败'），逐字保留、不统一。
+      error.value = `${
+        downloadError instanceof ApiError
+          ? apiErrorMessage(downloadError, '无法开始下载')
+          : downloadError instanceof Error
+            ? downloadError.message
+            : '下载失败'
+      }`;
     }
   };
 
@@ -112,21 +114,23 @@ export function useTokenizerDictionaries() {
     error.value = '';
     notice.value = '';
     try {
-      const response = await fetch(`${API_BASE}/select`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id })
-      });
-      const payload = (await response.json()) as TokenizerDictionarySelectResponse & { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || '切换失败');
-      }
+      const payload = await apiPost<TokenizerDictionarySelectResponse>(
+        '/api/tokenizer-dictionaries/select',
+        '切换分词词典',
+        { id }
+      );
       await load({ silent: true });
       notice.value = payload.rebuildRequired
         ? '已切换。需在「音乐库」执行一次重建，新词典才会对索引生效。'
         : '已切换（当前索引已是该词典口径）。';
     } catch (selectError) {
-      error.value = `${selectError instanceof Error ? selectError.message : '切换失败'}`;
+      error.value = `${
+        selectError instanceof ApiError
+          ? apiErrorMessage(selectError, '切换失败')
+          : selectError instanceof Error
+            ? selectError.message
+            : '切换失败'
+      }`;
     }
   };
 

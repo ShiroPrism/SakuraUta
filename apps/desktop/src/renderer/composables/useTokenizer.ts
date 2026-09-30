@@ -3,6 +3,7 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
 import type { TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
+import { ApiError, apiGet, apiPost } from '../utils/apiClient.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
 
 /** 「填入示例」的文本：覆盖假名/汉字/标点/拉丁/空行五种情形，便于一眼看出分词与路由行为。 */
@@ -163,20 +164,13 @@ export function useTokenizer() {
    */
   const loadPreviewOptions = async (): Promise<void> => {
     try {
-      const response = await fetch('http://localhost:3001/api/tokenizer-dictionaries');
-      if (!response.ok) {
-        return;
-      }
-      const payload = (await response.json()) as TokenizerDictionariesResponse;
+      const payload = await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典');
       effectiveDictionary.value = payload.effective;
       previewOptions.value = payload.items
         .filter((item) => item.installed && item.available)
         .map((item) => ({ id: item.id, label: item.label }));
       // 选项变了以后，已选中的试跑词典可能已不可用（如被移除），此时退回生效词典。
-      if (
-        previewDictionary.value &&
-        !previewOptions.value.some((option) => option.id === previewDictionary.value)
-      ) {
+      if (previewDictionary.value && !previewOptions.value.some((option) => option.id === previewDictionary.value)) {
         previewDictionary.value = '';
       }
     } catch {
@@ -195,25 +189,13 @@ export function useTokenizer() {
     error.value = '';
 
     try {
-      const response = await fetch('http://localhost:3001/api/tokenize', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const payload = await apiPost<TokenizeApiResponse>(
+        '/api/tokenize',
+        '分词',
         // 试跑词典（ADR-0020）：只在用户显式选了候选词典时带上；
         // 服务端会再校验一次 id，且试跑全程零副作用。
-        body: JSON.stringify(
-          previewDictionary.value ? { text, previewDictionary: previewDictionary.value } : { text }
-        )
-      });
-
-      if (!response.ok) {
-        const detail = await response
-          .json()
-          .then((body: { error?: string }) => body.error)
-          .catch(() => undefined);
-        throw new Error(detail ? `HTTP ${response.status}：${detail}` : `HTTP ${response.status}`);
-      }
-
-      const payload = (await response.json()) as TokenizeApiResponse;
+        previewDictionary.value ? { text, previewDictionary: previewDictionary.value } : { text }
+      );
       if (seq !== requestSeq) {
         return;
       }
@@ -223,7 +205,15 @@ export function useTokenizer() {
         return;
       }
       result.value = null;
-      error.value = err instanceof Error ? err.message : '分词失败';
+      // 收敛前非 2xx 展示 `HTTP n：服务端文案`（无文案时 `HTTP n`），逐字保留该拼接，不直接冒 ApiError.message。
+      error.value =
+        err instanceof ApiError
+          ? err.detail
+            ? `HTTP ${err.status}：${err.detail}`
+            : `HTTP ${err.status}`
+          : err instanceof Error
+            ? err.message
+            : '分词失败';
     } finally {
       if (seq === requestSeq) {
         isLoading.value = false;

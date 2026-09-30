@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { ApiError, apiDelete, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 /** Mirrors `DictionaryInfo` from `@okashi/dictionary` (format-neutral). */
 export interface DictionaryInfo {
@@ -25,14 +26,17 @@ export function useDictionaries() {
     isLoading.value = true;
     error.value = '';
     try {
-      const response = await fetch('http://localhost:3001/api/dictionaries');
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-      const payload = (await response.json()) as { dictionaries: DictionaryInfo[] };
+      const payload = await apiGet<{ dictionaries: DictionaryInfo[] }>('/api/dictionaries', '加载词典');
       dictionaries.value = Array.isArray(payload.dictionaries) ? payload.dictionaries : [];
     } catch (loadError) {
-      error.value = `加载词典失败: ${loadError instanceof Error ? loadError.message : '未知错误'}`;
+      // 收敛前非 2xx 抛固定 `HTTP n`、不读服务端错误体，该语义逐字保留（不展示 ApiError.detail）。
+      error.value = `加载词典失败: ${
+        loadError instanceof ApiError
+          ? `HTTP ${loadError.status}`
+          : loadError instanceof Error
+            ? loadError.message
+            : '未知错误'
+      }`;
     } finally {
       isLoading.value = false;
     }
@@ -42,18 +46,16 @@ export function useDictionaries() {
     isImporting.value = true;
     error.value = '';
     try {
-      const response = await fetch('http://localhost:3001/api/dictionaries/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ zipPath })
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || '导入失败');
-      }
+      await apiPost('/api/dictionaries/import', '导入词典', { zipPath });
       await load();
     } catch (importError) {
-      error.value = `导入失败: ${importError instanceof Error ? importError.message : '未知错误'}`;
+      error.value = `导入失败: ${
+        importError instanceof ApiError
+          ? apiErrorMessage(importError, '导入失败')
+          : importError instanceof Error
+            ? importError.message
+            : '未知错误'
+      }`;
     } finally {
       isImporting.value = false;
     }
@@ -78,34 +80,32 @@ export function useDictionaries() {
   const setEnabled = async (id: string, enabled: boolean): Promise<void> => {
     error.value = '';
     try {
-      const response = await fetch(`http://localhost:3001/api/dictionaries/${encodeURIComponent(id)}/enabled`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled })
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || '更新失败');
-      }
+      await apiPost(`/api/dictionaries/${encodeURIComponent(id)}/enabled`, '更新词典', { enabled });
       await load();
     } catch (updateError) {
-      error.value = `更新失败: ${updateError instanceof Error ? updateError.message : '未知错误'}`;
+      error.value = `更新失败: ${
+        updateError instanceof ApiError
+          ? apiErrorMessage(updateError, '更新失败')
+          : updateError instanceof Error
+            ? updateError.message
+            : '未知错误'
+      }`;
     }
   };
 
   const remove = async (id: string): Promise<void> => {
     error.value = '';
     try {
-      const response = await fetch(`http://localhost:3001/api/dictionaries/${encodeURIComponent(id)}`, {
-        method: 'DELETE'
-      });
-      const payload = (await response.json()) as { error?: string };
-      if (!response.ok) {
-        throw new Error(payload.error || '删除失败');
-      }
+      await apiDelete(`/api/dictionaries/${encodeURIComponent(id)}`, '删除词典');
       await load();
     } catch (removeError) {
-      error.value = `删除失败: ${removeError instanceof Error ? removeError.message : '未知错误'}`;
+      error.value = `删除失败: ${
+        removeError instanceof ApiError
+          ? apiErrorMessage(removeError, '删除失败')
+          : removeError instanceof Error
+            ? removeError.message
+            : '未知错误'
+      }`;
     }
   };
 

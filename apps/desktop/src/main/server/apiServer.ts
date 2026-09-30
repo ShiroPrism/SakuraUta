@@ -47,6 +47,7 @@ import {
   handleVideoPathRequest
 } from '../handlers/mediaHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
+import { handleAnkiCardsRequest, type AnkiCardsContext } from '../handlers/ankiHandlers.js';
 import {
   handleTokenizerDictionariesListRequest,
   handleTokenizerDictionaryDownloadRequest,
@@ -68,6 +69,7 @@ import * as libraryIndexer from '../services/libraryIndexer.js';
 import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
 import * as ttsService from '../services/ttsService.js';
+import * as ankiService from '../services/ankiService.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
@@ -315,6 +317,18 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleLineTokensRequest(req, res, songLibraryService.handleLineTokens)) {
+      return;
+    }
+
+    // Anki 制卡（ADR-0038 决策 3）：dbPath 与 mediaHandlers 同源（getCurrentDbPath），
+    // 不再有 main/index.ts 自算的第二份路径真相。
+    const ankiCtx: AnkiCardsContext = {
+      getDbPath: () => searchRuntime.getCurrentDbPath(),
+      resolveAudioPath: searchRuntime.handleResolveAudioPath,
+      submitAnkiCard: ankiService.submitAnkiCard
+    };
+
+    if (await handleAnkiCardsRequest(req, res, ankiCtx)) {
       return;
     }
 

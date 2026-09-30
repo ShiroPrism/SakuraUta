@@ -109,3 +109,35 @@
 - **【来自子任务 3 · 补充既有条目】CLI spawn VOICEVOX 后从不停止**（`cli.ts:590`）：本次未动（Q12=a）；包内超时 kill 修复（R3）自动惠及 CLI 的超时路径。implement.md 步骤 4.6 的 dev Ctrl+C 实测结果**待主会话实机验证后补记**（baseline.md §四已给出操作指令）。
 - **【来自子任务 3】端口被外部进程占用时 `ensureRunning` 可能把 spawn 身份记在一个没在服务的 child 上**：`/version` 探测只认端口不认进程，竞态窗口存在。本次刻意不修（父 PRD 非目标明列），记录在此。
 - **【来自子任务 3】后台模型下载被退出打断时 `.part` staging 可能残留**（清理只在 catch 里跑，`ttsService.ts` 的 `startModelInstall`）：prd R5 给了「记债 or 顺带清理」二选一，**选择记债**——before-quit 预算只有 2s，删大文件可能超预算挤掉引擎回收；残留无害（下次安装同名模型会覆盖 staging）。
+
+## §文档失效点（续：子任务 4 `09-30-search-recall-single`）
+
+- `packages/search/README.md:12` | 「限制最多 16 个候选词」 | **假**：预算是 32、单一来源已收敛为 `@okashi/jp-nlp` 的 `SEARCH_CANDIDATE_BUDGET`，且**住在调用方**（`searchAny` 只 trim+dedup，`search/src/index.ts:109`） | 改为「预算 32 由调用方截断（desktop / CLI 各自 slice），常量单一来源于 jp-nlp」
+- `packages/search/README.md:19` | 「`lt.surface IN (...)`」 | **假**：SQL 只匹配 `base_form` / `reading`（`search/src/index.ts:149`）；surface 从不参与匹配（CLI 的 `includeSurface:true` 是纯占预算的固化现状） | 更正为实际 SQL 口径
+- `packages/search/README.md:41-43` | 「desktop 在上游负责候选生成」 | 本任务落地后**变为假**：候选生成收敛在 `@okashi/jp-nlp` 的 `buildSearchCandidates`，desktop 与 CLI 都只是调用方 | 改为指向 jp-nlp 编排 + `pnpm check:search-recall`
+- root `AGENTS.md`「⚠️ 已知未收敛：搜索召回…两处已分叉」整段 | 描述 A-03 未收敛现状 | **已收敛，整段失效** | 删除，或改写为「已收敛（ADR-0039）：编排在 jp-nlp `buildSearchCandidates`，分歧以 `SEARCH_CANDIDATE_PRESETS` 固化，golden 门禁 `pnpm check:search-recall`」
+- root `AGENTS.md` §常用命令 | 无搜索门禁入口 | 缺 `pnpm check:search-recall` | 补一行（改召回/候选口径必跑）
+- root `AGENTS.md` §改动入口表「搜索召回 / 排序 / 跨语言汉字」行 | 只指 ADR-0008/0009/0010/0017 | 新增单一实现的落点与门禁 | 补「ADR-0039 + `pnpm check:search-recall`（golden 逐位比对）」
+- `packages/AGENTS.md` §包职责 `jp-nlp` 条目 | 未含召回编排 | 新增职责：搜索召回候选编排（`buildSearchCandidates` + `SEARCH_CANDIDATE_PRESETS` + `SEARCH_CANDIDATE_BUDGET`） | 补该职责；同时 §验证重点「搜索/召回改动至少回归…」的散文词表改为**指向** `pnpm check:search-recall`（权威词表在 `tests/check-search-recall.mjs`，散文保留为人类可读摘要）
+- `apps/desktop/AGENTS.md` §验证重点「改搜索 UI 或结果结构」条 | 散文回归词清单（权威清单见 packages/AGENTS.md） | 同上，门禁已脚本化 | 改为指向 `pnpm check:search-recall`；实机回归词保留
+- `apps/desktop/AGENTS.md:41`「边界门禁…断言**四条**边界」 | check-architecture 现有**五条** gate（新增 `single-recall-orchestration`，依据 ADR-0039、首次覆盖 `packages/cli/src`，不属于 ADR-0038 四边界） | 措辞过期 | 改为「四条边界 + 召回编排单一实现门禁」或指向 `tests/check-architecture.mjs` 的 GATES
+
+## §ADR-0039 素材（续：子任务 4 `09-30-search-recall-single`）
+
+- **为什么共享编排落 `@okashi/jp-nlp` 而不是 `packages/search`**：ADR-0017:30 明确拒绝给查询层加 `@okashi/jp-nlp` 依赖——理由是会把 Lindera native 绑定拖进 `packages/search` 与它的单测（search 的 deps 至今只有 `@okashi/core` + `better-sqlite3`，本任务保持其**源码零改动**）。jp-nlp 本来就拥有全部变体原语（`expandKanaVariants` / `expandReadingCandidates` / `expandKanjiVariants` / `expandJapaneseVerbForms` / `normalizeJapaneseInput`）与 `analyzeForSearch`，编排放在原语旁边是最自然的内聚；新建 package 被 ADR-0038「明确不做」禁止。落点 = `packages/jp-nlp/src/search-candidates.ts`。
+- **为什么用参数固化分歧而不裁决**：`change-log/0.3.0.md:22`（desktop **刻意移除**動詞変形）与 `change-log/0.9.0.md:32`（分层预算**含**動詞変形）互相矛盾 ⇒ 该决策从未被干净做过，裁决需要产品判断，不该搭收口的车。固化形式 = `SEARCH_CANDIDATE_PRESETS.{desktop,cli}`（**唯一** flag-set 真相）；golden 门禁直接消费同一份 presets，调用方与门禁不可能漂移；改 preset = 改 golden = 必须显式、独立 commit。⚠️ 局限：门禁不能防「调用方换用另一个 preset」（那会红 golden，因为两侧候选数组不同——实际上会被 golden 抓住，前提是新组合的输出与 golden 不同）。
+- **为什么 core 有两个词性谓词**：`isContentPos` = **包含式**白名单（ADR-0013/0017 词频统计与展示口径，只认 `CONTENT_POS_HEADS`）；`isRecallContentPos` = **排除式**规则（召回口径：只排 `助詞/助動詞/記号`，放行 `unknown`/`接続詞`/`感動詞`）。**合并它们会静默改变召回**——候选集与「整词优先早退」判定（`shouldPreferWholeWordSearch` 用同一谓词）都会变。`packages/core/tests/pos-taxonomy.test.ts` 用**对照断言**钉住两者对 `unknown`/`接続詞`/`感動詞` 答案相反；搬迁三步语义（① `pos?.trim() ?? ''` ② **空串返回 false** ③ 前缀排除）逐步有用例（丢②会让 pos 缺失 token 从排除变放行）。
+- **jp-nlp → core 新增依赖边的理由（R5 采纳方案，未退备选）**：AGENTS.md 记载的依赖方向就是 `core ← 其余包`；core 零依赖 ⇒ 结构上不可能成环；ADR-0017:30 反对的是反方向（search → jp-nlp）。验证：`pnpm install` 链接、core/jp-nlp build、全量 typecheck、`pnpm test`、CLI 实机（dev:cli 走 dist）全绿，无构建/打包问题 ⇒ **注入谓词的备选方案未使用**。
+- **golden 逐位比对作为「零行为改变」证明的方法论**：候选生成是纯函数（词 → 分析 → 候选数组），golden 不需要曲库 DB、只需 pin 版本词典。流程 = 先纯提取两边内联编排 → 临时脚本 dump **当前真实代码**的候选数组（13 词 × desktop/desktopWordLayer/cli）→ 建 builder + 委派 → 永久门禁 `tests/check-search-recall.mjs` **直接调 builder**（两套 preset，不依赖本地函数存在——规避 design §10 回滚陷阱）逐位比对（顺序敏感，因为调用方 `slice(0,32)` 使插入序可观察）。sha256 证据链：步骤 2 捕获 `5286639a…`，步骤 3/4 后 `sha256sum -c` OK（零改动）；步骤 5 独立变更（+3 探针、既有 13 词零变化，程序化断言）。纪律：**golden 变了绝不许改 golden**，先找第一个不同下标回 design §3bis 核对层序。
+- **golden 的词典口径（环境无关性决策）**：门禁与捕获固定 **ipadic 默认 + cc-cedict 双路**，**不加载用户词典**（`data/user-dict` 是 gitignore 的用户数据）、不读 settings.json 的词典选择——否则 golden 随机器漂移。分工：golden 钉「编排逻辑」，CLI 实机基线（cli-baseline.txt）钉「生效词典下的端到端输出」。默认词典若变更，golden 需显式重捕获。
+- **`single-recall-orchestration` gate 是启发式的局限**：pattern = 五个标识符（四个变体原语 + `SEARCH_CANDIDATE_BUDGET`）后接 `=` 或 `(`；防的是「在 desktop main / CLI src 里重新拼一套编排」这一具体复发形态。它**不能证明语义唯一**（改名局部变量、经中间模块转发可绕过）；`analyzeForSearch` 刻意不在列（共享原语入口，两边合法调用，重复的是分层编排不是分析调用）。语义唯一性由 golden 门禁补位：绕过 arch gate 重写编排的人仍会在改 builder 时撞红 golden。import 清单、`slice(0, SEARCH_CANDIDATE_BUDGET)`、注释行均不命中（夹具自检钉住「会红」与「不误伤」两面）。首次把 `packages/cli/src` 纳入 check-architecture 扫描。
+- **整词优先早退的三条既有行为（别顺手"修"）**：① 早退是**调用方控制流**（`executeSearch` 内），不进 builder；② 早退 `searchAny(wordLayer)` **刻意不带 `primaryTerm`**（换了排序键——`search/src/index.ts:241-288` 的 whole-strength 打分依赖它）；③ 早退路径**刻意不做 32 预算截断**（正常路径才截）。②③ 都有代码注释 + golden 的 `desktopWordLayer` 条目（触发词 `食べて寝る`，实测触发判据成立）钉住。
+- **builder API 形状决策（对 design §6 草案的改良）**：草案的 `wordLayerOnly` flag 未落地——照草案 desktop 需要**二次调用** builder（早退判定前后各一次），会产生第二次 `analyzeForSearch` 往返（WorkerAnalyzer 是跨线程请求），原实现没有。改为结果**恒带 `wordLayer` 字段**（L1 快照），`executeSearch` 只调一次；语义等价且更贴近现状。ADR 若引用 design §6 伪代码需按此更新。
+- **R6（CLI romaji）的隔离证明**：翻转 `PRESETS.cli.normalizeRomaji` 后，既有 13 词 × 全部 golden 键**程序化断言零变化**；只有 `kawaii`/`damasu`/`itai` 的 cli 条目变化（`["kawaii"]` → `["kawaii","かわいい","カワイイ"]` 等）；实机 `dev:cli -- search kawaii` 从 `No result` 变为有结果。design §8 担心的「归一化溢出到非 romaji 输入」**未发生**（中止判定未触发）。
+- **CLI 的 hangul 输入在 R6 后仍然等价（实测，非假设）**：CLI preset `hangulGuard:false` + `normalizeRomaji:true` 下，谚文输入经 wanakana `toKana(...,{IMEMode:true})` 与 `toHiragana` 均**原样透传**（node 实测 identity）⇒ `normalizedWord === originalWord === hiraganaWord`，forms 与修复前一致、分析文本等价（analyzeForSearch 内部 trim）。desktop 的 hangulGuard 是为「绕过 wanakana」存在的守卫，CLI 无守卫也行为等价；词表无谚文探针，此等价性由实测记录在此而非 golden 钉住。
+
+## §债务（续：子任务 4 新增/补充）
+
+- **【来自子任务 4 · 状态更新】UniDic 标点泄漏进搜索候选（Q27）**：规则本体已从 `searchEngine.ts:67-74` 搬进 core（`isRecallContentPos`，零行为改变）；泄漏面不变（`補助記号`/`空白`/`symbol`/`SY` 不被排除式规则覆盖）。已由 `packages/core/tests/pos-taxonomy.test.ts` 的显式用例**钉成「有意为之」**（含 `isSymbolPos` 对照，注明修它必须连 core 测试 + 召回口径一起显式变更）。仍只在换 UniDic 时可观察；本次不修。
+- **【来自子任务 4 · 状态更新】`expandVerbForms` / 整词优先 的 desktop ↔ CLI 分歧**：已固化为 `SEARCH_CANDIDATE_PRESETS` 的 flag 组合（jp-nlp 单一来源），golden 钉住两套输出。**裁决仍待产品判断**；裁决时改 preset + 独立 commit 更新 golden（既有词条目变化必须在该 commit 内可解释）。
+- **【来自子任务 4 · 无新债记录】R6 中止判定未触发**：CLI 打开 `normalizeRomaji` 后既有 13 词 golden 零变化（程序化断言），「romaji 归一化溢出到非 romaji 输入」的风险**未成为事实**，不记债。

@@ -12,12 +12,13 @@
 
 - [ ] 0.1 `git status` 干净；`pnpm typecheck && pnpm test && pnpm check:architecture && pnpm --filter @okashi/desktop build` 记录基线全绿
 - [ ] 0.2 确认 `pnpm fetch:dicts` 已执行（词典在位）；否则门禁与 golden 都无法产生
-- [ ] 0.3 **逐行读** `searchEngine.ts:139-199`，把 design.md §3 的消歧点 1、2 与 §4 的双路推导**用实际代码确认**，把结论写回本子任务的 design.md（修正草案层序）
-- [ ] 0.4 **逐行读** `cli.ts:209-250`，确认消歧点 3、4
-- [ ] 0.5 确认 desktop 整词优先早退路径（`:158-172`）**是否也 slice 到 32**、是否真的不带 `primaryTerm`
+- [x] 0.3 **逐行读** `searchEngine.ts:139-199`，把 design.md §3 的消歧点 1、2 与 §4 的双路推导**用实际代码确认** —— **已完成（2026-09-30）**，结论写回 design.md **§3bis**（定稿层序 + 消歧点答案表 + 两个草案漏掉的细节）
+- [x] 0.4 **逐行读** `cli.ts:209-250`，确认消歧点 3、4 —— **已完成**，见 design.md §3bis
+- [x] 0.5 确认 desktop 整词优先早退路径（`:158-172`）**是否也 slice 到 32**、是否真的不带 `primaryTerm` —— **已完成**：`searchAny?.(expandedWholeWordCandidates)` 只传一个参数（**确实不带 primaryTerm**），且**不做 slice**；返回的 `query.candidates` 也是未截断那份。详见 design.md §6
 - [ ] 0.6 记录 CLI 当前输出基线：`pnpm dev:cli -- search 食べる`、`search 可愛い`、`search 押し寄せる` 的**完整 stdout**，存进本任务目录（步骤 5 之后要逐字比对非 romaji 部分）
 
-**Review gate**：0.3–0.5 没做完就不要写 builder。design.md §3 的层序是**推导草案**，照着它盲写会把重构变成猜测。
+**Review gate**：~~0.3–0.5 没做完就不要写 builder~~ **0.3–0.5 已完成**，builder 可直接照 design.md §3bis 实现。0.6 仍需在步骤 1 之前做完。
+⚠️ 步骤 2 的 golden 词表**必须包含一个能触发整词优先早退的多動詞查询**（判据见 design.md §6），否则 `isRecallContentPos` 搬迁对早退判定的影响无从验证。
 
 ## 步骤 1 — 纯提取（零行为改变）
 

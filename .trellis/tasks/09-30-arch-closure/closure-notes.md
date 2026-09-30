@@ -22,6 +22,13 @@
 - root `AGENTS.md` §核心边界第 3 条 | 「renderer 唯一业务入口是 `renderer/utils/apiClient.ts`」 | 本次收敛后这句**才真正成立**（此前 16 个文件约 34 处裸 fetch） | 补一句基址单一真相与媒体字节例外清单的位置，指向 `apiClient.ts` 头部
 - `.trellis/spec/frontend/state-management.md:96-100` | 声称 `preload.ts` 暴露 `search` / `wordStats` / `resolveAudioPath` / `getLibraryRevision` / Anki 三个方法 | 前四个**本来就不存在**（ADR-0038:37 已随迁移删除），Anki 三个将在子任务 2 删除；`:99` 还写 `localhost:3001` | 改为实际面（`pick-*` / `window-*` / `on*` / `getAppInfo`），并把 `:99` 改为「一律经 `renderer/utils/apiClient.ts`」。⚠️ `:100` 自称「已按实际通道更正」却仍是错的 —— 修正时留一句指向 `window.okashi` 白名单 gate，说明该清单不再靠散文维护
 
+### 来自子任务 2（`09-30-anki-http-first`）
+
+- `.trellis/spec/frontend/state-management.md:98` | 「…/ Anki 三个方法」 | 子任务 2 已删除 preload 的三个 Anki 桥，`window.okashi` 现在**只有**白名单成员（`getAppInfo` / `pick*` / `window*` / `on*`），且由 `no-ipc-business-search` gate 钉住 | 上面子任务 1 那行的修正现在可以落地为最终事实；补一句「该面由 `tests/check-architecture.mjs` 白名单断言，不再靠散文维护」
+- `apps/desktop/AGENTS.md` §目录结构 `handlers/` 条目 | 列举 `mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts` 等 | 新增 `ankiHandlers.ts`（`POST /api/anki/cards`，transport-only）；`services/ankiService.ts` 的**下游从 IPC handler 变成 HTTP handler**（service 本体零改动） | handlers 列举处补 `ankiHandlers.ts`；§验证重点可补一行「改 Anki 链路：领域结果一律 200 + `AnkiSubmitResult`，只有 400（body 非法）/ 500（未预期）非 200；`apps/desktop/tests/anki-handler.test.mjs` 钉住形状」
+- `apps/desktop/AGENTS.md` §本地约定「三方一致」 | `window.okashi` / HTTP API / Renderer 类型声明三方一致 | Anki 已从 `window.okashi` 面移到 HTTP 面；三方一致清单里 Anki 只剩「HTTP API ↔ Renderer 类型声明」两方（`shared/types/anki.ts` 仍是共享类型源） | 措辞不必改（规则仍成立），但举例时不得再拿 Anki 当 IPC 方法示例
+- root `AGENTS.md` §核心边界第 3 条 / §改动入口表 | 「IPC 只承载原生面」 | 本次之后才**真正无例外**：renderer 裸 fetch 只剩 `apiClient.ts` 本体、`useTtsPlayer.ts`（媒体字节例外）、~~`useAnki.ts:42`~~（已删）—— 子任务 1 登记的例外清单第 5 条（外部 AnkiConnect）**随之失效，应从清单移除** | 子任务 5 更新例外清单为 4 条
+
 ## §ADR-0039 素材
 
 > 需要进 ADR 的决策理由、被否决的备选方案、以及「无背景会让未来读者困惑」的点。
@@ -33,6 +40,12 @@
   - 新增两个 glossary 词条：`产品运行环境（Product Runtime）` / `浏览器联调模式（Browser Dev Mode）`，并点出与 `原生面` / `业务通道` 的配套关系（`原生面` 只在产品运行环境存在，浏览器联调模式下天然缺失 —— 这正是它"辅助"而非"产品"的技术表现）。
   - 既有的廉价降级守卫（`useSettings.ts:242-243,263,284,316`、`useDictionaries.ts:63-64`、`useTtsEngine.ts:267-268` 的「当前模式不支持…」）**刻意保留**：它们零成本，且让开发辅助环境不至于无声失败。ADR 要写明这一点，否则下一个人会把它们当"为浏览器模式维护的产品降级逻辑"删掉。
 - **【本次策略调整连带移除的一条例外】** 原父 PRD 的「行为改变例外之一：浏览器模式 Anki 获得音频切片」**已删除**。理由：浏览器模式不是产品运行目标，其行为变化不构成产品行为改变。删除 `useAnki.ts:37-210` 后浏览器模式 Anki 顺带获得音频，是免费副作用，不验证、不记例外。change-log/0.38.0.md 的例外清单因此从三条变**两条**（hostname 统一 + CLI romaji）。
+- **【来自子任务 2】Anki 为什么必须从 IPC 迁走**：ADR-0038:36 的 IPC 保留清单是**封闭的**（`pick-*` / `window-*` / 事件推送 / `get-app-info`），Anki 三个方法不在其中 —— 迁移前代码与 ADR 直接矛盾且无任何 ADR 背书。迁移后 `window.okashi` 面**恰好等于**白名单，并由 `no-ipc-business-search` gate（本子任务启用）钉住；`browseAnkiMediaPath` 留下是因为它复用的 `pick-library-directory` 是**原生系统目录对话框**（决策 3 明列的原生面），不是 Anki 专属 IPC。
+- **【来自子任务 2】为什么领域失败返回 200 而不是 4xx（design.md §1，重要判例）**：`POST /api/anki/cards` 对所有领域结果（成功 / 去重 append / AnkiConnect 不可达 / 数据库未就绪）返回 `200 + AnkiSubmitResult`（形状逐字不变），只有 body 非法 → 400、未预期异常 → 500。理由：「AnkiConnect 没开」「找到重复笔记」是**领域结果**不是 HTTP 层失败，renderer 靠 `result.status` 分支处理；映射成 4xx 会迫使所有调用方重写并改变错误语义。**HTTP-first 不等于把所有失败都变成 HTTP 错误码** —— 未来读者看到 200 里有 `status:'error'` 时，答案在这条。
+- **【来自子任务 2】为什么不补 legacy `okashi.db` fallback（Q21）**：`data/` 实测只有 `okashi.sqlite`；其余全部模块（searchRuntime / libraryIndexer / dictionaryService / mediaHandlers / indexWorker）早已走 canonical 解析，只有 legacy 文件的机器上它们今天已经在用 `okashi.sqlite`。补 fallback 等于把没人需要的兼容分支提升为全局规则。删除 `resolveDesktopDbPath` 后 Anki **加入**既有行为（经 `getCurrentDbPath()` → `resolveWorkspacePaths`，自动获得 `settings.json` 优先级与 `OKASHI_DB_PATH` env override —— 迁移前 Anki 两者都无视）。
+- **【来自子任务 2】ffmpeg 子进程是被批准的例外（Q29=d 落地形式）**：`ankiService.sliceAudio` 经 `fluent-ffmpeg` 在 main 起子进程，是 `no-child-process` gate 正则的盲区（只匹配 `spawn(` 等字面量）。**刻意不改规则、也不加 in-code 豁免标记**（gate 本来就不命中它，加 `arch-gate:allow-*` 反而制造需要收网的豁免）——「登记」的形式就是本条 + ADR-0039 正文：ffmpeg 切片是秒级、有终态回调、失败会以领域错误返回，属已批准的 main 侧子进程。
+- **【来自子任务 2】为什么 Anki 只有 handler 形状测试、没有端到端测试（design.md §8）**：端到端需要真实 Anki + AnkiConnect + collection.media 目录 + ffmpeg，环境相关，违反「测试必须环境无关」。落地为 `apps/desktop/tests/anki-handler.test.mjs`（stub service，钉住 400/200/500 与领域结果透传，由既有 `check:renderer` 自动发现）。「Anki 无端到端测试」是**决定**不是疏漏。
+- **【来自子任务 2】单次 await 而非 task+poll（Q22）的核验结论**：`apiServer` 的 `createServer`/`listen` 未显式设任何 timeout；Node 默认 `requestTimeout=300s` 只约束接收请求侧。ffmpeg 句级切片是秒级操作，落在安全区，无需 task+poll（task+poll 的先例是分钟级的 TTS 模型安装）。
 
 ## §文档失效点（续：Q36 环境定位策略）
 
@@ -64,3 +77,5 @@
 - **`useTokenization.ts:153-156` 的 `AbortError` 分支不可达** —— signal 从未接进 fetch，不会产生 AbortError。留着无害；删除属清理而非收口。
   ⚠️ **同时纠正一处审计结论**：`fetchAbortController`（`:61,126-129,149`）**不是死代码**。它的 signal 确实没接进 fetch（所以不做网络取消），但 `:149` 用它做「本次请求是否已被更晚一次顶掉」的**陈旧守卫**，删掉会让旧响应覆盖新行的分词。子任务 1 的 prd/implement 里「删掉死 AbortController」那一条**作废**，实际处置 = 保留 + 加注释说明它不是死代码（已落地）。
 - **⚠️ 给子任务 2 的前置纠正**：`AnkiCardModal.vue:149` **正在 import** `AnkiLyricLine`（`@shared/types/anki.js`）并用它标注 `/api/lyrics-metadata` 的响应。子任务 2 的 R2 写「删 `AnkiLyricLine`（若确认无其它消费者）」—— **前提不成立**，它有活的消费者。处置：保留该类型，或把它随 HTTP 响应类型重新安置；不要在 R2 里直接删。
+- **【来自子任务 2 · 备注（非债）】迁移带来的一处可观察文案差异（改进向）**：service 抛错场景（如 `该笔记的 4 个例句槽已满，无法继续追加`、note type 创建失败）旧 IPC 路径经 Electron 包装成 `Error invoking remote method 'anki-submit-card': Error: <文案>` 展示给用户；新 HTTP 路径是 500 `{error: <文案>}` → `ApiError.detail` → 用户看到**干净文案**。所有 200 领域结果文案（成功 / append / AnkiConnect 不可达 / 数据库未就绪）逐字不变。change-log/0.38.0.md 记 Anki 迁移时顺带提一句即可。
+- **【来自子任务 2 · 确认】上一条前置纠正已采纳**：`AnkiLyricLine` **保留**（活消费者：`AnkiCardModal.vue:149,171,223` 与 `AnkiCardPayload.selectedLines`）；`ankiService.checkAnkiAvailable` 同样保留（内部消费者 `submitAnkiCard:309`，只是失去了 IPC 外部调用方）。子任务 2 未删除任何有消费者的符号。

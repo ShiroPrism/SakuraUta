@@ -32,7 +32,7 @@
 
 词典依赖：需要 `pnpm fetch:dicts`。AGENTS.md 已把它列为新环境的既定前置（与 `pnpm install` 并列写在同一行），因此它属于**声明过的项目资产**，不算「环境相关」。词典缺失时门禁**失败并打印可操作提示**（`请先执行 pnpm fetch:dicts`），**不静默跳过** —— 静默跳过等于门禁失效。
 
-## 3. builder 的规范层序
+## 3. builder 的规范层序（⚠️ 推导草案，**已被 §3bis 的逐行核对结论取代**；保留供对照）
 
 ```
 buildSearchCandidates(input, options) -> string[]
@@ -70,6 +70,67 @@ dedup（保留首次出现位置）→ slice(0, SEARCH_CANDIDATE_BUDGET)
 4. CLI 的 `expandReadingCandidates(allTokens)` 相对 token 循环的位置
 
 步骤 3 的 golden 比对会自动抓住这里猜错的地方 —— 但不要依赖它来「试出」正确顺序，那会把重构变成盲改。
+
+## 3bis. builder 的规范层序（**定稿：2026-09-30 逐行核对 `searchEngine.ts:114-215` 与 `cli.ts:183-262` 后确认**）
+
+四个消歧点全部有答案，据此定稿：
+
+```
+buildSearchCandidates(input, options) -> string[]
+// 全程用一个「插入序去重」累加器（desktop 用 Set、CLI 用 seen+array，语义相同）
+
+L1 词形层
+   if (options.hangulGuard && containsHangul(trimmed)) → forms = [trimmed]，且**跳过 wanakana**
+   else if (options.normalizeRomaji) → forms 按此顺序与条件：
+        ① originalWord（若非空）
+        ② normalizedWord（若非空）
+        ③ hiraganaWord —— **仅当 ≠ normalizedWord 时**才加（searchEngine.ts:146；草案漏了这个条件）
+   else → forms = [trimmed]
+   push 全部 forms；**然后**对 forms 的快照逐个 push expandKanaVariants(form)
+        （searchEngine.ts:150-154 遍历快照 ⇒ 变体自身不再被展开，非递归）
+   if (options.expandVerbForms && isLikelyJapaneseText(word)) push expandJapaneseVerbForms(word)   // cli.ts:213-217
+
+  ⇒ desktop = normalizeRomaji:true + hangulGuard:true + expandVerbForms:false
+  ⇒ CLI     = normalizeRomaji:false + expandVerbForms:true
+
+L2 token 层
+   sources = [jaPath?.length ? jaPath : routed, routed]      // 两边等价，见 §4
+   for tokenSource of sources:
+     tokens = tokenSource ?? []
+     filtered = options.posFilter === 'content' ? tokens.filter(isRecallContentPos) : tokens
+     for t of filtered:                                       // cli.ts:223-229 的顺序
+        push t.base?.trim()（非空才 push）
+        if (options.includeSurface) push t.surface
+        if (options.expandVerbForms && isLikelyJapaneseText(t.base)) push expandJapaneseVerbForms(t.base)
+     push expandReadingCandidates(filtered)                   // **token 循环外、source 循环内**
+
+L3 kanji 层
+   for seed of 累加器的快照:                                   // desktop :191 / CLI :237，都遍历快照 ⇒ 非递归
+     if (containsHan(seed)) push expandKanjiVariants(seed)
+
+dedup 已随累加器完成 → 返回**完整列表**（不截断）
+```
+
+**预算截断刻意不放进 builder**：desktop 在 `searchEngine.ts:199` 做 `[...set].slice(0,32)`，CLI 在 `cli.ts:250` 的**调用点**做 `candidates.slice(0,32)`。两处都是「拿到完整候选后再截」，所以 builder 返回完整列表、截断归调用方 —— 这样 `SEARCH_CANDIDATE_BUDGET` 常量可以移进 jp-nlp 单一持有，而 desktop 的早退路径**不截断**这一差异（见 §6）也能自然表达。
+
+### 消歧点答案
+
+| 消歧点 | 答案 | 证据 |
+| --- | --- | --- |
+| 1. desktop L1 是「三形态全入列后再逐形态做 kana 变体」还是「逐形态紧跟其变体」 | **三形态全入列后再做**，且遍历快照（非递归） | `searchEngine.ts:140-154` |
+| 2. desktop L2 的 `expandReadingCandidates` 在 source 循环内还是外 | **source 循环内、token 循环外** | `searchEngine.ts:175-188` |
+| 3. CLI L2 里 base / surface / verbForms 的相对顺序 | **base → surface → verbForms(base)**，逐 token | `cli.ts:223-229` |
+| 4. CLI 的 `expandReadingCandidates` 位置 | 与 desktop **同构**（source 循环内、token 循环外） | `cli.ts:221-234` |
+
+### 核对时新发现、草案漏掉的两点
+
+1. **`hiraganaWord` 是有条件加入的**：仅当 `!== normalizedWord`（`searchEngine.ts:146`）。若无条件加，虽然去重会吃掉重复项，但**插入序会变**，进而影响 `slice(0,32)` 的存活者。
+2. **CLI 的動詞変形有两道 `isLikelyJapaneseText` 闸**：L1 对 `word`（`cli.ts:213`）、L2 对**每个** `token.base`（`cli.ts:225`）。builder 必须两处都保留，否则非日语 token 会被多展开一批变体、挤占预算。
+
+### `isRecallContentPos` 搬进 core 时必须原样保留的三步
+
+desktop 的 `isContentTokenPos(pos?: string)`（`searchEngine.ts:67-74`）：① `pos?.trim() ?? ''` ② **空串返回 `false`** ③ `!(startsWith('助詞') || startsWith('助動詞') || startsWith('記号'))`。
+第 ② 步尤其不能丢：少了它，`pos` 缺失的 token 会从「排除」变成「放行」，静默改变召回。core 测试必须钉住这一条。
 
 ## 4. 已推导为「不可观察」的分歧
 
@@ -113,6 +174,10 @@ const candidates = buildSearchCandidates(input, DESKTOP_OPTIONS)
 ```
 
 ⚠️ 早退路径**不带 `primaryTerm`** 意味着换了排序键（`search/src/index.ts:241-288` 的 whole-strength 打分依赖它）。这是既有行为，**必须原样保留**，不要因为「看起来像 bug」而顺手补上 —— 那会改变多動詞查询的排序。
+
+⚠️ **早退路径还刻意不做预算截断**（2026-09-30 逐行核对确认）：`searchEngine.ts:159` 直接把 `expandedWholeWordCandidates` 整个交给 `searchAny`，**没有** `.slice(0, 32)`；返回的 `query.candidates`（`:167`）也是未截断的那份。而正常路径在 `:199` 截断、`:211` 返回截断后的那份。这正是「builder 返回完整列表、截断归调用方」这个分工的实证依据 —— 若把截断塞进 builder，早退路径的行为就会被静默改变。
+
+触发条件（`shouldPreferWholeWordSearch`，`searchEngine.ts:76-87`）：`normalizedWord` 非空且**不含空白** && content token **≥2 个** && 它们**全部** `pos` 以 `動詞` 开头。注意它用的 content 判定是 `isContentTokenPos`（即将搬进 core 的 `isRecallContentPos`），所以 R4 的搬迁会**同时影响这条早退判定** —— golden 里必须包含一个能触发早退的多動詞查询，否则这条路径的重构无从验证。
 
 ## 7. 门禁设计（R7 + R8）
 

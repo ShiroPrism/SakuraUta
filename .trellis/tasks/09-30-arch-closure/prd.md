@@ -45,12 +45,13 @@
 - 重命名 / 移动文件必须**单独一个 commit**（`git mv`），严禁与内容修改混在一起。
 - 审计中新发现的清单外违规：**默认只记债**（写入 `closure-notes.md` §债务），只有当它阻塞本子任务收口时才动，且必须在 change-log 单独说明。
 
-## 行为改变的两处明确例外（其余一律零行为改变）
+## 行为改变的三处明确例外（其余一律零行为改变）
 
-1. **hostname 从 `localhost` 统一到 `127.0.0.1`** —— 服务端只绑 IPv4（`apiServer.ts:367`），统一后消除 IPv6 偏好机器上的潜在失败。
+1. **hostname 从 `localhost` 统一到 `127.0.0.1`** —— 服务端只绑 IPv4（`apiServer.ts`），统一后消除 IPv6 偏好机器上的潜在失败。
 2. **CLI 获得 romaji 归一化** —— `pnpm dev:cli -- search kawaii` 今天返回 `No result`，修复后与 desktop 一致。
+3. **Anki 未预期异常的错误文案不再带 Electron IPC 包装前缀** —— 走 IPC 时 main 抛出的异常会被 Electron 包成 `Error invoking remote method 'anki-submit-card': Error: <msg>`，用户看到的就是这一长串；改走 HTTP 后 500 + `{error: <msg>}`，`apiErrorMessage` 取到干净文案。这是**离开 IPC 的必然结果**（无法、也不应该在 HTTP 上复刻 Electron 的包装格式），且是单向改善。仅影响「未预期异常」路径——领域失败（AnkiConnect 不可达等）本来就走 `{status:'error', message}` 带内返回，文案不受影响。
 
-> 原先这里有第三条例外「浏览器模式 Anki 获得音频切片」。按 §环境定位 的新策略，**浏览器模式不是产品运行目标，因此它的行为变化不构成产品行为改变**，该条已从例外清单移除。删除 `useAnki.ts:37-210` 后浏览器模式 Anki 会顺带走同一条 HTTP 路由并获得音频——这是免费的副作用，不需要验证、不需要记例外。
+> 原先这里还有一条例外「浏览器模式 Anki 获得音频切片」。按 §环境定位 的新策略，**浏览器模式不是产品运行目标，因此它的行为变化不构成产品行为改变**，该条已移除。删除 `useAnki.ts` 那 170 行第二实现后浏览器模式 Anki 会顺带走同一条 HTTP 路由并获得音频——这是免费的副作用，不需要验证、不记例外。
 
 ## 跨子任务验收标准（父任务持有，最终集成复核）
 

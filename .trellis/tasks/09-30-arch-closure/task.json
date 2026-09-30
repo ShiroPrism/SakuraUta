@@ -1,0 +1,32 @@
+{
+  "id": "arch-closure",
+  "name": "arch-closure",
+  "title": "架构收口：残留边界清理",
+  "description": "父任务：ADR-0038 收敛后残留边界问题的收口批次。持有源需求集、任务地图、跨子任务验收标准与已决决策 Q1-Q35。本身不是实现目标。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-09-30",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "09-30-renderer-apiclient",
+    "09-30-anki-http-first",
+    "09-30-tts-engine-lifecycle",
+    "09-30-search-recall-single",
+    "09-30-docs-drift"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

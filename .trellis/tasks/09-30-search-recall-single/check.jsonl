@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "父任务持有跨子任务验收标准与全局约束（含已决决策 Q1-Q35）"}
+{"file": "AGENTS.md", "reason": "全仓硬约束：四条边界、两条防复发元规则、验证要求、产物放置纪律"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范"}
+{"file": "packages/AGENTS.md", "reason": "验收依据：搜索/召回回归词、跨语言汉字、search error-model 用例必须绿"}
+{"file": "docs/adr/0009-query-dual-path-kanji-variants.md", "reason": "确认双路与汉字变体口径未被改变"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "确认没有产生第三份编排"}

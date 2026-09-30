@@ -1,0 +1,4 @@
+{"file": "AGENTS.md", "reason": "全仓硬约束：四条边界、两条防复发元规则、改动入口表、验证要求、产物放置与重命名纪律"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "上一轮收敛的四条边界与「明确不做」清单；本次收口的直接上游，其 :23 与「后果」段已被证实含失效陈述"}
+{"file": ".trellis/tasks/09-30-arch-closure/closure-notes.md", "reason": "跨子任务共享记录：文档失效点 / ADR-0039 素材 / 债务清单。父任务负责确保它被子任务 1-4 填充、被子任务 5 消费"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范，父任务做最终集成复核时的依据"}

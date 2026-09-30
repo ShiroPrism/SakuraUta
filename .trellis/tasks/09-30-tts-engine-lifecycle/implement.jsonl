@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "全局约束与 Q9-Q12/Q31 决策：会话内归属、before-quit 2s 硬上限、允许改 packages/tts、CLI 记债"}
+{"file": "docs/adr/0037-tts-engine-abstraction-and-interlude.md", "reason": "决策 5 已确立 spawn 身份概念；本任务补其未覆盖的退出期回收，必须与之一致"}
+{"file": "packages/AGENTS.md", "reason": "包级底线：改 packages/* 需 typecheck+test+CLI 冒烟；改完源码要先 pnpm build 才能在桌面端验"}
+{"file": "apps/desktop/AGENTS.md", "reason": "§验证重点 TTS 条的三条硬约束①②③与五项朗读回归（不得回归）；改 main/** 后必须重启 dev 应用"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "「明确不做」清单：不得引入 JobRegistry / EventBus / utilityProcess"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包与桌面端的构建/验证顺序"}

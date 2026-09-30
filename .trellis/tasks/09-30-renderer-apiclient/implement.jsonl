@@ -1,0 +1,10 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "全局约束与 Q13-Q19/Q29 决策：apiClient 扩展范围、媒体字节例外、失败契约保留策略"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界与 §验证重点：传输/handler/apiClient 条、六条曲库路径错误文案逐字不变、浏览器模式 0 error"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "决策 3（业务通道 HTTP-first、IPC 只承载原生面、媒体字节例外）与决策 4（handler = transport）"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "设置与状态的真源规则；:96-100 的 window.okashi 清单已失效，是本任务的修正对象之一"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 契约：缓存/dedup/世代守卫等承载性状态必须原样保留"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "renderer 布局与 ownership 规则，新建 utils/coverUrl.ts 需遵守"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "跨层类型同步要求（ApiError 新增字段）"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量底线"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层改动思考指南：renderer 传输层改动的连带面"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用优先：避免为 cover-file 再造第四份 URL 规则"}

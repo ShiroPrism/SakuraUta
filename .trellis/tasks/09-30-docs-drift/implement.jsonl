@@ -1,0 +1,8 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "全局约束与 Q3/Q30-Q35 决策：ADR 策略、术语落点、版本号、冻结边界、执行时机"}
+{"file": ".trellis/tasks/09-30-arch-closure/closure-notes.md", "reason": "子任务 1-4 追加的 §文档失效点 / §ADR-0039 素材 / §债务 —— 本任务的主要输入"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库文档治理与运维规范"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "版式与注记风格的样板；其 :23 与「后果」段是本任务的注记对象"}
+{"file": "docs/adr/0037-tts-engine-abstraction-and-interlude.md", "reason": "既有修订注记风格的样板；本任务要给它追加退出期回收注记"}
+{"file": "docs/adr/0018-library-revision-cache-invalidation.md", "reason": ":73 的 0.37.x 更新注记是仓库既有的注记范式"}
+{"file": "packages/AGENTS.md", "reason": "修正对象之一（:7「可 CLI 调用」）"}
+{"file": "apps/desktop/AGENTS.md", "reason": "修正对象之一（:95,100 坏链、TTS 第④条、传输条）"}

@@ -1,0 +1,5 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "父任务持有跨子任务验收标准与全局约束（含已决决策 Q1-Q35）"}
+{"file": "AGENTS.md", "reason": "全仓硬约束：四条边界、两条防复发元规则、验证要求、产物放置纪律"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范"}
+{"file": "apps/desktop/AGENTS.md", "reason": "验收依据：grep 断言（new Database 只在 indexDb）、传输/handler 条、浏览器模式 0 error"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查四层是否真的同步（类型/调用方/handler）"}

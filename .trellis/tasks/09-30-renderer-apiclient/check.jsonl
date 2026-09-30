@@ -1,0 +1,5 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "父任务持有跨子任务验收标准与全局约束（含已决决策 Q1-Q35）"}
+{"file": "AGENTS.md", "reason": "全仓硬约束：四条边界、两条防复发元规则、验证要求、产物放置纪律"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范"}
+{"file": "apps/desktop/AGENTS.md", "reason": "验收依据：§验证重点 传输/apiClient 条、六条错误文案、浏览器模式控制台 0 error"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量验收底线"}

@@ -1,0 +1,7 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "父任务持有跨子任务验收标准与全局约束（含已决决策 Q1-Q35）"}
+{"file": "AGENTS.md", "reason": "全仓硬约束：四条边界、两条防复发元规则、验证要求、产物放置纪律"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范"}
+{"file": ".trellis/tasks/09-30-arch-closure/closure-notes.md", "reason": "确认 §文档失效点 已逐条消费、§债务 已进 change-log"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "文档治理规范符合性"}
+{"file": "apps/desktop/AGENTS.md", "reason": "确认新写进去的边界描述与实际代码一致"}
+{"file": "packages/AGENTS.md", "reason": "确认新写进去的包职责与实际代码一致"}

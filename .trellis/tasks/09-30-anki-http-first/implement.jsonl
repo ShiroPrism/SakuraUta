@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "全局约束与 Q20-Q23/Q29/Q31 决策：迁移范围、DB 路径、ffmpeg 长请求形状、gate 启用时机"}
+{"file": ".trellis/tasks/09-30-renderer-apiclient/design.md", "reason": "硬前置：ApiError.detail 的形状与 message 前缀陷阱（本任务错误文案逐字透传依赖它）"}
+{"file": "apps/desktop/AGENTS.md", "reason": "§目录结构 handlers/usecases/services 分层与依赖顺序；§本地约定 三方一致（main/preload/env.d.ts）"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "决策 3 的 IPC 保留清单是封闭的且不含 Anki —— 本任务的 ADR 依据；决策 4 handler = transport"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "Anki 设置今天存 localStorage 的规则（本次不搬，记债）"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 main/preload/renderer/shared 四层同步改动的思考指南"}

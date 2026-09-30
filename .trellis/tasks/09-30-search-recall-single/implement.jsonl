@@ -1,0 +1,8 @@
+{"file": ".trellis/tasks/09-30-arch-closure/prd.md", "reason": "全局约束与 Q7/Q24-Q29 决策：落点 jp-nlp、参数化保留分歧、isRecallContentPos 入 core、CLI romaji 修复、三条门禁"}
+{"file": "packages/AGENTS.md", "reason": "§包职责（jp-nlp 将新增召回编排职责）；§验证重点 搜索/召回回归词与 error-model 底线；core 纯函数必须有环境无关用例"}
+{"file": "docs/adr/0017-lyric-text-ingestion-filter.md", "reason": ":30 明确拒绝把 @okashi/jp-nlp 拉进查询层 —— 决定了共享 builder 不能放 packages/search"}
+{"file": "docs/adr/0009-query-dual-path-kanji-variants.md", "reason": "双路分析并集、汉字变体闭合、预算 16→32 分层 —— 两边均已合规，本任务只收敛份数"}
+{"file": "apps/desktop/AGENTS.md", "reason": "§验证重点 搜索 UI/结果结构条与跨语言汉字条（实机回归清单）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用优先：原语早已共享，重复的只有编排"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "core / jp-nlp / desktop / cli 四处联动"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "「明确不做」：不得新建 package、不得引入无 ADR 依据的抽象"}

@@ -1,0 +1,4 @@
+{"file": "AGENTS.md", "reason": "跨子任务验收标准的规范来源：check:architecture 无豁免、typecheck/test、desktop build、grep 断言"}
+{"file": "apps/desktop/AGENTS.md", "reason": "实现级回归清单，最终集成复核必须逐条走"}
+{"file": "packages/AGENTS.md", "reason": "包级验证底线，最终集成复核必须逐条走"}
+{"file": ".trellis/tasks/09-30-arch-closure/closure-notes.md", "reason": "确认 §债务 已进入 change-log 与最终报告，§文档失效点 已被子任务 5 全部消费"}

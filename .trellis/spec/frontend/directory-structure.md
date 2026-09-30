@@ -61,7 +61,7 @@ apps/desktop/src/renderer/
 
 ## Routing
 
-- `router.ts` is the single source of top-level navigation (ADR-0021): route table (`RouteRecordRaw`), `SIDEBAR_ITEMS`, and the pre-`createRouter` startup-route seeding all live here. `SIDEBAR_ITEMS` **is** the whitelist used by startup-route restore (`readStoredRoutePath`) — do not introduce a second view list.
+- `router.ts` is the single source of top-level navigation (ADR-0021): route table (`RouteRecordRaw`), `SIDEBAR_ITEMS`, and the pre-`createRouter` startup-route seeding all live here. `SIDEBAR_ITEMS` **is** the whitelist used by startup-route restore (`readStoredRoutePath`) — do not introduce a second view list. Startup-route restore must be seeded **before** `createRouter` runs (via `history.replaceState`) — seeding any later lets the initial hash fall back to the default route.
 - Route names reuse the `ViewId` union from `types/ui.ts`; views are eager-imported (no route-level code splitting in Electron).
 - **No parametrized sub-route exists any more** (0.34.0 removed `/playlists/:playlistId`; the folder view's selected directory is a `?dir=` **query on the same view**, not a nested route). Overlays, modals, the bottom player bar, and in-page sections (dictionary manager inside Settings) stay regular components.
 - `/` is a pure `redirect` to `/search` — **「搜词」is the landing page**, and it is the first `SIDEBAR_ITEMS` entry. There is no `home` route name: route `name` ↔ sidebar `id` is one-to-one, which is what the sidebar highlight and `pageTitle` derive from.
@@ -69,7 +69,7 @@ apps/desktop/src/renderer/
 
 ## Ownership Rules
 
-- `App.vue`: composition root only — module assembly, template binding, `provide`, mount bootstrap. No business rules (ADR-0022).
+- `App.vue`: composition root only — module assembly, template binding, `provide`, mount bootstrap. No business rules (ADR-0022). Design tokens (`--ok-*`) and global fallback styles live in its `<style>` — do not add a second global stylesheet.
 - `components/*`: view panels and focused UI interactions.
 - `composables/*`: reusable stateful behavior (search, playback, lyrics, settings, tokenization) **and** the app-shell modules that own shell state/rules (navigation, appearance, preferences, queue, panels, derived-data refresh).
 - `utils/*`: pure helpers with no Vue state (`formatTime`, `parseSongIdFallback`, `tokenDisplay`, `smoothScroll`, `lyricLines`, `audioUrl`).

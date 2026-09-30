@@ -31,23 +31,19 @@
   - `windows/mainWindow.ts`：窗口/菜单/窗口控制 IPC 创建逻辑
 - `src/preload/preload.ts`：`window.okashi` 桥接（构建为 `out/preload/preload.cjs`，沙箱要求 CJS）
 - `src/shared/types/*`：跨 main/preload/renderer 共享类型，通过 `@shared/*` 别名引用（同时在 `electron.vite.config.ts` 与 `tsconfig.json` 中配置）
-- `src/renderer/router.ts`：顶层路由唯一事实源（ADR-0021）——路由表、`SIDEBAR_ITEMS`、启动路由恢复（hash 模式，须在 `createRouter` 前以 `history.replaceState` 种入恢复目标）
-- `src/renderer/App.vue`：**组合根**（ADR-0022）——只做模块装配、模板绑定、`provide` 与挂载引导；状态与规则在 `composables/use*.ts`，View 的 props/事件投影在 `composables/useViewBindings.ts`；设计令牌（`--ok-*`）与全局兜底样式仍留在其 `<style>` 中（不新增全局样式文件）
-- `src/renderer/composables/useViewBindings.ts`：RouterView 绑定表唯一位置（ADR-0021/0022）——按路由 name 组装 props/事件；新增 View 必须在此补 case 并同步 `ViewBindingContext`
-- `src/renderer/env.d.ts`：Renderer 侧 API 类型
+- `src/renderer/**`（`router.ts` / `App.vue` / `composables/` / `views/` / `components/` / `env.d.ts`）：**布局与 ownership 规则见 [.trellis/spec/frontend/directory-structure.md](../../.trellis/spec/frontend/directory-structure.md)**（路由唯一事实源 ADR-0021、组合根 ADR-0022、启动路由恢复的种入时机）；新增 View 补 case 见 `frontend/index.md` §App Shell Boundaries。
 - `electron.vite.config.ts`：main/preload/renderer 三段构建编排（产物输出到 `out/`），main 构建入口固定为 `src/main/index.ts`
 
 ## 新增 main/ 子模块时的约束
 
-- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（依赖顺序：`indexDb`（被所有人依赖、自身不依赖任何人）与 `workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer`（其任务句柄 `indexTaskRunner` 依赖 `indexDb`）→ `apiServer` → `index.ts`）；`workers/` 与 `usecases/` 不参与该链。
+- 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（依赖顺序：`indexDb`/`workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer` → `apiServer` → `index.ts`；`indexTaskRunner` 依赖 `indexDb`；`workers/` 与 `usecases/` 不参与该链）。
 - ⚠️ **新增 / 移动 worker 入口时必须在 `electron.vite.config.ts` 的 main rollup `input` 里注册**，且引用 URL 用 `new URL('./<name>.js', import.meta.url)` —— 本目录模块会被打进 `out/main/main.js`，只有**同目录**解析才对（写成 `../workers/…` 会在运行时 `Cannot find module`，已踩过一次）。
-- 边界门禁 `pnpm check:architecture` 会断言上面四条边界（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）：新增违规会被拦下；确需暂缓的按 `// arch-gate:allow-<id> <理由>` 在文件里登记，**批次完成后删除豁免收网**。
+- 边界门禁 `pnpm check:architecture` 断言四条边界（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）；确需暂缓的按 `// arch-gate:allow-<id> <理由>` 登记，**批次完成后删除豁免收网**。
 - `main/index.ts` 只做 CDP 调试端口设置、`app` 生命周期钩子、`ipcMain.handle` 转发，不写业务逻辑；业务逻辑一律下沉到 `services/`。
 
 ## 本地约定
 
-- 保持 `window.okashi`、HTTP API、Renderer 类型声明同步演进。
-- 若新增或修改桌面端接口，至少同步更新：`src/main/index.ts`（及相应 `main/services/*`、`main/handlers/*`）、`src/preload/preload.ts`、`src/renderer/env.d.ts`。
+- 接口同步演进：新增或修改桌面端接口时，至少同步 `src/main/index.ts`（及相应 `main/services/*`、`main/handlers/*`）、`src/preload/preload.ts`、`src/renderer/env.d.ts` —— `window.okashi` / HTTP API / Renderer 类型声明三方一致。
 - 跨层共享类型放 `src/shared/types/*` 并通过 `@shared/*` 引用，不要用相对路径穿透 `main/preload/renderer` 层级。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
 - UI 组件优先使用现有 `shadcn-vue` 组件；仅在没有合适组件或确有定制需求时自行实现。
@@ -66,32 +62,31 @@ pnpm --filter @okashi/desktop build
 ## 验证重点
 
 - 通用改动：`pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击命中后播放、歌词联动。
-- 改索引族 / worker / 任务句柄（`libraryIndexer`、`indexTaskRunner`、`workers/indexWorker`）：`pnpm check:architecture`；实机跑一次增量索引 + 一次重建，并**取消**一次重建（worker 终止、进度不残留 InProgress、随后可立即重启任务）；`/api/settings` 的进度/状态字段名与语义**逐字不变**；打包产物（`pnpm package:desktop` 或 `.deploy-app`）上再跑一次增量索引。⚠️ 改 `packages/*` 后先 `pnpm build` 再验桌面端（包间解析走 `dist`）。
+- 改索引族 / worker / 任务句柄（`libraryIndexer`、`indexTaskRunner`、`workers/indexWorker`）：实机跑一次增量索引 + 一次重建，并**取消**一次重建（worker 终止、不残留 InProgress、随后可立即重启）；`/api/settings` 的进度/状态字段名与语义**逐字不变**；打包产物（`pnpm package:desktop` / `.deploy-app`）上再跑一次增量索引。
 - 改数据库访问：`grep -rn "new Database" apps/desktop/src/main` 只应命中 `services/indexDb.ts`；读路径不得写库；旧库首开应能自动收敛 schema（改名迁移 + 补列）。
-- 改传输 / handler / apiClient：业务一律 HTTP；新增 IPC 方法前先确认它属于「原生面」三类（对话框 / 窗口 / 事件）；`dev:desktop:browser`（无 preload）下业务页可用且控制台 **0 error**。
+- 改传输 / handler / apiClient：业务一律 HTTP、新增 IPC 前确认属「原生面」三类；`dev:desktop:browser`（无 preload）下业务页可用且控制台 **0 error**。
 - 改曲库路径校验 / 设置页「保存并重建」：六条错误文案**逐字不变**；校验类用例一律用**临时夹具目录**（不得拿真实曲库根当"应当失败"的输入，见 change-log/0.37.0.md 的事故记录）。
-- 改 App shell（App.vue / `composables/useViewBindings.ts` / shell 类 composable）或路由绑定：跑 **`pnpm check:app-shell`**（静态：侧栏 `SIDEBAR_ITEMS` / 路由表 / 绑定表**三方同源** + 视图文件存在 —— 拦「新建页面忘挂」）；dev 实例在跑时加 `-- --cdp` 做**七页导航 + 控制台零 error** 的实机冒烟（`window.okashi` 存在断言在内）。原 `verify-app-shell.mjs` 已丢失，本脚本接替其可执行部分。
-- 改搜索 UI 或结果结构：额外回归 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`。
+- 改 App shell（App.vue / `composables/useViewBindings.ts` / shell 类 composable）或路由绑定：跑 **`pnpm check:app-shell`**（静态：侧栏 `SIDEBAR_ITEMS` / 路由表 / 绑定表**三方同源** + 视图文件存在 —— 拦「新建页面忘挂」）；dev 实例在跑时加 `-- --cdp` 做**七页导航 + 控制台零 error** 的实机冒烟（`window.okashi` 存在断言在内；接替已丢失的原探针）。
+- 改搜索 UI 或结果结构：额外回归搜索基线词（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`；权威清单见 `packages/AGENTS.md`）。
 - 改跨语言/汉字搜索：额外回归 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，并确认日语汉字查询的 token 展示为日语词性/读音（ADR-0009）。
 - 改歌词/播放器交互：验证右键菜单不误关闭、字号调整不引起抖动、时间偏移可连续 `±0.5s` 累加且切歌归零、翻译/罗马音互斥、罗马音按空格分段显示。
 - 改全屏播放面板标题栏（`components/NowPlayingTitleBar.vue`、`NowPlayingOverlay.vue` 的 `chromeRevealed` 闸门、`window-*-fullscreen` IPC）：闸门判据取面板动画的 `animationend`（**别退回固定计时器**，真因见 `0.25.0`）；四键行为正确（全屏可进可退 / 最小化 / 最大化还原 / 关闭 = 关面板而非退出应用）。⚠️ **全屏是纯用户态**：三种进入顺序（先进全屏再开面板 / 开面板后用面板按钮进全屏 / 窗口态纯开关面板）下关面板，全屏必须**原样保持**，退场回调里**不得**出现 `exitFullScreen`。**改 `main/**` 或 preload 后必须重启 dev 应用**。细则与实测见 `change-log/0.32.1.md`。
 - 改外壳标题栏（`components/navigation/CustomTitleBar.vue`、`composables/useAppNavigation.ts` 的 `pageTitle`）：中段**只**表示当前页面名（面板开关、播放/队列状态都不得改变它，`0.26.0` 前有错文案分支）；左侧簇 `[收起/展开侧栏 / 全屏]` 的全屏按钮图标、`title`、`aria-pressed` 随状态同步且无应用菜单残留；右侧三键有 `aria-label`（`退出应用` hover 才走 `--ok-danger`）。
-- 改**窗口状态（全屏 / 最大化）的归属与同步**（`composables/useWindowControls.ts`、两栏的全屏/最大化显示位）：⚠️ 状态必须是**模块级单例**（两栏同挂载、共读一份**只读** ref，写只走变更原语）——**不得**退回「每个调用者一份 ref」（结构上必然分叉且不自愈）。⚠️ **事件通道不完备**：Windows「全屏态下点最大化」会静默退出全屏却 **0 次** `leave-full-screen`，所以必须有**以主进程真值收敛**的校验（连续两次读数相同 + 跨过最短观测窗口才收工，带世代守卫）。回归：①面板开与关两种情形下，两栏 `fullscreen` / `maximized`（`aria-pressed` 与 `title`）**逐字段相等且都等于** `windowIsFullscreen()` / `windowIsMaximized()`；②「先进全屏、再点最大化」这条**哑火路径**（`fs-event 0`）也必须收敛；③关/开面板后状态原样保持。判据取**主进程真值 + 两栏 DOM**，不看图标；断言**必须带收敛期限**（别固定 sleep 后一次取样）。这些不变量已脚本化：**`pnpm check:window-state`**（`apps/desktop/test/window-state-sync.test.mjs`，假桥重放哑火路径，环境无关）——原 `probe-14-*.mjs` 已丢失，本脚本接替；DOM 侧的 ①②③ 仍需实机按上述判据跑。细则见 `change-log/0.32.2.md` + `DESIGN.md` §窗口状态的唯一来源。
+- 改**窗口状态（全屏 / 最大化）的归属与同步**（`composables/useWindowControls.ts`、两栏的全屏/最大化显示位）：⚠️ 状态必须是**模块级单例**（两栏共读一份**只读** ref，写只走变更原语）——**不得**退回「每个调用者一份 ref」（结构上必然分叉且不自愈）。⚠️ **事件通道不完备**（实测「全屏态下点最大化」0 次 `leave-full-screen`）：必须有**以主进程真值收敛**的校验（连续两次读数一致 + 最短观测窗口 + 世代守卫；细则见 `change-log/0.32.2.md`）。回归（判据 = 主进程真值 + 两栏 DOM，不看图标；断言必须带收敛期限、别固定 sleep 后一次取样）：①面板开/关下，两栏 `fullscreen` / `maximized`（`aria-pressed` / `title`）**逐字段相等且都等于** `windowIsFullscreen()` / `windowIsMaximized()`；②「先进全屏、再点最大化」的**哑火路径**（`fs-event 0`）也必须收敛；③关/开面板后状态原样保持。不变量已脚本化：**`pnpm check:window-state`**（假桥重放哑火路径，环境无关）——DOM 侧的 ①②③ 仍需实机跑。细则另见 `DESIGN.md` §窗口状态的唯一来源。
 - 改滚动歌词首屏定位（`composables/useLyricsTimeline.ts`）：验证**打开面板后不需要等时间轴推进**就已定位（面板入场动画结束前活动行中心与容器中心偏差 ≤6px）、页签切回「滚动歌词」瞬时定位、用户手动滚动 850ms 内不被抢占；判据是「容器 `clientHeight > 0`」，**别退回用 `props.lyricPanelMode` 判页签**（面板实时页签是 `NowPlayingOverlay` 的局部 `rightTab`）。真因与有界重试口径（`CENTER_ATTEMPT_DELAYS_MS`）见 `change-log/0.26.0.md`。
-- 改曲库路径/重建/索引进度事件（`libraryEvents`、`/api/settings/library`）：在设置页把音乐库路径换成另一个目录并重建，验证「歌词统计」「五十音」两页**切到新库数据**（缓存按曲库版本失效）、重建期间统计页展示"重建中"而非旧数据、重建完成后自动更新，且歌曲列表自动刷新（ADR-0018）。
-- 改索引/分词/召回/schema 相关流程时：提醒执行 `pnpm dev:cli -- rebuild`。
+- 改曲库路径/重建/索引进度事件（`libraryEvents`、`/api/settings/library`）：设置页换库并重建 →「歌词统计」「五十音」**切到新库数据**（缓存按曲库版本失效）、重建期间展示"重建中"、完成后自动更新 + 歌曲列表刷新（ADR-0018）。
+- 改索引/分词/召回/schema：提醒执行一次重建（日常走桌面端「保存并重建」；CLI `pnpm dev:cli -- rebuild` 同源可用）。
 - 改分词调试页（`views/TokenizerView.vue`、`composables/useTokenizer.ts`、`/api/tokenize`）：验证多行含空行时行号与输入对齐、纯符号行显示「该行无 token」、语言徽标随行走（含 kana→ja、纯汉字无上下文→zh、纯拉丁→en）、「隐藏符号/未知词」默认关闭时可见 `記号` token、点击词块弹词典；并确认**零副作用**——`song_lyrics`/`lyric_tokens` 行数不变、`/api/library-revision` 不前进（ADR-0019）。
 - 改 token 展示口径（`renderer/utils/tokenDisplay.ts`）：播放面板与分词调试页共用该判定，两处一起回归；调试页可见 token 应是播放面板的**超集**（差集 = 被过滤的符号与 `unknown`）。
 - 改词典弹窗取数（`composables/useWordDetailPopup.ts`）：回归「播放面板点词块会暂停播放」与「切歌关闭弹窗」。
-- 改 **TTS 朗读 / 插曲 owner 链路**（`composables/useTtsPlayer.ts`、`composables/useTtsEngine.ts`、`components/TtsSettingsPanel.vue`、`usePlaybackInterlude` 的 owners 集合、`WordDetailPopup.vue`/`TokenizationPanel.vue` 的朗读按钮、`main/services/ttsService.ts`、`main/handlers/ttsHandlers.ts`、`/api/tts/*`、`POST /api/settings/tts`、`pick-vvm-model-file` IPC）：⚠️ 朗读是插曲（ADR-0034）的**第二个触发源**，**不是第五条 lane**；begin/end/abandon 全部带 owner（`'popup'`/`'tts'`）做**引用计数**，全部松手才恢复 —— **别退回单记录**（旧机制下弹窗开着点朗读，朗读播完会把弹窗的记录消费掉，音乐在弹窗仍开着时提前恢复）。至少回归 ①弹窗开着点朗读 → 朗读结束音乐**仍暂停**、关窗才恢复；②整句朗读 → 播完自动恢复、同 key 再点 = 停止、异 key = 切换；③手动暂停后点词卡朗读 → 关窗**仍暂停**；④切歌/关面板/切左栏页签 → `tts.abandon()` 不恢复且无残留记录；⑤单词合成文本 = token 的 `reading` 假名（听到的音 = 页面注的音）；⑥音量注入全局输出设置**同一份 ref**（不自持第二份，ADR-0031）、语速独立（`speedScale`）。桌面端三条硬约束：①**引擎离线时朗读按钮置灰（不隐藏）**+ 设置页可代启动（spawn 后轮询 `/version`，~1s 上线后恢复可用）；②**VVM 只补缺、永不覆盖引擎自带模型** —— 本地已存在一律 `installed`（sha 不参与判定；UI 只有 已安装/缺失/未知本地文件 三态），导入/安装后**必须重启引擎**（App spawn 自动重启；用户自启则提示并代为重启）；③**清单必须按引擎 core 版本匹配 tag**（`GET /core_versions` → `releases/tags/<core>`，仅 404 才回落 `latest` 并警示）+ **我们执行的重启必须做 `/speakers` 健康检查、失败自动回滚到 `data/tts-models/quarantine/`**（`rolled_back` / `engine_broken` 在 UI 显式呈现；用户自启引擎的 `restart_required` 带回模型名供「回滚该模型」按钮 → `POST /api/tts/models/rollback`）。判据取 `paused` / `currentTime` / `interludeLaneId` / `/api/tts/status`，**不看图标**；改 `main/**` 或 preload 后**必须重启 dev 应用**。见 ADR-0037 与 `change-log/0.36.0.md`、`0.36.1.md`。
+- 改 **TTS 朗读 / 插曲 owner 链路**（`composables/useTtsPlayer.ts`、`useTtsEngine.ts`、`components/TtsSettingsPanel.vue`、`usePlaybackInterlude` 的 owners、朗读按钮（`WordDetailPopup`/`TokenizationPanel`）、`main/services/ttsService.ts`、`/api/tts/*`、`POST /api/settings/tts`、`pick-vvm-model-file` IPC）：⚠️ 朗读是插曲（ADR-0034）的**第二个触发源**；owner 引用计数契约与守护脚本（`pnpm check:playback-interlude`）见 `.trellis/spec/frontend/hook-guidelines.md`——**别退回单记录**（旧机制会在弹窗仍开着时提前恢复音乐）。至少回归 ①弹窗开着点朗读 → 朗读结束音乐**仍暂停**、关窗才恢复；②整句朗读 → 播完自动恢复、同 key 再点 = 停止、异 key = 切换；③手动暂停后点词卡朗读 → 关窗**仍暂停**；④切歌/关面板/切左栏页签 → `tts.abandon()` 不恢复且无残留记录；⑤单词合成文本 = token 的 `reading` 假名；⑥音量注入全局输出设置**同一份 ref**（ADR-0031）、语速独立（`speedScale`）。三条硬约束：①**引擎离线时朗读按钮置灰（不隐藏）**、设置页可代启动（轮询 `/version` 上线后恢复）；②**VVM 只补缺、永不覆盖引擎自带模型** —— 本地已存在一律 `installed`（sha 不参与；UI 三态：已安装/缺失/未知本地文件），导入/安装后**必须重启引擎**（自动或代为重启）；③**清单必须按引擎 core 版本匹配 tag**（`GET /core_versions` → `releases/tags/<core>`，仅 404 才回落 `latest` 并警示）+ **我们执行的重启必须做 `/speakers` 健康检查、失败自动回滚到 `data/tts-models/quarantine/`**（UI 呈现 `rolled_back` / `engine_broken` / `restart_required`，「回滚该模型」按钮 → `POST /api/tts/models/rollback`）。判据取 `paused` / `currentTime` / `interludeLaneId` / `/api/tts/status`，**不看图标**；改 `main/**` 或 preload 后**必须重启 dev 应用**。见 ADR-0037 与 `change-log/0.36.0.md`、`0.36.1.md`。
 - 改分词词典配置（`components/TokenizerDictionaryPanel.vue`、`composables/useTokenizerDictionaries.ts`、`services/dictionaryAssets.ts`、`/api/tokenizer-dictionaries*`）：验证下载进度百分比上行、pin 命中时幂等跳过、未下载/绑定版本不足的词典不可选用且给出原因、`sudachidict` 在绑定 5.x 下显示禁用而非消失；并确认选中后 `/api/tokenizer-dictionaries` 的 `desired` 变而 `effective` 不变、`rebuildRequired` 为 true，**且查询侧仍走旧词典**（重建后才切换，ADR-0020）。
 - 改「分词词典」相关 UI 时注意：本视图唯一的品牌 CTA 仍是音乐库的「保存并重建」，新 section 内所有动作一律次级/ghost（`DESIGN.md`：每视图最多一个 CTA）。
 - 改词典试跑（`POST /api/tokenize` 的 `previewDictionary`）：验证预览标注出现、非法/不可配置的取值被忽略并回落生效词典，且**零副作用**——`song_lyrics`/`lyric_tokens`/`line_token_cache` 行数与 `/api/library-revision` 均不变（ADR-0020）。
 - 改**视频命中行的单句试听**（`selectSearchHit` 视频分支、`useVideoPlayer.previewVideoLine`、`getDisplayLineEndTime`）：点视频命中行 = **只播该句并自停**（结束点 = 字幕自带结束时间，不是"一直播下去"）；六条**解除句尾边界**的路径（拖底栏进度 / 点右栏字幕行 / 上一条·下一条 / 命中条目「入队播放」/ 队列行 / 卡片 ▶）都不被旧边界打断；同一个 key 再点 = **停止**；⚠️ **右栏字幕行行为不变**（定位 + 保持当前 paused 状态，别为"一致"改成播一句）。见 ADR-0032。
 - 改**字幕结束时间链路**（`song_lyrics.end_sec`、`/api/song-lines` 的 `endTime`、`DisplayLyricLine.endTime`）：① 重建后视频行的 `end_sec` = 字幕源文件 `Dialogue` 的 `End`（同时间戳正文轨取 max）；② `.lrc` 行该列**恒 NULL**（音频侧继续用"下一行 − 0.2s"推断）；③ 并发/重复索引不重复加列。见 ADR-0030 §3 / ADR-0032。
 - 改**输出设置（音量 / 倍速）**链路：视频在两种宿主（搜索页右栏 / 全屏面板）下拖滑杆与滚轮都**实时**改 `<video>.volume` / `playbackRate`；**开关面板后新挂载的 `<video>` 继承当前值**（最易漏：元素归宿主、状态归单例）；音频侧不回归，且四路互斥仍成立（起播后 playing 元素数 = 1）。⚠️ 视频**不自持**第二份输出设置。见 ADR-0031。
-- 改**任何展示面的译文**（滚动歌词 / 歌词元信息 / 视频字幕列表 / 分词面板当前行卡片）：必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile`），**不得**从 `song_lyrics` 里找译文（译文轨按 ADR-0029 §4 不入库，只有音频条目"恰好"能在库里找到）；判媒体类型走 `resolveSongMediaKind`（带列存在性守卫），不要自己 `SELECT media_kind`。见 ADR-0033 决策 5。
-- 改**播放面板文本可选性 / 工具栏开关**：作用域必须落在**滚动容器**上，不要落在面板容器 —— `LyricsMetadataPanel` 是 `LyricsDisplayPanel` 的子组件且自述「只读，可选择复制」，整块 `select-none` 会顺手禁掉它。见 ADR-0033 决策 3。
+- 改**任何展示面的译文**（滚动歌词 / 歌词元信息 / 视频字幕列表 / 分词面板当前行卡片）或**面板文本可选性 / 工具栏开关**：实现契约与判据见 `.trellis/spec/frontend/index.md` §Context Boundaries（译文只在展示层，走 `fileResolver` 读原文件；判媒体类型走 `resolveSongMediaKind`）与 `component-guidelines.md` §Styling（`user-select` 作用域落滚动容器 / 工具栏恒在）——ADR-0033 决策 3/5。
 
 ## 文档索引
 
@@ -102,5 +97,4 @@ pnpm --filter @okashi/desktop build
 
 ## 文档维护
 
-- 本文件不再重复记录阶段日志、完整实现清单或详细搜索策略说明；这些内容应更新到 [../change-log/*](../change-log/*) 等主题文档。
-- 本文件只保留桌面端 agent 必须立即知道的边界、命令和验证要求。
+- 只保留桌面端立刻必需的边界、命令与验证要求；阶段日志 / 完整实现清单 / 详细策略放 [../change-log/*](../change-log/*) 与对应主题文档（ADR / Trellis spec）。

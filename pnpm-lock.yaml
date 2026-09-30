@@ -210,6 +210,9 @@ importers:
 
   packages/jp-nlp:
     dependencies:
+      '@okashi/core':
+        specifier: workspace:*
+        version: link:../core
       lindera-nodejs:
         specifier: 5.0.1
         version: 5.0.1

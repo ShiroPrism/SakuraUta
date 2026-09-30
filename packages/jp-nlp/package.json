@@ -17,6 +17,7 @@
     "test": "tsx --test tests/**/*.test.ts"
   },
   "dependencies": {
+    "@okashi/core": "workspace:*",
     "lindera-nodejs": "5.0.1",
     "wanakana": "^5.3.1"
   }

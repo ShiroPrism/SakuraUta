@@ -497,3 +497,13 @@ export { containsKanji, buildFuriganaHtml } from './furigana.js';
 // Input normalization
 export { normalizeJapaneseInput } from './normalize.js';
 export type { NormalizedJapaneseInput } from './normalize.js';
+
+// 搜索召回候选编排 —— 单一实现（ADR-0039 / 审计 A-03）：desktop 与 CLI 各传
+// SEARCH_CANDIDATE_PRESETS 里固化的 flag 组合；golden 门禁 = pnpm check:search-recall
+export { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from './search-candidates.js';
+export type {
+  SearchCandidateAnalyzer,
+  SearchCandidateBuild,
+  SearchCandidateOptions,
+  SearchCandidatePosFilter
+} from './search-candidates.js';

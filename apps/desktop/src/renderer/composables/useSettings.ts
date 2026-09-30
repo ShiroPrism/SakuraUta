@@ -1,6 +1,7 @@
 import { ref, watch, onBeforeUnmount } from 'vue';
 
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 interface RebuildProgress {
   totalSongs: number;
@@ -121,12 +122,7 @@ export function useSettings(options: UseSettingsOptions) {
 
   const loadRebuildStatus = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/settings/rebuild-status');
-      if (!response.ok) {
-        return;
-      }
-
-      applyRebuildStatus((await response.json()) as RebuildStatusPayload);
+      applyRebuildStatus(await apiGet<RebuildStatusPayload>('/api/settings/rebuild-status', '读取重建状态'));
     } catch {
       // ignore rebuild status read failure
     }
@@ -134,12 +130,7 @@ export function useSettings(options: UseSettingsOptions) {
 
   const loadBackendSettings = async () => {
     try {
-      const response = await fetch('http://localhost:3001/api/settings');
-      if (!response.ok) {
-        return;
-      }
-
-      const payload = (await response.json()) as LoadSettingsPayload;
+      const payload = await apiGet<LoadSettingsPayload>('/api/settings', '读取后端设置');
       if (Array.isArray(payload.audioDirs)) {
         settingsAudioDirs.value = payload.audioDirs.filter((v) => typeof v === 'string' && v.trim());
       }
@@ -197,22 +188,11 @@ export function useSettings(options: UseSettingsOptions) {
     isRebuilding.value = true;
     options.clearError();
     try {
-      const response = await fetch('http://localhost:3001/api/settings/library', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          audioDirs,
-          lyricsDirs,
-          videoDirs
-        })
+      const payload = await apiPost<UpdateLibraryPayload>('/api/settings/library', '更新路径', {
+        audioDirs,
+        lyricsDirs,
+        videoDirs
       });
-
-      const payload = (await response.json()) as UpdateLibraryPayload;
-      if (!response.ok) {
-        throw new Error(payload.error || '更新路径失败');
-      }
 
       if (Array.isArray(payload.audioDirs)) {
         settingsAudioDirs.value = payload.audioDirs;
@@ -225,7 +205,10 @@ export function useSettings(options: UseSettingsOptions) {
       }
       options.persistUiSettings();
     } catch (updateError) {
-      options.setError(`更新失败: ${updateError instanceof Error ? updateError.message : '未知错误'}`);
+      // `apiErrorMessage` 取到的正是 `validateLibraryPaths` 那六条曲库路径文案
+      // （400 + `{error}`，前端契约，逐字不变）；没有服务端文案时回落 '更新路径失败'，
+      // 与收敛前 `throw new Error(payload.error || '更新路径失败')` 等价。
+      options.setError(`更新失败: ${apiErrorMessage(updateError, '更新路径失败')}`);
     } finally {
       await loadRebuildStatus();
       if (!isRebuilding.value) {
@@ -335,13 +318,13 @@ export function useSettings(options: UseSettingsOptions) {
    */
   const saveTtsSettings = async (patch: TtsSettingsPatch): Promise<boolean> => {
     try {
-      const response = await fetch('http://localhost:3001/api/settings/tts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch)
-      });
-      const payload = (await response.json()) as { success?: boolean; tts?: TtsSettings; error?: string };
-      if (!response.ok || !payload.tts) {
+      const payload = await apiPost<{ success?: boolean; tts?: TtsSettings; error?: string }>(
+        '/api/settings/tts',
+        '保存 TTS 设置',
+        patch
+      );
+      // 200 但缺 `tts` 也是失败：收敛前是 `!response.ok || !payload.tts` 同一个分支，保留。
+      if (!payload.tts) {
         throw new Error(payload.error || '保存 TTS 设置失败');
       }
       ttsEnginePath.value = payload.tts.enginePath;
@@ -349,7 +332,7 @@ export function useSettings(options: UseSettingsOptions) {
       ttsSpeed.value = payload.tts.speed;
       return true;
     } catch (saveError) {
-      options.setError(`保存 TTS 设置失败: ${saveError instanceof Error ? saveError.message : '未知错误'}`);
+      options.setError(`保存 TTS 设置失败: ${apiErrorMessage(saveError, '保存 TTS 设置失败')}`);
       return false;
     }
   };

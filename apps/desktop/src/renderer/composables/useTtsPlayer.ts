@@ -1,8 +1,8 @@
 import { ref, watch, type Ref } from 'vue';
 
 import type { TtsSpeakKind, TtsStatus } from '@shared/types/tts.js';
-
-const API_BASE = 'http://localhost:3001';
+import { API_BASE } from '../utils/apiBase.js';
+import { apiGet } from '../utils/apiClient.js';
 
 export interface UseTtsPlayerOptions {
   /**
@@ -112,6 +112,9 @@ const speak = async (text: string, key: string, kind: TtsSpeakKind): Promise<voi
   activeController = controller;
 
   try {
+    // **媒体字节例外**（登记在 `utils/apiClient.ts` 头部清单）：响应体是音频 blob，还要带
+    // AbortController 与 generation 守卫 —— apiClient 是纯 JSON 契约，结构上承接不了，
+    // 刻意保留裸 fetch。但基址仍取自 `utils/apiBase.ts`：基址只允许有一份真相。
     const response = await fetch(`${API_BASE}/api/tts/speak`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -190,14 +193,10 @@ const abandon = (): void => {
 /** 刷新引擎在线状态（按钮置灰判据）。失败一律按离线处理 —— 按钮宁可置灰也不假装可用。 */
 const refreshEngineState = async (): Promise<void> => {
   try {
-    const response = await fetch(`${API_BASE}/api/tts/status`);
-    if (!response.ok) {
-      engineOffline.value = true;
-      return;
-    }
-    const status = (await response.json()) as TtsStatus;
+    const status = await apiGet<TtsStatus>('/api/tts/status', '读取引擎状态');
     engineOffline.value = status.state !== 'online';
   } catch {
+    // 收敛前非 2xx 与网络失败都归到「一律按离线处理」，语义不变。
     engineOffline.value = true;
   }
 };

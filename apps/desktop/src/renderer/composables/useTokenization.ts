@@ -2,6 +2,7 @@ import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { LineTokensResponse } from '@shared/types/tokenization.js';
 import { onCorpusChanged } from './useLibraryRevision.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
+import { apiGet } from '../utils/apiClient.js';
 
 interface UseTokenizationOptions {
   /** 当前播放的歌曲 ID */
@@ -58,6 +59,11 @@ export function useTokenization(options: UseTokenizationOptions) {
     });
   }
 
+  /**
+   * ⚠️ 这个 controller 的 signal **没有**接进 fetch，所以它不做网络取消 ——
+   * 它的唯一作用是 `fetchLineTokens` 里那次「本次请求是否已被更晚的一次顶掉」的陈旧守卫。
+   * 别当成死代码删掉：删了旧响应就会覆盖新行的分词。
+   */
   let fetchAbortController: AbortController | null = null;
 
   // Internal fetch that supports caching and deduplication
@@ -87,23 +93,16 @@ export function useTokenization(options: UseTokenizationOptions) {
     // Create new request
     const requestPromise = (async (): Promise<LineTokensResponse | null> => {
       try {
-        const response = await fetch(
-          `http://localhost:3001/api/line-tokens?songId=${encodeURIComponent(songId)}&time=${time}`
+        const data = await apiGet<LineTokensResponse>(
+          `/api/line-tokens?songId=${encodeURIComponent(songId)}&time=${time}`,
+          '获取分词'
         );
-
-        if (!response.ok) {
-          if (response.status === 404) {
-            return null;
-          }
-          throw new Error(`HTTP ${response.status}`);
-        }
-
-        const data = (await response.json()) as LineTokensResponse;
         // Store in cache
         tokensCache.set(cacheKey, data);
         return data;
       } catch {
-        // Don't cache errors, just return null
+        // 收敛前 404 显式 return null、其余非 2xx 抛出的 Error 也被这同一个 catch 吞成 null，
+        // 所以「任何失败都不缓存、一律 null」是既有语义，原样保留（Q15：不借机统一失败契约）。
         return null;
       } finally {
         // Remove from pending requests

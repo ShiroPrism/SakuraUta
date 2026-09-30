@@ -8,8 +8,8 @@ import type {
   TtsVoice,
   TtsVoicesResponse
 } from '@shared/types/tts.js';
+import { ApiError, apiGet, apiPost } from '../utils/apiClient.js';
 
-const API_BASE = 'http://localhost:3001/api/tts';
 const POLL_INTERVAL_MS = 1000;
 /**
  * 「动作后」状态刷新的收敛期限：与 EngineManager 的 spawn 轮询上限一致
@@ -18,10 +18,19 @@ const POLL_INTERVAL_MS = 1000;
  */
 const STATUS_CONVERGE_TIMEOUT_MS = 30_000;
 
-/** 读错误正文的 `{ error }` 字段（ttsHandlers 的错误形状），失败时回退到 HTTP 状态码。 */
-const readErrorMessage = async (response: Response): Promise<string> => {
-  const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-  return payload?.error ?? `HTTP ${response.status}`;
+/**
+ * 失败 → 用户可见文案，与收敛前的 `readErrorMessage` **逐字等价**：服务端 `{error}` 优先，
+ * 没有则回落 `HTTP <状态码>`。
+ *
+ * 刻意不用 apiClient 的 `apiErrorMessage`：那个的兜底是「调用点传入的默认文案」，而本文件
+ * 收敛前的兜底是 `HTTP <n>`，且外层已经套了「读取模型清单失败: 」这类前缀 —— 换成默认文案
+ * 会让前缀重复。这是本文件自己的失败契约（Q15：各调用点保留各自语义，不借机统一）。
+ */
+const failureText = (error: unknown): string => {
+  if (error instanceof ApiError) {
+    return error.detail ?? `HTTP ${error.status}`;
+  }
+  return error instanceof Error && error.message ? error.message : '未知错误';
 };
 
 /**
@@ -117,14 +126,10 @@ export function useTtsEngine() {
       isLoadingModels.value = true;
     }
     try {
-      const response = await fetch(`${API_BASE}/models`);
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      applyModelsPayload((await response.json()) as TtsModelsResponse);
+      applyModelsPayload(await apiGet<TtsModelsResponse>('/api/tts/models', '读取模型清单'));
     } catch (loadError) {
       if (!options?.silent) {
-        error.value = `读取模型清单失败: ${loadError instanceof Error ? loadError.message : '未知错误'}`;
+        error.value = `读取模型清单失败: ${failureText(loadError)}`;
       }
     } finally {
       isLoadingModels.value = false;
@@ -142,11 +147,7 @@ export function useTtsEngine() {
 
   const loadVoices = async (): Promise<void> => {
     try {
-      const response = await fetch(`${API_BASE}/voices`);
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      const payload = (await response.json()) as TtsVoicesResponse;
+      const payload = await apiGet<TtsVoicesResponse>('/api/tts/voices', '读取声线清单');
       voices.value = payload.voices;
     } catch {
       voices.value = [];
@@ -155,18 +156,14 @@ export function useTtsEngine() {
 
   const loadStatus = async (): Promise<void> => {
     try {
-      const response = await fetch(`${API_BASE}/status`);
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      status.value = (await response.json()) as TtsStatus;
+      status.value = await apiGet<TtsStatus>('/api/tts/status', '读取引擎状态');
       if (status.value.state === 'online') {
         await loadVoices();
       } else {
         voices.value = [];
       }
     } catch (loadError) {
-      error.value = `读取引擎状态失败: ${loadError instanceof Error ? loadError.message : '未知错误'}`;
+      error.value = `读取引擎状态失败: ${failureText(loadError)}`;
     }
   };
 
@@ -217,11 +214,7 @@ export function useTtsEngine() {
     error.value = '';
     notice.value = '';
     try {
-      const response = await fetch(`${API_BASE}/engine/start`, { method: 'POST' });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      status.value = (await response.json()) as TtsStatus;
+      status.value = await apiPost<TtsStatus>('/api/tts/engine/start', '启动引擎');
       if (status.value.state === 'online') {
         notice.value = '引擎已启动';
         await loadVoices();
@@ -234,7 +227,7 @@ export function useTtsEngine() {
         void refreshUntilConverged();
       }
     } catch (startError) {
-      error.value = `启动引擎失败: ${startError instanceof Error ? startError.message : '未知错误'}`;
+      error.value = `启动引擎失败: ${failureText(startError)}`;
     } finally {
       isStartingEngine.value = false;
     }
@@ -245,18 +238,11 @@ export function useTtsEngine() {
     notice.value = '';
     lastRestartOutcome.value = null;
     try {
-      const response = await fetch(`${API_BASE}/models/install`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name })
-      });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
+      await apiPost('/api/tts/models/install', '下载模型', { name });
       // 立即回读一次，让 install 快照（running）与轮询就位。
       await loadModels({ silent: true });
     } catch (installError) {
-      error.value = `下载模型失败: ${installError instanceof Error ? installError.message : '未知错误'}`;
+      error.value = `下载模型失败: ${failureText(installError)}`;
     }
   };
 
@@ -277,20 +263,13 @@ export function useTtsEngine() {
       if (!selectedPath) {
         return;
       }
-      const response = await fetch(`${API_BASE}/models/import`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path: selectedPath })
-      });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
+      await apiPost('/api/tts/models/import', '导入模型', { path: selectedPath });
       importedPendingRestart.value = selectedPath.split(/[\\/]/).pop() ?? selectedPath;
       await loadModels({ silent: true });
       // 导入不动引擎进程，但它属「动作完成后必须重新探测」清单：单次重探即可。
       void loadStatus();
     } catch (importError) {
-      error.value = `导入模型失败: ${importError instanceof Error ? importError.message : '未知错误'}`;
+      error.value = `导入模型失败: ${failureText(importError)}`;
     } finally {
       isImporting.value = false;
     }
@@ -332,11 +311,7 @@ export function useTtsEngine() {
     error.value = '';
     notice.value = '';
     try {
-      const response = await fetch(`${API_BASE}/models/restart-engine`, { method: 'POST' });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      const payload = (await response.json()) as TtsModelRestartResponse;
+      const payload = await apiPost<TtsModelRestartResponse>('/api/tts/models/restart-engine', '重启引擎');
       applyRestartOutcome(payload);
       // 四种结果（restarted / restart_required / rolled_back / engine_broken）
       // 一律收敛式重探：重启期间引擎短暂离线，中途取样会把 status 与 models
@@ -344,7 +319,7 @@ export function useTtsEngine() {
       // 后台收敛、不阻塞 isRestartingEngine（engine_broken 时不该转 30s 圈）。
       void refreshUntilConverged();
     } catch (restartError) {
-      error.value = `重启引擎失败: ${restartError instanceof Error ? restartError.message : '未知错误'}`;
+      error.value = `重启引擎失败: ${failureText(restartError)}`;
     } finally {
       isRestartingEngine.value = false;
     }
@@ -359,15 +334,7 @@ export function useTtsEngine() {
     error.value = '';
     notice.value = '';
     try {
-      const response = await fetch(`${API_BASE}/models/rollback`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name })
-      });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      const payload = (await response.json()) as TtsModelRestartResponse;
+      const payload = await apiPost<TtsModelRestartResponse>('/api/tts/models/rollback', '回滚模型', { name });
       applyRestartOutcome(payload);
       if (payload.result === 'restart_required') {
         // 服务端已把文件移进隔离目录，只等用户重启引擎验证。
@@ -376,7 +343,7 @@ export function useTtsEngine() {
       // 回滚可能顺带重启引擎（引擎归 App 时）：同样收敛式重探，不停旧快照。
       void refreshUntilConverged();
     } catch (rollbackError) {
-      error.value = `回滚模型失败: ${rollbackError instanceof Error ? rollbackError.message : '未知错误'}`;
+      error.value = `回滚模型失败: ${failureText(rollbackError)}`;
     } finally {
       isRollingBack.value = false;
     }
@@ -389,13 +356,9 @@ export function useTtsEngine() {
     isClearingCache.value = true;
     error.value = '';
     try {
-      const response = await fetch(`${API_BASE}/cache/clear`, { method: 'POST' });
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response));
-      }
-      cacheClearedCount.value = ((await response.json()) as TtsCacheClearResponse).removed;
+      cacheClearedCount.value = (await apiPost<TtsCacheClearResponse>('/api/tts/cache/clear', '清空缓存')).removed;
     } catch (clearError) {
-      error.value = `清空缓存失败: ${clearError instanceof Error ? clearError.message : '未知错误'}`;
+      error.value = `清空缓存失败: ${failureText(clearError)}`;
     } finally {
       isClearingCache.value = false;
     }

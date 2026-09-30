@@ -3,7 +3,7 @@
   "name": "search-recall-single",
   "title": "搜索召回单一实现（desktop / CLI 去重）",
   "description": "召回候选编排从 desktop/CLI 两份收敛为 @okashi/jp-nlp 的单一参数化实现 buildSearchCandidates；isRecallContentPos 入 core；golden 逐位比对证明零行为改变；单独修 CLI 的 romaji bug；新增 check-search-recall 与 single-recall-orchestration 两条门禁。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

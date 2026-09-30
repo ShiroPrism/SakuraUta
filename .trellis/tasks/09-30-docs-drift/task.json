@@ -3,7 +3,7 @@
   "name": "docs-drift",
   "title": "文档与架构规则漂移清理",
   "description": "修正已证实为假的当前规范（三份 AGENTS.md / README / glossary / search README / trellis spec），为七份状态失效的 ADR 追加带日期注记（正文冻结不改），新建 ADR-0039 与 change-log/0.38.0.md。必须最后执行。",
-  "status": "planning",
+  "status": "in_progress",
   "dev_type": null,
   "scope": null,
   "package": null,

@@ -9,7 +9,7 @@
 
 ### 2. Signatures
 
-- `GET http://localhost:3001/api/songs`
+- `GET http://127.0.0.1:3001/api/songs`
 - Response: `{ songs: SongListItem[], roots: string[] }`
 - `SongListItem`: `{ songId, audioPath, rootPath, relativeDir, dirPath, fileSize, modifiedAt, duration, title, artist, album, hasCover }`
 - Renderer entry point: `useSongList(): { songs, songCount, roots, totalFileSize, isLoading, error, fetchSongs, refreshSongs }`

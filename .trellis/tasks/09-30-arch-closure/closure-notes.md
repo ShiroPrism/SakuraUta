@@ -141,3 +141,61 @@
 - **【来自子任务 4 · 状态更新】UniDic 标点泄漏进搜索候选（Q27）**：规则本体已从 `searchEngine.ts:67-74` 搬进 core（`isRecallContentPos`，零行为改变）；泄漏面不变（`補助記号`/`空白`/`symbol`/`SY` 不被排除式规则覆盖）。已由 `packages/core/tests/pos-taxonomy.test.ts` 的显式用例**钉成「有意为之」**（含 `isSymbolPos` 对照，注明修它必须连 core 测试 + 召回口径一起显式变更）。仍只在换 UniDic 时可观察；本次不修。
 - **【来自子任务 4 · 状态更新】`expandVerbForms` / 整词优先 的 desktop ↔ CLI 分歧**：已固化为 `SEARCH_CANDIDATE_PRESETS` 的 flag 组合（jp-nlp 单一来源），golden 钉住两套输出。**裁决仍待产品判断**；裁决时改 preset + 独立 commit 更新 golden（既有词条目变化必须在该 commit 内可解释）。
 - **【来自子任务 4 · 无新债记录】R6 中止判定未触发**：CLI 打开 `normalizeRomaji` 后既有 13 词 golden 零变化（程序化断言），「romaji 归一化溢出到非 romaji 输入」的风险**未成为事实**，不记债。
+
+## §消费确认（子任务 5 `09-30-docs-drift` 追加，2026-09-30）
+
+> 逐条标明每个 §文档失效点 的处置。「本子任务」= 09-30-docs-drift；证据与偏差说明详见该任务 `baseline.md`。
+
+### §文档失效点（子任务 1）
+
+- `apps/desktop/AGENTS.md` §验证重点「改传输 / handler / apiClient」条 → **主会话已修**（媒体字节例外清单 + `apiBase.ts` 单一基址均已写入 `:67`）。
+- root `AGENTS.md` §核心边界第 3 条（补基址单一真相与例外清单位置）→ **已修（本子任务）**：例外清单四项 + 「登记在 `apiClient.ts` 头部」+ `apiBase.ts` 唯一。
+- `.trellis/spec/frontend/state-management.md:96-100` → **主会话已修**（15 个原生面成员 + 指向 `ipc-native-surface-only` 门禁 + 「本节已两次与代码不符」的教训说明）。
+
+### §文档失效点（子任务 2）
+
+- `state-management.md:98` Anki 三方法 → **主会话已修**（同上；「不再靠散文维护」已写明）。
+- `apps/desktop/AGENTS.md` handlers 条目补 `ankiHandlers.ts` + ankiService 下游说明 → **主会话已修**；建议的 §验证重点「改 Anki 链路」行 → **已修（本子任务）**（200+`AnkiSubmitResult` / 400 / 500 口径 + `anki-handler.test.mjs` + 「不做端到端是决定」）。
+- §本地约定「三方一致」收窄 → **主会话已修**（只有原生面需要三方一致；不再拿 Anki 当 IPC 示例）。
+- root `AGENTS.md` 例外清单第 5 条（外部 AnkiConnect）移除 → **已修**：glossary「媒体字节例外」词条为 4 条（主会话）；root AGENTS 的清单落点由本子任务补齐（同上）。
+
+### §文档失效点（续：Q36 环境定位）
+
+- `docs/glossary.md:94`「曲库版本探测」→ **已修（本子任务）**：改为「事件推送 `onLibraryUpdated`（原生面）+ HTTP `GET /api/library-revision`（业务通道，两种环境同源）」，并带 ⓘ 0.38.0 更正说明（IPC 路径已随 0.37.0 C3 删除、二分已被 ADR-0038 决策 3 否定）。
+- `apps/desktop/AGENTS.md:67` 浏览器模式验收口径 → **主会话已修**（最低可用性检查，不逐功能验收）。
+- ADR-0038 `:38`「决定性优势」→ **已修（本子任务）**：带日期修订注记（附带收益而非主要理由；HTTP-first 的正当理由 = 单一传输、消灭二选一、消灭第二实现），正文零改动。
+- `README.md:132` → **主会话已修**（`:136` 已注明开发辅助环境）。
+- `README.md:62,81` / `apps/desktop/README.md:45,59` / root `AGENTS.md:69` → **主会话已修**；`apps/desktop/AGENTS.md:57-58` → **已修（本子任务）**（常用命令的 browser 行补「开发辅助环境，非产品运行目标」注释）。
+
+### §文档失效点（子任务 3）
+
+- `apps/desktop/AGENTS.md` TTS 条第④硬约束 → **主会话已修**（commit `1d215d7`，含四项内联回归）。
+- ADR-0037 修订注记 → **主会话已修**（第四次修订，链式状态行）。
+- `packages/tts/engine-manager.ts` 头 doc / `SpawnedChild` 注释 → **已随代码修**（子任务 3 代码 commit 内）。
+
+### §文档失效点（子任务 4）
+
+- `packages/search/README.md:12`「16 个候选」→ **主会话已修**（commit `20b922e`）；其括注内「`handleSearch` 各自 `.slice(0, 32)`」→ **已修（本子任务）**为「`SEARCH_CANDIDATE_BUDGET` 单一来源于 `@okashi/jp-nlp`」（closure-notes 原条要求的完整形态）。
+- `packages/search/README.md:19`「`lt.surface IN`」→ **主会话已修**。
+- `packages/search/README.md:41-43`「desktop 在上游负责候选生成」→ **已修（本子任务）**：改为 jp-nlp `buildSearchCandidates` 单一实现 + 两侧传 `SEARCH_CANDIDATE_PRESETS` + desktop 只留整词优先早退控制流与按歌曲聚合 + 指向 `pnpm check:search-recall`。
+- root `AGENTS.md`「⚠️ 已知未收敛」段 → **已修（本子任务）**：改写为「已收敛（ADR-0039，0.38.0）：单一实现 + PRESETS 固化（裁决待产品判断）+ 改口径必须过 `pnpm check:search-recall` 并记 change-log」。
+- root `AGENTS.md` §常用命令补 `pnpm check:search-recall` → **已修（本子任务）**（并把 `check:architecture` 注释更新为五条门禁）。
+- root `AGENTS.md` §改动入口表搜索行 → **已修（本子任务）**（搜索行补 ADR-0039 + golden 门禁；另加 Anki/传输边界/TTS 回收/环境定位 的 ADR-0039 独立行）。
+- `packages/AGENTS.md` jp-nlp 职责 + §验证重点指向门禁 → **已修（本子任务）**（jp-nlp 补 `buildSearchCandidates`/`SEARCH_CANDIDATE_PRESETS`/`SEARCH_CANDIDATE_BUDGET`；core 补两谓词警告；搜索与跨语言两条改为指向 `pnpm check:search-recall`，词表保留为人类可读摘要；§常用命令补入口）。
+- `apps/desktop/AGENTS.md` 搜索 UI 条 → **已修（本子任务）**（指向门禁，实机回归词保留为摘要；跨语言条同步）。
+- `apps/desktop/AGENTS.md:41`「断言四条边界」→ **已修（本子任务）**（四条边界 + `single-recall-orchestration`，指向 `tests/check-architecture.mjs` 的 GATES）。
+
+### 子任务 5 自行全量扫描新发现（清单外）
+
+- `docs/glossary.md`「实词口径」引用 `searchEngine.ts` 的 `isContentTokenPos` → **已修**（core `isRecallContentPos` + 不得合并警告）。
+- `docs/glossary.md`「契约多份拷贝」的「候选生成两套…已分叉」→ **已修**（追加 → 0.38.0 收敛注记，原审计文字保留）。
+- `docs/glossary.md`「main-dev backend」注记的「四条门禁」→ **已修**（0.38.0 起五条）。
+- `.trellis/spec/frontend/library-list-contract.md:12` / `type-safety.md:71` 的 `localhost:3001` → **已修**（`127.0.0.1`；type-safety 示例补 apiClient ingress 说明）。
+- `docs/adr/0009` 正文的 `../plan/多字段双路召回策略.md` 死链 → **有意不修**（ADR 正文冻结；Q32=a 的注记范围限定 7 份，0009 不在列。已登记在 `09-30-docs-drift/baseline.md` §四，留待后续批次）。
+- `tests/check-search-recall.mjs` 头注释引用本任务目录（`.trellis/tasks/09-30-search-recall-single/design.md §3bis`）→ **有意不修**（源码，本子任务禁改；归档后会成死引用，已登记在 baseline.md §五.4 建议后续代码批次内联层序说明）。
+
+### §ADR-0039 素材 / §债务 消费确认
+
+- §ADR-0039 素材（子任务 1–4 + Q36 全部条目，含 apiClient 不做端点清单、媒体例外登记、200+status 判例、legacy fallback、ffmpeg 盲区、形状测试取舍、单次 await 核验、会话内归属对比表、2s 闸门、先换后停、Ctrl+C 缺口、ttsService 不单测取舍、包内三处泄漏、jp-nlp 落点、参数固化、两谓词、依赖边、golden 方法论与词典口径、门禁启发式局限、早退三条行为、wordLayer 形状改良、R6 隔离、hangul 实测等价、环境定位与否决备选、版本脱钩）→ **全部写进** `docs/adr/0039-architecture-closure.md`（hangul 等价记录落在 `change-log/0.38.0.md` §验证）。
+- §债务（含子任务 3/4 续条，共 12 项）→ **全部写进** `change-log/0.38.0.md` §债务清单（Ctrl+C 缺口与 `.part` staging 残留在列；「AnkiLyricLine 前置纠正」与「文案差异备注」两条非债项已分别落在 ADR-0039 决策 2 与 change-log 例外之三）。
+- 行为改变例外按最终口径记**三条**（hostname / CLI romaji / Anki 文案前缀）；「浏览器模式 Anki 获得音频」按 Q36 撤销的判断已在 change-log 与 ADR-0039 决策 8 说明。

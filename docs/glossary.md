@@ -95,7 +95,7 @@
 | 术语 | 定义 |
 |------|------|
 | **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词频次统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、空 `base_form`，以及一切非歌词文字 token（歌词文字判定，0.17.3 / ADR-0017——标点/符号/空格在任何口径下都不计入）。多读音/多词性取众数展示。renderer 侧缓存以曲库版本为归属（0.17.4 / ADR-0018），换库后不重建库也必须失效。 |
-| **实词口径** | 词频统计默认口径：`pos LIKE '名詞%' / '動詞%' / '形容詞%' / '副詞%'` 白名单，外加歌词文字判定兜底。与 `searchEngine.ts` 的 `isContentTokenPos`（黑名单排除助詞/助動詞/記号）互为镜像但定义独立。 |
+| **实词口径** | 词频统计默认口径：`pos LIKE '名詞%' / '動詞%' / '形容詞%' / '副詞%'` 白名单，外加歌词文字判定兜底。与 core 的 `isRecallContentPos`（排除式：只排 助詞/助動詞/記号，搜索**召回**口径；0.38.0 由桌面端本地拷贝原样搬入 core，此前叫 `searchEngine.ts` 的 `isContentTokenPos`）互为镜像但定义独立，**不得合并**——合并会静默改变召回（ADR-0039 决策 6）。 |
 | **统计范围（scope）** | `library` = 整个曲库；`playlist` = 当前播放队列的歌曲集合（渲染进程 `playbackQueue` 去重 songIds 传参）。注意：此处的界面文案是「当前播放队列」（0.27.0 起，此前叫「当前播放列表」会造成与歌单撞名，ADR-0024），非歌单（`usePlaylists`，仍为 mock）。 |
 | **歌词文字判定** | `isLyricToken`（0.17.3 落地，ADR-0017，`@okashi/core`）：两步合取——① 词性非记号类（IPADIC `記号-*`/`補助記号-*`/`空白-*`、en tokenizer `symbol`、ko-dic `SY`/`SF`/`SE`/`SSO`/`SSC`/`SP`）；② 词典形去掉长音符与叠字符后仍含至少一个 Unicode `L`/`N` 字符（语言无关）。入库（indexer 两阶段写库前）与统计（`wordStats` 归并前）共用同一函数。纯词性黑名单不足以挡下 Lindera 给 ASCII 符号串的 unk.def 兜底词性 `名詞-サ変接続`（实测「(」曾居实词榜第 2、2864 次）。 |
 | **署名行判定** | `isCreditLine`（0.17.3 落地，ADR-0017，`@okashi/lyric-parser`）：行首「词/曲/编曲/作词/作曲/演唱/Lyrics by/Composed by 等 + 冒号或 by」窄形态。`parseLrcWithStats` 命中即整行排除并计入 `creditLineCount`（实测真实库 77,311 行命中 2,880 行 / 覆盖 1,231 首歌，无误伤、无歌曲变空）。 |
@@ -108,7 +108,7 @@
 |------|------|
 | **曲库版本（library revision）** | 主进程会话内单调递增计数（`main/services/libraryEvents.ts`），`emitLibraryUpdated(reason)` 每次自增并广播 `{revision, reason}`；`reason ∈ {index, rebuild, enrich, backfill-durations, metadata}` 仅供排查，判定只看版本是否前进。进程重启归零无碍：renderer 缓存同为会话级。 |
 | **曲库变更事件** | 主进程 → renderer 的单向广播：`libraryEvents` → IPC `library-index-updated`（带 `{revision, reason}` 载荷）→ `preload.onLibraryUpdated`。原用于刷新歌曲列表（ADR-0016），0.17.4 起同时承载派生缓存作废信号；`enrich-tokens` 完成事件为本版补齐（此前 phase 2 完成后静默）。 |
-| **曲库版本探测** | 进入派生数据页面前的主动对版本：IPC `library-revision`（桌面端）或 HTTP `GET /api/library-revision`（浏览器模式），实现 `useLibraryRevision.syncCorpusRevision`。事件可能丢失（窗口未就绪等），探测保证"回到页面时版本一定对过"。 |
+| **曲库版本探测** | 进入派生数据页面前的主动对版本：事件推送 `onLibraryUpdated`（原生面）+ HTTP `GET /api/library-revision`（业务通道，两种运行环境同源），实现 `useLibraryRevision.syncCorpusRevision`。事件可能丢失（窗口未就绪等），探测保证"回到页面时版本一定对过"。（ⓘ 0.38.0 更正：本条曾写「IPC `library-revision`（桌面端）或 HTTP（浏览器模式）」——IPC 那条路已随 0.37.0 C3 删除，且「HTTP = 浏览器模式专用」的二分已被 ADR-0038 决策 3 否定。） |
 | **派生缓存失效（corpus invalidation）** | renderer 侧规则：缓存条目记录取数时的曲库版本，命中条件为「签名相同 **且** 版本相同」；版本前进经 `onCorpusChanged` 广播，各 composable 就地作废（`useWordStats` / `useGojuuon` / `useTokenization`）。拉取期间版本再次前进则丢弃响应（不入缓存、不上屏）。 |
 | **songId 串味** | `tokensCache` 一类以 `songId:time` 为键的缓存的固有风险：songId 是相对扫描根的路径（`scanner.normalizeSongId`），换库后同一 songId 可能指向另一首歌，复用即把上一库的歌词行贴到新库的歌上。由曲库版本失效消除。 |
 
@@ -130,12 +130,12 @@
 | 术语 | 定义 |
 |------|------|
 | **双数据通道** | ⚠️ **历史词条，描述的缺陷已清偿**（0.37.0 C3 + 0.38.0 收口）。原状况：renderer 同时经 preload/IPC 与直连 HTTP :3001 两条路径访问数据层，contextIsolation 的安全投资因 HTTP 旁路未兑现；ADR-0011 决议只保留一条通道（媒体流例外）。<br>**→ 2026-09-29**：决议细化为 **HTTP-first**（媒体字节为唯一例外；IPC 只承载原生面与事件），见 ADR-0038 决策 3。<br>**→ 2026-09-30（0.38.0）**：清偿完成。renderer 业务请求全部经 `utils/apiClient.ts`，基址只有 `utils/apiBase.ts` 一份；`window.okashi` 上**业务方法数为 0**，只剩 15 个原生面成员（`pick*` 3 / `window*` 8 / `on*` 3 / `getAppInfo`），并由 `pnpm check:architecture` 的 `ipc-native-surface-only` 门禁断言。最后一处滞留的业务 IPC 是 Anki，已迁到 `POST /api/anki/cards`。术语见本表 §架构边界与协作。 |
-| **main-dev backend** | `apps/desktop/src/main-dev.ts`：名为 "dev" 实为随安装包发布的生产 backend（1487 行，HTTP 路由/直查 SQL/NLP 编排/fs.watch/4 条 spawn 管线五合一）。全仓最大上帝文件与误导命名。Phase 5 拆分并更名 `backend/server.ts`。<br>**→ 已消解**：该文件已不存在，职责拆入 `apps/desktop/src/main/{handlers,services,server,windows}`；四条 spawn 管线改为 worker_thread 内直调 `@okashi/indexer`（ADR-0038 决策 1），并由 `pnpm check:architecture` 的四条门禁守住（见 change-log/0.37.0.md）。 |
+| **main-dev backend** | `apps/desktop/src/main-dev.ts`：名为 "dev" 实为随安装包发布的生产 backend（1487 行，HTTP 路由/直查 SQL/NLP 编排/fs.watch/4 条 spawn 管线五合一）。全仓最大上帝文件与误导命名。Phase 5 拆分并更名 `backend/server.ts`。<br>**→ 已消解**：该文件已不存在，职责拆入 `apps/desktop/src/main/{handlers,services,server,windows}`；四条 spawn 管线改为 worker_thread 内直调 `@okashi/indexer`（ADR-0038 决策 1），并由 `pnpm check:architecture` 的门禁守住（0.37.0 时为四条，0.38.0 起为五条；见 change-log/0.37.0.md 与 ADR-0039）。 |
 | **打包态 spawn 断裂** | 生产包内仍 spawn `pnpm --filter @okashi/cli`（main-dev.ts:815 起），而 resources 无 pnpm/CLI——index/backfill/enrich/rebuild 四管线在发布版静默失败。P0 问题 F-02。<br>**→ 已清偿（0.37.0 C1）**：四条管线改为 worker_thread 内直调 `@okashi/indexer`（`workers/indexWorker.ts` + `services/indexTaskRunner.ts`），CLI 退为开发/运维入口；`pnpm check:architecture` 的 `no-child-process` 门禁守住回归。见 ADR-0038 决策 1。 |
 | **rebuild 即迁移** | 当前 schema 演进机制：改表结构后靠文档约定提醒全量 rebuild。代价：`user_version` 恒为 0、rebuild 附带清空歌曲时长（indexer:452 把 duration 置 0）、无断点恢复。Phase 2 以 user_version 迁移 runner 取代。 |
 | **派生表 / 用户数据表** | ADR-0011 固化的数据分层概念：派生表（lyric_tokens 等）可随时重建；用户/外部数据表（翻译、远端 id、同步水位）rebuild 必须保留。当前架构无此分层，是 API 同步的第一障碍。 |
 | **静默降级** | 系统在关键资产缺失时不报错的文化模式：词典缺失→整句兜底 token（精度崩塌无告警）、worker 挂→进程内降级、search 异常→`catch { return [] }`。0.4.0 fallback 垃圾数据与 0.9.0 enrich 污染事故的共同放大器。<br>**→ 部分清偿（0.37.0 C6）**：搜索/词频的 `catch { return [] }` 与「后端未就绪 → 空结果」已改为显式抛错（`SearchQueryError`，界面显示错误态而非「没有找到结果」）。⚠️ **其余「逐条降级」（单曲元数据失败不阻断列表等）是刻意的容错语义**，不要按本条顺手清掉。 |
-| **契约多份拷贝** | 同一契约在多处手抄且平行漂移：schema 知识三份（indexer DDL / search SQL / ranking 测试）、候选生成两套（cli.ts:82-128 vs searchEngine.ts:193-311，已分叉）、类型多份（SongMetadata×3）。Phase 2 收敛为单一权威。 |
+| **契约多份拷贝** | 同一契约在多处手抄且平行漂移：schema 知识三份（indexer DDL / search SQL / ranking 测试）、候选生成两套（cli.ts:82-128 vs searchEngine.ts:193-311，已分叉）、类型多份（SongMetadata×3）。Phase 2 收敛为单一权威。<br>**→ 0.38.0**：候选生成两套已收敛为 `@okashi/jp-nlp` 的 `buildSearchCandidates` 单一实现（ADR-0039），两侧分歧以 `SEARCH_CANDIDATE_PRESETS` 参数固化，门禁 `pnpm check:search-recall`（golden 逐位比对）+ `single-recall-orchestration`。 |
 | **考古层** | 已退役实现残留于仓库的沉积物：`search/src/index.js`（上一代 node:sqlite+FTS5 实现，且已提交进 src/）、`jp-nlp/dist/sudachi-analyzer.js`、`.deploy-app/AGENTS.md`（Kuromoji 时代）、生产库中 189 万行的废弃 FTS 表 `lyric_index`。 |
 | **安全基线四缺** | Electron 层缺失的四项基线：CSP、导航锁定（will-navigate/setWindowOpenHandler）、权限请求处理器、autoUpdater。与 backend 网络敞口（F-01）共同构成 Electron 安全模型的 D+ 评级。 |
 | ~~**媒体 kind 维度**~~ | <del>字幕搜索（SRT/ASS）的缺失抽象：schema/类型/扫描/查询四层均无"文本来源类型"字段（indexer:119 仅认 .lrc），且 songId 与 lrc 路径绑死、无配对音频不入库。Phase 3 的前置工作。</del><br>**✅ 已兑现（0.29.0）**：`media_kind` 判别列 + `video:` songId 命名空间已落地。见 ADR-0027。残留的**命名**债（`song_state` 列名语义重载、`subtitle_source` 词根游离）见 ADR-0030。 |

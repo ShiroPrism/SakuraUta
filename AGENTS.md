@@ -23,7 +23,7 @@
 
 1. **索引族只在 worker 内执行，桌面端不得启动子进程**：index / rebuild / backfill-durations / enrich-tokens 经 `main/services/indexTaskRunner.ts` 在 worker_thread 内直调 `@okashi/indexer`。族内同一时刻至多一个任务；索引完成后的后台阶段是 `backfill → enrich` **串行链**（各自 fire-and-forget 会互相顶掉）；**rebuild 只跑 enrich**（不触发全量音频解码）。
 2. **索引库只有一个连接入口**：`apps/desktop/src/main/**` 内 `new Database` 只允许出现在 `main/services/indexDb.ts`（池化只读 / 一次性只读 / 短写三态）；**池句柄调用方不得 close**；读路径一律 readonly；schema 收敛（改名迁移 + 补列）只在该入口按库路径发生一次。
-3. **业务通道 HTTP-first**：新增业务能力一律走进程内 HTTP（`127.0.0.1:3001`）；IPC 只承载原生面（对话框 / 窗口控制 / 事件推送）；媒体字节走 URL。renderer 唯一业务入口是 `renderer/utils/apiClient.ts`，**不得**再写「IPC or HTTP」二选一。
+3. **业务通道 HTTP-first**：新增业务能力一律走进程内 HTTP（`127.0.0.1:3001`）；IPC 只承载原生面（对话框 / 窗口控制 / 事件推送）；媒体字节走 URL（例外清单 = `audioUrl` / `mediaUrl` / `coverUrl` / `POST /api/tts/speak`，登记在 `apiClient.ts` 头部，基址只有 `renderer/utils/apiBase.ts` 一份）。renderer 唯一业务入口是 `renderer/utils/apiClient.ts`，**不得**再写「IPC or HTTP」二选一。
 4. **`main/handlers/*` 只做 transport**：解析 / 形状校验 / 状态码 / 写响应；含规则或整形的用例放 `main/usecases/*`（**只三处**：词频整形 / 重建编排 / 时长写入），不得扩成通用分层。
 
 ### 两条防复发元规则
@@ -31,7 +31,7 @@
 - **不得再造第二份真相**：跨进程共享的解析与口径只在 `@okashi/core`（schema 改名清单 / 曲库路径解析 / 词性口径 / 歌词文字判定）；配置优先级只在 `resolveWorkspacePaths`（CLI 与桌面端同源读 `data/settings.json`）；同一能力不得出现第二实现 / 第二传输 / 第二连接。
 - **不引入无 ADR 依据的抽象**：`utilityProcess` / 通用 JobRegistry / 事件总线 / 新 package 属 ADR-0038「明确不做」，需要时先修订 ADR。
 
-⚠️ **已知未收敛**：搜索召回的候选编排在桌面端是 `main/services/searchEngine.ts`，CLI 的 `handleSearch` 是**待收敛的第二实现**（审计 A-03，两处已分叉）——改召回/候选口径必须两处同改并记 change-log。
+搜索召回**已收敛**（ADR-0039，0.38.0）：候选编排单一实现在 `@okashi/jp-nlp` 的 `buildSearchCandidates`；desktop 与 CLI 的既有分歧以 `SEARCH_CANDIDATE_PRESETS` 的 flag 组合**固化**（裁决待产品判断，别顺手统一）；改召回/候选口径必须过 `pnpm check:search-recall`（golden 逐位比对）并记 change-log。
 
 ## 改动入口（先读哪份文档；本文件不复述细节）
 
@@ -41,7 +41,8 @@
 | 索引库 schema（改列名 / 新对象命名） | ADR-0030（**改名不需要重建**；读路径自愈点 = `indexDb`） |
 | 媒体模型（`media_kind` / `video:` / `song_subtitles`） | ADR-0027 |
 | 字幕解析 / 字幕配对 | ADR-0029 + `pnpm check:subtitle-pairing` |
-| 搜索召回 / 排序 / 跨语言汉字 | ADR-0008 / 0009 / 0010 / 0017 |
+| 搜索召回 / 排序 / 跨语言汉字 | ADR-0039 + `pnpm check:search-recall`（golden 逐位比对）· ADR-0008 / 0009 / 0010 / 0017 |
+| Anki 制卡 / 传输边界（apiClient / IPC 原生面 / 媒体字节例外）/ TTS 引擎回收 / 环境定位 | ADR-0039 |
 | 分词词典（ipadic / UniDic / 词性口径） | ADR-0008 / 0020 |
 | 句级罗马音 / 译文展示 / 面板文本可选性 | ADR-0033 |
 | 播放互斥 / 插曲 / 输出设置 / 视频句尾边界 | ADR-0023–0026 / 0031 / 0032 / 0034 |
@@ -64,7 +65,8 @@
 ```bash
 pnpm install && pnpm fetch:dicts
 pnpm typecheck && pnpm test
-pnpm check:architecture          # 四条边界门禁（改任何东西都跑）
+pnpm check:architecture          # 五条门禁：ADR-0038 四条边界 + 召回编排单一实现（改任何东西都跑）
+pnpm check:search-recall         # 召回候选 golden 门禁（改召回/候选口径必跑）
 pnpm dev:cli -- rebuild|index|search <词>
 pnpm dev:desktop                 # 桌面端；dev 实例 CDP 在 127.0.0.1:9222
 pnpm dev:desktop:browser         # 无 preload 的浏览器模式（**开发辅助环境，非产品运行目标**）
@@ -84,7 +86,7 @@ pnpm --filter @okashi/desktop build
 
 - 环境变量与快速开始： [README.md](README.md)
 - 桌面端架构与启动： [apps/desktop/README.md](apps/desktop/README.md)
-- 架构审计与收敛决策： [docs/architecture-audit-2026-09-29.md](docs/architecture-audit-2026-09-29.md) · [ADR-0038](docs/adr/0038-architecture-convergence.md)
+- 架构审计与收敛决策： [docs/architecture-audit-2026-09-29.md](docs/architecture-audit-2026-09-29.md) · [ADR-0038](docs/adr/0038-architecture-convergence.md) · [ADR-0039（架构收口）](docs/adr/0039-architecture-closure.md)
 - 决策记录： [docs/adr/*](docs/adr/*)（按上表取入口）· 索引库命名规范： [ADR-0030](docs/adr/0030-index-schema-naming-conventions.md)
 - 版本变更日志： [change-log/*](change-log/*)
 - Trellis 规范： [仓库架构与运维](.trellis/spec/guides/repository-architecture-and-operations.md) · [前端入口](.trellis/spec/frontend/index.md)

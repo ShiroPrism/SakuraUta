@@ -110,7 +110,7 @@ pnpm check:renderer              # 桌面端 renderer 侧测试（含 apiClient 
 pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；dev 实例在跑时加 `-- --cdp`
 ```
 
-> `pnpm convert:jmdict:db` 曾在此处记载，但该脚本**已不存在于任何 `package.json`**；
+> JMDict 转换脚本曾在此处记载，但它**已不存在于任何 `package.json`**；
 > `data/jmdict-eng-3.6.2.db` 与 `resource/` 下的产物是既成资产，不需要本地重转。
 
 ## 环境变量

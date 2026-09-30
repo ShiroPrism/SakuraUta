@@ -65,10 +65,11 @@ import type { Ref } from 'vue';
 
 ### API Response Casting
 
-Cast JSON responses explicitly at the data ingress boundary:
+Cast JSON responses explicitly at the data ingress boundary (in the renderer this ingress is
+`utils/apiClient.ts` — the single business transport; base URL `127.0.0.1:3001` lives only in `utils/apiBase.ts`):
 
 ```ts
-const response = await fetch(`http://localhost:3001/api/search?q=${encodeURIComponent(query)}`);
+const response = await fetch(`http://127.0.0.1:3001/api/search?q=${encodeURIComponent(query)}`);
 const payload = (await response.json()) as { results: GroupedSearchResult[]; query?: SearchQueryMeta };
 ```
 

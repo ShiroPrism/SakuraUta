@@ -5,7 +5,7 @@
 ## 目标与边界
 
 - `packages/*` 是核心能力层，必须保持 **Node 可独立导入、可单元测试**（这是硬约束）。
-  ⚠️ 「可 CLI 调用」**不是**包的要求：`@okashi/cli` 只是开发 / 运维 / CI 入口、**不是运行时依赖**（见根 AGENTS.md），
+  ⚠️ 「能被 CLI 调用」**不是**包的要求：`@okashi/cli` 只是开发 / 运维 / CI 入口、**不是运行时依赖**（见根 AGENTS.md），
   而 `lyric-parser` 根本没有任何 CLI 命令（只经 `indexer` 间接使用）。别把 CLI 当成包的必要运行形态。
 - 不得引入 Electron、Renderer 或其他 UI 依赖。
 - 优先修索引、分词、召回、数据建模的根因，不做只在桌面端兜底的补丁。
@@ -20,8 +20,8 @@
 ## 包职责
 
 - `cli`：开发 / 运维 / CI 入口；命令编排，且**读 `data/settings.json`**（曲库路径、分词词典、TTS 与桌面端同源解析，ADR-0038 决策 6）
-- `core`：领域模型与共享类型 + **跨进程共享契约**（`schema-migration` 改名清单、`workspace-settings` 路径解析、`pos-taxonomy` 词性口径、`lyric-text` 歌词文字判定）——这类"两个进程都要遵守的规则"一律放这里，不得在 desktop 与 cli 各写一份
-- `jp-nlp`：Lindera 多语言分词（日/韩/中，worker_threads 承载）、英语 tokenizer、语种路由、用户词典、注音、罗马音、词形扩展、**分词词典目录与安装（catalog / schema 字段定位 / 下载器）**
+- `core`：领域模型与共享类型 + **跨进程共享契约**（`schema-migration` 改名清单、`workspace-settings` 路径解析、`pos-taxonomy` 词性口径、`lyric-text` 歌词文字判定）——这类"两个进程都要遵守的规则"一律放这里，不得在 desktop 与 cli 各写一份。⚠️ `pos-taxonomy` 现含**两个**词性谓词：`isContentPos`（**包含式**白名单，词频统计口径，ADR-0013/0017）与 `isRecallContentPos`（**排除式**，召回口径，只排 助詞/助動詞/記号）——两者对 `unknown`/`接続詞`/`感動詞` 答案相反，**不得合并**（合并会静默改变召回，对照测试钉在 `packages/core/tests/pos-taxonomy.test.ts`；ADR-0039 决策 6）
+- `jp-nlp`：Lindera 多语言分词（日/韩/中，worker_threads 承载）、英语 tokenizer、语种路由、用户词典、注音、罗马音、词形扩展、**分词词典目录与安装（catalog / schema 字段定位 / 下载器）**、**搜索召回候选编排**（`buildSearchCandidates` + `SEARCH_CANDIDATE_PRESETS` + `SEARCH_CANDIDATE_BUDGET`，desktop 与 CLI 的唯一编排来源，ADR-0039 决策 5）
 - `lyric-parser`：LRC 解析与统计
 - `indexer`：扫描、建库、增量更新、状态维护（**两个消费者共用**：桌面端 worker_thread 与 CLI）
 - `search`：SQLite 查询与结果组织；⚠️ 查询失败**必须抛 `SearchQueryError`**，不得吞成「零命中 / 空结果」——零命中是正常返回，失败要能被界面看见
@@ -31,6 +31,7 @@
 ```bash
 pnpm typecheck
 pnpm test
+pnpm check:search-recall
 pnpm dev:cli -- rebuild
 pnpm dev:cli -- index
 pnpm dev:cli -- search 食べる
@@ -54,8 +55,8 @@ pnpm dev:cli -- search 食べる
 - `core` 新增/修改纯函数（路径解析、口径判定、改名清单）：必须在 `packages/core/tests/` 有环境无关的用例（优先级矩阵、默认值、空数组语义等）。
 - `search` 改动：`error-model` 用例必须绿（坏库 → 抛 `db_unavailable`；缺表 → `sql_failed`；零命中 → 正常空数组）。
 - `indexer` / `cli` 改动：`pnpm dev:cli -- index` 在真实曲库上应给出 `removedSongs=0` 且库内行数不变（同源解析的判据）。
-- 搜索/召回改动至少回归：`可愛い / かわいい`、`痛い`、`仕込む`、`押し寄せる`、`騙す / だます`。
-- 跨语言/汉字搜索改动至少回归：`梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`（ADR-0009）。
+- 搜索/召回改动**必须跑 `pnpm check:search-recall`**（golden 逐位比对；权威来源是门禁与 `tests/fixtures/search-recall-golden.json`，词表在 `tests/check-search-recall.mjs`）。人类可读摘要：`可愛い / かわいい`、`痛い`、`仕込む`、`押し寄せる`、`騙す / だます`。**golden 变了绝不许改 golden 来「通过」**——唯一允许更新 golden 的场景是有意的行为改变，且独立 commit（ADR-0039 决策 5）。
+- 跨语言/汉字搜索改动同样由 `pnpm check:search-recall` 覆盖（人类可读摘要：`梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，ADR-0009）；桌面端另需确认日语汉字查询的 token 展示为日语词性/读音。
 - `lyric-parser` / `indexer` 字幕侧改动：跑 `pnpm check:subtitle-pairing`（合成夹具模式，环境无关），并守 ADR-0029 口径 —— `Comment`/`Sign`/`Ruby`/`Name=Credit` 全排除、`Format:` 字段顺序无关、清洗后无 `{` 与字面 `\N`、SRT 无 BOM 且多行 cue 合并、一份视频多份字幕首选序 `ja` > `scjp` > `tcjp` > `chs` > `cht` > 无后缀、语言后缀**只剥一层**（`show.5` / `show.720p` 不得误剥）。
 - 歌词文字判定 / 词频统计口径改动（ADR-0017）：标点不入榜（`(` `)` `♪` `ー` `々` 不出现在实词榜与「全部」口径）与署名行不入库（`词：`/`曲：`/`编曲：` 行不进 `song_lyrics`）必须同时回归。
 - 分词词典字段映射 / 词性口径改动（ADR-0008/0020）：ipadic 逐字段零变化（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading`）；换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；`形状詞` 类な-形容词仍进实词口径；标点在上述口径下仍不入榜。

@@ -10,9 +10,9 @@
 - `searchAny(terms)` 内会：
   - 去重、去空白。
   - ⚠️ **不做候选数量截断**。本文曾写「限制最多 16 个候选词」，与代码不符：
-    `16` 是 ADR-0009 之前的旧值，现行预算是 **32**，而且截断发生在**调用方**
-    （desktop 的 `searchEngine.ts` 与 CLI 的 `handleSearch` 各自 `.slice(0, 32)`），
-    本包内既无预算常量也无 `slice`。
+    `16` 是 ADR-0009 之前的旧值，现行预算是 **32**（`SEARCH_CANDIDATE_BUDGET`，单一来源于
+    `@okashi/jp-nlp`，ADR-0039），而且截断发生在**调用方**（desktop 的 `searchEngine.ts`
+    与 CLI 各自 `.slice(0, SEARCH_CANDIDATE_BUDGET)`），本包内既无预算常量也无 `slice`。
 
 ### 2) SQLite 查询方式
 
@@ -44,9 +44,11 @@
 
 ## 与 desktop 的协作约定
 
-- desktop 在上游负责：
+- **候选编排由 `@okashi/jp-nlp` 的 `buildSearchCandidates` 单一实现**（ADR-0039），desktop 与 CLI
+  各自传入 `SEARCH_CANDIDATE_PRESETS` 的 flag 组合；desktop 侧只保留「整词优先早退」这一控制流。
+  改召回/候选口径必须过 `pnpm check:search-recall`（golden 逐位比对）。
+- desktop 在上游另负责：
   - 词法分析（Lindera / `@okashi/jp-nlp`）
-  - 候选生成
   - 按歌曲聚合 API 响应
 - `@okashi/search` 负责：
   - 命中检索

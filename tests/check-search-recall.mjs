@@ -9,7 +9,7 @@
  * desktop 侧额外比对 `wordLayer`（「整词优先早退」路径直接消费它，不截断、不带 primaryTerm）。
  *
  * 本门禁**直接调 builder**，不依赖任何调用方的本地包装函数是否存在
- * （design.md §10 的回滚陷阱：调用方重构不得要求门禁同步改形态）。
+ * （否则调用方重构会被迫同步改门禁形态，回滚时两边互相卡住）。
  *
  * 环境无关性：不需要曲库 DB（候选生成是纯函数：词 → 分析 → 候选数组）；
  * 只需要 pin 版本的分词词典（`pnpm fetch:dicts`，AGENTS.md 列为新环境既定前置）。
@@ -17,10 +17,12 @@
  * 加载它会让 golden 随机器变化）；也不读 `data/settings.json` 的词典选择
  * （固定 ipadic 默认 + cc-cedict 双路，与 golden 捕获时一致）。
  *
- * 失败时的纪律：**golden 变了绝不许改 golden 来「通过」**。逐位 diff 找出第一个
- * 不同下标，回 `.trellis/tasks/09-30-search-recall-single/design.md` §3bis 核对层序，
- * 修 builder。唯一允许更新 golden 的场景 = 有意的行为改变（如 R6 的 CLI romaji
- * 修复），且必须独立 commit、既有词的条目零变化。
+ * 失败时的纪律：**golden 变了绝不许改 golden 来「通过」**。逐位 diff 找出第一个不同下标，
+ * 回 `packages/jp-nlp/src/search-candidates.ts` 的模块头「## 层序」核对三层顺序
+ * （L1 词形层 → L2 token 层 → L3 汉字变体层，含「hiraganaWord 仅当 ≠ normalizedWord 才入列」
+ * 与「動詞変形有两道 isLikelyJapaneseText 闸」这两个易漏细节），修 builder 直到 golden 复原。
+ * 唯一允许更新 golden 的场景 = **有意的**行为改变（例：0.38.0 给 CLI 打开 romaji 归一化），
+ * 且必须独立 commit、并且既有词的条目零变化。取舍背景见 ADR-0039。
  *
  * 运行：
  *   pnpm check:search-recall

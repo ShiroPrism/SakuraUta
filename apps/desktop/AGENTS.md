@@ -38,7 +38,7 @@
 
 - 新服务模块放入 `main/services/`，只能被更下游的模块或 `main/index.ts`/`main/server/apiServer.ts` 引用，禁止引入循环依赖（依赖顺序：`indexDb`/`workspaceConfig` → `searchRuntime` → `songLibraryService`/`libraryIndexer` → `apiServer` → `index.ts`；`indexTaskRunner` 依赖 `indexDb`；`workers/` 与 `usecases/` 不参与该链）。
 - ⚠️ **新增 / 移动 worker 入口时必须在 `electron.vite.config.ts` 的 main rollup `input` 里注册**，且引用 URL 用 `new URL('./<name>.js', import.meta.url)` —— 本目录模块会被打进 `out/main/main.js`，只有**同目录**解析才对（写成 `../workers/…` 会在运行时 `Cannot find module`，已踩过一次）。
-- 边界门禁 `pnpm check:architecture` 断言四条边界（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）；确需暂缓的按 `// arch-gate:allow-<id> <理由>` 登记，**批次完成后删除豁免收网**。
+- 边界门禁 `pnpm check:architecture` 断言 ADR-0038 的四条边界（main 不启动子进程 / 索引库唯一入口 / renderer 业务只走 HTTP / handler 不碰数据库）+ 召回编排单一实现（`single-recall-orchestration`，ADR-0039，scope 含 `packages/cli/src`）——完整清单见 `tests/check-architecture.mjs` 的 `GATES`；确需暂缓的按 `// arch-gate:allow-<id> <理由>` 登记，**批次完成后删除豁免收网**。
 - `main/index.ts` 只做 CDP 调试端口设置、`app` 生命周期钩子、`ipcMain.handle` 转发，不写业务逻辑；业务逻辑一律下沉到 `services/`。
 
 ## 本地约定
@@ -54,7 +54,7 @@
 
 ```bash
 pnpm dev:desktop
-pnpm dev:desktop:browser
+pnpm dev:desktop:browser         # 开发辅助环境，非产品运行目标（见根 AGENTS.md §核心边界）
 pnpm dev:desktop:browser:clean
 pnpm --filter @okashi/desktop build
 ```
@@ -67,8 +67,9 @@ pnpm --filter @okashi/desktop build
 - 改传输 / handler / apiClient：业务一律 HTTP（renderer 侧只能经 `renderer/utils/apiClient.ts`，基址只有 `renderer/utils/apiBase.ts` 一份）、新增 IPC 前确认属「原生面」三类。`dev:desktop:browser`（无 preload）**只是开发辅助环境的最低可用性检查**：页面能加载、控制台无 error —— **不逐功能验收、不为它维护第二路径**（它不是产品运行目标，见根 AGENTS.md §核心边界）。媒体字节例外（`audioUrl` / `mediaUrl` / `coverUrl` / `POST /api/tts/speak`）刻意不进 apiClient，清单登记在 `apiClient.ts` 头部。
 - 改曲库路径校验 / 设置页「保存并重建」：六条错误文案**逐字不变**；校验类用例一律用**临时夹具目录**（不得拿真实曲库根当"应当失败"的输入，见 change-log/0.37.0.md 的事故记录）。
 - 改 App shell（App.vue / `composables/useViewBindings.ts` / shell 类 composable）或路由绑定：跑 **`pnpm check:app-shell`**（静态：侧栏 `SIDEBAR_ITEMS` / 路由表 / 绑定表**三方同源** + 视图文件存在 —— 拦「新建页面忘挂」）；dev 实例在跑时加 `-- --cdp` 做**七页导航 + 控制台零 error** 的实机冒烟（`window.okashi` 存在断言在内；接替已丢失的原探针）。
-- 改搜索 UI 或结果结构：额外回归搜索基线词（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`；权威清单见 `packages/AGENTS.md`）。
-- 改跨语言/汉字搜索：额外回归 `梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，并确认日语汉字查询的 token 展示为日语词性/读音（ADR-0009）。
+- 改搜索 UI 或结果结构：跑 **`pnpm check:search-recall`**（召回候选 golden 逐位比对，权威来源；ADR-0039）。实机回归词摘要：`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`（词表真相在 `tests/check-search-recall.mjs`）。
+- 改跨语言/汉字搜索：同样先过 `pnpm check:search-recall`（摘要：`梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`），并确认日语汉字查询的 token 展示为日语词性/读音（ADR-0009）。
+- 改 Anki 链路（`ankiHandlers.ts` / `ankiService.ts` / `useAnki.ts` / `AnkiCardModal.vue`）：领域结果一律 **200 + `AnkiSubmitResult`**（成功 / append / AnkiConnect 不可达 / 数据库未就绪都是 `status` 分支），只有 400（body 非法）/ 500（未预期）非 200；`apps/desktop/tests/anki-handler.test.mjs` 钉住形状（`pnpm check:renderer` 收集）。不做端到端测试是**决定**（需真实 Anki + AnkiConnect，环境相关；ADR-0039 决策 2/4）。
 - 改歌词/播放器交互：验证右键菜单不误关闭、字号调整不引起抖动、时间偏移可连续 `±0.5s` 累加且切歌归零、翻译/罗马音互斥、罗马音按空格分段显示。
 - 改全屏播放面板标题栏（`components/NowPlayingTitleBar.vue`、`NowPlayingOverlay.vue` 的 `chromeRevealed` 闸门、`window-*-fullscreen` IPC）：闸门判据取面板动画的 `animationend`（**别退回固定计时器**，真因见 `0.25.0`）；四键行为正确（全屏可进可退 / 最小化 / 最大化还原 / 关闭 = 关面板而非退出应用）。⚠️ **全屏是纯用户态**：三种进入顺序（先进全屏再开面板 / 开面板后用面板按钮进全屏 / 窗口态纯开关面板）下关面板，全屏必须**原样保持**，退场回调里**不得**出现 `exitFullScreen`。**改 `main/**` 或 preload 后必须重启 dev 应用**。细则与实测见 `change-log/0.32.1.md`。
 - 改外壳标题栏（`components/navigation/CustomTitleBar.vue`、`composables/useAppNavigation.ts` 的 `pageTitle`）：中段**只**表示当前页面名（面板开关、播放/队列状态都不得改变它，`0.26.0` 前有错文案分支）；左侧簇 `[收起/展开侧栏 / 全屏]` 的全屏按钮图标、`title`、`aria-pressed` 随状态同步且无应用菜单残留；右侧三键有 `aria-label`（`退出应用` hover 才走 `--ok-danger`）。

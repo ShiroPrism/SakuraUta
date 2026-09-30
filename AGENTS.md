@@ -14,6 +14,7 @@
 - `packages/*` 是核心能力层：不得依赖 Electron / Renderer / UI，必须可在 Node 下直接导入与测试。
 - `@okashi/cli` 只作开发 / 运维 / CI 入口，**不是运行时依赖**；桌面端不得以 CLI 子进程作为业务调用链。
 - Electron 只是桌面壳：Main / Renderer / IPC 边界必须清晰，主进程直接调用核心包 API。
+- **环境定位**：**Electron 桌面壳 = 唯一的产品运行环境**；`pnpm dev:desktop:browser`（无 preload）= **开发辅助环境，不是产品运行目标**。三条推论：① **不为浏览器模式新增产品能力、不为它保留第二实现**（一个能力若只在浏览器模式下需要第二条路径，那条路径就不该存在）② 浏览器模式的功能完整性**不作验收标准**，只要求「能加载 + 控制台无 error」这个开发工具底线 ③ 既有的廉价降级守卫（「当前模式不支持…」）保留不动。术语见 `docs/glossary.md` §架构边界与协作。
 - NLP 能力统一经 `packages/jp-nlp` 暴露；词典是外部资产（新环境先 `pnpm fetch:dicts`）。
 - 修改 API / IPC / 数据结构 / schema 时，必须同步更新调用方与类型声明。
 - 优先修根因，不做表面 patch。
@@ -54,7 +55,7 @@
 - `packages/core`：领域模型、共享类型与**跨进程契约**（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）
 - `packages/jp-nlp`：多语言 NLP；`packages/lyric-parser`：LRC 与字幕解析；`packages/indexer`：扫描建库（worker 与 CLI 共用）；`packages/search`：查询与结果组织（失败抛 `SearchQueryError`，不得吞成空结果）；`packages/cli`：开发 / 运维入口
 - `packages/tts` / `packages/dictionary`：外部引擎与词典资产的适配层
-- `data`：默认数据库与媒体目录；`scripts`：辅助脚本；`test`：根级手工回归脚本（须环境无关）
+- `data`：默认数据库与媒体目录；`scripts`：辅助脚本；`tests`：根级手工回归脚本（须环境无关）
 
 依赖方向（详细版见 `apps/desktop/AGENTS.md` §目录结构）：`core ← 其余包`；桌面端 `indexDb`（被所有人依赖）/ `workspaceConfig` → `searchRuntime` → `songLibraryService` / `libraryIndexer` → `apiServer` → `index.ts`。
 
@@ -66,7 +67,7 @@ pnpm typecheck && pnpm test
 pnpm check:architecture          # 四条边界门禁（改任何东西都跑）
 pnpm dev:cli -- rebuild|index|search <词>
 pnpm dev:desktop                 # 桌面端；dev 实例 CDP 在 127.0.0.1:9222
-pnpm dev:desktop:browser         # 无 preload 的浏览器模式
+pnpm dev:desktop:browser         # 无 preload 的浏览器模式（**开发辅助环境，非产品运行目标**）
 pnpm --filter @okashi/desktop build
 ```
 
@@ -96,7 +97,7 @@ pnpm --filter @okashi/desktop build
 - **`tests/` 与 `scripts/` 的职责分工**：`tests/` 判断「代码对不对」—— 验证行为 / 回归检查 / 架构门禁（自动断言、失败即红、**必须环境无关**、每个脚本都要有根 `package.json` 入口）；`scripts/` 帮助「开发者做事情」—— 开发 / 调试 / 构建 / 环境准备 / 数据处理 / bench / **实机探测（CDP）** / 维护（允许环境相关；一次性诊断用完即删）。
 - **命名语义**：`check-*` 自动断言（归 `tests/`）；`probe-*` / `bench-*` / `debug-*` / `build-*` / `fetch-*` / `ensure-*` / `kill-*` 归 `scripts/`；`verify-*` 按用途定 —— 断言型且环境无关 → `tests/`，依赖真机 / 真数据 → `scripts/`。**不得新建平行脚本目录**。
 - **`scripts/` 允许临时脚本**：临时性 / 一次性 / 实验性的调查、复现、对拍脚本允许放进 `scripts/` —— 不要求长期维护，也不需要为了"进正式测试体系"而迁移到 `tests/`；Agent 为调查 Bug、验证方案、复现问题、数据对拍或实验而临时建脚本是允许的。**验证完成后没有长期复用价值的应主动删除**，不要为保留历史痕迹而永久留在仓库。
-- **判断标准与入口**：不要把「测试脚本」等同于「必须进 `tests/`」—— 判断标准是它是否属于**长期、可重复维护的测试资产**（`tests/` 只保存这类资产；验证形成稳定、可重复、有长期回归价值后，才整理为正式测试放 `tests/` 或包内 `test/`）。一次性脚本**不要求**为留存而加 `package.json` 入口；但**决定长期保留的**，必须具备明确的发现与运行方式（入口或文档引用）。
+- **判断标准与入口**：不要把「测试脚本」等同于「必须进 `tests/`」—— 判断标准是它是否属于**长期、可重复维护的测试资产**（`tests/` 只保存这类资产；验证形成稳定、可重复、有长期回归价值后，才整理为正式测试放 `tests/` 或包内 `tests/`）。一次性脚本**不要求**为留存而加 `package.json` 入口；但**决定长期保留的**，必须具备明确的发现与运行方式（入口或文档引用）。
 - **何时放包内**：验证包内 / 桌面端内部逻辑（或需要该包依赖，如 renderer 的 `vue`）→ 放 `packages/*/tests/` 或 `apps/desktop/tests/`，不强行上移到根。
 - 行为变化写入 [change-log/*](change-log/*)，每次新建一个小版本文件，不要堆进 AGENTS。
 - 版本号：依赖大改 / 功能重构 → 提升次版本；小修 → 只提升修订号。

@@ -2,6 +2,23 @@
 
 本术语表定义 okashi 项目中使用的核心术语，供所有 agent 和贡献者参考。
 
+> **两份词汇表的分工**：本表只收**架构 / 实现 / 协作**术语（业务通道、索引族、第二真相…）；
+> **领域**术语（歌词句、命中上下文、插曲式暂停、分词词典…）在根目录的 [`CONTEXT.md`](../CONTEXT.md)。
+> `CONTEXT.md` 的纪律是「不含实现细节」，所以「业务通道 = 进程内 HTTP」这类实现决策一律写在这里，不要写进 `CONTEXT.md`。
+
+## 架构边界与协作
+
+| 术语 | 定义 |
+|------|------|
+| **业务通道（Business Channel）** | renderer 与 main 之间承载**业务能力**的唯一传输 = 进程内 HTTP（`127.0.0.1:3001`）。判据：一个能力若能用 JSON 请求/响应表达，它就走业务通道，且 renderer 侧只能经 `renderer/utils/apiClient.ts` 发出。基址只有 `renderer/utils/apiBase.ts` 一份，业务 JSON 与媒体 URL 共用。<br>_不是_：IPC（IPC 只承载**原生面**）；也不是「IPC or HTTP 二选一」——那种二选一分支是 ADR-0038 决策 3 明令消除的东西。 |
+| **原生面（Native Surface）** | 必须由 Electron 提供、无法用 HTTP 表达的能力，共三类：原生对话框（`pick-*`）、窗口控制（`window-*`）、事件推送（`on*`）。清单是**封闭的**（ADR-0038:36 另含 `get-app-info`），新增须修订 ADR，并由 `pnpm check:architecture` 的白名单断言守住。<br>⚠️ 原生面**只在产品运行环境存在**，浏览器联调模式下天然缺失 —— 这正是它「辅助」而非「产品」的技术表现。 |
+| **媒体字节例外** | 唯一不走业务通道 JSON 契约的一类：`<audio>` / `<video>` / `<img>` / CSS 只能吃 URL。当前四处，全部登记在 `apiClient.ts` 头部：`utils/audioUrl.ts`（audio-file）、`utils/mediaUrl.ts`（video-file，Range 流式）、`utils/coverUrl.ts`（cover-file）、`POST /api/tts/speak`（响应体是音频 blob，带 AbortController）。<br>⚠️ **不要为了「统一」把它们塞进 apiClient** —— 那会污染一个纯 JSON 契约的模块；也不要因为没登记就以为它「漏收」。 |
+| **索引族（Index Family）** | `index` / `rebuild` / `backfill-durations` / `enrich-tokens` 四条管线。同一时刻至多一个任务在跑；索引完成后的后台阶段是 `backfill → enrich` **串行链**（各自 fire-and-forget 会互相顶掉）；`rebuild` **只跑 enrich**，不触发全量音频解码。全部在 worker_thread 内直调 `@okashi/indexer`，桌面端**不得**为此 spawn 子进程（ADR-0038 决策 1）。 |
+| **第二真相（Second Truth）** | 同一条**跨进程共享**的规则 / 路径 / 口径存在第二处独立实现。判据不是「代码重复」，而是「改一处忘另一处就会产生分叉」。典型：schema 改名清单、曲库路径解析、词性口径、歌词文字判定、API 基址。<br>_区别于_ 表现层的合理重复（CLI 与桌面端各自的输出格式、各自的 API response 形状）——那不是第二真相。 |
+| **收口（Closure）** | 把**已确立**的架构边界执行到底，消灭残留的第二真相 / 第二条传输 / 第二套实现 / 悬空资源，且**不引入新边界、不新增抽象层**。判据：收口结束时门禁更严、豁免更少，而架构概念数量不增加。<br>_不是_：重构（重构会改变结构本身）；也不是「把不够优雅的代码变优雅」——那不构成收口的理由。 |
+| **产品运行环境（Product Runtime）** | 应用被实际使用时的运行形态 = **Electron 桌面壳**（main + preload + renderer 三段俱全）。**只有一个**。所有产品行为、验收标准与回归判据都只针对它。<br>_Avoid_：桌面端（那只是它的一种叫法，说不清是不是唯一）；生产环境（那指打包/发布状态，与运行形态是两回事）。 |
+| **浏览器联调模式（Browser Dev Mode）** | `pnpm dev:desktop:browser` 起的、**没有 preload 因而没有 `window.okashi`** 的纯 Vite renderer + 同一个 main HTTP 服务。它是**开发辅助环境，不是产品运行目标**。判据：一个能力若只在浏览器联调模式下需要第二条路径，那条路径**不该存在**。<br>最低要求（作为开发工具、而非产品）：页面能加载、控制台无 error。**不逐功能验收**。既有的廉价降级守卫（「当前模式不支持系统目录选择」之类）刻意保留 —— 它们零成本，且让这个环境不至于无声失败。<br>_Avoid_：浏览器版 / Web 版（会被读成第二个产品形态）；降级模式（产品没有这个态）。 |
+
 ## NLP / 分词
 
 | 术语 | 定义 |
@@ -15,7 +32,7 @@
 | **批量分词**（历史） | ADR-0007 的 `\n` 拼接单次调用技巧，用于摊薄 sudachi-wasm 每次 200–400ms 固定开销。0.8.0 随 sudachi 移除（native 绑定 0.013ms/call，逐行直调即可）。 |
 | **Lindera** | okashi 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC）、韩（ko-dic）、中（CC-CEDICT），无英语支持（en 走内置正则 tokenizer）。 |
 | **lindera-nodejs** | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）。okashi 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内，由 `pnpm fetch:dicts` 下载（版本 pin + sha256）。实测 0.013ms/call（sudachi-wasm 423ms）。 |
-| **词典资产管线** | `scripts/fetch-lindera-dicts.mjs`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。解压后体积：ipadic 56MB / ko-dic 110MB / cc-cedict 28MB。缺失时分析器降级兜底 token 并告警。 |
+| **词典资产管线** | `scripts/fetch-lindera-dicts.mts`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。解压后体积：ipadic 56MB / ko-dic 110MB / cc-cedict 28MB。缺失时分析器降级兜底 token 并告警。 |
 | **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading，reading 为片假名）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。⚠️ CSV 不支持 `#` 注释行（lindera 解析器 panic）；仓库种子 `ja.csv`（嗤う 等词条）经 .gitignore 白名单随仓库分发。修改后重启 backend 生效，已入库内容需 rebuild。 |
 | **Decompose 模式** | Lindera 的复合词拆分模式（penalty 驱动），语义上对标 sudachi Mode C。Phase 0 定案用 normal（回归词输出一致，避免过度拆分）。 |
 | **ko-dic** | Lindera 韩语词典（mecab-ko-dic 2.1.1，Apache-2.0，zip 34.8MB / 解压 110MB）。⚠️ 无 lemma/原形字段（官方明示），韩语搜索按 surface 匹配；含 reading/first_pos/last_pos/type(Inflect/Compound/Preanalysis) 字段留作活用扩展。 |
@@ -57,7 +74,7 @@
 |------|------|
 | **增量索引** | `index()` 方法：stat 文件 → mtime diff → 仅处理变更歌曲。未变歌曲保留 DB 数据。 |
 | **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不在入库期跑分词引擎（ADR-0007）。 |
-| **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 后 fire-and-forget 派生 `enrich-tokens` 子进程。 |
+| **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 完成后于 **worker_thread 内**串行跑 `backfill-durations → enrich-tokens`（ADR-0038 决策 1：**不再派生子进程**，桌面端不得 spawn CLI）。 |
 | **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s，5.4 万 key ≈ 16 分钟）；0.17.2 根因修复——瓶颈实为逐 key 对 `song_lyrics.original_text` 的两次**无索引全表扫描**（DELETE 子查询 + SELECT），改为富化开始时一次全量读取构建 `original_text → lyric_ids` 内存映射 + 按 PK 前缀删除，实测 ~650 key/s（**≈11×**，含进程/词典启动开销的端到端值）。行集为快照语义：富化中途并发入库的新行由下一轮兜底。 |
 | **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由；0.17.1 起 `lindera-v7:`——未知词保留 unk.def 真实词性（ADR-0008 映射口径变化）。 |
 | **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。0.17.1 起与"未知词 token"区分：lindera 未知词（isUnknown）保留 unk.def 真实词性（嗤→名詞-一般、カワイイ→名詞-固有名詞-組織），不再压成 unknown——此前真实生僻字词会从分词面板/注音/搜索整体消失。 |
@@ -112,7 +129,7 @@
 
 | 术语 | 定义 |
 |------|------|
-| **双数据通道** | renderer 同时经 preload/IPC（8 方法）与直连 HTTP :3001（15 处 fetch + 3 处 URL 引用，其中 3 处写操作：时长回写/触发重建/词典切换）两条路径访问数据层的现状。contextIsolation 的安全投资因 HTTP 旁路未兑现。ADR-0011 决议：最终只保留一条数据通道（媒体流例外）。<br>**→ 2026-09-29**：决议细化为 **HTTP-first**（媒体字节为唯一例外；IPC 只承载原生面与事件），清偿批次 C3（`.trellis/tasks/09-29-one-business-channel`），见 ADR-0038 决策 3。⚠️ 规模已漂移：HTTP 面从 15 处涨到 ≈40 路由，IPC 只剩 7 个业务方法（见 `docs/architecture-audit-2026-09-29.md` §三 A-05）。 |
+| **双数据通道** | renderer 同时经 preload/IPC（8 方法）与直连 HTTP :3001（15 处 fetch + 3 处 URL 引用，其中 3 处写操作：时长回写/触发重建/词典切换）两条路径访问数据层的现状。contextIsolation 的安全投资因 HTTP 旁路未兑现。ADR-0011 决议：最终只保留一条数据通道（媒体流例外）。<br>**→ 2026-09-29**：决议细化为 **HTTP-first**（媒体字节为唯一例外；IPC 只承载原生面与事件），清偿批次 C3（`.trellis/tasks/archive/2026-09/09-29-one-business-channel`），见 ADR-0038 决策 3。⚠️ 规模已漂移：HTTP 面从 15 处涨到 ≈40 路由，IPC 只剩 7 个业务方法（见 `docs/architecture-audit-2026-09-29.md` §三 A-05，该文件是**时点证据**、不再更新）。 |
 | **main-dev backend** | `apps/desktop/src/main-dev.ts`：名为 "dev" 实为随安装包发布的生产 backend（1487 行，HTTP 路由/直查 SQL/NLP 编排/fs.watch/4 条 spawn 管线五合一）。全仓最大上帝文件与误导命名。Phase 5 拆分并更名 `backend/server.ts`。<br>**→ 已消解**：该文件已不存在，职责拆入 `apps/desktop/src/main/{handlers,services,server,windows}`；四条 spawn 管线改为 worker_thread 内直调 `@okashi/indexer`（ADR-0038 决策 1），并由 `pnpm check:architecture` 的四条门禁守住（见 change-log/0.37.0.md）。 |
 | **打包态 spawn 断裂** | 生产包内仍 spawn `pnpm --filter @okashi/cli`（main-dev.ts:815 起），而 resources 无 pnpm/CLI——index/backfill/enrich/rebuild 四管线在发布版静默失败。P0 问题 F-02。<br>**→ 已清偿（0.37.0 C1）**：四条管线改为 worker_thread 内直调 `@okashi/indexer`（`workers/indexWorker.ts` + `services/indexTaskRunner.ts`），CLI 退为开发/运维入口；`pnpm check:architecture` 的 `no-child-process` 门禁守住回归。见 ADR-0038 决策 1。 |
 | **rebuild 即迁移** | 当前 schema 演进机制：改表结构后靠文档约定提醒全量 rebuild。代价：`user_version` 恒为 0、rebuild 附带清空歌曲时长（indexer:452 把 duration 置 0）、无断点恢复。Phase 2 以 user_version 迁移 runner 取代。 |

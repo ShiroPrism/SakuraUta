@@ -4,7 +4,9 @@
 
 ## 目标与边界
 
-- `packages/*` 是核心能力层，必须保持 Node 可独立运行、可 CLI 调用、可单元测试。
+- `packages/*` 是核心能力层，必须保持 **Node 可独立导入、可单元测试**（这是硬约束）。
+  ⚠️ 「可 CLI 调用」**不是**包的要求：`@okashi/cli` 只是开发 / 运维 / CI 入口、**不是运行时依赖**（见根 AGENTS.md），
+  而 `lyric-parser` 根本没有任何 CLI 命令（只经 `indexer` 间接使用）。别把 CLI 当成包的必要运行形态。
 - 不得引入 Electron、Renderer 或其他 UI 依赖。
 - 优先修索引、分词、召回、数据建模的根因，不做只在桌面端兜底的补丁。
 - SQLite 访问统一使用 `better-sqlite3`。

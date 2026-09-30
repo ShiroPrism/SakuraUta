@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-08-06（调研定案，同日 0.8.0 实施完成）
 
+> **修订注记（2026-09-30，ADR-0039）**：本 ADR 的决策**仍然有效**，此注记只更正正文里已漂移的路径引用 —— `docs/plan/分词功能优化.md`（该目录已不存在）、`scripts/fetch-dicts.mjs` 与 `scripts/fetch-lindera-dicts.mjs`（实际文件是 `scripts/fetch-lindera-dicts.mts`，TypeScript 后缀）。按 ADR 冻结纪律**正文不改**，在此登记以免读者按失效路径去找文件。
+
 ## Context
 
 okashi 计划把分词从"仅日语"扩展为中日韩英四语词性分词。现行引擎 `sudachi@0.1.5`（sudachi.rs 的第三方 WASM wrapper）已被 ADR-0007 实测定性：每次 `tokenize` 固定开销 200–400ms、冷启动 ~7s、164MB 词典内嵌单文件、上游 2021 年停更。围绕它积累的三笔架构债（`\n` 拼接批量分词、两阶段入库 + `line_token_cache`、worker 编译产物入口）证明了 wrapper 层开销已是系统主矛盾。

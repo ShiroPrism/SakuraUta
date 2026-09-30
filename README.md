@@ -32,23 +32,27 @@ fnm use 24
 
 ```
 apps/
-  desktop/        Electron + Vue 桌面壳
+  desktop/        Electron + Vue 桌面壳（唯一的产品运行环境）
 packages/
-  core/           领域模型与共享类型
-  jp-nlp/         日语 NLP 与词形扩展
-  lyric-parser/   LRC 解析
-  indexer/        扫描、建库、增量索引
-  search/         SQLite FTS 查询与结果组织
-  cli/            CLI 入口
+  core/           领域模型、共享类型与跨进程契约（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）
+  jp-nlp/         多语言 NLP（ja / ko / zh / en）：分词、语种路由、注音、罗马音、词形扩展、分词词典目录与安装
+  lyric-parser/   LRC 解析与字幕解析
+  indexer/        扫描、建库、增量索引（桌面端 worker 与 CLI 共用）
+  search/         SQLite 查询与结果组织（失败抛 SearchQueryError，不吞成空结果）
+  tts/            VOICEVOX 引擎适配（启动 / 合成 / 缓存 / VVM 模型）
+  dictionary/     释义词典资产的导入与转换适配
+  cli/            开发 / 运维 / CI 入口（**不是运行时依赖**）
 data/             默认数据库与媒体目录
-scripts/          辅助脚本
+scripts/          辅助脚本（开发 / 调试 / 环境准备；一次性诊断用完即删）
+tests/            根级回归检查与架构门禁（环境无关，每个都有根 package.json 入口）
+docs/             ADR 与术语表
 ```
 
 ## 快速开始
 
 ```bash
-pnpm install
-pnpm dev:cli -- rebuild          # 首次建库（或 schema 变更后必须执行）
+pnpm install && pnpm fetch:dicts # 词典是外部资产；缺了分词会降级成兜底 token
+pnpm dev:cli -- rebuild          # 首次建库
 pnpm dev:cli -- search 食べる    # 冒烟验证
 ```
 
@@ -56,13 +60,13 @@ pnpm dev:cli -- search 食べる    # 冒烟验证
 
 ### 浏览器调试模式（推荐日常开发）
 
-在浏览器中运行，热重载方便：
+在浏览器中运行，热重载方便（**开发辅助环境，不是产品运行目标** —— 没有 preload，因此没有 `window.okashi`：原生对话框、窗口控制与事件推送都不可用）：
 
 ```bash
 pnpm dev:desktop:browser
 ```
 
-访问 http://localhost:5173，后端 API 运行在 http://localhost:3001。
+访问 http://localhost:5173；后端 API 是同一个进程内 HTTP 服务，绑在 `127.0.0.1:3001`。
 
 ### Electron 桌面模式
 
@@ -99,19 +103,19 @@ pnpm dev:cli -- search 食べる    # 搜索
 ## 其他脚本
 
 ```bash
-pnpm typecheck                   # 对所有 packages/* 类型检查
+pnpm typecheck                   # 对所有 packages/* 与 apps/* 类型检查
 pnpm test                        # 对所有 packages/* 运行测试
-pnpm convert:jmdict:db           # 将 JMDict JSON 转为 SQLite
+pnpm check:architecture          # 架构边界门禁（改任何东西都跑）
+pnpm check:renderer              # 桌面端 renderer 侧测试（含 apiClient 错误契约）
+pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；dev 实例在跑时加 `-- --cdp`
 ```
 
-`convert:jmdict:db` 可选参数：
-
-```bash
-pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json \
-  --output data/jmdict-eng-3.6.2.db --table jmdict
-```
+> `pnpm convert:jmdict:db` 曾在此处记载，但该脚本**已不存在于任何 `package.json`**；
+> `data/jmdict-eng-3.6.2.db` 与 `resource/` 下的产物是既成资产，不需要本地重转。
 
 ## 环境变量
+
+⚠️ **真源是 `data/settings.json`，环境变量只是 override**。优先级（`packages/core/src/workspace-settings.ts` 的 `resolveWorkspacePaths`，CLI 与桌面端**同源解析**，ADR-0038 决策 6）：运行时显式传入 → `data/settings.json` → 环境变量 → 默认值。所以「设了环境变量却不生效」通常是因为 `data/settings.json` 里已有值。
 
 | 变量 | 默认值 | 说明 |
 |------|--------|------|
@@ -125,11 +129,11 @@ pnpm convert:jmdict:db -- --input resource/jmdict-eng-3.6.2.json \
 
 ## 注意事项
 
-- **schema 变更后必须执行** `pnpm dev:cli -- rebuild`，否则搜索不工作。
+- **改索引库的列名 / 表名不需要重建** —— 改名由自愈迁移完成，收敛点只有桌面端 `main/services/indexDb.ts` 一处（ADR-0030）。**改索引 / 分词口径 / schema 结构**才需要重建，日常入口是桌面端设置页的「保存并重建」（CLI `pnpm dev:cli -- rebuild` 同源可用）。
 - 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state`，旧版数据库不兼容。
 - 搜索结果按歌曲分组，每首歌包含 `hits[]` 行，默认不截断结果数量。
 - 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径或 schema 变更时需要。
-- `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Electron 模式与浏览器模式共用同一份产物，无需按 ABI 重编译。
+- `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Electron 与浏览器联调模式共用同一份产物，无需按 ABI 重编译。注意浏览器联调模式是**开发辅助环境、不是第二个产品形态**（见根 `AGENTS.md` §核心边界）。
 
 ## 文档索引
 

@@ -1,7 +1,9 @@
 # ADR-0007: 两阶段入库 + \n 拼接批量分词 + worker 编译产物入口
 
-- **Status:** Accepted
+- **Status:** Accepted（**部分失效**：见下方修订注记）
 - **Date:** 2026-08-04
+
+> **修订注记（2026-09-30，ADR-0039）**：本 ADR 的三个决策中，「两阶段入库」与「worker 编译产物入口」**仍然有效**；「`\n` 拼接批量分词」已随 0.8.0 的 Lindera 迁移调整，请以 ADR-0008 与 `change-log/0.8.0.md` 为准。另外，阶段二在桌面端的**执行形态**已被 ADR-0038 决策 1 改写：不再是 fire-and-forget 派生 `enrich-tokens` 子进程，而是 worker_thread 内的 `backfill-durations → enrich-tokens` **串行链**（`docs/glossary.md` §两阶段入库 已同步）。正文按冻结纪律保留原样。
 
 ## Context
 

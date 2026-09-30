@@ -1,8 +1,10 @@
 # ADR-0002: worker_threads 承载 WASM 分词
 
-- **Status:** Accepted
+- **Status:** Partially superseded by ADR-0008（**WASM 承载部分已失效**；`worker_threads` 隔离部分仍有效）
 - **Date:** 2026-08-03
 - **Related:** ADR-0001 (sudachi 选型)
+
+> **修订注记（2026-09-30，ADR-0039）**：本 ADR 有两个决策，命运不同 —— ①「用 WASM 跑分词」随 0.8.0 迁移到 Lindera 的 native 绑定而**失效**（见 ADR-0008）；②「用 `worker_threads` 把分词隔离出主线程」**仍然有效**，且被 ADR-0038 决策 1 沿用（索引族在 worker_thread 内直调 `@okashi/indexer`）。读本文时请只把 ② 当作现行约束。正文按冻结纪律保留原样。
 
 ## Context
 

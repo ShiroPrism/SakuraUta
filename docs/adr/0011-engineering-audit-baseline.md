@@ -1,7 +1,9 @@
 # ADR-0011: 工程健康审计基线与债务偿还顺序
 
-- **Status:** Accepted
+- **Status:** Accepted（**债务状态已更新**：见下方修订注记）
 - **Date:** 2026-08-08
+
+> **修订注记（2026-09-30，ADR-0039）**：本文的附录/追加段落里写着 **F-02「仍未清偿」**，那是 2026-09-29 追加时的状态。F-02（打包产物仍 spawn pnpm、而 resources 中无 pnpm/CLI）**已于 0.37.0 的 C1 批次清偿** —— 索引族改为 worker_thread 内直调 `@okashi/indexer`，桌面端不再 spawn 任何 CLI 子进程（见 ADR-0038 决策 1、`change-log/0.37.0.md`、`docs/glossary.md` §索引任务句柄）。另外本文决策 3 的「IPC-first 或 HTTP-first 二选一」已被 ADR-0038 **细化**为 HTTP-first（不是反转）。正文按冻结纪律保留原样。
 
 ## Context
 

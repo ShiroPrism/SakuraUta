@@ -1,8 +1,10 @@
 # ADR-0001: Sudachi 作为日语 NLP 引擎
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0008（**引擎选型已被推翻**：Sudachi 于 0.8.0 换成 Lindera / `lindera-nodejs`）
 - **Date:** 2026-08-03
 - **Supersedes:** kuromoji.js (已在 0.4.0 声称移除但残留死代码，本次彻底清理)
+
+> **修订注记（2026-09-30，ADR-0039）**：本 ADR 的**决策主体（选 Sudachi 作为日语 NLP 引擎）已失效**，被 ADR-0008（Lindera 多语言引擎）取代；`docs/glossary.md` 亦记载「0.8.0 已替换」。此前 38 份 ADR 全部标 `Accepted`、无一标 superseded，导致本条长期误导。按 ADR 冻结纪律，下方 Context / Decision 正文**保留原样**（它记录的是当时的判断与依据），只有本状态行与注记是当前规范。
 
 ## Context
 

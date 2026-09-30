@@ -42,7 +42,7 @@ Node 与 Electron ABI 通用，**无需 electron-rebuild**（ADR-0005）。
 - `src/renderer/composables/useViewBindings.ts`：RouterView 的 props/事件投影表（ADR-0021/0022）
 - `src/renderer/env.d.ts`：Renderer API 类型声明
 
-`vite.config.ts` 仅复用 `electron.vite.config.ts` 的 renderer 段，供纯浏览器联调使用。
+`vite.config.ts` 仅复用 `electron.vite.config.ts` 的 renderer 段，供纯浏览器联调使用 —— 那是**开发辅助环境，不是产品运行目标**（无 preload ⇒ 无 `window.okashi` ⇒ 原生对话框 / 窗口控制 / 事件推送都不可用）。产品运行环境只有 Electron 桌面壳；不要为浏览器联调维护第二条业务路径（见根 `AGENTS.md` §核心边界与 `docs/glossary.md` §架构边界与协作）。
 
 ## 运行方式
 
@@ -53,7 +53,7 @@ pnpm dev:cli -- rebuild
 pnpm dev:desktop
 ```
 
-仅浏览器联调：
+仅浏览器联调（**开发辅助环境**，非产品运行目标）：
 
 ```bash
 pnpm dev:desktop:browser

@@ -64,7 +64,7 @@ pnpm --filter @okashi/desktop build
 - 通用改动：`pnpm --filter @okashi/desktop build`，并验证启动、搜索、点击命中后播放、歌词联动。
 - 改索引族 / worker / 任务句柄（`libraryIndexer`、`indexTaskRunner`、`workers/indexWorker`）：实机跑一次增量索引 + 一次重建，并**取消**一次重建（worker 终止、不残留 InProgress、随后可立即重启）；`/api/settings` 的进度/状态字段名与语义**逐字不变**；打包产物（`pnpm package:desktop` / `.deploy-app`）上再跑一次增量索引。
 - 改数据库访问：`grep -rn "new Database" apps/desktop/src/main` 只应命中 `services/indexDb.ts`；读路径不得写库；旧库首开应能自动收敛 schema（改名迁移 + 补列）。
-- 改传输 / handler / apiClient：业务一律 HTTP、新增 IPC 前确认属「原生面」三类；`dev:desktop:browser`（无 preload）下业务页可用且控制台 **0 error**。
+- 改传输 / handler / apiClient：业务一律 HTTP（renderer 侧只能经 `renderer/utils/apiClient.ts`，基址只有 `renderer/utils/apiBase.ts` 一份）、新增 IPC 前确认属「原生面」三类。`dev:desktop:browser`（无 preload）**只是开发辅助环境的最低可用性检查**：页面能加载、控制台无 error —— **不逐功能验收、不为它维护第二路径**（它不是产品运行目标，见根 AGENTS.md §核心边界）。媒体字节例外（`audioUrl` / `mediaUrl` / `coverUrl` / `POST /api/tts/speak`）刻意不进 apiClient，清单登记在 `apiClient.ts` 头部。
 - 改曲库路径校验 / 设置页「保存并重建」：六条错误文案**逐字不变**；校验类用例一律用**临时夹具目录**（不得拿真实曲库根当"应当失败"的输入，见 change-log/0.37.0.md 的事故记录）。
 - 改 App shell（App.vue / `composables/useViewBindings.ts` / shell 类 composable）或路由绑定：跑 **`pnpm check:app-shell`**（静态：侧栏 `SIDEBAR_ITEMS` / 路由表 / 绑定表**三方同源** + 视图文件存在 —— 拦「新建页面忘挂」）；dev 实例在跑时加 `-- --cdp` 做**七页导航 + 控制台零 error** 的实机冒烟（`window.okashi` 存在断言在内；接替已丢失的原探针）。
 - 改搜索 UI 或结果结构：额外回归搜索基线词（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`；权威清单见 `packages/AGENTS.md`）。
@@ -92,9 +92,9 @@ pnpm --filter @okashi/desktop build
 
 - 桌面端架构与启动方式： [README.md](README.md)
 - 全局协作规则： [../../AGENTS.md](../../AGENTS.md)
-- 版本变更日志： [../change-log/*](../change-log/*)
+- 版本变更日志： [../../change-log/*](../../change-log/*)
 - Trellis 仓库规范： [../../.trellis/spec/guides/repository-architecture-and-operations.md](../../.trellis/spec/guides/repository-architecture-and-operations.md)
 
 ## 文档维护
 
-- 只保留桌面端立刻必需的边界、命令与验证要求；阶段日志 / 完整实现清单 / 详细策略放 [../change-log/*](../change-log/*) 与对应主题文档（ADR / Trellis spec）。
+- 只保留桌面端立刻必需的边界、命令与验证要求；阶段日志 / 完整实现清单 / 详细策略放 [../../change-log/*](../../change-log/*) 与对应主题文档（ADR / Trellis spec）。

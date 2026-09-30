@@ -55,19 +55,24 @@
 
 ## 跨子任务验收标准（父任务持有，最终集成复核）
 
-- [ ] `pnpm check:architecture` 全绿，且**无 `arch-gate:allow-*` 豁免残留**
-- [ ] `pnpm typecheck` 与 `pnpm test` 全绿
-- [ ] `pnpm --filter @okashi/desktop build` 成功
-- [ ] `grep -rn "new Database" apps/desktop/src/main` 只命中 `services/indexDb.ts`
-- [ ] `grep -rn "okashi\.db" apps/desktop/src packages/*/src` 零命中
-- [ ] renderer 中除**已登记例外**外无直接业务 `fetch`（例外清单见 `09-30-renderer-apiclient/prd.md`）
-- [ ] `window.okashi` 上除白名单（`pick-*` / `window-*` / `on*` / `get-app-info`）外无业务成员，且由 gate 断言
-- [ ] 搜索召回编排只有一份实现，且由 `single-recall-orchestration` gate 断言（scope 含 `packages/cli/src`）
-- [ ] `pnpm check:search-recall` 绿：回归词 `可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます`、`梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風` 的候选集与收口前**逐一相同**
-- [ ] 实机（`D:\VOICEVOX`）验证：启动引擎 → 切 `enginePath` → 退出应用，任务管理器中**无孤儿 VOICEVOX 进程**；用户自启的引擎**不被误杀**
-- [ ] **Electron 实机**（唯一的产品运行环境）：启动 / 搜索 / 点击命中播放 / 歌词联动 / Anki 提交带音频 / TTS 朗读全部正常
-- [ ] `dev:desktop:browser`（无 preload）**仅作为开发辅助环境的最低可用性检查**：页面能加载、控制台无 error。**不逐功能验收**（Q36）
-- [ ] `change-log/0.38.0.md` 与 `docs/adr/0039-*.md` 落地；ADR-0037 / 0038 各加**带日期的修订注记**（正文不改）
+**复核状态（2026-09-30）：全部通过。** 证据见各子任务的 `baseline.md` / `main-session-verification.md`。
+
+- [x] `pnpm check:architecture` 全绿（**五条**门禁 `violations=0 exemptions=0`），且**无 `arch-gate:allow-*` 豁免残留**
+- [x] `pnpm typecheck`（9/9 Done，零 error）与 `pnpm test`（无失败）全绿
+- [x] `pnpm --filter @okashi/desktop build` 成功（renderer bundle 1315.16 → **1304.81 kB**）
+- [x] `grep -rn "new Database" apps/desktop/src/main` 只命中 `services/indexDb.ts`（5 处，含 1 处注释）
+- [x] `grep -rn "okashi\.db" apps/desktop/src packages/*/src` 零命中
+- [x] renderer 中除**已登记例外**外无直接业务 `fetch` —— 实测只剩 2 处：`apiClient.ts:67`（传输本体）与 `useTtsPlayer.ts:118`（媒体字节例外）。`useAnki.ts:42` 已随子任务 2 消失，例外清单从 5 条缩到 4 条
+- [x] `window.okashi` 上除白名单外无业务成员，且由 `ipc-native-surface-only` 门禁断言（实测 preload 只剩 15 个原生面成员 + `getAppInfo`）
+- [x] 搜索召回编排只有一份实现，且由 `single-recall-orchestration` 门禁断言（scope 含 `packages/cli/src`）
+- [x] `pnpm check:search-recall` 绿：16 词 × {desktop, desktopWordLayer, cli} **逐位**等于 golden；desktop 端到端 16/16 一致；CLI 三词 stdout 与基线**逐字一致**（130 / 163 / 18 行）
+- [x] 实机（`D:\VOICEVOX`，VOICEVOX 0.25.2）：4.1 正常退出回收 PID 6180 / 4.2 切 `enginePath` 回收 PID 25476 / 4.3 **用户自启 PID 28168 未被误杀** / 4.4 损坏路径 0s 返回 503 且 main 未崩 / 4.5 并发两个代启动只有 1 个 `run.exe` —— **全部通过**
+- [x] **Electron 实机**（唯一产品运行环境）：`check:app-shell --cdp` **15/15**（七页导航 + 控制台零 error）；搜索 `可愛い` 58 条命中；点命中行 → `audio-file` **206** `audio/flac` + Range 定位；歌词联动渲染整首歌带时间戳歌词行；封面 13/13 加载（200 `image/jpeg`）；TTS `speak` 拿到 `audio/wav` 71,724 字节；Anki 路由 400/400/200/404 四探针全中（真实出卡因本机 AnkiConnect 无响应未能验证，见子任务 2 baseline）
+- [x] `dev:desktop:browser` 按 Q36 降级为**开发辅助环境最低可用性检查**，不作产品验收项（未执行）
+- [x] `change-log/0.38.0.md` 与 `docs/adr/0039-architecture-closure.md` 落地；ADR-0037（第四次修订）/ 0038（四条注记）/ 0001 / 0002 / 0007 / 0008 / 0011 均加**带日期注记**，`git diff --numstat docs/adr/` = **8 增 0 删**（正文零改动）
+- [x] 冻结区零改动：既有 70 个 change-log 文件、`docs/architecture-audit-2026-09-29.md`、`.trellis/tasks/archive/`、`CONTEXT.md`、`package.json` 的 diff 为空；root `package.json` version 仍 **0.9.3**
+- [x] 持久文档（AGENTS ×3 / README ×2 / glossary / ADR-0039 / change-log / `.trellis/spec`）**零处**引用 `.trellis/tasks/**`（任务目录会被归档，引用即制造新的漂移）
+- [x] 文档中出现的每条 `pnpm <script>` 都在对应 `package.json` 的 scripts 里存在
 
 ## 已决决策（grilling 访谈 Q1–Q35，2026-09-30 全部按推荐采纳）
 

@@ -79,3 +79,33 @@
 - **⚠️ 给子任务 2 的前置纠正**：`AnkiCardModal.vue:149` **正在 import** `AnkiLyricLine`（`@shared/types/anki.js`）并用它标注 `/api/lyrics-metadata` 的响应。子任务 2 的 R2 写「删 `AnkiLyricLine`（若确认无其它消费者）」—— **前提不成立**，它有活的消费者。处置：保留该类型，或把它随 HTTP 响应类型重新安置；不要在 R2 里直接删。
 - **【来自子任务 2 · 备注（非债）】迁移带来的一处可观察文案差异（改进向）**：service 抛错场景（如 `该笔记的 4 个例句槽已满，无法继续追加`、note type 创建失败）旧 IPC 路径经 Electron 包装成 `Error invoking remote method 'anki-submit-card': Error: <文案>` 展示给用户；新 HTTP 路径是 500 `{error: <文案>}` → `ApiError.detail` → 用户看到**干净文案**。所有 200 领域结果文案（成功 / append / AnkiConnect 不可达 / 数据库未就绪）逐字不变。change-log/0.38.0.md 记 Anki 迁移时顺带提一句即可。
 - **【来自子任务 2 · 确认】上一条前置纠正已采纳**：`AnkiLyricLine` **保留**（活消费者：`AnkiCardModal.vue:149,171,223` 与 `AnkiCardPayload.selectedLines`）；`ankiService.checkAnkiAvailable` 同样保留（内部消费者 `submitAnkiCard:309`，只是失去了 IPC 外部调用方）。子任务 2 未删除任何有消费者的符号。
+
+## §文档失效点（续：子任务 3 TTS 引擎生命周期）
+
+### 来自子任务 3（`09-30-tts-engine-lifecycle`）
+
+- `apps/desktop/AGENTS.md` §验证重点 TTS 条 | 现有三条硬约束①②③（离线置灰 / VVM 只补缺 / 清单按 core 版本 + 重启健康检查回滚） | 本次新增了「退出 / 切 enginePath 时回收本进程启动的引擎」行为，未登记就会被下一个人退回同步 `will-quit`（那样 Electron 会在 kill 中途直接退出，回收形同虚设） | 补**第④条硬约束**：应用内退出（before-quit 闸门，2s 硬上限）与切 `enginePath`（getRuntime 先换后停）时必须回收**本进程 spawn 的**引擎，用户自启的绝不被杀（`stopEngine()` 返回 false 不动手）；判据 = 任务管理器 PID 且**必须走应用内退出**（dev Ctrl+C 走 SIGINT，是已知残留缺口，不作为失败判据）。
+- `docs/adr/0037-tts-engine-abstraction-and-interlude.md` 决策 5 | 「记录『本进程 spawn』身份，供重启归属判断」，对退出期回收只字未提 | 本次补上了退出期回收，且身份语义被限定为**只在会话内有效** | 加**带日期的修订注记**（正文不改，Q31=a）：退出期回收是决策 5「spawn 身份」概念的自然延伸；身份是纯内存字段，主进程被强杀后遗留孤儿与用户自启引擎不可区分，按「绝不误杀」只能永远不动它。
+- `packages/tts/src/engine-manager.ts` 文件头 doc 与 `SpawnedChild` 注释 | 「可注入的 spawn 形状（只用到这三个成员）」 | 新增可选 `on?` 事件面（exit/error 监听） | 已随代码改为「这几个成员」并注明 `on?` 为可选的原因（既有测试替身没有事件面）。
+
+## §ADR-0039 素材（续：子任务 3）
+
+- **【来自子任务 3】为什么不持久化 spawn 身份（Q9=a，「会话内有效」是正确边界而非偷懒）** —— `wasSpawnedByUs()` 的真值是纯内存字段，应用崩溃/强杀后重启，仍在跑的孤儿与用户自启引擎**在信息上不可区分**。方案对比表（design.md §1 整段搬入）：
+  | 方案 | 否决理由 |
+  | --- | --- |
+  | 持久化 pid（pid 文件 / settings 记一笔） | Windows 上 pid 会被系统复用；重启后按陈旧 pid 去 kill 有真实概率**杀掉无辜进程**，直接违反「绝不误杀用户引擎」这条最高优先约束 |
+  | 按 exe 路径匹配杀进程 | 用户自启的引擎与我们的引擎**路径完全相同**，无法区分；等于无差别杀 |
+  | 用端口占用反推归属 | 端口占用者可能是用户自启的引擎，同样无法区分 |
+  | **接受会话内语义**（采纳） | 覆盖全部实际场景：正常退出、切 enginePath、spawn 失败、引擎自崩。只有「主进程被强杀」留下孤儿，而那种情况下应用本身也没机会做任何清理 |
+  ⚠️ 这条必须进 ADR：有人会发现强杀场景的孤儿仍存在，然后试图"修好"它，很可能选到 pid 持久化那条危险路径。
+- **【来自子任务 3】退出为什么用 `before-quit` + `preventDefault()` + 2s 硬上限，而不是把同步 `shutdown()` 改异步**：`stopEngine()` 是异步的（kill 后轮询 `/version` 至下线，上限 10s），`will-quit` 不 preventDefault 的话 Electron 会在 kill 中途直接退出；而 `shutdown()` 改异步会波及 SIGINT/SIGTERM/will-quit 三条接线，且 `server.close()`/`analyzer.terminate()`/`closeReadOnlyDbs()` 本来就是同步语义。**2s < 10s**，所以超时分支真实可达——引擎挂住时用户觉得应用「关不掉」比留一个孤儿更糟，到点必须放行（一次性标志先于 preventDefault 置位防重入死循环；`withTimeout` 超时后仍 **resolve** 保证 `finally → app.quit()` 可达）。
+- **【来自子任务 3】dev 终端 Ctrl+C 是已知且被接受的残留缺口**：Ctrl+C 走 SIGINT，**不触发 before-quit**；引擎是 `detached:true + unref()` 起的，不在终端进程组里，Ctrl+C 后存活。处置 = 在 apiServer 的 SIGINT/SIGTERM 接线里追加 best-effort `shutdownTts()`（fire-and-forget，不阻塞既有同步 `shutdown()`），但**信号路径不保证回收**（进程可能在 kill 落地前退出）；**应用内退出才是受保证的路径**。实机验收必须以应用内退出为硬门禁，Ctrl+C 只作观察项——否则会把一个已知限制误判为失败。
+- **【来自子任务 3】runtime 替换为什么「先换后停」**：`stopEngine()` 最长 10s，若先停旧再建新，这期间所有 TTS 请求都会拿到旧 runtime 或阻塞；先赋值新 runtime 再停旧的，新请求立刻可用。停旧失败被 `stopQuietly` 吞掉记日志——一次引擎卡死不得让 TTS 整体不可用。同理 `getRuntime`/`startEngine` 各加一个模块级 in-flight promise 杜绝双 spawn（第二个覆盖 `this.spawned`、第一个 child 句柄永久丢失）——这是最小必要编排，**不是**任务句柄抽象（ADR-0037 决策 5 / ADR-0038「明确不做」）。
+- **【来自子任务 3】`ttsService` 的 runtime 替换与 `shutdownTts` 幂等不做单测、改靠实机清单覆盖的取舍**：desktop 侧测试需要 Electron 环境（`workspaceConfig`/`findWorkspaceRoot` 链路），成本高；包内 4 条新用例（超时清理 / 自崩清理 / 归属回归 / 迟到 exit 不误清新身份）已钉住归属模型的全部边界，服务层只剩「装配替换 + 停旧」的编排，由实机验收四项（正常退出 / 切 enginePath / 绝不误杀 / 损坏路径）+ PID 证据覆盖。操作手册已写进 `09-30-tts-engine-lifecycle/baseline.md` §四。
+- **【来自子任务 3】`packages/tts` 修复的三处泄漏与既有测试兼容手法**：① spawn 超时先 kill + 清身份再抛错（顺序颠倒会让清理不可达）；② child 挂 `exit` 监听清身份，回调**必须比对 `this.spawned?.child === child`**（迟到的旧 child exit 不得清掉新 child 的身份）；③ 挂 `error` 监听吞掉（spawn 已消失的 exe 会异步 emit 'error'，无人监听会炸掉 main 进程；`existsSync` 预检只是 TOCTOU 保护）。`SpawnedChild.on` 做成**可选**成员 + 调用处可选链，既有 274 行测试的 fake child 零修改通过。`stopEngine()` 一字未改（归属模型的安全基石，被 `engine-manager.test.ts:261-271` 钉住）。
+
+## §债务（续：子任务 3 新增/补充）
+
+- **【来自子任务 3 · 补充既有条目】CLI spawn VOICEVOX 后从不停止**（`cli.ts:590`）：本次未动（Q12=a）；包内超时 kill 修复（R3）自动惠及 CLI 的超时路径。implement.md 步骤 4.6 的 dev Ctrl+C 实测结果**待主会话实机验证后补记**（baseline.md §四已给出操作指令）。
+- **【来自子任务 3】端口被外部进程占用时 `ensureRunning` 可能把 spawn 身份记在一个没在服务的 child 上**：`/version` 探测只认端口不认进程，竞态窗口存在。本次刻意不修（父 PRD 非目标明列），记录在此。
+- **【来自子任务 3】后台模型下载被退出打断时 `.part` staging 可能残留**（清理只在 catch 里跑，`ttsService.ts` 的 `startModelInstall`）：prd R5 给了「记债 or 顺带清理」二选一，**选择记债**——before-quit 预算只有 2s，删大文件可能超预算挤掉引擎回收；残留无害（下次安装同名模型会覆盖 staging）。

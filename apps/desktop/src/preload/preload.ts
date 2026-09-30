@@ -1,5 +1,4 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from '@shared/types/anki.js';
 import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 
 /**
@@ -20,15 +19,6 @@ const api = {
   /** TTS 设置页「导入本地 .vvm」的文件选择对话框（导入本身走 POST /api/tts/models/import）。 */
   pickVvmModelFile: async () => {
     return await ipcRenderer.invoke('pick-vvm-model-file');
-  },
-  ankiGetSongLyrics: async (songId: string): Promise<AnkiLyricLine[]> => {
-    return await ipcRenderer.invoke('anki-get-song-lyrics', songId);
-  },
-  ankiCheckConnect: async (url: string): Promise<boolean> => {
-    return await ipcRenderer.invoke('anki-check-connect', url);
-  },
-  ankiSubmitCard: async (payload: AnkiCardPayload): Promise<AnkiSubmitResult> => {
-    return await ipcRenderer.invoke('anki-submit-card', payload);
   },
   windowMinimize: async () => {
     await ipcRenderer.invoke('window-minimize');

@@ -1,5 +1,4 @@
 /// <reference types="electron" />
-import type { AnkiLyricLine, AnkiCardPayload, AnkiSubmitResult } from '@shared/types/anki.js';
 import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 
 /**
@@ -19,9 +18,6 @@ declare global {
       pickYomitanZipFile(): Promise<string | null>;
       /** TTS 设置页「导入本地 .vvm」的文件选择对话框；取消返回 null。 */
       pickVvmModelFile(): Promise<string | null>;
-      ankiGetSongLyrics(songId: string): Promise<AnkiLyricLine[]>;
-      ankiCheckConnect(url: string): Promise<boolean>;
-      ankiSubmitCard(payload: AnkiCardPayload): Promise<AnkiSubmitResult>;
       windowMinimize(): Promise<void>;
       windowMaximize(): Promise<void>;
       windowClose(): Promise<void>;

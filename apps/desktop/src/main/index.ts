@@ -1,10 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
-import path from 'node:path';
-import { existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 
-import { readLyricsMetadataFile, resolveAudioPath } from './services/fileResolver.js';
-import { checkAnkiAvailable, submitAnkiCard } from './services/ankiService.js';
 import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
@@ -17,9 +12,6 @@ import {
   getMainWindow,
   registerWindowControlHandlers
 } from './windows/mainWindow.js';
-import type { AnkiCardPayload } from '@shared/types/anki.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // 开发态启用 CDP 远程调试端口，供 Playwright MCP / chrome-devtools MCP 连接接管 Electron。
 // 端口可由 OKASHI_DEBUG_PORT 覆盖（默认 9222）；OKASHI_DEBUG_ADDRESS 可指定监听地址
@@ -30,23 +22,6 @@ if (!app.isPackaged) {
   if (process.env['OKASHI_DEBUG_ADDRESS']) {
     app.commandLine.appendSwitch('remote-debugging-address', process.env['OKASHI_DEBUG_ADDRESS']);
   }
-}
-
-let dbPath = '';
-
-function getAppRoot(): string {
-  // 打包态 index.js 位于 resources/app.asar/out/main/，开发态位于 apps/desktop/out/main/，向上 4 级到仓库根目录
-  return app.isPackaged ? process.resourcesPath : path.resolve(__dirname, '../../../..');
-}
-
-function resolveDesktopDbPath(appRoot: string): string {
-  const sqlitePath = path.join(appRoot, 'data', 'okashi.sqlite');
-  if (existsSync(sqlitePath)) {
-    return sqlitePath;
-  }
-
-  const legacyDbPath = path.join(appRoot, 'data', 'okashi.db');
-  return legacyDbPath;
 }
 
 async function bootstrapBackend(): Promise<void> {
@@ -63,10 +38,6 @@ async function bootstrapBackend(): Promise<void> {
   }
 
   await startInProcessApiServer();
-
-  // Resolve db path from app root for Anki IPC handlers.
-  const appRoot = getAppRoot();
-  dbPath = resolveDesktopDbPath(appRoot);
 }
 
 async function pickPath(dialogOptions: OpenDialogOptions): Promise<string | null> {
@@ -111,9 +82,9 @@ app.on('activate', () => {
   }
 });
 
-// 曲库相关业务（search / word-stats / resolve-audio-path / library-revision）**全部走 HTTP**：
-// renderer 的 `utils/apiClient.ts` 是唯一传输入口（ADR-0038 决策 3）。IPC 只保留原生面
-// （对话框 / 窗口控制）与事件推送（`library-index-updated`）—— 见下方 onLibraryUpdated。
+// 曲库与 Anki 相关业务（search / word-stats / resolve-audio-path / library-revision / anki/cards）
+// **全部走 HTTP**：renderer 的 `utils/apiClient.ts` 是唯一传输入口（ADR-0038 决策 3）。IPC 只保留
+// 原生面（对话框 / 窗口控制）与事件推送（`library-index-updated`）—— 见下方 onLibraryUpdated。
 
 ipcMain.handle('get-app-info', () => ({
   version: app.getVersion(),
@@ -149,27 +120,3 @@ ipcMain.handle('pick-vvm-model-file', () =>
     ]
   })
 );
-
-ipcMain.handle('anki-get-song-lyrics', async (_event, songId: string) => {
-  if (!dbPath) {
-    throw new Error('Database not ready');
-  }
-  const metadata = await readLyricsMetadataFile(dbPath, songId);
-  return metadata?.entries ?? [];
-});
-
-ipcMain.handle('anki-check-connect', async (_event, url: string) => checkAnkiAvailable(url));
-
-ipcMain.handle('anki-submit-card', async (_event, payload: AnkiCardPayload) => {
-  if (!dbPath) {
-    return { status: 'error', message: '数据库未就绪，请稍后再试' };
-  }
-
-  // Resolve actual audio file path from database if not provided
-  let audioFilePath = payload.audioFilePath;
-  if (!audioFilePath && payload.songId) {
-    audioFilePath = (await resolveAudioPath(dbPath, payload.songId)) ?? '';
-  }
-
-  return submitAnkiCard({ ...payload, audioFilePath });
-});

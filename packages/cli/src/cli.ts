@@ -3,14 +3,11 @@ import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
 import { SqliteIndexer } from '@okashi/indexer';
 import {
+  buildSearchCandidates,
   LinderaAnalyzer,
   WorkerAnalyzer,
-  expandJapaneseVerbForms,
-  expandKanaVariants,
-  expandKanjiVariants,
-  expandReadingCandidates,
-  containsHan,
-  isLikelyJapaneseText,
+  SEARCH_CANDIDATE_BUDGET,
+  SEARCH_CANDIDATE_PRESETS,
   resolveDictPaths,
   resolveJaDictKind,
   type TokenizerDictionarySettings
@@ -27,8 +24,8 @@ import {
   type Voice
 } from '@okashi/tts';
 
-/** ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。 */
-const SEARCH_CANDIDATE_BUDGET = 32;
+// ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。
+// 常量单一来源于 @okashi/jp-nlp（SEARCH_CANDIDATE_BUDGET），截断动作留在调用点。
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
   let current = startDir;
@@ -191,57 +188,11 @@ async function handleSearch(word: string): Promise<void> {
   const { dbPath } = await getWorkspacePaths();
   const searchService = new SqliteSearchService({ dbPath });
 
-  // ADR-0009 双路解析：纯汉字查询追加 IPADIC 一路，避免被 CC-CEDICT 简体化漏检。
-  const analysis = await analyzer.analyzeForSearch(word);
-
-  const candidates: string[] = [];
-  const seen = new Set<string>();
-  const addCandidate = (term?: string | null): void => {
-    const trimmed = term?.trim();
-    if (!trimmed || seen.has(trimmed)) {
-      return;
-    }
-    seen.add(trimmed);
-    candidates.push(trimmed);
-  };
-
-  // 第一层：原文（精确优先）+ 纯假名的另一脚本形（かわいい ↔ カワイイ）
-  addCandidate(word);
-  for (const variant of expandKanaVariants(word)) {
-    addCandidate(variant);
-  }
-  if (isLikelyJapaneseText(word)) {
-    for (const variant of expandJapaneseVerbForms(word)) {
-      addCandidate(variant);
-    }
-  }
-
-  // 第二层：双路 token 的 base/surface/读音（ja 路优先于 routed 路）。
-  // 读音候选（reading + 假名脚本变体）配合 reading 列匹配，跨形命中 可愛い ↔ かわいい ↔ カワイイ。
-  for (const tokenSource of [analysis.jaPath, analysis.routed]) {
-    for (const token of tokenSource ?? []) {
-      addCandidate(token.base);
-      addCandidate(token.surface);
-      if (isLikelyJapaneseText(token.base)) {
-        for (const variant of expandJapaneseVerbForms(token.base)) {
-          addCandidate(variant);
-        }
-      }
-    }
-    for (const reading of expandReadingCandidates(tokenSource ?? [])) {
-      addCandidate(reading);
-    }
-  }
-
-  // 第三层：汉字变体扩展（跨输入法互搜：铁/鐵/鉄），填充剩余预算
-  for (const seed of [...seen]) {
-    if (!containsHan(seed)) {
-      continue;
-    }
-    for (const variant of expandKanjiVariants(seed)) {
-      addCandidate(variant);
-    }
-  }
+  // 召回编排的单一实现（@okashi/jp-nlp buildSearchCandidates，ADR-0039 / 审计 A-03）：
+  // ADR-0009 双路解析 + 三层候选（原文/動詞変形 → token base/surface/读音 → 汉字变体）。
+  // CLI 的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.cli；候选数组由 golden 门禁钉住
+  // （pnpm check:search-recall）。返回未截断的完整列表，预算 slice 留在下方调用点。
+  const { candidates } = await buildSearchCandidates(word, analyzer, SEARCH_CANDIDATE_PRESETS.cli);
 
   // C6：查询失败不再静默成「无结果」——显式报错并让退出码非零（返回 null 表示已报错）。
   const runSearch = async (): Promise<SearchHit[] | null> => {

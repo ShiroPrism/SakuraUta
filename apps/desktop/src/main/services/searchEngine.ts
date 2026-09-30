@@ -1,12 +1,5 @@
-import {
-  containsHan,
-  containsHangul,
-  expandKanaVariants,
-  expandKanjiVariants,
-  expandReadingCandidates,
-  normalizeJapaneseInput
-} from '@okashi/jp-nlp';
-import type { MediaKind } from '@okashi/core';
+import { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from '@okashi/jp-nlp';
+import { isRecallContentPos, type MediaKind } from '@okashi/core';
 import type {
   GroupedSearchResult,
   QueryTokenMeta,
@@ -14,13 +7,6 @@ import type {
   SearchQueryMeta,
   SearchTokenHit
 } from '@shared/types/search.js';
-
-interface NormalizedSearchWord {
-  originalWord: string;
-  normalizedWord: string;
-  hiraganaWord: string;
-  normalizedByWanakana: boolean;
-}
 
 interface SearchTokenLike {
   surface: string;
@@ -34,8 +20,6 @@ interface SearchAnalyzerLike {
   analyze(text: string): Promise<SearchTokenLike[]>;
   analyzeForSearch?(text: string): Promise<{ routed: SearchTokenLike[]; jaPath: SearchTokenLike[] | null }>;
 }
-
-const SEARCH_CANDIDATE_BUDGET = 32;
 
 interface SearchServiceLike {
   searchAny?: (
@@ -51,34 +35,17 @@ export interface SearchApiResponse {
   query: SearchQueryMeta;
 }
 
-function normalizeSearchWord(word: string): NormalizedSearchWord {
-  const trimmed = word.trim();
-  if (containsHangul(trimmed)) {
-    return {
-      originalWord: trimmed,
-      normalizedWord: trimmed,
-      hiraganaWord: trimmed,
-      normalizedByWanakana: false
-    };
-  }
-  return normalizeJapaneseInput(word);
-}
-
-function isContentTokenPos(pos?: string): boolean {
-  const normalized = pos?.trim() ?? '';
-  if (!normalized) {
-    return false;
-  }
-
-  return !(normalized.startsWith('助詞') || normalized.startsWith('助動詞') || normalized.startsWith('記号'));
-}
-
+/**
+ * 「整词优先」判定：normalizedWord 无空白 && content token ≥2 && 全部 `動詞*`。
+ * content 判定用 core 的**召回口径** `isRecallContentPos`（排除式；与词频统计口径
+ * `isContentPos` 是刻意并存的两条规则，ADR-0039 —— 合并会静默改变召回与本判定）。
+ */
 function shouldPreferWholeWordSearch(tokens: QueryTokenMeta[], normalizedWord: string): boolean {
   if (!normalizedWord.trim() || /\s/.test(normalizedWord)) {
     return false;
   }
 
-  const contentTokens = tokens.filter((token) => isContentTokenPos(token.pos));
+  const contentTokens = tokens.filter((token) => isRecallContentPos(token.pos));
   if (contentTokens.length < 2) {
     return false;
   }
@@ -116,7 +83,6 @@ export async function executeSearch(
   analyzer: SearchAnalyzerLike | null,
   searchService: SearchServiceLike | null
 ): Promise<SearchApiResponse> {
-  const normalizedInput = normalizeSearchWord(word);
   if (!analyzer || !searchService) {
     // C6（审计 A-08）：后端未就绪**显式报错**，不再返回空结果 —— 空结果会让界面
     // 显示「没有找到结果」，与「查询坏了」不可区分。启动期 bootstrap 在开窗前完成，
@@ -124,11 +90,15 @@ export async function executeSearch(
     throw new Error('搜索后端未就绪（analyzer / searchService 未初始化）');
   }
 
-  const analysis = analyzer.analyzeForSearch
-    ? await analyzer.analyzeForSearch(normalizedInput.normalizedWord)
-    : { routed: await analyzer.analyze(normalizedInput.normalizedWord), jaPath: null };
-
-  const analyzed = analysis.jaPath && analysis.jaPath.length > 0 ? analysis.jaPath : analysis.routed;
+  // 召回编排的单一实现（@okashi/jp-nlp buildSearchCandidates，ADR-0039 / 审计 A-03）：
+  // 归一化（hangul 守卫 + romaji）→ 双路分析 → L1 词形层 → L2 token 层 → L3 汉字变体层。
+  // 桌面端的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.desktop；候选数组由 golden
+  // 门禁钉住（pnpm check:search-recall），改口径必须先过它并记 change-log。
+  const { wordLayer, candidates, normalized, analyzed } = await buildSearchCandidates(
+    word,
+    analyzer,
+    SEARCH_CANDIDATE_PRESETS.desktop
+  );
   const queryTokens: QueryTokenMeta[] = analyzed.map((token) => ({
     surface: token.surface,
     base: token.base,
@@ -136,78 +106,36 @@ export async function executeSearch(
     reading: token.reading
   }));
 
-  const wholeWordCandidates = new Set<string>();
-  if (normalizedInput.originalWord) {
-    wholeWordCandidates.add(normalizedInput.originalWord);
-  }
-  if (normalizedInput.normalizedWord) {
-    wholeWordCandidates.add(normalizedInput.normalizedWord);
-  }
-  if (normalizedInput.hiraganaWord && normalizedInput.hiraganaWord !== normalizedInput.normalizedWord) {
-    wholeWordCandidates.add(normalizedInput.hiraganaWord);
-  }
-  // 纯假名查询补另一脚本形（かわいい ↔ カワイイ），整词优先路径同样跨形。
-  for (const term of [...wholeWordCandidates]) {
-    for (const variant of expandKanaVariants(term)) {
-      wholeWordCandidates.add(variant);
-    }
-  }
-
-  const expandedWholeWordCandidates = [...wholeWordCandidates];
-
-  if (shouldPreferWholeWordSearch(queryTokens, normalizedInput.normalizedWord)) {
-    const wholeWordHits = (await searchService.searchAny?.(expandedWholeWordCandidates)) ?? [];
+  if (shouldPreferWholeWordSearch(queryTokens, normalized.normalizedWord)) {
+    // 整词优先早退：wordLayer **不做预算截断**、且**刻意不带 primaryTerm**（换了排序键）
+    // —— 两条都是既有行为（design.md §6），别顺手"修"。
+    const wholeWordHits = (await searchService.searchAny?.(wordLayer)) ?? [];
     if (wholeWordHits.length > 0) {
       return {
         results: groupSearchResults(wholeWordHits),
         query: {
-          originalWord: normalizedInput.originalWord,
-          word: normalizedInput.normalizedWord,
-          normalizedByWanakana: normalizedInput.normalizedByWanakana,
-          candidates: expandedWholeWordCandidates,
+          originalWord: normalized.originalWord,
+          word: normalized.normalizedWord,
+          normalizedByWanakana: normalized.normalizedByWanakana,
+          candidates: wordLayer,
           tokens: queryTokens
         }
       };
     }
   }
 
-  const expandedCandidates = new Set<string>(expandedWholeWordCandidates);
-  for (const tokenSource of [analyzed, analysis.routed]) {
-    const contentTokens = tokenSource.filter((token) => isContentTokenPos(token.pos));
-    for (const token of contentTokens) {
-      const base = token.base?.trim() ?? '';
-      if (base) {
-        expandedCandidates.add(base);
-      }
-    }
-    // 跨形召回：ja 实词 token 的 reading（+假名脚本变体）入候选，配合 reading 列
-    // 匹配命中 可愛い ↔ かわいい ↔ カワイイ（zh 拼音/ko 谚文不入候选；
-    // 助词读音如 を 会淹没结果，仅与 base 同口径取实词）。
-    for (const reading of expandReadingCandidates(contentTokens)) {
-      expandedCandidates.add(reading);
-    }
-  }
-
-  for (const term of [...expandedCandidates]) {
-    if (!containsHan(term)) {
-      continue;
-    }
-    for (const variant of expandKanjiVariants(term)) {
-      expandedCandidates.add(variant);
-    }
-  }
-  const finalCandidates = [...expandedCandidates].slice(0, SEARCH_CANDIDATE_BUDGET);
+  const finalCandidates = candidates.slice(0, SEARCH_CANDIDATE_BUDGET);
   const hits =
     (await searchService.searchAny?.(finalCandidates, {
-      primaryTerm: normalizedInput.originalWord
+      primaryTerm: normalized.originalWord
     })) ?? [];
 
   return {
     results: groupSearchResults(hits),
     query: {
-      originalWord: normalizedInput.originalWord,
-      word: normalizedInput.normalizedWord,
-      normalizedByWanakana: normalizedInput.normalizedByWanakana,
+      originalWord: normalized.originalWord,
+      word: normalized.normalizedWord,
+      normalizedByWanakana: normalized.normalizedByWanakana,
       candidates: finalCandidates,
       tokens: queryTokens
     }

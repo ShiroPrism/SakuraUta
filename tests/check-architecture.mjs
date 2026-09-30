@@ -8,7 +8,7 @@
  * | --- | --- | --- |
  * | `no-child-process` | `apps/desktop/src/main` 内不得启动子进程 / 调 pnpm CLI | C1 `09-29-index-in-worker` |
  * | `single-db-entry` | 索引库连接只能从 `main/services/indexDb.ts` 打开 | C2 `09-29-single-db-entry` |
- * | `no-ipc-business-search` | renderer 业务查询只走 HTTP，不再 `window.okashi?.search / wordStats` 二选一 | C3 `09-29-one-business-channel` |
+ * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on* / getAppInfo），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
  * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
  *
  * ## 豁免机制（可见的债，不是静默放过）
@@ -65,10 +65,15 @@ export const GATES = [
     allowlist: ['apps/desktop/src/main/services/indexDb.ts']
   },
   {
-    id: 'no-ipc-business-search',
-    title: 'renderer 业务查询只走 HTTP（不再二选一）',
+    id: 'ipc-native-surface-only',
+    title: 'window.okashi 只承载原生面（白名单：pick* / window* / on* / getAppInfo）',
     scopes: ['apps/desktop/src/renderer'],
-    patterns: [{ regex: /window\.okashi\??\.(?:search|wordStats)\b/, hint: '业务查询统一走 renderer apiClient（C3）' }],
+    patterns: [
+      {
+        regex: /window\.okashi\s*\??\.(?!(?:pick|window|on)[A-Z]|getAppInfo\b)\w+/,
+        hint: 'window.okashi 白名单外不得出现业务成员；业务一律走 renderer apiClient（ADR-0038 决策 3）'
+      }
+    ],
     allowlist: []
   },
   {
@@ -309,18 +314,21 @@ test('夹具：handler-no-db 检出动态 import better-sqlite3', async () => {
   }
 });
 
-test('夹具：no-ipc-business-search 只针对 search / wordStats（原生面方法不受影响）', async () => {
+test('夹具：ipc-native-surface-only 白名单外成员一律命中（原生面不受影响）', async () => {
   const root = await makeFixtureRoot({
     'apps/desktop/src/renderer/composables/a.ts': [
       'if (window.okashi?.search) {',
       'const payload = await window.okashi.wordStats({});',
+      'await window.okashi?.ankiSubmitCard(payload);',
       'await window.okashi.pickLibraryDirectory();',
+      'await window.okashi.windowToggleFullscreen();',
+      'await window.okashi.getAppInfo();',
       'window.okashi?.onLibraryUpdated?.(() => {});'
     ].join('\n')
   });
   try {
-    const result = await scanGate(gateById('no-ipc-business-search'), root);
-    assert.equal(result.violations.length, 2, 'search 与 wordStats 各一处，原生面不计');
+    const result = await scanGate(gateById('ipc-native-surface-only'), root);
+    assert.equal(result.violations.length, 3, 'search / wordStats / ankiSubmitCard 各一处，白名单成员不计');
   } finally {
     await rm(root, { recursive: true, force: true });
   }

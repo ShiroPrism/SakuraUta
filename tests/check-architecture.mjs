@@ -2,7 +2,8 @@
 /**
  * 架构边界门禁（ADR-0038 / Trellis C0）
  *
- * 四条断言（每条都对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`）：
+ * 五条断言（前四条各对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`；
+ * 第五条来自收口批次 `09-30-search-recall-single`，见 ADR-0039）：
  *
  * | 门禁 id | 断言 | 收敛批次 |
  * | --- | --- | --- |
@@ -10,6 +11,7 @@
  * | `single-db-entry` | 索引库连接只能从 `main/services/indexDb.ts` 打开 | C2 `09-29-single-db-entry` |
  * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on* / getAppInfo），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
  * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
+ * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/jp-nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
  *
  * ## 豁免机制（可见的债，不是静默放过）
  *
@@ -81,6 +83,24 @@ export const GATES = [
     title: 'handlers 不直接访问数据库',
     scopes: ['apps/desktop/src/main/handlers'],
     patterns: [{ regex: /better-sqlite3/, hint: 'handler 只做 transport，数据库经 service/usecase（C4）' }],
+    allowlist: []
+  },
+  {
+    id: 'single-recall-orchestration',
+    title: '召回编排只有一份实现（jp-nlp buildSearchCandidates，ADR-0039）',
+    // 首次把 packages/cli/src 纳入门禁扫描（审计 A-03：CLI 曾是召回编排的第二实现）。
+    scopes: ['apps/desktop/src/main', 'packages/cli/src'],
+    patterns: [
+      {
+        // 启发式：防「在 desktop / CLI 里重新调变体原语拼一套编排」这一具体复发现象
+        // （局限见 ADR-0039：不能证明语义唯一）。刻意**不含** analyzeForSearch ——
+        // 它是共享原语入口，两边合法调用；重复的是分层编排。import 清单与
+        // slice(0, SEARCH_CANDIDATE_BUDGET) 等合法消费形态不命中（后缀要求 = 或 (）。
+        regex:
+          /(expandKanaVariants|expandReadingCandidates|expandKanjiVariants|expandJapaneseVerbForms|SEARCH_CANDIDATE_BUDGET)\s*[=(]/,
+        hint: '候选编排只在 @okashi/jp-nlp 的 buildSearchCandidates；调用方只传 SEARCH_CANDIDATE_PRESETS、自行 slice 预算（golden：pnpm check:search-recall）'
+      }
+    ],
     allowlist: []
   }
 ];
@@ -334,11 +354,42 @@ test('夹具：ipc-native-surface-only 白名单外成员一律命中（原生�
   }
 });
 
+test('夹具：single-recall-orchestration 检出调用方重写编排，放行合法消费形态', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/s.ts': [
+      // 合法：import 清单、slice 参数、builder 调用、注释里的历史说明都不命中
+      "import { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from '@okashi/jp-nlp';",
+      'const finalCandidates = candidates.slice(0, SEARCH_CANDIDATE_BUDGET);',
+      'const built = await buildSearchCandidates(word, analyzer, SEARCH_CANDIDATE_PRESETS.desktop);',
+      '// 历史实现：for (const variant of expandKanjiVariants(term)) 内联在此',
+      // 违规：本地预算字面量 + 重新拼编排
+      'const SEARCH_CANDIDATE_BUDGET = 32;',
+      'for (const variant of expandKanaVariants(term)) { add(variant); }',
+      'const variants = expandKanjiVariants(term);'
+    ].join('\n'),
+    // 首次覆盖 packages/cli/src：CLI 里重排原语同样命中
+    'packages/cli/src/c.ts': 'for (const variant of expandJapaneseVerbForms(token.base)) { addCandidate(variant); }'
+  });
+  try {
+    const result = await scanGate(gateById('single-recall-orchestration'), root);
+    assert.equal(result.violations.length, 4, '预算字面量定义 + 三处原语调用各命中一次');
+    const files = result.violations.map((v) => `${v.file}:${v.line}`);
+    assert.deepEqual(files, [
+      'apps/desktop/src/main/services/s.ts:5',
+      'apps/desktop/src/main/services/s.ts:6',
+      'apps/desktop/src/main/services/s.ts:7',
+      'packages/cli/src/c.ts:1'
+    ]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
-// 仓库扫描：四条门禁在真实仓库上的结果（豁免以 WARN 呈现）
+// 仓库扫描：五条门禁在真实仓库上的结果（豁免以 WARN 呈现）
 // ---------------------------------------------------------------------------
 
-test('仓库扫描：四条门禁无未豁免命中', async () => {
+test('仓库扫描：五条门禁无未豁免命中', async () => {
   const results = await scanAllGates(CLI_ROOT);
   for (const result of results) {
     for (const exemption of result.exemptions) {

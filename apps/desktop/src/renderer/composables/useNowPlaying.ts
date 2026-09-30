@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { parseSongIdFallback } from '../utils/songId.js';
+import { getSongCoverUrl } from '../utils/coverUrl.js';
 import type { SongMetadata } from '../types/media.js';
 
 interface UseNowPlayingOptions {
@@ -73,7 +74,7 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
 
   const currentCoverUrl = computed(() => {
     if (!options.playingSongId.value) return undefined;
-    return `http://localhost:3001/api/cover-file?songId=${encodeURIComponent(options.playingSongId.value)}`;
+    return getSongCoverUrl(options.playingSongId.value);
   });
 
   watch(

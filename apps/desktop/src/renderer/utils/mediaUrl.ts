@@ -8,5 +8,7 @@
  * 端点由 `main/handlers/mediaHandlers.ts` 的 `handleVideoFileRequest` 提供，
  * 按 Range 送字节流（ADR-0028：直放原文件，不转码、不新增自定义协议）。
  */
+import { API_BASE } from './apiBase.js';
+
 export const getSongVideoUrl = (songId: string): string =>
-  `http://localhost:3001/api/video-file?songId=${encodeURIComponent(songId)}`;
+  `${API_BASE}/api/video-file?songId=${encodeURIComponent(songId)}`;

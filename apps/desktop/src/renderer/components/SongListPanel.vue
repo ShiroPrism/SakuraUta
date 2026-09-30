@@ -197,6 +197,7 @@ import {
 } from '@lucide/vue';
 import type { SongMeta } from '../composables/useSongList.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
+import { getSongCoverUrl } from '../utils/coverUrl.js';
 
 interface Props {
   songs: SongMeta[];
@@ -429,10 +430,6 @@ const readyCoverIds = ref(new Set<string>());
 const failedCoverIds = ref(new Set<string>());
 const activeCoverLoads = new Map<string, HTMLImageElement>();
 
-function coverUrl(songId: string): string {
-  return `http://localhost:3001/api/cover-file?songId=${encodeURIComponent(songId)}`;
-}
-
 function updateCoverSet(setRef: { value: Set<string> }, songId: string, add: boolean) {
   const next = new Set(setRef.value);
   if (add) {
@@ -480,7 +477,7 @@ function processCoverQueue() {
     activeCoverLoads.set(songId, preload);
     preload.onload = () => settleCover(songId, true);
     preload.onerror = () => settleCover(songId, false);
-    preload.src = coverUrl(songId);
+    preload.src = getSongCoverUrl(songId);
   }
 }
 
@@ -514,7 +511,7 @@ watch(
 );
 
 function getCoverSrc(songId: string): string | undefined {
-  return readyCoverIds.value.has(songId) ? coverUrl(songId) : undefined;
+  return readyCoverIds.value.has(songId) ? getSongCoverUrl(songId) : undefined;
 }
 
 function onDocumentClick(event: MouseEvent) {

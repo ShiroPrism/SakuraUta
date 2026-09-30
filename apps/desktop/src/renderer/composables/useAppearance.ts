@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
+import { getSongCoverUrl } from '../utils/coverUrl.js';
 
 /**
  * 背景模式枚举。
@@ -44,7 +45,7 @@ export function useAppearance(options: UseAppearanceOptions) {
 
   const refreshBackgroundImage = () => {
     if (backgroundMode.value === 'album-cover' && options.playingSongId.value) {
-      backgroundImage.value = `url("http://localhost:3001/api/cover-file?songId=${encodeURIComponent(options.playingSongId.value)}")`;
+      backgroundImage.value = `url("${getSongCoverUrl(options.playingSongId.value)}")`;
       return;
     }
     // Flat single-color background: the visible color comes from the --ok-base token.

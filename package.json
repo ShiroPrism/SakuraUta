@@ -35,6 +35,10 @@
     "probe:landing": "node scripts/probe-34-landing-page.mjs",
     "probe:window-resize": "node scripts/probe-35-window-resize.mjs",
     "probe:min-window-size": "node scripts/probe-36-min-window-size.mjs",
+    "probe:cdp-smoke": "node scripts/electron-cdp-smoke.mjs",
+    "cdp:eval": "node scripts/cdp-eval.mjs",
+    "cdp:shot": "node scripts/cdp-shot.mjs",
+    "build:kanji-map": "node scripts/build-kanji-map.mjs",
     "check:renderer": "pnpm --filter @okashi/desktop test:renderer",
     "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
     "test": "pnpm -r --filter ./packages/* run test"

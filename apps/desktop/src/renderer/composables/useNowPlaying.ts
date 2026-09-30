@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import { parseSongIdFallback } from '../utils/songId.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
+import { apiGet } from '../utils/apiClient.js';
 import type { SongMetadata } from '../types/media.js';
 
 interface UseNowPlayingOptions {
@@ -31,14 +32,10 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
     }
 
     try {
-      const response = await fetch(
-        `http://localhost:3001/api/song-metadata?songId=${encodeURIComponent(normalizedSongId)}`
+      const metadata = await apiGet<SongMetadata>(
+        `/api/song-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
+        '加载歌曲元信息'
       );
-      if (!response.ok) {
-        throw new Error('Failed to load song metadata');
-      }
-
-      const metadata = (await response.json()) as SongMetadata;
       songMetadataCache.value = {
         ...songMetadataCache.value,
         [normalizedSongId]: metadata

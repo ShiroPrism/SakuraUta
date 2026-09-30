@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { apiGet } from '../utils/apiClient.js';
 
 /** 弹窗锚点坐标（视口坐标，px）。导出以便 `useTokenization` 的返回类型可被命名。 */
 export interface Point {
@@ -62,13 +63,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     isLoadingWordDetail.value = true;
 
     try {
-      const response = await fetch(`http://localhost:3001/api/word-detail?${params.toString()}`);
-
-      if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
-      }
-
-      const data = (await response.json()) as WordDetailResponse;
+      const data = await apiGet<WordDetailResponse>(`/api/word-detail?${params.toString()}`, '加载词详情');
       wordDetail.value = data;
     } catch {
       wordDetail.value = null;

@@ -1,4 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
+import { ApiError, apiGet } from '../utils/apiClient.js';
 
 export interface LyricsMetadataTag {
   key: string;
@@ -64,20 +65,19 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
 
     const request = (async (): Promise<LyricsFileMetadata | null> => {
       try {
-        const response = await fetch(
-          `http://localhost:3001/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`
+        const payload = await apiGet<LyricsFileMetadata>(
+          `/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
+          '加载歌词元信息'
         );
-        if (!response.ok) {
-          throw new Error('加载歌词元信息失败');
-        }
-
-        const payload = (await response.json()) as LyricsFileMetadata;
         metadataBySongId.value = { ...metadataBySongId.value, [normalizedSongId]: payload };
         return payload;
       } catch (error) {
+        // 收敛前非 2xx 走 `throw new Error('加载歌词元信息失败')`，即**不展示服务端文案**。
+        // 这条错误语义按 Q15 原样保留：ApiError 一律映射回固定文案，其余错误仍取 message。
         errorBySongId.value = {
           ...errorBySongId.value,
-          [normalizedSongId]: error instanceof Error ? error.message : '加载歌词元信息失败'
+          [normalizedSongId]:
+            error instanceof ApiError || !(error instanceof Error) ? '加载歌词元信息失败' : error.message
         };
         return null;
       } finally {
@@ -95,8 +95,7 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
     }
   };
 
-  const getLyricsMetadata = (songId: string): LyricsFileMetadata | null =>
-    metadataBySongId.value[songId] ?? null;
+  const getLyricsMetadata = (songId: string): LyricsFileMetadata | null => metadataBySongId.value[songId] ?? null;
 
   const isLoadingLyricsMetadata = (songId: string): boolean => loadingSongIds.value[songId] === true;
 

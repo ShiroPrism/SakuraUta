@@ -1,4 +1,5 @@
 import { ref, computed, onMounted } from 'vue';
+import { ApiError, apiGet } from '../utils/apiClient.js';
 
 export interface SongMeta {
   songId: string;
@@ -67,12 +68,7 @@ export function useSongList() {
     error.value = '';
 
     try {
-      const res = await fetch('http://localhost:3001/api/songs');
-      if (!res.ok) {
-        throw new Error('Failed to fetch songs');
-      }
-
-      const data = (await res.json()) as { songs: SongListItem[]; roots?: unknown };
+      const data = await apiGet<{ songs: SongListItem[]; roots?: unknown }>('/api/songs', '加载歌曲列表');
 
       // 逐字段的存在性兜底（design.md §8）：旧主进程不返回 `roots` / `relativeDir` 时，
       // 全部歌曲落进「未归属」平铺节点 —— 界面退化成一条平铺列表，不崩、不空。
@@ -96,7 +92,13 @@ export function useSongList() {
         };
       });
     } catch (err) {
-      error.value = err instanceof Error ? err.message : '加载歌曲列表失败';
+      // 收敛前非 2xx 走 `throw new Error('Failed to fetch songs')`，即**不展示服务端文案**。
+      // 这条错误语义按 Q15 原样保留（含它本来就是英文这一点，别顺手"修正"成中文）。
+      if (err instanceof ApiError) {
+        error.value = 'Failed to fetch songs';
+      } else {
+        error.value = err instanceof Error ? err.message : '加载歌曲列表失败';
+      }
     } finally {
       isLoading.value = false;
     }

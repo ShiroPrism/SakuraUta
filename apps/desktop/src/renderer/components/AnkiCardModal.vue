@@ -147,6 +147,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Layers, X } from '@lucide/vue';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
+import { apiGet } from '../utils/apiClient.js';
 
 interface Props {
   visible: boolean;
@@ -219,9 +220,10 @@ async function loadLyrics() {
   if (!songId) return;
   isLoadingLyrics.value = true;
   try {
-    const response = await fetch(`http://localhost:3001/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`);
-    if (!response.ok) throw new Error('歌词加载失败');
-    const payload = (await response.json()) as { entries: AnkiLyricLine[] };
+    const payload = await apiGet<{ entries: AnkiLyricLine[] }>(
+      `/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`,
+      '歌词加载'
+    );
     allLines.value = payload.entries ?? [];
     // Pre-select the hit line
     selectedTimes.value = new Set([props.hitTime]);

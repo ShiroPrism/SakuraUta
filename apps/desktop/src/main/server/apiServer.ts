@@ -395,7 +395,14 @@ export async function startInProcessApiServer(): Promise<void> {
     closeDictionaryService();
   };
 
-  process.on('SIGINT', shutdown);
-  process.on('SIGTERM', shutdown);
+  // dev 终端 Ctrl+C 走 SIGINT，不触发 before-quit（那里才是受保证的 TTS 回收路径）。
+  // 这里 best-effort fire-and-forget：不阻塞既有同步 shutdown()，进程可能在 kill 落地前退出，不保证回收。
+  const shutdownOnSignal = () => {
+    void ttsService.shutdownTts();
+    shutdown();
+  };
+
+  process.on('SIGINT', shutdownOnSignal);
+  process.on('SIGTERM', shutdownOnSignal);
   app.on('will-quit', shutdown);
 }

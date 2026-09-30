@@ -4,6 +4,7 @@ import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
+import { shutdownTts } from './services/ttsService.js';
 import { startInProcessApiServer } from './server/apiServer.js';
 import {
   createMainWindow,
@@ -74,6 +75,45 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+// 退出闸门：回收本进程 spawn 的 VOICEVOX 引擎（detached + unref 起的，OS 不会随我们退出回收）。
+// 用户自启的引擎 stopEngine 返回 false 且不动手，绝不误杀。实际停止逻辑在 services/ttsService.ts。
+/**
+ * 等待上限 2s：小于 stopEngine 自身的 10s 轮询上限，超时分支真实可达。
+ * 引擎挂住时应用「关不掉」比留一个孤儿进程更糟，到点必须放行退出。
+ */
+const TTS_SHUTDOWN_BUDGET_MS = 2000;
+
+/** 超时后仍然 resolve（不是 reject）：退出路径无论如何都要走到 app.quit()。 */
+function withTimeout(promise: Promise<void>, ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    void promise.then(
+      () => {
+        clearTimeout(timer);
+        resolve();
+      },
+      () => {
+        clearTimeout(timer);
+        resolve();
+      }
+    );
+  });
+}
+
+let ttsShutdownDone = false;
+
+app.on('before-quit', (event) => {
+  if (ttsShutdownDone) {
+    return;
+  }
+  // 一次性标志必须先于 preventDefault 置位，否则重入会死循环。
+  ttsShutdownDone = true;
+  event.preventDefault();
+  void withTimeout(shutdownTts(), TTS_SHUTDOWN_BUDGET_MS).finally(() => {
+    app.quit();
+  });
 });
 
 app.on('activate', () => {

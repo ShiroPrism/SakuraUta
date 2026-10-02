@@ -65,6 +65,14 @@ export function useShadowReading(options: UseShadowReadingOptions) {
    * 没有它时，上一次尝试的失败回调会清掉**新的**播放状态，表现为"点了播放却没声音"。
    */
   let playbackGeneration = 0;
+  /**
+   * 探测在途期间的「这次在途起播的身份」（目标 key）。
+   *
+   * 本版把 `isShadowPlaying` / `shadowActiveKey` 推迟到提交点才写，探测窗口内它们仍是旧值；
+   * 没有这条状态时「探测期间再点同一行」会被"同 key 正在播 = 停止"漏过、误判成切换目标
+   * 而再起一次探测。它只在探测期间有意义：提交、作废（同 key 取消 / stopShadowReading）时清空。
+   */
+  let pendingKey = '';
 
   // 兜底时长与视频试听共用同一个常量（`utils/lyricLines.ts`）：两处必须一致。
   // 注意它是**兜底**：有下一行时用"下一行 − 0.2s"（由调用方在 `getDisplayLineEndTime` 里算好），
@@ -206,58 +214,96 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     }
   };
 
+  /**
+   * 起播 = 「探测段 + 提交段」两段式（design §3.2）：
+   * 探测段只动自己，提交段才静默别路 —— 不变量是**永不允许**出现
+   * 「主音频被暂停而没有任何东西在响」。旧的 `if (!url) return` 守卫恒不触发
+   * （resolveAudioUrl 是模板字符串拼接，恒非空），"取源失败"改由就绪探测真正判定：
+   * 元数据未就绪（404 / 文件丢失 / 网络失败 / 解码失败）⇒ 什么都不动，主音频继续播。
+   */
   const startPlayback = (rawSegments: ShadowSegment[], loop: boolean, key: string, songId: string) => {
     if (rawSegments.length === 0) return;
 
-    // 同 key 同模式再点 = 停止。放在取源之前：停止不需要知道音频地址。
+    // 同 key 同模式再点 = 停止。放在取源与探测之前：停止不需要知道音频地址；
+    // 且必须早于任何 await 与任何副作用。
     if (shadowActiveKey.value === key && shadowIsLooping.value === loop && isShadowPlaying.value) {
       playbackGeneration += 1;
       cleanup();
       return;
     }
 
-    // 目标解析失败时**什么都不动** —— 尤其不暂停全局播放器，
-    // 否则会留下"音乐被暂停且没别的东西在响"的假死状态。
-    const url = options.resolveAudioUrl(songId);
-    if (!url) {
+    // 探测在途时再点同一行 = 取消这次在途起播（R4）：世代自增作废在途探测，清掉在途身份。
+    // 之所以要和"正在播"分开判：两个提交态 ref 推迟到探测成功后才写，探测窗口内它们仍是旧值。
+    if (pendingKey === key) {
+      playbackGeneration += 1;
+      pendingKey = '';
       return;
     }
 
     playbackGeneration += 1;
     const generation = playbackGeneration;
 
-    // Pause the main audio — not resumed after shadow reading ends (per requirements)
-    options.pauseMainAudio();
-    // 并让另一个影子实例静默：同一时刻只允许一个音频在响。
-    // ⚠️ 必须放在上面两处 return（同 key 停止、取源失败）之后 —— 那些分支不该影响别的播放器。
-    options.stopOtherPlayback?.();
-
+    // ── 探测段：只动自己 ──
+    // 换 src 必然中断自己正在播的那一句，所以先清**本模块**的播放状态：
+    // 探测窗口内 UI 的读数是"什么都没在播、主音频仍在播"——两句都是真话；
+    // 探测失败时它继续是真话（"无事发生"），成功则由下面的提交段改写。
+    // ⚠️ 这一段绝不允许调用 pauseMainAudio() 或 stopOtherPlayback()。
     if (cleanupTimeUpdate) {
       cleanupTimeUpdate();
       cleanupTimeUpdate = null;
     }
     shadowAudio.pause();
     stopRequested = false;
-
-    // Fresh run (new key or restart): clear any stale paused flag from a previous run
+    isShadowPlaying.value = false;
     isShadowPaused.value = false;
+    shadowActiveKey.value = '';
+    shadowIsLooping.value = false;
+    shadowCurrentSegmentStart.value = null;
+    currentSegments = [];
+    currentSegmentIndex = 0;
+    isLooping = false;
 
     // Sync audio source to the requested target song
+    const url = options.resolveAudioUrl(songId);
     if (shadowAudio.src !== url) {
       shadowAudio.src = url;
     }
-    // Always sync volume before playing
+    // Always sync volume before playing（options.volume 是上游注入的 composed 电平，原样写入，不再乘）
     shadowAudio.volume = options.volume.value;
+    pendingKey = key;
 
-    const segments = mergeConsecutiveSegments(rawSegments);
-    currentSegments = segments;
-    currentSegmentIndex = 0;
-    isLooping = loop;
-    isShadowPlaying.value = true;
-    shadowActiveKey.value = key;
-    shadowIsLooping.value = loop;
+    // 保持 startPlayback 的同步签名（R6）：探测与提交以 fire-and-forget 的微任务续完。
+    void (async () => {
+      try {
+        await ensureShadowReady();
+      } catch {
+        // 探测失败：仍是当前世代（没被新点击顶掉、也没被 stop 作废）才清在途身份，
+        // 然后把这次起播整体作废 —— 别路一根手指都不碰，主音频继续播。
+        if (generation === playbackGeneration) {
+          pendingKey = '';
+        }
+        return;
+      }
+      if (generation !== playbackGeneration) {
+        return; // 探测窗口内被更新的点击（另一行 / 同 key 取消 / stopShadowReading）取代。
+      }
 
-    void playSegment(segments[0], generation);
+      // ── 提交段：从这里起必然出声，先静默别路再出声（R3）──
+      // ADR-0026 决策 1：影子的 stopOtherPlayback 必须**紧跟**在 pauseMainAudio() 之后，这两行保持相邻。
+      options.pauseMainAudio();
+      options.stopOtherPlayback?.();
+
+      const segments = mergeConsecutiveSegments(rawSegments);
+      currentSegments = segments;
+      currentSegmentIndex = 0;
+      isLooping = loop;
+      isShadowPlaying.value = true;
+      shadowActiveKey.value = key;
+      shadowIsLooping.value = loop;
+      pendingKey = '';
+
+      void playSegment(segments[0], generation);
+    })();
   };
 
   const playSingleLine = (startSec: number, endSec: number | null, key: string, songId: string) => {
@@ -280,6 +326,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     stopRequested = true;
     // 让在途的"等待就绪 → seek → play"续段作废，否则它会在停止后把声音放起来。
     playbackGeneration += 1;
+    // 与世代自增同拍清掉在途身份：否则残留的 pendingKey 会把停止后"再点同一行"
+    // 误判成"取消在途"，那一行就再也播不起来。
+    pendingKey = '';
     cleanup();
   };
 

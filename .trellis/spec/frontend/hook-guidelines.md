@@ -164,6 +164,41 @@ computed 的惰性 + 消费者 watcher 会让值自动补上；元素尚未 atta
 `watch(songVolume, …)`（它原本三个写入点全是事件驱动的），并把 `songVolume` 导出；两路影子与五十音
 共享那**同一个** `audio.songVolume` 对象（同源同响度，不各造 computed、也不给独立旋钮）。
 
+### Convention: 异步起播的**跨路副作用时序** = 可能失败的路必须把副作用压到确认出声之后
+
+**适用**：任何"启动本路播放 + 同时静默/暂停别的路"的 composable（本仓现有两例：`useShadowReading`、`useVideoPlayer`）。
+
+**规则**：不变量是「**任何一路真正出声之前必须已经静默其它路**」（ADR-0026），**不是**「点击之前」。
+据此分两种形状，别互相"统一"：
+
+- **能保证出声的路** ⇒ 可以在第一个 `await` 之前认领互斥（`useVideoPlayer.startVideoPlayback` 就是这样，
+  它从认领到 `play()` 之间没有"可能失败且不该生效"的分叉；失败只是回滚乐观落点）。
+- **可能失败且失败后不该生效的路** ⇒ `pauseMainAudio()` / `stopOtherPlayback()` 这类**跨路副作用必须排在
+  就绪探测之后**（`useShadowReading` 的「探测段 / 提交段」两段式）。探测段只动自己的元素：清自己的状态、
+  设 `src`、设 `volume`、等 `loadedmetadata`。
+
+**为什么值得单独立一条**：同步写出来的"守卫"看起来什么都没漏 —— `if (!url) return` 里 `url` 是
+模板字符串拼出来的，**恒非空**，于是那条分支从未触发过，而它守的正是"取不到源时不许暂停别的路"。
+这类缺陷的特征是：**代码有分支、注释有意图、行为从不发生**，读代码看不出来，只有跑一次 404 才现形。
+
+**实施要点（缺一不可）**：
+
+1. 探测段**先把本模块的播放状态清空**再等就绪。不清 ⇒ 探测窗口内 UI 说"在播旧的那句"而实际无声，
+   失败后这句谎一直挂着。清了 ⇒ 窗口内读数是"什么都没在播、主音频仍在播"，两句都是真话。
+2. 因为两个提交态 ref 推迟到探测成功后才写，"同 key 再点 = 停止"那条判定看不见在途请求 ⇒
+   **必须有在途身份**（本仓用闭包内 `pendingKey`，每个实例一份，与世代号同生命周期），
+   否则探测期间的重复点击会被误判成"切换目标"而再起一次探测。
+3. 作废路径要与世代自增**同拍**清在途身份（`stopShadowReading`），否则残留的 `pendingKey` 会把
+   停止后"再点同一行"永久误判成"取消在途"，那一行再也播不起来。
+4. 提交段里跨路副作用保持**相邻**（`pauseMainAudio()` → `stopOtherPlayback?.()`，ADR-0026 决策 1 表格）。
+5. 音量/倍速这类**只动自己元素**的写入可以留在探测段（不构成跨路副作用），且必须原样写注入值，
+   不许在消费者里再乘一次（见上一条 Convention 与 ADR-0040）。
+
+**验证**：跨路副作用的**调用次序**用序号断言，不用"调用过"断言 —— `tests/shadow-reading.test.mjs`
+用一条全局事件序列证明 `loadedmetadata < pauseMainAudio` 且 `stopOtherPlayback === pauseMainAudio + 1`。
+真实元素是否真的会派发 `error`（而不是 `stalled` / 静默挂起）**单测替代不了**，要在实机用裸
+`new Audio()` 打一发 404 量一次。
+
 ## Data Fetching Rules
 
 - Network and bridge calls should be centralized in composables rather than duplicated across components.

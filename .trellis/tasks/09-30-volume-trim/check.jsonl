@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量检查口径：本任务的验收含大量静态复核项（四个消费者文件零改动、公式只有一处、无新增门禁豁免）"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Context Boundaries 与 App Shell Boundaries 的判据，用于复核设置页绑定链与新增分区是否合规"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "验证命令与门禁纪律：check:architecture 必须零新增豁免（豁免是批次内暂缓、批次完成要收网），且不得新建平行脚本目录"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "复核 Styling 与 CTA 合规：新分区必须零品牌填充按钮（设置页唯一 CTA 是音乐库的「保存并重建」）"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复核「相乘公式只有一份」与「trim ≡ 1 用不做乘法表达」这两条不变量有没有被绕开"}

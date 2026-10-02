@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端规范入口与 App Shell Boundaries：本任务改 App.vue 组合根、设置页绑定链，并新增一个设置分区"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "状态归属规则。本设计的核心是「会话级主控（useAudioPlayer，不持久化）× 设备级校准（useVolumeTrim，持久化）」两平面，必须先对齐既有归属口径再落新 ref"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "新 composable useVolumeTrim.ts 的落位与 ownership 边界（ADR-0021 路由唯一事实源 / ADR-0022 组合根）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 契约纪律。本设计依赖「watcher 在装配时对着当时拿到的 ref 对象注册一次」这一既有假设（useVideoPlayer.ts:711-725 / useTtsPlayer.ts:211），故 computed 必须只造一次"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "注入形状的类型口径：四个消费者的 option 都是 volume: Ref<number>，本方案注入只读 ComputedRef<number>，需确认类型层面的可赋值性与不写回前提"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "新设置分区的 markup 与 Styling 约束：沿用既有 section/row/range 模式、Tailwind token、每视图最多一个品牌 CTA"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "判断依据：相乘公式 composeVolume 只能有一份实现（prd C4），且不得为两个消费者各加一个 trim 选项在内部相乘"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "设置页绑定链是四段（useViewBindings → SettingsView → SettingsPanel，含 props/emits/写回 handler），一段都不能漏；按 backgroundBlur 的既有模板走"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "产物放置纪律与版本号惯例：单测进 apps/desktop/tests/（需 renderer 上下文）而非根 tests/；change-log 序列与 package.json version 已脱钩，不得动 version"}

@@ -18,6 +18,7 @@ import {
   resolveDictPaths
 } from '@okashi/jp-nlp';
 import { detectSubtitleFormat, parseLrcWithStats, parseSubtitle } from '@okashi/lyric-parser';
+import { withIndexWriteLock } from './writeLock.js';
 import {
   DriveCircuit,
   mapWithConcurrency,
@@ -33,6 +34,23 @@ import {
 } from './scanner.js';
 
 export type { SongFile } from './scanner.js';
+
+/**
+ * 索引库文件级跨进程写锁（ADR-0038 决策 1 的跨进程层）。协议只有一份实现（`writeLock.ts`），
+ * 这里只是把它作为包的公开面透出：
+ * - `IndexWriteLockedError` / `isIndexWriteLockedError`：拒绝的形状（**不得被吞成"没有变更"**）；
+ * - `indexLockFilePath`：锁路径的唯一派生规则（消费方只读路径，不复制协议）；
+ * - `forceReleaseIndexLockForOwnProcess`：桌面端取消 worker 后的自有锁回收。
+ */
+export {
+  IndexWriteLockedError,
+  forceReleaseIndexLockForOwnProcess,
+  indexLockFilePath,
+  isIndexWriteLockedError,
+  withIndexWriteLock,
+  type IndexLockRecord,
+  type IndexWriteMode
+} from './writeLock.js';
 
 /**
  * 行文本 → 缓存 key：引擎版本前缀 + 词典标识 + 路由结果 + trim + NFC
@@ -251,7 +269,19 @@ export class SqliteIndexer implements Indexer {
     this.onRebuildProgress = options.onRebuildProgress;
   }
 
+  /**
+   * 公开写入口一律先取**跨进程写锁**（`writeLock.ts`），再进各自的原实现。
+   *
+   * ⚠️ `*Unlocked` 是内部方法：绕过锁直接调用它们会重新打开 2026-10-02 那个双写者事故
+   * （两个进程并发跑逐曲 `DELETE + INSERT` 把 `song_lyrics` 写成两倍）。
+   * 五个写方法彼此**不调用**（已 grep 核实）⇒ 协议刻意不做同进程重入，真嵌套会响亮失败。
+   * 内部的事务形状与语句顺序一字未改。
+   */
   async rebuild(): Promise<void> {
+    await withIndexWriteLock(this.dbPath, 'rebuild', () => this.rebuildUnlocked());
+  }
+
+  private async rebuildUnlocked(): Promise<void> {
     const outcome = await this.runScan();
     const songs = outcome.songs.map(toSongState);
     const subtitleFilesBySongId = groupSubtitleFilesBySong(outcome);
@@ -392,6 +422,10 @@ export class SqliteIndexer implements Indexer {
   }
 
   async index(): Promise<IndexRunSummary> {
+    return withIndexWriteLock(this.dbPath, 'index', () => this.indexUnlocked());
+  }
+
+  private async indexUnlocked(): Promise<IndexRunSummary> {
     const outcome = await this.runScan();
     const songs = outcome.songs.map(toSongState);
     const subtitleFilesBySongId = groupSubtitleFilesBySong(outcome);
@@ -530,6 +564,10 @@ export class SqliteIndexer implements Indexer {
       return;
     }
 
+    await withIndexWriteLock(this.dbPath, 'upsert', () => this.upsertUnlocked(records));
+  }
+
+  private async upsertUnlocked(records: IndexRecord[]): Promise<void> {
     const db = new Database(this.dbPath);
     try {
       this.ensureSchema(db);
@@ -984,6 +1022,14 @@ export class SqliteIndexer implements Indexer {
     concurrency?: number;
     chunkSize?: number;
   }): Promise<{ filled: number; failed: number; total: number }> {
+    return withIndexWriteLock(this.dbPath, 'backfill-durations', () => this.backfillDurationsUnlocked(options));
+  }
+
+  private async backfillDurationsUnlocked(options?: {
+    onProgress?: (filled: number, total: number, currentSongId?: string) => void;
+    concurrency?: number;
+    chunkSize?: number;
+  }): Promise<{ filled: number; failed: number; total: number }> {
     // 默认串行（ADR-0016）：音频解码是最重的 I/O，对齐 SPlayer 的单请求模型。
     const concurrency = Math.max(1, options?.concurrency ?? 1);
     const chunkSize = Math.max(1, options?.chunkSize ?? 25);
@@ -1059,6 +1105,13 @@ export class SqliteIndexer implements Indexer {
    * 结果写穿缓存并更新所有匹配歌词行的 lyric_tokens。可安全重复调用——只处理未缓存文本。
    */
   async enrichTokens(options?: {
+    onProgress?: (processed: number, total: number, currentKey?: string) => void;
+    chunkSize?: number;
+  }): Promise<{ enriched: number; failed: number; total: number }> {
+    return withIndexWriteLock(this.dbPath, 'enrich-tokens', () => this.enrichTokensUnlocked(options));
+  }
+
+  private async enrichTokensUnlocked(options?: {
     onProgress?: (processed: number, total: number, currentKey?: string) => void;
     chunkSize?: number;
   }): Promise<{ enriched: number; failed: number; total: number }> {

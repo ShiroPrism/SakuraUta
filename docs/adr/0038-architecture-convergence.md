@@ -1,6 +1,6 @@
 # ADR-0038: 架构收敛 —— 索引执行模型、单一数据入口与业务通道
 
-- 状态：**已接受（2026-09-29）**。本文件由 2026-09-29 只读架构审计产出，与 `docs/architecture-audit-2026-09-29.md` 配套；六条决策已确认，执行批次见 Trellis `09-29-arch-convergence`（C0 立契约 → C1 索引 worker，其余 C2–C6 见父任务 `design.md` §4）。
+- 状态：**已接受（2026-09-29）· 修订（2026-10-03）**：决策 5 的「同一时刻至多一个」补**跨进程**那一层（索引库写锁落 `@okashi/indexer` + Electron 单实例锁），正文与其余决策保留原样。本文件由 2026-09-29 只读架构审计产出，与 `docs/architecture-audit-2026-09-29.md` 配套；六条决策已确认，执行批次见 Trellis `09-29-arch-convergence`（C0 立契约 → C1 索引 worker，其余 C2–C6 见父任务 `design.md` §4）。
 - 相关：ADR-0011（工程健康审计基线与债务偿还顺序——本 ADR **落实其悬空的决策 3、清偿其未结的 F-02/F-06**）、ADR-0027（媒体模型泛化）、ADR-0030（索引库命名规范，§3 的读路径自愈点将由本 ADR 收敛到唯一入口）、ADR-0020（分词词典 desired/effective——本 ADR 把它推广为「配置单一解析」的样板）
 - 对 ADR-0011 决策 3 的关系：**细化而非反转** —— 原文是「IPC-first 或 HTTP-first 二选一，媒体流例外」，本 ADR 选定 HTTP-first 并补齐「IPC 保留哪些面」的定义。
 
@@ -55,6 +55,32 @@
 - 取消语义 = `worker.terminate()` + 状态机置 `cancelled` + 资源清理由既有 `initializeServices` / 缓存清理承担。
 - 词典下载、TTS 安装/重启、metadata 补全**不进入**该抽象（各自的进度与失败呈现已在 UI 上有契约，统一它们属于过度设计）。
 - 顺带修一处真缺陷：`dictionaryService.importDictionary` 的「折叠」必须校验同一 zip，否则第二个用户的导入被静默忽略（`dictionaryService.ts:195-205`）。
+
+> **修订注记（2026-10-03）**：本条与决策 1 的「同一时刻**至多一个**」原口径是**单进程内**的
+> （`indexTaskRunner` 的 `currentTask` 是模块级变量），因此它挡不住 2026-10-02 深夜真实发生的形态：
+> 两个进程——一个"包装进程已报退出、主进程还活着"的桌面端实例 + 后起实例（或桌面端 +
+> `pnpm dev:cli -- rebuild`）——各有一把进程内锁，并发跑逐曲 `DELETE + INSERT`，把 `song_lyrics`
+> 从 103,072 行写成 **206,144 行**（同句两份、id 相差约 1.3 万 ⇒ 细粒度交错，不是顺序跑两遍）。
+> 现补三层，正文保留原样不改：
+>
+> ① **索引库写锁落在 `@okashi/indexer`**（`packages/indexer/src/writeLock.ts`）：锁文件按库文件路径派生
+> （`${dbPath}.index.lock`），五个公开写方法（`rebuild` / `index` / `upsert` / `backfillDurations` /
+> `enrichTokens`）各自取锁。落点选这里是因为 **CLI 不 import 桌面端代码** —— 放 `indexDb.ts` 只能挡
+> 「桌面端 vs 桌面端」，挡不住真实风险的那一类。协议只有一份实现，桌面端与 CLI 都从这里取。
+> ② **接管判据只有「持有者 pid 是否存活」**，刻意不做心跳/陈旧判定：`better-sqlite3` 是同步 API，
+> 持有者跑长事务期间一个心跳都发不出去（真实库副本上量到整表 DELETE 的同步块 = 4.29s），
+> 陈旧判定会把**正在干活**的持有者抢掉 ⇒ 方向是 fail-unsafe。pid 唯一会出错的形态是死者 pid 被复用，
+> 那只导致**过度拒绝**（安全方向）。明确接受的代价：一个「活着但永久卡死」的持有者需人工删锁文件，
+> 拒绝消息因此给出 pid / 任务 / 起始时间 / 锁路径。
+> ③ 本 ADR 边界 2（桌面端 `new Database` 只允许出现在 `indexDb.ts`）**不被本修订违反**：它的约束对象是
+> `apps/desktop/src/main/**`，而 `@okashi/indexer` 本来就自带 5 处连接。但请别把边界 2 读成
+> "索引库的连接全世界只有桌面端一个入口"——不是。
+>
+> 另补一层进程外的闸门（同批实现）：`main/index.ts` 的 `app.requestSingleInstanceLock()`，
+> 拿不到锁的第二实例**零副作用**退出（不起 3001、不启目录监听、不碰索引库、一个 handler 都不注册，
+> 只在 stderr 留一行原因）—— 事故形态正是「该退的没退干净、该起的还起着」。以及索引任务的收口
+> 被并入既有 `before-quit` 闸门**等待**：原先只在 `will-quit` 的 `shutdown()` 里 `void` 掉它，
+> 实测干净退出之后锁文件仍留在原地（进程已走 ⇒ 后一个人按 pid 立即接管，不挡路，但不干净）。
 
 ### 6. 配置单一解析：`data/settings.json` 是唯一持久真相，env 降级为 override
 

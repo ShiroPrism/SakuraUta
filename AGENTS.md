@@ -21,7 +21,7 @@
 
 ### 架构收敛后的四条边界（ADR-0038；改相关代码前先读该 ADR）
 
-1. **索引族只在 worker 内执行，桌面端不得启动子进程**：index / rebuild / backfill-durations / enrich-tokens 经 `main/services/indexTaskRunner.ts` 在 worker_thread 内直调 `@okashi/indexer`。族内同一时刻至多一个任务；索引完成后的后台阶段是 `backfill → enrich` **串行链**（各自 fire-and-forget 会互相顶掉）；**rebuild 只跑 enrich**（不触发全量音频解码）。
+1. **索引族只在 worker 内执行，桌面端不得启动子进程**：index / rebuild / backfill-durations / enrich-tokens 经 `main/services/indexTaskRunner.ts` 在 worker_thread 内直调 `@okashi/indexer`。族内同一时刻至多一个任务；索引完成后的后台阶段是 `backfill → enrich` **串行链**（各自 fire-and-forget 会互相顶掉）；**rebuild 只跑 enrich**（不触发全量音频解码）。⚠️ 「至多一个」是**进程内**口径，跨进程由 `@okashi/indexer` 的索引库写锁兜住（锁文件按 `dbPath` 派生，**接管只看持有者 pid 是否存活**，无心跳/陈旧判定），桌面端另有 `requestSingleInstanceLock`（第二实例零副作用退出）。两把锁协议只在 `writeLock.ts` 一份，不得在 CLI 或 main 里各写一套（ADR-0038 决策 5 的 2026-10-03 修订注记）。
 2. **索引库只有一个连接入口**：`apps/desktop/src/main/**` 内 `new Database` 只允许出现在 `main/services/indexDb.ts`（池化只读 / 一次性只读 / 短写三态）；**池句柄调用方不得 close**；读路径一律 readonly；schema 收敛（改名迁移 + 补列）只在该入口按库路径发生一次。
 3. **业务通道 HTTP-first**：新增业务能力一律走进程内 HTTP（`127.0.0.1:3001`）；IPC 只承载原生面（对话框 / 窗口控制 / 事件推送）；媒体字节走 URL（例外清单 = `audioUrl` / `mediaUrl` / `coverUrl` / `POST /api/tts/speak`，登记在 `apiClient.ts` 头部，基址只有 `renderer/utils/apiBase.ts` 一份）。renderer 唯一业务入口是 `renderer/utils/apiClient.ts`，**不得**再写「IPC or HTTP」二选一。
 4. **`main/handlers/*` 只做 transport**：解析 / 形状校验 / 状态码 / 写响应；含规则或整形的用例放 `main/usecases/*`（**只三处**：词频整形 / 重建编排 / 时长写入），不得扩成通用分层。

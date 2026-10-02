@@ -1,1 +1,4 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验收纪律与 CDP 实机取证陷阱（影子元素不挂 DOM、判据取实测数值、v-if 布局位移、门禁必须在最后一次编辑后重跑）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "复核影子路是否仍遵守插曲 owner 引用计数与音量注入契约"}
+{"file": "apps/desktop/AGENTS.md", "reason": "逐模块回归清单：四路互斥、单句试听、输出设置链路（本版动了其中两条）"}
+{"file": "docs/adr/0026-playback-exclusivity-and-optimistic-cursor.md", "reason": "互斥纪律的原始表述，核对「出声之前必须已静默其它路」这一读法是否越界"}

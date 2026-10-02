@@ -1,1 +1,5 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 契约：插曲 owner 引用计数、往既有 Ref 选项注入只读 computed 的前提、影子两路必须收同一个 songVolume 对象"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "判据：纯函数落 utils/、可复用逻辑落 composables/、桌面端单测落 apps/desktop/tests/"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "renderer→main 媒体端点（/api/audio-file 对视频条目 404 是契约行为，不是要\"修好\"的错误）"}
+{"file": "apps/desktop/AGENTS.md", "reason": "§验证重点：单句试听 / 插曲 / 四路互斥 / 输出设置的逐模块回归清单（改播放前必读）"}
+{"file": "docs/adr/0040-volume-trim.md", "reason": "影子两路与主音频收同一个 composed 电平这条不变量，重构 startPlayback 时不得丢"}

@@ -3,14 +3,21 @@
  *
  * 契约：
  * - 族内**同一时刻至多一个**任务（index / rebuild / backfill-durations / enrich-tokens）；
+ *   ⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。跨进程那一层（桌面端 vs CLI、
+ *   dev vs 打包态共库）由 `@okashi/indexer` 的索引库写锁负责，两层不是冗余（ADR-0038 决策 1
+ *   的 2026-10-03 修订注记；事故见 change-log/0.39.2.md）；
  * - `startIndexTask` 返回句柄 `{ runId, kind, startedAt, cancel(), done }`；
  * - 新任务为 `index`/`rebuild` 且旧任务为 `backfill`/`enrich` 时，先 cancel 旧任务再启动
  *   —— rebuild 会整表重写，旧富化的结果必然作废（审计 A-09 的并发写窗口由此关闭）；
  * - `cancel()` = `worker.terminate()`，`done` 以 `{ ok: false, cancelled: true }` 收敛，
- *   不残留 InProgress 状态；
+ *   不残留 InProgress 状态；被终止的 worker **不会执行它的 finally**，所以 `done` 落地之前
+ *   先把本进程自有的索引库写锁强制释放（见 `finish`），否则"取消后立刻重试"要白等心跳陈旧；
  * - worker 事件与消息形状见 `main/workers/indexWorker.ts`（两者成对演进）。
  */
 import { Worker } from 'node:worker_threads';
+// 只取包内的"释放自有锁"这一个动作：取锁 / 心跳 / 接管判定全在 `@okashi/indexer` 里，
+// 桌面端不得再写一份判断分支（implement.md §执行中的硬提醒）。
+import { forceReleaseIndexLockForOwnProcess } from '@okashi/indexer';
 import type {
   IndexTaskProgress,
   IndexTaskSummary,
@@ -93,7 +100,19 @@ export async function startIndexTask(params: StartIndexTaskParams): Promise<Inde
     if (currentTask?.runId === runId) {
       currentTask = null;
     }
-    settle(result);
+    // design §4.5：取消 = `worker.terminate()` ⇒ worker 里 `withIndexWriteLock` 的 `finally`
+    // **不会执行**，索引库写锁会留在原地白等 15 秒心跳陈旧，"取消后立刻重试重建"就会失败。
+    // 主线程与 worker **共用同一个 `process.pid`** ⇒ 包内的 `forceRelease` 能认领到它；
+    // 若锁其实属于别的进程（例如 CLI 正持有），pid 守卫会拒绝，我们绝不代它删。
+    //
+    // ⚠️ 顺序刻意是「先释放、后 settle」（implement.md S3 的字面是"done settle 之后"）：
+    // 抢占路径 `running.cancel(); await running.done` 之后新任务立刻取锁，而主线程与 worker
+    // 同 pid ⇒ 迟到的 unlink 分不出新旧，会把**新任务刚写的锁**删掉，跨进程互斥当场失效。
+    // 放在 settle 之前，`await done` 的调用方看到的就是"锁已经没了"。
+    // 非取消路径上锁已由 worker 自己的 finally 释放 ⇒ 这里读不到锁文件，是空操作。
+    void forceReleaseIndexLockForOwnProcess(requestFields.dbPath)
+      .catch(() => undefined)
+      .finally(() => settle(result));
   };
 
   worker.on('message', (event: IndexTaskProgress | { type: 'done' | 'error'; runId: string }) => {

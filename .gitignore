@@ -25,6 +25,11 @@ other/
 /data/*
 # 用户词典种子随仓库分发（IPADIC 未收录词，如 嗤う），用户自增词条可本地维护
 !/data/user-dict/
+# 索引库文件级跨进程写锁（`@okashi/indexer` 的 `<db>.index.lock`，ADR-0038 决策 1 的跨进程层）
+# 是运行时产物，不进仓。上面的 `/data/*` 已经覆盖默认路径，这一行**显式锚定**到具体文件名只为
+# 可追溯（改动后必须用 `git check-ignore -v` 双向复验）：规则一定带前导斜杠 —— 本仓已两次被
+# 未锚定规则误伤（`.trellis/`、`apps/desktop/src/renderer/data/`）。
+/data/okashi.sqlite.index.lock
 .workbuddy/
 .agents/
 .playwright-mcp/

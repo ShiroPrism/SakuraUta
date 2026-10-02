@@ -19,6 +19,7 @@ import type { useSettings } from './useSettings.js';
 import type { useSongList } from './useSongList.js';
 import type { useTokenizer } from './useTokenizer.js';
 import type { useVideoPlayer } from './useVideoPlayer.js';
+import type { useVolumeTrim } from './useVolumeTrim.js';
 import type { useWordStats } from './useWordStats.js';
 
 // ── RouterView 绑定表（ADR-0021）──────────────────────────────────────────────
@@ -70,6 +71,14 @@ export interface ViewBindingContext {
     isLooping: Ref<boolean>;
   };
   audio: ReturnType<typeof useAudioPlayer>;
+  /**
+   * 音量补偿（ADR-0040）：歌曲 / 视频 / 朗读三路的持久化校准系数（dB，0 = 恒等）。
+   * 设置页读写这三个 ref；composed 电平（主控 × 10^(dB/20)）由 App.vue 直接注入播放器，不经这张表。
+   * 两路影子没有独立旋钮 —— 它们共享 owner 导出的同一个 `audio.songVolume`。
+   */
+  volumeTrim: ReturnType<typeof useVolumeTrim>;
+  /** 三路补偿是否被 1.0 上限**实际截掉**（设置页「已到上限」提示）。派生归组合根，本表只做投影。 */
+  trimTruncated: { song: ComputedRef<boolean>; video: ComputedRef<boolean>; tts: ComputedRef<boolean> };
   derived: ReturnType<typeof useDerivedDataRefresh>;
   /** 组合根自持的界面状态与跨子系统动作。 */
   shell: {
@@ -105,7 +114,7 @@ export interface ViewBindingContext {
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
   const { nav, appearance, search, songLibrary, folders, wordStats, gojuuon, gojuuonLine, tokenizer } = context;
   const { settings, lyrics, hitContext, linePlayback } = context;
-  const { audio, derived, shell, panels, video } = context;
+  const { audio, derived, shell, panels, video, volumeTrim, trimTruncated } = context;
 
   // 搜索结果里用于展示的查询词信息（首选 token / 展示形 / 原文）。
   const queryInfo = computed(() => {
@@ -377,6 +386,14 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           ttsEnginePath: settings.ttsEnginePath.value,
           ttsVoiceId: settings.ttsVoiceId.value,
           ttsSpeed: settings.ttsSpeed.value,
+          // 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等），持久化归 useUiPreferences。
+          songVolumeTrimDb: volumeTrim.songVolumeTrimDb.value,
+          videoVolumeTrimDb: volumeTrim.videoVolumeTrimDb.value,
+          ttsVolumeTrimDb: volumeTrim.ttsVolumeTrimDb.value,
+          // 「已到上限」：补偿被 1.0 实际截掉才真（判据 isTrimTruncated 在组合根，理由见那儿）。
+          songTrimTruncated: trimTruncated.song.value,
+          videoTrimTruncated: trimTruncated.video.value,
+          ttsTrimTruncated: trimTruncated.tts.value,
           onSaveTtsSettings: settings.saveTtsSettings,
           onBrowseAudioDir: settings.browseAudioDir,
           onApplyLibraryPath: settings.applyLibraryPath,
@@ -403,6 +420,16 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           },
           'onUpdate:furiganaEnabled': (value: boolean) => {
             lyrics.furiganaEnabled.value = value;
+          },
+          // 写回经 setter（写入侧归一）：`±12 dB` 由 normalizeVolumeTrimDb 在写入侧与恢复侧两处保证（ADR-0040）。
+          'onUpdate:songVolumeTrimDb': (value: number) => {
+            volumeTrim.setSongVolumeTrimDb(value);
+          },
+          'onUpdate:videoVolumeTrimDb': (value: number) => {
+            volumeTrim.setVideoVolumeTrimDb(value);
+          },
+          'onUpdate:ttsVolumeTrimDb': (value: number) => {
+            volumeTrim.setTtsVolumeTrimDb(value);
           },
           'onUpdate:ankiConnectUrl': (value: string) => {
             settings.ankiConnectUrl.value = value;

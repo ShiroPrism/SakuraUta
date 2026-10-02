@@ -32,6 +32,16 @@ type StoredUiSettings = {
   showMetadataTimeline?: boolean;
   lyricFontSize?: number;
   lyricClickOffset?: number;
+  /**
+   * 三路音量补偿（ADR-0040）：单位 **dB**（amplitude），`0` = 恒等；是校准系数而非音量状态。
+   * 名字带 `Db` 是刻意的 —— 存着的 `1` 在线性倍数下是恒等、在 dB 下是 +1 dB，同名不同单位是静默错误。
+   * ⚠️ 本版早期曾以**倍数**存在 `videoVolumeTrim` / `ttsVolumeTrim` 两个键下。改名后不读它们；
+   * 且因为 `persistUiSettings` 每次**全量重写**这个键，不在清单里的旧字段会在第一次落盘时被自动丢弃
+   * （实机核验：本机 localStorage 现已无这两个键）—— 不需要清理代码，也不要写"兼容读取"。
+   */
+  songVolumeTrimDb?: number;
+  videoVolumeTrimDb?: number;
+  ttsVolumeTrimDb?: number;
   audioDirs?: string[];
   lyricsDirs?: string[];
   audioPath?: string;
@@ -67,6 +77,11 @@ interface UseUiPreferencesOptions {
   lyricClickOffset: Ref<number>;
   normalizeLyricFontSize: (value: number) => number;
   normalizeLyricClickOffset: (value: number) => number;
+  // 音量补偿（ADR-0040）：歌曲 / 视频 / 朗读三路的持久化校准系数，单位 dB（0 = 恒等）
+  songVolumeTrimDb: Ref<number>;
+  videoVolumeTrimDb: Ref<number>;
+  ttsVolumeTrimDb: Ref<number>;
+  normalizeVolumeTrimDb: (value: number) => number;
   // 音乐库路径与 Anki
   settingsAudioDirs: Ref<string[]>;
   settingsLyricsDirs: Ref<string[]>;
@@ -98,6 +113,9 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           showMetadataTimeline: options.showMetadataTimeline.value,
           lyricFontSize: options.lyricFontSize.value,
           lyricClickOffset: options.lyricClickOffset.value,
+          songVolumeTrimDb: options.songVolumeTrimDb.value,
+          videoVolumeTrimDb: options.videoVolumeTrimDb.value,
+          ttsVolumeTrimDb: options.ttsVolumeTrimDb.value,
           audioDirs: options.settingsAudioDirs.value,
           lyricsDirs: options.settingsLyricsDirs.value,
           ankiConnectUrl: options.ankiConnectUrl.value,
@@ -145,6 +163,12 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       options.showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
       options.lyricFontSize.value = options.normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
       options.lyricClickOffset.value = options.normalizeLyricClickOffset(Number(parsed.lyricClickOffset ?? 0));
+      // 音量补偿（ADR-0040）：缺字段 / 损坏值一律回落恒等 0 dB（老用户零迁移，行为与改动前一致）。
+      // ⚠️ 刻意**不**读 V1 的倍数键 videoVolumeTrim / ttsVolumeTrim —— 它们的 `1` 是「1 倍」而不是「1 dB」，
+      // 两种单位下都合法、无法区分，读过来就是静默错 12%。它们会随全量重写自动消失（见类型定义处的注记）。
+      options.songVolumeTrimDb.value = options.normalizeVolumeTrimDb(Number(parsed.songVolumeTrimDb ?? 0));
+      options.videoVolumeTrimDb.value = options.normalizeVolumeTrimDb(Number(parsed.videoVolumeTrimDb ?? 0));
+      options.ttsVolumeTrimDb.value = options.normalizeVolumeTrimDb(Number(parsed.ttsVolumeTrimDb ?? 0));
 
       if (Array.isArray(parsed.audioDirs) && parsed.audioDirs.length > 0) {
         options.settingsAudioDirs.value = parsed.audioDirs.filter((v) => typeof v === 'string' && v.trim());
@@ -199,7 +223,10 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       options.showMetadataRomaji,
       options.showMetadataTimeline,
       options.lyricFontSize,
-      options.lyricClickOffset
+      options.lyricClickOffset,
+      options.songVolumeTrimDb,
+      options.videoVolumeTrimDb,
+      options.ttsVolumeTrimDb
     ],
     () => {
       persistUiSettings();

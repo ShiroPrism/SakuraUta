@@ -105,7 +105,7 @@
         <div class="flex items-center justify-between gap-6">
           <div class="min-w-0">
             <p class="text-[13px] text-[var(--ok-text-primary)]">语速</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读；音量跟随底栏的全局输出设置。</p>
+            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读；音量另见『音量补偿』。</p>
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <input

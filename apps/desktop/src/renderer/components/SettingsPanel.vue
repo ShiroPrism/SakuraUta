@@ -186,6 +186,52 @@
       </div>
     </section>
 
+    <!-- ═══════════════════ 音量补偿 ═══════════════════ -->
+    <!-- 三路持久化校准系数（ADR-0040），单位 dB（amplitude）：与底栏主控相乘后落到该源的媒体实例。
+         实时生效（无 draft、无防抖、零按钮 —— 跟随 backgroundBlur 的模式而非 TTS 语速），
+         持久化由 useUiPreferences 的 watcher 承担。
+         三行共用同一段 markup 是刻意的：滑杆规格、读数格式、上限提示必须一致，不该靠复制粘贴维持。 -->
+    <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+      <header class="px-5 pt-4">
+        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">音量补偿</h3>
+        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+          按媒体源微调相对电平。底栏音量是全路的共同基准，实际电平 = 底栏音量 × 补偿，上限 100%。
+        </p>
+      </header>
+
+      <div class="divide-y divide-[var(--ok-divider)] px-5 pt-1 pb-4">
+        <div v-for="row in volumeTrimRows" :key="row.key" class="flex items-center justify-between gap-6 py-3">
+          <div class="min-w-0">
+            <p class="text-[13px] text-[var(--ok-text-primary)]">{{ row.label }}</p>
+            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ row.description }}</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <input
+              :value="row.value"
+              type="range"
+              min="-12"
+              max="12"
+              step="0.5"
+              class="w-40 accent-[var(--ok-brand)]"
+              :aria-label="`${row.label}音量补偿 ${formatTrimDb(row.value)} dB`"
+              @input="(e) => row.onUpdate(Number((e.target as HTMLInputElement).value))"
+            />
+            <span class="w-[68px] text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
+              {{ formatTrimDb(row.value) }} dB
+            </span>
+            <!-- 判据是「补偿确实被 1.0 截掉」，不是「元素等于 1」：主控推满 + 0.0 dB 时元素也是 1，那不该提示。
+                 ⚠️ 恒渲染 + `invisible` 切换，**不要用 `v-if`**：这个 span 在右对齐的 flex 簇里，v-if 插入会把滑杆
+                 整体左推约 70px —— 用户正在拖动时滑杆会从指针底下溜走，越过阈值就来回抖动。 -->
+            <span
+              class="whitespace-nowrap text-xs text-[var(--ok-text-disabled)]"
+              :class="{ invisible: !row.truncated }"
+              >· 已到上限</span
+            >
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ═══════════════════ 界面外观 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
@@ -474,6 +520,13 @@ interface Props {
   ttsEnginePath: string;
   ttsVoiceId: string;
   ttsSpeed: number;
+  /** 音量补偿（ADR-0040）：三路的持久化校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
+  songVolumeTrimDb: number;
+  videoVolumeTrimDb: number;
+  ttsVolumeTrimDb: number;
+  songTrimTruncated: boolean;
+  videoTrimTruncated: boolean;
+  ttsTrimTruncated: boolean;
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
@@ -491,6 +544,9 @@ interface Props {
   onUpdateBackgroundMode: (v: BackgroundMode) => void;
   onUpdateBackgroundBlur: (v: number) => void;
   onUpdateFuriganaEnabled: (v: boolean) => void;
+  onUpdateSongVolumeTrimDb: (v: number) => void;
+  onUpdateVideoVolumeTrimDb: (v: number) => void;
+  onUpdateTtsVolumeTrimDb: (v: number) => void;
   onUpdateAnkiConnectUrl: (v: string) => void;
   onUpdateAnkiDeckName: (v: string) => void;
   onUpdateAnkiNoteType: (v: string) => void;
@@ -508,4 +564,39 @@ const blurAvailable = computed(() => props.backgroundMode === 'album-cover');
 
 /** 视频目录列表：prop 缺省（接线未完成）时按空列表渲染，避免模板里到处判空。 */
 const videoDirList = computed(() => props.videoDirs ?? []);
+
+/** dB 读数：正数带 `+`，零与负数不带（`0.0 dB` / `+2.5 dB` / `-6.0 dB`）。一位小数 = 0.5 dB 步进的真实精度。 */
+const formatTrimDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;
+
+/**
+ * 音量补偿三行（ADR-0040）。顺序是「基准 → 偏差」，与组合根的扇出顺序一致。
+ * 行标签用「朗读」而不是分区名「语音合成」（那指引擎/声线/模型）；「歌曲」也不写成「歌曲与跟读」——
+ * 两路影子没有独立旋钮，它们共享 owner 的同一个 songVolume。
+ */
+const volumeTrimRows = computed(() => [
+  {
+    key: 'song',
+    label: '歌曲',
+    description: '歌曲文件与跟读试听（单句播放）的电平。',
+    value: props.songVolumeTrimDb,
+    truncated: props.songTrimTruncated,
+    onUpdate: props.onUpdateSongVolumeTrimDb
+  },
+  {
+    key: 'video',
+    label: '视频',
+    description: '视频条目的播放电平。',
+    value: props.videoVolumeTrimDb,
+    truncated: props.videoTrimTruncated,
+    onUpdate: props.onUpdateVideoVolumeTrimDb
+  },
+  {
+    key: 'tts',
+    label: '朗读',
+    description: '词典与分词面板的 TTS 朗读电平。',
+    value: props.ttsVolumeTrimDb,
+    truncated: props.ttsTrimTruncated,
+    onUpdate: props.onUpdateTtsVolumeTrimDb
+  }
+]);
 </script>

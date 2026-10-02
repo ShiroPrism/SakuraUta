@@ -1,7 +1,8 @@
-import { nextTick, ref, type Ref } from 'vue';
+import { computed, nextTick, ref, watch, type Ref } from 'vue';
 import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
 import { getSongAudioUrl } from '../utils/audioUrl.js';
 import { apiClient } from '../utils/apiClient.js';
+import { composeVolume, dbToLinearGain } from '../utils/volumeTrim.js';
 
 interface UseAudioPlayerOptions {
   /**
@@ -12,6 +13,15 @@ interface UseAudioPlayerOptions {
    * `playNext` / `playPrevious`），因为它必须按媒体类型分派（视频条目不能交给 `<audio>`）。
    */
   currentQueueIndex: Ref<number>;
+  /**
+   * 歌曲路的音量补偿（**dB**，`0` = 恒等；ADR-0040）。**必填**是刻意的：漏接会在编译期暴露，
+   * 而本仓音量链路上的一次真实 bug 成因正是"少接了一路"（ADR-0031 决策 2 同一逻辑）。
+   *
+   * 为什么补偿要注入播放器而不是由组合根算好传进来：主 `<audio>` 元素的音量由本文件的三个写入点
+   * 负责，而派生值 `songVolume` 需要 `volume`（本文件所有）—— 在 `App.vue` 造会形成循环依赖。
+   * 所以合成落在 owner 内部，并把结果 `songVolume` 返回出去给两路影子共享（`design.md` §3）。
+   */
+  songVolumeTrimDb: Ref<number>;
   /** 确保某首歌的歌词行已加载（按 songId 缓存，重复调用不重复请求）。 */
   ensureSongLines: (songId: string) => Promise<unknown>;
   findQueueIndex: (target: SearchHit) => number;
@@ -39,6 +49,28 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   const currentPlayingHit = ref<SearchHit | null>(null);
   const volume = ref(0.2);
   const playbackRate = ref(1);
+
+  /**
+   * 主 `<audio>` 与两路影子实际该用的元素电平 = `clamp(主控 × 10^(歌曲补偿/20), 0, 1)`。
+   *
+   * `volume` 仍是**会话级主控**（底栏绑它、`provide` 交它、刻意不持久化）；`songVolumeTrimDb` 是
+   * **设备级校准**（持久化）。两个平面由 `composeVolume` 相乘，公式只有那一份实现（ADR-0040）。
+   * 导出给组合根扇出给两路影子 —— 三处共享**同一个** computed 对象，不是各算一次。
+   */
+  const songVolume = computed(() => composeVolume(volume.value, dbToLinearGain(options.songVolumeTrimDb.value)));
+
+  /**
+   * 补偿改动的唯一实时通路：用户此刻在设置页拖「歌曲」滑杆，`onVolumeChange` / `setVolume`（只在动底栏时跑）
+   * 和 `handleLoadedMetadata`（只在换源时跑）**都不会发生**，所以没有这条 watcher 就听不到变化。
+   *
+   * ⚠️ 它与下面三个命令式写入点会因同一次 `volume` 变化各写一次**相同的值** —— 元素属性赋值幂等，
+   * 这是无害的，**两边都不许"去重"删掉**：删 watcher ⇒ 改补偿不再实时生效；删写入点 ⇒ 拖底栏不再生效。
+   */
+  watch(songVolume, (value) => {
+    if (audioPlayer.value) {
+      audioPlayer.value.volume = value;
+    }
+  });
 
   const ensureAudioReady = async (audio: HTMLAudioElement) => {
     if (audio.readyState >= 1) {
@@ -246,7 +278,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     const value = Number(target.value);
     volume.value = Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : volume.value;
     if (audio) {
-      audio.volume = volume.value;
+      audio.volume = songVolume.value;
     }
   };
 
@@ -264,7 +296,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     const audio = audioPlayer.value;
     volume.value = Math.min(1, Math.max(0, value));
     if (audio) {
-      audio.volume = volume.value;
+      audio.volume = songVolume.value;
     }
   };
 
@@ -289,7 +321,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       return;
     }
     duration.value = audioPlayer.value.duration ?? 0;
-    audioPlayer.value.volume = volume.value;
+    audioPlayer.value.volume = songVolume.value;
     audioPlayer.value.playbackRate = playbackRate.value;
 
     // Write duration back to the DB so the song list sort/display uses it
@@ -313,6 +345,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     currentQueueIndex: options.currentQueueIndex,
     currentPlayingHit,
     volume,
+    /** 主控 × 歌曲补偿后的元素电平，供组合根扇出给两路影子（同一个对象，勿各造 computed）。 */
+    songVolume,
     playbackRate,
     playResult,
     onLyricLineClick,

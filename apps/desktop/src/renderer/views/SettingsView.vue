@@ -21,6 +21,12 @@
           :tts-engine-path="ttsEnginePath"
           :tts-voice-id="ttsVoiceId"
           :tts-speed="ttsSpeed"
+          :song-volume-trim-db="songVolumeTrimDb"
+          :video-volume-trim-db="videoVolumeTrimDb"
+          :tts-volume-trim-db="ttsVolumeTrimDb"
+          :song-trim-truncated="songTrimTruncated"
+          :video-trim-truncated="videoTrimTruncated"
+          :tts-trim-truncated="ttsTrimTruncated"
           :on-save-tts-settings="onSaveTtsSettings"
           :on-browse-audio-dir="onBrowseAudioDir"
           :on-apply-library-path="onApplyLibraryPath"
@@ -38,6 +44,9 @@
           :on-update-background-mode="(v) => $emit('update:backgroundMode', v)"
           :on-update-background-blur="(v) => $emit('update:backgroundBlur', v)"
           :on-update-furigana-enabled="(v) => $emit('update:furiganaEnabled', v)"
+          :on-update-song-volume-trim-db="(v) => $emit('update:songVolumeTrimDb', v)"
+          :on-update-video-volume-trim-db="(v) => $emit('update:videoVolumeTrimDb', v)"
+          :on-update-tts-volume-trim-db="(v) => $emit('update:ttsVolumeTrimDb', v)"
           :on-update-anki-connect-url="(v) => $emit('update:ankiConnectUrl', v)"
           :on-update-anki-deck-name="(v) => $emit('update:ankiDeckName', v)"
           :on-update-anki-note-type="(v) => $emit('update:ankiNoteType', v)"
@@ -77,6 +86,13 @@ interface Props {
   ttsEnginePath: string;
   ttsVoiceId: string;
   ttsSpeed: number;
+  /** 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
+  songVolumeTrimDb: number;
+  videoVolumeTrimDb: number;
+  ttsVolumeTrimDb: number;
+  songTrimTruncated: boolean;
+  videoTrimTruncated: boolean;
+  ttsTrimTruncated: boolean;
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
@@ -99,6 +115,9 @@ defineEmits<{
   'update:backgroundMode': [value: BackgroundMode];
   'update:backgroundBlur': [value: number];
   'update:furiganaEnabled': [value: boolean];
+  'update:songVolumeTrimDb': [value: number];
+  'update:videoVolumeTrimDb': [value: number];
+  'update:ttsVolumeTrimDb': [value: number];
   'update:ankiConnectUrl': [value: string];
   'update:ankiDeckName': [value: string];
   'update:ankiNoteType': [value: string];

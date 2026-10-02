@@ -258,12 +258,14 @@ import { useUiPreferences } from './composables/useUiPreferences.js';
 import { useVideoPlayer } from './composables/useVideoPlayer.js';
 import { useViewBindings } from './composables/useViewBindings.js';
 import { useViewEntryEffects } from './composables/useViewEntryEffects.js';
+import { useVolumeTrim } from './composables/useVolumeTrim.js';
 import { useWordStats } from './composables/useWordStats.js';
 import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { buildDisplayLyricLines } from './utils/lyricLines.js';
 import { parseSongIdFallback } from './utils/songId.js';
+import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb } from './utils/volumeTrim.js';
 import { stripMediaPrefix, type MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
@@ -320,10 +322,16 @@ const songLineStore = useSongLyrics();
 const lyricsContainer = ref<HTMLDivElement | null>(null);
 const lyrics = useLyricsDisplay({ lyricsContainer });
 
+// 音量补偿（ADR-0040）：设备级**校准**平面（三路 dB 系数、持久化），与底栏主控（会话级、刻意不持久化）分开持有。
+// ⚠️ 必须在 `useAudioPlayer` **之前**创建：歌曲路的合成落在 owner 内部（派生值需要主控本身），
+// 放在组合根会形成循环依赖；两路影子共享 owner 导出的同一个 `audio.songVolume`。
+const volumeTrim = useVolumeTrim();
+
 // 播放器：时间轴与播放器互相依赖（时间轴要 currentPlayTime，播放器要有效歌词时间），
 // 故播放器侧用运行时回调取时间轴的偏移换算。
 const audio = useAudioPlayer({
   currentQueueIndex: queue.currentQueueIndex,
+  songVolumeTrimDb: volumeTrim.songVolumeTrimDb,
   ensureSongLines: songLineStore.ensureSongLines,
   findQueueIndex: queue.findQueueIndex,
   getEffectiveLyricTime: (lineTime) => lyricsTimeline.getEffectiveLyricTime(lineTime),
@@ -403,7 +411,8 @@ const pauseMainAudio = () => {
 // 第四路（视频）也在这里被打断 —— 三路音频的每一格都显式写出来，不靠"顺带覆盖"（ADR-0026）。
 const shadow = useShadowReading({
   resolveAudioUrl: getSongAudioUrl,
-  volume: audio.volume,
+  // 与主 `<audio>` 共享 owner 导出的**同一个** songVolume（同源同响度）—— 别在这儿再 compose 一次。
+  volume: audio.songVolume,
   pauseMainAudio,
   stopOtherPlayback: () => {
     gojuuonLine.stopGojuuonLine();
@@ -412,13 +421,33 @@ const shadow = useShadowReading({
 });
 
 const gojuuonLine = useGojuuonLinePlayback({
-  volume: audio.volume,
+  // 同上：五十音单句也是歌曲素材的片段，共享 owner 的 songVolume，不独立可调。
+  volume: audio.songVolume,
   pauseMainAudio,
   stopOtherPlayback: () => {
     shadow.stopShadowReading();
     video.pauseVideo();
   }
 });
+
+// 视频与朗读两路的 composed 电平 = clamp(底栏主控 × 10^(补偿 dB / 20), 0, 1)。
+// 歌曲路不在这儿 —— 它的合成在 `useAudioPlayer` 内部（派生值需要它自己的主控），由 `audio.songVolume`
+// 导出，主 `<audio>` 与两路影子共享那**同一个** computed 对象。
+// ⚠️ 每个 computed 各只造**一次**：消费者的 volume watcher 在装配时对着当时拿到的 ref 对象注册一次，
+// 重造会分裂身份。启动恢复（onMounted 的 restoreUiPreferences）晚于 watcher 注册也自愈 ——
+// computed 惰性重算触发 watcher，元素未 attach 时空转，由 attach / loadedmetadata 落点补值（ADR-0031 决策 3）。
+const videoVolume = computed(() =>
+  composeVolume(audio.volume.value, dbToLinearGain(volumeTrim.videoVolumeTrimDb.value))
+);
+const ttsVolume = computed(() => composeVolume(audio.volume.value, dbToLinearGain(volumeTrim.ttsVolumeTrimDb.value)));
+
+// 「已到上限」判据：**补偿确实被 1.0 截掉**才提示。不能写成 `laneVolume >= 1` ——
+// 主控推满 + 0 dB 时元素也是 1，但那时没有任何东西被截掉，提示会说谎（isTrimTruncated 的用例钉住这条）。
+const trimTruncated = {
+  song: computed(() => isTrimTruncated(audio.volume.value, volumeTrim.songVolumeTrimDb.value)),
+  video: computed(() => isTrimTruncated(audio.volume.value, volumeTrim.videoVolumeTrimDb.value)),
+  tts: computed(() => isTrimTruncated(audio.volume.value, volumeTrim.ttsVolumeTrimDb.value))
+};
 
 /**
  * 视频播放器（第四路，ADR-0026/0028）。
@@ -427,13 +456,14 @@ const gojuuonLine = useGojuuonLinePlayback({
  * 主音频的"被外部暂停"出口：只 `pause()`、不复位世代号，`isPlaying` 由模板的 `@pause` 写），
  * 影子一与影子二。回调在交互时才执行，故这里引用后创建的常量是安全的。
  *
- * `volume` / `playbackRate` 传的是**音频侧那同一份 ref**（ADR-0031）：底栏只有一套音量/倍速
- * 控件，它作用于「当前媒体」，而 `<video>` 只是被同一份值扇出的第四个媒体实例 ——
- * 与上面两个影子实例的 `volume: audio.volume` 完全同形，**不是**第二份状态。
+ * `playbackRate` 传的仍是**音频侧那同一份 ref**（ADR-0031）；`volume` 传的是 composed 值
+ * （底栏主控 × 视频补偿，ADR-0040）—— 补偿是持久化的**校准系数**，不是第二份音量状态：
+ * 主控仍只有一份、底栏仍是唯一控件，`<video>` 仍是同一份主控扇出的第四个媒体实例。
  */
 const video = useVideoPlayer({
   resolveVideoUrl: getSongVideoUrl,
-  volume: audio.volume,
+  // composed 电平 = 底栏主控 × 视频补偿（ADR-0040）；只读注入，播放器侧不写回。
+  volume: videoVolume,
   playbackRate: audio.playbackRate,
   stopOtherPlayback: () => {
     pauseMainAudio();
@@ -605,7 +635,8 @@ const tokenization = useTokenization({
  * TTS 朗读（单词 / 整句）—— ADR-0034 插曲机制的**第二个触发源**（消费者，不是第五条 lane）。
  *
  * 装配只做三件事：
- *  1. 音量注入全局输出设置的**同一份 ref**（ADR-0031，与影子/视频同一形状，TTS 不自持第二份）；
+ *  1. 音量注入 composed 值 = 底栏主控 × 朗读补偿（ADR-0040）—— 主控仍只有一份（`useAudioPlayer.volume`），
+ *     补偿是持久化的校准系数，TTS 不自持第二份音量状态；
  *  2. 插曲回调接入同一个 `usePlaybackInterlude` 实例（ADR-0034 已知债 4：多触发源必须复用
  *     同一实例，否则两条插曲互相覆盖记录）——起播前 begin、播完/停止/失败 end、上下文消失 abandon；
  *  3. 「上下文收走」的出口：弹窗路径（切歌 / 面板不可见 → dismiss）已由上面 useTokenization
@@ -614,7 +645,8 @@ const tokenization = useTokenization({
  *     `tts.abandon()` 在没有朗读在进行时是无操作，不会替弹窗那条插曲收尾。
  */
 const tts = useTtsPlayer({
-  volume: audio.volume,
+  // composed 电平 = 底栏主控 × 朗读补偿（ADR-0040）；只读注入，播放器侧不写回。
+  volume: ttsVolume,
   beginInterlude: () => interlude.beginInterlude('tts'),
   endInterlude: () => interlude.endInterlude('tts'),
   abandonInterlude: () => interlude.abandonInterlude('tts')
@@ -675,6 +707,11 @@ const prefs = useUiPreferences({
   lyricClickOffset: lyrics.lyricClickOffset,
   normalizeLyricFontSize: lyrics.normalizeLyricFontSize,
   normalizeLyricClickOffset: lyrics.normalizeLyricClickOffset,
+  songVolumeTrimDb: volumeTrim.songVolumeTrimDb,
+  videoVolumeTrimDb: volumeTrim.videoVolumeTrimDb,
+  ttsVolumeTrimDb: volumeTrim.ttsVolumeTrimDb,
+  // normalizer 直接取 utils 的导出纯函数（刻意不经 composable 闭包转交：写入侧 setter 与恢复侧共用同一份）。
+  normalizeVolumeTrimDb,
   settingsAudioDirs: settings.settingsAudioDirs,
   settingsLyricsDirs: settings.settingsLyricsDirs,
   ankiConnectUrl: settings.ankiConnectUrl,
@@ -1164,6 +1201,8 @@ const viewBindings = useViewBindings({
     isLooping: shadow.shadowIsLooping
   },
   audio,
+  volumeTrim,
+  trimTruncated,
   derived,
   shell: {
     error,

@@ -144,6 +144,27 @@ pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
   Set both, measure, then restore both.
 - When a composable's **return shape** changes (not just its internals), Vite HMR will not pick it up —
   call `location.reload()` on the dev instance before probing, or you will measure the old build.
+  ⚠️ 同理适用于**带「装配一次、不覆盖」语义的模块级单例**（`useVideoPlayer` / `useTtsPlayer` /
+  `usePlaybackInterlude`）：HMR 只换 `App.vue`，单例里仍是旧实例，实测会得出**假失败**。
+  做受控实验（改一个变量看现象是否消失）时，**每次改动后都必须整页 reload** 再重跑，否则结论不可信。
+- ⚠️ **`<button>` 无 `type` 属性时 `button.type` 默认就是 `"submit"`** ⇒ 用 `b.type === 'submit'` 选按钮
+  会命中**文档里第一个 button**，而本仓侧栏正是 `<li><button>`（7 项）—— 现象是"点了搜索但什么都没发生"，
+  极易误判成后端问题。选按钮一律按**文案 + 排除 `aside`**（`!b.closest('aside') && /^搜索/.test(text)`）
+  或按 `aria-label`；选命中行按钮同理（`li button` 会同时匹配侧栏项）。
+- ⚠️ **窗口 hidden 时 `element.focus()` 不触发 `focusin`** ⇒ 靠 `@focusin` 门控的浮层（底栏音量 / 倍速滑杆
+  都是 `v-if="isHovered || isFocused"`）**不会进 DOM**，于是"找不到滑杆"。出路：向 trigger 派发
+  **冒泡的合成事件** `el.dispatchEvent(new FocusEvent('focusin', { bubbles: true }))`，直接命中 wrapper 的监听。
+- ⚠️ **Vue 的 `:value` 绑定必须用原生 setter**：`Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,
+  'value').set.call(el, v)` 后再 `dispatchEvent(new Event('input', { bubbles: true }))`；直接 `el.value = v`
+  Vue 收不到（滑杆会"看着动了但状态没变"）。
+- ⚠️ **断言媒体元素属性前先确认它真的载入过**：空 src 的 `<audio>` / `<video>` 其 `volume` 停在**规范默认 1**
+  （`loadedmetadata` 从未触发，写入点没跑过），`error.code === 4`。据此写"元素电平应等于 X"的判据会**必然假失败**。
+  先断 `readyState > 0 && !el.error`，再断属性值。
+- ⚠️ **不是所有媒体元素都挂 DOM**：本仓只有主 `<audio>`（`App.vue`）与 `<video>`（宿主组件）可被
+  `document.querySelector` 找到；**TTS 与两路影子都是 `new Audio()`，不挂 DOM**。遇到"某路查不到"时
+  **不要**为可测性加 test-only getter 或把它 append 进 DOM（纯为测试扩生产面）—— 改用三件套：
+  ① 该值的**纯函数单测** ② **静态接线复核**（组合根注入的是哪个 ref/computed）③ 一次**人工听感/观感**确认。
+  要证明"起播发生了"，改走 CDP `Network` 域断言请求（`/api/audio-file?songId=…` + `Range` + 206）。
 - Root `tests/` remains for **package-layer** checks (no `vue`), with an entry in the root `package.json`
   (`check:library-roots` is the reference example).
 

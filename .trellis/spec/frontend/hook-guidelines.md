@@ -116,6 +116,54 @@ abandonInterlude(owner: string): void; // 只注销该 owner，不恢复；owner
 
 **Related**：外壳尺寸契约（禁 `transition-all`、同帧收敛、离散跳变缓动）在 `DESIGN.md §6` 与 ADR-0036，不在此重复。
 
+### Convention: 给已有 `Ref<T>` 选项加派生值 = 注入只读 computed，**不**给消费者加第二个 option
+
+**场景**：某个 composable 的 option 是 `Ref<T>`（如 `volume: Ref<number>`），现在要让它收到的值变成
+"另一个状态 × 一个系数"这类**派生结果**。
+
+**做法**：在组合根（`App.vue`）造一个 `computed`，注入**同一个** option；派生公式落在 `utils/` 的纯函数里
+（判据见 `directory-structure.md:74-76`：无 Vue 状态的纯函数归 `utils/`，顺带让单测不必拉起 Vue）。
+**不要**给消费者加第二个 option（如再加一个 `trim: Ref<number>`）然后在它内部相乘。
+
+**为什么**：
+
+- 消费者**零改动** ⇒ 对已验收链路零回归面；派生公式也**只会有一份**。
+- 消费者内部若有**多个写入落点**，加第二个 option 就要在每个落点各算一次 ⇒ 公式立刻变成 N 份，漏一处就是
+  "切个页面值就没了"这类 bug。参照：`useVideoPlayer` 写 `element.volume` 有三处落点
+  （watcher / `attachVideoElement` / `loadedmetadata`），而 ADR-0031 那次 bug 的成因正是"少接了一路"。
+- 注入 computed 后那些落点**自动继承**派生值，因为它们都在写入时刻读 `.value`。
+- **不给"不需要这个派生"的消费者注入一个恒等系数**（乘 `1` / 加 `0`）—— 那会凭空造出一个"它的系数能被改"的假旋钮。
+  ⚠️ 但**判据是"这个实例播放的素材是否与被派生出来的那一路相同"，不是"它有没有旋钮"**：素材相同就必须
+  **共享同一个 computed 对象**（例：两路影子播的是同一首歌的片段 ⇒ 收 owner 导出的 `audio.songVolume`），
+  各自收裸 ref 会让同一份素材出现两个电平；只有**素材不同源**才各用自己的派生（视频、朗读）。
+
+**五个前提（必须先核对，不是假设）**：
+
+1. option 类型是 `Ref<T>` ⇒ `ComputedRef<T>` 结构上可赋值（TS 不因 `readonly` 修饰符拒绝赋值）。
+2. **全仓无一处写 `options.<name>.value`** —— 只读 computed 被写会静默失效。核对手法：
+   `grep -rn "<name>\.value *=" apps/desktop/src/renderer/`，结果**只应命中该状态的 owner**。
+3. computed 在组合根**只造一次**：消费者的 watcher 通常在装配时对着当时拿到的 ref 对象注册一次
+   （"装配一次、不覆盖"语义），重造 computed 会**分裂身份**。
+4. **派生值是否只依赖"注入进来的"状态** —— 这是能不能建在组合根的分水岭。若它还依赖 **owner 自己持有的状态**
+   （例：派生值要用 `useAudioPlayer` 内部的 `volume`），在组合根造就会**循环依赖**：owner 要先构造好才有那个 ref，
+   而它构造时又需要派生值。此时合成必须**落在 owner 内部**，由 owner 造 computed、自己用、再把它**导出**，
+   组合根只负责把导出的同一个对象扇给别的消费者。
+5. **该消费者是否已有 watcher 盯着这个 option** —— 若某实例的元素属性只在**事件驱动**的时机写入
+   （用户动控件 / 换源时重新断言，文件里没有 watcher），那"外来输入的变化"永远到不了它。
+   这种情况**必须补一条 watch**，否则会出现"设置了值但正在播的内容毫无反应"。补了之后它与既有写入点
+   会因同一次变化各写**同一个值**（DOM 属性赋值幂等，无害）—— ⚠️ **两边都不许"去重"**：
+   删 watcher ⇒ 外来变化不再实时；删写入点 ⇒ 用户动控件不生效。
+
+**派生值晚于装配才就绪也没关系**：若派生依赖的某个状态是在 `onMounted` 里才恢复的（如 localStorage 偏好），
+computed 的惰性 + 消费者 watcher 会让值自动补上；元素尚未 attach 时写入落点空转，随后由 attach /
+`loadedmetadata` 落点补值 —— **自愈，不需要新增"恢复后重放"的代码路径**。
+
+实例：音量补偿（ADR-0040）。视频与朗读两路走"组合根造 computed 注入"的正路 —— `App.vue` 造
+`videoVolume` / `ttsVolume` 注入 `useVideoPlayer` / `useTtsPlayer`，四个消费者文件零改动。
+歌曲路走的是前提 4 + 5：合成落在 `useAudioPlayer` 内部（派生值要用它自己的 `volume`），owner 新增一条
+`watch(songVolume, …)`（它原本三个写入点全是事件驱动的），并把 `songVolume` 导出；两路影子与五十音
+共享那**同一个** `audio.songVolume` 对象（同源同响度，不各造 computed、也不给独立旋钮）。
+
 ## Data Fetching Rules
 
 - Network and bridge calls should be centralized in composables rather than duplicated across components.

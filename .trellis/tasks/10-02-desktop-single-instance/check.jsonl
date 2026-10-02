@@ -1,1 +1,4 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验收纪律：门禁必须在最后一次编辑后重跑；实机判据取 PID 与只读 SQL，不看 UI 与截图"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "复核新增锁是否触碰四条边界（尤其边界 2 的「单一连接入口」表述）"}
+{"file": "packages/AGENTS.md", "reason": "包级底线：pnpm typecheck + pnpm test + CLI 冒烟是否都跑过"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "复核文档放置纪律（tests/ vs scripts/、锁文件是否该进仓）与 ADR 注记惯例"}

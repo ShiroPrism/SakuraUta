@@ -1,1 +1,5 @@
-{"_example": "Fill with {\"file\": \"<path>\", \"reason\": \"<why>\"}. Put spec/research files only — no code paths. Run `python .trellis/scripts/get_context.py --mode packages` to list available specs. Delete this line once real entries are added."}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "决策 1（索引族同一时刻至多一个任务）与边界 2（桌面端 new Database 只在 indexDb.ts）是本改动的直接约束对象与被修订对象"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "monorepo 分层与 packages/* 不得依赖 Electron 的硬边界：锁实现只能用 Node fs 语义"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "同一能力跨桌面端/CLI 两个调用面时的单一实现与错误传播口径"}
+{"file": "packages/AGENTS.md", "reason": "包级验证底线：改 packages/* 必须跑的命令与 CLI 冒烟要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "主进程/worker 与退出闸门（before-quit、TTS 回收、取消重建）的既有回归清单"}

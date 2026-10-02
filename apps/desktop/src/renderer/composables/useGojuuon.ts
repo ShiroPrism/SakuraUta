@@ -156,7 +156,11 @@ export function useGojuuon(options: UseGojuuonOptions) {
   const fetchWordLyrics = async (word: string): Promise<GojuuonWordLyrics> => {
     const payload = await apiClient.search(word);
 
-    const groups = payload.results ?? [];
+    // 五十音页的定义域是**音频条目**（ADR-0027）：视频条目在本页不可播，且 /api/audio-file
+    // 对视频按契约返回 404。口径与曲库列表（songLibraryService 的 WHERE media_kind='audio'）一致。
+    // 过滤必须排在 songLines 请求**之前**（省下视频组的 N 次 /api/song-lines），
+    // 且落在取数面：GojuuonWordItem.vue 直接 v-for groups，组件不必知道 mediaKind 的存在。
+    const groups = (payload.results ?? []).filter((group) => group.mediaKind !== 'video');
     const lineResponses = await Promise.all(
       groups.map(async (group) => ({ songId: group.songId, lines: await apiClient.songLines(group.songId) }))
     );

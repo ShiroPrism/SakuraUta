@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
-import { SqliteIndexer } from '@okashi/indexer';
+import { SqliteIndexer, isIndexWriteLockedError } from '@okashi/indexer';
 import {
   buildSearchCandidates,
   LinderaAnalyzer,
@@ -637,23 +637,28 @@ async function main(): Promise<void> {
     return;
   }
 
-  if (command === 'rebuild') {
-    await handleRebuild();
-    return;
-  }
-
-  if (command === 'index') {
-    await handleIndex();
-    return;
-  }
-
-  if (command === 'backfill-durations') {
-    await handleBackfillDurations();
-    return;
-  }
-
-  if (command === 'enrich-tokens') {
-    await handleEnrichTokens();
+  // 索引族四条命令共用**一个**锁冲突出口（design §4.6 / AC4）：`IndexWriteLockedError` 必须以
+  // 「一行持有者信息 + 非零退出码」呈现。
+  // ⚠️ 绝不允许吞成"没有变更"或退出码 0 —— 与 `@okashi/search` 的 `SearchQueryError`
+  // 「不得吞成空结果」是同一条纪律：被拒的一方什么都没写，用户必须看得见是谁在持有。
+  // 消息文本由 `@okashi/indexer` 一处生成，CLI 不复制判定、也不复制措辞（R6）。
+  const indexFamilyHandlers: Record<string, () => Promise<void>> = {
+    rebuild: handleRebuild,
+    index: handleIndex,
+    'backfill-durations': handleBackfillDurations,
+    'enrich-tokens': handleEnrichTokens
+  };
+  const runIndexFamily = indexFamilyHandlers[command];
+  if (runIndexFamily) {
+    try {
+      await runIndexFamily();
+    } catch (error) {
+      if (!isIndexWriteLockedError(error)) {
+        throw error; // 其余错误照旧走 main().catch（不改既有行为）
+      }
+      console.error(error.message);
+      process.exitCode = 1;
+    }
     return;
   }
 

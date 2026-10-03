@@ -11,9 +11,11 @@ import type { useDerivedDataRefresh } from './useDerivedDataRefresh.js';
 import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
 import type { useImport } from './useImport.js';
+import type { ImportMode } from './useImport.js';
 import type { useLibraryFolders } from './useLibraryFolders.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
 import type { usePlaybackPanels } from './usePlaybackPanels.js';
+import type { useRemotePlaylists } from './useRemotePlaylists.js';
 import type { useSearch } from './useSearch.js';
 import type { useSearchHitContext } from './useSearchHitContext.js';
 import type { useSettings } from './useSettings.js';
@@ -43,6 +45,8 @@ export interface ViewBindingContext {
   folders: ReturnType<typeof useLibraryFolders>;
   /** 外部歌单导入（导入视图的取数与进度状态；轮询生命周期见 useImport）。 */
   importer: ReturnType<typeof useImport>;
+  /** 在线歌单目录（歌单视图的列表/详情取数；ADR-0042）。 */
+  playlists: ReturnType<typeof useRemotePlaylists>;
   wordStats: ReturnType<typeof useWordStats>;
   gojuuon: ReturnType<typeof useGojuuon>;
   gojuuonLine: ReturnType<typeof useGojuuonLinePlayback>;
@@ -115,8 +119,19 @@ export interface ViewBindingContext {
 }
 
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
-  const { nav, appearance, search, songLibrary, folders, importer, wordStats, gojuuon, gojuuonLine, tokenizer } =
-    context;
+  const {
+    nav,
+    appearance,
+    search,
+    songLibrary,
+    folders,
+    importer,
+    playlists,
+    wordStats,
+    gojuuon,
+    gojuuonLine,
+    tokenizer
+  } = context;
   const { settings, lyrics, hitContext, linePlayback } = context;
   const { audio, derived, shell, panels, video, volumeTrim, trimTruncated } = context;
 
@@ -277,12 +292,16 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onRefresh: songLibrary.refreshSongs
         };
       case 'import':
-        // 外部歌单导入：只投影 useImport 的状态与动作，视图内不持状态、不发请求。
-        // 轮询生命周期（离开视图即停）由 useImport 的 isActive 负责，不在这张表里。
+        // 外部歌单导入（ADR-0042 起双模式）：只投影 useImport 的状态与动作，
+        // 视图内不持状态、不发请求。轮询生命周期（离开视图即停）由 useImport 的 isActive 负责。
         return {
           url: importer.url.value,
+          mode: importer.mode.value,
           preview: importer.preview.value,
-          progress: importer.progress.value,
+          status: importer.status.value,
+          statusMode: importer.statusMode.value,
+          landingProgress: importer.landingProgress.value,
+          onlineProgress: importer.onlineProgress.value,
           error: importer.error.value,
           isLoadingPreview: importer.isLoadingPreview.value,
           isStarting: importer.isStarting.value,
@@ -293,10 +312,37 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           'onUpdate:url': (value: string) => {
             importer.url.value = value;
           },
+          'onUpdate:mode': (value: ImportMode) => {
+            importer.mode.value = value;
+          },
           onPreview: importer.previewPlaylist,
           onStart: importer.start,
           onCancel: importer.cancel,
-          onReset: importer.reset
+          onReset: importer.reset,
+          // 在线导入完成后直达歌单中心（详情列表里能看到刚导入的曲目与状态）。
+          onViewPlaylists: () => nav.navigateTo('playlists')
+        };
+      case 'playlists':
+        // 在线歌单目录（ADR-0042）：只投影 useRemotePlaylists 的状态与动作；
+        // 选中歌单是路由 query（`nav.currentPlaylistId`），切换走 replace（不堆历史）。
+        return {
+          playlists: playlists.playlists.value,
+          detail: playlists.detail.value,
+          selectedId: nav.currentPlaylistId.value,
+          isLoadingList: playlists.isLoadingList.value,
+          isLoadingDetail: playlists.isLoadingDetail.value,
+          error: playlists.error.value,
+          downloadStatus: playlists.downloadStatus.value,
+          isSyncing: playlists.isSyncing.value,
+          onSelect: nav.navigateToPlaylist,
+          onRefresh: playlists.refresh,
+          onSync: playlists.syncPlaylist,
+          onDownloadAll: playlists.downloadAll,
+          onDownloadSong: playlists.downloadTrack,
+          // 行内歌级播放：与「歌曲」「文件夹」同一条边（从 0 秒整曲、不装队列、不开面板）。
+          onPlaySong: (songId: string) => {
+            void shell.playSongFromList({ songId });
+          }
         };
       case 'word-stats':
         return {

@@ -52,6 +52,7 @@
         v-for="(song, songIndex) in results"
         :key="`${song.songId}-${songIndex}`"
         :song-id="song.songId"
+        :title="song.displayTitle"
         :hits="song.hits"
         :format-time="formatTime"
         :active-hit-time="activeHitTime"

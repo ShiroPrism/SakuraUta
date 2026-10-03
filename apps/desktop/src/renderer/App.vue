@@ -236,6 +236,7 @@ import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
 import { useGojuuon } from './composables/useGojuuon.js';
 import { useGojuuonLinePlayback } from './composables/useGojuuonLinePlayback.js';
 import { useImport } from './composables/useImport.js';
+import { useRemotePlaylists } from './composables/useRemotePlaylists.js';
 import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
 import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
@@ -321,6 +322,12 @@ const tokenizer = useTokenizer();
 // 故把「当前是否在导入页」作为活跃判据注入，而不是让视图自持状态。
 const importer = useImport({
   isActive: computed(() => nav.currentView.value === 'import')
+});
+// 在线歌单目录（ADR-0042）：选中歌单是路由 query（`nav.currentPlaylistId`），
+// 进入视图/切换选中时取数；离开视图不轮询、只保留已取数据。
+const remotePlaylists = useRemotePlaylists({
+  selectedId: nav.currentPlaylistId,
+  isActive: computed(() => nav.currentView.value === 'playlists')
 });
 const songLineStore = useSongLyrics();
 
@@ -1193,6 +1200,7 @@ const viewBindings = useViewBindings({
   songLibrary,
   folders: folderTree,
   importer,
+  playlists: remotePlaylists,
   wordStats,
   gojuuon,
   gojuuonLine,

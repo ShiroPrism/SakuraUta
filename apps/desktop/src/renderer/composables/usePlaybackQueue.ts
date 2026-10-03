@@ -23,8 +23,11 @@ const buildQueueFromResults = (searchResults: GroupedSearchResult[]): QueueEntry
     song.hits.map((hit) => ({
       ...hit,
       songId: song.songId,
-      // 展示名先剥 `video:` 命名空间前缀再走既有 `artist - title` 兜底解析（R3.7）。
-      songTitle: parseSongIdFallback(stripMediaPrefix(song.songId)).title
+      // 远程条目（ADR-0042）优先用主进程解析的展示标题；本地条目沿用既有
+      // 「剥 `video:` 前缀 → `artist - title` 兜底解析」路径（行为逐字不变）。
+      songTitle: song.displayTitle ?? parseSongIdFallback(stripMediaPrefix(song.songId)).title,
+      displayTitle: song.displayTitle,
+      displayArtist: song.displayArtist
     }))
   );
 

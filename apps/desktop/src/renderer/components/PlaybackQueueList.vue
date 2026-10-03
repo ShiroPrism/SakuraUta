@@ -14,6 +14,7 @@
           v-for="group in groups"
           :key="group.songId"
           :song-id="group.songId"
+          :title="group.title"
           :hits="group.hits"
           :format-time="formatTime"
           :active-hit-time="group.activeHitTime"
@@ -54,6 +55,8 @@ const props = defineProps<Props>();
 /** 队列按歌分组后的卡片；`indices` 与 `hits` 一一对应，保存每行在队列里的展平下标。 */
 interface QueueSongGroup {
   songId: string;
+  /** 远程条目由主进程解析的展示标题（ADR-0042）；本地条目缺省（卡片回落 songId 派生）。 */
+  title?: string;
   hits: SearchHitItem[];
   indices: number[];
   /** 该卡内当前正在播放的命中行时间（不属于本卡时为 null）。 */
@@ -72,14 +75,15 @@ const groups = computed<QueueSongGroup[]>(() => {
   props.queue.forEach((entry, index) => {
     let group = bySong.get(entry.songId);
     if (!group) {
-      group = { songId: entry.songId, hits: [], indices: [], activeHitTime: null };
+      group = { songId: entry.songId, title: entry.displayTitle, hits: [], indices: [], activeHitTime: null };
       bySong.set(entry.songId, group);
     }
     group.hits.push(entry);
     group.indices.push(index);
   });
 
-  const active = props.currentIndex >= 0 && props.currentIndex < props.queue.length ? props.queue[props.currentIndex] : null;
+  const active =
+    props.currentIndex >= 0 && props.currentIndex < props.queue.length ? props.queue[props.currentIndex] : null;
   if (active) {
     const group = bySong.get(active.songId);
     if (group) {

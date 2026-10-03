@@ -17,6 +17,7 @@
  *   （`useDerivedDataRefresh` 的 `onLibraryUpdated`、`useWindowControls` 等）。
  */
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
+import type { RemoteDownloadStatus, RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
 import type { SongLine } from '../types/media.js';
 import { API_BASE } from './apiBase.js';
@@ -174,6 +175,45 @@ export const apiClient = {
   /** 曲库版本**探测**通道（ADR-0018）：事件推送仍是 IPC（见 useDerivedDataRefresh）。 */
   libraryRevision(): Promise<{ revision: number }> {
     return request<{ revision: number }>('/api/library-revision', '曲库版本探测');
+  },
+
+  /** 在线歌单列表（ADR-0042）：远程目录读面，`remoteLibraryService` 组装。 */
+  remotePlaylists(): Promise<RemotePlaylistsResponse> {
+    return request<RemotePlaylistsResponse>('/api/remote-playlists', '在线歌单列表请求');
+  },
+
+  /** 在线歌单详情（ADR-0042）：歌单元数据 + 曲目（歌词/音频/缓存状态）。 */
+  remotePlaylistDetail(playlistId: number): Promise<RemotePlaylistDetail> {
+    return request<RemotePlaylistDetail>(
+      `/api/remote-playlists/detail?id=${encodeURIComponent(String(playlistId))}`,
+      '在线歌单详情请求'
+    );
+  },
+
+  /** 同步在线歌单（批 2，ADR-0042）：成员/元数据刷新，歌词只补缺。 */
+  remotePlaylistSync(playlistId: number): Promise<{ started: boolean }> {
+    return request<{ started: boolean }>('/api/remote-playlists/sync', '同步在线歌单', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: playlistId })
+    });
+  },
+
+  /** 下载为本地（批 2，ADR-0042）：整单或缺省为全部可下载曲目，`songIds` 指定单曲。 */
+  remotePlaylistDownload(input: {
+    playlistId: number;
+    songIds?: string[];
+  }): Promise<{ started: boolean; total: number }> {
+    return request<{ started: boolean; total: number }>('/api/remote-playlists/download', '下载到本地', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input)
+    });
+  },
+
+  /** 下载进度轮询（批 2，ADR-0042）。 */
+  remoteDownloadStatus(): Promise<RemoteDownloadStatus> {
+    return request<RemoteDownloadStatus>('/api/remote-playlists/download-status', '下载进度请求');
   },
 
   /** 时长回写（播放器实测时长，ADR-0004）。 */

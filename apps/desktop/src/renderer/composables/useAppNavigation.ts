@@ -16,6 +16,7 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   library: '歌曲库',
   folders: '文件夹',
   import: '导入',
+  playlists: '歌单',
   'word-stats': '歌词统计',
   gojuuon: '五十音',
   tokenize: '分词',
@@ -78,6 +79,27 @@ export function useAppNavigation() {
   };
 
   /**
+   * 歌单视图的选中歌单（路由 query `?id=<rowId>`，ADR-0042）。
+   *
+   * 与文件夹同形制：字符串身份读写（vue-router 自行编解码，不再双重编码）；
+   * 非法值回落 null（列表态），取数由 `useRemotePlaylists` 负责。
+   * 切换选中同样用 `replace`（浏览动作不堆历史记录，语义与 `navigateToFolder` 相同）。
+   */
+  const currentPlaylistId = computed<number | null>(() => {
+    const raw = route.query.id;
+    const value = Array.isArray(raw) ? raw[0] : raw;
+    if (typeof value !== 'string' || !value) {
+      return null;
+    }
+    const parsed = Number(value);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  });
+
+  const navigateToPlaylist = (playlistId: number | null) => {
+    void router.replace({ name: 'playlists', query: playlistId === null ? {} : { id: String(playlistId) } });
+  };
+
+  /**
    * 标题栏中段的语义**只有**「当前页面名」，与播放浮层开闭无关。
    *
    * 曾经在 `isNowPlayingOpen` 时返回「正在播放」，但全屏播放面板展开后会盖住整条标题栏，
@@ -95,6 +117,8 @@ export function useAppNavigation() {
     navigateBack,
     currentFolderId,
     navigateToFolder,
+    currentPlaylistId,
+    navigateToPlaylist,
     pageTitle
   };
 }

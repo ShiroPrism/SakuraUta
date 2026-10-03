@@ -106,6 +106,11 @@ import type { SearchHitItem } from '@shared/types/search.js';
 interface Props {
   /** 卡片标题的来源；渲染时先 `stripMediaPrefix`（视频条目的 `video:` 前缀不进展示），回调用值仍是原文。 */
   songId: string;
+  /**
+   * 展示标题覆盖（ADR-0042）：远程曲目的标题由主进程解析（`remote_tracks`），
+   * 传了就用它；本地条目缺省，沿用 `stripMediaPrefix(songId)`（行为逐字不变）。
+   */
+  title?: string;
   hits: SearchHitItem[];
   formatTime: (seconds: number) => string;
   /**
@@ -135,10 +140,11 @@ const props = defineProps<Props>();
 const mediaKind = computed<MediaKind | null>(() => props.hits[0]?.mediaKind ?? null);
 
 /**
- * 卡片标题：视频条目的 songId 带 `video:` 命名空间前缀，**展示前必须剥掉**（R3.7），
- * 否则底栏/队列卡片上会出现 `video:`。`songId` 本身保持原文 —— 它是回调用身份，不是展示文本。
+ * 卡片标题：远程条目用主进程解析的 `title`（ADR-0042）；本地条目走既有路径 ——
+ * `video:` 命名空间前缀展示前剥掉（R3.7），否则底栏/队列卡片上会出现 `video:`。
+ * `songId` 本身保持原文 —— 它是回调用身份，不是展示文本。
  */
-const displayTitle = computed(() => stripMediaPrefix(props.songId));
+const displayTitle = computed(() => props.title ?? stripMediaPrefix(props.songId));
 
 const isActiveHit = (hit: SearchHitItem) => {
   const active = props.activeHitTime;

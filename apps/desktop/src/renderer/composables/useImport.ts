@@ -11,6 +11,8 @@ import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 export type ImportPlatformId = 'netease' | 'tencent' | 'kuwo' | 'kugou';
 export type ImportTrackOutcome = 'imported' | 'skipped' | 'failed';
 export type ImportState = 'idle' | 'running' | 'done' | 'cancelled' | 'failed';
+/** 导入模式（ADR-0042）：online = 仅保存在线；landing = 下载全部到本地。 */
+export type ImportMode = 'online' | 'landing';
 
 /**
  * 平台展示名。镜像 `@okashi/music-import` 的 `PLATFORM_LABELS`（该包不在 renderer 运行时依赖面，
@@ -74,6 +76,36 @@ export interface ImportProgress {
   error?: string;
 }
 
+/** 在线导入的逐曲结果（镜像 `@okashi/music-import` 的 `OnlineTrackResult` 展示子集）。 */
+export interface OnlineTrackResult {
+  track: ImportTrack;
+  /** 取源命中（换源后 `resolvedFrom` 与原平台不同）；失败时为 undefined。 */
+  source?: { resolvedFrom: ImportPlatformId; sourceId: string; lyricId: string };
+  lyricState: 'ok' | 'missing' | 'untimed';
+  /** 降级 / 失败的显式原因（取源失败、歌词无时间轴……）。 */
+  reason?: string;
+}
+
+/** 在线导入进度（镜像 `@okashi/music-import` 的 `OnlineImportProgress`）。 */
+export interface OnlineImportProgress {
+  state: ImportState;
+  playlist?: { platform: ImportPlatformId; id: string; name: string; trackCount: number };
+  total: number;
+  completed: number;
+  lyricOk: number;
+  lyricMissing: number;
+  sourceFailed: number;
+  currentTitle?: string;
+  results: OnlineTrackResult[];
+  startedAt: number;
+  finishedAt: number;
+  error?: string;
+}
+
+/** `/api/import/status` 的响应：按模式区分的联合（与 main 侧 `ImportStatusResponse` 同形）。 */
+export type ImportStatusResponse =
+  { mode: 'landing'; progress: ImportProgress } | { mode: 'online'; progress: OnlineImportProgress };
+
 interface UseImportOptions {
   /**
    * 当前是否停留在导入视图。离开视图时停掉轮询（进度状态保留，不清数据）；
@@ -87,8 +119,10 @@ const POLL_INTERVAL_MS = 800;
 
 export function useImport(options: UseImportOptions) {
   const url = ref('');
+  /** 导入模式（ADR-0042）：默认「仅保存在线」—— 不下载音频、歌词直接进搜索，是最轻的入口。 */
+  const mode = ref<ImportMode>('online');
   const preview = ref<ImportPreview | null>(null);
-  const progress = ref<ImportProgress | null>(null);
+  const status = ref<ImportStatusResponse | null>(null);
   const isLoadingPreview = ref(false);
   const isStarting = ref(false);
   const error = ref('');
@@ -106,10 +140,14 @@ export function useImport(options: UseImportOptions) {
     }
   };
 
-  const state = computed<ImportState>(() => progress.value?.state ?? 'idle');
+  const state = computed<ImportState>(() => status.value?.progress.state ?? 'idle');
   const isRunning = computed(() => state.value === 'running');
   /** 是否已产生过一次任务状态（running/终态都算）：终态后不再暴露「开始导入」CTA。 */
-  const hasStarted = computed(() => progress.value !== null);
+  const hasStarted = computed(() => status.value !== null);
+  /** 当前任务是否在线模式（终态后按最后一次运行的模式展示）。 */
+  const statusMode = computed<ImportMode>(() => status.value?.mode ?? mode.value);
+  const landingProgress = computed(() => (status.value?.mode === 'landing' ? status.value.progress : null));
+  const onlineProgress = computed(() => (status.value?.mode === 'online' ? status.value.progress : null));
 
   const canPreview = computed(() => !isLoadingPreview.value && url.value.trim().length > 0 && !isRunning.value);
   const canStart = computed(() => preview.value !== null && !isRunning.value && !isStarting.value && !hasStarted.value);
@@ -117,13 +155,13 @@ export function useImport(options: UseImportOptions) {
   const readStatus = async (): Promise<void> => {
     const token = pollToken;
     try {
-      const payload = await apiGet<ImportProgress>('/api/import/status', '导入进度');
+      const payload = await apiGet<ImportStatusResponse>('/api/import/status', '导入进度');
       if (token !== pollToken) {
         return;
       }
-      progress.value = payload;
+      status.value = payload;
       // 终态一律停：done / cancelled / failed 都不再排下一拍。
-      pollTimer = payload.state === 'running' ? setTimeout(() => void readStatus(), POLL_INTERVAL_MS) : null;
+      pollTimer = payload.progress.state === 'running' ? setTimeout(() => void readStatus(), POLL_INTERVAL_MS) : null;
     } catch (err) {
       if (token !== pollToken) {
         return;
@@ -141,7 +179,7 @@ export function useImport(options: UseImportOptions) {
   // 离开视图停轮询；回到视图且仍在跑时续上（终态不续）。
   watch(options.isActive, (active) => {
     if (active) {
-      if (progress.value?.state === 'running') {
+      if (status.value?.progress.state === 'running') {
         startPolling();
       }
       return;
@@ -159,7 +197,7 @@ export function useImport(options: UseImportOptions) {
     isLoadingPreview.value = true;
     error.value = '';
     preview.value = null;
-    progress.value = null;
+    status.value = null;
     try {
       preview.value = await apiPost<ImportPreview>('/api/import/preview', '歌单预览', { url: value });
     } catch (err) {
@@ -170,7 +208,7 @@ export function useImport(options: UseImportOptions) {
     }
   };
 
-  /** 开始导入：POST /api/import/start（无 body）。启动后立即拉一次状态并进入 800ms 轮询。 */
+  /** 开始导入：POST /api/import/start {mode}。启动后立即拉一次状态并进入 800ms 轮询。 */
   const start = async (): Promise<void> => {
     if (!canStart.value) {
       return;
@@ -178,7 +216,9 @@ export function useImport(options: UseImportOptions) {
     isStarting.value = true;
     error.value = '';
     try {
-      await apiPost<{ started: boolean }>('/api/import/start', '开始导入');
+      await apiPost<{ started: boolean; mode: ImportMode }>('/api/import/start', '开始导入', {
+        mode: mode.value
+      });
       startPolling();
     } catch (err) {
       error.value = apiErrorMessage(err, '无法开始导入');
@@ -205,7 +245,7 @@ export function useImport(options: UseImportOptions) {
     stopPolling();
     url.value = '';
     preview.value = null;
-    progress.value = null;
+    status.value = null;
     error.value = '';
     isLoadingPreview.value = false;
     isStarting.value = false;
@@ -213,12 +253,16 @@ export function useImport(options: UseImportOptions) {
 
   return {
     url,
+    mode,
     preview,
-    progress,
+    status,
     error,
     isLoadingPreview,
     isStarting,
     state,
+    statusMode,
+    landingProgress,
+    onlineProgress,
     isRunning,
     hasStarted,
     canPreview,

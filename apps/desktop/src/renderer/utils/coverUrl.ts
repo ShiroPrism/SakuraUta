@@ -12,3 +12,10 @@ import { API_BASE } from './apiBase.js';
 
 export const getSongCoverUrl = (songId: string): string =>
   `${API_BASE}/api/cover-file?songId=${encodeURIComponent(songId)}`;
+
+/**
+ * 在线歌单封面（ADR-0042）：歌单封面不是曲目属性，用 `playlistId` 参数走同一端点
+ * （端点的远程分支在 `mediaHandlers.handleRemoteCoverRequest`）。
+ */
+export const getPlaylistCoverUrl = (playlistId: number): string =>
+  `${API_BASE}/api/cover-file?playlistId=${encodeURIComponent(String(playlistId))}`;

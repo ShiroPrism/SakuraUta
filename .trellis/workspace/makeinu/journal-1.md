@@ -780,3 +780,28 @@ grill-with-docs 17 问定案后落地：一期只做 VOICEVOX（LunaTranslator �
 ### Status
 
 [OK] **Completed**
+
+
+## Session 29: 外部歌单导入（0.40.0）
+
+**Date**: 2026-10-03
+**Task**: 外部歌单导入（0.40.0）
+**Branch**: `main`
+
+### Summary
+
+ADR-0041 定案（Meting 内核 / 仅网易云输入+自动换源 / 平台歌词+LRCLIB 兜底 / 落盘布局）；新增 @okashi/music-import（49 单测）与桌面接线、导入视图、两条架构门禁、probe/CLI；真实歌单 8208416759 端到端自测全绿；顺带修复 fresh-DB 漏补列与 songId 回退解析两个既有缺陷。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `52bf655` | (see git log) |
+| `f7dff06` | (see git log) |
+| `72e63e8` | (see git log) |
+| `fea5e79` | (see git log) |
+| `b13018c` | (see git log) |
+
+### Status
+
+[OK] **Completed**

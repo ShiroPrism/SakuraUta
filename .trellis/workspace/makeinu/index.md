@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 28
-- **Last Active**: 2026-09-28
+- **Total Sessions**: 29
+- **Last Active**: 2026-10-03
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~782 | Active |
+| `journal-1.md` | ~807 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 29 | 2026-10-03 | 外部歌单导入（0.40.0） | `52bf655`, `f7dff06`, `72e63e8`, `fea5e79`, `b13018c` | `main` |
 | 28 | 2026-09-28 | 单词/整句 TTS 朗读（VOICEVOX）+ VVM 模型管理 (0.36.0/0.36.1) | `ae18424` | `main` |
 | 27 | 2026-09-28 | 窗口缩放残余抖动收口 + 最小尺寸取证 (0.35.1) | `28d197b`, `393e285` | `main` |
 | 26 | 2026-09-23 | 0.34.1 补上搜索页命中行的选中态（既有缺口） | `28aec86` | `main` |

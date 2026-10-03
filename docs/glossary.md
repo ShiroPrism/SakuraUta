@@ -112,6 +112,16 @@
 | **派生缓存失效（corpus invalidation）** | renderer 侧规则：缓存条目记录取数时的曲库版本，命中条件为「签名相同 **且** 版本相同」；版本前进经 `onCorpusChanged` 广播，各 composable 就地作废（`useWordStats` / `useGojuuon` / `useTokenization`）。拉取期间版本再次前进则丢弃响应（不入缓存、不上屏）。 |
 | **songId 串味** | `tokensCache` 一类以 `songId:time` 为键的缓存的固有风险：songId 是相对扫描根的路径（`scanner.normalizeSongId`），换库后同一 songId 可能指向另一首歌，复用即把上一库的歌词行贴到新库的歌上。由曲库版本失效消除。 |
 
+## 外部歌单导入
+
+以下术语由外部歌单导入（0.40.0，ADR-0041）引入。
+
+| 术语 | 定义 |
+|------|------|
+| **导入任务（Import Task）** | main 进程内承载一次歌单导入的长任务（单飞、带进度与取消），形态对标词典下载与 TTS 模型安装；**不属于索引族** —— 不走 `indexTaskRunner`、不占索引库写锁，完成后触发一次增量索引。 |
+| **导入 Provider 层（Import Provider Layer）** | 外部音乐平台能力的唯一实现位置（`packages/music-import`）：歌单解析、取源、换源、歌词（含 LRCLIB）、下载与落盘。判据：`@meting/core` 只允许出现在该包（`import-provider-single-implementation` 门禁），renderer 不得出现外部平台域名（`renderer-no-external-music-domains` 门禁）；两者都在 `pnpm check:architecture` 的 `GATES` 里。 |
+| **落盘导入（Landing Import）** | 把远程曲目的音频字节与歌词写成本地文件的导入形态 —— 产物是普通媒体条目，随后完全由既有扫描 / 索引 / 播放链路接管。与旧分支 `listen1_back_end` 的「临时在线播放」相对，两者不是同一种能力（ADR-0041）。 |
+
 ## 构建 / 工具链
 
 | 术语 | 定义 |

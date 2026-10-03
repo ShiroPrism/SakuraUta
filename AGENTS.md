@@ -43,6 +43,7 @@
 | 字幕解析 / 字幕配对 | ADR-0029 + `pnpm check:subtitle-pairing` |
 | 搜索召回 / 排序 / 跨语言汉字 | ADR-0039 + `pnpm check:search-recall`（golden 逐位比对）· ADR-0008 / 0009 / 0010 / 0017 |
 | Anki 制卡 / 传输边界（apiClient / IPC 原生面 / 媒体字节例外）/ TTS 引擎回收 / 环境定位 | ADR-0039 |
+| 外部歌单导入（provider / 换源 / 落盘 / 导入门禁） | ADR-0041 |
 | 分词词典（ipadic / UniDic / 词性口径） | ADR-0008 / 0020 |
 | 句级罗马音 / 译文展示 / 面板文本可选性 | ADR-0033 |
 | 播放互斥 / 插曲 / 输出设置 / 音量补偿 / 视频句尾边界 | ADR-0023–0026 / 0031 / 0032 / 0034 / 0040 |
@@ -65,8 +66,9 @@
 ```bash
 pnpm install && pnpm fetch:dicts
 pnpm typecheck && pnpm test
-pnpm check:architecture          # 五条门禁：ADR-0038 四条边界 + 召回编排单一实现（改任何东西都跑）
+pnpm check:architecture          # 七条门禁：ADR-0038 四条边界 + 召回编排单一实现 + 导入两条（ADR-0041）（改任何东西都跑）
 pnpm check:search-recall         # 召回候选 golden 门禁（改召回/候选口径必跑）
+pnpm probe:import -- --url <歌单>  # 外部歌单导入实网冒烟（默认 dry-run，不落盘）
 pnpm dev:cli -- rebuild|index|search <词>
 pnpm dev:desktop                 # 桌面端；dev 实例 CDP 在 127.0.0.1:9222
 pnpm dev:desktop:browser         # 无 preload 的浏览器模式（**开发辅助环境，非产品运行目标**）

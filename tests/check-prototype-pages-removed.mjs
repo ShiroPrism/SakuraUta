@@ -86,10 +86,20 @@ const ROUTER_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/router.ts');
 const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts');
 
 // ── 契约常量（唯一定义处；下面几组断言都从同一份常量出发）────────────────────
-// ⚠️ 「导入」自 0.40.0 起以**真实功能**（外部歌单导入）重建，故回到本清单——
-// 本脚本的反 mock 语义不受影响（纯 mock 的导入原型数据仍在组 D 的死符号清单里）。
-const EXPECTED_VIEWS = ['search', 'library', 'folders', 'import', 'word-stats', 'gojuuon', 'tokenize', 'settings'];
-const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '导入', '歌词统计', '五十音', '分词', '设置'];
+// ⚠️ 「导入」自 0.40.0、「歌单」自 0.41.0 起以**真实功能**重建（外部歌单导入 / 在线歌单中心，
+// ADR-0041/0042），故回到本清单——本脚本的反 mock 语义不受影响（纯 mock 的原型数据仍在组 D 的死符号清单里）。
+const EXPECTED_VIEWS = [
+  'search',
+  'library',
+  'folders',
+  'import',
+  'playlists',
+  'word-stats',
+  'gojuuon',
+  'tokenize',
+  'settings'
+];
+const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '导入', '歌单', '歌词统计', '五十音', '分词', '设置'];
 
 const read = (file) => {
   try {
@@ -126,7 +136,7 @@ const sliceArrayLiteral = (source, marker) => {
 };
 
 // ── 断言组 A：侧栏契约 ───────────────────────────────────────────────────────
-test('A. 侧栏恰好 8 项，id 与 label 序列固定（搜词在首项）', () => {
+test('A. 侧栏恰好 9 项，id 与 label 序列固定（搜词在首项）', () => {
   const source = read(ROUTER_SOURCE);
   const block = sliceArrayLiteral(source, 'export const SIDEBAR_ITEMS');
   // ⚠️ 引号一律写成 `['"]` 字符类：把某条写成双引号时，`'…'` 形状的正则会**静默跳过**它
@@ -144,12 +154,12 @@ test('A. 侧栏恰好 8 项，id 与 label 序列固定（搜词在首项）', (
   assert.deepEqual(
     entries.map((entry) => entry.label),
     EXPECTED_LABELS,
-    '侧栏 label 序列：不得出现「首页」「歌单」'
+    '侧栏 label 序列：不得出现「首页」；「歌单」自 0.41.0 起以真实功能回归（ADR-0042）'
   );
 
   // 已删视图的 Lucide 图标不得残留：漏删 import 不会被 eslint 默认规则拦住（步骤 2.5）。
-  // ⚠️ `Download` 已随「导入」真实功能启用，故不在禁止清单内（`House` / `ListMusic` 仍是死符号）。
-  for (const icon of ['House', 'ListMusic']) {
+  // ⚠️ `Download`（导入，0.40.0）与 `ListMusic`（歌单，0.41.0）已随真实功能启用，不在禁止清单内。
+  for (const icon of ['House']) {
     assert.ok(!new RegExp(`\\b${icon}\\b`).test(source), `router.ts 不应再 import / 使用已删视图的图标 ${icon}`);
   }
 });
@@ -170,10 +180,8 @@ test('B. 路由契约：/ 重定向到 /search，已删路由与 name 零残留'
 
   for (const forbidden of [
     sym('name: ', "'home'"),
-    sym('name: ', "'playlists'"),
     sym('name: ', "'playlist", "-detail'"),
-    sym('component: ', 'Home', 'View'),
-    sym("path: '/playlists")
+    sym('component: ', 'Home', 'View')
   ]) {
     assert.ok(!source.includes(forbidden), `router.ts 不得再出现 ${forbidden}`);
   }
@@ -190,7 +198,7 @@ test('C. ViewId 联合类型与侧栏 id 集合完全一致', () => {
   assert.ok(declaration, 'types/ui.ts 里找不到 ViewId 联合类型声明');
 
   const members = [...declaration[1].matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]);
-  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 8 个顶层视图 id（顺序不作要求，集合必须相等）');
+  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 9 个顶层视图 id（顺序不作要求，集合必须相等）');
 });
 
 // ── 断言组 D：死符号零命中 ───────────────────────────────────────────────────

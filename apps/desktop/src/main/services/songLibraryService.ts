@@ -329,11 +329,21 @@ interface SongStateRow {
   meta_has_cover?: number | null;
 }
 
+/**
+ * 从 songId 解析「Artist - Title」回退（无内嵌标签的文件全靠它展示）。
+ *
+ * 2026-10-03：先取 **basename** 再解析 —— songId 可含目录（外部歌单导入的
+ * `导入/<平台> - <歌单名>/…`、用户自建的专辑目录），目录前缀不该被吃进 artist/title
+ * （实测症状：artist=`导入/网易云`、title=`歌单名/歌手 - 标题`）。
+ * basename 不含分隔符时保持旧行为（整串解析），不改变「目录里带分隔符」的既有形态。
+ */
 function parseSongIdFallback(songId: string): Pick<SongMetadata, 'title' | 'artist'> {
-  const parts = songId.split(' - ');
+  const base = songId.split('/').pop() ?? songId;
+  const source = base.includes(' - ') ? base : songId;
+  const parts = source.split(' - ');
   return {
     artist: parts[0] || 'Unknown Artist',
-    title: parts.slice(1).join(' - ') || songId
+    title: parts.slice(1).join(' - ') || source
   };
 }
 

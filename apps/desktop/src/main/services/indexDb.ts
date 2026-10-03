@@ -65,6 +65,12 @@ function ensureSongMetadataColumns(db: Database.Database): void {
  *
  * ⚠️ 顺序与 indexer 的 `ensureSchema` 一致：改名迁移必须在任何 CREATE/ALTER 之前
  * （反过来的话「表还是旧名、列已是新名」的中间态会让人查不出问题）。
+ *
+ * ⚠️ **只有确实收敛过才标记完成**（2026-10-03 修复）：全新库首次打开时 `song_state`
+ * 还不存在（由随后的 indexer 建表，其 CREATE 不含 `meta_*`），若此时就记「已收敛」，
+ * 同进程内再也不会补列 —— 实测症状是索引跑完后 `/api/songs` 报
+ * `no such column: meta_title`（外部歌单导入自测在临时新库上抓到；重启后首开会补列自愈）。
+ * 未收敛就返回、下次打开重试，代价只是表出现前每次写连接多一次探测。
  */
 function ensureSchemaConverged(dbPath: string): void {
   if (schemaConverged.has(dbPath)) {
@@ -76,11 +82,11 @@ function ensureSchemaConverged(dbPath: string): void {
     if (hasSongStateTable(db)) {
       migrateIndexSchemaIdentifiers(db);
       ensureSongMetadataColumns(db);
+      schemaConverged.add(dbPath);
     }
   } finally {
     db.close();
   }
-  schemaConverged.add(dbPath);
 }
 
 /** 只读连接（池化）。首次打开前确保 schema 已收敛。 */

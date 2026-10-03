@@ -5,7 +5,13 @@ import { access } from 'node:fs/promises';
 import type { IndexRunSummary } from '@okashi/indexer';
 
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
-import { cancelCurrentIndexTask, startIndexTask, type IndexTaskProgress } from './indexTaskRunner.js';
+import {
+  cancelCurrentIndexTask,
+  startIndexTask,
+  type IndexTaskHandle,
+  type IndexTaskProgress
+} from './indexTaskRunner.js';
+import type { IndexWorkerRequest } from '../workers/indexWorker.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import {
   commitTokenizerDictionaryEffective,
@@ -229,7 +235,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
     emitLibraryUpdated('index');
     // 索引完成后的后台阶段：backfill → enrich 串行链（ADR-004 / ADR-0007）。
-    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true });
+    // 增量索引不清派生表 ⇒ 不需要 reproject（ADR-0042）。
+    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true, includeReproject: false });
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -301,22 +308,53 @@ async function runEnrichTask(
   }
 }
 
+/**
+ * Fire-and-forget: 重投影（ADR-0042）——把 `remote_tracks.lyric_lrc` 幂等补投影回
+ * `song_lyrics` / `lyric_tokens`。**只出现在 rebuild 收尾链里**（rebuild 清空了派生表），
+ * 运行在 enrich **之前**（否则远程行拿不到真 token）。增量索引不清派生表，不跑它。
+ */
+async function runReprojectTask(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs: string[]
+): Promise<'ok' | 'cancelled' | 'failed'> {
+  try {
+    const task = await startIndexTask({
+      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+      mode: 'reproject'
+    });
+    const result = await task.done;
+    if (result.ok) {
+      // 远程语料已恢复（重建后）：推进曲库版本（ADR-0018），随后 enrich 还会再推一次。
+      emitLibraryUpdated('remote-reproject');
+      return 'ok';
+    }
+    console.error(`[reproject] ${result.cancelled ? 'cancelled' : (result.error ?? 'failed')}`);
+    return result.cancelled ? 'cancelled' : 'failed';
+  } catch (error) {
+    console.error(`[reproject] ${error instanceof Error ? error.message : String(error)}`);
+    return 'failed';
+  }
+}
+
 interface BackgroundPhaseDirs {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
   /** 增量索引路径为 true；rebuild 路径为 false（重建已保全旧时长，不为新歌全量解码音频）。 */
   includeBackfill: boolean;
+  /** rebuild 路径为 true（重建清空了 `remote:` 投影，需在 enrich 前补投影）。 */
+  includeReproject: boolean;
 }
 
 let backgroundPhaseInFlight: Promise<void> | null = null;
 let backgroundPhasePending: BackgroundPhaseDirs | null = null;
 
 /**
- * 索引完成后的后台阶段：**（可选 backfill）→ enrich 串行**（ADR-004 / ADR-0007）。
+ * 索引完成后的后台阶段：**（可选 reproject）→（可选 backfill）→ enrich 串行**（ADR-0042/0004/0007）。
  *
  * 为什么串行并合并而不是各起一个任务：索引族同一时刻只允许一个任务（ADR-0038 决策 5），
- * 而 backfill 与 enrich 都要写同一个库 —— 并发起会让后者被运行器拒掉（实测富化被静默跳过，
+ * 而它们都要写同一个库 —— 并发起会让后者被运行器拒掉（实测富化被静默跳过，
  * 兜底 token 留在库里）。连续多轮索引（watcher 抖动）也不叠加 N 条链，只保留最后一轮的目标。
  * 被 rebuild 抢占（task cancelled）时中止本轮：rebuild 完成后会自带一条新链。
  */
@@ -324,6 +362,13 @@ async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
   let dirs: BackgroundPhaseDirs | null = initial;
   while (dirs) {
     const current: BackgroundPhaseDirs = dirs;
+    if (current.includeReproject) {
+      const reprojectResult = await runReprojectTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      if (reprojectResult === 'cancelled') {
+        backgroundPhasePending = null;
+        return;
+      }
+    }
     if (current.includeBackfill) {
       const backfillResult = await runBackfillTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
       if (backfillResult === 'cancelled') {
@@ -480,11 +525,13 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       emitLibraryUpdated('rebuild');
       // 重建后的后台阶段（ADR-0007）：只跑 enrich —— 重建已保全旧时长，
       // 不为新歌触发一次全量音频解码（那是 backfill 的语义，只在增量索引后跑）。
+      // 但 rebuild 清空了派生表 ⇒ 先 reproject 远程投影（ADR-0042），再 enrich 换真 token。
       scheduleBackgroundPhase({
         audioDirs,
         lyricsDirs,
         videoDirs: await resolveVideoDirs(videoDirs),
-        includeBackfill: false
+        includeBackfill: false,
+        includeReproject: true
       });
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
@@ -503,6 +550,79 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
 /** 应用退出时收掉在跑的索引族任务（替代旧实现「什么都不杀」的状况）。 */
 export async function cancelIndexTasks(): Promise<void> {
   await cancelCurrentIndexTask();
+}
+
+/** `download-remote` 的曲目载荷（形状与 worker 请求一致，单一来源在 worker 类型上）。 */
+export type RemoteDownloadPayload = NonNullable<IndexWorkerRequest['remoteDownload']>;
+
+/**
+ * 启动在线导入任务（ADR-0042；`import-online`，索引族第五类）。
+ * 请求装配与增量索引/重建同源（同一份 `buildIndexTaskRequest`）——不在调用方再抄一份路径解析。
+ */
+export async function startRemoteImportTask(input: {
+  playlistId: string;
+  importMode: 'create' | 'sync';
+  knownLyrics?: Record<string, string>;
+  onProgress?: (progress: IndexTaskProgress) => void;
+}): Promise<IndexTaskHandle> {
+  const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  return startIndexTask({
+    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+    mode: 'import-online',
+    remote: {
+      provider: 'netease',
+      playlistId: input.playlistId,
+      importMode: input.importMode,
+      ...(input.knownLyrics ? { knownLyrics: input.knownLyrics } : {})
+    },
+    onProgress: input.onProgress
+  });
+}
+
+/**
+ * 启动下载为本地任务（ADR-0042；`download-remote`，索引族第七类）。
+ * 落盘目录取工作区配置的第一个音频/歌词根（与落盘导入同源）；无音频根时显式报错。
+ */
+export async function startRemoteDownloadTask(input: {
+  playlistName: string;
+  platform: string;
+  tracks: RemoteDownloadPayload['tracks'];
+  onProgress?: (progress: IndexTaskProgress) => void;
+}): Promise<IndexTaskHandle> {
+  const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  const audioRoot = audioDirs[0];
+  if (!audioRoot) {
+    throw new Error('未配置音频目录，无法下载到本地');
+  }
+  const lyricsRoot = lyricsDirs[0] ?? audioRoot;
+  return startIndexTask({
+    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+    mode: 'download-remote',
+    remoteDownload: {
+      platform: input.platform,
+      playlistName: input.playlistName,
+      audioRoot,
+      lyricsRoot,
+      tracks: input.tracks
+    },
+    onProgress: input.onProgress
+  });
+}
+
+/**
+ * 在线导入完成后的后台阶段：只跑 enrich（两阶段入库的第二阶段，ADR-0007/0042）——
+ * 投影已写入兜底 token（立即可搜），这一步把真实 token 换进去（词频/注音口径生效）。
+ * 与索引/重建共用同一条合并式后台链（不并发、不叠加）。
+ */
+export function scheduleRemotePostImportEnrich(): void {
+  void (async () => {
+    try {
+      const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false, includeReproject: false });
+    } catch (error) {
+      console.error(`[remote-enrich] ${error instanceof Error ? error.message : String(error)}`);
+    }
+  })();
 }
 
 /**

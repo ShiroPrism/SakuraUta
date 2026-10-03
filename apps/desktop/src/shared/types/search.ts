@@ -19,17 +19,34 @@ export interface SearchHitItem {
 
 /**
  * A self-owned playback queue entry: a flattened search hit plus the title of
- * the song it belongs to (derived from the `songId` "artist - title" format),
- * so the queue panel can render entries without touching search results.
+ * the song it belongs to, so the queue panel can render entries without
+ * touching search results.
+ *
+ * 0.41.0（ADR-0042）：远程曲目的 `songTitle` 来自结果组的 `displayTitle`（主进程解析
+ * `remote_tracks`），`displayArtist` 同理；本地条目两字段缺省，沿用既有 songId 派生。
  */
 export interface QueueEntry extends SearchHitItem {
   songTitle: string;
+  /** 远程曲目的展示标题（主进程解析，ADR-0042）；本地条目缺省（`songTitle` 即派生值）。 */
+  displayTitle?: string;
+  /** 远程曲目的展示艺人（本地条目缺省）。 */
+  displayArtist?: string;
 }
 
 export interface GroupedSearchResult {
   songId: string;
   /** 归属条目的媒体类型（组内所有命中同源，故放在组上）。 */
   mediaKind: MediaKind;
+  /**
+   * 条目来源（ADR-0042）：local = 本地曲库条目；remote = 在线歌单里的远程曲目。
+   * 远程组经 `displayTitle` / `displayArtist` 携带展示元数据（来自 `remote_tracks`）——
+   * renderer **不得**再把 `remote:` songId 反解析成标题。
+   */
+  origin: 'local' | 'remote';
+  /** 远程组的展示标题（主进程解析）；本地组不填（沿用既有 songId 派生，行为逐字不变）。 */
+  displayTitle?: string;
+  /** 远程组的展示艺人（多艺人以「、」连接）；本地组不填。 */
+  displayArtist?: string;
   hits: SearchHitItem[];
 }
 

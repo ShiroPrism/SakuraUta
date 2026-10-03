@@ -507,6 +507,29 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
     return { sourcePath: textPath, tags: [], entries: buildLyricsEntries(timedCandidates) };
   }
 
+  // LRC 文本 → tags + entries：与**在线歌词**（`remote_tracks.lyric_lrc`，ADR-0042）共用
+  // 同一解析（在线歌词是 Sakura_Uta 的正式数据，展示口径与本地文件逐字一致）。
+  const parsed = parseLrcMetadataContent(content);
+  return {
+    sourcePath: textPath,
+    tags: parsed.tags,
+    entries: parsed.entries
+  };
+}
+
+export interface ParsedLrcMetadataContent {
+  tags: LyricsMetadataTag[];
+  entries: LyricsMetadataEntry[];
+}
+
+/**
+ * LRC 文本 → 歌词元信息（tags + entries，同时间戳译文合并）。
+ *
+ * 两个来源共用本函数：本地歌词文件（`readLyricsMetadataFile`）与在线歌词
+ * （`remote_tracks.lyric_lrc`，经 `remoteLibraryService.getRemoteLyricsMetadata`，ADR-0042）。
+ * ⚠️ 不得为在线歌词另写一份解析 —— 「同一批歌词在两处显示必然一致」靠的就是这里只有一份实现。
+ */
+export function parseLrcMetadataContent(content: string): ParsedLrcMetadataContent {
   const tags: LyricsMetadataTag[] = [];
   const timedLines: TimedLine[] = [];
   let order = 0;
@@ -549,9 +572,5 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
     });
   }
 
-  return {
-    sourcePath: textPath,
-    tags,
-    entries: buildLyricsEntries(timedLines)
-  };
+  return { tags, entries: buildLyricsEntries(timedLines) };
 }

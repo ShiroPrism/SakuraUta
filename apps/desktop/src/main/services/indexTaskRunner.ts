@@ -1,14 +1,17 @@
 /**
- * 索引族任务运行器（ADR-0038 决策 5）。
+ * 索引族任务运行器（ADR-0038 决策 5；族清单 2026-10-04 由四条扩为七条，ADR-0042）。
  *
  * 契约：
- * - 族内**同一时刻至多一个**任务（index / rebuild / backfill-durations / enrich-tokens）；
- *   ⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。跨进程那一层（桌面端 vs CLI、
- *   dev vs 打包态共库）由 `@okashi/indexer` 的索引库写锁负责，两层不是冗余（ADR-0038 决策 1
- *   的 2026-10-03 修订注记；事故见 change-log/0.39.2.md）；
+ * - 族内**同一时刻至多一个**任务（index / rebuild / backfill-durations / enrich-tokens /
+ *   import-online / reproject / download-remote）；⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。
+ *   跨进程那一层（桌面端 vs CLI、dev vs 打包态共库）由 `@okashi/indexer` 的索引库写锁负责，
+ *   两层不是冗余（ADR-0038 决策 1 的 2026-10-03 修订注记；事故见 change-log/0.39.2.md）；
  * - `startIndexTask` 返回句柄 `{ runId, kind, startedAt, cancel(), done }`；
- * - 新任务为 `index`/`rebuild` 且旧任务为 `backfill`/`enrich` 时，先 cancel 旧任务再启动
- *   —— rebuild 会整表重写，旧富化的结果必然作废（审计 A-09 的并发写窗口由此关闭）；
+ * - 抢占有两种方向（ADR-0042）：
+ *   ① `index`/`rebuild`（整表级重写）可抢先 light（backfill/enrich/reproject）与远程重写类
+ *      （import-online / download-remote）；
+ *   ② 远程重写类可抢先 light；
+ *   其余组合抛错（调用方的状态机本应阻止，属于编程错误）。
  * - `cancel()` = `worker.terminate()`，`done` 以 `{ ok: false, cancelled: true }` 收敛，
  *   不残留 InProgress 状态；被终止的 worker **不会执行它的 finally**，所以 `done` 落地之前
  *   先把本进程自有的索引库写锁强制释放（见 `finish`），否则"取消后立刻重试"要白等心跳陈旧；
@@ -61,18 +64,32 @@ export function getCurrentIndexTask(): { kind: IndexWorkerMode; runId: string; s
   return currentTask ? { kind: currentTask.kind, runId: currentTask.runId, startedAt: currentTask.startedAt } : null;
 }
 
-function isIndexKind(kind: IndexWorkerMode): boolean {
-  return kind === 'index' || kind === 'rebuild';
+const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['backfill', 'enrich', 'reproject']);
+/** 「重写级」任务：与 index/rebuild 同类（可抢 light；被 index/rebuild 抢先）。 */
+const REMOTE_HEAVY_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['import-online', 'download-remote']);
+
+/**
+ * 抢占有向（ADR-0042）：见文件头契约。
+ * `index`/`rebuild` 是整表级重写，可抢 light + 远程重写类；远程重写类可抢 light；
+ * 其余组合不允许（调用方状态机应阻止）。
+ */
+function canPreempt(next: IndexWorkerMode, current: IndexWorkerMode): boolean {
+  if (next === 'index' || next === 'rebuild') {
+    return LIGHT_KINDS.has(current) || REMOTE_HEAVY_KINDS.has(current);
+  }
+  if (REMOTE_HEAVY_KINDS.has(next)) {
+    return LIGHT_KINDS.has(current);
+  }
+  return false;
 }
 
 /**
- * 启动一个索引族任务。族内已有任务时：
- * - 新任务为 index/rebuild 且旧任务是 backfill/enrich → 先取消旧的，等它 settle 再启动；
- * - 其余组合 → 抛错（调用方的状态机本应阻止，属于编程错误）。
+ * 启动一个索引族任务。族内已有任务时按 `canPreempt` 的两种方向抢先（先 cancel 旧的，
+ * 等它 settle 再启动）；不允许的组合抛错（调用方的状态机本应阻止，属于编程错误）。
  */
 export async function startIndexTask(params: StartIndexTaskParams): Promise<IndexTaskHandle> {
   if (currentTask) {
-    const preemptible = isIndexKind(params.mode) && !isIndexKind(currentTask.kind);
+    const preemptible = canPreempt(params.mode, currentTask.kind);
     if (!preemptible) {
       throw new Error(`索引族任务已在运行：${currentTask.kind}（同一时刻至多一个）`);
     }

@@ -1,6 +1,7 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
+import { isRemoteSongId } from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
@@ -20,6 +21,7 @@ import {
 } from './fileResolver.js';
 import { dedupeRoots, resolveLibraryRoot } from './libraryRoots.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
+import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryService.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexReadOnce, openIndexWrite } from './indexDb.js';
 
@@ -376,6 +378,12 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
     return null;
   }
 
+  // 远程曲目（ADR-0042）：元数据来自 `remote_tracks`（没有本地文件可读）——
+  // 底栏 / 全屏面板的标题与歌手因此不再回落到 songId 原文。
+  if (isRemoteSongId(songId)) {
+    return getRemoteSongMetadata(currentDbPath, songId);
+  }
+
   const audioPath = await resolveAudioPath(currentDbPath, songId);
   if (!audioPath) {
     return null;
@@ -452,6 +460,12 @@ export async function handleLyricsMetadata(songId: string) {
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath || !songId.trim()) {
     return null;
+  }
+
+  // 远程曲目（ADR-0042）：歌词元信息从 `remote_tracks.lyric_lrc` 现算（与本地文件同一份解析）
+  // —— 命中上下文的「歌词元信息」面板对在线歌曲同样可用。
+  if (isRemoteSongId(songId)) {
+    return getRemoteLyricsMetadata(currentDbPath, songId);
   }
 
   return readLyricsMetadataFile(currentDbPath, songId);

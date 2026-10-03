@@ -14,7 +14,11 @@ export type LibraryChangeReason =
   | 'rebuild' // 全量重建完成
   | 'enrich' // 两阶段入库 phase 2 完成（兜底 token 被真实 token 替换）
   | 'backfill-durations' // 时长回填完成
-  | 'metadata'; // 歌曲元数据后台补全完成
+  | 'metadata' // 歌曲元数据后台补全完成
+  | 'remote-import' // 在线导入完成（远程目录 + 投影落库，ADR-0042）
+  | 'remote-sync' // 在线歌单同步完成（ADR-0042）
+  | 'remote-reproject' // rebuild 收尾的重投影完成（ADR-0042）
+  | 'remote-download'; // 下载为本地完成（投影退役 + 本地条目待索引，ADR-0042）
 
 export interface LibraryUpdatedPayload {
   /** 曲库版本号：严格递增，单调不回退。 */

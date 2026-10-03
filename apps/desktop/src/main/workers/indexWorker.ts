@@ -14,19 +14,54 @@
  * 进度与结果走**结构化 postMessage**，与 `services/indexTaskRunner.ts` 的消息形状成对。
  */
 import path from 'node:path';
-import { mkdir } from 'node:fs/promises';
+import { access, mkdir, writeFile } from 'node:fs/promises';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { SqliteIndexer, type IndexRunSummary } from '@okashi/indexer';
 import { WorkerAnalyzer, resolveDictPaths } from '@okashi/jp-nlp';
+import {
+  SUPPORTED_PLATFORMS,
+  createLrclibClient,
+  createMetingClient,
+  downloadFile,
+  planImport,
+  resolveAudioExtension,
+  resolvePlaybackUrl,
+  runOnlineImport,
+  type ImportPlatformId,
+  type RemotePlaylist
+} from '@okashi/music-import';
 
-export type IndexWorkerMode = 'index' | 'rebuild' | 'enrich' | 'backfill';
+export type IndexWorkerMode =
+  'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject' | 'download-remote';
 
 /** `backfill` 与 `enrich` 的计数摘要（形状与 `Indexer` 接口一致）。 */
 export type IndexCountsSummary =
   { filled: number; failed: number; total: number } | { enriched: number; failed: number; total: number };
 
+/** 在线导入的计数摘要（ADR-0042）。 */
+export interface OnlineImportSummary {
+  imported: number;
+  lyricOk: number;
+  lyricMissing: number;
+  sourceFailed: number;
+}
+
+/** 重投影摘要（ADR-0042）：rebuild 收尾链的 reproject 任务。 */
+export interface ReprojectSummary {
+  projected: number;
+  total: number;
+}
+
+/** 下载为本地摘要（ADR-0042）：download-remote 任务。 */
+export interface RemoteDownloadSummary {
+  downloaded: number;
+  failed: number;
+  total: number;
+}
+
 /** 任务完成时回传的摘要：`index` 是完整 `IndexRunSummary`，`rebuild` 无摘要。 */
-export type IndexTaskSummary = IndexRunSummary | IndexCountsSummary;
+export type IndexTaskSummary =
+  IndexRunSummary | IndexCountsSummary | OnlineImportSummary | ReprojectSummary | RemoteDownloadSummary;
 
 export interface IndexWorkerRequest {
   runId: string;
@@ -42,6 +77,35 @@ export interface IndexWorkerRequest {
   processConcurrency?: number;
   enrichChunkSize?: number;
   backfillChunkSize?: number;
+  /** `import-online` 的参数（ADR-0042）；其余 mode 不读。批 1 provider 仅网易云。 */
+  remote?: {
+    provider: 'netease';
+    playlistId: string;
+    importMode: 'create' | 'sync';
+    /**
+     * 同步模式的已有歌词（songId → LRC；主进程从 `remote_tracks` 读出后注入）：
+     * 命中即复用、不重抓（Q11：只补缺不覆盖）。worker 不自行开库读。
+     */
+    knownLyrics?: Record<string, string>;
+  };
+  /** `download-remote` 的参数（ADR-0042）：待下载曲目资料由主进程组装（worker 不读库）。 */
+  remoteDownload?: {
+    platform: string;
+    playlistName: string;
+    audioRoot: string;
+    lyricsRoot: string;
+    tracks: Array<{
+      songId: string;
+      provider: string;
+      externalId: string;
+      title: string;
+      artists: string[];
+      playable: boolean;
+      sourceProvider?: string | null;
+      sourceId?: string | null;
+      lyricLrc: string;
+    }>;
+  };
 }
 
 export type IndexTaskProgress = {
@@ -155,6 +219,186 @@ async function run(): Promise<void> {
       } finally {
         await analyzer.terminate().catch(() => undefined);
       }
+      return;
+    }
+
+    case 'import-online': {
+      // 在线导入（ADR-0042）：worker 内直调 @okashi/music-import 拉取，逐曲经 indexer 落库 +
+      // 投影（取消 = terminate，已落库的逐曲进度保留，重跑 = 续传）；结束时落定成员与顺序。
+      const remote = request.remote;
+      if (!remote) {
+        throw new Error('import-online 缺少 remote 参数（provider / playlistId）');
+      }
+      const client = createMetingClient();
+      const playlist = await client.playlist(remote.playlistId);
+      const indexer = new SqliteIndexer(baseOptions());
+      const playlistRowId = await indexer.upsertRemotePlaylist({
+        provider: playlist.platform,
+        externalId: playlist.id,
+        name: playlist.name,
+        coverUrl: playlist.coverUrl ?? null,
+        sourceUrl: playlist.sourceUrl ?? null
+      });
+
+      const songIds: string[] = [];
+      const onlineProgress = await runOnlineImport({ meting: client, lrclib: createLrclibClient() }, playlist, {
+        // 同步模式：已有歌词从主进程注入（只补缺不覆盖，Q11）。
+        knownLyrics: remote.knownLyrics ? new Map(Object.entries(remote.knownLyrics)) : undefined,
+        onProgress: (value) =>
+          progress({
+            phase: 'import-online',
+            total: value.total,
+            processed: value.completed,
+            currentSongId: value.currentTitle ?? value.playlist?.name
+          }),
+        onTrack: async (result) => {
+          const songId = await indexer.upsertRemoteTrack({
+            provider: result.track.platform,
+            externalId: result.track.id,
+            title: result.track.title,
+            artists: result.track.artists,
+            album: result.track.album ?? null,
+            picId: result.track.picId ?? null,
+            playable: result.track.playable,
+            unplayableReason: result.track.unplayableReason ?? null,
+            sourceProvider: result.source?.resolvedFrom ?? null,
+            sourceId: result.source?.sourceId ?? null,
+            lyricLrc: result.lyricLrc ?? null,
+            lyricState: result.lyricState
+          });
+          songIds.push(songId);
+          await indexer.projectRemoteTrack(songId);
+        }
+      });
+
+      await indexer.finalizeRemotePlaylist(playlistRowId, songIds);
+      post({
+        type: 'done',
+        runId: request.runId,
+        summary: {
+          imported: onlineProgress.completed,
+          lyricOk: onlineProgress.lyricOk,
+          lyricMissing: onlineProgress.lyricMissing,
+          sourceFailed: onlineProgress.sourceFailed
+        } satisfies OnlineImportSummary
+      });
+      return;
+    }
+
+    case 'reproject': {
+      // 重建收尾链的重投影（ADR-0042）：rebuild 清空派生表后，把 remote_tracks 的歌词
+      // 幂等补投影回 song_lyrics / lyric_tokens（随后由 enrich 换真 token）。
+      const indexer = new SqliteIndexer(baseOptions());
+      const summary = await indexer.reprojectRemoteLyrics();
+      post({
+        type: 'done',
+        runId: request.runId,
+        summary: { projected: summary.projected, total: summary.total } satisfies ReprojectSummary
+      });
+      return;
+    }
+
+    case 'download-remote': {
+      // 下载为本地（ADR-0042 决策 4/11）：按曲目资料落盘（音频 + .lrc，复用落盘导入的
+      // 命名与去重），随后 markRemoteDownloaded（写 local_song_id + 退役远程投影）。
+      const input = request.remoteDownload;
+      if (!input) {
+        throw new Error('download-remote 缺少 remoteDownload 参数');
+      }
+      if (!(SUPPORTED_PLATFORMS as readonly string[]).includes(input.platform)) {
+        throw new Error(`download-remote 不支持的平台：${input.platform}`);
+      }
+
+      const client = createMetingClient();
+      const indexer = new SqliteIndexer(baseOptions());
+      const inputByKey = new Map(input.tracks.map((track) => [`${track.provider}:${track.externalId}`, track]));
+      const playlist: RemotePlaylist = {
+        platform: input.platform as ImportPlatformId,
+        id: 'remote-download',
+        name: input.playlistName,
+        tracks: input.tracks.map((track) => ({
+          platform: track.provider as ImportPlatformId,
+          id: track.externalId,
+          title: track.title,
+          artists: track.artists,
+          playable: track.playable
+        }))
+      };
+
+      const entries = planImport(playlist, input.audioRoot, input.lyricsRoot);
+      const localSongIdByRemote = new Map<string, string>();
+      let downloaded = 0;
+      let failed = 0;
+
+      for (let i = 0; i < entries.length; i += 1) {
+        const entry = entries[i];
+        const remote = entry.track;
+        const source = inputByKey.get(`${remote.platform}:${remote.id}`);
+        progress({
+          phase: 'download-remote',
+          total: entries.length,
+          processed: i,
+          currentSongId: remote.title,
+          message: `${remote.artists.join('、') || 'Unknown'} - ${remote.title}`
+        });
+
+        try {
+          if (entry.action !== 'skip') {
+            // 取源沿用**播放解析**同一条实现（存储来源优先 → 原平台 → 换源）。
+            const resolved = await resolvePlaybackUrl(
+              {
+                provider: remote.platform,
+                externalId: remote.id,
+                title: remote.title,
+                artists: remote.artists,
+                sourceProvider: source?.sourceProvider ? (source.sourceProvider as ImportPlatformId) : null,
+                sourceId: source?.sourceId ?? null,
+                playable: remote.playable
+              },
+              client
+            );
+            const ext = resolveAudioExtension(resolved.url);
+            await downloadFile({ url: resolved.url, targetPath: `${entry.audioTargetBase}${ext}` });
+          }
+
+          await mkdir(path.dirname(entry.lyricsTarget), { recursive: true });
+          if (entry.action === 'skip') {
+            // 音频已存在（重复下载）：歌词只在缺失时补写，不覆盖既有文件。
+            try {
+              await access(entry.lyricsTarget);
+            } catch {
+              await writeFile(entry.lyricsTarget, source?.lyricLrc ?? '', 'utf8');
+            }
+          } else {
+            await writeFile(entry.lyricsTarget, source?.lyricLrc ?? '', 'utf8');
+          }
+
+          const relative = path.relative(input.lyricsRoot, entry.lyricsTarget).split(path.sep).join('/');
+          const localSongId = relative.replace(/\.[^./]+$/, '');
+          localSongIdByRemote.set(`remote:${remote.platform}:${remote.id}`, localSongId);
+          downloaded += 1;
+        } catch (error) {
+          failed += 1;
+          progress({
+            phase: 'download-remote',
+            total: entries.length,
+            processed: i,
+            failed,
+            currentSongId: remote.title,
+            message: `下载失败：${remote.title}（${error instanceof Error ? error.message : String(error)}）`
+          });
+        }
+      }
+
+      // 写 local_song_id + 退役投影（键就是 `remote:<provider>:<externalId>`）。
+      const remoteSongIds = [...localSongIdByRemote.keys()];
+      await indexer.markRemoteDownloaded(remoteSongIds, (songId) => localSongIdByRemote.get(songId) ?? null);
+
+      post({
+        type: 'done',
+        runId: request.runId,
+        summary: { downloaded, failed, total: entries.length } satisfies RemoteDownloadSummary
+      });
       return;
     }
   }

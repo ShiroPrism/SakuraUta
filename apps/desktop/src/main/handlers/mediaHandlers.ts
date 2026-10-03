@@ -1,8 +1,10 @@
 import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
+import { isRemoteSongId } from '@okashi/core';
 import type { CoverSource } from '../services/fileResolver.js';
 import { openIndexReadOnce } from '../services/indexDb.js';
+import { RemoteMediaError, type RemoteAudioStream, type RemoteCoverStream } from '../services/remotePlaybackService.js';
 
 export async function handleAudioPathRequest(
   req: IncomingMessage,
@@ -545,6 +547,119 @@ export async function handleLyricsMetadataRequest(
     console.error('Lyrics metadata error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Lyrics metadata failed' }));
+  }
+
+  return true;
+}
+
+/**
+ * 远程音频代理（ADR-0042）：`remote:` 曲目的**唯一**播放入口。
+ *
+ * renderer 侧由 `utils/audioUrl.ts` 单点分流到这里（全局播放 / 单句试听 / 五十音共用）。
+ * 动态解析直链（进程内 TTL 缓存 + 单飞去重）、Range 直通上游、失效重解析一次 ——
+ * 全部在 `remotePlaybackService` 内；本层只做参数解析 / 状态码映射 / 流式转发。
+ * 失败语义：曲目不存在 404；解析或上游失败 502（显式，不静默空转）。
+ */
+export async function handleRemoteAudioRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  openStream: (songId: string, rangeHeader: string | undefined) => Promise<RemoteAudioStream>
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/remote-audio')) {
+    return false;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+  if (!songId) {
+    res.writeHead(400);
+    res.end(JSON.stringify({ error: 'Missing songId parameter' }));
+    return true;
+  }
+
+  try {
+    const upstream = await openStream(songId, req.headers.range);
+    res.writeHead(upstream.status, upstream.headers);
+    // 客户端断开（切歌 / 关面板）→ 中止上游，避免连接泄漏。
+    res.on('close', () => {
+      upstream.abort();
+      upstream.body.destroy();
+    });
+    upstream.body.pipe(res);
+  } catch (error) {
+    const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
+    if (status >= 500) {
+      console.error('Remote audio error:', error);
+    }
+    res.writeHead(status);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '远程音频失败' }));
+  }
+
+  return true;
+}
+
+/**
+ * 远程封面（ADR-0042）：只接两类请求 —— `songId=remote:…`（曲目封面，按 `pic_id` 运行时解析）
+ * 与 `playlistId=<rowId>`（歌单封面）。其余 `/api/cover-file` 请求返回 `false`，
+ * 交给文件路径的既有 handler（本地曲目行为逐字不变）。
+ */
+export async function handleRemoteCoverRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  openRemoteCover: (input: { songId?: string; playlistId?: number }) => Promise<RemoteCoverStream | null>
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/cover-file')) {
+    return false;
+  }
+
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+  const playlistIdText = url.searchParams.get('playlistId');
+
+  const hasPlaylistId = playlistIdText !== null;
+  if (!isRemoteSongId(songId) && !hasPlaylistId) {
+    return false;
+  }
+
+  let playlistId: number | undefined;
+  if (hasPlaylistId) {
+    const parsed = Number(playlistIdText);
+    if (!Number.isInteger(parsed) || parsed <= 0) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: '非法 playlistId 参数' }));
+      return true;
+    }
+    playlistId = parsed;
+  }
+
+  try {
+    const stream = await openRemoteCover({ songId: isRemoteSongId(songId) ? songId : undefined, playlistId });
+    if (!stream) {
+      res.writeHead(404);
+      res.end(JSON.stringify({ error: 'Cover not found' }));
+      return true;
+    }
+    const headers: Record<string, string> = {
+      'Content-Type': stream.contentType,
+      // 封面按 (pic_id / cover_url) 解析且内容稳定：允许浏览器缓存（与本地封面同口径）。
+      'Cache-Control': 'max-age=3600'
+    };
+    if (stream.contentLength !== undefined && Number.isFinite(stream.contentLength)) {
+      headers['Content-Length'] = String(stream.contentLength);
+    }
+    res.writeHead(200, headers);
+    res.on('close', () => {
+      stream.abort();
+      stream.body.destroy();
+    });
+    stream.body.pipe(res);
+  } catch (error) {
+    const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
+    if (status >= 500) {
+      console.error('Remote cover error:', error);
+    }
+    res.writeHead(status);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '远程封面失败' }));
   }
 
   return true;

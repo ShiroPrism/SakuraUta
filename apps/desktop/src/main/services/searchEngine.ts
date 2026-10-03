@@ -1,5 +1,5 @@
 import { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from '@okashi/jp-nlp';
-import { isRecallContentPos, type MediaKind } from '@okashi/core';
+import { isRecallContentPos, isRemoteSongId, type MediaKind } from '@okashi/core';
 import type {
   GroupedSearchResult,
   QueryTokenMeta,
@@ -7,6 +7,22 @@ import type {
   SearchQueryMeta,
   SearchTokenHit
 } from '@shared/types/search.js';
+
+/** 远程命中的展示元数据（标题/艺人来自 `remote_tracks`，ADR-0042；本地条目不填）。 */
+export interface RemoteHitMeta {
+  title: string;
+  artists: string[];
+}
+
+export type RemoteHitMetaResolver = (songIds: string[]) => Map<string, RemoteHitMeta>;
+
+export interface ExecuteSearchOptions {
+  /**
+   * 远程曲目的展示元数据解析（主进程侧注入：`remoteLibraryService` 批量读 `remote_tracks`）。
+   * 不注入时远程命中退回 songId 原文（仅用于测试/极端降级；产品路径恒注入）。
+   */
+  resolveRemoteMeta?: RemoteHitMetaResolver;
+}
 
 interface SearchTokenLike {
   surface: string;
@@ -54,7 +70,8 @@ function shouldPreferWholeWordSearch(tokens: QueryTokenMeta[], normalizedWord: s
 }
 
 function groupSearchResults(
-  hits: Array<{ songId: string; time: number; rawText?: string; mediaKind: MediaKind; tokens: SearchTokenHit[] }>
+  hits: Array<{ songId: string; time: number; rawText?: string; mediaKind: MediaKind; tokens: SearchTokenHit[] }>,
+  resolveRemoteMeta?: RemoteHitMetaResolver
 ): GroupedSearchResult[] {
   const grouped = new Map<string, { mediaKind: MediaKind; lines: SearchHitItem[] }>();
   for (const hit of hits) {
@@ -71,17 +88,38 @@ function groupSearchResults(
     grouped.set(hit.songId, group);
   }
 
-  return [...grouped.entries()].map(([songId, group]) => ({
-    songId,
-    mediaKind: group.mediaKind,
-    hits: group.lines
-  }));
+  // 远程组的展示元数据批量解析（ADR-0042）：一次查询覆盖结果集里的全部 `remote:` songId。
+  const remoteSongIds = [...grouped.keys()].filter((songId) => isRemoteSongId(songId));
+  const remoteMeta = remoteSongIds.length > 0 ? resolveRemoteMeta?.(remoteSongIds) : undefined;
+
+  return [...grouped.entries()].map(([songId, group]) => {
+    if (!isRemoteSongId(songId)) {
+      // 本地条目：不填展示字段 —— renderer 沿用既有 songId 派生（`stripMediaPrefix` +
+      // `parseSongIdFallback`），行为逐字不变。
+      return {
+        songId,
+        mediaKind: group.mediaKind,
+        origin: 'local' as const,
+        hits: group.lines
+      };
+    }
+    const meta = remoteMeta?.get(songId);
+    return {
+      songId,
+      mediaKind: group.mediaKind,
+      origin: 'remote' as const,
+      displayTitle: meta?.title,
+      displayArtist: meta?.artists.join('、') || undefined,
+      hits: group.lines
+    };
+  });
 }
 
 export async function executeSearch(
   word: string,
   analyzer: SearchAnalyzerLike | null,
-  searchService: SearchServiceLike | null
+  searchService: SearchServiceLike | null,
+  options?: ExecuteSearchOptions
 ): Promise<SearchApiResponse> {
   if (!analyzer || !searchService) {
     // C6（审计 A-08）：后端未就绪**显式报错**，不再返回空结果 —— 空结果会让界面
@@ -112,7 +150,7 @@ export async function executeSearch(
     const wholeWordHits = (await searchService.searchAny?.(wordLayer)) ?? [];
     if (wholeWordHits.length > 0) {
       return {
-        results: groupSearchResults(wholeWordHits),
+        results: groupSearchResults(wholeWordHits, options?.resolveRemoteMeta),
         query: {
           originalWord: normalized.originalWord,
           word: normalized.normalizedWord,
@@ -131,7 +169,7 @@ export async function executeSearch(
     })) ?? [];
 
   return {
-    results: groupSearchResults(hits),
+    results: groupSearchResults(hits, options?.resolveRemoteMeta),
     query: {
       originalWord: normalized.originalWord,
       word: normalized.normalizedWord,

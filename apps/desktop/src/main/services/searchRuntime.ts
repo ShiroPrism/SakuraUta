@@ -12,6 +12,7 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse, TokenizeLineResult } from '@shared/types/tokenize.js';
 import { executeSearch, type SearchApiResponse } from './searchEngine.js';
 import { resolveAudioPath, resolveCoverSource } from './fileResolver.js';
+import { getRemoteTrackMetaMap } from './remoteLibraryService.js';
 import { getWorkspacePaths, resolveEffectiveJaDictKind } from './workspaceConfig.js';
 
 let analyzer: WorkerAnalyzer | null = null;
@@ -75,7 +76,11 @@ export const handleResolveAudioPath = (songId: string): Promise<string | null> =
 export const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
 
 export async function handleSearch(word: string): Promise<SearchApiResponse> {
-  return executeSearch(word, analyzer, searchService);
+  // 远程命中的展示元数据解析（ADR-0042）：读面在 remoteLibraryService（与索引库同源），
+  // 解析器经参数注入 —— searchEngine 不知道也不该知道"库从哪来"。
+  return executeSearch(word, analyzer, searchService, {
+    resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds)
+  });
 }
 
 /**

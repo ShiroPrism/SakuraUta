@@ -1,21 +1,33 @@
 import { createLrclibClient, createMetingClient, ImportError, parsePlaylistId, runImport } from '@okashi/music-import';
-import type { ImportPlatformId, ImportProgress, RemotePlaylist, RemoteTrack } from '@okashi/music-import';
+import type {
+  ImportPlatformId,
+  ImportProgress,
+  OnlineImportProgress,
+  RemotePlaylist,
+  RemoteTrack
+} from '@okashi/music-import';
 
-import { scheduleAutoIndex } from './libraryIndexer.js';
+import type { IndexTaskHandle, IndexTaskProgress } from './indexTaskRunner.js';
+import { emitLibraryUpdated } from './libraryEvents.js';
+import { scheduleAutoIndex, scheduleRemotePostImportEnrich, startRemoteImportTask } from './libraryIndexer.js';
+import { getRemoteLyricMap, getRemotePlaylistDetail } from './remoteLibraryService.js';
 import * as workspaceConfig from './workspaceConfig.js';
 
 /**
- * 外部歌单导入的任务生命周期（design.md §7）。
+ * 外部歌单导入的任务生命周期（design.md §7；0.41.0 起**双模式**，ADR-0042）。
  *
- * 本模块是 `/api/import/*` 背后唯一的用例来源：单飞任务（同一时刻至多一个导入）、
- * 预览缓存（preview 拉一次歌单，start 复用，不重复拉取）、取消（AbortController）
- * 与进度快照。逐曲失败只进 `results`，任务级失败才置 `state:'failed'`；
- * 完成后若**确实有文件落盘**（succeeded > 0）→ 触发一次增量索引。
+ * 本模块是 `/api/import/*` 背后唯一的用例来源：
+ * - **landing（落盘导入，0.40.0 形态）**：单飞任务、预览缓存、AbortController 取消；
+ *   逐曲失败只进 `results`，完成后若确实有文件落盘 → 触发一次增量索引。
+ * - **online（仅保存在线，0.41.0 新增）**：转入索引族任务 `import-online`
+ *   （worker 内拉取 + 逐曲落库 + 投影；取消 = terminate，已落进度保留）；
+ *   完成后推进曲库版本并触发 enrich（两阶段入库第二阶段）。
  *
- * 依赖方向：`workspaceConfig` → `importService` →（`libraryIndexer.scheduleAutoIndex`）→ `apiServer`。
+ * `getStatus` 返回**按模式区分的联合**（landing 形状逐字不变）——两个模式各自的
+ * 进度字段差异太大，硬拼成一个形状会把「取源失败但歌词已收」这类状态说糊。
+ *
+ * 依赖方向：`workspaceConfig` → `importService` →（`libraryIndexer` / `libraryEvents`）→ `apiServer`。
  * 不 `new Database`、不 spawn（ADR-0038 边界，天然满足既有门禁）。
- *
- * `ImportProgress` 是 `/api/import/status` 的响应契约（逐字对齐 design.md §2），不得改名。
  */
 
 /** `POST /api/import/preview` 的成功响应形状。 */
@@ -52,6 +64,34 @@ function createIdleProgress(): ImportProgress {
 
 let progress: ImportProgress = createIdleProgress();
 
+/** 导入模式（ADR-0042）。 */
+export type ImportMode = 'landing' | 'online';
+
+/** `/api/import/status` 的响应：按模式区分的联合（landing 形状逐字保留）。 */
+export type ImportStatusResponse =
+  { mode: 'landing'; progress: ImportProgress } | { mode: 'online'; progress: OnlineImportProgress };
+
+function createIdleOnlineProgress(): OnlineImportProgress {
+  return {
+    state: 'idle',
+    total: 0,
+    completed: 0,
+    lyricOk: 0,
+    lyricMissing: 0,
+    sourceFailed: 0,
+    results: [],
+    startedAt: 0,
+    finishedAt: 0
+  };
+}
+
+/** 最近一次运行所属的模式（决定 status 的形状）。 */
+let activeMode: ImportMode = 'landing';
+let onlineTask: IndexTaskHandle | null = null;
+let onlineStarting = false;
+let onlineCancelRequested = false;
+let onlineProgress: OnlineImportProgress = createIdleOnlineProgress();
+
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -69,7 +109,7 @@ function toPreviewResult(playlist: RemotePlaylist): ImportPreviewResult {
 
 /** 当前是否有导入任务在跑（handler 据此给出 409）。 */
 export function isRunning(): boolean {
-  return activeController !== null;
+  return activeController !== null || onlineTask !== null;
 }
 
 /** 是否已有可供 start 复用的预览缓存（handler 据此给出 400）。 */
@@ -77,9 +117,9 @@ export function hasPreview(): boolean {
   return cachedPreview !== null;
 }
 
-/** 当前进度快照（`/api/import/status` 的响应体）。 */
-export function getStatus(): ImportProgress {
-  return progress;
+/** 当前进度快照（`/api/import/status` 的响应体；按模式区分的联合）。 */
+export function getStatus(): ImportStatusResponse {
+  return activeMode === 'online' ? { mode: 'online', progress: onlineProgress } : { mode: 'landing', progress };
 }
 
 /**
@@ -97,12 +137,25 @@ export async function previewPlaylist(url: string): Promise<ImportPreviewResult>
 }
 
 /** 启动单飞导入任务（复用预览缓存）；同步返回，进度经 `getStatus` 轮询。 */
-export function start(): void {
-  if (activeController) {
+export function start(mode: ImportMode = 'landing'): void {
+  if (isRunning()) {
     throw new ImportError('bad_input', '已有导入任务正在运行');
   }
   if (!cachedPreview) {
     throw new ImportError('bad_input', '请先预览歌单');
+  }
+
+  if (mode === 'online') {
+    const playlist = cachedPreview.playlist;
+    cachedPreview = null;
+    startOnlineRun({
+      playlistId: playlist.id,
+      name: playlist.name,
+      trackCount: playlist.tracks.length,
+      importMode: 'create',
+      reason: 'remote-import'
+    });
+    return;
   }
 
   const playlist = cachedPreview.playlist;
@@ -131,13 +184,162 @@ export function start(): void {
   void runTask(playlist, controller);
 }
 
-/** 取消在飞任务：置取消标记并 abort。无任务在跑返回 false。 */
+/** 取消在飞任务：online → terminate 索引族任务；landing → abort。无任务在跑返回 false。 */
 export function cancel(): boolean {
+  if (onlineTask) {
+    onlineTask.cancel();
+    return true;
+  }
+  // 在线任务的启动窗口（startIndexTask 可能要等旧任务 settle）：记下取消意图，
+  // 句柄一落地立刻终止 —— 否则这个窗口里的取消请求会被静默丢掉。
+  if (activeMode === 'online' && onlineStarting) {
+    onlineCancelRequested = true;
+    return true;
+  }
   if (!activeController) {
     return false;
   }
   activeController.abort();
   return true;
+}
+
+/** worker 进度事件 → 在线进度快照（逐曲 completed/currentTitle；计数在完成摘要里补齐）。 */
+function applyOnlineTaskProgress(event: IndexTaskProgress): void {
+  if (event.phase !== 'import-online') {
+    return;
+  }
+  onlineProgress = {
+    ...onlineProgress,
+    completed: typeof event.processed === 'number' ? event.processed : onlineProgress.completed,
+    total: typeof event.total === 'number' ? event.total : onlineProgress.total,
+    currentTitle: typeof event.currentSongId === 'string' ? event.currentSongId : onlineProgress.currentTitle
+  };
+}
+
+function isOnlineImportSummary(
+  summary: unknown
+): summary is { imported: number; lyricOk: number; lyricMissing: number; sourceFailed: number } {
+  return Boolean(summary && typeof summary === 'object' && 'lyricOk' in summary && 'sourceFailed' in summary);
+}
+
+/**
+ * 仅保存在线（ADR-0042）：转索引族 `import-online` 任务（worker 内拉取 + 逐曲落库 + 投影）。
+ * 完成后：推进曲库版本（远程语料已可搜）+ 触发 enrich（把兜底 token 换成真实 token）。
+ * `create`（导入）与 `sync`（同步）共用本编排，差异只在 `importMode` 与 `knownLyrics`
+ * （同步：已有歌词只补缺不覆盖，Q11）。
+ */
+interface OnlineRunInput {
+  playlistId: string;
+  name: string;
+  trackCount: number;
+  importMode: 'create' | 'sync';
+  knownLyrics?: Record<string, string>;
+  reason: 'remote-import' | 'remote-sync';
+}
+
+function startOnlineRun(input: OnlineRunInput): void {
+  activeMode = 'online';
+  onlineProgress = {
+    state: 'running',
+    playlist: {
+      platform: 'netease',
+      id: input.playlistId,
+      name: input.name,
+      trackCount: input.trackCount
+    },
+    total: input.trackCount,
+    completed: 0,
+    lyricOk: 0,
+    lyricMissing: 0,
+    sourceFailed: 0,
+    results: [],
+    startedAt: Date.now(),
+    finishedAt: 0
+  };
+
+  void (async () => {
+    try {
+      onlineStarting = true;
+      const task = await startRemoteImportTask({
+        playlistId: input.playlistId,
+        importMode: input.importMode,
+        ...(input.knownLyrics ? { knownLyrics: input.knownLyrics } : {}),
+        onProgress: applyOnlineTaskProgress
+      });
+      onlineTask = task;
+      onlineStarting = false;
+      if (onlineCancelRequested) {
+        onlineCancelRequested = false;
+        task.cancel();
+      }
+      const result = await task.done;
+
+      if (result.cancelled) {
+        onlineProgress = { ...onlineProgress, state: 'cancelled', finishedAt: Date.now() };
+      } else if (!result.ok) {
+        onlineProgress = {
+          ...onlineProgress,
+          state: 'failed',
+          error: result.error ?? '在线导入失败',
+          finishedAt: Date.now()
+        };
+      } else {
+        onlineProgress = {
+          ...onlineProgress,
+          state: 'done',
+          finishedAt: Date.now(),
+          ...(isOnlineImportSummary(result.summary)
+            ? {
+                completed: result.summary.imported,
+                lyricOk: result.summary.lyricOk,
+                lyricMissing: result.summary.lyricMissing,
+                sourceFailed: result.summary.sourceFailed
+              }
+            : {})
+        };
+        // 远程语料已落库可搜：推进曲库版本（ADR-0018/0042），renderer 派生缓存随之失效。
+        emitLibraryUpdated(input.reason);
+        scheduleRemotePostImportEnrich();
+      }
+    } catch (error) {
+      onlineProgress = { ...onlineProgress, state: 'failed', error: messageOf(error), finishedAt: Date.now() };
+    } finally {
+      onlineTask = null;
+      onlineStarting = false;
+      onlineCancelRequested = false;
+    }
+  })();
+}
+
+export type SyncStartResult = { ok: true } | { ok: false; code: 'busy' | 'not_found'; message: string };
+
+/**
+ * 同步一张已有在线歌单（批 2，ADR-0042 决策 8）：成员/元数据/顺序照常刷新，
+ * **歌词只补缺**（已有歌词经 `knownLyrics` 注入 worker，命中即复用）；移除曲目经
+ * `finalizeRemotePlaylist` 的孤儿清理退出语料；已下载的本地文件与记录不受影响。
+ * 预校验同步返回（handler 据此给 409/404），任务本身 fire-and-forget。
+ */
+export function startSync(playlistRowId: number, dbPath: string): SyncStartResult {
+  if (isRunning()) {
+    return { ok: false, code: 'busy', message: '已有导入任务正在运行' };
+  }
+  const detail = getRemotePlaylistDetail(dbPath, playlistRowId);
+  if (!detail) {
+    return { ok: false, code: 'not_found', message: '在线歌单不存在' };
+  }
+  const knownLyrics = getRemoteLyricMap(
+    dbPath,
+    detail.tracks.map((track) => track.songId)
+  );
+  startOnlineRun({
+    playlistId: detail.playlist.externalPlaylistId,
+    name: detail.playlist.name,
+    trackCount: detail.tracks.length,
+    importMode: 'sync',
+    knownLyrics: Object.fromEntries(knownLyrics),
+    reason: 'remote-sync'
+  });
+  return { ok: true };
 }
 
 async function runTask(playlist: RemotePlaylist, controller: AbortController): Promise<void> {

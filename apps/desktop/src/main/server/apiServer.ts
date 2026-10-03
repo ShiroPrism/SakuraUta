@@ -38,6 +38,8 @@ import {
   handleAudioPathRequest,
   handleCoverFileRequest,
   handleLyricsMetadataRequest,
+  handleRemoteAudioRequest,
+  handleRemoteCoverRequest,
   handleSongLinesRequest,
   handleLineTokensRequest,
   handleSongsRequest,
@@ -53,6 +55,14 @@ import {
   handleImportStatusRequest,
   type ImportHandlerContext
 } from '../handlers/importHandlers.js';
+import {
+  handleRemoteDownloadCancelRequest,
+  handleRemoteDownloadStatusRequest,
+  handleRemotePlaylistDetailRequest,
+  handleRemotePlaylistDownloadRequest,
+  handleRemotePlaylistSyncRequest,
+  handleRemotePlaylistsRequest
+} from '../handlers/remoteHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import { handleAnkiCardsRequest, type AnkiCardsContext } from '../handlers/ankiHandlers.js';
 import {
@@ -78,6 +88,10 @@ import * as songLibraryService from '../services/songLibraryService.js';
 import * as ttsService from '../services/ttsService.js';
 import * as ankiService from '../services/ankiService.js';
 import * as importService from '../services/importService.js';
+import * as remoteLibraryService from '../services/remoteLibraryService.js';
+import * as remoteDownloadService from '../services/remoteDownloadService.js';
+import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
+import { openRemoteAudioStream, openRemoteCoverStream } from '../services/remotePlaybackService.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
@@ -232,7 +246,7 @@ export async function startInProcessApiServer(): Promise<void> {
       isRunning: () => importService.isRunning(),
       hasPreview: () => importService.hasPreview(),
       preview: (url) => importService.previewPlaylist(url),
-      start: () => importService.start(),
+      start: (mode) => importService.start(mode),
       getStatus: () => importService.getStatus(),
       cancel: () => importService.cancel()
     };
@@ -250,6 +264,58 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleImportCancelRequest(req, res, importCtx)) {
+      return;
+    }
+
+    // 远程目录（ADR-0042）：在线歌单列表 / 详情。读面在 remoteLibraryService（只读连接，
+    // 与索引库同源）；dbPath 与搜索/媒体端点同源（getCurrentDbPath）。
+    const remotePlaylistCtx = {
+      listPlaylists: () => remoteLibraryService.listRemotePlaylists(searchRuntime.getCurrentDbPath()),
+      getPlaylistDetail: (playlistId: number) =>
+        remoteLibraryService.getRemotePlaylistDetail(searchRuntime.getCurrentDbPath(), playlistId),
+      // 同步 / 下载（批 2，ADR-0042）：预校验同步返回，任务在 services 里 fire-and-forget。
+      syncPlaylist: (playlistId: number) => importService.startSync(playlistId, searchRuntime.getCurrentDbPath()),
+      startDownload: (input: { playlistId: number; songIds?: string[] }) =>
+        remoteDownloadService.startDownload({
+          dbPath: searchRuntime.getCurrentDbPath(),
+          playlistRowId: input.playlistId,
+          songIds: input.songIds
+        }),
+      getDownloadStatus: () => remoteDownloadService.getStatus(),
+      cancelDownload: () => remoteDownloadService.cancel()
+    };
+
+    if (await handleRemotePlaylistsRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    if (await handleRemotePlaylistDetailRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    if (await handleRemotePlaylistSyncRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    if (await handleRemotePlaylistDownloadRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    if (await handleRemoteDownloadStatusRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    if (await handleRemoteDownloadCancelRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    // 远程音频代理（ADR-0042）：`remote:` 曲目的播放走这里（renderer 单点分流），
+    // 动态解析直链 / Range 直通 / 失效重解析都在 remotePlaybackService。
+    if (
+      await handleRemoteAudioRequest(req, res, (songId, rangeHeader) =>
+        openRemoteAudioStream(searchRuntime.getCurrentDbPath(), songId, rangeHeader)
+      )
+    ) {
       return;
     }
 
@@ -314,6 +380,16 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleVideoFileRequest(req, res, handleResolveVideoPath, getVideoMimeType)) {
+      return;
+    }
+
+    // 远程封面（ADR-0042）：只接 `remote:` songId 与 `playlistId` 两类请求；
+    // 其余 `/api/cover-file` 请求返回 false 落到下面的文件路径 handler（本地行为不变）。
+    if (
+      await handleRemoteCoverRequest(req, res, (input) =>
+        openRemoteCoverStream(searchRuntime.getCurrentDbPath(), input)
+      )
+    ) {
       return;
     }
 
@@ -418,6 +494,18 @@ export async function startInProcessApiServer(): Promise<void> {
       resolve();
     });
   });
+
+  // 远程缓存的启动清理（ADR-0042 决策 6）：清 `.part` 残留 / 无主条目 / 曲目已不存在的孤儿，
+  // 再跑一次上限淘汰。库路径未就绪时跳过（孤儿判定需要远程表；拿不到就只做不了孤儿清理，
+  // 但这里连库都没有，整段跳过是安全的最小行为）。
+  const bootDbPath = searchRuntime.getCurrentDbPath();
+  if (bootDbPath) {
+    void remoteAudioCacheService
+      .runMaintenance(bootDbPath, () => remoteLibraryService.listRemoteSongIds(bootDbPath))
+      .catch((error) => {
+        console.error('[remote-cache] 启动清理失败：', error instanceof Error ? error.message : error);
+      });
+  }
 
   const shutdown = () => {
     libraryIndexer.stopLibraryWatchers();

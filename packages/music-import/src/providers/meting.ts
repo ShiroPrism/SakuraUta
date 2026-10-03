@@ -1,0 +1,317 @@
+import Meting from '@meting/core';
+import { ImportError, PLATFORM_LABELS, SUPPORTED_PLATFORMS } from '../types.js';
+import type { ImportPlatformId, LyricPayload, MetingUrlResult, RemotePlaylist, RemoteTrack } from '../types.js';
+
+/**
+ * `@meting/core` 的**唯一引用点**（ADR-0041 决策 2，架构门禁 `import-provider-single-implementation`）。
+ *
+ * 收敛职责：
+ * - 把 Meting 的「JSON 字符串 + 静默失败」收敛成本包的 `RemoteTrack/RemotePlaylist/LyricPayload`；
+ * - 平台 API **串行 + 最小间隔 250ms**（Meting 自带 20s 超时 + 3 次重试，但无并发控制）；
+ * - 失败**显式抛 `ImportError`**，绝不吞成空结果（ADR-0011）。
+ *
+ * 说明：`url()` / `lyric()` 额外接收 `platform`（换源后需在原平台之外取源/取歌词），
+ * 这是 design.md §3 接口清单的落地必要参数。
+ */
+
+/** Meting 平台 API 之间的最小间隔（毫秒）。 */
+export const METING_MIN_INTERVAL_MS = 250;
+
+export interface MetingClient {
+  playlist(id: string): Promise<RemotePlaylist>;
+  url(id: string, platform: ImportPlatformId, br?: number): Promise<MetingUrlResult>;
+  lyric(id: string, platform: ImportPlatformId): Promise<LyricPayload>;
+  search(keyword: string, platform: ImportPlatformId): Promise<RemoteTrack[]>;
+}
+
+/** 创建真实 Meting 客户端（测试中应注入 mock，不走网络）。 */
+export function createMetingClient(): MetingClient {
+  return new DefaultMetingClient();
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+function wrapError(operation: string, error: unknown): ImportError {
+  if (error instanceof ImportError) return error;
+  return new ImportError('network', `${operation} 请求失败：${messageOf(error)}`);
+}
+
+function assertPlatform(platform: ImportPlatformId): void {
+  if (!SUPPORTED_PLATFORMS.includes(platform)) {
+    throw new ImportError('bad_input', `不支持的平台：${platform}`);
+  }
+}
+
+function asString(value: unknown): string {
+  return typeof value === 'string' ? value : '';
+}
+
+/**
+ * 平台 id 统一成字符串：Meting 格式化输出里 `id` / `url_id` / `lyric_id`
+ * **可能是数字也可能是字符串**（netease/kuwo 实测为数字；曾经只认字符串导致
+ * 全部曲目被判空丢弃——真实网络回归抓到的缺陷，见 meting-mapping.test.ts）。
+ */
+function asId(value: unknown): string {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return String(value);
+  }
+  return asString(value);
+}
+
+function asNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+function parseJsonArray(text: string, operation: string): unknown[] {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ImportError('network', `${operation} 返回无法解析`);
+  }
+  if (!Array.isArray(parsed)) {
+    throw new ImportError('network', `${operation} 返回形状异常`);
+  }
+  return parsed;
+}
+
+function parseJsonObject(text: string, operation: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new ImportError('network', `${operation} 返回无法解析`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new ImportError('network', `${operation} 返回形状异常`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+/** Meting 格式化输出的曲目元素 → `RemoteTrack`（形状校验，字段缺失即丢弃）。导出以供单测钉住数字 id 路径。 */
+export function mapFormattedTrack(item: unknown, platform: ImportPlatformId): RemoteTrack | null {
+  if (!item || typeof item !== 'object') return null;
+  const record = item as Record<string, unknown>;
+  const id = asId(record.id);
+  const title = asString(record.name);
+  if (!id || !title) return null;
+
+  const artists = Array.isArray(record.artist) ? record.artist.map(asString).filter(Boolean) : [];
+
+  return {
+    platform,
+    id,
+    urlId: asId(record.url_id) || undefined,
+    lyricId: asId(record.lyric_id) || undefined,
+    title,
+    artists,
+    album: asString(record.album) || undefined,
+    playable: true
+  };
+}
+
+interface PlaylistMeta {
+  name: string;
+  coverUrl?: string;
+  playability: Map<string, { playable: boolean; reason?: RemoteTrack['unplayableReason'] }>;
+}
+
+function feeToPlayability(fee: number | undefined): { playable: boolean; reason?: RemoteTrack['unplayableReason'] } {
+  if (fee === undefined || fee === 0 || fee === 8) return { playable: true };
+  if (fee === 1) return { playable: false, reason: 'vip' };
+  if (fee === 4) return { playable: false, reason: 'paid' };
+  return { playable: false, reason: 'unknown' };
+}
+
+/**
+ * 从 Meting 原始响应里取歌单名与逐曲可取源标记。
+ *
+ * Meting 的格式化输出（`format('playlist.tracks')`）只保留曲目、丢掉歌单名与 `privilege`，
+ * 故这里读取同一请求留下的 `raw`（不额外发请求）。
+ */
+function parsePlaylistMeta(raw: string | null): PlaylistMeta {
+  const empty: PlaylistMeta = { name: '', playability: new Map() };
+  if (!raw) return empty;
+
+  let root: Record<string, unknown>;
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return empty;
+    root = parsed as Record<string, unknown>;
+  } catch {
+    return empty;
+  }
+
+  const playlistNode = (root.playlist ?? (root.data as Record<string, unknown> | undefined)?.playlist) as
+    Record<string, unknown> | undefined;
+
+  const playability = new Map<string, { playable: boolean; reason?: RemoteTrack['unplayableReason'] }>();
+  const registerFee = (id: unknown, fee: unknown): void => {
+    const key = id === undefined || id === null ? '' : String(id);
+    if (!key) return;
+    const feeValue = typeof fee === 'number' ? fee : undefined;
+    playability.set(key, feeToPlayability(feeValue));
+  };
+
+  const privileges = Array.isArray(root.privileges) ? (root.privileges as unknown[]) : [];
+  for (const entry of privileges) {
+    if (!entry || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    registerFee(record.id, record.fee);
+  }
+
+  if (playlistNode && typeof playlistNode === 'object') {
+    const tracks = Array.isArray(playlistNode.tracks) ? (playlistNode.tracks as unknown[]) : [];
+    for (const entry of tracks) {
+      if (!entry || typeof entry !== 'object') continue;
+      const record = entry as Record<string, unknown>;
+      registerFee(record.id, record.fee);
+    }
+    return {
+      name: asString(playlistNode.name),
+      coverUrl: asString(playlistNode.coverImgUrl) || undefined,
+      playability
+    };
+  }
+
+  return { name: '', playability };
+}
+
+/** 串行队列 + 最小间隔：保证平台 API 不并发、两次请求间隔 ≥ minIntervalMs。 */
+class SerialQueue {
+  private tail: Promise<unknown> = Promise.resolve();
+  private lastAt = 0;
+
+  constructor(private readonly minIntervalMs: number) {}
+
+  run<T>(task: () => Promise<T>): Promise<T> {
+    const result = this.tail.then(async () => {
+      const wait = this.lastAt + this.minIntervalMs - Date.now();
+      if (wait > 0) await delay(wait);
+      this.lastAt = Date.now();
+      return task();
+    });
+    this.tail = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
+  }
+}
+
+class DefaultMetingClient implements MetingClient {
+  private readonly meting = new Meting('netease');
+  private readonly queue = new SerialQueue(METING_MIN_INTERVAL_MS);
+
+  private assertNoError(operation: string): void {
+    if (this.meting.error) {
+      throw new ImportError('network', `${operation} 请求失败：${this.meting.status || this.meting.error}`);
+    }
+  }
+
+  playlist(id: string): Promise<RemotePlaylist> {
+    return this.queue.run(async () => {
+      assertPlatform('netease');
+      this.meting.site('netease').format(true);
+
+      let formatted: string;
+      try {
+        formatted = await this.meting.playlist(id);
+      } catch (error) {
+        throw wrapError('playlist', error);
+      }
+      this.assertNoError('playlist');
+
+      const tracks = parseJsonArray(formatted, 'playlist')
+        .map((item) => mapFormattedTrack(item, 'netease'))
+        .filter((track): track is RemoteTrack => track !== null);
+
+      const meta = parsePlaylistMeta(this.meting.raw);
+      const mapped = tracks.map((track) => {
+        const playability = meta.playability.get(track.id);
+        if (!playability || playability.playable) return track;
+        return {
+          ...track,
+          playable: false,
+          unplayableReason: playability.reason ?? 'unknown'
+        };
+      });
+
+      return {
+        platform: 'netease',
+        id,
+        name: meta.name || `${PLATFORM_LABELS.netease}歌单 ${id}`,
+        coverUrl: meta.coverUrl,
+        tracks: mapped
+      };
+    });
+  }
+
+  url(id: string, platform: ImportPlatformId, br = 320): Promise<MetingUrlResult> {
+    return this.queue.run(async () => {
+      assertPlatform(platform);
+      this.meting.site(platform).format(true);
+
+      let formatted: string;
+      try {
+        formatted = await this.meting.url(id, br);
+      } catch (error) {
+        throw wrapError('url', error);
+      }
+      this.assertNoError('url');
+
+      const object = parseJsonObject(formatted, 'url');
+      return {
+        url: asString(object.url),
+        size: asNumber(object.size),
+        br: asNumber(object.br)
+      };
+    });
+  }
+
+  lyric(id: string, platform: ImportPlatformId): Promise<LyricPayload> {
+    return this.queue.run(async () => {
+      assertPlatform(platform);
+      this.meting.site(platform).format(true);
+
+      let formatted: string;
+      try {
+        formatted = await this.meting.lyric(id);
+      } catch (error) {
+        throw wrapError('lyric', error);
+      }
+      this.assertNoError('lyric');
+
+      const object = parseJsonObject(formatted, 'lyric');
+      return {
+        lyric: asString(object.lyric),
+        tlyric: asString(object.tlyric)
+      };
+    });
+  }
+
+  search(keyword: string, platform: ImportPlatformId): Promise<RemoteTrack[]> {
+    return this.queue.run(async () => {
+      assertPlatform(platform);
+      this.meting.site(platform).format(true);
+
+      let formatted: string;
+      try {
+        formatted = await this.meting.search(keyword);
+      } catch (error) {
+        throw wrapError('search', error);
+      }
+      this.assertNoError('search');
+
+      return parseJsonArray(formatted, 'search')
+        .map((item) => mapFormattedTrack(item, platform))
+        .filter((track): track is RemoteTrack => track !== null);
+    });
+  }
+}

@@ -104,6 +104,67 @@ export function mediaKindOfSongId(songId: string): MediaKind {
   return isVideoSongId(songId) ? 'video' : 'audio';
 }
 
+/**
+ * 远程曲目 `songId` 的命名空间前缀（ADR-0042）。
+ *
+ * 在线歌单导入的远程曲目使用 `'remote:' + <provider> + ':' + <平台曲目 id>` 作为
+ * songId（例：`remote:netease:35847388`），与 `video:` 前缀同构、同为**身份的唯一来源**：
+ * ① `mediaKindOfSongId` 对 `remote:` 天然返回 `'audio'`（远程曲目是音频条目）；
+ * ② 以 songId 为键的既有派生缓存（歌词行 / 歌词元信息 / 行缓存）按前缀天然区分本地与远程；
+ * ③ 远程曲目的歌词在 `song_lyrics` / `lyric_tokens` 中以该 songId 投影，走同一条搜索链。
+ *
+ * ⚠️ 远程曲目的**展示标题**来自 `remote_tracks` 元数据，**不得**用 `stripMediaPrefix`
+ * 解析（后者只服务 `video:`，对 `remote:` 原样返回，会把内部 id 泄漏到界面）。
+ */
+export const REMOTE_SONG_ID_PREFIX = 'remote:';
+
+/** `songId` 是否为远程曲目（ADR-0042）。 */
+export function isRemoteSongId(songId: string): boolean {
+  return songId.startsWith(REMOTE_SONG_ID_PREFIX);
+}
+
+/** 由 provider 与平台曲目 id 构造远程曲目 songId（ADR-0042）。 */
+export function buildRemoteSongId(provider: string, externalId: string): string {
+  return `${REMOTE_SONG_ID_PREFIX}${provider}:${externalId}`;
+}
+
+export interface RemoteSongIdRef {
+  provider: string;
+  externalId: string;
+}
+
+/**
+ * 解析远程曲目 songId → `{ provider, externalId }`；非法形态返回 `null`。
+ *
+ * 分隔符取**第一个** `:`：provider 是受控枚举（netease/tencent/…），不含量词分隔符，
+ * 而平台曲目 id 形态不受我们控制（历史上出现过数字 id），允许其包含 `:` 更不容易误伤。
+ */
+export function parseRemoteSongId(songId: string): RemoteSongIdRef | null {
+  if (!isRemoteSongId(songId)) {
+    return null;
+  }
+  const rest = songId.slice(REMOTE_SONG_ID_PREFIX.length);
+  const separator = rest.indexOf(':');
+  if (separator <= 0 || separator === rest.length - 1) {
+    return null;
+  }
+  return {
+    provider: rest.slice(0, separator),
+    externalId: rest.slice(separator + 1)
+  };
+}
+
+/**
+ * 远程曲目的歌词状态（ADR-0042）——跨包契约（indexer 落库 / music-import 产出 / worker 映射）。
+ *
+ * - `ok`：已收**时间轴歌词**（LRC），写入 `remote_tracks.lyric_lrc` 并投影进搜索语料；
+ * - `missing`：未取到歌词（UI 显式「✗」，不伪装成完整在线歌曲）；
+ * - `untimed`：取到歌词但**无时间轴**（纯文本）——现有歌词模型（`song_lyrics.timestamp NOT NULL`）
+ *   无承载形态，不收；UI 显式「✗（无时间轴）」。
+ */
+export const REMOTE_LYRIC_STATES = ['ok', 'missing', 'untimed'] as const;
+export type RemoteLyricState = (typeof REMOTE_LYRIC_STATES)[number];
+
 export interface LyricLine {
   songId: string;
   time: number;

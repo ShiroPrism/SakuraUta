@@ -805,3 +805,51 @@ ADR-0041 定案（Meting 内核 / 仅网易云输入+自动换源 / 平台歌词
 ### Status
 
 [OK] **Completed**
+
+
+## Session 30: 在线歌单与远程曲目（0.41.0）
+
+**Date**: 2026-10-04
+**Task**: 在线歌单与远程曲目（0.41.0）
+**Branch**: `main`
+
+### Summary
+
+ADR-0042 全案落地：双模式导入、歌词投影入搜索、动态直链播放、音频/封面缓存、同步、下载为本地；两批端到端自测全绿；同版内修复在线歌词元信息与底栏标题两个 bug。
+
+### Main Changes
+
+- ADR-0042 + 设计定稿包 + Trellis 任务（prd/design/implement）
+- core remote: 命名空间；indexer 远程三表 + 投影/重投影/下载退役
+- music-import online-runner + playback 运行时解析
+- desktop：worker 三 mode + remote 服务/端点 + 音频与封面缓存
+- renderer：歌单中心第 9 视图 + 导入双模式 + 展示元数据接入
+- 修复：在线歌词元信息（lyrics-metadata 远程分支）与底栏标题（song-metadata 远程分支）
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5d34a8b` | (see git log) |
+| `b74ab95` | (see git log) |
+| `c176331` | (see git log) |
+| `649fd15` | (see git log) |
+| `d701e07` | (see git log) |
+| `bc89020` | (see git log) |
+| `67597de` | (see git log) |
+| `aa3cdc4` | (see git log) |
+| `8e3f5fa` | (see git log) |
+
+### Testing
+
+- [OK] pnpm typecheck / pnpm test / check:architecture / check:renderer 77 / check:app-shell（静态 5 + 实机 17/17）
+- [OK] 真实网络 E2E：71 首导入、搜索命中远程曲目、Range 206、封面 200、reproject 70/70 再生
+- [OK] 批 2 E2E：缓存命中、同步只补缺、下载真实落盘 9.6MB + 5.7KB 且投影退役
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 提交未推送（如需推送远端请确认）；后续可统一 landing 模式的在线记录与 PlaylistView 事件级刷新

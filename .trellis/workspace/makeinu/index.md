@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 29
-- **Last Active**: 2026-10-03
+- **Total Sessions**: 30
+- **Last Active**: 2026-10-04
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~807 | Active |
+| `journal-1.md` | ~855 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 30 | 2026-10-04 | 在线歌单与远程曲目（0.41.0） | `5d34a8b`, `b74ab95`, `c176331`, `649fd15`, `d701e07`, `bc89020`, `67597de`, `aa3cdc4`, `8e3f5fa` | `main` |
 | 29 | 2026-10-03 | 外部歌单导入（0.40.0） | `52bf655`, `f7dff06`, `72e63e8`, `fea5e79`, `b13018c` | `main` |
 | 28 | 2026-09-28 | 单词/整句 TTS 朗读（VOICEVOX）+ VVM 模型管理 (0.36.0/0.36.1) | `ae18424` | `main` |
 | 27 | 2026-09-28 | 窗口缩放残余抖动收口 + 最小尺寸取证 (0.35.1) | `28d197b`, `393e285` | `main` |

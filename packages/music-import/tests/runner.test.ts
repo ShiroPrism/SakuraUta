@@ -4,45 +4,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { resolveTrackSource, runImport } from '../src/import-runner.js';
-import type { MetingClient } from '../src/providers/meting.js';
 import { ImportError } from '../src/types.js';
-import type { RemotePlaylist, RemoteTrack } from '../src/types.js';
+import { mockMeting, playlist, track } from './mock-meting.js';
 
 function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'okashi-import-run-'));
-}
-
-function track(overrides: Partial<RemoteTrack> = {}): RemoteTrack {
-  return {
-    platform: 'netease',
-    id: '1',
-    urlId: 'u1',
-    lyricId: 'l1',
-    title: 'Song',
-    artists: ['Artist'],
-    playable: true,
-    ...overrides
-  };
-}
-
-function playlist(tracks: RemoteTrack[], name = 'MyList'): RemotePlaylist {
-  return { platform: 'netease', id: 'p1', name, tracks };
-}
-
-interface MetingHandlers {
-  playlist?: MetingClient['playlist'];
-  url?: MetingClient['url'];
-  lyric?: MetingClient['lyric'];
-  search?: MetingClient['search'];
-}
-
-function mockMeting(handlers: MetingHandlers = {}): MetingClient {
-  return {
-    playlist: handlers.playlist ?? (async () => ({ platform: 'netease', id: 'p1', name: 'MyList', tracks: [] })),
-    url: handlers.url ?? (async () => ({ url: '' })),
-    lyric: handlers.lyric ?? (async () => ({ lyric: '', tlyric: '' })),
-    search: handlers.search ?? (async () => [])
-  };
 }
 
 function bytesFetch(bytes: number[]): typeof fetch {

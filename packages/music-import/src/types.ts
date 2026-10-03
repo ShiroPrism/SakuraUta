@@ -2,6 +2,8 @@
  * 外部歌单导入的统一模型（design.md §2；字段名是前端契约，逐字一致）。
  */
 
+import type { RemoteLyricState } from '@okashi/core';
+
 export type ImportPlatformId = 'netease' | 'tencent' | 'kuwo' | 'kugou';
 
 /** 取不到主平台音源时的换源顺序（排除原平台后依序撞库）。 */
@@ -31,6 +33,8 @@ export interface RemoteTrack {
   /** 展示用多艺人。 */
   artists: string[];
   album?: string;
+  /** 封面身份（Meting 格式化输出的 `pic_id`）：封面按独立资源**运行时解析**，不存图片 URL。 */
+  picId?: string;
   /** 可选：Meting 格式化输出不含时长，MVP 预览不展示。 */
   durationMs?: number;
   /** 平台侧可取源标记（置灰不算错误）。 */
@@ -110,4 +114,47 @@ export interface ResolvedTrackSource {
   resolvedFrom: ImportPlatformId;
   sourceId: string;
   lyricId: string;
+}
+
+/**
+ * 在线导入的逐曲结果（ADR-0042）。
+ *
+ * 与落盘导入的关键差异：**取源是 best-effort** —— 取源失败不使该曲失败（歌词仍尽力抓取，
+ * 曲目仍进目录，只是「不可在线播放」）。`source` 只携带平台与 id：**播放直链是运行时临时值，
+ * 不进结果也不落库**（`url` 在 `resolveTrackSource` 返回后即弃）。
+ */
+export interface OnlineTrackResult {
+  track: RemoteTrack;
+  /** 取源命中（换源后 `resolvedFrom` 与原平台不同）；失败时为 undefined。 */
+  source?: {
+    resolvedFrom: ImportPlatformId;
+    sourceId: string;
+    lyricId: string;
+  };
+  /** 合并译文后的 LRC 文本（`lyricState === 'ok'` 时非空）。 */
+  lyricLrc?: string;
+  lyricState: RemoteLyricState;
+  /** 降级 / 失败的显式原因（取源失败、歌词无时间轴……），用户可读；全成功时不填。 */
+  reason?: string;
+}
+
+/** 在线导入的进度快照（worker 进度事件与 UI 共用形状）。 */
+export interface OnlineImportProgress {
+  /** `idle` = 尚无在线导入（状态端点初始快照）。 */
+  state: 'idle' | 'running' | 'done' | 'cancelled' | 'failed';
+  playlist?: { platform: ImportPlatformId; id: string; name: string; trackCount: number };
+  total: number;
+  completed: number;
+  /** 歌词已收（时间轴）的曲目数。 */
+  lyricOk: number;
+  /** 无歌词曲目数（missing + untimed）：显式计入，不伪装成完整在线歌曲。 */
+  lyricMissing: number;
+  /** 取源失败的曲目数（曲目仍进目录，标注不可在线播放）。 */
+  sourceFailed: number;
+  currentTitle?: string;
+  results: OnlineTrackResult[];
+  startedAt: number;
+  finishedAt: number;
+  /** 任务级错误（如歌单拉取失败 / 落库失败）。 */
+  error?: string;
 }

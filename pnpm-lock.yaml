@@ -237,6 +237,9 @@ importers:
       '@meting/core':
         specifier: ^1.6.1
         version: 1.6.1
+      '@okashi/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/search:
     dependencies:

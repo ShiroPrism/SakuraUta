@@ -16,6 +16,8 @@ declare module '@meting/core' {
     playlist(id: string | number): Promise<string>;
     url(id: string | number, br?: number): Promise<string>;
     lyric(id: string | number): Promise<string>;
+    /** 封面（格式化输出 `{"url": "..."}`；netease/tencent 为纯 URL 构造，kugou/kuwo/baidu 内部发一次 song 请求）。 */
+    pic(id: string | number, size?: number): Promise<string>;
     readonly raw: string | null;
     readonly error: string | null;
     readonly status: string | null;

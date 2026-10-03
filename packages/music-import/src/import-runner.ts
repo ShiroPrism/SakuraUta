@@ -129,15 +129,30 @@ async function tryPlatformLyric(client: MetingClient, platform: ImportPlatformId
   return null;
 }
 
-/** 歌词链：原平台 → 换源命中平台 → LRCLIB；全失败抛 `no_lyrics`。 */
-async function resolveLyrics(track: RemoteTrack, source: ResolvedTrackSource, deps: ImportRunnerDeps): Promise<string> {
+/** 歌词链所需依赖的最小面（在线导入无音频/歌词根，故与 `ImportRunnerDeps` 分开）。 */
+export interface LyricChainDeps {
+  meting: MetingClient;
+  lrclib?: LrclibClient;
+}
+
+/**
+ * 歌词链：原平台 → 换源命中平台 → LRCLIB；全失败抛 `no_lyrics`。
+ *
+ * `source` 可为 `null`（在线导入的 best-effort 路径：取源失败时仍尽力抓原平台歌词与 LRCLIB，
+ * 只是没有「换源命中平台歌词」这一环）——落盘导入永远传非空 source，行为逐字不变。
+ */
+export async function resolveLyricsForTrack(
+  track: RemoteTrack,
+  source: ResolvedTrackSource | null,
+  deps: LyricChainDeps
+): Promise<string> {
   const attempts: string[] = [];
 
   const original = await tryPlatformLyric(deps.meting, track.platform, track.lyricId ?? track.id);
   if (original) return original;
   attempts.push(PLATFORM_LABELS[track.platform]);
 
-  if (source.resolvedFrom !== track.platform) {
+  if (source && source.resolvedFrom !== track.platform) {
     const swapped = await tryPlatformLyric(deps.meting, source.resolvedFrom, source.lyricId);
     if (swapped) return swapped;
     attempts.push(PLATFORM_LABELS[source.resolvedFrom]);
@@ -185,7 +200,7 @@ async function processEntry(entry: PlanEntry, deps: ImportRunnerDeps, options: R
 
   let lyricsText: string;
   try {
-    lyricsText = await resolveLyrics(track, source, deps);
+    lyricsText = await resolveLyricsForTrack(track, source, deps);
   } catch (error) {
     return failedResult(track, error, source.resolvedFrom);
   }

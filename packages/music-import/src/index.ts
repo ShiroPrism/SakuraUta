@@ -55,3 +55,9 @@ export type { DownloadBatchOptions, DownloadOptions, DownloadTask } from './down
 
 export { IMPORT_DOWNLOAD_CONCURRENCY, resolveTrackSource, runImport } from './import-runner.js';
 export type { ImportRunnerDeps, RunImportOptions } from './import-runner.js';
+
+// 在线导入与运行时解析（ADR-0042）：仅保存在线模式与在线播放/封面。
+export { hasTimelineLrc, runOnlineImport } from './online-runner.js';
+export type { OnlineRunnerDeps, RunOnlineImportOptions } from './online-runner.js';
+export { resolveCoverUrl, resolvePlaybackUrl } from './playback.js';
+export type { PlaybackSourceInput, ResolvedPlaybackUrl } from './playback.js';

@@ -22,6 +22,8 @@ export interface MetingClient {
   url(id: string, platform: ImportPlatformId, br?: number): Promise<MetingUrlResult>;
   lyric(id: string, platform: ImportPlatformId): Promise<LyricPayload>;
   search(keyword: string, platform: ImportPlatformId): Promise<RemoteTrack[]>;
+  /** 封面身份（pic_id）→ 图片 URL（格式化输出 `{"url": ...}`）。ADR-0042：封面按独立资源运行时解析。 */
+  pic(id: string, platform: ImportPlatformId, size?: number): Promise<MetingUrlResult>;
 }
 
 /** 创建真实 Meting 客户端（测试中应注入 mock，不走网络）。 */
@@ -112,6 +114,7 @@ export function mapFormattedTrack(item: unknown, platform: ImportPlatformId): Re
     title,
     artists,
     album: asString(record.album) || undefined,
+    picId: asId(record.pic_id) || undefined,
     playable: true
   };
 }
@@ -312,6 +315,28 @@ class DefaultMetingClient implements MetingClient {
       return parseJsonArray(formatted, 'search')
         .map((item) => mapFormattedTrack(item, platform))
         .filter((track): track is RemoteTrack => track !== null);
+    });
+  }
+
+  pic(id: string, platform: ImportPlatformId, size = 300): Promise<MetingUrlResult> {
+    return this.queue.run(async () => {
+      assertPlatform(platform);
+      this.meting.site(platform).format(true);
+
+      let formatted: string;
+      try {
+        formatted = await this.meting.pic(id, size);
+      } catch (error) {
+        throw wrapError('pic', error);
+      }
+      this.assertNoError('pic');
+
+      const object = parseJsonObject(formatted, 'pic');
+      return {
+        url: asString(object.url),
+        size: asNumber(object.size),
+        br: asNumber(object.br)
+      };
     });
   }
 }

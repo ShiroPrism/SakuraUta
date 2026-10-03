@@ -17,6 +17,7 @@
     "test": "tsx --test tests/**/*.test.ts"
   },
   "dependencies": {
-    "@meting/core": "^1.6.1"
+    "@meting/core": "^1.6.1",
+    "@okashi/core": "workspace:*"
   }
 }

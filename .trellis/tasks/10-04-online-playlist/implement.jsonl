@@ -1,0 +1,7 @@
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "本任务决策记录：双模式导入、数据分层与投影、remote songId、播放代理、缓存分离、索引族任务模型"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "四条架构边界（索引族 worker / indexDb 唯一入口 / HTTP-first / handler 只做 transport）必须遵守"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范：目录纪律、改动入口、验证要求"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层改动（packages ↔ desktop main ↔ renderer）的思考指南"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 新增视图/路由/composable 的规范入口（App Shell Boundaries）"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "renderer 目录与 ownership、路由唯一事实源（ADR-0021/0022）"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件与样式规范（歌单视图、导入模式单选）"}

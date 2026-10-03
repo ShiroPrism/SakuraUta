@@ -1,0 +1,5 @@
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "对照决策口径与批 1 验收标准复核实现"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量检查口径（门禁、回归）"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "跨层类型契约与共享类型检查"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用检查：是否重复实现既有能力（搜索/播放/缓存/下载）"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "架构边界与文档纪律复核"}

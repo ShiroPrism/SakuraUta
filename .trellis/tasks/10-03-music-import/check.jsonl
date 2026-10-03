@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "验收矩阵：packages 改动须过 typecheck/test/CLI 冒烟；desktop 改动须过 build"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "批次 C 前端质量检查与类型同步"}
+{"file": "docs/adr/0041-external-playlist-import.md", "reason": "验收口径：落盘导入 / 换源 / 歌词链 / 不落清单 / 不写标签 / 合规立场"}
+{"file": "docs/adr/0011-engineering-audit-baseline.md", "reason": "静默降级反模式检查——上游失败必须显式上报而非空结果"}
+{"file": "AGENTS.md", "reason": "门禁与验证命令（check:architecture / typecheck / test 的通用要求）"}

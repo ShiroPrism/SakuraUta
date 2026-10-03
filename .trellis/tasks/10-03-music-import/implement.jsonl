@@ -1,0 +1,9 @@
+{"file": "AGENTS.md", "reason": "全仓硬约束：ADR-0038 四条边界、验证要求、文档纪律"}
+{"file": "packages/AGENTS.md", "reason": "包级底线：Node 可独立导入可测、禁止第二真相、包级验证矩阵"}
+{"file": "apps/desktop/AGENTS.md", "reason": "批次 B/C：main 服务依赖方向、handler 只做 transport、桌面端验证重点"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库边界、验证矩阵与操作不变量；新增 packages 与后端接线必读"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "批次 C 视图接线：App shell 边界与绑定表补 case 规范"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "批次 C：组件规范与每视图一个 CTA 的设计约束"}
+{"file": "docs/adr/0041-external-playlist-import.md", "reason": "本任务全部取舍与边界（含对旧分支 ADR-0012 的有意反转）"}
+{"file": "docs/glossary.md", "reason": "导入任务 / 导入 Provider 层 / 落盘导入 的术语口径"}
+{"file": "CONTEXT.md", "reason": "领域术语：外部歌单 / 远程曲目 / 换源 / 导入 的口径与 _Avoid_ 约束"}

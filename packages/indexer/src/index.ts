@@ -20,6 +20,21 @@ import {
 import { detectSubtitleFormat, parseLrcWithStats, parseSubtitle } from '@okashi/lyric-parser';
 import { withIndexWriteLock } from './writeLock.js';
 import {
+  deleteLyricsForSongIds,
+  deleteRemoteTrackRows,
+  ensureRemoteSchema,
+  findOrphanRemoteSongIds,
+  hasLyricsProjection,
+  listRemoteTracksWithLyrics,
+  markRemoteTrackDownloadedRow,
+  readRemoteTrackRecord,
+  replaceRemotePlaylistTracks,
+  upsertRemotePlaylistRow,
+  upsertRemoteTrackRow,
+  type RemotePlaylistMeta,
+  type RemoteTrackInput
+} from './remote.js';
+import {
   DriveCircuit,
   mapWithConcurrency,
   normalizeScanArgs,
@@ -34,6 +49,25 @@ import {
 } from './scanner.js';
 
 export type { SongFile } from './scanner.js';
+
+/**
+ * 远程曲目目录的公开面（ADR-0042）：类型 + 读助手（桌面端只读连接复用同一份 SQL）。
+ * 写路径是 `SqliteIndexer` 的方法（索引库写锁内），不在本导出里。
+ */
+export {
+  REMOTE_LYRIC_STATES,
+  readRemotePlaylistRow,
+  readRemotePlaylistSummaries,
+  readRemotePlaylistTracks,
+  readRemoteTrackRecord,
+  readRemoteTrackRecords,
+  type RemoteLyricState,
+  type RemotePlaylistMeta,
+  type RemotePlaylistRecord,
+  type RemotePlaylistSummary,
+  type RemoteTrackInput,
+  type RemoteTrackRecord
+} from './remote.js';
 
 /**
  * 索引库文件级跨进程写锁（ADR-0038 决策 1 的跨进程层）。协议只有一份实现（`writeLock.ts`），
@@ -1404,6 +1438,205 @@ export class SqliteIndexer implements Indexer {
         PRIMARY KEY (song_id, subtitle_path)
       );
     `);
+
+    // 远程曲目目录（ADR-0042）：三张**用户数据表**（ADR-0011 的分层概念）。
+    // rebuild 是枚举式 DELETE（只清 lyric_tokens/song_lyrics/song_state/song_subtitles），
+    // 不触碰它们；歌词经 `remote:` 投影进派生表，可幂等重投影再生。
+    ensureRemoteSchema(db);
+  }
+
+  /**
+   * 远程曲目目录的写入方法（ADR-0042）——索引库**远程写入的唯一实现处**。
+   *
+   * 形态刻意是「逐曲」：在线导入在 worker 内逐曲调用 `upsertRemoteTrack` + `projectRemoteTrack`，
+   * 取消（worker.terminate）时已落进度保留、重跑 = 续传；结束时 `finalizeRemotePlaylist`
+   * 落定成员与顺序并清理孤儿。每步各自持一次写锁（网络等待期间**不**占锁）。
+   */
+  async upsertRemotePlaylist(meta: RemotePlaylistMeta): Promise<number> {
+    return withIndexWriteLock(this.dbPath, 'remote-sync', async () => {
+      const db = new Database(this.dbPath);
+      try {
+        this.ensureSchema(db);
+        this.applyPerformancePragmas(db);
+        return upsertRemotePlaylistRow(db, meta, Date.now());
+      } finally {
+        db.close();
+      }
+    });
+  }
+
+  /** 逐曲 upsert（返回派生的 `remote:` songId）。 */
+  async upsertRemoteTrack(track: RemoteTrackInput): Promise<string> {
+    return withIndexWriteLock(this.dbPath, 'remote-sync', async () => {
+      const db = new Database(this.dbPath);
+      try {
+        this.ensureSchema(db);
+        this.applyPerformancePragmas(db);
+        return upsertRemoteTrackRow(db, track, Date.now());
+      } finally {
+        db.close();
+      }
+    });
+  }
+
+  /** 投影单曲歌词（幂等：已有投影且未 force 时跳过；无歌词 / 无时间轴状态不投影）。 */
+  async projectRemoteTrack(songId: string, options?: { force?: boolean }): Promise<boolean> {
+    return withIndexWriteLock(this.dbPath, 'remote-project', async () => {
+      const db = new Database(this.dbPath);
+      try {
+        this.ensureSchema(db);
+        this.applyPerformancePragmas(db);
+        return this.projectRemoteTrackUnlocked(db, songId, options?.force ?? false);
+      } finally {
+        db.close();
+      }
+    });
+  }
+
+  /**
+   * 全量补投影：rebuild 收尾链的 `reproject` 任务入口（rebuild 清空了派生表后调用）。
+   * 幂等 —— 已有投影的曲目跳过；返回本次新投影数。
+   */
+  async reprojectRemoteLyrics(): Promise<{ projected: number; total: number }> {
+    return withIndexWriteLock(this.dbPath, 'remote-project', async () => {
+      const db = new Database(this.dbPath);
+      try {
+        this.ensureSchema(db);
+        this.applyPerformancePragmas(db);
+        const rows = listRemoteTracksWithLyrics(db);
+        let projected = 0;
+        const run = db.transaction(() => {
+          for (const row of rows) {
+            if (this.projectRemoteTrackUnlocked(db, row.songId, false)) {
+              projected += 1;
+            }
+          }
+        });
+        run();
+        return { projected, total: rows.length };
+      } finally {
+        db.close();
+      }
+    });
+  }
+
+  /** 落定歌单成员与顺序；清理孤儿（不属任何歌单且无本地链接）的曲目行与投影。 */
+  async finalizeRemotePlaylist(playlistRowId: number, songIds: string[]): Promise<{ pruned: string[] }> {
+    return withIndexWriteLock(this.dbPath, 'remote-sync', async () => {
+      const db = new Database(this.dbPath);
+      try {
+        this.ensureSchema(db);
+        this.applyPerformancePragmas(db);
+        let pruned: string[] = [];
+        const run = db.transaction(() => {
+          replaceRemotePlaylistTracks(db, playlistRowId, songIds);
+          pruned = findOrphanRemoteSongIds(db);
+          if (pruned.length > 0) {
+            deleteLyricsForSongIds(db, pruned);
+            deleteRemoteTrackRows(db, pruned);
+          }
+        });
+        run();
+        return { pruned };
+      } finally {
+        db.close();
+      }
+    });
+  }
+
+  /**
+   * 标记远程曲目已下载为本地，并**退役其投影**（ADR-0042 决策 4）：同一首歌此后由本地
+   * 文件承载（本地 songId 进索引），远程投影删除以免搜索双身份命中。`remote_tracks` 行保留
+   * （记录 provider/来源/歌单成员关系与本地链接）。一次性多曲（整单下载）用 `songIds` 数组。
+   */
+  async markRemoteDownloaded(songIds: string[], localSongIdOf: (songId: string) => string | null): Promise<void> {
+    return withIndexWriteLock(this.dbPath, 'remote-sync', async () => {
+      const db = new Database(this.dbPath);
+      try {
+        this.ensureSchema(db);
+        this.applyPerformancePragmas(db);
+        const run = db.transaction(() => {
+          const now = Date.now();
+          const retired: string[] = [];
+          for (const songId of songIds) {
+            const localSongId = localSongIdOf(songId);
+            if (!localSongId) {
+              continue;
+            }
+            if (markRemoteTrackDownloadedRow(db, songId, localSongId, now)) {
+              retired.push(songId);
+            }
+          }
+          if (retired.length > 0) {
+            deleteLyricsForSongIds(db, retired);
+          }
+        });
+        run();
+      } finally {
+        db.close();
+      }
+    });
+  }
+
+  /**
+   * 投影内核：`remote_tracks.lyric_lrc` → `song_lyrics` / `lyric_tokens`。
+   *
+   * 与阶段一入库**同一条**写路径：`parseLrcWithStats`（署名行已排除）→ 行级路由
+   * （`detectSongPrimaryLanguage` 歌曲级主语种）→ `line_token_cache` 命中复用 /
+   * 未命中兜底 token → `buildRecordsFromTokens` → `upsertWithDb`。真实 token 由随后的
+   * `enrich` 补齐（两阶段入库，ADR-0007）。返回是否发生了写入。
+   */
+  private projectRemoteTrackUnlocked(db: Database.Database, songId: string, force: boolean): boolean {
+    const record = readRemoteTrackRecord(db, songId);
+    if (!record || record.lyricState !== 'ok') {
+      return false;
+    }
+    const lrc = record.lyricLrc;
+    if (!lrc || lrc.trim().length === 0) {
+      return false;
+    }
+
+    const existing = hasLyricsProjection(db, songId);
+    if (existing && !force) {
+      return false;
+    }
+    if (existing) {
+      deleteLyricsForSongIds(db, [songId]);
+    }
+
+    const parsed = parseLrcWithStats(lrc, songId);
+    const lines = parsed.lines
+      .filter((line) => line.rawText.trim().length > 0)
+      .map((line) => ({
+        time: line.time,
+        rawText: line.rawText,
+        endTime: null as number | null
+      }));
+    if (lines.length === 0) {
+      return false;
+    }
+
+    const context: LanguageContext = {
+      songPrimary: detectSongPrimaryLanguage(lines.map((line) => line.rawText))
+    };
+    const keys = lines.map((line) =>
+      lineTokenKey(line.rawText, detectLanguage(line.rawText, context), this.jaDictKind)
+    );
+    const cache = this.readLineTokenCache(
+      db,
+      keys.filter((key) => key.length > 0)
+    );
+    const tokensPerLine = lines.map((line, index) => {
+      const key = keys[index];
+      if (!key) {
+        return [] as Token[];
+      }
+      return cache.get(key) ?? tokenizeFallback(line.rawText, context);
+    });
+
+    const { records } = this.buildRecordsFromTokens(songId, lines, tokensPerLine);
+    this.upsertWithDb(db, records);
+    return true;
   }
 }
 

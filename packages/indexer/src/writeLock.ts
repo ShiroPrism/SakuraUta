@@ -34,7 +34,15 @@ import { threadId } from 'node:worker_threads';
 const MAX_TAKEOVER_ATTEMPTS = 3;
 
 /** 锁文件的持有者种类：与 `@okashi/indexer` 的五个公开写方法一一对应（拒绝消息要说清"谁在干什么"）。 */
-export type IndexWriteMode = 'rebuild' | 'index' | 'upsert' | 'backfill-durations' | 'enrich-tokens';
+export type IndexWriteMode =
+  | 'rebuild'
+  | 'index'
+  | 'upsert'
+  | 'backfill-durations'
+  | 'enrich-tokens'
+  // 远程曲目目录与投影（ADR-0042）：remote-sync = 歌单/曲目/落定写入；remote-project = 歌词投影。
+  | 'remote-sync'
+  | 'remote-project';
 
 /** 锁文件内容（一次性写入后关闭句柄；`nonce` 是本次持有期的随机指纹）。 */
 export interface IndexLockRecord {

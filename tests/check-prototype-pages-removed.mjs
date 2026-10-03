@@ -1,5 +1,6 @@
 /**
- * 回归检查：三个原型页（首页=最近播放 / 歌单 / 导入）已彻底移除，且「搜词」是落地页（0.34.0）。
+ * 回归检查：两个原型页（首页=最近播放 / 歌单）已彻底移除，「导入」原型页的 mock 语义不得复活
+ * （该页已于 0.40.0 以**真实功能**重建），且「搜词」是落地页（0.34.0）。
  *
  * 用法：
  *   pnpm check:prototype-pages                                    # 扫本仓库（默认）
@@ -26,7 +27,7 @@
  * 下一次「顺手清理」就不必靠人肉回归来守。
  *
  * ⚠️ 但本脚本**替代不了实机验收**：`.vue` 模板层的事实（陈旧 hash 收敛到 `#/search`、侧栏选中态与
- * `aria-current`、七个视图切换零 console 错误、三条「从搜索进播放」交叉边）只能靠真机走一遍 ——
+ * `aria-current`、八个视图切换零 console 错误、三条「从搜索进播放」交叉边）只能靠真机走一遍 ——
  * 覆盖面见 `apps/desktop/AGENTS.md` 的 App shell 条款；判据见任务的 AC1–AC10。
  *
  * ── ⚠️ 自指陷阱：本文件里的符号一律用 `sym(...)` 片段拼出 ──────────────────────
@@ -85,8 +86,10 @@ const ROUTER_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/router.ts');
 const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts');
 
 // ── 契约常量（唯一定义处；下面几组断言都从同一份常量出发）────────────────────
-const EXPECTED_VIEWS = ['search', 'library', 'folders', 'word-stats', 'gojuuon', 'tokenize', 'settings'];
-const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '歌词统计', '五十音', '分词', '设置'];
+// ⚠️ 「导入」自 0.40.0 起以**真实功能**（外部歌单导入）重建，故回到本清单——
+// 本脚本的反 mock 语义不受影响（纯 mock 的导入原型数据仍在组 D 的死符号清单里）。
+const EXPECTED_VIEWS = ['search', 'library', 'folders', 'import', 'word-stats', 'gojuuon', 'tokenize', 'settings'];
+const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '导入', '歌词统计', '五十音', '分词', '设置'];
 
 const read = (file) => {
   try {
@@ -123,7 +126,7 @@ const sliceArrayLiteral = (source, marker) => {
 };
 
 // ── 断言组 A：侧栏契约 ───────────────────────────────────────────────────────
-test('A. 侧栏恰好 7 项，id 与 label 序列固定（搜词在首项）', () => {
+test('A. 侧栏恰好 8 项，id 与 label 序列固定（搜词在首项）', () => {
   const source = read(ROUTER_SOURCE);
   const block = sliceArrayLiteral(source, 'export const SIDEBAR_ITEMS');
   // ⚠️ 引号一律写成 `['"]` 字符类：把某条写成双引号时，`'…'` 形状的正则会**静默跳过**它
@@ -141,11 +144,12 @@ test('A. 侧栏恰好 7 项，id 与 label 序列固定（搜词在首项）', (
   assert.deepEqual(
     entries.map((entry) => entry.label),
     EXPECTED_LABELS,
-    '侧栏 label 序列：不得出现「首页」「歌单」「导入」'
+    '侧栏 label 序列：不得出现「首页」「歌单」'
   );
 
   // 已删视图的 Lucide 图标不得残留：漏删 import 不会被 eslint 默认规则拦住（步骤 2.5）。
-  for (const icon of ['House', 'ListMusic', 'Download']) {
+  // ⚠️ `Download` 已随「导入」真实功能启用，故不在禁止清单内（`House` / `ListMusic` 仍是死符号）。
+  for (const icon of ['House', 'ListMusic']) {
     assert.ok(!new RegExp(`\\b${icon}\\b`).test(source), `router.ts 不应再 import / 使用已删视图的图标 ${icon}`);
   }
 });
@@ -168,20 +172,13 @@ test('B. 路由契约：/ 重定向到 /search，已删路由与 name 零残留'
     sym('name: ', "'home'"),
     sym('name: ', "'playlists'"),
     sym('name: ', "'playlist", "-detail'"),
-    sym('name: ', "'import'"),
     sym('component: ', 'Home', 'View'),
-    sym("path: '/playlists"),
-    sym("path: '/import")
+    sym("path: '/playlists")
   ]) {
     assert.ok(!source.includes(forbidden), `router.ts 不得再出现 ${forbidden}`);
   }
 
-  for (const component of [
-    sym('Home', 'View'),
-    sym('Playlist', 'List', 'View'),
-    sym('Playlist', 'Detail', 'View'),
-    sym('Import', 'View')
-  ]) {
+  for (const component of [sym('Home', 'View'), sym('Playlist', 'List', 'View'), sym('Playlist', 'Detail', 'View')]) {
     assert.ok(!source.includes(component), `router.ts 不得再引用已删视图组件 ${component}`);
   }
 });
@@ -193,7 +190,7 @@ test('C. ViewId 联合类型与侧栏 id 集合完全一致', () => {
   assert.ok(declaration, 'types/ui.ts 里找不到 ViewId 联合类型声明');
 
   const members = [...declaration[1].matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]);
-  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 7 个顶层视图 id（顺序不作要求，集合必须相等）');
+  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 8 个顶层视图 id（顺序不作要求，集合必须相等）');
 });
 
 // ── 断言组 D：死符号零命中 ───────────────────────────────────────────────────
@@ -258,12 +255,12 @@ const DEAD_SYMBOLS = [
   sym('recently', '-played'),
   sym('use', 'Recently', 'Played'),
   sym('use', 'Playlists'),
-  sym('use', 'Import'),
+  // ⚠️ 导入视图与其 composable 已随「导入」真实功能重建，不再是死符号（0.40.0）；
+  // 但纯 mock 的导入原型数据仍是死符号，保持断言（见下 `sym('MOCK', …)` 那条）。
   sym('MOCK', '_RECENTLY_', 'PLAYED'),
   sym('MOCK', '_PLAYLISTS'),
   sym('MOCK', '_IMPORT_'),
   sym('Home', 'View'),
-  sym('Import', 'View'),
   sym('Playlist', 'List', 'View'),
   sym('Playlist', 'Detail', 'View'),
   sym('Playlist', 'Card'),

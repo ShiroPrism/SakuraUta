@@ -10,6 +10,7 @@ import type { useAudioPlayer } from './useAudioPlayer.js';
 import type { useDerivedDataRefresh } from './useDerivedDataRefresh.js';
 import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
+import type { useImport } from './useImport.js';
 import type { useLibraryFolders } from './useLibraryFolders.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
 import type { usePlaybackPanels } from './usePlaybackPanels.js';
@@ -40,6 +41,8 @@ export interface ViewBindingContext {
    * 展开态只留内存（ADR-0018 的曲库变更会经 `refreshSongs` 自动重建本树，无需新订阅）。
    */
   folders: ReturnType<typeof useLibraryFolders>;
+  /** 外部歌单导入（导入视图的取数与进度状态；轮询生命周期见 useImport）。 */
+  importer: ReturnType<typeof useImport>;
   wordStats: ReturnType<typeof useWordStats>;
   gojuuon: ReturnType<typeof useGojuuon>;
   gojuuonLine: ReturnType<typeof useGojuuonLinePlayback>;
@@ -112,7 +115,8 @@ export interface ViewBindingContext {
 }
 
 export function useViewBindings(context: ViewBindingContext): ComputedRef<Record<string, unknown>> {
-  const { nav, appearance, search, songLibrary, folders, wordStats, gojuuon, gojuuonLine, tokenizer } = context;
+  const { nav, appearance, search, songLibrary, folders, importer, wordStats, gojuuon, gojuuonLine, tokenizer } =
+    context;
   const { settings, lyrics, hitContext, linePlayback } = context;
   const { audio, derived, shell, panels, video, volumeTrim, trimTruncated } = context;
 
@@ -271,6 +275,28 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onCollapseAll: folders.collapseAll,
           onPlay: shell.playSongFromList,
           onRefresh: songLibrary.refreshSongs
+        };
+      case 'import':
+        // 外部歌单导入：只投影 useImport 的状态与动作，视图内不持状态、不发请求。
+        // 轮询生命周期（离开视图即停）由 useImport 的 isActive 负责，不在这张表里。
+        return {
+          url: importer.url.value,
+          preview: importer.preview.value,
+          progress: importer.progress.value,
+          error: importer.error.value,
+          isLoadingPreview: importer.isLoadingPreview.value,
+          isStarting: importer.isStarting.value,
+          isRunning: importer.isRunning.value,
+          hasStarted: importer.hasStarted.value,
+          canPreview: importer.canPreview.value,
+          canStart: importer.canStart.value,
+          'onUpdate:url': (value: string) => {
+            importer.url.value = value;
+          },
+          onPreview: importer.previewPlaylist,
+          onStart: importer.start,
+          onCancel: importer.cancel,
+          onReset: importer.reset
         };
       case 'word-stats':
         return {

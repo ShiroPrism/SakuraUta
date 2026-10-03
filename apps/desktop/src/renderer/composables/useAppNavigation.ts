@@ -15,6 +15,7 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   search: '搜词',
   library: '歌曲库',
   folders: '文件夹',
+  import: '导入',
   'word-stats': '歌词统计',
   gojuuon: '五十音',
   tokenize: '分词',

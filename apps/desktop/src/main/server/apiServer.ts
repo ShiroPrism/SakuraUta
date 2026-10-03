@@ -46,6 +46,13 @@ import {
   handleVideoFileRequest,
   handleVideoPathRequest
 } from '../handlers/mediaHandlers.js';
+import {
+  handleImportCancelRequest,
+  handleImportPreviewRequest,
+  handleImportStartRequest,
+  handleImportStatusRequest,
+  type ImportHandlerContext
+} from '../handlers/importHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import { handleAnkiCardsRequest, type AnkiCardsContext } from '../handlers/ankiHandlers.js';
 import {
@@ -70,6 +77,7 @@ import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
 import * as ttsService from '../services/ttsService.js';
 import * as ankiService from '../services/ankiService.js';
+import * as importService from '../services/importService.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
@@ -215,6 +223,33 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleTtsCacheClearRequest(req, res, ttsCtx)) {
+      return;
+    }
+
+    // 外部歌单导入（@okashi/music-import）：独立服务，单飞任务 + HTTP 轮询进度。
+    // 与 TTS 同级的独立小段，不进既有依赖链；任务生命周期与落盘在 services/importService.ts。
+    const importCtx: ImportHandlerContext = {
+      isRunning: () => importService.isRunning(),
+      hasPreview: () => importService.hasPreview(),
+      preview: (url) => importService.previewPlaylist(url),
+      start: () => importService.start(),
+      getStatus: () => importService.getStatus(),
+      cancel: () => importService.cancel()
+    };
+
+    if (await handleImportPreviewRequest(req, res, importCtx)) {
+      return;
+    }
+
+    if (await handleImportStartRequest(req, res, importCtx)) {
+      return;
+    }
+
+    if (await handleImportStatusRequest(req, res, importCtx)) {
+      return;
+    }
+
+    if (await handleImportCancelRequest(req, res, importCtx)) {
       return;
     }
 

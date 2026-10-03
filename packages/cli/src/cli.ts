@@ -13,6 +13,14 @@ import {
   type TokenizerDictionarySettings
 } from '@okashi/jp-nlp';
 import { SqliteSearchService, type SearchHit } from '@okashi/search';
+import {
+  createLrclibClient,
+  createMetingClient,
+  parsePlaylistId,
+  resolveTrackSource,
+  type MetingClient,
+  type RemoteTrack
+} from '@okashi/music-import';
 import { DictionaryStore, importYomitanZip } from '@okashi/dictionary';
 import {
   TtsCache,
@@ -150,6 +158,7 @@ function printUsage(): void {
   console.log('  okashi rebuild');
   console.log('  okashi backfill-durations');
   console.log('  okashi enrich-tokens');
+  console.log('  okashi import --plan <url> [--limit <n>]');
   console.log('  okashi dict import <zip-path>');
   console.log('  okashi dict list');
   console.log('  okashi dict remove <dictionary-id>');
@@ -612,6 +621,121 @@ async function handleTts(rest: string[]): Promise<void> {
   }
 }
 
+interface ImportPlanArgs {
+  planUrl?: string;
+  limit?: number;
+}
+
+function parseImportArgs(rest: string[]): ImportPlanArgs {
+  const args: ImportPlanArgs = {};
+  for (let i = 0; i < rest.length; i += 1) {
+    const arg = rest[i];
+    const takeValue = (flag: string): string => {
+      const value = rest[i + 1];
+      if (value === undefined) {
+        throw new Error(`${flag} 缺少参数值`);
+      }
+      i += 1;
+      return value;
+    };
+    if (arg === '--plan') {
+      args.planUrl = takeValue(arg);
+    } else if (arg === '--limit') {
+      args.limit = Number(takeValue(arg));
+    } else if (arg.startsWith('--')) {
+      throw new Error(`未知参数: ${arg}`);
+    } else {
+      throw new Error(`多余的位置参数: ${arg}（用法：import --plan <url>）`);
+    }
+  }
+  return args;
+}
+
+/** 单曲歌词探测（粗粒度：原平台 → LRCLIB），返回人类可读结论。 */
+async function probeImportLyrics(
+  meting: MetingClient,
+  lrclib: ReturnType<typeof createLrclibClient>,
+  track: RemoteTrack
+): Promise<string> {
+  try {
+    const payload = await meting.lyric(track.lyricId ?? track.id, track.platform);
+    if (payload.lyric && payload.lyric.trim()) {
+      return `平台(${track.platform}${payload.tlyric && payload.tlyric.trim() ? '+译文' : ''})`;
+    }
+  } catch {
+    // 回落 LRCLIB
+  }
+  try {
+    const lrc = await lrclib.findLyrics({ title: track.title, artists: track.artists, durationMs: track.durationMs });
+    if (lrc && lrc.trim()) return 'LRCLIB';
+  } catch (error) {
+    return `LRCLIB 失败：${error instanceof Error ? error.message : String(error)}`;
+  }
+  return '无';
+}
+
+/**
+ * `import --plan <url>` dry-run 子命令（design.md §8 / ADR-0041）。
+ *
+ * 只打印歌单信息 + 逐曲「取源/换源 + 歌词」**计划**，**零落盘、零副作用**
+ * （不写文件、不改索引；仅做只读网络请求）。`--limit <n>` 可只规划前 n 首。
+ * 真实落盘导入在桌面端「导入」视图；本命令是开发 / 运维侧的可行性冒烟。
+ */
+async function handleImportPlan(rest: string[]): Promise<void> {
+  let args: ImportPlanArgs;
+  try {
+    args = parseImportArgs(rest);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+    return;
+  }
+  if (!args.planUrl) {
+    console.error('Missing <url>（用法：import --plan <url>）');
+    process.exitCode = 1;
+    return;
+  }
+  if (args.limit !== undefined && (!Number.isFinite(args.limit) || args.limit < 1)) {
+    console.error(`--limit 必须是正整数：${String(args.limit)}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  try {
+    const meting = createMetingClient();
+    const lrclib = createLrclibClient();
+    const playlistId = parsePlaylistId(args.planUrl);
+    const playlist = await meting.playlist(playlistId);
+    const tracks = args.limit ? playlist.tracks.slice(0, args.limit) : playlist.tracks;
+
+    console.log(`歌单：${playlist.name}（平台=${playlist.platform}, id=${playlist.id}）`);
+    console.log(`曲目：${playlist.tracks.length} 首（本轮计划 ${tracks.length} 首）`);
+
+    for (const [index, track] of tracks.entries()) {
+      let sourceText;
+      try {
+        const source = await resolveTrackSource(track, meting);
+        sourceText =
+          source.resolvedFrom === track.platform ? `主平台(${source.resolvedFrom})` : `换源 → ${source.resolvedFrom}`;
+      } catch (error) {
+        sourceText = `失败：${error instanceof Error ? error.message : String(error)}`;
+      }
+      const lyricText = await probeImportLyrics(meting, lrclib, track);
+      const playable = track.playable ? '' : `  [平台置灰: ${track.unplayableReason ?? 'unknown'}]`;
+      console.log(
+        `[${index + 1}] ${track.artists.join('、') || 'Unknown'} - ${track.title}${playable}\n` +
+          `    取源: ${sourceText}\n` +
+          `    歌词: ${lyricText}`
+      );
+    }
+
+    console.log('（dry-run：未落盘、未改动索引）');
+  } catch (error) {
+    console.error(`导入计划失败：${error instanceof Error ? error.message : String(error)}`);
+    process.exitCode = 1;
+  }
+}
+
 async function main(): Promise<void> {
   const argv = process.argv.slice(2);
   // 兼容 `pnpm dev:cli -- <cmd>`：pnpm 会把 "--" 原样透传进来
@@ -659,6 +783,11 @@ async function main(): Promise<void> {
       console.error(error.message);
       process.exitCode = 1;
     }
+    return;
+  }
+
+  if (command === 'import') {
+    await handleImportPlan(rest);
     return;
   }
 

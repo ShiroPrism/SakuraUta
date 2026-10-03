@@ -9,9 +9,10 @@ import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
  *
  * 与 `SIDEBAR_ITEMS` 的 id **一一对应** —— 侧栏高亮（`currentView === item.id`）与
  * `pageTitle` 都直接按这个对应关系派生，所以不存在「不占侧栏入口的子视图」值。
- * 0.34.0 起「首页（最近播放）/ 歌单 / 导入」三个原型页连同它们的 id 一起移除。
+ * 0.34.0 起「首页（最近播放）/ 歌单」两个原型页连同它们的 id 一起移除；
+ * 「导入」曾作为纯 mock 原型页下线，现以真实功能（外部歌单导入）重建。
  */
-export type ViewId = 'search' | 'library' | 'folders' | 'word-stats' | 'gojuuon' | 'tokenize' | 'settings';
+export type ViewId = 'search' | 'library' | 'folders' | 'import' | 'word-stats' | 'gojuuon' | 'tokenize' | 'settings';
 
 /**
  * 全屏播放面板左栏页签（ADR-0024）。

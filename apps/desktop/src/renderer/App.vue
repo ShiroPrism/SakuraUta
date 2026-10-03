@@ -235,6 +235,7 @@ import { useAnki } from './composables/useAnki.js';
 import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
 import { useGojuuon } from './composables/useGojuuon.js';
 import { useGojuuonLinePlayback } from './composables/useGojuuonLinePlayback.js';
+import { useImport } from './composables/useImport.js';
 import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
 import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
@@ -316,6 +317,11 @@ const gojuuon = useGojuuon({
   onStopPlayback: () => gojuuonLine.stopGojuuonLine()
 });
 const tokenizer = useTokenizer();
+// 外部歌单导入：轮询只在停留于导入视图时开启（离开即停、回到且仍在跑则续），
+// 故把「当前是否在导入页」作为活跃判据注入，而不是让视图自持状态。
+const importer = useImport({
+  isActive: computed(() => nav.currentView.value === 'import')
+});
 const songLineStore = useSongLyrics();
 
 // 歌词显示状态（字号、偏移、右键菜单、翻译/罗马音开关）
@@ -1186,6 +1192,7 @@ const viewBindings = useViewBindings({
   search,
   songLibrary,
   folders: folderTree,
+  importer,
   wordStats,
   gojuuon,
   gojuuonLine,

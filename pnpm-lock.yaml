@@ -74,6 +74,9 @@ importers:
       '@okashi/lyric-parser':
         specifier: workspace:*
         version: link:../../packages/lyric-parser
+      '@okashi/music-import':
+        specifier: workspace:*
+        version: link:../../packages/music-import
       '@okashi/search':
         specifier: workspace:*
         version: link:../../packages/search
@@ -162,6 +165,9 @@ importers:
       '@okashi/jp-nlp':
         specifier: workspace:*
         version: link:../jp-nlp
+      '@okashi/music-import':
+        specifier: workspace:*
+        version: link:../music-import
       '@okashi/search':
         specifier: workspace:*
         version: link:../search
@@ -225,6 +231,12 @@ importers:
       '@okashi/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/music-import:
+    dependencies:
+      '@meting/core':
+        specifier: ^1.6.1
+        version: 1.6.1
 
   packages/search:
     dependencies:
@@ -966,6 +978,9 @@ packages:
   '@malept/flatpak-bundler@0.4.0':
     resolution: {integrity: sha512-9QOtNffcOF/c1seMCDnjckb3R9WHcG34tky+FHpNKKCW0wc/scYLwMtO+ptyGUfMW0/b/n4qRiALlaFHc9Oj7Q==}
     engines: {node: '>= 10.0.0'}
+
+  '@meting/core@1.6.1':
+    resolution: {integrity: sha512-6LPRZlZc8hUc0Jmg74tbMBLeoyXoyttPBLoNNpybLZ6GY+de95h9w3YQGh0yDwnrSivqcHMGZ5u5VJym5PdY1w==}
 
   '@noble/hashes@1.4.0':
     resolution: {integrity: sha512-V1JJ1WTRUqHHrOSh597hURcMqVKVGL/ea3kv0gSnEdsEZ0/+VyPghM1lMNGc00z7CIQorSvbKpuJkxvuHbvdbg==}
@@ -4027,6 +4042,8 @@ snapshots:
       tmp-promise: 3.0.3
     transitivePeerDependencies:
       - supports-color
+
+  '@meting/core@1.6.1': {}
 
   '@noble/hashes@1.4.0': {}
 

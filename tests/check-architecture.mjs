@@ -2,8 +2,9 @@
 /**
  * 架构边界门禁（ADR-0038 / Trellis C0）
  *
- * 五条断言（前四条各对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`；
- * 第五条来自收口批次 `09-30-search-recall-single`，见 ADR-0039）：
+ * 七条断言（前四条各对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`；
+ * 第五条来自收口批次 `09-30-search-recall-single`，见 ADR-0039；
+ * 后两条来自外部歌单导入批次 `10-03-music-import`，见 ADR-0041）：
  *
  * | 门禁 id | 断言 | 收敛批次 |
  * | --- | --- | --- |
@@ -12,6 +13,8 @@
  * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on* / getAppInfo），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
  * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
  * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/jp-nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
+ * | `import-provider-single-implementation` | `@meting/core` 只在 `packages/music-import/src/providers/meting.ts` 引用 | `10-03-music-import`（ADR-0041） |
+ * | `renderer-no-external-music-domains` | renderer 不直连外部音乐平台域名（业务只经 `/api/import/*`） | `10-03-music-import`（ADR-0041） |
  *
  * ## 豁免机制（可见的债，不是静默放过）
  *
@@ -99,6 +102,32 @@ export const GATES = [
         regex:
           /(expandKanaVariants|expandReadingCandidates|expandKanjiVariants|expandJapaneseVerbForms|SEARCH_CANDIDATE_BUDGET)\s*[=(]/,
         hint: '候选编排只在 @okashi/jp-nlp 的 buildSearchCandidates；调用方只传 SEARCH_CANDIDATE_PRESETS、自行 slice 预算（golden：pnpm check:search-recall）'
+      }
+    ],
+    allowlist: []
+  },
+  {
+    id: 'import-provider-single-implementation',
+    title: '@meting/core 只在 packages/music-import/src/providers/meting.ts 引用（ADR-0041）',
+    scopes: ['packages', 'apps/desktop/src'],
+    patterns: [
+      {
+        // 取**导入语句形态**：`declare module '@meting/core'`（src/meting.d.ts 的本地声明）不得误命中，
+        // 故要求前面有 `from` 或 `require(` —— 裸 /@meting\/core/ 会把 d.ts 也扫进来。
+        regex: /from\s*['"]@meting\/core|require\(\s*['"]@meting\/core/,
+        hint: '@meting/core 唯一引用点是 packages/music-import/src/providers/meting.ts；其它模块经 @okashi/music-import 使用'
+      }
+    ],
+    allowlist: ['packages/music-import/src/providers/meting.ts']
+  },
+  {
+    id: 'renderer-no-external-music-domains',
+    title: 'renderer 不直连外部音乐平台域名（业务只经 /api/import/*）',
+    scopes: ['apps/desktop/src/renderer'],
+    patterns: [
+      {
+        regex: /music\.163\.com|lrclib\.net|y\.qq\.com|kuwo\.cn|kugou\.com/,
+        hint: '外部音乐平台域名只在 main / packages 侧访问；renderer 经 apiClient 打 /api/import/*（ADR-0041）'
       }
     ],
     allowlist: []
@@ -385,11 +414,48 @@ test('夹具：single-recall-orchestration 检出调用方重写编排，放行�
   }
 });
 
+test('夹具：import-provider-single-implementation 只放行 providers/meting.ts，不误伤 declare module', async () => {
+  const root = await makeFixtureRoot({
+    // 白名单：唯一合法引用点，即使命中也不违规
+    'packages/music-import/src/providers/meting.ts': "import Meting from '@meting/core';",
+    // 本地类型声明：`declare module '@meting/core'` 不含 from/require(，不得命中
+    'packages/music-import/src/meting.d.ts': "declare module '@meting/core' {\n  export default class Meting {}\n}",
+    // 违规：desktop main 直接 require
+    'apps/desktop/src/main/services/x.ts': "const Meting = require('@meting/core');",
+    // 违规：其它包直接 import
+    'packages/other/src/y.ts': "import Meting from '@meting/core';"
+  });
+  try {
+    const result = await scanGate(gateById('import-provider-single-implementation'), root);
+    assert.equal(result.violations.length, 2, '白名单文件与 declare module 形态都不计');
+    const files = result.violations.map((v) => v.file).sort();
+    assert.deepEqual(files, ['apps/desktop/src/main/services/x.ts', 'packages/other/src/y.ts']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('夹具：renderer-no-external-music-domains 检出平台域名，注释说明不算', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/renderer/views/a.vue': '<script setup>const u = "https://music.163.com/playlist?id=1";</script>',
+    'apps/desktop/src/renderer/utils/b.ts': 'const lrclib = "https://lrclib.net/api/search";',
+    'apps/desktop/src/renderer/composables/c.ts': '// 历史：曾直连 y.qq.com / kuwo.cn，现统一走 /api/import/*'
+  });
+  try {
+    const result = await scanGate(gateById('renderer-no-external-music-domains'), root);
+    assert.equal(result.violations.length, 2, '注释行不计，两处真实引用各命中一次');
+    const files = result.violations.map((v) => v.file).sort();
+    assert.deepEqual(files, ['apps/desktop/src/renderer/utils/b.ts', 'apps/desktop/src/renderer/views/a.vue']);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
-// 仓库扫描：五条门禁在真实仓库上的结果（豁免以 WARN 呈现）
+// 仓库扫描：七条门禁在真实仓库上的结果（豁免以 WARN 呈现）
 // ---------------------------------------------------------------------------
 
-test('仓库扫描：五条门禁无未豁免命中', async () => {
+test('仓库扫描：七条门禁无未豁免命中', async () => {
   const results = await scanAllGates(CLI_ROOT);
   for (const result of results) {
     for (const exemption of result.exemptions) {

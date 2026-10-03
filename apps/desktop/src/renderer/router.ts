@@ -1,9 +1,10 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import { Search, Library, FolderTree, ChartColumn, Grid3x3, ScanText, Settings } from '@lucide/vue';
+import { Search, Library, FolderTree, Download, ChartColumn, Grid3x3, ScanText, Settings } from '@lucide/vue';
 import SearchView from './views/SearchView.vue';
 import LibraryView from './views/LibraryView.vue';
 import FoldersView from './views/FoldersView.vue';
+import ImportView from './views/ImportView.vue';
 import WordStatsView from './views/WordStatsView.vue';
 import GojuuonView from './views/GojuuonView.vue';
 import TokenizerView from './views/TokenizerView.vue';
@@ -29,6 +30,9 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
   // 「文件夹」= 按磁盘目录浏览曲库（领域术语是「曲库目录」，见 CONTEXT.md）。
   // 位置紧随「歌曲」：两者是同一份数据的两种切法，相邻才读得出这层关系。
   { id: 'folders', label: '文件夹', icon: FolderTree },
+  // 「导入」产出的是本地曲库文件（下载 → 落盘 → 增量索引），与「歌曲」「文件夹」
+  // 同属"曲库内容"这一簇，故紧随其后；其余三项是学习/分析视图，设置收尾。
+  { id: 'import', label: '导入', icon: Download },
   { id: 'word-stats', label: '歌词统计', icon: ChartColumn },
   { id: 'gojuuon', label: '五十音', icon: Grid3x3 },
   { id: 'tokenize', label: '分词', icon: ScanText },
@@ -44,6 +48,7 @@ const routes: RouteRecordRaw[] = [
   // 选中目录走 query（`?dir=<绝对目录路径>`）：多根下相对路径会重名，且视图内 state
   // 无法在刷新后恢复。hash 模式下 query 随 fullPath 一起进 localStorage（见 afterEach）。
   { path: '/folders', name: 'folders', component: FoldersView },
+  { path: '/import', name: 'import', component: ImportView },
   { path: '/word-stats', name: 'word-stats', component: WordStatsView },
   { path: '/gojuuon', name: 'gojuuon', component: GojuuonView },
   { path: '/tokenize', name: 'tokenize', component: TokenizerView },
@@ -85,7 +90,7 @@ const isKnownViewPath = (storedPath: string): boolean => {
  * 读上次路由：新格式 { hash } 优先，兼容旧格式 { currentView, viewParams }。
  *
  * ⚠️ 白名单校验不可省：`seedInitialRoute` 用 `history.replaceState` 直接把存储值种进 URL，
- * 不走路由导航 —— 老用户机器上残留的 `/home` / `/import` / `/playlists/xxx` 会被原样种进去，
+ * 不走路由导航 —— 老用户机器上残留的 `/home` / `/playlists/xxx` 会被原样种进去，
  * 初始导航再渲染一次兜底、多一帧空白（兜底 redirect 只对**真实导航**生效）。
  * 未命中的存储值一律返回 `null` ⇒ 不种 URL ⇒ 走 `/` → `/search`。
  */

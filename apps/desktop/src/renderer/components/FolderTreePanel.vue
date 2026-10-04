@@ -4,7 +4,7 @@
   >
     <div class="flex flex-shrink-0 flex-col gap-0.5">
       <div class="flex items-center gap-2">
-        <span class="text-sm font-semibold text-[var(--ok-text-primary)]">文件夹</span>
+        <span class="text-xl font-semibold text-[var(--ok-text-primary)]">文件夹</span>
         <div class="ml-auto flex items-center gap-1">
           <button
             type="button"
@@ -26,13 +26,15 @@
           </button>
         </div>
       </div>
-      <span class="text-xs text-[var(--ok-text-muted)]">{{ directoryCount }} 个目录 · {{ songCount }} 首</span>
+      <span class="text-sm text-[var(--ok-text-muted)]">{{ directoryCount }} 个目录 · {{ songCount }} 首</span>
     </div>
 
     <div v-if="error" class="text-xs text-[var(--ok-danger)]">{{ error }}</div>
     <div v-else-if="isLoading && rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">加载中...</div>
     <div v-else-if="rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">暂无曲库目录</div>
 
+    <!-- 目录名 16px 由继承得到（body 基准，别补 text-base——撞名史见 globals.css），计数 14px；
+         与右栏歌曲列表（SongListPanel）同一批排版口径。 -->
     <ul v-else role="tree" aria-label="曲库目录树" class="ok-scroll min-h-0 flex-1 overflow-y-auto">
       <li
         v-for="row in rows"
@@ -59,14 +61,14 @@
 
         <button
           type="button"
-          class="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg pl-0.5 pr-1 text-left text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          class="flex h-8 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-lg pl-0.5 pr-1 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
           :class="row.node.id === selectedId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
           @click="$emit('select', row.node.id)"
         >
           <FolderOpen v-if="row.isExpanded" class="h-4 w-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
           <Folder v-else class="h-4 w-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
           <span class="min-w-0 flex-1 truncate">{{ row.node.name }}</span>
-          <span class="shrink-0 tabular-nums text-xs text-[var(--ok-text-muted)]">{{ row.node.songCount }}</span>
+          <span class="shrink-0 tabular-nums text-sm text-[var(--ok-text-muted)]">{{ row.node.songCount }}</span>
         </button>
       </li>
     </ul>

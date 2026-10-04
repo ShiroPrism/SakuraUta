@@ -91,8 +91,16 @@
     </div>
 
     <div v-else class="flex min-h-0 flex-1 flex-col">
+      <!-- 表格排版契约（「歌曲」页 / 「文件夹」页共用）：
+           ① 字号：表头 14、行号/标题 16（**继承 body 基准**——别补 text-base，撞名史见 globals.css）、辅助列 14；
+           ② 行卡片横向内边距 24px（`px-6`，表头同值）；卡片外的留白 = 滚动条槽（ok-scroll 的 `stable both-edges`，
+              thin ≈10.5px）+ 列表容器 px-1（4px）≈ 14.5px ⇒ 表头 ml/mr 取 15px 对齐行文字。容器 `px-1` 与表头
+              `ml-[15px]` 是**一对**，只改一边会让表头与行文字错位（mr-[15px] 是同一口径的既有写法）；
+           ③ 数值列（时长 / 大小）左对齐，**表头与数值同左**；`大小` 列宽 60px 贴住内容（常见值 50.4–58px）——
+              定宽列留太多空档会把右缘留白撑大（曾达 42.4px vs 左缘 10.8px）；该单元格 `whitespace-nowrap`，
+              极端的 4 位 MB 值（1000+ MB）溢出到列外空档（仍在卡片内）而**不是换行**。 -->
       <div
-        class="ml-2.5 mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_82px] gap-3 border-b border-[var(--ok-divider)] px-2.5 py-2 text-[11px] font-medium text-[var(--ok-text-muted)]"
+        class="ml-[15px] mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_60px] gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
       >
         <span>#</span>
         <span>歌曲</span>
@@ -101,14 +109,14 @@
         <span>大小</span>
       </div>
 
-      <div ref="listContainerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto pr-1" @scroll="onListScroll">
+      <div ref="listContainerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1" @scroll="onListScroll">
         <div class="relative" :style="{ height: `${totalListHeight}px` }">
           <div class="absolute inset-x-0 top-0" :style="{ transform: `translateY(${virtualOffset}px)` }">
             <button
               v-for="{ song, index } in virtualSongs"
               :key="song.songId"
               type="button"
-              class="mt-1 grid h-[72px] w-full cursor-pointer grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_82px] items-center gap-3 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-2.5 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+              class="mt-1 grid h-[72px] w-full cursor-pointer grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_60px] items-center gap-3 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
               :class="
                 song.songId === playingSongId
                   ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
@@ -117,7 +125,7 @@
               :aria-label="`播放 ${song.title} - ${song.artist}`"
               @click="$emit('play', song)"
             >
-              <span class="text-xs tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
+              <span class="tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
 
               <span class="flex min-w-0 items-center gap-3">
                 <span
@@ -136,7 +144,7 @@
                 </span>
                 <span class="min-w-0">
                   <span
-                    class="flex min-w-0 items-center gap-1 truncate text-sm font-medium"
+                    class="flex min-w-0 items-center gap-1 truncate font-medium"
                     :class="
                       song.songId === playingSongId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'
                     "
@@ -148,15 +156,15 @@
                     />
                     <span class="truncate">{{ song.title }}</span>
                   </span>
-                  <span class="mt-0.5 block truncate text-xs text-[var(--ok-text-muted)]">{{ song.artist }}</span>
+                  <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">{{ song.artist }}</span>
                 </span>
               </span>
 
-              <span class="truncate text-xs text-[var(--ok-text-secondary)]">{{ song.album || '—' }}</span>
-              <span class="text-xs tabular-nums text-[var(--ok-text-secondary)]">
+              <span class="truncate text-sm text-[var(--ok-text-secondary)]">{{ song.album || '—' }}</span>
+              <span class="text-sm tabular-nums text-[var(--ok-text-secondary)]">
                 {{ formatDuration(song.duration) }}
               </span>
-              <span class="text-xs tabular-nums text-[var(--ok-text-secondary)]">
+              <span class="whitespace-nowrap text-sm tabular-nums text-[var(--ok-text-secondary)]">
                 {{ formatFileSize(song.fileSize) }}
               </span>
             </button>

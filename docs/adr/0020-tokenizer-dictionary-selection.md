@@ -2,6 +2,8 @@
 
 - 状态：已接受（2026-09-14）
 
+> **修订注记（2026-10-05，0.44.0）**：绑定升级到 `lindera@6.2.0`（npm 改名与产出变化见 ADR-0008 注记）。决策 5「SudachiDict 声明 + 运行时禁用」按预期兑现：绑定 ≥6.0.0 后**自动变为可用、无需改代码**，本轮已实测加载与字段映射。决策 4「下载版本随绑定推导」不变；决策 7 的缓存键保持「前缀 + 词典标识 + 路由」结构，前缀升 `lindera-v9:`（引擎口径变化，非结构变化）。遗留债务「绑定升级是独立任务」已完成；`normalized_form` 作词典形的实测复核结论见 `change-log/0.44.0.md`。词典格式 v2 连带：`dict-install.ts` 的必需文件清单改为 `metadata.json` / `dict.trie` / `dict.valsidx` / `dict.words` / `matrix.mtx`。
+
 ## 背景
 
 要让用户自行下载并配置日语分词词典（IPADIC / IPADIC-NEologd / UniDic / SudachiDict），落地时撞上四件互相牵连的事：

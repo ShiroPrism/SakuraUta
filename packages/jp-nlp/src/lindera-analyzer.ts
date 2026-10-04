@@ -1,7 +1,8 @@
 /**
  * Lindera 多语言形态素分析器（ADR-0008）。
  *
- * - 引擎：lindera-nodejs 5.x（napi-rs 原生绑定，无 WASM 胶水层）
+ * - 引擎：lindera 6.x（napi-rs 原生绑定，无 WASM 胶水层；npm 包自 6.0.0 起
+ *   由 lindera-nodejs 改名为 lindera）
  * - 词典：ja=IPADIC / ko=ko-dic / zh=CC-CEDICT，外部资产按语种懒加载
  * - 英语：Lindera 不支持，走内置 tokenizeEnglish
  * - 用户词典：data/user-dict/<lang>.csv → buildUserDictionary 挂载
@@ -28,7 +29,7 @@ import {
   type Dictionary,
   type Token as LinderaToken,
   type UserDictionary
-} from 'lindera-nodejs';
+} from 'lindera';
 import type { JpNlpAnalyzer, Token } from './index.js';
 import { tokenizeFallback } from './index.js';
 import { tokenizeEnglish } from './en-tokenizer.js';

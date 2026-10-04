@@ -30,8 +30,12 @@ import {
   findTokenizerDictionary
 } from './dict-catalog.js';
 
-/** 判定"词典目录可用"的必需文件；缺任一项即视为未安装/半成品。 */
-const REQUIRED_DICT_FILES = ['metadata.json', 'dict.da', 'dict.words', 'matrix.mtx'] as const;
+/**
+ * 判定"词典目录可用"的必需文件；缺任一项即视为未安装/半成品。
+ * v5.3.0 起词典二进制格式为 v2：`dict.da` 被 `dict.trie` + `dict.valsidx` 取代
+ * （`migration_v5_to_v6`），v1 旧目录在这里即被判为「未安装」并重新下载。
+ */
+const REQUIRED_DICT_FILES = ['metadata.json', 'dict.trie', 'dict.valsidx', 'dict.words', 'matrix.mtx'] as const;
 
 /** pin 标记文件名，与历史脚本保持一致（内容是 `<version>:<sha256>`）。 */
 const PIN_FILE_NAME = '.okashi-dict-pin';
@@ -160,10 +164,18 @@ async function downloadToFile(
   destPath: string,
   onChunk: (receivedBytes: number, totalBytes: number) => void
 ): Promise<{ sha256: string; totalBytes: number }> {
-  const response = await fetch(url, {
-    headers: { 'User-Agent': 'okashi-fetch-dicts' },
-    redirect: 'follow'
-  });
+  const response = await (async (): Promise<Response> => {
+    try {
+      return await fetch(url, {
+        headers: { 'User-Agent': 'okashi-fetch-dicts' },
+        redirect: 'follow'
+      });
+    } catch (error) {
+      // Node 的 fetch 不读 WinINET/系统代理；网络错误时把 cause 带出来（否则只剩 "fetch failed"）。
+      const causeMessage = error instanceof Error && error.cause instanceof Error ? error.cause.message : '';
+      throw new Error(`下载失败：网络错误${causeMessage ? `（${causeMessage}）` : ''}（${url}）`, { cause: error });
+    }
+  })();
   if (!response.ok || !response.body) {
     throw new Error(`下载失败：HTTP ${response.status} ${response.statusText}（${url}）`);
   }
@@ -247,8 +259,8 @@ export async function installDictionary(options: InstallDictionaryOptions): Prom
   const free = await availableBytes(dictDir);
   if (estimate > 0 && free !== null && free < estimate) {
     throw new Error(
-      `磁盘空间不足：安装 ${spec.label} 约需 ${(estimate / 1e6).toFixed(0)}MB，`
-        + `可用 ${(free / 1e6).toFixed(0)}MB（${dictDir}）`
+      `磁盘空间不足：安装 ${spec.label} 约需 ${(estimate / 1e6).toFixed(0)}MB，` +
+        `可用 ${(free / 1e6).toFixed(0)}MB（${dictDir}）`
     );
   }
 
@@ -260,9 +272,7 @@ export async function installDictionary(options: InstallDictionaryOptions): Prom
     sha256 = sha256File(zipPath);
     if (expectedSha && sha256 !== expectedSha) {
       await rm(zipPath, { force: true });
-      throw new Error(
-        `缓存 zip 校验失败，已删除：${zipPath}\n  期望 ${expectedSha}\n  实际 ${sha256}`
-      );
+      throw new Error(`缓存 zip 校验失败，已删除：${zipPath}\n  期望 ${expectedSha}\n  实际 ${sha256}`);
     }
     report(options, { phase: 'verifying', receivedBytes: 0, totalBytes: 0, percent: 100 });
   } else {
@@ -278,12 +288,17 @@ export async function installDictionary(options: InstallDictionaryOptions): Prom
       });
       sha256 = result.sha256;
 
-      report(options, { phase: 'verifying', receivedBytes: result.totalBytes, totalBytes: result.totalBytes, percent: 100 });
+      report(options, {
+        phase: 'verifying',
+        receivedBytes: result.totalBytes,
+        totalBytes: result.totalBytes,
+        percent: 100
+      });
 
       if (expectedSha && sha256 !== expectedSha) {
         throw new Error(
-          `sha256 校验失败，已丢弃下载产物：${dictionaryAssetName(id, version)}\n`
-            + `  期望 ${expectedSha}\n  实际 ${sha256}`
+          `sha256 校验失败，已丢弃下载产物：${dictionaryAssetName(id, version)}\n` +
+            `  期望 ${expectedSha}\n  实际 ${sha256}`
         );
       }
       await rename(partialPath, zipPath);
@@ -313,9 +328,7 @@ export async function installDictionary(options: InstallDictionaryOptions): Prom
     }
 
     if (!REQUIRED_DICT_FILES.every((file) => existsSync(path.join(sourceDir, file)))) {
-      throw new Error(
-        `解压结果不完整（缺少 ${REQUIRED_DICT_FILES.join(' / ')}）：${sourceDir}`
-      );
+      throw new Error(`解压结果不完整（缺少 ${REQUIRED_DICT_FILES.join(' / ')}）：${sourceDir}`);
     }
 
     // 到这里才动既有目录：先删旧的、再改名放进新的。

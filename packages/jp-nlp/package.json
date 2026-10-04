@@ -18,7 +18,7 @@
   },
   "dependencies": {
     "@okashi/core": "workspace:*",
-    "lindera-nodejs": "5.0.1",
+    "lindera": "6.2.0",
     "wanakana": "^5.3.1"
   }
 }

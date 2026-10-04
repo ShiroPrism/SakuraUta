@@ -17,10 +17,11 @@ import path from 'node:path';
 import { installDictionary, inspectDictionary, dictionaryAssetName } from '../src/index.js';
 
 /** 与 catalog 里 ipadic 的 pin 保持一致，用于构造"命中/不命中"两种情形。 */
-const IPADIC_VERSION = '5.0.1';
-const IPADIC_SHA = 'f499256b8a1b24b5cedbb1ff6fc3358356bdd0f108dbbfe68119da348e5145c8';
+const IPADIC_VERSION = '6.2.0';
+const IPADIC_SHA = '5ed4bba6b429030b0387df67d40d5751d35dedef0306f4bac6d957cad5f04b72';
 
-const REQUIRED_FILES = ['metadata.json', 'dict.da', 'dict.words', 'matrix.mtx'] as const;
+/** 词典格式 v2（v5.3.0 起）：`dict.da` 已拆为 `dict.trie` + `dict.valsidx`。 */
+const REQUIRED_FILES = ['metadata.json', 'dict.trie', 'dict.valsidx', 'dict.words', 'matrix.mtx'] as const;
 
 function makeTempWorkspace(): { root: string; dictDir: string; cacheDir: string; dispose: () => void } {
   const root = mkdtempSync(path.join(os.tmpdir(), 'okashi-dict-install-'));

@@ -20,7 +20,7 @@ import { resolveDictDir, resolveFieldMapping } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const jpNlpRequire = createRequire(path.resolve(__dirname, '..', 'package.json'));
-const lindera = await import(pathToFileURL(jpNlpRequire.resolve('lindera-nodejs')).href);
+const lindera = await import(pathToFileURL(jpNlpRequire.resolve('lindera')).href);
 
 const dictDir = resolveDictDir(path.join(__dirname, '..'));
 

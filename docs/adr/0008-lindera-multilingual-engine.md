@@ -5,6 +5,8 @@
 
 > **修订注记（2026-09-30，ADR-0039）**：本 ADR 的决策**仍然有效**，此注记只更正正文里已漂移的路径引用 —— `docs/plan/分词功能优化.md`（该目录已不存在）、`scripts/fetch-dicts.mjs` 与 `scripts/fetch-lindera-dicts.mjs`（实际文件是 `scripts/fetch-lindera-dicts.mts`，TypeScript 后缀）。按 ADR 冻结纪律**正文不改**，在此登记以免读者按失效路径去找文件。
 
+> **修订注记（2026-10-05，0.44.0）**：引擎绑定升级 `lindera-nodejs@5.0.1` → `lindera@6.2.0`（npm 包自 v6.0.0 起改名，平台包 `lindera-<platform>`；`tokenize` 返回纯数据对象，字段名不变，映射层零改动）。v6 起**未知词长度梯默认开启**——OOV 汉字/假名连续段可合并为多字词，日语分词产出与 v5 不再逐位一致（全库派生数据口径变化）；v6.1 起 ko-dic 左空格罚分默认开启（含空格韩文文本切分变化）。词典二进制格式自 v5.3.0 起为 v2（`dict.da` → `dict.trie` + `dict.valsidx`），全部词典已按 6.2.0 重新下载，`line_token_cache` 前缀升 `lindera-v9:`，**需一次全库重建**。回归与实测见 `change-log/0.44.0.md`；SudachiDict 随之可用（ADR-0020 注记）。
+
 ## Context
 
 okashi 计划把分词从"仅日语"扩展为中日韩英四语词性分词。现行引擎 `sudachi@0.1.5`（sudachi.rs 的第三方 WASM wrapper）已被 ADR-0007 实测定性：每次 `tokenize` 固定开销 200–400ms、冷启动 ~7s、164MB 词典内嵌单文件、上游 2021 年停更。围绕它积累的三笔架构债（`\n` 拼接批量分词、两阶段入库 + `line_token_cache`、worker 编译产物入口）证明了 wrapper 层开销已是系统主矛盾。

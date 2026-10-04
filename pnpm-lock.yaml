@@ -219,9 +219,9 @@ importers:
       '@okashi/core':
         specifier: workspace:*
         version: link:../core
-      lindera-nodejs:
-        specifier: 5.0.1
-        version: 5.0.1
+      lindera:
+        specifier: 6.2.0
+        version: 6.2.0
       wanakana:
         specifier: ^5.3.1
         version: 5.3.1
@@ -2502,46 +2502,46 @@ packages:
     resolution: {integrity: sha512-l51N2r93WmGUye3WuFoN5k10zyvrVs0qfKBhyC5ogUQ6Ew6JUSswh78mbSO+IU3nTWsyOArqPCcShdQSadghBQ==}
     engines: {node: '>= 12.0.0'}
 
-  lindera-nodejs-darwin-arm64@5.0.1:
-    resolution: {integrity: sha512-FwSCW5FWjr3xWwdshqPD+GUqQQyBeuI/kjM7iNR2v4nJkDk2V5SBBfhL8wsrNhLkTCEsYarmD2o1/Ov9nm0lVA==}
+  lindera-darwin-arm64@6.2.0:
+    resolution: {integrity: sha512-2udNmgOjPpjRpu96YfqeawMqLvFIi8+7yNpg+81ST3zkREUQY9QXF896bDAehAXIJW/CZDNDS6EWMdsWReRYfw==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [arm64]
     os: [darwin]
 
-  lindera-nodejs-darwin-x64@5.0.1:
-    resolution: {integrity: sha512-slXIZ/a1PKQkvXMt27oj25dsKTWoWKuDDfoD9K/YO19QHcUV/9FH5LWoJ7wR5nK7bJ2vttTPfwFTUIBTrCZjXw==}
+  lindera-darwin-x64@6.2.0:
+    resolution: {integrity: sha512-qBAov+HWLrTVU5Hs+HaJtdvb4BUDxYEHjva5FhZxoA+DmG3b5kkqyiMoQIhH8f9zyZiI+6XRPaaViT9tnkQuJA==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [x64]
     os: [darwin]
 
-  lindera-nodejs-linux-arm64-gnu@5.0.1:
-    resolution: {integrity: sha512-iXxDKcRl/v5nnYVU+8LLya+XWxaaMAjPM/a+zSKphDQqol0RsXRjtslYA/6IVavklyr5+uB4t5E6eUOSo2ELBw==}
+  lindera-linux-arm64-gnu@6.2.0:
+    resolution: {integrity: sha512-MqZsVRhFiHbap7FGrVyElWAmvbMOxsNZe2iXX2falFslN1oIZ1g4BTB6Y8R/yFz0CyyU8UPJnjsv0BfQ2SFCCQ==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  lindera-nodejs-linux-x64-gnu@5.0.1:
-    resolution: {integrity: sha512-GsA8ZyP4zzQdcup2I+eC2Tmnet4DQ9zfvNVkk4Bgk/AHM10v0PgcV4JcbTHddhNC4eIInuZUXNqNMG2iDH6ngw==}
+  lindera-linux-x64-gnu@6.2.0:
+    resolution: {integrity: sha512-dEw+ZrT4bI9vh34gpBwpkayaghTzmxZSIknst+lGtX6GTal9B4xEmYiFH1aJ2k81O/6dn7EufWgWi0n5QEy2eg==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  lindera-nodejs-win32-arm64-msvc@5.0.1:
-    resolution: {integrity: sha512-mGzNb/BJilyMYjtNSWhJhZF7i22zYia9jucJpKG8xyjkQva/1dVBhSy8DGqsLc2aed/fn4RgyYRZzeSTvQ6UwQ==}
+  lindera-win32-arm64-msvc@6.2.0:
+    resolution: {integrity: sha512-GZgiTrwEIzfjRRtqqKIpqhw8j4cU6MN4Oeb7vMfmAPov/mT/2ivDhLGkaS/d/yGR5pKzo/208D/tQdmC14/asA==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [arm64]
     os: [win32]
 
-  lindera-nodejs-win32-x64-msvc@5.0.1:
-    resolution: {integrity: sha512-ZW2TRfjcFdrc7UFrsNpMIKMxouWvGcONgVDMcOP9yGJfNDzlor/RVXkhc8O9FJt04mcdApZUJ/R+LrXj5VgBqA==}
+  lindera-win32-x64-msvc@6.2.0:
+    resolution: {integrity: sha512-xwGnfUtONYNcnCzcGbiWVZ4eRJfjivsPu6cNYxBLKevImbVpTniZT+jW9xzGhAtM9//u/DtSise5hHyku5Nbag==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [x64]
     os: [win32]
 
-  lindera-nodejs@5.0.1:
-    resolution: {integrity: sha512-PhgVx+ysFTuS8PZiul/dzjeFUK/zlFon1vpoQLOwNE7EvFyMg1TRCbrthrk3wVYuB8G/KGMShM59Kb/6zuR/sA==}
+  lindera@6.2.0:
+    resolution: {integrity: sha512-GhF1TqLOv6KrZOIPv/icl2hHX3l8YYEEn0WC0AN9zb2kY4W6Ah5A4wzn/RiJAeG/qWf9depoFzhC0AS7TMAQ8g==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
 
   lint-staged@17.3.0:
@@ -5775,32 +5775,32 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.31.1
       lightningcss-win32-x64-msvc: 1.31.1
 
-  lindera-nodejs-darwin-arm64@5.0.1:
+  lindera-darwin-arm64@6.2.0:
     optional: true
 
-  lindera-nodejs-darwin-x64@5.0.1:
+  lindera-darwin-x64@6.2.0:
     optional: true
 
-  lindera-nodejs-linux-arm64-gnu@5.0.1:
+  lindera-linux-arm64-gnu@6.2.0:
     optional: true
 
-  lindera-nodejs-linux-x64-gnu@5.0.1:
+  lindera-linux-x64-gnu@6.2.0:
     optional: true
 
-  lindera-nodejs-win32-arm64-msvc@5.0.1:
+  lindera-win32-arm64-msvc@6.2.0:
     optional: true
 
-  lindera-nodejs-win32-x64-msvc@5.0.1:
+  lindera-win32-x64-msvc@6.2.0:
     optional: true
 
-  lindera-nodejs@5.0.1:
+  lindera@6.2.0:
     optionalDependencies:
-      lindera-nodejs-darwin-arm64: 5.0.1
-      lindera-nodejs-darwin-x64: 5.0.1
-      lindera-nodejs-linux-arm64-gnu: 5.0.1
-      lindera-nodejs-linux-x64-gnu: 5.0.1
-      lindera-nodejs-win32-arm64-msvc: 5.0.1
-      lindera-nodejs-win32-x64-msvc: 5.0.1
+      lindera-darwin-arm64: 6.2.0
+      lindera-darwin-x64: 6.2.0
+      lindera-linux-arm64-gnu: 6.2.0
+      lindera-linux-x64-gnu: 6.2.0
+      lindera-win32-arm64-msvc: 6.2.0
+      lindera-win32-x64-msvc: 6.2.0
 
   lint-staged@17.3.0:
     dependencies:

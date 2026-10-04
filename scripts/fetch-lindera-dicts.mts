@@ -41,10 +41,10 @@ const jpNlpRequire = createRequire(path.resolve(repoRoot, 'packages', 'jp-nlp', 
  * （官方有 migration_v5_to_v6 破坏性变更文档），取"最新"会拿到读不了的词典。
  */
 function currentBindingVersion(): string {
-  const lindera = jpNlpRequire('lindera-nodejs') as { version?: () => string };
+  const lindera = jpNlpRequire('lindera') as { version?: () => string };
   const version = typeof lindera.version === 'function' ? lindera.version() : '';
   if (!version) {
-    throw new Error('无法读取 lindera-nodejs 版本；词典版本必须与绑定版本对齐，不能猜。');
+    throw new Error('无法读取 lindera 版本；词典版本必须与绑定版本对齐，不能猜。');
   }
   return version;
 }

@@ -7,16 +7,16 @@
  *
  * ## 版本必须与引擎绑定对齐
  *
- * 词典的二进制格式与 `lindera-nodejs` 绑定版本绑定（官方有 `migration_v5_to_v6`
- * 破坏性变更文档），因此**下载版本由运行时绑定版本推导**，不写死、也不让用户选。
- * 取"最新"会得到引擎读不了的词典。
+ * 词典的二进制格式与 `lindera`（v6.0.0 起由 `lindera-nodejs` 改名）绑定版本绑定
+ * （官方有 `migration_v5_to_v6` 破坏性变更文档：v5.3.0 起词典格式为 v2），因此
+ * **下载版本由运行时绑定版本推导**，不写死、也不让用户选。取"最新"会得到引擎
+ * 读不了的词典。
  *
- * ## SudachiDict 的当前状态
+ * ## SudachiDict 的状态
  *
- * 官方预构建资产 `lindera-sudachidict-*.zip` **只随 v6.0.0 发布**（v5.0.x / v5.1 /
- * v5.2 / v5.3 均无），而 npm `lindera-nodejs` 尚无 6.x（最新 5.3.0）。因此绑定 5.x
- * 下它**不可用**。处置：照常声明 + 标注 `minBindingVersion`，可用性由运行时与绑定
- * 版本比较得出——UI 据此禁用并说明原因；**绑定升级后自动变为可用，无需改代码**。
+ * 官方预构建资产 `lindera-sudachidict-*.zip` 自 v6.0.0 起发布。绑定已升级到
+ * 6.2.0（npm 包名 `lindera`），它现在**可用**：照常声明 + 标注 `minBindingVersion`，
+ * 可用性由运行时与绑定版本比较得出。
  */
 
 /** 下载来源：Lindera 官方 GitHub Releases。 */
@@ -40,14 +40,14 @@ export interface TokenizerDictionarySpec {
    */
   configurable: boolean;
   /**
-   * zip 体积的**近似值（字节）**，取自 v5.0.1 的官方资产。
+   * zip 体积的**近似值（字节）**，取自 v6.2.0 的官方资产。
    * 仅用于**下载前的磁盘空间预估**；真实体积以响应头 `Content-Length` 为准
-   * （不同 release 版本体积会有出入，例如 NEologd 在 5.3.0 已降到约 134MB）。
+   * （不同 release 版本体积会有出入）。
    */
   approxSizeBytes: number;
   /**
-   * 官方发布的 zip 的 sha256（自行采集，官方 Releases 不发校验值）。
-   * `null` = **尚未采集**：下载器会放行并在完成后打印哈希，供人工回填此处。
+   * 官方发布的 zip 的 sha256（取自 GitHub Release 资产摘要并独立复核）。
+   * `null` = **尚未登记**：下载器会放行并在完成后打印哈希，供人工回填此处。
    */
   sha256: string | null;
   /**
@@ -69,8 +69,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '默认词典，形态素粒度较细，与既有索引口径一致。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 15879934,
-    sha256: 'f499256b8a1b24b5cedbb1ff6fc3358356bdd0f108dbbfe68119da348e5145c8',
+    approxSizeBytes: 10519550,
+    sha256: '5ed4bba6b429030b0387df67d40d5751d35dedef0306f4bac6d957cad5f04b72',
     minBindingVersion: '5.0.0'
   },
   {
@@ -79,8 +79,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '在 IPADIC 基础上大量收录新词与专有名词，体积最大。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 305113569,
-    sha256: '6fdfa606cd42fc6daf16ac5883a3864c8afeb3de3c8cf825a81d178d55f31583',
+    approxSizeBytes: 140741186,
+    sha256: 'b941e41a27fee042fc932fb6d5ebc58946c1e5e9a21088b9e026e31964370070',
     minBindingVersion: '5.0.0'
   },
   {
@@ -89,19 +89,18 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '词性体系与 IPADIC 不同（な-形容词为「形状詞」），切分粒度较粗。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 54469218,
-    sha256: '660ca71272a87f9304bfc6ee530f431263263156df115ba90f4f504cfb8cd18d',
+    approxSizeBytes: 46359822,
+    sha256: '45dc294a729afefb513f5732aff025bf530e54ae52b2cea22618f44e9acdda81',
     minBindingVersion: '5.0.0'
   },
   {
     id: 'sudachidict',
     label: 'SudachiDict',
-    description: 'Sudachi 系词典。需要 lindera-nodejs 6.0.0 及以上，当前绑定版本无法加载。',
+    description: 'Sudachi 系词典。词典形取 normalized_form，词性体系与 IPADIC 不同。',
     language: 'ja',
     configurable: true,
-    // v6.0.0 才有了 lindera-sudachidict 预构建资产，本机绑定为 5.x，无 5.x 体积可采。
-    approxSizeBytes: 0,
-    sha256: null,
+    approxSizeBytes: 131520470,
+    sha256: 'e382909b0336f2d62a41bb1b8c74d5d0462dd547445c7baffc5d03d47aedebf7',
     minBindingVersion: '6.0.0'
   },
   {
@@ -110,8 +109,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '韩语分词词典。字段位固定，不开放切换。',
     language: 'ko',
     configurable: false,
-    approxSizeBytes: 36533438,
-    sha256: '69885c6d6d573dc8a8f004b0d23e6c3b6a012e49701552366647767c9a4e4df7',
+    approxSizeBytes: 19876022,
+    sha256: '3458c54ce21618693221ad9af2a49f547b40f0e50a7e19ca20cfa781673f3ed0',
     minBindingVersion: '5.0.0'
   },
   {
@@ -120,8 +119,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '中文分词词典。字段位固定，不开放切换。',
     language: 'zh',
     configurable: false,
-    approxSizeBytes: 10522236,
-    sha256: '5d69b526c52f0ebca18469918931607befca76d900cd27c62ee176b5d404acd8',
+    approxSizeBytes: 7251586,
+    sha256: 'b1f29c50f9a0c55929d9e2dad455a384259207f22b09e921559ae8a30a6a7dca',
     minBindingVersion: '5.0.0'
   }
 ];
@@ -219,8 +218,7 @@ export function resolveJaDictKind(input?: {
   prefer?: 'desired' | 'effective';
 }): string {
   const settings = input?.settings;
-  const settingsCandidates =
-    input?.prefer === 'effective' ? [settings?.effectiveJa, settings?.ja] : [settings?.ja];
+  const settingsCandidates = input?.prefer === 'effective' ? [settings?.effectiveJa, settings?.ja] : [settings?.ja];
   const candidates = [input?.explicit, input?.env?.OKASHI_TOKENIZER_DICT_JA, ...settingsCandidates];
   for (const candidate of candidates) {
     const trimmed = typeof candidate === 'string' ? candidate.trim() : '';

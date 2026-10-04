@@ -26,6 +26,7 @@ const dictDir = resolveDictDir(path.join(__dirname, '..'));
 const hasIpadic = existsSync(path.join(dictDir, 'lindera-ipadic'));
 const hasKoDic = existsSync(path.join(dictDir, 'lindera-ko-dic'));
 const hasCcCedict = existsSync(path.join(dictDir, 'lindera-cc-cedict'));
+const hasSudachidict = existsSync(path.join(dictDir, 'lindera-sudachidict'));
 
 // ---------------------------------------------------------------------------
 // 语种检测（纯规则，无词典依赖）
@@ -192,6 +193,30 @@ test(
     assert.notEqual(token.pos, 'unknown');
     assert.equal(token.pos, '名詞-固有名詞-組織'); // unk.def 片假名兜底词性
     assert.equal(token.base, 'カワイイ'); // base=surface，可被 base_form 精确召回
+  }
+);
+
+// ---------------------------------------------------------------------------
+// SudachiDict（ADR-0020：绑定 ≥6.0.0 起可用；词典形取 normalized_form）
+// ---------------------------------------------------------------------------
+
+test(
+  'Lindera ja(sudachidict): base 取 normalized_form、な-形容词为形状詞',
+  { skip: !hasSudachidict && 'missing lindera-sudachidict' },
+  () => {
+    const analyzer = new LinderaAnalyzer({ dictDir, jaDictKind: 'sudachidict' });
+
+    const kanashimi = analyzer.tokenizeAs('悲しみ', 'ja');
+    assert.equal(kanashimi[0].base, '悲しみ');
+    assert.equal(kanashimi[0].reading, 'かなしみ');
+    assert.ok(kanashimi[0].pos.startsWith('名詞'), `pos=${kanashimi[0].pos}`);
+
+    // normalized_form 作词典形的证据：綺麗 的规范化词形是 奇麗
+    // （既不是表面形、也不是读音——错位取 reading 会得到 きれい，即 ADR-0020 的互换故障模式）。
+    const kirei = analyzer.tokenizeAs('綺麗', 'ja');
+    assert.equal(kirei[0].base, '奇麗');
+    assert.equal(kirei[0].reading, 'きれい');
+    assert.ok(kirei[0].pos.startsWith('形状詞'), `pos=${kirei[0].pos}`);
   }
 );
 

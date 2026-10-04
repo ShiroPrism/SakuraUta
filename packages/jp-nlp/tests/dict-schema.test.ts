@@ -241,11 +241,11 @@ test('catalog：sudachidict 要求绑定 ≥ 6.0.0，在 5.x 下不可用', () =
   const sudachi = findTokenizerDictionary('sudachidict');
   assert.ok(sudachi);
   assert.equal(sudachi!.minBindingVersion, '6.0.0');
-  // 上游：官方预构建资产只随 v6.0.0 发布，且 npm 尚无 lindera-nodejs 6.x
+  // 上游：预构建资产只随 v6.0.0 起发布（npm 包自 v6.0.0 改名 lindera）
   assert.equal(isDictionaryAvailable(sudachi!, '5.0.1'), false);
   assert.equal(isDictionaryAvailable(sudachi!, '5.3.0'), false);
   assert.equal(isDictionaryAvailable(sudachi!, '6.0.0'), true);
-  assert.equal(isDictionaryAvailable(sudachi!, '6.1.0'), true);
+  assert.equal(isDictionaryAvailable(sudachi!, '6.2.0'), true);
   // 反向：其余三套在 5.0.1 下都可用
   for (const id of ['ipadic', 'ipadic-neologd', 'unidic']) {
     assert.equal(isDictionaryAvailable(findTokenizerDictionary(id)!, '5.0.1'), true, `${id} 应可用`);

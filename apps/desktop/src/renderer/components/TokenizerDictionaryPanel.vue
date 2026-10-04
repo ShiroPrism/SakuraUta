@@ -3,7 +3,7 @@
     <div class="mb-1.5 flex items-center justify-between gap-3">
       <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">可配置的分词词典</h4>
       <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">
-        引擎 lindera-nodejs {{ bindingVersion || '…' }}
+        引擎 lindera {{ bindingVersion || '…' }}
       </span>
     </div>
 
@@ -70,11 +70,11 @@
           <p v-else-if="item.error" class="mt-1 text-xs text-[var(--ok-danger)]">{{ item.error }}</p>
 
           <p v-else-if="!item.available" class="mt-1 text-xs text-[var(--ok-text-disabled)]">
-            需要 lindera-nodejs ≥ {{ item.minBindingVersion }}，当前绑定为 {{ bindingVersion }}
+            需要 lindera ≥ {{ item.minBindingVersion }}，当前绑定为 {{ bindingVersion }}
           </p>
 
           <p v-else-if="!item.sha256Pinned" class="mt-1 text-xs text-[var(--ok-text-muted)]">
-            官方未提供校验值，首次下载后会输出 sha256 供回填
+            尚未登记校验值，首次下载后会输出 sha256 供回填
           </p>
         </div>
 
@@ -132,19 +132,8 @@ import { BookMarked, Check, Download, RefreshCw, TriangleAlert } from '@lucide/v
 import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 
-const {
-  items,
-  bindingVersion,
-  desired,
-  effective,
-  rebuildRequired,
-  isLoading,
-  error,
-  notice,
-  load,
-  download,
-  select
-} = useTokenizerDictionaries();
+const { items, bindingVersion, desired, effective, rebuildRequired, isLoading, error, notice, load, download, select } =
+  useTokenizerDictionaries();
 
 onMounted(() => {
   void load();

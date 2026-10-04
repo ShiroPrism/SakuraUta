@@ -92,14 +92,16 @@ export {
  * 前缀使引擎切换（0.8.0 sudachi→lindera，ADR-0008）后旧缓存自动失效；
  * 0.9.2 起 key 含路由结果（ADR-0010：同一行文本在不同歌曲主语种下路由可能不同）；
  * v7：未知词保留 unk.def 真实词性（嗤→名詞-一般）+ 用户词典，token 映射口径变化；
- * v8：字段映射改为按词典 schema 定位，并纳入日语分词词典标识（ADR-0020）。
+ * v8：字段映射改为按词典 schema 定位，并纳入日语分词词典标识（ADR-0020）；
+ * v9：引擎升级 lindera 5.0.1 → 6.2.0（未知词长度梯默认开启 + 词典格式 v2，
+ *     OOV 汉字/假名连续段可被合并为多字词），token 产出与 v5 不再逐位一致。
  */
-const LINE_TOKEN_KEY_PREFIX = 'lindera-v8:';
+const LINE_TOKEN_KEY_PREFIX = 'lindera-v9:';
 
 /**
  * 行分词缓存键。三段必须齐备：
- *   - 版本前缀：引擎或映射口径变化时自增，使旧缓存自动失效（v7 → v8 是
- *     schema-driven 字段映射，ADR-0008/0020）；
+ *   - 版本前缀：引擎或映射口径变化时自增，使旧缓存自动失效（v8 → v9 是引擎
+ *     6.x 升级，ADR-0008；v7 → v8 是 schema-driven 字段映射，ADR-0020）；
  *   - 路由：同一行文本在不同歌曲主语种下路由可能不同（ADR-0010）；
  *   - **日语分词词典标识**：换词典会改变切分与 base/reading，而 `rebuild` 并**不清理**
  *     `line_token_cache`（只清 lyric_tokens/song_lyrics/song_state）。键里不带词典标识

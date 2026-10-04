@@ -1,5 +1,7 @@
 /**
- * Phase 0 benchmark: lindera-nodejs (native) vs current sudachi-wasm.
+ * Phase 0 benchmark: lindera (native) vs current sudachi-wasm.
+ *
+ * 历史说明：0.8.0 时 npm 包名还是 lindera-nodejs，v6.0.0 起官方改名为 lindera。
  *
  * Measures on the real lyric corpus (data/okashi.sqlite):
  *   - dictionary/module cold load
@@ -48,8 +50,8 @@ function median(values) {
 
 // ---- lindera ---------------------------------------------------------------
 async function benchLindera() {
-  console.log('\n== lindera-nodejs (ipadic, normal) ==');
-  const mod = await import(pathToFileURL(jpNlpRequire.resolve('lindera-nodejs')).href);
+  console.log('\n== lindera (ipadic, normal) ==');
+  const mod = await import(pathToFileURL(jpNlpRequire.resolve('lindera')).href);
   const api = mod.default ?? mod;
 
   let t0 = performance.now();

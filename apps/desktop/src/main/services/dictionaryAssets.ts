@@ -137,7 +137,7 @@ export function startDictionaryDownload(id: string): { started: boolean; reason?
   if (!isDictionaryAvailable(spec, bindingVersion)) {
     return {
       started: false,
-      reason: `${spec.label} 需要 lindera-nodejs ≥ ${spec.minBindingVersion}，当前绑定为 ${bindingVersion}`
+      reason: `${spec.label} 需要 lindera ≥ ${spec.minBindingVersion}，当前绑定为 ${bindingVersion}`
     };
   }
   if (isDownloading()) {
@@ -164,9 +164,7 @@ export function startDictionaryDownload(id: string): { started: boolean; reason?
       const result = await installDictionary({ id, version: bindingVersion, dictDir, cacheDir, onProgress });
       state.percent = 100;
       if (result.sha256WasUnpinned) {
-        console.warn(
-          `[dictionary] ${spec.label} 未 pin 校验值，请把 sha256 回填到 dict-catalog.ts：${result.sha256}`
-        );
+        console.warn(`[dictionary] ${spec.label} 未 pin 校验值，请把 sha256 回填到 dict-catalog.ts：${result.sha256}`);
       }
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
@@ -186,7 +184,9 @@ export function startDictionaryDownload(id: string): { started: boolean; reason?
  * 查询侧才切过去）。未安装或绑定版本不足的词典不允许被选中——"选了跑不起来"
  * 比禁用更糟。
  */
-export async function selectDictionary(id: string): Promise<{ ok: true; rebuildRequired: boolean } | { ok: false; reason: string }> {
+export async function selectDictionary(
+  id: string
+): Promise<{ ok: true; rebuildRequired: boolean } | { ok: false; reason: string }> {
   const spec = JA_TOKENIZER_DICTIONARIES.find((item) => item.id === id);
   if (!spec) {
     return { ok: false, reason: `未知的词典：${id}` };
@@ -195,7 +195,7 @@ export async function selectDictionary(id: string): Promise<{ ok: true; rebuildR
   if (!isDictionaryAvailable(spec, bindingVersion)) {
     return {
       ok: false,
-      reason: `${spec.label} 需要 lindera-nodejs ≥ ${spec.minBindingVersion}，当前绑定为 ${bindingVersion}`
+      reason: `${spec.label} 需要 lindera ≥ ${spec.minBindingVersion}，当前绑定为 ${bindingVersion}`
     };
   }
   const { dictDir } = await dictionaryDirs();

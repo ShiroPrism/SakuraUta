@@ -119,10 +119,18 @@ export function mapFormattedTrack(item: unknown, platform: ImportPlatformId): Re
   };
 }
 
-interface PlaylistMeta {
+export interface PlaylistMeta {
   name: string;
   coverUrl?: string;
   playability: Map<string, { playable: boolean; reason?: RemoteTrack['unplayableReason'] }>;
+  /**
+   * 逐曲时长（毫秒），从**原始响应**读取。
+   *
+   * Meting 的格式化输出**不含时长**（只有 `id / name / artist / album / pic_id / url_id / lyric_id`），
+   * 而 netease 原始 `playlist.tracks[].dt` 就是毫秒时长（实测 8208416759：`dt: 249906`）。
+   * 故与 `playability` 同源：读同一份 `raw`，不额外发请求。
+   */
+  durations: Map<string, number>;
 }
 
 function feeToPlayability(fee: number | undefined): { playable: boolean; reason?: RemoteTrack['unplayableReason'] } {
@@ -138,8 +146,8 @@ function feeToPlayability(fee: number | undefined): { playable: boolean; reason?
  * Meting 的格式化输出（`format('playlist.tracks')`）只保留曲目、丢掉歌单名与 `privilege`，
  * 故这里读取同一请求留下的 `raw`（不额外发请求）。
  */
-function parsePlaylistMeta(raw: string | null): PlaylistMeta {
-  const empty: PlaylistMeta = { name: '', playability: new Map() };
+export function parsePlaylistMeta(raw: string | null): PlaylistMeta {
+  const empty: PlaylistMeta = { name: '', playability: new Map(), durations: new Map() };
   if (!raw) return empty;
 
   let root: Record<string, unknown>;
@@ -162,6 +170,16 @@ function parsePlaylistMeta(raw: string | null): PlaylistMeta {
     playability.set(key, feeToPlayability(feeValue));
   };
 
+  // 时长与可取源标记同源：都从 `raw` 逐曲读（格式化输出把它们都丢了）。
+  const durations = new Map<string, number>();
+  const registerDuration = (id: unknown, dt: unknown): void => {
+    const key = id === undefined || id === null ? '' : String(id);
+    if (!key) return;
+    if (typeof dt === 'number' && Number.isFinite(dt) && dt > 0) {
+      durations.set(key, dt);
+    }
+  };
+
   const privileges = Array.isArray(root.privileges) ? (root.privileges as unknown[]) : [];
   for (const entry of privileges) {
     if (!entry || typeof entry !== 'object') continue;
@@ -175,15 +193,17 @@ function parsePlaylistMeta(raw: string | null): PlaylistMeta {
       if (!entry || typeof entry !== 'object') continue;
       const record = entry as Record<string, unknown>;
       registerFee(record.id, record.fee);
+      registerDuration(record.id, record.dt);
     }
     return {
       name: asString(playlistNode.name),
       coverUrl: asString(playlistNode.coverImgUrl) || undefined,
-      playability
+      playability,
+      durations
     };
   }
 
-  return { name: '', playability };
+  return { name: '', playability, durations };
 }
 
 /** 串行队列 + 最小间隔：保证平台 API 不并发、两次请求间隔 ≥ minIntervalMs。 */
@@ -237,10 +257,13 @@ class DefaultMetingClient implements MetingClient {
 
       const meta = parsePlaylistMeta(this.meting.raw);
       const mapped = tracks.map((track) => {
+        // 时长从 `raw` 补（格式化输出没有）：没有就不写，保留 `undefined`（读侧按 0 显示 `--:--`）。
+        const durationMs = meta.durations.get(track.id);
         const playability = meta.playability.get(track.id);
-        if (!playability || playability.playable) return track;
+        const withDuration = durationMs !== undefined ? { ...track, durationMs } : track;
+        if (!playability || playability.playable) return withDuration;
         return {
-          ...track,
+          ...withDuration,
           playable: false,
           unplayableReason: playability.reason ?? 'unknown'
         };

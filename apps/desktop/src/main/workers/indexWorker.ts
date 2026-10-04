@@ -258,6 +258,9 @@ async function run(): Promise<void> {
             title: result.track.title,
             artists: result.track.artists,
             album: result.track.album ?? null,
+            // 时长从 provider 带出（Meting 格式化输出没有，由 `playlist()` 从 raw 的 `dt` 补）；
+            // 缺省写 null（读侧按 0 展示 `--:--`，不伪造）。
+            durationMs: result.track.durationMs ?? null,
             picId: result.track.picId ?? null,
             playable: result.track.playable,
             unplayableReason: result.track.unplayableReason ?? null,

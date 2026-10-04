@@ -7,7 +7,7 @@
  * 轮询只在确实有下载在跑时开启，下载结束即停，避免空闲时反复打接口。
  */
 
-import { onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref } from 'vue';
 
 import type {
   TokenizerDictionariesResponse,
@@ -134,7 +134,34 @@ export function useTokenizerDictionaries() {
     }
   };
 
+  // 重建完成 → 主进程先回填生效值（`commitTokenizerDictionaryEffective`）、再广播
+  // `library-updated('rebuild')`（`libraryIndexer.launchLibraryRebuildTask`）。
+  // 面板停留在设置页时若不自刷新，「已选 X，索引仍是 Y」的提示会一直挂着，
+  // 直到重新进入页面（用户 2026-10-05 报告）。
+  // 只在 `'rebuild'` 取数：生效值只有重建这一个来源；其余事件（enrich / metadata /
+  // index / reproject）高频且与本面板数据无关，每个都刷是白刷。
+  let unsubscribeLibraryUpdated: (() => void) | null = null;
+
+  onMounted(() => {
+    unsubscribeLibraryUpdated =
+      window.okashi?.onLibraryUpdated?.((payload) => {
+        if (payload.reason !== 'rebuild') {
+          return;
+        }
+        const wasRebuildRequired = rebuildRequired.value;
+        void load({ silent: true }).then(() => {
+          // 面板挂着「需重建」提示时，重建成功即任务完成——就地收敛文案，
+          // 否则会与已消失的横幅 / 已切换的「使用中」徽标互相矛盾。
+          if (wasRebuildRequired && !rebuildRequired.value) {
+            notice.value = '重建完成，新词典已生效。';
+          }
+        });
+      }) ?? null;
+  });
+
   onUnmounted(() => {
+    unsubscribeLibraryUpdated?.();
+    unsubscribeLibraryUpdated = null;
     stopPolling();
   });
 

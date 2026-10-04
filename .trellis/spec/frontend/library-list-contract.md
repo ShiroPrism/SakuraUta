@@ -48,6 +48,10 @@
 - Backend: seed cached and uncached rows; assert every response item includes all display fields and an unreadable file does not fail the response.
 - Composable: mock the response and assert metadata normalization and `totalFileSize` aggregation.
 - Panel: assert virtual range bounds for a large list, filtering/sorting resets scroll, and locate scrolling uses the active filtered index.
+  ⚠️ A **background data refresh must not reset the scroll**: the viewport follows list-state changes (filter / sort) plus
+  the explicit `context-key` prop (the folder view passes the selected directory id). Tying the reset to the `songs`
+  array identity is the 0.41.2 bug — every `refreshSongs` (library-updated event, startup enrich/backfill, manual refresh)
+  replaces that array.
 - Manual desktop regression: refresh the library, filter and sort, play a row, locate an offscreen current song, verify covers, then verify search, lyric synchronization, and lyric context menu behavior.
 
 ### 7. Wrong vs correct

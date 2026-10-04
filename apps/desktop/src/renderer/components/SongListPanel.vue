@@ -220,6 +220,13 @@ interface Props {
   emptyHint?: string;
   /** 初始排序字段（可选）。缺省 `'title'`，即既有行为。 */
   initialSortField?: SortField;
+  /**
+   * 列表**上下文**的身份（可选）：值变化时视口回顶（「文件夹」页传选中目录 id → 切目录回顶）。
+   * ⚠️ 视口回顶**刻意不挂钩 `songs` 数组的引用** —— 后台刷新（曲库版本事件 → `refreshSongs`、
+   * 手动「刷新」、启动期 enrich/backfill 完成）也会换新引用，按引用回顶会让滚动中的用户
+   * 被"莫名其妙"弹回顶部（change-log/0.41.2 修的 bug）。
+   */
+  contextKey?: string;
 }
 
 const props = defineProps<Props>();
@@ -429,7 +436,11 @@ function resetVirtualViewport() {
 }
 
 watch(listContainerRef, observeViewport);
-watch(filteredSongs, resetVirtualViewport);
+// 视口回顶的触发源只有「列表状态 / 上下文」这三类，**不含数据数组的引用变化**：
+// 后台刷新（曲库版本事件、启动期 enrich/backfill 完成、手动刷新）都会换 `songs` 引用，
+// 挂钩引用就等于"任何刷新都把滚动弹回顶部"（0.41.2 修的 bug）。
+watch([filterQuery, sortField, sortOrder], resetVirtualViewport);
+watch(() => props.contextKey, resetVirtualViewport);
 
 const coverQueue: string[] = [];
 const queuedCoverIds = new Set<string>();

@@ -47,8 +47,10 @@
         </span>
       </header>
 
-      <!-- 复用「歌曲」页的列表组件（虚拟滚动 / 筛选 / 封面懒加载 / 切目录回顶全沿用）。
+      <!-- 复用「歌曲」页的列表组件（虚拟滚动 / 筛选 / 封面懒加载全沿用）。
            `initial-sort-field` 用「文件路径」：递归口径下子目录的歌才成块。
+           `context-key` 传选中目录 id：**切目录回顶由它显式驱动** —— 不能再依赖"数据数组换引用"
+           （后台刷新也会换引用，会把滚动弹回顶部，见 change-log/0.41.2）。
            本视图**没有**品牌填充主操作（「播放全部」明确不做）。 -->
       <SongListPanel
         :songs="selectedSongs"
@@ -58,6 +60,7 @@
         :playing-song-id="playingSongId"
         :empty-hint="emptyHint"
         :initial-sort-field="'path'"
+        :context-key="selectedId ?? ''"
         @play="$emit('play', $event)"
         @refresh="$emit('refresh')"
       />

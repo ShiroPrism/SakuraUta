@@ -56,6 +56,17 @@ function countRows(dbPath: string, table: string): number {
   }
 }
 
+function readFirstSeenAt(dbPath: string, songId: string): number | undefined {
+  const db = new Database(dbPath);
+  try {
+    const row = db.prepare('SELECT first_seen_at FROM song_state WHERE song_id = ?').get(songId) as
+      { first_seen_at: number | null } | undefined;
+    return row ? Number(row.first_seen_at ?? 0) : undefined;
+  } finally {
+    db.close();
+  }
+}
+
 test('scanSongFiles 只收录音频+LRC 配对', async () => {
   const { dir } = await makeLibrary();
   try {
@@ -98,6 +109,34 @@ test('rebuild 保留已有歌曲时长（ADR-0011 Phase 1 回归）', async () =
 
     assert.equal(readDuration(dbPath, songId), 213.5, 'rebuild 不得清零歌曲时长');
     assert.equal(countRows(dbPath, 'song_lyrics'), 2, '歌词行应完整重建');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('「默认排序」键 first_seen_at：首次入库写入、重新 upsert 不改写、rebuild 保留（0.43.0）', async () => {
+  const { dir, dbPath, textPath } = await makeLibrary();
+  try {
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+
+    const first = readFirstSeenAt(dbPath, songId);
+    assert.ok(first !== undefined && first > 0, '首次入库应写入 >0 的时间戳');
+
+    // 停在过去：若后续 upsert / rebuild 改写了它，断言会立刻抓到（而不是靠"恰好没变"）。
+    const db = new Database(dbPath);
+    db.prepare('UPDATE song_state SET first_seen_at = ? WHERE song_id = ?').run(111, songId);
+    db.close();
+
+    // 改歌词（长度与内容都变）强制走一次「变更 → ON CONFLICT upsert」分支。
+    await writeFile(textPath, LRC_THREE_LINES, 'utf8');
+    await indexer.index();
+    assert.equal(readFirstSeenAt(dbPath, songId), 111, '变更后重新 upsert 不得改写首次入库时间');
+
+    await indexer.rebuild();
+    assert.equal(readFirstSeenAt(dbPath, songId), 111, 'rebuild 不得重置首次入库时间');
+    assert.equal(countRows(dbPath, 'song_lyrics'), 3, 'rebuild 应完整重建歌词行');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -318,6 +357,7 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
         'modified_at_ms',
         'duration_sec',
         'updated_at',
+        'first_seen_at',
         'media_kind'
       ]);
       assert.deepEqual(columnsOf('song_lyrics'), [
@@ -375,6 +415,8 @@ test('schema 迁移幂等：重复 ensureSchema（多次 index）不重复加列
         (row) => row.name
       );
       assert.equal(songStateColumns.filter((name) => name === 'media_kind').length, 1);
+      // first_seen_at 同理：多次 index/rebuild 不得把列加两遍（0.43.0）
+      assert.equal(songStateColumns.filter((name) => name === 'first_seen_at').length, 1);
       // 既有行靠 DEFAULT 归位为 audio（旧库平滑升级）
       assert.equal(
         Number(

@@ -136,10 +136,18 @@ interface SongState extends SongFile {
   fileSizeBytes: number;
   modifiedAtMs: number;
   durationSec: number;
+  /**
+   * 首次入库时间（毫秒时间戳）——「默认排序」（入库顺序）的排序键。
+   *
+   * 只在**首次 INSERT** 时取 `Date.now()`；重复 upsert 不改写它，`rebuild` 靠 `readSongStates`
+   * 读回并回填（同 `durationSec` 的跨重建保留做法）。扫描产物恒为 `0`（未知），由
+   * `upsertSongState` 在写库时补成 `Date.now()`。
+   */
+  firstSeenAt: number;
 }
 
 function toSongState(song: ScannedSong): SongState {
-  return { ...song, modifiedAtMs: song.mediaMtimeMs, durationSec: 0 };
+  return { ...song, modifiedAtMs: song.mediaMtimeMs, durationSec: 0, firstSeenAt: 0 };
 }
 
 export interface IndexRunSummary {
@@ -420,9 +428,13 @@ export class SqliteIndexer implements Indexer {
 
             this.upsertWithDb(db, prepared.records);
             const previous = existingStates.get(prepared.song.songId);
+            // 跨重建保留：同一行两处**缓存状态**都不得被 rebuild 清零/重置 ——
+            // ① `duration_sec`（懒解析的时长缓存，ADR-0011 Phase 1）；
+            // ② `first_seen_at`（首次入库时间 =「默认排序」键；清零会让全部曲目挤在同一时刻）。
             this.upsertSongState(db, {
               ...prepared.song,
-              durationSec: previous?.durationSec ?? prepared.song.durationSec
+              durationSec: previous?.durationSec ?? prepared.song.durationSec,
+              firstSeenAt: previous?.firstSeenAt ?? 0
             });
             this.upsertSubtitleFiles(db, prepared.song.songId, subtitleFilesBySongId.get(prepared.song.songId) ?? []);
             processedSongs += 1;
@@ -926,7 +938,7 @@ export class SqliteIndexer implements Indexer {
     const rows = db
       .prepare(
         `
-          SELECT song_id, text_path, media_path, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, media_kind
+          SELECT song_id, text_path, media_path, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, first_seen_at, media_kind
           FROM song_state
         `
       )
@@ -939,6 +951,7 @@ export class SqliteIndexer implements Indexer {
       file_size_bytes?: number;
       modified_at_ms?: number;
       duration_sec?: number;
+      first_seen_at?: number;
       media_kind?: string;
     }>;
 
@@ -953,7 +966,8 @@ export class SqliteIndexer implements Indexer {
         mediaMtimeMs: Number(row.media_mtime_ms),
         fileSizeBytes: Number(row.file_size_bytes ?? 0),
         modifiedAtMs: Number(row.modified_at_ms ?? 0),
-        durationSec: Number(row.duration_sec ?? 0)
+        durationSec: Number(row.duration_sec ?? 0),
+        firstSeenAt: Number(row.first_seen_at ?? 0)
       });
     }
 
@@ -989,8 +1003,8 @@ export class SqliteIndexer implements Indexer {
   private upsertSongState(db: Database.Database, song: SongState): void {
     db.prepare(
       `
-        INSERT INTO song_state (song_id, text_path, media_path, media_kind, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO song_state (song_id, text_path, media_path, media_kind, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, first_seen_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(song_id) DO UPDATE SET
           text_path = excluded.text_path,
           media_path = excluded.media_path,
@@ -1012,6 +1026,9 @@ export class SqliteIndexer implements Indexer {
       song.fileSizeBytes,
       song.modifiedAtMs,
       song.durationSec,
+      // `first_seen_at` 刻意**不在** `DO UPDATE SET` 里：重复 upsert（增量索引 / 元数据回填）不得
+      // 改写首次入库时间，只有 `rebuild` 经 `readSongStates` 回填的既往值才能保住它。
+      song.firstSeenAt > 0 ? song.firstSeenAt : Date.now(),
       Date.now()
     );
   }
@@ -1388,6 +1405,7 @@ export class SqliteIndexer implements Indexer {
         modified_at_ms INTEGER NOT NULL DEFAULT 0,
         duration_sec REAL NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL,
+        first_seen_at INTEGER NOT NULL DEFAULT 0,
         media_kind TEXT NOT NULL DEFAULT 'audio'
       );
     `);
@@ -1408,6 +1426,7 @@ export class SqliteIndexer implements Indexer {
     const hasFileSizeBytes = songStateColumns.some((column) => column.name === 'file_size_bytes');
     const hasModifiedAtMs = songStateColumns.some((column) => column.name === 'modified_at_ms');
     const hasDurationSec = songStateColumns.some((column) => column.name === 'duration_sec');
+    const hasFirstSeenAt = songStateColumns.some((column) => column.name === 'first_seen_at');
     const hasSongStateMediaKind = songStateColumns.some((column) => column.name === 'media_kind');
 
     if (!hasFileSizeBytes) {
@@ -1418,6 +1437,13 @@ export class SqliteIndexer implements Indexer {
     }
     if (!hasDurationSec) {
       db.exec('ALTER TABLE song_state ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0;');
+    }
+    if (!hasFirstSeenAt) {
+      db.exec('ALTER TABLE song_state ADD COLUMN first_seen_at INTEGER NOT NULL DEFAULT 0;');
+      // 旧库既有行的真实入库时间不可考，用最近一次索引时间（`updated_at`）近似回填 ——
+      // 否则它们会全部停在 DEFAULT 0，「默认排序」在补列后名次不定。回填只在本列**首次**补上时执行一次
+      // （此后所有行都带 >0 的首次入库时间；`WHERE first_seen_at = 0` 不再命中）。
+      db.exec('UPDATE song_state SET first_seen_at = updated_at WHERE first_seen_at = 0;');
     }
     if (!hasSongStateMediaKind) {
       db.exec("ALTER TABLE song_state ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");

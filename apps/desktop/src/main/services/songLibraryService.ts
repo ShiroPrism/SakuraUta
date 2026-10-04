@@ -254,6 +254,11 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
     // fallback 带前缀、点播放 404（`resolveAudioPath` 已排除视频）。
     // `media_kind` 是后加列：旧库缺列时退回旧查询（那时不可能有视频条目）。
     const mediaKindFilter = columns.has('media_kind') ? "WHERE media_kind = 'audio'" : '';
+    // 列表序 = **首次入库顺序**（「默认排序」的排序键，ADR-0042 之外的 0.43.0）：
+    // renderer 的「默认排序」不再本地排序，直接沿用这里的顺序 —— 所以后端必须按 `first_seen_at` 升序返回。
+    // `first_seen_at` 是后加列：旧库未跑过索引写入（未补列）时退回 `song_id`（路径序），行为不崩；
+    // 补列与旧行回填由 indexer 的 `ensureSchema` 负责（读路径永不写库）。
+    const orderBy = columns.has('first_seen_at') ? 'first_seen_at ASC, song_id ASC' : 'song_id ASC';
     const rows = db
       .prepare(
         `
@@ -269,7 +274,7 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
             meta_has_cover
           FROM song_state
           ${mediaKindFilter}
-          ORDER BY song_id ASC
+          ORDER BY ${orderBy}
         `
       )
       .all() as SongStateRow[];

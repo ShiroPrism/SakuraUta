@@ -853,3 +853,39 @@ ADR-0042 全案落地：双模式导入、歌词投影入搜索、动态直链�
 ### Next Steps
 
 - 提交未推送（如需推送远端请确认）；后续可统一 landing 模式的在线记录与 PlaylistView 事件级刷新
+
+
+## Session 31: lindera 6.2.0 引擎升级（SudachiDict 落地）+ 分词词典面板重建后就地刷新
+
+**Date**: 2026-10-05
+**Task**: lindera 6.2.0 引擎升级（SudachiDict 落地）+ 分词词典面板重建后就地刷新
+**Branch**: `main`
+
+### Summary
+
+Session summary was not supplied.
+
+### Main Changes
+
+- jp-nlp 依赖 lindera-nodejs@5.0.1 → lindera@6.2.0（官方 v6.0.0 起改名）；六套词典按 6.2.0 重新下载并更新 sha256 pin，sudachidict 实采 pin 且实测可用（base=normalized_form）
+- v6 未知词长度梯默认开启：line_token_cache 前缀升 lindera-v9:，需一次全库重建；dict-install 必需文件改 v2 五件套
+- 分词词典面板订阅 library-updated('rebuild')：重建完成就地刷新，不再需要重进设置页（0.44.1）
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4f48423` | (see git log) |
+| `8e2cdae` | (see git log) |
+
+### Testing
+
+- [OK] pnpm typecheck 10/10；pnpm test 全包 fail 0（jp-nlp 80）；check:search-recall golden 逐位不变；check:architecture 七门禁 0 违规；check:renderer 79/79；desktop build 通过；CLI 冒烟命中；Electron 42.8（Node 24.18）运行时探针通过
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 执行一次全库重建（分词口径已变，line_token_cache 升 v9）

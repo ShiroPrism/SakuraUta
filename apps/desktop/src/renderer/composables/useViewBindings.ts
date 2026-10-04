@@ -324,16 +324,20 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
         };
       case 'playlists':
         // 在线歌单目录（ADR-0042）：只投影 useRemotePlaylists 的状态与动作；
-        // 选中歌单是路由 query（`nav.currentPlaylistId`），切换走 replace（不堆历史）。
+        // 切换选中走路由 query（`nav.navigateToPlaylist`，replace 不堆历史）。
+        // ⚠️ 下发的 `selectedId` 是 composable 解析出的 **effectiveSelectedId**（query → 记忆 → 第一个），
+        // **不是** `nav.currentPlaylistId` —— 裸 `#/playlists` 进时 query 为空，但右侧仍需有落点；
+        // 兜底只在 composable 内解析、不写回 query（详见 useRemotePlaylists 注释）。
         return {
           playlists: playlists.playlists.value,
           detail: playlists.detail.value,
-          selectedId: nav.currentPlaylistId.value,
+          selectedId: playlists.effectiveSelectedId.value,
           isLoadingList: playlists.isLoadingList.value,
           isLoadingDetail: playlists.isLoadingDetail.value,
           error: playlists.error.value,
           downloadStatus: playlists.downloadStatus.value,
           isSyncing: playlists.isSyncing.value,
+          playingSongId: audio.playingSongId.value,
           onSelect: nav.navigateToPlaylist,
           onRefresh: playlists.refresh,
           onSync: playlists.syncPlaylist,

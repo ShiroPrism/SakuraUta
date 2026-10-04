@@ -21,6 +21,31 @@ export interface SongMeta {
   dirPath: string;
 }
 
+/**
+ * 远程曲目行的展示状态（在线歌单变体，ADR-0042）。
+ *
+ * 由歌单视图从 `RemotePlaylistDetailTrack` **映射成展示态**后再交给 `SongListPanel` ——
+ * 面板本身不引入 `@shared/types/remote` 领域类型，只认这三组展示枚举（列渲染单一实现）。
+ */
+export interface RemoteRowState {
+  /** 歌词：ok = 已收时间轴歌词；untimed = 无时间轴；missing = 无歌词。 */
+  lyric: 'ok' | 'untimed' | 'missing';
+  /** 音频：local = 已下载为本地；online = 可取源；unavailable = 不可取源。 */
+  audio: 'local' | 'online' | 'unavailable';
+  /** 播放缓存：cached = 已缓存；caching = 抓取中；none = 未缓存。 */
+  cache: 'cached' | 'caching' | 'none';
+}
+
+/**
+ * `SongListPanel` 消费的行 = 曲库行 `SongMeta` + 可选的远程状态。
+ *
+ * 曲库页 / 文件夹页传纯 `SongMeta`（`remote` 缺省，行为一字不变）；
+ * 在线歌单页传带 `remote` 的行，面板据此渲染「歌词 / 音频 / 缓存」三列。
+ */
+export interface SongListRow extends SongMeta {
+  remote?: RemoteRowState;
+}
+
 interface SongListItem {
   songId: string;
   audioPath: string;

@@ -24,6 +24,7 @@
   > **Warning**: `roots` and each item's `rootPath` must come from **one and the same** `getWorkspacePaths()` read (`main/server/apiServer.ts`). Do **not** source `roots` from `GET /api/settings` — that endpoint reflects the settings page's **editable draft** (`useSettings.ts:59/134`, also restored from localStorage by `useUiPreferences.ts:150`), so unsaved directories would be rendered as real nodes.
 - `dirPath` deliberately overlaps `rootPath + relativeDir`: the renderer must not do any path joining or separator handling. It is both the tree node identity (and therefore the route query value) and the breadcrumb's absolute path. **Do not re-normalize it in the renderer** — the node `id` must stay byte-identical to what the backend produced, or the route query can never select that node.
 - Backend enriches missing metadata with a bounded concurrent read and persists it in `song_state` cache columns. A single unreadable file must use parsed title/artist fallbacks rather than failing the complete response.
+- The sort menu's first option is 默认排序 (the **initial** selection) = **keep the incoming array order** — `SongListPanel` does not re-sort for it (descending = the incoming order reversed). `GET /api/songs` therefore returns rows **ordered by `first_seen_at ASC, song_id ASC`**: the first-seen (ingress) order. `first_seen_at` is written once on first insert, **never rewritten** by re-index/upsert, and **preserved across `rebuild`**; legacy rows are backfilled from `updated_at` when the column is first added. If the column is absent (un-migrated DB), the query falls back to `song_id` order and nothing breaks.
 
 ### 4. Validation and error matrix
 
@@ -92,3 +93,38 @@ route query key — re-joining it in the renderer introduces a second separator 
 const roots = songLibrary.roots.value;   // returned by the same /api/songs read as rootPath
 const nodeId = song.dirPath;             // absolute directory from the backend, used verbatim
 ```
+
+## Scenario: `SongListPanel` remote variant (online playlist)
+
+### 1. Scope / Trigger
+
+- Trigger: changing `SongListPanel`'s `variant` prop, the online-playlist track rows, or `PlaylistView`'s row adapter.
+- The online playlist page reuses the **same** virtual-list component as the library / folder pages. There is exactly one list implementation — `variant: 'library' | 'remote'` — never a second panel.
+
+### 2. Signatures
+
+- `SongListPanel` props: `variant?: 'library' | 'remote'` (default `'library'`), `songs: SongListRow[]`, `contextKey?: string`; scoped slot `row-action` (rendered for the remote variant only).
+- `SongListRow = SongMeta & { remote?: { lyric: 'ok' | 'untimed' | 'missing'; audio: 'local' | 'online' | 'unavailable'; cache: 'cached' | 'caching' | 'none' } }`.
+
+### 3. Contracts
+
+- `variant='library'` renders **byte-identically** to before: columns `# / 歌曲 / 专辑 / 时长 / 大小`, sort menu 歌曲名/歌手/时长/文件大小/修改时间/文件路径, no `row-action`.
+- `variant='remote'` appends `歌词 / 音频 / 缓存 / 操作`; the three status cells read `SongListRow.remote` (display-state enums only — the panel must **not** import `@shared/types/remote`; the adapter/mapping lives in `PlaylistView`). The sort menu is restricted to 默认排序 / 歌曲名 / 歌手 / 时长.
+- Row click emits `play` (play the whole song) in **both** variants, matching the library/folder semantics.
+- The trailing row action is a **sibling** of the row `<button>` (absolutely positioned over the last grid column) — never a nested `<button>` (invalid HTML, flagged by a11y audits).
+- Virtualization, filtering, locate-playing, cover preload and the `contextKey` scroll-reset are shared by both variants and must not be forked.
+
+### 4. Validation and error matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| A remote row lacks `remote` | Status columns fall back to missing / `—`; no crash |
+| A playlist has zero tracks | `emptyHint` empty state (not the library's "configure path" copy) |
+| Switching playlist | `contextKey` change resets the viewport; a background refresh must not (see the 0.41.2 bug above) |
+| No valid selection on entry | Resolve **locally** to the remembered playlist (if still present), else the first — **without writing the route query** (bare `#/playlists` stays bare); the right pane always has a detail target |
+
+### 5. Tests required
+
+- Panel: for `variant='remote'`, assert the extra columns render and the sort menu excludes file-size / mtime / path.
+- Manual desktop regression: playlist page — auto-select first, leave/enter keeps selection, filter + sort, row play, per-row download (disabled rules: already local / no timed lyric / download running), locate-playing, light/dark.
+

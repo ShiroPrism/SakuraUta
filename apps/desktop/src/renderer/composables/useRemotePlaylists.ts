@@ -9,10 +9,37 @@ import type { RemoteDownloadStatus, RemotePlaylistDetail, RemotePlaylistSummary 
  * - 刷新时机：进入视图、切选歌单、点刷新；**同步 / 下载完成后**（批 2）同样整体刷新
  *   —— 同步经导入进度轮询到终态后刷新，下载经下载进度轮询到终态后刷新；
  * - 不含任何平台域名、不直接 fetch：传输一律走 `utils/apiClient`（HTTP-first）。
+ * - **选中兜底**：进入视图且无有效 query 选中时，回落到「上次选中」（localStorage 记忆，仍存在才用），
+ *   再否则落列表第一个 —— **本地解析，不写回路由 query**（裸 `#/playlists` 保持裸）；详情页因此恒有落点，
+ *   不需要「返回歌单列表」。视图消费导出的 `effectiveSelectedId`。
  */
 
+/** 「上次选中歌单」的记忆键（行 id）；与 route query 是两回事：query 是页内真相，本键是跨进入/重启的兜底。 */
+const REMEMBERED_PLAYLIST_KEY = 'okashi:playlist-selection';
+
+const readRememberedPlaylistId = (): number | null => {
+  try {
+    const raw = localStorage.getItem(REMEMBERED_PLAYLIST_KEY);
+    if (!raw) {
+      return null;
+    }
+    const parsed = Number(raw);
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null;
+  } catch {
+    return null;
+  }
+};
+
+const rememberPlaylistId = (id: number): void => {
+  try {
+    localStorage.setItem(REMEMBERED_PLAYLIST_KEY, String(id));
+  } catch {
+    // ignore storage write failure
+  }
+};
+
 interface UseRemotePlaylistsOptions {
-  /** 路由 query 选中的歌单行 id（null = 列表态）。 */
+  /** 路由 query 选中的歌单行 id（null = 未显式选中）。 */
   selectedId: Ref<number | null>;
   /** 当前是否停留在歌单视图（离开即停自动重取；回到视图刷新）。 */
   isActive: Ref<boolean>;
@@ -24,6 +51,15 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   const isLoadingList = ref(false);
   const isLoadingDetail = ref(false);
   const error = ref('');
+
+  /**
+   * **生效的**选中歌单 id：显式 query（有效时）→ 上次记忆（仍存在）→ 列表第一个。
+   *
+   * 兜底**只在本模块内解析**（不写回路由 query）—— 与「文件夹」页的回落链同形制：route query
+   * 只承载**用户显式选择**，`#/playlists` 裸进时不应被改写成 `?id=`（`check:app-shell` 的
+   * 「页面 hash 等于 `#/<view>`」冒烟即钉这条）。视图的选中高亮 / `contextKey` 消费它。
+   */
+  const effectiveSelectedId = ref<number | null>(null);
 
   /** 下载为本地（批 2）：进度快照 + 是否在飞（含启动窗口）。 */
   const downloadStatus = ref<RemoteDownloadStatus | null>(null);
@@ -41,6 +77,32 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     }
   };
 
+  /** 解析「生效的选中」：显式 query（有效时）→ 上次记忆（仍存在）→ 列表第一个。 */
+  const resolveSelection = (): number | null => {
+    const list = playlists.value;
+    const explicit = options.selectedId.value;
+
+    if (explicit !== null && list.some((item) => item.rowId === explicit)) {
+      return explicit;
+    }
+    if (list.length === 0) {
+      return null;
+    }
+
+    const remembered = readRememberedPlaylistId();
+    return (list.find((item) => item.rowId === remembered) ?? list[0])?.rowId ?? null;
+  };
+
+  /** 解析并写入 `effectiveSelectedId` + 记忆键（不写路由 query）。 */
+  const applySelection = (): number | null => {
+    const id = resolveSelection();
+    effectiveSelectedId.value = id;
+    if (id !== null) {
+      rememberPlaylistId(id);
+    }
+    return id;
+  };
+
   const loadList = async (): Promise<void> => {
     if (isLoadingList.value) {
       return;
@@ -55,6 +117,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     } finally {
       isLoadingList.value = false;
     }
+    applySelection();
   };
 
   const loadDetail = async (playlistId: number): Promise<void> => {
@@ -79,9 +142,8 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   /** 手动 / 回到视图时的整体刷新（列表 + 当前详情）。 */
   const refresh = async (): Promise<void> => {
     await loadList();
-    const id = options.selectedId.value;
-    if (id) {
-      await loadDetail(id);
+    if (effectiveSelectedId.value !== null) {
+      await loadDetail(effectiveSelectedId.value);
     }
   };
 
@@ -202,16 +264,26 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     if (!options.isActive.value) {
       return;
     }
-    if (id === null) {
+    // 用户显式选择（query 有效）→ 取它并记为「上次选中」。
+    if (id !== null) {
+      effectiveSelectedId.value = id;
+      rememberPlaylistId(id);
+      void loadDetail(id);
+      return;
+    }
+    // query 被清空（裸 `#/playlists`）→ 回落本地解析（记忆 → 第一个），不写回 query。
+    const fallback = applySelection();
+    if (fallback === null) {
       detail.value = null;
       return;
     }
-    void loadDetail(id);
+    void loadDetail(fallback);
   });
 
   return {
     playlists,
     detail,
+    effectiveSelectedId,
     isLoadingList,
     isLoadingDetail,
     error,

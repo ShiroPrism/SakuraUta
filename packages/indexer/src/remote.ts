@@ -303,11 +303,23 @@ export function replaceRemotePlaylistTracks(db: Database.Database, playlistId: n
   });
 }
 
-/** 列出所有已收歌词的曲目（供重投影）。 */
-export function listRemoteTracksWithLyrics(db: Database.Database): Array<{ songId: string; lyricLrc: string }> {
+/**
+ * 列出「缺投影」的曲目（收敛式重投影的取数口，ADR-0042 决策 7 的 2026-10-05 修订注记）：
+ * 有权威歌词、**未退役**（未下载为本地）、且 `song_lyrics` 里尚无该 songId 的投影行。
+ *
+ * 缺投影 = 需要补投影；已退役投影的曲目**必须排除** —— 否则收敛会把双身份复活
+ * （同一首歌在搜索里同时以本地与远程出现、词频翻倍，与决策 4 相悖）。
+ */
+export function listRemoteTracksMissingProjection(db: Database.Database): Array<{ songId: string; lyricLrc: string }> {
   const rows = db
     .prepare(
-      "SELECT song_id AS songId, lyric_lrc AS lyricLrc FROM remote_tracks WHERE lyric_state = 'ok' AND lyric_lrc IS NOT NULL AND length(trim(lyric_lrc)) > 0"
+      `SELECT t.song_id AS songId, t.lyric_lrc AS lyricLrc
+       FROM remote_tracks t
+       WHERE t.lyric_state = 'ok'
+         AND t.lyric_lrc IS NOT NULL
+         AND length(trim(t.lyric_lrc)) > 0
+         AND t.local_song_id IS NULL
+         AND NOT EXISTS (SELECT 1 FROM song_lyrics l WHERE l.song_id = t.song_id)`
     )
     .all() as Array<{ songId: string; lyricLrc: string }>;
   return rows;

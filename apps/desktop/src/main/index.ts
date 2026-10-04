@@ -39,6 +39,10 @@ async function bootstrapBackend(): Promise<void> {
   }
 
   await startInProcessApiServer();
+
+  // 启动收敛（ADR-0042 决策 7 的 2026-10-05 修订注记）：补做上次会话被中断的收尾工作
+  // （缺投影重投影 + enrich 补真 token；不跑 backfill）。fire-and-forget，无缺时空转。
+  libraryIndexer.scheduleStartupConvergence();
 }
 
 async function pickPath(dialogOptions: OpenDialogOptions): Promise<string | null> {

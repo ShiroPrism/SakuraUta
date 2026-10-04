@@ -128,9 +128,10 @@
 
 | 术语 | 定义 |
 |------|------|
-| **在线导入任务（import-online）** | 索引族第五类任务（worker 内）：直调 `@okashi/music-import` 拉取歌单、逐曲解析取源与歌词，经 `@okashi/indexer` 写 `remote_*` 表与投影；取消 = `worker.terminate()`，**已落库的逐曲进度保留**，重跑 = 续传。与 main 侧「落盘导入」是两个身份（后者不写索引库）。 |
-| **远程曲目投影（Remote Projection）** | `song_lyrics` / `lyric_tokens` 中 songId 前缀为 `remote:` 的行集：它是 `remote_tracks.lyric_lrc` 的**派生投影**（可幂等再生），不是独立数据源。rebuild 清空后由 `reproject` 重建；下载为本地后**退役**（显式删除，避免同一首歌双身份命中）。 |
-| **重投影（Reproject）** | 索引族任务，运行在 rebuild 收尾链中、**先于 enrich**：把 `remote_tracks.lyric_lrc` 幂等补投影进 `song_lyrics`（含兜底 token），随后由 enrich 换真 token。 |
+| **在线导入任务（import-online）** | 索引族第五类任务（worker 内）：直调 `@okashi/music-import` 拉取歌单、逐曲解析取源与歌词，经 `@okashi/indexer` **逐曲写 `remote_tracks`**（**投影不逐曲做** —— 由结束后的后台收敛链统一补，见下条）；取消 = `worker.terminate()`，**已落库的逐曲进度保留**，重跑 = 续传。与 main 侧「落盘导入」是两个身份（后者不写索引库）。 |
+| **远程曲目投影（Remote Projection）** | `song_lyrics` / `lyric_tokens` 中 songId 前缀为 `remote:` 的行集：它是 `remote_tracks.lyric_lrc` 的**派生投影**（可幂等再生），不是独立数据源。rebuild 清空后由**收敛式重投影**补回；下载为本地后**退役**（显式删除，避免同一首歌双身份命中；退役曲目也不得被重投影复活）。 |
+| **重投影（Reproject）** | **收敛式**：只补「有权威歌词、未下载为本地、缺投影」的曲目，无缺空转（幂等）。**每条收尾链**（index / rebuild / import / 启动收敛）都先于 enrich 跑它 —— 被抢占或应用关闭中断后，由下一轮链或启动收敛自愈（ADR-0042 决策 7 的 2026-10-05 修订注记）。 |
+| **后台收敛链（Background Convergence Chain）** | 索引 / 重建 / 导入结束与**应用启动**时排队的串行链：**reproject（收敛）→ [backfill] → enrich**。单飞合并（连续触发只保留最后一轮目标）、族内互斥由 `indexTaskRunner` 保证；运行状态（当前步 / 最近错误）进 `/api/settings` 的 `backgroundPhase` 字段（失败不静默）。backfill 只在增量索引路径参与（rebuild 与启动收敛不触发全量音频解码）。 |
 | **播放直链解析（Playback Resolution）** | main 侧运行时解析播放直链：进程内 TTL 缓存 + 同曲单飞去重 + 上游失效重解析一次；**URL 不持久化**。实现只在 `remotePlaybackService`；`@meting/core` 仍只在 music-import（解析经其客户端接口调用）。 |
 | **远程音频缓存（Remote Audio Cache）** | （批 2）独立后台抓取到 `data/cache/remote-audio/` 的音频副本：稳定 key（`sha1(songId)`）、`.part` → rename、并发 2、in-flight 去重、启动清孤儿、2 GB LRU、pin 保护在播曲目。**不是曲库**（无 `.lrc` 不满足入库配对；目录在扫描根外）；与「远程曲目投影」生命周期完全分离。 |
 | **下载为本地（download-remote）** | 索引族第七类任务：把远程曲目的音频与歌词落盘为曲库目录下的普通文件（复用落盘导入的命名与去重），随后写 `local_song_id` 并**退役远程投影**（避免双身份命中）；完成后触发一次增量索引。产物是本地**媒体条目**，此后走本地链路。 |

@@ -9,7 +9,7 @@ import type {
 
 import type { IndexTaskHandle, IndexTaskProgress } from './indexTaskRunner.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
-import { scheduleAutoIndex, scheduleRemotePostImportEnrich, startRemoteImportTask } from './libraryIndexer.js';
+import { scheduleAutoIndex, scheduleRemotePostImportConverge, startRemoteImportTask } from './libraryIndexer.js';
 import { getRemoteLyricMap, getRemotePlaylistDetail } from './remoteLibraryService.js';
 import * as workspaceConfig from './workspaceConfig.js';
 
@@ -81,7 +81,8 @@ function createIdleOnlineProgress(): OnlineImportProgress {
     sourceFailed: 0,
     results: [],
     startedAt: 0,
-    finishedAt: 0
+    finishedAt: 0,
+    timingsMs: { network: 0, db: 0 }
   };
 }
 
@@ -216,15 +217,21 @@ function applyOnlineTaskProgress(event: IndexTaskProgress): void {
   };
 }
 
-function isOnlineImportSummary(
-  summary: unknown
-): summary is { imported: number; lyricOk: number; lyricMissing: number; sourceFailed: number } {
+function isOnlineImportSummary(summary: unknown): summary is {
+  imported: number;
+  lyricOk: number;
+  lyricMissing: number;
+  sourceFailed: number;
+  /** 逐阶段耗时（观测字段，容缺：旧形状摘要按 0 处理）。 */
+  networkMs?: number;
+  dbMs?: number;
+} {
   return Boolean(summary && typeof summary === 'object' && 'lyricOk' in summary && 'sourceFailed' in summary);
 }
 
 /**
- * 仅保存在线（ADR-0042）：转索引族 `import-online` 任务（worker 内拉取 + 逐曲落库 + 投影）。
- * 完成后：推进曲库版本（远程语料已可搜）+ 触发 enrich（把兜底 token 换成真实 token）。
+ * 仅保存在线（ADR-0042 修订注记）：转索引族 `import-online` 任务（worker 内拉取 + 逐曲落
+ * `remote_tracks`；**投影不逐曲做**）。结束后按终态排后台收敛链（补缺投影 + enrich 换真 token）。
  * `create`（导入）与 `sync`（同步）共用本编排，差异只在 `importMode` 与 `knownLyrics`
  * （同步：已有歌词只补缺不覆盖，Q11）。
  */
@@ -254,7 +261,8 @@ function startOnlineRun(input: OnlineRunInput): void {
     sourceFailed: 0,
     results: [],
     startedAt: Date.now(),
-    finishedAt: 0
+    finishedAt: 0,
+    timingsMs: { network: 0, db: 0 }
   };
 
   void (async () => {
@@ -293,13 +301,18 @@ function startOnlineRun(input: OnlineRunInput): void {
                 completed: result.summary.imported,
                 lyricOk: result.summary.lyricOk,
                 lyricMissing: result.summary.lyricMissing,
-                sourceFailed: result.summary.sourceFailed
+                sourceFailed: result.summary.sourceFailed,
+                timingsMs: { network: result.summary.networkMs ?? 0, db: result.summary.dbMs ?? 0 }
               }
             : {})
         };
-        // 远程语料已落库可搜：推进曲库版本（ADR-0018/0042），renderer 派生缓存随之失效。
+        // 远程语料已落库：推进曲库版本（ADR-0018/0042），renderer 派生缓存随之失效。
         emitLibraryUpdated(input.reason);
-        scheduleRemotePostImportEnrich();
+      }
+      // 无论终态：只要已有曲目落库，就排一次后台收敛（补缺投影 + 富化）——取消/失败不例外
+      // （「已落库的逐曲进度保留」语义：投影由收敛链统一补，见 ADR-0042 修订注记）。
+      if (onlineProgress.completed > 0) {
+        scheduleRemotePostImportConverge();
       }
     } catch (error) {
       onlineProgress = { ...onlineProgress, state: 'failed', error: messageOf(error), finishedAt: Date.now() };

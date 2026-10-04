@@ -1,12 +1,13 @@
 /**
  * 远程曲目目录与歌词投影（ADR-0042）用例。
  *
- * 钉住四条不变量：
+ * 钉住五条不变量：
  * 1. 逐曲落库 + 幂等投影（重复调用不产生第二份行；force 才替换）；
  * 2. `rebuild` **不触碰** remote_* 用户数据表（枚举式 DELETE 的天然性质），但会清空投影 ——
- *    `reprojectRemoteLyrics()` 必须能幂等再生；
+ *    `reprojectRemoteLyrics()` 必须能幂等再生（收敛式：只补缺投影，无缺时空转）；
  * 3. 增量 `index()` 的删除链路不影响 `remote:` 行；
- * 4. `finalizeRemotePlaylist` 的成员替换与孤儿清理（行 + 投影一起删）。
+ * 4. `finalizeRemotePlaylist` 的成员替换与孤儿清理（行 + 投影一起删）；
+ * 5. 已下载为本地（投影退役）的曲目**不得被重投影复活**（决策 4：禁双身份）。
  *
  * ⚠️ 环境无关（仓库纪律）：夹具全部在 `fs.mkdtemp(os.tmpdir())` 下，不指向真实曲库根。
  */
@@ -215,7 +216,7 @@ test('rebuild 不触碰 remote_* 表、清投影；reproject 幂等再生；inde
   assert.deepEqual(result, { projected: 1, total: 1 });
   assert.equal(countRemoteLyricRows(dbPath, songId), 2, '重投影再生');
   const second = await indexer.reprojectRemoteLyrics();
-  assert.deepEqual(second, { projected: 0, total: 1 }, '重投影幂等');
+  assert.deepEqual(second, { projected: 0, total: 0 }, '收敛式幂等：无缺投影时空转');
 });
 
 test('finalizeRemotePlaylist：成员替换 + 跨歌单引用不算孤儿 + 无引用才清理（行与投影同删）', async () => {
@@ -267,4 +268,38 @@ test('finalizeRemotePlaylist：成员替换 + 跨歌单引用不算孤儿 + 无�
   } finally {
     db.close();
   }
+});
+
+test('已下载为本地（投影退役）：单曲投影与收敛重投影都不得复活投影', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const indexer = makeIndexer(dir, dbPath);
+
+  const songId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '5001',
+    title: '已下载曲目',
+    artists: ['X'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  assert.equal(await indexer.projectRemoteTrack(songId), true);
+  assert.equal(countRemoteLyricRows(dbPath, songId), 2);
+
+  await indexer.markRemoteDownloaded([songId], () => 'local-downloaded-1');
+  assert.equal(countRemoteLyricRows(dbPath, songId), 0, '退役即删投影');
+
+  // 单曲路径（同步/导入可能重处理到该曲）：即便 force 也不得复投影。
+  assert.equal(await indexer.projectRemoteTrack(songId, { force: true }), false, '退役曲目不得复投影');
+  assert.equal(countRemoteLyricRows(dbPath, songId), 0);
+
+  // 收敛取数口排除已退役曲目。
+  const converged = await indexer.reprojectRemoteLyrics();
+  assert.deepEqual(converged, { projected: 0, total: 0 }, '收敛不得把退役曲目算作缺投影');
+  assert.equal(countRemoteLyricRows(dbPath, songId), 0);
+
+  // rebuild 清空派生表后同样不得复活（防双身份在重建路径上回流）。
+  await indexer.rebuild();
+  const afterRebuild = await indexer.reprojectRemoteLyrics();
+  assert.deepEqual(afterRebuild, { projected: 0, total: 0 });
+  assert.equal(countRemoteLyricRows(dbPath, songId), 0);
 });

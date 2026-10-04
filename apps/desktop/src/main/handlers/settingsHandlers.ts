@@ -44,6 +44,15 @@ export interface SettingsGetContext {
     lastIndexStartedAt: number;
     lastIndexFinishedAt: number;
     lastIndexSummary: IndexSummaryState | null;
+    /** 收尾后台链状态（ADR-0042 修订注记）：观测面，失败不静默。 */
+    backgroundPhase: {
+      active: boolean;
+      step: 'reproject' | 'backfill' | 'enrich' | null;
+      startedAt: number;
+      stepStartedAt: number;
+      lastError: string;
+      lastFinishedAt: number;
+    };
   };
 }
 
@@ -97,7 +106,8 @@ export async function handleSettingsGetRequest(
         lastLibraryChangeAt: snap.lastLibraryChangeAt,
         lastIndexStartedAt: snap.lastIndexStartedAt,
         lastIndexFinishedAt: snap.lastIndexFinishedAt,
-        lastIndexSummary: snap.lastIndexSummary
+        lastIndexSummary: snap.lastIndexSummary,
+        backgroundPhase: snap.backgroundPhase
       })
     );
   } catch (error) {

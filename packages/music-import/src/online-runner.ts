@@ -133,7 +133,8 @@ export async function runOnlineImport(
     sourceFailed: 0,
     results: [],
     startedAt: now(),
-    finishedAt: 0
+    finishedAt: 0,
+    timingsMs: { network: 0, db: 0 }
   };
 
   const emit = (): void => {
@@ -151,6 +152,7 @@ export async function runOnlineImport(
       emit();
 
       let result: OnlineTrackResult;
+      const networkStartedAt = now();
       try {
         result = await processTrack(track, deps, options.knownLyrics);
       } catch (error) {
@@ -161,6 +163,7 @@ export async function runOnlineImport(
           reason: `曲目处理失败：${messageOf(error)}`
         };
       }
+      progress.timingsMs.network += now() - networkStartedAt;
 
       progress.results.push(result);
       progress.completed += 1;
@@ -173,7 +176,9 @@ export async function runOnlineImport(
         progress.sourceFailed += 1;
       }
 
+      const dbStartedAt = now();
       await options.onTrack?.(result);
+      progress.timingsMs.db += now() - dbStartedAt;
       emit();
     }
 

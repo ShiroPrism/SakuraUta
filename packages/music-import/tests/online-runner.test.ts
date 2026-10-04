@@ -27,12 +27,16 @@ test('有源有词：逐曲结果 ok + 取源来源；onTrack 逐曲回调；进
     {
       meting: mockMeting({
         url: async () => ({ url: 'https://cdn.example.invalid/a.mp3' }),
-        lyric: async () => ({ lyric: LRC_OK, tlyric: '' })
+        lyric: async () => {
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          return { lyric: LRC_OK, tlyric: '' };
+        }
       })
     },
     playlist([track({ id: '1', title: 'A' }), track({ id: '2', title: 'B', urlId: 'u2', lyricId: 'l2' })]),
     {
-      onTrack: (result) => {
+      onTrack: async (result) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
         results.push(result);
       }
     }
@@ -48,6 +52,8 @@ test('有源有词：逐曲结果 ok + 取源来源；onTrack 逐曲回调；进
   assert.ok(results[0].lyricLrc?.includes('沈むように'));
   assert.deepEqual(results[0].source, { resolvedFrom: 'netease', sourceId: 'u1', lyricId: 'l1' });
   assert.equal(results[0].reason, undefined, '全成功不留原因');
+  assert.ok(progress.timingsMs.network >= 5, `网络段耗时应累计：${progress.timingsMs.network}`);
+  assert.ok(progress.timingsMs.db >= 5, `落库段耗时应累计：${progress.timingsMs.db}`);
 });
 
 test('取源 best-effort：全平台取源失败仍抓歌词；source 缺省 + reason 显式', async () => {

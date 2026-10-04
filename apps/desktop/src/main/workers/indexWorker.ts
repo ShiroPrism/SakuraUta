@@ -38,15 +38,17 @@ export type IndexWorkerMode =
 export type IndexCountsSummary =
   { filled: number; failed: number; total: number } | { enriched: number; failed: number; total: number };
 
-/** 在线导入的计数摘要（ADR-0042）。 */
+/** 在线导入的计数摘要（ADR-0042）；`networkMs` / `dbMs` 为逐阶段耗时观测（导入提速量化判据）。 */
 export interface OnlineImportSummary {
   imported: number;
   lyricOk: number;
   lyricMissing: number;
   sourceFailed: number;
+  networkMs: number;
+  dbMs: number;
 }
 
-/** 重投影摘要（ADR-0042）：rebuild 收尾链的 reproject 任务。 */
+/** 重投影摘要（ADR-0042 修订注记）：收敛式 reproject 任务；`total` = 运行前缺投影数（幂等重跑为 0）。 */
 export interface ReprojectSummary {
   projected: number;
   total: number;
@@ -223,8 +225,10 @@ async function run(): Promise<void> {
     }
 
     case 'import-online': {
-      // 在线导入（ADR-0042）：worker 内直调 @okashi/music-import 拉取，逐曲经 indexer 落库 +
-      // 投影（取消 = terminate，已落库的逐曲进度保留，重跑 = 续传）；结束时落定成员与顺序。
+      // 在线导入（ADR-0042 修订注记）：worker 内直调 @okashi/music-import 拉取，逐曲**只落
+      // `remote_tracks`**（网络段与写库解耦；取消 = terminate，已落库的逐曲进度保留，重跑 = 续传）；
+      // **投影不逐曲做** —— 导入结束后由主进程排后台收敛链（reproject 收敛 + enrich）统一补，
+      // 中断/崩溃后由下一轮链或启动收敛自愈。结束时落定成员与顺序。
       const remote = request.remote;
       if (!remote) {
         throw new Error('import-online 缺少 remote 参数（provider / playlistId）');
@@ -270,11 +274,14 @@ async function run(): Promise<void> {
             lyricState: result.lyricState
           });
           songIds.push(songId);
-          await indexer.projectRemoteTrack(songId);
         }
       });
 
       await indexer.finalizeRemotePlaylist(playlistRowId, songIds);
+      // 逐阶段耗时观测（导入提速的量化的判据）：网络段 vs 落库段。
+      console.log(
+        `[import-online] ${onlineProgress.completed} 曲：网络 ${(onlineProgress.timingsMs.network / 1000).toFixed(1)}s / 落库 ${(onlineProgress.timingsMs.db / 1000).toFixed(1)}s`
+      );
       post({
         type: 'done',
         runId: request.runId,
@@ -282,15 +289,17 @@ async function run(): Promise<void> {
           imported: onlineProgress.completed,
           lyricOk: onlineProgress.lyricOk,
           lyricMissing: onlineProgress.lyricMissing,
-          sourceFailed: onlineProgress.sourceFailed
+          sourceFailed: onlineProgress.sourceFailed,
+          networkMs: onlineProgress.timingsMs.network,
+          dbMs: onlineProgress.timingsMs.db
         } satisfies OnlineImportSummary
       });
       return;
     }
 
     case 'reproject': {
-      // 重建收尾链的重投影（ADR-0042）：rebuild 清空派生表后，把 remote_tracks 的歌词
-      // 幂等补投影回 song_lyrics / lyric_tokens（随后由 enrich 换真 token）。
+      // 收尾链的收敛式重投影（ADR-0042 决策 7 的 2026-10-05 修订注记）：只补「有歌词、
+      // 未下载为本地、缺投影」的远程曲目（无缺空转），随后由同链的 enrich 换真 token。
       const indexer = new SqliteIndexer(baseOptions());
       const summary = await indexer.reprojectRemoteLyrics();
       post({

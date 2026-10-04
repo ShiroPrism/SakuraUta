@@ -155,6 +155,11 @@ export interface OnlineImportProgress {
   results: OnlineTrackResult[];
   startedAt: number;
   finishedAt: number;
+  /**
+   * 逐阶段累计耗时（毫秒）：`network` = 取源 + 歌词链的网络段；`db` = `onTrack` 落库段。
+   * 供导入提速决策量化（任务级细分，不逐曲上报）。
+   */
+  timingsMs: { network: number; db: number };
   /** 任务级错误（如歌单拉取失败 / 落库失败）。 */
   error?: string;
 }

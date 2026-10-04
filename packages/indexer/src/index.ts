@@ -25,7 +25,7 @@ import {
   ensureRemoteSchema,
   findOrphanRemoteSongIds,
   hasLyricsProjection,
-  listRemoteTracksWithLyrics,
+  listRemoteTracksMissingProjection,
   markRemoteTrackDownloadedRow,
   readRemoteTrackRecord,
   replaceRemotePlaylistTracks,
@@ -1520,8 +1520,13 @@ export class SqliteIndexer implements Indexer {
   }
 
   /**
-   * 全量补投影：rebuild 收尾链的 `reproject` 任务入口（rebuild 清空了派生表后调用）。
-   * 幂等 —— 已有投影的曲目跳过；返回本次新投影数。
+   * 收敛式重投影（ADR-0042 决策 7 的 2026-10-05 修订注记）：把**缺投影**的远程曲目
+   * （有权威歌词、未下载为本地）幂等补投影回 `song_lyrics` / `lyric_tokens`（含兜底 token，
+   * 真 token 由随后的 `enrich` 换）。**每条收尾链**（index / rebuild / import / 启动收敛）
+   * 都会跑本任务：无缺则空转（一次取数查询即返），有缺则补 —— 被抢占或应用关闭中断后，
+   * 由下一轮链或启动收敛自愈（任务自身即收敛动作，不依赖调用方传"是否要跑"的 flag）。
+   *
+   * 返回 `{ projected, total }`：`total` = 运行前缺投影数（供观测；幂等重跑应为 0）。
    */
   async reprojectRemoteLyrics(): Promise<{ projected: number; total: number }> {
     return withIndexWriteLock(this.dbPath, 'remote-project', async () => {
@@ -1529,8 +1534,14 @@ export class SqliteIndexer implements Indexer {
       try {
         this.ensureSchema(db);
         this.applyPerformancePragmas(db);
-        const rows = listRemoteTracksWithLyrics(db);
+        const rows = listRemoteTracksMissingProjection(db);
         let projected = 0;
+        // ⚠️ IMMEDIATE（不是默认的 deferred）：本事务内每个曲目**先做若干 SELECT 再 INSERT**
+        // （readRemoteTrackRecord → hasLyricsProjection → readLineTokenCache → upsertWithDb）。
+        // 默认 deferred 会先取读快照，随后升写时若期间有其他连接提交 → `SQLITE_BUSY_SNAPSHOT`
+        // **立即失败**（busy 处理器不介入、与超时无关）——实测 rebuild 后 renderer 触发的
+        // 元数据补全会逐行写库十余秒，此冲突必现。IMMEDIATE 在 BEGIN 时就取写锁（可经 busy
+        // 窗口等待），从根上消除升锁失败。
         const run = db.transaction(() => {
           for (const row of rows) {
             if (this.projectRemoteTrackUnlocked(db, row.songId, false)) {
@@ -1538,7 +1549,7 @@ export class SqliteIndexer implements Indexer {
             }
           }
         });
-        run();
+        run.immediate();
         return { projected, total: rows.length };
       } finally {
         db.close();
@@ -1615,6 +1626,11 @@ export class SqliteIndexer implements Indexer {
   private projectRemoteTrackUnlocked(db: Database.Database, songId: string, force: boolean): boolean {
     const record = readRemoteTrackRecord(db, songId);
     if (!record || record.lyricState !== 'ok') {
+      return false;
+    }
+    // 已下载为本地（投影已退役，ADR-0042 决策 4）：**不得复投影** —— 否则同一首歌在搜索里
+    // 复活双身份（词频翻倍）。收敛式重投影的取数口已排除，这里是防御性守卫（单曲路径同样适用）。
+    if (record.localSongId !== null) {
       return false;
     }
     const lrc = record.lyricLrc;

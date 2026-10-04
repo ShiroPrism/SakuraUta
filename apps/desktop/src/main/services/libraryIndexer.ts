@@ -54,6 +54,28 @@ let lastLibraryChangeAt = 0;
 let lastIndexStartedAt = 0;
 let lastIndexFinishedAt = 0;
 let lastIndexSummary: IndexSummaryState | null = null;
+
+/** 收尾后台链（reproject 收敛 → [backfill] → enrich）的运行状态：观测面，进 `/api/settings` 快照。 */
+export interface BackgroundPhaseState {
+  active: boolean;
+  /** 当前步（链不在跑时为 null）。 */
+  step: 'reproject' | 'backfill' | 'enrich' | null;
+  startedAt: number;
+  stepStartedAt: number;
+  /** 最近一次非取消失败（`step：原因`）；新一轮链开始时清空。'' = 无错误。 */
+  lastError: string;
+  lastFinishedAt: number;
+}
+
+const backgroundPhaseState: BackgroundPhaseState = {
+  active: false,
+  step: null,
+  startedAt: 0,
+  stepStartedAt: 0,
+  lastError: '',
+  lastFinishedAt: 0
+};
+
 const AUTO_INDEX_DEBOUNCE_MS = 2000;
 /** 重建的兜底看护：超时即取消 worker（旧实现是 2h 超时 + `child.kill()`，Windows 下杀不掉孙进程）。 */
 const REBUILD_SAFETY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
@@ -234,9 +256,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     watcherError = '';
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
     emitLibraryUpdated('index');
-    // 索引完成后的后台阶段：backfill → enrich 串行链（ADR-004 / ADR-0007）。
-    // 增量索引不清派生表 ⇒ 不需要 reproject（ADR-0042）。
-    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true, includeReproject: false });
+    // 索引完成后的后台阶段：reproject（收敛，无缺空转）→ backfill → enrich 串行链（ADR-0042 修订注记 / ADR-0004 / ADR-0007）。
+    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true });
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -259,6 +280,8 @@ async function runBackfillTask(
   lyricsDirs: string[],
   videoDirs: string[]
 ): Promise<'ok' | 'cancelled' | 'failed'> {
+  backgroundPhaseState.step = 'backfill';
+  backgroundPhaseState.stepStartedAt = Date.now();
   try {
     const task = await startIndexTask({
       ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
@@ -270,10 +293,16 @@ async function runBackfillTask(
       emitLibraryUpdated();
       return 'ok';
     }
-    console.error(`[backfill] ${result.cancelled ? 'cancelled' : (result.error ?? 'failed')}`);
+    const reason = result.cancelled ? 'cancelled' : (result.error ?? 'failed');
+    console.error(`[backfill] ${reason}`);
+    if (!result.cancelled) {
+      backgroundPhaseState.lastError = `backfill：${reason}`;
+    }
     return result.cancelled ? 'cancelled' : 'failed';
   } catch (error) {
-    console.error(`[backfill] ${error instanceof Error ? error.message : String(error)}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[backfill] ${message}`);
+    backgroundPhaseState.lastError = `backfill：${message}`;
     return 'failed';
   }
 }
@@ -287,6 +316,8 @@ async function runEnrichTask(
   lyricsDirs: string[],
   videoDirs: string[]
 ): Promise<'ok' | 'cancelled' | 'failed'> {
+  backgroundPhaseState.step = 'enrich';
+  backgroundPhaseState.stepStartedAt = Date.now();
   try {
     const task = await startIndexTask({
       ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
@@ -300,24 +331,36 @@ async function runEnrichTask(
       emitLibraryUpdated('enrich');
       return 'ok';
     }
-    console.error(`[enrich] ${result.cancelled ? 'cancelled' : (result.error ?? 'failed')}`);
+    const reason = result.cancelled ? 'cancelled' : (result.error ?? 'failed');
+    console.error(`[enrich] ${reason}`);
+    if (!result.cancelled) {
+      backgroundPhaseState.lastError = `enrich：${reason}`;
+    }
     return result.cancelled ? 'cancelled' : 'failed';
   } catch (error) {
-    console.error(`[enrich] ${error instanceof Error ? error.message : String(error)}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[enrich] ${message}`);
+    backgroundPhaseState.lastError = `enrich：${message}`;
     return 'failed';
   }
 }
 
 /**
- * Fire-and-forget: 重投影（ADR-0042）——把 `remote_tracks.lyric_lrc` 幂等补投影回
- * `song_lyrics` / `lyric_tokens`。**只出现在 rebuild 收尾链里**（rebuild 清空了派生表），
- * 运行在 enrich **之前**（否则远程行拿不到真 token）。增量索引不清派生表，不跑它。
+ * Fire-and-forget: 重投影（ADR-0042 决策 7 的 2026-10-05 修订注记）——**收敛式**：只补
+ * 「有歌词、未下载为本地、缺投影」的远程曲目，无缺时空转。**每条收尾链都跑它**，运行在
+ * enrich **之前**（否则远程行拿不到真 token）。
+ *
+ * 为什么要"每次必跑"而不是 rebuild 专属：旧实现靠调用方 flag 只在 rebuild 链挂载，而
+ * reproject 是 light 任务、会被紧随重建的自动增量索引取消 —— 链中止后投影永久缺失
+ * （2026-10-04 真实事故）。任务自身收敛后，任何链都能补缺，抢占/中断由下一轮链或启动收敛自愈。
  */
 async function runReprojectTask(
   audioDirs: string[],
   lyricsDirs: string[],
   videoDirs: string[]
 ): Promise<'ok' | 'cancelled' | 'failed'> {
+  backgroundPhaseState.step = 'reproject';
+  backgroundPhaseState.stepStartedAt = Date.now();
   try {
     const task = await startIndexTask({
       ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
@@ -325,14 +368,23 @@ async function runReprojectTask(
     });
     const result = await task.done;
     if (result.ok) {
-      // 远程语料已恢复（重建后）：推进曲库版本（ADR-0018），随后 enrich 还会再推一次。
-      emitLibraryUpdated('remote-reproject');
+      const projected = (result.summary as { projected?: number } | undefined)?.projected ?? 0;
+      // 只在真的补了投影时推进曲库版本（ADR-0018）：无缺空转不得推 revision。
+      if (projected > 0) {
+        emitLibraryUpdated('remote-reproject');
+      }
       return 'ok';
     }
-    console.error(`[reproject] ${result.cancelled ? 'cancelled' : (result.error ?? 'failed')}`);
+    const reason = result.cancelled ? 'cancelled' : (result.error ?? 'failed');
+    console.error(`[reproject] ${reason}`);
+    if (!result.cancelled) {
+      backgroundPhaseState.lastError = `reproject：${reason}`;
+    }
     return result.cancelled ? 'cancelled' : 'failed';
   } catch (error) {
-    console.error(`[reproject] ${error instanceof Error ? error.message : String(error)}`);
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[reproject] ${message}`);
+    backgroundPhaseState.lastError = `reproject：${message}`;
     return 'failed';
   }
 }
@@ -341,48 +393,63 @@ interface BackgroundPhaseDirs {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
-  /** 增量索引路径为 true；rebuild 路径为 false（重建已保全旧时长，不为新歌全量解码音频）。 */
+  /** 增量索引路径为 true；rebuild 与启动收敛为 false（不为它们触发全量音频解码）。 */
   includeBackfill: boolean;
-  /** rebuild 路径为 true（重建清空了 `remote:` 投影，需在 enrich 前补投影）。 */
-  includeReproject: boolean;
 }
 
 let backgroundPhaseInFlight: Promise<void> | null = null;
 let backgroundPhasePending: BackgroundPhaseDirs | null = null;
 
 /**
- * 索引完成后的后台阶段：**（可选 reproject）→（可选 backfill）→ enrich 串行**（ADR-0042/0004/0007）。
+ * 索引完成后的后台阶段：**reproject（收敛，无缺空转）→（可选 backfill）→ enrich 串行**
+ * （ADR-0042 修订注记 / ADR-0004 / ADR-0007）。
  *
  * 为什么串行并合并而不是各起一个任务：索引族同一时刻只允许一个任务（ADR-0038 决策 5），
  * 而它们都要写同一个库 —— 并发起会让后者被运行器拒掉（实测富化被静默跳过，
  * 兜底 token 留在库里）。连续多轮索引（watcher 抖动）也不叠加 N 条链，只保留最后一轮的目标。
- * 被 rebuild 抢占（task cancelled）时中止本轮：rebuild 完成后会自带一条新链。
+ *
+ * 被 index/rebuild 抢占（task cancelled）时中止本轮：抢占者完成后会自带一条新链，
+ * 且同样先跑 reproject 收敛 —— 本轮的半成品（事务级回滚）由它补上。
  */
 async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
+  backgroundPhaseState.active = true;
+  backgroundPhaseState.startedAt = Date.now();
+  backgroundPhaseState.lastError = '';
   let dirs: BackgroundPhaseDirs | null = initial;
-  while (dirs) {
-    const current: BackgroundPhaseDirs = dirs;
-    if (current.includeReproject) {
-      const reprojectResult = await runReprojectTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+  try {
+    while (dirs) {
+      const current: BackgroundPhaseDirs = dirs;
+      let reprojectResult = await runReprojectTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      if (reprojectResult === 'failed') {
+        // 一次有界重试：瞬时写者（实测：rebuild 后 renderer 触发的元数据补全逐行写库十余秒，
+        // 与重建收尾同窗口）可能让取锁等满 busy 窗口仍失败。等一个短间隔再试一次，
+        // 避免为一次瞬时冲突把补投影拖到下一轮链/重启（收敛承诺是"当前链内达成"）。
+        await new Promise((resolve) => setTimeout(resolve, 2000));
+        reprojectResult = await runReprojectTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      }
       if (reprojectResult === 'cancelled') {
         backgroundPhasePending = null;
         return;
       }
-    }
-    if (current.includeBackfill) {
-      const backfillResult = await runBackfillTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
-      if (backfillResult === 'cancelled') {
+      if (current.includeBackfill) {
+        const backfillResult = await runBackfillTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+        if (backfillResult === 'cancelled') {
+          backgroundPhasePending = null;
+          return;
+        }
+      }
+      const enrichResult = await runEnrichTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      if (enrichResult === 'cancelled') {
         backgroundPhasePending = null;
         return;
       }
-    }
-    const enrichResult = await runEnrichTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
-    if (enrichResult === 'cancelled') {
+      dirs = backgroundPhasePending;
       backgroundPhasePending = null;
-      return;
     }
-    dirs = backgroundPhasePending;
-    backgroundPhasePending = null;
+  } finally {
+    backgroundPhaseState.active = false;
+    backgroundPhaseState.step = null;
+    backgroundPhaseState.lastFinishedAt = Date.now();
   }
 }
 
@@ -523,15 +590,15 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       rebuildProgress.finishedAt = Date.now();
       // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
       emitLibraryUpdated('rebuild');
-      // 重建后的后台阶段（ADR-0007）：只跑 enrich —— 重建已保全旧时长，
+      // 重建后的后台阶段（ADR-0007）：**不跑 backfill** —— 重建已保全旧时长，
       // 不为新歌触发一次全量音频解码（那是 backfill 的语义，只在增量索引后跑）。
-      // 但 rebuild 清空了派生表 ⇒ 先 reproject 远程投影（ADR-0042），再 enrich 换真 token。
+      // reproject 为收敛式、每条链都跑：rebuild 清空了 `remote:` 投影，由此补回
+      // （即使它被紧随的自动增量索引抢占，后者的链也会补 —— 见 runBackgroundPhase）。
       scheduleBackgroundPhase({
         audioDirs,
         lyricsDirs,
         videoDirs: await resolveVideoDirs(videoDirs),
-        includeBackfill: false,
-        includeReproject: true
+        includeBackfill: false
       });
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
@@ -610,17 +677,36 @@ export async function startRemoteDownloadTask(input: {
 }
 
 /**
- * 在线导入完成后的后台阶段：只跑 enrich（两阶段入库的第二阶段，ADR-0007/0042）——
- * 投影已写入兜底 token（立即可搜），这一步把真实 token 换进去（词频/注音口径生效）。
+ * 在线导入结束后的后台收敛：**reproject（收敛，补缺投影）→ enrich（换真 token）**。
+ *
+ * 导入的逐曲热路径只落 `remote_tracks`（网络段与写库解耦，ADR-0042 修订注记）；投影与
+ * 真 token 统一由本链补齐 —— 取消/失败但已有曲目落库时同样要排（逐曲进度保留语义），
+ * 被抢占或应用关闭中断时由下一轮链或启动收敛自愈。
  * 与索引/重建共用同一条合并式后台链（不并发、不叠加）。
  */
-export function scheduleRemotePostImportEnrich(): void {
+export function scheduleRemotePostImportConverge(): void {
   void (async () => {
     try {
       const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
-      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false, includeReproject: false });
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false });
     } catch (error) {
-      console.error(`[remote-enrich] ${error instanceof Error ? error.message : String(error)}`);
+      console.error(`[remote-converge] ${error instanceof Error ? error.message : String(error)}`);
+    }
+  })();
+}
+
+/**
+ * 启动收敛（ADR-0042 决策 7 的 2026-10-05 修订注记）：应用启动后补做上次会话被中断的
+ * 收尾工作 —— reproject（补缺投影）+ enrich（补真 token）；**不跑 backfill**（不为启动
+ * 触发全量音频解码）。无缺时各步空转，成本是一次数取查询。
+ */
+export function scheduleStartupConvergence(): void {
+  void (async () => {
+    try {
+      const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false });
+    } catch (error) {
+      console.error(`[startup-converge] ${error instanceof Error ? error.message : String(error)}`);
     }
   })();
 }
@@ -673,7 +759,9 @@ export function getStatusSnapshot() {
     lastLibraryChangeAt,
     lastIndexStartedAt,
     lastIndexFinishedAt,
-    lastIndexSummary: lastIndexSummary ? { ...lastIndexSummary } : null
+    lastIndexSummary: lastIndexSummary ? { ...lastIndexSummary } : null,
+    // 收尾后台链状态（ADR-0042 修订注记）：失败不静默（观测面），拷贝同前。
+    backgroundPhase: { ...backgroundPhaseState }
   };
 }
 

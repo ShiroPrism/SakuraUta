@@ -2,31 +2,30 @@
   <aside
     class="flex h-full w-[280px] shrink-0 flex-col gap-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
   >
-    <div class="flex flex-shrink-0 flex-col gap-0.5">
-      <div class="flex items-center gap-2">
-        <span class="text-xl font-semibold text-[var(--ok-text-primary)]">文件夹</span>
-        <div class="ml-auto flex items-center gap-1">
-          <button
-            type="button"
-            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-            title="全部展开"
-            aria-label="全部展开"
-            @click="$emit('expandAll')"
-          >
-            <ChevronsUpDown class="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-            title="全部合上"
-            aria-label="全部合上"
-            @click="$emit('collapseAll')"
-          >
-            <ChevronsDownUp class="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
+    <!-- 面板标题「文件夹」已移除（侧栏导航已承担该标识）；展开/合上两枚 icon 功能挪到计数行右侧，
+         与「N 个目录 · M 首」同行（0.41.3）。 -->
+    <div class="flex flex-shrink-0 items-center gap-2">
       <span class="text-sm text-[var(--ok-text-muted)]">{{ directoryCount }} 个目录 · {{ songCount }} 首</span>
+      <div class="ml-auto flex items-center gap-1">
+        <button
+          type="button"
+          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          title="全部展开"
+          aria-label="全部展开"
+          @click="$emit('expandAll')"
+        >
+          <ChevronsUpDown class="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          title="全部合上"
+          aria-label="全部合上"
+          @click="$emit('collapseAll')"
+        >
+          <ChevronsDownUp class="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
     </div>
 
     <div v-if="error" class="text-xs text-[var(--ok-danger)]">{{ error }}</div>

@@ -5,8 +5,14 @@
  * 这不是噪音，而是「provider 能力面」的显式声明。
  */
 
+import type { GdstudioClient } from '../src/providers/gdstudio.js';
 import type { MetingClient } from '../src/providers/meting.js';
 import type { RemotePlaylist, RemoteTrack } from '../src/types.js';
+
+/** gdstudio 通道 mock（离线，零网络）。 */
+export function mockGdstudio(url: GdstudioClient['url']): GdstudioClient {
+  return { url };
+}
 
 export interface MetingHandlers {
   playlist?: MetingClient['playlist'];

@@ -11,8 +11,10 @@ import type {
   RemotePlaylist,
   RemoteTrack,
   ResolvedTrackSource,
+  SourceFailureReason,
   TrackResult
 } from './types.js';
+import type { GdstudioClient } from './providers/gdstudio.js';
 import type { LrclibClient } from './providers/lrclib.js';
 import type { MetingClient } from './providers/meting.js';
 
@@ -30,6 +32,11 @@ export const IMPORT_DOWNLOAD_CONCURRENCY = 2;
 
 export interface ImportRunnerDeps {
   meting: MetingClient;
+  /**
+   * gdstudio 解析通道（ADR-0043 决策 2）。**可选**：不注入时 `resolveTrackSource` 退化为
+   * 「原平台 + 换源」两段（等价于 ADR-0043 之前的行为）。
+   */
+  gdstudio?: GdstudioClient;
   lrclib?: LrclibClient;
   audioRoot: string;
   lyricsRoot: string;
@@ -46,12 +53,36 @@ function messageOf(error: unknown): string {
   return error instanceof ImportError ? error.message : error instanceof Error ? error.message : String(error);
 }
 
+/** 解析单曲可下载直链所需的最小依赖面（落盘与在线导入共用，故从 `ImportRunnerDeps` 拆出）。 */
+export interface SourceResolutionDeps {
+  meting: MetingClient;
+  gdstudio?: GdstudioClient;
+}
+
 /**
- * 解析单曲可下载直链（含换源）。
- * 命中返回 `{url, resolvedFrom, sourceId, lyricId}`；全失败抛 `ImportError('no_source')`。
+ * 解析单曲可下载直链（含解析通道降级 + 换源）。
+ * 命中返回 `{url, resolvedFrom, sourceId, lyricId, channel}`；全失败抛 `ImportError('no_source')`，
+ * 其上带 `failure` 字段标明**失败类别**（ADR-0043 决策 5）。
+ *
+ * 三段顺序（顺序本身是决策，见 ADR-0043 决策 2）：
+ * 1. **原平台直试**（`playable` 时）—— 命中即返回，通道 `platform`。
+ * 2. **gdstudio 通道**（仅原平台不可播且为 netease）—— 同平台换接口，用已有 `external_id`，
+ *    **不需搜索与匹配**。放在换源之前，因为它对 `fee=1` 曲实测是唯一能拿到完整音源的路。
+ * 3. **换源撞库**（`SOURCE_FAILOVER_ORDER`，已摘除 dead 的 tencent）—— 跨平台找同一首歌。
+ *
+ * ⚠️ 试听片段**不算**取源成功。原平台直链若为 30 秒试听（实测 `fee=1` 恒定 481,115 字节），
+ * 本函数**不校验时长**（导入期无可靠时长信号），而是靠 `playable=false` 的门禁绕开该分支——
+ * 详见 ADR-0043 决策 1。
  */
-export async function resolveTrackSource(track: RemoteTrack, client: MetingClient): Promise<ResolvedTrackSource> {
+export async function resolveTrackSource(
+  track: RemoteTrack,
+  client: MetingClient,
+  deps?: SourceResolutionDeps
+): Promise<ResolvedTrackSource> {
+  const gdstudio = deps?.gdstudio;
   const attempts: string[] = [];
+  /** 累计的失败类别（用于汇总 `failure.reason`）。 */
+  const failureKinds = new Set<SourceFailureReason>();
 
   if (track.playable) {
     const sourceId = track.urlId ?? track.id;
@@ -62,16 +93,43 @@ export async function resolveTrackSource(track: RemoteTrack, client: MetingClien
           url: result.url,
           resolvedFrom: track.platform,
           sourceId,
-          lyricId: track.lyricId ?? track.id
+          lyricId: track.lyricId ?? track.id,
+          channel: 'platform'
         };
       }
       attempts.push(`${PLATFORM_LABELS[track.platform]}：直链为空`);
+      failureKinds.add('no_url');
     } catch (error) {
       attempts.push(`${PLATFORM_LABELS[track.platform]}：${messageOf(error)}`);
+      failureKinds.add('no_url');
     }
   } else {
     const reason = track.unplayableReason ? `（${track.unplayableReason}）` : '';
     attempts.push(`${PLATFORM_LABELS[track.platform]}：平台标记不可取源${reason}`);
+    failureKinds.add('platform_marked');
+  }
+
+  // 第 2 段：gdstudio（同平台换通道）。只覆盖 netease，其他平台走换源。
+  if (gdstudio && track.platform === 'netease') {
+    const sourceId = track.urlId ?? track.id;
+    try {
+      const result = await gdstudio.url(sourceId);
+      if (result.url) {
+        return {
+          url: result.url,
+          resolvedFrom: track.platform,
+          sourceId,
+          lyricId: track.lyricId ?? track.id,
+          channel: 'gdstudio'
+        };
+      }
+      attempts.push('GD音乐台：直链为空');
+      failureKinds.add('no_url');
+    } catch (error) {
+      // 通道故障必须显式记入尝试摘要 —— 不得静默（ADR-0011 / ADR-0043 决策 2.2）。
+      attempts.push(`GD音乐台：${messageOf(error)}`);
+      failureKinds.add('no_url');
+    }
   }
 
   const keyword = [track.title, ...track.artists].filter(Boolean).join(' ');
@@ -85,6 +143,7 @@ export async function resolveTrackSource(track: RemoteTrack, client: MetingClien
       candidates = await client.search(keyword, platform);
     } catch (error) {
       attempts.push(`${PLATFORM_LABELS[platform]}：${messageOf(error)}`);
+      failureKinds.add('no_match');
       continue;
     }
 
@@ -103,7 +162,8 @@ export async function resolveTrackSource(track: RemoteTrack, client: MetingClien
             url: result.url,
             resolvedFrom: platform,
             sourceId,
-            lyricId: candidate.lyricId ?? candidate.id
+            lyricId: candidate.lyricId ?? candidate.id,
+            channel: 'platform'
           };
         }
       } catch {
@@ -112,9 +172,27 @@ export async function resolveTrackSource(track: RemoteTrack, client: MetingClien
     }
 
     attempts.push(`${PLATFORM_LABELS[platform]}：${matched ? '命中但无可下载直链' : '未命中'}`);
+    failureKinds.add(matched ? 'no_url' : 'no_match');
   }
 
-  throw new ImportError('no_source', `无法获取可下载音源（已尝试：${attempts.join('；')}）`);
+  // 失败归类：`platform_marked` 优先（**根因**），其次 `no_match`（连曲都没找到），
+  // 最后 `no_url`（找到了但拿不到直链）。
+  //
+  // ⚠️ `platform_marked` 必须**优先**而不是垫底（实机验证抓到的设计缺陷）：换源段对每个平台
+  // 无条件记 `no_match`/`no_url`，若把它排最后，`platform_marked` 永远被覆盖 → 恒为 0 的死计数，
+  // 而它恰是 ADR-0043 新增 gdstudio 通道最该被看见的那一类。
+  //
+  // 语义上它是**根因**：平台把曲标成 VIP/付费 ⇒ 原平台只给试听片段，换源失败是**后果**而非
+  // 另一类原因。补救手段也不同（要登录态 / 更多通道，而非修匹配）。
+  const reason: SourceFailureReason = failureKinds.has('platform_marked')
+    ? 'platform_marked'
+    : failureKinds.has('no_match')
+      ? 'no_match'
+      : 'no_url';
+  const detail = attempts.join('；');
+  throw new ImportError('no_source', `无法获取可下载音源（已尝试：${detail}）`, {
+    failure: { reason, detail }
+  });
 }
 
 async function tryPlatformLyric(client: MetingClient, platform: ImportPlatformId, id: string): Promise<string | null> {

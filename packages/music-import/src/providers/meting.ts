@@ -14,7 +14,14 @@ import type { ImportPlatformId, LyricPayload, MetingUrlResult, RemotePlaylist, R
  * 这是 design.md §3 接口清单的落地必要参数。
  */
 
-/** Meting 平台 API 之间的最小间隔（毫秒）。 */
+/** 串行队列 + 最小间隔（历史值）：保证平台 API 不并发、两次请求间隔 ≥ minIntervalMs。
+ *
+ * @deprecated ADR-0043 决策 4.2：**节流已移除**（串行保留，理由见 `SerialGate`）。
+ * 原实现用 250ms 串行节流防平台风控，但实测（2026-10-06）平台并不限流 —— 8 路并发 0 拒绝、
+ * 20 req/s 高频探测 0 错误且延迟无退化；而 netease 的真实 RTT 仅 48–59 ms，节流是网络耗时的
+ * **5 倍**。420 首规模的导入里，该节流对 828 次请求造成约 **167 秒**纯空等（约占总耗时 40%）。
+ * 保留此符号仅为让「为什么曾有节流」在代码里可查（其动机在原注释与 `git log` 中均无记录）。
+ */
 export const METING_MIN_INTERVAL_MS = 250;
 
 export interface MetingClient {
@@ -29,10 +36,6 @@ export interface MetingClient {
 /** 创建真实 Meting 客户端（测试中应注入 mock，不走网络）。 */
 export function createMetingClient(): MetingClient {
   return new DefaultMetingClient();
-}
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function messageOf(error: unknown): string {
@@ -206,20 +209,25 @@ export function parsePlaylistMeta(raw: string | null): PlaylistMeta {
   return { name: '', playability, durations };
 }
 
-/** 串行队列 + 最小间隔：保证平台 API 不并发、两次请求间隔 ≥ minIntervalMs。 */
-class SerialQueue {
+/**
+ * 串行闸门（ADR-0043 决策 4.2）：**只串行，不再加最小间隔**。
+ *
+ * 原实现是「串行 + 250ms 最小间隔」。实测（2026-10-06）平台并不限流 —— 8 路并发 0 拒绝、
+ * 20 req/s 高频探测 0 错误且延迟无退化；而 netease 真实 RTT 仅 48–59 ms，250 ms 节流是网络
+ * 耗时的 **5 倍**。420 首规模的导入里它造成约 **167 秒**纯空等（约占总耗时 40%）。故去掉间隔。
+ *
+ * ⚠️ **串行本身必须保留**，理由与限流无关：`@meting/core` 的实例持有**共享可变状态**
+ * （实测 own keys：`raw` / `error` / `status` / `temp` / `header` / `server`），
+ * 而本类的每个操作都是「设置共享字段 → await 网络 → 读共享字段」的三段式
+ * （如 `assertNoError` 读 `this.meting.error`、`playlist()` 读 `this.meting.raw`）。
+ * 并发进入会让后一请求覆盖前一请求的 `raw`/`error`，导致**静默读错歌单 / 吞掉真实错误**。
+ * 真要并发，须改为「每次调用新建 Meting 实例」（未做，见 ADR-0043 遗留）。
+ */
+class SerialGate {
   private tail: Promise<unknown> = Promise.resolve();
-  private lastAt = 0;
-
-  constructor(private readonly minIntervalMs: number) {}
 
   run<T>(task: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(async () => {
-      const wait = this.lastAt + this.minIntervalMs - Date.now();
-      if (wait > 0) await delay(wait);
-      this.lastAt = Date.now();
-      return task();
-    });
+    const result = this.tail.then(task);
     this.tail = result.then(
       () => undefined,
       () => undefined
@@ -230,7 +238,7 @@ class SerialQueue {
 
 class DefaultMetingClient implements MetingClient {
   private readonly meting = new Meting('netease');
-  private readonly queue = new SerialQueue(METING_MIN_INTERVAL_MS);
+  private readonly gate = new SerialGate();
 
   private assertNoError(operation: string): void {
     if (this.meting.error) {
@@ -239,7 +247,7 @@ class DefaultMetingClient implements MetingClient {
   }
 
   playlist(id: string): Promise<RemotePlaylist> {
-    return this.queue.run(async () => {
+    return this.gate.run(async () => {
       assertPlatform('netease');
       this.meting.site('netease').format(true);
 
@@ -280,7 +288,7 @@ class DefaultMetingClient implements MetingClient {
   }
 
   url(id: string, platform: ImportPlatformId, br = 320): Promise<MetingUrlResult> {
-    return this.queue.run(async () => {
+    return this.gate.run(async () => {
       assertPlatform(platform);
       this.meting.site(platform).format(true);
 
@@ -302,7 +310,7 @@ class DefaultMetingClient implements MetingClient {
   }
 
   lyric(id: string, platform: ImportPlatformId): Promise<LyricPayload> {
-    return this.queue.run(async () => {
+    return this.gate.run(async () => {
       assertPlatform(platform);
       this.meting.site(platform).format(true);
 
@@ -323,7 +331,7 @@ class DefaultMetingClient implements MetingClient {
   }
 
   search(keyword: string, platform: ImportPlatformId): Promise<RemoteTrack[]> {
-    return this.queue.run(async () => {
+    return this.gate.run(async () => {
       assertPlatform(platform);
       this.meting.site(platform).format(true);
 
@@ -342,7 +350,7 @@ class DefaultMetingClient implements MetingClient {
   }
 
   pic(id: string, platform: ImportPlatformId, size = 300): Promise<MetingUrlResult> {
-    return this.queue.run(async () => {
+    return this.gate.run(async () => {
       assertPlatform(platform);
       this.meting.site(platform).format(true);
 

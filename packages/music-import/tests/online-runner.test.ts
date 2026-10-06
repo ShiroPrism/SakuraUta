@@ -50,7 +50,12 @@ test('有源有词：逐曲结果 ok + 取源来源；onTrack 逐曲回调；进
   assert.equal(results.length, 2);
   assert.equal(results[0].lyricState, 'ok');
   assert.ok(results[0].lyricLrc?.includes('沈むように'));
-  assert.deepEqual(results[0].source, { resolvedFrom: 'netease', sourceId: 'u1', lyricId: 'l1' });
+  assert.deepEqual(results[0].source, {
+    resolvedFrom: 'netease',
+    sourceId: 'u1',
+    lyricId: 'l1',
+    channel: 'platform'
+  });
   assert.equal(results[0].reason, undefined, '全成功不留原因');
   assert.ok(progress.timingsMs.network >= 5, `网络段耗时应累计：${progress.timingsMs.network}`);
   assert.ok(progress.timingsMs.db >= 5, `落库段耗时应累计：${progress.timingsMs.db}`);
@@ -73,6 +78,58 @@ test('取源 best-effort：全平台取源失败仍抓歌词；source 缺省 + r
   const result = progress.results[0];
   assert.equal(result.source, undefined);
   assert.ok(result.reason?.includes('取源'), `reason 应显式记录取源失败：${result.reason}`);
+});
+
+test('ADR-0043：分类计数随进度事件实时上报（三个数字不再恒为 0）', async () => {
+  const snapshots: Array<{ completed: number; lyricOk: number; sourceFailed: number }> = [];
+  await runOnlineImport(
+    {
+      meting: mockMeting({
+        url: async () => ({ url: 'https://cdn.example/a.mp3' }),
+        lyric: async () => ({ lyric: LRC_OK, tlyric: '' })
+      })
+    },
+    playlist([track({ id: '1' }), track({ id: '2' })]),
+    {
+      onProgress: (value) =>
+        snapshots.push({
+          completed: value.completed,
+          lyricOk: value.lyricOk,
+          sourceFailed: value.sourceFailed
+        })
+    }
+  );
+
+  // 用户报的「实时数据不更新」根因：worker 只在终态带计数。这里断言**过程里**就有非零值。
+  const midway = snapshots.filter((snapshot) => snapshot.completed === 1);
+  assert.ok(midway.length > 0, '应存在「已处理 1 首」的过程快照');
+  assert.equal(midway[midway.length - 1].lyricOk, 1, '处理到第 1 首时 lyricOk 就应为 1');
+
+  const final = snapshots[snapshots.length - 1];
+  assert.equal(final.completed, 2);
+  assert.equal(final.lyricOk, 2);
+  assert.equal(final.sourceFailed, 0);
+});
+
+test('ADR-0043：取源失败按成因分类计数，三项之和恒等于总数', async () => {
+  const progress = await runOnlineImport(
+    {
+      meting: mockMeting({
+        url: async () => ({ url: '' }),
+        search: async () => [],
+        lyric: async () => ({ lyric: LRC_OK, tlyric: '' })
+      })
+    },
+    playlist([track({ id: '1' }), track({ id: '2' }), track({ id: '3' })])
+  );
+
+  assert.equal(progress.sourceFailed, 3);
+  const sum =
+    progress.sourceFailedByReason.platform_marked +
+    progress.sourceFailedByReason.no_match +
+    progress.sourceFailedByReason.no_url;
+  assert.equal(sum, progress.sourceFailed, '三类之和必须等于总数，否则 UI 会漏计');
+  assert.ok(progress.sourceFailedByReason.no_match > 0, '换源搜索全空 → 应归no_match（而不是笼统的「取源失败」）');
 });
 
 test('歌词状态：无歌词 = missing；无时间轴 = untimed（不收文本）', async () => {

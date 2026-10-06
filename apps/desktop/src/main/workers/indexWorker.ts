@@ -20,6 +20,7 @@ import { SqliteIndexer, type IndexRunSummary } from '@okashi/indexer';
 import { WorkerAnalyzer, resolveDictPaths } from '@okashi/jp-nlp';
 import {
   SUPPORTED_PLATFORMS,
+  createGdstudioClient,
   createLrclibClient,
   createMetingClient,
   downloadFile,
@@ -28,7 +29,8 @@ import {
   resolvePlaybackUrl,
   runOnlineImport,
   type ImportPlatformId,
-  type RemotePlaylist
+  type RemotePlaylist,
+  type SourceFailureReason
 } from '@okashi/music-import';
 
 export type IndexWorkerMode =
@@ -44,6 +46,8 @@ export interface OnlineImportSummary {
   lyricOk: number;
   lyricMissing: number;
   sourceFailed: number;
+  /** 取源失败按成因分类（ADR-0043 决策 5）；缺失时按空计数处理。 */
+  sourceFailedByReason?: Record<SourceFailureReason, number>;
   networkMs: number;
   dbMs: number;
 }
@@ -105,8 +109,66 @@ export interface IndexWorkerRequest {
       playable: boolean;
       sourceProvider?: string | null;
       sourceId?: string | null;
+      /** 导入期实际取源的解析通道（ADR-0043）；下载为本地时须沿用同一通道。 */
+      sourceChannel?: string | null;
       lyricLrc: string;
     }>;
+  };
+}
+
+/**
+ * `import-online` 进度事件里携带的逐曲结果（ADR-0043 决策 5）。
+ *
+ * ⚠️ **刻意省略两类字段**：
+ * - `lyricLrc` 正文 —— UI 只展示歌名 / 状态 / 原因；歌词正文已落 `remote_tracks.lyric_lrc`
+ *   并投影进搜索语料，在每曲一次的进度事件里带它等于每曲克隆一次整段歌词（420 曲量级不可接受）；
+ * - `track.playable` / `album` / `picId` / `durationMs` 等 —— UI 逐曲列表不用，展示元数据走
+ *   `/api/remote-playlists` 读库（ADR-0038：业务通道 HTTP-first，不在进度事件里当数据通道用）。
+ *
+ * 故它是**比 `OnlineTrackResult` 更窄的形状**，main 侧按此收窄后供 UI 消费。
+ */
+interface OnlineTrackResultEventItem {
+  track: {
+    platform: ImportPlatformId;
+    id: string;
+    title: string;
+    artists: string[];
+  };
+  source?: {
+    resolvedFrom: ImportPlatformId;
+    sourceId: string;
+    lyricId: string;
+    channel: 'platform' | 'gdstudio';
+  };
+  sourceFailure?: { reason: SourceFailureReason; detail: string };
+  lyricState: 'ok' | 'missing' | 'untimed';
+  reason?: string;
+}
+
+/** 域内的 `OnlineTrackResult` → 进度事件用的精简形状（去 `lyricLrc` 正文）。 */
+function toOnlineEventItem(result: {
+  track: { platform: ImportPlatformId; id: string; title: string; artists: string[] };
+  source?: {
+    resolvedFrom: ImportPlatformId;
+    sourceId: string;
+    lyricId: string;
+    channel: 'platform' | 'gdstudio';
+  };
+  sourceFailure?: { reason: SourceFailureReason; detail: string };
+  lyricState: 'ok' | 'missing' | 'untimed';
+  reason?: string;
+}): OnlineTrackResultEventItem {
+  return {
+    track: {
+      platform: result.track.platform,
+      id: result.track.id,
+      title: result.track.title,
+      artists: result.track.artists
+    },
+    ...(result.source ? { source: result.source } : {}),
+    ...(result.sourceFailure ? { sourceFailure: result.sourceFailure } : {}),
+    lyricState: result.lyricState,
+    ...(result.reason ? { reason: result.reason } : {})
   };
 }
 
@@ -120,6 +182,23 @@ export type IndexTaskProgress = {
   currentSongId?: string;
   message?: string;
   completed?: boolean;
+  /** `import-online` 的逐曲结果形状（省 `lyricLrc` 正文：UI 只展示状态与原因，
+   *  歌词正文走DB 与搜索语料，不该在进度事件里反复结构化克隆）。 */
+  online?: {
+    lyricOk: number;
+    lyricMissing: number;
+    sourceFailed: number;
+    sourceFailedByReason: Record<SourceFailureReason, number>;
+    /**
+     * **自上次上报以来**新增的逐曲结果（ADR-0043 决策 5）。
+     *
+     * ⚠️ 此前 `results` 从不跨进程：worker 只发计数、main 侧 `results` 永远 `[]`，
+     * 于是 `ImportView` 的逐曲列表从不渲染。本次改为**增量切片**（每次事件只带
+     * 自上次以来新增的条目），由 main 侧 append —— 不能每次发全量（420 曲 ×
+     * 每曲一次事件重发 = O(n²) 的结构化克隆开销）。
+     */
+    delta?: OnlineTrackResultEventItem[];
+  };
 };
 
 export type IndexWorkerEvent =
@@ -245,37 +324,57 @@ async function run(): Promise<void> {
       });
 
       const songIds: string[] = [];
-      const onlineProgress = await runOnlineImport({ meting: client, lrclib: createLrclibClient() }, playlist, {
-        // 同步模式：已有歌词从主进程注入（只补缺不覆盖，Q11）。
-        knownLyrics: remote.knownLyrics ? new Map(Object.entries(remote.knownLyrics)) : undefined,
-        onProgress: (value) =>
-          progress({
-            phase: 'import-online',
-            total: value.total,
-            processed: value.completed,
-            currentSongId: value.currentTitle ?? value.playlist?.name
-          }),
-        onTrack: async (result) => {
-          const songId = await indexer.upsertRemoteTrack({
-            provider: result.track.platform,
-            externalId: result.track.id,
-            title: result.track.title,
-            artists: result.track.artists,
-            album: result.track.album ?? null,
-            // 时长从 provider 带出（Meting 格式化输出没有，由 `playlist()` 从 raw 的 `dt` 补）；
-            // 缺省写 null（读侧按 0 展示 `--:--`，不伪造）。
-            durationMs: result.track.durationMs ?? null,
-            picId: result.track.picId ?? null,
-            playable: result.track.playable,
-            unplayableReason: result.track.unplayableReason ?? null,
-            sourceProvider: result.source?.resolvedFrom ?? null,
-            sourceId: result.source?.sourceId ?? null,
-            lyricLrc: result.lyricLrc ?? null,
-            lyricState: result.lyricState
-          });
-          songIds.push(songId);
+      // 逐曲结果的增量切片上报游标（ADR-0043 决策 5）：每次事件只发新增条目，
+      // 避免每次事件重发全量（O(n²) 的结构化克隆开销）。
+      let reportedResults = 0;
+      const onlineProgress = await runOnlineImport(
+        { meting: client, gdstudio: createGdstudioClient(), lrclib: createLrclibClient() },
+        playlist,
+        {
+          // 同步模式：已有歌词从主进程注入（只补缺不覆盖，Q11）。
+          knownLyrics: remote.knownLyrics ? new Map(Object.entries(remote.knownLyrics)) : undefined,
+          onProgress: (value) => {
+            const delta = value.results.slice(reportedResults).map(toOnlineEventItem);
+            reportedResults = value.results.length;
+            progress({
+              phase: 'import-online',
+              total: value.total,
+              processed: value.completed,
+              currentSongId: value.currentTitle ?? value.playlist?.name,
+              // ADR-0043 决策 5：分类计数随进度上报，UI 的三个数字不再恒为 0。
+              online: {
+                lyricOk: value.lyricOk,
+                lyricMissing: value.lyricMissing,
+                sourceFailed: value.sourceFailed,
+                sourceFailedByReason: value.sourceFailedByReason,
+                delta
+              }
+            });
+          },
+          onTrack: async (result) => {
+            const songId = await indexer.upsertRemoteTrack({
+              provider: result.track.platform,
+              externalId: result.track.id,
+              title: result.track.title,
+              artists: result.track.artists,
+              album: result.track.album ?? null,
+              // 时长从 provider 带出（Meting 格式化输出没有，由 `playlist()` 从 raw 的 `dt` 补）；
+              // 缺省写 null（读侧按 0 展示 `--:--`，不伪造）。
+              durationMs: result.track.durationMs ?? null,
+              picId: result.track.picId ?? null,
+              playable: result.track.playable,
+              unplayableReason: result.track.unplayableReason ?? null,
+              sourceProvider: result.source?.resolvedFrom ?? null,
+              sourceId: result.source?.sourceId ?? null,
+              // 实际取源通道（ADR-0043）：gdstudio = 平台只给试听片段、走第三方聚合通道取到完整音源。
+              sourceChannel: result.source?.channel ?? null,
+              lyricLrc: result.lyricLrc ?? null,
+              lyricState: result.lyricState
+            });
+            songIds.push(songId);
+          }
         }
-      });
+      );
 
       await indexer.finalizeRemotePlaylist(playlistRowId, songIds);
       // 逐阶段耗时观测（导入提速的量化的判据）：网络段 vs 落库段。
@@ -290,6 +389,7 @@ async function run(): Promise<void> {
           lyricOk: onlineProgress.lyricOk,
           lyricMissing: onlineProgress.lyricMissing,
           sourceFailed: onlineProgress.sourceFailed,
+          sourceFailedByReason: onlineProgress.sourceFailedByReason,
           networkMs: onlineProgress.timingsMs.network,
           dbMs: onlineProgress.timingsMs.db
         } satisfies OnlineImportSummary
@@ -322,6 +422,7 @@ async function run(): Promise<void> {
       }
 
       const client = createMetingClient();
+      const gdstudio = createGdstudioClient();
       const indexer = new SqliteIndexer(baseOptions());
       const inputByKey = new Map(input.tracks.map((track) => [`${track.provider}:${track.externalId}`, track]));
       const playlist: RemotePlaylist = {
@@ -356,7 +457,7 @@ async function run(): Promise<void> {
 
         try {
           if (entry.action !== 'skip') {
-            // 取源沿用**播放解析**同一条实现（存储来源优先 → 原平台 → 换源）。
+            // 取源沿用**播放解析**同一条实现（存储来源优先 → 原平台 → gdstudio → 换源）。
             const resolved = await resolvePlaybackUrl(
               {
                 provider: remote.platform,
@@ -365,9 +466,13 @@ async function run(): Promise<void> {
                 artists: remote.artists,
                 sourceProvider: source?.sourceProvider ? (source.sourceProvider as ImportPlatformId) : null,
                 sourceId: source?.sourceId ?? null,
+                // ⚠️ 必须带上通道（ADR-0043）：导入期走 gdstudio 拿到的完整音源，
+                // 下载时不沿用就会退回到 30 秒试听片段。
+                channel: (source?.sourceChannel as 'gdstudio' | 'platform' | null) ?? null,
                 playable: remote.playable
               },
-              client
+              client,
+              gdstudio
             );
             const ext = resolveAudioExtension(resolved.url);
             await downloadFile({ url: resolved.url, targetPath: `${entry.audioTargetBase}${ext}` });

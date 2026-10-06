@@ -61,6 +61,34 @@ function ensureSongMetadataColumns(db: Database.Database): void {
 }
 
 /**
+ * `remote_tracks` 的后加列（ADR-0043 决策 2.2 的落地层②：读路径自愈）。
+ *
+ * `source_channel` 记录导入期实际取源的解析通道（`gdstudio` = 平台只给试听片段时的换通道结果）。
+ * 旧库无此列；读侧 `mapTrackRow` 已用 `?? null` 兜底，本处保证**首次打开**就补上，
+ * 避免每次查询都依赖兜底分支。
+ *
+ * 与 `ensureSongMetadataColumns` 同理：`remote_tracks` 缺表时留给 indexer 的
+ * `ensureRemoteSchema` 建，**不盲目ALTER**。
+ */
+function ensureRemoteTrackColumns(db: Database.Database): void {
+  const hasTable =
+    (
+      db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'remote_tracks'").all() as Array<{
+        name: string;
+      }>
+    ).length > 0;
+  if (!hasTable) {
+    return;
+  }
+  const columnNames = new Set(
+    (db.prepare('PRAGMA table_info(remote_tracks)').all() as Array<{ name: string }>).map((column) => column.name)
+  );
+  if (!columnNames.has('source_channel')) {
+    db.exec('ALTER TABLE remote_tracks ADD COLUMN source_channel TEXT');
+  }
+}
+
+/**
  * 首次打开某个库路径时收敛一次 schema（ADR-0030 §3 的读路径自愈点）。
  *
  * ⚠️ 顺序与 indexer 的 `ensureSchema` 一致：改名迁移必须在任何 CREATE/ALTER 之前
@@ -82,6 +110,7 @@ function ensureSchemaConverged(dbPath: string): void {
     if (hasSongStateTable(db)) {
       migrateIndexSchemaIdentifiers(db);
       ensureSongMetadataColumns(db);
+      ensureRemoteTrackColumns(db);
       schemaConverged.add(dbPath);
     }
   } finally {

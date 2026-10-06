@@ -3,8 +3,10 @@ import type {
   ImportPlatformId,
   ImportProgress,
   OnlineImportProgress,
+  OnlineTrackResult,
   RemotePlaylist,
-  RemoteTrack
+  RemoteTrack,
+  SourceFailureReason
 } from '@okashi/music-import';
 
 import type { IndexTaskHandle, IndexTaskProgress } from './indexTaskRunner.js';
@@ -79,6 +81,7 @@ function createIdleOnlineProgress(): OnlineImportProgress {
     lyricOk: 0,
     lyricMissing: 0,
     sourceFailed: 0,
+    sourceFailedByReason: { platform_marked: 0, no_match: 0, no_url: 0 },
     results: [],
     startedAt: 0,
     finishedAt: 0,
@@ -204,16 +207,63 @@ export function cancel(): boolean {
   return true;
 }
 
-/** worker 进度事件 → 在线进度快照（逐曲 completed/currentTitle；计数在完成摘要里补齐）。 */
+/**
+ * worker 的进度事件逐曲项（**窄于** `OnlineTrackResult`）→ 本包在线进度用的结果形状。
+ *
+ * ⚠️ worker 刻意不带 `lyricLrc` 正文与 `track.playable/album/...`（理由见 indexWorker 的
+ * `OnlineTrackResultEventItem`），故此处**按在线导入的展示子集补齐**而非直接透传。
+ * `playable: false` 是**占位值** —— 该字段对在线导入逐曲列表无意义，真实可播性以
+ * `/api/remote-playlists` 读库的 `playable` 为准（此处不得据它做 UI 判断）。
+ */
+type OnlineEventItem = NonNullable<NonNullable<IndexTaskProgress['online']>['delta']>[number];
+
+function toOnlineTrackResult(item: OnlineEventItem): OnlineTrackResult {
+  return {
+    track: {
+      platform: item.track.platform,
+      id: item.track.id,
+      title: item.track.title,
+      artists: item.track.artists,
+      playable: true
+    },
+    ...(item.source ? { source: item.source } : {}),
+    ...(item.sourceFailure ? { sourceFailure: item.sourceFailure } : {}),
+    lyricState: item.lyricState,
+    ...(item.reason ? { reason: item.reason } : {})
+  };
+}
+
+/**
+ * worker 进度事件 → 在线进度快照。
+ *
+ * ⚠️ ADR-0043 决策 5：**分类计数必须从进度事件里取**。
+ * 此前这三个数只在 `done` 摘要里被赋值，运行中只更新 `completed/total/currentTitle`，
+ * 于是 UI 上「歌词已收/ 无歌词 / 取源失败」在导入过程中**恒为 0** —— 用户报的
+ * 「实时数据不更新」根因在此（轮询 800ms 与传输层都正常，缺的是增量计数）。
+ */
 function applyOnlineTaskProgress(event: IndexTaskProgress): void {
   if (event.phase !== 'import-online') {
     return;
   }
+  const online = event.online;
   onlineProgress = {
     ...onlineProgress,
     completed: typeof event.processed === 'number' ? event.processed : onlineProgress.completed,
     total: typeof event.total === 'number' ? event.total : onlineProgress.total,
-    currentTitle: typeof event.currentSongId === 'string' ? event.currentSongId : onlineProgress.currentTitle
+    currentTitle: typeof event.currentSongId === 'string' ? event.currentSongId : onlineProgress.currentTitle,
+    ...(online
+      ? {
+          lyricOk: online.lyricOk,
+          lyricMissing: online.lyricMissing,
+          sourceFailed: online.sourceFailed,
+          sourceFailedByReason: online.sourceFailedByReason,
+          // 逐曲结果走**增量切片** append（ADR-0043 决策 5）：此前 main 侧
+          // `results` 永远是 `[]`，`ImportView` 的逐曲列表从不渲染。
+          ...(online.delta && online.delta.length > 0
+            ? { results: [...onlineProgress.results, ...online.delta.map(toOnlineTrackResult)] }
+            : {})
+        }
+      : {})
   };
 }
 
@@ -222,6 +272,8 @@ function isOnlineImportSummary(summary: unknown): summary is {
   lyricOk: number;
   lyricMissing: number;
   sourceFailed: number;
+  /** 取源失败分类计数（ADR-0043）；旧形状摘要缺失时按空计数处理。 */
+  sourceFailedByReason?: Record<SourceFailureReason, number>;
   /** 逐阶段耗时（观测字段，容缺：旧形状摘要按 0 处理）。 */
   networkMs?: number;
   dbMs?: number;
@@ -259,6 +311,7 @@ function startOnlineRun(input: OnlineRunInput): void {
     lyricOk: 0,
     lyricMissing: 0,
     sourceFailed: 0,
+    sourceFailedByReason: { platform_marked: 0, no_match: 0, no_url: 0 },
     results: [],
     startedAt: Date.now(),
     finishedAt: 0,
@@ -302,6 +355,7 @@ function startOnlineRun(input: OnlineRunInput): void {
                 lyricOk: result.summary.lyricOk,
                 lyricMissing: result.summary.lyricMissing,
                 sourceFailed: result.summary.sourceFailed,
+                sourceFailedByReason: result.summary.sourceFailedByReason ?? onlineProgress.sourceFailedByReason,
                 timingsMs: { network: result.summary.networkMs ?? 0, db: result.summary.dbMs ?? 0 }
               }
             : {})

@@ -160,6 +160,8 @@ export async function startDownload(input: {
       playable: track.playable,
       sourceProvider: track.sourceProvider,
       sourceId: track.sourceId,
+      // ADR-0043：沿用导入期的解析通道，否则下载会拿到 30 秒试听片段。
+      sourceChannel: track.sourceChannel,
       lyricLrc: track.lyricLrc
     }))
   );

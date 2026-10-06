@@ -6,8 +6,15 @@ import type { RemoteLyricState } from '@okashi/core';
 
 export type ImportPlatformId = 'netease' | 'tencent' | 'kuwo' | 'kugou';
 
-/** 取不到主平台音源时的换源顺序（排除原平台后依序撞库）。 */
-export const SOURCE_FAILOVER_ORDER: readonly ImportPlatformId[] = ['kuwo', 'tencent', 'kugou'];
+/**
+ * 取不到主平台音源时的换源顺序（排除原平台后依序撞库）。
+ *
+ * ADR-0043 决策 3.1：**tencent 已摘除** —— `c.y.qq.com/soso/fcgi-bin/client_search_cp`
+ * 对匿名请求返回 HTTP 500 空 body（实测 20/20 全 500，8/8 候选全空、0 次命中），
+ * 且每次耗时约 5.2 秒。在 420 首规模的导入里白等约 208 秒，占总耗时约 50%。
+ * 摘除**不改变 `sourceFailed` 语义**（本轮它一次都没成功过）。
+ */
+export const SOURCE_FAILOVER_ORDER: readonly ImportPlatformId[] = ['kuwo', 'kugou'];
 
 /** 平台展示名（用于目录命名与用户可读文案）。 */
 export const PLATFORM_LABELS: Record<ImportPlatformId, string> = {
@@ -16,6 +23,17 @@ export const PLATFORM_LABELS: Record<ImportPlatformId, string> = {
   kuwo: '酷我',
   kugou: '酷狗'
 };
+
+/**
+ * 取源失败的**三类成因**（ADR-0043 决策 5）。
+ *
+ * 合并为单一计数会让「接口腐烂」伪装成「用户没版权」—— 事实 2 里 tencent 端点已死、
+ * kuwo 整平台已死，这两个故障长期不可见正源于此。三类的补救手段完全不同：
+ * - `platform_marked`：原平台只给试听片段 → 需换**解析通道**（gdstudio）
+ * - `no_match`：换源撞库没撞上 → 需修**匹配**或换换源顺序
+ * - `no_url`：撞上了但直链为空 → 需登录态/付费态才可能解
+ */
+export type SourceFailureReason = 'platform_marked' | 'no_match' | 'no_url';
 
 /** 本包显式白名单（不依赖 Meting 对未知平台的静默回落）。 */
 export const SUPPORTED_PLATFORMS: readonly ImportPlatformId[] = ['netease', 'tencent', 'kuwo', 'kugou'];
@@ -39,6 +57,15 @@ export interface RemoteTrack {
   durationMs?: number;
   /** 平台侧可取源标记（置灰不算错误）。 */
   playable: boolean;
+  /**
+   * 平台侧标记的不可取源原因（**仅当 `playable === false` 时有意义**）。
+   *
+   * ⚠️ 语义更正（ADR-0043 决策 1）：`vip` **不是「取不到音源」**，而是
+   * 「**原平台只能提供试听片段，需要换解析通道**」。实测（2026-10-06）：网易云对 `fee=1`
+   * 曲返回 HTTP 200 但恒定 **481,115 字节 / 30.000 秒 / 128kbps** 的试听片段；
+   * `fee=0` 曲则返回完整曲目（33 首抽样时长比 0.9998–1.0000）。
+   * 与「全部通道都拿不到完整音源」（见 `SourceFailureReason`）是不同的东西，不可合并。
+   */
   unplayableReason?: 'vip' | 'copyright' | 'paid' | 'unknown';
 }
 
@@ -86,11 +113,16 @@ export type ImportErrorCode =
 
 export class ImportError extends Error {
   code: ImportErrorCode;
+  /** `code === 'no_source'` 时携带的失败归类（ADR-0043 决策 5）。 */
+  failure?: SourceFailure;
 
-  constructor(code: ImportErrorCode, message?: string) {
+  constructor(code: ImportErrorCode, message?: string, options?: { failure?: SourceFailure }) {
     super(message ?? code);
     this.name = 'ImportError';
     this.code = code;
+    if (options?.failure) {
+      this.failure = options.failure;
+    }
     Object.setPrototypeOf(this, ImportError.prototype);
   }
 }
@@ -114,6 +146,43 @@ export interface ResolvedTrackSource {
   resolvedFrom: ImportPlatformId;
   sourceId: string;
   lyricId: string;
+  /**
+   * 实际取源的**解析通道**标识（ADR-0043 决策 2）。
+   *
+   * 与 `resolvedFrom` 正交：`resolvedFrom` 是**平台**，本字段是**通道**。
+   * 例：`resolvedFrom='netease'` + `channel='gdstudio'` =「仍是网易云的曲目，但通过 gdstudio
+   * 这条第三方聚合通道取的完整音源」—— 需要它是因为原平台通道只给试听片段。
+   *
+   * 落库为 `remote_tracks.source_provider`，供UI 标注实际来源（失败必须显式上报，ADR-0011）。
+   */
+  channel?: SourceChannel;
+}
+
+/**
+ * 取源通道（ADR-0043「解析通道」词条的实现侧标识）。
+ *
+ * - `'platform'`：平台官方接口（经`@meting/core`）
+ * - `'gdstudio'`：第三方聚合接口，仅覆盖 netease
+ *
+ * ⚠️ 不是 `ImportPlatformId` —— 通道 ≠ 平台（见 `ResolvedTrackSource.channel`）。
+ */
+export type SourceChannel = 'platform' | 'gdstudio';
+
+/** `SourceChannel` 的用户可读名（UI 标注实际取源来源）。 */
+export const SOURCE_CHANNEL_LABELS: Record<SourceChannel, string> = {
+  platform: '平台官方',
+  gdstudio: 'GD音乐台'
+};
+
+/**
+ * 取源失败的显式分类（ADR-0043 决策 5）。
+ *
+ * 携带在 `ImportError` 上，供调用方按类累计 —— 不可只记一个字符串。
+ */
+export interface SourceFailure {
+  reason: SourceFailureReason;
+  /** 用户可读的尝试摘要（哪些通道/平台、各自失败原因）。 */
+  detail: string;
 }
 
 /**
@@ -130,7 +199,11 @@ export interface OnlineTrackResult {
     resolvedFrom: ImportPlatformId;
     sourceId: string;
     lyricId: string;
+    /** 实际取源的解析通道（ADR-0043 决策 2）。`platform` 时与 ADR-0043 之前的行为一致。 */
+    channel: SourceChannel;
   };
+  /** 取源失败的归类（仅 `source` 缺失时填，供 UI 分类计数与明细展示）。 */
+  sourceFailure?: SourceFailure;
   /** 合并译文后的 LRC 文本（`lyricState === 'ok'` 时非空）。 */
   lyricLrc?: string;
   lyricState: RemoteLyricState;
@@ -151,6 +224,12 @@ export interface OnlineImportProgress {
   lyricMissing: number;
   /** 取源失败的曲目数（曲目仍进目录，标注不可在线播放）。 */
   sourceFailed: number;
+  /**
+   * 取源失败**按成因分类**的计数（ADR-0043 决策 5）。
+   * 三类之和恒等于 `sourceFailed`；`platform_marked` = 原平台只给试听片段（可换通道救）、
+   * `no_match` = 换源撞库没撞上、`no_url` = 撞上了但直链为空。
+   */
+  sourceFailedByReason: Record<SourceFailureReason, number>;
   currentTitle?: string;
   results: OnlineTrackResult[];
   startedAt: number;

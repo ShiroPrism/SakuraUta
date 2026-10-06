@@ -16,6 +16,20 @@ import { REMOTE_LYRIC_STATES, buildRemoteSongId, parseRemoteSongId, type RemoteL
 export { REMOTE_LYRIC_STATES };
 export type { RemoteLyricState };
 
+/**
+ * 幂等补列（ADR-0043 决策 2.2 的落地层①）。
+ *
+ * SQLite 的 `ALTER TABLE ... ADD COLUMN` 不支持 `IF NOT EXISTS`，故先查 `PRAGMA table_info`。
+ * 旧库（ADR-0043 之前建的）缺该列时在此补上，**数据完整保留，不需重建索引**（ADR-0030）。
+ */
+function ensureColumn(db: Database.Database, table: string, column: string, declType: string): void {
+  const info = db.pragma(`table_info(${table})`) as Array<{ name: string }>;
+  if (info.some((column_) => column_.name === column)) {
+    return;
+  }
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declType}`);
+}
+
 export function ensureRemoteSchema(db: Database.Database): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS remote_playlists (
@@ -46,6 +60,7 @@ export function ensureRemoteSchema(db: Database.Database): void {
       unplayable_reason TEXT,
       source_provider TEXT,
       source_id TEXT,
+      source_channel TEXT,
       lyric_lrc TEXT,
       lyric_state TEXT NOT NULL DEFAULT 'missing',
       local_song_id TEXT,
@@ -53,6 +68,11 @@ export function ensureRemoteSchema(db: Database.Database): void {
       updated_at INTEGER NOT NULL
     );
   `);
+
+  // ADR-0043 决策 2.2：新增列走「补列」而非重建（旧库已有数据须保留）。
+  // 落地三层（ADR-0030）：① `ensureRemoteSchema`（只在 indexer 跑）② 读路径自愈点 ③ 缺列兜底。
+  // 旧库的既有行 `source_channel` 为 NULL，语义 = 「走平台官方通道」，与 ADR-0043 之前一致。
+  ensureColumn(db, 'remote_tracks', 'source_channel', 'TEXT');
 
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_remote_tracks_provider_external
@@ -96,6 +116,11 @@ export interface RemoteTrackInput {
   unplayableReason?: string | null;
   sourceProvider?: string | null;
   sourceId?: string | null;
+  /**
+   * 导入期实际取源的**解析通道**（ADR-0043 决策 2.2）。
+   * `null` = 旧库既有行 / 走平台官方通道（与 ADR-0043 之前语义一致）。
+   */
+  sourceChannel?: string | null;
   lyricLrc?: string | null;
   lyricState: RemoteLyricState;
 }
@@ -129,6 +154,8 @@ export interface RemoteTrackRecord {
   unplayableReason: string | null;
   sourceProvider: string | null;
   sourceId: string | null;
+  /** 实际取源的解析通道（ADR-0043）；`null` = 平台官方通道 / 旧库既有行。 */
+  sourceChannel: string | null;
   lyricLrc: string | null;
   lyricState: RemoteLyricState;
   localSongId: string | null;
@@ -188,6 +215,8 @@ interface RemoteTrackRowShape {
   unplayable_reason: string | null;
   source_provider: string | null;
   source_id: string | null;
+  /** ADR-0043 新增列；旧库可能无此列（读路径兜底为 `null`）。 */
+  source_channel?: string | null;
   lyric_lrc: string | null;
   lyric_state: string;
   local_song_id: string | null;
@@ -208,6 +237,7 @@ function mapTrackRow(row: RemoteTrackRowShape): RemoteTrackRecord {
     unplayableReason: row.unplayable_reason,
     sourceProvider: row.source_provider,
     sourceId: row.source_id,
+    sourceChannel: row.source_channel ?? null,
     lyricLrc: row.lyric_lrc,
     lyricState: isLyricState(row.lyric_state) ? row.lyric_state : 'missing',
     localSongId: row.local_song_id,
@@ -256,9 +286,9 @@ export function upsertRemoteTrackRow(db: Database.Database, track: RemoteTrackIn
     `
       INSERT INTO remote_tracks
         (song_id, provider, external_id, title, artists_json, album, duration_ms, pic_id,
-         playable, unplayable_reason, source_provider, source_id, lyric_lrc, lyric_state,
-         created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         playable, unplayable_reason, source_provider, source_id, source_channel,
+         lyric_lrc, lyric_state, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(song_id) DO UPDATE SET
         title = excluded.title,
         artists_json = excluded.artists_json,
@@ -269,6 +299,7 @@ export function upsertRemoteTrackRow(db: Database.Database, track: RemoteTrackIn
         unplayable_reason = excluded.unplayable_reason,
         source_provider = excluded.source_provider,
         source_id = excluded.source_id,
+        source_channel = excluded.source_channel,
         lyric_lrc = excluded.lyric_lrc,
         lyric_state = excluded.lyric_state,
         updated_at = excluded.updated_at
@@ -286,6 +317,7 @@ export function upsertRemoteTrackRow(db: Database.Database, track: RemoteTrackIn
     track.unplayableReason ?? null,
     track.sourceProvider ?? null,
     track.sourceId ?? null,
+    track.sourceChannel ?? null,
     track.lyricLrc ?? null,
     track.lyricState,
     now,

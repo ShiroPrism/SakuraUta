@@ -1,13 +1,18 @@
 /**
  * 播放直链与封面的**运行时解析**（ADR-0042）：在线播放按需调用，结果即用即弃、不持久化。
  *
- * 与导入共用同一个 `MetingClient`（串行 + 250ms 最小间隔）与同一条取源实现
- * （`resolveTrackSource` 的换源撞库），保证「能导入」与「能播放」不会各自漂移。
+ * 与导入共用同一个 `MetingClient` 与同一条取源实现（`resolveTrackSource`），
+ * 保证「能导入」与「能播放」不会各自漂移。
+ *
+ * ⚠️ **必须一并透传 gdstudio 通道**（ADR-0043 决策 2）：导入期靠该通道拿到的完整音源，
+ * 播放期若不走同一条链，就会退回到「网易云直链 = 30 秒试听片段」的老路上 ——
+ * 即导入显示成功、播放只播 30 秒。
  */
 
 import { resolveTrackSource } from './import-runner.js';
 import { ImportError, PLATFORM_LABELS } from './types.js';
-import type { ImportPlatformId, RemoteTrack } from './types.js';
+import type { ImportPlatformId, RemoteTrack, SourceChannel } from './types.js';
+import type { GdstudioClient } from './providers/gdstudio.js';
 import type { MetingClient } from './providers/meting.js';
 
 /** 播放解析的输入：来自 `remote_tracks` 行（不含任何直链 —— 直链从不落库）。 */
@@ -19,6 +24,11 @@ export interface PlaybackSourceInput {
   /** 导入期实际取源命中的平台/id（换源后与 provider 不同）；无则 `null`。 */
   sourceProvider?: ImportPlatformId | null;
   sourceId?: string | null;
+  /**
+   * 导入期实际取源的**解析通道**（ADR-0043 决策 2.2）。
+   * `gdstudio` 时播放期必须仍走该通道，否则会退回到只给试听片段的平台直链。
+   */
+  channel?: SourceChannel | null;
   playable: boolean;
 }
 
@@ -26,6 +36,8 @@ export interface ResolvedPlaybackUrl {
   url: string;
   /** 实际命中的平台（可能因换源与原平台不同）。 */
   resolvedFrom: ImportPlatformId;
+  /** 实际命中的解析通道。 */
+  channel: SourceChannel;
 }
 
 function messageOf(error: unknown): string {
@@ -34,26 +46,51 @@ function messageOf(error: unknown): string {
 
 /**
  * 解析一条远程曲目的播放直链：
- * ① 已存来源（导入期换源命中的平台/id）直试 → ② 原平台（`resolveTrackSource` 内）→
- * ③ 换源撞库（同一实现）。全失败抛 `ImportError('no_source')`（附尝试摘要，不静默）。
+ * ① **已存通道**（`sourceProvider` + `channel`）直试 → ② `resolveTrackSource` 全链
+ * （原平台 → gdstudio → 换源）。
+ *
+ * ⚠️ 第① 段必须认 `channel`（ADR-0043 决策 2.2）：若导入期是经 gdstudio 拿到完整 FLAC，
+ * 播放期必须仍走 gdstudio —— 平台直链只给 30 秒试听，会造成「导入显示成功、播放 30 秒即断」。
+ *
+ * 全失败抛 `ImportError('no_source')`（附尝试摘要，不静默）。
  */
 export async function resolvePlaybackUrl(
   input: PlaybackSourceInput,
-  client: MetingClient
+  client: MetingClient,
+  gdstudio?: GdstudioClient
 ): Promise<ResolvedPlaybackUrl> {
   const attempts: string[] = [];
 
   const storedProvider = input.sourceProvider ?? null;
   const storedId = input.sourceId ?? null;
+  const storedChannel = input.channel ?? null;
+
   if (storedProvider && storedId) {
-    try {
-      const result = await client.url(storedId, storedProvider);
-      if (result.url) {
-        return { url: result.url, resolvedFrom: storedProvider };
+    // 导入期用的是 gdstudio → 直试该通道，不退回平台直链。
+    if (storedChannel === 'gdstudio' && gdstudio) {
+      try {
+        const result = await gdstudio.url(storedId);
+        if (result.url) {
+          return { url: result.url, resolvedFrom: storedProvider, channel: 'gdstudio' };
+        }
+        attempts.push('GD音乐台（已存来源）：直链为空');
+      } catch (error) {
+        attempts.push(`GD音乐台（已存来源）：${messageOf(error)}`);
       }
-      attempts.push(`${PLATFORM_LABELS[storedProvider]}（已存来源）：直链为空`);
-    } catch (error) {
-      attempts.push(`${PLATFORM_LABELS[storedProvider]}（已存来源）：${messageOf(error)}`);
+    } else if (storedChannel !== 'gdstudio') {
+      try {
+        const result = await client.url(storedId, storedProvider);
+        if (result.url) {
+          return { url: result.url, resolvedFrom: storedProvider, channel: 'platform' };
+        }
+        attempts.push(`${PLATFORM_LABELS[storedProvider]}（已存来源）：直链为空`);
+      } catch (error) {
+        attempts.push(`${PLATFORM_LABELS[storedProvider]}（已存来源）：${messageOf(error)}`);
+      }
+    }
+    // 存来源是 gdstudio 但本次未注入该通道 → 不做任何平台直试（那必然是试听片段）。
+    if (storedChannel === 'gdstudio' && !gdstudio) {
+      attempts.push('GD音乐台（已存来源）：通道未启用');
     }
   }
 
@@ -63,17 +100,21 @@ export async function resolvePlaybackUrl(
     title: input.title,
     artists: input.artists,
     // 原平台直试时沿用导入期使用的 url_id（未换源时它就是平台曲目 id）。
-    urlId: storedProvider === input.provider && storedId ? storedId : undefined,
+    urlId: storedProvider === input.provider && storedId && storedChannel !== 'gdstudio' ? storedId : undefined,
     playable: input.playable
   };
 
   try {
-    const resolved = await resolveTrackSource(track, client);
-    return { url: resolved.url, resolvedFrom: resolved.resolvedFrom };
+    const resolved = await resolveTrackSource(track, client, { meting: client, gdstudio });
+    return {
+      url: resolved.url,
+      resolvedFrom: resolved.resolvedFrom,
+      channel: resolved.channel ?? 'platform'
+    };
   } catch (error) {
     if (error instanceof ImportError) {
       const summary = attempts.length > 0 ? `${attempts.join('；')}；${error.message}` : error.message;
-      throw new ImportError('no_source', `无法解析播放直链（${summary}）`);
+      throw new ImportError('no_source', `无法解析播放直链（${summary}）`, { failure: error.failure });
     }
     throw error;
   }

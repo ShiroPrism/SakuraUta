@@ -7,13 +7,16 @@
  *   落库由调用方（desktop worker）经 `onTrack` 回调完成（本包零 DB 依赖，Node 可单测）；
  * - **播放直链不进结果**：`resolveTrackSource` 返回的临时 `url` 在此即弃（运行时重解析）。
  *
- * 逐曲**串行**：MetingClient 内部本就是串行 + 最小间隔队列（250ms），并发无收益。
+ * 逐曲**串行**：单曲内部已是多段网络往返（取源最多3 段 + 歌词最多 3 段），串行下并发收益
+ * 远小于请求链本身的延迟（ADR-0043 决策 4：已移除 Meting 的 250ms 串行节流，该节流实测
+ * 是网络耗时的 5 倍且平台不限流；`tencent` 死端点已从换源顺序摘除）。
  * 取消（`signal`）在每曲开始前检查 —— 已产出的曲目不受影响（worker 侧已逐曲落库）。
  */
 
 import { buildRemoteSongId } from '@okashi/core';
 import { resolveLyricsForTrack, resolveTrackSource } from './import-runner.js';
 import { ImportError } from './types.js';
+import type { GdstudioClient } from './providers/gdstudio.js';
 import type { LrclibClient } from './providers/lrclib.js';
 import type { MetingClient } from './providers/meting.js';
 import type {
@@ -21,11 +24,14 @@ import type {
   OnlineTrackResult,
   RemotePlaylist,
   RemoteTrack,
-  ResolvedTrackSource
+  ResolvedTrackSource,
+  SourceFailure
 } from './types.js';
 
 export interface OnlineRunnerDeps {
   meting: MetingClient;
+  /** gdstudio 解析通道（ADR-0043 决策 2）。可选；不注入则不启用该通道。 */
+  gdstudio?: GdstudioClient;
   lrclib?: LrclibClient;
   now?: () => number;
 }
@@ -62,20 +68,33 @@ async function processTrack(
 
   // 1) 取源（best-effort；url 即弃，不持久化）。
   let source: ResolvedTrackSource | undefined;
+  let sourceFailure: SourceFailure | undefined;
   try {
-    source = await resolveTrackSource(track, deps.meting);
+    source = await resolveTrackSource(track, deps.meting, deps);
   } catch (error) {
+    // 取源失败的归类随error 上抛（ADR-0043 决策 5）；无归类时按`no_url` 兜底
+    // —— 归类缺失只发生在非 `no_source` 的意外错误（如网络中断）。
+    sourceFailure =
+      error instanceof ImportError && error.failure ? error.failure : { reason: 'no_url', detail: messageOf(error) };
     reasons.push(`取源：${messageOf(error)}`);
   }
+
+  const sourceField = source
+    ? {
+        resolvedFrom: source.resolvedFrom,
+        sourceId: source.sourceId,
+        lyricId: source.lyricId,
+        channel: source.channel ?? 'platform'
+      }
+    : undefined;
 
   // 2) 歌词：同步模式命中已有歌词即复用（只补缺不覆盖）；否则走完整歌词链。
   const known = knownLyrics?.get(buildRemoteSongId(track.platform, track.id));
   if (known && known.trim().length > 0) {
     return {
       track,
-      source: source
-        ? { resolvedFrom: source.resolvedFrom, sourceId: source.sourceId, lyricId: source.lyricId }
-        : undefined,
+      source: sourceField,
+      sourceFailure,
       lyricLrc: known,
       lyricState: 'ok',
       reason: reasons.length > 0 ? reasons.join('；') : undefined
@@ -99,9 +118,8 @@ async function processTrack(
 
   return {
     track,
-    source: source
-      ? { resolvedFrom: source.resolvedFrom, sourceId: source.sourceId, lyricId: source.lyricId }
-      : undefined,
+    source: sourceField,
+    sourceFailure,
     lyricLrc,
     lyricState,
     reason: reasons.length > 0 ? reasons.join('；') : undefined
@@ -131,6 +149,7 @@ export async function runOnlineImport(
     lyricOk: 0,
     lyricMissing: 0,
     sourceFailed: 0,
+    sourceFailedByReason: { platform_marked: 0, no_match: 0, no_url: 0 },
     results: [],
     startedAt: now(),
     finishedAt: 0,
@@ -174,6 +193,8 @@ export async function runOnlineImport(
       }
       if (!result.source) {
         progress.sourceFailed += 1;
+        const kind = result.sourceFailure?.reason ?? 'no_url';
+        progress.sourceFailedByReason[kind] += 1;
       }
 
       const dbStartedAt = now();

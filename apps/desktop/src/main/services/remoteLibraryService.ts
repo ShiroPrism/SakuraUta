@@ -135,6 +135,8 @@ export interface RemoteDownloadTrackPayload {
   playable: boolean;
   sourceProvider: string | null;
   sourceId: string | null;
+  /** 导入期实际取源的解析通道（ADR-0043）；`null` = 平台官方通道 / 旧库既有行。 */
+  sourceChannel: string | null;
   lyricLrc: string;
 }
 
@@ -161,6 +163,7 @@ export function getRemoteDownloadTracks(dbPath: string, songIds: string[]): Remo
         playable: record.playable,
         sourceProvider: record.sourceProvider,
         sourceId: record.sourceId,
+        sourceChannel: record.sourceChannel,
         lyricLrc: record.lyricLrc as string
       }))
   );

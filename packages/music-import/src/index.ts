@@ -32,6 +32,10 @@ export { mergeTranslation } from './lyrics.js';
 export { createMetingClient, METING_MIN_INTERVAL_MS } from './providers/meting.js';
 export type { MetingClient } from './providers/meting.js';
 
+// gdstudio 解析通道（ADR-0043）：VIP 曲的唯一完整音源来源，仅覆盖 netease。
+export { createGdstudioClient, GDSTUDIO_API_BASE, GDSTUDIO_MAX_ATTEMPTS } from './providers/gdstudio.js';
+export type { GdstudioClient } from './providers/gdstudio.js';
+
 export {
   createLrclibClient,
   LRCLIB_BASE_URL,
@@ -54,7 +58,7 @@ export {
 export type { DownloadBatchOptions, DownloadOptions, DownloadTask } from './downloader.js';
 
 export { IMPORT_DOWNLOAD_CONCURRENCY, resolveTrackSource, runImport } from './import-runner.js';
-export type { ImportRunnerDeps, RunImportOptions } from './import-runner.js';
+export type { ImportRunnerDeps, RunImportOptions, SourceResolutionDeps } from './import-runner.js';
 
 // 在线导入与运行时解析（ADR-0042）：仅保存在线模式与在线播放/封面。
 export { hasTimelineLrc, runOnlineImport } from './online-runner.js';

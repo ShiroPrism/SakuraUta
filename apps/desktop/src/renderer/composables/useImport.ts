@@ -76,11 +76,28 @@ export interface ImportProgress {
   error?: string;
 }
 
+/** 取源失败的成因分类（镜像 `@okashi/music-import` 的 `SourceFailureReason`，ADR-0043 决策 5）。 */
+export type SourceFailureReason = 'platform_marked' | 'no_match' | 'no_url';
+
+/** 取源失败归类（ADR-0043）。 */
+export interface SourceFailure {
+  reason: SourceFailureReason;
+  detail: string;
+}
+
 /** 在线导入的逐曲结果（镜像 `@okashi/music-import` 的 `OnlineTrackResult` 展示子集）。 */
 export interface OnlineTrackResult {
   track: ImportTrack;
   /** 取源命中（换源后 `resolvedFrom` 与原平台不同）；失败时为 undefined。 */
-  source?: { resolvedFrom: ImportPlatformId; sourceId: string; lyricId: string };
+  source?: {
+    resolvedFrom: ImportPlatformId;
+    sourceId: string;
+    lyricId: string;
+    /** 实际取源的解析通道（ADR-0043）；`gdstudio` = 平台只给试听片段时走的第三方通道。 */
+    channel: 'platform' | 'gdstudio';
+  };
+  /** 取源失败的归类（仅 `source` 缺失时填）。 */
+  sourceFailure?: SourceFailure;
   lyricState: 'ok' | 'missing' | 'untimed';
   /** 降级 / 失败的显式原因（取源失败、歌词无时间轴……）。 */
   reason?: string;
@@ -95,6 +112,8 @@ export interface OnlineImportProgress {
   lyricOk: number;
   lyricMissing: number;
   sourceFailed: number;
+  /** 取源失败按成因分类计数（ADR-0043 决策 5）；三项之和恒等于 `sourceFailed`。 */
+  sourceFailedByReason: Record<SourceFailureReason, number>;
   currentTitle?: string;
   results: OnlineTrackResult[];
   startedAt: number;

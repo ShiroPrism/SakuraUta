@@ -15,11 +15,14 @@ import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import { isRemoteSongId } from '@okashi/core';
 import {
   SUPPORTED_PLATFORMS,
+  createGdstudioClient,
   createMetingClient,
   resolveCoverUrl,
   resolvePlaybackUrl,
+  type GdstudioClient,
   type ImportPlatformId,
-  type MetingClient
+  type MetingClient,
+  type SourceChannel
 } from '@okashi/music-import';
 import type { RemoteTrackRecord } from '@okashi/indexer';
 
@@ -73,13 +76,35 @@ interface CachedUrl {
   at: number;
 }
 
-/** 客户端单例：MetingClient 内部有「串行 + 250ms 最小间隔」队列，多实例等于没有节流。 */
+/**
+ * 客户端单例：MetingClient 内部**串行**（共享可变状态，见 meting.ts 的 `SerialGate` 说明），
+ * 多实例等于没有串行约束。250ms 最小间隔已按 ADR-0043 决策 4.2 移除。
+ */
 let clientSingleton: MetingClient | null = null;
 function getClient(): MetingClient {
   if (!clientSingleton) {
     clientSingleton = createMetingClient();
   }
   return clientSingleton;
+}
+
+/**
+ * gdstudio 通道单例（ADR-0043 决策 2.2）。
+ *
+ * ⚠️ 播放期**必须**有它：导入期靠该通道拿到的完整音源，若播放期不认`source_channel`
+ * 就会退回网易云直链 = 30 秒试听片段（表现为「导入显示成功、播放 30 秒即断」）。
+ */
+let gdstudioSingleton: GdstudioClient | null = null;
+function getGdstudio(): GdstudioClient {
+  if (!gdstudioSingleton) {
+    gdstudioSingleton = createGdstudioClient();
+  }
+  return gdstudioSingleton;
+}
+
+/** 把库的 `source_channel` 文本收敛成受控枚举（未知值 / 旧库null → `null` = 走平台通道）。 */
+function asSourceChannel(value: string | null | undefined): SourceChannel | null {
+  return value === 'gdstudio' || value === 'platform' ? value : null;
 }
 
 const playbackUrlCache = new Map<string, CachedUrl>();
@@ -124,9 +149,12 @@ async function resolvePlaybackCached(songId: string, record: RemoteTrackRecord):
           artists: record.artists,
           sourceProvider: record.sourceProvider ? asPlatform(record.sourceProvider) : null,
           sourceId: record.sourceId,
+          // ADR-0043：播放期必须沿用导入期的解析通道，否则会退回 30 秒试听片段。
+          channel: asSourceChannel(record.sourceChannel),
           playable: record.playable
         },
-        getClient()
+        getClient(),
+        getGdstudio()
       );
       const entry: CachedUrl = { url: resolved.url, at: Date.now() };
       playbackUrlCache.set(songId, entry);

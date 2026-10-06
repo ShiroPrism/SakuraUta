@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveTrackSource, runImport } from '../src/import-runner.js';
 import { ImportError } from '../src/types.js';
-import { mockMeting, playlist, track } from './mock-meting.js';
+import { mockGdstudio, mockMeting, playlist, track } from './mock-meting.js';
 
 function makeTempDir(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), 'okashi-import-run-'));
@@ -203,4 +203,100 @@ test('resolveTrackSource：主平台直链为空时换源', async () => {
   assert.equal(resolved.url, 'https://cdn.example/k.mp3');
   assert.equal(resolved.resolvedFrom, 'kuwo');
   assert.equal(resolved.lyricId, 'k1');
+});
+
+// ── ADR-0043：gdstudio 独立取源腿与失败归类 ─────────────────────────────────
+
+test('ADR-0043：playable=false 时走 gdstudio 通道（不进换源）', async () => {
+  const meting = mockMeting({
+    // 换源搜索被调用即视为失败 —— gdstudio 命中后不该再撞库。
+    search: async () => {
+      throw new Error('不应触达换源');
+    }
+  });
+  const gdstudio = mockGdstudio(async () => ({ url: 'https://gst.example/full.flac' }));
+
+  const resolved = await resolveTrackSource(track({ playable: false, unplayableReason: 'vip' }), meting, {
+    meting,
+    gdstudio
+  });
+  assert.equal(resolved.url, 'https://gst.example/full.flac');
+  assert.equal(resolved.channel, 'gdstudio', '通道必须标记为 gdstudio（播放期据此沿用同一通道）');
+  assert.equal(resolved.resolvedFrom, 'netease', '仍是网易云的曲目，只是换了取源通道');
+});
+
+test('ADR-0043：playable=true 时不碰 gdstudio（直链可用的免费曲不受影响）', async () => {
+  let gdstudioCalls = 0;
+  const meting = mockMeting({ url: async () => ({ url: 'https://cdn.example/free.mp3' }) });
+  const gdstudio = mockGdstudio(async () => {
+    gdstudioCalls += 1;
+    return { url: 'https://gst.example/full.flac' };
+  });
+
+  const resolved = await resolveTrackSource(track(), meting, { meting, gdstudio });
+  assert.equal(resolved.channel, 'platform');
+  assert.equal(gdstudioCalls, 0, '免费曲直链可用，不该多打一次第三方接口');
+});
+
+test('ADR-0043：gdstudio 失败后仍降级到换源（通道故障不吞）', async () => {
+  const meting = mockMeting({
+    url: async (_id, platform) => (platform === 'kuwo' ? { url: 'https://cdn.example/k.mp3' } : { url: '' }),
+    search: async () => [track({ platform: 'kuwo', id: 'k1', urlId: 'k1', lyricId: 'k1' })]
+  });
+  const gdstudio = mockGdstudio(async () => {
+    throw new Error('上游随机故障（503）');
+  });
+
+  const resolved = await resolveTrackSource(track({ playable: false, unplayableReason: 'vip' }), meting, {
+    meting,
+    gdstudio
+  });
+  assert.equal(resolved.resolvedFrom, 'kuwo');
+});
+
+test('ADR-0043：全部通道失败时 error 带 no_match / no_url 归类', async () => {
+  // 未标记不可播（playable=true）但直链空 + 换源无命中 → no_match（最深的失败）
+  const noMatch = mockMeting({ url: async () => ({ url: '' }), search: async () => [] });
+  await assert.rejects(
+    () => resolveTrackSource(track(), noMatch),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.code, 'no_source');
+      assert.equal(error.failure?.reason, 'no_match');
+      return true;
+    }
+  );
+
+  // 换源命中但直链空 → no_url
+  const noUrl = mockMeting({
+    url: async () => ({ url: '' }),
+    search: async () => [track({ platform: 'kuwo', id: 'k1', urlId: 'k1', lyricId: 'k1' })]
+  });
+  await assert.rejects(
+    () => resolveTrackSource(track(), noUrl),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.failure?.reason, 'no_url');
+      return true;
+    }
+  );
+});
+
+test('ADR-0043：platform_marked 是根因，优先于换源失败（实机验证抓到的死计数缺陷）', async () => {
+  // 平台标记不可播 + gdstudio 空 + 换源无命中：三类都记了，但 platform_marked 是根因。
+  // 若把它排最后，它会被换源段的 no_match 覆盖 → 恒为 0 → 死计数。
+  const meting = mockMeting({ url: async () => ({ url: '' }), search: async () => [] });
+
+  await assert.rejects(
+    () =>
+      resolveTrackSource(track({ playable: false, unplayableReason: 'vip' }), meting, {
+        meting,
+        gdstudio: mockGdstudio(async () => ({ url: '' }))
+      }),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.failure?.reason, 'platform_marked', '平台标记不可取源是根因，不该被换源的 no_match 覆盖');
+      return true;
+    }
+  );
 });

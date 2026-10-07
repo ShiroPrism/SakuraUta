@@ -138,6 +138,14 @@ export interface MetingUrlResult {
   url: string;
   size?: number;
   br?: number;
+  /**
+   * 仅 gdstudio 通道填：**判定「url 为空」之前一共尝试了几次**（3 = 三次都返回空 url）。
+   *
+   * 存在的理由（2026-10-07）：空 `url` 既可能是「该 id 真的不可取源」，也可能是
+   * 「这一次上游没出 url」。调用方要向上报显式区分这两种情况，前者才是
+   * 「换通道也没用」，后者只是「本次运气不好」。
+   */
+  emptyRetries?: number;
 }
 
 /** `resolveTrackSource` 命中结果（携带后续取歌词所需的平台侧 id）。 */

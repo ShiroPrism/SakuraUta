@@ -123,7 +123,12 @@ export async function resolveTrackSource(
           channel: 'gdstudio'
         };
       }
-      attempts.push('GD音乐台：直链为空');
+      // ⚠️ 空 url 有两种含义，必须分开记（2026-10-07）：带 `emptyRetries` = 已重试耗尽仍空
+      // ⇒ 该 id 在本通道确实取不到；不带 = 首次即空（客户端不会这样返回，但留分支防退化）。
+      // 混记成一句「直链为空」会让「换通道也救不了」这个结论看起来像偶发。
+      attempts.push(
+        result.emptyRetries ? `GD音乐台：尝试 ${result.emptyRetries} 次均无直链（该通道无此曲）` : 'GD音乐台：直链为空'
+      );
       failureKinds.add('no_url');
     } catch (error) {
       // 通道故障必须显式记入尝试摘要 —— 不得静默（ADR-0011 / ADR-0043 决策 2.2）。

@@ -73,7 +73,12 @@ export async function resolvePlaybackUrl(
         if (result.url) {
           return { url: result.url, resolvedFrom: storedProvider, channel: 'gdstudio' };
         }
-        attempts.push('GD音乐台（已存来源）：直链为空');
+        // 与导入侧同一口径：区分「重试耗尽仍空」（该通道无此曲）与「首次即空」。
+        attempts.push(
+          result.emptyRetries
+            ? `GD音乐台（已存来源）：尝试 ${result.emptyRetries} 次均无直链`
+            : 'GD音乐台（已存来源）：直链为空'
+        );
       } catch (error) {
         attempts.push(`GD音乐台（已存来源）：${messageOf(error)}`);
       }

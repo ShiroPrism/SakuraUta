@@ -300,3 +300,20 @@ test('ADR-0043：platform_marked 是根因，优先于换源失败（实机验�
     }
   );
 });
+
+test('2026-10-07：gdstudio 重试耗尽仍空时，尝试摘要须写明「重试过」（区别于首次即空）', async () => {
+  // 「该通道真的没这曲」是重要结论，不该与「这次没出 url」混成一句「直链为空」。
+  const meting = mockMeting({ url: async () => ({ url: '' }), search: async () => [] });
+
+  const withRetries = await resolveTrackSource(track({ playable: false, unplayableReason: 'vip' }), meting, {
+    meting,
+    gdstudio: mockGdstudio(async () => ({ url: '', emptyRetries: 3 }))
+  }).then(
+    () => null,
+    (error: unknown) => error as ImportError
+  );
+
+  assert.ok(withRetries instanceof ImportError);
+  assert.match(withRetries.failure!.detail, /尝试 3 次均无直链/, '摘要须显式说明尝试过几次');
+  assert.doesNotMatch(withRetries.failure!.detail, /GD音乐台：直链为空/, '不该再落回笼统的「直链为空」');
+});

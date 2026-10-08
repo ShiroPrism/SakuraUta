@@ -191,7 +191,7 @@ gdstudio 不支持（400）、Apple 歌单免登录三条路均不通、Spotify 
 | 移植 musicdl + 启动时逐站探活 | 探活解决「端点死了」，解决不了「端点返回片段」 |
 | 全面移植 netease/kuwo/qq/kugou | kuwo 那120 行手写 DES 属白费（该端点实测不通） |
 | gdstudio 只放播放期、导入期不解析 | 导入期不解析 ⇒ `sourceFailed` 统计失真，且播放期再解析白等 1.6 s |
-| 用户自填各平台 token | 唯一需要它的 kugou/tencent 直链在匿名下无解，而 gdstudio 与 kuwo 新端点均免登录即可覆盖；token 会引入凭据存储与刷新维护 |
+| 用户自填各平台 token | 唯一需要它的 kugou/tencent 直链在匿名下无解，而 gdstudio 与 kuwo 新端点均免登录即可覆盖；token 会引入凭据存储与刷新维护。**⚠️ 本条理由已于 2026-10-08 被 ADR-0044 更正**：实测非网易云歌单（QQ 音乐 / 酷我）**匿名可读**，故理由应从「无解」改为「无需」——结论保留，推理链作废 |
 | 用户登录 / Apple Music、Spotify 官方接口 | 见发现 7 |
 
 ## 遗留

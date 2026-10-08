@@ -29,6 +29,7 @@
     "check:theme-tokens": "node --test \"tests/check-theme-token-collisions.mjs\"",
     "check:prototype-pages": "node --test \"tests/check-prototype-pages-removed.mjs\"",
     "check:app-shell": "node tests/check-app-shell.mjs",
+    "check:anon-playlist-import": "node scripts/check-anon-playlist-import.mjs",
     "check:window-state": "node node_modules/tsx/dist/cli.mjs --test \"apps/desktop/tests/window-state-sync.test.mjs\"",
     "check:corpus-revision": "node node_modules/tsx/dist/cli.mjs \"apps/desktop/tests/corpus-revision.test.mts\"",
     "check:architecture": "node --test \"tests/check-architecture.mjs\"",

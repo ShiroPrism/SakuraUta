@@ -33,6 +33,67 @@ export interface MetingClient {
   pic(id: string, platform: ImportPlatformId, size?: number): Promise<MetingUrlResult>;
 }
 
+/**
+ * 从搜索请求的 `raw` 响应里取逐曲时长（**毫秒**，按曲目 id 索引）。
+ *
+ * ⚠️ **必须从 `raw` 取**：Meting 的格式化输出不含时长（见 `search()` 内注释）。
+ * 时长字段随平台而异：netease 用 `duration`、部分端点用 `dt`（实测 `dt=156972` = 157秒，
+ * 即**毫秒**）。两者都收，取到即用。
+ *
+ * 解析失败一律返回空Map —— 时长缺失会让路由的闸门判负，但**不该让整次搜索失败**。
+ */
+export function parseSearchDurations(raw: string | null): Map<string, number> {
+  const durations = new Map<string, number>();
+  if (!raw) return durations;
+
+  let root: unknown;
+  try {
+    root = JSON.parse(raw);
+  } catch {
+    return durations;
+  }
+  if (!root || typeof root !== 'object' || Array.isArray(root)) return durations;
+
+  // netease：`result.songs[]`；其他平台：`data.list[]` / `data.info[]`
+  const candidates: unknown[] = [];
+  const collect = (node: unknown): void => {
+    if (Array.isArray(node)) {
+      for (const item of node) collect(item);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    const record = node as Record<string, unknown>;
+    if (typeof record.id === 'number' || typeof record.hash === 'string' || typeof record.songmid === 'string') {
+      candidates.push(record);
+      return;
+    }
+    for (const key of ['songs', 'list', 'info', 'song', 'result', 'data']) {
+      if (key in record) collect(record[key]);
+    }
+  };
+  collect(root);
+
+  for (const item of candidates) {
+    if (!item || typeof item !== 'object') continue;
+    const record = item as Record<string, unknown>;
+    const id =
+      typeof record.id === 'number'
+        ? String(record.id)
+        : typeof record.songmid === 'string'
+          ? record.songmid
+          : typeof record.hash === 'string'
+            ? record.hash
+            : '';
+    if (!id) continue;
+    const duration =
+      typeof record.duration === 'number' ? record.duration : typeof record.dt === 'number' ? record.dt : undefined;
+    if (duration !== undefined && Number.isFinite(duration) && duration > 0) {
+      durations.set(id, duration);
+    }
+  }
+  return durations;
+}
+
 /** 创建真实 Meting 客户端（测试中应注入 mock，不走网络）。 */
 export function createMetingClient(): MetingClient {
   return new DefaultMetingClient();
@@ -343,9 +404,19 @@ class DefaultMetingClient implements MetingClient {
       }
       this.assertNoError('search');
 
-      return parseJsonArray(formatted, 'search')
+      const tracks = parseJsonArray(formatted, 'search')
         .map((item) => mapFormattedTrack(item, platform))
         .filter((track): track is RemoteTrack => track !== null);
+
+      //⚠️ **时长只能从 `raw` 补**：Meting 的格式化输出（`format('result.songs')`）
+      // 只映射 `id/name/artist/album/pic_id/url_id/lyric_id/source`，**不含时长**。
+      // 而路由的同曲判定依赖时长闸门（ADR-0044 决策 3）⇒ 缺了会让全部候选判负。
+      // 与 `parsePlaylistMeta` 补时长同源（读同一请求留下的 `raw`，不额外发请求）。
+      const durations = parseSearchDurations(this.meting.raw);
+      return tracks.map((track) => {
+        const durationMs = durations.get(track.id);
+        return durationMs === undefined ? track : { ...track, durationMs };
+      });
     });
   }
 

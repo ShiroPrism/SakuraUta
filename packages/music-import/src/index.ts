@@ -11,6 +11,12 @@ export * from './types.js';
 export { parsePlaylistId } from './playlist-url.js';
 export { normalizeForMatch, isTrackMatch } from './match.js';
 
+// 曲单路由（ADR-0044）：跨平台同曲判定的新口径（Vocal 异名 + 艺人集合 + 时长闸门）。
+// ⚠️ 与 `isTrackMatch` **并存不替换** —— 后者是 ADR-0043 决策 3.3 的假阳性修复产物，
+// 服务换源路径；本模块服务路由场景，两者的「同��」取舍不同。
+export { DURATION_TOLERANCE, matchTrackIdentity, msToSec } from './track-identity.js';
+export type { IdentityCandidate, IdentitySource } from './track-identity.js';
+
 export {
   ARTIST_SEPARATOR,
   AUDIO_EXTENSIONS,
@@ -65,3 +71,12 @@ export { hasTimelineLrc, runOnlineImport } from './online-runner.js';
 export type { OnlineRunnerDeps, RunOnlineImportOptions } from './online-runner.js';
 export { resolveCoverUrl, resolvePlaybackUrl } from './playback.js';
 export type { PlaybackSourceInput, ResolvedPlaybackUrl } from './playback.js';
+
+// 曲单路由（ADR-0044）：外部平台歌单**匿名**读元数据 → 网易云解析完整音源。
+// 全程零凭据；不经原平台取源，故 `platform_marked` 归类在本路径下不适用。
+export { countFailuresByReason, describeRoute, routeTrack, routeTracks } from './route-to-netease.js';
+export type { RouteDeps, RoutedTrack } from './route-to-netease.js';
+export { createQqAnonClient } from './providers/qq-anon.js';
+export type { QqAnonClient } from './providers/qq-anon.js';
+export { createKuwoAnonClient, makeSecret } from './providers/kuwo-anon.js';
+export type { KuwoAnonClient } from './providers/kuwo-anon.js';

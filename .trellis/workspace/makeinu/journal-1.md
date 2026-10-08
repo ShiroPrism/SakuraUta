@@ -889,3 +889,24 @@ Session summary was not supplied.
 ### Next Steps
 
 - 执行一次全库重建（分词口径已变，line_token_cache 升 v9）
+
+
+## Session 32: 非网易云歌单匿名导入落地（ADR-0044）
+
+**Date**: 2026-10-08
+**Task**: 非网易云歌单匿名导入落地（ADR-0044）
+**Branch**: `main`
+
+### Summary
+
+实现酷我/QQ 歌单匿名读与音源路由网易云；修 match.ts 的 Vocal 异名与艺人顺序缺口并叠加时长闸门。实机验收抓出 RoutedTrack 未重写曲目身份的缺口（离线测不出）。酷我真机通；QQ 已按抓包对齐并通过对照验证，但读歌单被服务端限制（参考项目同样 10006）。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c489786` | (see git log) |
+
+### Status
+
+[OK] **Completed**

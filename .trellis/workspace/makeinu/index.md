@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 31
-- **Last Active**: 2026-10-05
+- **Total Sessions**: 32
+- **Last Active**: 2026-10-08
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~891 | Active |
+| `journal-1.md` | ~912 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 32 | 2026-10-08 | 非网易云歌单匿名导入落地（ADR-0044） | `c489786` | `main` |
 | 31 | 2026-10-05 | lindera 6.2.0 引擎升级（SudachiDict 落地）+ 分词词典面板重建后就地刷新 | `4f48423`, `8e2cdae` | `main` |
 | 30 | 2026-10-04 | 在线歌单与远程曲目（0.41.0） | `5d34a8b`, `b74ab95`, `c176331`, `649fd15`, `d701e07`, `bc89020`, `67597de`, `aa3cdc4`, `8e3f5fa` | `main` |
 | 29 | 2026-10-03 | 外部歌单导入（0.40.0） | `52bf655`, `f7dff06`, `72e63e8`, `fea5e79`, `b13018c` | `main` |

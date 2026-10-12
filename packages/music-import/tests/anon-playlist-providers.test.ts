@@ -1,14 +1,15 @@
 /**
- * 两个匿名歌单provider 的**离线**行为测试（零网络）。
+ * 三个匿名歌单 provider 的**离线**行为测试（零网络）。
  *
  * 覆盖两类断言：
- * - **请求构造正确**（QQ 的加密体/签名、酷我的 secret 头与 cookie）；
+ * - **请求构造正确**（QQ 的加密体/签名、酷我的 secret 头与 cookie、酷狗的页面提取与端点参数）；
  * - **失败显式抛错不吞成空结果**（ADR-0011）—— 这是本批的核心约束。
  */
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createKuwoAnonClient, cookieValue, joinSetCookies, makeSecret } from '../src/providers/kuwo-anon.js';
+import { extractSpecialId, createKugouAnonClient, splitKugouFilename } from '../src/providers/kugou-anon.js';
 import {
   createQqAnonClient,
   decryptRequest,
@@ -132,6 +133,7 @@ test('QQ·匿名读歌单：请求含加密体与签名，解析出曲目（零�
   const tracks = await client.playlistTracks('7014135887');
   assert.equal(capturedUrl.includes('encoding=ag-1'), true, 'URL 应带 encoding=ag-1');
   assert.match(capturedUrl, /sign=zzc/);
+  assert.equal(capturedCookie, 'login_type=1; tmeLoginType=2', '匿名也必须带 login_type cookie（真网实测缺它被拒）');
   assert.ok(capturedBody.length > 0, '请求体应非空（加密后 base64）');
   assert.equal(tracks.length, 1);
   assert.equal(tracks[0].id, '003dnuy00uuAj9');
@@ -314,4 +316,206 @@ test('酷我·接口返回 success=false 时显式抛 playlist_unavailable', asy
       return true;
     }
   );
+});
+
+// ── 酷狗：gcid 页提取 specialid → mobiles 端点（零签名） ──────────────
+
+/** 歌单页内联 `window.nData`（真网结构摘录：specialid / global_collection_id / encode_gcid）。 */
+const KUGOU_PAGE_HTML =
+  '<html><script>window.nData = {"listinfo":{"specialid":4158498,' +
+  '"global_collection_id":"collection_3_1261392087_676_0","encode_gcid":"gcid_3zo0k7swzjbz0f2"}}</script></html>';
+
+/** `mobiles` 端点的真网响应形状（`errcode/status/data.total/data.info`）。 */
+function kugouPagePayload(info: unknown[], total: number): unknown {
+  return { errcode: 0, status: 1, error: '', data: { total, info } };
+}
+
+/** 生成曲目项（真网字段：hash / filename / duration(秒)）。 */
+function kugouInfo(count: number, offset = 0): Array<Record<string, unknown>> {
+  return Array.from({ length: count }, (_, i) => ({
+    hash: `HASH${String(offset + i).padStart(4, '0')}`,
+    filename: `初音ミク - 曲${offset + i}`,
+    duration: 200
+  }));
+}
+
+test('酷狗·extractSpecialId 从页面 HTML 提取数字 specialid（缺失返回 null）', () => {
+  assert.equal(extractSpecialId(KUGOU_PAGE_HTML), '4158498');
+  assert.equal(extractSpecialId('<html>请开启 JavaScript</html>'), null);
+});
+
+test('酷狗·splitKugouFilename 按首个分隔符拆艺人/歌名，多艺人用「、」', () => {
+  assert.deepEqual(splitKugouFilename('初音ミク、GUMI、鏡音リン - 神のまにまに (神的随波逐流)'), {
+    artists: ['初音ミク', 'GUMI', '鏡音リン'],
+    title: '神のまにまに (神的随波逐流)'
+  });
+  assert.deepEqual(splitKugouFilename('青睐 - 跨过星河奔赴你'), { artists: ['青睐'], title: '跨过星河奔赴你' });
+  // 无分隔符：整串作标题、艺人为空（启发式兜底）
+  assert.deepEqual(splitKugouFilename('没有分隔符的歌名'), { artists: [], title: '没有分隔符的歌名' });
+});
+
+test('酷狗·匿名读歌单（gcid 输入）：先抓页面提 specialid，再走 mobiles 端点（零签名）', async () => {
+  const pageCalls: string[] = [];
+  let apiUrl = '';
+  const client = createKugouAnonClient(async (input) => {
+    const url = String(input);
+    if (url.includes('songlist/')) {
+      pageCalls.push(url);
+      return { ok: true, status: 200, text: async () => KUGOU_PAGE_HTML } as unknown as Response;
+    }
+    apiUrl = url;
+    return stubJson(
+      true,
+      200,
+      kugouPagePayload(
+        [
+          {
+            hash: '729306F629214C044A73D0E11D70634B',
+            filename: '初音ミク、GUMI、鏡音リン - 神のまにまに (神的随波逐流)',
+            duration: 213
+          },
+          { hash: 'AABB0002', filename: '青睐 - 跨过星河奔赴你', duration: 177 }
+        ],
+        2
+      )
+    );
+  });
+
+  const tracks = await client.playlistTracks('gcid_3zo0k7swzjbz0f2');
+
+  // 页面抓取发生在移动域（www 同日已翻 JS 壳）；移动页命中即返回、不再尝试 www 回退。
+  assert.deepEqual(pageCalls, ['https://m.kugou.com/songlist/gcid_3zo0k7swzjbz0f2/']);
+  const api = new URL(apiUrl);
+  assert.equal(api.origin, 'https://mobiles.kugou.com');
+  assert.equal(api.pathname, '/api/v3/special/song');
+  assert.equal(api.searchParams.get('specialid'), '4158498');
+  assert.equal(api.searchParams.get('page'), '1');
+  assert.equal(api.searchParams.get('pagesize'), '100');
+
+  assert.equal(tracks.length, 2);
+  assert.equal(tracks[0].platform, 'kugou');
+  assert.equal(tracks[0].id, '729306F629214C044A73D0E11D70634B');
+  assert.equal(tracks[0].title, '神のまにまに (神的随波逐流)');
+  assert.deepEqual(tracks[0].artists, ['初音ミク', 'GUMI', '鏡音リン']);
+  assert.equal(tracks[0].durationMs, 213000, '酷狗 duration 是秒 ⇒ 归一为毫秒');
+  assert.equal(tracks[0].playable, false, '恒为 false：音源一律路由网易云');
+});
+
+test('酷狗·移动页翻壳时回退到 www 页（2026-10-08 同日翻转的现场防护）', async () => {
+  const pageCalls: string[] = [];
+  const client = createKugouAnonClient(async (input) => {
+    const url = String(input);
+    if (url.includes('songlist/')) {
+      pageCalls.push(url);
+      const isMobile = url.includes('m.kugou.com');
+      return {
+        ok: true,
+        status: 200,
+        text: async () => (isMobile ? '<html>加载中…</html>' : KUGOU_PAGE_HTML)
+      } as unknown as Response;
+    }
+    return stubJson(true, 200, kugouPagePayload([{ hash: 'H1', filename: 'A - B', duration: 100 }], 1));
+  });
+
+  const tracks = await client.playlistTracks('gcid_3zo0k7swzjbz0f2');
+  assert.deepEqual(pageCalls, [
+    'https://m.kugou.com/songlist/gcid_3zo0k7swzjbz0f2/',
+    'https://www.kugou.com/songlist/gcid_3zo0k7swzjbz0f2/'
+  ]);
+  assert.equal(tracks.length, 1);
+});
+
+test('酷狗·纯数字输入跳过页面抓取（直接打端点）', async () => {
+  const calls: string[] = [];
+  const client = createKugouAnonClient(async (input) => {
+    calls.push(String(input));
+    return stubJson(true, 200, kugouPagePayload([{ hash: 'H1', filename: 'A - B', duration: 100 }], 1));
+  });
+
+  const tracks = await client.playlistTracks('4158498');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /mobiles\.kugou\.com/);
+  assert.equal(tracks.length, 1);
+});
+
+test('酷狗·分页：以 total 为准逐页取全（133 首 = 100 + 33）', async () => {
+  const apiCalls: string[] = [];
+  const client = createKugouAnonClient(async (input) => {
+    const url = String(input);
+    if (url.includes('songlist/')) {
+      return { ok: true, status: 200, text: async () => KUGOU_PAGE_HTML } as unknown as Response;
+    }
+    apiCalls.push(url);
+    const page = Number(new URL(url).searchParams.get('page'));
+    const count = page === 1 ? 100 : 33;
+    return stubJson(true, 200, kugouPagePayload(kugouInfo(count, (page - 1) * 100), 133));
+  });
+
+  const tracks = await client.playlistTracks('gcid_3zo0k7swzjbz0f2');
+  assert.equal(apiCalls.length, 2, '两页就应取满（不得多请求）');
+  assert.equal(tracks.length, 133);
+  assert.equal(tracks[132].title, '曲132');
+});
+
+test('酷狗·页面无 specialid 时显式抛 playlist_unavailable（不静默返回空）', async () => {
+  const pageCalls: string[] = [];
+  const client = createKugouAnonClient(async (input) => {
+    pageCalls.push(String(input));
+    return { ok: true, status: 200, text: async () => '<html>请开启 JavaScript</html>' } as unknown as Response;
+  });
+  await assert.rejects(
+    () => client.playlistTracks('gcid_3zo0k7swzjbz0f2'),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.code, 'playlist_unavailable');
+      return true;
+    }
+  );
+  assert.equal(pageCalls.length, 2, '两个候选页都应尝试');
+});
+
+test('酷狗·端点 errcode != 0 时显式抛 playlist_unavailable', async () => {
+  const client = createKugouAnonClient(async () => {
+    return stubJson(true, 200, { errcode: 1, status: 0, error: 'sign error' });
+  });
+  await assert.rejects(
+    () => client.playlistTracks('4158498'),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.code, 'playlist_unavailable');
+      assert.match(error.message, /sign error/);
+      return true;
+    }
+  );
+});
+
+test('酷狗·网络失败显式抛 network（不吞成空结果）', async () => {
+  const client = createKugouAnonClient(async () => {
+    throw new Error('ECONNRESET');
+  });
+  await assert.rejects(
+    () => client.playlistTracks('4158498'),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.code, 'network');
+      return true;
+    }
+  );
+});
+
+test('酷狗·无法识别的输入显式抛 bad_input（不发请求）', async () => {
+  let called = false;
+  const client = createKugouAnonClient(async () => {
+    called = true;
+    throw new Error('should not be called');
+  });
+  await assert.rejects(
+    () => client.playlistTracks('not-a-kugou-playlist'),
+    (error: unknown) => {
+      assert.ok(error instanceof ImportError);
+      assert.equal(error.code, 'bad_input');
+      return true;
+    }
+  );
+  assert.equal(called, false);
 });

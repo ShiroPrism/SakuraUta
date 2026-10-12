@@ -39,6 +39,8 @@
     "probe:min-window-size": "node scripts/probe-36-min-window-size.mjs",
     "probe:cdp-smoke": "node scripts/electron-cdp-smoke.mjs",
     "probe:import": "node scripts/probe-import.mjs",
+    "probe:kugou-playlist": "node scripts/probe-kugou-playlist.mjs",
+    "probe:qq-playlist": "node scripts/probe-qq-plain-playlist.mjs",
     "cdp:eval": "node scripts/cdp-eval.mjs",
     "cdp:shot": "node scripts/cdp-shot.mjs",
     "build:kanji-map": "node scripts/build-kanji-map.mjs",

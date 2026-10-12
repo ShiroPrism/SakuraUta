@@ -80,3 +80,6 @@ export { createQqAnonClient } from './providers/qq-anon.js';
 export type { QqAnonClient } from './providers/qq-anon.js';
 export { createKuwoAnonClient, makeSecret } from './providers/kuwo-anon.js';
 export type { KuwoAnonClient } from './providers/kuwo-anon.js';
+// 酷狗（ADR-0044 修订记录 2026-10-08 #2）：gcid 页提取 specialid → `mobiles` 端点零签名读全量。
+export { createKugouAnonClient, extractSpecialId, splitKugouFilename } from './providers/kugou-anon.js';
+export type { KugouAnonClient } from './providers/kugou-anon.js';

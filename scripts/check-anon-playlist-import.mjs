@@ -1,11 +1,13 @@
 /**
  * 非网易云歌单导入·实机验收（ADR-0044 落地验证）
  *
- * 走**真实链路**：酷我匿名读歌单 → 路由网易云取完整音源 → 落库形状产出。
+ * 走**真实链路**：匿名读歌单 → 路由网易云取完整音源 → 落库形状产出。
  * ⚠️ **不写真实索引库**：`onTrack` 只在内存里收集，绝不触碰 `remote_tracks`
  * 之外的任何真实状态（写库会覆盖既有数据，须显式确认后才可做）。
  *
- * 用法：node scripts/check-anon-playlist-import.mjs [--playlist <酷我pid>] [--limit N]
+ * 用法：node scripts/check-anon-playlist-import.mjs [--platform kuwo|kugou] [--playlist <id>] [--limit N]
+ *   - kuwo  默认歌单 1082685104（酷我 pid）
+ *   - kugou 默认歌单 gcid_3zo0k7swzjbz0f2（也接受纯数字 specialid）
  */
 
 import { createRequire } from 'node:module';
@@ -19,8 +21,10 @@ const argOf = (name, fallback) => {
   return i >= 0 && args[i + 1] ? args[i + 1] : fallback;
 };
 
-/** 酷我歌单（实测匿名可读、含日语曲）。 */
-const PLAYLIST_ID = argOf('playlist', '1082685104');
+/** 各平台的默认验收歌单（均为实测匿名可读）。 */
+const PLATFORM = argOf('platform', 'kuwo');
+const DEFAULT_PLAYLISTS = { kuwo: '1082685104', kugou: 'gcid_3zo0k7swzjbz0f2' };
+const PLAYLIST_ID = argOf('playlist', DEFAULT_PLAYLISTS[PLATFORM] ?? DEFAULT_PLAYLISTS.kuwo);
 const LIMIT = Number(argOf('limit', '12'));
 
 const failures = [];
@@ -29,13 +33,13 @@ function check(label, ok, detail = '') {
   if (!ok) failures.push(label);
 }
 
-console.log(`=== 实机验收：酷我歌单 ${PLAYLIST_ID}（limit=${LIMIT}）===\n`);
+console.log(`=== 实机验收：${PLATFORM} 歌单 ${PLAYLIST_ID}（limit=${LIMIT}）===\n`);
 
-console.log('[1] 酷我匿名读歌单（零凭据）');
-const kuwo = dist.createKuwoAnonClient();
+console.log(`[1] ${PLATFORM} 匿名读歌单（零凭据）`);
+const reader = PLATFORM === 'kugou' ? dist.createKugouAnonClient() : dist.createKuwoAnonClient();
 let tracks;
 try {
-  tracks = await kuwo.playlistTracks(PLAYLIST_ID, { limit: LIMIT });
+  tracks = await reader.playlistTracks(PLAYLIST_ID, { limit: LIMIT });
   check('匿名读到曲目', tracks.length > 0, `${tracks.length} 首`);
   const withDuration = tracks.filter((t) => typeof t.durationMs === 'number' && t.durationMs > 0);
   check(
@@ -88,8 +92,8 @@ try {
     { meting: dist.createMetingClient(), gdstudio: dist.createGdstudioClient() },
     {
       platform: 'netease',
-      id: `route-from-kuwo-${PLAYLIST_ID}`,
-      name: `酷我 ${PLAYLIST_ID} 路由实机验收`,
+      id: `route-from-${PLATFORM}-${PLAYLIST_ID}`,
+      name: `${PLATFORM} ${PLAYLIST_ID} 路由实机验收`,
       tracks: neteaseTracks
     },
     {

@@ -101,6 +101,9 @@ importers:
       music-metadata:
         specifier: ^11.12.1
         version: 11.12.1
+      qrcode-generator:
+        specifier: ^2.0.4
+        version: 2.0.4
       reka-ui:
         specifier: ^2.10.3
         version: 2.10.3(vue@3.5.29(typescript@5.9.3))
@@ -2916,6 +2919,9 @@ packages:
   pvutils@1.1.5:
     resolution: {integrity: sha512-KTqnxsgGiQ6ZAzZCVlJH5eOjSnvlyEgx1m8bkRJfOhmGRqfo5KLvmAlACQkrjEtOQ4B7wF9TdSLIs9O90MX9xA==}
     engines: {node: '>=16.0.0'}
+
+  qrcode-generator@2.0.4:
+    resolution: {integrity: sha512-mZSiP6RnbHl4xL2Ap5HfkjLnmxfKcPWpWe/c+5XxCuetEenqmNFf1FH/ftXPCtFG5/TDobjsjz6sSNL0Sr8Z9g==}
 
   quick-lru@5.1.1:
     resolution: {integrity: sha512-WuyALRjWPDGtt/wzJiadO5AXY+8hZ80hVpe6MyivgraREW751X3SbhRvG3eLKOYN+8VEvqLcf3wdnt44Z4S4SA==}
@@ -6181,6 +6187,8 @@ snapshots:
       tslib: 2.8.1
 
   pvutils@1.1.5: {}
+
+  qrcode-generator@2.0.4: {}
 
   quick-lru@5.1.1: {}
 

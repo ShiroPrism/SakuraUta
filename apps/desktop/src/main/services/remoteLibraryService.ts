@@ -133,6 +133,8 @@ export interface RemoteDownloadTrackPayload {
   title: string;
   artists: string[];
   playable: boolean;
+  /** 时长（完整性判定用；ADR-0045）。 */
+  durationMs: number;
   sourceProvider: string | null;
   sourceId: string | null;
   /** 导入期实际取源的解析通道（ADR-0043）；`null` = 平台官方通道 / 旧库既有行。 */
@@ -161,6 +163,7 @@ export function getRemoteDownloadTracks(dbPath: string, songIds: string[]): Remo
         title: record.title,
         artists: record.artists,
         playable: record.playable,
+        durationMs: record.durationMs,
         sourceProvider: record.sourceProvider,
         sourceId: record.sourceId,
         sourceChannel: record.sourceChannel,

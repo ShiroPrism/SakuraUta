@@ -11,6 +11,7 @@ import type { RemoteDownloadStatus } from '@shared/types/remote.js';
 import type { IndexTaskHandle, IndexTaskProgress } from './indexTaskRunner.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import { scheduleAutoIndex, startRemoteDownloadTask } from './libraryIndexer.js';
+import * as neteaseSessionService from './neteaseSessionService.js';
 import { getRemoteDownloadTracks, getRemotePlaylistDetail } from './remoteLibraryService.js';
 
 function createIdleStatus(): RemoteDownloadStatus {
@@ -70,11 +71,18 @@ function isDownloadSummary(summary: unknown): summary is { downloaded: number; f
 async function runDownload(
   playlistName: string,
   platform: string,
-  input: Parameters<typeof startRemoteDownloadTask>[0]['tracks']
+  input: Parameters<typeof startRemoteDownloadTask>[0]['tracks'],
+  sessionCookie: string | null
 ): Promise<void> {
   try {
     starting = true;
-    const task = await startRemoteDownloadTask({ playlistName, platform, tracks: input, onProgress: applyProgress });
+    const task = await startRemoteDownloadTask({
+      playlistName,
+      platform,
+      tracks: input,
+      ...(sessionCookie ? { sessionCookie } : {}),
+      onProgress: applyProgress
+    });
     activeTask = task;
     starting = false;
     if (cancelRequested) {
@@ -123,6 +131,8 @@ export async function startDownload(input: {
   if (isRunning()) {
     return { ok: false, code: 'busy', message: '已有下载任务正在运行' };
   }
+  // 会话可用性绑定（ADR-0045）：下载取源与播放同链，登录时经 cookie 优先完整音源。
+  neteaseSessionService.bindDbPath(input.dbPath);
 
   const detail = getRemotePlaylistDetail(input.dbPath, input.playlistRowId);
   if (!detail) {
@@ -158,12 +168,15 @@ export async function startDownload(input: {
       title: track.title,
       artists: track.artists,
       playable: track.playable,
+      // 完整性判定用（ADR-0045）；0 / 缺失按未知处理。
+      durationMs: track.durationMs > 0 ? track.durationMs : null,
       sourceProvider: track.sourceProvider,
       sourceId: track.sourceId,
       // ADR-0043：沿用导入期的解析通道，否则下载会拿到 30 秒试听片段。
       sourceChannel: track.sourceChannel,
       lyricLrc: track.lyricLrc
-    }))
+    })),
+    neteaseSessionService.getCookie()
   );
 
   return { ok: true, total: payload.length };

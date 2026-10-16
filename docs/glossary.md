@@ -136,6 +136,18 @@
 | **远程音频缓存（Remote Audio Cache）** | （批 2）独立后台抓取到 `data/cache/remote-audio/` 的音频副本：稳定 key（`sha1(songId)`）、`.part` → rename、并发 2、in-flight 去重、启动清孤儿、2 GB LRU、pin 保护在播曲目。**不是曲库**（无 `.lrc` 不满足入库配对；目录在扫描根外）；与「远程曲目投影」生命周期完全分离。 |
 | **下载为本地（download-remote）** | 索引族第七类任务：把远程曲目的音频与歌词落盘为曲库目录下的普通文件（复用落盘导入的命名与去重），随后写 `local_song_id` 并**退役远程投影**（避免双身份命中）；完成后触发一次增量索引。产物是本地**媒体条目**，此后走本地链路。 |
 
+## 网易云账号连接（0.48.0，ADR-0045）
+
+以下术语由「可选连接网易云账号」引入（只做网易云 / 只读 / 用户自有账号；外部平台凭据维持不做）。
+
+| 术语 | 定义 |
+|------|------|
+| **账号连接（Account Connection）** | 用户可选接入**自己**网易云账号的能力：扫码登录 + 会话持久化 + 登录态取源 + 个人歌单。纯增量开关——未连接时匿名链路逐字不变。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §在线歌单与导入。 |
+| **登录态通道（`netease-session`）** | 取源链**最前段**的解析通道（`SourceChannel` 第三值）：用账号 cookie 解析直链；会员曲可得完整音源，非会员仍返回 30 秒试听片段 ⇒ **必须过完整性闸门**（`completeness.ts`：`freeTrialInfo` 优先 + 字节/时长指纹，单一实现）。播放/下载沿用 `remote_tracks.source_channel` 落库值。 |
+| **会话存储（netease-session.bin）** | `data/` 下 `safeStorage` **加密**的会话文件（cookie + 展示资料）；加密不可用**不降级明文**（会话仅本次运行，UI 明示 `storage: 'memory'`）。凭据只进 Main，HTTP 响应/日志均不含 cookie。唯一放宽 = `workerData` 内存传递（import-online / download-remote 的取源在 worker 内，ADR-0045 显式记录）。 |
+| **扫码登录四态** | `login/qrcode/client/login` 的 800 已过期 / 801 待扫码 / 802 已扫码待确认 / 803 已确认（响应 set-cookie 携带登录凭据）。轮询由 renderer 驱动、关面板即停；803 后以 `w/nuser/account/get` 读资料（`anonimous` 壳 = 未登录）。 |
+| **账号歌单导入（account import）** | 账号歌单/「我喜欢的音乐」进入在线歌单体系的动作：复用 `import-online` 任务（`liked` 在 worker 内按 `likedIds + songDetails` 构造合成歌单）；已导入项走既有**同步**端点（歌词只补缺）。「我喜欢的音乐」用合成 id `likelist:<uid>`（uid 持久化，换号显式拒绝）。零新表零迁移。 |
+
 ## 构建 / 工具链
 
 | 术语 | 定义 |

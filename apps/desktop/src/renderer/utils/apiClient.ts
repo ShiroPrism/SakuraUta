@@ -11,6 +11,8 @@
  *   - `<img src>` / CSS `background-image` → `utils/coverUrl.ts`（`/api/cover-file`）
  *   - `POST /api/tts/speak`：响应体是音频 blob，带 AbortController 与 generation 守卫
  *     （`useTtsPlayer`）。性质同上，只是触发动作是 POST 而非媒体元素的 src。
+ *   - `GET /api/netease-auth/avatar`（ADR-0045）：账号头像的 `<img>` 字节流。同为「元素只能吃 URL」
+ *     的媒体字节，由 main 代理以避免 renderer 直连外部音乐平台域名。
  *   前三类是 ADR-0038 决策 3 点名的媒体字节例外；`/api/tts/speak` 与之同类（响应体是音频），
  *   只是触发动作是 POST 而非媒体元素的 src，故一并登记在此，避免被当成"漏收"。
  * - **原生面**仍走 `window.okashi` 且**必须**走 IPC：文件对话框、窗口控制、事件订阅

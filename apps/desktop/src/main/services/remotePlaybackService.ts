@@ -17,11 +17,13 @@ import {
   SUPPORTED_PLATFORMS,
   createGdstudioClient,
   createMetingClient,
+  createMetingSessionSource,
   resolveCoverUrl,
   resolvePlaybackUrl,
   type GdstudioClient,
   type ImportPlatformId,
   type MetingClient,
+  type SessionSourceProvider,
   type SourceChannel
 } from '@okashi/music-import';
 import type { RemoteTrackRecord } from '@okashi/indexer';
@@ -33,6 +35,7 @@ import {
   pinSong,
   unpinSong
 } from './remoteAudioCacheService.js';
+import * as neteaseSessionService from './neteaseSessionService.js';
 import { getRemotePlaylistCoverUrl, getRemoteTrackRecord } from './remoteLibraryService.js';
 
 /** 播放直链解析结果的进程内缓存时长。 */
@@ -79,11 +82,13 @@ interface CachedUrl {
 /**
  * 客户端单例：MetingClient 内部**串行**（共享可变状态，见 meting.ts 的 `SerialGate` 说明），
  * 多实例等于没有串行约束。250ms 最小间隔已按 ADR-0043 决策 4.2 移除。
+ *
+ * ADR-0045：注入会话 cookie 提供者 —— 登录态存在时 netease 请求自动带上（合并语义见 meting.ts）。
  */
 let clientSingleton: MetingClient | null = null;
 function getClient(): MetingClient {
   if (!clientSingleton) {
-    clientSingleton = createMetingClient();
+    clientSingleton = createMetingClient({ getCookie: () => neteaseSessionService.getCookie() });
   }
   return clientSingleton;
 }
@@ -102,9 +107,25 @@ function getGdstudio(): GdstudioClient {
   return gdstudioSingleton;
 }
 
+/**
+ * 登录态取源段单例（ADR-0045）：cookie 注入的 meting 客户端 + 完整性闸门 +
+ * 失效上报（401/-201 时标记会话需重新登录）。
+ */
+let sessionSourceSingleton: SessionSourceProvider | null = null;
+function getSessionSource(): SessionSourceProvider {
+  if (!sessionSourceSingleton) {
+    sessionSourceSingleton = createMetingSessionSource({
+      client: getClient(),
+      getCookie: () => neteaseSessionService.getCookie(),
+      onSessionInvalid: (detail) => neteaseSessionService.markSessionStale(detail)
+    });
+  }
+  return sessionSourceSingleton;
+}
+
 /** 把库的 `source_channel` 文本收敛成受控枚举（未知值 / 旧库null → `null` = 走平台通道）。 */
 function asSourceChannel(value: string | null | undefined): SourceChannel | null {
-  return value === 'gdstudio' || value === 'platform' ? value : null;
+  return value === 'gdstudio' || value === 'platform' || value === 'netease-session' ? value : null;
 }
 
 const playbackUrlCache = new Map<string, CachedUrl>();
@@ -122,6 +143,14 @@ function asPlatform(value: string): ImportPlatformId | null {
 /** 失效某曲目的播放直链缓存（上游 403/404 时调用；导出供测试与排查）。 */
 export function invalidatePlaybackUrl(songId: string): void {
   playbackUrlCache.delete(songId);
+}
+
+/**
+ * 清空全部播放直链缓存（**会话变化时**由组合根调用：ADR-0045 —— 登录 / 退出 / 失效后，
+ * 旧会话下解析出的 URL 不应继续被复用；在途解析会自然完成，下一次请求走新会话重解析）。
+ */
+export function invalidatePlaybackUrls(): void {
+  playbackUrlCache.clear();
 }
 
 async function resolvePlaybackCached(songId: string, record: RemoteTrackRecord): Promise<CachedUrl> {
@@ -147,6 +176,8 @@ async function resolvePlaybackCached(songId: string, record: RemoteTrackRecord):
           externalId: record.externalId,
           title: record.title,
           artists: record.artists,
+          // 完整性判定用（ADR-0045）：0 / 缺失按未知处理（判定函数自行兜底）。
+          durationMs: record.durationMs > 0 ? record.durationMs : null,
           sourceProvider: record.sourceProvider ? asPlatform(record.sourceProvider) : null,
           sourceId: record.sourceId,
           // ADR-0043：播放期必须沿用导入期的解析通道，否则会退回 30 秒试听片段。
@@ -154,7 +185,8 @@ async function resolvePlaybackCached(songId: string, record: RemoteTrackRecord):
           playable: record.playable
         },
         getClient(),
-        getGdstudio()
+        getGdstudio(),
+        getSessionSource()
       );
       const entry: CachedUrl = { url: resolved.url, at: Date.now() };
       playbackUrlCache.set(songId, entry);

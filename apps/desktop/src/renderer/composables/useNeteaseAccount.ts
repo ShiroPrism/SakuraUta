@@ -1,0 +1,252 @@
+/**
+ * 网易云账号（renderer 侧）：状态 + 扫码登录 + 个人歌单取数与导入触发。
+ *
+ * 纪律（与 `useImport` 同族）：
+ * - 不持域名、不直接 fetch、不经 IPC —— 业务传输一律走 `utils/apiClient`；
+ * - 轮询生命周期归本模块：扫码轮询「关掉面板即停」，且用世代号防陈旧响应上屏；
+ * - cookie 从不经过这里（响应体里也没有）。
+ */
+
+import { computed, ref } from 'vue';
+
+import type {
+  NeteaseAccountPlaylist,
+  NeteaseAuthPlaylistsResponse,
+  NeteaseAuthQrResponse,
+  NeteaseAuthQrStatusResponse,
+  NeteaseAuthStatusResponse,
+  NeteaseQrUiStatus
+} from '@shared/types/neteaseAuth.js';
+
+import { API_BASE } from '../utils/apiBase.js';
+import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+
+/** 扫码状态轮询间隔（快于导入进度——扫码是个交互动作，等待感要低）。 */
+const QR_POLL_INTERVAL_MS = 2000;
+
+interface QrSession {
+  key: string;
+  svg: string;
+  state: NeteaseQrUiStatus;
+}
+
+export function useNeteaseAccount() {
+  const status = ref<NeteaseAuthStatusResponse | null>(null);
+  const playlists = ref<NeteaseAccountPlaylist[] | null>(null);
+  const liked = ref<NeteaseAuthPlaylistsResponse['liked'] | null>(null);
+  const qr = ref<QrSession | null>(null);
+  const isLoadingStatus = ref(false);
+  const isLoadingPlaylists = ref(false);
+  const isLoggingOut = ref(false);
+  /** 正在触发导入 / 同步的条目（`playlistId` 或 `'liked'`）。 */
+  const importingId = ref<string | null>(null);
+  const error = ref('');
+
+  let qrTimer: ReturnType<typeof setTimeout> | null = null;
+  let qrToken = 0;
+
+  const isLoggedIn = computed(() => status.value?.status === 'loggedIn');
+  const avatarSrc = computed(() => {
+    const uid = status.value?.profile?.uid;
+    return uid ? `${API_BASE}/api/netease-auth/avatar?v=${encodeURIComponent(uid)}` : '';
+  });
+
+  const stopQrPolling = (): void => {
+    qrToken += 1;
+    if (qrTimer !== null) {
+      clearTimeout(qrTimer);
+      qrTimer = null;
+    }
+  };
+
+  const loadPlaylists = async (): Promise<void> => {
+    isLoadingPlaylists.value = true;
+    try {
+      const payload = await apiGet<NeteaseAuthPlaylistsResponse>('/api/netease-auth/playlists', '账号歌单');
+      playlists.value = payload.playlists;
+      liked.value = payload.liked;
+    } catch (err) {
+      playlists.value = null;
+      liked.value = null;
+      // 未登录 / 登录失效（401）不是错误态：入口由 status 决定；其余失败显式上屏。
+      if (status.value?.status === 'loggedIn') {
+        error.value = apiErrorMessage(err, '账号歌单读取失败');
+      }
+    } finally {
+      isLoadingPlaylists.value = false;
+    }
+  };
+
+  /** 取账号状态；`validate = true` 时先做一次网络校验（`/refresh`，顺带回写续期）。 */
+  const refreshStatus = async (options: { validate?: boolean } = {}): Promise<void> => {
+    isLoadingStatus.value = true;
+    error.value = '';
+    try {
+      status.value = options.validate
+        ? await apiPost<NeteaseAuthStatusResponse>('/api/netease-auth/refresh', '登录态校验')
+        : await apiGet<NeteaseAuthStatusResponse>('/api/netease-auth/status', '账号状态');
+      if (status.value.status === 'loggedIn') {
+        void loadPlaylists();
+      } else {
+        playlists.value = null;
+        liked.value = null;
+      }
+    } catch (err) {
+      error.value = apiErrorMessage(err, '账号状态获取失败');
+    } finally {
+      isLoadingStatus.value = false;
+    }
+  };
+
+  const scheduleQrPoll = (): void => {
+    const token = qrToken;
+    qrTimer = setTimeout(() => void pollQr(token), QR_POLL_INTERVAL_MS);
+  };
+
+  const pollQr = async (token: number): Promise<void> => {
+    const current = qr.value;
+    if (!current || token !== qrToken) {
+      return;
+    }
+    try {
+      const payload = await apiGet<NeteaseAuthQrStatusResponse>(
+        `/api/netease-auth/qr-status?key=${encodeURIComponent(current.key)}`,
+        '扫码状态'
+      );
+      if (token !== qrToken) {
+        return;
+      }
+      if (payload.status === 'confirmed') {
+        qr.value = null;
+        stopQrPolling();
+        await refreshStatus();
+        return;
+      }
+      qr.value = { ...current, state: payload.status };
+      if (payload.status !== 'expired') {
+        scheduleQrPoll();
+      }
+    } catch (err) {
+      if (token !== qrToken) {
+        return;
+      }
+      // 单拍网络波动不放弃轮询（继续下一拍）；连续失败由用户取消。
+      error.value = apiErrorMessage(err, '扫码状态查询失败');
+      scheduleQrPoll();
+    }
+  };
+
+  /** 开始扫码登录：取二维码（main 已渲染成 SVG）并进入轮询。 */
+  const startLogin = async (): Promise<void> => {
+    error.value = '';
+    stopQrPolling();
+    try {
+      const payload = await apiPost<NeteaseAuthQrResponse>('/api/netease-auth/qr', '获取登录二维码');
+      qr.value = { key: payload.key, svg: payload.svg, state: 'waiting' };
+      scheduleQrPoll();
+    } catch (err) {
+      error.value = apiErrorMessage(err, '获取登录二维码失败');
+    }
+  };
+
+  const cancelLogin = (): void => {
+    stopQrPolling();
+    qr.value = null;
+  };
+
+  const logoutAccount = async (): Promise<void> => {
+    isLoggingOut.value = true;
+    error.value = '';
+    try {
+      await apiPost('/api/netease-auth/logout', '退出登录');
+      playlists.value = null;
+      liked.value = null;
+      await refreshStatus();
+    } catch (err) {
+      error.value = apiErrorMessage(err, '退出登录失败');
+    } finally {
+      isLoggingOut.value = false;
+    }
+  };
+
+  const markImported = (playlistId: string): void => {
+    playlists.value =
+      playlists.value?.map((item) => (item.id === playlistId ? { ...item, imported: true } : item)) ?? null;
+  };
+
+  /**
+   * 触发导入 / 同步：
+   * - 未导入 → `POST /api/netease-auth/import`（账号导入，复用 import-online）；
+   * - 已导入 → 既有同步端点（歌词只补缺、成员收敛，路径与在线歌单页完全一致）。
+   * 返回 true = 任务已启动（调用方据此开始拉进度）。
+   */
+  const startPlaylistImport = async (playlist: NeteaseAccountPlaylist): Promise<boolean> => {
+    importingId.value = playlist.id;
+    error.value = '';
+    try {
+      if (playlist.imported && playlist.importedRowId !== undefined) {
+        await apiPost('/api/remote-playlists/sync', '同步歌单', { id: playlist.importedRowId });
+      } else {
+        await apiPost('/api/netease-auth/import', '导入歌单', {
+          kind: 'playlist',
+          playlistId: playlist.id,
+          name: playlist.name
+        });
+        markImported(playlist.id);
+      }
+      return true;
+    } catch (err) {
+      error.value = apiErrorMessage(err, playlist.imported ? '同步失败' : '导入失败');
+      return false;
+    } finally {
+      importingId.value = null;
+    }
+  };
+
+  /** 「我喜欢的音乐」同形入口。 */
+  const startLikedImport = async (): Promise<boolean> => {
+    importingId.value = 'liked';
+    error.value = '';
+    try {
+      if (liked.value?.imported && liked.value.importedRowId !== undefined) {
+        await apiPost('/api/remote-playlists/sync', '同步歌单', { id: liked.value.importedRowId });
+      } else {
+        await apiPost('/api/netease-auth/import', '导入歌单', { kind: 'liked' });
+        liked.value = { ...(liked.value ?? { imported: false }), imported: true };
+      }
+      return true;
+    } catch (err) {
+      error.value = apiErrorMessage(err, liked.value?.imported ? '同步失败' : '导入失败');
+      return false;
+    } finally {
+      importingId.value = null;
+    }
+  };
+
+  /** 离开视图时调用：停扫码轮询（进度轮询归 `useImport`）。 */
+  const dispose = (): void => {
+    stopQrPolling();
+  };
+
+  return {
+    status,
+    playlists,
+    liked,
+    qr,
+    error,
+    isLoggedIn,
+    avatarSrc,
+    isLoadingStatus,
+    isLoadingPlaylists,
+    isLoggingOut,
+    importingId,
+
+    refreshStatus,
+    startLogin,
+    cancelLogin,
+    logoutAccount,
+    startPlaylistImport,
+    startLikedImport,
+    dispose
+  };
+}

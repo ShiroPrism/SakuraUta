@@ -23,6 +23,8 @@ import {
   createGdstudioClient,
   createLrclibClient,
   createMetingClient,
+  createMetingSessionSource,
+  createNeteaseSessionClient,
   downloadFile,
   planImport,
   resolveAudioExtension,
@@ -50,6 +52,11 @@ export interface OnlineImportSummary {
   sourceFailedByReason?: Record<SourceFailureReason, number>;
   networkMs: number;
   dbMs: number;
+  /**
+   * 本次导入期间发现**登录态已失效**（ADR-0045）：main 侧据此标记会话为 stale（提示重新登录）。
+   * 缺省 = 未发生（或本次未带会话）。
+   */
+  sessionInvalid?: boolean;
 }
 
 /** 重投影摘要（ADR-0042 修订注记）：收敛式 reproject 任务；`total` = 运行前缺投影数（幂等重跑为 0）。 */
@@ -93,6 +100,14 @@ export interface IndexWorkerRequest {
      * 命中即复用、不重抓（Q11：只补缺不覆盖）。worker 不自行开库读。
      */
     knownLyrics?: Record<string, string>;
+    /**
+     * 账号歌单（ADR-0045）：`'liked'` = 「我喜欢的音乐」——worker 内用 `sessionCookie`
+     * 按 `likedIds` + 批量详情构造 `RemotePlaylist`（`playlistId` 形如 `likelist:<uid>`）。
+     * 缺省 = 常规 meting `playlist(id)` 路径（有 cookie 则带 cookie）。
+     */
+    playlistKind?: 'liked';
+    /** 账号登录态 cookie（仅内存经 workerData 传递；**不落盘、不日志**）。 */
+    sessionCookie?: string;
   };
   /** `download-remote` 的参数（ADR-0042）：待下载曲目资料由主进程组装（worker 不读库）。 */
   remoteDownload?: {
@@ -100,6 +115,8 @@ export interface IndexWorkerRequest {
     playlistName: string;
     audioRoot: string;
     lyricsRoot: string;
+    /** 账号登录态 cookie（ADR-0045；仅内存传递）。 */
+    sessionCookie?: string;
     tracks: Array<{
       songId: string;
       provider: string;
@@ -107,6 +124,8 @@ export interface IndexWorkerRequest {
       title: string;
       artists: string[];
       playable: boolean;
+      /** 时长（完整性判定用；ADR-0045）。旧行可能为 0/缺失。 */
+      durationMs?: number | null;
       sourceProvider?: string | null;
       sourceId?: string | null;
       /** 导入期实际取源的解析通道（ADR-0043）；下载为本地时须沿用同一通道。 */
@@ -138,7 +157,7 @@ interface OnlineTrackResultEventItem {
     resolvedFrom: ImportPlatformId;
     sourceId: string;
     lyricId: string;
-    channel: 'platform' | 'gdstudio';
+    channel: 'platform' | 'gdstudio' | 'netease-session';
   };
   sourceFailure?: { reason: SourceFailureReason; detail: string };
   lyricState: 'ok' | 'missing' | 'untimed';
@@ -152,7 +171,7 @@ function toOnlineEventItem(result: {
     resolvedFrom: ImportPlatformId;
     sourceId: string;
     lyricId: string;
-    channel: 'platform' | 'gdstudio';
+    channel: 'platform' | 'gdstudio' | 'netease-session';
   };
   sourceFailure?: { reason: SourceFailureReason; detail: string };
   lyricState: 'ok' | 'missing' | 'untimed';
@@ -170,6 +189,29 @@ function toOnlineEventItem(result: {
     lyricState: result.lyricState,
     ...(result.reason ? { reason: result.reason } : {})
   };
+}
+
+/**
+ * 「我喜欢的音乐」的合成歌单（ADR-0045）：`likedIds` → 批量曲目详情 → `RemotePlaylist`。
+ *
+ * `playlistId` 形如 `likelist:<uid>`（与 main 侧合成/同步的约定一致）；无会话直接显式失败
+ * （likelist 必须登录，不存在匿名降级）。
+ */
+async function buildLikedPlaylist(playlistId: string, getSessionCookie: () => string | null): Promise<RemotePlaylist> {
+  const cookie = getSessionCookie();
+  if (!cookie) {
+    throw new Error('导入「我喜欢的音乐」需要登录网易云账号（本次任务未携带会话）');
+  }
+  const match = /^likelist:(\d+)$/.exec(playlistId);
+  if (!match) {
+    throw new Error(`liked 导入的 playlistId 形状非法：${playlistId}`);
+  }
+  const uid = match[1];
+  const sessionClient = createNeteaseSessionClient();
+  sessionClient.setCookie(cookie);
+  const ids = await sessionClient.likedIds(uid);
+  const tracks = await sessionClient.songDetails(ids);
+  return { platform: 'netease', id: playlistId, name: '我喜欢的音乐', tracks };
 }
 
 export type IndexTaskProgress = {
@@ -312,8 +354,22 @@ async function run(): Promise<void> {
       if (!remote) {
         throw new Error('import-online 缺少 remote 参数（provider / playlistId）');
       }
-      const client = createMetingClient();
-      const playlist = await client.playlist(remote.playlistId);
+      const getSessionCookie = (): string | null => remote.sessionCookie ?? null;
+      const client = createMetingClient({ getCookie: getSessionCookie });
+      let sessionInvalid = false;
+      const session = createMetingSessionSource({
+        client,
+        getCookie: getSessionCookie,
+        onSessionInvalid: () => {
+          sessionInvalid = true;
+        }
+      });
+      // 取歌单分派（ADR-0045）：`liked` = 「我喜欢的音乐」（likedIds + 批量详情构造）；
+      // 其余走既有 meting `playlist(id)`（有会话则自动带 cookie，私密歌单因此可读）。
+      const playlist =
+        remote.playlistKind === 'liked'
+          ? await buildLikedPlaylist(remote.playlistId, getSessionCookie)
+          : await client.playlist(remote.playlistId);
       const indexer = new SqliteIndexer(baseOptions());
       const playlistRowId = await indexer.upsertRemotePlaylist({
         provider: playlist.platform,
@@ -328,7 +384,7 @@ async function run(): Promise<void> {
       // 避免每次事件重发全量（O(n²) 的结构化克隆开销）。
       let reportedResults = 0;
       const onlineProgress = await runOnlineImport(
-        { meting: client, gdstudio: createGdstudioClient(), lrclib: createLrclibClient() },
+        { meting: client, gdstudio: createGdstudioClient(), lrclib: createLrclibClient(), session },
         playlist,
         {
           // 同步模式：已有歌词从主进程注入（只补缺不覆盖，Q11）。
@@ -391,7 +447,9 @@ async function run(): Promise<void> {
           sourceFailed: onlineProgress.sourceFailed,
           sourceFailedByReason: onlineProgress.sourceFailedByReason,
           networkMs: onlineProgress.timingsMs.network,
-          dbMs: onlineProgress.timingsMs.db
+          dbMs: onlineProgress.timingsMs.db,
+          // 登录态失效上报（ADR-0045）：main 侧据此标记会话 stale。
+          ...(sessionInvalid ? { sessionInvalid: true } : {})
         } satisfies OnlineImportSummary
       });
       return;
@@ -421,8 +479,11 @@ async function run(): Promise<void> {
         throw new Error(`download-remote 不支持的平台：${input.platform}`);
       }
 
-      const client = createMetingClient();
+      const getSessionCookie = (): string | null => input.sessionCookie ?? null;
+      const client = createMetingClient({ getCookie: getSessionCookie });
       const gdstudio = createGdstudioClient();
+      // 登录态取源段（ADR-0045）：下载为本地与播放同链、同通道，避免退回试听片段。
+      const session = createMetingSessionSource({ client, getCookie: getSessionCookie });
       const indexer = new SqliteIndexer(baseOptions());
       const inputByKey = new Map(input.tracks.map((track) => [`${track.provider}:${track.externalId}`, track]));
       const playlist: RemotePlaylist = {
@@ -464,15 +525,18 @@ async function run(): Promise<void> {
                 externalId: remote.id,
                 title: remote.title,
                 artists: remote.artists,
+                // 完整性判定用（ADR-0045）；0 / 缺失按未知处理。
+                durationMs: remote.durationMs && remote.durationMs > 0 ? remote.durationMs : null,
                 sourceProvider: source?.sourceProvider ? (source.sourceProvider as ImportPlatformId) : null,
                 sourceId: source?.sourceId ?? null,
                 // ⚠️ 必须带上通道（ADR-0043）：导入期走 gdstudio 拿到的完整音源，
-                // 下载时不沿用就会退回到 30 秒试听片段。
-                channel: (source?.sourceChannel as 'gdstudio' | 'platform' | null) ?? null,
+                // 下载时不沿用就会退回到 30 秒试听片段（ADR-0045 新增 netease-session 同理）。
+                channel: (source?.sourceChannel as 'gdstudio' | 'platform' | 'netease-session' | null) ?? null,
                 playable: remote.playable
               },
               client,
-              gdstudio
+              gdstudio,
+              session
             );
             const ext = resolveAudioExtension(resolved.url);
             await downloadFile({ url: resolved.url, targetPath: `${entry.audioTargetBase}${ext}` });

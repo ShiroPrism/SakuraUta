@@ -12,6 +12,8 @@ import type {
 import type { IndexTaskHandle, IndexTaskProgress } from './indexTaskRunner.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import { scheduleAutoIndex, scheduleRemotePostImportConverge, startRemoteImportTask } from './libraryIndexer.js';
+import { NeteaseAuthRequiredError } from './neteaseSessionService.js';
+import * as neteaseSessionService from './neteaseSessionService.js';
 import { getRemoteLyricMap, getRemotePlaylistDetail } from './remoteLibraryService.js';
 import * as workspaceConfig from './workspaceConfig.js';
 
@@ -277,6 +279,8 @@ function isOnlineImportSummary(summary: unknown): summary is {
   /** 逐阶段耗时（观测字段，容缺：旧形状摘要按 0 处理）。 */
   networkMs?: number;
   dbMs?: number;
+  /** 登录态失效标记（ADR-0045）：主进程据此标记会话 stale。 */
+  sessionInvalid?: boolean;
 } {
   return Boolean(summary && typeof summary === 'object' && 'lyricOk' in summary && 'sourceFailed' in summary);
 }
@@ -294,6 +298,10 @@ interface OnlineRunInput {
   importMode: 'create' | 'sync';
   knownLyrics?: Record<string, string>;
   reason: 'remote-import' | 'remote-sync';
+  /** 账号歌单（ADR-0045）：`'liked'` = 「我喜欢的音乐」。 */
+  playlistKind?: 'liked';
+  /** 账号登录态 cookie（ADR-0045；仅内存经 workerData 传递）。 */
+  sessionCookie?: string;
 }
 
 function startOnlineRun(input: OnlineRunInput): void {
@@ -325,6 +333,8 @@ function startOnlineRun(input: OnlineRunInput): void {
         playlistId: input.playlistId,
         importMode: input.importMode,
         ...(input.knownLyrics ? { knownLyrics: input.knownLyrics } : {}),
+        ...(input.playlistKind ? { playlistKind: input.playlistKind } : {}),
+        ...(input.sessionCookie ? { sessionCookie: input.sessionCookie } : {}),
         onProgress: applyOnlineTaskProgress
       });
       onlineTask = task;
@@ -360,6 +370,10 @@ function startOnlineRun(input: OnlineRunInput): void {
               }
             : {})
         };
+        // 导入期间发现的登录态失效（ADR-0045）：标记会话 stale（播放/取源随即回退匿名链）。
+        if (isOnlineImportSummary(result.summary) && result.summary.sessionInvalid) {
+          neteaseSessionService.markSessionStale('导入过程中登录态已失效，请重新登录');
+        }
         // 远程语料已落库：推进曲库版本（ADR-0018/0042），renderer 派生缓存随之失效。
         emitLibraryUpdated(input.reason);
       }
@@ -378,33 +392,113 @@ function startOnlineRun(input: OnlineRunInput): void {
   })();
 }
 
-export type SyncStartResult = { ok: true } | { ok: false; code: 'busy' | 'not_found'; message: string };
+export type SyncStartResult = { ok: true } | { ok: false; code: 'busy' | 'not_found' | 'needs_login'; message: string };
 
 /**
  * 同步一张已有在线歌单（批 2，ADR-0042 决策 8）：成员/元数据/顺序照常刷新，
  * **歌词只补缺**（已有歌词经 `knownLyrics` 注入 worker，命中即复用）；移除曲目经
  * `finalizeRemotePlaylist` 的孤儿清理退出语料；已下载的本地文件与记录不受影响。
- * 预校验同步返回（handler 据此给 409/404），任务本身 fire-and-forget。
+ * 预校验同步返回（handler 据此给 409/404/401），任务本身 fire-and-forget。
+ *
+ * ADR-0045：账号歌单（`likelist:<uid>`）需要登录且账号一致（换号显式拒绝）；
+ * 其余歌单登录时带 cookie（私密歌单可读），未登录走匿名（公开歌单如常）。
  */
 export function startSync(playlistRowId: number, dbPath: string): SyncStartResult {
   if (isRunning()) {
     return { ok: false, code: 'busy', message: '已有导入任务正在运行' };
   }
+  neteaseSessionService.bindDbPath(dbPath);
   const detail = getRemotePlaylistDetail(dbPath, playlistRowId);
   if (!detail) {
     return { ok: false, code: 'not_found', message: '在线歌单不存在' };
   }
+
+  const externalId = detail.playlist.externalPlaylistId;
+  const likedMatch = /^likelist:(\d+)$/.exec(externalId);
+  const cookie = neteaseSessionService.getCookie();
+  let playlistKind: 'liked' | undefined;
+  if (likedMatch) {
+    playlistKind = 'liked';
+    if (!cookie) {
+      return { ok: false, code: 'needs_login', message: '该歌单来自网易云账号，请先登录后同步' };
+    }
+    const profile = neteaseSessionService.getStatusSnapshot().profile;
+    if (profile?.uid !== likedMatch[1]) {
+      return { ok: false, code: 'needs_login', message: '该歌单属于另一个网易云账号，请用原账号登录后再同步' };
+    }
+  }
+
   const knownLyrics = getRemoteLyricMap(
     dbPath,
     detail.tracks.map((track) => track.songId)
   );
   startOnlineRun({
-    playlistId: detail.playlist.externalPlaylistId,
+    playlistId: externalId,
     name: detail.playlist.name,
     trackCount: detail.tracks.length,
     importMode: 'sync',
     knownLyrics: Object.fromEntries(knownLyrics),
-    reason: 'remote-sync'
+    reason: 'remote-sync',
+    ...(playlistKind ? { playlistKind } : {}),
+    ...(cookie ? { sessionCookie: cookie } : {})
+  });
+  return { ok: true };
+}
+
+export type StartAccountImportInput = {
+  kind: 'liked' | 'playlist';
+  playlistId?: string;
+  name?: string;
+  dbPath: string;
+};
+
+export type StartAccountImportResult =
+  { ok: true } | { ok: false; code: 'busy' | 'needs_login' | 'bad_input'; message: string };
+
+/**
+ * 导入账号歌单（ADR-0045）：复用既有在线导入编排（`startOnlineRun` → worker `import-online`）。
+ * 「我喜欢的音乐」的 id 由 main 合成（`likelist:<uid>`），renderer 不需要也不应传 uid。
+ */
+export function startAccountImport(input: StartAccountImportInput): StartAccountImportResult {
+  if (isRunning()) {
+    return { ok: false, code: 'busy', message: '已有导入任务正在运行' };
+  }
+  neteaseSessionService.bindDbPath(input.dbPath);
+
+  let uid: string;
+  try {
+    uid = neteaseSessionService.requireUid();
+  } catch (error) {
+    if (error instanceof NeteaseAuthRequiredError) {
+      return { ok: false, code: 'needs_login', message: '请先登录网易云账号' };
+    }
+    throw error;
+  }
+  const cookie = neteaseSessionService.getCookie();
+
+  if (input.kind === 'liked') {
+    startOnlineRun({
+      playlistId: neteaseSessionService.buildLikedPlaylistId(uid),
+      name: '我喜欢的音乐',
+      trackCount: 0,
+      importMode: 'create',
+      reason: 'remote-import',
+      playlistKind: 'liked',
+      ...(cookie ? { sessionCookie: cookie } : {})
+    });
+    return { ok: true };
+  }
+
+  if (!input.playlistId) {
+    return { ok: false, code: 'bad_input', message: '缺少歌单 id' };
+  }
+  startOnlineRun({
+    playlistId: input.playlistId,
+    name: input.name ?? `网易云歌单 ${input.playlistId}`,
+    trackCount: 0,
+    importMode: 'create',
+    reason: 'remote-import',
+    ...(cookie ? { sessionCookie: cookie } : {})
   });
   return { ok: true };
 }

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量门禁：检查阶段的代码质量判据与必跑项"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层检查指南：main / worker / renderer 三层改动的影响面核查（本任务跨三层）"}
+{"file": ".trellis/tasks/10-16-netease-account-login/research/splayer-next-survey.md", "reason": "核查许可证边界是否被尊重：新增实现不得与 SPlayer-Next 代码雷同，注释须自述接口事实来源"}
+{"file": ".trellis/tasks/10-16-netease-account-login/research/codebase-integration-notes.md", "reason": "核查回归面：未登录/缺省参数路径行为逐位不变；六类失败分类与试听片段闸门的判据"}

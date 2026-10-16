@@ -25,6 +25,7 @@ import type {
   RemotePlaylist,
   RemoteTrack,
   ResolvedTrackSource,
+  SessionSourceProvider,
   SourceFailure
 } from './types.js';
 
@@ -32,6 +33,8 @@ export interface OnlineRunnerDeps {
   meting: MetingClient;
   /** gdstudio 解析通道（ADR-0043 决策 2）。可选；不注入则不启用该通道。 */
   gdstudio?: GdstudioClient;
+  /** 账号登录态取源段（ADR-0045）；缺省 = 不启用。 */
+  session?: SessionSourceProvider;
   lrclib?: LrclibClient;
   now?: () => number;
 }

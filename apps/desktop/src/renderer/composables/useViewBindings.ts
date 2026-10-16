@@ -319,6 +319,9 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onStart: importer.start,
           onCancel: importer.cancel,
           onReset: importer.reset,
+          // 账号面板（ADR-0045）发起导入 / 同步后：立即拉一次 /api/import/status 并进入轮询
+          // （进度与 URL 导入共用同一状态源，不新增第二条链）。
+          onAccountImportStarted: importer.syncStatusNow,
           // 在线导入完成后直达歌单中心（详情列表里能看到刚导入的曲目与状态）。
           onViewPlaylists: () => nav.navigateTo('playlists')
         };

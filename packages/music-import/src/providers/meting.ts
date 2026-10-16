@@ -1,5 +1,6 @@
 import Meting from '@meting/core';
 import { ImportError, PLATFORM_LABELS, SUPPORTED_PLATFORMS } from '../types.js';
+import { NeteaseSessionError, feeToPlayability } from './netease-session.js';
 import type { ImportPlatformId, LyricPayload, MetingUrlResult, RemotePlaylist, RemoteTrack } from '../types.js';
 
 /**
@@ -95,8 +96,17 @@ export function parseSearchDurations(raw: string | null): Map<string, number> {
 }
 
 /** 创建真实 Meting 客户端（测试中应注入 mock，不走网络）。 */
-export function createMetingClient(): MetingClient {
-  return new DefaultMetingClient();
+export interface MetingClientOptions {
+  /**
+   * 会话 cookie 提供者（Trellis `10-16-netease-account-login`）：非 null 时**合并**进
+   * netease 请求的 Cookie 头（每次 `site()` 之后重设 —— `site()` 会重置 header）。
+   * 只在 `platform === 'netease'` 时注入；其他平台不碰。
+   */
+  getCookie?: () => string | null;
+}
+
+export function createMetingClient(options: MetingClientOptions = {}): MetingClient {
+  return new DefaultMetingClient(options);
 }
 
 function messageOf(error: unknown): string {
@@ -132,6 +142,42 @@ function asId(value: unknown): string {
 
 function asNumber(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+/**
+ * 从 url 请求的 `raw` 响应里读**完整性信号**（Trellis `10-16-netease-account-login` 批 2）：
+ * - `freeTrialInfo` 非空 ⇒ 试听片段（最直接的信号）；
+ * - `sourceCode`（`data[0].code`）= 404 ⇒ 无版权/下架。
+ *
+ * 解析失败一律返回空对象 —— 信号缺失时由 `judgeSourceCompleteness` 的字节指纹兜底，
+ * **不该让取源失败**。
+ */
+export function parseNeteaseUrlSignals(raw: string | null): Pick<MetingUrlResult, 'freeTrialInfo' | 'sourceCode'> {
+  if (!raw) {
+    return {};
+  }
+  let root: unknown;
+  try {
+    root = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  const data = (root as { data?: unknown } | null)?.data;
+  const first = Array.isArray(data) ? (data[0] as Record<string, unknown> | undefined) : undefined;
+  if (!first || typeof first !== 'object') {
+    return {};
+  }
+  const out: Pick<MetingUrlResult, 'freeTrialInfo' | 'sourceCode'> = {};
+  const info = first.freeTrialInfo;
+  if (info === null) {
+    out.freeTrialInfo = null;
+  } else if (info && typeof info === 'object') {
+    out.freeTrialInfo = info as { start?: number; end?: number };
+  }
+  if (typeof first.code === 'number') {
+    out.sourceCode = first.code;
+  }
+  return out;
 }
 
 function parseJsonArray(text: string, operation: string): unknown[] {
@@ -197,12 +243,10 @@ export interface PlaylistMeta {
   durations: Map<string, number>;
 }
 
-function feeToPlayability(fee: number | undefined): { playable: boolean; reason?: RemoteTrack['unplayableReason'] } {
-  if (fee === undefined || fee === 0 || fee === 8) return { playable: true };
-  if (fee === 1) return { playable: false, reason: 'vip' };
-  if (fee === 4) return { playable: false, reason: 'paid' };
-  return { playable: false, reason: 'unknown' };
-}
+/**
+ * `fee` → 可播性：**单一来源已移到 `netease-session.ts`**（`feeToPlayability`），
+ * 本文件经 import 复用（会话客户端也要用同一口径）。
+ */
 
 /**
  * 从 Meting 原始响应里取歌单名与逐曲可取源标记。
@@ -300,6 +344,32 @@ class SerialGate {
 class DefaultMetingClient implements MetingClient {
   private readonly meting = new Meting('netease');
   private readonly gate = new SerialGate();
+  private readonly options: MetingClientOptions;
+
+  constructor(options: MetingClientOptions = {}) {
+    this.options = options;
+  }
+
+  /**
+   * 每次请求前的公共配置：`site()` + `format(true)` + **会话 cookie 合并注入**。
+   *
+   * ⚠️ 两个实现坑（别改回去）：
+   * 1. `@meting/core` 的 `site()` 会**重置 header（含 Cookie）** ⇒ 注入必须在 `site()` 之后；
+   * 2. `cookie()` 是**整体覆盖**语义 ⇒ 必须与 `site()` 生成的默认设备 Cookie **合并**，
+   *    而不是替换（否则丢 deviceId/osver 等默认字段）。
+   */
+  private configure(platform: ImportPlatformId): void {
+    this.meting.site(platform).format(true);
+    if (platform !== 'netease') {
+      return;
+    }
+    const session = this.options.getCookie?.() ?? null;
+    if (!session) {
+      return;
+    }
+    const base = asString(this.meting.header?.Cookie);
+    this.meting.cookie(base ? `${base}; ${session}` : session);
+  }
 
   private assertNoError(operation: string): void {
     if (this.meting.error) {
@@ -307,10 +377,31 @@ class DefaultMetingClient implements MetingClient {
     }
   }
 
+  /**
+   * 「需要登录」类响应码（301 / -201）→ 抛**可区分**的 `NeteaseSessionError`，
+   * 供登录态段识别为「会话失效」（而普通网络错误按 network 归类）。
+   * 从 `raw` 读 —— meting 的解码输出不含 `code`。
+   */
+  private assertSessionValid(operation: string): void {
+    const raw = this.meting.raw;
+    if (!raw) {
+      return;
+    }
+    let code: unknown;
+    try {
+      code = (JSON.parse(raw) as { code?: unknown }).code;
+    } catch {
+      return;
+    }
+    if (code === 301 || code === -201) {
+      throw new NeteaseSessionError('session_invalid', `${operation} 请求被拒（需要登录）`);
+    }
+  }
+
   playlist(id: string): Promise<RemotePlaylist> {
     return this.gate.run(async () => {
       assertPlatform('netease');
-      this.meting.site('netease').format(true);
+      this.configure('netease');
 
       let formatted: string;
       try {
@@ -319,6 +410,7 @@ class DefaultMetingClient implements MetingClient {
         throw wrapError('playlist', error);
       }
       this.assertNoError('playlist');
+      this.assertSessionValid('playlist');
 
       const tracks = parseJsonArray(formatted, 'playlist')
         .map((item) => mapFormattedTrack(item, 'netease'))
@@ -351,7 +443,7 @@ class DefaultMetingClient implements MetingClient {
   url(id: string, platform: ImportPlatformId, br = 320): Promise<MetingUrlResult> {
     return this.gate.run(async () => {
       assertPlatform(platform);
-      this.meting.site(platform).format(true);
+      this.configure(platform);
 
       let formatted: string;
       try {
@@ -360,12 +452,16 @@ class DefaultMetingClient implements MetingClient {
         throw wrapError('url', error);
       }
       this.assertNoError('url');
+      this.assertSessionValid('url');
 
       const object = parseJsonObject(formatted, 'url');
       return {
         url: asString(object.url),
         size: asNumber(object.size),
-        br: asNumber(object.br)
+        br: asNumber(object.br),
+        // ADR-0045 登录态：v0 url 响应的 `data[0]` 带 `freeTrialInfo` / `code`，
+        // meting 的解码输出会丢掉它们，但 `raw` 保留原始 JSON（与 playlist/search 读 raw 同法）。
+        ...parseNeteaseUrlSignals(this.meting.raw)
       };
     });
   }
@@ -373,7 +469,7 @@ class DefaultMetingClient implements MetingClient {
   lyric(id: string, platform: ImportPlatformId): Promise<LyricPayload> {
     return this.gate.run(async () => {
       assertPlatform(platform);
-      this.meting.site(platform).format(true);
+      this.configure(platform);
 
       let formatted: string;
       try {
@@ -382,6 +478,7 @@ class DefaultMetingClient implements MetingClient {
         throw wrapError('lyric', error);
       }
       this.assertNoError('lyric');
+      this.assertSessionValid('lyric');
 
       const object = parseJsonObject(formatted, 'lyric');
       return {
@@ -394,7 +491,7 @@ class DefaultMetingClient implements MetingClient {
   search(keyword: string, platform: ImportPlatformId): Promise<RemoteTrack[]> {
     return this.gate.run(async () => {
       assertPlatform(platform);
-      this.meting.site(platform).format(true);
+      this.configure(platform);
 
       let formatted: string;
       try {
@@ -403,6 +500,7 @@ class DefaultMetingClient implements MetingClient {
         throw wrapError('search', error);
       }
       this.assertNoError('search');
+      this.assertSessionValid('search');
 
       const tracks = parseJsonArray(formatted, 'search')
         .map((item) => mapFormattedTrack(item, platform))
@@ -423,7 +521,7 @@ class DefaultMetingClient implements MetingClient {
   pic(id: string, platform: ImportPlatformId, size = 300): Promise<MetingUrlResult> {
     return this.gate.run(async () => {
       assertPlatform(platform);
-      this.meting.site(platform).format(true);
+      this.configure(platform);
 
       let formatted: string;
       try {
@@ -432,6 +530,7 @@ class DefaultMetingClient implements MetingClient {
         throw wrapError('pic', error);
       }
       this.assertNoError('pic');
+      this.assertSessionValid('pic');
 
       const object = parseJsonObject(formatted, 'pic');
       return {

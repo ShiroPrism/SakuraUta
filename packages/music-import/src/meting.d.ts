@@ -18,6 +18,8 @@ declare module '@meting/core' {
     lyric(id: string | number): Promise<string>;
     /** 封面（格式化输出 `{"url": "..."}`；netease/tencent 为纯 URL 构造，kugou/kuwo/baidu 内部发一次 song 请求）。 */
     pic(id: string | number, size?: number): Promise<string>;
+    /** 当前请求头（`site()` 时由 provider 生成；`cookie()` 覆盖其中的 `Cookie` 字段）。 */
+    readonly header: Record<string, string>;
     readonly raw: string | null;
     readonly error: string | null;
     readonly status: string | null;

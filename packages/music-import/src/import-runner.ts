@@ -11,6 +11,7 @@ import type {
   RemotePlaylist,
   RemoteTrack,
   ResolvedTrackSource,
+  SessionSourceProvider,
   SourceFailureReason,
   TrackResult
 } from './types.js';
@@ -37,6 +38,8 @@ export interface ImportRunnerDeps {
    * 「原平台 + 换源」两段（等价于 ADR-0043 之前的行为）。
    */
   gdstudio?: GdstudioClient;
+  /** 账号登录态取源段（ADR-0045）；缺省 = 不启用。 */
+  session?: SessionSourceProvider;
   lrclib?: LrclibClient;
   audioRoot: string;
   lyricsRoot: string;
@@ -57,6 +60,11 @@ function messageOf(error: unknown): string {
 export interface SourceResolutionDeps {
   meting: MetingClient;
   gdstudio?: GdstudioClient;
+  /**
+   * 账号登录态取源段（ADR-0045；Trellis `10-16-netease-account-login`）。
+   * 缺省 = 不启用（行为与今天逐字一致）；有会话时插在**所有既有段之前**。
+   */
+  session?: SessionSourceProvider;
 }
 
 /**
@@ -83,6 +91,36 @@ export async function resolveTrackSource(
   const attempts: string[] = [];
   /** 累计的失败类别（用于汇总 `failure.reason`）。 */
   const failureKinds = new Set<SourceFailureReason>();
+
+  // 第 0 段：账号登录态（ADR-0045；仅 netease）。
+  // ⚠️ 顺序是决策（用户需求「优先使用登录态解析播放地址」）：排在「原平台直试」之前；
+  // 完整性判定由 provider 实现（试听片段不算成功，见 session-source.ts）。
+  if (deps?.session && track.platform === 'netease') {
+    try {
+      const attempt = await deps.session.tryResolveFullSource(track);
+      if (attempt?.ok && attempt.url) {
+        const sourceId = track.urlId ?? track.id;
+        return {
+          url: attempt.url,
+          resolvedFrom: track.platform,
+          sourceId,
+          lyricId: track.lyricId ?? track.id,
+          channel: 'netease-session'
+        };
+      }
+      if (attempt) {
+        attempts.push(attempt.detail ?? '账号登录态：未取到完整音源');
+        // 根因归类（ADR-0043 决策 5.1）：平台未向该账号提供完整音源 ⇒ `platform_marked`。
+        // 登录失效 / 网络失败 / 信号缺失是本段自身的问题，交给后续段决定最终归类。
+        if (attempt.failure === 'no_entitlement' || attempt.failure === 'no_copyright') {
+          failureKinds.add('platform_marked');
+        }
+      }
+    } catch (error) {
+      // 段内防御：注入实现不应抛错，但抛了也不许炸整链（显式记录，ADR-0011）。
+      attempts.push(`账号登录态：${messageOf(error)}`);
+    }
+  }
 
   if (track.playable) {
     const sourceId = track.urlId ?? track.id;
@@ -276,7 +314,8 @@ async function processEntry(entry: PlanEntry, deps: ImportRunnerDeps, options: R
 
   let source: ResolvedTrackSource;
   try {
-    source = await resolveTrackSource(track, deps.meting);
+    // 登录态段随 deps 注入（ADR-0045）；缺省 = 与今天逐字一致。
+    source = await resolveTrackSource(track, deps.meting, { meting: deps.meting, session: deps.session });
   } catch (error) {
     return failedResult(track, error);
   }

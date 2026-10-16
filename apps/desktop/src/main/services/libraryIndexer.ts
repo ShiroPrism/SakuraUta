@@ -630,6 +630,10 @@ export async function startRemoteImportTask(input: {
   playlistId: string;
   importMode: 'create' | 'sync';
   knownLyrics?: Record<string, string>;
+  /** 账号歌单（ADR-0045）：`'liked'` = 「我喜欢的音乐」（worker 内按 likedIds + 批量详情构造）。 */
+  playlistKind?: 'liked';
+  /** 账号登录态 cookie（ADR-0045；**仅内存经 workerData 传递**，不落盘、不日志）。 */
+  sessionCookie?: string;
   onProgress?: (progress: IndexTaskProgress) => void;
 }): Promise<IndexTaskHandle> {
   const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
@@ -640,7 +644,9 @@ export async function startRemoteImportTask(input: {
       provider: 'netease',
       playlistId: input.playlistId,
       importMode: input.importMode,
-      ...(input.knownLyrics ? { knownLyrics: input.knownLyrics } : {})
+      ...(input.knownLyrics ? { knownLyrics: input.knownLyrics } : {}),
+      ...(input.playlistKind ? { playlistKind: input.playlistKind } : {}),
+      ...(input.sessionCookie ? { sessionCookie: input.sessionCookie } : {})
     },
     onProgress: input.onProgress
   });
@@ -654,6 +660,8 @@ export async function startRemoteDownloadTask(input: {
   playlistName: string;
   platform: string;
   tracks: RemoteDownloadPayload['tracks'];
+  /** 账号登录态 cookie（ADR-0045；仅内存经 workerData 传递）。 */
+  sessionCookie?: string;
   onProgress?: (progress: IndexTaskProgress) => void;
 }): Promise<IndexTaskHandle> {
   const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
@@ -670,7 +678,8 @@ export async function startRemoteDownloadTask(input: {
       playlistName: input.playlistName,
       audioRoot,
       lyricsRoot,
-      tracks: input.tracks
+      tracks: input.tracks,
+      ...(input.sessionCookie ? { sessionCookie: input.sessionCookie } : {})
     },
     onProgress: input.onProgress
   });

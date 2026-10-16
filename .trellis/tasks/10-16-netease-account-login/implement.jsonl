@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范：新增 main 模块 / worker / 门禁 / 验证口径的硬约束（ADR-0038 边界的操作层）"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 边界与 App Shell：新增 View 区块、apiClient 纪律、事件订阅与原生面白名单"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件实现规范：ImportView 账号区块的样式与交互约束（DESIGN.md 的落点）"}
+{"file": ".trellis/tasks/10-16-netease-account-login/research/splayer-next-survey.md", "reason": "外部参考调研：QR/会话/端点加密/播放地址判定的接口事实 + AGPL-3.0 复用边界（不复制代码政策）"}
+{"file": ".trellis/tasks/10-16-netease-account-login/research/codebase-integration-notes.md", "reason": "本仓接线点：三条链路（取源/播放/在线导入）的插入位置、worker 参数形状、门禁清单、回归面"}

@@ -133,7 +133,8 @@ export async function handleRemotePlaylistSyncRequest(
 
   const result = ctx.syncPlaylist(playlistId);
   if (!result.ok) {
-    writeJson(res, result.code === 'busy' ? 409 : 404, { error: result.message });
+    const status = result.code === 'busy' ? 409 : result.code === 'needs_login' ? 401 : 404;
+    writeJson(res, status, { error: result.message });
     return true;
   }
   writeJson(res, 200, { started: true });

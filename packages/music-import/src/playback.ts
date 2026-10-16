@@ -11,7 +11,7 @@
 
 import { resolveTrackSource } from './import-runner.js';
 import { ImportError, PLATFORM_LABELS } from './types.js';
-import type { ImportPlatformId, RemoteTrack, SourceChannel } from './types.js';
+import type { ImportPlatformId, RemoteTrack, SessionSourceProvider, SourceChannel } from './types.js';
 import type { GdstudioClient } from './providers/gdstudio.js';
 import type { MetingClient } from './providers/meting.js';
 
@@ -21,12 +21,15 @@ export interface PlaybackSourceInput {
   externalId: string;
   title: string;
   artists: string[];
+  /** 导入期落库的时长（完整性判定用；ADR-0045）。旧行可能为 0/缺失。 */
+  durationMs?: number | null;
   /** 导入期实际取源命中的平台/id（换源后与 provider 不同）；无则 `null`。 */
   sourceProvider?: ImportPlatformId | null;
   sourceId?: string | null;
   /**
    * 导入期实际取源的**解析通道**（ADR-0043 决策 2.2）。
-   * `gdstudio` 时播放期必须仍走该通道，否则会退回到只给试听片段的平台直链。
+   * `gdstudio` 时播放期必须仍走该通道，否则会退回到只给试听片段的平台直链；
+   * `netease-session`（ADR-0045）时优先重走登录态，失败落全链。
    */
   channel?: SourceChannel | null;
   playable: boolean;
@@ -57,7 +60,8 @@ function messageOf(error: unknown): string {
 export async function resolvePlaybackUrl(
   input: PlaybackSourceInput,
   client: MetingClient,
-  gdstudio?: GdstudioClient
+  gdstudio?: GdstudioClient,
+  session?: SessionSourceProvider
 ): Promise<ResolvedPlaybackUrl> {
   const attempts: string[] = [];
 
@@ -67,22 +71,51 @@ export async function resolvePlaybackUrl(
 
   if (storedProvider && storedId) {
     // 导入期用的是 gdstudio → 直试该通道，不退回平台直链。
-    if (storedChannel === 'gdstudio' && gdstudio) {
-      try {
-        const result = await gdstudio.url(storedId);
-        if (result.url) {
-          return { url: result.url, resolvedFrom: storedProvider, channel: 'gdstudio' };
+    if (storedChannel === 'gdstudio') {
+      if (gdstudio) {
+        try {
+          const result = await gdstudio.url(storedId);
+          if (result.url) {
+            return { url: result.url, resolvedFrom: storedProvider, channel: 'gdstudio' };
+          }
+          // 与导入侧同一口径：区分「重试耗尽仍空」（该通道无此曲）与「首次即空」。
+          attempts.push(
+            result.emptyRetries
+              ? `GD音乐台（已存来源）：尝试 ${result.emptyRetries} 次均无直链`
+              : 'GD音乐台（已存来源）：直链为空'
+          );
+        } catch (error) {
+          attempts.push(`GD音乐台（已存来源）：${messageOf(error)}`);
         }
-        // 与导入侧同一口径：区分「重试耗尽仍空」（该通道无此曲）与「首次即空」。
-        attempts.push(
-          result.emptyRetries
-            ? `GD音乐台（已存来源）：尝试 ${result.emptyRetries} 次均无直链`
-            : 'GD音乐台（已存来源）：直链为空'
-        );
-      } catch (error) {
-        attempts.push(`GD音乐台（已存来源）：${messageOf(error)}`);
+      } else {
+        // 存来源是 gdstudio 但本次未注入该通道 → 不做任何平台直试（那必然是试听片段）。
+        attempts.push('GD音乐台（已存来源）：通道未启用');
       }
-    } else if (storedChannel !== 'gdstudio') {
+    } else if (storedChannel === 'netease-session') {
+      // ADR-0045：导入期走的是账号登录态 → 播放期优先重走登录态；未登录 / 失效则落全链。
+      if (session && storedProvider === 'netease') {
+        const sessionTrack: RemoteTrack = {
+          platform: 'netease',
+          id: storedId,
+          urlId: storedId,
+          title: input.title,
+          artists: input.artists,
+          ...(input.durationMs != null ? { durationMs: input.durationMs } : {}),
+          playable: input.playable
+        };
+        try {
+          const attempt = await session.tryResolveFullSource(sessionTrack);
+          if (attempt?.ok && attempt.url) {
+            return { url: attempt.url, resolvedFrom: 'netease', channel: 'netease-session' };
+          }
+          attempts.push(`账号登录态（已存来源）：${attempt?.detail ?? '未取到完整音源'}`);
+        } catch (error) {
+          attempts.push(`账号登录态（已存来源）：${messageOf(error)}`);
+        }
+      } else {
+        attempts.push('账号登录态（已存来源）：会话不可用');
+      }
+    } else {
       try {
         const result = await client.url(storedId, storedProvider);
         if (result.url) {
@@ -93,10 +126,6 @@ export async function resolvePlaybackUrl(
         attempts.push(`${PLATFORM_LABELS[storedProvider]}（已存来源）：${messageOf(error)}`);
       }
     }
-    // 存来源是 gdstudio 但本次未注入该通道 → 不做任何平台直试（那必然是试听片段）。
-    if (storedChannel === 'gdstudio' && !gdstudio) {
-      attempts.push('GD音乐台（已存来源）：通道未启用');
-    }
   }
 
   const track: RemoteTrack = {
@@ -104,13 +133,14 @@ export async function resolvePlaybackUrl(
     id: input.externalId,
     title: input.title,
     artists: input.artists,
+    ...(input.durationMs != null ? { durationMs: input.durationMs } : {}),
     // 原平台直试时沿用导入期使用的 url_id（未换源时它就是平台曲目 id）。
     urlId: storedProvider === input.provider && storedId && storedChannel !== 'gdstudio' ? storedId : undefined,
     playable: input.playable
   };
 
   try {
-    const resolved = await resolveTrackSource(track, client, { meting: client, gdstudio });
+    const resolved = await resolveTrackSource(track, client, { meting: client, gdstudio, session });
     return {
       url: resolved.url,
       resolvedFrom: resolved.resolvedFrom,

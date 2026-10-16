@@ -1,6 +1,10 @@
 <template>
   <div class="flex h-full flex-col p-4">
     <div class="mx-auto flex min-h-0 w-full max-w-[1080px] flex-1 flex-col gap-4">
+      <!-- 网易云账号（ADR-0045）：登录 / 扫码 / 我的歌单导入与同步。
+           导入 / 同步触发的进度复用下方歌单卡片的同一状态源（emit 通知父级拉起轮询）。 -->
+      <NeteaseAccountPanel @import-started="emit('accountImportStarted')" />
+
       <!-- 输入卡片：导入方式 + 歌单链接 → 预览 -->
       <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-4">
         <fieldset class="flex flex-col gap-2 sm:flex-row" :disabled="isRunning || hasStarted">
@@ -58,13 +62,13 @@
            导入中同一份歌单会连续出现两次；现按「预览与结果是同一批曲目」合并为一份，
            行随导入进度就地改写状态（ADR-0043 决策 5）。行的形状见 `importRows.ts`。 -->
       <section
-        v-if="preview || rows.length > 0"
+        v-if="preview || rows.length > 0 || activeProgress"
         class="flex min-h-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
       >
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--ok-divider)] px-4 py-3">
           <div class="min-w-0">
             <h3 class="truncate text-sm font-semibold text-[var(--ok-text-primary)]">
-              {{ preview?.name ?? '导入结果' }}
+              {{ preview?.name ?? activeProgress?.playlist?.name ?? '导入结果' }}
             </h3>
             <p class="mt-0.5 text-xs tabular-nums text-[var(--ok-text-muted)]">
               <template v-if="preview">
@@ -227,6 +231,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { CircleAlert, CircleCheck, CircleMinus, Download, ListMusic, LoaderCircle, Search, X } from '@lucide/vue';
 import { Button } from '../components/ui/button';
+import NeteaseAccountPanel from '../components/NeteaseAccountPanel.vue';
 import { SOURCE_FAILURE_ROWS, buildImportRows, platformLabelOf, type RowTone } from '../composables/importRows.js';
 import type { ImportMode, ImportPlatformId, ImportPreview, OnlineImportProgress } from '../composables/useImport.js';
 
@@ -263,6 +268,8 @@ const emit = defineEmits<{
   cancel: [];
   reset: [];
   viewPlaylists: [];
+  /** 账号面板发起了导入 / 同步：父级（useImport）据此开始拉 /api/import/status 进度。 */
+  accountImportStarted: [];
 }>();
 
 const MODE_OPTIONS: Array<{ value: ImportMode; label: string; hint: string }> = [

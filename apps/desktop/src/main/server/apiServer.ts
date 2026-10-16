@@ -63,6 +63,17 @@ import {
   handleRemotePlaylistSyncRequest,
   handleRemotePlaylistsRequest
 } from '../handlers/remoteHandlers.js';
+import {
+  handleNeteaseAuthAvatarRequest,
+  handleNeteaseAuthImportRequest,
+  handleNeteaseAuthLogoutRequest,
+  handleNeteaseAuthPlaylistsRequest,
+  handleNeteaseAuthQrRequest,
+  handleNeteaseAuthQrStatusRequest,
+  handleNeteaseAuthRefreshRequest,
+  handleNeteaseAuthStatusRequest,
+  type NeteaseAuthHandlerContext
+} from '../handlers/neteaseAuthHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import { handleAnkiCardsRequest, type AnkiCardsContext } from '../handlers/ankiHandlers.js';
 import {
@@ -88,10 +99,15 @@ import * as songLibraryService from '../services/songLibraryService.js';
 import * as ttsService from '../services/ttsService.js';
 import * as ankiService from '../services/ankiService.js';
 import * as importService from '../services/importService.js';
+import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
 import * as remoteDownloadService from '../services/remoteDownloadService.js';
 import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
-import { openRemoteAudioStream, openRemoteCoverStream } from '../services/remotePlaybackService.js';
+import {
+  invalidatePlaybackUrls,
+  openRemoteAudioStream,
+  openRemoteCoverStream
+} from '../services/remotePlaybackService.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
@@ -102,6 +118,13 @@ export async function startInProcessApiServer(): Promise<void> {
   // （旧库首次重建前 `media_kind` 列还不存在，这个时序是真实存在的）。
   libraryEvents.onLibraryUpdated(() => {
     clearVideoPathCaches();
+  });
+
+  // 网易云账号会话（ADR-0045）：启动即绑数据目录（惰性加载加密会话文件）；
+  // 会话变化（登录 / 退出 / 失效）→ 清空播放直链 TTL 缓存，避免旧会话解析结果残留。
+  neteaseSessionService.bindDbPath(searchRuntime.getCurrentDbPath());
+  neteaseSessionService.onSessionChanged(() => {
+    invalidatePlaybackUrls();
   });
 
   const server = createServer(async (req, res) => {
@@ -306,6 +329,64 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleRemoteDownloadCancelRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    // 网易云账号连接（ADR-0045）：会话态 / 扫码登录 / 个人歌单 / 账号歌单导入触发。
+    // 会话 cookie 永不出本进程；renderer 只见展示态与 **main 生成**的二维码 SVG。
+    const currentDbPath = searchRuntime.getCurrentDbPath();
+    const neteaseAuthCtx: NeteaseAuthHandlerContext = {
+      getStatus: () => {
+        neteaseSessionService.bindDbPath(currentDbPath);
+        return neteaseSessionService.getStatusSnapshot();
+      },
+      startQr: () => neteaseSessionService.startQrLogin(),
+      pollQr: (key) => neteaseSessionService.pollQrLogin(key),
+      refresh: () => {
+        neteaseSessionService.bindDbPath(currentDbPath);
+        return neteaseSessionService.refreshStatus();
+      },
+      logout: () => neteaseSessionService.logout(),
+      listPlaylists: () => {
+        neteaseSessionService.bindDbPath(currentDbPath);
+        return neteaseSessionService.listAccountPlaylists(currentDbPath);
+      },
+      startImport: (input) => importService.startAccountImport({ ...input, dbPath: currentDbPath }),
+      openAvatar: () => {
+        neteaseSessionService.bindDbPath(currentDbPath);
+        return neteaseSessionService.openAvatarStream();
+      }
+    };
+
+    if (await handleNeteaseAuthStatusRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthQrRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthQrStatusRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthRefreshRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthLogoutRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthPlaylistsRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthImportRequest(req, res, neteaseAuthCtx)) {
+      return;
+    }
+
+    if (await handleNeteaseAuthAvatarRequest(req, res, neteaseAuthCtx)) {
       return;
     }
 

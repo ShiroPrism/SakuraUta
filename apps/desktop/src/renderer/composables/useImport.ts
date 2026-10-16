@@ -195,6 +195,14 @@ export function useImport(options: UseImportOptions) {
     void readStatus();
   };
 
+  /**
+   * 立即同步一次任务状态并进入轮询（账号面板发起导入 / 同步后由父级调用）。
+   * 与内部 `startPolling` 同一实现 —— 不新增第二条轮询链。
+   */
+  const syncStatusNow = (): void => {
+    startPolling();
+  };
+
   // 离开视图停轮询；回到视图且仍在跑时续上（终态不续）。
   watch(options.isActive, (active) => {
     if (active) {
@@ -290,6 +298,7 @@ export function useImport(options: UseImportOptions) {
     previewPlaylist,
     start,
     cancel,
-    reset
+    reset,
+    syncStatusNow
   };
 }

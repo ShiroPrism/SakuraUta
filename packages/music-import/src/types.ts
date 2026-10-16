@@ -146,6 +146,16 @@ export interface MetingUrlResult {
    * 「换通道也没用」，后者只是「本次运气不好」。
    */
   emptyRetries?: number;
+  /**
+   * 网易云 v0 url 响应的**试听片段信号**（从 `meting.raw` 的 `data[0]` 读取，
+   * meting 的解码输出会把它丢掉）。语义三态：
+   * - `{...}` = 服务端明确返回了试听区间 ⇒ **片段**；
+   * - `null` = 服务端明确无试听区间 ⇒ 倾向完整；
+   * - `undefined` = raw 不可读 / 平台字段不存在 ⇒ 信号未知（退字节指纹，见 completeness.ts）。
+   */
+  freeTrialInfo?: { start?: number; end?: number } | null;
+  /** 网易云 v0 url 响应的逐曲状态码（`data[0].code`，404 = 无版权/下架）。非 netease 通道不填。 */
+  sourceCode?: number;
 }
 
 /** `resolveTrackSource` 命中结果（携带后续取歌词所需的平台侧 id）。 */
@@ -167,20 +177,49 @@ export interface ResolvedTrackSource {
 }
 
 /**
- * 取源通道（ADR-0043「解析通道」词条的实现侧标识）。
+ * 取源通道（ADR-0043「解析通道」词条的实现侧标识；ADR-0045 增 `netease-session`）。
  *
  * - `'platform'`：平台官方接口（经`@meting/core`）
  * - `'gdstudio'`：第三方聚合接口，仅覆盖 netease
+ * - `'netease-session'`：**账号登录态**通道（用用户自己的会话 cookie 解析；
+ *   会员曲可拿完整音源，非会员仍会返回试听片段 —— 必须过完整性闸门）
  *
  * ⚠️ 不是 `ImportPlatformId` —— 通道 ≠ 平台（见 `ResolvedTrackSource.channel`）。
  */
-export type SourceChannel = 'platform' | 'gdstudio';
+export type SourceChannel = 'platform' | 'gdstudio' | 'netease-session';
 
 /** `SourceChannel` 的用户可读名（UI 标注实际取源来源）。 */
 export const SOURCE_CHANNEL_LABELS: Record<SourceChannel, string> = {
   platform: '平台官方',
-  gdstudio: 'GD音乐台'
+  gdstudio: 'GD音乐台',
+  'netease-session': '账号登录态'
 };
+
+/**
+ * 登录态取源的结果（`session-source.ts` 产出；六类区分的内部形状）。
+ *
+ * `failure` 是**段内归类**（不进 `SourceFailureReason` 枚举——那是整链失败后的对外口径，
+ * 由既有三段决定；本段只负责把「为什么没用登录态」说清楚）。
+ */
+export interface SessionSourceAttempt {
+  ok: boolean;
+  /** `ok=true` 时的完整音源直链。 */
+  url?: string;
+  failure?: 'no_entitlement' | 'no_copyright' | 'session_invalid' | 'network' | 'unverified';
+  /** 用户可读的段内说明（失败时进整链 attempts 摘要；不含 cookie）。 */
+  detail?: string;
+}
+
+/**
+ * 登录态取源的注入面（Trellis `10-16-netease-account-login` 批 2）。
+ *
+ * `null` = 当前无会话（该段整体跳过，零网络开销 ⇒ 未登录行为与今天逐字一致）。
+ * 实现方（desktop main）负责：拿会话 cookie → 解析 → **完整性判定** →
+ * `session_invalid` 时标记会话失效。本包侧（`session-source.ts`）给实现参考。
+ */
+export interface SessionSourceProvider {
+  tryResolveFullSource(track: RemoteTrack): Promise<SessionSourceAttempt | null>;
+}
 
 /**
  * 取源失败的显式分类（ADR-0043 决策 5）。

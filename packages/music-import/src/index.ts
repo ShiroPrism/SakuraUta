@@ -76,6 +76,31 @@ export type { PlaybackSourceInput, ResolvedPlaybackUrl } from './playback.js';
 // 全程零凭据；不经原平台取源，故 `platform_marked` 归类在本路径下不适用。
 export { countFailuresByReason, describeRoute, routeTrack, routeTracks } from './route-to-netease.js';
 export type { RouteDeps, RoutedTrack } from './route-to-netease.js';
+
+// 账号会话与登录态取源（ADR-0045；Trellis 10-16-netease-account-login）：
+// QR 登录 / 登录态 / 个人歌单 id 与详情 / 完整性闸门 / 登录态取源段。
+export {
+  NeteaseSessionError,
+  cookiePairsFromSetCookie,
+  createNeteaseSessionClient,
+  encodeEapi,
+  feeToPlayability,
+  mapDetailSongToRemoteTrack
+} from './providers/netease-session.js';
+export type {
+  NeteaseAccountInfo,
+  NeteasePlaylistSummary,
+  NeteaseQrCheckResult,
+  NeteaseQrStatus,
+  NeteaseRefreshResult,
+  NeteaseSessionClient,
+  NeteaseSessionClientOptions,
+  NeteaseSessionErrorCode
+} from './providers/netease-session.js';
+export { TRIAL_CLIP_BYTES, judgeSourceCompleteness } from './completeness.js';
+export type { CompletenessInput, CompletenessVerdict } from './completeness.js';
+export { createMetingSessionSource } from './session-source.js';
+export type { MetingSessionSourceDeps } from './session-source.js';
 export { createQqAnonClient } from './providers/qq-anon.js';
 export type { QqAnonClient } from './providers/qq-anon.js';
 export { createKuwoAnonClient, makeSecret } from './providers/kuwo-anon.js';

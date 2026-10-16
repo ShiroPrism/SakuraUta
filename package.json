@@ -41,6 +41,7 @@
     "probe:import": "node scripts/probe-import.mjs",
     "probe:kugou-playlist": "node scripts/probe-kugou-playlist.mjs",
     "probe:qq-playlist": "node scripts/probe-qq-plain-playlist.mjs",
+    "probe:netease-auth": "node scripts/probe-netease-auth.mjs",
     "cdp:eval": "node scripts/cdp-eval.mjs",
     "cdp:shot": "node scripts/cdp-shot.mjs",
     "build:kanji-map": "node scripts/build-kanji-map.mjs",

@@ -99,3 +99,5 @@
   5. `OnlineImportSummary` 新增 `sessionInvalid` 标记（worker → main 的失效上报粗粒度通道）。
 - **未完成（需用户配合的真实验收）**：扫码登录全流程 / 会员曲对照 / 账号歌单导入同步 / 有凭据探针（A/B）——
   见 change-log「边界 / 遗留」；`pnpm probe:netease-auth --cookie` 待真实会话复跑。
+- **实机验收首轮反馈（2026-10-16）**：扫码二维码不显示（SVG 在 flex 行塌成 0×0）→ 已修，见 `change-log/0.48.1.md`；
+  其余验收项继续。

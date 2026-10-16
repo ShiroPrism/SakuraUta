@@ -221,11 +221,19 @@ function toProfile(info: NeteaseAccountInfo): NeteaseAccountProfile {
   };
 }
 
+/**
+ * 生成二维码 SVG（带固有 width/height）。
+ *
+ * ⚠️ **不要**传 `scalable: true`：该选项会省略 width/height、只留 viewBox，
+ * 而渲染层把它放进 flex 行时 `width: auto` 的 svg 基尺寸会塌成 0×0 ——
+ * 表现为「响应里有完整 path，界面上一片空白」（2026-10-16 实机踩中）。
+ * 保留固有尺寸后，任何消费方不设 CSS 也能正常显示；设了 CSS 仍可自由缩放。
+ */
 function renderQrSvg(content: string): string {
   const qr = qrcode(0, 'M');
   qr.addData(content);
   qr.make();
-  return qr.createSvgTag({ cellSize: 5, margin: 4, scalable: true });
+  return qr.createSvgTag({ cellSize: 5, margin: 4 });
 }
 
 // ── 扫码登录 ─────────────────────────────────────────────────────────────────

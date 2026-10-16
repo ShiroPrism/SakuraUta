@@ -65,8 +65,9 @@
       v-if="qr"
       class="mt-3 flex flex-wrap items-start gap-4 rounded-[8px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3"
     >
-      <!-- 二维码必须保持浅底（深色主题下反色会扫不出来）；SVG 由 main 生成 -->
-      <div class="shrink-0 rounded-[6px] bg-white p-2" v-html="qr.svg"></div>
+      <!-- 二维码必须保持浅底（深色主题下反色会扫不出来）；SVG 由 main 生成。
+           显式钉死显示尺寸：svg 放 flex 行里若既无 CSS 尺寸又（万一）无固有尺寸会塌成 0×0。 -->
+      <div class="shrink-0 rounded-[6px] bg-white p-2 [&_svg]:h-[160px] [&_svg]:w-[160px]" v-html="qr.svg"></div>
       <div class="min-w-[180px] flex-1">
         <p class="text-sm text-[var(--ok-text-primary)]">用网易云音乐 App 扫一扫</p>
         <p class="mt-1 text-xs text-[var(--ok-text-muted)]">

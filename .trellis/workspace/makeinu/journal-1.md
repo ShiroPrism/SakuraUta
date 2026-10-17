@@ -973,3 +973,40 @@ Session summary was not supplied.
 
 - 若要在远端也清除脚本历史，需用户明确确认后 force-push；当前 origin/main 仍是旧基线
 - 评估 .trellis/.version 0.6.14 与恢复模板 0.6.17 的版本迁移，不要直接完整 update
+
+
+## Session 35: 复验 Trellis 脚本历史清理与仓库压缩
+<!-- trellis-session: v=2 fp=8c42b1c848aff47b -->
+
+**Date**: 2026-10-18
+**Task**: 复验 Trellis 脚本历史清理与仓库压缩
+**Branch**: `main`
+
+### Summary
+
+复验本地 main、refs/heads 与 refs/tags 均无 .trellis/scripts/ 路径；清理 filter-repo 留下的悬空对象并压缩 Git 仓库。原未提交脚本差异不可恢复，远端仍保留旧历史。
+
+### Main Changes
+
+- git fsck 发现的悬空对象已通过 reflog expire + git gc 清理，对象包由约 9.00 MiB 降至约 4.97 MiB
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e5709a8` | chore: record journal |
+
+### Testing
+
+- [OK] git rev-list main --objects 与本地分支/标签树检查残留为 0
+- [OK] git check-ignore 命中 /.trellis/scripts/，根 scripts/ 16 个文件继续跟踪
+- [OK] pnpm check:architecture 11/11 通过；任务归档与 journal 已完成
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 远端同步需要显式 force-push；本任务未执行
+- 另行评估 .trellis/.version 0.6.14 与恢复模板 0.6.17 的迁移

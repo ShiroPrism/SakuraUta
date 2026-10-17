@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "历史与运维清理必须可恢复，保持远端不推送并区分根 scripts 与 .trellis/scripts"}

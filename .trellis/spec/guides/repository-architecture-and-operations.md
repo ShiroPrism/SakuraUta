@@ -25,6 +25,13 @@
 - `NeteaseSessionClient` 的 `deviceId` 是**实例级不变量**：二维码创建、轮询、账号查询、续期、登出与个人数据请求必须复用同一值，不能按请求重新生成。`requestId` 才是请求级字段。
 - eapi body 的 `header` 与 HTTP `Cookie` 必须来自**同一字段表**（`deviceId` / `os` / `osver` / `appver` / `channel`）；只改其中一侧会产生服务端可见的设备身份分叉。
 
+### Trellis 脚本目录本地化
+
+- `.trellis/scripts/` 由 Trellis 安装/升级管理，**不纳入 Git**；仓库级忽略规则使用锚定路径 `/.trellis/scripts/`。根 `scripts/` 是项目开发工具，必须继续跟踪，不能用未锚定的 `scripts/` 规则。
+- 从全局安装恢复时，脚本模板位于 `@mindfoldhq/trellis/dist/templates/trellis/scripts`；恢复后先运行 `python ./.trellis/scripts/task.py current --source`。若 `.trellis/.version` 与安装模板版本不一致，不要直接跑完整 `trellis update`，先评估版本迁移范围。
+- 用 `git filter-repo` 清理 `.trellis/scripts/` 会**同步删除该工作树路径**，并重写所有普通 refs（包括预先创建的 annotated backup tags）和清除旧 reflog。操作前必须把工作区脚本（尤其是未提交修改）快照到仓库外；仓库内 tag 不是安全备份。
+- 历史验收必须分层：`refs/heads/*` / `refs/tags/*` 应是清理目标；`refs/remotes/origin/main` 可能保留旧远端基线；`refs/codex/turn-diffs/*` 可能是无提交链的 tree 检查点。仅用 `git rev-list --all` 看到路径就断言清理失败，会混淆这三类引用。
+
 ### 其他
 
 - `assets/`：静态映射资源（如汉字变体 map），非运行时产物。

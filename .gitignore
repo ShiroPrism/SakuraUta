@@ -17,6 +17,9 @@ coverage/
 .trellis/.template-hashes.json
 .trellis/.runtime/
 .trellis/.cache/
+# Trellis 安装/升级管理的本地工具目录，不属于仓库协作产物。
+# 仅锚定 .trellis 下路径；根 scripts/ 是项目开发工具，必须继续跟踪。
+/.trellis/scripts/
 .vscode/
 resource/
 other/

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 ref、索引、工作树和远端边界验证；不要以本地状态推断历史已清理"}
+{"file": "AGENTS.md", "reason": "保护仓库根 scripts 与 .trellis 协作资料边界，确认忽略规则不误伤业务工具"}

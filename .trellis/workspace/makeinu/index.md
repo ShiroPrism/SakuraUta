@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 33
+- **Total Sessions**: 34
 - **Last Active**: 2026-10-18
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~934 | Active |
+| `journal-1.md` | ~975 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 34 | 2026-10-18 | 清理本地 Trellis 脚本的 Git 跟踪 | `27ef942`, `ddaefab` | `main` |
 | 33 | 2026-10-18 | 修复网易云扫码登录设备会话指纹 | `ba843e0` | `main` |
 | 32 | 2026-10-08 | 非网易云歌单匿名导入落地（ADR-0044） | `c489786` | `main` |
 | 31 | 2026-10-05 | lindera 6.2.0 引擎升级（SudachiDict 落地）+ 分词词典面板重建后就地刷新 | `4f48423`, `8e2cdae` | `main` |

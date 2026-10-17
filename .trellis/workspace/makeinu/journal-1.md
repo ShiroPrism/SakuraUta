@@ -932,3 +932,44 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 34: 清理本地 Trellis 脚本的 Git 跟踪
+<!-- trellis-session: v=2 fp=7030a394bee4ed56 -->
+
+**Date**: 2026-10-18
+**Task**: 清理本地 Trellis 脚本的 Git 跟踪
+**Branch**: `main`
+
+### Summary
+
+将 .trellis/scripts/ 从本地项目历史中移除并加入锚定忽略规则，保留根 scripts/ 的 16 个业务工具；记录 filter-repo 删除工作树、备份标签失效与未提交差异不可恢复的事故，并说明旧 origin/main 与 Codex turn-diff refs 的剩余边界。
+
+### Main Changes
+
+- 新增 /.trellis/scripts/ 忽略规则，双向验证根 scripts/ 不受影响
+- 用 git filter-repo 重写本地历史，本地分支与标签的脚本路径残留为 0
+- 从全局 Trellis 0.6.17 模板恢复本地脚本，Trellis 命令可运行；未推送远端
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `27ef942` | chore(trellis): 停止跟踪本地脚本（0.48.3） |
+| `ddaefab` | chore(task): archive 10-18-trellis-scripts-untrack |
+
+### Testing
+
+- [OK] git check-ignore 双向验证通过；git ls-files .trellis/scripts 为空
+- [OK] git rev-list main --objects 与本地 refs/heads、refs/tags 树检查均为 0
+- [OK] pnpm check:architecture：11/11 通过，七门禁 0 违规
+- [OK] task.py validate / list 通过；任务已归档
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 若要在远端也清除脚本历史，需用户明确确认后 force-push；当前 origin/main 仍是旧基线
+- 评估 .trellis/.version 0.6.14 与恢复模板 0.6.17 的版本迁移，不要直接完整 update

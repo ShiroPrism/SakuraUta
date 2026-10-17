@@ -1,0 +1,4 @@
+{"file":".trellis/spec/guides/index.md","reason":"quality review triggers and verification discipline"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"verify header/cookie/body consistency at the protocol boundary"}
+{"file":".trellis/spec/frontend/index.md","reason":"desktop consumer validation context without truncating the full desktop AGENTS file"}
+{"file":"packages/AGENTS.md","reason":"package validation floor"}

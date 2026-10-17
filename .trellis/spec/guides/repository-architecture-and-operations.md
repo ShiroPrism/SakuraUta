@@ -20,6 +20,11 @@
 - **重启 dev 实例一律优雅关闭**：`(Get-Process electron).CloseMainWindow()`，等其自行退出；`taskkill` 仅作兜底 —— 强杀就是在制造幽灵。
 - 9222 已被幽灵占据时的**绕行**：用 `OKASHI_DEBUG_PORT=<port>`（如 9223）启动新实例，CDP 检查换端点 —— `pnpm check:app-shell -- --cdp http://127.0.0.1:9223`，不必等重启机器。
 
+### 网易云 eapi 会话身份
+
+- `NeteaseSessionClient` 的 `deviceId` 是**实例级不变量**：二维码创建、轮询、账号查询、续期、登出与个人数据请求必须复用同一值，不能按请求重新生成。`requestId` 才是请求级字段。
+- eapi body 的 `header` 与 HTTP `Cookie` 必须来自**同一字段表**（`deviceId` / `os` / `osver` / `appver` / `channel`）；只改其中一侧会产生服务端可见的设备身份分叉。
+
 ### 其他
 
 - `assets/`：静态映射资源（如汉字变体 map），非运行时产物。

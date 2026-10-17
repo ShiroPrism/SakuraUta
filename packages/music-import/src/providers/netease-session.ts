@@ -37,15 +37,23 @@ import type { RemoteTrack } from '../types.js';
 
 // ── 常量 ─────────────────────────────────────────────────────────────────────
 
-/** web 域（与 meting 的 netease provider 同源；eapi 路径 `/api/` → `/eapi/`）。 */
-const DOMAIN = 'https://music.163.com';
+/** 客户端 eapi 加密接口专用域（路径 `/api/` → `/eapi/`）。 */
+const EAPI_DOMAIN = 'https://interfacepc.music.163.com';
 /** eapi 摘要加密密钥（AES-128-ECB；与 `@meting/core` 现行为一致）。 */
 const EAPI_KEY = 'e82ckenh8dichen8';
 /** eapi 摘要分隔串（协议固定值）。 */
 const EAPI_SEPARATOR = '-36cd479b6b5-';
-/** eapi 请求所需的 Android 客户端 UA（缺它服务端按非法请求处理）。 */
-const UA_ANDROID =
-  'Mozilla/5.0 (Linux; Android 11; M2007J3SC Build/RKQ1.200826.002; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/77.0.3865.120 MQQBrowser/6.2 TBS/045714 Mobile Safari/537.36 NeteaseMusic/8.7.01';
+/** eapi 请求使用的 PC 客户端 UA。 */
+const UA_PC =
+  'Mozilla/5.0 (Windows NT 10.0; WOW64) AppleWebKit/537.36 (KHTML, like Gecko) Safari/537.36 Chrome/91.0.4472.164 NeteaseMusicDesktop/3.1.29.205117';
+/** 与 PC UA 配套的设备指纹；header 与 Cookie 共用这组值。 */
+const PC_DEVICE_PROFILE = {
+  os: 'pc',
+  osver: 'Microsoft-Windows-10-Professional-build-19045-64bit',
+  appver: '3.1.29.205117',
+  channel: 'netease'
+} as const;
+const DEVICE_ID_PATTERN = /^[0-9A-F]{52}$/;
 /** 扫码登录的 `type`（3 = PC 扫码；与 SPlayer-Next 的行为记录一致）。 */
 const QR_TYPE = 3;
 /** 单请求超时。 */
@@ -103,6 +111,8 @@ export interface NeteaseRefreshResult {
 export interface NeteaseSessionClientOptions {
   /** 注入 fetch（测试用）；缺省 `globalThis.fetch`。 */
   fetch?: typeof fetch;
+  /** 固定设备 ID（测试用）；缺省时每个客户端实例生成一次 52 位大写十六进制值。 */
+  deviceId?: string;
 }
 
 export interface NeteaseSessionClient {
@@ -130,16 +140,7 @@ function messageOf(error: unknown): string {
 }
 
 function randomDeviceId(): string {
-  return crypto.randomBytes(16).toString('hex').toUpperCase();
-}
-
-/** 默认设备 Cookie（与 meting 的 netease `getHeaders()` 同形状；**不含任何账号凭据**）。 */
-function deviceCookie(): string {
-  const t = Date.now().toString();
-  const rnd = Math.floor(1000 * Math.random())
-    .toString()
-    .padStart(4, '0');
-  return `osver=android; appver=8.7.01; os=android; deviceId=${randomDeviceId()}; channel=netease; requestId=${t}_${rnd}; __remember_me=true`;
+  return crypto.randomBytes(26).toString('hex').toUpperCase();
 }
 
 function md5Hex(text: string): string {
@@ -155,7 +156,7 @@ export function encodeEapi(path: string, body: unknown): { url: string; params: 
   cipher.setAutoPadding(true);
   let hex = cipher.update(message, 'utf8', 'hex');
   hex += cipher.final('hex');
-  return { url: `${DOMAIN}${path.replace('/api/', '/eapi/')}`, params: hex.toUpperCase() };
+  return { url: `${EAPI_DOMAIN}${path.replace('/api/', '/eapi/')}`, params: hex.toUpperCase() };
 }
 
 /** 从 set-cookie 数组抽取 `name=value` 对（丢弃 Path/Expires 等属性）。 */
@@ -269,12 +270,20 @@ function toPlaylistSummary(item: unknown): NeteasePlaylistSummary | null {
 
 class DefaultNeteaseSessionClient implements NeteaseSessionClient {
   private readonly requestFetch: typeof fetch;
-  /** 会话 cookie（`name=value` 对；不含设备 Cookie —— 设备 Cookie 每请求现生成）。 */
+  /** 实例级设备身份：同一客户端的二维码创建、轮询及会话请求共享。 */
+  private readonly deviceId: string;
+  /** 会话 cookie（仅保存服务端下发的凭据字段）。 */
   private sessionCookie: string | null = null;
   /** 最近一次响应的 set-cookie 对（判「本次是否真下发了新 MUSIC_U」用）。 */
   private lastResponseCookiePairs: string[] = [];
+  /** 请求级序号，保证同实例内 requestId 不重复。 */
+  private requestSequence = 0;
 
   constructor(options: NeteaseSessionClientOptions = {}) {
+    if (options.deviceId !== undefined && !DEVICE_ID_PATTERN.test(options.deviceId)) {
+      throw new TypeError('deviceId 必须是 52 位大写十六进制字符串');
+    }
+    this.deviceId = options.deviceId ?? randomDeviceId();
     this.requestFetch = options.fetch ?? globalThis.fetch.bind(globalThis);
   }
 
@@ -286,18 +295,34 @@ class DefaultNeteaseSessionClient implements NeteaseSessionClient {
     this.sessionCookie = cookie && cookie.trim() ? cookie.trim() : null;
   }
 
+  private nextRequestFields(requestId: string): Map<string, string> {
+    const fields = this.sessionCookie ? cookieToMap(this.sessionCookie) : new Map<string, string>();
+    fields.set('osver', PC_DEVICE_PROFILE.osver);
+    fields.set('appver', PC_DEVICE_PROFILE.appver);
+    fields.set('os', PC_DEVICE_PROFILE.os);
+    fields.set('deviceId', this.deviceId);
+    fields.set('channel', PC_DEVICE_PROFILE.channel);
+    fields.set('requestId', requestId);
+    fields.set('__remember_me', 'true');
+    return fields;
+  }
+
   private async request(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>> {
-    const { url, params } = encodeEapi(path, body);
-    const cookieHeader = this.sessionCookie ? `${deviceCookie()}; ${this.sessionCookie}` : deviceCookie();
+    this.requestSequence += 1;
+    const requestId = `${Date.now()}_${String(this.requestSequence).padStart(4, '0')}`;
+    const fields = this.nextRequestFields(requestId);
+    const header = Object.fromEntries(fields);
+    const { url, params } = encodeEapi(path, { ...body, header });
+    const cookieHeader = mapToCookie(fields);
 
     let response: Response;
     try {
       response = await this.requestFetch(url, {
         method: 'POST',
         headers: {
-          Referer: 'music.163.com',
+          Referer: 'https://music.163.com/',
           Cookie: cookieHeader,
-          'User-Agent': UA_ANDROID,
+          'User-Agent': UA_PC,
           Accept: '*/*',
           'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8,en;q=0.7',
           Connection: 'keep-alive',

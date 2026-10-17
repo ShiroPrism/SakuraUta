@@ -17,10 +17,20 @@ interface DecodedRequest {
   path: string;
   data: Record<string, unknown>;
   digestOk: boolean;
+  url: string;
+  headers: Record<string, string>;
   cookieHeader: string;
+  userAgent: string;
 }
 
 const EAPI_KEY = 'e82ckenh8dichen8';
+const TEST_DEVICE_ID = '0123456789ABCDEF'.repeat(3) + '0123';
+const PC_PROFILE = {
+  os: 'pc',
+  osver: 'Microsoft-Windows-10-Professional-build-19045-64bit',
+  appver: '3.1.29.205117',
+  channel: 'netease'
+} as const;
 
 function decodeEapi(params: string): DecodedRequest {
   const decipher = crypto.createDecipheriv('aes-128-ecb', Buffer.from(EAPI_KEY, 'utf8'), null);
@@ -33,7 +43,10 @@ function decodeEapi(params: string): DecodedRequest {
     path: path ?? '',
     data: JSON.parse(dataText ?? '{}') as Record<string, unknown>,
     digestOk: digest === expected,
-    cookieHeader: ''
+    url: '',
+    headers: {},
+    cookieHeader: '',
+    userAgent: ''
   };
 }
 
@@ -46,14 +59,41 @@ function jsonResponse(body: unknown, setCookies: string[] = []): Response {
 
 function createStub(handler: (decoded: DecodedRequest) => Response | Promise<Response>) {
   const calls: DecodedRequest[] = [];
-  const fetchImpl = (async (_url: string, init: { headers: Record<string, string>; body: string }) => {
+  const fetchImpl = (async (url: string, init: { headers: Record<string, string>; body: string }) => {
     const params = new URLSearchParams(init.body).get('params') ?? '';
     const decoded = decodeEapi(params);
+    decoded.url = url;
+    decoded.headers = init.headers;
     decoded.cookieHeader = init.headers.Cookie ?? '';
+    decoded.userAgent = init.headers['User-Agent'] ?? '';
     calls.push(decoded);
     return handler(decoded);
   }) as unknown as typeof fetch;
   return { fetchImpl, calls };
+}
+
+function cookieValue(cookieHeader: string, name: string): string | undefined {
+  for (const part of cookieHeader.split(';')) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq > 0 && trimmed.slice(0, eq) === name) {
+      return trimmed.slice(eq + 1);
+    }
+  }
+  return undefined;
+}
+
+function headerOf(request: DecodedRequest): Record<string, string> {
+  const header = request.data.header;
+  assert.ok(header && typeof header === 'object' && !Array.isArray(header), 'eapi body 必须带 header');
+  return header as Record<string, string>;
+}
+
+function assertDeviceIdentityMatches(request: DecodedRequest): void {
+  const header = headerOf(request);
+  for (const field of ['deviceId', 'os', 'osver', 'appver', 'channel', 'requestId']) {
+    assert.equal(header[field], cookieValue(request.cookieHeader, field), `header.${field} 必须与 Cookie 一致`);
+  }
 }
 
 // ── 用例 ─────────────────────────────────────────────────────────────────────
@@ -68,7 +108,65 @@ test('qrCreate：eapi 编码自洽（可解密回原路径与参数）并返回 
   assert.equal(calls[0].path, '/api/login/qrcode/unikey');
   assert.equal(calls[0].data.type, 3);
   assert.equal(calls[0].digestOk, true, 'eapi 摘要必须与协议一致（md5(nobody…use…md5forencrypt)）');
-  assert.match(calls[0].cookieHeader, /deviceId=[0-9A-F]{32}/, '默认设备 Cookie 必须带上');
+  assert.equal(calls[0].url, 'https://interfacepc.music.163.com/eapi/login/qrcode/unikey');
+  assert.match(cookieValue(calls[0].cookieHeader, 'deviceId') ?? '', /^[0-9A-F]{52}$/);
+  assert.match(calls[0].userAgent, /NeteaseMusicDesktop\/3\.1\.29\.205117/);
+  assert.equal(calls[0].headers.Referer, 'https://music.163.com/');
+  assertDeviceIdentityMatches(calls[0]);
+  assert.equal(headerOf(calls[0]).MUSIC_A, undefined, '不得自行生成 MUSIC_A');
+  assert.equal(headerOf(calls[0]).NMTID, undefined, '不得自行生成 NMTID');
+});
+
+test('qrCreate/qrCheck：设备身份在实例内稳定，header/Cookie 一致且 requestId 每请求变化', async () => {
+  const { fetchImpl, calls } = createStub((decoded) => {
+    if (decoded.path === '/api/login/qrcode/unikey') {
+      return jsonResponse({ code: 200, unikey: 'KEY-STABLE' });
+    }
+    if (decoded.data.key === 'WAITING') {
+      return jsonResponse({ code: 801 });
+    }
+    return jsonResponse({ code: 803 });
+  });
+  const client = createNeteaseSessionClient({ fetch: fetchImpl, deviceId: TEST_DEVICE_ID });
+
+  await client.qrCreate();
+  await client.qrCheck('WAITING');
+  await client.qrCheck('CONFIRM');
+
+  assert.equal(calls.length, 3);
+  const requestIds = calls.map((call) => {
+    assert.equal(call.url.startsWith('https://interfacepc.music.163.com/eapi/'), true);
+    assertDeviceIdentityMatches(call);
+    const header = headerOf(call);
+    assert.equal(header.deviceId, TEST_DEVICE_ID);
+    assert.equal(cookieValue(call.cookieHeader, 'deviceId'), TEST_DEVICE_ID);
+    assert.deepEqual(
+      {
+        os: header.os,
+        osver: header.osver,
+        appver: header.appver,
+        channel: header.channel
+      },
+      PC_PROFILE
+    );
+    return header.requestId;
+  });
+  assert.equal(new Set(requestIds).size, calls.length, 'requestId 必须按请求变化');
+});
+
+test('不同客户端实例可以生成不同的设备 ID', async () => {
+  const { fetchImpl, calls } = createStub(() => jsonResponse({ code: 200, unikey: 'KEY-INSTANCE' }));
+  const first = createNeteaseSessionClient({ fetch: fetchImpl });
+  const second = createNeteaseSessionClient({ fetch: fetchImpl });
+
+  await first.qrCreate();
+  await second.qrCreate();
+
+  const firstId = headerOf(calls[0]).deviceId;
+  const secondId = headerOf(calls[1]).deviceId;
+  assert.match(firstId, /^[0-9A-F]{52}$/);
+  assert.match(secondId, /^[0-9A-F]{52}$/);
+  assert.notEqual(firstId, secondId);
 });
 
 test('qrCreate：服务端拒绝（code 非 200）→ protocol 错误', async () => {
@@ -85,7 +183,7 @@ test('qrCreate：服务端拒绝（code 非 200）→ protocol 错误', async ()
 });
 
 test('qrCheck：801 待扫码 / 803 成功时合并 set-cookie 并返回完整会话', async () => {
-  const { fetchImpl } = createStub((decoded) => {
+  const { fetchImpl, calls } = createStub((decoded) => {
     const key = decoded.data.key;
     if (key === 'WAITING') {
       return jsonResponse({ code: 801 });
@@ -101,13 +199,44 @@ test('qrCheck：801 待扫码 / 803 成功时合并 set-cookie 并返回完整�
   const waiting = await client.qrCheck('WAITING');
   assert.equal(waiting.status, 801);
   assert.equal(waiting.cookie, undefined);
+  assertDeviceIdentityMatches(calls[0]);
 
   const done = await client.qrCheck('CONFIRM');
   assert.equal(done.status, 803);
   assert.ok(done.cookie);
   assert.match(done.cookie as string, /MUSIC_U=USER-TOKEN/);
   assert.match(done.cookie as string, /__csrf=CSRF-TOKEN/);
+  assert.match(done.cookie as string, /NMTID=NM-1/);
   assert.equal(client.getCookie(), done.cookie, '803 后客户端自身的会话即最新值');
+  assertDeviceIdentityMatches(calls[1]);
+});
+
+test('会话 cookie 的设备字段不覆盖实例身份，凭据仍完整合并', async () => {
+  const { fetchImpl, calls } = createStub(() => jsonResponse({ code: 200, unikey: 'KEY-MERGE' }));
+  const client = createNeteaseSessionClient({ fetch: fetchImpl, deviceId: TEST_DEVICE_ID });
+  client.setCookie(
+    'MUSIC_U=USER-TOKEN; __csrf=CSRF-TOKEN; NMTID=NM-1; deviceId=OLD-DEVICE; os=android; osver=13; appver=8.7.01; channel=xiaomi'
+  );
+
+  await client.qrCreate();
+
+  const header = headerOf(calls[0]);
+  assert.equal(header.deviceId, TEST_DEVICE_ID);
+  assert.deepEqual(
+    {
+      os: header.os,
+      osver: header.osver,
+      appver: header.appver,
+      channel: header.channel
+    },
+    PC_PROFILE
+  );
+  assert.equal(header.MUSIC_U, 'USER-TOKEN');
+  assert.equal(header.__csrf, 'CSRF-TOKEN');
+  assert.equal(header.NMTID, 'NM-1');
+  for (const field of ['MUSIC_U', '__csrf', 'NMTID', 'deviceId', 'os', 'osver', 'appver', 'channel']) {
+    assert.equal(header[field], cookieValue(calls[0].cookieHeader, field), `header.${field} 必须与 Cookie 一致`);
+  }
 });
 
 test('account：已登录形状 → 返回 uid/昵称/会员；anonimous 壳按未登录处理', async () => {

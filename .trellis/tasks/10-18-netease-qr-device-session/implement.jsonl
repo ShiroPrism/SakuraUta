@@ -1,0 +1,5 @@
+{"file":".trellis/spec/guides/index.md","reason":"shared thinking guides and pre-modification rule"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"request shape crosses session client, eapi body and cookie boundaries"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"avoid a second device header or request implementation"}
+{"file":".trellis/spec/frontend/index.md","reason":"desktop consumer validation context without truncating the full desktop AGENTS file"}
+{"file":"packages/AGENTS.md","reason":"package-level test/typecheck and architecture constraints"}

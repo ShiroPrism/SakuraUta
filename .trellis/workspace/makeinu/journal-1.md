@@ -910,3 +910,25 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 33: 修复网易云扫码登录设备会话指纹
+<!-- trellis-session: v=2 fp=a3e79d0b1be8c8a1 -->
+
+**Date**: 2026-10-18
+**Task**: 修复网易云扫码登录设备会话指纹
+**Branch**: `main`
+
+### Summary
+
+稳定网易云会话客户端的 52 位设备 ID，并统一 eapi body header 与 Cookie 的 PC 设备指纹；真实手机扫码登录成功。VIP 账号下实测未缓存曲目 remote:netease:592650 经 netease-session 通道完整播放至 255.493 秒，无播放错误。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ba843e0` | fix(netease): 稳定扫码登录设备会话指纹（0.48.2） |
+
+### Status
+
+[OK] **Completed**

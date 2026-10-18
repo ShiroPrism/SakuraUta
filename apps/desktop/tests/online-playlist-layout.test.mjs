@@ -20,6 +20,8 @@ const dialogTemplate = readTemplate('components/playlists/AddOnlinePlaylistDialo
 const loginDialogTemplate = readTemplate('components/playlists/NeteaseLoginDialog.vue');
 const listTemplate = readTemplate('components/PlaylistListPanel.vue');
 const viewSource = fs.readFileSync(path.join(renderer, 'views/PlaylistView.vue'), 'utf8');
+const listSource = fs.readFileSync(path.join(renderer, 'components/PlaylistListPanel.vue'), 'utf8');
+const songListSource = fs.readFileSync(path.join(renderer, 'components/SongListPanel.vue'), 'utf8');
 
 test('在线歌单页不再渲染独立全宽页头或占据布局高度的任务条', () => {
   assert.equal(viewTemplate.includes('OnlinePlaylistPageHeader'), true, '紧凑页头仍需存在');
@@ -32,8 +34,9 @@ test('在线歌单页不再渲染独立全宽页头或占据布局高度的任�
     '顶层应为左右两栏，不再用纵向堆叠制造全宽页头/状态条'
   );
 
+  // 模板里 `<section` 与 `class` 分两行（Prettier 排版），匹配需容忍换行。
   const detailSection = viewTemplate.match(
-    /<section class="flex min-h-0 min-w-0 flex-1 flex-col[^"]*">([\s\S]*?)<\/section>/
+    /<section\s+class="[^"]*\bflex\b[^"]*\bmin-h-0\b[^"]*\bmin-w-0\b[^"]*\bflex-1\b[^"]*\bflex-col\b[^"]*"\s*>([\s\S]*?)<\/section>/
   )?.[1];
   assert.ok(detailSection, '找不到右栏内容壳');
   assert.ok(
@@ -112,6 +115,31 @@ test('最小窗口宽度下详情头部允许动作换到下一行，不与标�
   assert.match(viewTemplate, /class="playlist-detail-actions flex shrink-0 items-center gap-2"/);
 });
 
+test('最小窗口宽度下左栏收窄、详情动作整行换位、远程表收起次要列', () => {
+  assert.match(
+    listSource,
+    /\.playlist-rail\s*\{[\s\S]*?width:\s*clamp\(220px,\s*24vw,\s*280px\)/,
+    '左栏必须在窄视口收窄到 220px'
+  );
+  assert.match(viewSource, /\.playlist-detail-shell\s*\{[\s\S]*?container-type:\s*inline-size/);
+  assert.match(
+    viewSource,
+    /@container \(max-width: 620px\)[\s\S]*?\.playlist-detail-actions\s*\{[\s\S]*?width:\s*100%/,
+    '详情动作必须在窄容器里整行换位'
+  );
+  assert.match(songListSource, /\.song-list-panel\s*\{[\s\S]*?container-type:\s*inline-size/);
+  assert.match(
+    songListSource,
+    /@container \(max-width: 620px\)[\s\S]*?\.remote-grid\s*\{[\s\S]*?grid-template-columns:\s*40px minmax\(0, 1fr\) 52px 64px 56px 44px/,
+    '远程表在窄容器里必须使用精简列网格'
+  );
+  assert.match(
+    songListSource,
+    /\.remote-grid \.album-col,[\s\S]*?\.remote-grid \.cache-col\s*\{[\s\S]*?display:\s*none/,
+    '专辑与缓存列在窄容器里必须收起'
+  );
+});
+
 test('歌单详情动作使用真实 Button 组件（漏 import 会退化成原生按钮，图标竖排）', () => {
   assert.match(
     viewSource,
@@ -119,13 +147,15 @@ test('歌单详情动作使用真实 Button 组件（漏 import 会退化成原�
     'PlaylistView 必须显式引入 Button；否则 <Button> 会被当成原生元素渲染'
   );
   const detailActions = viewTemplate.match(/<div class="playlist-detail-actions[\s\S]*?<\/div>/)?.[0] ?? '';
-  assert.equal((detailActions.match(/<Button\b/g) ?? []).length, 2, '同步与下载全部都应是 Button 组件');
+  assert.equal((detailActions.match(/<Button\b/g) ?? []).length, 3, '同步 / 下载全部 / 删除都应使用 Button 组件');
+  assert.match(detailActions, /删除/, '详情动作区应提供删除入口');
 });
 
-test('任务浮层只在两个弹窗都关闭时显示', () => {
+test('任务浮层只在所有弹窗都关闭时显示', () => {
   assert.match(viewSource, /NeteaseLoginDialog/);
   assert.match(viewSource, /importDialogOpen/);
   assert.match(viewSource, /loginDialogOpen/);
+  assert.match(viewSource, /deleteDialogOpen/);
   assert.match(
     viewSource,
     /:progress="onlineProgress"[\s\S]*?:error="importError"/,

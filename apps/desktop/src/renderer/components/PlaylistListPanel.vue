@@ -3,7 +3,7 @@
        w-[280px]、圆角边框面板、p-3、计数行右侧一枚 icon 动作、`ok-scroll` 内部滚动。
        顶部文案是「N 个歌单 · M 首」，动作是「刷新列表」（在线歌单需手动/进入重取）。 -->
   <aside
-    class="flex h-full w-[280px] shrink-0 flex-col gap-2 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-2.5"
+    class="playlist-rail flex h-full shrink-0 flex-col gap-2 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-2.5"
   >
     <div class="flex flex-shrink-0 items-center gap-2">
       <span class="text-xs tabular-nums text-[var(--ok-text-muted)]"
@@ -92,3 +92,11 @@ defineEmits<{
   refresh: [];
 }>();
 </script>
+
+<style scoped>
+/* 最小窗口（900px）下把左栏从 280px 收到 220px，给右侧详情保留可读宽度；
+   宽屏仍维持与「文件夹」页同构的 280px 面板。 */
+.playlist-rail {
+  width: clamp(220px, 24vw, 280px);
+}
+</style>

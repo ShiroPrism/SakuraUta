@@ -51,7 +51,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 
 - 播放队列 (queue): flattened search hits, owned `ref<QueueEntry[]>` in `composables/usePlaybackQueue.ts` (队列游标同属该模块). **两个呈现面**：底栏滑出的 `QueuePanel.vue`（平铺，可移除，当前项受保护）与全屏播放面板左栏的「播放队列」`PlaybackQueueList.vue`（按 songId 分组的歌级卡片，复用 `SongHitsCard.vue`，ADR-0024）。**装载时机 = 点「入队播放」**（界面文案；领域词仍是「全局播放」）（不再由搜索完成触发，ADR-0023）；会话内存在、整体替换、不持久化。
 - ⚠️ **`playlist` 一词在本仓唯一所指是播放队列** —— 词频统计的 `scope: 'playlist'`（界面文案「当前播放队列」，取词范围 = `playbackQueue` 去重后的 songIds），与「歌单」毫无关系。**别按字面把它读成歌单，更不要顺手改名或删除**：删掉它不会报错，只会静默废掉一个统计范围（回归断言见 `tests/check-prototype-pages-removed.mjs` 组 E）。
-- 歌单 / 歌单页 (playlist): 0.34.0 曾连同首页、导入两个纯 mock 原型页一起移除（侧栏 10 → 7 项）；**0.41.0 起以真实功能回归**，并在 ADR-0046 收敛为「在线歌单」这一外部内容唯一入口（侧栏第 4 项，ADR-0042/0046）：`PlaylistView` / `useRemotePlaylists`、列表 + 详情（`/playlists?id=<rowId>` 参数路由，同 `/folders?dir=` 形制）；账号登录与账号歌单在「网易云账号」弹窗，链接 / ID 导入在「添加在线歌单」弹窗（二者互斥）。它仍与播放队列保持两套概念（ADR-0024）；**本地歌单（用户自建）仍未实现**，规划时不要假定存在。在线歌单里的曲目标题来自主进程（`remote_tracks`），renderer 不得把 `remote:` songId 反解析成标题。
+- 歌单 / 歌单页 (playlist): 0.34.0 曾连同首页、导入两个纯 mock 原型页一起移除（侧栏 10 → 7 项）；**0.41.0 起以真实功能回归**，并在 ADR-0046 收敛为「在线歌单」这一外部内容唯一入口（侧栏第 4 项，ADR-0042/0046）：`PlaylistView` / `useRemotePlaylists`、列表 + 详情（`/playlists?id=<rowId>` 参数路由，同 `/folders?dir=` 形制）；账号登录与账号歌单在「网易云账号」弹窗，链接 / ID 导入在「添加在线歌单」弹窗（三者与删除确认弹窗互斥）。详情头部提供低强调破坏性「删除」，确认弹窗必须写明歌单名与「只移除在线歌单记录，已下载到本地的歌曲文件不会被删除」；删除**只**清在线歌单 / 成员关系与本次失去全部引用且未下载的远程曲目及投影，**不得**删除本地音频 / 歌词文件、`song_state`、本地搜索语料或缓存。删除成功后刷新列表与详情并选中相邻歌单（优先后一项），空列表进入既有空态并清掉失效的 `?id=`。它仍与播放队列保持两套概念（ADR-0024）；**本地歌单（用户自建）仍未实现**，规划时不要假定存在。在线歌单里的曲目标题来自主进程（`remote_tracks`），renderer 不得把 `remote:` songId 反解析成标题。
 
 ## Context Boundaries (Search vs Playback, ADR-0023)
 

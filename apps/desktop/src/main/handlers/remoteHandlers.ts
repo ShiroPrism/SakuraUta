@@ -4,6 +4,7 @@ import type { RemoteDownloadStatus } from '@shared/types/remote.js';
 
 import type { RemotePlaylistDetail, RemotePlaylistSummary } from '../services/remoteLibraryService.js';
 import type { SyncStartResult } from '../services/importService.js';
+import type { DeleteRemotePlaylistOutcome } from '../services/remotePlaylistService.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 /**
@@ -14,6 +15,7 @@ import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
  * | --- | --- | --- |
  * | `GET /api/remote-playlists` | 200 `{playlists}` | — |
  * | `GET /api/remote-playlists/detail?id=<rowId>` | 200 `RemotePlaylistDetail` | 400 非法 id / 404 不存在 |
+ * | `DELETE /api/remote-playlists?id=<rowId>` | 200 `{deleted,removedTracks,retainedTracks}` | 400 / 404 / 409 忙 / 423 写锁被占 / 500 |
  * | `POST /api/remote-playlists/sync` `{id}` | 200 `{started:true}` | 400 / 404 不存在 / 409 忙 |
  * | `POST /api/remote-playlists/download` `{playlistId,songIds?}` | 200 `{started:true,total}` | 400 / 404 / 409 |
  * | `GET /api/remote-playlists/download-status` | 200 `RemoteDownloadStatus` | — |
@@ -25,6 +27,7 @@ const REMOTE_BODY_MAX_BYTES = 8 * 1024;
 export interface RemotePlaylistHandlerContext {
   listPlaylists: () => RemotePlaylistSummary[];
   getPlaylistDetail: (playlistId: number) => RemotePlaylistDetail | null;
+  deletePlaylist: (playlistId: number) => Promise<DeleteRemotePlaylistOutcome>;
   syncPlaylist: (playlistId: number) => SyncStartResult;
   startDownload: (input: {
     playlistId: number;
@@ -88,6 +91,46 @@ export async function handleRemotePlaylistDetailRequest(
     writeJson(res, 500, { error: '在线歌单详情读取失败' });
   }
 
+  return true;
+}
+
+/** `DELETE /api/remote-playlists?id=<rowId>`：删除在线歌单记录（不删本地文件）。 */
+export async function handleRemotePlaylistDeleteRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: RemotePlaylistHandlerContext
+): Promise<boolean> {
+  const url = new URL(req.url ?? '', `http://${req.headers.host ?? '127.0.0.1'}`);
+  if (url.pathname !== '/api/remote-playlists' || req.method !== 'DELETE') {
+    return false;
+  }
+
+  const playlistId = Number(url.searchParams.get('id') ?? '');
+  if (!Number.isInteger(playlistId) || playlistId <= 0) {
+    writeJson(res, 400, { error: '缺少合法的 id 参数' });
+    return true;
+  }
+
+  let result: DeleteRemotePlaylistOutcome;
+  try {
+    result = await ctx.deletePlaylist(playlistId);
+  } catch (error) {
+    console.error('Remote playlist delete handler error:', error);
+    writeJson(res, 500, { error: error instanceof Error ? error.message : '删除在线歌单失败' });
+    return true;
+  }
+  if (!result.ok) {
+    const status =
+      result.code === 'not_found' ? 404 : result.code === 'busy' ? 409 : result.code === 'locked' ? 423 : 500;
+    writeJson(res, status, { error: result.message });
+    return true;
+  }
+
+  writeJson(res, 200, {
+    deleted: true,
+    removedTracks: result.removedTracks,
+    retainedTracks: result.retainedTracks
+  });
   return true;
 }
 

@@ -18,7 +18,8 @@ export type LibraryChangeReason =
   | 'remote-import' // 在线导入完成（远程目录 + 投影落库，ADR-0042）
   | 'remote-sync' // 在线歌单同步完成（ADR-0042）
   | 'remote-reproject' // rebuild 收尾的重投影完成（ADR-0042）
-  | 'remote-download'; // 下载为本地完成（投影退役 + 本地条目待索引，ADR-0042）
+  | 'remote-download' // 下载为本地完成（投影退役 + 本地条目待索引，ADR-0042）
+  | 'remote-delete'; // 在线歌单删除完成（孤儿远程曲目与投影已清理，ADR-0042）
 
 export interface LibraryUpdatedPayload {
   /** 曲库版本号：严格递增，单调不回退。 */

@@ -52,6 +52,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
    */
   const isLoginDialogOpen = ref(false);
   const isImportDialogOpen = ref(false);
+  const isDeleteDialogOpen = ref(false);
   const lastCompleted = ref<ImportCompletion | null>(null);
   const requestHandled = ref(false);
   const requestError = ref('');
@@ -155,6 +156,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
   const resetView = (): void => {
     isLoginDialogOpen.value = false;
     isImportDialogOpen.value = false;
+    isDeleteDialogOpen.value = false;
     requestHandled.value = false;
     requestError.value = '';
     requestBusy.value = false;
@@ -164,6 +166,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
   /** 打开登录弹窗（账号状态 chip）：关掉导入弹窗，避免两个模态叠开。 */
   const openLoginDialog = (): void => {
     isImportDialogOpen.value = false;
+    isDeleteDialogOpen.value = false;
     isLoginDialogOpen.value = true;
     // 账号歌单已归入登录弹窗：打开时同步刷新状态并显式取一次歌单。
     void options.account.refreshStatus({ loadPlaylists: true });
@@ -181,6 +184,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
       options.account.cancelLogin();
     }
     isLoginDialogOpen.value = false;
+    isDeleteDialogOpen.value = false;
     manualImporter.value?.resetImportForm();
     clearRequestState();
     // 状态快照可能落后于外部变化；打开弹窗一律校验一次。未登录时 loadPlaylists 自身会空转。
@@ -196,6 +200,21 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
     isImportDialogOpen.value = false;
     requestHandled.value = false;
     manualImporter.value?.resetImportForm();
+  };
+
+  /** 打开删除确认弹窗：关掉登录 / 导入弹窗，取消可能仍在轮询的二维码。 */
+  const openDeleteDialog = (): void => {
+    if (isLoginDialogOpen.value) {
+      options.account.cancelLogin();
+    }
+    isLoginDialogOpen.value = false;
+    isImportDialogOpen.value = false;
+    isDeleteDialogOpen.value = true;
+  };
+
+  /** 关闭删除确认弹窗：不发请求；处理中由 UI 禁用关闭入口与确认按钮。 */
+  const closeDeleteDialog = (): void => {
+    isDeleteDialogOpen.value = false;
   };
 
   /** 未登录时从导入弹窗跳到登录弹窗（关闭导入弹窗 → 打开登录弹窗）。 */
@@ -222,11 +241,13 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
   const showTaskStatus = computed(() => !taskDismissed.value);
 
   /**
-   * 任务浮层只在**两个弹窗都关闭**时出现。
+   * 任务浮层只在**所有弹窗都关闭**时出现。
    * 弹窗内已有自己的进度区；浮层固定在右下（`z-20`），而弹窗遮罩是 `z-50`，
    * 两者同时出现会让进度条压在遮罩边缘上，看起来像"卡住的浮层"。
    */
-  const isAnyDialogOpen = computed(() => isLoginDialogOpen.value || isImportDialogOpen.value);
+  const isAnyDialogOpen = computed(
+    () => isLoginDialogOpen.value || isImportDialogOpen.value || isDeleteDialogOpen.value
+  );
 
   /** 浮层可见性：用户已关闭浮层、或任一弹窗打开时都不显示。 */
   const isTaskToastVisible = computed(() => showTaskStatus.value && !isAnyDialogOpen.value);
@@ -252,6 +273,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
   return {
     isLoginDialogOpen,
     isImportDialogOpen,
+    isDeleteDialogOpen,
     isAnyDialogOpen,
     selectedAccountState,
     lastCompleted,
@@ -264,6 +286,8 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
     closeLoginDialog,
     openImportDialog,
     closeImportDialog,
+    openDeleteDialog,
+    closeDeleteDialog,
     switchToLoginDialog,
     clearRequestState,
     dismissTask,

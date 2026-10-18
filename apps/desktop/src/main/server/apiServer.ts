@@ -58,6 +58,7 @@ import {
 import {
   handleRemoteDownloadCancelRequest,
   handleRemoteDownloadStatusRequest,
+  handleRemotePlaylistDeleteRequest,
   handleRemotePlaylistDetailRequest,
   handleRemotePlaylistDownloadRequest,
   handleRemotePlaylistSyncRequest,
@@ -102,6 +103,7 @@ import * as importService from '../services/importService.js';
 import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
 import * as remoteDownloadService from '../services/remoteDownloadService.js';
+import * as remotePlaylistService from '../services/remotePlaylistService.js';
 import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
 import {
   invalidatePlaybackUrls,
@@ -296,6 +298,11 @@ export async function startInProcessApiServer(): Promise<void> {
       listPlaylists: () => remoteLibraryService.listRemotePlaylists(searchRuntime.getCurrentDbPath()),
       getPlaylistDetail: (playlistId: number) =>
         remoteLibraryService.getRemotePlaylistDetail(searchRuntime.getCurrentDbPath(), playlistId),
+      deletePlaylist: (playlistId: number) =>
+        remotePlaylistService.deleteRemotePlaylist({
+          dbPath: searchRuntime.getCurrentDbPath(),
+          playlistRowId: playlistId
+        }),
       // 同步 / 下载（批 2，ADR-0042）：预校验同步返回，任务在 services 里 fire-and-forget。
       syncPlaylist: (playlistId: number) => importService.startSync(playlistId, searchRuntime.getCurrentDbPath()),
       startDownload: (input: { playlistId: number; songIds?: string[] }) =>
@@ -313,6 +320,10 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleRemotePlaylistDetailRequest(req, res, remotePlaylistCtx)) {
+      return;
+    }
+
+    if (await handleRemotePlaylistDeleteRequest(req, res, remotePlaylistCtx)) {
       return;
     }
 

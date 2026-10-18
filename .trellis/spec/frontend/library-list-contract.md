@@ -113,6 +113,7 @@ const nodeId = song.dirPath;             // absolute directory from the backend,
 - Row click emits `play` (play the whole song) in **both** variants, matching the library/folder semantics.
 - The trailing row action is a **sibling** of the row `<button>` (absolutely positioned over the last grid column) — never a nested `<button>` (invalid HTML, flagged by a11y audits).
 - Virtualization, filtering, locate-playing, cover preload and the `contextKey` scroll-reset are shared by both variants and must not be forked.
+- **Narrow container collapse (≤620px content width)**: the remote variant must not let its fixed status columns overflow into each other. `SongListPanel` is a container (`container-type: inline-size`); under the breakpoint its grid switches to `40px / 1fr / 52px / 64px / 56px / 44px` and the 专辑 / 缓存 columns are hidden. The row action overlay shrinks to the same 44px column. The library variant and the wide remote layout stay unchanged.
 
 ### 4. Validation and error matrix
 
@@ -122,9 +123,87 @@ const nodeId = song.dirPath;             // absolute directory from the backend,
 | A playlist has zero tracks | `emptyHint` empty state (not the library's "configure path" copy) |
 | Switching playlist | `contextKey` change resets the viewport; a background refresh must not (see the 0.41.2 bug above) |
 | No valid selection on entry | Resolve **locally** to the remembered playlist (if still present), else the first — **without writing the route query** (bare `#/playlists` stays bare); the right pane always has a detail target |
+| Content pane ≤620px wide | Remote grid collapses to the six-column layout above; 专辑 / 缓存 hidden; no horizontal overflow, no overlapping cells |
 
 ### 5. Tests required
 
 - Panel: for `variant='remote'`, assert the extra columns render and the sort menu excludes file-size / mtime / path.
+- Panel: assert the narrow-container grid rule exists and hides 专辑 / 缓存 (structure guard in `online-playlist-layout.test.mjs`).
 - Manual desktop regression: playlist page — auto-select first, leave/enter keeps selection, filter + sort, row play, per-row download (disabled rules: already local / no timed lyric / download running), locate-playing, light/dark.
+- Manual desktop regression at the 900px minimum window: the detail title is fully visible, the action row wraps as a whole, and no table cell overlaps.
+
+## Scenario: delete a remote playlist
+
+### 1. Scope / Trigger
+
+- Trigger: changing `DELETE /api/remote-playlists`, `remotePlaylistService`, `deleteRemotePlaylistRow`, `useRemotePlaylists.deletePlaylist`, or the delete confirmation dialog.
+- Deleting an online playlist is a **user-data deletion**, never a local-media deletion.
+
+### 2. Signatures
+
+- `DELETE http://127.0.0.1:3001/api/remote-playlists?id=<rowId>`
+- Success: `200 { deleted: true, removedTracks: number, retainedTracks: number }`
+- Renderer entry: `apiClient.remotePlaylistDelete(playlistId)`
+- Indexer helper: `deleteRemotePlaylistRow(db, playlistId): { deleted, removedTrackIds, retainedTrackIds }` (caller owns the transaction and the index write lock)
+
+### 3. Contracts
+
+- The handler is transport-only: validate `id`, map the service outcome to a status code, write `{ error }` on failure.
+- The service checks live task state (`importService.isRunning() || remoteDownloadService.isRunning() || getCurrentIndexTask() !== null`), verifies existence, then writes inside `withIndexWriteLock(dbPath, 'remote-sync', ...)` + `openIndexWrite`.
+- Deletion removes the playlist row, its membership rows, and only the tracks captured **before** the membership delete that end up with **no remaining playlist references and `local_song_id IS NULL`**. Those orphans' `song_lyrics` / `lyric_tokens` projections are removed in the same transaction.
+- Tracks still referenced by another playlist, tracks with `local_song_id`, local audio / lyric files, `song_state`, local search corpus and media caches are **never** touched. Do not reuse the global orphan sweep.
+- On success the service emits `libraryUpdated('remote-delete')`; an emit failure is logged, not reported as a failed delete.
+- Renderer: `isDeleting` disables sync / download-all / delete / per-row download; failure keeps the current list and detail; success refreshes, selects the next item (falling back to the previous), or clears `detail` + the stale `?id=` when the list becomes empty. Cancel / Esc / backdrop performs **zero** requests.
+
+### 4. Validation and error matrix
+
+| Condition | Required behavior |
+| --- | --- |
+| Missing / non-positive / non-integer `id` | `400 { error }`; service not called |
+| Playlist does not exist | `404 { error }` |
+| Import / sync / download / index task running | `409 { error }`; no write |
+| Another process holds the index write lock | `423 { error }`; no write |
+| Unexpected service throw | `500 { error }`; delete is not reported as success |
+| Cancel the confirmation | No HTTP request, no write |
+| List response still contains the deleted row | Filter it again after refresh; never revive the row or select it |
+| In-flight detail response for the deleted row | Token invalidates it; `detail` stays cleared |
+
+### 5. Good, base, and bad cases
+
+- Good: deleting one playlist removes its 70 exclusive tracks and their projections, keeps a shared track referenced by two other playlists, and leaves zero dangling membership rows.
+- Base: the only playlist is deleted → empty state, bare `#/playlists`, no stale detail.
+- Bad: opening the dialog pre-emptively removes the row, calling the global orphan sweep, or deleting `song_state` / files / caches for downloaded tracks.
+
+### 6. Tests required
+
+- Indexer: exclusive track + projection removed; shared track retained with other playlists intact; downloaded track, local library and `song_state` retained; unknown playlist is a no-op; no dangling membership.
+- Handler: 400 / 404 / 409 / 423 / 500 / 200 shapes, and a thrown service maps to 500.
+- Composable: next-item selection, empty-list cleanup, failure keeps state, stale list response cannot revive the deleted row, stale detail response cannot refill the pane.
+- Structure guard: dialog names the playlist and states that downloaded local files are not deleted; `isDeleting` disables all three header actions.
+
+### 7. Wrong vs correct
+
+#### Wrong
+
+```ts
+// 删完歌单后交给全局孤儿清扫
+const orphanIds = findOrphanRemoteSongIds(db);
+deleteLyricsForSongIds(db, orphanIds);
+deleteRemoteTrackRows(db, orphanIds);
+```
+
+This also deletes unrelated historical orphans and makes the blast radius of one playlist deletion unpredictable.
+
+#### Correct
+
+```ts
+const memberIds = readMemberSongIds(db, playlistId); // 删成员关系之前
+db.prepare('DELETE FROM remote_playlist_tracks WHERE playlist_id = ?').run(playlistId);
+db.prepare('DELETE FROM remote_playlists WHERE id = ?').run(playlistId);
+const orphanIds = memberIds.filter((id) => !stillReferenced(db, id) && !isDownloaded(db, id));
+deleteLyricsForSongIds(db, orphanIds);
+deleteRemoteTrackRows(db, orphanIds);
+```
+
+Judgment only covers the captured member set, in a transaction owned by the main-process short-write path.
 

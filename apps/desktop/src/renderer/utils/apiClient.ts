@@ -192,6 +192,11 @@ export const apiClient = {
     );
   },
 
+  /** 删除在线歌单记录（不删本地下载文件）：孤儿远程曲目与其歌词投影由 main/indexer 清理。 */
+  remotePlaylistDelete(playlistId: number): Promise<{ deleted: true; removedTracks: number; retainedTracks: number }> {
+    return apiDelete(`/api/remote-playlists?id=${encodeURIComponent(String(playlistId))}`, '删除在线歌单');
+  },
+
   /** 同步在线歌单（批 2，ADR-0042）：成员/元数据刷新，歌词只补缺。 */
   remotePlaylistSync(playlistId: number): Promise<{ started: boolean }> {
     return request<{ started: boolean }>('/api/remote-playlists/sync', '同步在线歌单', {

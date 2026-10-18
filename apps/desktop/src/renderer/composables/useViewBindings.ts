@@ -313,12 +313,16 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           error: playlists.error.value,
           downloadStatus: playlists.downloadStatus.value,
           isSyncing: playlists.isSyncing.value,
+          isDeleting: playlists.isDeleting.value,
+          deleteError: playlists.deleteError.value,
           playingSongId: audio.playingSongId.value,
           onSelect: nav.navigateToPlaylist,
           onRefresh: playlists.refresh,
           onSync: playlists.syncPlaylist,
           onDownloadAll: playlists.downloadAll,
           onDownloadSong: playlists.downloadTrack,
+          onDeletePlaylist: playlists.deletePlaylist,
+          onClearDeleteError: playlists.clearDeleteError,
           // 行内歌级播放：与「歌曲」「文件夹」同一条边（从 0 秒整曲、不装队列、不开面板）。
           onPlaySong: (songId: string) => {
             void shell.playSongFromList({ songId });
@@ -328,6 +332,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           avatarSrc: account.avatarSrc.value,
           loginDialogOpen: onlinePlaylistEntry.isLoginDialogOpen.value,
           importDialogOpen: onlinePlaylistEntry.isImportDialogOpen.value,
+          deleteDialogOpen: onlinePlaylistEntry.isDeleteDialogOpen.value,
           importUrl: importer.url.value,
           importPreview: importer.preview.value,
           dialogProgress: onlinePlaylistEntry.dialogProgress.value,
@@ -343,6 +348,10 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           },
           onOpenImportDialog: () => {
             onlinePlaylistEntry.openImportDialog();
+          },
+          onOpenDeleteDialog: () => {
+            playlists.clearDeleteError();
+            onlinePlaylistEntry.openDeleteDialog();
           },
           onSubmitLink: onlinePlaylistEntry.requestStart,
           onAccountImportStarted: onlinePlaylistEntry.markTaskStarted,
@@ -365,6 +374,14 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
               onlinePlaylistEntry.openImportDialog();
             } else {
               onlinePlaylistEntry.closeImportDialog();
+            }
+          },
+          onDeleteDialogOpenChange: (value: boolean) => {
+            if (value) {
+              playlists.clearDeleteError();
+              onlinePlaylistEntry.openDeleteDialog();
+            } else {
+              onlinePlaylistEntry.closeDeleteDialog();
             }
           },
           onSwitchToLoginDialog: onlinePlaylistEntry.switchToLoginDialog,

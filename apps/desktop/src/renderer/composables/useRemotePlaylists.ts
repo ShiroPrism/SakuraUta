@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
-import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+import { apiClient, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+import { pickPlaylistAfterDelete } from './onlinePlaylistEntry.js';
 import type { RemoteDownloadStatus, RemotePlaylistDetail, RemotePlaylistSummary } from '@shared/types/remote.js';
 
 /**
@@ -43,6 +44,8 @@ interface UseRemotePlaylistsOptions {
   selectedId: Ref<number | null>;
   /** 当前是否停留在歌单视图（离开即停自动重取；回到视图刷新）。 */
   isActive: Ref<boolean>;
+  /** 写回路由 query 的选中歌单（null = 裸 `#/playlists`）。 */
+  selectPlaylist: (id: number | null) => void;
 }
 
 /** 尾随 single-flight：同刻至多一请求在飞；飞行中再来的请求合并成固定的一拍尾随。 */
@@ -90,6 +93,9 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   const isLoadingList = ref(false);
   const isLoadingDetail = ref(false);
   const error = ref('');
+  /** 删除操作中的独立状态：同步 / 下载 / 删除按钮共用 busy 判据。 */
+  const isDeleting = ref(false);
+  const deleteError = ref('');
 
   /**
    * **生效的**选中歌单 id：显式 query（有效时）→ 上次记忆（仍存在）→ 列表第一个。
@@ -107,6 +113,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
 
   let downloadPollTimer: ReturnType<typeof setTimeout> | null = null;
   let syncPollToken = 0;
+  let detailRequestToken = 0;
   const runListRequest = useSingleFlight();
 
   const stopActionPolling = (): void => {
@@ -160,21 +167,26 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   };
 
   const loadDetail = async (playlistId: number): Promise<void> => {
-    if (isLoadingDetail.value) {
-      return;
-    }
+    const token = ++detailRequestToken;
     isLoadingDetail.value = true;
     error.value = '';
     try {
-      detail.value = await apiGet<RemotePlaylistDetail>(
+      const payload = await apiGet<RemotePlaylistDetail>(
         `/api/remote-playlists/detail?id=${encodeURIComponent(String(playlistId))}`,
         '加载在线歌单详情'
       );
+      if (token === detailRequestToken) {
+        detail.value = payload;
+      }
     } catch (err) {
-      detail.value = null;
-      error.value = apiErrorMessage(err, '加载在线歌单详情失败');
+      if (token === detailRequestToken) {
+        detail.value = null;
+        error.value = apiErrorMessage(err, '加载在线歌单详情失败');
+      }
     } finally {
-      isLoadingDetail.value = false;
+      if (token === detailRequestToken) {
+        isLoadingDetail.value = false;
+      }
     }
   };
 
@@ -238,6 +250,58 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   const downloadAll = (): Promise<void> => startDownload();
 
   const downloadTrack = (songId: string): Promise<void> => startDownload({ songIds: [songId] });
+
+  /**
+   * 删除在线歌单（行 + 成员 + 本次失去全部引用且未下载的远程曲目与投影）。
+   * 失败保留当前列表 / 详情；成功后刷新列表并选中相邻项，空列表清理失效的 `?id=`。
+   */
+  const deletePlaylist = async (playlistId: number): Promise<boolean> => {
+    if (isDeleting.value) {
+      return false;
+    }
+    const deletedIndex = playlists.value.findIndex((item) => item.rowId === playlistId);
+    isDeleting.value = true;
+    deleteError.value = '';
+    try {
+      try {
+        await apiClient.remotePlaylistDelete(playlistId);
+      } catch (err) {
+        deleteError.value = apiErrorMessage(err, '删除在线歌单失败');
+        return false;
+      }
+
+      // 后端已确认删除：即使随后列表刷新失败，也不让已删行继续留在页面里。
+      playlists.value = playlists.value.filter((item) => item.rowId !== playlistId);
+      // `loadList` 自身把失败落到 `error`（不抛出）；即使刷新失败，也按本地剩余项收口，
+      // 不让用户误以为删除失败。
+      await loadList();
+      // single-flight 可能复用删除前已发出的列表请求：后端已确认删除，陈旧响应里若还带着
+      // 该行也不能让它复活（否则相邻选中会落回刚删掉的歌单）。
+      playlists.value = playlists.value.filter((item) => item.rowId !== playlistId);
+      const nextId = pickPlaylistAfterDelete(deletedIndex, playlists.value);
+      if (nextId === null) {
+        // 空态没有新详情请求可用来推进 token：显式作废在飞的旧详情，避免它在删除后
+        // 用被删歌单的响应把 `detail` 重新填回来。
+        detailRequestToken += 1;
+        isLoadingDetail.value = false;
+        detail.value = null;
+        effectiveSelectedId.value = null;
+        options.selectPlaylist(null);
+        return true;
+      }
+      options.selectPlaylist(nextId);
+      effectiveSelectedId.value = nextId;
+      rememberPlaylistId(nextId);
+      await loadDetail(nextId);
+      return true;
+    } finally {
+      isDeleting.value = false;
+    }
+  };
+
+  const clearDeleteError = (): void => {
+    deleteError.value = '';
+  };
 
   /** 同步：POST 启动后轮询导入进度（与导入弹窗同一条状态源），终态刷新详情。 */
   const syncPlaylist = async (): Promise<void> => {
@@ -328,11 +392,15 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     error,
     downloadStatus,
     isSyncing,
+    isDeleting,
+    deleteError,
     refresh,
     loadList,
     loadDetail,
     syncPlaylist,
     downloadAll,
-    downloadTrack
+    downloadTrack,
+    deletePlaylist,
+    clearDeleteError
   };
 }

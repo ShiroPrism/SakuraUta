@@ -1,5 +1,5 @@
 <template>
-  <div class="relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
+  <div class="song-list-panel relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
     <div class="mb-3 flex flex-shrink-0 items-center justify-between gap-3">
       <span class="min-w-0 truncate text-sm text-[var(--ok-text-secondary)]">
         <template v-if="isRemote">{{ songs.length }} 首歌曲</template>
@@ -107,17 +107,17 @@
               （列网格见 `GRID_REMOTE`）。三列状态从 `SongListRow.remote` 读（展示态映射在歌单视图完成），
               行尾「下载」由歌单页经 `#row-action` 插槽注入 —— 共享组件只提供格子，不引入远程领域类型。 -->
       <div
-        class="ml-[15px] mr-[15px] grid gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
-        :class="gridCols"
+        class="song-grid ml-[15px] mr-[15px] grid gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
+        :class="[gridCols, { 'remote-grid': isRemote }]"
       >
         <span>#</span>
         <span>歌曲</span>
-        <span>专辑</span>
+        <span :class="{ 'album-col': isRemote }">专辑</span>
         <span>时长</span>
         <template v-if="isRemote">
           <span class="text-center">歌词</span>
           <span class="text-center">音频</span>
-          <span class="text-center">缓存</span>
+          <span class="cache-col text-center">缓存</span>
           <span></span>
         </template>
         <span v-else>大小</span>
@@ -132,9 +132,10 @@
             <div v-for="{ song, index } in virtualSongs" :key="song.songId" class="relative mt-1">
               <button
                 type="button"
-                class="grid h-[72px] w-full cursor-pointer items-center gap-3 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+                class="song-grid grid h-[72px] w-full cursor-pointer items-center gap-3 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
                 :class="[
                   gridCols,
+                  { 'remote-grid': isRemote },
                   song.songId === playingSongId
                     ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
                     : 'border-transparent'
@@ -177,7 +178,9 @@
                   </span>
                 </span>
 
-                <span class="truncate text-sm text-[var(--ok-text-secondary)]">{{ song.album || '—' }}</span>
+                <span class="truncate text-sm text-[var(--ok-text-secondary)]" :class="{ 'album-col': isRemote }">{{
+                  song.album || '—'
+                }}</span>
                 <span class="text-sm tabular-nums text-[var(--ok-text-secondary)]">
                   {{ formatDuration(song.duration) }}
                 </span>
@@ -199,7 +202,9 @@
                     </template>
                   </span>
                   <span class="text-center text-sm" :class="remoteAudioClass(song)">{{ remoteAudioLabel(song) }}</span>
-                  <span class="text-center text-sm" :class="remoteCacheClass(song)">{{ remoteCacheLabel(song) }}</span>
+                  <span class="cache-col text-center text-sm" :class="remoteCacheClass(song)">{{
+                    remoteCacheLabel(song)
+                  }}</span>
                   <!-- 操作列占位（真实按钮是下面绝对定位的兄弟，覆盖这一列） -->
                   <span aria-hidden="true"></span>
                 </template>
@@ -209,7 +214,10 @@
               </button>
 
               <!-- 行尾操作（远程变体）：覆盖网格最后一列（52px），与 `px-6` 右内边距对齐。 -->
-              <span v-if="isRemote" class="absolute inset-y-1 right-6 flex w-[52px] items-center justify-center">
+              <span
+                v-if="isRemote"
+                class="remote-row-action absolute inset-y-1 right-6 flex w-[52px] items-center justify-center"
+              >
                 <slot name="row-action" :song="song" :index="index" />
               </span>
             </div>
@@ -676,3 +684,27 @@ function formatFileSize(bytes: number): string {
   return unitIndex === 0 ? `${Math.round(value)} ${units[unitIndex]}` : `${value.toFixed(1)} ${units[unitIndex]}`;
 }
 </script>
+
+<style scoped>
+/* 在线歌单在最小窗口里没有足够横向空间容纳远程变体的全部状态列：
+   保留歌名 / 时长 / 歌词 / 音频 / 下载，收起专辑与缓存两列，避免列互相重叠。 */
+.song-list-panel {
+  container-type: inline-size;
+}
+
+@container (max-width: 620px) {
+  .song-list-panel .remote-grid {
+    grid-template-columns: 40px minmax(0, 1fr) 52px 64px 56px 44px;
+    gap: 8px;
+  }
+
+  .song-list-panel .remote-grid .album-col,
+  .song-list-panel .remote-grid .cache-col {
+    display: none;
+  }
+
+  .song-list-panel .remote-row-action {
+    width: 44px;
+  }
+}
+</style>

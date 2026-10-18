@@ -70,3 +70,27 @@ ADR-0045 落地「网易云账号连接」：新解析通道 `'netease-session'`
 **完全复用本 ADR 的 remote_* 三表与 import-online 管线**（零新表零迁移、无第二套歌单数据源）。
 其余 provider 的登录态/ VIP 与本 ADR 其余留白项**维持不做**。决策 6（缓存与曲库分离）与
 决策 8（手动同步）语义不变。
+
+### 2026-10-18：删除在线歌单——硬删除的用户数据边界与 main 短写（0.50.0）
+
+补齐「用户可以移除不再需要的在线歌单」：详情头部提供删除入口，确认后**硬删除**歌单行与
+成员关系，不引入软删除 / `deleted_at` 过滤（项目未发布，重导入可重建；软删除会让过滤散落到
+所有读路径）。删除**不是**本地音乐库删除，边界逐条固定：
+
+1. **删除范围**：`remote_playlists` 行、该歌单的 `remote_playlist_tracks` 成员关系，以及
+   **本次删除前捕获的成员中**、删后不再被任何歌单引用且 `local_song_id IS NULL` 的
+   `remote_tracks` 行；这些孤儿曲目的 `song_lyrics` / `lyric_tokens` 投影同事务删除。
+2. **保留范围**：仍被其他在线歌单引用的曲目与投影；已下载为本地（`local_song_id` 非空）的
+   `remote_tracks` 行；落盘音频 / 歌词文件、`song_state`、本地搜索语料、播放与封面缓存。
+3. **不做全局孤儿清扫**：行级助手 `deleteRemotePlaylistRow` 只对本次成员集合判定。全局
+   `findOrphanRemoteSongIds` 的口径会把与本次删除无关的历史孤儿一并清掉，删除歌单不得借用。
+4. **写入归属**：SQL 只在 `packages/indexer/src/remote.ts` 一份（复用既有
+   `deleteLyricsForSongIds` / `deleteRemoteTrackRows`），main 的 `remotePlaylistService` 只做
+   忙判定 + 短事务编排；连接经 `indexDb.openIndexWrite`，跨进程互斥经 `withIndexWriteLock`
+   （mode 复用 `'remote-sync'`）。写锁被占时显式返回 423，不吞成「删除成功」。
+5. **不新增 worker 任务**：删除无网络 I/O、无进度 / 取消语义，是一次短事务；索引族仍为七类
+   （ADR-0038 决策 1 的族清单不变）。导入 / 同步 / 下载 / 索引族任务运行时拒绝删除（409），
+   不取消、不抢占用户任务。
+6. **版本推进**：删除成功后 `emitLibraryUpdated('remote-delete')`，搜索命中 / 词频 / 五十音
+   等派生缓存随曲库版本失效刷新。删除当前正在播放的曲目**不主动停播、不清队列**；管理动作
+   不重置播放状态，远端 URL 失效由既有播放错误路径呈现。

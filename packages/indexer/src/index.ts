@@ -52,15 +52,18 @@ export type { SongFile } from './scanner.js';
 
 /**
  * 远程曲目目录的公开面（ADR-0042）：类型 + 读助手（桌面端只读连接复用同一份 SQL）。
- * 写路径是 `SqliteIndexer` 的方法（索引库写锁内），不在本导出里。
+ * 写路径以 `SqliteIndexer` 的方法为主；用户数据表的行级删除助手因 main 侧短写需要单独导出，
+ * 由调用方持有事务与写锁。
  */
 export {
   REMOTE_LYRIC_STATES,
+  deleteRemotePlaylistRow,
   readRemotePlaylistRow,
   readRemotePlaylistSummaries,
   readRemotePlaylistTracks,
   readRemoteTrackRecord,
   readRemoteTrackRecords,
+  type DeleteRemotePlaylistResult,
   type RemoteLyricState,
   type RemotePlaylistMeta,
   type RemotePlaylistRecord,

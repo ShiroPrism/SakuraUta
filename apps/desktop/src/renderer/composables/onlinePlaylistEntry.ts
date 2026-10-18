@@ -63,3 +63,18 @@ export function findImportedPlaylistRowId<Provider extends string>(
     )?.rowId ?? null
   );
 }
+
+/**
+ * 删除成功后选中的相邻歌单：优先原位置的后一项，越界则前一项；列表为空返回 null。
+ * `deletedIndex` 是删除前列表中的下标；删除发生前不存在（-1）时回落到第一项。
+ */
+export function pickPlaylistAfterDelete(
+  deletedIndex: number,
+  remainingPlaylists: readonly { rowId: number }[]
+): number | null {
+  if (remainingPlaylists.length === 0) {
+    return null;
+  }
+  const index = Number.isInteger(deletedIndex) && deletedIndex >= 0 ? deletedIndex : 0;
+  return remainingPlaylists[Math.min(index, remainingPlaylists.length - 1)]?.rowId ?? null;
+}

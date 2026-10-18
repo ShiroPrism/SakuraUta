@@ -14,7 +14,7 @@
     />
 
     <section
-      class="flex min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+      class="playlist-detail-shell flex min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
     >
       <OnlinePlaylistPageHeader
         class="h-10 shrink-0 border-b border-[var(--ok-divider)] px-3"
@@ -77,7 +77,7 @@
             <Button
               variant="secondary"
               size="sm"
-              :disabled="isSyncing"
+              :disabled="actionBusy"
               title="重新拉取歌单信息与曲目列表；已有歌词不覆盖"
               @click="onSync"
             >
@@ -87,14 +87,40 @@
             <Button
               variant="secondary"
               size="sm"
-              :disabled="downloadRunning"
+              :disabled="actionBusy"
               title="把歌词已收的曲目下载为本地音乐库文件（音频 + .lrc）"
               @click="onDownloadAll"
             >
               <Download />
               下载全部
             </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              class="text-[var(--ok-danger)]"
+              :disabled="actionBusy"
+              :aria-label="`删除歌单 ${detail.playlist.name}`"
+              @click="openDeleteDialog"
+            >
+              <Trash2 />
+              {{ isDeleting ? '删除中…' : '删除' }}
+            </Button>
           </div>
+        </div>
+
+        <div
+          v-if="deleteError && !deleteDialogOpen"
+          class="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-4 py-2"
+          role="alert"
+        >
+          <span class="min-w-0 truncate text-xs text-[var(--ok-danger)]">{{ deleteError }}</span>
+          <button
+            type="button"
+            class="shrink-0 text-xs text-[var(--ok-text-muted)] hover:text-[var(--ok-text-primary)]"
+            @click="onClearDeleteError"
+          >
+            关闭
+          </button>
         </div>
 
         <div
@@ -172,6 +198,15 @@
       @cancel="onCancelImport"
     />
 
+    <DeleteOnlinePlaylistDialog
+      :open="deleteDialogOpen"
+      :playlist-name="deleteTarget?.name ?? ''"
+      :is-deleting="isDeleting"
+      :error="deleteError"
+      @update:open="onDeleteDialogOpenChange"
+      @confirm="confirmDelete"
+    />
+
     <OnlinePlaylistTaskStatus
       :progress="onlineProgress"
       :error="importError"
@@ -182,14 +217,15 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import { Download, ListMusic, RefreshCw } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import { Download, ListMusic, RefreshCw, Trash2 } from '@lucide/vue';
 import PlaylistListPanel from '../components/PlaylistListPanel.vue';
 import SongListPanel from '../components/SongListPanel.vue';
 import OnlinePlaylistPageHeader from '../components/playlists/OnlinePlaylistPageHeader.vue';
 import OnlinePlaylistTaskStatus from '../components/playlists/OnlinePlaylistTaskStatus.vue';
 import AddOnlinePlaylistDialog from '../components/playlists/AddOnlinePlaylistDialog.vue';
 import NeteaseLoginDialog from '../components/playlists/NeteaseLoginDialog.vue';
+import DeleteOnlinePlaylistDialog from '../components/playlists/DeleteOnlinePlaylistDialog.vue';
 import { Button } from '../components/ui/button';
 import { getPlaylistCoverUrl } from '../utils/coverUrl.js';
 import { formatSyncedAt, platformLabel } from '../utils/remotePlaylistDisplay.js';
@@ -213,6 +249,9 @@ interface Props {
   error: string;
   downloadStatus: RemoteDownloadStatus | null;
   isSyncing: boolean;
+  isDeleting: boolean;
+  deleteError: string;
+  deleteDialogOpen: boolean;
   playingSongId: string | null;
   account: NeteaseAccountController;
   accountState: NeteaseAccountState;
@@ -234,15 +273,19 @@ interface Props {
   onSync: () => void;
   onDownloadAll: () => void;
   onDownloadSong: (songId: string) => void;
+  onDeletePlaylist: (playlistId: number) => Promise<boolean>;
+  onClearDeleteError: () => void;
   onPlaySong: (songId: string) => void;
   onOpenLoginDialog: () => void;
   onOpenImportDialog: () => void;
+  onOpenDeleteDialog: () => void;
   onSubmitLink: () => void;
   onAccountImportStarted: () => void;
   onCancelImport: () => void;
   onDismissTask: () => void;
   onLoginDialogOpenChange: (value: boolean) => void;
   onImportDialogOpenChange: (value: boolean) => void;
+  onDeleteDialogOpenChange: (value: boolean) => void;
   onSwitchToLoginDialog: () => void;
   onImportUrlChange: (value: string) => void;
 }
@@ -259,8 +302,27 @@ const onCancelImport = () => props.onCancelImport();
 const onDismissTask = () => props.onDismissTask();
 const onOpenLoginDialog = () => props.onOpenLoginDialog();
 const onOpenImportDialog = () => props.onOpenImportDialog();
+const onDeleteDialogOpenChange = (value: boolean) => props.onDeleteDialogOpenChange(value);
 
 const downloadRunning = computed(() => props.downloadStatus?.state === 'running');
+const actionBusy = computed(() => props.isDeleting || props.isSyncing || downloadRunning.value);
+const deleteTarget = ref<{ rowId: number; name: string } | null>(null);
+
+const openDeleteDialog = () => {
+  deleteTarget.value = props.detail ? { rowId: props.detail.playlist.rowId, name: props.detail.playlist.name } : null;
+  props.onOpenDeleteDialog();
+};
+
+const confirmDelete = async () => {
+  const target = deleteTarget.value;
+  if (!target || props.isDeleting) {
+    return;
+  }
+  const deleted = await props.onDeletePlaylist(target.rowId);
+  if (deleted) {
+    props.onDeleteDialogOpenChange(false);
+  }
+};
 
 /** 左栏头的「M 首」：全部歌单 `trackCount` 之和（列表口径，与头「N 个歌单」同行）。 */
 const totalTracks = computed(() =>
@@ -307,7 +369,7 @@ const isDownloadDisabled = (songId: string): boolean => {
   if (!track) {
     return true;
   }
-  return Boolean(track.localSongId) || track.lyricState !== 'ok' || downloadRunning.value;
+  return Boolean(track.localSongId) || track.lyricState !== 'ok' || actionBusy.value;
 };
 
 const downloadTitle = (songId: string): string => {
@@ -324,3 +386,18 @@ const downloadTitle = (songId: string): string => {
   return '下载到本地';
 };
 </script>
+
+<style scoped>
+/* 详情壳自己判断可用宽度：视口断点会被 72px 侧栏与左栏偏差放大。
+   容器窄到放不下标题 + 三个动作时，让动作整行换到第二行，标题不再被挤成省略号。 */
+.playlist-detail-shell {
+  container-type: inline-size;
+}
+
+@container (max-width: 620px) {
+  .playlist-detail-header .playlist-detail-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}
+</style>

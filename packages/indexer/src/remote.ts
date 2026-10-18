@@ -5,7 +5,9 @@
  * 歌词经 `remote:` songId **投影**进 `song_lyrics` / `lyric_tokens`（派生数据，可幂等再生）。
  *
  * 本模块只承载：DDL、行级读写助手（纯函数，接受调用方给的 db 句柄）。
- * - 写路径：由 `SqliteIndexer` 的方法在索引库写锁内调用（`index.ts`）；
+ * - 写路径：主要由 `SqliteIndexer` 的方法在索引库写锁内调用（`index.ts`）；
+ *   用户数据表的行级删除助手 `deleteRemotePlaylistRow` 因 main 侧短写需要单独导出，
+ *   事务与写锁仍由调用方持有；
  * - 读路径：桌面端 `remoteLibraryService` 用只读连接调用同一份 SQL（不抄第二份）。
  */
 
@@ -413,6 +415,67 @@ export function readRemotePlaylistTracks(db: Database.Database, playlistId: numb
     )
     .all(playlistId) as RemoteTrackRowShape[];
   return rows.map(mapTrackRow);
+}
+
+export interface DeleteRemotePlaylistResult {
+  deleted: boolean;
+  removedTrackIds: string[];
+  retainedTrackIds: string[];
+}
+
+/**
+ * 删除一张在线歌单及其**本次失去归属**的孤儿远程曲目。
+ *
+ * 调用方负责事务与索引库写锁。判定只针对删除前捕获的成员 songId，刻意不复用全局
+ * `findOrphanRemoteSongIds` —— 后者会把与本次删除无关的历史孤儿一并清掉。
+ *
+ * 保留优先级：仍被其他歌单引用 > 已下载为本地（`local_song_id IS NOT NULL`）> 孤儿。
+ */
+export function deleteRemotePlaylistRow(db: Database.Database, playlistId: number): DeleteRemotePlaylistResult {
+  const playlist = db.prepare('SELECT id FROM remote_playlists WHERE id = ?').get(playlistId) as
+    { id: number } | undefined;
+  if (!playlist) {
+    return { deleted: false, removedTrackIds: [], retainedTrackIds: [] };
+  }
+
+  const memberRows = db
+    .prepare('SELECT song_id AS songId FROM remote_playlist_tracks WHERE playlist_id = ? ORDER BY position ASC')
+    .all(playlistId) as Array<{ songId: string }>;
+  const memberSongIds = memberRows.map((row) => row.songId);
+
+  db.prepare('DELETE FROM remote_playlist_tracks WHERE playlist_id = ?').run(playlistId);
+  db.prepare('DELETE FROM remote_playlists WHERE id = ?').run(playlistId);
+
+  const classify = db.prepare(
+    `SELECT
+       t.local_song_id AS localSongId,
+       EXISTS (
+         SELECT 1 FROM remote_playlist_tracks pt WHERE pt.song_id = t.song_id
+       ) AS referenced
+     FROM remote_tracks t
+     WHERE t.song_id = ?`
+  );
+
+  const removedTrackIds: string[] = [];
+  const retainedTrackIds: string[] = [];
+  for (const songId of memberSongIds) {
+    const row = classify.get(songId) as { localSongId: string | null; referenced: number } | undefined;
+    if (!row) {
+      continue;
+    }
+    if (row.referenced !== 0 || row.localSongId !== null) {
+      retainedTrackIds.push(songId);
+    } else {
+      removedTrackIds.push(songId);
+    }
+  }
+
+  if (removedTrackIds.length > 0) {
+    deleteLyricsForSongIds(db, removedTrackIds);
+    deleteRemoteTrackRows(db, removedTrackIds);
+  }
+
+  return { deleted: true, removedTrackIds, retainedTrackIds };
 }
 
 /** 孤儿：不属于任何歌单、且没有本地下载链接的远程曲目。 */

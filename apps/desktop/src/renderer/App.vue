@@ -336,7 +336,8 @@ watch(
 // 进入视图/切换选中时取数；离开视图不轮询、只保留已取数据。
 const remotePlaylists = useRemotePlaylists({
   selectedId: nav.currentPlaylistId,
-  isActive: isPlaylistViewActive
+  isActive: isPlaylistViewActive,
+  selectPlaylist: (id) => nav.navigateToPlaylist(id)
 });
 const onlinePlaylistEntry = useOnlinePlaylistEntry({
   isActive: isPlaylistViewActive,

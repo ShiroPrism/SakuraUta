@@ -20,6 +20,7 @@ import Database from 'better-sqlite3';
 import { StubJpNlpAnalyzer } from '@okashi/jp-nlp';
 import {
   SqliteIndexer,
+  deleteRemotePlaylistRow,
   readRemotePlaylistRow,
   readRemotePlaylistSummaries,
   readRemotePlaylistTracks,
@@ -302,4 +303,221 @@ test('已下载为本地（投影退役）：单曲投影与收敛重投影都�
   const afterRebuild = await indexer.reprojectRemoteLyrics();
   assert.deepEqual(afterRebuild, { projected: 0, total: 0 });
   assert.equal(countRemoteLyricRows(dbPath, songId), 0);
+});
+
+test('deleteRemotePlaylistRow：只删本次失去归属的未下载曲目及其投影，不误删历史孤儿', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const indexer = makeIndexer(dir, dbPath);
+
+  const playlistId = await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'DEL1', name: '待删歌单' });
+  const memberId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '6101',
+    title: '仅本歌单曲目',
+    artists: ['X'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  await indexer.finalizeRemotePlaylist(playlistId, [memberId]);
+  const unrelatedOrphanId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '6102',
+    title: '历史孤儿',
+    artists: ['Y'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  await indexer.projectRemoteTrack(memberId);
+  await indexer.projectRemoteTrack(unrelatedOrphanId);
+
+  const db = new Database(dbPath);
+  try {
+    const result = deleteRemotePlaylistRow(db, playlistId);
+    assert.deepEqual(result, {
+      deleted: true,
+      removedTrackIds: [memberId],
+      retainedTrackIds: []
+    });
+  } finally {
+    db.close();
+  }
+
+  const danglingMemberships = readSql<{ count: number }>(
+    dbPath,
+    'SELECT COUNT(*) AS count FROM remote_playlist_tracks WHERE playlist_id = ?',
+    playlistId
+  );
+  assert.equal(Number(danglingMemberships[0]?.count ?? 0), 0, '不得留下悬空成员关系');
+  assert.equal(countRemoteLyricRows(dbPath, memberId), 0, '孤儿投影随行删除');
+  assert.equal(countRemoteTokenRows(dbPath, memberId), 0);
+  assert.equal(countRemoteLyricRows(dbPath, unrelatedOrphanId), 2, '与本次删除无关的历史孤儿投影保留');
+  const readDb = new Database(dbPath, { readonly: true });
+  try {
+    assert.equal(readRemoteTrackRecord(readDb, memberId), null);
+    assert.ok(readRemoteTrackRecord(readDb, unrelatedOrphanId), '历史孤儿行不得被顺带清理');
+    assert.equal(readRemotePlaylistRow(readDb, playlistId), null);
+    assert.deepEqual(readRemotePlaylistSummaries(readDb), []);
+  } finally {
+    readDb.close();
+  }
+});
+
+test('deleteRemotePlaylistRow：共有曲目保留，另一张歌单成员与投影完整', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const indexer = makeIndexer(dir, dbPath);
+
+  const playlistA = await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'DEL2A', name: 'A' });
+  const playlistB = await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'DEL2B', name: 'B' });
+  const sharedId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '6201',
+    title: '共有曲目',
+    artists: ['X'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  const exclusiveId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '6202',
+    title: 'A 独有',
+    artists: ['Y'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  await indexer.finalizeRemotePlaylist(playlistA, [sharedId, exclusiveId]);
+  await indexer.finalizeRemotePlaylist(playlistB, [sharedId]);
+  await indexer.projectRemoteTrack(sharedId);
+  await indexer.projectRemoteTrack(exclusiveId);
+
+  const db = new Database(dbPath);
+  try {
+    const result = deleteRemotePlaylistRow(db, playlistA);
+    assert.deepEqual(result, {
+      deleted: true,
+      removedTrackIds: [exclusiveId],
+      retainedTrackIds: [sharedId]
+    });
+  } finally {
+    db.close();
+  }
+
+  assert.equal(countRemoteLyricRows(dbPath, sharedId), 2, '仍被 B 引用时投影保留');
+  assert.equal(countRemoteLyricRows(dbPath, exclusiveId), 0);
+  const readDb = new Database(dbPath, { readonly: true });
+  try {
+    assert.ok(readRemoteTrackRecord(readDb, sharedId));
+    assert.equal(readRemotePlaylistRow(readDb, playlistA), null);
+    assert.ok(readRemotePlaylistRow(readDb, playlistB), 'B 仍存在');
+    assert.deepEqual(
+      readRemotePlaylistTracks(readDb, playlistB).map((track) => track.songId),
+      [sharedId],
+      'B 的成员与顺序不变'
+    );
+    assert.deepEqual(
+      readRemotePlaylistSummaries(readDb).map((item) => [item.externalPlaylistId, item.trackCount]),
+      [['DEL2B', 1]]
+    );
+  } finally {
+    readDb.close();
+  }
+});
+
+test('deleteRemotePlaylistRow：已下载曲目、本地曲库与 song_state 保留', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const indexer = makeIndexer(dir, dbPath);
+  await indexer.index();
+
+  const playlistId = await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'DEL3', name: '已下载' });
+  const downloadedId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '6301',
+    title: '已下载曲目',
+    artists: ['X'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  await indexer.finalizeRemotePlaylist(playlistId, [downloadedId]);
+  await indexer.projectRemoteTrack(downloadedId);
+  await indexer.markRemoteDownloaded([downloadedId], () => 'local-downloaded-1');
+
+  const songStateBefore = readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_state')[0]?.count;
+  const localLyricsBefore = readSql<{ count: number }>(
+    dbPath,
+    "SELECT COUNT(*) AS count FROM song_lyrics WHERE song_id NOT LIKE 'remote:%'"
+  )[0]?.count;
+
+  const db = new Database(dbPath);
+  try {
+    const result = deleteRemotePlaylistRow(db, playlistId);
+    assert.deepEqual(result, {
+      deleted: true,
+      removedTrackIds: [],
+      retainedTrackIds: [downloadedId]
+    });
+  } finally {
+    db.close();
+  }
+
+  const readDb = new Database(dbPath, { readonly: true });
+  try {
+    const record = readRemoteTrackRecord(readDb, downloadedId);
+    assert.ok(record, '已下载曲目的 remote_tracks 行必须保留');
+    assert.equal(record?.localSongId, 'local-downloaded-1');
+  } finally {
+    readDb.close();
+  }
+  assert.equal(countRemoteLyricRows(dbPath, downloadedId), 0, '下载时已退役，删除歌单也不复活');
+  assert.equal(
+    readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_state')[0]?.count,
+    songStateBefore,
+    '本地 song_state 不受删除歌单影响'
+  );
+  assert.equal(
+    readSql<{ count: number }>(dbPath, "SELECT COUNT(*) AS count FROM song_lyrics WHERE song_id NOT LIKE 'remote:%'")[0]
+      ?.count,
+    localLyricsBefore,
+    '本地搜索语料不受删除歌单影响'
+  );
+});
+
+test('deleteRemotePlaylistRow：不存在的歌单返回 deleted=false 且零写入', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const indexer = makeIndexer(dir, dbPath);
+  const playlistId = await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'DEL4', name: '保留' });
+  const trackId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: '6401',
+    title: '保留曲目',
+    artists: ['X'],
+    lyricState: 'ok',
+    lyricLrc: REMOTE_LRC_A
+  });
+  await indexer.finalizeRemotePlaylist(playlistId, [trackId]);
+  await indexer.projectRemoteTrack(trackId);
+
+  const countsBefore = {
+    playlists: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM remote_playlists')[0]?.count,
+    tracks: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM remote_tracks')[0]?.count,
+    memberships: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM remote_playlist_tracks')[0]?.count,
+    lyrics: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_lyrics')[0]?.count
+  };
+
+  const db = new Database(dbPath);
+  try {
+    assert.deepEqual(deleteRemotePlaylistRow(db, 999_999), {
+      deleted: false,
+      removedTrackIds: [],
+      retainedTrackIds: []
+    });
+  } finally {
+    db.close();
+  }
+
+  const countsAfter = {
+    playlists: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM remote_playlists')[0]?.count,
+    tracks: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM remote_tracks')[0]?.count,
+    memberships: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM remote_playlist_tracks')[0]?.count,
+    lyrics: readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_lyrics')[0]?.count
+  };
+  assert.deepEqual(countsAfter, countsBefore);
 });

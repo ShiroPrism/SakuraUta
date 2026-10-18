@@ -23,7 +23,7 @@
 5. 全部查询面（`searchAny` / `wordStats` / 命中上下文）只依赖 `song_lyrics + lyric_tokens`，无文件依赖；`/api/songs` 走 `song_state`（本地语义，文件夹树也吃这份数据）。
 6. 播放入口是**单点**：`useAudioPlayer.playResult → getSongAudioUrl(songId)`，且全局播放 / 影子播放 / 五十音试听共用 `utils/audioUrl.ts` 的唯一拼接规则；`/api/audio-file` 已有 Range/206 实现可作模板。
 7. `GroupedSearchResult` **不带标题**，renderer 从 songId 反解析（`stripMediaPrefix` / `parseSongIdFallback`）——`remote:` id 会原样漏到卡片、队列、底栏。
-8. 功能导入口（0.40.0）已存在：`packages/music-import`（Meting provider 层，`@meting/core` 唯一引用点）+ `importService` + `/api/import/*` + `ImportView`；Meting `pic()` 可用、格式化曲目含 `pic_id`，可支撑独立封面资源。
+8. 功能导入口（0.40.0）已存在：`packages/music-import`（Meting provider 层，`@meting/core` 唯一引用点）+ `importService` + `/api/import/*` + `ImportView`（ADR-0046 后为在线歌单页的添加弹窗）；Meting `pic()` 可用、格式化曲目含 `pic_id`，可支撑独立封面资源。
 
 **与 ADR-0041 的关系（有意反转，需记录）**：ADR-0041（2026-10-03）把「在线流播放」「混合曲库（远程条目进库）」「写 SQLite 记录导入/同步水位」「歌单同步」列为**被否决/推迟**，其支点是「导入产物 = 普通本地文件，对索引链路零 schema 改动」。本需求的产品定位升级为**在线为常态、下载为可选**，四者全部回归且必须落地。反转支点：ADR-0041 规避的「schema 污染」风险，其真正的解法是 **ADR-0011 早已识别的「派生表 / 用户数据表」分层**——本 ADR 兑现该分层，而非让远程条目寄生在 `song_state`。ADR-0041 对**下载到本地**这条路径的决策（取源/换源/歌词链/落盘形态）继续有效。
 

@@ -140,7 +140,7 @@ Spotify 官方 Web API 本身不提供音频（仅 30 秒 `preview_url`）；唯
 
 `platform_marked`（平台标记不可播）/ `no_match`（换源未命中）/ `no_url`（命中但直链为空）三类**补救手段完全不同**（分别对应换腿、修匹配、需登录态），合并为单一计数会让「接口腐烂」伪装成「用户没版权」——发现 2 中tencent 与 kuwo 两个故障长期不可见，正源于此。
 
-同时修复 `onlineProgress.results` 恒为 `[]`（`importService.ts:262`）导致逐曲列表从不渲染的问题。显示位置为**导入页**（`ImportView.vue`），不在在线歌单页另设。
+同时修复 `onlineProgress.results` 恒为 `[]`（`importService.ts:262`）导致逐曲列表从不渲染的问题。显示位置为**导入弹窗**（`OnlinePlaylistLinkImport.vue`，ADR-0046 起由在线歌单页承载），不在在线歌单列表另设。
 
 **5.1 归类优先级：`platform_marked` 是根因，优先于换源失败。**
 

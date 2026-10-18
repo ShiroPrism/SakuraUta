@@ -33,7 +33,7 @@
 | `/word-stats` | word-stats | WordStatsView |
 | `/gojuuon` | gojuuon | GojuuonView |
 | `/tokenize` | tokenize | TokenizerView |
-| `/import` | import | ImportView |
+| `/import` | import | ImportView（ADR-0046 已删除） |
 | `/settings` | settings | SettingsView |
 | `/:pathMatch(.*)*` | — | redirect → `/`（兜底） |
 
@@ -74,7 +74,7 @@
 
 - URL 带 `#/` 前缀，不如 history 模式干净（Electron 本地文件的硬约束）。
 - `viewBindings` 是一张 ~200 行的手写映射表，新增 View 时必须同步补一个 case；漏写不会有类型错误，只有运行时空白/缺 props。
-- 既有死监听按原样保留：ImportView 的 `update:url` 事件在 App 侧历史上监听的是 `update-url`（不匹配，等于从未生效），迁移时保持死监听而非顺手修复，避免行为变化。
+- 既有死监听按原样保留：ImportView 的 `update:url` 事件在 App 侧历史上监听的是 `update-url`（不匹配，等于从未生效），迁移时保持死监听而非顺手修复，避免行为变化。该视图已在 ADR-0046 中删除，监听随之消失。
 
 ### 遗留债务（不在本任务修）
 

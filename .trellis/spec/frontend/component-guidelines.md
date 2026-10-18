@@ -115,6 +115,11 @@ const emit = defineEmits<{
   ⚠️ `typecheck` 与 `build` **都抓不到**（`.vue` 不在类型检查范围），只有实机能发现。
   **改法**：三层一起改 —— View 的 `interface Props` + 模板 `:tts-xxx="ttsXxx"` 转发 + 绑定表；
   改完在实机上**逐页走一遍**（不只走被改的那页），因为连坐的是整个 RouterView。
+- **嵌套在对象 prop 里的 Ref 不会被模板深层解包**：把整个 controller 作为 `:account="neteaseAccount"` 传入时，
+  模板里的 `account.qr` / `account.isLoggedIn` 仍是 `Ref` 对象，不会随内部状态自动更新，表现为二维码、
+  登录态或加载态停在旧快照。组件内必须用 `computed(() => props.account.qr.value)` 这类显式投影，
+  模板只消费投影后的普通值，动作继续转发 controller 方法；结构回归见
+  `apps/desktop/tests/netease-account-panel-binding.test.mjs`。
 - **工具栏/开关放在状态分支链之内**：内容被收起 + 面板进空态 = 开关一起消失，用户无法恢复（见 Styling 最后一条）。
 - **顺手把 `select-none` 撒在面板容器或全局**：会禁掉本该可选的诊断/元信息文本（见 Styling 的 `user-select` 作用域条款）。
 - **把 `truncate` 当成"防挤压"手段**：`truncate` 是 `overflow:hidden` + `text-overflow:ellipsis` + `white-space:nowrap`，

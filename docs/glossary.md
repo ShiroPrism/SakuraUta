@@ -142,7 +142,7 @@
 
 | 术语 | 定义 |
 |------|------|
-| **账号连接（Account Connection）** | 用户可选接入**自己**网易云账号的能力：扫码登录 + 会话持久化 + 登录态取源 + 个人歌单。纯增量开关——未连接时匿名链路逐字不变。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §在线歌单与导入。 |
+| **账号连接（Account Connection）** | 用户可选接入**自己**网易云账号的能力：扫码登录 + 会话持久化 + 登录态取源 + 个人歌单。登录入口在在线歌单页的「网易云账号」弹窗，个人歌单入口在「添加在线歌单」弹窗；纯增量开关——未连接时匿名链路逐字不变。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §在线歌单与导入。 |
 | **登录态通道（`netease-session`）** | 取源链**最前段**的解析通道（`SourceChannel` 第三值）：用账号 cookie 解析直链；会员曲可得完整音源，非会员仍返回 30 秒试听片段 ⇒ **必须过完整性闸门**（`completeness.ts`：`freeTrialInfo` 优先 + 字节/时长指纹，单一实现）。播放/下载沿用 `remote_tracks.source_channel` 落库值。 |
 | **会话存储（netease-session.bin）** | `data/` 下 `safeStorage` **加密**的会话文件（cookie + 展示资料）；加密不可用**不降级明文**（会话仅本次运行，UI 明示 `storage: 'memory'`）。凭据只进 Main，HTTP 响应/日志均不含 cookie。唯一放宽 = `workerData` 内存传递（import-online / download-remote 的取源在 worker 内，ADR-0045 显式记录）。 |
 | **扫码登录四态** | `login/qrcode/client/login` 的 800 已过期 / 801 待扫码 / 802 已扫码待确认 / 803 已确认（响应 set-cookie 携带登录凭据）。轮询由 renderer 驱动、关面板即停；803 后以 `w/nuser/account/get` 读资料（`anonimous` 壳 = 未登录）。 |

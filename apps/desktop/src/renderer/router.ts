@@ -1,20 +1,9 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import {
-  Search,
-  Library,
-  FolderTree,
-  Download,
-  ListMusic,
-  ChartColumn,
-  Grid3x3,
-  ScanText,
-  Settings
-} from '@lucide/vue';
+import { Search, Library, FolderTree, ListMusic, ChartColumn, Grid3x3, ScanText, Settings } from '@lucide/vue';
 import SearchView from './views/SearchView.vue';
 import LibraryView from './views/LibraryView.vue';
 import FoldersView from './views/FoldersView.vue';
-import ImportView from './views/ImportView.vue';
 import PlaylistView from './views/PlaylistView.vue';
 import WordStatsView from './views/WordStatsView.vue';
 import GojuuonView from './views/GojuuonView.vue';
@@ -41,10 +30,8 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
   // 「文件夹」= 按磁盘目录浏览曲库（领域术语是「曲库目录」，见 CONTEXT.md）。
   // 位置紧随「歌曲」：两者是同一份数据的两种切法，相邻才读得出这层关系。
   { id: 'folders', label: '文件夹', icon: FolderTree },
-  // 「导入」把外部歌单接进来；「歌单」是已接入的在线歌单中心（ADR-0042）。
-  // 两者同属"把外部内容接进应用"这一簇，相邻放置；其余是学习/分析视图，设置收尾。
-  { id: 'import', label: '导入', icon: Download },
-  { id: 'playlists', label: '歌单', icon: ListMusic },
+  // 在线歌单是外部内容唯一的顶层入口（ADR-0046）；其余是学习/分析视图，设置收尾。
+  { id: 'playlists', label: '在线歌单', icon: ListMusic },
   { id: 'word-stats', label: '歌词统计', icon: ChartColumn },
   { id: 'gojuuon', label: '五十音', icon: Grid3x3 },
   { id: 'tokenize', label: '分词', icon: ScanText },
@@ -60,7 +47,6 @@ const routes: RouteRecordRaw[] = [
   // 选中目录走 query（`?dir=<绝对目录路径>`）：多根下相对路径会重名，且视图内 state
   // 无法在刷新后恢复。hash 模式下 query 随 fullPath 一起进 localStorage（见 afterEach）。
   { path: '/folders', name: 'folders', component: FoldersView },
-  { path: '/import', name: 'import', component: ImportView },
   // 选中歌单走 query（`?id=<rowId>`）：与 `/folders?dir=` 同一形制（参数，不是子视图），
   // 刷新/重启后靠 localStorage 里的 fullPath 恢复（见文件尾 afterEach）。
   { path: '/playlists', name: 'playlists', component: PlaylistView },

@@ -1,6 +1,6 @@
 /**
- * 回归检查：两个原型页（首页=最近播放 / 歌单）已彻底移除，「导入」原型页的 mock 语义不得复活
- * （该页已于 0.40.0 以**真实功能**重建），且「搜词」是落地页（0.34.0）。
+ * 回归检查：两个原型页（首页=最近播放 / 歌单）已彻底移除，「导入」原型页的 mock 语义不得复活；
+ * 「导入」顶层页已由在线歌单页吸收（ADR-0046），且「搜词」是落地页（0.34.0）。
  *
  * 用法：
  *   pnpm check:prototype-pages                                    # 扫本仓库（默认）
@@ -88,18 +88,8 @@ const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts')
 // ── 契约常量（唯一定义处；下面几组断言都从同一份常量出发）────────────────────
 // ⚠️ 「导入」自 0.40.0、「歌单」自 0.41.0 起以**真实功能**重建（外部歌单导入 / 在线歌单中心，
 // ADR-0041/0042），故回到本清单——本脚本的反 mock 语义不受影响（纯 mock 的原型数据仍在组 D 的死符号清单里）。
-const EXPECTED_VIEWS = [
-  'search',
-  'library',
-  'folders',
-  'import',
-  'playlists',
-  'word-stats',
-  'gojuuon',
-  'tokenize',
-  'settings'
-];
-const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '导入', '歌单', '歌词统计', '五十音', '分词', '设置'];
+const EXPECTED_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'gojuuon', 'tokenize', 'settings'];
+const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '在线歌单', '歌词统计', '五十音', '分词', '设置'];
 
 const read = (file) => {
   try {
@@ -136,7 +126,7 @@ const sliceArrayLiteral = (source, marker) => {
 };
 
 // ── 断言组 A：侧栏契约 ───────────────────────────────────────────────────────
-test('A. 侧栏恰好 9 项，id 与 label 序列固定（搜词在首项）', () => {
+test('A. 侧栏恰好 8 项，id 与 label 序列固定（搜词在首项）', () => {
   const source = read(ROUTER_SOURCE);
   const block = sliceArrayLiteral(source, 'export const SIDEBAR_ITEMS');
   // ⚠️ 引号一律写成 `['"]` 字符类：把某条写成双引号时，`'…'` 形状的正则会**静默跳过**它
@@ -198,7 +188,7 @@ test('C. ViewId 联合类型与侧栏 id 集合完全一致', () => {
   assert.ok(declaration, 'types/ui.ts 里找不到 ViewId 联合类型声明');
 
   const members = [...declaration[1].matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]);
-  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 9 个顶层视图 id（顺序不作要求，集合必须相等）');
+  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 8 个顶层视图 id（顺序不作要求，集合必须相等）');
 });
 
 // ── 断言组 D：死符号零命中 ───────────────────────────────────────────────────

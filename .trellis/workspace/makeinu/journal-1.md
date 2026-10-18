@@ -1010,3 +1010,28 @@ Session summary was not supplied.
 
 - 远端同步需要显式 force-push；本任务未执行
 - 另行评估 .trellis/.version 0.6.14 与恢复模板 0.6.17 的迁移
+
+
+## Session 36: 在线歌单统一入口与双弹窗收尾
+<!-- trellis-session: v=2 fp=17553847528ace66 -->
+
+**Date**: 2026-10-18
+**Task**: 在线歌单统一入口与双弹窗收尾
+**Branch**: `codex/unified-online-playlist-entry`
+
+### Summary
+
+将独立导入页收敛到在线歌单页：登录弹窗承载网易云账号与账号歌单，添加弹窗仅承载链接导入；页面常驻账号状态与唯一 CTA，导入任务改为右下固定浮层。修复头像查询串 404、导入锁缓存冻结与重启后无法再次导入，补网易云单平台输入门禁、完成自动选中与单一账号 owner 回归。已通过 typecheck、package tests、check:renderer 122/122、check:architecture 11/11、check:app-shell 5/5、check:prototype-pages 5/5 与 desktop build；任务已归档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `109e626` | docs: 收敛在线歌单入口并记录 ADR-0046 |
+| `8f1535f` | feat(desktop): 统一网易云账号状态并修复导入锁自愈 |
+| `30f72f9` | feat(desktop): 在线歌单页接入账号与导入弹窗 |
+| `26d0247` | refactor(desktop): 删除独立导入页与旧导航入口 |
+
+### Status
+
+[OK] **Completed**

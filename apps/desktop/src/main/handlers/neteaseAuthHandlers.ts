@@ -236,7 +236,9 @@ export async function handleNeteaseAuthAvatarRequest(
   res: ServerResponse,
   ctx: NeteaseAuthHandlerContext
 ): Promise<boolean> {
-  if (req.url !== '/api/netease-auth/avatar' || req.method !== 'GET') {
+  // Renderer 会在 URL 上带 `v=<uid>` 作为头像缓存键；路径判定必须忽略查询串。
+  const pathname = new URL(req.url ?? '', 'http://local').pathname;
+  if (pathname !== '/api/netease-auth/avatar' || req.method !== 'GET') {
     return false;
   }
   try {

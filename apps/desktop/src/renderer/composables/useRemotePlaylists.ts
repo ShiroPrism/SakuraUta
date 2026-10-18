@@ -45,6 +45,45 @@ interface UseRemotePlaylistsOptions {
   isActive: Ref<boolean>;
 }
 
+/** 尾随 single-flight：同刻至多一请求在飞；飞行中再来的请求合并成固定的一拍尾随。 */
+export function useSingleFlight(): <T>(operation: () => Promise<T>) => Promise<T> {
+  let pending: Promise<unknown> | null = null;
+  let trailing: Promise<unknown> | null = null;
+  return <T>(operation: () => Promise<T>): Promise<T> => {
+    // 已有刷新在飞时，本次请求必须排队再跑一拍。复用旧请求会漏掉“请求发出后”才落库的
+    // 新歌单，导入完成后的自动选中就会找不到目标。
+    if (trailing) {
+      return trailing as Promise<T>;
+    }
+    if (pending) {
+      const settled = pending.then(
+        () => operation(),
+        () => operation()
+      );
+      const queued = settled.then((value) => {
+        pending = null;
+        return value;
+      });
+      trailing = queued;
+      void queued.finally(() => {
+        pending = null;
+        if (trailing === queued) {
+          trailing = null;
+        }
+      });
+      return queued;
+    }
+    const request = operation();
+    pending = request;
+    request.finally(() => {
+      if (pending === request) {
+        pending = null;
+      }
+    });
+    return request;
+  };
+}
+
 export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   const playlists = ref<RemotePlaylistSummary[]>([]);
   const detail = ref<RemotePlaylistDetail | null>(null);
@@ -68,6 +107,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
 
   let downloadPollTimer: ReturnType<typeof setTimeout> | null = null;
   let syncPollToken = 0;
+  const runListRequest = useSingleFlight();
 
   const stopActionPolling = (): void => {
     syncPollToken += 1;
@@ -104,20 +144,19 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
   };
 
   const loadList = async (): Promise<void> => {
-    if (isLoadingList.value) {
-      return;
-    }
-    isLoadingList.value = true;
-    error.value = '';
-    try {
-      const payload = await apiGet<{ playlists?: unknown }>('/api/remote-playlists', '加载在线歌单列表');
-      playlists.value = Array.isArray(payload.playlists) ? (payload.playlists as RemotePlaylistSummary[]) : [];
-    } catch (err) {
-      error.value = apiErrorMessage(err, '加载在线歌单列表失败');
-    } finally {
-      isLoadingList.value = false;
-    }
-    applySelection();
+    await runListRequest(async () => {
+      isLoadingList.value = true;
+      error.value = '';
+      try {
+        const payload = await apiGet<{ playlists?: unknown }>('/api/remote-playlists', '加载在线歌单列表');
+        playlists.value = Array.isArray(payload.playlists) ? (payload.playlists as RemotePlaylistSummary[]) : [];
+      } catch (err) {
+        error.value = apiErrorMessage(err, '加载在线歌单列表失败');
+      } finally {
+        isLoadingList.value = false;
+      }
+      applySelection();
+    });
   };
 
   const loadDetail = async (playlistId: number): Promise<void> => {
@@ -200,7 +239,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
 
   const downloadTrack = (songId: string): Promise<void> => startDownload({ songIds: [songId] });
 
-  /** 同步：POST 启动后轮询导入进度（与导入视图同一条状态源），终态刷新详情。 */
+  /** 同步：POST 启动后轮询导入进度（与导入弹窗同一条状态源），终态刷新详情。 */
   const syncPlaylist = async (): Promise<void> => {
     const id = options.selectedId.value;
     if (!id || isSyncing.value) {

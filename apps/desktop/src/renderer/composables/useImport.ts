@@ -14,6 +14,11 @@ export type ImportState = 'idle' | 'running' | 'done' | 'cancelled' | 'failed';
 /** 导入模式（ADR-0042）：online = 仅保存在线；landing = 下载全部到本地。 */
 export type ImportMode = 'online' | 'landing';
 
+export interface ImportCompletion {
+  mode: ImportMode;
+  playlist: { platform: ImportPlatformId; id: string; name: string; trackCount: number };
+}
+
 /**
  * 平台展示名。镜像 `@okashi/music-import` 的 `PLATFORM_LABELS`（该包不在 renderer 运行时依赖面，
  * 且导入它会把 `@meting/core` 拖进渲染进程）—— 这里只作展示映射，不含任何平台域名。
@@ -127,14 +132,18 @@ export type ImportStatusResponse =
 
 interface UseImportOptions {
   /**
-   * 当前是否停留在导入视图。离开视图时停掉轮询（进度状态保留，不清数据）；
+   * 当前是否停留在在线歌单视图。离开视图时停掉轮询（进度状态保留，不清数据）；
    * 回到视图且任务仍在运行时自动续上轮询 —— 轮询只服务「看得到的运行中任务」。
    */
   isActive: Ref<boolean>;
+  /** 在线任务进入 done 时通知页面编排层；轮询生命周期仍归本模块。 */
+  onOnlineCompleted?: (completion: ImportCompletion) => void;
 }
 
 /** 运行中轮询间隔（design.md §7）。 */
 const POLL_INTERVAL_MS = 800;
+/** 轮询失败后的重试间隔：比正常节拍慢，既不自锁也不高频打本地服务。 */
+const POLL_ERROR_RETRY_MS = 2000;
 
 export function useImport(options: UseImportOptions) {
   const url = ref('');
@@ -150,6 +159,20 @@ export function useImport(options: UseImportOptions) {
   // timer 句柄同步清掉，避免停后仍有挂起的下一拍。
   let pollTimer: ReturnType<typeof setTimeout> | null = null;
   let pollToken = 0;
+  let completionKey = '';
+
+  const readCompletionKey = (payload: ImportStatusResponse): string | null => {
+    if (payload.mode !== 'online' || payload.progress.state !== 'done' || !payload.progress.playlist) {
+      return null;
+    }
+    return [
+      payload.mode,
+      payload.progress.playlist.platform,
+      payload.progress.playlist.id,
+      payload.progress.startedAt,
+      payload.progress.finishedAt
+    ].join('|');
+  };
 
   const stopPolling = (): void => {
     pollToken += 1;
@@ -179,6 +202,15 @@ export function useImport(options: UseImportOptions) {
         return;
       }
       status.value = payload;
+      const nextCompletionKey = readCompletionKey(payload);
+      const completedPlaylist = payload.mode === 'online' ? payload.progress.playlist : undefined;
+      if (completedPlaylist && nextCompletionKey !== null && completionKey !== nextCompletionKey) {
+        completionKey = nextCompletionKey;
+        options.onOnlineCompleted?.({
+          mode: payload.mode,
+          playlist: completedPlaylist
+        });
+      }
       // 终态一律停：done / cancelled / failed 都不再排下一拍。
       pollTimer = payload.progress.state === 'running' ? setTimeout(() => void readStatus(), POLL_INTERVAL_MS) : null;
     } catch (err) {
@@ -186,7 +218,9 @@ export function useImport(options: UseImportOptions) {
         return;
       }
       error.value = apiErrorMessage(err, '获取导入进度失败');
-      pollTimer = null;
+      // 单拍网络失败不得让「running」永久冻结：链若就此停掉，`status` 会一直停在 running，
+      // 渲染层的「已有导入任务正在运行」守卫随后会锁死所有入口。保持重试，直到拿到终态。
+      pollTimer = state.value === 'running' ? setTimeout(() => void readStatus(), POLL_ERROR_RETRY_MS) : null;
     }
   };
 
@@ -201,6 +235,39 @@ export function useImport(options: UseImportOptions) {
    */
   const syncStatusNow = (): void => {
     startPolling();
+  };
+
+  /**
+   * 立即与后端对齐一次任务状态（**可 await**）。
+   *
+   * 为什么要保留它：轮询失败虽然会按较慢节拍重试，但本地快照仍可能在一段时间内停在
+   * `running`；若 renderer 拿这份缓存当锁，「已有导入任务正在运行」会暂时拒绝后续入口。
+   * 用户报告的「取消 / 再次导入后无法再导入」正是缓存与后端分叉的路径。所以在拒绝一次
+   * 导入之前，必须先用后端真值裁决，而不是信本地缓存。
+   */
+  const refreshStatusNow = async (): Promise<ImportState | null> => {
+    // 先停掉当前链：世代号自增后，任何仍在飞的旧轮询响应都会弃权，
+    // 不会把刚对齐出的终态又覆盖回旧的 running。
+    stopPolling();
+    const token = pollToken;
+    try {
+      const payload = await apiGet<ImportStatusResponse>('/api/import/status', '导入进度');
+      if (token !== pollToken) {
+        return null;
+      }
+      status.value = payload;
+      if (payload.progress.state === 'running') {
+        // 仍在前台看得到任务：续上唯一一条轮询链。
+        startPolling();
+      }
+      return payload.progress.state;
+    } catch (err) {
+      if (token !== pollToken) {
+        return null;
+      }
+      error.value = apiErrorMessage(err, '获取导入进度失败');
+      return null;
+    }
   };
 
   // 离开视图停轮询；回到视图且仍在跑时续上（终态不续）。
@@ -225,6 +292,7 @@ export function useImport(options: UseImportOptions) {
     error.value = '';
     preview.value = null;
     status.value = null;
+    completionKey = '';
     try {
       preview.value = await apiPost<ImportPreview>('/api/import/preview', '歌单预览', { url: value });
     } catch (err) {
@@ -235,10 +303,13 @@ export function useImport(options: UseImportOptions) {
     }
   };
 
-  /** 开始导入：POST /api/import/start {mode}。启动后立即拉一次状态并进入 800ms 轮询。 */
-  const start = async (): Promise<void> => {
+  /**
+   * 开始导入：POST /api/import/start {mode}。启动后立即拉一次状态并进入 800ms 轮询。
+   * 返回是否真的启动了 —— 调用方据此给出显式反馈，而不是静默什么都不发生。
+   */
+  const start = async (): Promise<boolean> => {
     if (!canStart.value) {
-      return;
+      return false;
     }
     isStarting.value = true;
     error.value = '';
@@ -247,8 +318,12 @@ export function useImport(options: UseImportOptions) {
         mode: mode.value
       });
       startPolling();
+      return true;
     } catch (err) {
       error.value = apiErrorMessage(err, '无法开始导入');
+      // 后端 409 说明确有任务在跑：立刻对齐一次，避免本地状态与后端分叉后锁死入口。
+      void refreshStatusNow();
+      return false;
     } finally {
       isStarting.value = false;
     }
@@ -273,6 +348,19 @@ export function useImport(options: UseImportOptions) {
     url.value = '';
     preview.value = null;
     status.value = null;
+    completionKey = '';
+    error.value = '';
+    isLoadingPreview.value = false;
+    isStarting.value = false;
+  };
+
+  /** 只清理输入 / 预览反馈，保留任务状态条可继续呈现运行中与终态。 */
+  const resetForm = (): void => {
+    if (isRunning.value) {
+      return;
+    }
+    url.value = '';
+    preview.value = null;
     error.value = '';
     isLoadingPreview.value = false;
     isStarting.value = false;
@@ -299,6 +387,8 @@ export function useImport(options: UseImportOptions) {
     start,
     cancel,
     reset,
-    syncStatusNow
+    resetForm,
+    syncStatusNow,
+    refreshStatusNow
   };
 }

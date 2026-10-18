@@ -7,7 +7,7 @@
  * - cookie 从不经过这里（响应体里也没有）。
  */
 
-import { computed, ref } from 'vue';
+import { computed, ref, watch, type Ref } from 'vue';
 
 import type {
   NeteaseAccountPlaylist,
@@ -24,17 +24,24 @@ import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 /** 扫码状态轮询间隔（快于导入进度——扫码是个交互动作，等待感要低）。 */
 const QR_POLL_INTERVAL_MS = 2000;
 
-interface QrSession {
+export interface NeteaseQrSession {
   key: string;
   svg: string;
   state: NeteaseQrUiStatus;
 }
 
-export function useNeteaseAccount() {
+export interface UseNeteaseAccountOptions {
+  /**
+   * 页面活跃判据。**只驱动扫码轮询的启停**；账号状态的生命周期由弹窗 / 页头显式控制。
+   */
+  isActive?: Ref<boolean>;
+}
+
+export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
   const status = ref<NeteaseAuthStatusResponse | null>(null);
   const playlists = ref<NeteaseAccountPlaylist[] | null>(null);
   const liked = ref<NeteaseAuthPlaylistsResponse['liked'] | null>(null);
-  const qr = ref<QrSession | null>(null);
+  const qr = ref<NeteaseQrSession | null>(null);
   const isLoadingStatus = ref(false);
   const isLoadingPlaylists = ref(false);
   const isLoggingOut = ref(false);
@@ -60,12 +67,23 @@ export function useNeteaseAccount() {
   };
 
   const loadPlaylists = async (): Promise<void> => {
+    if (!isLoggedIn.value) {
+      playlists.value = null;
+      liked.value = null;
+      return;
+    }
     isLoadingPlaylists.value = true;
     try {
       const payload = await apiGet<NeteaseAuthPlaylistsResponse>('/api/netease-auth/playlists', '账号歌单');
+      if (!isLoggedIn.value) {
+        return;
+      }
       playlists.value = payload.playlists;
       liked.value = payload.liked;
     } catch (err) {
+      if (!isLoggedIn.value) {
+        return;
+      }
       playlists.value = null;
       liked.value = null;
       // 未登录 / 登录失效（401）不是错误态：入口由 status 决定；其余失败显式上屏。
@@ -73,21 +91,26 @@ export function useNeteaseAccount() {
         error.value = apiErrorMessage(err, '账号歌单读取失败');
       }
     } finally {
-      isLoadingPlaylists.value = false;
+      if (isLoggedIn.value) {
+        isLoadingPlaylists.value = false;
+      }
     }
   };
 
-  /** 取账号状态；`validate = true` 时先做一次网络校验（`/refresh`，顺带回写续期）。 */
-  const refreshStatus = async (options: { validate?: boolean } = {}): Promise<void> => {
+  /**
+   * 取账号状态；`validate = true` 时先做一次网络校验（`/refresh`，顺带回写续期）。
+   * 页面常驻状态只读本地会话快照；账号歌单仅在弹窗显式需要时加载。
+   */
+  const refreshStatus = async (options: { validate?: boolean; loadPlaylists?: boolean } = {}): Promise<void> => {
     isLoadingStatus.value = true;
     error.value = '';
     try {
       status.value = options.validate
         ? await apiPost<NeteaseAuthStatusResponse>('/api/netease-auth/refresh', '登录态校验')
         : await apiGet<NeteaseAuthStatusResponse>('/api/netease-auth/status', '账号状态');
-      if (status.value.status === 'loggedIn') {
+      if (status.value.status === 'loggedIn' && options.loadPlaylists !== false) {
         void loadPlaylists();
-      } else {
+      } else if (status.value.status !== 'loggedIn') {
         playlists.value = null;
         liked.value = null;
       }
@@ -140,8 +163,13 @@ export function useNeteaseAccount() {
   const startLogin = async (): Promise<void> => {
     error.value = '';
     stopQrPolling();
+    const token = qrToken;
     try {
       const payload = await apiPost<NeteaseAuthQrResponse>('/api/netease-auth/qr', '获取登录二维码');
+      // 请求在飞时弹窗可能已关闭 / 用户已取消；迟到的二维码不得重新出现。
+      if (token !== qrToken) {
+        return;
+      }
       qr.value = { key: payload.key, svg: payload.svg, state: 'waiting' };
       scheduleQrPoll();
     } catch (err) {
@@ -155,6 +183,7 @@ export function useNeteaseAccount() {
   };
 
   const logoutAccount = async (): Promise<void> => {
+    cancelLogin();
     isLoggingOut.value = true;
     error.value = '';
     try {
@@ -225,8 +254,21 @@ export function useNeteaseAccount() {
 
   /** 离开视图时调用：停扫码轮询（进度轮询归 `useImport`）。 */
   const dispose = (): void => {
-    stopQrPolling();
+    cancelLogin();
   };
+
+  // 离开在线歌单页时停扫码轮询（弹窗已不可见）；状态快照保留，回到页面只做本地读取。
+  if (options.isActive) {
+    watch(
+      options.isActive,
+      (active) => {
+        if (!active) {
+          dispose();
+        }
+      },
+      { immediate: true }
+    );
+  }
 
   return {
     status,
@@ -242,6 +284,7 @@ export function useNeteaseAccount() {
     importingId,
 
     refreshStatus,
+    loadPlaylists,
     startLogin,
     cancelLogin,
     logoutAccount,
@@ -250,3 +293,5 @@ export function useNeteaseAccount() {
     dispose
   };
 }
+
+export type NeteaseAccountController = ReturnType<typeof useNeteaseAccount>;

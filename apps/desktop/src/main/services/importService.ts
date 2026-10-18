@@ -115,7 +115,11 @@ function toPreviewResult(playlist: RemotePlaylist): ImportPreviewResult {
 
 /** 当前是否有导入任务在跑（handler 据此给出 409）。 */
 export function isRunning(): boolean {
-  return activeController !== null || onlineTask !== null;
+  // ⚠️ `onlineStarting` 必须计入：从「进度置 running」到 `startRemoteImportTask()` 拿到
+  // worker 句柄之间存在一个 await 窗口（等工作区路径 / 等旧任务 settle）。此前这个窗口里
+  // `isRunning()` 返回 false，第二次 start / sync / 账号导入可以并行进入，互相覆盖任务状态，
+  // 随后 UI 侧看到的是「一直有任务在跑」。它已经是 `cancel()` 认可的第三态，判活也必须同源。
+  return activeController !== null || onlineTask !== null || onlineStarting;
 }
 
 /** 是否已有可供 start 复用的预览缓存（handler 据此给出 400）。 */
@@ -260,7 +264,7 @@ function applyOnlineTaskProgress(event: IndexTaskProgress): void {
           sourceFailed: online.sourceFailed,
           sourceFailedByReason: online.sourceFailedByReason,
           // 逐曲结果走**增量切片** append（ADR-0043 决策 5）：此前 main 侧
-          // `results` 永远是 `[]`，`ImportView` 的逐曲列表从不渲染。
+          // `results` 永远是 `[]`，在线歌单导入弹窗的逐曲列表从不渲染。
           ...(online.delta && online.delta.length > 0
             ? { results: [...onlineProgress.results, ...online.delta.map(toOnlineTrackResult)] }
             : {})

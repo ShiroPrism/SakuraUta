@@ -1,0 +1,14 @@
+{"file": "AGENTS.md", "reason": "全仓硬约束：索引库写入归属、HTTP-first、验证命令与文档纪律"}
+{"file": "packages/AGENTS.md", "reason": "包级底线：packages 不得依赖 Electron，改 indexer 后需 typecheck/test 与导出面复核"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端局部规则与在线歌单回归清单；改 main/renderer 前后必须逐项核对"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "四条架构边界：indexDb 唯一连接入口、worker 索引族、HTTP-first、handler 只做 transport"}
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "远程歌单三表、歌词投影、同步/下载语义与删除功能的直接上游"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "monorepo 分层、验证矩阵与产物放置纪律"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 indexer → main → HTTP → renderer 的契约与错误传播口径"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复用 remote.ts 既有行级清理原语，禁止在 main 重写第二份删库 SQL"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "App Shell 边界、播放列表路由 query 与在线歌单领域词条"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "View/Panel 三层透传、Dialog 交互与破坏性按钮样式约束"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 选项、异步删除与选中状态收敛约定"}
+{"file": ".trellis/spec/frontend/library-list-contract.md", "reason": "remote 变体 SongListPanel、contextKey 与相邻选中的列表契约"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 单测边界、typecheck/build 不检查 .vue 与实机验证要求"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "共享类型与跨层 payload 同步要求"}

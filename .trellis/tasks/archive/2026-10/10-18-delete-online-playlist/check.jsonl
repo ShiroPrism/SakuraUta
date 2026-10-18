@@ -1,0 +1,13 @@
+{"file": "AGENTS.md", "reason": "验收全仓边界与必需门禁命令"}
+{"file": "packages/AGENTS.md", "reason": "验收 indexer 包级测试、导出面与 Node 可导入约束"}
+{"file": "apps/desktop/AGENTS.md", "reason": "验收桌面端回归清单，尤其在线歌单、搜索失效与本地文件保留"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "复核删除短写是否仍守住唯一连接入口与锁协议"}
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "复核删除语义、投影清理与索引族任务边界"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "复核 200/400/404/409/423/500 各边界与响应形状"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "复核没有第二份删库 SQL、第二份孤儿判定或第二套错误吞并"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "复核 View 透传壳、删除弹窗与 busy 禁用状态"}
+{"file": ".trellis/spec/frontend/library-list-contract.md", "reason": "复核删除后的列表刷新、相邻选中与路由 query 清理"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验收 renderer 测试、构建门禁与实机删除场景"}
+{"file": ".trellis/tasks/10-18-delete-online-playlist/prd.md", "reason": "逐条核对验收标准"}
+{"file": ".trellis/tasks/10-18-delete-online-playlist/design.md", "reason": "核对实现未偏离数据语义、并发边界与错误矩阵"}
+{"file": ".trellis/tasks/10-18-delete-online-playlist/implement.md", "reason": "核对 S1–S6 执行项、验证命令与回滚点均已落实"}

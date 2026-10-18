@@ -236,6 +236,8 @@ import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
 import { useGojuuon } from './composables/useGojuuon.js';
 import { useGojuuonLinePlayback } from './composables/useGojuuonLinePlayback.js';
 import { useImport } from './composables/useImport.js';
+import { useNeteaseAccount } from './composables/useNeteaseAccount.js';
+import { useOnlinePlaylistEntry } from './composables/useOnlinePlaylistEntry.js';
 import { useRemotePlaylists } from './composables/useRemotePlaylists.js';
 import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
@@ -318,16 +320,59 @@ const gojuuon = useGojuuon({
   onStopPlayback: () => gojuuonLine.stopGojuuonLine()
 });
 const tokenizer = useTokenizer();
-// 外部歌单导入：轮询只在停留于导入视图时开启（离开即停、回到且仍在跑则续），
-// 故把「当前是否在导入页」作为活跃判据注入，而不是让视图自持状态。
-const importer = useImport({
-  isActive: computed(() => nav.currentView.value === 'import')
-});
+const isPlaylistViewActive = computed(() => nav.currentView.value === 'playlists');
+// 账号状态是单一 owner：页头与弹窗都读这一份，不再各自实例化。
+const neteaseAccount = useNeteaseAccount({ isActive: isPlaylistViewActive });
+watch(
+  isPlaylistViewActive,
+  (active) => {
+    if (active) {
+      void neteaseAccount.refreshStatus({ loadPlaylists: false });
+    }
+  },
+  { immediate: true }
+);
 // 在线歌单目录（ADR-0042）：选中歌单是路由 query（`nav.currentPlaylistId`），
 // 进入视图/切换选中时取数；离开视图不轮询、只保留已取数据。
 const remotePlaylists = useRemotePlaylists({
   selectedId: nav.currentPlaylistId,
-  isActive: computed(() => nav.currentView.value === 'playlists')
+  isActive: isPlaylistViewActive
+});
+const onlinePlaylistEntry = useOnlinePlaylistEntry({
+  isActive: isPlaylistViewActive,
+  account: neteaseAccount,
+  refreshPlaylists: remotePlaylists.refresh,
+  getPlaylists: () => remotePlaylists.playlists.value,
+  selectPlaylist: (id) => nav.navigateToPlaylist(id)
+});
+watch(
+  () => remotePlaylists.playlists.value,
+  () => {
+    if (isPlaylistViewActive.value) {
+      void onlinePlaylistEntry.syncCompletedImportNavigation();
+    }
+  }
+);
+// 外部歌单导入：轮询只在停留于在线歌单视图时开启（离开即停、回到且仍在跑则续）。
+// 完成通知复用同一条轮询，页面据此刷新列表并选中新歌单。
+const importer = useImport({
+  isActive: isPlaylistViewActive,
+  onOnlineCompleted: (completion) => {
+    void onlinePlaylistEntry.completeImport(completion);
+  }
+});
+onlinePlaylistEntry.setManualImporter({
+  importError: importer.error,
+  isImportRunning: importer.isRunning,
+  onlineProgress: importer.onlineProgress,
+  importMode: importer.mode,
+  url: importer.url,
+  previewPlaylist: importer.previewPlaylist,
+  startImport: importer.start,
+  resetImport: importer.reset,
+  resetImportForm: importer.resetForm,
+  syncStatusNow: importer.syncStatusNow,
+  refreshStatusNow: importer.refreshStatusNow
 });
 const songLineStore = useSongLyrics();
 
@@ -1201,6 +1246,8 @@ const viewBindings = useViewBindings({
   folders: folderTree,
   importer,
   playlists: remotePlaylists,
+  onlinePlaylistEntry,
+  account: neteaseAccount,
   wordStats,
   gojuuon,
   gojuuonLine,

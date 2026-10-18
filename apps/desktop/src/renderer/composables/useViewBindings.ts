@@ -11,7 +11,8 @@ import type { useDerivedDataRefresh } from './useDerivedDataRefresh.js';
 import type { useGojuuon } from './useGojuuon.js';
 import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
 import type { useImport } from './useImport.js';
-import type { ImportMode } from './useImport.js';
+import type { useOnlinePlaylistEntry } from './useOnlinePlaylistEntry.js';
+import type { useNeteaseAccount } from './useNeteaseAccount.js';
 import type { useLibraryFolders } from './useLibraryFolders.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
 import type { usePlaybackPanels } from './usePlaybackPanels.js';
@@ -43,10 +44,14 @@ export interface ViewBindingContext {
    * 展开态只留内存（ADR-0018 的曲库变更会经 `refreshSongs` 自动重建本树，无需新订阅）。
    */
   folders: ReturnType<typeof useLibraryFolders>;
-  /** 外部歌单导入（导入视图的取数与进度状态；轮询生命周期见 useImport）。 */
+  /** 外部歌单导入（在线歌单页弹窗的取数与进度状态；轮询生命周期见 useImport）。 */
   importer: ReturnType<typeof useImport>;
   /** 在线歌单目录（歌单视图的列表/详情取数；ADR-0042）。 */
   playlists: ReturnType<typeof useRemotePlaylists>;
+  /** 在线歌单页入口编排：弹窗、账号三态与完成后的选中导航。 */
+  onlinePlaylistEntry: ReturnType<typeof useOnlinePlaylistEntry>;
+  /** 网易云账号的单一 owner（页头与弹窗共用）。 */
+  account: ReturnType<typeof useNeteaseAccount>;
   wordStats: ReturnType<typeof useWordStats>;
   gojuuon: ReturnType<typeof useGojuuon>;
   gojuuonLine: ReturnType<typeof useGojuuonLinePlayback>;
@@ -127,6 +132,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
     folders,
     importer,
     playlists,
+    onlinePlaylistEntry,
+    account,
     wordStats,
     gojuuon,
     gojuuonLine,
@@ -291,40 +298,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onPlay: shell.playSongFromList,
           onRefresh: songLibrary.refreshSongs
         };
-      case 'import':
-        // 外部歌单导入（ADR-0042 起双模式）：只投影 useImport 的状态与动作，
-        // 视图内不持状态、不发请求。轮询生命周期（离开视图即停）由 useImport 的 isActive 负责。
-        return {
-          url: importer.url.value,
-          mode: importer.mode.value,
-          preview: importer.preview.value,
-          status: importer.status.value,
-          statusMode: importer.statusMode.value,
-          landingProgress: importer.landingProgress.value,
-          onlineProgress: importer.onlineProgress.value,
-          error: importer.error.value,
-          isLoadingPreview: importer.isLoadingPreview.value,
-          isStarting: importer.isStarting.value,
-          isRunning: importer.isRunning.value,
-          hasStarted: importer.hasStarted.value,
-          canPreview: importer.canPreview.value,
-          canStart: importer.canStart.value,
-          'onUpdate:url': (value: string) => {
-            importer.url.value = value;
-          },
-          'onUpdate:mode': (value: ImportMode) => {
-            importer.mode.value = value;
-          },
-          onPreview: importer.previewPlaylist,
-          onStart: importer.start,
-          onCancel: importer.cancel,
-          onReset: importer.reset,
-          // 账号面板（ADR-0045）发起导入 / 同步后：立即拉一次 /api/import/status 并进入轮询
-          // （进度与 URL 导入共用同一状态源，不新增第二条链）。
-          onAccountImportStarted: importer.syncStatusNow,
-          // 在线导入完成后直达歌单中心（详情列表里能看到刚导入的曲目与状态）。
-          onViewPlaylists: () => nav.navigateTo('playlists')
-        };
       case 'playlists':
         // 在线歌单目录（ADR-0042）：只投影 useRemotePlaylists 的状态与动作；
         // 切换选中走路由 query（`nav.navigateToPlaylist`，replace 不堆历史）。
@@ -349,6 +322,55 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           // 行内歌级播放：与「歌曲」「文件夹」同一条边（从 0 秒整曲、不装队列、不开面板）。
           onPlaySong: (songId: string) => {
             void shell.playSongFromList({ songId });
+          },
+          account,
+          accountState: onlinePlaylistEntry.selectedAccountState.value,
+          avatarSrc: account.avatarSrc.value,
+          loginDialogOpen: onlinePlaylistEntry.isLoginDialogOpen.value,
+          importDialogOpen: onlinePlaylistEntry.isImportDialogOpen.value,
+          importUrl: importer.url.value,
+          importPreview: importer.preview.value,
+          dialogProgress: onlinePlaylistEntry.dialogProgress.value,
+          onlineProgress: onlinePlaylistEntry.statusForView.value,
+          importError: onlinePlaylistEntry.importErrorForView.value,
+          linkError: onlinePlaylistEntry.requestError.value,
+          isLoadingPreview: importer.isLoadingPreview.value,
+          isStarting: importer.isStarting.value,
+          isImportRunning: importer.isRunning.value,
+          requestStarted: onlinePlaylistEntry.requestHandled.value || onlinePlaylistEntry.requestBusy.value,
+          onOpenLoginDialog: () => {
+            onlinePlaylistEntry.openLoginDialog();
+          },
+          onOpenImportDialog: () => {
+            onlinePlaylistEntry.openImportDialog();
+          },
+          onSubmitLink: onlinePlaylistEntry.requestStart,
+          onAccountImportStarted: onlinePlaylistEntry.markTaskStarted,
+          onCancelImport: importer.cancel,
+          onDismissTask: () => {
+            onlinePlaylistEntry.dismissTask();
+            if (!importer.isRunning.value) {
+              importer.reset();
+            }
+          },
+          onLoginDialogOpenChange: (value: boolean) => {
+            if (value) {
+              onlinePlaylistEntry.openLoginDialog();
+            } else {
+              onlinePlaylistEntry.closeLoginDialog();
+            }
+          },
+          onImportDialogOpenChange: (value: boolean) => {
+            if (value) {
+              onlinePlaylistEntry.openImportDialog();
+            } else {
+              onlinePlaylistEntry.closeImportDialog();
+            }
+          },
+          onSwitchToLoginDialog: onlinePlaylistEntry.switchToLoginDialog,
+          onImportUrlChange: (value: string) => {
+            importer.url.value = value;
+            onlinePlaylistEntry.clearRequestState();
           }
         };
       case 'word-stats':

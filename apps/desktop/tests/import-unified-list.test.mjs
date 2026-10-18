@@ -1,5 +1,5 @@
 /**
- * 导入页「预览 + 逐曲结果合并为一份列表」的回归测试（ADR-0043 决策 5 的 UI 侧）。
+ * 在线歌单导入弹窗「预览 + 逐曲结果合并为一份列表」的回归测试（ADR-0043 决策 5 的 UI 侧）。
  *
  * 用户报告：导入过程中预览列表与结果列表上下堆叠，同一份歌单连续出现两次。
  * 本测试锁住合并后的行为契约 —— 它是「只剩一份列表」这件事唯一的自动化守卫，
@@ -17,8 +17,25 @@ import { fileURLToPath } from 'node:url';
 import { buildImportRows } from '../src/renderer/composables/importRows.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const viewPath = path.join(here, '..', 'src', 'renderer', 'views', 'ImportView.vue');
-const template = fs.readFileSync(viewPath, 'utf8').split('<script setup')[0];
+const linkImportPath = path.join(
+  here,
+  '..',
+  'src',
+  'renderer',
+  'components',
+  'playlists',
+  'OnlinePlaylistLinkImport.vue'
+);
+const taskStatusPath = path.join(
+  here,
+  '..',
+  'src',
+  'renderer',
+  'components',
+  'playlists',
+  'OnlinePlaylistTaskStatus.vue'
+);
+const template = fs.readFileSync(linkImportPath, 'utf8').split('<script setup')[0];
 
 const track = (id, overrides = {}) => ({
   platform: 'netease',
@@ -186,11 +203,9 @@ test('结构守卫：模板里只有一处逐曲循环（防止将来又拆成�
 });
 
 test('结构守卫：进度数字只有一处渲染（landing / online 不再各写一份）', () => {
-  // 「取源失败 {{ ... }}」这种**插值形式**才是计数器的渲染点；
-  // 字面量「取源失败」还出现在注释与下方成因明细表里，那些不是重复渲染。
-  const counters = template.match(/取源失败\s*\{\{/g) ?? [];
-  assert.equal(counters.length, 1, `取源失败计数器应恰好一处，实际 ${counters.length} 处`);
+  const statusTemplate = fs.readFileSync(taskStatusPath, 'utf8').split('<script setup')[0];
+  const summary = statusTemplate.match(/\{\{\s*statusDetail\s*\}\}/g) ?? [];
+  assert.equal(summary.length, 1, `终态摘要应恰好一处，实际 ${summary.length} 处`);
 
-  const lyricOk = template.match(/歌词已收\s*\{\{/g) ?? [];
-  assert.equal(lyricOk.length, 1, `歌词已收计数器应恰好一处，实际 ${lyricOk.length} 处`);
+  assert.equal((template.match(/歌词已收\s*\{\{/g) ?? []).length, 0, '弹窗内的链接导入区不再重复渲染任务终态计数');
 });

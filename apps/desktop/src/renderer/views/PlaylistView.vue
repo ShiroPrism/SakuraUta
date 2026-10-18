@@ -1,8 +1,8 @@
 <template>
   <!-- 顶层拓扑与「文件夹」页 FoldersView **同构**：`flex h-full min-h-0 gap-4 p-4` + 左侧面板壳
-       + 右侧 section。容器自身不出滚动条 —— 只有左右两块**内部**滚动，页面级永远没有空白滚动区。 -->
+       + 右侧 section。容器自身不出滚动条 —— 只有左右两块**内部**滚动，页面级永远没有空白滚动区。
+       页面身份与账号动作收进右栏内容壳的顶行，不再占一整条全宽页头。 -->
   <div class="flex h-full min-h-0 gap-4 p-4">
-    <!-- 左：在线歌单列表（面板壳 / 内部滚动，形制对齐 FolderTreePanel） -->
     <PlaylistListPanel
       :playlists="playlists"
       :selected-id="selectedId"
@@ -13,87 +13,107 @@
       @refresh="onRefresh"
     />
 
-    <!-- 右：当前歌单（hero 头部固定 + 曲目虚拟列表复用 SongListPanel 的远程变体） -->
-    <section class="flex min-h-0 min-w-0 flex-1 flex-col">
-      <!-- 一个在线歌单都没有：整块给引导（左侧同步显示短提示）。 -->
+    <section
+      class="flex min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+    >
+      <OnlinePlaylistPageHeader
+        class="h-10 shrink-0 border-b border-[var(--ok-divider)] px-3"
+        :account-state="accountState"
+        :avatar-src="avatarSrc"
+        @open-login="onOpenLoginDialog"
+        @open-import="onOpenImportDialog"
+      />
+
       <div
         v-if="playlists.length === 0"
-        class="flex flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-[var(--ok-text-muted)]"
+        class="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center"
       >
-        <ListMusic class="h-8 w-8" aria-hidden="true" />
-        <p class="text-sm leading-6">
-          还没有在线歌单。去「导入」粘贴歌单链接，选择「仅保存在线」即可建立，歌词会进入搜索。
-        </p>
+        <span
+          class="flex size-12 items-center justify-center rounded-[10px] bg-[var(--ok-surface-2)] text-[var(--ok-text-muted)]"
+        >
+          <ListMusic class="h-6 w-6" aria-hidden="true" />
+        </span>
+        <div class="space-y-1">
+          <p class="text-sm font-medium text-[var(--ok-text-primary)]">还没有在线歌单</p>
+          <p class="max-w-[360px] text-sm leading-6 text-[var(--ok-text-muted)]">
+            点击右上角「添加在线歌单」，粘贴网易云歌单链接即可建立，歌词会进入搜索。
+          </p>
+        </div>
       </div>
 
       <template v-else-if="detail">
-        <!-- hero 头部：封面 128px + 歌名 24px（展示档）+ 平台/曲目数/同步时间 + 描述 + 同步/下载动作。
-             固定不滚动（列表只在自己的滚动区里滚）。 -->
-        <header class="mb-4 flex flex-shrink-0 items-start gap-5 px-1">
-          <img
-            v-if="detail.playlist.coverUrl"
-            :src="getPlaylistCoverUrl(detail.playlist.rowId)"
-            alt=""
-            class="h-32 w-32 shrink-0 rounded-[10px] border border-[var(--ok-border)] object-cover"
-          />
-          <span
-            v-else
-            class="flex h-32 w-32 shrink-0 items-center justify-center rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)]"
-          >
-            <ListMusic class="h-8 w-8 text-[var(--ok-text-muted)]" aria-hidden="true" />
-          </span>
+        <div
+          class="playlist-detail-header flex flex-shrink-0 flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--ok-divider)] px-3 py-2.5"
+        >
+          <div class="min-w-0 flex flex-1 items-center gap-4">
+            <img
+              v-if="detail.playlist.coverUrl"
+              :src="getPlaylistCoverUrl(detail.playlist.rowId)"
+              alt=""
+              class="h-16 w-16 shrink-0 rounded-[8px] border border-[var(--ok-border)] object-cover"
+            />
+            <span
+              v-else
+              class="flex h-16 w-16 shrink-0 items-center justify-center rounded-[8px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)]"
+            >
+              <ListMusic class="h-6 w-6 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            </span>
 
-          <div class="min-w-0 flex-1 py-1">
-            <h2 class="truncate text-2xl font-semibold text-[var(--ok-text-primary)]">
-              {{ detail.playlist.name }}
-            </h2>
-            <p class="mt-1.5 text-sm tabular-nums text-[var(--ok-text-muted)]">
-              {{ platformLabel(detail.playlist.provider) }} · {{ detail.playlist.trackCount }} 首 · 上次同步
-              {{ formatSyncedAt(detail.playlist.lastSyncedAt) }}
-            </p>
-            <p v-if="detail.playlist.description" class="mt-2 line-clamp-2 text-sm text-[var(--ok-text-secondary)]">
-              {{ detail.playlist.description }}
-            </p>
-
-            <!-- 同步 / 下载（ADR-0042）：手动触发；进度复用导入/下载两条状态源。 -->
-            <div class="mt-3 flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3.5 py-1.5 text-sm font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-active)] disabled:cursor-not-allowed disabled:bg-transparent disabled:text-[var(--ok-text-disabled)]"
-                :disabled="isSyncing"
-                title="重新拉取歌单信息与曲目列表；已有歌词不覆盖"
-                @click="onSync"
-              >
-                <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': isSyncing }" />
-                {{ isSyncing ? '同步中…' : '同步' }}
-              </button>
-              <button
-                type="button"
-                class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3.5 py-1.5 text-sm font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-active)] disabled:cursor-not-allowed disabled:bg-transparent disabled:text-[var(--ok-text-disabled)]"
-                :disabled="downloadRunning"
-                title="把歌词已收的曲目下载为本地音乐库文件（音频 + .lrc）"
-                @click="onDownloadAll"
-              >
-                <Download class="h-4 w-4" />
-                下载全部
-              </button>
-              <span v-if="downloadRunning" class="text-xs tabular-nums text-[var(--ok-text-muted)]">
-                下载中 {{ downloadStatus?.completed ?? 0 }}/{{ downloadStatus?.total ?? 0 }}
-                <template v-if="(downloadStatus?.failed ?? 0) > 0">（失败 {{ downloadStatus?.failed }}）</template>
-                <template v-if="downloadStatus?.currentTitle"> · {{ downloadStatus.currentTitle }}</template>
-              </span>
-              <span v-else-if="downloadStatus?.state === 'failed'" class="text-xs text-[var(--ok-danger)]">
-                {{ downloadStatus.error || '下载失败' }}
-              </span>
+            <div class="min-w-0 flex-1">
+              <h2 class="truncate text-2xl font-semibold text-[var(--ok-text-primary)]">
+                {{ detail.playlist.name }}
+              </h2>
+              <p class="mt-1 text-sm tabular-nums text-[var(--ok-text-muted)]">
+                {{ platformLabel(detail.playlist.provider) }} · {{ detail.playlist.trackCount }} 首 · 上次同步
+                {{ formatSyncedAt(detail.playlist.lastSyncedAt) }}
+              </p>
+              <p v-if="detail.playlist.description" class="mt-1 line-clamp-1 text-sm text-[var(--ok-text-secondary)]">
+                {{ detail.playlist.description }}
+              </p>
             </div>
           </div>
-        </header>
 
-        <!-- 曲目表：复用「歌曲」/「文件夹」的虚拟列表组件（远程变体）。
-             `context-key` 传选中歌单 id ⇒ 切歌单显式回顶（不依赖数据换引用，见 change-log/0.41.2）。 -->
+          <div class="playlist-detail-actions flex shrink-0 items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              :disabled="isSyncing"
+              title="重新拉取歌单信息与曲目列表；已有歌词不覆盖"
+              @click="onSync"
+            >
+              <RefreshCw :class="{ 'animate-spin': isSyncing }" />
+              {{ isSyncing ? '同步中…' : '同步' }}
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              :disabled="downloadRunning"
+              title="把歌词已收的曲目下载为本地音乐库文件（音频 + .lrc）"
+              @click="onDownloadAll"
+            >
+              <Download />
+              下载全部
+            </Button>
+          </div>
+        </div>
+
+        <div
+          v-if="downloadRunning || downloadStatus?.state === 'failed'"
+          class="flex shrink-0 items-center gap-2 border-b border-[var(--ok-divider)] px-4 py-2"
+        >
+          <span v-if="downloadRunning" class="truncate text-xs tabular-nums text-[var(--ok-text-muted)]">
+            下载中 {{ downloadStatus?.completed ?? 0 }}/{{ downloadStatus?.total ?? 0 }}
+            <template v-if="(downloadStatus?.failed ?? 0) > 0">（失败 {{ downloadStatus?.failed }}）</template>
+            <template v-if="downloadStatus?.currentTitle"> · {{ downloadStatus.currentTitle }}</template>
+          </span>
+          <span v-else class="truncate text-xs text-[var(--ok-danger)]">
+            {{ downloadStatus?.error || '下载失败' }}
+          </span>
+        </div>
+
         <SongListPanel
           variant="remote"
-          class="min-h-0"
+          class="min-h-0 flex-1"
           :songs="rows"
           :total-file-size="0"
           :is-loading="isLoadingDetail"
@@ -104,8 +124,6 @@
           @play="onPlaySong($event.songId)"
           @refresh="onRefresh"
         >
-          <!-- 行尾逐曲「下载」：SongListPanel 只给格子，动作由本视图注入。
-               禁用口径沿用旧详情：已下载为本地 / 无时间轴歌词 / 下载任务进行中。 -->
           <template #row-action="{ song }">
             <button
               type="button"
@@ -121,11 +139,45 @@
         </SongListPanel>
       </template>
 
-      <!-- 有歌单但详情尚未就绪（首次自动选中 / 详情失败）：给一句状态，不留空白。 -->
       <div v-else class="flex flex-1 items-center justify-center text-sm text-[var(--ok-text-muted)]">
         {{ error || '加载中…' }}
       </div>
     </section>
+
+    <AddOnlinePlaylistDialog
+      :open="importDialogOpen"
+      :account="account"
+      :url="importUrl"
+      :preview="importPreview"
+      :online-progress="dialogProgress"
+      :link-error="linkError"
+      :is-loading-preview="isLoadingPreview"
+      :is-starting="isStarting"
+      :is-running="isImportRunning"
+      :request-started="requestStarted"
+      @update:open="onImportDialogOpenChange"
+      @update:url="onImportUrlChange"
+      @submit-link="onSubmitLink"
+      @request-login="onSwitchToLoginDialog"
+      @cancel="onCancelImport"
+    />
+
+    <NeteaseLoginDialog
+      :open="loginDialogOpen"
+      :account="account"
+      :online-progress="dialogProgress"
+      :is-running="isImportRunning"
+      @import-started="onAccountImportStarted"
+      @update:open="onLoginDialogOpenChange"
+      @cancel="onCancelImport"
+    />
+
+    <OnlinePlaylistTaskStatus
+      :progress="onlineProgress"
+      :error="importError"
+      @cancel="onCancelImport"
+      @dismiss="onDismissTask"
+    />
   </div>
 </template>
 
@@ -134,9 +186,17 @@ import { computed } from 'vue';
 import { Download, ListMusic, RefreshCw } from '@lucide/vue';
 import PlaylistListPanel from '../components/PlaylistListPanel.vue';
 import SongListPanel from '../components/SongListPanel.vue';
+import OnlinePlaylistPageHeader from '../components/playlists/OnlinePlaylistPageHeader.vue';
+import OnlinePlaylistTaskStatus from '../components/playlists/OnlinePlaylistTaskStatus.vue';
+import AddOnlinePlaylistDialog from '../components/playlists/AddOnlinePlaylistDialog.vue';
+import NeteaseLoginDialog from '../components/playlists/NeteaseLoginDialog.vue';
+import { Button } from '../components/ui/button';
 import { getPlaylistCoverUrl } from '../utils/coverUrl.js';
 import { formatSyncedAt, platformLabel } from '../utils/remotePlaylistDisplay.js';
 import type { SongListRow } from '../composables/useSongList.js';
+import type { NeteaseAccountController } from '../composables/useNeteaseAccount.js';
+import type { ImportPreview, OnlineImportProgress } from '../composables/useImport.js';
+import type { NeteaseAccountState } from '../composables/useOnlinePlaylistEntry.js';
 import type {
   RemoteDownloadStatus,
   RemotePlaylistDetail,
@@ -154,15 +214,51 @@ interface Props {
   downloadStatus: RemoteDownloadStatus | null;
   isSyncing: boolean;
   playingSongId: string | null;
+  account: NeteaseAccountController;
+  accountState: NeteaseAccountState;
+  avatarSrc: string;
+  loginDialogOpen: boolean;
+  importDialogOpen: boolean;
+  importUrl: string;
+  importPreview: ImportPreview | null;
+  dialogProgress: OnlineImportProgress | null;
+  onlineProgress: OnlineImportProgress | null;
+  importError: string;
+  linkError: string;
+  isLoadingPreview: boolean;
+  isStarting: boolean;
+  isImportRunning: boolean;
+  requestStarted: boolean;
   onSelect: (playlistId: number | null) => void;
   onRefresh: () => void;
   onSync: () => void;
   onDownloadAll: () => void;
   onDownloadSong: (songId: string) => void;
   onPlaySong: (songId: string) => void;
+  onOpenLoginDialog: () => void;
+  onOpenImportDialog: () => void;
+  onSubmitLink: () => void;
+  onAccountImportStarted: () => void;
+  onCancelImport: () => void;
+  onDismissTask: () => void;
+  onLoginDialogOpenChange: (value: boolean) => void;
+  onImportDialogOpenChange: (value: boolean) => void;
+  onSwitchToLoginDialog: () => void;
+  onImportUrlChange: (value: string) => void;
 }
 
 const props = defineProps<Props>();
+
+const onLoginDialogOpenChange = (value: boolean) => props.onLoginDialogOpenChange(value);
+const onImportDialogOpenChange = (value: boolean) => props.onImportDialogOpenChange(value);
+const onSwitchToLoginDialog = () => props.onSwitchToLoginDialog();
+const onImportUrlChange = (value: string) => props.onImportUrlChange(value);
+const onSubmitLink = () => props.onSubmitLink();
+const onAccountImportStarted = () => props.onAccountImportStarted();
+const onCancelImport = () => props.onCancelImport();
+const onDismissTask = () => props.onDismissTask();
+const onOpenLoginDialog = () => props.onOpenLoginDialog();
+const onOpenImportDialog = () => props.onOpenImportDialog();
 
 const downloadRunning = computed(() => props.downloadStatus?.state === 'running');
 

@@ -3,10 +3,12 @@
        w-[280px]、圆角边框面板、p-3、计数行右侧一枚 icon 动作、`ok-scroll` 内部滚动。
        顶部文案是「N 个歌单 · M 首」，动作是「刷新列表」（在线歌单需手动/进入重取）。 -->
   <aside
-    class="flex h-full w-[280px] shrink-0 flex-col gap-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
+    class="flex h-full w-[280px] shrink-0 flex-col gap-2 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-2.5"
   >
     <div class="flex flex-shrink-0 items-center gap-2">
-      <span class="text-sm text-[var(--ok-text-muted)]">{{ playlists.length }} 个歌单 · {{ totalTracks }} 首</span>
+      <span class="text-xs tabular-nums text-[var(--ok-text-muted)]"
+        >{{ playlists.length }} 个歌单 · {{ totalTracks }} 首</span
+      >
       <div class="ml-auto flex items-center gap-1">
         <button
           type="button"
@@ -24,7 +26,7 @@
     <div v-if="error" class="text-xs text-[var(--ok-danger)]">{{ error }}</div>
     <div v-else-if="isLoading && playlists.length === 0" class="text-xs text-[var(--ok-text-muted)]">加载中...</div>
     <div v-else-if="playlists.length === 0" class="px-1 text-xs leading-6 text-[var(--ok-text-muted)]">
-      还没有在线歌单。去「导入」粘贴歌单链接，选择「仅保存在线」即可建立，歌词会进入搜索。
+      还没有在线歌单。点击右上角「添加在线歌单」，粘贴网易云歌单链接即可建立。
     </div>
 
     <!-- 行 = 封面缩略图 + 歌名（16px，继承 body 基准）+ 平台·曲目数·同步时间（14px）。
@@ -33,7 +35,7 @@
       <li v-for="item in playlists" :key="item.rowId">
         <button
           type="button"
-          class="flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          class="flex w-full cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
           :class="item.rowId === selectedId ? 'bg-[var(--ok-brand-subtle)]' : 'hover:bg-[var(--ok-control-hover)]'"
           :aria-current="item.rowId === selectedId ? 'true' : undefined"
           @click="$emit('select', item.rowId)"
@@ -58,7 +60,7 @@
             >
               {{ item.name }}
             </span>
-            <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">
+            <span class="mt-px block truncate text-xs text-[var(--ok-text-muted)]">
               {{ platformLabel(item.provider) }} · {{ item.trackCount }} 首 · {{ formatSyncedAt(item.lastSyncedAt) }}
             </span>
           </span>

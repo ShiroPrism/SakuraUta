@@ -1035,3 +1035,42 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 37: 删除在线歌单（0.50.0）
+<!-- trellis-session: v=2 fp=702d643ef62816cd -->
+
+**Date**: 2026-10-18
+**Task**: 删除在线歌单（0.50.0）
+**Branch**: `main`
+
+### Summary
+
+在线歌单详情新增删除入口与确认弹窗，按本次失去全部引用且未下载的范围清理远程曲目与歌词投影；补齐 main 短写 + 唯一写锁、忙/锁错误矩阵与相邻选中收敛。前端按容器宽度收起远程表次要列并压缩左栏，修复最小窗口动作挤压。package tests 72/72、renderer 138/138、architecture 11/11、typecheck/test/build 与实机接口验收通过。
+
+### Main Changes
+
+- indexer 新增 deleteRemotePlaylistRow，唯一 SQL 实现
+- main 新增 remotePlaylistService + DELETE /api/remote-playlists
+- renderer 删除确认弹窗、忙碌态与相邻选中/空态收敛
+- 窄窗口布局适配与结构守卫测试
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3231947` | feat(desktop): 支持删除在线歌单并适配窄窗口 |
+
+### Testing
+
+- [OK] pnpm --filter @okashi/indexer test 72/72
+- [OK] pnpm check:renderer 138/138
+- [OK] pnpm check:architecture 11/11、typecheck、test、desktop build 通过
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 可执行 /finish-work 完成归档收尾

@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/10-19-electron-release-and-agent-testing/research/current-packaging-pipeline.md", "reason": "Verify packaging changes against current script/config facts and stale-artifact pitfalls."}
+{"file": ".trellis/tasks/10-19-electron-release-and-agent-testing/research/agent-testing-packaged-app.md", "reason": "Verify packaged-agent tests use isolated roots and do not mistake dev-only CDP for packaged coverage."}
+{"file": ".trellis/tasks/10-19-electron-release-and-agent-testing/research/cross-platform-release-options.md", "reason": "Verify cross-platform claims, signing/update sequencing, and artifact expectations."}

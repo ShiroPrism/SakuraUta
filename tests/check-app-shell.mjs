@@ -110,7 +110,12 @@ async function runLiveChecks(endpoint) {
     );
     return;
   }
-  const page = targets.find((target) => target.type === 'page' && target.url.includes('5173'));
+  // Dev serves the renderer from Vite (5173); packaged builds load the same
+  // renderer from app.asar via file://. Both are valid product-equivalent
+  // targets for this probe.
+  const page = targets.find(
+    (target) => target.type === 'page' && (target.url.includes('5173') || target.url.startsWith('file://'))
+  );
   if (!page) {
     check('CDP 找到渲染进程页面目标', false, `targets=${targets.length}`);
     return;

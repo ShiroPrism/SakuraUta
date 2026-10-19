@@ -26,7 +26,7 @@
            ⚠️ `truncate` 只负责"超出显示省略号"，**不负责阻止自己被 flex 收缩**；缺了 `min-w-0`
            或 `shrink-0`，两个 truncate 兄弟就会按比例互相压缩 —— 表现是"别人的文案一变，
            自己的省略号位置就跟着跳"。 -->
-      <header class="mb-3 flex flex-shrink-0 items-baseline justify-between gap-3">
+      <header class="flex flex-shrink-0 items-baseline justify-between gap-3">
         <div class="flex min-w-0 flex-1 items-baseline gap-2">
           <!-- 16px 由继承得到（html/body 基准就是 16px），**不要**补 `text-base`：
                0.33.4 前它会被 `--color-base` 撞名成 `color: var(--ok-base)`（= 页面底色），

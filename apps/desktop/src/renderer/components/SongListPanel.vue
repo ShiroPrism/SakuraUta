@@ -1,6 +1,7 @@
 <template>
   <div class="song-list-panel relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-    <div class="mb-3 flex flex-shrink-0 items-center justify-between gap-3">
+    <!-- 工具行与下方歌曲行共用左右 24px 内边距；纵向统一 py-2，不再用外边距制造间隔。 -->
+    <div class="flex flex-shrink-0 items-center justify-between gap-3 px-6 py-2">
       <span class="min-w-0 truncate text-sm text-[var(--ok-text-secondary)]">
         <template v-if="isRemote">{{ songs.length }} 首歌曲</template>
         <template v-else>{{ songs.length }} 首歌曲 · {{ formatFileSize(totalFileSize) }}</template>

@@ -1,11 +1,14 @@
 import { spawn } from 'node:child_process';
-import { readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
 const deployDir = path.join(__dirname, '.deploy-app');
+const releaseDir = path.join(__dirname, 'release');
+const previousReleaseDir = path.join(__dirname, 'release.prev');
 const deployPackageJsonPath = path.join(deployDir, 'package.json');
 
 function getPnpmCommand() {
@@ -22,19 +25,20 @@ function quoteArgument(value) {
 
 function run(command, args, cwd) {
   return new Promise((resolve, reject) => {
-    const child = process.platform === 'win32'
-      ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', [command, ...args].map(quoteArgument).join(' ')], {
-          cwd,
-          stdio: 'inherit',
-          windowsHide: true,
-          shell: false
-        })
-      : spawn(command, args, {
-          cwd,
-          stdio: 'inherit',
-          windowsHide: true,
-          shell: false
-        });
+    const child =
+      process.platform === 'win32'
+        ? spawn(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', [command, ...args].map(quoteArgument).join(' ')], {
+            cwd,
+            stdio: 'inherit',
+            windowsHide: true,
+            shell: false
+          })
+        : spawn(command, args, {
+            cwd,
+            stdio: 'inherit',
+            windowsHide: true,
+            shell: false
+          });
 
     child.on('exit', (code) => {
       if (code === 0) {
@@ -49,6 +53,15 @@ function run(command, args, cwd) {
   });
 }
 
+// Start from a clean output pair. A failed NSIS run used to leave a multi-GB
+// .nsis.7z sidecar plus a tiny, non-installable .exe behind, which made the
+// next run look successful and made release artifacts impossible to trust.
+// Keep the previous output as release.prev so a failed build never destroys
+// the last known-good installer.
+await rm(previousReleaseDir, { recursive: true, force: true });
+if (existsSync(releaseDir)) {
+  await rename(releaseDir, previousReleaseDir);
+}
 await rm(deployDir, { recursive: true, force: true });
 
 const pnpmCommand = getPnpmCommand();

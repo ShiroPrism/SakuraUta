@@ -64,12 +64,38 @@
     "buildDependenciesFromSource": false,
     "extraResources": [
       {
-        "from": "../../data",
-        "to": "data",
+        "from": "../../assets",
+        "to": "assets",
         "filter": [
-          "**/*",
-          "!**/*.shm",
-          "!**/*.wal"
+          "**/*"
+        ]
+      },
+      {
+        "from": "../../data/user-dict",
+        "to": "data/user-dict",
+        "filter": [
+          "ja.csv"
+        ]
+      },
+      {
+        "from": "../../data/dicts/lindera-ipadic",
+        "to": "data/dicts/lindera-ipadic",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../../data/dicts/lindera-ko-dic",
+        "to": "data/dicts/lindera-ko-dic",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "../../data/dicts/lindera-cc-cedict",
+        "to": "data/dicts/lindera-cc-cedict",
+        "filter": [
+          "**/*"
         ]
       }
     ],

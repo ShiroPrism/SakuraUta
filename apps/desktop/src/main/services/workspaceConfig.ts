@@ -1,5 +1,7 @@
 import path from 'node:path';
-import { access, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { app } from 'electron';
 import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
 import type { TtsSettings } from '@shared/types/tts.js';
@@ -14,6 +16,110 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
     return path.resolve(configuredRoot);
   }
 
+  // Installed apps cannot rely on cwd containing pnpm-workspace.yaml. Keep
+  // writable data under userData so an installed build never writes into the
+  // installation directory (or the developer's repository data).
+  if (app.isPackaged) {
+    return path.join(app.getPath('userData'), 'workspace');
+  }
+
+  return findDevelopmentWorkspaceRoot(startDir);
+}
+
+const PACKAGED_SEED_DICTS = ['lindera-ipadic', 'lindera-ko-dic', 'lindera-cc-cedict'] as const;
+
+async function readPin(dir: string): Promise<string | null> {
+  try {
+    return (await readFile(path.join(dir, '.okashi-dict-pin'), 'utf8')).trim();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Copy a packaged dictionary into the writable workspace.
+ *
+ * The pin file is the compatibility identity used by the download pipeline.
+ * A matching pin means the dictionary is already usable; a missing or
+ * mismatched pin forces a re-copy so an interrupted first launch (or an app
+ * upgrade with a newer Lindera binding) cannot leave a permanently skipped,
+ * half-written directory behind. The copy lands in a sibling staging dir and
+ * is swapped in with rename, so the target is never observed half-written.
+ */
+async function seedPackagedDict(source: string, target: string): Promise<void> {
+  const sourcePin = await readPin(source);
+  if (sourcePin && (await readPin(target)) === sourcePin) {
+    return;
+  }
+
+  const staging = `${target}.seeding-${process.pid}`;
+  const previous = `${target}.previous-${process.pid}`;
+  await rm(staging, { recursive: true, force: true });
+  await rm(previous, { recursive: true, force: true });
+  await cp(source, staging, { recursive: true });
+
+  if (existsSync(target)) {
+    await rename(target, previous);
+  }
+  await rename(staging, target);
+  await rm(previous, { recursive: true, force: true });
+}
+
+/**
+ * Prepare the writable workspace for an installed build.
+ *
+ * The installer ships default dictionaries as read-only resources. On first
+ * launch they must be copied into the userData workspace so the existing
+ * download/update paths keep writing to a user-writable location. Existing
+ * user assets are never overwritten.
+ */
+export async function ensurePackagedWorkspace(): Promise<void> {
+  if (!app.isPackaged) {
+    return;
+  }
+
+  const root = await findWorkspaceRoot(process.cwd());
+  const dataDir = path.join(root, 'data');
+  const dirs = [
+    dataDir,
+    path.join(dataDir, 'library'),
+    path.join(dataDir, 'dicts'),
+    path.join(dataDir, 'dicts-cache'),
+    path.join(dataDir, 'user-dict'),
+    path.join(dataDir, 'cache'),
+    path.join(dataDir, 'cover-cache'),
+    path.join(dataDir, 'tts-cache'),
+    path.join(dataDir, 'tts-models')
+  ];
+  await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true })));
+
+  const seedDictsDir = path.join(process.resourcesPath, 'data', 'dicts');
+  for (const name of PACKAGED_SEED_DICTS) {
+    const source = path.join(seedDictsDir, name);
+    const target = path.join(dataDir, 'dicts', name);
+    if (!existsSync(source)) {
+      continue;
+    }
+    await seedPackagedDict(source, target);
+  }
+
+  const seedUserDictDir = path.join(process.resourcesPath, 'data', 'user-dict');
+  const userDictDir = path.join(dataDir, 'user-dict');
+  if (!existsSync(seedUserDictDir)) {
+    return;
+  }
+  for (const entry of await readdir(seedUserDictDir, { withFileTypes: true })) {
+    const target = path.join(userDictDir, entry.name);
+    if (existsSync(target)) {
+      continue;
+    }
+    await cp(path.join(seedUserDictDir, entry.name), target, {
+      recursive: entry.isDirectory()
+    });
+  }
+}
+
+async function findDevelopmentWorkspaceRoot(startDir: string): Promise<string> {
   let current = startDir;
   while (true) {
     const markerPath = path.join(current, 'pnpm-workspace.yaml');

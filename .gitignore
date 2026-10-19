@@ -7,6 +7,7 @@ out/
 *.db-*
 *.sqlite
 apps/desktop/release
+apps/desktop/release.prev
 apps/desktop/.deploy-app
 coverage/
 .*/

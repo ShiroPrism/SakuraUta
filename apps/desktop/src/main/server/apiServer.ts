@@ -580,11 +580,24 @@ export async function startInProcessApiServer(): Promise<void> {
   });
 
   const PORT = 3001;
-  await new Promise<void>((resolve) => {
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
     server.listen(PORT, '127.0.0.1', () => {
+      server.off('error', reject);
       console.log(`✓ In-process backend API server running at http://127.0.0.1:${PORT}`);
       resolve();
     });
+  }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'EADDRINUSE') {
+      throw error;
+    }
+    // Port conflicts are an environment problem, not a reason to leave the
+    // app windowless. The caller logs the bootstrap failure, but the window
+    // must still be created so the user sees a real application.
+    console.error(
+      `In-process API server could not listen on 127.0.0.1:${PORT}: ${error.message}. ` +
+        'The window will still open; API-backed features are unavailable until the port is free.'
+    );
   });
 
   // 远程缓存的启动清理（ADR-0042 决策 6）：清 `.part` 残留 / 无主条目 / 曲目已不存在的孤儿，

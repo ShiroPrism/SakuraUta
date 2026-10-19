@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
+import path from 'node:path';
 
 import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
@@ -14,6 +15,14 @@ import {
   registerWindowControlHandlers
 } from './windows/mainWindow.js';
 
+// Test-only isolation. Agent smoke tests must not collide with a developer
+// instance's single-instance lock or write into the real userData directory.
+// Production never sets this variable.
+const testUserDataDir = process.env['OKASHI_TEST_USER_DATA_DIR']?.trim();
+if (testUserDataDir) {
+  app.setPath('userData', path.resolve(testUserDataDir));
+}
+
 // 开发态启用 CDP 远程调试端口，供 Playwright MCP / chrome-devtools MCP 连接接管 Electron。
 // 端口可由 OKASHI_DEBUG_PORT 覆盖（默认 9222）；OKASHI_DEBUG_ADDRESS 可指定监听地址
 // （不设置时由 Chromium 默认回环监听）。仅 dev 环境（未打包）生效，避免生产暴露调试端口。
@@ -23,9 +32,27 @@ if (!app.isPackaged) {
   if (process.env['OKASHI_DEBUG_ADDRESS']) {
     app.commandLine.appendSwitch('remote-debugging-address', process.env['OKASHI_DEBUG_ADDRESS']);
   }
+} else if (process.env['OKASHI_TEST_CDP_PORT']) {
+  // Packaged builds have no debug endpoint unless a test explicitly asks for
+  // one. Keep this opt-in so release builds never expose CDP by default.
+  app.commandLine.appendSwitch('remote-debugging-port', process.env['OKASHI_TEST_CDP_PORT']);
+}
+
+// Packaged builds must not infer a repository root from cwd. Keep the writable
+// workspace under userData and expose package-owned static assets separately.
+// These env vars must be set before any worker/analyzer is created because
+// worker_threads inherit process.env at spawn time.
+if (app.isPackaged) {
+  if (!process.env['OKASHI_APP_ROOT']) {
+    process.env['OKASHI_APP_ROOT'] = path.join(app.getPath('userData'), 'workspace');
+  }
+  if (!process.env['OKASHI_ASSETS_DIR']) {
+    process.env['OKASHI_ASSETS_DIR'] = path.join(process.resourcesPath, 'assets');
+  }
 }
 
 async function bootstrapBackend(): Promise<void> {
+  await workspaceConfig.ensurePackagedWorkspace();
   await searchRuntime.initializeServices();
   const initialPaths = await workspaceConfig.getWorkspacePaths();
   try {

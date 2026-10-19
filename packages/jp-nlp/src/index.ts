@@ -445,7 +445,7 @@ export {
 } from './reading-variants.js';
 
 // Dictionary asset resolution
-export { resolveDictDir, resolveDictPaths } from './dict-paths.js';
+export { resolveAssetsDir, resolveDictDir, resolveDictPaths } from './dict-paths.js';
 export type { DictPaths } from './dict-paths.js';
 
 // Tokenizer dictionary catalog（ADR-0020）：受管分词词典清单 + 选择解析

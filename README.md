@@ -90,7 +90,13 @@ pnpm dev:desktop:browser:clean  # 浏览器模式，启动前清理 3001 端口
 ```bash
 pnpm --filter @okashi/desktop build   # 仅编译
 pnpm package:desktop                  # 打包 Windows 安装包
+pnpm check:packaged-desktop           # 冒烟验证 unpacked 产物可独立启动
 ```
+
+打包产物位于 `apps/desktop/release/`，上一次成功产物移到 `release.prev/`。安装包只携带程序、
+静态资源、默认分词词典（IPADIC / ko-dic / CC-CEDICT）与 `data/user-dict/ja.csv` 种子；
+首次启动会在 `userData/workspace` 下创建可写数据目录并复制默认词典（约 156 MB，占用会翻倍），
+不会写入安装目录，也不会读取仓库里的个人曲库、索引库或缓存。
 
 ## CLI 命令
 

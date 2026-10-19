@@ -15,10 +15,21 @@
 ### CDP 调试端口与 dev 实例重启
 
 - dev 态（未打包）启用 CDP 调试端口，默认 `9222`；`OKASHI_DEBUG_PORT` 覆盖端口、`OKASHI_DEBUG_ADDRESS` 覆盖监听地址（`apps/desktop/src/main/index.ts`，`app.isPackaged` 守卫）。
+- 打包态**默认不开放 CDP**；Agent 实机验证用 `OKASHI_TEST_CDP_PORT=<port>` 显式开启（仅测试环境变量，发布构建不设置即关闭）。
 - 默认端口清单：Vite `5173`、backend `3001`、CDP `9222` —— 不经说明不得改默认值。
 - **幽灵端口**：强杀 Electron 会泄漏 DevTools 监听句柄 —— 进程死后端口仍是 `LISTENING`，新实例绑不上（日志 `Cannot start http server for devtools`），所有 CDP 驱动检查失效；该句柄**只能靠重启机器释放**。
 - **重启 dev 实例一律优雅关闭**：`(Get-Process electron).CloseMainWindow()`，等其自行退出；`taskkill` 仅作兜底 —— 强杀就是在制造幽灵。
 - 9222 已被幽灵占据时的**绕行**：用 `OKASHI_DEBUG_PORT=<port>`（如 9223）启动新实例，CDP 检查换端点 —— `pnpm check:app-shell -- --cdp http://127.0.0.1:9223`，不必等重启机器。
+
+### 打包态独立运行（packaged runtime）
+
+- **应用根**：打包态 `findWorkspaceRoot()` 固定返回 `<userData>/workspace`，不依赖 cwd 上溯 `pnpm-workspace.yaml`；`OKASHI_APP_ROOT` 仍可显式覆盖（测试/运维）。`@okashi/jp-nlp` 的词典与静态资源解析必须接受 `OKASHI_APP_ROOT` / `OKASHI_ASSETS_DIR`，不能各自猜 cwd。
+- **只读资源 vs 可写工作区**：安装包 `resources/` 只放程序、`assets/`、默认分词词典与 `data/user-dict/ja.csv` 种子；首次启动把它们复制到 userData 工作区。`data/settings.json`、`okashi.sqlite`、`dictionaries.sqlite`、缓存、网易云会话**不得进包**。
+- **词典种子复制**：按 `.okashi-dict-pin` 判定是否已就绪；pin 缺失/不一致时走 `staging → rename` 原子替换，避免中断留下半份目录后被永久跳过。用户词典种子只在目标不存在时复制。
+- **端口冲突**：`startInProcessApiServer()` 的 `listen` 必须处理 `error`；EADDRINUSE 记录错误后返回，**窗口仍要创建**。不能让 Promise 永久 pending —— 那会形成“有进程、无窗口”的僵尸应用。
+- **测试隔离**：打包态冒烟用 `OKASHI_TEST_USER_DATA_DIR=<temp>` 隔离单实例锁与用户数据；测试先断言 3001 空闲，再断言 API 端口确实归本次启动的 PID，结束后终止进程树并确认端口释放。不得用固定端口探测冒充“本次产物启动成功”。
+- **产物保留**：打包脚本把上一版 `release/` 移到 `release.prev/` 后再构建，失败不会销毁上一版可回滚安装包；`release.prev/` 不提交。
+- **验证入口**：`pnpm check:packaged-desktop`（资源白名单 + 无个人数据 + 独立启动 + 端口归属）；页面级实机检查用 `pnpm check:app-shell -- --cdp <endpoint>`，打包态页面 URL 是 `file://…/app.asar/out/renderer/index.html`，不是 5173。
 
 ### 网易云 eapi 会话身份
 

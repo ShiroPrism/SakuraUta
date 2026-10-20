@@ -1118,3 +1118,37 @@ Session summary was not supplied.
 
 - 可运行 manifest 或安装包进行人工 UI 验收；未执行手动 UI 交互
 - 旧 %APPDATA%\@okashi\desktop 与 release.prev-* 历史目录可由用户按需手动清理
+
+
+## Session 39: 移除五十音页面（0.52.0）
+<!-- trellis-session: v=2 fp=e56718b8b91fbfba -->
+
+**Date**: 2026-10-20
+**Task**: 移除五十音页面（0.52.0）
+**Branch**: `main`
+
+### Summary
+
+移除桌面端五十音页面及其专属播放链路：删 GojuuonView + 3 个组件 + 静态数据 + 专属类型 + useGojuuon + useGojuuonLinePlayback（第二个影子实例），插曲 lane 四路收敛为三路、独立音频实例三路收敛为两路；孤儿 accordion 组件族与 DESIGN 例外 5 一并删除。同步收敛 router/ViewId/绑定表/组合根接线、门禁脚本（含修复 SCAN_ROOTS 的 'test'→'tests' 死符号扫描盲区）、corpus-revision 场景 7 改写为 useTokenization、三处实机探针（含修 probe-34 两条恒红的陈旧夹具与 AC9 固定等待假失败）。新建 ADR-0048，ADR-0026/0034/0040 纯追加修订注记，版本升至 0.52.0。
+
+### Main Changes
+
+- 五十音页整体移除；插曲 lane 4→3；独立音频实例 3→2；DEAD_SYMBOLS 增五十音符号；probe-34 陈旧夹具与 AC9 有界轮询
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7a856c8` | docs: 记录五十音移除与 0.52.0 |
+
+### Testing
+
+- [OK] check:architecture 11/11、check:app-shell 5/5 + 实机 15/15、check:prototype-pages 5/5、check:playback-interlude 18/18、check:corpus-revision 9 场景、check:renderer 134/134、typecheck/build 通过、probe:landing 连续两次 34/34
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 可另行处理 pnpm lint 在 .agents/skills 与 .github/skills 的 2235 条既有基线错误

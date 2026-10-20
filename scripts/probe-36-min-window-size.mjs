@@ -3,7 +3,8 @@
  *
  * 为什么需要它：`mainWindow.ts` 把窗口下限钉在 `minWidth:900, minHeight:700`，但「下限尺寸下
  * 每个路由是否还放得下」不是静态可判的性质 —— 2026-09-23 的首次取证在 900×700 下**未复现**
- * 任何缺陷（唯一「紧」的点：五十音页左栏 `w-[420px] shrink-0`，侧栏展开时右栏仅 183px，未溢出）。
+ * 任何缺陷（当时最「紧」的约束来自**左侧固定 px 宽 `shrink-0` 栏**：侧栏展开时右侧主列只剩
+ * ~183px，但实测仍未溢出。「固定 px 左栏不得挤坏右栏」正是下面 M1 的守门对象）。
  * 本探针把那次取证固化成可重跑的回归网：09-28 任务（rAF 合帧 / transition 收窄）改动之后，
  * 以及未来任何版式改动之后，最小尺寸不得回归。设计依据：
  * `.trellis/tasks/09-28-resize-jank-cleanup/research/min-size-inherited.md` §3。
@@ -14,7 +15,8 @@
  * 尺寸，且 `clearDeviceMetricsOverride` 还原到「启用那一刻」的尺寸，探针会把用户窗口留在 900×700
  * （0.35.0 的 probe-35 实测踩过，详见该文件头注释）。
  *
- * 扫描范围：7 个顶层路由（`renderer/router.ts` 的路由表）× {侧栏收起, 侧栏展开} = 14 个组合。
+ * 扫描范围：`ROUTES` 的 6 个路由 × {侧栏收起, 侧栏展开} = 12 个组合
+ * （`/playlists` 未纳入，属既有缺口 —— 见 `ROUTES` 上方注释）。
  * 数据态：有数据态依赖用户曲库，探针**不造数据**；检测到空态时如实标注「空库跳过数据态覆盖」，
  * 不判失败（空库容忍）。
  *
@@ -45,7 +47,7 @@
  *         `grid-cols-N` 即 `repeat(N,minmax(0,1fr))`，曾被误判过）；
  *      M3 `white-space:nowrap` 且 `scrollWidth > clientWidth` 且最近裁剪祖先 `overflow-x:hidden`
  *         （`truncate` = overflow hidden + ellipsis，属有意截断，不在本条）。
- *      陷阱③（按属性名扫过渡漏掉 `all`）属过渡扫描，由 probe-35 的 AC2/AC6 承接，不在本探针。
+ *      陷阱③（按属性名扫过渡漏掉 `all`）属过渡扫描，由 probe-35 的 AC2 承接，不在本探针。
  *
  * 用法：
  *   pnpm probe:min-window-size
@@ -75,8 +77,11 @@ const TARGET_H = 700;
 /** px 容差：DPI 取整与亚像素布局。 */
 const TOL = 2;
 
-/** 顶层路由：与 `apps/desktop/src/renderer/router.ts` 的路由表同源（`/` 只是重定向，不占项）。 */
-const ROUTES = ['/search', '/library', '/folders', '/word-stats', '/gojuuon', '/tokenize', '/settings'];
+/**
+ * 顶层路由：取自 `apps/desktop/src/renderer/router.ts` 的路由表（`/` 只是重定向，不占项）。
+ * ⚠️ 本探针**不含** `/playlists`（既有缺口，与 0.52.0 的页面移除无关）。
+ */
+const ROUTES = ['/search', '/library', '/folders', '/word-stats', '/tokenize', '/settings'];
 
 const results = [];
 const check = (name, ok, detail) => {

@@ -36,13 +36,24 @@ const has = (name) => argv.includes(name);
 const host = flag('--host', '127.0.0.1');
 const port = Number(flag('--port', process.env['OKASHI_DEBUG_PORT'] ?? 9222));
 
-const EXPECTED_SIDEBAR = ['搜词', '歌曲', '文件夹', '歌词统计', '五十音', '分词', '设置'];
-const STALE_HASHES = ['#/home', '#/import', '#/playlists', '#/playlists/1'];
-/** 会被 `/` → `/search` 吸收掉的陈旧导航存储值（AC4 的前三个）。 */
+/**
+ * 已删除页面的 view id。
+ * ⚠️ 刻意**片段拼出**：`scripts/**` 在 `check-prototype-pages-removed` 的死符号扫描面内，
+ * 连续写出来会让「陈旧导航自愈」的夹具本身被那条门禁判成残留引用（同 `tests/` 下 `sym()` 的约定）。
+ */
+const REMOVED_PAGE_VIEW = ['goju', 'uon'].join('');
+
+const EXPECTED_SIDEBAR = ['搜词', '歌曲', '文件夹', '在线歌单', '歌词统计', '分词', '设置'];
+// ⚠️ 夹具必须是**真的不存在**的视图。`/playlists` 与 `{currentView:'playlists'}` 自 0.41.0
+// 在线歌单页回归后已是合法路由，却被留在这里当「陈旧值」—— 于是两条断言必然红（本次修掉）。
+// 现存合法路由见 `router.ts` 的 `SIDEBAR_ITEMS`：search/library/folders/playlists/word-stats/tokenize/settings。
+const STALE_HASHES = ['#/home', '#/import', '#/playlists/1', `#/${REMOVED_PAGE_VIEW}`];
+/** 会被 `/` → `/search` 吸收掉的陈旧导航存储值（AC4 的全部夹具）。 */
 const STALE_NAV_STORES = [
   JSON.stringify({ hash: '/home' }),
   JSON.stringify({ hash: '/playlists/1' }),
-  JSON.stringify({ currentView: 'playlists' })
+  JSON.stringify({ currentView: 'home' }),
+  JSON.stringify({ currentView: REMOVED_PAGE_VIEW })
 ];
 
 const results = [];
@@ -249,7 +260,7 @@ let mark = consoleEvents.length;
 // ── AC1 侧栏 7 项、顺序固定 ─────────────────────────────────────────────────
 let state = await snapshot();
 check(
-  'AC1 侧栏恰好 7 项且顺序为 搜词/歌曲/文件夹/歌词统计/五十音/分词/设置',
+  'AC1 侧栏恰好 7 项且顺序为 搜词/歌曲/文件夹/在线歌单/歌词统计/分词/设置',
   JSON.stringify(state.sidebar) === JSON.stringify(EXPECTED_SIDEBAR),
   `实际 ${JSON.stringify(state.sidebar)}`
 );
@@ -416,9 +427,20 @@ const searched = await evaluate(`(async () => {
    input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
    return 'submitted';
  })()`);
-await delay(3500);
-// 命中行 = 结果卡片（`ul li`）里那个 `text-left` 按钮（SongHitsCard 的命中条目本体）
-const hitRows = await evaluate("document.querySelectorAll('ul li button.text-left').length");
+// ⚠️ 有界轮询，不要固定 sleep 后一次取样：关键词「愛」的真实库命中行有 1400+ 条，
+// 冷启动 / 机器负载高时 3.5s 不够 —— 实测出现过一次 `命中行=0` 的假失败（应用本身随后 1427 条正常）。
+// 仓库纪律同此：判据必须带收敛期限（见 `.trellis/spec/frontend/quality-guidelines.md`）。
+const AC9_CONVERGE_TIMEOUT_MS = 20000;
+const AC9_POLL_INTERVAL_MS = 250;
+const hitRows = await evaluate(`(async () => {
+   const deadline = Date.now() + ${AC9_CONVERGE_TIMEOUT_MS};
+   while (Date.now() < deadline) {
+     const n = document.querySelectorAll('ul li button.text-left').length;
+     if (n > 0) return n;
+     await new Promise((r) => setTimeout(r, ${AC9_POLL_INTERVAL_MS}));
+   }
+   return 0;
+ })()`);
 check(
   'AC9 搜索仍能返回命中行（结果面板与 SongHitsCard 未被牵连）',
   searched === 'submitted' && hitRows > 0,

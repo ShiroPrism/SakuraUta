@@ -161,7 +161,7 @@ pnpm check:renderer        # = pnpm --filter @okashi/desktop test:renderer
   （`loadedmetadata` 从未触发，写入点没跑过），`error.code === 4`。据此写"元素电平应等于 X"的判据会**必然假失败**。
   先断 `readyState > 0 && !el.error`，再断属性值。
 - ⚠️ **不是所有媒体元素都挂 DOM**：本仓只有主 `<audio>`（`App.vue`）与 `<video>`（宿主组件）可被
-  `document.querySelector` 找到；**TTS 与两路影子都是 `new Audio()`，不挂 DOM**。遇到"某路查不到"时
+  `document.querySelector` 找到；**TTS 与单句播放的影子都是 `new Audio()`，不挂 DOM**。遇到"某路查不到"时
   **不要**为可测性加 test-only getter 或把它 append 进 DOM（纯为测试扩生产面）—— 改用三件套：
   ① 该值的**纯函数单测** ② **静态接线复核**（组合根注入的是哪个 ref/computed）③ 一次**人工听感/观感**确认。
   要证明"起播发生了"，改走 CDP `Network` 域断言请求（`/api/audio-file?songId=…` + `Range` + 206）。

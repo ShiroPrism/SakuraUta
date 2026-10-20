@@ -16,7 +16,6 @@ apps/desktop/src/renderer/
 		LibraryView.vue
 		FoldersView.vue
 		WordStatsView.vue
-		GojuuonView.vue
 		TokenizerView.vue
 		SettingsView.vue
 	components/
@@ -53,7 +52,6 @@ apps/desktop/src/renderer/
 		usePlaybackPanels.ts
 		useNowPlaying.ts
 		useSongLyrics.ts
-		useGojuuonLinePlayback.ts
 		useTokenizationSync.ts
 		useDerivedDataRefresh.ts
 		useViewEntryEffects.ts

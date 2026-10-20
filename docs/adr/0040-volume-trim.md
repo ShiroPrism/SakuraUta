@@ -184,3 +184,11 @@ useGojuuonLinePlayback({ volume: audio.songVolume });
 - **`−12..+12 dB` 从未做过响度量测**（LUFS）：视频/朗读到底比歌曲轻多少，至今是听感判断而非数据。若将来要"开箱即配平"，应先量测而不是猜默认值 —— 且默认值仍应保持恒等，把配平值作为"可选预设"提供。
 - **顺带发现但刻意不修**（改动面零重叠）：① 五十音视频行 404 静默失败且误暂停音乐（`useGojuuon.ts:156-169` 无 mediaKind 过滤 + `useShadowReading.ts:221-233` 先暂停后设 src、URL 守卫永不触发）；② `useUiPreferences.ts` 的 persist watcher 数组漏 `searchHistoryLimit`；③ 关全屏面板时 `VideoPlaybackPanel` 抛 `Maximum recursive updates exceeded`（**已用单一变量受控实验证明与本 ADR 无关**：把注入从 composed 换回裸 `audio.volume`，同一步骤同样复现）；④ `provide(AudioPlayerStateKey, …)` 疑似无 `inject` 消费者，本 ADR 下它仍应提供**裸主控**（它是"输出设置"的投影，不是某源的有效电平）。
 - **可选后续清理**：把 `useAudioPlayer` 的 watcher 变成唯一写入点、删掉三个事件写入点里的 volume 那两行。更干净，但那两个函数同时还写 `playbackRate`，会让"同样性质的两个设置走两套机制"，一致性反而更差 ⇒ 本版不做。
+
+> **修订注记（2026-10-20，0.52.0）**：五十音页面整体移除后，它的第二个影子实例
+> （`useGojuuonLinePlayback`）一并删除 ⇒ 决策 4 表格里的「两路影子」现为**一路影子**
+> （搜索/歌词单句试听）。歌曲路收到的实例数由 3 个（主 `<audio>` + 两路影子）变为 2 个
+> （主 `<audio>` + 影子）；`App.vue` 构造的 `useShadowReading` 实例同步由 2 个降为 1 个。
+> **三路补偿（歌曲 / 视频 / 朗读）与相乘、钳位、截断判定公式逐字不变**：影子仍与主 `<audio>`
+> 共享同一个 `audio.songVolume` 对象，不给独立旋钮。正文与已知债里的「两路影子」与页面提及
+> 均为当时形态，按冻结纪律保留原样。

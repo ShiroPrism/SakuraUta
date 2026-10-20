@@ -169,19 +169,6 @@ SakuraUta 是一台**中性深色音乐播放器**：用户戴着耳机反复听
      **之前**调用 `armShellEasing()`。OS 侧发起的跳变（Win+↑、贴靠、双击标题栏）无法提前布置，
      那些路径上**不保证**有缓动 —— 这是机制的已知边界，不要假装它成立。见 ADR-0036。）
 
-  （**例外 5：手风琴内容开合**（`ui/accordion/AccordionContent.vue`；当前使用点：五十音页词目的歌词句卡片）。
-  语义与例外 2 同为 **disclosure 型开合** —— "这块内容展开/收起了"就是语义本身，瞬间跳变会让用户丢失位置感；
-  但实现机制不同：不是 `grid-template-rows: 1fr↔0fr`，而是 tw-animate-css 的 **height keyframes**
-  （`animate-accordion-down/up`，起止值取 reka-ui 的测量值 `--reka-accordion-content-height`），
-  故与例外 2 分开写、判据独立。边界三条，缺一不可：
-  ① 只用于**手风琴内容本体**的 disclosure 开合，不得挪作 hover、装饰或入场编排；
-  ② 时长必须走动效 token：由 `App.vue` 的全局覆写把 `[data-slot='accordion-content']` 的
-     `animation-duration` 定为 `--ok-motion-base`（组件库自带的 0.2s 内联时长**不得**直接生效，
-     也不得在组件里另写内联时长）；
-  ③ `prefers-reduced-motion: reduce` 下必须**归零**：同一 media query 里对该选择器显式
-     `animation: none` —— keyframes 动画不像过渡那样天然跟随 token 归零，不显式关掉就会
-     在「减少动态效果」下照常播放（0.35.1 前的实况）。）
-
 ## 7. 组件规范
 
 ### 按钮

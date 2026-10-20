@@ -134,7 +134,7 @@ abandonInterlude(owner: string): void; // 只注销该 owner，不恢复；owner
 - 注入 computed 后那些落点**自动继承**派生值，因为它们都在写入时刻读 `.value`。
 - **不给"不需要这个派生"的消费者注入一个恒等系数**（乘 `1` / 加 `0`）—— 那会凭空造出一个"它的系数能被改"的假旋钮。
   ⚠️ 但**判据是"这个实例播放的素材是否与被派生出来的那一路相同"，不是"它有没有旋钮"**：素材相同就必须
-  **共享同一个 computed 对象**（例：两路影子播的是同一首歌的片段 ⇒ 收 owner 导出的 `audio.songVolume`），
+  **共享同一个 computed 对象**（例：影子播的是同一首歌的片段 ⇒ 收 owner 导出的 `audio.songVolume`），
   各自收裸 ref 会让同一份素材出现两个电平；只有**素材不同源**才各用自己的派生（视频、朗读）。
 
 **五个前提（必须先核对，不是假设）**：
@@ -161,7 +161,7 @@ computed 的惰性 + 消费者 watcher 会让值自动补上；元素尚未 atta
 实例：音量补偿（ADR-0040）。视频与朗读两路走"组合根造 computed 注入"的正路 —— `App.vue` 造
 `videoVolume` / `ttsVolume` 注入 `useVideoPlayer` / `useTtsPlayer`，四个消费者文件零改动。
 歌曲路走的是前提 4 + 5：合成落在 `useAudioPlayer` 内部（派生值要用它自己的 `volume`），owner 新增一条
-`watch(songVolume, …)`（它原本三个写入点全是事件驱动的），并把 `songVolume` 导出；两路影子与五十音
+`watch(songVolume, …)`（它原本三个写入点全是事件驱动的），并把 `songVolume` 导出；影子
 共享那**同一个** `audio.songVolume` 对象（同源同响度，不各造 computed、也不给独立旋钮）。
 
 ### Convention: 异步起播的**跨路副作用时序** = 可能失败的路必须把副作用压到确认出声之后

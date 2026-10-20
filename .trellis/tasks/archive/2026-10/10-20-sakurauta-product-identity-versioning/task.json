@@ -3,7 +3,7 @@
   "name": "sakurauta-product-identity-versioning",
   "title": "SakuraUta 产品身份与 0.51.1 版本收敛",
   "description": "将产品打包身份统一为 SakuraUta，保留 okashi 作为内部技术名；恢复 monorepo 根清单，收敛产品版本到 0.51.1、删除内部私有包 version，并同步 README、ADR/术语与变更日志。",
-  "status": "in_progress",
+  "status": "completed",
   "dev_type": null,
   "scope": null,
   "package": null,
@@ -11,7 +11,7 @@
   "creator": "makeinu",
   "assignee": "makeinu",
   "createdAt": "2026-10-20",
-  "completedAt": null,
+  "completedAt": "2026-10-20",
   "branch": "main",
   "base_branch": "main",
   "worktree_path": null,
@@ -22,5 +22,7 @@
   "parent": null,
   "relatedFiles": [],
   "notes": "",
-  "meta": {}
+  "meta": {
+    "commit": "c1aa12a"
+  }
 }

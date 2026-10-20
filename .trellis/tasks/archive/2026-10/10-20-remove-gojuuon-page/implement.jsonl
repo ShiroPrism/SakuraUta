@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "App Shell Boundaries 与 Key Invariants：三路音频不变量、绑定表增删 View 的规则、Context Boundaries —— 本次要按移除后重写"}
+{"file": ".trellis/spec/frontend/directory-structure.md", "reason": "renderer 目录清单与路由/绑定表/组合根 ownership 规则 —— 删 View 后清单与规则都要同步"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "插曲 owner 引用计数契约、影子播放「探测段/提交段」时序、给已有 Ref 选项注入只读 computed 的五个前提 —— 删 lane 与影子实例前必须核对"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "验证要求：.vue 不被 typecheck/build 覆盖、实机验收纪律、探针归属（tests/ vs scripts/）、回归词表"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库架构与运维规范：门禁与文档的放置纪律、验证流程 —— 与根 AGENTS.md 互补，且体积在上限内"}
+{"file": "AGENTS.md", "reason": "全仓硬约束：架构边界、产物放置纪律、重命名/删除纪律、change-log 与版本规则"}
+{"file": ".trellis/tasks/10-20-remove-gojuuon-page/research/survey-remove-gojuuon.md", "reason": "本次调查的完整引用面清单（逐处 file:line），实现时的唯一清单来源"}

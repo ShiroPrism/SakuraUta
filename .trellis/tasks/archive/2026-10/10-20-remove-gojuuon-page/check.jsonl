@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "质量检查基线：门禁命令清单、.vue 无类型检查的后果、实机探针判据、可测性三件套"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "核对删除后文档不变量是否与代码一致（三路音频 / 插曲 lane / 上下文边界）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "核对插曲与影子播放契约在删 lane 后未被破坏；核对「不抽公共 hook / 不加第二 option」等既有纪律"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库运维规范：门禁、探针、文档放置与验证流程的判定依据"}
+{"file": "AGENTS.md", "reason": "核对文档纪律与产物放置（tests/ vs scripts/、change-log、版本来源）"}
+{"file": ".trellis/tasks/10-20-remove-gojuuon-page/research/survey-remove-gojuuon.md", "reason": "核对是否所有引用面（代码 / 门禁 / 探针 / 文档）都已处理，含冻结历史例外清单"}

@@ -1,12 +1,11 @@
 import { createRouter, createWebHashHistory } from 'vue-router';
 import type { RouteRecordRaw } from 'vue-router';
-import { Search, Library, FolderTree, ListMusic, ChartColumn, Grid3x3, ScanText, Settings } from '@lucide/vue';
+import { Search, Library, FolderTree, ListMusic, ChartColumn, ScanText, Settings } from '@lucide/vue';
 import SearchView from './views/SearchView.vue';
 import LibraryView from './views/LibraryView.vue';
 import FoldersView from './views/FoldersView.vue';
 import PlaylistView from './views/PlaylistView.vue';
 import WordStatsView from './views/WordStatsView.vue';
-import GojuuonView from './views/GojuuonView.vue';
 import TokenizerView from './views/TokenizerView.vue';
 import SettingsView from './views/SettingsView.vue';
 import type { SidebarItem } from './types/ui.js';
@@ -33,7 +32,6 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
   // 在线歌单是外部内容唯一的顶层入口（ADR-0046）；其余是学习/分析视图，设置收尾。
   { id: 'playlists', label: '在线歌单', icon: ListMusic },
   { id: 'word-stats', label: '歌词统计', icon: ChartColumn },
-  { id: 'gojuuon', label: '五十音', icon: Grid3x3 },
   { id: 'tokenize', label: '分词', icon: ScanText },
   { id: 'settings', label: '设置', icon: Settings }
 ];
@@ -51,7 +49,6 @@ const routes: RouteRecordRaw[] = [
   // 刷新/重启后靠 localStorage 里的 fullPath 恢复（见文件尾 afterEach）。
   { path: '/playlists', name: 'playlists', component: PlaylistView },
   { path: '/word-stats', name: 'word-stats', component: WordStatsView },
-  { path: '/gojuuon', name: 'gojuuon', component: GojuuonView },
   { path: '/tokenize', name: 'tokenize', component: TokenizerView },
   { path: '/settings', name: 'settings', component: SettingsView },
   // 未知 hash 兜底回落地页，避免渲染无 bindings 的空白视图

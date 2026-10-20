@@ -8,8 +8,6 @@ import type { useAppNavigation } from './useAppNavigation.js';
 import type { useAppearance } from './useAppearance.js';
 import type { useAudioPlayer } from './useAudioPlayer.js';
 import type { useDerivedDataRefresh } from './useDerivedDataRefresh.js';
-import type { useGojuuon } from './useGojuuon.js';
-import type { useGojuuonLinePlayback } from './useGojuuonLinePlayback.js';
 import type { useImport } from './useImport.js';
 import type { useOnlinePlaylistEntry } from './useOnlinePlaylistEntry.js';
 import type { useNeteaseAccount } from './useNeteaseAccount.js';
@@ -53,8 +51,6 @@ export interface ViewBindingContext {
   /** 网易云账号的单一 owner（页头与弹窗共用）。 */
   account: ReturnType<typeof useNeteaseAccount>;
   wordStats: ReturnType<typeof useWordStats>;
-  gojuuon: ReturnType<typeof useGojuuon>;
-  gojuuonLine: ReturnType<typeof useGojuuonLinePlayback>;
   tokenizer: ReturnType<typeof useTokenizer>;
   settings: ReturnType<typeof useSettings>;
   lyrics: ReturnType<typeof useLyricsDisplay>;
@@ -86,7 +82,7 @@ export interface ViewBindingContext {
   /**
    * 音量补偿（ADR-0040）：歌曲 / 视频 / 朗读三路的持久化校准系数（dB，0 = 恒等）。
    * 设置页读写这三个 ref；composed 电平（主控 × 10^(dB/20)）由 App.vue 直接注入播放器，不经这张表。
-   * 两路影子没有独立旋钮 —— 它们共享 owner 导出的同一个 `audio.songVolume`。
+   * 单句播放的影子没有独立旋钮 —— 它共享 owner 导出的同一个 `audio.songVolume`。
    */
   volumeTrim: ReturnType<typeof useVolumeTrim>;
   /** 三路补偿是否被 1.0 上限**实际截掉**（设置页「已到上限」提示）。派生归组合根，本表只做投影。 */
@@ -135,8 +131,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
     onlinePlaylistEntry,
     account,
     wordStats,
-    gojuuon,
-    gojuuonLine,
     tokenizer
   } = context;
   const { settings, lyrics, hitContext, linePlayback } = context;
@@ -413,34 +407,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onSelectWord: shell.onSelectStatWord,
           onOpenDetail: wordStats.openWordDetail,
           onCloseDetail: wordStats.closeWordDetail
-        };
-      case 'gojuuon':
-        return {
-          // kanaGrid 是静态数组（GOJUUON_GRID），不是 ref——0.21.0 的路由改造里曾误加 `.value`
-          // 让整页收到 undefined（v-for 渲染空）；绑定表移到 TS 模块后由 tsc 复现并修回。
-          kanaGrid: gojuuon.kanaGrid,
-          displayMode: gojuuon.displayMode.value,
-          selectedKana: gojuuon.selectedKana.value,
-          visibleStarts: gojuuon.visibleStarts.value,
-          visibleContains: gojuuon.visibleContains.value,
-          remainingStartsCount: gojuuon.remainingStartsCount.value,
-          remainingContainsCount: gojuuon.remainingContainsCount.value,
-          totalCount: gojuuon.totalCount.value,
-          isLoading: gojuuon.isLoading.value,
-          loadError: gojuuon.loadError.value,
-          expandedWord: gojuuon.expandedWord.value,
-          lyricsLoading: gojuuon.lyricsLoading.value,
-          lyricsErrors: gojuuon.lyricsErrors.value,
-          getWordLyrics: gojuuon.getWordLyrics,
-          getLineEndTime: gojuuon.getLineEndTime,
-          linePlayState: gojuuonLine.linePlayState.value,
-          formatTime: shell.formatTime,
-          playLine: gojuuonLine.playLine,
-          onSelectKana: gojuuon.selectKana,
-          'onUpdate:displayMode': gojuuon.setDisplayMode,
-          onToggleWord: gojuuon.toggleWord,
-          onLoadMoreStarts: gojuuon.loadMoreStarts,
-          onLoadMoreContains: gojuuon.loadMoreContains
         };
       case 'tokenize':
         return {

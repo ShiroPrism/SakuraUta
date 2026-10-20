@@ -210,7 +210,7 @@
  *   - 导航/标题：useAppNavigation         - 外观/背景：useAppearance
  *   - 播放器：useAudioPlayer              - 队列与游标：usePlaybackQueue
  *   - 浮层开关：usePlaybackPanels         - 歌词行/时间轴/分词同步：useSongLyrics / useLyricsTimeline / useTokenizationSync
- *   - 五十音单句：useGojuuonLinePlayback  - UI 偏好持久化：useUiPreferences
+ *   - 影子单句：useShadowReading          - UI 偏好持久化：useUiPreferences
  *   - 曲库变更后的派生数据刷新：useDerivedDataRefresh（ADR-0018）
  *   - 进入页面的副作用：useViewEntryEffects
  *   - RouterView 的 props/事件投影：useViewBindings（ADR-0021）
@@ -233,8 +233,6 @@ import { useAppearance } from './composables/useAppearance.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
 import { useAnki } from './composables/useAnki.js';
 import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
-import { useGojuuon } from './composables/useGojuuon.js';
-import { useGojuuonLinePlayback } from './composables/useGojuuonLinePlayback.js';
 import { useImport } from './composables/useImport.js';
 import { useNeteaseAccount } from './composables/useNeteaseAccount.js';
 import { useOnlinePlaylistEntry } from './composables/useOnlinePlaylistEntry.js';
@@ -315,10 +313,6 @@ const search = useSearch({
 });
 
 const wordStats = useWordStats();
-const gojuuon = useGojuuon({
-  // 收起单词/切换假名时停止单句播放；回调在用户交互时才执行，无定义顺序问题。
-  onStopPlayback: () => gojuuonLine.stopGojuuonLine()
-});
 const tokenizer = useTokenizer();
 const isPlaylistViewActive = computed(() => nav.currentView.value === 'playlists');
 // 账号状态是单一 owner：页头与弹窗都读这一份，不再各自实例化。
@@ -383,7 +377,7 @@ const lyrics = useLyricsDisplay({ lyricsContainer });
 
 // 音量补偿（ADR-0040）：设备级**校准**平面（三路 dB 系数、持久化），与底栏主控（会话级、刻意不持久化）分开持有。
 // ⚠️ 必须在 `useAudioPlayer` **之前**创建：歌曲路的合成落在 owner 内部（派生值需要主控本身），
-// 放在组合根会形成循环依赖；两路影子共享 owner 导出的同一个 `audio.songVolume`。
+// 放在组合根会形成循环依赖；单句播放的影子共享 owner 导出的同一个 `audio.songVolume`。
 const volumeTrim = useVolumeTrim();
 
 // 播放器：时间轴与播放器互相依赖（时间轴要 currentPlayTime，播放器要有效歌词时间），
@@ -397,13 +391,12 @@ const audio = useAudioPlayer({
   onBeforeSwitchSong: () => {
     lyrics.lyricClickOffset.value = 0;
   },
-  // 全局播放器的"开始播放"一律先打断影子播放的两个实例（搜索/面板单句播放、五十音单句）
-  // 与视频播放器，保证同一时刻只有一路在响（ADR-0026 的矩阵扩为四路）。
-  // 回调在用户交互时才执行 —— shadow / gojuuonLine / video 在本模块之后创建，
+  // 全局播放器的"开始播放"一律先打断影子播放与视频播放器，保证同一时刻只有一路在响
+  // （ADR-0026 的矩阵：主 `<audio>` / 影子 / 视频 三路）。
+  // 回调在用户交互时才执行 —— shadow / video 在本模块之后创建，
   // 与 `queue.playEntry: (hit) => playQueueEntry(hit)` 同一个模式，无定义顺序问题。
   stopOtherPlayback: () => {
     shadow.stopShadowReading();
-    gojuuonLine.stopGojuuonLine();
     video.pauseVideo();
   },
   setError: (message) => {
@@ -459,39 +452,28 @@ const appearance = useAppearance({ playingSongId: audio.playingSongId });
 // 根容器靠这个类决定「此刻是否声明 width/height 过渡」—— 拖拽连续缩放不在窗口内，故天然无过渡。
 const { shellEasing } = useShellResizeEasing();
 
-// 影子播放（歌词面板逐句朗读 / 五十音单句）都要求先暂停全局播放器。
+// 影子播放（歌词面板逐句朗读 / 搜索命中单句试听）都要求先暂停全局播放器。
 // 就是 `useAudioPlayer.pauseAudio` 的领域命名（只 `pause()`、不复位世代号，
 // `isPlaying` 由模板的 `@pause` 写回）—— 不要再手写一遍 `element.pause()`。
 const pauseMainAudio = () => {
   audio.pauseAudio();
 };
 
-// 两个影子实例互斥：启动任一边都让另一边静默（回调在交互时才执行，gojuuonLine 在下一行才创建）。
-// 第四路（视频）也在这里被打断 —— 三路音频的每一格都显式写出来，不靠"顺带覆盖"（ADR-0026）。
+// 影子起播时也让视频静默（回调在交互时才执行，video 在下面才创建）——
+// 三路（主 `<audio>` / 影子 / 视频）的每一格都显式写出来，不靠"顺带覆盖"（ADR-0026）。
 const shadow = useShadowReading({
   resolveAudioUrl: getSongAudioUrl,
   // 与主 `<audio>` 共享 owner 导出的**同一个** songVolume（同源同响度）—— 别在这儿再 compose 一次。
   volume: audio.songVolume,
   pauseMainAudio,
   stopOtherPlayback: () => {
-    gojuuonLine.stopGojuuonLine();
-    video.pauseVideo();
-  }
-});
-
-const gojuuonLine = useGojuuonLinePlayback({
-  // 同上：五十音单句也是歌曲素材的片段，共享 owner 的 songVolume，不独立可调。
-  volume: audio.songVolume,
-  pauseMainAudio,
-  stopOtherPlayback: () => {
-    shadow.stopShadowReading();
     video.pauseVideo();
   }
 });
 
 // 视频与朗读两路的 composed 电平 = clamp(底栏主控 × 10^(补偿 dB / 20), 0, 1)。
 // 歌曲路不在这儿 —— 它的合成在 `useAudioPlayer` 内部（派生值需要它自己的主控），由 `audio.songVolume`
-// 导出，主 `<audio>` 与两路影子共享那**同一个** computed 对象。
+// 导出，主 `<audio>` 与单句播放的影子共享那**同一个** computed 对象。
 // ⚠️ 每个 computed 各只造**一次**：消费者的 volume watcher 在装配时对着当时拿到的 ref 对象注册一次，
 // 重造会分裂身份。启动恢复（onMounted 的 restoreUiPreferences）晚于 watcher 注册也自愈 ——
 // computed 惰性重算触发 watcher，元素未 attach 时空转，由 attach / loadedmetadata 落点补值（ADR-0031 决策 3）。
@@ -509,15 +491,15 @@ const trimTruncated = {
 };
 
 /**
- * 视频播放器（第四路，ADR-0026/0028）。
+ * 视频播放器（第三路，ADR-0026/0028）。
  *
- * 它的 `stopOtherPlayback` 必须**显式**调满三路：主 `<audio>`（`pauseMainAudio` —— 这就是
+ * 它的 `stopOtherPlayback` 必须**显式**调满另两路：主 `<audio>`（`pauseMainAudio` —— 这就是
  * 主音频的"被外部暂停"出口：只 `pause()`、不复位世代号，`isPlaying` 由模板的 `@pause` 写），
- * 影子一与影子二。回调在交互时才执行，故这里引用后创建的常量是安全的。
+ * 影子播放器。回调在交互时才执行，故这里引用后创建的常量是安全的。
  *
  * `playbackRate` 传的仍是**音频侧那同一份 ref**（ADR-0031）；`volume` 传的是 composed 值
  * （底栏主控 × 视频补偿，ADR-0040）—— 补偿是持久化的**校准系数**，不是第二份音量状态：
- * 主控仍只有一份、底栏仍是唯一控件，`<video>` 仍是同一份主控扇出的第四个媒体实例。
+ * 主控仍只有一份、底栏仍是唯一控件，`<video>` 仍是同一份主控扇出的第三个媒体实例。
  */
 const video = useVideoPlayer({
   resolveVideoUrl: getSongVideoUrl,
@@ -532,7 +514,6 @@ const video = useVideoPlayer({
     // 只清身份，不动 `audio.playingSongId`（那是"上一次播的歌"，属于音频侧自己的记忆）。
     audio.currentPlayingHit.value = null;
     shadow.stopShadowReading();
-    gojuuonLine.stopGojuuonLine();
   }
 });
 
@@ -633,9 +614,9 @@ const tokenizationSync = useTokenizationSync({
 });
 
 /**
- * 释义暂停（ADR-0034）的四路接线。
+ * 释义暂停（ADR-0034）的三路接线。
  *
- * 作用范围是「**此刻正在响的那一路**」而不是白名单：四路互斥保证至多一路在响，而
+ * 作用范围是「**此刻正在响的那一路**」而不是白名单：三路互斥保证至多一路在响，而
  * `openNowPlaying` 只置标志、**不停影子播放**，所以「搜索页点单句试听 → 开面板 → 点词卡」
  * 时在响的是影子一，且它正通过 `forcedLineTime` 驱动着分词面板的当前行 —— 写死
  * 「audio + video」会漏掉它。
@@ -658,12 +639,6 @@ const interlude = usePlaybackInterlude({
       isSounding: () => shadow.isShadowPlaying.value && !shadow.isShadowPaused.value,
       pause: shadow.pauseShadowReading,
       resume: shadow.resumeShadowReading
-    },
-    {
-      id: 'gojuuon',
-      isSounding: () => gojuuonLine.linePlayState.value.isPlaying && !gojuuonLine.linePlayState.value.isPaused,
-      pause: gojuuonLine.pauseGojuuonLine,
-      resume: gojuuonLine.resumeGojuuonLine
     },
     {
       id: 'video',
@@ -786,15 +761,12 @@ const derived = useDerivedDataRefresh({
   wordStatsScope: wordStats.scope,
   wordStatsPosFilter: wordStats.posFilter,
   loadWordStats: wordStats.loadStats,
-  loadGojuuonEntries: gojuuon.loadEntries,
   refreshSongs: songLibrary.refreshSongs
 });
 
 useViewEntryEffects({
   currentView: nav.currentView,
-  loadGojuuonEntries: gojuuon.loadEntries,
   loadTokenizerPreviewOptions: tokenizer.loadPreviewOptions,
-  stopGojuuonLine: gojuuonLine.stopGojuuonLine,
   enterWordStatsView: derived.enterWordStatsView,
   resetFolderExpansion: folderTree.resetExpansion
 });
@@ -1250,8 +1222,6 @@ const viewBindings = useViewBindings({
   onlinePlaylistEntry,
   account: neteaseAccount,
   wordStats,
-  gojuuon,
-  gojuuonLine,
   tokenizer,
   settings,
   lyrics,
@@ -1448,19 +1418,6 @@ html[data-theme='light'] {
     --ok-motion-base: 0.01ms;
     --ok-motion-slow: 0.01ms;
   }
-
-  /* 例外 5（DESIGN.md §6）边界③：keyframes 动画不像过渡那样天然跟随 token 归零，必须显式关掉。 */
-  .okashi-theme [data-slot='accordion-content'] {
-    animation: none;
-  }
-}
-
-/* 例外 5（DESIGN.md §6）：手风琴内容开合 —— tw-animate-css 自带的 height keyframes
-   （animate-accordion-down/up，起止值取 reka-ui 的 --reka-accordion-content-height 测量值）
-   接入 motion token：覆写组件库的 0.2s 内联时长，让时长统一走 --ok-motion-base。
-   选择器锚在 AccordionContent.vue 实际渲染的 data-slot 上（shadcn-vue 契约）。 */
-.okashi-theme [data-slot='accordion-content'] {
-  animation-duration: var(--ok-motion-base);
 }
 
 /* 例外 4（DESIGN.md §6）：窗口的【离散】尺寸跳变（最大化 / 还原 / 全屏切换）在根容器上缓动。

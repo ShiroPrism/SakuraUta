@@ -571,7 +571,7 @@ const formatTrimDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(
 /**
  * 音量补偿三行（ADR-0040）。顺序是「基准 → 偏差」，与组合根的扇出顺序一致。
  * 行标签用「朗读」而不是分区名「语音合成」（那指引擎/声线/模型）；「歌曲」也不写成「歌曲与跟读」——
- * 两路影子没有独立旋钮，它们共享 owner 的同一个 songVolume。
+ * 单句播放的影子没有独立旋钮，它共享 owner 的同一个 songVolume。
  */
 const volumeTrimRows = computed(() => [
   {

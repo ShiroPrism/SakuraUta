@@ -5,12 +5,12 @@ import type { ViewId } from '../types/ui.js';
 import { applyLibraryUpdatedPayload, syncCorpusRevision } from './useLibraryRevision.js';
 
 // ── 曲库派生数据的刷新（ADR-0018）────────────────────────────────────────────
-// 词频统计与五十音单词全集都来自当前曲库。音乐库路径由 D:\Music\jp 改为 F:\music\jp
+// 词频统计等派生数据都来自当前曲库。音乐库路径由 D:\Music\jp 改为 F:\music\jp
 // 后，查询参数（scope=library 时 songIds 恒为空）一字未变，此前缓存签名认为「同参、
 // 可复用」，于是旧库数据被无限期沿用——曲库版本（useLibraryRevision）就是补上的那一维。
 //
-// 本模块只负责「界面层什么时候去重取」：缓存签名/版本归属在 useWordStats、useGojuuon
-// 各自的缓存里，版本推进的广播在 useLibraryRevision 里。
+// 本模块只负责「界面层什么时候去重取」：缓存签名/版本归属在 useWordStats 自己的缓存里，
+// 版本推进的广播在 useLibraryRevision 里。
 
 interface UseDerivedDataRefreshOptions {
   currentView: Ref<ViewId>;
@@ -20,7 +20,6 @@ interface UseDerivedDataRefreshOptions {
   wordStatsScope: Ref<WordStatsScope>;
   wordStatsPosFilter: Ref<WordStatsPosFilter>;
   loadWordStats: (scope: WordStatsScope, posFilter: WordStatsPosFilter, songIds: string[]) => void | Promise<void>;
-  loadGojuuonEntries: () => void | Promise<void>;
   refreshSongs: () => void | Promise<void>;
 }
 
@@ -69,10 +68,6 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
       if (!options.isRebuilding.value) {
         reloadWordStats();
       }
-      return;
-    }
-    if (options.currentView.value === 'gojuuon') {
-      void options.loadGojuuonEntries();
     }
   };
 

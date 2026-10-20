@@ -16,10 +16,10 @@ export interface VideoHitIdentity {
 
 interface UseVideoPlayerOptions {
   /**
-   * 让**另外三路**静默（主 `<audio>`、影子一、影子二）。
+   * 让**另外两路**静默（主 `<audio>`、影子播放）。
    *
    * 与 `useAudioPlayer.stopOtherPlayback` 同一契约：播放器只管"我要开始播了"，
-   * 谁需要被静默由组合根（App.vue）接线（ADR-0026 扩为四路）。
+   * 谁需要被静默由组合根（App.vue）接线（ADR-0026：三路互斥）。
    */
   stopOtherPlayback: () => void;
   /** 按 songId 拼视频源（唯一拼接点是 `utils/mediaUrl.ts`）。 */
@@ -29,7 +29,7 @@ interface UseVideoPlayerOptions {
    * `useAudioPlayer.playbackRate` 同一份 ref（ADR-0031）。
    *
    * 视频**不自持**一份：底栏只有一套音量/倍速控件，它作用于「当前媒体」，而 `<video>`
-   * 只是被同一份值扇出的**第四个媒体实例**（前三个是主 `<audio>` 与两个影子）。
+   * 只是被同一份值扇出的**第三个媒体实例**（前两个是主 `<audio>` 与影子播放）。
    * 与 `useShadowReading` 的 `volume` 选项同形、同样必填 —— 由组合根接线（ADR-0022）。
    * 必填是刻意的：漏接会在编译期暴露，而这次 bug 的成因正是"少接了一路"。
    */

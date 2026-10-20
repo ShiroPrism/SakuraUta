@@ -161,10 +161,10 @@ export const apiClient = {
   /**
    * 歌词时间轴（含注音 / 罗马音 / 字幕自带结束时间，ADR-0032/0033）。
    *
-   * 返回**完整**行形状：`/api/song-lines` 只有一个响应形状，而此前这里把它声明成五十音页
-   * 够用的窄视图 `GojuuonSongLine`（只有 `time` / `rawText?`），导致 `useSongLyrics` 无法
-   * 复用本方法、只能自己再拼一次 URL 与 `{lines}` 解包 —— 那就是被收掉的第二份实现。
-   * 窄视图仍由 `useGojuuon` 在自己的状态里声明（`SongLine[]` 可赋给 `GojuuonSongLine[]`）。
+   * 返回**完整**行形状：`/api/song-lines` 只有一个响应形状，而此前这里把它声明成某个消费方
+   * 够用的窄视图（只有 `time` / `rawText?`），导致 `useSongLyrics` 无法复用本方法、只能自己
+   * 再拼一次 URL 与解包 —— 那就是被收掉的第二份实现（ADR-0039 的类型窄化教训）。
+   * 别按消费方的需要再收窄本方法的返回类型：端点只有一个形状，收窄会立刻催生第二份实现。
    */
   async songLines(songId: string): Promise<SongLine[]> {
     const payload = await request<{ lines?: SongLine[] }>(

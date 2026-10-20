@@ -555,7 +555,7 @@ export async function handleLyricsMetadataRequest(
 /**
  * 远程音频代理（ADR-0042）：`remote:` 曲目的**唯一**播放入口。
  *
- * renderer 侧由 `utils/audioUrl.ts` 单点分流到这里（全局播放 / 单句试听 / 五十音共用）。
+ * renderer 侧由 `utils/audioUrl.ts` 单点分流到这里（全局播放 / 单句试听共用）。
  * 动态解析直链（进程内 TTL 缓存 + 单飞去重）、Range 直通上游、失效重解析一次 ——
  * 全部在 `remotePlaybackService` 内；本层只做参数解析 / 状态码映射 / 流式转发。
  * 失败语义：曲目不存在 404；解析或上游失败 502（显式，不静默空转）。

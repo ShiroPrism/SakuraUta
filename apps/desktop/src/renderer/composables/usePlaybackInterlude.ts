@@ -3,12 +3,12 @@ import { computed, ref } from 'vue';
 /**
  * 一路媒体的「插曲式暂停」接口。
  *
- * 四路媒体（主 `<audio>` / 影子一 / 影子二 / 视频播放器）各自形状不同，这里只抽**插曲**
+ * 三路媒体（主 `<audio>` / 影子播放 / 视频播放器）各自形状不同，这里只抽**插曲**
  * 需要的那三个动作，让 `usePlaybackInterlude` 不必认识任何一路的具体 API。
  * 组合根负责把每路的方法按这个形状接进来（ADR-0021/0022 的装配职责）。
  */
 export interface InterludeLane {
-  /** 稳定标识，用于调试与回归断言（`audio` / `shadow` / `gojuuon` / `video`）。 */
+  /** 稳定标识，用于调试与回归断言（`audio` / `shadow` / `video`）。 */
   id: string;
   /**
    * 此刻**真的在响**吗。
@@ -23,7 +23,7 @@ export interface InterludeLane {
 }
 
 interface UsePlaybackInterludeOptions {
-  /** 参与插曲的四路媒体（顺序 = 识别顺序；互斥保证至多一路在响）。 */
+  /** 参与插曲的三路媒体（顺序 = 识别顺序；互斥保证至多一路在响）。 */
   lanes: InterludeLane[];
 }
 

@@ -17,7 +17,6 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   folders: '文件夹',
   playlists: '在线歌单',
   'word-stats': '歌词统计',
-  gojuuon: '五十音',
   tokenize: '分词',
   settings: '设置'
 };

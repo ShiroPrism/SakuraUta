@@ -12,8 +12,7 @@ import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
  * 0.34.0 起「首页（最近播放）/ 歌单」两个原型页连同它们的 id 一起移除；
  * 「导入」页已在 ADR-0046 中删除，导入与账号入口统一进入在线歌单页。
  */
-export type ViewId =
-  'search' | 'library' | 'folders' | 'playlists' | 'word-stats' | 'gojuuon' | 'tokenize' | 'settings';
+export type ViewId = 'search' | 'library' | 'folders' | 'playlists' | 'word-stats' | 'tokenize' | 'settings';
 
 /**
  * 全屏播放面板左栏页签（ADR-0024）。

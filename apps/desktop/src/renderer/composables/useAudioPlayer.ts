@@ -19,7 +19,7 @@ interface UseAudioPlayerOptions {
    *
    * 为什么补偿要注入播放器而不是由组合根算好传进来：主 `<audio>` 元素的音量由本文件的三个写入点
    * 负责，而派生值 `songVolume` 需要 `volume`（本文件所有）—— 在 `App.vue` 造会形成循环依赖。
-   * 所以合成落在 owner 内部，并把结果 `songVolume` 返回出去给两路影子共享（`design.md` §3）。
+   * 所以合成落在 owner 内部，并把结果 `songVolume` 返回出去给影子播放共享（`design.md` §3）。
    */
   songVolumeTrimDb: Ref<number>;
   /** 确保某首歌的歌词行已加载（按 songId 缓存，重复调用不重复请求）。 */
@@ -28,7 +28,7 @@ interface UseAudioPlayerOptions {
   getEffectiveLyricTime: (lineTime: number) => number;
   onBeforeSwitchSong: () => void;
   /**
-   * 让**其它**播放器静默（影子播放的各个实例：搜索/歌词面板的单句播放、五十音单句）。
+   * 让**其它**播放器静默（影子播放：搜索/歌词面板的单句播放、视频播放器）。
    *
    * 全局播放器的每一次"开始播放"都会先调它，保证**同一时刻只有一个音频在响**：否则
    * "先点单句播放（试听）再点全局播放"会让两路叠着响。反向的那一半由影子播放自己负责
@@ -51,11 +51,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   const playbackRate = ref(1);
 
   /**
-   * 主 `<audio>` 与两路影子实际该用的元素电平 = `clamp(主控 × 10^(歌曲补偿/20), 0, 1)`。
+   * 主 `<audio>` 与影子播放实际该用的元素电平 = `clamp(主控 × 10^(歌曲补偿/20), 0, 1)`。
    *
    * `volume` 仍是**会话级主控**（底栏绑它、`provide` 交它、刻意不持久化）；`songVolumeTrimDb` 是
    * **设备级校准**（持久化）。两个平面由 `composeVolume` 相乘，公式只有那一份实现（ADR-0040）。
-   * 导出给组合根扇出给两路影子 —— 三处共享**同一个** computed 对象，不是各算一次。
+   * 导出给组合根扇出给影子播放 —— 两处共享**同一个** computed 对象，不是各算一次。
    */
   const songVolume = computed(() => composeVolume(volume.value, dbToLinearGain(options.songVolumeTrimDb.value)));
 
@@ -226,7 +226,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
    * 暂停全局播放器：**只暂停**，保留 `currentTime`、源与"当前播放的命中"，可恢复。
    *
    * 与 `stopShadowReading` / `stopVideo` 那种清进度的终止不同 —— 这是「插曲式暂停」
-   * （ADR-0034）与四路互斥共用的出口：互斥打断全局播放器走的也是这一条（只 `pause()`、
+   * （ADR-0034）与三路互斥共用的出口：互斥打断全局播放器走的也是这一条（只 `pause()`、
    * 不复位世代号；`isPlaying` 由模板的 `@pause` 写回）。
    */
   const pauseAudio = (): void => {
@@ -345,7 +345,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     currentQueueIndex: options.currentQueueIndex,
     currentPlayingHit,
     volume,
-    /** 主控 × 歌曲补偿后的元素电平，供组合根扇出给两路影子（同一个对象，勿各造 computed）。 */
+    /** 主控 × 歌曲补偿后的元素电平，供组合根扇出给影子播放（同一个对象，勿各造 computed）。 */
     songVolume,
     playbackRate,
     playResult,

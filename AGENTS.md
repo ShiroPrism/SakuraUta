@@ -1,7 +1,11 @@
-# AGENTS.md — okashi
+# AGENTS.md — SakuraUta
 
 本文件是仓库级快速协作规则，默认适用于整个 monorepo。**只放"每次工作都必须预先知道的硬约束"**：
 实现级回归清单、单组件契约、历史事故、ADR 细节一律不放这里，按下面「改动入口」表去对应文档取。
+
+产品名是 **SakuraUta**；`okashi` 是**内部技术名**（`@okashi/*`、`window.okashi`、
+`OKASHI_*`、CLI 与数据库/缓存文件名）。改产品品牌时不得顺手改内部命名；发布版本只维护
+root 与 `apps/desktop/package.json` 两处，内部 `private` 包不写 `version`。见 ADR-0047。
 
 ## 作用域
 

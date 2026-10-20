@@ -2,6 +2,10 @@
 
 本文件仅覆盖 `apps/desktop/**`。未特别说明的全局规则，仍遵循仓库根 [AGENTS.md](../../AGENTS.md)。
 
+用户可见产品名固定为 **SakuraUta**：打包 `productName` / `appId`（`com.sakurauta.desktop`）、
+安装包与 exe、窗口/页面标题、macOS 菜单与单实例拒绝提示都用它。`@okashi/desktop`、
+`window.okashi`、`OKASHI_*`、SQLite/锁/缓存文件名仍是内部技术名，不得随品牌改名。
+
 ## 目标与边界
 
 - 此目录是 Electron + Vue 桌面壳，不承载可复用核心业务逻辑。

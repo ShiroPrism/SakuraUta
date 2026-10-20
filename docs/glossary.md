@@ -1,6 +1,6 @@
-# okashi 术语表 (Glossary)
+# SakuraUta 术语表 (Glossary)
 
-本术语表定义 okashi 项目中使用的核心术语，供所有 agent 和贡献者参考。
+本术语表定义 SakuraUta 项目中使用的核心术语，供所有 agent 和贡献者参考。
 
 > **两份词汇表的分工**：本表只收**架构 / 实现 / 协作**术语（业务通道、索引族、第二真相…）；
 > **领域**术语（歌词句、命中上下文、插曲式暂停、分词词典…）在根目录的 [`CONTEXT.md`](../CONTEXT.md)。
@@ -10,6 +10,7 @@
 
 | 术语 | 定义 |
 |------|------|
+| **产品名 / 内部技术名（Product Name / Internal Namespace）** | **SakuraUta** 是用户可见产品名：打包 `productName`、安装包与 exe、窗口标题、macOS 菜单、单实例拒绝提示与 userData 目录。**okashi** 是内部技术名：`@okashi/*` workspace 包、`window.okashi`、`OKASHI_*` 环境变量、`okashi` CLI、SQLite/锁/缓存文件名。两者不是待统一的同义词；改产品品牌时不得顺带改内部协议或数据路径文件名。产品版本只由 root 与 `apps/desktop/package.json` 维护，内部 `private` 包不带独立版本。见 ADR-0047。 |
 | **业务通道（Business Channel）** | renderer 与 main 之间承载**业务能力**的唯一传输 = 进程内 HTTP（`127.0.0.1:3001`）。判据：一个能力若能用 JSON 请求/响应表达，它就走业务通道，且 renderer 侧只能经 `renderer/utils/apiClient.ts` 发出。基址只有 `renderer/utils/apiBase.ts` 一份，业务 JSON 与媒体 URL 共用。<br>_不是_：IPC（IPC 只承载**原生面**）；也不是「IPC or HTTP 二选一」——那种二选一分支是 ADR-0038 决策 3 明令消除的东西。 |
 | **原生面（Native Surface）** | 必须由 Electron 提供、无法用 HTTP 表达的能力，共三类：原生对话框（`pick-*`）、窗口控制（`window-*`）、事件推送（`on*`）。清单是**封闭的**（ADR-0038:36 另含 `get-app-info`），新增须修订 ADR，并由 `pnpm check:architecture` 的白名单断言守住。<br>⚠️ 原生面**只在产品运行环境存在**，浏览器联调模式下天然缺失 —— 这正是它「辅助」而非「产品」的技术表现。 |
 | **媒体字节例外** | 唯一不走业务通道 JSON 契约的一类：`<audio>` / `<video>` / `<img>` / CSS 只能吃 URL。当前四处，全部登记在 `apiClient.ts` 头部：`utils/audioUrl.ts`（audio-file）、`utils/mediaUrl.ts`（video-file，Range 流式）、`utils/coverUrl.ts`（cover-file）、`POST /api/tts/speak`（响应体是音频 blob，带 AbortController）。<br>⚠️ **不要为了「统一」把它们塞进 apiClient** —— 那会污染一个纯 JSON 契约的模块；也不要因为没登记就以为它「漏收」。 |
@@ -30,8 +31,8 @@
 | **Mode C**（历史） | sudachi 分词模式 C（数值 2）。0.8.0 起由 Lindera `normal` 模式承接（Phase 0 定案：五词回归全过，decompose 与 normal 输出一致）。 |
 | **WASM**（历史） | 0.7.0 及以前 sudachi 的运行形态。0.8.0 起 NLP 引擎为 native N-API 绑定，WASM 退出分词链路（ADR-0008）。 |
 | **批量分词**（历史） | ADR-0007 的 `\n` 拼接单次调用技巧，用于摊薄 sudachi-wasm 每次 200–400ms 固定开销。0.8.0 随 sudachi 移除（native 绑定 0.013ms/call，逐行直调即可）。 |
-| **Lindera** | okashi 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC）、韩（ko-dic）、中（CC-CEDICT），无英语支持（en 走内置正则 tokenizer）。 |
-| **lindera**（原 lindera-nodejs） | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）；npm 包自 v6.0.0 起由 `lindera-nodejs` 改名为 `lindera`（okashi 0.44.0 起 pin 6.2.0，`tokenize` 返回纯数据对象）。okashi 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内，由 `pnpm fetch:dicts` 下载（版本随绑定推导 + sha256 pin）。v5 实测 0.013ms/call（sudachi-wasm 423ms）。 |
+| **Lindera** | SakuraUta 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC）、韩（ko-dic）、中（CC-CEDICT），无英语支持（en 走内置正则 tokenizer）。 |
+| **lindera**（原 lindera-nodejs） | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）；npm 包自 v6.0.0 起由 `lindera-nodejs` 改名为 `lindera`（SakuraUta 0.44.0 起 pin 6.2.0，`tokenize` 返回纯数据对象）。SakuraUta 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内，由 `pnpm fetch:dicts` 下载（版本随绑定推导 + sha256 pin）。v5 实测 0.013ms/call（sudachi-wasm 423ms）。 |
 | **词典资产管线** | `scripts/fetch-lindera-dicts.mts`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。v5.3.0 起词典二进制格式为 v2（`dict.trie` + `dict.valsidx`，无 `dict.da`），v1 旧目录由安装器判为未安装并重新下载。缺失时分析器降级兜底 token 并告警。 |
 | **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading，reading 为片假名）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。⚠️ CSV 不支持 `#` 注释行（lindera 解析器 panic）；仓库种子 `ja.csv`（嗤う 等词条）经 .gitignore 白名单随仓库分发。修改后重启 backend 生效，已入库内容需 rebuild。 |
 | **Decompose 模式** | Lindera 的复合词拆分模式（penalty 驱动），语义上对标 sudachi Mode C。Phase 0 定案用 normal（回归词输出一致，避免过度拆分）。 |
@@ -44,8 +45,8 @@
 
 | 术语 | 定义 |
 |------|------|
-| **worker_threads** | Node.js 内置的进程级线程 API。okashi 用单 worker 承载分词引擎（0.8.0 起为 Lindera native 绑定），解除主线程阻塞（ADR-0002，ADR-0008）。 |
-| **utilityProcess** | Electron 的进程 API。okashi **不使用**——桌面端后端是 Node http server，用 worker_threads 而非 utilityProcess。 |
+| **worker_threads** | Node.js 内置的进程级线程 API。SakuraUta 用单 worker 承载分词引擎（0.8.0 起为 Lindera native 绑定），解除主线程阻塞（ADR-0002，ADR-0008）。 |
+| **utilityProcess** | Electron 的进程 API。SakuraUta **不使用**——桌面端后端是 Node http server，用 worker_threads 而非 utilityProcess。 |
 | **LRU 缓存** | `WorkerAnalyzer` 内部的 1000 条 FIFO LRU 缓存，键为歌词行文本。重复播放同曲时跳过 worker 通信。 |
 | **索引任务句柄** | 索引族七类任务（index / rebuild / backfill-durations / enrich-tokens / import-online / reproject / download-remote）的统一生命期契约：`{ kind, startedAt, progress, cancel(), done }`，族内**同一时刻至多一个**；新任务启动前按「抢占有向」决定先 cancel 在跑的那个（index/rebuild 可抢一切重写类与 light；import-online/download-remote 可抢 light）。取代「fire-and-forget 子进程 + stdout 标记 + 无句柄」的旧形态。见 ADR-0038 决策 5 与 ADR-0042。 |
 | **用例层** | `main/usecases/*`：承载「业务规则 + 响应整形」的薄层，让 `handlers/*` 退回纯 transport。**刻意只落三处**（`wordStats` 整形 / `libraryRebuild` 编排 / `songDuration` 写入）—— 它是职责边界，不是分层架构，不要再扩成通用 pattern。见 ADR-0038 决策 4。 |
@@ -152,7 +153,7 @@
 
 | 术语 | 定义 |
 |------|------|
-| **electron-vite** | 基于 Vite 的 Electron 构建编排工具，统一管理 main / preload / renderer 三段。okashi 的桌面端构建入口（`electron.vite.config.ts`），产物输出到 `out/`（ADR-0006）。 |
+| **electron-vite** | 基于 Vite 的 Electron 构建编排工具，统一管理 main / preload / renderer 三段。SakuraUta 的桌面端构建入口（`electron.vite.config.ts`），产物输出到 `out/`（ADR-0006）。 |
 | **ABI** | Node 原生模块的二进制接口版本（`process.versions.modules`）。系统 Node 24.x 为 137，Electron 42.8.0 为 146（内嵌 V8 更新）。ABI 不匹配的原生模块无法互相加载（ADR-0005）。 |
 | **N-API** | Node-API，跨 ABI 稳定的原生模块接口。better-sqlite3 13.x 基于 N-API 随包内置 `prebuilds/`，Node 与 Electron 通用，无需 electron-rebuild（ADR-0005）。 |
 | **EPERM / 文件锁** | Windows 下被进程加载的 `.node`（DLL）允许改名但禁止删除，`unlink` 报 `EPERM`。排查方式：PowerShell 枚举各进程 Modules 中落在仓库 `node_modules` 内的文件（ADR-0005）。 |

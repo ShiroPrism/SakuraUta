@@ -1,6 +1,10 @@
-# okashi「お歌詞」
+# SakuraUta「お歌詞」
 
 让单词在音乐中被再次听见。
+
+`SakuraUta` 是产品名；`okashi` 保留为仓库内部技术命名空间（npm workspace 包、
+`window.okashi`、`OKASHI_*` 环境变量、CLI 与数据库/缓存文件名）。阅读代码时看到
+`okashi` 不代表另一个产品，用户界面与安装包统一使用 `SakuraUta`。
 
 ## 环境要求
 
@@ -93,10 +97,20 @@ pnpm package:desktop                  # 打包 Windows 安装包
 pnpm check:packaged-desktop           # 冒烟验证 unpacked 产物可独立启动
 ```
 
-打包产物位于 `apps/desktop/release/`，上一次成功产物移到 `release.prev/`。安装包只携带程序、
-静态资源、默认分词词典（IPADIC / ko-dic / CC-CEDICT）与 `data/user-dict/ja.csv` 种子；
-首次启动会在 `userData/workspace` 下创建可写数据目录并复制默认词典（约 156 MB，占用会翻倍），
-不会写入安装目录，也不会读取仓库里的个人曲库、索引库或缓存。
+打包产物位于 `apps/desktop/release/`，上一次成功产物移到 `release.prev/`；若该目录被系统
+文件句柄占用（Windows Search 等），会优先整体轮换到 `release.prev-<timestamp>/` 再尝试清理；
+若旧目录本身无法重命名，则把当前产物归档到时间戳目录并继续构建。归档清理失败时保留供人工处理，两种历史产物均不入库。
+安装包只携带程序、静态资源、默认分词词典（IPADIC / ko-dic / CC-CEDICT）与 `data/user-dict/ja.csv` 种子；
+安装态 `userData` 固定为 `%APPDATA%\SakuraUta`（业务工作区为
+`%APPDATA%\SakuraUta\workspace`），首次启动会在其中创建可写数据目录并复制默认词典
+（约 156 MB，占用会翻倍）；开发态使用 `%APPDATA%\SakuraUta-dev`，业务数据仍留在仓库
+`data/`。安装包不会写入安装目录，也不会读取仓库里的个人曲库、索引库或缓存。
+项目尚未发布，不迁移旧 `@okashi/desktop` 目录。
+
+打包产物为 `apps/desktop/release/SakuraUta-<version>-setup-x64.exe`，unpacked 可执行文件为
+`apps/desktop/release/win-unpacked/SakuraUta.exe`。用户可见产品名统一为 `SakuraUta`；
+内部包名 `@okashi/*` 保持不变。发布版本只维护 root 与 `apps/desktop/package.json` 两处，
+9 个 `packages/*` 都是不带 `version` 的内部 `private` workspace 包。
 
 ## CLI 命令
 

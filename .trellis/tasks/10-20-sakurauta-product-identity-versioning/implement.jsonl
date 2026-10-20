@@ -1,0 +1,3 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面与打包实现规则；产物身份、userData、回归验证尤其相关"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "打包态运行、路径解析、测试隔离和产物保留的运维不变量"}
+{"file": "packages/AGENTS.md", "reason": "内部 packages 的 private/契约纪律；删除 version 时需要遵守"}

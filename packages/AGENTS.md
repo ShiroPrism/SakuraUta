@@ -2,6 +2,9 @@
 
 本文件仅覆盖 `packages/**`。未特别说明的全局规则，仍遵循仓库根 [AGENTS.md](../AGENTS.md)。
 
+这 9 个包都是内部 `private` workspace 包，不维护独立 `version`；产品发布版本只有 root 与
+`apps/desktop/package.json` 两处（ADR-0047）。包名保持 `@okashi/*`。
+
 ## 目标与边界
 
 - `packages/*` 是核心能力层，必须保持 **Node 可独立导入、可单元测试**（这是硬约束）。

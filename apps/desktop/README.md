@@ -1,6 +1,7 @@
-# P3 — Electron 桌面端（当前实现）
+# SakuraUta — Electron 桌面端
 
-这是 `okashi` 的桌面应用子项目，基于 Electron + Vue + electron-vite。
+这是 SakuraUta 的桌面应用子项目，基于 Electron + Vue + electron-vite。`okashi` 是其内部技术
+命名空间（`@okashi/*`、`window.okashi`、`OKASHI_*` 环境变量与数据库/缓存文件名），不是第二个产品名。
 
 ## 架构
 
@@ -70,3 +71,8 @@ pnpm --filter @okashi/desktop build
 ```bash
 pnpm package:desktop
 ```
+
+安装包输出为 `release/SakuraUta-<version>-setup-x64.exe`，unpacked 可执行文件为
+`release/win-unpacked/SakuraUta.exe`。安装态 userData 为 `%APPDATA%\SakuraUta`，业务工作区为
+`%APPDATA%\SakuraUta\workspace`；开发态 userData 为 `%APPDATA%\SakuraUta-dev`，业务工作区仍是
+仓库 `data/`。产品版本只由 root 与 `apps/desktop/package.json` 维护。

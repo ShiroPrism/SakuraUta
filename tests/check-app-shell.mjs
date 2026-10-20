@@ -6,7 +6,7 @@
  * - **默认（环境无关）**：静态同源断言 —— 侧栏 `SIDEBAR_ITEMS` / 路由表 / `useViewBindings` 绑定表
  *   三方必须同源，且路由引用的视图文件必须存在。它拦的是「新建页面忘挂」这一类回归
  *   （本仓历史上出过：路由加了、绑定表漏了）。
- * - **`--cdp [endpoint]`**：实机冒烟 —— 八个页面逐个导航、断言 `<main>` 有内容、控制台零 error、
+ * - **`--cdp [endpoint]`**：实机冒烟 —— 七个页面逐个导航、断言 `<main>` 有内容、控制台零 error、
  *   `window.okashi` 存在（须 Electron dev 实例在跑，默认 `http://127.0.0.1:9222`）。
  *
  * 用法：
@@ -28,8 +28,8 @@ const RENDERER_DIR = path.join(REPO_ROOT, 'apps/desktop/src/renderer');
 const ROUTER_FILE = path.join(RENDERER_DIR, 'router.ts');
 const BINDINGS_FILE = path.join(RENDERER_DIR, 'composables/useViewBindings.ts');
 
-/** 侧栏八个顶层视图（ADR-0021；ADR-0046 起「在线歌单」吸收导入页）：任一从三方同源中掉队都要报警。 */
-const CORE_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'gojuuon', 'tokenize', 'settings'];
+/** 侧栏七个顶层视图（ADR-0021；ADR-0046 起「在线歌单」吸收导入页）：任一从三方同源中掉队都要报警。 */
+const CORE_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'tokenize', 'settings'];
 
 /** 实机模式每个页面导航后的稳定等待（毫秒）。 */
 const VIEW_SETTLE_MS = 900;
@@ -79,7 +79,7 @@ async function runStaticChecks() {
   );
 
   const missingCore = CORE_VIEWS.filter((view) => !sidebarIds.includes(view));
-  check('八个顶层视图一个不少', missingCore.length === 0, missingCore.length ? `缺 ${missingCore}` : '');
+  check('七个顶层视图一个不少', missingCore.length === 0, missingCore.length ? `缺 ${missingCore}` : '');
 
   const missingFiles = viewImports.filter(
     (file) => !existsSync(path.join(RENDERER_DIR, 'views', file.replace(/\.js$/, '.vue')))
@@ -198,7 +198,7 @@ await runStaticChecks();
 if (cdpEndpoint) {
   await runLiveChecks(cdpEndpoint);
 } else {
-  console.log('（未指定 --cdp：已跳过实机冒烟；dev 实例在跑时加 `-- --cdp` 可做八页导航 + 控制台零 error 断言）');
+  console.log('（未指定 --cdp：已跳过实机冒烟；dev 实例在跑时加 `-- --cdp` 可做七页导航 + 控制台零 error 断言）');
 }
 
 console.log(`\n${checks - failures.length}/${checks} 通过`);

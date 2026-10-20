@@ -27,7 +27,7 @@
  * 下一次「顺手清理」就不必靠人肉回归来守。
  *
  * ⚠️ 但本脚本**替代不了实机验收**：`.vue` 模板层的事实（陈旧 hash 收敛到 `#/search`、侧栏选中态与
- * `aria-current`、八个视图切换零 console 错误、三条「从搜索进播放」交叉边）只能靠真机走一遍 ——
+ * `aria-current`、七个视图切换零 console 错误、三条「从搜索进播放」交叉边）只能靠真机走一遍 ——
  * 覆盖面见 `apps/desktop/AGENTS.md` 的 App shell 条款；判据见任务的 AC1–AC10。
  *
  * ── ⚠️ 自指陷阱：本文件里的符号一律用 `sym(...)` 片段拼出 ──────────────────────
@@ -40,8 +40,17 @@
  * ── 自证：旧行为对拍（本脚本不可能是「永远绿的摆设」）──────────────────────────
  * 下面对拍全部实做过，每次只临时改一处、跑完立即撤回（用 `git hash-object` 核对前后字节一致）；
  * 片段化改造**之后**把 ② 与 ④ 重跑了一遍，确认 `sym()` 拼出来的模式与原整串模式等价。
- * 基线 blob 前缀（撤回后当场核对过）：`router.ts` = `7ec48227…`、`types/ui.ts` = `952abc27…`、
- * `App.vue` = `1061dc60…`。⚠️ 改了这三个文件中的任何一个，都要重做对拍并更新这里的基线。
+ * 基线 blob 前缀（0.52.0 重做后当场核对过）：`router.ts` = `9f33bb92…`、`types/ui.ts` = `85a4eee2…`、
+ * `App.vue` = `41b0d24b…`。⚠️ 改了这三个文件中的任何一个，都要重做对拍并更新这里的基线。
+ * ⚠️ 0.52.0 重做记录（五十音页面移除批次，三个文件同时被改）：
+ *   ⑤ 在 `router.ts` 的 `SIDEBAR_ITEMS` 末尾加回该页的侧栏项（id / label / 图标齐全）
+ *      → 组 A 红（「必须恰好 7 项」）+ 组 D 红（id 字面量回到渲染层源码）；撤回后变绿，
+ *      `git hash-object` 核对字节一致（`9f33bb92…` 前后相等）。
+ *   ⑥ 在 `App.vue` 顶部塞一行引用已删视图组件的注释 → **只**组 D 红（「已删符号 … 仍有引用」）；
+ *      撤回后变绿，`App.vue` blob 恢复到 `41b0d24b…`。
+ *   ⚠️ 上面两条**刻意不写符号字面量**：写出来本文件就会自己命中自己（见「自指陷阱」）。
+ *   另：本批次把 `SCAN_ROOTS` 的 `'test'` 修正为 `'tests'`（原值指向一个不存在的目录，
+ *   导致 `tests/**` 从未被扫描 —— 与文件头「扫描面含 `tests/`」的口径矛盾）。
  *   ① 在 `router.ts` 的 `SIDEBAR_ITEMS` 里加回一项「首页」（含它那个 Lucide 图标 import）
  *      → 组 A 红（项数与 id/label 序列都不符）、组 B 也红（多出一个 route name）、
  *      组 D 也红（`'home'` 字面量回到渲染层源码）；撤回后变绿。
@@ -88,8 +97,8 @@ const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts')
 // ── 契约常量（唯一定义处；下面几组断言都从同一份常量出发）────────────────────
 // ⚠️ 「导入」自 0.40.0、「歌单」自 0.41.0 起以**真实功能**重建（外部歌单导入 / 在线歌单中心，
 // ADR-0041/0042），故回到本清单——本脚本的反 mock 语义不受影响（纯 mock 的原型数据仍在组 D 的死符号清单里）。
-const EXPECTED_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'gojuuon', 'tokenize', 'settings'];
-const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '在线歌单', '歌词统计', '五十音', '分词', '设置'];
+const EXPECTED_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'tokenize', 'settings'];
+const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '在线歌单', '歌词统计', '分词', '设置'];
 
 const read = (file) => {
   try {
@@ -126,7 +135,7 @@ const sliceArrayLiteral = (source, marker) => {
 };
 
 // ── 断言组 A：侧栏契约 ───────────────────────────────────────────────────────
-test('A. 侧栏恰好 8 项，id 与 label 序列固定（搜词在首项）', () => {
+test('A. 侧栏恰好 7 项，id 与 label 序列固定（搜词在首项）', () => {
   const source = read(ROUTER_SOURCE);
   const block = sliceArrayLiteral(source, 'export const SIDEBAR_ITEMS');
   // ⚠️ 引号一律写成 `['"]` 字符类：把某条写成双引号时，`'…'` 形状的正则会**静默跳过**它
@@ -188,14 +197,19 @@ test('C. ViewId 联合类型与侧栏 id 集合完全一致', () => {
   assert.ok(declaration, 'types/ui.ts 里找不到 ViewId 联合类型声明');
 
   const members = [...declaration[1].matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1]);
-  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 8 个顶层视图 id（顺序不作要求，集合必须相等）');
+  assert.deepEqual(members, EXPECTED_VIEWS, 'ViewId 必须是这 7 个顶层视图 id（顺序不作要求，集合必须相等）');
 });
 
 // ── 断言组 D：死符号零命中 ───────────────────────────────────────────────────
 // 跳过构建产物（`node_modules` / `dist` / `out` / `release`）与隐藏目录：它们是**本机构建状态**
 // （`dist/`、`out/` 都在 .gitignore 里），不是引用面。包含它们会让本检查依赖「上一次构建是否跑过」，
 // 与「环境无关」纪律冲突；源码引用面由下面这四个目录覆盖。
-const SCAN_ROOTS = ['apps', 'packages', 'test', 'scripts'];
+//
+// ⚠️ 0.52.0 修正：原值是 `'test'`（仓库里没有这个目录，真实目录是 `tests/`），
+// 于是**整个 `tests/` 从未被扫过** —— 而本文件头部第 34 行的验收口径明写扫描面含 `tests/`。
+// 洞的后果是：往 `tests/**` 里塞死符号（含本次要登记的一批）永远抓不住，正好是最该抓的地方。
+// 修正后 `tests/` 纳入扫描；本文件自身仍由 `findHits` 的 `SELF` 跳过，且所有符号片段化拼出。
+const SCAN_ROOTS = ['apps', 'packages', 'tests', 'scripts'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'out', 'release', 'coverage']);
 const SCAN_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.vue', '.js', '.mjs', '.cjs']);
 
@@ -264,7 +278,16 @@ const DEAD_SYMBOLS = [
   sym('Playlist', 'Card'),
   sym('Cover', 'Card'),
   sym('Mock', 'Badge'),
-  sym("'playlist", "-detail'")
+  sym("'playlist", "-detail'"),
+  // 0.52.0：五十音页面整体移除（含只为它存在的第二个影子播放实例）。符号一律片段化拼出，
+  // 否则本文件自己就会命中自己（见文件头「自指陷阱」）。
+  sym('Goju', 'uon', 'View'),
+  sym('Goju', 'uon', 'Word'),
+  sym('use', 'Goju', 'uon'),
+  sym('use', 'Goju', 'uon', 'Line', 'Playback'),
+  sym('GOJU', 'UON', '_GRID'),
+  sym('goju', 'uon'),
+  sym('Grid', '3x3')
 ];
 
 const isRendererSource = (file) => {

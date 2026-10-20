@@ -13,6 +13,7 @@
  *   （或 node node_modules/tsx/dist/cli.mjs apps/desktop/tests/corpus-revision.test.mts）
  */
 import assert from 'node:assert/strict';
+import { ref } from 'vue';
 
 interface Entry {
   word: string;
@@ -35,6 +36,8 @@ let libraryPayload: Payload = makeLibrary('D:/Music/jp', ['君', '夢']);
 let backendRevision = 0;
 /** wordStats 请求计数（命中缓存则不计）。 */
 let statsRequests = 0;
+/** line-tokens 请求计数（命中 tokensCache 则不计；场景 7 用）。 */
+let lineTokenRequests = 0;
 /** 用于制造"拉取期间曲库又变了"的门闸。 */
 let fetchGate: Promise<void> | null = null;
 
@@ -71,11 +74,22 @@ const jsonResponse = (data: unknown): Response =>
   if (url.includes('/api/library-revision')) {
     return jsonResponse({ revision: backendRevision });
   }
+  // 场景 7（分词行缓存按版本作废）：最小 LineTokensResponse 形状，够 useTokenization 入缓存。
+  if (url.includes('/api/line-tokens')) {
+    lineTokenRequests += 1;
+    const time = Number(new URL(url).searchParams.get('time') ?? 0);
+    return jsonResponse({
+      songId: 'song/a',
+      time,
+      rawText: '歌を歌う',
+      tokens: [{ surface: '歌', base: '歌', reading: 'うた', pos: '名詞-一般', lang: 'ja' }]
+    });
+  }
   throw new Error(`unexpected fetch: ${url}`);
 }) as typeof fetch;
 
 const { useWordStats } = await import('../src/renderer/composables/useWordStats.js');
-const { useGojuuon } = await import('../src/renderer/composables/useGojuuon.js');
+const { useTokenization } = await import('../src/renderer/composables/useTokenization.js');
 const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } = await import(
   '../src/renderer/composables/useLibraryRevision.js'
 );
@@ -159,20 +173,27 @@ await wordStats.loadStats('library', 'content');
 assert.equal(statsRequests, requestsBeforeLateEvent, '迟到事件不应触发重新请求');
 record('迟到事件', `请求仍 ${statsRequests} 次 → 命中缓存`);
 
-// ── 场景 7：五十音单词全集（同一类派生缓存）同样按版本作废 ─────────────────────
-console.log('\n== 场景 7：五十音单词全集 ==');
-const gojuuon = useGojuuon({ onStopPlayback: () => undefined });
-libraryPayload = makeLibrary('F:/music/jp', ['あおい', 'きれい']);
-await gojuuon.loadEntries();
-const requestsAfterGojuuonFirst = statsRequests;
-await gojuuon.loadEntries();
-assert.equal(statsRequests, requestsAfterGojuuonFirst, '同曲库命中生命周期缓存');
-libraryPayload = makeLibrary('F:/music/jp', ['うたう']);
+// ── 场景 7：分词行缓存（另一类派生消费者）同样按版本作废 ────────────────────────
+// ⚠️ 本场景原为「五十音单词全集」（0.52.0 该页随功能移除）。改写为 useTokenization 而不是删除：
+// 它守的是 ADR-0018 的核心断言「**每个**派生消费者各自订阅 onCorpusChanged 并就地作废」——
+// 只留 useWordStats 一个消费者会让这条覆盖面缩水。tokensCache 正是 ADR-0018 里「串味」
+// （键为 songId:time，而 songId 是相对扫描根的路径）的那一处。
+console.log('\n== 场景 7：分词行缓存 ==');
+const tokenization = useTokenization({
+  playingSongId: ref('song/a'),
+  activeLyricIndex: ref(0),
+  displayedSongLines: ref([{ time: 12, rawText: '歌を歌う' }]),
+  isTokenizationPanelVisible: ref(true)
+});
+await tokenization.fetchLineTokens('song/a', 12);
+const requestsAfterTokensFirst = lineTokenRequests;
+await tokenization.fetchLineTokens('song/a', 12);
+assert.equal(lineTokenRequests, requestsAfterTokensFirst, '同曲库同参数命中 tokensCache');
 applyLibraryUpdatedPayload({ revision: 4, reason: 'rebuild' });
-await gojuuon.loadEntries();
-assert.equal(statsRequests, requestsAfterGojuuonFirst + 1, '版本前进后必须重新拉取单词全集');
-assert.equal(gojuuon.entries.value[0]?.word, 'うたう');
-record('单词全集', `版本前进 → 请求 ${statsRequests} 次，首条「${gojuuon.entries.value[0]?.word}」`);
+await tokenization.fetchLineTokens('song/a', 12);
+assert.equal(lineTokenRequests, requestsAfterTokensFirst + 1, '版本前进后必须重新请求分词行');
+assert.equal(tokenization.lineTokens.value?.tokens[0]?.base, '歌');
+record('分词行缓存', `版本前进 → 请求 ${lineTokenRequests} 次，首词「${tokenization.lineTokens.value?.tokens[0]?.base}」`);
 
 // ── 场景 8：版本单调性 ────────────────────────────────────────────────────────
 console.log('\n== 场景 8：版本单调性 ==');

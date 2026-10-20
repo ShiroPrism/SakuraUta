@@ -59,11 +59,10 @@ const makeLane = (id, sounding = false) => {
   return lane;
 };
 
-/** 四路的标准夹具：主 audio / 影子一 / 影子二 / 视频。 */
+/** 三路的标准夹具：主 audio / 影子 / 视频（0.52.0 起五十音 lane 已随页面移除）。 */
 const makeLanes = () => ({
   audio: makeLane('audio'),
   shadow: makeLane('shadow'),
-  gojuuon: makeLane('gojuuon'),
   video: makeLane('video')
 });
 
@@ -72,7 +71,7 @@ const interludeOf = (lanes) => usePlaybackInterlude({ lanes: Object.values(lanes
 // ── ADR-0034 原回归面（单触发源视角，owner 固定为 'popup'）────────────────────
 // 这一小节与 owner 化之前的 11 条断言逐条同义：只是把无参调用换成带 owner 的等价调用。
 
-test('打开弹窗只暂停「正在响的那一路」，其余三路一个都不碰', () => {
+test('打开弹窗只暂停「正在响的那一路」，其余两路一个都不碰', () => {
   const lanes = makeLanes();
   lanes.video.sounding = true;
   const interlude = interludeOf(lanes);
@@ -81,14 +80,14 @@ test('打开弹窗只暂停「正在响的那一路」，其余三路一个都�
 
   assert.equal(lanes.video.pauseCalls, 1, '视频在响 → 视频必须被暂停');
   assert.equal(interlude.interludeLaneId.value, 'video');
-  for (const id of ['audio', 'shadow', 'gojuuon']) {
+  for (const id of ['audio', 'shadow']) {
     assert.equal(lanes[id].pauseCalls, 0, `${id} 没在响，不该被碰`);
   }
 });
 
 test('作用范围不是白名单：影子在响时也会被暂停（面板打开并不停影子）', () => {
   const lanes = makeLanes();
-  // 「搜索页点单句试听 → 打开播放面板」时在响的是影子一，而 openNowPlaying 不停它。
+  // 「搜索页点单句试听 → 打开播放面板」时在响的是影子，而 openNowPlaying 不停它。
   lanes.shadow.sounding = true;
   const interlude = interludeOf(lanes);
 
@@ -110,7 +109,7 @@ test('关闭弹窗只恢复被本次暂停的那一路', () => {
 
   assert.equal(lanes.audio.resumeCalls, 1);
   assert.equal(interlude.interludeLaneId.value, null, '收尾后记录必须清空');
-  for (const id of ['shadow', 'gojuuon', 'video']) {
+  for (const id of ['shadow', 'video']) {
     assert.equal(lanes[id].resumeCalls, 0, `${id} 不该被恢复`);
   }
 });

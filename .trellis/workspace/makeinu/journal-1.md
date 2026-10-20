@@ -1074,3 +1074,47 @@ Session summary was not supplied.
 ### Next Steps
 
 - 可执行 /finish-work 完成归档收尾
+
+
+## Session 38: SakuraUta 产品身份与 0.51.1 版本收敛
+<!-- trellis-session: v=2 fp=a8fb56e8b0753448 -->
+
+**Date**: 2026-10-20
+**Task**: SakuraUta 产品身份与 0.51.1 版本收敛
+**Branch**: `main`
+
+### Summary
+
+将用户可见产品身份统一为 SakuraUta，保留 okashi 作为内部技术名；收敛产品版本到 0.51.1，移除内部私有包 version；分离 dev/packaged userData，并修复 Windows 打包目录锁导致的发布阻塞。
+
+### Main Changes
+
+- 打包身份统一为 SakuraUta：productName、appId、安装包与 exe 均为 SakuraUta 口径
+- dev userData 固定 SakuraUta-dev，packaged userData 固定 SakuraUta；测试目录派生独立 workspace
+- root 与 desktop 版本统一 0.51.1；9 个 private packages 删除 version，恢复完整 monorepo root 清单
+- 打包脚本支持 release.prev 被 Windows 文件句柄占用时的原子轮换，避免 EBUSY 阻塞
+- README、CONTEXT、glossary、AGENTS、ADR-0047 与 change-log/0.51.1 同步产品名和版本纪律
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c377809` | feat: 统一 SakuraUta 产品身份与 0.51.1 版本 |
+| `c1aa12a` | docs: 记录产品身份、版本纪律与 0.51.1 |
+
+### Testing
+
+- [OK] pnpm check:architecture 11/11
+- [OK] pnpm typecheck、pnpm test、pnpm check:renderer 138/138 均通过
+- [OK] pnpm package:desktop 生成 SakuraUta-0.51.1-setup-x64.exe 与 SakuraUta.exe
+- [OK] pnpm check:packaged-desktop 通过，/api/info 返回 0.51.1 且资源白名单无个人数据
+- [OK] pnpm check:app-shell 5/5、git diff --check 通过
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 可运行 manifest 或安装包进行人工 UI 验收；未执行手动 UI 交互
+- 旧 %APPDATA%\@okashi\desktop 与 release.prev-* 历史目录可由用户按需手动清理

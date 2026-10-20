@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 37
-- **Last Active**: 2026-10-18
+- **Total Sessions**: 38
+- **Last Active**: 2026-10-20
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1076 | Active |
+| `journal-1.md` | ~1120 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 38 | 2026-10-20 | SakuraUta 产品身份与 0.51.1 版本收敛 | `c377809`, `c1aa12a` | `main` |
 | 37 | 2026-10-18 | 删除在线歌单（0.50.0） | `3231947` | `main` |
 | 36 | 2026-10-18 | 在线歌单统一入口与双弹窗收尾 | `109e626`, `8f1535f`, `30f72f9`, `26d0247` | `codex/unified-online-playlist-entry` |
 | 35 | 2026-10-18 | 复验 Trellis 脚本历史清理与仓库压缩 | `e5709a8` | `main` |

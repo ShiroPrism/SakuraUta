@@ -92,7 +92,7 @@ export function createMenu(): void {
   if (process.platform === 'darwin') {
     const template: Electron.MenuItemConstructorOptions[] = [
       {
-        label: 'Okashi',
+        label: 'SakuraUta',
         submenu: [{ label: '退出', accelerator: 'CmdOrCtrl+Q', role: 'quit' }]
       },
       {

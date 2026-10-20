@@ -20,7 +20,17 @@ import {
 // Production never sets this variable.
 const testUserDataDir = process.env['OKASHI_TEST_USER_DATA_DIR']?.trim();
 if (testUserDataDir) {
-  app.setPath('userData', path.resolve(testUserDataDir));
+  const resolvedTestUserDataDir = path.resolve(testUserDataDir);
+  app.setPath('userData', resolvedTestUserDataDir);
+  if (!process.env['OKASHI_APP_ROOT']?.trim()) {
+    // Test profiles are self-contained unless the caller pinned a workspace.
+    process.env['OKASHI_APP_ROOT'] = path.join(resolvedTestUserDataDir, 'workspace');
+  }
+} else {
+  // Product identity and profile are intentionally separate from the internal
+  // okashi namespace. Development gets its own profile/lock, while installed
+  // builds use the stable SakuraUta directory.
+  app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'SakuraUta' : 'SakuraUta-dev'));
 }
 
 // 开发态启用 CDP 远程调试端口，供 Playwright MCP / chrome-devtools MCP 连接接管 Electron。
@@ -42,10 +52,10 @@ if (!app.isPackaged) {
 // workspace under userData and expose package-owned static assets separately.
 // These env vars must be set before any worker/analyzer is created because
 // worker_threads inherit process.env at spawn time.
+if (app.isPackaged && !process.env['OKASHI_APP_ROOT']?.trim()) {
+  process.env['OKASHI_APP_ROOT'] = path.join(app.getPath('userData'), 'workspace');
+}
 if (app.isPackaged) {
-  if (!process.env['OKASHI_APP_ROOT']) {
-    process.env['OKASHI_APP_ROOT'] = path.join(app.getPath('userData'), 'workspace');
-  }
   if (!process.env['OKASHI_ASSETS_DIR']) {
     process.env['OKASHI_ASSETS_DIR'] = path.join(process.resourcesPath, 'assets');
   }
@@ -127,10 +137,11 @@ let shutdownGateDone = false;
  * 事故本身就是「该退的没退干净、该起的还起着」。
  *
  * 与层 3 的分工（不是冗余）：这里管"同一个壳开两次"，`@okashi/indexer` 的索引库写锁管
- * "不同的壳共享同一个 `.sqlite`"（桌面端 vs CLI、dev vs 打包态）。只留这里 ⇒ CLI 无保护。
+ * "不同的壳共享同一个 `.sqlite`"（桌面端 vs CLI，以及显式指向同一库的其他进程）。
+ * 只留这里 ⇒ CLI 无保护。
  *
- * 期望内的副作用：dev 与打包态共用同一份 userData ⇒ 打包态会被 dev 拒（反之亦然）。
- * 它们本来就共用同一个索引库，这正是 R2 要表达的判据（按库/按 userData，不按端口）。
+ * dev 与打包态使用不同 userData（`SakuraUta-dev` / `SakuraUta`），因此各有独立的
+ * 单实例锁与业务工作区；桌面包与 CLI 若指向同一个索引库，仍由层 3 的写锁兜底。
  *
  * ⚠️ **不给 dev 留 `--force` / `--multiple` 逃生门**：本仓纪律是不为开发辅助环境保留第二条
  * 实现路径（根 AGENTS §核心边界）；需要"再看一个实例"时复用已有实例。
@@ -149,7 +160,7 @@ if (!ownsSingleInstanceLock) {
     // 保留占位值继续走拒绝路径
   }
   console.error(
-    `okashi 已有实例在运行（userData: ${userDataPath}）：` +
+    `SakuraUta 已有实例在运行（userData: ${userDataPath}）：` +
       '第二个实例不启动 API 服务、不监听目录、不打开索引库，直接退出。' +
       '如需新的界面，请回到已在运行的实例（窗口会自动聚焦）。'
   );

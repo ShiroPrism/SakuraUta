@@ -4,7 +4,7 @@
  * 契约：
  * - 族内**同一时刻至多一个**任务（index / rebuild / backfill-durations / enrich-tokens /
  *   import-online / reproject / download-remote）；⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。
- *   跨进程那一层（桌面端 vs CLI、dev vs 打包态共库）由 `@okashi/indexer` 的索引库写锁负责，
+ *   跨进程那一层（桌面端 vs CLI、多个进程指向同一 dbPath）由 `@okashi/indexer` 的索引库写锁负责，
  *   两层不是冗余（ADR-0038 决策 1 的 2026-10-03 修订注记；事故见 change-log/0.39.2.md）；
  * - `startIndexTask` 返回句柄 `{ runId, kind, startedAt, cancel(), done }`；
  * - 抢占有两种方向（ADR-0042）：

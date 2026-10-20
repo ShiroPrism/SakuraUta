@@ -11,6 +11,39 @@ const releaseDir = path.join(__dirname, 'release');
 const previousReleaseDir = path.join(__dirname, 'release.prev');
 const deployPackageJsonPath = path.join(deployDir, 'package.json');
 
+function isLockedOutputError(error) {
+  return error && typeof error === 'object' && ['EBUSY', 'EPERM', 'EACCES'].includes(error.code);
+}
+
+async function rotatePreviousReleaseForCleanup() {
+  let archiveDir = path.join(__dirname, `release.prev-${Date.now()}`);
+  for (let suffix = 1; existsSync(archiveDir); suffix += 1) {
+    archiveDir = path.join(__dirname, `release.prev-${Date.now()}-${suffix}`);
+  }
+  try {
+    await rename(previousReleaseDir, archiveDir);
+  } catch (error) {
+    if (!isLockedOutputError(error)) {
+      throw error;
+    }
+    // If the previous directory itself is pinned, keep the current output in
+    // a timestamped archive and let the builder create a fresh release/.
+    console.warn(`Previous release directory is locked; keeping ${previousReleaseDir}`);
+    return { archiveDir, rotated: false };
+  }
+  try {
+    await rm(archiveDir, { recursive: true, force: true });
+  } catch (error) {
+    if (!isLockedOutputError(error)) {
+      throw error;
+    }
+    // Windows Search can briefly retain a handle inside the previous build.
+    // Keep the archived remains for manual cleanup instead of blocking packaging.
+    console.warn(`Previous release is locked; archived it at ${archiveDir}`);
+  }
+  return { archiveDir, rotated: true };
+}
+
 function getPnpmCommand() {
   return process.platform === 'win32' ? 'pnpm.cmd' : 'pnpm';
 }
@@ -58,9 +91,15 @@ function run(command, args, cwd) {
 // next run look successful and made release artifacts impossible to trust.
 // Keep the previous output as release.prev so a failed build never destroys
 // the last known-good installer.
-await rm(previousReleaseDir, { recursive: true, force: true });
+let releaseDestination = previousReleaseDir;
+if (existsSync(previousReleaseDir)) {
+  const rotation = await rotatePreviousReleaseForCleanup();
+  if (!rotation.rotated) {
+    releaseDestination = rotation.archiveDir;
+  }
+}
 if (existsSync(releaseDir)) {
-  await rename(releaseDir, previousReleaseDir);
+  await rename(releaseDir, releaseDestination);
 }
 await rm(deployDir, { recursive: true, force: true });
 

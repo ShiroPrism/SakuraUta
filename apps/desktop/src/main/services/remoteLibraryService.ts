@@ -235,7 +235,7 @@ export function getRemoteSongMetadata(
 /**
  * 远程曲目的歌词元信息（`/api/lyrics-metadata` 的远程分支，ADR-0042）：
  * 从 `remote_tracks.lyric_lrc` 用**与本地文件同一份解析**生成 tags + entries
- * （在线歌词是 Sakura_Uta 的正式数据，命中上下文/歌词元信息面板与本地条目同口径）。
+ * （在线歌词是 SakuraUta 的正式数据，命中上下文/歌词元信息面板与本地条目同口径）。
  */
 export function getRemoteLyricsMetadata(
   dbPath: string,

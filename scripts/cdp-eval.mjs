@@ -47,10 +47,10 @@ function getJson(path) {
   });
 }
 
-/** 挑一个可 attach 的 page target：优先标题含 okashi 的，其次任意非 devtools 的 http 页面。 */
+/** 挑一个可 attach 的 page target：优先 SakuraUta 页面，其次任意非 devtools 的 http 页面。 */
 function pickTarget(list) {
   const pages = list.filter((item) => item.type === 'page' && !String(item.url).startsWith('devtools://'));
-  return pages.find((item) => /okashi/i.test(item.title ?? '')) ?? pages[0] ?? null;
+  return pages.find((item) => /sakurauta/i.test(item.title ?? '')) ?? pages[0] ?? null;
 }
 
 async function main() {

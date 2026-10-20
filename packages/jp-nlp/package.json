@@ -1,6 +1,5 @@
 {
   "name": "@okashi/jp-nlp",
-  "version": "0.9.3",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 import { request } from 'node:http';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DEFAULT_EXE = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/okashi.exe');
+const DEFAULT_EXE = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/SakuraUta.exe');
 const DEFAULT_RESOURCES = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/resources');
 const API_PORT = 3001;
 
@@ -137,7 +137,7 @@ async function main() {
 
   assertPackagedLayout();
 
-  const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'okashi-packaged-'));
+  const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'sakurauta-packaged-'));
   const child = spawn(exePath, [], {
     detached: false,
     stdio: 'ignore',
@@ -152,6 +152,9 @@ async function main() {
     const info = await waitForApi(Date.now() + timeoutMs);
     if (info.mode !== 'packaged') {
       throw new Error(`Expected mode=packaged, got ${JSON.stringify(info)}`);
+    }
+    if (info.version !== '0.51.1') {
+      throw new Error(`Expected version 0.51.1, got ${JSON.stringify(info)}`);
     }
     const ownerPid = listeningPid(API_PORT);
     if (ownerPid !== null && ownerPid !== child.pid) {

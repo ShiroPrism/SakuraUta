@@ -508,7 +508,7 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   }
 
   // LRC 文本 → tags + entries：与**在线歌词**（`remote_tracks.lyric_lrc`，ADR-0042）共用
-  // 同一解析（在线歌词是 Sakura_Uta 的正式数据，展示口径与本地文件逐字一致）。
+  // 同一解析（在线歌词是 SakuraUta 的正式数据，展示口径与本地文件逐字一致）。
   const parsed = parseLrcMetadataContent(content);
   return {
     sourcePath: textPath,

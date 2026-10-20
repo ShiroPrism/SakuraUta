@@ -8,6 +8,7 @@ out/
 *.sqlite
 apps/desktop/release
 apps/desktop/release.prev
+apps/desktop/release.prev-*
 apps/desktop/.deploy-app
 coverage/
 .*/

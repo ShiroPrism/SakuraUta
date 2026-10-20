@@ -1,6 +1,6 @@
 {
   "name": "@okashi/desktop",
-  "version": "0.13.0",
+  "version": "0.51.1",
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",
@@ -50,8 +50,8 @@
     "wanakana": "^5.3.1"
   },
   "build": {
-    "appId": "com.okashi.desktop",
-    "productName": "okashi",
+    "appId": "com.sakurauta.desktop",
+    "productName": "SakuraUta",
     "directories": {
       "app": ".deploy-app",
       "output": "release"
@@ -110,7 +110,7 @@
           ]
         }
       ],
-      "artifactName": "okashi-${version}-setup-${arch}.${ext}"
+      "artifactName": "SakuraUta-${version}-setup-${arch}.${ext}"
     },
     "nsis": {
       "oneClick": false,

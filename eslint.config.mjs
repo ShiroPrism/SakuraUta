@@ -21,7 +21,21 @@ export default tseslint.config(
       '**/release/**',
       '**/coverage/**',
       'assets/kanji-variants/**',
-      '.tmp-esm-test/**'
+      '.tmp-esm-test/**',
+      // 本地 AI / 工具资产（均不入库）：技能脚本与探针不属于产品源码，
+      // 不应让 `pnpm lint` 被各平台安装副本的既有报错污染。
+      '.agent/**',
+      '.agents/**',
+      '.codebuddy/**',
+      '.codex/**',
+      '.impeccable/**',
+      '.playwright-mcp/**',
+      '.qoder/**',
+      '.serena/**',
+      '.trae/**',
+      '.workbuddy/**',
+      // `.github` 的仓库配置仍按需 lint；只排除本地技能安装副本。
+      '.github/skills/**'
     ]
   },
   js.configs.recommended,

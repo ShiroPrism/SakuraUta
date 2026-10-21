@@ -1152,3 +1152,27 @@ Session summary was not supplied.
 ### Next Steps
 
 - 可另行处理 pnpm lint 在 .agents/skills 与 .github/skills 的 2235 条既有基线错误
+
+
+## Session 40: 清理 Q7 死代码与历史债务（0.52.1）
+<!-- trellis-session: v=2 fp=5f28790caafc3a36 -->
+
+**Date**: 2026-10-21
+**Task**: 清理 Q7 死代码与历史债务（0.52.1）
+**Branch**: `codex/q7-dead-code-and-legacy-debt`
+
+### Summary
+
+清偿 2026-10-21 盘点的五项 Q7 债务：删除零引用的 ui/dropdown-menu；移除无 inject 消费者的 AudioPlayerState/AudioPlayerActions 与两段 provide，组合根收敛为装配/模板绑定/挂载引导；useWordStats 词详情迁入 useWordDetailPopup 并补请求世代守卫；useLyricsMetadata 增加曲库版本缓存、换库清空与 primarySongId 自动重取，旧 epoch 响应不写缓存；/api/line-tokens 改为精确优先+最近行兜底，视频译文使用解析后的 lineTime。新增 word-stats-popup 与 line-token-lookup 测试，扩展 corpus-revision 场景 10/11；同步 ADR-0019/0022/0023、glossary、前端 spec、change-log/0.52.1 与版本号。另有独立 lint 提交：eslint.config.mjs 忽略本地代理/工具资产目录。验证：lint、typecheck、test、check:renderer 142/142、check:corpus-revision 1–11、check:architecture 11/11、desktop build 均通过；实机验证词频页快速换词、歌词元信息换库自动重取、time=162.8→最近行 163.03（200）、不存在歌曲仍 404，采样期内 0 个 4xx/5xx。残留：useSongLyrics 仍未挂曲库版本；视频 line-tokens 分支仍每次解析字幕文件。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6bcf17d` | chore(lint): 忽略本地代理与工具资产目录 |
+| `42b86dc` | feat(desktop): 清理 Q7 死代码与历史债务 (0.52.1) |
+| `097676e` | docs: 记录 Q7 清偿与 0.52.1 |
+
+### Status
+
+[OK] **Completed**

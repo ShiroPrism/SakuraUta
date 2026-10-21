@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 39
-- **Last Active**: 2026-10-20
+- **Total Sessions**: 40
+- **Last Active**: 2026-10-21
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1154 | Active |
+| `journal-1.md` | ~1178 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 40 | 2026-10-21 | 清理 Q7 死代码与历史债务（0.52.1） | `6bcf17d`, `42b86dc`, `097676e` | `codex/q7-dead-code-and-legacy-debt` |
 | 39 | 2026-10-20 | 移除五十音页面（0.52.0） | `7a856c8` | `main` |
 | 38 | 2026-10-20 | SakuraUta 产品身份与 0.51.1 版本收敛 | `c377809`, `c1aa12a` | `main` |
 | 37 | 2026-10-18 | 删除在线歌单（0.50.0） | `3231947` | `main` |

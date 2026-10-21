@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "检查 renderer 边界与上下文未回归"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "检查 composable 世代守卫与生命周期"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "检查组合根职责与缓存失效"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查测试与实机验证覆盖"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "检查验证命令与文档一致性"}
+{"file": "docs/adr/0018-library-revision-cache-invalidation.md", "reason": "核对缓存失效语义"}
+{"file": "docs/adr/0019-tokenizer-debug-page.md", "reason": "核对 useWordStats 债务是否真正清偿"}
+{"file": "docs/adr/0022-app-shell-composition-root.md", "reason": "核对组合根职责修订"}
+{"file": "docs/adr/0023-search-hit-context-vs-playback-context.md", "reason": "核对 line-tokens 与元信息债务状态"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "核对 line-tokens 译文与罗马音未回归"}

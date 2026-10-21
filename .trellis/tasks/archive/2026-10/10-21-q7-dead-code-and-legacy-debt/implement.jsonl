@@ -1,0 +1,11 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 边界、搜索/播放上下文与 App Shell 约束"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 约定、世代守卫与缓存/异步规则"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "组合根职责、偏好与后端状态边界"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 测试入口与实机验证要求"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "验证命令与运维不变量"}
+{"file": "docs/adr/0018-library-revision-cache-invalidation.md", "reason": "曲库版本缓存失效的权威口径"}
+{"file": "docs/adr/0019-tokenizer-debug-page.md", "reason": "useWordStats 第二份弹窗取数的原始债务"}
+{"file": "docs/adr/0022-app-shell-composition-root.md", "reason": "provide/inject 面与组合根职责的历史决策"}
+{"file": "docs/adr/0023-search-hit-context-vs-playback-context.md", "reason": "line-tokens 404 与 useLyricsMetadata 版本债的登记"}
+{"file": "docs/adr/0032-subtitle-end-time-and-video-line-preview.md", "reason": "视频字幕结束时间与译文展示口径"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "line-tokens 译文分叉与逐 token 罗马音口径"}

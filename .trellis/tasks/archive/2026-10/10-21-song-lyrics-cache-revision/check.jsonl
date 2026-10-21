@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "检查歌词缓存与上下文边界未回归"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "检查世代守卫与作用域退订"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "检查组合根接线与缓存失效"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查测试与实机覆盖"}
+{"file": "docs/adr/0018-library-revision-cache-invalidation.md", "reason": "核对版本化缓存语义"}
+{"file": "docs/adr/0023-search-hit-context-vs-playback-context.md", "reason": "核对债务状态与共享缓存约束"}

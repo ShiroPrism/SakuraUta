@@ -1176,3 +1176,26 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 41: 修复 useSongLyrics 曲库版本缓存（0.52.2）
+<!-- trellis-session: v=2 fp=ddf7c4578500f30f -->
+
+**Date**: 2026-10-21
+**Task**: 修复 useSongLyrics 曲库版本缓存（0.52.2）
+**Branch**: `codex/song-lyrics-cache-revision`
+
+### Summary
+
+修复 useSongLyrics 的 songId 歌词行缓存未挂曲库版本：缓存条目改为 {lines, revision}，命中要求 songId 与 getCorpusRevision() 同时一致；请求记录 requestRevision + cacheEpoch，旧版本响应返回 [] 且不写缓存；订阅 onCorpusChanged 清空缓存与 pending 并自动重取 primarySongId；旧请求收尾不删同 songId 新登记；后台自动重取失败静默，新增场景 15 钉住未处理 rejection（降级对拍：移除 catch 后变红，恢复后转绿）。App.vue 在 audio 之后注入 primarySongId，播放与搜索命中上下文继续共享缓存。同步 ADR-0023、glossary、change-log/0.52.2 与版本号。验证：lint、typecheck、test、check:renderer 142/142、check:corpus-revision 1–15、check:architecture 11/11、desktop build 全绿；实机播放中版本 1→2 自动重取 song-lines（请求 2→3）、歌词正常且音频不中断，换库后搜索命中上下文正常，13 个 API 请求 0 错误。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `03c9aaf` | fix(desktop): 歌词行缓存挂曲库版本 (0.52.2) |
+| `48ab4b7` | docs: 记录歌词行缓存修复与 0.52.2 |
+
+### Status
+
+[OK] **Completed**

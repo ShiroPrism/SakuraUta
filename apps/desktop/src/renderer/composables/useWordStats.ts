@@ -1,9 +1,9 @@
 import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import type { WordStat } from '../types/ui.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
-import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
-import { apiClient, apiGet } from '../utils/apiClient.js';
+import { apiClient } from '../utils/apiClient.js';
+import { useWordDetailPopup } from './useWordDetailPopup.js';
 
 // 前端分页步长：默认渲染前 200 条，「加载更多」每次 +200
 const PAGE_SIZE = 200;
@@ -25,12 +25,8 @@ export function useWordStats() {
   const isLoading = ref(false);
   const loadError = ref('');
 
-  // 词典弹窗状态（行点击打开，复用 WordDetailPopup）
-  const detailToken = ref<TokenDetail | null>(null);
-  const wordDetail = ref<WordDetailResponse | null>(null);
-  const isLoadingWordDetail = ref(false);
-  const isWordDetailVisible = ref(false);
-  const wordDetailPosition = ref({ x: 0, y: 0 });
+  // 词典弹窗状态（行点击打开，复用 WordDetailPopup）。共享 popup 自带在途请求世代守卫。
+  const popup = useWordDetailPopup();
 
   // 按 (scope, posFilter, songIds 签名) 缓存已加载数据，同参不重复请求。
   // 缓存条目额外记曲库版本：签名只描述「查询什么」，版本描述「查的是哪个曲库」——
@@ -171,58 +167,21 @@ export function useWordStats() {
     }
   };
 
-  // 词典弹窗：行点击打开，直连 /api/word-detail（与 useTokenization.fetchWordDetail 一致）
-  let wordDetailSeq = 0;
-
   const openWordDetail = async (stat: WordStat, event: MouseEvent): Promise<void> => {
-    const target = event.currentTarget as HTMLElement;
-    const rect = target.getBoundingClientRect();
-    wordDetailPosition.value = {
-      x: rect.left,
-      y: rect.bottom + 8
-    };
-
-    detailToken.value = {
-      surface: stat.word,
-      base: stat.word,
-      reading: stat.reading,
-      pos: stat.pos,
-      romaji: stat.romaji
-    };
-    wordDetail.value = null;
-    isLoadingWordDetail.value = true;
-    isWordDetailVisible.value = true;
-
-    const seq = ++wordDetailSeq;
-    try {
-      const params = new URLSearchParams();
-      params.set('surface', stat.word);
-      params.set('base', stat.word);
-      if (stat.reading) {
-        params.set('reading', stat.reading);
-      }
-      const data = await apiGet<WordDetailResponse>(`/api/word-detail?${params.toString()}`, '加载词详情');
-      if (seq === wordDetailSeq) {
-        wordDetail.value = data;
-      }
-    } catch {
-      if (seq === wordDetailSeq) {
-        wordDetail.value = null;
-      }
-    } finally {
-      if (seq === wordDetailSeq) {
-        isLoadingWordDetail.value = false;
-      }
-    }
+    popup.clearWordDetail();
+    await popup.openWordPopup(
+      {
+        surface: stat.word,
+        base: stat.word,
+        reading: stat.reading,
+        pos: stat.pos,
+        romaji: stat.romaji
+      },
+      event
+    );
   };
 
-  const closeWordDetail = (): void => {
-    wordDetailSeq += 1; // 作废在途请求
-    isWordDetailVisible.value = false;
-    detailToken.value = null;
-    wordDetail.value = null;
-    isLoadingWordDetail.value = false;
-  };
+  const closeWordDetail = popup.closeWordPopup;
 
   return {
     scope,
@@ -236,11 +195,11 @@ export function useWordStats() {
     loadError,
     loadStats,
     loadMore,
-    detailToken,
-    wordDetail,
-    isLoadingWordDetail,
-    isWordDetailVisible,
-    wordDetailPosition,
+    detailToken: popup.selectedToken,
+    wordDetail: popup.wordDetail,
+    isLoadingWordDetail: popup.isLoadingWordDetail,
+    isWordDetailVisible: popup.isWordPopupVisible,
+    wordDetailPosition: popup.wordPopupPosition,
     openWordDetail,
     closeWordDetail
   };

@@ -13,7 +13,7 @@
  *   （或 node node_modules/tsx/dist/cli.mjs apps/desktop/tests/corpus-revision.test.mts）
  */
 import assert from 'node:assert/strict';
-import { ref } from 'vue';
+import { effectScope, ref } from 'vue';
 
 interface Entry {
   word: string;
@@ -40,6 +40,22 @@ let statsRequests = 0;
 let lineTokenRequests = 0;
 /** 用于制造"拉取期间曲库又变了"的门闸。 */
 let fetchGate: Promise<void> | null = null;
+/** 歌词元信息假后端：按 songId 返回内容，场景 10/11 互不串数据。 */
+const lyricsMetadataPayloads = new Map<string, ReturnType<typeof makeLyricsMetadata>>([
+  ['song/a', makeLyricsMetadata('song/a', '旧库元信息')]
+]);
+let gatedLyricsMetadataSongId: string | null = null;
+let lyricsMetadataRequests = 0;
+let releaseLyricsMetadata: (() => void) | null = null;
+let waitForLyricsMetadataStart: (() => void) | null = null;
+
+function makeLyricsMetadata(songId: string, rawText: string) {
+  return {
+    sourcePath: `/fixtures/${songId}.lrc`,
+    tags: [],
+    entries: [{ time: 12, timestampLabel: '00:12.000', rawText }]
+  };
+}
 
 function makeLibrary(path: string, words: string[]): Payload {
   const entries: Entry[] = words.map((word, index) => ({
@@ -74,6 +90,18 @@ const jsonResponse = (data: unknown): Response =>
   if (url.includes('/api/library-revision')) {
     return jsonResponse({ revision: backendRevision });
   }
+  if (url.includes('/api/lyrics-metadata')) {
+    lyricsMetadataRequests += 1;
+    const songId = new URL(url).searchParams.get('songId') ?? '';
+    if (songId === gatedLyricsMetadataSongId) {
+      waitForLyricsMetadataStart?.();
+      waitForLyricsMetadataStart = null;
+      await new Promise<void>((resolve) => {
+        releaseLyricsMetadata = resolve;
+      });
+    }
+    return jsonResponse(lyricsMetadataPayloads.get(songId) ?? makeLyricsMetadata(songId, `元信息:${songId}`));
+  }
   // 场景 7（分词行缓存按版本作废）：最小 LineTokensResponse 形状，够 useTokenization 入缓存。
   if (url.includes('/api/line-tokens')) {
     lineTokenRequests += 1;
@@ -90,6 +118,7 @@ const jsonResponse = (data: unknown): Response =>
 
 const { useWordStats } = await import('../src/renderer/composables/useWordStats.js');
 const { useTokenization } = await import('../src/renderer/composables/useTokenization.js');
+const { useLyricsMetadata } = await import('../src/renderer/composables/useLyricsMetadata.js');
 const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } = await import(
   '../src/renderer/composables/useLibraryRevision.js'
 );
@@ -220,6 +249,77 @@ assert.deepEqual(received, [
 ]);
 assert.equal(libraryEvents.getLibraryRevision(), 3, '版本随事件单调递增');
 record('主进程事件', `revision 0→3，载荷 reason 透传（rebuild/enrich/index）`);
+
+// ── 场景 10：歌词元信息缓存挂曲库版本；换库后自动重取 primarySongId ─────────────
+console.log('\n== 场景 10：歌词元信息版本化缓存 ==');
+lyricsMetadataPayloads.set('song/a', makeLyricsMetadata('song/a', '旧库元信息'));
+const primarySongId = ref('song/a');
+const lyricsMetadataScope = effectScope();
+const lyricsMetadata = lyricsMetadataScope.run(() => useLyricsMetadata({ primarySongId }))!;
+assert.ok(
+  await (async () => {
+    const deadline = Date.now() + 1000;
+    while (Date.now() < deadline && lyricsMetadataRequests === 0) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return lyricsMetadataRequests > 0;
+  })(),
+  'initial primary song metadata request should start'
+);
+assert.ok(
+  await (async () => {
+    const deadline = Date.now() + 1000;
+    while (Date.now() < deadline && lyricsMetadata.getLyricsMetadata('song/a') === null) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return lyricsMetadata.getLyricsMetadata('song/a') !== null;
+  })(),
+  'initial metadata should be cached'
+);
+assert.equal(lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText, '旧库元信息');
+
+const requestsBeforeCorpusChange = lyricsMetadataRequests;
+lyricsMetadataPayloads.set('song/a', makeLyricsMetadata('song/a', '新库元信息'));
+applyLibraryUpdatedPayload({ revision: 10, reason: 'rebuild' });
+assert.equal(lyricsMetadata.getLyricsMetadata('song/a'), null, '版本前进后旧缓存立即清空');
+assert.ok(
+  await (async () => {
+    const deadline = Date.now() + 1000;
+    while (
+      Date.now() < deadline &&
+      lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText !== '新库元信息'
+    ) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    return lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText === '新库元信息';
+  })(),
+  '版本前进后 primarySongId 应自动重取新元信息'
+);
+assert.ok(lyricsMetadataRequests > requestsBeforeCorpusChange, '换库后必须重新请求歌词元信息');
+record('歌词元信息换库', `请求 ${lyricsMetadataRequests} 次，显示「新库元信息」`);
+lyricsMetadataScope.stop();
+
+// ── 场景 11：版本变化后才返回的旧请求，不得写入缓存 ────────────────────────────
+console.log('\n== 场景 11：歌词元信息旧版本在途响应被丢弃 ==');
+const stalePrimarySongId = ref('');
+const staleMetadataScope = effectScope();
+const staleStore = staleMetadataScope.run(() => useLyricsMetadata({ primarySongId: stalePrimarySongId }))!;
+lyricsMetadataPayloads.set('song/stale', makeLyricsMetadata('song/stale', '旧库迟到响应'));
+gatedLyricsMetadataSongId = 'song/stale';
+const started = new Promise<void>((resolve) => {
+  waitForLyricsMetadataStart = resolve;
+});
+const staleRequest = staleStore.ensureLyricsMetadata('song/stale');
+assert.ok(
+  await Promise.race([started.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 1000))]),
+  'stale metadata request should be in flight'
+);
+applyLibraryUpdatedPayload({ revision: 11, reason: 'rebuild' });
+releaseLyricsMetadata?.();
+gatedLyricsMetadataSongId = null;
+assert.equal(await staleRequest, null, '旧 epoch 响应必须返回 null');
+assert.equal(staleStore.getLyricsMetadata('song/stale'), null, '旧 epoch 响应不得写入缓存');
+staleMetadataScope.stop();
 
 console.log('\n全部断言通过。曲库版本号最终为', getCorpusRevision(), '；假后端累计收到', statsRequests, '次统计请求。');
 void libraryPathOf;

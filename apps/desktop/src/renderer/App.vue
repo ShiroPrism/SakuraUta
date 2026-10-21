@@ -219,7 +219,7 @@
  * 设计令牌（`--ok-*`）与全局样式仍留在本文件的 <style> 中：DESIGN.md、ADR-0014、
  * styles/globals.css 与 apps/desktop/AGENTS.md 都以它为归属地，不属于本次拆分范围。
  */
-import { computed, nextTick, onMounted, provide, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
@@ -271,7 +271,6 @@ import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb }
 import { stripMediaPrefix, type MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
-import { AudioPlayerStateKey, AudioPlayerActionsKey } from './types/ui.js';
 import type { MediaBadgeKind, VideoPanelBinding } from './types/ui.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
@@ -1261,7 +1260,7 @@ const viewBindings = useViewBindings({
   }
 });
 
-// ── 6. 挂载与跨层级注入 ───────────────────────────────────────────────────────
+// ── 6. 挂载引导 ───────────────────────────────────────────────────────────────
 onMounted(() => {
   // 启动恢复顺序固定：UI 偏好（含 searchHistoryLimit）→ 搜索历史（按其切片）→ 后端设置
   // （后端返回的库路径可能覆盖本地缓存的那份）。
@@ -1273,27 +1272,6 @@ onMounted(() => {
   } finally {
     settings.loadBackendSettings();
   }
-});
-
-// Provide global audio player state and actions to avoid prop drilling in deeper views
-provide(AudioPlayerStateKey, {
-  playingSongId: audio.playingSongId,
-  isPlaying: audio.isPlaying,
-  currentPlayTime: audio.currentPlayTime,
-  duration: audio.duration,
-  volume: audio.volume,
-  playbackRate: audio.playbackRate
-});
-
-provide(AudioPlayerActionsKey, {
-  playResult,
-  togglePlay: audio.togglePlay,
-  // 上一条/下一条的执行者现在是组合根（按媒体类型分派），不再是 `useAudioPlayer` 的成员。
-  playPrevious,
-  playNext,
-  onSeek: seekToLyricTime,
-  setVolume: audio.setVolume,
-  setPlaybackRate: audio.setPlaybackRate
 });
 </script>
 

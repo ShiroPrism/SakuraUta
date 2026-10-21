@@ -24,6 +24,9 @@ import { emitLibraryUpdated } from './libraryEvents.js';
 import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryService.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexReadOnce, openIndexWrite } from './indexDb.js';
+import {
+  resolveLineTokenRows
+} from './lineTokenLookup.js';
 
 // 连接与 schema 收敛统一走 `indexDb`（ADR-0038 决策 2）；本模块只读/短写，不自己 open。
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
@@ -476,9 +479,6 @@ export async function handleLyricsMetadata(songId: string) {
   return readLyricsMetadataFile(currentDbPath, songId);
 }
 
-const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
-export const containsKanaChars = (text: string) => KANA_CHAR_PATTERN.test(text);
-
 interface LineTokensResult {
   songId: string;
   time: number;
@@ -505,27 +505,13 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
   try {
     db = openIndexReadOnce(currentDbPath);
 
-    // Find the lyric line at the given time (with small tolerance)
-    const tolerance = 0.05;
-    const rows = db
-      .prepare(
-        `
-          SELECT id, timestamp AS time, original_text AS raw_text
-          FROM song_lyrics
-          WHERE song_id = ? AND ABS(timestamp - ?) < ?
-          ORDER BY ABS(timestamp - ?) ASC
-          LIMIT 2
-        `
-      )
-      .all(songId, time, tolerance, time) as Array<{ id: number; time: number; raw_text: string }>;
-
-    if (rows.length === 0) {
+    // 精确行优先；请求时间偏离行时间戳时退到时间上最近的一行。
+    // 纯查询收在 `lineTokenLookup`，测试直接钉住同一生产路径。
+    const selectedRows = resolveLineTokenRows(db, songId, time);
+    if (selectedRows === null) {
       return null;
     }
-
-    // Determine primary line (Japanese) and translation
-    const japaneseRow = rows.find((r) => containsKanaChars(r.raw_text)) ?? rows[0];
-    const translationRow = rows.find((r) => r !== japaneseRow && !containsKanaChars(r.raw_text));
+    const { lineTime, japaneseRow, translationRow } = selectedRows;
 
     // 译文来源按媒体类型分叉（ADR-0029 §4 / ADR-0033）：译文轨**不入库**，所以视频条目的
     // 字幕译文只存在于**展示层**（字幕文件）—— 在库里找它结构上不可能找到，这是既有缺陷的根因。
@@ -536,7 +522,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       // 保证两处显示同一行的译文逐字相同（R4.4）。
       // ⚠️ 每次请求读 + 解析整份字幕文件，无缓存 —— 这是 design D5 显式接受的代价（R4.7 / I5）。
       const metadata = await readLyricsMetadataFile(currentDbPath, songId);
-      translationText = pickTranslationTextAtTime(metadata?.entries ?? [], time);
+      translationText = pickTranslationTextAtTime(metadata?.entries ?? [], lineTime);
     } else {
       // 音频条目：维持既有 DB 逻辑，行为逐字不变（R4.5）。
       translationText = translationRow?.raw_text;

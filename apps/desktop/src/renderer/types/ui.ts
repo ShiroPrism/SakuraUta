@@ -1,7 +1,6 @@
-import type { CSSProperties, InjectionKey, Ref } from 'vue';
+import type { CSSProperties } from 'vue';
 import type { LucideIcon } from '@lucide/vue';
 import type { MediaKind } from '@okashi/core';
-import type { SearchHitItem } from '@shared/types/search.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 
 /**
@@ -36,30 +35,6 @@ export interface WordStat {
   pos: string;
   count: number;
   percentage: number;
-}
-
-export interface AudioPlayerState {
-  playingSongId: Ref<string | null>;
-  isPlaying: Ref<boolean>;
-  currentPlayTime: Ref<number>;
-  duration: Ref<number>;
-  volume: Ref<number>;
-  playbackRate: Ref<number>;
-}
-
-export interface AudioPlayerActions {
-  playResult: (hit: SearchHitItem) => Promise<void>;
-  togglePlay: () => void;
-  /**
-   * 上一条 / 下一条。实现已上移到组合根（`App.vue`）：它们必须按媒体类型分派
-   * ——视频条目交给 `<audio>` 必然错（ADR-0026 遗留的越界问题也在这里补了守卫）。
-   * 签名不变（接口仍是「无参、无返回」），只是执行者换了。
-   */
-  playPrevious: () => void;
-  playNext: () => void;
-  onSeek: (time: number) => void;
-  setVolume: (value: number) => void;
-  setPlaybackRate: (value: number) => void;
 }
 
 /**
@@ -109,6 +84,3 @@ export interface VideoPanelBinding {
 
 /** 媒体类型徽标的值域：没播任何媒体时不显示徽标。 */
 export type MediaBadgeKind = MediaKind | null;
-
-export const AudioPlayerStateKey: InjectionKey<AudioPlayerState> = Symbol('AudioPlayerState');
-export const AudioPlayerActionsKey: InjectionKey<AudioPlayerActions> = Symbol('AudioPlayerActions');

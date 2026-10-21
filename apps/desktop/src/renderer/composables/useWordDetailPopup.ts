@@ -32,7 +32,7 @@ interface UseWordDetailPopupOptions {
  *
  * 原先 `useTokenization` 与 `useWordStats` 各有一份实现（后者注释里自己写着
  * 「与 useTokenization.fetchWordDetail 一致」）。分词调试页是第三个消费方，
- * 因此把它提出来复用，而不是写第三份。
+ * 因此把它提出来复用；词频统计页现已迁入本模块，不再保留第二份取数。
  *
  * 取数直连 HTTP `/api/word-detail`，与其它 renderer 侧取数一致（浏览器联调模式也可用）。
  */
@@ -43,7 +43,11 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   const isWordPopupVisible = ref(false);
   const wordPopupPosition = ref<Point>({ x: 0, y: 0 });
 
+  // 每次取数领取一个世代号。关闭/上下文收走会推进它，让迟到的响应连 loading 都不能写回。
+  let requestSeq = 0;
+
   const fetchWordDetail = async (query: { surface?: string; base?: string; reading?: string }) => {
+    const seq = ++requestSeq;
     const params = new URLSearchParams();
     if (query.surface) {
       params.set('surface', query.surface);
@@ -56,7 +60,10 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     }
 
     if ([...params.keys()].length === 0) {
-      wordDetail.value = null;
+      if (seq === requestSeq) {
+        wordDetail.value = null;
+        isLoadingWordDetail.value = false;
+      }
       return;
     }
 
@@ -64,11 +71,17 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
 
     try {
       const data = await apiGet<WordDetailResponse>(`/api/word-detail?${params.toString()}`, '加载词详情');
-      wordDetail.value = data;
+      if (seq === requestSeq) {
+        wordDetail.value = data;
+      }
     } catch {
-      wordDetail.value = null;
+      if (seq === requestSeq) {
+        wordDetail.value = null;
+      }
     } finally {
-      isLoadingWordDetail.value = false;
+      if (seq === requestSeq) {
+        isLoadingWordDetail.value = false;
+      }
     }
   };
 
@@ -101,10 +114,17 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     });
   };
 
+  /** 词频统计页换词时沿用旧行为：先清掉上一份详情，避免旧释义与新词标题短暂同框。 */
+  const clearWordDetail = () => {
+    wordDetail.value = null;
+  };
+
   const resetPopupState = () => {
+    requestSeq += 1;
     isWordPopupVisible.value = false;
     selectedToken.value = null;
     wordDetail.value = null;
+    isLoadingWordDetail.value = false;
   };
 
   /**
@@ -142,6 +162,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     isWordPopupVisible,
     wordPopupPosition,
     openWordPopup,
+    clearWordDetail,
     closeWordPopup,
     dismissWordPopup
   };

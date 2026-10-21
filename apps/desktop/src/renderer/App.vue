@@ -368,8 +368,6 @@ onlinePlaylistEntry.setManualImporter({
   syncStatusNow: importer.syncStatusNow,
   refreshStatusNow: importer.refreshStatusNow
 });
-const songLineStore = useSongLyrics();
-
 // 歌词显示状态（字号、偏移、右键菜单、翻译/罗马音开关）
 const lyricsContainer = ref<HTMLDivElement | null>(null);
 const lyrics = useLyricsDisplay({ lyricsContainer });
@@ -384,7 +382,8 @@ const volumeTrim = useVolumeTrim();
 const audio = useAudioPlayer({
   currentQueueIndex: queue.currentQueueIndex,
   songVolumeTrimDb: volumeTrim.songVolumeTrimDb,
-  ensureSongLines: songLineStore.ensureSongLines,
+  // 闭包在播放时才求值：songLineStore 依赖 audio.playingSongId，必须等播放器构造完成后再装配。
+  ensureSongLines: (songId) => songLineStore.ensureSongLines(songId),
   findQueueIndex: queue.findQueueIndex,
   getEffectiveLyricTime: (lineTime) => lyricsTimeline.getEffectiveLyricTime(lineTime),
   onBeforeSwitchSong: () => {
@@ -405,6 +404,8 @@ const audio = useAudioPlayer({
     error.value = '';
   }
 });
+
+const songLineStore = useSongLyrics({ primarySongId: audio.playingSongId });
 
 // 播放上下文的歌词行投影：从按 songId 归属的缓存里取"当前播放歌曲"那一份（ADR-0023）。
 // 搜索侧的命中上下文读同一缓存里的另一首歌，两边不共用 ref，因此互不驱动。

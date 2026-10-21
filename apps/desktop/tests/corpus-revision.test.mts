@@ -30,6 +30,12 @@ interface Payload {
   totalWords: number;
 }
 
+interface SongLineFixture {
+  time: number;
+  rawText: string;
+  endTime: number | null;
+}
+
 /** 假后端：当前"库里"的词条。换库 = 换掉这个变量。 */
 let libraryPayload: Payload = makeLibrary('D:/Music/jp', ['君', '夢']);
 /** 假主进程的曲库版本（只有事件或探测才会同步到 renderer）。 */
@@ -38,6 +44,10 @@ let backendRevision = 0;
 let statsRequests = 0;
 /** line-tokens 请求计数（命中 tokensCache 则不计；场景 7 用）。 */
 let lineTokenRequests = 0;
+/** song-lines 请求计数（命中版本化缓存则不计；场景 12–14 用）。 */
+let songLineRequests = 0;
+/** 让指定 songId 的 `/api/song-lines` 返回 500；场景 15 用。 */
+const failingSongLineIds = new Set<string>();
 /** 用于制造"拉取期间曲库又变了"的门闸。 */
 let fetchGate: Promise<void> | null = null;
 /** 歌词元信息假后端：按 songId 返回内容，场景 10/11 互不串数据。 */
@@ -48,6 +58,41 @@ let gatedLyricsMetadataSongId: string | null = null;
 let lyricsMetadataRequests = 0;
 let releaseLyricsMetadata: (() => void) | null = null;
 let waitForLyricsMetadataStart: (() => void) | null = null;
+/** 歌词行假后端：按 songId 返回内容，场景 12–14 互不串数据。 */
+const songLinesPayloads = new Map<string, SongLineFixture[]>();
+
+interface SongLinesGate {
+  songId: string;
+  started: Promise<void>;
+  markStarted: () => void;
+  release: () => void;
+  waitForRelease: () => Promise<void>;
+}
+
+/** 只拦截下一次指定 songId 的 `/api/song-lines`；响应载荷在进入门闸前捕获。 */
+const songLinesGates: SongLinesGate[] = [];
+
+function createSongLinesGate(songId: string): SongLinesGate {
+  let markStarted: () => void = () => {};
+  let releasePending: () => void = () => {};
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const released = new Promise<void>((resolve) => {
+    releasePending = resolve;
+  });
+  const gate = {
+    songId,
+    started,
+    markStarted,
+    release: () => {
+      releasePending();
+    },
+    waitForRelease: () => released
+  };
+  songLinesGates.push(gate);
+  return gate;
+}
 
 function makeLyricsMetadata(songId: string, rawText: string) {
   return {
@@ -102,6 +147,24 @@ const jsonResponse = (data: unknown): Response =>
     }
     return jsonResponse(lyricsMetadataPayloads.get(songId) ?? makeLyricsMetadata(songId, `元信息:${songId}`));
   }
+  if (url.includes('/api/song-lines')) {
+    songLineRequests += 1;
+    const songId = new URL(url).searchParams.get('songId') ?? '';
+    const payload = songLinesPayloads.get(songId) ?? [];
+    if (failingSongLineIds.has(songId)) {
+      return new Response(JSON.stringify({ error: 'boom' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const gateIndex = songLinesGates.findIndex((gate) => gate.songId === songId);
+    if (gateIndex >= 0) {
+      const [gate] = songLinesGates.splice(gateIndex, 1);
+      gate.markStarted();
+      await gate.waitForRelease();
+    }
+    return jsonResponse({ lines: payload });
+  }
   // 场景 7（分词行缓存按版本作废）：最小 LineTokensResponse 形状，够 useTokenization 入缓存。
   if (url.includes('/api/line-tokens')) {
     lineTokenRequests += 1;
@@ -119,9 +182,9 @@ const jsonResponse = (data: unknown): Response =>
 const { useWordStats } = await import('../src/renderer/composables/useWordStats.js');
 const { useTokenization } = await import('../src/renderer/composables/useTokenization.js');
 const { useLyricsMetadata } = await import('../src/renderer/composables/useLyricsMetadata.js');
-const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } = await import(
-  '../src/renderer/composables/useLibraryRevision.js'
-);
+const { useSongLyrics } = await import('../src/renderer/composables/useSongLyrics.js');
+const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } =
+  await import('../src/renderer/composables/useLibraryRevision.js');
 
 const wordStats = useWordStats();
 const firstWord = (): string => wordStats.stats.value[0]?.word ?? '(空)';
@@ -129,6 +192,13 @@ const checkpoints: string[] = [];
 const record = (label: string, detail: string): void => {
   checkpoints.push(`${label.padEnd(34)} ${detail}`);
   console.log(`  ${label.padEnd(34)} ${detail}`);
+};
+const waitForCondition = async (predicate: () => boolean, message: string, timeoutMs = 1000): Promise<void> => {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && !predicate()) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  assert.ok(predicate(), message);
 };
 
 // ── 场景 1：同库同参数重复进入页面 → 命中缓存，不重复请求 ──────────────────────
@@ -222,7 +292,10 @@ applyLibraryUpdatedPayload({ revision: 4, reason: 'rebuild' });
 await tokenization.fetchLineTokens('song/a', 12);
 assert.equal(lineTokenRequests, requestsAfterTokensFirst + 1, '版本前进后必须重新请求分词行');
 assert.equal(tokenization.lineTokens.value?.tokens[0]?.base, '歌');
-record('分词行缓存', `版本前进 → 请求 ${lineTokenRequests} 次，首词「${tokenization.lineTokens.value?.tokens[0]?.base}」`);
+record(
+  '分词行缓存',
+  `版本前进 → 请求 ${lineTokenRequests} 次，首词「${tokenization.lineTokens.value?.tokens[0]?.base}」`
+);
 
 // ── 场景 8：版本单调性 ────────────────────────────────────────────────────────
 console.log('\n== 场景 8：版本单调性 ==');
@@ -285,10 +358,7 @@ assert.equal(lyricsMetadata.getLyricsMetadata('song/a'), null, '版本前进后�
 assert.ok(
   await (async () => {
     const deadline = Date.now() + 1000;
-    while (
-      Date.now() < deadline &&
-      lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText !== '新库元信息'
-    ) {
+    while (Date.now() < deadline && lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText !== '新库元信息') {
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     return lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText === '新库元信息';
@@ -321,5 +391,115 @@ assert.equal(await staleRequest, null, '旧 epoch 响应必须返回 null');
 assert.equal(staleStore.getLyricsMetadata('song/stale'), null, '旧 epoch 响应不得写入缓存');
 staleMetadataScope.stop();
 
-console.log('\n全部断言通过。曲库版本号最终为', getCorpusRevision(), '；假后端累计收到', statsRequests, '次统计请求。');
+// ── 场景 12：同曲库同 songId 重复 ensure → 命中缓存，不重复请求 ─────────────────
+console.log('\n== 场景 12：歌词行版本化缓存（同版本命中）==');
+songLinesPayloads.set('song/lyrics-cache', [{ time: 1, rawText: '同库缓存行', endTime: null }]);
+const cachedPrimarySongId = ref('song/lyrics-cache');
+const cachedLyricsScope = effectScope();
+const cachedLyrics = cachedLyricsScope.run(() => useSongLyrics({ primarySongId: cachedPrimarySongId }))!;
+const songLineRequestsBeforeCache = songLineRequests;
+const firstCachedLines = await cachedLyrics.ensureSongLines('song/lyrics-cache');
+assert.equal(firstCachedLines[0]?.rawText, '同库缓存行');
+assert.equal(songLineRequests, songLineRequestsBeforeCache + 1, '首次 ensure 应请求一次');
+const requestsAfterFirstCachedLoad = songLineRequests;
+const secondCachedLines = await cachedLyrics.ensureSongLines('song/lyrics-cache');
+assert.equal(secondCachedLines[0]?.rawText, '同库缓存行');
+assert.equal(songLineRequests, requestsAfterFirstCachedLoad, '版本未变时应命中缓存，不重复请求');
+assert.equal(cachedLyrics.getSongLines('song/lyrics-cache')[0]?.rawText, '同库缓存行');
+record('歌词行同版本缓存', `请求 ${requestsAfterFirstCachedLoad} 次 / 仍 ${songLineRequests} 次 → 命中缓存`);
+cachedLyricsScope.stop();
+
+// ── 场景 13：版本前进 → 旧行立即不可读，当前播放歌曲自动重取 ───────────────────
+console.log('\n== 场景 13：歌词行换库自动重取 ==');
+songLinesPayloads.set('song/lyrics-refetch', [{ time: 2, rawText: '旧库歌词行', endTime: null }]);
+const refetchPrimarySongId = ref('song/lyrics-refetch');
+const refetchLyricsScope = effectScope();
+const refetchLyrics = refetchLyricsScope.run(() => useSongLyrics({ primarySongId: refetchPrimarySongId }))!;
+await refetchLyrics.ensureSongLines('song/lyrics-refetch');
+assert.equal(refetchLyrics.getSongLines('song/lyrics-refetch')[0]?.rawText, '旧库歌词行');
+const requestsBeforeLyricsRevision = songLineRequests;
+songLinesPayloads.set('song/lyrics-refetch', [{ time: 3, rawText: '新库歌词行', endTime: null }]);
+applyLibraryUpdatedPayload({ revision: 12, reason: 'rebuild' });
+assert.deepEqual(refetchLyrics.getSongLines('song/lyrics-refetch'), [], '版本前进后旧歌词行立即不可读');
+await waitForCondition(
+  () => refetchLyrics.getSongLines('song/lyrics-refetch')[0]?.rawText === '新库歌词行',
+  '版本前进后 primarySongId 应自动重取新歌词行'
+);
+assert.equal(songLineRequests, requestsBeforeLyricsRevision + 1, '换库后应为当前播放歌曲重新请求一次');
+record('歌词行换库', `请求 ${songLineRequests} 次，显示「新库歌词行」`);
+refetchLyricsScope.stop();
+
+// ── 场景 14：旧版本在途响应返回 []、不写缓存，且旧收尾不删新请求 ───────────────
+console.log('\n== 场景 14：歌词行旧版本在途响应被丢弃 ==');
+songLinesPayloads.set('song/lyrics-stale', [{ time: 4, rawText: '旧库迟到歌词行', endTime: null }]);
+const staleLyricsPrimarySongId = ref('');
+const staleLyricsScope = effectScope();
+const staleLyrics = staleLyricsScope.run(() => useSongLyrics({ primarySongId: staleLyricsPrimarySongId }))!;
+const oldLyricsGate = createSongLinesGate('song/lyrics-stale');
+const staleLyricsRequest = staleLyrics.ensureSongLines('song/lyrics-stale');
+assert.ok(
+  await Promise.race([
+    oldLyricsGate.started.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 1000))
+  ]),
+  '旧版本歌词行请求应已进入门闸'
+);
+
+applyLibraryUpdatedPayload({ revision: 13, reason: 'rebuild' });
+songLinesPayloads.set('song/lyrics-stale', [{ time: 5, rawText: '新库歌词行', endTime: null }]);
+const newLyricsGate = createSongLinesGate('song/lyrics-stale');
+const newLyricsRequest = staleLyrics.ensureSongLines('song/lyrics-stale');
+assert.ok(
+  await Promise.race([
+    newLyricsGate.started.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 1000))
+  ]),
+  '版本变化后同一 songId 应能启动新请求'
+);
+const requestsWithBothInFlight = songLineRequests;
+const joinedLyricsRequest = staleLyrics.ensureSongLines('song/lyrics-stale');
+assert.equal(songLineRequests, requestsWithBothInFlight, '同一 songId 的新在途请求仍应合并');
+
+oldLyricsGate.release();
+assert.deepEqual(await staleLyricsRequest, [], '旧版本响应必须返回 []');
+assert.deepEqual(staleLyrics.getSongLines('song/lyrics-stale'), [], '旧版本响应不得写入缓存');
+const rejoinedLyricsRequest = staleLyrics.ensureSongLines('song/lyrics-stale');
+assert.equal(songLineRequests, requestsWithBothInFlight, '旧请求收尾不得删掉新请求的登记');
+
+newLyricsGate.release();
+assert.equal((await newLyricsRequest)[0]?.rawText, '新库歌词行');
+assert.equal((await joinedLyricsRequest)[0]?.rawText, '新库歌词行');
+assert.equal((await rejoinedLyricsRequest)[0]?.rawText, '新库歌词行');
+assert.equal(staleLyrics.getSongLines('song/lyrics-stale')[0]?.rawText, '新库歌词行');
+record('歌词行旧响应', `旧请求返回 []，新请求仍合并为 ${songLineRequests} 次`);
+staleLyricsScope.stop();
+
+// ── 场景 15：曲库变更后的后台自动重取失败，不得产生未处理 rejection ─────────────
+console.log('\n== 场景 15：歌词行后台重取失败静默 ==');
+const rejectedUnhandled: unknown[] = [];
+const onUnhandled = (reason: unknown) => rejectedUnhandled.push(reason);
+process.on('unhandledRejection', onUnhandled);
+songLinesPayloads.set('song/lyrics-refetch-fail', [{ time: 6, rawText: '旧行', endTime: null }]);
+failingSongLineIds.add('song/lyrics-refetch-fail');
+const failPrimarySongId = ref('song/lyrics-refetch-fail');
+const failLyricsScope = effectScope();
+const failLyrics = failLyricsScope.run(() => useSongLyrics({ primarySongId: failPrimarySongId }))!;
+applyLibraryUpdatedPayload({ revision: 14, reason: 'rebuild' });
+await new Promise((resolve) => setTimeout(resolve, 300));
+process.off('unhandledRejection', onUnhandled);
+assert.deepEqual(rejectedUnhandled, [], '后台自动重取失败不得变成未处理 rejection');
+assert.deepEqual(failLyrics.getSongLines('song/lyrics-refetch-fail'), [], '失败时不得写缓存');
+record('歌词行后台重取失败', '无未处理 rejection，缓存保持空');
+failingSongLineIds.delete('song/lyrics-refetch-fail');
+failLyricsScope.stop();
+
+console.log(
+  '\n全部断言通过。曲库版本号最终为',
+  getCorpusRevision(),
+  '；假后端累计收到',
+  statsRequests,
+  '次统计请求、',
+  songLineRequests,
+  '次歌词行请求。'
+);
 void libraryPathOf;

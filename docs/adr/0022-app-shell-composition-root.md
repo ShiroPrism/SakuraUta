@@ -35,6 +35,11 @@ App.vue 保留：**装配**（按依赖顺序创建各模块）、**模板绑定
 
 任何"有名字的规则"不再允许新增在 App.vue：归一化、迁移、状态机、刷新时机、面板开关——一律落到 composable。判断标准：这段代码能否用一个 `useXxx` 命名？能则下沉。
 
+> **修订注记（2026-10-21，0.52.1）**：`AudioPlayerStateKey` / `AudioPlayerActionsKey` 及其两段
+> `provide` 已从 App.vue 与 `types/ui.ts` 删除（全仓无 `inject` 消费者）。组合根职责因此收敛为
+> **装配 / 模板绑定 / 挂载引导** 三项；实际数据流仍是 `useViewBindings` 的显式 props 投影。
+> 若将来改 view 级 inject 供数，属于新的架构决策，不复用这两个旧 key。
+
 ### 3. 绑定表迁出为 TypeScript 模块
 
 `viewBindings` 的 switch 移入 `composables/useViewBindings.ts`，按子系统分组接收上下文（`nav` / `search` / `lyrics` / `gojuuon` / … / `shell`）。数据流与 ADR-0021 完全一致（composable → 绑定表 → props → View），变化只有两点：
@@ -76,8 +81,9 @@ App.vue 保留：**装配**（按依赖顺序创建各模块）、**模板绑定
 ### 遗留债务（不在本任务修）
 
 - `viewBindings` 仍是手写映射表，且 View 侧 `defineProps` 未与绑定表做交叉校验（漏字段仍是运行时问题）。消解路径见决策 3。
-- `provide(AudioPlayerStateKey / AudioPlayerActionsKey)` 目前**没有任何 inject 消费者**（保留为壳层公共 API，删改需与深层视图一起决策）。
-- `useWordStats` 自带第二份词典弹窗实现（ADR-0019 已记录的债务）；`useSongList.parseSongId` 与 `utils/songId.parseSongIdFallback` 语义近似但兜底串不同，未合并。
+- ~~`provide(AudioPlayerStateKey / AudioPlayerActionsKey)` 目前没有任何 inject 消费者~~ —— 已于 0.52.1 删除，组合根不再提供音频注入面。
+- ~~`useWordStats` 自带第二份词典弹窗实现（ADR-0019 已记录的债务）~~ —— 已于 0.52.1 迁入 `useWordDetailPopup`。
+- `useSongList.parseSongId` 与 `utils/songId.parseSongIdFallback` 语义近似但兜底串不同，未合并。
 
 ## 备选方案与为何否决
 

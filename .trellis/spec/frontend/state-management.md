@@ -22,6 +22,9 @@
 
 ### Data Flow: Composables → App.vue → Props → Children → Emits
 
+> `App.vue` 的职责是三项：**装配 / 模板绑定 / 挂载引导**。音频状态的 `provide/inject` 面已在 0.52.1
+> 删除；View 数据只经 `useViewBindings` 显式投影成 props 与 emits。
+
 ```
 ┌─────────────────────────────────────────────┐
 │  App.vue (composition root)                 │

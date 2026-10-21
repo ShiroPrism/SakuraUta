@@ -47,8 +47,11 @@
 
 ### 遗留债务
 
-- `useWordStats.ts` 仍是 `/api/word-detail` 的第二份实现（与抽出的 `useWordDetailPopup` 并存）。本任务只迁移了 `useTokenization`，迁移统计页需要改一个无关页面的取数行为，风险大于收益。
 - `apps/desktop` 的 `pnpm typecheck` 只跑 `tsc`，**不检查 `.vue`** 文件——本次开发中一个错误的相对导入路径躲过了类型检查、被运行时抓到。生产构建（`electron-vite build`）能编译 `.vue`，因此构建才是有效门禁。
+
+> **修订注记（2026-10-21，0.52.1）**：`useWordStats.ts` 的 `/api/word-detail` 第二份实现已迁入
+> `useWordDetailPopup`，并给共享 popup 补了请求世代守卫。词频统计页对外字段名保持不变；
+> `useTokenization` 的既有行为（含自己的 `fetchAbortController` 守卫）不变。
 
 ## 参考
 

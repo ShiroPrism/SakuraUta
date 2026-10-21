@@ -123,14 +123,14 @@
 - 命中上下文的行数取决于该首歌的 LRC 长度（实测一首 125 行），面板需要滚动 —— 这是"看整首歌里的位置"这个诉求本身带来的，不再裁剪。
 - 点条目本体到开始试听之间要等两份数据（元信息 + 展示行）就绪，所以**首次**点一首没缓存过的歌会有短暂延迟（第二次起即时）。这是"试听结束时间要正确"换来的：不等就退化成固定的 5 秒兜底时长。
 - `useSongLyrics` / `useLyricsMetadata` 的缓存不设上限；单条记录只是歌词行数组或一份元信息，且只有实际播放/选中的歌才会入缓存。
-- `useLyricsMetadata` 的元信息缓存**不随曲库版本失效**（改造前也不失效）—— 换库后同一 songId 的元信息可能陈旧。属既有缺口，见遗留债务。
 
 ### 遗留债务（不在本任务修）
 
-- **`/api/line-tokens` 在 pinned/影子时间不落在歌词行时间戳上时返回 404**：服务端按 `song_lyrics.timestamp` 的 ±0.05s 匹配，而 `useTokenizationSync.forcedLineTime` 可能给出偏离行时间戳的值，于是面板显示「当前歌词行暂无分词数据」并在控制台留下一条 failed-resource 记录（`useTokenization.ts:88-90` 已把 404 当"无数据"处理，不是崩溃）。本次实测复现（请求 162.8 / 213.0，该歌最近的歌词行是 163.815 / 213.557）。与本 ADR 无关，需单独修。
-- **`useLyricsMetadata` 的缓存未挂曲库版本**：ADR-0018 要求以 songId 为键的派生缓存挂曲库版本，这条缓存（改造前就已存在）没有订阅 `useLibraryRevision`。换库后同一 songId 可能指向另一首歌，元信息会串味。需单独修。
+- ~~**`/api/line-tokens` 在 pinned/影子时间不落在歌词行时间戳上时返回 404**~~ —— 已于 0.52.1 改为「精确优先 + 最近行兜底」，视频译文查询也使用解析后的 `lineTime`。
+- ~~**`useLyricsMetadata` 的缓存未挂曲库版本**~~ —— 已于 0.52.1 版本化并在曲库变更时清空、自动重取 `primarySongId`。
+- **`useSongLyrics` 的缓存仍未挂曲库版本**：与 `useLyricsMetadata` 同源，但会影响播放链路，本次明确不在范围内，需单独修。
 - `LyricsMetadataPanel.entries` 与 `displayedSongLines` 仍是同一批 LRC 行的两套建模，靠 `time.toFixed(3)` 对齐。
-- `useWordStats.ts` 自带第二份词详情弹窗状态与取数（`useWordStats.ts:218` vs `useWordDetailPopup.ts:51`）。
+- ~~`useWordStats.ts` 自带第二份词详情弹窗状态与取数（`useWordStats.ts:218` vs `useWordDetailPopup.ts:51`）~~ —— 已于 0.52.1 迁入共享 popup。
 
 ## 备选方案与为何否决
 

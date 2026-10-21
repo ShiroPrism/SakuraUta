@@ -128,7 +128,7 @@
 
 - ~~**`/api/line-tokens` 在 pinned/影子时间不落在歌词行时间戳上时返回 404**~~ —— 已于 0.52.1 改为「精确优先 + 最近行兜底」，视频译文查询也使用解析后的 `lineTime`。
 - ~~**`useLyricsMetadata` 的缓存未挂曲库版本**~~ —— 已于 0.52.1 版本化并在曲库变更时清空、自动重取 `primarySongId`。
-- **`useSongLyrics` 的缓存仍未挂曲库版本**：与 `useLyricsMetadata` 同源，但会影响播放链路，本次明确不在范围内，需单独修。
+- ~~**`useSongLyrics` 的缓存仍未挂曲库版本**~~ —— 已于 0.52.2 版本化：缓存条目记录曲库版本，曲库变更时清空歌词行与在途请求，并自动重取当前播放歌曲；旧 epoch 响应返回 `[]` 且不写缓存。
 - `LyricsMetadataPanel.entries` 与 `displayedSongLines` 仍是同一批 LRC 行的两套建模，靠 `time.toFixed(3)` 对齐。
 - ~~`useWordStats.ts` 自带第二份词详情弹窗状态与取数（`useWordStats.ts:218` vs `useWordDetailPopup.ts:51`）~~ —— 已于 0.52.1 迁入共享 popup。
 

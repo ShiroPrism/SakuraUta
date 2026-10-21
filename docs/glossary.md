@@ -110,7 +110,7 @@
 | **曲库版本（library revision）** | 主进程会话内单调递增计数（`main/services/libraryEvents.ts`），`emitLibraryUpdated(reason)` 每次自增并广播 `{revision, reason}`；`reason ∈ {index, rebuild, enrich, backfill-durations, metadata}` 仅供排查，判定只看版本是否前进。进程重启归零无碍：renderer 缓存同为会话级。 |
 | **曲库变更事件** | 主进程 → renderer 的单向广播：`libraryEvents` → IPC `library-index-updated`（带 `{revision, reason}` 载荷）→ `preload.onLibraryUpdated`。原用于刷新歌曲列表（ADR-0016），0.17.4 起同时承载派生缓存作废信号；`enrich-tokens` 完成事件为本版补齐（此前 phase 2 完成后静默）。 |
 | **曲库版本探测** | 进入派生数据页面前的主动对版本：事件推送 `onLibraryUpdated`（原生面）+ HTTP `GET /api/library-revision`（业务通道，两种运行环境同源），实现 `useLibraryRevision.syncCorpusRevision`。事件可能丢失（窗口未就绪等），探测保证"回到页面时版本一定对过"。（ⓘ 0.38.0 更正：本条曾写「IPC `library-revision`（桌面端）或 HTTP（浏览器模式）」——IPC 那条路已随 0.37.0 C3 删除，且「HTTP = 浏览器模式专用」的二分已被 ADR-0038 决策 3 否定。） |
-| **派生缓存失效（corpus invalidation）** | renderer 侧规则：缓存条目记录取数时的曲库版本，命中条件为「签名相同 **且** 版本相同」；版本前进经 `onCorpusChanged` 广播，各 composable 就地作废（`useWordStats` / `useTokenization` / `useLyricsMetadata`）。拉取期间版本再次前进则丢弃响应（不入缓存、不上屏）；`useLyricsMetadata` 还会清空 loading/error 并自动重取当前 `primarySongId`。 |
+| **派生缓存失效（corpus invalidation）** | renderer 侧规则：缓存条目记录取数时的曲库版本，命中条件为「签名相同 **且** 版本相同」；版本前进经 `onCorpusChanged` 广播，各 composable 就地作废（`useWordStats` / `useTokenization` / `useLyricsMetadata` / `useSongLyrics`）。拉取期间版本再次前进则丢弃响应（不入缓存、不上屏）；`useLyricsMetadata` 还会清空 loading/error，`useSongLyrics` 会清空歌词行与在途请求，二者都自动重取当前 `primarySongId`。 |
 | **songId 串味** | `tokensCache` 一类以 `songId:time` 为键的缓存的固有风险：songId 是相对扫描根的路径（`scanner.normalizeSongId`），换库后同一 songId 可能指向另一首歌，复用即把上一库的歌词行贴到新库的歌上。由曲库版本失效消除。 |
 
 ## 外部歌单导入

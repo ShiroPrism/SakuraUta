@@ -153,8 +153,8 @@ async function main() {
     if (info.mode !== 'packaged') {
       throw new Error(`Expected mode=packaged, got ${JSON.stringify(info)}`);
     }
-    if (info.version !== '0.52.1') {
-      throw new Error(`Expected version 0.52.1, got ${JSON.stringify(info)}`);
+    if (info.version !== '0.52.2') {
+      throw new Error(`Expected version 0.52.2, got ${JSON.stringify(info)}`);
     }
     const ownerPid = listeningPid(API_PORT);
     if (ownerPid !== null && ownerPid !== child.pid) {

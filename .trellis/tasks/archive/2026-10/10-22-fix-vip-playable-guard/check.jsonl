@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层测试、对拍验证与实机验收判据"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "播放队列、错误提示与跨页面不变量"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "审查是否存在第二套映射、判定或状态真值"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "审查展示态、队列态与运行时取源的跨层语义"}

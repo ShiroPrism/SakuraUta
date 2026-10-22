@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "渲染层状态、播放队列与错误提示不变量"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "渲染层测试与实机验收约束"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "展示态与后端真值的边界"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "展示态文案、视觉状态与组件边界"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "避免新增第二套映射与判定"}

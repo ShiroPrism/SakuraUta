@@ -1280,3 +1280,26 @@ Session summary was not supplied.
 
 - 如需使用登录态能力，重新扫码登录；缓存按 songId 保留，不会因退出登录删除
 - 后续若要改变匿名可播语义，需新 ADR 明确账号级缓存与未登录播放门禁
+
+
+## Session 44: 修复视频底栏伪歌手并支持两行标题
+<!-- trellis-session: v=2 fp=e13a07ab20e2bf87 -->
+
+**Date**: 2026-10-22
+**Task**: 修复视频底栏伪歌手并支持两行标题
+**Branch**: `main`
+
+### Summary
+
+修复视频作为当前媒体时把完整文件名误当歌手的问题。视频展示身份改为单一 basename 派生（无 artist、不拆  - ），底栏最多两行并带完整 tooltip，全屏标题栏保持 38px 单行；无封面图标按媒体类型切换，音频展示零回归。新增离线回归测试并补齐 CONTEXT、前端规范、change-log 与 0.53.2 版本记录。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `072c904` | fix(desktop): 修复视频底栏伪歌手并支持两行标题 (0.53.2) |
+| `0d4b07f` | docs: 记录视频展示身份与两行标题口径 (0.53.2) |
+
+### Status
+
+[OK] **Completed**

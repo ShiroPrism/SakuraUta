@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 43
+- **Total Sessions**: 44
 - **Last Active**: 2026-10-22
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1282 | Active |
+| `journal-1.md` | ~1305 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 44 | 2026-10-22 | 修复视频底栏伪歌手并支持两行标题 | `072c904`, `0d4b07f` | `main` |
 | 43 | 2026-10-22 | 修复登录态 VIP 曲目被队列守卫误拦 | `ba6085d`, `bc8c6bb` | `main` |
 | 42 | 2026-10-22 | 播放队列双模式与来源快照（0.53.0） | `1ecf40a`, `ee548a9` | `main` |
 | 41 | 2026-10-21 | 修复 useSongLyrics 曲库版本缓存（0.52.2） | `03c9aaf`, `48ab4b7` | `codex/song-lyrics-cache-revision` |

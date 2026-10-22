@@ -17,7 +17,8 @@ export interface HitQueueEntry extends QueueEntry {
 /**
  * 曲目队列条目。
  *
- * `playable=false` 的远程曲目**仍留在队列里**：点击或自动推进到它时停住并报错，
+ * `playable` 只表达「该条目是否绝对不可发起播放」，不是导入期 `remote_tracks.playable`
+ * 的镜像。`playable=false` 的条目**仍留在队列里**：点击或自动推进到它时停住并报错，
  * 不从快照中静默剔除。
  */
 export interface TrackQueueEntry {

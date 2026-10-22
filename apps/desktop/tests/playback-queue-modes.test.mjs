@@ -14,6 +14,7 @@ const {
   toTrackQueueEntries,
   unplayableTrackMessage
 } = await import('../src/renderer/utils/playbackQueue.ts');
+const { remoteAudioLabel, remoteTrackAudioState } = await import('../src/renderer/utils/remotePlaylistDisplay.ts');
 
 const row = (songId, title = songId, album = '', duration = 180, remote) => ({
   songId,
@@ -170,26 +171,46 @@ test('replacing the queue replaces both entries and source atomically', () => {
   );
 });
 
-test('track mapping preserves unavailable entries and list payload carries visible order', () => {
+test('remote audio mapping distinguishes local, restricted, online, and unavailable states', () => {
+  // 对拍判据：把 `playable=false` 映射改回 unavailable 时，下一行必须变红。
+  assert.equal(remoteTrackAudioState({ songId: 'local', localSongId: 'local', playable: false }), 'local');
+  assert.equal(remoteTrackAudioState({ songId: 'remote:netease:1', localSongId: null, playable: false }), 'restricted');
+  assert.equal(remoteTrackAudioState({ songId: 'remote:netease:2', localSongId: null, playable: true }), 'online');
+  assert.equal(remoteTrackAudioState({ songId: 'not-remote', localSongId: null, playable: true }), 'unavailable');
+  assert.equal(
+    remoteTrackAudioState({ songId: 'remote:future-provider:3', localSongId: null, playable: true }),
+    'online',
+    'renderer must not own a second provider allowlist; runtime resolution is authoritative'
+  );
+
+  assert.equal(remoteAudioLabel('local'), '本地');
+  assert.equal(remoteAudioLabel('restricted'), 'VIP');
+  assert.equal(remoteAudioLabel('online'), '在线');
+  assert.equal(remoteAudioLabel('unavailable'), '—');
+});
+
+test('track mapping lets restricted entries request playback and preserves unavailable entries', () => {
   const rows = [
-    { ...row('local', 'Local', 'Album', 180), artist: 'Local Artist' },
+    { ...row('local', 'Local', 'Album', 180, { lyric: 'ok', audio: 'local', cache: 'none' }), artist: 'Local Artist' },
     row('remote:ok', 'Remote OK', '', 0, { lyric: 'ok', audio: 'online', cache: 'none' }),
+    row('remote:vip', 'Remote VIP', '', 180, { lyric: 'ok', audio: 'restricted', cache: 'none' }),
     row('remote:none', 'Remote Missing', '', 42, { lyric: 'missing', audio: 'unavailable', cache: 'none' })
   ];
   const entries = toTrackQueueEntries(rows);
-  assert.equal(entries.length, 3);
+  assert.equal(entries.length, 4);
   assert.equal(entries[0].artist, 'Local Artist');
   assert.equal(entries[0].playable, true);
   assert.equal(entries[1].album, '');
-  assert.equal(entries[2].playable, false);
-  assert.equal(unplayableTrackMessage(entries[2]), '无法播放「Remote Missing」：该曲目不可取源');
+  assert.equal(entries[2].playable, true, 'restricted only marks the import-time fact, not absolute unplayability');
+  assert.equal(entries[3].playable, false);
+  assert.equal(unplayableTrackMessage(entries[3]), '无法播放「Remote Missing」：该曲目不可取源');
 
   const payload = buildTrackQueuePayload({ song: rows[2], visibleSongs: rows }, onlinePlaylistQueueSource('夜の歌'));
   assert.equal(payload.targetIndex, 2);
-  assert.equal(payload.targetSongId, 'remote:none');
+  assert.equal(payload.targetSongId, 'remote:vip');
   assert.deepEqual(
     payload.entries.map((entry) => entry.songId),
-    ['local', 'remote:ok', 'remote:none']
+    ['local', 'remote:ok', 'remote:vip', 'remote:none']
   );
   assert.equal(payload.source.label, '在线歌单 · 夜の歌');
 });

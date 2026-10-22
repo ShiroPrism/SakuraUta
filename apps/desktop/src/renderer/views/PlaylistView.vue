@@ -228,7 +228,7 @@ import NeteaseLoginDialog from '../components/playlists/NeteaseLoginDialog.vue';
 import DeleteOnlinePlaylistDialog from '../components/playlists/DeleteOnlinePlaylistDialog.vue';
 import { Button } from '../components/ui/button';
 import { getPlaylistCoverUrl } from '../utils/coverUrl.js';
-import { formatSyncedAt, platformLabel } from '../utils/remotePlaylistDisplay.js';
+import { formatSyncedAt, platformLabel, remoteTrackAudioState } from '../utils/remotePlaylistDisplay.js';
 import type { SongListRow } from '../composables/useSongList.js';
 import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import type { NeteaseAccountController } from '../composables/useNeteaseAccount.js';
@@ -350,7 +350,7 @@ const rows = computed<SongListRow[]>(() =>
     dirPath: '',
     remote: {
       lyric: track.lyricState === 'ok' ? 'ok' : track.lyricState === 'untimed' ? 'untimed' : 'missing',
-      audio: track.localSongId ? 'local' : track.playable ? 'online' : 'unavailable',
+      audio: remoteTrackAudioState(track),
       cache: track.cacheState
     }
   }))

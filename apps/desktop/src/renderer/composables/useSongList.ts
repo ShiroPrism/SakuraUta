@@ -1,5 +1,6 @@
 import { ref, computed, onMounted } from 'vue';
 import { ApiError, apiGet } from '../utils/apiClient.js';
+import type { RemoteRowAudioState } from '../utils/remotePlaylistDisplay.js';
 
 export interface SongMeta {
   songId: string;
@@ -30,8 +31,11 @@ export interface SongMeta {
 export interface RemoteRowState {
   /** 歌词：ok = 已收时间轴歌词；untimed = 无时间轴；missing = 无歌词。 */
   lyric: 'ok' | 'untimed' | 'missing';
-  /** 音频：local = 已下载为本地；online = 可取源；unavailable = 不可取源。 */
-  audio: 'local' | 'online' | 'unavailable';
+  /**
+   * 音频：local = 已下载为本地；online = 可在线尝试；restricted = 平台标 VIP/付费/版权受限，
+   * 仍可发起运行时取源；unavailable = 无法构造任何可取源身份。
+   */
+  audio: RemoteRowAudioState;
   /** 播放缓存：cached = 已缓存；caching = 抓取中；none = 未缓存。 */
   cache: 'cached' | 'caching' | 'none';
 }

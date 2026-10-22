@@ -35,7 +35,10 @@ export interface RemotePlaylistDetailTrack {
   durationMs: number;
   /** 歌词状态：ok = 已收时间轴歌词（可搜）；missing / untimed = 显式「✗」。 */
   lyricState: RemoteLyricState;
-  /** 平台侧可取源标记（false = 导入时即知不可取源）。 */
+  /**
+   * 导入期的平台受限标记（false = 平台未向匿名态提供完整音源）。
+   * 不是播放期绝对不可播判据；运行时取源结果才是最终裁决。
+   */
   playable: boolean;
   unplayableReason: string | null;
   /** 已下载为本地后的本地 songId（未下载为 null）——详情页据此显示「本地」。 */

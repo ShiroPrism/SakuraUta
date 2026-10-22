@@ -211,7 +211,9 @@
                       <span class="sr-only">无歌词</span>
                     </template>
                   </span>
-                  <span class="text-center text-sm" :class="remoteAudioClass(song)">{{ remoteAudioLabel(song) }}</span>
+                  <span class="text-center text-sm" :class="remoteAudioClass(song)">{{
+                    remoteAudioLabel(song.remote?.audio)
+                  }}</span>
                   <span class="cache-col text-center text-sm" :class="remoteCacheClass(song)">{{
                     remoteCacheLabel(song)
                   }}</span>
@@ -274,6 +276,7 @@ import type { SongListRow } from '../composables/useSongList.js';
 import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
+import { remoteAudioLabel } from '../utils/remotePlaylistDisplay.js';
 
 interface Props {
   songs: SongListRow[];
@@ -351,16 +354,12 @@ const GRID_LIBRARY = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_60px]
 const GRID_REMOTE = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_76px_60px_64px_52px]';
 const gridCols = computed(() => (isRemote.value ? GRID_REMOTE : GRID_LIBRARY));
 
-/** 远程音频列文案 / 配色（与旧歌单详情的口径一致：本地 / 在线 / 不可取源）。 */
-const remoteAudioLabel = (row: SongListRow): string => {
-  const audio = row.remote?.audio;
-  if (audio === 'local') return '本地';
-  return audio === 'online' ? '在线' : '—';
-};
+/** 远程音频列配色（文案映射与歌单视图共用 `remotePlaylistDisplay`）。 */
 const remoteAudioClass = (row: SongListRow): string => {
   const audio = row.remote?.audio;
   if (audio === 'local') return 'text-[var(--ok-text-secondary)]';
-  return audio === 'online' ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-disabled)]';
+  if (audio === 'online' || audio === 'restricted') return 'text-[var(--ok-brand-text)]';
+  return 'text-[var(--ok-text-disabled)]';
 };
 
 /** 远程缓存列文案 / 配色（cached / caching / none）。 */

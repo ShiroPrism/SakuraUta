@@ -34,7 +34,10 @@ export const onlinePlaylistQueueSource = (playlistName: string): PlaybackQueueSo
 
 /**
  * 展示行 → 曲目队列条目。`SongListRow` 是 View 的展示类型，不能直接进共享队列类型；
- * 本地行恒可播，远程行的可播能力来自 `remote.audio`。
+ * 本地行恒可播；远程行只有 `remote.audio === 'unavailable'` 才禁止发起播放。
+ *
+ * `restricted` 表示导入期的平台受限事实，不得在点击前拦截 —— 当前账号的登录态与权益
+ * 只能在 `/api/remote-audio` 运行时裁决。失败时播放器停在该曲并显式报错。
  */
 export const toTrackQueueEntries = (rows: SongListRow[]): TrackQueueEntry[] =>
   rows.map((row) => ({

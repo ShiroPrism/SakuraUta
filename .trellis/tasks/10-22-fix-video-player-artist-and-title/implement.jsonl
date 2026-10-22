@@ -1,0 +1,5 @@
+{"file":".trellis/spec/frontend/index.md","reason":"Renderer ownership, current-media context, and video/audio boundary rules."}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Vue props/emits, Tailwind token styling, flex truncation, and component contract conventions."}
+{"file":".trellis/spec/frontend/state-management.md","reason":"Keep current-media projection in the composition root and avoid duplicated presentation state."}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Renderer test location, build limitations, and real-machine verification requirements."}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"Use one presentation identity helper instead of duplicate video checks."}

@@ -274,9 +274,9 @@ import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { buildDisplayLyricLines } from './utils/lyricLines.js';
-import { parseSongIdFallback } from './utils/songId.js';
+import { parseVideoSongIdFallback } from './utils/songId.js';
 import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb } from './utils/volumeTrim.js';
-import { stripMediaPrefix, type MediaKind } from '@okashi/core';
+import type { MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload, TrackQueueEntry } from '@shared/types/playbackQueue.js';
@@ -1098,20 +1098,19 @@ const onUpdateSearchHistoryLimit = (value: number) => {
 
 // ── 2.5 播放上下文的展示投影（底栏播放条 / 全屏面板标题栏）──────────────────────
 //
-// 视频条目的展示名必须先剥 `video:` 前缀再走既有的 `artist - title` 兜底解析（R3.7）。
-// 音频侧维持原样：元数据仍来自 /api/song-metadata，失败才回落兜底。
-
-const videoDisplayName = computed(() => {
+// 视频条目的展示身份只从共享投影派生：完整 basename、无歌手。
+// 音频侧维持原样：元数据仍来自 /api/song-metadata，失败才回落 `artist - title`。
+const videoDisplayIdentity = computed(() => {
   const songId = video.currentVideoSongId.value;
-  return songId ? parseSongIdFallback(stripMediaPrefix(songId)) : null;
+  return songId ? parseVideoSongIdFallback(songId) : null;
 });
 
 const playerTitle = computed(() =>
-  currentMediaIsVideo.value ? (videoDisplayName.value?.title ?? '未开始播放') : nowPlaying.nowPlayingTitle.value
+  currentMediaIsVideo.value ? videoDisplayIdentity.value?.title || '未开始播放' : nowPlaying.nowPlayingTitle.value
 );
 
 const playerArtist = computed(() =>
-  currentMediaIsVideo.value ? `歌手：${videoDisplayName.value?.artist ?? '-'}` : nowPlaying.nowPlayingArtist.value
+  currentMediaIsVideo.value ? (videoDisplayIdentity.value?.artist ?? '') : nowPlaying.nowPlayingArtist.value
 );
 
 // 视频本期不抽帧（父设计 Out），拿 `/api/cover-file` 只会得到 404 → 回落"无封面"占位。

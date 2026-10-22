@@ -22,7 +22,7 @@
       >
         <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
         <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
-          <Music :size="20" />
+          <component :is="mediaKind === 'video' ? Video : Music" :size="20" />
         </div>
         <span
           v-if="isNowPlayingOpen"
@@ -34,11 +34,17 @@
       </button>
       <div class="flex min-w-0 flex-col gap-0.5">
         <!-- 媒体类型徽标：与全屏面板标题栏是同一个 atom（R1.4），避免"正在播的是音频还是视频"混淆。 -->
-        <div class="flex min-w-0 items-center gap-1.5">
+        <div class="flex min-w-0 items-start gap-1.5">
           <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
-          <p class="min-w-0 truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ title }}</p>
+          <p
+            class="min-w-0 flex-1 text-sm font-semibold leading-5 text-[var(--ok-brand-text)]"
+            :class="mediaKind === 'video' ? 'line-clamp-2 whitespace-normal [overflow-wrap:anywhere]' : 'truncate'"
+            :title="mediaKind === 'video' ? title : undefined"
+          >
+            {{ title }}
+          </p>
         </div>
-        <p class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
+        <p v-if="artist" class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
       </div>
     </div>
 
@@ -78,7 +84,7 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ListMusic, Music } from '@lucide/vue';
+import { ChevronDown, ListMusic, Music, Video } from '@lucide/vue';
 import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
 import MediaKindBadge from '../MediaKindBadge.vue';

@@ -1,0 +1,4 @@
+{"file":".trellis/spec/frontend/index.md","reason":"Check the fix against playback-context and media-kind invariants."}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Check title wrapping, no-cover icon, badge alignment, and prop contracts."}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Check renderer tests, build commands, and real-machine acceptance coverage."}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"Check that video title derivation has one implementation and no second truth."}

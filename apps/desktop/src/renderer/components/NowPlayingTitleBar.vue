@@ -81,6 +81,7 @@ interface Props {
    */
   revealed: boolean;
   title: string;
+  /** 空字符串 = 标题单行布局，不渲染分隔点与歌手。 */
   artist: string;
   /** 当前媒体的类型徽标（音频/视频）；未播任何媒体时不显示。 */
   mediaKind: MediaBadgeKind;

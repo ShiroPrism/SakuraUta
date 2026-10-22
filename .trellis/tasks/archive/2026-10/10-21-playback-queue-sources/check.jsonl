@@ -1,0 +1,9 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"检查 sub-agent 的验证命令、renderer 测试与实机判据。"}
+{"file":".trellis/spec/frontend/index.md","reason":"检查队列双模式是否符合搜索/播放上下文与滚动纪律。"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"检查 Props/emits、View 透传与面板结构。"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"检查单一队列 owner、持久化与派生状态边界。"}
+{"file":".trellis/spec/frontend/library-list-contract.md","reason":"检查所见即所得列表载荷与 SongListPanel 契约。"}
+{"file":"apps/desktop/AGENTS.md","reason":"检查桌面端回归清单是否覆盖。"}
+{"file":".trellis/tasks/10-21-playback-queue-sources/prd.md","reason":"逐条核对验收标准。"}
+{"file":".trellis/tasks/10-21-playback-queue-sources/design.md","reason":"核对实现是否偏离技术设计。"}
+{"file":".trellis/tasks/10-21-playback-queue-sources/research/current-queue-and-list-contracts.md","reason":"核对实现是否遗漏既有入口、呈现面或测试范围。"}

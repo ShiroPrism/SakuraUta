@@ -1,0 +1,10 @@
+{"file":".trellis/spec/frontend/index.md","reason":"播放队列领域词、搜索/播放上下文边界、三条受控交叉边与滚动纪律的权威入口。"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"队列状态归属、composable 共享状态与持久化边界。"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Props/emits、面板分支、滚动意图与 UI 结构约束。"}
+{"file":".trellis/spec/frontend/hook-guidelines.md","reason":"组合根接线、异步播放世代号、跨路互斥与自动推进的实现纪律。"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"renderer 单测、实机探针与验证命令要求。"}
+{"file":".trellis/spec/frontend/library-list-contract.md","reason":"SongListPanel 的筛选/排序/虚拟列表与在线歌单行契约。"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端实现级回归清单与播放/队列验证重点。"}
+{"file":".trellis/tasks/10-21-playback-queue-sources/prd.md","reason":"本任务需求与验收标准。"}
+{"file":".trellis/tasks/10-21-playback-queue-sources/design.md","reason":"本任务技术设计与契约。"}
+{"file":".trellis/tasks/10-21-playback-queue-sources/research/current-queue-and-list-contracts.md","reason":"规划期核实的既有队列、入口、呈现面与测试事实。"}

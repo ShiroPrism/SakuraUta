@@ -99,6 +99,12 @@ const emit = defineEmits<{
 - 回调函数 prop（`playHit` / `formatTime` 之类由 View 直接下传的）与本仓既有面板并存，选择时不制造同一个组件内的两套风格。
 - **同一个词在两个上下文里出现时不要合并**：`LyricsMetadataPanel` 的定位高亮（搜索上下文的「命中」句）、`LyricsDisplayPanel` 的播放行高亮（播放上下文的 `activeLyricIndex`）、影子播放的活动键（哪一句正在被试听）是三个独立概念，来源、驱动与样式都要分开。
 - **靠 prop 的"可选性"复用面板，而不是复制一份**：`LyricsMetadataPanel` 在搜索页与全屏面板是同一个组件，差异只有"是否传 `selectedEntryTime`"（是否定位高亮）。新增需求优先考虑加可选 prop 而不是分叉组件。
+- **视频与音频的兜底展示身份不得共用 `Artist - Title` 解析**：视频 songId 按 ADR-0027 是
+  `video:` + 去扩展名路径，文件名没有歌手语义。当前媒体的视频标题只能由
+  `utils/songId.ts` 的 `parseVideoSongIdFallback` 派生 —— 去命名空间与目录、保留完整 basename、
+  `artist` 恒为空；音频继续走 `/api/song-metadata` 或 `parseSongIdFallback`。底栏与全屏标题栏
+  只消费组合根的同一份投影，不得在组件里各自判断或再解析。底栏视频标题最多两行并带完整标题
+  tooltip，全屏标题栏仍保持 38px 单行；无封面占位按已有的 `mediaKind` 选择 `Video` / `Music`。
 
 ## Common Mistakes to Avoid
 
@@ -121,6 +127,9 @@ const emit = defineEmits<{
   模板只消费投影后的普通值，动作继续转发 controller 方法；结构回归见
   `apps/desktop/tests/netease-account-panel-binding.test.mjs`。
 - **工具栏/开关放在状态分支链之内**：内容被收起 + 面板进空态 = 开关一起消失，用户无法恢复（见 Styling 最后一条）。
+- **把视频文件名交给音频兜底解析**：没有 ` - ` 时整段文件名会同时成为 artist 与 title，底栏出现
+  「歌手：[Subs] Episode 01 …」；有 ` - ` 时又会把片名截断。视频应走
+  `parseVideoSongIdFallback`（完整 basename、无 artist），并只在组合根投影一次。
 - **顺手把 `select-none` 撒在面板容器或全局**：会禁掉本该可选的诊断/元信息文本（见 Styling 的 `user-select` 作用域条款）。
 - **把 `truncate` 当成"防挤压"手段**：`truncate` 是 `overflow:hidden` + `text-overflow:ellipsis` + `white-space:nowrap`，
   **不含 `min-width:0`** —— 所以它只负责"超出显示省略号"，**不负责阻止自己被 flex 收缩**。

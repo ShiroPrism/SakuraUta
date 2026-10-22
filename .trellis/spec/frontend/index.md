@@ -44,14 +44,15 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   搜索/面板的单句播放（`useShadowReading`）。**任一路"开始播放"都必须先让另外一路静默**
   （全局侧 `stopOtherPlayback` 在 `playResult`/`togglePlay` 恢复/`onLyricLineClick` 起播三处、且必须在第一个 `await` 之前；
   影子侧在 `pauseMainAudio()` 之后、且必须在同-key-停止与取源失败两处 `return` 之后）。新增任何发声能力前先接上这条。
-- **游标是"请求即落点"**（ADR-0026）：`playResult` 在第一个 `await` 之前写 `currentPlayingHit` 与队列游标，失败回滚；
-  整曲播放（`time = 0`）不是队列项 → 不动游标，落点由调用方 `queue.alignCursorToSongStart` 在**播放之前**给。
+- **游标是"请求即落点"**（ADR-0026）：`playResult` 在第一个 `await` 之前写 `currentPlayingHit` 与队列游标，失败回滚；换源时同一拍写当前音频 `songId`；
+  整曲播放（`time = 0`）不是命中队列项 → 命中模式不动游标，落点由调用方 `queue.alignCursorToSongStart` 在**播放之前**给；
+  曲目队列由调用方登记目标下标，`playResult` 的乐观写入据此落到正确曲目；失败仍回滚到请求前游标（ADR-0049）。
 
 ## Domain Terms (Playback)
 
-- 播放队列 (queue): flattened search hits, owned `ref<QueueEntry[]>` in `composables/usePlaybackQueue.ts` (队列游标同属该模块). **两个呈现面**：底栏滑出的 `QueuePanel.vue`（平铺，可移除，当前项受保护）与全屏播放面板左栏的「播放队列」`PlaybackQueueList.vue`（按 songId 分组的歌级卡片，复用 `SongHitsCard.vue`，ADR-0024）。**装载时机 = 点「入队播放」**（界面文案；领域词仍是「全局播放」）（不再由搜索完成触发，ADR-0023）；会话内存在、整体替换、不持久化。
-- ⚠️ **`playlist` 一词在本仓唯一所指是播放队列** —— 词频统计的 `scope: 'playlist'`（界面文案「当前播放队列」，取词范围 = `playbackQueue` 去重后的 songIds），与「歌单」毫无关系。**别按字面把它读成歌单，更不要顺手改名或删除**：删掉它不会报错，只会静默废掉一个统计范围（回归断言见 `tests/check-prototype-pages-removed.mjs` 组 E）。
-- 歌单 / 歌单页 (playlist): 0.34.0 曾连同首页、导入两个纯 mock 原型页一起移除（侧栏 10 → 7 项）；**0.41.0 起以真实功能回归**，并在 ADR-0046 收敛为「在线歌单」这一外部内容唯一入口（侧栏第 4 项，ADR-0042/0046）：`PlaylistView` / `useRemotePlaylists`、列表 + 详情（`/playlists?id=<rowId>` 参数路由，同 `/folders?dir=` 形制）；账号登录与账号歌单在「网易云账号」弹窗，链接 / ID 导入在「添加在线歌单」弹窗（三者与删除确认弹窗互斥）。详情头部提供低强调破坏性「删除」，确认弹窗必须写明歌单名与「只移除在线歌单记录，已下载到本地的歌曲文件不会被删除」；删除**只**清在线歌单 / 成员关系与本次失去全部引用且未下载的远程曲目及投影，**不得**删除本地音频 / 歌词文件、`song_state`、本地搜索语料或缓存。删除成功后刷新列表与详情并选中相邻歌单（优先后一项），空列表进入既有空态并清掉失效的 `?id=`。它仍与播放队列保持两套概念（ADR-0024）；**本地歌单（用户自建）仍未实现**，规划时不要假定存在。在线歌单里的曲目标题来自主进程（`remote_tracks`），renderer 不得把 `remote:` songId 反解析成标题。
+- 播放队列 (queue): 全局播放器当前唯一的**活动队列**，owned by `activeQueue` in `composables/usePlaybackQueue.ts` (队列游标同属该模块). 判别联合 `PlaybackQueue` 有两种模式（ADR-0049）：`hits` = 搜索命中的展平序列（游标身份 `songId + time`），`tracks` = 曲库 / 文件夹 / 在线歌单点击时**当前可见列表的快照**（游标身份 `songId + 队列下标`）。每个队列都带 `source: { kind, label }`，整体替换、会话内存在、不持久化。**两个呈现面**：底栏滑出的 `QueuePanel.vue`（hits 平铺可移除；tracks 紧凑只读行）与全屏播放面板左栏的「播放队列」`PlaybackQueueList.vue`（hits 按 songId 分组复用 `SongHitsCard.vue`；tracks 四列 `# / 歌曲 / 专辑 / 时长`）。**装载时机** = 搜索「入队播放」/ 歌级 ▶（hits）或三个列表入口点击歌曲（tracks）；单纯搜索、筛选、排序、进出页面不装载队列。
+- ⚠️ **`playlist` 一词在本仓唯一所指是播放队列** —— 词频统计的 `scope: 'playlist'`（界面文案「当前播放队列」，取词范围 = `playbackQueue` 去重后的 songIds，hits/tracks 两种模式同口径），与「歌单」毫无关系。**别按字面把它读成歌单，更不要顺手改名或删除**：删掉它不会报错，只会静默废掉一个统计范围（回归断言见 `tests/check-prototype-pages-removed.mjs` 组 E）。
+- 歌单 / 歌单页 (playlist): 0.34.0 曾连同首页、导入两个纯 mock 原型页一起移除（侧栏 10 → 7 项）；**0.41.0 起以真实功能回归**，并在 ADR-0046 收敛为「在线歌单」这一外部内容唯一入口（侧栏第 4 项，ADR-0042/0046）：`PlaylistView` / `useRemotePlaylists`、列表 + 详情（`/playlists?id=<rowId>` 参数路由，同 `/folders?dir=` 形制）；账号登录与账号歌单在「网易云账号」弹窗，链接 / ID 导入在「添加在线歌单」弹窗（三者与删除确认弹窗互斥）。详情头部提供低强调破坏性「删除」，确认弹窗必须写明歌单名与「只移除在线歌单记录，已下载到本地的歌曲文件不会被删除」；删除**只**清在线歌单 / 成员关系与本次失去全部引用且未下载的远程曲目及投影，**不得**删除本地音频 / 歌词文件、`song_state`、本地搜索语料或缓存。删除成功后刷新列表与详情并选中相邻歌单（优先后一项），空列表进入既有空态并清掉失效的 `?id=`。它仍与播放队列保持两套概念（ADR-0024/0049）；**本地歌单（用户自建）仍未实现**，规划时不要假定存在。在线歌单里的曲目标题来自主进程（`remote_tracks`），renderer 不得把 `remote:` songId 反解析成标题。
 
 ## Context Boundaries (Search vs Playback, ADR-0023)
 
@@ -69,11 +70,24 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - **点结果条目本体 = 单句试听，音频与视频同一语义、不同执行者**（ADR-0032）：音频走 `useShadowReading`（独立 `<audio>`），视频走 `useVideoPlayer.previewVideoLine`（宿主 `<video>` + **句尾边界**）。两边共用同一份结束点口径（`utils/lyricLines.ts` 的 `getDisplayLineEndTime`：行自带结束时间 > 下一行 − 0.2s > 兜底 5s）。
   - ⚠️ **句尾边界属于"试听请求"，不属于媒体元素**：`playVideoLine` / `seekVideo` / `stopVideo` / `detachVideoElement` 都解除它；`toggleVideo` 的恢复分支与 `pauseVideo` 保留它；失败回滚也要解除。漏掉任一处会表现成"下次起播莫名停住"。
   - ⚠️ **与「视频播放面板」的字幕行同形不同交互**：面板里点行是**定位**（`seekVideo`，保持当前播放/暂停状态 —— 不自动起播、不设停止点），不是播放。改之前先读 ADR-0032 §决策 3。
-- **列表内的用户点击不移动视图**（ADR-0025）：`PlaybackQueueList.vue` 的滚动居中只由**非用户在列表内点击**的变化触发（打开页签的首屏落位、底栏上一条/下一条、队列被替换、将来跟随播放进度）。点命中行或点 ▶ 一律不滚动。⚠️ 抑制标记要排除游标 `-1` 的中间态（整曲播放会先写 -1 再回落，否则抑制被吃掉）。
+- **列表内的用户点击不移动视图**（ADR-0025/0049）：`PlaybackQueueList.vue` 的滚动居中只由**非用户在列表内点击**的变化触发（打开页签的首屏落位、底栏上一条/下一条、队列被替换、自动推进、将来跟随播放进度）。点命中行、曲目行或 ▶ 一律不滚动。⚠️ 抑制标记要排除游标 `-1` 的中间态（整曲播放会先写 -1 再回落，否则抑制被吃掉）；模式切换即使条目数相同，也必须把 `queueMode` / `queueSource.kind` / 首项身份 / 队列长度纳入落位判据。
 - **「入队播放」的入口在搜索结果条目上，不在右栏面板上**；右栏没有标题条（命中身份由结果条目承载）。
-- **全屏播放面板左栏的「播放队列」（ADR-0024）不是第三条交叉边**：它是播放上下文的第二个呈现面，
-  点命中行 = 点队列项（`playQueueItem` → 从该行播到曲末），**不触碰搜索上下文**。它与搜索页结果项
-  **外观相同、交互刻意相反**（搜索页 = 单句试听）。要让二者一致前先读 ADR-0024 决策 4。
+- **全屏播放面板左栏的「播放队列」（ADR-0024/0049）不是第三条交叉边**：它是播放上下文的第二个呈现面。
+  hits 模式点命中行 = 点队列项（从该行播到曲末）；tracks 模式点曲目行 = 从 0 秒播放该曲。两者都
+  **不触碰搜索上下文**。hits 与搜索页结果项**外观相同、交互刻意相反**（搜索页 = 单句试听）；
+  要让二者一致前先读 ADR-0024 决策 4。
+- **列表点击装载曲目队列**（ADR-0049）：`SongListPanel` 在点击点 emit `{ song, visibleSongs }`；三个 View
+  只透传完整载荷，`useViewBindings` 用同一份 `visibleSongs` 映射 `TrackQueueEntry[]`。组合根不得按原始
+  `songs` 重算筛选/排序。曲目队列只读，hits 的移除与当前项保护不变；`scope: 'playlist'` 仍按去重 songIds。
+- **当前播放曲目行**（`SongListPanel`、`PlaybackQueueList` tracks、`QueuePanel` tracks）是一致形制：
+  背景 `--ok-current-track-bg`（暗色 22% 品牌混色 / 亮色 10%，hover 26% / 14%）、1px `--ok-brand-muted` 边、
+  半粗 `--ok-brand-text` 标题、`Volume2` + `aria-current`，以及绝对定位的 3px `--ok-brand` 圆角左侧
+  状态条。状态条不占列、不改变 72px 行高；当前行 hover 用 `--ok-current-track-bg-hover`，
+  不得被中性 hover 擦掉。
+  这是当前播放态的显式例外，不适用于命中队列行、搜索卡片或底栏播放条；也不得用 >1px 彩色
+  `border-left` / `border-right` 代替状态条。
+- **播放错误跨页面可见**（ADR-0049）：共享 `error` 由应用级 `PlaybackErrorToast` 在底栏上方呈现
+  （`role=alert`、可关闭）；搜索页原错误区保留。不得让曲库 / 文件夹 / 在线歌单的播放失败只在搜索页可见。
 - **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。

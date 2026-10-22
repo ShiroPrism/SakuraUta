@@ -1199,3 +1199,43 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 42: 播放队列双模式与来源快照（0.53.0）
+<!-- trellis-session: v=2 fp=cf0bba752f4b0a5e -->
+
+**Date**: 2026-10-22
+**Task**: 播放队列双模式与来源快照（0.53.0）
+**Branch**: `main`
+
+### Summary
+
+将播放队列提升为单一活动队列的 hits / tracks 双模式：搜索命中队列保持逐句手动推进；歌曲、文件夹、在线歌单点击时按当前可见列表（筛选+排序）生成来源快照，逐曲推进并在自然结束后自动下一首。两个呈现面按模式分支，曲目队列复用歌曲表形制（72px 行、40px 封面、歌名、歌手、专辑、时长），当前行统一显著品牌活跃态，全屏曲目队列新增定位当前播放按钮。新增应用级可关闭播放错误提示，并修复删除当前项之后条目时游标跳转、虚拟列表重复 songId 行复用、全屏当前行背景被普通 surface 覆盖等问题。同步 ADR-0049、CONTEXT、DESIGN、前端 spec、桌面回归清单、glossary、change-log/0.53.0 与双版本文件。
+
+### Main Changes
+
+- 新增 PlaybackQueue 判别联合、来源元数据与 tracks 曲目快照；单一 queue owner 同时服务两个呈现面、游标与词频 songIds 投影。
+- SongListPanel play 载荷携带点击时 filteredSongs；Library/Folders/Playlist 完整透传；曲目队列统一从 0:00 播放。
+- 全屏与底栏曲目队列渲染来源、封面/歌名/歌手/专辑/时长；当前行使用主题化品牌洗层、3px 状态条、Volume2 与 aria-current；全屏新增 Crosshair 定位按钮。
+- 主 audio 的 ended 仅对 tracks 自动推进，带当前源/身份守卫；命中队列不自动前进；失败与不可取源停住并显示跨页面错误提示。
+- 新增 playback-queue-modes 与 song-list-play-payload 回归，覆盖双模式游标、移除保护、快照载荷、定位判据、当前行样式与错误提示接线。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `1ecf40a` | feat: 添加播放队列双模式与来源快照 |
+| `ee548a9` | docs: 记录播放队列双模式与来源快照 |
+
+### Testing
+
+- [OK] pnpm lint、desktop typecheck、pnpm check:renderer 160/160、pnpm check:architecture 11/11、pnpm check:theme-tokens 4/4、pnpm check:app-shell 静态 5/5 与实机 15/15、desktop build、git diff --check 全部通过。
+- [OK] 实机验证曲库 1360 首/筛选 46 首、文件夹递归快照、在线歌单 169 首、命中队列 148 条与移除保护、自动下一首、双主题当前行、定位偏差约 1.4px、不可取源错误可见、控制台零 error。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 分支代码已快进合并到 main 并删除 codex/playback-queue-sources；main 尚未推送远端。

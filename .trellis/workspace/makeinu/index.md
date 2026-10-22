@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 41
-- **Last Active**: 2026-10-21
+- **Total Sessions**: 42
+- **Last Active**: 2026-10-22
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1201 | Active |
+| `journal-1.md` | ~1241 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 42 | 2026-10-22 | 播放队列双模式与来源快照（0.53.0） | `1ecf40a`, `ee548a9` | `main` |
 | 41 | 2026-10-21 | 修复 useSongLyrics 曲库版本缓存（0.52.2） | `03c9aaf`, `48ab4b7` | `codex/song-lyrics-cache-revision` |
 | 40 | 2026-10-21 | 清理 Q7 死代码与历史债务（0.52.1） | `6bcf17d`, `42b86dc`, `097676e` | `codex/q7-dead-code-and-legacy-debt` |
 | 39 | 2026-10-20 | 移除五十音页面（0.52.0） | `7a856c8` | `main` |

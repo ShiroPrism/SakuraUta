@@ -88,6 +88,10 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   `border-left` / `border-right` 代替状态条。
 - **播放错误跨页面可见**（ADR-0049）：共享 `error` 由应用级 `PlaybackErrorToast` 在底栏上方呈现
   （`role=alert`、可关闭）；搜索页原错误区保留。不得让曲库 / 文件夹 / 在线歌单的播放失败只在搜索页可见。
+- **受限态 ≠ 不可发起**：在线远程曲目的导入期 `playable=false` 只是平台受限提示，
+  UI 可标「VIP」，但队列守卫不得据此在请求前拦截；运行时取源失败才显式报错。
+  退出登录只撤销账号会话与 `netease-session` 优先通道，匿名 / gdstudio 仍按既有链可取源；
+  已缓存音频按 songId 保留、不随账号退出删除（ADR-0045）。
 - **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。

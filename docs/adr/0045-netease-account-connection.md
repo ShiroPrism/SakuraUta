@@ -95,3 +95,9 @@
 - **有凭据探针待复跑**：v0 vs v1 播放地址 A/B、`user/playlist` 等端点在真实会话下的形状（`pnpm probe:netease-auth --cookie`）。
 - 失效信号从 worker → main 目前走 `OnlineImportSummary.sessionInvalid` 粗粒度标记；更细的逐曲失效归因留待有需要时。
 - 会员信息仅 `vipType` 粗映射展示；如需更细（成长值 / 各等级）再评估。
+
+## 修订记录
+
+### 2026-10-22：`playable=false` 的播放期语义
+
+`playable=false` 是导入期受限标记，不得作为播放期绝对不可播判据；登录态运行时取源为裁决点。

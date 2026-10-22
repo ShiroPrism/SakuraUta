@@ -1,0 +1,229 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+
+const { usePlaybackQueue } = await import('../src/renderer/composables/usePlaybackQueue.ts');
+const {
+  buildTrackQueuePayload,
+  canLocateQueueTrack,
+  folderQueueSource,
+  formatQueueDuration,
+  libraryQueueSource,
+  onlinePlaylistQueueSource,
+  searchQueueSource,
+  shouldAutoAdvanceTrackQueue,
+  toTrackQueueEntries,
+  unplayableTrackMessage
+} = await import('../src/renderer/utils/playbackQueue.ts');
+
+const row = (songId, title = songId, album = '', duration = 180, remote) => ({
+  songId,
+  title,
+  artist: 'artist',
+  album,
+  hasCover: false,
+  fileSize: 0,
+  modifiedAt: 0,
+  duration,
+  rootPath: null,
+  relativeDir: null,
+  dirPath: '',
+  ...(remote ? { remote } : {})
+});
+
+const track = (songId, overrides = {}) => ({
+  mode: 'tracks',
+  songId,
+  title: overrides.title ?? songId,
+  artist: overrides.artist ?? 'artist',
+  album: overrides.album ?? '',
+  durationSec: overrides.durationSec ?? 180,
+  mediaKind: 'audio',
+  playable: overrides.playable ?? true
+});
+
+const hit = (songId, time) => ({
+  songId,
+  time,
+  rawText: `line-${time}`,
+  mediaKind: 'audio',
+  tokens: [],
+  songTitle: songId
+});
+
+const makeQueue = () => {
+  const playedHits = [];
+  const playedTracks = [];
+  const queue = usePlaybackQueue({
+    getPlayingHit: () => null,
+    playEntry: async (entry) => {
+      playedHits.push(entry);
+    },
+    playTrackEntry: async (entry, index) => {
+      playedTracks.push({ entry, index });
+    }
+  });
+  return { queue, playedHits, playedTracks };
+};
+
+test('hit queue keeps songId + time cursor identity and removes with cursor shift', async () => {
+  const { queue, playedHits } = makeQueue();
+  queue.replaceFromResults(
+    [
+      { songId: 'A - Song', mediaKind: 'audio', origin: 'local', hits: [hit('A - Song', 10), hit('A - Song', 20)] },
+      { songId: 'B - Song', mediaKind: 'audio', origin: 'local', hits: [hit('B - Song', 30)] }
+    ],
+    searchQueueSource('言葉')
+  );
+
+  assert.equal(queue.queueMode.value, 'hits');
+  assert.equal(queue.queueSource.value.label, '搜索结果 · 言葉');
+  assert.equal(queue.playbackQueue.value.length, 3);
+  assert.equal(queue.findQueueIndex({ songId: 'A - Song', time: 20 }), 1);
+  assert.equal(queue.findQueueIndex({ songId: 'B - Song', time: 10 }), -1);
+
+  queue.alignCursorToSongStart('B - Song');
+  assert.equal(queue.currentQueueIndex.value, 2);
+  queue.removeQueueItem(0);
+  assert.equal(queue.currentQueueIndex.value, 1);
+  assert.equal(queue.playbackQueue.value.length, 2);
+  queue.removeQueueItem(1);
+  assert.equal(queue.playbackQueue.value.length, 2, 'current hit is protected');
+
+  await queue.playQueueItem(0);
+  assert.equal(playedHits.length, 1);
+  assert.equal(playedHits[0].time, 20);
+});
+
+test('removing an item after the current hit keeps the current cursor in place', () => {
+  const { queue } = makeQueue();
+  queue.replaceFromResults(
+    [
+      { songId: 'A - Song', mediaKind: 'audio', origin: 'local', hits: [hit('A - Song', 10)] },
+      { songId: 'B - Song', mediaKind: 'audio', origin: 'local', hits: [hit('B - Song', 20)] },
+      { songId: 'C - Song', mediaKind: 'audio', origin: 'local', hits: [hit('C - Song', 30)] }
+    ],
+    searchQueueSource('言葉')
+  );
+  queue.alignCursorToSongStart('A - Song');
+
+  queue.removeQueueItem(2);
+
+  assert.equal(queue.currentQueueIndex.value, 0);
+  assert.equal(queue.currentEntry.value?.songId, 'A - Song');
+});
+
+test('track queue is read-only, plays by index, and disambiguates duplicate songIds', async () => {
+  const { queue, playedTracks } = makeQueue();
+  queue.replaceFromTracks([track('A', { title: 'A1' }), track('A', { title: 'A2' }), track('B')], libraryQueueSource());
+
+  assert.equal(queue.queueMode.value, 'tracks');
+  assert.equal(queue.queueSource.value.label, '歌曲 · 整个曲库');
+  queue.alignCursorToSongStart('A', 1);
+  assert.equal(queue.currentQueueIndex.value, 1);
+
+  queue.setPlaybackTargetTrackIndex(1);
+  assert.equal(queue.findQueueIndex({ songId: 'A', time: 0 }), 1);
+  queue.removeQueueItem(0);
+  assert.equal(queue.playbackQueue.value.length, 3, 'track queue removal is a no-op');
+
+  await queue.playQueueItem(2);
+  assert.deepEqual(
+    playedTracks.map(({ index }) => index),
+    [2]
+  );
+  assert.equal(playedTracks[0].entry.mode, 'tracks');
+});
+
+test('failed track request can clear the pending target index', () => {
+  const { queue } = makeQueue();
+  queue.replaceFromTracks([track('A'), track('A')], libraryQueueSource());
+  queue.setPlaybackTargetTrackIndex(1);
+  assert.equal(queue.findQueueIndex({ songId: 'A', time: 0 }), 1);
+  queue.clearPlaybackTargetTrackIndex();
+  assert.equal(queue.findQueueIndex({ songId: 'A', time: 0 }), 0);
+});
+
+test('successful track request consumes the pending target index', () => {
+  const { queue } = makeQueue();
+  queue.replaceFromTracks([track('A'), track('A')], libraryQueueSource());
+  queue.setPlaybackTargetTrackIndex(1);
+  assert.equal(queue.findQueueIndex({ songId: 'A', time: 0 }), 1);
+  queue.consumePlaybackTargetTrackIndex();
+  assert.equal(queue.findQueueIndex({ songId: 'A', time: 0 }), 0);
+});
+
+test('replacing the queue replaces both entries and source atomically', () => {
+  const { queue } = makeQueue();
+  queue.replaceFromResults(
+    [{ songId: 'A - Song', mediaKind: 'audio', origin: 'local', hits: [hit('A - Song', 10)] }],
+    searchQueueSource('one')
+  );
+  queue.alignCursorToSongStart('A - Song');
+
+  queue.replaceFromTracks([track('B')], onlinePlaylistQueueSource('夜の歌'));
+  assert.equal(queue.currentQueueIndex.value, -1);
+  assert.equal(queue.queueSource.value.kind, 'online-playlist');
+  assert.equal(queue.queueSource.value.label, '在线歌单 · 夜の歌');
+  assert.deepEqual(
+    queue.playbackQueue.value.map((entry) => [entry.mode, entry.songId]),
+    [['tracks', 'B']]
+  );
+});
+
+test('track mapping preserves unavailable entries and list payload carries visible order', () => {
+  const rows = [
+    { ...row('local', 'Local', 'Album', 180), artist: 'Local Artist' },
+    row('remote:ok', 'Remote OK', '', 0, { lyric: 'ok', audio: 'online', cache: 'none' }),
+    row('remote:none', 'Remote Missing', '', 42, { lyric: 'missing', audio: 'unavailable', cache: 'none' })
+  ];
+  const entries = toTrackQueueEntries(rows);
+  assert.equal(entries.length, 3);
+  assert.equal(entries[0].artist, 'Local Artist');
+  assert.equal(entries[0].playable, true);
+  assert.equal(entries[1].album, '');
+  assert.equal(entries[2].playable, false);
+  assert.equal(unplayableTrackMessage(entries[2]), '无法播放「Remote Missing」：该曲目不可取源');
+
+  const payload = buildTrackQueuePayload({ song: rows[2], visibleSongs: rows }, onlinePlaylistQueueSource('夜の歌'));
+  assert.equal(payload.targetIndex, 2);
+  assert.equal(payload.targetSongId, 'remote:none');
+  assert.deepEqual(
+    payload.entries.map((entry) => entry.songId),
+    ['local', 'remote:ok', 'remote:none']
+  );
+  assert.equal(payload.source.label, '在线歌单 · 夜の歌');
+});
+
+test('source labels and duration placeholders use the reviewed wording', () => {
+  assert.equal(libraryQueueSource().label, '歌曲 · 整个曲库');
+  assert.equal(folderQueueSource('jp/AAA').label, '文件夹 · jp/AAA');
+  assert.equal(searchQueueSource(' 可愛い ').label, '搜索结果 · 可愛い');
+  assert.equal(formatQueueDuration(0), '--:--');
+  assert.equal(formatQueueDuration(Number.NaN), '--:--');
+  assert.equal(formatQueueDuration(65.9), '1:05');
+});
+
+test('auto advance only applies to tracks mode, matching current entry, with a next item', () => {
+  const valid = {
+    mode: 'tracks',
+    currentIndex: 1,
+    queueLength: 3,
+    currentEntrySongId: 'B',
+    endedSongId: 'B'
+  };
+  assert.equal(shouldAutoAdvanceTrackQueue(valid), true);
+  assert.equal(shouldAutoAdvanceTrackQueue({ ...valid, mode: 'hits' }), false);
+  assert.equal(shouldAutoAdvanceTrackQueue({ ...valid, currentEntrySongId: 'A' }), false);
+  assert.equal(shouldAutoAdvanceTrackQueue({ ...valid, endedSongId: 'A' }), false);
+  assert.equal(shouldAutoAdvanceTrackQueue({ ...valid, currentIndex: 2 }), false);
+  assert.equal(shouldAutoAdvanceTrackQueue({ ...valid, endedSongId: '' }), false);
+});
+
+test('locate button is only enabled for a valid track queue cursor', () => {
+  assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: 0, queueLength: 3 }), true);
+  assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: 2, queueLength: 3 }), true);
+  assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: -1, queueLength: 3 }), false);
+  assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: 3, queueLength: 3 }), false);
+  assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: 0, queueLength: 0 }), false);
+  assert.equal(canLocateQueueTrack({ mode: 'hits', currentIndex: 0, queueLength: 3 }), false);
+});

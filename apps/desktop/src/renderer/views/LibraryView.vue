@@ -17,6 +17,7 @@
 <script setup lang="ts">
 import SongListPanel from '../components/SongListPanel.vue';
 import type { SongMeta } from '../composables/useSongList.js';
+import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 
 interface Props {
   songs: SongMeta[];
@@ -29,7 +30,7 @@ interface Props {
 defineProps<Props>();
 
 defineEmits<{
-  play: [song: SongMeta];
+  play: [payload: SongListPlayPayload];
   refresh: [];
 }>();
 </script>

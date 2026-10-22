@@ -54,6 +54,7 @@
           @loadedmetadata="handleLoadedMetadata"
           @play="isPlaying = true"
           @pause="isPlaying = false"
+          @ended="onAudioEnded"
         />
       </div>
     </div>
@@ -89,6 +90,8 @@
       />
     </Teleport>
 
+    <PlaybackErrorToast :message="error" @dismiss="error = ''" />
+
     <NowPlayingOverlay
       :visible="isNowPlayingOpen"
       :theme-mode="themeMode"
@@ -101,6 +104,8 @@
       :video-panel="nowPlayingVideoPanel"
       :playback-queue="playbackQueue"
       :current-queue-index="currentQueueIndex"
+      :queue-mode="queueMode"
+      :queue-source="queueSource"
       :play-queue-entry="playQueueItem"
       :play-queue-song="playQueueSong"
       :open-anki-modal="openAnkiModal"
@@ -175,6 +180,8 @@
       :open="isQueuePanelOpen"
       :queue="playbackQueue"
       :current-index="currentQueueIndex"
+      :queue-mode="queueMode"
+      :queue-source="queueSource"
       :playing="hasCurrentQueueItem"
       :format-time="formatTime"
       @close="closeQueuePanel"
@@ -223,6 +230,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
+import PlaybackErrorToast from './components/navigation/PlaybackErrorToast.vue';
 import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
 import RebuildBanner from './components/navigation/RebuildBanner.vue';
 import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
@@ -271,7 +279,9 @@ import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb }
 import { stripMediaPrefix, type MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
+import type { PlayTrackQueuePayload, TrackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { MediaBadgeKind, VideoPanelBinding } from './types/ui.js';
+import { searchQueueSource, shouldAutoAdvanceTrackQueue, unplayableTrackMessage } from './utils/playbackQueue.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
 const error = ref('');
@@ -292,7 +302,8 @@ const queue = usePlaybackQueue({
   // 统一后的「当前播放命中」：音频优先，视频兜底（ADR-0023/0026 的唯一口径）。
   // ⚠️ 视频起播时会清掉音频侧的身份，所以两者不会同时为真（见 currentMediaIsVideo）。
   getPlayingHit: () => currentPlayingHit.value,
-  playEntry: (hit) => playQueueEntry(hit)
+  playEntry: (hit) => playQueueEntry(hit),
+  playTrackEntry: (entry, index) => playTrackQueueEntry(entry, index)
 });
 
 // 重建期间禁用搜索（搜索打到半量索引上没有意义）
@@ -385,6 +396,8 @@ const audio = useAudioPlayer({
   // 闭包在播放时才求值：songLineStore 依赖 audio.playingSongId，必须等播放器构造完成后再装配。
   ensureSongLines: (songId) => songLineStore.ensureSongLines(songId),
   findQueueIndex: queue.findQueueIndex,
+  consumePlaybackTargetTrackIndex: queue.consumePlaybackTargetTrackIndex,
+  clearPlaybackTargetTrackIndex: queue.clearPlaybackTargetTrackIndex,
   getEffectiveLyricTime: (lineTime) => lyricsTimeline.getEffectiveLyricTime(lineTime),
   onBeforeSwitchSong: () => {
     lyrics.lyricClickOffset.value = 0;
@@ -784,6 +797,55 @@ const playResult = async (hit: SearchHitItem) => {
 };
 
 /**
+ * 把音频播放请求指向曲目快照里的准确下标。
+ *
+ * `playResult` 只拿得到 songId，同曲重复出现时无法区分；先登记意图下标，
+ * 乐观写入仍由 `useAudioPlayer` 完成（这里不写游标，否则失败回滚基准会错）。
+ */
+const playTrackById = async (songId: string, index: number) => {
+  queue.setPlaybackTargetTrackIndex(index);
+  await playSongById(songId);
+};
+
+/** 曲目队列条目（含不可取源条目）的唯一播放入口。 */
+const playTrackQueueEntry = async (entry: TrackQueueEntry, index: number) => {
+  if (!entry.playable) {
+    error.value = unplayableTrackMessage(entry);
+    return;
+  }
+  await playTrackById(entry.songId, index);
+};
+
+/**
+ * 列表点击 → 装载曲目队列并立即播放目标曲。
+ *
+ * 前置可播检查失败时保留队列、不调用播放器、不动游标，并写显式错误；
+ * 这是「停在该曲、不静默跳过」的入口半边，播放器内部取源失败仍走既有回滚。
+ */
+const playTrackQueue = async (payload: PlayTrackQueuePayload) => {
+  queue.replaceFromTracks(payload.entries, payload.source);
+  const index =
+    payload.targetIndex !== undefined &&
+    payload.targetIndex >= 0 &&
+    payload.targetIndex < payload.entries.length &&
+    payload.entries[payload.targetIndex]?.songId === payload.targetSongId
+      ? payload.targetIndex
+      : payload.entries.findIndex((entry) => entry.songId === payload.targetSongId);
+  if (index < 0) {
+    return;
+  }
+  const entry = payload.entries[index];
+  if (!entry) {
+    return;
+  }
+  if (!entry.playable) {
+    error.value = unplayableTrackMessage(entry);
+    return;
+  }
+  await playTrackById(entry.songId, index);
+};
+
+/**
  * 入队播放某个队列条目的**唯一分派点**（design §3.2）。
  *
  * 音频与视频的落点纪律不同，所以分派必须在一处，不能靠"两个播放器各自兜底"：
@@ -828,28 +890,65 @@ const playNext = async () => {
   if (!queue.canPlayNext.value) {
     return;
   }
-  const target = queue.playbackQueue.value[queue.currentQueueIndex.value + 1];
-  if (target) {
-    await playQueueEntry(target);
+  const nextIndex = queue.currentQueueIndex.value + 1;
+  const target = queue.playbackQueue.value[nextIndex];
+  if (!target) {
+    return;
   }
+  if (target.mode === 'tracks') {
+    await playTrackQueueEntry(target, nextIndex);
+    return;
+  }
+  await playQueueEntry(target);
 };
 
 const playPrevious = async () => {
   if (!queue.canPlayPrevious.value) {
     return;
   }
-  const target = queue.playbackQueue.value[queue.currentQueueIndex.value - 1];
-  if (target) {
-    await playQueueEntry(target);
+  const previousIndex = queue.currentQueueIndex.value - 1;
+  const target = queue.playbackQueue.value[previousIndex];
+  if (!target) {
+    return;
   }
+  if (target.mode === 'tracks') {
+    await playTrackQueueEntry(target, previousIndex);
+    return;
+  }
+  await playQueueEntry(target);
+};
+
+/**
+ * 主 `<audio>` 自然结束的唯一自动推进收口。
+ *
+ * 只在曲目队列、且刚结束的媒体仍是当前队列项、且后面还有项时推进一次；
+ * 命中队列保持「播完不前进」，最后一首停住，迟到事件因身份不匹配直接返回。
+ */
+const onAudioEnded = async () => {
+  const audioElement = audio.audioPlayer.value;
+  const currentEntry = queue.currentEntry.value;
+  // `playingSongId` 是请求即前进的乐观身份；要挡掉“换源后迟到的旧 ended”，
+  // 还必须确认元素当前载入的源就是队列当前项。新源尚未 load 完成时，currentSrc 仍指向旧曲，
+  // 这种事件会被这里挡掉；真正自然播完时两者一致。
+  if (!audioElement || !currentEntry || audioElement.currentSrc !== getSongAudioUrl(currentEntry.songId)) {
+    return;
+  }
+  if (
+    !shouldAutoAdvanceTrackQueue({
+      mode: queue.queueMode.value,
+      currentIndex: queue.currentQueueIndex.value,
+      queueLength: queue.playbackQueue.value.length,
+      currentEntrySongId: currentEntry.songId,
+      endedSongId: audio.playingSongId.value
+    })
+  ) {
+    return;
+  }
+  await playNext();
 };
 
 const playSongById = async (songId: string) => {
   await playResult({ songId, time: 0, rawText: '', mediaKind: 'audio', tokens: [] });
-};
-
-const playSongFromList = async (song: { songId: string }) => {
-  await playResult({ songId: song.songId, time: 0, rawText: '', mediaKind: 'audio', tokens: [] });
 };
 
 // ── 歌级播放（从 0 秒整曲）───────────────────────────────────────────────────
@@ -863,7 +962,10 @@ const playSongFromList = async (song: { songId: string }) => {
 
 /** 搜索结果卡片上的 ▶：装载该次搜索的播放队列 → 游标落到该歌首条命中 → 从 0 秒播放整曲。 */
 const playSongFromSearchResults = async (songId: string, mediaKind: MediaKind = 'audio') => {
-  queue.replaceFromResults(search.results.value);
+  queue.replaceFromResults(
+    search.results.value,
+    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value)
+  );
   // ⚠️ 游标要在播放之前落：整曲播放（time = 0）不是队列项，`playResult` 的乐观写入会因
   // `findQueueIndex` 失配而跳过，落点只能由这里给。
   queue.alignCursorToSongStart(songId);
@@ -879,8 +981,15 @@ const playSongFromSearchResults = async (songId: string, mediaKind: MediaKind = 
 /** 播放队列卡片上的 ▶：队列已在位，游标落到该歌首条命中 → 从 0 秒播放整曲。 */
 const playQueueSong = async (songId: string) => {
   queue.alignCursorToSongStart(songId);
-  const entry = queue.playbackQueue.value.find((item) => item.songId === songId);
-  if (entry?.mediaKind === 'video') {
+  const entry = queue.currentEntry.value;
+  if (!entry) {
+    return;
+  }
+  if (entry.mode === 'tracks') {
+    await playTrackById(entry.songId, queue.currentQueueIndex.value);
+    return;
+  }
+  if (entry.mediaKind === 'video') {
     queue.setCursorToHit(entry);
     await video.playVideoLine(songId, 0);
     return;
@@ -966,7 +1075,10 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
  */
 const playSearchHitGlobally = async (hit: SearchHitItem & { songId: string }) => {
   void hitContext.selectHit(hit);
-  queue.replaceFromResults(search.results.value);
+  queue.replaceFromResults(
+    search.results.value,
+    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value)
+  );
   await playQueueEntry({ ...hit });
   panels.openNowPlaying();
 };
@@ -1122,6 +1234,8 @@ const {
 const {
   playbackQueue,
   currentQueueIndex,
+  queueMode,
+  queueSource,
   canPlayPrevious,
   canPlayNext,
   hasCurrentQueueItem,
@@ -1244,7 +1358,7 @@ const viewBindings = useViewBindings({
     persistUiSettings: prefs.persistUiSettings,
     playResult,
     playSongById,
-    playSongFromList,
+    playTrackQueue,
     playSongFromSearchResults,
     playQueueSong,
     selectSearchHit,
@@ -1320,6 +1434,9 @@ body {
   --ok-brand-text: #f06a9c;
   --ok-brand-subtle: rgba(237, 45, 122, 0.12);
   --ok-brand-muted: rgba(237, 45, 122, 0.45);
+  /* 当前播放曲目行的实心混色：暗色可用较强洗层；亮色下面单独降到不伤正文对比度的强度。 */
+  --ok-current-track-bg: color-mix(in srgb, var(--ok-brand) 22%, var(--ok-surface-1));
+  --ok-current-track-bg-hover: color-mix(in srgb, var(--ok-brand) 26%, var(--ok-surface-1));
   --ok-brand-foreground: #ffffff;
   --ok-danger: #e5484d;
   --ok-overlay: rgba(0, 0, 0, 0.5);
@@ -1376,6 +1493,9 @@ html[data-theme='light'] {
   --ok-brand-text: #c71e60;
   --ok-brand-subtle: rgba(237, 45, 122, 0.08);
   --ok-brand-muted: rgba(237, 45, 122, 0.45);
+  /* 亮色模式：过深的品牌混色会把 brand-text / muted 正文压到 4.5:1 以下。 */
+  --ok-current-track-bg: color-mix(in srgb, var(--ok-brand) 10%, var(--ok-surface-1));
+  --ok-current-track-bg-hover: color-mix(in srgb, var(--ok-brand) 14%, var(--ok-surface-1));
   --ok-brand-foreground: #ffffff;
   --ok-danger: #d03b3b;
   --ok-overlay: rgba(255, 255, 255, 0.4);

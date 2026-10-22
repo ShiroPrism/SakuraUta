@@ -130,20 +130,27 @@
             <!-- 行 = 包装层（定位行尾操作）+ 整行 `<button>`（点行播放）。远程变体的「下载」是
                  `button` 的**兄弟**（绝对定位覆盖最后一列），不是嵌套 button —— 嵌套交互元素是无效 HTML，
                  且会被 a11y 审计拦下；兄弟关系也让点下载不会冒泡成「播放」。 -->
-            <div v-for="{ song, index } in virtualSongs" :key="song.songId" class="relative mt-1">
+            <div v-for="{ song, index } in virtualSongs" :key="`${song.songId}-${index}`" class="relative mt-1">
               <button
                 type="button"
-                class="song-grid grid h-[72px] w-full cursor-pointer items-center gap-3 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+                class="song-grid relative grid h-[72px] w-full cursor-pointer items-center gap-3 rounded-lg border px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
                 :class="[
                   gridCols,
                   { 'remote-grid': isRemote },
                   song.songId === playingSongId
-                    ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
-                    : 'border-transparent'
+                    ? 'current-track-row border-[var(--ok-brand-muted)] bg-[var(--ok-current-track-bg)] hover:bg-[var(--ok-current-track-bg-hover)]'
+                    : 'border-transparent bg-[var(--ok-surface-1)] hover:bg-[var(--ok-surface-3)]'
                 ]"
                 :aria-label="`播放 ${song.title} - ${song.artist}`"
-                @click="$emit('play', song)"
+                :aria-current="song.songId === playingSongId ? 'true' : undefined"
+                @click="emitPlay(song)"
               >
+                <span
+                  v-if="song.songId === playingSongId"
+                  data-current-track-marker
+                  aria-hidden="true"
+                  class="pointer-events-none absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[var(--ok-brand)]"
+                ></span>
                 <span class="tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
 
                 <span class="flex min-w-0 items-center gap-3">
@@ -163,9 +170,11 @@
                   </span>
                   <span class="min-w-0">
                     <span
-                      class="flex min-w-0 items-center gap-1 truncate font-medium"
+                      class="flex min-w-0 items-center gap-1 truncate"
                       :class="
-                        song.songId === playingSongId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'
+                        song.songId === playingSongId
+                          ? 'font-semibold text-[var(--ok-brand-text)]'
+                          : 'font-medium text-[var(--ok-text-primary)]'
                       "
                     >
                       <Volume2
@@ -262,6 +271,7 @@ import {
   X
 } from '@lucide/vue';
 import type { SongListRow } from '../composables/useSongList.js';
+import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
 
@@ -298,8 +308,8 @@ interface Props {
 
 const props = defineProps<Props>();
 
-defineEmits<{
-  play: [song: SongListRow];
+const emit = defineEmits<{
+  play: [payload: SongListPlayPayload];
   refresh: [];
 }>();
 
@@ -384,6 +394,16 @@ const currentSortLabel = computed(
 );
 
 const emptyHintText = computed(() => props.emptyHint ?? DEFAULT_EMPTY_HINT);
+
+/**
+ * 点击行时把**此刻的可见列表快照**原样带出。
+ *
+ * 筛选与排序状态归本组件所有；组合根只有原始 `songs`，重新筛选会造出第二份
+ * 筛选实现。浅拷贝保证后续筛选/排序重算不会改写已装载队列的数组身份。
+ */
+function emitPlay(song: SongListRow) {
+  emit('play', { song, visibleSongs: [...filteredSongs.value] });
+}
 
 function selectSort(field: SortField) {
   if (sortField.value === field) {

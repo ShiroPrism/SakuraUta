@@ -1,5 +1,5 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
-import type { QueueEntry } from '@shared/types/search.js';
+import type { PlaybackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
 import type { ViewId } from '../types/ui.js';
 import { applyLibraryUpdatedPayload, syncCorpusRevision } from './useLibraryRevision.js';
@@ -16,7 +16,7 @@ interface UseDerivedDataRefreshOptions {
   currentView: Ref<ViewId>;
   isRebuilding: Ref<boolean>;
   /** 当前播放队列（scope=playlist 时的取词范围）。 */
-  playbackQueue: Ref<QueueEntry[]>;
+  playbackQueue: Readonly<Ref<PlaybackQueueEntry[]>>;
   wordStatsScope: Ref<WordStatsScope>;
   wordStatsPosFilter: Ref<WordStatsPosFilter>;
   loadWordStats: (scope: WordStatsScope, posFilter: WordStatsPosFilter, songIds: string[]) => void | Promise<void>;

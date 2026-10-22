@@ -73,6 +73,7 @@ import FolderTreePanel from '../components/FolderTreePanel.vue';
 import SongListPanel from '../components/SongListPanel.vue';
 import type { LibraryFolderNode, LibraryFolderRow } from '../composables/useLibraryFolders.js';
 import type { SongMeta } from '../composables/useSongList.js';
+import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 
 interface Props {
   rows: LibraryFolderRow[];
@@ -96,7 +97,7 @@ defineEmits<{
   toggle: [id: string];
   expandAll: [];
   collapseAll: [];
-  play: [song: SongMeta];
+  play: [payload: SongListPlayPayload];
   refresh: [];
 }>();
 

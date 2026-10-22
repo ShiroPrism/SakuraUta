@@ -43,6 +43,8 @@
               v-if="leftTab === 'queue'"
               :queue="playbackQueue"
               :current-index="currentQueueIndex"
+              :queue-mode="queueMode"
+              :queue-source="queueSource"
               :format-time="formatTime"
               :on-play-entry="playQueueEntry"
               :on-play-song="playQueueSong"
@@ -167,7 +169,7 @@ import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
-import type { QueueEntry } from '@shared/types/search.js';
+import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { MediaBadgeKind, NowPlayingLeftTab, VideoPanelBinding } from '../types/ui.js';
@@ -205,8 +207,10 @@ interface Props {
    */
   videoPanel: VideoPanelBinding;
   /** 左栏「播放队列」数据（命中句级的自持有队列，播放上下文）。 */
-  playbackQueue: QueueEntry[];
+  playbackQueue: PlaybackQueueEntry[];
   currentQueueIndex: number;
+  queueMode: PlaybackQueueMode;
+  queueSource: PlaybackQueueSource;
   /** 点队列项 = 从该行播到曲末（`usePlaybackQueue.playQueueItem`）。 */
   playQueueEntry: (index: number) => void;
   /** 队列卡片的歌级播放按钮 = 从 0 秒播整曲（队列已在位，只播放并回落游标）。 */

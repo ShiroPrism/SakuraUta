@@ -147,7 +147,7 @@
           :playing-song-id="playingSongId"
           :empty-hint="'这个歌单还没有曲目。试试右上角的「同步」，或稍后重试。'"
           :context-key="String(selectedId ?? '')"
-          @play="onPlaySong($event.songId)"
+          @play="onPlaySong($event)"
           @refresh="onRefresh"
         >
           <template #row-action="{ song }">
@@ -230,6 +230,7 @@ import { Button } from '../components/ui/button';
 import { getPlaylistCoverUrl } from '../utils/coverUrl.js';
 import { formatSyncedAt, platformLabel } from '../utils/remotePlaylistDisplay.js';
 import type { SongListRow } from '../composables/useSongList.js';
+import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import type { NeteaseAccountController } from '../composables/useNeteaseAccount.js';
 import type { ImportPreview, OnlineImportProgress } from '../composables/useImport.js';
 import type { NeteaseAccountState } from '../composables/useOnlinePlaylistEntry.js';
@@ -275,7 +276,7 @@ interface Props {
   onDownloadSong: (songId: string) => void;
   onDeletePlaylist: (playlistId: number) => Promise<boolean>;
   onClearDeleteError: () => void;
-  onPlaySong: (songId: string) => void;
+  onPlaySong: (payload: SongListPlayPayload) => void;
   onOpenLoginDialog: () => void;
   onOpenImportDialog: () => void;
   onOpenDeleteDialog: () => void;

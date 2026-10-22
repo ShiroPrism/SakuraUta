@@ -2,7 +2,15 @@ import { computed, type ComputedRef, type Ref } from 'vue';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
+import type { PlayTrackQueuePayload } from '@shared/types/playbackQueue.js';
 import type { BackgroundMode, ThemeMode } from './useAppearance.js';
+import {
+  folderQueueSource,
+  buildTrackQueuePayload,
+  libraryQueueSource,
+  onlinePlaylistQueueSource,
+  type SongListPlayPayload
+} from '../utils/playbackQueue.js';
 import type { VideoPanelBinding } from '../types/ui.js';
 import type { useAppNavigation } from './useAppNavigation.js';
 import type { useAppearance } from './useAppearance.js';
@@ -96,7 +104,8 @@ export interface ViewBindingContext {
     persistUiSettings: () => void;
     playResult: (hit: SearchHitItem) => Promise<void>;
     playSongById: (songId: string) => Promise<void>;
-    playSongFromList: (song: { songId: string }) => Promise<void>;
+    /** 从「歌曲 / 文件夹 / 在线歌单」点击歌曲：整体替换为可见列表快照并起播。 */
+    playTrackQueue: (payload: PlayTrackQueuePayload) => Promise<void>;
     /** 搜索卡片上的歌级播放按钮（▶）：装队列 + 从 0 秒播放整曲，不选中命中、不打开面板（ADR-0025）。 */
     playSongFromSearchResults: (songId: string) => Promise<void>;
     /** 播放队列卡片上的歌级播放按钮（▶）：队列已在位，从 0 秒播放整曲。 */
@@ -266,13 +275,14 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           isLoading: songLibrary.isLoading.value,
           error: songLibrary.error.value,
           playingSongId: audio.playingSongId.value,
-          onPlay: shell.playSongFromList,
+          onPlay: (payload: SongListPlayPayload) =>
+            shell.playTrackQueue(buildTrackQueuePayload(payload, libraryQueueSource())),
           onRefresh: songLibrary.refreshSongs
         };
       case 'folders':
         // 切目录只改路由 query（`nav.navigateToFolder` → replace），右栏数据是同一份全量
         // `songLibrary.songs` 的派生 —— 所以**不产生新的网络请求**（AC4）。
-        // 播放与「歌曲」页**逐字同形**：同一个 `playSongFromList`（不装队列、不开面板，R7）。
+        // 播放与「歌曲」页同形：装载当前可见列表的曲目队列并起播，不开全屏面板。
         return {
           rows: folders.rows.value,
           selectedId: folders.selectedNode.value?.id ?? null,
@@ -289,7 +299,11 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onToggle: folders.toggleExpand,
           onExpandAll: folders.expandAll,
           onCollapseAll: folders.collapseAll,
-          onPlay: shell.playSongFromList,
+          onPlay: (payload: SongListPlayPayload) => {
+            const node = folders.selectedNode.value;
+            const label = node ? node.relativePath || node.name : '未选择目录';
+            return shell.playTrackQueue(buildTrackQueuePayload(payload, folderQueueSource(label)));
+          },
           onRefresh: songLibrary.refreshSongs
         };
       case 'playlists':
@@ -317,9 +331,10 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onDownloadSong: playlists.downloadTrack,
           onDeletePlaylist: playlists.deletePlaylist,
           onClearDeleteError: playlists.clearDeleteError,
-          // 行内歌级播放：与「歌曲」「文件夹」同一条边（从 0 秒整曲、不装队列、不开面板）。
-          onPlaySong: (songId: string) => {
-            void shell.playSongFromList({ songId });
+          // 行内播放：与「歌曲」「文件夹」同一条边（当前可见列表快照 + 从 0 秒整曲）。
+          onPlaySong: (payload: SongListPlayPayload) => {
+            const playlistName = playlists.detail.value?.playlist.name ?? '未命名歌单';
+            return shell.playTrackQueue(buildTrackQueuePayload(payload, onlinePlaylistQueueSource(playlistName)));
           },
           account,
           accountState: onlinePlaylistEntry.selectedAccountState.value,

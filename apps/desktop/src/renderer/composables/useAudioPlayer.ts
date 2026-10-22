@@ -25,6 +25,10 @@ interface UseAudioPlayerOptions {
   /** 确保某首歌的歌词行已加载（按 songId 缓存，重复调用不重复请求）。 */
   ensureSongLines: (songId: string) => Promise<unknown>;
   findQueueIndex: (target: SearchHit) => number;
+  /** 曲目播放请求被拒绝时释放组合根登记的曲目目标下标。 */
+  clearPlaybackTargetTrackIndex?: () => void;
+  /** 曲目播放请求成功起播后释放组合根登记的曲目目标下标。 */
+  consumePlaybackTargetTrackIndex?: () => void;
   getEffectiveLyricTime: (lineTime: number) => number;
   onBeforeSwitchSong: () => void;
   /**
@@ -135,9 +139,13 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     // 整曲播放（`time = 0`）不是队列项，`findQueueIndex` 必然失配 → 此时**不动**游标，
     // 由调用方 `usePlaybackQueue.alignCursorToSongStart` 决定落点。
     const previousPlayingHit = currentPlayingHit.value;
+    const previousPlayingSongId = playingSongId.value;
     const previousQueueIndex = options.currentQueueIndex.value;
     const hitQueueIndex = options.findQueueIndex(result);
     currentPlayingHit.value = { ...result };
+    // 整曲播放（time = 0）没有命中句身份，但音频侧身份必须按请求前进；
+    // 否则同一首歌/下一首的自然结束会读到上一条身份（`ended` 自动推进守卫）。
+    playingSongId.value = result.songId;
     if (hitQueueIndex >= 0) {
       options.currentQueueIndex.value = hitQueueIndex;
     }
@@ -146,7 +154,6 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       if (shouldResetSource) {
         // 这一段在第一个 `await` 之前同步跑完：后发起的请求必然覆盖先发起的，无需世代号。
         activeAudioUrl.value = resolvedAudioUrl;
-        playingSongId.value = result.songId;
         options.onBeforeSwitchSong();
         // Fire lyrics fetch in parallel with audio loading — the server
         // can handle both concurrently now that DB connections are cached
@@ -179,6 +186,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       audio.currentTime = Math.max(0, result.time);
       currentPlayTime.value = audio.currentTime;
       await audio.play();
+      options.consumePlaybackTargetTrackIndex?.();
       // 起播成功后不再写游标/当前命中：落点已在上面乐观写过。
     } catch (playError) {
       // 被新请求取代时静默退出：那次 AbortError 是我们自己造成的，不是用户该看到的失败。
@@ -187,7 +195,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       }
       // 回滚乐观落点：宁可回到"上一次真正起播成功的目标"，也绝不报告一个没到达的落点。
       currentPlayingHit.value = previousPlayingHit;
+      playingSongId.value = previousPlayingSongId;
       options.currentQueueIndex.value = previousQueueIndex;
+      options.clearPlaybackTargetTrackIndex?.();
       options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
     }
   };

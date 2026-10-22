@@ -2,19 +2,22 @@
   <Teleport to="body">
     <aside class="ok-queue-panel" :class="{ 'is-open': open }" role="region" aria-label="播放队列" :aria-hidden="!open">
       <header class="ok-queue-panel__header">
-        <h2 class="ok-queue-panel__title">播放队列</h2>
-        <span class="ok-queue-panel__count">{{ queue.length }} 条</span>
+        <div class="ok-queue-panel__heading">
+          <h2 class="ok-queue-panel__title">播放队列</h2>
+          <span class="ok-queue-panel__count">{{ queue.length }} 条</span>
+        </div>
         <button class="ok-queue-panel__close" type="button" aria-label="关闭播放队列" @click="emit('close')">
           <X :size="16" />
         </button>
       </header>
+      <p v-if="queueSource.label" class="ok-queue-panel__source">{{ queueSource.label }}</p>
 
       <div v-if="queue.length === 0" class="ok-queue-panel__empty">
         <ListMusic :size="28" aria-hidden="true" />
-        <p>搜索歌曲并开始播放后，队列会显示在这里</p>
+        <p>从搜索、歌曲、文件夹或在线歌单开始播放后，队列会显示在这里</p>
       </div>
 
-      <ul v-else class="ok-queue-panel__list ok-scroll">
+      <ul v-else-if="queueMode === 'hits'" class="ok-queue-panel__list ok-scroll">
         <li
           v-for="(entry, index) in queue"
           :key="`${entry.songId}-${entry.time}-${index}`"
@@ -47,6 +50,34 @@
           </button>
         </li>
       </ul>
+
+      <ol v-else class="ok-queue-panel__list ok-queue-panel__list--tracks ok-scroll">
+        <li v-for="(entry, index) in queue" :key="`${entry.songId}-${index}`" class="ok-queue-panel__track-entry">
+          <button
+            type="button"
+            class="ok-queue-panel__track"
+            :class="{ 'is-current': isCurrentEntry(index) }"
+            :aria-current="isCurrentEntry(index) ? 'true' : undefined"
+            @click="emit('play', index)"
+          >
+            <span
+              v-if="isCurrentEntry(index)"
+              data-current-track-marker
+              aria-hidden="true"
+              class="ok-queue-panel__current-marker"
+            ></span>
+            <span class="ok-queue-panel__track-index" aria-hidden="true">{{ index + 1 }}</span>
+            <span class="ok-queue-panel__track-texts">
+              <span class="ok-queue-panel__track-title">
+                <Volume2 v-if="isCurrentEntry(index)" :size="14" class="ok-queue-panel__track-icon" />
+                <span class="ok-queue-panel__track-title-text">{{ entry.title }}</span>
+              </span>
+              <span class="ok-queue-panel__track-album">{{ entry.album || '—' }}</span>
+            </span>
+            <span class="ok-queue-panel__track-duration">{{ formatQueueDuration(entry.durationSec) }}</span>
+          </button>
+        </li>
+      </ol>
     </aside>
   </Teleport>
 </template>
@@ -54,12 +85,15 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted } from 'vue';
 import { ListMusic, Volume2, X } from '@lucide/vue';
-import type { QueueEntry } from '@shared/types/search.js';
+import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
+import { formatQueueDuration } from '../utils/playbackQueue.js';
 
 interface Props {
   open: boolean;
-  queue: QueueEntry[];
+  queue: PlaybackQueueEntry[];
   currentIndex: number;
+  queueMode: PlaybackQueueMode;
+  queueSource: PlaybackQueueSource;
   /**
    * Whether a current queue entry exists (App binds `currentQueueIndex >= 0`,
    * not the audio play/pause state) — drives highlight and remove protection.
@@ -124,8 +158,15 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 12px 16px;
+  padding: 12px 16px 8px;
   border-bottom: 1px solid var(--ok-border);
+}
+
+.ok-queue-panel__heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
 }
 
 .ok-queue-panel__title {
@@ -159,6 +200,18 @@ onBeforeUnmount(() => {
   transition:
     background-color var(--ok-motion-quick) var(--ok-ease),
     color var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-queue-panel__source {
+  margin: 0;
+  padding: 6px 16px 8px;
+  border-bottom: 1px solid var(--ok-divider);
+  overflow: hidden;
+  color: var(--ok-text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ok-queue-panel__close:hover {
@@ -197,6 +250,10 @@ onBeforeUnmount(() => {
   padding: 8px;
   list-style: none;
   overflow-y: auto;
+}
+
+.ok-queue-panel__list--tracks {
+  gap: 2px;
 }
 
 .ok-queue-panel__entry {
@@ -312,5 +369,114 @@ onBeforeUnmount(() => {
 .ok-queue-panel__remove:hover {
   background: var(--ok-surface-3);
   color: var(--ok-danger);
+}
+
+.ok-queue-panel__track-entry {
+  display: flex;
+  min-width: 0;
+}
+
+.ok-queue-panel__track {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-queue-panel__track:hover {
+  background: var(--ok-surface-3);
+}
+
+.ok-queue-panel__track:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 1px;
+}
+
+.ok-queue-panel__track.is-current {
+  border-color: var(--ok-brand-muted);
+  background: var(--ok-current-track-bg);
+}
+
+.ok-queue-panel__track.is-current:hover {
+  background: var(--ok-current-track-bg-hover);
+}
+
+.ok-queue-panel__current-marker {
+  position: absolute;
+  top: 8px;
+  bottom: 8px;
+  left: 0;
+  width: 3px;
+  border-radius: 9999px;
+  background: var(--ok-brand);
+  pointer-events: none;
+}
+
+.ok-queue-panel__track-index {
+  flex-shrink: 0;
+  width: 22px;
+  color: var(--ok-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.ok-queue-panel__track-texts {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ok-queue-panel__track-title {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--ok-text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.ok-queue-panel__track.is-current .ok-queue-panel__track-title {
+  color: var(--ok-brand-text);
+  font-weight: 600;
+}
+
+.ok-queue-panel__track-icon {
+  flex-shrink: 0;
+  color: var(--ok-brand-text);
+}
+
+.ok-queue-panel__track-title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ok-queue-panel__track-album {
+  overflow: hidden;
+  color: var(--ok-text-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ok-queue-panel__track-duration {
+  flex-shrink: 0;
+  color: var(--ok-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
 }
 </style>

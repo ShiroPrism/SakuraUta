@@ -1239,3 +1239,44 @@ Session summary was not supplied.
 ### Next Steps
 
 - 分支代码已快进合并到 main 并删除 codex/playback-queue-sources；main 尚未推送远端。
+
+
+## Session 43: 修复登录态 VIP 曲目被队列守卫误拦
+<!-- trellis-session: v=2 fp=70b2145943e0f8ef -->
+
+**Date**: 2026-10-22
+**Task**: 修复登录态 VIP 曲目被队列守卫误拦
+**Branch**: `main`
+
+### Summary
+
+定位远程曲目 playable=false 被 renderer 误当永久不可播的问题；改为四态展示并把播放裁决交给运行时取源，补齐测试、语义文档与实机验收。
+
+### Main Changes
+
+- 新增 local/restricted/online/unavailable 四态映射；VIP 文案不再显示不可取源
+- 队列条目仅在 unavailable 时拦截；App.vue 保持单一守卫
+- 补充受限态/匿名回退语义到 ADR-0045、术语表与前端规范
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ba6085d` | fix(desktop): 修复 VIP 曲目被队列守卫误拦 (0.53.1) |
+| `bc8c6bb` | docs: 记录 VIP 受限态与运行时取源语义 (0.53.1) |
+
+### Testing
+
+- [OK] pnpm check:renderer 161/161
+- [OK] pnpm check:architecture 11/11，零违规零豁免
+- [OK] pnpm typecheck、pnpm lint、desktop build 通过
+- [OK] 实机验证：VIP 已缓存/未缓存播放、上下首、队列切换、自然结束自动推进、退出登录后匿名 gdstudio 回退
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 如需使用登录态能力，重新扫码登录；缓存按 songId 保留，不会因退出登录删除
+- 后续若要改变匿名可播语义，需新 ADR 明确账号级缓存与未登录播放门禁

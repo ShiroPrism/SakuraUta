@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 44
-- **Last Active**: 2026-10-22
+- **Total Sessions**: 45
+- **Last Active**: 2026-10-23
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1305 | Active |
+| `journal-1.md` | ~1343 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 45 | 2026-10-23 | 在线歌单停止永久下载与产品定位收口 (0.54.0) | `0dca9b0` | `codex/online-playlist-no-permanent-downloads` |
 | 44 | 2026-10-22 | 修复视频底栏伪歌手并支持两行标题 | `072c904`, `0d4b07f` | `main` |
 | 43 | 2026-10-22 | 修复登录态 VIP 曲目被队列守卫误拦 | `ba6085d`, `bc8c6bb` | `main` |
 | 42 | 2026-10-22 | 播放队列双模式与来源快照（0.53.0） | `1ecf40a`, `ee548a9` | `main` |

@@ -1303,3 +1303,41 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 45: 在线歌单停止永久下载与产品定位收口 (0.54.0)
+<!-- trellis-session: v=2 fp=4ed33e3de7fffc5d -->
+
+**Date**: 2026-10-23
+**Task**: 在线歌单停止永久下载与产品定位收口 (0.54.0)
+**Branch**: `codex/online-playlist-no-permanent-downloads`
+
+### Summary
+
+移除在线歌单永久下载能力与全部后端入口，保留自动播放缓存；以 ADR-0050 收口产品定位并修订 ADR-0042/0045/0046。
+
+### Main Changes
+
+- 删除 PlaylistView 下载入口、renderer API、remoteDownloadService、三个下载 HTTP 路由与 worker download-remote；索引族回到六类。
+- 保留 remoteAudioCacheService、/api/remote-audio、local_song_id 历史守卫、landing 导入与 music-import 底层下载原语。
+- 新增 ADR-0050；更新 CONTEXT、glossary、AGENTS 与 frontend specs；版本提升到 0.54.0。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0dca9b0` | feat(desktop): 移除在线歌单永久下载并保留播放缓存 (0.54.0) |
+
+### Testing
+
+- [OK] pnpm check:architecture 11/11；pnpm typecheck 全 workspace；pnpm check:renderer 167/167；pnpm test；pnpm --filter @okashi/indexer test 72/72。
+- [OK] 实机：旧三个下载端点均 404；在线歌单详情仅同步/删除且无下载文案；缓存列正常；remote:netease:3429055084 Range 返回 206。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 发布前在打包产物复跑一次在线播放 + 缓存冒烟。
+- 如后续要移除 gdstudio 在线取源，另立 ADR；本版仅切断永久落盘。

@@ -7,7 +7,7 @@
       <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-3.5 pr-14">
         <DialogTitle class="text-[var(--ok-text-primary)]">删除在线歌单</DialogTitle>
         <DialogDescription class="text-sm text-[var(--ok-text-muted)]">
-          只移除在线歌单记录，已下载到本地的歌曲文件不会被删除。
+          只移除在线歌单记录，不会删除本地曲库文件或播放缓存。
         </DialogDescription>
       </DialogHeader>
 
@@ -15,7 +15,7 @@
         <p class="text-sm leading-6 text-[var(--ok-text-secondary)]">
           确定删除
           <span class="font-semibold text-[var(--ok-text-primary)]">「{{ playlistName }}」</span>
-          吗？仍被其他在线歌单引用的曲目与已下载曲目会保留。
+          吗？仍被其他在线歌单引用的曲目会保留。
         </p>
         <p v-if="error" class="text-xs leading-5 text-[var(--ok-danger)]" role="alert">{{ error }}</p>
       </div>

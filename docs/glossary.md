@@ -14,7 +14,7 @@
 | **业务通道（Business Channel）** | renderer 与 main 之间承载**业务能力**的唯一传输 = 进程内 HTTP（`127.0.0.1:3001`）。判据：一个能力若能用 JSON 请求/响应表达，它就走业务通道，且 renderer 侧只能经 `renderer/utils/apiClient.ts` 发出。基址只有 `renderer/utils/apiBase.ts` 一份，业务 JSON 与媒体 URL 共用。<br>_不是_：IPC（IPC 只承载**原生面**）；也不是「IPC or HTTP 二选一」——那种二选一分支是 ADR-0038 决策 3 明令消除的东西。 |
 | **原生面（Native Surface）** | 必须由 Electron 提供、无法用 HTTP 表达的能力，共三类：原生对话框（`pick-*`）、窗口控制（`window-*`）、事件推送（`on*`）。清单是**封闭的**（ADR-0038:36 另含 `get-app-info`），新增须修订 ADR，并由 `pnpm check:architecture` 的白名单断言守住。<br>⚠️ 原生面**只在产品运行环境存在**，浏览器联调模式下天然缺失 —— 这正是它「辅助」而非「产品」的技术表现。 |
 | **媒体字节例外** | 唯一不走业务通道 JSON 契约的一类：`<audio>` / `<video>` / `<img>` / CSS 只能吃 URL。当前四处，全部登记在 `apiClient.ts` 头部：`utils/audioUrl.ts`（audio-file）、`utils/mediaUrl.ts`（video-file，Range 流式）、`utils/coverUrl.ts`（cover-file）、`POST /api/tts/speak`（响应体是音频 blob，带 AbortController）。<br>⚠️ **不要为了「统一」把它们塞进 apiClient** —— 那会污染一个纯 JSON 契约的模块；也不要因为没登记就以为它「漏收」。 |
-| **索引族（Index Family）** | `index` / `rebuild` / `backfill-durations` / `enrich-tokens` / `import-online` / `reproject` / `download-remote` 七条管线（0.41.0 由四条扩为七条，ADR-0042）。同一时刻至多一个任务在跑；索引完成后的后台阶段是 **（rebuild 时先 `reproject`）→（增量索引时 `backfill`）→ `enrich` 串行链**（各自 fire-and-forget 会互相顶掉）；`rebuild` **只跑 reproject→enrich**，不触发全量音频解码。全部在 worker_thread 内直调 `@okashi/indexer`，桌面端**不得**为此 spawn 子进程（ADR-0038 决策 1）。 |
+| **索引族（Index Family）** | `index` / `rebuild` / `backfill-durations` / `enrich-tokens` / `import-online` / `reproject` 六条管线（0.41.0 由四条扩为六条；ADR-0050 移除 `download-remote`）。同一时刻至多一个任务在跑；索引完成后的后台阶段是 **（rebuild 时先 `reproject`）→（增量索引时 `backfill`）→ `enrich` 串行链**（各自 fire-and-forget 会互相顶掉）；`rebuild` **只跑 reproject→enrich**，不触发全量音频解码。全部在 worker_thread 内直调 `@okashi/indexer`，桌面端**不得**为此 spawn 子进程（ADR-0038 决策 1）。 |
 | **第二真相（Second Truth）** | 同一条**跨进程共享**的规则 / 路径 / 口径存在第二处独立实现。判据不是「代码重复」，而是「改一处忘另一处就会产生分叉」。典型：schema 改名清单、曲库路径解析、词性口径、歌词文字判定、API 基址。<br>_区别于_ 表现层的合理重复（CLI 与桌面端各自的输出格式、各自的 API response 形状）——那不是第二真相。 |
 | **收口（Closure）** | 把**已确立**的架构边界执行到底，消灭残留的第二真相 / 第二条传输 / 第二套实现 / 悬空资源，且**不引入新边界、不新增抽象层**。判据：收口结束时门禁更严、豁免更少，而架构概念数量不增加。<br>_不是_：重构（重构会改变结构本身）；也不是「把不够优雅的代码变优雅」——那不构成收口的理由。 |
 | **产品运行环境（Product Runtime）** | 应用被实际使用时的运行形态 = **Electron 桌面壳**（main + preload + renderer 三段俱全）。**只有一个**。所有产品行为、验收标准与回归判据都只针对它。<br>_Avoid_：桌面端（那只是它的一种叫法，说不清是不是唯一）；生产环境（那指打包/发布状态，与运行形态是两回事）。 |
@@ -48,7 +48,7 @@
 | **worker_threads** | Node.js 内置的进程级线程 API。SakuraUta 用单 worker 承载分词引擎（0.8.0 起为 Lindera native 绑定），解除主线程阻塞（ADR-0002，ADR-0008）。 |
 | **utilityProcess** | Electron 的进程 API。SakuraUta **不使用**——桌面端后端是 Node http server，用 worker_threads 而非 utilityProcess。 |
 | **LRU 缓存** | `WorkerAnalyzer` 内部的 1000 条 FIFO LRU 缓存，键为歌词行文本。重复播放同曲时跳过 worker 通信。 |
-| **索引任务句柄** | 索引族七类任务（index / rebuild / backfill-durations / enrich-tokens / import-online / reproject / download-remote）的统一生命期契约：`{ kind, startedAt, progress, cancel(), done }`，族内**同一时刻至多一个**；新任务启动前按「抢占有向」决定先 cancel 在跑的那个（index/rebuild 可抢一切重写类与 light；import-online/download-remote 可抢 light）。取代「fire-and-forget 子进程 + stdout 标记 + 无句柄」的旧形态。见 ADR-0038 决策 5 与 ADR-0042。 |
+| **索引任务句柄** | 索引族六类任务（index / rebuild / backfill-durations / enrich-tokens / import-online / reproject）的统一生命期契约：`{ kind, startedAt, progress, cancel(), done }`，族内**同一时刻至多一个**；新任务启动前按「抢占有向」决定先 cancel 在跑的那个（index/rebuild 可抢一切重写类与 light；import-online 可抢 light）。取代「fire-and-forget 子进程 + stdout 标记 + 无句柄」的旧形态。见 ADR-0038 决策 5、ADR-0042 与 ADR-0050。 |
 | **用例层** | `main/usecases/*`：承载「业务规则 + 响应整形」的薄层，让 `handlers/*` 退回纯 transport。**刻意只落三处**（`wordStats` 整形 / `libraryRebuild` 编排 / `songDuration` 写入）—— 它是职责边界，不是分层架构，不要再扩成通用 pattern。见 ADR-0038 决策 4。 |
 
 ## 数据模型
@@ -130,13 +130,13 @@
 | 术语 | 定义 |
 |------|------|
 | **在线导入任务（import-online）** | 索引族第五类任务（worker 内）：直调 `@okashi/music-import` 拉取歌单、逐曲解析取源与歌词，经 `@okashi/indexer` **逐曲写 `remote_tracks`**（**投影不逐曲做** —— 由结束后的后台收敛链统一补，见下条）；取消 = `worker.terminate()`，**已落库的逐曲进度保留**，重跑 = 续传。与 main 侧「落盘导入」是两个身份（后者不写索引库）。 |
-| **远程曲目投影（Remote Projection）** | `song_lyrics` / `lyric_tokens` 中 songId 前缀为 `remote:` 的行集：它是 `remote_tracks.lyric_lrc` 的**派生投影**（可幂等再生），不是独立数据源。rebuild 清空后由**收敛式重投影**补回；下载为本地后**退役**（显式删除，避免同一首歌双身份命中；退役曲目也不得被重投影复活）。 |
-| **重投影（Reproject）** | **收敛式**：只补「有权威歌词、未下载为本地、缺投影」的曲目，无缺空转（幂等）。**每条收尾链**（index / rebuild / import / 启动收敛）都先于 enrich 跑它 —— 被抢占或应用关闭中断后，由下一轮链或启动收敛自愈（ADR-0042 决策 7 的 2026-10-05 修订注记）。 |
+| **远程曲目投影（Remote Projection）** | `song_lyrics` / `lyric_tokens` 中 songId 前缀为 `remote:` 的行集：它是 `remote_tracks.lyric_lrc` 的**派生投影**（可幂等再生），不是独立数据源。rebuild 清空后由**收敛式重投影**补回；历史已本地化（`local_song_id` 非空）的曲目保持投影退役（显式删除，避免同一首歌双身份命中；退役曲目也不得被重投影复活）。产品不再产生新的本地化关联（ADR-0050）。 |
+| **重投影（Reproject）** | **收敛式**：只补「有权威歌词、未本地化、缺投影」的曲目，无缺空转（幂等）。**每条收尾链**（index / rebuild / import / 启动收敛）都先于 enrich 跑它 —— 被抢占或应用关闭中断后，由下一轮链或启动收敛自愈（ADR-0042 决策 7 的 2026-10-05 修订注记）。 |
 | **后台收敛链（Background Convergence Chain）** | 索引 / 重建 / 导入结束与**应用启动**时排队的串行链：**reproject（收敛）→ [backfill] → enrich**。单飞合并（连续触发只保留最后一轮目标）、族内互斥由 `indexTaskRunner` 保证；运行状态（当前步 / 最近错误）进 `/api/settings` 的 `backgroundPhase` 字段（失败不静默）。backfill 只在增量索引路径参与（rebuild 与启动收敛不触发全量音频解码）。 |
 | **播放直链解析（Playback Resolution）** | main 侧运行时解析播放直链：进程内 TTL 缓存 + 同曲单飞去重 + 上游失效重解析一次；**URL 不持久化**。实现只在 `remotePlaybackService`；`@meting/core` 仍只在 music-import（解析经其客户端接口调用）。 |
 | **导入期受限标记（`remote_tracks.playable`）** | 导入时平台是否向匿名态提供完整音源的记录；`false` 只表示平台受限（VIP / 付费 / 版权），**不是播放期绝对不可播判据**。点击后仍由运行时取源（登录态 / gdstudio / 换源）裁决，失败才显式报错。 |
 | **远程音频缓存（Remote Audio Cache）** | （批 2）独立后台抓取到 `data/cache/remote-audio/` 的音频副本：稳定 key（`sha1(songId)`）、`.part` → rename、并发 2、in-flight 去重、启动清孤儿、2 GB LRU、pin 保护在播曲目。**不是曲库**（无 `.lrc` 不满足入库配对；目录在扫描根外）；与「远程曲目投影」生命周期完全分离。 |
-| **下载为本地（download-remote）** | 索引族第七类任务：把远程曲目的音频与歌词落盘为曲库目录下的普通文件（复用落盘导入的命名与去重），随后写 `local_song_id` 并**退役远程投影**（避免双身份命中）；完成后触发一次增量索引。产物是本地**媒体条目**，此后走本地链路。 |
+| **下载为本地（download-remote，已退出）** | 历史上曾是索引族第七类任务：把远程曲目的音频与歌词落盘为曲库目录下的普通文件，写 `local_song_id` 并退役远程投影。**ADR-0050（2026-10-23）已移除该产品能力与后端入口**；`local_song_id` 列仅作为历史兼容守卫保留，不再产生新值。 |
 
 ## 网易云账号连接（0.48.0，ADR-0045）
 
@@ -145,8 +145,8 @@
 | 术语 | 定义 |
 |------|------|
 | **账号连接（Account Connection）** | 用户可选接入**自己**网易云账号的能力：扫码登录 + 会话持久化 + 登录态取源 + 个人歌单。登录入口在在线歌单页的「网易云账号」弹窗，个人歌单入口在「添加在线歌单」弹窗；纯增量开关——未连接时匿名链路逐字不变。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §在线歌单与导入。 |
-| **登录态通道（`netease-session`）** | 取源链**最前段**的解析通道（`SourceChannel` 第三值）：用账号 cookie 解析直链；会员曲可得完整音源，非会员仍返回 30 秒试听片段 ⇒ **必须过完整性闸门**（`completeness.ts`：`freeTrialInfo` 优先 + 字节/时长指纹，单一实现）。播放/下载沿用 `remote_tracks.source_channel` 落库值。 |
-| **会话存储（netease-session.bin）** | `data/` 下 `safeStorage` **加密**的会话文件（cookie + 展示资料）；加密不可用**不降级明文**（会话仅本次运行，UI 明示 `storage: 'memory'`）。凭据只进 Main，HTTP 响应/日志均不含 cookie。唯一放宽 = `workerData` 内存传递（import-online / download-remote 的取源在 worker 内，ADR-0045 显式记录）。 |
+| **登录态通道（`netease-session`）** | 取源链**最前段**的解析通道（`SourceChannel` 第三值）：用账号 cookie 解析直链；会员曲可得完整音源，非会员仍返回 30 秒试听片段 ⇒ **必须过完整性闸门**（`completeness.ts`：`freeTrialInfo` 优先 + 字节/时长指纹，单一实现）。播放沿用 `remote_tracks.source_channel` 落库值；永久下载已退出（ADR-0050）。 |
+| **会话存储（netease-session.bin）** | `data/` 下 `safeStorage` **加密**的会话文件（cookie + 展示资料）；加密不可用**不降级明文**（会话仅本次运行，UI 明示 `storage: 'memory'`）。凭据只进 Main，HTTP 响应/日志均不含 cookie。唯一放宽 = `workerData` 内存传递（import-online 的取源在 worker 内，ADR-0045 显式记录）。 |
 | **扫码登录四态** | `login/qrcode/client/login` 的 800 已过期 / 801 待扫码 / 802 已扫码待确认 / 803 已确认（响应 set-cookie 携带登录凭据）。轮询由 renderer 驱动、关面板即停；803 后以 `w/nuser/account/get` 读资料（`anonimous` 壳 = 未登录）。 |
 | **账号歌单导入（account import）** | 账号歌单/「我喜欢的音乐」进入在线歌单体系的动作：复用 `import-online` 任务（`liked` 在 worker 内按 `likedIds + songDetails` 构造合成歌单）；已导入项走既有**同步**端点（歌词只补缺）。「我喜欢的音乐」用合成 id `likelist:<uid>`（uid 持久化，换号显式拒绝）。零新表零迁移。 |
 

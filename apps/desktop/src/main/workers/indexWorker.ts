@@ -14,29 +14,23 @@
  * 进度与结果走**结构化 postMessage**，与 `services/indexTaskRunner.ts` 的消息形状成对。
  */
 import path from 'node:path';
-import { access, mkdir, writeFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { SqliteIndexer, type IndexRunSummary } from '@okashi/indexer';
 import { WorkerAnalyzer, resolveDictPaths } from '@okashi/jp-nlp';
 import {
-  SUPPORTED_PLATFORMS,
-  createGdstudioClient,
   createLrclibClient,
+  createGdstudioClient,
   createMetingClient,
   createMetingSessionSource,
   createNeteaseSessionClient,
-  downloadFile,
-  planImport,
-  resolveAudioExtension,
-  resolvePlaybackUrl,
   runOnlineImport,
   type ImportPlatformId,
   type RemotePlaylist,
   type SourceFailureReason
 } from '@okashi/music-import';
 
-export type IndexWorkerMode =
-  'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject' | 'download-remote';
+export type IndexWorkerMode = 'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject';
 
 /** `backfill` 与 `enrich` 的计数摘要（形状与 `Indexer` 接口一致）。 */
 export type IndexCountsSummary =
@@ -65,16 +59,8 @@ export interface ReprojectSummary {
   total: number;
 }
 
-/** 下载为本地摘要（ADR-0042）：download-remote 任务。 */
-export interface RemoteDownloadSummary {
-  downloaded: number;
-  failed: number;
-  total: number;
-}
-
 /** 任务完成时回传的摘要：`index` 是完整 `IndexRunSummary`，`rebuild` 无摘要。 */
-export type IndexTaskSummary =
-  IndexRunSummary | IndexCountsSummary | OnlineImportSummary | ReprojectSummary | RemoteDownloadSummary;
+export type IndexTaskSummary = IndexRunSummary | IndexCountsSummary | OnlineImportSummary | ReprojectSummary;
 
 export interface IndexWorkerRequest {
   runId: string;
@@ -108,30 +94,6 @@ export interface IndexWorkerRequest {
     playlistKind?: 'liked';
     /** 账号登录态 cookie（仅内存经 workerData 传递；**不落盘、不日志**）。 */
     sessionCookie?: string;
-  };
-  /** `download-remote` 的参数（ADR-0042）：待下载曲目资料由主进程组装（worker 不读库）。 */
-  remoteDownload?: {
-    platform: string;
-    playlistName: string;
-    audioRoot: string;
-    lyricsRoot: string;
-    /** 账号登录态 cookie（ADR-0045；仅内存传递）。 */
-    sessionCookie?: string;
-    tracks: Array<{
-      songId: string;
-      provider: string;
-      externalId: string;
-      title: string;
-      artists: string[];
-      playable: boolean;
-      /** 时长（完整性判定用；ADR-0045）。旧行可能为 0/缺失。 */
-      durationMs?: number | null;
-      sourceProvider?: string | null;
-      sourceId?: string | null;
-      /** 导入期实际取源的解析通道（ADR-0043）；下载为本地时须沿用同一通道。 */
-      sourceChannel?: string | null;
-      lyricLrc: string;
-    }>;
   };
 }
 
@@ -457,128 +419,13 @@ async function run(): Promise<void> {
 
     case 'reproject': {
       // 收尾链的收敛式重投影（ADR-0042 决策 7 的 2026-10-05 修订注记）：只补「有歌词、
-      // 未下载为本地、缺投影」的远程曲目（无缺空转），随后由同链的 enrich 换真 token。
+      // 未本地化、缺投影」的远程曲目（无缺空转），随后由同链的 enrich 换真 token。
       const indexer = new SqliteIndexer(baseOptions());
       const summary = await indexer.reprojectRemoteLyrics();
       post({
         type: 'done',
         runId: request.runId,
         summary: { projected: summary.projected, total: summary.total } satisfies ReprojectSummary
-      });
-      return;
-    }
-
-    case 'download-remote': {
-      // 下载为本地（ADR-0042 决策 4/11）：按曲目资料落盘（音频 + .lrc，复用落盘导入的
-      // 命名与去重），随后 markRemoteDownloaded（写 local_song_id + 退役远程投影）。
-      const input = request.remoteDownload;
-      if (!input) {
-        throw new Error('download-remote 缺少 remoteDownload 参数');
-      }
-      if (!(SUPPORTED_PLATFORMS as readonly string[]).includes(input.platform)) {
-        throw new Error(`download-remote 不支持的平台：${input.platform}`);
-      }
-
-      const getSessionCookie = (): string | null => input.sessionCookie ?? null;
-      const client = createMetingClient({ getCookie: getSessionCookie });
-      const gdstudio = createGdstudioClient();
-      // 登录态取源段（ADR-0045）：下载为本地与播放同链、同通道，避免退回试听片段。
-      const session = createMetingSessionSource({ client, getCookie: getSessionCookie });
-      const indexer = new SqliteIndexer(baseOptions());
-      const inputByKey = new Map(input.tracks.map((track) => [`${track.provider}:${track.externalId}`, track]));
-      const playlist: RemotePlaylist = {
-        platform: input.platform as ImportPlatformId,
-        id: 'remote-download',
-        name: input.playlistName,
-        tracks: input.tracks.map((track) => ({
-          platform: track.provider as ImportPlatformId,
-          id: track.externalId,
-          title: track.title,
-          artists: track.artists,
-          playable: track.playable
-        }))
-      };
-
-      const entries = planImport(playlist, input.audioRoot, input.lyricsRoot);
-      const localSongIdByRemote = new Map<string, string>();
-      let downloaded = 0;
-      let failed = 0;
-
-      for (let i = 0; i < entries.length; i += 1) {
-        const entry = entries[i];
-        const remote = entry.track;
-        const source = inputByKey.get(`${remote.platform}:${remote.id}`);
-        progress({
-          phase: 'download-remote',
-          total: entries.length,
-          processed: i,
-          currentSongId: remote.title,
-          message: `${remote.artists.join('、') || 'Unknown'} - ${remote.title}`
-        });
-
-        try {
-          if (entry.action !== 'skip') {
-            // 取源沿用**播放解析**同一条实现（存储来源优先 → 原平台 → gdstudio → 换源）。
-            const resolved = await resolvePlaybackUrl(
-              {
-                provider: remote.platform,
-                externalId: remote.id,
-                title: remote.title,
-                artists: remote.artists,
-                // 完整性判定用（ADR-0045）；0 / 缺失按未知处理。
-                durationMs: remote.durationMs && remote.durationMs > 0 ? remote.durationMs : null,
-                sourceProvider: source?.sourceProvider ? (source.sourceProvider as ImportPlatformId) : null,
-                sourceId: source?.sourceId ?? null,
-                // ⚠️ 必须带上通道（ADR-0043）：导入期走 gdstudio 拿到的完整音源，
-                // 下载时不沿用就会退回到 30 秒试听片段（ADR-0045 新增 netease-session 同理）。
-                channel: (source?.sourceChannel as 'gdstudio' | 'platform' | 'netease-session' | null) ?? null,
-                playable: remote.playable
-              },
-              client,
-              gdstudio,
-              session
-            );
-            const ext = resolveAudioExtension(resolved.url);
-            await downloadFile({ url: resolved.url, targetPath: `${entry.audioTargetBase}${ext}` });
-          }
-
-          await mkdir(path.dirname(entry.lyricsTarget), { recursive: true });
-          if (entry.action === 'skip') {
-            // 音频已存在（重复下载）：歌词只在缺失时补写，不覆盖既有文件。
-            try {
-              await access(entry.lyricsTarget);
-            } catch {
-              await writeFile(entry.lyricsTarget, source?.lyricLrc ?? '', 'utf8');
-            }
-          } else {
-            await writeFile(entry.lyricsTarget, source?.lyricLrc ?? '', 'utf8');
-          }
-
-          const relative = path.relative(input.lyricsRoot, entry.lyricsTarget).split(path.sep).join('/');
-          const localSongId = relative.replace(/\.[^./]+$/, '');
-          localSongIdByRemote.set(`remote:${remote.platform}:${remote.id}`, localSongId);
-          downloaded += 1;
-        } catch (error) {
-          failed += 1;
-          progress({
-            phase: 'download-remote',
-            total: entries.length,
-            processed: i,
-            failed,
-            currentSongId: remote.title,
-            message: `下载失败：${remote.title}（${error instanceof Error ? error.message : String(error)}）`
-          });
-        }
-      }
-
-      // 写 local_song_id + 退役投影（键就是 `remote:<provider>:<externalId>`）。
-      const remoteSongIds = [...localSongIdByRemote.keys()];
-      await indexer.markRemoteDownloaded(remoteSongIds, (songId) => localSongIdByRemote.get(songId) ?? null);
-
-      post({
-        type: 'done',
-        runId: request.runId,
-        summary: { downloaded, failed, total: entries.length } satisfies RemoteDownloadSummary
       });
       return;
     }

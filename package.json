@@ -1,7 +1,7 @@
 {
   "name": "SakuraUta",
   "private": true,
-  "version": "0.53.2",
+  "version": "0.54.0",
   "description": "SakuraUta monorepo",
   "packageManager": "pnpm@10.5.2",
   "engines": {

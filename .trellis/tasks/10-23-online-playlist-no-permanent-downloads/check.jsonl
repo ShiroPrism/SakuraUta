@@ -1,0 +1,4 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "核对在线歌单、播放缓存、索引族与 HTTP 边界的验收要求"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "构建、renderer 回归与实机验证的最低标准"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "重启、打包态与仓库操作约束"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "验证删除在 renderer / API / worker / indexer 各层无残留"}

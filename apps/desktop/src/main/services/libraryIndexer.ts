@@ -11,7 +11,6 @@ import {
   type IndexTaskHandle,
   type IndexTaskProgress
 } from './indexTaskRunner.js';
-import type { IndexWorkerRequest } from '../workers/indexWorker.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import {
   commitTokenizerDictionaryEffective,
@@ -347,7 +346,7 @@ async function runEnrichTask(
 
 /**
  * Fire-and-forget: 重投影（ADR-0042 决策 7 的 2026-10-05 修订注记）——**收敛式**：只补
- * 「有歌词、未下载为本地、缺投影」的远程曲目，无缺时空转。**每条收尾链都跑它**，运行在
+ * 「有歌词、未本地化、缺投影」的远程曲目，无缺时空转。**每条收尾链都跑它**，运行在
  * enrich **之前**（否则远程行拿不到真 token）。
  *
  * 为什么要"每次必跑"而不是 rebuild 专属：旧实现靠调用方 flag 只在 rebuild 链挂载，而
@@ -619,9 +618,6 @@ export async function cancelIndexTasks(): Promise<void> {
   await cancelCurrentIndexTask();
 }
 
-/** `download-remote` 的曲目载荷（形状与 worker 请求一致，单一来源在 worker 类型上）。 */
-export type RemoteDownloadPayload = NonNullable<IndexWorkerRequest['remoteDownload']>;
-
 /**
  * 启动在线导入任务（ADR-0042；`import-online`，索引族第五类）。
  * 请求装配与增量索引/重建同源（同一份 `buildIndexTaskRequest`）——不在调用方再抄一份路径解析。
@@ -646,39 +642,6 @@ export async function startRemoteImportTask(input: {
       importMode: input.importMode,
       ...(input.knownLyrics ? { knownLyrics: input.knownLyrics } : {}),
       ...(input.playlistKind ? { playlistKind: input.playlistKind } : {}),
-      ...(input.sessionCookie ? { sessionCookie: input.sessionCookie } : {})
-    },
-    onProgress: input.onProgress
-  });
-}
-
-/**
- * 启动下载为本地任务（ADR-0042；`download-remote`，索引族第七类）。
- * 落盘目录取工作区配置的第一个音频/歌词根（与落盘导入同源）；无音频根时显式报错。
- */
-export async function startRemoteDownloadTask(input: {
-  playlistName: string;
-  platform: string;
-  tracks: RemoteDownloadPayload['tracks'];
-  /** 账号登录态 cookie（ADR-0045；仅内存经 workerData 传递）。 */
-  sessionCookie?: string;
-  onProgress?: (progress: IndexTaskProgress) => void;
-}): Promise<IndexTaskHandle> {
-  const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
-  const audioRoot = audioDirs[0];
-  if (!audioRoot) {
-    throw new Error('未配置音频目录，无法下载到本地');
-  }
-  const lyricsRoot = lyricsDirs[0] ?? audioRoot;
-  return startIndexTask({
-    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
-    mode: 'download-remote',
-    remoteDownload: {
-      platform: input.platform,
-      playlistName: input.playlistName,
-      audioRoot,
-      lyricsRoot,
-      tracks: input.tracks,
       ...(input.sessionCookie ? { sessionCookie: input.sessionCookie } : {})
     },
     onProgress: input.onProgress

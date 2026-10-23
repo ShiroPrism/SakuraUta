@@ -14,7 +14,6 @@ import { emitLibraryUpdated } from './libraryEvents.js';
 import { getCurrentIndexTask } from './indexTaskRunner.js';
 import { openIndexWrite } from './indexDb.js';
 import * as importService from './importService.js';
-import * as remoteDownloadService from './remoteDownloadService.js';
 import { getRemotePlaylistDetail } from './remoteLibraryService.js';
 
 export type DeleteRemotePlaylistOutcome =
@@ -25,16 +24,16 @@ function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-const BUSY_MESSAGE = '在线导入、同步、下载或索引任务正在运行，请等待完成后再删除';
+const BUSY_MESSAGE = '在线导入、同步或索引任务正在运行，请等待完成后再删除';
 
-/** 忙判定取后端真值（不依赖 renderer 缓存）：覆盖导入 / 同步 / 下载 / 索引族全部任务。 */
+/** 忙判定取后端真值（不依赖 renderer 缓存）：覆盖导入 / 同步 / 索引族全部任务。 */
 function taskIsRunning(): boolean {
-  return importService.isRunning() || remoteDownloadService.isRunning() || getCurrentIndexTask() !== null;
+  return importService.isRunning() || getCurrentIndexTask() !== null;
 }
 
 /**
- * 删除一张在线歌单：歌单行 + 成员关系 + 本次失去全部引用且未下载的远程曲目及其歌词投影。
- * 已下载曲目、仍被其他歌单引用的曲目、本地文件 / `song_state` / 本地语料与缓存均不触碰。
+ * 删除一张在线歌单：歌单行 + 成员关系 + 本次失去全部引用且未本地化的远程曲目及其歌词投影。
+ * 历史已本地化曲目、仍被其他歌单引用的曲目、本地文件 / `song_state` / 本地语料与缓存均不触碰。
  */
 export async function deleteRemotePlaylist(input: {
   dbPath: string;
@@ -50,7 +49,7 @@ export async function deleteRemotePlaylist(input: {
     }
 
     const outcome = await withIndexWriteLock(input.dbPath, 'remote-sync', async () => {
-      // 取锁窗口里可能刚好有任务启动（导入 / 下载的「启动中」态在 await 之后才落句柄）；
+      // 取锁窗口里可能刚好有任务启动（导入的「启动中」态在 await 之后才落句柄）；
       // 取到锁后再判一次，避免删到一半与任务抢写。
       if (taskIsRunning()) {
         return { kind: 'busy' as const };

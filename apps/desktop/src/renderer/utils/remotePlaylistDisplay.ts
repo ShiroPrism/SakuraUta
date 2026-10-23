@@ -24,7 +24,7 @@ export type RemoteRowAudioState = 'local' | 'restricted' | 'online' | 'unavailab
  * `playable=false` 是导入期的平台受限标记，不是播放期的绝对不可播判据：当前账号的登录态、
  * 权益与运行时取源都可能在点击后才给出结果。因此只有无法构造远程身份的条目才是
  * `unavailable`；provider 是否可取源仍由主进程的运行时解析裁决，renderer 不维护第二份
- * 平台白名单。本地已下载条目始终优先显示为 `local`。
+ * 平台白名单。历史已本地化条目仍优先显示为 `local`；产品不再产生新的本地化关联（ADR-0050）。
  */
 export const remoteTrackAudioState = (
   track: Pick<RemotePlaylistDetailTrack, 'songId' | 'localSongId' | 'playable'>

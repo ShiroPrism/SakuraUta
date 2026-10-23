@@ -1526,7 +1526,7 @@ export class SqliteIndexer implements Indexer {
 
   /**
    * 收敛式重投影（ADR-0042 决策 7 的 2026-10-05 修订注记）：把**缺投影**的远程曲目
-   * （有权威歌词、未下载为本地）幂等补投影回 `song_lyrics` / `lyric_tokens`（含兜底 token，
+   * （有权威歌词、未本地化）幂等补投影回 `song_lyrics` / `lyric_tokens`（含兜底 token，
    * 真 token 由随后的 `enrich` 换）。**每条收尾链**（index / rebuild / import / 启动收敛）
    * 都会跑本任务：无缺则空转（一次取数查询即返），有缺则补 —— 被抢占或应用关闭中断后，
    * 由下一轮链或启动收敛自愈（任务自身即收敛动作，不依赖调用方传"是否要跑"的 flag）。
@@ -1587,9 +1587,10 @@ export class SqliteIndexer implements Indexer {
   }
 
   /**
-   * 标记远程曲目已下载为本地，并**退役其投影**（ADR-0042 决策 4）：同一首歌此后由本地
+   * 标记远程曲目为历史已本地化，并**退役其投影**（ADR-0042 决策 4）：同一首歌此后由本地
    * 文件承载（本地 songId 进索引），远程投影删除以免搜索双身份命中。`remote_tracks` 行保留
-   * （记录 provider/来源/歌单成员关系与本地链接）。一次性多曲（整单下载）用 `songIds` 数组。
+   * （记录 provider/来源/歌单成员关系与本地链接）。产品不再产生新的本地化关联（ADR-0050）；
+   * 该方法只作为历史兼容与守卫测试入口。
    */
   async markRemoteDownloaded(songIds: string[], localSongIdOf: (songId: string) => string | null): Promise<void> {
     return withIndexWriteLock(this.dbPath, 'remote-sync', async () => {
@@ -1633,7 +1634,7 @@ export class SqliteIndexer implements Indexer {
     if (!record || record.lyricState !== 'ok') {
       return false;
     }
-    // 已下载为本地（投影已退役，ADR-0042 决策 4）：**不得复投影** —— 否则同一首歌在搜索里
+    // 历史已本地化（投影已退役，ADR-0042 决策 4）：**不得复投影** —— 否则同一首歌在搜索里
     // 复活双身份（词频翻倍）。收敛式重投影的取数口已排除，这里是防御性守卫（单曲路径同样适用）。
     if (record.localSongId !== null) {
       return false;

@@ -129,7 +129,7 @@ const nodeId = song.dirPath;             // absolute directory from the backend,
 
 - Panel: for `variant='remote'`, assert the extra columns render and the sort menu excludes file-size / mtime / path.
 - Panel: assert the narrow-container grid rule exists and hides 专辑 / 缓存 (structure guard in `online-playlist-layout.test.mjs`).
-- Manual desktop regression: playlist page — auto-select first, leave/enter keeps selection, filter + sort, row play, per-row download (disabled rules: already local / no timed lyric / download running), locate-playing, light/dark.
+- Manual desktop regression: playlist page — auto-select first, leave/enter keeps selection, filter + sort, row play, sync, delete, locate-playing, light/dark, cache column. Permanent download must not exist (ADR-0050).
 - Manual desktop regression at the 900px minimum window: the detail title is fully visible, the action row wraps as a whole, and no table cell overlaps.
 
 ## Scenario: delete a remote playlist
@@ -149,11 +149,11 @@ const nodeId = song.dirPath;             // absolute directory from the backend,
 ### 3. Contracts
 
 - The handler is transport-only: validate `id`, map the service outcome to a status code, write `{ error }` on failure.
-- The service checks live task state (`importService.isRunning() || remoteDownloadService.isRunning() || getCurrentIndexTask() !== null`), verifies existence, then writes inside `withIndexWriteLock(dbPath, 'remote-sync', ...)` + `openIndexWrite`.
+- The service checks live task state (`importService.isRunning() || getCurrentIndexTask() !== null`), verifies existence, then writes inside `withIndexWriteLock(dbPath, 'remote-sync', ...)` + `openIndexWrite`.
 - Deletion removes the playlist row, its membership rows, and only the tracks captured **before** the membership delete that end up with **no remaining playlist references and `local_song_id IS NULL`**. Those orphans' `song_lyrics` / `lyric_tokens` projections are removed in the same transaction.
 - Tracks still referenced by another playlist, tracks with `local_song_id`, local audio / lyric files, `song_state`, local search corpus and media caches are **never** touched. Do not reuse the global orphan sweep.
 - On success the service emits `libraryUpdated('remote-delete')`; an emit failure is logged, not reported as a failed delete.
-- Renderer: `isDeleting` disables sync / download-all / delete / per-row download; failure keeps the current list and detail; success refreshes, selects the next item (falling back to the previous), or clears `detail` + the stale `?id=` when the list becomes empty. Cancel / Esc / backdrop performs **zero** requests.
+- Renderer: the detail actions are sync / delete only (ADR-0050 removed permanent download); `isDeleting` disables both; failure keeps the current list and detail; success refreshes, selects the next item (falling back to the previous), or clears `detail` + the stale `?id=` when the list becomes empty. Cancel / Esc / backdrop performs **zero** requests.
 
 ### 4. Validation and error matrix
 

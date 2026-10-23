@@ -126,52 +126,6 @@ export function getRemoteLyricMap(dbPath: string, songIds: string[]): Map<string
   });
 }
 
-export interface RemoteDownloadTrackPayload {
-  songId: string;
-  provider: string;
-  externalId: string;
-  title: string;
-  artists: string[];
-  playable: boolean;
-  /** 时长（完整性判定用；ADR-0045）。 */
-  durationMs: number;
-  sourceProvider: string | null;
-  sourceId: string | null;
-  /** 导入期实际取源的解析通道（ADR-0043）；`null` = 平台官方通道 / 旧库既有行。 */
-  sourceChannel: string | null;
-  lyricLrc: string;
-}
-
-/**
- * 下载为本地的曲目载荷：只收「歌词已收」且**未下载**的曲目 ——
- * 无歌词曲目落盘后不会入库（无 `.lrc` 配对，ADR-0041/0042），徒增文件。
- */
-export function getRemoteDownloadTracks(dbPath: string, songIds: string[]): RemoteDownloadTrackPayload[] {
-  return withRemoteDb(dbPath, [], (db) =>
-    readRemoteTrackRecords(db, songIds)
-      .filter(
-        (record) =>
-          record.lyricState === 'ok' &&
-          record.lyricLrc !== null &&
-          record.lyricLrc.trim().length > 0 &&
-          record.localSongId === null
-      )
-      .map((record) => ({
-        songId: record.songId,
-        provider: record.provider,
-        externalId: record.externalId,
-        title: record.title,
-        artists: record.artists,
-        playable: record.playable,
-        durationMs: record.durationMs,
-        sourceProvider: record.sourceProvider,
-        sourceId: record.sourceId,
-        sourceChannel: record.sourceChannel,
-        lyricLrc: record.lyricLrc as string
-      }))
-  );
-}
-
 /**
  * 现存远程曲目 songId（缓存孤儿清理用）；`null` = 无法判定（库或远程表未建）→ 调用方跳过孤儿清理。
  */

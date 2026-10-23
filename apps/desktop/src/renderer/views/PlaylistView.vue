@@ -87,16 +87,6 @@
             <Button
               variant="secondary"
               size="sm"
-              :disabled="actionBusy"
-              title="把歌词已收的曲目下载为本地音乐库文件（音频 + .lrc）"
-              @click="onDownloadAll"
-            >
-              <Download />
-              下载全部
-            </Button>
-            <Button
-              variant="secondary"
-              size="sm"
               class="text-[var(--ok-danger)]"
               :disabled="actionBusy"
               :aria-label="`删除歌单 ${detail.playlist.name}`"
@@ -123,20 +113,6 @@
           </button>
         </div>
 
-        <div
-          v-if="downloadRunning || downloadStatus?.state === 'failed'"
-          class="flex shrink-0 items-center gap-2 border-b border-[var(--ok-divider)] px-4 py-2"
-        >
-          <span v-if="downloadRunning" class="truncate text-xs tabular-nums text-[var(--ok-text-muted)]">
-            下载中 {{ downloadStatus?.completed ?? 0 }}/{{ downloadStatus?.total ?? 0 }}
-            <template v-if="(downloadStatus?.failed ?? 0) > 0">（失败 {{ downloadStatus?.failed }}）</template>
-            <template v-if="downloadStatus?.currentTitle"> · {{ downloadStatus.currentTitle }}</template>
-          </span>
-          <span v-else class="truncate text-xs text-[var(--ok-danger)]">
-            {{ downloadStatus?.error || '下载失败' }}
-          </span>
-        </div>
-
         <SongListPanel
           variant="remote"
           class="min-h-0 flex-1"
@@ -149,20 +125,7 @@
           :context-key="String(selectedId ?? '')"
           @play="onPlaySong($event)"
           @refresh="onRefresh"
-        >
-          <template #row-action="{ song }">
-            <button
-              type="button"
-              class="inline-flex cursor-pointer items-center justify-center rounded-lg border border-[var(--ok-border)] p-1.5 text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-              :disabled="isDownloadDisabled(song.songId)"
-              :title="downloadTitle(song.songId)"
-              :aria-label="`下载 ${song.title} 到本地`"
-              @click="onDownloadSong(song.songId)"
-            >
-              <Download class="h-3.5 w-3.5" />
-            </button>
-          </template>
-        </SongListPanel>
+        />
       </template>
 
       <div v-else class="flex flex-1 items-center justify-center text-sm text-[var(--ok-text-muted)]">
@@ -218,7 +181,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { Download, ListMusic, RefreshCw, Trash2 } from '@lucide/vue';
+import { ListMusic, RefreshCw, Trash2 } from '@lucide/vue';
 import PlaylistListPanel from '../components/PlaylistListPanel.vue';
 import SongListPanel from '../components/SongListPanel.vue';
 import OnlinePlaylistPageHeader from '../components/playlists/OnlinePlaylistPageHeader.vue';
@@ -234,12 +197,7 @@ import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import type { NeteaseAccountController } from '../composables/useNeteaseAccount.js';
 import type { ImportPreview, OnlineImportProgress } from '../composables/useImport.js';
 import type { NeteaseAccountState } from '../composables/useOnlinePlaylistEntry.js';
-import type {
-  RemoteDownloadStatus,
-  RemotePlaylistDetail,
-  RemotePlaylistDetailTrack,
-  RemotePlaylistSummary
-} from '@shared/types/remote.js';
+import type { RemotePlaylistDetail, RemotePlaylistSummary } from '@shared/types/remote.js';
 
 interface Props {
   playlists: RemotePlaylistSummary[];
@@ -248,7 +206,6 @@ interface Props {
   isLoadingList: boolean;
   isLoadingDetail: boolean;
   error: string;
-  downloadStatus: RemoteDownloadStatus | null;
   isSyncing: boolean;
   isDeleting: boolean;
   deleteError: string;
@@ -272,8 +229,6 @@ interface Props {
   onSelect: (playlistId: number | null) => void;
   onRefresh: () => void;
   onSync: () => void;
-  onDownloadAll: () => void;
-  onDownloadSong: (songId: string) => void;
   onDeletePlaylist: (playlistId: number) => Promise<boolean>;
   onClearDeleteError: () => void;
   onPlaySong: (payload: SongListPlayPayload) => void;
@@ -305,8 +260,7 @@ const onOpenLoginDialog = () => props.onOpenLoginDialog();
 const onOpenImportDialog = () => props.onOpenImportDialog();
 const onDeleteDialogOpenChange = (value: boolean) => props.onDeleteDialogOpenChange(value);
 
-const downloadRunning = computed(() => props.downloadStatus?.state === 'running');
-const actionBusy = computed(() => props.isDeleting || props.isSyncing || downloadRunning.value);
+const actionBusy = computed(() => props.isDeleting || props.isSyncing);
 const deleteTarget = ref<{ rowId: number; name: string } | null>(null);
 
 const openDeleteDialog = () => {
@@ -355,42 +309,11 @@ const rows = computed<SongListRow[]>(() =>
     }
   }))
 );
-
-/** 行尾下载按钮的状态判据回查原曲目（`rows` 已丢弃 localSongId/lyricState 的原始语义）。 */
-const trackBySongId = computed(() => {
-  const map = new Map<string, RemotePlaylistDetailTrack>();
-  for (const track of props.detail?.tracks ?? []) {
-    map.set(track.songId, track);
-  }
-  return map;
-});
-
-const isDownloadDisabled = (songId: string): boolean => {
-  const track = trackBySongId.value.get(songId);
-  if (!track) {
-    return true;
-  }
-  return Boolean(track.localSongId) || track.lyricState !== 'ok' || actionBusy.value;
-};
-
-const downloadTitle = (songId: string): string => {
-  const track = trackBySongId.value.get(songId);
-  if (!track) {
-    return '下载到本地';
-  }
-  if (track.localSongId) {
-    return '已下载为本地';
-  }
-  if (track.lyricState !== 'ok') {
-    return '无歌词的曲目不会下载（落盘后不入库）';
-  }
-  return '下载到本地';
-};
 </script>
 
 <style scoped>
 /* 详情壳自己判断可用宽度：视口断点会被 72px 侧栏与左栏偏差放大。
-   容器窄到放不下标题 + 三个动作时，让动作整行换到第二行，标题不再被挤成省略号。 */
+   容器窄到放不下标题 + 两个动作时，让动作整行换到第二行，标题不再被挤成省略号。 */
 .playlist-detail-shell {
   container-type: inline-size;
 }

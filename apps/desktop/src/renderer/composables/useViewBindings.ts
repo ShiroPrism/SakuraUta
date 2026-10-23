@@ -319,7 +319,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           isLoadingList: playlists.isLoadingList.value,
           isLoadingDetail: playlists.isLoadingDetail.value,
           error: playlists.error.value,
-          downloadStatus: playlists.downloadStatus.value,
           isSyncing: playlists.isSyncing.value,
           isDeleting: playlists.isDeleting.value,
           deleteError: playlists.deleteError.value,
@@ -327,8 +326,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onSelect: nav.navigateToPlaylist,
           onRefresh: playlists.refresh,
           onSync: playlists.syncPlaylist,
-          onDownloadAll: playlists.downloadAll,
-          onDownloadSong: playlists.downloadTrack,
           onDeletePlaylist: playlists.deletePlaylist,
           onClearDeleteError: playlists.clearDeleteError,
           // 行内播放：与「歌曲」「文件夹」同一条边（当前可见列表快照 + 从 0 秒整曲）。

@@ -41,7 +41,7 @@ export interface RemotePlaylistDetailTrack {
    */
   playable: boolean;
   unplayableReason: string | null;
-  /** 已下载为本地后的本地 songId（未下载为 null）——详情页据此显示「本地」。 */
+  /** 历史已本地化后的本地 songId；产品不再产生新值（ADR-0050），仅保留兼容读取。 */
   localSongId: string | null;
   /** 封面身份（`pic_id`）；封面按独立资源经 `/api/cover-file?songId=` 运行时解析。 */
   coverPicId: string | null;
@@ -56,16 +56,4 @@ export interface RemotePlaylistDetail {
 
 export interface RemotePlaylistsResponse {
   playlists: RemotePlaylistSummary[];
-}
-
-/** 下载为本地任务的进度快照（ADR-0042；main 侧服务与 renderer 共用形状）。 */
-export interface RemoteDownloadStatus {
-  state: 'idle' | 'running' | 'done' | 'cancelled' | 'failed';
-  total: number;
-  completed: number;
-  failed: number;
-  currentTitle?: string;
-  error?: string;
-  startedAt: number;
-  finishedAt: number;
 }

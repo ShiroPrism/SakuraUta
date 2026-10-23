@@ -147,7 +147,7 @@ test('歌单详情动作使用真实 Button 组件（漏 import 会退化成原�
     'PlaylistView 必须显式引入 Button；否则 <Button> 会被当成原生元素渲染'
   );
   const detailActions = viewTemplate.match(/<div class="playlist-detail-actions[\s\S]*?<\/div>/)?.[0] ?? '';
-  assert.equal((detailActions.match(/<Button\b/g) ?? []).length, 3, '同步 / 下载全部 / 删除都应使用 Button 组件');
+  assert.equal((detailActions.match(/<Button\b/g) ?? []).length, 2, '同步 / 删除都应使用 Button 组件');
   assert.match(detailActions, /删除/, '详情动作区应提供删除入口');
 });
 

@@ -19,7 +19,7 @@
  *   （`useDerivedDataRefresh` 的 `onLibraryUpdated`、`useWindowControls` 等）。
  */
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
-import type { RemoteDownloadStatus, RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
+import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
 import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
 import type { SongLine } from '../types/media.js';
 import { API_BASE } from './apiBase.js';
@@ -192,7 +192,7 @@ export const apiClient = {
     );
   },
 
-  /** 删除在线歌单记录（不删本地下载文件）：孤儿远程曲目与其歌词投影由 main/indexer 清理。 */
+  /** 删除在线歌单记录（不删本地文件）：孤儿远程曲目与其歌词投影由 main/indexer 清理。 */
   remotePlaylistDelete(playlistId: number): Promise<{ deleted: true; removedTracks: number; retainedTracks: number }> {
     return apiDelete(`/api/remote-playlists?id=${encodeURIComponent(String(playlistId))}`, '删除在线歌单');
   },
@@ -204,23 +204,6 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: playlistId })
     });
-  },
-
-  /** 下载为本地（批 2，ADR-0042）：整单或缺省为全部可下载曲目，`songIds` 指定单曲。 */
-  remotePlaylistDownload(input: {
-    playlistId: number;
-    songIds?: string[];
-  }): Promise<{ started: boolean; total: number }> {
-    return request<{ started: boolean; total: number }>('/api/remote-playlists/download', '下载到本地', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(input)
-    });
-  },
-
-  /** 下载进度轮询（批 2，ADR-0042）。 */
-  remoteDownloadStatus(): Promise<RemoteDownloadStatus> {
-    return request<RemoteDownloadStatus>('/api/remote-playlists/download-status', '下载进度请求');
   },
 
   /** 时长回写（播放器实测时长，ADR-0004）。 */

@@ -1,0 +1,6 @@
+{"file": "AGENTS.md", "reason": "全仓硬约束：HTTP-first、索引族边界、文档入口与验证要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端在线歌单回归清单、main/renderer 边界与任务句柄约束"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "renderer composable 状态、异步与播放上下文约束"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "PlaylistView / SongListPanel 的 props、插槽与展示边界"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 renderer / HTTP / main / worker / indexer 的删除边界"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "避免下载/缓存/落盘导入能力误合并或重复实现"}

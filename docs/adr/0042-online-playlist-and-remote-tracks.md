@@ -1,7 +1,7 @@
 # ADR-0042: 在线歌单与远程曲目——歌词本地化入搜索、动态直链播放、缓存与曲库分离
 
 - 状态：已接受（2026-10-04）
-- 相关：ADR-0041（本 ADR **有意修订**其被否决方案与决策 7，反转理由见下）· ADR-0038（四条边界 / 索引族）· ADR-0039（收口）· ADR-0011（用户数据表分层债务，本 ADR 成为兑现的强制函数）· ADR-0007（两阶段入库）· ADR-0020（词典标识入缓存键）· ADR-0027（`video:` 命名空间先例）· ADR-0030（schema 命名与收敛点）· ADR-0018（曲库版本）· ADR-0026（播放互斥，不受影响）
+- 相关：ADR-0041（本 ADR **有意修订**其被否决方案与决策 7，反转理由见下）· ADR-0038（四条边界 / 索引族）· ADR-0039（收口）· ADR-0011（用户数据表分层债务，本 ADR 成为兑现的强制函数）· ADR-0007（两阶段入库）· ADR-0020（词典标识入缓存键）· ADR-0027（`video:` 命名空间先例）· ADR-0030（schema 命名与收敛点）· ADR-0018（曲库版本）· ADR-0026（播放互斥，不受影响）· **ADR-0050（永久下载退出；本 ADR 的下载决策被其修订）**
 
 ## 背景
 
@@ -29,18 +29,18 @@
 
 ## 决策
 
-1. **双模式导入**：「仅保存在线」= 建立在线歌单 + 抓取歌词进搜索语料，不下载音频；「下载全部到本地」= 在此基础上复用 ADR-0041 的落盘链路。两种模式都**先落在线歌单记录**（0.40.0 的「一次性快照」升级为持久镜像）；对同一歌单重复导入 = 走同步语义。**在线模式下无歌词曲目仍进目录**（UI 显式「歌词 ✗」）；「无歌词 = 失败不落盘」只在下载模式继续成立。
+1. **仅保存在线**：建立在线歌单 + 抓取歌词进搜索语料，不下载音频。重复导入 = 走同步语义。**在线模式下无歌词曲目仍进目录**（UI 显式「歌词 ✗」）。「下载全部到本地」曾作为第二种模式存在，已由 **ADR-0050（2026-10-23）** 退出产品面；ADR-0041 的落盘导入（landing）仍保留为独立 API，不属于在线歌单详情下载。
 2. **数据分层与落位（同库）**：不建第二个数据库、不做联合搜索。索引库新增三张**用户数据表**：`remote_playlists` / `remote_tracks` / `remote_playlist_tracks`（provider、externalId、元数据、`lyric_lrc` 权威歌词文本、来源解析结果、`local_song_id` 关联、`last_synced_at` 等）。`rebuild` 的枚举式 DELETE **不触碰**它们。远程歌词在 `song_lyrics` / `lyric_tokens` 中的 `remote:` 行是**投影**（派生数据）：rebuild 清空后由收尾链中的 `reproject` 任务重建（见决策 7），投影可从 `remote_tracks.lyric_lrc` 幂等再生。`song_state` **不承载**远程行（`text_path/media_path NOT NULL` 保持不动），`/api/songs` 保持纯本地语义（文件夹树、曲库页不被污染）。
 3. **songId 命名空间**：`remote:<provider>:<externalId>`（对齐 `video:` 先例；`mediaKindOfSongId` 天然归 `audio`；以 songId 为键的既有派生缓存天然不碰远程）。前缀常量与解析函数落 `@okashi/core` 单一来源（`REMOTE_SONG_ID_PREFIX` / `isRemoteSongId` / `parseRemoteSongId`），`stripMediaPrefix` 语义不动。**展示元数据由主进程解析**：`GroupedSearchResult` 增 `displayTitle` / `displayArtist` / `origin`，本地条目沿用 songId 派生（逐字不变），远程条目从 `remote_tracks` 解析；renderer 不得把 `remote:` id 当标题渲染。
-4. **歌词权威副本与投影退役**：`remote_tracks.lyric_lrc`（平台歌词 + `tlyric` 按同时间戳合并后的完整 LRC 文本）是权威副本；投影走**既有两阶段入库路径**（`parseLrcWithStats` → `tokenizeFallback` → `buildRecordsFromTokens` → `upsertWithDb`，兜底 token 先可搜，`enrich` 后换真 token）。同步时歌词**只补缺不覆盖**。**下载为本地成功后投影退役**（删除该 `remote:` songId 的 `song_lyrics` 行；`lyric_tokens` 显式同删）——同一首歌在搜索里只有本地一个身份，避免双份命中与词频翻倍；`remote_tracks` 保留并记 `local_song_id`。**纯文本（无时间轴）歌词不收**：`song_lyrics.timestamp NOT NULL`，无承载形态；UI 按「歌词 ✗（无时间轴）」明示。
+4. **歌词权威副本与投影退役**：`remote_tracks.lyric_lrc`（平台歌词 + `tlyric` 按同时间戳合并后的完整 LRC 文本）是权威副本；投影走**既有两阶段入库路径**（`parseLrcWithStats` → `tokenizeFallback` → `buildRecordsFromTokens` → `upsertWithDb`，兜底 token 先可搜，`enrich` 后换真 token）。同步时歌词**只补缺不覆盖**。**历史已本地化的曲目**（`local_song_id` 非空）须保持投影退役（删除该 `remote:` songId 的 `song_lyrics` 行；`lyric_tokens` 显式同删）——同一首歌在搜索里只有本地一个身份，避免双份命中与词频翻倍；`remote_tracks` 保留并记 `local_song_id`。产品不再产生新的本地化关联（ADR-0050），但该守卫继续保留。**纯文本（无时间轴）歌词不收**：`song_lyrics.timestamp NOT NULL`，无承载形态；UI 按「歌词 ✗（无时间轴）」明示。
 5. **播放路径（单点分流 + main 代理）**：renderer 的 `getSongAudioUrl` 对 `remote:` 前缀分流到 `API_BASE/api/remote-audio?songId=…`；main 端点：解析 songId → 查 `remote_tracks`（未知 404）→ 命中磁盘缓存则本地文件 Range 流式（批 2）→ 否则解析播放直链（**进程内 TTL 缓存 + 同一 songId 单飞去重**）→ 上游 Range 直通透传 200/206 → 上游失效（403/404）**重解析一次** → 仍失败显式 502（不静默）。**播放直链不持久化**；不建第二播放器/队列/传输。封面同构：`/api/cover-file` 增 `remote:` 分支（按 `pic_id` 运行时解析）与 `?playlistId=` 分支（歌单封面）。
 6. **缓存与歌词分离**：音频缓存（批 2）= 独立后台抓取任务（不阻塞播放、不做播放 tee）：`data/cache/remote-audio/`、文件名 `sha1(remote:<provider>:<id>)`、`.part` → rename 原子提交、并发上限 2、in-flight 去重、启动清孤儿、MIME/首字节/大小校验、2 GB 上限 + 按最后使用 LRU 批删、pin 保护正在播放与队列中的曲目、状态（hit/miss/抓取中）经 HTTP 暴露。封面缓存独立 `data/cache/covers/`。缓存目录在扫描根之外；且即使被扫描根覆盖，无 `.lrc` 的缓存文件不满足入库配对条件（双保险）。**音频缓存不是曲库**。
-7. **任务模型（索引族扩为六类）**：新增 `import-online`（worker 内直调 `@okashi/music-import`：拉歌单 → 逐曲解析取源/歌词 → 经 `@okashi/indexer` 写 `remote_*` 与投影；取消 = terminate，**已落库的逐曲进度保留**，重跑 = 续传）与 `reproject`（把 `remote_tracks.lyric_lrc` 幂等重投影进 `song_lyrics`，运行在 rebuild 收尾链中、**先于 enrich**）。`import-online` 完成后触发既有后台链的 enrich。抢先规则：`index/rebuild` 可抢先 `import-online` 与 `backfill/enrich/reproject`；`import-online` 可抢先 `backfill/enrich/reproject`；同类并发仍由调用方状态机阻止。ADR-0038 决策 1 的族清单由四条修订为六条（本 ADR 记录；worker 首次承担网络 I/O，music-import 是纯 Node 包，可接受）。
+7. **任务模型（索引族扩为六类）**：新增 `import-online`（worker 内直调 `@okashi/music-import`：拉歌单 → 逐曲解析取源/歌词 → 经 `@okashi/indexer` 写 `remote_*` 与投影；取消 = terminate，**已落库的逐曲进度保留**，重跑 = 续传）与 `reproject`（把 `remote_tracks.lyric_lrc` 幂等重投影进 `song_lyrics`，运行在 rebuild 收尾链中、**先于 enrich**）。`import-online` 完成后触发既有后台链的 enrich。抢先规则：`index/rebuild` 可抢先 `import-online` 与 `backfill/enrich/reproject`；`import-online` 可抢先 `backfill/enrich/reproject`；同类并发仍由调用方状态机阻止。ADR-0038 决策 1 的族清单由四条修订为六条（本 ADR 记录；worker 首次承担网络 I/O，music-import 是纯 Node 包，可接受）。**ADR-0050（2026-10-23）** 移除 `download-remote`，族清单仍为六类。
 
    > ⚠️ **2026-10-05 修订注记（收尾链改为状态驱动收敛，0.43.2）**：上线首日在真实库暴露竞态 —— rebuild 结束时会兑现一个待办变更（「保存并重建」前排队的文件变更），其 2s 防抖恰好落在收尾链 `reproject` 的运行窗口内；自动增量索引按本条抢先规则取消了这个 light 任务，而链在「被取消」时整体中止、增量索引自己的链不带 reproject ⇒ 远程投影永久缺失（无启动自愈）。**「抢占者自带新链」的不变式对 reproject 不成立**。修订四点：① `reproject` 改为**收敛式**（只补「有歌词、未下载为本地、缺投影」的曲目，无缺空转），**每条收尾链**（index / rebuild / import）都先于 enrich 跑它 —— 任何链都能补缺，抢占只损失一次空转；② 新增**启动收敛**：应用启动即排一次「重投影 + enrich」链（不跑 backfill），兜住关软件 / 崩溃中断的窗口；③ 投影写路径补**退役守卫**（`local_song_id IS NOT NULL` 的已下载曲目不得复投影 —— 旧实现会让 rebuild 后的重投影把退役投影复活成双身份，与决策 4 相悖的既有缺陷）；④ 在线导入的**逐曲投影移出导入热路径**（逐曲只落 `remote_tracks`，投影由结束后的收敛链统一补；取消 / 失败但已有落库曲目同样收敛）。`/api/settings` 新增 `backgroundPhase` 观测字段（收尾链当前步 / 最近错误，失败不静默）。
 8. **同步语义（批 2 完整 UI）**：仅手动触发。更新歌单元数据 + 成员与顺序 + 曲目元数据；歌词只补缺；移除的曲目退出搜索语料（其缓存文件转为可淘汰；**已下载的本地文件不受影响**）；无歌单归属且无本地链接的 `remote_tracks` 记录删除。同步只触碰 remote 表与投影，不触碰本地曲库任何行。
 9. **曲库版本**：在线语料变更（导入/同步/重投影/投影退役）推进曲库版本（`emitLibraryUpdated` 新增 reason），复用既有事件 + HTTP 探测与 renderer 派生缓存失效机制。
-10. **实施分批**：批 1 = 在线歌单目录 + 歌词本地化进搜索 + 动态直链在线播放 + 导入模式/歌单视图 + 远程元数据展示（无磁盘缓存、无同步按钮、无下载）；批 2 = 磁盘缓存治理 + 同步入口 + 下载为本地 + 封面磁盘缓存 + 缓存状态列。schema 与模型一次设计完，避免批间返工。
+10. **实施分批**：批 1 = 在线歌单目录 + 歌词本地化进搜索 + 动态直链在线播放 + 导入模式/歌单视图 + 远程元数据展示（无磁盘缓存、无同步按钮、无下载）；批 2 = 磁盘缓存治理 + 同步入口 + 封面磁盘缓存 + 缓存状态列。**ADR-0050（2026-10-23）** 移除「下载为本地」；批 2 不再包含该能力。schema 与模型一次设计完，避免批间返工。
 
 ## 被否决的替代方案
 
@@ -57,7 +57,7 @@
 
 **优点**：歌词一次入搜，注音/罗马音/分词/词典/词频/五十音/Anki 全链路自动可用；播放/封面走本地端点，renderer 零新通道；缓存与曲库彻底分离，indexer 与扫描语义不被污染；「用户数据表分层」这一 ADR-0011 遗留债被本次需求强制清偿；schema 改动收敛在 `@okashi/indexer` 单处。
 
-**代价**：worker 承担网络 I/O（新领域）；`remote:` 行的生命周期需要「投影 = 派生」纪律（下载退役、rebuild 重投影、同步补缺）；本 ADR 反转 ADR-0041 的三条被否决方案，文档需要并列阅读；依赖逆向接口，失败必须显式可见（ADR-0011）。
+**代价**：worker 承担网络 I/O（新领域）；`remote:` 行的生命周期需要「投影 = 派生」纪律（历史本地化退役、rebuild 重投影、同步补缺）；本 ADR 反转 ADR-0041 的三条被否决方案，文档需要并列阅读；依赖逆向接口，失败必须显式可见（ADR-0011）。**ADR-0050（2026-10-23）** 进一步移除了永久下载能力，在线歌单只保留元数据、歌词投影、在线播放与可淘汰缓存。
 
 **留白（明确不做，后续另立决策）**：本地歌单（用户自建）真实化；无时间轴歌词入库；播放直链与封面的磁盘持久化解析结果；多 provider 登录态/VIP；音质选择；缓存设置页（上限为常量）；远程曲目参与 Anki 以外的导出。
 
@@ -88,8 +88,8 @@ ADR-0045 落地「网易云账号连接」：新解析通道 `'netease-session'`
    `deleteLyricsForSongIds` / `deleteRemoteTrackRows`），main 的 `remotePlaylistService` 只做
    忙判定 + 短事务编排；连接经 `indexDb.openIndexWrite`，跨进程互斥经 `withIndexWriteLock`
    （mode 复用 `'remote-sync'`）。写锁被占时显式返回 423，不吞成「删除成功」。
-5. **不新增 worker 任务**：删除无网络 I/O、无进度 / 取消语义，是一次短事务；索引族仍为七类
-   （ADR-0038 决策 1 的族清单不变）。导入 / 同步 / 下载 / 索引族任务运行时拒绝删除（409），
+5. **不新增 worker 任务**：删除无网络 I/O、无进度 / 取消语义，是一次短事务；索引族为六类
+   （ADR-0038 决策 1 的族清单；ADR-0050 已移除 `download-remote`）。导入 / 同步 / 索引族任务运行时拒绝删除（409），
    不取消、不抢占用户任务。
 6. **版本推进**：删除成功后 `emitLibraryUpdated('remote-delete')`，搜索命中 / 词频 / 五十音
    等派生缓存随曲库版本失效刷新。删除当前正在播放的曲目**不主动停播、不清队列**；管理动作

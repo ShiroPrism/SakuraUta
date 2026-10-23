@@ -339,7 +339,7 @@ export function replaceRemotePlaylistTracks(db: Database.Database, playlistId: n
 
 /**
  * 列出「缺投影」的曲目（收敛式重投影的取数口，ADR-0042 决策 7 的 2026-10-05 修订注记）：
- * 有权威歌词、**未退役**（未下载为本地）、且 `song_lyrics` 里尚无该 songId 的投影行。
+ * 有权威歌词、**未退役**（未本地化）、且 `song_lyrics` 里尚无该 songId 的投影行。
  *
  * 缺投影 = 需要补投影；已退役投影的曲目**必须排除** —— 否则收敛会把双身份复活
  * （同一首歌在搜索里同时以本地与远程出现、词频翻倍，与决策 4 相悖）。
@@ -429,7 +429,7 @@ export interface DeleteRemotePlaylistResult {
  * 调用方负责事务与索引库写锁。判定只针对删除前捕获的成员 songId，刻意不复用全局
  * `findOrphanRemoteSongIds` —— 后者会把与本次删除无关的历史孤儿一并清掉。
  *
- * 保留优先级：仍被其他歌单引用 > 已下载为本地（`local_song_id IS NOT NULL`）> 孤儿。
+ * 保留优先级：仍被其他歌单引用 > 历史已本地化（`local_song_id IS NOT NULL`）> 孤儿。
  */
 export function deleteRemotePlaylistRow(db: Database.Database, playlistId: number): DeleteRemotePlaylistResult {
   const playlist = db.prepare('SELECT id FROM remote_playlists WHERE id = ?').get(playlistId) as
@@ -513,7 +513,7 @@ export function deleteLyricsForSongIds(db: Database.Database, songIds: string[])
   db.prepare(`DELETE FROM song_lyrics WHERE song_id IN (${placeholders})`).run(...songIds);
 }
 
-/** 标记远程曲目已下载为本地（ADR-0042）：写 `local_song_id`；返回是否命中该行。 */
+/** 标记远程曲目为历史已本地化（ADR-0042；产品不再产生新值，ADR-0050）：写 `local_song_id`。 */
 export function markRemoteTrackDownloadedRow(
   db: Database.Database,
   songId: string,

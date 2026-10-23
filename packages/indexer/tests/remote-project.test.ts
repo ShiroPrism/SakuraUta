@@ -7,7 +7,7 @@
  *    `reprojectRemoteLyrics()` 必须能幂等再生（收敛式：只补缺投影，无缺时空转）；
  * 3. 增量 `index()` 的删除链路不影响 `remote:` 行；
  * 4. `finalizeRemotePlaylist` 的成员替换与孤儿清理（行 + 投影一起删）；
- * 5. 已下载为本地（投影退役）的曲目**不得被重投影复活**（决策 4：禁双身份）。
+ * 5. 历史已本地化（投影退役）的曲目**不得被重投影复活**（决策 4：禁双身份）。
  *
  * ⚠️ 环境无关（仓库纪律）：夹具全部在 `fs.mkdtemp(os.tmpdir())` 下，不指向真实曲库根。
  */
@@ -271,14 +271,14 @@ test('finalizeRemotePlaylist：成员替换 + 跨歌单引用不算孤儿 + 无�
   }
 });
 
-test('已下载为本地（投影退役）：单曲投影与收敛重投影都不得复活投影', async () => {
+test('历史已本地化（投影退役）：单曲投影与收敛重投影都不得复活投影', async () => {
   const { dir, dbPath } = await makeFixture();
   const indexer = makeIndexer(dir, dbPath);
 
   const songId = await indexer.upsertRemoteTrack({
     provider: 'netease',
     externalId: '5001',
-    title: '已下载曲目',
+    title: '历史已本地化曲目',
     artists: ['X'],
     lyricState: 'ok',
     lyricLrc: REMOTE_LRC_A
@@ -422,16 +422,20 @@ test('deleteRemotePlaylistRow：共有曲目保留，另一张歌单成员与投
   }
 });
 
-test('deleteRemotePlaylistRow：已下载曲目、本地曲库与 song_state 保留', async () => {
+test('deleteRemotePlaylistRow：历史已本地化曲目、本地曲库与 song_state 保留', async () => {
   const { dir, dbPath } = await makeFixture();
   const indexer = makeIndexer(dir, dbPath);
   await indexer.index();
 
-  const playlistId = await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'DEL3', name: '已下载' });
+  const playlistId = await indexer.upsertRemotePlaylist({
+    provider: 'netease',
+    externalId: 'DEL3',
+    name: '历史已本地化'
+  });
   const downloadedId = await indexer.upsertRemoteTrack({
     provider: 'netease',
     externalId: '6301',
-    title: '已下载曲目',
+    title: '历史已本地化曲目',
     artists: ['X'],
     lyricState: 'ok',
     lyricLrc: REMOTE_LRC_A
@@ -461,12 +465,12 @@ test('deleteRemotePlaylistRow：已下载曲目、本地曲库与 song_state 保
   const readDb = new Database(dbPath, { readonly: true });
   try {
     const record = readRemoteTrackRecord(readDb, downloadedId);
-    assert.ok(record, '已下载曲目的 remote_tracks 行必须保留');
+    assert.ok(record, '历史已本地化曲目的 remote_tracks 行必须保留');
     assert.equal(record?.localSongId, 'local-downloaded-1');
   } finally {
     readDb.close();
   }
-  assert.equal(countRemoteLyricRows(dbPath, downloadedId), 0, '下载时已退役，删除歌单也不复活');
+  assert.equal(countRemoteLyricRows(dbPath, downloadedId), 0, '历史本地化时已退役，删除歌单也不复活');
   assert.equal(
     readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_state')[0]?.count,
     songStateBefore,

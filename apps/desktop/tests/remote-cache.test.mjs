@@ -2,7 +2,7 @@
  * 远程缓存维护的离线用例（`remoteAudioCacheService.runMaintenance`，ADR-0042 决策 6）。
  *
  * 环境无关：夹具全部在 `fs.mkdtemp(os.tmpdir())` 下；**零网络**（只测维护/清理，
- * 下载路径由 E2E 冒烟覆盖）。
+ * 播放抓取由实机冒烟覆盖）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

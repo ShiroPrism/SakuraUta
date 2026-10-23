@@ -1,15 +1,15 @@
 /**
- * 索引族任务运行器（ADR-0038 决策 5；族清单 2026-10-04 由四条扩为七条，ADR-0042）。
+ * 索引族任务运行器（ADR-0038 决策 5；族清单 2026-10-04 由四条扩为六条，ADR-0042/0050）。
  *
  * 契约：
  * - 族内**同一时刻至多一个**任务（index / rebuild / backfill-durations / enrich-tokens /
- *   import-online / reproject / download-remote）；⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。
+ *   import-online / reproject）；⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。
  *   跨进程那一层（桌面端 vs CLI、多个进程指向同一 dbPath）由 `@okashi/indexer` 的索引库写锁负责，
  *   两层不是冗余（ADR-0038 决策 1 的 2026-10-03 修订注记；事故见 change-log/0.39.2.md）；
  * - `startIndexTask` 返回句柄 `{ runId, kind, startedAt, cancel(), done }`；
  * - 抢占有两种方向（ADR-0042）：
  *   ① `index`/`rebuild`（整表级重写）可抢先 light（backfill/enrich/reproject）与远程重写类
- *      （import-online / download-remote）；
+ *      （import-online）；
  *   ② 远程重写类可抢先 light；
  *   其余组合抛错（调用方的状态机本应阻止，属于编程错误）。
  * - `cancel()` = `worker.terminate()`，`done` 以 `{ ok: false, cancelled: true }` 收敛，
@@ -66,7 +66,7 @@ export function getCurrentIndexTask(): { kind: IndexWorkerMode; runId: string; s
 
 const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['backfill', 'enrich', 'reproject']);
 /** 「重写级」任务：与 index/rebuild 同类（可抢 light；被 index/rebuild 抢先）。 */
-const REMOTE_HEAVY_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['import-online', 'download-remote']);
+const REMOTE_HEAVY_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['import-online']);
 
 /**
  * 抢占有向（ADR-0042）：见文件头契约。

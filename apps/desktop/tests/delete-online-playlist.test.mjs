@@ -82,16 +82,6 @@ function makeCtx(overrides = {}) {
     listPlaylists: () => [],
     getPlaylistDetail: () => null,
     syncPlaylist: () => ({ ok: true }),
-    startDownload: async () => ({ ok: true, total: 0 }),
-    getDownloadStatus: () => ({
-      state: 'idle',
-      total: 0,
-      completed: 0,
-      failed: 0,
-      startedAt: 0,
-      finishedAt: 0
-    }),
-    cancelDownload: () => false,
     deletePlaylist: async () => ({ ok: true, removedTracks: 2, retainedTracks: 1 }),
     ...overrides
   };
@@ -205,19 +195,18 @@ test('DELETE handler 不接管其它方法 / 其它路径', async () => {
   );
 });
 
-test('确认弹窗展示歌单名，并明确本地下载文件不会被删除', () => {
+test('确认弹窗展示歌单名，并明确本地文件与缓存不会被删除', () => {
   const dialog = readTemplate('components/playlists/DeleteOnlinePlaylistDialog.vue');
   assert.match(dialog, /playlistName/, '弹窗必须接收并展示歌单名');
-  assert.match(dialog, /只移除在线歌单记录，已下载到本地的歌曲文件不会被删除。/, '必须明确本地文件边界');
+  assert.match(dialog, /只移除在线歌单记录，不会删除本地曲库文件或播放缓存。/, '必须明确本地文件与缓存边界');
   assert.match(dialog, /删除中…/, '处理中状态必须可见');
   assert.match(dialog, /删除歌单/, '确认按钮文案必须是「删除歌单」');
   assert.match(dialog, /:disabled="isDeleting"/, '删除中必须禁用重复提交');
 });
 
-test('main 用例：忙判定覆盖导入 / 下载 / 索引族，写入只经 openIndexWrite + 唯一写锁', () => {
+test('main 用例：忙判定覆盖导入 / 索引族，写入只经 openIndexWrite + 唯一写锁', () => {
   const source = fs.readFileSync(path.join(here, '..', 'src', 'main', 'services', 'remotePlaylistService.ts'), 'utf8');
   assert.match(source, /importService\.isRunning\(\)/, '必须拒绝导入运行中');
-  assert.match(source, /remoteDownloadService\.isRunning\(\)/, '必须拒绝下载运行中');
   assert.match(source, /getCurrentIndexTask\(\) !== null/, '必须拒绝索引族任务运行中');
   assert.match(source, /withIndexWriteLock\(input\.dbPath, 'remote-sync'/, '必须走唯一跨进程写锁');
   assert.match(source, /openIndexWrite\(input\.dbPath\)/, '必须走 indexDb 唯一写连接');
@@ -226,20 +215,12 @@ test('main 用例：忙判定覆盖导入 / 下载 / 索引族，写入只经 op
   assert.match(source, /isIndexWriteLockedError\(error\)/, '写锁冲突必须映射为 locked');
 });
 
-test('详情头部：删除按钮与同步 / 下载共用 busy 判据，处理中禁用行下载', () => {
+test('详情头部：删除按钮与同步共用 busy 判据', () => {
   const view = readTemplate('views/PlaylistView.vue');
   const viewSource = readSource('views/PlaylistView.vue');
   assert.match(view, /class="playlist-detail-actions[\s\S]*?删除/, '详情动作区必须有删除入口');
-  assert.match(
-    viewSource,
-    /const actionBusy = computed\(\(\) => props\.isDeleting \|\| props\.isSyncing \|\| downloadRunning\.value\)/
-  );
-  assert.equal(
-    (view.match(/:disabled="actionBusy"/g) ?? []).length,
-    3,
-    '同步 / 下载全部 / 删除三个动作都必须看同一 busy 判据'
-  );
-  assert.match(viewSource, /track\.lyricState !== 'ok' \|\| actionBusy\.value/, '删除中也必须禁用行内下载');
+  assert.match(viewSource, /const actionBusy = computed\(\(\) => props\.isDeleting \|\| props\.isSyncing\)/);
+  assert.equal((view.match(/:disabled="actionBusy"/g) ?? []).length, 2, '同步 / 删除两个动作都必须看同一 busy 判据');
   assert.match(
     viewSource,
     /deleteTarget\.value = props\.detail\s*\?\s*\{ rowId: props\.detail\.playlist\.rowId, name: props\.detail\.playlist\.name \}/,

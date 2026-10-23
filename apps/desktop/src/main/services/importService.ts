@@ -401,7 +401,7 @@ export type SyncStartResult = { ok: true } | { ok: false; code: 'busy' | 'not_fo
 /**
  * 同步一张已有在线歌单（批 2，ADR-0042 决策 8）：成员/元数据/顺序照常刷新，
  * **歌词只补缺**（已有歌词经 `knownLyrics` 注入 worker，命中即复用）；移除曲目经
- * `finalizeRemotePlaylist` 的孤儿清理退出语料；已下载的本地文件与记录不受影响。
+ * `finalizeRemotePlaylist` 的孤儿清理退出语料；历史已本地化的文件与记录不受影响。
  * 预校验同步返回（handler 据此给 409/404/401），任务本身 fire-and-forget。
  *
  * ADR-0045：账号歌单（`likelist:<uid>`）需要登录且账号一致（换号显式拒绝）；

@@ -32,7 +32,7 @@ export interface RemoteRowState {
   /** 歌词：ok = 已收时间轴歌词；untimed = 无时间轴；missing = 无歌词。 */
   lyric: 'ok' | 'untimed' | 'missing';
   /**
-   * 音频：local = 已下载为本地；online = 可在线尝试；restricted = 平台标 VIP/付费/版权受限，
+   * 音频：local = 历史已本地化；online = 可在线尝试；restricted = 平台标 VIP/付费/版权受限，
    * 仍可发起运行时取源；unavailable = 无法构造任何可取源身份。
    */
   audio: RemoteRowAudioState;

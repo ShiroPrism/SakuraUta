@@ -1,7 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import type { RemoteDownloadStatus } from '@shared/types/remote.js';
-
 import type { RemotePlaylistDetail, RemotePlaylistSummary } from '../services/remoteLibraryService.js';
 import type { SyncStartResult } from '../services/importService.js';
 import type { DeleteRemotePlaylistOutcome } from '../services/remotePlaylistService.js';
@@ -17,9 +15,6 @@ import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
  * | `GET /api/remote-playlists/detail?id=<rowId>` | 200 `RemotePlaylistDetail` | 400 非法 id / 404 不存在 |
  * | `DELETE /api/remote-playlists?id=<rowId>` | 200 `{deleted,removedTracks,retainedTracks}` | 400 / 404 / 409 忙 / 423 写锁被占 / 500 |
  * | `POST /api/remote-playlists/sync` `{id}` | 200 `{started:true}` | 400 / 404 不存在 / 409 忙 |
- * | `POST /api/remote-playlists/download` `{playlistId,songIds?}` | 200 `{started:true,total}` | 400 / 404 / 409 |
- * | `GET /api/remote-playlists/download-status` | 200 `RemoteDownloadStatus` | — |
- * | `POST /api/remote-playlists/download-cancel` | 200 `{cancelled:boolean}` | — |
  */
 
 const REMOTE_BODY_MAX_BYTES = 8 * 1024;
@@ -29,14 +24,6 @@ export interface RemotePlaylistHandlerContext {
   getPlaylistDetail: (playlistId: number) => RemotePlaylistDetail | null;
   deletePlaylist: (playlistId: number) => Promise<DeleteRemotePlaylistOutcome>;
   syncPlaylist: (playlistId: number) => SyncStartResult;
-  startDownload: (input: {
-    playlistId: number;
-    songIds?: string[];
-  }) => Promise<
-    { ok: true; total: number } | { ok: false; code: 'not_found' | 'busy' | 'empty' | 'failed'; message: string }
-  >;
-  getDownloadStatus: () => RemoteDownloadStatus;
-  cancelDownload: () => boolean;
 }
 
 function writeJson(res: ServerResponse, statusCode: number, payload: unknown): void {
@@ -181,72 +168,5 @@ export async function handleRemotePlaylistSyncRequest(
     return true;
   }
   writeJson(res, 200, { started: true });
-  return true;
-}
-
-/** `POST /api/remote-playlists/download` `{playlistId,songIds?}`：单曲 / 整单下载（批 2）。 */
-export async function handleRemotePlaylistDownloadRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  ctx: RemotePlaylistHandlerContext
-): Promise<boolean> {
-  if (req.url !== '/api/remote-playlists/download' || req.method !== 'POST') {
-    return false;
-  }
-
-  const parsed = await readBodyOrFail(req, res);
-  if (!parsed.ok) {
-    return true;
-  }
-  const playlistId = Number(parsed.body.playlistId);
-  if (!Number.isInteger(playlistId) || playlistId <= 0) {
-    writeJson(res, 400, { error: '缺少合法的 playlistId 参数' });
-    return true;
-  }
-  const rawSongIds = parsed.body.songIds;
-  let songIds: string[] | undefined;
-  if (rawSongIds !== undefined) {
-    if (!Array.isArray(rawSongIds) || rawSongIds.some((value) => typeof value !== 'string')) {
-      writeJson(res, 400, { error: 'songIds 必须是字符串数组' });
-      return true;
-    }
-    songIds = rawSongIds as string[];
-  }
-
-  const result = await ctx.startDownload({ playlistId, songIds });
-  if (!result.ok) {
-    const status = result.code === 'busy' ? 409 : result.code === 'not_found' ? 404 : 400;
-    writeJson(res, status, { error: result.message });
-    return true;
-  }
-  writeJson(res, 200, { started: true, total: result.total });
-  return true;
-}
-
-/** `GET /api/remote-playlists/download-status`：下载进度轮询（批 2）。 */
-export async function handleRemoteDownloadStatusRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  ctx: RemotePlaylistHandlerContext
-): Promise<boolean> {
-  if (req.url !== '/api/remote-playlists/download-status' || req.method !== 'GET') {
-    return false;
-  }
-
-  writeJson(res, 200, ctx.getDownloadStatus());
-  return true;
-}
-
-/** `POST /api/remote-playlists/download-cancel`：取消在飞下载（批 2）。 */
-export async function handleRemoteDownloadCancelRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  ctx: RemotePlaylistHandlerContext
-): Promise<boolean> {
-  if (req.url !== '/api/remote-playlists/download-cancel' || req.method !== 'POST') {
-    return false;
-  }
-
-  writeJson(res, 200, { cancelled: ctx.cancelDownload() });
   return true;
 }

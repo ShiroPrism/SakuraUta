@@ -56,11 +56,8 @@ import {
   type ImportHandlerContext
 } from '../handlers/importHandlers.js';
 import {
-  handleRemoteDownloadCancelRequest,
-  handleRemoteDownloadStatusRequest,
   handleRemotePlaylistDeleteRequest,
   handleRemotePlaylistDetailRequest,
-  handleRemotePlaylistDownloadRequest,
   handleRemotePlaylistSyncRequest,
   handleRemotePlaylistsRequest
 } from '../handlers/remoteHandlers.js';
@@ -102,7 +99,6 @@ import * as ankiService from '../services/ankiService.js';
 import * as importService from '../services/importService.js';
 import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
-import * as remoteDownloadService from '../services/remoteDownloadService.js';
 import * as remotePlaylistService from '../services/remotePlaylistService.js';
 import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
 import {
@@ -303,16 +299,8 @@ export async function startInProcessApiServer(): Promise<void> {
           dbPath: searchRuntime.getCurrentDbPath(),
           playlistRowId: playlistId
         }),
-      // 同步 / 下载（批 2，ADR-0042）：预校验同步返回，任务在 services 里 fire-and-forget。
-      syncPlaylist: (playlistId: number) => importService.startSync(playlistId, searchRuntime.getCurrentDbPath()),
-      startDownload: (input: { playlistId: number; songIds?: string[] }) =>
-        remoteDownloadService.startDownload({
-          dbPath: searchRuntime.getCurrentDbPath(),
-          playlistRowId: input.playlistId,
-          songIds: input.songIds
-        }),
-      getDownloadStatus: () => remoteDownloadService.getStatus(),
-      cancelDownload: () => remoteDownloadService.cancel()
+      // 同步（批 2，ADR-0042）：预校验同步返回，任务在 services 里 fire-and-forget。
+      syncPlaylist: (playlistId: number) => importService.startSync(playlistId, searchRuntime.getCurrentDbPath())
     };
 
     if (await handleRemotePlaylistsRequest(req, res, remotePlaylistCtx)) {
@@ -328,18 +316,6 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleRemotePlaylistSyncRequest(req, res, remotePlaylistCtx)) {
-      return;
-    }
-
-    if (await handleRemotePlaylistDownloadRequest(req, res, remotePlaylistCtx)) {
-      return;
-    }
-
-    if (await handleRemoteDownloadStatusRequest(req, res, remotePlaylistCtx)) {
-      return;
-    }
-
-    if (await handleRemoteDownloadCancelRequest(req, res, remotePlaylistCtx)) {
       return;
     }
 

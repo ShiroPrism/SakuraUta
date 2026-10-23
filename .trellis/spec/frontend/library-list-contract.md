@@ -109,7 +109,7 @@ const nodeId = song.dirPath;             // absolute directory from the backend,
 ### 3. Contracts
 
 - `variant='library'` renders **byte-identically** to before: columns `# / 歌曲 / 专辑 / 时长 / 大小`, sort menu 歌曲名/歌手/时长/文件大小/修改时间/文件路径, no `row-action`.
-- `variant='remote'` appends `歌词 / 音频 / 缓存 / 操作`; the three status cells read `SongListRow.remote` (display-state enums only — the panel must **not** import `@shared/types/remote`; the adapter/mapping lives in `PlaylistView`). The sort menu is restricted to 默认排序 / 歌曲名 / 歌手 / 时长.
+- `variant='remote'` appends only `歌词`; the VIP marker renders inline in the 歌曲 cell immediately before the artist. `SongListRow.remote` remains display-state enums only — the panel must **not** import `@shared/types/remote`; the adapter/mapping lives in `PlaylistView`. The sort menu is restricted to 默认排序 / 歌曲名 / 歌手 / 时长.
 - Row click emits `play` (play the whole song) in **both** variants, matching the library/folder semantics.
 - The trailing row action is a **sibling** of the row `<button>` (absolutely positioned over the last grid column) — never a nested `<button>` (invalid HTML, flagged by a11y audits).
 - Virtualization, filtering, locate-playing, cover preload and the `contextKey` scroll-reset are shared by both variants and must not be forked.

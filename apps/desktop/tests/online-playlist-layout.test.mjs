@@ -115,7 +115,7 @@ test('最小窗口宽度下详情头部允许动作换到下一行，不与标�
   assert.match(viewTemplate, /class="playlist-detail-actions flex shrink-0 items-center gap-2"/);
 });
 
-test('最小窗口宽度下左栏收窄、详情动作整行换位、远程表收起次要列', () => {
+test('最小窗口宽度下左栏收窄、详情动作整行换位、远程表收起专辑列', () => {
   assert.match(
     listSource,
     /\.playlist-rail\s*\{[\s\S]*?width:\s*clamp\(220px,\s*24vw,\s*280px\)/,
@@ -130,13 +130,20 @@ test('最小窗口宽度下左栏收窄、详情动作整行换位、远程表�
   assert.match(songListSource, /\.song-list-panel\s*\{[\s\S]*?container-type:\s*inline-size/);
   assert.match(
     songListSource,
-    /@container \(max-width: 620px\)[\s\S]*?\.remote-grid\s*\{[\s\S]*?grid-template-columns:\s*40px minmax\(0, 1fr\) 52px 64px 56px 44px/,
+    /@container \(max-width: 620px\)[\s\S]*?\.remote-grid\s*\{[\s\S]*?grid-template-columns:\s*40px minmax\(0, 1fr\) 52px 64px/,
     '远程表在窄容器里必须使用精简列网格'
   );
+  assert.match(songListSource, /\.remote-grid \.album-col\s*\{[\s\S]*?display:\s*none/, '专辑列在窄容器里必须收起');
+});
+
+test('在线歌单只保留歌词列；VIP 标识在歌曲列歌手名前，缓存列已移除', () => {
+  assert.match(songListSource, /<span class="text-center">歌词<\/span>/);
+  assert.doesNotMatch(songListSource, /<span class="text-center">音频<\/span>/, '音频列必须移除');
+  assert.doesNotMatch(songListSource, /cache-col/, '缓存列必须移除');
   assert.match(
     songListSource,
-    /\.remote-grid \.album-col,[\s\S]*?\.remote-grid \.cache-col\s*\{[\s\S]*?display:\s*none/,
-    '专辑与缓存列在窄容器里必须收起'
+    /song\.remote\?\.audio === 'restricted'[\s\S]*?VIP[\s\S]*?song\.artist/,
+    'VIP 标识必须位于歌手信息之前'
   );
 });
 

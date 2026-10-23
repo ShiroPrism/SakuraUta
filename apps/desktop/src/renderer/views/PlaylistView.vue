@@ -287,7 +287,7 @@ const totalTracks = computed(() =>
 /**
  * 远程曲目 → `SongListPanel` 行：**展示态映射只在这里一份**。
  * 曲库专属字段（fileSize / modifiedAt / 路径）在远程变体不显示，给零值即可；
- * 歌词/音频/缓存三列读 `remote`（面板不引入远程领域类型）。
+ * 歌词列与 VIP 标识读 `remote`（面板不引入远程领域类型）；缓存不单列。
  */
 const rows = computed<SongListRow[]>(() =>
   (props.detail?.tracks ?? []).map((track) => ({

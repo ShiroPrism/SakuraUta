@@ -104,9 +104,9 @@
            ③ 数值列（时长 / 大小）左对齐，**表头与数值同左**；`大小` 列宽 60px 贴住内容（常见值 50.4–58px）——
               定宽列留太多空档会把右缘留白撑大（曾达 42.4px vs 左缘 10.8px）；该单元格 `whitespace-nowrap`，
               极端的 4 位 MB 值（1000+ MB）溢出到列外空档（仍在卡片内）而**不是换行**。
-           ④ `variant='remote'`（在线歌单）在「时长」后追加「歌词 / 音频 / 缓存」三列 + 行尾操作列
-              （列网格见 `GRID_REMOTE`）。三列状态从 `SongListRow.remote` 读（展示态映射在歌单视图完成），
-              行尾「下载」由歌单页经 `#row-action` 插槽注入 —— 共享组件只提供格子，不引入远程领域类型。 -->
+           ④ `variant='remote'`（在线歌单）只保留「歌词」补充列：音频状态作为「歌曲」列内的 VIP 标识，
+              缓存不再单列（ADR-0050 后永久下载已退出，缓存只作播放体验设施）。歌词状态从
+              `SongListRow.remote` 读（展示态映射在歌单视图完成）。 -->
       <div
         class="song-grid ml-[15px] mr-[15px] grid gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
         :class="[gridCols, { 'remote-grid': isRemote }]"
@@ -117,9 +117,6 @@
         <span>时长</span>
         <template v-if="isRemote">
           <span class="text-center">歌词</span>
-          <span class="text-center">音频</span>
-          <span class="cache-col text-center">缓存</span>
-          <span></span>
         </template>
         <span v-else>大小</span>
       </div>
@@ -184,7 +181,15 @@
                       />
                       <span class="truncate">{{ song.title }}</span>
                     </span>
-                    <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">{{ song.artist }}</span>
+                    <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-[var(--ok-text-muted)]">
+                      <span
+                        v-if="isRemote && song.remote?.audio === 'restricted'"
+                        class="shrink-0 rounded border border-[color-mix(in_srgb,var(--ok-brand-text)_38%,transparent)] bg-[var(--ok-brand-subtle)] px-1 py-px text-[10px] font-medium leading-4 text-[var(--ok-brand-text)]"
+                      >
+                        VIP
+                      </span>
+                      <span class="truncate">{{ song.artist }}</span>
+                    </span>
                   </span>
                 </span>
 
@@ -211,14 +216,6 @@
                       <span class="sr-only">无歌词</span>
                     </template>
                   </span>
-                  <span class="text-center text-sm" :class="remoteAudioClass(song)">{{
-                    remoteAudioLabel(song.remote?.audio)
-                  }}</span>
-                  <span class="cache-col text-center text-sm" :class="remoteCacheClass(song)">{{
-                    remoteCacheLabel(song)
-                  }}</span>
-                  <!-- 操作列占位（真实按钮是下面绝对定位的兄弟，覆盖这一列） -->
-                  <span aria-hidden="true"></span>
                 </template>
                 <span v-else class="whitespace-nowrap text-sm tabular-nums text-[var(--ok-text-secondary)]">
                   {{ formatFileSize(song.fileSize) }}
@@ -276,7 +273,6 @@ import type { SongListRow } from '../composables/useSongList.js';
 import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
-import { remoteAudioLabel } from '../utils/remotePlaylistDisplay.js';
 
 interface Props {
   songs: SongListRow[];
@@ -301,10 +297,9 @@ interface Props {
   /**
    * 列表变体（可选）。缺省 `'library'` = 「歌曲」页 / 「文件夹」页的曲库列表，行为一字不变。
    *
-   * `'remote'` = 在线歌单的远程曲目列表（ADR-0042）：列追加「歌词 / 音频 / 缓存」三列 +
-   * 行尾 `#row-action` 插槽（歌单页注入逐曲「下载」按钮），排序项收窄到对远程有意义的
-   * 歌曲名 / 歌手 / 时长，行内曲目状态从 `SongListRow.remote` 读。虚拟滚动 / 筛选 / 定位 /
-   * `contextKey` 回顶全链两份变体共用 —— 不另立第二实现。
+   * `'remote'` = 在线歌单的远程曲目列表（ADR-0042/0050）：只追加「歌词」补充列；VIP 标识放在
+   * 「歌曲」列的歌手名前；缓存不单列。排序项收窄到对远程有意义的歌曲名 / 歌手 / 时长，行内
+   * 曲目状态从 `SongListRow.remote` 读。虚拟滚动 / 筛选 / 定位 / `contextKey` 回顶全链两份变体共用。
    */
   variant?: 'library' | 'remote';
 }
@@ -349,30 +344,10 @@ const activeSortOptions = computed(() =>
 );
 
 // 两种变体的列网格。`library` = 既有「歌曲」/「文件夹」列；`remote` 在其后追加
-// 「歌词 / 音频 / 缓存」三列 + 行尾操作列（`#row-action` 插槽）。字面量必须留在源码里（Tailwind 扫描）。
+// 「歌词」补充列。VIP 标识作为歌曲列内联状态，缓存不再单列。字面量必须留在源码里（Tailwind 扫描）。
 const GRID_LIBRARY = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_60px]';
-const GRID_REMOTE = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_76px_60px_64px_52px]';
+const GRID_REMOTE = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_76px]';
 const gridCols = computed(() => (isRemote.value ? GRID_REMOTE : GRID_LIBRARY));
-
-/** 远程音频列配色（文案映射与歌单视图共用 `remotePlaylistDisplay`）。 */
-const remoteAudioClass = (row: SongListRow): string => {
-  const audio = row.remote?.audio;
-  if (audio === 'local') return 'text-[var(--ok-text-secondary)]';
-  if (audio === 'online' || audio === 'restricted') return 'text-[var(--ok-brand-text)]';
-  return 'text-[var(--ok-text-disabled)]';
-};
-
-/** 远程缓存列文案 / 配色（cached / caching / none）。 */
-const remoteCacheLabel = (row: SongListRow): string => {
-  const cache = row.remote?.cache;
-  if (cache === 'cached') return '已缓存';
-  return cache === 'caching' ? '缓存中' : '—';
-};
-const remoteCacheClass = (row: SongListRow): string => {
-  const cache = row.remote?.cache;
-  if (cache === 'cached') return 'text-[var(--ok-text-secondary)]';
-  return cache === 'caching' ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-disabled)]';
-};
 
 const ROW_HEIGHT = 80;
 const OVERSCAN_ROWS = 6;
@@ -706,25 +681,20 @@ function formatFileSize(bytes: number): string {
 </script>
 
 <style scoped>
-/* 在线歌单在最小窗口里没有足够横向空间容纳远程变体的全部状态列：
-   保留歌名 / 时长 / 歌词 / 音频 / 下载，收起专辑与缓存两列，避免列互相重叠。 */
+/* 在线歌单在最小窗口里没有足够横向空间容纳远程变体的全部列：
+   保留歌名 / 时长 / 歌词，收起专辑列，避免列互相重叠。 */
 .song-list-panel {
   container-type: inline-size;
 }
 
 @container (max-width: 620px) {
   .song-list-panel .remote-grid {
-    grid-template-columns: 40px minmax(0, 1fr) 52px 64px 56px 44px;
+    grid-template-columns: 40px minmax(0, 1fr) 52px 64px;
     gap: 8px;
   }
 
-  .song-list-panel .remote-grid .album-col,
-  .song-list-panel .remote-grid .cache-col {
+  .song-list-panel .remote-grid .album-col {
     display: none;
-  }
-
-  .song-list-panel .remote-row-action {
-    width: 44px;
   }
 }
 </style>

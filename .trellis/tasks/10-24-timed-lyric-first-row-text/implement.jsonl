@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "索引/搜索/只读 SQLite 运维与验证纪律"}
+{"file": "packages/AGENTS.md", "reason": "core / indexer / lyric-parser 契约与回归要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端歌词展示与搜索回归"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "正文/译文角色与字幕入库边界"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "译文展示口径与音频 DB 例外"}

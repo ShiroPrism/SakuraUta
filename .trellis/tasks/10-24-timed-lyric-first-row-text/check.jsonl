@@ -1,0 +1,4 @@
+{"file": "packages/AGENTS.md", "reason": "检查 core/indexer 的口径与回归底线"}
+{"file": "apps/desktop/AGENTS.md", "reason": "检查展示层与搜索行为"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "检查字幕路径不回归"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "检查译文展示与零 token 约束"}

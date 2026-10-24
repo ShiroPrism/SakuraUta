@@ -100,7 +100,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。
 - ⚠️ **但句级罗马音有两条刻意不同源的口径，别合并**：滚动歌词的罗马音行（`/api/song-lines`）走 `formatKanaAsSpacedRomaji`（**逐假名单位**，跟唱用）；分词面板的句级串（`/api/line-tokens`）走 `buildPerTokenRomajiText`（**按分词**，看词用）。判定"这是重复实现还是刻意分叉"的方法见 `guides/code-reuse-thinking-guide.md` Pattern 5，决策见 ADR-0033 决策 1。
-- ⚠️ **译文只作展示，不能成为可检索内容**（ADR-0029 §4 / ADR-0033 决策 5，2026-10-24 修订）：任何要显示译文的展示面都必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile` → `buildLyricsEntries`）。音频侧 `translationRow?.raw_text` 的 DB 例外仍成立，但它的译文行**必须零 `lyric_tokens`**；角色判定统一走 `@okashi/core` 的 `classifyTimedLyricLines`，阶段一 / `enrichTokens` / 增量清理 / 远程投影共用。字幕译文轨仍在解析后不入库。判媒体类型走 `resolveSongMediaKind`，不要自己 `SELECT media_kind`。
+- ⚠️ **译文只作展示，不能成为可检索内容**（ADR-0029 §4 / ADR-0033 决策 5，2026-10-24 硬性口径）：任何要显示译文的展示面都必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile` → `buildLyricsEntries`）。音频侧 `translationRow?.raw_text` 的 DB 例外仍成立，但它的译文行**必须零 `lyric_tokens`**；角色判定统一为“同时间戳第 1 条正文、其余译文”（`@okashi/core` 的 `classifyTimedLyricLines`），阶段一 / `enrichTokens` / 增量清理 / 远程投影共用。**不得按是否含假名挑正文**：网易云译文可能保留 `の`/`この`。字幕 `timedCandidates` 只把同组 `text` 排到 `translation` 前，译文轨仍不入库。判媒体类型走 `resolveSongMediaKind`，不要自己 `SELECT media_kind`。
 - `LyricsDisplayPanel` 是**全应用唯一**的实时歌词展示组件；非实时数据不得复用它。
 
 

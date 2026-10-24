@@ -1341,3 +1341,44 @@ Session summary was not supplied.
 
 - 发布前在打包产物复跑一次在线播放 + 缓存冒烟。
 - 如后续要移除 gdstudio 在线取源，另立 ADR；本版仅切断永久落盘。
+
+
+## Session 46: 歌词统计三范围与长队列修复
+<!-- trellis-session: v=2 fp=725c15f7a19fbdc9 -->
+
+**Date**: 2026-10-24
+**Task**: 歌词统计三范围与长队列修复
+**Branch**: `codex/word-stats-three-scopes`
+
+### Summary
+
+将歌词统计扩展为曲库/播放队列/当前歌曲三范围，新增歌曲数与 token 次数双指标、分页与独立只读 worker；修复长播放队列因 GET URL 过长导致的 Failed to fetch。已完成类型检查、lint、包测试、renderer 192/192、架构门禁、缓存回归、desktop build，并在真实曲库与运行中 Electron 上验证。
+
+### Main Changes
+
+- 新增 library/playlist/media 三范围，media 跟随 currentMediaSongId
+- 新增 songCount/tokenCount 双指标、两种排序、200 条分页与歌曲数/次数/词数汇总
+- 新增独立只读 wordStatsWorker/wordStatsRuntime，不占用索引族互斥、不取写锁
+- playlist 长 songIds 改走 POST 请求体，修复 Failed to fetch；加载更多失败保留已有列表
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `deb811d` | feat(desktop): 歌词统计支持曲库/队列/当前歌曲三范围 (0.55.0) |
+| `46824f0` | docs(spec): 记录只读 SQLite 与动态集合传输约束 |
+| `891e420` | chore(task): 更新歌词统计任务标题与描述 |
+
+### Testing
+
+- [OK] pnpm typecheck / lint / test / check:architecture / check:corpus-revision / desktop build 通过
+- [OK] pnpm check:renderer 192/192 通过
+- [OK] 真实曲库全库分页约 1.6s（worker 内）；真实长队列 POST 返回 200；运行中 Electron 验证统计页正常
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 如需发布，补一次打包产物上的三范围与切歌实机冒烟

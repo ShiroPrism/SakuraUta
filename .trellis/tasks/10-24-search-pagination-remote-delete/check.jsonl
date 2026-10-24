@@ -1,0 +1,4 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "检查搜索页、在线歌单删除与播放边界的回归"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "检查世代守卫与事件订阅生命周期"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "检查搜索上下文与组合根接线"}
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "检查删除后行为是否守住既有边界"}

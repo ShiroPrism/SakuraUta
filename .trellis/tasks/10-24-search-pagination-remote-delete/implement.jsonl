@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "搜索上下文、事件订阅与 App 组合根边界"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 生命周期、事件订阅与世代守卫"}
+{"file": "apps/desktop/AGENTS.md", "reason": "搜索页与在线歌单删除的桌面端回归要求"}
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "在线歌单删除的既有边界与修订注记"}

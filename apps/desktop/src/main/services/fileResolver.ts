@@ -400,11 +400,6 @@ const METADATA_LABELS: Record<string, string> = {
 
 const TIMESTAMP_REGEX = /\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]/g;
 const METADATA_REGEX = /^\[([A-Za-z][\w-]*):(.*)\]$/;
-const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
-
-function containsKanaChars(text: string): boolean {
-  return KANA_CHAR_PATTERN.test(text);
-}
 
 function formatTimestampLabel(time: number): string {
   const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
@@ -446,12 +441,9 @@ function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry[] {
   return [...grouped.values()]
     .map((group) => group.sort((left, right) => left.order - right.order))
     .map((group) => {
-      const japaneseLine = group.find((item) => containsKanaChars(item.rawText));
-      const primary = japaneseLine ?? group[0];
-      const noKanaInGroup = group.every((item) => !containsKanaChars(item.rawText));
-      const translation = noKanaInGroup
-        ? group[1]
-        : group.find((item) => item !== primary && !containsKanaChars(item.rawText));
+      // 硬性口径：同时间戳第 1 条为正文，其余为译文（ADR-0029/0033 2026-10-24）。
+      const primary = group[0];
+      const translation = group[1];
 
       return {
         time: primary.time,

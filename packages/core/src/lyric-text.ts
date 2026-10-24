@@ -65,8 +65,6 @@ export interface TimedLyricLineLike {
   rawText: string;
 }
 
-const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
-
 /**
  * 时间戳分组键统一到毫秒，避免 1 与 1.0004 这类浮点尾差被拆成两组。
  * 索引器的历史清理也消费它，保证分组口径只有一份。
@@ -78,13 +76,14 @@ export function timedLyricGroupKey(time: number): string {
 /**
  * 把同一时间戳的歌词行分成「可索引正文」与「仅展示译文」。
  *
- * 规则必须与展示层的同时间戳归并保持一致（ADR-0029 / ADR-0033）：
- * - 组内第一条含假名的行作正文；没有假名时第一条作正文；
- * - 已有正文后，其余不含假名的行是译文；
- * - 无假名组中第一条始终是正文，其余行是译文。
+ * **硬性口径（ADR-0029 / ADR-0033 2026-10-24 修订）**：
+ * - 按秒级毫秒键分组；
+ * - 组内第 1 条固定为正文，其余全部为译文；
+ * - 不按字符/假名猜测角色 —— 平台译文可能保留 `の` / `この` 等假名。
  *
- * 返回的 `text` 是**所有非译文行**（包括额外的含假名行），保持保守边界：
- * 只有明确判为译文的行才应获得零 token。输出顺序沿用输入顺序。
+ * 顺序 = 调用方传入顺序：LRC / 在线歌词是文件顺序（`mergeTranslation` 主行在前、
+ * 译文在后），DB 读取按 `song_lyrics.id ASC` 恢复入库顺序；字幕 `timedCandidates`
+ * 的正文行在解析层已先合并。输出顺序沿用输入顺序。
  */
 export function classifyTimedLyricLines<T extends TimedLyricLineLike>(
   lines: readonly T[]
@@ -102,22 +101,8 @@ export function classifyTimedLyricLines<T extends TimedLyricLineLike>(
 
   const translationIndexes = new Set<number>();
   for (const group of grouped.values()) {
-    if (group.length === 0) {
-      continue;
-    }
-
-    const japaneseIndex = group.find((index) => KANA_CHAR_PATTERN.test(lines[index].rawText));
-    if (japaneseIndex === undefined) {
-      for (let position = 1; position < group.length; position += 1) {
-        translationIndexes.add(group[position]);
-      }
-      continue;
-    }
-
-    for (const index of group) {
-      if (index !== japaneseIndex && !KANA_CHAR_PATTERN.test(lines[index].rawText)) {
-        translationIndexes.add(index);
-      }
+    for (let position = 1; position < group.length; position += 1) {
+      translationIndexes.add(group[position]);
     }
   }
 

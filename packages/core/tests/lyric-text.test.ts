@@ -111,7 +111,7 @@ test('isLyricToken：真实歌词词条保留（含多语言与无词性占位�
   assert.equal(isLyricToken({ base: '嗤', pos: 'unknown' }), true);
 });
 
-test('classifyTimedLyricLines：含假名正文与无假名译文按时间戳分组', () => {
+test('classifyTimedLyricLines：日文正文与中文译文按时间戳分组', () => {
   const japanese = { time: 70.37, rawText: '指の混ざり 頬の香り' };
   const chinese = { time: 70.37, rawText: '指尖的交缠 脸颊的清香' };
   const next = { time: 74.1, rawText: '次の行' };
@@ -122,7 +122,7 @@ test('classifyTimedLyricLines：含假名正文与无假名译文按时间戳分
   assert.deepEqual(result.translation, [chinese]);
 });
 
-test('classifyTimedLyricLines：全无假名时首条为正文、其余为译文（毫秒键合并浮点尾差）', () => {
+test('classifyTimedLyricLines：第 1 条正文、其余译文（毫秒键合并浮点尾差）', () => {
   const first = { time: 1, rawText: '汉字正文' };
   const second = { time: 1, rawText: '中文翻译' };
   const third = { time: 1.0004, rawText: '另一条同组行' };
@@ -133,15 +133,26 @@ test('classifyTimedLyricLines：全无假名时首条为正文、其余为译文
   assert.deepEqual(result.translation, [second, third]);
 });
 
-test('classifyTimedLyricLines：额外含假名行属于正文，不含假名行仍为译文', () => {
+test('classifyTimedLyricLines：硬性口径 —— 第 1 条正文、其余译文（含假名也按位置）', () => {
   const noKana = { time: 2, rawText: '译文' };
   const firstKana = { time: 2, rawText: 'かなの行' };
   const secondKana = { time: 2, rawText: 'もう一つのかな' };
 
+  // 第 1 条即使在字面上不像“日语正文”，仍是正文；第 2 条起一律译文。
   const result = classifyTimedLyricLines([noKana, firstKana, secondKana]);
 
-  assert.deepEqual(result.text, [firstKana, secondKana]);
-  assert.deepEqual(result.translation, [noKana]);
+  assert.deepEqual(result.text, [noKana]);
+  assert.deepEqual(result.translation, [firstKana, secondKana]);
+});
+
+test('classifyTimedLyricLines：含假名的中文译文仍判为译文（网易云真实形态）', () => {
+  const japanese = { time: 45.482, rawText: '希代の鬼才の素敵なこの大・天・才！' };
+  const chinese = { time: 45.482, rawText: '绝代的鬼才的极好的我这个大・天・才！Get on!' };
+
+  const result = classifyTimedLyricLines([japanese, chinese]);
+
+  assert.deepEqual(result.text, [japanese]);
+  assert.deepEqual(result.translation, [chinese], '中文译文含 の/この 也不能被当作正文');
 });
 
 test('classifyTimedLyricLines：空输入与单行纯汉字日文保持正文', () => {

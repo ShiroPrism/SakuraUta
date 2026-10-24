@@ -90,6 +90,17 @@ export function parseSubtitle(content: string, format: SubtitleFormat): Subtitle
     timedCandidates.push({ time: line.time, rawText: line.rawText, order, role: line.role });
   }
 
+  // 展示层按“同时间戳第 1 条正文”消费（ADR-0029/0033 2026-10-24 硬性口径）。
+  // 字幕文件里若译文轨先于正文轨出现，这里只把候选顺序收敛为 text → translation；
+  // `lines` 的诊断顺序保持原文件顺序不变。
+  timedCandidates.sort((left, right) => {
+    if (left.time !== right.time) {
+      return left.time - right.time;
+    }
+    const roleRank = (role: SubtitleLineRole): number => (role === 'text' ? 0 : 1);
+    return roleRank(left.role) - roleRank(right.role) || left.order - right.order;
+  });
+
   return {
     format,
     lines,

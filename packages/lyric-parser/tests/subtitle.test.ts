@@ -123,6 +123,29 @@ test('detectSubtitleFormat：按扩展名探测，大小写不敏感，其他文
   assert.equal(detectSubtitleFormat('d.txt'), null);
 });
 
+test('timedCandidates：同时间戳译文轨先出现时，候选顺序仍把 text 排在前', () => {
+  const content = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: CN,Noto Sans,48,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1',
+    'Style: JP,Noto Sans,48,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,2,0,2,10,10,10,1',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 0,0:00:01.00,0:00:02.00,CN,,0,0,0,,中文译文',
+    'Dialogue: 0,0:00:01.00,0:00:02.00,JP,,0,0,0,,日本語'
+  ].join('\n');
+
+  const result = parseSubtitle(content, 'ass');
+  const group = result.timedCandidates.filter((candidate) => candidate.time === 1);
+  assert.deepEqual(
+    group.map((candidate) => candidate.role),
+    ['text', 'translation'],
+    '候选顺序必须正文在前，展示层才能按第 1 条取正文'
+  );
+});
+
 test(
   '真实 ASS：只取 Dialogue，Comment/Sign/Credit 全排除，文本/译文轨行数符合文件实际',
   { skip: assContent === null ? MISSING_FIXTURE_HINT : false },

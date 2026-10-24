@@ -13,8 +13,6 @@ import { timedLyricGroupKey } from '@okashi/core';
  * 差异只来自各自的取行范围 —— 而不是来自两份各写一遍的合并逻辑。
  */
 
-const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
-
 /**
  * 同一时间戳的匹配容差。
  *
@@ -38,11 +36,9 @@ const LINE_END_GAP = 0.2;
  */
 export const FALLBACK_LINE_DURATION_SEC = 5;
 
-const containsKanaChars = (text: string) => KANA_CHAR_PATTERN.test(text);
-
 /**
  * 把存储层的原始歌词行折成展示行：同一时间戳的多条行合并为一行，
- * 含假名的那条作原文（无则取第一条），另一条无假名的作译文。
+ * 第 1 条作原文，其余第 2 条作译文（ADR-0029/0033 2026-10-24 硬性口径）。
  *
  * `endTime` 取组内非空值的 **max**（ADR-0032）—— 与解析器合并同时间戳正文轨的口径一致；
  * 全组都没有自带结束时间则为 `null`（`.lrc` 的常态，由 `getDisplayLineEndTime` 回退到推断）。
@@ -65,12 +61,9 @@ export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[
 
   const merged: DisplayLyricLine[] = [];
   for (const linesAtSameTime of grouped.values()) {
-    const japaneseLine = linesAtSameTime.find((item) => containsKanaChars(item.rawText));
-    const primary = japaneseLine ?? linesAtSameTime[0];
-    const noKanaInGroup = linesAtSameTime.every((item) => !containsKanaChars(item.rawText));
-    const translation = noKanaInGroup
-      ? linesAtSameTime[1]
-      : linesAtSameTime.find((item) => item !== primary && !containsKanaChars(item.rawText));
+    // 硬性口径：同时间戳第 1 条为正文，其余为译文（ADR-0029/0033 2026-10-24）。
+    const primary = linesAtSameTime[0];
+    const translation = linesAtSameTime[1];
 
     let endTime: number | null = null;
     for (const item of linesAtSameTime) {

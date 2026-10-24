@@ -245,3 +245,22 @@ test('共享 original_text：只清译文 lyric_id，正文同名行的 token �
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('含假名的中文译文：第 2 条仍零 token（网易云真实形态）', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const japanese = '希代の鬼才の素敵なこの大・天・才！';
+  const chinese = '绝代的鬼才的极好的我这个大・天・才！Get on!';
+  try {
+    await writeFile(path.join(dir, 'song1.lrc'), `[00:45.482]${japanese}\n[00:45.482]${chinese}\n`, 'utf8');
+    await makeIndexer(dir, dbPath).index();
+
+    withDb(dbPath, (db) => {
+      const japaneseId = lyricIdByText(db, japanese);
+      const chineseId = lyricIdByText(db, chinese);
+      assert.ok(tokenCount(db, japaneseId) > 0, '日文正文必须保留 token');
+      assert.equal(tokenCount(db, chineseId), 0, '中文译文含 の/この 也不得获得 token');
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

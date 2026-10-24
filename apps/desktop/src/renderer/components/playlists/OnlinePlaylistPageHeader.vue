@@ -10,7 +10,7 @@
     <div class="ml-auto flex shrink-0 items-center gap-2">
       <button
         type="button"
-        class="inline-flex h-8 max-w-[160px] cursor-pointer items-center gap-2 rounded-lg border px-2.5 text-xs transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+        class="inline-flex h-9 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border px-3.5 text-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
         :class="accountButtonClass"
         :aria-label="accountButtonLabel"
         :title="accountButtonLabel"
@@ -28,7 +28,7 @@
         <span class="account-label truncate">{{ accountButtonLabel }}</span>
       </button>
 
-      <Button size="sm" class="whitespace-nowrap" @click="$emit('open-import')">
+      <Button class="whitespace-nowrap" @click="$emit('open-import')">
         <Plus />
         添加在线歌单
       </Button>

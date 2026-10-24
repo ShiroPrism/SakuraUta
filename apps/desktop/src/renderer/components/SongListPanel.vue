@@ -1,77 +1,61 @@
 <template>
   <div class="song-list-panel relative flex min-h-0 min-w-0 w-full flex-1 flex-col overflow-hidden">
-    <!-- 工具行与下方歌曲行共用左右 24px 内边距；纵向统一 py-2，不再用外边距制造间隔。 -->
-    <div class="flex flex-shrink-0 items-center justify-between gap-3 px-6 py-2">
+    <!-- 工具行与下方歌曲行共用左右 24px 内边距；纵向统一 py-2，不再用外边距制造间隔。
+         筛选 / 排序 / 刷新是三个独立操作，各自保留可辨识边界，不合并成一个外壳。 -->
+    <div class="flex flex-shrink-0 flex-wrap items-center justify-between gap-3 px-6 py-2">
       <span class="min-w-0 truncate text-sm text-[var(--ok-text-secondary)]">
         <template v-if="isRemote">{{ songs.length }} 首歌曲</template>
         <template v-else>{{ songs.length }} 首歌曲 · {{ formatFileSize(totalFileSize) }}</template>
       </span>
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex min-w-0 shrink-0 items-center justify-end gap-2">
         <div class="relative">
           <Search
-            class="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--ok-text-muted)]"
+            class="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-[var(--ok-text-muted)]"
           />
           <input
             v-model="filterQuery"
             type="text"
             placeholder="按歌名/歌手筛选"
-            class="h-6 w-40 rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] pl-7 pr-2.5 text-xs text-[var(--ok-text-primary)] placeholder:text-[var(--ok-text-muted)] focus:outline-none focus:ring-1 focus:ring-[var(--ok-brand-text)]"
+            aria-label="按歌名或歌手筛选"
+            class="h-9 w-48 rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1 pr-4 pl-9 text-sm text-[var(--ok-text-primary)] outline-hidden transition-[color,background-color,border-color,box-shadow] duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] placeholder:text-[var(--ok-text-muted)] hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring"
           />
         </div>
 
-        <div ref="sortMenuRef" class="relative">
-          <button
-            type="button"
-            class="flex cursor-pointer items-center gap-1 rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-xs text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
-            :class="{ 'bg-[var(--ok-control-hover)]': showSortMenu }"
-            title="排序"
-            @click="showSortMenu = !showSortMenu"
-          >
-            <ArrowUpDown class="h-3 w-3" />
-            <!-- 标签占**固定宽度**的槽：让两侧图标的位置不随文案变化（`auto` 宽度会让整簇左移）。
-                 ⚠️ 52px 不是随手取的：实测 4 个汉字的排序项自然宽度正好 48px，槽宽若取 48 就是
-                 **零余量**，换个字体栈/DPI 就会冒出省略号（本组件「歌曲」页共用）。52px 留 4px 余量。 -->
-            <span class="w-[52px] truncate text-left">{{ currentSortLabel }}</span>
-            <ChevronDown class="h-3 w-3 transition-transform" :class="{ 'rotate-180': showSortMenu }" />
-          </button>
-
-          <div
-            v-if="showSortMenu"
-            class="absolute right-0 top-full z-50 mt-1.5 min-w-[160px] overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_8px_32px_rgba(0,0,0,0.55)]"
-          >
-            <div class="p-1">
-              <button
-                v-for="option in activeSortOptions"
-                :key="option.field"
-                type="button"
-                class="flex w-full cursor-pointer items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs transition-colors hover:bg-[var(--ok-control-hover)]"
-                :class="sortField === option.field ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
-                @click="selectSort(option.field)"
-              >
-                <span class="flex items-center gap-2">
-                  <component :is="option.icon" class="h-3.5 w-3.5 flex-shrink-0" />
-                  <span>{{ option.label }}</span>
+        <Select :model-value="sortField" @update:model-value="selectSort">
+          <SelectTrigger aria-label="排序方式" class="rounded-[10px]">
+            <component :is="currentSortIcon" class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <span class="flex w-[80px] items-center gap-1 text-left">
+              <span class="min-w-0 flex-1 truncate">{{ currentSortLabel }}</span>
+              <span class="shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true">
+                {{ sortOrder === 'asc' ? '↑' : '↓' }}
+              </span>
+            </span>
+          </SelectTrigger>
+          <SelectContent class="min-w-[184px]">
+            <SelectItem v-for="option in activeSortOptions" :key="option.field" :value="option.field">
+              <span class="flex items-center gap-2">
+                <component :is="option.icon" class="size-3.5 shrink-0" />
+                <span>{{ option.label }}</span>
+                <span v-if="sortField === option.field" class="text-xs text-[var(--ok-text-muted)]" aria-hidden="true">
+                  {{ sortOrder === 'asc' ? '升序' : '降序' }}
                 </span>
-                <span v-if="sortField === option.field" class="flex items-center">
-                  <ArrowUp v-if="sortOrder === 'asc'" class="h-3 w-3" />
-                  <ArrowDown v-else class="h-3 w-3" />
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
+              </span>
+            </SelectItem>
+          </SelectContent>
+        </Select>
 
         <!-- 「刷新」只服务曲库列表（重取 /api/songs）。在线歌单的远程变体不提供它 ——
              其曲目由歌单页头部「同步」驱动，列表这里不重复暴露刷新。 -->
-        <button
+        <Button
           v-if="!isRemote"
           type="button"
-          class="cursor-pointer rounded-full border border-[var(--ok-control-border)] px-2 py-0.5 text-xs text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+          variant="secondary"
+          class="shrink-0"
           :disabled="isLoading"
           @click="$emit('refresh')"
         >
           刷新
-        </button>
+        </Button>
       </div>
     </div>
 
@@ -251,12 +235,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import {
-  ArrowDown,
-  ArrowUp,
-  ArrowUpDown,
   CalendarDays,
   Check,
-  ChevronDown,
   Crosshair,
   FolderOpen,
   FolderTree,
@@ -269,6 +249,8 @@ import {
   Volume2,
   X
 } from '@lucide/vue';
+import { Button } from './ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import type { SongListRow } from '../composables/useSongList.js';
 import type { SongListPlayPayload } from '../utils/playbackQueue.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
@@ -356,8 +338,6 @@ const MAX_ACTIVE_COVERS = 4;
 // 初值 = 可选 prop 覆盖（缺省 'default' = 默认排序 / 原始顺序）。只影响初始值，后续用户点排序项照旧走 selectSort。
 const sortField = ref<SortField>(props.initialSortField ?? 'default');
 const sortOrder = ref<SortOrder>('asc');
-const showSortMenu = ref(false);
-const sortMenuRef = ref<HTMLElement | null>(null);
 const filterQuery = ref('');
 const listContainerRef = ref<HTMLElement | null>(null);
 const scrollTop = ref(0);
@@ -365,6 +345,9 @@ const viewportHeight = ref(0);
 
 const currentSortLabel = computed(
   () => SORT_OPTIONS.find((option) => option.field === sortField.value)?.label ?? '排序'
+);
+const currentSortIcon = computed(
+  () => SORT_OPTIONS.find((option) => option.field === sortField.value)?.icon ?? ListOrdered
 );
 
 const emptyHintText = computed(() => props.emptyHint ?? DEFAULT_EMPTY_HINT);
@@ -379,7 +362,8 @@ function emitPlay(song: SongListRow) {
   emit('play', { song, visibleSongs: [...filteredSongs.value] });
 }
 
-function selectSort(field: SortField) {
+function selectSort(value: unknown) {
+  const field = value as SortField;
   if (sortField.value === field) {
     sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';
   } else {
@@ -643,16 +627,7 @@ function getCoverSrc(songId: string): string | undefined {
   return readyCoverIds.value.has(songId) ? getSongCoverUrl(songId) : undefined;
 }
 
-function onDocumentClick(event: MouseEvent) {
-  if (showSortMenu.value && sortMenuRef.value && !sortMenuRef.value.contains(event.target as Node)) {
-    showSortMenu.value = false;
-  }
-}
-
-document.addEventListener('click', onDocumentClick);
-
 onBeforeUnmount(() => {
-  document.removeEventListener('click', onDocumentClick);
   resizeObserver?.disconnect();
   cancelViewportRaf();
   if (locateTimer !== null) {

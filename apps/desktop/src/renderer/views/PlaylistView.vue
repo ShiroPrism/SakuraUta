@@ -76,7 +76,6 @@
           <div class="playlist-detail-actions flex shrink-0 items-center gap-2">
             <Button
               variant="secondary"
-              size="sm"
               :disabled="actionBusy"
               title="重新拉取歌单信息与曲目列表；已有歌词不覆盖"
               @click="onSync"
@@ -85,9 +84,8 @@
               {{ isSyncing ? '同步中…' : '同步' }}
             </Button>
             <Button
-              variant="secondary"
-              size="sm"
-              class="text-[var(--ok-danger)]"
+              variant="ghost"
+              class="text-[var(--ok-danger)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-danger)]"
               :disabled="actionBusy"
               :aria-label="`删除歌单 ${detail.playlist.name}`"
               @click="openDeleteDialog"

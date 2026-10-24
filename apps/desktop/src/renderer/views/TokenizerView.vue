@@ -21,35 +21,43 @@
         ></textarea>
 
         <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex items-center gap-2">
-            <p class="text-xs tabular-nums text-[var(--ok-text-muted)]">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <p class="text-sm tabular-nums text-[var(--ok-text-muted)]">
               {{ inputLineCount }} 行 · {{ charCount }} 字符
             </p>
             <!--
               词典试跑（ADR-0020）：换词典要付一次全库重建，先在这里看候选词典的切分效果。
               零副作用——不改词典选择、不写库、不推进曲库版本。
             -->
-            <label v-if="previewOptions.length > 1" class="flex items-center gap-1.5">
-              <span class="text-xs text-[var(--ok-text-muted)]">词典</span>
-              <select
-                :value="previewDictionary"
-                class="h-7 cursor-pointer rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-1.5 text-xs text-[var(--ok-text-primary)] outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="试跑词典"
-                @change="emit('update:previewDictionary', ($event.target as HTMLSelectElement).value)"
-              >
-                <option v-for="option in previewOptions" :key="option.id" :value="option.id">
+            <Select
+              v-if="previewOptions.length > 1"
+              :model-value="previewDictionary || EFFECTIVE_DICTIONARY_VALUE"
+              @update:model-value="
+                (value) =>
+                  emit('update:previewDictionary', String(value) === EFFECTIVE_DICTIONARY_VALUE ? '' : String(value))
+              "
+            >
+              <SelectTrigger aria-label="试跑词典">
+                <BookOpen class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+                <SelectValue placeholder="当前词典" />
+              </SelectTrigger>
+              <SelectContent class="min-w-[200px]">
+                <SelectItem :value="EFFECTIVE_DICTIONARY_VALUE">
+                  当前词典{{ effectiveDictionaryLabel ? `（${effectiveDictionaryLabel}）` : '' }}
+                </SelectItem>
+                <SelectItem v-for="option in previewOptions" :key="option.id" :value="option.id">
                   {{ option.label }}{{ option.id === effectiveDictionary ? '（当前）' : '' }}
-                </option>
-              </select>
-            </label>
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
-          <div class="flex items-center gap-2">
-            <Button variant="ghost" size="sm" @click="emit('fill-sample')">
+          <div class="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" @click="emit('fill-sample')">
               <Lightbulb />
               填入示例
             </Button>
-            <Button variant="ghost" size="sm" :disabled="inputText.length === 0" @click="emit('clear')">
+            <Button variant="ghost" :disabled="inputText.length === 0" @click="emit('clear')">
               <Eraser />
               清空
             </Button>
@@ -68,7 +76,7 @@
         class="flex min-h-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
       >
         <!-- 工具行：视图切换 + 过滤 + 摘要 -->
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-5 py-3">
+        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-5 py-2">
           <Tabs v-model="activeTab" class="w-fit">
             <TabsList>
               <TabsTrigger value="flow">
@@ -82,10 +90,9 @@
             </TabsList>
           </Tabs>
 
-          <div class="flex flex-wrap items-center gap-3">
+          <div class="flex flex-wrap items-center gap-2">
             <Button
               variant="ghost"
-              size="sm"
               :aria-pressed="hideSymbols"
               :class="hideSymbols ? 'text-[var(--ok-brand-text)]' : undefined"
               @click="emit('update:hideSymbols', !hideSymbols)"
@@ -95,7 +102,7 @@
               {{ hideSymbols ? '已隐藏符号/未知词' : '隐藏符号/未知词' }}
             </Button>
 
-            <Button variant="ghost" size="sm" :disabled="result === null" @click="emit('copy-json')">
+            <Button variant="ghost" :disabled="result === null" @click="emit('copy-json')">
               <Check v-if="copyState === 'done'" class="text-[var(--ok-brand-text)]" />
               <TriangleAlert v-else-if="copyState === 'failed'" class="text-[var(--ok-danger)]" />
               <Copy v-else />
@@ -198,6 +205,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
+  BookOpen,
   Copy,
   Check,
   Eraser,
@@ -213,6 +221,7 @@ import {
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
 import { Button } from '../components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
 import TokenLineFlow from '../components/tokenizer/TokenLineFlow.vue';
 import TokenTable from '../components/tokenizer/TokenTable.vue';
@@ -264,6 +273,11 @@ const emit = defineEmits<{
 }>();
 
 const activeTab = ref<'flow' | 'table'>('flow');
+const EFFECTIVE_DICTIONARY_VALUE = '__effective__';
+
+const effectiveDictionaryLabel = computed(
+  () => props.previewOptions.find((option) => option.id === props.effectiveDictionary)?.label ?? ''
+);
 
 const copyButtonLabel = computed(() => {
   if (props.copyState === 'done') {

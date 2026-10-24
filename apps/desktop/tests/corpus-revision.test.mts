@@ -20,12 +20,14 @@ interface Entry {
   reading: string;
   romaji: string;
   pos: string;
-  count: number;
+  songCount: number;
+  tokenCount: number;
   percentage: number;
 }
 
 interface Payload {
   entries: Entry[];
+  totalSongs: number;
   totalCount: number;
   totalWords: number;
 }
@@ -108,10 +110,11 @@ function makeLibrary(path: string, words: string[]): Payload {
     reading: word === '君' ? 'きみ' : word === '夢' ? 'ゆめ' : word,
     romaji: '',
     pos: '名詞-一般',
-    count: 100 - index,
+    songCount: Math.max(1, 2 - index),
+    tokenCount: 100 - index,
     percentage: 0.5
   }));
-  return { entries, totalCount: 100, totalWords: entries.length, pathOf: path } as Payload;
+  return { entries, totalSongs: 2, totalCount: 100, totalWords: entries.length, pathOf: path } as Payload;
 }
 
 const libraryPathOf = (payload: unknown): string => (payload as { pathOf?: string }).pathOf ?? '';
@@ -204,11 +207,55 @@ const waitForCondition = async (predicate: () => boolean, message: string, timeo
 // ── 场景 1：同库同参数重复进入页面 → 命中缓存，不重复请求 ──────────────────────
 console.log('\n== 场景 1：同参数重复进入（曲库版本未变）==');
 await wordStats.loadStats('library', 'content');
-const requestsAfterFirstLoad = statsRequests;
+let requestsAfterFirstLoad = statsRequests;
 await wordStats.loadStats('library', 'content');
 assert.equal(statsRequests, requestsAfterFirstLoad, '版本未变时应命中缓存，不重复请求');
 assert.equal(firstWord(), '君');
 record('首次加载 / 二次加载', `请求 ${requestsAfterFirstLoad} 次 / 仍 ${requestsAfterFirstLoad} 次 → 命中缓存`);
+
+// ── 场景 1b：媒体范围缓存按 mediaSongId 归属，切歌清空旧结果并在新请求前清屏 ─────────
+console.log('\n== 场景 1b：当前歌曲范围缓存按媒体身份归属 ==');
+let mediaResponseSongId = '';
+const originalFetch = globalThis.fetch;
+(globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: RequestInfo | URL) => {
+  const url = String(input);
+  if (!url.includes('/api/word-stats')) {
+    return originalFetch(input);
+  }
+  statsRequests += 1;
+  mediaResponseSongId = new URL(url).searchParams.get('songId') ?? '';
+  if (fetchGate) {
+    await fetchGate;
+  }
+  return jsonResponse(makeLibrary('F:/music/jp', [mediaResponseSongId || '無']));
+}) as typeof fetch;
+
+await wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/a');
+assert.equal(mediaResponseSongId, 'song/a');
+assert.equal(firstWord(), 'song/a');
+const mediaRequestsAfterFirst = statsRequests;
+await wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/a');
+assert.equal(statsRequests, mediaRequestsAfterFirst, '同一 mediaSongId 命中缓存');
+
+wordStats.invalidateMediaCache();
+let releaseMediaFetch: () => void = () => undefined;
+fetchGate = new Promise<void>((resolve) => {
+  releaseMediaFetch = resolve;
+});
+const staleMediaRequest = wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/a');
+assert.equal(wordStats.stats.value.length, 0, '切到新媒体前，加载态不得保留上一首的词表');
+const freshMediaRequest = wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/b');
+assert.equal(wordStats.mediaSongId.value, 'song/b');
+releaseMediaFetch();
+await Promise.all([staleMediaRequest, freshMediaRequest]);
+fetchGate = null;
+assert.equal(wordStats.mediaSongId.value, 'song/b');
+assert.equal(firstWord(), 'song/b', '旧媒体迟到响应不得覆盖当前媒体');
+assert.equal(statsRequests, mediaRequestsAfterFirst + 2);
+record('媒体缓存 / 切歌', `旧响应丢弃，当前媒体「${wordStats.mediaSongId.value}」`);
+
+(globalThis as unknown as { fetch: typeof fetch }).fetch = originalFetch;
+requestsAfterFirstLoad = statsRequests;
 
 // ── 场景 2：控制组——只按参数签名判定时，缓存会一直复用旧库数据 ────────────────
 // 这正是原 bug 的机制：主进程换了库（backendRevision 前进），但 renderer 既没收到

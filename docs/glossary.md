@@ -95,9 +95,9 @@
 
 | 术语 | 定义 |
 |------|------|
-| **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词频次统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、空 `base_form`，以及一切非歌词文字 token（歌词文字判定，0.17.3 / ADR-0017——标点/符号/空格在任何口径下都不计入）。多读音/多词性取众数展示。renderer 侧缓存以曲库版本为归属（0.17.4 / ADR-0018），换库后不重建库也必须失效。 |
+| **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。每条结果同时有 `songCount`（包含该词形的去重歌曲数）与 `tokenCount`（出现次数）；汇总为 `totalSongs` / `totalCount` / `totalWords`（0.55.0）。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、空 `base_form`，以及一切非歌词文字 token（歌词文字判定，0.17.3 / ADR-0017——标点/符号/空格在任何口径下都不计入）。多读音/多词性取众数展示。查询在独立只读 worker 内执行；结果按 200 条分页返回（`limit` / `offset` / `hasMore`），renderer 缓存以曲库版本 + 查询签名归属（0.17.4 / ADR-0018）。 |
 | **实词口径** | 词频统计默认口径：`pos LIKE '名詞%' / '動詞%' / '形容詞%' / '副詞%'` 白名单，外加歌词文字判定兜底。与 core 的 `isRecallContentPos`（排除式：只排 助詞/助動詞/記号，搜索**召回**口径；0.38.0 由桌面端本地拷贝原样搬入 core，此前叫 `searchEngine.ts` 的 `isContentTokenPos`）互为镜像但定义独立，**不得合并**——合并会静默改变召回（ADR-0039 决策 6）。 |
-| **统计范围（scope）** | `library` = 整个曲库；`playlist` = 当前播放队列的歌曲集合（渲染进程活动队列 entries 去重 songIds 传参，hits/tracks 双模式同口径，ADR-0049）。注意：此处的界面文案是「当前播放队列」（0.27.0 起，此前叫「当前播放列表」会造成与歌单撞名，ADR-0024），非歌单（在线歌单是另一个概念）。 |
+| **统计范围（scope）** | `library` = 整个曲库；`playlist` = 当前播放队列的歌曲集合（渲染进程活动队列 entries 去重 songIds 传参，hits/tracks 双模式同口径，ADR-0049）；`media` = 当前歌曲的单一 `songId`（身份取 `currentMediaSongId`，音频优先、视频兜底，0.55.0）。注意：`playlist` 的界面文案是「当前播放队列」，非歌单；`media` 的界面文案是「当前歌曲」，也不等于 `/api/song-stats`（那是文件属性端点）。 |
 | **歌词文字判定** | `isLyricToken`（0.17.3 落地，ADR-0017，`@okashi/core`）：两步合取——① 词性非记号类（IPADIC `記号-*`/`補助記号-*`/`空白-*`、en tokenizer `symbol`、ko-dic `SY`/`SF`/`SE`/`SSO`/`SSC`/`SP`）；② 词典形去掉长音符与叠字符后仍含至少一个 Unicode `L`/`N` 字符（语言无关）。入库（indexer 两阶段写库前）与统计（`wordStats` 归并前）共用同一函数。纯词性黑名单不足以挡下 Lindera 给 ASCII 符号串的 unk.def 兜底词性 `名詞-サ変接続`（实测「(」曾居实词榜第 2、2864 次）。 |
 | **署名行判定** | `isCreditLine`（0.17.3 落地，ADR-0017，`@okashi/lyric-parser`）：行首「词/曲/编曲/作词/作曲/演唱/Lyrics by/Composed by 等 + 冒号或 by」窄形态。`parseLrcWithStats` 命中即整行排除并计入 `creditLineCount`（实测真实库 77,311 行命中 2,880 行 / 覆盖 1,231 首歌，无误伤、无歌曲变空）。 |
 

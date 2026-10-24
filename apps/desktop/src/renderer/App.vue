@@ -773,7 +773,12 @@ const derived = useDerivedDataRefresh({
   playbackQueue: queue.playbackQueue,
   wordStatsScope: wordStats.scope,
   wordStatsPosFilter: wordStats.posFilter,
+  wordStatsSort: wordStats.sort,
+  currentMediaSongId,
   loadWordStats: wordStats.loadStats,
+  loadMoreWordStats: wordStats.loadMore,
+  invalidatePlaylistWordStatsCache: wordStats.invalidatePlaylistCache,
+  invalidateMediaWordStatsCache: wordStats.invalidateMediaCache,
   refreshSongs: songLibrary.refreshSongs
 });
 
@@ -1353,6 +1358,7 @@ const viewBindings = useViewBindings({
   shell: {
     error,
     isSearchLocked,
+    currentMediaTitle: computed(() => (currentMediaSongId.value ? playerTitle.value : '')),
     formatTime,
     persistUiSettings: prefs.persistUiSettings,
     playResult,

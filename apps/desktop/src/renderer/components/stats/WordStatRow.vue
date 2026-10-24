@@ -14,7 +14,8 @@
         {{ stat.pos }}
       </span>
     </td>
-    <td class="py-2.5 pr-4 tabular-nums text-[var(--ok-text-primary)]">{{ stat.count }}</td>
+    <td class="py-2.5 pr-4 tabular-nums text-[var(--ok-text-primary)]">{{ stat.songCount }}</td>
+    <td class="py-2.5 pr-4 tabular-nums text-[var(--ok-text-primary)]">{{ stat.tokenCount }}</td>
     <td class="py-2.5 pr-4">
       <div class="flex items-center gap-2">
         <div class="h-1.5 w-16 overflow-hidden rounded-full bg-[var(--ok-control-bg)]">

@@ -6,7 +6,7 @@
  * （审计 A-05），IPC 通道删除后只保留一处 —— 否则下一次改口径仍会分叉。
  */
 import { toRomajiFromKana } from '@okashi/jp-nlp';
-import type { WordStatsPosFilter, WordStatsResult } from '@okashi/search';
+import type { WordStatsPosFilter, WordStatsResult, WordStatsSort } from '@okashi/search';
 import type { WordStatsApiEntry, WordStatsApiResponse } from '@shared/types/wordStats.js';
 
 /** 合法词性筛选（非法值按 `content` 兜底，与既有行为一致）。 */
@@ -19,9 +19,19 @@ export const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
   'all'
 ]);
 
+export const WORD_STATS_SORTS: ReadonlySet<string> = new Set<string>(['songCount', 'tokenCount']);
+
 /** `?pos=` 查询参数 → 词性筛选（非法/缺省回落 `content`）。 */
 export function resolveWordStatsPosFilter(posParam: string | null): WordStatsPosFilter {
   return (posParam && WORD_STATS_POS_FILTERS.has(posParam) ? posParam : 'content') as WordStatsPosFilter;
+}
+
+/** `?sort=` 查询参数 → 排序（非法/缺省按范围回落：media 按次数，其余按歌曲数）。 */
+export function resolveWordStatsSort(sortParam: string | null, scope: string): WordStatsSort {
+  if (sortParam && WORD_STATS_SORTS.has(sortParam)) {
+    return sortParam as WordStatsSort;
+  }
+  return scope === 'media' ? 'tokenCount' : 'songCount';
 }
 
 /** 统计结果 → API 形状（罗马音与占比在这里算，renderer 只呈现）。 */
@@ -31,13 +41,17 @@ export function toWordStatsApiResponse(result: WordStatsResult): WordStatsApiRes
     reading: entry.reading,
     romaji: entry.reading ? toRomajiFromKana(entry.reading) : '',
     pos: entry.pos,
-    count: entry.count,
-    percentage: result.totalCount > 0 ? entry.count / result.totalCount : 0
+    songCount: entry.songCount,
+    tokenCount: entry.tokenCount,
+    count: entry.tokenCount,
+    percentage: result.totalCount > 0 ? entry.tokenCount / result.totalCount : 0
   }));
 
   return {
     entries,
+    totalSongs: result.totalSongs,
     totalCount: result.totalCount,
-    totalWords: result.totalWords
+    totalWords: result.totalWords,
+    hasMore: result.hasMore
   };
 }

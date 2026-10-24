@@ -38,3 +38,22 @@
 - **词频统计（word stats）**：按词典形聚合的歌词用词频次统计，数据源 `lyric_tokens`，端点 `/api/word-stats`。
 - **实词口径**：名詞/動詞/形容詞/副詞四大类前缀；与 `searchEngine.ts` 的 `isContentTokenPos`（排除法）互为镜像但定义独立——统计口径是白名单，搜索内容词判定是黑名单。
 - **统计范围（scope）**：`library`（整个曲库）/ `playlist`（当前播放队列歌曲集合）。
+
+## 2026-10-24 修订：三范围、双指标与只读 worker
+
+- 统计范围新增 `media`（界面文案「当前歌曲」，身份取 `currentMediaSongId`，音频优先、视频兜底）；
+  `library` / `playlist` 语义不变。`media` 不是 `/api/song-stats`（后者仍是单曲文件属性端点）。
+- 每条结果同时给出 `songCount`（包含该词典形的去重 song_id 数）与 `tokenCount`（token 出现次数）；
+  汇总增加 `totalSongs`。`count` 只作为旧客户端兼容别名保留，renderer 只读 `tokenCount`。
+- 默认排序：`library` / `playlist` 按 `songCount` 降序、`tokenCount` 降序、词形升序；
+  `media` 按 `tokenCount` 降序。调用方可显式切换 `sort=songCount|tokenCount`。
+- 全库同步 SQLite 聚合不再由主进程执行：新增独立只读 `wordStatsWorker`（短生命周期、可取消、
+  单在途请求），主进程只做传输转发。它**不**加入索引族互斥、不取索引库写锁；统计连接仍经
+  `main/services/indexDb.ts` 的唯一连接入口，并禁止在 worker 内跑 schema 写迁移。
+- renderer 缓存签名扩展为 `scope|pos|sort|songIds|mediaSongId`，同时保留曲库 revision；
+  当前媒体切换只清 `media` 缓存并清屏重取，播放队列变化只清 `playlist` 缓存。
+- 统计端点按页返回：首屏 `limit=200`，后续以 `offset` 追加；全量聚合与排序仍在 worker 内完成，
+  但不再把 2.6 万条结果一次性送过线程边界。`hasMore` 与 `offset` 只服务分页，不改变总数语义。
+- `playlist` 的 `songIds` 是运行时队列快照，长度可达十几万字符（实测 168,956）。它必须走
+  `POST /api/word-stats` 的 JSON 请求体，不得拼进 GET query —— 超长请求行会被浏览器/HTTP 层
+  直接断开并表现成 `Failed to fetch`。`library` / `media` 的小参数仍可用 GET。

@@ -33,6 +33,9 @@ export interface SearchAnyOptions {
 /** 词频统计词性筛选（ADR-0013）：content 为默认实词口径（名/动/形容/副词）。 */
 export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
 
+/** 词频统计排序：曲库/播放队列默认按歌曲数，当前歌曲默认按 token 次数。 */
+export type WordStatsSort = 'songCount' | 'tokenCount';
+
 /**
  * 查询失败（ADR-0038 决策 6 之后的 C6 / 审计 A-08）。
  *
@@ -58,24 +61,33 @@ export interface WordStatsOptions {
   posFilter?: WordStatsPosFilter; // 默认 'content'
   songIds?: string[]; // 提供时只统计这些歌（播放列表范围）
   limit?: number; // 默认 200，0/负数 = 不限
+  offset?: number; // 分页起点（仅在 limit > 0 时生效）
+  sort?: WordStatsSort; // 默认 'songCount'
 }
 
 export interface WordStatEntry {
   word: string; // base_form（词典形）
   reading: string; // 众数读音（平假名；缺失回退 surface）
   pos: string; // 众数词性（原始 IPADIC 串，如 名詞-一般）
+  songCount: number; // 包含该词典形的不同 song_id 数
+  tokenCount: number; // 该词典形的 token 出现次数
+  /** @deprecated 兼容旧调用方；新代码只读 `tokenCount`。 */
   count: number;
 }
 
 export interface WordStatsResult {
   entries: WordStatEntry[];
+  totalSongs: number; // 当前口径下去重后的 song_id 数（不受 limit 影响）
   totalCount: number; // 当前口径下全部计入 token 数（占比分母，不受 limit 影响）
   totalWords: number; // 去重词典形总数（同口径）
+  hasMore: boolean; // 分页：当前页之后是否还有条目
 }
 
 export interface SqliteSearchServiceOptions {
   dbPath: string;
   limit?: number;
+  /** 由调用方提供的连接（如桌面端 `indexDb` 的唯一入口）；提供时 service 不负责关闭。 */
+  database?: Database.Database;
 }
 
 /**
@@ -92,6 +104,7 @@ function hasSongLyricsMediaKind(db: Database.Database): boolean {
 export class SqliteSearchService implements SearchService {
   private readonly dbPath: string;
   private readonly limit?: number;
+  private readonly providedDb?: Database.Database;
 
   constructor(options: SqliteSearchServiceOptions) {
     this.dbPath = options.dbPath;
@@ -99,6 +112,7 @@ export class SqliteSearchService implements SearchService {
       typeof options.limit === 'number' && Number.isFinite(options.limit) && options.limit > 0
         ? Math.floor(options.limit)
         : undefined;
+    this.providedDb = options.database;
   }
 
   async search(baseForm: string): Promise<SearchHit[]> {
@@ -116,8 +130,9 @@ export class SqliteSearchService implements SearchService {
     const primaryTerm = options?.primaryTerm?.trim().normalize('NFC') ?? '';
 
     let db: Database.Database;
+    const ownsDb = !this.providedDb;
     try {
-      db = new Database(this.dbPath);
+      db = this.providedDb ?? new Database(this.dbPath);
     } catch {
       // 打开失败 = 库不可用（C6）：显式抛错，不再吞成零命中。
       throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
@@ -293,7 +308,9 @@ export class SqliteSearchService implements SearchService {
         'sql_failed'
       );
     } finally {
-      db.close();
+      if (ownsDb) {
+        db.close();
+      }
     }
   }
 
@@ -340,6 +357,7 @@ export class SqliteSearchService implements SearchService {
    */
   async wordStats(options?: WordStatsOptions): Promise<WordStatsResult> {
     const posFilter: WordStatsPosFilter = options?.posFilter ?? 'content';
+    const sort: WordStatsSort = options?.sort === 'tokenCount' ? 'tokenCount' : 'songCount';
     const songIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
 
     // limit：未提供默认 200；0/负数 = 不限
@@ -347,10 +365,15 @@ export class SqliteSearchService implements SearchService {
     if (typeof options?.limit === 'number' && Number.isFinite(options.limit)) {
       effectiveLimit = options.limit > 0 ? Math.floor(options.limit) : 0;
     }
+    const offset =
+      typeof options?.offset === 'number' && Number.isFinite(options.offset) && options.offset > 0
+        ? Math.floor(options.offset)
+        : 0;
 
     let db: Database.Database;
+    const ownsDb = !this.providedDb;
     try {
-      db = new Database(this.dbPath, { readonly: true });
+      db = this.providedDb ?? new Database(this.dbPath, { readonly: true });
     } catch {
       throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
     }
@@ -367,28 +390,36 @@ export class SqliteSearchService implements SearchService {
       const rows = db
         .prepare(
           `
-            SELECT lt.base_form, lt.pos, COALESCE(NULLIF(lt.reading, '*'), lt.surface) AS reading, COUNT(*) AS c
+            SELECT
+              lt.base_form,
+              lt.pos,
+              COALESCE(NULLIF(lt.reading, '*'), lt.surface) AS reading,
+              sl.song_id,
+              COUNT(*) AS c
             FROM lyric_tokens lt
             JOIN song_lyrics sl ON sl.id = lt.lyric_id
             WHERE ${whereClauses.join(' AND ')}
-            GROUP BY lt.base_form, lt.pos, reading
+            GROUP BY lt.base_form, lt.pos, reading, sl.song_id
           `
         )
         .all(...songIds) as Array<{
         base_form: string;
         pos: string | null;
         reading: string | null;
+        song_id: string;
         c: number | bigint;
       }>;
 
       interface WordAgg {
         word: string;
-        count: number;
+        songIds: Set<string>;
+        tokenCount: number;
         posCounts: Map<string, number>;
         readingCounts: Map<string, number>;
       }
 
       const byWord = new Map<string, WordAgg>();
+      const totalSongIds = new Set<string>();
       let totalCount = 0;
 
       for (const row of rows) {
@@ -403,13 +434,21 @@ export class SqliteSearchService implements SearchService {
           continue;
         }
         totalCount += count;
+        totalSongIds.add(row.song_id);
 
         let agg = byWord.get(row.base_form);
         if (!agg) {
-          agg = { word: row.base_form, count: 0, posCounts: new Map(), readingCounts: new Map() };
+          agg = {
+            word: row.base_form,
+            songIds: new Set(),
+            tokenCount: 0,
+            posCounts: new Map(),
+            readingCounts: new Map()
+          };
           byWord.set(row.base_form, agg);
         }
-        agg.count += count;
+        agg.songIds.add(row.song_id);
+        agg.tokenCount += count;
 
         const pos = row.pos ?? '';
         agg.posCounts.set(pos, (agg.posCounts.get(pos) ?? 0) + count);
@@ -434,20 +473,29 @@ export class SqliteSearchService implements SearchService {
         word: agg.word,
         reading: pickModal(agg.readingCounts),
         pos: pickModal(agg.posCounts),
-        count: agg.count
+        songCount: agg.songIds.size,
+        tokenCount: agg.tokenCount,
+        count: agg.tokenCount
       }));
 
       merged.sort((a, b) => {
-        if (b.count !== a.count) {
-          return b.count - a.count;
+        const primary = sort === 'tokenCount' ? 'tokenCount' : 'songCount';
+        const secondary = primary === 'songCount' ? 'tokenCount' : 'songCount';
+        if (a[primary] !== b[primary]) {
+          return b[primary] - a[primary];
+        }
+        if (a[secondary] !== b[secondary]) {
+          return b[secondary] - a[secondary];
         }
         return a.word < b.word ? -1 : a.word > b.word ? 1 : 0;
       });
 
       return {
-        entries: effectiveLimit > 0 ? merged.slice(0, effectiveLimit) : merged,
+        entries: effectiveLimit > 0 ? merged.slice(offset, offset + effectiveLimit) : merged,
+        totalSongs: totalSongIds.size,
         totalCount,
-        totalWords: byWord.size
+        totalWords: byWord.size,
+        hasMore: effectiveLimit > 0 ? offset + effectiveLimit < merged.length : false
       };
     } catch (error) {
       throw new SearchQueryError(
@@ -455,7 +503,9 @@ export class SqliteSearchService implements SearchService {
         'sql_failed'
       );
     } finally {
-      db.close();
+      if (ownsDb) {
+        db.close();
+      }
     }
   }
 }

@@ -100,6 +100,7 @@ export interface ViewBindingContext {
   shell: {
     error: Ref<string>;
     isSearchLocked: Ref<boolean>;
+    currentMediaTitle: ComputedRef<string>;
     formatTime: (seconds: number) => string;
     persistUiSettings: () => void;
     playResult: (hit: SearchHitItem) => Promise<void>;
@@ -401,12 +402,17 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           stats: wordStats.stats.value,
           scope: wordStats.scope.value,
           posFilter: wordStats.posFilter.value,
+          sort: wordStats.sort.value,
+          totalSongs: wordStats.totalSongs.value,
           totalCount: wordStats.totalCount.value,
           totalWords: wordStats.totalWords.value,
           remainingCount: wordStats.remainingCount.value,
           isLoading: wordStats.isLoading.value,
+          isLoadingMore: wordStats.isLoadingMore.value,
+          loadMoreError: wordStats.loadMoreError.value,
           loadError: wordStats.loadError.value,
           isRebuilding: settings.isRebuilding.value,
+          currentMediaTitle: shell.currentMediaTitle.value,
           detailToken: wordStats.detailToken.value,
           wordDetail: wordStats.wordDetail.value,
           isLoadingWordDetail: wordStats.isLoadingWordDetail.value,
@@ -414,7 +420,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           wordDetailPosition: wordStats.wordDetailPosition.value,
           'onUpdate:scope': derived.onUpdateWordStatsScope,
           'onUpdate:posFilter': derived.onUpdateWordStatsPosFilter,
-          onLoadMore: wordStats.loadMore,
+          'onUpdate:sort': derived.onUpdateWordStatsSort,
+          onLoadMore: derived.loadMoreWordStats,
           onRetry: derived.reloadWordStats,
           onSelectWord: shell.onSelectStatWord,
           onOpenDetail: wordStats.openWordDetail,

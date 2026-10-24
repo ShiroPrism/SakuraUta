@@ -97,13 +97,15 @@ test('wordStats: 默认实词口径与众数读音/词性', () =>
     const byWord = new Map(result.entries.map((entry) => [entry.word, entry]));
     const ai = byWord.get('愛');
     assert.ok(ai, '应包含 愛');
-    assert.equal(ai!.count, 4);
+    assert.equal(ai!.songCount, 2);
+    assert.equal(ai!.tokenCount, 4);
     assert.equal(ai!.reading, 'あい', '众数读音应为 あい');
     assert.equal(ai!.pos, '名詞');
 
     const suru = byWord.get('する');
     assert.ok(suru, '应包含 する');
-    assert.equal(suru!.count, 3);
+    assert.equal(suru!.songCount, 1);
+    assert.equal(suru!.tokenCount, 3);
     assert.equal(suru!.pos, '動詞', '众数词性应为 動詞');
     assert.equal(suru!.reading, 'する', '众数读音应为 する');
 
@@ -140,7 +142,7 @@ test('wordStats: 单类词性筛选（verb 仅动词）', () =>
       ['する']
     );
     // する 的 名詞 实例被动词前缀过滤排除，仅计 2 个 動詞 token
-    assert.equal(result.entries[0].count, 2);
+    assert.equal(result.entries[0].tokenCount, 2);
     assert.equal(result.totalCount, 2);
     assert.equal(result.totalWords, 1);
   }));
@@ -150,7 +152,8 @@ test('wordStats: songIds 过滤（播放列表范围）', () =>
     const result = await service.wordStats({ songIds: ['song-b'] });
     assert.equal(result.entries.length, 1);
     assert.equal(result.entries[0].word, '愛');
-    assert.equal(result.entries[0].count, 1);
+    assert.equal(result.entries[0].songCount, 1);
+    assert.equal(result.entries[0].tokenCount, 1);
     assert.equal(result.totalCount, 1);
     assert.equal(result.totalWords, 1);
 
@@ -170,6 +173,106 @@ test('wordStats: totalCount/totalWords 不受 limit 影响；0 = 不限', () =>
 
     const unlimited = await service.wordStats({ limit: 0 });
     assert.equal(unlimited.entries.length, 2, 'limit=0 应返回全部');
+  }));
+
+/**
+ * 双指标排序的判别性夹具：
+ * - 広い：只出现在 1 首歌，但出现 50 次；
+ * - 愛：出现在 2 首歌，共 23 次。
+ * 默认 songCount 必须把「跨歌更广」的 愛排前；显式 tokenCount 则反过来。
+ */
+function setupSortDb(dbPath: string): void {
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE song_lyrics (
+      id INTEGER PRIMARY KEY,
+      song_id TEXT NOT NULL,
+      timestamp REAL NOT NULL,
+      original_text TEXT NOT NULL,
+      media_kind TEXT NOT NULL DEFAULT 'audio'
+    );
+    CREATE TABLE lyric_tokens (
+      lyric_id INTEGER NOT NULL,
+      token_index INTEGER NOT NULL,
+      surface TEXT NOT NULL,
+      reading TEXT,
+      base_form TEXT NOT NULL,
+      pos TEXT,
+      lang TEXT NOT NULL DEFAULT 'ja',
+      PRIMARY KEY (lyric_id, token_index)
+    );
+  `);
+
+  const insertLyric = db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)');
+  const insertToken = db.prepare(
+    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  );
+
+  insertLyric.run(1, 'song-a', 1, '愛 愛 広い');
+  insertLyric.run(2, 'song-b', 1, '愛');
+  insertLyric.run(3, 'song-c', 1, '広い');
+
+  let index = 0;
+  for (let i = 0; i < 20; i += 1) {
+    insertToken.run(1, index++, '愛', 'あい', '愛', '名詞', 'ja');
+  }
+  for (let i = 0; i < 3; i += 1) {
+    insertToken.run(2, i, '愛', 'あい', '愛', '名詞', 'ja');
+  }
+  for (let i = 0; i < 50; i += 1) {
+    insertToken.run(3, i, '広い', 'ひろい', '広い', '形容詞', 'ja');
+  }
+
+  db.close();
+}
+
+async function withSortDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'okashi-word-stats-sort-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    setupSortDb(dbPath);
+    const service = new SqliteSearchService({ dbPath });
+    await run(service);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('wordStats: songCount/tokenCount 分歌去重、同一首歌多行只计一次', () =>
+  withSortDb(async (service) => {
+    const result = await service.wordStats({ sort: 'songCount' });
+    assert.equal(result.totalSongs, 3);
+    assert.equal(result.totalCount, 73);
+
+    const [first, second] = result.entries;
+    assert.equal(first.word, '愛');
+    assert.equal(first.songCount, 2);
+    assert.equal(first.tokenCount, 23);
+    assert.equal(second.word, '広い');
+    assert.equal(second.songCount, 1);
+    assert.equal(second.tokenCount, 50);
+  }));
+
+test('wordStats: 显式 tokenCount 排序优先次数，次键歌曲数', () =>
+  withSortDb(async (service) => {
+    const result = await service.wordStats({ sort: 'tokenCount' });
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount]),
+      [
+        ['広い', 1, 50],
+        ['愛', 2, 23]
+      ]
+    );
+  }));
+
+test('wordStats: 单曲范围只返回该 songId，且 songCount 恒为 1', () =>
+  withSortDb(async (service) => {
+    const result = await service.wordStats({ songIds: ['song-b'], sort: 'tokenCount' });
+    assert.equal(result.totalSongs, 1);
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount]),
+      [['愛', 1, 3]]
+    );
   }));
 
 /**

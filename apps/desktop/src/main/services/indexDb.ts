@@ -10,6 +10,8 @@
  * 现在的纪律：
  * - `openIndexRead(dbPath)`：只读、按路径池化；**首次打开前**用一次性写连接把 schema 收敛掉
  *   （`migrateIndexSchemaIdentifiers` + `meta_*` 补列），此后查询路径永不写库。
+ * - `openIndexReadOnce(dbPath, { migrateSchema: false })`：一次性只读连接，跳过 schema 写迁移，
+ *   供只读 worker 使用；调用方必须保证常规读路径已完成收敛。
  * - `openIndexWrite(dbPath)`：每次新建，**调用方负责 `close()`**（写操作都是短事务）。
  * - 调用方**不得** `close()` 只读池返回的连接（池化句柄归本模块所有）。
  */
@@ -146,10 +148,15 @@ export function openIndexWrite(dbPath: string): Database.Database {
  * 用于单次查询（歌词行 / 行 token / 曲库列表）：池化对这些调用收益有限，
  * 而「不得 close 池句柄」的纪律对一次性读取反而容易踩错，故显式区分两种入口。
  */
-export function openIndexReadOnce(dbPath: string): Database.Database {
-  ensureSchemaConverged(dbPath);
+export function openIndexReadOnce(dbPath: string, options?: { migrateSchema?: boolean }): Database.Database {
+  const migrateSchema = options?.migrateSchema !== false;
+  if (migrateSchema) {
+    ensureSchemaConverged(dbPath);
+  }
   const db = new Database(dbPath, { readonly: true });
-  db.pragma('journal_mode = WAL');
+  if (migrateSchema) {
+    db.pragma('journal_mode = WAL');
+  }
   return db;
 }
 

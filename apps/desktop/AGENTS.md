@@ -29,7 +29,7 @@
   - `handlers/`：**transport 层**（`mediaHandlers.ts`、`queryHandlers.ts`、`settingsHandlers.ts`、`ankiHandlers.ts` 等）—— 只做参数解析 / 形状校验 / 状态码 / 写响应；**禁止**业务规则、文件系统遍历、SQL 与 `new Database`、改写 service 运行时状态对象（ADR-0038 决策 4）
   - `usecases/`：含规则或整形的用例（**只三处**：`word-stats` 整形 / 重建编排 / 时长写入）；新规则先想这里，**不要落回 handler**，也不要把它扩成通用分层
   - `services/`：主进程服务层，按职责单向依赖：`workspaceConfig.ts`（工作区路径/settings.json）→ `searchRuntime.ts`（analyzer/searchService 生命周期、搜索、词典）→ `songLibraryService.ts`（歌曲行/元数据/分词/时长）/`libraryIndexer.ts`（索引族编排与文件监听状态机）；另有 `ankiService.ts`（制卡编排 + AnkiConnect 客户端 + ffmpeg 音频切片；下游是 `handlers/ankiHandlers.ts` 的 HTTP 路由，**不再有 IPC**）、`fileResolver.ts`、`videoResolver.ts`、`searchEngine.ts`、`dictionaryService.ts`、`ttsService.ts`、`libraryEvents.ts`
-    - `services/indexDb.ts`：**索引库唯一连接入口**（`openIndexRead` 池化只读 / `openIndexReadOnce` 一次性只读 / `openIndexWrite` 短写；首次打开收敛 schema 一次）——其它模块不得 `new Database`，**池句柄调用方不得 close**
+    - `services/indexDb.ts`：**索引库唯一连接入口**（`openIndexRead` 池化只读 / `openIndexReadOnce` 一次性只读 / `openIndexWrite` 短写；首次打开收敛 schema 一次）。只读统计 worker 使用 `openIndexReadOnce(dbPath, { migrateSchema: false })`：跳过 schema 写迁移、不设只读连接上的 `journal_mode`，因为设置 journal mode 在 readonly 连接上也会写库。其它模块不得 `new Database`，**池句柄调用方不得 close**
     - `services/indexTaskRunner.ts` + `workers/indexWorker.ts`：索引族的任务句柄（族内串行、可取消、退出收敛）与 worker_thread 执行体 —— 桌面端不得再 spawn `pnpm` / CLI
   - `server/apiServer.ts`：进程内 HTTP API（`127.0.0.1:3001`）—— **唯一业务通道**（媒体字节与原生对话框除外）
   - `windows/mainWindow.ts`：窗口/菜单/窗口控制 IPC 创建逻辑

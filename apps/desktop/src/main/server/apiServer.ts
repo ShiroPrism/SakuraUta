@@ -101,6 +101,7 @@ import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
 import * as remotePlaylistService from '../services/remotePlaylistService.js';
 import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
+import { cancelWordStats, runWordStats } from '../services/wordStatsRuntime.js';
 import {
   invalidatePlaybackUrls,
   openRemoteAudioStream,
@@ -170,12 +171,12 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (
-      await handleWordStatsRequest(req, res, (options) => {
-        const searchService = searchRuntime.getSearchService();
-        if (!searchService) {
-          return Promise.resolve({ entries: [], totalCount: 0, totalWords: 0 });
+      await handleWordStatsRequest(req, res, (options, scope) => {
+        const dbPath = searchRuntime.getCurrentDbPath();
+        if (!dbPath) {
+          return Promise.resolve({ entries: [], totalSongs: 0, totalCount: 0, totalWords: 0, hasMore: false });
         }
-        return searchService.wordStats(options);
+        return runWordStats({ ...options, dbPath, scope });
       })
     ) {
       return;
@@ -592,6 +593,7 @@ export async function startInProcessApiServer(): Promise<void> {
     libraryIndexer.stopLibraryWatchers();
     // 索引族任务由 worker 承担：退出时 terminate，避免旧实现那种「子进程无人收」的状况。
     void libraryIndexer.cancelIndexTasks();
+    cancelWordStats();
     server.close();
     void searchRuntime.getAnalyzer()?.terminate();
     closeReadOnlyDbs();

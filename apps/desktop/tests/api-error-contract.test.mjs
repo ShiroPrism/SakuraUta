@@ -53,7 +53,7 @@ test('apiErrorMessage：无服务端文案时回落调用点默认文案，不�
 });
 
 test('apiErrorMessage：非 ApiError 的 Error 用它自己的 message（等价于收敛前的 err.message）', () => {
-  assert.equal(apiErrorMessage(new TypeError('Failed to fetch'), '更新路径失败'), 'Failed to fetch');
+  assert.equal(apiErrorMessage(new Error('socket hang up'), '更新路径失败'), 'socket hang up');
 });
 
 test('apiErrorMessage：非 Error 的抛出回落默认文案', () => {

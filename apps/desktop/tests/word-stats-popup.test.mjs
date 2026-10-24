@@ -55,7 +55,8 @@ const makeStat = (word) => ({
   reading: word === '君' ? 'きみ' : 'ゆめ',
   romaji: word === '君' ? 'kimi' : 'yume',
   pos: '名詞-一般',
-  count: 10,
+  songCount: 1,
+  tokenCount: 10,
   percentage: 1
 });
 

@@ -1,6 +1,11 @@
 import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import type { WordStat } from '../types/ui.js';
-import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
+import type {
+  WordStatsApiResponse,
+  WordStatsPosFilter,
+  WordStatsScope,
+  WordStatsSort
+} from '@shared/types/wordStats.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 import { apiClient } from '../utils/apiClient.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
@@ -10,25 +15,34 @@ const PAGE_SIZE = 200;
 
 interface CachedWordStats {
   payload: WordStatsApiResponse;
-  visibleCount: number;
+  /** 本缓存已追加的条目（首屏 200，加载更多后递增）。 */
+  loadedCount: number;
   /** 取这份数据时的曲库版本（ADR-0018）：版本不符即属于上一个曲库，不可复用。 */
   revision: number;
+  mediaSongId: string;
+  queueSignature: string;
 }
 
 export function useWordStats() {
   const scope = ref<WordStatsScope>('library');
   const posFilter = ref<WordStatsPosFilter>('content');
+  const sort = ref<WordStatsSort>('songCount');
+  const mediaSongId = ref('');
   const stats = ref<WordStat[]>([]);
+  const hasMore = ref(false);
+  const totalSongs = ref(0);
   const totalCount = ref(0);
   const totalWords = ref(0);
-  const visibleCount = ref(PAGE_SIZE);
   const isLoading = ref(false);
+  const isLoadingMore = ref(false);
   const loadError = ref('');
+  const loadMoreError = ref('');
+  let activeLoadMore: { seq: number; signature: string } | null = null;
 
   // 词典弹窗状态（行点击打开，复用 WordDetailPopup）。共享 popup 自带在途请求世代守卫。
   const popup = useWordDetailPopup();
 
-  // 按 (scope, posFilter, songIds 签名) 缓存已加载数据，同参不重复请求。
+  // 按 (scope, posFilter, sort, songIds, mediaSongId) 缓存已加载数据，同参不重复请求。
   // 缓存条目额外记曲库版本：签名只描述「查询什么」，版本描述「查的是哪个曲库」——
   // 音乐库路径变更后签名可以完全不变（scope=library 时 songIds 恒为空），只靠签名
   // 会永久复用旧库数据（ADR-0018）。
@@ -47,8 +61,8 @@ export function useWordStats() {
     });
   }
 
-  const visibleStats = computed(() => stats.value.slice(0, visibleCount.value));
-  const remainingCount = computed(() => Math.max(0, stats.value.length - visibleCount.value));
+  const visibleStats = computed(() => stats.value);
+  const remainingCount = computed(() => (hasMore.value ? 1 : 0));
 
   const normalizeSongIds = (songIds?: string[]): string[] => [
     ...new Set((songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))
@@ -57,52 +71,84 @@ export function useWordStats() {
   const buildSignature = (scopeValue: WordStatsScope, posValue: WordStatsPosFilter, songIds: string[]): string =>
     `${scopeValue}|${posValue}|${songIds.join(',')}`;
 
+  const buildCacheSignature = (
+    scopeValue: WordStatsScope,
+    posValue: WordStatsPosFilter,
+    sortValue: WordStatsSort,
+    queueSignature: string,
+    mediaSongIdValue: string
+  ): string => `${scopeValue}|${posValue}|${sortValue}|${queueSignature}|${mediaSongIdValue}`;
+
   const fetchStats = async (query: {
     scope: WordStatsScope;
     pos: WordStatsPosFilter;
+    sort: WordStatsSort;
     songIds?: string[];
+    songId?: string;
   }): Promise<WordStatsApiResponse> => {
-    return apiClient.wordStats({ ...query, limit: 0 });
+    return apiClient.wordStats({ ...query, limit: PAGE_SIZE });
   };
 
   const applyPayload = (payload: WordStatsApiResponse): void => {
     stats.value = Array.isArray(payload.entries) ? payload.entries : [];
+    hasMore.value = Boolean(payload.hasMore);
+    totalSongs.value = payload.totalSongs ?? 0;
     totalCount.value = payload.totalCount ?? 0;
     totalWords.value = payload.totalWords ?? 0;
+  };
+
+  const clearDisplayedStats = (): void => {
+    stats.value = [];
+    hasMore.value = false;
+    totalSongs.value = 0;
+    totalCount.value = 0;
+    totalWords.value = 0;
   };
 
   const loadStats = async (
     nextScope: WordStatsScope,
     nextPosFilter: WordStatsPosFilter,
-    queueSongIds?: string[]
+    queueSongIds?: string[],
+    nextSort?: WordStatsSort,
+    nextMediaSongId?: string
   ): Promise<void> => {
     scope.value = nextScope;
     posFilter.value = nextPosFilter;
+    sort.value = nextSort ?? (nextScope === 'media' ? 'tokenCount' : 'songCount');
+    mediaSongId.value = nextScope === 'media' ? (nextMediaSongId?.trim() ?? '') : '';
 
     // 使在途旧请求作废（例如加载中又切换了范围/词性，即使本次走缓存/空态分支）
     const seq = ++requestSeq;
 
     const songIds = nextScope === 'playlist' ? normalizeSongIds(queueSongIds) : [];
+    const queueSignature = songIds.join(',');
 
     // 播放队列范围且播放队列为空：不发请求，直接进入空态
     if (nextScope === 'playlist' && songIds.length === 0) {
       loadedSignature = buildSignature(nextScope, nextPosFilter, songIds);
-      stats.value = [];
-      totalCount.value = 0;
-      totalWords.value = 0;
-      visibleCount.value = PAGE_SIZE;
+      clearDisplayedStats();
       loadError.value = '';
       isLoading.value = false;
       return;
     }
 
-    const signature = buildSignature(nextScope, nextPosFilter, songIds);
+    // 当前歌曲范围没有当前媒体：同样不发请求，直接进入空态。
+    if (nextScope === 'media' && !mediaSongId.value) {
+      loadedSignature = '';
+      clearDisplayedStats();
+      loadError.value = '';
+      isLoading.value = false;
+      return;
+    }
+
+    const signature = buildCacheSignature(nextScope, nextPosFilter, sort.value, queueSignature, mediaSongId.value);
+    const requestMediaSongId = mediaSongId.value;
     const cached = statsCache.get(signature);
     if (cached) {
       if (cached.revision === getCorpusRevision()) {
         loadedSignature = signature;
         applyPayload(cached.payload);
-        visibleCount.value = cached.visibleCount;
+        stats.value = cached.payload.entries;
         loadError.value = '';
         isLoading.value = false;
         return;
@@ -111,16 +157,20 @@ export function useWordStats() {
       statsCache.delete(signature);
     }
 
+    // 查询参数已变：旧词表不得在加载态期间短暂冒充新结果。
+    clearDisplayedStats();
     isLoading.value = true;
     loadError.value = '';
+    loadMoreError.value = '';
     const requestRevision = getCorpusRevision();
 
     try {
-      // 全量拉取（limit=0）：14k 行量级约 1.5MB，前端切片展示，避免反复请求
       const payload = await fetchStats({
         scope: nextScope,
         pos: nextPosFilter,
-        songIds: songIds.length > 0 ? songIds : undefined
+        sort: sort.value,
+        songIds: songIds.length > 0 ? songIds : undefined,
+        songId: nextScope === 'media' ? requestMediaSongId : undefined
       });
       if (seq !== requestSeq) {
         return; // 参数已再次切换，丢弃过期响应
@@ -128,6 +178,9 @@ export function useWordStats() {
       if (getCorpusRevision() !== requestRevision) {
         // 拉取期间曲库又变了（重建/索引落库）：这份响应属于上一个曲库，
         // 既不入缓存也不上屏；变更事件会触发重载。
+        return;
+      }
+      if (nextScope === 'media' && mediaSongId.value !== requestMediaSongId) {
         return;
       }
 
@@ -139,18 +192,21 @@ export function useWordStats() {
           }
         }
       }
-      statsCache.set(signature, { payload, visibleCount: PAGE_SIZE, revision: requestRevision });
+      statsCache.set(signature, {
+        payload,
+        loadedCount: PAGE_SIZE,
+        revision: requestRevision,
+        mediaSongId: requestMediaSongId,
+        queueSignature
+      });
       loadedSignature = signature;
       applyPayload(payload);
-      visibleCount.value = PAGE_SIZE;
     } catch (error) {
       if (seq !== requestSeq) {
         return;
       }
       loadedSignature = '';
-      stats.value = [];
-      totalCount.value = 0;
-      totalWords.value = 0;
+      clearDisplayedStats();
       loadError.value = `词频统计加载失败: ${error instanceof Error ? error.message : '未知错误'}`;
     } finally {
       if (seq === requestSeq) {
@@ -159,11 +215,89 @@ export function useWordStats() {
     }
   };
 
-  const loadMore = (): void => {
-    visibleCount.value = Math.min(stats.value.length, visibleCount.value + PAGE_SIZE);
+  /**
+   * 追加下一页。分页在 worker 内完成（聚合仍需全量，只把当前页送过线程边界）。
+   * 用 `activeLoadMore` 保证同一页不会被重复追加；旧页响应由请求序号丢弃。
+   */
+  const loadMore = async (): Promise<void> => {
+    if (!hasMore.value || isLoading.value || isLoadingMore.value) {
+      return;
+    }
     const cached = statsCache.get(loadedSignature);
-    if (cached) {
-      cached.visibleCount = visibleCount.value;
+    if (!cached) {
+      return;
+    }
+
+    const seq = requestSeq;
+    const signature = loadedSignature;
+    activeLoadMore = { seq, signature };
+    isLoadingMore.value = true;
+    const offset = cached.loadedCount;
+
+    try {
+      const payload = await apiClient.wordStats({
+        scope: scope.value,
+        pos: posFilter.value,
+        sort: sort.value,
+        songIds: songIdsForScope(),
+        songId: scope.value === 'media' ? mediaSongId.value : undefined,
+        limit: PAGE_SIZE,
+        offset
+      });
+      if (seq !== requestSeq || loadedSignature !== signature) {
+        return;
+      }
+      if (getCorpusRevision() !== cached.revision) {
+        return;
+      }
+      // 同一页重复响应（例如滚动抖动）不得重复追加。
+      if (cached.loadedCount !== offset) {
+        return;
+      }
+      const nextEntries = Array.isArray(payload.entries) ? payload.entries : [];
+      stats.value = [...stats.value, ...nextEntries];
+      hasMore.value = Boolean(payload.hasMore);
+      cached.payload = { ...payload, entries: payload.entries };
+      cached.loadedCount = stats.value.length;
+    } catch (error) {
+      if (seq === requestSeq) {
+        loadMoreError.value = `加载更多失败: ${error instanceof Error ? error.message : '未知错误'}`;
+      }
+    } finally {
+      if (activeLoadMore?.seq === seq) {
+        activeLoadMore = null;
+        isLoadingMore.value = false;
+      }
+    }
+  };
+
+  /** 当前范围的有效 songIds（playlist 需要，其余为空）。 */
+  const songIdsForScope = (): string[] | undefined => {
+    const signature =
+      loadedSignature || buildCacheSignature(scope.value, posFilter.value, sort.value, '', mediaSongId.value);
+    if (scope.value !== 'playlist') {
+      return undefined;
+    }
+    const parts = signature.split('|');
+    const queuePart = parts[3] ?? '';
+    return queuePart ? queuePart.split(',') : undefined;
+  };
+
+  /** 播放队列变化只清 playlist 缓存；其他范围的数据与当前显示不受影响。 */
+  const invalidatePlaylistCache = (): void => {
+    for (const key of [...statsCache.keys()]) {
+      if (key.startsWith('playlist|')) {
+        statsCache.delete(key);
+      }
+    }
+  };
+
+  /** 当前媒体切换只清 media 缓存（曲库版本仍由 revision 整体守护）。 */
+  const invalidateMediaCache = (): void => {
+    for (const key of [...statsCache.keys()]) {
+      if (key.startsWith('media|')) {
+        statsCache.delete(key);
+      }
     }
   };
 
@@ -186,15 +320,22 @@ export function useWordStats() {
   return {
     scope,
     posFilter,
+    sort,
+    mediaSongId,
     stats: visibleStats,
+    totalSongs,
     totalCount,
     totalWords,
-    visibleCount,
+    hasMore,
+    isLoadingMore,
+    loadMoreError,
     remainingCount,
     isLoading,
     loadError,
     loadStats,
     loadMore,
+    invalidatePlaylistCache,
+    invalidateMediaCache,
     detailToken: popup.selectedToken,
     wordDetail: popup.wordDetail,
     isLoadingWordDetail: popup.isLoadingWordDetail,

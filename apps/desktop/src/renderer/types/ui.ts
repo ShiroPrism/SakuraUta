@@ -33,7 +33,8 @@ export interface WordStat {
   reading: string;
   romaji: string;
   pos: string;
-  count: number;
+  songCount: number;
+  tokenCount: number;
   percentage: number;
 }
 

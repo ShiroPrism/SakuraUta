@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
 import type { PlaybackQueueEntry } from '@shared/types/playbackQueue.js';
-import type { WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
+import type { WordStatsPosFilter, WordStatsScope, WordStatsSort } from '@shared/types/wordStats.js';
 import type { ViewId } from '../types/ui.js';
 import { applyLibraryUpdatedPayload, syncCorpusRevision } from './useLibraryRevision.js';
 
@@ -19,22 +19,52 @@ interface UseDerivedDataRefreshOptions {
   playbackQueue: Readonly<Ref<PlaybackQueueEntry[]>>;
   wordStatsScope: Ref<WordStatsScope>;
   wordStatsPosFilter: Ref<WordStatsPosFilter>;
-  loadWordStats: (scope: WordStatsScope, posFilter: WordStatsPosFilter, songIds: string[]) => void | Promise<void>;
+  wordStatsSort: Ref<WordStatsSort>;
+  currentMediaSongId: Ref<string>;
+  loadWordStats: (
+    scope: WordStatsScope,
+    posFilter: WordStatsPosFilter,
+    songIds: string[],
+    sort: WordStatsSort,
+    mediaSongId: string
+  ) => void | Promise<void>;
+  loadMoreWordStats: () => void | Promise<void>;
+  invalidatePlaylistWordStatsCache: () => void;
+  invalidateMediaWordStatsCache: () => void;
   refreshSongs: () => void | Promise<void>;
 }
 
 export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
   const collectQueueSongIds = () => [...new Set(options.playbackQueue.value.map((item) => item.songId))];
+  const queueSignature = () => collectQueueSongIds().join(',');
+  const isWordStatsViewActive = () => options.currentView.value === 'word-stats';
+
+  const loadCurrentWordStats = () =>
+    options.loadWordStats(
+      options.wordStatsScope.value,
+      options.wordStatsPosFilter.value,
+      collectQueueSongIds(),
+      options.wordStatsSort.value,
+      options.currentMediaSongId.value
+    );
 
   const reloadWordStats = () => {
-    void options.loadWordStats(options.wordStatsScope.value, options.wordStatsPosFilter.value, collectQueueSongIds());
+    return loadCurrentWordStats();
   };
 
   const onUpdateWordStatsScope = (value: string) => {
-    if (value !== 'library' && value !== 'playlist') {
+    if (value !== 'library' && value !== 'playlist' && value !== 'media') {
       return;
     }
-    void options.loadWordStats(value, options.wordStatsPosFilter.value, collectQueueSongIds());
+    const nextSort = value === 'media' ? 'tokenCount' : 'songCount';
+    options.wordStatsSort.value = nextSort;
+    void options.loadWordStats(
+      value,
+      options.wordStatsPosFilter.value,
+      collectQueueSongIds(),
+      nextSort,
+      options.currentMediaSongId.value
+    );
   };
 
   const onUpdateWordStatsPosFilter = (value: string) => {
@@ -48,7 +78,22 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
     ) {
       return;
     }
-    void options.loadWordStats(options.wordStatsScope.value, value, collectQueueSongIds());
+    options.wordStatsPosFilter.value = value;
+    void options.loadWordStats(
+      options.wordStatsScope.value,
+      value,
+      collectQueueSongIds(),
+      options.wordStatsSort.value,
+      options.currentMediaSongId.value
+    );
+  };
+
+  const onUpdateWordStatsSort = (value: string) => {
+    if (value !== 'songCount' && value !== 'tokenCount') {
+      return;
+    }
+    options.wordStatsSort.value = value;
+    void loadCurrentWordStats();
   };
 
   // 进入歌词统计页：先对一次曲库版本（事件可能丢失，探测是兜底），再决定是否取数。
@@ -78,6 +123,38 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
     }
   });
 
+  // 播放队列变化只影响 playlist 缓存与「当前正在看 playlist」的显示。
+  // 比较去重 songIds 签名，避免同一队列的内部状态变化造成无意义重取。
+  let lastQueueSignature = queueSignature();
+  watch(
+    () => options.playbackQueue.value.map((item) => item.songId),
+    () => {
+      const nextSignature = queueSignature();
+      if (nextSignature === lastQueueSignature) {
+        return;
+      }
+      lastQueueSignature = nextSignature;
+      options.invalidatePlaylistWordStatsCache();
+      if (isWordStatsViewActive() && options.wordStatsScope.value === 'playlist') {
+        reloadWordStats();
+      }
+    }
+  );
+
+  // 当前媒体切换只影响 media 范围：先作废该范围缓存；若正在看 media，立即清空并按
+  // 新媒体重取（useWordStats 在请求前清空显示，避免旧歌词表短暂冒充新歌）。
+  watch(options.currentMediaSongId, (nextSongId) => {
+    options.invalidateMediaWordStatsCache();
+    if (!isWordStatsViewActive() || options.wordStatsScope.value !== 'media') {
+      return;
+    }
+    if (!nextSongId.trim()) {
+      void options.loadWordStats('media', options.wordStatsPosFilter.value, [], options.wordStatsSort.value, '');
+      return;
+    }
+    reloadWordStats();
+  });
+
   // 曲库变更（增量索引 / 重建 / 时长回填 / metadata 补全完成）自动刷新歌曲列表。
   let unsubscribeLibraryUpdated: (() => void) | null = null;
 
@@ -99,8 +176,10 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
 
   return {
     reloadWordStats,
+    loadMoreWordStats: options.loadMoreWordStats,
     onUpdateWordStatsScope,
     onUpdateWordStatsPosFilter,
+    onUpdateWordStatsSort,
     enterWordStatsView
   };
 }

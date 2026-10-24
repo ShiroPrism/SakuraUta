@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 数据流、App shell、搜索/播放上下文边界与验证基线"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "派生缓存、组合根状态与失效边界"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "当前媒体切换、世代号与异步响应丢弃"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "交互、可访问性与测试质量底线"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "worker 入口、HTTP-first、索引族边界与打包验证"}

@@ -20,7 +20,12 @@
  */
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
-import type { WordStatsApiResponse, WordStatsPosFilter, WordStatsScope } from '@shared/types/wordStats.js';
+import type {
+  WordStatsApiResponse,
+  WordStatsPosFilter,
+  WordStatsScope,
+  WordStatsSort
+} from '@shared/types/wordStats.js';
 import type { SongLine } from '../types/media.js';
 import { API_BASE } from './apiBase.js';
 
@@ -67,7 +72,18 @@ async function readErrorDetail(response: Response): Promise<string | null> {
 }
 
 async function request<T>(path: string, label: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, init);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, init);
+  } catch (error) {
+    // 浏览器对“请求行过长 / 连接被断开”只给一个模糊的 `Failed to fetch`，
+    // 用户无法据此行动。把这一层翻译成可读文案；网络真故障仍保留原始信息。
+    const overflow = path.startsWith('/api/word-stats') && path.length > 64 * 1024;
+    if (error instanceof TypeError && (/failed to fetch/i.test(error.message) || overflow)) {
+      throw new ApiError(`${label}失败：请求过大或连接被中断`, 0);
+    }
+    throw error;
+  }
   if (!response.ok) {
     const detail = await readErrorDetail(response);
     throw new ApiError(detail ?? `${label}失败（HTTP ${response.status}）`, response.status, detail);
@@ -137,8 +153,11 @@ export interface SearchApiResponse {
 export interface SearchWordStatsQuery {
   scope: WordStatsScope;
   pos: WordStatsPosFilter;
+  sort?: WordStatsSort;
   songIds?: string[];
+  songId?: string;
   limit?: number;
+  offset?: number;
 }
 
 export const apiClient = {
@@ -149,11 +168,30 @@ export const apiClient = {
 
   /** 歌词词频统计（ADR-0013）：口径与整形见 `main/handlers/queryHandlers.ts`。 */
   wordStats(query: SearchWordStatsQuery): Promise<WordStatsApiResponse> {
+    // playlist 的 songIds 是用户队列的全量快照，长度可到十几万字符；放进 query
+    // 会超过 HTTP 请求行上限并被浏览器报成“Failed to fetch”。动态集合走请求体。
+    if (query.scope === 'playlist') {
+      return request<WordStatsApiResponse>(
+        '/api/word-stats',
+        '词频统计请求',
+        sendInit('POST', {
+          scope: query.scope,
+          pos: query.pos,
+          sort: query.sort,
+          songIds: query.songIds,
+          limit: query.limit,
+          offset: query.offset
+        })
+      );
+    }
     const qs = buildQuery({
       scope: query.scope,
       pos: query.pos,
+      sort: query.sort,
       songIds: query.songIds && query.songIds.length > 0 ? query.songIds.join(',') : undefined,
-      limit: query.limit
+      songId: query.songId,
+      limit: query.limit,
+      offset: query.offset
     });
     return request<WordStatsApiResponse>(`/api/word-stats?${qs}`, '词频统计请求');
   },

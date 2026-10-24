@@ -9,7 +9,14 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { LinderaAnalyzer, expandKanjiVariants, resolveDictDir } from '../src/index.js';
+import {
+  LinderaAnalyzer,
+  buildSearchCandidates,
+  expandKanjiVariants,
+  resolveDictDir,
+  shouldPreferNarrowCandidates,
+  SEARCH_CANDIDATE_PRESETS
+} from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const dictDir = resolveDictDir(path.join(__dirname, '..'));
@@ -51,6 +58,42 @@ test('expandKanjiVariants: 非汉字与空输入返回空', () => {
   assert.deepEqual(expandKanjiVariants(''), []);
   assert.deepEqual(expandKanjiVariants('  '), []);
 });
+
+test('shouldPreferNarrowCandidates：长单词 >1 字才启用，单字/多词不启用', () => {
+  const token = (base: string, pos = '名詞-普通名詞-一般') => ({ surface: base, base, pos, lang: 'ja' as const });
+
+  assert.equal(shouldPreferNarrowCandidates([token('潜在的')], '潜在的'), true);
+  assert.equal(shouldPreferNarrowCandidates([token('的')], '的'), false, '单字跨形查询保留完整候选');
+  assert.equal(shouldPreferNarrowCandidates([token('夢'), token('中')], '夢の中'), false, '多词查询保留完整候选');
+  assert.equal(shouldPreferNarrowCandidates([token('潜在'), token('的')], '潜在的'), false, '多 token 不压缩');
+});
+
+test(
+  'narrowCandidates：去掉单字 token 派生项，但保留 wordLayer 与跨形候选',
+  { skip: !hasBothDicts && 'missing dictionaries' },
+  async () => {
+    const analyzer = new LinderaAnalyzer({ dictDir });
+
+    const potential = await buildSearchCandidates('潜在的', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+    assert.equal(potential.candidates.includes('的'), true);
+    assert.equal(potential.narrowCandidates.includes('的'), false, '窄候选去掉单字噪声');
+    assert.ok(potential.narrowCandidates.includes('潜在'));
+
+    // CLI preset 打开 includeSurface 与 posFilter='none'：surface / reading 路径
+    // 不得把单字重新带回窄候选（这是 CLI 与 desktop 分叉过的真实形态）。
+    const cli = await buildSearchCandidates('潜在的', analyzer, SEARCH_CANDIDATE_PRESETS.cli);
+    assert.equal(cli.candidates.includes('的'), true);
+    assert.equal(cli.narrowCandidates.includes('的'), false, 'CLI 窄候选同样去掉单字噪声');
+    assert.ok(cli.narrowCandidates.includes('潜在'));
+
+    for (const word of ['爱', '风', '梦', '铁']) {
+      const built = await buildSearchCandidates(word, analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+      assert.ok(built.candidates.length > 0, `${word} 完整候选不得为空`);
+      assert.ok(built.narrowCandidates.length > 0, `${word} 窄候选不得被单字过滤清空`);
+      assert.ok(built.narrowCandidates.includes(word), `${word} 的 wordLayer 必须保留在窄候选`);
+    }
+  }
+);
 
 test('expandKanjiVariants: limit 生效', () => {
   const variants = expandKanjiVariants('铁', 1);

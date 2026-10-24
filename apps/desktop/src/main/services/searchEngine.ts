@@ -1,4 +1,9 @@
-import { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from '@okashi/jp-nlp';
+import {
+  buildSearchCandidates,
+  SEARCH_CANDIDATE_BUDGET,
+  SEARCH_CANDIDATE_PRESETS,
+  shouldPreferNarrowCandidates
+} from '@okashi/jp-nlp';
 import { isRecallContentPos, isRemoteSongId, type MediaKind } from '@okashi/core';
 import type {
   GroupedSearchResult,
@@ -132,7 +137,7 @@ export async function executeSearch(
   // 归一化（hangul 守卫 + romaji）→ 双路分析 → L1 词形层 → L2 token 层 → L3 汉字变体层。
   // 桌面端的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.desktop；候选数组由 golden
   // 门禁钉住（pnpm check:search-recall），改口径必须先过它并记 change-log。
-  const { wordLayer, candidates, normalized, analyzed } = await buildSearchCandidates(
+  const { wordLayer, candidates, narrowCandidates, normalized, analyzed } = await buildSearchCandidates(
     word,
     analyzer,
     SEARCH_CANDIDATE_PRESETS.desktop
@@ -156,6 +161,27 @@ export async function executeSearch(
           word: normalized.normalizedWord,
           normalizedByWanakana: normalized.normalizedByWanakana,
           candidates: wordLayer,
+          tokens: queryTokens
+        }
+      };
+    }
+  }
+
+  // 单个正文长词先查窄候选：只去掉单字 token 派生项（如 `潜在的 → 的`），
+  // 保留读音 / 汉字变体 / 形态候选。零命中时回退完整候选，避免合法召回被截断。
+  if (shouldPreferNarrowCandidates(analyzed, normalized.normalizedWord)) {
+    const narrowHits =
+      (await searchService.searchAny?.(narrowCandidates.slice(0, SEARCH_CANDIDATE_BUDGET), {
+        primaryTerm: normalized.originalWord
+      })) ?? [];
+    if (narrowHits.length > 0) {
+      return {
+        results: groupSearchResults(narrowHits, options?.resolveRemoteMeta),
+        query: {
+          originalWord: normalized.originalWord,
+          word: normalized.normalizedWord,
+          normalizedByWanakana: normalized.normalizedByWanakana,
+          candidates: narrowCandidates.slice(0, SEARCH_CANDIDATE_BUDGET),
           tokens: queryTokens
         }
       };

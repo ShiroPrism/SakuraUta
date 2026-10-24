@@ -1,5 +1,6 @@
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { SongLine } from '../types/media.js';
+import { timedLyricGroupKey } from '@okashi/core';
 
 /**
  * 歌词展示行的构造与派生（纯函数，无 Vue 状态）。
@@ -53,7 +54,7 @@ export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[
 
   const grouped = new Map<string, SongLine[]>();
   for (const line of songLines) {
-    const key = line.time.toFixed(3);
+    const key = timedLyricGroupKey(line.time);
     const current = grouped.get(key);
     if (current) {
       current.push(line);

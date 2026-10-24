@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
 import { detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
+import { timedLyricGroupKey } from '@okashi/core';
 
 import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
 
@@ -433,7 +434,7 @@ interface TimedLine {
 function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry[] {
   const grouped = new Map<string, TimedLine[]>();
   for (const line of timedLines) {
-    const key = line.time.toFixed(3);
+    const key = timedLyricGroupKey(line.time);
     const group = grouped.get(key);
     if (group) {
       group.push(line);

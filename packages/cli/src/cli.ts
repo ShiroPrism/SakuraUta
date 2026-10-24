@@ -4,6 +4,7 @@ import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core
 import { SqliteIndexer, isIndexWriteLockedError } from '@okashi/indexer';
 import {
   buildSearchCandidates,
+  shouldPreferNarrowCandidates,
   LinderaAnalyzer,
   WorkerAnalyzer,
   SEARCH_CANDIDATE_BUDGET,
@@ -201,14 +202,16 @@ async function handleSearch(word: string): Promise<void> {
   // ADR-0009 双路解析 + 三层候选（原文/動詞変形 → token base/surface/读音 → 汉字变体）。
   // CLI 的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.cli；候选数组由 golden 门禁钉住
   // （pnpm check:search-recall）。返回未截断的完整列表，预算 slice 留在下方调用点。
-  const { candidates } = await buildSearchCandidates(word, analyzer, SEARCH_CANDIDATE_PRESETS.cli);
+  const { candidates, narrowCandidates, normalized, analyzed } = await buildSearchCandidates(
+    word,
+    analyzer,
+    SEARCH_CANDIDATE_PRESETS.cli
+  );
 
   // C6：查询失败不再静默成「无结果」——显式报错并让退出码非零（返回 null 表示已报错）。
-  const runSearch = async (): Promise<SearchHit[] | null> => {
+  const runSearch = async (terms: string[]): Promise<SearchHit[] | null> => {
     try {
-      return (
-        (await searchService.searchAny?.(candidates.slice(0, SEARCH_CANDIDATE_BUDGET), { primaryTerm: word })) ?? []
-      );
+      return (await searchService.searchAny?.(terms.slice(0, SEARCH_CANDIDATE_BUDGET), { primaryTerm: word })) ?? [];
     } catch (error) {
       console.error(`Search failed: ${error instanceof Error ? error.message : String(error)}`);
       process.exitCode = 1;
@@ -216,7 +219,17 @@ async function handleSearch(word: string): Promise<void> {
     }
   };
 
-  const hits = await runSearch();
+  // 单个长词先查窄候选（去掉由单字 token 派生的候选）；零命中回退完整候选。
+  // 判定与 desktop 共用 `shouldPreferNarrowCandidates`，golden 只钉 candidates 数组。
+  let hits = shouldPreferNarrowCandidates(analyzed, normalized.normalizedWord)
+    ? await runSearch(narrowCandidates)
+    : null;
+  if (hits && hits.length === 0) {
+    hits = await runSearch(candidates);
+  }
+  if (!hits) {
+    hits = await runSearch(candidates);
+  }
   if (!hits) {
     return;
   }

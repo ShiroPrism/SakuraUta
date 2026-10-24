@@ -90,10 +90,36 @@ export interface SearchCandidateBuild {
   wordLayer: string[];
   /** 完整候选（L1+L2+L3，插入序去重，**未截断** —— 截断归调用方，见 SEARCH_CANDIDATE_BUDGET）。 */
   candidates: string[];
+  /**
+   * 窄候选（未截断）：完整候选去掉由**单字 token** 派生的项，供“无空白长词”的
+   * 首轮查询使用；无命中时调用方回退 `candidates`。
+   *
+   * 只按分析 token 的 base 判单字（`[...token.base].length === 1`），**不按候选字符串
+   * 长度**：`爱 / 风 / 梦 / 铁` 等单字跨形查询的 wordLayer 与汉字变体必须保留。
+   * 该字段不改变 `candidates` / `wordLayer`（golden 继续逐位钉住旧数组）。
+   */
+  narrowCandidates: string[];
   /** 归一化结果（normalizeRomaji=false 时三字段皆为 trimmed 输入；desktop 的响应 meta 与 primaryTerm 同源）。 */
   normalized: NormalizedJapaneseInput;
   /** 双路分析的取用路：jaPath 非空取 jaPath，否则 routed（desktop 的 queryTokens 与早退判定同源）。 */
   analyzed: Token[];
+}
+
+/**
+ * 是否应对本次查询先用 `narrowCandidates` 做首轮检索。
+ *
+ * 条件（desktop / CLI 共用，避免第二份策略）：
+ * - 归一化输入无空白且长度 > 1（单字跨形查询保持完整候选）；
+ * - 取用路恰有 1 个召回实词 token（多词 `/` 形态查询不压缩）。
+ *
+ * 窄候选零命中时由调用方回退完整 `candidates`。
+ */
+export function shouldPreferNarrowCandidates(tokens: readonly Token[], normalizedWord: string): boolean {
+  const trimmed = normalizedWord.trim();
+  if (!trimmed || /\s/.test(trimmed) || [...trimmed].length <= 1) {
+    return false;
+  }
+  return tokens.filter((token) => isRecallContentPos(token.pos)).length === 1;
 }
 
 /**
@@ -159,16 +185,30 @@ export async function buildSearchCandidates(
   // CLI 写 [jaPath, routed]，经插入序去重后两者等价（design.md §4）。
   const analyzed = analysis.jaPath && analysis.jaPath.length > 0 ? analysis.jaPath : analysis.routed;
 
-  // 插入序去重累加器：slice(0, 32) 使插入序成为可观察行为。
+  // 插入序去重累加器：slice(0, 32) 使插入序成为可观察行为。同时记录“由单字 token
+  // 直接派生”的项；窄候选据此剔除它们而不误伤 wordLayer / 汉字变体。
   const candidates: string[] = [];
+  const narrowCandidates: string[] = [];
   const seen = new Set<string>();
-  const add = (term?: string | null): void => {
+  const narrowSeen = new Set<string>();
+  const singleCharTokenTerms = new Set<string>();
+  const singleCharTokenReadings = new Set<string>();
+  const add = (term?: string | null, narrowEligible = true): void => {
     const cleaned = term?.trim();
-    if (!cleaned || seen.has(cleaned)) {
+    if (!cleaned) {
       return;
     }
-    seen.add(cleaned);
-    candidates.push(cleaned);
+    if (!seen.has(cleaned)) {
+      seen.add(cleaned);
+      candidates.push(cleaned);
+    }
+    // 窄列表独立去重：同一候选可能先以“仅完整候选”身份加入（如单字 token base），
+    // 之后又由更宽的路径产生（如 wordLayer 的汉字变体）——后者应补进窄候选。
+    // 完整列表的插入序不受影响。
+    if (narrowEligible && !narrowSeen.has(cleaned)) {
+      narrowSeen.add(cleaned);
+      narrowCandidates.push(cleaned);
+    }
   };
 
   // —— L1 词形层 ——
@@ -204,33 +244,53 @@ export async function buildSearchCandidates(
     for (const token of filtered) {
       // 顺序 = base → surface(可选) → 動詞変形(可选)，与 CLI 历史实现逐位一致；
       // desktop（includeSurface=false、expandVerbForms=false）只消费 base 分支。
-      add(token.base);
+      // 单字 token 的 base 只进入完整候选；窄候选留给“长词首轮”过滤低信息量噪声。
+      const isSingleCharToken = [...token.base].length === 1;
+      const isSingleCharSurface = [...token.surface].length === 1;
+      if (isSingleCharToken) {
+        singleCharTokenTerms.add(token.base.trim());
+      }
+      // surface 单字的读音也属于低信息量项（CLI 的 includeSurface=true 会走这条）；
+      // 只把它们从窄候选剔除，完整候选与 golden 不变。
+      if (isSingleCharToken || isSingleCharSurface) {
+        const reading = token.reading?.trim();
+        if (reading) {
+          singleCharTokenReadings.add(reading);
+          for (const variant of expandKanaVariants(reading)) {
+            singleCharTokenReadings.add(variant);
+          }
+        }
+      }
+      add(token.base, !isSingleCharToken);
       if (includeSurface) {
-        add(token.surface);
+        add(token.surface, !isSingleCharSurface);
       }
       // CLI 的動詞変形闸②：对每个 token.base（漏掉会让非日语 token 多展开一批变体、挤占预算）。
       if (expandVerbForms && isLikelyJapaneseText(token.base)) {
         for (const variant of expandJapaneseVerbForms(token.base)) {
-          add(variant);
+          add(variant, !isSingleCharToken);
         }
       }
     }
     // 读音候选在 token 循环外、source 循环内（两侧历史实现同构）；
     // desktop 喂过滤后的 content tokens、CLI 喂全部 tokens —— posFilter 差异。
+    // 单字 token 的读音同样只服务完整候选；其余读音仍保留。
     for (const reading of expandReadingCandidates(filtered)) {
-      add(reading);
+      add(reading, !singleCharTokenReadings.has(reading.trim()));
     }
   }
 
   // —— L3 汉字变体层（遍历快照 ⇒ 非递归）——
+  // snapshot 取完整候选；单字 token 的种子只进完整候选（如 `的` 的异体），
+  // wordLayer 产生的单字跨形查询（爱/风/梦/铁）不受影响。
   for (const seed of [...candidates]) {
     if (!containsHan(seed)) {
       continue;
     }
     for (const variant of expandKanjiVariants(seed)) {
-      add(variant);
+      add(variant, !singleCharTokenTerms.has(seed.trim()));
     }
   }
 
-  return { wordLayer, candidates, normalized, analyzed };
+  return { wordLayer, candidates, narrowCandidates, normalized, analyzed };
 }

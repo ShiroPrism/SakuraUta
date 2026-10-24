@@ -8,7 +8,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isLyricText, isLyricToken, isSymbolPos } from '../src/index.js';
+import { classifyTimedLyricLines, isLyricText, isLyricToken, isSymbolPos } from '../src/index.js';
 
 test('isLyricText：假名/汉字/拉丁/数字均算歌词文字', () => {
   for (const text of ['愛', 'かわいい', 'コーヒー', 'LOVE', 'Ｂｕｂｅｅ', '１', '2025', '日々', '아일릿']) {
@@ -109,4 +109,56 @@ test('isLyricToken：真实歌词词条保留（含多语言与无词性占位�
   assert.equal(isLyricToken({ base: 'Bubee', pos: 'SL' }), true);
   // 两阶段入库的占位 token（pos=unknown）由调用方口径另行排除，不在此判定
   assert.equal(isLyricToken({ base: '嗤', pos: 'unknown' }), true);
+});
+
+test('classifyTimedLyricLines：含假名正文与无假名译文按时间戳分组', () => {
+  const japanese = { time: 70.37, rawText: '指の混ざり 頬の香り' };
+  const chinese = { time: 70.37, rawText: '指尖的交缠 脸颊的清香' };
+  const next = { time: 74.1, rawText: '次の行' };
+
+  const result = classifyTimedLyricLines([japanese, chinese, next]);
+
+  assert.deepEqual(result.text, [japanese, next]);
+  assert.deepEqual(result.translation, [chinese]);
+});
+
+test('classifyTimedLyricLines：全无假名时首条为正文、其余为译文（毫秒键合并浮点尾差）', () => {
+  const first = { time: 1, rawText: '汉字正文' };
+  const second = { time: 1, rawText: '中文翻译' };
+  const third = { time: 1.0004, rawText: '另一条同组行' };
+
+  const result = classifyTimedLyricLines([first, second, third]);
+
+  assert.deepEqual(result.text, [first]);
+  assert.deepEqual(result.translation, [second, third]);
+});
+
+test('classifyTimedLyricLines：额外含假名行属于正文，不含假名行仍为译文', () => {
+  const noKana = { time: 2, rawText: '译文' };
+  const firstKana = { time: 2, rawText: 'かなの行' };
+  const secondKana = { time: 2, rawText: 'もう一つのかな' };
+
+  const result = classifyTimedLyricLines([noKana, firstKana, secondKana]);
+
+  assert.deepEqual(result.text, [firstKana, secondKana]);
+  assert.deepEqual(result.translation, [noKana]);
+});
+
+test('classifyTimedLyricLines：空输入与单行纯汉字日文保持正文', () => {
+  const pureKanji = { time: 3, rawText: '蟻!? 梨!?' };
+
+  assert.deepEqual(classifyTimedLyricLines([]), { text: [], translation: [] });
+  assert.deepEqual(classifyTimedLyricLines([pureKanji]), { text: [pureKanji], translation: [] });
+});
+
+test('classifyTimedLyricLines：跨时间戳乱序不影响组内判定，输出保持输入顺序', () => {
+  const later = { time: 9, rawText: '後の行' };
+  const translation = { time: 5, rawText: '译文' };
+  const japanese = { time: 5, rawText: '日本語' };
+
+  // 组内顺序由调用方按时间/入库 id 排好；本函数只负责同组角色判定。
+  const result = classifyTimedLyricLines([later, japanese, translation]);
+
+  assert.deepEqual(result.text, [later, japanese]);
+  assert.deepEqual(result.translation, [translation]);
 });

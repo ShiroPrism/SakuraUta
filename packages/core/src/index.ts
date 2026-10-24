@@ -2,9 +2,12 @@
 export {
   SYMBOL_POS_EXACT,
   SYMBOL_POS_PREFIXES,
+  classifyTimedLyricLines,
   isLyricText,
   isLyricToken,
   isSymbolPos,
+  timedLyricGroupKey,
+  type TimedLyricLineLike,
   type LyricTokenLike
 } from './lyric-text.js';
 

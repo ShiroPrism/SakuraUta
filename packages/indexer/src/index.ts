@@ -1,9 +1,11 @@
 import {
   MEDIA_KINDS,
+  classifyTimedLyricLines,
   isLyricToken,
   isMediaKind,
   mediaKindOfSongId,
   migrateIndexSchemaIdentifiers,
+  timedLyricGroupKey,
   type MediaKind
 } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
@@ -176,6 +178,85 @@ function groupSubtitleFilesBySong(outcome: ScanOutcome): Map<string, SubtitleFil
     grouped.set(source.songId, list);
   }
   return grouped;
+}
+
+interface StoredLyricRoleRow {
+  id: number;
+  song_id: string;
+  time: number;
+  rawText: string;
+}
+
+/**
+ * `song_lyrics` 行按 song + timestamp 分组后，使用 core 的单一展示口径判断正文/译文。
+ *
+ * 时间戳相同的不同歌曲绝不能落进同一组，因此先按 song_id 分组；组内顺序由查询的
+ * `id ASC` 恢复为入库顺序。输出保持查询顺序，供 enrich 与历史清理共用。
+ */
+function classifyStoredLyricRows(rows: readonly StoredLyricRoleRow[]): {
+  text: StoredLyricRoleRow[];
+  translation: StoredLyricRoleRow[];
+} {
+  const rowsBySong = new Map<string, StoredLyricRoleRow[]>();
+  for (const row of rows) {
+    const songRows = rowsBySong.get(row.song_id);
+    if (songRows) {
+      songRows.push(row);
+    } else {
+      rowsBySong.set(row.song_id, [row]);
+    }
+  }
+
+  const translationIds = new Set<number>();
+  for (const songRows of rowsBySong.values()) {
+    for (const line of classifyTimedLyricLines(songRows).translation) {
+      translationIds.add(line.id);
+    }
+  }
+
+  return {
+    text: rows.filter((row) => !translationIds.has(row.id)),
+    translation: rows.filter((row) => translationIds.has(row.id))
+  };
+}
+
+const TRANSLATION_TOKEN_DELETE_CHUNK_SIZE = 500;
+
+/**
+ * 历史数据收敛：删除所有明确判为译文的 `song_lyrics` 行的 token，保留行本身。
+ *
+ * 清理与阶段一、enrich 共用 `classifyStoredLyricRows`，因此不会按文本内容跨行误判；
+ * 删除前先完整计算 id 集合，分块 DELETE 以避开 SQLite 变量上限。调用方必须已经持有
+ * 索引写连接（以及对应的写锁）；本函数自身开启短事务，可安全重复执行。
+ */
+function pruneTranslationTokens(db: Database.Database): number {
+  const rows = db
+    .prepare(
+      `SELECT id, song_id, timestamp AS time, original_text AS rawText
+       FROM song_lyrics
+       ORDER BY song_id ASC, id ASC`
+    )
+    .all() as StoredLyricRoleRow[];
+  if (rows.length === 0) {
+    return 0;
+  }
+
+  const translationIds = classifyStoredLyricRows(rows).translation.map((row) => row.id);
+  if (translationIds.length === 0) {
+    return 0;
+  }
+
+  let deleted = 0;
+  const run = db.transaction(() => {
+    for (let i = 0; i < translationIds.length; i += TRANSLATION_TOKEN_DELETE_CHUNK_SIZE) {
+      const chunk = translationIds.slice(i, i + TRANSLATION_TOKEN_DELETE_CHUNK_SIZE);
+      const placeholders = chunk.map(() => '?').join(', ');
+      const result = db.prepare(`DELETE FROM lyric_tokens WHERE lyric_id IN (${placeholders})`).run(...chunk);
+      deleted += result.changes;
+    }
+  });
+  run();
+  return deleted;
 }
 
 /**
@@ -459,6 +540,10 @@ export class SqliteIndexer implements Indexer {
         }
       }
 
+      // 防御式收敛：正常路径阶段一已保证译文行零 token；此前被豁免保留的
+      // 旧歌曲（or unavailable 根）不会重扫，仍需清掉历史译文 token。
+      pruneTranslationTokens(db);
+
       rebuildCompleted = true;
     } finally {
       this.onRebuildProgress?.({
@@ -596,6 +681,11 @@ export class SqliteIndexer implements Indexer {
           throw error;
         }
       }
+
+      // 历史收敛（ADR-0029/0033）：LRC mtime 未变的歌曲不会进入 changedSongs，
+      // 但旧版 enrich 可能已经给它们的译文行写过 token。每轮增量索引固定执行一次
+      // 幂等清理，只删译文行的 lyric_tokens，不删 song_lyrics 行。
+      pruneTranslationTokens(db);
 
       return {
         scannedSongs: songs.length,
@@ -827,6 +917,7 @@ export class SqliteIndexer implements Indexer {
   ): { records: IndexRecord[]; duplicateTimestampLineCount: number } {
     let duplicateTimestampLineCount = 0;
     const searchableTimestamps = new Set<string>();
+    const indexableLines = new Set(classifyTimedLyricLines(lines).text);
     const records: IndexRecord[] = [];
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
@@ -843,13 +934,16 @@ export class SqliteIndexer implements Indexer {
         endTime
       });
 
-      const timestampKey = line.time.toFixed(3);
+      const timestampKey = timedLyricGroupKey(line.time);
       if (searchableTimestamps.has(timestampKey)) {
         duplicateTimestampLineCount += 1;
-        continue;
       }
 
       searchableTimestamps.add(timestampKey);
+      if (!indexableLines.has(line)) {
+        continue;
+      }
+
       // ADR-0017：入库前挡下非歌词 token（标点/符号/空格/长音符），
       // 使 lyric_tokens 只承载真实歌词文字，统计与检索共用同一口径。
       const tokens = (tokenBatches[index] ?? []).filter(isLyricToken);
@@ -1178,11 +1272,15 @@ export class SqliteIndexer implements Indexer {
       this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
-      const rows = db.prepare('SELECT id, song_id, original_text FROM song_lyrics').all() as Array<{
-        id: number;
-        song_id: string;
-        original_text: string;
-      }>;
+      const rows = db
+        .prepare(
+          `SELECT id, song_id, timestamp AS time, original_text AS rawText
+           FROM song_lyrics
+           ORDER BY song_id ASC, id ASC`
+        )
+        .all() as StoredLyricRoleRow[];
+      const indexableIds = new Set(classifyStoredLyricRows(rows).text.map((row) => row.id));
+      const translationIds = rows.filter((row) => !indexableIds.has(row.id)).map((row) => row.id);
 
       // ADR-0010：歌曲级主语种判定 → 行级路由 context。同一行文本在不同
       // 主语种歌曲里路由可能不同，缓存 key 含路由结果，按 (key) 维度分别富化。
@@ -1193,11 +1291,13 @@ export class SqliteIndexer implements Indexer {
       const lyricIdsByOriginal = new Map<string, number[]>();
       for (const row of rows) {
         const lines = linesBySong.get(row.song_id) ?? [];
-        lines.push(row.original_text);
+        lines.push(row.rawText);
         linesBySong.set(row.song_id, lines);
-        const ids = lyricIdsByOriginal.get(row.original_text) ?? [];
-        ids.push(row.id);
-        lyricIdsByOriginal.set(row.original_text, ids);
+        if (indexableIds.has(row.id)) {
+          const ids = lyricIdsByOriginal.get(row.rawText) ?? [];
+          ids.push(row.id);
+          lyricIdsByOriginal.set(row.rawText, ids);
+        }
       }
       const contextBySong = new Map<string, LanguageContext>();
       for (const [songId, lines] of linesBySong) {
@@ -1207,13 +1307,16 @@ export class SqliteIndexer implements Indexer {
       const keyToOriginals = new Map<string, Set<string>>();
       const keyToContext = new Map<string, LanguageContext>();
       for (const row of rows) {
+        if (!indexableIds.has(row.id)) {
+          continue;
+        }
         const context = contextBySong.get(row.song_id) ?? {};
-        const key = lineTokenKey(row.original_text, detectLanguage(row.original_text, context), this.jaDictKind);
+        const key = lineTokenKey(row.rawText, detectLanguage(row.rawText, context), this.jaDictKind);
         if (!key) {
           continue;
         }
         const originals = keyToOriginals.get(key) ?? new Set<string>();
-        originals.add(row.original_text);
+        originals.add(row.rawText);
         keyToOriginals.set(key, originals);
         keyToContext.set(key, context);
       }
@@ -1237,6 +1340,18 @@ export class SqliteIndexer implements Indexer {
         `INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang)
          VALUES (?, ?, ?, ?, ?, ?, ?)`
       );
+
+      // 历史收敛：译文行可能带着旧版 enrich 写入的 token。它们不进入上面的
+      // key 映射，因此不会因缓存命中而“幸存”；这里显式删除并保留 song_lyrics 行。
+      if (translationIds.length > 0) {
+        const runDelete = db.transaction(() => {
+          for (let i = 0; i < translationIds.length; i += TRANSLATION_TOKEN_DELETE_CHUNK_SIZE) {
+            const chunk = translationIds.slice(i, i + TRANSLATION_TOKEN_DELETE_CHUNK_SIZE);
+            db.prepare(`DELETE FROM lyric_tokens WHERE lyric_id IN (${chunk.map(() => '?').join(', ')})`).run(...chunk);
+          }
+        });
+        runDelete();
+      }
 
       for (let i = 0; i < misses.length; i += chunkSize) {
         const chunkKeys = misses.slice(i, i + chunkSize);

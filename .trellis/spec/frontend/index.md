@@ -40,6 +40,10 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   `useShadowReading` 的 `playbackGeneration` 是同一形状。否则：① 陈旧请求把 `currentTime` /
   `currentPlayingHit` / 队列游标写回旧值（音频前进了、高亮停在旧行）；② 它被新请求的 `load()` 打断产生的
   AbortError 会被当成"播放失败"弹给用户（0.27.0 实测两条都发生过）。
+- **异步查询同样必须认世代号**：`useSearch` 的 `searchGeneration` 覆盖手动搜索、历史搜索与
+  `library-updated('remote-delete')` 触发的自动刷新。每个 `await` 之后写
+  `results` / `queryMeta` / `isSearching` / 错误之前都要校验世代；旧响应不得覆盖新结果，
+  也不得把加载态置错。自动刷新失败要保留旧结果，不能以空结果冒充成功。
 - **同一时刻只允许一个音频在响**（ADR-0026）：应用有**两路**独立音频 —— 全局播放器（模板里的唯一 `<audio>`）、
   搜索/面板的单句播放（`useShadowReading`）。**任一路"开始播放"都必须先让另外一路静默**
   （全局侧 `stopOtherPlayback` 在 `playResult`/`togglePlay` 恢复/`onLyricLineClick` 起播三处、且必须在第一个 `await` 之前；

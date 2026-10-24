@@ -48,6 +48,13 @@
 ### 其他
 
 - `assets/`：静态映射资源（如汉字变体 map），非运行时产物。
+- **只读 SQLite 连接不能设置 `PRAGMA journal_mode`**：即使连接以 `{ readonly: true }` 打开，执行
+  `journal_mode = WAL` 在库尚未是 WAL 时也会尝试写入并抛 `attempt to write a readonly database`。
+  读路径不得因为它“只是 PRAGMA”就设置 journal mode；journal mode 只在写连接 / schema 收敛路径设置。
+  只读统计 worker 走 `openIndexReadOnce(dbPath, { migrateSchema: false })`，跳过迁移与该 PRAGMA。
+- **动态集合不得拼进 GET query**：播放队列的 `songIds` 实测可序列化到 168,956 字符，超过
+  HTTP 请求行上限后浏览器报模糊的 `Failed to fetch`（CDP 为 `ERR_FAILED`）。这类运行时集合
+  必须走 JSON 请求体（当前 `POST /api/word-stats`），只有小参数走 query。
 
 ## 2. 里程碑知识（changelog 摘要，形成于 0.9.x）
 

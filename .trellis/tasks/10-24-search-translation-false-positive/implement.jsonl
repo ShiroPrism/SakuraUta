@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "索引/搜索/只读 SQLite 运维约束与仓库级验证纪律"}
+{"file": "packages/AGENTS.md", "reason": "core / indexer / search / jp-nlp 的包级契约与回归底线"}
+{"file": "apps/desktop/AGENTS.md", "reason": "搜索、索引、译文与桌面端实现级回归要求"}
+{"file": ".trellis/tasks/10-24-search-translation-false-positive/research/search-translation-root-cause.md", "reason": "真实库取证、根因与受影响写入路径"}

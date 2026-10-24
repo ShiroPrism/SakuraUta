@@ -86,6 +86,13 @@ ADR-0017 为「歌词文件」立下了口径：带时间戳但内容是署名�
 > 视频条目的 `translationText` 因此**恒为 `undefined`**，而渲染代码早就写好了。
 > 判媒体类型请走 `resolveSongMediaKind`（带列存在性守卫，且与 `readLyricsMetadataFile` 同源），
 > 不要自己 `SELECT media_kind`。详见 `docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md`。
+>
+> **修订注记（2026-10-24）** —— 上一段的“双语 LRC 译文行恰好也入库了”只描述了
+> **展示层取数**，不是可检索性的许可。现行口径是：LRC/在线歌词投影的译文行仍可保留在
+> `song_lyrics`（音频侧译文读取依赖它），但**必须零 `lyric_tokens`**；正文/译文角色由
+> `@okashi/core` 的 `classifyTimedLyricLines`（同时间戳分组 + 含假名挑正文）单点判定，
+> 阶段一、`enrichTokens`、增量索引历史清理与远程投影共用。字幕译文轨仍在解析后
+> 不入库（本节原规则不变）。详见 `change-log/0.55.2.md`。
 
 ### 5. 文本清洗与时间
 

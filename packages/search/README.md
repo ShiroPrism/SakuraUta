@@ -47,6 +47,11 @@
 - **候选编排由 `@okashi/jp-nlp` 的 `buildSearchCandidates` 单一实现**（ADR-0039），desktop 与 CLI
   各自传入 `SEARCH_CANDIDATE_PRESETS` 的 flag 组合；desktop 侧只保留「整词优先早退」这一控制流。
   改召回/候选口径必须过 `pnpm check:search-recall`（golden 逐位比对）。
+- `buildSearchCandidates` 另返回 `narrowCandidates`：去掉由**单字 token** 派生的项，
+  供 desktop 对“无空白、长度 > 1、单个 content token”的查询做首轮检索；零命中时回退
+  完整候选。单字跨形查询（`爱/风/梦/铁`）不进入该路径，其 `wordLayer` 与汉字变体原样保留。
+- 搜索结果只来自正文行的 `lyric_tokens`；LRC/在线歌词投影的译文行保留在 `song_lyrics`
+  供展示读取，但零 token（见 ADR-0029/0033 的 2026-10-24 修订注记）。
 - desktop 在上游另负责：
   - 词法分析（Lindera / `@okashi/jp-nlp`）
   - 按歌曲聚合 API 响应

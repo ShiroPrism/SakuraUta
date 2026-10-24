@@ -17,6 +17,11 @@
 
    音频之所以正常，是因为 `parseLrcWithStats` **不做** role 过滤，双语 LRC 的译文行**恰好也入库了**。也就是说这条代码路径一直是"靠巧合工作"的。视频条目在结构上不可能取到 —— `translationText` 恒 `undefined`，而 `TokenizationPanel` 里那段渲染代码早就写好了，永远拿不到值。
 
+   > **修订注记（2026-10-24）**：译文行“入库供音频展示”与“可被搜索”已拆开。
+   > 译文行仍保留在 `song_lyrics`，但不再拥有 `lyric_tokens`；角色判定由
+   > `@okashi/core` 的 `classifyTimedLyricLines` 统一，索引阶段一、`enrichTokens`、
+   > 增量清理与远程投影共用。`change-log/0.55.2.md` 记录了现场与验证。
+
 ## 决策
 
 ### 1. 句级罗马音**两条口径**，各自服务一块面板，刻意不同源
@@ -79,6 +84,10 @@
 ADR-0029 §4 说「译文轨不入库，只在展示层作为对应日语行的译文」。本次把它的**推论**写死：
 
 > **任何**要显示译文的展示面（滚动歌词、歌词元信息、视频字幕列表、**以及分词面板的当前行卡片**）都必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile` → `buildLyricsEntries`）；**不得**从 `song_lyrics` 里找译文。
+
+> **补充（2026-10-24）**：这条“不得从 `song_lyrics` 找译文”的约束与上一条“音频条目继续走 DB”
+> 并存，边界是**取数目的**：展示层不得把库行当作可检索正文或第二真相；音频的
+> `translationRow?.raw_text` 例外仍成立，但它对应的译文行必须零 token，不能进入搜索/词频。
 
 - 判媒体类型统一走 `resolveSongMediaKind`（本次从私有改为导出）—— 它带 `media_kind` 列的存在性守卫，且与 `readLyricsMetadataFile` **内部用的同一个判别器**，两处不可能分叉。**不要**自己去 `SELECT song_lyrics.media_kind`。
 - 「按时间点取哪一条」抽象成纯函数 `pickTranslationTextAtTime(entries, time, tolerance = 0.05)`，只做查表；**分组与挑主行仍然只有 `buildLyricsEntries` 一处实现**。

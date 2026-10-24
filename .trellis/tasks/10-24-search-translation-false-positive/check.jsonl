@@ -1,0 +1,4 @@
+{"file": "packages/AGENTS.md", "reason": "检查 core / indexer / search 的契约、错误模型与验证要求"}
+{"file": "apps/desktop/AGENTS.md", "reason": "检查搜索/索引/译文链路的实现级回归"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "检查索引库连接、写锁与验证纪律"}
+{"file": ".trellis/tasks/10-24-search-translation-false-positive/research/search-translation-root-cause.md", "reason": "以真实库证据复核修复是否覆盖三条写入路径"}

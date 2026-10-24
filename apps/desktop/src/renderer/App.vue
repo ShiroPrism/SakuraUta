@@ -779,7 +779,8 @@ const derived = useDerivedDataRefresh({
   loadMoreWordStats: wordStats.loadMore,
   invalidatePlaylistWordStatsCache: wordStats.invalidatePlaylistCache,
   invalidateMediaWordStatsCache: wordStats.invalidateMediaCache,
-  refreshSongs: songLibrary.refreshSongs
+  refreshSongs: songLibrary.refreshSongs,
+  refreshSearchAfterRemoteDelete: search.refreshAfterRemoteDelete
 });
 
 useViewEntryEffects({

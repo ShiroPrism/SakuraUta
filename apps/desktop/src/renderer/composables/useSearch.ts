@@ -23,6 +23,11 @@ export function useSearch(options: UseSearchOptions) {
   // 「无结果的查询也进历史」开关：属于搜索行为本身，由本模块持有（持久化见 useUiPreferences）。
   const recordNoResultSearchHistory = ref(true);
   const queryMeta = ref<SearchQueryMeta | null>(null);
+  /**
+   * 请求世代：手动搜索、历史搜索与 remote-delete 自动刷新共用。
+   * 只有最后发起的请求可以写可见状态；迟到响应一律丢弃。
+   */
+  let searchGeneration = 0;
 
   const normalizeSearchInputForDisplay = (text: string) => {
     if (!text) {
@@ -134,6 +139,47 @@ export function useSearch(options: UseSearchOptions) {
     }
   };
 
+  const runSearch = async (word: string, trigger: 'manual' | 'remote-delete'): Promise<void> => {
+    const generation = ++searchGeneration;
+    const isCurrent = () => generation === searchGeneration;
+
+    isSearching.value = true;
+    options.clearError();
+    hasSearched.value = true;
+
+    try {
+      const payload = await apiClient.search(word);
+      if (!isCurrent()) {
+        return;
+      }
+
+      results.value = payload.results ?? [];
+      queryMeta.value = payload.query ?? null;
+
+      if (trigger === 'manual') {
+        const normalizedWord = payload.query?.word ?? word;
+        if (recordNoResultSearchHistory.value || results.value.length > 0) {
+          pushSearchHistory(normalizedWord);
+        }
+      }
+      // 搜索不改写任何播放侧状态：播放队列由「入队播放」装载（ADR-0023）。
+    } catch (searchError) {
+      if (!isCurrent()) {
+        return;
+      }
+      // 自动刷新失败必须保留旧结果，不能用“空结果”冒充刷新成功。
+      options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
+      if (trigger === 'manual') {
+        results.value = [];
+        queryMeta.value = null;
+      }
+    } finally {
+      if (isCurrent()) {
+        isSearching.value = false;
+      }
+    }
+  };
+
   const handleSearch = async () => {
     if (options.isSearchLocked.value) {
       return;
@@ -143,28 +189,23 @@ export function useSearch(options: UseSearchOptions) {
       return;
     }
 
-    isSearching.value = true;
-    options.clearError();
-    hasSearched.value = true;
+    await runSearch(searchQuery.value, 'manual');
+  };
 
-    try {
-      const payload = await apiClient.search(searchQuery.value);
-
-      results.value = payload.results ?? [];
-      queryMeta.value = payload.query ?? null;
-
-      const normalizedWord = payload.query?.word ?? searchQuery.value;
-      if (recordNoResultSearchHistory.value || results.value.length > 0) {
-        pushSearchHistory(normalizedWord);
-      }
-      // 搜索不改写任何播放侧状态：播放队列由「入队播放」装载（ADR-0023）。
-    } catch (searchError) {
-      options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
-      results.value = [];
-      queryMeta.value = null;
-    } finally {
-      isSearching.value = false;
+  /**
+   * 在线歌单删除后的自动收敛（ADR-0042 2026-10-24 修订注记）：
+   * 后端投影已删，搜索页必须重跑当前查询；不写搜索历史、不触碰播放队列。
+   * 失败时保留旧结果，交由既有错误条提示。
+   */
+  const refreshAfterRemoteDelete = async (): Promise<void> => {
+    if (options.isSearchLocked.value || !hasSearched.value) {
+      return;
     }
+    const word = (queryMeta.value?.originalWord ?? searchQuery.value).trim();
+    if (!word) {
+      return;
+    }
+    await runSearch(word, 'remote-delete');
   };
 
   return {
@@ -178,6 +219,7 @@ export function useSearch(options: UseSearchOptions) {
     queryMeta,
     onSearchInput,
     handleSearch,
+    refreshAfterRemoteDelete,
     clearSearchHistory,
     removeSearchHistoryItem,
     runSearchFromHistory,

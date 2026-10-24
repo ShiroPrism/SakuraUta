@@ -32,6 +32,11 @@ interface UseDerivedDataRefreshOptions {
   invalidatePlaylistWordStatsCache: () => void;
   invalidateMediaWordStatsCache: () => void;
   refreshSongs: () => void | Promise<void>;
+  /**
+   * 在线歌单删除完成后重跑当前搜索（ADR-0042 2026-10-24 修订注记）。
+   * 事件订阅仍然只有本模块一份；useSearch 不另开 IPC 监听。
+   */
+  refreshSearchAfterRemoteDelete?: () => void | Promise<void>;
 }
 
 export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
@@ -166,6 +171,9 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
         applyLibraryUpdatedPayload(payload);
         void options.refreshSongs();
         reloadVisibleDerivedData();
+        if (payload.reason === 'remote-delete') {
+          void options.refreshSearchAfterRemoteDelete?.();
+        }
       }) ?? null;
   });
 

@@ -1469,3 +1469,41 @@ Session summary was not supplied.
 ### Next Steps
 
 - 推送 make-skills 分支或创建 PR；用真实 subagent/CLI 会话在用户歌曲上复验一次，不要用同一上下文模拟独立证明。
+
+
+## Session 49: 歌词语法 Skill：收敛为自包含工作流
+<!-- trellis-session: v=2 fp=27b46584837baaa4 -->
+
+**Date**: 2026-10-26
+**Task**: 歌词语法 Skill：收敛为自包含工作流
+**Branch**: `codex/lyrics-grammar-sidecar-validation`
+
+### Summary
+
+删除多余的翻译包装 Skill 与独立分析 Skill，主 Skill 直接委派原 lyrics-translator 和自包含语法 Skill；Schema 移入语法 Skill，修复复制后无法运行的问题。
+
+### Main Changes
+
+- 翻译子 Agent 直接读取不可变的 lyrics-translator；不再经过 lyrics-translation-handoff 包装。
+- 语法子 Agent 直接读取自包含 lyrics-grammar-sidecar；删除独立 lyrics-grammar-analysis Skill 和主 Skill 的冗余状态脚本。
+- Schema 从仓库根移动到 skills/lyrics-grammar-sidecar/schema/v1，sidecarlib 只按 Skill 自身位置解析，不再依赖 repo root。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `28dcac6` | refactor(skills): make lyrics workflow self-contained |
+| `086fdf0` | chore(task): archive 10-26-lyrics-workflow-self-contained |
+
+### Testing
+
+- [OK] 将主 Skill、lyrics-translator、lyrics-grammar-sidecar 复制到全新临时目录后，语法 Skill selftest 29/29 通过。
+- [OK] lyrics-translator 字节级未改动；仓库根 schema 不存在；相关 Skill 目录只剩三个。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 用真实 subagent/CLI 会话在用户歌曲上跑一次完整翻译与语法流程。

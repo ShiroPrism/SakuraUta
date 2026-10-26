@@ -1,0 +1,5 @@
+{"file":".trellis/tasks/10-26-lyrics-workflow-orchestration/prd.md","reason":"Requirements and acceptance criteria for the main Skill, two child Skills, and fail-closed isolation behavior."}
+{"file":".trellis/tasks/10-26-lyrics-workflow-orchestration/design.md","reason":"Ownership, phase contracts, deterministic-layer reuse, and Harness isolation design."}
+{"file":".trellis/tasks/10-26-lyrics-workflow-orchestration/implement.md","reason":"Ordered implementation and validation plan."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/SKILL.md","reason":"Existing deterministic generator and sidecar contract to preserve and reuse."}
+{"file":"F:/make-skills/skills/lyrics-translator/SKILL.md","reason":"Black-box translation workflow that must remain byte-for-byte unchanged."}

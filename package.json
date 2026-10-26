@@ -1,7 +1,7 @@
 {
   "name": "SakuraUta",
   "private": true,
-  "version": "0.55.5",
+  "version": "0.56.0",
   "description": "SakuraUta monorepo",
   "packageManager": "pnpm@10.5.2",
   "engines": {
@@ -28,6 +28,7 @@
     "check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-library-roots.mjs\"",
     "check:theme-tokens": "node --test \"tests/check-theme-token-collisions.mjs\"",
     "check:prototype-pages": "node --test \"tests/check-prototype-pages-removed.mjs\"",
+    "check:lyrics-grammar": "node node_modules/tsx/dist/cli.mjs tests/check-lyrics-grammar.mjs",
     "check:app-shell": "node tests/check-app-shell.mjs",
     "check:packaged-desktop": "node tests/check-packaged-desktop.mjs",
     "check:anon-playlist-import": "node scripts/check-anon-playlist-import.mjs",

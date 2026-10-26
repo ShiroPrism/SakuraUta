@@ -1,0 +1,163 @@
+{
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 1,
+  "source": {
+    "lrcFile": "source.lrc",
+    "songId": "Fixture - Korean Politeness",
+    "sourceLanguages": ["ko"],
+    "lineCount": 2,
+    "lrcProjectionHash": "sha256:762b91fe5ef76de07f6b6febab81f06583c4ba2e30ee4b6667f1894bb1aea392"
+  },
+  "lines": [
+    {
+      "lineId": "l_c24598906da96b00",
+      "sourceOrder": 0,
+      "timeMs": 2000,
+      "text": "내일 또 만나요",
+      "fingerprint": "sha256:28b945f2240ac10a067ed2fed9c2be3b75b2045669d099e6dd39aa0293807311",
+      "role": "text",
+      "language": "ko"
+    },
+    {
+      "lineId": "l_8eabff38b173740e",
+      "sourceOrder": 1,
+      "timeMs": 4000,
+      "text": "그때 웃어 줄래요?",
+      "fingerprint": "sha256:2fc844ef524f5923f8945f81ed32abbd89bd87ac710e94199ff603afbc65e205",
+      "role": "text",
+      "language": "ko"
+    }
+  ],
+  "blocks": [
+    {
+      "blockId": "b_polite_exchange",
+      "lineIds": ["l_c24598906da96b00", "l_8eabff38b173740e"],
+      "startTimeMs": 2000,
+      "endTimeMs": 4000,
+      "meaning": "约定明天再见，并礼貌地请求对方到时微笑。",
+      "register": "polite",
+      "labels": [
+        {
+          "namespace": "discourse",
+          "key": "conversation"
+        },
+        {
+          "namespace": "lang:ko",
+          "key": "hae_yo_register"
+        }
+      ],
+      "confidence": 0.9
+    },
+    {
+      "blockId": "b_request_block",
+      "lineIds": ["l_8eabff38b173740e"],
+      "startTimeMs": 4000,
+      "endTimeMs": 4000,
+      "meaning": "第二句是全篇的礼貌请求核心。",
+      "register": "polite",
+      "labels": [
+        {
+          "namespace": "discourse",
+          "key": "request"
+        }
+      ],
+      "confidence": 0.87
+    }
+  ],
+  "phrases": [
+    {
+      "phraseId": "p_meet",
+      "blockIds": ["b_polite_exchange"],
+      "kind": "sentence",
+      "sourceSegments": [
+        {
+          "lineId": "l_c24598906da96b00",
+          "start": 0,
+          "end": 8,
+          "text": "내일 또 만나요"
+        }
+      ],
+      "surface": "내일 또 만나요",
+      "role": "polite_invitation",
+      "labels": [
+        {
+          "namespace": "lang:ko",
+          "key": "hae_yo"
+        }
+      ],
+      "explanation": "「만나요」使用해요体，在保持礼貌的同时语气自然、亲近。",
+      "gloss": "see you",
+      "confidence": 0.88
+    },
+    {
+      "phraseId": "p_request",
+      "blockIds": ["b_polite_exchange", "b_request_block"],
+      "kind": "sentence",
+      "sourceSegments": [
+        {
+          "lineId": "l_8eabff38b173740e",
+          "start": 0,
+          "end": 10,
+          "text": "그때 웃어 줄래요?"
+        }
+      ],
+      "surface": "그때 웃어 줄래요?",
+      "role": "polite_request",
+      "labels": [
+        {
+          "namespace": "lang:ko",
+          "key": "eul_re_yo_request"
+        }
+      ],
+      "explanation": "「웃어 줄래요?」用「-아/어 줄래요?」礼貌地请求对方为自己做某事。",
+      "gloss": "would you smile for me?",
+      "confidence": 0.86
+    }
+  ],
+  "relations": [
+    {
+      "relationId": "r_tomorrow_request",
+      "fromPhraseId": "p_meet",
+      "toPhraseId": "p_request",
+      "type": "continues",
+      "labels": [
+        {
+          "namespace": "discourse",
+          "key": "time_reference"
+        }
+      ],
+      "explanation": "「그때」回指上一句的「내일」。",
+      "confidence": 0.84
+    }
+  ],
+  "grammarNotes": [
+    {
+      "noteId": "g_request_endings",
+      "scope": {
+        "blockId": "b_polite_exchange",
+        "phraseId": "p_request"
+      },
+      "explanation": "두 문장 모두 해요体，适合日常对话而非正式书面语。",
+      "labels": [
+        {
+          "namespace": "lang:ko",
+          "key": "politeness"
+        }
+      ],
+      "confidence": 0.85
+    }
+  ],
+  "uncertainties": [
+    {
+      "uncertaintyId": "u_smile_subject",
+      "scope": {
+        "blockId": "b_polite_exchange",
+        "phraseId": "p_request"
+      },
+      "kind": "ambiguity",
+      "message": "「웃어 줄래요?」省略了主语；通常指听话者，但歌词没有明示。",
+      "alternatives": ["听话者微笑", "说话者与听话者一起微笑"],
+      "confidence": 0.66
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 1,
+  "source": {
+    "lrcFile": "source.lrc",
+    "songId": "Fixture - Unicode Edge",
+    "sourceLanguages": ["ja"],
+    "lineCount": 3,
+    "lrcProjectionHash": "sha256:6977e9ba92bf2a2076cb95d16e9414495319ed0b0038bef76ed077bf76e62125"
+  },
+  "lines": [
+    {
+      "lineId": "l_f6960855204db522",
+      "sourceOrder": 0,
+      "timeMs": 10000,
+      "text": "😀é",
+      "fingerprint": "sha256:886873aaf86f0c7d12993b8bf57a6facb1b185cc765e7ce37e652c189d00b101",
+      "role": "text",
+      "language": "ja",
+      "languageSpans": [
+        {
+          "start": 0,
+          "end": 1,
+          "language": "ja"
+        },
+        {
+          "start": 1,
+          "end": 3,
+          "language": "en"
+        }
+      ]
+    },
+    {
+      "lineId": "l_e42cab7a3a0a1d06",
+      "sourceOrder": 1,
+      "timeMs": 20000,
+      "text": "same",
+      "fingerprint": "sha256:4e42d0b0d8be98b0964228d1da4fce746e2e4b948cb9268ed6788f57ff52faaf",
+      "role": "text",
+      "language": "ja"
+    },
+    {
+      "lineId": "l_382e4bdca7aa352e",
+      "sourceOrder": 2,
+      "timeMs": 30000,
+      "text": "same",
+      "fingerprint": "sha256:4e42d0b0d8be98b0964228d1da4fce746e2e4b948cb9268ed6788f57ff52faaf",
+      "role": "text",
+      "language": "ja"
+    }
+  ],
+  "blocks": [
+    {
+      "blockId": "b_all_edge",
+      "lineIds": ["l_f6960855204db522", "l_e42cab7a3a0a1d06", "l_382e4bdca7aa352e"],
+      "startTimeMs": 10000,
+      "endTimeMs": 30000,
+      "meaning": "Unicode 与重复行边界夹具。",
+      "labels": [
+        {
+          "namespace": "test",
+          "key": "edge"
+        }
+      ],
+      "confidence": 1
+    },
+    {
+      "blockId": "b_unicode",
+      "lineIds": ["l_f6960855204db522"],
+      "startTimeMs": 10000,
+      "endTimeMs": 10000,
+      "meaning": "表情与组合字符按码点计数。",
+      "labels": [
+        {
+          "namespace": "unicode",
+          "key": "codepoint"
+        }
+      ],
+      "confidence": 1
+    }
+  ],
+  "phrases": [
+    {
+      "phraseId": "p_unicode",
+      "blockIds": ["b_all_edge", "b_unicode"],
+      "kind": "token",
+      "sourceSegments": [
+        {
+          "lineId": "l_f6960855204db522",
+          "start": 0,
+          "end": 1,
+          "text": "😀"
+        }
+      ],
+      "surface": "😀",
+      "role": "emoji_token",
+      "labels": [
+        {
+          "namespace": "unicode",
+          "key": "emoji"
+        }
+      ],
+      "explanation": "emoji 只占一个码点；组合字符同样按码点计。",
+      "confidence": 1
+    },
+    {
+      "phraseId": "p_same",
+      "blockIds": ["b_all_edge"],
+      "kind": "phrase",
+      "sourceSegments": [
+        {
+          "lineId": "l_e42cab7a3a0a1d06",
+          "start": 0,
+          "end": 4,
+          "text": "same"
+        },
+        {
+          "lineId": "l_382e4bdca7aa352e",
+          "start": 0,
+          "end": 4,
+          "text": "same"
+        }
+      ],
+      "surface": "samesame",
+      "role": "duplicate_sequence",
+      "labels": [
+        {
+          "namespace": "test",
+          "key": "duplicate"
+        }
+      ],
+      "explanation": "相同文本位于不同时间戳，因此引用可区分。",
+      "confidence": 1
+    }
+  ],
+  "relations": [],
+  "grammarNotes": [
+    {
+      "noteId": "g_unicode",
+      "scope": {
+        "blockId": "b_unicode",
+        "phraseId": "p_unicode"
+      },
+      "explanation": "该区间使用 Unicode 码点索引，而不是 UTF-16 单元。",
+      "labels": [
+        {
+          "namespace": "unicode",
+          "key": "codepoint_span"
+        }
+      ],
+      "confidence": 1
+    }
+  ],
+  "uncertainties": []
+}

@@ -1,0 +1,122 @@
+{
+  "schema": "sakurauta.lyrics-grammar-validation-catalog",
+  "generatorGoldenVectors": "golden-vectors.json",
+  "optionalGeneratorPathEnv": "LYRICS_GRAMMAR_GENERATOR_DIR",
+  "cases": [
+    {
+      "id": "ja-cross-line",
+      "language": "ja",
+      "source": "ja-cross-line/source.lrc",
+      "translated": "ja-cross-line/translated.lrc",
+      "translationBaselineSha256": "sha256:ef07f393557cb4dec7cccd39f9b67b24cd60668e50a046b21b1f5436ee3468d4",
+      "sidecar": "ja-cross-line/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 4,
+        "lrcProjectionHash": "sha256:739e7c6dea9460df9da216db818e872aac4baf54159eb30e64c1957dff18fabd",
+        "lineIds": ["l_b9a7b78579cb568f", "l_514ca07d16f17fd0", "l_7420f4f661e24064", "l_6886e9219b28383b"]
+      },
+      "expectedBlockIds": ["b_sentence", "b_memory"],
+      "expectedPhraseIds": ["p_promise", "p_remember", "p_repeat"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    },
+    {
+      "id": "ko-politeness",
+      "language": "ko",
+      "source": "ko-politeness/source.lrc",
+      "translated": "ko-politeness/translated.lrc",
+      "translationBaselineSha256": "sha256:782ffedd3d28624ea3900dfd32dea0a4fa699028aaa4762662b10e81c61cefa4",
+      "sidecar": "ko-politeness/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 2,
+        "lrcProjectionHash": "sha256:762b91fe5ef76de07f6b6febab81f06583c4ba2e30ee4b6667f1894bb1aea392",
+        "lineIds": ["l_c24598906da96b00", "l_8eabff38b173740e"]
+      },
+      "expectedBlockIds": ["b_polite_exchange", "b_request_block"],
+      "expectedPhraseIds": ["p_meet", "p_request"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    },
+    {
+      "id": "zh-conversational",
+      "language": "zh",
+      "source": "zh-conversational/source.lrc",
+      "translated": "zh-conversational/translated.lrc",
+      "translationBaselineSha256": "sha256:9d10e4dedf1f0c9fb1d8552c3767af66a4a804dbb23a42adf8778f09205c9e1a",
+      "sidecar": "zh-conversational/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 2,
+        "lrcProjectionHash": "sha256:c85b382f0deb44563e1cf4c614f5971b56146022a8c457163890f47227195d5b",
+        "lineIds": ["l_717dc28d5c5630a1", "l_de969e771429a9f6"]
+      },
+      "expectedBlockIds": ["b_reply", "b_silence"],
+      "expectedPhraseIds": ["p_you_say", "p_i_reply"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    },
+    {
+      "id": "en-enjambment",
+      "language": "en",
+      "source": "en-enjambment/source.lrc",
+      "translated": "en-enjambment/translated.lrc",
+      "translationBaselineSha256": "sha256:f4697c721f531cdf931f1dd206e5d0e95a86e26b7a6961e9856708e24ec6ee12",
+      "sidecar": "en-enjambment/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 2,
+        "lrcProjectionHash": "sha256:fbd013480d5af6688444b5ee02d8fe7169f8a9387bb21aa420613f6a2c303580",
+        "lineIds": ["l_dd6729d66a8bf6f4", "l_2555b66844440f8e"]
+      },
+      "expectedBlockIds": ["b_main", "b_echo"],
+      "expectedPhraseIds": ["p_kept_open"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    },
+    {
+      "id": "unicode-duplicate",
+      "language": "ja",
+      "source": "unicode-duplicate/source.lrc",
+      "translated": null,
+      "translationBaselineSha256": null,
+      "sidecar": "unicode-duplicate/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 3,
+        "lrcProjectionHash": "sha256:6977e9ba92bf2a2076cb95d16e9414495319ed0b0038bef76ed077bf76e62125",
+        "lineIds": ["l_f6960855204db522", "l_e42cab7a3a0a1d06", "l_382e4bdca7aa352e"]
+      },
+      "expectedBlockIds": ["b_all_edge", "b_unicode"],
+      "expectedPhraseIds": ["p_unicode", "p_same"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    },
+    {
+      "id": "same-timestamp-third-row",
+      "language": "ja",
+      "source": "same-timestamp-third-row/source.lrc",
+      "translated": "same-timestamp-third-row/translated.lrc",
+      "translationBaselineSha256": "sha256:87ed90b2e7d0b8df16ad9835485480d6de4269377afaa65521e7e8fde4afb938",
+      "sidecar": "same-timestamp-third-row/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 2,
+        "lrcProjectionHash": "sha256:b6b84f445d4264bc926b32ea88445452d2a067a861dcfa11abeccb2f397f2e8f",
+        "lineIds": ["l_bb3f29059ebbd3a8", "l_902addccea753d8f"]
+      },
+      "expectedBlockIds": ["b_first", "b_second"],
+      "expectedPhraseIds": ["p_omoi", "p_yume"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    }
+  ],
+  "statuses": {
+    "ready": "catalog cases; validated by tests/check-lyrics-grammar.mjs",
+    "missing": "tests/check-lyrics-grammar.mjs reader five states",
+    "invalid": [
+      "invalid/malformed.json",
+      "invalid/schema-version.json",
+      "invalid/html-text.json",
+      "invalid/references.json",
+      "invalid/third-row-duplicate.json"
+    ],
+    "stale": "ja-cross-line/stale-source.lrc",
+    "unsupported": "tests/check-lyrics-grammar.mjs reader five states"
+  }
+}

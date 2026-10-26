@@ -1,0 +1,139 @@
+{
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 1,
+  "source": {
+    "lrcFile": "source.lrc",
+    "songId": "Fixture - Third Translation Row",
+    "sourceLanguages": ["ja"],
+    "lineCount": 2,
+    "lrcProjectionHash": "sha256:b6b84f445d4264bc926b32ea88445452d2a067a861dcfa11abeccb2f397f2e8f"
+  },
+  "lines": [
+    {
+      "lineId": "l_bb3f29059ebbd3a8",
+      "sourceOrder": 0,
+      "timeMs": 1000,
+      "text": "君を想う",
+      "fingerprint": "sha256:e1d155d14312ef85f6155081f3f076305f55063f6a07e41d08da62e9a31986c0",
+      "role": "text",
+      "language": "ja"
+    },
+    {
+      "lineId": "l_902addccea753d8f",
+      "sourceOrder": 1,
+      "timeMs": 2000,
+      "text": "夢を見る",
+      "fingerprint": "sha256:7d057519558a3ca73a5a80654a7b0275881d835034466c77e8e40e26b3c4d00f",
+      "role": "text",
+      "language": "ja"
+    }
+  ],
+  "blocks": [
+    {
+      "blockId": "b_first",
+      "lineIds": ["l_bb3f29059ebbd3a8"],
+      "startTimeMs": 1000,
+      "endTimeMs": 1000,
+      "meaning": "第一句表达思念。",
+      "labels": [
+        {
+          "namespace": "discourse",
+          "key": "opening"
+        }
+      ],
+      "confidence": 0.9
+    },
+    {
+      "blockId": "b_second",
+      "lineIds": ["l_902addccea753d8f"],
+      "startTimeMs": 2000,
+      "endTimeMs": 2000,
+      "meaning": "第二句转向梦境。",
+      "labels": [
+        {
+          "namespace": "discourse",
+          "key": "turn"
+        }
+      ],
+      "confidence": 0.88
+    }
+  ],
+  "phrases": [
+    {
+      "phraseId": "p_omoi",
+      "blockIds": ["b_first"],
+      "kind": "clause",
+      "sourceSegments": [
+        {
+          "lineId": "l_bb3f29059ebbd3a8",
+          "start": 0,
+          "end": 4,
+          "text": "君を想う"
+        }
+      ],
+      "surface": "君を想う",
+      "role": "predicate_clause",
+      "labels": [
+        {
+          "namespace": "lang:ja",
+          "key": "omou"
+        }
+      ],
+      "explanation": "「想う」表示思念；同时间戳后续行都是译文，不应成为第二正文。",
+      "confidence": 0.88
+    },
+    {
+      "phraseId": "p_yume",
+      "blockIds": ["b_second"],
+      "kind": "clause",
+      "sourceSegments": [
+        {
+          "lineId": "l_902addccea753d8f",
+          "start": 0,
+          "end": 4,
+          "text": "夢を見る"
+        }
+      ],
+      "surface": "夢を見る",
+      "role": "predicate_clause",
+      "labels": [
+        {
+          "namespace": "lang:ja",
+          "key": "miru"
+        }
+      ],
+      "explanation": "「夢を見る」是固定搭配，表示做梦。",
+      "confidence": 0.87
+    }
+  ],
+  "relations": [],
+  "grammarNotes": [
+    {
+      "noteId": "g_third_row",
+      "scope": {
+        "blockId": "b_first",
+        "phraseId": "p_omoi"
+      },
+      "explanation": "同时间戳第 3 行仍是译文，不进入正文投影。",
+      "labels": [
+        {
+          "namespace": "test",
+          "key": "third_row_translation"
+        }
+      ],
+      "confidence": 0.95
+    }
+  ],
+  "uncertainties": [
+    {
+      "uncertaintyId": "u_subject",
+      "scope": {
+        "blockId": "b_first"
+      },
+      "kind": "ambiguity",
+      "message": "日语省略了主语；可能是说话者，也可能在回应对方。",
+      "alternatives": ["我思念你", "你想念我"],
+      "confidence": 0.6
+    }
+  ]
+}

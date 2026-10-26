@@ -1382,3 +1382,51 @@ Session summary was not supplied.
 ### Next Steps
 
 - 如需发布，补一次打包产物上的三范围与切歌实机冒烟
+
+
+## Session 47: 歌词语法分析 Sidecar (0.56.0)
+<!-- trellis-session: v=2 fp=ecae39edd3dc1f37 -->
+
+**Date**: 2026-10-26
+**Task**: 歌词语法分析 Sidecar (0.56.0)
+**Branch**: `codex/lyrics-grammar-sidecar-validation`
+
+### Summary
+
+在 make-skills 新增独立歌词语法 Sidecar 生成 Skill 与 JSON Schema，在 SakuraUta 完成本地 LRC 同名 JSON 的五态读取校验、只读学习面板与播放行联动；LRC 仍是逐行译文唯一真源，外部 sidecar 缺失/损坏/过期均不阻断原有歌词与播放。
+
+### Main Changes
+
+- make-skills 新增 lyrics-grammar-sidecar：保持 lyrics-translator 字节级不变，提供翻译冻结、投影/行身份、独立生成上下文校验、Schema v1、离线 validator/finalizer 与 ja/ko/zh/en/edge/stale/invalid 夹具。
+- SakuraUta 新增 @okashi/core 共享契约与服务端读取器：同名 JSON 从 text_path 派生，五态 200 结果，2 MiB/4 MiB 上限、UTF-8、符号链接/逃逸、Schema 与引用/Unicode 范围校验。
+- 新增 GET /api/lyric-grammar、语法学习只读页签、重叠块/跨行短语/关系/语法说明/不确定性渲染；活跃行仅按唯一 (timeMs, rawText) 命中，面板关闭清缓存，外部 JSON 重新读取。
+- 夹具覆盖跨行、一行多块、重复歌词、同时间戳正文/译文、NFC/NFD、emoji、HTML-like 文本、译文变更不 stale、源行物理顺序变更 stale；版本提升 0.56.0 并固化前端 sidecar 契约。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0ae824f` | feat(skill): add lyrics grammar sidecar generator |
+| `54335ed` | feat(lyrics): read and validate grammar sidecars |
+| `adcfd23` | feat(lyrics): add grammar learning panel |
+| `f76488d` | test(lyrics): add grammar sidecar acceptance coverage |
+| `c86c2e2` | test(lyrics): record grammar sidecar runtime smoke |
+| `06bcf6d` | fix(lyrics): harden grammar sidecar identity and cache |
+| `68c0f2f` | docs(task): record lyrics grammar sidecar design and acceptance |
+| `24a83a6` | docs(spec): capture lyrics grammar sidecar contract |
+| `c646ec0` | test(lyrics): record packaged grammar sidecar smoke |
+
+### Testing
+
+- [OK] make-skills selftest 29/29；SakuraUta check:lyrics-grammar 13/13；core 46/46；renderer 230 通过 + 1 Windows symlink skip；全仓 test/typecheck/architecture 11/11/build 通过。
+- [OK] 真实 dev Electron 与 0.56.0 打包版均验证 ready/missing/invalid/stale；重叠块 b_sentence+b_memory 与跨行短语高亮正常，移除 JSON 后入口消失且歌词/播放可用，恢复后 ready；无 v-html。
+- [OK] pnpm package:desktop 生成 Windows NSIS/unpacked；pnpm check:packaged-desktop 验证 packaged 模式、版本与资源、无用户数据泄漏。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 将 make-skills 分支 codex/lyrics-grammar-sidecar-generator 与 SakuraUta 顺序栈 tip codex/lyrics-grammar-sidecar-validation 推送并按需创建 PR；不要单独合并 reader/UI 子分支。
+- 若后续改动该契约，继续跑 pnpm check:lyrics-grammar 与打包态冒烟；Windows symlink 用例在无权限环境仍会条件跳过。

@@ -26,6 +26,7 @@ import type {
   WordStatsScope,
   WordStatsSort
 } from '@shared/types/wordStats.js';
+import type { GrammarSidecarResult } from '@okashi/core';
 import type { SongLine } from '../types/media.js';
 import { API_BASE } from './apiBase.js';
 
@@ -210,6 +211,11 @@ export const apiClient = {
       '歌词时间轴请求'
     );
     return payload.lines ?? [];
+  },
+
+  /** 歌词语法 sidecar：所有文件解析与校验都在 main，renderer 只消费五态结果。 */
+  lyricGrammar(songId: string): Promise<GrammarSidecarResult> {
+    return request<GrammarSidecarResult>(`/api/lyric-grammar?songId=${encodeURIComponent(songId)}`, '语法分析请求');
   },
 
   /** 曲库版本**探测**通道（ADR-0018）：事件推送仍是 IPC（见 useDerivedDataRefresh）。 */

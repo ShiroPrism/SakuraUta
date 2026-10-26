@@ -11,6 +11,45 @@ export {
   type LyricTokenLike
 } from './lyric-text.js';
 
+// 歌词语法 Sidecar v1：Schema、身份、投影 hash 与引用校验的单一契约。
+export {
+  LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,
+  LYRICS_GRAMMAR_ANALYSIS_SCHEMA,
+  LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION,
+  LYRICS_GRAMMAR_FINGERPRINT_VERSION,
+  LYRICS_GRAMMAR_LINE_ID_VERSION,
+  LYRICS_GRAMMAR_PROJECTION_VERSION,
+  buildLrcTextProjection,
+  codePointLength,
+  grammarInvalid,
+  grammarLineFingerprint,
+  grammarLineId,
+  grammarSidecarInvalidMessage,
+  sliceByCodePoint,
+  validateGrammarAnalysisAgainstProjection,
+  validateGrammarAnalysisV1,
+  type GrammarAnalysisLineV1,
+  type GrammarAnalysisV1,
+  type GrammarBlockV1,
+  type GrammarLabel,
+  type GrammarLanguageSpan,
+  type GrammarLineInput,
+  type GrammarNoteV1,
+  type GrammarPhraseKind,
+  type GrammarPhraseV1,
+  type GrammarProjectionLine,
+  type GrammarProjectionValidationResult,
+  type GrammarRelationV1,
+  type GrammarSchemaValidationResult,
+  type GrammarScopeV1,
+  type GrammarSourceProjection,
+  type GrammarSourceSegment,
+  type GrammarSidecarInvalidCode,
+  type GrammarSidecarResult,
+  type GrammarUncertaintyKind,
+  type GrammarUncertaintyV1
+} from './lyrics-grammar.js';
+
 // 词性口径（ADR-0013/0020）：跨分词词典都成立的「实词/语法词」分类，单一来源。
 // ⚠️ 两个谓词刻意并存（ADR-0039）：isContentPos = 词频统计口径（包含式）、
 // isRecallContentPos = 搜索召回口径（排除式），合并会静默改变召回。

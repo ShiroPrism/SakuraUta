@@ -24,9 +24,8 @@ import { emitLibraryUpdated } from './libraryEvents.js';
 import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryService.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexReadOnce, openIndexWrite } from './indexDb.js';
-import {
-  resolveLineTokenRows
-} from './lineTokenLookup.js';
+import { resolveLineTokenRows } from './lineTokenLookup.js';
+import { SONG_LINES_SQL } from './songLinesQuery.js';
 
 // 连接与 schema 收敛统一走 `indexDb`（ADR-0038 决策 2）；本模块只读/短写，不自己 open。
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
@@ -83,16 +82,12 @@ export async function handleSongLines(
   let db: Database.Database | undefined;
   try {
     db = openIndexReadOnce(currentDbPath);
-    const rows = db
-      .prepare(
-        `
-          SELECT id, timestamp AS time, original_text AS raw_text, end_sec AS end_time
-          FROM song_lyrics
-          WHERE song_id = ?
-          ORDER BY timestamp ASC
-        `
-      )
-      .all(songId) as Array<{ id: number; time: number; raw_text: string; end_time: number | null }>;
+    const rows = db.prepare(SONG_LINES_SQL).all(songId) as Array<{
+      id: number;
+      time: number;
+      raw_text: string;
+      end_time: number | null;
+    }>;
 
     if (rows.length === 0) {
       return [];

@@ -1,0 +1,346 @@
+/**
+ * 歌词语法 sidecar 读取器的离线回归。
+ *
+ * 临时目录 + 最小索引库夹具走真实 production 路径：`resolveTextPath` /
+ * `resolveSongMediaKind` → `indexDb` → sidecar 服务。不触网、不碰真实曲库。
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { buildLrcTextProjection } from '@okashi/core';
+
+import {
+  MAX_GRAMMAR_SIDECAR_BYTES,
+  deriveGrammarSidecarPath,
+  readGrammarSidecar
+} from '../src/main/services/grammarSidecar.ts';
+import { handleLyricGrammarRequest } from '../src/main/handlers/grammarHandlers.ts';
+import { clearPathCaches, closeReadOnlyDbs } from '../src/main/services/fileResolver.ts';
+
+const SONG_ID = 'Artist - Song';
+
+async function createFixture({
+  lrc = '[00:01.00]君を想う\n[00:01.00]I miss you\n[00:02.00]夢を見る\n',
+  textName = 'song.lrc',
+  mediaKind = 'audio'
+} = {}) {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-grammar-sidecar-'));
+  const musicDir = path.join(dir, 'nested', 'music');
+  await mkdir(musicDir, { recursive: true });
+  const textPath = path.join(musicDir, textName);
+  await writeFile(textPath, lrc, 'utf8');
+
+  const dbPath = path.join(dir, 'fixture.sqlite');
+  const db = new Database(dbPath);
+  db.exec(`
+    CREATE TABLE song_state (
+      song_id TEXT PRIMARY KEY,
+      text_path TEXT,
+      media_kind TEXT NOT NULL DEFAULT 'audio'
+    );
+  `);
+  db.prepare('INSERT INTO song_state (song_id, text_path, media_kind) VALUES (?, ?, ?)').run(
+    SONG_ID,
+    textPath,
+    mediaKind
+  );
+  db.close();
+
+  return {
+    dir,
+    dbPath,
+    textPath,
+    sidecarPath: deriveGrammarSidecarPath(textPath),
+    cleanup: async () => {
+      closeReadOnlyDbs();
+      clearPathCaches();
+      await rm(dir, { recursive: true, force: true });
+    }
+  };
+}
+
+function parseTimedLrc(lrc) {
+  return lrc
+    .split(/\r\n|\n|\r/)
+    .map((line) => /^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/.exec(line))
+    .filter(Boolean)
+    .map((match) => ({
+      time: Number(match[1]) * 60 + Number(match[2]) + Number((match[3] ?? '0').padEnd(3, '0')) / 1000,
+      rawText: match[4] ?? ''
+    }));
+}
+
+async function makeAnalysis(songId, lrc, options = {}) {
+  const projection = await buildLrcTextProjection({ songId, lines: parseTimedLrc(lrc) });
+  const lines = projection.lines.map((line) => ({
+    lineId: line.lineId,
+    sourceOrder: line.sourceOrder,
+    timeMs: line.timeMs,
+    text: line.text,
+    fingerprint: line.fingerprint,
+    role: 'text',
+    language: options.language ?? 'ja'
+  }));
+  const analysis = {
+    schema: 'sakurauta.lyrics-grammar-analysis',
+    schemaVersion: 1,
+    source: {
+      lrcFile: options.lrcFile ?? 'song.lrc',
+      songId,
+      sourceLanguages: [options.language ?? 'ja'],
+      lineCount: projection.lineCount,
+      lrcProjectionHash: projection.lrcProjectionHash
+    },
+    lines,
+    blocks: [
+      {
+        blockId: 'b_all',
+        lineIds: lines.map((line) => line.lineId),
+        startTimeMs: lines[0].timeMs,
+        endTimeMs: lines.at(-1).timeMs,
+        meaning: '整块学习释义',
+        labels: [{ namespace: 'discourse', key: 'memory' }],
+        confidence: 0.9
+      }
+    ],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  };
+  options.mutate?.(analysis);
+  return analysis;
+}
+
+async function writeAnalysis(fixture, analysis) {
+  await writeFile(fixture.sidecarPath, JSON.stringify(analysis), 'utf8');
+}
+
+test('deriveGrammarSidecarPath：同目录同 basename，嵌套目录不改变位置', () => {
+  assert.equal(
+    deriveGrammarSidecarPath(path.join('outer', 'inner', 'song.lrc')),
+    path.join('outer', 'inner', 'song.json')
+  );
+});
+
+test('响应层不泄漏绝对路径：ready / stale / invalid 的 JSON 都不含临时曲库路径', async () => {
+  const lrc = '[00:01.00]君を想う\n';
+  const fixture = await createFixture({ lrc });
+  try {
+    await writeAnalysis(fixture, await makeAnalysis(SONG_ID, lrc));
+    const request = { method: 'GET', url: `/api/lyric-grammar?songId=${encodeURIComponent(SONG_ID)}`, headers: {} };
+    const response = {
+      statusCode: null,
+      bodyText: null,
+      writeHead(code) {
+        response.statusCode = code;
+      },
+      end(body) {
+        response.bodyText = body ?? null;
+      }
+    };
+    await handleLyricGrammarRequest(request, response, (songId) =>
+      readGrammarSidecar({ dbPath: fixture.dbPath, songId })
+    );
+    assert.equal(response.statusCode, 200);
+    assert.equal(response.bodyText.includes(fixture.dir), false);
+    assert.equal(response.bodyText.includes(fixture.textPath), false);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('ready：重复行 / 同时间戳 / emoji / 组合字符 / 跨行 phrase / 一行多块都合法', async () => {
+  const lrc =
+    '[00:01.00]同じ\n[00:01.00]same timestamp translation\n[00:02.00]同じ\n[00:03.00]君😀が\n[00:04.00]か\u3099くせい\n';
+  const fixture = await createFixture({ lrc });
+  try {
+    const analysis = await makeAnalysis(SONG_ID, lrc, {
+      mutate(value) {
+        value.blocks.push({
+          blockId: 'b_cross',
+          lineIds: [value.lines[2].lineId, value.lines[3].lineId],
+          startTimeMs: value.lines[2].timeMs,
+          endTimeMs: value.lines[3].timeMs,
+          meaning: '跨行语义块',
+          labels: [],
+          confidence: 0.8
+        });
+        value.phrases.push({
+          phraseId: 'p_cross',
+          blockIds: ['b_all', 'b_cross'],
+          kind: 'phrase',
+          sourceSegments: [
+            { lineId: value.lines[2].lineId, start: 0, end: 2, text: '君😀' },
+            { lineId: value.lines[3].lineId, start: 0, end: 2, text: 'か\u3099' }
+          ],
+          surface: '君😀か\u3099',
+          role: 'phrase',
+          labels: [],
+          explanation: '跨行短语',
+          confidence: 0.8
+        });
+        value.lines[3].languageSpans = [{ start: 0, end: 2, language: 'ja' }];
+      }
+    });
+    await writeAnalysis(fixture, analysis);
+
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'ready');
+    assert.equal(result.analysis.lines.length, 4);
+    assert.notEqual(result.analysis.lines[0].lineId, result.analysis.lines[1].lineId);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('missing：没有 sidecar 返回 missing + 当前 projection hash，不是错误', async () => {
+  const fixture = await createFixture();
+  try {
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'missing');
+    assert.match(result.projectionHash, /^sha256:[0-9a-f]{64}$/);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('unsupported：video / non-lrc / remote 三类都不读取 sidecar', async () => {
+  const videoFixture = await createFixture({ mediaKind: 'video' });
+  const subtitleFixture = await createFixture({ textName: 'song.ass' });
+  try {
+    assert.deepEqual(await readGrammarSidecar({ dbPath: videoFixture.dbPath, songId: SONG_ID }), {
+      status: 'unsupported',
+      reason: 'video'
+    });
+    assert.deepEqual(await readGrammarSidecar({ dbPath: subtitleFixture.dbPath, songId: SONG_ID }), {
+      status: 'unsupported',
+      reason: 'non-lrc'
+    });
+    assert.deepEqual(await readGrammarSidecar({ dbPath: videoFixture.dbPath, songId: 'remote:x:1' }), {
+      status: 'unsupported',
+      reason: 'remote'
+    });
+  } finally {
+    await videoFixture.cleanup();
+    await subtitleFixture.cleanup();
+  }
+});
+
+test('仅修改 LRC 译文：projection hash 不变，仍为 ready', async () => {
+  const lrc = '[00:01.00]君を想う\n[00:01.00]I miss you\n[00:02.00]夢を見る\n';
+  const fixture = await createFixture({ lrc });
+  try {
+    const analysis = await makeAnalysis(SONG_ID, lrc);
+    await writeAnalysis(fixture, analysis);
+    const before = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(before.status, 'ready');
+
+    await writeFile(fixture.textPath, '[00:01.00]君を想う\n[00:01.00]译文改过了\n[00:02.00]夢を見る\n', 'utf8');
+    const after = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(after.status, 'ready');
+    assert.equal(after.projectionHash, before.projectionHash);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('原文 / 时间轴变化：返回 stale，expected/actual 都是 hash', async () => {
+  const lrc = '[00:01.00]君を想う\n[00:02.00]夢を見る\n';
+  const fixture = await createFixture({ lrc });
+  try {
+    await writeAnalysis(fixture, await makeAnalysis(SONG_ID, lrc));
+    await writeFile(fixture.textPath, '[00:01.20]君を想う\n[00:02.00]夢を見る\n', 'utf8');
+
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'stale');
+    assert.match(result.expected, /^sha256:/);
+    assert.match(result.actual, /^sha256:/);
+    assert.notEqual(result.expected, result.actual);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('invalid：非法 JSON / Schema / HTML 样文本 / 无效引用都稳定返回 invalid', async () => {
+  const lrc = '[00:01.00]君を想う\n[00:01.00]译文\n[00:02.00]夢を見る\n';
+  const fixture = await createFixture({ lrc });
+  try {
+    await writeFile(fixture.sidecarPath, '{oops', 'utf8');
+    assert.equal((await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).status, 'invalid');
+
+    const wrongVersion = await makeAnalysis(SONG_ID, lrc);
+    wrongVersion.schemaVersion = 2;
+    await writeAnalysis(fixture, wrongVersion);
+    assert.equal((await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).status, 'invalid');
+
+    const html = await makeAnalysis(SONG_ID, lrc, {
+      mutate(value) {
+        value.blocks[0].meaning = '<img src=x onerror=alert(1)>';
+      }
+    });
+    await writeAnalysis(fixture, html);
+    assert.equal((await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).status, 'invalid');
+
+    const dangling = await makeAnalysis(SONG_ID, lrc, {
+      mutate(value) {
+        value.relations.push({
+          relationId: 'r_bad',
+          fromPhraseId: 'p_missing',
+          toPhraseId: 'p_also_missing',
+          type: 'governs',
+          labels: [],
+          confidence: 0.5
+        });
+      }
+    });
+    await writeAnalysis(fixture, dangling);
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'invalid');
+    assert.equal(result.code, 'reference-invalid');
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('invalid：过大 / 非 UTF-8 sidecar 被拒绝', async () => {
+  const fixture = await createFixture();
+  try {
+    await writeFile(fixture.sidecarPath, ' '.repeat(MAX_GRAMMAR_SIDECAR_BYTES + 1));
+    const tooLarge = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(tooLarge.status, 'invalid');
+    assert.equal(tooLarge.code, 'sidecar-too-large');
+
+    await writeFile(fixture.sidecarPath, Buffer.from([0xff, 0xfe, 0xfd]));
+    const invalidUtf8 = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(invalidUtf8.status, 'invalid');
+    assert.equal(invalidUtf8.code, 'sidecar-invalid-utf8');
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('符号链接 sidecar：拒绝读取（平台不允许创建链接时 skip）', async (t) => {
+  const fixture = await createFixture();
+  const outsidePath = path.join(fixture.dir, 'outside.json');
+  try {
+    await writeFile(outsidePath, JSON.stringify(await makeAnalysis(SONG_ID, '[00:01.00]君を想う\n')), 'utf8');
+    try {
+      await symlink(outsidePath, fixture.sidecarPath, 'file');
+    } catch (error) {
+      if (['EPERM', 'EACCES', 'ENOSYS'].includes(error.code)) {
+        t.skip(`平台不允许创建文件符号链接：${error.code}`);
+        return;
+      }
+      throw error;
+    }
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'invalid');
+    assert.equal(result.code, 'sidecar-symlink');
+  } finally {
+    await fixture.cleanup();
+  }
+});

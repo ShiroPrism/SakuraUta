@@ -32,11 +32,7 @@ const createDb = async () => {
 };
 
 const insertLine = (db, songId, time, text) => {
-  db.prepare('INSERT INTO song_lyrics (song_id, timestamp, original_text) VALUES (?, ?, ?)').run(
-    songId,
-    time,
-    text
-  );
+  db.prepare('INSERT INTO song_lyrics (song_id, timestamp, original_text) VALUES (?, ?, ?)').run(songId, time, text);
 };
 
 test('精确时间命中：返回该行', async () => {
@@ -92,7 +88,7 @@ test('handleLineTokens 的生产定位路径：162.8 → 163.815，并配对日�
   }
 });
 
-test('同时间戳日文 + 译文：日文选含假名行，译文选另一条不含假名的行', async () => {
+test('同时间戳第 1 条固定正文：即使第 2 条含假名也不抢占正文位', async () => {
   const { dir, db } = await createDb();
   try {
     insertLine(db, 'song/a', 20.0, 'I miss you');
@@ -100,8 +96,8 @@ test('同时间戳日文 + 译文：日文选含假名行，译文选另一条�
 
     const rows = findLineRowsAtTime(db, 'song/a', 20.0);
     const selected = selectJapaneseAndTranslationRows(rows);
-    assert.equal(selected.japaneseRow.raw_text, '君を想う');
-    assert.equal(selected.translationRow?.raw_text, 'I miss you');
+    assert.equal(selected.japaneseRow.raw_text, 'I miss you');
+    assert.equal(selected.translationRow?.raw_text, '君を想う');
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

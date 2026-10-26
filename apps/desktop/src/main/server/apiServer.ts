@@ -74,6 +74,7 @@ import {
 } from '../handlers/neteaseAuthHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import { handleAnkiCardsRequest, type AnkiCardsContext } from '../handlers/ankiHandlers.js';
+import { handleLyricGrammarRequest } from '../handlers/grammarHandlers.js';
 import {
   handleTokenizerDictionariesListRequest,
   handleTokenizerDictionaryDownloadRequest,
@@ -94,6 +95,7 @@ import * as searchRuntime from '../services/searchRuntime.js';
 import * as libraryIndexer from '../services/libraryIndexer.js';
 import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
+import * as grammarSidecarService from '../services/grammarSidecar.js';
 import * as ttsService from '../services/ttsService.js';
 import * as ankiService from '../services/ankiService.js';
 import * as importService from '../services/importService.js';
@@ -467,6 +469,17 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleSongLinesRequest(req, res, songLibraryService.handleSongLines)) {
+      return;
+    }
+
+    if (
+      await handleLyricGrammarRequest(req, res, (songId) =>
+        grammarSidecarService.readGrammarSidecar({
+          dbPath: searchRuntime.getCurrentDbPath(),
+          songId
+        })
+      )
+    ) {
       return;
     }
 

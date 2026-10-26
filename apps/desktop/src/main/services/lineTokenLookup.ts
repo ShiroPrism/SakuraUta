@@ -8,8 +8,6 @@ export interface LyricRow {
 
 export type SchemaDb = Database.Database;
 
-const KANA_CHAR_PATTERN = /[\u3040-\u30ff]/;
-
 /**
  * 找与请求时间最近的歌词行时间。
  *
@@ -48,10 +46,11 @@ export function findLineRowsAtTime(db: SchemaDb, songId: string, lineTime: numbe
 }
 
 /**
- * 同一时间戳组内挑日文主行与译文行。
+ * 同一时间戳组内挑正文与译文。
  *
- * 保持 `handleLineTokens` 既有口径：优先含假名的行，否则第一行；
- * 译文取另一条不含假名的行。
+ * 与 `classifyTimedLyricLines` 一致：查询已按 `id ASC` 恢复入库顺序；组内第 1 条
+ * 固定为正文、其余全部是译文。`translationRow` 保留既有的“第 2 条”单值形状
+ * （`handleLineTokens` 一次只展示一条译文），但正文绝不再按假名重新挑选。
  */
 export function selectJapaneseAndTranslationRows(rows: LyricRow[]): {
   japaneseRow: LyricRow;
@@ -61,11 +60,7 @@ export function selectJapaneseAndTranslationRows(rows: LyricRow[]): {
     throw new Error('selectJapaneseAndTranslationRows requires at least one row');
   }
 
-  const japaneseRow = rows.find((row) => KANA_CHAR_PATTERN.test(row.raw_text)) ?? rows[0];
-  const translationRow = rows.find(
-    (row) => row !== japaneseRow && !KANA_CHAR_PATTERN.test(row.raw_text)
-  );
-  return { japaneseRow, translationRow };
+  return { japaneseRow: rows[0], translationRow: rows[1] };
 }
 
 /**

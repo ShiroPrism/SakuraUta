@@ -1,0 +1,163 @@
+{
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 1,
+  "source": {
+    "lrcFile": "example.lrc",
+    "songId": "Example Artist - Example Song",
+    "sourceLanguages": ["ja"],
+    "lineCount": 3,
+    "lrcProjectionHash": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+  },
+  "lines": [
+    {
+      "lineId": "l_0a1b2c3d4e5f6071",
+      "sourceOrder": 0,
+      "timeMs": 10000,
+      "text": "君がくれた",
+      "fingerprint": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+      "role": "text",
+      "language": "ja"
+    },
+    {
+      "lineId": "l_1a2b3c4d5e6f7081",
+      "sourceOrder": 1,
+      "timeMs": 12000,
+      "text": "小さな約束を",
+      "fingerprint": "sha256:4444444444444444444444444444444444444444444444444444444444444444",
+      "role": "text",
+      "language": "ja"
+    },
+    {
+      "lineId": "l_2a3b4c5d6e7f8091",
+      "sourceOrder": 2,
+      "timeMs": 14000,
+      "text": "今でも覚えている",
+      "fingerprint": "sha256:5555555555555555555555555555555555555555555555555555555555555555",
+      "role": "text",
+      "language": "ja"
+    }
+  ],
+  "blocks": [
+    {
+      "blockId": "b_01a2b3c4d5e6f708",
+      "lineIds": ["l_0a1b2c3d4e5f6071", "l_1a2b3c4d5e6f7081", "l_2a3b4c5d6e7f8091"],
+      "startTimeMs": 10000,
+      "endTimeMs": 14000,
+      "meaning": "我至今仍记得你送给我的那个小小约定。",
+      "register": "reflective",
+      "labels": [
+        {
+          "namespace": "discourse",
+          "key": "recollection"
+        }
+      ],
+      "confidence": 0.94
+    }
+  ],
+  "phrases": [
+    {
+      "phraseId": "p_01a2b3c4d5e6f708",
+      "blockIds": ["b_01a2b3c4d5e6f708"],
+      "kind": "phrase",
+      "sourceSegments": [
+        {
+          "lineId": "l_0a1b2c3d4e5f6071",
+          "start": 0,
+          "end": 5,
+          "text": "君がくれた"
+        },
+        {
+          "lineId": "l_1a2b3c4d5e6f7081",
+          "start": 0,
+          "end": 5,
+          "text": "小さな約束"
+        }
+      ],
+      "surface": "君がくれた小さな約束",
+      "role": "noun_phrase",
+      "labels": [
+        {
+          "namespace": "lang:ja",
+          "key": "relative_clause_modifier"
+        }
+      ],
+      "explanation": "「君がくれた」修饰「小さな約束」，整个名词短语是「覚えている」的对象。",
+      "gloss": "the little promise you gave me",
+      "confidence": 0.9
+    },
+    {
+      "phraseId": "p_11a2b3c4d5e6f708",
+      "blockIds": ["b_01a2b3c4d5e6f708"],
+      "kind": "clause",
+      "sourceSegments": [
+        {
+          "lineId": "l_2a3b4c5d6e7f8091",
+          "start": 0,
+          "end": 8,
+          "text": "今でも覚えている"
+        }
+      ],
+      "surface": "今でも覚えている",
+      "role": "predicate_clause",
+      "labels": [
+        {
+          "namespace": "lang:ja",
+          "key": "state_predicate"
+        }
+      ],
+      "explanation": "「今でも」表示时间延续，「覚えている」的持续体表示记忆状态仍在持续。",
+      "gloss": "still remember even now",
+      "confidence": 0.87
+    }
+  ],
+  "relations": [
+    {
+      "relationId": "r_01a2b3c4d5e6f708",
+      "fromPhraseId": "p_11a2b3c4d5e6f708",
+      "toPhraseId": "p_01a2b3c4d5e6f708",
+      "type": "governs",
+      "labels": [
+        {
+          "namespace": "syntax",
+          "key": "predicate_object"
+        }
+      ],
+      "explanation": "「覚えている」的对象是前面的名词短语「君がくれた小さな約束」。",
+      "confidence": 0.86
+    }
+  ],
+  "grammarNotes": [
+    {
+      "noteId": "g_01a2b3c4d5e6f708",
+      "scope": {
+        "blockId": "b_01a2b3c4d5e6f708",
+        "phraseId": "p_01a2b3c4d5e6f708"
+      },
+      "explanation": "「小さな約束を」的「を」标记宾语，「覚えている」的持续体让句子呈现回忆仍在持续的状态。",
+      "labels": [
+        {
+          "namespace": "lang:ja",
+          "key": "object_marker"
+        },
+        {
+          "namespace": "lang:ja",
+          "key": "te_iru_continuative"
+        }
+      ],
+      "confidence": 0.84
+    }
+  ],
+  "uncertainties": [
+    {
+      "uncertaintyId": "u_01a2b3c4d5e6f708",
+      "scope": {
+        "blockId": "b_01a2b3c4d5e6f708"
+      },
+      "kind": "ambiguity",
+      "message": "日语省略了主语；「我」是上下文推断，不是表面语法成分。",
+      "alternatives": ["我", "说话者", "未明示主体"],
+      "confidence": 0.72
+    }
+  ],
+  "extensions": {}
+}

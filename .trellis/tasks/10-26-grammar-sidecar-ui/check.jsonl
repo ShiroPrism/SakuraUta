@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-26-grammar-sidecar-ui/prd.md","reason":"检查 UI 验收与非目标"}
+{"file":".trellis/tasks/10-26-grammar-sidecar-ui/design.md","reason":"检查状态、活动行、安全与可访问性"}
+{"file":".trellis/spec/frontend/index.md","reason":"检查是否保持唯一歌词展示面与翻译来源"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"检查组件复用、滚动与偏好纪律"}

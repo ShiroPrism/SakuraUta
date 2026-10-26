@@ -1,0 +1,36 @@
+{
+  "id": "lyrics-grammar-sidecar",
+  "name": "lyrics-grammar-sidecar",
+  "title": "歌词语法分析 Sidecar 读取与渲染",
+  "description": "设计并规划 SakuraUta 仅对本地 LRC 读取用户手动生成的同名歌词语法分析 JSON Sidecar，校验关联并渲染学习界面；不生成或改写分析文件与译文。",
+  "status": "planning",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-26",
+  "completedAt": null,
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [
+    "10-26-grammar-sidecar-generator",
+    "10-26-grammar-sidecar-reader",
+    "10-26-grammar-sidecar-ui",
+    "10-26-grammar-sidecar-validation"
+  ],
+  "children": [
+    "10-26-grammar-sidecar-generator",
+    "10-26-grammar-sidecar-reader",
+    "10-26-grammar-sidecar-ui",
+    "10-26-grammar-sidecar-validation"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

@@ -1,0 +1,6 @@
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/prd.md","reason":"父任务的源需求、边界、验收标准与子任务映射"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/design.md","reason":"总体架构、数据流、行身份、HTTP 契约与归属边界"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/implement.md","reason":"跨子任务依赖顺序、评审门禁与验证命令"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/research/source-boundary.md","reason":"本地 LRC、视频字幕与远程曲目的支持边界"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/research/schema-and-identity.md","reason":"Sidecar 行身份、同时间戳多行与 Unicode 证据"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/research/integration-points.md","reason":"现有歌词、翻译、播放、API 与 renderer 接入点"}

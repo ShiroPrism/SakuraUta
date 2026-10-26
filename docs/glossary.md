@@ -56,6 +56,9 @@
 | 术语 | 定义 |
 |------|------|
 | **LRC** | `[mm:ss.xx]` 时间戳歌词格式，由 `@okashi/lyric-parser` 的 `parseLrcWithStats` 解析。 |
+| **歌词语法分析文件（Lyrics Grammar Analysis Sidecar）** | 用户外部生成、与本地音频 `.lrc` 同目录同 basename 的 `.json`；只含语法学习数据，不含逐行译文。SakuraUta 以只读方式发现、校验并渲染；不进入索引表、不写入数据库、不改写 LRC。仅服务本地音频 LRC，不服务字幕/视频/远程曲目。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放。 |
+| **语法分析行身份（Grammar Analysis Line Identity）** | sidecar 对原文行的稳定引用：`songId + timeMs + 同时间戳正文序号 + role + NFC(text)` 的内容派生 ID。不得使用会随 rebuild / 增量索引变化的 `song_lyrics.id`，也不得只用裸时间戳。 |
+| **LRC 原文投影哈希（LRC Text Projection Hash）** | sidecar 与当前 LRC 的新鲜度关联键，只覆盖正文行的顺序、毫秒时间、正文序号与规范化原文；不覆盖译文、元数据、署名行与绝对路径。仅译文变化不得使分析失效；正文或时间轴变化必须返回 `stale`。 |
 | **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读。`lang` 列为 0.8.0 新增（含旧库 ALTER 迁移）。 |
 | **song_state** | SQLite 表，跟踪每首歌的文件元数据（`lrc_mtime_ms`/`audio_mtime_ms`/`file_size_bytes`/`duration_sec`）用于增量索引。 |
 | **song_lyrics** | SQLite 表，每行一条记录（`song_id`/`timestamp`/`original_text`）。 |

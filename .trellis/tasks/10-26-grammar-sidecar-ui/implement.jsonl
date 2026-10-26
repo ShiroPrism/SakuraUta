@@ -1,0 +1,6 @@
+{"file":".trellis/tasks/10-26-grammar-sidecar-ui/prd.md","reason":"UI 需求、只读范围与非阻断验收"}
+{"file":".trellis/tasks/10-26-grammar-sidecar-ui/design.md","reason":"挂载点、活动行映射、状态 UI 与安全约束"}
+{"file":".trellis/tasks/10-26-grammar-sidecar-ui/implement.md","reason":"组件与播放联动的实施顺序"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/design.md","reason":"API 契约与五态语义"}
+{"file":".trellis/spec/frontend/index.md","reason":"歌词展示、译文与播放上下文既有口径"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"组件、可选性、滚动跟随与偏好边界"}

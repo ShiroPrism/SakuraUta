@@ -1,0 +1,5 @@
+{"file":".trellis/tasks/10-26-grammar-sidecar-generator/prd.md","reason":"外部生成器需求、非目标与验收标准"}
+{"file":".trellis/tasks/10-26-grammar-sidecar-generator/design.md","reason":"生成管线、隔离边界、工作区与失败规则"}
+{"file":".trellis/tasks/10-26-grammar-sidecar-generator/research/schema-draft.json","reason":"冻结前的 Sidecar v1 Schema 草案"}
+{"file":".trellis/tasks/10-26-grammar-sidecar-generator/research/cross-line-example.json","reason":"跨行块、跨行短语与命名空间标签样例"}
+{"file":".trellis/tasks/10-26-lyrics-grammar-sidecar/research/harness-and-generation.md","reason":"Skill、子 Agent 与文件系统隔离事实"}

@@ -16,6 +16,8 @@
 | `pnpm typecheck` | passed |
 | `pnpm check:architecture` | passed |
 | `pnpm --filter @okashi/desktop build` | passed |
+| `pnpm package:desktop` | passed (`0.56.0`, Windows NSIS + unpacked) |
+| `pnpm check:packaged-desktop` | passed (packaged API/resources/privacy) |
 | `git diff --exit-code -- skills/lyrics-translator` | generator checkout unchanged |
 
 ## Contract Evidence
@@ -66,5 +68,39 @@ Observed:
 - The isolated instance was then stopped and the temporary workspace was
   removed.
 
-This confirms the product UI path in an actual Electron renderer. The packaged
-artifact smoke remains pending until `pnpm package:desktop` is run.
+This confirms the product UI path in an actual Electron renderer.
+
+## Packaged Electron Evidence
+
+Performed on 2026-10-26 against the unpacked `0.56.0` Windows artifact with
+`OKASHI_TEST_USER_DATA_DIR`, opt-in CDP on `9444`, and a temporary workspace.
+The workspace contained a 10-second synthetic WAV, the ja cross-line LRC, and
+the generated sidecar. The real user library and profile were not touched.
+
+Observed:
+
+- `pnpm package:desktop` produced `SakuraUta-0.56.0-setup-x64.exe` and the
+  unpacked app; `pnpm check:packaged-desktop` reported mode `packaged`,
+  version `0.56.0`, required resources present, and no personal data leaked.
+- The packaged app indexed the temporary song and `/api/song-lines` returned
+  all four source rows plus their LRC translations.
+- `/api/lyric-grammar` returned `ready` after the temporary fixture's
+  `source.lrc` reference was changed to the song's real basename.
+- The packaged UI opened `语法学习`; at 5.2 seconds it highlighted both
+  overlapping blocks (`b_sentence`, `b_memory`) and the `p_remember` phrase.
+  Cross-line phrase source segments and labels rendered as text; no `v-html`
+  was present.
+- `/api/lyrics-metadata` continued to read all four per-line translations from
+  the LRC, while the sidecar supplied only block meanings and grammar data.
+- Removing the JSON returned `missing` and, after closing/reopening the panel,
+  the `语法学习` entry disappeared while playback and lyrics stayed usable.
+- Malformed JSON returned `invalid/json-parse`; a changed source line returned
+  `stale`; restoring the original LRC and JSON returned `ready` and restored
+  the learning panel.
+- The temporary packaged profile/workspace was removed and the default
+  development instance was restarted afterward.
+
+Residual packaged caveat: the Windows symlink rejection case remains a
+conditional skip because creating symlinks locally returns `EPERM`; the
+reader's symlink/escape checks are covered by the service contract tests on
+platforms that permit link creation.

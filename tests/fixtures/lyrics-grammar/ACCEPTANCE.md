@@ -93,7 +93,7 @@ enabled in a release build.
 | Desktop typecheck/build | Pass | `pnpm --filter @okashi/desktop build` |
 | Architecture gate | Pass | `pnpm check:architecture` |
 | Manual language review | Recorded | `MANUAL-QUALITY.md` |
-| Packaged smoke | Pending after packaging | Requires a build artifact and temporary workspace |
+| Packaged smoke | Pass | `0.56.0` unpacked Windows artifact; ready/missing/invalid/stale + UI verified in temporary profile |
 
 The committed automated evidence must not depend on a developer's machine
 path. Manual review evidence lives in the fixture directory, not only in chat.

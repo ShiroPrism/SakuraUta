@@ -86,7 +86,7 @@
         >
           <div class="flex border-b border-[var(--ok-border)] p-2">
             <button
-              v-for="tab in RIGHT_TABS"
+              v-for="tab in rightTabs"
               :key="tab.id"
               class="flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition"
               :class="
@@ -99,9 +99,11 @@
               {{ tab.label }}
             </button>
           </div>
-          <div class="min-h-0 flex-1 p-4">
+          <div class="min-h-0 flex-1 p-4" :class="{ 'flex flex-col': rightTab === 'grammar' }">
             <LyricsDisplayPanel
-              :lyric-panel-mode="rightTab"
+              v-show="rightTab !== 'grammar'"
+              class="min-h-0 flex-1"
+              :lyric-panel-mode="lyricsPanelMode"
               :is-lyric-timeline-visible="isLyricTimelineVisible"
               :timeline-display-time="timelineDisplayTime"
               :displayed-song-lines="displayedSongLines"
@@ -153,6 +155,15 @@
               :reset-lyric-click-offset="resetLyricClickOffset"
               :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
             />
+            <GrammarSidecarPanel
+              v-if="rightTab === 'grammar'"
+              class="min-h-0 flex-1"
+              :result="grammarResult"
+              :display-lines="displayedSongLines"
+              :active-lyric-index="activeLyricIndex"
+              :is-loading="grammarIsLoading"
+              :error="grammarError"
+            />
           </div>
         </div>
       </div>
@@ -161,11 +172,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
+import { computed, ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
 import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
 import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
 import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
+import GrammarSidecarPanel from './GrammarSidecarPanel.vue';
 import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
@@ -173,6 +185,7 @@ import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from 
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { MediaBadgeKind, NowPlayingLeftTab, VideoPanelBinding } from '../types/ui.js';
+import { isGrammarPanelEntryVisible } from '../utils/grammarPanel.js';
 
 interface Point {
   x: number;
@@ -184,7 +197,9 @@ const LEFT_TABS: { id: NowPlayingLeftTab; label: string }[] = [
   { id: 'tokenization', label: '分词' }
 ];
 
-const RIGHT_TABS: { id: LyricPanelMode; label: string }[] = [
+type RightPanelTab = 'timeline' | 'metadata' | 'grammar';
+
+const RIGHT_TABS: { id: RightPanelTab; label: string }[] = [
   { id: 'timeline', label: '滚动歌词' },
   { id: 'metadata', label: '歌词元信息' }
 ];
@@ -217,6 +232,9 @@ interface Props {
   playQueueSong: (songId: string) => void;
   openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
   lyricPanelMode: LyricPanelMode;
+  grammarResult: import('@okashi/core').GrammarSidecarResult | null;
+  grammarIsLoading: boolean;
+  grammarError: string;
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
   displayedSongLines: DisplayLyricLine[];
@@ -293,7 +311,34 @@ defineEmits<{
   'update:leftTab': [tab: NowPlayingLeftTab];
 }>();
 
-const rightTab = ref<LyricPanelMode>(props.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline');
+const rightTab = ref<RightPanelTab>(props.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline');
+const lyricsPanelMode = computed<'timeline' | 'metadata'>(() =>
+  rightTab.value === 'metadata' ? 'metadata' : 'timeline'
+);
+const grammarEntryVisible = computed(() => isGrammarPanelEntryVisible(props.grammarResult));
+const rightTabs = computed(() =>
+  grammarEntryVisible.value || rightTab.value === 'grammar'
+    ? [...RIGHT_TABS, { id: 'grammar' as const, label: '语法学习' }]
+    : RIGHT_TABS
+);
+
+watch(
+  () => props.grammarResult,
+  (result) => {
+    if (rightTab.value === 'grammar' && !isGrammarPanelEntryVisible(result)) {
+      rightTab.value = 'timeline';
+    }
+  }
+);
+
+watch(
+  () => props.lyricPanelMode,
+  (mode) => {
+    if (rightTab.value !== 'grammar') {
+      rightTab.value = mode === 'metadata' ? 'metadata' : 'timeline';
+    }
+  }
+);
 
 // Self-timed slide animation: Vue <Transition> transitionend detection proved unreliable
 // in this shell, so drive enter/leave with CSS keyframes and explicit timers instead.

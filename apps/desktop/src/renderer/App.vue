@@ -110,6 +110,9 @@
       :play-queue-song="playQueueSong"
       :open-anki-modal="openAnkiModal"
       :lyric-panel-mode="lyricPanelMode"
+      :grammar-result="grammarSidecarResult"
+      :grammar-is-loading="grammarSidecarIsLoading"
+      :grammar-error="grammarSidecarError"
       :is-lyric-timeline-visible="isLyricTimelineVisible"
       :timeline-display-time="timelineDisplayTime"
       :displayed-song-lines="displayedSongLines"
@@ -265,6 +268,7 @@ import { useTokenizationSync } from './composables/useTokenizationSync.js';
 import { useTokenizer } from './composables/useTokenizer.js';
 import { useTtsPlayer } from './composables/useTtsPlayer.js';
 import { useUiPreferences } from './composables/useUiPreferences.js';
+import { useGrammarSidecar } from './composables/useGrammarSidecar.js';
 import { useVideoPlayer } from './composables/useVideoPlayer.js';
 import { useViewBindings } from './composables/useViewBindings.js';
 import { useViewEntryEffects } from './composables/useViewEntryEffects.js';
@@ -544,6 +548,18 @@ const currentMediaIsVideo = computed(() => !audio.currentPlayingHit.value && !!v
 const currentMediaSongId = computed(() =>
   currentMediaIsVideo.value ? (video.currentVideoSongId.value ?? '') : audio.playingSongId.value
 );
+
+/**
+ * 语法 sidecar 只跟随本地音频条目；视频不发起请求（reader 自己也会拒绝，但入口
+ * 在 renderer 提前收窄，避免一次无意义的文件 I/O）。缓存按 songId + 曲库版本归属。
+ */
+const grammarSidecar = useGrammarSidecar({
+  songId: currentMediaSongId,
+  disabled: currentMediaIsVideo
+});
+const grammarSidecarResult = grammarSidecar.result;
+const grammarSidecarIsLoading = grammarSidecar.isLoading;
+const grammarSidecarError = grammarSidecar.error;
 
 /** 当前媒体的播放态（底栏按钮与分词同步都按它判）。 */
 const currentMediaIsPlaying = computed(() =>

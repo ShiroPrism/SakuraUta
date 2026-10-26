@@ -8,6 +8,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./workspace-settings": {
+      "types": "./dist/workspace-settings.d.ts",
+      "import": "./dist/workspace-settings.js"
     }
   },
   "scripts": {

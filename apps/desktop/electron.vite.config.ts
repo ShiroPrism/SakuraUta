@@ -1,7 +1,15 @@
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite';
 import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
+
+/** linked workspace 的 dist 不在 pnpm lockfile 里，显式纳入 Vite 的依赖缓存键。 */
+function coreBuildHash(): string {
+  const source = readFileSync(path.resolve(__dirname, '../../packages/core/dist/index.js'));
+  return createHash('sha256').update(source).digest('hex').slice(0, 12);
+}
 
 /**
  * electron-vite 统一配置（ADR-0006）：main / preload / renderer 三段由此编排。
@@ -68,7 +76,15 @@ export default defineConfig({
     // "does not provide an export named 'stripMediaPrefix'" → renderer 挂载失败（黑屏）。
     // 强制预构建（esbuild 打包 + 导出分析）可稳定拿到完整导出。
     optimizeDeps: {
-      include: ['@okashi/core']
+      include: ['@okashi/core'],
+      // Vite 的依赖缓存键只包含 lockfile / 配置哈希，不包含 linked workspace
+      // 的 dist 内容。把 core 构建产物哈希写进 esbuild define（参与配置哈希），
+      // 保证 core 变化时重新预构建并更换 browserHash，避免浏览器继续命中旧模块缓存。
+      esbuildOptions: {
+        define: {
+          __OKASHI_CORE_BUILD_HASH__: JSON.stringify(coreBuildHash())
+        }
+      }
     },
     resolve: {
       alias: {

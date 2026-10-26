@@ -3,7 +3,7 @@ import { access, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'nod
 import { existsSync } from 'node:fs';
 import { app } from 'electron';
 import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
-import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
+import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
 import type { TtsSettings } from '@shared/types/tts.js';
 
 let runtimeAudioDirs: string[] | null = null;

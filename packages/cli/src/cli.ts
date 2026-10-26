@@ -1,6 +1,6 @@
 import path from 'node:path';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
-import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core';
+import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
 import { SqliteIndexer, isIndexWriteLockedError } from '@okashi/indexer';
 import {
   buildSearchCandidates,

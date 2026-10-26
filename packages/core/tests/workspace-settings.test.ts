@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { resolveWorkspacePaths } from '../src/index.js';
+import { resolveWorkspacePaths } from '../src/workspace-settings.js';
 
 const ROOT = process.platform === 'win32' ? 'C:\\repo' : '/repo';
 const abs = (...parts: string[]) => path.resolve(ROOT, ...parts);

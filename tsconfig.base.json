@@ -6,6 +6,7 @@
     "baseUrl": ".",
     "paths": {
       "@okashi/core": ["packages/core/src/index.ts"],
+      "@okashi/core/workspace-settings": ["packages/core/src/workspace-settings.ts"],
       "@okashi/jp-nlp": ["packages/jp-nlp/src/index.ts"],
       "@okashi/lyric-parser": ["packages/lyric-parser/src/index.ts"],
       "@okashi/indexer": ["packages/indexer/src/index.ts"],

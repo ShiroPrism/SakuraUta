@@ -24,6 +24,12 @@
 
 - `cli`：开发 / 运维 / CI 入口；命令编排，且**读 `data/settings.json`**（曲库路径、分词词典、TTS 与桌面端同源解析，ADR-0038 决策 6）
 - `core`：领域模型与共享类型 + **跨进程共享契约**（`schema-migration` 改名清单、`workspace-settings` 路径解析、`pos-taxonomy` 词性口径、`lyric-text` 歌词文字判定）——这类"两个进程都要遵守的规则"一律放这里，不得在 desktop 与 cli 各写一份。⚠️ `pos-taxonomy` 现含**两个**词性谓词：`isContentPos`（**包含式**白名单，词频统计口径，ADR-0013/0017）与 `isRecallContentPos`（**排除式**，召回口径，只排 助詞/助動詞/記号）——两者对 `unknown`/`接続詞`/`感動詞` 答案相反，**不得合并**（合并会静默改变召回，对照测试钉在 `packages/core/tests/pos-taxonomy.test.ts`；ADR-0039 决策 6）
+
+  ⚠️ **入口分层**：`@okashi/core` 根入口必须保持浏览器安全，renderer 可直接导入；
+  依赖 Node 内置模块的契约（当前是 `workspace-settings` 的 `node:path`）走
+  `@okashi/core/workspace-settings` 子路径，只供 main / CLI 等 Node 进程使用。
+  不得为了 import 方便把 Node 专用模块重新从根入口 re-export —— Vite 会为 browser
+  静默外部化 `node:*`，旧行为只有在运行时才暴露。
 - `jp-nlp`：Lindera 多语言分词（日/韩/中，worker_threads 承载）、英语 tokenizer、语种路由、用户词典、注音、罗马音、词形扩展、**分词词典目录与安装（catalog / schema 字段定位 / 下载器）**、**搜索召回候选编排**（`buildSearchCandidates` + `SEARCH_CANDIDATE_PRESETS` + `SEARCH_CANDIDATE_BUDGET`，desktop 与 CLI 的唯一编排来源，ADR-0039 决策 5）
 - `lyric-parser`：LRC 解析与统计
 - `indexer`：扫描、建库、增量更新、状态维护（**两个消费者共用**：桌面端 worker_thread 与 CLI）

@@ -1430,3 +1430,42 @@ Session summary was not supplied.
 
 - 将 make-skills 分支 codex/lyrics-grammar-sidecar-generator 与 SakuraUta 顺序栈 tip codex/lyrics-grammar-sidecar-validation 推送并按需创建 PR；不要单独合并 reader/UI 子分支。
 - 若后续改动该契约，继续跑 pnpm check:lyrics-grammar 与打包态冒烟；Windows symlink 用例在无权限环境仍会条件跳过。
+
+
+## Session 48: 歌词语法工作流：主 Skill 与双子 Skill
+<!-- trellis-session: v=2 fp=73f30c429b0369b5 -->
+
+**Date**: 2026-10-26
+**Task**: 歌词语法工作流：主 Skill 与双子 Skill
+**Branch**: `codex/lyrics-grammar-sidecar-validation`
+
+### Summary
+
+在 make-skills 补上 SakuraUta 歌词语法主工作流，显式编排翻译与语法分析两个子 Skill；翻译冻结、独立上下文门禁和确定性 finalizer 形成 fail-closed 链路，原有 lyrics-translator 与生成器契约保持不变。
+
+### Main Changes
+
+- 新增 sakurauta-lyrics-workflow 主入口，声明 Harness 能力探测、无独立上下文即拒绝、阶段顺序和最终验收。
+- 新增 lyrics-translation-handoff 子 Skill：仅调用现有 lyrics-translator 并冻结已验收双语 LRC；新增 lyrics-grammar-analysis 子 Skill：仅生成 semantic-draft 与隔离证明。
+- 新增 preflight/check_phase 脚本复用 sidecarlib 的投影、冻结、隔离证明和 Schema 校验；drafted 阶段现在同时验证草稿与真实独立上下文证明。
+- README 将主 Skill 标为唯一发现入口，明确两个子 Skill、确定性生成器和隔离限制；现有 lyrics-grammar-sidecar 保留为底层生成器。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2765d4c` | feat(skills): split SakuraUta lyrics workflow into orchestrator and children |
+| `282489c` | chore(task): archive 10-26-lyrics-workflow-orchestration |
+
+### Testing
+
+- [OK] orchestration selftest 6/6；lyrics-grammar-sidecar selftest 29/29；lyrics-translator git diff 为空。
+- [OK] 端到端临时夹具走通 prepared→frozen→drafted→finalized，validate_all 通过；新产物经 SakuraUta core 校验为 ready（4 行、2 块、3 短语）。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 推送 make-skills 分支或创建 PR；用真实 subagent/CLI 会话在用户歌曲上复验一次，不要用同一上下文模拟独立证明。

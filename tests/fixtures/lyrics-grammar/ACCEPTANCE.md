@@ -86,10 +86,10 @@ enabled in a release build.
 
 | Check | Result | Notes |
 | --- | --- | --- |
-| Structural fixture gate | Pass | `pnpm check:lyrics-grammar`, 12/12 |
+| Structural fixture gate | Pass | `pnpm check:lyrics-grammar`, 13/13 |
 | Generator 29 tests | External | Run `python <generator>/scripts/selftest.py` in the generator checkout |
-| Core tests | Pass | `pnpm --filter @okashi/core test`, 44/44 |
-| Renderer tests | Pass | `pnpm check:renderer`, 229 pass / 1 conditional symlink skip |
+| Core tests | Pass | `pnpm --filter @okashi/core test`, 46/46 |
+| Renderer tests | Pass | `pnpm check:renderer`, 230 pass / 1 conditional symlink skip |
 | Desktop typecheck/build | Pass | `pnpm --filter @okashi/desktop build` |
 | Architecture gate | Pass | `pnpm check:architecture` |
 | Manual language review | Recorded | `MANUAL-QUALITY.md` |

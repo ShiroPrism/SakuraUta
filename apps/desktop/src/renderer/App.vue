@@ -555,7 +555,9 @@ const currentMediaSongId = computed(() =>
  */
 const grammarSidecar = useGrammarSidecar({
   songId: currentMediaSongId,
-  disabled: currentMediaIsVideo
+  // Sidecar 是外部文件，应用内没有文件监听。只在学习面板打开期间持有请求，
+  // 关闭即清掉结果；再次打开会重新校验，避免外部新增/删除/损坏 JSON 后命中旧缓存。
+  disabled: computed(() => currentMediaIsVideo.value || !isNowPlayingOpen.value)
 });
 const grammarSidecarResult = grammarSidecar.result;
 const grammarSidecarIsLoading = grammarSidecar.isLoading;

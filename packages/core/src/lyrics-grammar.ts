@@ -432,21 +432,15 @@ export async function grammarLineId(input: {
 /**
  * 从 LRC 解析结果建立只含正文行的规范投影。
  *
- * 输入按 `timeMs` + 文件内顺序稳定排序；同时间戳第 1 条为正文、其余为译文（core 的
- * `classifyTimedLyricLines`）。空时间戳行不进入投影。
+ * 输入保持解析器的物理文件顺序；同时间戳第 1 条为正文、其余为译文（core 的
+ * `classifyTimedLyricLines`）。空时间戳行不进入投影。不能按时间戳重排：
+ * sidecar 的 `sourceOrder` 与生成器都以 LRC 文件顺序为准，交换两行也必须触发 `stale`。
  */
 export async function buildLrcTextProjection(input: {
   songId: string;
   lines: readonly GrammarLineInput[];
 }): Promise<GrammarSourceProjection> {
-  const ordered = input.lines
-    .map((line, index) => ({ line, index }))
-    .filter(({ line }) => line.rawText.trim().length > 0)
-    .sort((left, right) => {
-      const timeDelta = Math.round(left.line.time * 1000) - Math.round(right.line.time * 1000);
-      return timeDelta === 0 ? left.index - right.index : timeDelta;
-    })
-    .map(({ line }) => line);
+  const ordered = input.lines.filter((line) => line.rawText.trim().length > 0);
 
   const textLines = classifyTimedLyricLines(ordered).text;
   const ordinalByTime = new Map<number, number>();
@@ -686,11 +680,16 @@ export function validateGrammarAnalysisV1(value: unknown): GrammarSchemaValidati
 
   if (issues.length === 0 && isRecord(value) && isRecord(value.source)) {
     const lrcFile = value.source.lrcFile;
-    if (
-      typeof lrcFile === 'string' &&
-      (lrcFile === '.' || lrcFile === '..' || lrcFile.includes('/') || lrcFile.includes('\\') || lrcFile.includes('\0'))
-    ) {
+    if (typeof lrcFile === 'string' && !isValidSourceBasename(lrcFile)) {
       issues.push(schemaIssue('$.source.lrcFile', 'basename'));
+    }
+
+    const sourceLanguages = value.source.sourceLanguages;
+    if (Array.isArray(sourceLanguages)) {
+      const languages = sourceLanguages.filter((item): item is string => typeof item === 'string');
+      if (hasDuplicates(languages)) {
+        issues.push(schemaIssue('$.source.sourceLanguages', 'unique'));
+      }
     }
   }
 
@@ -714,6 +713,10 @@ function isSpanWithinText(text: string, start: number, end: number): boolean {
   return start >= 0 && end > start && end <= codePointLength(text);
 }
 
+function isValidSourceBasename(value: string): boolean {
+  return value !== '.' && value !== '..' && !value.includes('/') && !value.includes('\\') && !value.includes('\0');
+}
+
 /**
  * 将 v1 analysis 与当前 LRC 原文投影逐项对齐。
  * 先比较 projection hash；hash 不同只返回 `stale`，之后才检查引用与 Unicode 范围。
@@ -724,6 +727,10 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
   lrcFile: string;
 }): Promise<GrammarProjectionValidationResult> {
   const { analysis, projection } = input;
+
+  if (!isValidSourceBasename(analysis.source.lrcFile)) {
+    return { status: 'invalid', code: 'source-mismatch' };
+  }
 
   if (analysis.source.lrcProjectionHash !== projection.lrcProjectionHash) {
     return {
@@ -777,12 +784,14 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
   const relationIds = analysis.relations.map((relation) => relation.relationId);
   const noteIds = analysis.grammarNotes.map((note) => note.noteId);
   const uncertaintyIds = analysis.uncertainties.map((uncertainty) => uncertainty.uncertaintyId);
+  const allEntityIds = [...analysisLineIds, ...blockIds, ...phraseIds, ...relationIds, ...noteIds, ...uncertaintyIds];
   if (
     hasDuplicates(blockIds) ||
     hasDuplicates(phraseIds) ||
     hasDuplicates(relationIds) ||
     hasDuplicates(noteIds) ||
-    hasDuplicates(uncertaintyIds)
+    hasDuplicates(uncertaintyIds) ||
+    hasDuplicates(allEntityIds)
   ) {
     return { status: 'invalid', code: 'reference-invalid' };
   }
@@ -791,10 +800,19 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
   const phraseById = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase]));
 
   for (const line of analysis.lines) {
+    if (!analysis.source.sourceLanguages.includes(line.language)) {
+      return { status: 'invalid', code: 'reference-invalid' };
+    }
+    let previousEnd = 0;
     for (const span of line.languageSpans ?? []) {
-      if (!isSpanWithinText(line.text, span.start, span.end)) {
+      if (
+        !isSpanWithinText(line.text, span.start, span.end) ||
+        span.start < previousEnd ||
+        !analysis.source.sourceLanguages.includes(span.language)
+      ) {
         return { status: 'invalid', code: 'reference-invalid' };
       }
+      previousEnd = span.end;
     }
   }
 
@@ -825,6 +843,7 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
       return { status: 'invalid', code: 'reference-invalid' };
     }
     const scopedLineIds = new Set(phrase.blockIds.flatMap((blockId) => blockById.get(blockId)?.lineIds ?? []));
+    const segmentTexts: string[] = [];
     for (const segment of phrase.sourceSegments) {
       const line = analysisLinesById.get(segment.lineId);
       if (
@@ -835,11 +854,19 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
       ) {
         return { status: 'invalid', code: 'reference-invalid' };
       }
+      segmentTexts.push(segment.text);
+    }
+    if (phrase.surface !== segmentTexts.join('')) {
+      return { status: 'invalid', code: 'reference-invalid' };
     }
   }
 
   for (const relation of analysis.relations) {
-    if (!phraseById.has(relation.fromPhraseId) || !phraseById.has(relation.toPhraseId)) {
+    if (
+      !phraseById.has(relation.fromPhraseId) ||
+      !phraseById.has(relation.toPhraseId) ||
+      relation.fromPhraseId === relation.toPhraseId
+    ) {
       return { status: 'invalid', code: 'reference-invalid' };
     }
   }

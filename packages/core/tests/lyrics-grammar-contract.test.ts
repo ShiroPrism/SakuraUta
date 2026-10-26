@@ -171,7 +171,7 @@ test('引用：跨行 phrase、重叠 block、code point span 全部一致', asy
           { lineId: value.lines[0].lineId, start: 0, end: 2, text: '君😀' },
           { lineId: value.lines[1].lineId, start: 0, end: 5, text: '小さな約束' }
         ],
-        surface: '君😀がくれた小さな約束',
+        surface: '君😀小さな約束',
         role: 'noun_phrase',
         labels: [{ namespace: 'lang:ja', key: 'relative_clause' }],
         explanation: '跨行名词短语',
@@ -192,6 +192,117 @@ test('引用：跨行 phrase、重叠 block、code point span 全部一致', asy
   assert.equal(codePointLength('君😀'), 2);
   assert.equal(sliceByCodePoint('君😀がくれた', 0, 2), '君😀');
   await validateReady(analysis, source);
+});
+
+test('phrase surface 必须等于各 source segment 按顺序拼接', async () => {
+  const source = [
+    { time: 1, rawText: 'I kept the door' },
+    { time: 2, rawText: 'open for your echo' }
+  ];
+  const analysis = await makeAnalysis(source, (value) => {
+    value.blocks[0].lineIds = value.lines.map((line) => line.lineId);
+    value.blocks[0].endTimeMs = 2000;
+    value.phrases = [
+      {
+        phraseId: 'p_enjambment',
+        blockIds: ['b_first'],
+        kind: 'phrase',
+        sourceSegments: [
+          { lineId: value.lines[0].lineId, start: 0, end: 15, text: 'I kept the door' },
+          { lineId: value.lines[1].lineId, start: 0, end: 18, text: 'open for your echo' }
+        ],
+        surface: 'I kept the door open for your echo',
+        role: 'object_complement',
+        labels: [],
+        explanation: '跨行补语',
+        confidence: 0.8
+      }
+    ];
+  });
+  const projection = await buildLrcTextProjection({ songId: SONG_ID, lines: source });
+  const result = await validateGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'song.lrc'
+  });
+  assert.deepEqual(result, { status: 'invalid', code: 'reference-invalid' });
+});
+
+test('语义校验：跨实体 ID、语言归属、重叠语言范围与自关联都拒绝', async () => {
+  const source = [
+    { time: 1, rawText: '君を想う' },
+    { time: 2, rawText: '夢を見る' }
+  ];
+  const projection = await buildLrcTextProjection({ songId: SONG_ID, lines: source });
+  const cases: Array<{
+    name: string;
+    mutate: (analysis: GrammarAnalysisV1, lineId: string) => void;
+  }> = [
+    {
+      name: 'cross-entity ID collision',
+      mutate: (analysis) => {
+        analysis.blocks[0].blockId = analysis.lines[0].lineId;
+      }
+    },
+    {
+      name: 'line language absent from sourceLanguages',
+      mutate: (analysis) => {
+        analysis.lines[0].language = 'ko';
+      }
+    },
+    {
+      name: 'overlapping language spans',
+      mutate: (analysis) => {
+        analysis.lines[0].languageSpans = [
+          { start: 0, end: 2, language: 'ja' },
+          { start: 1, end: 3, language: 'zh' }
+        ];
+        analysis.source.sourceLanguages = ['ja', 'zh'];
+      }
+    },
+    {
+      name: 'self relation',
+      mutate: (analysis, lineId) => {
+        analysis.phrases = [
+          {
+            phraseId: 'p_valid',
+            blockIds: ['b_first'],
+            kind: 'phrase',
+            sourceSegments: [{ lineId, start: 0, end: 2, text: '君を' }],
+            surface: '君を',
+            role: 'phrase',
+            labels: [],
+            explanation: 'phrase',
+            confidence: 0.8
+          }
+        ];
+        analysis.relations = [
+          {
+            relationId: 'r_self',
+            fromPhraseId: 'p_valid',
+            toPhraseId: 'p_valid',
+            type: 'modifies',
+            labels: [],
+            confidence: 0.5
+          }
+        ];
+      }
+    }
+  ];
+
+  for (const { name, mutate } of cases) {
+    const analysis = await makeAnalysis(source, (value) => {
+      value.blocks[0].lineIds = value.lines.map((line) => line.lineId);
+      value.blocks[0].endTimeMs = 2000;
+      mutate(value, value.lines[0].lineId);
+    });
+    const result = await validateGrammarAnalysisAgainstProjection({
+      analysis,
+      projection,
+      lrcFile: 'song.lrc'
+    });
+    assert.deepEqual(result, { status: 'invalid', code: 'reference-invalid' }, name);
+  }
 });
 
 test('引用：悬空 relation / scope、越界 segment、重复 block lineId 都 invalid', async () => {
@@ -267,7 +378,8 @@ test('stale：原文、时间轴或顺序变化后先于引用校验返回 stale
   for (const changed of [
     [{ time: 1, rawText: '君を想った' }, original[1]],
     [{ time: 1.2, rawText: '君を想う' }, original[1]],
-    [original[1], original[0], original[2]]
+    [original[1], original[0], original[2]],
+    [original[2], original[1], original[0]]
   ]) {
     const projection = await buildLrcTextProjection({ songId: SONG_ID, lines: changed });
     const result = await validateGrammarAnalysisAgainstProjection({

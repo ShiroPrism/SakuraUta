@@ -81,6 +81,9 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
       if (isDisabled) {
         requestGeneration += 1;
         currentSongId = '';
+        // Sidecar 是外部文件，应用内没有文件监听。面板关闭即作废本首缓存；
+        // 再次打开必须重新读取，避免外部新增/删除/损坏 JSON 后仍命中旧结果。
+        cacheBySongId.clear();
         result.value = null;
         isLoading.value = false;
         error.value = '';

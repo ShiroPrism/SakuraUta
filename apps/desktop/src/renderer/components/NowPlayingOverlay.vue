@@ -167,6 +167,16 @@
           </div>
         </div>
       </div>
+
+      <div class="pointer-events-none fixed inset-x-0 bottom-2 z-20 flex justify-center" aria-live="polite">
+        <p
+          v-if="grammarError && rightTab !== 'grammar'"
+          class="pointer-events-auto rounded-full border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-1 text-[11px] text-[var(--ok-danger)]"
+          role="status"
+        >
+          {{ grammarError }}
+        </p>
+      </div>
     </div>
   </Teleport>
 </template>

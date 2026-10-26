@@ -107,6 +107,24 @@ async function validateCase(caseSpec) {
   return { lrc, sidecar, projection };
 }
 
+async function validateGeneratorFixture(fixtureDir) {
+  const lrc = await readFile(path.join(fixtureDir, 'source.lrc'), 'utf8');
+  const sidecar = JSON.parse(await readFile(path.join(fixtureDir, 'sidecar.json'), 'utf8'));
+  const schemaResult = validateGrammarAnalysisV1(sidecar);
+  assert.equal(schemaResult.ok, true, `${path.basename(fixtureDir)}: generator sidecar must pass Schema v1`);
+  const projection = await projectionForLrc(lrc, sidecar.source.songId);
+  const referenceResult = await validateGrammarAnalysisAgainstProjection({
+    analysis: schemaResult.value,
+    projection,
+    lrcFile: 'source.lrc'
+  });
+  assert.deepEqual(
+    referenceResult,
+    { status: 'ready' },
+    `${path.basename(fixtureDir)}: generator sidecar must pass the app contract`
+  );
+}
+
 async function createReadServiceFixture({ lrc, sidecar = null, textName = 'source.lrc', mediaKind = 'audio' }) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'okashi-grammar-validation-'));
   const musicDir = path.join(dir, 'library', 'nested');
@@ -421,7 +439,7 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
   }
 });
 
-test('cross-repository golden vectors match SakuraUta core exactly', async () => {
+test('cross-repository golden vectors and generator fixtures match SakuraUta core exactly', async () => {
   assert.deepEqual(GENERATOR_GOLDEN.contractVersions, {
     projection: LYRICS_GRAMMAR_PROJECTION_VERSION,
     lineId: LYRICS_GRAMMAR_LINE_ID_VERSION,
@@ -458,7 +476,8 @@ test('cross-repository golden vectors match SakuraUta core exactly', async () =>
     return;
   }
 
-  const externalGoldenPath = path.join(OPTIONAL_GENERATOR_DIR, 'fixtures', 'golden-vectors.json');
+  const externalFixturesDir = path.join(OPTIONAL_GENERATOR_DIR, 'fixtures');
+  const externalGoldenPath = path.join(externalFixturesDir, 'golden-vectors.json');
   assert.ok(existsSync(externalGoldenPath), `optional generator golden not found: ${externalGoldenPath}`);
   const externalGolden = JSON.parse(await readFile(externalGoldenPath, 'utf8'));
   assert.deepEqual(
@@ -466,6 +485,9 @@ test('cross-repository golden vectors match SakuraUta core exactly', async () =>
     GENERATOR_GOLDEN,
     'the external generator golden differs from the committed SakuraUta fixture'
   );
+  for (const name of ['ja', 'ko', 'zh', 'en', 'edge']) {
+    await validateGeneratorFixture(path.join(externalFixturesDir, name));
+  }
 });
 
 test('machine paths are not embedded in committed fixtures', async () => {
@@ -496,6 +518,33 @@ test('stale fixture: source line edit changes the projection hash', async () => 
   const second = await projectionForLrc(after, 'Fixture - Japanese Promise');
   assert.notEqual(first.lrcProjectionHash, second.lrcProjectionHash);
   assert.notEqual(first.lines[0].lineId, second.lines[0].lineId);
+});
+
+test('stale contracts: swapping text rows changes the projection; unknown span language is invalid', async () => {
+  const first = await projectionForLrc('[00:01.00]君を想う\n[00:02.00]夢を見る\n', 'fixture-song');
+  const swapped = await projectionForLrc('[00:02.00]夢を見る\n[00:01.00]君を想う\n', 'fixture-song');
+  assert.notEqual(first.lrcProjectionHash, swapped.lrcProjectionHash);
+  assert.deepEqual(
+    swapped.lines.map((line) => [line.sourceOrder, line.timeMs, line.text]),
+    [
+      [0, 2000, '夢を見る'],
+      [1, 1000, '君を想う']
+    ],
+    'sourceOrder follows physical LRC order, not timestamp order'
+  );
+
+  const unicodeLrc = await readFixture('unicode-duplicate/source.lrc');
+  const sidecar = JSON.parse(await readFixture('unicode-duplicate/sidecar.json'));
+  sidecar.lines[0].languageSpans[1].language = 'ko';
+  const projection = await projectionForLrc(unicodeLrc, sidecar.source.songId);
+  const schemaResult = validateGrammarAnalysisV1(sidecar);
+  assert.equal(schemaResult.ok, true);
+  const result = await validateGrammarAnalysisAgainstProjection({
+    analysis: schemaResult.value,
+    projection,
+    lrcFile: 'source.lrc'
+  });
+  assert.deepEqual(result, { status: 'invalid', code: 'reference-invalid' });
 });
 
 test('temp fixture cleanup: default tests do not retain a real library path', async () => {

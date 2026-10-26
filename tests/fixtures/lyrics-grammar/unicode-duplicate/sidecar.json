@@ -4,7 +4,7 @@
   "source": {
     "lrcFile": "source.lrc",
     "songId": "Fixture - Unicode Edge",
-    "sourceLanguages": ["ja"],
+    "sourceLanguages": ["ja", "en"],
     "lineCount": 3,
     "lrcProjectionHash": "sha256:6977e9ba92bf2a2076cb95d16e9414495319ed0b0038bef76ed077bf76e62125"
   },

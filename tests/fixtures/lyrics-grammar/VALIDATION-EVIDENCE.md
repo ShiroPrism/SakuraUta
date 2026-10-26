@@ -8,11 +8,11 @@
 
 | Check | Result |
 | --- | --- |
-| `pnpm check:lyrics-grammar` | 12/12 passed |
+| `pnpm check:lyrics-grammar` | 13/13 passed |
 | Generator `python skills/lyrics-grammar-sidecar/scripts/selftest.py` | 29/29 passed |
-| Cross-repository golden vectors | 3/3 exact matches against `@okashi/core` |
-| `pnpm --filter @okashi/core test` | 44/44 passed |
-| `pnpm check:renderer` | 229 passed, 1 Windows symlink case skipped |
+| Cross-repository contract | 3/3 golden vectors + ja/ko/zh/en/edge sidecars accepted by `@okashi/core` |
+| `pnpm --filter @okashi/core test` | 46/46 passed |
+| `pnpm check:renderer` | 230 passed, 1 Windows symlink case skipped |
 | `pnpm typecheck` | passed |
 | `pnpm check:architecture` | passed |
 | `pnpm --filter @okashi/desktop build` | passed |
@@ -22,6 +22,8 @@
 
 - Generator and App use the same projection version, line-id payload,
   fingerprint payload, and projection-hash payload.
+- Projection input preserves physical LRC line order, so reordering text lines
+  cannot be masked by timestamp sorting.
 - Sidecar path is derived from the local LRC `text_path`, not concatenated from
   `songId`.
 - The reader supports only local audio LRC; video/subtitle and remote inputs
@@ -32,6 +34,8 @@
   as ordinary data; expected product states are not transport failures.
 - The renderer maps active lines only by a unique `(timeMs, displayed text)`
   match. Ambiguous duplicate matches produce no highlight.
+- Cross-line phrase `surface`, global entity ID uniqueness, source-language
+  membership/span overlap, and self-relations are validated before `ready`.
 - Sidecar strings render through text interpolation; no `v-html` is used.
 
 ## Running Electron Smoke

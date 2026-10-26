@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { effectScope, ref } from 'vue';
+import { computed, effectScope, ref } from 'vue';
 
 import {
   buildGrammarPanelPresentation,
@@ -410,10 +410,63 @@ test('组件状态分支不把 missing/unsupported 做成错误横幅，unsuppor
   const overlaySource = fs.readFileSync(path.join(renderer, 'components', 'NowPlayingOverlay.vue'), 'utf8');
   assert.match(overlaySource, /isGrammarPanelEntryVisible/, '语法入口共用可见性判定');
   assert.match(overlaySource, /currentMediaIsVideo/, '视频右栏保持整体替换');
+  assert.match(overlaySource, /grammarError && rightTab !== 'grammar'/, '关闭面板后请求失败仍可见');
 
   const panelSource = fs.readFileSync(path.join(renderer, 'components', 'GrammarSidecarPanel.vue'), 'utf8');
   assert.match(panelSource, /panelState === 'error'/, '请求错误才显示错误态');
   assert.match(panelSource, /statusMessage\.tone === 'warning'/, 'invalid/stale 才显示警告色');
+});
+
+test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/invalid 旧结果', async () => {
+  const requests = [];
+  let currentStatus = 'ready';
+  globalThis.fetch = async (input) => {
+    requests.push(String(input));
+    const body =
+      currentStatus === 'ready'
+        ? {
+            status: 'ready',
+            projectionHash: analysisFixture().source.lrcProjectionHash,
+            analysis: analysisFixture()
+          }
+        : { status: 'missing', projectionHash: analysisFixture().source.lrcProjectionHash };
+    return new Response(JSON.stringify(body), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  };
+
+  const songId = ref('song/a');
+  const overlayOpen = ref(true);
+  const scope = effectScope();
+  const sidecar = scope.run(() =>
+    useGrammarSidecar({
+      songId,
+      disabled: computed(() => !overlayOpen.value)
+    })
+  );
+  const waitForStatus = async (status) => {
+    const deadline = Date.now() + 1000;
+    while (Date.now() < deadline) {
+      if (sidecar.result.value?.status === status) {
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    assert.fail(`等待语法分析状态 ${status} 超时`);
+  };
+
+  await waitForStatus('ready');
+  currentStatus = 'missing';
+  const requestsBeforeClose = requests.length;
+  overlayOpen.value = false;
+  assert.equal(sidecar.result.value, null, '关闭学习面板后不得保留旧 sidecar');
+  const requestsBeforeReopen = requests.length;
+  assert.equal(requestsBeforeReopen, requestsBeforeClose, '关闭本身不发请求');
+  overlayOpen.value = true;
+  await waitForStatus('missing');
+  assert.ok(requests.length > requestsBeforeReopen, '重新打开必须重新校验外部文件');
+  scope.stop();
 });
 
 test('song switching isolation / corpus revision：切歌不串分析，换库后缓存作废并重取', async () => {

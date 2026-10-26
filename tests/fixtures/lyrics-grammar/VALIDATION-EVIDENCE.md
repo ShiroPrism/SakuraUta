@@ -34,10 +34,33 @@
   match. Ambiguous duplicate matches produce no highlight.
 - Sidecar strings render through text interpolation; no `v-html` is used.
 
-## Not Yet Executed
+## Running Electron Smoke
 
-- Manual Electron walkthrough in a running development instance.
-- Packaged desktop smoke with a temporary workspace.
+Performed on 2026-10-26 against an isolated `0.56.0` dev instance using
+`OKASHI_TEST_USER_DATA_DIR`, CDP on `9333`, and a temporary workspace. The
+workspace contained a real WAV plus the ja cross-line LRC and generated
+sidecar; the user's real library was not touched.
 
-These are actionable in `ACCEPTANCE.md`. They are not recorded as passed until
-performed on a running Electron or packaged artifact.
+Observed:
+
+- `/api/info` returned `{ version: "0.56.0", mode: "dev" }`.
+- The right panel exposed the `语法学习` tab after playback started.
+- Clicking the tab rendered both overlapping blocks, all phrases, the
+  cross-line source segments, grammar notes, relation, uncertainty, and the
+  block meaning.
+- Active playback state highlighted both `b_sentence` and `b_memory`, and the
+  phrase `p_remember`; the panel text was rendered as text and contained no
+  `v-html`.
+- Console capture showed only Vite connection debug messages and Electron's
+  existing development CSP warning; no exception or feature error was
+  observed.
+- Renaming the sidecar away made the API return `missing`, removed the
+  `语法学习` entry after leaving and re-entering the page, and left the
+  original lyrics/playback usable.
+- Restoring the sidecar made `/api/lyric-grammar` return `ready`; leaving and
+  re-entering the panel restored the tab and content.
+- The isolated instance was then stopped and the temporary workspace was
+  removed.
+
+This confirms the product UI path in an actual Electron renderer. The packaged
+artifact smoke remains pending until `pnpm package:desktop` is run.

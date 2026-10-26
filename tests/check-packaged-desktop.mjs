@@ -16,13 +16,14 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { request } from 'node:http';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const ROOT_VERSION = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version;
 const DEFAULT_EXE = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/SakuraUta.exe');
 const DEFAULT_RESOURCES = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/resources');
 const API_PORT = 3001;
@@ -153,8 +154,8 @@ async function main() {
     if (info.mode !== 'packaged') {
       throw new Error(`Expected mode=packaged, got ${JSON.stringify(info)}`);
     }
-    if (info.version !== '0.53.2') {
-      throw new Error(`Expected version 0.53.2, got ${JSON.stringify(info)}`);
+    if (info.version !== ROOT_VERSION) {
+      throw new Error(`Expected version ${ROOT_VERSION}, got ${JSON.stringify(info)}`);
     }
     const ownerPid = listeningPid(API_PORT);
     if (ownerPid !== null && ownerPid !== child.pid) {

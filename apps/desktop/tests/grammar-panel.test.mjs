@@ -417,6 +417,20 @@ test('组件状态分支不把 missing/unsupported 做成错误横幅，unsuppor
   assert.match(panelSource, /statusMessage\.tone === 'warning'/, 'invalid/stale 才显示警告色');
 });
 
+test('App composable ordering：grammar sidecar 只能读取已初始化的 panels 句柄', () => {
+  const appSource = fs.readFileSync(path.join(renderer, 'App.vue'), 'utf8');
+  const grammarStart = appSource.indexOf('const grammarSidecar = useGrammarSidecar({');
+  const grammarEnd = appSource.indexOf('});', grammarStart);
+  const grammarCall = appSource.slice(grammarStart, grammarEnd);
+  assert.ok(grammarStart >= 0, 'App.vue must initialize useGrammarSidecar');
+  assert.match(grammarCall, /!panels\.isNowPlayingOpen\.value/, 'use the initialized panels handle');
+  assert.doesNotMatch(
+    grammarCall,
+    /!isNowPlayingOpen\.value/,
+    'destructured panel refs are initialized later and trigger a first-render TDZ black screen'
+  );
+});
+
 test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/invalid 旧结果', async () => {
   const requests = [];
   let currentStatus = 'ready';

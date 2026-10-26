@@ -45,6 +45,11 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   `library-updated('remote-delete')` 触发的自动刷新。每个 `await` 之后写
   `results` / `queryMeta` / `isSearching` / 错误之前都要校验世代；旧响应不得覆盖新结果，
   也不得把加载态置错。自动刷新失败要保留旧结果，不能以空结果冒充成功。
+- **`App.vue` 的 composable 初始化顺序即依赖顺序**：后续 composable 的即时 watch / computed
+  只能读取此前已创建的句柄。不要在回调里提前引用仍未解构的模板 ref（例如把
+  `panels.isNowPlayingOpen` 写成 `isNowPlayingOpen`）；`<script setup>` 的 TDZ 会在首帧抛错并
+  导致整页黑屏。`useGrammarSidecar` 的 `disabled` 是已验证的反例，见
+  [Lyrics Grammar Sidecar Contract](./lyrics-grammar-sidecar-contract.md)。
 - **同一时刻只允许一个音频在响**（ADR-0026）：应用有**两路**独立音频 —— 全局播放器（模板里的唯一 `<audio>`）、
   搜索/面板的单句播放（`useShadowReading`）。**任一路"开始播放"都必须先让另外一路静默**
   （全局侧 `stopOtherPlayback` 在 `playResult`/`togglePlay` 恢复/`onLyricLineClick` 起播三处、且必须在第一个 `await` 之前；

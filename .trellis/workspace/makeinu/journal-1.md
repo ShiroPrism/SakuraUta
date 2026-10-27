@@ -1507,3 +1507,42 @@ Session summary was not supplied.
 ### Next Steps
 
 - 用真实 subagent/CLI 会话在用户歌曲上跑一次完整翻译与语法流程。
+
+
+## Session 50: 歌词语法 Sidecar：学习文案语言约束
+<!-- trellis-session: v=2 fp=e87fd0069d5fe614 -->
+
+**Date**: 2026-10-27
+**Task**: 歌词语法 Sidecar：学习文案语言约束
+**Branch**: `codex/lyrics-grammar-sidecar-validation`
+
+### Summary
+
+修复显式指定中文时 gloss 仍漂移为英语的问题：目标语言贯穿翻译与语法阶段，Sidecar 用 extensions.learnerLanguage 记录意图，finalizer/validator 以保守规则拒绝语言不一致或明显英语化学习文案，同时保留旧 v1 文件读取兼容。
+
+### Main Changes
+
+- 主 Skill 与语法 Skill 明确所有学习者可见自由文本使用同一目标语言；稳定标识仍可保持英语。
+- finalizer 新增必填 --learner-language；validate/validate_all 同步支持；extensions.learnerLanguage 进入新草稿契约。
+- 加入确定性的语言元数据、全英语文本与源 surface 白名单检查，避免误伤专有名词和原文 token。
+- 四语言夹具加入 learnerLanguage；中文目标夹具的 gloss 改为中文，旧无 extensions 文件仍兼容。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `74368cc` | fix(skills): enforce learner-language prose in grammar sidecars |
+| `67a4840` | chore(task): archive 10-27-lyrics-grammar-learner-language |
+
+### Testing
+
+- [OK] sidecar selftest 31/31 通过；lyrics-translator 零改动。
+- [OK] 真实用户 JSON 通过 SakuraUta core Schema；新生成中文样例含 learnerLanguage=zh-CN 且 gloss 为中文，finalize 与 validate_all 均通过。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 如需修复这份旧 JSON，用中文目标重跑语法分析子 Agent并重新 finalize；不要自动批量改写已有 Sidecar。

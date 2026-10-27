@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 49
-- **Last Active**: 2026-10-26
+- **Total Sessions**: 50
+- **Last Active**: 2026-10-27
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1509 | Active |
+| `journal-1.md` | ~1548 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 50 | 2026-10-27 | 歌词语法 Sidecar：学习文案语言约束 | `74368cc`, `67a4840` | `codex/lyrics-grammar-sidecar-validation` |
 | 49 | 2026-10-26 | 歌词语法 Skill：收敛为自包含工作流 | `28dcac6`, `086fdf0` | `codex/lyrics-grammar-sidecar-validation` |
 | 48 | 2026-10-26 | 歌词语法工作流：主 Skill 与双子 Skill | `2765d4c`, `282489c` | `codex/lyrics-grammar-sidecar-validation` |
 | 47 | 2026-10-26 | 歌词语法分析 Sidecar (0.56.0) | `0ae824f`, `54335ed`, `adcfd23`, `f76488d`, `c86c2e2`, `06bcf6d`, `68c0f2f`, `24a83a6`, `c646ec0` | `codex/lyrics-grammar-sidecar-validation` |

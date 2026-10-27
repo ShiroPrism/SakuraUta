@@ -1546,3 +1546,25 @@ Session summary was not supplied.
 ### Next Steps
 
 - 如需修复这份旧 JSON，用中文目标重跑语法分析子 Agent并重新 finalize；不要自动批量改写已有 Sidecar。
+
+
+## Session 51: 全屏播放面板闪屏与语法页签回跳修复
+<!-- trellis-session: v=2 fp=9639a5448f45802e -->
+
+**Date**: 2026-10-27
+**Task**: 全屏播放面板闪屏与语法页签回跳修复
+**Branch**: `codex/lyrics-grammar-sidecar-validation`
+
+### Summary
+
+把曲库版本拆成 catalog / token 两域并给事件加 impact；零变化索引、空 backfill、空 enrich、零写回 metadata 不再广播；renderer 按影响类型失效缓存，metadata/enrich 不再清空歌词与语法；语法页签在加载/错误期间保持，仅在 missing/unsupported 时回退；catalog 仍硬失效以守跨库隔离。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c142240` | fix(desktop): stop no-op library events from resetting study panel |
+
+### Status
+
+[OK] **Completed**

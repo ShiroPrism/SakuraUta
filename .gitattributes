@@ -7,3 +7,8 @@
 # picking either side (task state lives in task.json, not index.md). See
 # .trellis/spec/cli/backend/directory-structure.md for details.
 .trellis/workspace/*/journal-*.md merge=union
+
+# Grammar sidecar fixtures are byte-hashed. Windows checkouts use
+# core.autocrlf=true by default, which would turn their LF endings into CRLF
+# and make the accepted translation baseline fail despite identical content.
+tests/fixtures/lyrics-grammar/**/*.lrc text eol=lf

@@ -1,0 +1,7 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端实现级回归清单，包含全屏播放面板、歌词、分词与传输边界约束"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端架构边界、歌词缓存与语法 sidecar 入口约束"}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "语法 sidecar 的缓存失效、重取和页签展示契约"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "renderer 状态归属、持久化与后端事件边界"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端验证命令与实机探针纪律"}
+{"file": "docs/adr/0018-library-revision-cache-invalidation.md", "reason": "曲库版本与派生缓存失效的既有决策，需要本任务修订其粒度"}
+{"file": ".trellis/tasks/10-27-fullscreen-player-panel-flicker-tab-reset/research/runtime-evidence.md", "reason": "本次实机证据：空转索引仍广播、版本漂移与面板闪屏链路"}

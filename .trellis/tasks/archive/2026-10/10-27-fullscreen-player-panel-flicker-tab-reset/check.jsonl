@@ -1,0 +1,6 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "检查实现是否满足桌面端回归清单与传输边界"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查测试、构建与实机验收是否完整"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "检查组件本地状态、页签策略与可见性处理"}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "检查语法缓存与页签回退是否符合契约"}
+{"file": "docs/adr/0018-library-revision-cache-invalidation.md", "reason": "检查双域版本是否保持缓存正确性与跨库隔离"}
+{"file": ".trellis/tasks/10-27-fullscreen-player-panel-flicker-tab-reset/research/runtime-evidence.md", "reason": "对照实机证据检查零变化广播与版本推进是否被消除"}

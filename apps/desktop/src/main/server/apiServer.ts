@@ -553,10 +553,11 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     // 曲库版本探测（ADR-0018）：浏览器模式（无 preload 桥）下 renderer 走这里对版本，
-    // 与 IPC 'library-revision' 同源同值。
+    // 与 IPC 'library-index-updated' 同源。双域（catalog / token）一起返回：
+    // 事件丢失后探测要能分别收敛，只回一个版本会让另一域永久停在旧值。
     if (req.url === '/api/library-revision' && req.method === 'GET') {
       res.writeHead(200);
-      res.end(JSON.stringify({ revision: libraryEvents.getLibraryRevision() }));
+      res.end(JSON.stringify(libraryEvents.getLibraryRevisionSnapshot()));
       return;
     }
 

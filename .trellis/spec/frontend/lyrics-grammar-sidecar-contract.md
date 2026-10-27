@@ -88,6 +88,13 @@ type GrammarSidecarResult =
   grammar panel closes because the app does not watch external sidecar files;
   reopening must reread the file. Switching songs clears old analysis before
   the next asynchronous response can render.
+- Only a `catalog` library event invalidates the grammar cache. `tokens`
+  (`enrich`) and `view` (`metadata` / duration) events must leave the visible
+  grammar result and the selected tab untouched.
+- While the grammar result is loading, being refetched, or in an error state,
+  the selected 「语法学习」 tab must stay selected. Reset to 「滚动歌词」 only
+  when the current song explicitly reports `missing` / `unsupported`, or when
+  the panel is closed/idle. Empty `result` during loading is not a reset signal.
 
 ## 4. Validation & Error Matrix
 

@@ -18,7 +18,8 @@ import {
   mapDisplayLinesToGrammarLines,
   presentGrammarLabel,
   resolveActiveGrammarLineId,
-  resolveGrammarPanelState
+  resolveGrammarPanelState,
+  shouldResetGrammarTab
 } from '../src/renderer/utils/grammarPanel.ts';
 import { useGrammarSidecar } from '../src/renderer/composables/useGrammarSidecar.ts';
 import { applyCorpusRevision, getCorpusRevision } from '../src/renderer/composables/useLibraryRevision.ts';
@@ -409,12 +410,89 @@ test('same timestamp mismatch：展示行不是 sidecar 候选正文时不按顺
 test('组件状态分支不把 missing/unsupported 做成错误横幅，unsupported 不渲染入口', () => {
   const overlaySource = fs.readFileSync(path.join(renderer, 'components', 'NowPlayingOverlay.vue'), 'utf8');
   assert.match(overlaySource, /isGrammarPanelEntryVisible/, '语法入口共用可见性判定');
+  assert.match(overlaySource, /shouldResetGrammarTab/, '页签回退共用显式判定');
   assert.match(overlaySource, /currentMediaIsVideo/, '视频右栏保持整体替换');
   assert.match(overlaySource, /grammarError && rightTab !== 'grammar'/, '关闭面板后请求失败仍可见');
 
   const panelSource = fs.readFileSync(path.join(renderer, 'components', 'GrammarSidecarPanel.vue'), 'utf8');
   assert.match(panelSource, /panelState === 'error'/, '请求错误才显示错误态');
   assert.match(panelSource, /statusMessage\.tone === 'warning'/, 'invalid/stale 才显示警告色');
+});
+
+test('grammarTabGuard：只在明确不可用时回退，加载/错误/重取期间保持语法页签', async () => {
+  const ready = { status: 'ready', projectionHash: 'x', analysis: analysisFixture() };
+  const invalid = { status: 'invalid', code: 'schema-invalid', message: '无效' };
+  const stale = { status: 'stale', expected: 'a', actual: 'b' };
+  const missing = { status: 'missing', projectionHash: 'x' };
+  const unsupported = { status: 'unsupported', reason: 'video' };
+
+  // 加载中：即使结果为空（曲库事件重取的瞬间）也不得回退。
+  assert.equal(shouldResetGrammarTab({ result: null, isLoading: true, error: '' }), false);
+  assert.equal(shouldResetGrammarTab({ result: missing, isLoading: true, error: '' }), false);
+  // 出错：保留页签，让面板自己显示错误。
+  assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '请求失败' }), false);
+  assert.equal(shouldResetGrammarTab({ result: unsupported, isLoading: false, error: '请求失败' }), false);
+  // 明确没有入口：回退。
+  assert.equal(shouldResetGrammarTab({ result: missing, isLoading: false, error: '' }), true);
+  assert.equal(shouldResetGrammarTab({ result: unsupported, isLoading: false, error: '' }), true);
+  // 关闭 / 未初始化：回退。
+  assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '' }), true);
+  // 有内容可看（含非阻断诊断）：保持。
+  assert.equal(shouldResetGrammarTab({ result: ready, isLoading: false, error: '' }), false);
+  assert.equal(shouldResetGrammarTab({ result: invalid, isLoading: false, error: '' }), false);
+  assert.equal(shouldResetGrammarTab({ result: stale, isLoading: false, error: '' }), false);
+
+  const overlaySource = fs.readFileSync(path.join(renderer, 'components', 'NowPlayingOverlay.vue'), 'utf8');
+  assert.match(overlaySource, /grammarIsLoading/, 'watcher 必须同时监听加载态，否则重取时会回退');
+  assert.match(overlaySource, /grammarError/, 'watcher 必须同时监听错误态');
+});
+
+test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时判定保持语法页签', async () => {
+  const analysis = analysisFixture();
+  let release = () => {};
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  globalThis.fetch = async () => {
+    await gate;
+    return new Response(
+      JSON.stringify({ status: 'ready', projectionHash: analysis.source.lrcProjectionHash, analysis }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } }
+    );
+  };
+
+  const songId = ref('song/gate');
+  const scope = effectScope();
+  const sidecar = scope.run(() => useGrammarSidecar({ songId }));
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(sidecar.result.value, null, '重取期间结果本就为空');
+  assert.equal(sidecar.isLoading.value, true);
+  assert.equal(
+    shouldResetGrammarTab({
+      result: sidecar.result.value,
+      isLoading: sidecar.isLoading.value,
+      error: sidecar.error.value
+    }),
+    false,
+    '重取期间不得回退语法页签'
+  );
+
+  release();
+  const deadline = Date.now() + 1000;
+  while (Date.now() < deadline && sidecar.result.value?.status !== 'ready') {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(sidecar.result.value?.status, 'ready');
+  assert.equal(
+    shouldResetGrammarTab({
+      result: sidecar.result.value,
+      isLoading: sidecar.isLoading.value,
+      error: sidecar.error.value
+    }),
+    false
+  );
+  scope.stop();
 });
 
 test('App composable ordering：grammar sidecar 只能读取已初始化的 panels 句柄', () => {

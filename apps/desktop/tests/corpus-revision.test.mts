@@ -13,7 +13,7 @@
  *   （或 node node_modules/tsx/dist/cli.mjs apps/desktop/tests/corpus-revision.test.mts）
  */
 import assert from 'node:assert/strict';
-import { effectScope, ref } from 'vue';
+import { createRenderer, defineComponent, effectScope, h, ref } from 'vue';
 
 interface Entry {
   word: string;
@@ -42,6 +42,8 @@ interface SongLineFixture {
 let libraryPayload: Payload = makeLibrary('D:/Music/jp', ['君', '夢']);
 /** 假主进程的曲库版本（只有事件或探测才会同步到 renderer）。 */
 let backendRevision = 0;
+/** 假主进程的 token 版本（探测时与 catalog 分开收敛）。 */
+let backendTokenRevision = 0;
 /** wordStats 请求计数（命中缓存则不计）。 */
 let statsRequests = 0;
 /** line-tokens 请求计数（命中 tokensCache 则不计；场景 7 用）。 */
@@ -58,6 +60,8 @@ const lyricsMetadataPayloads = new Map<string, ReturnType<typeof makeLyricsMetad
 ]);
 let gatedLyricsMetadataSongId: string | null = null;
 let lyricsMetadataRequests = 0;
+/** 语法 sidecar 请求计数（场景 16/17 用）。 */
+let grammarRequests = 0;
 let releaseLyricsMetadata: (() => void) | null = null;
 let waitForLyricsMetadataStart: (() => void) | null = null;
 /** 歌词行假后端：按 songId 返回内容，场景 12–14 互不串数据。 */
@@ -136,7 +140,7 @@ const jsonResponse = (data: unknown): Response =>
     return jsonResponse(libraryPayload);
   }
   if (url.includes('/api/library-revision')) {
-    return jsonResponse({ revision: backendRevision });
+    return jsonResponse({ revision: backendRevision, tokenRevision: backendTokenRevision });
   }
   if (url.includes('/api/lyrics-metadata')) {
     lyricsMetadataRequests += 1;
@@ -149,6 +153,46 @@ const jsonResponse = (data: unknown): Response =>
       });
     }
     return jsonResponse(lyricsMetadataPayloads.get(songId) ?? makeLyricsMetadata(songId, `元信息:${songId}`));
+  }
+  // 场景 16/17：语法 sidecar 最小 ready 形状（含一行、一个 block），够 useGrammarSidecar 入缓存。
+  if (url.includes('/api/lyric-grammar')) {
+    grammarRequests += 1;
+    const songId = new URL(url).searchParams.get('songId') ?? '';
+    return jsonResponse({
+      status: 'ready',
+      projectionHash: 'projection',
+      analysis: {
+        schema: 'sakurauta.lyrics-grammar-analysis',
+        schemaVersion: 1,
+        source: { lrcFile: `${songId}.lrc`, songId, sourceLanguages: ['ja'], lineCount: 1, lrcProjectionHash: 'projection' },
+        lines: [
+          {
+            lineId: 'l_one',
+            sourceOrder: 0,
+            timeMs: 12000,
+            text: '歌を歌う',
+            fingerprint: `sha256:${'0'.repeat(64)}`,
+            role: 'text',
+            language: 'ja'
+          }
+        ],
+        blocks: [
+          {
+            blockId: 'b_one',
+            lineIds: ['l_one'],
+            startTimeMs: 12000,
+            endTimeMs: 12000,
+            meaning: '唱歌',
+            labels: [],
+            confidence: 0.9
+          }
+        ],
+        phrases: [],
+        relations: [],
+        grammarNotes: [],
+        uncertainties: []
+      }
+    });
   }
   if (url.includes('/api/song-lines')) {
     songLineRequests += 1;
@@ -186,8 +230,15 @@ const { useWordStats } = await import('../src/renderer/composables/useWordStats.
 const { useTokenization } = await import('../src/renderer/composables/useTokenization.js');
 const { useLyricsMetadata } = await import('../src/renderer/composables/useLyricsMetadata.js');
 const { useSongLyrics } = await import('../src/renderer/composables/useSongLyrics.js');
-const { applyCorpusRevision, applyLibraryUpdatedPayload, getCorpusRevision, syncCorpusRevision } =
-  await import('../src/renderer/composables/useLibraryRevision.js');
+const { useDerivedDataRefresh } = await import('../src/renderer/composables/useDerivedDataRefresh.js');
+const {
+  applyCorpusRevision,
+  applyLibraryUpdatedPayload,
+  getCorpusRevision,
+  getTokenRevision,
+  onCorpusChanged,
+  syncCorpusRevision
+} = await import('../src/renderer/composables/useLibraryRevision.js');
 
 const wordStats = useWordStats();
 const firstWord = (): string => wordStats.stats.value[0]?.word ?? '(空)';
@@ -263,6 +314,7 @@ requestsAfterFirstLoad = statsRequests;
 console.log('\n== 场景 2：控制组（只有参数签名，没有版本信号）==');
 libraryPayload = makeLibrary('F:/music/jp', ['痛い', '星']);
 backendRevision = 1;
+backendTokenRevision = 1;
 await wordStats.loadStats('library', 'content');
 assert.equal(statsRequests, requestsAfterFirstLoad, '无版本信号时不会重新请求（复现原 bug）');
 assert.equal(firstWord(), '君', '展示的仍是旧库 D:/Music/jp 的词条');
@@ -270,7 +322,12 @@ record('换库后再次进入', `请求仍 ${statsRequests} 次，榜首仍是�
 
 // ── 场景 3：重建完成事件到达 → 缓存作废并取到新库数据 ─────────────────────────
 console.log('\n== 场景 3：曲库变更事件到达（rebuild）==');
-applyLibraryUpdatedPayload({ revision: backendRevision, reason: 'rebuild' });
+applyLibraryUpdatedPayload({
+  revision: backendRevision,
+  tokenRevision: backendTokenRevision,
+  reason: 'rebuild',
+  impact: 'catalog'
+});
 assert.equal(getCorpusRevision(), 1, '事件里的版本号被采纳');
 await wordStats.loadStats('library', 'content');
 assert.equal(statsRequests, requestsAfterFirstLoad + 1, '版本前进后必须重新请求');
@@ -281,6 +338,7 @@ record('事件后重新进入', `请求 ${statsRequests} 次，榜首「${firstW
 console.log('\n== 场景 4：事件丢失 + 进入页面时主动探测 ==');
 libraryPayload = makeLibrary('F:/music/jp', ['風']);
 backendRevision = 2; // 主进程已前进，但 renderer 没收到事件
+backendTokenRevision = 2;
 const requestsBeforeProbe = statsRequests;
 await wordStats.loadStats('library', 'content');
 assert.equal(statsRequests, requestsBeforeProbe, '（探测前）事件丢失 → 仍命中缓存');
@@ -299,7 +357,8 @@ fetchGate = new Promise<void>((resolve) => {
   releaseFetch = resolve;
 });
 const inflight = wordStats.loadStats('library', 'content');
-applyLibraryUpdatedPayload({ revision: 3, reason: 'enrich' }); // 拉取途中版本又前进
+// 拉取途中 token 版本又前进（enrich 真实写入 token）——catalog 不动。
+applyLibraryUpdatedPayload({ revision: 2, tokenRevision: 3, reason: 'enrich', impact: 'tokens' });
 const requestsBeforeRelease = statsRequests;
 releaseFetch();
 await inflight;
@@ -313,8 +372,9 @@ record('在途变更', `丢弃半截响应 → 重新请求 ${statsRequests} 次
 // ── 场景 6：迟到事件（版本号小于已知版本）不误作废缓存 ────────────────────────
 console.log('\n== 场景 6：迟到事件不误作废 ==');
 const requestsBeforeLateEvent = statsRequests;
-applyLibraryUpdatedPayload({ revision: 2, reason: 'index' });
-assert.equal(getCorpusRevision(), 3, '版本不回退');
+applyLibraryUpdatedPayload({ revision: 2, tokenRevision: 3, reason: 'index', impact: 'catalog' });
+assert.equal(getCorpusRevision(), 2, '版本不回退');
+assert.equal(getTokenRevision(), 3, 'token 版本不回退');
 await wordStats.loadStats('library', 'content');
 assert.equal(statsRequests, requestsBeforeLateEvent, '迟到事件不应触发重新请求');
 record('迟到事件', `请求仍 ${statsRequests} 次 → 命中缓存`);
@@ -335,7 +395,7 @@ await tokenization.fetchLineTokens('song/a', 12);
 const requestsAfterTokensFirst = lineTokenRequests;
 await tokenization.fetchLineTokens('song/a', 12);
 assert.equal(lineTokenRequests, requestsAfterTokensFirst, '同曲库同参数命中 tokensCache');
-applyLibraryUpdatedPayload({ revision: 4, reason: 'rebuild' });
+applyLibraryUpdatedPayload({ revision: 4, tokenRevision: 4, reason: 'rebuild', impact: 'catalog' });
 await tokenization.fetchLineTokens('song/a', 12);
 assert.equal(lineTokenRequests, requestsAfterTokensFirst + 1, '版本前进后必须重新请求分词行');
 assert.equal(tokenization.lineTokens.value?.tokens[0]?.base, '歌');
@@ -354,21 +414,47 @@ record('单调性', `当前版本 ${getCorpusRevision()}（4/1 被忽略，9 被
 // ── 场景 9：主进程侧契约（libraryEvents）────────────────────────────────────────
 console.log('\n== 场景 9：主进程事件契约 ==');
 const libraryEvents = await import('../src/main/services/libraryEvents.js');
-const received: Array<{ revision: number; reason: string }> = [];
+const received: Array<{ revision: number; tokenRevision: number; reason: string; impact: string }> = [];
 const unsubscribe = libraryEvents.onLibraryUpdated((payload) => {
-  received.push({ revision: payload.revision, reason: payload.reason });
+  received.push({
+    revision: payload.revision,
+    tokenRevision: payload.tokenRevision,
+    reason: payload.reason,
+    impact: payload.impact
+  });
 });
 assert.equal(libraryEvents.getLibraryRevision(), 0, '初始版本为 0');
 libraryEvents.emitLibraryUpdated('rebuild');
 libraryEvents.emitLibraryUpdated('enrich');
+libraryEvents.emitLibraryUpdated('metadata');
 unsubscribe();
 libraryEvents.emitLibraryUpdated('index'); // 退订后不再收到
 assert.deepEqual(received, [
-  { revision: 1, reason: 'rebuild' },
-  { revision: 2, reason: 'enrich' }
+  { revision: 1, tokenRevision: 1, reason: 'rebuild', impact: 'catalog' },
+  { revision: 1, tokenRevision: 2, reason: 'enrich', impact: 'tokens' },
+  { revision: 1, tokenRevision: 2, reason: 'metadata', impact: 'view' }
 ]);
-assert.equal(libraryEvents.getLibraryRevision(), 3, '版本随事件单调递增');
-record('主进程事件', `revision 0→3，载荷 reason 透传（rebuild/enrich/index）`);
+// 退订后那次 index 仍是 catalog 事件：catalog 1 → 2、token 2 → 3（只是没人收到）。
+assert.equal(libraryEvents.getLibraryRevision(), 2, 'enrich / metadata 不推进 catalog 版本');
+assert.equal(libraryEvents.getLibraryRevisionSnapshot().tokenRevision, 3, 'enrich 推进 token 版本');
+record(
+  '主进程事件',
+  `catalog ${libraryEvents.getLibraryRevision()} / token ${libraryEvents.getLibraryRevisionSnapshot().tokenRevision}`
+);
+
+// ── 场景 9b：主进程纯判定（零变化不广播）──────────────────────────────────────
+console.log('\n== 场景 9b：零变化判定 ==');
+assert.equal(libraryEvents.hasIndexContentChange({ indexedSongs: 0, removedSongs: 0 }), false);
+assert.equal(libraryEvents.hasIndexContentChange({ indexedSongs: 1, removedSongs: 0 }), true);
+assert.equal(libraryEvents.hasIndexContentChange({ indexedSongs: 0, removedSongs: 2 }), true);
+assert.equal(libraryEvents.hasIndexContentChange(null), false);
+assert.equal(libraryEvents.hasBackfillChange({ filled: 0 }), false);
+assert.equal(libraryEvents.hasBackfillChange({ filled: 3 }), true);
+assert.equal(libraryEvents.hasBackfillChange(null), false);
+assert.equal(libraryEvents.hasEnrichChange({ enriched: 0 }), false);
+assert.equal(libraryEvents.hasEnrichChange({ enriched: 7 }), true);
+assert.equal(libraryEvents.hasEnrichChange(null), false);
+record('零变化判定', 'index/backfill/enrich 的零值均不广播，有实际变化才广播');
 
 // ── 场景 10：歌词元信息缓存挂曲库版本；换库后自动重取 primarySongId ─────────────
 console.log('\n== 场景 10：歌词元信息版本化缓存 ==');
@@ -400,7 +486,7 @@ assert.equal(lyricsMetadata.getLyricsMetadata('song/a')?.entries[0]?.rawText, '�
 
 const requestsBeforeCorpusChange = lyricsMetadataRequests;
 lyricsMetadataPayloads.set('song/a', makeLyricsMetadata('song/a', '新库元信息'));
-applyLibraryUpdatedPayload({ revision: 10, reason: 'rebuild' });
+applyLibraryUpdatedPayload({ revision: 10, tokenRevision: 10, reason: 'rebuild', impact: 'catalog' });
 assert.equal(lyricsMetadata.getLyricsMetadata('song/a'), null, '版本前进后旧缓存立即清空');
 assert.ok(
   await (async () => {
@@ -431,7 +517,7 @@ assert.ok(
   await Promise.race([started.then(() => true), new Promise((resolve) => setTimeout(() => resolve(false), 1000))]),
   'stale metadata request should be in flight'
 );
-applyLibraryUpdatedPayload({ revision: 11, reason: 'rebuild' });
+applyLibraryUpdatedPayload({ revision: 11, tokenRevision: 11, reason: 'rebuild', impact: 'catalog' });
 releaseLyricsMetadata?.();
 gatedLyricsMetadataSongId = null;
 assert.equal(await staleRequest, null, '旧 epoch 响应必须返回 null');
@@ -466,7 +552,7 @@ await refetchLyrics.ensureSongLines('song/lyrics-refetch');
 assert.equal(refetchLyrics.getSongLines('song/lyrics-refetch')[0]?.rawText, '旧库歌词行');
 const requestsBeforeLyricsRevision = songLineRequests;
 songLinesPayloads.set('song/lyrics-refetch', [{ time: 3, rawText: '新库歌词行', endTime: null }]);
-applyLibraryUpdatedPayload({ revision: 12, reason: 'rebuild' });
+applyLibraryUpdatedPayload({ revision: 12, tokenRevision: 12, reason: 'rebuild', impact: 'catalog' });
 assert.deepEqual(refetchLyrics.getSongLines('song/lyrics-refetch'), [], '版本前进后旧歌词行立即不可读');
 await waitForCondition(
   () => refetchLyrics.getSongLines('song/lyrics-refetch')[0]?.rawText === '新库歌词行',
@@ -492,7 +578,7 @@ assert.ok(
   '旧版本歌词行请求应已进入门闸'
 );
 
-applyLibraryUpdatedPayload({ revision: 13, reason: 'rebuild' });
+applyLibraryUpdatedPayload({ revision: 13, tokenRevision: 13, reason: 'rebuild', impact: 'catalog' });
 songLinesPayloads.set('song/lyrics-stale', [{ time: 5, rawText: '新库歌词行', endTime: null }]);
 const newLyricsGate = createSongLinesGate('song/lyrics-stale');
 const newLyricsRequest = staleLyrics.ensureSongLines('song/lyrics-stale');
@@ -531,7 +617,7 @@ failingSongLineIds.add('song/lyrics-refetch-fail');
 const failPrimarySongId = ref('song/lyrics-refetch-fail');
 const failLyricsScope = effectScope();
 const failLyrics = failLyricsScope.run(() => useSongLyrics({ primarySongId: failPrimarySongId }))!;
-applyLibraryUpdatedPayload({ revision: 14, reason: 'rebuild' });
+applyLibraryUpdatedPayload({ revision: 14, tokenRevision: 14, reason: 'rebuild', impact: 'catalog' });
 await new Promise((resolve) => setTimeout(resolve, 300));
 process.off('unhandledRejection', onUnhandled);
 assert.deepEqual(rejectedUnhandled, [], '后台自动重取失败不得变成未处理 rejection');
@@ -539,6 +625,252 @@ assert.deepEqual(failLyrics.getSongLines('song/lyrics-refetch-fail'), [], '失�
 record('歌词行后台重取失败', '无未处理 rejection，缓存保持空');
 failingSongLineIds.delete('song/lyrics-refetch-fail');
 failLyricsScope.stop();
+
+// ── 场景 16：按影响类型失效（catalog / tokens / view）────────────────────────────
+console.log('\n== 场景 16：按影响类型失效 ==');
+const { useGrammarSidecar } = await import('../src/renderer/composables/useGrammarSidecar.js');
+
+/** 记录每次缓存广播的域，用于断言「一次事件只广播一次、只作废该域」。 */
+const broadcasts: Array<{ catalog: boolean; tokens: boolean }> = [];
+const stopBroadcastRecorder = onCorpusChanged((change) => {
+  broadcasts.push({ catalog: change.catalogChanged, tokens: change.tokensChanged });
+});
+
+const domainSongId = ref('song/domain');
+songLinesPayloads.set('song/domain', [{ time: 12, rawText: '领域测试行', endTime: null }]);
+const domainScope = effectScope();
+const domain = domainScope.run(() => ({
+  lyrics: useSongLyrics({ primarySongId: domainSongId }),
+  metadata: useLyricsMetadata({ primarySongId: domainSongId }),
+  grammar: useGrammarSidecar({ songId: domainSongId }),
+  tokenization: useTokenization({
+    playingSongId: ref('song/domain'),
+    activeLyricIndex: ref(0),
+    displayedSongLines: ref([{ time: 12, rawText: '领域测试行' }]),
+    isTokenizationPanelVisible: ref(true)
+  })
+}))!;
+
+await domain.lyrics.ensureSongLines('song/domain');
+await domain.metadata.ensureLyricsMetadata('song/domain');
+await domain.tokenization.fetchLineTokens('song/domain', 12);
+await waitForCondition(() => domain.grammar.result.value?.status === 'ready', '语法结果应先就绪');
+const linesBeforeTokens = songLineRequests;
+const metadataBeforeTokens = lyricsMetadataRequests;
+const grammarBeforeTokens = grammarRequests;
+const tokensBeforeTokens = lineTokenRequests;
+const tokenBeforeTokens = domain.tokenization.lineTokens.value?.tokens[0]?.base;
+
+// tokens 事件（enrich 真实写入）：分词失效，歌词 / 元信息 / 语法保持可见且不重取。
+applyLibraryUpdatedPayload({
+  revision: getCorpusRevision(),
+  tokenRevision: getTokenRevision() + 1,
+  reason: 'enrich',
+  impact: 'tokens'
+});
+assert.deepEqual(broadcasts.at(-1), { catalog: false, tokens: true }, 'tokens 事件只广播 token 域');
+assert.equal(domain.lyrics.getSongLines('song/domain')[0]?.rawText, '领域测试行', 'tokens 事件不得清空歌词行');
+assert.equal(
+  domain.metadata.getLyricsMetadata('song/domain')?.entries[0]?.rawText,
+  '元信息:song/domain',
+  'tokens 事件不得清空歌词元信息'
+);
+assert.equal(domain.grammar.result.value?.status, 'ready', 'tokens 事件不得清空语法结果');
+assert.equal(songLineRequests, linesBeforeTokens, 'tokens 事件不重取歌词行');
+assert.equal(lyricsMetadataRequests, metadataBeforeTokens, 'tokens 事件不重取元信息');
+assert.equal(grammarRequests, grammarBeforeTokens, 'tokens 事件不重取语法');
+assert.equal(domain.tokenization.lineTokens.value?.tokens[0]?.base, tokenBeforeTokens, '可见分词内容不得清空');
+await waitForCondition(() => lineTokenRequests > tokensBeforeTokens, 'tokens 事件后当前行分词应静默重取');
+record('tokens 事件', `分词静默重取 ${lineTokenRequests - tokensBeforeTokens} 次，歌词/语法保持可见`);
+
+// view 事件（时长 / metadata）：不推版本、不广播、不动任何缓存。
+const revisionsBeforeView = { catalog: getCorpusRevision(), tokens: getTokenRevision() };
+const broadcastsBeforeView = broadcasts.length;
+const requestsBeforeView = {
+  lines: songLineRequests,
+  metadata: lyricsMetadataRequests,
+  grammar: grammarRequests,
+  tokens: lineTokenRequests
+};
+applyLibraryUpdatedPayload({
+  revision: revisionsBeforeView.catalog,
+  tokenRevision: revisionsBeforeView.tokens,
+  reason: 'backfill-durations',
+  impact: 'view'
+});
+assert.equal(broadcasts.length, broadcastsBeforeView, 'view 事件不得广播缓存失效');
+assert.equal(getCorpusRevision(), revisionsBeforeView.catalog, 'view 事件不推进 catalog 版本');
+assert.equal(getTokenRevision(), revisionsBeforeView.tokens, 'view 事件不推进 token 版本');
+assert.equal(domain.lyrics.getSongLines('song/domain').length, 1, 'view 事件不作废歌词');
+assert.equal(domain.grammar.result.value?.status, 'ready', 'view 事件不作废语法');
+assert.equal(songLineRequests, requestsBeforeView.lines);
+assert.equal(lyricsMetadataRequests, requestsBeforeView.metadata);
+assert.equal(grammarRequests, requestsBeforeView.grammar);
+assert.equal(lineTokenRequests, requestsBeforeView.tokens);
+record('view 事件', '零广播、零版本推进、零重取');
+
+// catalog 事件：两域一起推进，歌词 / 元信息 / 语法 / 分词全部失效（跨库硬失效不动摇）。
+songLinesPayloads.set('song/domain', [{ time: 12, rawText: '新库领域行', endTime: null }]);
+const requestsBeforeCatalog = {
+  lines: songLineRequests,
+  metadata: lyricsMetadataRequests,
+  grammar: grammarRequests
+};
+const nextCatalog = getCorpusRevision() + 1;
+const nextTokens = getTokenRevision() + 1;
+applyLibraryUpdatedPayload({
+  revision: nextCatalog,
+  tokenRevision: nextTokens,
+  reason: 'rebuild',
+  impact: 'catalog'
+});
+assert.deepEqual(broadcasts.at(-1), { catalog: true, tokens: true }, 'catalog 事件同时广播两域');
+assert.equal(
+  domain.tokenization.lineTokens.value,
+  null,
+  'catalog 事件必须立即清掉可见分词，避免把旧歌词的分词贴到新投影上'
+);
+assert.equal(getCorpusRevision(), nextCatalog);
+assert.equal(getTokenRevision(), nextTokens, 'catalog 必须同时推进 token 版本（否则分词串库）');
+assert.deepEqual(domain.lyrics.getSongLines('song/domain'), [], 'catalog 事件必须硬失效旧歌词');
+assert.equal(domain.metadata.getLyricsMetadata('song/domain'), null, 'catalog 事件必须硬失效旧元信息');
+await waitForCondition(() => domain.grammar.result.value?.status === 'ready', 'catalog 事件后语法应重取完成');
+assert.ok(grammarRequests > requestsBeforeCatalog.grammar, 'catalog 事件必须重取语法');
+await waitForCondition(
+  () => domain.lyrics.getSongLines('song/domain')[0]?.rawText === '新库领域行',
+  'catalog 事件后当前歌曲歌词应自动重取'
+);
+assert.ok(songLineRequests > requestsBeforeCatalog.lines);
+record('catalog 事件', `两域推进（${nextCatalog}/${nextTokens}），歌词/元信息/语法全部重取`);
+
+// 同一事件只广播一次：相同 revision 的重复载荷不再触发缓存作废。
+const broadcastsBeforeDuplicate = broadcasts.length;
+applyLibraryUpdatedPayload({
+  revision: nextCatalog,
+  tokenRevision: nextTokens,
+  reason: 'rebuild',
+  impact: 'catalog'
+});
+assert.equal(broadcasts.length, broadcastsBeforeDuplicate, '相同版本的重复事件不得再广播');
+record('重复事件', '相同 revision/tokenRevision 不再广播');
+
+domainScope.stop();
+
+// ── 场景 17：探测同时收敛两域（事件丢失）──────────────────────────────────────
+console.log('\n== 场景 17：探测分别收敛两域 ==');
+const catalogBeforeProbe = getCorpusRevision();
+backendRevision = catalogBeforeProbe;
+backendTokenRevision = getTokenRevision() + 5; // 只丢了 token 事件
+const broadcastsBeforeProbe = broadcasts.length;
+assert.equal(await syncCorpusRevision(), true, '探测应发现 token 版本前进');
+assert.deepEqual(broadcasts.at(-1), { catalog: false, tokens: true }, '只广播实际前进的域');
+assert.equal(getCorpusRevision(), catalogBeforeProbe, 'catalog 未前进不得误作废歌词');
+assert.equal(getTokenRevision(), backendTokenRevision);
+assert.equal(broadcasts.length, broadcastsBeforeProbe + 1);
+
+// 再来一次 catalog 前进：主进程在 catalog 事件里两域一起推进（与 libraryEvents 一致）。
+backendRevision = catalogBeforeProbe + 2;
+backendTokenRevision = getTokenRevision() + 2;
+assert.equal(await syncCorpusRevision(), true, '探测应发现 catalog 版本前进');
+assert.deepEqual(broadcasts.at(-1), { catalog: true, tokens: true }, 'catalog 前进同时收敛两域');
+assert.equal(getCorpusRevision(), backendRevision);
+assert.equal(getTokenRevision(), backendTokenRevision, 'token 版本不得因 catalog 前进被压低');
+assert.equal(await syncCorpusRevision(), false, '版本未变时探测不广播');
+record('探测双域', `catalog ${getCorpusRevision()} / token ${getTokenRevision()}，版本未变不广播`);
+stopBroadcastRecorder();
+
+// ── 场景 18：useDerivedDataRefresh 事件接线（view 只刷列表、catalog/tokens 才重取派生页）──
+console.log('\n== 场景 18：事件接线按影响类型分流 ==');
+let derivedListener: ((payload: LibraryUpdatedPayloadLike) => void) | null = null;
+interface LibraryUpdatedPayloadLike {
+  revision: number;
+  tokenRevision?: number;
+  reason: string;
+  impact?: 'catalog' | 'tokens' | 'view';
+}
+globalThis.window = {
+  okashi: {
+    onLibraryUpdated(callback: (payload: LibraryUpdatedPayloadLike) => void) {
+      derivedListener = callback;
+      return () => undefined;
+    }
+  }
+} as unknown as { okashi: Record<string, unknown> };
+
+const derivedCalls = { refreshSongs: 0, loadWordStats: 0, refreshSearch: 0 };
+const derivedRenderer = createRenderer({
+  createElement: (type) => ({ type }),
+  createText: (text) => ({ text }),
+  createComment: (text) => ({ comment: text }),
+  setText: () => {},
+  setElementText: () => {},
+  insert: () => {},
+  remove: () => {},
+  parentNode: () => null,
+  nextSibling: () => null,
+  patchProp: () => {},
+  querySelector: () => null,
+  setScopeId: () => {},
+  cloneNode: (node) => node,
+  insertStaticContent: () => null
+});
+const DerivedFixture = defineComponent({
+  setup() {
+    useDerivedDataRefresh({
+      currentView: ref('word-stats'),
+      isRebuilding: ref(false),
+      playbackQueue: ref([]),
+      wordStatsScope: ref('library'),
+      wordStatsPosFilter: ref('content'),
+      wordStatsSort: ref('songCount'),
+      currentMediaSongId: ref(''),
+      loadWordStats: () => {
+        derivedCalls.loadWordStats += 1;
+      },
+      loadMoreWordStats: () => undefined,
+      invalidatePlaylistWordStatsCache: () => undefined,
+      invalidateMediaWordStatsCache: () => undefined,
+      refreshSongs: () => {
+        derivedCalls.refreshSongs += 1;
+      },
+      refreshSearchAfterRemoteDelete: () => {
+        derivedCalls.refreshSearch += 1;
+      }
+    });
+    return () => h('div');
+  }
+});
+derivedRenderer.createApp(DerivedFixture).mount({});
+assert.ok(derivedListener, '必须注册 onLibraryUpdated');
+
+derivedListener({
+  revision: getCorpusRevision(),
+  tokenRevision: getTokenRevision(),
+  reason: 'metadata',
+  impact: 'view'
+});
+assert.equal(derivedCalls.refreshSongs, 1, 'view 事件仍刷新歌曲列表');
+assert.equal(derivedCalls.loadWordStats, 0, 'view 事件不得重取词频统计');
+
+derivedListener({
+  revision: getCorpusRevision(),
+  tokenRevision: getTokenRevision() + 1,
+  reason: 'enrich',
+  impact: 'tokens'
+});
+assert.equal(derivedCalls.refreshSongs, 2, 'tokens 事件也刷新歌曲列表');
+assert.equal(derivedCalls.loadWordStats, 1, 'tokens 事件重取当前词频统计');
+
+derivedListener({
+  revision: getCorpusRevision() + 1,
+  tokenRevision: getTokenRevision() + 1,
+  reason: 'remote-delete',
+  impact: 'catalog'
+});
+assert.equal(derivedCalls.refreshSongs, 3);
+assert.equal(derivedCalls.loadWordStats, 2, 'catalog 事件重取当前词频统计');
+assert.equal(derivedCalls.refreshSearch, 1, 'remote-delete 仍触发搜索刷新');
+record('事件接线', `view 只刷列表；tokens/catalog 重取统计；remote-delete 刷新搜索`);
 
 console.log(
   '\n全部断言通过。曲库版本号最终为',

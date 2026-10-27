@@ -11,7 +11,7 @@ import {
   type IndexTaskHandle,
   type IndexTaskProgress
 } from './indexTaskRunner.js';
-import { emitLibraryUpdated } from './libraryEvents.js';
+import { emitLibraryUpdated, hasBackfillChange, hasEnrichChange, hasIndexContentChange } from './libraryEvents.js';
 import {
   commitTokenizerDictionaryEffective,
   findWorkspaceRoot,
@@ -254,7 +254,11 @@ async function triggerAutoIndexNow(): Promise<void> {
     lastIndexSummary = summary;
     watcherError = '';
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
-    emitLibraryUpdated('index');
+    // ⚠️ 零变化扫描（scanned>0 / indexed=0 / removed=0）必须**零事件、零版本推进**：
+    // 实机曾以 1369 scanned / 0 indexed 空转仍广播，让播放面板学习缓存整批闪空。
+    if (hasIndexContentChange(summary)) {
+      emitLibraryUpdated('index');
+    }
     // 索引完成后的后台阶段：reproject（收敛，无缺空转）→ backfill → enrich 串行链（ADR-0042 修订注记 / ADR-0004 / ADR-0007）。
     scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true });
   } catch (error) {
@@ -289,7 +293,11 @@ async function runBackfillTask(
     const result = await task.done;
     if (result.ok) {
       // 时长已回填（ADR-0016）：歌曲列表的 duration 列需要刷新。
-      emitLibraryUpdated();
+      // 只有真的写了行才广播（`filled === 0` 的空转不得刷新任何缓存）。
+      const summary = (result.summary ?? null) as { filled?: number } | null;
+      if (hasBackfillChange(summary)) {
+        emitLibraryUpdated('backfill-durations');
+      }
       return 'ok';
     }
     const reason = result.cancelled ? 'cancelled' : (result.error ?? 'failed');
@@ -327,7 +335,11 @@ async function runEnrichTask(
       // ADR-0018：phase-2 把兜底 token 换成真实 token，词频统计口径随之变化
       // （兜底 token 的 pos='unknown' 本就不计入），此前不发事件会让统计页
       // 长时间停留在富化前的口径。此处补齐事件通知。
-      emitLibraryUpdated('enrich');
+      // 只有真的富化了行才广播（`enriched === 0` 的空转不得推 token 版本）。
+      const summary = (result.summary ?? null) as { enriched?: number } | null;
+      if (hasEnrichChange(summary)) {
+        emitLibraryUpdated('enrich');
+      }
       return 'ok';
     }
     const reason = result.cancelled ? 'cancelled' : (result.error ?? 'failed');

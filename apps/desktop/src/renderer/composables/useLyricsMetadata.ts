@@ -136,7 +136,11 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
 
   const getLyricsMetadataError = (songId: string): string => errorBySongId.value[songId] ?? '';
 
-  const stopCorpusSubscription = onCorpusChanged(() => {
+  // 只有 catalog 变化才作废元信息：歌词文件未改动时（view/tokens 事件）保留原内容。
+  const stopCorpusSubscription = onCorpusChanged(({ catalogChanged }) => {
+    if (!catalogChanged) {
+      return;
+    }
     cacheEpoch += 1;
     metadataBySongId.value = {};
     loadingSongIds.value = {};

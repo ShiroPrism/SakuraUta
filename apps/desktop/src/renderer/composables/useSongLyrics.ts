@@ -98,7 +98,12 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
     return cached && cached.revision === getCorpusRevision() ? cached.lines : [];
   };
 
-  const stopCorpusSubscription = onCorpusChanged(() => {
+  // 只有 catalog 变化才作废歌词行：时长/metadata（view）与 enrich（tokens）都不改歌词原文，
+  // 让它们清空本缓存只会在播放面板上闪一次空。
+  const stopCorpusSubscription = onCorpusChanged(({ catalogChanged }) => {
+    if (!catalogChanged) {
+      return;
+    }
     cacheEpoch += 1;
     linesBySongId.value = {};
     pendingRequests.clear();

@@ -168,9 +168,14 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
       window.okashi?.onLibraryUpdated?.((payload) => {
         // ADR-0018：曲库版本前进 → 各 composable 订阅的派生缓存就地作废；
         // 界面层再刷新歌曲列表与「正在看的」派生数据页。
+        //
+        // 0.56.1：歌曲列表**所有**事件都刷新（标题/时长是 view 事件），但派生数据页
+        // 只在 catalog/tokens 时重取 —— view 事件与词频统计无关，重取只会造成闪加载。
         applyLibraryUpdatedPayload(payload);
         void options.refreshSongs();
-        reloadVisibleDerivedData();
+        if (payload.impact !== 'view') {
+          reloadVisibleDerivedData();
+        }
         if (payload.reason === 'remote-delete') {
           void options.refreshSearchAfterRemoteDelete?.();
         }

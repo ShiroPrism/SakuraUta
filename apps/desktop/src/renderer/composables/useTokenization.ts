@@ -47,11 +47,71 @@ export function useTokenization(options: UseTokenizationOptions) {
   const tokensCache = new Map<string, LineTokensResponse>();
   // Track in-flight requests to avoid duplicate fetches
   const pendingRequests = new Map<string, Promise<LineTokensResponse | null>>();
+  /** 曲库/token 版本变化时推进；旧 epoch 的响应不得写缓存或覆盖当前行。 */
+  let cacheEpoch = 0;
+  /** 最近一次展示的行；版本变化后就地静默重取（不清屏、不进加载态）。 */
+  let currentLine: { songId: string; time: number } | null = null;
+
+  /**
+   * 当前面板实际可见的那一行。
+   *
+   * 版本事件到来时**重新按面板状态求值**，不复用上一次 fetch 捕获的时间戳：
+   * catalog 变化后歌词行可能整体换了，用旧时间戳去取只会拿到另一句的分词。
+   * `allowFallback` 只在 tokens 事件（行结构未变）时为真 —— catalog 下宁可等新的
+   * 歌词投影到位再由 index watch 取，也不拿旧时间戳去猜。
+   */
+  const resolveVisibleLine = (allowFallback: boolean): { songId: string; time: number } | null => {
+    const songId = options.playingSongId.value;
+    if (!songId || !options.isTokenizationPanelVisible.value) {
+      return null;
+    }
+    const forcedLineTime = options.forcedLineTime?.value ?? null;
+    if (forcedLineTime !== null) {
+      return { songId, time: forcedLineTime };
+    }
+    const index = options.activeLyricIndex.value;
+    const line = index >= 0 ? options.displayedSongLines.value[index] : undefined;
+    if (line) {
+      return { songId, time: line.time };
+    }
+    // 行列表暂时为空（例如还没有投影）时，tokens 事件可沿用同一首歌的上次位置。
+    return allowFallback && currentLine?.songId === songId ? currentLine : null;
+  };
 
   // 曲库变更（ADR-0018）：songId 是「相对扫描根」的路径（scanner.normalizeSongId），
   // 换库后同一个 songId 可能指向另一首歌——不清则会把旧库的分词行串到新库上。
-  const stopCorpusSubscription = onCorpusChanged(() => {
+  //
+  // 0.56.1：失效范围按域过滤 —— catalog 与 tokens 都要清（分词确实变了），
+  // 但**不得清空 `lineTokens`**：可见内容在重取返回后被就地替换，面板不会闪空。
+  const stopCorpusSubscription = onCorpusChanged(({ catalogChanged, tokensChanged }) => {
+    if (!catalogChanged && !tokensChanged) {
+      return;
+    }
+    cacheEpoch += 1;
     tokensCache.clear();
+    pendingRequests.clear();
+
+    // catalog 是硬失效：歌词原文/时间轴可能已经换成另一份内容，继续显示旧 token
+    // 等于把上一份歌词的分词贴在当前面板上。tokens 事件只换 token，保留可见内容。
+    if (catalogChanged) {
+      lineTokens.value = null;
+      tokensError.value = '';
+      currentLine = null;
+    }
+
+    const line = resolveVisibleLine(!catalogChanged);
+    if (!line) {
+      return;
+    }
+    currentLine = line;
+    const epoch = cacheEpoch;
+    void fetchLineTokensInternal(line.songId, line.time).then((data) => {
+      // 静默刷新：同一行、同一 epoch 才替换可见内容。
+      const visible = resolveVisibleLine(true);
+      if (epoch === cacheEpoch && data && visible?.songId === line.songId && visible?.time === line.time) {
+        lineTokens.value = data;
+      }
+    });
   });
   if (getCurrentScope()) {
     onScopeDispose(() => {
@@ -77,6 +137,7 @@ export function useTokenization(options: UseTokenizationOptions) {
     }
 
     const cacheKey = getCacheKey(songId, time);
+    const requestEpoch = cacheEpoch;
 
     // Return cached data if available
     const cached = tokensCache.get(cacheKey);
@@ -91,12 +152,17 @@ export function useTokenization(options: UseTokenizationOptions) {
     }
 
     // Create new request
-    const requestPromise = (async (): Promise<LineTokensResponse | null> => {
+    let requestPromise: Promise<LineTokensResponse | null> | null = null;
+    requestPromise = (async (): Promise<LineTokensResponse | null> => {
       try {
         const data = await apiGet<LineTokensResponse>(
           `/api/line-tokens?songId=${encodeURIComponent(songId)}&time=${time}`,
           '获取分词'
         );
+        // 版本已前进：这份响应属于旧库/旧 token，不得进缓存。
+        if (requestEpoch !== cacheEpoch) {
+          return null;
+        }
         // Store in cache
         tokensCache.set(cacheKey, data);
         return data;
@@ -105,8 +171,10 @@ export function useTokenization(options: UseTokenizationOptions) {
         // 所以「任何失败都不缓存、一律 null」是既有语义，原样保留（Q15：不借机统一失败契约）。
         return null;
       } finally {
-        // Remove from pending requests
-        pendingRequests.delete(cacheKey);
+        // 版本变化会 clear 后立刻重取同一行；旧请求收尾不得删掉新请求的登记。
+        if (requestPromise && pendingRequests.get(cacheKey) === requestPromise) {
+          pendingRequests.delete(cacheKey);
+        }
       }
     })();
 
@@ -118,8 +186,10 @@ export function useTokenization(options: UseTokenizationOptions) {
   const fetchLineTokens = async (songId: string, time: number) => {
     if (!songId) {
       lineTokens.value = null;
+      currentLine = null;
       return;
     }
+    currentLine = { songId, time };
 
     // Cancel any pending request
     if (fetchAbortController) {
@@ -128,6 +198,7 @@ export function useTokenization(options: UseTokenizationOptions) {
     fetchAbortController = new AbortController();
 
     const cacheKey = getCacheKey(songId, time);
+    const requestEpoch = cacheEpoch;
 
     // Check cache first - instant display
     const cached = tokensCache.get(cacheKey);
@@ -147,6 +218,9 @@ export function useTokenization(options: UseTokenizationOptions) {
       // Check if this request was aborted
       if (fetchAbortController?.signal.aborted) {
         return;
+      }
+      if (requestEpoch !== cacheEpoch) {
+        return; // 版本已变：交给本轮的静默重取，别让旧响应上屏
       }
       lineTokens.value = data;
     } catch (error) {

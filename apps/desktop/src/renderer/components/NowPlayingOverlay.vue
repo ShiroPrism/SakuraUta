@@ -195,7 +195,7 @@ import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from 
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { MediaBadgeKind, NowPlayingLeftTab, VideoPanelBinding } from '../types/ui.js';
-import { isGrammarPanelEntryVisible } from '../utils/grammarPanel.js';
+import { isGrammarPanelEntryVisible, shouldResetGrammarTab } from '../utils/grammarPanel.js';
 
 interface Point {
   x: number;
@@ -332,13 +332,27 @@ const rightTabs = computed(() =>
     : RIGHT_TABS
 );
 
+/**
+ * 页签回退只在「明确不可用」时发生：加载中/请求出错/重取期间结果短暂为空都不回退，
+ * 否则曲库事件会让用户正看着的「语法学习」跳回「滚动歌词」（0.56.1 实机事故）。
+ */
 watch(
-  () => props.grammarResult,
-  (result) => {
-    if (rightTab.value === 'grammar' && !isGrammarPanelEntryVisible(result)) {
+  [() => props.grammarResult, () => props.grammarIsLoading, () => props.grammarError],
+  () => {
+    if (rightTab.value !== 'grammar') {
+      return;
+    }
+    if (
+      shouldResetGrammarTab({
+        result: props.grammarResult,
+        isLoading: props.grammarIsLoading,
+        error: props.grammarError
+      })
+    ) {
       rightTab.value = 'timeline';
     }
-  }
+  },
+  { immediate: true }
 );
 
 watch(

@@ -203,6 +203,7 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
 
   metadataBackfillInFlight = (async () => {
     const db = openIndexWrite(dbPath);
+    let written = 0;
     try {
       const cacheMetadata = db.prepare(
         'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
@@ -210,7 +211,14 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
       for (const row of missingRows) {
         try {
           const metadata = await readSongMetadata(row.song_id, row.media_path);
-          cacheMetadata.run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, row.song_id);
+          const result = cacheMetadata.run(
+            metadata.title,
+            metadata.artist,
+            metadata.album,
+            metadata.hasCover ? 1 : 0,
+            row.song_id
+          );
+          written += result.changes;
         } catch {
           // 单曲失败不阻断后续补全
         }
@@ -218,7 +226,10 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
     } finally {
       db.close();
     }
-    emitLibraryUpdated('metadata');
+    // 只有至少一行真的写回才广播：全失败的一轮（读不到音频头等）不得刷新任何缓存。
+    if (written > 0) {
+      emitLibraryUpdated('metadata');
+    }
   })().finally(() => {
     metadataBackfillInFlight = null;
   });

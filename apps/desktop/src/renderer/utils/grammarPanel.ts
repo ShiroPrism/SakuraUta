@@ -104,6 +104,30 @@ export function isGrammarPanelEntryVisible(result: GrammarSidecarResult | null):
   return result?.status === 'ready' || result?.status === 'invalid' || result?.status === 'stale';
 }
 
+/**
+ * 停在「语法学习」页签时是否应退回「滚动歌词」。
+ *
+ * 判据是**用户能否继续留在这个面**，而不是「现在有没有结果」：
+ * - 加载中 / 请求出错：保留页签，让面板自己显示加载或错误（短暂无结果不等于功能消失）；
+ * - `result === null` 且不在加载/错误态：初始化或关闭态，可回退；
+ * - `missing` / `unsupported`：明确没有入口，回退；
+ * - `ready` / `invalid` / `stale`：保留（后两者要展示非阻断诊断）。
+ *
+ * ⚠️ 别退回「`result` 为空就回退」：曲库事件重取期间 result 必然短暂为空，
+ * 那正是实机上语法页签被顶回滚动歌词的机制。
+ */
+export function shouldResetGrammarTab(options: {
+  result: GrammarSidecarResult | null;
+  isLoading: boolean;
+  error: string;
+}): boolean {
+  if (options.isLoading || options.error) {
+    return false;
+  }
+  const status = options.result?.status ?? null;
+  return status === null || status === 'missing' || status === 'unsupported';
+}
+
 const PHRASE_KIND_LABELS: Record<GrammarPhraseKind, string> = {
   token: '词',
   phrase: '短语',

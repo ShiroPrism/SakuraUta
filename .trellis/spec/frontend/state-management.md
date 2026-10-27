@@ -116,9 +116,34 @@ const isSearching = ref(false);
 - API contract changes must co-evolve with renderer typings.
 - Playback and lyrics state updates must preserve ordering assumptions validated in prior changelog milestones.
 
+### Library revision is dual-domain
+
+`library-index-updated` carries `revision` (catalog) and `tokenRevision` (tokens), plus a single
+main-process-decided `impact`:
+
+- `catalog`: song set, lyric text, timing, or projection changed. Invalidate lyric lines, lyric
+  metadata, grammar sidecars, tokenization, and word stats.
+- `tokens`: only tokenization output changed (`enrich`). Invalidate tokenization and word stats;
+  keep the visible lyric and grammar surfaces mounted and unchanged.
+- `view`: only list display fields changed (tags, duration). Refresh the song list, but do not
+  invalidate or reload learning-panel caches.
+
+Rules:
+
+- The classification lives only in `main/services/libraryEvents.ts`. Do not re-infer it from
+  `reason` in renderer consumers.
+- A catalog event must advance both revisions; otherwise tokenized lines can leak from the old
+  library.
+- Zero-change work must not emit an event: index with `indexedSongs=0 && removedSongs=0`,
+  `filled=0`, `enriched=0`, or metadata backfill with zero successful writes.
+- `GET /api/library-revision` returns both versions so event loss can converge each domain
+  independently.
+
 ## Common Mistakes to Avoid
 
 - Creating competing sources of truth between local state and backend payload.
 - Encoding search relevance rules in renderer sorting when backend already defines ranking semantics.
 - **新增 UI 偏好时只改 `useUiPreferences.ts` 的一半**：`persistUiSettings` / `restoreUiPreferences` / `watch` 三处任一漏掉，症状都是"看起来生效、重启后回默认"（见上节 5 处清单）。
 - **把同名的显示偏好做成共享 ref 当"一致性"**：交互语义不同就该独立（音频侧「翻译 ↔ 罗马音」互斥会改写 `showLyricTranslation`；视频字幕的译文开关共享它就会被连带关掉）。独立偏好的理由必须写在 ref 的注释里（ADR-0033 决策 2）。
+- **把所有曲库事件都当成整批缓存失效**：一次只改时长或 metadata 的 `view` 事件、一次只换
+  token 的 `enrich` 事件都不应清空歌词与语法面板。按 `impact` 失效；catalog 才硬失效。

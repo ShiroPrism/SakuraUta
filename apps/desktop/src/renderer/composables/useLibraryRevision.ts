@@ -1,6 +1,6 @@
 import { ref } from 'vue';
 
-import type { LibraryUpdatedPayload } from '@shared/types/library.js';
+import type { LibraryRevisionSnapshot, LibraryUpdatedPayload } from '@shared/types/library.js';
 
 import { apiClient } from '../utils/apiClient.js';
 
@@ -18,53 +18,105 @@ import { apiClient } from '../utils/apiClient.js';
  *    事件在窗口不存在等极端情形下可能丢失，探测保证「回到页面时版本一定是对过的」。
  *
  * 版本只前进不回退：探测结果小于等于本地已知版本时视为无变化（不广播、不作废）。
+ *
+ * 0.56.1：版本分两域，广播带「哪个域变了」。
+ *
+ * 单域版本的缺陷是失效范围与变化范围脱节：一次只改时长/metadata 的事件也会让歌词、
+ * 语法与分词缓存整批清空，全屏面板于是闪空、语法页签被顶回「滚动歌词」。现在：
+ * - `revision`（catalog）= 曲目集合 / 歌词原文 / 时间轴 / 投影；
+ * - `tokenRevision` = 分词 token（`enrich` 或 catalog 变化）。
+ *
+ * 归属：歌词行 / 歌词元信息 / 语法只看 catalog；分词与词频统计看 token。
+ * catalog 必须**同时**推进两域，否则分词会继续吃旧 token（旧库串味）。
  */
-const corpusRevision = ref(0);
-const invalidationListeners = new Set<() => void>();
+const catalogRevision = ref(0);
+const libraryTokenRevision = ref(0);
 
-/** 当前曲库版本（读用；缓存条目按它归属）。 */
+export interface CorpusChange {
+  /** 曲目集合或歌词数据变化：歌词行 / 元信息 / 语法缓存据此作废。 */
+  catalogChanged: boolean;
+  /** 分词 token 变化：分词行与词频统计缓存据此作废。 */
+  tokensChanged: boolean;
+  revision: number;
+  tokenRevision: number;
+}
+
+const invalidationListeners = new Set<(change: CorpusChange) => void>();
+
+/** 当前曲库内容版本（catalog）。歌词类缓存条目按它归属。 */
 export function getCorpusRevision(): number {
-  return corpusRevision.value;
+  return catalogRevision.value;
+}
+
+/** 当前 token 版本。分词行与词频统计缓存按它归属。 */
+export function getTokenRevision(): number {
+  return libraryTokenRevision.value;
 }
 
 /** 只读暴露给需要感知版本变化的视图层（App.vue）。 */
 export function useCorpusRevision() {
-  return corpusRevision;
+  return catalogRevision;
 }
 
 /** 订阅曲库变更：派生缓存在这里作废自己；返回退订函数。 */
-export function onCorpusChanged(listener: () => void): () => void {
+export function onCorpusChanged(listener: (change: CorpusChange) => void): () => void {
   invalidationListeners.add(listener);
   return () => {
     invalidationListeners.delete(listener);
   };
 }
 
-function broadcastCorpusChanged(): void {
+function broadcastCorpusChanged(change: CorpusChange): void {
   for (const listener of [...invalidationListeners]) {
-    listener();
+    listener(change);
   }
 }
 
-/** 采纳一个更大的版本号；未前进则不广播（探测路径语义）。 */
-export function applyCorpusRevision(revision: number): boolean {
-  if (!Number.isFinite(revision) || revision <= corpusRevision.value) {
-    return false;
-  }
-  corpusRevision.value = revision;
-  broadcastCorpusChanged();
-  return true;
-}
-
-/** 本地推进版本（拿不到版本号时的兜底：宁多作废一次，也不留旧数据）。 */
-export function markCorpusChanged(): void {
-  corpusRevision.value += 1;
-  broadcastCorpusChanged();
+function isFiniteVersion(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
 }
 
 /**
- * 事件载荷入口：主进程的变更事件本身就是「曲库变了」的信号，
- * 因此版本号不小于本地已知版本即按变更处理（只有明显过期的事件才忽略）。
+ * 采纳一个更大的 catalog 版本号；未前进则不广播（探测路径语义）。
+ *
+ * 兼容入口：按「catalog 变化」处理并**同步推进 token 版本**（catalog 必然换 token）。
+ */
+export function applyCorpusRevision(revision: number): boolean {
+  if (!isFiniteVersion(revision) || revision <= catalogRevision.value) {
+    return false;
+  }
+  catalogRevision.value = revision;
+  libraryTokenRevision.value = Math.max(libraryTokenRevision.value, revision);
+  broadcastCorpusChanged({
+    catalogChanged: true,
+    tokensChanged: true,
+    revision: catalogRevision.value,
+    tokenRevision: libraryTokenRevision.value
+  });
+  return true;
+}
+
+/** 本地推进两域版本（拿不到版本号时的兜底：宁多作废一次，也不留旧数据）。 */
+export function markCorpusChanged(): void {
+  catalogRevision.value += 1;
+  libraryTokenRevision.value += 1;
+  broadcastCorpusChanged({
+    catalogChanged: true,
+    tokensChanged: true,
+    revision: catalogRevision.value,
+    tokenRevision: libraryTokenRevision.value
+  });
+}
+
+/**
+ * 事件载荷入口：按 `impact` 只推进对应域并只广播该域。
+ *
+ * - `catalog`：两域一起推进（token 必须跟着换，否则分词串库）；
+ * - `tokens`：只推进 token 版本，歌词 / 元信息 / 语法缓存保持可见；
+ * - `view`：不推进任何版本、不广播（歌曲列表刷新由调用方单独触发）。
+ *
+ * 载荷缺字段（旧主进程 / 测试构造）时保守处理：无 impact 视为 catalog，
+ * 缺 tokenRevision 视为与 catalog 同版本。
  */
 export function applyLibraryUpdatedPayload(payload: LibraryUpdatedPayload | null | undefined): void {
   const revision = Number(payload?.revision);
@@ -73,27 +125,79 @@ export function applyLibraryUpdatedPayload(payload: LibraryUpdatedPayload | null
     return;
   }
 
-  if (revision < corpusRevision.value) {
-    return; // 迟到的事件：本地已通过探测知道更新的版本
+  const impact = payload?.impact ?? 'catalog';
+  if (impact === 'view') {
+    return; // 展示信息变化：不作废任何派生缓存，也不推版本
   }
 
-  corpusRevision.value = revision;
-  broadcastCorpusChanged();
+  const rawTokenRevision = (payload as { tokenRevision?: unknown } | null)?.tokenRevision;
+  const payloadTokenRevision = isFiniteVersion(rawTokenRevision) ? rawTokenRevision : revision;
+
+  const catalogAdvanced = impact === 'catalog' && revision > catalogRevision.value;
+  // catalog 必然换 token：即使载荷里的 tokenRevision 看起来没前进（乱序事件），
+  // 分词缓存也必须按「token 已变」处理，否则会继续吃旧库 token。
+  const tokensAdvanced = payloadTokenRevision > libraryTokenRevision.value || catalogAdvanced;
+  if (!catalogAdvanced && !tokensAdvanced) {
+    return; // 迟到或重复的事件：本地已通过探测知道更新的版本
+  }
+
+  if (catalogAdvanced) {
+    catalogRevision.value = revision;
+  }
+  if (tokensAdvanced) {
+    libraryTokenRevision.value = Math.max(libraryTokenRevision.value, payloadTokenRevision, revision);
+  }
+  broadcastCorpusChanged({
+    catalogChanged: catalogAdvanced,
+    tokensChanged: tokensAdvanced,
+    revision: catalogRevision.value,
+    tokenRevision: libraryTokenRevision.value
+  });
 }
 
-function readRevisionFromPayload(payload: unknown): number {
-  const value = (payload as { revision?: unknown } | null)?.revision;
-  return typeof value === 'number' && Number.isFinite(value) ? value : Number.NaN;
+function readSnapshotFromPayload(payload: unknown): LibraryRevisionSnapshot | null {
+  const record = payload as { revision?: unknown; tokenRevision?: unknown } | null;
+  const revision = record?.revision;
+  if (!isFiniteVersion(revision)) {
+    return null;
+  }
+  return {
+    revision,
+    tokenRevision: isFiniteVersion(record?.tokenRevision) ? record.tokenRevision : revision
+  };
 }
 
 /**
  * 主动探测主进程当前曲库版本（HTTP；ADR-0018 的「探测」通道）。
  * 事件推送（`onLibraryUpdated`）不走这里 —— 那是原生面。
- * 探测失败保持现有版本；返回是否发生了版本前进。
+ * 两域分别比较、只广播实际前进的域（事件丢失后 token 数据也能收敛）。
+ * 探测失败保持现有版本；返回是否发生了任一版本前进。
  */
 export async function syncCorpusRevision(): Promise<boolean> {
   try {
-    return applyCorpusRevision(readRevisionFromPayload(await apiClient.libraryRevision()));
+    const snapshot = readSnapshotFromPayload(await apiClient.libraryRevision());
+    if (!snapshot) {
+      return false;
+    }
+    const catalogAdvanced = snapshot.revision > catalogRevision.value;
+    // 与事件路径同一条口径：catalog 前进必然意味着 token 也换了。
+    const tokensAdvanced = snapshot.tokenRevision > libraryTokenRevision.value || catalogAdvanced;
+    if (!catalogAdvanced && !tokensAdvanced) {
+      return false;
+    }
+    if (catalogAdvanced) {
+      catalogRevision.value = snapshot.revision;
+    }
+    if (tokensAdvanced) {
+      libraryTokenRevision.value = Math.max(libraryTokenRevision.value, snapshot.tokenRevision);
+    }
+    broadcastCorpusChanged({
+      catalogChanged: catalogAdvanced,
+      tokensChanged: tokensAdvanced,
+      revision: catalogRevision.value,
+      tokenRevision: libraryTokenRevision.value
+    });
+    return true;
   } catch {
     return false;
   }

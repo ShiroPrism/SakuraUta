@@ -101,7 +101,12 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
     { immediate: true, flush: 'sync' }
   );
 
-  const stopCorpusSubscription = onCorpusChanged(() => {
+  // 只有 catalog 变化才作废语法结果：enrich（tokens）不改 LRC 原文，重取只会让面板闪一次空；
+  // 时长/metadata（view）与本面板无关。重取期间页签由 `shouldResetGrammarTab` 保持。
+  const stopCorpusSubscription = onCorpusChanged(({ catalogChanged }) => {
+    if (!catalogChanged) {
+      return;
+    }
     requestGeneration += 1;
     cacheBySongId.clear();
     const songId = options.songId.value;

@@ -6,7 +6,7 @@ import type {
   WordStatsScope,
   WordStatsSort
 } from '@shared/types/wordStats.js';
-import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
+import { getTokenRevision, onCorpusChanged } from './useLibraryRevision.js';
 import { apiClient } from '../utils/apiClient.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
 
@@ -17,7 +17,7 @@ interface CachedWordStats {
   payload: WordStatsApiResponse;
   /** 本缓存已追加的条目（首屏 200，加载更多后递增）。 */
   loadedCount: number;
-  /** 取这份数据时的曲库版本（ADR-0018）：版本不符即属于上一个曲库，不可复用。 */
+  /** 取这份数据时的 **token** 版本（ADR-0018 / 0.56.1 双域）：不符即不可复用。 */
   revision: number;
   mediaSongId: string;
   queueSignature: string;
@@ -50,8 +50,12 @@ export function useWordStats() {
   let loadedSignature = '';
   let requestSeq = 0;
 
-  // 曲库变更（重建/增量索引/富化完成）→ 缓存整体作废，下次进入页面必然重新拉取。
-  const stopCorpusSubscription = onCorpusChanged(() => {
+  // 曲库/token 变更（重建/增量索引/富化完成）→ 缓存整体作废，下次进入页面必然重新拉取。
+  // view 事件（时长 / metadata）不动 token，也就不动统计缓存。
+  const stopCorpusSubscription = onCorpusChanged(({ catalogChanged, tokensChanged }) => {
+    if (!catalogChanged && !tokensChanged) {
+      return;
+    }
     statsCache.clear();
     loadedSignature = '';
   });
@@ -145,7 +149,7 @@ export function useWordStats() {
     const requestMediaSongId = mediaSongId.value;
     const cached = statsCache.get(signature);
     if (cached) {
-      if (cached.revision === getCorpusRevision()) {
+      if (cached.revision === getTokenRevision()) {
         loadedSignature = signature;
         applyPayload(cached.payload);
         stats.value = cached.payload.entries;
@@ -162,7 +166,7 @@ export function useWordStats() {
     isLoading.value = true;
     loadError.value = '';
     loadMoreError.value = '';
-    const requestRevision = getCorpusRevision();
+    const requestRevision = getTokenRevision();
 
     try {
       const payload = await fetchStats({
@@ -175,7 +179,7 @@ export function useWordStats() {
       if (seq !== requestSeq) {
         return; // 参数已再次切换，丢弃过期响应
       }
-      if (getCorpusRevision() !== requestRevision) {
+      if (getTokenRevision() !== requestRevision) {
         // 拉取期间曲库又变了（重建/索引落库）：这份响应属于上一个曲库，
         // 既不入缓存也不上屏；变更事件会触发重载。
         return;
@@ -247,7 +251,7 @@ export function useWordStats() {
       if (seq !== requestSeq || loadedSignature !== signature) {
         return;
       }
-      if (getCorpusRevision() !== cached.revision) {
+      if (getTokenRevision() !== cached.revision) {
         return;
       }
       // 同一页重复响应（例如滚动抖动）不得重复追加。

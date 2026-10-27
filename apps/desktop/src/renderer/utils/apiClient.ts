@@ -20,6 +20,7 @@
  */
 import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
+import type { LibraryRevisionSnapshot } from '@shared/types/library.js';
 import type {
   WordStatsApiResponse,
   WordStatsPosFilter,
@@ -218,9 +219,12 @@ export const apiClient = {
     return request<GrammarSidecarResult>(`/api/lyric-grammar?songId=${encodeURIComponent(songId)}`, '语法分析请求');
   },
 
-  /** 曲库版本**探测**通道（ADR-0018）：事件推送仍是 IPC（见 useDerivedDataRefresh）。 */
-  libraryRevision(): Promise<{ revision: number }> {
-    return request<{ revision: number }>('/api/library-revision', '曲库版本探测');
+  /**
+   * 曲库版本**探测**通道（ADR-0018）：事件推送仍是 IPC（见 useDerivedDataRefresh）。
+   * 双域快照（catalog / token）—— 事件丢失后两域要能分别收敛。
+   */
+  libraryRevision(): Promise<LibraryRevisionSnapshot> {
+    return request<LibraryRevisionSnapshot>('/api/library-revision', '曲库版本探测');
   },
 
   /** 在线歌单列表（ADR-0042）：远程目录读面，`remoteLibraryService` 组装。 */

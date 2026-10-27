@@ -1,0 +1,3 @@
+{"file":".trellis/tasks/10-27-lyrics-grammar-learner-language/prd.md","reason":"Learner-language requirements and acceptance criteria."}
+{"file":".trellis/tasks/10-27-lyrics-grammar-learner-language/design.md","reason":"Language metadata, deterministic boundary, compatibility, and failure behavior."}
+{"file":".trellis/tasks/10-27-lyrics-grammar-learner-language/implement.md","reason":"Ordered implementation and cross-repository verification plan."}

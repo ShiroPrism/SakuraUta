@@ -1568,3 +1568,25 @@ Session summary was not supplied.
 ### Status
 
 [OK] **Completed**
+
+
+## Session 52: Grammar study paragraph overview/detail redesign
+<!-- trellis-session: v=2 fp=e6cb409dd64aee69 -->
+
+**Date**: 2026-10-28
+**Task**: Grammar study paragraph overview/detail redesign
+**Branch**: `codex/grammar-study-demand-driven-ux`
+
+### Summary
+
+Reworked the grammar-study sidecar into a compact paragraph overview plus dedicated detail view. Added semantic block rows, full lyrics/meaning reading layout, direct grammar sections, playback-followed detail switching, real-time per-line sync with shadow playback, stable status slots, and updated renderer contracts/tests. Verified renderer, typecheck, build, architecture, lyrics grammar, playback interlude, and Electron geometry/interaction checks.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c4b0529` | feat(desktop): redesign grammar study as paragraph overview and detail |
+
+### Status
+
+[OK] **Completed**

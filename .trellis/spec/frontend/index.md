@@ -102,7 +102,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   UI 可标「VIP」，但队列守卫不得据此在请求前拦截；运行时取源失败才显式报错。
   退出登录只撤销账号会话与 `netease-session` 优先通道，匿名 / gdstudio 仍按既有链可取源；
   已缓存音频按 songId 保留、不随账号退出删除（ADR-0045）。
-- **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
+- **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的「Components → Search Results」选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。
 - 歌词语法 sidecar 只服务本地音频 `.lrc`，读取与校验在 main/core，renderer 只消费五态结果；同名 JSON 路径从 `text_path` 派生，行身份与投影哈希、缓存失效、活跃行唯一匹配规则见 [Lyrics Grammar Sidecar Contract](./lyrics-grammar-sidecar-contract.md)。缺失/损坏/过期不得阻断歌词或播放。

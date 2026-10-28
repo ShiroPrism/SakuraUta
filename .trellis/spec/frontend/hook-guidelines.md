@@ -114,7 +114,7 @@ abandonInterlude(owner: string): void; // 只注销该 owner，不恢复；owner
   三行相似的调度代码好过一个过早抽象。
 - 只改**调度方式**，不改**行为结果**：改后用实测几何对拍（判据见 `quality-guidelines.md` 实机探针节）。
 
-**Related**：外壳尺寸契约（禁 `transition-all`、同帧收敛、离散跳变缓动）在 `DESIGN.md §6` 与 ADR-0036，不在此重复。
+**Related**：外壳尺寸契约（禁 `transition-all`、同帧收敛、离散跳变缓动）在 `DESIGN.md` 的「Components → Contrast and Motion Evidence」与 ADR-0036，不在此重复。
 
 ### Convention: 给已有 `Ref<T>` 选项加派生值 = 注入只读 computed，**不**给消费者加第二个 option
 

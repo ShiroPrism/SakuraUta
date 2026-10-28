@@ -1,0 +1,7 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"检查 renderer 回归测试、Electron 实机验证和禁止模式。"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"检查组件契约、token 使用、可访问性与状态覆盖。"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"检查语法 sidecar 的五态、唯一行映射、无 v-html 与非阻断降级。"}
+{"file":"DESIGN.md","reason":"检查暗/亮主题、层级、动效和交互状态的视觉合规。"}
+{"file":"apps/desktop/AGENTS.md","reason":"执行桌面端改动的构建与实机回归底线。"}
+{"file":".trellis/tasks/10-28-grammar-study-demand-driven-ux/research/market-language-learning-ux.md","reason":"核对交付是否采用紧凑块总览 → 完整详情页、整段意思、块试听和播放/阅读焦点分离，而非连续内容流或换皮逐句模式。"}
+{"file":".trellis/tasks/10-28-grammar-study-demand-driven-ux/research/paragraph-reader-layout-review.md","reason":"按总览行/详情页几何断言检查层级、containment、响应式与长文本；拒绝大面积 active 洗层和语法行内下拉。"}

@@ -1,0 +1,486 @@
+<template>
+  <div
+    class="flex h-full min-h-0 min-w-0 max-w-full flex-col"
+    data-testid="grammar-block-detail"
+    :data-grammar-detail-block-id="block.block.blockId"
+    role="region"
+    :aria-labelledby="headingId"
+  >
+    <header
+      class="flex min-h-[64px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-1)] px-4 py-3"
+    >
+      <button
+        type="button"
+        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--ok-border)] bg-transparent px-2.5 text-[11px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+        @click="$emit('back')"
+      >
+        <ArrowLeft :size="14" aria-hidden="true" />
+        返回段落
+      </button>
+
+      <div class="min-w-0 flex-1" aria-live="polite">
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h2
+            :id="headingId"
+            ref="heading"
+            tabindex="-1"
+            class="min-w-0 text-[14px] font-semibold tabular-nums text-[var(--ok-text-primary)] [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          >
+            {{ title }}
+          </h2>
+          <span v-if="isLearningBlock" class="shrink-0 text-[11px] tabular-nums text-[var(--ok-text-muted)]">
+            {{ blockRangeLabel }}
+          </span>
+          <span
+            v-if="isLearningBlock && overlaps"
+            class="inline-flex shrink-0 items-center gap-1 text-[10px] text-[var(--ok-text-secondary)]"
+          >
+            <Layers :size="11" aria-hidden="true" />
+            重叠
+          </span>
+        </div>
+      </div>
+
+      <div v-if="isLearningBlock" class="ml-auto flex shrink-0 items-center gap-2">
+        <span class="flex h-8 w-[76px] shrink-0 items-center justify-end text-[10px] tabular-nums" aria-live="polite">
+          <span
+            v-if="isPreviewPending"
+            class="inline-flex items-center gap-1 whitespace-nowrap text-[var(--ok-text-primary)]"
+            role="status"
+          >
+            <LoaderCircle :size="11" aria-hidden="true" />
+            准备试听
+          </span>
+          <span
+            v-else-if="isPreviewing"
+            class="inline-flex items-center gap-1 whitespace-nowrap text-[var(--ok-text-primary)]"
+            role="status"
+          >
+            <Headphones :size="11" aria-hidden="true" />
+            试听中
+          </span>
+          <span
+            v-else-if="showPlaybackCue"
+            class="inline-flex items-center gap-1 whitespace-nowrap text-[var(--ok-brand-text)]"
+            role="status"
+          >
+            <Volume2 :size="11" aria-hidden="true" />
+            当前段
+          </span>
+          <span v-else-if="previewDisabled" class="whitespace-nowrap text-[var(--ok-text-muted)]"> 时间范围无效 </span>
+        </span>
+
+        <button
+          v-if="isLearningBlock"
+          type="button"
+          class="inline-flex h-8 w-[88px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[11px] text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-surface-2)]"
+          :disabled="previewDisabled"
+          :aria-pressed="isPreviewing || isPreviewPending"
+          :aria-label="previewDisabled ? '无法试听本段：时间范围无效' : undefined"
+          :title="previewDisabled ? '时间范围无效，无法试听本段' : undefined"
+          @click="$emit('toggle-preview', block.block.blockId)"
+        >
+          <Square v-if="isPreviewing || isPreviewPending" :size="13" aria-hidden="true" />
+          <Headphones v-else :size="13" aria-hidden="true" />
+          {{ isPreviewing || isPreviewPending ? '停止试听' : '听本段' }}
+        </button>
+      </div>
+    </header>
+
+    <div
+      ref="scrollBody"
+      class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-4 py-5 select-text"
+      data-grammar-detail-scroll
+    >
+      <div class="grammar-reading-grid min-w-0 max-w-full">
+        <section class="min-w-0 max-w-full" aria-labelledby="grammar-source-heading">
+          <h3
+            id="grammar-source-heading"
+            class="text-[11px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
+          >
+            原文
+          </h3>
+          <ol class="mt-2.5 space-y-1.5" aria-label="本段完整原文">
+            <li
+              v-for="line in block.sourceLines"
+              :key="line.lineId"
+              class="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_56px] items-center gap-2 whitespace-pre-wrap text-[15px] font-normal leading-7 [overflow-wrap:anywhere]"
+              :class="currentLineId === line.lineId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
+              :aria-current="currentLineId === line.lineId ? 'true' : undefined"
+              :data-grammar-source-line-id="line.lineId"
+            >
+              <span class="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
+                {{ line.text }}
+              </span>
+              <span class="flex h-4 items-center justify-end text-[10px] leading-4">
+                <span v-if="currentLineId === line.lineId" class="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Volume2 :size="11" aria-hidden="true" />
+                  {{ isPreviewPending ? '起句' : '当前句' }}
+                </span>
+              </span>
+            </li>
+          </ol>
+        </section>
+
+        <section class="grammar-reading-meaning min-w-0 max-w-full" aria-labelledby="grammar-meaning-heading">
+          <h3
+            id="grammar-meaning-heading"
+            class="text-[11px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
+          >
+            整段意思
+          </h3>
+          <p
+            class="mt-2.5 min-w-0 max-w-full whitespace-pre-wrap text-[13px] leading-6 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            {{ block.block.meaning }}
+          </p>
+        </section>
+      </div>
+
+      <div
+        v-if="blockLabels.length > 0 || readableRegister"
+        class="mt-5 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--ok-divider)] pt-4"
+      >
+        <span v-if="readableRegister" class="text-[11px] text-[var(--ok-text-muted)]">
+          语体：{{ readableRegister }}
+        </span>
+        <span
+          v-for="(label, labelIndex) in blockLabels"
+          :key="`${label.raw}-${labelIndex}`"
+          class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+        >
+          {{ label.text }}
+        </span>
+      </div>
+
+      <section
+        v-if="block.phrases.length > 0"
+        class="mt-5 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-4"
+        aria-labelledby="grammar-structure-heading"
+      >
+        <h3 id="grammar-structure-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">语法结构</h3>
+        <article
+          v-for="phrase in block.phrases"
+          :key="phrase.phrase.phraseId"
+          class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
+        >
+          <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+            <p
+              class="min-w-0 text-[13px] font-medium [overflow-wrap:anywhere]"
+              :class="phraseIsActive(phrase) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
+            >
+              <span
+                v-for="(segment, segmentIndex) in phrase.surfaceSegments"
+                :key="segmentIndex"
+                :class="
+                  phrase.phrase.sourceSegments.some((source) => source.lineId === currentLineId)
+                    ? 'text-[var(--ok-brand-text)]'
+                    : undefined
+                "
+              >
+                {{ segment.text }}
+              </span>
+            </p>
+            <span
+              class="inline-flex shrink-0 items-center rounded-md bg-[var(--ok-brand-subtle)] px-1.5 py-0.5 text-[10px] font-medium leading-4 text-[var(--ok-brand-text)]"
+            >
+              {{ grammarPhraseKindLabel(phrase.phrase.kind) }}
+            </span>
+            <span
+              v-if="grammarRoleText(phrase.phrase.role)"
+              class="min-w-0 text-[11px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            >
+              {{ grammarRoleText(phrase.phrase.role) }}
+            </span>
+          </div>
+          <p
+            class="mt-1.5 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            {{ phrase.phrase.explanation }}
+          </p>
+          <p
+            v-if="hasGrammarText(phrase.phrase.gloss)"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            释义：{{ phrase.phrase.gloss }}
+          </p>
+          <p
+            v-if="hasGrammarText(phrase.phrase.notes)"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            {{ phrase.phrase.notes }}
+          </p>
+          <p
+            v-if="phrase.phrase.alternatives?.length"
+            class="mt-1 min-w-0 max-w-full text-[11px] leading-5 text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
+          >
+            其他可能：{{ phrase.phrase.alternatives.join('；') }}
+          </p>
+          <div
+            v-if="phrase.sourceLines.length > 1"
+            class="mt-2 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-2"
+          >
+            <p class="text-[10px] tracking-[0.08em] text-[var(--ok-text-muted)]">跨行来源</p>
+            <p
+              v-for="sourceLine in phrase.sourceLines"
+              :key="sourceLine.lineId"
+              class="mt-1 min-w-0 whitespace-pre-wrap text-[11px] leading-5 [overflow-wrap:anywhere]"
+              :class="
+                sourceLine.lineId === currentLineId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-secondary)]'
+              "
+            >
+              {{ sourceLine.segmentText }}
+            </p>
+          </div>
+          <div v-if="visibleGrammarLabels(phrase.labels).length > 0" class="mt-2 flex min-w-0 flex-wrap gap-1.5">
+            <span
+              v-for="(label, labelIndex) in visibleGrammarLabels(phrase.labels)"
+              :key="`${label.raw}-${labelIndex}`"
+              class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            >
+              {{ label.text }}
+            </span>
+          </div>
+        </article>
+      </section>
+
+      <section
+        v-if="hasGrammarText(block.block.notes) || block.notes.length > 0"
+        class="mt-5 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-4"
+        aria-labelledby="grammar-notes-heading"
+      >
+        <h3 id="grammar-notes-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">语法说明</h3>
+        <p
+          v-if="hasGrammarText(block.block.notes)"
+          class="mt-2 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+        >
+          {{ block.block.notes }}
+        </p>
+        <article
+          v-for="note in block.notes"
+          :key="note.noteId"
+          class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
+        >
+          <p
+            class="min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            {{ note.explanation }}
+          </p>
+          <p
+            v-if="note.scope.phraseId"
+            class="mt-1 min-w-0 text-[10px] text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
+          >
+            关联结构：{{ phraseSurface(note.scope.phraseId) }}
+          </p>
+          <div
+            v-if="visibleGrammarLabels(noteLabels(note.labels)).length > 0"
+            class="mt-2 flex min-w-0 flex-wrap gap-1.5"
+          >
+            <span
+              v-for="(label, labelIndex) in visibleGrammarLabels(noteLabels(note.labels))"
+              :key="`${label.raw}-${labelIndex}`"
+              class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            >
+              {{ label.text }}
+            </span>
+          </div>
+        </article>
+      </section>
+
+      <section
+        v-if="block.uncertainties.length > 0 || block.relations.length > 0"
+        class="mt-5 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-4"
+        aria-labelledby="grammar-context-heading"
+      >
+        <h3 id="grammar-context-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">补充信息</h3>
+
+        <article
+          v-for="uncertainty in block.uncertainties"
+          :key="uncertainty.uncertaintyId"
+          class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
+        >
+          <p class="text-[10px] text-[var(--ok-text-muted)]">
+            {{ grammarUncertaintyKindLabel(uncertainty.kind) }}
+          </p>
+          <p
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            {{ uncertainty.message }}
+          </p>
+          <p
+            v-if="uncertainty.alternatives.length > 0"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[11px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            替代理解：{{ uncertainty.alternatives.join('；') }}
+          </p>
+        </article>
+
+        <article
+          v-for="relation in block.relations"
+          :key="relation.relation.relationId"
+          class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
+        >
+          <p class="flex min-w-0 flex-wrap items-center gap-2 text-[12px] font-medium text-[var(--ok-text-primary)]">
+            <span class="min-w-0 [overflow-wrap:anywhere]">{{ relation.fromSurface }}</span>
+            <span class="text-[var(--ok-text-muted)]" aria-hidden="true">→</span>
+            <span class="min-w-0 [overflow-wrap:anywhere]">{{ relation.toSurface }}</span>
+          </p>
+          <p
+            v-if="relation.relation.explanation"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          >
+            {{ relation.relation.explanation }}
+          </p>
+          <div v-if="visibleGrammarLabels(relation.labels).length > 0" class="mt-2 flex min-w-0 flex-wrap gap-1.5">
+            <span
+              v-for="(label, labelIndex) in visibleGrammarLabels(relation.labels)"
+              :key="`${label.raw}-${labelIndex}`"
+              class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            >
+              {{ label.text }}
+            </span>
+          </div>
+        </article>
+      </section>
+
+      <p
+        v-if="!hasDetails"
+        class="mt-5 border-t border-[var(--ok-divider)] pt-4 text-[12px] leading-5 text-[var(--ok-text-muted)]"
+      >
+        此段没有额外语法说明。
+      </p>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from 'vue';
+import { ArrowLeft, Headphones, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
+import type { GrammarLabel } from '@okashi/core';
+import type { GrammarBlockPresentation } from '../utils/grammarPanel.js';
+import {
+  grammarPhraseKindLabel,
+  grammarRoleText,
+  grammarUncertaintyKindLabel,
+  hasGrammarBlockDetails,
+  hasGrammarText,
+  presentGrammarLabels,
+  presentGrammarRegister,
+  visibleGrammarLabels
+} from '../utils/grammarPanel.js';
+import { findLineIndexAtOrBefore } from '../utils/lyricLines.js';
+import { formatTime } from '../utils/playbackTime.js';
+
+interface Props {
+  block: GrammarBlockPresentation;
+  ordinal: number | null;
+  overlaps: boolean;
+  playbackCueSuppressed: boolean;
+  isPreviewing: boolean;
+  isPreviewPending: boolean;
+  shadowPlaybackTime: number | null;
+  focusOnMount: boolean;
+  previewDisabled: boolean;
+}
+
+const props = defineProps<Props>();
+
+defineEmits<{
+  back: [];
+  'toggle-preview': [blockId: string];
+}>();
+
+const scrollBody = ref<HTMLElement | null>(null);
+const heading = ref<HTMLElement | null>(null);
+const isLearningBlock = computed(() => props.ordinal !== null);
+const title = computed(() => (props.ordinal === null ? '歌曲信息' : `第 ${props.ordinal} 段`));
+const showPlaybackCue = computed(
+  () =>
+    isLearningBlock.value &&
+    props.block.active &&
+    !props.playbackCueSuppressed &&
+    !props.isPreviewing &&
+    !props.isPreviewPending
+);
+const sourceLinesByTime = computed(() =>
+  props.block.sourceLines
+    .map((line, index) => ({ line, index }))
+    .sort((left, right) => left.line.time - right.line.time || left.index - right.index)
+    .map((entry) => entry.line)
+);
+const previewLineId = computed(() => {
+  if (!isLearningBlock.value) {
+    return null;
+  }
+  if (props.isPreviewPending) {
+    return sourceLinesByTime.value[0]?.lineId ?? null;
+  }
+  if (!props.isPreviewing || props.shadowPlaybackTime === null) {
+    return null;
+  }
+  const index = findLineIndexAtOrBefore(sourceLinesByTime.value, props.shadowPlaybackTime);
+  return index >= 0 ? sourceLinesByTime.value[index].lineId : null;
+});
+const currentLineId = computed(() => {
+  if (previewLineId.value !== null) {
+    return previewLineId.value;
+  }
+  if (!showPlaybackCue.value) {
+    return null;
+  }
+  return props.block.sourceLines.find((line) => line.active)?.lineId ?? null;
+});
+const blockLabels = computed(() => visibleGrammarLabels(props.block.labels));
+const readableRegister = computed(() => presentGrammarRegister(props.block.block.register));
+const hasDetails = computed(() => hasGrammarBlockDetails(props.block));
+const headingId = computed(() => `grammar-detail-heading-${props.block.block.blockId}`);
+const blockRangeLabel = computed(
+  () => `${formatTime(props.block.block.startTimeMs / 1000)}–${formatTime(props.block.block.endTimeMs / 1000)}`
+);
+
+function phraseSurface(phraseId: string): string {
+  return props.block.phrases.find((phrase) => phrase.phrase.phraseId === phraseId)?.phrase.surface ?? phraseId;
+}
+
+function noteLabels(labels: GrammarLabel[]) {
+  return presentGrammarLabels(labels);
+}
+
+function phraseIsActive(phrase: GrammarBlockPresentation['phrases'][number]): boolean {
+  return (
+    currentLineId.value !== null &&
+    phrase.phrase.sourceSegments.some((sourceLine) => sourceLine.lineId === currentLineId.value)
+  );
+}
+
+onMounted(() => {
+  void nextTick(() => {
+    if (scrollBody.value) {
+      scrollBody.value.scrollTop = 0;
+    }
+    if (props.focusOnMount) {
+      heading.value?.focus({ preventScroll: true });
+    }
+  });
+});
+</script>
+
+<style scoped>
+.grammar-reading-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+
+@container (min-width: 640px) {
+  .grammar-reading-grid {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+    gap: 24px;
+  }
+
+  .grammar-reading-meaning {
+    border-left: 1px solid var(--ok-divider);
+    padding-left: 24px;
+  }
+}
+</style>

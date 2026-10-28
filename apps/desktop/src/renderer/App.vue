@@ -144,6 +144,8 @@
       :word-popup-position="wordPopupPosition"
       :is-shadow-playing="isShadowPlaying"
       :shadow-active-key="shadowActiveKey"
+      :shadow-pending-key="shadowPendingKey"
+      :shadow-playback-time="shadowPlaybackTime"
       :shadow-is-looping="shadowIsLooping"
       :format-time="formatTime"
       :set-lyrics-container-ref="setLyricsContainerRef"
@@ -641,6 +643,9 @@ const tokenizationSync = useTokenizationSync({
   isNowPlayingOpen: panels.isNowPlayingOpen,
   nowPlayingLeftTab: panels.nowPlayingLeftTab,
   lyricPanelMode: lyrics.lyricPanelMode,
+  displayedSongLines: currentMediaDisplayLines,
+  shadowPlaybackTime: shadow.shadowPlaybackTime,
+  shadowRequestedSegmentStart: shadow.shadowRequestedSegmentStart,
   shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart
 });
 
@@ -1323,6 +1328,8 @@ const {
 const {
   isShadowPlaying,
   shadowActiveKey,
+  shadowPendingKey,
+  shadowPlaybackTime,
   shadowIsLooping,
   playSingleLine: playSingleLineInSong,
   loopSingleLine: loopSingleLineInSong,

@@ -96,6 +96,33 @@ export function findDisplayLineIndex(lines: DisplayLyricLine[], time: number): n
 }
 
 /**
+ * 播放时间对应的歌词行：最后一个 `line.time <= time`，空数组返回 -1。
+ * 早于第一行时按第一行处理；调用方必须传入按时间升序的数组。
+ */
+export function findLineIndexAtOrBefore(lines: readonly { time: number }[], time: number): number {
+  if (lines.length === 0 || !Number.isFinite(time)) {
+    return -1;
+  }
+  if (time < lines[0].time) {
+    return 0;
+  }
+
+  let low = 0;
+  let high = lines.length - 1;
+  let result = 0;
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2);
+    if (lines[middle].time <= time) {
+      result = middle;
+      low = middle + 1;
+    } else {
+      high = middle - 1;
+    }
+  }
+  return result;
+}
+
+/**
  * 第 index 行的播放结束时间 —— **结束时间的唯一口径**（三级，按优先级）：
  *
  * 1. 本行**自带**的 `endTime`（字幕源文件给了结束时间，ADR-0032）→ 原样使用，

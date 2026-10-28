@@ -73,7 +73,7 @@ type GrammarSidecarResult =
 - Main reads at most 2 MiB for the sidecar and 4 MiB for the LRC, rejects
   invalid UTF-8, and rejects symlinked or escaped sidecars.
 
-### Renderer entry and active-line behavior
+### Renderer entry and paragraph-reading behavior
 
 - Entry is visible only for `ready`, `invalid`, or `stale`. `missing` and
   `unsupported` add no learning-panel entry.
@@ -92,9 +92,112 @@ type GrammarSidecarResult =
   (`enrich`) and `view` (`metadata` / duration) events must leave the visible
   grammar result and the selected tab untouched.
 - While the grammar result is loading, being refetched, or in an error state,
-  the selected 「语法学习」 tab must stay selected. Reset to 「滚动歌词」 only
+  the selected 「段落解析」 tab must stay selected. Reset to 「滚动歌词」 only
   when the current song explicitly reports `missing` / `unsupported`, or when
   the panel is closed/idle. Empty `result` during loading is not a reset signal.
+- A `ready` panel has two explicit views: a compact block **overview** and a
+  block **detail page**. `GrammarBlockV1` is the only learning list unit. Do not
+  render a lyric-sentence index, a single-sentence focus view, a duplicate
+  current-playback card, an internal panel title above the overview, or an
+  inline grammar accordion.
+- Learning blocks are ordered by `startTimeMs`, then analysis document order.
+  Number them deterministically as 「第 N 段」 after excluding metadata blocks.
+- Identify `discourse:metadata` blocks by label fact
+  (`namespace === 'discourse' && key === 'metadata'`), not by block id or time.
+  Render every metadata block as its own low-weight 「歌曲信息」 navigation row
+  at the top; they receive no study ordinal and no block preview control.
+  Metadata opens the same detail surface but never presents a time range or
+  「听本段」.
+- Each learning overview row is a single native `<button>` containing:
+  block ordinal, time range, a one-line source-text preview, real source-line /
+  grammar-point counts, state cues, and a chevron. It must not contain complete
+  source lines, `meaning`, grammar detail, preview controls, or nested buttons.
+- The overview has one vertical scroll surface. Every row must satisfy
+  `width <= reader content width`; active styling is painted on the bounded row
+  only. Never apply `--ok-brand-subtle` to a section containing the full block or
+  to the detail reading surface.
+- Activating a learning or metadata row opens that block's detail view. Keep the
+  overview mounted with `v-show` so returning restores its `scrollTop` and focus
+  the originating row. Entering detail scrolls the detail body to the top and
+  moves focus to its stable heading.
+- Detail uses a fixed header and one vertical scroll body. The reading area pairs
+  the complete source-line group with the complete `meaning` under 「整段意思」
+  in one side-by-side grid when the grammar container is at least 640px wide; it
+  stacks source then meaning below that width. This is not per-line translation:
+  never split or fabricate alignment for `meaning`.
+- Detail header status is a fixed-slot control: reserve a `shrink-0` status rail
+  and a fixed-width preview button in the action cluster. Swapping
+  「当前段」/「准备试听」/「试听中」 must not alter title position, header height, or
+  action geometry.
+- Detail source and meaning never clamp, truncate, fixed-height, or use an inner
+  scrollbar. Use `minmax(0, ...)` grid tracks, `min-w-0` flex/grid children, and
+  break-anywhere behavior for user text so long unbroken tokens cannot overflow.
+- Render labels/register, grammar structure, grammar notes, uncertainties, and
+  relations directly below the reading area. Omit empty sections. Do not add
+  `aria-expanded`, `v-show`, 「展开语法」/「收起语法」, popovers, or nested cards for
+  grammar detail.
+- Fixed hierarchy labels and content must not differ by weight alone. Reading and
+  section headings use `--ok-brand-text`; learner-facing phrase kinds use a
+  brand-subtle/brand-text chip; grammar explanations and notes use
+  `--ok-text-secondary`; machine/auxiliary text stays muted.
+- A block may share source lines with another block. Keep every block as an
+  independent overview row, mark overlapping rows, and keep every active block
+  active. Opening one block's detail does not change playback focus or other
+  active blocks.
+- While detail is open, playback follows the active block collection: keep the
+  selected block when it is still active (overlap-safe); otherwise switch to the
+  first active learning block in document order and scroll the detail body to
+  top. Metadata is never a follow target. Auto-switch must not steal keyboard
+  focus; use a polite live region on the header. Song change, analysis revision,
+  invalid/stale state, or tab unmount resets to overview and clears selection.
+- The current block follows without stealing reading position: only scroll when
+  every active block is completely outside the viewport; use nearest/minimal
+  scrolling, never force-center a large block. A user wheel/pointer/touch
+  interaction opens a 1500ms suppression window; playback changes during that
+  window wait instead of clearing it. The scroll surface must cancel any
+  in-flight smooth-scroll animation when the user takes control.
+- A current lyric line inside the active block gets an `aria-current` plus a
+  textual/icon cue in a fixed-width trailing state column that exists on every
+  source row. Active styling must not change font-weight. The cue cell uses a
+  fixed 16px line box and the row is vertically aligned, so showing or moving the
+  cue cannot change any row's text start, available width, height, or top.
+  Colour alone is insufficient. If the line identity is ambiguous, keep the
+  paragraph readable and show no current-line marker.
+- Label projections keep `raw` data but expose a stable presentation reason and
+  `visibleInUi`. Only known translations or explicit `display` values render;
+  bare canonical `namespace:key` fallbacks are data-only. Common register and
+  role identifiers map to Chinese learner-facing terms; unknown English,
+  snake_case, and namespaced technical identifiers stay hidden.
+- Paragraph preview reuses `useShadowReading` with key
+  `grammar-block:${blockId}`. Play the complete `startTimeMs → endTimeMs` block
+  without seeking the main player; only the detail header exposes 「听本段」 and
+  the same control stops an active/pending preview. Invalid or non-positive
+  ranges disable preview. While previewing, show 「试听中」 in detail and
+  temporarily suppress the main-playback current-block/current-line cues so the
+  UI never claims two audible sources.
+- Activating a block preview must immediately pin the left tokenization surface
+  to the block's first source line, before audio metadata is ready. Publish a
+  requested segment start synchronously from `useShadowReading`; tokenization
+  must then follow the playing line via `shadowPlaybackTime`. Quantize shadow
+  time to the last lyric line with `line.time <= playbackTime`; tokenization
+  priority is playing line → actual segment start → requested segment start →
+  last pinned line. The same resolved line id drives the detail source marker
+  and phrase active state. A failed/stopped preview clears playback/requested
+  state but preserves the last line pinned by the user's preview until
+  whole-song playback, song change, or context close.
+- Preview ownership includes the request still in `useShadowReading`'s
+  metadata-probe window before `shadowActiveKey` commits; changing song,
+  invalidating the sidecar, closing the panel, or unmounting must cancel only
+  this panel's request through `stopShadowReading`, never through composable
+  internals.
+- A metadata probe that fails, is superseded, or exceeds a bounded deadline
+  must release the paragraph's pending ownership. A timeout cancels the probe
+  through `stopShadowReading` before commit; the UI must never remain on
+  「准备试听」/「停止试听」 while no preview is playing, and main playback must
+  remain untouched on the failure path.
+- A `ready` result with no learning blocks shows a quiet paragraph-empty state;
+  metadata blocks remain available when present. `invalid` / `stale` keep their
+  non-blocking diagnostics and never enter the paragraph list.
 
 ## 4. Validation & Error Matrix
 
@@ -109,6 +212,10 @@ type GrammarSidecarResult =
 | Projection hash differs because source text, timing, or physical order changed | `stale` |
 | Only LRC translation text changes | projection unchanged; stays `ready` |
 | Ambiguous `(timeMs, rawText)` match | no active line highlight; panel remains readable |
+| Block has invalid/non-positive preview range | reader remains available; preview disabled |
+| One line belongs to multiple blocks | all overview rows remain independent and active |
+| User opens a block detail | overview stays mounted; only selected block detail renders |
+| Long unbroken Sidecar text | wraps inside its grid/flex track; no horizontal overflow |
 | Panel closes and JSON changes outside the app | next open rereads and returns the new state |
 
 ## 5. Good / Base / Bad Cases
@@ -121,6 +228,11 @@ type GrammarSidecarResult =
   `songId` is a relative library path rather than a basename.
 - Bad: use `analysis.lines[activeLyricIndex]` or "first line with this time";
   same-timestamp source/translation rows make both mappings unsafe.
+- Bad: render every block's full lyrics + meaning in the overview and put
+  grammar behind a per-block accordion; the active wash expands to document
+  height and the reader loses a compact block index.
+- Bad: simulate per-line translation by splitting block-level `meaning`; that
+  invents alignment the Sidecar does not provide.
 - Bad: keep a `missing` result after closing and reopening the panel; an
   externally generated file would remain invisible for the session.
 
@@ -144,11 +256,23 @@ pnpm --filter @okashi/desktop build
 - Core tests: path derivation, line identity, projection hash, schema, spans,
   references, and HTML guard.
 - Renderer tests: entry visibility; unique active-line matching; overlapping
-  blocks; cross-line phrase segments; cache clear on close; generation guard on
-  song/corpus changes; no `v-html`.
-- Real Electron check: open the grammar tab, advance playback, confirm
-  overlapping/cross-line highlighting, then remove/corrupt/restore the JSON and
-  confirm lyrics and playback stay available.
+  blocks; cross-line phrase segments; metadata partition; stable paragraph
+  ordinals; overlap markers; valid/invalid preview ranges; cache clear on close;
+  generation guard on song/corpus changes; overview has no full meaning/grammar
+  bodies; each overview row is one button; detail contains full source + meaning
+  and no grammar disclosure; container-query/minmax/min-w-0 wrapping guards;
+  requested-segment tokenization priority and post-cancel pinning; fixed heading /
+  phrase-kind / explanation colour tokens; no sentence-list/focus components or
+  `v-html`.
+- Real Electron check: at 1920×1030 and 900×700 in both themes, verify bounded
+  overview rows with contained active wash, no horizontal overflow, row → detail
+  → back navigation and focus/scroll restoration; check wide two-column and
+  narrow stacked reading; inspect 500-character unbroken fixture text; preview
+  one block while metadata is still pending and verify the left tokenization
+  panel has already switched to its first source line; confirm heading/chip/body
+  contrast in both themes; advance playback to test nearest-follow and
+  manual-scroll suppression; then remove/corrupt/restore the JSON and confirm
+  lyrics and playback stay available.
 
 ## 7. Wrong vs Correct
 

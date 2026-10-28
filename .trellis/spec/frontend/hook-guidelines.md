@@ -186,13 +186,22 @@ computed 的惰性 + 消费者 watcher 会让值自动补上；元素尚未 atta
 1. 探测段**先把本模块的播放状态清空**再等就绪。不清 ⇒ 探测窗口内 UI 说"在播旧的那句"而实际无声，
    失败后这句谎一直挂着。清了 ⇒ 窗口内读数是"什么都没在播、主音频仍在播"，两句都是真话。
 2. 因为两个提交态 ref 推迟到探测成功后才写，"同 key 再点 = 停止"那条判定看不见在途请求 ⇒
-   **必须有在途身份**（本仓用闭包内 `pendingKey`，每个实例一份，与世代号同生命周期），
-   否则探测期间的重复点击会被误判成"切换目标"而再起一次探测。
-3. 作废路径要与世代自增**同拍**清在途身份（`stopShadowReading`），否则残留的 `pendingKey` 会把
+   **必须有每个实例一份、与世代号同生命周期的在途身份**；`useShadowReading` 将其公开为
+   `shadowPendingKey`，让 UI owner 能在提交态变化前区分仍在探测、失败与已被取代。
+   否则探测期间的重复点击会被误判成"切换目标"而再起一次探测，UI 也可能永久停在「准备试听」。
+3. 作废路径要与世代自增**同拍**清在途身份（`stopShadowReading`），否则残留的 `shadowPendingKey` 会把
    停止后"再点同一行"永久误判成"取消在途"，那一行再也播不起来。
 4. 提交段里跨路副作用保持**相邻**（`pauseMainAudio()` → `stopOtherPlayback?.()`，ADR-0026 决策 1 表格）。
 5. 音量/倍速这类**只动自己元素**的写入可以留在探测段（不构成跨路副作用），且必须原样写注入值，
    不许在消费者里再乘一次（见上一条 Convention 与 ADR-0040）。
+6. 媒体元素的错误是终态：同一 `src` 重试前必须显式 `load()` 重开加载算法，否则浏览器不会再次派发
+   `loadedmetadata` / `error`，表现为第二次点击永久等待。UI 侧仍需有有界超时兜底，不能只靠事件。
+7. 依赖影子播放驱动左栏分词时，必须同时公开**请求目标起点**
+   `shadowRequestedSegmentStart`：它在探测前同步写入，`shadowCurrentSegmentStart` 只在真正
+   seek 后写入。块试听还要公开 `shadowPlaybackTime`（`timeupdate` 更新），把时间量化为
+   “最后一个 `time <= 播放时间` 的歌词行”后驱动分词；优先级为当前播放行 → 实际段起点 →
+   请求起点 → 最近钉住行。否则用户点击后要等 `loadedmetadata` 才切换语言上下文，而且块播放
+   越过下一句时左栏与右侧原文不会同步推进。
 
 **验证**：跨路副作用的**调用次序**用序号断言，不用"调用过"断言 —— `tests/shadow-reading.test.mjs`
 用一条全局事件序列证明 `loadedmetadata < pauseMainAudio` 且 `stopOtherPlayback === pauseMainAudio + 1`。

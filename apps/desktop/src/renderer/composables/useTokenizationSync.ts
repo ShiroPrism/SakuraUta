@@ -1,6 +1,7 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
 import type { NowPlayingLeftTab } from '../types/ui.js';
+import { findLineIndexAtOrBefore } from '../utils/lyricLines.js';
 
 interface UseTokenizationSyncOptions {
   playingSongId: Ref<string>;
@@ -8,16 +9,22 @@ interface UseTokenizationSyncOptions {
   isNowPlayingOpen: Ref<boolean>;
   nowPlayingLeftTab: Ref<NowPlayingLeftTab>;
   lyricPanelMode: Ref<LyricPanelMode>;
-  /** 影子播放（歌词元信息面板的单句朗读）当前句起点；null = 未在影子播放。 */
+  displayedSongLines: Ref<readonly { time: number }[]>;
+  /** 影子元素当前播放时间；timeupdate 逐行推进。 */
+  shadowPlaybackTime: Ref<number | null>;
+  /** 影子播放请求的第一段起点；在 metadata probe 前同步发布。 */
+  shadowRequestedSegmentStart: Ref<number | null>;
+  /** 影子播放真正 seek 后的当前段起点；null = 未处于影子播放。 */
   shadowCurrentSegmentStart: Ref<number | null>;
 }
 
 /**
  * 分词面板的同步口径：面板何时可见、按哪一行同步。
  *
- * 两处输入之间存在优先级——影子播放（forcedLineTime）播放到哪一行，分词就跟到哪一行，
- * 优先于「手动钉住的行」（metadataPinnedTokenLineTime）。钉住只在影子播放停止后生效，
- * 且在「回到时间轴模式并开始播放」或切歌时解除。
+ * 影子播放输入之间存在固定优先级：当前播放行 → 实际段起点 → metadata probe 前的请求起点
+ * → 最近钉住的行。所有时间先量化为歌词行自身的时间戳，避免 timeupdate 触发无谓取数。
+ * 当前行一出现就同步钉住，因此 probe 失败/停止后仍保留最后阅读上下文；只有
+ * 「回到时间轴模式并开始播放」或切歌才解除。
  */
 export function useTokenizationSync(options: UseTokenizationSyncOptions) {
   const metadataPinnedTokenLineTime = ref<number | null>(null);
@@ -26,19 +33,34 @@ export function useTokenizationSync(options: UseTokenizationSyncOptions) {
     () => options.isNowPlayingOpen.value && options.nowPlayingLeftTab.value === 'tokenization'
   );
 
-  const forcedLineTime = computed(() => {
-    if (options.shadowCurrentSegmentStart.value !== null) {
-      return options.shadowCurrentSegmentStart.value;
+  const resolveLineTime = (rawTime: number | null): number | null => {
+    if (rawTime === null) {
+      return null;
     }
+    const lines = options.displayedSongLines.value;
+    const index = findLineIndexAtOrBefore(lines, rawTime);
+    return index >= 0 ? lines[index].time : null;
+  };
 
-    return metadataPinnedTokenLineTime.value;
+  const shadowLineTime = computed(() => {
+    return (
+      resolveLineTime(options.shadowPlaybackTime.value) ??
+      resolveLineTime(options.shadowCurrentSegmentStart.value) ??
+      resolveLineTime(options.shadowRequestedSegmentStart.value)
+    );
   });
 
-  watch(options.shadowCurrentSegmentStart, (segmentStart) => {
-    if (segmentStart !== null) {
-      metadataPinnedTokenLineTime.value = segmentStart;
-    }
-  });
+  const forcedLineTime = computed(() => shadowLineTime.value ?? metadataPinnedTokenLineTime.value);
+
+  watch(
+    shadowLineTime,
+    (lineTime) => {
+      if (lineTime !== null) {
+        metadataPinnedTokenLineTime.value = lineTime;
+      }
+    },
+    { flush: 'sync' }
+  );
 
   watch([options.lyricPanelMode, options.isPlaying], ([panelMode, playing]) => {
     if (panelMode === 'timeline' && playing) {

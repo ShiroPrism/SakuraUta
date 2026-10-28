@@ -163,6 +163,12 @@
               :active-lyric-index="activeLyricIndex"
               :is-loading="grammarIsLoading"
               :error="grammarError"
+              :is-shadow-playing="isShadowPlaying"
+              :shadow-active-key="shadowActiveKey ?? ''"
+              :shadow-pending-key="shadowPendingKey"
+              :shadow-playback-time="shadowPlaybackTime"
+              :play-single-line="playSingleLine"
+              :stop-shadow-reading="stopShadowReading"
             />
           </div>
         </div>
@@ -281,6 +287,8 @@ interface Props {
   wordPopupPosition: Point;
   isShadowPlaying: boolean;
   shadowActiveKey: string | null;
+  shadowPendingKey: string;
+  shadowPlaybackTime: number | null;
   shadowIsLooping: boolean;
   formatTime: (seconds: number) => string;
   setLyricsContainerRef: (element: Element | ComponentPublicInstance | null) => void;
@@ -328,13 +336,13 @@ const lyricsPanelMode = computed<'timeline' | 'metadata'>(() =>
 const grammarEntryVisible = computed(() => isGrammarPanelEntryVisible(props.grammarResult));
 const rightTabs = computed(() =>
   grammarEntryVisible.value || rightTab.value === 'grammar'
-    ? [...RIGHT_TABS, { id: 'grammar' as const, label: '语法学习' }]
+    ? [...RIGHT_TABS, { id: 'grammar' as const, label: '段落解析' }]
     : RIGHT_TABS
 );
 
 /**
  * 页签回退只在「明确不可用」时发生：加载中/请求出错/重取期间结果短暂为空都不回退，
- * 否则曲库事件会让用户正看着的「语法学习」跳回「滚动歌词」（0.56.1 实机事故）。
+ * 否则曲库事件会让用户正看着的「段落解析」跳回「滚动歌词」（0.56.1 实机事故）。
  */
 watch(
   [() => props.grammarResult, () => props.grammarIsLoading, () => props.grammarError],

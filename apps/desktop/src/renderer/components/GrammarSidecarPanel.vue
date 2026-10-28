@@ -1,36 +1,27 @@
 <template>
-  <div class="flex h-full min-h-0 flex-col overflow-hidden" data-testid="grammar-sidecar-panel">
-    <div class="flex flex-none items-start justify-between gap-3 pb-3">
-      <div class="min-w-0">
-        <p class="text-[11px] tracking-[0.24em] text-[var(--ok-text-muted)]">GRAMMAR STUDY</p>
-        <h3 class="mt-1 text-sm font-semibold text-[var(--ok-text-primary)]">歌词语法学习</h3>
-      </div>
-      <span
-        v-if="status === 'ready'"
-        class="shrink-0 rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 py-1 text-[11px] text-[var(--ok-brand-text)]"
-      >
-        只读分析
-      </span>
-    </div>
-
+  <div
+    class="grammar-sidecar-panel flex h-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden"
+    data-testid="grammar-sidecar-panel"
+  >
     <div
       v-if="panelState === 'loading'"
       class="grid min-h-0 flex-1 place-items-center text-sm text-[var(--ok-text-secondary)]"
+      role="status"
     >
       正在读取语法分析...
     </div>
 
     <div
       v-else-if="panelState === 'error'"
-      class="rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-4 py-3 text-sm text-[var(--ok-danger)]"
-      role="status"
+      class="mt-3 rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-4 py-3 text-sm text-[var(--ok-danger)]"
+      role="alert"
     >
       {{ error }}
     </div>
 
     <div
       v-else-if="panelState === 'idle'"
-      class="rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs leading-5 text-[var(--ok-text-muted)]"
+      class="mt-3 rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs leading-5 text-[var(--ok-text-muted)]"
       role="status"
     >
       播放本地 LRC 音频后会读取同名语法分析。
@@ -38,7 +29,7 @@
 
     <div
       v-else-if="panelState !== 'ready'"
-      class="rounded-[10px] border px-4 py-3"
+      class="mt-3 rounded-[10px] border px-4 py-3"
       :class="
         statusMessage.tone === 'warning'
           ? 'border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)]'
@@ -61,305 +52,49 @@
       </p>
     </div>
 
-    <div v-else-if="presentation" class="ok-scroll min-h-0 flex-1 space-y-3 overflow-y-auto pr-1 select-text">
-      <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3">
-        <div class="flex items-center justify-between gap-2">
-          <span class="text-[11px] uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">当前播放</span>
-          <span class="text-[11px] text-[var(--ok-text-muted)]">
-            {{ presentation.activeBlockIds.length }} 个相关块
-          </span>
-        </div>
-        <p v-if="activeLines.length === 0" class="mt-2 text-xs text-[var(--ok-text-secondary)]">
-          播放推进后，这里会跟随当前歌词行定位。
-        </p>
-        <p
-          v-for="line in activeLines"
-          :key="line.lineId"
-          class="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-brand-text)]"
-          aria-current="true"
-        >
-          {{ line.text }}
-        </p>
-      </section>
+    <template v-else-if="presentation && partition">
+      <GrammarBlockListPanel
+        v-show="view === 'overview'"
+        ref="listPanel"
+        :metadata-blocks="partition.metadataBlocks"
+        :learning-blocks="partition.learningBlocks"
+        :active-block-ids="activeLearningBlockIds"
+        :playback-cue-suppressed="previewingBlockId !== null"
+        :follow-enabled="view === 'overview'"
+        @select-block="openBlockDetail"
+      />
 
-      <section
-        v-if="presentation.blocks.length === 0"
-        class="rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs text-[var(--ok-text-secondary)]"
-      >
-        语法分析中没有可显示的语义块。
-      </section>
-
-      <section
-        v-for="block in presentation.blocks"
-        :key="block.block.blockId"
-        class="rounded-[10px] border p-3 transition-colors duration-[var(--ok-motion-quick)]"
-        :class="
-          block.active
-            ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
-            : 'border-[var(--ok-border)] bg-[var(--ok-surface-2)]'
-        "
-        :data-grammar-block-id="block.block.blockId"
-        :aria-current="block.active ? 'true' : undefined"
-      >
-        <div class="flex flex-wrap items-center gap-1.5">
-          <span class="text-sm font-semibold text-[var(--ok-text-primary)]">
-            {{ blockRangeLabel(block.block) }}
-          </span>
-          <span
-            v-if="block.active"
-            class="rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-2 py-0.5 text-[10px] text-[var(--ok-brand-text)]"
-          >
-            当前
-          </span>
-          <span
-            v-if="block.block.register"
-            class="rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
-          >
-            {{ block.block.register }}
-          </span>
-          <span class="text-[10px] text-[var(--ok-text-muted)]">
-            置信 {{ confidencePercent(block.block.confidence) }}%
-          </span>
-        </div>
-
-        <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-primary)]">
-          {{ block.block.meaning }}
-        </p>
-        <p
-          v-if="block.block.notes"
-          class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-secondary)]"
-        >
-          {{ block.block.notes }}
-        </p>
-
-        <div v-if="block.labels.length > 0" class="mt-2 flex flex-wrap gap-1.5">
-          <span
-            v-for="(label, labelIndex) in block.labels"
-            :key="`${label.raw}-${labelIndex}`"
-            class="rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
-            :title="label.raw"
-          >
-            {{ label.text }}
-          </span>
-        </div>
-
-        <div class="mt-3 space-y-1.5 border-t border-[var(--ok-divider)] pt-2">
-          <p class="text-[11px] uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">SOURCE LINES</p>
-          <p
-            v-for="line in block.sourceLines"
-            :key="line.lineId"
-            class="flex gap-2 rounded-lg px-1 py-0.5 text-xs leading-5"
-            :class="line.active ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-secondary)]'"
-            :data-grammar-source-line-id="line.lineId"
-          >
-            <span class="shrink-0 font-mono text-[10px] tabular-nums text-[var(--ok-text-muted)]">
-              {{ formatSeconds(line.time) }}
-            </span>
-            <span class="min-w-0 whitespace-pre-wrap break-words">{{ line.text }}</span>
-          </p>
-        </div>
-
-        <div v-if="block.phrases.length > 0" class="mt-3 space-y-2">
-          <p class="text-[11px] uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">PHRASES</p>
-          <article
-            v-for="phrase in block.phrases"
-            :key="phrase.phrase.phraseId"
-            class="rounded-[10px] border p-2.5"
-            :class="
-              phrase.active
-                ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)]'
-                : 'border-[var(--ok-divider)] bg-[var(--ok-surface-1)]'
-            "
-            :data-testid="phrase.dataTestId"
-            :aria-current="phrase.active ? 'true' : undefined"
-          >
-            <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-sm font-medium">
-                <span
-                  v-for="(segment, segmentIndex) in phrase.surfaceSegments"
-                  :key="segmentIndex"
-                  :class="segment.active ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
-                >
-                  {{ segment.text }}
-                </span>
-              </span>
-              <span
-                class="rounded-full border border-[var(--ok-control-border)] px-1.5 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
-              >
-                {{ phraseKindLabel(phrase.phrase.kind) }}
-              </span>
-              <span
-                v-if="phrase.active"
-                class="rounded-full border border-[var(--ok-brand-muted)] px-1.5 py-0.5 text-[10px] text-[var(--ok-brand-text)]"
-              >
-                当前
-              </span>
-              <span class="text-[10px] text-[var(--ok-text-muted)]">
-                置信 {{ confidencePercent(phrase.phrase.confidence) }}%
-              </span>
-            </div>
-            <p class="mt-1 text-xs text-[var(--ok-text-secondary)]">{{ roleText(phrase.phrase.role) }}</p>
-            <p class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-primary)]">
-              {{ phrase.phrase.explanation }}
-            </p>
-            <p
-              v-if="phrase.phrase.gloss"
-              class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-secondary)]"
-            >
-              释义：{{ phrase.phrase.gloss }}
-            </p>
-            <p
-              v-if="phrase.phrase.notes"
-              class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-secondary)]"
-            >
-              {{ phrase.phrase.notes }}
-            </p>
-            <p v-if="phrase.phrase.alternatives?.length" class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
-              其他可能：{{ phrase.phrase.alternatives.join('；') }}
-            </p>
-            <div
-              v-if="phrase.sourceLines.length > 1"
-              class="mt-1 rounded-lg border border-[var(--ok-divider)] px-2 py-1"
-            >
-              <p class="text-[10px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">跨行来源</p>
-              <p
-                v-for="sourceLine in phrase.sourceLines"
-                :key="sourceLine.lineId"
-                class="mt-0.5 text-[11px] leading-4"
-                :class="sourceLine.active ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-secondary)]'"
-              >
-                <span class="mr-1 font-mono tabular-nums text-[var(--ok-text-muted)]">
-                  {{ formatSeconds(sourceLine.time) }}
-                </span>
-                <span class="whitespace-pre-wrap break-words">{{ sourceLine.segmentText }}</span>
-              </p>
-            </div>
-            <div v-if="phrase.labels.length > 0" class="mt-1 flex flex-wrap gap-1.5">
-              <span
-                v-for="(label, labelIndex) in phrase.labels"
-                :key="`${label.raw}-${labelIndex}`"
-                class="rounded-full border border-[var(--ok-control-border)] px-1.5 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
-                :title="label.raw"
-              >
-                {{ label.text }}
-              </span>
-            </div>
-          </article>
-        </div>
-
-        <div v-if="block.notes.length > 0" class="mt-3 space-y-1.5">
-          <p class="text-[11px] uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">GRAMMAR NOTES</p>
-          <div
-            v-for="note in block.notes"
-            :key="note.noteId"
-            class="rounded-[10px] border border-[var(--ok-divider)] bg-[var(--ok-surface-1)] p-2.5"
-          >
-            <p class="whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-primary)]">
-              {{ note.explanation }}
-            </p>
-            <p v-if="note.scope.phraseId" class="mt-1 text-[10px] text-[var(--ok-text-muted)]">
-              关联短语：{{ phraseSurface(note.scope.phraseId) }}
-            </p>
-            <div v-if="note.labels.length > 0" class="mt-1 flex flex-wrap gap-1.5">
-              <span
-                v-for="(label, labelIndex) in presentLabels(note.labels)"
-                :key="`${label.raw}-${labelIndex}`"
-                class="rounded-full border border-[var(--ok-control-border)] px-1.5 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
-                :title="label.raw"
-              >
-                {{ label.text }}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section
-        v-if="presentation.relations.length > 0"
-        class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3"
-      >
-        <p class="text-[11px] uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">RELATIONS</p>
-        <div class="mt-2 space-y-2">
-          <article
-            v-for="relation in presentation.relations"
-            :key="relation.relation.relationId"
-            class="rounded-[10px] border border-[var(--ok-divider)] bg-[var(--ok-surface-1)] p-2.5"
-          >
-            <p class="text-xs font-medium text-[var(--ok-text-primary)]">
-              {{ relation.fromSurface }}
-              <span class="mx-1 text-[var(--ok-text-muted)]">→</span>
-              {{ relation.toSurface }}
-            </p>
-            <p class="mt-1 text-xs text-[var(--ok-text-secondary)]">{{ relation.relation.type }}</p>
-            <p class="mt-1 text-[10px] text-[var(--ok-text-muted)]">
-              置信 {{ confidencePercent(relation.relation.confidence) }}%
-            </p>
-            <p
-              v-if="relation.relation.explanation"
-              class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-primary)]"
-            >
-              {{ relation.relation.explanation }}
-            </p>
-            <p v-if="relation.labels.length" class="mt-1 flex flex-wrap gap-1.5">
-              <span
-                v-for="(label, labelIndex) in relation.labels"
-                :key="`${label.raw}-${labelIndex}`"
-                class="rounded-full border border-[var(--ok-control-border)] px-1.5 py-0.5 text-[10px] text-[var(--ok-text-secondary)]"
-                :title="label.raw"
-              >
-                {{ label.text }}
-              </span>
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <section
-        v-if="presentation.uncertainties.length > 0"
-        class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3"
-      >
-        <p class="text-[11px] uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">UNCERTAINTIES</p>
-        <div class="mt-2 space-y-2">
-          <article
-            v-for="uncertainty in presentation.uncertainties"
-            :key="uncertainty.uncertaintyId"
-            class="rounded-[10px] border border-[var(--ok-divider)] bg-[var(--ok-surface-1)] p-2.5"
-          >
-            <p class="text-[11px] text-[var(--ok-text-muted)]">
-              {{ uncertaintyKindLabel(uncertainty.kind) }}
-              <span v-if="uncertainty.confidence !== undefined">
-                · 置信 {{ confidencePercent(uncertainty.confidence) }}%
-              </span>
-            </p>
-            <p class="mt-1 whitespace-pre-wrap break-words text-xs leading-5 text-[var(--ok-text-primary)]">
-              {{ uncertainty.message }}
-            </p>
-            <p v-if="uncertainty.alternatives.length" class="mt-1 text-xs leading-5 text-[var(--ok-text-secondary)]">
-              替代理解：{{ uncertainty.alternatives.join('；') }}
-            </p>
-          </article>
-        </div>
-      </section>
-
-      <p class="pb-1 text-[10px] leading-4 text-[var(--ok-text-muted)]">
-        分析结果由外部生成，仅作学习参考；修改歌词后需要重新生成。
-      </p>
-    </div>
+      <GrammarBlockDetailPanel
+        v-if="view === 'detail' && selectedBlock"
+        :key="selectedBlock.block.blockId"
+        :block="selectedBlock"
+        :ordinal="selectedOrdinal"
+        :overlaps="selectedOverlaps"
+        :playback-cue-suppressed="previewingBlockId !== null"
+        :is-previewing="previewingBlockId === selectedBlock.block.blockId"
+        :is-preview-pending="pendingPreviewBlockId === selectedBlock.block.blockId"
+        :shadow-playback-time="shadowPlaybackTime"
+        :focus-on-mount="focusDetailHeadingOnMount"
+        :preview-disabled="selectedBlockPreviewRange === null"
+        @back="returnToOverview"
+        @toggle-preview="toggleBlockPreview"
+      />
+    </template>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
-import type { GrammarBlockV1, GrammarLabel, GrammarSidecarResult } from '@okashi/core';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import type { GrammarSidecarResult } from '@okashi/core';
+import GrammarBlockDetailPanel from './GrammarBlockDetailPanel.vue';
+import GrammarBlockListPanel from './GrammarBlockListPanel.vue';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import {
   buildGrammarPanelPresentation,
-  confidencePercent,
-  grammarPhraseKindLabel,
-  grammarRoleText,
+  getGrammarBlockPreviewRange,
   grammarStatusMessage,
-  grammarUncertaintyKindLabel,
-  presentGrammarLabels,
+  partitionGrammarBlocks,
+  resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState
 } from '../utils/grammarPanel.js';
 
@@ -369,9 +104,24 @@ interface Props {
   activeLyricIndex: number;
   isLoading: boolean;
   error: string;
+  isShadowPlaying: boolean;
+  shadowActiveKey: string;
+  shadowPendingKey: string;
+  shadowPlaybackTime: number | null;
+  playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
+  stopShadowReading: () => void;
 }
 
+interface GrammarBlockListPanelExpose {
+  focusBlock: (blockId: string) => void;
+}
+
+type GrammarView = 'overview' | 'detail';
+
 const props = defineProps<Props>();
+
+const GRAMMAR_BLOCK_PREVIEW_PREFIX = 'grammar-block:';
+const GRAMMAR_PREVIEW_PROBE_TIMEOUT_MS = 5_000;
 
 const panelState = computed(() => resolveGrammarPanelState(props.result, props.isLoading, props.error));
 const status = computed(() => props.result?.status ?? 'missing');
@@ -381,45 +131,222 @@ const presentation = computed(() =>
     ? buildGrammarPanelPresentation(props.result.analysis, props.displayLines, props.activeLyricIndex)
     : null
 );
-const phraseSurfaceById = computed(
-  () =>
-    new Map(
-      (props.result?.status === 'ready' ? props.result.analysis.phrases : []).map((phrase) => [
-        phrase.phraseId,
-        phrase.surface
-      ])
-    )
+const partition = computed(() => (presentation.value ? partitionGrammarBlocks(presentation.value.blocks) : null));
+const activeLearningBlockIds = computed(() => {
+  const learningIds = new Set(partition.value?.learningBlocks.map((entry) => entry.block.block.blockId) ?? []);
+  return presentation.value?.activeBlockIds.filter((blockId) => learningIds.has(blockId)) ?? [];
+});
+const analysisIdentity = computed(() =>
+  props.result?.status === 'ready' ? `${props.result.analysis.source.songId}\0${props.result.projectionHash}` : null
 );
-const activeLines = computed(() => {
-  if (!presentation.value || props.activeLyricIndex < 0) {
-    return [];
+const analysis = computed(() => (props.result?.status === 'ready' ? props.result.analysis : null));
+const view = ref<GrammarView>('overview');
+const selectedBlockId = ref<string | null>(null);
+const focusDetailHeadingOnMount = ref(false);
+const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
+const pendingPreviewKey = ref<string | null>(null);
+let previewProbeTimeout: number | null = null;
+
+const selectedLearningEntry = computed(
+  () => partition.value?.learningBlocks.find((entry) => entry.block.block.blockId === selectedBlockId.value) ?? null
+);
+const selectedMetadataBlock = computed(
+  () => partition.value?.metadataBlocks.find((block) => block.block.blockId === selectedBlockId.value) ?? null
+);
+const selectedBlock = computed(() => selectedLearningEntry.value?.block ?? selectedMetadataBlock.value);
+const selectedOrdinal = computed(() => selectedLearningEntry.value?.ordinal ?? null);
+const selectedOverlaps = computed(() => selectedLearningEntry.value?.overlaps ?? false);
+const selectedBlockPreviewRange = computed(() =>
+  selectedBlock.value ? getGrammarBlockPreviewRange(selectedBlock.value.block) : null
+);
+const previewingBlockId = computed(() => {
+  if (!props.isShadowPlaying || !props.shadowActiveKey.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX)) {
+    return null;
   }
-  return presentation.value.lines.filter((line) => presentation.value?.activeLineIds.includes(line.lineId));
+  return props.shadowActiveKey.slice(GRAMMAR_BLOCK_PREVIEW_PREFIX.length);
+});
+const pendingPreviewBlockId = computed(() => {
+  if (props.isShadowPlaying && props.shadowActiveKey.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX)) {
+    return null;
+  }
+  const key = props.shadowPendingKey.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX)
+    ? props.shadowPendingKey
+    : pendingPreviewKey.value;
+  return key?.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX) ? key.slice(GRAMMAR_BLOCK_PREVIEW_PREFIX.length) : null;
 });
 
-function blockRangeLabel(block: GrammarBlockV1): string {
-  const start = formatMs(block.startTimeMs);
-  const end = formatMs(block.endTimeMs);
-  return `${start} – ${end}`;
+function grammarBlockPreviewKey(blockId: string): string {
+  return `${GRAMMAR_BLOCK_PREVIEW_PREFIX}${blockId}`;
 }
 
-function formatMs(value: number): string {
-  const totalSeconds = Math.max(0, Math.floor(value / 1000));
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+function ownsPreviewRequest(): boolean {
+  if (props.shadowPendingKey) {
+    return props.shadowPendingKey.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX);
+  }
+  if (props.shadowActiveKey || props.isShadowPlaying) {
+    return props.shadowActiveKey.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX);
+  }
+  return pendingPreviewKey.value?.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX) === true;
 }
 
-function formatSeconds(value: number): string {
-  return formatMs(Math.round(value * 1000));
+function clearPreviewProbeTimeout() {
+  if (previewProbeTimeout !== null) {
+    window.clearTimeout(previewProbeTimeout);
+    previewProbeTimeout = null;
+  }
 }
 
-function phraseSurface(phraseId: string): string {
-  return phraseSurfaceById.value.get(phraseId) ?? phraseId;
+function clearPendingPreviewOwnership() {
+  pendingPreviewKey.value = null;
+  clearPreviewProbeTimeout();
 }
 
-const phraseKindLabel = grammarPhraseKindLabel;
-const uncertaintyKindLabel = grammarUncertaintyKindLabel;
-const roleText = grammarRoleText;
-const presentLabels = (labels: GrammarLabel[]) => presentGrammarLabels(labels);
+function startPreviewProbeTimeout(key: string) {
+  clearPreviewProbeTimeout();
+  void nextTick().then(() => {
+    if (pendingPreviewKey.value !== key) {
+      return;
+    }
+    if (props.shadowPendingKey !== key) {
+      // Failure and already-ready probes can both settle before the next Vue
+      // flush. In either case local pending ownership is no longer the truth.
+      clearPendingPreviewOwnership();
+      return;
+    }
+
+    previewProbeTimeout = window.setTimeout(() => {
+      previewProbeTimeout = null;
+      if (pendingPreviewKey.value !== key) {
+        return;
+      }
+
+      const stillOurs = props.shadowPendingKey === key;
+      pendingPreviewKey.value = null;
+      if (stillOurs) {
+        // A stalled metadata probe must not leave the controls claiming a
+        // preview exists. Cancellation happens before useShadowReading commits,
+        // so the main audio was never paused by this request.
+        props.stopShadowReading();
+      }
+    }, GRAMMAR_PREVIEW_PROBE_TIMEOUT_MS);
+  });
+}
+
+function stopOwnedPreview() {
+  const owned = ownsPreviewRequest();
+  clearPendingPreviewOwnership();
+  if (owned) {
+    props.stopShadowReading();
+  }
+}
+
+function openBlockDetail(blockId: string) {
+  const exists =
+    partition.value?.learningBlocks.some((entry) => entry.block.block.blockId === blockId) ||
+    partition.value?.metadataBlocks.some((block) => block.block.blockId === blockId);
+  if (!exists) {
+    return;
+  }
+  stopOwnedPreview();
+  focusDetailHeadingOnMount.value = true;
+  selectedBlockId.value = blockId;
+  view.value = 'detail';
+}
+
+function returnToOverview() {
+  const returnBlockId = selectedBlockId.value;
+  stopOwnedPreview();
+  view.value = 'overview';
+  selectedBlockId.value = null;
+  focusDetailHeadingOnMount.value = false;
+  void nextTick(() => {
+    if (returnBlockId) {
+      listPanel.value?.focusBlock(returnBlockId);
+    }
+  });
+}
+
+function resetToOverview() {
+  stopOwnedPreview();
+  view.value = 'overview';
+  selectedBlockId.value = null;
+  focusDetailHeadingOnMount.value = false;
+}
+
+watch(
+  () => activeLearningBlockIds.value.join('\0'),
+  () => {
+    const activeBlockIds = activeLearningBlockIds.value;
+    if (view.value !== 'detail' || !partition.value || activeBlockIds.length === 0) {
+      return;
+    }
+    const targetBlockId = resolvePlaybackFollowedBlockId(
+      activeBlockIds,
+      selectedBlockId.value,
+      partition.value.learningBlocks.map((entry) => entry.block.block.blockId)
+    );
+    if (!targetBlockId || targetBlockId === selectedBlockId.value) {
+      return;
+    }
+    focusDetailHeadingOnMount.value = false;
+    selectedBlockId.value = targetBlockId;
+  }
+);
+
+function toggleBlockPreview(blockId: string) {
+  const block = presentation.value?.blocks.find((candidate) => candidate.block.blockId === blockId);
+  if (!block) {
+    return;
+  }
+  const range = getGrammarBlockPreviewRange(block.block);
+  if (!range) {
+    return;
+  }
+
+  const key = grammarBlockPreviewKey(blockId);
+  const samePendingPreview = pendingPreviewKey.value === key || props.shadowPendingKey === key;
+  const sameActivePreview = props.isShadowPlaying && props.shadowActiveKey === key;
+  if (samePendingPreview || sameActivePreview) {
+    stopOwnedPreview();
+    return;
+  }
+
+  // `useShadowReading` publishes success only after its metadata probe. Keep
+  // local pending ownership so leaving the panel can still cancel this request.
+  pendingPreviewKey.value = key;
+  startPreviewProbeTimeout(key);
+  try {
+    props.playSingleLine(range.startSec, range.endSec, key);
+  } catch {
+    clearPendingPreviewOwnership();
+    props.stopShadowReading();
+  }
+}
+
+watch([() => props.shadowPendingKey, () => props.shadowActiveKey, () => props.isShadowPlaying], ([nextPendingKey]) => {
+  const localKey = pendingPreviewKey.value;
+  if (localKey !== null && nextPendingKey !== localKey) {
+    clearPendingPreviewOwnership();
+  }
+});
+
+watch(analysisIdentity, resetToOverview);
+watch(analysis, (nextAnalysis, previousAnalysis) => {
+  if (nextAnalysis && nextAnalysis !== previousAnalysis) {
+    resetToOverview();
+  }
+});
+watch(panelState, (nextState) => {
+  if (nextState !== 'ready') {
+    resetToOverview();
+  }
+});
+
+onBeforeUnmount(stopOwnedPreview);
 </script>
+
+<style scoped>
+.grammar-sidecar-panel {
+  container-type: inline-size;
+}
+</style>

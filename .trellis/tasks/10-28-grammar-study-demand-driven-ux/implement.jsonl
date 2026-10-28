@@ -1,0 +1,9 @@
+{"file":".trellis/spec/frontend/index.md","reason":"确认 renderer 上下文边界、歌词展示唯一组件、播放互斥与语法 sidecar 入口规则。"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"约束 Vue 组件职责、Tailwind/token 样式、可访问性和状态分支实现。"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"确认 renderer 验证命令、Electron 实机限制和回归测试要求。"}
+{"file":".trellis/spec/frontend/hook-guidelines.md","reason":"复用语影子播放动作并保持播放互斥/世代契约。"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"保持 sidecar 五态、活跃行唯一映射、禁用 v-html 等既有契约。"}
+{"file":"DESIGN.md","reason":"视觉实现必须使用既有 token、表面层级、动效例外与无障碍规则。"}
+{"file":"PRODUCT.md","reason":"交互方向必须服务歌词优先、低干扰和语言学习链路。"}
+{"file":".trellis/tasks/10-28-grammar-study-demand-driven-ux/research/market-language-learning-ux.md","reason":"调研最终结论要求以 Sidecar 语法分析块为段落单位，并采用紧凑总览 → 完整详情页；不得把所有段落内容铺成连续长列表，也不得照搬 sentence mode。"}
+{"file":".trellis/tasks/10-28-grammar-study-demand-driven-ux/research/paragraph-reader-layout-review.md","reason":"独立布局评估确认当前连续块流与下拉模型错误；总览必须改为紧凑块行，详情页再呈现完整歌词组、整段意思与全部语法内容，并满足几何/极值内容断言。"}

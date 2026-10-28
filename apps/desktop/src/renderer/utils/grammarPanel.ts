@@ -6,8 +6,8 @@ import type {
   GrammarPhraseKind,
   GrammarPhraseV1,
   GrammarRelationV1,
-  GrammarUncertaintyV1,
-  GrammarSidecarResult
+  GrammarSidecarResult,
+  GrammarUncertaintyV1
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 
@@ -16,6 +16,7 @@ export interface GrammarLinePresentation {
   sourceOrder: number;
   time: number;
   text: string;
+  displayLineIndex: number | null;
 }
 
 export interface GrammarSourceLinePresentation {
@@ -32,9 +33,13 @@ export interface GrammarSurfaceSegment {
   active: boolean;
 }
 
+export type GrammarLabelPresentationReason = 'known-mapping' | 'explicit-display' | 'canonical-fallback';
+
 export interface GrammarLabelPresentation {
   raw: string;
   text: string;
+  reason: GrammarLabelPresentationReason;
+  visibleInUi: boolean;
 }
 
 export interface GrammarPhrasePresentation {
@@ -42,17 +47,6 @@ export interface GrammarPhrasePresentation {
   labels: GrammarLabelPresentation[];
   surfaceSegments: GrammarSurfaceSegment[];
   sourceLines: GrammarSourceLinePresentation[];
-  active: boolean;
-  dataTestId: string;
-}
-
-export interface GrammarBlockPresentation {
-  block: GrammarBlockV1;
-  labels: GrammarLabelPresentation[];
-  sourceLines: GrammarSourceLinePresentation[];
-  phrases: GrammarPhrasePresentation[];
-  notes: GrammarNoteV1[];
-  uncertainties: GrammarUncertaintyV1[];
   active: boolean;
 }
 
@@ -64,14 +58,44 @@ export interface GrammarRelationPresentation {
   active: boolean;
 }
 
+export interface GrammarBlockPresentation {
+  block: GrammarBlockV1;
+  labels: GrammarLabelPresentation[];
+  sourceLines: GrammarSourceLinePresentation[];
+  phrases: GrammarPhrasePresentation[];
+  notes: GrammarNoteV1[];
+  uncertainties: GrammarUncertaintyV1[];
+  relations: GrammarRelationPresentation[];
+  active: boolean;
+}
+
+export interface GrammarBlockSectionPresentation {
+  block: GrammarBlockPresentation;
+  ordinal: number;
+  overlaps: boolean;
+}
+
+export interface GrammarBlockPartition {
+  metadataBlocks: GrammarBlockPresentation[];
+  learningBlocks: GrammarBlockSectionPresentation[];
+}
+
+export interface GrammarBlockOverviewFacts {
+  previewText: string;
+  sourceLineCount: number;
+  grammarPointCount: number;
+}
+
+export interface GrammarBlockPreviewRange {
+  startSec: number;
+  endSec: number;
+}
+
 export interface GrammarPanelPresentation {
   activeBlockIds: string[];
   activePhraseIds: string[];
   activeLineIds: string[];
-  lines: GrammarLinePresentation[];
   blocks: GrammarBlockPresentation[];
-  relations: GrammarRelationPresentation[];
-  uncertainties: GrammarUncertaintyV1[];
 }
 
 export type GrammarPanelState =
@@ -98,14 +122,14 @@ export function resolveGrammarPanelState(
  * - `invalid` / `stale`：入口可见，进入后给出非阻断诊断（用户需要知道为什么不可用）；
  * - `ready`：入口可见。
  *
- * 如果用户已停在语法页而文件被删除/变为不支持，状态监听退回滚动歌词。
+ * 如果用户已停在段落解析页而文件被删除/变为不支持，状态监听退回滚动歌词。
  */
 export function isGrammarPanelEntryVisible(result: GrammarSidecarResult | null): boolean {
   return result?.status === 'ready' || result?.status === 'invalid' || result?.status === 'stale';
 }
 
 /**
- * 停在「语法学习」页签时是否应退回「滚动歌词」。
+ * 停在「段落解析」页签时是否应退回「滚动歌词」。
  *
  * 判据是**用户能否继续留在这个面**，而不是「现在有没有结果」：
  * - 加载中 / 请求出错：保留页签，让面板自己显示加载或错误（短暂无结果不等于功能消失）；
@@ -114,7 +138,7 @@ export function isGrammarPanelEntryVisible(result: GrammarSidecarResult | null):
  * - `ready` / `invalid` / `stale`：保留（后两者要展示非阻断诊断）。
  *
  * ⚠️ 别退回「`result` 为空就回退」：曲库事件重取期间 result 必然短暂为空，
- * 那正是实机上语法页签被顶回滚动歌词的机制。
+ * 那正是实机上段落解析页签被顶回滚动歌词的机制。
  */
 export function shouldResetGrammarTab(options: {
   result: GrammarSidecarResult | null;
@@ -145,35 +169,116 @@ const UNCERTAINTY_KIND_LABELS: Record<GrammarUncertaintyV1['kind'], string> = {
   other: '其他'
 };
 
+const GRAMMAR_LABEL_TRANSLATIONS: Record<string, string> = {
+  'grammar:particle': '助词',
+  'grammar:conjugation': '活用',
+  'grammar:tense': '时态',
+  'grammar:aspect': '体',
+  'grammar:politeness': '敬语',
+  'syntax:subject': '主语',
+  'syntax:object': '宾语',
+  'syntax:modifier': '修饰',
+  'discourse:contrast': '转折',
+  'discourse:cause': '原因',
+  'discourse:memory': '回忆',
+  'register:casual': '口语',
+  'register:formal': '正式'
+};
+
+const REGISTER_LABELS: Record<string, string> = {
+  introspective: '内省',
+  reflective: '内省',
+  formal: '正式',
+  casual: '口语',
+  colloquial: '口语',
+  conversational: '口语',
+  polite: '敬体',
+  neutral: '中性',
+  literary: '书面',
+  written: '书面',
+  spoken: '口语',
+  humble: '谦逊',
+  honorific: '敬语'
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  subject: '主语',
+  object: '宾语',
+  'direct-object': '直接宾语',
+  'indirect-object': '间接宾语',
+  predicate: '谓语',
+  topic: '主题',
+  modifier: '修饰',
+  verb: '动词',
+  noun: '名词',
+  adjective: '形容词',
+  adverb: '副词',
+  particle: '助词',
+  auxiliary: '助动词',
+  complement: '补语',
+  clause: '从句',
+  phrase: '短语',
+  time: '时间',
+  place: '地点',
+  reason: '原因',
+  contrast: '转折',
+  continuation: '承接',
+  connector: '连接',
+  conjunction: '连词'
+};
+
+const CJK_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const ASCII_IDENTIFIER_PATTERN = /[A-Za-z0-9_]/u;
+
+function isLearnerFacingText(value: string): boolean {
+  return CJK_PATTERN.test(value) && !ASCII_IDENTIFIER_PATTERN.test(value) && !value.includes(':');
+}
+
 /**
- * 只把生成器共同约定的少量标签译成中文。未知标签原样降级为
- * `namespace:key`（有 display 则优先 display），绝不按标签查找实现或抛错。
+ * Known labels and explicit display strings are learner-facing. A bare
+ * canonical `namespace:key` remains available as data, but is hidden in UI so
+ * generator identifiers never leak into the paragraph reader as pills.
  */
 export function presentGrammarLabel(label: GrammarLabel): GrammarLabelPresentation {
   const suppliedDisplay = label.display?.trim() ?? '';
   const canonical = `${label.namespace}:${label.key}`;
   const raw = suppliedDisplay || canonical;
   const key = `${label.namespace}:${label.key}`;
-  const common: Record<string, string> = {
-    'grammar:particle': '助词',
-    'grammar:conjugation': '活用',
-    'grammar:tense': '时态',
-    'grammar:aspect': '体',
-    'grammar:politeness': '敬语',
-    'syntax:subject': '主语',
-    'syntax:object': '宾语',
-    'syntax:modifier': '修饰',
-    'discourse:contrast': '转折',
-    'discourse:cause': '原因',
-    'discourse:memory': '回忆',
-    'register:casual': '口语',
-    'register:formal': '正式'
+  const knownText = GRAMMAR_LABEL_TRANSLATIONS[key];
+  if (knownText) {
+    return {
+      raw,
+      text: knownText,
+      reason: 'known-mapping',
+      visibleInUi: true
+    };
+  }
+  if (suppliedDisplay) {
+    return {
+      raw,
+      text: suppliedDisplay,
+      reason: 'explicit-display',
+      visibleInUi: true
+    };
+  }
+  return {
+    raw: canonical,
+    text: canonical,
+    reason: 'canonical-fallback',
+    visibleInUi: false
   };
-  return { raw, text: common[key] ?? (suppliedDisplay || raw) };
 }
 
 export function presentGrammarLabels(labels: readonly GrammarLabel[]): GrammarLabelPresentation[] {
   return labels.map(presentGrammarLabel);
+}
+
+export function visibleGrammarLabels(labels: readonly GrammarLabelPresentation[]): GrammarLabelPresentation[] {
+  return labels.filter((label) => label.visibleInUi);
+}
+
+export function hasGrammarText(value: string | null | undefined): boolean {
+  return (value?.trim().length ?? 0) > 0;
 }
 
 export function grammarPhraseKindLabel(kind: GrammarPhraseKind): string {
@@ -182,6 +287,30 @@ export function grammarPhraseKindLabel(kind: GrammarPhraseKind): string {
 
 export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV1['kind']): string {
   return UNCERTAINTY_KIND_LABELS[kind] ?? kind;
+}
+
+export function presentGrammarRegister(register: string | null | undefined): string | null {
+  const trimmed = register?.trim() ?? '';
+  if (!trimmed) {
+    return null;
+  }
+  const mapped = REGISTER_LABELS[trimmed.toLowerCase()];
+  if (mapped) {
+    return mapped;
+  }
+  return isLearnerFacingText(trimmed) ? trimmed : null;
+}
+
+export function grammarRoleText(role: string | null | undefined): string | null {
+  const trimmed = role?.trim() ?? '';
+  if (!trimmed) {
+    return null;
+  }
+  const mapped = ROLE_LABELS[trimmed.toLowerCase()];
+  if (mapped) {
+    return mapped;
+  }
+  return isLearnerFacingText(trimmed) ? trimmed : null;
 }
 
 /**
@@ -201,6 +330,76 @@ function phraseSourceOrder(phrase: GrammarPhraseV1, sourceOrderByLineId: Map<str
   return orders.length > 0 ? Math.min(...orders) : Number.MAX_SAFE_INTEGER;
 }
 
+function analysisKey(timeMs: number, text: string): string {
+  return `${timeMs}\0${text}`;
+}
+
+function buildAnalysisCandidatesByKey(analysis: GrammarAnalysisV1): Map<string, GrammarAnalysisV1['lines']> {
+  const candidatesByKey = new Map<string, GrammarAnalysisV1['lines']>();
+  for (const line of analysis.lines) {
+    const key = analysisKey(line.timeMs, line.text);
+    const candidates = candidatesByKey.get(key) ?? [];
+    candidates.push(line);
+    candidatesByKey.set(key, candidates);
+  }
+  return candidatesByKey;
+}
+
+function buildDisplayIndicesByKey(displayLines: readonly DisplayLyricLine[]): Map<string, number[]> {
+  const indicesByKey = new Map<string, number[]>();
+  displayLines.forEach((line, index) => {
+    const timeMs = Math.max(0, Math.round(line.time * 1000));
+    const key = analysisKey(timeMs, line.rawText);
+    const indices = indicesByKey.get(key) ?? [];
+    indices.push(index);
+    indicesByKey.set(key, indices);
+  });
+  return indicesByKey;
+}
+
+/**
+ * Display-line identity is intentionally stricter than the Sidecar validator:
+ * both `(rounded timeMs, rawText)` candidate sets must contain exactly one row.
+ * Ambiguous rows stay readable but never borrow another row's display facts.
+ */
+function buildDisplayLineMatchByGrammarLineId(
+  analysis: GrammarAnalysisV1,
+  displayLines: readonly DisplayLyricLine[]
+): Map<string, { displayLineIndex: number; time: number }> {
+  const analysisCandidatesByKey = buildAnalysisCandidatesByKey(analysis);
+  const displayIndicesByKey = buildDisplayIndicesByKey(displayLines);
+  const matchByLineId = new Map<string, { displayLineIndex: number; time: number }>();
+
+  for (const line of analysis.lines) {
+    const key = analysisKey(line.timeMs, line.text);
+    const analysisCandidates = analysisCandidatesByKey.get(key) ?? [];
+    const displayIndices = displayIndicesByKey.get(key) ?? [];
+    if (analysisCandidates.length !== 1 || displayIndices.length !== 1) {
+      continue;
+    }
+    const displayLineIndex = displayIndices[0];
+    matchByLineId.set(line.lineId, {
+      displayLineIndex,
+      time: displayLines[displayLineIndex].time
+    });
+  }
+
+  return matchByLineId;
+}
+
+function presentGrammarLine(
+  line: GrammarAnalysisV1['lines'][number],
+  match: { displayLineIndex: number; time: number } | undefined
+): GrammarLinePresentation {
+  return {
+    lineId: line.lineId,
+    sourceOrder: line.sourceOrder,
+    time: match?.time ?? line.timeMs / 1000,
+    text: line.text,
+    displayLineIndex: match?.displayLineIndex ?? null
+  };
+}
+
 /**
  * 把播放侧展示行映射到 sidecar 的稳定 lineId。
  *
@@ -213,30 +412,24 @@ export function mapDisplayLinesToGrammarLines(
   analysis: GrammarAnalysisV1,
   displayLines: readonly DisplayLyricLine[]
 ): GrammarLinePresentation[] {
-  const linesByTimeAndText = new Map<string, GrammarAnalysisV1['lines']>();
-  for (const line of analysis.lines) {
-    const key = `${line.timeMs}\0${line.text}`;
-    const candidates = linesByTimeAndText.get(key) ?? [];
-    candidates.push(line);
-    linesByTimeAndText.set(key, candidates);
-  }
+  const linesByTimeAndText = buildAnalysisCandidatesByKey(analysis);
+  const matchByLineId = buildDisplayLineMatchByGrammarLineId(analysis, displayLines);
 
   const result: GrammarLinePresentation[] = [];
   const seen = new Set<string>();
   for (const displayLine of displayLines) {
     const timeMs = Math.max(0, Math.round(displayLine.time * 1000));
-    const candidates = linesByTimeAndText.get(`${timeMs}\0${displayLine.rawText}`) ?? [];
+    const candidates = linesByTimeAndText.get(analysisKey(timeMs, displayLine.rawText)) ?? [];
     if (candidates.length !== 1 || seen.has(candidates[0].lineId)) {
       continue;
     }
     const [line] = candidates;
+    const match = matchByLineId.get(line.lineId);
+    if (!match) {
+      continue;
+    }
     seen.add(line.lineId);
-    result.push({
-      lineId: line.lineId,
-      sourceOrder: line.sourceOrder,
-      time: displayLine.time,
-      text: line.text
-    });
+    result.push(presentGrammarLine(line, match));
   }
   return result;
 }
@@ -267,10 +460,7 @@ export function resolveActiveGrammarLineIds(
   activeLyricIndex: number
 ): string[] {
   const lineId = resolveActiveGrammarLineId(analysis, displayLines, activeLyricIndex);
-  if (!lineId) {
-    return [];
-  }
-  return [lineId];
+  return lineId ? [lineId] : [];
 }
 
 /**
@@ -287,23 +477,15 @@ export function buildGrammarPanelPresentation(
 ): GrammarPanelPresentation {
   const sourceOrderByLineId = new Map(analysis.lines.map((line) => [line.lineId, line.sourceOrder]));
   const analysisLineById = new Map(analysis.lines.map((line) => [line.lineId, line]));
-  const lines: GrammarLinePresentation[] = [...analysis.lines]
-    .sort((left, right) => left.sourceOrder - right.sourceOrder)
-    .map((line) => ({
-      lineId: line.lineId,
-      sourceOrder: line.sourceOrder,
-      time: line.timeMs / 1000,
-      text: line.text
-    }));
   const activeLineIds = new Set(resolveActiveGrammarLineIds(analysis, displayLines, activeLyricIndex));
 
-  const blockOrder = new Map(analysis.blocks.map((block, index) => [block.blockId, index]));
+  const phraseDocumentOrder = new Map(analysis.phrases.map((phrase, index) => [phrase.phraseId, index]));
   const phraseOrder = new Map(
     [...analysis.phrases]
       .map((phrase) => ({
         phrase,
         start: phraseSourceOrder(phrase, sourceOrderByLineId),
-        documentOrder: analysis.phrases.indexOf(phrase)
+        documentOrder: phraseDocumentOrder.get(phrase.phraseId) ?? Number.MAX_SAFE_INTEGER
       }))
       .sort((left, right) => left.start - right.start || left.documentOrder - right.documentOrder)
       .map((entry, index) => [entry.phrase.phraseId, index])
@@ -323,19 +505,27 @@ export function buildGrammarPanelPresentation(
     uncertaintiesByBlock.set(uncertainty.scope.blockId, list);
   }
 
+  const phraseSurface = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase.surface]));
+  const relations: GrammarRelationPresentation[] = analysis.relations.map((relation) => ({
+    relation,
+    labels: presentGrammarLabels(relation.labels),
+    fromSurface: phraseSurface.get(relation.fromPhraseId) ?? relation.fromPhraseId,
+    toSurface: phraseSurface.get(relation.toPhraseId) ?? relation.toPhraseId,
+    active: analysis.phrases
+      .filter((phrase) => phrase.phraseId === relation.fromPhraseId || phrase.phraseId === relation.toPhraseId)
+      .some((phrase) => phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId)))
+  }));
+
   const blocks = [...analysis.blocks]
-    .sort(
-      (left, right) =>
-        left.startTimeMs - right.startTimeMs ||
-        (blockOrder.get(left.blockId) ?? 0) - (blockOrder.get(right.blockId) ?? 0)
-    )
-    .map((block) => {
+    .map((block, index) => ({ block, documentOrder: index }))
+    .sort((left, right) => left.block.startTimeMs - right.block.startTimeMs || left.documentOrder - right.documentOrder)
+    .map(({ block }) => {
       const phrases = analysis.phrases
         .filter((phrase) => phrase.blockIds.includes(block.blockId))
         .sort(
           (left, right) =>
             (phraseOrder.get(left.phraseId) ?? 0) - (phraseOrder.get(right.phraseId) ?? 0) ||
-            analysis.phrases.indexOf(left) - analysis.phrases.indexOf(right)
+            (phraseDocumentOrder.get(left.phraseId) ?? 0) - (phraseDocumentOrder.get(right.phraseId) ?? 0)
         )
         .map((phrase) => ({
           phrase,
@@ -355,14 +545,17 @@ export function buildGrammarPanelPresentation(
               active: activeLineIds.has(segment.lineId)
             };
           }),
-          active: phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId)),
-          dataTestId: `grammar-phrase-${phrase.phraseId}`
+          active: phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))
         }));
 
-      return {
-        block,
-        labels: presentGrammarLabels(block.labels),
-        sourceLines: block.lineIds.map((lineId) => {
+      const blockPhraseIds = new Set(phrases.map((phrase) => phrase.phrase.phraseId));
+      const blockRelations = relations.filter(
+        (relation) =>
+          blockPhraseIds.has(relation.relation.fromPhraseId) || blockPhraseIds.has(relation.relation.toPhraseId)
+      );
+
+      const sourceLines = block.lineIds
+        .map((lineId, lineIndex) => {
           const line = analysisLineById.get(lineId);
           return {
             lineId,
@@ -370,26 +563,31 @@ export function buildGrammarPanelPresentation(
             time: (line?.timeMs ?? 0) / 1000,
             text: line?.text ?? '',
             segmentText: line?.text ?? '',
-            active: activeLineIds.has(lineId)
+            active: activeLineIds.has(lineId),
+            lineIndex
           };
-        }),
+        })
+        .sort((left, right) => left.sourceOrder - right.sourceOrder || left.lineIndex - right.lineIndex)
+        .map((lineRecord) => ({
+          lineId: lineRecord.lineId,
+          sourceOrder: lineRecord.sourceOrder,
+          time: lineRecord.time,
+          text: lineRecord.text,
+          segmentText: lineRecord.segmentText,
+          active: lineRecord.active
+        }));
+
+      return {
+        block,
+        labels: presentGrammarLabels(block.labels),
+        sourceLines,
         phrases,
         notes: notesByBlock.get(block.blockId) ?? [],
         uncertainties: uncertaintiesByBlock.get(block.blockId) ?? [],
+        relations: blockRelations,
         active: block.lineIds.some((lineId) => activeLineIds.has(lineId))
       };
     });
-
-  const phraseSurface = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase.surface]));
-  const relations = analysis.relations.map((relation) => ({
-    relation,
-    labels: presentGrammarLabels(relation.labels),
-    fromSurface: phraseSurface.get(relation.fromPhraseId) ?? relation.fromPhraseId,
-    toSurface: phraseSurface.get(relation.toPhraseId) ?? relation.toPhraseId,
-    active: analysis.phrases
-      .filter((phrase) => phrase.phraseId === relation.fromPhraseId || phrase.phraseId === relation.toPhraseId)
-      .some((phrase) => phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId)))
-  }));
 
   const activePhraseIds = [
     ...new Set(
@@ -404,11 +602,126 @@ export function buildGrammarPanelPresentation(
     activeBlockIds: blocks.filter((block) => block.active).map((block) => block.block.blockId),
     activePhraseIds,
     activeLineIds: [...activeLineIds],
-    lines,
-    blocks,
-    relations,
-    uncertainties: analysis.uncertainties
+    blocks
   };
+}
+
+/**
+ * Metadata is identified only by its explicit label fact. Timing, blockId text,
+ * and meaning content are deliberately not heuristics for this decision.
+ */
+export function isGrammarMetadataBlock(block: GrammarBlockV1): boolean {
+  return block.labels.some((label) => label.namespace === 'discourse' && label.key === 'metadata');
+}
+
+/**
+ * A learning block overlaps when any of its source lines also belongs to a
+ * different learning block. Metadata never contributes overlap noise.
+ */
+export function findOverlappingGrammarBlockIds(blocks: readonly GrammarBlockV1[]): Set<string> {
+  const learningBlocks = blocks.filter((block) => !isGrammarMetadataBlock(block));
+  const ownersByLineId = new Map<string, Set<string>>();
+  for (const block of learningBlocks) {
+    for (const lineId of new Set(block.lineIds)) {
+      const owners = ownersByLineId.get(lineId) ?? new Set<string>();
+      owners.add(block.blockId);
+      ownersByLineId.set(lineId, owners);
+    }
+  }
+
+  const overlapping = new Set<string>();
+  for (const owners of ownersByLineId.values()) {
+    if (owners.size > 1) {
+      for (const blockId of owners) {
+        overlapping.add(blockId);
+      }
+    }
+  }
+  return overlapping;
+}
+
+/**
+ * Split metadata from numbered learning sections. Ordinals are assigned once
+ * over the complete ordered learning list, so playback and disclosure state
+ * cannot renumber a paragraph.
+ */
+export function partitionGrammarBlocks(blocks: readonly GrammarBlockPresentation[]): GrammarBlockPartition {
+  const ordered = blocks
+    .map((block, documentOrder) => ({ block, documentOrder }))
+    .sort(
+      (left, right) =>
+        left.block.block.startTimeMs - right.block.block.startTimeMs || left.documentOrder - right.documentOrder
+    )
+    .map((entry) => entry.block);
+
+  const metadataBlocks = ordered.filter((block) => isGrammarMetadataBlock(block.block));
+  const learning = ordered.filter((block) => !isGrammarMetadataBlock(block.block));
+  const overlappingIds = findOverlappingGrammarBlockIds(learning.map((block) => block.block));
+  const learningBlocks = learning.map((block, index) => ({
+    block,
+    ordinal: index + 1,
+    overlaps: overlappingIds.has(block.block.blockId)
+  }));
+
+  return { metadataBlocks, learningBlocks };
+}
+
+/**
+ * Detail auto-follow target. Keep the user's selected block when it is still
+ * active (required for overlapping blocks); otherwise take the first active
+ * learning block in document order. Metadata never participates.
+ */
+export function resolvePlaybackFollowedBlockId(
+  activeBlockIds: readonly string[],
+  selectedBlockId: string | null,
+  learningBlockIds: readonly string[]
+): string | null {
+  const active = new Set(activeBlockIds);
+  if (selectedBlockId && active.has(selectedBlockId)) {
+    return selectedBlockId;
+  }
+  return learningBlockIds.find((blockId) => active.has(blockId)) ?? null;
+}
+
+/**
+ * Compact overview facts stay derived from the same block projection rendered
+ * by the detail page. The preview is deliberately limited to the first real
+ * source line; it is never a generated summary or a per-line translation.
+ */
+export function grammarBlockOverviewFacts(block: GrammarBlockPresentation): GrammarBlockOverviewFacts {
+  const previewText = block.sourceLines.find((line) => line.text.trim().length > 0)?.text.trim() ?? '暂无原文';
+  return {
+    previewText,
+    sourceLineCount: block.sourceLines.length,
+    grammarPointCount: block.phrases.length
+  };
+}
+
+/**
+ * Preview uses the complete block range and only accepts a finite,
+ * non-negative, strictly positive interval.
+ */
+export function getGrammarBlockPreviewRange(block: GrammarBlockV1): GrammarBlockPreviewRange | null {
+  const { startTimeMs, endTimeMs } = block;
+  if (!Number.isFinite(startTimeMs) || !Number.isFinite(endTimeMs) || startTimeMs < 0 || endTimeMs <= startTimeMs) {
+    return null;
+  }
+  return {
+    startSec: startTimeMs / 1000,
+    endSec: endTimeMs / 1000
+  };
+}
+
+export function hasGrammarBlockDetails(block: GrammarBlockPresentation): boolean {
+  return (
+    visibleGrammarLabels(block.labels).length > 0 ||
+    presentGrammarRegister(block.block.register) !== null ||
+    hasGrammarText(block.block.notes) ||
+    block.phrases.length > 0 ||
+    block.notes.length > 0 ||
+    block.uncertainties.length > 0 ||
+    block.relations.length > 0
+  );
 }
 
 export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invalid' | 'stale'): {
@@ -426,7 +739,7 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
     case 'unsupported':
       return {
         title: '此条目不提供语法分析',
-        description: '语法学习面板仅支持本地 LRC 音频。',
+        description: '段落解析仅支持本地 LRC 音频。',
         tone: 'quiet'
       };
     case 'invalid':
@@ -442,16 +755,4 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
         tone: 'warning'
       };
   }
-}
-
-export function grammarRoleText(role: string): string {
-  const trimmed = role.trim();
-  return trimmed.length > 0 ? trimmed : '未标注';
-}
-
-export function confidencePercent(confidence: number): number {
-  if (!Number.isFinite(confidence)) {
-    return 0;
-  }
-  return Math.round(Math.min(1, Math.max(0, confidence)) * 100);
 }

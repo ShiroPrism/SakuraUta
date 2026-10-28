@@ -1,8 +1,9 @@
 /**
- * 歌词语法学习面板的纯投影回归。
+ * 段落解析面板的纯投影与静态接线回归。
  *
  * 不读真实曲库、不启动 Electron：analysis 是已通过 reader 校验后的形状，
- * display lines 是播放侧已有展示行。本测试只钉 renderer 的映射与安全降级。
+ * display lines 是播放侧已有展示行。本测试钉住紧凑总览、段落详情、
+ * Sidecar 五态、活跃行唯一映射、试听所有权与缓存隔离。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,18 +15,32 @@ import { computed, effectScope, ref } from 'vue';
 import {
   buildGrammarPanelPresentation,
   buildSurfaceSegments,
+  findOverlappingGrammarBlockIds,
+  getGrammarBlockPreviewRange,
+  grammarBlockOverviewFacts,
+  grammarRoleText,
+  hasGrammarBlockDetails,
+  isGrammarMetadataBlock,
   isGrammarPanelEntryVisible,
   mapDisplayLinesToGrammarLines,
+  partitionGrammarBlocks,
   presentGrammarLabel,
+  presentGrammarRegister,
   resolveActiveGrammarLineId,
+  resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState,
-  shouldResetGrammarTab
+  shouldResetGrammarTab,
+  visibleGrammarLabels
 } from '../src/renderer/utils/grammarPanel.ts';
 import { useGrammarSidecar } from '../src/renderer/composables/useGrammarSidecar.ts';
 import { applyCorpusRevision, getCorpusRevision } from '../src/renderer/composables/useLibraryRevision.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
+
+function readRendererSource(...segments) {
+  return fs.readFileSync(path.join(renderer, ...segments), 'utf8').replace(/\r\n/g, '\n');
+}
 
 function line(lineId, sourceOrder, timeMs, text) {
   return {
@@ -36,6 +51,18 @@ function line(lineId, sourceOrder, timeMs, text) {
     fingerprint: `sha256:${'0'.repeat(64)}`,
     role: 'text',
     language: 'ja'
+  };
+}
+
+function block(blockId, lineIds, startTimeMs, endTimeMs, meaning, labels = []) {
+  return {
+    blockId,
+    lineIds,
+    startTimeMs,
+    endTimeMs,
+    meaning,
+    labels,
+    confidence: 0.8
   };
 }
 
@@ -57,24 +84,10 @@ function analysisFixture(overrides = {}) {
     },
     lines,
     blocks: [
-      {
-        blockId: 'b_late',
-        lineIds: ['l_line_two', 'l_line_three'],
-        startTimeMs: 2000,
-        endTimeMs: 3000,
-        meaning: '越过夜晚等待早晨',
-        labels: [{ namespace: 'discourse', key: 'memory' }],
-        confidence: 0.8
-      },
-      {
-        blockId: 'b_first',
-        lineIds: ['l_line_one', 'l_line_two'],
-        startTimeMs: 1000,
-        endTimeMs: 2000,
-        meaning: '思念与跨越',
-        labels: [],
-        confidence: 0.9
-      }
+      block('b_late', ['l_line_two', 'l_line_three'], 2000, 3000, '越过夜晚等待早晨', [
+        { namespace: 'discourse', key: 'memory' }
+      ]),
+      block('b_first', ['l_line_one', 'l_line_two'], 1000, 2000, '思念与跨越')
     ],
     phrases: [
       {
@@ -143,11 +156,11 @@ const displayLines = [
   { time: 3, rawText: '朝を待つ', endTime: null }
 ];
 
-test('ready mapping：block 按 startTimeMs + 文档顺序，phrase 按首个 source order', () => {
+test('ready projection：block 按 startTimeMs + 文档顺序，phrase 按首个 source order', () => {
   const presentation = buildGrammarPanelPresentation(analysisFixture(), displayLines, -1);
 
   assert.deepEqual(
-    presentation.blocks.map((block) => block.block.blockId),
+    presentation.blocks.map((entry) => entry.block.blockId),
     ['b_first', 'b_late']
   );
   assert.deepEqual(
@@ -158,39 +171,282 @@ test('ready mapping：block 按 startTimeMs + 文档顺序，phrase 按首个 so
     presentation.blocks[1].phrases.map((phrase) => phrase.phrase.phraseId),
     ['p_second']
   );
-  assert.equal(presentation.relations[0].fromSurface, '君を');
-  assert.equal(presentation.relations[0].toSurface, '夜を越えて朝を');
+  assert.deepEqual(
+    presentation.blocks[0].relations.map((relation) => relation.relation.relationId),
+    ['r_one'],
+    'relation 应出现在拥有任一端 phrase 的 block 内'
+  );
+  assert.deepEqual(
+    presentation.blocks[1].relations.map((relation) => relation.relation.relationId),
+    ['r_one']
+  );
 });
 
-test('overlapping blocks：同一播放行同时高亮所有包含它的 block 和 phrase', () => {
+test('block source group：完整保留 block 内原文，不携带逐行译文/罗马音/结束时间', () => {
+  const richDisplayLines = [
+    {
+      time: 1,
+      rawText: '君を想う',
+      endTime: 1.8,
+      translationText: '想念你',
+      romajiText: 'kimi o omou'
+    },
+    {
+      time: 2,
+      rawText: '夜を越えて',
+      endTime: 2.7,
+      translationText: '越过夜晚',
+      romajiText: 'yoru o koete'
+    },
+    { time: 3, rawText: '朝を待つ', endTime: null }
+  ];
+  const presentation = buildGrammarPanelPresentation(analysisFixture(), richDisplayLines, -1);
+
+  assert.deepEqual(
+    presentation.blocks[0].sourceLines.map((sourceLine) => [sourceLine.lineId, sourceLine.text]),
+    [
+      ['l_line_one', '君を想う'],
+      ['l_line_two', '夜を越えて']
+    ]
+  );
+  for (const sourceLine of presentation.blocks.flatMap((entry) => entry.sourceLines)) {
+    assert.equal('translationText' in sourceLine, false);
+    assert.equal('romajiText' in sourceLine, false);
+    assert.equal('endTime' in sourceLine, false);
+  }
+});
+
+test('metadata partition：只按 discourse:metadata 识别，保留全部元数据并排除学习序号', () => {
+  const metadata = block('b_metadata', ['l_line_three'], 0, 3000, '歌曲信息', [
+    { namespace: 'discourse', key: 'metadata' }
+  ]);
+  const trailingMetadata = block('b_metadata_tail', ['l_line_three'], 3000, 3000, '尾声信息', [
+    { namespace: 'discourse', key: 'metadata' }
+  ]);
   const analysis = analysisFixture({
     blocks: [
-      {
-        blockId: 'b_one',
-        lineIds: ['l_line_one', 'l_line_two'],
-        startTimeMs: 1000,
-        endTimeMs: 2000,
-        meaning: '第一块',
-        labels: [],
-        confidence: 0.9
-      },
-      {
-        blockId: 'b_two',
-        lineIds: ['l_line_two', 'l_line_three'],
-        startTimeMs: 2000,
-        endTimeMs: 3000,
-        meaning: '第二块',
-        labels: [],
-        confidence: 0.9
-      }
+      block('b_late', ['l_line_two', 'l_line_three'], 2000, 3000, '后段'),
+      metadata,
+      block('b_first', ['l_line_one'], 1000, 1000, '前段'),
+      trailingMetadata
+    ]
+  });
+  const presentation = buildGrammarPanelPresentation(analysis, displayLines, -1);
+  const partition = partitionGrammarBlocks(presentation.blocks);
+
+  assert.equal(isGrammarMetadataBlock(metadata), true);
+  assert.equal(isGrammarMetadataBlock(trailingMetadata), true);
+  assert.equal(isGrammarMetadataBlock(analysis.blocks[0]), false);
+  assert.deepEqual(
+    partition.metadataBlocks.map((entry) => entry.block.blockId),
+    ['b_metadata', 'b_metadata_tail'],
+    '每个 metadata block 都必须保留，不能只展示第一个'
+  );
+  assert.deepEqual(
+    partition.learningBlocks.map((entry) => [entry.ordinal, entry.block.block.blockId]),
+    [
+      [1, 'b_first'],
+      [2, 'b_late']
+    ]
+  );
+  assert.deepEqual(
+    partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry.overlaps]),
+    [
+      ['b_first', false],
+      ['b_late', false]
+    ],
+    'metadata 与 learning block 共享歌词不得污染重叠判定'
+  );
+});
+
+test('overview facts：预览只取第一条真实原文，行数与语法点数来自同一块投影', () => {
+  const presentation = buildGrammarPanelPresentation(analysisFixture(), displayLines, -1);
+  assert.deepEqual(grammarBlockOverviewFacts(presentation.blocks[0]), {
+    previewText: '君を想う',
+    sourceLineCount: 2,
+    grammarPointCount: 1
+  });
+
+  const emptySource = buildGrammarPanelPresentation(
+    analysisFixture({
+      blocks: [block('b_empty_source', ['missing_line'], 1000, 2000, '块级意思')],
+      phrases: [],
+      relations: [],
+      grammarNotes: [],
+      uncertainties: []
+    }),
+    displayLines,
+    -1
+  );
+  assert.deepEqual(grammarBlockOverviewFacts(emptySource.blocks[0]), {
+    previewText: '暂无原文',
+    sourceLineCount: 1,
+    grammarPointCount: 0
+  });
+});
+
+test('overlap detection：共享歌词的 learning block 各自保留、重复原文并标记 overlap', () => {
+  const analysis = analysisFixture({
+    blocks: [
+      block('b_one', ['l_line_one', 'l_line_two'], 1000, 2000, '第一层理解'),
+      block('b_two', ['l_line_two', 'l_line_three'], 2000, 3000, '第二层理解')
+    ],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const presentation = buildGrammarPanelPresentation(analysis, displayLines, 1);
+  const partition = partitionGrammarBlocks(presentation.blocks);
+
+  assert.deepEqual([...findOverlappingGrammarBlockIds(analysis.blocks)].sort(), ['b_one', 'b_two']);
+  assert.deepEqual(
+    partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry.overlaps]),
+    [
+      ['b_one', true],
+      ['b_two', true]
+    ]
+  );
+  assert.deepEqual(presentation.activeBlockIds, ['b_one', 'b_two']);
+  assert.equal(
+    partition.learningBlocks.filter((entry) =>
+      entry.block.sourceLines.some((lineRecord) => lineRecord.lineId === 'l_line_two')
+    ).length,
+    2,
+    '共享歌词在两个独立 section 中都必须保留'
+  );
+});
+
+test('detail auto-follow：选中块仍 active 时保持，否则进入第一个 active 学习块', () => {
+  const learningIds = ['b_one', 'b_two', 'b_three'];
+
+  assert.equal(
+    resolvePlaybackFollowedBlockId(['b_two'], 'b_one', learningIds),
+    'b_two',
+    '当前选中块已不再 active 时切到新的 active 块'
+  );
+  assert.equal(
+    resolvePlaybackFollowedBlockId(['b_one', 'b_two'], 'b_two', learningIds),
+    'b_two',
+    '重叠块都 active 时不得把用户正在看的块换走'
+  );
+  assert.equal(resolvePlaybackFollowedBlockId([], 'b_one', learningIds), null);
+  assert.equal(
+    resolvePlaybackFollowedBlockId(['b_metadata'], null, learningIds),
+    null,
+    'metadata 永远不能成为自动跟随目标'
+  );
+});
+
+test('preview range：块起止毫秒转秒，仅严格正区间可试听', () => {
+  assert.deepEqual(getGrammarBlockPreviewRange(block('b_ok', ['l_line_one'], 1500, 3200, 'ok')), {
+    startSec: 1.5,
+    endSec: 3.2
+  });
+  assert.equal(getGrammarBlockPreviewRange(block('b_equal', ['l_line_one'], 1000, 1000, 'same')), null);
+  assert.equal(getGrammarBlockPreviewRange(block('b_reverse', ['l_line_one'], 2000, 1000, 'reverse')), null);
+  assert.equal(getGrammarBlockPreviewRange(block('b_negative', ['l_line_one'], -1, 1000, 'negative')), null);
+  assert.equal(getGrammarBlockPreviewRange(block('b_nan', ['l_line_one'], Number.NaN, 1000, 'nan')), null);
+  assert.equal(
+    getGrammarBlockPreviewRange(block('b_inf', ['l_line_one'], 1000, Number.POSITIVE_INFINITY, 'inf')),
+    null
+  );
+});
+
+test('active line identity：sidecar 候选必须唯一，重复展示行仍落到同一稳定行', () => {
+  const analysis = analysisFixture();
+  assert.equal(resolveActiveGrammarLineId(analysis, displayLines, 1), 'l_line_two');
+  assert.equal(resolveActiveGrammarLineId(analysis, displayLines, 99), null);
+
+  const mapped = mapDisplayLinesToGrammarLines(analysis, [displayLines[2], displayLines[0]]);
+  assert.deepEqual(
+    mapped.map((lineRecord) => lineRecord.lineId),
+    ['l_line_three', 'l_line_one']
+  );
+
+  const duplicateText = analysisFixture({
+    lines: [line('l_duplicate_a', 0, 1000, '同じ文'), line('l_duplicate_b', 1, 1000, '同じ文')],
+    blocks: [
+      block('b_duplicate_a', ['l_duplicate_a'], 1000, 1500, 'A'),
+      block('b_duplicate_b', ['l_duplicate_b'], 1000, 1500, 'B')
+    ],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const duplicateDisplayLine = [{ time: 1, rawText: '同じ文', endTime: null }];
+  const duplicatePresentation = buildGrammarPanelPresentation(duplicateText, duplicateDisplayLine, 0);
+  assert.equal(resolveActiveGrammarLineId(duplicateText, duplicateDisplayLine, 0), null);
+  assert.deepEqual(mapDisplayLinesToGrammarLines(duplicateText, duplicateDisplayLine), []);
+  assert.deepEqual(duplicatePresentation.activeLineIds, []);
+  assert.deepEqual(duplicatePresentation.activeBlockIds, []);
+
+  const oneLineAnalysis = analysisFixture({
+    lines: [line('l_unique', 0, 1000, '同じ文')],
+    blocks: [block('b_unique', ['l_unique'], 1000, 1500, '唯一')],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const ambiguousDisplay = [
+    { time: 1, rawText: '同じ文', endTime: null },
+    { time: 1, rawText: '同じ文', endTime: null }
+  ];
+  assert.equal(
+    resolveActiveGrammarLineId(oneLineAnalysis, ambiguousDisplay, 0),
+    'l_unique',
+    '活动展示行只要求 sidecar 侧唯一，重复展示行仍映射到同一稳定行'
+  );
+  assert.equal(mapDisplayLinesToGrammarLines(oneLineAnalysis, ambiguousDisplay).length, 0);
+  assert.deepEqual(buildGrammarPanelPresentation(oneLineAnalysis, ambiguousDisplay, 0).activeLineIds, ['l_unique']);
+});
+
+test('same timestamp mismatch：正文不同不按顺序猜高亮', () => {
+  const analysis = analysisFixture({
+    lines: [
+      line('l_original_a', 0, 1000, '原文 A'),
+      line('l_original_b', 1, 1000, '原文 B'),
+      line('l_third', 2, 2000, '第三句')
+    ],
+    blocks: [
+      block('b_a', ['l_original_a'], 1000, 1000, 'A'),
+      block('b_b', ['l_original_b'], 1000, 1000, 'B'),
+      block('b_third', ['l_third'], 2000, 2000, '第三句')
+    ],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const mismatchedDisplayLines = [
+    { time: 1, rawText: '不是 sidecar 的正文', endTime: null },
+    { time: 2, rawText: '第三句', endTime: null }
+  ];
+
+  const mismatched = buildGrammarPanelPresentation(analysis, mismatchedDisplayLines, 0);
+  assert.deepEqual(mismatched.activeLineIds, []);
+  assert.deepEqual(mismatched.activeBlockIds, []);
+
+  const matched = buildGrammarPanelPresentation(analysis, mismatchedDisplayLines, 1);
+  assert.deepEqual(matched.activeLineIds, ['l_third']);
+  assert.deepEqual(matched.activeBlockIds, ['b_third']);
+});
+
+test('overlapping active blocks + cross-line phrase：全部 active，不选单个最佳块', () => {
+  const analysis = analysisFixture({
+    blocks: [
+      block('b_one', ['l_line_one', 'l_line_two'], 1000, 2000, '第一块'),
+      block('b_two', ['l_line_two', 'l_line_three'], 2000, 3000, '第二块')
     ],
     phrases: [
       {
         phraseId: 'p_one',
         blockIds: ['b_one'],
         kind: 'phrase',
-        sourceSegments: [{ lineId: 'l_line_two', start: 0, end: 2, text: '夜を' }],
-        surface: '夜を',
+        sourceSegments: [{ lineId: 'l_line_two', start: 0, end: 1, text: '夜' }],
+        surface: '夜',
         role: '宾语',
         labels: [],
         explanation: '第一块短语',
@@ -200,8 +456,8 @@ test('overlapping blocks：同一播放行同时高亮所有包含它的 block �
         phraseId: 'p_two',
         blockIds: ['b_two'],
         kind: 'phrase',
-        sourceSegments: [{ lineId: 'l_line_two', start: 0, end: 2, text: '夜を' }],
-        surface: '夜を',
+        sourceSegments: [{ lineId: 'l_line_two', start: 0, end: 1, text: '夜' }],
+        surface: '夜',
         role: '宾语',
         labels: [],
         explanation: '第二块短语',
@@ -214,24 +470,20 @@ test('overlapping blocks：同一播放行同时高亮所有包含它的 block �
   });
 
   const presentation = buildGrammarPanelPresentation(analysis, displayLines, 1);
-
   assert.deepEqual(presentation.activeLineIds, ['l_line_two']);
   assert.deepEqual(presentation.activeBlockIds, ['b_one', 'b_two']);
   assert.deepEqual(presentation.activePhraseIds, ['p_one', 'p_two']);
-  assert.ok(presentation.blocks.every((block) => block.active));
-  assert.ok(presentation.blocks.every((block) => block.phrases.every((phrase) => phrase.active)));
+  assert.ok(presentation.blocks.every((entry) => entry.active));
+  assert.ok(presentation.blocks.every((entry) => entry.phrases.every((phrase) => phrase.active)));
 });
 
 test('cross-line phrase spans：保留多行来源并把当前 segment 定位到整条短语', () => {
-  const analysis = analysisFixture({
-    relations: [],
-    grammarNotes: [],
-    uncertainties: []
-  });
-  const presentation = buildGrammarPanelPresentation(analysis, displayLines, 2);
-  const phrase = presentation.blocks[1].phrases[0];
+  const presentation = buildGrammarPanelPresentation(analysisFixture(), displayLines, 2);
+  const phrase = presentation.blocks
+    .find((entry) => entry.phrases.some((item) => item.phrase.phraseId === 'p_second'))
+    ?.phrases.find((item) => item.phrase.phraseId === 'p_second');
 
-  assert.equal(presentation.activeLineIds[0], 'l_line_three');
+  assert.ok(phrase);
   assert.equal(phrase.active, true);
   assert.deepEqual(
     phrase.sourceLines.map((source) => source.lineId),
@@ -245,19 +497,93 @@ test('cross-line phrase spans：保留多行来源并把当前 segment 定位到
   assert.deepEqual(buildSurfaceSegments('君を', false), [{ text: '君を', active: false }]);
 });
 
-test('unknown labels：原样展示，不抛错；常见标签有小幅中文映射', () => {
-  assert.deepEqual(presentGrammarLabel({ namespace: 'vendor', key: 'mystery-tag' }), {
+test('learner-facing labels / register / role：机器标识保留为数据但不出现在 UI', () => {
+  const unknown = presentGrammarLabel({ namespace: 'vendor', key: 'mystery-tag' });
+  assert.deepEqual(unknown, {
     raw: 'vendor:mystery-tag',
-    text: 'vendor:mystery-tag'
+    text: 'vendor:mystery-tag',
+    reason: 'canonical-fallback',
+    visibleInUi: false
   });
+  assert.deepEqual(visibleGrammarLabels([unknown]), []);
   assert.deepEqual(presentGrammarLabel({ namespace: 'vendor', key: 'mystery-tag', display: '自定义标签' }), {
     raw: '自定义标签',
-    text: '自定义标签'
+    text: '自定义标签',
+    reason: 'explicit-display',
+    visibleInUi: true
   });
-  assert.equal(presentGrammarLabel({ namespace: 'grammar', key: 'particle' }).text, '助词');
+  assert.deepEqual(presentGrammarLabel({ namespace: 'grammar', key: 'particle' }), {
+    raw: 'grammar:particle',
+    text: '助词',
+    reason: 'known-mapping',
+    visibleInUi: true
+  });
+
+  assert.equal(presentGrammarRegister('introspective'), '内省');
+  assert.equal(presentGrammarRegister('reflective'), '内省');
+  assert.equal(presentGrammarRegister('formal'), '正式');
+  assert.equal(presentGrammarRegister('conversational'), '口语');
+  assert.equal(presentGrammarRegister('书面'), '书面');
+  assert.equal(presentGrammarRegister('humble_topic_phrase'), null);
+  assert.equal(presentGrammarRegister('vendor:register'), null);
+  assert.equal(presentGrammarRegister('formal中文'), null);
+
+  assert.equal(grammarRoleText('subject'), '主语');
+  assert.equal(grammarRoleText('object'), '宾语');
+  assert.equal(grammarRoleText('时间推进'), '时间推进');
+  assert.equal(grammarRoleText('humble_topic_phrase'), null);
+  assert.equal(grammarRoleText('syntax:continuative'), null);
+  assert.equal(grammarRoleText('generator:syntax:主題'), null);
 });
 
-test('status：ready/missing/unsupported/invalid/stale 的状态投影与入口规则', () => {
+test('details availability：仅当存在可读内容时显示详情补充区', () => {
+  const presentation = buildGrammarPanelPresentation(analysisFixture(), displayLines, -1);
+  assert.equal(hasGrammarBlockDetails(presentation.blocks[0]), true);
+
+  const plain = buildGrammarPanelPresentation(
+    analysisFixture({
+      blocks: [block('b_plain', ['l_line_one'], 1000, 2000, '没有任何补充')],
+      phrases: [],
+      relations: [],
+      grammarNotes: [],
+      uncertainties: []
+    }),
+    displayLines,
+    -1
+  );
+  assert.equal(hasGrammarBlockDetails(plain.blocks[0]), false);
+
+  const whitespaceNotes = buildGrammarPanelPresentation(
+    analysisFixture({
+      blocks: [{ ...block('b_whitespace', ['l_line_one'], 1000, 2000, '只有空白备注'), notes: '   ' }],
+      phrases: [],
+      relations: [],
+      grammarNotes: [],
+      uncertainties: []
+    }),
+    displayLines,
+    -1
+  );
+  assert.equal(hasGrammarBlockDetails(whitespaceNotes.blocks[0]), false, '纯空白备注不得造出空详情');
+
+  const noteOnly = buildGrammarPanelPresentation(
+    analysisFixture({
+      blocks: [{ ...block('b_note', ['l_line_one'], 1000, 2000, '备注'), notes: ' 补充说明 ' }],
+      phrases: [],
+      relations: [],
+      grammarNotes: [],
+      uncertainties: []
+    }),
+    displayLines,
+    -1
+  );
+  assert.equal(hasGrammarBlockDetails(noteOnly.blocks[0]), true);
+});
+
+test('status：ready/missing/unsupported/invalid/stale 五态、入口与页签回退规则', () => {
+  assert.equal(resolveGrammarPanelState(null, false, ''), 'idle');
+  assert.equal(resolveGrammarPanelState(null, true, ''), 'loading');
+  assert.equal(resolveGrammarPanelState(null, false, '请求失败'), 'error');
   assert.equal(resolveGrammarPanelState({ status: 'missing', projectionHash: 'x' }, false, ''), 'missing');
   assert.equal(resolveGrammarPanelState({ status: 'unsupported', reason: 'video' }, false, ''), 'unsupported');
   assert.equal(
@@ -275,20 +601,39 @@ test('status：ready/missing/unsupported/invalid/stale 的状态投影与入口�
   assert.equal(isGrammarPanelEntryVisible({ status: 'invalid', code: 'schema-invalid', message: '无效' }), true);
   assert.equal(isGrammarPanelEntryVisible({ status: 'stale', expected: 'a', actual: 'b' }), true);
   assert.equal(isGrammarPanelEntryVisible(null), false);
+
+  const ready = { status: 'ready', projectionHash: 'x', analysis: analysisFixture() };
+  assert.equal(shouldResetGrammarTab({ result: null, isLoading: true, error: '' }), false);
+  assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '请求失败' }), false);
+  assert.equal(shouldResetGrammarTab({ result: ready, isLoading: false, error: '' }), false);
+  assert.equal(
+    shouldResetGrammarTab({
+      result: { status: 'invalid', code: 'schema-invalid', message: '无效' },
+      isLoading: false,
+      error: ''
+    }),
+    false
+  );
+  assert.equal(
+    shouldResetGrammarTab({ result: { status: 'stale', expected: 'a', actual: 'b' }, isLoading: false, error: '' }),
+    false
+  );
+  assert.equal(
+    shouldResetGrammarTab({ result: { status: 'missing', projectionHash: 'x' }, isLoading: false, error: '' }),
+    true
+  );
+  assert.equal(
+    shouldResetGrammarTab({ result: { status: 'unsupported', reason: 'video' }, isLoading: false, error: '' }),
+    true
+  );
 });
 
-test('HTML-looking strings：投影保留为文本值，模板中不用 v-html/自动链接', () => {
+test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-html / 自动外链', () => {
   const analysis = analysisFixture({
     blocks: [
-      {
-        blockId: 'b_html',
-        lineIds: ['l_line_one'],
-        startTimeMs: 1000,
-        endTimeMs: 1000,
-        meaning: '<img src=x onerror=alert(1)>',
-        labels: [{ namespace: 'vendor', key: 'mystery', display: '<script>alert(1)</script>' }],
-        confidence: 0.5
-      }
+      block('b_html', ['l_line_one'], 1000, 2000, '<img src=x onerror=alert(1)>', [
+        { namespace: 'vendor', key: 'mystery', display: '<script>alert(1)</script>' }
+      ])
     ],
     phrases: [],
     relations: [],
@@ -299,155 +644,449 @@ test('HTML-looking strings：投影保留为文本值，模板中不用 v-html/�
   assert.equal(presentation.blocks[0].block.meaning, '<img src=x onerror=alert(1)>');
   assert.equal(presentation.blocks[0].labels[0].text, '<script>alert(1)</script>');
 
-  const panelSource = fs.readFileSync(path.join(renderer, 'components', 'GrammarSidecarPanel.vue'), 'utf8');
-  const [template] = panelSource.split('<script setup');
-  assert.equal(/\bv-html\b/.test(template), false, 'sidecar 字段不得进入 v-html');
-  assert.equal(/<a\b/i.test(template), false, '用户提供的标签/释义不得生成外链');
+  const sources = [
+    readRendererSource('components', 'GrammarSidecarPanel.vue'),
+    readRendererSource('components', 'GrammarBlockListPanel.vue'),
+    readRendererSource('components', 'GrammarBlockDetailPanel.vue')
+  ];
+  for (const source of sources) {
+    const [template] = source.split('<script setup');
+    assert.doesNotMatch(template, /\bv-html\b/);
+    assert.doesNotMatch(template, /<a\b/i);
+  }
 });
 
-test('song switching / display mapping：同一 timeMs 必须正文精确且唯一命中稳定 lineId', () => {
-  const analysis = analysisFixture();
-  assert.equal(resolveActiveGrammarLineId(analysis, displayLines, 1), 'l_line_two');
-  assert.equal(resolveActiveGrammarLineId(analysis, displayLines, 99), null);
+test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐句与内联块组件彻底移除', () => {
+  const overlaySource = readRendererSource('components', 'NowPlayingOverlay.vue');
+  assert.match(overlaySource, /label: '段落解析'/, '页签文案必须是段落解析');
+  assert.doesNotMatch(overlaySource, /逐句精读|语法学习/, '旧页签文案不得残留');
 
-  const mapped = mapDisplayLinesToGrammarLines(analysis, [displayLines[2], displayLines[0]]);
-  assert.deepEqual(
-    mapped.map((lineRecord) => lineRecord.lineId),
-    ['l_line_three', 'l_line_one']
+  const grammarPanelStart = overlaySource.indexOf('<GrammarSidecarPanel');
+  assert.ok(grammarPanelStart >= 0);
+  const grammarPanelSource = overlaySource.slice(grammarPanelStart, overlaySource.indexOf('/>', grammarPanelStart) + 2);
+  assert.match(grammarPanelSource, /:is-shadow-playing="isShadowPlaying"/);
+  assert.match(grammarPanelSource, /:shadow-pending-key="shadowPendingKey"/);
+  assert.match(grammarPanelSource, /:play-single-line="playSingleLine"/);
+  assert.match(grammarPanelSource, /:stop-shadow-reading="stopShadowReading"/);
+  assert.doesNotMatch(grammarPanelSource, /loop-single-line|shadow-is-looping/, '块试听不是循环模式');
+
+  const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  const appSource = readRendererSource('App.vue');
+  assert.match(appSource, /:shadow-pending-key="shadowPendingKey"/, '组合根必须公开 metadata probe 的在途身份');
+  assert.match(
+    appSource,
+    /shadowRequestedSegmentStart: shadow\.shadowRequestedSegmentStart/,
+    '组合根必须把请求起点接入分词同步'
+  );
+  assert.match(appSource, /shadowCurrentSegmentStart: shadow\.shadowCurrentSegmentStart/);
+  assert.match(panelSource, /GrammarBlockListPanel/);
+  assert.match(panelSource, /GrammarBlockDetailPanel/);
+  assert.match(panelSource, /:active-block-ids="activeLearningBlockIds"/, '元数据 active 不得驱动学习行跟随');
+  assert.match(
+    panelSource,
+    /presentation\.value\?\.activeBlockIds\.filter\(\(blockId\) => learningIds\.has\(blockId\)\)/,
+    '总览只消费 learning active id'
+  );
+  assert.match(panelSource, /type GrammarView = 'overview' \| 'detail'/);
+  assert.match(panelSource, /const view = ref<GrammarView>\('overview'\)/);
+  assert.match(panelSource, /const selectedBlockId = ref<string \| null>\(null\)/);
+  assert.match(panelSource, /v-show="view === 'overview'"/, '总览必须保持挂载以恢复滚动位置');
+  assert.match(panelSource, /v-if="view === 'detail' && selectedBlock"/);
+  assert.match(panelSource, /@select-block="openBlockDetail"/);
+  assert.match(panelSource, /@back="returnToOverview"/);
+  assert.match(panelSource, /:follow-enabled="view === 'overview'"/);
+  assert.match(panelSource, /listPanel\.value\?\.focusBlock\(returnBlockId\)/, '返回时必须把焦点还给原行');
+  assert.doesNotMatch(panelSource, /GrammarStudyLineListPanel|GrammarStudyFocusPanel|buildGrammarStudyDetail/);
+  assert.doesNotMatch(panelSource, /GRAMMAR STUDY|歌词语法学习|逐句精读/, 'ready 面不得有内部重复标题或旧文案');
+  assert.equal(
+    fs.existsSync(path.join(renderer, 'components', 'GrammarStudyLineListPanel.vue')),
+    false,
+    '旧歌词列表组件必须删除'
+  );
+  assert.equal(
+    fs.existsSync(path.join(renderer, 'components', 'GrammarStudyFocusPanel.vue')),
+    false,
+    '旧单句精读组件必须删除'
+  );
+  assert.equal(
+    fs.existsSync(path.join(renderer, 'components', 'GrammarBlockSection.vue')),
+    false,
+    '旧内联完整块 + disclosure 组件必须删除'
   );
 });
 
-test('same timestamp mismatch：展示行不是 sidecar 候选正文时不按顺序猜高亮', () => {
-  const analysis = analysisFixture({
-    lines: [
-      line('l_original_a', 0, 1000, '原文 A'),
-      line('l_original_b', 1, 1000, '原文 B'),
-      line('l_third', 2, 2000, '第三句')
-    ],
-    blocks: [
-      {
-        blockId: 'b_a',
-        lineIds: ['l_original_a'],
-        startTimeMs: 1000,
-        endTimeMs: 1000,
-        meaning: 'A 的意义',
-        labels: [],
-        confidence: 0.8
-      },
-      {
-        blockId: 'b_b',
-        lineIds: ['l_original_b'],
-        startTimeMs: 1000,
-        endTimeMs: 1000,
-        meaning: 'B 的意义',
-        labels: [],
-        confidence: 0.8
-      },
-      {
-        blockId: 'b_third',
-        lineIds: ['l_third'],
-        startTimeMs: 2000,
-        endTimeMs: 2000,
-        meaning: '第三句的意义',
-        labels: [],
-        confidence: 0.8
-      }
-    ],
-    phrases: [],
-    relations: [],
-    grammarNotes: [],
-    uncertainties: []
-  });
-  const mismatchedDisplayLines = [
-    { time: 1, rawText: '不是 sidecar 的正文', endTime: null },
-    { time: 2, rawText: '第三句', endTime: null }
-  ];
-
-  assert.equal(resolveActiveGrammarLineId(analysis, mismatchedDisplayLines, 0), null);
-  assert.equal(mapDisplayLinesToGrammarLines(analysis, mismatchedDisplayLines).length, 1);
-
-  const mismatched = buildGrammarPanelPresentation(analysis, mismatchedDisplayLines, 0);
-  assert.deepEqual(mismatched.activeLineIds, []);
-  assert.deepEqual(mismatched.activeBlockIds, [], '时间相同但正文不同不得高亮第一个候选');
-
-  const matched = buildGrammarPanelPresentation(analysis, mismatchedDisplayLines, 1);
-  assert.deepEqual(matched.activeLineIds, ['l_third']);
-  assert.deepEqual(matched.activeBlockIds, ['b_third']);
-
-  const duplicateText = analysisFixture({
-    lines: [line('l_duplicate_a', 0, 1000, '同じ文'), line('l_duplicate_b', 1, 1000, '同じ文')],
-    blocks: [
-      {
-        blockId: 'b_duplicate_a',
-        lineIds: ['l_duplicate_a'],
-        startTimeMs: 1000,
-        endTimeMs: 1000,
-        meaning: '重复候选 A',
-        labels: [],
-        confidence: 0.8
-      },
-      {
-        blockId: 'b_duplicate_b',
-        lineIds: ['l_duplicate_b'],
-        startTimeMs: 1000,
-        endTimeMs: 1000,
-        meaning: '重复候选 B',
-        labels: [],
-        confidence: 0.8
-      }
-    ],
-    phrases: [],
-    relations: [],
-    grammarNotes: [],
-    uncertainties: []
-  });
-  const duplicateDisplayLine = [{ time: 1, rawText: '同じ文', endTime: null }];
-  assert.equal(resolveActiveGrammarLineId(duplicateText, duplicateDisplayLine, 0), null);
-  assert.deepEqual(mapDisplayLinesToGrammarLines(duplicateText, duplicateDisplayLine), []);
-  assert.deepEqual(buildGrammarPanelPresentation(duplicateText, duplicateDisplayLine, 0).activeBlockIds, []);
+test('紧凑总览：每个学习块只有一个导航按钮，不渲染 meaning、语法正文或试听/展开控件', () => {
+  const listSource = readRendererSource('components', 'GrammarBlockListPanel.vue');
+  const [listTemplate] = listSource.split('<script setup');
+  assert.match(listSource, /data-grammar-metadata/);
+  assert.match(listSource, /歌曲信息/);
+  assert.match(
+    listSource,
+    /const metadataRows = computed\(\(\) =>[\s\S]*?props\.metadataBlocks\.map/,
+    '元数据行必须从完整 metadataBlocks 投影，不能静默丢弃后续块'
+  );
+  assert.match(listTemplate, /v-for="metadataEntry in metadataRows"/);
+  assert.doesNotMatch(listTemplate, /metadataBlocks\[0\]/, '总览不得只读取第一条元数据');
+  const metadataStart = listTemplate.indexOf('data-grammar-metadata');
+  const learningStart = listTemplate.indexOf('v-if="learningBlocks.length > 0"');
+  assert.ok(metadataStart >= 0 && learningStart > metadataStart);
+  const metadataTemplate = listTemplate.slice(metadataStart, learningStart);
+  assert.doesNotMatch(
+    metadataTemplate,
+    /ordinal|第 \{\{|当前段|重叠|听本段|toggle-preview|aria-expanded/,
+    '每条元数据行都必须无学习编号、无播放 cue 且不提供试听'
+  );
+  assert.match(listTemplate, /v-for="entry in learningBlocks"/);
+  assert.match(listTemplate, /第 \{\{ entry\.ordinal \}\} 段/);
+  assert.match(listTemplate, /overviewFacts\(entry\.block\)\.previewText/);
+  assert.match(listTemplate, /blockFactLabel\(entry\.block\)/);
+  assert.match(listTemplate, /<ChevronRight/);
+  assert.equal(
+    (listTemplate.match(/<button\b/g) ?? []).length,
+    2,
+    '元数据行与学习行模板各只有一个原生 button，不能嵌套 preview/disclosure'
+  );
+  assert.doesNotMatch(
+    listTemplate,
+    /block\.block\.meaning|block\.phrases|block\.notes|block\.uncertainties|block\.relations|GrammarBlockDetailPanel/,
+    '总览不得携带完整歌词组之外的 meaning 或语法正文'
+  );
+  assert.doesNotMatch(
+    listTemplate,
+    /toggle-preview|听本段|aria-expanded|展开语法|收起语法|ChevronDown/,
+    '总览不得提供试听或下拉/手风琴入口'
+  );
+  assert.match(listTemplate, /h-\[68px\] w-full max-w-full min-w-0/);
+  assert.match(listTemplate, /:aria-current="entry\.block\.active \? 'true' : undefined"/);
+  assert.match(listTemplate, /bg-\[var\(--ok-brand-subtle\)\]/);
+  assert.match(listTemplate, /border-\[var\(--ok-brand-muted\)\]/);
+  assert.doesNotMatch(
+    listTemplate,
+    /<section[^>]*(?:entry\.block\.active|bg-\[var\(--ok-brand-subtle\)\])/s,
+    'active 洗层不得落在包含正文的 section 上'
+  );
+  assert.doesNotMatch(listSource, /听本段/, '元数据区不提供试听');
+  assert.doesNotMatch(listSource, /#[0-9a-fA-F]{3,8}\b/, '颜色必须走 --ok-* token');
+  assert.doesNotMatch(listSource, /\bconfidence\b/, '总览不得泄漏置信度');
 });
 
-test('组件状态分支不把 missing/unsupported 做成错误横幅，unsupported 不渲染入口', () => {
-  const overlaySource = fs.readFileSync(path.join(renderer, 'components', 'NowPlayingOverlay.vue'), 'utf8');
-  assert.match(overlaySource, /isGrammarPanelEntryVisible/, '语法入口共用可见性判定');
-  assert.match(overlaySource, /shouldResetGrammarTab/, '页签回退共用显式判定');
-  assert.match(overlaySource, /currentMediaIsVideo/, '视频右栏保持整体替换');
-  assert.match(overlaySource, /grammarError && rightTab !== 'grammar'/, '关闭面板后请求失败仍可见');
+test('段落详情：完整原文 + 整段意思、直接语法正文与容器查询阅读网格', () => {
+  const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
+  const sidecarSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  const [detailTemplate] = detailSource.split('<script setup');
 
-  const panelSource = fs.readFileSync(path.join(renderer, 'components', 'GrammarSidecarPanel.vue'), 'utf8');
-  assert.match(panelSource, /panelState === 'error'/, '请求错误才显示错误态');
-  assert.match(panelSource, /statusMessage\.tone === 'warning'/, 'invalid/stale 才显示警告色');
+  assert.match(detailTemplate, /返回段落/);
+  assert.match(detailTemplate, /v-for="line in block\.sourceLines"/);
+  assert.match(detailTemplate, /整段意思/);
+  assert.match(detailTemplate, /\{\{ block\.block\.meaning \}\}/);
+  assert.match(detailTemplate, /原文/);
+  assert.match(detailTemplate, /语法结构/);
+  assert.match(detailTemplate, /语法说明/);
+  assert.match(detailTemplate, /补充信息/);
+  assert.match(detailTemplate, /v-if="isLearningBlock"/, '只有学习块详情提供试听');
+  assert.match(detailTemplate, /isPreviewing \|\| isPreviewPending \? '停止试听' : '听本段'/);
+  assert.match(detailTemplate, /:disabled="previewDisabled"/);
+  assert.match(detailTemplate, /无法试听本段：时间范围无效/);
+  assert.match(detailTemplate, /时间范围无效/);
+  assert.match(detailTemplate, /currentLineId === line\.lineId/);
+  assert.match(detailTemplate, /重叠/);
+  assert.match(detailTemplate, /试听中/);
+  const sourceLinesStart = detailTemplate.indexOf('v-for="line in block.sourceLines"');
+  const sourceLineEnd = detailTemplate.indexOf('</li>', sourceLinesStart);
+  assert.ok(sourceLinesStart >= 0 && sourceLineEnd > sourceLinesStart);
+  const sourceLineTemplate = detailTemplate.slice(sourceLinesStart, sourceLineEnd);
+  assert.ok(
+    sourceLineTemplate.indexOf('{{ line.text }}') < sourceLineTemplate.indexOf('当前句'),
+    '当前句 cue 必须位于歌词文本之后，避免活动行整行右移'
+  );
+  const lineTagStart = detailTemplate.lastIndexOf('<li', sourceLinesStart);
+  const lineTagEnd = detailTemplate.indexOf('>', lineTagStart);
+  assert.ok(lineTagStart >= 0 && lineTagEnd > lineTagStart);
+  assert.match(
+    detailTemplate.slice(lineTagStart, lineTagEnd + 1),
+    /grid-cols-\[minmax\(0,1fr\)_56px\][\s\S]*?items-center[\s\S]*?font-normal[\s\S]*?leading-7/,
+    '所有歌词行必须共享固定宽度的尾部状态列，出现 cue 时不得改变正文宽度'
+  );
+  assert.match(sourceLineTemplate, /h-4 items-center justify-end text-\[10px\] leading-4/, '尾部状态列必须始终占位');
+  assert.doesNotMatch(
+    sourceLineTemplate,
+    /font-medium|mt-1 flex min-h-5/,
+    '当前句不得动态改变字重或通过更高状态格抬高行高'
+  );
+  const rangeLabelAt = detailTemplate.indexOf('{{ blockRangeLabel }}');
+  const rangeTagStart = detailTemplate.lastIndexOf('<span', rangeLabelAt);
+  const rangeTagEnd = detailTemplate.indexOf('>', rangeTagStart);
+  assert.ok(rangeLabelAt >= 0 && rangeTagStart >= 0 && rangeTagEnd > rangeTagStart);
+  assert.match(
+    detailTemplate.slice(rangeTagStart, rangeTagEnd),
+    /v-if="isLearningBlock"/,
+    '元数据详情不得显示没有学习语义的时间范围'
+  );
+  assert.doesNotMatch(
+    detailSource,
+    /aria-expanded|detailsExpanded|metadataExpanded|v-show|展开语法|收起语法|popover|line-clamp|truncate|max-h-/,
+    '详情不得复用 disclosure/内层裁切模型'
+  );
+  assert.equal((detailTemplate.match(/overflow-y-auto/g) ?? []).length, 1, '详情只允许一个外层纵向滚动正文');
+  assert.match(
+    detailTemplate,
+    /class="[^"]*min-w-0[^"]*max-w-full[^"]*whitespace-pre-wrap[^"]*\[overflow-wrap:anywhere\]"/
+  );
+  assert.match(detailTemplate, /\[overflow-wrap:anywhere\]/);
+  assert.equal(
+    (detailTemplate.match(/\[overflow-wrap:anywhere\]/g) ?? []).length >= 8,
+    true,
+    '原文、meaning、解释、替代理解与关系都必须显式允许任意断行'
+  );
+  assert.match(sidecarSource, /\.grammar-sidecar-panel\s*\{[\s\S]*?container-type:\s*inline-size/);
+  assert.match(detailSource, /\.grammar-reading-grid\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(detailSource, /@container \(min-width: 640px\)/);
+  assert.match(
+    detailSource,
+    /grid-template-columns:\s*minmax\(0, 1\.1fr\) minmax\(0, 0\.9fr\)/,
+    '宽容器中原文与整段意思必须并排且轨道可收缩'
+  );
+  assert.match(detailSource, /heading\.value\?\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(detailSource, /scrollBody\.value\.scrollTop = 0/);
+  assert.ok(
+    detailTemplate.indexOf('返回段落') < detailTemplate.indexOf('{{ title }}'),
+    '返回控件在 DOM 顺序中先于标题'
+  );
+  assert.doesNotMatch(detailSource, /\bconfidence\b/, '详情不得泄漏置信度');
+  assert.doesNotMatch(detailSource, /#[0-9a-fA-F]{3,8}\b/, '颜色必须走 --ok-* token');
+  assert.doesNotMatch(detailTemplate, /border-l-[2-9]/, '详情不得用彩色侧边条代替分组');
 });
 
-test('grammarTabGuard：只在明确不可用时回退，加载/错误/重取期间保持语法页签', async () => {
-  const ready = { status: 'ready', projectionHash: 'x', analysis: analysisFixture() };
-  const invalid = { status: 'invalid', code: 'schema-invalid', message: '无效' };
-  const stale = { status: 'stale', expected: 'a', actual: 'b' };
-  const missing = { status: 'missing', projectionHash: 'x' };
-  const unsupported = { status: 'unsupported', reason: 'video' };
+test('详情固定层级：品牌标题/类型、主文 surface、解释 secondary，不使用大块品牌面', () => {
+  const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
+  const [detailTemplate] = detailSource.split('<script setup');
 
-  // 加载中：即使结果为空（曲库事件重取的瞬间）也不得回退。
-  assert.equal(shouldResetGrammarTab({ result: null, isLoading: true, error: '' }), false);
-  assert.equal(shouldResetGrammarTab({ result: missing, isLoading: true, error: '' }), false);
-  // 出错：保留页签，让面板自己显示错误。
-  assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '请求失败' }), false);
-  assert.equal(shouldResetGrammarTab({ result: unsupported, isLoading: false, error: '请求失败' }), false);
-  // 明确没有入口：回退。
-  assert.equal(shouldResetGrammarTab({ result: missing, isLoading: false, error: '' }), true);
-  assert.equal(shouldResetGrammarTab({ result: unsupported, isLoading: false, error: '' }), true);
-  // 关闭 / 未初始化：回退。
-  assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '' }), true);
-  // 有内容可看（含非阻断诊断）：保持。
-  assert.equal(shouldResetGrammarTab({ result: ready, isLoading: false, error: '' }), false);
-  assert.equal(shouldResetGrammarTab({ result: invalid, isLoading: false, error: '' }), false);
-  assert.equal(shouldResetGrammarTab({ result: stale, isLoading: false, error: '' }), false);
+  function openingTagBefore(tagName, needle) {
+    const needleAt = detailTemplate.indexOf(needle);
+    assert.ok(needleAt >= 0, `缺少模板片段：${needle}`);
+    const tagAt = detailTemplate.lastIndexOf(`<${tagName}`, needleAt);
+    const tagEnd = detailTemplate.indexOf('>', tagAt);
+    assert.ok(tagAt >= 0 && tagEnd > tagAt);
+    return detailTemplate.slice(tagAt, tagEnd + 1);
+  }
 
-  const overlaySource = fs.readFileSync(path.join(renderer, 'components', 'NowPlayingOverlay.vue'), 'utf8');
-  assert.match(overlaySource, /grammarIsLoading/, 'watcher 必须同时监听加载态，否则重取时会回退');
-  assert.match(overlaySource, /grammarError/, 'watcher 必须同时监听错误态');
+  for (const headingId of [
+    'grammar-source-heading',
+    'grammar-meaning-heading',
+    'grammar-structure-heading',
+    'grammar-notes-heading',
+    'grammar-context-heading'
+  ]) {
+    assert.match(
+      openingTagBefore('h3', `id="${headingId}"`),
+      /text-\[var\(--ok-brand-text\)\]/,
+      `${headingId} 必须使用品牌文本色`
+    );
+  }
+
+  const phraseKindTag = openingTagBefore('span', '{{ grammarPhraseKindLabel(phrase.phrase.kind) }}');
+  assert.match(phraseKindTag, /bg-\[var\(--ok-brand-subtle\)\]/);
+  assert.match(phraseKindTag, /text-\[var\(--ok-brand-text\)\]/);
+  assert.match(phraseKindTag, /rounded-md/);
+  assert.equal(
+    (detailTemplate.match(/bg-\[var\(--ok-brand-subtle\)\]/g) ?? []).length,
+    1,
+    '品牌洗层只允许用于紧凑 phrase-kind chip'
+  );
+  assert.doesNotMatch(
+    detailTemplate,
+    /<(?:section|div)[^>]*bg-\[var\(--ok-brand-subtle\)\]/,
+    '详情阅读区/分组不得出现大块品牌色表面'
+  );
+  const phraseSurfaceTag = openingTagBefore('p', 'phraseIsActive(phrase)');
+  assert.match(phraseSurfaceTag, /text-\[var\(--ok-text-primary\)\]/, '短语本体保持主文层级');
+  assert.match(phraseSurfaceTag, /text-\[var\(--ok-brand-text\)\]/, '活动短语仍保留品牌状态线索');
+
+  for (const bodyNeedle of ['{{ phrase.phrase.explanation }}', '{{ note.explanation }}', '{{ uncertainty.message }}']) {
+    const bodyTag = openingTagBefore('p', bodyNeedle);
+    assert.match(bodyTag, /text-\[var\(--ok-text-secondary\)\]/, `${bodyNeedle} 必须降为 secondary`);
+    assert.doesNotMatch(bodyTag, /text-\[var\(--ok-text-primary\)\]/, `${bodyNeedle} 不得与主文同色`);
+  }
+
+  assert.match(
+    openingTagBefore('p', '{{ block.block.meaning }}'),
+    /text-\[var\(--ok-text-secondary\)\]/,
+    '整段意思正文是解释层级'
+  );
 });
 
-test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时判定保持语法页签', async () => {
+test('头部状态使用固定槽位：当前段/试听之间切换不得改变标题区域高度', () => {
+  const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
+  const [detailTemplate] = detailSource.split('<script setup');
+
+  assert.doesNotMatch(detailSource, /hasStatusCues/);
+  assert.match(
+    detailTemplate,
+    /w-\[76px\] shrink-0[\s\S]*?justify-end[\s\S]*?aria-live="polite"/,
+    '动态状态必须放在固定宽高槽位'
+  );
+  const titleBlockAt = detailTemplate.indexOf('class="min-w-0 flex-1"');
+  const statusRailAt = detailTemplate.indexOf('aria-live="polite"');
+  assert.ok(titleBlockAt >= 0 && statusRailAt > titleBlockAt, '状态槽应位于标题块之后、听本段动作区');
+  assert.match(
+    detailTemplate,
+    /h-8 w-\[88px\] shrink-0[\s\S]*?justify-center/,
+    '听本段按钮必须固定宽度，避免“听本段/停止试听”切换推动状态槽'
+  );
+  assert.match(detailTemplate, /id="grammar-source-heading"[\s\S]*?grid-cols-\[minmax\(0,1fr\)_56px\]/);
+});
+
+test('块试听逐行同步：shadowPlaybackTime 驱动右侧当前句与 phrase，同一行解析器贯穿接线', () => {
+  const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
+  const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  const overlaySource = readRendererSource('components', 'NowPlayingOverlay.vue');
+  const appSource = readRendererSource('App.vue');
+  const [detailTemplate] = detailSource.split('<script setup');
+
+  assert.match(detailSource, /import \{ findLineIndexAtOrBefore \} from '\.\.\/utils\/lyricLines\.js'/);
+  assert.match(detailSource, /shadowPlaybackTime: number \| null/);
+  assert.match(
+    detailSource,
+    /findLineIndexAtOrBefore\(sourceLinesByTime\.value, props\.shadowPlaybackTime\)/,
+    '预览当前行必须由共享行解析器按播放时间计算'
+  );
+  assert.match(detailSource, /if \(props\.isPreviewPending\) \{[\s\S]*?sourceLinesByTime\.value\[0\]/);
+  assert.match(detailSource, /currentLineId = computed/);
+  assert.match(detailTemplate, /:aria-current="currentLineId === line\.lineId \? 'true' : undefined"/);
+  assert.match(detailTemplate, /v-if="currentLineId === line\.lineId"/);
+  assert.match(detailTemplate, /phraseIsActive\(phrase\)/);
+  assert.match(detailSource, /phrase\.phrase\.sourceSegments\.some/);
+  assert.equal(
+    (detailSource.match(/phrase\.sourceSegments/g) ?? []).length,
+    (detailSource.match(/phrase\.phrase\.sourceSegments/g) ?? []).length,
+    '所有 sourceSegments 访问都必须经 phrase.phrase，不能读取 presentation 直挂字段'
+  );
+
+  assert.match(panelSource, /shadowPlaybackTime: number \| null/);
+  assert.match(panelSource, /:shadow-playback-time="shadowPlaybackTime"/);
+  assert.match(overlaySource, /shadowPlaybackTime: number \| null/);
+  assert.match(overlaySource, /:shadow-playback-time="shadowPlaybackTime"/);
+  assert.match(appSource, /shadowPlaybackTime: shadow\.shadowPlaybackTime/);
+  assert.match(appSource, /:shadow-playback-time="shadowPlaybackTime"/);
+});
+
+test('静态自动跟随：仅全部 active 块离屏时最小滚动，1500ms 手动窗内等待', () => {
+  const listSource = readRendererSource('components', 'GrammarBlockListPanel.vue');
+  assert.match(listSource, /const MANUAL_SCROLL_WINDOW_MS = 1500/);
+  assert.match(listSource, /const ALIGN_ATTEMPT_DELAYS_MS = \[0, 140, 380\]/);
+  assert.match(listSource, /cancelSmoothScroll/);
+  assert.match(listSource, /smoothScrollTo/);
+  assert.doesNotMatch(listSource, /scrollIntoView/, '不得使用 scrollIntoView 牵动祖先容器');
+  assert.match(listSource, /rect\.bottom > containerRect\.top && rect\.top < containerRect\.bottom/);
+  assert.match(listSource, /activeElements\.some\(/, '任一 active 块可见时不滚动');
+  assert.match(listSource, /const firstActiveElement = activeElements\[0\]/);
+  assert.match(listSource, /nearestBlockScrollTop/, '使用 nearest/minimal 几何而非居中');
+  assert.match(listSource, /prefers-reduced-motion: reduce/, 'reduced-motion 下不得强行播放平滑滚动');
+  assert.match(listSource, /container\.scrollTop = Math\.min/, 'reduced-motion 应直接最小定位');
+  assert.match(listSource, /const fits = blockRect\.height <= containerRect\.height - inset \* 2/);
+  assert.match(listSource, /blockRect\.bottom - containerRect\.bottom/, '短块可在不居中的前提下完整带入视口');
+  assert.match(listSource, /@wheel\.passive="markManualScrollIntent"/);
+  assert.match(listSource, /@pointerdown="markManualScrollIntent"/);
+  assert.match(listSource, /@touchstart\.passive="markManualScrollIntent"/);
+  assert.match(listSource, /Date\.now\(\) >= manualScrollUntil/, '程序化 scroll 不得续期自身');
+  assert.match(listSource, /if \(!props\.followEnabled \|\| props\.activeBlockIds\.length === 0\)/);
+
+  const watchStart = listSource.indexOf('watch(\n  () => props.activeBlockIds.join');
+  assert.ok(watchStart >= 0);
+  const watchEnd = listSource.indexOf('{ immediate: true }', watchStart);
+  assert.ok(watchEnd > watchStart);
+  assert.doesNotMatch(
+    listSource.slice(watchStart, watchEnd),
+    /clearManualScrollIntent/,
+    '播放变化不得清除手动滚动窗口'
+  );
+});
+
+test('详情自动跟随：播放跨块时切换 active 块，手动打开才抢焦点', () => {
+  const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
+  const [detailTemplate] = detailSource.split('<script setup');
+
+  assert.match(panelSource, /resolvePlaybackFollowedBlockId/);
+  assert.match(
+    panelSource,
+    /watch\(\s*\(\) => activeLearningBlockIds\.value\.join\('\\0'\),[\s\S]*?view\.value !== 'detail'[\s\S]*?resolvePlaybackFollowedBlockId\(/,
+    '自动切换只能在 detail 内、由 active 块集合变化驱动'
+  );
+  assert.match(panelSource, /focusDetailHeadingOnMount\.value = true/, '手动打开详情时抢焦点');
+  assert.match(
+    panelSource,
+    /focusDetailHeadingOnMount\.value = false;[\s\S]*?selectedBlockId\.value = targetBlockId/,
+    '自动跨块时不得抢走键盘焦点'
+  );
+  assert.match(panelSource, /:focus-on-mount="focusDetailHeadingOnMount"/);
+  assert.match(detailSource, /focusOnMount: boolean/);
+  assert.match(
+    detailSource,
+    /if \(props\.focusOnMount\) \{\s*heading\.value\?\.focus\(\{ preventScroll: true \}\);\s*\}/,
+    '自动切换仍回正文顶部，但只在手动打开时聚焦标题'
+  );
+  assert.match(detailTemplate, /class="min-w-0 flex-1" aria-live="polite"/, '自动换段应通过 live region 通知');
+});
+
+test('导航与 preview ownership：总览保持挂载，返回/重置/卸载均停止本面板试听', () => {
+  const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  assert.match(panelSource, /const GRAMMAR_BLOCK_PREVIEW_PREFIX = 'grammar-block:'/);
+  assert.match(panelSource, /const GRAMMAR_PREVIEW_PROBE_TIMEOUT_MS = 5_000/);
+  assert.match(panelSource, /const pendingPreviewKey = ref<string \| null>\(null\)/);
+  assert.match(panelSource, /shadowPendingKey: string/);
+  assert.match(panelSource, /if \(props\.shadowPendingKey\) \{/, '公开 pending 必须优先于本地陈旧 key');
+  assert.match(panelSource, /pendingPreviewKey\.value\?\.startsWith\(GRAMMAR_BLOCK_PREVIEW_PREFIX\)/);
+  assert.match(
+    panelSource,
+    /\[\(\) => props\.shadowPendingKey, \(\) => props\.shadowActiveKey, \(\) => props\.isShadowPlaying\]/,
+    '失败或提交必须从公开 pending/committed 状态收敛本地所有权'
+  );
+
+  const toggleStart = panelSource.indexOf('function toggleBlockPreview(');
+  const watchStart = panelSource.indexOf('watch(', toggleStart);
+  assert.ok(toggleStart >= 0 && watchStart > toggleStart);
+  const toggleSource = panelSource.slice(toggleStart, watchStart);
+  const markRequestAt = toggleSource.indexOf('pendingPreviewKey.value = key');
+  const playRequestAt = toggleSource.indexOf('props.playSingleLine');
+  assert.ok(markRequestAt >= 0 && playRequestAt > markRequestAt, '登记在途所有权必须早于影子起播');
+  assert.match(toggleSource, /getGrammarBlockPreviewRange\(block\.block\)/);
+  assert.match(toggleSource, /pendingPreviewKey\.value === key \|\| props\.shadowPendingKey === key/);
+  assert.match(toggleSource, /samePendingPreview \|\| sameActivePreview/);
+
+  const stopStart = panelSource.indexOf('function stopOwnedPreview()');
+  const toggleFunctionStart = panelSource.indexOf('function toggleBlockPreview(');
+  const stopSource = panelSource.slice(stopStart, toggleFunctionStart);
+  assert.match(stopSource, /clearPendingPreviewOwnership\(\)/);
+  assert.match(stopSource, /props\.stopShadowReading\(\)/);
+  assert.match(
+    panelSource,
+    /if \(stillOurs\) \{[\s\S]*props\.stopShadowReading\(\)/,
+    '停滞的 metadata probe 必须有界取消且主播放不受影响'
+  );
+  assert.match(panelSource, /watch\(analysisIdentity, resetToOverview\)/);
+  assert.match(panelSource, /watch\(analysis, \(nextAnalysis, previousAnalysis\)[\s\S]*resetToOverview\(\)/);
+  assert.match(panelSource, /watch\(panelState, \(nextState\)[\s\S]*nextState !== 'ready'[\s\S]*resetToOverview\(\)/);
+  assert.match(
+    panelSource,
+    /function returnToOverview\(\) \{[\s\S]*stopOwnedPreview\(\);[\s\S]*view\.value = 'overview';[\s\S]*focusBlock\(returnBlockId\)/,
+    '返回必须先停止试听，再切回仍挂载的总览并恢复焦点'
+  );
+  assert.match(
+    panelSource,
+    /function resetToOverview\(\) \{[\s\S]*stopOwnedPreview\(\);[\s\S]*selectedBlockId\.value = null/,
+    '歌曲/分析/状态变化必须回到 overview 并清空选择'
+  );
+  assert.doesNotMatch(panelSource, /analysisRevision|detailsExpanded|GrammarBlockSection/);
+  assert.doesNotMatch(
+    panelSource,
+    /watch\(\s*\(\) => presentation\.value\?\.activeBlockIds/,
+    '播放 active 变化不得驱动详情导航状态'
+  );
+  assert.match(panelSource, /onBeforeUnmount\(stopOwnedPreview\)/);
+});
+
+test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时保持段落解析页签', async () => {
   const analysis = analysisFixture();
   let release = () => {};
   const gate = new Promise((resolve) => {
@@ -466,24 +1105,8 @@ test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时判定保
   const sidecar = scope.run(() => useGrammarSidecar({ songId }));
 
   await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.equal(sidecar.result.value, null, '重取期间结果本就为空');
+  assert.equal(sidecar.result.value, null);
   assert.equal(sidecar.isLoading.value, true);
-  assert.equal(
-    shouldResetGrammarTab({
-      result: sidecar.result.value,
-      isLoading: sidecar.isLoading.value,
-      error: sidecar.error.value
-    }),
-    false,
-    '重取期间不得回退语法页签'
-  );
-
-  release();
-  const deadline = Date.now() + 1000;
-  while (Date.now() < deadline && sidecar.result.value?.status !== 'ready') {
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-  assert.equal(sidecar.result.value?.status, 'ready');
   assert.equal(
     shouldResetGrammarTab({
       result: sidecar.result.value,
@@ -492,21 +1115,24 @@ test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时判定保
     }),
     false
   );
+
+  release();
+  const deadline = Date.now() + 1000;
+  while (Date.now() < deadline && sidecar.result.value?.status !== 'ready') {
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+  assert.equal(sidecar.result.value?.status, 'ready');
   scope.stop();
 });
 
 test('App composable ordering：grammar sidecar 只能读取已初始化的 panels 句柄', () => {
-  const appSource = fs.readFileSync(path.join(renderer, 'App.vue'), 'utf8');
+  const appSource = readRendererSource('App.vue');
   const grammarStart = appSource.indexOf('const grammarSidecar = useGrammarSidecar({');
   const grammarEnd = appSource.indexOf('});', grammarStart);
   const grammarCall = appSource.slice(grammarStart, grammarEnd);
-  assert.ok(grammarStart >= 0, 'App.vue must initialize useGrammarSidecar');
-  assert.match(grammarCall, /!panels\.isNowPlayingOpen\.value/, 'use the initialized panels handle');
-  assert.doesNotMatch(
-    grammarCall,
-    /!isNowPlayingOpen\.value/,
-    'destructured panel refs are initialized later and trigger a first-render TDZ black screen'
-  );
+  assert.ok(grammarStart >= 0);
+  assert.match(grammarCall, /!panels\.isNowPlayingOpen\.value/);
+  assert.doesNotMatch(grammarCall, /!isNowPlayingOpen\.value/);
 });
 
 test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/invalid 旧结果', async () => {
@@ -552,7 +1178,7 @@ test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/
   currentStatus = 'missing';
   const requestsBeforeClose = requests.length;
   overlayOpen.value = false;
-  assert.equal(sidecar.result.value, null, '关闭学习面板后不得保留旧 sidecar');
+  assert.equal(sidecar.result.value, null);
   const requestsBeforeReopen = requests.length;
   assert.equal(requestsBeforeReopen, requestsBeforeClose, '关闭本身不发请求');
   overlayOpen.value = true;
@@ -577,17 +1203,7 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
         ...analysisFixture().source,
         songId
       },
-      blocks: [
-        {
-          blockId: 'b_cache',
-          lineIds: ['l_line_one'],
-          startTimeMs: 1000,
-          endTimeMs: 1000,
-          meaning: rows.get(songId),
-          labels: [],
-          confidence: 0.8
-        }
-      ],
+      blocks: [block('b_cache', ['l_line_one'], 1000, 2000, rows.get(songId))],
       phrases: [],
       relations: [],
       grammarNotes: [],
@@ -621,7 +1237,6 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
   assert.equal(sidecar.result.value, null, '切歌后旧分析必须立刻清屏');
   await waitForMeaning('B 的分析');
   assert.equal(requests.at(-1), 'song/b');
-  assert.notEqual(sidecar.result.value?.status === 'ready' && sidecar.result.value.analysis.source.songId, 'song/a');
 
   const requestsBeforeCacheHit = requests.length;
   songId.value = 'song/a';

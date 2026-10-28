@@ -30,9 +30,11 @@ class FakeAudio {
     this.volume = 1;
     this.currentTime = 0;
     this.readyState = 0;
+    this.error = null;
     this.paused = true;
     this.playCalls = 0;
     this.pauseCalls = 0;
+    this.loadCalls = 0;
     this.srcAssignments = [];
   }
 
@@ -82,7 +84,15 @@ class FakeAudio {
 
   fireError() {
     events.push('error');
+    this.error = { code: 4 };
     this.emit('error');
+  }
+
+  load() {
+    this.loadCalls += 1;
+    this.readyState = 0;
+    this.error = null;
+    events.push('load');
   }
 
   async play() {
@@ -112,8 +122,13 @@ const setup = (volumeInit = 0.4) => {
   FakeAudio.instances.length = 0;
   const volume = ref(volumeInit);
   const calls = { pauseMainAudio: 0, stopOtherPlayback: 0 };
-  const shadow = useShadowReading({
-    resolveAudioUrl: (songId) => `http://127.0.0.1:3001/api/audio-file?songId=${encodeURIComponent(songId)}`,
+  const requestedAtResolve = [];
+  let shadow;
+  shadow = useShadowReading({
+    resolveAudioUrl: (songId) => {
+      requestedAtResolve.push(shadow.shadowRequestedSegmentStart.value);
+      return `http://127.0.0.1:3001/api/audio-file?songId=${encodeURIComponent(songId)}`;
+    },
     volume,
     pauseMainAudio: () => {
       calls.pauseMainAudio += 1;
@@ -126,7 +141,7 @@ const setup = (volumeInit = 0.4) => {
   });
   const element = FakeAudio.instances[0];
   assert.ok(element, 'useShadowReading 构造时即创建自己的 <audio>（每个实例一个）');
-  return { shadow, volume, calls, element };
+  return { shadow, volume, calls, element, requestedAtResolve };
 };
 
 // ---------------------------------------------------------------- B-1 本版核心
@@ -136,6 +151,9 @@ test('B-1（核心）: 派发 error ⇒ pauseMainAudio/stopOtherPlayback 零调�
   shadow.playSingleLine(1, 3, 's1@1', 'missing.wav');
   // 探测段只动自己：src 已设、别路一根手指都没碰
   assert.ok(element.src.includes('missing.wav'), 'src 已指向目标（探测在途）');
+  assert.equal(shadow.shadowPendingKey.value, 's1@1', '在途身份必须发布给 UI ownership');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, 1, '请求起点必须在 metadata probe 前发布');
+  assert.equal(shadow.shadowPlaybackTime.value, null, '尚未 seek 时没有播放时间');
   assert.equal(calls.pauseMainAudio, 0, '就绪之前绝不暂停主音频');
   assert.equal(calls.stopOtherPlayback, 0, '就绪之前绝不静默另一路影子');
 
@@ -146,10 +164,14 @@ test('B-1（核心）: 派发 error ⇒ pauseMainAudio/stopOtherPlayback 零调�
   assert.equal(calls.stopOtherPlayback, 0);
   assert.equal(shadow.isShadowPlaying.value, false);
   assert.equal(shadow.shadowActiveKey.value, '');
+  assert.equal(shadow.shadowPendingKey.value, '', '探测失败必须清掉公开的在途身份');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, null, '探测失败必须清掉请求起点');
+  assert.equal(shadow.shadowPlaybackTime.value, null);
   assert.equal(element.playCalls, 0, 'play() 从未被调用');
 
   // 失败不留残留：在途身份已清 —— 再点同一行能重新起探测，就绪后正常提交
   shadow.playSingleLine(1, 3, 's1@1', 'missing.wav');
+  assert.equal(element.loadCalls, 1, '同一 src 的错误终态必须显式 load 才能真的重试');
   element.fireLoadedMetadata();
   await flush();
   assert.equal(shadow.isShadowPlaying.value, true);
@@ -161,6 +183,9 @@ test('B-1（核心）: 派发 error ⇒ pauseMainAudio/stopOtherPlayback 零调�
 test('B-2: 成功路径 —— pauseMainAudio 的调用序号晚于 loadedmetadata，stopOtherPlayback 紧随其后', async () => {
   const { shadow, calls, element } = setup();
   shadow.playSingleLine(1, 3, 's1@1', 'song.flac');
+  assert.equal(shadow.shadowPendingKey.value, 's1@1');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, 1);
+  assert.equal(shadow.shadowCurrentSegmentStart.value, null, '实际段起点只能在实际 seek 后写入');
   assert.equal(calls.pauseMainAudio, 0);
 
   element.fireLoadedMetadata();
@@ -177,11 +202,13 @@ test('B-2: 成功路径 —— pauseMainAudio 的调用序号晚于 loadedmetada
   assert.equal(iStop, iPause + 1, 'stopOtherPlayback 紧跟 pauseMainAudio —— ADR-0026 决策 1 的相邻关系');
   assert.equal(shadow.isShadowPlaying.value, true);
   assert.equal(shadow.shadowActiveKey.value, 's1@1');
+  assert.equal(shadow.shadowPendingKey.value, '', '提交后由 active key 接棒');
 
   await flush(); // playSegment 的微任务续段
   assert.equal(element.playCalls, 1);
   assert.equal(element.currentTime, 1, '就绪后才 seek');
   assert.equal(shadow.shadowCurrentSegmentStart.value, 1);
+  assert.equal(shadow.shadowPlaybackTime.value, 1);
 });
 
 test('B-2b: 句尾自停、结束后不自动恢复音乐（R5 既有语义不回归）', async () => {
@@ -191,11 +218,18 @@ test('B-2b: 句尾自停、结束后不自动恢复音乐（R5 既有语义不�
   await flush();
   assert.equal(shadow.isShadowPlaying.value, true);
 
+  element.currentTime = 2.4;
+  element.emit('timeupdate');
+  assert.equal(shadow.shadowPlaybackTime.value, 2.4, 'timeupdate 必须发布当前歌唱时间');
+
   // 推进到句尾（end=3）：timeupdate 越过 endTime → cleanup，且本模块没有任何"恢复主音频"的动作
   element.currentTime = 3.05;
   element.emit('timeupdate');
   assert.equal(shadow.isShadowPlaying.value, false, '句尾自停');
   assert.equal(shadow.shadowActiveKey.value, '');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, null, '自然结束的 cleanup 必须清掉请求起点');
+  assert.equal(shadow.shadowCurrentSegmentStart.value, null);
+  assert.equal(shadow.shadowPlaybackTime.value, null);
   assert.ok(element.paused);
   await flush();
   assert.equal(calls.pauseMainAudio, 1, '启动暂停一次、结束绝不恢复（恢复不是本 bug 的解法）');
@@ -206,8 +240,11 @@ test('B-2b: 句尾自停、结束后不自动恢复音乐（R5 既有语义不�
 test('B-3: 探测在途再点同一行 = 作废在途起播（零暂停、零副作用、在途身份清空）', async () => {
   const { shadow, calls, element } = setup();
   shadow.playSingleLine(1, 3, 's1@1', 'song.flac');
+  assert.equal(shadow.shadowPendingKey.value, 's1@1');
   // 在途期间同 key 再点：不得被误判成"切换目标"而再起一次探测
   shadow.playSingleLine(1, 3, 's1@1', 'song.flac');
+  assert.equal(shadow.shadowPendingKey.value, '', '取消在途请求必须同拍清掉公开身份');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, null, '取消在途请求必须同拍清掉请求起点');
   assert.equal(calls.pauseMainAudio, 0);
 
   element.fireLoadedMetadata(); // 迟到的就绪：已作废的探测不许提交
@@ -217,7 +254,7 @@ test('B-3: 探测在途再点同一行 = 作废在途起播（零暂停、零副
   assert.equal(shadow.isShadowPlaying.value, false);
   assert.equal(shadow.shadowActiveKey.value, '');
 
-  // pendingKey 已清：第三次点击是全新探测，就绪后正常提交
+  // shadowPendingKey 已清：第三次点击是全新探测，就绪后正常提交
   shadow.playSingleLine(1, 3, 's1@1', 'song.flac');
   await flush(); // readyState 已为 1（上一步派发过），ensureShadowReady 直接放行
   assert.equal(shadow.isShadowPlaying.value, true);
@@ -228,6 +265,8 @@ test('B-4: 探测在途点另一行 = 后到者赢 —— 只有一次提交、p
   const { shadow, calls, element } = setup();
   shadow.playSingleLine(1, 3, 'a@1', 'song-a.flac');
   shadow.playSingleLine(5, 8, 'a@5', 'song-b.flac');
+  assert.equal(shadow.shadowPendingKey.value, 'a@5', '后到者获得在途身份');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, 5, '后到者必须同步替换请求起点');
   assert.ok(element.src.includes('song-b.flac'), '后一次点击改写 src');
 
   // 一次派发同时 resolve 两次在途探测：旧世代自查失效直接放弃，只有最新世代提交
@@ -270,6 +309,7 @@ test('B-6: 同 key 正在播再点 = 停止（既有语义，零回归）', asyn
   shadow.playSingleLine(1, 3, 's1@1', 'song.flac');
   assert.equal(shadow.isShadowPlaying.value, false, '同 key 再点 = 停止（在任何 await 之前判定）');
   assert.equal(shadow.shadowActiveKey.value, '');
+  assert.equal(shadow.shadowRequestedSegmentStart.value, null);
   assert.ok(element.paused, 'cleanup 停掉的是自己的元素');
 
   await flush();
@@ -286,10 +326,52 @@ test('B-7: stopShadowReading 作废在途探测并清在途身份（再点同一
   await flush();
   assert.equal(calls.pauseMainAudio, 0);
   assert.equal(shadow.isShadowPlaying.value, false);
+  assert.equal(shadow.shadowRequestedSegmentStart.value, null);
 
-  // pendingKey 与世代自增同拍清空：若没清，这一下会被误判成"取消在途"、永远播不起来
+  // shadowPendingKey 与世代自增同拍清空：若没清，这一下会被误判成"取消在途"、永远播不起来
   shadow.playSingleLine(1, 3, 's1@1', 'song.flac');
   await flush();
   assert.equal(shadow.isShadowPlaying.value, true);
   assert.equal(shadow.shadowActiveKey.value, 's1@1');
+});
+
+test('B-8: 所有影子入口都在取源前同步发布第一段请求起点', () => {
+  const entries = [
+    ['playSingleLine', (shadow) => shadow.playSingleLine(7, 9, 'single', 'song.flac')],
+    ['loopSingleLine', (shadow) => shadow.loopSingleLine(7, 9, 'loop', 'song.flac')],
+    [
+      'playMultipleSegments',
+      (shadow) =>
+        shadow.playMultipleSegments(
+          [
+            { start: 7, end: 8 },
+            { start: 12, end: 13 }
+          ],
+          'segments',
+          'song.flac'
+        )
+    ],
+    [
+      'loopMultipleSegments',
+      (shadow) =>
+        shadow.loopMultipleSegments(
+          [
+            { start: 15, end: 16 },
+            { start: 20, end: 21 }
+          ],
+          'loop-segments',
+          'song.flac'
+        )
+    ]
+  ];
+
+  for (const [name, invoke] of entries) {
+    const { shadow, requestedAtResolve } = setup();
+    invoke(shadow);
+    const expectedStart = name === 'loopMultipleSegments' ? 15 : 7;
+    assert.equal(requestedAtResolve.at(-1), expectedStart, `${name}: resolveAudioUrl 执行时请求起点必须已经可见`);
+    assert.equal(shadow.shadowRequestedSegmentStart.value, expectedStart, `${name}: 调用后立即可见`);
+    assert.equal(shadow.shadowCurrentSegmentStart.value, null, `${name}: 尚未 seek，不是实际段起点`);
+    shadow.stopShadowReading();
+  }
 });

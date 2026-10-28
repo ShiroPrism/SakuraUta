@@ -50,6 +50,13 @@ export function useShadowReading(options: UseShadowReadingOptions) {
   const shadowActiveKey = ref('');
   const shadowIsLooping = ref(false);
   const shadowCurrentSegmentStart = ref<number | null>(null);
+  /**
+   * 本次请求的第一段起点。它必须在 metadata probe 之前同步发布，供分词面板立刻切换上下文；
+   * `shadowCurrentSegmentStart` 仍只表示真正 seek 后的当前段。
+   */
+  const shadowRequestedSegmentStart = ref<number | null>(null);
+  /** 影子元素当前播放时间；timeupdate 驱动左栏与块详情的逐行同步。 */
+  const shadowPlaybackTime = ref<number | null>(null);
 
   // Internal playback state
   let currentSegments: ShadowSegment[] = [];
@@ -71,8 +78,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
    * 本版把 `isShadowPlaying` / `shadowActiveKey` 推迟到提交点才写，探测窗口内它们仍是旧值；
    * 没有这条状态时「探测期间再点同一行」会被"同 key 正在播 = 停止"漏过、误判成切换目标
    * 而再起一次探测。它只在探测期间有意义：提交、作废（同 key 取消 / stopShadowReading）时清空。
+   * 同时公开给 UI owner，用于在提交态变化前区分「仍在探测」「失败」与「已被取代」。
    */
-  let pendingKey = '';
+  const shadowPendingKey = ref('');
 
   // 兜底时长与视频试听共用同一个常量（`utils/lyricLines.ts`）：两处必须一致。
   // 注意它是**兜底**：有下一行时用"下一行 − 0.2s"（由调用方在 `getDisplayLineEndTime` 里算好），
@@ -135,7 +143,12 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     isShadowPaused.value = false;
     shadowActiveKey.value = '';
     shadowIsLooping.value = false;
+    // 先清 requested 再清 current：同步 watcher 会保留最近一次真实段起点，
+    // 而不是把多段播放退回请求中的第一段。
+    shadowRequestedSegmentStart.value = null;
     shadowCurrentSegmentStart.value = null;
+    // playbackTime 最后清：同步 watcher 还能看到最后位置并钉住当前歌词行。
+    shadowPlaybackTime.value = null;
     currentSegments = [];
     currentSegmentIndex = 0;
     isLooping = false;
@@ -173,12 +186,14 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     }
 
     shadowCurrentSegmentStart.value = segment.start;
+    shadowPlaybackTime.value = segment.start;
     shadowAudio.currentTime = segment.start;
 
     const onTimeUpdate = () => {
       if (generation !== playbackGeneration) {
         return;
       }
+      shadowPlaybackTime.value = shadowAudio.currentTime;
       if (shadowAudio.currentTime >= endTime) {
         if (stopRequested) {
           cleanup();
@@ -223,6 +238,7 @@ export function useShadowReading(options: UseShadowReadingOptions) {
    */
   const startPlayback = (rawSegments: ShadowSegment[], loop: boolean, key: string, songId: string) => {
     if (rawSegments.length === 0) return;
+    const requestedSegmentStart = rawSegments[0].start;
 
     // 同 key 同模式再点 = 停止。放在取源与探测之前：停止不需要知道音频地址；
     // 且必须早于任何 await 与任何副作用。
@@ -234,9 +250,10 @@ export function useShadowReading(options: UseShadowReadingOptions) {
 
     // 探测在途时再点同一行 = 取消这次在途起播（R4）：世代自增作废在途探测，清掉在途身份。
     // 之所以要和"正在播"分开判：两个提交态 ref 推迟到探测成功后才写，探测窗口内它们仍是旧值。
-    if (pendingKey === key) {
+    if (shadowPendingKey.value === key) {
       playbackGeneration += 1;
-      pendingKey = '';
+      shadowPendingKey.value = '';
+      shadowRequestedSegmentStart.value = null;
       return;
     }
 
@@ -244,6 +261,8 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     const generation = playbackGeneration;
 
     // ── 探测段：只动自己 ──
+    // 先同步发布请求目标，再设 src / 等待 metadata。分词面板不能等真正 seek 后才响应。
+    shadowRequestedSegmentStart.value = requestedSegmentStart;
     // 换 src 必然中断自己正在播的那一句，所以先清**本模块**的播放状态：
     // 探测窗口内 UI 的读数是"什么都没在播、主音频仍在播"——两句都是真话；
     // 探测失败时它继续是真话（"无事发生"），成功则由下面的提交段改写。
@@ -257,8 +276,10 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     isShadowPlaying.value = false;
     isShadowPaused.value = false;
     shadowActiveKey.value = '';
+    shadowPendingKey.value = '';
     shadowIsLooping.value = false;
     shadowCurrentSegmentStart.value = null;
+    shadowPlaybackTime.value = null;
     currentSegments = [];
     currentSegmentIndex = 0;
     isLooping = false;
@@ -267,10 +288,15 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     const url = options.resolveAudioUrl(songId);
     if (shadowAudio.src !== url) {
       shadowAudio.src = url;
+    } else if (shadowAudio.error != null) {
+      // A failed media element is terminal: assigning the same src again does
+      // not restart loading. Explicitly reload before waiting for metadata so
+      // retrying the same preview can actually probe the source again.
+      shadowAudio.load();
     }
     // Always sync volume before playing（options.volume 是上游注入的 composed 电平，原样写入，不再乘）
     shadowAudio.volume = options.volume.value;
-    pendingKey = key;
+    shadowPendingKey.value = key;
 
     // 保持 startPlayback 的同步签名（R6）：探测与提交以 fire-and-forget 的微任务续完。
     void (async () => {
@@ -280,7 +306,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
         // 探测失败：仍是当前世代（没被新点击顶掉、也没被 stop 作废）才清在途身份，
         // 然后把这次起播整体作废 —— 别路一根手指都不碰，主音频继续播。
         if (generation === playbackGeneration) {
-          pendingKey = '';
+          shadowPendingKey.value = '';
+          shadowRequestedSegmentStart.value = null;
+          shadowPlaybackTime.value = null;
         }
         return;
       }
@@ -300,7 +328,7 @@ export function useShadowReading(options: UseShadowReadingOptions) {
       isShadowPlaying.value = true;
       shadowActiveKey.value = key;
       shadowIsLooping.value = loop;
-      pendingKey = '';
+      shadowPendingKey.value = '';
 
       void playSegment(segments[0], generation);
     })();
@@ -326,9 +354,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     stopRequested = true;
     // 让在途的"等待就绪 → seek → play"续段作废，否则它会在停止后把声音放起来。
     playbackGeneration += 1;
-    // 与世代自增同拍清掉在途身份：否则残留的 pendingKey 会把停止后"再点同一行"
+    // 与世代自增同拍清掉在途身份：否则残留的 shadowPendingKey 会把停止后"再点同一行"
     // 误判成"取消在途"，那一行就再也播不起来。
-    pendingKey = '';
+    shadowPendingKey.value = '';
     cleanup();
   };
 
@@ -350,8 +378,11 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     isShadowPlaying,
     isShadowPaused,
     shadowActiveKey,
+    shadowPendingKey,
     shadowIsLooping,
     shadowCurrentSegmentStart,
+    shadowPlaybackTime,
+    shadowRequestedSegmentStart,
     playSingleLine,
     loopSingleLine,
     playMultipleSegments,

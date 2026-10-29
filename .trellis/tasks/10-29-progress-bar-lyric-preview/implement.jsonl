@@ -1,0 +1,6 @@
+{"file":"apps/desktop/AGENTS.md","reason":"Desktop renderer boundaries and required regression checks for player/lyrics changes."}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Prop/event conventions, tooltip styling, explicit color classes, and component ownership rules."}
+{"file":".trellis/spec/frontend/state-management.md","reason":"Composition-root ownership and the rule that single-consumer UI state stays local."}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"Typed renderer props and shared display-line types across the App -> BottomPlayerBar -> PlayerProgressBar chain."}
+{"file":"CONTEXT.md","reason":"Domain term and boundary for Progress Lyric Preview versus Scrolling Lyrics and the Subtitle List."}
+{"file":"DESIGN.md","reason":"Top Progress Bar visual contract, Time Hint shadow, motion tokens, and the single glow exception."}

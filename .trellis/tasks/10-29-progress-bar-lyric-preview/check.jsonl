@@ -1,0 +1,5 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Renderer unit-test entry point, real-machine acceptance, Vue runtime verification, and rAF/measurement pitfalls."}
+{"file":"apps/desktop/AGENTS.md","reason":"Required desktop build plus startup/search/playback/lyrics regression checks."}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Explicit text colors, two-line clamp behavior, and preservation of existing progress-bar interaction patterns."}
+{"file":"DESIGN.md","reason":"Verify the hint stays within the documented Time Hint and Top Progress Bar visual contract."}
+{"file":"CONTEXT.md","reason":"Verify terminology and the boundary between preview, scrolling lyrics, and subtitle list."}

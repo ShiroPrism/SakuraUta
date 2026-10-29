@@ -12,6 +12,7 @@
       :current-play-time-label="currentPlayTimeLabel"
       :duration="duration"
       :duration-label="durationLabel"
+      :preview-lines="previewLines"
       @seek="$emit('seek', $event)"
     />
 
@@ -89,6 +90,7 @@ import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
 import MediaKindBadge from '../MediaKindBadge.vue';
 import type { MediaBadgeKind } from '../../types/ui.js';
+import type { DisplayLyricLine } from '../../types/lyrics.js';
 
 interface Props {
   title: string;
@@ -100,6 +102,8 @@ interface Props {
   currentPlayTimeLabel: string;
   duration: number;
   durationLabel: string;
+  /** 当前媒体的展示行：音频歌词或视频字幕，仅用于播放进度条原文预览。 */
+  previewLines: readonly DisplayLyricLine[];
   canPlayPrevious: boolean;
   canPlayNext: boolean;
   isPlaying: boolean;

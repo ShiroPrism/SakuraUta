@@ -69,6 +69,7 @@
         :current-play-time-label="formatTime(playerCurrentTime)"
         :duration="playerDuration"
         :duration-label="formatTime(playerDuration)"
+        :preview-lines="progressPreviewLines"
         :can-play-previous="canPlayPrevious"
         :can-play-next="canPlayNext"
         :is-playing="playerIsPlaying"
@@ -607,7 +608,7 @@ const videoLyricsMetadataError = computed(() => {
   return songId ? lyricsMetadataStore.getLyricsMetadataError(songId) : '';
 });
 
-/** 视频条目的展示行（与音频同一构造口径），供分词面板同步用。 */
+/** 视频条目的展示行（与音频同一构造口径），供分词面板同步与底栏进度预览用。 */
 const videoDisplayLines = computed(() =>
   buildDisplayLyricLines(songLineStore.getSongLines(video.currentVideoSongId.value ?? ''))
 );
@@ -629,10 +630,12 @@ const videoActiveLineIndex = computed(() => {
   return index >= 0 ? index : 0;
 });
 
-/** 分词面板的同步输入：**当前媒体**（音频走时间轴，视频走自己的行与下标）。 */
+/** 当前媒体的展示行：分词面板同步与底栏进度预览共用这一份投影。 */
 const currentMediaDisplayLines = computed(() =>
   currentMediaIsVideo.value ? videoDisplayLines.value : lyricsTimeline.displayedSongLines.value
 );
+/** 底栏播放进度条只预读当前媒体的原文，不跟随面板开关或附加文本偏好。 */
+const progressPreviewLines = computed(() => currentMediaDisplayLines.value);
 const currentMediaActiveLineIndex = computed(() =>
   currentMediaIsVideo.value ? videoActiveLineIndex.value : lyricsTimeline.activeLyricIndex.value
 );

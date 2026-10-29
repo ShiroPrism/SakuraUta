@@ -104,6 +104,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   已缓存音频按 songId 保留、不随账号退出删除（ADR-0045）。
 - **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的「Components → Search Results」选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
+- **播放进度歌词预览**：`PlayerProgressBar.vue` 只有一个 hover / 拖动提示容器，时间与原文共用该气泡；当前媒体的展示行由 `App.vue` 投影、经 `BottomPlayerBar.vue` 透传（音频 `displayedSongLines`、视频 `videoDisplayLines`），组件内不得自行判媒体或取数。选行必须复用 `utils/lyricLines.ts` 的 `findLineIndexAtOrBefore`，但预览走 `findDisplayLineTextAtOrBefore`：后者要先排除“早于首行”，不能继承播放侧按首行兜底的行为。只显示 `rawText`，不得读取译文、罗马音或注音；原文最多两行，气泡按实测宽度夹边，`pointercancel` 必须释放捕获并清提示。回归入口 `apps/desktop/tests/progress-lyric-preview.test.mjs`。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。
 - 歌词语法 sidecar 只服务本地音频 `.lrc`，读取与校验在 main/core，renderer 只消费五态结果；同名 JSON 路径从 `text_path` 派生，行身份与投影哈希、缓存失效、活跃行唯一匹配规则见 [Lyrics Grammar Sidecar Contract](./lyrics-grammar-sidecar-contract.md)。缺失/损坏/过期不得阻断歌词或播放。
 - ⚠️ **但句级罗马音有两条刻意不同源的口径，别合并**：滚动歌词的罗马音行（`/api/song-lines`）走 `formatKanaAsSpacedRomaji`（**逐假名单位**，跟唱用）；分词面板的句级串（`/api/line-tokens`）走 `buildPerTokenRomajiText`（**按分词**，看词用）。判定"这是重复实现还是刻意分叉"的方法见 `guides/code-reuse-thinking-guide.md` Pattern 5，决策见 ADR-0033 决策 1。

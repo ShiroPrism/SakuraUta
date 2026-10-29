@@ -123,6 +123,25 @@ export function findLineIndexAtOrBefore(lines: readonly { time: number }[], time
 }
 
 /**
+ * 播放进度条预览对应的原文：最后一个 `line.time <= time` 的行。
+ *
+ * 与播放侧共用 `findLineIndexAtOrBefore` 的选行口径，但不继承它「早于第一行时按第一行处理」
+ * 的播放兜底 —— 指针在首行之前时没有可预读的文本。展示行的附加文本（译文 / 罗马音 / 注音）
+ * 一律不参与，空白原文也不生成预览行。
+ */
+export function findDisplayLineTextAtOrBefore(lines: readonly DisplayLyricLine[], time: number): string | null {
+  if (lines.length === 0 || !Number.isFinite(time) || time < lines[0].time) {
+    return null;
+  }
+  const index = findLineIndexAtOrBefore(lines, time);
+  if (index < 0) {
+    return null;
+  }
+  const text = lines[index].rawText.trim();
+  return text || null;
+}
+
+/**
  * 第 index 行的播放结束时间 —— **结束时间的唯一口径**（三级，按优先级）：
  *
  * 1. 本行**自带**的 `endTime`（字幕源文件给了结束时间，ADR-0032）→ 原样使用，

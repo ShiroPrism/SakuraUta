@@ -18,7 +18,7 @@
     @pointermove="onPointerMove"
     @pointerleave="onPointerLeave"
     @pointerup="onPointerUp"
-    @pointercancel="onPointerUp"
+    @pointercancel="onPointerCancel"
     @keydown="onKeyDown"
   >
     <div class="ok-progress__track">
@@ -32,29 +32,40 @@
     -->
     <div class="ok-progress__thumb" :style="{ left: `${progressPercent}%` }"></div>
 
-    <!-- 悬浮时间提示：跟随指针横向移动，浮在播放条上方（aria-valuetext 已承载同一信息，故对 AT 隐藏） -->
+    <!-- 悬浮/拖动提示：时间与当前媒体原文共用这一个气泡（aria-valuetext 仍是时间，故对 AT 隐藏） -->
     <Transition name="ok-progress-preview">
       <div
         v-if="previewLabel !== null"
+        ref="previewRef"
         class="ok-progress__preview"
         :style="{ left: `${previewLeft}px` }"
         aria-hidden="true"
       >
-        {{ previewLabel }}
+        <div class="ok-progress__preview-head">
+          <span class="ok-progress__preview-dot"></span>
+          <span class="ok-progress__preview-time text-[var(--ok-text-secondary)]">{{ previewLabel }}</span>
+        </div>
+        <span v-if="previewText !== null" class="ok-progress__preview-text text-[var(--ok-text-primary)]">
+          {{ previewText }}
+        </span>
       </div>
     </Transition>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { formatTime } from '../utils/playbackTime.js';
+import { findDisplayLineTextAtOrBefore } from '../utils/lyricLines.js';
+import type { DisplayLyricLine } from '../types/lyrics.js';
 
 interface Props {
   currentPlayTime: number;
   currentPlayTimeLabel: string;
   duration: number;
   durationLabel: string;
+  /** 当前媒体的展示行：音频歌词或视频字幕，只供指针位置预览原文。 */
+  previewLines: readonly DisplayLyricLine[];
 }
 
 const props = defineProps<Props>();
@@ -70,17 +81,60 @@ const rootRef = ref<HTMLDivElement | null>(null);
 // 保证「按住后指针移出条体」时条体不会缩回去。
 const isDragging = ref(false);
 
-// ── 悬浮时间提示 ──
+// ── 悬浮/拖动提示 ──
 
 const previewLeft = ref(0);
 const previewLabel = ref<string | null>(null);
+const previewText = ref<string | null>(null);
+const previewRatio = ref<number | null>(null);
+const previewAnchorLeft = ref(0);
+const previewRef = ref<HTMLDivElement | null>(null);
 
-// 提示宽度随内容变化（`1:23` / `1:23:45`），取一个够用的保守值夹住左右两端，避免溢出窗口。
-const PREVIEW_EDGE_MARGIN = 40;
+// 气泡宽度随原文变化，左右边界必须按实际量得的宽度计算，不能再用固定中心留白。
+const PREVIEW_EDGE_GAP = 16;
+let previewLayoutScheduled = false;
 
 const clearPreview = () => {
   previewLabel.value = null;
+  previewText.value = null;
+  previewRatio.value = null;
+  previewAnchorLeft.value = 0;
 };
+
+const schedulePreviewLayout = () => {
+  if (previewLayoutScheduled) {
+    return;
+  }
+  previewLayoutScheduled = true;
+  void nextTick(() => {
+    previewLayoutScheduled = false;
+    const root = rootRef.value;
+    const bubble = previewRef.value;
+    if (!root || !bubble || previewLabel.value === null) {
+      return;
+    }
+
+    const rootWidth = root.getBoundingClientRect().width;
+    const bubbleWidth = bubble.getBoundingClientRect().width;
+    if (rootWidth <= 0 || bubbleWidth <= 0) {
+      return;
+    }
+
+    // 超宽气泡（CSS 已封顶）没有可移动空间时固定在窗口中心，避免边界公式反相后溢出。
+    const minLeft = Math.min(rootWidth / 2, bubbleWidth / 2 + PREVIEW_EDGE_GAP);
+    const maxLeft = Math.max(rootWidth / 2, rootWidth - bubbleWidth / 2 - PREVIEW_EDGE_GAP);
+    previewLeft.value = Math.min(Math.max(previewAnchorLeft.value, minLeft), maxLeft);
+  });
+};
+
+const onViewportResize = () => {
+  schedulePreviewLayout();
+};
+
+window.addEventListener('resize', onViewportResize);
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', onViewportResize);
+});
 
 const progressPercent = computed(() => {
   // 无时长（未开始播放 / 元数据未就绪）时不给任何填充。
@@ -103,10 +157,9 @@ const resolvePointer = (clientX: number) => {
     return null;
   }
   const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  const maxLeft = Math.max(rect.width - PREVIEW_EDGE_MARGIN, PREVIEW_EDGE_MARGIN);
   return {
     ratio,
-    left: Math.min(Math.max(clientX - rect.left, PREVIEW_EDGE_MARGIN), maxLeft)
+    left: clientX - rect.left
   };
 };
 
@@ -119,8 +172,23 @@ const emitSeekAtClientX = (clientX: number) => {
   emit('seek', { target: { value: hit.ratio * Math.max(1, props.duration) } } as unknown as Event);
 };
 
-const updatePreview = (clientX: number) => {
+const renderPreview = () => {
   // 没有曲目就没有"坐标"可报，不显示空提示
+  const ratio = previewRatio.value;
+  if (ratio === null) {
+    return;
+  }
+  if (props.duration <= 0) {
+    clearPreview();
+    return;
+  }
+  const previewTime = ratio * props.duration;
+  previewLabel.value = formatTime(previewTime);
+  previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, previewTime);
+  schedulePreviewLayout();
+};
+
+const updatePreview = (clientX: number) => {
   if (props.duration <= 0) {
     clearPreview();
     return;
@@ -129,8 +197,10 @@ const updatePreview = (clientX: number) => {
   if (!hit) {
     return;
   }
+  previewRatio.value = hit.ratio;
+  previewAnchorLeft.value = hit.left;
   previewLeft.value = hit.left;
-  previewLabel.value = formatTime(hit.ratio * props.duration);
+  renderPreview();
 };
 
 const onPointerDown = (event: PointerEvent) => {
@@ -163,14 +233,17 @@ const onPointerUp = (event: PointerEvent) => {
   }
   isDragging.value = false;
   rootRef.value?.releasePointerCapture?.(event.pointerId);
-  // 拖到条体左右之外松手时不再有 pointerleave 可等，就地收起提示
+  // 结束拖动即收起提示；下一次 hover 移动会按新指针位置重新打开。
+  clearPreview();
+};
+
+const onPointerCancel = (event: PointerEvent) => {
   const root = rootRef.value;
-  if (root) {
-    const rect = root.getBoundingClientRect();
-    if (event.clientX < rect.left || event.clientX > rect.right) {
-      clearPreview();
-    }
+  if (root?.hasPointerCapture?.(event.pointerId)) {
+    root.releasePointerCapture(event.pointerId);
   }
+  isDragging.value = false;
+  clearPreview();
 };
 
 const onKeyDown = (event: KeyboardEvent) => {
@@ -190,6 +263,9 @@ const onKeyDown = (event: KeyboardEvent) => {
   event.preventDefault();
   emit('seek', { target: { value: nextTime } } as unknown as Event);
 };
+
+// 媒体切换或时长更新时，指针可能仍停在原地；用最后一个比例重新求值，避免残留上一媒体的文本。
+watch([() => props.duration, () => props.previewLines], renderPreview);
 </script>
 
 <style scoped>
@@ -315,23 +391,65 @@ const onKeyDown = (event: KeyboardEvent) => {
   background: var(--ok-brand-active);
 }
 
-/* 悬浮时间提示：浮在播放条上沿之上（bottom: 14px 为命中区高度，再加 6px 间隙），跟随指针横向移动 */
+/*
+  悬浮/拖动提示：一张紧凑的章节标记，而不是第二个歌词面板。
+  用 surface-2 + 强边框从底栏的 surface-2 背景里分离；品牌只落在指针圆点这一处，
+  时间降为标签、歌词承担唯一主阅读层级。原 Time Hint 阴影保留，避免引入第二种浮层语言。
+*/
 .ok-progress__preview {
   position: absolute;
   bottom: 20px;
   transform: translateX(-50%);
   z-index: 3;
-  padding: 3px 8px;
-  border-radius: 6px;
-  border: 1px solid var(--ok-border);
-  background: var(--ok-surface-3);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(420px, calc(100vw - 32px));
+  padding: 8px 12px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--ok-border-strong);
+  background: var(--ok-surface-2);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
   color: var(--ok-text-primary);
+  text-align: left;
+  pointer-events: none;
+}
+
+.ok-progress__preview-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.ok-progress__preview-dot {
+  width: 5px;
+  height: 5px;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--ok-brand);
+}
+
+.ok-progress__preview-time {
+  flex-shrink: 0;
   font-size: 11px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
+  letter-spacing: 0.01em;
   white-space: nowrap;
-  pointer-events: none;
+}
+
+.ok-progress__preview-text {
+  display: -webkit-box;
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .ok-progress-preview-enter-active,
@@ -344,7 +462,7 @@ const onKeyDown = (event: KeyboardEvent) => {
 .ok-progress-preview-enter-from,
 .ok-progress-preview-leave-to {
   opacity: 0;
-  transform: translateX(-50%) translateY(4px);
+  transform: translateX(-50%) translateY(3px);
 }
 
 @media (prefers-reduced-motion: reduce) {

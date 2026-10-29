@@ -289,7 +289,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Play Button:** 54px 全圆、`{colors.brand}` 填充、白色图标；hover `{colors.brand-hover}`，active `{colors.brand-active}`。
 - **Transport:** 36px 圆形图标按钮；静息透明，hover `{colors.surface-3}`，pressed `{colors.surface-active}`。
-- **Top Progress Bar:** 与底栏顶边框为同一元素，横贯窗口全宽。静息 2px、`{colors.border}` 轨道；hover 5px；拖动 7px。焦点环画在播放头而不是条体上。
+- **Top Progress Bar:** 与底栏顶边框为同一元素，横贯窗口全宽。静息 2px、`{colors.border}` 轨道；hover 5px；拖动 7px。焦点环画在播放头而不是条体上。hover / 拖动提示是紧凑的章节标记：`{colors.surface-2}` 底、1px `{colors.border-strong}` 边、8px 圆角；第一行以 5px `{colors.brand}` 圆点 + `{colors.text-secondary}` 时间建立层级，第二行用 `{colors.text-primary}` 13px 半粗原文承担主阅读层级。原文最多两行、超出省略，气泡最大约 420px 且不得越出窗口；译文、罗马音与注音不进入提示。
 - **Rate / Volume:** 触发器常驻；悬浮或聚焦时在上方展开滑杆浮层。浮层外壳是透明桥接层，间隙包含在自身盒内。
 - **Timestamps:** 两侧最小宽度 44px、tabular-nums；已播放用 `{colors.text-secondary}`，总时长用 `{colors.text-muted}`。
 

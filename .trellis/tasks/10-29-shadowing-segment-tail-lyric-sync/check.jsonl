@@ -1,0 +1,3 @@
+{"file":".trellis/spec/frontend/hook-guidelines.md","reason":"检查影子播放时间发布、句尾自停、同 key 停止、失败路径与分词同步优先级没有回归。"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"检查听本段左右同步、预览停止后的最近阅读行与当前句标记一致。"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"检查测试是否环境无关、断言是否具备判别力，以及 renderer/desktop 验证门禁是否完整。"}

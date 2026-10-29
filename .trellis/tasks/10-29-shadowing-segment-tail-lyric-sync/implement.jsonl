@@ -1,0 +1,3 @@
+{"file":".trellis/spec/frontend/hook-guidelines.md","reason":"影子播放的探测/提交、timeupdate 播放时间与分词同步契约；尾部钳制必须遵守既有优先级与清理语义。"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"「听本段」预览、当前句标记与 phrase 高亮的既有契约；修复不得改变 Sidecar 数据或预览所有权。"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"renderer 环境无关测试、媒体元素不可挂 DOM 与验证命令要求。"}

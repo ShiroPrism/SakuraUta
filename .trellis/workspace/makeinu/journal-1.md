@@ -1590,3 +1590,26 @@ Reworked the grammar-study sidecar into a compact paragraph overview plus dedica
 ### Status
 
 [OK] **Completed**
+
+
+## Session 53: Player progress lyric preview
+<!-- trellis-session: v=2 fp=367fdc59b634b92f -->
+
+**Date**: 2026-10-29
+**Task**: Player progress lyric preview
+**Branch**: `codex/shadowing-segment-tail-lyric-sync`
+
+### Summary
+
+Added a compact progress-bar chapter marker that previews the current audio lyric or video subtitle at the hovered/dragged time, with original-text-only display, two-line clamping, measured edge clamping, stale-media refresh, pointercancel cleanup, focused renderer tests, DESIGN/context/spec updates, and version 0.58.0. Verified renderer tests, desktop build, architecture gates, theme tokens, and live light/dark audio/video behavior.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `97ed5d6` | feat(desktop): preview lyrics on player progress hover |
+| `a858600` | chore(task): track progress bar lyric preview |
+
+### Status
+
+[OK] **Completed**

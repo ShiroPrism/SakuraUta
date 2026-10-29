@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 52
-- **Last Active**: 2026-10-28
+- **Total Sessions**: 53
+- **Last Active**: 2026-10-29
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1592 | Active |
+| `journal-1.md` | ~1615 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 53 | 2026-10-29 | Player progress lyric preview | `97ed5d6`, `a858600` | `codex/shadowing-segment-tail-lyric-sync` |
 | 52 | 2026-10-28 | Grammar study paragraph overview/detail redesign | `c4b0529` | `codex/grammar-study-demand-driven-ux` |
 | 51 | 2026-10-27 | 全屏播放面板闪屏与语法页签回跳修复 | `c142240` | `codex/lyrics-grammar-sidecar-validation` |
 | 50 | 2026-10-27 | 歌词语法 Sidecar：学习文案语言约束 | `74368cc`, `67a4840` | `codex/lyrics-grammar-sidecar-validation` |

@@ -2,11 +2,25 @@ import { ref, watch, type Ref } from 'vue';
 
 import { FALLBACK_LINE_DURATION_SEC } from '../utils/lyricLines.js';
 
+/**
+ * 供歌词定位消费的时间必须严格早于片段终点；真实媒体时间仍保持原值。
+ * 1ms 足以落在终点前的同一句内，又不会改变句尾自停/续段的判定。
+ */
+const SEGMENT_END_PUBLISH_EPSILON_SEC = 0.001;
+
 interface ShadowSegment {
   start: number;
   /** null means play until ~5 s after start (last entry fall-back) */
   end: number | null;
 }
+
+const isValidShadowSegment = (segment: ShadowSegment): boolean => {
+  if (!Number.isFinite(segment.start) || segment.start < 0) {
+    return false;
+  }
+  const end = segment.end ?? segment.start + FALLBACK_LINE_DURATION_SEC;
+  return Number.isFinite(end) && end > segment.start;
+};
 
 interface UseShadowReadingOptions {
   /**
@@ -167,6 +181,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
     }
 
     const endTime = segment.end ?? segment.start + FALLBACK_LINE_DURATION_SEC;
+    // 有效区间下这仍严格早于终点；极短正区间/浮点不可再分的极端终点则落在起点。
+    const endMinusEpsilon = endTime - SEGMENT_END_PUBLISH_EPSILON_SEC;
+    const lastLyricTimeBeforeEnd = endMinusEpsilon < endTime ? Math.max(segment.start, endMinusEpsilon) : segment.start;
 
     // 音频源刚换过时必须等元数据就绪，否则 currentTime 与 play() 都可能被丢弃。
     try {
@@ -193,8 +210,13 @@ export function useShadowReading(options: UseShadowReadingOptions) {
       if (generation !== playbackGeneration) {
         return;
       }
-      shadowPlaybackTime.value = shadowAudio.currentTime;
-      if (shadowAudio.currentTime >= endTime) {
+      const actualTime = shadowAudio.currentTime;
+      // Clamp only the time published to lyric consumers. The element's real currentTime
+      // stays untouched so the same event still detects the end and advances normally.
+      shadowPlaybackTime.value = Number.isFinite(actualTime)
+        ? Math.min(Math.max(actualTime, segment.start), lastLyricTimeBeforeEnd)
+        : lastLyricTimeBeforeEnd;
+      if (actualTime >= endTime) {
         if (stopRequested) {
           cleanup();
           return;
@@ -256,6 +278,9 @@ export function useShadowReading(options: UseShadowReadingOptions) {
       shadowRequestedSegmentStart.value = null;
       return;
     }
+
+    // 非法区间不探测、不产生跨路副作用；放在停止/取消判定之后，保持同 key 停止语义。
+    if (!rawSegments.every(isValidShadowSegment)) return;
 
     playbackGeneration += 1;
     const generation = playbackGeneration;

@@ -167,6 +167,7 @@
               :shadow-active-key="shadowActiveKey ?? ''"
               :shadow-pending-key="shadowPendingKey"
               :shadow-playback-time="shadowPlaybackTime"
+              :pinned-preview-line-time="tokenizationPinnedLineTime"
               :play-single-line="playSingleLine"
               :stop-shadow-reading="stopShadowReading"
             />
@@ -289,6 +290,7 @@ interface Props {
   shadowActiveKey: string | null;
   shadowPendingKey: string;
   shadowPlaybackTime: number | null;
+  tokenizationPinnedLineTime: number | null;
   shadowIsLooping: boolean;
   formatTime: (seconds: number) => string;
   setLyricsContainerRef: (element: Element | ComponentPublicInstance | null) => void;

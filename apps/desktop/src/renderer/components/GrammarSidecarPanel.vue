@@ -74,6 +74,7 @@
         :is-previewing="previewingBlockId === selectedBlock.block.blockId"
         :is-preview-pending="pendingPreviewBlockId === selectedBlock.block.blockId"
         :shadow-playback-time="shadowPlaybackTime"
+        :pinned-preview-line-time="previewPinnedLineTime"
         :focus-on-mount="focusDetailHeadingOnMount"
         :preview-disabled="selectedBlockPreviewRange === null"
         @back="returnToOverview"
@@ -108,6 +109,7 @@ interface Props {
   shadowActiveKey: string;
   shadowPendingKey: string;
   shadowPlaybackTime: number | null;
+  pinnedPreviewLineTime: number | null;
   playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
   stopShadowReading: () => void;
 }
@@ -145,6 +147,7 @@ const selectedBlockId = ref<string | null>(null);
 const focusDetailHeadingOnMount = ref(false);
 const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
 const pendingPreviewKey = ref<string | null>(null);
+const lastPreviewedBlockId = ref<string | null>(null);
 let previewProbeTimeout: number | null = null;
 
 const selectedLearningEntry = computed(
@@ -173,6 +176,17 @@ const pendingPreviewBlockId = computed(() => {
     ? props.shadowPendingKey
     : pendingPreviewKey.value;
   return key?.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX) ? key.slice(GRAMMAR_BLOCK_PREVIEW_PREFIX.length) : null;
+});
+const previewPinnedLineTime = computed(() => {
+  if (
+    selectedBlockId.value === null ||
+    selectedBlockId.value !== lastPreviewedBlockId.value ||
+    previewingBlockId.value !== null ||
+    pendingPreviewBlockId.value !== null
+  ) {
+    return null;
+  }
+  return props.pinnedPreviewLineTime;
 });
 
 function grammarBlockPreviewKey(blockId: string): string {
@@ -248,6 +262,9 @@ function openBlockDetail(blockId: string) {
     return;
   }
   stopOwnedPreview();
+  if (lastPreviewedBlockId.value !== blockId) {
+    lastPreviewedBlockId.value = null;
+  }
   focusDetailHeadingOnMount.value = true;
   selectedBlockId.value = blockId;
   view.value = 'detail';
@@ -256,6 +273,7 @@ function openBlockDetail(blockId: string) {
 function returnToOverview() {
   const returnBlockId = selectedBlockId.value;
   stopOwnedPreview();
+  lastPreviewedBlockId.value = null;
   view.value = 'overview';
   selectedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
@@ -268,6 +286,7 @@ function returnToOverview() {
 
 function resetToOverview() {
   stopOwnedPreview();
+  lastPreviewedBlockId.value = null;
   view.value = 'overview';
   selectedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
@@ -314,6 +333,7 @@ function toggleBlockPreview(blockId: string) {
   // `useShadowReading` publishes success only after its metadata probe. Keep
   // local pending ownership so leaving the panel can still cancel this request.
   pendingPreviewKey.value = key;
+  lastPreviewedBlockId.value = blockId;
   startPreviewProbeTimeout(key);
   try {
     props.playSingleLine(range.startSec, range.endSec, key);
@@ -327,6 +347,17 @@ watch([() => props.shadowPendingKey, () => props.shadowActiveKey, () => props.is
   const localKey = pendingPreviewKey.value;
   if (localKey !== null && nextPendingKey !== localKey) {
     clearPendingPreviewOwnership();
+  }
+});
+
+watch([() => props.shadowPendingKey, () => props.shadowActiveKey], ([pendingKey, activeKey]) => {
+  const lastBlockId = lastPreviewedBlockId.value;
+  if (!lastBlockId) {
+    return;
+  }
+  const ownKey = grammarBlockPreviewKey(lastBlockId);
+  if ((pendingKey !== '' && pendingKey !== ownKey) || (activeKey !== '' && activeKey !== ownKey)) {
+    lastPreviewedBlockId.value = null;
   }
 });
 

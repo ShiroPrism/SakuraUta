@@ -379,6 +379,7 @@ interface Props {
   isPreviewing: boolean;
   isPreviewPending: boolean;
   shadowPlaybackTime: number | null;
+  pinnedPreviewLineTime: number | null;
   focusOnMount: boolean;
   previewDisabled: boolean;
 }
@@ -415,10 +416,11 @@ const previewLineId = computed(() => {
   if (props.isPreviewPending) {
     return sourceLinesByTime.value[0]?.lineId ?? null;
   }
-  if (!props.isPreviewing || props.shadowPlaybackTime === null) {
+  const previewTime = props.isPreviewing ? props.shadowPlaybackTime : props.pinnedPreviewLineTime;
+  if (previewTime === null) {
     return null;
   }
-  const index = findLineIndexAtOrBefore(sourceLinesByTime.value, props.shadowPlaybackTime);
+  const index = findLineIndexAtOrBefore(sourceLinesByTime.value, previewTime);
   return index >= 0 ? sourceLinesByTime.value[index].lineId : null;
 });
 const currentLineId = computed(() => {

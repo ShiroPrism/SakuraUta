@@ -947,7 +947,12 @@ test('块试听逐行同步：shadowPlaybackTime 驱动右侧当前句与 phrase
   assert.match(detailSource, /shadowPlaybackTime: number \| null/);
   assert.match(
     detailSource,
-    /findLineIndexAtOrBefore\(sourceLinesByTime\.value, props\.shadowPlaybackTime\)/,
+    /const previewTime = props\.isPreviewing \? props\.shadowPlaybackTime : props\.pinnedPreviewLineTime/,
+    '预览当前行必须由播放时间或清理后的钉住行驱动'
+  );
+  assert.match(
+    detailSource,
+    /findLineIndexAtOrBefore\(sourceLinesByTime\.value, previewTime\)/,
     '预览当前行必须由共享行解析器按播放时间计算'
   );
   assert.match(detailSource, /if \(props\.isPreviewPending\) \{[\s\S]*?sourceLinesByTime\.value\[0\]/);
@@ -964,10 +969,13 @@ test('块试听逐行同步：shadowPlaybackTime 驱动右侧当前句与 phrase
 
   assert.match(panelSource, /shadowPlaybackTime: number \| null/);
   assert.match(panelSource, /:shadow-playback-time="shadowPlaybackTime"/);
+  assert.match(panelSource, /:pinned-preview-line-time="previewPinnedLineTime"/);
   assert.match(overlaySource, /shadowPlaybackTime: number \| null/);
   assert.match(overlaySource, /:shadow-playback-time="shadowPlaybackTime"/);
+  assert.match(overlaySource, /:pinned-preview-line-time="tokenizationPinnedLineTime"/);
   assert.match(appSource, /shadowPlaybackTime: shadow\.shadowPlaybackTime/);
   assert.match(appSource, /:shadow-playback-time="shadowPlaybackTime"/);
+  assert.match(appSource, /:tokenization-pinned-line-time="tokenizationSync\.metadataPinnedTokenLineTime"/);
 });
 
 test('静态自动跟随：仅全部 active 块离屏时最小滚动，1500ms 手动窗内等待', () => {

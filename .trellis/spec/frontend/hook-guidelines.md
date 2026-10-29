@@ -202,6 +202,11 @@ computed 的惰性 + 消费者 watcher 会让值自动补上；元素尚未 atta
    “最后一个 `time <= 播放时间` 的歌词行”后驱动分词；优先级为当前播放行 → 实际段起点 →
    请求起点 → 最近钉住行。否则用户点击后要等 `loadedmetadata` 才切换语言上下文，而且块播放
    越过下一句时左栏与右侧原文不会同步推进。
+   ⚠️ **发布值必须严格落在 `[segment.start, segment.end)` 内**：`timeupdate` 到达/越过终点时，
+   真实 `currentTime` 可能已经等于下一句时间；不得把原始值直接发布给歌词消费者，否则它会先钉住
+   下一句，随后 `cleanup()` 清空播放时间也不会回退。只钳制**发布值**，真实媒体时间与终点判定
+   仍用原值。片段结束后的最后歌词行由 `useTokenizationSync` 的“最近钉住行”保留；语法详情若要
+   在试听结束后继续显示当前句，必须复用同一份钉住行，不得另算一份尾部规则。
 
 **验证**：跨路副作用的**调用次序**用序号断言，不用"调用过"断言 —— `tests/shadow-reading.test.mjs`
 用一条全局事件序列证明 `loadedmetadata < pauseMainAudio` 且 `stopOtherPlayback === pauseMainAudio + 1`。

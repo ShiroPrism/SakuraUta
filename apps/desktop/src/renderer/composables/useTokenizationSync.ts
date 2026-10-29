@@ -74,6 +74,12 @@ export function useTokenizationSync(options: UseTokenizationSyncOptions) {
 
   return {
     isTokenizationPanelVisible,
-    forcedLineTime
+    forcedLineTime,
+    /**
+     * The line retained after shadow playback ends. Grammar detail uses this
+     * only for its own block; left-panel synchronization still consumes the
+     * higher-priority `forcedLineTime`.
+     */
+    metadataPinnedTokenLineTime
   };
 }

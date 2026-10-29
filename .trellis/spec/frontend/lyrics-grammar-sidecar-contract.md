@@ -184,7 +184,13 @@ type GrammarSidecarResult =
   last pinned line. The same resolved line id drives the detail source marker
   and phrase active state. A failed/stopped preview clears playback/requested
   state but preserves the last line pinned by the user's preview until
-  whole-song playback, song change, or context close.
+  whole-song playback, song change, or context close. `shadowPlaybackTime`
+  itself must be published strictly inside `[segment.start, segment.end)`;
+  the element's real `currentTime` may already equal the next line when the
+  end event fires, but that value must not reach lyric consumers. After
+  preview cleanup, the detail marker may reuse the same pinned tokenization
+  line for the block it just previewed, but must not invent a second
+  tail-line resolver.
 - Preview ownership includes the request still in `useShadowReading`'s
   metadata-probe window before `shadowActiveKey` commits; changing song,
   invalidating the sidecar, closing the panel, or unmounting must cancel only

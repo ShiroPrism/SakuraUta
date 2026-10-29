@@ -146,6 +146,7 @@
       :shadow-active-key="shadowActiveKey"
       :shadow-pending-key="shadowPendingKey"
       :shadow-playback-time="shadowPlaybackTime"
+      :tokenization-pinned-line-time="tokenizationSync.metadataPinnedTokenLineTime"
       :shadow-is-looping="shadowIsLooping"
       :format-time="formatTime"
       :set-lyrics-container-ref="setLyricsContainerRef"

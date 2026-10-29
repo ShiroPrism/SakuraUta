@@ -13,7 +13,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ref } from 'vue';
+import { effectScope, ref, watch } from 'vue';
 
 // ---------------------------------------------------------------- 假 Audio（必须在 import 组合式函数之前装好）
 
@@ -109,6 +109,7 @@ class FakeAudio {
 globalThis.Audio = FakeAudio;
 
 const { useShadowReading } = await import('../src/renderer/composables/useShadowReading.ts');
+const { useTokenizationSync } = await import('../src/renderer/composables/useTokenizationSync.ts');
 
 // ---------------------------------------------------------------- 夹具
 
@@ -142,6 +143,36 @@ const setup = (volumeInit = 0.4) => {
   const element = FakeAudio.instances[0];
   assert.ok(element, 'useShadowReading 构造时即创建自己的 <audio>（每个实例一个）');
   return { shadow, volume, calls, element, requestedAtResolve };
+};
+
+const attachTokenizationSync = (shadow, times) => {
+  const publishedTimes = [];
+  const scope = effectScope();
+  const sync = scope.run(() => {
+    const instance = useTokenizationSync({
+      playingSongId: ref('song.flac'),
+      isPlaying: ref(false),
+      isNowPlayingOpen: ref(true),
+      nowPlayingLeftTab: ref('tokenization'),
+      lyricPanelMode: ref('timeline'),
+      displayedSongLines: ref(times.map((time) => ({ time }))),
+      shadowPlaybackTime: shadow.shadowPlaybackTime,
+      shadowRequestedSegmentStart: shadow.shadowRequestedSegmentStart,
+      shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart
+    });
+    watch(
+      shadow.shadowPlaybackTime,
+      (value) => {
+        if (value !== null) {
+          publishedTimes.push(value);
+        }
+      },
+      { flush: 'sync' }
+    );
+    return instance;
+  });
+  assert.ok(sync);
+  return { sync, publishedTimes, scope };
 };
 
 // ---------------------------------------------------------------- B-1 本版核心
@@ -373,5 +404,180 @@ test('B-8: 所有影子入口都在取源前同步发布第一段请求起点', 
     assert.equal(shadow.shadowRequestedSegmentStart.value, expectedStart, `${name}: 调用后立即可见`);
     assert.equal(shadow.shadowCurrentSegmentStart.value, null, `${name}: 尚未 seek，不是实际段起点`);
     shadow.stopShadowReading();
+  }
+});
+
+// ---------------------------------------------------------------- B-9 / B-10 片段尾部歌词定位
+
+test('B-9: 单句终点等于下一句时间时，只发布终点前的播放时间并钉住当前句', async () => {
+  const { shadow, element } = setup();
+  const { sync, publishedTimes, scope } = attachTokenizationSync(shadow, [0, 7, 8, 12]);
+  try {
+    shadow.playSingleLine(7, 8, 'tail-single', 'song.flac');
+    element.fireLoadedMetadata();
+    await flush();
+    assert.equal(sync.forcedLineTime.value, 7);
+
+    element.currentTime = 8;
+    element.emit('timeupdate');
+
+    const publishedAtEnd = publishedTimes.at(-1);
+    assert.ok(publishedAtEnd < 8, '片段终点前的发布值必须严格早于下一句时间');
+    assert.ok(publishedAtEnd >= 7, '钳制不得回退到片段起点之前');
+    assert.equal(publishedAtEnd, 7.999, '发布值应为终点减 1ms');
+    assert.notEqual(publishedAtEnd, 8, '不得把下一句的时间发布给歌词消费者');
+    assert.equal(sync.forcedLineTime.value, 7, '分词同步必须保留本段最后实际听到的歌词行');
+    assert.equal(shadow.isShadowPlaying.value, false, '真实时间越过终点后仍按既有语义自停');
+    assert.equal(shadow.shadowPlaybackTime.value, null, 'cleanup 仍清空播放时间');
+    assert.equal(shadow.shadowRequestedSegmentStart.value, null);
+    assert.equal(shadow.shadowCurrentSegmentStart.value, null);
+    assert.equal(element.currentTime, 8, '真实媒体 currentTime 不得被改写');
+  } finally {
+    scope.stop();
+  }
+});
+
+test('B-10: 多段内部正常推进，末段尾部同样钳制并保留最后一句', async () => {
+  const { shadow, element } = setup();
+  const { sync, publishedTimes, scope } = attachTokenizationSync(shadow, [0, 7, 8, 12, 13]);
+  try {
+    shadow.playMultipleSegments(
+      [
+        { start: 7, end: 8 },
+        { start: 12, end: 13 }
+      ],
+      'tail-multi',
+      'song.flac'
+    );
+    element.fireLoadedMetadata();
+    await flush();
+
+    element.currentTime = 7.5;
+    element.emit('timeupdate');
+    assert.equal(shadow.shadowPlaybackTime.value, 7.5);
+    assert.equal(sync.forcedLineTime.value, 7);
+
+    element.currentTime = 8.001;
+    element.emit('timeupdate');
+    await flush();
+    assert.ok(
+      publishedTimes.some((value) => value < 8 && value >= 7),
+      '第一段尾部也必须发布终点前的时间'
+    );
+    assert.equal(shadow.isShadowPlaying.value, true, '第一段结束后应继续播放下一段');
+    assert.equal(shadow.shadowCurrentSegmentStart.value, 12);
+    assert.equal(shadow.shadowPlaybackTime.value, 12);
+    assert.equal(sync.forcedLineTime.value, 12, '多段内部仍应推进到下一段歌词行');
+
+    element.currentTime = 13.001;
+    element.emit('timeupdate');
+
+    const publishedAtFinalEnd = publishedTimes.at(-1);
+    assert.ok(publishedAtFinalEnd < 13, '末段终点前的发布值必须严格早于下一句时间');
+    assert.ok(publishedAtFinalEnd >= 12, '末段钳制不得回退到末段起点之前');
+    assert.equal(publishedAtFinalEnd, 12.999, '末段发布值应为终点减 1ms');
+    assert.notEqual(publishedAtFinalEnd, 13, '不得把末段后的下一句时间发布给歌词消费者');
+    assert.equal(sync.forcedLineTime.value, 12, '末段结束后保留最后实际听到的歌词行');
+    assert.equal(shadow.isShadowPlaying.value, false);
+    assert.equal(shadow.shadowPlaybackTime.value, null);
+    assert.equal(element.currentTime, 13.001, '真实媒体 currentTime 不得被改写');
+  } finally {
+    scope.stop();
+  }
+});
+
+test('B-11: 非有限/反向/零长度区间零副作用，极短正区间仍严格落在区间内', async () => {
+  const invalidRanges = [
+    { start: Number.NaN, end: 8, label: 'NaN start' },
+    { start: 7, end: Number.POSITIVE_INFINITY, label: 'infinite end' },
+    { start: 7, end: 7, label: 'zero length' },
+    { start: 8, end: 7, label: 'reversed' },
+    { start: -1, end: 1, label: 'negative start' },
+    { start: Number.MAX_VALUE, end: null, label: 'fallback cannot advance' }
+  ];
+
+  for (const { start, end, label } of invalidRanges) {
+    const { shadow, calls, element } = setup();
+    shadow.playSingleLine(start, end, label, 'song.flac');
+    assert.equal(element.srcAssignments.length, 0, `${label}: 无效区间不得设 src`);
+    assert.equal(shadow.shadowPendingKey.value, '', `${label}: 不得发布在途身份`);
+    assert.equal(shadow.shadowRequestedSegmentStart.value, null, `${label}: 不得发布请求起点`);
+    assert.equal(calls.pauseMainAudio, 0, `${label}: 不得暂停主音频`);
+    assert.equal(calls.stopOtherPlayback, 0, `${label}: 不得静默别路`);
+  }
+
+  const { shadow, element } = setup();
+  shadow.playSingleLine(7, 7.0005, 'short', 'song.flac');
+  element.fireLoadedMetadata();
+  await flush();
+  element.currentTime = 7.0005;
+  element.emit('timeupdate');
+  assert.equal(shadow.shadowPlaybackTime.value, null, '极短区间仍按真实终点清理');
+  assert.equal(shadow.shadowCurrentSegmentStart.value, null);
+  assert.equal(element.currentTime, 7.0005, '真实 currentTime 不被改写');
+});
+
+test('B-12: grammar-block 段尾清理后左侧钉住行与右侧 preview line 使用同一时间', async () => {
+  const { shadow, element } = setup();
+  const { sync, scope } = attachTokenizationSync(shadow, [0, 7, 8, 12]);
+  try {
+    shadow.playSingleLine(7, 8, 'grammar-block:b_one', 'song.flac');
+    element.fireLoadedMetadata();
+    await flush();
+    element.currentTime = 8;
+    element.emit('timeupdate');
+    await flush();
+
+    assert.equal(sync.forcedLineTime.value, 7, '左侧分词保留最后一句');
+    assert.equal(sync.metadataPinnedTokenLineTime.value, 7, '右侧详情可复用同一份钉住行');
+  } finally {
+    scope.stop();
+  }
+});
+
+test('B-13: fallback 终点与循环入口共用同一尾界发布规则，同 key 停止不被非法参数抢先', async () => {
+  const fallback = setup();
+  fallback.shadow.playSingleLine(7, null, 'fallback', 'song.flac');
+  fallback.element.fireLoadedMetadata();
+  await flush();
+  fallback.element.currentTime = 12.001;
+  fallback.element.emit('timeupdate');
+  assert.equal(fallback.shadow.shadowPlaybackTime.value, null, 'fallback 终点仍按真实时间自停');
+  assert.equal(fallback.element.currentTime, 12.001, 'fallback 路径不改真实 currentTime');
+
+  const loop = setup();
+  const { sync, publishedTimes, scope } = attachTokenizationSync(loop.shadow, [0, 7, 8, 12, 13]);
+  try {
+    loop.shadow.loopSingleLine(7, 8, 'loop-tail', 'song.flac');
+    loop.element.fireLoadedMetadata();
+    await flush();
+    loop.element.currentTime = 8;
+    loop.element.emit('timeupdate');
+    assert.ok(publishedTimes.at(-1) < 8, '循环单句在尾界也只发布终点前时间');
+    await flush();
+    assert.equal(loop.shadow.isShadowPlaying.value, true, '循环单句继续播放');
+    assert.equal(loop.shadow.shadowPlaybackTime.value, 7);
+    assert.equal(sync.forcedLineTime.value, 7);
+
+    loop.shadow.loopMultipleSegments(
+      [
+        { start: 7, end: 8 },
+        { start: 12, end: 13 }
+      ],
+      'loop-multi-tail',
+      'song.flac'
+    );
+    loop.element.currentTime = 13.001;
+    loop.element.emit('timeupdate');
+    assert.ok(publishedTimes.at(-1) < 13, '循环多段末段也只发布终点前时间');
+    await flush();
+    assert.equal(loop.shadow.isShadowPlaying.value, true);
+    assert.equal(sync.forcedLineTime.value, 7, '循环多段回到首段时左侧同步到首句');
+
+    // 已有 active playback 时，同 key 同模式即使带非法区间也应先走“停止”，而不是被校验短路。
+    loop.shadow.loopMultipleSegments([{ start: Number.NaN, end: 8 }], 'loop-multi-tail', 'song.flac');
+    assert.equal(loop.shadow.isShadowPlaying.value, false);
+  } finally {
+    scope.stop();
   }
 });

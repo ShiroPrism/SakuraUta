@@ -5,7 +5,7 @@
       class="grid min-h-0 flex-1 place-items-center px-5 text-center"
       role="status"
     >
-      <p class="text-[13px] text-[var(--ok-text-muted)]">暂无语法段落</p>
+      <p class="text-[14px] text-[var(--ok-text-muted)]">暂无语法段落</p>
     </div>
 
     <div
@@ -32,16 +32,16 @@
             class="grid h-[68px] w-full max-w-full min-w-0 cursor-pointer grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-3 border border-transparent px-3 text-left transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ok-brand)]"
             @click="$emit('select-block', metadataEntry.block.block.blockId)"
           >
-            <span class="flex min-w-0 items-center gap-1.5 text-[12px] font-medium text-[var(--ok-text-secondary)]">
-              <Info :size="14" class="shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <span class="flex min-w-0 items-center gap-1.5 text-[14px] font-medium text-[var(--ok-text-secondary)]">
+              <Info :size="16" class="shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
               <span class="truncate">歌曲信息</span>
             </span>
 
             <span class="min-w-0 max-w-full overflow-hidden">
-              <span class="block truncate text-[13px] leading-5 text-[var(--ok-text-primary)]">
+              <span class="block truncate text-[16px] leading-6 text-[var(--ok-text-primary)]">
                 {{ metadataEntry.facts.previewText }}
               </span>
-              <span class="mt-0.5 block text-[11px] leading-4 tabular-nums text-[var(--ok-text-muted)]">
+              <span class="mt-0.5 block text-[12px] leading-[18px] tabular-nums text-[var(--ok-text-muted)]">
                 {{ metadataEntry.facts.sourceLineCount }} 行
               </span>
             </span>
@@ -72,36 +72,36 @@
             @click="$emit('select-block', entry.block.block.blockId)"
           >
             <span class="min-w-0">
-              <span class="block text-[12px] font-semibold tabular-nums text-[var(--ok-text-primary)]">
+              <span class="block text-[14px] leading-5 font-semibold tabular-nums text-[var(--ok-text-primary)]">
                 第 {{ entry.ordinal }} 段
               </span>
-              <span class="mt-1 block truncate text-[11px] tabular-nums text-[var(--ok-text-muted)]">
+              <span class="mt-1 block truncate text-[12px] leading-[18px] tabular-nums text-[var(--ok-text-muted)]">
                 {{ blockRangeLabel(entry.block) }}
               </span>
             </span>
 
             <span class="min-w-0 max-w-full overflow-hidden">
               <span
-                class="block truncate text-[13px] font-medium leading-5"
+                class="block truncate text-[16px] font-medium leading-6"
                 :class="entry.block.active ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
               >
                 {{ overviewFacts(entry.block).previewText }}
               </span>
-              <span class="mt-0.5 block truncate text-[11px] leading-4 tabular-nums text-[var(--ok-text-muted)]">
+              <span class="mt-0.5 block truncate text-[12px] leading-[18px] tabular-nums text-[var(--ok-text-muted)]">
                 {{ blockFactLabel(entry.block) }}
               </span>
             </span>
 
-            <span class="flex shrink-0 items-center gap-2 whitespace-nowrap text-[10px]">
+            <span class="flex shrink-0 items-center gap-2 whitespace-nowrap text-[11px]">
               <span
                 v-if="entry.block.active && !playbackCueSuppressed"
                 class="inline-flex items-center gap-1 text-[var(--ok-brand-text)]"
               >
-                <Volume2 :size="11" aria-hidden="true" />
+                <Volume2 :size="12" aria-hidden="true" />
                 当前段
               </span>
               <span v-if="entry.overlaps" class="inline-flex items-center gap-1 text-[var(--ok-text-secondary)]">
-                <Layers :size="11" aria-hidden="true" />
+                <Layers :size="12" aria-hidden="true" />
                 重叠
               </span>
               <ChevronRight :size="16" class="text-[var(--ok-text-muted)]" aria-hidden="true" />
@@ -111,7 +111,7 @@
       </div>
 
       <div v-else-if="metadataBlocks.length > 0" class="px-5 py-8 text-center" role="status">
-        <p class="text-[12px] text-[var(--ok-text-muted)]">暂无语法段落</p>
+        <p class="text-[14px] text-[var(--ok-text-muted)]">暂无语法段落</p>
       </div>
     </div>
   </div>

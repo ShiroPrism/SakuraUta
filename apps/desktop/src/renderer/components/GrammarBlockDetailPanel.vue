@@ -11,7 +11,7 @@
     >
       <button
         type="button"
-        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--ok-border)] bg-transparent px-2.5 text-[11px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+        class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--ok-border)] bg-transparent px-2.5 text-[12px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
         @click="$emit('back')"
       >
         <ArrowLeft :size="14" aria-hidden="true" />
@@ -24,31 +24,31 @@
             :id="headingId"
             ref="heading"
             tabindex="-1"
-            class="min-w-0 text-[14px] font-semibold tabular-nums text-[var(--ok-text-primary)] [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+            class="min-w-0 text-[16px] font-semibold tabular-nums text-[var(--ok-text-primary)] [overflow-wrap:anywhere] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
           >
             {{ title }}
           </h2>
-          <span v-if="isLearningBlock" class="shrink-0 text-[11px] tabular-nums text-[var(--ok-text-muted)]">
+          <span v-if="isLearningBlock" class="shrink-0 text-[12px] tabular-nums text-[var(--ok-text-muted)]">
             {{ blockRangeLabel }}
           </span>
           <span
             v-if="isLearningBlock && overlaps"
-            class="inline-flex shrink-0 items-center gap-1 text-[10px] text-[var(--ok-text-secondary)]"
+            class="inline-flex shrink-0 items-center gap-1 text-[11px] text-[var(--ok-text-secondary)]"
           >
-            <Layers :size="11" aria-hidden="true" />
+            <Layers :size="12" aria-hidden="true" />
             重叠
           </span>
         </div>
       </div>
 
       <div v-if="isLearningBlock" class="ml-auto flex shrink-0 items-center gap-2">
-        <span class="flex h-8 w-[76px] shrink-0 items-center justify-end text-[10px] tabular-nums" aria-live="polite">
+        <span class="flex h-8 w-[76px] shrink-0 items-center justify-end text-[11px] tabular-nums" aria-live="polite">
           <span
             v-if="isPreviewPending"
             class="inline-flex items-center gap-1 whitespace-nowrap text-[var(--ok-text-primary)]"
             role="status"
           >
-            <LoaderCircle :size="11" aria-hidden="true" />
+            <LoaderCircle :size="12" aria-hidden="true" />
             准备试听
           </span>
           <span
@@ -56,7 +56,7 @@
             class="inline-flex items-center gap-1 whitespace-nowrap text-[var(--ok-text-primary)]"
             role="status"
           >
-            <Headphones :size="11" aria-hidden="true" />
+            <Headphones :size="12" aria-hidden="true" />
             试听中
           </span>
           <span
@@ -64,7 +64,7 @@
             class="inline-flex items-center gap-1 whitespace-nowrap text-[var(--ok-brand-text)]"
             role="status"
           >
-            <Volume2 :size="11" aria-hidden="true" />
+            <Volume2 :size="12" aria-hidden="true" />
             当前段
           </span>
           <span v-else-if="previewDisabled" class="whitespace-nowrap text-[var(--ok-text-muted)]"> 时间范围无效 </span>
@@ -73,7 +73,7 @@
         <button
           v-if="isLearningBlock"
           type="button"
-          class="inline-flex h-8 w-[88px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[11px] text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-surface-2)]"
+          class="inline-flex h-8 w-[88px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2 text-[12px] text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-surface-2)]"
           :disabled="previewDisabled"
           :aria-pressed="isPreviewing || isPreviewPending"
           :aria-label="previewDisabled ? '无法试听本段：时间范围无效' : undefined"
@@ -96,7 +96,7 @@
         <section class="min-w-0 max-w-full" aria-labelledby="grammar-source-heading">
           <h3
             id="grammar-source-heading"
-            class="text-[11px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
+            class="text-[12px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
           >
             原文
           </h3>
@@ -112,9 +112,9 @@
               <span class="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
                 {{ line.text }}
               </span>
-              <span class="flex h-4 items-center justify-end text-[10px] leading-4">
+              <span class="flex h-4 items-center justify-end text-[12px] leading-4">
                 <span v-if="currentLineId === line.lineId" class="inline-flex items-center gap-1 whitespace-nowrap">
-                  <Volume2 :size="11" aria-hidden="true" />
+                  <Volume2 :size="12" aria-hidden="true" />
                   {{ isPreviewPending ? '起句' : '当前句' }}
                 </span>
               </span>
@@ -125,12 +125,12 @@
         <section class="grammar-reading-meaning min-w-0 max-w-full" aria-labelledby="grammar-meaning-heading">
           <h3
             id="grammar-meaning-heading"
-            class="text-[11px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
+            class="text-[12px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
           >
             整段意思
           </h3>
           <p
-            class="mt-2.5 min-w-0 max-w-full whitespace-pre-wrap text-[13px] leading-6 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-2.5 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-6 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ block.block.meaning }}
           </p>
@@ -141,13 +141,13 @@
         v-if="blockLabels.length > 0 || readableRegister"
         class="mt-5 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--ok-divider)] pt-4"
       >
-        <span v-if="readableRegister" class="text-[11px] text-[var(--ok-text-muted)]">
+        <span v-if="readableRegister" class="text-[12px] text-[var(--ok-text-muted)]">
           语体：{{ readableRegister }}
         </span>
         <span
           v-for="(label, labelIndex) in blockLabels"
           :key="`${label.raw}-${labelIndex}`"
-          class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          class="min-w-0 text-[12px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
         >
           {{ label.text }}
         </span>
@@ -166,7 +166,7 @@
         >
           <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
             <p
-              class="min-w-0 text-[13px] font-medium [overflow-wrap:anywhere]"
+              class="min-w-0 text-[16px] font-medium leading-6 [overflow-wrap:anywhere]"
               :class="phraseIsActive(phrase) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
             >
               <span
@@ -182,37 +182,37 @@
               </span>
             </p>
             <span
-              class="inline-flex shrink-0 items-center rounded-md bg-[var(--ok-brand-subtle)] px-1.5 py-0.5 text-[10px] font-medium leading-4 text-[var(--ok-brand-text)]"
+              class="inline-flex shrink-0 items-center rounded-md bg-[var(--ok-brand-subtle)] px-1.5 py-0.5 text-[11px] font-medium leading-4 text-[var(--ok-brand-text)]"
             >
               {{ grammarPhraseKindLabel(phrase.phrase.kind) }}
             </span>
             <span
               v-if="grammarRoleText(phrase.phrase.role)"
-              class="min-w-0 text-[11px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              class="min-w-0 text-[14px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
               {{ grammarRoleText(phrase.phrase.role) }}
             </span>
           </div>
           <p
-            class="mt-1.5 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1.5 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ phrase.phrase.explanation }}
           </p>
           <p
             v-if="hasGrammarText(phrase.phrase.gloss)"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             释义：{{ phrase.phrase.gloss }}
           </p>
           <p
             v-if="hasGrammarText(phrase.phrase.notes)"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ phrase.phrase.notes }}
           </p>
           <p
             v-if="phrase.phrase.alternatives?.length"
-            class="mt-1 min-w-0 max-w-full text-[11px] leading-5 text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full text-[14px] leading-5 text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
           >
             其他可能：{{ phrase.phrase.alternatives.join('；') }}
           </p>
@@ -220,11 +220,11 @@
             v-if="phrase.sourceLines.length > 1"
             class="mt-2 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-2"
           >
-            <p class="text-[10px] tracking-[0.08em] text-[var(--ok-text-muted)]">跨行来源</p>
+            <p class="text-[12px] tracking-[0.08em] text-[var(--ok-text-muted)]">跨行来源</p>
             <p
               v-for="sourceLine in phrase.sourceLines"
               :key="sourceLine.lineId"
-              class="mt-1 min-w-0 whitespace-pre-wrap text-[11px] leading-5 [overflow-wrap:anywhere]"
+              class="mt-1 min-w-0 whitespace-pre-wrap text-[14px] leading-5 [overflow-wrap:anywhere]"
               :class="
                 sourceLine.lineId === currentLineId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-secondary)]'
               "
@@ -236,7 +236,7 @@
             <span
               v-for="(label, labelIndex) in visibleGrammarLabels(phrase.labels)"
               :key="`${label.raw}-${labelIndex}`"
-              class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              class="min-w-0 text-[12px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
               {{ label.text }}
             </span>
@@ -252,7 +252,7 @@
         <h3 id="grammar-notes-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">语法说明</h3>
         <p
           v-if="hasGrammarText(block.block.notes)"
-          class="mt-2 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          class="mt-2 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
         >
           {{ block.block.notes }}
         </p>
@@ -262,13 +262,13 @@
           class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
         >
           <p
-            class="min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ note.explanation }}
           </p>
           <p
             v-if="note.scope.phraseId"
-            class="mt-1 min-w-0 text-[10px] text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 text-[12px] text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
           >
             关联结构：{{ phraseSurface(note.scope.phraseId) }}
           </p>
@@ -279,7 +279,7 @@
             <span
               v-for="(label, labelIndex) in visibleGrammarLabels(noteLabels(note.labels))"
               :key="`${label.raw}-${labelIndex}`"
-              class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              class="min-w-0 text-[12px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
               {{ label.text }}
             </span>
@@ -299,17 +299,17 @@
           :key="uncertainty.uncertaintyId"
           class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
         >
-          <p class="text-[10px] text-[var(--ok-text-muted)]">
+          <p class="text-[12px] text-[var(--ok-text-muted)]">
             {{ grammarUncertaintyKindLabel(uncertainty.kind) }}
           </p>
           <p
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ uncertainty.message }}
           </p>
           <p
             v-if="uncertainty.alternatives.length > 0"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[11px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             替代理解：{{ uncertainty.alternatives.join('；') }}
           </p>
@@ -320,14 +320,14 @@
           :key="relation.relation.relationId"
           class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
         >
-          <p class="flex min-w-0 flex-wrap items-center gap-2 text-[12px] font-medium text-[var(--ok-text-primary)]">
+          <p class="flex min-w-0 flex-wrap items-center gap-2 text-[14px] font-medium text-[var(--ok-text-primary)]">
             <span class="min-w-0 [overflow-wrap:anywhere]">{{ relation.fromSurface }}</span>
             <span class="text-[var(--ok-text-muted)]" aria-hidden="true">→</span>
             <span class="min-w-0 [overflow-wrap:anywhere]">{{ relation.toSurface }}</span>
           </p>
           <p
             v-if="relation.relation.explanation"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[12px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ relation.relation.explanation }}
           </p>
@@ -335,7 +335,7 @@
             <span
               v-for="(label, labelIndex) in visibleGrammarLabels(relation.labels)"
               :key="`${label.raw}-${labelIndex}`"
-              class="min-w-0 text-[10px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              class="min-w-0 text-[12px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
               {{ label.text }}
             </span>
@@ -345,7 +345,7 @@
 
       <p
         v-if="!hasDetails"
-        class="mt-5 border-t border-[var(--ok-divider)] pt-4 text-[12px] leading-5 text-[var(--ok-text-muted)]"
+        class="mt-5 border-t border-[var(--ok-divider)] pt-4 text-[14px] leading-[22px] text-[var(--ok-text-muted)]"
       >
         此段没有额外语法说明。
       </p>

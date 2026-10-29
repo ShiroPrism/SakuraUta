@@ -807,7 +807,7 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
     /grid-cols-\[minmax\(0,1fr\)_56px\][\s\S]*?items-center[\s\S]*?font-normal[\s\S]*?leading-7/,
     '所有歌词行必须共享固定宽度的尾部状态列，出现 cue 时不得改变正文宽度'
   );
-  assert.match(sourceLineTemplate, /h-4 items-center justify-end text-\[10px\] leading-4/, '尾部状态列必须始终占位');
+  assert.match(sourceLineTemplate, /h-4 items-center justify-end text-\[12px\] leading-4/, '尾部状态列必须始终占位');
   assert.doesNotMatch(
     sourceLineTemplate,
     /font-medium|mt-1 flex min-h-5/,

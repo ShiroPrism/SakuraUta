@@ -14,6 +14,8 @@ export interface LyricsMetadataEntry {
   timestampLabel: string;
   rawText: string;
   translationText?: string;
+  /** 按分词口径生成的句级罗马音（与左侧分词面板同源）。 */
+  romajiText?: string;
 }
 
 export interface LyricsFileMetadata {

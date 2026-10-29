@@ -145,24 +145,6 @@ export function getDisplayLineEndTime(lines: DisplayLyricLine[], index: number):
 }
 
 /**
- * 按时间戳（3 位小数）索引的罗马音。
- *
- * 歌词元信息面板有自己的条目时间（`LyricsMetadataEntry`），拿不到展示行对象，
- * 故把展示行的罗马音摊成查表。播放上下文（`useLyricsTimeline`）与搜索上下文
- * （`useSearchHitContext`）都用这一份实现，只是各自传入自己那首歌的展示行。
- */
-export function buildRomajiByTime(lines: DisplayLyricLine[]): Record<string, string> {
-  const record: Record<string, string> = {};
-  for (const line of lines) {
-    if (!line.romajiText) {
-      continue;
-    }
-    record[line.time.toFixed(3)] = line.romajiText;
-  }
-  return record;
-}
-
-/**
  * 单句播放的活动键。
  *
  * 必须带 songId：不同歌曲里"第 30 秒"不是同一句，只按时间做键会让跨歌切换时的

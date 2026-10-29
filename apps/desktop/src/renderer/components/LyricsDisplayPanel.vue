@@ -100,7 +100,6 @@
       :toggle-metadata-translation="toggleMetadataTranslation"
       :toggle-metadata-romaji="toggleMetadataRomaji"
       :toggle-metadata-timeline="toggleMetadataTimeline"
-      :metadata-romaji-by-time="metadataRomajiByTime"
       :is-shadow-playing="isShadowPlaying"
       :shadow-active-key="shadowActiveKey"
       :shadow-is-looping="shadowIsLooping"
@@ -231,7 +230,6 @@ interface Props {
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
-  metadataRomajiByTime: Record<string, string>;
   isLyricsContextMenuVisible: boolean;
   lyricsContextMenuPosition: Point;
   lyricFontSize: number;

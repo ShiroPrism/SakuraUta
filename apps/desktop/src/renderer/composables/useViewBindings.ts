@@ -248,7 +248,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           hitMetadata: hitContext.lyricsMetadata.value,
           isHitMetadataLoading: hitContext.isLoadingMetadata.value,
           hitMetadataError: hitContext.metadataError.value,
-          hitMetadataRomajiByTime: hitContext.songRomajiByTime.value,
           // 定位与高亮：由命中句时间驱动，与 currentTime 无关
           hitEntryTime: hitContext.selectedHit.value?.time ?? null,
           // 面板内的显示开关（界面偏好，不是播放状态）

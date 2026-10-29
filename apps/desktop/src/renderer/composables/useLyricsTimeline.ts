@@ -2,7 +2,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } 
 import type { ComponentPublicInstance } from 'vue';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import { centerRowInScroller } from '../utils/centerRowInScroller.js';
-import { buildDisplayLyricLines, buildRomajiByTime } from '../utils/lyricLines.js';
+import { buildDisplayLyricLines } from '../utils/lyricLines.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { SongLine } from '../types/media.js';
 
@@ -374,13 +374,6 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   );
 
   /**
-   * 按时间戳（3 位小数）索引的罗马音。歌词元信息面板有自己的条目时间，
-   * 无法直接用行对象，故在此把 displayedSongLines 的罗马音摊成查表。
-   * 构造口径与搜索上下文共用一份实现（`buildRomajiByTime`）。
-   */
-  const romajiByTime = computed(() => buildRomajiByTime(displayedSongLines.value));
-
-  /**
    * resize → rAF 合帧（R1）：拖拽缩放时每个 resize 事件都直调 `recalculateLyricEdgeSpacers`
    * 会让每帧各跑一轮「读几何 → 写响应式」（= 每帧多次强制同步布局）。改为回调只**调度**：
    * 连续触发时后一次覆盖前一次，一帧至多执行一轮；执行体内部的「先读后写」顺序保持不变。
@@ -423,7 +416,6 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   return {
     displayedSongLines,
     activeLyricIndex,
-    romajiByTime,
     lyricTopSpacerHeight,
     lyricBottomSpacerHeight,
     isLyricTimelineVisible,

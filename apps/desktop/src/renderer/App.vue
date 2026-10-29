@@ -129,7 +129,6 @@
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
-      :metadata-romaji-by-time="metadataRomajiByTime"
       :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
       :lyrics-context-menu-position="lyricsContextMenuPosition"
       :lyric-font-size="lyricFontSize"
@@ -1306,14 +1305,12 @@ const {
   activeLyricIndex,
   lyricTopSpacerHeight,
   lyricBottomSpacerHeight,
-  romajiByTime,
   setLyricLineRef,
   onLyricsScroll,
   onLyricsWheel,
   onLyricsPointerDown,
   onLyricsTouchStart
 } = lyricsTimeline;
-const metadataRomajiByTime = romajiByTime;
 const {
   lineTokens,
   isLoadingTokens,

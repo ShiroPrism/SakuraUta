@@ -119,7 +119,6 @@
               :show-metadata-translation="showMetadataTranslation"
               :show-metadata-romaji="showMetadataRomaji"
               :show-metadata-timeline="showMetadataTimeline"
-              :metadata-romaji-by-time="metadataRomajiByTime"
               :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
               :lyrics-context-menu-position="lyricsContextMenuPosition"
               :lyric-font-size="lyricFontSize"
@@ -273,7 +272,6 @@ interface Props {
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
-  metadataRomajiByTime: Record<string, string>;
   isLyricsContextMenuVisible: boolean;
   lyricsContextMenuPosition: Point;
   lyricFontSize: number;

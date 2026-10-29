@@ -122,35 +122,31 @@
         当前歌曲没有可显示的歌词文件元信息。
       </div>
 
-      <div v-else class="select-text space-y-4">
-        <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-3">
-          <p class="text-[11px] uppercase tracking-[0.24em] text-[var(--ok-text-muted)]">LRC Source</p>
-          <p class="mt-2 break-all text-sm leading-6 text-[var(--ok-text-primary)]">{{ metadata.sourcePath }}</p>
-        </section>
-
-        <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-3">
-          <div class="mb-3 flex items-center justify-between gap-2">
-            <p class="text-[11px] uppercase tracking-[0.24em] text-[var(--ok-text-muted)]">Text Metadata</p>
-            <span class="text-xs text-[var(--ok-text-muted)]">只读，可选择复制</span>
+      <div v-else class="select-text">
+        <header class="border-b border-[var(--ok-divider)] pb-4">
+          <div class="flex items-center justify-between gap-3">
+            <p class="text-xs font-medium text-[var(--ok-text-secondary)]">歌词来源</p>
+            <span class="text-[11px] text-[var(--ok-text-muted)]">只读，可选择复制</span>
           </div>
+          <p class="mt-1.5 break-all text-xs leading-5 text-[var(--ok-text-muted)]">{{ metadata.sourcePath }}</p>
 
-          <div v-if="metadata.tags.length > 0" class="grid gap-2">
+          <div v-if="metadata.tags.length > 0" class="mt-4 grid gap-1.5">
             <div
               v-for="tag in metadata.tags"
               :key="`${tag.key}-${tag.rawText}`"
-              class="grid grid-cols-[88px_1fr] gap-3 rounded-[10px] border border-[var(--ok-divider)] bg-transparent px-3 py-2"
+              class="grid grid-cols-[80px_1fr] items-baseline gap-3"
             >
-              <span class="text-xs uppercase tracking-[0.18em] text-[var(--ok-text-muted)]">{{ tag.label }}</span>
-              <span class="text-sm leading-6 text-[var(--ok-text-primary)]">{{ tag.value }}</span>
+              <span class="text-[11px] text-[var(--ok-text-muted)]">{{ tag.label }}</span>
+              <span class="min-w-0 break-words text-sm leading-6 text-[var(--ok-text-primary)]">{{ tag.value }}</span>
             </div>
           </div>
-          <p v-else class="text-sm text-[var(--ok-text-secondary)]">未发现标签元信息。</p>
-        </section>
+          <p v-else class="mt-3 text-xs text-[var(--ok-text-muted)]">未发现标签元信息。</p>
+        </header>
 
-        <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-3)] p-3">
-          <div class="mb-3 flex items-center justify-between gap-2">
-            <p class="text-[11px] uppercase tracking-[0.24em] text-[var(--ok-text-muted)]">Timed Lyrics</p>
-            <span class="text-xs text-[var(--ok-text-muted)]">{{ metadata.entries.length }} 行</span>
+        <section class="mt-5" aria-labelledby="timed-lyrics-heading">
+          <div class="mb-3 flex items-end justify-between gap-3">
+            <p id="timed-lyrics-heading" class="text-sm font-semibold text-[var(--ok-text-primary)]">时间轴歌词</p>
+            <span class="text-[11px] tabular-nums text-[var(--ok-text-muted)]">{{ metadata.entries.length }} 行</span>
           </div>
 
           <div v-if="metadata.entries.length > 0" class="space-y-2">
@@ -193,10 +189,10 @@
                     </span>
                   </p>
                   <p
-                    v-if="showMetadataRomaji && getRomaji(entry.time)"
+                    v-if="showMetadataRomaji && entry.romajiText"
                     class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-secondary)]"
                   >
-                    {{ getRomaji(entry.time) }}
+                    {{ entry.romajiText }}
                   </p>
                   <p
                     v-if="showMetadataTranslation && entry.translationText"
@@ -276,7 +272,6 @@ interface Props {
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
-  metadataRomajiByTime: Record<string, string>;
   // shadow reading
   isShadowPlaying: boolean;
   shadowActiveKey: string;
@@ -302,8 +297,6 @@ const selectedLineKeys = ref<Set<string>>(new Set());
 const perLineCopyLabel = ref<Record<string, string>>({});
 
 const SELECTED_MULTI_KEY = '__selected__';
-
-const keyForTime = (time: number) => time.toFixed(3);
 
 const buildEntryKey = (entry: { time: number; rawText: string }, index: number) =>
   `${entry.time.toFixed(3)}:${index}:${entry.rawText}`;
@@ -382,8 +375,8 @@ const centerLocatedEntry = () => {
 /**
  * 定位安排：立刻一次 + 两次延时重试。
  *
- * 条目高度不是一次到位的 —— 罗马音来自另一份请求（`metadataRomajiByTime`），显示开关
- * 也会改变行高。只滚一次就会在行高变化后偏离目标，表现成"有时没滑到对应项"。
+ * 条目高度不是一次到位的 —— 元信息/罗马音与显示开关都会改变行高。只滚一次就会在
+ * 行高变化后偏离目标，表现成"有时没滑到对应项"。
  * 重试是廉价的（已到位直接返回），且是**有界**的两次，不是轮询。
  */
 const scheduleCenterLocatedEntry = () => {
@@ -431,7 +424,7 @@ watch(
     () => props.selectedEntryTime,
     () => props.metadata?.sourcePath,
     () => props.metadata?.entries.length,
-    () => props.metadataRomajiByTime,
+    () => props.metadata?.entries.map((entry) => entry.romajiText ?? '').join('|'),
     () => props.showMetadataRomaji,
     () => props.showMetadataTranslation,
     () => props.showMetadataTimeline
@@ -464,21 +457,19 @@ const getEntryEndTime = (index: number): number | null => {
 
 const isShadowActiveForSelected = computed(() => props.shadowActiveKey === SELECTED_MULTI_KEY && props.isShadowPlaying);
 
-const getRomaji = (time: number) => props.metadataRomajiByTime[keyForTime(time)] ?? '';
-
 const buildSingleEntryText = (entry: {
   timestampLabel: string;
   time: number;
   rawText: string;
   translationText?: string;
+  romajiText?: string;
 }) => {
   const prefix = props.showMetadataTimeline ? `${entry.timestampLabel} ` : '';
   const lines = [`${prefix}${entry.rawText}`.trimEnd()];
 
   if (props.showMetadataRomaji) {
-    const romaji = getRomaji(entry.time);
-    if (romaji) {
-      lines.push(`${prefix}${romaji}`.trimEnd());
+    if (entry.romajiText) {
+      lines.push(`${prefix}${entry.romajiText}`.trimEnd());
     }
   }
 
@@ -567,7 +558,7 @@ const loopSelected = () => {
 };
 
 const copyLine = async (
-  entry: { timestampLabel: string; time: number; rawText: string; translationText?: string },
+  entry: { timestampLabel: string; time: number; rawText: string; translationText?: string; romajiText?: string },
   index: number
 ) => {
   const text = buildSingleEntryText(entry);

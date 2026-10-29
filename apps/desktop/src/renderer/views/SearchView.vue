@@ -60,7 +60,6 @@
             :toggle-metadata-translation="toggleMetadataTranslation"
             :toggle-metadata-romaji="toggleMetadataRomaji"
             :toggle-metadata-timeline="toggleMetadataTimeline"
-            :metadata-romaji-by-time="hitMetadataRomajiByTime"
             :is-shadow-playing="isShadowPlaying"
             :shadow-active-key="shadowActiveKey"
             :shadow-is-looping="shadowIsLooping"
@@ -143,7 +142,6 @@ interface Props {
   hitMetadata: LyricsFileMetadata | null;
   isHitMetadataLoading: boolean;
   hitMetadataError: string;
-  hitMetadataRomajiByTime: Record<string, string>;
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;

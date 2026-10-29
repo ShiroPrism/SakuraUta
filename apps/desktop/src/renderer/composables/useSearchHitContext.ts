@@ -3,7 +3,6 @@ import type { GroupedSearchResult, SearchHitItem, SearchTokenHit } from '@shared
 import {
   buildDisplayLyricLines,
   buildLinePlaybackKey,
-  buildRomajiByTime,
   findDisplayLineIndex,
   getDisplayLineEndTime
 } from '../utils/lyricLines.js';
@@ -63,8 +62,6 @@ export function useSearchHitContext(options: UseSearchHitContextOptions) {
   const songDisplayLines = computed<DisplayLyricLine[]>(() =>
     selectedHit.value ? buildDisplayLyricLines(options.getSongLines(selectedHit.value.songId)) : []
   );
-
-  const songRomajiByTime = computed(() => buildRomajiByTime(songDisplayLines.value));
 
   const lyricsMetadata = computed(() => (songId.value ? options.getLyricsMetadata(songId.value) : null));
   const isLoadingMetadata = computed(() => (songId.value ? options.isLoadingLyricsMetadata(songId.value) : false));
@@ -136,7 +133,6 @@ export function useSearchHitContext(options: UseSearchHitContextOptions) {
   return {
     selectedHit,
     songDisplayLines,
-    songRomajiByTime,
     lyricsMetadata,
     isLoadingMetadata,
     metadataError,

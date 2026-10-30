@@ -56,7 +56,9 @@
 | 术语 | 定义 |
 |------|------|
 | **LRC** | `[mm:ss.xx]` 时间戳歌词格式，由 `@okashi/lyric-parser` 的 `parseLrcWithStats` 解析。 |
-| **歌词语法分析文件（Lyrics Grammar Analysis Sidecar）** | 用户外部生成、与本地音频 `.lrc` 同目录同 basename 的 `.json`；只含语法学习数据，不含逐行译文。SakuraUta 以只读方式发现、校验并渲染；不进入索引表、不写入数据库、不改写 LRC。仅服务本地音频 LRC，不服务字幕/视频/远程曲目。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放。 |
+| **歌词语法分析文件（Lyrics Grammar Analysis Sidecar）** | 用户外部生成、与本地音频 `.lrc` 同目录同 basename 的 `.json`；当前只接受 Schema v2，含规范语法单元、出现位置、精确重复组与语法学习数据，不含逐行译文。SakuraUta 以只读方式发现、校验并渲染；不进入索引表、不写入数据库、不改写 LRC。仅服务本地音频 LRC，不服务字幕/视频/远程曲目。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放，决策见 ADR-0051。 |
+| **语法规范单元 / 出现位置（Canonical Grammar Entity / Occurrence）** | v2 中一份 canonical 短语或语义单元可被多个 block occurrence 复用；每个 occurrence 绑定自己的 block 与 Unicode source span。上下文确有变化时必须使用带 reason 的 `semanticOverride`。精确重复组的每个成员都要在相同规范偏移拥有对应 occurrence，缺失即 fail closed。见 ADR-0051。 |
+| **语法语义审计（Grammar Semantic Audit）** | 不同 fresh child transcript 对冻结 candidate 的忠实性检查；以已验收 LRC 译文为唯一翻译依据，拒绝无依据扩写。审计报告绑定 candidate hash，grammar/audit proof 绑定各自 artifact hash，finalizer 才可写生产 Sidecar。见 ADR-0051。 |
 | **语法分析行身份（Grammar Analysis Line Identity）** | sidecar 对原文行的稳定引用：`songId + timeMs + 同时间戳正文序号 + role + NFC(text)` 的内容派生 ID。不得使用会随 rebuild / 增量索引变化的 `song_lyrics.id`，也不得只用裸时间戳。 |
 | **LRC 原文投影哈希（LRC Text Projection Hash）** | sidecar 与当前 LRC 的新鲜度关联键，只覆盖正文行的顺序、毫秒时间、正文序号与规范化原文；不覆盖译文、元数据、署名行与绝对路径。仅译文变化不得使分析失效；正文或时间轴变化必须返回 `stale`。 |
 | **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读。`lang` 列为 0.8.0 新增（含旧库 ALTER 迁移）。 |

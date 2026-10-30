@@ -52,6 +52,7 @@ root 与 `apps/desktop/package.json` 两处，内部 `private` 包不写 `versio
 | 在线歌单 / 远程曲目（歌词投影与重投影 / 播放代理 / 音频·封面缓存 / 同步 / 下载为本地） | ADR-0042 |
 | 分词词典（ipadic / UniDic / 词性口径） | ADR-0008 / 0020 |
 | 句级罗马音 / 译文展示 / 面板文本可选性 | ADR-0033 |
+| 歌词语法 Sidecar / 重复片段复用 / 语义审计 | ADR-0051 + `.trellis/spec/frontend/lyrics-grammar-sidecar-contract.md` |
 | 播放互斥 / 插曲 / 输出设置 / 音量补偿 / 视频句尾边界 | ADR-0023–0026 / 0031 / 0032 / 0034 / 0040 |
 | TTS 朗读 / VVM 模型 | ADR-0037 |
 | 桌面端任何实现级改动 | `apps/desktop/AGENTS.md` §验证重点（逐模块回归清单） |

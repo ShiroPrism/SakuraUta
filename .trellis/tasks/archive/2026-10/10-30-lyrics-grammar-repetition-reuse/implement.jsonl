@@ -1,0 +1,5 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/prd.md","reason":"Parent requirements, decisions, evidence, and cross-child acceptance criteria."}
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Cross-repository v2 schema, repetition, audit, app, UI, and rollout design."}
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/implement.md","reason":"Delivery order, validation commands, review gates, and rollback points."}
+{"file":"CONTEXT.md","reason":"Canonical lyrics grammar domain terms that the parent must update after implementation."}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"Existing app-side sidecar contract that must be revised to v2."}

@@ -1,0 +1,5 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Normative occurrence expansion, meaning composition, and block-level UI cue design."}
+{"file":".trellis/tasks/10-30-grammar-sidecar-v2-renderer-ui/prd.md","reason":"Renderer requirements, dependencies, and acceptance criteria."}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"Existing reader behavior that must remain stable while adding v2 reuse cues."}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Vue component, styling, accessibility, and focus/scroll constraints."}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Renderer validation and real-Electron verification requirements."}

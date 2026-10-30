@@ -1,0 +1,29 @@
+{
+  "id": "grammar-sidecar-v2-app-contract",
+  "name": "grammar-sidecar-v2-app-contract",
+  "title": "歌词语法 Sidecar v2 App 契约与 v1 拒绝",
+  "description": "在 SakuraUta core/main 实现 v2 类型、meaning/occurrence/repetition 校验和 v1 明确拒绝，更新夹具、golden 与契约测试。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-30",
+  "completedAt": "2026-10-30",
+  "branch": "codex/lyrics-grammar-sidecar-v2",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "10-30-lyrics-grammar-repetition-reuse",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "repo": "SakuraUta",
+    "appCommit": "a83b630"
+  }
+}

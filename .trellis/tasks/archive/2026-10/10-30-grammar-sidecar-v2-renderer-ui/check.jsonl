@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Verify block-level cue only, canonical occurrence expansion, and no per-item reuse badges."}
+{"file":".trellis/tasks/10-30-grammar-sidecar-v2-renderer-ui/prd.md","reason":"Verify all renderer acceptance criteria."}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"Check existing active-line, preview, navigation, and non-blocking behavior did not regress."}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Check layout, focus/scroll, and styling contracts."}

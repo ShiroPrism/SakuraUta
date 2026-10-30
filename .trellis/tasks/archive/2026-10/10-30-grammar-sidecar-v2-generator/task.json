@@ -1,0 +1,30 @@
+{
+  "id": "grammar-sidecar-v2-generator",
+  "name": "grammar-sidecar-v2-generator",
+  "title": "歌词语法 Sidecar v2 生成器与语义审计",
+  "description": "在 make-skills 实现 Schema v2、重复片段候选发现、occurrence 校验、语义审计、隔离证明与 v2-only finalizer，并更新夹具与自测。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-30",
+  "completedAt": "2026-10-30",
+  "branch": "codex/lyrics-grammar-sidecar-v2",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "10-30-lyrics-grammar-repetition-reuse",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "repo": "make-skills",
+    "makeSkillsCommit": "21e8bca",
+    "schemaRenameCommit": "883df79"
+  }
+}

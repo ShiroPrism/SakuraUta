@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Normative v2 app contract, validation, and compatibility design."}
+{"file":".trellis/tasks/10-30-grammar-sidecar-v2-app-contract/prd.md","reason":"App contract requirements and acceptance criteria."}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"Current cross-layer sidecar contract to revise for Schema v2."}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"Type declaration synchronization rules for the v2 API boundary."}

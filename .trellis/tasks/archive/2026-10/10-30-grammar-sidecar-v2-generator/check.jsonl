@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Verify no duplicate finder, complete hash chain, v2-only behavior, and generator-owned repetition discovery."}
+{"file":".trellis/tasks/10-30-grammar-sidecar-v2-generator/prd.md","reason":"Verify generator acceptance criteria and exact fixture coverage."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/references/draft-contract.md","reason":"Check final authoring contract matches the implemented schema and audit gates."}
+{"file":"F:/make-skills/skills/sakurauta-lyrics-workflow/SKILL.md","reason":"Check child isolation, v2-only commands, and audit finalization ordering."}

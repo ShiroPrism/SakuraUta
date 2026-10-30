@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/prd.md","reason":"Verify every cross-child acceptance criterion and explicit product decision."}
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Verify schema ownership, hash chain, v2-only behavior, and renderer/UI boundaries."}
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/implement.md","reason":"Verify delivery order, mandatory gates, and rollback points were followed."}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"Check the final app contract remains coherent and non-blocking."}

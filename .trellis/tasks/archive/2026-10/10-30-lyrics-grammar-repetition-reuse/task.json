@@ -1,0 +1,34 @@
+{
+  "id": "lyrics-grammar-repetition-reuse",
+  "name": "lyrics-grammar-repetition-reuse",
+  "title": "歌词语法 Sidecar 重复片段复用与语义门禁",
+  "description": "为歌词语法分析引入 v2 规范语言单元与 occurrence 模型，复用相同副歌片段，收口 meaning 的忠实语义约束，并增加独立语义审计门禁；同时更新 make-skills 生成器与 SakuraUta 读取/校验/渲染。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-30",
+  "completedAt": "2026-10-30",
+  "branch": "codex/lyrics-grammar-sidecar-v2",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "10-30-grammar-sidecar-v2-generator",
+    "10-30-grammar-sidecar-v2-app-contract",
+    "10-30-grammar-sidecar-v2-renderer-ui"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "cross_repo": "make-skills",
+    "appDocsCommit": "8348fa6",
+    "skillsFixtureCommit": "f797bc7"
+  }
+}

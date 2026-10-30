@@ -1,0 +1,29 @@
+{
+  "id": "grammar-sidecar-v2-renderer-ui",
+  "name": "grammar-sidecar-v2-renderer-ui",
+  "title": "歌词语法 Sidecar v2 复用呈现与块级提示",
+  "description": "在 renderer 展开 v2 occurrence、合成 block meaning、显示块级共享行提示，并完成静态与实机回归。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-30",
+  "completedAt": "2026-10-30",
+  "branch": "codex/lyrics-grammar-sidecar-v2",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": "10-30-lyrics-grammar-repetition-reuse",
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "repo": "SakuraUta",
+    "rendererCommit": "ff79883"
+  }
+}

@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Verify app only validates declared groups and does not duplicate repetition discovery."}
+{"file":".trellis/tasks/10-30-grammar-sidecar-v2-app-contract/prd.md","reason":"Verify v2 acceptance, v1 rejection, and non-blocking state behavior."}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"Check the updated app contract remains the single cross-layer source of truth."}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"Check API payload and shared type declarations stay synchronized."}

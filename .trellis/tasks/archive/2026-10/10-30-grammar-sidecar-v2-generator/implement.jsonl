@@ -1,0 +1,5 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-repetition-reuse/design.md","reason":"Normative v2 schema, occurrence, repetition discovery, and audit design."}
+{"file":".trellis/tasks/10-30-grammar-sidecar-v2-generator/prd.md","reason":"Generator requirements, dependencies, and acceptance criteria."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/SKILL.md","reason":"Existing skill workflow and self-contained boundaries to preserve or revise."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/references/draft-contract.md","reason":"Existing draft contract and semantic authoring rules to migrate to v2."}
+{"file":"F:/make-skills/skills/sakurauta-lyrics-workflow/SKILL.md","reason":"Parent workflow that must coordinate translation, grammar, and semantic audit children."}

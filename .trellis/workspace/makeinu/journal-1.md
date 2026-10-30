@@ -1691,3 +1691,39 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 56: make-skills Markdown 格式规范
+<!-- trellis-session: v=2 fp=b402f8f1a749fa69 -->
+
+**Date**: 2026-10-30
+**Task**: make-skills Markdown 格式规范
+**Branch**: `codex/make-skills-markdown-formatting`
+
+### Summary
+
+为 make-skills 建立 Prettier Markdown 规范：自然段落不按固定宽度硬换行，新增 AGENTS/CLAUDE、npm 格式化脚本和 lockfile，并统一全部 Markdown 排版。
+
+### Main Changes
+
+- 新增 prettier.config.cjs、package.json、package-lock.json、.gitattributes、AGENTS.md、CLAUDE.md
+- 全仓 38 个 Markdown 文件统一格式化，仅改变排版与 Markdown 等价结构
+- lyrics-translator 仅发生 Prettier 排版变化，指令含义、链接、Frontmatter 与代码块内容不变
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7096ae6` | chore: add Markdown formatting tooling |
+| `3cdf889` | style(markdown): normalize prose wrapping |
+
+### Testing
+
+- [OK] npm run format:md：通过且幂等
+- [OK] npm run check:md：通过
+- [OK] git diff --check、npm ci --dry-run、git check-ignore：通过
+- [OK] 38 个 Markdown：0 Frontmatter/代码块语义差异；正文、表格、链接结构对比通过
+
+### Status
+
+[OK] **Completed**

@@ -1,0 +1,31 @@
+{
+  "id": "lyrics-grammar-fixture-cleanup",
+  "name": "lyrics-grammar-fixture-cleanup",
+  "title": "歌词语法 Sidecar 测试夹具瘦身",
+  "description": "将 lyrics-grammar-sidecar 的 tokimeki 具体案例夹具改为中性最小端到端 fixture，移除可运行时生成的冗余派生 JSON，并同步 make-skills 与 SakuraUta 的测试引用。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-30",
+  "completedAt": "2026-10-30",
+  "branch": "codex/lyrics-grammar-fixture-cleanup",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "skillsRenameCommit": "d5eec77",
+    "skillsCleanupCommit": "1176d26",
+    "appRenameCommit": "3c41a01",
+    "appCleanupCommit": "5702932"
+  }
+}

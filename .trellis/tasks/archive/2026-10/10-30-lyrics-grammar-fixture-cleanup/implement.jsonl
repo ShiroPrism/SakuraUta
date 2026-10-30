@@ -1,0 +1,5 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-fixture-cleanup/prd.md","reason":"Fixture cleanup scope, invariants, and acceptance criteria."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/scripts/selftest.py","reason":"Existing tests that reference the tokimeki fixture and the staged pipeline."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/SKILL.md","reason":"Skill-level fixture description that must remain accurate after cleanup."}
+{"file":"F:/SakuraUta/tests/check-lyrics-grammar.mjs","reason":"Cross-repository fixture and golden checks that must be updated."}
+{"file":"F:/SakuraUta/apps/desktop/tests/grammar-panel.test.mjs","reason":"Renderer test that consumes the full repetition fixture."}

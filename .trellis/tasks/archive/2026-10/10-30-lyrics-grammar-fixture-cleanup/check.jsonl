@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-lyrics-grammar-fixture-cleanup/prd.md","reason":"Verify every cleanup acceptance criterion and preserved regression coverage."}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/scripts/selftest.py","reason":"Verify the staged pipeline tests no longer rely on committed derived copies."}
+{"file":"F:/SakuraUta/tests/check-lyrics-grammar.mjs","reason":"Verify app/cross-repository tests use only the minimal fixture or in-test construction."}
+{"file":"F:/SakuraUta/apps/desktop/tests/grammar-panel.test.mjs","reason":"Verify shared occurrence/UI coverage survives fixture cleanup."}

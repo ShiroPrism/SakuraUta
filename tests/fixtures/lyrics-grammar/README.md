@@ -30,7 +30,7 @@ works without a second repository. The optional path may also be supplied via
 | `en-enjambment` | object complement split across a lyric line break |
 | `same-timestamp-third-row` | first source row wins; third row stays a translation |
 | `unicode-duplicate` | emoji, combining sequence, code-point spans, repeated identity |
-| `tokimeki` | exact repetition groups, shared phrase/meaning occurrences, changed tails, an explicit override, multi-block notes and relations |
+| `repetition` | compact synthetic case with three exact shared occurrences, changed tails, shared phrase/meaning occurrences, an explicit override, and multi-block notes/relations |
 | `ja-cross-line/stale-source.lrc` | source edit produces a changed projection |
 | `invalid/*` | malformed JSON, explicit Schema v1 rejection, HTML-looking text, dangling references, third-row duplicate |
 | `golden-vectors.json` | external generator identity/hash vectors |

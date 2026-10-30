@@ -48,7 +48,7 @@ import { buildDisplayLyricLines } from '../apps/desktop/src/renderer/utils/lyric
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_ROOT = path.join(HERE, 'fixtures', 'lyrics-grammar');
-const TOKIMEKI_DIR = path.join(FIXTURE_ROOT, 'tokimeki');
+const REPETITION_DIR = path.join(FIXTURE_ROOT, 'repetition');
 
 const argv = process.argv.slice(2);
 const generatorDirFlag = argv.indexOf('--generator-dir');
@@ -323,7 +323,7 @@ async function createReadServiceFixture({ lrc, sidecar = null, textName = 'sourc
   };
 }
 
-test('committed fixtures: ja / ko / zh / en / Unicode satisfy Schema v2 and references', async () => {
+test('committed fixtures satisfy Schema v2 and projection references', async () => {
   for (const caseSpec of CATALOG.cases) {
     await validateCase(caseSpec);
   }
@@ -337,7 +337,8 @@ test('fixture coverage: four languages and every required structural case', () =
     'zh-conversational',
     'en-enjambment',
     'unicode-duplicate',
-    'same-timestamp-third-row'
+    'same-timestamp-third-row',
+    'repetition'
   ]) {
     assert.ok(ids.has(required), `missing fixture: ${required}`);
   }
@@ -447,47 +448,47 @@ test('v2 structure failures: malformed group equality, shared occurrence drift, 
   assert.equal(mismatchResult.ok, false);
   assert.equal(mismatchResult.issue.keyword, 'shared-occurrence-mismatch');
 
-  const tokimeki = await readFixtureJson('tokimeki/sidecar.json');
-  const unequalGroup = structuredClone(tokimeki);
+  const repetition = await readFixtureJson('repetition/sidecar.json');
+  const unequalGroup = structuredClone(repetition);
   const group = unequalGroup.repetitionGroups[0];
   const lastSegmentIndex = group.occurrences[1].sourceSegments.length - 1;
   group.occurrences[1].sourceSegments[lastSegmentIndex] = {
     ...group.occurrences[1].sourceSegments[lastSegmentIndex],
     end: 3,
-    text: '今すぐ'
+    text: '同じ約'
   };
   const groupResult = validateGrammarAnalysisV2(unequalGroup);
   assert.equal(groupResult.ok, false);
   assert.equal(groupResult.issue.keyword, 'repetition-text-mismatch');
 
-  const coverage = structuredClone(tokimeki);
+  const coverage = structuredClone(repetition);
   coverage.blocks[0].meaning.parts.pop();
   const coverageResult = validateGrammarAnalysisV2(coverage);
   assert.equal(coverageResult.ok, false);
   assert.equal(coverageResult.issue.keyword, 'meaning-coverage-gap');
 
-  const scope = structuredClone(tokimeki);
+  const scope = structuredClone(repetition);
   scope.grammarNotes[0].scope.blockIds.push('b_missing');
   const scopeResult = validateGrammarAnalysisV2(scope);
   assert.equal(scopeResult.ok, false);
   assert.equal(scopeResult.issue.keyword, 'unresolved-block');
 
-  const override = structuredClone(tokimeki);
+  const override = structuredClone(repetition);
   override.phrases[0].occurrences[2].semanticOverride.reason = '   ';
   const overrideResult = validateGrammarAnalysisV2(override);
   assert.equal(overrideResult.ok, false);
   assert.equal(overrideResult.issue.keyword, 'empty-override-reason');
 
-  const duplicateId = structuredClone(tokimeki);
+  const duplicateId = structuredClone(repetition);
   duplicateId.meaningUnits[0].meaningUnitId = duplicateId.phrases[0].phraseId;
   const duplicateResult = validateGrammarAnalysisV2(duplicateId);
   assert.equal(duplicateResult.ok, false);
   assert.equal(duplicateResult.issue.keyword, 'duplicate-id');
 });
 
-test('tokimeki v2 fixture: three shared occurrences, change tails, override, notes and relations', async () => {
-  const lrc = await readFile(path.join(TOKIMEKI_DIR, 'source.lrc'), 'utf8');
-  const sidecar = JSON.parse(await readFile(path.join(TOKIMEKI_DIR, 'sidecar.json'), 'utf8'));
+test('repetition v2 fixture: three shared occurrences, changed tails, override, notes and relations', async () => {
+  const lrc = await readFile(path.join(REPETITION_DIR, 'source.lrc'), 'utf8');
+  const sidecar = JSON.parse(await readFile(path.join(REPETITION_DIR, 'sidecar.json'), 'utf8'));
   const schemaResult = validateGrammarAnalysisV2(sidecar);
   assert.equal(schemaResult.ok, true);
   const projection = await projectionForLrc(lrc, sidecar.source.songId);
@@ -501,18 +502,18 @@ test('tokimeki v2 fixture: three shared occurrences, change tails, override, not
   );
 
   const sharedPhrase = sidecar.phrases.find(
-    (phrase) => phrase.phraseId === GENERATOR_GOLDEN.v2.tokimeki.sharedPhraseId
+    (phrase) => phrase.phraseId === GENERATOR_GOLDEN.v2.repetitionFixture.sharedPhraseId
   );
-  assert.equal(sharedPhrase.occurrences.length, GENERATOR_GOLDEN.v2.tokimeki.sharedPrefixOccurrences);
+  assert.equal(sharedPhrase.occurrences.length, GENERATOR_GOLDEN.v2.repetitionFixture.sharedPrefixOccurrences);
   assert.equal(
-    sharedPhrase.occurrences.filter((occurrence) => occurrence.blockId !== 'b_chorus1').length,
-    GENERATOR_GOLDEN.v2.tokimeki.changedTailOccurrences
+    sharedPhrase.occurrences.filter((occurrence) => occurrence.blockId !== 'b_repeat1').length,
+    GENERATOR_GOLDEN.v2.repetitionFixture.changedTailOccurrences
   );
   assert.equal(sharedPhrase.occurrences[2].semanticOverride.reason.length > 0, true);
   assert.ok(sidecar.repetitionGroups.length >= 2);
   assert.ok(sidecar.grammarNotes.some((note) => note.scope.blockIds.length === 3));
   assert.ok(
-    sidecar.relations.some((relation) => relation.relationId === GENERATOR_GOLDEN.v2.tokimeki.sharedRelationId)
+    sidecar.relations.some((relation) => relation.relationId === GENERATOR_GOLDEN.v2.repetitionFixture.sharedRelationId)
   );
 });
 
@@ -686,9 +687,9 @@ test('reader rejects v1 before Schema v2 validation with the explicit Chinese di
   }
 });
 
-test('reader accepts tokimeki v2 and keeps malformed v2 non-blocking', async () => {
-  const lrc = await readFile(path.join(TOKIMEKI_DIR, 'source.lrc'), 'utf8');
-  const sidecar = JSON.parse(await readFile(path.join(TOKIMEKI_DIR, 'sidecar.json'), 'utf8'));
+test('reader accepts repetition v2 and keeps malformed v2 non-blocking', async () => {
+  const lrc = await readFile(path.join(REPETITION_DIR, 'source.lrc'), 'utf8');
+  const sidecar = JSON.parse(await readFile(path.join(REPETITION_DIR, 'sidecar.json'), 'utf8'));
   const ready = await createReadServiceFixture({ lrc, sidecar });
   const invalidSidecar = structuredClone(sidecar);
   invalidSidecar.phrases[0].occurrences.pop();
@@ -776,7 +777,7 @@ test('cross-repository golden vectors and generator fixtures match SakuraUta cor
     GENERATOR_GOLDEN,
     'the external generator golden differs from the committed SakuraUta fixture'
   );
-  for (const name of ['ja', 'ko', 'zh', 'en', 'edge', 'tokimeki']) {
+  for (const name of ['ja', 'ko', 'zh', 'en', 'edge', 'repetition']) {
     await validateGeneratorFixture(path.join(externalFixturesDir, name));
   }
 });

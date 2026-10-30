@@ -105,6 +105,33 @@
       "expectedBlockIds": ["b_first", "b_second"],
       "expectedPhraseIds": ["p_omoi", "p_yume"],
       "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+    },
+    {
+      "id": "repetition",
+      "language": "ja",
+      "source": "repetition/source.lrc",
+      "translated": "repetition/translated.lrc",
+      "translationBaselineSha256": "sha256:3b2ed74e9b7ed01e15dacc91dcaaadfc9831fca4678980dd2f355c81fc23946a",
+      "sidecar": "repetition/sidecar.json",
+      "expectedStatus": "ready",
+      "expectedProjection": {
+        "lineCount": 9,
+        "lrcProjectionHash": "sha256:b83ba56a5249f0785c5e9ec74859f31c22ac85718f75ee807cfab769364a4f3a",
+        "lineIds": [
+          "l_79c9e958d5587621",
+          "l_6090d33d01c7de38",
+          "l_9bb0df02b6e7055f",
+          "l_d1caf9dbec649ef5",
+          "l_7e35c48f8fa4d296",
+          "l_240af5ae892e5f5b",
+          "l_dfa7725af6754e17",
+          "l_4be7f19fa39b5d6e",
+          "l_12e01a3ef94990fc"
+        ]
+      },
+      "expectedBlockIds": ["b_repeat1", "b_repeat2", "b_repeat3"],
+      "expectedPhraseIds": ["p_dawn_song", "p_same_promise"],
+      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
     }
   ],
   "statuses": {

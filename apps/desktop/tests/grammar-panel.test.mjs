@@ -675,14 +675,14 @@ test('repetition summary：多个重复组按块聚合唯一行与其他块，�
 
 test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 meaning 独立', () => {
   const sharedTexts = [
-    'ときめきエモーション',
-    '高鳴る胸のリズム',
-    '夜空を越えて',
-    '君を探している',
-    '月明かりだけが',
-    'ふたりを照らす',
-    'この気持ち届けたい',
-    '今すぐ君のもとへ'
+    '夜明けの歌を君と歌う',
+    '同じ約束を胸に抱いて',
+    'この声が届くまで',
+    '静かな道を歩いて',
+    '小さな灯りをともす',
+    '明日の風を感じる',
+    '心のままに進もう',
+    'ここから始めよう'
   ];
   const chorus1LineIds = sharedTexts.map((_, index) => `l_c1_${index + 1}`);
   const chorus3LineIds = sharedTexts.map((_, index) => `l_c3_${index + 1}`);
@@ -784,9 +784,9 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   };
   analysis.phrases = [
     {
-      phraseId: 'p_tokimeki_emotion',
+      phraseId: 'p_dawn_song',
       kind: 'phrase',
-      surface: 'ときめきエモーション',
+      surface: '夜明けの歌を君と歌う',
       role: 'theme',
       labels: [],
       explanation: '共享短语解释。',
@@ -794,12 +794,12 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
       confidence: 0.9,
       occurrences: [
         {
-          occurrenceId: 'po_chorus1_tokimeki',
+          occurrenceId: 'po_chorus1_dawn',
           blockId: 'b_chorus1',
           sourceSegments: [{ lineId: chorus1LineIds[0], start: 0, end: 10, text: sharedTexts[0] }]
         },
         {
-          occurrenceId: 'po_chorus3_tokimeki',
+          occurrenceId: 'po_chorus3_dawn',
           blockId: 'b_chorus3',
           sourceSegments: [{ lineId: chorus3LineIds[0], start: 0, end: 10, text: sharedTexts[0] }]
         }
@@ -808,11 +808,11 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   ];
   analysis.grammarNotes = [
     {
-      noteId: 'g_tokimeki_shared',
+      noteId: 'g_shared_theme',
       scope: {
         blockIds: ['b_chorus1', 'b_chorus3'],
-        phraseId: 'p_tokimeki_emotion',
-        occurrenceIds: ['po_chorus1_tokimeki', 'po_chorus3_tokimeki']
+        phraseId: 'p_dawn_song',
+        occurrenceIds: ['po_chorus1_dawn', 'po_chorus3_dawn']
       },
       explanation: '同一条共享说明。',
       labels: [],
@@ -848,28 +848,32 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   });
   assert.deepEqual(
     learningById.get('b_chorus1').block.phrases.map((entry) => entry.phrase.phraseId),
-    ['p_tokimeki_emotion']
+    ['p_dawn_song']
   );
   assert.deepEqual(
     learningById.get('b_chorus3').block.phrases.map((entry) => entry.phrase.phraseId),
-    ['p_tokimeki_emotion']
+    ['p_dawn_song']
   );
   assert.deepEqual(
     learningById.get('b_chorus1').block.notes.map((note) => note.noteId),
-    ['g_tokimeki_shared']
+    ['g_shared_theme']
   );
   assert.deepEqual(
     learningById.get('b_chorus3').block.notes.map((note) => note.noteId),
-    ['g_tokimeki_shared']
+    ['g_shared_theme']
   );
   assert.equal(learningById.get('b_chorus1').block.block.meaning, '共同副歌意思；那一天许下的约定');
   assert.equal(learningById.get('b_chorus3').block.block.meaning, '共同副歌意思，去迎接全新的清晨');
 });
 
-test('ときめき v2 fixture：共享 occurrence 在全部副歌块展开，尾部 meaning 独立合成', () => {
-  const analysis = readJsonFixture('lyrics-grammar', 'tokimeki', 'sidecar.json');
+test('repetition v2 fixture：共享 occurrence 在全部重复块展开，尾部 meaning 独立合成', () => {
+  const analysis = readJsonFixture('lyrics-grammar', 'repetition', 'sidecar.json');
   assert.equal(analysis.schemaVersion, 2);
   assert.ok(analysis.repetitionGroups.length >= 2, 'fixture 必须包含真实重复组');
+  assert.deepEqual(
+    analysis.repetitionGroups.map((group) => group.occurrences.length),
+    [3, 2]
+  );
 
   const displayLines = analysis.lines.map((entry) => ({
     time: entry.timeMs / 1000,
@@ -879,13 +883,13 @@ test('ときめき v2 fixture：共享 occurrence 在全部副歌块展开，尾
   const presentation = buildGrammarPanelPresentation(analysis, displayLines, -1);
   const partition = partitionGrammarBlocks(presentation.blocks);
   const learningById = new Map(partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry]));
-  const sharedPhraseIds = ['p_oikakeru_futari', 'p_terashitai_tsukiakari', 'p_tokimeki_emotion'];
+  const sharedPhraseIds = ['p_dawn_song', 'p_same_promise'];
 
   assert.deepEqual(
     partition.learningBlocks.map((entry) => entry.block.block.blockId),
-    ['b_chorus1', 'b_chorus2', 'b_chorus3']
+    ['b_repeat1', 'b_repeat2', 'b_repeat3']
   );
-  for (const blockId of ['b_chorus1', 'b_chorus2', 'b_chorus3']) {
+  for (const blockId of ['b_repeat1', 'b_repeat2', 'b_repeat3']) {
     const entry = learningById.get(blockId);
     assert.deepEqual(
       entry.block.phrases.map((phrase) => phrase.phrase.phraseId).sort(),
@@ -893,7 +897,7 @@ test('ときめき v2 fixture：共享 occurrence 在全部副歌块展开，尾
       `${blockId} 必须展开同一份共享短语`
     );
     assert.ok(
-      entry.block.notes.some((note) => note.noteId === 'g_tokimeki_reused'),
+      entry.block.notes.some((note) => note.noteId === 'g_shared_theme'),
       `${blockId} 必须展开共享说明`
     );
   }
@@ -901,30 +905,31 @@ test('ときめき v2 fixture：共享 occurrence 在全部副歌块展开，尾
   assert.deepEqual(
     partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry.sharedSpan.lineCount]),
     [
-      ['b_chorus1', 9],
-      ['b_chorus2', 10],
-      ['b_chorus3', 8]
+      ['b_repeat1', 3],
+      ['b_repeat2', 3],
+      ['b_repeat3', 2]
     ],
     '重叠重复组必须按块去重行数'
   );
   assert.deepEqual(
     partition.learningBlocks.map((entry) => entry.sharedSpan.cue),
-    ['与其他 2 段共用 9 行', '与其他 2 段共用 10 行', '与其他 2 段共用 8 行']
+    ['与其他 2 段共用 3 行', '与其他 2 段共用 3 行', '与其他 2 段共用 2 行']
   );
 
   const meaningUnitText = new Map(analysis.meaningUnits.map((unit) => [unit.meaningUnitId, unit.text]));
   assert.equal(
-    learningById.get('b_chorus1').block.block.meaning,
-    `${meaningUnitText.get('mu_chorus_shared')}${meaningUnitText.get('mu_tail_base')}`
+    learningById.get('b_repeat1').block.block.meaning,
+    `${meaningUnitText.get('mu_shared_core')}${meaningUnitText.get('mu_tail_base')}`
   );
-  const chorus3Meaning = learningById.get('b_chorus3').block.block.meaning;
-  assert.ok(chorus3Meaning.startsWith(meaningUnitText.get('mu_chorus_shared')));
-  assert.ok(chorus3Meaning.endsWith(meaningUnitText.get('mu_tail_chorus3')));
-  assert.ok(chorus3Meaning.includes('，'), '当前 fixture 的 textBefore 连接符必须进入该块自己的 meaning 组合');
-  assert.ok(
-    learningById.get('b_chorus2').block.block.meaning.endsWith(meaningUnitText.get('mu_tail_extra')),
-    '变化尾部必须来自该块自己的 meaning unit'
-  );
+  const repeat3Meaning = learningById.get('b_repeat3').block.block.meaning;
+  assert.ok(repeat3Meaning.startsWith(meaningUnitText.get('mu_shared_core')));
+  assert.ok(repeat3Meaning.endsWith(meaningUnitText.get('mu_tail_alt')));
+  assert.ok(repeat3Meaning.includes('，'), '当前 fixture 的 textBefore 连接符必须进入该块自己的 meaning 组合');
+  const repeat2Meaning = learningById.get('b_repeat2').block.block.meaning;
+  assert.ok(repeat2Meaning.endsWith(meaningUnitText.get('mu_tail_extra')), '变化尾部必须来自该块自己的 meaning unit');
+  assert.ok(repeat2Meaning.includes('，'));
+  const overriddenPhrase = analysis.phrases.find((phrase) => phrase.phraseId === 'p_dawn_song');
+  assert.ok(overriddenPhrase.occurrences[2].semanticOverride.reason.length > 0);
 });
 
 test('block source group：完整保留 block 内原文，不携带逐行译文/罗马音/结束时间', () => {

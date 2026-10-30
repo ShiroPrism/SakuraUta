@@ -1613,3 +1613,44 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 54: 歌词语法 Sidecar v2：重复复用与独立语义审计
+<!-- trellis-session: v=2 fp=0fa1e8974e52593e -->
+
+**Date**: 2026-10-30
+**Task**: 歌词语法 Sidecar v2：重复复用与独立语义审计
+**Branch**: `codex/lyrics-grammar-sidecar-v2`
+
+### Summary
+
+将歌词语法 Sidecar 升级为 v2-only：精确重复组、canonical occurrence、组合式 meaning、独立语义审计与完整哈希链；SakuraUta core/main/renderer 同步支持 v2 并拒绝 v1。
+
+### Main Changes
+
+- make-skills 新增 v2 Schema、重复候选、candidate freeze、semantic audit 与阶段隔离证明
+- SakuraUta 只接受 Schema v2；v1 返回 unsupported-schema-version 且不阻断歌词播放
+- 段落总览/详情增加块级共享行提示，不增加逐项复用徽标
+- 真实 ときめきエモーション 已通过 grammar→audit→finalize 并升级为 v2
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `883df79` | chore(skills): rename grammar sidecar schema to v2 |
+| `21e8bca` | feat(skills): add v2 repetition reuse and semantic audit |
+| `f797bc7` | fix(skills): clean tokimeki fixture punctuation |
+| `a83b630` | feat(core): accept lyrics grammar sidecar v2 |
+| `ff79883` | feat(desktop): show block-level shared lyric cues |
+| `8348fa6` | docs(lyrics): document sidecar v2 and release 0.59.0 |
+
+### Testing
+
+- [OK] generator selftest 39/39；translator diff clean
+- [OK] check:lyrics-grammar 17/17；core 50/50；renderer 281 passed/1 skipped
+- [OK] typecheck、check:architecture 11/11、desktop build 通过
+- [OK] 1920×1030 与 900×700、亮暗主题、共享提示、双栏/堆叠、听本段实机通过
+
+### Status
+
+[OK] **Completed**

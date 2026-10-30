@@ -1,0 +1,29 @@
+{
+  "id": "make-skills-markdown-formatting",
+  "name": "make-skills-markdown-formatting",
+  "title": "make-skills Markdown 格式规范",
+  "description": "在 make-skills 建立 Prettier Markdown 规范，统一自然段落不按字符宽度硬换行，新增 AGENTS/CLAUDE 共享规范与 npm 格式化/检查脚本，并格式化全仓 Markdown。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-10-30",
+  "completedAt": "2026-10-30",
+  "branch": "codex/make-skills-markdown-formatting",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {
+    "toolingCommit": "7096ae6",
+    "formattingCommit": "3cdf889"
+  }
+}

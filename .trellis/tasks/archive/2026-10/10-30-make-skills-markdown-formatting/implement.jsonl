@@ -1,0 +1,4 @@
+{"file":".trellis/tasks/10-30-make-skills-markdown-formatting/prd.md","reason":"Markdown formatting scope, constraints, and acceptance criteria."}
+{"file":"F:/make-skills/.gitignore","reason":"Verify new root configuration files are not ignored."}
+{"file":"F:/make-skills/README.md","reason":"Representative repository Markdown that must be formatted without semantic changes."}
+{"file":"F:/make-skills/skills/lyrics-translator/SKILL.md","reason":"Existing translation Skill must retain identical instruction meaning."}

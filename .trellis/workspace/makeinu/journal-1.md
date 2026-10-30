@@ -1654,3 +1654,40 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 55: 歌词语法 Sidecar 测试夹具瘦身
+<!-- trellis-session: v=2 fp=876edac236ac3fed -->
+
+**Date**: 2026-10-30
+**Task**: 歌词语法 Sidecar 测试夹具瘦身
+**Branch**: `codex/lyrics-grammar-fixture-cleanup`
+
+### Summary
+
+将带具体曲名的 tokimeki 夹具改为中性 repetition 夹具，移除可由临时测试生成的完整派生链，保留三段共享副歌、变化尾部、override、审计和哈希链覆盖。
+
+### Main Changes
+
+- 生成器 repetition fixture 收敛为 source/translated/semantic draft/sidecar 五个文件
+- SakuraUta 仅保留 source/translated/sidecar；完整 prepare→audit→finalize 在临时目录重建
+- 同步 README、ACCEPTANCE、catalog、golden vectors 与测试 JSONL 引用
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d5eec77` | chore(skills): rename repetition fixture |
+| `1176d26` | refactor(skills): shrink repetition fixture |
+| `3c41a01` | chore(test): rename repetition fixture |
+| `5702932` | test: shrink repetition grammar fixture |
+
+### Testing
+
+- [OK] generator selftest 39/39
+- [OK] check:lyrics-grammar 17/17（含 external generator）
+- [OK] core 50/50；renderer 281 passed / 1 skip；typecheck、architecture、build 通过
+
+### Status
+
+[OK] **Completed**

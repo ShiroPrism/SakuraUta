@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 54
+- **Total Sessions**: 55
 - **Last Active**: 2026-10-30
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1656 | Active |
+| `journal-1.md` | ~1693 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 55 | 2026-10-30 | 歌词语法 Sidecar 测试夹具瘦身 | `d5eec77`, `1176d26`, `3c41a01`, `5702932` | `codex/lyrics-grammar-fixture-cleanup` |
 | 54 | 2026-10-30 | 歌词语法 Sidecar v2：重复复用与独立语义审计 | `883df79`, `21e8bca`, `f797bc7`, `a83b630`, `ff79883`, `8348fa6` | `codex/lyrics-grammar-sidecar-v2` |
 | 53 | 2026-10-29 | Player progress lyric preview | `97ed5d6`, `a858600` | `codex/shadowing-segment-tail-lyric-sync` |
 | 52 | 2026-10-28 | Grammar study paragraph overview/detail redesign | `c4b0529` | `codex/grammar-study-demand-driven-ux` |

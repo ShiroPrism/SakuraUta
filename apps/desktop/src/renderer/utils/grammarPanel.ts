@@ -52,6 +52,27 @@ export interface GrammarPhrasePresentation {
   active: boolean;
 }
 
+/**
+ * Block-level repetition facts. The renderer never discovers repetitions; it
+ * only aggregates the occurrences declared by the validated analysis.
+ */
+export interface GrammarBlockRepetitionSummary {
+  /** Unique source line IDs covered by every repetition occurrence of this block, in source order. */
+  sharedLineIds: string[];
+  /** Unique other blocks sharing at least one repetition group, in analysis document order. */
+  otherBlockIds: string[];
+}
+
+/**
+ * Repetition facts resolved against the numbered learning blocks. `cue` is the
+ * single learner-facing sentence rendered by the detail header.
+ */
+export interface GrammarBlockSharedSpan {
+  lineCount: number;
+  otherOrdinals: number[];
+  cue: string | null;
+}
+
 export interface GrammarRelationPresentation {
   relation: GrammarRelationV2;
   labels: GrammarLabelPresentation[];
@@ -77,6 +98,7 @@ export interface GrammarBlockPresentation {
   notes: GrammarNoteV2[];
   uncertainties: GrammarUncertaintyV2[];
   relations: GrammarRelationPresentation[];
+  repetition: GrammarBlockRepetitionSummary;
   active: boolean;
 }
 
@@ -84,6 +106,7 @@ export interface GrammarBlockSectionPresentation {
   block: GrammarBlockPresentation;
   ordinal: number;
   overlaps: boolean;
+  sharedSpan: GrammarBlockSharedSpan;
 }
 
 export interface GrammarBlockPartition {
@@ -545,6 +568,57 @@ function scopeAppliesToBlock(
 }
 
 /**
+ * Aggregate the declared repetition groups once per block. Multiple groups may
+ * overlap, so line IDs and other blocks are deduplicated before presentation.
+ * No text matching, span derivation, or schema validation happens here.
+ */
+function buildRepetitionSummaryByBlockId(
+  analysis: Pick<GrammarAnalysisV2, 'repetitionGroups'>,
+  sourceOrderByLineId: ReadonlyMap<string, number>,
+  blockOrderByBlockId: ReadonlyMap<string, number>
+): Map<string, GrammarBlockRepetitionSummary> {
+  const lineIdsByBlockId = new Map<string, Set<string>>();
+  const otherBlockIdsByBlockId = new Map<string, Set<string>>();
+
+  for (const group of analysis.repetitionGroups) {
+    const groupBlockIds = group.occurrences.map((occurrence) => occurrence.blockId);
+    for (const occurrence of group.occurrences) {
+      const lineIds = lineIdsByBlockId.get(occurrence.blockId) ?? new Set<string>();
+      for (const segment of occurrence.sourceSegments) {
+        lineIds.add(segment.lineId);
+      }
+      lineIdsByBlockId.set(occurrence.blockId, lineIds);
+
+      const otherBlockIds = otherBlockIdsByBlockId.get(occurrence.blockId) ?? new Set<string>();
+      for (const blockId of groupBlockIds) {
+        if (blockId !== occurrence.blockId) {
+          otherBlockIds.add(blockId);
+        }
+      }
+      otherBlockIdsByBlockId.set(occurrence.blockId, otherBlockIds);
+    }
+  }
+
+  const summaryByBlockId = new Map<string, GrammarBlockRepetitionSummary>();
+  const participatingBlockIds = new Set([...lineIdsByBlockId.keys(), ...otherBlockIdsByBlockId.keys()]);
+  for (const blockId of participatingBlockIds) {
+    const sharedLineIds = [...(lineIdsByBlockId.get(blockId) ?? [])].sort(
+      (left, right) =>
+        (sourceOrderByLineId.get(left) ?? Number.MAX_SAFE_INTEGER) -
+          (sourceOrderByLineId.get(right) ?? Number.MAX_SAFE_INTEGER) || left.localeCompare(right)
+    );
+    const otherBlockIds = [...(otherBlockIdsByBlockId.get(blockId) ?? [])].sort(
+      (left, right) =>
+        (blockOrderByBlockId.get(left) ?? Number.MAX_SAFE_INTEGER) -
+          (blockOrderByBlockId.get(right) ?? Number.MAX_SAFE_INTEGER) || left.localeCompare(right)
+    );
+    summaryByBlockId.set(blockId, { sharedLineIds, otherBlockIds });
+  }
+
+  return summaryByBlockId;
+}
+
+/**
  * 生成纯展示投影。顺序规则固定为：
  * - blocks：startTimeMs，然后文档顺序；
  * - phrases：块内 occurrence 的首个 source segment 行 sourceOrder，然后文档顺序。
@@ -558,6 +632,8 @@ export function buildGrammarPanelPresentation(
 ): GrammarPanelPresentation {
   const sourceOrderByLineId = new Map(analysis.lines.map((line) => [line.lineId, line.sourceOrder]));
   const analysisLineById = new Map(analysis.lines.map((line) => [line.lineId, line]));
+  const blockOrderByBlockId = new Map(analysis.blocks.map((block, index) => [block.blockId, index]));
+  const repetitionByBlockId = buildRepetitionSummaryByBlockId(analysis, sourceOrderByLineId, blockOrderByBlockId);
   const activeLineIds = new Set(resolveActiveGrammarLineIds(analysis, displayLines, activeLyricIndex));
   const phraseById = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase]));
   const meaningTextByOccurrenceId = effectiveMeaningUnitTextById(analysis);
@@ -666,6 +742,7 @@ export function buildGrammarPanelPresentation(
           scopeAppliesToBlock(uncertainty.scope, block.blockId, phraseById)
         ),
         relations: blockRelations,
+        repetition: repetitionByBlockId.get(block.blockId) ?? { sharedLineIds: [], otherBlockIds: [] },
         active: block.lineIds.some((lineId) => activeLineIds.has(lineId))
       };
     });
@@ -724,6 +801,21 @@ export function findOverlappingGrammarBlockIds(
 }
 
 /**
+ * One block-level cue. Two blocks produce the other paragraph's ordinal; three
+ * or more collapse to the unique other-block count so overlapping groups stay
+ * readable.
+ */
+export function grammarSharedSpanCue(lineCount: number, otherOrdinals: readonly number[]): string | null {
+  const uniqueOrdinals = [...new Set(otherOrdinals)];
+  if (lineCount <= 0 || uniqueOrdinals.length === 0) {
+    return null;
+  }
+  return uniqueOrdinals.length === 1
+    ? `与第 ${uniqueOrdinals[0]} 段共用 ${lineCount} 行`
+    : `与其他 ${uniqueOrdinals.length} 段共用 ${lineCount} 行`;
+}
+
+/**
  * Split metadata from numbered learning sections. Ordinals are assigned once
  * over the complete ordered learning list, so playback and disclosure state
  * cannot renumber a paragraph.
@@ -740,11 +832,27 @@ export function partitionGrammarBlocks(blocks: readonly GrammarBlockPresentation
   const metadataBlocks = ordered.filter((block) => isGrammarMetadataBlock(block.block));
   const learning = ordered.filter((block) => !isGrammarMetadataBlock(block.block));
   const overlappingIds = findOverlappingGrammarBlockIds(learning.map((block) => block.block));
-  const learningBlocks = learning.map((block, index) => ({
-    block,
-    ordinal: index + 1,
-    overlaps: overlappingIds.has(block.block.blockId)
-  }));
+  const ordinalByBlockId = new Map(learning.map((block, index) => [block.block.blockId, index + 1]));
+  const learningBlocks = learning.map((block, index) => {
+    const lineCount = block.repetition.sharedLineIds.length;
+    const otherOrdinals = [
+      ...new Set(
+        block.repetition.otherBlockIds
+          .map((blockId) => ordinalByBlockId.get(blockId))
+          .filter((ordinal): ordinal is number => ordinal !== undefined)
+      )
+    ].sort((left, right) => left - right);
+    return {
+      block,
+      ordinal: index + 1,
+      overlaps: overlappingIds.has(block.block.blockId),
+      sharedSpan: {
+        lineCount,
+        otherOrdinals,
+        cue: grammarSharedSpanCue(lineCount, otherOrdinals)
+      }
+    };
+  });
 
   return { metadataBlocks, learningBlocks };
 }

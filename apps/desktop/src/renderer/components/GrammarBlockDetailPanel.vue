@@ -18,7 +18,7 @@
         返回段落
       </button>
 
-      <div class="min-w-0 flex-1" aria-live="polite">
+      <div class="min-w-[min(160px,100%)] flex-1" aria-live="polite">
         <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
           <h2
             :id="headingId"
@@ -30,6 +30,13 @@
           </h2>
           <span v-if="isLearningBlock" class="shrink-0 text-[12px] tabular-nums text-[var(--ok-text-muted)]">
             {{ blockRangeLabel }}
+          </span>
+          <span
+            v-if="sharedSpanCue"
+            data-grammar-shared-span-cue
+            class="shrink-0 text-[11px] tabular-nums text-[var(--ok-text-muted)]"
+          >
+            {{ sharedSpanCue }}
           </span>
           <span
             v-if="isLearningBlock && overlaps"
@@ -375,6 +382,7 @@ interface Props {
   block: GrammarBlockPresentation;
   ordinal: number | null;
   overlaps: boolean;
+  sharedSpanCue: string | null;
   playbackCueSuppressed: boolean;
   isPreviewing: boolean;
   isPreviewPending: boolean;

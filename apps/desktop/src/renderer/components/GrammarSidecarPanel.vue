@@ -70,6 +70,7 @@
         :block="selectedBlock"
         :ordinal="selectedOrdinal"
         :overlaps="selectedOverlaps"
+        :shared-span-cue="selectedSharedSpanCue"
         :playback-cue-suppressed="previewingBlockId !== null"
         :is-previewing="previewingBlockId === selectedBlock.block.blockId"
         :is-preview-pending="pendingPreviewBlockId === selectedBlock.block.blockId"
@@ -159,6 +160,7 @@ const selectedMetadataBlock = computed(
 const selectedBlock = computed(() => selectedLearningEntry.value?.block ?? selectedMetadataBlock.value);
 const selectedOrdinal = computed(() => selectedLearningEntry.value?.ordinal ?? null);
 const selectedOverlaps = computed(() => selectedLearningEntry.value?.overlaps ?? false);
+const selectedSharedSpanCue = computed(() => selectedLearningEntry.value?.sharedSpan.cue ?? null);
 const selectedBlockPreviewRange = computed(() =>
   selectedBlock.value ? getGrammarBlockPreviewRange(selectedBlock.value.block) : null
 );

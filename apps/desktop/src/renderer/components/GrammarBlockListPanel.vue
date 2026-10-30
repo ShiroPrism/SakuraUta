@@ -88,7 +88,7 @@
                 {{ overviewFacts(entry.block).previewText }}
               </span>
               <span class="mt-0.5 block truncate text-[12px] leading-[18px] tabular-nums text-[var(--ok-text-muted)]">
-                {{ blockFactLabel(entry.block) }}
+                {{ blockFactLabel(entry) }}
               </span>
             </span>
 
@@ -166,11 +166,17 @@ function blockRangeLabel(block: GrammarBlockPresentation): string {
   return `${formatTime(block.block.startTimeMs / 1000)}–${formatTime(block.block.endTimeMs / 1000)}`;
 }
 
-function blockFactLabel(block: GrammarBlockPresentation): string {
-  const facts = grammarBlockOverviewFacts(block);
-  return facts.grammarPointCount > 0
-    ? `${facts.sourceLineCount} 行 · ${facts.grammarPointCount} 个语法点`
-    : `${facts.sourceLineCount} 行`;
+function blockFactLabel(entry: GrammarBlockPartition['learningBlocks'][number]): string {
+  const facts = grammarBlockOverviewFacts(entry.block);
+  const parts = [
+    facts.grammarPointCount > 0
+      ? `${facts.sourceLineCount} 行 · ${facts.grammarPointCount} 个语法点`
+      : `${facts.sourceLineCount} 行`
+  ];
+  if (entry.sharedSpan.cue !== null) {
+    parts.push(`共用 ${entry.sharedSpan.lineCount} 行`);
+  }
+  return parts.join(' · ');
 }
 
 function clearManualScrollIntent() {

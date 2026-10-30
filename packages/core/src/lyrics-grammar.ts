@@ -1,17 +1,18 @@
 /**
- * Lyrics Grammar Sidecar v1 的跨层契约。
+ * Lyrics Grammar Sidecar v2 的跨层契约。
  *
- * 本文件是 Schema、行身份、投影 hash 与引用校验的唯一来源。renderer 只消费这些类型；
- * main 侧读取 sidecar 后也在这里完成确定性校验，避免读取器与渲染器各解释一套规则。
+ * 本文件是 Schema、行身份、投影 hash、canonical occurrence 与组合语义的唯一
+ * 来源。reader 只接受 Schema v2；renderer 只消费这里导出的类型。
  */
 
 import { classifyTimedLyricLines } from './lyric-text.js';
 
 export const LYRICS_GRAMMAR_ANALYSIS_SCHEMA = 'sakurauta.lyrics-grammar-analysis';
-export const LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION = 1 as const;
+export const LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION = 2 as const;
 export const LYRICS_GRAMMAR_PROJECTION_VERSION = 'sakurauta-lrc-text-projection-v1';
 export const LYRICS_GRAMMAR_LINE_ID_VERSION = 'sakurauta-lyric-line-id-v1';
 export const LYRICS_GRAMMAR_FINGERPRINT_VERSION = 'sakurauta-lyric-text-fingerprint-v1';
+export const LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS = 8;
 
 export interface GrammarLabel {
   namespace: string;
@@ -32,7 +33,7 @@ export interface GrammarSourceSegment {
   text: string;
 }
 
-export interface GrammarAnalysisLineV1 {
+export interface GrammarAnalysisLineV2 {
   lineId: string;
   sourceOrder: number;
   timeMs: number;
@@ -44,12 +45,52 @@ export interface GrammarAnalysisLineV1 {
   languageSpans?: GrammarLanguageSpan[];
 }
 
-export interface GrammarBlockV1 {
+export interface GrammarRepetitionOccurrence {
+  occurrenceId: string;
+  blockId: string;
+  sourceSegments: GrammarSourceSegment[];
+}
+
+export interface GrammarRepetitionGroup {
+  repetitionId: string;
+  occurrences: GrammarRepetitionOccurrence[];
+}
+
+export interface GrammarMeaningOverride {
+  reason: string;
+  text: string;
+}
+
+export interface GrammarMeaningUnitOccurrence {
+  occurrenceId: string;
+  blockId: string;
+  sourceSegments: GrammarSourceSegment[];
+  semanticOverride?: GrammarMeaningOverride;
+}
+
+export interface GrammarMeaningUnit {
+  meaningUnitId: string;
+  text: string;
+  labels: GrammarLabel[];
+  confidence: number;
+  occurrences: GrammarMeaningUnitOccurrence[];
+}
+
+export interface GrammarMeaningPart {
+  meaningUnitOccurrenceId: string;
+  textBefore?: string;
+}
+
+export interface GrammarBlockMeaning {
+  parts: GrammarMeaningPart[];
+}
+
+export interface GrammarBlockV2 {
   blockId: string;
   lineIds: string[];
   startTimeMs: number;
   endTimeMs: number;
-  meaning: string;
+  meaning: GrammarBlockMeaning;
   register?: string;
   labels: GrammarLabel[];
   confidence: number;
@@ -58,11 +99,26 @@ export interface GrammarBlockV1 {
 
 export type GrammarPhraseKind = 'token' | 'phrase' | 'clause' | 'sentence' | 'discourse';
 
-export interface GrammarPhraseV1 {
-  phraseId: string;
-  blockIds: string[];
-  kind: GrammarPhraseKind;
+export interface GrammarPhraseOverride {
+  reason: string;
+  role?: string;
+  labels?: GrammarLabel[];
+  explanation?: string;
+  gloss?: string;
+  notes?: string;
+  alternatives?: string[];
+}
+
+export interface GrammarPhraseOccurrence {
+  occurrenceId: string;
+  blockId: string;
   sourceSegments: GrammarSourceSegment[];
+  semanticOverride?: GrammarPhraseOverride;
+}
+
+export interface GrammarPhraseV2 {
+  phraseId: string;
+  kind: GrammarPhraseKind;
   surface: string;
   role: string;
   labels: GrammarLabel[];
@@ -71,9 +127,10 @@ export interface GrammarPhraseV1 {
   confidence: number;
   alternatives?: string[];
   notes?: string;
+  occurrences: GrammarPhraseOccurrence[];
 }
 
-export interface GrammarRelationV1 {
+export interface GrammarRelationV2 {
   relationId: string;
   fromPhraseId: string;
   toPhraseId: string;
@@ -83,14 +140,15 @@ export interface GrammarRelationV1 {
   confidence: number;
 }
 
-export interface GrammarScopeV1 {
-  blockId: string;
+export interface GrammarScopeV2 {
+  blockIds: string[];
   phraseId?: string;
+  occurrenceIds?: string[];
 }
 
-export interface GrammarNoteV1 {
+export interface GrammarNoteV2 {
   noteId: string;
-  scope: GrammarScopeV1;
+  scope: GrammarScopeV2;
   explanation: string;
   labels: GrammarLabel[];
   confidence: number;
@@ -98,16 +156,16 @@ export interface GrammarNoteV1 {
 
 export type GrammarUncertaintyKind = 'ambiguity' | 'translation' | 'syntax' | 'register' | 'cultural' | 'other';
 
-export interface GrammarUncertaintyV1 {
+export interface GrammarUncertaintyV2 {
   uncertaintyId: string;
-  scope: GrammarScopeV1;
+  scope: GrammarScopeV2;
   kind: GrammarUncertaintyKind;
   message: string;
   alternatives: string[];
   confidence?: number;
 }
 
-export interface GrammarAnalysisV1 {
+export interface GrammarAnalysisV2 {
   schema: typeof LYRICS_GRAMMAR_ANALYSIS_SCHEMA;
   schemaVersion: typeof LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION;
   source: {
@@ -117,13 +175,17 @@ export interface GrammarAnalysisV1 {
     lineCount: number;
     lrcProjectionHash: string;
   };
-  lines: GrammarAnalysisLineV1[];
-  blocks: GrammarBlockV1[];
-  phrases: GrammarPhraseV1[];
-  relations: GrammarRelationV1[];
-  grammarNotes: GrammarNoteV1[];
-  uncertainties: GrammarUncertaintyV1[];
-  extensions?: Record<string, unknown>;
+  lines: GrammarAnalysisLineV2[];
+  repetitionGroups: GrammarRepetitionGroup[];
+  meaningUnits: GrammarMeaningUnit[];
+  blocks: GrammarBlockV2[];
+  phrases: GrammarPhraseV2[];
+  relations: GrammarRelationV2[];
+  grammarNotes: GrammarNoteV2[];
+  uncertainties: GrammarUncertaintyV2[];
+  extensions: Record<string, unknown> & {
+    learnerLanguage: string;
+  };
 }
 
 export interface GrammarLineInput {
@@ -158,12 +220,13 @@ export type GrammarSidecarInvalidCode =
   | 'sidecar-symlink'
   | 'sidecar-escaped'
   | 'json-parse'
+  | 'unsupported-schema-version'
   | 'schema-invalid'
   | 'source-mismatch'
   | 'reference-invalid';
 
 export type GrammarSidecarResult =
-  | { status: 'ready'; projectionHash: string; analysis: GrammarAnalysisV1 }
+  | { status: 'ready'; projectionHash: string; analysis: GrammarAnalysisV2 }
   | { status: 'missing'; projectionHash: string }
   | { status: 'unsupported'; reason: 'video' | 'non-lrc' | 'remote' }
   | { status: 'invalid'; code: GrammarSidecarInvalidCode; message: string }
@@ -171,20 +234,32 @@ export type GrammarSidecarResult =
 
 const HASH_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const ID_PATTERN = /^[a-z][a-z0-9_-]{2,63}$/;
-const LANGUAGE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]+)*$/;
+const SOURCE_LANGUAGE_PATTERN = /^[a-z]{2,3}(-[A-Za-z0-9]+)*$/;
+const LANGUAGE_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]+)*$/;
 const LABEL_NAMESPACE_PATTERN = /^[a-z][a-z0-9:-]{1,31}$/;
-const HTML_TAG_PATTERN = /<\s*\/?\s*[A-Za-z][^>]*>|<!--/u;
+const HTML_TAG_PATTERN = /<\/?[A-Za-z][A-Za-z0-9-]*(?:\s[^<>]*)?\/?>/u;
+const HTML_DECL_PATTERN = /<![A-Za-z]|<\?/iu;
+const HTML_ENTITY_PATTERN = /&(?:#\d+|#[xX][0-9A-Fa-f]+|[A-Za-z][A-Za-z0-9]+);/u;
+const ABSOLUTE_PATH_PATTERN = /^(?:[A-Za-z]:[\\/]|\\\\|\/(?:[^/\s]+\/)+|file:\/\/)/iu;
+const WINDOWS_ABSOLUTE_PATH_PATTERN = /[A-Za-z]:[\\/]/u;
+const FILE_URI_PATTERN = /file:\/\//iu;
+const FORBIDDEN_TRANSLATION_KEY_PATTERN = /translat/iu;
+const CJK_LEARNER_LANGUAGE_PREFIXES = new Set(['zh', 'ja', 'ko', 'yue']);
+const CJK_TEXT_PATTERN = /[\u3400-\u9fff\u3040-\u30ff\uac00-\ud7af]/u;
+const ASCII_LETTER_PATTERN = /^[A-Za-z]$/u;
+const UNICODE_LETTER_PATTERN = /^\p{L}$/u;
+const MAX_CONTENT_GUARD_DEPTH = 64;
 
 /**
- * v1 的规范 JSON Schema。读取器的结构校验直接执行这份对象，不另写一套字段清单。
- * 只支持本协议实际使用的 JSON Schema 子集；遇到未知关键字会 fail closed。
+ * v2 的规范 JSON Schema。读取器执行这份对象，不另写结构字段清单。
+ * 只支持本协议实际使用的 JSON Schema 子集；遇到未知关键字 fail closed。
  */
 export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknown>> = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
-  $id: 'https://sakurauta.app/schemas/lyrics-grammar-sidecar/v1.json',
-  title: 'SakuraUta Lyrics Grammar Analysis Sidecar',
+  $id: 'https://sakurauta.app/schemas/lyrics-grammar-sidecar/v2.json',
+  title: 'SakuraUta Lyrics Grammar Analysis Sidecar v2',
   description:
-    'A user-generated, read-only grammar analysis sidecar for a local LRC file. It never contains per-line translations.',
+    'A v2-only, read-only grammar analysis sidecar with canonical entities, exact occurrences, and composed block meaning.',
   type: 'object',
   additionalProperties: false,
   required: [
@@ -192,11 +267,14 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
     'schemaVersion',
     'source',
     'lines',
+    'repetitionGroups',
+    'meaningUnits',
     'blocks',
     'phrases',
     'relations',
     'grammarNotes',
-    'uncertainties'
+    'uncertainties',
+    'extensions'
   ],
   properties: {
     schema: { const: LYRICS_GRAMMAR_ANALYSIS_SCHEMA },
@@ -211,19 +289,38 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
         sourceLanguages: {
           type: 'array',
           minItems: 1,
-          items: { type: 'string', pattern: LANGUAGE_PATTERN.source }
+          items: { type: 'string', pattern: SOURCE_LANGUAGE_PATTERN.source }
         },
         lineCount: { type: 'integer', minimum: 1 },
         lrcProjectionHash: { $ref: '#/$defs/hash' }
       }
     },
     lines: { type: 'array', minItems: 1, items: { $ref: '#/$defs/line' } },
-    blocks: { type: 'array', minItems: 1, items: { $ref: '#/$defs/block' } },
+    repetitionGroups: {
+      type: 'array',
+      items: { $ref: '#/$defs/repetitionGroup' }
+    },
+    meaningUnits: {
+      type: 'array',
+      items: { $ref: '#/$defs/meaningUnit' }
+    },
+    blocks: {
+      type: 'array',
+      minItems: 1,
+      items: { $ref: '#/$defs/block' }
+    },
     phrases: { type: 'array', items: { $ref: '#/$defs/phrase' } },
     relations: { type: 'array', items: { $ref: '#/$defs/relation' } },
     grammarNotes: { type: 'array', items: { $ref: '#/$defs/grammarNote' } },
     uncertainties: { type: 'array', items: { $ref: '#/$defs/uncertainty' } },
-    extensions: { type: 'object', additionalProperties: true }
+    extensions: {
+      type: 'object',
+      additionalProperties: true,
+      required: ['learnerLanguage'],
+      properties: {
+        learnerLanguage: { type: 'string', pattern: LANGUAGE_PATTERN.source }
+      }
+    }
   },
   $defs: {
     hash: { type: 'string', pattern: HASH_PATTERN.source },
@@ -251,7 +348,10 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
         fingerprint: { $ref: '#/$defs/hash' },
         role: { const: 'text' },
         language: { type: 'string', pattern: LANGUAGE_PATTERN.source },
-        languageSpans: { type: 'array', items: { $ref: '#/$defs/languageSpan' } }
+        languageSpans: {
+          type: 'array',
+          items: { $ref: '#/$defs/languageSpan' }
+        }
       }
     },
     languageSpan: {
@@ -275,41 +375,150 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
         text: { type: 'string', minLength: 1 }
       }
     },
+    repetitionOccurrence: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['occurrenceId', 'blockId', 'sourceSegments'],
+      properties: {
+        occurrenceId: { $ref: '#/$defs/id' },
+        blockId: { $ref: '#/$defs/id' },
+        sourceSegments: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/segment' }
+        }
+      }
+    },
+    repetitionGroup: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['repetitionId', 'occurrences'],
+      properties: {
+        repetitionId: { $ref: '#/$defs/id' },
+        occurrences: {
+          type: 'array',
+          minItems: 2,
+          items: { $ref: '#/$defs/repetitionOccurrence' }
+        }
+      }
+    },
+    meaningOverride: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['reason', 'text'],
+      properties: {
+        reason: { type: 'string', minLength: 1, maxLength: 240 },
+        text: { type: 'string', minLength: 1, maxLength: 2000 }
+      }
+    },
+    meaningUnitOccurrence: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['occurrenceId', 'blockId', 'sourceSegments'],
+      properties: {
+        occurrenceId: { $ref: '#/$defs/id' },
+        blockId: { $ref: '#/$defs/id' },
+        sourceSegments: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/segment' }
+        },
+        semanticOverride: { $ref: '#/$defs/meaningOverride' }
+      }
+    },
+    meaningUnit: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['meaningUnitId', 'text', 'labels', 'confidence', 'occurrences'],
+      properties: {
+        meaningUnitId: { $ref: '#/$defs/id' },
+        text: { type: 'string', minLength: 1, maxLength: 2000 },
+        labels: { type: 'array', items: { $ref: '#/$defs/label' } },
+        confidence: { type: 'number', minimum: 0, maximum: 1 },
+        occurrences: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/meaningUnitOccurrence' }
+        }
+      }
+    },
+    meaningPart: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['meaningUnitOccurrenceId'],
+      properties: {
+        meaningUnitOccurrenceId: { $ref: '#/$defs/id' },
+        textBefore: { type: 'string', maxLength: 120 }
+      }
+    },
+    blockMeaning: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['parts'],
+      properties: {
+        parts: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/meaningPart' }
+        }
+      }
+    },
     block: {
       type: 'object',
       additionalProperties: false,
       required: ['blockId', 'lineIds', 'startTimeMs', 'endTimeMs', 'meaning', 'labels', 'confidence'],
       properties: {
         blockId: { $ref: '#/$defs/id' },
-        lineIds: { type: 'array', minItems: 1, items: { $ref: '#/$defs/id' } },
+        lineIds: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/id' }
+        },
         startTimeMs: { type: 'integer', minimum: 0 },
         endTimeMs: { type: 'integer', minimum: 0 },
-        meaning: { type: 'string', minLength: 1 },
+        meaning: { $ref: '#/$defs/blockMeaning' },
         register: { type: 'string', maxLength: 80 },
         labels: { type: 'array', items: { $ref: '#/$defs/label' } },
         confidence: { type: 'number', minimum: 0, maximum: 1 },
         notes: { type: 'string' }
       }
     },
+    phraseOverride: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['reason'],
+      properties: {
+        reason: { type: 'string', minLength: 1, maxLength: 240 },
+        role: { type: 'string', minLength: 1, maxLength: 60 },
+        labels: { type: 'array', items: { $ref: '#/$defs/label' } },
+        explanation: { type: 'string', minLength: 1 },
+        gloss: { type: 'string' },
+        notes: { type: 'string' },
+        alternatives: { type: 'array', items: { type: 'string' } }
+      }
+    },
+    phraseOccurrence: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['occurrenceId', 'blockId', 'sourceSegments'],
+      properties: {
+        occurrenceId: { $ref: '#/$defs/id' },
+        blockId: { $ref: '#/$defs/id' },
+        sourceSegments: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/segment' }
+        },
+        semanticOverride: { $ref: '#/$defs/phraseOverride' }
+      }
+    },
     phrase: {
       type: 'object',
       additionalProperties: false,
-      required: [
-        'phraseId',
-        'blockIds',
-        'kind',
-        'sourceSegments',
-        'surface',
-        'role',
-        'labels',
-        'explanation',
-        'confidence'
-      ],
+      required: ['phraseId', 'kind', 'surface', 'role', 'labels', 'explanation', 'confidence', 'occurrences'],
       properties: {
         phraseId: { $ref: '#/$defs/id' },
-        blockIds: { type: 'array', minItems: 1, items: { $ref: '#/$defs/id' } },
         kind: { enum: ['token', 'phrase', 'clause', 'sentence', 'discourse'] },
-        sourceSegments: { type: 'array', minItems: 1, items: { $ref: '#/$defs/segment' } },
         surface: { type: 'string', minLength: 1 },
         role: { type: 'string', minLength: 1, maxLength: 60 },
         labels: { type: 'array', items: { $ref: '#/$defs/label' } },
@@ -317,7 +526,12 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
         gloss: { type: 'string' },
         confidence: { type: 'number', minimum: 0, maximum: 1 },
         alternatives: { type: 'array', items: { type: 'string' } },
-        notes: { type: 'string' }
+        notes: { type: 'string' },
+        occurrences: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/phraseOccurrence' }
+        }
       }
     },
     relation: {
@@ -337,10 +551,19 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
     scope: {
       type: 'object',
       additionalProperties: false,
-      required: ['blockId'],
+      required: ['blockIds'],
       properties: {
-        blockId: { $ref: '#/$defs/id' },
-        phraseId: { $ref: '#/$defs/id' }
+        blockIds: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/id' }
+        },
+        phraseId: { $ref: '#/$defs/id' },
+        occurrenceIds: {
+          type: 'array',
+          minItems: 1,
+          items: { $ref: '#/$defs/id' }
+        }
       }
     },
     grammarNote: {
@@ -381,9 +604,10 @@ const INVALID_MESSAGES: Record<GrammarSidecarInvalidCode, string> = {
   'sidecar-symlink': '语法分析文件不能是符号链接',
   'sidecar-escaped': '语法分析文件必须与歌词文件位于同一目录',
   'json-parse': '语法分析文件不是有效的 JSON',
-  'schema-invalid': '语法分析文件不符合 Schema v1',
+  'unsupported-schema-version': '语法分析文件是旧版 v1，请重新生成 Schema v2 文件。',
+  'schema-invalid': '语法分析文件不符合 Schema v2',
   'source-mismatch': '语法分析文件与当前歌曲不匹配',
-  'reference-invalid': '语法分析文件包含无效的行或引用'
+  'reference-invalid': '语法分析文件包含无效的行、occurrence 或引用'
 };
 
 export function grammarSidecarInvalidMessage(code: GrammarSidecarInvalidCode): string {
@@ -433,15 +657,14 @@ export async function grammarLineId(input: {
  * 从 LRC 解析结果建立只含正文行的规范投影。
  *
  * 输入保持解析器的物理文件顺序；同时间戳第 1 条为正文、其余为译文（core 的
- * `classifyTimedLyricLines`）。空时间戳行不进入投影。不能按时间戳重排：
- * sidecar 的 `sourceOrder` 与生成器都以 LRC 文件顺序为准，交换两行也必须触发 `stale`。
+ * `classifyTimedLyricLines`）。空文本行不进入投影。不能按时间戳重排：sidecar
+ * 的 `sourceOrder` 与生成器都以 LRC 文件顺序为准，交换两行也必须触发 `stale`。
  */
 export async function buildLrcTextProjection(input: {
   songId: string;
   lines: readonly GrammarLineInput[];
 }): Promise<GrammarSourceProjection> {
   const ordered = input.lines.filter((line) => line.rawText.trim().length > 0);
-
   const textLines = classifyTimedLyricLines(ordered).text;
   const ordinalByTime = new Map<number, number>();
   const lines: GrammarProjectionLine[] = [];
@@ -490,6 +713,25 @@ interface SchemaIssue {
   keyword: string;
 }
 
+interface BlockView {
+  blockId: string;
+  lineIds: string[];
+  lineRawRanges: Map<string, { start: number; end: number }>;
+  lineIndexes: Map<string, number>;
+  normalizedText: string;
+  rawToNormalized: Array<number | null>;
+}
+
+interface OccurrenceRange {
+  ownerId: string;
+  occurrenceId: string;
+  blockId: string;
+  start: number;
+  end: number;
+  normalizedText: string;
+  lineIds: string[];
+}
+
 const ALLOWED_SCHEMA_KEYWORDS = new Set([
   '$schema',
   '$id',
@@ -519,6 +761,10 @@ function schemaIssue(path: string, keyword: string): SchemaIssue {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function hasDuplicates<T>(values: readonly T[]): boolean {
+  return new Set(values).size !== values.length;
 }
 
 function resolveJsonPointer(root: Readonly<Record<string, unknown>>, ref: string): unknown {
@@ -573,9 +819,8 @@ function validateSchemaValue(
     }
   }
 
-  const ref = schema.$ref;
-  if (typeof ref === 'string') {
-    const referenced = resolveJsonPointer(root, ref);
+  if (typeof schema.$ref === 'string') {
+    const referenced = resolveJsonPointer(root, schema.$ref);
     if (referenced === undefined) {
       issues.push(schemaIssue(path, 'unresolved-ref'));
       return;
@@ -654,50 +899,908 @@ function validateSchemaValue(
   }
 }
 
-function collectHtmlStrings(value: unknown, path: string, issues: SchemaIssue[]): void {
-  if (typeof value === 'string') {
-    if (HTML_TAG_PATTERN.test(value)) {
-      issues.push(schemaIssue(path, 'html'));
-    }
-    return;
-  }
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => collectHtmlStrings(item, `${path}[${index}]`, issues));
-    return;
-  }
-  if (isRecord(value)) {
-    for (const [key, child] of Object.entries(value)) {
-      collectHtmlStrings(child, `${path}.${key}`, issues);
-    }
-  }
+function isValidSourceBasename(value: string): boolean {
+  return (
+    value !== '.' &&
+    value !== '..' &&
+    !value.includes('/') &&
+    !value.includes('\\') &&
+    !value.includes('\0') &&
+    !WINDOWS_ABSOLUTE_PATH_PATTERN.test(value) &&
+    !FILE_URI_PATTERN.test(value)
+  );
 }
 
-export type GrammarSchemaValidationResult = { ok: true; value: GrammarAnalysisV1 } | { ok: false; issue: SchemaIssue };
+interface ContentGuardEntries {
+  strings: Array<{ path: string; text: string }>;
+  keys: Array<{ path: string; key: string }>;
+  depthExceeded: boolean;
+}
 
-export function validateGrammarAnalysisV1(value: unknown): GrammarSchemaValidationResult {
-  const issues: SchemaIssue[] = [];
-  validateSchemaValue(value, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, '$', issues);
+function collectContentGuardEntries(root: Record<string, unknown>): ContentGuardEntries {
+  const strings: ContentGuardEntries['strings'] = [];
+  const keys: ContentGuardEntries['keys'] = [];
+  const pending: Array<{ value: unknown; path: string; depth: number }> = [{ value: root, path: '$', depth: 0 }];
+  let depthExceeded = false;
 
-  if (issues.length === 0 && isRecord(value) && isRecord(value.source)) {
-    const lrcFile = value.source.lrcFile;
-    if (typeof lrcFile === 'string' && !isValidSourceBasename(lrcFile)) {
-      issues.push(schemaIssue('$.source.lrcFile', 'basename'));
+  while (pending.length > 0) {
+    const entry = pending.pop()!;
+    if (entry.depth > MAX_CONTENT_GUARD_DEPTH) {
+      depthExceeded = true;
+      continue;
     }
-
-    const sourceLanguages = value.source.sourceLanguages;
-    if (Array.isArray(sourceLanguages)) {
-      const languages = sourceLanguages.filter((item): item is string => typeof item === 'string');
-      if (hasDuplicates(languages)) {
-        issues.push(schemaIssue('$.source.sourceLanguages', 'unique'));
+    if (typeof entry.value === 'string') {
+      strings.push({ path: entry.path, text: entry.value });
+      continue;
+    }
+    if (Array.isArray(entry.value)) {
+      for (let index = entry.value.length - 1; index >= 0; index -= 1) {
+        pending.push({
+          value: entry.value[index],
+          path: `${entry.path}[${index}]`,
+          depth: entry.depth + 1
+        });
+      }
+      continue;
+    }
+    if (isRecord(entry.value)) {
+      for (const [key, child] of Object.entries(entry.value)) {
+        keys.push({ path: entry.path, key });
+        pending.push({
+          value: child,
+          path: `${entry.path}.${key}`,
+          depth: entry.depth + 1
+        });
       }
     }
   }
 
-  if (issues.length === 0) {
-    collectHtmlStrings(value, '$', issues);
+  return { strings, keys, depthExceeded };
+}
+
+function collectContentGuards(value: Record<string, unknown>, issues: SchemaIssue[]): void {
+  const entries = collectContentGuardEntries(value);
+  if (entries.depthExceeded) {
+    issues.push(schemaIssue('$', 'content-nesting-too-deep'));
+  }
+  for (const entry of entries.strings) {
+    const lower = entry.text.toLowerCase();
+    if (
+      lower.includes('<!doctype') ||
+      lower.includes('<![cdata[') ||
+      lower.includes('<?xml') ||
+      entry.text.includes('<!--') ||
+      HTML_DECL_PATTERN.test(entry.text) ||
+      HTML_TAG_PATTERN.test(entry.text) ||
+      HTML_ENTITY_PATTERN.test(entry.text)
+    ) {
+      issues.push(schemaIssue(entry.path, 'html'));
+    }
+    if (entry.path.endsWith('.lrcFile') && (entry.text.includes('/') || entry.text.includes('\\'))) {
+      issues.push(schemaIssue(entry.path, 'basename'));
+    }
+    const pathish = /path|file/iu.test(entry.path);
+    if (
+      WINDOWS_ABSOLUTE_PATH_PATTERN.test(entry.text) ||
+      FILE_URI_PATTERN.test(entry.text) ||
+      entry.text.startsWith('\\\\') ||
+      entry.text.startsWith('//') ||
+      (pathish && ABSOLUTE_PATH_PATTERN.test(entry.text))
+    ) {
+      issues.push(schemaIssue(entry.path, 'absolute-path'));
+    }
   }
 
-  return issues.length === 0 ? { ok: true, value: value as GrammarAnalysisV1 } : { ok: false, issue: issues[0] };
+  for (const entry of entries.keys) {
+    if (FORBIDDEN_TRANSLATION_KEY_PATTERN.test(entry.key) && entry.key !== 'kind') {
+      issues.push(schemaIssue(entry.path, 'per-line-translation'));
+    }
+  }
+}
+
+function learnerTextEntries(value: GrammarAnalysisV2): Array<{ path: string; text: string; kind: string }> {
+  const entries: Array<{ path: string; text: string; kind: string }> = [];
+  const add = (path: string, text: string | undefined, kind: string): void => {
+    if (text !== undefined) {
+      entries.push({ path, text, kind });
+    }
+  };
+  const addLabels = (labels: readonly GrammarLabel[], path: string): void => {
+    labels.forEach((label, index) => add(`${path}[${index}].display`, label.display, 'label_display'));
+  };
+
+  value.blocks.forEach((block, blockIndex) => {
+    add(`$.blocks[${blockIndex}].notes`, block.notes, 'notes');
+    addLabels(block.labels, `$.blocks[${blockIndex}].labels`);
+    block.meaning.parts.forEach((part, partIndex) => {
+      add(`$.blocks[${blockIndex}].meaning.parts[${partIndex}].textBefore`, part.textBefore, 'connective');
+    });
+  });
+  value.meaningUnits.forEach((unit, unitIndex) => {
+    add(`$.meaningUnits[${unitIndex}].text`, unit.text, 'meaning');
+    addLabels(unit.labels, `$.meaningUnits[${unitIndex}].labels`);
+    unit.occurrences.forEach((occurrence, occurrenceIndex) => {
+      add(
+        `$.meaningUnits[${unitIndex}].occurrences[${occurrenceIndex}].semanticOverride.reason`,
+        occurrence.semanticOverride?.reason,
+        'override'
+      );
+      add(
+        `$.meaningUnits[${unitIndex}].occurrences[${occurrenceIndex}].semanticOverride.text`,
+        occurrence.semanticOverride?.text,
+        'override'
+      );
+    });
+  });
+  value.phrases.forEach((phrase, phraseIndex) => {
+    add(`$.phrases[${phraseIndex}].gloss`, phrase.gloss, 'gloss');
+    add(`$.phrases[${phraseIndex}].explanation`, phrase.explanation, 'explanation');
+    add(`$.phrases[${phraseIndex}].notes`, phrase.notes, 'notes');
+    phrase.alternatives?.forEach((text, index) => {
+      add(`$.phrases[${phraseIndex}].alternatives[${index}]`, text, 'alternatives');
+    });
+    addLabels(phrase.labels, `$.phrases[${phraseIndex}].labels`);
+    phrase.occurrences.forEach((occurrence, occurrenceIndex) => {
+      const override = occurrence.semanticOverride;
+      const path = `$.phrases[${phraseIndex}].occurrences[${occurrenceIndex}].semanticOverride`;
+      add(`${path}.reason`, override?.reason, 'override');
+      add(`${path}.explanation`, override?.explanation, 'explanation');
+      add(`${path}.gloss`, override?.gloss, 'gloss');
+      add(`${path}.notes`, override?.notes, 'notes');
+      override?.alternatives?.forEach((text, index) => add(`${path}.alternatives[${index}]`, text, 'alternatives'));
+      if (override?.labels) {
+        addLabels(override.labels, `${path}.labels`);
+      }
+    });
+  });
+  value.relations.forEach((relation, index) => {
+    add(`$.relations[${index}].explanation`, relation.explanation, 'explanation');
+    addLabels(relation.labels, `$.relations[${index}].labels`);
+  });
+  value.grammarNotes.forEach((note, index) => {
+    add(`$.grammarNotes[${index}].explanation`, note.explanation, 'explanation');
+    addLabels(note.labels, `$.grammarNotes[${index}].labels`);
+  });
+  value.uncertainties.forEach((uncertainty, index) => {
+    add(`$.uncertainties[${index}].message`, uncertainty.message, 'explanation');
+    uncertainty.alternatives.forEach((text, alternativeIndex) => {
+      add(`$.uncertainties[${index}].alternatives[${alternativeIndex}]`, text, 'alternatives');
+    });
+  });
+  return entries;
+}
+
+function validateLearnerLanguage(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+  const learnerLanguage = value.extensions.learnerLanguage.toLowerCase();
+  const learnerLanguagePrefix = learnerLanguage.split('-', 1)[0];
+  const requiresCjk = CJK_LEARNER_LANGUAGE_PREFIXES.has(learnerLanguagePrefix);
+  for (const entry of learnerTextEntries(value)) {
+    if (!entry.text.trim()) {
+      issues.push(schemaIssue(entry.path, 'blank-learner-text'));
+      continue;
+    }
+    if (!requiresCjk || CJK_TEXT_PATTERN.test(entry.text)) {
+      continue;
+    }
+    const minimumLength = entry.kind === 'gloss' || entry.kind === 'override' ? 1 : 12;
+    const letters = [...entry.text].filter((character) => UNICODE_LETTER_PATTERN.test(character));
+    const isAsciiProse = letters.length > 0 && letters.every((character) => ASCII_LETTER_PATTERN.test(character));
+    if (codePointLength(entry.text) >= minimumLength && isAsciiProse) {
+      issues.push(schemaIssue(entry.path, 'learner-text-not-in-target-language'));
+    }
+  }
+}
+
+function validateGlobalIds(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+  const seen = new Map<string, string>();
+  const register = (entityId: string, path: string, owner: string): void => {
+    const previous = seen.get(entityId);
+    if (previous !== undefined) {
+      issues.push(schemaIssue(path, 'duplicate-id'));
+    } else {
+      seen.set(entityId, owner);
+    }
+  };
+
+  value.lines.forEach((line, index) => register(line.lineId, `$.lines[${index}].lineId`, 'lines'));
+  value.repetitionGroups.forEach((group, groupIndex) => {
+    register(group.repetitionId, `$.repetitionGroups[${groupIndex}].repetitionId`, 'repetitionGroups');
+    group.occurrences.forEach((occurrence, occurrenceIndex) => {
+      register(
+        occurrence.occurrenceId,
+        `$.repetitionGroups[${groupIndex}].occurrences[${occurrenceIndex}].occurrenceId`,
+        'repetitionGroups'
+      );
+    });
+  });
+  value.meaningUnits.forEach((unit, unitIndex) => {
+    register(unit.meaningUnitId, `$.meaningUnits[${unitIndex}].meaningUnitId`, 'meaningUnits');
+    unit.occurrences.forEach((occurrence, occurrenceIndex) => {
+      register(
+        occurrence.occurrenceId,
+        `$.meaningUnits[${unitIndex}].occurrences[${occurrenceIndex}].occurrenceId`,
+        'meaningUnits'
+      );
+    });
+  });
+  value.blocks.forEach((block, index) => register(block.blockId, `$.blocks[${index}].blockId`, 'blocks'));
+  value.phrases.forEach((phrase, phraseIndex) => {
+    register(phrase.phraseId, `$.phrases[${phraseIndex}].phraseId`, 'phrases');
+    phrase.occurrences.forEach((occurrence, occurrenceIndex) => {
+      register(
+        occurrence.occurrenceId,
+        `$.phrases[${phraseIndex}].occurrences[${occurrenceIndex}].occurrenceId`,
+        'phrases'
+      );
+    });
+  });
+  value.relations.forEach((relation, index) => {
+    register(relation.relationId, `$.relations[${index}].relationId`, 'relations');
+  });
+  value.grammarNotes.forEach((note, index) => {
+    register(note.noteId, `$.grammarNotes[${index}].noteId`, 'grammarNotes');
+  });
+  value.uncertainties.forEach((uncertainty, index) => {
+    register(uncertainty.uncertaintyId, `$.uncertainties[${index}].uncertaintyId`, 'uncertainties');
+  });
+}
+
+function buildBlockView(
+  block: GrammarBlockV2,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>
+): BlockView | null {
+  const lineIds = block.lineIds.filter((lineId) => linesById.has(lineId));
+  if (lineIds.length !== block.lineIds.length) {
+    return null;
+  }
+  const lineRawRanges = new Map<string, { start: number; end: number }>();
+  const lineIndexes = new Map<string, number>();
+  const rawParts: string[] = [];
+  let cursor = 0;
+  lineIds.forEach((lineId, index) => {
+    const text = linesById.get(lineId)!.text;
+    const length = codePointLength(text);
+    lineRawRanges.set(lineId, { start: cursor, end: cursor + length });
+    lineIndexes.set(lineId, index);
+    rawParts.push(text);
+    cursor += length;
+  });
+  const rawText = rawParts.join('');
+  const normalizedText = rawText.normalize('NFC');
+  const rawToNormalized: Array<number | null> = Array.from({ length: codePointLength(rawText) + 1 }, () => null);
+  const rawPoints = [...rawText];
+  for (let rawEnd = 0; rawEnd <= rawPoints.length; rawEnd += 1) {
+    const normalizedPrefix = rawPoints.slice(0, rawEnd).join('').normalize('NFC');
+    if (!normalizedText.startsWith(normalizedPrefix)) {
+      continue;
+    }
+    rawToNormalized[rawEnd] = codePointLength(normalizedPrefix);
+  }
+  return {
+    blockId: block.blockId,
+    lineIds,
+    lineRawRanges,
+    lineIndexes,
+    normalizedText,
+    rawToNormalized
+  };
+}
+
+function resolveSegmentRange(
+  segments: readonly GrammarSourceSegment[],
+  blockId: string,
+  view: BlockView,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  path: string,
+  issues: SchemaIssue[]
+): OccurrenceRange | null {
+  if (segments.length === 0) {
+    issues.push(schemaIssue(path, 'shared-occurrence-incomplete'));
+    return null;
+  }
+
+  const resolved: Array<{ lineId: string; start: number; end: number; text: string; sourceOrder: number }> = [];
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index];
+    const segmentPath = `${path}[${index}]`;
+    const line = linesById.get(segment.lineId);
+    if (!line) {
+      issues.push(schemaIssue(`${segmentPath}.lineId`, 'unresolved-line'));
+      return null;
+    }
+    if (!view.lineRawRanges.has(segment.lineId)) {
+      issues.push(schemaIssue(`${segmentPath}.lineId`, 'occurrence-block-mismatch'));
+      return null;
+    }
+    if (segment.start < 0 || segment.end <= segment.start || segment.end > codePointLength(line.text)) {
+      issues.push(schemaIssue(segmentPath, 'invalid-codepoint-span'));
+      return null;
+    }
+    if (sliceByCodePoint(line.text, segment.start, segment.end) !== segment.text) {
+      issues.push(schemaIssue(`${segmentPath}.text`, 'segment-text-mismatch'));
+      return null;
+    }
+    resolved.push({
+      lineId: segment.lineId,
+      start: segment.start,
+      end: segment.end,
+      text: segment.text,
+      sourceOrder: line.sourceOrder
+    });
+  }
+
+  for (let index = 1; index < resolved.length; index += 1) {
+    const previous = resolved[index - 1];
+    const current = resolved[index];
+    const previousText = linesById.get(previous.lineId)!.text;
+    if (
+      current.sourceOrder !== previous.sourceOrder + 1 ||
+      previous.end !== codePointLength(previousText) ||
+      current.start !== 0
+    ) {
+      issues.push(schemaIssue(`${path}[${index}]`, 'source-segments-not-contiguous'));
+      return null;
+    }
+  }
+
+  const first = resolved[0];
+  const last = resolved.at(-1)!;
+  const rawStart = view.lineRawRanges.get(first.lineId)!.start + first.start;
+  const rawEnd = view.lineRawRanges.get(last.lineId)!.start + last.end;
+  if (rawEnd <= rawStart) {
+    issues.push(schemaIssue(path, 'invalid-codepoint-span'));
+    return null;
+  }
+  const normalizedStart = view.rawToNormalized[rawStart];
+  const normalizedEnd = view.rawToNormalized[rawEnd];
+  if (normalizedStart == null || normalizedEnd == null || normalizedEnd <= normalizedStart) {
+    issues.push(schemaIssue(path, 'invalid-normalization-boundary'));
+    return null;
+  }
+  const sourceText = resolved.map((segment) => segment.text).join('');
+  const expectedNormalized = sliceByCodePoint(view.normalizedText, normalizedStart, normalizedEnd);
+  if (expectedNormalized !== sourceText.normalize('NFC')) {
+    issues.push(schemaIssue(path, 'segment-text-mismatch'));
+    return null;
+  }
+  return {
+    ownerId: '',
+    occurrenceId: '',
+    blockId,
+    start: normalizedStart,
+    end: normalizedEnd,
+    normalizedText: expectedNormalized,
+    lineIds: resolved.map((segment) => segment.lineId)
+  };
+}
+
+function occurrenceRange(
+  occurrence: { blockId: string; sourceSegments: GrammarSourceSegment[] },
+  view: BlockView,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  path: string,
+  issues: SchemaIssue[]
+): OccurrenceRange | null {
+  if (occurrence.blockId !== view.blockId) {
+    issues.push(schemaIssue(`${path}.blockId`, 'occurrence-block-mismatch'));
+    return null;
+  }
+  return resolveSegmentRange(
+    occurrence.sourceSegments,
+    occurrence.blockId,
+    view,
+    linesById,
+    `${path}.sourceSegments`,
+    issues
+  );
+}
+
+function validateSourceAndLines(
+  value: GrammarAnalysisV2,
+  issues: SchemaIssue[]
+): ReadonlyMap<string, GrammarAnalysisLineV2> {
+  if (!isValidSourceBasename(value.source.lrcFile)) {
+    issues.push(schemaIssue('$.source.lrcFile', 'basename'));
+  }
+  if (hasDuplicates(value.source.sourceLanguages)) {
+    issues.push(schemaIssue('$.source.sourceLanguages', 'unique'));
+  }
+  if (!value.source.songId.trim()) {
+    issues.push(schemaIssue('$.source.songId', 'blank'));
+  }
+  if (value.source.lineCount !== value.lines.length) {
+    issues.push(schemaIssue('$.source.lineCount', 'line-count-mismatch'));
+  }
+
+  const languageSet = new Set(value.source.sourceLanguages);
+  const linesById = new Map<string, GrammarAnalysisLineV2>();
+  const sourceOrders: number[] = [];
+  const times = new Set<number>();
+  value.lines.forEach((line, index) => {
+    const path = `$.lines[${index}]`;
+    linesById.set(line.lineId, line);
+    sourceOrders.push(line.sourceOrder);
+    if (times.has(line.timeMs)) {
+      issues.push(schemaIssue(`${path}.timeMs`, 'duplicate-timestamp'));
+    }
+    times.add(line.timeMs);
+    if (!languageSet.has(line.language)) {
+      issues.push(schemaIssue(`${path}.language`, 'unknown-language'));
+    }
+    let previousEnd = 0;
+    line.languageSpans?.forEach((span, spanIndex) => {
+      const spanPath = `${path}.languageSpans[${spanIndex}]`;
+      if (span.start < 0 || span.end <= span.start || span.end > codePointLength(line.text)) {
+        issues.push(schemaIssue(spanPath, 'invalid-codepoint-span'));
+        return;
+      }
+      if (span.start < previousEnd) {
+        issues.push(schemaIssue(spanPath, 'overlapping-language-span'));
+      }
+      previousEnd = Math.max(previousEnd, span.end);
+      if (!languageSet.has(span.language)) {
+        issues.push(schemaIssue(`${spanPath}.language`, 'unknown-language'));
+      }
+    });
+  });
+  if (sourceOrders.some((sourceOrder, index) => sourceOrder !== index)) {
+    issues.push(schemaIssue('$.lines', 'non-canonical-line-order'));
+  }
+  return linesById;
+}
+
+function isMetadataBlock(block: GrammarBlockV2): boolean {
+  return block.labels.some((label) => label.namespace === 'discourse' && label.key === 'metadata');
+}
+
+function validateBlocks(
+  value: GrammarAnalysisV2,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  issues: SchemaIssue[]
+): {
+  blocksById: ReadonlyMap<string, GrammarBlockV2>;
+  views: ReadonlyMap<string, BlockView>;
+} {
+  const blocksById = new Map<string, GrammarBlockV2>();
+  const views = new Map<string, BlockView>();
+  const coveredLineIds = new Set<string>();
+
+  value.blocks.forEach((block, index) => {
+    const path = `$.blocks[${index}]`;
+    blocksById.set(block.blockId, block);
+    if (hasDuplicates(block.lineIds)) {
+      issues.push(schemaIssue(`${path}.lineIds`, 'duplicate-block-line'));
+    }
+    const resolvedLines: GrammarAnalysisLineV2[] = [];
+    block.lineIds.forEach((lineId, lineIndex) => {
+      const line = linesById.get(lineId);
+      if (!line) {
+        issues.push(schemaIssue(`${path}.lineIds[${lineIndex}]`, 'unresolved-line'));
+        return;
+      }
+      resolvedLines.push(line);
+      coveredLineIds.add(lineId);
+    });
+    const sourceOrders = resolvedLines.map((line) => line.sourceOrder);
+    if (sourceOrders.some((sourceOrder, lineIndex) => lineIndex > 0 && sourceOrder < sourceOrders[lineIndex - 1])) {
+      issues.push(schemaIssue(`${path}.lineIds`, 'non-monotonic-block'));
+    }
+    const times = resolvedLines.map((line) => line.timeMs);
+    if (times.some((timeMs, lineIndex) => lineIndex > 0 && timeMs < times[lineIndex - 1])) {
+      issues.push(schemaIssue(`${path}.lineIds`, 'non-monotonic-block'));
+    }
+    if (block.endTimeMs < block.startTimeMs) {
+      issues.push(schemaIssue(path, 'invalid-time-range'));
+    }
+    if (resolvedLines.some((line) => line.timeMs < block.startTimeMs || line.timeMs > block.endTimeMs)) {
+      issues.push(schemaIssue(path, 'block-time-coverage'));
+    }
+    if (resolvedLines.length === block.lineIds.length) {
+      const view = buildBlockView(block, linesById);
+      if (view) {
+        views.set(block.blockId, view);
+      } else {
+        issues.push(schemaIssue(`${path}.lineIds`, 'invalid-block-lines'));
+      }
+    }
+  });
+
+  for (const lineId of linesById.keys()) {
+    if (!coveredLineIds.has(lineId)) {
+      issues.push(schemaIssue('$.blocks', 'uncovered-source-line'));
+    }
+  }
+  return { blocksById, views };
+}
+
+function validateOverrideRules(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+  value.meaningUnits.forEach((unit, unitIndex) => {
+    unit.occurrences.forEach((occurrence, occurrenceIndex) => {
+      const override = occurrence.semanticOverride;
+      if (!override) {
+        return;
+      }
+      const path = `$.meaningUnits[${unitIndex}].occurrences[${occurrenceIndex}].semanticOverride`;
+      if (!override.reason.trim()) {
+        issues.push(schemaIssue(`${path}.reason`, 'empty-override-reason'));
+      }
+      if (!override.text.trim()) {
+        issues.push(schemaIssue(`${path}.text`, 'empty-override-text'));
+      }
+    });
+  });
+  value.phrases.forEach((phrase, phraseIndex) => {
+    phrase.occurrences.forEach((occurrence, occurrenceIndex) => {
+      const override = occurrence.semanticOverride;
+      if (!override) {
+        return;
+      }
+      const path = `$.phrases[${phraseIndex}].occurrences[${occurrenceIndex}].semanticOverride`;
+      if (!override.reason.trim()) {
+        issues.push(schemaIssue(`${path}.reason`, 'empty-override-reason'));
+      }
+    });
+  });
+}
+
+function validateRepetitions(
+  value: GrammarAnalysisV2,
+  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  views: ReadonlyMap<string, BlockView>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  issues: SchemaIssue[]
+): ReadonlyMap<string, ReadonlyMap<string, OccurrenceRange>> {
+  const result = new Map<string, ReadonlyMap<string, OccurrenceRange>>();
+  value.repetitionGroups.forEach((group, groupIndex) => {
+    const path = `$.repetitionGroups[${groupIndex}]`;
+    const groupRanges = new Map<string, OccurrenceRange>();
+    let groupText: string | null = null;
+    let previousAnchorOrder = -1;
+
+    group.occurrences.forEach((occurrence, occurrenceIndex) => {
+      const occurrencePath = `${path}.occurrences[${occurrenceIndex}]`;
+      const block = blocksById.get(occurrence.blockId);
+      const view = views.get(occurrence.blockId);
+      if (!block || !view) {
+        issues.push(schemaIssue(`${occurrencePath}.blockId`, 'unresolved-block'));
+        return;
+      }
+      if (isMetadataBlock(block)) {
+        issues.push(schemaIssue(`${occurrencePath}.blockId`, 'metadata-repetition-block'));
+      }
+      if (groupRanges.has(occurrence.blockId)) {
+        issues.push(schemaIssue(`${occurrencePath}.blockId`, 'repetition-duplicate-block'));
+        return;
+      }
+      const range = occurrenceRange(occurrence, view, linesById, occurrencePath, issues);
+      if (!range) {
+        return;
+      }
+      if (codePointLength(range.normalizedText) < LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS) {
+        issues.push(schemaIssue(occurrencePath, 'repetition-too-short'));
+      }
+      if (groupText === null) {
+        groupText = range.normalizedText;
+      } else if (range.normalizedText !== groupText) {
+        issues.push(schemaIssue(occurrencePath, 'repetition-text-mismatch'));
+      }
+      const firstLine = linesById.get(occurrence.sourceSegments[0].lineId);
+      const anchorOrder = firstLine?.sourceOrder ?? -1;
+      if (anchorOrder < previousAnchorOrder) {
+        issues.push(schemaIssue(occurrencePath, 'repetition-occurrence-order'));
+      }
+      previousAnchorOrder = anchorOrder;
+      groupRanges.set(occurrence.blockId, {
+        ...range,
+        ownerId: group.repetitionId,
+        occurrenceId: occurrence.occurrenceId
+      });
+    });
+    result.set(group.repetitionId, groupRanges);
+  });
+  return result;
+}
+
+function validateMeaningUnits(
+  value: GrammarAnalysisV2,
+  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  views: ReadonlyMap<string, BlockView>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  issues: SchemaIssue[]
+): {
+  unitsById: ReadonlyMap<string, GrammarMeaningUnit>;
+  rangesById: ReadonlyMap<string, OccurrenceRange>;
+} {
+  const unitsById = new Map<string, GrammarMeaningUnit>();
+  const rangesById = new Map<string, OccurrenceRange>();
+  value.meaningUnits.forEach((unit, unitIndex) => {
+    const path = `$.meaningUnits[${unitIndex}]`;
+    unitsById.set(unit.meaningUnitId, unit);
+    if (!unit.text.trim()) {
+      issues.push(schemaIssue(`${path}.text`, 'blank-learner-text'));
+    }
+    unit.occurrences.forEach((occurrence, occurrenceIndex) => {
+      const occurrencePath = `${path}.occurrences[${occurrenceIndex}]`;
+      const view = views.get(occurrence.blockId);
+      if (!blocksById.has(occurrence.blockId) || !view) {
+        issues.push(schemaIssue(`${occurrencePath}.blockId`, 'unresolved-block'));
+        return;
+      }
+      const range = occurrenceRange(occurrence, view, linesById, occurrencePath, issues);
+      if (range) {
+        rangesById.set(occurrence.occurrenceId, {
+          ...range,
+          ownerId: unit.meaningUnitId,
+          occurrenceId: occurrence.occurrenceId
+        });
+      }
+    });
+  });
+  return { unitsById, rangesById };
+}
+
+function validatePhrases(
+  value: GrammarAnalysisV2,
+  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  views: ReadonlyMap<string, BlockView>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  issues: SchemaIssue[]
+): {
+  phrasesById: ReadonlyMap<string, GrammarPhraseV2>;
+  rangesById: ReadonlyMap<string, OccurrenceRange>;
+} {
+  const phrasesById = new Map<string, GrammarPhraseV2>();
+  const rangesById = new Map<string, OccurrenceRange>();
+  value.phrases.forEach((phrase, phraseIndex) => {
+    const path = `$.phrases[${phraseIndex}]`;
+    phrasesById.set(phrase.phraseId, phrase);
+    phrase.occurrences.forEach((occurrence, occurrenceIndex) => {
+      const occurrencePath = `${path}.occurrences[${occurrenceIndex}]`;
+      const view = views.get(occurrence.blockId);
+      if (!blocksById.has(occurrence.blockId) || !view) {
+        issues.push(schemaIssue(`${occurrencePath}.blockId`, 'unresolved-block'));
+        return;
+      }
+      const range = occurrenceRange(occurrence, view, linesById, occurrencePath, issues);
+      if (!range) {
+        return;
+      }
+      const sourceText = occurrence.sourceSegments.map((segment) => segment.text).join('');
+      if (phrase.surface.normalize('NFC') !== sourceText.normalize('NFC')) {
+        issues.push(schemaIssue(`${occurrencePath}.sourceSegments`, 'surface-mismatch'));
+      }
+      rangesById.set(occurrence.occurrenceId, {
+        ...range,
+        ownerId: phrase.phraseId,
+        occurrenceId: occurrence.occurrenceId
+      });
+    });
+  });
+  return { phrasesById, rangesById };
+}
+
+function validateBlockMeanings(
+  value: GrammarAnalysisV2,
+  views: ReadonlyMap<string, BlockView>,
+  meaningRanges: ReadonlyMap<string, OccurrenceRange>,
+  issues: SchemaIssue[]
+): void {
+  value.blocks.forEach((block, blockIndex) => {
+    const view = views.get(block.blockId);
+    if (!view) {
+      return;
+    }
+    const path = `$.blocks[${blockIndex}].meaning.parts`;
+    const resolved: Array<{ start: number; end: number; lineIds: string[] }> = [];
+    block.meaning.parts.forEach((part, partIndex) => {
+      const partPath = `${path}[${partIndex}]`;
+      const range = meaningRanges.get(part.meaningUnitOccurrenceId);
+      if (!range) {
+        issues.push(schemaIssue(`${partPath}.meaningUnitOccurrenceId`, 'unresolved-meaning-unit-occurrence'));
+        return;
+      }
+      if (range.blockId !== block.blockId) {
+        issues.push(schemaIssue(`${partPath}.meaningUnitOccurrenceId`, 'meaning-occurrence-block-mismatch'));
+        return;
+      }
+      resolved.push({ start: range.start, end: range.end, lineIds: range.lineIds });
+    });
+
+    let previousEnd = -1;
+    resolved.forEach((range, index) => {
+      if (index > 0 && range.start < previousEnd) {
+        issues.push(schemaIssue(`${path}[${index}]`, 'meaning-part-overlap'));
+      }
+      previousEnd = Math.max(previousEnd, range.end);
+    });
+
+    const coveredLineIds = new Set(resolved.flatMap((range) => range.lineIds));
+    if (view.lineIds.some((lineId) => !coveredLineIds.has(lineId))) {
+      issues.push(schemaIssue(path, 'meaning-coverage-gap'));
+    }
+  });
+}
+
+function validateRelations(
+  value: GrammarAnalysisV2,
+  phrasesById: ReadonlyMap<string, GrammarPhraseV2>,
+  issues: SchemaIssue[]
+): void {
+  value.relations.forEach((relation, index) => {
+    const path = `$.relations[${index}]`;
+    if (!phrasesById.has(relation.fromPhraseId)) {
+      issues.push(schemaIssue(`${path}.fromPhraseId`, 'unresolved-phrase'));
+    }
+    if (!phrasesById.has(relation.toPhraseId)) {
+      issues.push(schemaIssue(`${path}.toPhraseId`, 'unresolved-phrase'));
+    }
+    if (relation.fromPhraseId === relation.toPhraseId) {
+      issues.push(schemaIssue(path, 'self-relation'));
+    }
+  });
+}
+
+function validateScope(
+  scope: GrammarScopeV2,
+  path: string,
+  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  phrasesById: ReadonlyMap<string, GrammarPhraseV2>,
+  issues: SchemaIssue[]
+): void {
+  if (hasDuplicates(scope.blockIds)) {
+    issues.push(schemaIssue(`${path}.blockIds`, 'duplicate-scope-block'));
+  }
+  scope.blockIds.forEach((blockId, index) => {
+    if (!blocksById.has(blockId)) {
+      issues.push(schemaIssue(`${path}.blockIds[${index}]`, 'unresolved-block'));
+    }
+  });
+  if (scope.phraseId === undefined) {
+    if (scope.occurrenceIds !== undefined) {
+      issues.push(schemaIssue(`${path}.occurrenceIds`, 'scope-occurrence-without-phrase'));
+    }
+    return;
+  }
+  const phrase = phrasesById.get(scope.phraseId);
+  if (!phrase) {
+    issues.push(schemaIssue(`${path}.phraseId`, 'unresolved-phrase'));
+    return;
+  }
+  const occurrenceById = new Map(phrase.occurrences.map((occurrence) => [occurrence.occurrenceId, occurrence]));
+  const scopedBlocks = new Set(scope.blockIds);
+  for (const blockId of scopedBlocks) {
+    if (!phrase.occurrences.some((occurrence) => occurrence.blockId === blockId)) {
+      issues.push(schemaIssue(`${path}.blockIds`, 'scope-phrase-block-mismatch'));
+    }
+  }
+  if (scope.occurrenceIds === undefined) {
+    return;
+  }
+  if (hasDuplicates(scope.occurrenceIds)) {
+    issues.push(schemaIssue(`${path}.occurrenceIds`, 'duplicate-scope-occurrence'));
+  }
+  const selectedBlocks = new Set<string>();
+  scope.occurrenceIds.forEach((occurrenceId, index) => {
+    const occurrence = occurrenceById.get(occurrenceId);
+    if (!occurrence) {
+      issues.push(schemaIssue(`${path}.occurrenceIds[${index}]`, 'unresolved-phrase-occurrence'));
+      return;
+    }
+    selectedBlocks.add(occurrence.blockId);
+    if (!scopedBlocks.has(occurrence.blockId)) {
+      issues.push(schemaIssue(`${path}.occurrenceIds[${index}]`, 'scope-occurrence-block-mismatch'));
+    }
+  });
+  for (const blockId of scopedBlocks) {
+    if (!selectedBlocks.has(blockId)) {
+      issues.push(schemaIssue(`${path}.occurrenceIds`, 'scope-occurrence-block-gap'));
+    }
+  }
+}
+
+function validateScopes(
+  value: GrammarAnalysisV2,
+  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  phrasesById: ReadonlyMap<string, GrammarPhraseV2>,
+  issues: SchemaIssue[]
+): void {
+  value.grammarNotes.forEach((note, index) => {
+    validateScope(note.scope, `$.grammarNotes[${index}].scope`, blocksById, phrasesById, issues);
+  });
+  value.uncertainties.forEach((uncertainty, index) => {
+    validateScope(uncertainty.scope, `$.uncertainties[${index}].scope`, blocksById, phrasesById, issues);
+  });
+}
+
+function validateSharedOccurrences(
+  repetitionRanges: ReadonlyMap<string, ReadonlyMap<string, OccurrenceRange>>,
+  occurrenceRanges: ReadonlyMap<string, OccurrenceRange>,
+  ownerCollections: ReadonlyMap<string, 'phrases' | 'meaningUnits'>,
+  issues: SchemaIssue[]
+): void {
+  const byOwnerBlock = new Map<string, Map<string, OccurrenceRange[]>>();
+  for (const range of occurrenceRanges.values()) {
+    const blocks = byOwnerBlock.get(range.ownerId) ?? new Map<string, OccurrenceRange[]>();
+    const values = blocks.get(range.blockId) ?? [];
+    values.push(range);
+    blocks.set(range.blockId, values);
+    byOwnerBlock.set(range.ownerId, blocks);
+  }
+
+  const ownerIds = new Set([...occurrenceRanges.values()].map((range) => range.ownerId));
+  const emitted = new Set<string>();
+  for (const [repetitionId, groupRanges] of repetitionRanges) {
+    for (const ownerId of ownerIds) {
+      const ownerOccurrences = [...(byOwnerBlock.get(ownerId)?.values() ?? [])].flat();
+      for (const anchor of ownerOccurrences) {
+        const anchorGroup = groupRanges.get(anchor.blockId);
+        if (!anchorGroup || anchor.start < anchorGroup.start || anchor.end > anchorGroup.end) {
+          continue;
+        }
+        const relativeStart = anchor.start - anchorGroup.start;
+        const relativeEnd = anchor.end - anchorGroup.start;
+        const expectedText = sliceByCodePoint(anchorGroup.normalizedText, relativeStart, relativeEnd);
+        for (const [targetBlockId, targetGroup] of groupRanges) {
+          const expectedStart = targetGroup.start + relativeStart;
+          const expectedEnd = targetGroup.start + relativeEnd;
+          const candidates = byOwnerBlock.get(ownerId)?.get(targetBlockId) ?? [];
+          if (candidates.some((candidate) => candidate.start === expectedStart && candidate.end === expectedEnd)) {
+            continue;
+          }
+          const identity = `${ownerId}\0${repetitionId}\0${targetBlockId}`;
+          if (emitted.has(identity)) {
+            continue;
+          }
+          emitted.add(identity);
+          const mismatch = candidates.some((candidate) => candidate.normalizedText === expectedText);
+          issues.push(
+            schemaIssue(
+              `$.${ownerCollections.get(ownerId) ?? 'phrases'}`,
+              mismatch ? 'shared-occurrence-mismatch' : 'shared-occurrence-incomplete'
+            )
+          );
+        }
+      }
+    }
+  }
+}
+
+function validateV2Semantics(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+  collectContentGuards(value as unknown as Record<string, unknown>, issues);
+  validateOverrideRules(value, issues);
+  validateLearnerLanguage(value, issues);
+  validateGlobalIds(value, issues);
+  const linesById = validateSourceAndLines(value, issues);
+  const { blocksById, views } = validateBlocks(value, linesById, issues);
+  const repetitionRanges = validateRepetitions(value, blocksById, views, linesById, issues);
+  const { unitsById, rangesById: meaningRanges } = validateMeaningUnits(value, blocksById, views, linesById, issues);
+  const { phrasesById, rangesById: phraseRanges } = validatePhrases(value, blocksById, views, linesById, issues);
+  validateBlockMeanings(value, views, meaningRanges, issues);
+  validateRelations(value, phrasesById, issues);
+  validateScopes(value, blocksById, phrasesById, issues);
+  const ownerCollections = new Map<string, 'phrases' | 'meaningUnits'>();
+  for (const phraseId of phrasesById.keys()) {
+    ownerCollections.set(phraseId, 'phrases');
+  }
+  for (const unitId of unitsById.keys()) {
+    ownerCollections.set(unitId, 'meaningUnits');
+  }
+  validateSharedOccurrences(repetitionRanges, new Map([...phraseRanges, ...meaningRanges]), ownerCollections, issues);
+}
+
+export type GrammarSchemaValidationResult = { ok: true; value: GrammarAnalysisV2 } | { ok: false; issue: SchemaIssue };
+
+export function validateGrammarAnalysisV2(value: unknown): GrammarSchemaValidationResult {
+  if (isRecord(value) && value.schemaVersion === 1) {
+    return { ok: false, issue: schemaIssue('$.schemaVersion', 'unsupported-schema-version') };
+  }
+
+  const issues: SchemaIssue[] = [];
+  validateSchemaValue(value, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, '$', issues);
+  if (issues.length === 0) {
+    validateV2Semantics(value as GrammarAnalysisV2, issues);
+  }
+  return issues.length === 0 ? { ok: true, value: value as GrammarAnalysisV2 } : { ok: false, issue: issues[0] };
 }
 
 export type GrammarProjectionValidationResult =
@@ -705,24 +1808,12 @@ export type GrammarProjectionValidationResult =
   | { status: 'stale'; expected: string; actual: string }
   | { status: 'invalid'; code: 'source-mismatch' | 'reference-invalid' };
 
-function hasDuplicates(values: readonly string[]): boolean {
-  return new Set(values).size !== values.length;
-}
-
-function isSpanWithinText(text: string, start: number, end: number): boolean {
-  return start >= 0 && end > start && end <= codePointLength(text);
-}
-
-function isValidSourceBasename(value: string): boolean {
-  return value !== '.' && value !== '..' && !value.includes('/') && !value.includes('\\') && !value.includes('\0');
-}
-
 /**
- * 将 v1 analysis 与当前 LRC 原文投影逐项对齐。
+ * 将 v2 analysis 与当前 LRC 原文投影逐项对齐。
  * 先比较 projection hash；hash 不同只返回 `stale`，之后才检查引用与 Unicode 范围。
  */
 export async function validateGrammarAnalysisAgainstProjection(input: {
-  analysis: GrammarAnalysisV1;
+  analysis: GrammarAnalysisV2;
   projection: GrammarSourceProjection;
   lrcFile: string;
 }): Promise<GrammarProjectionValidationResult> {
@@ -749,13 +1840,13 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
     return { status: 'invalid', code: 'source-mismatch' };
   }
 
-  const analysisLineIds = analysis.lines.map((line) => line.lineId);
-  if (hasDuplicates(analysisLineIds)) {
+  const structural = validateGrammarAnalysisV2(analysis);
+  if (!structural.ok) {
     return { status: 'invalid', code: 'reference-invalid' };
   }
 
   const projectionById = new Map(projection.lines.map((line) => [line.lineId, line]));
-  const analysisLinesById = new Map<string, GrammarAnalysisLineV1>();
+  const analysisLinesById = new Map<string, GrammarAnalysisLineV2>();
   for (const line of analysis.lines) {
     const expected = projectionById.get(line.lineId);
     if (!expected) {
@@ -774,119 +1865,7 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
     }
     analysisLinesById.set(line.lineId, line);
   }
-
   if ([...projectionById.keys()].some((lineId) => !analysisLinesById.has(lineId))) {
-    return { status: 'invalid', code: 'reference-invalid' };
-  }
-
-  const blockIds = analysis.blocks.map((block) => block.blockId);
-  const phraseIds = analysis.phrases.map((phrase) => phrase.phraseId);
-  const relationIds = analysis.relations.map((relation) => relation.relationId);
-  const noteIds = analysis.grammarNotes.map((note) => note.noteId);
-  const uncertaintyIds = analysis.uncertainties.map((uncertainty) => uncertainty.uncertaintyId);
-  const allEntityIds = [...analysisLineIds, ...blockIds, ...phraseIds, ...relationIds, ...noteIds, ...uncertaintyIds];
-  if (
-    hasDuplicates(blockIds) ||
-    hasDuplicates(phraseIds) ||
-    hasDuplicates(relationIds) ||
-    hasDuplicates(noteIds) ||
-    hasDuplicates(uncertaintyIds) ||
-    hasDuplicates(allEntityIds)
-  ) {
-    return { status: 'invalid', code: 'reference-invalid' };
-  }
-
-  const blockById = new Map(analysis.blocks.map((block) => [block.blockId, block]));
-  const phraseById = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase]));
-
-  for (const line of analysis.lines) {
-    if (!analysis.source.sourceLanguages.includes(line.language)) {
-      return { status: 'invalid', code: 'reference-invalid' };
-    }
-    let previousEnd = 0;
-    for (const span of line.languageSpans ?? []) {
-      if (
-        !isSpanWithinText(line.text, span.start, span.end) ||
-        span.start < previousEnd ||
-        !analysis.source.sourceLanguages.includes(span.language)
-      ) {
-        return { status: 'invalid', code: 'reference-invalid' };
-      }
-      previousEnd = span.end;
-    }
-  }
-
-  for (const block of analysis.blocks) {
-    const blockLineTimes = block.lineIds
-      .map((lineId) => analysisLinesById.get(lineId))
-      .filter((line): line is GrammarAnalysisLineV1 => line !== undefined)
-      .map((line) => line.timeMs);
-    if (
-      block.lineIds.length === 0 ||
-      hasDuplicates(block.lineIds) ||
-      block.lineIds.some((lineId) => !analysisLinesById.has(lineId)) ||
-      blockLineTimes.length !== block.lineIds.length ||
-      block.startTimeMs > Math.min(...blockLineTimes) ||
-      block.endTimeMs < Math.max(...blockLineTimes) ||
-      block.endTimeMs < block.startTimeMs
-    ) {
-      return { status: 'invalid', code: 'reference-invalid' };
-    }
-  }
-
-  for (const phrase of analysis.phrases) {
-    if (
-      phrase.blockIds.length === 0 ||
-      hasDuplicates(phrase.blockIds) ||
-      phrase.blockIds.some((blockId) => !blockById.has(blockId))
-    ) {
-      return { status: 'invalid', code: 'reference-invalid' };
-    }
-    const scopedLineIds = new Set(phrase.blockIds.flatMap((blockId) => blockById.get(blockId)?.lineIds ?? []));
-    const segmentTexts: string[] = [];
-    for (const segment of phrase.sourceSegments) {
-      const line = analysisLinesById.get(segment.lineId);
-      if (
-        !line ||
-        !scopedLineIds.has(segment.lineId) ||
-        !isSpanWithinText(line.text, segment.start, segment.end) ||
-        sliceByCodePoint(line.text, segment.start, segment.end) !== segment.text
-      ) {
-        return { status: 'invalid', code: 'reference-invalid' };
-      }
-      segmentTexts.push(segment.text);
-    }
-    if (phrase.surface !== segmentTexts.join('')) {
-      return { status: 'invalid', code: 'reference-invalid' };
-    }
-  }
-
-  for (const relation of analysis.relations) {
-    if (
-      !phraseById.has(relation.fromPhraseId) ||
-      !phraseById.has(relation.toPhraseId) ||
-      relation.fromPhraseId === relation.toPhraseId
-    ) {
-      return { status: 'invalid', code: 'reference-invalid' };
-    }
-  }
-
-  const validateScope = (scope: GrammarScopeV1): boolean => {
-    const block = blockById.get(scope.blockId);
-    if (!block) {
-      return false;
-    }
-    if (scope.phraseId === undefined) {
-      return true;
-    }
-    const phrase = phraseById.get(scope.phraseId);
-    return Boolean(phrase?.blockIds.includes(scope.blockId));
-  };
-
-  if (
-    analysis.grammarNotes.some((note) => !validateScope(note.scope)) ||
-    analysis.uncertainties.some((uncertainty) => !validateScope(uncertainty.scope))
-  ) {
     return { status: 'invalid', code: 'reference-invalid' };
   }
 

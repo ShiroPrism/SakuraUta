@@ -1,6 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": {
     "lrcFile": "source.lrc",
     "songId": "Fixture - Third Translation Row",
@@ -28,13 +28,62 @@
       "language": "ja"
     }
   ],
+  "repetitionGroups": [],
+  "meaningUnits": [
+    {
+      "meaningUnitId": "mu_first",
+      "text": "第一句表达思念。",
+      "labels": [],
+      "confidence": 0.9,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_first",
+          "blockId": "b_first",
+          "sourceSegments": [
+            {
+              "lineId": "l_bb3f29059ebbd3a8",
+              "start": 0,
+              "end": 4,
+              "text": "君を想う"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "meaningUnitId": "mu_second",
+      "text": "第二句转向梦境。",
+      "labels": [],
+      "confidence": 0.88,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_second",
+          "blockId": "b_second",
+          "sourceSegments": [
+            {
+              "lineId": "l_902addccea753d8f",
+              "start": 0,
+              "end": 4,
+              "text": "夢を見る"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "blocks": [
     {
       "blockId": "b_first",
       "lineIds": ["l_bb3f29059ebbd3a8"],
       "startTimeMs": 1000,
       "endTimeMs": 1000,
-      "meaning": "第一句表达思念。",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_first"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "discourse",
@@ -48,7 +97,13 @@
       "lineIds": ["l_902addccea753d8f"],
       "startTimeMs": 2000,
       "endTimeMs": 2000,
-      "meaning": "第二句转向梦境。",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_second"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "discourse",
@@ -61,16 +116,7 @@
   "phrases": [
     {
       "phraseId": "p_omoi",
-      "blockIds": ["b_first"],
       "kind": "clause",
-      "sourceSegments": [
-        {
-          "lineId": "l_bb3f29059ebbd3a8",
-          "start": 0,
-          "end": 4,
-          "text": "君を想う"
-        }
-      ],
       "surface": "君を想う",
       "role": "predicate_clause",
       "labels": [
@@ -80,20 +126,25 @@
         }
       ],
       "explanation": "「想う」表示思念；同时间戳后续行都是译文，不应成为第二正文。",
-      "confidence": 0.88
+      "confidence": 0.88,
+      "occurrences": [
+        {
+          "occurrenceId": "po_omoi_1",
+          "blockId": "b_first",
+          "sourceSegments": [
+            {
+              "lineId": "l_bb3f29059ebbd3a8",
+              "start": 0,
+              "end": 4,
+              "text": "君を想う"
+            }
+          ]
+        }
+      ]
     },
     {
       "phraseId": "p_yume",
-      "blockIds": ["b_second"],
       "kind": "clause",
-      "sourceSegments": [
-        {
-          "lineId": "l_902addccea753d8f",
-          "start": 0,
-          "end": 4,
-          "text": "夢を見る"
-        }
-      ],
       "surface": "夢を見る",
       "role": "predicate_clause",
       "labels": [
@@ -103,7 +154,21 @@
         }
       ],
       "explanation": "「夢を見る」是固定搭配，表示做梦。",
-      "confidence": 0.87
+      "confidence": 0.87,
+      "occurrences": [
+        {
+          "occurrenceId": "po_yume_1",
+          "blockId": "b_second",
+          "sourceSegments": [
+            {
+              "lineId": "l_902addccea753d8f",
+              "start": 0,
+              "end": 4,
+              "text": "夢を見る"
+            }
+          ]
+        }
+      ]
     }
   ],
   "relations": [],
@@ -111,7 +176,7 @@
     {
       "noteId": "g_third_row",
       "scope": {
-        "blockId": "b_first",
+        "blockIds": ["b_first"],
         "phraseId": "p_omoi"
       },
       "explanation": "同时间戳第 3 行仍是译文，不进入正文投影。",
@@ -128,12 +193,15 @@
     {
       "uncertaintyId": "u_subject",
       "scope": {
-        "blockId": "b_first"
+        "blockIds": ["b_first"]
       },
       "kind": "ambiguity",
       "message": "日语省略了主语；可能是说话者，也可能在回应对方。",
       "alternatives": ["我思念你", "你想念我"],
       "confidence": 0.6
     }
-  ]
+  ],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  }
 }

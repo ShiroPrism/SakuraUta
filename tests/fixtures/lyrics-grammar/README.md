@@ -1,8 +1,8 @@
 # Lyrics Grammar Sidecar Fixtures
 
-Environment-independent fixtures for the lyrics grammar reader, renderer, and
-external generator contract. `catalog.json` is the machine-readable index;
-the human acceptance script is in `ACCEPTANCE.md`.
+Environment-independent fixtures for the Schema v2 lyrics grammar reader,
+renderer projection, and external generator contract. `catalog.json` is the
+machine-readable index; the human acceptance script is in `ACCEPTANCE.md`.
 
 ## Run
 
@@ -30,13 +30,17 @@ works without a second repository. The optional path may also be supplied via
 | `en-enjambment` | object complement split across a lyric line break |
 | `same-timestamp-third-row` | first source row wins; third row stays a translation |
 | `unicode-duplicate` | emoji, combining sequence, code-point spans, repeated identity |
+| `tokimeki` | exact repetition groups, shared phrase/meaning occurrences, changed tails, an explicit override, multi-block notes and relations |
 | `ja-cross-line/stale-source.lrc` | source edit produces a changed projection |
-| `invalid/*` | malformed JSON, wrong schema, HTML-looking text, dangling references, third-row duplicate |
+| `invalid/*` | malformed JSON, explicit Schema v1 rejection, HTML-looking text, dangling references, third-row duplicate |
 | `golden-vectors.json` | external generator identity/hash vectors |
+| `schema-v2.json` | exact generator Schema v2 pinned against the embedded `@okashi/core` validator |
 
 Every ready fixture follows the same ownership rule: the LRC is the only
 per-line translation source; the sidecar contains blocks, phrases, relations,
-notes, and uncertainty, never a second translation column.
+notes, and uncertainty, never a second translation column. Schema v2 stores
+canonical entities once and attaches block-local occurrences plus ordered
+meaning-unit composition.
 
 ## What Must Not Change
 

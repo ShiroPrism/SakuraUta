@@ -29,7 +29,7 @@ test('五态全部 200 + 原样透传，handler 不重写业务结果', async ()
     { status: 'ready', projectionHash: 'sha256:' + '1'.repeat(64), analysis: {} },
     { status: 'missing', projectionHash: 'sha256:' + '2'.repeat(64) },
     { status: 'unsupported', reason: 'video' },
-    { status: 'invalid', code: 'schema-invalid', message: '语法分析文件不符合 Schema v1' },
+    { status: 'invalid', code: 'schema-invalid', message: '语法分析文件不符合 Schema v2' },
     { status: 'stale', expected: 'sha256:' + '3'.repeat(64), actual: 'sha256:' + '4'.repeat(64) }
   ];
   for (const status of statuses) {

@@ -1,22 +1,16 @@
 #!/usr/bin/env node
 /**
- * Lyrics grammar sidecar regression gate.
+ * Lyrics grammar sidecar v2 regression gate.
  *
- * Scope:
- * - validates the committed ja/ko/zh/en fixtures through the same core schema,
- *   projection, Unicode-range, and reference checks used by the desktop reader;
- * - checks repeated text and same-timestamp source/translation line identity;
- * - checks ready / missing / invalid / stale / unsupported through the real
- *   desktop service with a temporary SQLite fixture (never the user library);
- * - verifies "edit translation only" keeps the projection hash and remains ready;
- * - compares the external generator's golden vectors against SakuraUta core;
- * - keeps the original translation rows byte-for-byte accountable.
+ * Covers committed v2 fixtures, v1 rejection, repetition/shared occurrence
+ * integrity, composed meaning coverage, overrides, scopes, projection
+ * freshness, the five reader states, and cross-repository golden vectors.
  *
  * Environment independence:
  * - all filesystem mutations happen in a fresh os.tmpdir() fixture;
  * - the committed generator golden copy is the default source of truth;
  * - an optional LYRICS_GRAMMAR_GENERATOR_DIR (or --generator-dir) compares the
- *   same file from an external checkout, without embedding machine paths.
+ *   same files from an external checkout, without embedding machine paths.
  *
  * Usage:
  *   pnpm check:lyrics-grammar
@@ -33,15 +27,19 @@ import { test } from 'node:test';
 import Database from 'better-sqlite3';
 
 import {
+  LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION,
+  LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,
   LYRICS_GRAMMAR_FINGERPRINT_VERSION,
   LYRICS_GRAMMAR_LINE_ID_VERSION,
+  LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS,
   LYRICS_GRAMMAR_PROJECTION_VERSION,
   buildLrcTextProjection,
   codePointLength,
   grammarLineId,
+  grammarSidecarInvalidMessage,
   sliceByCodePoint,
   validateGrammarAnalysisAgainstProjection,
-  validateGrammarAnalysisV1
+  validateGrammarAnalysisV2
 } from '../packages/core/src/lyrics-grammar.ts';
 import { parseLrcWithStats } from '../packages/lyric-parser/src/lrc.ts';
 import { deriveGrammarSidecarPath, readGrammarSidecar } from '../apps/desktop/src/main/services/grammarSidecar.ts';
@@ -50,6 +48,7 @@ import { buildDisplayLyricLines } from '../apps/desktop/src/renderer/utils/lyric
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURE_ROOT = path.join(HERE, 'fixtures', 'lyrics-grammar');
+const TOKIMEKI_DIR = path.join(FIXTURE_ROOT, 'tokimeki');
 
 const argv = process.argv.slice(2);
 const generatorDirFlag = argv.indexOf('--generator-dir');
@@ -58,6 +57,7 @@ const OPTIONAL_GENERATOR_DIR =
 
 const CATALOG = JSON.parse(await readFile(path.join(FIXTURE_ROOT, 'catalog.json'), 'utf8'));
 const GENERATOR_GOLDEN = JSON.parse(await readFile(path.join(FIXTURE_ROOT, 'golden-vectors.json'), 'utf8'));
+const GENERATOR_SCHEMA = JSON.parse(await readFile(path.join(FIXTURE_ROOT, 'schema-v2.json'), 'utf8'));
 
 function fixturePath(relativePath) {
   return path.join(FIXTURE_ROOT, relativePath);
@@ -65,6 +65,10 @@ function fixturePath(relativePath) {
 
 async function readFixture(relativePath) {
   return readFile(fixturePath(relativePath), 'utf8');
+}
+
+async function readFixtureJson(relativePath) {
+  return JSON.parse(await readFixture(relativePath));
 }
 
 async function projectionForLrc(lrc, songId) {
@@ -78,12 +82,161 @@ function sourceRows(lrc) {
   return parseLrcWithStats(lrc, 'reference').lines;
 }
 
+function segmentsForLines(analysis, lineIndexes) {
+  return lineIndexes.map((index) => {
+    const line = analysis.lines[index];
+    return {
+      lineId: line.lineId,
+      start: 0,
+      end: codePointLength(line.text),
+      text: line.text
+    };
+  });
+}
+
+function attachMeaning(analysis, block, lineIndexes, text = '整段意思') {
+  const suffix = block.blockId.slice(2);
+  const occurrenceId = `muo_${suffix}`;
+  analysis.meaningUnits.push({
+    meaningUnitId: `mu_${suffix}`,
+    text,
+    labels: [],
+    confidence: 0.9,
+    occurrences: [
+      {
+        occurrenceId,
+        blockId: block.blockId,
+        sourceSegments: segmentsForLines(analysis, lineIndexes)
+      }
+    ]
+  });
+  block.meaning = { parts: [{ meaningUnitOccurrenceId: occurrenceId }] };
+}
+
+function addBlock(analysis, blockId, lineIndexes) {
+  const block = {
+    blockId,
+    lineIds: lineIndexes.map((index) => analysis.lines[index].lineId),
+    startTimeMs: analysis.lines[Math.min(...lineIndexes)].timeMs,
+    endTimeMs: analysis.lines[Math.max(...lineIndexes)].timeMs,
+    meaning: { parts: [] },
+    labels: [],
+    confidence: 0.9
+  };
+  analysis.blocks.push(block);
+  attachMeaning(analysis, block, lineIndexes);
+  return block;
+}
+
+function attachSharedMeaning(analysis, unitId, entries, text = '共享段落的完整意思') {
+  const occurrences = entries.map(({ block, lineIndexes }) => {
+    const occurrenceId = `muo_${unitId}_${block.blockId.slice(2)}`;
+    block.meaning = { parts: [{ meaningUnitOccurrenceId: occurrenceId }] };
+    return {
+      occurrenceId,
+      blockId: block.blockId,
+      sourceSegments: segmentsForLines(analysis, lineIndexes)
+    };
+  });
+  analysis.meaningUnits.push({
+    meaningUnitId: unitId,
+    text,
+    labels: [],
+    confidence: 0.9,
+    occurrences
+  });
+}
+
+async function makeEdgeAnalysis(options = {}) {
+  const lrc = options.lrc ?? '[00:01.00]abcdefghabcdefgh\n[00:02.00]middle!!\n[00:03.00]abcdefghabcdefgh\n';
+  const songId = options.songId ?? 'Fixture - V2 Edge';
+  const projection = await projectionForLrc(lrc, songId);
+  const analysis = {
+    schema: 'sakurauta.lyrics-grammar-analysis',
+    schemaVersion: 2,
+    source: {
+      lrcFile: 'source.lrc',
+      songId,
+      sourceLanguages: ['ja'],
+      lineCount: projection.lineCount,
+      lrcProjectionHash: projection.lrcProjectionHash
+    },
+    lines: projection.lines.map((line) => ({
+      lineId: line.lineId,
+      sourceOrder: line.sourceOrder,
+      timeMs: line.timeMs,
+      text: line.text,
+      fingerprint: line.fingerprint,
+      role: 'text',
+      language: 'ja'
+    })),
+    repetitionGroups: [],
+    meaningUnits: [],
+    blocks: [],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: [],
+    extensions: { learnerLanguage: 'zh-CN' }
+  };
+  addBlock(analysis, 'b_first', [0]);
+  addBlock(analysis, 'b_middle', [1]);
+  addBlock(analysis, 'b_last', [2]);
+  analysis.meaningUnits = [];
+  attachSharedMeaning(analysis, 'mu_shared', [
+    { block: analysis.blocks[0], lineIndexes: [0] },
+    { block: analysis.blocks[2], lineIndexes: [2] }
+  ]);
+  attachMeaning(analysis, analysis.blocks[1], [1], '中间段意思');
+  analysis.repetitionGroups = [
+    {
+      repetitionId: 'rep_shared',
+      occurrences: [
+        {
+          occurrenceId: 'repo_first',
+          blockId: 'b_first',
+          sourceSegments: segmentsForLines(analysis, [0])
+        },
+        {
+          occurrenceId: 'repo_last',
+          blockId: 'b_last',
+          sourceSegments: segmentsForLines(analysis, [2])
+        }
+      ]
+    }
+  ];
+  analysis.phrases = [
+    {
+      phraseId: 'p_shared',
+      kind: 'phrase',
+      surface: 'abcdefgh',
+      role: 'theme',
+      labels: [],
+      explanation: '共享短语',
+      confidence: 0.9,
+      occurrences: [
+        {
+          occurrenceId: 'po_first',
+          blockId: 'b_first',
+          sourceSegments: [{ lineId: analysis.lines[0].lineId, start: 0, end: 8, text: 'abcdefgh' }]
+        },
+        {
+          occurrenceId: 'po_last',
+          blockId: 'b_last',
+          sourceSegments: [{ lineId: analysis.lines[2].lineId, start: 0, end: 8, text: 'abcdefgh' }]
+        }
+      ]
+    }
+  ];
+  return analysis;
+}
+
 async function validateCase(caseSpec) {
   const lrc = await readFixture(caseSpec.source);
   const sidecar = JSON.parse(await readFixture(caseSpec.sidecar));
   const projection = await projectionForLrc(lrc, sidecar.source.songId);
-  const schemaResult = validateGrammarAnalysisV1(sidecar);
-  assert.equal(schemaResult.ok, true, `${caseSpec.id}: Schema v1 must accept`);
+  const schemaResult = validateGrammarAnalysisV2(sidecar);
+  assert.equal(schemaResult.ok, true, `${caseSpec.id}: Schema v2 must accept`);
   const referenceResult = await validateGrammarAnalysisAgainstProjection({
     analysis: schemaResult.value,
     projection,
@@ -110,8 +263,8 @@ async function validateCase(caseSpec) {
 async function validateGeneratorFixture(fixtureDir) {
   const lrc = await readFile(path.join(fixtureDir, 'source.lrc'), 'utf8');
   const sidecar = JSON.parse(await readFile(path.join(fixtureDir, 'sidecar.json'), 'utf8'));
-  const schemaResult = validateGrammarAnalysisV1(sidecar);
-  assert.equal(schemaResult.ok, true, `${path.basename(fixtureDir)}: generator sidecar must pass Schema v1`);
+  const schemaResult = validateGrammarAnalysisV2(sidecar);
+  assert.equal(schemaResult.ok, true, `${path.basename(fixtureDir)}: generator sidecar must pass Schema v2`);
   const projection = await projectionForLrc(lrc, sidecar.source.songId);
   const referenceResult = await validateGrammarAnalysisAgainstProjection({
     analysis: schemaResult.value,
@@ -170,13 +323,13 @@ async function createReadServiceFixture({ lrc, sidecar = null, textName = 'sourc
   };
 }
 
-test('committed fixtures: ja / ko / zh / en / Unicode satisfy Schema and references', async () => {
+test('committed fixtures: ja / ko / zh / en / Unicode satisfy Schema v2 and references', async () => {
   for (const caseSpec of CATALOG.cases) {
     await validateCase(caseSpec);
   }
 });
 
-test('fixture coverage: four languages and every required structural case', async () => {
+test('fixture coverage: four languages and every required structural case', () => {
   const ids = new Set(CATALOG.cases.map((item) => item.id));
   for (const required of [
     'ja-cross-line',
@@ -192,7 +345,7 @@ test('fixture coverage: four languages and every required structural case', asyn
   assert.deepEqual([...languages].sort(), ['en', 'ja', 'ko', 'zh']);
 });
 
-test('overlapping blocks, one line in multiple blocks, and a cross-block cross-line phrase', async () => {
+test('overlapping blocks, one line in multiple blocks, and one canonical phrase with per-block occurrences', async () => {
   const { sidecar } = await validateCase(CATALOG.cases.find((item) => item.id === 'ja-cross-line'));
   const line = sidecar.lines[2];
   const containingBlocks = sidecar.blocks.filter((block) => block.lineIds.includes(line.lineId));
@@ -200,15 +353,13 @@ test('overlapping blocks, one line in multiple blocks, and a cross-block cross-l
     containingBlocks.map((block) => block.blockId),
     ['b_sentence', 'b_memory']
   );
-
-  assert.ok(
-    sidecar.blocks[0].lineIds.some((lineId) => sidecar.blocks[1].lineIds.includes(lineId)),
-    'the two blocks must overlap on at least one line'
-  );
   const crossLinePhrase = sidecar.phrases.find((phrase) => phrase.phraseId === 'p_promise');
-  assert.equal(crossLinePhrase.sourceSegments.length, 2);
-  const crossBlockPhrase = sidecar.phrases.find((phrase) => phrase.phraseId === 'p_remember');
-  assert.deepEqual(crossBlockPhrase.blockIds, ['b_sentence', 'b_memory']);
+  assert.equal(crossLinePhrase.occurrences[0].sourceSegments.length, 2);
+  const sharedPhrase = sidecar.phrases.find((phrase) => phrase.phraseId === 'p_remember');
+  assert.deepEqual(
+    sharedPhrase.occurrences.map((occurrence) => occurrence.blockId),
+    ['b_sentence', 'b_memory']
+  );
 });
 
 test('line identity: repeated text across timestamps and same-timestamp source/translation', async () => {
@@ -231,7 +382,6 @@ test('line identity: repeated text across timestamps and same-timestamp source/t
     bilingual.lines.map((line) => line.text),
     ['君を想う', '夢を見る']
   );
-  assert.equal(new Set(bilingual.lines.map((line) => line.timeMs)).size, bilingual.lines.length);
 
   const display = buildDisplayLyricLines([
     { time: 1, rawText: '君を想う', endTime: null },
@@ -257,7 +407,7 @@ test('Unicode ranges use code points and reject lookalike UTF-16 offsets', async
   assert.equal(sliceByCodePoint('😀e\u0301', 0, 1), '😀');
   assert.equal(sliceByCodePoint('😀e\u0301', 1, 3), 'e\u0301');
   assert.deepEqual(
-    sidecar.lines[0].languageSpans.map((span) => [span.start, span.end]),
+    line.languageSpans.map((span) => [span.start, span.end]),
     [
       [0, 1],
       [1, 3]
@@ -265,7 +415,7 @@ test('Unicode ranges use code points and reject lookalike UTF-16 offsets', async
   );
 
   const broken = structuredClone(sidecar);
-  broken.phrases[0].sourceSegments[0].end = 2;
+  broken.phrases[0].occurrences[0].sourceSegments[0].end = 2;
   const projection = await projectionForLrc(lrc, sidecar.source.songId);
   const result = await validateGrammarAnalysisAgainstProjection({
     analysis: broken,
@@ -276,19 +426,113 @@ test('Unicode ranges use code points and reject lookalike UTF-16 offsets', async
   assert.equal(result.code, 'reference-invalid');
 });
 
-test('invalid: malformed JSON, schema version, HTML-like text, and bad references fail closed', async () => {
+test('v2 structure failures: malformed group equality, shared occurrence drift, meaning gaps, scopes, overrides', async () => {
+  const edge = await makeEdgeAnalysis();
+  assert.equal(validateGrammarAnalysisV2(edge).ok, true);
+
+  const missing = structuredClone(edge);
+  missing.phrases[0].occurrences.pop();
+  const missingResult = validateGrammarAnalysisV2(missing);
+  assert.equal(missingResult.ok, false);
+  assert.equal(missingResult.issue.keyword, 'shared-occurrence-incomplete');
+
+  const mismatch = structuredClone(edge);
+  mismatch.phrases[0].occurrences[1].sourceSegments[0] = {
+    lineId: mismatch.lines[2].lineId,
+    start: 8,
+    end: 16,
+    text: 'abcdefgh'
+  };
+  const mismatchResult = validateGrammarAnalysisV2(mismatch);
+  assert.equal(mismatchResult.ok, false);
+  assert.equal(mismatchResult.issue.keyword, 'shared-occurrence-mismatch');
+
+  const tokimeki = await readFixtureJson('tokimeki/sidecar.json');
+  const unequalGroup = structuredClone(tokimeki);
+  const group = unequalGroup.repetitionGroups[0];
+  const lastSegmentIndex = group.occurrences[1].sourceSegments.length - 1;
+  group.occurrences[1].sourceSegments[lastSegmentIndex] = {
+    ...group.occurrences[1].sourceSegments[lastSegmentIndex],
+    end: 3,
+    text: '今すぐ'
+  };
+  const groupResult = validateGrammarAnalysisV2(unequalGroup);
+  assert.equal(groupResult.ok, false);
+  assert.equal(groupResult.issue.keyword, 'repetition-text-mismatch');
+
+  const coverage = structuredClone(tokimeki);
+  coverage.blocks[0].meaning.parts.pop();
+  const coverageResult = validateGrammarAnalysisV2(coverage);
+  assert.equal(coverageResult.ok, false);
+  assert.equal(coverageResult.issue.keyword, 'meaning-coverage-gap');
+
+  const scope = structuredClone(tokimeki);
+  scope.grammarNotes[0].scope.blockIds.push('b_missing');
+  const scopeResult = validateGrammarAnalysisV2(scope);
+  assert.equal(scopeResult.ok, false);
+  assert.equal(scopeResult.issue.keyword, 'unresolved-block');
+
+  const override = structuredClone(tokimeki);
+  override.phrases[0].occurrences[2].semanticOverride.reason = '   ';
+  const overrideResult = validateGrammarAnalysisV2(override);
+  assert.equal(overrideResult.ok, false);
+  assert.equal(overrideResult.issue.keyword, 'empty-override-reason');
+
+  const duplicateId = structuredClone(tokimeki);
+  duplicateId.meaningUnits[0].meaningUnitId = duplicateId.phrases[0].phraseId;
+  const duplicateResult = validateGrammarAnalysisV2(duplicateId);
+  assert.equal(duplicateResult.ok, false);
+  assert.equal(duplicateResult.issue.keyword, 'duplicate-id');
+});
+
+test('tokimeki v2 fixture: three shared occurrences, change tails, override, notes and relations', async () => {
+  const lrc = await readFile(path.join(TOKIMEKI_DIR, 'source.lrc'), 'utf8');
+  const sidecar = JSON.parse(await readFile(path.join(TOKIMEKI_DIR, 'sidecar.json'), 'utf8'));
+  const schemaResult = validateGrammarAnalysisV2(sidecar);
+  assert.equal(schemaResult.ok, true);
+  const projection = await projectionForLrc(lrc, sidecar.source.songId);
+  assert.deepEqual(
+    await validateGrammarAnalysisAgainstProjection({
+      analysis: schemaResult.value,
+      projection,
+      lrcFile: 'source.lrc'
+    }),
+    { status: 'ready' }
+  );
+
+  const sharedPhrase = sidecar.phrases.find(
+    (phrase) => phrase.phraseId === GENERATOR_GOLDEN.v2.tokimeki.sharedPhraseId
+  );
+  assert.equal(sharedPhrase.occurrences.length, GENERATOR_GOLDEN.v2.tokimeki.sharedPrefixOccurrences);
+  assert.equal(
+    sharedPhrase.occurrences.filter((occurrence) => occurrence.blockId !== 'b_chorus1').length,
+    GENERATOR_GOLDEN.v2.tokimeki.changedTailOccurrences
+  );
+  assert.equal(sharedPhrase.occurrences[2].semanticOverride.reason.length > 0, true);
+  assert.ok(sidecar.repetitionGroups.length >= 2);
+  assert.ok(sidecar.grammarNotes.some((note) => note.scope.blockIds.length === 3));
+  assert.ok(
+    sidecar.relations.some((relation) => relation.relationId === GENERATOR_GOLDEN.v2.tokimeki.sharedRelationId)
+  );
+});
+
+test('invalid fixtures: v1 rejection, HTML, dangling references, and block/time mismatch fail closed', async () => {
   const jaCase = await validateCase(CATALOG.cases.find((item) => item.id === 'ja-cross-line'));
   const thirdRowCase = await validateCase(CATALOG.cases.find((item) => item.id === 'same-timestamp-third-row'));
-  const invalid = { schemaInvalid: 0, referenceInvalid: 0 };
 
   const malformed = await readFixture('invalid/malformed.json');
   assert.throws(() => JSON.parse(malformed), SyntaxError);
 
-  for (const fileName of ['schema-version.json', 'html-text.json']) {
+  const v1 = JSON.parse(await readFixture('invalid/schema-version.json'));
+  assert.equal(v1.schemaVersion, 1);
+  const v1Result = validateGrammarAnalysisV2(v1);
+  assert.equal(v1Result.ok, false);
+  assert.equal(v1Result.issue.keyword, 'unsupported-schema-version');
+
+  for (const fileName of ['html-text.json', 'references.json']) {
     const parsed = JSON.parse(await readFixture(`invalid/${fileName}`));
-    const result = validateGrammarAnalysisV1(parsed);
-    assert.equal(result.ok, false, `${fileName} must fail schema validation`);
-    invalid.schemaInvalid += 1;
+    const result = validateGrammarAnalysisV2(parsed);
+    assert.equal(result.ok, false, `${fileName} must fail Schema v2 validation`);
   }
 
   const badReferences = JSON.parse(await readFixture('invalid/references.json'));
@@ -297,9 +541,7 @@ test('invalid: malformed JSON, schema version, HTML-like text, and bad reference
     projection: jaCase.projection,
     lrcFile: 'source.lrc'
   });
-  assert.equal(result.status, 'invalid');
-  assert.equal(result.code, 'reference-invalid');
-  invalid.referenceInvalid += 1;
+  assert.deepEqual(result, { status: 'invalid', code: 'reference-invalid' });
 
   const thirdRowReferences = JSON.parse(await readFixture('invalid/third-row-duplicate.json'));
   const thirdRowResult = await validateGrammarAnalysisAgainstProjection({
@@ -307,10 +549,7 @@ test('invalid: malformed JSON, schema version, HTML-like text, and bad reference
     projection: thirdRowCase.projection,
     lrcFile: 'source.lrc'
   });
-  assert.equal(thirdRowResult.status, 'invalid');
-  assert.equal(thirdRowResult.code, 'reference-invalid');
-  invalid.referenceInvalid += 1;
-  assert.deepEqual(invalid, { schemaInvalid: 2, referenceInvalid: 2 });
+  assert.deepEqual(thirdRowResult, { status: 'invalid', code: 'reference-invalid' });
 });
 
 test('translation regression: original rows unchanged; changed translations keep hash and stay ready', async () => {
@@ -377,16 +616,8 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
   const missing = await createReadServiceFixture({ lrc: source });
   const invalid = await createReadServiceFixture({ lrc: source, sidecar: '{not json' });
   const stale = await createReadServiceFixture({ lrc: await readFixture('ja-cross-line/stale-source.lrc'), sidecar });
-  const unsupportedVideo = await createReadServiceFixture({
-    lrc: source,
-    sidecar,
-    mediaKind: 'video'
-  });
-  const unsupportedNonLrc = await createReadServiceFixture({
-    lrc: source,
-    sidecar,
-    textName: 'song.ass'
-  });
+  const unsupportedVideo = await createReadServiceFixture({ lrc: source, sidecar, mediaKind: 'video' });
+  const unsupportedNonLrc = await createReadServiceFixture({ lrc: source, sidecar, textName: 'song.ass' });
 
   try {
     const readyResult = await readGrammarSidecar({ dbPath: ready.dbPath, songId: ready.songId });
@@ -414,7 +645,6 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
       reason: 'non-lrc'
     });
 
-    // Every non-ready state is a value, not a thrown I/O failure.
     for (const result of [missingResult, invalidResult, staleResult]) {
       assert.ok(result && typeof result.status === 'string');
     }
@@ -439,12 +669,66 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
   }
 });
 
+test('reader rejects v1 before Schema v2 validation with the explicit Chinese diagnostic', async () => {
+  const source = await readFixture('ja-cross-line/source.lrc');
+  const v1 = JSON.parse(await readFixture('invalid/schema-version.json'));
+  const fixture = await createReadServiceFixture({ lrc: source, sidecar: v1 });
+  try {
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
+    assert.deepEqual(result, {
+      status: 'invalid',
+      code: 'unsupported-schema-version',
+      message: '语法分析文件是旧版 v1，请重新生成 Schema v2 文件。'
+    });
+    assert.equal(grammarSidecarInvalidMessage('unsupported-schema-version'), result.message);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('reader accepts tokimeki v2 and keeps malformed v2 non-blocking', async () => {
+  const lrc = await readFile(path.join(TOKIMEKI_DIR, 'source.lrc'), 'utf8');
+  const sidecar = JSON.parse(await readFile(path.join(TOKIMEKI_DIR, 'sidecar.json'), 'utf8'));
+  const ready = await createReadServiceFixture({ lrc, sidecar });
+  const invalidSidecar = structuredClone(sidecar);
+  invalidSidecar.phrases[0].occurrences.pop();
+  const invalid = await createReadServiceFixture({ lrc, sidecar: invalidSidecar });
+  try {
+    const readyResult = await readGrammarSidecar({ dbPath: ready.dbPath, songId: ready.songId });
+    assert.equal(readyResult.status, 'ready');
+    assert.equal(readyResult.analysis.phrases[0].occurrences.length, 3);
+
+    const invalidResult = await readGrammarSidecar({ dbPath: invalid.dbPath, songId: invalid.songId });
+    assert.equal(invalidResult.status, 'invalid');
+    assert.equal(invalidResult.code, 'schema-invalid');
+    const display = buildDisplayLyricLines(
+      parseLrcWithStats(lrc, sidecar.source.songId).lines.map((line) => ({ ...line, endTime: null }))
+    );
+    assert.ok(display.length > 0, 'lyrics remain available when the sidecar is invalid');
+  } finally {
+    await ready.cleanup();
+    await invalid.cleanup();
+  }
+});
+
 test('cross-repository golden vectors and generator fixtures match SakuraUta core exactly', async () => {
+  assert.deepEqual(
+    LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,
+    GENERATOR_SCHEMA,
+    'the embedded @okashi/core Schema v2 differs from the committed generator schema'
+  );
   assert.deepEqual(GENERATOR_GOLDEN.contractVersions, {
     projection: LYRICS_GRAMMAR_PROJECTION_VERSION,
     lineId: LYRICS_GRAMMAR_LINE_ID_VERSION,
-    fingerprint: LYRICS_GRAMMAR_FINGERPRINT_VERSION
+    fingerprint: LYRICS_GRAMMAR_FINGERPRINT_VERSION,
+    sidecar: LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION,
+    isolation: 2,
+    semanticAudit: 1,
+    repetitionCandidates: 1,
+    minimumRepetitionCodePoints: LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS
   });
+  assert.equal(GENERATOR_GOLDEN.v2.analysisSchemaVersion, LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION);
+  assert.equal(GENERATOR_GOLDEN.v2.repetition.minimumCodePoints, LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS);
 
   for (const vector of GENERATOR_GOLDEN.fixtures) {
     const projection = await projectionForLrc(vector.lrc, vector.songId);
@@ -477,15 +761,22 @@ test('cross-repository golden vectors and generator fixtures match SakuraUta cor
   }
 
   const externalFixturesDir = path.join(OPTIONAL_GENERATOR_DIR, 'fixtures');
+  const externalSchemaPath = path.join(OPTIONAL_GENERATOR_DIR, 'schema', 'v2', 'lyrics-grammar-analysis.schema.json');
   const externalGoldenPath = path.join(externalFixturesDir, 'golden-vectors.json');
+  assert.ok(existsSync(externalSchemaPath), `optional generator schema not found: ${externalSchemaPath}`);
   assert.ok(existsSync(externalGoldenPath), `optional generator golden not found: ${externalGoldenPath}`);
+  assert.deepEqual(
+    JSON.parse(await readFile(externalSchemaPath, 'utf8')),
+    GENERATOR_SCHEMA,
+    'the external generator schema differs from the committed SakuraUta fixture'
+  );
   const externalGolden = JSON.parse(await readFile(externalGoldenPath, 'utf8'));
   assert.deepEqual(
     externalGolden,
     GENERATOR_GOLDEN,
     'the external generator golden differs from the committed SakuraUta fixture'
   );
-  for (const name of ['ja', 'ko', 'zh', 'en', 'edge']) {
+  for (const name of ['ja', 'ko', 'zh', 'en', 'edge', 'tokimeki']) {
     await validateGeneratorFixture(path.join(externalFixturesDir, name));
   }
 });
@@ -505,7 +796,11 @@ test('machine paths are not embedded in committed fixtures', async () => {
       }
       const relative = path.relative(FIXTURE_ROOT, absolute);
       const text = await readFile(absolute, 'utf8');
-      assert.equal(/[A-Za-z]:[\\/]/.test(text), false, `${relative} must not contain a machine absolute path`);
+      assert.equal(
+        /(?:^|[\s"'(])[A-Za-z]:[\\/]/mu.test(text),
+        false,
+        `${relative} must not contain a machine absolute path`
+      );
       assert.equal(/file:\/\//i.test(text), false, `${relative} must not contain a file URI`);
     }
   }
@@ -533,18 +828,11 @@ test('stale contracts: swapping text rows changes the projection; unknown span l
     'sourceOrder follows physical LRC order, not timestamp order'
   );
 
-  const unicodeLrc = await readFixture('unicode-duplicate/source.lrc');
   const sidecar = JSON.parse(await readFixture('unicode-duplicate/sidecar.json'));
   sidecar.lines[0].languageSpans[1].language = 'ko';
-  const projection = await projectionForLrc(unicodeLrc, sidecar.source.songId);
-  const schemaResult = validateGrammarAnalysisV1(sidecar);
-  assert.equal(schemaResult.ok, true);
-  const result = await validateGrammarAnalysisAgainstProjection({
-    analysis: schemaResult.value,
-    projection,
-    lrcFile: 'source.lrc'
-  });
-  assert.deepEqual(result, { status: 'invalid', code: 'reference-invalid' });
+  const schemaResult = validateGrammarAnalysisV2(sidecar);
+  assert.equal(schemaResult.ok, false);
+  assert.equal(schemaResult.issue.keyword, 'unknown-language');
 });
 
 test('temp fixture cleanup: default tests do not retain a real library path', async () => {

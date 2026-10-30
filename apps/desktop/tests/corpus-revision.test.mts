@@ -163,7 +163,7 @@ const jsonResponse = (data: unknown): Response =>
       projectionHash: 'projection',
       analysis: {
         schema: 'sakurauta.lyrics-grammar-analysis',
-        schemaVersion: 1,
+        schemaVersion: 2,
         source: { lrcFile: `${songId}.lrc`, songId, sourceLanguages: ['ja'], lineCount: 1, lrcProjectionHash: 'projection' },
         lines: [
           {
@@ -176,13 +176,29 @@ const jsonResponse = (data: unknown): Response =>
             language: 'ja'
           }
         ],
+        repetitionGroups: [],
+        meaningUnits: [
+          {
+            meaningUnitId: 'mu_one',
+            text: '唱歌',
+            labels: [],
+            confidence: 0.9,
+            occurrences: [
+              {
+                occurrenceId: 'muo_one',
+                blockId: 'b_one',
+                sourceSegments: [{ lineId: 'l_one', start: 0, end: 4, text: '歌を歌う' }]
+              }
+            ]
+          }
+        ],
         blocks: [
           {
             blockId: 'b_one',
             lineIds: ['l_one'],
             startTimeMs: 12000,
             endTimeMs: 12000,
-            meaning: '唱歌',
+            meaning: { parts: [{ meaningUnitOccurrenceId: 'muo_one' }] },
             labels: [],
             confidence: 0.9
           }
@@ -190,7 +206,8 @@ const jsonResponse = (data: unknown): Response =>
         phrases: [],
         relations: [],
         grammarNotes: [],
-        uncertainties: []
+        uncertainties: [],
+        extensions: { learnerLanguage: 'zh-CN' }
       }
     });
   }

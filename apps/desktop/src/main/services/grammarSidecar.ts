@@ -9,7 +9,7 @@ import {
   isRemoteSongId,
   isVideoSongId,
   validateGrammarAnalysisAgainstProjection,
-  validateGrammarAnalysisV1,
+  validateGrammarAnalysisV2,
   type GrammarSidecarResult
 } from '@okashi/core';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
@@ -19,6 +19,7 @@ import { resolveSongMediaKind, resolveTextPath } from './fileResolver.js';
 /** Sidecar 是用户生成的文本文件；这两个上限防止单个歌曲请求把主进程内存打满。 */
 export const MAX_GRAMMAR_SIDECAR_BYTES = 2 * 1024 * 1024;
 export const MAX_GRAMMAR_LRC_BYTES = 4 * 1024 * 1024;
+const LEGACY_GRAMMAR_SCHEMA_VERSION = 1;
 
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
@@ -193,7 +194,16 @@ export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Pr
     return grammarInvalid('json-parse');
   }
 
-  const schemaResult = validateGrammarAnalysisV1(parsed);
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    !Array.isArray(parsed) &&
+    (parsed as Record<string, unknown>).schemaVersion === LEGACY_GRAMMAR_SCHEMA_VERSION
+  ) {
+    return grammarInvalid('unsupported-schema-version');
+  }
+
+  const schemaResult = validateGrammarAnalysisV2(parsed);
   if (!schemaResult.ok) {
     return grammarInvalid('schema-invalid');
   }

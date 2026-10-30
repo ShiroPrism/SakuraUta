@@ -1,6 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": {
     "lrcFile": "source.lrc",
     "songId": "Fixture - English Horizon",
@@ -28,13 +28,68 @@
       "language": "en"
     }
   ],
+  "repetitionGroups": [],
+  "meaningUnits": [
+    {
+      "meaningUnitId": "mu_main",
+      "text": "说话者一直把门留着，等待对方回声的到来。",
+      "labels": [],
+      "confidence": 0.9,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_main",
+          "blockId": "b_main",
+          "sourceSegments": [
+            {
+              "lineId": "l_dd6729d66a8bf6f4",
+              "start": 0,
+              "end": 15,
+              "text": "I kept the door"
+            },
+            {
+              "lineId": "l_2555b66844440f8e",
+              "start": 0,
+              "end": 18,
+              "text": "open for your echo"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "meaningUnitId": "mu_echo",
+      "text": "第二行补全了悬置的宾语补足语。",
+      "labels": [],
+      "confidence": 0.87,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_echo",
+          "blockId": "b_echo",
+          "sourceSegments": [
+            {
+              "lineId": "l_2555b66844440f8e",
+              "start": 0,
+              "end": 18,
+              "text": "open for your echo"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "blocks": [
     {
       "blockId": "b_main",
       "lineIds": ["l_dd6729d66a8bf6f4", "l_2555b66844440f8e"],
       "startTimeMs": 9000,
       "endTimeMs": 11000,
-      "meaning": "The speaker leaves the door open for the other person’s echo.",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_main"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "discourse",
@@ -48,7 +103,13 @@
       "lineIds": ["l_2555b66844440f8e"],
       "startTimeMs": 11000,
       "endTimeMs": 11000,
-      "meaning": "The second line completes the suspended object complement.",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_echo"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "discourse",
@@ -61,22 +122,7 @@
   "phrases": [
     {
       "phraseId": "p_kept_open",
-      "blockIds": ["b_main", "b_echo"],
       "kind": "clause",
-      "sourceSegments": [
-        {
-          "lineId": "l_dd6729d66a8bf6f4",
-          "start": 0,
-          "end": 15,
-          "text": "I kept the door"
-        },
-        {
-          "lineId": "l_2555b66844440f8e",
-          "start": 0,
-          "end": 18,
-          "text": "open for your echo"
-        }
-      ],
       "surface": "I kept the dooropen for your echo",
       "role": "object_complement_clause",
       "labels": [
@@ -85,9 +131,29 @@
           "key": "object_complement"
         }
       ],
-      "explanation": "The object complement “open” is split from “kept” and completed on the next line.",
-      "gloss": "left the door open",
-      "confidence": 0.9
+      "explanation": "宾语补足语 “open” 被拆到下一行，补足 “kept the door” 的结构。",
+      "gloss": "让门一直开着",
+      "confidence": 0.9,
+      "occurrences": [
+        {
+          "occurrenceId": "po_kept_open_1",
+          "blockId": "b_main",
+          "sourceSegments": [
+            {
+              "lineId": "l_dd6729d66a8bf6f4",
+              "start": 0,
+              "end": 15,
+              "text": "I kept the door"
+            },
+            {
+              "lineId": "l_2555b66844440f8e",
+              "start": 0,
+              "end": 18,
+              "text": "open for your echo"
+            }
+          ]
+        }
+      ]
     }
   ],
   "relations": [],
@@ -95,10 +161,10 @@
     {
       "noteId": "g_enjambment",
       "scope": {
-        "blockId": "b_main",
+        "blockIds": ["b_main"],
         "phraseId": "p_kept_open"
       },
-      "explanation": "The line break creates enjambment between “kept the door” and “open”.",
+      "explanation": "换行把 “kept the door” 与 “open” 拆开，形成跨行延宕。",
       "labels": [
         {
           "namespace": "discourse",
@@ -112,12 +178,15 @@
     {
       "uncertaintyId": "u_echo",
       "scope": {
-        "blockId": "b_main"
+        "blockIds": ["b_main"]
       },
       "kind": "ambiguity",
-      "message": "“your echo” may be literal sound or a metaphor for the other person’s presence.",
-      "alternatives": ["a literal echo", "a trace of the other person"],
+      "message": "“your echo” 可能指字面意义上的回声，也可能比喻对方留下的痕迹。",
+      "alternatives": ["字面意义上的回声", "对方留下的痕迹"],
       "confidence": 0.52
     }
-  ]
+  ],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  }
 }

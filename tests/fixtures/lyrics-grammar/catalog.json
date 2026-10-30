@@ -1,5 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-validation-catalog",
+  "generatorSchema": "schema-v2.json",
   "generatorGoldenVectors": "golden-vectors.json",
   "optionalGeneratorPathEnv": "LYRICS_GRAMMAR_GENERATOR_DIR",
   "cases": [

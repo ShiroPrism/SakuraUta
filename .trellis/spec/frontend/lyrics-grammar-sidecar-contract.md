@@ -19,7 +19,7 @@ Core contract:
 
 ```ts
 buildLrcTextProjection({ songId, lines }): Promise<GrammarSourceProjection>
-validateGrammarAnalysisV1(value: unknown): GrammarSchemaValidationResult
+validateGrammarAnalysisV2(value: unknown): GrammarSchemaValidationResult
 validateGrammarAnalysisAgainstProjection({
   analysis,
   projection,
@@ -56,11 +56,44 @@ projection checks, and reference checks stay in the main-side service and core.
   source ordinal, and NFC source text. It excludes translations, metadata,
   credits, and absolute paths, so editing only a translation keeps `ready`.
 
+### Schema v2 entity and occurrence contract
+
+- Production accepts `schemaVersion: 2` only. A v1 document returns
+  `invalid/unsupported-schema-version` before Schema v2 validation; there is no
+  v1 adapter, alias, fallback, or dual-read path.
+- A canonical phrase or meaning unit owns shared learner semantics. Each
+  occurrence attaches that canonical entity to exactly one block and a
+  contiguous source span. Occurrence IDs and all canonical entity IDs share one
+  global uniqueness namespace.
+- Repetition groups contain at least two block-local occurrences with identical
+  NFC-concatenated text, at least 8 Unicode code points, one occurrence per
+  block, and source-ordered contiguous segments. Overlapping groups are valid.
+- A phrase or meaning-unit occurrence wholly contained in a repetition
+  occurrence must have a corresponding occurrence in every member block at the
+  same normalized offset. Missing mappings fail as
+  `shared-occurrence-incomplete`; offset/text drift fails as
+  `shared-occurrence-mismatch`.
+- Block meaning has no text snapshot. Its ordered `parts` reference
+  meaning-unit occurrences owned by the same block, do not overlap, and cover
+  every block source line.
+- Occurrence overrides are the only accepted semantic divergence from the
+  canonical phrase/meaning unit. Phrase overrides may change role, labels,
+  explanation, gloss, notes, or alternatives; meaning-unit overrides replace
+  the occurrence text. Both require a non-empty reason.
+- Note and uncertainty scopes require `blockIds`. A `phraseId` applies to all
+  occurrences in the listed blocks; optional `occurrenceIds` narrows the scope
+  and must cover each listed block without dangling IDs.
+- `extensions.learnerLanguage` is required. Learner-facing strings must be
+  non-blank, and CJK learner languages reject long English-only prose.
+- HTML-looking text, absolute/file paths, path-bearing source basenames, and
+  excessive nesting fail closed as `invalid` without affecting lyrics,
+  translations, search, or playback.
+
 ### Result union
 
 ```ts
 type GrammarSidecarResult =
-  | { status: 'ready'; projectionHash: string; analysis: GrammarAnalysisV1 }
+  | { status: 'ready'; projectionHash: string; analysis: GrammarAnalysisV2 }
   | { status: 'missing'; projectionHash: string }
   | { status: 'unsupported'; reason: 'video' | 'non-lrc' | 'remote' }
   | { status: 'invalid'; code: GrammarSidecarInvalidCode; message: string }
@@ -96,8 +129,9 @@ type GrammarSidecarResult =
   when the current song explicitly reports `missing` / `unsupported`, or when
   the panel is closed/idle. Empty `result` during loading is not a reset signal.
 - A `ready` panel has two explicit views: a compact block **overview** and a
-  block **detail page**. `GrammarBlockV1` is the only learning list unit. Do not
-  render a lyric-sentence index, a single-sentence focus view, a duplicate
+  block **detail page**. The validated `GrammarBlockV2` (projected as
+  `GrammarBlockPresentation`) is the only learning list unit. Do not render a
+  lyric-sentence index, a single-sentence focus view, a duplicate
   current-playback card, an internal panel title above the overview, or an
   inline grammar accordion.
 - Learning blocks are ordered by `startTimeMs`, then analysis document order.
@@ -213,7 +247,7 @@ type GrammarSidecarResult =
 | LRC exists, same-name JSON absent | `missing` plus current projection hash |
 | JSON cannot be read, is non-UTF-8, or exceeds limit | `invalid` |
 | JSON has a symlink or resolves outside the LRC directory | `invalid` |
-| JSON parse fails or violates Schema v1 | `invalid` |
+| JSON parse fails, declares Schema v1, or violates Schema v2 | `invalid` (v1 uses `unsupported-schema-version`) |
 | Source song ID, basename, line set, text, role, or fingerprint disagrees | `invalid` / `source-mismatch` or `reference-invalid` |
 | Projection hash differs because source text, timing, or physical order changed | `stale` |
 | Only LRC translation text changes | projection unchanged; stays `ready` |

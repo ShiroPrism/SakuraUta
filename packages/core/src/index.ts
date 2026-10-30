@@ -11,13 +11,14 @@ export {
   type LyricTokenLike
 } from './lyric-text.js';
 
-// 歌词语法 Sidecar v1：Schema、身份、投影 hash 与引用校验的单一契约。
+// 歌词语法 Sidecar v2：Schema、身份、投影 hash 与 canonical occurrence 的单一契约。
 export {
   LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,
   LYRICS_GRAMMAR_ANALYSIS_SCHEMA,
   LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION,
   LYRICS_GRAMMAR_FINGERPRINT_VERSION,
   LYRICS_GRAMMAR_LINE_ID_VERSION,
+  LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS,
   LYRICS_GRAMMAR_PROJECTION_VERSION,
   buildLrcTextProjection,
   codePointLength,
@@ -27,27 +28,36 @@ export {
   grammarSidecarInvalidMessage,
   sliceByCodePoint,
   validateGrammarAnalysisAgainstProjection,
-  validateGrammarAnalysisV1,
-  type GrammarAnalysisLineV1,
-  type GrammarAnalysisV1,
-  type GrammarBlockV1,
+  validateGrammarAnalysisV2,
+  type GrammarAnalysisLineV2,
+  type GrammarAnalysisV2,
+  type GrammarBlockMeaning,
+  type GrammarBlockV2,
   type GrammarLabel,
   type GrammarLanguageSpan,
   type GrammarLineInput,
-  type GrammarNoteV1,
+  type GrammarMeaningOverride,
+  type GrammarMeaningPart,
+  type GrammarMeaningUnit,
+  type GrammarMeaningUnitOccurrence,
+  type GrammarNoteV2,
+  type GrammarPhraseOccurrence,
   type GrammarPhraseKind,
-  type GrammarPhraseV1,
+  type GrammarPhraseOverride,
+  type GrammarPhraseV2,
   type GrammarProjectionLine,
   type GrammarProjectionValidationResult,
-  type GrammarRelationV1,
+  type GrammarRelationV2,
+  type GrammarRepetitionGroup,
+  type GrammarRepetitionOccurrence,
   type GrammarSchemaValidationResult,
-  type GrammarScopeV1,
+  type GrammarScopeV2,
   type GrammarSourceProjection,
   type GrammarSourceSegment,
   type GrammarSidecarInvalidCode,
   type GrammarSidecarResult,
   type GrammarUncertaintyKind,
-  type GrammarUncertaintyV1
+  type GrammarUncertaintyV2
 } from './lyrics-grammar.js';
 
 // 词性口径（ADR-0013/0020）：跨分词词典都成立的「实词/语法词」分类，单一来源。

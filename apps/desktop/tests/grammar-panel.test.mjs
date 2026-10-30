@@ -66,15 +66,101 @@ function block(blockId, lineIds, startTimeMs, endTimeMs, meaning, labels = []) {
   };
 }
 
+function normalizeFixtureAnalysis(legacy) {
+  const lineById = new Map(legacy.lines.map((entry) => [entry.lineId, entry]));
+  const meaningUnits = legacy.blocks.map((entry) => {
+    const suffix = entry.blockId.replace(/^b_/, '');
+    const occurrenceId = `muo_${suffix}`;
+    return {
+      meaningUnitId: `mu_${suffix}`,
+      text: typeof entry.meaning === 'string' ? entry.meaning : '整段意思',
+      labels: [],
+      confidence: entry.confidence,
+      occurrences: [
+        {
+          occurrenceId,
+          blockId: entry.blockId,
+          sourceSegments: entry.lineIds.flatMap((lineId) => {
+            const line = lineById.get(lineId);
+            return line
+              ? [
+                  {
+                    lineId,
+                    start: 0,
+                    end: [...line.text].length,
+                    text: line.text
+                  }
+                ]
+              : [];
+          })
+        }
+      ]
+    };
+  });
+  const blocks = legacy.blocks.map((entry) => ({
+    ...entry,
+    meaning: {
+      parts: [{ meaningUnitOccurrenceId: `muo_${entry.blockId.replace(/^b_/, '')}` }]
+    }
+  }));
+  const phrases = legacy.phrases.map((phrase) => {
+    if (Array.isArray(phrase.occurrences)) {
+      return phrase;
+    }
+    return {
+      phraseId: phrase.phraseId,
+      kind: phrase.kind,
+      surface: phrase.surface,
+      role: phrase.role,
+      labels: phrase.labels,
+      explanation: phrase.explanation,
+      ...(phrase.gloss === undefined ? {} : { gloss: phrase.gloss }),
+      confidence: phrase.confidence,
+      ...(phrase.alternatives === undefined ? {} : { alternatives: phrase.alternatives }),
+      ...(phrase.notes === undefined ? {} : { notes: phrase.notes }),
+      occurrences: phrase.blockIds.map((blockId, index) => ({
+        occurrenceId: `po_${phrase.phraseId.replace(/^p_/, '')}_${index + 1}`,
+        blockId,
+        sourceSegments: structuredClone(phrase.sourceSegments)
+      }))
+    };
+  });
+  const grammarNotes = legacy.grammarNotes.map((note) => ({
+    ...note,
+    scope: {
+      blockIds: [note.scope.blockId],
+      ...(note.scope.phraseId === undefined ? {} : { phraseId: note.scope.phraseId })
+    }
+  }));
+  const uncertainties = legacy.uncertainties.map((uncertainty) => ({
+    ...uncertainty,
+    scope: {
+      blockIds: [uncertainty.scope.blockId],
+      ...(uncertainty.scope.phraseId === undefined ? {} : { phraseId: uncertainty.scope.phraseId })
+    }
+  }));
+  return {
+    ...legacy,
+    schemaVersion: 2,
+    repetitionGroups: [],
+    meaningUnits,
+    blocks,
+    phrases,
+    grammarNotes,
+    uncertainties,
+    extensions: { learnerLanguage: 'zh-CN' }
+  };
+}
+
 function analysisFixture(overrides = {}) {
   const lines = [
     line('l_line_one', 0, 1000, '君を想う'),
     line('l_line_two', 1, 2000, '夜を越えて'),
     line('l_line_three', 2, 3000, '朝を待つ')
   ];
-  return {
+  return normalizeFixtureAnalysis({
     schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 1,
+    schemaVersion: 2,
     source: {
       lrcFile: 'song.lrc',
       songId: 'song/a',
@@ -147,7 +233,7 @@ function analysisFixture(overrides = {}) {
       }
     ],
     ...overrides
-  };
+  });
 }
 
 const displayLines = [
@@ -156,7 +242,7 @@ const displayLines = [
   { time: 3, rawText: '朝を待つ', endTime: null }
 ];
 
-test('ready projection：block 按 startTimeMs + 文档顺序，phrase 按首个 source order', () => {
+test('ready projection：block 按 startTimeMs + 文档顺序，phrase 按块内首个 source order', () => {
   const presentation = buildGrammarPanelPresentation(analysisFixture(), displayLines, -1);
 
   assert.deepEqual(
@@ -180,6 +266,251 @@ test('ready projection：block 按 startTimeMs + 文档顺序，phrase 按首个
     presentation.blocks[1].relations.map((relation) => relation.relation.relationId),
     ['r_one']
   );
+
+  const occurrenceOrder = analysisFixture({
+    lines: [
+      line('l_early', 0, 1000, '开场'),
+      line('l_local', 1, 2000, '本地短语'),
+      line('l_shared', 2, 3000, '共享短语')
+    ],
+    blocks: [
+      block('b_early', ['l_early'], 1000, 1000, '开场段'),
+      block('b_focus', ['l_early', 'l_local', 'l_shared'], 1000, 3000, '焦点段')
+    ],
+    phrases: [
+      {
+        phraseId: 'p_shared',
+        kind: 'phrase',
+        surface: '共享短语',
+        role: '主题',
+        labels: [],
+        explanation: '共享短语',
+        confidence: 0.8,
+        occurrences: [
+          {
+            occurrenceId: 'po_shared_early',
+            blockId: 'b_early',
+            sourceSegments: [{ lineId: 'l_early', start: 0, end: 2, text: '开场' }]
+          },
+          {
+            occurrenceId: 'po_shared_focus',
+            blockId: 'b_focus',
+            sourceSegments: [{ lineId: 'l_shared', start: 0, end: 4, text: '共享短语' }]
+          }
+        ]
+      },
+      {
+        phraseId: 'p_local',
+        kind: 'phrase',
+        surface: '本地短语',
+        role: '主题',
+        labels: [],
+        explanation: '块内短语',
+        confidence: 0.8,
+        occurrences: [
+          {
+            occurrenceId: 'po_local',
+            blockId: 'b_focus',
+            sourceSegments: [{ lineId: 'l_local', start: 0, end: 4, text: '本地短语' }]
+          }
+        ]
+      }
+    ],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const occurrencePresentation = buildGrammarPanelPresentation(occurrenceOrder, [], -1);
+  const focusBlock = occurrencePresentation.blocks.find((entry) => entry.block.blockId === 'b_focus');
+  assert.ok(focusBlock);
+  assert.deepEqual(
+    focusBlock.phrases.map((entry) => entry.phrase.phraseId),
+    ['p_local', 'p_shared'],
+    '跨块 phrase 在详情块内应按该块 occurrence 的 sourceOrder 排序'
+  );
+});
+
+test('v2 occurrence 投影：每块选自己的共享 occurrence，override 与组合 meaning 同步生效', () => {
+  const analysis = analysisFixture({
+    lines: [
+      line('l_shared_a', 0, 1000, '同じ文'),
+      line('l_shared_b', 1, 2000, '同じ文'),
+      line('l_tail', 2, 3000, '続き')
+    ],
+    blocks: [
+      block('b_one', ['l_shared_a'], 1000, 1500, '第一段'),
+      block('b_two', ['l_shared_b', 'l_tail'], 2000, 3000, '第二段')
+    ],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  analysis.meaningUnits = [
+    {
+      meaningUnitId: 'mu_shared',
+      text: '共同意思',
+      labels: [],
+      confidence: 0.9,
+      occurrences: [
+        {
+          occurrenceId: 'muo_one',
+          blockId: 'b_one',
+          sourceSegments: [{ lineId: 'l_shared_a', start: 0, end: 3, text: '同じ文' }]
+        },
+        {
+          occurrenceId: 'muo_two',
+          blockId: 'b_two',
+          sourceSegments: [{ lineId: 'l_shared_b', start: 0, end: 3, text: '同じ文' }],
+          semanticOverride: {
+            reason: '第二次出现时需要承接后文。',
+            text: '第二次共同意思'
+          }
+        }
+      ]
+    },
+    {
+      meaningUnitId: 'mu_tail',
+      text: '后续内容',
+      labels: [],
+      confidence: 0.9,
+      occurrences: [
+        {
+          occurrenceId: 'muo_tail',
+          blockId: 'b_two',
+          sourceSegments: [{ lineId: 'l_tail', start: 0, end: 2, text: '続き' }]
+        }
+      ]
+    }
+  ];
+  analysis.blocks[0].meaning = { parts: [{ meaningUnitOccurrenceId: 'muo_one' }] };
+  analysis.blocks[1].meaning = {
+    parts: [{ meaningUnitOccurrenceId: 'muo_two' }, { meaningUnitOccurrenceId: 'muo_tail', textBefore: '，' }]
+  };
+  analysis.phrases = [
+    {
+      phraseId: 'p_shared',
+      kind: 'phrase',
+      surface: '同じ文',
+      role: 'theme',
+      labels: [],
+      explanation: '共同解释',
+      gloss: '共同短语',
+      confidence: 0.9,
+      occurrences: [
+        {
+          occurrenceId: 'po_one',
+          blockId: 'b_one',
+          sourceSegments: [{ lineId: 'l_shared_a', start: 0, end: 3, text: '同じ文' }]
+        },
+        {
+          occurrenceId: 'po_two',
+          blockId: 'b_two',
+          sourceSegments: [{ lineId: 'l_shared_b', start: 0, end: 3, text: '同じ文' }],
+          semanticOverride: {
+            reason: '第二次出现时承担过渡作用。',
+            gloss: '第二次短语',
+            explanation: '第二次解释'
+          }
+        }
+      ]
+    }
+  ];
+  analysis.grammarNotes = [
+    {
+      noteId: 'g_shared',
+      scope: {
+        blockIds: ['b_one', 'b_two'],
+        phraseId: 'p_shared',
+        occurrenceIds: ['po_one', 'po_two']
+      },
+      explanation: '同一条说明覆盖两个共享段。',
+      labels: [],
+      confidence: 0.8
+    }
+  ];
+
+  const presentation = buildGrammarPanelPresentation(
+    analysis,
+    [
+      { time: 1, rawText: '同じ文', endTime: null },
+      { time: 2, rawText: '同じ文', endTime: null },
+      { time: 3, rawText: '続き', endTime: null }
+    ],
+    1
+  );
+  assert.deepEqual(
+    presentation.blocks.map((entry) => entry.block.meaning),
+    ['共同意思', '第二次共同意思，后续内容']
+  );
+  assert.deepEqual(
+    presentation.blocks.map((entry) => entry.phrases[0].phrase.occurrenceId),
+    ['po_one', 'po_two']
+  );
+  assert.equal(presentation.blocks[0].phrases[0].phrase.gloss, '共同短语');
+  assert.equal(presentation.blocks[1].phrases[0].phrase.gloss, '第二次短语');
+  assert.equal(presentation.blocks[1].phrases[0].phrase.explanation, '第二次解释');
+  assert.equal(presentation.blocks[1].phrases[0].active, true);
+  assert.deepEqual(
+    presentation.blocks[1].phrases[0].sourceLines.map((entry) => entry.lineId),
+    ['l_shared_b']
+  );
+  assert.deepEqual(
+    presentation.blocks.map((entry) => entry.notes.map((note) => note.noteId)),
+    [['g_shared'], ['g_shared']]
+  );
+
+  const repeatedInBlock = analysisFixture({
+    lines: [
+      line('l_repeat_first', 0, 1000, '同じ文'),
+      line('l_repeat_middle', 1, 2000, '中間'),
+      line('l_repeat_second', 2, 3000, '同じ文')
+    ],
+    blocks: [block('b_repeat', ['l_repeat_first', 'l_repeat_middle', 'l_repeat_second'], 1000, 3000, '重复段')],
+    phrases: [
+      {
+        phraseId: 'p_twice',
+        kind: 'phrase',
+        surface: '同じ文',
+        role: '主题',
+        labels: [],
+        explanation: '同一块内重复',
+        gloss: '第一次',
+        confidence: 0.8,
+        occurrences: [
+          {
+            occurrenceId: 'po_first',
+            blockId: 'b_repeat',
+            sourceSegments: [{ lineId: 'l_repeat_first', start: 0, end: 3, text: '同じ文' }],
+            semanticOverride: { reason: '第一次出现。', gloss: '第一次' }
+          },
+          {
+            occurrenceId: 'po_second',
+            blockId: 'b_repeat',
+            sourceSegments: [{ lineId: 'l_repeat_second', start: 0, end: 3, text: '同じ文' }],
+            semanticOverride: { reason: '第二次出现。', gloss: '第二次' }
+          }
+        ]
+      }
+    ],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const repeatedDisplayLines = [
+    { time: 1, rawText: '同じ文', endTime: null },
+    { time: 2, rawText: '中間', endTime: null },
+    { time: 3, rawText: '同じ文', endTime: null }
+  ];
+  const secondOccurrence = buildGrammarPanelPresentation(repeatedInBlock, repeatedDisplayLines, 2);
+  const secondPhrase = secondOccurrence.blocks[0].phrases[0];
+  assert.equal(secondPhrase.phrase.occurrenceId, 'po_second');
+  assert.equal(secondPhrase.phrase.gloss, '第二次');
+  assert.equal(secondPhrase.active, true);
+
+  const inactiveOccurrence = buildGrammarPanelPresentation(repeatedInBlock, repeatedDisplayLines, 1);
+  assert.equal(inactiveOccurrence.blocks[0].phrases[0].phrase.occurrenceId, 'po_first');
+  assert.equal(inactiveOccurrence.blocks[0].phrases[0].active, false);
 });
 
 test('block source group：完整保留 block 内原文，不携带逐行译文/罗马音/结束时间', () => {
@@ -1230,7 +1561,7 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
   const waitForMeaning = async (meaning) => {
     const deadline = Date.now() + 1000;
     while (Date.now() < deadline) {
-      if (sidecar.result.value?.status === 'ready' && sidecar.result.value.analysis.blocks[0].meaning === meaning) {
+      if (sidecar.result.value?.status === 'ready' && sidecar.result.value.analysis.meaningUnits[0]?.text === meaning) {
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 5));

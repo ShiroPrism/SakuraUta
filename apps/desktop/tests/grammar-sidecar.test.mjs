@@ -86,7 +86,7 @@ async function makeAnalysis(songId, lrc, options = {}) {
   }));
   const analysis = {
     schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 1,
+    schemaVersion: 2,
     source: {
       lrcFile: options.lrcFile ?? 'song.lrc',
       songId,
@@ -95,22 +95,44 @@ async function makeAnalysis(songId, lrc, options = {}) {
       lrcProjectionHash: projection.lrcProjectionHash
     },
     lines,
-    blocks: [
-      {
-        blockId: 'b_all',
-        lineIds: lines.map((line) => line.lineId),
-        startTimeMs: lines[0].timeMs,
-        endTimeMs: lines.at(-1).timeMs,
-        meaning: '整块学习释义',
-        labels: [{ namespace: 'discourse', key: 'memory' }],
-        confidence: 0.9
-      }
-    ],
+    repetitionGroups: [],
+    meaningUnits: [],
+    blocks: [],
     phrases: [],
     relations: [],
     grammarNotes: [],
-    uncertainties: []
+    uncertainties: [],
+    extensions: { learnerLanguage: 'zh-CN' }
   };
+  const block = {
+    blockId: 'b_all',
+    lineIds: lines.map((line) => line.lineId),
+    startTimeMs: lines[0].timeMs,
+    endTimeMs: lines.at(-1).timeMs,
+    meaning: { parts: [] },
+    labels: [{ namespace: 'discourse', key: 'memory' }],
+    confidence: 0.9
+  };
+  analysis.blocks.push(block);
+  analysis.meaningUnits.push({
+    meaningUnitId: 'mu_all',
+    text: '整块学习释义',
+    labels: [],
+    confidence: 0.9,
+    occurrences: [
+      {
+        occurrenceId: 'muo_all',
+        blockId: 'b_all',
+        sourceSegments: lines.map((line) => ({
+          lineId: line.lineId,
+          start: 0,
+          end: [...line.text].length,
+          text: line.text
+        }))
+      }
+    ]
+  });
+  block.meaning = { parts: [{ meaningUnitOccurrenceId: 'muo_all' }] };
   options.mutate?.(analysis);
   return analysis;
 }
@@ -155,7 +177,7 @@ test('响应层不泄漏绝对路径：ready / stale / invalid 的 JSON 都不�
 
 test('ready：重复行 / 同时间戳 / emoji / 组合字符 / 跨行 phrase / 一行多块都合法', async () => {
   const lrc =
-    '[00:01.00]同じ\n[00:01.00]same timestamp translation\n[00:02.00]同じ\n[00:03.00]君😀が\n[00:04.00]か\u3099くせい\n';
+    '[00:01.00]同じ\n[00:01.00]same timestamp translation\n[00:02.00]同じ\n[00:03.00]君😀\n[00:04.00]か\u3099くせい\n';
   const fixture = await createFixture({ lrc });
   try {
     const analysis = await makeAnalysis(SONG_ID, lrc, {
@@ -165,23 +187,62 @@ test('ready：重复行 / 同时间戳 / emoji / 组合字符 / 跨行 phrase / 
           lineIds: [value.lines[2].lineId, value.lines[3].lineId],
           startTimeMs: value.lines[2].timeMs,
           endTimeMs: value.lines[3].timeMs,
-          meaning: '跨行语义块',
+          meaning: { parts: [{ meaningUnitOccurrenceId: 'muo_cross' }] },
           labels: [],
           confidence: 0.8
         });
+        value.meaningUnits.push({
+          meaningUnitId: 'mu_cross',
+          text: '跨行语义块',
+          labels: [],
+          confidence: 0.8,
+          occurrences: [
+            {
+              occurrenceId: 'muo_cross',
+              blockId: 'b_cross',
+              sourceSegments: [
+                {
+                  lineId: value.lines[2].lineId,
+                  start: 0,
+                  end: [...value.lines[2].text].length,
+                  text: value.lines[2].text
+                },
+                {
+                  lineId: value.lines[3].lineId,
+                  start: 0,
+                  end: [...value.lines[3].text].length,
+                  text: value.lines[3].text
+                }
+              ]
+            }
+          ]
+        });
         value.phrases.push({
           phraseId: 'p_cross',
-          blockIds: ['b_all', 'b_cross'],
           kind: 'phrase',
-          sourceSegments: [
-            { lineId: value.lines[2].lineId, start: 0, end: 2, text: '君😀' },
-            { lineId: value.lines[3].lineId, start: 0, end: 2, text: 'か\u3099' }
-          ],
           surface: '君😀か\u3099',
           role: 'phrase',
           labels: [],
           explanation: '跨行短语',
-          confidence: 0.8
+          confidence: 0.8,
+          occurrences: [
+            {
+              occurrenceId: 'po_cross_all',
+              blockId: 'b_all',
+              sourceSegments: [
+                { lineId: value.lines[2].lineId, start: 0, end: 2, text: '君😀' },
+                { lineId: value.lines[3].lineId, start: 0, end: 2, text: 'か\u3099' }
+              ]
+            },
+            {
+              occurrenceId: 'po_cross_block',
+              blockId: 'b_cross',
+              sourceSegments: [
+                { lineId: value.lines[2].lineId, start: 0, end: 2, text: '君😀' },
+                { lineId: value.lines[3].lineId, start: 0, end: 2, text: 'か\u3099' }
+              ]
+            }
+          ]
         });
         value.lines[3].languageSpans = [{ start: 0, end: 2, language: 'ja' }];
       }
@@ -272,18 +333,29 @@ test('invalid：非法 JSON / Schema / HTML 样文本 / 无效引用都稳定返
     await writeFile(fixture.sidecarPath, '{oops', 'utf8');
     assert.equal((await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).status, 'invalid');
 
-    const wrongVersion = await makeAnalysis(SONG_ID, lrc);
-    wrongVersion.schemaVersion = 2;
-    await writeAnalysis(fixture, wrongVersion);
+    const wrongSchema = await makeAnalysis(SONG_ID, lrc);
+    wrongSchema.schema = 'sakurauta.other-schema';
+    await writeAnalysis(fixture, wrongSchema);
     assert.equal((await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).status, 'invalid');
 
     const html = await makeAnalysis(SONG_ID, lrc, {
       mutate(value) {
-        value.blocks[0].meaning = '<img src=x onerror=alert(1)>';
+        value.meaningUnits[0].text = '<img src=x onerror=alert(1)>';
       }
     });
     await writeAnalysis(fixture, html);
     assert.equal((await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).status, 'invalid');
+
+    const deeplyNested = await makeAnalysis(SONG_ID, lrc);
+    let nestedValue = { leaf: true };
+    for (let depth = 0; depth < 200; depth += 1) {
+      nestedValue = { child: nestedValue };
+    }
+    deeplyNested.extensions.deep = nestedValue;
+    await writeAnalysis(fixture, deeplyNested);
+    const deeplyNestedResult = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(deeplyNestedResult.status, 'invalid');
+    assert.equal(deeplyNestedResult.code, 'schema-invalid');
 
     const dangling = await makeAnalysis(SONG_ID, lrc, {
       mutate(value) {
@@ -300,7 +372,23 @@ test('invalid：非法 JSON / Schema / HTML 样文本 / 无效引用都稳定返
     await writeAnalysis(fixture, dangling);
     const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
     assert.equal(result.status, 'invalid');
-    assert.equal(result.code, 'reference-invalid');
+    assert.equal(result.code, 'schema-invalid');
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('v1：显式返回 unsupported-schema-version，不进入 v2 结构校验', async () => {
+  const fixture = await createFixture();
+  try {
+    const v1 = await makeAnalysis(SONG_ID, '[00:01.00]君を想う\n');
+    v1.schemaVersion = 1;
+    await writeAnalysis(fixture, v1);
+    assert.deepEqual(await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID }), {
+      status: 'invalid',
+      code: 'unsupported-schema-version',
+      message: '语法分析文件是旧版 v1，请重新生成 Schema v2 文件。'
+    });
   } finally {
     await fixture.cleanup();
   }

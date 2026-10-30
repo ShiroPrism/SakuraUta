@@ -1,13 +1,15 @@
 import type {
-  GrammarAnalysisV1,
-  GrammarBlockV1,
+  GrammarAnalysisV2,
+  GrammarBlockV2,
   GrammarLabel,
-  GrammarNoteV1,
+  GrammarNoteV2,
+  GrammarPhraseOccurrence,
   GrammarPhraseKind,
-  GrammarPhraseV1,
-  GrammarRelationV1,
+  GrammarPhraseV2,
+  GrammarRelationV2,
   GrammarSidecarResult,
-  GrammarUncertaintyV1
+  GrammarSourceSegment,
+  GrammarUncertaintyV2
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 
@@ -43,7 +45,7 @@ export interface GrammarLabelPresentation {
 }
 
 export interface GrammarPhrasePresentation {
-  phrase: GrammarPhraseV1;
+  phrase: GrammarPhrasePresentationData;
   labels: GrammarLabelPresentation[];
   surfaceSegments: GrammarSurfaceSegment[];
   sourceLines: GrammarSourceLinePresentation[];
@@ -51,20 +53,29 @@ export interface GrammarPhrasePresentation {
 }
 
 export interface GrammarRelationPresentation {
-  relation: GrammarRelationV1;
+  relation: GrammarRelationV2;
   labels: GrammarLabelPresentation[];
   fromSurface: string;
   toSurface: string;
   active: boolean;
 }
 
+export type GrammarPhrasePresentationData = Omit<GrammarPhraseV2, 'occurrences'> & {
+  occurrenceId: string;
+  sourceSegments: GrammarSourceSegment[];
+};
+
+export type GrammarBlockPresentationData = Omit<GrammarBlockV2, 'meaning'> & {
+  meaning: string;
+};
+
 export interface GrammarBlockPresentation {
-  block: GrammarBlockV1;
+  block: GrammarBlockPresentationData;
   labels: GrammarLabelPresentation[];
   sourceLines: GrammarSourceLinePresentation[];
   phrases: GrammarPhrasePresentation[];
-  notes: GrammarNoteV1[];
-  uncertainties: GrammarUncertaintyV1[];
+  notes: GrammarNoteV2[];
+  uncertainties: GrammarUncertaintyV2[];
   relations: GrammarRelationPresentation[];
   active: boolean;
 }
@@ -160,7 +171,7 @@ const PHRASE_KIND_LABELS: Record<GrammarPhraseKind, string> = {
   discourse: '篇章'
 };
 
-const UNCERTAINTY_KIND_LABELS: Record<GrammarUncertaintyV1['kind'], string> = {
+const UNCERTAINTY_KIND_LABELS: Record<GrammarUncertaintyV2['kind'], string> = {
   ambiguity: '歧义',
   translation: '释义',
   syntax: '句法',
@@ -285,7 +296,7 @@ export function grammarPhraseKindLabel(kind: GrammarPhraseKind): string {
   return PHRASE_KIND_LABELS[kind] ?? kind;
 }
 
-export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV1['kind']): string {
+export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV2['kind']): string {
   return UNCERTAINTY_KIND_LABELS[kind] ?? kind;
 }
 
@@ -316,15 +327,19 @@ export function grammarRoleText(role: string | null | undefined): string | null 
 /**
  * 把短语 `surface` 与会话内的当前行映射成只读字符区间。
  *
- * `surface` 是生成器给的可读拼接串，不保证等于 source segments 的原文；
+ * Schema v2 保证 `surface` 与每个 occurrence 的 source segments NFC 相等；
  * 因此本函数不做跨行 substring 推断，只返回可安全高亮的整段文本。
  */
 export function buildSurfaceSegments(surface: string, active: boolean): GrammarSurfaceSegment[] {
   return surface.length > 0 ? [{ text: surface, active }] : [];
 }
 
-function phraseSourceOrder(phrase: GrammarPhraseV1, sourceOrderByLineId: Map<string, number>): number {
-  const orders = phrase.sourceSegments
+function occurrenceSourceOrder(
+  occurrences: readonly GrammarPhraseOccurrence[],
+  sourceOrderByLineId: ReadonlyMap<string, number>
+): number {
+  const orders = occurrences
+    .flatMap((occurrence) => occurrence.sourceSegments)
     .map((segment) => sourceOrderByLineId.get(segment.lineId))
     .filter((order): order is number => order !== undefined);
   return orders.length > 0 ? Math.min(...orders) : Number.MAX_SAFE_INTEGER;
@@ -334,8 +349,8 @@ function analysisKey(timeMs: number, text: string): string {
   return `${timeMs}\0${text}`;
 }
 
-function buildAnalysisCandidatesByKey(analysis: GrammarAnalysisV1): Map<string, GrammarAnalysisV1['lines']> {
-  const candidatesByKey = new Map<string, GrammarAnalysisV1['lines']>();
+function buildAnalysisCandidatesByKey(analysis: GrammarAnalysisV2): Map<string, GrammarAnalysisV2['lines']> {
+  const candidatesByKey = new Map<string, GrammarAnalysisV2['lines']>();
   for (const line of analysis.lines) {
     const key = analysisKey(line.timeMs, line.text);
     const candidates = candidatesByKey.get(key) ?? [];
@@ -363,7 +378,7 @@ function buildDisplayIndicesByKey(displayLines: readonly DisplayLyricLine[]): Ma
  * Ambiguous rows stay readable but never borrow another row's display facts.
  */
 function buildDisplayLineMatchByGrammarLineId(
-  analysis: GrammarAnalysisV1,
+  analysis: GrammarAnalysisV2,
   displayLines: readonly DisplayLyricLine[]
 ): Map<string, { displayLineIndex: number; time: number }> {
   const analysisCandidatesByKey = buildAnalysisCandidatesByKey(analysis);
@@ -388,7 +403,7 @@ function buildDisplayLineMatchByGrammarLineId(
 }
 
 function presentGrammarLine(
-  line: GrammarAnalysisV1['lines'][number],
+  line: GrammarAnalysisV2['lines'][number],
   match: { displayLineIndex: number; time: number } | undefined
 ): GrammarLinePresentation {
   return {
@@ -409,7 +424,7 @@ function presentGrammarLine(
  * analysis，renderer 不重算 hash、不重解析 LRC。
  */
 export function mapDisplayLinesToGrammarLines(
-  analysis: GrammarAnalysisV1,
+  analysis: GrammarAnalysisV2,
   displayLines: readonly DisplayLyricLine[]
 ): GrammarLinePresentation[] {
   const linesByTimeAndText = buildAnalysisCandidatesByKey(analysis);
@@ -441,7 +456,7 @@ export function mapDisplayLinesToGrammarLines(
  * `timeMs + 正文` 唯一命中的 sidecar 行；零条或多条都是 null，不做任何兜底猜测。
  */
 export function resolveActiveGrammarLineId(
-  analysis: GrammarAnalysisV1,
+  analysis: GrammarAnalysisV2,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): string | null {
@@ -455,7 +470,7 @@ export function resolveActiveGrammarLineId(
 }
 
 export function resolveActiveGrammarLineIds(
-  analysis: GrammarAnalysisV1,
+  analysis: GrammarAnalysisV2,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): string[] {
@@ -463,47 +478,91 @@ export function resolveActiveGrammarLineIds(
   return lineId ? [lineId] : [];
 }
 
+function effectiveMeaningUnitTextById(analysis: GrammarAnalysisV2): Map<string, string> {
+  const result = new Map<string, string>();
+  for (const unit of analysis.meaningUnits) {
+    for (const occurrence of unit.occurrences) {
+      result.set(occurrence.occurrenceId, occurrence.semanticOverride?.text ?? unit.text);
+    }
+  }
+  return result;
+}
+
+function effectiveBlockMeaning(block: GrammarBlockV2, textByOccurrenceId: ReadonlyMap<string, string>): string {
+  return block.meaning.parts
+    .map((part) => `${part.textBefore ?? ''}${textByOccurrenceId.get(part.meaningUnitOccurrenceId) ?? ''}`)
+    .join('');
+}
+
+function pickPhraseOccurrence(
+  occurrences: readonly GrammarPhraseOccurrence[],
+  activeLineIds: ReadonlySet<string>
+): GrammarPhraseOccurrence {
+  return (
+    occurrences.find((occurrence) => occurrence.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))) ??
+    occurrences[0]
+  );
+}
+
+function phraseOccurrenceData(
+  phrase: GrammarPhraseV2,
+  occurrence: GrammarPhraseOccurrence
+): GrammarPhrasePresentationData {
+  const override = occurrence.semanticOverride;
+  return {
+    phraseId: phrase.phraseId,
+    kind: phrase.kind,
+    surface: phrase.surface,
+    role: override?.role ?? phrase.role,
+    labels: override?.labels ?? phrase.labels,
+    explanation: override?.explanation ?? phrase.explanation,
+    gloss: override?.gloss ?? phrase.gloss,
+    confidence: phrase.confidence,
+    alternatives: override?.alternatives ?? phrase.alternatives,
+    notes: override?.notes ?? phrase.notes,
+    occurrenceId: occurrence.occurrenceId,
+    sourceSegments: occurrence.sourceSegments
+  };
+}
+
+function scopeAppliesToBlock(
+  scope: GrammarNoteV2['scope'],
+  blockId: string,
+  phraseById: ReadonlyMap<string, GrammarPhraseV2>
+): boolean {
+  if (!scope.blockIds.includes(blockId)) {
+    return false;
+  }
+  if (scope.occurrenceIds === undefined) {
+    return true;
+  }
+  const phrase = scope.phraseId === undefined ? undefined : phraseById.get(scope.phraseId);
+  return Boolean(
+    phrase?.occurrences.some(
+      (occurrence) => occurrence.blockId === blockId && scope.occurrenceIds?.includes(occurrence.occurrenceId)
+    )
+  );
+}
+
 /**
  * 生成纯展示投影。顺序规则固定为：
  * - blocks：startTimeMs，然后文档顺序；
- * - phrases：首个 source segment 的行 sourceOrder，然后文档顺序。
+ * - phrases：块内 occurrence 的首个 source segment 行 sourceOrder，然后文档顺序。
  *
  * 一条播放行可以同时命中多个 block / phrase，全部保留（不"选一个"）。
  */
 export function buildGrammarPanelPresentation(
-  analysis: GrammarAnalysisV1,
+  analysis: GrammarAnalysisV2,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): GrammarPanelPresentation {
   const sourceOrderByLineId = new Map(analysis.lines.map((line) => [line.lineId, line.sourceOrder]));
   const analysisLineById = new Map(analysis.lines.map((line) => [line.lineId, line]));
   const activeLineIds = new Set(resolveActiveGrammarLineIds(analysis, displayLines, activeLyricIndex));
+  const phraseById = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase]));
+  const meaningTextByOccurrenceId = effectiveMeaningUnitTextById(analysis);
 
   const phraseDocumentOrder = new Map(analysis.phrases.map((phrase, index) => [phrase.phraseId, index]));
-  const phraseOrder = new Map(
-    [...analysis.phrases]
-      .map((phrase) => ({
-        phrase,
-        start: phraseSourceOrder(phrase, sourceOrderByLineId),
-        documentOrder: phraseDocumentOrder.get(phrase.phraseId) ?? Number.MAX_SAFE_INTEGER
-      }))
-      .sort((left, right) => left.start - right.start || left.documentOrder - right.documentOrder)
-      .map((entry, index) => [entry.phrase.phraseId, index])
-  );
-
-  const notesByBlock = new Map<string, GrammarNoteV1[]>();
-  for (const note of analysis.grammarNotes) {
-    const list = notesByBlock.get(note.scope.blockId) ?? [];
-    list.push(note);
-    notesByBlock.set(note.scope.blockId, list);
-  }
-
-  const uncertaintiesByBlock = new Map<string, GrammarUncertaintyV1[]>();
-  for (const uncertainty of analysis.uncertainties) {
-    const list = uncertaintiesByBlock.get(uncertainty.scope.blockId) ?? [];
-    list.push(uncertainty);
-    uncertaintiesByBlock.set(uncertainty.scope.blockId, list);
-  }
 
   const phraseSurface = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase.surface]));
   const relations: GrammarRelationPresentation[] = analysis.relations.map((relation) => ({
@@ -513,7 +572,11 @@ export function buildGrammarPanelPresentation(
     toSurface: phraseSurface.get(relation.toPhraseId) ?? relation.toPhraseId,
     active: analysis.phrases
       .filter((phrase) => phrase.phraseId === relation.fromPhraseId || phrase.phraseId === relation.toPhraseId)
-      .some((phrase) => phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId)))
+      .some((phrase) =>
+        phrase.occurrences.some((occurrence) =>
+          occurrence.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))
+        )
+      )
   }));
 
   const blocks = [...analysis.blocks]
@@ -521,32 +584,43 @@ export function buildGrammarPanelPresentation(
     .sort((left, right) => left.block.startTimeMs - right.block.startTimeMs || left.documentOrder - right.documentOrder)
     .map(({ block }) => {
       const phrases = analysis.phrases
-        .filter((phrase) => phrase.blockIds.includes(block.blockId))
+        .map((phrase) => {
+          const occurrences = phrase.occurrences.filter((occurrence) => occurrence.blockId === block.blockId);
+          return {
+            phrase,
+            occurrences,
+            sourceOrder: occurrenceSourceOrder(occurrences, sourceOrderByLineId)
+          };
+        })
+        .filter((entry) => entry.occurrences.length > 0)
         .sort(
           (left, right) =>
-            (phraseOrder.get(left.phraseId) ?? 0) - (phraseOrder.get(right.phraseId) ?? 0) ||
-            (phraseDocumentOrder.get(left.phraseId) ?? 0) - (phraseDocumentOrder.get(right.phraseId) ?? 0)
+            left.sourceOrder - right.sourceOrder ||
+            (phraseDocumentOrder.get(left.phrase.phraseId) ?? Number.MAX_SAFE_INTEGER) -
+              (phraseDocumentOrder.get(right.phrase.phraseId) ?? Number.MAX_SAFE_INTEGER)
         )
-        .map((phrase) => ({
-          phrase,
-          labels: presentGrammarLabels(phrase.labels),
-          surfaceSegments: buildSurfaceSegments(
-            phrase.surface,
-            phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))
-          ),
-          sourceLines: phrase.sourceSegments.map((segment) => {
-            const line = analysisLineById.get(segment.lineId);
-            return {
-              lineId: segment.lineId,
-              sourceOrder: line?.sourceOrder ?? Number.MAX_SAFE_INTEGER,
-              time: (line?.timeMs ?? 0) / 1000,
-              text: line?.text ?? '',
-              segmentText: segment.text,
-              active: activeLineIds.has(segment.lineId)
-            };
-          }),
-          active: phrase.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))
-        }));
+        .map(({ phrase, occurrences }) => {
+          const occurrence = pickPhraseOccurrence(occurrences, activeLineIds);
+          const phraseData = phraseOccurrenceData(phrase, occurrence);
+          const active = phraseData.sourceSegments.some((segment) => activeLineIds.has(segment.lineId));
+          return {
+            phrase: phraseData,
+            labels: presentGrammarLabels(phraseData.labels),
+            surfaceSegments: buildSurfaceSegments(phraseData.surface, active),
+            sourceLines: phraseData.sourceSegments.map((segment) => {
+              const line = analysisLineById.get(segment.lineId);
+              return {
+                lineId: segment.lineId,
+                sourceOrder: line?.sourceOrder ?? Number.MAX_SAFE_INTEGER,
+                time: (line?.timeMs ?? 0) / 1000,
+                text: line?.text ?? '',
+                segmentText: segment.text,
+                active: activeLineIds.has(segment.lineId)
+              };
+            }),
+            active
+          };
+        });
 
       const blockPhraseIds = new Set(phrases.map((phrase) => phrase.phrase.phraseId));
       const blockRelations = relations.filter(
@@ -577,13 +651,20 @@ export function buildGrammarPanelPresentation(
           active: lineRecord.active
         }));
 
+      const blockPresentation: GrammarBlockPresentationData = {
+        ...block,
+        meaning: effectiveBlockMeaning(block, meaningTextByOccurrenceId)
+      };
+
       return {
-        block,
+        block: blockPresentation,
         labels: presentGrammarLabels(block.labels),
         sourceLines,
         phrases,
-        notes: notesByBlock.get(block.blockId) ?? [],
-        uncertainties: uncertaintiesByBlock.get(block.blockId) ?? [],
+        notes: analysis.grammarNotes.filter((note) => scopeAppliesToBlock(note.scope, block.blockId, phraseById)),
+        uncertainties: analysis.uncertainties.filter((uncertainty) =>
+          scopeAppliesToBlock(uncertainty.scope, block.blockId, phraseById)
+        ),
         relations: blockRelations,
         active: block.lineIds.some((lineId) => activeLineIds.has(lineId))
       };
@@ -610,7 +691,7 @@ export function buildGrammarPanelPresentation(
  * Metadata is identified only by its explicit label fact. Timing, blockId text,
  * and meaning content are deliberately not heuristics for this decision.
  */
-export function isGrammarMetadataBlock(block: GrammarBlockV1): boolean {
+export function isGrammarMetadataBlock(block: Pick<GrammarBlockPresentationData, 'labels'>): boolean {
   return block.labels.some((label) => label.namespace === 'discourse' && label.key === 'metadata');
 }
 
@@ -618,7 +699,9 @@ export function isGrammarMetadataBlock(block: GrammarBlockV1): boolean {
  * A learning block overlaps when any of its source lines also belongs to a
  * different learning block. Metadata never contributes overlap noise.
  */
-export function findOverlappingGrammarBlockIds(blocks: readonly GrammarBlockV1[]): Set<string> {
+export function findOverlappingGrammarBlockIds(
+  blocks: readonly Pick<GrammarBlockPresentationData, 'blockId' | 'lineIds' | 'labels'>[]
+): Set<string> {
   const learningBlocks = blocks.filter((block) => !isGrammarMetadataBlock(block));
   const ownersByLineId = new Map<string, Set<string>>();
   for (const block of learningBlocks) {
@@ -701,7 +784,9 @@ export function grammarBlockOverviewFacts(block: GrammarBlockPresentation): Gram
  * Preview uses the complete block range and only accepts a finite,
  * non-negative, strictly positive interval.
  */
-export function getGrammarBlockPreviewRange(block: GrammarBlockV1): GrammarBlockPreviewRange | null {
+export function getGrammarBlockPreviewRange(
+  block: Pick<GrammarBlockV2, 'startTimeMs' | 'endTimeMs'>
+): GrammarBlockPreviewRange | null {
   const { startTimeMs, endTimeMs } = block;
   if (!Number.isFinite(startTimeMs) || !Number.isFinite(endTimeMs) || startTimeMs < 0 || endTimeMs <= startTimeMs) {
     return null;

@@ -1,6 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": {
     "lrcFile": "source.lrc",
     "songId": "Fixture - Unicode Edge",
@@ -49,13 +49,74 @@
       "language": "ja"
     }
   ],
+  "repetitionGroups": [],
+  "meaningUnits": [
+    {
+      "meaningUnitId": "mu_all_edge",
+      "text": "Unicode 与重复行边界夹具。",
+      "labels": [],
+      "confidence": 1,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_all_edge",
+          "blockId": "b_all_edge",
+          "sourceSegments": [
+            {
+              "lineId": "l_f6960855204db522",
+              "start": 0,
+              "end": 3,
+              "text": "😀é"
+            },
+            {
+              "lineId": "l_e42cab7a3a0a1d06",
+              "start": 0,
+              "end": 4,
+              "text": "same"
+            },
+            {
+              "lineId": "l_382e4bdca7aa352e",
+              "start": 0,
+              "end": 4,
+              "text": "same"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "meaningUnitId": "mu_unicode",
+      "text": "表情与组合字符按码点计数。",
+      "labels": [],
+      "confidence": 1,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_unicode",
+          "blockId": "b_unicode",
+          "sourceSegments": [
+            {
+              "lineId": "l_f6960855204db522",
+              "start": 0,
+              "end": 3,
+              "text": "😀é"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "blocks": [
     {
       "blockId": "b_all_edge",
       "lineIds": ["l_f6960855204db522", "l_e42cab7a3a0a1d06", "l_382e4bdca7aa352e"],
       "startTimeMs": 10000,
       "endTimeMs": 30000,
-      "meaning": "Unicode 与重复行边界夹具。",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_all_edge"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "test",
@@ -69,7 +130,13 @@
       "lineIds": ["l_f6960855204db522"],
       "startTimeMs": 10000,
       "endTimeMs": 10000,
-      "meaning": "表情与组合字符按码点计数。",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_unicode"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "unicode",
@@ -82,16 +149,7 @@
   "phrases": [
     {
       "phraseId": "p_unicode",
-      "blockIds": ["b_all_edge", "b_unicode"],
       "kind": "token",
-      "sourceSegments": [
-        {
-          "lineId": "l_f6960855204db522",
-          "start": 0,
-          "end": 1,
-          "text": "😀"
-        }
-      ],
       "surface": "😀",
       "role": "emoji_token",
       "labels": [
@@ -101,26 +159,37 @@
         }
       ],
       "explanation": "emoji 只占一个码点；组合字符同样按码点计。",
-      "confidence": 1
+      "confidence": 1,
+      "occurrences": [
+        {
+          "occurrenceId": "po_unicode_1",
+          "blockId": "b_all_edge",
+          "sourceSegments": [
+            {
+              "lineId": "l_f6960855204db522",
+              "start": 0,
+              "end": 1,
+              "text": "😀"
+            }
+          ]
+        },
+        {
+          "occurrenceId": "po_unicode_2",
+          "blockId": "b_unicode",
+          "sourceSegments": [
+            {
+              "lineId": "l_f6960855204db522",
+              "start": 0,
+              "end": 1,
+              "text": "😀"
+            }
+          ]
+        }
+      ]
     },
     {
       "phraseId": "p_same",
-      "blockIds": ["b_all_edge"],
       "kind": "phrase",
-      "sourceSegments": [
-        {
-          "lineId": "l_e42cab7a3a0a1d06",
-          "start": 0,
-          "end": 4,
-          "text": "same"
-        },
-        {
-          "lineId": "l_382e4bdca7aa352e",
-          "start": 0,
-          "end": 4,
-          "text": "same"
-        }
-      ],
       "surface": "samesame",
       "role": "duplicate_sequence",
       "labels": [
@@ -130,7 +199,27 @@
         }
       ],
       "explanation": "相同文本位于不同时间戳，因此引用可区分。",
-      "confidence": 1
+      "confidence": 1,
+      "occurrences": [
+        {
+          "occurrenceId": "po_same_1",
+          "blockId": "b_all_edge",
+          "sourceSegments": [
+            {
+              "lineId": "l_e42cab7a3a0a1d06",
+              "start": 0,
+              "end": 4,
+              "text": "same"
+            },
+            {
+              "lineId": "l_382e4bdca7aa352e",
+              "start": 0,
+              "end": 4,
+              "text": "same"
+            }
+          ]
+        }
+      ]
     }
   ],
   "relations": [],
@@ -138,7 +227,7 @@
     {
       "noteId": "g_unicode",
       "scope": {
-        "blockId": "b_unicode",
+        "blockIds": ["b_unicode"],
         "phraseId": "p_unicode"
       },
       "explanation": "该区间使用 Unicode 码点索引，而不是 UTF-16 单元。",
@@ -151,5 +240,8 @@
       "confidence": 1
     }
   ],
-  "uncertainties": []
+  "uncertainties": [],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  }
 }

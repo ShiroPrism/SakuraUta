@@ -52,6 +52,12 @@ separate disposable copy of a local audio file with the same basenames.
       continue unchanged.
 - [ ] Replace the sidecar with malformed JSON. The status becomes `invalid`
       with a quiet diagnostic; nothing throws and lyrics/playback remain usable.
+- [ ] Replace the sidecar with the committed Schema v1 fixture. The status
+      becomes `invalid/unsupported-schema-version` and asks for regeneration;
+      lyrics, translations, search, and playback remain usable.
+- [ ] Use the `tokimeki` fixture. Three exact chorus occurrences share one
+      canonical phrase/meaning while the changed tails and explicit override
+      remain block-specific.
 - [ ] Change the original source line (or use `stale-source.lrc`). The status
       becomes `stale`; the original lyrics and playback still work.
 - [ ] Restore the valid sidecar. The status returns to `ready`.
@@ -86,10 +92,10 @@ enabled in a release build.
 
 | Check | Result | Notes |
 | --- | --- | --- |
-| Structural fixture gate | Pass | `pnpm check:lyrics-grammar`, 13/13 |
+| Structural fixture gate | Pass | `pnpm check:lyrics-grammar`, 17/17 |
 | Generator 29 tests | External | Run `python <generator>/scripts/selftest.py` in the generator checkout |
-| Core tests | Pass | `pnpm --filter @okashi/core test`, 46/46 |
-| Renderer tests | Pass | `pnpm check:renderer`, 230 pass / 1 conditional symlink skip |
+| Core tests | Pass | `pnpm --filter @okashi/core test`, 50/50 |
+| Renderer tests | Pass | `pnpm check:renderer`, 277 pass / 1 conditional symlink skip |
 | Desktop typecheck/build | Pass | `pnpm --filter @okashi/desktop build` |
 | Architecture gate | Pass | `pnpm check:architecture` |
 | Manual language review | Recorded | `MANUAL-QUALITY.md` |

@@ -1,6 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 2,
+  "schemaVersion": 1,
   "source": {
     "lrcFile": "source.lrc",
     "songId": "Fixture - Japanese Promise",

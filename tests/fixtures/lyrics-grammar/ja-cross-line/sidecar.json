@@ -1,6 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "source": {
     "lrcFile": "source.lrc",
     "songId": "Fixture - Japanese Promise",
@@ -46,13 +46,80 @@
       "language": "ja"
     }
   ],
+  "repetitionGroups": [],
+  "meaningUnits": [
+    {
+      "meaningUnitId": "mu_sentence",
+      "text": "你给我的那个小小约定，我至今仍记得。",
+      "labels": [],
+      "confidence": 0.94,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_sentence",
+          "blockId": "b_sentence",
+          "sourceSegments": [
+            {
+              "lineId": "l_b9a7b78579cb568f",
+              "start": 0,
+              "end": 5,
+              "text": "君がくれた"
+            },
+            {
+              "lineId": "l_514ca07d16f17fd0",
+              "start": 0,
+              "end": 6,
+              "text": "小さな約束を"
+            },
+            {
+              "lineId": "l_7420f4f661e24064",
+              "start": 0,
+              "end": 8,
+              "text": "今でも覚えている"
+            },
+            {
+              "lineId": "l_6886e9219b28383b",
+              "start": 0,
+              "end": 5,
+              "text": "君がくれた"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "meaningUnitId": "mu_memory",
+      "text": "记忆状态从过去持续到现在。",
+      "labels": [],
+      "confidence": 0.86,
+      "occurrences": [
+        {
+          "occurrenceId": "muo_memory",
+          "blockId": "b_memory",
+          "sourceSegments": [
+            {
+              "lineId": "l_7420f4f661e24064",
+              "start": 0,
+              "end": 8,
+              "text": "今でも覚えている"
+            }
+          ]
+        }
+      ]
+    }
+  ],
   "blocks": [
     {
       "blockId": "b_sentence",
       "lineIds": ["l_b9a7b78579cb568f", "l_514ca07d16f17fd0", "l_7420f4f661e24064", "l_6886e9219b28383b"],
       "startTimeMs": 1000,
       "endTimeMs": 7000,
-      "meaning": "你给我的那个小小约定，我至今仍记得。",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_sentence"
+          }
+        ]
+      },
       "register": "reflective",
       "labels": [
         {
@@ -67,7 +134,13 @@
       "lineIds": ["l_7420f4f661e24064"],
       "startTimeMs": 5000,
       "endTimeMs": 5000,
-      "meaning": "记忆状态从过去持续到现在。",
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_memory"
+          }
+        ]
+      },
       "labels": [
         {
           "namespace": "aspect",
@@ -80,22 +153,7 @@
   "phrases": [
     {
       "phraseId": "p_promise",
-      "blockIds": ["b_sentence"],
       "kind": "phrase",
-      "sourceSegments": [
-        {
-          "lineId": "l_b9a7b78579cb568f",
-          "start": 0,
-          "end": 5,
-          "text": "君がくれた"
-        },
-        {
-          "lineId": "l_514ca07d16f17fd0",
-          "start": 0,
-          "end": 5,
-          "text": "小さな約束"
-        }
-      ],
       "surface": "君がくれた小さな約束",
       "role": "object_noun_phrase",
       "labels": [
@@ -105,21 +163,32 @@
         }
       ],
       "explanation": "「君がくれた」修饰跨行出现的「小さな約束」。",
-      "gloss": "the little promise you gave me",
-      "confidence": 0.91
+      "gloss": "你给我的小小约定",
+      "confidence": 0.91,
+      "occurrences": [
+        {
+          "occurrenceId": "po_promise_1",
+          "blockId": "b_sentence",
+          "sourceSegments": [
+            {
+              "lineId": "l_b9a7b78579cb568f",
+              "start": 0,
+              "end": 5,
+              "text": "君がくれた"
+            },
+            {
+              "lineId": "l_514ca07d16f17fd0",
+              "start": 0,
+              "end": 5,
+              "text": "小さな約束"
+            }
+          ]
+        }
+      ]
     },
     {
       "phraseId": "p_remember",
-      "blockIds": ["b_sentence", "b_memory"],
       "kind": "clause",
-      "sourceSegments": [
-        {
-          "lineId": "l_7420f4f661e24064",
-          "start": 0,
-          "end": 8,
-          "text": "今でも覚えている"
-        }
-      ],
       "surface": "今でも覚えている",
       "role": "predicate_clause",
       "labels": [
@@ -129,21 +198,38 @@
         }
       ],
       "explanation": "持续体表达记忆状态仍在延续。",
-      "gloss": "still remember",
-      "confidence": 0.88
+      "gloss": "至今仍记得",
+      "confidence": 0.88,
+      "occurrences": [
+        {
+          "occurrenceId": "po_remember_1",
+          "blockId": "b_sentence",
+          "sourceSegments": [
+            {
+              "lineId": "l_7420f4f661e24064",
+              "start": 0,
+              "end": 8,
+              "text": "今でも覚えている"
+            }
+          ]
+        },
+        {
+          "occurrenceId": "po_remember_2",
+          "blockId": "b_memory",
+          "sourceSegments": [
+            {
+              "lineId": "l_7420f4f661e24064",
+              "start": 0,
+              "end": 8,
+              "text": "今でも覚えている"
+            }
+          ]
+        }
+      ]
     },
     {
       "phraseId": "p_repeat",
-      "blockIds": ["b_sentence"],
       "kind": "phrase",
-      "sourceSegments": [
-        {
-          "lineId": "l_6886e9219b28383b",
-          "start": 0,
-          "end": 5,
-          "text": "君がくれた"
-        }
-      ],
       "surface": "君がくれた",
       "role": "repeated_noun_phrase",
       "labels": [
@@ -153,7 +239,21 @@
         }
       ],
       "explanation": "重复出现的短语与开头形成回环。",
-      "confidence": 0.83
+      "confidence": 0.83,
+      "occurrences": [
+        {
+          "occurrenceId": "po_repeat_1",
+          "blockId": "b_sentence",
+          "sourceSegments": [
+            {
+              "lineId": "l_6886e9219b28383b",
+              "start": 0,
+              "end": 5,
+              "text": "君がくれた"
+            }
+          ]
+        }
+      ]
     }
   ],
   "relations": [
@@ -176,7 +276,7 @@
     {
       "noteId": "g_te_iru",
       "scope": {
-        "blockId": "b_sentence",
+        "blockIds": ["b_sentence"],
         "phraseId": "p_remember"
       },
       "explanation": "「覚えている」表示记忆状态持续。",
@@ -193,12 +293,15 @@
     {
       "uncertaintyId": "u_subject",
       "scope": {
-        "blockId": "b_sentence"
+        "blockIds": ["b_sentence"]
       },
       "kind": "ambiguity",
       "message": "日语省略了主语。",
       "alternatives": ["我", "说话者", "未明示主体"],
       "confidence": 0.7
     }
-  ]
+  ],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  }
 }

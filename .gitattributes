@@ -12,3 +12,14 @@
 # core.autocrlf=true by default, which would turn their LF endings into CRLF
 # and make the accepted translation baseline fail despite identical content.
 tests/fixtures/lyrics-grammar/**/*.lrc text eol=lf
+
+# Trellis 工作流脚本是 vendored 工具，不计入 GitHub 语言统计
+.trellis/scripts/** linguist-vendored
+
+# 任务、规范、工作流、journal 属于文档，不计入语言统计
+.trellis/tasks/** linguist-documentation
+.trellis/workspace/** linguist-documentation
+.trellis/spec/** linguist-documentation
+.trellis/agents/** linguist-documentation
+.trellis/workflow.md linguist-documentation
+.trellis/config.yaml linguist-documentation

@@ -12,16 +12,20 @@ apps/desktop/release.prev-*
 apps/desktop/.deploy-app
 coverage/
 .*/
+# Trellis：放行项目状态；本地身份 / 运行时 / 备份由 .trellis/.gitignore 排除
 !.trellis/
+# 活跃任务保持本地；已归档任务进入版本历史
+.trellis/tasks/*
+!.trellis/tasks/archive/
+!.trellis/tasks/archive/**
 # Trellis 运行时产物不入库（归档任务与会话日志需追踪）
 .trellis/.backup-*
 .trellis/worktrees/
 .trellis/.template-hashes.json
 .trellis/.runtime/
 .trellis/.cache/
-# Trellis 安装/升级管理的本地工具目录，不属于仓库协作产物。
-# 仅锚定 .trellis 下路径；根 scripts/ 是项目开发工具，必须继续跟踪。
-/.trellis/scripts/
+# Trellis 工作流脚本随仓库跟踪，但由上游 Trellis 维护（linguist-vendored，见根 .gitattributes）；
+# 根 scripts/ 是本项目开发工具，同样继续跟踪。
 .vscode/
 resource/
 other/

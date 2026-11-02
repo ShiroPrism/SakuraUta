@@ -29,6 +29,7 @@ import {
   dictionaryDownloadUrl,
   findTokenizerDictionary
 } from './dict-catalog.js';
+import type { LanguageCode } from './language.js';
 
 /**
  * 判定"词典目录可用"的必需文件；缺任一项即视为未安装/半成品。
@@ -134,6 +135,37 @@ export async function inspectDictionary(options: {
     upToDate:
       installed && pinnedVersion === options.version && pin === pinContent(options.version, spec?.sha256 ?? null)
   };
+}
+
+/**
+ * 探测**本机实际可用的分词语种**（索引侧 enrich 的准入判据）。
+ *
+ * 判据是**目录完整性**（`REQUIRED_DICT_FILES` 五个文件齐备，与
+ * `lindera-analyzer.ts` 加载词典时引擎真正要读的东西一致），**刻意不用
+ * `inspectDictionary().upToDate`**：`upToDate` 还要求 pin 与绑定版本 + 期望 sha256
+ * 完全命中，会把手工解压 / 旧 pin 但完全能加载的目录误判为「未安装」，进而让
+ * enrich 无谓跳过整种语言。
+ *
+ * `en` 恒在返回集合里——英文走正则 tokenizer，不依赖任何词典资产。
+ */
+export function inspectInstalledLanguages(options: {
+  /** 词典根目录（`data/dicts`）。 */
+  dictDir: string;
+  /** 当前日语词典选择（决定 `lindera-<jaDictKind>`，与查询/索引侧同源）。 */
+  jaDictKind: string;
+}): ReadonlySet<LanguageCode> {
+  const probes: readonly (readonly [Exclude<LanguageCode, 'en'>, string])[] = [
+    ['ja', options.jaDictKind],
+    ['ko', 'ko-dic'],
+    ['zh', 'cc-cedict']
+  ];
+  const available = new Set<LanguageCode>(['en']);
+  for (const [language, dictId] of probes) {
+    if (directoryLooksComplete(path.join(options.dictDir, dictionaryDirName(dictId)))) {
+      available.add(language);
+    }
+  }
+  return available;
 }
 
 /** 目标盘可用字节数（取不到时返回 null，调用方跳过空间校验）。 */

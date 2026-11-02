@@ -14,6 +14,7 @@ import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okash
 import {
   DEFAULT_JA_DICT_KIND,
   LinderaAnalyzer,
+  inspectInstalledLanguages,
   tokenizeFallback,
   detectLanguage,
   detectSongPrimaryLanguage,
@@ -315,6 +316,15 @@ export interface SqliteIndexerOptions {
    * 用于构造内置分析器；未传则用 `@okashi/jp-nlp` 的默认值（ipadic）。
    */
   jaDictKind?: string;
+  /**
+   * 可选：本次索引可用的语言集合；缺省时按 `dictDir` + `jaDictKind` 现场探测
+   * （`inspectInstalledLanguages`，判据是词典目录完整性）。
+   *
+   * 只影响 `enrichTokens`：不可用语言的行**不分析、不写缓存、不写 token**
+   * （缺词典时写进 `line_token_cache` 的 fallback 会被永久烙住 —— `rebuild` 不清该表）。
+   * `en`（正则 tokenizer）与 `route === null`（纯符号）不依赖词典，不受本集合约束。
+   */
+  availableLanguages?: ReadonlySet<LanguageCode>;
   /** 文件系统 stat 池上限（扫描阶段，ADR-0016）。默认 1（串行，对齐 SPlayer；U 盘保持默认，健康盘可调高）。 */
   scanConcurrency?: number;
   /** LRC 读取与解析池上限（昂贵处理阶段，ADR-0016）。默认 1（串行）。 */
@@ -338,6 +348,11 @@ export class SqliteIndexer implements Indexer {
   private readonly analyzer: JpNlpAnalyzer;
   /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
   private readonly jaDictKind: string;
+  /**
+   * 调用方注入的可用语言集合（缺省 = enrich 现场探测词典目录）。
+   * 注入形态给测试与「已知本机词典状态」的调用方用，避免 enrich 依赖磁盘布局。
+   */
+  private readonly availableLanguages?: ReadonlySet<LanguageCode>;
   private readonly scanConcurrency: number;
   private readonly processConcurrency: number;
   private readonly commitEverySongs: number;
@@ -391,6 +406,7 @@ export class SqliteIndexer implements Indexer {
         })();
     this.analyzer = options.analyzer ?? new LinderaAnalyzer(analyzerOptions ?? undefined);
     this.jaDictKind = options.jaDictKind ?? DEFAULT_JA_DICT_KIND;
+    this.availableLanguages = options.availableLanguages;
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 1);
     this.processConcurrency = Math.max(1, options.processConcurrency ?? 1);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
@@ -1253,6 +1269,10 @@ export class SqliteIndexer implements Indexer {
    * 两阶段入库的第二阶段（ADR-0007）：后台把兜底 token 替换为真实
    * token。只对 line_token_cache 未命中的行文本分词（多语言路由，ADR-0008），
    * 结果写穿缓存并更新所有匹配歌词行的 lyric_tokens。可安全重复调用——只处理未缓存文本。
+   *
+   * 某语言的词典不可用（见 `SqliteIndexerOptions.availableLanguages`）时，该路由的行
+   * **整行跳过**：不分析、不写缓存、不动 `lyric_tokens`，且不计入 `total`。
+   * 这样兜底结果不会被烙进缓存，词典下载后再次调用即可补齐此前跳过的行。
    */
   async enrichTokens(options?: {
     onProgress?: (processed: number, total: number, currentKey?: string) => void;
@@ -1306,12 +1326,16 @@ export class SqliteIndexer implements Indexer {
 
       const keyToOriginals = new Map<string, Set<string>>();
       const keyToContext = new Map<string, LanguageContext>();
+      // key → 行级路由结果，供「词典缺失的语言跳过」判定用。key 本身含路由，
+      // 所以一个 key 只有一条路由，不需要逐行的集合。
+      const keyToRoute = new Map<string, LanguageCode | null>();
       for (const row of rows) {
         if (!indexableIds.has(row.id)) {
           continue;
         }
         const context = contextBySong.get(row.song_id) ?? {};
-        const key = lineTokenKey(row.rawText, detectLanguage(row.rawText, context), this.jaDictKind);
+        const route = detectLanguage(row.rawText, context);
+        const key = lineTokenKey(row.rawText, route, this.jaDictKind);
         if (!key) {
           continue;
         }
@@ -1319,10 +1343,27 @@ export class SqliteIndexer implements Indexer {
         originals.add(row.rawText);
         keyToOriginals.set(key, originals);
         keyToContext.set(key, context);
+        keyToRoute.set(key, route);
       }
 
+      // 词典缺失的语言不进入本轮 enrich：先分析再写缓存的路径一旦落库就无法自愈
+      // （`rebuild` 不清 `line_token_cache`，下载词典后永远命中 fallback 缓存）；
+      // 同时过滤必须发生在 `total` 之前，否则进度分母含被跳过的行 = 空跑成功的假象。
+      // `en`（正则 tokenizer）与 `route === null`（纯符号行）不依赖词典，保持原行为。
+      const availableLanguages =
+        this.availableLanguages ??
+        inspectInstalledLanguages({ dictDir: resolveDictPaths().dictDir, jaDictKind: this.jaDictKind });
       const cachedKeys = this.readLineTokenCache(db, [...keyToOriginals.keys()]);
-      const misses = [...keyToOriginals.keys()].filter((key) => !cachedKeys.has(key));
+      const misses = [...keyToOriginals.keys()].filter((key) => {
+        if (cachedKeys.has(key)) {
+          return false;
+        }
+        const route = keyToRoute.get(key) ?? null;
+        if (route === null || route === 'en') {
+          return true;
+        }
+        return availableLanguages.has(route);
+      });
       const total = misses.length;
       let enriched = 0;
       let failed = 0;

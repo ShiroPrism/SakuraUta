@@ -22,6 +22,18 @@
       </button>
     </div>
 
+    <!-- 词典未安装：非阻塞提示（不是启动引导，也不挡住播放/原句）；设置页是下载入口。 -->
+    <div
+      v-if="missingJaDictionary"
+      class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
+      role="status"
+    >
+      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
+      <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+        未安装日语分词词典，分词 / 注音不可用；请到「设置 → 分词词典」下载。
+      </p>
+    </div>
+
     <!-- Loading state -->
     <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
       <span class="text-sm">加载分词中...</span>
@@ -131,10 +143,11 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue';
-import { ChevronDown, LoaderCircle, Square, Volume2 } from '@lucide/vue';
+import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
+import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {
@@ -163,6 +176,16 @@ const props = defineProps<Props>();
 
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
 const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);
+
+// 词典未安装时明确告知，避免把「没有 token」误读成「这句没有可分析内容」。
+// 只做只读展示：下载/选用仍只在设置页发生。
+const dictionaryStatus = useTokenizerDictionaries();
+const missingJaDictionary = computed(() => {
+  const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.effective.value);
+  // `usable` 是目录完整性判据（与 indexer 的 enrich 可用性同源）；不能用 pin 精确的 `installed`，
+  // 否则手工解压 / 旧 pin 的可用词典会被误报为「未安装」。
+  return Boolean(current && !current.usable);
+});
 
 // ── 整句朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────
 // 合成文本 = 歌词原文整行（design 决策 1）；key 按「歌曲 + 行时间」稳定，换行即换 key。
@@ -197,6 +220,7 @@ const onSpeakLine = (): void => {
 onMounted(() => {
   // 面板挂载时对齐一次引擎在线状态（按钮置灰判据）。
   void tts.refreshEngineState();
+  void dictionaryStatus.load();
 });
 
 onUnmounted(() => {

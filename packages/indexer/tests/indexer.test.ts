@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { SqliteIndexer, scanSongFiles } from '../src/index.js';
-import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type Token } from '@okashi/jp-nlp';
+import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type LanguageCode, type Token } from '@okashi/jp-nlp';
 
 const LRC_TWO_LINES = `[00:01.00]最初の行
 [00:02.50]二番目の行
@@ -455,10 +455,13 @@ test('enrichTokens：替换兜底 token、共享行文本的多首歌同步替�
     await makeIndexer(dir, dbPath).index();
 
     // 阶段二：真实分析器富化（0.17.2：original_text → lyric ids 内存映射路径）。
+    // availableLanguages 显式全开：本用例验的是富化机制本身，不依赖本机词典目录
+    // （缺省时 enrich 会现场探测词典，CI 无词典便整行跳过 —— 见 enrich-language-availability）。
     const enricher = new SqliteIndexer({
       dbPath,
       libraryDir: dir,
-      analyzer: new FixedCharAnalyzer()
+      analyzer: new FixedCharAnalyzer(),
+      availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
     });
     const result = await enricher.enrichTokens();
     // 唯一行文本：最初の行 / 二番目の行 → 2 个 miss key。
@@ -550,10 +553,12 @@ test('非歌词 token 不入库：阶段二富化与阶段一缓存回填两路�
     assert.equal(countSymbolTokens(dbPath), 0, '阶段一不应写入符号 token');
 
     // 阶段二：真实引擎富化——分析器输出含符号，写库前应被过滤
+    // （availableLanguages 显式全开，理由同上：不依赖本机词典目录）
     const enricher = new SqliteIndexer({
       dbPath,
       libraryDir: dir,
-      analyzer: new SymbolEmittingAnalyzer()
+      analyzer: new SymbolEmittingAnalyzer(),
+      availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
     });
     const enriched = await enricher.enrichTokens();
     assert.equal(enriched.enriched, 1);

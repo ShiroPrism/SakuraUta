@@ -1474,6 +1474,7 @@ body {
   --ok-current-track-bg-hover: color-mix(in srgb, var(--ok-brand) 26%, var(--ok-surface-1));
   --ok-brand-foreground: #ffffff;
   --ok-danger: #e5484d;
+  --ok-danger-strong: color-mix(in srgb, var(--ok-danger) 78%, black);
   --ok-overlay: rgba(0, 0, 0, 0.5);
   /* 顶边进度条在 hover/拖动时的品牌柔光；置为 transparent 即可整套退回「无发光」契约 */
   --ok-progress-halo: rgba(237, 45, 122, 0.34);
@@ -1533,6 +1534,7 @@ html[data-theme='light'] {
   --ok-current-track-bg-hover: color-mix(in srgb, var(--ok-brand) 14%, var(--ok-surface-1));
   --ok-brand-foreground: #ffffff;
   --ok-danger: #d03b3b;
+  --ok-danger-strong: color-mix(in srgb, var(--ok-danger) 78%, black);
   --ok-overlay: rgba(255, 255, 255, 0.4);
   --ok-progress-halo: rgba(237, 45, 122, 0.28);
 

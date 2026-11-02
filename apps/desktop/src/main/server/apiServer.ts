@@ -78,6 +78,7 @@ import { handleLyricGrammarRequest } from '../handlers/grammarHandlers.js';
 import {
   handleTokenizerDictionariesListRequest,
   handleTokenizerDictionaryDownloadRequest,
+  handleTokenizerDictionaryRemoveRequest,
   handleTokenizerDictionarySelectRequest
 } from '../handlers/tokenizerDictionaryHandlers.js';
 import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
@@ -89,6 +90,7 @@ import {
 } from '../services/videoResolver.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
 import * as dictionaryAssets from '../services/dictionaryAssets.js';
+import { shouldConvergeAfterDictionaryInstall } from '../services/dictionaryConvergePolicy.js';
 import * as dictionaryService from '../services/dictionaryService.js';
 import * as workspaceConfig from '../services/workspaceConfig.js';
 import * as searchRuntime from '../services/searchRuntime.js';
@@ -154,10 +156,41 @@ export async function startInProcessApiServer(): Promise<void> {
 
     const tokenizerDictionaryCtx = {
       getStatus: (options?: { rebuilding?: boolean }) => dictionaryAssets.getDictionaryStatus(options),
-      startDownload: (id: string) => dictionaryAssets.startDictionaryDownload(id),
+      // 下载完成钩子在这里组合（`dictionaryAssets` 保持叶子，不反向依赖索引族）：
+      // 先重载查询侧 —— 缺失词典会被分析器缓存为 `null`，不重载新词典就永远不可用；
+      // 再按「有没有待重建的日语切换 / 下载的是不是当前生效的日语词典」决定是否补 enrich。
+      startDownload: (id: string) =>
+        dictionaryAssets.startDictionaryDownload(id, {
+          onInstalled: async (installedId) => {
+            await searchRuntime.reinitializeServices();
+            const status = await dictionaryAssets.getDictionaryStatus();
+            if (
+              !shouldConvergeAfterDictionaryInstall({
+                installedId,
+                rebuildRequired: status.rebuildRequired,
+                currentJaDictKind: searchRuntime.getJaDictKind()
+              })
+            ) {
+              return;
+            }
+            libraryIndexer.schedulePostDictionaryConverge();
+          }
+        }),
+      remove: async (id: string) => {
+        const result = await dictionaryAssets.removeDictionary(id);
+        if (result.removed) {
+          // 查询侧可能已把该词典加载进内存；删文件不会卸载它，必须重建分析器实例。
+          await searchRuntime.reinitializeServices();
+        }
+        return result;
+      },
       select: (id: string) => dictionaryAssets.selectDictionary(id),
       isDownloading: () => dictionaryAssets.isDownloading(),
-      isRebuilding: () => libraryIndexer.getStatusSnapshot().rebuildInProgress
+      isRebuilding: () => libraryIndexer.getStatusSnapshot().rebuildInProgress,
+      isIndexing: () => {
+        const status = libraryIndexer.getStatusSnapshot();
+        return status.rebuildInProgress || status.autoIndexInProgress || status.backgroundPhase.active;
+      }
     };
 
     if (await handleTokenizerDictionariesListRequest(req, res, tokenizerDictionaryCtx)) {
@@ -169,6 +202,10 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleTokenizerDictionarySelectRequest(req, res, tokenizerDictionaryCtx)) {
+      return;
+    }
+
+    if (await handleTokenizerDictionaryRemoveRequest(req, res, tokenizerDictionaryCtx)) {
       return;
     }
 

@@ -467,7 +467,7 @@ export {
 export type { TokenizerDictionarySettings, TokenizerDictionarySpec } from './dict-catalog.js';
 
 // Tokenizer dictionary installer（ADR-0020）：下载/校验/解压/原子落盘，单份实现
-export { installDictionary, inspectDictionary } from './dict-install.js';
+export { installDictionary, inspectDictionary, inspectInstalledLanguages } from './dict-install.js';
 export type {
   DictionaryInstallState,
   InstallDictionaryOptions,

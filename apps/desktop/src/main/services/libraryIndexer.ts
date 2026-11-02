@@ -696,6 +696,24 @@ export function scheduleStartupConvergence(): void {
 }
 
 /**
+ * 词典下载完成后的后台收敛（11-02「分词词典按需下载」）：补齐此前因缺词典被跳过的 enrich。
+ *
+ * 与启动收敛同形：走合并式后台链，**不跑 backfill**（下载词典不该触发全量音频解码），
+ * 与索引/重建的收尾链串行不并发。是否该排由调用方（`apiServer` 的下载完成钩子）判定——
+ * 存在待重建的日语切换时必须交给重建链，否则 enrich 用 desired、查询侧用 effective 会静默错配。
+ */
+export function schedulePostDictionaryConverge(): void {
+  void (async () => {
+    try {
+      const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false });
+    } catch (error) {
+      console.error(`[dict-converge] ${error instanceof Error ? error.message : String(error)}`);
+    }
+  })();
+}
+
+/**
  * 设置页「保存并重建」的编排（ADR-0038 决策 4 / 审计 A-06）。
  *
  * 这段编排原先整个住在 HTTP handler 里，而且**就地改写 `rebuildProgress` 的 8 个字段**

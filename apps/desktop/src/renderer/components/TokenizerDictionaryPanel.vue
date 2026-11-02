@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="mb-1.5 flex items-center justify-between gap-3">
-      <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">可配置的分词词典</h4>
+      <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">分词词典资源</h4>
       <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">
         引擎 lindera {{ bindingVersion || '…' }}
       </span>
@@ -25,131 +25,224 @@
 
     <p v-if="isLoading" class="py-1 text-xs text-[var(--ok-text-muted)]">加载中…</p>
 
-    <ul v-else class="divide-y divide-[var(--ok-divider)]">
-      <li v-for="item in items" :key="item.id" class="flex items-start gap-3 py-2.5">
-        <BookMarked
-          class="mt-0.5 size-4 shrink-0"
-          :class="item.available ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
-          aria-hidden="true"
-        />
+    <!-- 两组共用同一份行模板（外层分语言、内层遍历项）：行为与文案只维护一处 -->
+    <div v-else class="space-y-3">
+      <section v-for="group in groups" :key="group.key">
+        <p class="mb-0.5 text-[11px] font-medium text-[var(--ok-text-muted)]">{{ group.title }}</p>
+        <ul class="divide-y divide-[var(--ok-divider)]">
+          <li v-for="item in group.items" :key="item.id" class="flex items-start gap-3 py-2.5">
+            <BookMarked
+              class="mt-0.5 size-4 shrink-0"
+              :class="item.available ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
+              aria-hidden="true"
+            />
 
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span
-              class="text-[13px]"
-              :class="item.available ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-disabled)]'"
-            >
-              {{ item.label }}
-            </span>
-            <span
-              v-if="badgeOf(item)"
-              class="rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
-              :class="
-                item.effective
-                  ? 'bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
-                  : 'bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)]'
-              "
-            >
-              {{ badgeOf(item) }}
-            </span>
-          </div>
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                  class="text-[13px]"
+                  :class="item.available ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-disabled)]'"
+                >
+                  {{ item.label }}
+                </span>
+                <span
+                  v-if="badgeOf(item)"
+                  class="rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
+                  :class="
+                    item.effective && item.usable
+                      ? 'bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
+                      : 'bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)]'
+                  "
+                >
+                  {{ badgeOf(item) }}
+                </span>
+              </div>
 
-          <p class="mt-0.5 text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ item.description }}</p>
+              <p class="mt-0.5 text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ item.description }}</p>
 
-          <!-- 下载中：百分比 + 细进度条（进度条不是动作，用现有 token，不引入新色） -->
-          <div v-if="item.downloading" class="mt-1.5">
-            <div class="h-1 w-full max-w-[280px] overflow-hidden rounded-full bg-[var(--ok-surface-3)]">
-              <div
-                class="h-full rounded-full bg-[var(--ok-brand)] transition-[width] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
-                :style="{ width: `${progressWidth(item)}%` }"
-              />
+              <!-- 下载中：百分比 + 细进度条（进度条不是动作，用现有 token，不引入新色） -->
+              <div v-if="item.downloading" class="mt-1.5">
+                <div class="h-1 w-full max-w-[280px] overflow-hidden rounded-full bg-[var(--ok-surface-3)]">
+                  <div
+                    class="h-full rounded-full bg-[var(--ok-brand)] transition-[width] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
+                    :style="{ width: `${progressWidth(item)}%` }"
+                  />
+                </div>
+                <p class="mt-1 text-xs text-[var(--ok-text-muted)] tabular-nums">{{ progressText(item) }}</p>
+              </div>
+
+              <p v-else-if="item.error" class="mt-1 text-xs text-[var(--ok-danger)]">{{ item.error }}</p>
+
+              <p v-else-if="!item.available" class="mt-1 text-xs text-[var(--ok-text-disabled)]">
+                需要 lindera ≥ {{ item.minBindingVersion }}，当前绑定为 {{ bindingVersion }}
+              </p>
+
+              <p v-else-if="!item.sha256Pinned" class="mt-1 text-xs text-[var(--ok-text-muted)]">
+                尚未登记校验值，首次下载后会输出 sha256 供回填
+              </p>
             </div>
-            <p class="mt-1 text-xs text-[var(--ok-text-muted)] tabular-nums">{{ progressText(item) }}</p>
-          </div>
 
-          <p v-else-if="item.error" class="mt-1 text-xs text-[var(--ok-danger)]">{{ item.error }}</p>
+            <div class="flex shrink-0 items-center gap-1.5">
+              <button
+                v-if="!item.available || item.downloading"
+                class="inline-flex h-8 cursor-not-allowed items-center rounded-md border border-[var(--ok-border-emphasis)] px-2.5 text-xs font-medium text-[var(--ok-text-disabled)]"
+                disabled
+                :aria-label="`${item.label} 当前不可操作`"
+              >
+                {{ item.downloading ? '下载中' : '不可用' }}
+              </button>
 
-          <p v-else-if="!item.available" class="mt-1 text-xs text-[var(--ok-text-disabled)]">
-            需要 lindera ≥ {{ item.minBindingVersion }}，当前绑定为 {{ bindingVersion }}
-          </p>
+              <template v-else>
+                <button
+                  v-if="!item.installed"
+                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+                  :aria-label="`下载 ${item.label}`"
+                  @click="download(item.id)"
+                >
+                  <Download class="size-3.5" aria-hidden="true" />
+                  {{ sizeLabel(item) }}
+                </button>
 
-          <p v-else-if="!item.sha256Pinned" class="mt-1 text-xs text-[var(--ok-text-muted)]">
-            尚未登记校验值，首次下载后会输出 sha256 供回填
-          </p>
-        </div>
+                <!-- 「选用」只属于可配置的日语项；ko / zh 只有下载 / 重下 -->
+                <button
+                  v-if="canSelectTokenizerDictionary(item)"
+                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+                  :aria-label="`选用 ${item.label}`"
+                  @click="select(item.id)"
+                >
+                  <Check class="size-3.5" aria-hidden="true" />
+                  选用
+                </button>
 
-        <div class="flex shrink-0 items-center gap-1.5">
-          <button
-            v-if="!item.available || item.downloading"
-            class="inline-flex h-8 cursor-not-allowed items-center rounded-md border border-[var(--ok-border-emphasis)] px-2.5 text-xs font-medium text-[var(--ok-text-disabled)]"
-            disabled
-            :aria-label="`${item.label} 当前不可操作`"
-          >
-            {{ item.downloading ? '下载中' : '不可用' }}
-          </button>
+                <button
+                  v-if="item.installed"
+                  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+                  :aria-label="`重新下载 ${item.label}`"
+                  @click="download(item.id)"
+                >
+                  <RefreshCw class="size-3.5" aria-hidden="true" />
+                  重下
+                </button>
+              </template>
 
-          <template v-else>
-            <button
-              v-if="!item.installed"
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
-              :aria-label="`下载 ${item.label}`"
-              @click="download(item.id)"
-            >
-              <Download class="size-3.5" aria-hidden="true" />
-              {{ sizeLabel(item) }}
-            </button>
+              <!-- 删除是破坏性动作，恒用 ghost + danger；下载/重建中禁用 -->
+              <button
+                v-if="canRemoveTokenizerDictionary(item)"
+                class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-50"
+                :disabled="item.downloading || rebuilding"
+                :aria-label="`删除 ${item.label}`"
+                @click="askRemove(item)"
+              >
+                <Trash2 class="size-3.5" aria-hidden="true" />
+                删除
+              </button>
+            </div>
+          </li>
+        </ul>
+      </section>
+    </div>
 
-            <button
-              v-if="item.installed && !item.selected"
-              class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
-              :aria-label="`选用 ${item.label}`"
-              @click="select(item.id)"
-            >
-              <Check class="size-3.5" aria-hidden="true" />
-              选用
-            </button>
-
-            <button
-              v-if="item.installed"
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
-              :aria-label="`重新下载 ${item.label}`"
-              @click="download(item.id)"
-            >
-              <RefreshCw class="size-3.5" aria-hidden="true" />
-              重下
-            </button>
-          </template>
-        </div>
-      </li>
-    </ul>
+    <RemoveDictionaryDialog
+      :open="isRemoveOpen"
+      :dictionary-label="removeTarget?.label ?? ''"
+      :is-effective-ja="removeTarget?.effective ?? false"
+      :is-removing="isRemoving"
+      :error="error"
+      @update:open="(value) => !value && closeRemoveDialog()"
+      @confirm="confirmRemove"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted } from 'vue';
-import { BookMarked, Check, Download, RefreshCw, TriangleAlert } from '@lucide/vue';
+import { computed, onMounted, ref } from 'vue';
+import { BookMarked, Check, Download, RefreshCw, Trash2, TriangleAlert } from '@lucide/vue';
 
 import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
+import {
+  canRemoveTokenizerDictionary,
+  canSelectTokenizerDictionary,
+  groupTokenizerDictionaries
+} from '../utils/tokenizerDictionary.js';
+import RemoveDictionaryDialog from './RemoveDictionaryDialog.vue';
 
-const { items, bindingVersion, desired, effective, rebuildRequired, isLoading, error, notice, load, download, select } =
-  useTokenizerDictionaries();
+const {
+  items,
+  bindingVersion,
+  desired,
+  effective,
+  rebuilding,
+  rebuildRequired,
+  isLoading,
+  error,
+  notice,
+  load,
+  download,
+  select,
+  remove
+} = useTokenizerDictionaries();
 
 onMounted(() => {
   void load();
 });
 
+/**
+ * 两组共用一份行模板：日语四套（可下载 + 可选用）与其他语言（只下载）。
+ * 空组不渲染，未安装的语言不会凭空多出一条分组标题。
+ */
+const groups = computed(() => {
+  const grouped = groupTokenizerDictionaries(items.value);
+  return [
+    { key: 'ja', title: '日语分词词典', items: grouped.ja },
+    { key: 'other', title: '其他语言词典', items: grouped.other }
+  ].filter((group) => group.items.length > 0);
+});
+
 const labelOf = (id: string): string => items.value.find((item) => item.id === id)?.label ?? id;
 
-/** 状态徽标：使用中优先于"已选择待重建"，未安装/不可用不显示徽标。 */
+const removeTarget = ref<TokenizerDictionaryItem | null>(null);
+const isRemoveOpen = ref(false);
+const isRemoving = ref(false);
+
+const askRemove = (item: TokenizerDictionaryItem): void => {
+  error.value = '';
+  removeTarget.value = item;
+  isRemoveOpen.value = true;
+};
+
+const closeRemoveDialog = (): void => {
+  if (!isRemoving.value) {
+    isRemoveOpen.value = false;
+  }
+};
+
+const confirmRemove = async (): Promise<void> => {
+  const target = removeTarget.value;
+  if (!target) {
+    return;
+  }
+  isRemoving.value = true;
+  const ok = await remove(target.id);
+  isRemoving.value = false;
+  if (ok) {
+    isRemoveOpen.value = false;
+    removeTarget.value = null;
+  }
+};
+
+/**
+ * 状态徽标：`usable` 才代表「能分词」；`effective/selected` 仍可能在删除后指向不可用项，
+ * 必须显示「未安装」，不能继续显示「使用中」。
+ */
 const badgeOf = (item: TokenizerDictionaryItem): string => {
   if (item.effective) {
-    return '使用中';
+    return item.usable ? '使用中' : '生效词典未安装';
   }
   if (item.selected) {
-    return '已选择 · 待重建';
+    return item.usable ? '已选择 · 待重建' : '已选择 · 未安装';
   }
-  if (item.installed) {
+  if (item.usable) {
     return '已下载';
   }
   return '';

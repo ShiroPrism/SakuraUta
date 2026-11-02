@@ -1,6 +1,6 @@
 {
   "name": "@okashi/desktop",
-  "version": "0.59.2",
+  "version": "0.60.0",
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",
@@ -75,27 +75,6 @@
         "to": "data/user-dict",
         "filter": [
           "ja.csv"
-        ]
-      },
-      {
-        "from": "../../data/dicts/lindera-ipadic",
-        "to": "data/dicts/lindera-ipadic",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "../../data/dicts/lindera-ko-dic",
-        "to": "data/dicts/lindera-ko-dic",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "../../data/dicts/lindera-cc-cedict",
-        "to": "data/dicts/lindera-cc-cedict",
-        "filter": [
-          "**/*"
         ]
       }
     ],

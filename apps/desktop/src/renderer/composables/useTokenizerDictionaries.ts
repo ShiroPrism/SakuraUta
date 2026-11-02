@@ -134,6 +134,29 @@ export function useTokenizerDictionaries() {
     }
   };
 
+  /** 删除本地词典；返回是否成功，供确认弹窗决定是否关闭。 */
+  const remove = async (id: string): Promise<boolean> => {
+    error.value = '';
+    notice.value = '';
+    try {
+      await apiPost('/api/tokenizer-dictionaries/remove', '删除分词词典', { id });
+      await load({ silent: true });
+      notice.value = '已删除本地词典。';
+      return true;
+    } catch (removeError) {
+      // 删除可能已部分生效（例如目录已删、缓存清理失败）；先刷新一次状态再报错。
+      await load({ silent: true });
+      error.value = `${
+        removeError instanceof ApiError
+          ? apiErrorMessage(removeError, '删除失败')
+          : removeError instanceof Error
+            ? removeError.message
+            : '删除失败'
+      }`;
+      return false;
+    }
+  };
+
   // 重建完成 → 主进程先回填生效值（`commitTokenizerDictionaryEffective`）、再广播
   // `library-updated('rebuild')`（`libraryIndexer.launchLibraryRebuildTask`）。
   // 面板停留在设置页时若不自刷新，「已选 X，索引仍是 Y」的提示会一直挂着，
@@ -177,6 +200,7 @@ export function useTokenizerDictionaries() {
     notice,
     load,
     download,
-    select
+    select,
+    remove
   };
 }

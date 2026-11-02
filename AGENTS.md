@@ -19,7 +19,7 @@ root 与 `apps/desktop/package.json` 两处，内部 `private` 包不写 `versio
 - `@okashi/cli` 只作开发 / 运维 / CI 入口，**不是运行时依赖**；桌面端不得以 CLI 子进程作为业务调用链。
 - Electron 只是桌面壳：Main / Renderer / IPC 边界必须清晰，主进程直接调用核心包 API。
 - **环境定位**：**Electron 桌面壳 = 唯一的产品运行环境**；`pnpm dev:desktop:browser`（无 preload）= **开发辅助环境，不是产品运行目标**。三条推论：① **不为浏览器模式新增产品能力、不为它保留第二实现**（一个能力若只在浏览器模式下需要第二条路径，那条路径就不该存在）② 浏览器模式的功能完整性**不作验收标准**，只要求「能加载 + 控制台无 error」这个开发工具底线 ③ 既有的廉价降级守卫（「当前模式不支持…」）保留不动。术语见 `docs/glossary.md` §架构边界与协作。
-- NLP 能力统一经 `packages/jp-nlp` 暴露；词典是外部资产（新环境先 `pnpm fetch:dicts`）。
+- NLP 能力统一经 `packages/jp-nlp` 暴露；词典是外部资产（开发态新环境先 `pnpm fetch:dicts`；安装版在设置页按需下载，安装包不内置）。
 - 修改 API / IPC / 数据结构 / schema 时，必须同步更新调用方与类型声明。
 - 优先修根因，不做表面 patch。
 

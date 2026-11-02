@@ -136,8 +136,11 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Semantic
 
 - **Clear Warning Red** (`{colors.danger}`): 删除、破坏性操作与错误文本。不得从品牌粉推导危险语义。
+- **Clear Warning Red Strong** (`--ok-danger-strong`): 破坏性实心按钮的填充色，由 `danger` 与黑混色；白字必须在明暗两套主题都达到 4.5:1。
 
 ### Named Rules
+
+**Dialog / Modal.** 复用 `components/ui/dialog`（reka-ui 封装）：`surface-2` 底、1px `border-strong`、12px 圆角、带偏移的柔和阴影；内容进场为 200ms 淡入 + 8px 上移（`--ok-motion-base` / `--ok-ease`），关闭键 28px、使用 `--ok-text-muted` → `--ok-text-primary` 的 hover；破坏性实心按钮用 `--ok-danger-strong`。
 
 **The One Accent Rule.** `{colors.brand}` 是唯一品牌色。它只标记状态与主要动作，不承担大面积背景、正文或装饰；每视图最多一个品牌填充 CTA。
 
@@ -325,7 +328,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 ### Token Aliases and Deprecations
 
-- **Core Tokens:** `--ok-base`、`--ok-surface-1/2/3`、`--ok-border*`、`--ok-text-*`、`--ok-brand-*`、`--ok-danger`、`--ok-motion-*` 与 `--ok-ease` 是唯一规范来源。
+- **Core Tokens:** `--ok-base`、`--ok-surface-1/2/3`、`--ok-border*`、`--ok-text-*`、`--ok-brand-*`、`--ok-danger`、`--ok-danger-strong`、`--ok-motion-*` 与 `--ok-ease` 是唯一规范来源。
 - **Compatibility Aliases:** `--ok-shell-*`、`--ok-chip-*`、`--ok-control-*`、`--ok-token-*`、`--ok-entry-card-bg`、`--ok-badge-accent-bg`、`--ok-rebuild-card`、`--ok-context-menu-bg` 与 `--ok-scrollbar-*` 仍被未迁移组件消费；它们只通过 `var()` 引用核心 token，随组件迁移逐步删除。
 - **Deprecated:** `--ok-accent*`、`--ok-cta`、`--ok-on-cta`、`--ok-paper*` 与 `--colorCure*` 禁止新引用；品牌语义统一走 `--ok-brand*`。
 

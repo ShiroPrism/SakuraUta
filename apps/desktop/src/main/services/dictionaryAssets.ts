@@ -9,9 +9,15 @@
  */
 
 import path from 'node:path';
+import { existsSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 
 import {
   JA_TOKENIZER_DICTIONARIES,
+  TOKENIZER_DICTIONARIES,
+  dictionaryAssetName,
+  dictionaryDirName,
+  findTokenizerDictionary,
   getEngineBindingVersion,
   installDictionary,
   inspectDictionary,
@@ -75,6 +81,10 @@ async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string }> 
  *
  * `desired`/`effective` 的区分是这里的核心：用户选了新词典但还没重建时，
  * 查询侧仍用旧词典（与索引同源），界面必须能表达"已选 X，索引仍是 Y，需重建"。
+ *
+ * 列表覆盖**全部受管词典**（日语四套 + ko / zh）：ko / zh 也能下载（新环境引导），
+ * 但只有日语可配置项参与「选用」，因此 `selected` / `effective` 对它们恒为 false，
+ * 顶层的 `desired` / `effective` / `rebuildRequired` 也只描述日语选择。
  */
 export async function getDictionaryStatus(options?: { rebuilding?: boolean }): Promise<TokenizerDictionariesResponse> {
   const bindingVersion = getEngineBindingVersion();
@@ -89,20 +99,25 @@ export async function getDictionaryStatus(options?: { rebuilding?: boolean }): P
     : selectedId;
 
   const items: TokenizerDictionaryItem[] = [];
-  for (const spec of JA_TOKENIZER_DICTIONARIES) {
+  for (const spec of TOKENIZER_DICTIONARIES) {
     const state = stateFor(spec.id);
     const installed = await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir });
+    // 「选用」只对日语可配置项成立；ko / zh 无论是否安装都不参与选择口径。
+    const selectable = spec.language === 'ja' && spec.configurable;
     items.push({
       id: spec.id,
       label: spec.label,
       description: spec.description,
+      language: spec.language,
+      configurable: spec.configurable,
       approxSizeBytes: spec.approxSizeBytes,
       minBindingVersion: spec.minBindingVersion,
       available: isDictionaryAvailable(spec, bindingVersion),
       installed: installed.upToDate,
+      usable: installed.installed,
       installedVersion: installed.upToDate ? (installed.installedVersion ?? null) : null,
-      effective: spec.id === effectiveId,
-      selected: spec.id === selectedId,
+      effective: selectable && spec.id === effectiveId,
+      selected: selectable && spec.id === selectedId,
       downloading: state.running,
       progressPercent: state.running ? state.percent : null,
       receivedBytes: state.running ? state.receivedBytes : 0,
@@ -123,13 +138,31 @@ export async function getDictionaryStatus(options?: { rebuilding?: boolean }): P
 }
 
 /**
+ * 下载完成钩子。
+ *
+ * 本模块刻意保持**叶子**（只依赖 `workspaceConfig`）：安装成功之后要做什么（重载查询侧
+ * 分析器、补 enrich）是上层编排，由 `apiServer` 组合注入——这里不 import
+ * `searchRuntime` / `libraryIndexer`，避免出现「词典资产服务反向依赖索引族」的环。
+ */
+export interface DictionaryDownloadHooks {
+  /** 词典已安装到磁盘（`installDictionary` 成功且校验通过）后调用。 */
+  onInstalled?: (id: string) => void | Promise<void>;
+}
+
+/**
  * 启动一次下载（立即返回，进度由状态端点轮询）。
+ *
+ * 接受 catalog 里**任意已知 id**（含 ko / zh）：不内置词典后，韩 / 中词典也只剩下载
+ * 这一条获取路径。是否可「选用」与能否下载是两件事，不在这里耦合。
  *
  * 错误**不抛出**给 HTTP 层，而是记进该词典的 `error` 里：下载是长任务，
  * 失败原因要能留在界面上让用户看到，而不是变成一个瞬时的 500。
  */
-export function startDictionaryDownload(id: string): { started: boolean; reason?: string } {
-  const spec = JA_TOKENIZER_DICTIONARIES.find((item) => item.id === id);
+export function startDictionaryDownload(
+  id: string,
+  hooks?: DictionaryDownloadHooks
+): { started: boolean; reason?: string } {
+  const spec = findTokenizerDictionary(id);
   if (!spec) {
     return { started: false, reason: `未知的词典：${id}` };
   }
@@ -144,7 +177,7 @@ export function startDictionaryDownload(id: string): { started: boolean; reason?
     return { started: false, reason: '已有下载在进行中，请等它结束。' };
   }
 
-  const state = stateFor(id);
+  const state = stateFor(spec.id);
   state.running = true;
   state.percent = -1;
   state.receivedBytes = 0;
@@ -161,10 +194,23 @@ export function startDictionaryDownload(id: string): { started: boolean; reason?
           state.totalBytes = progress.totalBytes;
         }
       };
-      const result = await installDictionary({ id, version: bindingVersion, dictDir, cacheDir, onProgress });
+      const result = await installDictionary({
+        id: spec.id,
+        version: bindingVersion,
+        dictDir,
+        cacheDir,
+        onProgress
+      });
       state.percent = 100;
       if (result.sha256WasUnpinned) {
         console.warn(`[dictionary] ${spec.label} 未 pin 校验值，请把 sha256 回填到 dict-catalog.ts：${result.sha256}`);
+      }
+      // 安装已成功，钩子里的失败**不得**倒灌成「下载失败」：否则界面会把一次已经落盘的
+      // 词典显示成失败并让用户重下。`state.running` 由 finally 复位，钩子抛错也不影响。
+      try {
+        await hooks?.onInstalled?.(spec.id);
+      } catch (error) {
+        console.error(`[dictionary] ${spec.label} 下载完成后的重载/补分词失败：`, error);
       }
     } catch (error) {
       state.error = error instanceof Error ? error.message : String(error);
@@ -207,4 +253,49 @@ export async function selectDictionary(
   await writeTokenizerDictionarySetting(id);
   const settings = await readTokenizerDictionarySettings();
   return { ok: true, rebuildRequired: (settings.effectiveJa ?? id) !== id };
+}
+
+/**
+ * 删除本地词典：只删 `data/dicts/lindera-<id>` 与当前绑定版本的缓存 zip。
+ *
+ * 不删索引 / `lyric_tokens` / `line_token_cache` / 用户词典：既有分词结果仍由该词典
+ * 产出且有效；重新下载同版本即可继续使用。下载中拒绝删除（避免与安装器并发写目录）。
+ */
+export async function removeDictionary(id: string): Promise<{ removed: true } | { removed: false; reason: string }> {
+  const spec = findTokenizerDictionary(id);
+  if (!spec) {
+    return { removed: false, reason: `未知的词典：${id}` };
+  }
+  if (isDownloading()) {
+    return { removed: false, reason: '已有下载在进行中，请等它结束。' };
+  }
+
+  const bindingVersion = getEngineBindingVersion();
+  const { dictDir, cacheDir } = await dictionaryDirs();
+  const targetDir = path.join(dictDir, dictionaryDirName(spec.id));
+  if (!existsSync(targetDir)) {
+    return { removed: false, reason: `${spec.label} 尚未下载。` };
+  }
+
+  try {
+    await rm(targetDir, { recursive: true, force: true });
+  } catch (error) {
+    // Windows 上可能部分删除后仍报 EBUSY；只要目录已经不在了，功能上的删除已完成。
+    if (existsSync(targetDir)) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return { removed: false, reason: `删除 ${spec.label} 失败：${reason}` };
+    }
+  }
+
+  try {
+    const cachedZip = path.join(cacheDir, dictionaryAssetName(spec.id, bindingVersion));
+    await rm(cachedZip, { force: true });
+    await rm(`${cachedZip}.part`, { force: true });
+  } catch (error) {
+    // 目录已删除；缓存 zip 清不掉只是没释放那块空间，不把整个删除标成失败。
+    console.warn(`[dictionary] ${spec.label} 缓存清理失败：`, error);
+  }
+
+  downloads.delete(spec.id);
+  return { removed: true };
 }

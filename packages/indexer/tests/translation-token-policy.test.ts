@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type Token } from '@okashi/jp-nlp';
+import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type LanguageCode, type Token } from '@okashi/jp-nlp';
 import { SqliteIndexer } from '../src/index.js';
 
 const BILINGUAL_LRC = `[00:10.00]指の混ざり 頬の香り
@@ -134,7 +134,14 @@ test('enrichTokens：清掉译文行历史 token，正文 token 不变，重复�
       1
     );
 
-    const enricher = makeIndexer(dir, dbPath, new CharAnalyzer());
+    // availableLanguages 显式全开：本用例验的是译文行清理口径，不依赖本机词典目录
+    // （缺省时 enrich 现场探测词典，CI 无词典会整行跳过 —— 见 enrich-language-availability）。
+    const enricher = new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new CharAnalyzer(),
+      availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
+    });
     await enricher.enrichTokens();
 
     withDb(dbPath, (db) => {

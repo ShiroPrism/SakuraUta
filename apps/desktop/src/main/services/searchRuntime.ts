@@ -37,7 +37,26 @@ export function isReady(): boolean {
   return Boolean(analyzer && searchService);
 }
 
-export async function initializeServices(): Promise<void> {
+/**
+ * 初始化 / 重载查询侧，**全局串行**。
+ *
+ * ⚠️ 为什么串行化落在本函数而不是只落在调用方：本函数是「先 terminate 旧 worker、
+ * 再建新的」，两次并发进入除了互相掐掉对方刚建的 worker，还会把其中一个新实例变成
+ * **永远不会被 terminate 的孤儿**（后写入 `analyzer` 的存活，另一个线程连同整份词典
+ * 留在内存里直到进程退出）。调用方有四条：启动（`main/index.ts`）、自动增量索引收尾、
+ * 重建收尾、词典下载完成钩子（`reinitializeServices`）——只给钩子排队挡不住
+ * 「钩子 vs 索引收尾」这一对，所以队列放在这里。
+ */
+let initChain: Promise<void> = Promise.resolve();
+
+export function initializeServices(): Promise<void> {
+  const run = initChain.then(() => runInitializeServices());
+  // 队列本身必须永远可继续：某一次失败只回给它的调用方，不毒化后续排队者。
+  initChain = run.catch(() => undefined);
+  return run;
+}
+
+async function runInitializeServices(): Promise<void> {
   const { dbPath: resolvedDbPath } = await getWorkspacePaths();
   currentDbPath = resolvedDbPath;
 
@@ -49,6 +68,11 @@ export async function initializeServices(): Promise<void> {
   if (previousAnalyzer) {
     await previousAnalyzer.terminate().catch(() => undefined);
   }
+
+  // 试跑分析器也要一起丢掉：它们把「词典缺失」缓存成 `loaded: null`（见
+  // `LinderaAnalyzer.getLang`），没有失效入口 —— 刚下载完的词典在调试页仍会
+  // 报缺失。清空后按需重建，代价只是一次惰性加载。
+  previewAnalyzers.clear();
 
   // 查询侧取**生效值**（当前索引实际用的那套），不是用户选择的目标值：
   // 换词典要付一次全库重建，在重建完成前查询侧必须与索引同源，否则会静默错配
@@ -63,6 +87,18 @@ function createAnalyzer(dictPaths: { dictDir: string; userDictDir: string }, jaD
     dictDir: dictPaths.dictDir,
     userDictDir: dictPaths.userDictDir,
     jaDictKind
+  });
+}
+
+/**
+ * 重载查询侧（分析器 + 搜索服务）；供词典下载完成钩子调用。
+ *
+ * 串行化已下沉到 `initializeServices`（对全部调用方生效）；这里只多一层语义：
+ * 重载失败不进 `catch` 之外——重载失败不应让调用方（下载完成钩子）以为下载失败。
+ */
+export function reinitializeServices(): Promise<void> {
+  return initializeServices().catch((error: unknown) => {
+    console.error('[search-runtime] 重载失败：', error);
   });
 }
 

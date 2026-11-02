@@ -26,8 +26,8 @@
 - **产品身份**：用户可见名 = `SakuraUta`；打包 `appId` = `com.sakurauta.desktop`，`productName` = `SakuraUta`，Windows 安装包 = `SakuraUta-<version>-setup-<arch>.exe`，unpacked exe = `SakuraUta.exe`。`okashi` 仅保留为内部技术名（`@okashi/*`、`window.okashi`、`OKASHI_*`、SQLite/锁/缓存文件名）。见 ADR-0047。
 - **userData**：安装态固定 `%APPDATA%\SakuraUta`，开发态固定 `%APPDATA%\SakuraUta-dev`；两者单实例锁与业务工作区彼此独立。产品版本只由 root 与 `apps/desktop/package.json` 维护，内部 `private` 包不带 `version`。
 - **应用根**：打包态 `findWorkspaceRoot()` 固定返回 `<userData>/workspace`（即 `%APPDATA%\SakuraUta\workspace`），不依赖 cwd 上溯 `pnpm-workspace.yaml`；`OKASHI_APP_ROOT` 仍可显式覆盖（测试/运维）。开发态业务根仍是找到的仓库根（`F:\SakuraUta\data`）。`@okashi/jp-nlp` 的词典与静态资源解析必须接受 `OKASHI_APP_ROOT` / `OKASHI_ASSETS_DIR`，不能各自猜 cwd。
-- **只读资源 vs 可写工作区**：安装包 `resources/` 只放程序、`assets/`、默认分词词典与 `data/user-dict/ja.csv` 种子；首次启动把它们复制到 userData 工作区。`data/settings.json`、`okashi.sqlite`、`dictionaries.sqlite`、缓存、网易云会话**不得进包**。
-- **词典种子复制**：按 `.okashi-dict-pin` 判定是否已就绪；pin 缺失/不一致时走 `staging → rename` 原子替换，避免中断留下半份目录后被永久跳过。用户词典种子只在目标不存在时复制。
+- **只读资源 vs 可写工作区**：安装包 `resources/` 只放程序、`assets/` 与 `data/user-dict/ja.csv` 种子；**分词词典不内置**，首次使用在设置页下载到 userData 工作区。`data/settings.json`、`okashi.sqlite`、`dictionaries.sqlite`、缓存、网易云会话**不得进包**。
+- **词典按需下载 + 用户词典种子**：六套分词词典（日语四套 + ko-dic / cc-cedict）由设置页下载到 `<userData>/workspace/data/dicts`；安装包不再复制默认词典，也没有内置词典的 pin 复制。`data/user-dict/ja.csv` 种子仍只在目标不存在时复制。
 - **端口冲突**：`startInProcessApiServer()` 的 `listen` 必须处理 `error`；EADDRINUSE 记录错误后返回，**窗口仍要创建**。不能让 Promise 永久 pending —— 那会形成“有进程、无窗口”的僵尸应用。
 - **测试隔离**：打包态冒烟用 `OKASHI_TEST_USER_DATA_DIR=<temp>` 隔离单实例锁与用户数据；测试目录存在且未显式设置 `OKASHI_APP_ROOT` 时，工作区派生为 `<temp>/workspace`（dev 与打包态同口径），显式 `OKASHI_APP_ROOT` 仍优先；测试先断言 3001 空闲，再断言 API 端口确实归本次启动的 PID，结束后终止进程树并确认端口释放。不得用固定端口探测冒充“本次产物启动成功”。
 - **产物保留**：打包脚本把上一版 `release/` 移到 `release.prev/` 后再构建，失败不会销毁上一版可回滚安装包；若旧 `release.prev/` 被系统句柄占用，可整体轮换到 `release.prev-<timestamp>/` 再尝试清理；若目录本身无法重命名，则把当前 `release/` 归档到时间戳目录并继续构建。清理失败时保留归档路径供人工处理。`release.prev/` 与 `release.prev-*` 均不提交。

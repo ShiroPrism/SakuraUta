@@ -14,13 +14,28 @@ export interface TokenizerDictionaryItem {
   approxSizeBytes: number;
   /** 该词典要求的最低引擎绑定版本。 */
   minBindingVersion: string;
+  /** 该词典服务的语种。界面按它分组（日语 / 其他语言）。 */
+  language: 'ja' | 'ko' | 'zh';
+  /**
+   * 是否允许用户「选用」。
+   *
+   * 只有日语四套可切换；ko / zh 官方各只有一套可用词典，`configurable` 恒 false：
+   * 界面只提供下载 / 重下，它们不参与 `desired` / `effective` / `rebuildRequired`。
+   */
+  configurable: boolean;
   /**
    * 当前绑定版本能否加载它。false 时界面必须禁用并展示原因，
    * 而不是把它从列表里藏掉（藏掉会让用户以为功能缺失）。
    */
   available: boolean;
-  /** 本机是否已安装且经验证（目录完整 + pin 命中）。 */
+  /** 本机是否已安装且经验证（目录完整 + pin 命中）。设置页的下载/重下按钮用它。 */
   installed: boolean;
+  /**
+   * 目录完整、引擎可加载（不要求 pin 精确匹配）。「当前能不能分词」用它。
+   *
+   * 手工解压 / 旧 pin 的目录可能 `installed=false` 但 `usable=true`；两者不可混用。
+   */
+  usable: boolean;
   /** 已安装的版本（未安装为 null）。 */
   installedVersion: string | null;
   /** 是否为当前**生效**（当前索引所用）的词典。 */
@@ -70,4 +85,15 @@ export interface TokenizerDictionarySelectResponse {
   selected: string;
   /** 选中后是否必须重建索引才会生效。 */
   rebuildRequired: boolean;
+}
+
+/** `POST /api/tokenizer-dictionaries/remove` 的请求。 */
+export interface TokenizerDictionaryRemoveRequest {
+  id: string;
+}
+
+/** `POST /api/tokenizer-dictionaries/remove` 的响应。 */
+export interface TokenizerDictionaryRemoveResponse {
+  removed: true;
+  id: string;
 }

@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { access, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { app } from 'electron';
 import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
@@ -26,52 +26,13 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
   return findDevelopmentWorkspaceRoot(startDir);
 }
 
-const PACKAGED_SEED_DICTS = ['lindera-ipadic', 'lindera-ko-dic', 'lindera-cc-cedict'] as const;
-
-async function readPin(dir: string): Promise<string | null> {
-  try {
-    return (await readFile(path.join(dir, '.okashi-dict-pin'), 'utf8')).trim();
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Copy a packaged dictionary into the writable workspace.
- *
- * The pin file is the compatibility identity used by the download pipeline.
- * A matching pin means the dictionary is already usable; a missing or
- * mismatched pin forces a re-copy so an interrupted first launch (or an app
- * upgrade with a newer Lindera binding) cannot leave a permanently skipped,
- * half-written directory behind. The copy lands in a sibling staging dir and
- * is swapped in with rename, so the target is never observed half-written.
- */
-async function seedPackagedDict(source: string, target: string): Promise<void> {
-  const sourcePin = await readPin(source);
-  if (sourcePin && (await readPin(target)) === sourcePin) {
-    return;
-  }
-
-  const staging = `${target}.seeding-${process.pid}`;
-  const previous = `${target}.previous-${process.pid}`;
-  await rm(staging, { recursive: true, force: true });
-  await rm(previous, { recursive: true, force: true });
-  await cp(source, staging, { recursive: true });
-
-  if (existsSync(target)) {
-    await rename(target, previous);
-  }
-  await rename(staging, target);
-  await rm(previous, { recursive: true, force: true });
-}
-
 /**
  * Prepare the writable workspace for an installed build.
  *
- * The installer ships default dictionaries as read-only resources. On first
- * launch they must be copied into the userData workspace so the existing
- * download/update paths keep writing to a user-writable location. Existing
- * user assets are never overwritten.
+ * The installer ships no tokenizer dictionaries (they are downloaded on demand
+ * from the settings page). Only the workspace directory skeleton and the tiny
+ * `data/user-dict/ja.csv` seed are prepared; existing user assets are never
+ * overwritten.
  */
 export async function ensurePackagedWorkspace(): Promise<void> {
   if (!app.isPackaged) {
@@ -92,16 +53,6 @@ export async function ensurePackagedWorkspace(): Promise<void> {
     path.join(dataDir, 'tts-models')
   ];
   await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true })));
-
-  const seedDictsDir = path.join(process.resourcesPath, 'data', 'dicts');
-  for (const name of PACKAGED_SEED_DICTS) {
-    const source = path.join(seedDictsDir, name);
-    const target = path.join(dataDir, 'dicts', name);
-    if (!existsSync(source)) {
-      continue;
-    }
-    await seedPackagedDict(source, target);
-  }
 
   const seedUserDictDir = path.join(process.resourcesPath, 'data', 'user-dict');
   const userDictDir = path.join(dataDir, 'user-dict');

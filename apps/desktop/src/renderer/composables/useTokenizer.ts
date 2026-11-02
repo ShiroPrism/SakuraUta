@@ -159,15 +159,16 @@ export function useTokenizer() {
   );
 
   /**
-   * 载入可试跑的词典：只列**已安装且绑定版本支持**的项。
-   * 未下载的词典试跑必然失败，列出来只会让人点了报错。
+   * 载入可试跑的词典：只列**已安装、绑定版本支持且可配置（仅日语四项）**的项。
+   * 未下载的词典试跑必然失败，列出来只会让人点了报错；
+   * ko / zh 不可配置（服务端 `handleTokenize` 会忽略非日语 id），列出来会有"选中了却不起作用"的假象。
    */
   const loadPreviewOptions = async (): Promise<void> => {
     try {
       const payload = await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典');
       effectiveDictionary.value = payload.effective;
       previewOptions.value = payload.items
-        .filter((item) => item.installed && item.available)
+        .filter((item) => item.configurable && item.installed && item.available)
         .map((item) => ({ id: item.id, label: item.label }));
       // 选项变了以后，已选中的试跑词典可能已不可用（如被移除），此时退回生效词典。
       if (previewDictionary.value && !previewOptions.value.some((option) => option.id === previewDictionary.value)) {

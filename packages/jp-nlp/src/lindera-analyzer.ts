@@ -210,7 +210,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     let result: LoadedLang | null;
     try {
       if (!existsSync(dictPath)) {
-        this.warnOnce(lang, `词典缺失：${dictPath} 不存在。运行 \`node scripts/fetch-lindera-dicts.mjs\` 下载。`);
+        this.warnOnce(lang, `词典缺失：${dictPath} 不存在。运行 \`node scripts/fetch-lindera-dicts.mts\` 下载。`);
         this.loaded.set(lang, null);
         return null;
       }

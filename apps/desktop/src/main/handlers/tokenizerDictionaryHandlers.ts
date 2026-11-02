@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type {
   TokenizerDictionariesResponse,
+  TokenizerDictionaryRemoveResponse,
   TokenizerDictionarySelectResponse
 } from '@shared/types/tokenizerDictionary.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
@@ -9,17 +10,19 @@ import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 const LIST_PATH = '/api/tokenizer-dictionaries';
 const DOWNLOAD_PATH = '/api/tokenizer-dictionaries/download';
 const SELECT_PATH = '/api/tokenizer-dictionaries/select';
+const REMOVE_PATH = '/api/tokenizer-dictionaries/remove';
 
 const MAX_BODY_BYTES = 8 * 1024;
 
 interface TokenizerDictionaryContext {
   getStatus: (options?: { rebuilding?: boolean }) => Promise<TokenizerDictionariesResponse>;
   startDownload: (id: string) => { started: boolean; reason?: string };
-  select: (id: string) => Promise<
-    { ok: true; rebuildRequired: boolean } | { ok: false; reason: string }
-  >;
+  select: (id: string) => Promise<{ ok: true; rebuildRequired: boolean } | { ok: false; reason: string }>;
+  remove: (id: string) => Promise<{ removed: true } | { removed: false; reason: string }>;
   isDownloading: () => boolean;
   isRebuilding: () => boolean;
+  /** 任一索引族任务（重建 / 自动索引 / 收尾链）是否在跑。 */
+  isIndexing: () => boolean;
 }
 
 function readId(body: Record<string, unknown>): string | null {
@@ -167,6 +170,73 @@ export async function handleTokenizerDictionarySelectRequest(
     console.error('Tokenizer dictionary select error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Failed to select dictionary' }));
+  }
+  return true;
+}
+
+/**
+ * POST /api/tokenizer-dictionaries/remove —— 删除本地词典。
+ *
+ * 只有 transport：删除规则在 `dictionaryAssets.removeDictionary`；索引族忙时拒绝，
+ * 避免删除正在被 worker 读取的目录。
+ */
+export async function handleTokenizerDictionaryRemoveRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  context: TokenizerDictionaryContext
+): Promise<boolean> {
+  if (req.url !== REMOVE_PATH || req.method !== 'POST') {
+    return false;
+  }
+  try {
+    const body = await parseJsonBody(req, MAX_BODY_BYTES);
+    const id = readId(body);
+    if (id === null) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'id must be a non-empty string' }));
+      return true;
+    }
+
+    if (context.isDownloading()) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: '正在下载词典，请等下载结束后再删除。' }));
+      return true;
+    }
+    if (context.isRebuilding()) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: '正在重建索引，请等重建结束后再删除词典。' }));
+      return true;
+    }
+    if (context.isIndexing()) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: '正在索引，请等索引结束后再删除词典。' }));
+      return true;
+    }
+
+    const result = await context.remove(id);
+    if (!result.removed) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: result.reason }));
+      return true;
+    }
+
+    const payload: TokenizerDictionaryRemoveResponse = { removed: true, id };
+    res.writeHead(200);
+    res.end(JSON.stringify(payload));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('Tokenizer dictionary remove error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Failed to remove dictionary' }));
   }
   return true;
 }

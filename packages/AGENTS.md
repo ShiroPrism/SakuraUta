@@ -30,7 +30,7 @@
   `@okashi/core/workspace-settings` 子路径，只供 main / CLI 等 Node 进程使用。
   不得为了 import 方便把 Node 专用模块重新从根入口 re-export —— Vite 会为 browser
   静默外部化 `node:*`，旧行为只有在运行时才暴露。
-- `jp-nlp`：Lindera 多语言分词（日/韩/中，worker_threads 承载）、英语 tokenizer、语种路由、用户词典、注音、罗马音、词形扩展、**分词词典目录与安装（catalog / schema 字段定位 / 下载器）**、**搜索召回候选编排**（`buildSearchCandidates` + `SEARCH_CANDIDATE_PRESETS` + `SEARCH_CANDIDATE_BUDGET`，desktop 与 CLI 的唯一编排来源，ADR-0039 决策 5）
+- `jp-nlp`：Lindera 多语言分词（日/韩/中，worker_threads 承载）、英语 tokenizer、语种路由、用户词典、注音、罗马音、词形扩展、**分词词典目录与安装（catalog / schema 字段定位 / 下载器）**、**搜索召回候选编排**（`buildSearchCandidates` + `SEARCH_CANDIDATE_PRESETS` + `SEARCH_CANDIDATE_BUDGET`，desktop 与 CLI 的唯一编排来源，ADR-0039 决策 5）、**已安装语言探测**（`inspectInstalledLanguages`，目录完整性判据；en 恒可用）
 - `lyric-parser`：LRC 解析与统计
 - `indexer`：扫描、建库、增量更新、状态维护（**两个消费者共用**：桌面端 worker_thread 与 CLI）
 - `search`：SQLite 查询与结果组织；⚠️ 查询失败**必须抛 `SearchQueryError`**，不得吞成「零命中 / 空结果」——零命中是正常返回，失败要能被界面看见
@@ -69,6 +69,7 @@ pnpm dev:cli -- search 食べる
 - `lyric-parser` / `indexer` 字幕侧改动：跑 `pnpm check:subtitle-pairing`（合成夹具模式，环境无关），并守 ADR-0029 口径 —— `Comment`/`Sign`/`Ruby`/`Name=Credit` 全排除、`Format:` 字段顺序无关、清洗后无 `{` 与字面 `\N`、SRT 无 BOM 且多行 cue 合并、一份视频多份字幕首选序 `ja` > `scjp` > `tcjp` > `chs` > `cht` > 无后缀、语言后缀**只剥一层**（`show.5` / `show.720p` 不得误剥）。
 - 歌词文字判定 / 词频统计口径改动（ADR-0017）：标点不入榜（`(` `)` `♪` `ー` `々` 不出现在实词榜与「全部」口径）与署名行不入库（`词：`/`曲：`/`编曲：` 行不进 `song_lyrics`）必须同时回归。
 - 分词词典字段映射 / 词性口径改动（ADR-0008/0020）：ipadic 逐字段零变化（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading`）；换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；`形状詞` 类な-形容词仍进实词口径；标点在上述口径下仍不入榜。
+- 改 enrich 语言可用性（`SqliteIndexerOptions.availableLanguages` / `inspectInstalledLanguages`）：缺词典语言的行不得分析、不得写 `line_token_cache`、不得写 token；en 与 `route === null` 的纯符号行保持原行为；`pnpm --filter @okashi/indexer test` 必须绿。
 - 句级罗马音两条口径**刻意不同源**（ADR-0033），别为"统一"合并回一个函数：分词面板按**分词**分段（`心配して` → `shinpai shi te`）、滚动歌词按**假名单位**（`shi n pa i shi te`）；逐分词口径**不要**加 `toHiragana`。改任一条都**不需要重建索引**（罗马音读时计算）。
 - 媒体模型改动（`media_kind` 列 / `video:` 命名空间 / 字幕表）：先 `pnpm build` 再 `pnpm typecheck`；schema 迁移是幂等 `ALTER TABLE`，但**必须提醒做一次重建**让旧库补列、视频条目落库（ADR-0027）。⚠️ 改索引库**列名/表名不需要重建**——改名由自愈迁移完成（ADR-0030）；收敛点只有 desktop 的 `indexDb` 一处。
 

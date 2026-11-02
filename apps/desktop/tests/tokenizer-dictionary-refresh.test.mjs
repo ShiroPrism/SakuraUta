@@ -21,28 +21,42 @@ import { createRenderer, defineComponent, h } from 'vue';
 
 /** 假主进程的词典选择状态：desired=用户选择，effective=索引实际口径。 */
 let backend = { desired: 'ipadic', effective: 'ipadic' };
+/** 假主进程已删除的词典 id。 */
+const removed = new Set();
+/** 下一次 /remove 是否返回失败（测试错误路径）。 */
+let removeFailure = false;
 /** `/api/tokenizer-dictionaries` 取数次数（断言「刷新 / 不打扰」用）。 */
 let statusRequests = 0;
 
+/**
+ * 全部六套受管词典（服务端顺序：日语四项在前，即唯一参与 desired/effective 的项）。
+ * `language` / `configurable` 与 `packages/jp-nlp/src/dict-catalog.ts` 的声明同形。
+ */
 const ITEM_META = [
-  ['ipadic', 'IPADIC'],
-  ['ipadic-neologd', 'IPADIC NEologd'],
-  ['unidic', 'UniDic'],
-  ['sudachidict', 'SudachiDict']
+  ['ipadic', 'IPADIC', 'ja', true],
+  ['ipadic-neologd', 'IPADIC NEologd', 'ja', true],
+  ['unidic', 'UniDic', 'ja', true],
+  ['sudachidict', 'SudachiDict', 'ja', true],
+  ['ko-dic', 'Korean (ko-dic)', 'ko', false],
+  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', false]
 ];
 
 const buildItems = () =>
-  ITEM_META.map(([id, label]) => ({
+  ITEM_META.map(([id, label, language, configurable]) => ({
     id,
     label,
     description: `${label} desc`,
+    language,
+    configurable,
     approxSizeBytes: 1_000_000,
     minBindingVersion: '5.0.0',
     available: true,
-    installed: true,
-    installedVersion: '6.2.0',
-    effective: id === backend.effective,
-    selected: id === backend.desired,
+    installed: !removed.has(id),
+    usable: !removed.has(id),
+    installedVersion: removed.has(id) ? null : '6.2.0',
+    // 只日语可配置项参与 selection 口径（与 `getDictionaryStatus` 的 selectable 判定一致）。
+    effective: configurable && id === backend.effective,
+    selected: configurable && id === backend.desired,
     downloading: false,
     progressPercent: null,
     receivedBytes: 0,
@@ -57,12 +71,26 @@ const jsonResponse = (payload) => ({
   json: async () => payload
 });
 
+const errorResponse = (status, payload) => ({
+  ok: false,
+  status,
+  json: async () => payload
+});
+
 globalThis.fetch = async (input, init) => {
   const url = String(input);
   if (url.includes('/api/tokenizer-dictionaries/select')) {
     const body = JSON.parse(init?.body ?? '{}');
     backend = { desired: body.id, effective: backend.effective };
     return jsonResponse({ selected: body.id, rebuildRequired: backend.desired !== backend.effective });
+  }
+  if (url.includes('/api/tokenizer-dictionaries/remove')) {
+    if (removeFailure) {
+      return errorResponse(409, { error: '正在重建索引，请等重建结束后再删除词典。' });
+    }
+    const body = JSON.parse(init?.body ?? '{}');
+    removed.add(body.id);
+    return jsonResponse({ removed: true, id: body.id });
   }
   if (url.includes('/api/tokenizer-dictionaries')) {
     statusRequests += 1;
@@ -150,6 +178,7 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('重建完成 → 面板就地刷新（无需重进设置页）；非 rebuild 事件不打扰', async () => {
   await state.load();
+  assert.equal(state.items.value.length, 6, '状态快照应含全部六套词典（日语四项 + ko/zh）');
   assert.equal(state.rebuildRequired.value, false);
   assert.equal(state.effective.value, 'ipadic', '初始生效值应为 ipadic');
 
@@ -178,6 +207,34 @@ test('重建完成 → 面板就地刷新（无需重进设置页）；非 rebui
   assert.equal(state.items.value.find((item) => item.id === 'unidic')?.effective, true, '徽标归属应就地切换');
   assert.equal(state.notice.value, '重建完成，新词典已生效。', '「需重建」提示应就地收敛，不得与横幅矛盾');
   assert.ok(statusRequests > afterSelect, '必须重新取数');
+});
+
+test('删除本地词典 → 状态刷新 + 提示', async () => {
+  await state.load();
+  assert.equal(state.items.value.find((item) => item.id === 'ipadic')?.installed, true);
+
+  const ok = await state.remove('ipadic');
+  assert.equal(ok, true);
+  assert.equal(state.notice.value, '已删除本地词典。');
+
+  const after = state.items.value.find((item) => item.id === 'ipadic');
+  assert.equal(after?.installed, false);
+  assert.equal(after?.usable, false, '删除后目录也应视为不可用');
+});
+
+test('删除失败 → 刷新状态并显示服务端原因', async () => {
+  removeFailure = true;
+  try {
+    const before = state.items.value.find((item) => item.id === 'ko-dic');
+    assert.equal(before?.installed, true, 'ko-dic 删除前应仍为已安装');
+
+    const ok = await state.remove('ko-dic');
+    assert.equal(ok, false);
+    assert.match(state.error.value, /正在重建索引/, '应显示服务端 409 原因');
+    assert.equal(state.items.value.find((item) => item.id === 'ko-dic')?.installed, true, '失败后状态仍为已安装');
+  } finally {
+    removeFailure = false;
+  }
 });
 
 test('卸载后退订：不再接收 library-updated', () => {

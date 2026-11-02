@@ -16,7 +16,7 @@
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, rm } from 'node:fs/promises';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +42,6 @@ function assertPackagedLayout() {
   const required = [
     path.join(resourcesDir, 'app.asar'),
     path.join(resourcesDir, 'assets', 'kanji-variants', 'kanji-variants-trad-simp.json'),
-    path.join(resourcesDir, 'data', 'dicts', 'lindera-ipadic', 'metadata.json'),
     path.join(resourcesDir, 'data', 'user-dict', 'ja.csv')
   ];
   const missing = required.filter((file) => !existsSync(file));
@@ -59,6 +58,15 @@ function assertPackagedLayout() {
   const leaked = forbidden.filter((file) => existsSync(file));
   if (leaked.length > 0) {
     throw new Error(`Personal data leaked into package:\n${leaked.join('\n')}`);
+  }
+
+  // 0.60.0 起词典全部按需下载；安装包（resources）不得再携带任何 lindera-* 词典。
+  const dictsDir = path.join(resourcesDir, 'data', 'dicts');
+  const packagedDicts = existsSync(dictsDir) ? readdirSync(dictsDir).filter((name) => name.startsWith('lindera-')) : [];
+  if (packagedDicts.length > 0) {
+    throw new Error(
+      `Packaged dictionaries must be absent:\n${packagedDicts.map((name) => path.join(dictsDir, name)).join('\n')}`
+    );
   }
 }
 

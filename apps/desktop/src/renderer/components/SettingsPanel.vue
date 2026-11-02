@@ -158,8 +158,10 @@
       <header class="px-5 pt-4">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">分词词典</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          日语歌词用哪套词典切词。换词典会改变切分结果与每个词的词典形、读音，
-          因此切换后需要重建一次索引；在此之前查询仍按当前词典工作。
+          日语歌词用哪套词典切词可以切换——换词典会改变切分结果与每个词的词典形、读音，
+          因此切换后需要重建一次索引；在此之前查询仍按当前词典工作。韩语 / 中文词典仅提供下载，
+          分词时按语言自动使用，不做切换。已下载的词典可以在列表中删除以释放空间；
+          删除不会影响曲库或已经生成的分词结果。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">

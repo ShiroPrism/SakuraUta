@@ -5,7 +5,7 @@
 > 一律按权威出处读：
 >
 > - 全仓硬约束 / 改动入口 / 常用命令 / 验证要求 → 根 `AGENTS.md`
-> - 桌面实现级回归清单（窗口 / 播放 / TTS / 词典 / 视频 / 面板 …） → `apps/desktop/AGENTS.md`「验证重点」
+> - 桌面实现级回归清单（窗口 / 播放 / TTS / 词典 / 视频 / 面板 …） → `.agents/skills/project-verify/`（references 按域）
 > - 包级底线（core / search / indexer / jp-nlp 的契约与回归） → `packages/AGENTS.md`
 > - 索引库 schema 命名规范 → `docs/adr/0030-index-schema-naming-conventions.md`；架构收敛四条边界 → `docs/adr/0038-architecture-convergence.md`
 > - 前端实现规范 → `.trellis/spec/frontend/*`；历史与事故背景 → `change-log/*`

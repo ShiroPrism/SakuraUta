@@ -1,0 +1,4 @@
+# 外部歌单导入
+
+> 来源：`apps/desktop/AGENTS.md`（2026-11-02 迁出）。本文件是该域验证的事实源；后续变更同步更新本文件与 change-log，勿回写 AGENTS 正文。
+- 改**外部歌单导入**（`packages/music-import` / `main/services/importService.ts` / `main/handlers/importHandlers.ts` / `renderer/components/playlists/AddOnlinePlaylistDialog.vue` + `OnlinePlaylistLinkImport.vue` / `composables/useImport.ts` / `/api/import/*`）：跑 `pnpm check:architecture`（两条导入门禁：provider 单一实现 / renderer 零外部平台域名）+ `pnpm --filter @okashi/desktop build`；真实网络冒烟走 `pnpm probe:import -- --url <歌单>`（默认 dry-run，`--out <临时目录>` 才落盘；**不要拿真实曲库做校验类验证**）。实机四项：① preview 返回曲目数与不可取源标记；② start 后 status 逐曲推进、运行中 preview/start 均 409；③ cancel 后无 `.part` 残留、已完成文件保留、state=cancelled；④ 导入文件落于 `<首个音频根>/导入/<平台> - <歌单名>/`，经 watcher（2s 防抖）+ 完成后显式增量索引，在「歌曲/文件夹」可见、可播放、歌词/注音/分词可用。⚠️ 无歌词曲目不落盘（无 `.lrc` 的音频不入库）；成功导入**不需要重建**；`@meting/core` 只允许出现在 `packages/music-import/src/providers/meting.ts`（门禁）。见 ADR-0041 / ADR-0046。

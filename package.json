@@ -1,7 +1,7 @@
 {
   "name": "SakuraUta",
   "private": true,
-  "version": "0.60.0",
+  "version": "0.60.1",
   "description": "SakuraUta monorepo",
   "packageManager": "pnpm@10.5.2",
   "engines": {
@@ -10,7 +10,7 @@
   },
   "scripts": {
     "prepare": "husky",
-    "build": "pnpm -r --filter ./packages/* run build",
+    "build": "pnpm -r --filter \"@okashi/*\" --filter \"!@okashi/desktop\" run build",
     "postinstall": "node scripts/ensure-electron.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
@@ -35,6 +35,7 @@
     "check:window-state": "node node_modules/tsx/dist/cli.mjs --test \"apps/desktop/tests/window-state-sync.test.mjs\"",
     "check:corpus-revision": "node node_modules/tsx/dist/cli.mjs \"apps/desktop/tests/corpus-revision.test.mts\"",
     "check:architecture": "node --test \"tests/check-architecture.mjs\"",
+    "check:agents-budget": "node tests/check-agents-budget.mjs",
     "check:search-recall": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-search-recall.mjs\"",
     "probe:landing": "node scripts/probe-34-landing-page.mjs",
     "probe:window-resize": "node scripts/probe-35-window-resize.mjs",
@@ -48,8 +49,8 @@
     "cdp:shot": "node scripts/cdp-shot.mjs",
     "build:kanji-map": "node scripts/build-kanji-map.mjs",
     "check:renderer": "pnpm --filter @okashi/desktop test:renderer",
-    "typecheck": "pnpm -r --filter ./packages/* --filter ./apps/* run typecheck",
-    "test": "pnpm -r --filter ./packages/* run test"
+    "typecheck": "pnpm -r --filter \"@okashi/*\" run typecheck",
+    "test": "pnpm -r --filter \"@okashi/*\" run test"
   },
   "lint-staged": {
     "*.{ts,js,mjs,cjs,vue}": [

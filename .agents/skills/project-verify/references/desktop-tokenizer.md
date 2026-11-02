@@ -1,0 +1,10 @@
+# 分词 / 词典 / 下载
+
+> 来源：`apps/desktop/AGENTS.md`（2026-11-02 迁出）。本文件是该域验证的事实源；后续变更同步更新本文件与 change-log，勿回写 AGENTS 正文。
+- 改分词调试页（`views/TokenizerView.vue`、`composables/useTokenizer.ts`、`/api/tokenize`）：验证多行含空行时行号与输入对齐、纯符号行显示「该行无 token」、语言徽标随行走（含 kana→ja、纯汉字无上下文→zh、纯拉丁→en）、「隐藏符号/未知词」默认关闭时可见 `記号` token、点击词块弹词典；并确认**零副作用**——`song_lyrics`/`lyric_tokens` 行数不变、`/api/library-revision` 不前进（ADR-0019）。
+- 改 token 展示口径（`renderer/utils/tokenDisplay.ts`）：播放面板与分词调试页共用该判定，两处一起回归；调试页可见 token 应是播放面板的**超集**（差集 = 被过滤的符号与 `unknown`）。
+- 改词典弹窗取数（`composables/useWordDetailPopup.ts`）：回归「播放面板点词块会暂停播放」与「切歌关闭弹窗」。
+- 改分词词典配置（`components/TokenizerDictionaryPanel.vue`、`composables/useTokenizerDictionaries.ts`、`services/dictionaryAssets.ts`、`/api/tokenizer-dictionaries*`）：验证下载进度百分比上行、pin 命中时幂等跳过、未下载/绑定版本不足的词典不可选用且给出原因（绑定 6.2.0 起 `sudachidict` 已可用——前提是它已下载，重装环境需先 `pnpm fetch:dicts`）；并确认选中后 `/api/tokenizer-dictionaries` 的 `desired` 变而 `effective` 不变、`rebuildRequired` 为 true，**且查询侧仍走旧词典**（重建后才切换，ADR-0020）；**重建完成后面板就地刷新**（订阅 `library-updated` 的 `rebuild`，横幅消失、徽标切换、提示收敛为「重建完成，新词典已生效。」——别退回"重进页面才更新"）——回归见 `apps/desktop/tests/tokenizer-dictionary-refresh.test.mjs`（`pnpm check:renderer`）。
+- 改**词典按需下载 / 安装包词典**（0.60.0+，ADR-0052）：安装包 `resources` 不再含任何 `lindera-*` 词典；设置页列出六套（日语四套可选用，ko/zh 仅下载）。缺某语言词典时 indexer 的 enrich **跳过该语言且不写 `line_token_cache`**（阶段一 fallback 占位保留、展示层过滤），下载完成后查询侧串行重载并补一次后台 converge（存在待重建的日语切换时不补，交给重建链）。回归：全新 userData 无词典可启动、设置页可下载、下载 ko/zh 后韩/中行出现 `lang=ko/zh` 真 token；`pnpm check:packaged-desktop` 断言 `resources/data/dicts` 不含 `lindera-*`；`pnpm check:renderer` 覆盖 `dictionary-converge-policy`、词典分组与 `tokenizer-dictionary-refresh`。设置页删除已下载词典（目录 + 当前版本缓存 zip）走 `POST /api/tokenizer-dictionaries/remove`：下载/重建/索引收尾中 409；删除生效日语词典提示降级；删除后重载分析器、不删索引/token/用户词典。
+- 改「分词词典」相关 UI 时注意：本视图唯一的品牌 CTA 仍是音乐库的「保存并重建」，新 section 内所有动作一律次级/ghost（`DESIGN.md` 的「Components → Buttons」：每视图最多一个品牌填充 CTA）。
+- 改词典试跑（`POST /api/tokenize` 的 `previewDictionary`）：验证预览标注出现、非法/不可配置的取值被忽略并回落生效词典，且**零副作用**——`song_lyrics`/`lyric_tokens`/`line_token_cache` 行数与 `/api/library-revision` 均不变（ADR-0020）。

@@ -140,7 +140,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 ### Named Rules
 
-**Dialog / Modal.** 复用 `components/ui/dialog`（reka-ui 封装）：`surface-2` 底、1px `border-strong`、12px 圆角、带偏移的柔和阴影；内容进场为 200ms 淡入 + 8px 上移（`--ok-motion-base` / `--ok-ease`），关闭键 28px、使用 `--ok-text-muted` → `--ok-text-primary` 的 hover；破坏性实心按钮用 `--ok-danger-strong`。
+**Dialog / Modal.** 复用 `components/ui/dialog`（reka-ui 封装）：`surface-2` 底、1px `border-strong`、12px 圆角、带偏移的柔和阴影；内容进场为 200ms 淡入 + 8px 上移（`--ok-motion-base` / `--ok-ease`），关闭键 28px、使用 `--ok-text-muted` → `--ok-text-primary` 的 hover；破坏性实心按钮用 `--ok-danger-strong`。组件复用与扩展规则见 [.trellis/spec/frontend/ui-component-contract.md](.trellis/spec/frontend/ui-component-contract.md)。
 
 **The One Accent Rule.** `{colors.brand}` 是唯一品牌色。它只标记状态与主要动作，不承担大面积背景、正文或装饰；每视图最多一个品牌填充 CTA。
 

@@ -17,8 +17,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 	- `apps/desktop/src/preload/preload.ts` (仅原生面：对话框 / 窗口 / 事件)
 	- `apps/desktop/src/renderer/env.d.ts`
 	- 服务端对应实现：`apps/desktop/src/main/handlers/*`（transport）与 `apps/desktop/src/main/usecases/*`（规则/整形）
-- If search behavior, tokenization behavior, or payload shape changes, plan regression checks with the baseline
-  query sets in `apps/desktop/AGENTS.md` / `packages/AGENTS.md` (their 验证重点 sections).
+- If search behavior, tokenization behavior, or payload shape changes, plan regression checks with `.agents/skills/project-verify/references/desktop-search.md` and `references/packages.md` (baseline query sets live there).
 
 ## Guidelines Index
 
@@ -30,11 +29,13 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - [Type Safety](./type-safety.md)
 - [Library List Contract](./library-list-contract.md)
 - [Lyrics Grammar Sidecar Contract](./lyrics-grammar-sidecar-contract.md)
+- [UI Component Contract](./ui-component-contract.md)
 
 ## Key Frontend Invariants
 
 - Renderer uses `window.okashi` bridge and HTTP API; it must not call Node APIs directly.
 - Tailwind is the primary styling system; avoid introducing a second global styling framework.
+- Interactive controls reuse `components/ui/*` (shadcn-vue over reka-ui); extend variants instead of forking. See [UI Component Contract](./ui-component-contract.md).
 - Search/index/NLP logic belongs to core packages and backend services, not renderer components.
 - **异步播放动作必须认世代号**：任何跨越挂起点（等音频元数据、等 `play()` 起播）之后还要写播放状态的代码，
   都必须在每次写之前重新确认"自己没被更新的请求取代"——`useAudioPlayer` 的 `playGeneration`、

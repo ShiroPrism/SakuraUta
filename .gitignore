@@ -51,3 +51,11 @@ package-lock.json
 # 报告 / 审计 / 事故档案 → Trellis 任务目录或 docs/、运行时日志与截图 → 不提交。
 # 整目录忽略，取代原先逐类忽略（outputs/*.log、outputs/*.png、git-backup-* 等）。
 outputs/
+
+# 项目级验证 skill 入库；其余 .agents 内容继续忽略（规则顺序不可调换）
+!.agents/
+.agents/*
+!.agents/skills/
+.agents/skills/*
+!.agents/skills/project-verify/
+!.agents/skills/project-verify/**

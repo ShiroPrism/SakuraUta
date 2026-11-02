@@ -2,9 +2,10 @@
 /**
  * 架构边界门禁（ADR-0038 / Trellis C0）
  *
- * 七条断言（前四条各对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`；
+ * 八条断言（前四条各对应一次已确认的架构问题，见 `docs/architecture-audit-2026-09-29.md`；
  * 第五条来自收口批次 `09-30-search-recall-single`，见 ADR-0039；
- * 后两条来自外部歌单导入批次 `10-03-music-import`，见 ADR-0041）：
+ * 后两条来自外部歌单导入批次 `10-03-music-import`，见 ADR-0041；
+ * 第八条来自 Agent 流程优化批次 `11-02-agent-workflow-optimization`，见 ADR-0053）：
  *
  * | 门禁 id | 断言 | 收敛批次 |
  * | --- | --- | --- |
@@ -15,6 +16,7 @@
  * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/jp-nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
  * | `import-provider-single-implementation` | `@meting/core` 只在 `packages/music-import/src/providers/meting.ts` 引用 | `10-03-music-import`（ADR-0041） |
  * | `renderer-no-external-music-domains` | renderer 不直连外部音乐平台域名（业务只经 `/api/import/*`） | `10-03-music-import`（ADR-0041） |
+ * | `ui-stack-single` | 只允许一套 UI 组件库与图标库（shadcn-vue / reka-ui + @lucide/vue） | `11-02-agent-workflow-optimization`（ADR-0053） |
  *
  * ## 豁免机制（可见的债，不是静默放过）
  *
@@ -136,6 +138,43 @@ export const GATES = [
 
 const EXEMPTION_RE = /arch-gate:allow-([a-z-]+)\s*(.*)$/;
 
+/** UI 库唯一性（ADR-0053）：只允许 shadcn-vue / reka-ui + @lucide/vue。 */
+const BANNED_UI_LIBS = [
+  'element-plus',
+  'element-ui',
+  'vuetify',
+  'naive-ui',
+  'ant-design-vue',
+  'primevue',
+  '@headlessui/vue',
+  'radix-vue',
+  'quasar',
+  'bootstrap-vue',
+  '@mantine/core',
+  '@mantine/hooks',
+  '@chakra-ui/vue',
+  '@arco-design/web-vue',
+  'tdesign-vue-next',
+  '@vant/vue'
+];
+const BANNED_UI_PREFIXES = ['@radix-ui/'];
+
+const BANNED_ICON_LIBS = [
+  '@heroicons/vue',
+  '@tabler/icons-vue',
+  '@fortawesome/fontawesome-svg-core',
+  '@fortawesome/free-solid-svg-icons',
+  '@fortawesome/free-regular-svg-icons',
+  '@fortawesome/free-brands-svg-icons',
+  'lucide-vue-next',
+  'lucide-vue',
+  'vue-feather-icons',
+  'feather-icons',
+  '@iconify/vue',
+  '@mdi/js',
+  '@mdi/vue'
+];
+
 function isCommentLine(line) {
   const trimmed = line.trim();
   return trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('/*') || trimmed.startsWith('<!--');
@@ -226,11 +265,80 @@ export async function scanGate(gate, root) {
   return { gate: gate.id, violations, exemptions };
 }
 
+async function readPackageManifest(dir) {
+  const file = path.join(dir, 'package.json');
+  if (!existsSync(file)) {
+    return null;
+  }
+  try {
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch {
+    return { __parseError: true };
+  }
+}
+
+/** 依赖清单门禁：UI 库 / 图标库唯一性（ADR-0053）。 */
+export async function scanUiStack(root) {
+  const manifests = [];
+  const rootManifest = await readPackageManifest(root);
+  if (rootManifest) {
+    manifests.push({ file: 'package.json', manifest: rootManifest });
+  }
+  for (const group of ['apps', 'packages']) {
+    const groupDir = path.join(root, group);
+    if (!existsSync(groupDir)) {
+      continue;
+    }
+    for (const entry of await readdir(groupDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || SKIP_DIRS.has(entry.name)) {
+        continue;
+      }
+      const manifest = await readPackageManifest(path.join(groupDir, entry.name));
+      if (manifest) {
+        manifests.push({ file: `${group}/${entry.name}/package.json`, manifest });
+      }
+    }
+  }
+
+  const violations = [];
+  for (const { file, manifest } of manifests) {
+    if (manifest.__parseError) {
+      violations.push({ file, line: 1, text: 'package.json 无法解析', hint: '修复 JSON 后再跑门禁' });
+      continue;
+    }
+    const deps = {
+      ...manifest.dependencies,
+      ...manifest.devDependencies,
+      ...manifest.peerDependencies,
+      ...manifest.optionalDependencies
+    };
+    for (const [dependency, version] of Object.entries(deps)) {
+      const bannedUi =
+        BANNED_UI_LIBS.includes(dependency) || BANNED_UI_PREFIXES.some((prefix) => dependency.startsWith(prefix));
+      const bannedIcon = BANNED_ICON_LIBS.includes(dependency);
+      if (!bannedUi && !bannedIcon) {
+        continue;
+      }
+      violations.push({
+        file,
+        line: 1,
+        text: `${dependency}@${version}`,
+        hint: bannedUi
+          ? 'UI 库唯一：只用 shadcn-vue / reka-ui；见 .trellis/spec/frontend/ui-component-contract.md'
+          : '图标库唯一：只用 @lucide/vue；见 .trellis/spec/frontend/ui-component-contract.md'
+      });
+    }
+  }
+
+  return { gate: 'ui-stack-single', violations, exemptions: [] };
+}
+
 export async function scanAllGates(root) {
   const results = [];
   for (const gate of GATES) {
     results.push(await scanGate(gate, root));
   }
+  results.push(await scanUiStack(root));
   return results;
 }
 
@@ -451,11 +559,27 @@ test('夹具：renderer-no-external-music-domains 检出平台域名，注释说
   }
 });
 
+test('夹具：ui-stack-single 检出第二 UI 库与第二图标库', async () => {
+  const root = await makeFixtureRoot({
+    'package.json': JSON.stringify({ dependencies: { 'reka-ui': '^2.10.3' } }),
+    'apps/desktop/package.json': JSON.stringify({
+      dependencies: { 'element-plus': '^2.0.0', '@lucide/vue': '^1.0.0', 'lucide-vue-next': '^1.0.0' }
+    }),
+    'packages/core/package.json': JSON.stringify({ devDependencies: { '@heroicons/vue': '^2.0.0' } })
+  });
+  try {
+    const result = await scanUiStack(root);
+    assert.equal(result.violations.length, 3, 'element-plus / lucide-vue-next / @heroicons/vue 各一处');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 // ---------------------------------------------------------------------------
-// 仓库扫描：七条门禁在真实仓库上的结果（豁免以 WARN 呈现）
+// 仓库扫描：全部门禁在真实仓库上的结果（豁免以 WARN 呈现）
 // ---------------------------------------------------------------------------
 
-test('仓库扫描：七条门禁无未豁免命中', async () => {
+test('仓库扫描：全部门禁无未豁免命中', async () => {
   const results = await scanAllGates(CLI_ROOT);
   for (const result of results) {
     for (const exemption of result.exemptions) {

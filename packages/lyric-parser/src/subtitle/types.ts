@@ -33,6 +33,7 @@ export interface SubtitleParseResult {
   /**
    * 字幕 → 与 LRC 同形的归一化候选，供展示层复用既有「同时间戳分组 + 挑主行」逻辑。
    * 只含 `text` / `translation` 两种角色（被排除的行不能混进分组，否则署名卡会被当译文）。
+   * `order` 是**展示顺序**（同时间戳 `text` 排在 `translation` 前），不是原文件行序。
    */
   timedCandidates: Array<{ time: number; rawText: string; order: number; role: SubtitleLineRole }>;
 }

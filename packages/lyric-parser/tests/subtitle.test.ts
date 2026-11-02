@@ -144,6 +144,11 @@ test('timedCandidates：同时间戳译文轨先出现时，候选顺序仍把 t
     ['text', 'translation'],
     '候选顺序必须正文在前，展示层才能按第 1 条取正文'
   );
+  assert.deepEqual(
+    group.map((candidate) => candidate.order),
+    [0, 1],
+    'order 必须是展示顺序；下游按 order 挑主行，保留文件序会把译文翻回主行位'
+  );
 });
 
 test(

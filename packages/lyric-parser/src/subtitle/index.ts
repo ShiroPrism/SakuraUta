@@ -101,6 +101,13 @@ export function parseSubtitle(content: string, format: SubtitleFormat): Subtitle
     return roleRank(left.role) - roleRank(right.role) || left.order - right.order;
   });
 
+  // `order` 必须同步为展示顺序：下游 `buildLyricsEntries` 按它挑同组第 1 条作正文，
+  // 只改数组顺序会让下游按原文件顺序重排，译文又被翻回主行位（真实 .chs.ass 的
+  // CN 轨整体排在 JP 轨之前）。
+  timedCandidates.forEach((candidate, index) => {
+    candidate.order = index;
+  });
+
   return {
     format,
     lines,

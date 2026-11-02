@@ -418,17 +418,18 @@ interface TimedLine {
 }
 
 /**
- * 展示口径：同时间戳分组 → 含假名者当主行 → 另一条当译文。
+ * 展示口径：同时间戳分组 → 按 `order` 取第 1 条为正文、其余为译文。
  *
- * ⚠️ 与**入库**口径（字幕的「样式族」判定，ADR-0029 §3）是**两条独立判定、刻意不同源**：
- * 这里服务的是「同时间戳一组内挑行」，要同时兼容 LRC（`[00:12.34]日文` + 译文行）与
- * 字幕（ASS 的 JP/CN 成对同时间戳）两种来源；入库要的是发布组显式给出的确定性语义。
- * 改动任一处前先读 ADR-0029 后果 2。
+ * ⚠️ `order` 必须是**展示顺序**：LRC 用文件顺序；字幕由 `parseSubtitle` 归一化为
+ * 「同组 `text` 在 `translation` 前」（真实 .chs.ass 的 CN 轨整体排在 JP 轨之前）。
+ * 与**入库**口径（字幕的「样式族」判定，ADR-0029 §3）是**两条独立判定、刻意不同源**：
+ * 这里服务的是「同时间戳一组内挑行」，要同时兼容 LRC 与字幕两种来源；
+ * 入库要的是发布组显式给出的确定性语义。改动任一处前先读 ADR-0029 后果 2。
  *
  * ⚠️ 不得在此另写一份字幕解析后的分组实现 —— 字幕分支把 `timedCandidates` 直接喂进来，
  * 与本函数的 LRC 调用方共用同一段逻辑（C1 design.md §7）。
  */
-function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry[] {
+export function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry[] {
   const grouped = new Map<string, TimedLine[]>();
   for (const line of timedLines) {
     const key = timedLyricGroupKey(line.time);

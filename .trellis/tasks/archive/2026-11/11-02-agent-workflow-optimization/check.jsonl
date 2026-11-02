@@ -1,0 +1,9 @@
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/prd.md", "reason": "逐条核对 AC1–AC11"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/design.md", "reason": "核对文件级设计、门禁与信息保留机制"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/implement.md", "reason": "核对 Stage Gate 与回滚点"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/research/agents-inventory.md", "reason": "核对 Before 数字与重复项处置"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/research/reka-ui-archaeology.md", "reason": "核对 UI 契约措辞与门禁范围"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/research/external-practices.md", "reason": "核对是否遵循官方 skill / 上下文实践"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "索引是否登记 UI 契约、验证引用是否收口"}
+{"file": ".github/instructions/desktop-renderer.instructions.md", "reason": "相邻指令面是否改为指针"}
+{"file": ".github/instructions/search-core.instructions.md", "reason": "相邻指令面是否改为指针"}

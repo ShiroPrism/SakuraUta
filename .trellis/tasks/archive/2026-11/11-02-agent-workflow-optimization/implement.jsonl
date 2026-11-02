@@ -1,0 +1,11 @@
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/prd.md", "reason": "需求、范围与验收标准"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/design.md", "reason": "四层架构、文件级设计与门禁设计"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/implement.md", "reason": "分阶段执行顺序与回滚点"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/research/agents-inventory.md", "reason": "三份 AGENTS 的体积、章节与重复清单"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/research/reka-ui-archaeology.md", "reason": "UI 规则考古结论，避免按错误前提实施"}
+{"file": ".trellis/tasks/11-02-agent-workflow-optimization/research/external-practices.md", "reason": "官方与社区实践依据"}
+{"file": "AGENTS.md", "reason": "待收敛的根指令文件（源材料）"}
+{"file": "packages/AGENTS.md", "reason": "待收敛的包级指令文件（验证重点源材料）"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端 spec 索引与既有 AGENTS 验证引用点"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "UI 契约需衔接的既有组件规范"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "既有运维/架构指针写法参考"}

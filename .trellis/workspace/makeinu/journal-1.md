@@ -1749,3 +1749,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 58: AGENTS 分层与项目验证 skill
+<!-- trellis-session: v=2 fp=2fa58f7e05f3eedb -->
+
+**Date**: 2026-11-02
+**Task**: AGENTS 分层与项目验证 skill
+**Branch**: `main`
+
+### Summary
+
+完成 AGENTS 上下文分层：三份 AGENTS 合计 14,105→3,995 token；验证清单迁入 project-verify skill（12 references）并经 gitignore 窄例外入库；新增 UI 组件契约与 ui-stack-single 门禁、check:agents-budget；删除 .github/instructions 两个重复文件；修复 root typecheck/test/build 的 --filter 空转；补 ADR-0053 与 change-log 0.60.1。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `77416d1` | docs(agents): 收敛 AGENTS 上下文并新增项目验证 skill |
+
+### Status
+
+[OK] **Completed**

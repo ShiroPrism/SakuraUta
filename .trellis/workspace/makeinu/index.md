@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 57
+- **Total Sessions**: 58
 - **Last Active**: 2026-11-02
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1751 | Active |
+| `journal-1.md` | ~1773 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 58 | 2026-11-02 | AGENTS 分层与项目验证 skill | `77416d1` | `main` |
 | 57 | 2026-11-02 | 分词词典按需下载、本地删除与 dialog 重构 | `b7dda54` | `main` |
 | 56 | 2026-10-30 | make-skills Markdown 格式规范 | `7096ae6`, `3cdf889` | `codex/make-skills-markdown-formatting` |
 | 55 | 2026-10-30 | 歌词语法 Sidecar 测试夹具瘦身 | `d5eec77`, `1176d26`, `3c41a01`, `5702932` | `codex/lyrics-grammar-fixture-cleanup` |

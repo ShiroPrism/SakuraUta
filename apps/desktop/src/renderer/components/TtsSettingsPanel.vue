@@ -27,13 +27,16 @@
       <div class="mt-3 max-w-[520px]">
         <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="tts-engine-path">引擎路径（手填）</label>
         <div class="flex gap-2">
-          <input
-            id="tts-engine-path"
-            v-model="enginePathDraft"
-            class="h-9 min-w-0 flex-1 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-            placeholder="留空则自动探测（如 D:\VOICEVOX\vv-engine\run.exe）"
-            spellcheck="false"
-          />
+          <div class="relative min-w-0 flex-1">
+            <input
+              id="tts-engine-path"
+              v-model="enginePathDraft"
+              class="h-9 w-full min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+              placeholder="留空则自动探测（如 D:\VOICEVOX\vv-engine\run.exe）"
+              spellcheck="false"
+            />
+            <ClearInputButton v-if="enginePathDraft" label="清空引擎路径" @clear="enginePathDraft = ''" />
+          </div>
           <button
             class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
             :disabled="enginePathDraft === enginePath"
@@ -342,6 +345,7 @@ import {
 } from '@lucide/vue';
 
 import type { TtsModelState, TtsSettingsPatch } from '@shared/types/tts.js';
+import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useTtsEngine } from '../composables/useTtsEngine.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';

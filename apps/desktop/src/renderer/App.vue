@@ -1430,18 +1430,21 @@ body {
 }
 
 /* 全局兜底焦点环：品牌 2px + offset 1px（DESIGN.md §7）。
-   :where() 零特异性——任何组件级 focus 样式或 outline-none/outline-hidden 都能覆盖它，
-   仅兜底替换浏览器默认橙色环（如业务主按钮、历史芯片、设置控件）。 */
-:where(
-  button:focus-visible,
-  a:focus-visible,
-  input:focus-visible,
-  select:focus-visible,
-  textarea:focus-visible,
-  [tabindex]:focus-visible
-) {
-  outline: 2px solid var(--ok-brand);
-  outline-offset: 1px;
+   必须放在 base 层：Tailwind v4 的 utilities 在更高层，`outline-none` / `outline-hidden`
+   与组件自带的 ring 才能覆盖它。无层样式会压过 utilities，导致输入框「边框 + 焦点环」
+   双层高亮（搜词框实测两条粉边）。 */
+@layer base {
+  :where(
+    button:focus-visible,
+    a:focus-visible,
+    input:focus-visible,
+    select:focus-visible,
+    textarea:focus-visible,
+    [tabindex]:focus-visible
+  ) {
+    outline: 2px solid var(--ok-brand);
+    outline-offset: 1px;
+  }
 }
 
 .okashi-theme,

@@ -423,14 +423,21 @@
             <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-connect-url"
               >AnkiConnect 地址</label
             >
-            <input
-              id="anki-connect-url"
-              :value="ankiConnectUrl"
-              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="http://localhost:8765"
-              @input="(e) => onUpdateAnkiConnectUrl((e.target as HTMLInputElement).value)"
-              @change="onPersist"
-            />
+            <div class="relative">
+              <input
+                id="anki-connect-url"
+                :value="ankiConnectUrl"
+                class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+                placeholder="http://localhost:8765"
+                @input="(e) => onUpdateAnkiConnectUrl((e.target as HTMLInputElement).value)"
+                @change="onPersist"
+              />
+              <ClearInputButton
+                v-if="ankiConnectUrl"
+                label="清空 AnkiConnect 地址"
+                @clear="clearAndPersist(onUpdateAnkiConnectUrl)"
+              />
+            </div>
           </div>
         </div>
 
@@ -440,39 +447,60 @@
           <div class="grid grid-cols-2 gap-x-4 gap-y-4">
             <div>
               <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-deck-name">默认牌组</label>
-              <input
-                id="anki-deck-name"
-                :value="ankiDeckName"
-                class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-                placeholder="eggrolls-JLPT10k-v3"
-                @input="(e) => onUpdateAnkiDeckName((e.target as HTMLInputElement).value)"
-                @change="onPersist"
-              />
+              <div class="relative">
+                <input
+                  id="anki-deck-name"
+                  :value="ankiDeckName"
+                  class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+                  placeholder="eggrolls-JLPT10k-v3"
+                  @input="(e) => onUpdateAnkiDeckName((e.target as HTMLInputElement).value)"
+                  @change="onPersist"
+                />
+                <ClearInputButton
+                  v-if="ankiDeckName"
+                  label="清空默认牌组"
+                  @clear="clearAndPersist(onUpdateAnkiDeckName)"
+                />
+              </div>
             </div>
             <div>
               <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-note-type">笔记类型</label>
-              <input
-                id="anki-note-type"
-                :value="ankiNoteType"
-                class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-                placeholder="eggrolls-JLPT10k-v3"
-                @input="(e) => onUpdateAnkiNoteType((e.target as HTMLInputElement).value)"
-                @change="onPersist"
-              />
+              <div class="relative">
+                <input
+                  id="anki-note-type"
+                  :value="ankiNoteType"
+                  class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+                  placeholder="eggrolls-JLPT10k-v3"
+                  @input="(e) => onUpdateAnkiNoteType((e.target as HTMLInputElement).value)"
+                  @change="onPersist"
+                />
+                <ClearInputButton
+                  v-if="ankiNoteType"
+                  label="清空笔记类型"
+                  @clear="clearAndPersist(onUpdateAnkiNoteType)"
+                />
+              </div>
             </div>
             <div class="col-span-2">
               <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-media-path">
                 collection.media 路径
               </label>
               <div class="flex gap-2">
-                <input
-                  id="anki-media-path"
-                  :value="ankiMediaPath"
-                  class="h-9 min-w-0 flex-1 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-                  placeholder="留空则制卡时不附带音频例句"
-                  @input="(e) => onUpdateAnkiMediaPath((e.target as HTMLInputElement).value)"
-                  @change="onPersist"
-                />
+                <div class="relative min-w-0 flex-1">
+                  <input
+                    id="anki-media-path"
+                    :value="ankiMediaPath"
+                    class="h-9 w-full min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+                    placeholder="留空则制卡时不附带音频例句"
+                    @input="(e) => onUpdateAnkiMediaPath((e.target as HTMLInputElement).value)"
+                    @change="onPersist"
+                  />
+                  <ClearInputButton
+                    v-if="ankiMediaPath"
+                    label="清空 collection.media 路径"
+                    @clear="clearAndPersist(onUpdateAnkiMediaPath)"
+                  />
+                </div>
                 <button
                   class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
                   @click="onBrowseAnkiMediaPath"
@@ -495,6 +523,7 @@ import { FileText, FolderOpen, Plus, Video, X } from '@lucide/vue';
 import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import TtsSettingsPanel from './TtsSettingsPanel.vue';
+import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import type { TtsSettingsPatch } from '@shared/types/tts.js';
 
@@ -554,6 +583,11 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const clearAndPersist = (update: (value: string) => void) => {
+  update('');
+  props.onPersist();
+};
 
 /**
  * ADR-0012 移除装饰渐变后，「默认底色」分支渲染的是 background-image: none 的空图层，

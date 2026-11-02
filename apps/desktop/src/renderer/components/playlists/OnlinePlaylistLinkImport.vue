@@ -11,18 +11,21 @@
       网易云歌单链接或 ID
     </label>
     <div class="mt-1.5 flex min-w-0 gap-2">
-      <input
-        id="online-playlist-url"
-        :value="url"
-        type="text"
-        spellcheck="false"
-        autocomplete="off"
-        placeholder="粘贴网易云歌单链接或歌单 ID"
-        class="h-9 w-0 min-w-0 flex-1 rounded-[8px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-sm text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring disabled:text-[var(--ok-text-disabled)]"
-        :disabled="isRunning"
-        @input="$emit('update:url', ($event.target as HTMLInputElement).value)"
-        @keydown.enter.prevent="onSubmit"
-      />
+      <div class="relative min-w-0 flex-1">
+        <input
+          id="online-playlist-url"
+          :value="url"
+          type="text"
+          spellcheck="false"
+          autocomplete="off"
+          placeholder="粘贴网易云歌单链接或歌单 ID"
+          class="h-9 w-full min-w-0 rounded-[8px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring disabled:text-[var(--ok-text-disabled)]"
+          :disabled="isRunning"
+          @input="$emit('update:url', ($event.target as HTMLInputElement).value)"
+          @keydown.enter.prevent="onSubmit"
+        />
+        <ClearInputButton v-if="url" label="清空歌单链接" :disabled="isRunning" @clear="$emit('update:url', '')" />
+      </div>
       <Button :disabled="!canSubmit" @click="onSubmit">
         <LoaderCircle v-if="isLoadingPreview || isStarting" class="animate-spin" />
         <Plus v-else />
@@ -84,6 +87,7 @@
 import { computed } from 'vue';
 import { CircleAlert, CircleCheck, CircleMinus, LoaderCircle, Plus } from '@lucide/vue';
 import { Button } from '../ui/button';
+import { ClearInputButton } from '../ui/input';
 import { buildImportRows, type RowTone } from '../../composables/importRows.js';
 import type { ImportPreview, OnlineImportProgress } from '../../composables/useImport.js';
 

@@ -111,11 +111,14 @@
       <div class="flex items-center gap-3 border-t border-[var(--ok-divider)] px-6 py-4">
         <div class="flex flex-1 flex-col gap-1">
           <label class="text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">牌组名称</label>
-          <input
-            v-model="localDeckName"
-            class="rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-sm text-[var(--ok-text-primary)] outline-none transition focus:border-[var(--ok-brand-text)] placeholder:text-[var(--ok-text-muted)]"
-            placeholder="eggrolls-JLPT10k-v3"
-          />
+          <div class="relative">
+            <input
+              v-model="localDeckName"
+              class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1.5 pr-10 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden transition focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring placeholder:text-[var(--ok-text-muted)]"
+              placeholder="eggrolls-JLPT10k-v3"
+            />
+            <ClearInputButton v-if="localDeckName" label="清空牌组名称" @clear="localDeckName = ''" />
+          </div>
         </div>
         <div class="flex flex-col items-end gap-1">
           <span class="text-[10px] text-transparent">_</span>
@@ -146,6 +149,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Layers, X } from '@lucide/vue';
+import { ClearInputButton } from './ui/input';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
 import { apiGet } from '../utils/apiClient.js';
 

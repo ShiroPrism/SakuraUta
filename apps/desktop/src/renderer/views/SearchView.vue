@@ -9,6 +9,7 @@
           :is-search-locked="isSearchLocked"
           :search-history="searchHistory"
           :on-search-input="onSearchInput"
+          :clear-search-query="clearSearchQuery"
           :handle-search="handleSearch"
           :clear-search-history="clearSearchHistory"
           :run-search-from-history="runSearchFromHistory"
@@ -119,7 +120,8 @@ interface Props {
   /** 歌曲卡片标题行右侧的 ▶：装队列 + 从 0 秒播放整曲，不选中命中、不打开面板（ADR-0025）。 */
   onPlaySong: (songId: string) => void | Promise<void>;
   openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
-  onSearchInput: (value: string) => void;
+  onSearchInput: (event: Event) => void;
+  clearSearchQuery: () => void;
   handleSearch: () => Promise<void>;
   clearSearchHistory: () => void;
   runSearchFromHistory: (term: string) => void;

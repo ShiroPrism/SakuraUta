@@ -50,6 +50,10 @@ export function useSearch(options: UseSearchOptions) {
     setDisplayedSearchQuery(target.value);
   };
 
+  const clearSearchQuery = () => {
+    searchQuery.value = '';
+  };
+
   const persistSearchHistory = (items: string[]) => {
     try {
       localStorage.setItem(SEARCH_HISTORY_KEY, JSON.stringify(items));
@@ -218,6 +222,7 @@ export function useSearch(options: UseSearchOptions) {
     recordNoResultSearchHistory,
     queryMeta,
     onSearchInput,
+    clearSearchQuery,
     handleSearch,
     refreshAfterRemoteDelete,
     clearSearchHistory,

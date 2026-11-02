@@ -17,8 +17,9 @@
             type="text"
             placeholder="按歌名/歌手筛选"
             aria-label="按歌名或歌手筛选"
-            class="h-9 w-48 rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1 pr-4 pl-9 text-sm text-[var(--ok-text-primary)] outline-hidden transition-[color,background-color,border-color,box-shadow] duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] placeholder:text-[var(--ok-text-muted)] hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring"
+            class="h-9 w-48 rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1 pr-10 pl-9 text-sm text-[var(--ok-text-primary)] outline-hidden transition-[color,background-color,border-color,box-shadow] duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] placeholder:text-[var(--ok-text-muted)] hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring"
           />
+          <ClearInputButton v-if="filterQuery" label="清空筛选" @clear="filterQuery = ''" />
         </div>
 
         <Select :model-value="sortField" @update:model-value="selectSort">
@@ -250,6 +251,7 @@ import {
   X
 } from '@lucide/vue';
 import { Button } from './ui/button';
+import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import type { SongListRow } from '../composables/useSongList.js';
 import type { SongListPlayPayload } from '../utils/playbackQueue.js';

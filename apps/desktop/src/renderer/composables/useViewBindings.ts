@@ -232,6 +232,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onPlaySong: shell.playSongFromSearchResults,
           openAnkiModal: shell.openAnkiModal,
           onSearchInput: search.onSearchInput,
+          clearSearchQuery: search.clearSearchQuery,
           handleSearch: search.handleSearch,
           clearSearchHistory: search.clearSearchHistory,
           runSearchFromHistory: search.runSearchFromHistory,

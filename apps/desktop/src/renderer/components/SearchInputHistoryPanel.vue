@@ -1,15 +1,23 @@
 <template>
   <div class="flex gap-[10px]">
-    <input
-      :value="props.searchQuery"
-      type="text"
-      class="flex-1 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-4 py-[13px] text-base outline-none placeholder:text-[var(--ok-text-muted)] focus:border-[var(--ok-brand-text)]"
-      :style="{ color: 'var(--ok-text-primary)' }"
-      placeholder="输入日语或罗马音... (例如：食べる, taberu)"
-      @input="props.onSearchInput"
-      @keyup.enter="props.handleSearch"
-      :disabled="props.isSearchLocked"
-    />
+    <div class="relative min-w-0 flex-1">
+      <input
+        :value="props.searchQuery"
+        type="text"
+        class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] py-[13px] pr-10 pl-4 text-base outline-hidden placeholder:text-[var(--ok-text-muted)] focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring"
+        :style="{ color: 'var(--ok-text-primary)' }"
+        placeholder="输入日语或罗马音... (例如：食べる, taberu)"
+        @input="props.onSearchInput"
+        @keyup.enter="props.handleSearch"
+        :disabled="props.isSearchLocked"
+      />
+      <ClearInputButton
+        v-if="props.searchQuery"
+        label="清空搜索词"
+        :disabled="props.isSearchLocked"
+        @clear="props.clearSearchQuery"
+      />
+    </div>
     <button
       class="min-w-[88px] cursor-pointer rounded-lg border-none bg-[var(--ok-brand)] px-[18px] py-3 text-lg font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-200 hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
       @click="props.handleSearch"
@@ -103,6 +111,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ChevronDown, ChevronUp, X } from '@lucide/vue';
+import { ClearInputButton } from './ui/input';
 
 interface Props {
   searchQuery: string;
@@ -110,6 +119,7 @@ interface Props {
   isSearchLocked: boolean;
   searchHistory: string[];
   onSearchInput: (event: Event) => void;
+  clearSearchQuery: () => void;
   handleSearch: () => void | Promise<void>;
   clearSearchHistory: () => void;
   removeSearchHistoryItem: (word: string) => void;

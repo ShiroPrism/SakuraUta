@@ -218,6 +218,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Style:** `{colors.surface-2}` 底、1px `{colors.border-strong}`、8px 圆角、36px 高、左右 12px 内边距。
 - **Focus:** 保留 1px 边框并加 2px `{colors.brand}` 焦点环；不使用发光。
+- **Clear:** 文本输入框有内容时在右侧显示清空按钮（28px 圆形靶区、右缘 8px）；静息透明底 + `{colors.text-secondary}` 图标（75% opacity），hover / 键盘聚焦时浮现 `{colors.surface-3}` 圆底并提亮到 `{colors.text-primary}`；点击清空并保持输入焦点，空值时隐藏。
 - **Disabled:** `{colors.text-disabled}` 文本与 `{colors.border-emphasis}` 边框。
 - **Placeholder:** `{colors.text-muted}`，仍须满足可读性。
 

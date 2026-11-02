@@ -1727,3 +1727,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 57: 分词词典按需下载、本地删除与 dialog 重构
+<!-- trellis-session: v=2 fp=b728114a0a7c295b -->
+
+**Date**: 2026-11-02
+**Task**: 分词词典按需下载、本地删除与 dialog 重构
+**Branch**: `main`
+
+### Summary
+
+完成分词词典按需下载：设置页六套下载/删除（日语可选，ko/zh 仅下载）、缺词典 enrich 跳过且不写缓存、下载后串行重载并补 enrich；安装包移除内置词典。新增删除确认弹窗、--ok-danger-strong、共享 reka-ui dialog 视觉/动效/手型；版本 0.60.0 + ADR-0052。typecheck/test/check:renderer/check:architecture/check:search-recall/package/packaged smoke 全绿；打包态 E2E 验证下载/删除/恢复。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b7dda54` | feat(dictionary): 分词词典按需下载与本地删除 |
+
+### Status
+
+[OK] **Completed**

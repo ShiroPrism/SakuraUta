@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 58
-- **Last Active**: 2026-11-02
+- **Total Sessions**: 59
+- **Last Active**: 2026-11-03
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1773 | Active |
+| `journal-1.md` | ~1795 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 59 | 2026-11-03 | 分词调试页：词典即语种 | `044e4e9` | `main` |
 | 58 | 2026-11-02 | AGENTS 分层与项目验证 skill | `77416d1` | `main` |
 | 57 | 2026-11-02 | 分词词典按需下载、本地删除与 dialog 重构 | `b7dda54` | `main` |
 | 56 | 2026-10-30 | make-skills Markdown 格式规范 | `7096ae6`, `3cdf889` | `codex/make-skills-markdown-formatting` |

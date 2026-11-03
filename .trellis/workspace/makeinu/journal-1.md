@@ -1771,3 +1771,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 59: 分词调试页：词典即语种
+<!-- trellis-session: v=2 fp=d4651d0b65dff684 -->
+
+**Date**: 2026-11-03
+**Task**: 分词调试页：词典即语种
+**Branch**: `main`
+
+### Summary
+
+修复 /api/tokenize 未传语种上下文导致纯汉字行必判 zh：LanguageContext 新增 forcedLanguage（仅调试页注入），整段按所选词典语种强制路由；下拉放开已安装的中/韩词典；engine 增 dictionary/language。验证：typecheck/architecture/renderer/build 全过，520 tests / 519 pass / 1 skip / 0 fail；实机 Sudachi 示例四行全 ja、金輪際=こんりんざい/名詞，IPADIC 试跑提示、CC-CEDICT/ko-dic 整段 zh/ko、零副作用均实测通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `044e4e9` | fix(tokenizer): 词典即语种，修复纯汉字行误判中文 |
+
+### Status
+
+[OK] **Completed**

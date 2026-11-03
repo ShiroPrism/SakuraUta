@@ -70,7 +70,10 @@ export interface TtsModelInfo {
   sizeBytes: number;
   /** 清单侧 sha256（release 未带 digest 或 unknown_local 时为 null）。 */
   sha256: string | null;
-  /** 本地文件实测 sha256（missing 无）。仅供排查，**不参与状态判定**，UI 不得据它暗示「不一致」。 */
+  /**
+   * 本地文件实测 sha256。清单端点**只按文件名判定、不读文件内容**（对 GB 级模型
+   * 目录逐个算 sha 会占死主进程），因此恒为 null；UI 不得据它暗示「不一致」。
+   */
   installedSha256: string | null;
 }
 

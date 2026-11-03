@@ -271,7 +271,54 @@ test('compareModels：installed / missing / unknown_local 三态矩阵（sha 不
   );
 });
 
+test('compareModels：只给文件名（不提供 sha）仍得到同一套三态，installedSha256 缺省', () => {
+  const manifest: VvmManifest = {
+    tag: '0.17.0',
+    assets: [
+      {
+        name: '0.vvm',
+        downloadUrl: 'https://example.test/0.vvm',
+        size: 1,
+        sha256: 'a'.repeat(64)
+      },
+      {
+        name: 'n0.vvm',
+        downloadUrl: 'https://example.test/n0.vvm',
+        size: 1,
+        sha256: 'b'.repeat(64)
+      }
+    ],
+    manifestSource: 'latest-fallback',
+    engineCoreVersion: null
+  };
+  const status = compareModels(manifest, [{ name: '0.vvm' }, { name: 'third-party.vvm' }]);
+  const byName = new Map(status.map((item) => [item.name, item]));
+  assert.equal(byName.get('0.vvm')?.state, 'installed');
+  assert.equal(byName.get('0.vvm')?.installedSha256, undefined, '未探测 sha 时不得伪造值');
+  assert.equal(byName.get('n0.vvm')?.state, 'missing');
+  assert.equal(byName.get('third-party.vvm')?.state, 'unknown_local');
+  assert.equal(byName.get('third-party.vvm')?.installedSha256, undefined);
+});
+
 // ── 本地盘点 ────────────────────────────────────────────────────────────
+
+test('listInstalledModelNames：只列 .vvm 文件名，目录不存在视为空（不读文件内容）', async () => {
+  const tmp = makeTempDir();
+  try {
+    const modelDir = path.join(tmp.dir, 'model');
+    mkdirSync(modelDir, { recursive: true });
+    writeFileSync(path.join(modelDir, '0.vvm'), MODEL_A);
+    writeFileSync(path.join(modelDir, 'notes.txt'), 'not a model');
+    // 目录冒充 .vvm：只列名字不得尝试读取内容（读内容会失败）
+    mkdirSync(path.join(modelDir, 'broken.vvm'));
+
+    const manager = new VvmModelManager({ fetch: manifestFetch(), stagingDir: tmp.dir });
+    assert.deepEqual((await manager.listInstalledModelNames(modelDir)).sort(), ['0.vvm', 'broken.vvm']);
+    assert.deepEqual(await manager.listInstalledModelNames(path.join(tmp.dir, 'missing')), []);
+  } finally {
+    tmp.dispose();
+  }
+});
 
 test('listInstalledModels：只认 .vvm，目录不存在视为空', async () => {
   const tmp = makeTempDir();

@@ -142,8 +142,16 @@ export interface VvmModelManagerOptions {
   stagingDir?: string;
 }
 
-/** 清单与本地盘点的纯比对（无 IO，单测主力）。 */
-export function compareModels(manifest: VvmManifest, installed: InstalledVvm[]): VvmModelStatus[] {
+/**
+ * 清单与本地盘点的纯比对（无 IO，单测主力）。
+ *
+ * `installed` 只要求文件名：状态判定不读内容，调用方可以不提供 sha（设置页清单
+ * 路径就是这么用的 —— 对 GB 级模型目录算 sha256 会占死主进程事件循环）。
+ */
+export function compareModels(
+  manifest: VvmManifest,
+  installed: readonly { name: string; sha256?: string }[]
+): VvmModelStatus[] {
   const installedByName = new Map(installed.map((item) => [item.name, item]));
   const manifestNames = new Set(manifest.assets.map((asset) => asset.name));
   const result: VvmModelStatus[] = [];
@@ -233,20 +241,25 @@ export class VvmModelManager {
     }
   }
 
-  /** 盘点 `<engine>/vv-engine/model/*.vvm`，逐个算 sha256（目录不存在视为空）。 */
-  async listInstalledModels(modelDir: string): Promise<InstalledVvm[]> {
-    let entries: string[];
+  /**
+   * 只列 `<engine>/vv-engine/model/*.vvm` 的文件名（目录不存在视为空）。
+   * 状态判定只用文件名；设置页清单走这里，**不读文件字节**。
+   */
+  async listInstalledModelNames(modelDir: string): Promise<string[]> {
     try {
-      entries = await readdir(modelDir);
+      const entries = await readdir(modelDir);
+      return entries.filter((entry) => entry.toLowerCase().endsWith('.vvm'));
     } catch {
       return [];
     }
+  }
+
+  /** 盘点 + 逐个算 sha256（诊断用，代价是读完整个目录；设置页清单不要用）。 */
+  async listInstalledModels(modelDir: string): Promise<InstalledVvm[]> {
+    const names = await this.listInstalledModelNames(modelDir);
     const result: InstalledVvm[] = [];
-    for (const entry of entries) {
-      if (!entry.toLowerCase().endsWith('.vvm')) {
-        continue;
-      }
-      result.push({ name: entry, sha256: await sha256File(path.join(modelDir, entry)) });
+    for (const name of names) {
+      result.push({ name, sha256: await sha256File(path.join(modelDir, name)) });
     }
     return result;
   }

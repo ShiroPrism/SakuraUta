@@ -339,12 +339,19 @@ async function getModelsSnapshot(modelDir: string, coreVersions: string[] | null
   const vvm = await getVvmManager();
   let snapshot: ModelsSnapshotCache;
   try {
-    const [manifest, installed] = await Promise.all([
+    // ⚠️ 本地盘点只读文件名：三态判定不依赖文件内容，sha 也不参与判定。
+    // 对 GB 级 model/（实机 26 个模型 ~1.65GB）逐个算 sha256 会把 Electron 主进程
+    // 事件循环占死十几秒，设置页滚动/窗口输入随之卡顿（2026-11-03 实测）。
+    // 响应里的 installedSha256 因此恒为 null（渲染层未使用）。
+    const [manifest, installedNames] = await Promise.all([
       vvm.fetchManifest({ coreVersions }),
-      vvm.listInstalledModels(modelDir)
+      vvm.listInstalledModelNames(modelDir)
     ]);
     const models: TtsModelInfo[] = [];
-    for (const item of compareModels(manifest, installed)) {
+    for (const item of compareModels(
+      manifest,
+      installedNames.map((name) => ({ name }))
+    )) {
       let sizeBytes = item.asset?.size ?? 0;
       if (sizeBytes === 0 && item.state !== 'missing') {
         // 清单里没有该文件（unknown_local）或 release 未标大小：取本地实际大小，

@@ -311,6 +311,14 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Sorting:** 「默认排序」始终是原始顺序，并作为歌曲 / 文件夹 / 在线歌单的初始排序；降序只是原始顺序倒置。
 - **Current Track:** 当前播放行使用 Current Track Row 的已登记例外；列表点击与播放状态变化遵循各自的滚动纪律，用户点行时不额外滚动。
 
+### Tokenizer Debug
+
+- **Page Topology:** 与文件夹 / 在线歌单页同构的「输入栏 + 结果区」。页面内容宽 ≥1100px 时左右分栏：左栏固定 360px、右栏 `flex-1 min-w-0`；宽容器下两栏占满页面高度，页面本身不滚动。
+- **Input Rail:** 标题行左侧是标题 + Info 说明图标（两者紧邻），右侧是「分词词典」标签 + 下拉（只列一个当前项，触发器显示当前/所选词典名；下拉不重复列出当前词典）；标题行不换行，长词典名在最大 190px、可收缩的触发器内省略，完整名保留在 tooltip / 下拉中。说明收进 Info 的悬停/键盘聚焦浮层（surface-2 底、1px border-strong、Time Hint 阴影、260px 宽可换行），不占布局；计数在标题下方使用 11px meta；文本域 `flex-1`（最小 160px、禁用手动 resize）；footer 只放动作行。填入示例 / 清空使用 Secondary 表面（surface-2 + 1px 边框），「分析」是本视图唯一品牌填充 CTA。
+- **Results:** 页签容器使用 `{colors.surface-2}`（比默认 `bg-muted` / surface-3 更轻），激活页签仍用 brand-subtle + brand-text；摘要与提示固定，分词流 / 词表只在右栏内部滚动；分词流同一行词块按底边对齐（无读音词块不上浮）；词表在右栏约 700px 宽以上保持 8 列可读。
+- **Toolbar Actions:** 右栏顶部「隐藏符号/未知词」「复制 JSON」使用 Secondary（surface-2 + 1px border）；隐藏开关激活时用 brand-subtle 底 + brand-muted 边 + brand-text 并切换为「已隐藏…」文案；复制成功同一品牌弱态，失败保留 danger 图标与「复制失败」文案。
+- **Narrow:** 页面内容宽 <1100px 回退上下堆叠；文本域固定 160px，结果区 `flex-1 min-h-0` 内部滚动。该阈值保证中宽窗口不会把词表挤成换行。
+
 ### Full-Screen Playback Panel
 
 - **Chrome:** 面板标题栏与主标题栏共享 38px 高度、表面、边框和右侧 46px 等宽窗口控制；关闭面板是可逆动作，不使用 `{colors.danger}`。

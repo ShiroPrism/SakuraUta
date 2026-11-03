@@ -5,7 +5,7 @@
       {{ lineIndex + 1 }}
     </span>
 
-    <div class="flex min-w-0 flex-1 flex-wrap items-start gap-1.5">
+    <div class="flex min-w-0 flex-1 flex-wrap items-end gap-1.5">
       <!-- 空行：保留占位，不折叠，否则行号与输入对不上 -->
       <span
         v-if="isBlankLine"

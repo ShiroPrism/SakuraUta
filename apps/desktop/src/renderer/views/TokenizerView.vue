@@ -1,12 +1,67 @@
 <template>
-  <div class="flex h-full flex-col p-4">
-    <div class="mx-auto flex min-h-0 w-full max-w-[1080px] flex-1 flex-col gap-4">
+  <div class="tokenizer-page flex h-full flex-col p-4">
+    <div class="tokenizer-layout flex min-h-0 w-full flex-1 flex-col gap-4">
       <!-- 输入卡片 -->
-      <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-5">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">待分词文本</h3>
-        <p class="mt-1 text-xs text-[var(--ok-text-muted)]">
-          粘贴日文句子或歌词行。按行切分，整段按所选词典的语种解析；空行保留占位，结果展示引擎直出的全部
-          token（含标点），不做美化。
+      <section
+        class="tokenizer-input-card flex min-h-0 min-w-0 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-5"
+      >
+        <div class="flex shrink-0 flex-nowrap items-center justify-between gap-x-3">
+          <div class="flex shrink-0 items-center gap-0">
+            <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">待分词文本</h3>
+            <div class="group relative shrink-0">
+              <button
+                type="button"
+                class="grid size-6 place-items-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus-visible:ring-2 focus-visible:ring-ring"
+                aria-label="分词说明"
+                aria-describedby="tokenizer-help"
+              >
+                <Info class="size-3.5" aria-hidden="true" />
+              </button>
+              <div
+                id="tokenizer-help"
+                role="tooltip"
+                class="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-[260px] rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-2.5 text-xs leading-relaxed text-[var(--ok-text-secondary)] shadow-[0_4px_14px_rgba(0,0,0,0.28)] group-hover:block group-focus-within:block"
+              >
+                按行切分，整段按所选词典的语种解析；空行保留占位。结果展示引擎直出的全部 token（含标点），不做美化。
+              </div>
+            </div>
+          </div>
+          <!--
+            词典即语种：下拉同时承担两件事——日语候选词典的**索引试跑**（ADR-0020，
+            换词典要付一次全库重建，先看切分效果）与**调试语种选择**（选已安装的
+            中/韩词典就整段按该语种解析）。全程零副作用——不改词典选择、不写库、
+            不推进曲库版本；zh/ko 只是本页语种，不产生「索引未重建」提示。
+          -->
+          <div v-if="previewOptions.length > 1" class="flex min-w-0 items-center gap-2">
+            <span class="shrink-0 text-[11px] text-[var(--ok-text-muted)]">分词词典</span>
+            <Select
+              :model-value="previewDictionary || EFFECTIVE_DICTIONARY_VALUE"
+              @update:model-value="
+                (value) =>
+                  emit('update:previewDictionary', String(value) === EFFECTIVE_DICTIONARY_VALUE ? '' : String(value))
+              "
+            >
+              <SelectTrigger
+                aria-label="分词词典"
+                :title="`切换分词词典：${selectedDictionaryLabel}（仅影响本页调试）`"
+                class="min-w-0 max-w-[190px] shrink"
+              >
+                <BookOpen class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+                <SelectValue placeholder="当前词典" class="min-w-0 truncate">{{ selectedDictionaryLabel }}</SelectValue>
+              </SelectTrigger>
+              <SelectContent class="min-w-[220px]">
+                <SelectItem :value="EFFECTIVE_DICTIONARY_VALUE">
+                  {{ effectiveDictionaryLabel || '当前词典' }}
+                </SelectItem>
+                <SelectItem v-for="option in alternativeDictionaryOptions" :key="option.id" :value="option.id">
+                  {{ option.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+        <p class="mt-1 shrink-0 text-[11px] tabular-nums text-[var(--ok-text-muted)]">
+          {{ inputLineCount }} 行 · {{ charCount }} 字符
         </p>
 
         <textarea
@@ -15,76 +70,41 @@
           spellcheck="false"
           placeholder="例：食べる、走る。&#10;まだ夢の中で"
           aria-label="待分词文本"
-          class="mt-3 w-full resize-y rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 font-mono text-sm leading-relaxed text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring"
+          class="tokenizer-textarea mt-3 min-h-[160px] w-full flex-none resize-none rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 font-mono text-sm leading-relaxed text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring"
           @input="emit('update:inputText', ($event.target as HTMLTextAreaElement).value)"
           @keydown.ctrl.enter.prevent="emit('submit')"
           @keydown.meta.enter.prevent="emit('submit')"
         ></textarea>
 
-        <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-          <div class="flex min-w-0 flex-wrap items-center gap-2">
-            <p class="text-sm tabular-nums text-[var(--ok-text-muted)]">
-              {{ inputLineCount }} 行 · {{ charCount }} 字符
-            </p>
-            <!--
-              词典即语种：下拉同时承担两件事——日语候选词典的**索引试跑**（ADR-0020，
-              换词典要付一次全库重建，先看切分效果）与**调试语种选择**（选已安装的
-              中/韩词典就整段按该语种解析）。全程零副作用——不改词典选择、不写库、
-              不推进曲库版本；zh/ko 只是本页语种，不产生「索引未重建」提示。
-            -->
-            <Select
-              v-if="previewOptions.length > 1"
-              :model-value="previewDictionary || EFFECTIVE_DICTIONARY_VALUE"
-              @update:model-value="
-                (value) =>
-                  emit('update:previewDictionary', String(value) === EFFECTIVE_DICTIONARY_VALUE ? '' : String(value))
-              "
-            >
-              <SelectTrigger aria-label="分词词典">
-                <BookOpen class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-                <SelectValue placeholder="当前词典" />
-              </SelectTrigger>
-              <SelectContent class="min-w-[200px]">
-                <SelectItem :value="EFFECTIVE_DICTIONARY_VALUE">
-                  当前词典{{ effectiveDictionaryLabel ? `（${effectiveDictionaryLabel}）` : '' }}
-                </SelectItem>
-                <SelectItem v-for="option in previewOptions" :key="option.id" :value="option.id">
-                  {{ option.label }}{{ option.id === effectiveDictionary ? '（当前）' : '' }}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div class="flex flex-wrap items-center gap-2">
-            <Button variant="ghost" @click="emit('fill-sample')">
-              <Lightbulb />
-              填入示例
-            </Button>
-            <Button variant="ghost" :disabled="inputText.length === 0" @click="emit('clear')">
-              <Eraser />
-              清空
-            </Button>
-            <!-- 本视图唯一品牌 CTA -->
-            <Button :disabled="!canSubmit" @click="emit('submit')">
-              <LoaderCircle v-if="isAnalyzing" class="animate-spin" />
-              <ScanText v-else />
-              {{ isAnalyzing ? '分析中…' : '分析' }}
-            </Button>
-          </div>
+        <div class="tokenizer-actions mt-3 flex shrink-0 flex-wrap items-center gap-2">
+          <Button variant="secondary" @click="emit('fill-sample')">
+            <Lightbulb />
+            填入示例
+          </Button>
+          <Button variant="secondary" :disabled="inputText.length === 0" @click="emit('clear')">
+            <Eraser />
+            清空
+          </Button>
+          <!-- 本视图唯一品牌 CTA -->
+          <Button class="ml-auto" :disabled="!canSubmit" @click="emit('submit')">
+            <LoaderCircle v-if="isAnalyzing" class="animate-spin" />
+            <ScanText v-else />
+            {{ isAnalyzing ? '分析中…' : '分析' }}
+          </Button>
         </div>
       </section>
 
       <!-- 结果卡片 -->
       <section
-        class="flex min-h-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+        class="flex min-h-0 min-w-0 flex-1 flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
       >
         <!-- 工具行：视图切换 + 过滤 + 摘要 -->
         <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-5 py-2">
           <Tabs v-model="activeTab" class="w-fit">
-            <TabsList>
+            <TabsList class="bg-[var(--ok-surface-2)]">
               <TabsTrigger value="flow">
                 <ListTree />
-                分かち書き
+                分词流
               </TabsTrigger>
               <TabsTrigger value="table">
                 <Table2 />
@@ -95,9 +115,9 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <Button
-              variant="ghost"
+              variant="secondary"
               :aria-pressed="hideSymbols"
-              :class="hideSymbols ? 'text-[var(--ok-brand-text)]' : undefined"
+              :class="brandStateClass(hideSymbols)"
               @click="emit('update:hideSymbols', !hideSymbols)"
             >
               <EyeOff v-if="hideSymbols" />
@@ -105,8 +125,13 @@
               {{ hideSymbols ? '已隐藏符号/未知词' : '隐藏符号/未知词' }}
             </Button>
 
-            <Button variant="ghost" :disabled="result === null" @click="emit('copy-json')">
-              <Check v-if="copyState === 'done'" class="text-[var(--ok-brand-text)]" />
+            <Button
+              variant="secondary"
+              :disabled="result === null"
+              :class="brandStateClass(copyState === 'done')"
+              @click="emit('copy-json')"
+            >
+              <Check v-if="copyState === 'done'" />
               <TriangleAlert v-else-if="copyState === 'failed'" class="text-[var(--ok-danger)]" />
               <Copy v-else />
               {{ copyButtonLabel }}
@@ -175,7 +200,7 @@
             几乎所有 token 的词性都是 unknown —— 所选词典可能不适配这段文本，或词典资产未就绪（pnpm fetch:dicts）。
           </p>
 
-          <!-- 分かち書き -->
+          <!-- 分词流 -->
           <div
             v-if="activeTab === 'flow'"
             class="ok-scroll min-h-0 flex-1 divide-y divide-[var(--ok-divider)] overflow-y-auto"
@@ -217,6 +242,7 @@ import {
   Eraser,
   Eye,
   EyeOff,
+  Info,
   Lightbulb,
   ListTree,
   LoaderCircle,
@@ -285,6 +311,23 @@ const effectiveDictionaryLabel = computed(
   () => props.previewOptions.find((option) => option.id === props.effectiveDictionary)?.label ?? ''
 );
 
+/** 触发器的显示文案：显式用当前选择，避免依赖选项注册时序导致首屏回落到 placeholder。 */
+const selectedDictionaryLabel = computed(() => {
+  if (!props.previewDictionary) {
+    return effectiveDictionaryLabel.value || '当前词典';
+  }
+  return props.previewOptions.find((option) => option.id === props.previewDictionary)?.label ?? props.previewDictionary;
+});
+
+/** 下拉里不重复列出「当前词典」：当前项由上方 sentinel 行承担。 */
+const alternativeDictionaryOptions = computed(() =>
+  props.previewOptions.filter((option) => option.id !== props.effectiveDictionary)
+);
+
+/** 文字动作按钮的激活/成功态：品牌弱底 + 品牌边 + 品牌文本（不新造颜色）。 */
+const brandStateClass = (active: boolean): string | undefined =>
+  active ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]' : undefined;
+
 const copyButtonLabel = computed(() => {
   if (props.copyState === 'done') {
     return '已复制';
@@ -304,3 +347,30 @@ const hiddenCount = computed(() => {
   return props.result.tokenCount - shown;
 });
 </script>
+
+<style scoped>
+/* 布局看页面自己的可用宽度，不看视口：宽容器左右分栏（输入栏定宽 360px、结果栏吃满剩余），
+   窄容器回退上下堆叠。与文件夹页 / 在线歌单页同构——页面本身不滚动，各栏内部各自滚动。
+   下面这些规则是「无层」样式，级联上一定压过 Tailwind 的 `@layer utilities`（同 `globals.css`
+   焦点环那段的说明）——文本域的 `flex: 1 1 auto` 正是靠这点盖住 class 里的 `flex-none`。
+   别把它们搬进 `@layer`，否则宽容器下文本域会退回固定高度、左栏底部留白。 */
+.tokenizer-page {
+  container-type: inline-size;
+}
+
+@container (min-width: 1100px) {
+  .tokenizer-layout {
+    flex-direction: row;
+  }
+
+  .tokenizer-input-card {
+    width: 360px;
+    flex-shrink: 0;
+  }
+
+  .tokenizer-textarea {
+    flex: 1 1 auto;
+    height: auto;
+  }
+}
+</style>

@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包边界与桌面端主线依赖/验证方式"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "文件名盘点规则保持在 @okashi/tts 单一实现，不在桌面端复制 readdir 逻辑"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "改 packages/tts 的最低验证要求：typecheck + test + 运行时验证"}
+{"file": ".agents/skills/project-verify/references/desktop-tts.md", "reason": "TTS 设置页与模型管理的实机验证清单"}

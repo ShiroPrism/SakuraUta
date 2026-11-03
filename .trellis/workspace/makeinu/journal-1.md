@@ -1793,3 +1793,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 60: 分词调试页：左右分栏与左栏控件细化
+<!-- trellis-session: v=2 fp=53b15f2f8cffd20c -->
+
+**Date**: 2026-11-03
+**Task**: 分词调试页：左右分栏与左栏控件细化
+**Branch**: `main`
+
+### Summary
+
+分词调试页改为宽容器左右分栏（≥1100px，左栏 360px + 右栏 flex），窄容器堆叠；左栏词典置顶不换行、说明收进 Info tooltip、计数移到标题下方、动作行只用 Secondary；右栏页签改 surface-2 + 中文「分词流/词表」，顶部两个动作改 Secondary 并带品牌弱态，分词流词块底边对齐。验证：typecheck/architecture/renderer/build 全过；1536/1920/1280/1230/1130/900 多档 CDP 几何、词表、弹窗、焦点顺序与词块 bottom 实测通过；无页面滚动。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7fa0b86` | feat(tokenizer): 分词调试页左右分栏与左栏控件细化 |
+
+### Status
+
+[OK] **Completed**

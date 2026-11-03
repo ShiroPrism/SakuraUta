@@ -175,7 +175,7 @@
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">语音合成</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
           由本机 VOICEVOX 引擎提供单词 / 整句朗读（释义弹窗与分词面板的朗读按钮）。
-          引擎需自行安装；语音模型（VVM）决定可用声线。
+          引擎需自行安装；语音模型决定可用角色。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">

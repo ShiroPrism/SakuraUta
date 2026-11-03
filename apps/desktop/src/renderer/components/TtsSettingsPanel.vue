@@ -77,15 +77,15 @@
       </div>
     </div>
 
-    <!-- ── 声线与语速 ── -->
+    <!-- ── 角色与语速 ── -->
     <div>
-      <h4 class="mb-3 text-xs font-medium text-[var(--ok-text-secondary)]">声线与语速</h4>
+      <h4 class="mb-3 text-xs font-medium text-[var(--ok-text-secondary)]">角色与语速</h4>
       <div class="space-y-4">
         <div class="flex items-center justify-between gap-6">
           <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">声线</p>
+            <p class="text-[13px] text-[var(--ok-text-primary)]">角色</p>
             <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-              {{ status?.state === 'online' ? '角色级（固定ノーマル风格）。' : '引擎在线后可选。' }}
+              {{ status?.state === 'online' ? '本应用固定使用ノーマル风格。' : '引擎在线后可选。' }}
             </p>
           </div>
           <Select
@@ -94,7 +94,7 @@
             :disabled="status?.state !== 'online' || voices.length === 0"
             @update:model-value="(v) => onSaveTtsSettings({ voiceId: String(v) })"
           >
-            <SelectTrigger class="w-[200px] justify-between" aria-label="TTS 声线">
+            <SelectTrigger class="w-[200px] justify-between" aria-label="TTS 角色">
               <SelectValue placeholder="未连接引擎" />
             </SelectTrigger>
             <SelectContent>
@@ -129,20 +129,37 @@
       </div>
     </div>
 
-    <!-- ── VVM 模型 ── -->
+    <!-- ── 角色模型 ── -->
     <div>
       <div class="mb-1.5 flex items-center justify-between gap-3">
-        <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">语音模型（VVM）</h4>
-        <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">
-          官方清单 {{ models?.manifestTag ?? '—'
-          }}<template v-if="manifestSourceNote"> · {{ manifestSourceNote }}</template>
-        </span>
+        <div class="flex items-center gap-0">
+          <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">角色模型</h4>
+          <div class="group relative shrink-0">
+            <button
+              type="button"
+              class="grid size-6 place-items-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="角色模型说明"
+              aria-describedby="tts-model-help"
+            >
+              <Info class="size-3.5" aria-hidden="true" />
+            </button>
+            <div
+              id="tts-model-help"
+              role="tooltip"
+              class="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden w-[260px] rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-2.5 text-xs leading-relaxed text-[var(--ok-text-secondary)] shadow-[0_4px_14px_rgba(0,0,0,0.28)] group-hover:block group-focus-within:block"
+            >
+              语音模型决定可用角色；安装或导入后需要重启引擎才生效。官方清单按引擎 CORE 版本匹配（release tag 即 CORE
+              版本号）——
+              装错配模型会让引擎角色枚举直接不可用。本地已有的模型不会被覆盖下载（引擎自带模型与官方仓库文件可能来自不同构建，属正常现象）。
+              官方映射表未覆盖的模型不显示角色名，回退为通用文案。
+            </div>
+          </div>
+        </div>
+        <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">{{ manifestMetaLabel }}</span>
       </div>
-      <p class="text-xs leading-relaxed text-[var(--ok-text-muted)]">
-        模型决定可用声线；安装或导入后需要重启引擎才生效。清单按引擎 CORE 版本匹配 （官方仓库的 release tag 即 CORE
-        版本号）—— 装错配模型会让引擎角色枚举直接不可用。
-        本地已有的模型不会被覆盖下载（引擎自带模型与官方仓库文件可能来自不同构建，属正常现象）。
-      </p>
+
+      <p v-if="models" class="text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ summaryText }}</p>
+      <p v-else-if="isLoadingModels" class="py-1 text-xs text-[var(--ok-text-muted)]">加载模型清单中…</p>
       <p v-if="manifestFallbackWarning" class="mt-1 text-xs leading-relaxed text-[var(--ok-danger)]" role="alert">
         {{ manifestFallbackWarning }}
       </p>
@@ -239,30 +256,14 @@
       <p v-if="models?.error" class="mt-2 text-xs text-[var(--ok-text-muted)]">
         官方清单拉取失败：{{ models.error }}（本地已安装的模型不受影响）
       </p>
-      <p v-if="isLoadingModels && !models" class="py-1 text-xs text-[var(--ok-text-muted)]">加载模型清单中…</p>
-
-      <ul v-if="models" class="mt-1 divide-y divide-[var(--ok-divider)]">
-        <li v-for="model in models.models" :key="model.name" class="flex items-start gap-3 py-2">
-          <PackageOpen
-            class="mt-0.5 size-4 shrink-0"
-            :class="model.state === 'installed' ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
-            aria-hidden="true"
-          />
+      <ul v-if="missingModelsList.length > 0" class="mt-2 divide-y divide-[var(--ok-divider)]">
+        <li v-for="model in missingModelsList" :key="model.name" class="flex items-start gap-3 py-2">
+          <PackageOpen class="mt-0.5 size-4 shrink-0 text-[var(--ok-text-disabled)]" aria-hidden="true" />
           <div class="min-w-0 flex-1">
-            <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-              <span
-                class="text-[13px] tabular-nums"
-                :class="model.state === 'missing' ? 'text-[var(--ok-text-disabled)]' : 'text-[var(--ok-text-primary)]'"
-              >
-                {{ model.name }}
-              </span>
-              <span
-                class="rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
-                :class="modelStateBadgeClass(model.state)"
-              >
-                {{ modelStateLabel(model.state) }}
-              </span>
-            </div>
+            <p class="text-[13px] text-[var(--ok-text-primary)]">{{ missingModelLabel(model) }}</p>
+            <p v-if="missingModelHint(model)" class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+              {{ missingModelHint(model) }}
+            </p>
 
             <!-- 该项正在下载：阶段 + 进度条（进度条不是动作，沿用既有 token） -->
             <div v-if="isModelInstalling(model.name)" class="mt-1.5">
@@ -280,11 +281,10 @@
           </div>
 
           <button
-            v-if="model.state === 'missing'"
             class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
             :disabled="isInstalling || !downloadGate.allowed"
             :title="downloadGate.reason ?? undefined"
-            :aria-label="`下载模型 ${model.name}`"
+            :aria-label="`下载模型包 ${missingModelLabel(model)}`"
             @click="installModel(model.name)"
           >
             <Download class="size-3.5" aria-hidden="true" />
@@ -292,6 +292,66 @@
           </button>
         </li>
       </ul>
+      <p
+        v-else-if="models && !models.error && status?.state !== 'not_installed'"
+        class="mt-2 text-xs text-[var(--ok-text-muted)]"
+      >
+        {{ modelsEmptyStateText(models.manifestTag) }}
+      </p>
+
+      <div v-if="models && models.models.length > 0" class="mt-2">
+        <button
+          type="button"
+          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+          :aria-expanded="diagnosticsOpen"
+          aria-controls="tts-model-diagnostics"
+          @click="diagnosticsOpen = !diagnosticsOpen"
+        >
+          <ChevronDown
+            class="size-3.5 transition-transform duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
+            :class="{ 'rotate-180': diagnosticsOpen }"
+            aria-hidden="true"
+          />
+          模型明细（诊断）
+        </button>
+
+        <ul
+          v-if="models"
+          v-show="diagnosticsOpen"
+          id="tts-model-diagnostics"
+          class="mt-1 divide-y divide-[var(--ok-divider)]"
+        >
+          <li v-for="model in models.models" :key="model.name" class="flex items-start gap-3 py-2">
+            <PackageOpen
+              class="mt-0.5 size-4 shrink-0"
+              :class="model.state === 'installed' ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
+              aria-hidden="true"
+            />
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span
+                  class="text-[13px] tabular-nums"
+                  :class="
+                    model.state === 'missing' ? 'text-[var(--ok-text-disabled)]' : 'text-[var(--ok-text-primary)]'
+                  "
+                >
+                  {{ model.name }}
+                </span>
+                <span
+                  class="rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
+                  :class="modelStateBadgeClass(model.state)"
+                >
+                  {{ modelStateLabel(model.state) }}
+                </span>
+              </div>
+              <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+                {{ diagnosticsCharacterLabel(model)
+                }}<template v-if="model.sizeBytes > 0"> · {{ formatSize(model.sizeBytes) }}</template>
+              </p>
+            </div>
+          </li>
+        </ul>
+      </div>
 
       <div class="mt-2">
         <button
@@ -300,7 +360,7 @@
           @click="importModel"
         >
           <FolderInput class="size-3.5" aria-hidden="true" />
-          {{ isImporting ? '导入中…' : '导入本地 .vvm' }}
+          {{ isImporting ? '导入中…' : '导入本地模型' }}
         </button>
       </div>
     </div>
@@ -310,7 +370,7 @@
       <div class="min-w-0">
         <p class="text-[13px] text-[var(--ok-text-primary)]">合成缓存</p>
         <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-          朗读过的文本按声线/语速缓存为音频文件；清空后下次朗读重新合成。
+          朗读过的文本按角色/语速缓存为音频文件；清空后下次朗读重新合成。
         </p>
       </div>
       <div class="flex shrink-0 items-center gap-2">
@@ -333,9 +393,11 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import {
+  ChevronDown,
   Download,
   ExternalLink,
   FolderInput,
+  Info,
   LoaderCircle,
   PackageOpen,
   Play,
@@ -344,17 +406,28 @@ import {
   TriangleAlert
 } from '@lucide/vue';
 
-import type { TtsModelState, TtsSettingsPatch } from '@shared/types/tts.js';
+import type { TtsSettingsPatch } from '@shared/types/tts.js';
 import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { useTtsEngine } from '../composables/useTtsEngine.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { resolveModelDownloadGate, type TtsModelDownloadGate } from '../utils/ttsModelDownload.js';
+import {
+  diagnosticsCharacterLabel,
+  installedModelCount,
+  missingModelHint,
+  missingModelLabel,
+  missingModels,
+  modelStateBadgeClass,
+  modelStateLabel,
+  modelsEmptyStateText,
+  roleSummaryText
+} from '../utils/ttsModelDisplay.js';
 
 /**
  * 设置页「语音合成」section 的内容面板。
  *
- * 分工：引擎/声线/模型/缓存的**运行时数据**自持（useTtsEngine，与 DictionaryManager /
+ * 分工：引擎/角色/模型/缓存的**运行时数据**自持（useTtsEngine，与 DictionaryManager /
  * TokenizerDictionaryPanel 对设置页子面板的既有模式一致）；TTS **设置本体**
  * （enginePath / voiceId / speed）归 useSettings 所有，经 props 进来、
  * `onSaveTtsSettings` 回写（patch 语义，服务端回包为最新值）。
@@ -504,19 +577,37 @@ onUnmounted(() => {
   }
 });
 
-// ── VVM 模型清单 ─────────────────────────────────────────────────────────────
+// ── 角色模型清单 ─────────────────────────────────────────────────────────────
 
 /**
- * 清单来源标注：voicevox_vvm 的 release tag 就是引擎 CORE 版本号，清单必须按
- * `releases/tags/<coreVersion>` 匹配（latest 会给出需要更高 core 的模型，
- * 实测装到 core 0.16.0 的引擎上 /speakers 直接 500 —— ADR-0037 决策 5）。
+ * 主视图只呈现角色摘要 + 缺失包；文件级明细收进诊断折叠。
+ * 角色名来自官方 README 生成映射（best-effort），「角色可用数」只认 `/speakers`。
  */
-const manifestSourceNote = computed(() => {
+const diagnosticsOpen = ref(false);
+
+const missingModelsList = computed(() => (models.value ? missingModels(models.value.models) : []));
+
+const summaryText = computed(() =>
+  roleSummaryText({
+    modelCount: models.value ? installedModelCount(models.value.models) : 0,
+    voiceCount: status.value?.state === 'online' ? voices.value.length : null,
+    engineState: status.value?.state ?? null
+  })
+);
+
+/** 清单 tag + 匹配来源（core-matched / latest-fallback），完整解释在 Info 浮层。 */
+const manifestMetaLabel = computed(() => {
   const payload = models.value;
-  if (!payload || payload.manifestSource !== 'core-matched' || !payload.engineCoreVersion) {
+  if (!payload?.manifestTag) {
     return '';
   }
-  return `已按引擎 core ${payload.engineCoreVersion} 匹配`;
+  const source =
+    payload.manifestSource === 'core-matched'
+      ? '已匹配'
+      : payload.manifestSource === 'latest-fallback'
+        ? '回落 latest'
+        : '';
+  return `清单 ${payload.manifestTag}${source ? ` · ${source}` : ''}`;
 });
 
 const manifestFallbackWarning = computed(() => {
@@ -535,7 +626,7 @@ const manifestFallbackWarning = computed(() => {
  * `engineCoreVersion` 都是清单级的，逐项调用结果一致，state 取可下载态即可。
  * 引擎在线但 tag 404 回落 latest（engineCoreVersion 有值）→ 仍允许（知情选择，
  * 上面的警示文案保留）；引擎离线（engineCoreVersion 为空）→ 禁止。
- * 清单未加载时按「不拦」处理 —— 此时模型行根本不渲染。
+ * 清单未加载时按「不拦」处理 —— 此时没有下载行可渲染。
  */
 const downloadGate = computed<TtsModelDownloadGate>(() => {
   const payload = models.value;
@@ -565,26 +656,6 @@ const onRollbackModel = () => {
     return;
   }
   void rollbackModel(name);
-};
-
-const modelStateLabel = (state: TtsModelState): string => {
-  switch (state) {
-    case 'installed':
-      return '已安装';
-    case 'missing':
-      return '缺失';
-    default:
-      return '未知本地文件';
-  }
-};
-
-const modelStateBadgeClass = (state: TtsModelState): string => {
-  switch (state) {
-    case 'installed':
-      return 'bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]';
-    default:
-      return 'bg-[var(--ok-surface-3)] text-[var(--ok-text-muted)]';
-  }
 };
 
 const isModelInstalling = (name: string): boolean => Boolean(install.value?.running) && install.value?.name === name;

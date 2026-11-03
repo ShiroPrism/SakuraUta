@@ -53,4 +53,7 @@ export type {
   VvmProgressPhase,
   VvmReleaseAsset
 } from './vvm-model-manager.js';
+export { vvmCharactersForFile, vvmStylesForFile } from './vvm-character-map.js';
+export { VVM_CHARACTER_MAP, VVM_CHARACTER_MAP_SOURCE } from './vvm-character-map.generated.js';
+export type { VvmCharacterStyleEntry } from './vvm-character-map.generated.js';
 export { VoicevoxTtsEngine } from './voicevox-engine.js';

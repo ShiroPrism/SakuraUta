@@ -75,6 +75,11 @@ export interface TtsModelInfo {
    * 目录逐个算 sha 会占死主进程），因此恒为 null；UI 不得据它暗示「不一致」。
    */
   installedSha256: string | null;
+  /**
+   * 官方 README 映射中的角色名（去重、按表内顺序）。仅作展示标签，**不参与状态判定**；
+   * 表外文件（第三方导入 / 映射未覆盖）为空数组，UI 需回退到文件名或通用文案。
+   */
+  characters: string[];
 }
 
 export type TtsModelInstallPhase = 'checking' | 'downloading' | 'verifying' | 'installing' | 'done';

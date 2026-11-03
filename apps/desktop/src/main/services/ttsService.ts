@@ -26,6 +26,7 @@ import {
   compareModels,
   pickCoreVersion,
   voicevoxCacheKey,
+  vvmCharactersForFile,
   type Voice,
   type VvmDownloadProgress
 } from '@okashi/tts';
@@ -363,7 +364,9 @@ async function getModelsSnapshot(modelDir: string, coreVersions: string[] | null
         state: item.state,
         sizeBytes,
         sha256: item.asset?.sha256 ?? null,
-        installedSha256: item.installedSha256 ?? null
+        installedSha256: item.installedSha256 ?? null,
+        // 官方 README 映射是 best-effort 标签：表外文件为空数组，不参与状态判定。
+        characters: vvmCharactersForFile(item.name)
       });
     }
     snapshot = {
@@ -377,8 +380,11 @@ async function getModelsSnapshot(modelDir: string, coreVersions: string[] | null
       error: null
     };
   } catch (error) {
-    // 清单拉取失败（网络不可达）不炸端点：界面仍要能看到引擎状态与安装态。
+    // 清单拉取失败（网络不可达）不炸端点：仍然返回本地盘点，界面才能显示
+    // 「已安装 N 个模型」与诊断明细。没有清单 → 无法判 missing / 版本匹配，
+    // 本地文件一律标 unknown_local（「清单外」），错误信息随响应返回。
     const message = error instanceof Error ? error.message : String(error);
+    const installedNames = (await vvm.listInstalledModelNames(modelDir)).sort();
     snapshot = {
       fetchedAt: Date.now(),
       modelDir,
@@ -386,7 +392,16 @@ async function getModelsSnapshot(modelDir: string, coreVersions: string[] | null
       manifestTag: null,
       manifestSource: null,
       engineCoreVersion: pickCoreVersion(coreVersions),
-      models: [],
+      models: await Promise.all(
+        installedNames.map(async (name) => ({
+          name,
+          state: 'unknown_local' as const,
+          sizeBytes: await localFileSize(path.join(modelDir, name)),
+          sha256: null,
+          installedSha256: null,
+          characters: vvmCharactersForFile(name)
+        }))
+      ),
       error: message
     };
   }

@@ -1,0 +1,5 @@
+{"file": "DESIGN.md", "reason": "布局必须沿用 Quiet Listening Desk：表面阶梯、8px 节奏、容器宽度驱动响应式、面板内部滚动"}
+{"file": "PRODUCT.md", "reason": "产品优先项：结果阅读是主角，输入是辅助；保持克制、低噪声的工具感"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 入口规范与 App Shell 边界"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端实现与验证的通用质量要求"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "复用 components/ui，不新增第二套按钮/下拉/页签实现"}

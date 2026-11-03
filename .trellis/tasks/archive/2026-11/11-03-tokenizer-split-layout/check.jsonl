@@ -1,0 +1,4 @@
+{"file": "DESIGN.md", "reason": "核对布局、间距、响应式与组件契约是否仍符合设计系统"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查质量门禁与回归范围"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "分词调试页的验证清单：行为、提示、零副作用与行号对齐"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "确认没有引入第二套 UI 原语或硬编码样式"}

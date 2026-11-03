@@ -1,0 +1,8 @@
+{"file": "PRODUCT.md", "reason": "Operate 面向长期使用的设置页：克制、少噪音、稳定层级，不做营销化表达"}
+{"file": "DESIGN.md", "reason": "设置页表面/字号/Info tooltip/Secondary 按钮与 disclosure 动效的既有契约"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 分层与 App Shell 边界"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "组件职责、props/state 与可访问性实现规范"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "复用 components/ui 与既有 token，不新增第二套按钮/下拉/折叠实现"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包边界、主进程服务链路与验证方式"}
+{"file": ".agents/skills/project-verify/references/desktop-tts.md", "reason": "TTS 域既有硬约束与实机回归清单"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "packages/tts 改动的最低验证要求"}

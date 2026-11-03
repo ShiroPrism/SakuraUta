@@ -1,0 +1,6 @@
+{"file": "PRODUCT.md", "reason": "核对角色视角是否降低噪音、保留真实操作反馈"}
+{"file": "DESIGN.md", "reason": "核对 Info 浮层、Secondary 表面、字号与折叠开合是否符合设计系统"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量门禁与回归范围"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "确认未引入第二套 UI 原语或硬编码样式"}
+{"file": ".agents/skills/project-verify/references/desktop-tts.md", "reason": "核对 TTS 面板实机回归项（含 0.60.4 的清单盘点约束）"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "核对包级回归与证据标准"}

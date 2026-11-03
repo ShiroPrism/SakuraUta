@@ -25,8 +25,9 @@ export async function handleTokenizeRequest(
   try {
     const body = await parseJsonBody(req, MAX_BODY_BYTES);
     const text = typeof body.text === 'string' ? body.text : null;
-    // 词典试跑（ADR-0020）：可选参数，非字符串/空串都按"不试跑"处理，
-    // 由主进程再校验一次 id 是否在可配置清单内。
+    // 词典选择（ADR-0020，0.60.2 起「词典即语种」）：可选参数，非字符串/空串都按
+    // "用当前生效词典"处理。id 是否在受管清单内、按哪个语种路由由 `searchRuntime.handleTokenize`
+    // 判定——本 handler 只做形状校验（ADR-0038 决策 4）。
     const previewDictionary =
       typeof body.previewDictionary === 'string' && body.previewDictionary.trim().length > 0
         ? body.previewDictionary.trim()

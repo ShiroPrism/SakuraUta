@@ -18,14 +18,16 @@ import type { TokenDetail } from './tokenization.js';
 export type TokenLang = 'ja' | 'ko' | 'zh' | 'en';
 
 export interface TokenizeApiRequest {
-  /** 待分析文本；服务端按 `\n` / `\r\n` 切行、逐行独立分词。 */
+  /** 待分析文本；服务端按 `\n` / `\r\n` 切行、逐行分词（语种由所选词典整段强制，不逐行独立判定）。 */
   text: string;
   /**
-   * 用某套**已下载但未生效**的分词词典试跑本次分析（ADR-0020 的"词典试跑"）。
+   * 用该词典解析本页**全部**文本：词典的语种（ja/ko/zh）决定整段强制路由。
    *
-   * 用途：换词典要付一次全库重建，先在这里看候选词典的切分效果再决定是否切换。
+   * 日语候选词典同时是 ADR-0020 的"词典试跑"：换日语词典要付一次全库重建，
+   * 先在这里看候选词典的切分效果再决定是否切换。已安装的中/韩词典只切换本页
+   * 解析语种，与索引无关。
    * **零副作用**：不写库、不改词典选择、不推进曲库版本，也不写任何缓存。
-   * 省略时用当前生效的词典（与索引同源）。
+   * 省略（或未知 id）时用当前生效的日语词典，语种 `ja`。
    */
   previewDictionary?: string;
 }
@@ -54,10 +56,19 @@ export interface TokenizeApiResponse {
   /**
    * 当前引擎口径（只读展示，页面不提供 mode 切换）。
    *
-   * `previewDictionary` 为本次实际用于试跑的词典 id；未试跑时为 null。
-   * 它是**预览**而非已生效的选择——界面必须据此标注"索引未重建"。
+   * `dictionary` / `language` 是本次实际使用的词典与整段强制语种（调试页按词典的
+   * 语种解析）；`previewDictionary` 只表示**日语试跑**（ADR-0020）：它是预览而非
+   * 已生效的选择——界面必须据此标注"索引未重建"。中/韩词典只影响本页，此处为 null。
    */
-  engine: { mode: 'normal'; previewDictionary: string | null };
+  engine: {
+    mode: 'normal';
+    /** 本次实际使用的词典 id。 */
+    dictionary: string;
+    /** 本次整段强制语种。 */
+    language: TokenLang;
+    /** 日语试跑词典 id；非日语词典或未试跑为 null（ADR-0020 语义）。 */
+    previewDictionary: string | null;
+  };
   /** 服务端本次分析耗时（ms），调试信息。 */
   elapsedMs: number;
 }

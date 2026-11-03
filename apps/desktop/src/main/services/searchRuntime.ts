@@ -3,7 +3,7 @@ import {
   DEFAULT_JA_DICT_KIND,
   LinderaAnalyzer,
   WorkerAnalyzer,
-  isConfigurableTokenizerDictionary,
+  findTokenizerDictionary,
   resolveDictPaths,
   toRomajiFromKana
 } from '@okashi/jp-nlp';
@@ -126,22 +126,31 @@ export async function handleSearch(word: string): Promise<SearchApiResponse> {
  * 本函数直接调引擎，不读库、不写库、不 `emitLibraryUpdated`——调试行为不得
  * 影响曲库版本与派生数据缓存（ADR-0018 的缓存归属只认曲库变更）。
  *
- * 按行切分后一次性走 `analyzeBatch`：worker 协议里这是一条消息，
- * 而逐行 `analyze` 会发 N 条；语义上 `analyzeBatch` 内部就是逐行独立路由。
+ * **词典即语种**：整段强制语种取所选词典的 `language` 字段（`forcedLanguage`），
+ * 不再逐行自动检测——纯汉字行没有假名线索，自动检测必然判 zh，与用户选的日语
+ * 词典分裂。查询语种判定仍只有 `detectLanguage` 一处真相（ADR-0010/0017）。
  *
- * `previewDictionary` 非空时改用该词典**试跑**（ADR-0020）：换词典要付一次全库
- * 重建，先在这里看候选词典的切分效果再决定是否切换。试跑同样是零副作用——
- * 走一次性进程内分析器，不碰共享 worker、不改选择、不写任何缓存。
+ * 按行切分后一次性走 `analyzeBatch`：worker 协议里这是一条消息，
+ * 而逐行 `analyze` 会发 N 条；现在每行的 context 都带同一个强制语种。
+ *
+ * `previewDictionary` 的含义由所选词典的语种决定（ADR-0020）：
+ *   - 日语候选词典 → 改用该词典**试跑**（`jaPreview`），同时提示"索引未重建"；
+ *   - 已安装的中/韩词典 → 只切换本页解析语种，走共享 worker analyzer（ko/zh 词典
+ *     本就按固定目录懒加载），不新建试跑分析器、不额外占内存、不提重建；
+ *   - 未知 id → 回落当前生效词典（`findTokenizerDictionary` 返回 undefined）。
+ * 试跑与强制语种全程零副作用：不碰词典选择、不写库、不写缓存。
  */
 export async function handleTokenize(text: string, previewDictionary?: string | null): Promise<TokenizeApiResponse> {
   if (!analyzer) {
     throw new Error('Search backend is not ready');
   }
 
-  const previewKind =
-    previewDictionary && previewDictionary !== currentJaDictKind && isConfigurableTokenizerDictionary(previewDictionary)
-      ? previewDictionary
-      : null;
+  const previewSpec = previewDictionary ? findTokenizerDictionary(previewDictionary) : undefined;
+  const selectedId = previewSpec?.id ?? currentJaDictKind;
+  const language = previewSpec?.language ?? 'ja';
+  // 「试跑」只对日语成立：换日语词典要付一次全库重建，界面对 `jaPreview` 才提示
+  // "索引未重建"。中/韩词典与索引无关，不进这个通道。
+  const jaPreview = previewSpec?.language === 'ja' && selectedId !== currentJaDictKind ? selectedId : null;
 
   const startedAt = Date.now();
   const sourceLines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -151,14 +160,14 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
       lines: [],
       lineCount: 0,
       tokenCount: 0,
-      engine: { mode: 'normal', previewDictionary: previewKind },
+      engine: { mode: 'normal', dictionary: selectedId, language, previewDictionary: jaPreview },
       elapsedMs: Date.now() - startedAt
     };
   }
 
-  const batches = previewKind
-    ? await getPreviewAnalyzer(previewKind).analyzeBatch(sourceLines)
-    : await analyzer.analyzeBatch(sourceLines);
+  const contexts = sourceLines.map(() => ({ forcedLanguage: language }));
+  const target = jaPreview ? getPreviewAnalyzer(jaPreview) : analyzer;
+  const batches = await target.analyzeBatch(sourceLines, contexts);
 
   let tokenCount = 0;
   const lines: TokenizeLineResult[] = sourceLines.map((line, index) => {
@@ -192,7 +201,7 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
     lines,
     lineCount: sourceLines.length,
     tokenCount,
-    engine: { mode: 'normal', previewDictionary: previewKind },
+    engine: { mode: 'normal', dictionary: selectedId, language, previewDictionary: jaPreview },
     elapsedMs: Date.now() - startedAt
   };
 }

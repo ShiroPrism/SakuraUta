@@ -76,14 +76,15 @@ export function useTokenizer() {
   const copyState = ref<'idle' | 'done' | 'failed'>('idle');
 
   /**
-   * 词典试跑（ADR-0020）：`''` = 用当前生效词典（与索引同源）；非空 = 用该词典试跑。
-   * 试跑零副作用，仅影响本页展示，不改词典选择、不写库。
+   * 词典选择（ADR-0020）：`''` = 用当前生效词典（与索引同源）；非空 = 用该词典解析本页。
+   * 词典的语种决定整段强制路由（「词典即语种」）：日语候选词典是索引试跑，
+   * 中/韩词典只切换本页解析语种。两者都零副作用，不改词典选择、不写库。
    */
   const previewDictionary = ref('');
   /** 当前生效的词典 id（用于文案与"是否在试跑"判断）。 */
   const effectiveDictionary = ref('');
-  /** 可试跑的词典：已安装且绑定版本支持的那些。 */
-  const previewOptions = ref<Array<{ id: string; label: string }>>([]);
+  /** 可选词典：已安装且绑定版本可用的那些（日语四项 + 已装的中/韩词典）。 */
+  const previewOptions = ref<Array<{ id: string; label: string; language: 'ja' | 'ko' | 'zh' }>>([]);
 
   const popup = useWordDetailPopup();
 
@@ -129,8 +130,9 @@ export function useTokenizer() {
   const hasResult = computed(() => result.value !== null && result.value.lines.length > 0);
 
   /**
-   * 引擎兜底信号：若几乎所有 token 的词性都是 `unknown`，
-   * 说明词典未加载（`tokenizeFallback` 兜底输出），提示用户检查词典资产。
+   * 兜底信号：若几乎所有 token 的词性都是 `unknown`，有两种可能——
+   * ① 所选词典与这段文本不服（如选中文词典解析日语行）；② 词典未加载
+   * （`tokenizeFallback` 兜底输出）。判定只看 unknown 占比，两种原因由文案一并覆盖。
    */
   const dictionaryMayBeMissing = computed(() => {
     const payload = result.value;
@@ -148,10 +150,14 @@ export function useTokenizer() {
     return unknown / payload.tokenCount >= UNKNOWN_DOMINANCE;
   });
 
-  /** 是否处于试跑态（选了非当前生效词典）。 */
-  const isPreviewing = computed(
-    () => previewDictionary.value.length > 0 && previewDictionary.value !== effectiveDictionary.value
-  );
+  /** 是否处于试跑态（选了非生效的**日语**候选词典）。zh/ko 只切语种，不算试跑。 */
+  const isPreviewing = computed(() => {
+    if (!previewDictionary.value || previewDictionary.value === effectiveDictionary.value) {
+      return false;
+    }
+    // 语种判断用状态接口返回的 language，不在 renderer 另写「词典 id → 语种」规则。
+    return previewOptions.value.find((option) => option.id === previewDictionary.value)?.language === 'ja';
+  });
 
   /** 试跑词典的展示名，用于在结果区显式标注「索引未重建」。 */
   const previewLabel = computed(
@@ -159,18 +165,19 @@ export function useTokenizer() {
   );
 
   /**
-   * 载入可试跑的词典：只列**已安装、绑定版本支持且可配置（仅日语四项）**的项。
-   * 未下载的词典试跑必然失败，列出来只会让人点了报错；
-   * ko / zh 不可配置（服务端 `handleTokenize` 会忽略非日语 id），列出来会有"选中了却不起作用"的假象。
+   * 载入可选词典：只列**已安装且绑定版本可用**的项（日语四项 + 中/韩）。
+   *
+   * 未下载的词典解析必然失败，列出来只会让人点了报错。日语候选词典是索引试跑
+   * （提示"索引未重建"），中/韩词典只用于调试语种——同一个下拉承担两种用途。
    */
   const loadPreviewOptions = async (): Promise<void> => {
     try {
       const payload = await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典');
       effectiveDictionary.value = payload.effective;
       previewOptions.value = payload.items
-        .filter((item) => item.configurable && item.installed && item.available)
-        .map((item) => ({ id: item.id, label: item.label }));
-      // 选项变了以后，已选中的试跑词典可能已不可用（如被移除），此时退回生效词典。
+        .filter((item) => item.installed && item.available)
+        .map((item) => ({ id: item.id, label: item.label, language: item.language }));
+      // 选项变了以后，已选中的词典可能已不可用（如被移除），此时退回生效词典。
       if (previewDictionary.value && !previewOptions.value.some((option) => option.id === previewDictionary.value)) {
         previewDictionary.value = '';
       }
@@ -193,8 +200,8 @@ export function useTokenizer() {
       const payload = await apiPost<TokenizeApiResponse>(
         '/api/tokenize',
         '分词',
-        // 试跑词典（ADR-0020）：只在用户显式选了候选词典时带上；
-        // 服务端会再校验一次 id，且试跑全程零副作用。
+        // 词典选择只在用户显式选了非「当前词典」时带上；服务端按该词典的语种
+        // 整段强制路由（日语候选词典同时是试跑），全程零副作用。
         previewDictionary.value ? { text, previewDictionary: previewDictionary.value } : { text }
       );
       if (seq !== requestSeq) {

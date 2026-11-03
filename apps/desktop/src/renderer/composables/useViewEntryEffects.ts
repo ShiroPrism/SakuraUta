@@ -12,11 +12,11 @@ interface UseViewEntryEffectsOptions {
 /**
  * 路由进入页面的副作用编排：进入该页要拉什么、离开要收什么。
  *
- * 数据取用的去重与版本判定都在各自的模块里（useTokenizer 的词典试跑选项、
+ * 数据取用的去重与版本判定都在各自的模块里（useTokenizer 的可选词典列表、
  * useDerivedDataRefresh 的版本对齐），这里只做触发。
  */
 export function useViewEntryEffects(options: UseViewEntryEffectsOptions) {
-  // 进入分词调试页时刷新可试跑词典：设置页里可能刚下载/切换过，
+  // 进入分词调试页时刷新可选词典（「词典即语种」下拉）：设置页里可能刚下载/切换过，
   // 每次进入都对一次，避免列表停留在旧状态（与派生页进页面对版本的既有做法一致）。
   //
   // 进入文件夹视图 = 新的一次浏览：展开态刻意不持久化（R8），而树归组合根持有、

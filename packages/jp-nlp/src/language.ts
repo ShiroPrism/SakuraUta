@@ -1,7 +1,9 @@
 /**
- * 语种检测与路由（ADR-0008 §4.5，ADR-0010 歌曲级覆写）。
+ * 语种检测与路由（ADR-0008 §4.5，ADR-0010 歌曲级覆写，forcedLanguage 调试页强制）。
  *
  * 行级判定规则（NFC 之后）：
+ *   0. context.forcedLanguage 存在且该行含语言字符（假名/谚文/汉字/拉丁）→ 直接返回它
+ *      （优先级最高，仅分词调试页注入；纯符号/空白行不被接管）
  *   1. 含平/片假名 → ja（日语汉字混写整行走 ja，绝不拆给 zh）
  *   2. 含谚文 → ko
  *   3. 含汉字 → zh（拉丁混排由 zh 引擎把拉丁串留作 unknown token）；
@@ -18,6 +20,14 @@ export type LanguageCode = 'ja' | 'ko' | 'zh' | 'en';
  */
 export interface LanguageContext {
   songPrimary?: LanguageCode | null;
+  /**
+   * 分词调试页强制语种（**仅调试页使用**；索引/搜索不得设置）。
+   *
+   * 「词典即语种」：调试页整段按所选词典的语种解析，不再逐行自动检测
+   * （纯汉字行没有假名线索，自动检测必然判 zh，与用户所选日语词典分裂）。
+   * 只接管含语言字符的行；纯符号/空白行仍返回 null。
+   */
+  forcedLanguage?: LanguageCode | null;
 }
 
 /**
@@ -51,11 +61,21 @@ export function containsLatin(text: string): boolean {
 /**
  * 判定一段文本的主导语种。无法判定（纯符号/空）时返回 null。
  *
+ * context.forcedLanguage 存在时（分词调试页「词典即语种」）优先返回它，
+ * 前提是该行含语言字符——纯符号/空白行不被接管，仍返回 null。
+ *
  * context.songPrimary === "ja" 时（ADR-0010），含汉字且无假名/谚文的行
  * 覆写为 ja——日语主导歌曲里的纯汉字行（金輪際 / 一生懸命）不再拆给 zh。
  */
 export function detectLanguage(text: string, context?: LanguageContext): LanguageCode | null {
   const normalized = text.normalize('NFC');
+  const forced = context?.forcedLanguage;
+  if (
+    forced &&
+    (containsKana(normalized) || containsHangul(normalized) || containsHan(normalized) || containsLatin(normalized))
+  ) {
+    return forced;
+  }
   if (containsKana(normalized)) {
     return 'ja';
   }

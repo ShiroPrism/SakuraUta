@@ -5,7 +5,8 @@
       <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-5">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">待分词文本</h3>
         <p class="mt-1 text-xs text-[var(--ok-text-muted)]">
-          粘贴日文句子或歌词行。按行独立分词，空行保留占位；结果展示引擎直出的全部 token（含标点），不做美化。
+          粘贴日文句子或歌词行。按行切分，整段按所选词典的语种解析；空行保留占位，结果展示引擎直出的全部
+          token（含标点），不做美化。
         </p>
 
         <textarea
@@ -26,8 +27,10 @@
               {{ inputLineCount }} 行 · {{ charCount }} 字符
             </p>
             <!--
-              词典试跑（ADR-0020）：换词典要付一次全库重建，先在这里看候选词典的切分效果。
-              零副作用——不改词典选择、不写库、不推进曲库版本。
+              词典即语种：下拉同时承担两件事——日语候选词典的**索引试跑**（ADR-0020，
+              换词典要付一次全库重建，先看切分效果）与**调试语种选择**（选已安装的
+              中/韩词典就整段按该语种解析）。全程零副作用——不改词典选择、不写库、
+              不推进曲库版本；zh/ko 只是本页语种，不产生「索引未重建」提示。
             -->
             <Select
               v-if="previewOptions.length > 1"
@@ -37,7 +40,7 @@
                   emit('update:previewDictionary', String(value) === EFFECTIVE_DICTIONARY_VALUE ? '' : String(value))
               "
             >
-              <SelectTrigger aria-label="试跑词典">
+              <SelectTrigger aria-label="分词词典">
                 <BookOpen class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
                 <SelectValue placeholder="当前词典" />
               </SelectTrigger>
@@ -119,6 +122,8 @@
           <span>{{ result.lineCount }} 行</span>
           <span>{{ result.tokenCount }} token</span>
           <span>引擎 mode = {{ result.engine.mode }}</span>
+          <span>词典 = {{ result.engine.dictionary }}</span>
+          <span>语种 = {{ result.engine.language }}</span>
           <span>{{ result.elapsedMs }} ms</span>
           <span v-if="hideSymbols">已隐藏 {{ hiddenCount }} 个符号/未知词</span>
         </div>
@@ -126,6 +131,7 @@
         <!--
           试跑提示：必须显眼且措辞明确。否则用户会以为词典已经切过去了，
           而真实索引仍是旧词典建的——这正是 ADR-0019 担心的"口径混淆"。
+          只在选了非生效的**日语**候选词典时出现；zh/ko 只切本页语种，与索引无关。
         -->
         <div
           v-if="isPreviewing"
@@ -166,7 +172,7 @@
             class="flex items-center gap-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-2)] px-5 py-2 text-xs text-[var(--ok-text-secondary)]"
           >
             <TriangleAlert class="size-3.5 shrink-0 text-[var(--ok-danger)]" aria-hidden="true" />
-            几乎所有 token 的词性都是 unknown —— 引擎可能已降级为兜底分词，请确认词典资产已就绪（pnpm fetch:dicts）。
+            几乎所有 token 的词性都是 unknown —— 所选词典可能不适配这段文本，或词典资产未就绪（pnpm fetch:dicts）。
           </p>
 
           <!-- 分かち書き -->
@@ -241,13 +247,13 @@ interface Props {
   displayLines: DisplayLine[];
   tableRows: TokenTableRow[];
   dictionaryMayBeMissing: boolean;
-  /** 试跑词典 id（`''` = 用当前生效词典）。 */
+  /** 所选词典 id（`''` = 用当前生效词典）。 */
   previewDictionary: string;
-  /** 可试跑的词典（已安装且可用）。 */
-  previewOptions: Array<{ id: string; label: string }>;
+  /** 可选词典（已安装且可用）；`language` 决定本页整段解析语种。 */
+  previewOptions: Array<{ id: string; label: string; language: 'ja' | 'ko' | 'zh' }>;
   /** 当前生效词典 id。 */
   effectiveDictionary: string;
-  /** 是否处于试跑态。 */
+  /** 是否处于试跑态（仅日语候选词典）。 */
   isPreviewing: boolean;
   /** 试跑词典的展示名。 */
   previewLabel: string;

@@ -16,9 +16,14 @@ interface PendingRequest {
 /**
  * LRU 缓存 key：context 前缀 + 原文（ADR-0010：同一行文本在不同
  * 歌曲主语种下路由可能不同，key 必须带 context 前缀）。
+ *
+ * forcedLanguage（分词调试页「词典即语种」）也进 key：同一文本先按 zh 缓存、
+ * 再按 ja 请求时必须各走各的，否则会串结果。
  */
 function cacheKeyFor(cleaned: string, context?: LanguageContext | null): string {
-  return context?.songPrimary ? context.songPrimary + '::' + cleaned : cleaned;
+  const forced = context?.forcedLanguage ? `force:${context.forcedLanguage}::` : '';
+  const primary = context?.songPrimary ? `${context.songPrimary}::` : '';
+  return forced + primary + cleaned;
 }
 
 /**

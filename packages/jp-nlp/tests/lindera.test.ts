@@ -85,6 +85,25 @@ test('detectLanguage: 歌曲主语种覆写纯汉字行（ADR-0010）', () => {
   assert.equal(detectLanguage('hello world', { songPrimary: 'ja' }), 'en');
 });
 
+test('detectLanguage: 分词调试页强制语种（词典即语种，优先于一切规则）', () => {
+  // 日语词典：纯汉字行必须是 ja（现象：金輪際 曾被判 zh 并拆成单字）
+  assert.equal(detectLanguage('金輪際', { forcedLanguage: 'ja' }), 'ja');
+  // 中文词典：整段强制 zh，假名也不例外
+  assert.equal(detectLanguage('金輪際まで夢の中で', { forcedLanguage: 'zh' }), 'zh');
+  // 拉丁行也跟随所选词典
+  assert.equal(detectLanguage('Hello world', { forcedLanguage: 'ja' }), 'ja');
+  // 韩语词典
+  assert.equal(detectLanguage('食べる', { forcedLanguage: 'ko' }), 'ko');
+  // 纯符号行不被接管：没有语言字符就仍返回 null
+  assert.equal(detectLanguage('…', { forcedLanguage: 'ja' }), null);
+  // 强制语种优先于歌曲主语种（两者同时存在时以调试页选择为准）
+  assert.equal(detectLanguage('金輪際', { songPrimary: 'ja', forcedLanguage: 'zh' }), 'zh');
+
+  // 兜底路径同样受控（WorkerAnalyzer 不可用时走 tokenizeFallback）
+  assert.equal(tokenizeFallback('金輪際', { forcedLanguage: 'ja' })[0].lang, 'ja');
+  assert.equal(tokenizeFallback('金輪際', { forcedLanguage: 'zh' })[0].lang, 'zh');
+});
+
 // ---------------------------------------------------------------------------
 // 内置英语 tokenizer
 // ---------------------------------------------------------------------------

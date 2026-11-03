@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查质量门禁与回归范围"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 main/renderer/shared 契约同步"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "分词/词典域的验证清单与零副作用证据标准"}
+{"file": "docs/adr/0010-song-level-language-override.md", "reason": "确认索引/搜索路由未被强制语种改变"}
+{"file": "docs/adr/0020-tokenizer-dictionary-selection.md", "reason": "确认日语试跑语义与索引口径未被改变"}

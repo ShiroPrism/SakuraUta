@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "改动横跨 jp-nlp / main / shared types / renderer，需遵守跨层契约与单一真相原则"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "强制语种必须复用 detectLanguage 单一入口，避免在 desktop/renderer 复制路由规则"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 入口规范与 App Shell 边界"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "TokenizeApiResponse/engine 契约变更需同步 shared 类型与调用方"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "实现与验证的通用质量要求"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "分词页下拉与摘要行沿用 components/ui，不引入第二 UI 库"}
+{"file": "docs/adr/0010-song-level-language-override.md", "reason": "索引侧歌曲级路由现状，必须保持不被调试页强制语种影响"}
+{"file": "docs/adr/0020-tokenizer-dictionary-selection.md", "reason": "词典选择与试跑语义，决定 jaPreview / previewDictionary 的保留口径"}

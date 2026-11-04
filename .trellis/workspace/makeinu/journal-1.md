@@ -1815,3 +1815,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 61: 日语专用 NLP 与全语言原文搜索
+<!-- trellis-session: v=2 fp=79b6802c27ca0670 -->
+
+**Date**: 2026-11-04
+**Task**: 日语专用 NLP 与全语言原文搜索
+**Branch**: `main`
+
+### Summary
+
+官方 NLP 收敛为日语：非 ja 行只保存原文，不生成 token / 缓存；新增独立原文搜索、双模式 UI、查询形态排序、历史 v2 与设置页官方词典口径；补 ADR-0054、术语与 change-log 0.62.0；包测试 539 / 537 pass / 2 skip，渲染测试 322 / 321 pass / 1 skip，架构与召回 golden 通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5aa24d7` | feat(search): 日语专用 NLP 与全语言原文搜索 (0.62.0) |
+
+### Status
+
+[OK] **Completed**

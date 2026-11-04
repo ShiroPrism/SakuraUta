@@ -1,36 +1,11 @@
 /**
- * 设置页「分词词典」的分组与可选用判定（纯函数，ADR-0020）。
+ * 设置页「分词词典」的可选用判定（纯函数，ADR-0020 / ADR-0054）。
  *
- * 抽成无宿主依赖的模块，是为了让「日语四套 / 其他语言两项」的分组与
- * 「ko / zh 永不出现选用」这条口径能在纯单测里钉住（`TokenizerDictionaryPanel.vue`
- * 是唯一消费者，SFC 本身不进单测）。
+ * 官方设置页只渲染 API `scope=official` 返回的四套日语词典；这里只保留
+ * 与按钮可见性有关的纯函数，不再按语言分组。
  */
 
 import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
-
-export interface TokenizerDictionaryGroups {
-  /** 日语可配置项（可下载 + 可选用 + 参与 desired/effective）。 */
-  ja: TokenizerDictionaryItem[];
-  /** 其他语言（ko / zh）：只下载，不参与选择口径。 */
-  other: TokenizerDictionaryItem[];
-}
-
-/**
- * 按语言把状态项分成两组，**保持输入顺序**（服务端顺序即展示顺序：
- * 可配置的日语项在前，`ipadic` 为默认首项）。
- */
-export function groupTokenizerDictionaries(items: TokenizerDictionaryItem[]): TokenizerDictionaryGroups {
-  const ja: TokenizerDictionaryItem[] = [];
-  const other: TokenizerDictionaryItem[] = [];
-  for (const item of items) {
-    if (item.language === 'ja') {
-      ja.push(item);
-    } else {
-      other.push(item);
-    }
-  }
-  return { ja, other };
-}
 
 /**
  * 该词典是否该显示「选用」按钮。

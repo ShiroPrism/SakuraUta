@@ -172,7 +172,11 @@ export function useTokenizer() {
    */
   const loadPreviewOptions = async (): Promise<void> => {
     try {
-      const payload = await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典');
+      // 调试页是开发者诊断面：显式 scope=all，才能继续看到 ko / zh 词典。
+      const payload = await apiGet<TokenizerDictionariesResponse>(
+        '/api/tokenizer-dictionaries?scope=all',
+        '加载分词词典'
+      );
       effectiveDictionary.value = payload.effective;
       previewOptions.value = payload.items
         .filter((item) => item.installed && item.available)

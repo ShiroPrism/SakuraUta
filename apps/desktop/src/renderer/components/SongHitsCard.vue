@@ -55,7 +55,21 @@
             />
           </div>
           <p class="text-sm leading-[1.5] break-words text-[var(--ok-text-secondary)]">
-            <template v-if="hit.tokens.length > 0">
+            <template v-if="hit.matches && hit.matches.length > 0">
+              <span
+                v-for="(segment, segmentIndex) in highlightSegments(hit)"
+                :key="`${songId}-${hit.time}-${index}-${segmentIndex}`"
+                class="rounded-[4px] transition-colors"
+                :class="
+                  segment.matched
+                    ? 'bg-[var(--ok-brand-subtle)] px-1 text-[var(--ok-brand-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-brand-text)_40%,transparent)]'
+                    : ''
+                "
+              >
+                {{ segment.text }}
+              </span>
+            </template>
+            <template v-else-if="hit.tokens.length > 0">
               <span
                 v-for="(token, tokenIndex) in hit.tokens"
                 :key="`${songId}-${hit.time}-${index}-${tokenIndex}`"
@@ -81,7 +95,7 @@
           （只在此传 `openAnkiModal` 时出现；两个调用方都传）。
         -->
         <button
-          v-if="openAnkiModal"
+          v-if="openAnkiModal && hit.tokens.length > 0"
           class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
           title="添加到 Anki"
           @click.stop="openAnki(hit)"
@@ -102,6 +116,7 @@ import { stripMediaPrefix } from '@okashi/core';
 import MediaKindBadge from './MediaKindBadge.vue';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
+import { buildHighlightSegments } from '../utils/searchHighlight.js';
 
 interface Props {
   /** 卡片标题的来源；渲染时先 `stripMediaPrefix`（视频条目的 `video:` 前缀不进展示），回调用值仍是原文。 */
@@ -155,7 +170,12 @@ const registerHitRow = (element: Element | ComponentPublicInstance | null, index
   props.setHitRowRef?.(element, index);
 };
 
+const highlightSegments = (hit: SearchHitItem) => buildHighlightSegments(hit.rawText ?? '', hit.matches);
+
 const openAnki = (hit: SearchHitItem) => {
+  if (hit.tokens.length === 0) {
+    return;
+  }
   const matched = hit.tokens.find((token) => token.matched);
   props.openAnkiModal?.({
     baseForm: matched?.base ?? hit.tokens[0]?.base ?? '',

@@ -1,120 +1,174 @@
 <template>
-  <div class="flex gap-[10px]">
-    <div class="relative min-w-0 flex-1">
-      <input
-        :value="props.searchQuery"
-        type="text"
-        class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] py-[13px] pr-10 pl-4 text-base outline-hidden placeholder:text-[var(--ok-text-muted)] focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring"
-        :style="{ color: 'var(--ok-text-primary)' }"
-        placeholder="输入日语或罗马音... (例如：食べる, taberu)"
-        @input="props.onSearchInput"
-        @keyup.enter="props.handleSearch"
-        :disabled="props.isSearchLocked"
-      />
-      <ClearInputButton
-        v-if="props.searchQuery"
-        label="清空搜索词"
-        :disabled="props.isSearchLocked"
-        @clear="props.clearSearchQuery"
-      />
-    </div>
-    <button
-      class="min-w-[88px] cursor-pointer rounded-lg border-none bg-[var(--ok-brand)] px-[18px] py-3 text-lg font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-200 hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-      @click="props.handleSearch"
-      :disabled="props.isSearching || props.isSearchLocked"
-    >
-      {{ props.isSearching ? '搜索中...' : '搜索' }}
-    </button>
-  </div>
-
-  <div
-    v-if="props.searchHistory.length > 0"
-    class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2"
+  <section
+    class="flex flex-col gap-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
+    aria-label="搜索"
   >
-    <div class="mb-1 flex items-center justify-between text-xs text-[var(--ok-text-muted)]">
-      <span>搜索历史</span>
-      <div class="flex items-center gap-3">
+    <!-- 模式是搜索的从属条件，不是与输入框同级的主控件 -->
+    <div class="flex items-center justify-between gap-3">
+      <div
+        class="inline-flex shrink-0 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-0.5"
+        role="group"
+        aria-label="搜索模式"
+      >
         <button
-          class="inline-flex cursor-pointer items-center gap-1 text-[var(--ok-brand-text)]"
-          @click="isHistoryExpanded = !isHistoryExpanded"
+          v-for="mode in searchModes"
+          :key="mode.value"
+          type="button"
+          class="h-7 cursor-pointer rounded-md px-2.5 text-[11px] transition-colors"
+          :class="
+            props.searchMode === mode.value
+              ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+              : 'text-[var(--ok-text-muted)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]'
+          "
+          :aria-pressed="props.searchMode === mode.value"
+          :disabled="props.isSearchLocked"
+          @click="props.setSearchMode(mode.value)"
         >
-          <component :is="isHistoryExpanded ? ChevronUp : ChevronDown" class="h-3.5 w-3.5" />
-          {{ isHistoryExpanded ? '收起' : '展开' }}
+          {{ mode.label }}
         </button>
-        <button class="cursor-pointer text-[var(--ok-brand-text)]" @click="props.clearSearchHistory">清空</button>
       </div>
+      <span class="hidden min-w-0 truncate text-right text-[11px] leading-4 text-[var(--ok-text-muted)] sm:block">
+        {{ modeHelper }}
+      </span>
     </div>
 
-    <div
-      ref="collapsedContainerRef"
-      class="gap-2"
-      :class="isHistoryExpanded ? 'flex flex-wrap' : 'flex flex-nowrap overflow-hidden'"
-    >
-      <div v-for="(item, index) in visibleHistory" :key="`${item}-${index}`" class="group relative shrink-0">
-        <button
-          class="cursor-pointer rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1 text-xs text-[var(--ok-text-primary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-control-hover)]"
-          @click="props.runSearchFromHistory(item)"
+    <!-- 输入是唯一主焦点；按钮与输入同高但更窄、字更小 -->
+    <div class="flex items-stretch gap-2">
+      <div class="relative min-w-0 flex-1">
+        <Search
+          class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ok-text-muted)]"
+          aria-hidden="true"
+        />
+        <input
+          :value="props.searchQuery"
+          type="text"
+          aria-label="搜索词"
+          class="h-11 w-full rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] pr-10 pl-9 text-[15px] placeholder:text-[var(--ok-text-muted)] focus-visible:border-[var(--ok-border-strong)]"
+          :style="{ color: 'var(--ok-text-primary)' }"
+          :placeholder="placeholder"
+          @input="props.onSearchInput"
+          @keyup.enter="props.handleSearch"
           :disabled="props.isSearchLocked"
-        >
-          {{ item }}
-        </button>
-
-        <button
-          class="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-muted)] opacity-0 transition-colors hover:border-[var(--ok-danger)] hover:text-[var(--ok-danger)] group-hover:opacity-100 focus-visible:opacity-100"
-          @click.stop="props.removeSearchHistoryItem(item)"
+        />
+        <ClearInputButton
+          v-if="props.searchQuery"
+          label="清空搜索词"
           :disabled="props.isSearchLocked"
-          :aria-label="`删除搜索历史 ${item}`"
-          title="删除"
-        >
-          <X class="h-3 w-3" />
-        </button>
+          @clear="props.clearSearchQuery"
+        />
       </div>
-
       <button
-        v-if="showCollapsedEllipsis"
-        class="shrink-0 cursor-pointer rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-1 text-xs text-[var(--ok-text-muted)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
-        @click="isHistoryExpanded = true"
-        title="展开更多搜索历史"
+        class="inline-flex h-11 min-w-[84px] shrink-0 cursor-pointer items-center justify-center rounded-lg border-none bg-[var(--ok-brand)] px-4 text-[13px] font-semibold whitespace-nowrap text-[var(--ok-brand-foreground)] transition-colors duration-200 hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+        @click="props.handleSearch"
+        :disabled="props.isSearching || props.isSearchLocked"
       >
-        ...
+        {{ props.isSearching ? '搜索中...' : '搜索' }}
       </button>
     </div>
 
-    <div class="pointer-events-none absolute left-0 top-0 -z-10 opacity-0" aria-hidden="true">
-      <div class="flex flex-nowrap gap-2">
-        <span
-          v-for="(item, index) in props.searchHistory"
-          :key="`measure-${item}-${index}`"
-          :ref="measureItemRefFor(index)"
-          class="rounded-full border border-[var(--ok-border)] px-3 py-1 text-xs whitespace-nowrap"
-        >
-          {{ item }}
+    <div
+      v-if="props.isSearchLocked"
+      class="rounded-md border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ok-text-primary)]"
+      role="status"
+    >
+      正在重建索引，暂不可搜索。
+    </div>
+
+    <!-- 历史是输入后的次级层：无外框卡片，只用分隔线与更轻的 chip -->
+    <div v-if="props.searchHistory.length > 0" class="relative border-t border-[var(--ok-divider)] pt-3">
+      <div class="mb-2 flex items-center justify-between gap-3">
+        <span class="text-[11px] font-medium text-[var(--ok-text-muted)]">
+          最近搜索 · {{ props.searchMode === 'raw' ? '原文' : '词汇' }}
         </span>
-        <span
-          ref="measureEllipsisRef"
-          class="rounded-full border border-[var(--ok-border)] px-3 py-1 text-xs whitespace-nowrap"
+        <div class="flex items-center gap-3 text-[11px]">
+          <button
+            class="inline-flex cursor-pointer items-center gap-1 text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-text-primary)]"
+            @click="isHistoryExpanded = !isHistoryExpanded"
+          >
+            <component :is="isHistoryExpanded ? ChevronUp : ChevronDown" class="h-3 w-3" />
+            {{ isHistoryExpanded ? '收起' : '展开' }}
+          </button>
+          <button
+            class="cursor-pointer text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-danger)]"
+            @click="props.clearSearchHistory"
+          >
+            清空
+          </button>
+        </div>
+      </div>
+
+      <div
+        ref="collapsedContainerRef"
+        class="gap-2"
+        :class="isHistoryExpanded ? 'flex flex-wrap' : 'flex flex-nowrap overflow-clip [overflow-clip-margin:6px]'"
+      >
+        <div v-for="(item, index) in visibleHistory" :key="`${item}-${index}`" class="group relative shrink-0">
+          <button
+            class="cursor-pointer rounded-[6px] border border-[var(--ok-border)] bg-transparent px-2.5 py-1 text-[11px] text-[var(--ok-text-secondary)] transition-colors hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+            @click="props.runSearchFromHistory(item)"
+            :disabled="props.isSearchLocked"
+          >
+            {{ item }}
+          </button>
+
+          <button
+            class="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-muted)] opacity-0 transition-colors hover:border-[var(--ok-danger)] hover:text-[var(--ok-danger)] group-hover:opacity-100 focus-visible:opacity-100"
+            @click.stop="props.removeSearchHistoryItem(item)"
+            :disabled="props.isSearchLocked"
+            :aria-label="`删除搜索历史 ${item}`"
+            title="删除"
+          >
+            <X class="h-3 w-3" />
+          </button>
+        </div>
+
+        <button
+          v-if="showCollapsedEllipsis"
+          class="shrink-0 cursor-pointer rounded-[6px] border border-[var(--ok-border)] bg-transparent px-2.5 py-1 text-[11px] text-[var(--ok-text-muted)] transition-colors hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+          @click="isHistoryExpanded = true"
+          title="展开更多搜索历史"
         >
           ...
-        </span>
+        </button>
+      </div>
+
+      <div class="pointer-events-none absolute left-0 top-0 -z-10 opacity-0" aria-hidden="true">
+        <div class="flex flex-nowrap gap-2">
+          <span
+            v-for="(item, index) in props.searchHistory"
+            :key="`measure-${item}-${index}`"
+            :ref="measureItemRefFor(index)"
+            class="rounded-[6px] border border-[var(--ok-border)] px-2.5 py-1 text-[11px] whitespace-nowrap"
+          >
+            {{ item }}
+          </span>
+          <span
+            ref="measureEllipsisRef"
+            class="rounded-[6px] border border-[var(--ok-border)] px-2.5 py-1 text-[11px] whitespace-nowrap"
+          >
+            ...
+          </span>
+        </div>
       </div>
     </div>
-  </div>
-
-  <div
-    v-if="props.isSearchLocked"
-    class="mb-3 rounded-[10px] border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)] px-3 py-[10px] text-[var(--ok-text-primary)]"
-  >
-    正在重建索引，暂不可搜索。
-  </div>
+  </section>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ChevronDown, ChevronUp, X } from '@lucide/vue';
+import { ChevronDown, ChevronUp, Search, X } from '@lucide/vue';
+import type { SearchMode } from '@shared/types/search.js';
 import { ClearInputButton } from './ui/input';
+
+const searchModes: ReadonlyArray<{ value: SearchMode; label: string }> = [
+  { value: 'vocabulary', label: '词汇搜索' },
+  { value: 'raw', label: '原文搜索' }
+];
 
 interface Props {
   searchQuery: string;
+  searchMode: SearchMode;
+  setSearchMode: (mode: SearchMode) => void;
   isSearching: boolean;
   isSearchLocked: boolean;
   searchHistory: string[];
@@ -127,6 +181,12 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const placeholder = computed(() =>
+  props.searchMode === 'raw' ? '输入任意语言的歌词原文，支持片段' : '输入日语或罗马音，例如 食べる / taberu'
+);
+
+const modeHelper = computed(() => (props.searchMode === 'raw' ? '任意语言 · 字面连续匹配' : '词根 · 读音 · 汉字变体'));
 
 const isHistoryExpanded = ref(false);
 

@@ -1,17 +1,15 @@
 /**
- * 设置页「分词词典」分组与可选用判定的纯函数回归（ADR-0020）。
+ * 设置页「分词词典」按钮可见性（ADR-0020 / ADR-0054）。
  *
- * 不挂 SFC、不启动 Electron：分组口径（日语四项 / 其他语言两项）与
- * 「ko / zh 永不出现选用」是这条 UI 的两个结构不变量，钉在纯函数层最省事，
- * 也避免为可测性把面板拆成两个组件。
+ * 官方设置页只展示四套日语词典；这里钉住选用 / 删除的纯函数判定，
+ * 不依赖 SFC 或 Electron。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { canRemoveTokenizerDictionary, canSelectTokenizerDictionary, groupTokenizerDictionaries } =
+const { canRemoveTokenizerDictionary, canSelectTokenizerDictionary } =
   await import('../src/renderer/utils/tokenizerDictionary.ts');
 
-/** 与服务端 `getDictionaryStatus` 返回项同形的夹具（顺序即展示顺序）。 */
 const buildItem = (id, label, language, configurable, overrides = {}) => ({
   id,
   label,
@@ -44,35 +42,6 @@ const items = [
   buildItem('cc-cedict', 'Chinese (CC-CEDICT)', 'zh', false)
 ];
 
-test('按语言分组：日语四项归 ja、ko/zh 归 other，且组内保持输入顺序', () => {
-  const { ja, other } = groupTokenizerDictionaries(items);
-
-  assert.deepEqual(
-    ja.map((item) => item.id),
-    ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict']
-  );
-  assert.deepEqual(
-    other.map((item) => item.id),
-    ['ko-dic', 'cc-cedict']
-  );
-  assert.equal(ja.length + other.length, items.length, '分组不得丢弃或复制任何项');
-});
-
-test('分组不改变输入数组（纯函数，不留副作用）', () => {
-  const snapshot = items.map((item) => item.id);
-  groupTokenizerDictionaries(items);
-  assert.deepEqual(
-    items.map((item) => item.id),
-    snapshot
-  );
-});
-
-test('空列表 → 两组都是空数组（面板可据此不渲染分组标题）', () => {
-  const { ja, other } = groupTokenizerDictionaries([]);
-  assert.deepEqual(ja, []);
-  assert.deepEqual(other, []);
-});
-
 test('「选用」只对已安装且未被选中的日语可配置项成立', () => {
   const byId = new Map(items.map((item) => [item.id, item]));
   assert.equal(canSelectTokenizerDictionary(byId.get('ipadic-neologd')), true, '已安装未选中的日语项可选用');
@@ -84,7 +53,6 @@ test('ko / zh 永不提供「选用」——即使已安装、且被误标为选
   for (const item of items.filter((entry) => entry.language !== 'ja')) {
     assert.equal(canSelectTokenizerDictionary(item), false, `${item.id} 不得出现选用按钮`);
 
-    // 服务端对 ko/zh 的 selected/effective 恒 false；即便夹具把它们标真，按钮也不能出现。
     const forced = { ...item, selected: true, effective: true };
     assert.equal(canSelectTokenizerDictionary(forced), false, `${item.id} 被误标为选中时仍不得可选用`);
   }

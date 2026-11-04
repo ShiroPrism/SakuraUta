@@ -1,4 +1,6 @@
-import type { MediaKind } from '@okashi/core';
+import type { MediaKind, RawMatchRange } from '@okashi/core';
+
+export type SearchMode = 'vocabulary' | 'raw';
 
 export interface SearchTokenHit {
   surface: string;
@@ -15,6 +17,8 @@ export interface SearchHitItem {
   /** 媒体类型（ADR-0027 §4.4）：命中行来自音频条目还是视频条目。 */
   mediaKind: MediaKind;
   tokens: SearchTokenHit[];
+  /** 原文命中的字面范围（JS UTF-16 code unit）；词汇命中不填。 */
+  matches?: RawMatchRange[];
 }
 
 /**
@@ -58,6 +62,7 @@ export interface QueryTokenMeta {
 }
 
 export interface SearchQueryMeta {
+  mode: SearchMode;
   originalWord: string;
   word: string;
   normalizedByWanakana: boolean;

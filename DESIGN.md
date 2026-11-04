@@ -270,6 +270,15 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Active Hit:** `{colors.brand-subtle}` 底 + `{colors.brand-muted}` 边，同时显示 `Volume2` 与 `aria-current`。
 - **Song Play:** 24×24 次级图标按钮，不用品牌填充；必须有 `aria-label` / `title`。
 
+### Search Input & History
+
+- **Composition:** 一个 `{colors.surface-1}` 面板，不拆成模式条 / 输入行 / 历史卡三张同权卡片。模式控制在最上方，输入是唯一主焦点，历史在分隔线下方作为次级层。
+- **Mode Control:** 紧凑分段控件（高 28px、11px 标签）；静息 `{colors.surface-2}` 轨道，激活 `{colors.brand-subtle}` 底 + `{colors.brand-text}` 文本；右侧 11px `{colors.text-muted}` 解释当前模式（如「词根 · 读音 · 汉字变体」），不另加标题或 kicker。
+- **Input:** 高 44px、`{colors.surface-2}` 底、1px `{colors.border-strong}`、8px 圆角，左侧 16px Search 图标；清空按钮遵循 Inputs 规则。搜索动作与输入同高、13px semibold，使用 `{colors.brand}` 填充 + `{colors.brand-foreground}` 白字（本视图唯一的品牌填充 CTA）；hover `{colors.brand-hover}`，pressed `{colors.brand-active}`。保持紧凑尺寸，不扩成第二个大面积品牌块。
+- **History:** 与输入之间只用 1px `{colors.divider}` 分隔，不再套第二层卡片；标签 11px「最近搜索 · 词汇/原文」，展开 / 清空为 `text-muted` 的文本动作（hover 提亮，清空 hover 用 `danger`）。历史 chip 用 6px 圆角、透明底 + 1px `{colors.border}`、11px `{colors.text-secondary}`；hover 转 `surface-2` + `text-primary`，不使用品牌填充。删除按钮保持在 chip 右上角（允许 4px 外溢）；收起态用 `overflow: clip` + 6px `overflow-clip-margin` 放宽裁切边界，不得用 chip 内部预留空白来换可见性。
+- **Query Meta:** 不为「原形 / 读音 / 词性」单独做卡片。仅当输入发生归一化或词形变化时，在结果区顶部显示一行 11px `原形 … · 读音 · 词性`；输入本身就是词典形时隐藏。原文模式不重复说明条，交给模式切换与辅助文字。
+- **Rule:** 模式与历史都不得与输入争夺视觉权重；每增加一个控件，先问它是否应该降到 11px 的辅助层。
+
 ### Current Track Row
 
 这是已登记的强调例外：列表行可以使用 `--ok-current-track-bg` 的实心品牌混色底（暗色 22% / 亮色 10%）、1px `{colors.brand-muted}` 边、`{colors.brand-text}` 半粗标题、3px 圆角状态条、`Volume2` 与 `aria-current`。hover 只加深同一品牌混色，不退回中性 hover。底栏播放条不整行染色。

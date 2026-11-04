@@ -11,11 +11,13 @@
  * 就得先 build 才能 fetch，引导顺序会被破坏。
  *
  * Usage:
- *   pnpm fetch:dicts                      # 全部受管词典（日语四项 + ko-dic + cc-cedict）
+ *   pnpm fetch:dicts                      # 官方日语四项（默认）
  *   pnpm fetch:dicts ipadic unidic        # 只装指定几套
- *   pnpm fetch:dicts --ja                 # 只装可配置的日语项
+ *   pnpm fetch:dicts --all                # 全部受管词典（含 ko-dic / cc-cedict；开发 / 社区）
  *
- * See ADR-0008 / ADR-0020.
+ * 官方产品只承诺日语 NLP；`--all` 是开发者工具，不是产品功能承诺（ADR-0054）。
+ *
+ * See ADR-0008 / ADR-0020 / ADR-0054.
  */
 
 import path from 'node:path';
@@ -89,7 +91,7 @@ function makeProgressLogger(label: string): (progress: InstallProgress) => void 
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2).filter((arg) => arg !== '--');
-  const jaOnly = args.includes('--ja');
+  const all = args.includes('--all');
   const wanted = args.filter((arg) => !arg.startsWith('--'));
 
   const selected = wanted.length > 0
@@ -103,9 +105,9 @@ async function main(): Promise<void> {
         }
         return spec;
       }).filter((spec): spec is NonNullable<typeof spec> => spec !== null)
-    : jaOnly
-      ? [...JA_TOKENIZER_DICTIONARIES]
-      : [...TOKENIZER_DICTIONARIES];
+    : all
+      ? [...TOKENIZER_DICTIONARIES]
+      : [...JA_TOKENIZER_DICTIONARIES];
 
   if (selected.length === 0) {
     return;

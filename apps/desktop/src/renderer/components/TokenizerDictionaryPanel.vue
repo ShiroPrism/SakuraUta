@@ -25,12 +25,12 @@
 
     <p v-if="isLoading" class="py-1 text-xs text-[var(--ok-text-muted)]">加载中…</p>
 
-    <!-- 两组共用同一份行模板（外层分语言、内层遍历项）：行为与文案只维护一处 -->
+    <!-- 官方设置页只展示四套日语词典；API 默认 scope=official。 -->
     <div v-else class="space-y-3">
-      <section v-for="group in groups" :key="group.key">
-        <p class="mb-0.5 text-[11px] font-medium text-[var(--ok-text-muted)]">{{ group.title }}</p>
+      <section>
+        <p class="mb-0.5 text-[11px] font-medium text-[var(--ok-text-muted)]">日语分词词典</p>
         <ul class="divide-y divide-[var(--ok-divider)]">
-          <li v-for="item in group.items" :key="item.id" class="flex items-start gap-3 py-2.5">
+          <li v-for="item in items" :key="item.id" class="flex items-start gap-3 py-2.5">
             <BookMarked
               class="mt-0.5 size-4 shrink-0"
               :class="item.available ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
@@ -155,16 +155,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { BookMarked, Check, Download, RefreshCw, Trash2, TriangleAlert } from '@lucide/vue';
 
 import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
-import {
-  canRemoveTokenizerDictionary,
-  canSelectTokenizerDictionary,
-  groupTokenizerDictionaries
-} from '../utils/tokenizerDictionary.js';
+import { canRemoveTokenizerDictionary, canSelectTokenizerDictionary } from '../utils/tokenizerDictionary.js';
 import RemoveDictionaryDialog from './RemoveDictionaryDialog.vue';
 
 const {
@@ -185,18 +181,6 @@ const {
 
 onMounted(() => {
   void load();
-});
-
-/**
- * 两组共用一份行模板：日语四套（可下载 + 可选用）与其他语言（只下载）。
- * 空组不渲染，未安装的语言不会凭空多出一条分组标题。
- */
-const groups = computed(() => {
-  const grouped = groupTokenizerDictionaries(items.value);
-  return [
-    { key: 'ja', title: '日语分词词典', items: grouped.ja },
-    { key: 'other', title: '其他语言词典', items: grouped.other }
-  ].filter((group) => group.items.length > 0);
 });
 
 const labelOf = (id: string): string => items.value.find((item) => item.id === id)?.label ?? id;

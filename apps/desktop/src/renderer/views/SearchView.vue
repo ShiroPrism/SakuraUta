@@ -5,6 +5,8 @@
       <div class="flex min-h-0 flex-col gap-4">
         <SearchInputHistoryPanel
           :search-query="searchQuery"
+          :search-mode="searchMode"
+          :set-search-mode="setSearchMode"
           :is-searching="isSearching"
           :is-search-locked="isSearchLocked"
           :search-history="searchHistory"
@@ -18,6 +20,8 @@
 
         <SearchResultsPanel
           :query-info="queryInfo"
+          :search-mode="searchMode"
+          :set-search-mode="setSearchMode"
           :error="error"
           :is-searching="isSearching"
           :has-searched="hasSearched"
@@ -84,7 +88,7 @@ import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';
 import VideoPlaybackPanel from '../components/VideoPlaybackPanel.vue';
 import type { MediaKind } from '@okashi/core';
-import type { SearchHitItem } from '@shared/types/search.js';
+import type { SearchHitItem, SearchMode } from '@shared/types/search.js';
 import type { VideoPanelBinding } from '../types/ui.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
@@ -99,10 +103,13 @@ import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
 interface Props {
   searchQuery: string;
+  searchMode: SearchMode;
+  setSearchMode: (mode: SearchMode) => void;
   isSearching: boolean;
   isSearchLocked: boolean;
   searchHistory: string[];
   queryInfo: {
+    mode: SearchMode;
     primaryToken: { base?: string; surface?: string; reading?: string } | null;
     displayBase: string;
     displayWord: string;

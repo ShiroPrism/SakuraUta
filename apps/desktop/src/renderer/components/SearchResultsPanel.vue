@@ -1,28 +1,5 @@
 <template>
   <div
-    v-if="queryInfo"
-    class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-2 text-sm text-[var(--ok-text-primary)]"
-  >
-    <div class="flex flex-wrap items-center gap-3">
-      <span class="font-medium text-[var(--ok-text-primary)]">原形：{{ queryInfo.displayBase }}</span>
-      <span v-if="queryInfo.primaryToken?.reading" class="text-[var(--ok-text-muted)]"
-        >读音：{{ queryInfo.primaryToken.reading }}</span
-      >
-      <span
-        v-if="queryInfo.primaryToken?.pos"
-        class="rounded-full border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--ok-brand-text)]"
-        >词性：{{ queryInfo.primaryToken.pos }}</span
-      >
-    </div>
-    <p
-      v-if="queryInfo.normalizedByWanakana && queryInfo.originalWord !== queryInfo.displayWord"
-      class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]"
-    >
-      已转换：{{ queryInfo.originalWord }} -> {{ queryInfo.displayWord }}
-    </p>
-  </div>
-
-  <div
     v-if="error"
     class="rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-3 py-[10px] text-[var(--ok-danger)]"
   >
@@ -30,12 +7,38 @@
   </div>
 
   <div
+    ref="resultsScrollRef"
     class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
   >
+    <div
+      v-if="showQueryDetail"
+      class="mb-2 min-w-0 truncate px-1 text-[11px] leading-4 text-[var(--ok-text-muted)]"
+      :title="queryDetailTitle"
+    >
+      <template v-if="queryInfo && queryInfo.originalWord !== queryInfo.displayBase">
+        {{ queryInfo.originalWord }} →
+      </template>
+      <span class="text-[var(--ok-text-secondary)]">原形 {{ queryInfo?.displayBase }}</span>
+      <template v-if="queryInfo?.primaryToken?.reading"> · {{ queryInfo.primaryToken.reading }}</template>
+      <template v-if="queryInfo?.primaryToken?.pos"> · {{ queryInfo.primaryToken.pos }}</template>
+    </div>
+
     <div v-if="isSearching" class="px-[14px] py-6 text-center text-[var(--ok-text-muted)]">正在搜索...</div>
 
-    <div v-else-if="results.length === 0 && hasSearched" class="px-[14px] py-6 text-center text-[var(--ok-text-muted)]">
-      没有找到结果，请尝试其他单词。
+    <div
+      v-else-if="results.length === 0 && hasSearched"
+      class="flex flex-col items-center gap-2 px-[14px] py-6 text-center text-[var(--ok-text-muted)]"
+    >
+      <template v-if="searchMode === 'vocabulary'">
+        <span>没有找到结果，请尝试其他单词。</span>
+        <button
+          class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
+          @click="setSearchMode('raw')"
+        >
+          切换到原文搜索
+        </button>
+      </template>
+      <span v-else>没有找到包含该文本的歌词或字幕。</span>
     </div>
 
     <div v-else-if="results.length === 0" class="px-[14px] py-6 text-center text-[var(--ok-text-muted)]">
@@ -82,11 +85,13 @@
 </template>
 
 <script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue';
 import { ListMusic } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
-import type { GroupedSearchResult, SearchHitItem as SearchHit } from '@shared/types/search.js';
+import type { GroupedSearchResult, SearchHitItem as SearchHit, SearchMode } from '@shared/types/search.js';
 
 interface QueryInfo {
+  mode: SearchMode;
   primaryToken: {
     base: string;
     surface: string;
@@ -101,6 +106,8 @@ interface QueryInfo {
 
 interface Props {
   queryInfo: QueryInfo | null;
+  searchMode: SearchMode;
+  setSearchMode: (mode: SearchMode) => void;
   error: string;
   isSearching: boolean;
   hasSearched: boolean;
@@ -136,5 +143,46 @@ interface Props {
   activeHitTime: number | null;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+const resultsScrollRef = ref<HTMLElement | null>(null);
+
+// 只在输入被归一化或词形发生变化时解释“为什么匹配到这个词典形”；
+// 输入本来就是词典形（如 壊す → 壊す）时不再重复占一行。
+const showQueryDetail = computed(() => {
+  const info = props.queryInfo;
+  if (!info || info.mode !== 'vocabulary' || !info.primaryToken) {
+    return false;
+  }
+  return info.originalWord !== info.displayBase || info.displayWord !== info.displayBase || info.normalizedByWanakana;
+});
+
+const queryDetailTitle = computed(() => {
+  const info = props.queryInfo;
+  if (!info) {
+    return '';
+  }
+  const parts = [`原形：${info.displayBase}`];
+  if (info.primaryToken?.reading) {
+    parts.push(`读音：${info.primaryToken.reading}`);
+  }
+  if (info.primaryToken?.pos) {
+    parts.push(`词性：${info.primaryToken.pos}`);
+  }
+  const conversion = info.originalWord !== info.displayBase ? `${info.originalWord} → ` : '';
+  return `${conversion}${parts.join(' · ')}`;
+});
+
+// 新查询 / 切换模式后回到顶部：否则上一次结果列表的滚动位置会让首组
+// （常见是在线歌单的 remote 组）落在视野外，看起来像没有集成在线数据。
+watch(
+  () => `${props.searchMode}:${props.queryInfo?.originalWord ?? ''}`,
+  () => {
+    void nextTick(() => {
+      if (resultsScrollRef.value) {
+        resultsScrollRef.value.scrollTop = 0;
+      }
+    });
+  }
+);
 </script>

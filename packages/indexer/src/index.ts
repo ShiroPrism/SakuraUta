@@ -1,12 +1,16 @@
 import {
   MEDIA_KINDS,
+  OFFICIAL_NLP_LANGUAGE,
+  classifyStoredLyricLines,
   classifyTimedLyricLines,
   isLyricToken,
   isMediaKind,
+  isOfficialNlpLanguage,
   mediaKindOfSongId,
   migrateIndexSchemaIdentifiers,
   timedLyricGroupKey,
-  type MediaKind
+  type MediaKind,
+  type StoredLyricLineLike
 } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
 import Database from 'better-sqlite3';
@@ -181,59 +185,21 @@ function groupSubtitleFilesBySong(outcome: ScanOutcome): Map<string, SubtitleFil
   return grouped;
 }
 
-interface StoredLyricRoleRow {
-  id: number;
-  song_id: string;
-  time: number;
-  rawText: string;
-}
-
-/**
- * `song_lyrics` 行按 song + timestamp 分组后，使用 core 的单一展示口径判断正文/译文。
- *
- * 时间戳相同的不同歌曲绝不能落进同一组，因此先按 song_id 分组；组内顺序由查询的
- * `id ASC` 恢复为入库顺序。输出保持查询顺序，供 enrich 与历史清理共用。
- */
-function classifyStoredLyricRows(rows: readonly StoredLyricRoleRow[]): {
-  text: StoredLyricRoleRow[];
-  translation: StoredLyricRoleRow[];
-} {
-  const rowsBySong = new Map<string, StoredLyricRoleRow[]>();
-  for (const row of rows) {
-    const songRows = rowsBySong.get(row.song_id);
-    if (songRows) {
-      songRows.push(row);
-    } else {
-      rowsBySong.set(row.song_id, [row]);
-    }
-  }
-
-  const translationIds = new Set<number>();
-  for (const songRows of rowsBySong.values()) {
-    for (const line of classifyTimedLyricLines(songRows).translation) {
-      translationIds.add(line.id);
-    }
-  }
-
-  return {
-    text: rows.filter((row) => !translationIds.has(row.id)),
-    translation: rows.filter((row) => translationIds.has(row.id))
-  };
-}
+type StoredLyricRoleRow = StoredLyricLineLike;
 
 const TRANSLATION_TOKEN_DELETE_CHUNK_SIZE = 500;
 
 /**
  * 历史数据收敛：删除所有明确判为译文的 `song_lyrics` 行的 token，保留行本身。
  *
- * 清理与阶段一、enrich 共用 `classifyStoredLyricRows`，因此不会按文本内容跨行误判；
+ * 清理与阶段一、enrich 共用 `classifyStoredLyricLines`，因此不会按文本内容跨行误判；
  * 删除前先完整计算 id 集合，分块 DELETE 以避开 SQLite 变量上限。调用方必须已经持有
  * 索引写连接（以及对应的写锁）；本函数自身开启短事务，可安全重复执行。
  */
 function pruneTranslationTokens(db: Database.Database): number {
   const rows = db
     .prepare(
-      `SELECT id, song_id, timestamp AS time, original_text AS rawText
+      `SELECT id, song_id AS songId, timestamp AS time, original_text AS rawText
        FROM song_lyrics
        ORDER BY song_id ASC, id ASC`
     )
@@ -242,7 +208,7 @@ function pruneTranslationTokens(db: Database.Database): number {
     return 0;
   }
 
-  const translationIds = classifyStoredLyricRows(rows).translation.map((row) => row.id);
+  const translationIds = classifyStoredLyricLines(rows).translation.map((row) => row.id);
   if (translationIds.length === 0) {
     return 0;
   }
@@ -857,19 +823,21 @@ export class SqliteIndexer implements Indexer {
 
     const allKeys = [
       ...new Set(
-        okParsed
-          .flatMap((parsed) =>
-            parsed.lines.map((line) =>
-              lineTokenKey(line.rawText, routeFor(parsed.song.songId, line.rawText), this.jaDictKind)
-            )
-          )
-          .filter((key) => key.length > 0)
+        okParsed.flatMap((parsed) =>
+          parsed.lines.flatMap((line) => {
+            const route = routeFor(parsed.song.songId, line.rawText);
+            if (!isOfficialNlpLanguage(route)) {
+              return [];
+            }
+            const key = lineTokenKey(line.rawText, route, this.jaDictKind);
+            return key ? [key] : [];
+          })
+        )
       )
     ];
     // 两阶段入库（ADR-0007）：入库期不跑分词引擎。
-    // 缓存命中的行直接复用持久缓存里的真实 token；
-    // 未命中的行先写兜底 token（整 chunk，pos=unknown），
-    // 由后台 enrichTokens 补写真实 token 并回填缓存。
+    // 只有官方 NLP 语种（ja）才读缓存 / 写兜底；非日语行只保留 original_text，
+    // 不生成 token、不读写 line_token_cache（ADR-0054）。
     const cache = this.readLineTokenCache(db, allKeys);
 
     return parsedBatch.map((parsed) => {
@@ -878,7 +846,11 @@ export class SqliteIndexer implements Indexer {
       }
       const context = contextBySong.get(parsed.song.songId) ?? {};
       const tokensPerLine = parsed.lines.map((line) => {
-        const key = lineTokenKey(line.rawText, detectLanguage(line.rawText, context), this.jaDictKind);
+        const route = detectLanguage(line.rawText, context);
+        if (!isOfficialNlpLanguage(route)) {
+          return [] as Token[];
+        }
+        const key = lineTokenKey(line.rawText, route, this.jaDictKind);
         if (!key) {
           return [] as Token[];
         }
@@ -1030,6 +1002,7 @@ export class SqliteIndexer implements Indexer {
         .filter(
           (tokenRecord) =>
             typeof tokenRecord.tokenIndex === 'number' &&
+            isOfficialNlpLanguage(tokenRecord.lang ?? OFFICIAL_NLP_LANGUAGE) &&
             tokenRecord.base.trim().length > 0 &&
             tokenRecord.surface.trim().length > 0
         )
@@ -1294,12 +1267,12 @@ export class SqliteIndexer implements Indexer {
 
       const rows = db
         .prepare(
-          `SELECT id, song_id, timestamp AS time, original_text AS rawText
+          `SELECT id, song_id AS songId, timestamp AS time, original_text AS rawText
            FROM song_lyrics
            ORDER BY song_id ASC, id ASC`
         )
         .all() as StoredLyricRoleRow[];
-      const indexableIds = new Set(classifyStoredLyricRows(rows).text.map((row) => row.id));
+      const indexableIds = new Set(classifyStoredLyricLines(rows).text.map((row) => row.id));
       const translationIds = rows.filter((row) => !indexableIds.has(row.id)).map((row) => row.id);
 
       // ADR-0010：歌曲级主语种判定 → 行级路由 context。同一行文本在不同
@@ -1310,9 +1283,9 @@ export class SqliteIndexer implements Indexer {
       // 行集在富化开始时快照——中途并发入库的新行由下一轮富化兜底（幂等设计）。
       const lyricIdsByOriginal = new Map<string, number[]>();
       for (const row of rows) {
-        const lines = linesBySong.get(row.song_id) ?? [];
+        const lines = linesBySong.get(row.songId) ?? [];
         lines.push(row.rawText);
-        linesBySong.set(row.song_id, lines);
+        linesBySong.set(row.songId, lines);
         if (indexableIds.has(row.id)) {
           const ids = lyricIdsByOriginal.get(row.rawText) ?? [];
           ids.push(row.id);
@@ -1326,15 +1299,16 @@ export class SqliteIndexer implements Indexer {
 
       const keyToOriginals = new Map<string, Set<string>>();
       const keyToContext = new Map<string, LanguageContext>();
-      // key → 行级路由结果，供「词典缺失的语言跳过」判定用。key 本身含路由，
-      // 所以一个 key 只有一条路由，不需要逐行的集合。
-      const keyToRoute = new Map<string, LanguageCode | null>();
       for (const row of rows) {
         if (!indexableIds.has(row.id)) {
           continue;
         }
-        const context = contextBySong.get(row.song_id) ?? {};
+        const context = contextBySong.get(row.songId) ?? {};
         const route = detectLanguage(row.rawText, context);
+        // 官方 NLP 只处理 ja；ko/zh/en/null 只存原文，不进入缓存 / enrich（ADR-0054）。
+        if (!isOfficialNlpLanguage(route)) {
+          continue;
+        }
         const key = lineTokenKey(row.rawText, route, this.jaDictKind);
         if (!key) {
           continue;
@@ -1343,27 +1317,16 @@ export class SqliteIndexer implements Indexer {
         originals.add(row.rawText);
         keyToOriginals.set(key, originals);
         keyToContext.set(key, context);
-        keyToRoute.set(key, route);
       }
 
-      // 词典缺失的语言不进入本轮 enrich：先分析再写缓存的路径一旦落库就无法自愈
-      // （`rebuild` 不清 `line_token_cache`，下载词典后永远命中 fallback 缓存）；
-      // 同时过滤必须发生在 `total` 之前，否则进度分母含被跳过的行 = 空跑成功的假象。
-      // `en`（正则 tokenizer）与 `route === null`（纯符号行）不依赖词典，保持原行为。
+      // 只有 ja 可能缺词典；缺失时整批跳过（不分析、不写缓存、不写 token）。
+      // 过滤必须发生在 `total` 之前，否则进度分母含被跳过的行 = 空跑成功的假象。
       const availableLanguages =
         this.availableLanguages ??
         inspectInstalledLanguages({ dictDir: resolveDictPaths().dictDir, jaDictKind: this.jaDictKind });
+      const jaAvailable = availableLanguages.has(OFFICIAL_NLP_LANGUAGE);
       const cachedKeys = this.readLineTokenCache(db, [...keyToOriginals.keys()]);
-      const misses = [...keyToOriginals.keys()].filter((key) => {
-        if (cachedKeys.has(key)) {
-          return false;
-        }
-        const route = keyToRoute.get(key) ?? null;
-        if (route === null || route === 'en') {
-          return true;
-        }
-        return availableLanguages.has(route);
-      });
+      const misses = jaAvailable ? [...keyToOriginals.keys()].filter((key) => !cachedKeys.has(key)) : [];
       const total = misses.length;
       let enriched = 0;
       let failed = 0;
@@ -1823,9 +1786,13 @@ export class SqliteIndexer implements Indexer {
     const context: LanguageContext = {
       songPrimary: detectSongPrimaryLanguage(lines.map((line) => line.rawText))
     };
-    const keys = lines.map((line) =>
-      lineTokenKey(line.rawText, detectLanguage(line.rawText, context), this.jaDictKind)
-    );
+    const keys = lines.map((line) => {
+      const route = detectLanguage(line.rawText, context);
+      if (!isOfficialNlpLanguage(route)) {
+        return '';
+      }
+      return lineTokenKey(line.rawText, route, this.jaDictKind);
+    });
     const cache = this.readLineTokenCache(
       db,
       keys.filter((key) => key.length > 0)

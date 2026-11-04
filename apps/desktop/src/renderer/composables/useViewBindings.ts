@@ -146,19 +146,32 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
   const { settings, lyrics, hitContext, linePlayback } = context;
   const { audio, derived, shell, panels, video, volumeTrim, trimTruncated } = context;
 
-  // 搜索结果里用于展示的查询词信息（首选 token / 展示形 / 原文）。
+  // 搜索结果里用于展示的查询词信息（词汇：首选 token / 展示形 / 原文；原文：仅查询词）。
   const queryInfo = computed(() => {
-    if (!search.queryMeta.value) {
+    const meta = search.queryMeta.value;
+    if (!meta) {
       return null;
     }
 
-    const primaryToken = search.queryMeta.value.tokens[0] ?? null;
+    if (meta.mode === 'raw') {
+      return {
+        mode: 'raw' as const,
+        primaryToken: null,
+        displayBase: meta.originalWord,
+        displayWord: meta.word,
+        originalWord: meta.originalWord,
+        normalizedByWanakana: false
+      };
+    }
+
+    const primaryToken = meta.tokens[0] ?? null;
     return {
+      mode: 'vocabulary' as const,
       primaryToken,
-      displayBase: primaryToken?.base ?? search.queryMeta.value.word,
-      displayWord: search.queryMeta.value.word,
-      originalWord: search.queryMeta.value.originalWord,
-      normalizedByWanakana: search.queryMeta.value.normalizedByWanakana
+      displayBase: primaryToken?.base ?? meta.word,
+      displayWord: meta.word,
+      originalWord: meta.originalWord,
+      normalizedByWanakana: meta.normalizedByWanakana
     };
   });
 
@@ -220,6 +233,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
       case 'search':
         return {
           searchQuery: search.searchQuery.value,
+          searchMode: search.searchMode.value,
+          setSearchMode: search.setSearchMode,
           isSearching: search.isSearching.value,
           isSearchLocked: shell.isSearchLocked.value,
           searchHistory: search.searchHistory.value,

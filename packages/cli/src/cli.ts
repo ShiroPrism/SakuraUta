@@ -4,6 +4,7 @@ import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core
 import { SqliteIndexer, isIndexWriteLockedError } from '@okashi/indexer';
 import {
   buildSearchCandidates,
+  collectPrimaryBaseForms,
   shouldPreferNarrowCandidates,
   LinderaAnalyzer,
   WorkerAnalyzer,
@@ -207,11 +208,17 @@ async function handleSearch(word: string): Promise<void> {
     analyzer,
     SEARCH_CANDIDATE_PRESETS.cli
   );
+  const primaryBaseForms = collectPrimaryBaseForms(analyzed);
 
   // C6：查询失败不再静默成「无结果」——显式报错并让退出码非零（返回 null 表示已报错）。
   const runSearch = async (terms: string[]): Promise<SearchHit[] | null> => {
     try {
-      return (await searchService.searchAny?.(terms.slice(0, SEARCH_CANDIDATE_BUDGET), { primaryTerm: word })) ?? [];
+      return (
+        (await searchService.searchAny?.(terms.slice(0, SEARCH_CANDIDATE_BUDGET), {
+          primaryTerm: word,
+          primaryBaseForms
+        })) ?? []
+      );
     } catch (error) {
       console.error(`Search failed: ${error instanceof Error ? error.message : String(error)}`);
       process.exitCode = 1;

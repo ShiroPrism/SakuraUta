@@ -73,6 +73,45 @@ export function timedLyricGroupKey(time: number): string {
   return String(Math.round(time * 1000));
 }
 
+/** `song_lyrics` 行的最小形状：同一首歌内的行身份 + 时间 + 原文。 */
+export interface StoredLyricLineLike extends TimedLyricLineLike {
+  id: number;
+  songId: string;
+}
+
+/**
+ * 存储行的正文 / 译文分类：先按 songId 分组，再复用 `classifyTimedLyricLines()`。
+ *
+ * 同一时间戳在不同歌曲里绝不是同一组；indexer 的历史清理与 search 的原文搜索
+ * 都必须走这一份口径，不得在 SQL / 调用方复制“同时间戳第 2 条是译文”的规则。
+ * 输出保持输入顺序。
+ */
+export function classifyStoredLyricLines<T extends StoredLyricLineLike>(
+  rows: readonly T[]
+): { text: T[]; translation: T[] } {
+  const rowsBySong = new Map<string, T[]>();
+  for (const row of rows) {
+    const songRows = rowsBySong.get(row.songId);
+    if (songRows) {
+      songRows.push(row);
+    } else {
+      rowsBySong.set(row.songId, [row]);
+    }
+  }
+
+  const translationIds = new Set<number>();
+  for (const songRows of rowsBySong.values()) {
+    for (const line of classifyTimedLyricLines(songRows).translation) {
+      translationIds.add(line.id);
+    }
+  }
+
+  return {
+    text: rows.filter((row) => !translationIds.has(row.id)),
+    translation: rows.filter((row) => translationIds.has(row.id))
+  };
+}
+
 /**
  * 把同一时间戳的歌词行分成「可索引正文」与「仅展示译文」。
  *

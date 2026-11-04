@@ -18,7 +18,7 @@
  * - **原生面**仍走 `window.okashi` 且**必须**走 IPC：文件对话框、窗口控制、事件订阅
  *   （`useDerivedDataRefresh` 的 `onLibraryUpdated`、`useWindowControls` 等）。
  */
-import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
+import type { GroupedSearchResult, SearchMode, SearchQueryMeta } from '@shared/types/search.js';
 import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
 import type { LibraryRevisionSnapshot } from '@shared/types/library.js';
 import type {
@@ -163,9 +163,9 @@ export interface SearchWordStatsQuery {
 }
 
 export const apiClient = {
-  /** 搜索：召回与排序都在 main 侧完成（ADR-0009/0017），renderer 只呈现。 */
-  search(word: string): Promise<SearchApiResponse> {
-    return request<SearchApiResponse>(`/api/search?word=${encodeURIComponent(word)}`, '搜索请求');
+  /** 搜索：召回与排序都在 main 侧完成（ADR-0009/0017/0054），renderer 只呈现。 */
+  search(word: string, mode: SearchMode = 'vocabulary'): Promise<SearchApiResponse> {
+    return request<SearchApiResponse>(`/api/search?word=${encodeURIComponent(word)}&mode=${mode}`, '搜索请求');
   },
 
   /** 歌词词频统计（ADR-0013）：口径与整形见 `main/handlers/queryHandlers.ts`。 */

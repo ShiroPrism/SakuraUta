@@ -158,10 +158,9 @@
       <header class="px-5 pt-4">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">分词词典</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          日语歌词用哪套词典切词可以切换——换词典会改变切分结果与每个词的词典形、读音，
-          因此切换后需要重建一次索引；在此之前查询仍按当前词典工作。韩语 / 中文词典仅提供下载，
-          分词时按语言自动使用，不做切换。已下载的词典可以在列表中删除以释放空间；
-          删除不会影响曲库或已经生成的分词结果。
+          官方只提供四套日语分词词典；换词典会改变切分结果与每个词的词典形、读音，
+          因此切换后需要重建一次索引；在此之前查询仍按当前词典工作。
+          其他语言不做分词，请使用搜索页的「原文搜索」。已安装的非日语词典不会出现在此列表， 也不会被自动删除。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
@@ -367,7 +366,9 @@
         <div class="flex items-center justify-between gap-6 py-3">
           <div class="min-w-0">
             <p class="text-[13px] text-[var(--ok-text-primary)]">记录上限</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">点击「应用」后，超出上限的最早记录会被立即移除。</p>
+            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+              词汇 / 原文两种搜索模式各自保留；点击「应用」后，超出上限的最早记录会被立即移除。
+            </p>
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <input

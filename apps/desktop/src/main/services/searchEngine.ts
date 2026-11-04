@@ -1,5 +1,6 @@
 import {
   buildSearchCandidates,
+  collectPrimaryBaseForms,
   SEARCH_CANDIDATE_BUDGET,
   SEARCH_CANDIDATE_PRESETS,
   shouldPreferNarrowCandidates
@@ -9,6 +10,7 @@ import type {
   GroupedSearchResult,
   QueryTokenMeta,
   SearchHitItem,
+  SearchMode,
   SearchQueryMeta,
   SearchTokenHit
 } from '@shared/types/search.js';
@@ -22,6 +24,8 @@ export interface RemoteHitMeta {
 export type RemoteHitMetaResolver = (songIds: string[]) => Map<string, RemoteHitMeta>;
 
 export interface ExecuteSearchOptions {
+  /** 搜索模式：缺省 vocabulary；raw 走原文搜索，不依赖分析器。 */
+  mode?: SearchMode;
   /**
    * 远程曲目的展示元数据解析（主进程侧注入：`remoteLibraryService` 批量读 `remote_tracks`）。
    * 不注入时远程命中退回 songId 原文（仅用于测试/极端降级；产品路径恒注入）。
@@ -45,9 +49,26 @@ interface SearchAnalyzerLike {
 interface SearchServiceLike {
   searchAny?: (
     terms: string[],
-    options?: { primaryTerm?: string }
+    options?: { primaryTerm?: string; primaryBaseForms?: string[] }
   ) => Promise<
-    Array<{ songId: string; time: number; rawText?: string; mediaKind: MediaKind; tokens: SearchTokenHit[] }>
+    Array<{
+      songId: string;
+      time: number;
+      rawText?: string;
+      mediaKind: MediaKind;
+      tokens: SearchTokenHit[];
+      matches?: SearchHitItem['matches'];
+    }>
+  >;
+  searchRaw?: (query: string) => Promise<
+    Array<{
+      songId: string;
+      time: number;
+      rawText?: string;
+      mediaKind: MediaKind;
+      tokens: SearchTokenHit[];
+      matches?: SearchHitItem['matches'];
+    }>
   >;
 }
 
@@ -75,7 +96,14 @@ function shouldPreferWholeWordSearch(tokens: QueryTokenMeta[], normalizedWord: s
 }
 
 function groupSearchResults(
-  hits: Array<{ songId: string; time: number; rawText?: string; mediaKind: MediaKind; tokens: SearchTokenHit[] }>,
+  hits: Array<{
+    songId: string;
+    time: number;
+    rawText?: string;
+    mediaKind: MediaKind;
+    tokens: SearchTokenHit[];
+    matches?: SearchHitItem['matches'];
+  }>,
   resolveRemoteMeta?: RemoteHitMetaResolver
 ): GroupedSearchResult[] {
   const grouped = new Map<string, { mediaKind: MediaKind; lines: SearchHitItem[] }>();
@@ -88,7 +116,8 @@ function groupSearchResults(
       time: hit.time,
       rawText: hit.rawText,
       mediaKind: hit.mediaKind,
-      tokens: hit.tokens
+      tokens: hit.tokens,
+      matches: hit.matches
     });
     grouped.set(hit.songId, group);
   }
@@ -126,6 +155,28 @@ export async function executeSearch(
   searchService: SearchServiceLike | null,
   options?: ExecuteSearchOptions
 ): Promise<SearchApiResponse> {
+  if (options?.mode === 'raw') {
+    if (!searchService) {
+      throw new Error('搜索后端未就绪（searchService 未初始化）');
+    }
+    if (!searchService.searchRaw) {
+      throw new Error('搜索后端未就绪（searchRaw 未实现）');
+    }
+    const query = word.trim();
+    const hits = query ? await searchService.searchRaw(query) : [];
+    return {
+      results: groupSearchResults(hits, options.resolveRemoteMeta),
+      query: {
+        mode: 'raw',
+        originalWord: query,
+        word: query,
+        normalizedByWanakana: false,
+        candidates: [],
+        tokens: []
+      }
+    };
+  }
+
   if (!analyzer || !searchService) {
     // C6（审计 A-08）：后端未就绪**显式报错**，不再返回空结果 —— 空结果会让界面
     // 显示「没有找到结果」，与「查询坏了」不可区分。启动期 bootstrap 在开窗前完成，
@@ -148,6 +199,8 @@ export async function executeSearch(
     pos: token.pos,
     reading: token.reading
   }));
+  // 「精确表面形 > 词典形 > 其它活用」排序用的查询词典形；与 CLI 共用同一提取口径。
+  const primaryBaseForms = collectPrimaryBaseForms(analyzed);
 
   if (shouldPreferWholeWordSearch(queryTokens, normalized.normalizedWord)) {
     // 整词优先早退：wordLayer **不做预算截断**、且**刻意不带 primaryTerm**（换了排序键）
@@ -157,6 +210,7 @@ export async function executeSearch(
       return {
         results: groupSearchResults(wholeWordHits, options?.resolveRemoteMeta),
         query: {
+          mode: 'vocabulary',
           originalWord: normalized.originalWord,
           word: normalized.normalizedWord,
           normalizedByWanakana: normalized.normalizedByWanakana,
@@ -172,12 +226,14 @@ export async function executeSearch(
   if (shouldPreferNarrowCandidates(analyzed, normalized.normalizedWord)) {
     const narrowHits =
       (await searchService.searchAny?.(narrowCandidates.slice(0, SEARCH_CANDIDATE_BUDGET), {
-        primaryTerm: normalized.originalWord
+        primaryTerm: normalized.originalWord,
+        primaryBaseForms
       })) ?? [];
     if (narrowHits.length > 0) {
       return {
         results: groupSearchResults(narrowHits, options?.resolveRemoteMeta),
         query: {
+          mode: 'vocabulary',
           originalWord: normalized.originalWord,
           word: normalized.normalizedWord,
           normalizedByWanakana: normalized.normalizedByWanakana,
@@ -191,12 +247,14 @@ export async function executeSearch(
   const finalCandidates = candidates.slice(0, SEARCH_CANDIDATE_BUDGET);
   const hits =
     (await searchService.searchAny?.(finalCandidates, {
-      primaryTerm: normalized.originalWord
+      primaryTerm: normalized.originalWord,
+      primaryBaseForms
     })) ?? [];
 
   return {
     results: groupSearchResults(hits, options?.resolveRemoteMeta),
     query: {
+      mode: 'vocabulary',
       originalWord: normalized.originalWord,
       word: normalized.normalizedWord,
       normalizedByWanakana: normalized.normalizedByWanakana,

@@ -502,6 +502,7 @@ export type { NormalizedJapaneseInput } from './normalize.js';
 // SEARCH_CANDIDATE_PRESETS 里固化的 flag 组合；golden 门禁 = pnpm check:search-recall
 export {
   buildSearchCandidates,
+  collectPrimaryBaseForms,
   SEARCH_CANDIDATE_BUDGET,
   SEARCH_CANDIDATE_PRESETS,
   shouldPreferNarrowCandidates

@@ -1,8 +1,27 @@
 # @okashi/search
 
-`@okashi/search` 负责把查询词转换为 SQLite 命中结果，并输出统一的歌词命中结构（`SearchHit[]`）。
+`@okashi/search` 负责把查询转换为 SQLite 命中结果，并输出统一的歌词命中结构（`SearchHit[]`）。
 
-## 当前搜索逻辑（2026-09）
+## 两种搜索（ADR-0054）
+
+### 词汇搜索 `searchAny(terms, options)`
+
+- 只查 `lyric_tokens`，WHERE 含 `lt.lang = 'ja'`：官方词汇搜索只服务日语。
+- 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/jp-nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
+- 结果带整行 tokens 与 `matched` 标记；排序见下文。
+
+### 原文搜索 `searchRaw(query)`
+
+- 直接对 `song_lyrics.original_text` 做**字面连续子串**匹配：`instr(lower(original_text), lower(?)) > 0`。
+- 不依赖分析器、词典、语种检测或 `buildSearchCandidates()`；分析器不可用时仍可用。
+- `%` / `_` 是普通字符（不是 LIKE 通配符）；ASCII 字母大小写不敏感；非 ASCII 大小写不折叠。
+- 查询 `trim()`；空 / 纯空白返回 `[]`；不做 WanaKana、罗马音或 NFC/NFD 归一化。
+- 只命中正文行：SQL 先选候选，再按 song 读取全部行、复用 `@okashi/core` 的 `classifyStoredLyricLines()` 排除译文；不得在 SQL 复制分类规则。
+- 结果 `tokens: []`，并带 `matches: Array<{ start, end }>`；偏移是 JS UTF-16 code unit，覆盖全部非重叠出现位置。
+- 查询失败抛 `SearchQueryError`（`db_unavailable` / `sql_failed`），不吞成零结果。
+- 第一版不引入 FTS5；性能门槛与基准见 `change-log/0.62.0.md`。
+
+## 词汇搜索细节（searchAny）
 
 ### 1) 输入与归一化
 
@@ -32,7 +51,8 @@
 - 先按命中 lyric 行收集元信息（`song_id/timestamp/original_text`）；
 - 再批量回查整行 token；
 - 为每个 token 标记 `matched`；
-- 最终按“命中数优先、歌曲 ID、时间”排序输出。
+- 形态优先级（0.62.0）：`4` = 某 token 的 `surface` 恰等于查询词；`3` = 原文包含查询串但被拆词；`2` = 查询词根对应的词典形（`surface === base`）；`1` = 同一词根的其它活用；`0` = 仅读音 / 变体命中。
+- 同优先级内按命中的去重查询词数、命中 token 数、`songId/time` 稳定排序。
 
 ### 4) 词频统计
 
@@ -52,12 +72,13 @@
   完整候选。单字跨形查询（`爱/风/梦/铁`）不进入该路径，其 `wordLayer` 与汉字变体原样保留。
 - 搜索结果只来自正文行的 `lyric_tokens`；LRC/在线歌词投影的译文行保留在 `song_lyrics`
   供展示读取，但零 token（见 ADR-0029/0033 的 2026-10-24 修订注记）。
+- 原文搜索由 desktop 的 `mode=raw` 分流到 `searchRaw()`；它不经过候选编排，也不补 token。
 - desktop 在上游另负责：
-  - 词法分析（Lindera / `@okashi/jp-nlp`）
+  - 词汇搜索的词法分析（Lindera / `@okashi/jp-nlp`）
   - 按歌曲聚合 API 响应
 - `@okashi/search` 负责：
-  - 命中检索
-  - token 命中标注与排序
+  - 词汇命中检索 / token 命中标注与排序
+  - 原文搜索的字面匹配、译文排除与 UTF-16 范围
   - 词频统计聚合
 
 ## 关键回归词例

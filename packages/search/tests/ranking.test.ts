@@ -51,11 +51,11 @@ function setupDb(dbPath: string): void {
   insertToken.run(1, 0, 'もう', 'もう', '副詞', 'ja');
   insertToken.run(1, 1, '金輪際', '金輪際', '名詞', 'ja');
 
-  // 强度 1：原文含 金輪際 但被拆成 金/輪/際（模拟 zh 路由拆词）
+  // 强度 1：原文含 金輪際 但被拆成 金/輪/際（同一日语行内的子词 token）
   insertLyric.run(2, 'song-split', 59.0, '金輪際 get you');
-  insertToken.run(2, 0, '金', '金', '名詞', 'zh');
-  insertToken.run(2, 1, '輪', '輪', '名詞', 'zh');
-  insertToken.run(2, 2, '際', '際', '名詞', 'zh');
+  insertToken.run(2, 0, '金', '金', '名詞', 'ja');
+  insertToken.run(2, 1, '輪', '輪', '名詞', 'ja');
+  insertToken.run(2, 2, '際', '際', '名詞', 'ja');
 
   // 强度 0：仅子词 輪 命中
   insertLyric.run(3, 'song-partial', 33.0, 'しあわせの輪が');

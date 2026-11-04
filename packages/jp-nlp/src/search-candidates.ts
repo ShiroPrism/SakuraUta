@@ -56,6 +56,26 @@ import { expandKanaVariants, expandReadingCandidates } from './reading-variants.
  */
 export const SEARCH_CANDIDATE_BUDGET = 32;
 
+/**
+ * 查询内容的词典形集合：供 `searchAny` 做「精确表面形 > 词典形 > 其它活用」排序。
+ *
+ * 只收召回口径的实词（排除助詞 / 助動詞 / 記号），否则「壊れた」的助動詞「た」
+ * 会把其它无关行抬进词典形层。desktop 与 CLI 共用这一份。
+ */
+export function collectPrimaryBaseForms(tokens: readonly Token[]): string[] {
+  const forms = new Set<string>();
+  for (const token of tokens) {
+    if (!isRecallContentPos(token.pos)) {
+      continue;
+    }
+    const base = token.base.trim().normalize('NFC');
+    if (base) {
+      forms.add(base);
+    }
+  }
+  return [...forms];
+}
+
 /** token 词性过滤口径：`content` = 仅放行 core 的 `isRecallContentPos`；`none` = 不过滤。 */
 export type SearchCandidatePosFilter = 'none' | 'content';
 

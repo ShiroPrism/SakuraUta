@@ -14,7 +14,6 @@ import { rm } from 'node:fs/promises';
 
 import {
   JA_TOKENIZER_DICTIONARIES,
-  TOKENIZER_DICTIONARIES,
   dictionaryAssetName,
   dictionaryDirName,
   findTokenizerDictionary,
@@ -26,6 +25,7 @@ import {
 } from '@okashi/jp-nlp';
 
 import type { TokenizerDictionaryItem, TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
+import { tokenizerDictionarySpecs, type DictionaryScope } from './dictionaryScope.js';
 import { findWorkspaceRoot } from './workspaceConfig.js';
 import { readTokenizerDictionarySettings, writeTokenizerDictionarySetting } from './workspaceConfig.js';
 
@@ -82,11 +82,14 @@ async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string }> 
  * `desired`/`effective` 的区分是这里的核心：用户选了新词典但还没重建时，
  * 查询侧仍用旧词典（与索引同源），界面必须能表达"已选 X，索引仍是 Y，需重建"。
  *
- * 列表覆盖**全部受管词典**（日语四套 + ko / zh）：ko / zh 也能下载（新环境引导），
- * 但只有日语可配置项参与「选用」，因此 `selected` / `effective` 对它们恒为 false，
- * 顶层的 `desired` / `effective` / `rebuildRequired` 也只描述日语选择。
+ * 官方设置页默认 `scope='official'`，只返回四套日语词典；分词调试页传
+ * `scope='all'` 才会看到 ko / zh（开发者诊断面，不是官方产品承诺）。
+ * `selected` / `effective` 对非日语项恒为 false，顶层选择口径只描述日语。
  */
-export async function getDictionaryStatus(options?: { rebuilding?: boolean }): Promise<TokenizerDictionariesResponse> {
+export async function getDictionaryStatus(options?: {
+  rebuilding?: boolean;
+  scope?: DictionaryScope;
+}): Promise<TokenizerDictionariesResponse> {
   const bindingVersion = getEngineBindingVersion();
   const { dictDir } = await dictionaryDirs();
   const settings = await readTokenizerDictionarySettings();
@@ -98,8 +101,9 @@ export async function getDictionaryStatus(options?: { rebuilding?: boolean }): P
     ? (settings.effectiveJa as string)
     : selectedId;
 
+  const specs = tokenizerDictionarySpecs(options?.scope);
   const items: TokenizerDictionaryItem[] = [];
-  for (const spec of TOKENIZER_DICTIONARIES) {
+  for (const spec of specs) {
     const state = stateFor(spec.id);
     const installed = await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir });
     // 「选用」只对日语可配置项成立；ko / zh 无论是否安装都不参与选择口径。

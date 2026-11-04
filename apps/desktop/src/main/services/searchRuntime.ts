@@ -8,6 +8,7 @@ import {
   toRomajiFromKana
 } from '@okashi/jp-nlp';
 
+import type { SearchMode } from '@shared/types/search.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse, TokenizeLineResult } from '@shared/types/tokenize.js';
 import { executeSearch, type SearchApiResponse } from './searchEngine.js';
@@ -111,10 +112,11 @@ export const handleResolveAudioPath = (songId: string): Promise<string | null> =
   resolveAudioPath(currentDbPath, songId);
 export const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
 
-export async function handleSearch(word: string): Promise<SearchApiResponse> {
+export async function handleSearch(word: string, mode: SearchMode = 'vocabulary'): Promise<SearchApiResponse> {
   // 远程命中的展示元数据解析（ADR-0042）：读面在 remoteLibraryService（与索引库同源），
   // 解析器经参数注入 —— searchEngine 不知道也不该知道"库从哪来"。
   return executeSearch(word, analyzer, searchService, {
+    mode,
     resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds)
   });
 }

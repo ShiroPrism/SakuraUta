@@ -1,5 +1,12 @@
 import Database from 'better-sqlite3';
-import { CONTENT_POS_HEADS, isLyricToken, type MediaKind } from '@okashi/core';
+import {
+  CONTENT_POS_HEADS,
+  OFFICIAL_NLP_LANGUAGE,
+  classifyStoredLyricLines,
+  isLyricToken,
+  type MediaKind,
+  type RawMatchRange
+} from '@okashi/core';
 
 export interface SearchHit {
   songId: string;
@@ -14,11 +21,15 @@ export interface SearchHit {
     pos?: string;
     matched: boolean;
   }>;
+  /** 原文命中的字面范围（JS UTF-16 code unit）；词汇命中不填。 */
+  matches?: RawMatchRange[];
 }
 
 export interface SearchService {
   search(baseForm: string): Promise<SearchHit[]>;
   searchAny?(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]>;
+  /** 原文搜索：只对 song_lyrics.original_text 做字面连续匹配，不依赖 NLP。 */
+  searchRaw(query: string): Promise<SearchHit[]>;
 }
 
 /**
@@ -28,6 +39,11 @@ export interface SearchService {
  */
 export interface SearchAnyOptions {
   primaryTerm?: string;
+  /**
+   * 查询词元的词典形（由调用方从 analyzer 的 content tokens 提取）。
+   * 用于「精确表面形 > 词典形 > 其它活用形」排序；缺省时退回 primaryTerm。
+   */
+  primaryBaseForms?: string[];
 }
 
 /** 词频统计词性筛选（ADR-0013）：content 为默认实词口径（名/动/形容/副词）。 */
@@ -101,6 +117,35 @@ function hasSongLyricsMediaKind(db: Database.Database): boolean {
   return columns.some((column) => column.name === 'media_kind');
 }
 
+/**
+ * SQLite `lower()` 只折叠 ASCII；用同一形状在 JS 侧算范围，保证偏移与 SQL 命中一致，
+ * 且不改变字符串长度（`İ` 等 Unicode 大小写转换可能改变长度，不能直接用 toLowerCase）。
+ */
+function asciiLower(value: string): string {
+  return value.replace(/[A-Z]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) + 32));
+}
+
+/** 返回全部非重叠出现位置；偏移是 JS UTF-16 code unit，可直接用于 renderer slice。 */
+function buildRawMatches(text: string, query: string): RawMatchRange[] {
+  const haystack = asciiLower(text);
+  const needle = asciiLower(query);
+  if (!needle) {
+    return [];
+  }
+
+  const matches: RawMatchRange[] = [];
+  let from = 0;
+  while (from <= haystack.length - needle.length) {
+    const start = haystack.indexOf(needle, from);
+    if (start < 0) {
+      break;
+    }
+    matches.push({ start, end: start + needle.length });
+    from = start + Math.max(1, needle.length);
+  }
+  return matches;
+}
+
 export class SqliteSearchService implements SearchService {
   private readonly dbPath: string;
   private readonly limit?: number;
@@ -161,11 +206,11 @@ export class SqliteSearchService implements SearchService {
               lt.reading
             FROM lyric_tokens lt
             JOIN song_lyrics sl ON sl.id = lt.lyric_id
-            WHERE (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
+            WHERE lt.lang = ? AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
             ORDER BY sl.song_id, sl.timestamp, lt.token_index
           `
         )
-        .all(...normalizedTerms, ...normalizedTerms) as Array<{
+        .all(OFFICIAL_NLP_LANGUAGE, ...normalizedTerms, ...normalizedTerms) as Array<{
         lyric_id: number;
         song_id: string;
         timestamp: number;
@@ -253,29 +298,38 @@ export class SqliteSearchService implements SearchService {
         });
       }
 
-      // 相关性排序（0.9.1）：
-      //   1. 整词命中强度降序：
-      //        2 = 某 token 的 base_form 恰等于 primaryTerm（干净整词命中）
-      //        1 = 原文包含 primaryTerm，但无单 token 等于它（如被 zh 路由拆成 金/輪/際 的行）
-      //        0 = 非整词命中（仅子词/变体/读音命中）
-      //      修复"金輪際"干净整词命中被拆散子词匹配压在下面、又与纯子词结果混排的问题。
-      //   2. 同强度内按命中的去重查询词数（匹配率）降序。
-      //   3. 再按命中 token 行数降序，最后 songId/time 稳定排序。
-      const wholeStrengthByLyricId = new Map<number, number>();
-      for (const [lyricId, meta] of lyricMetaById) {
-        let strength = 0;
-        if (primaryTerm) {
-          const tokenIsWhole = matchedTermsByLyricId.get(lyricId)?.has(primaryTerm) ?? false;
-          const textContains = (meta.rawText ?? '').normalize('NFC').includes(primaryTerm);
-          strength = tokenIsWhole ? 2 : textContains ? 1 : 0;
+      // 相关性排序（0.62.0）：查询形优先于词典形，词典形优先于其它活用。
+      //   4 = 某个 token 的 surface 恰等于查询词（原文就是「壊す」）
+      //   3 = 原文包含查询串但被拆词（如「壊れた」被切成 壊れ + た）
+      //   2 = token 是词典形本身（surface === base），且 base 属于查询的词典形集合
+      //   1 = 同一词典形的其它活用（如查「壊す」命中「壊した」）
+      //   0 = 仅通过读音 / 变体候选命中
+      // 同强度内按命中的去重查询词数（匹配率）、命中 token 数、songId/time 稳定排序。
+      const formStrengthByLyricId = new Map<number, number>();
+      if (primaryTerm) {
+        const baseForms = new Set(
+          (options?.primaryBaseForms && options.primaryBaseForms.length > 0 ? options.primaryBaseForms : [primaryTerm])
+            .map((form) => form.trim().normalize('NFC'))
+            .filter((form) => form.length > 0)
+        );
+        for (const [lyricId, hit] of hitsByLyricId) {
+          const text = (hit.rawText ?? '').normalize('NFC');
+          const exactSurface = hit.tokens.some((token) => token.surface.normalize('NFC') === primaryTerm);
+          const exactText = text.includes(primaryTerm);
+          const dictionaryForm = hit.tokens.some((token) => {
+            const base = token.base.normalize('NFC');
+            return token.surface.normalize('NFC') === base && baseForms.has(base);
+          });
+          const otherInflection = hit.tokens.some((token) => baseForms.has(token.base.normalize('NFC')));
+          const strength = exactSurface ? 4 : exactText ? 3 : dictionaryForm ? 2 : otherInflection ? 1 : 0;
+          formStrengthByLyricId.set(lyricId, strength);
         }
-        wholeStrengthByLyricId.set(lyricId, strength);
       }
 
       const ranked = [...hitsByLyricId.entries()]
         .sort((left, right) => {
-          const leftStrength = wholeStrengthByLyricId.get(left[0]) ?? 0;
-          const rightStrength = wholeStrengthByLyricId.get(right[0]) ?? 0;
+          const leftStrength = formStrengthByLyricId.get(left[0]) ?? 0;
+          const rightStrength = formStrengthByLyricId.get(right[0]) ?? 0;
           if (leftStrength !== rightStrength) {
             return rightStrength - leftStrength;
           }
@@ -303,6 +357,98 @@ export class SqliteSearchService implements SearchService {
       return this.limit ? ranked.slice(0, this.limit) : ranked;
     } catch (error) {
       // 查询失败 = 库能打开但 SQL 坏了（C6）：显式抛错，让界面区分「没有结果」与「查询失败」。
+      throw new SearchQueryError(
+        `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
+        'sql_failed'
+      );
+    } finally {
+      if (ownsDb) {
+        db.close();
+      }
+    }
+  }
+
+  /**
+   * 原文搜索（ADR-0054）：对 `song_lyrics.original_text` 做字面连续子串匹配。
+   *
+   * - `instr(lower(...), lower(?))`：ASCII 大小写不敏感；`%` / `_` 不是通配符；
+   * - 只命中正文行：SQL 一次读取「命中时间戳组」的行，再复用 core 的
+   *   `classifyStoredLyricLines()` 排除译文，不在 SQL 复制分类规则；
+   * - `tokens` 恒为 `[]`；`matches` 在 JS 侧按 UTF-16 计算全部非重叠出现位置；
+   * - 查询失败抛 `SearchQueryError`，不吞成零结果。
+   */
+  async searchRaw(query: string): Promise<SearchHit[]> {
+    const needle = query.trim();
+    if (!needle) {
+      return [];
+    }
+
+    let db: Database.Database;
+    const ownsDb = !this.providedDb;
+    try {
+      db = this.providedDb ?? new Database(this.dbPath);
+    } catch {
+      throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
+    }
+
+    try {
+      const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
+      // 一次查询完成「命中行 + 同时间戳组兄弟行」：
+      // - matched_groups 只保留命中时间戳，避免按整首歌读取；
+      // - ±0.001s 让 (song_id, timestamp) 索引可用，并覆盖毫秒四舍五入的边界；
+      // - 最终正文 / 译文仍由 core 的 classifyStoredLyricLines() 判定，不在 SQL 复制规则。
+      const rows = db
+        .prepare(
+          `
+            WITH matched_groups AS (
+              SELECT DISTINCT song_id, timestamp
+              FROM song_lyrics
+              WHERE instr(lower(original_text), lower(?)) > 0
+            )
+            SELECT
+              sl.id,
+              sl.song_id AS songId,
+              sl.timestamp AS time,
+              sl.original_text AS rawText,
+              ${mediaKindColumn} AS media_kind
+            FROM song_lyrics sl
+            JOIN matched_groups m
+              ON m.song_id = sl.song_id
+             AND sl.timestamp >= m.timestamp - 0.001
+             AND sl.timestamp <= m.timestamp + 0.001
+            ORDER BY sl.song_id, sl.timestamp, sl.id
+          `
+        )
+        .all(needle) as Array<{
+        id: number;
+        songId: string;
+        time: number;
+        rawText: string;
+        media_kind: string | null;
+      }>;
+
+      if (rows.length === 0) {
+        return [];
+      }
+
+      const textRows = classifyStoredLyricLines(rows).text;
+      const needleLower = asciiLower(needle);
+      const hits: SearchHit[] = textRows
+        .filter((row) => asciiLower(row.rawText).includes(needleLower))
+        .map((row) => ({
+          songId: row.songId,
+          time: Number(row.time),
+          rawText: row.rawText,
+          mediaKind: row.media_kind === 'video' ? 'video' : 'audio',
+          tokens: [],
+          matches: buildRawMatches(row.rawText, needle)
+        }));
+
+      return this.limit ? hits.slice(0, this.limit) : hits;
+    } catch (error) {
+      if (error instanceof SearchQueryError) {
+        throw error;
+      }
       throw new SearchQueryError(
         `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
         'sql_failed'
@@ -516,6 +662,10 @@ export class StubSearchService implements SearchService {
   }
 
   async searchAny(_terms: string[], _options?: SearchAnyOptions): Promise<SearchHit[]> {
+    return [];
+  }
+
+  async searchRaw(_query: string): Promise<SearchHit[]> {
     return [];
   }
 }

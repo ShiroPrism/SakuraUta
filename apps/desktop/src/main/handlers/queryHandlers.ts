@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { WordStatsOptions, WordStatsResult } from '@okashi/search';
+import type { SearchMode } from '@shared/types/search.js';
 import type { SearchApiResponse } from '../services/searchEngine.js';
 import { resolveWordStatsPosFilter, resolveWordStatsSort, toWordStatsApiResponse } from '../usecases/wordStats.js';
 import type { WordStatsApiResponse, WordStatsScope } from '@shared/types/wordStats.js';
@@ -189,7 +190,7 @@ export async function handleWordStatsRequest(
 export async function handleSearchRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  handleSearch: (word: string) => Promise<SearchApiResponse>
+  handleSearch: (word: string, mode: SearchMode) => Promise<SearchApiResponse>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/search')) {
     return false;
@@ -197,9 +198,10 @@ export async function handleSearchRequest(
 
   const url = new URL(req.url, `http://${req.headers.host}`);
   const word = url.searchParams.get('word') || '';
+  const mode: SearchMode = url.searchParams.get('mode') === 'raw' ? 'raw' : 'vocabulary';
 
   try {
-    const results = await handleSearch(word);
+    const results = await handleSearch(word, mode);
     res.writeHead(200);
     res.end(JSON.stringify(results));
   } catch (error) {

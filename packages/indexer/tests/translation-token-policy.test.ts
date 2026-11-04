@@ -102,9 +102,21 @@ test('阶段一：双语 LRC 保留译文行，但译文行零 token', async () 
   }
 });
 
-test('全无假名组：首条为正文，其余译文零 token', async () => {
+test('全无假名组：首条判为正文（历史 token 保留），后续译文零 token', async () => {
   const { dir, dbPath } = await makeFixture(BILINGUAL_LRC_NO_KANA_FIRST);
   try {
+    await makeIndexer(dir, dbPath).index();
+
+    // 新口径下 zh 行不生成 token；模拟旧版 enrich 曾给两行都写过 token，
+    // index() 收尾的历史清理仍必须只删第 2 条（译文），保留第 1 条（正文）。
+    withDb(dbPath, (db) => {
+      const insert = db.prepare(
+        'INSERT INTO lyric_tokens (lyric_id, token_index, surface, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?)'
+      );
+      insert.run(lyricIdByText(db, '漢字正文'), 0, '漢', '漢', '名詞', 'zh');
+      insert.run(lyricIdByText(db, '中文翻译'), 0, '中', '中', '名詞', 'zh');
+    });
+
     await makeIndexer(dir, dbPath).index();
 
     withDb(dbPath, (db) => {
@@ -225,7 +237,7 @@ test('远程投影：tlyric 合并后的译文行零 token，正文行可搜', a
 
 test('共享 original_text：只清译文 lyric_id，正文同名行的 token 保留', async () => {
   const { dir, dbPath } = await makeFixture();
-  const sharedText = '同名行';
+  const sharedText = '君の名は';
   try {
     // 第二个条目有同样文本但同时间戳只有一条（正文），与 song1 的译文行共享 original_text。
     await writeFile(path.join(dir, 'song2.mp3'), Buffer.from('dummy-audio-bytes'));

@@ -1,0 +1,13 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "索引族、worker、锁、单一连接与桌面端依赖方向的总约束"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "搜索页与设置页前端入口、App Shell 边界与验证口径"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "搜索输入/结果卡片与设置页组件的拆分和复用规则"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "useSearch 状态、历史持久化与跨组件投影的约束"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "SearchMode、SearchHitItem.matches 与 API 类型变更"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引增量、重建、取消重建与旧库验证步骤"}
+{"file": ".agents/skills/project-verify/references/desktop-search.md", "reason": "搜索召回、点击命中、播放定位与视频命中回归"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "core/indexer/search 包级测试、golden 与错误模型"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/indexing-and-cache.md", "reason": "索引路由、两阶段入库、line_token_cache 与 schema 现状"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/search-backend-and-api.md", "reason": "searchAny/searchEngine/API 调用链与分流点"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/search-ui-and-history.md", "reason": "搜索输入归一化、历史 v2、SongHitsCard 与队列交互"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/settings-and-docs.md", "reason": "词典 catalog、设置 API、fetch:dicts 与文档约定"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/sqlite-instr.md", "reason": "instr 字面语义、Unicode 偏移与性能实测"}

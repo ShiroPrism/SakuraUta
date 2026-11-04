@@ -1,0 +1,12 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量门禁、测试与手工验收标准"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "模式切换、空态按钮与结果卡片必须复用现有 UI 契约"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 core/indexer/search/desktop 的数据流与契约一致性检查"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "模块级回归入口与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-search.md", "reason": "搜索页双模式、命中高亮、播放定位与视频回归"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引三路径与旧非日语 token/缓存验证"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "包级测试、search-recall golden、subtitle pairing 与错误模型"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/indexing-and-cache.md", "reason": "核对非日语零 token、旧缓存 seed 与译文清理"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/search-backend-and-api.md", "reason": "核对 searchRaw、mode 分流与 analyzer 缺失时的行为"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/search-ui-and-history.md", "reason": "核对历史 v2、模式切换、无 token 高亮与 Anki 隐藏"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/settings-and-docs.md", "reason": "核对 official/all scope、四项/六项与旧词典目录保留"}
+{"file": ".trellis/tasks/11-04-ja-nlp-raw-search/research/sqlite-instr.md", "reason": "核对字面匹配、ASCII 大小写、Unicode 偏移与性能门槛"}

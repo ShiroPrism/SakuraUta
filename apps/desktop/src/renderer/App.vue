@@ -39,7 +39,9 @@
           <!-- 顶层页面由 router 切换（ADR-0021）；各 View 的 props/事件按路由 name 从
                useViewBindings 的绑定表取，数据流不变。 -->
           <RouterView v-slot="{ Component }">
-            <KeepAlive :include="['SearchView']">
+            <!-- 顶层视图全部缓存：切页只 deactivate，不重建本地状态（滚动 / 排序 / 筛选 /
+                 展开态 / 未保存表单）。浮层、播放队列、底栏在 RouterView 外，不受影响。 -->
+            <KeepAlive>
               <component :is="Component" v-bind="viewBindings" />
             </KeepAlive>
           </RouterView>
@@ -109,6 +111,7 @@
       :current-queue-index="currentQueueIndex"
       :queue-mode="queueMode"
       :queue-source="queueSource"
+      :queue-revision="queueRevision"
       :hit-queue-total-hits="hitQueueTotalHits"
       :hit-queue-has-more="hitQueueHasMore"
       :hit-queue-is-loading="isLoadingNextPage"
@@ -834,8 +837,7 @@ const derived = useDerivedDataRefresh({
 useViewEntryEffects({
   currentView: nav.currentView,
   loadTokenizerPreviewOptions: tokenizer.loadPreviewOptions,
-  enterWordStatsView: derived.enterWordStatsView,
-  resetFolderExpansion: folderTree.resetExpansion
+  enterWordStatsView: derived.enterWordStatsView
 });
 
 // ── 2. 跨子系统接线与视图回调 ─────────────────────────────────────────────────
@@ -1306,6 +1308,7 @@ const {
   currentQueueIndex,
   queueMode,
   queueSource,
+  queueRevision,
   hitQueueTotalHits,
   hitQueueHasMore,
   hitQueueLoadError,

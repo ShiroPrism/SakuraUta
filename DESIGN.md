@@ -271,6 +271,13 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Song Play:** 24×24 次级图标按钮，不用品牌填充；必须有 `aria-label` / `title`。
 - **Large Result Sets:** 搜索数据由后端按歌组查询分页；首屏请求目标 200 条命中，页尾整组带入（单页可能略多）。底部用 Secondary「显示更多」请求下一页并追加，显示 `已显示 X / Y 条命中`，其中 `Y` 来自后端总数。renderer 不得本地切片全量结果；已加载页在切换顶层视图后保留。
 
+### Top-Level View State
+
+- **KeepAlive:** 所有 sidebar 顶层视图切页只 deactivate，不重建；本地滚动 / 排序 / 筛选 / 页签 / 目录展开 / 未保存表单跨页面保留。浮层、播放队列、底栏在 RouterView 外，不受影响。
+- **Scroll Restore:** 隐藏 DOM 的 `scrollTop` 会归零；每个滚动容器通过 `useScrollRestore` 在 deactivated 前保存、activated 时先同步恢复一次，必要时再有界重试。不得只依赖 KeepAlive 本身保留滚动；也不得只用延迟恢复（会先画顶部再跳回）。
+- **Folder Expansion:** 目录展开态属于用户浏览上下文，进入 `folders` 不再复位；只有显式「全部合上 / 展开」与 toggle 改变它。
+- **Data Refresh:** 曲库版本 / 词典选项刷新只更新数据，不重建视图、不清本地状态；列表 `contextKey` 仍只在显式切换目录 / 歌单时复位。
+
 ### Search Input & History
 
 - **Composition:** 一个 `{colors.surface-1}` 面板，不拆成模式条 / 输入行 / 历史卡三张同权卡片。模式控制在最上方，输入是唯一主焦点，历史在分隔线下方作为次级层。
@@ -338,6 +345,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Empty State:** 使用一行 `{colors.text-muted}` 说明如何入队或开始播放，不新增第二套全局空态组件。
 - **Large Queues:** 命中队列与曲目队列首屏最多挂载 200 条；底部「显示更多」每次 +200，并显示 `已显示 X / Y 条`。当前播放项必须强制包含在可见前缀内。底部「播放队列」面板只在打开时挂载队列 DOM，关闭态不得保留数千条列表。
 - **Hit Queue Growth:** 命中队列只装已加载命中；末尾「下一条」按队列自持游标取下一页，追加完整歌组并播放第一条新命中；`hasMore` 时队列计数显示 `已加载 X / Y`，取页不改变搜索页结果。当前项越过 200 条 DOM 渲染前缀时自动揭示整页已加载条目，不得只补当前项（否则会误读为逐条请求）。队列底部「显示更多」：仍有 DOM 隐藏条目时揭示一页；全部已加载条目可见且仍有 `hasMore` 时请求完整下一页并追加，带加载态与错误提示。
+- **Queue List Scroll Memory:** 全屏播放面板的队列列表不在 KeepAlive 子树；切左栏页签 / 关闭重开面板时必须按「队列世代 + 模式」恢复滚动与 DOM 渲染上限。队列整体替换回顶，不得沿用旧队列位置。
 
 ### Online Playlists and Import
 

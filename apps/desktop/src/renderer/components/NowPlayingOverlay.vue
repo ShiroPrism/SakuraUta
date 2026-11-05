@@ -45,6 +45,7 @@
               :current-index="currentQueueIndex"
               :queue-mode="queueMode"
               :queue-source="queueSource"
+              :queue-revision="queueRevision"
               :hit-queue-total-hits="hitQueueTotalHits"
               :hit-queue-has-more="hitQueueHasMore"
               :hit-queue-is-loading="hitQueueIsLoading"
@@ -247,6 +248,8 @@ interface Props {
   currentQueueIndex: number;
   queueMode: PlaybackQueueMode;
   queueSource: PlaybackQueueSource;
+  /** 队列整体替换的世代：队列列表滚动记忆用它区分新旧队列。 */
+  queueRevision: number;
   /** 命中队列：后端结果总数 / 是否还有下一页（用于「已加载 X / Y」）。 */
   hitQueueTotalHits: number;
   hitQueueHasMore: boolean;

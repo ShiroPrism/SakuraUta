@@ -192,6 +192,14 @@ const restoreScrollTop = () => {
   if (target <= 0) {
     return;
   }
+  // 同步恢复优先，避免 KeepAlive 激活后先画顶部再跳回。
+  const element = resultsScrollRef.value;
+  if (element) {
+    element.scrollTop = target;
+    if (Math.abs(element.scrollTop - target) <= 1) {
+      return;
+    }
+  }
   const delays = [0, 140, 380];
   const attempt = (index: number) => {
     const delay = delays[index];
@@ -199,13 +207,13 @@ const restoreScrollTop = () => {
       return;
     }
     window.setTimeout(() => {
-      const element = resultsScrollRef.value;
-      if (!element) {
+      const current = resultsScrollRef.value;
+      if (!current) {
         attempt(index + 1);
         return;
       }
-      element.scrollTop = target;
-      if (Math.abs(element.scrollTop - target) <= 1) {
+      current.scrollTop = target;
+      if (Math.abs(current.scrollTop - target) <= 1) {
         return;
       }
       attempt(index + 1);

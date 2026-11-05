@@ -15,7 +15,12 @@
       <p class="text-sm leading-6">播放队列为空：在搜索结果里点「入队播放」，或从列表点击歌曲开始播放。</p>
     </div>
 
-    <div v-else-if="queueMode === 'hits'" ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto">
+    <div
+      v-else-if="queueMode === 'hits'"
+      ref="containerRef"
+      class="ok-scroll min-h-0 flex-1 overflow-y-auto"
+      @scroll.passive="onQueueScroll"
+    >
       <ul class="flex list-none flex-col gap-3">
         <SongHitsCard
           v-for="group in groups"
@@ -57,7 +62,7 @@
 
     <!-- 命中队列与曲目共用同一份“前缀 + 显示更多”语义；当前项由 queueVisibleCount 强制包含。 -->
     <div v-else class="relative flex min-h-0 flex-1 flex-col">
-      <div ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1">
+      <div ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1" @scroll.passive="onQueueScroll">
         <div
           class="ml-[15px] mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
         >
@@ -160,7 +165,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
 import { Crosshair, ListMusic, Music, Volume2 } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
 import type { SearchHitItem } from '@shared/types/search.js';
@@ -172,6 +177,7 @@ import {
   queueVisibleCount,
   revealQueuePage
 } from '../utils/queuePaging.js';
+import { readQueueScroll, writeQueueScroll } from '../utils/queueScrollMemory.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
@@ -182,6 +188,8 @@ interface Props {
   currentIndex: number;
   queueMode: PlaybackQueueMode;
   queueSource: PlaybackQueueSource;
+  /** 队列整体替换的世代：滚动记忆用它区分新旧队列。 */
+  queueRevision: number;
   /** 命中队列：后端结果总数 / 是否还有下一页（用于「已加载 X / Y」）。 */
   hitQueueTotalHits: number;
   hitQueueHasMore: boolean;
@@ -223,19 +231,6 @@ const showMoreOrLoadMore = async () => {
     showMore();
   }
 };
-
-const firstEntryKey = computed(() => {
-  const first = props.queue[0];
-  if (!first) {
-    return '';
-  }
-  return first.mode === 'hits' ? `hits:${first.songId}:${first.time}` : `tracks:${first.songId}`;
-});
-
-// 只有整体替换队列才回到 200；续页在末尾追加时保留用户已展开的渲染范围。
-watch([() => props.queueMode, () => props.queueSource.kind, () => props.queueSource.label, firstEntryKey], () => {
-  renderLimit.value = revealQueuePage(props.queue.length, props.currentIndex, INITIAL_QUEUE_ENTRY_LIMIT);
-});
 
 // 当前项越过 DOM 前缀时揭示整页已加载条目，避免看起来像逐条请求。
 watch(
@@ -313,6 +308,81 @@ const markCoverFailed = (songId: string) => {
 // 两种模式共用同一套纪律：自动变化才居中，用户点击不滚动；-1 中间态不消费抑制。
 
 const containerRef = ref<HTMLElement | null>(null);
+
+// 队列列表没有 KeepAlive：切左栏页签 / 关闭面板都会销毁。按「队列世代 + 模式」记忆
+// 滚动与 DOM 渲染上限，重新挂载时同步恢复；队列整体替换时 revision 变化，自然回顶。
+const queueScrollKey = computed(() => `${props.queueRevision}:${props.queueMode}`);
+let lastScrollKey = '';
+const initialScrollSnapshot = readQueueScroll(queueScrollKey.value);
+const shouldRestoreInitialScroll = initialScrollSnapshot !== null;
+
+const saveScroll = (key = lastScrollKey) => {
+  const element = containerRef.value;
+  if (!element || !key) {
+    return;
+  }
+  const existing = readQueueScroll(key);
+  // 销毁/切页签时浏览器可能已把 scrollTop 归零；scroll 事件才是权威的最后位置。
+  // 若已有正值而当前读到 0，保留旧值，避免把恢复快照覆盖成顶部。
+  const scrollTop =
+    element.scrollTop === 0 && existing && existing.scrollTop > 0 ? existing.scrollTop : element.scrollTop;
+  writeQueueScroll(key, { scrollTop, renderLimit: renderLimit.value });
+};
+
+const onQueueScroll = () => {
+  const element = containerRef.value;
+  if (!element || !lastScrollKey) {
+    return;
+  }
+  writeQueueScroll(lastScrollKey, { scrollTop: element.scrollTop, renderLimit: renderLimit.value });
+};
+
+const restoreScroll = (target: number) => {
+  const apply = (): boolean => {
+    const element = containerRef.value;
+    if (!element) {
+      return false;
+    }
+    element.scrollTop = target;
+    return Math.abs(element.scrollTop - target) <= 1;
+  };
+  if (apply()) {
+    return;
+  }
+  const attempt = (index: number) => {
+    const delay = RETRY_DELAYS_MS[index];
+    if (delay === undefined) {
+      return;
+    }
+    window.setTimeout(() => {
+      if (!apply()) {
+        attempt(index + 1);
+      }
+    }, delay);
+  };
+  attempt(0);
+};
+
+watch(
+  [() => props.queueRevision, () => props.queueMode],
+  () => {
+    if (lastScrollKey) {
+      saveScroll(lastScrollKey);
+    }
+    lastScrollKey = queueScrollKey.value;
+    const snapshot = readQueueScroll(lastScrollKey);
+    const savedLimit = snapshot?.renderLimit ?? INITIAL_QUEUE_ENTRY_LIMIT;
+    renderLimit.value = revealQueuePage(
+      props.queue.length,
+      props.currentIndex,
+      Math.max(INITIAL_QUEUE_ENTRY_LIMIT, Math.min(props.queue.length, savedLimit))
+    );
+    const target = snapshot?.scrollTop ?? 0;
+    void nextTick(() => restoreScroll(target));
+  },
+  { immediate: true }
+);
+
 const rowElements = new Map<number, HTMLElement>();
 const RETRY_DELAYS_MS = [0, 140, 380];
 let retryTimer: number | null = null;
@@ -428,7 +498,11 @@ watch([() => props.queueMode, () => props.queueSource.kind, firstSongId, () => p
   suppressScrollForIndex.value = null;
 });
 
-onMounted(scrollActiveIntoView);
+onMounted(() => {
+  if (!shouldRestoreInitialScroll) {
+    scrollActiveIntoView();
+  }
+});
 watch(
   [
     () => props.currentIndex,
@@ -452,6 +526,7 @@ watch(
   }
 );
 onBeforeUnmount(() => {
+  saveScroll();
   cancelRetries();
   if (containerRef.value) {
     cancelSmoothScroll(containerRef.value);

@@ -235,6 +235,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 import {
   CalendarDays,
   Check,
@@ -342,6 +343,7 @@ const sortField = ref<SortField>(props.initialSortField ?? 'default');
 const sortOrder = ref<SortOrder>('asc');
 const filterQuery = ref('');
 const listContainerRef = ref<HTMLElement | null>(null);
+useScrollRestore(listContainerRef);
 const scrollTop = ref(0);
 const viewportHeight = ref(0);
 

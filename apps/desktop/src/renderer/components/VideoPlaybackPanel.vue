@@ -182,6 +182,7 @@ import {
 import { VideoOff } from '@lucide/vue';
 import { centerRowInScroller } from '../utils/centerRowInScroller.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 
 /**
@@ -243,6 +244,7 @@ watch(
 );
 
 const scrollerRef = ref<HTMLDivElement | null>(null);
+useScrollRestore(scrollerRef);
 /** 当前挂载的 `<video>`（组件只暂存元素引用用于 attach/detach，**不持任何播放状态**）。 */
 let videoElement: HTMLVideoElement | null = null;
 const rowElements = new Map<number, HTMLElement>();

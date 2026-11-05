@@ -302,7 +302,7 @@ export function useLibraryFolders(options: UseLibraryFoldersOptions) {
   /**
    * 合上每一层（左栏「全部合上」）：**连根一起折叠**，只剩顶层可见。
    *
-   * ⚠️ 与 `resetExpansion()` **不是**一回事：那个是"只展开根"（进入本视图时的默认形态）。
+   * ⚠️ 与 `resetExpansion()` **不是**一回事：那个是"只展开根"的显式复位操作。
    * 只有 `expandAll` ↔ `collapseAll` 互为严格相反操作；`resetExpansion` 是回到初始视角。
    * 两者都只动展开态，不碰选中目录（选中归路由 query）。
    */
@@ -311,8 +311,8 @@ export function useLibraryFolders(options: UseLibraryFoldersOptions) {
   };
 
   /**
-   * 复位到"只展开根"。由组合根在**进入本视图**时触发（`useViewEntryEffects`）：
-   * 展开态刻意不持久化，而本 composable 归组合根持有，不复位就会跨页面留存。
+   * 显式复位到"只展开根"。不再由进入视图触发（0.64.0：顶层视图 KeepAlive，
+   * 展开态跨页面保留）；保留为独立操作与测试对象。
    */
   const resetExpansion = () => {
     expandedIds.value = new Set(topLevelIds.value);

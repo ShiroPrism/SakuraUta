@@ -259,6 +259,7 @@
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue';
 import { Copy, Play, Repeat2, Square } from '@lucide/vue';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
@@ -332,6 +333,7 @@ const entryRowClass = (entry: { time: number; rawText: string }, index: number) 
 };
 
 const scrollerRef = ref<HTMLDivElement | null>(null);
+useScrollRestore(scrollerRef);
 /** 用户自己滚动过就不再自动定位，避免和用户抢滚动。 */
 let hasManualScrollIntent = false;
 let centeringTimers: number[] = [];

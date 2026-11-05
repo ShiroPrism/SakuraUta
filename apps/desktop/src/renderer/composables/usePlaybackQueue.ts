@@ -54,6 +54,8 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
   const currentQueueIndex = ref(-1);
   const isLoadingNextPage = ref(false);
   const hitQueueLoadError = ref('');
+  /** 队列整体替换的世代（UI 用）：滚动记忆按它区分新旧队列。 */
+  const queueRevision = ref(0);
   /** 队列整体替换的世代：续页响应迟到时据此丢弃。 */
   let queueGeneration = 0;
   /**
@@ -144,6 +146,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     pager: HitQueuePager | null = null
   ) => {
     queueGeneration += 1;
+    queueRevision.value += 1;
     hitQueueLoadError.value = '';
     activeQueue.value = {
       mode: 'hits',
@@ -163,6 +166,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
   /** 列表入口整体替换为曲目快照；真正的落点由显式播放动作在起播前写入。 */
   const replaceFromTracks = (entries: TrackQueueEntry[], source: PlaybackQueueSource) => {
     queueGeneration += 1;
+    queueRevision.value += 1;
     hitQueueLoadError.value = '';
     activeQueue.value = {
       mode: 'tracks',
@@ -367,6 +371,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     currentQueueIndex,
     queueMode,
     queueSource,
+    queueRevision,
     currentEntry,
     findQueueIndex,
     canPlayPrevious,

@@ -203,6 +203,7 @@
           <!-- 分词流 -->
           <div
             v-if="activeTab === 'flow'"
+            ref="flowScrollRef"
             class="ok-scroll min-h-0 flex-1 divide-y divide-[var(--ok-divider)] overflow-y-auto"
           >
             <TokenLineFlow
@@ -259,6 +260,7 @@ import TokenLineFlow from '../components/tokenizer/TokenLineFlow.vue';
 import TokenTable from '../components/tokenizer/TokenTable.vue';
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import type { DisplayLine, TokenTableRow } from '../composables/useTokenizer.js';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 
 interface Props {
   inputText: string;
@@ -305,6 +307,8 @@ const emit = defineEmits<{
 }>();
 
 const activeTab = ref<'flow' | 'table'>('flow');
+const flowScrollRef = ref<HTMLElement | null>(null);
+useScrollRestore(flowScrollRef);
 const EFFECTIVE_DICTIONARY_VALUE = '__effective__';
 
 const effectiveDictionaryLabel = computed(

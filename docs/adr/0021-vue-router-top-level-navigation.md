@@ -80,3 +80,12 @@
 
 - 巨型 props 绑定表本质是"App.vue 单根供数"架构的延续；若未来拆 view 级供数（或引入状态管理），`viewBindings` 应随之消解。
 - `SearchView` 的歌词面板 props 与 `NowPlayingOverlay` 高度同源，存在双份维护（接入路由前已如此）。
+
+## 修订注记（2026-11-05）
+
+ADR-0056 将 `RouterView` 从“仅缓存 `SearchView`”改为全量 `KeepAlive`：
+
+- 所有 sidebar 顶层视图切页只 deactivate，不重建；滚动由 `useScrollRestore` 显式捕获/恢复。
+- 目录展开态不再在进入 `folders` 时复位（推翻 change-log/0.33.0 AC8）。
+- 数据刷新仍由 `useViewEntryEffects` / `useDerivedDataRefresh` 驱动；只更新数据，不清本地状态。
+- 浮层、播放队列、底栏、NowPlaying 面板仍在 RouterView 外，不受缓存影响。

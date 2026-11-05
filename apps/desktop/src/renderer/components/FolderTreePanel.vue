@@ -34,7 +34,7 @@
 
     <!-- 目录名 16px 由继承得到（body 基准，别补 text-base——撞名史见 globals.css），计数 14px；
          与右栏歌曲列表（SongListPanel）同一批排版口径。 -->
-    <ul v-else role="tree" aria-label="曲库目录树" class="ok-scroll min-h-0 flex-1 overflow-y-auto">
+    <ul v-else role="tree" aria-label="曲库目录树" ref="treeScrollRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto">
       <li
         v-for="row in rows"
         :key="row.node.id"
@@ -75,8 +75,10 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen } from '@lucide/vue';
 import type { LibraryFolderRow } from '../composables/useLibraryFolders.js';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 
 interface Props {
   /** 展开态的**展平**行（`useLibraryFolders.rows`）：不用递归组件，一个 v-for 搞定。 */
@@ -99,4 +101,7 @@ defineEmits<{
   expandAll: [];
   collapseAll: [];
 }>();
+
+const treeScrollRef = ref<HTMLElement | null>(null);
+useScrollRestore(treeScrollRef);
 </script>

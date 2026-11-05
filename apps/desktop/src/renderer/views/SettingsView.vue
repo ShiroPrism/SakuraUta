@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-full flex-col overflow-hidden">
     <!-- 设置页内容列：限宽居中，避免满宽布局把行内控件拉到视口两端 -->
-    <div class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
+    <div ref="scrollRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
       <div class="mx-auto w-full max-w-[1080px]">
         <SettingsPanel
           :audio-dirs="audioDirs"
@@ -58,7 +58,9 @@
 </template>
 
 <script setup lang="ts">
+import { ref } from 'vue';
 import SettingsPanel from '../components/SettingsPanel.vue';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { TtsSettingsPatch } from '@shared/types/tts.js';
 
 type ThemeMode = 'dark' | 'light';
@@ -107,6 +109,9 @@ interface Props {
 }
 
 defineProps<Props>();
+
+const scrollRef = ref<HTMLElement | null>(null);
+useScrollRestore(scrollRef);
 
 defineEmits<{
   'update:searchHistoryLimit': [value: number];

@@ -58,6 +58,7 @@
 import { computed, ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenTableRow } from '../../composables/useTokenizer.js';
+import { useScrollRestore } from '../../composables/useScrollRestore.js';
 
 interface Props {
   rows: TokenTableRow[];
@@ -87,6 +88,7 @@ const COLUMNS: ColumnDef[] = [
 ];
 
 const scrollRef = ref<HTMLElement | null>(null);
+useScrollRestore(scrollRef);
 /** 表头压住内容时才加投影，静止时保持平面 */
 const isScrolled = ref(false);
 

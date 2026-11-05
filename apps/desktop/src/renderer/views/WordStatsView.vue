@@ -166,6 +166,7 @@ import WordDetailPopup from '../components/WordDetailPopup.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import Skeleton from '../components/ui/skeleton/Skeleton.vue';
+import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { WordStat } from '../types/ui.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 
@@ -249,6 +250,7 @@ const SKELETON_ROWS: string[][] = [
 const LOAD_MORE_THRESHOLD_PX = 320;
 
 const scrollRef = ref<HTMLElement | null>(null);
+useScrollRestore(scrollRef);
 /** 表头是否压住了内容：只在需要时才加投影，静止时保持平面 */
 const isScrolled = ref(false);
 let scrollFrame = 0;

@@ -69,3 +69,29 @@ export interface SearchQueryMeta {
   candidates: string[];
   tokens: QueryTokenMeta[];
 }
+
+/** 分页目标命中数（主人进程与 renderer 共用）。页尾整组带入，单页可能略多。 */
+export const SEARCH_PAGE_DEFAULT_HITS = 200;
+export const SEARCH_PAGE_MAX_HITS = 2000;
+
+export interface SearchPageRequest {
+  /** 组游标；undefined / null = 第 1 页。前端不得解析。 */
+  cursor?: string | null;
+  /** 目标命中数；缺省 200，服务端钳制 1..2000。 */
+  limit?: number;
+}
+
+export interface SearchPageMeta {
+  totalHits: number;
+  totalGroups: number;
+  nextCursor: string | null;
+  hasMore: boolean;
+  /** 曲库版本；翻页发现变化时 renderer 重置到第 1 页。 */
+  revision: number;
+}
+
+export interface SearchApiResponse {
+  results: GroupedSearchResult[];
+  query: SearchQueryMeta;
+  page: SearchPageMeta;
+}

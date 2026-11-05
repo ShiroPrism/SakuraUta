@@ -19,6 +19,7 @@
         />
 
         <SearchResultsPanel
+          ref="resultsPanelRef"
           :query-info="queryInfo"
           :search-mode="searchMode"
           :set-search-mode="setSearchMode"
@@ -26,6 +27,11 @@
           :is-searching="isSearching"
           :has-searched="hasSearched"
           :results="results"
+          :total-hits="totalHits"
+          :has-more="hasMore"
+          :is-loading-more="isLoadingMore"
+          :load-more-error="loadMoreError"
+          :load-more="loadMore"
           :format-time="formatTime"
           :active-hit-time="hitEntryTime"
           :play-hit="playHit"
@@ -82,6 +88,8 @@
 </template>
 
 <script setup lang="ts">
+import { onActivated, ref } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import { MousePointerClick } from '@lucide/vue';
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
@@ -91,6 +99,21 @@ import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem, SearchMode } from '@shared/types/search.js';
 import type { VideoPanelBinding } from '../types/ui.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
+
+// KeepAlive 只缓存 SearchView（App.vue 的 include）；显式命名，避免依赖文件名推断。
+defineOptions({ name: 'SearchView' });
+
+interface ResultsPanelHandle {
+  captureScrollTop: () => void;
+  restoreScrollTop: () => void;
+}
+
+const resultsPanelRef = ref<ResultsPanelHandle | null>(null);
+
+// KeepAlive 的 activated/deactivated 只对缓存根组件触发；滚动位置由本视图在路由切换前捕获、
+// 回到本页后恢复。结果面板的 onActivated / onDeactivated 作为子组件不会执行。
+onBeforeRouteLeave(() => resultsPanelRef.value?.captureScrollTop());
+onActivated(() => resultsPanelRef.value?.restoreScrollTop());
 
 /**
  * 搜索视图：搜索、搜索结果，以及**选中命中在整首歌里的位置**（ADR-0023）。
@@ -119,6 +142,11 @@ interface Props {
   error: string;
   hasSearched: boolean;
   results: { songId: string; hits: SearchHitItem[] }[];
+  totalHits: number;
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  loadMoreError: string;
+  loadMore: () => void | Promise<void>;
   formatTime: (seconds: number) => string;
   /** 点命中本体：选中命中 + 单句播放（试听），不碰全局播放状态。 */
   playHit: (hit: SearchHitItem & { songId: string }) => Promise<void>;

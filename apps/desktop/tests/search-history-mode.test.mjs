@@ -29,7 +29,8 @@ globalThis.fetch = async (input) => {
   return new Response(
     JSON.stringify({
       results: [],
-      query: { mode, originalWord: word, word, normalizedByWanakana: false, candidates: [], tokens: [] }
+      query: { mode, originalWord: word, word, normalizedByWanakana: false, candidates: [], tokens: [] },
+      page: { totalHits: 0, totalGroups: 0, nextCursor: null, hasMore: false, revision: 1 }
     }),
     { status: 200, headers: { 'Content-Type': 'application/json' } }
   );

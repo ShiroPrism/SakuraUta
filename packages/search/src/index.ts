@@ -28,8 +28,12 @@ export interface SearchHit {
 export interface SearchService {
   search(baseForm: string): Promise<SearchHit[]>;
   searchAny?(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]>;
+  /** 词汇搜索分页：按歌组切页，只为当前页水合 tokens。 */
+  searchPage?(terms: string[], options?: SearchPageOptions): Promise<SearchPageResult>;
   /** 原文搜索：只对 song_lyrics.original_text 做字面连续匹配，不依赖 NLP。 */
   searchRaw(query: string): Promise<SearchHit[]>;
+  /** 原文搜索分页：按歌组切页，只为当前页计算 matches。 */
+  searchRawPage?(query: string, options?: SearchPageOptions): Promise<SearchPageResult>;
 }
 
 /**
@@ -44,6 +48,27 @@ export interface SearchAnyOptions {
    * 用于「精确表面形 > 词典形 > 其它活用形」排序；缺省时退回 primaryTerm。
    */
   primaryBaseForms?: string[];
+}
+
+/**
+ * 分页选项。
+ *
+ * `cursor` 是后端返回的组游标，调用方必须原样回传，不得解析成 offset。
+ * `targetHits` 是目标命中数：页尾整组带入，所以单页可能略多。
+ */
+export interface SearchPageOptions {
+  cursor?: string | null;
+  targetHits?: number;
+  primaryTerm?: string;
+  primaryBaseForms?: string[];
+}
+
+export interface SearchPageResult {
+  hits: SearchHit[];
+  totalHits: number;
+  totalGroups: number;
+  nextCursor: string | null;
+  hasMore: boolean;
 }
 
 /** 词频统计词性筛选（ADR-0013）：content 为默认实词口径（名/动/形容/副词）。 */
@@ -146,6 +171,108 @@ function buildRawMatches(text: string, query: string): RawMatchRange[] {
   return matches;
 }
 
+const DEFAULT_SEARCH_PAGE_HITS = 200;
+const MAX_SEARCH_PAGE_HITS = 2000;
+
+interface MatchedLyricMeta {
+  lyricId: number;
+  songId: string;
+  time: number;
+  rawText: string;
+  mediaKind: MediaKind;
+}
+
+interface RankedLyric extends MatchedLyricMeta {
+  strength: number;
+  matchedTermCount: number;
+  matchedCount: number;
+}
+
+interface MatchedLyricFact {
+  meta: MatchedLyricMeta;
+  matchedTerms: Set<string>;
+  matchedCount: number;
+}
+
+interface SongGroup<T> {
+  songId: string;
+  items: T[];
+}
+
+interface RawTextRow {
+  id: number;
+  songId: string;
+  time: number;
+  rawText: string;
+  media_kind: string | null;
+}
+
+interface TokenStrengthFlags {
+  exactSurface: boolean;
+  dictionaryForm: boolean;
+  otherInflection: boolean;
+}
+
+function resolveSearchPageTarget(value?: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) {
+    return DEFAULT_SEARCH_PAGE_HITS;
+  }
+  return Math.min(MAX_SEARCH_PAGE_HITS, Math.max(1, Math.floor(value)));
+}
+
+function parseGroupCursor(cursor: string | null | undefined, groupCount: number): number {
+  if (cursor === null || cursor === undefined || cursor === '') {
+    return 0;
+  }
+  const parsed = Number.parseInt(cursor, 10);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return 0;
+  }
+  return Math.min(Math.floor(parsed), groupCount);
+}
+
+function groupBySong<T>(items: readonly T[], getSongId: (item: T) => string): SongGroup<T>[] {
+  const groups: SongGroup<T>[] = [];
+  const bySong = new Map<string, SongGroup<T>>();
+  for (const item of items) {
+    const songId = getSongId(item);
+    let group = bySong.get(songId);
+    if (!group) {
+      group = { songId, items: [] };
+      bySong.set(songId, group);
+      groups.push(group);
+    }
+    group.items.push(item);
+  }
+  return groups;
+}
+
+function takeGroupPage<T>(
+  groups: readonly SongGroup<T>[],
+  startGroup: number,
+  targetHits: number
+): { endGroup: number; selectedSongIds: Set<string> } {
+  let endGroup = Math.min(Math.max(0, Math.floor(startGroup)), groups.length);
+  if (endGroup >= groups.length) {
+    return { endGroup: groups.length, selectedSongIds: new Set() };
+  }
+
+  let hitCount = 0;
+  const selectedSongIds = new Set<string>();
+  do {
+    const group = groups[endGroup];
+    selectedSongIds.add(group.songId);
+    hitCount += group.items.length;
+    endGroup += 1;
+  } while (endGroup < groups.length && hitCount < targetHits);
+
+  return { endGroup, selectedSongIds };
+}
+
+function emptySearchPage(): SearchPageResult {
+  return { hits: [], totalHits: 0, totalGroups: 0, nextCursor: null, hasMore: false };
+}
+
 export class SqliteSearchService implements SearchService {
   private readonly dbPath: string;
   private readonly limit?: number;
@@ -184,177 +311,18 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      // 跨形召回：base_form 精确匹配 + reading 列匹配（可愛い ↔ かわいい ↔ カワイイ，
-      // 查询侧由 expandReadingCandidates 构造读音候选；同音噪声由相关性排序压底）。
-      const placeholders = normalizedTerms.map(() => '?').join(', ');
-      // `song_lyrics.media_kind` 是 0.29.0 的后加列（ADR-0027 §2），而 schema 迁移只在
-      // 重建/增量索引里跑（「rebuild 即迁移」）：升级后、重建前的旧库没有这一列。
-      // 此时退回常量 'audio'（旧库不可能有视频条目），否则整条查询抛错、被下面的
-      // `catch` 吞成「零命中」——那是一种看不见的静默失败。
-      const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
-      const matchedRows = db
-        .prepare(
-          `
-            SELECT
-              sl.id AS lyric_id,
-              sl.song_id,
-              sl.timestamp,
-              sl.original_text,
-              ${mediaKindColumn} AS media_kind,
-              lt.base_form,
-              lt.surface,
-              lt.reading
-            FROM lyric_tokens lt
-            JOIN song_lyrics sl ON sl.id = lt.lyric_id
-            WHERE lt.lang = ? AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
-            ORDER BY sl.song_id, sl.timestamp, lt.token_index
-          `
-        )
-        .all(OFFICIAL_NLP_LANGUAGE, ...normalizedTerms, ...normalizedTerms) as Array<{
-        lyric_id: number;
-        song_id: string;
-        timestamp: number;
-        original_text: string;
-        media_kind: string | null;
-        base_form: string;
-        surface: string;
-        reading: string | null;
-      }>;
-
-      if (matchedRows.length === 0) {
+      const facts = this.loadMatchedFacts(db, normalizedTerms);
+      if (facts.size === 0) {
         return [];
       }
 
       const matchedSet = new Set(normalizedTerms);
-      const matchedCountByLyricId = new Map<number, number>();
-      const matchedTermsByLyricId = new Map<number, Set<string>>();
-      const lyricMetaById = new Map<number, { songId: string; time: number; rawText: string; mediaKind: MediaKind }>();
-
-      for (const row of matchedRows) {
-        matchedCountByLyricId.set(row.lyric_id, (matchedCountByLyricId.get(row.lyric_id) ?? 0) + 1);
-        let matchedTerms = matchedTermsByLyricId.get(row.lyric_id);
-        if (!matchedTerms) {
-          matchedTerms = new Set<string>();
-          matchedTermsByLyricId.set(row.lyric_id, matchedTerms);
-        }
-        matchedTerms.add(row.base_form);
-        lyricMetaById.set(row.lyric_id, {
-          songId: row.song_id,
-          time: Number(row.timestamp),
-          rawText: row.original_text,
-          // 媒体类型从 song_lyrics.media_kind 带出（ADR-0027 §4.4）：卡片徽标不必再查库
-          mediaKind: row.media_kind === 'video' ? 'video' : 'audio'
-        });
-      }
-
-      const lyricIds = [...lyricMetaById.keys()];
-      const lyricPlaceholders = lyricIds.map(() => '?').join(', ');
-      const tokenRows = db
-        .prepare(
-          `
-            SELECT lyric_id, token_index, surface, base_form, reading, pos
-            FROM lyric_tokens
-            WHERE lyric_id IN (${lyricPlaceholders})
-            ORDER BY lyric_id ASC, token_index ASC
-          `
-        )
-        .all(...lyricIds) as Array<{
-        lyric_id: number;
-        token_index: number;
-        surface: string;
-        base_form: string;
-        reading: string | null;
-        pos: string | null;
-      }>;
-
-      const hitsByLyricId = new Map<number, SearchHit>();
-
-      for (const lyricId of lyricIds) {
-        const meta = lyricMetaById.get(lyricId);
-        if (!meta) {
-          continue;
-        }
-        hitsByLyricId.set(lyricId, {
-          songId: meta.songId,
-          time: meta.time,
-          rawText: meta.rawText,
-          mediaKind: meta.mediaKind,
-          tokens: []
-        });
-      }
-
-      for (const row of tokenRows) {
-        const hit = hitsByLyricId.get(row.lyric_id);
-        if (!hit) {
-          continue;
-        }
-
-        hit.tokens.push({
-          surface: row.surface,
-          base: row.base_form,
-          reading: row.reading ?? undefined,
-          pos: row.pos ?? undefined,
-          matched: matchedSet.has(row.base_form) || (row.reading != null && matchedSet.has(row.reading))
-        });
-      }
-
-      // 相关性排序（0.62.0）：查询形优先于词典形，词典形优先于其它活用。
-      //   4 = 某个 token 的 surface 恰等于查询词（原文就是「壊す」）
-      //   3 = 原文包含查询串但被拆词（如「壊れた」被切成 壊れ + た）
-      //   2 = token 是词典形本身（surface === base），且 base 属于查询的词典形集合
-      //   1 = 同一词典形的其它活用（如查「壊す」命中「壊した」）
-      //   0 = 仅通过读音 / 变体候选命中
-      // 同强度内按命中的去重查询词数（匹配率）、命中 token 数、songId/time 稳定排序。
-      const formStrengthByLyricId = new Map<number, number>();
-      if (primaryTerm) {
-        const baseForms = new Set(
-          (options?.primaryBaseForms && options.primaryBaseForms.length > 0 ? options.primaryBaseForms : [primaryTerm])
-            .map((form) => form.trim().normalize('NFC'))
-            .filter((form) => form.length > 0)
-        );
-        for (const [lyricId, hit] of hitsByLyricId) {
-          const text = (hit.rawText ?? '').normalize('NFC');
-          const exactSurface = hit.tokens.some((token) => token.surface.normalize('NFC') === primaryTerm);
-          const exactText = text.includes(primaryTerm);
-          const dictionaryForm = hit.tokens.some((token) => {
-            const base = token.base.normalize('NFC');
-            return token.surface.normalize('NFC') === base && baseForms.has(base);
-          });
-          const otherInflection = hit.tokens.some((token) => baseForms.has(token.base.normalize('NFC')));
-          const strength = exactSurface ? 4 : exactText ? 3 : dictionaryForm ? 2 : otherInflection ? 1 : 0;
-          formStrengthByLyricId.set(lyricId, strength);
-        }
-      }
-
-      const ranked = [...hitsByLyricId.entries()]
-        .sort((left, right) => {
-          const leftStrength = formStrengthByLyricId.get(left[0]) ?? 0;
-          const rightStrength = formStrengthByLyricId.get(right[0]) ?? 0;
-          if (leftStrength !== rightStrength) {
-            return rightStrength - leftStrength;
-          }
-
-          const leftTerms = matchedTermsByLyricId.get(left[0])?.size ?? 0;
-          const rightTerms = matchedTermsByLyricId.get(right[0])?.size ?? 0;
-          if (leftTerms !== rightTerms) {
-            return rightTerms - leftTerms;
-          }
-
-          const leftCount = matchedCountByLyricId.get(left[0]) ?? 0;
-          const rightCount = matchedCountByLyricId.get(right[0]) ?? 0;
-          if (leftCount !== rightCount) {
-            return rightCount - leftCount;
-          }
-
-          if (left[1].songId !== right[1].songId) {
-            return left[1].songId.localeCompare(right[1].songId);
-          }
-
-          return left[1].time - right[1].time;
-        })
-        .map((entry) => entry[1]);
-
-      return this.limit ? ranked.slice(0, this.limit) : ranked;
+      const metas = [...facts.values()].map((fact) => fact.meta);
+      const hitsById = this.hydrateFacts(db, metas, matchedSet);
+      const flagsByLyricId = this.strengthFlagsFromHits(metas, hitsById, primaryTerm, options?.primaryBaseForms);
+      const ranked = this.rankFacts(facts, flagsByLyricId, primaryTerm);
+      const limited = this.limit ? ranked.slice(0, this.limit) : ranked;
+      return limited.map((item) => hitsById.get(item.lyricId)).filter((hit): hit is SearchHit => hit !== undefined);
     } catch (error) {
       // 查询失败 = 库能打开但 SQL 坏了（C6）：显式抛错，让界面区分「没有结果」与「查询失败」。
       throw new SearchQueryError(
@@ -366,6 +334,366 @@ export class SqliteSearchService implements SearchService {
         db.close();
       }
     }
+  }
+
+  /**
+   * 词汇搜索分页：排序/分组只处理轻量行，tokens 只为当前页水合。
+   *
+   * 组粒度：同一首歌的全部命中落在同一页；页尾整组带入，所以页可能略多于 targetHits。
+   * cursor 是组游标，调用方不得解析成 offset。
+   */
+  async searchPage(terms: string[], options?: SearchPageOptions): Promise<SearchPageResult> {
+    const normalizedTerms = [...new Set(terms.map((term) => term.trim()).filter((term) => term.length > 0))];
+    if (normalizedTerms.length === 0) {
+      return emptySearchPage();
+    }
+
+    const primaryTerm = options?.primaryTerm?.trim().normalize('NFC') ?? '';
+
+    let db: Database.Database;
+    const ownsDb = !this.providedDb;
+    try {
+      db = this.providedDb ?? new Database(this.dbPath);
+    } catch {
+      throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
+    }
+
+    try {
+      const { ranked, matchedSet } = this.rankMatchedLyrics(
+        db,
+        normalizedTerms,
+        primaryTerm,
+        options?.primaryBaseForms
+      );
+      const groups = groupBySong(ranked, (item) => item.songId);
+      const startGroup = parseGroupCursor(options?.cursor, groups.length);
+      const targetHits = resolveSearchPageTarget(options?.targetHits);
+      const { endGroup, selectedSongIds } = takeGroupPage(groups, startGroup, targetHits);
+      // 页面命中按全局排序过滤，保持页内顺序；组粒度保证 selected 组内命中齐全。
+      const pageRanked = selectedSongIds.size === 0 ? [] : ranked.filter((item) => selectedSongIds.has(item.songId));
+
+      return {
+        hits: this.hydrateRankedHits(db, pageRanked, matchedSet),
+        totalHits: ranked.length,
+        totalGroups: groups.length,
+        nextCursor: endGroup < groups.length ? String(endGroup) : null,
+        hasMore: endGroup < groups.length
+      };
+    } catch (error) {
+      if (error instanceof SearchQueryError) {
+        throw error;
+      }
+      throw new SearchQueryError(
+        `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
+        'sql_failed'
+      );
+    } finally {
+      if (ownsDb) {
+        db.close();
+      }
+    }
+  }
+
+  /**
+   * 全量排序（不建立全量 token 对象）。
+   *
+   * 强度口径与旧实现逐位一致：
+   *   4 = 某个 token 的 surface 恰等于查询词（原文就是「壊す」）
+   *   3 = 原文包含查询串但被拆词（如「壊れた」被切成 壊れ + た）
+   *   2 = token 是词典形本身（surface === base），且 base 属于查询的词典形集合
+   *   1 = 同一词典形的其它活用（如查「壊す」命中「壊した」）
+   *   0 = 仅通过读音 / 变体候选命中
+   * 同强度内按命中的去重查询词数、命中 token 数、songId/time 稳定排序。
+   */
+  private rankMatchedLyrics(
+    db: Database.Database,
+    normalizedTerms: readonly string[],
+    primaryTerm: string,
+    primaryBaseForms?: string[]
+  ): { ranked: RankedLyric[]; matchedSet: Set<string> } {
+    const matchedSet = new Set(normalizedTerms);
+    const facts = this.loadMatchedFacts(db, normalizedTerms);
+    if (facts.size === 0) {
+      return { ranked: [], matchedSet };
+    }
+
+    const baseForms = new Set(
+      (primaryBaseForms && primaryBaseForms.length > 0 ? primaryBaseForms : [primaryTerm])
+        .map((form) => form.trim().normalize('NFC'))
+        .filter((form) => form.length > 0)
+    );
+    const flagsByLyricId = this.loadTokenStrengthFlags(db, [...facts.keys()], primaryTerm, baseForms);
+
+    return { ranked: this.rankFacts(facts, flagsByLyricId, primaryTerm), matchedSet };
+  }
+
+  /** 由统一强度标记构造排序结果；分页与全量共用同一比较器。 */
+  private rankFacts(
+    facts: ReadonlyMap<number, MatchedLyricFact>,
+    flagsByLyricId: ReadonlyMap<number, TokenStrengthFlags>,
+    primaryTerm: string
+  ): RankedLyric[] {
+    const ranked: RankedLyric[] = [];
+    for (const [lyricId, fact] of facts) {
+      const flags = flagsByLyricId.get(lyricId);
+      const exactText = primaryTerm.length > 0 && fact.meta.rawText.normalize('NFC').includes(primaryTerm);
+      const strength = flags?.exactSurface
+        ? 4
+        : exactText
+          ? 3
+          : flags?.dictionaryForm
+            ? 2
+            : flags?.otherInflection
+              ? 1
+              : 0;
+      ranked.push({
+        ...fact.meta,
+        strength,
+        matchedTermCount: fact.matchedTerms.size,
+        matchedCount: fact.matchedCount
+      });
+    }
+
+    ranked.sort((left, right) => {
+      if (left.strength !== right.strength) {
+        return right.strength - left.strength;
+      }
+      if (left.matchedTermCount !== right.matchedTermCount) {
+        return right.matchedTermCount - left.matchedTermCount;
+      }
+      if (left.matchedCount !== right.matchedCount) {
+        return right.matchedCount - left.matchedCount;
+      }
+      if (left.songId !== right.songId) {
+        return left.songId.localeCompare(right.songId);
+      }
+      return left.time - right.time;
+    });
+
+    return ranked;
+  }
+
+  /**
+   * 全量路径从已水合的 hits 计算强度：与旧实现逐字一致（一次 token 查询 + 对象复用），
+   * 避免 CLI / 测试的全量搜索因为分页的轻量排序而多扫一遍 token。
+   */
+  private strengthFlagsFromHits(
+    metas: readonly MatchedLyricMeta[],
+    hitsById: ReadonlyMap<number, SearchHit>,
+    primaryTerm: string,
+    primaryBaseForms?: string[]
+  ): Map<number, TokenStrengthFlags> {
+    const flagsByLyricId = new Map<number, TokenStrengthFlags>();
+    if (!primaryTerm) {
+      return flagsByLyricId;
+    }
+
+    const baseForms = new Set(
+      (primaryBaseForms && primaryBaseForms.length > 0 ? primaryBaseForms : [primaryTerm])
+        .map((form) => form.trim().normalize('NFC'))
+        .filter((form) => form.length > 0)
+    );
+    for (const meta of metas) {
+      const hit = hitsById.get(meta.lyricId);
+      if (!hit) {
+        continue;
+      }
+      flagsByLyricId.set(meta.lyricId, {
+        exactSurface: hit.tokens.some((token) => token.surface.normalize('NFC') === primaryTerm),
+        dictionaryForm: hit.tokens.some((token) => {
+          const base = token.base.normalize('NFC');
+          return token.surface.normalize('NFC') === base && baseForms.has(base);
+        }),
+        otherInflection: hit.tokens.some((token) => baseForms.has(token.base.normalize('NFC')))
+      });
+    }
+    return flagsByLyricId;
+  }
+
+  private loadMatchedFacts(db: Database.Database, normalizedTerms: readonly string[]): Map<number, MatchedLyricFact> {
+    const placeholders = normalizedTerms.map(() => '?').join(', ');
+    // `song_lyrics.media_kind` 是 0.29.0 的后加列（ADR-0027 §2），而 schema 迁移只在
+    // 重建/增量索引里跑（「rebuild 即迁移」）：升级后、重建前的旧库没有这一列。
+    // 此时退回常量 'audio'（旧库不可能有视频条目），否则整条查询抛错、被下面的
+    // `catch` 吞成「零命中」——那是一种看不见的静默失败。
+    const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
+    const matchedRows = db
+      .prepare(
+        `
+          SELECT
+            sl.id AS lyric_id,
+            sl.song_id,
+            sl.timestamp,
+            sl.original_text,
+            ${mediaKindColumn} AS media_kind,
+            lt.base_form
+          FROM lyric_tokens lt
+          JOIN song_lyrics sl ON sl.id = lt.lyric_id
+          WHERE lt.lang = ? AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
+          ORDER BY sl.song_id, sl.timestamp, lt.token_index
+        `
+      )
+      .all(OFFICIAL_NLP_LANGUAGE, ...normalizedTerms, ...normalizedTerms) as Array<{
+      lyric_id: number;
+      song_id: string;
+      timestamp: number;
+      original_text: string;
+      media_kind: string | null;
+      base_form: string;
+    }>;
+
+    const facts = new Map<number, MatchedLyricFact>();
+    for (const row of matchedRows) {
+      let fact = facts.get(row.lyric_id);
+      if (!fact) {
+        fact = {
+          meta: {
+            lyricId: row.lyric_id,
+            songId: row.song_id,
+            time: Number(row.timestamp),
+            rawText: row.original_text,
+            // 媒体类型从 song_lyrics.media_kind 带出（ADR-0027 §4.4）：卡片徽标不必再查库
+            mediaKind: row.media_kind === 'video' ? 'video' : 'audio'
+          },
+          matchedTerms: new Set<string>(),
+          matchedCount: 0
+        };
+        facts.set(row.lyric_id, fact);
+      }
+      fact.matchedCount += 1;
+      fact.matchedTerms.add(row.base_form);
+    }
+    return facts;
+  }
+
+  /**
+   * 排序强度只读 surface/base 两列并逐行消费，不建立全量 token 对象。
+   * 与旧实现遍历 `hit.tokens` 的口径一致；任何差异必须先修这里，不能改 golden。
+   */
+  private loadTokenStrengthFlags(
+    db: Database.Database,
+    lyricIds: readonly number[],
+    primaryTerm: string,
+    baseForms: ReadonlySet<string>
+  ): Map<number, TokenStrengthFlags> {
+    const flagsByLyricId = new Map<number, TokenStrengthFlags>();
+    if (!primaryTerm || lyricIds.length === 0) {
+      return flagsByLyricId;
+    }
+
+    for (const lyricId of lyricIds) {
+      flagsByLyricId.set(lyricId, {
+        exactSurface: false,
+        dictionaryForm: false,
+        otherInflection: false
+      });
+    }
+
+    const placeholders = lyricIds.map(() => '?').join(', ');
+    const rows = db
+      .prepare(
+        `
+          SELECT lyric_id, surface, base_form
+          FROM lyric_tokens
+          WHERE lyric_id IN (${placeholders})
+          ORDER BY lyric_id ASC, token_index ASC
+        `
+      )
+      .iterate(...lyricIds) as IterableIterator<{
+      lyric_id: number;
+      surface: string;
+      base_form: string;
+    }>;
+
+    for (const row of rows) {
+      const flags = flagsByLyricId.get(row.lyric_id);
+      if (!flags) {
+        continue;
+      }
+      const surface = row.surface.normalize('NFC');
+      const base = row.base_form.normalize('NFC');
+      if (surface === primaryTerm) {
+        flags.exactSurface = true;
+      }
+      if (surface === base && baseForms.has(base)) {
+        flags.dictionaryForm = true;
+      }
+      if (baseForms.has(base)) {
+        flags.otherInflection = true;
+      }
+    }
+
+    return flagsByLyricId;
+  }
+
+  private hydrateFacts(
+    db: Database.Database,
+    metas: readonly MatchedLyricMeta[],
+    matchedSet: ReadonlySet<string>
+  ): Map<number, SearchHit> {
+    if (metas.length === 0) {
+      return new Map();
+    }
+
+    const lyricIds = metas.map((item) => item.lyricId);
+    const lyricPlaceholders = lyricIds.map(() => '?').join(', ');
+    const tokenRows = db
+      .prepare(
+        `
+          SELECT lyric_id, token_index, surface, base_form, reading, pos
+          FROM lyric_tokens
+          WHERE lyric_id IN (${lyricPlaceholders})
+          ORDER BY lyric_id ASC, token_index ASC
+        `
+      )
+      .all(...lyricIds) as Array<{
+      lyric_id: number;
+      token_index: number;
+      surface: string;
+      base_form: string;
+      reading: string | null;
+      pos: string | null;
+    }>;
+
+    const hitsByLyricId = new Map<number, SearchHit>();
+    for (const item of metas) {
+      hitsByLyricId.set(item.lyricId, {
+        songId: item.songId,
+        time: item.time,
+        rawText: item.rawText,
+        mediaKind: item.mediaKind,
+        tokens: []
+      });
+    }
+
+    for (const row of tokenRows) {
+      const hit = hitsByLyricId.get(row.lyric_id);
+      if (!hit) {
+        continue;
+      }
+      hit.tokens.push({
+        surface: row.surface,
+        base: row.base_form,
+        reading: row.reading ?? undefined,
+        pos: row.pos ?? undefined,
+        matched: matchedSet.has(row.base_form) || (row.reading != null && matchedSet.has(row.reading))
+      });
+    }
+
+    return hitsByLyricId;
+  }
+
+  private hydrateRankedHits(
+    db: Database.Database,
+    ranked: readonly MatchedLyricMeta[],
+    matchedSet: ReadonlySet<string>
+  ): SearchHit[] {
+    if (ranked.length === 0) {
+      return [];
+    }
+
+    const hitsByLyricId = this.hydrateFacts(db, ranked, matchedSet);
+    return ranked.map((item) => hitsByLyricId.get(item.lyricId)).filter((hit): hit is SearchHit => hit !== undefined);
   }
 
   /**
@@ -392,57 +720,15 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
-      // 一次查询完成「命中行 + 同时间戳组兄弟行」：
-      // - matched_groups 只保留命中时间戳，避免按整首歌读取；
-      // - ±0.001s 让 (song_id, timestamp) 索引可用，并覆盖毫秒四舍五入的边界；
-      // - 最终正文 / 译文仍由 core 的 classifyStoredLyricLines() 判定，不在 SQL 复制规则。
-      const rows = db
-        .prepare(
-          `
-            WITH matched_groups AS (
-              SELECT DISTINCT song_id, timestamp
-              FROM song_lyrics
-              WHERE instr(lower(original_text), lower(?)) > 0
-            )
-            SELECT
-              sl.id,
-              sl.song_id AS songId,
-              sl.timestamp AS time,
-              sl.original_text AS rawText,
-              ${mediaKindColumn} AS media_kind
-            FROM song_lyrics sl
-            JOIN matched_groups m
-              ON m.song_id = sl.song_id
-             AND sl.timestamp >= m.timestamp - 0.001
-             AND sl.timestamp <= m.timestamp + 0.001
-            ORDER BY sl.song_id, sl.timestamp, sl.id
-          `
-        )
-        .all(needle) as Array<{
-        id: number;
-        songId: string;
-        time: number;
-        rawText: string;
-        media_kind: string | null;
-      }>;
-
-      if (rows.length === 0) {
-        return [];
-      }
-
-      const textRows = classifyStoredLyricLines(rows).text;
-      const needleLower = asciiLower(needle);
-      const hits: SearchHit[] = textRows
-        .filter((row) => asciiLower(row.rawText).includes(needleLower))
-        .map((row) => ({
-          songId: row.songId,
-          time: Number(row.time),
-          rawText: row.rawText,
-          mediaKind: row.media_kind === 'video' ? 'video' : 'audio',
-          tokens: [],
-          matches: buildRawMatches(row.rawText, needle)
-        }));
+      const textRows = this.loadRawTextRows(db, needle);
+      const hits: SearchHit[] = textRows.map((row) => ({
+        songId: row.songId,
+        time: Number(row.time),
+        rawText: row.rawText,
+        mediaKind: row.media_kind === 'video' ? 'video' : 'audio',
+        tokens: [],
+        matches: buildRawMatches(row.rawText, needle)
+      }));
 
       return this.limit ? hits.slice(0, this.limit) : hits;
     } catch (error) {
@@ -458,6 +744,101 @@ export class SqliteSearchService implements SearchService {
         db.close();
       }
     }
+  }
+
+  /**
+   * 原文搜索分页：只对命中行计算 matches，按歌组切页。
+   * 原文命中的 tokens 恒为 `[]`（ADR-0054）；组粒度保证一首歌不跨页。
+   */
+  async searchRawPage(query: string, options?: SearchPageOptions): Promise<SearchPageResult> {
+    const needle = query.trim();
+    if (!needle) {
+      return emptySearchPage();
+    }
+
+    let db: Database.Database;
+    const ownsDb = !this.providedDb;
+    try {
+      db = this.providedDb ?? new Database(this.dbPath);
+    } catch {
+      throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
+    }
+
+    try {
+      const textRows = this.loadRawTextRows(db, needle);
+      const groups = groupBySong(textRows, (row) => row.songId);
+      const startGroup = parseGroupCursor(options?.cursor, groups.length);
+      const targetHits = resolveSearchPageTarget(options?.targetHits);
+      const { endGroup, selectedSongIds } = takeGroupPage(groups, startGroup, targetHits);
+      const pageRows = selectedSongIds.size === 0 ? [] : textRows.filter((row) => selectedSongIds.has(row.songId));
+      const hits: SearchHit[] = pageRows.map((row) => ({
+        songId: row.songId,
+        time: Number(row.time),
+        rawText: row.rawText,
+        mediaKind: row.media_kind === 'video' ? 'video' : 'audio',
+        tokens: [],
+        matches: buildRawMatches(row.rawText, needle)
+      }));
+
+      return {
+        hits,
+        totalHits: textRows.length,
+        totalGroups: groups.length,
+        nextCursor: endGroup < groups.length ? String(endGroup) : null,
+        hasMore: endGroup < groups.length
+      };
+    } catch (error) {
+      if (error instanceof SearchQueryError) {
+        throw error;
+      }
+      throw new SearchQueryError(
+        `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
+        'sql_failed'
+      );
+    } finally {
+      if (ownsDb) {
+        db.close();
+      }
+    }
+  }
+
+  private loadRawTextRows(db: Database.Database, needle: string): RawTextRow[] {
+    const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
+    // 一次查询完成「命中行 + 同时间戳组兄弟行」：
+    // - matched_groups 只保留命中时间戳，避免按整首歌读取；
+    // - ±0.001s 让 (song_id, timestamp) 索引可用，并覆盖毫秒四舍五入的边界；
+    // - 最终正文 / 译文仍由 core 的 classifyStoredLyricLines() 判定，不在 SQL 复制规则。
+    const rows = db
+      .prepare(
+        `
+          WITH matched_groups AS (
+            SELECT DISTINCT song_id, timestamp
+            FROM song_lyrics
+            WHERE instr(lower(original_text), lower(?)) > 0
+          )
+          SELECT
+            sl.id,
+            sl.song_id AS songId,
+            sl.timestamp AS time,
+            sl.original_text AS rawText,
+            ${mediaKindColumn} AS media_kind
+          FROM song_lyrics sl
+          JOIN matched_groups m
+            ON m.song_id = sl.song_id
+           AND sl.timestamp >= m.timestamp - 0.001
+           AND sl.timestamp <= m.timestamp + 0.001
+          ORDER BY sl.song_id, sl.timestamp, sl.id
+        `
+      )
+      .all(needle) as RawTextRow[];
+
+    if (rows.length === 0) {
+      return [];
+    }
+
+    const textRows = classifyStoredLyricLines(rows).text;
+    const needleLower = asciiLower(needle);
+    return textRows.filter((row) => asciiLower(row.rawText).includes(needleLower));
   }
 
   /**
@@ -665,7 +1046,15 @@ export class StubSearchService implements SearchService {
     return [];
   }
 
+  async searchPage(_terms: string[], _options?: SearchPageOptions): Promise<SearchPageResult> {
+    return emptySearchPage();
+  }
+
   async searchRaw(_query: string): Promise<SearchHit[]> {
     return [];
+  }
+
+  async searchRawPage(_query: string, _options?: SearchPageOptions): Promise<SearchPageResult> {
+    return emptySearchPage();
   }
 }

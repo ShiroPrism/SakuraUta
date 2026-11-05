@@ -1,8 +1,16 @@
-import { computed, ref, type Ref } from 'vue';
+import { computed, ref, shallowRef, type Ref } from 'vue';
 import { isJapanese, toKana } from 'wanakana';
-import type { GroupedSearchResult, SearchMode, SearchQueryMeta } from '@shared/types/search.js';
+import {
+  SEARCH_PAGE_DEFAULT_HITS,
+  SEARCH_PAGE_MAX_HITS,
+  type GroupedSearchResult,
+  type SearchApiResponse,
+  type SearchMode,
+  type SearchQueryMeta
+} from '@shared/types/search.js';
 
 import { apiClient } from '../utils/apiClient.js';
+import { appendResultGroups, countSearchHits } from '../utils/searchResultsPaging.js';
 
 interface UseSearchOptions {
   isSearchLocked: Ref<boolean>;
@@ -24,7 +32,8 @@ export function useSearch(options: UseSearchOptions) {
   const searchMode = ref<SearchMode>('vocabulary');
   /** 用户键盘输入的原始字符串；词汇模式显示归一化结果，原文模式原样显示/提交。 */
   const rawSearchInput = ref('');
-  const results = ref<GroupedSearchResult[]>([]);
+  // 结果集只做整批替换，不做深层变更；用 shallowRef 避免数万条命中被深层代理。
+  const results = shallowRef<GroupedSearchResult[]>([]);
   const isSearching = ref(false);
   const hasSearched = ref(false);
   const historyEntries = ref<SearchHistoryEntry[]>([]);
@@ -32,11 +41,39 @@ export function useSearch(options: UseSearchOptions) {
   // 「无结果的查询也进历史」开关：属于搜索行为本身，由本模块持有（持久化见 useUiPreferences）。
   const recordNoResultSearchHistory = ref(true);
   const queryMeta = ref<SearchQueryMeta | null>(null);
+  const totalHits = ref(0);
+  const totalGroups = ref(0);
+  const nextCursor = ref<string | null>(null);
+  const hasMore = ref(false);
+  const revision = ref<number | null>(null);
+  const isLoadingMore = ref(false);
+  const loadMoreError = ref('');
+  const loadedHitCount = computed(() => countSearchHits(results.value));
   /**
-   * 请求世代：手动搜索、历史搜索与 remote-delete 自动刷新共用。
+   * 请求世代：手动搜索、历史搜索、翻页、remote-delete 自动刷新共用。
    * 只有最后发起的请求可以写可见状态；迟到响应一律丢弃。
    */
   let searchGeneration = 0;
+
+  const resetPagingState = () => {
+    totalHits.value = 0;
+    totalGroups.value = 0;
+    nextCursor.value = null;
+    hasMore.value = false;
+    revision.value = null;
+    isLoadingMore.value = false;
+    loadMoreError.value = '';
+  };
+
+  const applyPage = (payload: SearchApiResponse, append: boolean) => {
+    results.value = append ? appendResultGroups(results.value, payload.results ?? []) : (payload.results ?? []);
+    queryMeta.value = payload.query ?? null;
+    totalHits.value = payload.page.totalHits;
+    totalGroups.value = payload.page.totalGroups;
+    nextCursor.value = payload.page.nextCursor;
+    hasMore.value = payload.page.hasMore;
+    revision.value = payload.page.revision;
+  };
 
   const normalizeSearchInputForDisplay = (text: string, mode: SearchMode = searchMode.value) => {
     if (!text || mode === 'raw') {
@@ -157,6 +194,7 @@ export function useSearch(options: UseSearchOptions) {
     results.value = [];
     queryMeta.value = null;
     hasSearched.value = false;
+    resetPagingState();
     searchQuery.value = displayValueForMode(rawSearchInput.value, mode);
   };
 
@@ -207,17 +245,17 @@ export function useSearch(options: UseSearchOptions) {
     const isCurrent = () => generation === searchGeneration;
 
     isSearching.value = true;
+    loadMoreError.value = '';
     options.clearError();
     hasSearched.value = true;
 
     try {
-      const payload = await apiClient.search(word, searchMode.value);
+      const payload = await apiClient.search(word, searchMode.value, { limit: SEARCH_PAGE_DEFAULT_HITS });
       if (!isCurrent()) {
         return;
       }
 
-      results.value = payload.results ?? [];
-      queryMeta.value = payload.query ?? null;
+      applyPage(payload, false);
 
       if (trigger === 'manual') {
         const normalizedWord = payload.query?.word ?? word;
@@ -235,11 +273,71 @@ export function useSearch(options: UseSearchOptions) {
       if (trigger === 'manual') {
         results.value = [];
         queryMeta.value = null;
+        resetPagingState();
       }
     } finally {
       if (isCurrent()) {
         isSearching.value = false;
       }
+    }
+  };
+
+  /**
+   * 翻页：只追加，不替换。请求世代与搜索共用；迟到的页响应丢弃。
+   * 曲库版本变化时丢弃旧游标并回到第 1 页。
+   */
+  const loadMore = async (): Promise<void> => {
+    if (
+      options.isSearchLocked.value ||
+      !hasSearched.value ||
+      isSearching.value ||
+      isLoadingMore.value ||
+      !hasMore.value ||
+      !nextCursor.value
+    ) {
+      return;
+    }
+
+    const word = (queryMeta.value?.word ?? searchQuery.value).trim();
+    if (!word) {
+      return;
+    }
+
+    const generation = searchGeneration;
+    isLoadingMore.value = true;
+    loadMoreError.value = '';
+
+    try {
+      const payload = await apiClient.search(word, searchMode.value, {
+        cursor: nextCursor.value,
+        limit: SEARCH_PAGE_DEFAULT_HITS
+      });
+      if (generation !== searchGeneration) {
+        return;
+      }
+
+      if (revision.value !== null && payload.page.revision !== revision.value) {
+        const firstPage = await apiClient.search(word, searchMode.value, {
+          limit: SEARCH_PAGE_DEFAULT_HITS
+        });
+        if (generation !== searchGeneration) {
+          return;
+        }
+        applyPage(firstPage, false);
+        loadMoreError.value = '曲库已更新，已回到第 1 页';
+        return;
+      }
+
+      applyPage(payload, true);
+    } catch (searchError) {
+      if (generation === searchGeneration) {
+        loadMoreError.value = `加载更多失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`;
+      }
+    } finally {
+      // 世代变了也必须复位：新查询不会清 `isLoadingMore`（`applyPage` 只管页元数据），
+      // 少了这一步按钮会永远停在「加载中…」，本查询的「显示更多」再也发不出去。
+      // 单飞守卫保证同一时刻只有一条翻页在飞，所以这里不会清掉别人的加载态。
+      isLoadingMore.value = false;
     }
   };
 
@@ -261,7 +359,7 @@ export function useSearch(options: UseSearchOptions) {
   /**
    * 在线歌单删除后的自动收敛（ADR-0042 2026-10-24 修订注记）：
    * 后端投影已删，搜索页必须重跑当前查询；不写搜索历史、不触碰播放队列。
-   * 失败时保留旧结果，交由既有错误条提示。
+   * 重取已加载前缀（≤ SEARCH_PAGE_MAX_HITS），超出则回到第 1 页；失败保留旧结果。
    */
   const refreshAfterRemoteDelete = async (): Promise<void> => {
     if (options.isSearchLocked.value || !hasSearched.value) {
@@ -271,8 +369,46 @@ export function useSearch(options: UseSearchOptions) {
     if (!word) {
       return;
     }
-    await runSearch(word, 'remote-delete');
+
+    const generation = ++searchGeneration;
+    const isCurrent = () => generation === searchGeneration;
+    const loaded = Math.max(SEARCH_PAGE_DEFAULT_HITS, loadedHitCount.value);
+    isSearching.value = true;
+    isLoadingMore.value = false;
+    loadMoreError.value = '';
+    options.clearError();
+
+    try {
+      const payload = await apiClient.search(word, searchMode.value, {
+        limit: loaded <= SEARCH_PAGE_MAX_HITS ? loaded : SEARCH_PAGE_DEFAULT_HITS
+      });
+      if (!isCurrent()) {
+        return;
+      }
+      applyPage(payload, false);
+      if (loaded > SEARCH_PAGE_MAX_HITS) {
+        loadMoreError.value = '已加载结果较多，已回到第 1 页';
+      }
+    } catch (searchError) {
+      if (!isCurrent()) {
+        return;
+      }
+      options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
+    } finally {
+      if (isCurrent()) {
+        isSearching.value = false;
+      }
+    }
   };
+
+  const pagerSnapshot = () => ({
+    word: (queryMeta.value?.word ?? searchQuery.value).trim(),
+    mode: searchMode.value,
+    nextCursor: nextCursor.value,
+    hasMore: hasMore.value,
+    totalHits: totalHits.value,
+    revision: revision.value
+  });
 
   return {
     searchQuery,
@@ -284,6 +420,16 @@ export function useSearch(options: UseSearchOptions) {
     searchHistoryLimit,
     recordNoResultSearchHistory,
     queryMeta,
+    totalHits,
+    totalGroups,
+    nextCursor,
+    hasMore,
+    revision,
+    isLoadingMore,
+    loadMoreError,
+    loadedHitCount,
+    pagerSnapshot,
+    loadMore,
     setSearchMode,
     onSearchInput,
     clearSearchQuery,

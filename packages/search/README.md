@@ -21,6 +21,15 @@
 - 查询失败抛 `SearchQueryError`（`db_unavailable` / `sql_failed`），不吞成零结果。
 - 第一版不引入 FTS5；性能门槛与基准见 `change-log/0.62.0.md`。
 
+### 分页搜索 `searchPage(terms, options)` / `searchRawPage(query, options)`（0.63.0）
+
+- 组粒度分页：先轻量排序，再按 `songId` 首次出现顺序分组，按组切页；目标 `targetHits` 默认 200，页尾整组带入，所以单页可能略多于 200。
+- `cursor` 是组游标，调用方必须原样回传，不得解析成 offset；响应返回 `totalHits` / `totalGroups` / `nextCursor` / `hasMore`。
+- 词汇分页只水合当前页的完整 tokens；排序阶段用 `surface` / `base_form` 轻量流式计算强度，不建立全量 token 对象。
+- 原文分页只计算当前页 `matches`；`tokens` 恒为 `[]`。
+- `searchAny` / `searchRaw` 全量路径保持不变，CLI 继续使用全量路径；分页是增量能力。
+- 排序强度与全量路径逐位一致：精确 surface > 原文包含 > 词典形 > 同词根其它活用 > 仅读音/变体；改口径必须先过 parity 测试与 `check:search-recall`。
+
 ## 词汇搜索细节（searchAny）
 
 ### 1) 输入与归一化
@@ -49,7 +58,7 @@
 ### 3) 结果组装
 
 - 先按命中 lyric 行收集元信息（`song_id/timestamp/original_text`）；
-- 再批量回查整行 token；
+- 再批量回查整行 token；分页路径只为当前页回查，排序阶段用轻量 `surface/base_form` 流式结果；
 - 为每个 token 标记 `matched`；
 - 形态优先级（0.62.0）：`4` = 某 token 的 `surface` 恰等于查询词；`3` = 原文包含查询串但被拆词；`2` = 查询词根对应的词典形（`surface === base`）；`1` = 同一词根的其它活用；`0` = 仅读音 / 变体命中。
 - 同优先级内按命中的去重查询词数、命中 token 数、`songId/time` 稳定排序。

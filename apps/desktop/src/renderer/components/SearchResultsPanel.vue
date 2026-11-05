@@ -9,6 +9,7 @@
   <div
     ref="resultsScrollRef"
     class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
+    @scroll.passive="onResultsScroll"
   >
     <div
       v-if="showQueryDetail"
@@ -81,6 +82,23 @@
         </template>
       </SongHitsCard>
     </ul>
+
+    <div v-if="!isSearching && hasMore" class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 text-center">
+      <button
+        class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:opacity-60"
+        :disabled="isLoadingMore"
+        @click="loadMore"
+      >
+        {{ isLoadingMore ? '加载中…' : '显示更多' }}
+      </button>
+      <span class="text-[11px] text-[var(--ok-text-muted)]">
+        已显示 {{ visibleHitCount }} / {{ totalHits }} 条命中
+      </span>
+      <span v-if="loadMoreError" class="text-[11px] text-[var(--ok-danger)]">{{ loadMoreError }}</span>
+    </div>
+    <p v-else-if="loadMoreError" class="mt-3 px-[14px] py-2 text-center text-[11px] text-[var(--ok-danger)]">
+      {{ loadMoreError }}
+    </p>
   </div>
 </template>
 
@@ -88,6 +106,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { ListMusic } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
+import { countSearchHits } from '../utils/searchResultsPaging.js';
 import type { GroupedSearchResult, SearchHitItem as SearchHit, SearchMode } from '@shared/types/search.js';
 
 interface QueryInfo {
@@ -112,6 +131,13 @@ interface Props {
   isSearching: boolean;
   hasSearched: boolean;
   results: GroupedSearchResult[];
+  /** 后端返回的命中总数；用于「已显示 X / Y」。 */
+  totalHits: number;
+  /** 后端是否还有下一页。 */
+  hasMore: boolean;
+  isLoadingMore: boolean;
+  loadMoreError: string;
+  loadMore: () => void | Promise<void>;
   formatTime: (seconds: number) => string;
   /**
    * 点命中本体：选中它并**单句播放（试听）**这一句（ADR-0023）。
@@ -146,6 +172,49 @@ interface Props {
 const props = defineProps<Props>();
 
 const resultsScrollRef = ref<HTMLElement | null>(null);
+const visibleHitCount = computed(() => countSearchHits(props.results));
+const savedScrollTop = ref(0);
+
+const onResultsScroll = () => {
+  savedScrollTop.value = resultsScrollRef.value?.scrollTop ?? 0;
+};
+
+/**
+ * 离开路由前捕获最终位置（此时 DOM 仍在文档里）。
+ * 不能等 deactivated：KeepAlive 只对缓存根组件触发钩子，且 DOM 已移入隐藏容器时 scrollTop 已归零。
+ */
+const captureScrollTop = () => {
+  savedScrollTop.value = resultsScrollRef.value?.scrollTop ?? savedScrollTop.value;
+};
+
+const restoreScrollTop = () => {
+  const target = savedScrollTop.value;
+  if (target <= 0) {
+    return;
+  }
+  const delays = [0, 140, 380];
+  const attempt = (index: number) => {
+    const delay = delays[index];
+    if (delay === undefined) {
+      return;
+    }
+    window.setTimeout(() => {
+      const element = resultsScrollRef.value;
+      if (!element) {
+        attempt(index + 1);
+        return;
+      }
+      element.scrollTop = target;
+      if (Math.abs(element.scrollTop - target) <= 1) {
+        return;
+      }
+      attempt(index + 1);
+    }, delay);
+  };
+  attempt(0);
+};
+
+defineExpose({ captureScrollTop, restoreScrollTop });
 
 // 只在输入被归一化或词形发生变化时解释“为什么匹配到这个词典形”；
 // 输入本来就是词典形（如 壊す → 壊す）时不再重复占一行。
@@ -175,9 +244,16 @@ const queryDetailTitle = computed(() => {
 
 // 新查询 / 切换模式后回到顶部：否则上一次结果列表的滚动位置会让首组
 // （常见是在线歌单的 remote 组）落在视野外，看起来像没有集成在线数据。
+// queryInfo 在视图激活的瞬间可能短暂为空；只有非空且 key 真正变化时才复位。
+let lastQueryKey = '';
 watch(
   () => `${props.searchMode}:${props.queryInfo?.originalWord ?? ''}`,
-  () => {
+  (key) => {
+    if (!props.queryInfo || key === lastQueryKey) {
+      return;
+    }
+    lastQueryKey = key;
+    savedScrollTop.value = 0;
     void nextTick(() => {
       if (resultsScrollRef.value) {
         resultsScrollRef.value.scrollTop = 0;

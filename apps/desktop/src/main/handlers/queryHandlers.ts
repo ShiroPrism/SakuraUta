@@ -1,7 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { WordStatsOptions, WordStatsResult } from '@okashi/search';
-import type { SearchMode } from '@shared/types/search.js';
-import type { SearchApiResponse } from '../services/searchEngine.js';
+import {
+  SEARCH_PAGE_DEFAULT_HITS,
+  SEARCH_PAGE_MAX_HITS,
+  type SearchApiResponse,
+  type SearchMode,
+  type SearchPageRequest
+} from '@shared/types/search.js';
 import { resolveWordStatsPosFilter, resolveWordStatsSort, toWordStatsApiResponse } from '../usecases/wordStats.js';
 import type { WordStatsApiResponse, WordStatsScope } from '@shared/types/wordStats.js';
 
@@ -190,7 +195,7 @@ export async function handleWordStatsRequest(
 export async function handleSearchRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  handleSearch: (word: string, mode: SearchMode) => Promise<SearchApiResponse>
+  handleSearch: (word: string, mode: SearchMode, page?: SearchPageRequest) => Promise<SearchApiResponse>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/search')) {
     return false;
@@ -199,9 +204,16 @@ export async function handleSearchRequest(
   const url = new URL(req.url, `http://${req.headers.host}`);
   const word = url.searchParams.get('word') || '';
   const mode: SearchMode = url.searchParams.get('mode') === 'raw' ? 'raw' : 'vocabulary';
+  const rawCursor = url.searchParams.get('cursor');
+  const cursor = rawCursor && rawCursor.length > 0 ? rawCursor : undefined;
+  const rawLimit = url.searchParams.get('limit');
+  const parsedLimit = rawLimit === null ? Number.NaN : Number.parseInt(rawLimit, 10);
+  const limit = Number.isNaN(parsedLimit)
+    ? SEARCH_PAGE_DEFAULT_HITS
+    : Math.min(SEARCH_PAGE_MAX_HITS, Math.max(1, parsedLimit));
 
   try {
-    const results = await handleSearch(word, mode);
+    const results = await handleSearch(word, mode, { cursor, limit });
     res.writeHead(200);
     res.end(JSON.stringify(results));
   } catch (error) {

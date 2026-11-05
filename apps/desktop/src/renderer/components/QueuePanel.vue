@@ -4,7 +4,12 @@
       <header class="ok-queue-panel__header">
         <div class="ok-queue-panel__heading">
           <h2 class="ok-queue-panel__title">播放队列</h2>
-          <span class="ok-queue-panel__count">{{ queue.length }} 条</span>
+          <span class="ok-queue-panel__count">
+            <template v-if="queueMode === 'hits' && hitQueueHasMore">
+              已加载 {{ queue.length }} / {{ hitQueueTotalHits }} 条
+            </template>
+            <template v-else>{{ queue.length }} 条</template>
+          </span>
         </div>
         <button class="ok-queue-panel__close" type="button" aria-label="关闭播放队列" @click="emit('close')">
           <X :size="16" />
@@ -12,81 +17,114 @@
       </header>
       <p v-if="queueSource.label" class="ok-queue-panel__source">{{ queueSource.label }}</p>
 
-      <div v-if="queue.length === 0" class="ok-queue-panel__empty">
-        <ListMusic :size="28" aria-hidden="true" />
-        <p>从搜索、歌曲、文件夹或在线歌单开始播放后，队列会显示在这里</p>
-      </div>
+      <template v-if="open">
+        <div v-if="queue.length === 0" class="ok-queue-panel__empty">
+          <ListMusic :size="28" aria-hidden="true" />
+          <p>从搜索、歌曲、文件夹或在线歌单开始播放后，队列会显示在这里</p>
+        </div>
 
-      <ul v-else-if="queueMode === 'hits'" class="ok-queue-panel__list ok-scroll">
-        <li
-          v-for="(entry, index) in queue"
-          :key="`${entry.songId}-${entry.time}-${index}`"
-          class="ok-queue-panel__entry"
+        <ul v-else-if="queueMode === 'hits'" class="ok-queue-panel__list ok-scroll">
+          <li
+            v-for="(entry, index) in visibleQueue"
+            :key="`${entry.songId}-${entry.time}-${index}`"
+            class="ok-queue-panel__entry"
+          >
+            <button
+              type="button"
+              class="ok-queue-panel__item"
+              :class="{ 'is-current': isCurrentEntry(index) }"
+              :aria-current="isCurrentEntry(index) || undefined"
+              @click="emit('play', index)"
+            >
+              <span class="ok-queue-panel__indicator" aria-hidden="true">
+                <Volume2 v-if="isCurrentEntry(index)" :size="14" />
+              </span>
+              <span class="ok-queue-panel__texts">
+                <span class="ok-queue-panel__lyric">{{ entry.rawText || entry.songTitle }}</span>
+                <span class="ok-queue-panel__song">{{ entry.songTitle }}</span>
+              </span>
+              <span class="ok-queue-panel__time">{{ formatTime(entry.time) }}</span>
+            </button>
+            <button
+              v-if="!isCurrentEntry(index)"
+              type="button"
+              class="ok-queue-panel__remove"
+              aria-label="从队列移除"
+              @click.stop="emit('remove', index)"
+            >
+              <X :size="14" />
+            </button>
+          </li>
+        </ul>
+
+        <ol v-else class="ok-queue-panel__list ok-queue-panel__list--tracks ok-scroll">
+          <li
+            v-for="(entry, index) in visibleQueue"
+            :key="`${entry.songId}-${index}`"
+            class="ok-queue-panel__track-entry"
+          >
+            <button
+              type="button"
+              class="ok-queue-panel__track"
+              :class="{ 'is-current': isCurrentEntry(index) }"
+              :aria-current="isCurrentEntry(index) ? 'true' : undefined"
+              @click="emit('play', index)"
+            >
+              <span
+                v-if="isCurrentEntry(index)"
+                data-current-track-marker
+                aria-hidden="true"
+                class="ok-queue-panel__current-marker"
+              ></span>
+              <span class="ok-queue-panel__track-index" aria-hidden="true">{{ index + 1 }}</span>
+              <span class="ok-queue-panel__track-texts">
+                <span class="ok-queue-panel__track-title">
+                  <Volume2 v-if="isCurrentEntry(index)" :size="14" class="ok-queue-panel__track-icon" />
+                  <span class="ok-queue-panel__track-title-text">{{ entry.title }}</span>
+                </span>
+                <span class="ok-queue-panel__track-album">{{ entry.album || '—' }}</span>
+              </span>
+              <span class="ok-queue-panel__track-duration">{{ formatQueueDuration(entry.durationSec) }}</span>
+            </button>
+          </li>
+        </ol>
+
+        <div
+          v-if="queue.length > 0 && (hasMoreEntries || (queueMode === 'hits' && hitQueueHasMore))"
+          class="ok-queue-panel__more"
         >
           <button
             type="button"
-            class="ok-queue-panel__item"
-            :class="{ 'is-current': isCurrentEntry(index) }"
-            :aria-current="isCurrentEntry(index) || undefined"
-            @click="emit('play', index)"
+            class="ok-queue-panel__more-button"
+            :disabled="hitQueueIsLoading"
+            @click="showMoreOrLoadMore"
           >
-            <span class="ok-queue-panel__indicator" aria-hidden="true">
-              <Volume2 v-if="isCurrentEntry(index)" :size="14" />
-            </span>
-            <span class="ok-queue-panel__texts">
-              <span class="ok-queue-panel__lyric">{{ entry.rawText || entry.songTitle }}</span>
-              <span class="ok-queue-panel__song">{{ entry.songTitle }}</span>
-            </span>
-            <span class="ok-queue-panel__time">{{ formatTime(entry.time) }}</span>
+            {{ hitQueueIsLoading ? '加载中…' : '显示更多' }}
           </button>
-          <button
-            v-if="!isCurrentEntry(index)"
-            type="button"
-            class="ok-queue-panel__remove"
-            aria-label="从队列移除"
-            @click.stop="emit('remove', index)"
-          >
-            <X :size="14" />
-          </button>
-        </li>
-      </ul>
-
-      <ol v-else class="ok-queue-panel__list ok-queue-panel__list--tracks ok-scroll">
-        <li v-for="(entry, index) in queue" :key="`${entry.songId}-${index}`" class="ok-queue-panel__track-entry">
-          <button
-            type="button"
-            class="ok-queue-panel__track"
-            :class="{ 'is-current': isCurrentEntry(index) }"
-            :aria-current="isCurrentEntry(index) ? 'true' : undefined"
-            @click="emit('play', index)"
-          >
-            <span
-              v-if="isCurrentEntry(index)"
-              data-current-track-marker
-              aria-hidden="true"
-              class="ok-queue-panel__current-marker"
-            ></span>
-            <span class="ok-queue-panel__track-index" aria-hidden="true">{{ index + 1 }}</span>
-            <span class="ok-queue-panel__track-texts">
-              <span class="ok-queue-panel__track-title">
-                <Volume2 v-if="isCurrentEntry(index)" :size="14" class="ok-queue-panel__track-icon" />
-                <span class="ok-queue-panel__track-title-text">{{ entry.title }}</span>
-              </span>
-              <span class="ok-queue-panel__track-album">{{ entry.album || '—' }}</span>
-            </span>
-            <span class="ok-queue-panel__track-duration">{{ formatQueueDuration(entry.durationSec) }}</span>
-          </button>
-        </li>
-      </ol>
+          <span v-if="hasMoreEntries" class="ok-queue-panel__more-count">
+            已显示 {{ visibleQueue.length }} / {{ queue.length }} 条
+          </span>
+          <span v-else class="ok-queue-panel__more-count">
+            已加载 {{ queue.length }} / {{ hitQueueTotalHits }} 条
+          </span>
+          <span v-if="hitQueueLoadError" class="ok-queue-panel__more-error">{{ hitQueueLoadError }}</span>
+        </div>
+      </template>
     </aside>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ListMusic, Volume2, X } from '@lucide/vue';
 import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import { formatQueueDuration } from '../utils/playbackQueue.js';
+import {
+  INITIAL_QUEUE_ENTRY_LIMIT,
+  QUEUE_ENTRY_PAGE,
+  queueVisibleCount,
+  revealQueuePage
+} from '../utils/queuePaging.js';
 
 interface Props {
   open: boolean;
@@ -94,6 +132,12 @@ interface Props {
   currentIndex: number;
   queueMode: PlaybackQueueMode;
   queueSource: PlaybackQueueSource;
+  /** 命中队列：后端结果总数 / 是否还有下一页（用于「已加载 X / Y」）。 */
+  hitQueueTotalHits: number;
+  hitQueueHasMore: boolean;
+  hitQueueIsLoading: boolean;
+  hitQueueLoadError: string;
+  loadMoreHits: () => Promise<number | null>;
   /**
    * Whether a current queue entry exists (App binds `currentQueueIndex >= 0`,
    * not the audio play/pause state) — drives highlight and remove protection.
@@ -109,6 +153,54 @@ const emit = defineEmits<{
   play: [index: number];
   remove: [index: number];
 }>();
+
+const renderLimit = ref(INITIAL_QUEUE_ENTRY_LIMIT);
+const visibleQueue = computed(() =>
+  props.queue.slice(0, queueVisibleCount(props.queue.length, props.currentIndex, renderLimit.value))
+);
+const hasMoreEntries = computed(() => visibleQueue.value.length < props.queue.length);
+const showMore = () => {
+  renderLimit.value += QUEUE_ENTRY_PAGE;
+};
+
+const showMoreOrLoadMore = async () => {
+  if (hasMoreEntries.value) {
+    showMore();
+    return;
+  }
+  if (props.queueMode !== 'hits' || !props.hitQueueHasMore) {
+    return;
+  }
+  const firstNewIndex = await props.loadMoreHits();
+  if (firstNewIndex !== null) {
+    showMore();
+  }
+};
+
+const firstEntryKey = computed(() => {
+  const first = props.queue[0];
+  if (!first) {
+    return '';
+  }
+  return first.mode === 'hits' ? `hits:${first.songId}:${first.time}` : `tracks:${first.songId}`;
+});
+
+// 只有整体替换队列才回到 200；续页在末尾追加时保留用户已展开的渲染范围。
+watch([() => props.queueMode, () => props.queueSource.kind, () => props.queueSource.label, firstEntryKey], () => {
+  renderLimit.value = revealQueuePage(props.queue.length, props.currentIndex, INITIAL_QUEUE_ENTRY_LIMIT);
+});
+
+// 当前项越过 DOM 前缀时揭示整页已加载条目，避免看起来像逐条请求。
+watch(
+  () => props.currentIndex,
+  (index) => {
+    const nextLimit = revealQueuePage(props.queue.length, index, renderLimit.value);
+    if (nextLimit !== renderLimit.value) {
+      renderLimit.value = nextLimit;
+    }
+  },
+  { immediate: true }
+);
 
 const isCurrentEntry = (index: number) => props.playing && index === props.currentIndex;
 
@@ -254,6 +346,51 @@ onBeforeUnmount(() => {
 
 .ok-queue-panel__list--tracks {
   gap: 2px;
+}
+
+.ok-queue-panel__more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 16px 10px;
+  border-top: 1px solid var(--ok-divider);
+}
+
+.ok-queue-panel__more-button {
+  border: 1px solid var(--ok-border);
+  border-radius: 8px;
+  background: var(--ok-surface-2);
+  color: var(--ok-text-primary);
+  padding: 6px 12px;
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-queue-panel__more-button:hover {
+  background: var(--ok-surface-3);
+}
+
+.ok-queue-panel__more-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.ok-queue-panel__more-button:focus-visible {
+  outline: 2px solid var(--ok-brand);
+  outline-offset: 1px;
+}
+
+.ok-queue-panel__more-count {
+  color: var(--ok-text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ok-queue-panel__more-error {
+  color: var(--ok-danger);
+  font-size: 11px;
 }
 
 .ok-queue-panel__entry {

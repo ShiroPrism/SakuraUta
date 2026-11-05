@@ -1,8 +1,9 @@
 import { computed, ref } from 'vue';
 import { stripMediaPrefix } from '@okashi/core';
-import type { GroupedSearchResult, SearchHitItem } from '@shared/types/search.js';
+import type { GroupedSearchResult, SearchHitItem, SearchPageMeta } from '@shared/types/search.js';
 import type {
   HitQueueEntry,
+  HitQueuePager,
   PlaybackQueue,
   PlaybackQueueEntry,
   PlaybackQueueSource,
@@ -17,6 +18,8 @@ interface UsePlaybackQueueOptions {
   playEntry: (hit: SearchHitItem) => Promise<void>;
   /** 曲目队列条目的播放回调；游标落点仍由本模块持有。 */
   playTrackEntry: (entry: TrackQueueEntry, index: number) => Promise<void>;
+  /** 命中队列续页：只取数据，不写 search 状态。 */
+  fetchHitPage: (pager: HitQueuePager) => Promise<{ results: GroupedSearchResult[]; page: SearchPageMeta }>;
 }
 
 /**
@@ -45,9 +48,14 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
   const activeQueue = ref<PlaybackQueue>({
     mode: 'hits',
     source: { kind: 'search', label: '' },
-    entries: []
+    entries: [],
+    pager: null
   });
   const currentQueueIndex = ref(-1);
+  const isLoadingNextPage = ref(false);
+  const hitQueueLoadError = ref('');
+  /** 队列整体替换的世代：续页响应迟到时据此丢弃。 */
+  let queueGeneration = 0;
   /**
    * 曲目播放的目标下标。只供 `findQueueIndex` 在 `playResult` 的乐观写入里识别
    * 「这次请求指向快照中的哪一项」；它不是第二份游标 —— 真正的落点仍写 `currentQueueIndex`。
@@ -100,8 +108,29 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
 
   const canPlayNext = computed(() => {
     const queueLength = playbackQueue.value.length;
-    return queueLength > 0 && currentQueueIndex.value >= 0 && currentQueueIndex.value < queueLength - 1;
+    if (queueLength === 0 || currentQueueIndex.value < 0 || currentQueueIndex.value >= queueLength) {
+      return false;
+    }
+    if (currentQueueIndex.value < queueLength - 1) {
+      return true;
+    }
+    return (
+      activeQueue.value.mode === 'hits' &&
+      activeQueue.value.pager?.hasMore === true &&
+      activeQueue.value.pager.nextCursor !== null
+    );
   });
+
+  const hitQueueHasMore = computed(
+    () =>
+      activeQueue.value.mode === 'hits' &&
+      activeQueue.value.pager?.hasMore === true &&
+      activeQueue.value.pager.nextCursor !== null
+  );
+  const hitQueueTotalHits = computed(() =>
+    activeQueue.value.mode === 'hits' ? (activeQueue.value.pager?.totalHits ?? activeQueue.value.entries.length) : 0
+  );
+  const canLoadMoreHits = computed(() => hitQueueHasMore.value);
 
   // Whether a current queue entry exists. Bound to currentQueueIndex validity
   // instead of the audio play/pause state so highlight and remove protection
@@ -109,11 +138,18 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
   const hasCurrentQueueItem = computed(() => currentQueueIndex.value >= 0);
 
   /** 搜索入口整体替换为命中队列；正在播放的命中在新队列里的位置重新对齐。 */
-  const replaceFromResults = (searchResults: GroupedSearchResult[], source: PlaybackQueueSource) => {
+  const replaceFromResults = (
+    searchResults: GroupedSearchResult[],
+    source: PlaybackQueueSource,
+    pager: HitQueuePager | null = null
+  ) => {
+    queueGeneration += 1;
+    hitQueueLoadError.value = '';
     activeQueue.value = {
       mode: 'hits',
       source,
-      entries: buildQueueFromResults(searchResults)
+      entries: buildQueueFromResults(searchResults),
+      pager
     };
     currentQueueIndex.value = -1;
     pendingTrackIndex.value = null;
@@ -126,13 +162,98 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
 
   /** 列表入口整体替换为曲目快照；真正的落点由显式播放动作在起播前写入。 */
   const replaceFromTracks = (entries: TrackQueueEntry[], source: PlaybackQueueSource) => {
+    queueGeneration += 1;
+    hitQueueLoadError.value = '';
     activeQueue.value = {
       mode: 'tracks',
       source,
-      entries: entries.map((entry) => ({ ...entry, mode: 'tracks' }))
+      entries: entries.map((entry) => ({ ...entry, mode: 'tracks' as const }))
     };
     currentQueueIndex.value = -1;
     pendingTrackIndex.value = null;
+  };
+
+  /**
+   * 把完整歌组追加到命中队列；按 `songId + time` 去重。
+   * 组粒度分页保证只追加新歌组，正常情况下不会命中已有 songId。
+   */
+  const appendHitGroups = (groups: GroupedSearchResult[]): number => {
+    const current = activeQueue.value;
+    if (current.mode !== 'hits') {
+      return 0;
+    }
+    const incoming = buildQueueFromResults(groups);
+    const seen = new Set(current.entries.map((entry) => `${entry.songId}\u0000${entry.time}`));
+    const added: HitQueueEntry[] = [];
+    for (const entry of incoming) {
+      const key = `${entry.songId}\u0000${entry.time}`;
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      added.push(entry);
+    }
+    if (added.length > 0) {
+      activeQueue.value = { ...current, entries: [...current.entries, ...added] };
+    }
+    return added.length;
+  };
+
+  const updateHitPager = (page: SearchPageMeta) => {
+    const current = activeQueue.value;
+    if (current.mode !== 'hits' || !current.pager) {
+      return;
+    }
+    activeQueue.value = {
+      ...current,
+      pager: {
+        ...current.pager,
+        nextCursor: page.nextCursor,
+        hasMore: page.hasMore,
+        totalHits: page.totalHits,
+        revision: page.revision
+      }
+    };
+  };
+
+  /**
+   * 命中队列续页：只追加队列，不写搜词页结果。
+   * 返回第一条新条目的下标；没有新条目 / 世代已变时返回 null。
+   */
+  const loadNextHitPage = async (): Promise<number | null> => {
+    const current = activeQueue.value;
+    if (current.mode !== 'hits' || !current.pager?.hasMore || !current.pager.nextCursor || isLoadingNextPage.value) {
+      return null;
+    }
+
+    const pager = current.pager;
+    const generation = queueGeneration;
+    isLoadingNextPage.value = true;
+    hitQueueLoadError.value = '';
+    try {
+      const payload = await options.fetchHitPage(pager);
+      if (generation !== queueGeneration) {
+        return null;
+      }
+      const firstNewIndex = activeQueue.value.entries.length;
+      const added = appendHitGroups(payload.results);
+      updateHitPager(payload.page);
+      return added > 0 ? firstNewIndex : null;
+    } catch (error) {
+      hitQueueLoadError.value = error instanceof Error ? error.message : '加载下一页失败';
+      throw error;
+    } finally {
+      isLoadingNextPage.value = false;
+    }
+  };
+
+  /** 队列面板「显示更多」的网络续页入口：错误落在 hitQueueLoadError，不向 UI 抛。 */
+  const loadMoreHits = async (): Promise<number | null> => {
+    try {
+      return await loadNextHitPage();
+    } catch {
+      return null;
+    }
   };
 
   const playQueueItem = async (index: number) => {
@@ -250,9 +371,16 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     findQueueIndex,
     canPlayPrevious,
     canPlayNext,
+    hitQueueHasMore,
+    hitQueueTotalHits,
+    hitQueueLoadError,
+    canLoadMoreHits,
+    isLoadingNextPage,
     hasCurrentQueueItem,
     replaceFromResults,
     replaceFromTracks,
+    loadNextHitPage,
+    loadMoreHits,
     playQueueItem,
     removeQueueItem,
     alignCursorToSongStart,

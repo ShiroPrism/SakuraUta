@@ -39,7 +39,9 @@
           <!-- 顶层页面由 router 切换（ADR-0021）；各 View 的 props/事件按路由 name 从
                useViewBindings 的绑定表取，数据流不变。 -->
           <RouterView v-slot="{ Component }">
-            <component :is="Component" v-bind="viewBindings" />
+            <KeepAlive :include="['SearchView']">
+              <component :is="Component" v-bind="viewBindings" />
+            </KeepAlive>
           </RouterView>
         </main>
 
@@ -107,6 +109,11 @@
       :current-queue-index="currentQueueIndex"
       :queue-mode="queueMode"
       :queue-source="queueSource"
+      :hit-queue-total-hits="hitQueueTotalHits"
+      :hit-queue-has-more="hitQueueHasMore"
+      :hit-queue-is-loading="isLoadingNextPage"
+      :hit-queue-load-error="hitQueueLoadError"
+      :load-more-hits="loadMoreHits"
       :play-queue-entry="playQueueItem"
       :play-queue-song="playQueueSong"
       :open-anki-modal="openAnkiModal"
@@ -188,6 +195,11 @@
       :current-index="currentQueueIndex"
       :queue-mode="queueMode"
       :queue-source="queueSource"
+      :hit-queue-total-hits="hitQueueTotalHits"
+      :hit-queue-has-more="hitQueueHasMore"
+      :hit-queue-is-loading="isLoadingNextPage"
+      :hit-queue-load-error="hitQueueLoadError"
+      :load-more-hits="loadMoreHits"
       :playing="hasCurrentQueueItem"
       :format-time="formatTime"
       @close="closeQueuePanel"
@@ -286,8 +298,10 @@ import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb }
 import type { MediaKind } from '@okashi/core';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
+import { SEARCH_PAGE_DEFAULT_HITS } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload, TrackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { MediaBadgeKind, VideoPanelBinding } from './types/ui.js';
+import { apiClient } from './utils/apiClient.js';
 import { searchQueueSource, shouldAutoAdvanceTrackQueue, unplayableTrackMessage } from './utils/playbackQueue.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
@@ -310,7 +324,15 @@ const queue = usePlaybackQueue({
   // ⚠️ 视频起播时会清掉音频侧的身份，所以两者不会同时为真（见 currentMediaIsVideo）。
   getPlayingHit: () => currentPlayingHit.value,
   playEntry: (hit) => playQueueEntry(hit),
-  playTrackEntry: (entry, index) => playTrackQueueEntry(entry, index)
+  playTrackEntry: (entry, index) => playTrackQueueEntry(entry, index),
+  // 命中队列续页只更新队列；不写 search 状态（搜词页滚动 / 已加载页保持不变）。
+  fetchHitPage: async (pager) => {
+    const payload = await apiClient.search(pager.word, pager.mode, {
+      cursor: pager.nextCursor,
+      limit: SEARCH_PAGE_DEFAULT_HITS
+    });
+    return { results: payload.results, page: payload.page };
+  }
 });
 
 // 重建期间禁用搜索（搜索打到半量索引上没有意义）
@@ -923,7 +945,22 @@ const playNext = async () => {
     return;
   }
   const nextIndex = queue.currentQueueIndex.value + 1;
-  const target = queue.playbackQueue.value[nextIndex];
+  let target = queue.playbackQueue.value[nextIndex];
+  if (!target) {
+    if (!queue.canLoadMoreHits.value) {
+      return;
+    }
+    try {
+      const newIndex = await queue.loadNextHitPage();
+      if (newIndex === null) {
+        return;
+      }
+      target = queue.playbackQueue.value[newIndex];
+    } catch (loadError) {
+      error.value = `加载下一页失败: ${loadError instanceof Error ? loadError.message : '未知错误'}`;
+      return;
+    }
+  }
   if (!target) {
     return;
   }
@@ -996,7 +1033,8 @@ const playSongById = async (songId: string) => {
 const playSongFromSearchResults = async (songId: string, mediaKind: MediaKind = 'audio') => {
   queue.replaceFromResults(
     search.results.value,
-    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value)
+    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value),
+    search.pagerSnapshot()
   );
   // ⚠️ 游标要在播放之前落：整曲播放（time = 0）不是队列项，`playResult` 的乐观写入会因
   // `findQueueIndex` 失配而跳过，落点只能由这里给。
@@ -1109,7 +1147,8 @@ const playSearchHitGlobally = async (hit: SearchHitItem & { songId: string }) =>
   void hitContext.selectHit(hit);
   queue.replaceFromResults(
     search.results.value,
-    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value)
+    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value),
+    search.pagerSnapshot()
   );
   await playQueueEntry({ ...hit });
   panels.openNowPlaying();
@@ -1267,6 +1306,11 @@ const {
   currentQueueIndex,
   queueMode,
   queueSource,
+  hitQueueTotalHits,
+  hitQueueHasMore,
+  hitQueueLoadError,
+  isLoadingNextPage,
+  loadMoreHits,
   canPlayPrevious,
   canPlayNext,
   hasCurrentQueueItem,

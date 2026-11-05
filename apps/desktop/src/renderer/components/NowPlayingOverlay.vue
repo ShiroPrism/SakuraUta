@@ -45,6 +45,11 @@
               :current-index="currentQueueIndex"
               :queue-mode="queueMode"
               :queue-source="queueSource"
+              :hit-queue-total-hits="hitQueueTotalHits"
+              :hit-queue-has-more="hitQueueHasMore"
+              :hit-queue-is-loading="hitQueueIsLoading"
+              :hit-queue-load-error="hitQueueLoadError"
+              :load-more-hits="loadMoreHits"
               :format-time="formatTime"
               :on-play-entry="playQueueEntry"
               :on-play-song="playQueueSong"
@@ -242,6 +247,13 @@ interface Props {
   currentQueueIndex: number;
   queueMode: PlaybackQueueMode;
   queueSource: PlaybackQueueSource;
+  /** 命中队列：后端结果总数 / 是否还有下一页（用于「已加载 X / Y」）。 */
+  hitQueueTotalHits: number;
+  hitQueueHasMore: boolean;
+  hitQueueIsLoading: boolean;
+  hitQueueLoadError: string;
+  /** 队列面板底部的网络续页入口；返回第一条新命中下标或 null。 */
+  loadMoreHits: () => Promise<number | null>;
   /** 点队列项 = 从该行播到曲末（`usePlaybackQueue.playQueueItem`）。 */
   playQueueEntry: (index: number) => void;
   /** 队列卡片的歌级播放按钮 = 从 0 秒播整曲（队列已在位，只播放并回落游标）。 */

@@ -8,10 +8,11 @@ import {
   toRomajiFromKana
 } from '@okashi/jp-nlp';
 
-import type { SearchMode } from '@shared/types/search.js';
+import type { SearchApiResponse, SearchMode, SearchPageRequest } from '@shared/types/search.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse, TokenizeLineResult } from '@shared/types/tokenize.js';
-import { executeSearch, type SearchApiResponse } from './searchEngine.js';
+import { executeSearch } from './searchEngine.js';
+import { getLibraryRevision } from './libraryEvents.js';
 import { resolveAudioPath, resolveCoverSource } from './fileResolver.js';
 import { getRemoteTrackMetaMap } from './remoteLibraryService.js';
 import { getWorkspacePaths, resolveEffectiveJaDictKind } from './workspaceConfig.js';
@@ -112,11 +113,17 @@ export const handleResolveAudioPath = (songId: string): Promise<string | null> =
   resolveAudioPath(currentDbPath, songId);
 export const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
 
-export async function handleSearch(word: string, mode: SearchMode = 'vocabulary'): Promise<SearchApiResponse> {
+export async function handleSearch(
+  word: string,
+  mode: SearchMode = 'vocabulary',
+  page?: SearchPageRequest
+): Promise<SearchApiResponse> {
   // 远程命中的展示元数据解析（ADR-0042）：读面在 remoteLibraryService（与索引库同源），
   // 解析器经参数注入 —— searchEngine 不知道也不该知道"库从哪来"。
   return executeSearch(word, analyzer, searchService, {
     mode,
+    page,
+    revision: getLibraryRevision(),
     resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds)
   });
 }

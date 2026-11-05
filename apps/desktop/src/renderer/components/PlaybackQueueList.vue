@@ -2,6 +2,9 @@
   <div class="flex min-h-0 flex-1 flex-col">
     <p v-if="queueSource.label" class="mb-2 shrink-0 truncate text-xs text-[var(--ok-text-muted)]">
       {{ queueSource.label }}
+      <template v-if="queueMode === 'hits' && hitQueueHasMore">
+        · 已加载 {{ queue.length }} / {{ hitQueueTotalHits }}
+      </template>
     </p>
 
     <div
@@ -28,8 +31,31 @@
           :open-anki-modal="openAnkiModal"
         />
       </ul>
+
+      <div
+        v-if="hasMoreEntries || (queueMode === 'hits' && hitQueueHasMore)"
+        class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 text-center"
+      >
+        <button
+          class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:opacity-60"
+          :disabled="hitQueueIsLoading"
+          @click="showMoreOrLoadMore"
+        >
+          {{ hitQueueIsLoading ? '加载中…' : '显示更多' }}
+        </button>
+        <span v-if="hasMoreEntries" class="text-[11px] text-[var(--ok-text-muted)]">
+          已显示 {{ visibleQueue.length }} / {{ queue.length }} 条
+        </span>
+        <span v-else class="text-[11px] text-[var(--ok-text-muted)]">
+          已加载 {{ queue.length }} / {{ hitQueueTotalHits }} 条
+        </span>
+        <span v-if="hitQueueLoadError" class="text-[11px] text-[var(--ok-danger)]">
+          {{ hitQueueLoadError }}
+        </span>
+      </div>
     </div>
 
+    <!-- 命中队列与曲目共用同一份“前缀 + 显示更多”语义；当前项由 queueVisibleCount 强制包含。 -->
     <div v-else class="relative flex min-h-0 flex-1 flex-col">
       <div ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1">
         <div
@@ -41,7 +67,7 @@
           <span>时长</span>
         </div>
         <ol class="flex list-none flex-col gap-1 py-1 pb-14">
-          <li v-for="(entry, index) in queue" :key="`${entry.songId}-${index}`">
+          <li v-for="(entry, index) in visibleQueue" :key="`${entry.songId}-${index}`">
             <button
               type="button"
               class="playback-queue-track-row relative grid h-[72px] w-full cursor-pointer grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] items-center gap-3 rounded-lg border px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
@@ -104,6 +130,18 @@
             </button>
           </li>
         </ol>
+
+        <div v-if="hasMoreEntries" class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 pb-16 text-center">
+          <button
+            class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-3)]"
+            @click="showMore"
+          >
+            显示更多
+          </button>
+          <span class="text-[11px] text-[var(--ok-text-muted)]">
+            已显示 {{ visibleQueue.length }} / {{ queue.length }} 条
+          </span>
+        </div>
       </div>
 
       <button
@@ -128,6 +166,12 @@ import SongHitsCard from './SongHitsCard.vue';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import { canLocateQueueTrack, formatQueueDuration } from '../utils/playbackQueue.js';
+import {
+  INITIAL_QUEUE_ENTRY_LIMIT,
+  QUEUE_ENTRY_PAGE,
+  queueVisibleCount,
+  revealQueuePage
+} from '../utils/queuePaging.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
@@ -138,6 +182,12 @@ interface Props {
   currentIndex: number;
   queueMode: PlaybackQueueMode;
   queueSource: PlaybackQueueSource;
+  /** 命中队列：后端结果总数 / 是否还有下一页（用于「已加载 X / Y」）。 */
+  hitQueueTotalHits: number;
+  hitQueueHasMore: boolean;
+  hitQueueIsLoading: boolean;
+  hitQueueLoadError: string;
+  loadMoreHits: () => Promise<number | null>;
   formatTime: (seconds: number) => string;
   /**
    * 点队列项：命中模式 = 从该行播到曲末；曲目模式 = 从 0 秒播放该曲。
@@ -151,6 +201,54 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const renderLimit = ref(INITIAL_QUEUE_ENTRY_LIMIT);
+const visibleQueue = computed(() =>
+  props.queue.slice(0, queueVisibleCount(props.queue.length, props.currentIndex, renderLimit.value))
+);
+const hasMoreEntries = computed(() => visibleQueue.value.length < props.queue.length);
+const showMore = () => {
+  renderLimit.value += QUEUE_ENTRY_PAGE;
+};
+
+const showMoreOrLoadMore = async () => {
+  if (hasMoreEntries.value) {
+    showMore();
+    return;
+  }
+  if (props.queueMode !== 'hits' || !props.hitQueueHasMore) {
+    return;
+  }
+  const firstNewIndex = await props.loadMoreHits();
+  if (firstNewIndex !== null) {
+    showMore();
+  }
+};
+
+const firstEntryKey = computed(() => {
+  const first = props.queue[0];
+  if (!first) {
+    return '';
+  }
+  return first.mode === 'hits' ? `hits:${first.songId}:${first.time}` : `tracks:${first.songId}`;
+});
+
+// 只有整体替换队列才回到 200；续页在末尾追加时保留用户已展开的渲染范围。
+watch([() => props.queueMode, () => props.queueSource.kind, () => props.queueSource.label, firstEntryKey], () => {
+  renderLimit.value = revealQueuePage(props.queue.length, props.currentIndex, INITIAL_QUEUE_ENTRY_LIMIT);
+});
+
+// 当前项越过 DOM 前缀时揭示整页已加载条目，避免看起来像逐条请求。
+watch(
+  () => props.currentIndex,
+  (index) => {
+    const nextLimit = revealQueuePage(props.queue.length, index, renderLimit.value);
+    if (nextLimit !== renderLimit.value) {
+      renderLimit.value = nextLimit;
+    }
+  },
+  { immediate: true }
+);
+
 /** 命中队列按歌分组后的卡片；`indices` 与 `hits` 一一对应，保存每行在队列里的展平下标。 */
 interface QueueSongGroup {
   songId: string;
@@ -162,7 +260,7 @@ interface QueueSongGroup {
 
 const groups = computed<QueueSongGroup[]>(() => {
   const bySong = new Map<string, QueueSongGroup>();
-  props.queue.forEach((entry, flatIndex) => {
+  visibleQueue.value.forEach((entry, flatIndex) => {
     if (entry.mode !== 'hits') {
       return;
     }

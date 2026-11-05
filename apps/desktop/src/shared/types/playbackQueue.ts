@@ -1,4 +1,4 @@
-import type { QueueEntry } from './search.js';
+import type { QueueEntry, SearchMode } from './search.js';
 
 export type PlaybackQueueMode = 'hits' | 'tracks';
 
@@ -8,6 +8,19 @@ export interface PlaybackQueueSource {
   kind: PlaybackQueueSourceKind;
   /** 已组装好的界面文案，例如「文件夹 · jp/AAA」。 */
   label: string;
+}
+
+/**
+ * 命中队列的搜索游标：队列只装已加载命中，`下一条` 到末尾时按它续页。
+ * 独立于搜词页当前查询；开始新搜索不得让旧队列失效。
+ */
+export interface HitQueuePager {
+  word: string;
+  mode: SearchMode;
+  nextCursor: string | null;
+  hasMore: boolean;
+  totalHits: number;
+  revision: number | null;
 }
 
 export interface HitQueueEntry extends QueueEntry {
@@ -39,6 +52,7 @@ export type PlaybackQueue =
       mode: 'hits';
       source: PlaybackQueueSource;
       entries: HitQueueEntry[];
+      pager: HitQueuePager | null;
     }
   | {
       mode: 'tracks';

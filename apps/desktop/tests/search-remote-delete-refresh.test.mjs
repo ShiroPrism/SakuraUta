@@ -27,10 +27,19 @@ globalThis.fetch = async (input) => {
   if (response instanceof Error) {
     throw response;
   }
-  return new Response(JSON.stringify(response ?? { results: [], query: { originalWord: word, word } }), {
-    status: 200,
-    headers: { 'Content-Type': 'application/json' }
-  });
+  return new Response(
+    JSON.stringify(
+      response ?? {
+        results: [],
+        query: { originalWord: word, word },
+        page: { totalHits: 0, totalGroups: 0, nextCursor: null, hasMore: false, revision: 1 }
+      }
+    ),
+    {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    }
+  );
 };
 
 const { useSearch } = await import('../src/renderer/composables/useSearch.js');
@@ -46,14 +55,22 @@ function makeSearch() {
 }
 
 function makePayload(word, songIds) {
+  const results = songIds.map((songId) => ({
+    songId,
+    mediaKind: 'audio',
+    origin: 'remote',
+    hits: [{ songId, time: 1, rawText: word, mediaKind: 'audio', tokens: [] }]
+  }));
   return {
-    results: songIds.map((songId) => ({
-      songId,
-      mediaKind: 'audio',
-      origin: 'remote',
-      hits: [{ songId, time: 1, rawText: word, mediaKind: 'audio', tokens: [] }]
-    })),
-    query: { originalWord: word, word, normalizedByWanakana: false, candidates: [word], tokens: [] }
+    results,
+    query: { originalWord: word, word, normalizedByWanakana: false, candidates: [word], tokens: [] },
+    page: {
+      totalHits: results.reduce((sum, group) => sum + group.hits.length, 0),
+      totalGroups: results.length,
+      nextCursor: null,
+      hasMore: false,
+      revision: 1
+    }
   };
 }
 

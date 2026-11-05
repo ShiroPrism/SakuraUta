@@ -6,11 +6,15 @@ import {
   shouldPreferNarrowCandidates
 } from '@okashi/jp-nlp';
 import { isRecallContentPos, isRemoteSongId, type MediaKind } from '@okashi/core';
+import type { SearchPageOptions, SearchPageResult } from '@okashi/search';
 import type {
   GroupedSearchResult,
   QueryTokenMeta,
+  SearchApiResponse,
   SearchHitItem,
   SearchMode,
+  SearchPageMeta,
+  SearchPageRequest,
   SearchQueryMeta,
   SearchTokenHit
 } from '@shared/types/search.js';
@@ -31,6 +35,10 @@ export interface ExecuteSearchOptions {
    * 不注入时远程命中退回 songId 原文（仅用于测试/极端降级；产品路径恒注入）。
    */
   resolveRemoteMeta?: RemoteHitMetaResolver;
+  /** 分页请求；缺省时返回全量（仅供测试 / 内部调用）。 */
+  page?: SearchPageRequest;
+  /** 曲库版本；分页响应回传，供 renderer 判断是否重置到第 1 页。 */
+  revision?: number;
 }
 
 interface SearchTokenLike {
@@ -46,35 +54,47 @@ interface SearchAnalyzerLike {
   analyzeForSearch?(text: string): Promise<{ routed: SearchTokenLike[]; jaPath: SearchTokenLike[] | null }>;
 }
 
+type SearchHitLike = {
+  songId: string;
+  time: number;
+  rawText?: string;
+  mediaKind: MediaKind;
+  tokens: SearchTokenHit[];
+  matches?: SearchHitItem['matches'];
+};
+
 interface SearchServiceLike {
   searchAny?: (
     terms: string[],
     options?: { primaryTerm?: string; primaryBaseForms?: string[] }
-  ) => Promise<
-    Array<{
-      songId: string;
-      time: number;
-      rawText?: string;
-      mediaKind: MediaKind;
-      tokens: SearchTokenHit[];
-      matches?: SearchHitItem['matches'];
-    }>
-  >;
-  searchRaw?: (query: string) => Promise<
-    Array<{
-      songId: string;
-      time: number;
-      rawText?: string;
-      mediaKind: MediaKind;
-      tokens: SearchTokenHit[];
-      matches?: SearchHitItem['matches'];
-    }>
-  >;
+  ) => Promise<SearchHitLike[]>;
+  searchPage?: (terms: string[], options?: SearchPageOptions) => Promise<SearchPageResult>;
+  searchRaw?: (query: string) => Promise<SearchHitLike[]>;
+  searchRawPage?: (query: string, options?: SearchPageOptions) => Promise<SearchPageResult>;
 }
 
-export interface SearchApiResponse {
-  results: GroupedSearchResult[];
-  query: SearchQueryMeta;
+function pageMetaFromResult(result: SearchPageResult, revision: number): SearchPageMeta {
+  return {
+    totalHits: result.totalHits,
+    totalGroups: result.totalGroups,
+    nextCursor: result.nextCursor,
+    hasMore: result.hasMore,
+    revision
+  };
+}
+
+function pageMetaFromHits(hits: readonly SearchHitLike[], revision: number): SearchPageMeta {
+  return {
+    totalHits: hits.length,
+    totalGroups: new Set(hits.map((hit) => hit.songId)).size,
+    nextCursor: null,
+    hasMore: false,
+    revision
+  };
+}
+
+function emptyPageMeta(revision: number): SearchPageMeta {
+  return { totalHits: 0, totalGroups: 0, nextCursor: null, hasMore: false, revision };
 }
 
 /**
@@ -95,17 +115,7 @@ function shouldPreferWholeWordSearch(tokens: QueryTokenMeta[], normalizedWord: s
   return contentTokens.every((token) => (token.pos?.trim() ?? '').startsWith('動詞'));
 }
 
-function groupSearchResults(
-  hits: Array<{
-    songId: string;
-    time: number;
-    rawText?: string;
-    mediaKind: MediaKind;
-    tokens: SearchTokenHit[];
-    matches?: SearchHitItem['matches'];
-  }>,
-  resolveRemoteMeta?: RemoteHitMetaResolver
-): GroupedSearchResult[] {
+function groupSearchResults(hits: SearchHitLike[], resolveRemoteMeta?: RemoteHitMetaResolver): GroupedSearchResult[] {
   const grouped = new Map<string, { mediaKind: MediaKind; lines: SearchHitItem[] }>();
   for (const hit of hits) {
     // mediaKind 由每行带出（ADR-0027 §4.4）：同一 songId 的行必然同类型，
@@ -155,25 +165,47 @@ export async function executeSearch(
   searchService: SearchServiceLike | null,
   options?: ExecuteSearchOptions
 ): Promise<SearchApiResponse> {
+  const revision = options?.revision ?? 0;
+  const pageRequest = options?.page;
+  const pageOptions: SearchPageOptions | undefined = pageRequest
+    ? { cursor: pageRequest.cursor, targetHits: pageRequest.limit }
+    : undefined;
+
   if (options?.mode === 'raw') {
     if (!searchService) {
       throw new Error('搜索后端未就绪（searchService 未初始化）');
     }
-    if (!searchService.searchRaw) {
+    if (!searchService.searchRaw && !(pageOptions && searchService.searchRawPage)) {
       throw new Error('搜索后端未就绪（searchRaw 未实现）');
     }
     const query = word.trim();
-    const hits = query ? await searchService.searchRaw(query) : [];
+    const queryMeta: SearchQueryMeta = {
+      mode: 'raw',
+      originalWord: query,
+      word: query,
+      normalizedByWanakana: false,
+      candidates: [],
+      tokens: []
+    };
+    if (!query) {
+      return { results: [], query: queryMeta, page: emptyPageMeta(revision) };
+    }
+    if (pageOptions && searchService.searchRawPage) {
+      const page = await searchService.searchRawPage(query, pageOptions);
+      return {
+        results: groupSearchResults(page.hits, options.resolveRemoteMeta),
+        query: queryMeta,
+        page: pageMetaFromResult(page, revision)
+      };
+    }
+    if (!searchService.searchRaw) {
+      throw new Error('搜索后端未就绪（searchRaw 未实现）');
+    }
+    const hits = await searchService.searchRaw(query);
     return {
       results: groupSearchResults(hits, options.resolveRemoteMeta),
-      query: {
-        mode: 'raw',
-        originalWord: query,
-        word: query,
-        normalizedByWanakana: false,
-        candidates: [],
-        tokens: []
-      }
+      query: queryMeta,
+      page: pageMetaFromHits(hits, revision)
     };
   }
 
@@ -201,22 +233,36 @@ export async function executeSearch(
   }));
   // 「精确表面形 > 词典形 > 其它活用」排序用的查询词典形；与 CLI 共用同一提取口径。
   const primaryBaseForms = collectPrimaryBaseForms(analyzed);
+  const makeQueryMeta = (candidateList: string[]): SearchQueryMeta => ({
+    mode: 'vocabulary',
+    originalWord: normalized.originalWord,
+    word: normalized.normalizedWord,
+    normalizedByWanakana: normalized.normalizedByWanakana,
+    candidates: candidateList,
+    tokens: queryTokens
+  });
+
+  const runVocabularyQuery = async (
+    terms: string[],
+    fullOptions?: { primaryTerm?: string; primaryBaseForms?: string[] }
+  ): Promise<{ hits: SearchHitLike[]; page: SearchPageMeta; totalHits: number }> => {
+    if (pageOptions && searchService.searchPage) {
+      const result = await searchService.searchPage(terms, { ...pageOptions, ...fullOptions });
+      return { hits: result.hits, page: pageMetaFromResult(result, revision), totalHits: result.totalHits };
+    }
+    const hits = (await searchService.searchAny?.(terms, fullOptions)) ?? [];
+    return { hits, page: pageMetaFromHits(hits, revision), totalHits: hits.length };
+  };
 
   if (shouldPreferWholeWordSearch(queryTokens, normalized.normalizedWord)) {
     // 整词优先早退：wordLayer **不做预算截断**、且**刻意不带 primaryTerm**（换了排序键）
     // —— 两条都是既有行为（design.md §6），别顺手"修"。
-    const wholeWordHits = (await searchService.searchAny?.(wordLayer)) ?? [];
-    if (wholeWordHits.length > 0) {
+    const wholeWord = await runVocabularyQuery(wordLayer);
+    if (wholeWord.totalHits > 0) {
       return {
-        results: groupSearchResults(wholeWordHits, options?.resolveRemoteMeta),
-        query: {
-          mode: 'vocabulary',
-          originalWord: normalized.originalWord,
-          word: normalized.normalizedWord,
-          normalizedByWanakana: normalized.normalizedByWanakana,
-          candidates: wordLayer,
-          tokens: queryTokens
-        }
+        results: groupSearchResults(wholeWord.hits, options?.resolveRemoteMeta),
+        query: makeQueryMeta(wordLayer),
+        page: wholeWord.page
       };
     }
   }
@@ -224,42 +270,29 @@ export async function executeSearch(
   // 单个正文长词先查窄候选：只去掉单字 token 派生项（如 `潜在的 → 的`），
   // 保留读音 / 汉字变体 / 形态候选。零命中时回退完整候选，避免合法召回被截断。
   if (shouldPreferNarrowCandidates(analyzed, normalized.normalizedWord)) {
-    const narrowHits =
-      (await searchService.searchAny?.(narrowCandidates.slice(0, SEARCH_CANDIDATE_BUDGET), {
-        primaryTerm: normalized.originalWord,
-        primaryBaseForms
-      })) ?? [];
-    if (narrowHits.length > 0) {
+    const narrowTerms = narrowCandidates.slice(0, SEARCH_CANDIDATE_BUDGET);
+    const narrow = await runVocabularyQuery(narrowTerms, {
+      primaryTerm: normalized.originalWord,
+      primaryBaseForms
+    });
+    if (narrow.totalHits > 0) {
       return {
-        results: groupSearchResults(narrowHits, options?.resolveRemoteMeta),
-        query: {
-          mode: 'vocabulary',
-          originalWord: normalized.originalWord,
-          word: normalized.normalizedWord,
-          normalizedByWanakana: normalized.normalizedByWanakana,
-          candidates: narrowCandidates.slice(0, SEARCH_CANDIDATE_BUDGET),
-          tokens: queryTokens
-        }
+        results: groupSearchResults(narrow.hits, options?.resolveRemoteMeta),
+        query: makeQueryMeta(narrowTerms),
+        page: narrow.page
       };
     }
   }
 
   const finalCandidates = candidates.slice(0, SEARCH_CANDIDATE_BUDGET);
-  const hits =
-    (await searchService.searchAny?.(finalCandidates, {
-      primaryTerm: normalized.originalWord,
-      primaryBaseForms
-    })) ?? [];
+  const final = await runVocabularyQuery(finalCandidates, {
+    primaryTerm: normalized.originalWord,
+    primaryBaseForms
+  });
 
   return {
-    results: groupSearchResults(hits, options?.resolveRemoteMeta),
-    query: {
-      mode: 'vocabulary',
-      originalWord: normalized.originalWord,
-      word: normalized.normalizedWord,
-      normalizedByWanakana: normalized.normalizedByWanakana,
-      candidates: finalCandidates,
-      tokens: queryTokens
-    }
+    results: groupSearchResults(final.hits, options?.resolveRemoteMeta),
+    query: makeQueryMeta(finalCandidates),
+    page: final.page
   };
 }

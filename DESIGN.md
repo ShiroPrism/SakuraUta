@@ -269,6 +269,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Hit Row:** 默认 `{colors.surface-3}` 或 `{colors.surface-2}` 的弱层；命中词用 `{colors.brand-subtle}` 底 + `{colors.brand-text}` + 1px 内描边。
 - **Active Hit:** `{colors.brand-subtle}` 底 + `{colors.brand-muted}` 边，同时显示 `Volume2` 与 `aria-current`。
 - **Song Play:** 24×24 次级图标按钮，不用品牌填充；必须有 `aria-label` / `title`。
+- **Large Result Sets:** 搜索数据由后端按歌组查询分页；首屏请求目标 200 条命中，页尾整组带入（单页可能略多）。底部用 Secondary「显示更多」请求下一页并追加，显示 `已显示 X / Y 条命中`，其中 `Y` 来自后端总数。renderer 不得本地切片全量结果；已加载页在切换顶层视图后保留。
 
 ### Search Input & History
 
@@ -335,6 +336,8 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Full-Screen Semantics:** 全屏是纯用户态，面板开闭不得改变当前全屏状态；面板入场完成后标题栏才淡入，入场期间使用 `inert` 与 `pointer-events: none`。
 - **Left Rail:** 播放队列与分词两个页签；命中队列复用搜索结果卡片，曲目队列复用曲库列表口径。队列来源必须显示在列表上方，当前项使用 `Volume2`、`aria-current` 与 3px 状态条。
 - **Empty State:** 使用一行 `{colors.text-muted}` 说明如何入队或开始播放，不新增第二套全局空态组件。
+- **Large Queues:** 命中队列与曲目队列首屏最多挂载 200 条；底部「显示更多」每次 +200，并显示 `已显示 X / Y 条`。当前播放项必须强制包含在可见前缀内。底部「播放队列」面板只在打开时挂载队列 DOM，关闭态不得保留数千条列表。
+- **Hit Queue Growth:** 命中队列只装已加载命中；末尾「下一条」按队列自持游标取下一页，追加完整歌组并播放第一条新命中；`hasMore` 时队列计数显示 `已加载 X / Y`，取页不改变搜索页结果。当前项越过 200 条 DOM 渲染前缀时自动揭示整页已加载条目，不得只补当前项（否则会误读为逐条请求）。队列底部「显示更多」：仍有 DOM 隐藏条目时揭示一页；全部已加载条目可见且仍有 `hasMore` 时请求完整下一页并追加，带加载态与错误提示。
 
 ### Online Playlists and Import
 

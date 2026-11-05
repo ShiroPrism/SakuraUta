@@ -1,0 +1,14 @@
+{"file":"AGENTS.md","reason":"全仓硬约束与验证要求"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端边界、组合根与路由约定"}
+{"file":"docs/adr/0021-vue-router-top-level-navigation.md","reason":"顶层路由与状态架构基线"}
+{"file":"docs/adr/0055-search-pagination-and-lazy-hit-queue.md","reason":"SearchView KeepAlive 的既有决策"}
+{"file":"change-log/0.33.0.md","reason":"目录展开态复位 AC8 的历史决策"}
+{"file":"CONTEXT.md","reason":"顶层视图 / 曲库目录领域术语"}
+{"file":"DESIGN.md","reason":"视图状态与交互契约"}
+{"file":".trellis/spec/frontend/index.md","reason":"App Shell 边界与视图生命周期"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"状态 ownership 与组合根规则"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"view / composable 放置"}
+{"file":".trellis/spec/frontend/library-list-contract.md","reason":"列表排序/筛选/滚动与 contextKey 契约"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"清理与生命周期质量要求"}
+{"file":".agents/skills/project-verify/references/desktop-shell.md","reason":"外壳/页面切换验证入口"}
+{"file":".agents/skills/project-verify/SKILL.md","reason":"验证证据标准"}

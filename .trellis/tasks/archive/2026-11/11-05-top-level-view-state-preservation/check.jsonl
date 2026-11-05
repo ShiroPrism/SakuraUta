@@ -1,0 +1,17 @@
+{"file":"AGENTS.md","reason":"全仓硬约束与验证要求"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端边界与回归重点"}
+{"file":"docs/adr/0021-vue-router-top-level-navigation.md","reason":"路由/状态架构核对"}
+{"file":"docs/adr/0055-search-pagination-and-lazy-hit-queue.md","reason":"SearchView 缓存与滚动恢复核对"}
+{"file":"change-log/0.33.0.md","reason":"目录复位行为的历史依据核对"}
+{"file":"CONTEXT.md","reason":"领域术语核对"}
+{"file":"DESIGN.md","reason":"视图状态与交互契约核对"}
+{"file":".trellis/spec/frontend/index.md","reason":"App Shell 边界核对"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"状态 ownership 核对"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"文件放置核对"}
+{"file":".trellis/spec/frontend/library-list-contract.md","reason":"列表状态 / contextKey 回归核对"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"生命周期与清理核对"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"跨层数据流检查"}
+{"file":".agents/skills/project-verify/SKILL.md","reason":"验证证据标准"}
+{"file":".agents/skills/project-verify/references/desktop-shell.md","reason":"页面切换回归"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"搜索页状态保持回归"}
+{"file":".agents/skills/project-verify/references/desktop-playback.md","reason":"队列/播放在切页后的回归"}

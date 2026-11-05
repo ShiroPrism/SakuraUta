@@ -1837,3 +1837,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 62: 搜索结果后端分页与命中队列按需续页
+<!-- trellis-session: v=2 fp=4077b9ac16f9710e -->
+
+**Date**: 2026-11-05
+**Task**: 搜索结果后端分页与命中队列按需续页
+**Branch**: `main`
+
+### Summary
+
+实现 @okashi/search 组粒度分页（searchPage/searchRawPage、cursor、仅当前页 token 水合）；搜词页后端翻页并保持返回滚动/选中；命中队列自持游标、整页续取、DOM 整页揭示与底部「显示更多」网络入口。门禁：typecheck、544 包测试、349 renderer、architecture 12/12、search-recall 3/3、桌面 build；桌面冒烟验证 の/君翻页、队列 252→458 与底部加载更多。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `cce3a7e` | feat(search): 搜索结果后端分页与命中队列按需续页 (0.63.0) |
+
+### Status
+
+[OK] **Completed**

@@ -1,0 +1,26 @@
+{"file":"AGENTS.md","reason":"全仓硬约束与验证要求"}
+{"file":"packages/AGENTS.md","reason":"包层底线与 search 错误模型"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端边界与回归重点"}
+{"file":"CONTEXT.md","reason":"领域术语与队列语义核对"}
+{"file":"DESIGN.md","reason":"搜索结果与队列视觉契约核对"}
+{"file":".trellis/spec/frontend/index.md","reason":"前端入口与视图边界"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"状态 ownership 与组合根核对"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"文件放置与 composable 归属核对"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"跨层类型一致性核对"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"前端质量门禁"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"组件 props / 事件契约核对"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"UI 控件与样式契约核对"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"跨层数据流检查"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"检查是否引入第二份分页真相"}
+{"file":".agents/skills/project-verify/SKILL.md","reason":"验证证据标准"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"search 包回归清单"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"搜索域回归"}
+{"file":".agents/skills/project-verify/references/desktop-playback.md","reason":"播放队列与上下一条回归"}
+{"file":".agents/skills/project-verify/references/desktop-smoke.md","reason":"桌面端冒烟"}
+{"file":"docs/adr/0038-architecture-convergence.md","reason":"四条架构边界检查"}
+{"file":"docs/adr/0039-architecture-closure.md","reason":"召回/排序单一实现检查"}
+{"file":"docs/adr/0049-playback-queue-modes-and-source-snapshots.md","reason":"队列语义检查"}
+{"file":"docs/adr/0018-library-revision-cache-invalidation.md","reason":"revision 失效检查"}
+{"file":"docs/adr/0054-ja-only-nlp-and-raw-search.md","reason":"原文搜索契约检查"}
+{"file":"packages/search/README.md","reason":"search API / 错误模型检查"}
+{"file":"change-log/0.62.0.md","reason":"行为基线核对"}

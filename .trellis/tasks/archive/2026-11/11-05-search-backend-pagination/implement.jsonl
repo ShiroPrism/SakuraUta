@@ -1,0 +1,20 @@
+{"file":"AGENTS.md","reason":"全仓硬约束、ADR-0038/0039 边界与验证要求"}
+{"file":"packages/AGENTS.md","reason":"包层底线：Node 可导入、search 错误模型与验证"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端边界、依赖方向、HTTP-only 业务通道"}
+{"file":"CONTEXT.md","reason":"播放队列 / 搜索命中 / 全局播放的领域定义"}
+{"file":"DESIGN.md","reason":"搜索页与队列的视觉与交互契约"}
+{"file":".trellis/spec/frontend/index.md","reason":"前端入口与 App Shell 边界"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"renderer 状态 ownership 与组合根"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"composable / view / utils 放置规则"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"跨层类型与 shared types 规则"}
+{"file":".agents/skills/project-verify/SKILL.md","reason":"验证入口与证据标准"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"search 包回归清单"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"搜索域手工回归"}
+{"file":".agents/skills/project-verify/references/desktop-playback.md","reason":"播放队列与上下一条回归"}
+{"file":"docs/adr/0038-architecture-convergence.md","reason":"四条架构边界与明确不做项"}
+{"file":"docs/adr/0039-architecture-closure.md","reason":"召回编排单一实现与 golden 纪律"}
+{"file":"docs/adr/0049-playback-queue-modes-and-source-snapshots.md","reason":"命中/曲目队列语义与来源快照"}
+{"file":"docs/adr/0018-library-revision-cache-invalidation.md","reason":"曲库 revision 语义与失效"}
+{"file":"docs/adr/0054-ja-only-nlp-and-raw-search.md","reason":"原文搜索契约与 tokens 为空"}
+{"file":"packages/search/README.md","reason":"search 包 API 与错误模型"}
+{"file":"change-log/0.62.0.md","reason":"当前未发布搜索/队列行为基线"}

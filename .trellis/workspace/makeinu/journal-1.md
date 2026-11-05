@@ -1859,3 +1859,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 63: 顶层视图状态保留与滚动恢复
+<!-- trellis-session: v=2 fp=cdd4194054bfc51e -->
+
+**Date**: 2026-11-05
+**Task**: 顶层视图状态保留与滚动恢复
+**Branch**: `main`
+
+### Summary
+
+全量 KeepAlive 缓存 7 个顶层视图；新增 useScrollRestore（激活时同步恢复 + 有界重试）接入列表/目录树/词频/设置/分词/右栏歌词与视频；移除进入 folders 的展开态复位；全屏队列列表按 queueRevision+mode 记忆 scrollTop/renderLimit。切页矩阵与右栏 3000、队列 500、关闭重开面板均实测保持。门禁：typecheck、544 包测试、352 renderer、architecture 12/12、search-recall 3/3、桌面 build。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5868d93` | feat(desktop): 顶层视图状态保留与滚动恢复 (0.64.0) |
+
+### Status
+
+[OK] **Completed**

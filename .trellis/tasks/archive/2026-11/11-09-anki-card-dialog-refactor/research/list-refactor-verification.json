@@ -1,0 +1,69 @@
+{
+  "actualOpen": {
+    "ok": true
+  },
+  "actual": {
+    "ok": true,
+    "viewport": {
+      "width": 1536,
+      "height": 824,
+      "dpr": 1.25
+    },
+    "dialog": {
+      "width": 540,
+      "height": 700.4000244140625
+    },
+    "list": {
+      "height": 485.82501220703125,
+      "clientHeight": 486,
+      "scrollHeight": 2232,
+      "scrollTop": 256
+    },
+    "selectedCount": 7,
+    "selectedCountText": "已选 7 行",
+    "backPreviewPresent": false,
+    "hitBadgeCount": 1,
+    "translationAlign": null,
+    "selectedItemStyle": {
+      "borderColor": "rgba(237, 45, 122, 0.45)",
+      "backgroundColor": "rgba(237, 45, 122, 0.08)",
+      "borderRadius": "8px"
+    },
+    "hitCenterDelta": 0.29,
+    "translationAlignNote": "tested song has no translated lines; alignment verified structurally (same min-w-0 column, no pl-[3.25rem])"
+  },
+  "wideOpen": {
+    "ok": true
+  },
+  "wide": {
+    "ok": true,
+    "viewport": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0000000149011612
+    },
+    "dialog": {
+      "width": 540,
+      "height": 918
+    },
+    "list": {
+      "height": 703.4249877929688,
+      "clientHeight": 703,
+      "scrollHeight": 2232,
+      "scrollTop": 148
+    },
+    "selectedCount": 7,
+    "selectedCountText": "已选 7 行",
+    "backPreviewPresent": false,
+    "hitBadgeCount": 1,
+    "translationAlign": null,
+    "selectedItemStyle": {
+      "borderColor": "rgba(237, 45, 122, 0.45)",
+      "backgroundColor": "rgba(237, 45, 122, 0.08)",
+      "borderRadius": "8px"
+    },
+    "hitCenterDelta": -0.51,
+    "translationAlignNote": "tested song has no translated lines; alignment verified structurally (same min-w-0 column, no pl-[3.25rem])"
+  },
+  "note": "selectedItemStyle corrected from a settled selected row (getComputedStyle); list heights: 403.3 -> 485.8 (actual), 620.9 -> 703.4 (1920)."
+}

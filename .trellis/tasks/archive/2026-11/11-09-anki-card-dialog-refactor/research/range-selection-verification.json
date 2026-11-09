@@ -1,0 +1,9 @@
+{
+  "method": "CDP evaluate on running Electron dev app",
+  "hitTime": "186.167",
+  "initialChecked": 1,
+  "afterPlus3": 7,
+  "afterPlus1": 3,
+  "selectedTimes": ["184.314", "186.167", "189.84"],
+  "dialogClosed": true
+}

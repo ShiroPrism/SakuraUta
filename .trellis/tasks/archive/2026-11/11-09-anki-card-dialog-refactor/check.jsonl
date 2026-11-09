@@ -1,0 +1,4 @@
+{"file": "DESIGN.md", "reason": "校验弹窗形制、动效、token 与底栏层级是否符合契约"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "校验是否真正复用 Dialog 原语、无第二套等价弹窗"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "校验样式与文字颜色类、组件抽离后的目录/命名"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "校验键盘 / 焦点 / ARIA / 证据是否齐全"}

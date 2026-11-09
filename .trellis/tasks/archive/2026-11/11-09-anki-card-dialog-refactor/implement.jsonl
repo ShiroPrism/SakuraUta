@@ -1,0 +1,4 @@
+{"file": "DESIGN.md", "reason": "Dialog / Modal 形制、200ms 动效、token、底栏层级与视觉契约"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "必须复用 components/ui/dialog，不得自建等价弹窗；a11y 验证要求"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "样式落点、文字颜色类、token 使用与组件组织约定"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "UI 原语复用、键盘 / 焦点 / ARIA / token / 证据检查清单"}

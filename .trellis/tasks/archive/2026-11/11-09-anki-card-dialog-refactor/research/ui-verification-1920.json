@@ -1,0 +1,57 @@
+{
+  "open": {
+    "ok": true
+  },
+  "measure": {
+    "ok": true,
+    "viewport": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0000000149011612
+    },
+    "dialog": {
+      "rect": {
+        "x": 690,
+        "y": 81,
+        "width": 540,
+        "height": 918
+      },
+      "animationName": "enter",
+      "animationDuration": "0.2s",
+      "zIndex": "50"
+    },
+    "list": {
+      "rect": {
+        "x": 690.7999877929688,
+        "y": 206.97500610351562,
+        "width": 538.4000244140625,
+        "height": 620.875
+      },
+      "scrollTop": 1540,
+      "scrollHeight": 2637,
+      "clientHeight": 621
+    },
+    "hit": {
+      "time": "186.167",
+      "centerDelta": 0.09
+    },
+    "bottomBar": {
+      "rect": {
+        "x": 0,
+        "y": 996,
+        "width": 1920,
+        "height": 84
+      },
+      "zIndex": "50"
+    },
+    "overlayAtBottom": {
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-m",
+      "insideDialog": false
+    },
+    "overlayAtBar": {
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-m",
+      "insideDialog": false
+    },
+    "focusInsideDialog": true
+  }
+}

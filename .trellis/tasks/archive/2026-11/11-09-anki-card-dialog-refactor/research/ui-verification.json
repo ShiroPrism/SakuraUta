@@ -1,0 +1,212 @@
+{
+  "open": {
+    "ok": true
+  },
+  "openMeasure": {
+    "ok": true,
+    "viewport": {
+      "width": 1536,
+      "height": 824,
+      "dpr": 1.25
+    },
+    "dialog": {
+      "rect": {
+        "x": 498,
+        "y": 61.79999923706055,
+        "width": 540,
+        "height": 700.4000244140625
+      },
+      "dataState": "open",
+      "animationName": "enter",
+      "animationDuration": "0.2s",
+      "zIndex": "50"
+    },
+    "list": {
+      "rect": {
+        "x": 498.8000183105469,
+        "y": 187.77500915527344,
+        "width": 538.4000244140625,
+        "height": 403.2749938964844
+      },
+      "scrollTop": 1648.800048828125,
+      "scrollHeight": 2637,
+      "clientHeight": 403
+    },
+    "hit": {
+      "time": "186.167",
+      "rect": {
+        "x": 525.2000122070312,
+        "y": 369.32501220703125,
+        "width": 485.6000061035156,
+        "height": 40.35000228881836
+      },
+      "centerDelta": 0.09
+    },
+    "bottomBar": {
+      "rect": {
+        "x": 0,
+        "y": 740,
+        "width": 1536,
+        "height": 84
+      },
+      "zIndex": "50"
+    },
+    "overlayProbe": {
+      "tag": "DIV",
+      "role": null,
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] data-",
+      "insideDialog": false
+    },
+    "barProbe": {
+      "tag": "DIV",
+      "role": null,
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] data-",
+      "insideDialog": false
+    },
+    "focusInsideDialog": true
+  },
+  "emulatedMeasure": {
+    "ok": true,
+    "viewport": {
+      "width": 1920,
+      "height": 1080,
+      "dpr": 1.0000000149011612
+    },
+    "dialog": {
+      "rect": {
+        "x": 690,
+        "y": 81,
+        "width": 540,
+        "height": 918
+      },
+      "animationName": "enter",
+      "animationDuration": "0.2s",
+      "zIndex": "50"
+    },
+    "list": {
+      "rect": {
+        "x": 690.7999877929688,
+        "y": 206.97500610351562,
+        "width": 538.4000244140625,
+        "height": 620.875
+      },
+      "scrollTop": 1540,
+      "scrollHeight": 2637,
+      "clientHeight": 621
+    },
+    "hit": {
+      "time": "186.167",
+      "centerDelta": 0.09
+    },
+    "bottomBar": {
+      "rect": {
+        "x": 0,
+        "y": 996,
+        "width": 1920,
+        "height": 84
+      },
+      "zIndex": "50"
+    },
+    "overlayAtBottom": {
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-m",
+      "insideDialog": false
+    },
+    "overlayAtBar": {
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-m",
+      "insideDialog": false
+    },
+    "focusInsideDialog": true
+  },
+  "tab": [
+    {
+      "inside": true,
+      "tag": "BUTTON"
+    },
+    {
+      "inside": true,
+      "tag": "BUTTON"
+    },
+    {
+      "inside": true,
+      "tag": "BUTTON"
+    },
+    {
+      "inside": true,
+      "tag": "INPUT"
+    }
+  ],
+  "escape": {
+    "gone": true,
+    "activeTitle": "添加到 Anki",
+    "triggerFocused": true
+  },
+  "reopenMeasure": {
+    "ok": true,
+    "viewport": {
+      "width": 1536,
+      "height": 824,
+      "dpr": 1.25
+    },
+    "dialog": {
+      "rect": {
+        "x": 498,
+        "y": 61.79999923706055,
+        "width": 540,
+        "height": 700.4000244140625
+      },
+      "dataState": "open",
+      "animationName": "enter",
+      "animationDuration": "0.2s",
+      "zIndex": "50"
+    },
+    "list": {
+      "rect": {
+        "x": 498.8000183105469,
+        "y": 187.77500915527344,
+        "width": 538.4000244140625,
+        "height": 403.2749938964844
+      },
+      "scrollTop": 1648.800048828125,
+      "scrollHeight": 2637,
+      "clientHeight": 403
+    },
+    "hit": {
+      "time": "186.167",
+      "rect": {
+        "x": 525.2000122070312,
+        "y": 369.32501220703125,
+        "width": 485.6000061035156,
+        "height": 40.35000228881836
+      },
+      "centerDelta": 0.09
+    },
+    "bottomBar": {
+      "rect": {
+        "x": 0,
+        "y": 740,
+        "width": 1536,
+        "height": 84
+      },
+      "zIndex": "50"
+    },
+    "overlayProbe": {
+      "tag": "DIV",
+      "role": null,
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] data-",
+      "insideDialog": false
+    },
+    "barProbe": {
+      "tag": "DIV",
+      "role": null,
+      "classText": "fixed inset-0 z-50 grid place-items-center overflow-x-hidden overflow-y-auto bg-[var(--ok-overlay)] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] data-",
+      "insideDialog": false
+    },
+    "focusInsideDialog": true
+  },
+  "outside": {
+    "gone": true
+  },
+  "emulatedOpen": {
+    "ok": true
+  }
+}

@@ -50,7 +50,6 @@ type StoredUiSettings = {
   libraryPath?: string;
   ankiConnectUrl?: string;
   ankiDeckName?: string;
-  ankiMediaPath?: string;
   ankiNoteType?: string;
 };
 
@@ -87,7 +86,6 @@ interface UseUiPreferencesOptions {
   settingsLyricsDirs: Ref<string[]>;
   ankiConnectUrl: Ref<string>;
   ankiDeckName: Ref<string>;
-  ankiMediaPath: Ref<string>;
   ankiNoteType: Ref<string>;
 }
 
@@ -120,7 +118,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           lyricsDirs: options.settingsLyricsDirs.value,
           ankiConnectUrl: options.ankiConnectUrl.value,
           ankiDeckName: options.ankiDeckName.value,
-          ankiMediaPath: options.ankiMediaPath.value,
           ankiNoteType: options.ankiNoteType.value
         })
       );
@@ -195,9 +192,8 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       if (typeof parsed.ankiDeckName === 'string' && parsed.ankiDeckName.trim()) {
         options.ankiDeckName.value = parsed.ankiDeckName.trim();
       }
-      if (typeof parsed.ankiMediaPath === 'string' && parsed.ankiMediaPath.trim()) {
-        options.ankiMediaPath.value = parsed.ankiMediaPath.trim();
-      }
+      // 旧的「collection.media 路径」设置不再读取也不迁移：媒体改由 AnkiConnect storeMediaFile
+      // 登记，媒体目录归 Anki 所有。全量重写会在下一次落盘时自动丢弃 localStorage 里的该键。
       if (typeof parsed.ankiNoteType === 'string' && parsed.ankiNoteType.trim()) {
         const savedNoteType = parsed.ankiNoteType.trim();
         options.ankiNoteType.value = savedNoteType === 'Okashi' ? 'eggrolls-JLPT10k-v3' : savedNoteType;

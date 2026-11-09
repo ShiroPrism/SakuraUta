@@ -122,6 +122,8 @@ desktop 的 `searchEngine.ts` 曾自持一份 `isContentTokenPos`，是词性规
 5. **不修端口占用竞态**：端口被外部进程占用时 `ensureRunning` 可能把 spawn 身份记在一个没在服务的 child 上（`/version` 探测只认端口不认进程）。窗口极窄，记债。
 6. **不做全量 38 份 ADR 状态梳理**：只给已证实失效的 0001 / 0002 / 0007 / 0008 / 0011 / 0037 / 0038 加带日期注记（正文一律不改）。
 
+> **修订注记（2026-11-09，针对第 1 条）**：`mediaPath` 子项已**消解**（change-log/0.64.1）：客户端不再传媒体路径，切片经 AnkiConnect `storeMediaFile` 由 Anki 自己写入并登记媒体库，`AnkiCardPayload.mediaPath` 与设置项 `ankiMediaPath` 一并删除，「客户端传任意路径、main 直接写入」的写入面随之消失。第 1 条正文按上条规则保留原样；「Anki 设置留在 localStorage」其余部分（`ankiConnectUrl` / 牌组 / note type）不变。
+
 ## 后果
 
 **正面**
@@ -147,7 +149,7 @@ desktop 的 `searchEngine.ts` 曾自持一份 `isContentTokenPos`，是词性规
 
 - `expandVerbForms` / 整词优先的 desktop↔CLI 分歧：参数固化，**待产品裁决**（决策 5）。
 - UniDic 标点泄漏进召回候选（决策 6，仅换 UniDic 时可观察）。
-- CLI 不回收引擎（明确不做 4）；Anki 设置在 localStorage + 客户端传 `mediaPath`（明确不做 1，loopback 上的 SSRF/任意路径写入面）；`fluent-ffmpeg` 门禁盲区（决策 9，已批准）；端口占用竞态（明确不做 5）。
+- CLI 不回收引擎（明确不做 4）；Anki 设置在 localStorage + 客户端传 `mediaPath`（明确不做 1，loopback 上的 SSRF/任意路径写入面；**其中 `mediaPath` 子项已随 0.64.1 消解**，见「明确不做」末尾的修订注记）；`fluent-ffmpeg` 门禁盲区（决策 9，已批准）；端口占用竞态（明确不做 5）。
 - dev 终端 Ctrl+C 的引擎回收只 best-effort（决策 7，已知缺口）。
 - `/api/song-lines` 的响应形状仍有三份宽窄不同的类型描述（`mediaHandlers.ts` 与 `songLibraryService.ts` 的标注缺 `endTime`，运行时真值含它）；建议修法是在 `shared/types/` 建三方共用的响应行类型，与本批次传输收敛无关，记债。
 - 后台模型下载被退出打断时 `.part` staging 可能残留（清理只在 catch 里跑）：`before-quit` 预算只有 2s，删大文件可能挤掉引擎回收；残留无害（下次安装同名模型会覆盖 staging）。

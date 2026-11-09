@@ -151,7 +151,10 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Layers, X } from '@lucide/vue';
 import { ClearInputButton } from './ui/input';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
-import { apiGet } from '../utils/apiClient.js';
+import type { DisplayLyricLine } from '../types/lyrics.js';
+import { apiClient, apiGet } from '../utils/apiClient.js';
+import { buildDisplayLyricLines } from '../utils/lyricLines.js';
+import { getAnkiAudioRange } from '../utils/ankiAudioRange.js';
 
 interface Props {
   visible: boolean;
@@ -161,8 +164,8 @@ interface Props {
   hitTime: number;
   ankiConnectUrl: string;
   ankiDeckName: string;
-  ankiMediaPath: string;
   ankiNoteType: string;
+  songVolumeGain: number;
 }
 
 const props = defineProps<Props>();
@@ -173,6 +176,7 @@ const emit = defineEmits<{
 
 const isLoadingLyrics = ref(false);
 const allLines = ref<AnkiLyricLine[]>([]);
+const timingDisplayLines = ref<DisplayLyricLine[]>([]);
 const selectedTimes = ref(new Set<number>());
 const isSubmitting = ref(false);
 const localDeckName = ref(props.ankiDeckName);
@@ -224,15 +228,23 @@ async function loadLyrics() {
   if (!songId) return;
   isLoadingLyrics.value = true;
   try {
-    const payload = await apiGet<{ entries: AnkiLyricLine[] }>(
-      `/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`,
-      '歌词加载'
-    );
+    const [payload, songLines] = await Promise.all([
+      apiGet<{ entries: AnkiLyricLine[] }>(`/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`, '歌词加载'),
+      apiClient.songLines(songId)
+    ]);
     allLines.value = payload.entries ?? [];
+    const builtDisplayLines = buildDisplayLyricLines(songLines);
+    // 在线 / 缓存曲目可能没有 `/api/song-lines` 行：用元信息条目构造仅含时间的展示行，
+    // 仍由 getDisplayLineEndTime 走「下一行 − 0.2s / 末行 5s」同一口径。
+    timingDisplayLines.value =
+      builtDisplayLines.length > 0
+        ? builtDisplayLines
+        : allLines.value.map((line) => ({ time: line.time, rawText: line.rawText, endTime: null }));
     // Pre-select the hit line
     selectedTimes.value = new Set([props.hitTime]);
   } catch {
     allLines.value = [];
+    timingDisplayLines.value = [];
   } finally {
     isLoadingLyrics.value = false;
   }
@@ -242,15 +254,13 @@ async function handleSubmit() {
   if (selectedLines.value.length === 0 || isSubmitting.value) return;
 
   submitFeedback.value = null;
-  isSubmitting.value = true;
 
-  // Determine audio time range: from first selected line, to next line after last selected (or +2s)
+  // 与影子跟读共用结束点口径；切片侧不再额外加 padding。
   const sorted = [...selectedLines.value].sort((a, b) => a.time - b.time);
-  const audioStartSec = sorted[0].time;
-  const lastSelected = sorted[sorted.length - 1];
-  const linesAfterLast = allLines.value.filter((l) => l.time > lastSelected.time);
-  const audioEndSec =
-    linesAfterLast.length > 0 ? Math.min(linesAfterLast[0].time, lastSelected.time + 4) : lastSelected.time + 2;
+  const range = getAnkiAudioRange(sorted, timingDisplayLines.value);
+  if (!range) return;
+
+  isSubmitting.value = true;
 
   const payload: AnkiCardPayload = {
     baseForm: props.baseForm,
@@ -260,10 +270,10 @@ async function handleSubmit() {
     deckName: localDeckName.value.trim() || 'eggrolls-JLPT10k-v3',
     noteType: props.ankiNoteType,
     ankiConnectUrl: props.ankiConnectUrl,
-    mediaPath: props.ankiMediaPath,
     audioFilePath: '',
-    audioStartSec,
-    audioEndSec
+    audioStartSec: range.startSec,
+    audioEndSec: range.endSec,
+    songVolumeGain: props.songVolumeGain
   };
 
   emit('submit', payload);

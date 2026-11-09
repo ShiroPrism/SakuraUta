@@ -484,35 +484,6 @@
                 />
               </div>
             </div>
-            <div class="col-span-2">
-              <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-media-path">
-                collection.media 路径
-              </label>
-              <div class="flex gap-2">
-                <div class="relative min-w-0 flex-1">
-                  <input
-                    id="anki-media-path"
-                    :value="ankiMediaPath"
-                    class="h-9 w-full min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-                    placeholder="留空则制卡时不附带音频例句"
-                    @input="(e) => onUpdateAnkiMediaPath((e.target as HTMLInputElement).value)"
-                    @change="onPersist"
-                  />
-                  <ClearInputButton
-                    v-if="ankiMediaPath"
-                    label="清空 collection.media 路径"
-                    @clear="clearAndPersist(onUpdateAnkiMediaPath)"
-                  />
-                </div>
-                <button
-                  class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
-                  @click="onBrowseAnkiMediaPath"
-                >
-                  浏览
-                </button>
-              </div>
-              <p class="mt-1.5 text-xs text-[var(--ok-text-muted)]">用于存放从歌曲切出的音频例句（.mp3）。</p>
-            </div>
           </div>
         </div>
       </div>
@@ -547,7 +518,6 @@ interface Props {
   ankiConnectUrl: string;
   ankiDeckName: string;
   ankiNoteType: string;
-  ankiMediaPath: string;
   /** TTS 设置本体（归 useSettings 所有）；引擎/模型的运行时状态由子面板自持。 */
   ttsEnginePath: string;
   ttsVoiceId: string;
@@ -567,7 +537,6 @@ interface Props {
   onRemoveLyricsDir: (index: number) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
-  onBrowseAnkiMediaPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
   onUpdateSearchHistoryLimit: (v: number) => void;
@@ -582,7 +551,6 @@ interface Props {
   onUpdateAnkiConnectUrl: (v: string) => void;
   onUpdateAnkiDeckName: (v: string) => void;
   onUpdateAnkiNoteType: (v: string) => void;
-  onUpdateAnkiMediaPath: (v: string) => void;
 }
 
 const props = defineProps<Props>();

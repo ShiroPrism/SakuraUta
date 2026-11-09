@@ -503,7 +503,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           ankiConnectUrl: settings.ankiConnectUrl.value,
           ankiDeckName: settings.ankiDeckName.value,
           ankiNoteType: settings.ankiNoteType.value,
-          ankiMediaPath: settings.ankiMediaPath.value,
           // TTS 设置本体（引擎路径手填 / 声线 / 语速）；引擎与模型的运行时状态
           // 由 SettingsPanel 内的 TtsSettingsPanel 自取自持，不走这张表。
           ttsEnginePath: settings.ttsEnginePath.value,
@@ -525,7 +524,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onRemoveLyricsDir: settings.removeLyricsDir,
           onBrowseVideoDir: settings.browseVideoDir,
           onRemoveVideoDir: settings.removeVideoDir,
-          onBrowseAnkiMediaPath: settings.browseAnkiMediaPath,
           onApplySearchHistoryLimit: search.applySearchHistoryLimit,
           onPersist: shell.persistUiSettings,
           'onUpdate:searchHistoryLimit': shell.onUpdateSearchHistoryLimit,
@@ -562,9 +560,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           },
           'onUpdate:ankiNoteType': (value: string) => {
             settings.ankiNoteType.value = value;
-          },
-          'onUpdate:ankiMediaPath': (value: string) => {
-            settings.ankiMediaPath.value = value;
           }
         };
       default:

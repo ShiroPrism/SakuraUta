@@ -49,10 +49,10 @@ const VALID_PAYLOAD = {
   deckName: 'eggrolls-JLPT10k-v3',
   noteType: '',
   ankiConnectUrl: 'http://localhost:8765',
-  mediaPath: '',
   audioFilePath: '',
   audioStartSec: 12.3,
-  audioEndSec: 14.3
+  audioEndSec: 14.3,
+  songVolumeGain: 0.1
 };
 
 function makeCtx(overrides = {}) {
@@ -91,6 +91,7 @@ test('合法 body → 200 + AnkiSubmitResult，且服务端补全 audioFilePath�
   assert.equal(res.statusCode, 200);
   assert.deepEqual(res.json(), { status: 'added', message: '已创建新笔记（VocabKanji: 可愛い）', noteId: 42 });
   assert.equal(received.audioFilePath, 'F:/music/song-1.flac');
+  assert.equal(received.songVolumeGain, 0.1);
   assert.equal(received.baseForm, '可愛い');
 });
 
@@ -154,7 +155,8 @@ test('body 形状非法（缺字段 / 类型不对 / selectedLines 非数组）�
     { ...VALID_PAYLOAD, selectedLines: 'not-an-array' },
     { ...VALID_PAYLOAD, selectedLines: [{ time: '12.3', rawText: '可愛い' }] },
     { ...VALID_PAYLOAD, audioStartSec: '12.3' },
-    { ...VALID_PAYLOAD, mediaPath: null }
+    { ...VALID_PAYLOAD, songVolumeGain: '0.1' },
+    { ...VALID_PAYLOAD, songVolumeGain: 1.2 }
   ];
   for (const body of invalidBodies) {
     const res = makeResponse();
@@ -162,6 +164,36 @@ test('body 形状非法（缺字段 / 类型不对 / selectedLines 非数组）�
     assert.equal(handled, true);
     assert.equal(res.statusCode, 400, JSON.stringify(body));
     assert.equal(typeof res.json().error, 'string');
+  }
+});
+
+test('旧客户端残留的 mediaPath 字段被忽略（媒体改由 AnkiConnect storeMediaFile 登记）', async () => {
+  // 旧 renderer 真的会带一个字符串路径（旧表单里的 collection.media 目录）；null 是脏数据形态。
+  // 两种都必须既不导致 400、也不出现在转交给 service 的 payload 里 —— 只要有人把 mediaPath
+  // 重新加回 stringFields 校验或返回对象，这两个断言就会红。
+  const legacyValues = ['C:/Users/me/AppData/Roaming/Anki2/User 1/collection.media', null];
+  for (const legacyMediaPath of legacyValues) {
+    const res = makeResponse();
+    let received = null;
+    const ctx = makeCtx({
+      submitAnkiCard: async (payload) => {
+        received = payload;
+        return { status: 'added', message: 'ok', noteId: 1 };
+      }
+    });
+
+    const handled = await handleAnkiCardsRequest(
+      makeRequest({ body: { ...VALID_PAYLOAD, mediaPath: legacyMediaPath } }),
+      res,
+      ctx
+    );
+
+    assert.equal(handled, true);
+    assert.equal(res.statusCode, 200, JSON.stringify(legacyMediaPath));
+    assert.equal('mediaPath' in received, false);
+    // 去掉一个字段不影响其余字段的补全与透传。
+    assert.equal(received.songId, VALID_PAYLOAD.songId);
+    assert.equal(received.audioFilePath, 'F:/music/song-1.flac');
   }
 });
 

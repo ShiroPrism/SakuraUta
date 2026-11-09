@@ -221,8 +221,8 @@
       :hit-time="currentAnkiTarget.hitTime"
       :anki-connect-url="ankiConnectUrl"
       :anki-deck-name="ankiDeckName"
-      :anki-media-path="ankiMediaPath"
       :anki-note-type="ankiNoteType"
+      :song-volume-gain="songVolume"
       @close="closeAnkiModal"
       @submit="handleAnkiSubmit"
     />
@@ -814,7 +814,6 @@ const prefs = useUiPreferences({
   settingsLyricsDirs: settings.settingsLyricsDirs,
   ankiConnectUrl: settings.ankiConnectUrl,
   ankiDeckName: settings.ankiDeckName,
-  ankiMediaPath: settings.ankiMediaPath,
   ankiNoteType: settings.ankiNoteType
 });
 
@@ -1400,7 +1399,8 @@ const playMultipleSegments = (segments: { start: number; end: number | null }[],
 
 const loopMultipleSegments = (segments: { start: number; end: number | null }[], key: string) =>
   loopMultipleSegmentsInSong(segments, key, audio.playingSongId.value);
-const { isRebuilding, rebuildStatus, ankiConnectUrl, ankiDeckName, ankiMediaPath, ankiNoteType } = settings;
+const { isRebuilding, rebuildStatus, ankiConnectUrl, ankiDeckName, ankiNoteType } = settings;
+const { songVolume } = audio;
 
 // ── 5. RouterView 绑定表（ADR-0021）───────────────────────────────────────────
 const viewBindings = useViewBindings({

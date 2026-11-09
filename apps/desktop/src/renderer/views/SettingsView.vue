@@ -17,7 +17,6 @@
           :anki-connect-url="ankiConnectUrl"
           :anki-deck-name="ankiDeckName"
           :anki-note-type="ankiNoteType"
-          :anki-media-path="ankiMediaPath"
           :tts-engine-path="ttsEnginePath"
           :tts-voice-id="ttsVoiceId"
           :tts-speed="ttsSpeed"
@@ -35,7 +34,6 @@
           :on-remove-lyrics-dir="onRemoveLyricsDir"
           :on-browse-video-dir="onBrowseVideoDir"
           :on-remove-video-dir="onRemoveVideoDir"
-          :on-browse-anki-media-path="onBrowseAnkiMediaPath"
           :on-apply-search-history-limit="onApplySearchHistoryLimit"
           :on-persist="onPersist"
           :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
@@ -50,7 +48,6 @@
           :on-update-anki-connect-url="(v) => $emit('update:ankiConnectUrl', v)"
           :on-update-anki-deck-name="(v) => $emit('update:ankiDeckName', v)"
           :on-update-anki-note-type="(v) => $emit('update:ankiNoteType', v)"
-          :on-update-anki-media-path="(v) => $emit('update:ankiMediaPath', v)"
         />
       </div>
     </div>
@@ -84,7 +81,6 @@ interface Props {
   ankiConnectUrl: string;
   ankiDeckName: string;
   ankiNoteType: string;
-  ankiMediaPath: string;
   ttsEnginePath: string;
   ttsVoiceId: string;
   ttsSpeed: number;
@@ -103,7 +99,6 @@ interface Props {
   onRemoveLyricsDir: (dir: string) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
-  onBrowseAnkiMediaPath: () => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
 }
@@ -126,6 +121,5 @@ defineEmits<{
   'update:ankiConnectUrl': [value: string];
   'update:ankiDeckName': [value: string];
   'update:ankiNoteType': [value: string];
-  'update:ankiMediaPath': [value: string];
 }>();
 </script>

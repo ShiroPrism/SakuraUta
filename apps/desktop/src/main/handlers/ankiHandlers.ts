@@ -38,7 +38,6 @@ function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | 
     'deckName',
     'noteType',
     'ankiConnectUrl',
-    'mediaPath',
     'audioFilePath'
   ] as const;
   for (const field of stringFields) {
@@ -46,7 +45,14 @@ function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | 
       return null;
     }
   }
-  if (typeof body.audioStartSec !== 'number' || typeof body.audioEndSec !== 'number') {
+  if (
+    typeof body.audioStartSec !== 'number' ||
+    typeof body.audioEndSec !== 'number' ||
+    typeof body.songVolumeGain !== 'number' ||
+    !Number.isFinite(body.songVolumeGain) ||
+    body.songVolumeGain < 0 ||
+    body.songVolumeGain > 1
+  ) {
     return null;
   }
   if (!Array.isArray(body.selectedLines) || !body.selectedLines.every(isAnkiLyricLine)) {
@@ -61,10 +67,10 @@ function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | 
     deckName: body.deckName as string,
     noteType: body.noteType as string,
     ankiConnectUrl: body.ankiConnectUrl as string,
-    mediaPath: body.mediaPath as string,
     audioFilePath: body.audioFilePath as string,
     audioStartSec: body.audioStartSec as number,
-    audioEndSec: body.audioEndSec as number
+    audioEndSec: body.audioEndSec as number,
+    songVolumeGain: body.songVolumeGain as number
   };
 }
 

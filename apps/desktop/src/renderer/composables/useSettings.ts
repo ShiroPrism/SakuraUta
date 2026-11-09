@@ -83,7 +83,6 @@ export function useSettings(options: UseSettingsOptions) {
   // Anki settings
   const ankiConnectUrl = ref('http://localhost:8765');
   const ankiDeckName = ref('eggrolls-JLPT10k-v3');
-  const ankiMediaPath = ref('');
   const ankiNoteType = ref('eggrolls-JLPT10k-v3');
 
   // TTS 设置（settings.json `tts` 节）：引擎路径手填（空串 = 自动探测）、声线 id、语速。
@@ -295,22 +294,6 @@ export function useSettings(options: UseSettingsOptions) {
     options.persistUiSettings();
   };
 
-  const browseAnkiMediaPath = async () => {
-    if (!window.okashi?.pickLibraryDirectory) {
-      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
-      return;
-    }
-    try {
-      const selectedPath = await window.okashi.pickLibraryDirectory();
-      if (selectedPath) {
-        ankiMediaPath.value = selectedPath;
-        options.persistUiSettings();
-      }
-    } catch (pickError) {
-      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
-    }
-  };
-
   /**
    * TTS 设置的写入（patch 语义，任意子集；独立于 `/api/settings/library`，**不触发重建**）。
    * 回包是服务端归一化后的最新值，直接覆盖本地三个 ref。返回值供调用方决定要不要
@@ -357,7 +340,6 @@ export function useSettings(options: UseSettingsOptions) {
     rebuildStatus,
     ankiConnectUrl,
     ankiDeckName,
-    ankiMediaPath,
     ankiNoteType,
     ttsEnginePath,
     ttsVoiceId,
@@ -370,7 +352,6 @@ export function useSettings(options: UseSettingsOptions) {
     removeAudioDir,
     removeLyricsDir,
     removeVideoDir,
-    browseAnkiMediaPath,
     loadBackendSettings,
     loadRebuildStatus,
     startRebuildPolling,

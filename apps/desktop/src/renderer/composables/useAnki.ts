@@ -15,10 +15,10 @@ function toPlainAnkiPayload(payload: AnkiCardPayload): AnkiCardPayload {
     deckName: String(payload.deckName ?? ''),
     noteType: String(payload.noteType ?? ''),
     ankiConnectUrl: String(payload.ankiConnectUrl ?? ''),
-    mediaPath: String(payload.mediaPath ?? ''),
     audioFilePath: String(payload.audioFilePath ?? ''),
     audioStartSec: Number(payload.audioStartSec),
-    audioEndSec: Number(payload.audioEndSec)
+    audioEndSec: Number(payload.audioEndSec),
+    songVolumeGain: Number(payload.songVolumeGain ?? 1)
   };
 }
 

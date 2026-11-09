@@ -12,10 +12,11 @@ export interface AnkiCardPayload {
   deckName: string;
   noteType: string;
   ankiConnectUrl: string;
-  mediaPath: string;
   audioFilePath: string;
   audioStartSec: number;
   audioEndSec: number;
+  /** 播放时的有效线性增益（主控 × 歌曲音量补偿，已钳位 0..1）；切片按它缩放，所听即所得。 */
+  songVolumeGain: number;
 }
 
 export type AnkiSubmitStatus = 'added' | 'appended' | 'error';

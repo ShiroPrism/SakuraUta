@@ -1,34 +1,24 @@
 <template>
-  <Teleport to="body">
-    <!-- Backdrop -->
-    <div class="fixed inset-0 z-40 bg-black/50" @click="handleClose"></div>
-
-    <!-- Modal -->
-    <div
-      class="fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-[540px] max-w-[95vw] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_20px_60px_rgba(0,0,0,0.5)]"
+  <Dialog :open="visible" @update:open="handleDialogOpenChange">
+    <DialogScrollContent
+      class="my-0 flex max-h-[85vh] w-full max-w-[calc(100vw-2rem)] min-h-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]"
     >
-      <!-- Header -->
-      <div class="flex items-start justify-between border-b border-[var(--ok-divider)] px-6 py-4">
-        <div class="flex-1 pr-4">
-          <div class="flex items-baseline gap-3">
-            <span class="text-2xl font-bold text-[var(--ok-text-primary)]">{{ baseForm }}</span>
-            <span
-              v-if="reading"
-              class="rounded-full bg-[var(--ok-brand-subtle)] px-2.5 py-0.5 text-sm text-[var(--ok-brand-text)]"
-            >
-              {{ reading }}
-            </span>
-          </div>
-          <p class="mt-1 text-xs text-[var(--ok-text-muted)]">选择歌词行作为例句，将制入 Anki 卡片</p>
+      <DialogHeader class="shrink-0 gap-1 border-b border-[var(--ok-divider)] px-6 py-4 pr-14 text-left">
+        <div class="flex items-baseline gap-3">
+          <DialogTitle class="text-2xl leading-tight font-bold text-[var(--ok-text-primary)]">{{
+            baseForm
+          }}</DialogTitle>
+          <span
+            v-if="reading"
+            class="rounded-full bg-[var(--ok-brand-subtle)] px-2.5 py-0.5 text-sm text-[var(--ok-brand-text)]"
+          >
+            {{ reading }}
+          </span>
         </div>
-        <button
-          class="grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
-          aria-label="关闭"
-          @click="handleClose"
-        >
-          <X class="h-4 w-4" />
-        </button>
-      </div>
+        <DialogDescription class="text-xs text-[var(--ok-text-muted)]">
+          选择歌词行作为例句，将制入 Anki 卡片
+        </DialogDescription>
+      </DialogHeader>
 
       <!-- Quick range selector -->
       <div class="flex items-center gap-2 border-b border-[var(--ok-divider)] px-6 py-2.5">
@@ -50,7 +40,7 @@
       </div>
 
       <!-- Lyric list -->
-      <div class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div ref="lyricListRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
         <div v-if="isLoadingLyrics" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">加载歌词中...</div>
         <div v-else-if="displayLines.length === 0" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
           该歌曲暂无歌词数据
@@ -59,6 +49,8 @@
           <label
             v-for="line in displayLines"
             :key="line.time"
+            :data-line-time="line.time"
+            :data-hit-line="isHitLine(line.time) ? 'true' : undefined"
             class="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 transition"
             :class="[
               selectedTimes.has(line.time)
@@ -142,13 +134,14 @@
       >
         {{ submitFeedback.message }}
       </div>
-    </div>
-  </Teleport>
+    </DialogScrollContent>
+  </Dialog>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
-import { Layers, X } from '@lucide/vue';
+import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { Layers } from '@lucide/vue';
+import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '../ui/dialog';
 import { ClearInputButton } from '../ui/input';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
 import type { DisplayLyricLine } from '../../types/lyrics.js';
@@ -178,6 +171,7 @@ const isLoadingLyrics = ref(false);
 const allLines = ref<AnkiLyricLine[]>([]);
 const timingDisplayLines = ref<DisplayLyricLine[]>([]);
 const selectedTimes = ref(new Set<number>());
+const lyricListRef = ref<HTMLDivElement | null>(null);
 const isSubmitting = ref(false);
 const localDeckName = ref(props.ankiDeckName);
 const submitFeedback = ref<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -223,6 +217,18 @@ function clearSelection() {
   selectedTimes.value = new Set();
 }
 
+function scrollToHitLine() {
+  const container = lyricListRef.value;
+  if (!container) return;
+  const target = container.querySelector<HTMLElement>(`[data-line-time="${props.hitTime}"]`);
+  if (!target) return;
+
+  const containerRect = container.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const delta = targetRect.top - containerRect.top - (container.clientHeight - targetRect.height) / 2;
+  container.scrollTop = Math.max(0, container.scrollTop + delta);
+}
+
 async function loadLyrics() {
   const songId = props.songId.trim();
   if (!songId) return;
@@ -248,6 +254,9 @@ async function loadLyrics() {
   } finally {
     isLoadingLyrics.value = false;
   }
+
+  await nextTick();
+  scrollToHitLine();
 }
 
 async function handleSubmit() {
@@ -285,6 +294,12 @@ function handleClose() {
   emit('close');
 }
 
+function handleDialogOpenChange(open: boolean) {
+  if (!open) {
+    handleClose();
+  }
+}
+
 function setFeedback(type: 'success' | 'error', message: string) {
   isSubmitting.value = false;
   submitFeedback.value = { type, message };
@@ -312,21 +327,10 @@ watch(
   }
 );
 
-const handleKeydown = (e: KeyboardEvent) => {
-  if (e.key === 'Escape' && props.visible) {
-    handleClose();
-  }
-};
-
 onMounted(() => {
-  document.addEventListener('keydown', handleKeydown);
   if (props.visible) {
     localDeckName.value = props.ankiDeckName;
     loadLyrics();
   }
-});
-
-onUnmounted(() => {
-  document.removeEventListener('keydown', handleKeydown);
 });
 </script>

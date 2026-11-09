@@ -1,0 +1,5 @@
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 域验证事实源：错误模型、形状测试入口与『不做 e2e』决定"}
+{"file": "docs/adr/0039-architecture-closure.md", "reason": "Anki HTTP-first 边界、handler transport-only、债务条目 1（mediaPath 客户端传参）"}
+{"file": ".trellis/tasks/11-09-anki-audio-slice-registration/research/ankiconnect-media-api.md", "reason": "storeMediaFile / getMediaDirPath / deleteMediaFile 契约与本机故障取证"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "useUiPreferences 是 localStorage 唯一读写点；删除偏好需同时清理 persist / restore"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "payload 形状变化须同步 backend contract 与 renderer 声明"}

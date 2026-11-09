@@ -1,0 +1,5 @@
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "校验错误模型与测试入口是否仍与实现一致"}
+{"file": "docs/adr/0039-architecture-closure.md", "reason": "校验 Anki 链路仍遵守 HTTP-first / transport-only / 200 领域结果约定"}
+{"file": ".trellis/tasks/11-09-anki-audio-slice-registration/research/ankiconnect-media-api.md", "reason": "校验 storeMediaFile 返回值与清理策略的实现依据"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "校验设置链删除后 useUiPreferences 仍为唯一读写点且无残留键"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "校验跨层 payload 形状同步、无隐式假设"}

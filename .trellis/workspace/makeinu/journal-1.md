@@ -1903,3 +1903,27 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 65: Anki 弹窗重构：共享 Dialog、选行与列表精修
+<!-- trellis-session: v=2 fp=87e2f68af9cde9eb -->
+
+**Date**: 2026-11-09
+**Task**: Anki 弹窗重构：共享 Dialog、选行与列表精修
+**Branch**: `main`
+
+### Summary
+
+AnkiCardDialog 迁入 components/anki 并复用 DialogScrollContent：overlay 覆盖底栏、200ms 入场、focus trap/Esc/外点关闭、焦点归还；打开自动定位命中行。后续 0.64.3：±N 快选改为替换（selectRangeTimes + 4 例单测）；删除 Back 预览并将空间还给列表（403→486 / 621→703），列表项 8px 卡片、选中 brand token、命中徽标、译文同列、已选行数；修复搜索历史隐藏测量副本导致的搜词页横向滚动（overflow-clip）。验证：typecheck/architecture/check:renderer 363/362/1/build 全绿；Electron 1920 证据。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0c8b18f` | refactor(desktop): 抽离 AnkiCardDialog 到 feature 目录 |
+| `a919536` | fix(desktop): Anki 弹窗复用共享 Dialog 并定位命中行 (0.64.2) |
+| `be1fb85` | fix(desktop): Anki 弹窗选行与列表精修、搜索横向滚动修复 (0.64.3) |
+
+### Status
+
+[OK] **Completed**

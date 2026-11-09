@@ -12,7 +12,7 @@ import type { SidebarItem } from './types/ui.js';
 
 /**
  * 顶层路由（ADR-0021）：router 只负责 sidebar 级页面切换；
- * 弹窗（NowPlayingOverlay/QueuePanel/AnkiCardModal）与底部播放条不属于路由。
+ * 弹窗（NowPlayingOverlay/QueuePanel/AnkiCardDialog）与底部播放条不属于路由。
  * 路由 name 复用既有 ViewId 值，SidebarNav / PAGE_TITLES 等按 name 对齐。
  *
  * 这里的路由表与 `SIDEBAR_ITEMS` 是**同一份视图清单**：`/` 只是重定向、不占 name，

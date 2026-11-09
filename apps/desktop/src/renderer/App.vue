@@ -210,10 +210,10 @@
       @remove="removeQueueItem"
     />
 
-    <!-- Anki Card Modal -->
-    <AnkiCardModal
+    <!-- Anki Card Dialog -->
+    <AnkiCardDialog
       v-if="isAnkiModalOpen && currentAnkiTarget"
-      ref="ankiModalRef"
+      ref="ankiDialogRef"
       :visible="isAnkiModalOpen"
       :base-form="currentAnkiTarget.baseForm"
       :reading="currentAnkiTarget.reading"
@@ -256,7 +256,7 @@ import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
 import RebuildBanner from './components/navigation/RebuildBanner.vue';
 import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
 import QueuePanel from './components/QueuePanel.vue';
-import AnkiCardModal from './components/AnkiCardModal.vue';
+import AnkiCardDialog from './components/anki/AnkiCardDialog.vue';
 import { useAppNavigation } from './composables/useAppNavigation.js';
 import { useAppearance } from './composables/useAppearance.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
@@ -1259,16 +1259,16 @@ const setLyricsContextMenuRef = (element: Element | ComponentPublicInstance | nu
 };
 
 // ── 3. Anki 提交反馈（弹窗内部状态 + 提交结果）────────────────────────────────
-const ankiModalRef = ref<InstanceType<typeof AnkiCardModal> | null>(null);
+const ankiDialogRef = ref<InstanceType<typeof AnkiCardDialog> | null>(null);
 
 const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
   const result = await submitAnkiCard(payload);
   if (result.status === 'error') {
-    ankiModalRef.value?.setFeedback('error', result.message);
+    ankiDialogRef.value?.setFeedback('error', result.message);
   } else {
     const msg =
       result.status === 'appended' ? `✓ 已追加例句（${payload.baseForm}）` : `✓ 已创建新卡片（${payload.baseForm}）`;
-    ankiModalRef.value?.setFeedback('success', msg);
+    ankiDialogRef.value?.setFeedback('success', msg);
     setTimeout(() => closeAnkiModal(), 1800);
   }
 };

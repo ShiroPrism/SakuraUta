@@ -149,12 +149,12 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Layers, X } from '@lucide/vue';
-import { ClearInputButton } from './ui/input';
+import { ClearInputButton } from '../ui/input';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
-import type { DisplayLyricLine } from '../types/lyrics.js';
-import { apiClient, apiGet } from '../utils/apiClient.js';
-import { buildDisplayLyricLines } from '../utils/lyricLines.js';
-import { getAnkiAudioRange } from '../utils/ankiAudioRange.js';
+import type { DisplayLyricLine } from '../../types/lyrics.js';
+import { apiClient, apiGet } from '../../utils/apiClient.js';
+import { buildDisplayLyricLines } from '../../utils/lyricLines.js';
+import { getAnkiAudioRange } from '../../utils/ankiAudioRange.js';
 
 interface Props {
   visible: boolean;

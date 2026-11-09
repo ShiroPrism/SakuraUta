@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 63
-- **Last Active**: 2026-11-05
+- **Total Sessions**: 64
+- **Last Active**: 2026-11-09
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1883 | Active |
+| `journal-1.md` | ~1905 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 64 | 2026-11-09 | Anki 音频切片：媒体注册、区间对齐与所听即得导出 | `98899fc` | `main` |
 | 63 | 2026-11-05 | 顶层视图状态保留与滚动恢复 | `5868d93` | `main` |
 | 62 | 2026-11-05 | 搜索结果后端分页与命中队列按需续页 | `cce3a7e` | `main` |
 | 61 | 2026-11-04 | 日语专用 NLP 与全语言原文搜索 | `5aa24d7` | `main` |

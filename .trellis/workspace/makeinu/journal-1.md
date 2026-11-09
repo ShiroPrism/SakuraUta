@@ -1881,3 +1881,25 @@ Added a compact progress-bar chapter marker that previews the current audio lyri
 ### Status
 
 [OK] **Completed**
+
+
+## Session 64: Anki 音频切片：媒体注册、区间对齐与所听即得导出
+<!-- trellis-session: v=2 fp=655012535b004dd6 -->
+
+**Date**: 2026-11-09
+**Task**: Anki 音频切片：媒体注册、区间对齐与所听即得导出
+**Branch**: `main`
+
+### Summary
+
+修复 mediaPath 留空时静默不出音频：切片经 AnkiConnect storeMediaFile 登记媒体库，删除手填 collection.media 设置；音频成为制卡必经步骤。切片区间复用 getDisplayLineEndTime，与影子跟读同起止（ffprobe 2.038s/0.731s，无 padding）。导出按 audio.songVolume（主控×歌曲补偿，钳位 0..1）缩放，volumedetect 实测 gain=1/0.1 差 20 dB。真实 Anki E2E：added+appended、媒体 dirty=1、临时笔记/媒体/牌组已清理。门禁：typecheck/architecture/check:renderer 359/358/1、build 全绿；版本 0.64.1。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `98899fc` | fix(desktop): Anki 制卡音频切片注册与所听即得导出 (0.64.1) |
+
+### Status
+
+[OK] **Completed**

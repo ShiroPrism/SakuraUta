@@ -75,7 +75,10 @@
     </div>
 
     <!-- 历史是输入后的次级层：无外框卡片，只用分隔线与更轻的 chip -->
-    <div v-if="props.searchHistory.length > 0" class="relative border-t border-[var(--ok-divider)] pt-3">
+    <div
+      v-if="props.searchHistory.length > 0"
+      class="relative overflow-clip border-t border-[var(--ok-divider)] pt-3 [overflow-clip-margin:6px]"
+    >
       <div class="mb-2 flex items-center justify-between gap-3">
         <span class="text-[11px] font-medium text-[var(--ok-text-muted)]">
           最近搜索 · {{ props.searchMode === 'raw' ? '原文' : '词汇' }}

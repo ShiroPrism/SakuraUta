@@ -31,8 +31,11 @@
         >
           ±{{ range }} 行
         </button>
+        <span class="ml-auto text-xs tabular-nums text-[var(--ok-text-muted)]">
+          已选 {{ selectedLines.length }} 行
+        </span>
         <button
-          class="ml-auto cursor-pointer text-xs text-[var(--ok-text-muted)] transition hover:text-[var(--ok-text-secondary)]"
+          class="cursor-pointer text-xs text-[var(--ok-text-muted)] transition hover:text-[var(--ok-text-secondary)]"
           @click="clearSelection"
         >
           清除
@@ -45,57 +48,48 @@
         <div v-else-if="displayLines.length === 0" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
           该歌曲暂无歌词数据
         </div>
-        <div v-else class="space-y-1">
+        <div v-else class="space-y-1.5">
           <label
             v-for="line in displayLines"
             :key="line.time"
             :data-line-time="line.time"
             :data-hit-line="isHitLine(line.time) ? 'true' : undefined"
-            class="flex cursor-pointer items-start gap-3 rounded-lg px-3 py-2 transition"
-            :class="[
+            class="flex cursor-pointer items-start gap-3 rounded-[8px] border px-3.5 py-2.5 transition-colors"
+            :class="
               selectedTimes.has(line.time)
-                ? 'border border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] bg-[var(--ok-brand-subtle)]'
-                : 'border border-transparent hover:bg-[var(--ok-control-hover)]',
-              isHitLine(line.time)
-                ? 'shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-brand-text)_40%,transparent)]'
-                : ''
-            ]"
+                ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
+                : 'border-transparent hover:bg-[var(--ok-surface-3)]'
+            "
           >
             <input
               type="checkbox"
-              class="mt-0.5 h-4 w-4 shrink-0 accent-[var(--ok-brand)]"
+              class="mt-[3px] h-4 w-4 shrink-0 cursor-pointer accent-[var(--ok-brand)]"
               :checked="selectedTimes.has(line.time)"
               @change="toggleLine(line.time)"
             />
             <div class="min-w-0 flex-1">
-              <div class="flex items-baseline gap-2">
+              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <span
-                  class="text-sm leading-relaxed"
-                  :class="isHitLine(line.time) ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-secondary)]'"
+                  class="text-sm leading-6"
+                  :class="
+                    selectedTimes.has(line.time) || isHitLine(line.time)
+                      ? 'text-[var(--ok-text-primary)]'
+                      : 'text-[var(--ok-text-secondary)]'
+                  "
                   >{{ line.rawText }}</span
                 >
+                <span
+                  v-if="isHitLine(line.time)"
+                  class="rounded-[4px] border border-[var(--ok-brand-muted)] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[var(--ok-brand-text)]"
+                >
+                  命中
+                </span>
               </div>
-              <div v-if="line.translationText" class="mt-0.5 pl-[3.25rem] text-xs text-[var(--ok-text-muted)]">
+              <div v-if="line.translationText" class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
                 {{ line.translationText }}
               </div>
             </div>
           </label>
-        </div>
-      </div>
-
-      <!-- Back preview -->
-      <div v-if="selectedLines.length > 0" class="border-t border-[var(--ok-divider)] px-6 py-3">
-        <p class="mb-1 text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">Back 预览（例句）</p>
-        <div
-          class="rounded-lg bg-[var(--ok-control-bg)] px-3 py-2 text-sm leading-relaxed text-[var(--ok-text-secondary)]"
-        >
-          <div v-for="(line, i) in selectedLines" :key="line.time">
-            <span>{{ line.rawText }}</span>
-            <span v-if="line.translationText" class="ml-2 text-xs text-[var(--ok-text-muted)]">{{
-              line.translationText
-            }}</span>
-            <br v-if="i < selectedLines.length - 1" />
-          </div>
         </div>
       </div>
 
@@ -148,6 +142,7 @@ import type { DisplayLyricLine } from '../../types/lyrics.js';
 import { apiClient, apiGet } from '../../utils/apiClient.js';
 import { buildDisplayLyricLines } from '../../utils/lyricLines.js';
 import { getAnkiAudioRange } from '../../utils/ankiAudioRange.js';
+import { selectRangeTimes } from '../../utils/ankiLyricSelection.js';
 
 interface Props {
   visible: boolean;
@@ -203,14 +198,10 @@ function toggleLine(time: number) {
 }
 
 function selectRange(range: number) {
-  const lines = allLines.value;
-  const hitIdx = lines.findIndex((l) => l.time === props.hitTime);
-  if (hitIdx === -1) return;
-  const next = new Set(selectedTimes.value);
-  for (let i = Math.max(0, hitIdx - range); i <= Math.min(lines.length - 1, hitIdx + range); i++) {
-    next.add(lines[i].time);
+  const next = selectRangeTimes(allLines.value, props.hitTime, range);
+  if (next) {
+    selectedTimes.value = next;
   }
-  selectedTimes.value = next;
 }
 
 function clearSelection() {

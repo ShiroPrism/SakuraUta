@@ -104,6 +104,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   退出登录只撤销账号会话与 `netease-session` 优先通道，匿名 / gdstudio 仍按既有链可取源；
   已缓存音频按 songId 保留、不随账号退出删除（ADR-0045）。
 - **`LyricsMetadataPanel` 在两种上下文里复用**：搜索页传 `selectedEntryTime`（定位 + 高亮），全屏播放面板不传。不要为搜索页另建歌词列表组件。命中高亮遵守 `DESIGN.md` 的「Components → Search Results」选中态形制（brand-subtle 底 + brand-text + 可选 brand-muted 边，**不用彩色侧边竖条**）并带非颜色线索（文字标记 + `aria-current`）。
+- **歌词元信息分词模式与词卡制卡（0.65.0）**：词元只读索引 `lyric_tokens`（`/api/lyrics-metadata` entries 的 `tokens`，与 `/api/line-tokens` 同源），renderer 不得再分词；点词元打开 `WordDetailPopup`，只有带 `songId + 行时间` 的弹窗才显示「制卡」。「制卡」走 `dismissWordPopup()`（放弃释义暂停、**不恢复**）→ `nextTick` → Anki 弹窗；搜索命中行/播放队列卡的旧 Anki 入口保留。词块视觉按 `DESIGN.md` §Lyrics Metadata Tokens（统一 `surface-2` 底、无边框；词性仅文字色分层）；歌词阅读面用 `--ok-surface-1` 纸面。回归：`apps/desktop/tests/metadata-romaji.test.mjs`、`tests/check-playback-interlude.mjs`。
 - 歌词行与歌词元信息**各只有一份缓存**，均按 songId 归属（`useSongLyrics.ensureSongLines` / `useLyricsMetadata.ensureLyricsMetadata`）。不要为某个界面新开第二份。
 - **播放进度歌词预览**：`PlayerProgressBar.vue` 只有一个 hover / 拖动提示容器，时间与原文共用该气泡；当前媒体的展示行由 `App.vue` 投影、经 `BottomPlayerBar.vue` 透传（音频 `displayedSongLines`、视频 `videoDisplayLines`），组件内不得自行判媒体或取数。选行必须复用 `utils/lyricLines.ts` 的 `findLineIndexAtOrBefore`，但预览走 `findDisplayLineTextAtOrBefore`：后者要先排除“早于首行”，不能继承播放侧按首行兜底的行为。只显示 `rawText`，不得读取译文、罗马音或注音；原文最多两行，气泡按实测宽度夹边，`pointercancel` 必须释放捕获并清提示。回归入口 `apps/desktop/tests/progress-lyric-preview.test.mjs`。
 - 展示行构造（同时间戳合并）、罗马音查表与音频 URL 拼接各只有一处实现：`utils/lyricLines.ts`、`utils/audioUrl.ts`。

@@ -78,6 +78,11 @@ components:
     textColor: "{colors.text-primary}"
     rounded: "{rounded.lg}"
     padding: "12px 10px"
+  token-block:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text-primary}"
+    rounded: "{rounded.sm}"
+    padding: "4px 8px"
   tab-active:
     backgroundColor: "{colors.brand-subtle}"
     textColor: "{colors.brand-text}"
@@ -262,6 +267,22 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Romaji / Translation:** `{colors.text-secondary}`，比原文低一级，不抢主句注意力。
 - **Focus:** 点击行与键盘焦点必须有稳定可见的 2px 品牌环。
 - **Stability:** 当前句、试听状态与标签不能改变行高或让歌词横向位移；状态文字放在预留槽位。
+
+### Lyrics Metadata Tokens
+
+- **Reading Surface:** 歌词元信息面板的歌词区域使用 `{colors.surface-1}` 纸面；顶部工具条仍是 `{colors.surface-2}`。不要再把阅读面做成 `surface-2`，否则词块与背景同色。
+- **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分实词 / 语法词。
+- **Hierarchy by Type:** 词形文字色承担三档层级：实词 `{colors.text-primary}`、助词/助动词 `{colors.text-secondary}`、其他 `{colors.text-muted}`；读音与词性标签继续使用 `--ok-token-*` 兼容 token。
+- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签仍使用大词卡（`{colors.surface-2}` + 完整 POS 徽标），不套用本词块的三档文字色。
+- **State:** 命中行用 `{colors.brand-subtle}` 洗层 + `{colors.brand-muted}` 边 + 「命中」文字标记；不要把命中做成词块背景分档。
+
+### Word Detail Popup
+
+- **Header:** 词形/读音居左（`min-w-0 flex-1`），右上只放**圆形音频图标按钮**（TTS，无文字标签；离线置灰 + tooltip 引导到设置页）；词性 / 辞书形 chips 在下一行。
+- **Anki Action:** 「Anki」是 brand 填充的小号主按钮（Layers +「Anki」），固定在词性 / 辞书形 chips 行的最右侧（音频图标下方）；只有 `canCreateCard` 时出现，不做整宽 footer。
+- **No Close Button:** 不提供右上角关闭 X（与 Yomitan 网页版一致）；点击遮罩或 Esc 关闭。
+- **Loading:** 头部、音频与 chips 在词典结果加载期间保持可见，只有正文显示加载态。
+- **Body:** 词典结果分组；无结果提示；正文只在弹窗内部滚动。
 
 ### Search Results
 

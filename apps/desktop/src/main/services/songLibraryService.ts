@@ -25,7 +25,7 @@ import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryS
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexReadOnce, openIndexWrite } from './indexDb.js';
 import { resolveLineTokenRows } from './lineTokenLookup.js';
-import { readPerTokenRomajiByTime } from './metadataRomaji.js';
+import { readPerTokenDataByTime, type PerTokenLineData } from './metadataRomaji.js';
 import { SONG_LINES_SQL } from './songLinesQuery.js';
 
 // 连接与 schema 收敛统一走 `indexDb`（ADR-0038 决策 2）；本模块只读/短写，不自己 open。
@@ -487,20 +487,22 @@ export async function handleLyricsMetadata(songId: string) {
   }
 
   // 面板的句级罗马音必须与左侧分词面板同源：按 `lyric_tokens` 的 token 边界整词转换，
-  // 不能沿用 `/api/song-lines` 的逐假名单位口径（ADR-0033）。
+  // 不能沿用 `/api/song-lines` 的逐假名单位口径（ADR-0033）。词元与罗马音出自同一次
+  // 整首读取，行内分词模式不必另开请求。
   const db = openIndexReadOnce(currentDbPath);
-  let romajiByTime: Record<string, string> = {};
+  let dataByTime: Record<string, PerTokenLineData> = {};
   try {
-    romajiByTime = readPerTokenRomajiByTime(db, songId);
+    dataByTime = readPerTokenDataByTime(db, songId);
   } finally {
     db.close();
   }
   return {
+    songId,
     ...metadata,
-    entries: metadata.entries.map((entry) => ({
-      ...entry,
-      romajiText: romajiByTime[entry.time.toFixed(3)]
-    }))
+    entries: metadata.entries.map((entry) => {
+      const line = dataByTime[entry.time.toFixed(3)];
+      return { ...entry, romajiText: line?.romajiText, tokens: line?.tokens };
+    })
   };
 }
 

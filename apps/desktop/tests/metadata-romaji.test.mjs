@@ -1,8 +1,8 @@
 /**
- * 歌词元信息面板的罗马音口径（ADR-0033）。
+ * 歌词元信息面板的逐行数据（ADR-0033）。
  *
- * 必须按 `lyric_tokens` 的 token 边界整词合并，与左侧分词面板同源；
- * 不得复用 `/api/song-lines` 的逐假名单位罗马音。
+ * 罗马音必须按 `lyric_tokens` 的 token 边界整词合并，与左侧分词面板同源；
+ * 不得复用 `/api/song-lines` 的逐假名单位罗马音。词元与罗马音出自同一次整首读取。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { readPerTokenRomajiByTime } from '../src/main/services/metadataRomaji.ts';
+import { readPerTokenDataByTime } from '../src/main/services/metadataRomaji.ts';
 
 async function makeDb() {
   const dir = await mkdtemp(path.join(tmpdir(), 'okashi-metadata-romaji-'));
@@ -44,40 +44,90 @@ function insertLine(db, songId, id, time, text) {
   );
 }
 
-function insertToken(db, lyricId, index, surface, reading, pos = '名詞-普通名詞-一般') {
+function insertToken(db, lyricId, index, surface, reading, pos = '名詞-普通名詞-一般', baseForm = surface) {
   db.prepare(
     'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(lyricId, index, surface, reading, surface, pos);
+  ).run(lyricId, index, surface, reading, baseForm, pos);
+}
+
+/** 「本当のことが わからなくなって」：8 个词元，其中 3 个的词典形与词形不同。 */
+function insertSampleLine(db) {
+  insertLine(db, 'song/a', 1, 10, '本当のことが わからなくなって');
+  insertToken(db, 1, 0, '本当', 'ほんとう');
+  insertToken(db, 1, 1, 'の', 'の', '助詞-格助詞');
+  insertToken(db, 1, 2, 'こと', 'こと');
+  insertToken(db, 1, 3, 'が', 'が', '助詞-格助詞');
+  insertToken(db, 1, 4, 'わから', 'わから', '動詞-一般', 'わかる');
+  insertToken(db, 1, 5, 'なく', 'なく', '助動詞', 'ない');
+  insertToken(db, 1, 6, 'なっ', 'なっ', '動詞-一般', 'なる');
+  insertToken(db, 1, 7, 'て', 'て', '助詞-接続助詞');
 }
 
 test('元信息罗马音按词合并，与左侧分词面板同源', async () => {
   const { dir, db } = await makeDb();
   try {
-    insertLine(db, 'song/a', 1, 10, '本当のことが わからなくなって');
-    insertToken(db, 1, 0, '本当', 'ほんとう');
-    insertToken(db, 1, 1, 'の', 'の', '助詞-格助詞');
-    insertToken(db, 1, 2, 'こと', 'こと');
-    insertToken(db, 1, 3, 'が', 'が', '助詞-格助詞');
-    insertToken(db, 1, 4, 'わから', 'わから');
-    insertToken(db, 1, 5, 'なく', 'なく');
-    insertToken(db, 1, 6, 'なっ', 'なっ');
-    insertToken(db, 1, 7, 'て', 'て', '助詞-接続助詞');
+    insertSampleLine(db);
 
-    const romaji = readPerTokenRomajiByTime(db, 'song/a');
-    assert.equal(romaji['10.000'], 'hontou no koto ga wakara naku na te');
-    assert.notEqual(romaji['10.000'], 'ho n to u no ko to ga wa ka ra na ku na t te');
+    const data = readPerTokenDataByTime(db, 'song/a');
+    const line = data['10.000'];
+    assert.equal(line.romajiText, 'hontou no koto ga wakara naku na te');
+    assert.notEqual(line.romajiText, 'ho n to u no ko to ga wa ka ra na ku na t te');
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test('没有 token 的行不生成罗马音，不退回逐假名口径', async () => {
+test('同一行返回同源词元：surface/base/reading/pos/romaji', async () => {
+  const { dir, db } = await makeDb();
+  try {
+    insertSampleLine(db);
+
+    const tokens = readPerTokenDataByTime(db, 'song/a')['10.000'].tokens;
+    assert.equal(tokens.length, 8);
+    assert.equal(tokens[0].surface, '本当');
+    assert.equal(tokens[0].base, '本当');
+    assert.equal(tokens[0].reading, 'ほんとう');
+    assert.equal(tokens[0].pos, '名詞-普通名詞-一般');
+    assert.equal(tokens[0].romaji, 'hontou');
+    // 词典形与词形不同的词元取 base_form，不回落 surface
+    assert.equal(tokens[4].surface, 'わから');
+    assert.equal(tokens[4].base, 'わかる');
+    assert.equal(tokens[4].pos, '動詞-一般');
+    assert.equal(tokens[4].romaji, 'wakara');
+    // 入库数据不带引擎语种，不得凭空补 lang
+    assert.equal('lang' in tokens[0], false);
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('没有读音的词元不带单词罗马音，句级串退到词形', async () => {
+  const { dir, db } = await makeDb();
+  try {
+    insertLine(db, 'song/a', 4, 40, 'Yeah そう');
+    insertToken(db, 4, 0, 'Yeah', null, '感動詞-一般');
+    insertToken(db, 4, 1, 'そう', 'そう', '副詞');
+
+    const line = readPerTokenDataByTime(db, 'song/a')['40.000'];
+    const [latin, japanese] = line.tokens;
+    assert.equal(latin.reading, undefined);
+    assert.equal(latin.romaji, undefined);
+    assert.equal(japanese.romaji, 'sou');
+    assert.equal(line.romajiText, 'Yeah sou');
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('没有 token 的行不产生条目，不退回逐假名口径', async () => {
   const { dir, db } = await makeDb();
   try {
     insertLine(db, 'song/a', 2, 20, '歌を歌う');
-    const romaji = readPerTokenRomajiByTime(db, 'song/a');
-    assert.deepEqual(romaji, {});
+    const data = readPerTokenDataByTime(db, 'song/a');
+    assert.deepEqual(data, {});
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });
@@ -93,8 +143,12 @@ test('unknown 残渣 token 不参与，避免拼出子串垃圾', async () => {
     insertToken(db, 3, 2, '想う', 'おもう');
     insertToken(db, 3, 3, '想', 'そう', 'unknown');
 
-    const romaji = readPerTokenRomajiByTime(db, 'song/a');
-    assert.equal(romaji['30.000'], 'kimi wo omou');
+    const line = readPerTokenDataByTime(db, 'song/a')['30.000'];
+    assert.equal(line.romajiText, 'kimi wo omou');
+    assert.deepEqual(
+      line.tokens.map((token) => token.surface),
+      ['君', 'を', '想う']
+    );
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

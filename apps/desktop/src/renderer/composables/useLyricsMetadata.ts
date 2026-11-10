@@ -1,4 +1,5 @@
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
+import type { TokenDetail } from '@shared/types/tokenization.js';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 
@@ -16,9 +17,12 @@ export interface LyricsMetadataEntry {
   translationText?: string;
   /** 按分词口径生成的句级罗马音（与左侧分词面板同源）。 */
   romajiText?: string;
+  /** 与 `/api/line-tokens` 同源的入库词元；无索引数据时为空（面板按纯文本降级）。 */
+  tokens?: TokenDetail[];
 }
 
 export interface LyricsFileMetadata {
+  songId: string;
   sourcePath: string;
   tags: LyricsMetadataTag[];
   entries: LyricsMetadataEntry[];

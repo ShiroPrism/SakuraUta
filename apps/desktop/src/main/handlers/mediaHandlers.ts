@@ -2,6 +2,7 @@ import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
 import { isRemoteSongId } from '@okashi/core';
+import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { CoverSource } from '../services/fileResolver.js';
 import { openIndexReadOnce } from '../services/indexDb.js';
 import { RemoteMediaError, type RemoteAudioStream, type RemoteCoverStream } from '../services/remotePlaybackService.js';
@@ -380,6 +381,7 @@ export interface SongMetadata {
 }
 
 export interface LyricsMetadataResponse {
+  songId: string;
   sourcePath: string;
   tags: Array<{
     key: string;
@@ -394,6 +396,8 @@ export interface LyricsMetadataResponse {
     translationText?: string;
     /** 按分词口径生成的句级罗马音（与左侧分词面板同源）。 */
     romajiText?: string;
+    /** 与 `/api/line-tokens` 同源的入库词元；无索引数据时为空（面板按纯文本降级）。 */
+    tokens?: TokenDetail[];
   }>;
 }
 

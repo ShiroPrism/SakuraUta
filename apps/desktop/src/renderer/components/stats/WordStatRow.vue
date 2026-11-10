@@ -8,9 +8,7 @@
     <td class="py-2.5 pr-4 text-[var(--ok-text-secondary)]">{{ stat.reading }}</td>
     <td class="py-2.5 pr-4 text-xs text-[var(--ok-token-romaji)]">{{ stat.romaji }}</td>
     <td class="py-2.5 pr-4">
-      <span
-        class="inline-block rounded-full bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]"
-      >
+      <span class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(stat.pos)">
         {{ stat.pos }}
       </span>
     </td>
@@ -43,6 +41,7 @@
 
 <script setup lang="ts">
 import { Search } from '@lucide/vue';
+import { posCategoryChipClass } from '../../utils/tokenDisplay.js';
 import type { WordStat } from '../../types/ui.js';
 
 interface Props {

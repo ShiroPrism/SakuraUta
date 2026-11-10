@@ -10,7 +10,7 @@
  */
 
 import type { TokenDetail } from '@shared/types/tokenization.js';
-import { classifyPos, posHead, type PosClass } from '@okashi/core';
+import { posCategory, posHead, type PosCategory } from '@okashi/core';
 
 /** 符号类词性：不是歌词文字，播放面板与调试页的"隐藏符号"开关都排除它们。 */
 export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown)$/;
@@ -37,12 +37,51 @@ export function isDisplayableToken(token: TokenDetail): boolean {
 }
 
 /**
- * 词块的粗粒度类别，用于只靠现有 `--ok-*` token 表达层级
- * （实词 = 实底 + 主文本色，语法词 = 透明底 + 次级色，其他 = 虚线边框 + muted）。
+ * 词性展示口径的单一来源：`posHead`（取首段）与 `posCategory`（5+中性展示色组）
+ * 都再导出 `@okashi/core` 的实现，避免渲染层与统计/召回各写一份。
  *
- * `classifyPos` / `posHead` / `PosClass` 的实现与常量已上提到 `@okashi/core`
- * （词性口径的单一来源，ADR-0020）：此处**再导出**而非重写，使后端词频统计的
- * 实词口径与前端层级分类不可能各写一份。本文件只保留**展示特有**的判定
- * （`SYMBOL_POS_PATTERN` 等），它与入库口径刻意不同源（ADR-0017）。
+ * 注意：`posCategory` 只服务界面着色，不是 `PosClass`（实词口径）；后者继续由
+ * core 的 `classifyPos` / `isContentPos` / `isRecallContentPos` 服务统计与召回
+ * （ADR-0020 / ADR-0039）。本文件只保留展示特有判定与色组→类名映射。
  */
-export { classifyPos, posHead, type PosClass };
+export { posCategory, posHead, type PosCategory };
+
+/**
+ * 词性展示色组的**文字色**类名（词块内的词性标签用，无背景）。
+ *
+ * ⚠️ 必须是完整字面量：Tailwind 只扫描源码里的静态字符串，
+ * 在组件里拼 `text-[var(--ok-pos-${c})]` 不会生成对应规则。
+ */
+const POS_CATEGORY_TEXT_CLASS: Record<PosCategory, string> = {
+  noun: 'text-[var(--ok-pos-noun)]',
+  verb: 'text-[var(--ok-pos-verb)]',
+  adjective: 'text-[var(--ok-pos-adjective)]',
+  modifier: 'text-[var(--ok-pos-modifier)]',
+  function: 'text-[var(--ok-pos-function)]',
+  other: 'text-[var(--ok-pos-other)]'
+};
+
+/**
+ * 词性展示色组的**徽标**类名：文字取色组色 + 同色 8% 与 surface-2 的实底混色。
+ *
+ * 锚定 `surface-2` 而不是 `transparent`：卡片 hover 到 `surface-3` 时徽标底不变，
+ * 对比度不会随父级 hover 掉到 4.5:1 以下。不新增 `--ok-pos-*-bg` token。
+ */
+const POS_CATEGORY_CHIP_CLASS: Record<PosCategory, string> = {
+  noun: 'bg-[color-mix(in_srgb,var(--ok-pos-noun)_8%,var(--ok-surface-2))] text-[var(--ok-pos-noun)]',
+  verb: 'bg-[color-mix(in_srgb,var(--ok-pos-verb)_8%,var(--ok-surface-2))] text-[var(--ok-pos-verb)]',
+  adjective: 'bg-[color-mix(in_srgb,var(--ok-pos-adjective)_8%,var(--ok-surface-2))] text-[var(--ok-pos-adjective)]',
+  modifier: 'bg-[color-mix(in_srgb,var(--ok-pos-modifier)_8%,var(--ok-surface-2))] text-[var(--ok-pos-modifier)]',
+  function: 'bg-[color-mix(in_srgb,var(--ok-pos-function)_8%,var(--ok-surface-2))] text-[var(--ok-pos-function)]',
+  other: 'bg-[color-mix(in_srgb,var(--ok-pos-other)_8%,var(--ok-surface-2))] text-[var(--ok-pos-other)]'
+};
+
+/** 词性标签的文字色类名（词块内标签，背景沿用词块底色）。 */
+export function posCategoryTextClass(pos?: string | null): string {
+  return POS_CATEGORY_TEXT_CLASS[posCategory(pos)];
+}
+
+/** 词性徽标的类名（词卡 / 播放面板 / 调试词表 / 词频表共用同一映射）。 */
+export function posCategoryChipClass(pos?: string | null): string {
+  return POS_CATEGORY_CHIP_CLASS[posCategory(pos)];
+}

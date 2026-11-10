@@ -99,3 +99,72 @@ export function isRecallContentPos(pos?: string | null): boolean {
 
   return !(normalized.startsWith('助詞') || normalized.startsWith('助動詞') || normalized.startsWith('記号'));
 }
+
+/**
+ * 词性的**展示色组**：名詞 / 動詞 / 形容詞系 / 修飾 / 付属語 / その他。
+ *
+ * ⚠️ 本类型只服务**界面着色**，与上面两个谓词刻意分开，不得混用：
+ * - 不改 `PosClass` / `isContentPos` / `isRecallContentPos`（改它们会静默改变词频统计与搜索召回）；
+ * - 不落库、不改 `Token.pos`、不改 schema —— 它只是每次渲染时从原始词性串重新派生。
+ *
+ * 之所以不能复用 `PosClass` 的三档：`other` 同时装了接続詞・感動詞（自立語）、
+ * 連体詞（修饰）与記号・unknown（非词），着色时会得到一片同色；而颜色预算上限
+ * （见 DESIGN.md 的 Semantic POS Palette）又不足以铺开 8+ 色，故取 5 个语义色相 + 中性。
+ */
+export type PosCategory = 'noun' | 'verb' | 'adjective' | 'modifier' | 'function' | 'other';
+
+/** IPADIC 把 な-形容词的语干标成 `名詞-形容動詞語幹`，首段是 `名詞` —— 见下方坍缩说明。 */
+const NA_ADJECTIVE_STEM_SEGMENT = '形容動詞語幹';
+
+/** 构词成分：不是可独立指称的名词/动词，展示上不冒充任一类（IPADIC 接頭詞 / UniDic 接尾辞…）。 */
+const DERIVATIONAL_FIRST_SEGMENTS: readonly string[] = ['接頭詞', '接頭辞', '接尾辞'];
+
+/**
+ * 词性 → 展示色组。与 `classifyPos` 同源（都认词性首段），但按**完整词性串**先做两次拦截：
+ *
+ * ① 任一段为 `形容動詞語幹` → `adjective`。IPADIC 的 `名詞-形容動詞語幹` /
+ *    `名詞-非自立-形容動詞語幹` 首段坍缩成 `名詞`，只按首段分色会把「静か」「綺麗」
+ *    误染成名词色 —— 这是正确性要求，不是可选优化；
+ * ② `名詞-接尾` / `接頭詞` / `接頭辞` / `接尾辞` → `other`，构造成分不冒充名词。
+ *
+ * `連体詞` 在 `PosClass` 下仍是 `other`（不在 `CONTENT_POS_HEADS`），本函数只把它归到
+ * `modifier`，**不改 `PosClass`**。
+ */
+export function posCategory(pos?: string | null): PosCategory {
+  const normalized = pos?.trim() ?? '';
+  if (!normalized) {
+    return 'other';
+  }
+
+  const segments = normalized.split('-').map((segment) => segment.trim());
+  if (segments.includes(NA_ADJECTIVE_STEM_SEGMENT)) {
+    return 'adjective';
+  }
+
+  const [head = '', second = ''] = segments;
+  if (head === '名詞' && second === '接尾') {
+    return 'other';
+  }
+  if (DERIVATIONAL_FIRST_SEGMENTS.includes(head)) {
+    return 'other';
+  }
+
+  switch (head) {
+    case '名詞':
+      return 'noun';
+    case '動詞':
+      return 'verb';
+    case '形容詞':
+    case '形容動詞':
+    case '形状詞':
+      return 'adjective';
+    case '副詞':
+    case '連体詞':
+      return 'modifier';
+    case '助詞':
+    case '助動詞':
+      return 'function';
+    default:
+      return 'other';
+  }
+}

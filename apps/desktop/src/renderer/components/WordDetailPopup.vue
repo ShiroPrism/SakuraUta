@@ -54,7 +54,8 @@
             </span>
             <span
               v-if="selectedToken?.pos"
-              class="inline-flex items-center rounded-md bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[11px] font-medium text-[var(--ok-token-pos-text)]"
+              class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
+              :class="posCategoryChipClass(selectedToken?.pos)"
             >
               {{ selectedToken.pos }}
             </span>
@@ -141,6 +142,7 @@
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { BookOpen, Check, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { posCategoryChipClass } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
 interface Point {

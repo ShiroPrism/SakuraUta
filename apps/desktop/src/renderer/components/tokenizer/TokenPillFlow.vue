@@ -11,10 +11,10 @@
       <span v-if="token.reading" class="text-[10px] leading-tight text-[var(--ok-token-reading)]">
         {{ token.reading }}
       </span>
-      <span class="text-[15px] leading-snug font-medium" :class="surfaceClass(token)">
+      <span class="text-[15px] leading-snug font-medium text-[var(--ok-text-primary)]">
         {{ token.surface }}
       </span>
-      <span v-if="posLabel(token)" class="text-[10px] leading-tight text-[var(--ok-token-pos-text)]">
+      <span v-if="posLabel(token)" class="text-[10px] leading-tight" :class="posCategoryTextClass(token.pos)">
         {{ posLabel(token) }}
       </span>
     </button>
@@ -26,7 +26,7 @@
 
 <script setup lang="ts">
 import type { TokenDetail } from '@shared/types/tokenization.js';
-import { classifyPos, posHead } from '../../utils/tokenDisplay.js';
+import { posCategoryTextClass, posHead } from '../../utils/tokenDisplay.js';
 
 interface Props {
   tokens: TokenDetail[];
@@ -38,21 +38,10 @@ const emit = defineEmits<{
   select: [token: TokenDetail, event: MouseEvent];
 }>();
 
-/**
- * 词块底色统一为 surface-2，不用背景或边框区分词性；
- * 层级只由词形文字色（实词 / 语法词 / 其他）与读音、词性标签承担。
- * 颜色只用现有 `--ok-*` token（DESIGN.md §Lyrics Metadata Tokens）。
- */
-const surfaceClass = (token: TokenDetail): string => {
-  switch (classifyPos(token.pos)) {
-    case 'content':
-      return 'text-[var(--ok-text-primary)]';
-    case 'particle':
-      return 'text-[var(--ok-text-secondary)]';
-    default:
-      return 'text-[var(--ok-text-muted)]';
-  }
-};
+/* 词块底色统一为 surface-2，词形统一主文字色 —— 不用背景、边框或词形色区分词性。
+   层级只由词性标签的语义色（名詞/動詞/形容詞系/修飾/付属語/その他）承担，
+   映射单一来源在 `utils/tokenDisplay.ts`（色值 = App.vue 的 `--ok-pos-*`）。
+   颜色是冗余编码：标签文字本身始终显示，颜色不能单独传义。 */
 
 /** 词块上只放词性首段（如「動詞」），完整词性放 title，避免词块被撑宽。 */
 const posLabel = (token: TokenDetail): string => posHead(token.pos);

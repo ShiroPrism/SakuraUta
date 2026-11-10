@@ -121,7 +121,8 @@
           <!-- POS badge -->
           <div
             v-if="token.pos"
-            class="mt-auto inline-block rounded-full bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]"
+            class="mt-auto inline-block rounded-full px-2 py-0.5 text-[10px]"
+            :class="posCategoryChipClass(token.pos)"
           >
             {{ token.pos }}
           </div>
@@ -147,7 +148,7 @@
 import { computed, onMounted, onUnmounted } from 'vue';
 import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
-import { isDisplayableToken } from '../utils/tokenDisplay.js';
+import { isDisplayableToken, posCategoryChipClass } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';

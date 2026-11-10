@@ -41,7 +41,8 @@
           <td class="py-2.5 pr-4">
             <span
               v-if="row.token.pos"
-              class="inline-block rounded-full bg-[var(--ok-token-pos-bg)] px-2 py-0.5 text-[10px] text-[var(--ok-token-pos-text)]"
+              class="inline-block rounded-full px-2 py-0.5 text-[10px]"
+              :class="posCategoryChipClass(row.token.pos)"
             >
               {{ row.token.pos }}
             </span>
@@ -58,6 +59,7 @@
 import { computed, ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenTableRow } from '../../composables/useTokenizer.js';
+import { posCategoryChipClass } from '../../utils/tokenDisplay.js';
 import { useScrollRestore } from '../../composables/useScrollRestore.js';
 
 interface Props {

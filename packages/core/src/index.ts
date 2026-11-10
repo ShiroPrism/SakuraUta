@@ -77,7 +77,9 @@ export {
   classifyPos,
   isContentPos,
   isRecallContentPos,
+  posCategory,
   posHead,
+  type PosCategory,
   type PosClass
 } from './pos-taxonomy.js';
 

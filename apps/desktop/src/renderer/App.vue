@@ -1571,8 +1571,17 @@ body {
   --ok-control-text: var(--ok-text-primary);
   --ok-token-reading: var(--ok-brand-text);
   --ok-token-romaji: var(--ok-text-secondary);
-  --ok-token-pos-bg: var(--ok-brand-subtle);
-  --ok-token-pos-text: var(--ok-brand-text);
+  /* ── 词性语义色板（5 色相 + 中性，暗色）──
+     只挂在词性标签 / 徽标上（冗余编码：标签文字始终保留）；不是品牌强调色，
+     不铺到词形、行背景或边框。供 renderer/utils/tokenDisplay.ts 的
+     POS_CATEGORY_*_CLASS 以 arbitrary value 消费，不注册到 globals.css 的
+     @theme inline（避免 --color-* 与 Tailwind 内置档位撞名，见 0.33.4）。 */
+  --ok-pos-noun: #56b4e9;
+  --ok-pos-verb: #ff8a65;
+  --ok-pos-adjective: #4fd1a5;
+  --ok-pos-modifier: #e39ad0;
+  --ok-pos-function: #f5c04a;
+  --ok-pos-other: #9a9aa3;
   --ok-entry-card-bg: rgba(244, 244, 245, 0.04);
   --ok-badge-accent-bg: var(--ok-brand-subtle);
   --ok-rebuild-card: var(--ok-surface-3);
@@ -1611,6 +1620,14 @@ html[data-theme='light'] {
   --ok-danger-strong: color-mix(in srgb, var(--ok-danger) 78%, black);
   --ok-overlay: rgba(255, 255, 255, 0.4);
   --ok-progress-halo: rgba(237, 45, 122, 0.28);
+
+  /* ── 词性语义色板（5 色相 + 中性，亮色）── 与暗色同一套语义，只调明度保 ≥4.5:1 */
+  --ok-pos-noun: #00629b;
+  --ok-pos-verb: #b33f00;
+  --ok-pos-adjective: #006b4f;
+  --ok-pos-modifier: #8e3a6d;
+  --ok-pos-function: #8a5a00;
+  --ok-pos-other: #5f5f69;
 
   --ok-chip-hover: rgba(24, 24, 27, 0.05);
   --ok-control-bg: rgba(24, 24, 27, 0.04);

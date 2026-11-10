@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Search vs playback context boundaries, LyricsMetadataPanel reuse, per-token romaji source, interlude and App.vue composition invariants"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Renderer component conventions for extracting TokenPillFlow and extending LyricsMetadataPanel / WordDetailPopup"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "Ownership of display toggles and the metadata panel popup state; avoid a second state source"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "Control variants, tooltip/aria expectations, and reuse before forking UI primitives"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Frontend quality gates and review expectations for the renderer changes"}
+{"file": "docs/adr/0034-definition-popup-playback-interlude.md", "reason": "Interlude pause contract; the new 制卡 dismiss path must extend it instead of forking pause behavior"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "Per-token romaji source and the deliberate two romanization paths; metadata tokens must stay on the per-token path"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "HTTP-first business channel, handler transport-only rule, and single index read entry for the metadata response change"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "Token semantics, line-token source, and tokenizer regression checks"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki card flow and regression checks for the existing entry points"}

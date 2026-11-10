@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "Frontend quality checklist for the final verification of the renderer changes"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Final review of search/playback context boundaries and the single-source invariants"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "UI verification: computed styles, both themes, widths, tooltips and accessibility"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "Playback and interlude regression checks for the 制卡 dismiss path"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki dialog and old entry-point regression checks"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "Token rendering, line-token source and tokenizer page regression checks"}
+{"file": "docs/adr/0034-definition-popup-playback-interlude.md", "reason": "Verify the new close path preserves the interlude contract and does not leak a stale pause record"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "Verify metadata tokens and romaji stay on the per-token source"}

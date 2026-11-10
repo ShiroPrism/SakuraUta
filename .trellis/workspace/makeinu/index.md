@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 65
-- **Last Active**: 2026-11-09
+- **Total Sessions**: 66
+- **Last Active**: 2026-11-10
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1929 | Active |
+| `journal-1.md` | ~1953 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 66 | 2026-11-10 | 0.65.0 歌词元信息分词与词卡制卡 | `533fc51`, `bc05a48`, `4fab9e7` | `main` |
 | 65 | 2026-11-09 | Anki 弹窗重构：共享 Dialog、选行与列表精修 | `0c8b18f`, `a919536`, `be1fb85` | `main` |
 | 64 | 2026-11-09 | Anki 音频切片：媒体注册、区间对齐与所听即得导出 | `98899fc` | `main` |
 | 63 | 2026-11-05 | 顶层视图状态保留与滚动恢复 | `5868d93` | `main` |

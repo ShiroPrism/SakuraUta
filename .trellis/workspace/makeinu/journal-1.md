@@ -1927,3 +1927,27 @@ AnkiCardDialog 迁入 components/anki 并复用 DialogScrollContent：overlay �
 ### Status
 
 [OK] **Completed**
+
+
+## Session 66: 0.65.0 歌词元信息分词与词卡制卡
+<!-- trellis-session: v=2 fp=37b72664ef2e434c -->
+
+**Date**: 2026-11-10
+**Task**: 0.65.0 歌词元信息分词与词卡制卡
+**Branch**: `main`
+
+### Summary
+
+0.65.0：/api/lyrics-metadata 输出 songId+tokens；歌词元信息分词模式（统一 surface-2 词块、surface-1 纸面）；词卡弹窗内 Anki（最终在词性行右侧、头部只留圆形音频图标、无关闭 X）；词卡层级 z-60/70、行内操作条图标化。门禁：metadata 5/5、interlude 20/20、renderer 364 pass/1 skip、theme 4/4、architecture 12/12、desktop build 通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `533fc51` | feat(desktop): 歌词元信息词元数据层 (0.65.0) |
+| `bc05a48` | feat(desktop): 歌词元信息分词、词卡制卡与弹窗重排 (0.65.0) |
+| `4fab9e7` | chore(release): 0.65.0 文档、规范与版本 |
+
+### Status
+
+[OK] **Completed**

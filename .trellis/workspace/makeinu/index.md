@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-1.md`
-- **Total Sessions**: 66
+- **Total Sessions**: 67
 - **Last Active**: 2026-11-10
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-1.md` | ~1953 | Active |
+| `journal-1.md` | ~1991 | Active |
 <!-- @@@/auto:active-documents -->
 
 ---
@@ -29,6 +29,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 67 | 2026-11-10 | 词性语义色板与 5 类展示分类 (0.66.0) | `b74a3f4`, `8452f2a` | `main` |
 | 66 | 2026-11-10 | 0.65.0 歌词元信息分词与词卡制卡 | `533fc51`, `bc05a48`, `4fab9e7` | `main` |
 | 65 | 2026-11-09 | Anki 弹窗重构：共享 Dialog、选行与列表精修 | `0c8b18f`, `a919536`, `be1fb85` | `main` |
 | 64 | 2026-11-09 | Anki 音频切片：媒体注册、区间对齐与所听即得导出 | `98899fc` | `main` |

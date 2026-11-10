@@ -1951,3 +1951,41 @@ AnkiCardDialog 迁入 components/anki 并复用 DialogScrollContent：overlay �
 ### Status
 
 [OK] **Completed**
+
+
+## Session 67: 词性语义色板与 5 类展示分类 (0.66.0)
+<!-- trellis-session: v=2 fp=91ca01f710a4a49f -->
+
+**Date**: 2026-11-10
+**Task**: 词性语义色板与 5 类展示分类 (0.66.0)
+**Branch**: `main`
+
+### Summary
+
+为词性标签建立 5+中性语义色板与 PosCategory 展示层；五处消费方统一映射；8+1 废弃；不改 raw pos/统计/召回。
+
+### Main Changes
+
+- 新增 @okashi/core PosCategory：名詞/動詞/形容詞系/修飾/付属語/その他；IPADIC な-形容词、接尾/接頭辞边界已覆盖。
+- 五处词性标签统一 5+中性映射；chip 背景锚定 surface-2 8% 实底，双主题对比度 ≥4.5:1。
+- DESIGN/CONTEXT/glossary/前端规范/change-log 与 root+desktop 0.66.0 同步。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b74a3f4` | feat(desktop): 词性语义色板与 5 类展示分类 (0.66.0) |
+| `8452f2a` | chore(release): 0.66.0 文档、规范与版本 |
+
+### Testing
+
+- [OK] core 58/58；typecheck；pnpm test fail 0；architecture 12/12；theme 4/4；renderer 365/364/1 skip；desktop build。
+- [OK] 实机双主题 6 类色/词形统一/读音品牌色；1536/1202/902 无横向溢出；词卡、词表、词频表、歌词元信息、播放面板均实测。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 当前句学习面密度与辞書形：紧凑 3 列卡、base 行、罗马音 hover；待建任务/实现。

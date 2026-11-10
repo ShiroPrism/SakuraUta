@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查 .vue 改动是否在运行中应用实测，双主题/宽度/焦点是否有证据。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "模块级验证入口与证据标准。"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "分词/token 展示口径回归：词块、词表、词典弹窗。"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "UI 复用、a11y、token、双主题/焦点检查项。"}
+{"file": ".trellis/tasks/11-10-current-line-learning-density/research/layout-decisions.md", "reason": "核对 Q1–Q8 决策、9 词 3 行/辞書形/罗马音 tooltip 的验收。"}

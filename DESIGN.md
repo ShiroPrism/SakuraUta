@@ -165,7 +165,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Where:** 只挂在词性标签 / 徽标上；词形统一 `{colors.text-primary}`，读音继续 `{colors.brand-text}`。不得把分类色铺到词形、行背景、边框或正文。
 - **Chip:** 徽标背景是文字色 8% 与 `{colors.surface-2}` 的实底混色；锚定 surface-2 而不是透明，避免卡片 hover 到 `{colors.surface-3}` 时对比度下降。文字与背景对比度必须在明暗两套主题都 ≥ 4.5:1。
-- **Scope:** 词块、词卡弹窗、播放面板分词大卡、分词调试页词表、词频表统一同一映射；同一词性不得在两个视图出现两种颜色。
+- **Scope:** 词块、词卡弹窗、播放面板分词紧凑卡、分词调试页词表、词频表统一同一映射；同一词性不得在两个视图出现两种颜色。
 - **No Customization:** v1 不提供逐类自定义、8+1 或完整词性色；8 色以上会超过 10px 标签的可辨识预算。
 - **Token Registration:** `--ok-pos-*` 不注册到 `globals.css` 的 `@theme inline`；用 `text-[var(--ok-pos-*)]` arbitrary value，避免 0.33.4 的 `--color-*` 撞名事故。
 
@@ -299,7 +299,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Reading Surface:** 歌词元信息面板的歌词区域使用 `{colors.surface-1}` 纸面；顶部工具条仍是 `{colors.surface-2}`。不要再把阅读面做成 `surface-2`，否则词块与背景同色。
 - **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分词性。
 - **Hierarchy by Type:** 词形统一 `{colors.text-primary}`；词性标签按 Semantic POS Palette 的 `--ok-pos-*` 色组着色；读音继续 `{colors.brand-text}`。不再用词形三档文字色表达 content / particle / other。
-- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签仍使用大词卡（`{colors.surface-2}` + 完整 POS 徽标），徽标使用同一 POS 色组，不再是品牌粉。
+- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签使用紧凑词卡（3 列、`min-h` 约 96px、gap 8px；词形行右侧 `→ 辞書形` 仅活用词；罗马音在 tooltip/词卡），徽标使用同一 POS 色组。
 - **State:** 命中行用 `{colors.brand-subtle}` 洗层 + `{colors.brand-muted}` 边 + 「命中」文字标记；不要把命中做成词块背景分档。
 
 ### Word Detail Popup

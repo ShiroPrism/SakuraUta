@@ -85,3 +85,35 @@ export function posCategoryTextClass(pos?: string | null): string {
 export function posCategoryChipClass(pos?: string | null): string {
   return POS_CATEGORY_CHIP_CLASS[posCategory(pos)];
 }
+
+/**
+ * 当前句学习面是否显示辞書形行：只给实词类（名詞/動詞/形容詞系/修飾），
+ * 且词典形确实不同于词形。助詞/助動詞/その他不显示，避免语法词噪声。
+ */
+export function showBaseForm(token: TokenDetail): boolean {
+  if (!token.base || token.base === token.surface) {
+    return false;
+  }
+  const category = posCategory(token.pos);
+  return category !== 'function' && category !== 'other';
+}
+
+/**
+ * 词元卡片的原生 tooltip 文案（当前句学习面与词元流共用）。
+ * 字段顺序固定：词形 / 词典形 / 读音 / 罗马音 / 词性 / 语种 / 点击提示。
+ */
+export function tokenTitle(token: TokenDetail): string {
+  const parts = [`词形：${token.surface}`, `词典形：${token.base}`];
+  if (token.reading) {
+    parts.push(`读音：${token.reading}`);
+  }
+  if (token.romaji) {
+    parts.push(`罗马音：${token.romaji}`);
+  }
+  parts.push(`词性：${token.pos ?? '—'}`);
+  if (token.lang) {
+    parts.push(`语种：${token.lang}`);
+  }
+  parts.push('点击查看词典释义');
+  return parts.join('\n');
+}

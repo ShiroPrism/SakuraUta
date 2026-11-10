@@ -96,11 +96,12 @@
       </div>
 
       <!-- Token cards grid -->
-      <div class="grid auto-rows-min grid-cols-2 gap-3 pb-4 sm:grid-cols-3">
+      <div class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
         <button
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
-          class="group flex min-h-[152px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
+          class="group flex min-h-[96px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
+          :title="tokenTitle(token)"
           @click="(e) => openTokenPopup(token, e)"
         >
           <!-- Reading (hiragana) -->
@@ -108,23 +109,19 @@
             {{ token.reading || '' }}
           </div>
 
-          <!-- Surface (main word) -->
-          <div class="text-xl font-semibold text-[var(--ok-text-primary)]">
-            {{ token.surface }}
+          <!-- Surface + 辞書形（仅实词类活用词；同形词/助词不显示） -->
+          <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span class="text-xl font-semibold text-[var(--ok-text-primary)]">{{ token.surface }}</span>
+            <span v-if="showBaseForm(token)" class="min-w-0 break-words text-xs text-[var(--ok-text-secondary)]">
+              <span class="text-[var(--ok-text-muted)]">→</span> {{ token.base }}
+            </span>
           </div>
 
-          <!-- Romaji -->
-          <div v-if="token.romaji" class="mt-1 text-xs text-[var(--ok-token-romaji)]">
-            {{ token.romaji }}
-          </div>
-
-          <!-- POS badge -->
-          <div
-            v-if="token.pos"
-            class="mt-auto inline-block rounded-full px-2 py-0.5 text-[10px]"
-            :class="posCategoryChipClass(token.pos)"
-          >
-            {{ token.pos }}
+          <!-- POS 徽标：mt-auto 底部对齐；pt-1.5 保证与内容约 10px -->
+          <div v-if="token.pos" class="mt-auto pt-1.5">
+            <div class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(token.pos)">
+              {{ token.pos }}
+            </div>
           </div>
         </button>
       </div>
@@ -148,7 +145,7 @@
 import { computed, onMounted, onUnmounted } from 'vue';
 import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
-import { isDisplayableToken, posCategoryChipClass } from '../utils/tokenDisplay.js';
+import { isDisplayableToken, posCategoryChipClass, showBaseForm, tokenTitle } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';

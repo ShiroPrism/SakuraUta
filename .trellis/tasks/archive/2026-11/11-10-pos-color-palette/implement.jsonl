@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端不变量：歌词元信息分词契约、词块视觉、搜索/播放上下文边界与 App Shell 规则。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "样式必须走 Tailwind + --ok-* token；.vue 改动必须在运行中的应用实测；双主题探针与包改动需重启的约束。"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "组件复用、a11y 与 token 使用规则；避免为词性 chip 造第二套等价组件。"}
+{"file": "docs/adr/0020-tokenizer-dictionary-selection.md", "reason": "跨词典词性体系差异与不改写引擎原始 pos 的决策；PosCategory 必须兼容 IPADIC/UniDic/Sudachi。"}
+{"file": "docs/adr/0013-word-stats-content-words.md", "reason": "实词口径与词频统计边界；本次颜色只做展示派生，不得改变统计谓词。"}
+{"file": ".trellis/tasks/11-10-pos-color-palette/research/pos-color-evidence.md", "reason": "5+中性分类的语言学/认知证据、已定决策与代码事实，实现时直接引用。"}

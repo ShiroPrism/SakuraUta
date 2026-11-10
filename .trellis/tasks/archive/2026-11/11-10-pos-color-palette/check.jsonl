@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查前端改动是否按 Tailwind/token 规则实现，是否完成运行中应用的 DOM/computed style 验证。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "模块级验证入口与证据标准；本次涉及分词展示与 UI，需要按该 skill 选择回归项。"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "分词/token 展示口径的专项回归：词块、词表、词典弹窗、零副作用检查。"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "UI 组件复用、a11y、token 与双主题/焦点实测的检查项。"}
+{"file": ".trellis/tasks/11-10-pos-color-palette/research/pos-color-evidence.md", "reason": "核对实现是否遵守 5+中性、颜色只挂标签、8+1 废弃与不改统计/召回等已定决策。"}

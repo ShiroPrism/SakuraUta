@@ -126,6 +126,10 @@ export interface ViewBindingContext {
     onSelectStatWord: (word: string) => void;
     onUpdateSearchHistoryLimit: (value: number) => void;
     openAnkiModal: (payload: AnkiCardPayload) => void;
+    /** 释义弹窗的插曲回调（ADR-0034）：搜索页与播放面板的词卡共用同一条释义暂停。 */
+    onWordPopupOpen: () => void;
+    onWordPopupClose: () => void;
+    onWordPopupDismiss: () => void;
   };
 }
 
@@ -251,6 +255,10 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           playHit: shell.selectSearchHit,
           onPlaySong: shell.playSongFromSearchResults,
           openAnkiModal: shell.openAnkiModal,
+          // 元信息面板里的词卡与播放面板的词卡同属一条释义暂停（owner 固定为 'popup'）。
+          onWordPopupOpen: shell.onWordPopupOpen,
+          onWordPopupClose: shell.onWordPopupClose,
+          onWordPopupDismiss: shell.onWordPopupDismiss,
           onSearchInput: search.onSearchInput,
           clearSearchQuery: search.clearSearchQuery,
           handleSearch: search.handleSearch,
@@ -275,9 +283,11 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           showMetadataTranslation: lyrics.showMetadataTranslation.value,
           showMetadataRomaji: lyrics.showMetadataRomaji.value,
           showMetadataTimeline: lyrics.showMetadataTimeline.value,
+          showMetadataTokens: lyrics.showMetadataTokens.value,
           toggleMetadataTranslation: lyrics.toggleMetadataTranslation,
           toggleMetadataRomaji: lyrics.toggleMetadataRomaji,
           toggleMetadataTimeline: lyrics.toggleMetadataTimeline,
+          toggleMetadataTokens: lyrics.toggleMetadataTokens,
           // 单句播放（试听）：活动键与播放态来自唯一的影子播放实例
           isShadowPlaying: linePlayback.isPlaying.value,
           shadowActiveKey: linePlayback.activeKey.value,

@@ -91,15 +91,18 @@
 
     <LyricsMetadataPanel
       v-show="lyricPanelMode === 'metadata'"
+      :is-active="lyricPanelMode === 'metadata'"
       :metadata="lyricsMetadata"
       :is-loading="isLyricsMetadataLoading"
       :error="lyricsMetadataError"
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
+      :show-metadata-tokens="showMetadataTokens"
       :toggle-metadata-translation="toggleMetadataTranslation"
       :toggle-metadata-romaji="toggleMetadataRomaji"
       :toggle-metadata-timeline="toggleMetadataTimeline"
+      :toggle-metadata-tokens="toggleMetadataTokens"
       :is-shadow-playing="isShadowPlaying"
       :shadow-active-key="shadowActiveKey"
       :shadow-is-looping="shadowIsLooping"
@@ -108,6 +111,10 @@
       :play-multiple-segments="playMultipleSegments"
       :loop-multiple-segments="loopMultipleSegments"
       :stop-shadow-reading="stopShadowReading"
+      :open-anki-modal="openAnkiModal"
+      :on-word-popup-open="onWordPopupOpen"
+      :on-word-popup-close="onWordPopupClose"
+      :on-word-popup-dismiss="onWordPopupDismiss"
     />
 
     <div
@@ -205,6 +212,7 @@
 import type { CSSProperties, ComponentPublicInstance } from 'vue';
 import { Check, ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from '@lucide/vue';
 import LyricsMetadataPanel from './LyricsMetadataPanel.vue';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 
@@ -230,6 +238,7 @@ interface Props {
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
+  showMetadataTokens: boolean;
   isLyricsContextMenuVisible: boolean;
   lyricsContextMenuPosition: Point;
   lyricFontSize: number;
@@ -250,6 +259,7 @@ interface Props {
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
+  toggleMetadataTokens: () => void;
   // shadow reading
   isShadowPlaying: boolean;
   shadowActiveKey: string;
@@ -259,6 +269,11 @@ interface Props {
   playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   stopShadowReading: () => void;
+  /** 元信息面板里词卡的释义暂停回调（由组合根的 `usePlaybackInterlude` 实例派生）。 */
+  onWordPopupOpen: () => void;
+  onWordPopupClose: () => void;
+  onWordPopupDismiss: () => void;
+  openAnkiModal: (target: AnkiModalTarget) => void;
   decreaseLyricFontSize: () => void;
   increaseLyricFontSize: () => void;
   resetLyricFontSize: () => void;

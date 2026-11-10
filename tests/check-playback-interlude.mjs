@@ -241,6 +241,86 @@ test('closeWordPopup / dismissWordPopup 只在「当时真的开着」时才通�
   assert.equal(dismisses, 0);
 });
 
+test('制卡是第六条关闭路径：走 dismiss（不恢复），不是用户主动关闭', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => Promise.reject(new Error('stubbed: 本检查不发真实请求'));
+
+  try {
+    let closes = 0;
+    let dismisses = 0;
+    const cards = [];
+    const popup = useWordDetailPopup({
+      onAfterClose: () => {
+        closes += 1;
+      },
+      onAfterDismiss: () => {
+        dismisses += 1;
+      },
+      onCreateCard: (target) => {
+        // 回调时点：词卡必须已经收走（`createCard` 里的 dismiss + `await nextTick`）。
+        // DOM 层面的「先卸载再打开」仍需实机核验（见 change-log 的实机项）。
+        cards.push({ target, visible: popup.isWordPopupVisible.value });
+      }
+    });
+
+    await popup.openWordPopup(
+      { surface: 'わから', base: 'わかる', reading: 'わかる', pos: '動詞-一般' },
+      makeClickEvent(),
+      { songId: 'song/a', lineTime: 12.5 }
+    );
+
+    await popup.createCard();
+
+    assert.equal(closes, 0, '制卡不是用户主动关闭：不得走 onAfterClose（那会恢复被暂停的播放）');
+    assert.equal(dismisses, 1, '制卡必须走 dismiss：放弃恢复、只清记录');
+    assert.equal(cards.length, 1, '制卡回调只应触发一次');
+    assert.equal(cards[0].visible, false, '回调前词卡必须已收走，避免与 Anki 弹窗同帧互压层级');
+    assert.deepEqual(cards[0].target, {
+      baseForm: 'わかる',
+      reading: 'わかる',
+      songId: 'song/a',
+      hitTime: 12.5
+    });
+    assert.equal(popup.isWordPopupVisible.value, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('制卡入口的可用性：origin + 词元 + 制卡回调三者齐全才为真', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = () => Promise.reject(new Error('stubbed: 本检查不发真实请求'));
+
+  try {
+    let cards = 0;
+    const withCallback = useWordDetailPopup({ onCreateCard: () => (cards += 1) });
+
+    // 分词调试页 / 词频统计页没有歌词行上下文，不传 origin。
+    await withCallback.openWordPopup(makeToken('心配'), makeClickEvent());
+    assert.equal(withCallback.canCreateCard.value, false, '没有 origin 不得出现制卡');
+
+    await withCallback.openWordPopup(makeToken('心配'), makeClickEvent(), { songId: 'song/a', lineTime: 3 });
+    assert.equal(withCallback.canCreateCard.value, true, '有 origin + 词元 + 回调即可制卡');
+
+    // 换词时 origin 跟着换，不残留上一次的行。
+    await withCallback.openWordPopup(makeToken('痛い'), makeClickEvent(), { songId: 'song/b', lineTime: 9 });
+    assert.equal(withCallback.canCreateCard.value, true);
+
+    // 上下文收走 / 用户关闭后回到不可制卡，且 createCard 变成空操作。
+    withCallback.dismissWordPopup();
+    assert.equal(withCallback.canCreateCard.value, false, '收走后 origin 必须清空');
+    await withCallback.createCard();
+    assert.equal(cards, 0, '无 origin 时 createCard 不得回调');
+
+    const withoutCallback = useWordDetailPopup({});
+    await withoutCallback.openWordPopup(makeToken('心配'), makeClickEvent(), { songId: 'song/a', lineTime: 3 });
+    assert.equal(withoutCallback.canCreateCard.value, false, '调用方没给制卡回调时不得出现按钮');
+    await withoutCallback.createCard();
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('无 lane 在响 + 反复开合 = 恒等操作（弹窗与播放互不干扰的基线）', () => {
   const lanes = makeLanes();
   const interlude = interludeOf(lanes);

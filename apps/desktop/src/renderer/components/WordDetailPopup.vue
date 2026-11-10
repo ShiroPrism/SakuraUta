@@ -1,66 +1,50 @@
 <template>
   <Teleport to="body">
     <!-- Backdrop -->
-    <div class="fixed inset-0 z-40 bg-black/30" @click="emit('close')"></div>
+    <div class="fixed inset-0 z-[60] bg-black/30" @click="emit('close')"></div>
 
     <!-- Popup -->
     <div
       ref="popupRef"
-      class="ok-scroll fixed z-50 max-h-[70vh] w-[360px] max-w-[90vw] overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_16px_48px_rgba(0,0,0,0.42)]"
+      class="ok-scroll fixed z-[70] max-h-[70vh] w-[360px] max-w-[90vw] overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_16px_48px_rgba(0,0,0,0.42)]"
       :style="popupStyle"
     >
-      <!-- Close button -->
-      <button
-        class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)]"
-        aria-label="关闭"
-        @click="emit('close')"
-      >
-        <X class="h-4 w-4" />
-      </button>
-
-      <!-- Loading state -->
-      <div v-if="isLoading" class="px-5 py-10 text-center text-sm text-[var(--ok-text-secondary)]">加载中...</div>
-
-      <!-- Content -->
-      <template v-else>
-        <!-- Header: surface + speak button + reading + romaji -->
-        <div class="px-4 pb-3 pt-5">
-          <div class="flex items-start justify-between gap-2 pr-6">
-            <div class="min-w-0 text-2xl font-bold leading-tight text-[var(--ok-text-primary)]">
+      <!-- Header: surface + reading + actions -->
+      <div class="px-4 pb-3 pt-5">
+        <div class="flex items-start justify-between gap-3">
+          <div class="min-w-0 flex-1">
+            <div class="break-words text-2xl font-bold leading-tight text-[var(--ok-text-primary)]">
               {{ selectedToken?.surface }}
             </div>
-            <!-- 单词朗读（TTS）：合成文本 = token 的 reading 假名（听到的音 = 页面注的音）。
-                 引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
-            <button
-              class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
-              :disabled="speakDisabled"
-              :title="speakTitle"
-              :aria-label="speakTitle"
-              @click="onSpeak"
+            <div
+              v-if="selectedToken?.reading || selectedToken?.romaji"
+              class="mt-1 flex items-baseline gap-2 text-[13px]"
             >
-              <LoaderCircle v-if="isSynthesizing" class="h-4 w-4 animate-spin" />
-              <Square v-else-if="isSpeaking" class="h-3.5 w-3.5" />
-              <Volume2 v-else class="h-4 w-4" />
-            </button>
+              <span v-if="selectedToken?.reading" class="text-[var(--ok-token-reading)]">
+                {{ selectedToken.reading }}
+              </span>
+              <span v-if="selectedToken?.reading && selectedToken?.romaji" class="text-[var(--ok-text-muted)]">·</span>
+              <span v-if="selectedToken?.romaji" class="text-[var(--ok-token-romaji)]">
+                {{ selectedToken.romaji }}
+              </span>
+            </div>
           </div>
-          <div
-            v-if="selectedToken?.reading || selectedToken?.romaji"
-            class="mt-1 flex items-baseline gap-2 text-[13px]"
+          <button
+            class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            :disabled="speakDisabled"
+            :title="speakTitle"
+            :aria-label="speakTitle"
+            @click="onSpeak"
           >
-            <span v-if="selectedToken?.reading" class="text-[var(--ok-token-reading)]">
-              {{ selectedToken.reading }}
-            </span>
-            <span v-if="selectedToken?.reading && selectedToken?.romaji" class="text-[var(--ok-text-muted)]">·</span>
-            <span v-if="selectedToken?.romaji" class="text-[var(--ok-token-romaji)]">
-              {{ selectedToken.romaji }}
-            </span>
-          </div>
+            <LoaderCircle v-if="isSynthesizing" class="h-4 w-4 animate-spin" />
+            <Square v-else-if="isSpeaking" class="h-3.5 w-3.5" />
+            <Volume2 v-else class="h-4 w-4" />
+          </button>
+        </div>
 
-          <!-- Chips: base form + POS -->
-          <div
-            v-if="(selectedToken?.base && selectedToken.base !== selectedToken.surface) || selectedToken?.pos"
-            class="mt-3 flex flex-wrap items-center gap-1.5"
-          >
+        <!-- Chips: base form + POS（Anki 固定在行右） -->
+        <div v-if="hasChips || canCreateCard" class="mt-1 flex items-center justify-between gap-3">
+          <div v-if="hasChips" class="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
               v-if="selectedToken?.base && selectedToken.base !== selectedToken.surface"
               class="inline-flex items-center gap-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-3)] px-2 py-0.5 text-[11px] text-[var(--ok-text-secondary)]"
@@ -75,75 +59,87 @@
               {{ selectedToken.pos }}
             </span>
           </div>
+          <button
+            v-if="canCreateCard"
+            type="button"
+            class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-3 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            title="用这个单词和当前歌词行制卡"
+            aria-label="用这个单词和当前歌词行制卡"
+            @click="emit('create-card')"
+          >
+            <Layers class="h-3.5 w-3.5" />
+            <span>Anki</span>
+          </button>
         </div>
+      </div>
 
-        <!-- Dictionary results (grouped by dictionary) -->
-        <div v-if="wordDetail?.results && wordDetail.results.length > 0" class="space-y-4 px-4 pb-4">
-          <div v-for="result in wordDetail.results" :key="result.dictionaryId" class="space-y-2">
-            <!-- Dictionary group caption -->
-            <div class="flex items-center gap-1.5 px-1 text-[11px] text-[var(--ok-text-muted)]">
-              <BookOpen class="h-3 w-3 shrink-0" />
-              <span class="font-medium">{{ result.dictionaryTitle }}</span>
-              <span v-if="result.entries.length > 1" class="text-[var(--ok-text-muted)]">
-                · {{ result.entries.length }} 条
+      <!-- Body -->
+      <div v-if="isLoading" class="px-4 pb-5 pt-1 text-center text-sm text-[var(--ok-text-secondary)]">加载中...</div>
+      <div v-else-if="wordDetail?.results && wordDetail.results.length > 0" class="space-y-4 px-4 pb-4">
+        <div v-for="result in wordDetail.results" :key="result.dictionaryId" class="space-y-2">
+          <!-- Dictionary group caption -->
+          <div class="flex items-center gap-1.5 px-1 text-[11px] text-[var(--ok-text-muted)]">
+            <BookOpen class="h-3 w-3 shrink-0" />
+            <span class="font-medium">{{ result.dictionaryTitle }}</span>
+            <span v-if="result.entries.length > 1" class="text-[var(--ok-text-muted)]">
+              · {{ result.entries.length }} 条
+            </span>
+          </div>
+
+          <!-- Entry cards -->
+          <div
+            v-for="entry in result.entries"
+            :key="entry.id"
+            class="overflow-hidden rounded-lg border"
+            :class="entry.matchRank === 0 ? 'border-[var(--ok-brand-muted)]' : 'border-[var(--ok-border)]'"
+          >
+            <!-- Entry header: expression + reading + exact-match badge -->
+            <div
+              class="flex items-baseline gap-2 px-3 py-2"
+              :class="entry.matchRank === 0 ? 'bg-[var(--ok-brand-subtle)]' : 'bg-[var(--ok-surface-3)]'"
+            >
+              <span class="text-sm font-semibold leading-snug text-[var(--ok-text-primary)]">
+                {{ entry.expression }}
+              </span>
+              <span
+                v-if="entry.reading && entry.reading !== entry.expression"
+                class="text-[11px] text-[var(--ok-text-secondary)]"
+              >
+                {{ entry.reading }}
+              </span>
+              <span
+                v-if="entry.matchRank === 0"
+                class="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--ok-brand-text)]"
+              >
+                <Check class="h-3 w-3" />
+                一致
               </span>
             </div>
 
-            <!-- Entry cards -->
-            <div
-              v-for="entry in result.entries"
-              :key="entry.id"
-              class="overflow-hidden rounded-lg border"
-              :class="entry.matchRank === 0 ? 'border-[var(--ok-brand-muted)]' : 'border-[var(--ok-border)]'"
-            >
-              <!-- Entry header: expression + reading + exact-match badge -->
-              <div
-                class="flex items-baseline gap-2 px-3 py-2"
-                :class="entry.matchRank === 0 ? 'bg-[var(--ok-brand-subtle)]' : 'bg-[var(--ok-surface-3)]'"
-              >
-                <span class="text-sm font-semibold leading-snug text-[var(--ok-text-primary)]">
-                  {{ entry.expression }}
-                </span>
-                <span
-                  v-if="entry.reading && entry.reading !== entry.expression"
-                  class="text-[11px] text-[var(--ok-text-secondary)]"
-                >
-                  {{ entry.reading }}
-                </span>
-                <span
-                  v-if="entry.matchRank === 0"
-                  class="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--ok-brand-text)]"
-                >
-                  <Check class="h-3 w-3" />
-                  一致
-                </span>
-              </div>
-
-              <!-- Sandboxed glossary (paper surface, auto height) -->
-              <iframe
-                :srcdoc="entry.glossaryHtml"
-                sandbox="allow-same-origin"
-                title="词典释义"
-                class="block h-12 w-full border-0"
-                @load="onGlossaryFrameLoad"
-              />
-            </div>
+            <!-- Sandboxed glossary (paper surface, auto height) -->
+            <iframe
+              :srcdoc="entry.glossaryHtml"
+              sandbox="allow-same-origin"
+              title="词典释义"
+              class="block h-12 w-full border-0"
+              @load="onGlossaryFrameLoad"
+            />
           </div>
         </div>
+      </div>
 
-        <!-- No entries found -->
-        <div v-else class="px-4 pb-5 pt-1 text-center">
-          <p class="text-sm text-[var(--ok-text-muted)]">未找到词典释义</p>
-          <p class="mt-1 text-[11px] text-[var(--ok-text-muted)]">可在 设置 → 词典 中导入 Yomitan 词典</p>
-        </div>
-      </template>
+      <!-- No entries found -->
+      <div v-else class="px-4 pb-5 pt-1 text-center">
+        <p class="text-sm text-[var(--ok-text-muted)]">未找到词典释义</p>
+        <p class="mt-1 text-[11px] text-[var(--ok-text-muted)]">可在 设置 → 词典 中导入 Yomitan 词典</p>
+      </div>
     </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
-import { X, BookOpen, Check, LoaderCircle, Square, Volume2 } from '@lucide/vue';
+import { BookOpen, Check, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
@@ -157,11 +153,14 @@ interface Props {
   wordDetail: WordDetailResponse | null;
   isLoading: boolean;
   position: Point;
+  /** 词元带歌词行出处、且调用方实现了制卡回调时才显示「制卡」按钮。 */
+  canCreateCard?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { canCreateCard: false });
 const emit = defineEmits<{
   close: [];
+  'create-card': [];
 }>();
 
 const popupRef = ref<HTMLElement | null>(null);
@@ -195,6 +194,13 @@ const speakTitle = computed(() => {
   }
   return '朗读单词';
 });
+
+/** 词性/辞书形 chips 是否有内容；Anki 与 chips 同排，无 chips 时单独占右。 */
+const hasChips = computed(
+  () =>
+    Boolean(props.selectedToken?.base && props.selectedToken.base !== props.selectedToken.surface) ||
+    Boolean(props.selectedToken?.pos)
+);
 
 const onSpeak = (): void => {
   activeSpeakKey = speakKey.value;

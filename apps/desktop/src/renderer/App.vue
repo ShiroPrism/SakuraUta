@@ -140,6 +140,7 @@
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
+      :show-metadata-tokens="showMetadataTokens"
       :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
       :lyrics-context-menu-position="lyricsContextMenuPosition"
       :lyric-font-size="lyricFontSize"
@@ -152,6 +153,8 @@
       :is-loading-word-detail="isLoadingWordDetail"
       :is-word-popup-visible="isWordPopupVisible"
       :word-popup-position="wordPopupPosition"
+      :can-create-card="canCreateCard"
+      :create-card="createCard"
       :is-shadow-playing="isShadowPlaying"
       :shadow-active-key="shadowActiveKey"
       :shadow-pending-key="shadowPendingKey"
@@ -175,6 +178,7 @@
       :toggle-metadata-translation="toggleMetadataTranslation"
       :toggle-metadata-romaji="toggleMetadataRomaji"
       :toggle-metadata-timeline="toggleMetadataTimeline"
+      :toggle-metadata-tokens="toggleMetadataTokens"
       :play-single-line="playSingleLine"
       :loop-single-line="loopSingleLine"
       :play-multiple-segments="playMultipleSegments"
@@ -188,6 +192,9 @@
       :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
       :open-word-popup="openWordPopup"
       :close-word-popup="closeWordPopup"
+      :on-word-popup-open="beginWordPopup"
+      :on-word-popup-close="endWordPopup"
+      :on-word-popup-dismiss="abandonWordPopup"
       @close="closeNowPlaying"
     />
 
@@ -713,6 +720,17 @@ const interlude = usePlaybackInterlude({
   ]
 });
 
+/**
+ * 词卡的释义暂停回调（ADR-0034）——**同一条插曲**的四个出口，owner 固定 `'popup'`。
+ *
+ * 提成稳定回调是因为它有两个消费面：`useTokenization` 里的词卡实例，以及两个视图里
+ * 「歌词元信息」面板自建的那个实例。各自内联一遍 `interlude.xxxInterlude('popup')`
+ * 会变成两套暂停接线，而这本来就是同一个暂停。
+ */
+const beginWordPopup = () => interlude.beginInterlude('popup');
+const endWordPopup = () => interlude.endInterlude('popup');
+const abandonWordPopup = () => interlude.abandonInterlude('popup');
+
 const tokenization = useTokenization({
   playingSongId: currentMediaSongId,
   activeLyricIndex: currentMediaActiveLineIndex,
@@ -724,9 +742,11 @@ const tokenization = useTokenization({
   // 已经变了，必须放弃恢复而不是把新播放打断，只注销 popup 这条持有。
   // 三个回调都带 owner（ADR-0037）：弹窗与 TTS 朗读可嵌套持有同一次暂停，
   // 收尾各注销各的，全部松手才恢复 —— 不需要也不允许再靠「先问 TTS 是否在响」的守卫。
-  onOpenWordPopup: () => interlude.beginInterlude('popup'),
-  onCloseWordPopup: () => interlude.endInterlude('popup'),
-  onDismissWordPopup: () => interlude.abandonInterlude('popup')
+  onOpenWordPopup: beginWordPopup,
+  onCloseWordPopup: endWordPopup,
+  onDismissWordPopup: abandonWordPopup,
+  // 词卡「制卡」：先收词卡（dismiss，不恢复播放）再开 Anki 弹窗，由 popup 内部保证顺序。
+  onCreateCard: (target) => openAnkiModal(target)
 });
 
 /**
@@ -1328,6 +1348,7 @@ const {
   showMetadataTranslation,
   showMetadataRomaji,
   showMetadataTimeline,
+  showMetadataTokens,
   lyricFontSize,
   lyricClickOffsetDisplay,
   isLyricsContextMenuVisible,
@@ -1340,6 +1361,7 @@ const {
   toggleMetadataTranslation,
   toggleMetadataRomaji,
   toggleMetadataTimeline,
+  toggleMetadataTokens,
   decreaseLyricFontSize,
   increaseLyricFontSize,
   resetLyricFontSize,
@@ -1369,8 +1391,10 @@ const {
   isLoadingWordDetail,
   isWordPopupVisible,
   wordPopupPosition,
+  canCreateCard,
   openWordPopup,
-  closeWordPopup
+  closeWordPopup,
+  createCard
 } = tokenization;
 const {
   isShadowPlaying,
@@ -1450,7 +1474,10 @@ const viewBindings = useViewBindings({
     seekToLyricTime,
     onSelectStatWord,
     onUpdateSearchHistoryLimit,
-    openAnkiModal
+    openAnkiModal,
+    onWordPopupOpen: beginWordPopup,
+    onWordPopupClose: endWordPopup,
+    onWordPopupDismiss: abandonWordPopup
   }
 });
 

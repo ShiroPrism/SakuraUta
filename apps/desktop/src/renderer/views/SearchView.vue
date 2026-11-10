@@ -68,9 +68,11 @@
             :show-metadata-translation="showMetadataTranslation"
             :show-metadata-romaji="showMetadataRomaji"
             :show-metadata-timeline="showMetadataTimeline"
+            :show-metadata-tokens="showMetadataTokens"
             :toggle-metadata-translation="toggleMetadataTranslation"
             :toggle-metadata-romaji="toggleMetadataRomaji"
             :toggle-metadata-timeline="toggleMetadataTimeline"
+            :toggle-metadata-tokens="toggleMetadataTokens"
             :is-shadow-playing="isShadowPlaying"
             :shadow-active-key="shadowActiveKey"
             :shadow-is-looping="shadowIsLooping"
@@ -80,6 +82,10 @@
             :loop-multiple-segments="loopMultipleSegments"
             :stop-shadow-reading="stopShadowReading"
             :selected-entry-time="hitEntryTime"
+            :open-anki-modal="openAnkiModal"
+            :on-word-popup-open="onWordPopupOpen"
+            :on-word-popup-close="onWordPopupClose"
+            :on-word-popup-dismiss="onWordPopupDismiss"
           />
         </div>
       </div>
@@ -182,9 +188,11 @@ interface Props {
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
+  showMetadataTokens: boolean;
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
+  toggleMetadataTokens: () => void;
   // 唯一的影子播放实例（与全屏面板共用），活动键指向"哪一句正在被试听"
   isShadowPlaying: boolean;
   shadowActiveKey: string;
@@ -194,6 +202,13 @@ interface Props {
   playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   stopShadowReading: () => void;
+  /**
+   * 右栏歌词元信息面板的词卡释义暂停回调（ADR-0034）：与全屏播放面板的词卡共用同一条
+   * 插曲（owner 固定 `'popup'`），搜索页不自己暂停播放。
+   */
+  onWordPopupOpen: () => void;
+  onWordPopupClose: () => void;
+  onWordPopupDismiss: () => void;
 }
 
 defineProps<Props>();

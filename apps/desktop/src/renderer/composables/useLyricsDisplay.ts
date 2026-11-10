@@ -27,6 +27,8 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const showMetadataTranslation = ref(true);
   const showMetadataRomaji = ref(false);
   const showMetadataTimeline = ref(true);
+  /** 歌词元信息面板的「分词」呈现：按入库词元渲染原文，会话内偏好（不持久化）。 */
+  const showMetadataTokens = ref(false);
   const metadataCurrentLineColor = ref('var(--ok-brand-text)');
   const lyricFontSize = ref(28);
   const lyricClickOffset = ref(0);
@@ -120,6 +122,10 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
 
   const toggleMetadataTimeline = () => {
     showMetadataTimeline.value = !showMetadataTimeline.value;
+  };
+
+  const toggleMetadataTokens = () => {
+    showMetadataTokens.value = !showMetadataTokens.value;
   };
 
   const normalizeMetadataCurrentLineColor = (value: string) => {
@@ -232,6 +238,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     showMetadataTranslation,
     showMetadataRomaji,
     showMetadataTimeline,
+    showMetadataTokens,
     metadataCurrentLineColor,
     lyricFontSize,
     lyricClickOffset,
@@ -249,6 +256,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     toggleMetadataTranslation,
     toggleMetadataRomaji,
     toggleMetadataTimeline,
+    toggleMetadataTokens,
     onMetadataCurrentLineColorInput,
     getLyricLineStyle,
     increaseLyricFontSize,

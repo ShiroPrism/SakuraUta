@@ -38,6 +38,19 @@
         >
           时间轴
         </button>
+        <button
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          :class="
+            showMetadataTokens
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          :disabled="!metadataHasTokens && !showMetadataTokens"
+          :title="metadataTokensTitle"
+          @click="toggleMetadataTokens"
+        >
+          分词
+        </button>
 
         <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">选择</span>
         <button
@@ -102,7 +115,7 @@
 
     <div
       ref="scrollerRef"
-      class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-4 text-[var(--ok-text-primary)]"
+      class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-4 text-[var(--ok-text-primary)]"
       @wheel="markManualScrollIntent"
       @pointerdown="markManualScrollIntent"
       @touchstart="markManualScrollIntent"
@@ -176,7 +189,21 @@
                   >{{ entry.timestampLabel }}</span
                 >
                 <div class="min-w-0 flex-1">
+                  <!-- 分词模式：按入库词元渲染原文，词元可点开词典；无词元的行走下面的纯文本分支。 -->
+                  <TokenPillFlow
+                    v-if="renderTokensFor(entry)"
+                    :tokens="entry.tokens ?? []"
+                    @select="(token, event) => openTokenPopup(entry, token, event)"
+                  >
+                    <span
+                      v-if="isLocatedEntry(entry)"
+                      class="self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
+                    >
+                      {{ selectedEntryLabel ?? '命中' }}
+                    </span>
+                  </TokenPillFlow>
                   <p
+                    v-else
                     class="whitespace-pre-wrap break-words leading-7 font-medium"
                     :class="isLocatedEntry(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
                   >
@@ -201,7 +228,7 @@
                     {{ entry.translationText }}
                   </p>
                 </div>
-                <div class="ml-2 flex flex-shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100">
+                <div class="ml-2 flex flex-shrink-0 items-center gap-1 opacity-60 transition group-hover:opacity-100">
                   <button
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border text-[var(--ok-text-primary)] transition"
                     :class="
@@ -210,6 +237,9 @@
                         : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'
                     "
                     :title="
+                      shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? '停止播放' : '播放此句'
+                    "
+                    :aria-label="
                       shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? '停止播放' : '播放此句'
                     "
                     @click.stop="playSingleLineForEntry(entry, entryIndex)"
@@ -230,6 +260,9 @@
                     :title="
                       shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? '停止循环' : '循环此句'
                     "
+                    :aria-label="
+                      shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? '停止循环' : '循环此句'
+                    "
                     @click.stop="loopSingleLineForEntry(entry, entryIndex)"
                   >
                     <Square
@@ -239,11 +272,13 @@
                     <Repeat2 v-else class="h-3.5 w-3.5" />
                   </button>
                   <button
-                    class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2 py-1 text-xs text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
+                    class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
+                    :title="perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制此句'"
+                    :aria-label="perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制此句'"
                     @click.stop="copyLine(entry, entryIndex)"
                   >
-                    <Copy class="h-3.5 w-3.5" />
-                    {{ perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制' }}
+                    <Check v-if="perLineCopyLabel[buildEntryKey(entry, entryIndex)] === '已复制'" class="h-3.5 w-3.5" />
+                    <Copy v-else class="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
@@ -253,15 +288,31 @@
         </section>
       </div>
     </div>
+
+    <WordDetailPopup
+      v-if="isWordPopupVisible"
+      :selected-token="selectedWordToken"
+      :word-detail="wordDetail"
+      :is-loading="isLoadingWordDetail"
+      :position="wordPopupPosition"
+      :can-create-card="canCreateCard"
+      @close="closeWordPopup"
+      @create-card="createCard"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed, nextTick, onBeforeUnmount } from 'vue';
-import { Copy, Play, Repeat2, Square } from '@lucide/vue';
+import { ref, watch, computed, nextTick, onBeforeUnmount, onDeactivated } from 'vue';
+import { Check, Copy, Play, Repeat2, Square } from '@lucide/vue';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
+import type { TokenDetail } from '@shared/types/tokenization.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
-import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
+import TokenPillFlow from './tokenizer/TokenPillFlow.vue';
+import WordDetailPopup from './WordDetailPopup.vue';
+import type { LyricsFileMetadata, LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 
 interface Props {
   metadata: LyricsFileMetadata | null;
@@ -270,9 +321,11 @@ interface Props {
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
+  showMetadataTokens: boolean;
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
+  toggleMetadataTokens: () => void;
   // shadow reading
   isShadowPlaying: boolean;
   shadowActiveKey: string;
@@ -282,6 +335,17 @@ interface Props {
   playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   stopShadowReading: () => void;
+  /**
+   * 词卡（释义弹窗）的插曲回调（ADR-0034）。面板不自己暂停播放 —— 这三个动作由组合根从
+   * 唯一的 `usePlaybackInterlude` 实例派生，与分词页签的词卡共用同一条释义暂停。
+   */
+  onWordPopupOpen: () => void;
+  onWordPopupClose: () => void;
+  onWordPopupDismiss: () => void;
+  /** 词卡里的「制卡」：交给组合根的单实例 Anki 弹窗。 */
+  openAnkiModal: (target: AnkiModalTarget) => void;
+  /** 播放面板右栏切到别的页签时为 false；SearchView 恒为 active（不传）。 */
+  isActive?: boolean;
   /**
    * 需要定位并高亮的条目时间。搜索上下文传入命中句时间；不传（全屏播放面板的用法）时不定位。
    */
@@ -296,6 +360,49 @@ const selectedCopyLabel = ref('复制所选');
 const isMultiSelectEnabled = ref(false);
 const selectedLineKeys = ref<Set<string>>(new Set());
 const perLineCopyLabel = ref<Record<string, string>>({});
+
+/**
+ * 「分词」开关的可用性：整首至少要有一行带入库词元，否则按纯文本降级
+ * （远程曲目 / 非日语 / 未建索引都落在这里）。
+ */
+const metadataHasTokens = computed(() => props.metadata?.entries.some((entry) => entry.tokens?.length) ?? false);
+
+const metadataTokensTitle = computed(() =>
+  metadataHasTokens.value ? '按词元显示原文，点击词元查词典' : '当前歌曲没有可用的分词结果（非日语或未建索引）'
+);
+
+/** 只有开关打开且该行确有词元时才走词块渲染，其余行保持纯文本。 */
+const renderTokensFor = (entry: LyricsMetadataEntry): boolean =>
+  props.showMetadataTokens && (entry.tokens?.length ?? 0) > 0;
+
+// 面板自己的词卡实例：弹窗状态属于这一面的消费方，但释义暂停不在这里实现 ——
+// 回调一律用箭头包装（props 是响应式的，不要在 setup 时把父级函数值捕获下来）。
+const {
+  selectedToken: selectedWordToken,
+  wordDetail,
+  isLoadingWordDetail,
+  isWordPopupVisible,
+  wordPopupPosition,
+  canCreateCard,
+  openWordPopup,
+  closeWordPopup,
+  dismissWordPopup,
+  createCard
+} = useWordDetailPopup({
+  onBeforeOpen: () => props.onWordPopupOpen(),
+  onAfterClose: () => props.onWordPopupClose(),
+  onAfterDismiss: () => props.onWordPopupDismiss(),
+  onCreateCard: (target) => props.openAnkiModal(target)
+});
+
+const openTokenPopup = (entry: LyricsMetadataEntry, token: TokenDetail, event: MouseEvent) => {
+  // 点词元只开词卡，不得顺带切换整行多选 —— 行上的点击才是多选。
+  event.stopPropagation();
+  if (!props.metadata) {
+    return;
+  }
+  void openWordPopup(token, event, { songId: props.metadata.songId, lineTime: entry.time });
+};
 
 const SELECTED_MULTI_KEY = '__selected__';
 
@@ -429,7 +536,8 @@ watch(
     () => props.metadata?.entries.map((entry) => entry.romajiText ?? '').join('|'),
     () => props.showMetadataRomaji,
     () => props.showMetadataTranslation,
-    () => props.showMetadataTimeline
+    () => props.showMetadataTimeline,
+    () => props.showMetadataTokens
   ],
   () => {
     const key = locatedTargetKey();
@@ -578,14 +686,14 @@ const copyLine = async (
   } catch {
     perLineCopyLabel.value = {
       ...perLineCopyLabel.value,
-      [key]: '失败'
+      [key]: '复制失败'
     };
   }
 
   window.setTimeout(() => {
     perLineCopyLabel.value = {
       ...perLineCopyLabel.value,
-      [key]: '复制'
+      [key]: '复制此句'
     };
   }, 1200);
 };
@@ -642,6 +750,30 @@ watch(
     isMultiSelectEnabled.value = false;
     perLineCopyLabel.value = {};
     props.stopShadowReading();
+    dismissWordPopup();
   }
 );
+
+// 上下文收走就把词卡收掉：它 teleport 到 body，不会随面板 v-show / 卸载消失。
+// dismiss 不恢复播放（ADR-0034 路径 3/4/5）；SearchView 被 KeepAlive 缓存时走 onDeactivated。
+watch(
+  () => props.metadata?.songId,
+  () => dismissWordPopup()
+);
+// 右栏用 v-show 复用（切「滚动歌词 / 段落解析」不卸载），页签走掉也要把 body 上的词卡收走。
+watch(
+  () => props.isActive,
+  (active) => {
+    if (active === false) {
+      dismissWordPopup();
+    }
+  }
+);
+// 同一首歌换命中也是上下文变化：词卡的 origin（行）不再指向当前选中的那一句。
+watch(
+  () => props.selectedEntryTime,
+  () => dismissWordPopup()
+);
+onDeactivated(() => dismissWordPopup());
+onBeforeUnmount(() => dismissWordPopup());
 </script>

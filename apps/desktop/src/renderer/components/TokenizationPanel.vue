@@ -101,7 +101,7 @@
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
           class="group flex min-h-[152px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
-          @click="(e) => openWordPopup(token, e)"
+          @click="(e) => openTokenPopup(token, e)"
         >
           <!-- Reading (hiragana) -->
           <div class="mb-0.5 text-xs text-[var(--ok-token-reading)]">
@@ -136,7 +136,9 @@
       :word-detail="wordDetail"
       :is-loading="isLoadingWordDetail"
       :position="wordPopupPosition"
+      :can-create-card="canCreateCard"
       @close="closeWordPopup"
+      @create-card="createCard"
     />
   </div>
 </template>
@@ -148,6 +150,7 @@ import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@share
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
+import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {
@@ -168,11 +171,24 @@ interface Props {
   isLoadingWordDetail: boolean;
   isWordPopupVisible: boolean;
   wordPopupPosition: Point;
-  openWordPopup: (token: TokenDetail, event: MouseEvent) => void;
+  openWordPopup: (token: TokenDetail, event: MouseEvent, origin?: WordPopupOrigin) => void;
   closeWordPopup: () => void;
+  canCreateCard: boolean;
+  createCard: () => void;
 }
 
 const props = defineProps<Props>();
+
+/**
+ * 点词块的打开入口：补上「这首歌的哪一行」—— 词卡据此显示制卡按钮并把命中行交给 Anki。
+ * 词元区只在 `lineTokens` 有值时渲染，但仍保留非空判据，避免类型上依赖模板分支。
+ */
+const openTokenPopup = (token: TokenDetail, event: MouseEvent) => {
+  if (!props.lineTokens) {
+    return;
+  }
+  props.openWordPopup(token, event, { songId: props.lineTokens.songId, lineTime: props.lineTokens.time });
+};
 
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
 const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);

@@ -71,6 +71,8 @@
               :word-popup-position="wordPopupPosition"
               :open-word-popup="openWordPopup"
               :close-word-popup="closeWordPopup"
+              :can-create-card="canCreateCard"
+              :create-card="createCard"
             />
           </div>
         </div>
@@ -125,6 +127,7 @@
               :show-metadata-translation="showMetadataTranslation"
               :show-metadata-romaji="showMetadataRomaji"
               :show-metadata-timeline="showMetadataTimeline"
+              :show-metadata-tokens="showMetadataTokens"
               :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
               :lyrics-context-menu-position="lyricsContextMenuPosition"
               :lyric-font-size="lyricFontSize"
@@ -145,6 +148,7 @@
               :toggle-metadata-translation="toggleMetadataTranslation"
               :toggle-metadata-romaji="toggleMetadataRomaji"
               :toggle-metadata-timeline="toggleMetadataTimeline"
+              :toggle-metadata-tokens="toggleMetadataTokens"
               :is-shadow-playing="isShadowPlaying"
               :shadow-active-key="shadowActiveKey ?? ''"
               :shadow-is-looping="shadowIsLooping"
@@ -159,6 +163,10 @@
               :adjust-lyric-click-offset="adjustLyricClickOffset"
               :reset-lyric-click-offset="resetLyricClickOffset"
               :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+              :open-anki-modal="openAnkiModal"
+              :on-word-popup-open="onWordPopupOpen"
+              :on-word-popup-close="onWordPopupClose"
+              :on-word-popup-dismiss="onWordPopupDismiss"
             />
             <GrammarSidecarPanel
               v-if="rightTab === 'grammar'"
@@ -202,6 +210,7 @@ import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import GrammarSidecarPanel from './GrammarSidecarPanel.vue';
 import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
+import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
@@ -287,6 +296,7 @@ interface Props {
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
+  showMetadataTokens: boolean;
   isLyricsContextMenuVisible: boolean;
   lyricsContextMenuPosition: Point;
   lyricFontSize: number;
@@ -299,6 +309,9 @@ interface Props {
   isLoadingWordDetail: boolean;
   isWordPopupVisible: boolean;
   wordPopupPosition: Point;
+  /** 分词页签的词卡能否直接制卡（词元带歌词行出处 + 组合根提供了制卡回调）。 */
+  canCreateCard: boolean;
+  createCard: () => void;
   isShadowPlaying: boolean;
   shadowActiveKey: string | null;
   shadowPendingKey: string;
@@ -322,6 +335,7 @@ interface Props {
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
+  toggleMetadataTokens: () => void;
   playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
   loopSingleLine: (startSec: number, endSec: number | null, key: string) => void;
   playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
@@ -333,8 +347,12 @@ interface Props {
   adjustLyricClickOffset: (delta: number) => void;
   resetLyricClickOffset: () => void;
   toggleFuriganaFromContextMenu: () => void;
-  openWordPopup: (token: TokenDetail, event: MouseEvent) => void;
+  openWordPopup: (token: TokenDetail, event: MouseEvent, origin?: WordPopupOrigin) => void;
   closeWordPopup: () => void;
+  /** 右栏「歌词元信息」面板自建词卡的释义暂停回调：与左栏分词页签共用同一条插曲。 */
+  onWordPopupOpen: () => void;
+  onWordPopupClose: () => void;
+  onWordPopupDismiss: () => void;
 }
 
 const props = defineProps<Props>();

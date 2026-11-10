@@ -1,4 +1,5 @@
-import { ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { apiGet } from '../utils/apiClient.js';
 
@@ -6,6 +7,12 @@ import { apiGet } from '../utils/apiClient.js';
 export interface Point {
   x: number;
   y: number;
+}
+
+/** 词卡的上下文：词元属于哪首歌的哪一行。制卡拿它定位命中行。 */
+export interface WordPopupOrigin {
+  songId: string;
+  lineTime: number;
 }
 
 interface UseWordDetailPopupOptions {
@@ -25,6 +32,13 @@ interface UseWordDetailPopupOptions {
    * `usePlaybackInterlude` 必须**放弃恢复**，只清掉记录。
    */
   onAfterDismiss?: () => void;
+  /**
+   * 词卡里的「制卡」入口：把词元 + 当前歌词行交给 Anki 弹窗。
+   *
+   * 只有传了它、且打开时带了 `origin`（＝词元来自某首歌的某一行）才显示制卡按钮 ——
+   * 分词调试页 / 词频统计页没有歌词行上下文，不应出现这个入口。
+   */
+  onCreateCard?: (target: AnkiModalTarget) => void;
 }
 
 /**
@@ -42,6 +56,10 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   const isLoadingWordDetail = ref(false);
   const isWordPopupVisible = ref(false);
   const wordPopupPosition = ref<Point>({ x: 0, y: 0 });
+  /** 本次弹窗的词元出处；换词时跟着换，关闭/收走时清空。 */
+  const origin = ref<WordPopupOrigin | null>(null);
+
+  const canCreateCard = computed(() => !!origin.value && !!selectedToken.value && !!options.onCreateCard);
 
   // 每次取数领取一个世代号。关闭/上下文收走会推进它，让迟到的响应连 loading 都不能写回。
   let requestSeq = 0;
@@ -85,7 +103,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     }
   };
 
-  const openWordPopup = async (token: TokenDetail, event: MouseEvent) => {
+  const openWordPopup = async (token: TokenDetail, event: MouseEvent, popupOrigin?: WordPopupOrigin) => {
     // ⚠️ 只在**关闭 → 打开**这条边上通知，不在"弹窗开着时又点了一个词卡"时通知。
     // `onBeforeOpen` 的消费者要的是"弹窗开起来了"这个事件（释义暂停在它上面开始，ADR-0034），
     // 而换词只是换了内容：再通知一次，插曲就会在"播放早已被自己暂停"的状态下重开一轮，
@@ -95,6 +113,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     }
 
     selectedToken.value = token;
+    origin.value = popupOrigin ?? null;
     isWordPopupVisible.value = true;
 
     // Position popup below the clicked element.
@@ -123,6 +142,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     requestSeq += 1;
     isWordPopupVisible.value = false;
     selectedToken.value = null;
+    origin.value = null;
     wordDetail.value = null;
     isLoadingWordDetail.value = false;
   };
@@ -155,15 +175,42 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     options.onAfterDismiss?.();
   };
 
+  /**
+   * 词卡里的「制卡」：先收走词卡，再开 Anki 弹窗。
+   *
+   * 走 `dismissWordPopup` 而不是 `closeWordPopup` 是**刻意**的（ADR-0034）：制卡后用户还在
+   * 制卡流程里，此时恢复播放会盖住制卡/试听；只清插曲记录，保持暂停。
+   * `nextTick` 让词卡先卸载，避免两个 teleport 弹窗在同一帧互相压层级。
+   */
+  const createCard = async () => {
+    const token = selectedToken.value;
+    const currentOrigin = origin.value;
+    if (!token || !currentOrigin || !options.onCreateCard) {
+      return;
+    }
+    const target: AnkiModalTarget = {
+      baseForm: token.base,
+      reading: token.reading ?? '',
+      songId: currentOrigin.songId,
+      hitTime: currentOrigin.lineTime
+    };
+    dismissWordPopup();
+    await nextTick();
+    options.onCreateCard(target);
+  };
+
   return {
     selectedToken,
     wordDetail,
     isLoadingWordDetail,
     isWordPopupVisible,
     wordPopupPosition,
+    origin,
+    canCreateCard,
     openWordPopup,
     clearWordDetail,
     closeWordPopup,
-    dismissWordPopup
+    dismissWordPopup,
+    createCard
   };
 }

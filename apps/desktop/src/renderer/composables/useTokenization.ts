@@ -1,5 +1,6 @@
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { LineTokensResponse } from '@shared/types/tokenization.js';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import { onCorpusChanged } from './useLibraryRevision.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
 import { apiGet } from '../utils/apiClient.js';
@@ -21,6 +22,8 @@ interface UseTokenizationOptions {
   onCloseWordPopup?: () => void;
   /** 弹窗被**上下文收走**（切歌 / 面板关闭）时的回调（放弃恢复，只清记录，ADR-0034） */
   onDismissWordPopup?: () => void;
+  /** 词卡里的「制卡」：把词元与当前歌词行交给组合根打开 Anki 弹窗。 */
+  onCreateCard?: (target: AnkiModalTarget) => void;
 }
 
 // Cache key generator
@@ -40,7 +43,8 @@ export function useTokenization(options: UseTokenizationOptions) {
   const popup = useWordDetailPopup({
     onBeforeOpen: () => options.onOpenWordPopup?.(),
     onAfterClose: () => options.onCloseWordPopup?.(),
-    onAfterDismiss: () => options.onDismissWordPopup?.()
+    onAfterDismiss: () => options.onDismissWordPopup?.(),
+    onCreateCard: (target) => options.onCreateCard?.(target)
   });
 
   // Cache for tokens data - cleared on song change
@@ -327,11 +331,13 @@ export function useTokenization(options: UseTokenizationOptions) {
     isLoadingWordDetail: popup.isLoadingWordDetail,
     isWordPopupVisible: popup.isWordPopupVisible,
     wordPopupPosition: popup.wordPopupPosition,
+    canCreateCard: popup.canCreateCard,
 
     // Actions
     fetchLineTokens,
     openWordPopup: popup.openWordPopup,
     closeWordPopup,
-    dismissWordPopup
+    dismissWordPopup,
+    createCard: popup.createCard
   };
 }

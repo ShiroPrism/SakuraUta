@@ -23,6 +23,12 @@ colors:
   brand-muted: "rgba(237, 45, 122, 0.45)"
   brand-foreground: "#ffffff"
   danger: "#e5484d"
+  pos-noun: "#56b4e9"
+  pos-verb: "#ff8a65"
+  pos-adjective: "#4fd1a5"
+  pos-modifier: "#e39ad0"
+  pos-function: "#f5c04a"
+  pos-other: "#9a9aa3"
 typography:
   display:
     fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif'
@@ -109,6 +115,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - 平面、低噪声的中性界面，1px 边框与表面阶梯承担分层。
 - 单一品牌色只做状态点缀，不铺满大面积区域。
 - 歌词与文本优先，罗马音、译文和元数据逐级降权。
+- 词性色只出现在词性标签上，是唯一允许的分类色板；词形与正文保持中性。
 - 8px 节奏、三档圆角、三档动效，状态稳定且可预测。
 - 当前状态同时用颜色、图标、位置或文案表达。
 
@@ -142,6 +149,25 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Clear Warning Red** (`{colors.danger}`): 删除、破坏性操作与错误文本。不得从品牌粉推导危险语义。
 - **Clear Warning Red Strong** (`--ok-danger-strong`): 破坏性实心按钮的填充色，由 `danger` 与黑混色；白字必须在明暗两套主题都达到 4.5:1。
+
+### Semantic POS Palette
+
+词性标签的 5 个语义色相 + 1 个中性色。它是**分类数据色板**，不是品牌强调色，也不属于状态色；只用于词性标签 / 徽标的冗余编码。词性文字始终显示，颜色不能单独传义。
+
+| 色组 | 暗色 token 值 | 亮色 token 值 | 语义 |
+| --- | --- | --- | --- |
+| 名詞 `--ok-pos-noun` | `#56b4e9` | `#00629b` | 指称、稳定 |
+| 動詞 `--ok-pos-verb` | `#ff8a65` | `#b33f00` | 动作、谓语 |
+| 形容詞系 `--ok-pos-adjective` | `#4fd1a5` | `#006b4f` | 性质、状态 |
+| 修飾 `--ok-pos-modifier` | `#e39ad0` | `#8e3a6d` | 次级修饰 |
+| 付属語 `--ok-pos-function` | `#f5c04a` | `#8a5a00` | 语法胶水、高频 |
+| その他 `--ok-pos-other` | `#9a9aa3` | `#5f5f69` | 展示残差 |
+
+- **Where:** 只挂在词性标签 / 徽标上；词形统一 `{colors.text-primary}`，读音继续 `{colors.brand-text}`。不得把分类色铺到词形、行背景、边框或正文。
+- **Chip:** 徽标背景是文字色 8% 与 `{colors.surface-2}` 的实底混色；锚定 surface-2 而不是透明，避免卡片 hover 到 `{colors.surface-3}` 时对比度下降。文字与背景对比度必须在明暗两套主题都 ≥ 4.5:1。
+- **Scope:** 词块、词卡弹窗、播放面板分词大卡、分词调试页词表、词频表统一同一映射；同一词性不得在两个视图出现两种颜色。
+- **No Customization:** v1 不提供逐类自定义、8+1 或完整词性色；8 色以上会超过 10px 标签的可辨识预算。
+- **Token Registration:** `--ok-pos-*` 不注册到 `globals.css` 的 `@theme inline`；用 `text-[var(--ok-pos-*)]` arbitrary value，避免 0.33.4 的 `--color-*` 撞名事故。
 
 ### Named Rules
 
@@ -271,14 +297,14 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Lyrics Metadata Tokens
 
 - **Reading Surface:** 歌词元信息面板的歌词区域使用 `{colors.surface-1}` 纸面；顶部工具条仍是 `{colors.surface-2}`。不要再把阅读面做成 `surface-2`，否则词块与背景同色。
-- **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分实词 / 语法词。
-- **Hierarchy by Type:** 词形文字色承担三档层级：实词 `{colors.text-primary}`、助词/助动词 `{colors.text-secondary}`、其他 `{colors.text-muted}`；读音与词性标签继续使用 `--ok-token-*` 兼容 token。
-- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签仍使用大词卡（`{colors.surface-2}` + 完整 POS 徽标），不套用本词块的三档文字色。
+- **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分词性。
+- **Hierarchy by Type:** 词形统一 `{colors.text-primary}`；词性标签按 Semantic POS Palette 的 `--ok-pos-*` 色组着色；读音继续 `{colors.brand-text}`。不再用词形三档文字色表达 content / particle / other。
+- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签仍使用大词卡（`{colors.surface-2}` + 完整 POS 徽标），徽标使用同一 POS 色组，不再是品牌粉。
 - **State:** 命中行用 `{colors.brand-subtle}` 洗层 + `{colors.brand-muted}` 边 + 「命中」文字标记；不要把命中做成词块背景分档。
 
 ### Word Detail Popup
 
-- **Header:** 词形/读音居左（`min-w-0 flex-1`），右上只放**圆形音频图标按钮**（TTS，无文字标签；离线置灰 + tooltip 引导到设置页）；词性 / 辞书形 chips 在下一行。
+- **Header:** 词形/读音居左（`min-w-0 flex-1`），右上只放**圆形音频图标按钮**（TTS，无文字标签；离线置灰 + tooltip 引导到设置页）；词性 / 辞书形 chips 在下一行。词性 chip 使用 Semantic POS Palette；辞书形 chip 保持中性。
 - **Anki Action:** 「Anki」是 brand 填充的小号主按钮（Layers +「Anki」），固定在词性 / 辞书形 chips 行的最右侧（音频图标下方）；只有 `canCreateCard` 时出现，不做整宽 footer。
 - **No Close Button:** 不提供右上角关闭 X（与 Yomitan 网页版一致）；点击遮罩或 Esc 关闭。
 - **Loading:** 头部、音频与 chips 在词典结果加载期间保持可见，只有正文显示加载态。

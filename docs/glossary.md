@@ -98,6 +98,17 @@
 | **歌曲主语种** | `detectSongPrimaryLanguage`（0.9.2 落地，ADR-0010）：含假名行占非空行比例 ≥ 0.3 → `"ja"`，否则 `null`。索引侧（入库/富化）对整首歌调用一次，结果经 `LanguageContext.songPrimary` 传入行级路由。查询侧不用。 |
 | **路由覆写** | `detectLanguage(text, context)`（0.9.2 落地，ADR-0010）：`songPrimary === "ja"` 时含汉字且无假名/谚文的行由 zh 覆写为 ja（金輪際 / 一生懸命不再拆给 zh、注音不再出拼音）。假名/谚文/拉丁行与非日语歌曲不受影响。取代 ADR-0009"行级路由不改"的观测结论。 |
 
+## 词性口径与展示分类
+
+以下术语由词性语义色板（0.66.0）引入。
+
+| 术语 | 定义 |
+|------|------|
+| **词性粗类（PosClass）** | `packages/core/src/pos-taxonomy.ts` 的三分类 `content / particle / other`，由 `classifyPos` 从词性首段派生；服务 `isContentPos` 与既有展示判定。不承载颜色。 |
+| **词性展示分类（PosCategory）** | 展示层 5+中性色组 `noun / verb / adjective / modifier / function / other`，由 `posCategory` 从原始词性串派生；只决定词性标签/徽标颜色，不改 `Token.pos`、统计 SQL 与召回。IPADIC 的 `名詞-形容動詞語幹`（含 `名詞-非自立-形容動詞語幹`）归 `adjective`，`名詞-接尾` / `接頭詞` / `接頭辞` / `接尾辞` 归 `other`；`連体詞` 归 `modifier`。 |
+| **词性语义色板** | `--ok-pos-*` 的 5 个色相 + 中性色；暗/亮两套值；只挂在词性标签/徽标上，词形统一 `text-primary`。徽标背景由文字色 8% 与 `surface-2` 实底混色（锚定 surface-2，避免 hover 改变对比度）；10–11px 文字对实际背景 ≥4.5:1。`other` 用独立中性 `#9a9aa3`（暗）/ `#5f5f69`（亮），不跟随 `text-muted`。不注册到 `@theme inline`，避免与 Tailwind 内置字号档位撞名。 |
+| **词性着色（POS coloring）** | 词性展示分类的颜色映射。不是独立开关：进入分词/词性展示即生效；没有逐类自定义、8+1 或完整词性色。 |
+
 ## 词频统计
 
 以下术语由歌词统计功能（0.12.0，ADR-0013）引入。

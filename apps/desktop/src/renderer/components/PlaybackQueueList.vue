@@ -29,7 +29,7 @@
           :title="group.title"
           :hits="group.hits"
           :format-time="formatTime"
-          :active-hit-time="group.activeHitTime"
+          :active-hit="group.activeHit"
           :on-hit-click="hitClickFor(group)"
           :on-play-song="playSongFor(group)"
           :set-hit-row-ref="rowRefFor(group)"
@@ -250,7 +250,7 @@ interface QueueSongGroup {
   title?: string;
   hits: SearchHitItem[];
   indices: number[];
-  activeHitTime: number | null;
+  activeHit: { songId: string; time: number } | null;
 }
 
 const groups = computed<QueueSongGroup[]>(() => {
@@ -261,7 +261,7 @@ const groups = computed<QueueSongGroup[]>(() => {
     }
     let group = bySong.get(entry.songId);
     if (!group) {
-      group = { songId: entry.songId, title: entry.displayTitle, hits: [], indices: [], activeHitTime: null };
+      group = { songId: entry.songId, title: entry.displayTitle, hits: [], indices: [], activeHit: null };
       bySong.set(entry.songId, group);
     }
     group.hits.push(entry);
@@ -273,7 +273,7 @@ const groups = computed<QueueSongGroup[]>(() => {
   if (active?.mode === 'hits') {
     const group = bySong.get(active.songId);
     if (group) {
-      group.activeHitTime = active.time;
+      group.activeHit = { songId: active.songId, time: active.time };
     }
   }
 

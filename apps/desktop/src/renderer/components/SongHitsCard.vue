@@ -133,8 +133,8 @@ interface Props {
    * 供调用方回查自己那份数据（如播放队列的展平下标）。
    */
   onHitClick: (hit: SearchHitItem, index: number) => void;
-  /** 当前生效的命中行时间（同一张卡内 `time` 唯一）。不传 = 无激活行（搜索页）。 */
-  activeHitTime?: number | null;
+  /** 当前生效的命中行身份（`songId + time`）。不传 = 无激活行。 */
+  activeHit?: { songId: string; time: number } | null;
   /**
    * 传则渲染标题行右侧的**歌级播放按钮**：从 0 秒开始播放整曲（不是从命中句开始）。
    * 第二个参数是媒体类型：调用方据此把视频条目分派给视频播放器（音频/视频不同执行者）。
@@ -162,8 +162,9 @@ const mediaKind = computed<MediaKind | null>(() => props.hits[0]?.mediaKind ?? n
 const displayTitle = computed(() => props.title ?? stripMediaPrefix(props.songId));
 
 const isActiveHit = (hit: SearchHitItem) => {
-  const active = props.activeHitTime;
-  return active !== undefined && active !== null && hit.time === active;
+  const active = props.activeHit;
+  // 命中的领域身份是「歌曲 + 该句时间戳」；只比 time 会让不同歌曲的 0:00 命中一起高亮。
+  return active != null && hit.songId === active.songId && hit.time === active.time;
 };
 
 const registerHitRow = (element: Element | ComponentPublicInstance | null, index: number) => {

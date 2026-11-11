@@ -59,7 +59,7 @@
         :title="song.displayTitle"
         :hits="song.hits"
         :format-time="formatTime"
-        :active-hit-time="activeHitTime"
+        :active-hit="activeHit"
         :on-hit-click="playHit"
         :on-play-song="onPlaySong"
         :open-anki-modal="openAnkiModal"
@@ -159,14 +159,15 @@ interface Props {
   onPlaySong: (songId: string) => void | Promise<void>;
   openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
   /**
-   * 当前**选中**命中的时间（= `hitContext.selectedHit.time`），用于给那一行打上选中态。
+   * 当前**选中**命中的身份（= `hitContext.selectedHit` 的 `songId + time`），用于给那一行打上选中态。
    *
    * ⚠️ 0.34.0 之前这个 prop **从来没被传进来过**，于是搜索页左栏的命中行永远拿不到
    * `aria-current` / 高亮底 / `Volume2` 那枚非颜色线索 —— 而全屏面板的播放队列通过
    * `PlaybackQueueList` 一直在传。**这是搜索上下文与播放上下文共用 `SongHitsCard` 时漏掉的一份投影**：
-   * 传的是「选中命中」的时间，不是播放进度（搜索页不得由 `currentPlayTime` 派生任何东西，ADR-0023）。
+   * 传的是「选中命中」的身份，不是播放进度（搜索页不得由 `currentPlayTime` 派生任何东西，ADR-0023）。
+   * 只传 time 会让不同歌曲同一时间戳的命中一起高亮，因此必须带 songId。
    */
-  activeHitTime: number | null;
+  activeHit: { songId: string; time: number } | null;
 }
 
 const props = defineProps<Props>();

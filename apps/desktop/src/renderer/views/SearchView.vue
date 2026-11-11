@@ -33,7 +33,7 @@
           :load-more-error="loadMoreError"
           :load-more="loadMore"
           :format-time="formatTime"
-          :active-hit-time="hitEntryTime"
+          :active-hit="hitEntry"
           :play-hit="playHit"
           :play-hit-globally="playHitGlobally"
           :on-play-song="onPlaySong"
@@ -81,7 +81,7 @@
             :play-multiple-segments="playMultipleSegments"
             :loop-multiple-segments="loopMultipleSegments"
             :stop-shadow-reading="stopShadowReading"
-            :selected-entry-time="hitEntryTime"
+            :selected-entry-time="hitEntry?.time ?? null"
             :open-anki-modal="openAnkiModal"
             :on-word-popup-open="onWordPopupOpen"
             :on-word-popup-close="onWordPopupClose"
@@ -177,11 +177,11 @@ interface Props {
    */
   hitVideo: VideoPanelBinding | null;
   /**
-   * 选中命中句的时间。**两个消费者，一份事实**：① 右栏歌词元信息面板据此定位并高亮命中句
-   * （`selectedEntryTime`）；② 左栏结果列表据此给那一行打选中态（`activeHitTime` → `SongHitsCard`）。
+   * 选中命中句的身份（`songId + time`）。**两个消费者，一份事实**：① 右栏歌词元信息面板据此定位并高亮命中句
+   * （`selectedEntryTime`）；② 左栏结果列表据此给那一行打选中态（`activeHit` → `SongHitsCard`）。
    * 与播放进度（`currentTime`）无关 —— 搜索页不得由播放状态派生任何东西（ADR-0023）。
    */
-  hitEntryTime: number | null;
+  hitEntry: { songId: string; time: number } | null;
   hitMetadata: LyricsFileMetadata | null;
   isHitMetadataLoading: boolean;
   hitMetadataError: string;

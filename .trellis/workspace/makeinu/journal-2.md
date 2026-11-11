@@ -65,3 +65,25 @@
 ### Status
 
 [OK] **Completed**
+
+
+## Session 70: TTS 多引擎：VOICEVOX 连接化与 edge-tts 在线合成
+<!-- trellis-session: v=2 fp=84f9fbfc728196e2 -->
+
+**Date**: 2026-11-11
+**Task**: TTS 多引擎：VOICEVOX 连接化与 edge-tts 在线合成
+**Branch**: `main`
+
+### Summary
+
+VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-tts 在线引擎（默认、worker 隔离、MP3、按引擎记忆声音）。设置页收成分段切换 + 当前引擎配置常显：VOICEVOX 端口/检测/官网/GitHub，edge 无连接状态与手动检测、重进设置页刷新；声音选择器按角色分组吸顶，搜索在弹层内。修复隐藏单选撑出双滚动条与切引擎跳底；外部链接交系统浏览器。同步 ADR-0058/0059、change-log 0.68.0、TTS 验证手册；gates 全绿。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `c260d0f` | feat(tts): VOICEVOX 连接化与 edge-tts 在线合成 |
+
+### Status
+
+[OK] **Completed**

@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 69
+- **Total Sessions**: 70
 - **Last Active**: 2026-11-11
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~67 | Active |
+| `journal-2.md` | ~89 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 70 | 2026-11-11 | TTS 多引擎：VOICEVOX 连接化与 edge-tts 在线合成 | `c260d0f` | `main` |
 | 69 | 2026-11-11 | 中韩分词词典回归（仅词汇搜索） | `8bbce93` | `main` |
 | 68 | 2026-11-10 | 当前句学习面紧凑卡片 (0.66.1) | `4d51018`, `fb589e1` | `main` |
 | 67 | 2026-11-10 | 词性语义色板与 5 类展示分类 (0.66.0) | `b74a3f4`, `8452f2a` | `main` |

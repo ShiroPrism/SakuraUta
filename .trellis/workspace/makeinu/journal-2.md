@@ -43,3 +43,25 @@
 ### Next Steps
 
 - 无；当前句学习面已紧凑化。
+
+
+## Session 69: 中韩分词词典回归（仅词汇搜索）
+<!-- trellis-session: v=2 fp=0732426bab471e7f -->
+
+**Date**: 2026-11-11
+**Task**: 中韩分词词典回归（仅词汇搜索）
+**Branch**: `main`
+
+### Summary
+
+官方 7 套词典（ja4/zh2/ko1）、设置页三组与中文 2 选 1、韩语安装即生效；中韩 token 仅服务词汇搜索，学习面硬性只读 ja，修复拼音 ruby 泄漏；搜索匹配 ja/ko/zh，词频仍只 ja；缓存键按语言词典 id 隔离；修复 rebuild 阶段一未恢复中韩缓存导致 token 永久丢失（阶段一改为从缓存恢复 ja/ko/zh）；新增 ADR-0057、change-log 0.67.0、版本 0.67.0。门禁 typecheck/test/check:renderer/check:architecture/check:search-recall/desktop build/lint 全绿（indexer 92、desktop 368）。待用户二次 rebuild 后实机验收中韩词汇搜索。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `8bbce93` | feat(dicts): 中韩分词词典回归（仅词汇搜索） |
+
+### Status
+
+[OK] **Completed**

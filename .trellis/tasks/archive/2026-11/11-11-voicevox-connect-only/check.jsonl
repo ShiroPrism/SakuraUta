@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查前端交互态、错误态与可访问性。"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "检查是否复用现有组件而非自造控件。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "检查包边界与架构门禁。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "按 TTS/桌面端回归清单验收。"}
+{"file": "CONTEXT.md", "reason": "检查产品文案与术语是否与新词条一致。"}
+{"file": ".trellis/tasks/11-11-voicevox-connect-only/research/voicevox-connect.md", "reason": "对照事实检查删除面与端口/全风格行为。"}

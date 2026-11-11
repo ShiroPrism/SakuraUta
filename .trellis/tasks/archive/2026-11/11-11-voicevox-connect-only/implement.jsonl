@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "设置页与 composable 的类型、目录与组合根约定。"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "引擎行/声音下拉/齿轮必须复用现有 UI 原语，不新增设计体系。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量与交互态要求。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包边界、架构门禁与验证命令。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "TTS/桌面端验证流程与证据标准。"}
+{"file": "docs/adr/0037-tts-engine-abstraction-and-interlude.md", "reason": "被取代的旧 ADR：保留决策 1-4/6，移除决策 5 与固定ノーマル。"}
+{"file": "CONTEXT.md", "reason": "更新后的术语：声音/角色/风格/本地引擎/连接端口。"}
+{"file": ".trellis/tasks/11-11-voicevox-connect-only/research/voicevox-connect.md", "reason": "VOICEVOX 现状耦合、API 与 Luna 对照事实。"}

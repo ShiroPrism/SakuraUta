@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "设置页与 composable 的类型、目录与组合根约定。"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "引擎列表与声音下拉必须复用现有 UI 原语。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端质量与加载/错误态要求。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包边界、架构门禁与验证命令。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "TTS/桌面端验证流程与证据标准。"}
+{"file": "CONTEXT.md", "reason": "在线引擎/声音/连接端口术语。"}
+{"file": ".trellis/tasks/11-11-multi-engine-edge-tts/research/edge-tts.md", "reason": "edge-tts 协议、Node 库、日语声音与网络实测事实。"}

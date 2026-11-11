@@ -1,0 +1,8 @@
+{"file": "docs/adr/0008-lindera-multilingual-engine.md", "reason": "中韩字段映射、Lindera 多语言引擎与 CC-CEDICT 许可背景"}
+{"file": "docs/adr/0010-song-level-language-override.md", "reason": "歌曲主语种与行级路由，决定中韩行的语种归属"}
+{"file": "docs/adr/0020-tokenizer-dictionary-selection.md", "reason": "desired/effective 模型与分词缓存键必须携带词典标识"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "索引族 / 连接 / 通道 / handler 的硬边界"}
+{"file": "docs/adr/0054-ja-only-nlp-and-raw-search.md", "reason": "被本次 ADR-0057 部分修订的现行口径"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "分词词典设置与调试页的模块级验证清单"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "packages 层的专项回归要求"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "设置页新增分组 / 提示块必须复用现有 UI 原语与语义"}

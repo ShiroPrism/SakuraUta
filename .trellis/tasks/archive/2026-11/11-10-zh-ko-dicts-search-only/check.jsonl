@@ -1,0 +1,6 @@
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "全仓验证门禁与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引族增量 / 重建 / 取消重建验证"}
+{"file": ".agents/skills/project-verify/references/desktop-search.md", "reason": "词汇 / 原文搜索回归"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "设置页词典与调试页回归"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "typecheck / test / CLI 搜索回归"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "UI 组件与视觉语义检查"}

@@ -28,18 +28,16 @@
         </p>
 
         <div
-          v-if="isEffectiveJa"
+          v-if="isEffective"
           class="flex gap-2.5 rounded-[8px] border border-[color-mix(in_srgb,var(--ok-danger)_28%,var(--ok-border))] bg-[color-mix(in_srgb,var(--ok-danger)_7%,var(--ok-surface-2))] p-3"
         >
           <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-danger)]" aria-hidden="true" />
           <div class="min-w-0 space-y-1">
-            <p class="text-xs font-medium leading-5 text-[var(--ok-text-primary)]">这是当前索引正在使用的日语词典</p>
-            <p class="text-xs leading-5 text-[var(--ok-text-secondary)]">
-              删除后分词、注音与罗马音会降级，直到重新下载；已有分词结果保留，不需要重建。
-            </p>
+            <p class="text-xs font-medium leading-5 text-[var(--ok-text-primary)]">{{ effectiveTitle }}</p>
+            <p class="text-xs leading-5 text-[var(--ok-text-secondary)]">{{ effectiveBody }}</p>
           </div>
         </div>
-        <p v-else class="text-xs leading-5 text-[var(--ok-text-muted)]">需要时可以重新下载。</p>
+        <p v-else class="text-xs leading-5 text-[var(--ok-text-muted)]">{{ idleBody }}</p>
 
         <p v-if="error" class="text-xs leading-5 text-[var(--ok-danger)]" role="alert">{{ error }}</p>
       </div>
@@ -62,6 +60,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { Trash2, TriangleAlert } from '@lucide/vue';
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -69,12 +68,37 @@ import { Button } from './ui/button';
 interface Props {
   open: boolean;
   dictionaryLabel: string;
-  isEffectiveJa: boolean;
+  isEffective: boolean;
+  language: 'ja' | 'ko' | 'zh';
   isRemoving: boolean;
   error: string;
 }
 
 const props = defineProps<Props>();
+
+const effectiveTitle = computed(() => {
+  if (props.language === 'zh') {
+    return '这是当前索引正在使用的中文词典';
+  }
+  if (props.language === 'ko') {
+    return '这是当前生效的韩语词典';
+  }
+  return '这是当前索引正在使用的日语词典';
+});
+
+const effectiveBody = computed(() => {
+  if (props.language === 'zh') {
+    return '删除后中文词汇搜索仍可命中已生成的 token，但新入库歌词不再生成中文分词。';
+  }
+  if (props.language === 'ko') {
+    return '删除后韩语词汇搜索仍可命中已生成的 token，但新入库歌词不再生成韩语分词。';
+  }
+  return '删除后分词、注音与罗马音会降级，直到重新下载；已有分词结果保留，不需要重建。';
+});
+
+const idleBody = computed(() =>
+  props.language === 'ja' ? '需要时可以重新下载。' : '已生成的中/韩分词结果保留，仍可被搜索；需要时可以重新下载。'
+);
 
 const emit = defineEmits<{
   'update:open': [value: boolean];

@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { LEARNING_NLP_LANGUAGE } from '@okashi/core';
 import { buildPerTokenRomajiText, toRomajiFromKana } from '@okashi/jp-nlp';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 
@@ -33,11 +34,12 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
         SELECT lyric_id, token_index, surface, base_form, reading, pos
         FROM lyric_tokens
         WHERE lyric_id IN (${placeholders})
+          AND lang = ?
           AND (pos IS NULL OR pos != 'unknown')
         ORDER BY lyric_id ASC, token_index ASC
       `
     )
-    .all(...lyricIds) as Array<{
+    .all(...lyricIds, LEARNING_NLP_LANGUAGE) as Array<{
     lyric_id: number;
     token_index: number;
     surface: string;

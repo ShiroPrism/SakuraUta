@@ -1,9 +1,14 @@
 /**
- * 分词词典目录（ADR-0020）——可下载/可配置的日语分词词典清单。
+ * 分词词典目录（ADR-0020 / ADR-0057）——可下载/可配置的官方分词词典清单。
  *
  * 这是**静态清单**：只描述"有哪些词典、怎么取、什么形状"，不含"本机是否已下载"
  * 这一状态（那由 `dict-install.ts` 检查）。UI、下载器、CLI 脚本共用这一份，
  * 避免出现第二份镜像拷贝（ADR-0011 记录的债务模式）。
+ *
+ * ## 官方范围（ADR-0057）
+ *
+ * 官方共 7 套：日语 4 套（学习 + 搜索）、中文 2 套（CC-CEDICT / Jieba，仅词汇搜索）、
+ * 韩语 1 套（ko-dic，仅词汇搜索）。中文 2 选 1；韩语只有一套，安装即生效。
  *
  * ## 版本必须与引擎绑定对齐
  *
@@ -12,18 +17,21 @@
  * **下载版本由运行时绑定版本推导**，不写死、也不让用户选。取"最新"会得到引擎
  * 读不了的词典。
  *
- * ## SudachiDict 的状态
+ * ## SudachiDict 与 Jieba 的状态
  *
- * 官方预构建资产 `lindera-sudachidict-*.zip` 自 v6.0.0 起发布。绑定已升级到
- * 6.2.0（npm 包名 `lindera`），它现在**可用**：照常声明 + 标注 `minBindingVersion`，
- * 可用性由运行时与绑定版本比较得出。
+ * 官方预构建资产 `lindera-sudachidict-*.zip` 自 v6.0.0 起发布；
+ * `lindera-jieba-*.zip` 自 v6.2.0 起发布。二者都按 `minBindingVersion` 标注可用性，
+ * 由运行时与绑定版本比较得出。
  */
 
 /** 下载来源：Lindera 官方 GitHub Releases。 */
 export const LINDERA_RELEASES_BASE = 'https://github.com/lindera/lindera/releases/download';
 
-/** 未配置或配置无效时使用的词典。 */
+/** 未配置或配置无效时使用的日语词典。 */
 export const DEFAULT_JA_DICT_KIND = 'ipadic';
+
+/** 未配置或配置无效时使用的中文词典。 */
+export const DEFAULT_ZH_DICT_KIND = 'cc-cedict';
 
 export interface TokenizerDictionarySpec {
   /** 词典 id，同时是目录名后缀（`lindera-<id>`）与资产名中段（`lindera-<id>-<ver>.zip`）。 */
@@ -32,11 +40,13 @@ export interface TokenizerDictionarySpec {
   label: string;
   /** 一句话说明用途与代价，用于设置页副文案。 */
   description: string;
-  /** 该词典服务的语种。只有 ja 且 configurable 的项才允许用户切换。 */
+  /** 该词典服务的语种。 */
   language: 'ja' | 'ko' | 'zh';
   /**
-   * 是否允许用户在设置页切换。中/韩链路本任务不开放配置（官方各只有一套可用词典，
-   * 没有可选项），但它们**仍在清单内**，因为 `pnpm fetch:dicts` 要能把它们装出来。
+   * 是否允许用户在设置页切换。
+   * - ja：四套，4 选 1；
+   * - zh：两套，2 选 1；
+   * - ko：只有一套，安装即生效，不开放「选用」。
    */
   configurable: boolean;
   /**
@@ -57,10 +67,10 @@ export interface TokenizerDictionarySpec {
 }
 
 /**
- * 全部受管分词词典。顺序即界面展示顺序（可配置的日语项在前，`ipadic` 为默认）。
+ * 全部受管分词词典。顺序即设置页三组内的展示顺序。
  *
- * 中/韩两项标 `configurable: false`：它们的字段位在引擎里仍走固定映射，
- * 本任务不开放切换，但下载器需要能装它们（新环境引导）。
+ * 中文两项标 `configurable: true`（2 选 1）；韩语只有一套，标 `false`（安装即生效）。
+ * 所有项都必须在清单内，`pnpm fetch:dicts` 才有办法装出来。
  */
 export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
@@ -104,30 +114,45 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     minBindingVersion: '6.0.0'
   },
   {
+    id: 'cc-cedict',
+    label: 'Chinese (CC-CEDICT)',
+    description: 'CC-CEDICT 词典型分词，四级词性，带拼音与繁简对照；体积较小。仅用于词汇搜索。',
+    language: 'zh',
+    configurable: true,
+    approxSizeBytes: 7251586,
+    sha256: 'b1f29c50f9a0c55929d9e2dad455a384259207f22b09e921559ae8a30a6a7dca',
+    minBindingVersion: '5.0.0'
+  },
+  {
+    id: 'jieba',
+    label: 'Chinese (Jieba)',
+    description: 'Jieba 词频词典分词，切分粒度与 CC-CEDICT 不同，带拼音与繁简对照；体积较大。仅用于词汇搜索。',
+    language: 'zh',
+    configurable: true,
+    approxSizeBytes: 13788270,
+    sha256: '0a8cad099ba3d28570dbd7502963503cf4fb55a6742d4ffd72b1db77d4f08163',
+    minBindingVersion: '6.2.0'
+  },
+  {
     id: 'ko-dic',
     label: 'Korean (ko-dic)',
-    description: '韩语分词词典。字段位固定，不开放切换。',
+    description: '韩语标准分词词典，无词形还原。仅用于词汇搜索。',
     language: 'ko',
     configurable: false,
     approxSizeBytes: 19876022,
     sha256: '3458c54ce21618693221ad9af2a49f547b40f0e50a7e19ca20cfa781673f3ed0',
     minBindingVersion: '5.0.0'
-  },
-  {
-    id: 'cc-cedict',
-    label: 'Chinese (CC-CEDICT)',
-    description: '中文分词词典。字段位固定，不开放切换。',
-    language: 'zh',
-    configurable: false,
-    approxSizeBytes: 7251586,
-    sha256: 'b1f29c50f9a0c55929d9e2dad455a384259207f22b09e921559ae8a30a6a7dca',
-    minBindingVersion: '5.0.0'
   }
 ];
 
-/** 用户可配置的日语分词词典（设置页只展示这些）。 */
+/** 用户可配置的日语分词词典（设置页日语组）。 */
 export const JA_TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = TOKENIZER_DICTIONARIES.filter(
   (spec) => spec.language === 'ja' && spec.configurable
+);
+
+/** 用户可配置的中文分词词典（设置页中文组，2 选 1）。 */
+export const ZH_TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = TOKENIZER_DICTIONARIES.filter(
+  (spec) => spec.language === 'zh' && spec.configurable
 );
 
 /** 按 id 取词典声明（含不可配置项——下载器需要）；未知 id 返回 undefined。 */
@@ -135,14 +160,19 @@ export function findTokenizerDictionary(id: string): TokenizerDictionarySpec | u
   return TOKENIZER_DICTIONARIES.find((spec) => spec.id === id);
 }
 
-/** 该 id 是否在受管清单内（含中/韩）。 */
+/** 该 id 是否在受管清单内。 */
 export function isKnownTokenizerDictionary(id: string): boolean {
   return findTokenizerDictionary(id) !== undefined;
 }
 
-/** 该 id 是否是可被用户选择的分词词典（仅日语四项）。 */
-export function isConfigurableTokenizerDictionary(id: string): boolean {
-  return JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === id);
+/** 该 id 是否是可被用户选择的分词词典（日语四项 + 中文两项）。 */
+export function isSelectableTokenizerDictionary(id: string): boolean {
+  return findTokenizerDictionary(id)?.configurable === true;
+}
+
+/** 该 id 是否属于日语词典（供只需要日语口径的调用方使用）。 */
+export function isJapaneseTokenizerDictionary(id: string): boolean {
+  return findTokenizerDictionary(id)?.language === 'ja';
 }
 
 /** 语义化版本比较：a < b 返回 -1，相等返回 0，a > b 返回 1。只比较数字段。 */
@@ -184,12 +214,12 @@ export function dictionaryDownloadUrl(id: string, version: string): string {
   return `${LINDERA_RELEASES_BASE}/v${version}/${dictionaryAssetName(id, version)}`;
 }
 
-/** 设置文件里「日语分词词典选择」的形状（`data/settings.json` 的子集）。 */
+/** 设置文件里「分词词典选择」的形状（`data/settings.json` 的子集）。 */
 export interface TokenizerDictionarySettings {
-  /** **期望**值：用户选择的词典。重建索引时以它为准。 */
+  /** **期望**值：用户选择的日语词典。重建索引时以它为准。 */
   ja?: string;
   /**
-   * **生效**值：当前索引实际是用哪套词典建的，由重建成功后回填。
+   * **生效**值：当前索引实际是用哪套日语词典建的，由重建成功后回填。
    *
    * 为什么需要它：换词典必须付一次全库重建。若查询侧在用户"选中"的瞬间就切过去，
    * 而索引还是旧的，就会出现「查询侧 UniDic / 索引侧 IPADIC」的静默错配——搜索结果
@@ -200,10 +230,14 @@ export interface TokenizerDictionarySettings {
    * 旧配置无此字段时回落期望值，行为不变。
    */
   effectiveJa?: string;
+  /** **期望**值：用户选择的中文词典（2 选 1，默认 cc-cedict）。 */
+  zh?: string;
+  /** **生效**值：当前索引实际使用的中文词典，重建成功后回填。语义与 `effectiveJa` 相同。 */
+  effectiveZh?: string;
 }
 
 /**
- * 期望值（重建用）：显式 > 环境变量 > `settings.ja` > 默认。
+ * 日语期望值（重建用）：显式 > 环境变量 > `settings.ja` > 默认。
  * 无效或不可用的选择一律回落默认，保证旧环境行为不变。
  */
 export function resolveJaDictKind(input?: {
@@ -222,9 +256,31 @@ export function resolveJaDictKind(input?: {
   const candidates = [input?.explicit, input?.env?.OKASHI_TOKENIZER_DICT_JA, ...settingsCandidates];
   for (const candidate of candidates) {
     const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
-    if (trimmed && isConfigurableTokenizerDictionary(trimmed)) {
+    if (trimmed && JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === trimmed)) {
       return trimmed;
     }
   }
   return DEFAULT_JA_DICT_KIND;
+}
+
+/**
+ * 中文期望值（重建用）：显式 > `OKASHI_TOKENIZER_DICT_ZH` > `settings.zh` > 默认。
+ * 与 `resolveJaDictKind` 同构；候选必须在中文两项内。
+ */
+export function resolveZhDictKind(input?: {
+  explicit?: string | null;
+  env?: Record<string, string | undefined>;
+  settings?: TokenizerDictionarySettings | null;
+  prefer?: 'desired' | 'effective';
+}): string {
+  const settings = input?.settings;
+  const settingsCandidates = input?.prefer === 'effective' ? [settings?.effectiveZh, settings?.zh] : [settings?.zh];
+  const candidates = [input?.explicit, input?.env?.OKASHI_TOKENIZER_DICT_ZH, ...settingsCandidates];
+  for (const candidate of candidates) {
+    const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+    if (trimmed && ZH_TOKENIZER_DICTIONARIES.some((spec) => spec.id === trimmed)) {
+      return trimmed;
+    }
+  }
+  return DEFAULT_ZH_DICT_KIND;
 }

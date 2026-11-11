@@ -13,8 +13,15 @@ export {
   type LyricTokenLike
 } from './lyric-text.js';
 
-// 官方 NLP 语种边界（ADR-0054）：路由描述语言，本谓词描述官方能力。
-export { OFFICIAL_NLP_LANGUAGE, isOfficialNlpLanguage, type OfficialNlpLanguage } from './nlp-scope.js';
+// NLP 语种边界（ADR-0057）：学习面只有 ja；索引 / 词汇搜索允许 ja/ko/zh。
+export {
+  INDEXED_NLP_LANGUAGES,
+  LEARNING_NLP_LANGUAGE,
+  isIndexedNlpLanguage,
+  isLearningNlpLanguage,
+  type IndexedNlpLanguage,
+  type LearningNlpLanguage
+} from './nlp-scope.js';
 
 // 搜索结果跨进程契约：原文命中范围使用 JS UTF-16 code unit。
 export type { RawMatchRange } from './search-contract.js';

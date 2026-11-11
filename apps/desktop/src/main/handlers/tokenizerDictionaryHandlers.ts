@@ -15,7 +15,7 @@ const REMOVE_PATH = '/api/tokenizer-dictionaries/remove';
 const MAX_BODY_BYTES = 8 * 1024;
 
 interface TokenizerDictionaryContext {
-  getStatus: (options?: { rebuilding?: boolean; scope?: 'official' | 'all' }) => Promise<TokenizerDictionariesResponse>;
+  getStatus: (options?: { rebuilding?: boolean }) => Promise<TokenizerDictionariesResponse>;
   startDownload: (id: string) => { started: boolean; reason?: string };
   select: (id: string) => Promise<{ ok: true; rebuildRequired: boolean } | { ok: false; reason: string }>;
   remove: (id: string) => Promise<{ removed: true } | { removed: false; reason: string }>;
@@ -45,8 +45,7 @@ export async function handleTokenizerDictionariesListRequest(
     return false;
   }
   try {
-    const scope = url.searchParams.get('scope') === 'all' ? 'all' : 'official';
-    const payload = await context.getStatus({ rebuilding: context.isRebuilding(), scope });
+    const payload = await context.getStatus({ rebuilding: context.isRebuilding() });
     res.writeHead(200);
     res.end(JSON.stringify(payload));
   } catch (error) {

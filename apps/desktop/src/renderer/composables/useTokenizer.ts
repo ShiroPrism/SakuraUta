@@ -165,19 +165,15 @@ export function useTokenizer() {
   );
 
   /**
-   * 载入可选词典：只列**已安装且绑定版本可用**的项（日语四项 + 中/韩）。
+   * 载入可选词典：只列**已安装且绑定版本可用**的项（日语四项 + 中文两项 + 韩语）。
    *
    * 未下载的词典解析必然失败，列出来只会让人点了报错。日语候选词典是索引试跑
-   * （提示"索引未重建"），中/韩词典只用于调试语种——同一个下拉承担两种用途。
+   * （提示"索引未重建"），中文候选按所选词典试跑但不提示重建，韩语词典只用于调试语种。
    */
   const loadPreviewOptions = async (): Promise<void> => {
     try {
-      // 调试页是开发者诊断面：显式 scope=all，才能继续看到 ko / zh 词典。
-      const payload = await apiGet<TokenizerDictionariesResponse>(
-        '/api/tokenizer-dictionaries?scope=all',
-        '加载分词词典'
-      );
-      effectiveDictionary.value = payload.effective;
+      const payload = await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典');
+      effectiveDictionary.value = payload.ja.effective;
       previewOptions.value = payload.items
         .filter((item) => item.installed && item.available)
         .map((item) => ({ id: item.id, label: item.label, language: item.language }));

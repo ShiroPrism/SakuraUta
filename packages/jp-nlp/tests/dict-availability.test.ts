@@ -5,6 +5,7 @@
  * pin 与绑定版本不一致、或手工解压没写 pin 的目录，引擎实际能加载，
  * enrich 就不该跳过该语言。这里把这条口径和「缺文件 = 不可用」一起钉住。
  *
+ * ja 随 `jaDictKind`、zh 随 `zhDictKind`、ko 固定 `ko-dic`；三者互不顶替。
  * 全部用例都在临时目录里跑，不触碰仓库的 data/dicts。
  */
 
@@ -46,11 +47,14 @@ function sorted(languages: ReadonlySet<string>): string[] {
   return [...languages].sort();
 }
 
+function inspect(dictDir: string, jaDictKind = 'ipadic', zhDictKind = 'cc-cedict'): ReadonlySet<string> {
+  return inspectInstalledLanguages({ dictDir, jaDictKind, zhDictKind });
+}
+
 test('inspectInstalledLanguages：空目录 → 只有 en', () => {
   const ws = makeTempDictDir();
   try {
-    const available = inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic' });
-    assert.deepEqual(sorted(available), ['en']);
+    assert.deepEqual(sorted(inspect(ws.dictDir)), ['en']);
   } finally {
     ws.dispose();
   }
@@ -59,9 +63,7 @@ test('inspectInstalledLanguages：空目录 → 只有 en', () => {
 test('inspectInstalledLanguages：词典根目录不存在 → 只有 en', () => {
   const ws = makeTempDictDir();
   try {
-    const missing = path.join(ws.root, 'no-such-dir');
-    const available = inspectInstalledLanguages({ dictDir: missing, jaDictKind: 'ipadic' });
-    assert.deepEqual(sorted(available), ['en']);
+    assert.deepEqual(sorted(inspect(path.join(ws.root, 'no-such-dir'))), ['en']);
   } finally {
     ws.dispose();
   }
@@ -72,31 +74,26 @@ test('inspectInstalledLanguages：ja 随 jaDictKind 走（ipadic 与 unidic 互�
   try {
     seedDictionaryDir(ws.dictDir, 'unidic');
 
-    assert.deepEqual(sorted(inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'unidic' })), ['en', 'ja']);
-    assert.deepEqual(sorted(inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic' })), ['en']);
-    // 同一种词典换成 NEologd 目录同样不该命中
-    assert.deepEqual(sorted(inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic-neologd' })), ['en']);
+    assert.deepEqual(sorted(inspect(ws.dictDir, 'unidic')), ['en', 'ja']);
+    assert.deepEqual(sorted(inspect(ws.dictDir, 'ipadic')), ['en']);
+    assert.deepEqual(sorted(inspect(ws.dictDir, 'ipadic-neologd')), ['en']);
   } finally {
     ws.dispose();
   }
 });
 
-test('inspectInstalledLanguages：ko / zh 走固定目录（不随 jaDictKind 变化）', () => {
+test('inspectInstalledLanguages：ko 固定 ko-dic，zh 随 zhDictKind 走（cc-cedict / jieba 互不顶替）', () => {
   const ws = makeTempDictDir();
   try {
     seedDictionaryDir(ws.dictDir, 'ko-dic');
     seedDictionaryDir(ws.dictDir, 'cc-cedict');
 
-    assert.deepEqual(sorted(inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic' })), [
-      'en',
-      'ko',
-      'zh'
-    ]);
-    assert.deepEqual(sorted(inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'unidic' })), [
-      'en',
-      'ko',
-      'zh'
-    ]);
+    assert.deepEqual(sorted(inspect(ws.dictDir, 'ipadic', 'cc-cedict')), ['en', 'ko', 'zh']);
+    // jieba 未安装：即使语言集合里没有 zh，也不能认为 cc-cedict 顶替 jieba
+    assert.deepEqual(sorted(inspect(ws.dictDir, 'ipadic', 'jieba')), ['en', 'ko']);
+
+    seedDictionaryDir(ws.dictDir, 'jieba');
+    assert.deepEqual(sorted(inspect(ws.dictDir, 'ipadic', 'jieba')), ['en', 'ko', 'zh']);
   } finally {
     ws.dispose();
   }
@@ -109,8 +106,7 @@ test('inspectInstalledLanguages：三语词典齐备 → ja/ko/zh/en 全在', ()
     seedDictionaryDir(ws.dictDir, 'ko-dic');
     seedDictionaryDir(ws.dictDir, 'cc-cedict');
 
-    const available = inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic' });
-    assert.deepEqual(sorted(available), ['en', 'ja', 'ko', 'zh']);
+    assert.deepEqual(sorted(inspect(ws.dictDir)), ['en', 'ja', 'ko', 'zh']);
   } finally {
     ws.dispose();
   }
@@ -123,7 +119,7 @@ test('inspectInstalledLanguages：缺任一必需文件 → 该语言不可用�
     seedDictionaryDir(ws.dictDir, 'ipadic');
     rmSync(path.join(koDir, 'dict.words'), { force: true });
 
-    assert.deepEqual(sorted(inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic' })), ['en', 'ja']);
+    assert.deepEqual(sorted(inspect(ws.dictDir)), ['en', 'ja']);
   } finally {
     ws.dispose();
   }
@@ -133,10 +129,9 @@ test('inspectInstalledLanguages：目录齐备但 pin 陈旧 / 缺 pin → 仍�
   const ws = makeTempDictDir();
   try {
     seedDictionaryDir(ws.dictDir, 'ipadic', '5.0.1:old-but-loadable');
-    seedDictionaryDir(ws.dictDir, 'ko-dic'); // 手工解压：没有 pin 文件
+    seedDictionaryDir(ws.dictDir, 'ko-dic');
 
-    const available = inspectInstalledLanguages({ dictDir: ws.dictDir, jaDictKind: 'ipadic' });
-    assert.deepEqual(sorted(available), ['en', 'ja', 'ko']);
+    assert.deepEqual(sorted(inspect(ws.dictDir)), ['en', 'ja', 'ko']);
   } finally {
     ws.dispose();
   }

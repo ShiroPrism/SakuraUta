@@ -16,18 +16,23 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   DEFAULT_JA_DICT_KIND,
+  DEFAULT_ZH_DICT_KIND,
   DETAIL_OFFSET,
   JA_TOKENIZER_DICTIONARIES,
+  TOKENIZER_DICTIONARIES,
+  ZH_TOKENIZER_DICTIONARIES,
   compareSemver,
   dictionaryDownloadUrl,
   findTokenizerDictionary,
-  isConfigurableTokenizerDictionary,
   isDictionaryAvailable,
+  isJapaneseTokenizerDictionary,
   isKnownTokenizerDictionary,
+  isSelectableTokenizerDictionary,
   loadFieldMapping,
   resolveDictDir,
   resolveFieldMapping,
-  resolveJaDictKind
+  resolveJaDictKind,
+  resolveZhDictKind
 } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -95,6 +100,36 @@ const SCHEMA_FIELDS = {
     'split_b',
     'word_structure',
     'synonym_group_ids'
+  ],
+  'cc-cedict': [
+    'surface',
+    'left_context_id',
+    'right_context_id',
+    'cost',
+    'part_of_speech',
+    'part_of_speech_subcategory_1',
+    'part_of_speech_subcategory_2',
+    'part_of_speech_subcategory_3',
+    'pinyin',
+    'traditional',
+    'simplified',
+    'definition'
+  ],
+  jieba: [
+    'surface',
+    'left_context_id',
+    'right_context_id',
+    'cost',
+    'part_of_speech',
+    'chartype',
+    'pinyin',
+    'traditional',
+    'simplified',
+    'definition',
+    'char_count',
+    'first_char',
+    'last_char',
+    'freq_band'
   ]
 } as const;
 
@@ -143,6 +178,22 @@ test('resolveFieldMapping：sudachidict 退到 normalized_form，且词性区间
   assert.equal(mapping.baseFieldName, 'normalized_form');
   assert.equal(mapping.baseIndex, 8);
   assert.equal(mapping.readingIndex, 7);
+});
+
+test('resolveFieldMapping：cc-cedict 的 base=simplified、reading=pinyin', () => {
+  const mapping = resolveFieldMapping([...SCHEMA_FIELDS['cc-cedict']], 'cc-cedict');
+  assert.deepEqual(mapping.posIndexes, [0, 1, 2, 3]);
+  assert.equal(mapping.baseFieldName, 'simplified');
+  assert.equal(mapping.baseIndex, 6);
+  assert.equal(mapping.readingIndex, 4);
+});
+
+test('resolveFieldMapping：jieba 单级词性，base=simplified、reading=pinyin', () => {
+  const mapping = resolveFieldMapping([...SCHEMA_FIELDS.jieba], 'jieba');
+  assert.deepEqual(mapping.posIndexes, [0]);
+  assert.equal(mapping.baseFieldName, 'simplified');
+  assert.equal(mapping.baseIndex, 4);
+  assert.equal(mapping.readingIndex, 2);
 });
 
 test('resolveFieldMapping：字段缺失时返回 undefined 而不是猜一个位置', () => {
@@ -216,14 +267,24 @@ test('loadFieldMapping：目录存在但 metadata.json 为目录时也报错而�
 // 词典目录（catalog）
 // ---------------------------------------------------------------------------
 
-test('catalog：四套日语词典齐备，ipadic 为默认且第一项', () => {
-  assert.equal(JA_TOKENIZER_DICTIONARIES.length, 4);
+test('catalog：七套官方词典齐备（ja 4 / zh 2 / ko 1），默认值正确', () => {
+  assert.equal(TOKENIZER_DICTIONARIES.length, 7);
   assert.deepEqual(
     JA_TOKENIZER_DICTIONARIES.map((spec) => spec.id),
     ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict']
   );
+  assert.deepEqual(
+    ZH_TOKENIZER_DICTIONARIES.map((spec) => spec.id),
+    ['cc-cedict', 'jieba']
+  );
+  assert.deepEqual(
+    TOKENIZER_DICTIONARIES.map((spec) => spec.id),
+    ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict', 'cc-cedict', 'jieba', 'ko-dic']
+  );
   assert.equal(DEFAULT_JA_DICT_KIND, 'ipadic');
+  assert.equal(DEFAULT_ZH_DICT_KIND, 'cc-cedict');
   assert.equal(JA_TOKENIZER_DICTIONARIES[0].id, DEFAULT_JA_DICT_KIND);
+  assert.equal(ZH_TOKENIZER_DICTIONARIES[0].id, DEFAULT_ZH_DICT_KIND);
 });
 
 test('catalog：下载地址按官方模板拼装（tag 带 v，资产名不带 v）', () => {
@@ -248,6 +309,20 @@ test('catalog：sudachidict 要求绑定 ≥ 6.0.0，在 5.x 下不可用', () =
   assert.equal(isDictionaryAvailable(sudachi!, '6.2.0'), true);
   // 反向：其余三套在 5.0.1 下都可用
   for (const id of ['ipadic', 'ipadic-neologd', 'unidic']) {
+    assert.equal(isDictionaryAvailable(findTokenizerDictionary(id)!, '5.0.1'), true, `${id} 应可用`);
+  }
+});
+
+test('catalog：jieba 要求绑定 ≥ 6.2.0，cc-cedict / ko-dic 在 5.x 下可用', () => {
+  const jieba = findTokenizerDictionary('jieba');
+  assert.ok(jieba);
+  assert.equal(jieba!.language, 'zh');
+  assert.equal(jieba!.configurable, true);
+  assert.equal(jieba!.approxSizeBytes, 13788270);
+  assert.equal(jieba!.sha256, '0a8cad099ba3d28570dbd7502963503cf4fb55a6742d4ffd72b1db77d4f08163');
+  assert.equal(isDictionaryAvailable(jieba!, '6.0.0'), false);
+  assert.equal(isDictionaryAvailable(jieba!, '6.2.0'), true);
+  for (const id of ['cc-cedict', 'ko-dic']) {
     assert.equal(isDictionaryAvailable(findTokenizerDictionary(id)!, '5.0.1'), true, `${id} 应可用`);
   }
 });
@@ -282,16 +357,44 @@ test('resolveJaDictKind：未知或空白选择一律回落默认（旧环境行
   assert.equal(resolveJaDictKind({ explicit: 'klingon' }), DEFAULT_JA_DICT_KIND);
   assert.equal(resolveJaDictKind({ explicit: '  ' }), DEFAULT_JA_DICT_KIND);
   assert.equal(resolveJaDictKind({ settings: { ja: 'ko-dic' } }), DEFAULT_JA_DICT_KIND);
+  assert.equal(resolveJaDictKind({ settings: { ja: 'cc-cedict' } }), DEFAULT_JA_DICT_KIND);
   assert.equal(resolveJaDictKind({ env: { OKASHI_TOKENIZER_DICT_JA: '' } }), DEFAULT_JA_DICT_KIND);
 });
 
-test('isConfigurableTokenizerDictionary：只有日语四项可被用户切换', () => {
-  assert.equal(isConfigurableTokenizerDictionary('ipadic'), true);
-  assert.equal(isConfigurableTokenizerDictionary('unidic'), true);
-  // 中/韩词典仍在受管清单内（fetch:dicts 要能装），但不可配置
-  assert.equal(isConfigurableTokenizerDictionary('cc-cedict'), false);
-  assert.equal(isConfigurableTokenizerDictionary('ko-dic'), false);
-  assert.equal(isKnownTokenizerDictionary('cc-cedict'), true);
-  assert.equal(isKnownTokenizerDictionary('ko-dic'), true);
+test('resolveZhDictKind：优先级 显式 > 环境变量 > 设置文件 > 默认', () => {
+  assert.equal(
+    resolveZhDictKind({
+      explicit: 'jieba',
+      env: { OKASHI_TOKENIZER_DICT_ZH: 'cc-cedict' },
+      settings: { zh: 'cc-cedict' }
+    }),
+    'jieba'
+  );
+  assert.equal(
+    resolveZhDictKind({ env: { OKASHI_TOKENIZER_DICT_ZH: 'jieba' }, settings: { zh: 'cc-cedict' } }),
+    'jieba'
+  );
+  assert.equal(resolveZhDictKind({ settings: { zh: 'jieba' } }), 'jieba');
+  assert.equal(resolveZhDictKind({ settings: { effectiveZh: 'jieba' }, prefer: 'effective' }), 'jieba');
+  assert.equal(resolveZhDictKind({}), DEFAULT_ZH_DICT_KIND);
+  assert.equal(resolveZhDictKind(), DEFAULT_ZH_DICT_KIND);
+});
+
+test('resolveZhDictKind：未知 / 日语 / 空白选择一律回落默认', () => {
+  assert.equal(resolveZhDictKind({ explicit: 'ipadic' }), DEFAULT_ZH_DICT_KIND);
+  assert.equal(resolveZhDictKind({ explicit: 'klingon' }), DEFAULT_ZH_DICT_KIND);
+  assert.equal(resolveZhDictKind({ settings: { zh: 'ko-dic' } }), DEFAULT_ZH_DICT_KIND);
+  assert.equal(resolveZhDictKind({ env: { OKASHI_TOKENIZER_DICT_ZH: '' } }), DEFAULT_ZH_DICT_KIND);
+});
+
+test('isSelectableTokenizerDictionary / isJapaneseTokenizerDictionary：区分可选范围', () => {
+  assert.equal(isSelectableTokenizerDictionary('ipadic'), true);
+  assert.equal(isSelectableTokenizerDictionary('unidic'), true);
+  assert.equal(isSelectableTokenizerDictionary('cc-cedict'), true);
+  assert.equal(isSelectableTokenizerDictionary('jieba'), true);
+  assert.equal(isSelectableTokenizerDictionary('ko-dic'), false);
+  assert.equal(isJapaneseTokenizerDictionary('ipadic'), true);
+  assert.equal(isJapaneseTokenizerDictionary('cc-cedict'), false);
+  assert.equal(isKnownTokenizerDictionary('jieba'), true);
   assert.equal(isKnownTokenizerDictionary('klingon'), false);
 });

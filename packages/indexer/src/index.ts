@@ -1,11 +1,12 @@
 import {
   MEDIA_KINDS,
-  OFFICIAL_NLP_LANGUAGE,
+  LEARNING_NLP_LANGUAGE,
   classifyStoredLyricLines,
   classifyTimedLyricLines,
   isLyricToken,
   isMediaKind,
-  isOfficialNlpLanguage,
+  isIndexedNlpLanguage,
+  isLearningNlpLanguage,
   mediaKindOfSongId,
   migrateIndexSchemaIdentifiers,
   timedLyricGroupKey,
@@ -17,6 +18,7 @@ import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
 import {
   DEFAULT_JA_DICT_KIND,
+  DEFAULT_ZH_DICT_KIND,
   LinderaAnalyzer,
   inspectInstalledLanguages,
   tokenizeFallback,
@@ -113,12 +115,13 @@ const LINE_TOKEN_KEY_PREFIX = 'lindera-v9:';
  *   - 版本前缀：引擎或映射口径变化时自增，使旧缓存自动失效（v8 → v9 是引擎
  *     6.x 升级，ADR-0008；v7 → v8 是 schema-driven 字段映射，ADR-0020）；
  *   - 路由：同一行文本在不同歌曲主语种下路由可能不同（ADR-0010）；
- *   - **日语分词词典标识**：换词典会改变切分与 base/reading，而 `rebuild` 并**不清理**
+ *   - **分词词典标识**：换词典会改变切分与 base/reading，而 `rebuild` 并**不清理**
  *     `line_token_cache`（只清 lyric_tokens/song_lyrics/song_state）。键里不带词典标识
  *     的话，换词典后 index 阶段会命中旧词典写入的真 token 并当作自己的结果入库。
+ *     ja / zh 各用自己选中的词典 id，ko 固定 `ko-dic`（ADR-0057）。
  */
-function lineTokenKey(text: string, route: LanguageCode | null, jaDictKind: string): string {
-  return LINE_TOKEN_KEY_PREFIX + jaDictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC');
+function lineTokenKey(text: string, route: LanguageCode | null, dictKind: string): string {
+  return LINE_TOKEN_KEY_PREFIX + dictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC');
 }
 
 export interface IndexRecord {
@@ -283,6 +286,12 @@ export interface SqliteIndexerOptions {
    */
   jaDictKind?: string;
   /**
+   * 中文分词词典选择（ADR-0057）：`cc-cedict` / `jieba`。
+   * 仅在未显式传 `analyzer` 时生效；未传则用默认值（cc-cedict）。
+   * 同时决定 enrich 的 zh 可用性探测与中文缓存键。
+   */
+  zhDictKind?: string;
+  /**
    * 可选：本次索引可用的语言集合；缺省时按 `dictDir` + `jaDictKind` 现场探测
    * （`inspectInstalledLanguages`，判据是词典目录完整性）。
    *
@@ -314,6 +323,8 @@ export class SqliteIndexer implements Indexer {
   private readonly analyzer: JpNlpAnalyzer;
   /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
   private readonly jaDictKind: string;
+  /** 中文分词词典标识，参与中文行分词缓存键（ADR-0057）。 */
+  private readonly zhDictKind: string;
   /**
    * 调用方注入的可用语言集合（缺省 = enrich 现场探测词典目录）。
    * 注入形态给测试与「已知本机词典状态」的调用方用，避免 enrich 依赖磁盘布局。
@@ -367,16 +378,29 @@ export class SqliteIndexer implements Indexer {
           return {
             dictDir: dictPaths.dictDir,
             userDictDir: dictPaths.userDictDir,
-            jaDictKind: options.jaDictKind
+            jaDictKind: options.jaDictKind,
+            zhDictKind: options.zhDictKind
           };
         })();
     this.analyzer = options.analyzer ?? new LinderaAnalyzer(analyzerOptions ?? undefined);
     this.jaDictKind = options.jaDictKind ?? DEFAULT_JA_DICT_KIND;
+    this.zhDictKind = options.zhDictKind ?? DEFAULT_ZH_DICT_KIND;
     this.availableLanguages = options.availableLanguages;
     this.scanConcurrency = Math.max(1, options.scanConcurrency ?? 1);
     this.processConcurrency = Math.max(1, options.processConcurrency ?? 1);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
     this.onRebuildProgress = options.onRebuildProgress;
+  }
+
+  /** 行路由对应的分词词典 id：缓存键必须与实际使用的词典同源（ADR-0057）。 */
+  private dictKindForRoute(route: LanguageCode | null): string {
+    if (route === 'zh') {
+      return this.zhDictKind;
+    }
+    if (route === 'ko') {
+      return 'ko-dic';
+    }
+    return this.jaDictKind;
   }
 
   /**
@@ -826,18 +850,19 @@ export class SqliteIndexer implements Indexer {
         okParsed.flatMap((parsed) =>
           parsed.lines.flatMap((line) => {
             const route = routeFor(parsed.song.songId, line.rawText);
-            if (!isOfficialNlpLanguage(route)) {
+            if (!isIndexedNlpLanguage(route)) {
               return [];
             }
-            const key = lineTokenKey(line.rawText, route, this.jaDictKind);
+            const key = lineTokenKey(line.rawText, route, this.dictKindForRoute(route));
             return key ? [key] : [];
           })
         )
       )
     ];
     // 两阶段入库（ADR-0007）：入库期不跑分词引擎。
-    // 只有官方 NLP 语种（ja）才读缓存 / 写兜底；非日语行只保留 original_text，
-    // 不生成 token、不读写 line_token_cache（ADR-0054）。
+    // 阶段一从缓存恢复**所有索引语种**（ja / ko / zh）的真实 token；缓存未命中时
+    // 只有 ja 写兜底 token，zh / ko 留给 enrich。这样 rebuild 清空 lyric_tokens 后，
+    // 已缓存的中韩行不会因为「enrich 只处理未命中 key」而永久丢失 token（ADR-0057）。
     const cache = this.readLineTokenCache(db, allKeys);
 
     return parsedBatch.map((parsed) => {
@@ -847,14 +872,18 @@ export class SqliteIndexer implements Indexer {
       const context = contextBySong.get(parsed.song.songId) ?? {};
       const tokensPerLine = parsed.lines.map((line) => {
         const route = detectLanguage(line.rawText, context);
-        if (!isOfficialNlpLanguage(route)) {
+        if (!isIndexedNlpLanguage(route)) {
           return [] as Token[];
         }
-        const key = lineTokenKey(line.rawText, route, this.jaDictKind);
+        const key = lineTokenKey(line.rawText, route, this.dictKindForRoute(route));
         if (!key) {
           return [] as Token[];
         }
-        return cache.get(key) ?? tokenizeFallback(line.rawText, context);
+        const cached = cache.get(key);
+        if (cached) {
+          return cached;
+        }
+        return isLearningNlpLanguage(route) ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
       });
       const { records, duplicateTimestampLineCount } = this.buildRecordsFromTokens(
         parsed.song.songId,
@@ -1002,7 +1031,7 @@ export class SqliteIndexer implements Indexer {
         .filter(
           (tokenRecord) =>
             typeof tokenRecord.tokenIndex === 'number' &&
-            isOfficialNlpLanguage(tokenRecord.lang ?? OFFICIAL_NLP_LANGUAGE) &&
+            isIndexedNlpLanguage(tokenRecord.lang ?? LEARNING_NLP_LANGUAGE) &&
             tokenRecord.base.trim().length > 0 &&
             tokenRecord.surface.trim().length > 0
         )
@@ -1299,17 +1328,18 @@ export class SqliteIndexer implements Indexer {
 
       const keyToOriginals = new Map<string, Set<string>>();
       const keyToContext = new Map<string, LanguageContext>();
+      const keyToRoute = new Map<string, LanguageCode>();
       for (const row of rows) {
         if (!indexableIds.has(row.id)) {
           continue;
         }
         const context = contextBySong.get(row.songId) ?? {};
         const route = detectLanguage(row.rawText, context);
-        // 官方 NLP 只处理 ja；ko/zh/en/null 只存原文，不进入缓存 / enrich（ADR-0054）。
-        if (!isOfficialNlpLanguage(route)) {
+        // ja / ko / zh 的 token 都可入库服务词汇搜索；en / null 不进入 enrich（ADR-0057）。
+        if (!isIndexedNlpLanguage(route)) {
           continue;
         }
-        const key = lineTokenKey(row.rawText, route, this.jaDictKind);
+        const key = lineTokenKey(row.rawText, route, this.dictKindForRoute(route));
         if (!key) {
           continue;
         }
@@ -1317,16 +1347,23 @@ export class SqliteIndexer implements Indexer {
         originals.add(row.rawText);
         keyToOriginals.set(key, originals);
         keyToContext.set(key, context);
+        keyToRoute.set(key, route);
       }
 
-      // 只有 ja 可能缺词典；缺失时整批跳过（不分析、不写缓存、不写 token）。
+      // 各语言独立判断词典可用性：ja 缺失不阻塞 zh / ko，反之亦然。
       // 过滤必须发生在 `total` 之前，否则进度分母含被跳过的行 = 空跑成功的假象。
       const availableLanguages =
         this.availableLanguages ??
-        inspectInstalledLanguages({ dictDir: resolveDictPaths().dictDir, jaDictKind: this.jaDictKind });
-      const jaAvailable = availableLanguages.has(OFFICIAL_NLP_LANGUAGE);
+        inspectInstalledLanguages({
+          dictDir: resolveDictPaths().dictDir,
+          jaDictKind: this.jaDictKind,
+          zhDictKind: this.zhDictKind
+        });
       const cachedKeys = this.readLineTokenCache(db, [...keyToOriginals.keys()]);
-      const misses = jaAvailable ? [...keyToOriginals.keys()].filter((key) => !cachedKeys.has(key)) : [];
+      const misses = [...keyToOriginals.keys()].filter((key) => {
+        const route = keyToRoute.get(key);
+        return route !== undefined && availableLanguages.has(route) && !cachedKeys.has(key);
+      });
       const total = misses.length;
       let enriched = 0;
       let failed = 0;
@@ -1373,8 +1410,19 @@ export class SqliteIndexer implements Indexer {
         try {
           for (let j = 0; j < chunkKeys.length; j += 1) {
             const key = chunkKeys[j];
+            const route = keyToRoute.get(key) ?? LEARNING_NLP_LANGUAGE;
             try {
               const analyzed = (tokenBatches[j] ?? []).filter((token) => token.surface.trim().length > 0);
+              // 非 ja 行不使用兜底：tokenizeFallback 的 pos='unknown' 会污染搜索 / 统计口径，
+              // 且它可能携带与路由不一致的语种。分析为空（或全是兜底）时直接跳过，不写缓存。
+              // ⚠️ 兜底判据必须带「无读音」：cc-cedict 的正常词条也常是 pos='unknown'
+              // （POS 字段为 *），但它们带拼音 reading，必须入库。
+              const fallbackOnly =
+                analyzed.length === 0 || analyzed.every((token) => token.pos === 'unknown' && !token.reading);
+              if (route !== LEARNING_NLP_LANGUAGE && fallbackOnly) {
+                options?.onProgress?.(enriched + failed, total, key);
+                continue;
+              }
               const rawTokens =
                 analyzed.length > 0 ? analyzed : tokenizeFallback(chunkTexts[j], chunkContexts[j] ?? undefined);
               // 缓存保留引擎原始输出（判定口径变化不应引起缓存 key 失效，ADR-0017）；
@@ -1786,12 +1834,13 @@ export class SqliteIndexer implements Indexer {
     const context: LanguageContext = {
       songPrimary: detectSongPrimaryLanguage(lines.map((line) => line.rawText))
     };
-    const keys = lines.map((line) => {
-      const route = detectLanguage(line.rawText, context);
-      if (!isOfficialNlpLanguage(route)) {
+    const routes = lines.map((line) => detectLanguage(line.rawText, context));
+    const keys = lines.map((line, index) => {
+      const route = routes[index];
+      if (!isIndexedNlpLanguage(route)) {
         return '';
       }
-      return lineTokenKey(line.rawText, route, this.jaDictKind);
+      return lineTokenKey(line.rawText, route, this.dictKindForRoute(route));
     });
     const cache = this.readLineTokenCache(
       db,
@@ -1802,7 +1851,11 @@ export class SqliteIndexer implements Indexer {
       if (!key) {
         return [] as Token[];
       }
-      return cache.get(key) ?? tokenizeFallback(line.rawText, context);
+      const cached = cache.get(key);
+      if (cached) {
+        return cached;
+      }
+      return routes[index] === LEARNING_NLP_LANGUAGE ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
     });
 
     const { records } = this.buildRecordsFromTokens(songId, lines, tokensPerLine);

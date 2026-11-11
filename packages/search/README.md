@@ -2,11 +2,11 @@
 
 `@okashi/search` 负责把查询转换为 SQLite 命中结果，并输出统一的歌词命中结构（`SearchHit[]`）。
 
-## 两种搜索（ADR-0054）
+## 两种搜索（ADR-0054 / ADR-0057）
 
 ### 词汇搜索 `searchAny(terms, options)`
 
-- 只查 `lyric_tokens`，WHERE 含 `lt.lang = 'ja'`：官方词汇搜索只服务日语。
+- 只查 `lyric_tokens`，匹配所有索引分词语种（`ja` / `ko` / `zh`）：日语词元服务学习与词汇搜索，中韩词元只服务词汇搜索；词频统计仍只统计 `ja`。
 - 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/jp-nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
 - 结果带整行 tokens 与 `matched` 标记；排序见下文。
 

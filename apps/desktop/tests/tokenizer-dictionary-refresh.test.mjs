@@ -20,7 +20,10 @@ import { createRenderer, defineComponent, h } from 'vue';
 // ---------------------------------------------------------------- 假后端 + 假桥
 
 /** 假主进程的词典选择状态：desired=用户选择，effective=索引实际口径。 */
-let backend = { desired: 'ipadic', effective: 'ipadic' };
+let backend = {
+  ja: { desired: 'ipadic', effective: 'ipadic' },
+  zh: { desired: 'cc-cedict', effective: 'cc-cedict' }
+};
 /** 假主进程已删除的词典 id。 */
 const removed = new Set();
 /** 下一次 /remove 是否返回失败（测试错误路径）。 */
@@ -29,7 +32,7 @@ let removeFailure = false;
 let statusRequests = 0;
 
 /**
- * 全部六套受管词典（服务端顺序：日语四项在前，即唯一参与 desired/effective 的项）。
+ * 全部七套受管词典（服务端顺序：日语四项、中文两项、韩语一项）。
  * `language` / `configurable` 与 `packages/jp-nlp/src/dict-catalog.ts` 的声明同形。
  */
 const ITEM_META = [
@@ -37,8 +40,9 @@ const ITEM_META = [
   ['ipadic-neologd', 'IPADIC NEologd', 'ja', true],
   ['unidic', 'UniDic', 'ja', true],
   ['sudachidict', 'SudachiDict', 'ja', true],
-  ['ko-dic', 'Korean (ko-dic)', 'ko', false],
-  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', false]
+  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', true],
+  ['jieba', 'Chinese (Jieba)', 'zh', true],
+  ['ko-dic', 'Korean (ko-dic)', 'ko', false]
 ];
 
 const buildItems = () =>
@@ -54,9 +58,15 @@ const buildItems = () =>
     installed: !removed.has(id),
     usable: !removed.has(id),
     installedVersion: removed.has(id) ? null : '6.2.0',
-    // 只日语可配置项参与 selection 口径（与 `getDictionaryStatus` 的 selectable 判定一致）。
-    effective: configurable && id === backend.effective,
-    selected: configurable && id === backend.desired,
+    // 日语 / 中文各自独立选择；韩语安装即生效。
+    effective:
+      language === 'ja'
+        ? id === backend.ja.effective
+        : language === 'zh'
+          ? id === backend.zh.effective
+          : !removed.has(id),
+    selected:
+      language === 'ja' ? id === backend.ja.desired : language === 'zh' ? id === backend.zh.desired : !removed.has(id),
     downloading: false,
     progressPercent: null,
     receivedBytes: 0,
@@ -81,8 +91,16 @@ globalThis.fetch = async (input, init) => {
   const url = String(input);
   if (url.includes('/api/tokenizer-dictionaries/select')) {
     const body = JSON.parse(init?.body ?? '{}');
-    backend = { desired: body.id, effective: backend.effective };
-    return jsonResponse({ selected: body.id, rebuildRequired: backend.desired !== backend.effective });
+    const language = ITEM_META.find(([id]) => id === body.id)?.[2] ?? 'ja';
+    if (language === 'ja') {
+      backend = { ...backend, ja: { desired: body.id, effective: backend.ja.effective } };
+    } else if (language === 'zh') {
+      backend = { ...backend, zh: { desired: body.id, effective: backend.zh.effective } };
+    }
+    return jsonResponse({
+      selected: body.id,
+      rebuildRequired: backend[language].desired !== backend[language].effective
+    });
   }
   if (url.includes('/api/tokenizer-dictionaries/remove')) {
     if (removeFailure) {
@@ -96,10 +114,9 @@ globalThis.fetch = async (input, init) => {
     statusRequests += 1;
     return jsonResponse({
       bindingVersion: '6.2.0',
-      desired: backend.desired,
-      effective: backend.effective,
-      rebuildRequired: backend.desired !== backend.effective,
       rebuilding: false,
+      ja: { ...backend.ja, rebuildRequired: backend.ja.desired !== backend.ja.effective },
+      zh: { ...backend.zh, rebuildRequired: backend.zh.desired !== backend.zh.effective },
       items: buildItems()
     });
   }
@@ -178,15 +195,15 @@ const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('重建完成 → 面板就地刷新（无需重进设置页）；非 rebuild 事件不打扰', async () => {
   await state.load();
-  assert.equal(state.items.value.length, 6, '状态快照应含全部六套词典（日语四项 + ko/zh）');
-  assert.equal(state.rebuildRequired.value, false);
-  assert.equal(state.effective.value, 'ipadic', '初始生效值应为 ipadic');
+  assert.equal(state.items.value.length, 7, '状态快照应含全部七套词典（日语 4 + 中文 2 + 韩语 1）');
+  assert.equal(state.jaState.value.rebuildRequired, false);
+  assert.equal(state.jaState.value.effective, 'ipadic', '初始生效值应为 ipadic');
 
   // ① 用户改选 unidic：desired 立刻变，effective 不动（查询侧继续与索引同源）
   await state.select('unidic');
-  assert.equal(state.desired.value, 'unidic');
-  assert.equal(state.effective.value, 'ipadic', '重建前 effective 不得提前切换');
-  assert.equal(state.rebuildRequired.value, true);
+  assert.equal(state.jaState.value.desired, 'unidic');
+  assert.equal(state.jaState.value.effective, 'ipadic', '重建前 effective 不得提前切换');
+  assert.equal(state.jaState.value.rebuildRequired, true);
   assert.match(state.notice.value, /重建/, '选择后应提示需重建');
 
   // ② 非 rebuild 事件（enrich / metadata / index…）不得触发取数
@@ -195,18 +212,36 @@ test('重建完成 → 面板就地刷新（无需重进设置页）；非 rebui
   await sleep(120);
   assert.equal(statusRequests, afterSelect, 'enrich 事件不应触发取数');
 
-  // ③ 重建完成：主进程先回填 effectiveJa、再广播 'rebuild'
-  backend = { desired: 'unidic', effective: 'unidic' };
+  // ③ 重建完成：主进程先回填 effective、再广播 'rebuild'
+  backend = { ...backend, ja: { desired: 'unidic', effective: 'unidic' } };
   emitLibraryUpdated({ revision: 6, reason: 'rebuild' });
 
   assert.ok(
-    await waitFor(() => state.rebuildRequired.value === false),
+    await waitFor(() => state.jaState.value.rebuildRequired === false),
     '重建事件后 rebuildRequired 必须就地落回 false（此前只能重进页面）'
   );
-  assert.equal(state.effective.value, 'unidic');
+  assert.equal(state.jaState.value.effective, 'unidic');
   assert.equal(state.items.value.find((item) => item.id === 'unidic')?.effective, true, '徽标归属应就地切换');
   assert.equal(state.notice.value, '重建完成，新词典已生效。', '「需重建」提示应就地收敛，不得与横幅矛盾');
   assert.ok(statusRequests > afterSelect, '必须重新取数');
+});
+
+test('中文切换同样走「待重建 → 重建完成刷新」', async () => {
+  await state.load();
+  await state.select('jieba');
+  assert.equal(state.zhState.value.desired, 'jieba');
+  assert.equal(state.zhState.value.effective, 'cc-cedict', '重建前中文 effective 不得提前切换');
+  assert.equal(state.zhState.value.rebuildRequired, true);
+  assert.equal(state.jaState.value.rebuildRequired, false, '中文切换不影响日语状态');
+
+  backend = { ...backend, zh: { desired: 'jieba', effective: 'jieba' } };
+  emitLibraryUpdated({ revision: 7, reason: 'rebuild' });
+  assert.ok(
+    await waitFor(() => state.zhState.value.rebuildRequired === false),
+    '重建事件后中文 rebuildRequired 必须落回 false'
+  );
+  assert.equal(state.zhState.value.effective, 'jieba');
+  assert.equal(state.items.value.find((item) => item.id === 'jieba')?.effective, true);
 });
 
 test('删除本地词典 → 状态刷新 + 提示', async () => {

@@ -1,8 +1,7 @@
 /**
- * 设置页「分词词典」按钮可见性（ADR-0020 / ADR-0054）。
+ * 设置页「分词词典」按钮可见性（ADR-0020 / ADR-0057）。
  *
- * 官方设置页只展示四套日语词典；这里钉住选用 / 删除的纯函数判定，
- * 不依赖 SFC 或 Electron。
+ * 设置页展示 7 套；这里钉住选用 / 删除的纯函数判定，不依赖 SFC 或 Electron。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,23 +38,26 @@ const items = [
   buildItem('unidic', 'UniDic', 'ja', true),
   buildItem('sudachidict', 'SudachiDict', 'ja', true, { installed: false, installedVersion: null }),
   buildItem('ko-dic', 'Korean (ko-dic)', 'ko', false),
-  buildItem('cc-cedict', 'Chinese (CC-CEDICT)', 'zh', false)
+  buildItem('cc-cedict', 'Chinese (CC-CEDICT)', 'zh', true),
+  buildItem('jieba', 'Chinese (Jieba)', 'zh', true)
 ];
 
-test('「选用」只对已安装且未被选中的日语可配置项成立', () => {
+test('「选用」对已安装且未被选中的日语 / 中文可配置项成立', () => {
   const byId = new Map(items.map((item) => [item.id, item]));
   assert.equal(canSelectTokenizerDictionary(byId.get('ipadic-neologd')), true, '已安装未选中的日语项可选用');
   assert.equal(canSelectTokenizerDictionary(byId.get('ipadic')), false, '已选中项不再提供选用');
   assert.equal(canSelectTokenizerDictionary(byId.get('sudachidict')), false, '未安装不得选用（选了跑不起来）');
+  assert.equal(canSelectTokenizerDictionary(byId.get('cc-cedict')), true, '已安装未选中的中文项可选用');
+  assert.equal(canSelectTokenizerDictionary(byId.get('jieba')), true, '已安装未选中的中文项可选用');
 });
 
-test('ko / zh 永不提供「选用」——即使已安装、且被误标为选中/生效', () => {
-  for (const item of items.filter((entry) => entry.language !== 'ja')) {
-    assert.equal(canSelectTokenizerDictionary(item), false, `${item.id} 不得出现选用按钮`);
+test('ko 永不提供「选用」——安装即生效', () => {
+  const ko = items.find((item) => item.id === 'ko-dic');
+  assert.ok(ko);
+  assert.equal(canSelectTokenizerDictionary(ko), false, '韩语只有一套，不出现选用按钮');
 
-    const forced = { ...item, selected: true, effective: true };
-    assert.equal(canSelectTokenizerDictionary(forced), false, `${item.id} 被误标为选中时仍不得可选用`);
-  }
+  const forced = { ...ko, selected: true, effective: true };
+  assert.equal(canSelectTokenizerDictionary(forced), false, '即使被标为选中/生效也不得可选用');
 });
 
 test('canRemove：目录可用或 pin 精确已安装才可删；下载中不可', () => {

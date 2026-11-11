@@ -45,6 +45,8 @@ export interface LineTokensResponse {
   songId: string;
   time: number;
   rawText: string;
+  /** 该行路由语种；学习面据此区分「ja 缺词典」与「中韩不支持学习」（ADR-0057）。 */
+  language: TokenLang | null;
   rubyText?: string;
   romajiText?: string;
   translationText?: string;

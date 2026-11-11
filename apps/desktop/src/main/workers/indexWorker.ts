@@ -71,6 +71,8 @@ export interface IndexWorkerRequest {
   videoDirs: string[];
   /** 日语分词词典 id（ADR-0020）：索引族一律用**期望值**，由主进程解析后传入。 */
   jaDictKind: string;
+  /** 中文分词词典 id（ADR-0057）：索引族一律用**期望值**，由主进程解析后传入。 */
+  zhDictKind: string;
   commitEverySongs: number;
   scanConcurrency?: number;
   processConcurrency?: number;
@@ -234,6 +236,7 @@ function baseOptions(): ConstructorParameters<typeof SqliteIndexer>[0] {
     lyricsDirs: request.lyricsDirs,
     videoDirs: request.videoDirs,
     jaDictKind: request.jaDictKind,
+    zhDictKind: request.zhDictKind,
     scanConcurrency: request.scanConcurrency,
     processConcurrency: request.processConcurrency,
     commitEverySongs: request.commitEverySongs
@@ -290,7 +293,8 @@ async function run(): Promise<void> {
       const analyzer = new WorkerAnalyzer({
         dictDir: dictPaths.dictDir,
         userDictDir: dictPaths.userDictDir,
-        jaDictKind: request.jaDictKind
+        jaDictKind: request.jaDictKind,
+        zhDictKind: request.zhDictKind
       });
       try {
         await analyzer.warmup();

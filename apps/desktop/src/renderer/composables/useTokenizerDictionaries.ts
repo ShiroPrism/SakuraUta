@@ -12,18 +12,20 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import type {
   TokenizerDictionariesResponse,
   TokenizerDictionaryItem,
+  TokenizerDictionaryLanguageState,
   TokenizerDictionarySelectResponse
 } from '@shared/types/tokenizerDictionary.js';
 import { ApiError, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 const POLL_INTERVAL_MS = 800;
 
+const EMPTY_STATE: TokenizerDictionaryLanguageState = { desired: '', effective: '', rebuildRequired: false };
+
 export function useTokenizerDictionaries() {
   const items = ref<TokenizerDictionaryItem[]>([]);
   const bindingVersion = ref('');
-  const desired = ref('');
-  const effective = ref('');
-  const rebuildRequired = ref(false);
+  const jaState = ref<TokenizerDictionaryLanguageState>({ ...EMPTY_STATE });
+  const zhState = ref<TokenizerDictionaryLanguageState>({ ...EMPTY_STATE });
   const rebuilding = ref(false);
 
   const isLoading = ref(false);
@@ -43,9 +45,8 @@ export function useTokenizerDictionaries() {
   const applyPayload = (payload: TokenizerDictionariesResponse): void => {
     items.value = Array.isArray(payload.items) ? payload.items : [];
     bindingVersion.value = payload.bindingVersion;
-    desired.value = payload.desired;
-    effective.value = payload.effective;
-    rebuildRequired.value = payload.rebuildRequired;
+    jaState.value = payload.ja;
+    zhState.value = payload.zh;
     rebuilding.value = payload.rebuilding;
   };
 
@@ -171,11 +172,11 @@ export function useTokenizerDictionaries() {
         if (payload.reason !== 'rebuild') {
           return;
         }
-        const wasRebuildRequired = rebuildRequired.value;
+        const wasRebuildRequired = jaState.value.rebuildRequired || zhState.value.rebuildRequired;
         void load({ silent: true }).then(() => {
           // 面板挂着「需重建」提示时，重建成功即任务完成——就地收敛文案，
           // 否则会与已消失的横幅 / 已切换的「使用中」徽标互相矛盾。
-          if (wasRebuildRequired && !rebuildRequired.value) {
+          if (wasRebuildRequired && !jaState.value.rebuildRequired && !zhState.value.rebuildRequired) {
             notice.value = '重建完成，新词典已生效。';
           }
         });
@@ -191,9 +192,8 @@ export function useTokenizerDictionaries() {
   return {
     items,
     bindingVersion,
-    desired,
-    effective,
-    rebuildRequired,
+    jaState,
+    zhState,
     rebuilding,
     isLoading,
     error,

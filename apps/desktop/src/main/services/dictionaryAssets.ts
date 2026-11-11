@@ -13,7 +13,11 @@ import { existsSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 
 import {
+  DEFAULT_JA_DICT_KIND,
+  DEFAULT_ZH_DICT_KIND,
   JA_TOKENIZER_DICTIONARIES,
+  TOKENIZER_DICTIONARIES,
+  ZH_TOKENIZER_DICTIONARIES,
   dictionaryAssetName,
   dictionaryDirName,
   findTokenizerDictionary,
@@ -25,7 +29,6 @@ import {
 } from '@okashi/jp-nlp';
 
 import type { TokenizerDictionaryItem, TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
-import { tokenizerDictionarySpecs, type DictionaryScope } from './dictionaryScope.js';
 import { findWorkspaceRoot } from './workspaceConfig.js';
 import { readTokenizerDictionarySettings, writeTokenizerDictionarySetting } from './workspaceConfig.js';
 
@@ -82,32 +85,33 @@ async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string }> 
  * `desired`/`effective` 的区分是这里的核心：用户选了新词典但还没重建时，
  * 查询侧仍用旧词典（与索引同源），界面必须能表达"已选 X，索引仍是 Y，需重建"。
  *
- * 官方设置页默认 `scope='official'`，只返回四套日语词典；分词调试页传
- * `scope='all'` 才会看到 ko / zh（开发者诊断面，不是官方产品承诺）。
- * `selected` / `effective` 对非日语项恒为 false，顶层选择口径只描述日语。
+ * 官方设置页展示全部 7 套（ADR-0057）：日语 4 套（4 选 1）、中文 2 套（2 选 1）、
+ * 韩语 1 套（安装即生效）。`selected` / `effective` 按语言分别计算。
  */
-export async function getDictionaryStatus(options?: {
-  rebuilding?: boolean;
-  scope?: DictionaryScope;
-}): Promise<TokenizerDictionariesResponse> {
+export async function getDictionaryStatus(options?: { rebuilding?: boolean }): Promise<TokenizerDictionariesResponse> {
   const bindingVersion = getEngineBindingVersion();
   const { dictDir } = await dictionaryDirs();
   const settings = await readTokenizerDictionarySettings();
 
-  const selectedId = JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.ja)
+  const selectedJa = JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.ja)
     ? (settings.ja as string)
-    : JA_TOKENIZER_DICTIONARIES[0].id;
-  const effectiveId = JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.effectiveJa)
+    : DEFAULT_JA_DICT_KIND;
+  const effectiveJa = JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.effectiveJa)
     ? (settings.effectiveJa as string)
-    : selectedId;
+    : selectedJa;
+  const selectedZh = ZH_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.zh)
+    ? (settings.zh as string)
+    : DEFAULT_ZH_DICT_KIND;
+  const effectiveZh = ZH_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.effectiveZh)
+    ? (settings.effectiveZh as string)
+    : selectedZh;
 
-  const specs = tokenizerDictionarySpecs(options?.scope);
   const items: TokenizerDictionaryItem[] = [];
-  for (const spec of specs) {
+  for (const spec of TOKENIZER_DICTIONARIES) {
     const state = stateFor(spec.id);
     const installed = await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir });
-    // 「选用」只对日语可配置项成立；ko / zh 无论是否安装都不参与选择口径。
-    const selectable = spec.language === 'ja' && spec.configurable;
+    // 韩语只有一套：目录完整即视为「使用中」，不需要选用 / 重建。
+    const koActive = spec.language === 'ko' && installed.installed;
     items.push({
       id: spec.id,
       label: spec.label,
@@ -120,8 +124,10 @@ export async function getDictionaryStatus(options?: {
       installed: installed.upToDate,
       usable: installed.installed,
       installedVersion: installed.upToDate ? (installed.installedVersion ?? null) : null,
-      effective: selectable && spec.id === effectiveId,
-      selected: selectable && spec.id === selectedId,
+      effective:
+        spec.language === 'ja' ? spec.id === effectiveJa : spec.language === 'zh' ? spec.id === effectiveZh : koActive,
+      selected:
+        spec.language === 'ja' ? spec.id === selectedJa : spec.language === 'zh' ? spec.id === selectedZh : koActive,
       downloading: state.running,
       progressPercent: state.running ? state.percent : null,
       receivedBytes: state.running ? state.receivedBytes : 0,
@@ -133,10 +139,17 @@ export async function getDictionaryStatus(options?: {
 
   return {
     bindingVersion,
-    desired: selectedId,
-    effective: effectiveId,
-    rebuildRequired: selectedId !== effectiveId,
     rebuilding: options?.rebuilding ?? false,
+    ja: {
+      desired: selectedJa,
+      effective: effectiveJa,
+      rebuildRequired: selectedJa !== effectiveJa
+    },
+    zh: {
+      desired: selectedZh,
+      effective: effectiveZh,
+      rebuildRequired: selectedZh !== effectiveZh
+    },
     items
   };
 }
@@ -230,17 +243,21 @@ export function startDictionaryDownload(
 /**
  * 选用某套词典。
  *
- * 只写**期望值**：它要等一次全库重建才会真正生效（届时 `effectiveJa` 被回填，
+ * 只写**期望值**：它要等一次全库重建才会真正生效（届时对应语言的 effective 被回填，
  * 查询侧才切过去）。未安装或绑定版本不足的词典不允许被选中——"选了跑不起来"
- * 比禁用更糟。
+ * 比禁用更糟。韩语只有一套，安装即生效，不参与选用。
  */
 export async function selectDictionary(
   id: string
 ): Promise<{ ok: true; rebuildRequired: boolean } | { ok: false; reason: string }> {
-  const spec = JA_TOKENIZER_DICTIONARIES.find((item) => item.id === id);
+  const spec = findTokenizerDictionary(id);
   if (!spec) {
     return { ok: false, reason: `未知的词典：${id}` };
   }
+  if (!spec.configurable) {
+    return { ok: false, reason: `${spec.label} 安装即生效，无需选用。` };
+  }
+  const language = spec.language as 'ja' | 'zh';
   const bindingVersion = getEngineBindingVersion();
   if (!isDictionaryAvailable(spec, bindingVersion)) {
     return {
@@ -254,9 +271,10 @@ export async function selectDictionary(
     return { ok: false, reason: `${spec.label} 尚未下载完成，请先下载。` };
   }
 
-  await writeTokenizerDictionarySetting(id);
+  await writeTokenizerDictionarySetting(language, id);
   const settings = await readTokenizerDictionarySettings();
-  return { ok: true, rebuildRequired: (settings.effectiveJa ?? id) !== id };
+  const effective = language === 'ja' ? (settings.effectiveJa ?? id) : (settings.effectiveZh ?? id);
+  return { ok: true, rebuildRequired: effective !== id };
 }
 
 /**

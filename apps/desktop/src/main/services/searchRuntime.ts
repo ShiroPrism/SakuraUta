@@ -1,6 +1,7 @@
 import { SqliteSearchService } from '@okashi/search';
 import {
   DEFAULT_JA_DICT_KIND,
+  DEFAULT_ZH_DICT_KIND,
   LinderaAnalyzer,
   WorkerAnalyzer,
   findTokenizerDictionary,
@@ -15,13 +16,15 @@ import { executeSearch } from './searchEngine.js';
 import { getLibraryRevision } from './libraryEvents.js';
 import { resolveAudioPath, resolveCoverSource } from './fileResolver.js';
 import { getRemoteTrackMetaMap } from './remoteLibraryService.js';
-import { getWorkspacePaths, resolveEffectiveJaDictKind } from './workspaceConfig.js';
+import { getWorkspacePaths, resolveEffectiveJaDictKind, resolveEffectiveZhDictKind } from './workspaceConfig.js';
 
 let analyzer: WorkerAnalyzer | null = null;
 let searchService: SqliteSearchService | null = null;
 let currentDbPath = '';
 /** 查询侧当前实际生效的日语分词词典 id（与索引同源，见 initializeServices）。 */
 let currentJaDictKind = DEFAULT_JA_DICT_KIND;
+/** 查询侧当前实际生效的中文分词词典 id（与索引同源）。 */
+let currentZhDictKind = DEFAULT_ZH_DICT_KIND;
 
 export function getAnalyzer(): WorkerAnalyzer | null {
   return analyzer;
@@ -80,15 +83,21 @@ async function runInitializeServices(): Promise<void> {
   // 换词典要付一次全库重建，在重建完成前查询侧必须与索引同源，否则会静默错配
   // （ADR-0020）。重建成功并回填生效值后再次进入本函数，才真正切换。
   currentJaDictKind = await resolveEffectiveJaDictKind();
-  analyzer = createAnalyzer(resolveDictPaths(), currentJaDictKind);
+  currentZhDictKind = await resolveEffectiveZhDictKind();
+  analyzer = createAnalyzer(resolveDictPaths(), currentJaDictKind, currentZhDictKind);
   searchService = new SqliteSearchService({ dbPath: resolvedDbPath });
 }
 
-function createAnalyzer(dictPaths: { dictDir: string; userDictDir: string }, jaDictKind: string): WorkerAnalyzer {
+function createAnalyzer(
+  dictPaths: { dictDir: string; userDictDir: string },
+  jaDictKind: string,
+  zhDictKind: string
+): WorkerAnalyzer {
   return new WorkerAnalyzer({
     dictDir: dictPaths.dictDir,
     userDictDir: dictPaths.userDictDir,
-    jaDictKind
+    jaDictKind,
+    zhDictKind
   });
 }
 
@@ -107,6 +116,11 @@ export function reinitializeServices(): Promise<void> {
 /** 当前查询侧实际使用的日语分词词典 id（与索引同源）。 */
 export function getJaDictKind(): string {
   return currentJaDictKind;
+}
+
+/** 当前查询侧实际使用的中文分词词典 id（与索引同源）。 */
+export function getZhDictKind(): string {
+  return currentZhDictKind;
 }
 
 export const handleResolveAudioPath = (songId: string): Promise<string | null> =>
@@ -142,11 +156,11 @@ export async function handleSearch(
  * 按行切分后一次性走 `analyzeBatch`：worker 协议里这是一条消息，
  * 而逐行 `analyze` 会发 N 条；现在每行的 context 都带同一个强制语种。
  *
- * `previewDictionary` 的含义由所选词典的语种决定（ADR-0020）：
+ * `previewDictionary` 的含义由所选词典的语种决定（ADR-0020 / ADR-0057）：
  *   - 日语候选词典 → 改用该词典**试跑**（`jaPreview`），同时提示"索引未重建"；
- *   - 已安装的中/韩词典 → 只切换本页解析语种，走共享 worker analyzer（ko/zh 词典
- *     本就按固定目录懒加载），不新建试跑分析器、不额外占内存、不提重建；
- *   - 未知 id → 回落当前生效词典（`findTokenizerDictionary` 返回 undefined）。
+ *   - 中文候选词典 → 用该词典试跑中文分词（`zhPreview`），只影响本页，不提重建；
+ *   - 已安装的韩语词典 → 只切换本页解析语种，走共享 worker analyzer；
+ *   - 未知 id → 回落当前生效日语词典（`findTokenizerDictionary` 返回 undefined）。
  * 试跑与强制语种全程零副作用：不碰词典选择、不写库、不写缓存。
  */
 export async function handleTokenize(text: string, previewDictionary?: string | null): Promise<TokenizeApiResponse> {
@@ -157,9 +171,9 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
   const previewSpec = previewDictionary ? findTokenizerDictionary(previewDictionary) : undefined;
   const selectedId = previewSpec?.id ?? currentJaDictKind;
   const language = previewSpec?.language ?? 'ja';
-  // 「试跑」只对日语成立：换日语词典要付一次全库重建，界面对 `jaPreview` 才提示
-  // "索引未重建"。中/韩词典与索引无关，不进这个通道。
+  // 「试跑」只对日语产生「索引未重建」提示；中文两套词典只影响本页解析。
   const jaPreview = previewSpec?.language === 'ja' && selectedId !== currentJaDictKind ? selectedId : null;
+  const zhPreview = previewSpec?.language === 'zh' && selectedId !== currentZhDictKind ? selectedId : null;
 
   const startedAt = Date.now();
   const sourceLines = text.replace(/\r\n?/g, '\n').split('\n');
@@ -175,7 +189,11 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
   }
 
   const contexts = sourceLines.map(() => ({ forcedLanguage: language }));
-  const target = jaPreview ? getPreviewAnalyzer(jaPreview) : analyzer;
+  const target = jaPreview
+    ? getPreviewAnalyzer(jaPreview, undefined)
+    : zhPreview
+      ? getPreviewAnalyzer(undefined, zhPreview)
+      : analyzer;
   const batches = await target.analyzeBatch(sourceLines, contexts);
 
   let tokenCount = 0;
@@ -225,22 +243,24 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
 const previewAnalyzers = new Map<string, LinderaAnalyzer>();
 const PREVIEW_ANALYZER_LIMIT = 2;
 
-function getPreviewAnalyzer(jaDictKind: string): LinderaAnalyzer {
-  const cached = previewAnalyzers.get(jaDictKind);
+function getPreviewAnalyzer(jaDictKind: string | undefined, zhDictKind: string | undefined): LinderaAnalyzer {
+  const cacheKey = jaDictKind ? `ja:${jaDictKind}` : `zh:${zhDictKind}`;
+  const cached = previewAnalyzers.get(cacheKey);
   if (cached) {
     // 刷新最近使用顺序
-    previewAnalyzers.delete(jaDictKind);
-    previewAnalyzers.set(jaDictKind, cached);
+    previewAnalyzers.delete(cacheKey);
+    previewAnalyzers.set(cacheKey, cached);
     return cached;
   }
   const dictPaths = resolveDictPaths();
   const created = new LinderaAnalyzer({
     dictDir: dictPaths.dictDir,
     userDictDir: dictPaths.userDictDir,
-    jaDictKind,
+    jaDictKind: jaDictKind ?? currentJaDictKind,
+    zhDictKind: zhDictKind ?? currentZhDictKind,
     quiet: true
   });
-  previewAnalyzers.set(jaDictKind, created);
+  previewAnalyzers.set(cacheKey, created);
   while (previewAnalyzers.size > PREVIEW_ANALYZER_LIMIT) {
     const oldest = previewAnalyzers.keys().next().value;
     if (oldest === undefined) {

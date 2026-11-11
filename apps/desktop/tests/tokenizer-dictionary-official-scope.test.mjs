@@ -1,10 +1,10 @@
 /**
- * 分词词典列表 scope（ADR-0054）：官方设置页默认 official，调试页显式 all。
+ * 分词词典列表 handler（ADR-0057）：scope 已移除，数据层返回全部 7 套。
+ * 传输层只透传 rebuilding；列表内容由 `dictionaryAssets.getDictionaryStatus` 决定。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleTokenizerDictionariesListRequest } from '../src/main/handlers/tokenizerDictionaryHandlers.ts';
-import { tokenizerDictionarySpecs } from '../src/main/services/dictionaryScope.ts';
 
 function makeContext() {
   const calls = [];
@@ -14,10 +14,9 @@ function makeContext() {
       calls.push(options);
       return {
         bindingVersion: '6.2.0',
-        desired: 'ipadic',
-        effective: 'ipadic',
-        rebuildRequired: false,
         rebuilding: false,
+        ja: { desired: 'ipadic', effective: 'ipadic', rebuildRequired: false },
+        zh: { desired: 'cc-cedict', effective: 'cc-cedict', rebuildRequired: false },
         items: []
       };
     },
@@ -44,19 +43,7 @@ function makeRes() {
   return res;
 }
 
-test('数据层 official 只返回四套日语；all 保留六套 catalog', () => {
-  assert.deepEqual(
-    tokenizerDictionarySpecs('official').map((spec) => spec.id),
-    ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict']
-  );
-  const all = tokenizerDictionarySpecs('all').map((spec) => spec.id);
-  assert.equal(all.length, 6);
-  assert.ok(all.includes('ko-dic'));
-  assert.ok(all.includes('cc-cedict'));
-  assert.equal(tokenizerDictionarySpecs().length, 4, '缺省是 official');
-});
-
-test('默认 scope=official；?scope=all 才返回全部词典', async () => {
+test('列表接口只透传 rebuilding，不再解析 scope', async () => {
   const context = makeContext();
   const res = makeRes();
   assert.equal(
@@ -67,7 +54,7 @@ test('默认 scope=official；?scope=all 才返回全部词典', async () => {
     ),
     true
   );
-  assert.equal(context.calls.at(-1).scope, 'official');
+  assert.deepEqual(context.calls.at(-1), { rebuilding: false });
 
   const allRes = makeRes();
   await handleTokenizerDictionariesListRequest(
@@ -75,7 +62,8 @@ test('默认 scope=official；?scope=all 才返回全部词典', async () => {
     allRes,
     context
   );
-  assert.equal(context.calls.at(-1).scope, 'all');
+  assert.deepEqual(context.calls.at(-1), { rebuilding: false }, '旧的 ?scope=all 不应再影响数据层');
+  assert.equal(JSON.parse(allRes.body).items.length, 0);
 });
 
 test('非 GET / 其他路径不接管', async () => {

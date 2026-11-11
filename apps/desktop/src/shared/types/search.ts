@@ -1,4 +1,5 @@
 import type { MediaKind, RawMatchRange } from '@okashi/core';
+import type { TokenLang } from './tokenize.js';
 
 export type SearchMode = 'vocabulary' | 'raw';
 
@@ -7,6 +8,8 @@ export interface SearchTokenHit {
   base: string;
   reading?: string;
   pos?: string;
+  /** token 的引擎语种；学习面（Anki / 词详情）只允许 ja（ADR-0057）。 */
+  lang: TokenLang;
   matched: boolean;
 }
 

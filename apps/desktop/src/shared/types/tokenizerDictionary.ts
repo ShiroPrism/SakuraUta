@@ -1,5 +1,5 @@
 /**
- * 分词词典配置的 API 契约（ADR-0020）。
+ * 分词词典配置的 API 契约（ADR-0020 / ADR-0057）。
  *
  * renderer 与主进程之间只走进程内 HTTP（与曲库设置、词典导入同一条通道），
  * 故这里同时是前端类型与后端响应形状的单一来源。
@@ -14,13 +14,13 @@ export interface TokenizerDictionaryItem {
   approxSizeBytes: number;
   /** 该词典要求的最低引擎绑定版本。 */
   minBindingVersion: string;
-  /** 该词典服务的语种。界面按它分组（日语 / 其他语言）。 */
+  /** 该词典服务的语种。界面按它分三组（日语 / 中文 / 韩语）。 */
   language: 'ja' | 'ko' | 'zh';
   /**
    * 是否允许用户「选用」。
    *
-   * 只有日语四套可切换；ko / zh 官方各只有一套可用词典，`configurable` 恒 false：
-   * 界面只提供下载 / 重下，它们不参与 `desired` / `effective` / `rebuildRequired`。
+   * 日语四套（4 选 1）与中文两套（2 选 1）为 true；韩语只有一套，
+   * 安装即生效，`configurable` 恒 false。
    */
   configurable: boolean;
   /**
@@ -55,18 +55,26 @@ export interface TokenizerDictionaryItem {
   sha256Pinned: boolean;
 }
 
-/** `GET /api/tokenizer-dictionaries` 的响应。 */
-export interface TokenizerDictionariesResponse {
-  /** 引擎绑定版本；词典版本由它推导。 */
-  bindingVersion: string;
+/** 单个语言的词典选择状态。 */
+export interface TokenizerDictionaryLanguageState {
   /** 用户选择的目标词典（重建后生效）。 */
   desired: string;
   /** 当前索引实际使用的词典。 */
   effective: string;
   /** 两者不一致 → 需要重建索引才能让选择生效。 */
   rebuildRequired: boolean;
+}
+
+/** `GET /api/tokenizer-dictionaries` 的响应。 */
+export interface TokenizerDictionariesResponse {
+  /** 引擎绑定版本；词典版本由它推导。 */
+  bindingVersion: string;
   /** 是否正在重建（重建中不提供下载/切换，避免中途换口径）。 */
   rebuilding: boolean;
+  /** 日语词典选择状态。 */
+  ja: TokenizerDictionaryLanguageState;
+  /** 中文词典选择状态（2 选 1）。 */
+  zh: TokenizerDictionaryLanguageState;
   items: TokenizerDictionaryItem[];
 }
 

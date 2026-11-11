@@ -95,7 +95,7 @@
           （只在此传 `openAnkiModal` 时出现；两个调用方都传）。
         -->
         <button
-          v-if="openAnkiModal && hit.tokens.length > 0"
+          v-if="openAnkiModal && hit.tokens.some((token) => token.lang === 'ja')"
           class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
           title="添加到 Anki"
           @click.stop="openAnki(hit)"
@@ -173,12 +173,14 @@ const registerHitRow = (element: Element | ComponentPublicInstance | null, index
 const highlightSegments = (hit: SearchHitItem) => buildHighlightSegments(hit.rawText ?? '', hit.matches);
 
 const openAnki = (hit: SearchHitItem) => {
-  if (hit.tokens.length === 0) {
+  // 学习面只认 ja token：中韩命中只用于词汇搜索，不进入制卡（ADR-0057）。
+  const jaTokens = hit.tokens.filter((token) => token.lang === 'ja');
+  if (jaTokens.length === 0) {
     return;
   }
-  const matched = hit.tokens.find((token) => token.matched);
+  const matched = jaTokens.find((token) => token.matched);
   props.openAnkiModal?.({
-    baseForm: matched?.base ?? hit.tokens[0]?.base ?? '',
+    baseForm: matched?.base ?? jaTokens[0]?.base ?? '',
     reading: matched?.reading ?? '',
     songId: hit.songId,
     hitTime: hit.time

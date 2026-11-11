@@ -1,12 +1,15 @@
 import Database from 'better-sqlite3';
 import {
   CONTENT_POS_HEADS,
-  OFFICIAL_NLP_LANGUAGE,
+  INDEXED_NLP_LANGUAGES,
+  LEARNING_NLP_LANGUAGE,
   classifyStoredLyricLines,
   isLyricToken,
   type MediaKind,
   type RawMatchRange
 } from '@okashi/core';
+
+export type SearchTokenLang = 'ja' | 'ko' | 'zh' | 'en';
 
 export interface SearchHit {
   songId: string;
@@ -19,6 +22,8 @@ export interface SearchHit {
     base: string;
     reading?: string;
     pos?: string;
+    /** token 的引擎语种（ja / ko / zh）；学习面据此只读 ja（ADR-0057）。 */
+    lang: SearchTokenLang;
     matched: boolean;
   }>;
   /** 原文命中的字面范围（JS UTF-16 code unit）；词汇命中不填。 */
@@ -512,6 +517,7 @@ export class SqliteSearchService implements SearchService {
 
   private loadMatchedFacts(db: Database.Database, normalizedTerms: readonly string[]): Map<number, MatchedLyricFact> {
     const placeholders = normalizedTerms.map(() => '?').join(', ');
+    const langPlaceholders = INDEXED_NLP_LANGUAGES.map(() => '?').join(', ');
     // `song_lyrics.media_kind` 是 0.29.0 的后加列（ADR-0027 §2），而 schema 迁移只在
     // 重建/增量索引里跑（「rebuild 即迁移」）：升级后、重建前的旧库没有这一列。
     // 此时退回常量 'audio'（旧库不可能有视频条目），否则整条查询抛错、被下面的
@@ -529,11 +535,12 @@ export class SqliteSearchService implements SearchService {
             lt.base_form
           FROM lyric_tokens lt
           JOIN song_lyrics sl ON sl.id = lt.lyric_id
-          WHERE lt.lang = ? AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
+          WHERE lt.lang IN (${langPlaceholders})
+            AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
           ORDER BY sl.song_id, sl.timestamp, lt.token_index
         `
       )
-      .all(OFFICIAL_NLP_LANGUAGE, ...normalizedTerms, ...normalizedTerms) as Array<{
+      .all(...INDEXED_NLP_LANGUAGES, ...normalizedTerms, ...normalizedTerms) as Array<{
       lyric_id: number;
       song_id: string;
       timestamp: number;
@@ -640,7 +647,7 @@ export class SqliteSearchService implements SearchService {
     const tokenRows = db
       .prepare(
         `
-          SELECT lyric_id, token_index, surface, base_form, reading, pos
+          SELECT lyric_id, token_index, surface, base_form, reading, pos, lang
           FROM lyric_tokens
           WHERE lyric_id IN (${lyricPlaceholders})
           ORDER BY lyric_id ASC, token_index ASC
@@ -653,6 +660,7 @@ export class SqliteSearchService implements SearchService {
       base_form: string;
       reading: string | null;
       pos: string | null;
+      lang: SearchTokenLang;
     }>;
 
     const hitsByLyricId = new Map<number, SearchHit>();
@@ -676,6 +684,7 @@ export class SqliteSearchService implements SearchService {
         base: row.base_form,
         reading: row.reading ?? undefined,
         pos: row.pos ?? undefined,
+        lang: row.lang,
         matched: matchedSet.has(row.base_form) || (row.reading != null && matchedSet.has(row.reading))
       });
     }
@@ -906,7 +915,7 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const whereClauses = ["lt.lang = 'ja'", "lt.pos != 'unknown'", "lt.base_form != ''"];
+      const whereClauses = [`lt.lang = '${LEARNING_NLP_LANGUAGE}'`, "lt.pos != 'unknown'", "lt.base_form != ''"];
       if (posFilter !== 'all') {
         whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[posFilter]);
       }

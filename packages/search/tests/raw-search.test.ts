@@ -147,9 +147,12 @@ test('searchRaw：NFC / NFD 按字面区分（v1 不做归一化）', async () =
   });
 });
 
-test('searchAny：旧非日语 token 不进入词汇搜索', async () => {
+test('searchAny：非日语 token 进入词汇搜索（ADR-0057）', async () => {
   await withTempDb(async (service) => {
-    assert.deepEqual(await service.searchAny(['사랑해']), []);
+    const korean = await service.searchAny(['사랑해']);
+    assert.equal(korean.length, 1);
+    assert.equal(korean[0].songId, 'Artist - Korean');
+    assert.equal(korean[0].tokens[0].lang, 'ko');
     assert.equal((await service.search('君')).length, 1, '日语 token 仍正常');
   });
 });

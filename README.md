@@ -55,7 +55,7 @@ docs/             ADR 与术语表
 ## 快速开始
 
 ```bash
-pnpm install && pnpm fetch:dicts # 默认四套日语词典；安装版在设置页按需下载；--all 才装 ko/zh（开发 / 社区）
+pnpm install && pnpm fetch:dicts # 默认四套日语词典；安装版在设置页按需下载；--all 装 7 套（中韩仅词汇搜索）
 pnpm dev:cli -- rebuild          # 首次建库
 pnpm dev:cli -- search 食べる    # 冒烟验证
 ```
@@ -101,7 +101,7 @@ pnpm check:packaged-desktop           # 冒烟验证 unpacked 产物可独立启
 文件句柄占用（Windows Search 等），会优先整体轮换到 `release.prev-<timestamp>/` 再尝试清理；
 若旧目录本身无法重命名，则把当前产物归档到时间戳目录并继续构建。归档清理失败时保留供人工处理，两种历史产物均不入库。
 安装包只携带程序、静态资源与 `data/user-dict/ja.csv` 种子；**不内置任何分词词典**
-（IPADIC / IPADIC NEologd / UniDic / SudachiDict / ko-dic / CC-CEDICT 均在设置页「分词词典」按需下载，
+（IPADIC / IPADIC NEologd / UniDic / SudachiDict / CC-CEDICT / Jieba / ko-dic 均在设置页「分词词典」按需下载，
 已下载的词典也可在设置页删除以释放空间）。
 安装态 `userData` 固定为 `%APPDATA%\SakuraUta`（业务工作区为
 `%APPDATA%\SakuraUta\workspace`），首次启动会在其中创建可写数据目录；开发态使用

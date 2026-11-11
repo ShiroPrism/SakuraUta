@@ -12,6 +12,7 @@ import {
   SEARCH_CANDIDATE_PRESETS,
   resolveDictPaths,
   resolveJaDictKind,
+  resolveZhDictKind,
   type TokenizerDictionarySettings
 } from '@okashi/jp-nlp';
 import { SqliteSearchService, type SearchHit } from '@okashi/search';
@@ -130,6 +131,24 @@ async function resolveJaDictKindForQuery(): Promise<string> {
   });
 }
 
+/** 构建类命令要用的中文词典（期望值）。 */
+async function resolveZhDictKindForBuild(): Promise<string> {
+  return resolveZhDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'desired'
+  });
+}
+
+/** 查询类命令要用的中文词典（生效值）。 */
+async function resolveZhDictKindForQuery(): Promise<string> {
+  return resolveZhDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'effective'
+  });
+}
+
 /**
  * 解析曲库路径与数据库路径（ADR-0038 决策 6 / 审计 A-04）。
  *
@@ -179,6 +198,8 @@ function printUsage(): void {
   console.log('  OKASHI_TOKENIZER_DICT_JA=<id> (日语分词词典：ipadic | ipadic-neologd | unidic | sudachidict)');
   console.log('     未设置时读 data/settings.json 的 tokenizerDictionary；查询类命令用 effectiveJa，');
   console.log('     构建类命令（rebuild/index/enrich-tokens）用 ja。桌面端重建时会自动注入。');
+  console.log('  OKASHI_TOKENIZER_DICT_ZH=<id> (中文分词词典：cc-cedict | jieba；仅用于词汇搜索)');
+  console.log('     未设置时读 settings 的 zh / effectiveZh；构建类用 zh，查询类用 effectiveZh。');
   console.log('  OKASHI_SCAN_CONCURRENCY=<n> (stat 并发，默认 1 串行；U 盘保持默认，健康盘可调高)');
   console.log('  OKASHI_PROCESS_CONCURRENCY=<n> (LRC 读取/解析并发，默认 1 串行；健康盘可调高)');
   console.log('  OKASHI_COMMIT_EVERY_SONGS=<n>');
@@ -194,6 +215,7 @@ async function handleSearch(word: string): Promise<void> {
     userDictDir: resolveDictPaths().userDictDir,
     // 查询侧用生效值，与现有索引同源（ADR-0020）。
     jaDictKind: await resolveJaDictKindForQuery(),
+    zhDictKind: await resolveZhDictKindForQuery(),
     quiet: false
   });
   const { dbPath } = await getWorkspacePaths();
@@ -299,6 +321,7 @@ async function handleRebuild(): Promise<void> {
     videoDirs,
     // 重建要按用户选中的词典建库（期望值），并由子进程环境变量与主进程对齐（ADR-0020）。
     jaDictKind: await resolveJaDictKindForBuild(),
+    zhDictKind: await resolveZhDictKindForBuild(),
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100'),
     onRebuildProgress: (progress) => {
@@ -323,6 +346,7 @@ async function handleIndex(): Promise<void> {
     // 本阶段不跑引擎，但会按含词典标识的键读写 line_token_cache；键必须与
     // 第二阶段的 enrich-tokens 对齐，否则缓存永远不命中（ADR-0020）。
     jaDictKind: await resolveJaDictKindForBuild(),
+    zhDictKind: await resolveZhDictKindForBuild(),
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });
@@ -337,7 +361,13 @@ async function handleIndex(): Promise<void> {
 async function handleEnrichTokens(): Promise<void> {
   const paths = resolveDictPaths();
   const jaDictKind = await resolveJaDictKindForBuild();
-  const analyzer = new WorkerAnalyzer({ dictDir: paths.dictDir, userDictDir: paths.userDictDir, jaDictKind });
+  const zhDictKind = await resolveZhDictKindForBuild();
+  const analyzer = new WorkerAnalyzer({
+    dictDir: paths.dictDir,
+    userDictDir: paths.userDictDir,
+    jaDictKind,
+    zhDictKind
+  });
   const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
@@ -353,6 +383,7 @@ async function handleEnrichTokens(): Promise<void> {
     analyzer,
     // analyzer 用的是这个词典，缓存键必须一致，否则每轮都重新分词。
     jaDictKind,
+    zhDictKind,
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });

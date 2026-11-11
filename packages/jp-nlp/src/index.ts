@@ -448,21 +448,25 @@ export {
 export { resolveAssetsDir, resolveDictDir, resolveDictPaths } from './dict-paths.js';
 export type { DictPaths } from './dict-paths.js';
 
-// Tokenizer dictionary catalog（ADR-0020）：受管分词词典清单 + 选择解析
+// Tokenizer dictionary catalog（ADR-0020 / ADR-0057）：受管分词词典清单 + 选择解析
 export {
   DEFAULT_JA_DICT_KIND,
+  DEFAULT_ZH_DICT_KIND,
   JA_TOKENIZER_DICTIONARIES,
   LINDERA_RELEASES_BASE,
   TOKENIZER_DICTIONARIES,
+  ZH_TOKENIZER_DICTIONARIES,
   compareSemver,
   dictionaryAssetName,
   dictionaryDirName,
   dictionaryDownloadUrl,
   findTokenizerDictionary,
-  isConfigurableTokenizerDictionary,
   isDictionaryAvailable,
+  isJapaneseTokenizerDictionary,
   isKnownTokenizerDictionary,
-  resolveJaDictKind
+  isSelectableTokenizerDictionary,
+  resolveJaDictKind,
+  resolveZhDictKind
 } from './dict-catalog.js';
 export type { TokenizerDictionarySettings, TokenizerDictionarySpec } from './dict-catalog.js';
 

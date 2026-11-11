@@ -2,7 +2,13 @@ import path from 'node:path';
 import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { app } from 'electron';
-import { DEFAULT_JA_DICT_KIND, resolveJaDictKind, type TokenizerDictionarySettings } from '@okashi/jp-nlp';
+import {
+  DEFAULT_JA_DICT_KIND,
+  DEFAULT_ZH_DICT_KIND,
+  resolveJaDictKind,
+  resolveZhDictKind,
+  type TokenizerDictionarySettings
+} from '@okashi/jp-nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
 import type { TtsSettings } from '@shared/types/tts.js';
 
@@ -159,24 +165,26 @@ export async function readTokenizerDictionarySettings(): Promise<TokenizerDictio
 }
 
 /**
- * 写入用户选择的日语分词词典（读-合并-写，不触碰曲库路径等其它字段）。
+ * 写入用户选择的分词词典（读-合并-写，不触碰曲库路径等其它字段）。
  *
- * **只改期望值 `ja`，不动生效值 `effectiveJa`**：生效值要等重建成功才回填，
+ * **只改对应语言的期望值，不动生效值**：生效值要等重建成功才回填，
  * 在那之前查询侧仍按旧词典工作，保证查询与索引同源（见 `TokenizerDictionarySettings`）。
  * 若此前没有生效值（首次配置），把它钉在当时的实际值上，避免"选了但没重建"时
  * 查询侧提前切过去。
  */
-export async function writeTokenizerDictionarySetting(id: string): Promise<void> {
+export async function writeTokenizerDictionarySetting(language: 'ja' | 'zh', id: string): Promise<void> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
   const previous = settings?.tokenizerDictionary ?? {};
-  await patchSettingsJson(root, {
-    tokenizerDictionary: {
-      ...previous,
-      ja: id,
-      effectiveJa: previous.effectiveJa ?? previous.ja ?? DEFAULT_JA_DICT_KIND
-    }
-  });
+  const next: TokenizerDictionarySettings = { ...previous };
+  if (language === 'ja') {
+    next.ja = id;
+    next.effectiveJa = previous.effectiveJa ?? previous.ja ?? DEFAULT_JA_DICT_KIND;
+  } else {
+    next.zh = id;
+    next.effectiveZh = previous.effectiveZh ?? previous.zh ?? DEFAULT_ZH_DICT_KIND;
+  }
+  await patchSettingsJson(root, { tokenizerDictionary: next });
 }
 
 export const DEFAULT_TTS_SPEED = 1.0;
@@ -221,10 +229,20 @@ export async function commitTokenizerDictionaryEffective(): Promise<void> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
   const previous = settings?.tokenizerDictionary ?? {};
-  if (!previous.ja || previous.effectiveJa === previous.ja) {
+  const next: TokenizerDictionarySettings = { ...previous };
+  let changed = false;
+  if (previous.ja && previous.effectiveJa !== previous.ja) {
+    next.effectiveJa = previous.ja;
+    changed = true;
+  }
+  if (previous.zh && previous.effectiveZh !== previous.zh) {
+    next.effectiveZh = previous.zh;
+    changed = true;
+  }
+  if (!changed) {
     return;
   }
-  await patchSettingsJson(root, { tokenizerDictionary: { ...previous, effectiveJa: previous.ja } });
+  await patchSettingsJson(root, { tokenizerDictionary: next });
 }
 
 /**
@@ -243,6 +261,24 @@ export async function resolveEffectiveJaDictKind(): Promise<string> {
  */
 export async function resolveDesiredJaDictKind(): Promise<string> {
   return resolveJaDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'desired'
+  });
+}
+
+/** 查询侧中文词典 id（与当前索引同源）。 */
+export async function resolveEffectiveZhDictKind(): Promise<string> {
+  return resolveZhDictKind({
+    env: process.env,
+    settings: await readTokenizerDictionarySettings(),
+    prefer: 'effective'
+  });
+}
+
+/** 重建要用的中文词典 id（用户选择的目标）。 */
+export async function resolveDesiredZhDictKind(): Promise<string> {
+  return resolveZhDictKind({
     env: process.env,
     settings: await readTokenizerDictionarySettings(),
     prefer: 'desired'

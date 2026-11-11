@@ -1,16 +1,16 @@
 /**
- * 官方 NLP 语种（ja）缺失时的 enrich 跳过（ADR-0054）。
+ * enrich 的语言可用性（ADR-0057，修订 ADR-0054）。
  *
- * 新口径下 ko/zh/en/null 不进入官方 token 流程；`availableLanguages` 只决定 ja
- * 是否 enrich。缺失 ja 时必须：不送分析器、不写 `line_token_cache`、不写/替换
- * `lyric_tokens`，且不把跳过的行计入 `total`。
+ * 每个语言独立判断：ja 缺失不阻塞 zh / ko，反之亦然；不可用语言的行
+ * **不分析、不写缓存、不写 token**，且不计入 `total`。en / 纯符号行永远不进入
+ * enrich（不是索引分词语种）。
  *
  * 本文件钉住：
- *   1. ja 缺词典 → 整批跳过；非日语行本来就不进入 enrich；
- *   2. 补 ja 词典后再次 enrich → 只补 ja + 写真实 token 与缓存；
- *   3. 幂等：补齐后再跑一轮 `total = 0`；
+ *   1. ja 缺词典但 zh / ko 可用 → 只补 zh / ko，ja 兜底原地保留；
+ *   2. 补 ja 词典后再次 enrich → 只补 ja，zh / ko 命中缓存；
+ *   3. 幂等：全部补齐后再跑一轮 `total = 0`；
  *   4. 现场探测（空词典目录）与显式 availableLanguages 同口径；
- *   5. 非日语路由（ko/zh/en/纯符号）永远不进入分析器 / 缓存 / token。
+ *   5. 只含 zh 的可用集合只处理 zh，不碰 ja / ko。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer, detectLanguage, type JpNlpAnalyzer, type LanguageCode, type Token } from '@okashi/jp-nlp';
+import {
+  StubJpNlpAnalyzer,
+  detectLanguage,
+  type JpNlpAnalyzer,
+  type LanguageCode,
+  type LanguageContext,
+  type Token
+} from '@okashi/jp-nlp';
 import { SqliteIndexer } from '../src/index.js';
 
 const JA_LINE = '君を想う';
@@ -51,7 +58,13 @@ function makeIndexer(
   analyzer: JpNlpAnalyzer,
   availableLanguages?: ReadonlySet<LanguageCode>
 ): SqliteIndexer {
-  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer, availableLanguages });
+  return new SqliteIndexer({
+    dbPath,
+    libraryDir: dir,
+    analyzer,
+    zhDictKind: 'cc-cedict',
+    availableLanguages
+  });
 }
 
 function withDb<T>(dbPath: string, fn: (db: Database.Database) => T): T {
@@ -63,22 +76,30 @@ function withDb<T>(dbPath: string, fn: (db: Database.Database) => T): T {
   }
 }
 
-function tokenizePerChar(text: string): Token[] {
-  const lang: LanguageCode = detectLanguage(text) ?? 'ja';
-  return [...text.trim()].map((char) => ({ surface: char, base: `${char}!`, pos: '名詞', lang }));
-}
-
-class PerCharAnalyzer implements JpNlpAnalyzer {
+/** 按行路由返回 token；prefix 用于区分不同词典的产出。 */
+class LangAwareAnalyzer implements JpNlpAnalyzer {
   readonly analyzed: string[] = [];
 
-  async analyze(text: string): Promise<Token[]> {
+  constructor(private readonly prefix = '') {}
+
+  async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
     this.analyzed.push(text);
-    return tokenizePerChar(text);
+    return this.tokenize(text, context);
   }
 
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
+  async analyzeBatch(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]> {
     this.analyzed.push(...texts);
-    return texts.map((text) => tokenizePerChar(text));
+    return texts.map((text, index) => this.tokenize(text, contexts?.[index] ?? undefined));
+  }
+
+  private tokenize(text: string, context?: LanguageContext): Token[] {
+    const lang: LanguageCode = detectLanguage(text, context) ?? 'ja';
+    return [...text.trim()].map((char) => ({
+      surface: char,
+      base: `${this.prefix}${char}`,
+      pos: '名詞',
+      lang
+    }));
   }
 }
 
@@ -132,40 +153,36 @@ function tokenCountByLang(dbPath: string, lang: string): number {
   );
 }
 
-function assertNonJapaneseZero(dbPath: string): void {
-  for (const line of [KO_LINE, ZH_LINE, EN_LINE, SYMBOL_LINE]) {
-    assert.equal(tokenCount(dbPath, line), 0, `${line} 不得生成 token`);
-    assert.equal(cacheRowCount(dbPath, line), 0, `${line} 不得写缓存`);
-  }
-  assert.equal(tokenCountByLang(dbPath, 'ko'), 0);
-  assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
-  assert.equal(tokenCountByLang(dbPath, 'en'), 0);
-}
-
-test('缺 ja 词典：ja 跳过且不写缓存；非日语行不进入 enrich', async () => {
+test('缺 ja 但 zh / ko 可用：ja 跳过，zh / ko 照常 enrich', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     await makeIndexer(dir, dbPath, new StubJpNlpAnalyzer()).index();
     assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1);
-    assertNonJapaneseZero(dbPath);
 
-    const analyzer = new PerCharAnalyzer();
-    const skipped = await makeIndexer(dir, dbPath, analyzer, new Set<LanguageCode>(['ko', 'zh', 'en'])).enrichTokens();
-    assert.equal(skipped.total, 0, 'ja 缺失时没有任何官方 NLP key 可处理');
-    assert.equal(analyzer.analyzed.length, 0, '非日语行不得进入分析器');
+    const analyzer = new LangAwareAnalyzer();
+    const first = await makeIndexer(dir, dbPath, analyzer, new Set<LanguageCode>(['ko', 'zh', 'en'])).enrichTokens();
+    assert.equal(first.total, 2, '只处理 ko + zh 两条 key');
+    assert.equal(first.enriched, 2);
+    assert.equal(analyzer.analyzed.includes(JA_LINE), false, 'ja 缺词典不得进入分析器');
+    assert.equal(analyzer.analyzed.includes(KO_LINE), true);
+    assert.equal(analyzer.analyzed.includes(ZH_LINE), true);
     assert.equal(cacheRowCount(dbPath, JA_LINE), 0, '缺词典的 ja 不得写缓存');
-    assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1, '兜底 token 原地保留');
-    assertNonJapaneseZero(dbPath);
+    assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1, 'ja 兜底原地保留');
+    assert.ok(tokenCount(dbPath, KO_LINE) > 0, 'ko 行有真实 token');
+    assert.ok(tokenCount(dbPath, ZH_LINE) > 0, 'zh 行有真实 token');
+    assert.equal(tokenCount(dbPath, EN_LINE), 0);
+    assert.equal(tokenCount(dbPath, SYMBOL_LINE), 0);
+    assert.equal(tokenCountByLang(dbPath, 'en'), 0);
 
-    const filled = await makeIndexer(dir, dbPath, analyzer, ALL_LANGUAGES).enrichTokens();
-    assert.equal(filled.total, 1, '只有 ja 这一行是 miss');
-    assert.equal(filled.enriched, 1);
+    const second = await makeIndexer(dir, dbPath, analyzer, ALL_LANGUAGES).enrichTokens();
+    assert.equal(second.total, 1, '只剩 ja 这一行是 miss；zh / ko 命中缓存');
+    assert.equal(second.enriched, 1);
     assert.equal(analyzer.analyzed.includes(JA_LINE), true);
-    assert.equal(analyzer.analyzed.includes(KO_LINE), false);
-    assert.equal(fallbackTokenCount(dbPath, JA_LINE), 0, '补齐后兜底被替换');
+    assert.equal(fallbackTokenCount(dbPath, JA_LINE), 0, '补齐后 ja 兜底被替换');
     assert.ok(tokenCount(dbPath, JA_LINE) > 1);
     assert.equal(cacheRowCount(dbPath, JA_LINE), 1);
-    assertNonJapaneseZero(dbPath);
+    assert.equal(cacheRowCount(dbPath, KO_LINE), 1);
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
 
     const rerun = await makeIndexer(dir, dbPath, analyzer, ALL_LANGUAGES).enrichTokens();
     assert.equal(rerun.total, 0);
@@ -183,14 +200,17 @@ test('缺省现场探测：空词典目录 ⇒ total=0，只保留 ja 阶段一�
   try {
     await makeIndexer(dir, dbPath, new StubJpNlpAnalyzer()).index();
 
-    const analyzer = new PerCharAnalyzer();
+    const analyzer = new LangAwareAnalyzer();
     const result = await makeIndexer(dir, dbPath, analyzer).enrichTokens();
 
-    assert.equal(result.total, 0, '没有 ja 词典时没有任何官方 NLP key');
+    assert.equal(result.total, 0, '没有 ja / ko / zh 词典时没有任何索引分词 key');
     assert.equal(analyzer.analyzed.length, 0, '不得分析任何行');
     assert.equal(cacheRowCount(dbPath, JA_LINE), 0);
     assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1);
-    assertNonJapaneseZero(dbPath);
+    assert.equal(tokenCount(dbPath, KO_LINE), 0);
+    assert.equal(tokenCount(dbPath, ZH_LINE), 0);
+    assert.equal(tokenCount(dbPath, EN_LINE), 0);
+    assert.equal(tokenCount(dbPath, SYMBOL_LINE), 0);
   } finally {
     if (previousDictDir === undefined) {
       delete process.env.OKASHI_DICT_DIR;
@@ -202,19 +222,30 @@ test('缺省现场探测：空词典目录 ⇒ total=0，只保留 ja 阶段一�
   }
 });
 
-test('availableLanguages 只影响 ja：空集合也不处理 en / 纯符号', async () => {
+test('availableLanguages 按语言独立：空集合不处理任何行，只含 zh 时只处理 zh', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     await makeIndexer(dir, dbPath, new StubJpNlpAnalyzer()).index();
 
-    const analyzer = new PerCharAnalyzer();
-    const result = await makeIndexer(dir, dbPath, analyzer, new Set<LanguageCode>()).enrichTokens();
-
-    assert.equal(result.total, 0, '空集合没有 ja，en / 纯符号也不进入官方 NLP');
-    assert.equal(analyzer.analyzed.length, 0);
-    assertNonJapaneseZero(dbPath);
-    assert.equal(cacheRowCount(dbPath, JA_LINE), 0);
+    const emptyAnalyzer = new LangAwareAnalyzer();
+    const empty = await makeIndexer(dir, dbPath, emptyAnalyzer, new Set<LanguageCode>()).enrichTokens();
+    assert.equal(empty.total, 0, '空集合没有任何可用语言');
+    assert.equal(emptyAnalyzer.analyzed.length, 0);
     assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1);
+    assert.equal(tokenCount(dbPath, ZH_LINE), 0);
+    assert.equal(tokenCount(dbPath, KO_LINE), 0);
+
+    const zhAnalyzer = new LangAwareAnalyzer('Z');
+    const zhOnly = await makeIndexer(dir, dbPath, zhAnalyzer, new Set<LanguageCode>(['zh'])).enrichTokens();
+    assert.equal(zhOnly.total, 1, '只处理 zh 一行');
+    assert.equal(zhOnly.enriched, 1);
+    assert.equal(zhAnalyzer.analyzed.includes(ZH_LINE), true);
+    assert.equal(zhAnalyzer.analyzed.includes(JA_LINE), false, 'ja 不可用时不分析');
+    assert.equal(zhAnalyzer.analyzed.includes(KO_LINE), false, 'ko 不可用时不分析');
+    assert.ok(tokenCount(dbPath, ZH_LINE) > 0);
+    assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1, 'ja 仍未 enrich');
+    assert.equal(tokenCount(dbPath, KO_LINE), 0);
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

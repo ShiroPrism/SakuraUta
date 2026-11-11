@@ -158,9 +158,8 @@
       <header class="px-5 pt-4">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">分词词典</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          官方只提供四套日语分词词典；换词典会改变切分结果与每个词的词典形、读音，
-          因此切换后需要重建一次索引；在此之前查询仍按当前词典工作。
-          其他语言不做分词，请使用搜索页的「原文搜索」。已安装的非日语词典不会出现在此列表， 也不会被自动删除。
+          分词词典决定歌词如何被切分。日语词典用于学习与词汇搜索；中文、韩语词典只用于词汇搜索，暂不支持学习功能。
+          切换日语或中文词典后需要重建一次索引；在此之前查询仍按当前生效的词典工作。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">

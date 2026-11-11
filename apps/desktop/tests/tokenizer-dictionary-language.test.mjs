@@ -16,14 +16,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-/** 与 `packages/jp-nlp/src/dict-catalog.ts` 同形的六套受管词典。 */
+/** 与 `packages/jp-nlp/src/dict-catalog.ts` 同形的七套受管词典。 */
 const ITEM_META = [
   ['ipadic', 'IPADIC', 'ja', true],
   ['ipadic-neologd', 'IPADIC NEologd', 'ja', true],
   ['unidic', 'UniDic', 'ja', true],
   ['sudachidict', 'SudachiDict', 'ja', true],
-  ['ko-dic', 'Korean (ko-dic)', 'ko', false],
-  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', false]
+  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', true],
+  ['jieba', 'Chinese (Jieba)', 'zh', true],
+  ['ko-dic', 'Korean (ko-dic)', 'ko', false]
 ];
 
 /** 假主进程状态：哪些已安装 / 绑定版本可用（按用例改写）。 */
@@ -46,8 +47,8 @@ const buildItems = () =>
     installed: installed.has(id),
     usable: usable.has(id),
     installedVersion: installed.has(id) ? '6.2.0' : null,
-    effective: id === effective,
-    selected: false,
+    effective: language === 'ja' ? id === effective : language === 'zh' ? id === 'cc-cedict' : false,
+    selected: language === 'ja' ? id === effective : language === 'zh' ? id === 'cc-cedict' : false,
     downloading: false,
     progressPercent: null,
     receivedBytes: 0,
@@ -65,10 +66,9 @@ globalThis.fetch = async (input, init) => {
   if (url.includes('/api/tokenizer-dictionaries')) {
     return jsonResponse({
       bindingVersion: '6.2.0',
-      desired: effective,
-      effective,
-      rebuildRequired: false,
       rebuilding: false,
+      ja: { desired: effective, effective, rebuildRequired: false },
+      zh: { desired: 'cc-cedict', effective: 'cc-cedict', rebuildRequired: false },
       items: buildItems()
     });
   }
@@ -107,8 +107,8 @@ test('下拉只列「已安装且可用」的词典，语种来自状态接口',
   assert.equal(tokenizer.effectiveDictionary.value, 'ipadic');
   assert.deepEqual(
     tokenizer.previewOptions.value.map((option) => option.id),
-    ['ipadic', 'unidic', 'ko-dic', 'cc-cedict'],
-    '未安装（ipadic-neologd）与不可用（sudachidict）的词典都不得出现在下拉里'
+    ['ipadic', 'unidic', 'cc-cedict', 'ko-dic'],
+    '未安装（ipadic-neologd / jieba）与不可用（sudachidict）的词典都不得出现在下拉里'
   );
   assert.equal(
     tokenizer.previewOptions.value.find((option) => option.id === 'ko-dic')?.language,

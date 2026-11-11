@@ -153,11 +153,13 @@ export function inspectInstalledLanguages(options: {
   dictDir: string;
   /** 当前日语词典选择（决定 `lindera-<jaDictKind>`，与查询/索引侧同源）。 */
   jaDictKind: string;
+  /** 当前中文词典选择（决定 `lindera-<zhDictKind>`，与查询/索引侧同源）。 */
+  zhDictKind: string;
 }): ReadonlySet<LanguageCode> {
   const probes: readonly (readonly [Exclude<LanguageCode, 'en'>, string])[] = [
     ['ja', options.jaDictKind],
     ['ko', 'ko-dic'],
-    ['zh', 'cc-cedict']
+    ['zh', options.zhDictKind]
   ];
   const available = new Set<LanguageCode>(['en']);
   for (const [language, dictId] of probes) {

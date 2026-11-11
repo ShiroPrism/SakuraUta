@@ -1,6 +1,6 @@
 /**
  * 词典字段定位（schema-driven）——ADR-0008 §「字段映射经 metadata().schema 定位，
- * 禁止硬编码」的落地。
+ * 禁止硬编码」的落地。ADR-0057 起中文两套词典也走同一套定位。
  *
  * ## 为什么必须按 schema 定位
  *
@@ -14,6 +14,9 @@
  *
  * 实测后果：把 ipadic 的 `{baseForm:6, reading:7}` 用在 unidic 上，`悲しみ` 会得到
  * base=`カナシミ`、read=`悲しみ`——**base 与 reading 整体互换**。
+ *
+ * 中文两套的字段名不同（cc-cedict 四级词性 / jieba 单级），但都提供
+ * `simplified` 与 `pinyin`；用候选名定位即可共用一份映射逻辑。
  *
  * ## schema 从哪里读
  *
@@ -56,10 +59,17 @@ const POS_FIELD_NAMES = [
  *   lexeme 为 `バッグ-bag`，含词源后缀，会污染统计与搜索）
  * - `normalized_form`：sudachidict（无 base_form / orthographic_base_form；
  *   同表的 `dictionary_form_id` 是 ID 而非词形，不可用）
+ * - `simplified`：cc-cedict / jieba（繁体输入归一到简体，支持繁→简搜索）
  */
-const BASE_FORM_FIELD_CANDIDATES = ['base_form', 'orthographic_base_form', 'normalized_form'] as const;
+const BASE_FORM_FIELD_CANDIDATES = ['base_form', 'orthographic_base_form', 'normalized_form', 'simplified'] as const;
 
-const READING_FIELD_NAME = 'reading';
+/**
+ * 读音字段的候选名，按优先级排列。
+ *
+ * - `reading`：全部日语词典 / ko-dic
+ * - `pinyin`：cc-cedict / jieba（拼音，不做假名转换）
+ */
+const READING_FIELD_CANDIDATES = ['reading', 'pinyin'] as const;
 
 /** 词典字段定位结果。索引为 **details 索引**（已减去 DETAIL_OFFSET）。 */
 export interface DictFieldMapping {
@@ -103,13 +113,14 @@ export function resolveFieldMapping(fields: string[], dictionaryName = 'unknown'
 
   const baseFieldName = BASE_FORM_FIELD_CANDIDATES.find((name) => fields.includes(name));
   const baseIndex = baseFieldName === undefined ? undefined : indexOf(baseFieldName);
+  const readingFieldName = READING_FIELD_CANDIDATES.find((name) => fields.includes(name));
 
   return {
     dictionaryName,
     posIndexes,
     baseIndex,
     baseFieldName,
-    readingIndex: indexOf(READING_FIELD_NAME)
+    readingIndex: readingFieldName === undefined ? undefined : indexOf(readingFieldName)
   };
 }
 
@@ -147,9 +158,7 @@ export function loadFieldMapping(dictPath: string): DictFieldMapping {
     throw new Error(`词典元数据缺少 dictionary_schema.fields 字符串数组：${metadataPath}`);
   }
   if (fields.length <= DETAIL_OFFSET) {
-    throw new Error(
-      `词典元数据字段数异常（${fields.length} ≤ 结构字段 ${DETAIL_OFFSET}）：${metadataPath}`
-    );
+    throw new Error(`词典元数据字段数异常（${fields.length} ≤ 结构字段 ${DETAIL_OFFSET}）：${metadataPath}`);
   }
 
   return resolveFieldMapping(fields as string[], metadata.name ?? path.basename(dictPath));

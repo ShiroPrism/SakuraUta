@@ -158,7 +158,7 @@ export async function startInProcessApiServer(): Promise<void> {
       getStatus: (options?: { rebuilding?: boolean }) => dictionaryAssets.getDictionaryStatus(options),
       // 下载完成钩子在这里组合（`dictionaryAssets` 保持叶子，不反向依赖索引族）：
       // 先重载查询侧 —— 缺失词典会被分析器缓存为 `null`，不重载新词典就永远不可用；
-      // 再按「有没有待重建的日语切换 / 下载的是不是当前生效的日语词典」决定是否补 enrich。
+      // 再按「有没有待重建的日语 / 中文切换 / 下载的是不是当前生效的词典」决定是否补 enrich。
       startDownload: (id: string) =>
         dictionaryAssets.startDictionaryDownload(id, {
           onInstalled: async (installedId) => {
@@ -167,8 +167,10 @@ export async function startInProcessApiServer(): Promise<void> {
             if (
               !shouldConvergeAfterDictionaryInstall({
                 installedId,
-                rebuildRequired: status.rebuildRequired,
-                currentJaDictKind: searchRuntime.getJaDictKind()
+                jaRebuildRequired: status.ja.rebuildRequired,
+                zhRebuildRequired: status.zh.rebuildRequired,
+                currentJaDictKind: searchRuntime.getJaDictKind(),
+                currentZhDictKind: searchRuntime.getZhDictKind()
               })
             ) {
               return;

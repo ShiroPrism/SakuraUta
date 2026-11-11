@@ -1,8 +1,8 @@
 /**
- * 设置页「分词词典」的可选用判定（纯函数，ADR-0020 / ADR-0054）。
+ * 设置页「分词词典」的可选用判定（纯函数，ADR-0020 / ADR-0057）。
  *
- * 官方设置页只渲染 API `scope=official` 返回的四套日语词典；这里只保留
- * 与按钮可见性有关的纯函数，不再按语言分组。
+ * 设置页渲染全部 7 套：日语 4 套与中文 2 套可选用，韩语只有一套、安装即生效。
+ * 这里只保留与按钮可见性有关的纯函数。
  */
 
 import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
@@ -10,7 +10,7 @@ import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.
 /**
  * 该词典是否该显示「选用」按钮。
  *
- * 三重条件缺一不可：可配置（仅日语四套）、已安装（未下载完就切过去跑不起来）、
+ * 三重条件缺一不可：可配置（日语四套 + 中文两套）、已安装（未下载完就切过去跑不起来）、
  * 尚未被选中（已选中的项再点一次只会写同一个期望值）。
  */
 export function canSelectTokenizerDictionary(item: TokenizerDictionaryItem): boolean {

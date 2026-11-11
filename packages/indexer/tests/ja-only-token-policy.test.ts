@@ -1,13 +1,13 @@
 /**
- * 官方 NLP 只处理 ja（ADR-0054）。
+ * NLP token 入库策略（ADR-0057，修订 ADR-0054）。
  *
- * 阶段一与 enrich 都必须满足：
- *   - ja 正文行生成 token；
- *   - ko / zh / en / null 只写 original_text，零 token、零缓存；
- *   - 日语歌中的纯汉字行按 songPrimary 覆写为 ja；
- *   - 译文行零 token；
- *   - 旧非日语缓存不会被读取，也不会重新写回 lyric_tokens；
- *   - upsert 的写入口过滤非 ja token。
+ * 本文件钉住：
+ *   - 阶段一只有 ja 行得到临时 / 兜底 token；zh / ko 的真实 token 由 enrich 写入；
+ *   - enrich 在对应词典可用时写 ja / ko / zh 的真实 token；en / null 永不写；
+ *   - 中韩行不使用 `tokenizeFallback`（pos='unknown'）——分析为空时跳过，不写缓存；
+ *   - 缓存键按语言词典 id 隔离（cc-cedict / jieba / ko-dic），切换中文词典不串缓存；
+ *   - upsert 写入口接受 ja / ko / zh，拒绝其他语种；
+ *   - 重建只跑阶段一，中韩 token 仍由随后的 enrich 补齐。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -15,7 +15,14 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type LanguageCode, type Token } from '@okashi/jp-nlp';
+import {
+  StubJpNlpAnalyzer,
+  detectLanguage,
+  type JpNlpAnalyzer,
+  type LanguageCode,
+  type LanguageContext,
+  type Token
+} from '@okashi/jp-nlp';
 import { SqliteIndexer, type IndexRecord } from '../src/index.js';
 
 const JA_LINE = '君を想う';
@@ -28,7 +35,7 @@ const HAN_JA_LINE = '金輪際';
 const TRANSLATION_LINE = '想着你';
 
 async function makeFixture(): Promise<{ dir: string; dbPath: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-ja-only-'));
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-nlp-token-policy-'));
   const songs: Array<[string, string]> = [
     ['ja', `[00:01.00]${JA_LINE}\n`],
     ['ko', `[00:01.00]${KO_LINE}\n`],
@@ -71,48 +78,115 @@ function tokenCount(dbPath: string, text: string): number {
   );
 }
 
+function tokenBases(dbPath: string, text: string): string[] {
+  return withDb(dbPath, (db) =>
+    (
+      db
+        .prepare(
+          `SELECT lt.base_form FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE sl.original_text = ?
+           ORDER BY lt.token_index ASC`
+        )
+        .all(text) as Array<{ base_form: string }>
+    ).map((row) => row.base_form)
+  );
+}
+
 function tokenCountByLang(dbPath: string, lang: string): number {
   return withDb(dbPath, (db) =>
     Number((db.prepare('SELECT COUNT(*) AS n FROM lyric_tokens WHERE lang = ?').get(lang) as { n: number }).n)
   );
 }
 
-function cacheRowCount(dbPath: string, text: string): number {
+function unknownPosTokenCount(dbPath: string, text: string): number {
   return withDb(dbPath, (db) =>
     Number(
       (
-        db.prepare('SELECT COUNT(*) AS n FROM line_token_cache WHERE text_key LIKE ?').get(`%${text}`) as {
-          n: number;
-        }
+        db
+          .prepare(
+            `SELECT COUNT(*) AS n FROM lyric_tokens lt
+             JOIN song_lyrics sl ON sl.id = lt.lyric_id
+             WHERE sl.original_text = ? AND lt.pos = 'unknown'`
+          )
+          .get(text) as { n: number }
       ).n
     )
   );
 }
 
-class PerCharAnalyzer implements JpNlpAnalyzer {
+function cacheRowCount(dbPath: string, text: string): number {
+  return withDb(dbPath, (db) =>
+    Number(
+      (db.prepare('SELECT COUNT(*) AS n FROM line_token_cache WHERE text_key LIKE ?').get(`%${text}`) as { n: number })
+        .n
+    )
+  );
+}
+
+/** 按行路由返回 token；prefix 用于区分不同词典的产出。 */
+class LangAwareAnalyzer implements JpNlpAnalyzer {
   readonly analyzed: string[] = [];
 
-  async analyze(text: string): Promise<Token[]> {
+  constructor(private readonly prefix = '') {}
+
+  async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
     this.analyzed.push(text);
-    return this.tokenize(text);
+    return this.tokenize(text, context);
   }
 
-  async analyzeBatch(texts: string[]): Promise<Token[][]> {
+  async analyzeBatch(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]> {
     this.analyzed.push(...texts);
-    return texts.map((text) => this.tokenize(text));
+    return texts.map((text, index) => this.tokenize(text, contexts?.[index] ?? undefined));
   }
 
-  private tokenize(text: string): Token[] {
+  private tokenize(text: string, context?: LanguageContext): Token[] {
+    const lang: LanguageCode = detectLanguage(text, context) ?? 'ja';
     return [...text.trim()].map((char) => ({
       surface: char,
-      base: `${char}!`,
+      base: `${this.prefix}${char}`,
       pos: '名詞',
-      lang: 'ja' as LanguageCode
+      lang
     }));
   }
 }
 
-test('阶段一：只有 ja 行生成 token，非日语行零 token / 零缓存', async () => {
+/** 模拟引擎异常 / 兜底输出：全部 pos=unknown 且无读音。 */
+class UnknownPosAnalyzer implements JpNlpAnalyzer {
+  readonly analyzed: string[] = [];
+
+  async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
+    this.analyzed.push(text);
+    return [this.tokenize(text, context)];
+  }
+
+  async analyzeBatch(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]> {
+    this.analyzed.push(...texts);
+    return texts.map((text, index) => [this.tokenize(text, contexts?.[index] ?? undefined)]);
+  }
+
+  private tokenize(text: string, context?: LanguageContext): Token {
+    const lang: LanguageCode = detectLanguage(text, context) ?? 'ja';
+    return { surface: text.trim(), base: text.trim(), pos: 'unknown', lang };
+  }
+}
+
+/** cc-cedict 的正常形态：POS 字段为 *（映射为 unknown），但带拼音读音。 */
+class UnknownPosWithReadingAnalyzer implements JpNlpAnalyzer {
+  async analyze(text: string): Promise<Token[]> {
+    return this.tokenize(text);
+  }
+
+  async analyzeBatch(texts: string[]): Promise<Token[][]> {
+    return texts.map((text) => this.tokenize(text));
+  }
+
+  private tokenize(text: string): Token[] {
+    return [{ surface: text.trim(), base: text.trim(), pos: 'unknown', reading: 'ni3 hao3', lang: 'zh' }];
+  }
+}
+
+test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零缓存', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
@@ -122,8 +196,8 @@ test('阶段一：只有 ja 行生成 token，非日语行零 token / 零缓存'
     assert.ok(tokenCount(dbPath, HAN_JA_LINE) > 0, '日语歌中的纯汉字行按 songPrimary 走 ja');
 
     for (const line of [KO_LINE, ZH_LINE, EN_LINE, SYMBOL_LINE, TRANSLATION_LINE]) {
-      assert.equal(tokenCount(dbPath, line), 0, `${line} 必须零 token`);
-      assert.equal(cacheRowCount(dbPath, line), 0, `${line} 不得写缓存`);
+      assert.equal(tokenCount(dbPath, line), 0, `${line} 阶段一必须零 token`);
+      assert.equal(cacheRowCount(dbPath, line), 0, `${line} 阶段一不得写缓存`);
     }
     assert.equal(tokenCountByLang(dbPath, 'ko'), 0);
     assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
@@ -133,67 +207,42 @@ test('阶段一：只有 ja 行生成 token，非日语行零 token / 零缓存'
   }
 });
 
-test('rebuild：同样只生成 ja token，旧 ko 缓存不会被读取', async () => {
-  const { dir, dbPath } = await makeFixture();
-  try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
-    await indexer.index();
-    withDb(dbPath, (db) => {
-      db.prepare('INSERT INTO line_token_cache (text_key, tokens_json, updated_at) VALUES (?, ?, ?)').run(
-        `test:ko:${KO_LINE}`,
-        JSON.stringify([{ surface: '사', base: '사', pos: '名詞', lang: 'ko' }]),
-        Date.now()
-      );
-    });
-
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).rebuild();
-
-    assert.ok(tokenCount(dbPath, JA_LINE) > 0, 'rebuild 后 ja 正文仍有 token');
-    assert.ok(tokenCount(dbPath, HAN_JA_LINE) > 0, 'rebuild 后纯汉字日语行仍走 ja');
-    for (const line of [KO_LINE, ZH_LINE, EN_LINE, SYMBOL_LINE, TRANSLATION_LINE]) {
-      assert.equal(tokenCount(dbPath, line), 0, `${line} 在 rebuild 后必须零 token`);
-    }
-    assert.equal(cacheRowCount(dbPath, KO_LINE), 1, '旧缓存行保留但不被读取');
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test('远程投影：非日语正文只存原文，ja 正文生成 token', async () => {
-  const { dir, dbPath } = await makeFixture();
-  try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
-    const songId = await indexer.upsertRemoteTrack({
-      provider: 'netease',
-      externalId: 'ja-only-remote',
-      title: 't',
-      artists: ['a'],
-      lyricState: 'ok',
-      lyricLrc: `[00:01.00]${KO_LINE}\n[00:02.00]${JA_LINE}\n`
-    });
-    assert.equal(await indexer.projectRemoteTrack(songId), true);
-    assert.equal(tokenCount(dbPath, KO_LINE), 0, '远程非日语行零 token');
-    assert.ok(tokenCount(dbPath, JA_LINE) > 0, '远程日语行有 token');
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-});
-
-test('enrich 只分析 ja；旧 ko 缓存不会被读取或重新写回 token', async () => {
+test('enrich：词典可用时写 ja / ko / zh 真实 token，en / 符号不写', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
 
-    // 模拟旧版本留下的 ko 缓存：key 含 :ko:，token 值足够独特，若被读取会写回 lyric_tokens。
-    withDb(dbPath, (db) => {
-      db.prepare('INSERT INTO line_token_cache (text_key, tokens_json, updated_at) VALUES (?, ?, ?)').run(
-        `test:ko:${KO_LINE}`,
-        JSON.stringify([{ surface: '사', base: '사', pos: '名詞', lang: 'ko' }]),
-        Date.now()
-      );
-    });
+    const analyzer = new LangAwareAnalyzer();
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer,
+      zhDictKind: 'cc-cedict',
+      availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
+    }).enrichTokens();
 
-    const analyzer = new PerCharAnalyzer();
+    assert.ok(tokenCountByLang(dbPath, 'ja') > 0, 'ja 行有真实 token');
+    assert.ok(tokenCountByLang(dbPath, 'ko') > 0, 'ko 行有真实 token');
+    assert.ok(tokenCountByLang(dbPath, 'zh') > 0, 'zh 行有真实 token');
+    assert.equal(tokenCountByLang(dbPath, 'en'), 0, 'en 行不写 token');
+    assert.equal(tokenCount(dbPath, EN_LINE), 0);
+    assert.equal(tokenCount(dbPath, SYMBOL_LINE), 0);
+    assert.equal(tokenCount(dbPath, TRANSLATION_LINE), 0);
+    assert.equal(unknownPosTokenCount(dbPath, ZH_LINE), 0, 'zh 行不得写兜底 token');
+    assert.equal(unknownPosTokenCount(dbPath, KO_LINE), 0, 'ko 行不得写兜底 token');
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
+    assert.equal(cacheRowCount(dbPath, KO_LINE), 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('enrich：只有 ja 可用时，zh / ko 行不进入分析器、零 token', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+
+    const analyzer = new LangAwareAnalyzer();
     await new SqliteIndexer({
       dbPath,
       libraryDir: dir,
@@ -201,18 +250,96 @@ test('enrich 只分析 ja；旧 ko 缓存不会被读取或重新写回 token', 
       availableLanguages: new Set<LanguageCode>(['ja'])
     }).enrichTokens();
 
-    assert.equal(analyzer.analyzed.includes(KO_LINE), false, '旧 ko 缓存不得让 ko 行进入分析器');
-    assert.equal(tokenCount(dbPath, KO_LINE), 0, '旧 ko 缓存不得写回 lyric_tokens');
     assert.ok(analyzer.analyzed.includes(JA_LINE), 'ja 行照常 enrich');
+    assert.equal(analyzer.analyzed.includes(KO_LINE), false, 'ko 不可用时不分析');
+    assert.equal(analyzer.analyzed.includes(ZH_LINE), false, 'zh 不可用时不分析');
     assert.ok(tokenCount(dbPath, JA_LINE) > 0);
-    // 旧缓存行本身保留（不写迁移/清理代码），但永远不会被构造 key 命中。
-    assert.equal(cacheRowCount(dbPath, KO_LINE), 1);
+    assert.equal(tokenCountByLang(dbPath, 'ko'), 0);
+    assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
 });
 
-test('upsert 写入口过滤非 ja token', async () => {
+test('enrich：中韩行只拿到兜底 token 时跳过，不写缓存、不写 token', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+
+    const analyzer = new UnknownPosAnalyzer();
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer,
+      zhDictKind: 'cc-cedict',
+      availableLanguages: new Set<LanguageCode>(['zh'])
+    }).enrichTokens();
+
+    assert.equal(analyzer.analyzed.includes(ZH_LINE), true, 'zh 行确实送入了分析器');
+    assert.equal(tokenCount(dbPath, ZH_LINE), 0, '兜底输出不得写入 token');
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 0, '兜底输出不得写缓存');
+    assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('enrich：POS unknown 但有读音的真实中文 token 仍写入（cc-cedict 常见）', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new UnknownPosWithReadingAnalyzer(),
+      zhDictKind: 'cc-cedict',
+      availableLanguages: new Set<LanguageCode>(['zh'])
+    }).enrichTokens();
+
+    assert.equal(tokenCount(dbPath, ZH_LINE), 1, '带拼音的中文 token 必须入库');
+    assert.equal(unknownPosTokenCount(dbPath, ZH_LINE), 1, 'POS unknown 是 cc-cedict 的正常形态');
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+
+    const ccAnalyzer = new LangAwareAnalyzer('C');
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: ccAnalyzer,
+      zhDictKind: 'cc-cedict',
+      availableLanguages: new Set<LanguageCode>(['zh'])
+    }).enrichTokens();
+    assert.equal(ccAnalyzer.analyzed.includes(ZH_LINE), true);
+    assert.ok(tokenBases(dbPath, ZH_LINE).includes('C你'));
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
+
+    const jiebaAnalyzer = new LangAwareAnalyzer('J');
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: jiebaAnalyzer,
+      zhDictKind: 'jieba',
+      availableLanguages: new Set<LanguageCode>(['zh'])
+    }).enrichTokens();
+    assert.equal(jiebaAnalyzer.analyzed.includes(ZH_LINE), true, '换词典后必须重新分析，而不是命中旧缓存');
+    assert.ok(tokenBases(dbPath, ZH_LINE).includes('J你'));
+    assert.equal(tokenBases(dbPath, ZH_LINE).includes('C你'), false, '旧词典 token 必须被替换');
+    assert.equal(cacheRowCount(dbPath, ZH_LINE), 2, '两套词典各有一条缓存');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('upsert 写入口接受 ja / ko / zh，拒绝 en', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
@@ -239,6 +366,28 @@ test('upsert 写入口过滤非 ja token', async () => {
         rawText: 'manual line',
         pos: '名詞',
         lang: 'ja'
+      },
+      {
+        songId: 'manual',
+        lineIndex: 0,
+        time: 1,
+        tokenIndex: 2,
+        base: '你',
+        surface: '你',
+        rawText: 'manual line',
+        pos: '名詞',
+        lang: 'zh'
+      },
+      {
+        songId: 'manual',
+        lineIndex: 0,
+        time: 1,
+        tokenIndex: 3,
+        base: 'hello',
+        surface: 'hello',
+        rawText: 'manual line',
+        pos: '名詞',
+        lang: 'en'
       }
     ];
     await indexer.upsert(records);
@@ -248,11 +397,102 @@ test('upsert 写入口过滤非 ja token', async () => {
         .prepare(
           `SELECT lt.lang, lt.base_form FROM lyric_tokens lt
            JOIN song_lyrics sl ON sl.id = lt.lyric_id
-           WHERE sl.original_text = 'manual line'`
+           WHERE sl.original_text = 'manual line'
+           ORDER BY lt.token_index ASC`
         )
         .all() as Array<{ lang: string; base_form: string }>;
-      assert.deepEqual(rows, [{ lang: 'ja', base_form: '君' }], '只允许 ja token 落库');
+      assert.deepEqual(
+        rows,
+        [
+          { lang: 'ko', base_form: '사' },
+          { lang: 'ja', base_form: '君' },
+          { lang: 'zh', base_form: '你' }
+        ],
+        '只允许 ja / ko / zh token 落库'
+      );
     });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('远程投影：阶段一仍只给 ja 行临时 token，中韩由 enrich 补齐', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+    const songId = await indexer.upsertRemoteTrack({
+      provider: 'netease',
+      externalId: 'nlp-policy-remote',
+      title: 't',
+      artists: ['a'],
+      lyricState: 'ok',
+      lyricLrc: `[00:01.00]${KO_LINE}\n[00:02.00]${JA_LINE}\n`
+    });
+    assert.equal(await indexer.projectRemoteTrack(songId), true);
+    assert.equal(tokenCount(dbPath, KO_LINE), 0, '远程非日语行阶段一零 token');
+    assert.ok(tokenCount(dbPath, JA_LINE) > 0, '远程日语行有 token');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('rebuild：阶段一仍只生成 ja 临时 token，旧 ko 缓存不会被读取', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+    await indexer.index();
+    withDb(dbPath, (db) => {
+      db.prepare('INSERT INTO line_token_cache (text_key, tokens_json, updated_at) VALUES (?, ?, ?)').run(
+        `test:ko:${KO_LINE}`,
+        JSON.stringify([{ surface: '사', base: '사', pos: '名詞', lang: 'ko' }]),
+        Date.now()
+      );
+    });
+
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).rebuild();
+
+    assert.ok(tokenCount(dbPath, JA_LINE) > 0, 'rebuild 后 ja 正文仍有临时 token');
+    assert.ok(tokenCount(dbPath, HAN_JA_LINE) > 0, 'rebuild 后纯汉字日语行仍走 ja');
+    for (const line of [KO_LINE, ZH_LINE, EN_LINE, SYMBOL_LINE, TRANSLATION_LINE]) {
+      assert.equal(tokenCount(dbPath, line), 0, `${line} 在 rebuild 后必须零 token`);
+    }
+    assert.equal(cacheRowCount(dbPath, KO_LINE), 1, '旧缓存行保留但不被读取');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('rebuild：阶段一从缓存恢复 zh / ko 的真实 token（不依赖 enrich 重跑）', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+
+    // 先让 enrich 产出真实 zh / ko token 并写缓存。
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new LangAwareAnalyzer(),
+      zhDictKind: 'cc-cedict',
+      availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
+    }).enrichTokens();
+    assert.ok(tokenCount(dbPath, ZH_LINE) > 0, 'enrich 后 zh 行有 token');
+    assert.ok(tokenCount(dbPath, KO_LINE) > 0, 'enrich 后 ko 行有 token');
+    assert.ok(tokenCountByLang(dbPath, 'zh') > 0);
+    assert.ok(tokenCountByLang(dbPath, 'ko') > 0);
+
+    // rebuild 只跑阶段一：必须从缓存恢复中韩 token，而不是把它们丢掉等 enrich。
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new StubJpNlpAnalyzer(),
+      zhDictKind: 'cc-cedict'
+    }).rebuild();
+
+    assert.ok(tokenCount(dbPath, ZH_LINE) > 0, 'rebuild 后 zh 行必须从缓存恢复 token');
+    assert.ok(tokenCount(dbPath, KO_LINE) > 0, 'rebuild 后 ko 行必须从缓存恢复 token');
+    assert.ok(tokenCountByLang(dbPath, 'zh') > 0);
+    assert.ok(tokenCountByLang(dbPath, 'ko') > 0);
+    assert.equal(tokenCount(dbPath, EN_LINE), 0, 'en 行仍不写 token');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

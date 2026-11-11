@@ -17,6 +17,7 @@ import {
   findWorkspaceRoot,
   getWorkspacePaths,
   resolveDesiredJaDictKind,
+  resolveDesiredZhDictKind,
   saveSettingsJson,
   setRuntimeLibraryPaths
 } from './workspaceConfig.js';
@@ -188,6 +189,7 @@ async function buildIndexTaskRequest(dirs: {
   lyricsDirs: string[];
   videoDirs: string[];
   jaDictKind: string;
+  zhDictKind: string;
   commitEverySongs: number;
   scanConcurrency?: number;
   processConcurrency?: number;
@@ -201,6 +203,7 @@ async function buildIndexTaskRequest(dirs: {
     lyricsDirs: dirs.lyricsDirs,
     videoDirs: dirs.videoDirs,
     jaDictKind: await resolveDesiredJaDictKind(),
+    zhDictKind: await resolveDesiredZhDictKind(),
     commitEverySongs: readPositiveEnvNumber('OKASHI_COMMIT_EVERY_SONGS', 50),
     ...readConcurrencyFromEnv(),
     enrichChunkSize: readPositiveEnvNumber('OKASHI_ENRICH_CHUNK_SIZE', 250),

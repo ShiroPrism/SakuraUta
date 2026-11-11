@@ -1,19 +1,18 @@
 /**
- * Lindera 多语言形态素分析器（ADR-0008）。
+ * Lindera 多语言形态素分析器（ADR-0008 / ADR-0057）。
  *
  * - 引擎：lindera 6.x（napi-rs 原生绑定，无 WASM 胶水层；npm 包自 6.0.0 起
  *   由 lindera-nodejs 改名为 lindera）
- * - 词典：ja=IPADIC / ko=ko-dic / zh=CC-CEDICT，外部资产按语种懒加载
+ * - 词典：ja=4 套可选 / ko=ko-dic / zh=CC-CEDICT 或 Jieba（2 选 1），外部资产按语种懒加载
  * - 英语：Lindera 不支持，走内置 tokenizeEnglish
  * - 用户词典：data/user-dict/<lang>.csv → buildUserDictionary 挂载
  *
  * Token.details 字段位置：
- *   - ja：**按词典自身 schema 定位**（`dict-schema.ts`，ADR-0008 §26 的硬要求）。
- *     可换 IPADIC / IPADIC-NEologd / UniDic / SudachiDict，各词典字段布局不同，
+ *   - ja / zh：**按词典自身 schema 定位**（`dict-schema.ts`，ADR-0008 §26 的硬要求）。
+ *     日语可换 IPADIC / IPADIC-Neologd / UniDic / SudachiDict；中文可换 CC-CEDICT / Jieba。
  *     实测硬编码 IPADIC 字段位会在 UniDic 上把 base 与 reading 整体互换（ADR-0020）。
- *   - ko / zh：仍固定字段位（本任务不开放这两条链路的词典切换），约定如下：
+ *   - ko：仍固定字段位（只有 ko-dic 一套词典），约定如下：
  *     ko-dic   : [0]tag [1]meaning [2]presence [3]reading [4]type [5]first_pos [6]last_pos [7]expression（无 lemma）
- *     cc-cedict: [0-3]词性四级 [4]pinyin [5]traditional [6]simplified [7]definition
  *
  * 未知词（isUnknown）：details 携带 unk.def 兜底词性（嗤→名詞-一般、
  * カワイイ→名詞-固有名詞-組織），映射层保留真实词性；base=surface、无 reading。
@@ -37,7 +36,7 @@ import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } 
 import { katakanaToHiragana } from './reading-variants.js';
 import { resolveDictDir } from './dict-paths.js';
 import { loadFieldMapping, type DictFieldMapping } from './dict-schema.js';
-import { DEFAULT_JA_DICT_KIND } from './dict-catalog.js';
+import { DEFAULT_JA_DICT_KIND, DEFAULT_ZH_DICT_KIND } from './dict-catalog.js';
 
 export type LinderaMode = 'normal' | 'decompose';
 
@@ -59,6 +58,11 @@ export interface LinderaAnalyzerOptions {
    * 默认 `DEFAULT_JA_DICT_KIND`（ipadic）。字段位由该词典的 schema 自动定位。
    */
   jaDictKind?: string;
+  /**
+   * 中文分词词典选择（ADR-0057）：目录名为 `lindera-<zhDictKind>`。
+   * 默认 `DEFAULT_ZH_DICT_KIND`（cc-cedict）。字段位由该词典的 schema 自动定位。
+   */
+  zhDictKind?: string;
   /** 分词模式。Phase 0 定案 normal（回归词全过，避免复合词过度拆分）。 */
   mode?: LinderaMode;
   /** 启用用户词典的目录（内含 ja.csv / ko.csv / zh.csv，可选）。 */
@@ -68,15 +72,9 @@ export interface LinderaAnalyzerOptions {
 }
 
 const KO_DIC_FIELD = { tag: 0, reading: 3 };
-const CC_CEDICT_FIELD = { pinyin: 4, simplified: 6 };
-/** cc-cedict 的词性四级字段位（ko/zh 仍固定，不随词典切换）。 */
-const CC_CEDICT_POS_INDEXES = [0, 1, 2, 3] as const;
 
-const LANG_DICT_DIR_NAME: Record<Exclude<LanguageCode, 'en'>, string> = {
-  ja: 'lindera-ipadic',
-  ko: 'lindera-ko-dic',
-  zh: 'lindera-cc-cedict'
-};
+/** ko-dic 的固定目录名（只有一套，不像 ja / zh 那样可切换）。 */
+const KO_DICT_DIR_NAME = 'lindera-ko-dic';
 
 function cleanField(value: string | null | undefined): string | undefined {
   if (!value || value === '*') {
@@ -132,26 +130,33 @@ function mapKoreanToken(token: LinderaToken): Token {
   };
 }
 
-function mapChineseToken(token: LinderaToken): Token {
+/**
+ * 中文 token 映射。字段位由词典自身 schema 决定（`dict-schema.ts`），
+ * 因此同一份映射代码可服务 CC-CEDICT（四级词性）与 Jieba（单级词性）。
+ */
+function mapChineseToken(token: LinderaToken, mapping: DictFieldMapping): Token {
   const details = token.details;
   const surface = token.surface;
   // 同 mapJapaneseToken：未知词 details 有词性则保留，全 * / 空才降级 unknown。
   if (details.length === 0) {
     return { surface, base: surface, pos: 'unknown', lang: 'zh' };
   }
+  const readingRaw = mapping.readingIndex === undefined ? undefined : cleanField(details[mapping.readingIndex]);
+  const baseRaw = mapping.baseIndex === undefined ? undefined : cleanField(details[mapping.baseIndex]);
   // base 取简体形：繁体输入 token 归一到简体，支持繁→简搜索（ADR-0008 §4.3）。
+  // reading 是拼音，**不能**做 katakanaToHiragana（与日语 reading 的处理不同）。
   return {
     surface,
-    base: cleanField(details[CC_CEDICT_FIELD.simplified]) ?? surface,
-    pos: joinPos(details, CC_CEDICT_POS_INDEXES),
-    reading: cleanField(details[CC_CEDICT_FIELD.pinyin]),
+    base: baseRaw ?? surface,
+    pos: joinPos(details, mapping.posIndexes),
+    reading: readingRaw,
     lang: 'zh'
   };
 }
 
 interface LoadedLang {
   tokenizer: Tokenizer;
-  /** ja 的字段定位由词典 schema 决定；ko/zh 不使用（走各自的固定字段位）。 */
+  /** ja / zh 的字段定位由词典 schema 决定；ko 不使用（走固定字段位）。 */
   mapping?: DictFieldMapping;
 }
 
@@ -166,6 +171,8 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
   private readonly quiet: boolean;
   /** 日语分词词典选择（ADR-0020）：目录名为 `lindera-<kind>`。 */
   private readonly jaDictKind: string;
+  /** 中文分词词典选择（ADR-0057）：目录名为 `lindera-<kind>`。 */
+  private readonly zhDictKind: string;
   private readonly loaded = new Map<LanguageCode, LoadedLang | null>();
   private warnedMissing = new Set<string>();
 
@@ -175,11 +182,17 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
     this.userDictDir = options?.userDictDir;
     this.quiet = options?.quiet ?? true;
     this.jaDictKind = options?.jaDictKind ?? DEFAULT_JA_DICT_KIND;
+    this.zhDictKind = options?.zhDictKind ?? DEFAULT_ZH_DICT_KIND;
   }
 
   /** 当前使用的日语分词词典 id（供状态展示与调试）。 */
   get jaDictionary(): string {
     return this.jaDictKind;
+  }
+
+  /** 当前使用的中文分词词典 id（供状态展示与调试）。 */
+  get zhDictionary(): string {
+    return this.zhDictKind;
   }
 
   /** 预加载日语词典（默认主语种）。ko/zh 保持懒加载。 */
@@ -215,9 +228,9 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
         return null;
       }
 
-      // ja 的字段位必须先解析出来：schema 不可用时不降级到硬编码，
+      // ja / zh 的字段位必须先解析出来：schema 不可用时不降级到硬编码，
       // 因为错位的 base/reading 会污染全库，比降级到兜底 token 更糟（ADR-0020）。
-      const mapping = lang === 'ja' ? loadFieldMapping(dictPath) : undefined;
+      const mapping = lang === 'ja' || lang === 'zh' ? loadFieldMapping(dictPath) : undefined;
 
       const dictionary: Dictionary = loadDictionary(dictPath);
       const userDictionary = this.tryLoadUserDictionary(lang, dictionary);
@@ -241,11 +254,12 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
   }
 
   /**
-   * 解析某语种的词典目录。ja 允许被「日语分词词典选择」覆盖（ADR-0020）：
-   * 由 `jaDictKind` 决定目录名 `lindera-<kind>`；ko/zh 仍走固定映射。
+   * 解析某语种的词典目录。ja / zh 允许被各自的「分词词典选择」覆盖：
+   * 由 `jaDictKind` / `zhDictKind` 决定目录名 `lindera-<kind>`；ko 走固定映射。
    */
   private resolveLangDictPath(lang: Exclude<LanguageCode, 'en'>): string {
-    const dirName = lang === 'ja' ? `lindera-${this.jaDictKind}` : LANG_DICT_DIR_NAME[lang];
+    const dirName =
+      lang === 'ja' ? `lindera-${this.jaDictKind}` : lang === 'zh' ? `lindera-${this.zhDictKind}` : KO_DICT_DIR_NAME;
     return path.join(this.dictDir, dirName);
   }
 
@@ -310,10 +324,10 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
       return tokenizeFallback(cleaned);
     }
 
-    // ja 的映射器需要词典 schema 定位结果；若它缺失说明加载期出了岔子，
+    // ja / zh 的映射器需要词典 schema 定位结果；若它缺失说明加载期出了岔子，
     // 此时宁可回退兜底 token 也不要按未知字段位硬猜（错位数据会污染全库）。
-    if (lang === 'ja' && !loaded.mapping) {
-      this.warnOnce('ja-mapping', 'ja 词典缺少字段定位（schema 未就绪），回退兜底 token。');
+    if ((lang === 'ja' || lang === 'zh') && !loaded.mapping) {
+      this.warnOnce(`${lang}-mapping`, `${lang} 词典缺少字段定位（schema 未就绪），回退兜底 token。`);
       return tokenizeFallback(cleaned);
     }
 
@@ -325,7 +339,7 @@ export class LinderaAnalyzer implements JpNlpAnalyzer {
             ? mapJapaneseToken(token, loaded.mapping as DictFieldMapping)
             : lang === 'ko'
               ? mapKoreanToken(token)
-              : mapChineseToken(token)
+              : mapChineseToken(token, loaded.mapping as DictFieldMapping)
         )
         .filter((token) => token.surface.trim().length > 0);
       return tokens.length > 0 ? tokens : tokenizeFallback(cleaned);

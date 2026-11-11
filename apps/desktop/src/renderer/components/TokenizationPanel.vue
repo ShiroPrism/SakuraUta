@@ -34,6 +34,18 @@
       </p>
     </div>
 
+    <!-- 中韩歌曲：词典只服务词汇搜索，学习面不展示分词（ADR-0057）。 -->
+    <div
+      v-if="nonLearningLanguage"
+      class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
+      role="status"
+    >
+      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
+      <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+        该语言仅支持词汇搜索，暂不支持学习功能。
+      </p>
+    </div>
+
     <!-- Loading state -->
     <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
       <span class="text-sm">加载分词中...</span>
@@ -96,7 +108,7 @@
       </div>
 
       <!-- Token cards grid -->
-      <div class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
+      <div v-if="!nonLearningLanguage" class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
         <button
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
@@ -191,11 +203,17 @@ const openTokenPopup = (token: TokenDetail, event: MouseEvent) => {
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
 const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);
 
+// 中韩歌曲只服务词汇搜索：学习面不展示分词 / 点词 / 制卡（ADR-0057）。
+const nonLearningLanguage = computed(() => props.lineTokens?.language === 'ko' || props.lineTokens?.language === 'zh');
+
 // 词典未安装时明确告知，避免把「没有 token」误读成「这句没有可分析内容」。
 // 只做只读展示：下载/选用仍只在设置页发生。
 const dictionaryStatus = useTokenizerDictionaries();
 const missingJaDictionary = computed(() => {
-  const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.effective.value);
+  if (props.lineTokens?.language !== 'ja') {
+    return false;
+  }
+  const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.jaState.value.effective);
   // `usable` 是目录完整性判据（与 indexer 的 enrich 可用性同源）；不能用 pin 精确的 `installed`，
   // 否则手工解压 / 旧 pin 的可用词典会被误报为「未安装」。
   return Boolean(current && !current.usable);

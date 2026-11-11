@@ -9,14 +9,16 @@
 
     <!-- 已选择但索引仍是旧词典：这期间查询侧仍按旧词典工作，必须让用户看到 -->
     <div
-      v-if="rebuildRequired"
+      v-for="pending in pendingSwitches"
+      :key="pending.key"
       class="mb-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
       role="status"
     >
       <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
       <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-        已选择「{{ labelOf(desired) }}」，但当前索引仍由「{{ labelOf(effective) }}」建立。
-        到「音乐库」执行一次重建后，切换才会生效。
+        {{ pending.label }}词典：已选择「{{ labelOf(pending.state.desired) }}」，但当前索引仍由「{{
+          labelOf(pending.state.effective)
+        }}」建立。到「音乐库」执行一次重建后，切换才会生效。
       </p>
     </div>
 
@@ -25,12 +27,13 @@
 
     <p v-if="isLoading" class="py-1 text-xs text-[var(--ok-text-muted)]">加载中…</p>
 
-    <!-- 官方设置页只展示四套日语词典；API 默认 scope=official。 -->
-    <div v-else class="space-y-3">
-      <section>
-        <p class="mb-0.5 text-[11px] font-medium text-[var(--ok-text-muted)]">日语分词词典</p>
+    <!-- 官方设置页展示全部 7 套（ADR-0057）：日语 / 中文 / 韩语三组。 -->
+    <div v-else class="space-y-4">
+      <section v-for="group in groups" :key="group.language" class="space-y-1.5">
+        <p class="text-[11px] font-medium text-[var(--ok-text-muted)]">{{ group.title }}</p>
+        <p v-if="group.note" class="text-[11px] leading-relaxed text-[var(--ok-text-muted)]">{{ group.note }}</p>
         <ul class="divide-y divide-[var(--ok-divider)]">
-          <li v-for="item in items" :key="item.id" class="flex items-start gap-3 py-2.5">
+          <li v-for="item in group.items" :key="item.id" class="flex items-start gap-3 py-2.5">
             <BookMarked
               class="mt-0.5 size-4 shrink-0"
               :class="item.available ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
@@ -139,13 +142,17 @@
             </div>
           </li>
         </ul>
+        <p v-if="group.attribution" class="pt-0.5 text-[10px] leading-relaxed text-[var(--ok-text-muted)]">
+          {{ group.attribution }}
+        </p>
       </section>
     </div>
 
     <RemoveDictionaryDialog
       :open="isRemoveOpen"
       :dictionary-label="removeTarget?.label ?? ''"
-      :is-effective-ja="removeTarget?.effective ?? false"
+      :is-effective="removeTarget?.effective ?? false"
+      :language="removeTarget?.language ?? 'ja'"
       :is-removing="isRemoving"
       :error="error"
       @update:open="(value) => !value && closeRemoveDialog()"
@@ -155,10 +162,10 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { BookMarked, Check, Download, RefreshCw, Trash2, TriangleAlert } from '@lucide/vue';
 
-import type { TokenizerDictionaryItem } from '@shared/types/tokenizerDictionary.js';
+import type { TokenizerDictionaryItem, TokenizerDictionaryLanguageState } from '@shared/types/tokenizerDictionary.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import { canRemoveTokenizerDictionary, canSelectTokenizerDictionary } from '../utils/tokenizerDictionary.js';
 import RemoveDictionaryDialog from './RemoveDictionaryDialog.vue';
@@ -166,10 +173,9 @@ import RemoveDictionaryDialog from './RemoveDictionaryDialog.vue';
 const {
   items,
   bindingVersion,
-  desired,
-  effective,
+  jaState,
+  zhState,
   rebuilding,
-  rebuildRequired,
   isLoading,
   error,
   notice,
@@ -184,6 +190,39 @@ onMounted(() => {
 });
 
 const labelOf = (id: string): string => items.value.find((item) => item.id === id)?.label ?? id;
+
+/** 日语 / 中文各自独立的待重建切换；同时存在时分两行展示。 */
+const pendingSwitches = computed(() => {
+  const entries: Array<{ key: 'ja' | 'zh'; label: string; state: TokenizerDictionaryLanguageState }> = [
+    { key: 'ja', label: '日语', state: jaState.value },
+    { key: 'zh', label: '中文', state: zhState.value }
+  ];
+  return entries.filter((entry) => entry.state.rebuildRequired);
+});
+
+const groups = computed(() => [
+  {
+    language: 'ja' as const,
+    title: '日语分词词典',
+    note: '',
+    attribution: '',
+    items: items.value.filter((item) => item.language === 'ja')
+  },
+  {
+    language: 'zh' as const,
+    title: '中文分词词典 · 仅词汇搜索',
+    note: '仅用于词汇搜索；分词学习、注音、释义、制卡、词频暂不支持。',
+    attribution: '中文词典数据：CC-CEDICT（CC BY-SA 4.0）；Jieba（MIT）。',
+    items: items.value.filter((item) => item.language === 'zh')
+  },
+  {
+    language: 'ko' as const,
+    title: '韩语分词词典 · 仅词汇搜索',
+    note: '仅用于词汇搜索；学习功能暂不支持。',
+    attribution: '',
+    items: items.value.filter((item) => item.language === 'ko')
+  }
+]);
 
 const removeTarget = ref<TokenizerDictionaryItem | null>(null);
 const isRemoveOpen = ref(false);

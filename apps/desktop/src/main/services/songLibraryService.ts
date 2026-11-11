@@ -1,15 +1,18 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { isRemoteSongId } from '@okashi/core';
+import { LEARNING_NLP_LANGUAGE, isRemoteSongId } from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
+  detectLanguage,
+  detectSongPrimaryLanguage,
   toRomajiFromKana,
   formatKanaAsSpacedRomaji,
   restoreLatinSpacingFromRawText,
   toHiragana,
-  type DisplayToken
+  type DisplayToken,
+  type LanguageCode
 } from '@okashi/jp-nlp';
 
 import {
@@ -104,11 +107,12 @@ export async function handleSongLines(
           SELECT lyric_id, token_index, surface, base_form, reading, pos
           FROM lyric_tokens
           WHERE lyric_id IN (${placeholders})
+            AND lang = ?
             AND (pos IS NULL OR pos != 'unknown')
           ORDER BY lyric_id ASC, token_index ASC
         `
       )
-      .all(...lyricIds) as Array<{
+      .all(...lyricIds, LEARNING_NLP_LANGUAGE) as Array<{
       lyric_id: number;
       token_index: number;
       surface: string;
@@ -128,17 +132,22 @@ export async function handleSongLines(
     }
 
     // Build lines in parallel. If DB has no tokens for a line, fall back to the analyzer for that line only.
+    // 学习面只允许 ja：中韩行不跑分析器，避免拼音 ruby / 韩文读音漏进滚动歌词（ADR-0057）。
+    const songPrimary = detectSongPrimaryLanguage(rows.map((row) => row.raw_text));
     const lines = await Promise.all(
       rows.map(async (row) => {
         let lineTokens = tokensByLyricId.get(row.id) ?? [];
-        if (lineTokens.length === 0 && analyzer) {
+        const lineLanguage = detectLanguage(row.raw_text, { songPrimary });
+        if (lineTokens.length === 0 && analyzer && lineLanguage === LEARNING_NLP_LANGUAGE) {
           // DB has no tokens for this line — run the analyzer as one-off fallback
           try {
-            const analyzedTokens = await analyzer.analyze(row.raw_text);
-            lineTokens = analyzedTokens.map((t) => ({
-              surface: t.surface,
-              reading: t.reading
-            }));
+            const analyzedTokens = await analyzer.analyze(row.raw_text, { songPrimary });
+            lineTokens = analyzedTokens
+              .filter((token) => token.lang === LEARNING_NLP_LANGUAGE)
+              .map((token) => ({
+                surface: token.surface,
+                reading: token.reading
+              }));
           } catch {
             // keep empty
           }
@@ -510,6 +519,7 @@ interface LineTokensResult {
   songId: string;
   time: number;
   rawText: string;
+  language: LanguageCode | null;
   rubyText?: string;
   romajiText?: string;
   translationText?: string;
@@ -540,6 +550,10 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     }
     const { lineTime, japaneseRow, translationRow } = selectedRows;
 
+    const songRows = db.prepare(SONG_LINES_SQL).all(songId) as Array<{ raw_text: string }>;
+    const songPrimary = detectSongPrimaryLanguage(songRows.map((row) => row.raw_text));
+    const language = detectLanguage(japaneseRow.raw_text, { songPrimary });
+
     // 译文来源按媒体类型分叉（ADR-0029 §4 / ADR-0033）：译文轨**不入库**，所以视频条目的
     // 字幕译文只存在于**展示层**（字幕文件）—— 在库里找它结构上不可能找到，这是既有缺陷的根因。
     // ⚠️ 判媒体类型统一走 `resolveSongMediaKind`（列存在性守卫只在那里有一份），不要自己查列。
@@ -565,11 +579,12 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
           SELECT token_index, surface, base_form, reading, pos
           FROM lyric_tokens
           WHERE lyric_id = ?
+            AND lang = ?
             AND (pos IS NULL OR pos != 'unknown')
           ORDER BY token_index ASC
         `
       )
-      .all(japaneseRow.id) as Array<{
+      .all(japaneseRow.id, LEARNING_NLP_LANGUAGE) as Array<{
       token_index: number;
       surface: string;
       base_form: string;
@@ -607,6 +622,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       songId,
       time: Number(japaneseRow.time),
       rawText: japaneseRow.raw_text,
+      language,
       rubyText,
       romajiText,
       translationText,

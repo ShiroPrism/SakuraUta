@@ -368,7 +368,7 @@ const perLineCopyLabel = ref<Record<string, string>>({});
 const metadataHasTokens = computed(() => props.metadata?.entries.some((entry) => entry.tokens?.length) ?? false);
 
 const metadataTokensTitle = computed(() =>
-  metadataHasTokens.value ? '按词元显示原文，点击词元查词典' : '当前歌曲没有可用的分词结果（非日语或未建索引）'
+  metadataHasTokens.value ? '按词元显示原文，点击词元查词典' : '当前歌曲没有可用的学习分词（仅日语支持）'
 );
 
 /** 只有开关打开且该行确有词元时才走词块渲染，其余行保持纯文本。 */

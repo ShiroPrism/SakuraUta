@@ -29,7 +29,8 @@ async function makeDb() {
       surface TEXT NOT NULL,
       reading TEXT,
       base_form TEXT NOT NULL,
-      pos TEXT
+      pos TEXT,
+      lang TEXT NOT NULL DEFAULT 'ja'
     );
   `);
   return { dir, db };
@@ -44,10 +45,19 @@ function insertLine(db, songId, id, time, text) {
   );
 }
 
-function insertToken(db, lyricId, index, surface, reading, pos = '名詞-普通名詞-一般', baseForm = surface) {
+function insertToken(
+  db,
+  lyricId,
+  index,
+  surface,
+  reading,
+  pos = '名詞-普通名詞-一般',
+  baseForm = surface,
+  lang = 'ja'
+) {
   db.prepare(
-    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(lyricId, index, surface, reading, baseForm, pos);
+    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(lyricId, index, surface, reading, baseForm, pos, lang);
 }
 
 /** 「本当のことが わからなくなって」：8 个词元，其中 3 个的词典形与词形不同。 */
@@ -149,6 +159,20 @@ test('unknown 残渣 token 不参与，避免拼出子串垃圾', async () => {
       line.tokens.map((token) => token.surface),
       ['君', 'を', '想う']
     );
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('中韩 token 不进入学习面（ADR-0057）', async () => {
+  const { dir, db } = await makeDb();
+  try {
+    insertLine(db, 'song/zh', 5, 50, '你好世界');
+    insertToken(db, 5, 0, '你', 'nǐ', '名詞', '你', 'zh');
+    insertToken(db, 5, 1, '好', 'hǎo', '名詞', '好', 'zh');
+
+    assert.deepEqual(readPerTokenDataByTime(db, 'song/zh'), {}, '中文词元不得产生元信息分词条目');
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

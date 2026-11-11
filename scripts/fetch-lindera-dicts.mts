@@ -13,11 +13,12 @@
  * Usage:
  *   pnpm fetch:dicts                      # 官方日语四项（默认）
  *   pnpm fetch:dicts ipadic unidic        # 只装指定几套
- *   pnpm fetch:dicts --all                # 全部受管词典（含 ko-dic / cc-cedict；开发 / 社区）
+ *   pnpm fetch:dicts --all                # 全部 7 套（含 cc-cedict / jieba / ko-dic）
  *
- * 官方产品只承诺日语 NLP；`--all` 是开发者工具，不是产品功能承诺（ADR-0054）。
+ * 官方分词词典共 7 套：日语 4（学习 + 搜索）、中文 2（仅词汇搜索）、韩语 1（仅词汇搜索）。
+ * 默认只装日语四套以节省磁盘；`--all` 供需要中韩词汇搜索的开发 / 测试环境使用（ADR-0057）。
  *
- * See ADR-0008 / ADR-0020 / ADR-0054.
+ * See ADR-0008 / ADR-0020 / ADR-0054 / ADR-0057.
  */
 
 import path from 'node:path';

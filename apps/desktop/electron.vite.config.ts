@@ -39,6 +39,9 @@ export default defineConfig({
           // 索引族 worker（ADR-0038 决策 1）：index/rebuild/backfill/enrich 在
           // worker_thread 内直调 @okashi/indexer，取代旧的 pnpm spawn CLI 链路。
           indexWorker: path.resolve(__dirname, 'src/main/workers/indexWorker.ts'),
+          // edge TTS 合成 worker（ADR-0059）：主进程 Chromium 下 Edge WebSocket
+          // 返回 200 + 空音频；worker_thread 内 Node 网络正常。单次请求，不是 JobRegistry。
+          edgeTtsWorker: path.resolve(__dirname, 'src/main/workers/edgeTtsWorker.ts'),
           // 只读词频统计 worker：全库同步 SQLite 聚合不得占用主进程事件循环（ADR-0013 修订）。
           wordStatsWorker: path.resolve(__dirname, 'src/main/workers/wordStatsWorker.ts')
         }

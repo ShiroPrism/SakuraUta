@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, Menu } from 'electron';
+import { BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -56,6 +56,15 @@ export function createMainWindow(): BrowserWindow {
   const startUrl = devRendererUrl ?? getRendererEntryUrl();
 
   mainWindow.loadURL(startUrl);
+
+  // 外部链接交给系统默认浏览器。渲染层的 `target="_blank"` 若无人接管，
+  // Electron 会在应用内再开一个没有地址栏的 BrowserWindow——看起来像“应用开了个新窗”。
+  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:\/\//i.test(url)) {
+      void shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
 
   if (isDev) {
     mainWindow.webContents.openDevTools();

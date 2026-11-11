@@ -26,12 +26,15 @@ import {
 } from '@okashi/music-import';
 import { DictionaryStore, importYomitanZip } from '@okashi/dictionary';
 import {
+  EdgeTtsEngine,
+  NodeEdgeTtsClient,
   TtsCache,
   VoicevoxEngineClient,
-  VoicevoxEngineManager,
   VoicevoxTtsEngine,
+  edgeCacheKey,
   isTtsError,
   voicevoxCacheKey,
+  type TtsEngine,
   type Voice
 } from '@okashi/tts';
 
@@ -87,9 +90,10 @@ async function readWorkspaceSettings(root: string): Promise<{
 
 /** settings.json 的 TTS 节（与桌面端 ttsService 共用形状，见 design.md）。 */
 interface TtsSettings {
-  enginePath?: string;
-  voiceId?: string;
+  engineId?: 'voicevox' | 'edge';
   speed?: number;
+  voiceByEngine?: Partial<Record<'voicevox' | 'edge', string>>;
+  voicevox?: { port?: number };
 }
 
 /** 日语分词词典选择（读 settings.json 的 `tokenizerDictionary` 节）。 */
@@ -187,7 +191,7 @@ function printUsage(): void {
   console.log('  okashi dict disable <dictionary-id>');
   console.log('  okashi dict lookup <term>');
   console.log(
-    '  okashi tts <text> [--engine <path>] [--voice <style-id>] [--speed <0.5-2.0>] [--out <path>] [--enable-mock]'
+    '  okashi tts <text> [--engine voicevox|edge] [--port <port>] [--voice <id>] [--speed <0.5-2.0>] [--out <path>]'
   );
   console.log('Environment:');
   console.log('  OKASHI_AUDIO_DIR=<absolute path>');
@@ -203,9 +207,6 @@ function printUsage(): void {
   console.log('  OKASHI_SCAN_CONCURRENCY=<n> (stat 并发，默认 1 串行；U 盘保持默认，健康盘可调高)');
   console.log('  OKASHI_PROCESS_CONCURRENCY=<n> (LRC 读取/解析并发，默认 1 串行；健康盘可调高)');
   console.log('  OKASHI_COMMIT_EVERY_SONGS=<n>');
-  console.log(
-    '  OKASHI_TTS_ENGINE_PATH=<path> (VOICEVOX 引擎 exe 或安装目录；优先级：--engine > 本变量 > settings.json tts.enginePath > 自动探测)'
-  );
   console.log('Note: run `node scripts/fetch-lindera-dicts.mjs` once to download dictionaries.');
 }
 
@@ -521,15 +522,15 @@ async function handleDictCommand(rest: string[]): Promise<void> {
 
 interface TtsCliArgs {
   text?: string;
-  enginePath?: string;
+  engineId?: 'voicevox' | 'edge';
+  port?: number;
   voiceId?: string;
   speed?: number;
   outPath?: string;
-  mock: boolean;
 }
 
 function parseTtsArgs(rest: string[]): TtsCliArgs {
-  const args: TtsCliArgs = { mock: false };
+  const args: TtsCliArgs = {};
   for (let i = 0; i < rest.length; i += 1) {
     const arg = rest[i];
     const takeValue = (flag: string): string => {
@@ -540,10 +541,14 @@ function parseTtsArgs(rest: string[]): TtsCliArgs {
       i += 1;
       return value;
     };
-    if (arg === '--enable-mock') {
-      args.mock = true;
-    } else if (arg === '--engine') {
-      args.enginePath = takeValue(arg);
+    if (arg === '--engine') {
+      const engineId = takeValue(arg);
+      if (engineId !== 'voicevox' && engineId !== 'edge') {
+        throw new Error(`未知引擎: ${engineId}（仅支持 voicevox / edge）`);
+      }
+      args.engineId = engineId;
+    } else if (arg === '--port') {
+      args.port = Number(takeValue(arg));
     } else if (arg === '--voice') {
       args.voiceId = takeValue(arg);
     } else if (arg === '--speed') {
@@ -562,15 +567,12 @@ function parseTtsArgs(rest: string[]): TtsCliArgs {
 }
 
 /**
- * `tts <text>` 冒烟子命令（design.md CLI 冒烟 / implement.md 步骤 7）。
+ * `tts <text>` 冒烟子命令：连接用户已启动的 VOICEVOX，或走在线 edge-tts。
  *
- * 引擎路径优先级：`--engine` > `OKASHI_TTS_ENGINE_PATH` > settings.json `tts.enginePath`
- * > 自动探测（注册表 → 默认路径，由 EngineManager 负责）。声线默认第一个角色，
- * `--voice` 或设置页选择可覆盖；语速默认 1.0。结果落盘：`--out` 指定路径，
- * 否则进 `data/tts-cache/`（hash 名，命中即直接复用不重复合成）。
- *
- * 进程归属：CLI 拉起的引擎是 detached 的用户级服务，命令结束后**不回收**
- * （与桌面端「代启动」语义一致）；引擎本来就在线时只借用。
+ * 引擎优先级：`--engine` > settings.json `tts.engineId` > edge。
+ * VOICEVOX 端口优先级：`--port` > settings.json `tts.voicevox.port` > 50021。
+ * 声音优先级：`--voice` > settings.json `tts.voiceByEngine[engineId]` > 第一个。
+ * 语速默认 1.0。结果落盘：`--out` 指定路径，否则进 `data/tts-cache/`。
  */
 async function handleTts(rest: string[]): Promise<void> {
   let args: TtsCliArgs;
@@ -586,42 +588,74 @@ async function handleTts(rest: string[]): Promise<void> {
     process.exitCode = 1;
     return;
   }
+  const text = args.text;
 
   const settings = await readTtsSettings();
+  const engineId = args.engineId ?? settings.engineId ?? 'edge';
+  if (engineId !== 'voicevox' && engineId !== 'edge') {
+    console.error(`未知引擎: ${engineId}（仅支持 voicevox / edge）`);
+    process.exitCode = 1;
+    return;
+  }
   const speed = args.speed ?? settings.speed ?? 1.0;
   if (!Number.isFinite(speed) || speed < 0.5 || speed > 2.0) {
     console.error(`--speed 超出范围（0.5–2.0）：${String(args.speed)}`);
     process.exitCode = 1;
     return;
   }
-  const enginePath = args.enginePath ?? process.env.OKASHI_TTS_ENGINE_PATH ?? settings.enginePath;
 
+  const startedAt = Date.now();
   try {
-    const client = new VoicevoxEngineClient();
-    const manager = new VoicevoxEngineManager({ client, manualPath: enginePath });
-    const startedAt = Date.now();
-    const started = await manager.ensureRunning({ mock: args.mock });
-    const engine = new VoicevoxTtsEngine({ manager, client });
+    let engine: TtsEngine;
+    let engineVersion: string | null = null;
+    let port: number | null = null;
+
+    if (engineId === 'voicevox') {
+      port = args.port ?? settings.voicevox?.port ?? 50021;
+      if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        console.error(`端口无效（1–65535）：${String(port)}`);
+        process.exitCode = 1;
+        return;
+      }
+      const client = new VoicevoxEngineClient({ baseUrl: `http://127.0.0.1:${port}` });
+      engine = new VoicevoxTtsEngine({ client });
+      const status = await engine.status();
+      if (status.state !== 'online' || !status.version) {
+        console.error(`无法连接 VOICEVOX（127.0.0.1:${port}）。请先启动官方 VOICEVOX 客户端，或确认端口。`);
+        process.exitCode = 1;
+        return;
+      }
+      engineVersion = status.version;
+    } else {
+      engine = new EdgeTtsEngine({ client: new NodeEdgeTtsClient() });
+      const status = await engine.status();
+      if (status.state !== 'online') {
+        console.error('无法连接 edge-tts（在线端点不可达）。检查网络后重试。');
+        process.exitCode = 1;
+        return;
+      }
+    }
 
     const voices = await engine.listVoices();
     if (voices.length === 0) {
-      console.error('引擎未返回任何声线');
+      console.error('引擎未返回任何声音');
       process.exitCode = 1;
       return;
     }
-    const wantedVoiceId = args.voiceId ?? settings.voiceId;
+    const wantedVoiceId = args.voiceId ?? settings.voiceByEngine?.[engineId];
     const voice: Voice | undefined = wantedVoiceId ? voices.find((item) => item.id === wantedVoiceId) : voices[0];
     if (!voice) {
       console.error(
-        `未找到声线 id=${wantedVoiceId}；可用：${voices.map((item) => `${item.id}=${item.name}`).join(', ')}`
+        `未找到声音 id=${wantedVoiceId}；可用：${voices.map((item) => `${item.id}=${item.name}`).join(', ')}`
       );
       process.exitCode = 1;
       return;
     }
 
-    const engineState = started.alreadyRunning ? '已在运行' : `已由 CLI 启动 (pid=${started.pid ?? '?'})`;
-    console.log(`引擎: VOICEVOX ${started.version}（${engineState}${args.mock ? '，--enable-mock' : ''}）`);
-    console.log(`声线: ${voice.name}（${voice.styleName}, id=${voice.id}）  语速: ${speed}`);
+    console.log(
+      engineId === 'voicevox' ? `引擎: VOICEVOX ${engineVersion}（已连接 127.0.0.1:${port}）` : '引擎: edge-tts（在线）'
+    );
+    console.log(`声线: ${voice.name}（id=${voice.id}）  语速: ${speed}`);
 
     const root = await findWorkspaceRoot(process.cwd());
     let outPath: string;
@@ -630,28 +664,25 @@ async function handleTts(rest: string[]): Promise<void> {
     if (args.outPath) {
       outPath = path.resolve(process.cwd(), args.outPath);
       const synthStart = Date.now();
-      const wav = await engine.synthesize({ text: args.text, voiceId: voice.id, speed });
+      const result = await engine.synthesize({ text, voiceId: voice.id, speed });
       synthesizeMs = Date.now() - synthStart;
       await mkdir(path.dirname(outPath), { recursive: true });
-      await writeFile(outPath, wav);
+      await writeFile(outPath, result.data);
     } else {
       const cache = new TtsCache({ dir: path.resolve(root, 'data/tts-cache') });
-      // 键构造走包内共用函数（与桌面端 ttsService.speak 同一口径，ADR-0037 决策 6）。
-      const key = voicevoxCacheKey({
-        engineVersion: started.version,
-        speakerId: voice.styleId,
-        speed,
-        text: args.text
-      });
+      const key =
+        engineId === 'voicevox'
+          ? voicevoxCacheKey({ engineVersion: engineVersion ?? '', voiceId: voice.id, speed, text })
+          : edgeCacheKey({ voiceId: voice.id, speed, text });
       const cached = await cache.get(key);
       outPath = cache.filePath(key);
       if (cached) {
         cacheHit = true;
       } else {
         const synthStart = Date.now();
-        const wav = await engine.synthesize({ text: args.text, voiceId: voice.id, speed });
+        const result = await engine.synthesize({ text, voiceId: voice.id, speed });
         synthesizeMs = Date.now() - synthStart;
-        outPath = await cache.set(key, wav);
+        outPath = await cache.set(key, result.data);
       }
     }
 

@@ -16,8 +16,6 @@ declare global {
       }>;
       pickLibraryDirectory(): Promise<string | null>;
       pickYomitanZipFile(): Promise<string | null>;
-      /** TTS 设置页「导入本地 .vvm」的文件选择对话框；取消返回 null。 */
-      pickVvmModelFile(): Promise<string | null>;
       windowMinimize(): Promise<void>;
       windowMaximize(): Promise<void>;
       windowClose(): Promise<void>;

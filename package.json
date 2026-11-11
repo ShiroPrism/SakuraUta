@@ -24,7 +24,7 @@
     "bench:tokenize": "node scripts/bench-tokenize.mjs",
     "package:desktop": "pnpm build && pnpm --filter @okashi/desktop package:win",
     "check:subtitle-pairing": "node tests/video-subtitle-pairing-check.mjs",
-    "check:playback-interlude": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-playback-interlude.mjs\"",
+    "check:playback-interlude": "node node_modules/tsx/dist/cli.mjs --tsconfig apps/desktop/tsconfig.json --test \"tests/check-playback-interlude.mjs\"",
     "check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-library-roots.mjs\"",
     "check:theme-tokens": "node --test \"tests/check-theme-token-collisions.mjs\"",
     "check:prototype-pages": "node --test \"tests/check-prototype-pages-removed.mjs\"",
@@ -48,7 +48,6 @@
     "cdp:eval": "node scripts/cdp-eval.mjs",
     "cdp:shot": "node scripts/cdp-shot.mjs",
     "build:kanji-map": "node scripts/build-kanji-map.mjs",
-    "gen:vvm-character-map": "tsx scripts/generate-vvm-character-map.mts",
     "check:renderer": "pnpm --filter @okashi/desktop test:renderer",
     "typecheck": "pnpm -r --filter \"@okashi/*\" run typecheck",
     "test": "pnpm -r --filter \"@okashi/*\" run test"
@@ -78,5 +77,10 @@
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",
     "typescript-eslint": "^8.66.0"
+  },
+  "pnpm": {
+    "patchedDependencies": {
+      "node-edge-tts@1.2.12": "patches/node-edge-tts@1.2.12.patch"
+    }
   }
 }

@@ -10,7 +10,7 @@ import {
   type TokenizerDictionarySettings
 } from '@okashi/jp-nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
-import type { TtsSettings } from '@shared/types/tts.js';
+import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
@@ -55,8 +55,7 @@ export async function ensurePackagedWorkspace(): Promise<void> {
     path.join(dataDir, 'user-dict'),
     path.join(dataDir, 'cache'),
     path.join(dataDir, 'cover-cache'),
-    path.join(dataDir, 'tts-cache'),
-    path.join(dataDir, 'tts-models')
+    path.join(dataDir, 'tts-cache')
   ];
   await Promise.all(dirs.map((dir) => mkdir(dir, { recursive: true })));
 
@@ -109,9 +108,10 @@ export interface SettingsJson {
    */
   tokenizerDictionary?: TokenizerDictionarySettings;
   /**
-   * TTS（语音合成朗读）设置。只增字段不动既有键；三个字段全部可选，
-   * 缺省时走 `readTtsSettings` 的归一化默认（enginePath '' = 自动探测、
-   * voiceId '' = 首个角色、speed 1.0）。
+   * TTS（语音合成朗读）设置。只增字段不动既有键；四个字段全部可选，
+   * 缺省时走 `readTtsSettings` 的归一化默认（engineId 'edge'、
+   * speed 1.0、空 voiceByEngine、端口 50021）。旧版本写在文件里的引擎路径 /
+   * 声音字段可能仍留着，但不再读取。
    */
   tts?: Partial<TtsSettings>;
 }
@@ -188,37 +188,90 @@ export async function writeTokenizerDictionarySetting(language: 'ja' | 'zh', id:
 }
 
 export const DEFAULT_TTS_SPEED = 1.0;
+/** VOICEVOX 引擎默认端口（官方客户端默认监听 50021）。 */
+export const DEFAULT_VOICEVOX_PORT = 50021;
+/**
+ * 默认引擎 = 在线 edge-tts：新装用户无需先装本地软件就能朗读。
+ * 失败时由界面给出可操作错误，不静默切回 VOICEVOX（声音会变）。
+ */
+export const DEFAULT_TTS_ENGINE_ID = 'edge';
+
+const TTS_ENGINE_IDS = ['voicevox', 'edge'] as const;
+
+function isTtsEngineId(value: unknown): value is TtsSettings['engineId'] {
+  return typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
+}
+
+/** 未知 / 缺失的 engineId 一律归一为默认引擎（不做旧值迁移）。 */
+function normalizeEngineId(value: unknown): TtsSettings['engineId'] {
+  return isTtsEngineId(value) ? value : DEFAULT_TTS_ENGINE_ID;
+}
+
+function normalizeVoiceByEngine(value: unknown): Partial<Record<'voicevox' | 'edge', string>> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return {};
+  }
+  const raw = value as Record<string, unknown>;
+  const result: Partial<Record<'voicevox' | 'edge', string>> = {};
+  for (const engineId of TTS_ENGINE_IDS) {
+    if (typeof raw[engineId] === 'string') {
+      result[engineId] = raw[engineId];
+    }
+  }
+  return result;
+}
+
+function normalizeVoicevoxPort(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 65535
+    ? value
+    : DEFAULT_VOICEVOX_PORT;
+}
 
 /**
  * 读取 TTS 设置并归一化：缺省/损坏字段回落到默认值。
- * 引擎路径**没有**代码内默认值 —— 空串 = 未手填（走自动探测），
- * 手填值只由 settings.json 承载（不写死任何机器路径进源码）。
+ *
+ * 只有连接参数与界面偏好（engineId / speed / voiceByEngine / voicevox.port）；
+ * settings.json 里可能残留旧版本写的引擎路径 / 声音字段，这里**不读**也不迁移。
+ * 未知 engineId（例如手改文件写错）归一为 `edge`，避免整节设置不可用。
  */
 export async function readTtsSettings(): Promise<TtsSettings> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
   const tts = settings?.tts ?? {};
   return {
-    enginePath: typeof tts.enginePath === 'string' ? tts.enginePath : '',
-    voiceId: typeof tts.voiceId === 'string' ? tts.voiceId : '',
-    speed: typeof tts.speed === 'number' && Number.isFinite(tts.speed) ? tts.speed : DEFAULT_TTS_SPEED
+    engineId: normalizeEngineId(tts.engineId),
+    speed: typeof tts.speed === 'number' && Number.isFinite(tts.speed) ? tts.speed : DEFAULT_TTS_SPEED,
+    voiceByEngine: normalizeVoiceByEngine(tts.voiceByEngine),
+    voicevox: { port: normalizeVoicevoxPort(tts.voicevox?.port) }
   };
 }
 
-/** 读-合并-写地更新 TTS 设置（不触碰曲库路径、分词词典等其它字段），返回归一化后的全量。 */
-export async function writeTtsSettings(patch: Partial<TtsSettings>): Promise<TtsSettings> {
+/**
+ * 读-合并-写地更新 TTS 设置（不触碰曲库路径、分词词典等其它字段），返回归一化后的全量。
+ *
+ * `voiceByEngine` / `voicevox` 按字段浅合并（不整体替换）：只保存声音时不能把端口抹掉。
+ */
+export async function writeTtsSettings(patch: TtsSettingsPatch): Promise<TtsSettings> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
   const previous = settings?.tts ?? {};
   const next: Partial<TtsSettings> = { ...previous };
-  if (patch.enginePath !== undefined) {
-    next.enginePath = patch.enginePath;
-  }
-  if (patch.voiceId !== undefined) {
-    next.voiceId = patch.voiceId;
+  if (patch.engineId !== undefined) {
+    next.engineId = patch.engineId;
   }
   if (patch.speed !== undefined) {
     next.speed = patch.speed;
+  }
+  if (patch.voiceByEngine !== undefined) {
+    next.voiceByEngine = {
+      ...normalizeVoiceByEngine(previous.voiceByEngine),
+      ...normalizeVoiceByEngine(patch.voiceByEngine)
+    };
+  }
+  if (patch.voicevox !== undefined) {
+    next.voicevox = {
+      port: normalizeVoicevoxPort(patch.voicevox.port ?? previous.voicevox?.port)
+    };
   }
   await patchSettingsJson(root, { tts: next });
   return readTtsSettings();

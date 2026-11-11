@@ -1,6 +1,6 @@
 import { ref, watch, onBeforeUnmount } from 'vue';
 
-import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import type { TtsEngineId, TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 interface RebuildProgress {
@@ -60,6 +60,51 @@ interface UseSettingsOptions {
   persistUiSettings: () => void;
 }
 
+/** 已知引擎（与 `@shared/types/tts` 的联合类型同宽；设置里只存在这两个槽位）。 */
+const TTS_ENGINE_IDS: readonly TtsEngineId[] = ['voicevox', 'edge'];
+
+const isTtsEngineId = (value: unknown): value is TtsEngineId =>
+  typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
+
+/** TTS 设置的默认值（与主进程 `workspaceConfig` 的口径一致：新装默认在线 edge-tts、端口 50021、语速 1.0）。 */
+const DEFAULT_TTS_SETTINGS: TtsSettings = {
+  engineId: 'edge',
+  speed: 1,
+  voiceByEngine: {},
+  voicevox: { port: 50021 }
+};
+
+/**
+ * 把 `/api/settings` 下发的 `tts` 节归一化成前端形状：只认新字段，缺失一律走默认值。
+ * 旧字段不读取、不迁移 —— 项目未发布，直接换形状（ADR-0058）。
+ *
+ * `engineId` 只接受 `voicevox` / `edge`，其余（含缺失）回落默认引擎；
+ * `voiceByEngine` 两个槽位各自独立归一（一个引擎的声音不会污染另一个）。
+ */
+const normalizeTtsSettings = (value: TtsSettings | undefined): TtsSettings => {
+  const speed =
+    typeof value?.speed === 'number' && Number.isFinite(value.speed) ? value.speed : DEFAULT_TTS_SETTINGS.speed;
+  const port =
+    typeof value?.voicevox?.port === 'number' && Number.isFinite(value.voicevox.port)
+      ? value.voicevox.port
+      : DEFAULT_TTS_SETTINGS.voicevox.port;
+
+  const voiceByEngine: Partial<Record<TtsEngineId, string>> = {};
+  for (const engineId of TTS_ENGINE_IDS) {
+    const voiceId = value?.voiceByEngine?.[engineId];
+    if (typeof voiceId === 'string' && voiceId) {
+      voiceByEngine[engineId] = voiceId;
+    }
+  }
+
+  return {
+    engineId: isTtsEngineId(value?.engineId) ? value.engineId : DEFAULT_TTS_SETTINGS.engineId,
+    speed,
+    voiceByEngine,
+    voicevox: { port }
+  };
+};
+
 export function useSettings(options: UseSettingsOptions) {
   const settingsAudioDirs = ref<string[]>([]);
   const settingsLyricsDirs = ref<string[]>([]);
@@ -85,11 +130,9 @@ export function useSettings(options: UseSettingsOptions) {
   const ankiDeckName = ref('eggrolls-JLPT10k-v3');
   const ankiNoteType = ref('eggrolls-JLPT10k-v3');
 
-  // TTS 设置（settings.json `tts` 节）：引擎路径手填（空串 = 自动探测）、声线 id、语速。
-  // 引擎/模型/缓存的**运行时**状态不在这里 —— 那是设置页子面板的 useTtsEngine 的职责。
-  const ttsEnginePath = ref('');
-  const ttsVoiceId = ref('');
-  const ttsSpeed = ref(1);
+  // TTS 设置（settings.json `tts` 节）：当前引擎、按引擎记忆的声音、语速；VOICEVOX 另有连接端口。
+  // 引擎/声音/缓存的**运行时**状态不在这里 —— 那是设置页子面板的 useTtsEngine 的职责。
+  const ttsSettings = ref<TtsSettings>({ ...DEFAULT_TTS_SETTINGS });
 
   let rebuildPollTimer: number | null = null;
 
@@ -140,10 +183,7 @@ export function useSettings(options: UseSettingsOptions) {
         settingsVideoDirs.value = payload.videoDirs.filter((v) => typeof v === 'string' && v.trim());
       }
       if (payload.tts) {
-        ttsEnginePath.value = typeof payload.tts.enginePath === 'string' ? payload.tts.enginePath : '';
-        ttsVoiceId.value = typeof payload.tts.voiceId === 'string' ? payload.tts.voiceId : '';
-        ttsSpeed.value =
-          typeof payload.tts.speed === 'number' && Number.isFinite(payload.tts.speed) ? payload.tts.speed : 1;
+        ttsSettings.value = normalizeTtsSettings(payload.tts);
       }
       applyRebuildStatus(payload);
     } catch {
@@ -296,8 +336,8 @@ export function useSettings(options: UseSettingsOptions) {
 
   /**
    * TTS 设置的写入（patch 语义，任意子集；独立于 `/api/settings/library`，**不触发重建**）。
-   * 回包是服务端归一化后的最新值，直接覆盖本地三个 ref。返回值供调用方决定要不要
-   * 跟动作（例如手填路径保存后重测引擎状态）；失败原因走 setError。
+   * 回包是服务端归一化后的最新值，直接覆盖本地 `ttsSettings`。返回值供调用方决定要不要
+   * 跟动作（例如改端口后重新「检测」）；失败原因走 setError。
    */
   const saveTtsSettings = async (patch: TtsSettingsPatch): Promise<boolean> => {
     try {
@@ -310,9 +350,7 @@ export function useSettings(options: UseSettingsOptions) {
       if (!payload.tts) {
         throw new Error(payload.error || '保存 TTS 设置失败');
       }
-      ttsEnginePath.value = payload.tts.enginePath;
-      ttsVoiceId.value = payload.tts.voiceId;
-      ttsSpeed.value = payload.tts.speed;
+      ttsSettings.value = normalizeTtsSettings(payload.tts);
       return true;
     } catch (saveError) {
       options.setError(`保存 TTS 设置失败: ${apiErrorMessage(saveError, '保存 TTS 设置失败')}`);
@@ -341,9 +379,7 @@ export function useSettings(options: UseSettingsOptions) {
     ankiConnectUrl,
     ankiDeckName,
     ankiNoteType,
-    ttsEnginePath,
-    ttsVoiceId,
-    ttsSpeed,
+    ttsSettings,
     saveTtsSettings,
     applyLibraryPath,
     browseAudioDir,

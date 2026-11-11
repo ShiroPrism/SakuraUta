@@ -2,11 +2,8 @@
  * VOICEVOX 引擎 HTTP 客户端。
  *
  * 覆盖端点：
- *   - `GET  /version`（健康/版本探测，也是引擎上线轮询的判据）
- *   - `GET  /core_versions`（VOICEVOX CORE 版本清单，VVM 清单按它选 release tag）
- *   - `GET  /speakers`（声线清单，style id 即 `speaker` 参数；也是安装模型后
- *     重启引擎的健康检查判据 —— 实测版本错配的 .vvm 会让 /speakers 500
- *     而 /version 仍 200，见 ADR-0037 决策 5）
+ *   - `GET  /version`（连接/版本探测）
+ *   - `GET  /speakers`（角色 × 风格清单，style id 即 `speaker` 参数）
  *   - `POST /audio_query?speaker&text` → 注入 `speedScale`
  *   - `POST /synthesis?speaker` → WAV（PCM 16bit mono 24kHz）
  *
@@ -57,22 +54,6 @@ export class VoicevoxEngineClient {
       throw new TtsError('bad_response', 'GET /version 返回空版本号');
     }
     return version;
-  }
-
-  /**
-   * 引擎支持的 VOICEVOX CORE 版本清单（`GET /core_versions` → 字符串数组，
-   * 实测 0.25.2 返回 `["0.16.0"]`）。VVM 清单必须按它选 release tag ——
-   * `voicevox_vvm` 仓库的 release tag 就是 CORE 版本号，`releases/latest`
-   * 会给出高于本机 core 的模型（实测 n0.vvm 需要 core ≥0.16.2，装到
-   * core 0.16.0 的引擎上 `/speakers` 直接 500）。
-   */
-  async getCoreVersions(): Promise<string[]> {
-    const response = await this.request('GET', '/core_versions', this.timeoutMs);
-    const body = await this.readBodyJson(response, '/core_versions');
-    if (!Array.isArray(body) || body.some((entry) => typeof entry !== 'string')) {
-      throw new TtsError('bad_response', 'GET /core_versions 返回的不是字符串数组');
-    }
-    return body as string[];
   }
 
   /** 声线清单（原始角色级）。 */

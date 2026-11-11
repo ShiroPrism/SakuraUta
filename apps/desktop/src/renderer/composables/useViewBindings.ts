@@ -515,11 +515,9 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           ankiConnectUrl: settings.ankiConnectUrl.value,
           ankiDeckName: settings.ankiDeckName.value,
           ankiNoteType: settings.ankiNoteType.value,
-          // TTS 设置本体（引擎路径手填 / 声线 / 语速）；引擎与模型的运行时状态
+          // TTS 设置本体（连接端口 / 声音 / 语速）；引擎与声音的运行时状态
           // 由 SettingsPanel 内的 TtsSettingsPanel 自取自持，不走这张表。
-          ttsEnginePath: settings.ttsEnginePath.value,
-          ttsVoiceId: settings.ttsVoiceId.value,
-          ttsSpeed: settings.ttsSpeed.value,
+          ttsSettings: settings.ttsSettings.value,
           // 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等），持久化归 useUiPreferences。
           songVolumeTrimDb: volumeTrim.songVolumeTrimDb.value,
           videoVolumeTrimDb: volumeTrim.videoVolumeTrimDb.value,

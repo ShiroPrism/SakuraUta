@@ -5,7 +5,6 @@ import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
-import { shutdownTts } from './services/ttsService.js';
 import { startInProcessApiServer } from './server/apiServer.js';
 import {
   createMainWindow,
@@ -95,15 +94,13 @@ async function pickPath(dialogOptions: OpenDialogOptions): Promise<string | null
   return result.filePaths[0] ?? null;
 }
 
-// 退出闸门：两件必须在进程退出前**跑完**的收口共用它（before-quit 里 preventDefault 等它们）——
-// ① 回收本进程 spawn 的 VOICEVOX 引擎（detached + unref 起的，OS 不会随我们退出回收；
-//    用户自启的 stopEngine 返回 false 且不动手，绝不误杀。实际逻辑在 services/ttsService.ts）；
-// ② 收掉在跑的索引族任务，让 worker 的 'exit' → 释放索引库写锁这一步真的执行到
-//    （只在 will-quit 的 shutdown() 里 `void` 掉它 = 锁文件留在原地，2026-10-03 实测到）。
+// 退出闸门：一件事必须在进程退出前**跑完** —— 收掉在跑的索引族任务，让 worker 的
+// 'exit' → 释放索引库写锁这一步真的执行到（只在 will-quit 的 shutdown() 里 `void`
+// 掉它 = 锁文件留在原地，2026-10-03 实测到）。
+// （TTS 没有进程归属：VOICEVOX 由用户自己启动，退出时不需要回收。）
 /**
- * 等待上限 2s：小于 stopEngine 自身的 10s 轮询上限，超时分支真实可达。
- * 引擎挂住时应用「关不掉」比留一个孤儿进程更糟，到点必须放行退出；
- * 索引锁那一侧即使没释放成功，后一个进程也会按「持有者 pid 已不存在」立即接管，不会永久挡路。
+ * 等待上限 2s：索引锁那一侧即使没释放成功，后一个进程也会按「持有者 pid 已不存在」
+ * 立即接管，不会永久挡路；卡住时到点必须放行退出。
  */
 const SHUTDOWN_GATE_BUDGET_MS = 2000;
 
@@ -132,7 +129,7 @@ let shutdownGateDone = false;
  * 挡的是「同一份 userData 再开一个壳」。2026-10-02 深夜到 10-03 凌晨的实测事故正是这个形态：
  * 一个以为已退出、实际还活着的主进程（PID 29568）与后起的实例（PID 33128）**并发跑索引族**，
  * `song_lyrics` 从 103,072 行被写成 206,144 行。所以拿不到锁的一方必须**一个副作用都不做**
- * —— 不起 3001 的 API 服务、不启目录监听、不碰索引库、不进 `before-quit` 的 TTS 回收 ——
+ * —— 不起 3001 的 API 服务、不启目录监听、不碰索引库、不进 `before-quit` 的索引任务收口 ——
  * 于是 loser 分支里**一个 handler 都不注册**，而不是"注册了再 early-return"：
  * 事故本身就是「该退的没退干净、该起的还起着」。
  *
@@ -149,8 +146,8 @@ let shutdownGateDone = false;
 const ownsSingleInstanceLock = app.requestSingleInstanceLock();
 
 if (!ownsSingleInstanceLock) {
-  // `app.quit()` 在未 ready 时即可用；`before-quit` 在本分支**未注册** ⇒ loser 不会第二次
-  // 触发那条 2s TTS 回收闸门，也不存在"误杀用户自启引擎"的路径（loser 从未 spawn 过引擎）。
+  // `app.quit()` 在未 ready 时即可用；`before-quit` 在本分支**未注册** ⇒ loser 不会触发那条
+  // 2s 索引任务收口闸门，也没有任何引擎进程归属要处理（VOICEVOX 由用户自己启动）。
   // ⚠️ userData 路径只是诊断信息：取值失败**绝不能**把拒绝变成异常出口 —— 那样这一行原因
   // 和 `app.quit()` 都跑不到，loser 就退回本次事故那个「半死但活着」的形态。
   let userDataPath = '（取值失败）';
@@ -213,15 +210,12 @@ function registerMainProcess(): void {
     // 一次性标志必须先于 preventDefault 置位，否则重入会死循环。
     shutdownGateDone = true;
     event.preventDefault();
-    // 两件收口都必须**等**：
-    // ① VOICEVOX 引擎回收（loser 从未 spawn，走不到这里）；
-    // ② 索引族任务的收口 —— worker 终止 → 'exit' → 释放索引库写锁。
+    // 收口必须**等**：索引族任务的收口 —— worker 终止 → 'exit' → 释放索引库写锁。
     //    ⚠️ 这一件原先只在 `will-quit` 的 `shutdown()` 里 `void` 掉，没人等它 ⇒
     //    进程在 terminate 落地前就退了出去，锁文件留在原地（实测：干净退出后锁仍在）。
-    //    放进这个已经 preventDefault 的闸门里才有机会跑完；超时上限与引擎回收共用，
-    //    卡住时到点放行退出（引擎挂住时应用"关不掉"比留孤儿更糟，同下面那段理由）。
+    //    放进这个已经 preventDefault 的闸门里才有机会跑完；卡住时到点放行退出。
     void withTimeout(
-      Promise.allSettled([shutdownTts(), libraryIndexer.cancelIndexTasks()]).then(() => undefined),
+      libraryIndexer.cancelIndexTasks().then(() => undefined),
       SHUTDOWN_GATE_BUDGET_MS
     ).finally(() => {
       app.quit();
@@ -256,18 +250,6 @@ function registerMainProcess(): void {
       properties: ['openFile'],
       filters: [
         { name: 'Yomitan Dictionary', extensions: ['zip'] },
-        { name: 'All Files', extensions: ['*'] }
-      ]
-    })
-  );
-
-  // TTS 设置页「导入本地 .vvm」的选文件对话框（导入本身走 POST /api/tts/models/import）。
-  ipcMain.handle('pick-vvm-model-file', () =>
-    pickPath({
-      title: '选择 VOICEVOX 模型文件',
-      properties: ['openFile'],
-      filters: [
-        { name: 'VOICEVOX Model', extensions: ['vvm'] },
         { name: 'All Files', extensions: ['*'] }
       ]
     })

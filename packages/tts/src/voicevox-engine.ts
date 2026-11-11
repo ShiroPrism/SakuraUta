@@ -1,31 +1,26 @@
 /**
- * `TtsEngine` 接口的 VOICEVOX 实现：薄组合 EngineManager（安装探测/生命周期）
- * 与 EngineClient（HTTP）。角色级声线，style 固定 `ノーマル`（无则第一个）。
+ * `TtsEngine` 接口的 VOICEVOX 实现：纯 HTTP 客户端，不管理引擎生命周期。
+ *
+ * 声线 = `/speakers` 的全部「角色 × 风格」；不再固定ノーマル。
  */
 
 import { isTtsError } from './errors.js';
-import type { VoicevoxEngineManager } from './engine-manager.js';
-import type { EngineStatus, SynthesizeRequest, TtsEngine, Voice } from './types.js';
+import type { EngineStatus, SynthesizeRequest, SynthesizeResult, TtsEngine, Voice } from './types.js';
 import type { VoicevoxEngineClient } from './voicevox-client.js';
 
 export class VoicevoxTtsEngine implements TtsEngine {
   readonly id = 'voicevox';
+  readonly kind = 'local';
 
-  private readonly manager: VoicevoxEngineManager;
   private readonly client: VoicevoxEngineClient;
 
-  constructor(options: { manager: VoicevoxEngineManager; client: VoicevoxEngineClient }) {
-    this.manager = options.manager;
+  constructor(options: { client: VoicevoxEngineClient }) {
     this.client = options.client;
   }
 
   async status(): Promise<EngineStatus> {
-    if (!this.manager.resolveEnginePath()) {
-      return { state: 'not_installed' };
-    }
     try {
-      const version = await this.client.version();
-      return { state: 'online', version };
+      return { state: 'online', version: await this.client.version() };
     } catch (error) {
       if (isTtsError(error) && error.kind === 'engine_offline') {
         return { state: 'offline' };
@@ -34,22 +29,22 @@ export class VoicevoxTtsEngine implements TtsEngine {
     }
   }
 
-  /** 角色级声线清单：style 取 `ノーマル`，无则第一个（design 决策 6）。 */
+  /** 全部角色 × 风格的展平清单；名字带风格，避免同名角色无法区分。 */
   async listVoices(): Promise<Voice[]> {
     const speakers = await this.client.speakers();
-    return speakers.map((speaker) => {
-      const style = speaker.styles.find((item) => item.name === 'ノーマル') ?? speaker.styles[0];
-      return {
+    return speakers.flatMap((speaker) =>
+      speaker.styles.map((style) => ({
         id: String(style.id),
-        name: speaker.name,
-        styleId: style.id,
-        styleName: style.name,
-        speakerUuid: speaker.speakerUuid
-      };
-    });
+        name: `${speaker.name} · ${style.name}`,
+        engineId: 'voicevox' as const,
+        group: speaker.name,
+        styleName: style.name
+      }))
+    );
   }
 
-  synthesize(req: SynthesizeRequest): Promise<Buffer> {
-    return this.client.synthesize(req.text, Number(req.voiceId), req.speed);
+  async synthesize(req: SynthesizeRequest): Promise<SynthesizeResult> {
+    const data = await this.client.synthesize(req.text, Number(req.voiceId), req.speed);
+    return { data, mimeType: 'audio/wav' };
   }
 }

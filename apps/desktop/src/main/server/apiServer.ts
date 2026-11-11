@@ -22,12 +22,7 @@ import {
 } from '../handlers/settingsHandlers.js';
 import {
   handleTtsCacheClearRequest,
-  handleTtsEngineStartRequest,
-  handleTtsModelImportRequest,
-  handleTtsModelInstallRequest,
-  handleTtsModelRestartEngineRequest,
-  handleTtsModelRollbackRequest,
-  handleTtsModelsRequest,
+  handleTtsEnginesRequest,
   handleTtsSpeakRequest,
   handleTtsStatusRequest,
   handleTtsVoicesRequest,
@@ -248,20 +243,18 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     // TTS：与 searchRuntime 同级的独立服务，不进入既有依赖链。
-    // 模型下载进度走「POST 起任务 + GET /api/tts/models 轮询」——与分词词典同一模式。
+    // VOICEVOX 是纯连接引擎（用户自启），这里只有查询 / 合成 / 清缓存。
     const ttsCtx: TtsHandlerContext = {
+      getEngines: () => ttsService.getEngines(),
       getStatus: () => ttsService.getStatus(),
       listVoices: () => ttsService.listVoices(),
       speak: (text) => ttsService.speak(text),
-      startEngine: () => ttsService.startEngine(),
-      getModels: () => ttsService.getModels(),
-      startModelInstall: (name) => ttsService.startModelInstall(name),
-      isInstalling: () => ttsService.isInstalling(),
-      importModel: (sourcePath) => ttsService.importModel(sourcePath),
-      restartEngine: () => ttsService.restartEngine(),
-      rollbackModel: (name) => ttsService.rollbackModel(name),
       clearCache: () => ttsService.clearCache()
     };
+
+    if (await handleTtsEnginesRequest(req, res, ttsCtx)) {
+      return;
+    }
 
     if (await handleTtsStatusRequest(req, res, ttsCtx)) {
       return;
@@ -272,30 +265,6 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleTtsSpeakRequest(req, res, ttsCtx)) {
-      return;
-    }
-
-    if (await handleTtsEngineStartRequest(req, res, ttsCtx)) {
-      return;
-    }
-
-    if (await handleTtsModelsRequest(req, res, ttsCtx)) {
-      return;
-    }
-
-    if (await handleTtsModelInstallRequest(req, res, ttsCtx)) {
-      return;
-    }
-
-    if (await handleTtsModelImportRequest(req, res, ttsCtx)) {
-      return;
-    }
-
-    if (await handleTtsModelRestartEngineRequest(req, res, ttsCtx)) {
-      return;
-    }
-
-    if (await handleTtsModelRollbackRequest(req, res, ttsCtx)) {
       return;
     }
 
@@ -654,14 +623,9 @@ export async function startInProcessApiServer(): Promise<void> {
     closeDictionaryService();
   };
 
-  // dev 终端 Ctrl+C 走 SIGINT，不触发 before-quit（那里才是受保证的 TTS 回收路径）。
-  // 这里 best-effort fire-and-forget：不阻塞既有同步 shutdown()，进程可能在 kill 落地前退出，不保证回收。
-  const shutdownOnSignal = () => {
-    void ttsService.shutdownTts();
-    shutdown();
-  };
-
-  process.on('SIGINT', shutdownOnSignal);
-  process.on('SIGTERM', shutdownOnSignal);
+  // dev 终端 Ctrl+C 走 SIGINT，不触发 before-quit。TTS 没有需要回收的子进程
+  // （VOICEVOX 由用户自己启动），这里只收掉本进程自己的资源。
+  process.on('SIGINT', shutdown);
+  process.on('SIGTERM', shutdown);
   app.on('will-quit', shutdown);
 }

@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -114,5 +115,15 @@ const deployPackageJson = JSON.parse(await readFile(deployPackageJsonPath, 'utf8
 delete deployPackageJson.build;
 delete deployPackageJson.devDependencies;
 await writeFile(deployPackageJsonPath, `${JSON.stringify(deployPackageJson, null, 2)}\n`, 'utf8');
+
+// pnpm deploy --legacy 的平铺副本不携带 workspace 传递依赖的 pnpm patch；
+// 对 node-edge-tts 再应用同一补丁（IPv6 优先 lookup），安装版 edge 才与开发态一致。
+const edgeTtsPatchPath = path.join(repoRoot, 'patches', 'node-edge-tts@1.2.12.patch');
+const deployRequire = createRequire(path.join(deployDir, 'node_modules', '@okashi', 'tts', 'package.json'));
+const deployedEdgeTtsDir = path.dirname(deployRequire.resolve('node-edge-tts/package.json'));
+const deployedEdgeTtsSource = await readFile(path.join(deployedEdgeTtsDir, 'dist', 'edge-tts.js'), 'utf8');
+if (!deployedEdgeTtsSource.includes('okashi: Edge')) {
+  await run('git', ['apply', edgeTtsPatchPath], deployedEdgeTtsDir);
+}
 
 await run(pnpmCommand, ['exec', 'electron-builder', '--win', 'nsis'], __dirname);

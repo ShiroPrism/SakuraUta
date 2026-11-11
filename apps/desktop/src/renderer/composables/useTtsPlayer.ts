@@ -27,7 +27,7 @@ export interface UseTtsPlayerOptions {
 const playingKey = ref('');
 /** 合成中的 key（loading 态）：首次合成实测 ~4.8s 冷载 / 热态 ~1.7s，必须可见。 */
 const synthesizingKey = ref('');
-/** 引擎离线（含未安装）：按钮置灰的判据。刷新时机 = 弹窗/面板挂载、speak 结果、设置页启动引擎后。 */
+/** 当前引擎离线（VOICEVOX 没启动 / 端口不通，或 edge-tts 在线端点不可达）：按钮置灰的判据。刷新时机 = 弹窗/面板挂载、speak 结果、设置页「检测」与切换引擎后。 */
 const engineOffline = ref(false);
 
 let ttsAudio: HTMLAudioElement | null = null;
@@ -126,7 +126,8 @@ const speak = async (text: string, key: string, kind: TtsSpeakKind): Promise<voi
     }
 
     if (!response.ok) {
-      // 503 = 引擎离线（可恢复，UI 据此置灰）；错误正文是 `{ error, code }`。
+      // 503 = 当前引擎离线（VOICEVOX 未启动 / 端口不通，或 edge-tts 端点不可达；可恢复，UI 据此置灰）；
+      // 错误正文是 `{ error, code }`。
       if (response.status === 503) {
         engineOffline.value = true;
       }

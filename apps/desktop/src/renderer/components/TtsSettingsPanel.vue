@@ -5,550 +5,393 @@
 
     <!-- ── 引擎 ── -->
     <div>
-      <div class="mb-1.5 flex items-center justify-between gap-3">
-        <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">VOICEVOX 引擎</h4>
-        <span
-          class="shrink-0 rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
+      <h4 class="mb-2 text-xs font-medium text-[var(--ok-text-secondary)]">引擎</h4>
+
+      <!-- 两个互斥选项不值得各占一张整行卡片：分段控件 + 当前项细节一行。 -->
+      <div
+        class="inline-flex max-w-full items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
+        role="group"
+        aria-label="TTS 引擎"
+      >
+        <label
+          v-for="row in engineRows"
+          :key="row.id"
+          class="relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] px-2.5 text-xs transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
           :class="
-            status?.state === 'online'
-              ? 'bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
-              : 'bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)]'
+            row.active
+              ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+              : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]'
           "
         >
-          {{ stateLabel }}
-        </span>
-      </div>
-
-      <p class="text-xs leading-relaxed text-[var(--ok-text-muted)]">
-        {{ stateDescription }}
-      </p>
-
-      <!-- 引擎路径：手填优先，留空 = 自动探测（注册表 → 默认路径） -->
-      <div class="mt-3 max-w-[520px]">
-        <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="tts-engine-path">引擎路径（手填）</label>
-        <div class="flex gap-2">
-          <div class="relative min-w-0 flex-1">
-            <input
-              id="tts-engine-path"
-              v-model="enginePathDraft"
-              class="h-9 w-full min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-              placeholder="留空则自动探测（如 D:\VOICEVOX\vv-engine\run.exe）"
-              spellcheck="false"
-            />
-            <ClearInputButton v-if="enginePathDraft" label="清空引擎路径" @clear="enginePathDraft = ''" />
-          </div>
-          <button
-            class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-            :disabled="enginePathDraft === enginePath"
-            @click="onSaveEnginePath"
-          >
-            保存
-          </button>
-        </div>
-        <p
-          v-if="status?.enginePath"
-          class="mt-1.5 truncate text-xs text-[var(--ok-text-muted)]"
-          :title="status.enginePath"
-        >
-          当前解析：{{ status.enginePath }}（{{ enginePathSourceLabel }}）
-        </p>
-      </div>
-
-      <div class="mt-3 flex flex-wrap items-center gap-2">
-        <button
-          v-if="status?.state === 'offline'"
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-          :disabled="isStartingEngine"
-          @click="onStartEngine"
-        >
-          <LoaderCircle v-if="isStartingEngine" class="size-3.5 animate-spin" aria-hidden="true" />
-          <Play v-else class="size-3.5" aria-hidden="true" />
-          {{ isStartingEngine ? '启动中…' : '启动引擎' }}
-        </button>
-        <a
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
-          href="https://github.com/VOICEVOX/voicevox/releases"
-          target="_blank"
-          rel="noreferrer"
-        >
-          <ExternalLink class="size-3.5" aria-hidden="true" />
-          下载 VOICEVOX
-        </a>
-      </div>
-    </div>
-
-    <!-- ── 角色与语速 ── -->
-    <div>
-      <h4 class="mb-3 text-xs font-medium text-[var(--ok-text-secondary)]">角色与语速</h4>
-      <div class="space-y-4">
-        <div class="flex items-center justify-between gap-6">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">角色</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-              {{ status?.state === 'online' ? '本应用固定使用ノーマル风格。' : '引擎在线后可选。' }}
-            </p>
-          </div>
-          <Select
-            class="shrink-0"
-            :model-value="effectiveVoiceId"
-            :disabled="status?.state !== 'online' || voices.length === 0"
-            @update:model-value="(v) => onSaveTtsSettings({ voiceId: String(v) })"
-          >
-            <SelectTrigger class="w-[200px] justify-between" aria-label="TTS 角色">
-              <SelectValue placeholder="未连接引擎" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="voice in voices" :key="voice.id" :value="voice.id">
-                {{ voice.name }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <div class="flex items-center justify-between gap-6">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">语速</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读；音量另见『音量补偿』。</p>
-          </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <input
-              :value="speedDraft"
-              type="range"
-              min="0.5"
-              max="2.0"
-              step="0.05"
-              class="w-40 accent-[var(--ok-brand)]"
-              :aria-label="`朗读语速 ${speedDraft.toFixed(2)} 倍`"
-              @input="(e) => onSpeedInput(Number((e.target as HTMLInputElement).value))"
-            />
-            <span class="w-12 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
-              {{ speedDraft.toFixed(2) }}x
-            </span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- ── 角色模型 ── -->
-    <div>
-      <div class="mb-1.5 flex items-center justify-between gap-3">
-        <div class="flex items-center gap-0">
-          <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">角色模型</h4>
-          <div class="group relative shrink-0">
-            <button
-              type="button"
-              class="grid size-6 place-items-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="角色模型说明"
-              aria-describedby="tts-model-help"
-            >
-              <Info class="size-3.5" aria-hidden="true" />
-            </button>
-            <div
-              id="tts-model-help"
-              role="tooltip"
-              class="pointer-events-none absolute top-full left-0 z-50 mt-2 hidden w-[260px] rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-2.5 text-xs leading-relaxed text-[var(--ok-text-secondary)] shadow-[0_4px_14px_rgba(0,0,0,0.28)] group-hover:block group-focus-within:block"
-            >
-              语音模型决定可用角色；安装或导入后需要重启引擎才生效。官方清单按引擎 CORE 版本匹配（release tag 即 CORE
-              版本号）——
-              装错配模型会让引擎角色枚举直接不可用。本地已有的模型不会被覆盖下载（引擎自带模型与官方仓库文件可能来自不同构建，属正常现象）。
-              官方映射表未覆盖的模型不显示角色名，回退为通用文案。
-            </div>
-          </div>
-        </div>
-        <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">{{ manifestMetaLabel }}</span>
-      </div>
-
-      <p v-if="models" class="text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ summaryText }}</p>
-      <p v-else-if="isLoadingModels" class="py-1 text-xs text-[var(--ok-text-muted)]">加载模型清单中…</p>
-      <p v-if="manifestFallbackWarning" class="mt-1 text-xs leading-relaxed text-[var(--ok-danger)]" role="alert">
-        {{ manifestFallbackWarning }}
-      </p>
-      <!-- core 版本未知（引擎离线）→ 清单只能按 latest 展示，无法核对兼容性：
-           下载整体禁用（把已知的炸引擎路径递给用户不行），启动引擎后自动解禁。 -->
-      <p v-if="downloadGate.reason" class="mt-1 text-xs leading-relaxed text-[var(--ok-text-secondary)]" role="status">
-        下载已禁用：{{ downloadGate.reason }}
-      </p>
-
-      <!-- 安装完成提示 + 代为重启 -->
-      <div
-        v-if="pendingRestartName"
-        class="mt-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-        role="status"
-      >
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-        <p class="min-w-0 flex-1 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-          「{{ pendingRestartName }}」已安装，重启引擎后生效。
-        </p>
-        <button
-          class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-          :disabled="isRestartingEngine"
-          @click="restartEngine"
-        >
-          <RefreshCw class="size-3" aria-hidden="true" :class="{ 'animate-spin': isRestartingEngine }" />
-          代为重启
-        </button>
-      </div>
-
-      <!-- 重启后健康检查结果：自动回滚成功（模型与引擎 core 不兼容） -->
-      <div
-        v-if="lastRestartOutcome?.result === 'rolled_back'"
-        class="mt-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-        role="status"
-      >
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-        <div class="min-w-0 flex-1 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-          <p>
-            「{{ lastRestartOutcome.model }}」与引擎 core 版本不兼容（重启后角色枚举异常），已自动移出并重启引擎恢复。
-          </p>
-          <p v-if="lastRestartOutcome.quarantinePath" class="mt-1 break-all text-[var(--ok-text-muted)]">
-            隔离位置（文件保留，可自行排查）：{{ lastRestartOutcome.quarantinePath }}
-          </p>
-        </div>
-      </div>
-
-      <!-- 重启后健康检查失败且回滚无效：需要用户手动处理 -->
-      <div
-        v-else-if="lastRestartOutcome?.result === 'engine_broken'"
-        class="mt-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-        role="alert"
-      >
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-danger)]" aria-hidden="true" />
-        <div class="min-w-0 flex-1 text-xs leading-relaxed">
-          <p class="text-[var(--ok-danger)]">
-            引擎角色枚举（/speakers）异常{{
-              lastRestartOutcome.model ? `，且移出「${lastRestartOutcome.model}」后仍未恢复` : ''
-            }}，需要手动处理。
-          </p>
-          <p v-if="lastRestartOutcome.modelDir" class="mt-1 break-all text-[var(--ok-text-muted)]">
-            引擎 model 目录：{{ lastRestartOutcome.modelDir }}
-          </p>
-          <p v-if="lastRestartOutcome.quarantinePath" class="break-all text-[var(--ok-text-muted)]">
-            已隔离文件：{{ lastRestartOutcome.quarantinePath }}
-          </p>
-          <p v-if="lastRestartOutcome.reason" class="mt-1 break-all text-[var(--ok-text-muted)]">
-            原因：{{ lastRestartOutcome.reason }}
-          </p>
-        </div>
-      </div>
-
-      <!-- 用户自启引擎：无法代验证，提供「回滚该模型」的自救入口 -->
-      <div
-        v-else-if="rollbackTargetName"
-        class="mt-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-      >
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-        <p class="min-w-0 flex-1 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-          重启后若角色列表异常（引擎 /speakers 报错），可回滚「{{
-            rollbackTargetName
-          }}」：移入隔离目录并保留，便于排查。
-        </p>
-        <button
-          class="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-          :disabled="isRollingBack"
-          :aria-label="`回滚模型 ${rollbackTargetName}`"
-          @click="onRollbackModel"
-        >
-          <FolderInput class="size-3" aria-hidden="true" />
-          {{ isRollingBack ? '回滚中…' : '回滚该模型' }}
-        </button>
-      </div>
-
-      <p v-if="models?.error" class="mt-2 text-xs text-[var(--ok-text-muted)]">
-        官方清单拉取失败：{{ models.error }}（本地已安装的模型不受影响）
-      </p>
-      <ul v-if="missingModelsList.length > 0" class="mt-2 divide-y divide-[var(--ok-divider)]">
-        <li v-for="model in missingModelsList" :key="model.name" class="flex items-start gap-3 py-2">
-          <PackageOpen class="mt-0.5 size-4 shrink-0 text-[var(--ok-text-disabled)]" aria-hidden="true" />
-          <div class="min-w-0 flex-1">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">{{ missingModelLabel(model) }}</p>
-            <p v-if="missingModelHint(model)" class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-              {{ missingModelHint(model) }}
-            </p>
-
-            <!-- 该项正在下载：阶段 + 进度条（进度条不是动作，沿用既有 token） -->
-            <div v-if="isModelInstalling(model.name)" class="mt-1.5">
-              <div class="h-1 w-full max-w-[280px] overflow-hidden rounded-full bg-[var(--ok-surface-3)]">
-                <div
-                  class="h-full rounded-full bg-[var(--ok-brand)] transition-[width] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
-                  :style="{ width: `${installProgressWidth}%` }"
-                />
-              </div>
-              <p class="mt-1 text-xs text-[var(--ok-text-muted)] tabular-nums">{{ installProgressText }}</p>
-            </div>
-            <p v-else-if="installErrorFor(model.name)" class="mt-1 text-xs text-[var(--ok-danger)]">
-              {{ installErrorFor(model.name) }}
-            </p>
-          </div>
-
-          <button
-            class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-            :disabled="isInstalling || !downloadGate.allowed"
-            :title="downloadGate.reason ?? undefined"
-            :aria-label="`下载模型包 ${missingModelLabel(model)}`"
-            @click="installModel(model.name)"
-          >
-            <Download class="size-3.5" aria-hidden="true" />
-            {{ model.sizeBytes > 0 ? `下载 ${formatSize(model.sizeBytes)}` : '下载' }}
-          </button>
-        </li>
-      </ul>
-      <p
-        v-else-if="models && !models.error && status?.state !== 'not_installed'"
-        class="mt-2 text-xs text-[var(--ok-text-muted)]"
-      >
-        {{ modelsEmptyStateText(models.manifestTag) }}
-      </p>
-
-      <div v-if="models && models.models.length > 0" class="mt-2">
-        <button
-          type="button"
-          class="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md px-1.5 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
-          :aria-expanded="diagnosticsOpen"
-          aria-controls="tts-model-diagnostics"
-          @click="diagnosticsOpen = !diagnosticsOpen"
-        >
-          <ChevronDown
-            class="size-3.5 transition-transform duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
-            :class="{ 'rotate-180': diagnosticsOpen }"
-            aria-hidden="true"
+          <input
+            type="radio"
+            class="sr-only"
+            name="tts-engine"
+            :value="row.id"
+            :checked="row.active"
+            :disabled="isSwitchingEngine"
+            @change="onSelectEngine(row.id)"
           />
-          模型明细（诊断）
-        </button>
-
-        <ul
-          v-if="models"
-          v-show="diagnosticsOpen"
-          id="tts-model-diagnostics"
-          class="mt-1 divide-y divide-[var(--ok-divider)]"
-        >
-          <li v-for="model in models.models" :key="model.name" class="flex items-start gap-3 py-2">
-            <PackageOpen
-              class="mt-0.5 size-4 shrink-0"
-              :class="model.state === 'installed' ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
+          <span class="min-w-0 truncate">{{ row.label }}</span>
+          <!-- 在线引擎没有「连接」这回事，状态只留给按端口连接的 VOICEVOX。 -->
+          <span
+            v-if="row.id === 'voicevox'"
+            class="inline-flex shrink-0 items-center gap-1 text-[11px]"
+            :class="row.online ? 'text-[var(--ok-text-secondary)]' : 'text-[var(--ok-text-muted)]'"
+          >
+            <span
+              class="size-1.5 rounded-full"
+              :class="row.online ? 'bg-[var(--ok-brand)]' : 'bg-[var(--ok-text-disabled)]'"
               aria-hidden="true"
             />
-            <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span
-                  class="text-[13px] tabular-nums"
-                  :class="
-                    model.state === 'missing' ? 'text-[var(--ok-text-disabled)]' : 'text-[var(--ok-text-primary)]'
-                  "
-                >
-                  {{ model.name }}
-                </span>
-                <span
-                  class="rounded-[4px] px-1.5 py-0.5 text-[11px] leading-none"
-                  :class="modelStateBadgeClass(model.state)"
-                >
-                  {{ modelStateLabel(model.state) }}
-                </span>
-              </div>
-              <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-                {{ diagnosticsCharacterLabel(model)
-                }}<template v-if="model.sizeBytes > 0"> · {{ formatSize(model.sizeBytes) }}</template>
-              </p>
-            </div>
-          </li>
-        </ul>
+            {{ row.stateLabel }}
+          </span>
+        </label>
       </div>
 
-      <div class="mt-2">
-        <button
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-          :disabled="isImporting || isInstalling"
-          @click="importModel"
-        >
-          <FolderInput class="size-3.5" aria-hidden="true" />
-          {{ isImporting ? '导入中…' : '导入本地模型' }}
-        </button>
-      </div>
+      <!-- VOICEVOX：主机固定、端口可改；启动客户端或改端口后点「检测」重连。 -->
+      <template v-if="activeRow.id === 'voicevox'">
+        <div class="mt-3 flex items-center gap-1.5">
+          <span class="shrink-0 text-xs tabular-nums text-[var(--ok-text-secondary)]">127.0.0.1:</span>
+          <input
+            id="tts-engine-port"
+            v-model="portDraft"
+            class="h-8 w-[88px] min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] text-[var(--ok-text-primary)] tabular-nums outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+            inputmode="numeric"
+            placeholder="50021"
+            spellcheck="false"
+            aria-label="VOICEVOX 端口"
+            :aria-invalid="portError ? 'true' : undefined"
+            @keydown.enter.prevent="onDetect"
+          />
+          <button
+            class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+            :disabled="isChecking"
+            @click="onDetect"
+          >
+            <LoaderCircle v-if="isChecking" class="size-3.5 animate-spin" aria-hidden="true" />
+            <RefreshCw v-else class="size-3.5" aria-hidden="true" />
+            {{ isChecking ? '检测中…' : '检测' }}
+          </button>
+        </div>
+        <p v-if="portError" class="mt-1.5 text-xs text-[var(--ok-danger)]" role="alert">{{ portError }}</p>
+        <p v-if="!activeRow.online" class="mt-1.5 text-xs text-[var(--ok-text-secondary)]">
+          请先启动 VOICEVOX，然后点「检测」。
+        </p>
+        <p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[var(--ok-text-muted)]">
+          <span>模型与 CPU/GPU 由客户端管理</span>
+          <span aria-hidden="true">·</span>
+          <a
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]"
+            href="https://voicevox.hiroshiba.jp/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <Globe class="size-3.5" aria-hidden="true" />
+            官网
+          </a>
+          <span aria-hidden="true">·</span>
+          <a
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]"
+            href="https://github.com/VOICEVOX/voicevox"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <GitBranch class="size-3.5" aria-hidden="true" />
+            GitHub
+          </a>
+        </p>
+      </template>
+
+      <!-- edge：零配置在线端点，没有端口、密钥或可检测的连接。 -->
+      <p v-else class="mt-3 max-w-[520px] text-xs leading-relaxed text-[var(--ok-text-muted)]">
+        在线合成，需要网络；微软 Edge「朗读」端点非官方，可能因网络或服务变更而失败。
+      </p>
     </div>
 
-    <!-- ── 合成缓存 ── -->
-    <div class="flex items-center justify-between gap-6">
-      <div class="min-w-0">
-        <p class="text-[13px] text-[var(--ok-text-primary)]">合成缓存</p>
-        <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-          朗读过的文本按角色/语速缓存为音频文件；清空后下次朗读重新合成。
-        </p>
-      </div>
-      <div class="flex shrink-0 items-center gap-2">
-        <span v-if="cacheClearedCount !== null" class="text-xs text-[var(--ok-text-muted)] tabular-nums">
-          已清空 {{ cacheClearedCount }} 个
-        </span>
-        <button
-          class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-          :disabled="isClearingCache"
-          @click="clearCache"
+    <!-- ── 声音 / 语速 / 缓存：三行同类设置共用一列，不再各自套标题 ── -->
+    <div class="divide-y divide-[var(--ok-divider)]">
+      <!-- 声音：VOICEVOX 声音多到需要搜索，搜索放在弹层内部；edge 只有两个日语声音，用普通下拉。 -->
+      <div class="flex items-center justify-between gap-6 py-3 first:pt-0">
+        <div class="min-w-0">
+          <p class="text-[13px] text-[var(--ok-text-primary)]">声音</p>
+          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ voiceHint }}</p>
+        </div>
+        <TtsVoicePicker
+          v-if="currentEngineId === 'voicevox'"
+          :voices="engineVoices"
+          :model-value="effectiveVoiceId"
+          :disabled="engineVoices.length === 0"
+          :placeholder="voiceSelectPlaceholder"
+          aria-label="TTS 声音"
+          @update:model-value="onVoiceChange"
+        />
+        <Select
+          v-else
+          class="shrink-0"
+          :model-value="effectiveVoiceId"
+          :disabled="engineVoices.length === 0"
+          @update:model-value="onVoiceChange"
         >
-          <Trash2 class="size-3.5" aria-hidden="true" />
-          清空缓存
-        </button>
+          <SelectTrigger class="w-[220px] justify-between" aria-label="TTS 声音">
+            <SelectValue :placeholder="voiceSelectPlaceholder" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="voice in engineVoices" :key="voice.id" :value="voice.id">
+              {{ voice.name }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+
+      <div class="flex items-center justify-between gap-6 py-3">
+        <div class="min-w-0">
+          <p class="text-[13px] text-[var(--ok-text-primary)]">语速</p>
+          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读；音量另见『音量补偿』。</p>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <input
+            :value="speedDraft"
+            type="range"
+            min="0.5"
+            max="2.0"
+            step="0.05"
+            class="w-40 accent-[var(--ok-brand)]"
+            :aria-label="`朗读语速 ${speedDraft.toFixed(2)} 倍`"
+            @input="(e) => onSpeedInput(Number((e.target as HTMLInputElement).value))"
+          />
+          <span class="w-12 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
+            {{ speedDraft.toFixed(2) }}x
+          </span>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-6 py-3">
+        <div class="min-w-0">
+          <p class="text-[13px] text-[var(--ok-text-primary)]">合成缓存</p>
+          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+            朗读过的文本按引擎 / 声音 / 语速缓存为音频文件；清空后下次朗读重新合成。
+          </p>
+        </div>
+        <div class="flex shrink-0 items-center gap-2">
+          <span v-if="cacheClearedCount !== null" class="text-xs text-[var(--ok-text-muted)] tabular-nums">
+            已清空 {{ cacheClearedCount }} 个
+          </span>
+          <button
+            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+            :disabled="isClearingCache"
+            @click="clearCache"
+          >
+            <Trash2 class="size-3.5" aria-hidden="true" />
+            清空缓存
+          </button>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
-import {
-  ChevronDown,
-  Download,
-  ExternalLink,
-  FolderInput,
-  Info,
-  LoaderCircle,
-  PackageOpen,
-  Play,
-  RefreshCw,
-  Trash2,
-  TriangleAlert
-} from '@lucide/vue';
+import { computed, onActivated, onUnmounted, ref, watch } from 'vue';
+import { GitBranch, Globe, LoaderCircle, RefreshCw, Trash2 } from '@lucide/vue';
 
-import type { TtsSettingsPatch } from '@shared/types/tts.js';
-import { ClearInputButton } from './ui/input';
+import type { TtsEngineId, TtsSettings, TtsSettingsPatch, TtsVoice } from '@shared/types/tts.js';
+import TtsVoicePicker from './TtsVoicePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { useTtsEngine } from '../composables/useTtsEngine.js';
+import { ttsEngineLabel, useTtsEngine } from '../composables/useTtsEngine.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
-import { resolveModelDownloadGate, type TtsModelDownloadGate } from '../utils/ttsModelDownload.js';
-import {
-  diagnosticsCharacterLabel,
-  installedModelCount,
-  missingModelHint,
-  missingModelLabel,
-  missingModels,
-  modelStateBadgeClass,
-  modelStateLabel,
-  modelsEmptyStateText,
-  roleSummaryText
-} from '../utils/ttsModelDisplay.js';
 
 /**
  * 设置页「语音合成」section 的内容面板。
  *
- * 分工：引擎/角色/模型/缓存的**运行时数据**自持（useTtsEngine，与 DictionaryManager /
- * TokenizerDictionaryPanel 对设置页子面板的既有模式一致）；TTS **设置本体**
- * （enginePath / voiceId / speed）归 useSettings 所有，经 props 进来、
- * `onSaveTtsSettings` 回写（patch 语义，服务端回包为最新值）。
+ * 分工：engines / 连接状态 / 声音 / 缓存的**运行时数据**自持（useTtsEngine，与
+ * DictionaryManager / TokenizerDictionaryPanel 对设置页子面板的既有模式一致）；
+ * TTS **设置本体**（engineId / voiceByEngine / speed / voicevox.port）归 useSettings
+ * 所有，经 `settings` prop 进来、`onSaveTtsSettings` 回写（patch 语义，服务端回包为最新值）。
+ *
+ * 两个引擎（ADR-0058）：VOICEVOX 是本地纯客户端（端口 + 检测，不代启动引擎、不探测
+ * 安装路径、不管理角色模型）；edge-tts 是零安装在线端点（没有端口与 key，也没有可
+ * 手动检测的连接）。同一时刻只有一个当前引擎：引擎行单选即切换、立即落盘，
+ * 声音按引擎各自记忆（`voiceByEngine`）。
  */
 
 interface Props {
-  enginePath: string;
-  voiceId: string;
-  speed: number;
+  settings: TtsSettings;
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
 }
 
 const props = defineProps<Props>();
 
 const {
+  engines,
   status,
   voices,
-  models,
-  install,
-  isInstalling,
-  pendingRestartName,
-  isLoadingModels,
-  isStartingEngine,
-  isRestartingEngine,
-  isRollingBack,
-  isImporting,
-  isClearingCache,
-  cacheClearedCount,
-  lastRestartOutcome,
   error: engineError,
   notice,
+  isChecking,
+  isClearingCache,
+  cacheClearedCount,
   loadAll,
-  loadStatus,
-  startEngine,
-  installModel,
-  importModel,
-  restartEngine,
-  rollbackModel,
   clearCache
 } = useTtsEngine();
 
 const ttsPlayer = useTtsPlayer();
 
-onMounted(() => {
+// 设置页在 KeepAlive 子树里：每次回到设置页都静默重取一次，
+// 替代 edge-tts 已移除的手动「检测」（网络恢复后声音列表会自己回来）。
+onActivated(() => {
   void loadAll();
 });
 
-// ── 引擎状态文案 ─────────────────────────────────────────────────────────────
+// ── 引擎行 ───────────────────────────────────────────────────────────────────
 
-const stateLabel = computed(() => {
-  switch (status.value?.state) {
-    case 'online':
-      return '在线';
-    case 'offline':
-      return '未运行';
-    case 'not_installed':
-      return '未安装';
-    default:
-      return '检测中…';
-  }
-});
+/** 固定顺序：默认的在线 edge-tts 在前、本地 VOICEVOX 在后（不跟服务端数组顺序）。 */
+const ENGINE_ORDER: readonly TtsEngineId[] = ['edge', 'voicevox'];
 
-const stateDescription = computed(() => {
-  switch (status.value?.state) {
-    case 'online':
-      return `引擎运行中（版本 ${status.value?.version ?? '未知'}），朗读按钮可用。`;
-    case 'offline':
-      return '引擎已安装但未运行；点击「启动引擎」后朗读按钮恢复可用。';
-    case 'not_installed':
-      return '未检测到 VOICEVOX 引擎；请从官方发布页安装，或在上方手填引擎路径。';
-    default:
-      return '正在检测引擎状态…';
-  }
-});
+/** 切换引擎正在落盘：期间禁用单选，避免连点把请求排成一串。 */
+const isSwitchingEngine = ref(false);
 
-const enginePathSourceLabel = computed(() => {
-  switch (status.value?.enginePathSource) {
-    case 'manual':
-      return '手填';
-    case 'registry':
-      return '注册表探测';
-    case 'default':
-      return '默认路径';
-    default:
-      return '';
-  }
-});
+const engineRows = computed(() =>
+  ENGINE_ORDER.map((id) => {
+    const summary = engines.value.find((engine) => engine.id === id) ?? null;
+    const active = props.settings.engineId === id;
+    // 当前引擎以 `/api/tts/status` 为准（它反映端口改过之后的最新探测）；
+    // 非当前引擎只有清单里的状态可用。
+    const state = (active ? status.value?.state : undefined) ?? summary?.state ?? 'offline';
+    const online = state === 'online';
+    return {
+      id,
+      label: summary?.label ?? ttsEngineLabel(id),
+      active,
+      online,
+      stateLabel: online ? '已连接' : '未连接'
+    };
+  })
+);
 
-// ── 引擎路径（手填，保存后重测状态）────────────────────────────────────────────
+const activeRow = computed(() => engineRows.value.find((row) => row.active) ?? engineRows.value[0]);
 
-const enginePathDraft = ref(props.enginePath);
+// ── VOICEVOX 端口 + 检测 ────────────────────────────────────────────────────
+
+const portDraft = ref(String(props.settings.voicevox.port));
 watch(
-  () => props.enginePath,
+  () => props.settings.voicevox.port,
   (value) => {
-    enginePathDraft.value = value;
+    portDraft.value = String(value);
   }
 );
 
-const onSaveEnginePath = async () => {
-  const saved = await props.onSaveTtsSettings({ enginePath: enginePathDraft.value.trim() });
-  if (saved) {
-    await loadStatus();
+const portError = ref('');
+
+/**
+ * VOICEVOX「检测」= 真的重新请求：端口有改动先落盘（`POST /api/settings/tts`），
+ * 再重拉 engines / status / voices，最后同步朗读按钮的置灰状态（单例 engineOffline）。
+ * 连不上不是错误路径（本地引擎没启动是常态），由徽标与下方引导文案表达。
+ */
+const onDetect = async (): Promise<void> => {
+  const port = Number(portDraft.value.trim());
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    portError.value = '端口需为 1–65535 的整数';
+    return;
   }
-};
-
-// ── 启动引擎：成功后同步朗读按钮的置灰状态（单例 engineOffline）────────────────
-
-const onStartEngine = async () => {
-  await startEngine();
+  portError.value = '';
+  if (port !== props.settings.voicevox.port) {
+    const saved = await props.onSaveTtsSettings({ voicevox: { port } });
+    if (!saved) {
+      return;
+    }
+  }
+  await loadAll({ feedback: true, feedbackEngineId: 'voicevox' });
   await ttsPlayer.refreshEngineState();
 };
 
-// ── 声线：voiceId 空串 = 服务端取第一个角色（下拉回显同一个有效值，不主动落盘）───
+/**
+ * 单选 = 切换当前引擎：先落盘 `engineId`（失败就保持原选择），再重拉当前引擎的
+ * status / voices 并同步朗读按钮置灰态。
+ */
+const onSelectEngine = async (id: TtsEngineId): Promise<void> => {
+  if (id === props.settings.engineId || isSwitchingEngine.value) {
+    return;
+  }
+  isSwitchingEngine.value = true;
+  try {
+    const saved = await props.onSaveTtsSettings({ engineId: id });
+    if (!saved) {
+      return;
+    }
+    await loadAll();
+    await ttsPlayer.refreshEngineState();
+  } finally {
+    isSwitchingEngine.value = false;
+  }
+};
 
-const effectiveVoiceId = computed(() => props.voiceId || (voices.value[0]?.id ?? ''));
+// ── 声音：随当前引擎（搜索与分组在选择器内）──────────────────────────────────
+
+const currentEngineId = computed<TtsEngineId>(() => props.settings.engineId);
+
+/**
+ * 只认当前引擎的声音：切换引擎后 `voices` 可能还留着上一条回包（loadAll 尚未回来），
+ * 用 `TtsVoice.engineId` 过滤比「等下一次刷新」稳。
+ */
+const engineVoices = computed<TtsVoice[]>(() =>
+  voices.value.filter((voice) => voice.engineId === currentEngineId.value)
+);
+
+/** 已保存的声音；不存在于当前引擎清单时（换了端口 / 声音被移除）不认。 */
+const storedVoiceId = computed(() => props.settings.voiceByEngine[currentEngineId.value] ?? '');
+
+/**
+ * 下拉的回显值：已保存的声音存在就用它，否则回落第一个声音
+ * （与主进程合成时的回落口径一致；不主动落盘，用户选了才写）。
+ */
+const effectiveVoiceId = computed(() => {
+  const stored = storedVoiceId.value;
+  if (stored && engineVoices.value.some((voice) => voice.id === stored)) {
+    return stored;
+  }
+  return engineVoices.value[0]?.id ?? '';
+});
+
+/** 触发框占位：离线与「已连接但没取到声音」是两种不同的空，不能共用一句。 */
+const voiceSelectPlaceholder = computed(() => {
+  if (!activeRow.value.online) {
+    return '未连接引擎';
+  }
+  return engineVoices.value.length === 0 ? '暂无声音' : '选择声音';
+});
+
+const voiceHint = computed(() => {
+  const engineId = currentEngineId.value;
+  if (!activeRow.value.online) {
+    return engineId === 'edge' ? '连接后可选择日语在线声音。' : '连接后可选择全部「角色 · 风格」。';
+  }
+  if (engineVoices.value.length === 0) {
+    return engineId === 'edge'
+      ? '这次没有取到在线声音；重新进入设置页会再次获取。'
+      : '引擎已连接，但没有可用声音；请在 VOICEVOX 中确认已安装角色模型。';
+  }
+  return engineId === 'edge'
+    ? `共 ${engineVoices.value.length} 个日语在线声音。`
+    : `共 ${engineVoices.value.length} 个声音，按角色分组。`;
+});
+
+const onVoiceChange = (value: unknown) => {
+  const id = String(value ?? '');
+  if (!id || id === storedVoiceId.value) {
+    return;
+  }
+  // 只发当前引擎的槽位：服务端对 voiceByEngine 按字段浅合并，不必回传整份映射。
+  const patch: TtsSettingsPatch =
+    currentEngineId.value === 'edge' ? { voiceByEngine: { edge: id } } : { voiceByEngine: { voicevox: id } };
+  void props.onSaveTtsSettings(patch);
+};
 
 // ── 语速：拖动实时显示，300ms 防抖后落盘（实时存 /api/settings/tts）─────────────
 
-const speedDraft = ref(props.speed);
+const speedDraft = ref(props.settings.speed);
 watch(
-  () => props.speed,
+  () => props.settings.speed,
   (value) => {
     speedDraft.value = value;
   }
@@ -576,131 +419,4 @@ onUnmounted(() => {
     speedSaveTimer = null;
   }
 });
-
-// ── 角色模型清单 ─────────────────────────────────────────────────────────────
-
-/**
- * 主视图只呈现角色摘要 + 缺失包；文件级明细收进诊断折叠。
- * 角色名来自官方 README 生成映射（best-effort），「角色可用数」只认 `/speakers`。
- */
-const diagnosticsOpen = ref(false);
-
-const missingModelsList = computed(() => (models.value ? missingModels(models.value.models) : []));
-
-const summaryText = computed(() =>
-  roleSummaryText({
-    modelCount: models.value ? installedModelCount(models.value.models) : 0,
-    voiceCount: status.value?.state === 'online' ? voices.value.length : null,
-    engineState: status.value?.state ?? null
-  })
-);
-
-/** 清单 tag + 匹配来源（core-matched / latest-fallback），完整解释在 Info 浮层。 */
-const manifestMetaLabel = computed(() => {
-  const payload = models.value;
-  if (!payload?.manifestTag) {
-    return '';
-  }
-  const source =
-    payload.manifestSource === 'core-matched'
-      ? '已匹配'
-      : payload.manifestSource === 'latest-fallback'
-        ? '回落 latest'
-        : '';
-  return `清单 ${payload.manifestTag}${source ? ` · ${source}` : ''}`;
-});
-
-const manifestFallbackWarning = computed(() => {
-  const payload = models.value;
-  if (!payload || payload.manifestSource !== 'latest-fallback') {
-    return '';
-  }
-  return payload.engineCoreVersion
-    ? `未找到与引擎 core ${payload.engineCoreVersion} 匹配的官方清单，已回落到 latest（${payload.manifestTag ?? '未知 tag'}，可能不兼容）。安装后会自动做角色枚举健康检查，失败将自动移出该模型并恢复。`
-    : '引擎离线，无法探测 CORE 版本，清单暂按 latest 展示（可能不兼容）；启动引擎后将按 core 版本重新匹配。';
-});
-
-/**
- * 整份清单共用的下载闸门（纯判定在 `utils/ttsModelDownload.ts`，断言见
- * `apps/desktop/tests/tts-model-download.test.mjs`）：判据 `manifestSource` /
- * `engineCoreVersion` 都是清单级的，逐项调用结果一致，state 取可下载态即可。
- * 引擎在线但 tag 404 回落 latest（engineCoreVersion 有值）→ 仍允许（知情选择，
- * 上面的警示文案保留）；引擎离线（engineCoreVersion 为空）→ 禁止。
- * 清单未加载时按「不拦」处理 —— 此时没有下载行可渲染。
- */
-const downloadGate = computed<TtsModelDownloadGate>(() => {
-  const payload = models.value;
-  if (!payload) {
-    return { allowed: true, reason: null };
-  }
-  const gate = resolveModelDownloadGate({
-    state: 'missing',
-    manifestSource: payload.manifestSource,
-    engineCoreVersion: payload.engineCoreVersion
-  });
-  // 没有可下载行（清单拉取失败 / 引擎未安装 → models 为空）时不展示禁用原因 ——
-  // 没有按钮可禁，再报「下载已禁用」是噪音（清单失败已有自己的错误行）。
-  // 可下载态只有 missing（只补缺、不覆盖：本地已存在一律 installed，无下载动作）。
-  const hasDownloadable = payload.models.some((model) => model.state === 'missing');
-  return hasDownloadable ? gate : { allowed: gate.allowed, reason: null };
-});
-
-/** restart_required（用户自启引擎）时服务端带回的模型名 = 回滚按钮的目标。 */
-const rollbackTargetName = computed(() =>
-  lastRestartOutcome.value?.result === 'restart_required' ? lastRestartOutcome.value.model : null
-);
-
-const onRollbackModel = () => {
-  const name = rollbackTargetName.value;
-  if (!name) {
-    return;
-  }
-  void rollbackModel(name);
-};
-
-const isModelInstalling = (name: string): boolean => Boolean(install.value?.running) && install.value?.name === name;
-
-const installErrorFor = (name: string): string | null =>
-  !install.value?.running && install.value?.name === name ? install.value.error : null;
-
-const installPhaseLabel = computed(() => {
-  switch (install.value?.phase) {
-    case 'checking':
-      return '预检中';
-    case 'downloading':
-      return '下载中';
-    case 'verifying':
-      return '校验中';
-    case 'installing':
-      return '安装中';
-    default:
-      return '进行中';
-  }
-});
-
-/** 总字节未知（percent = -1）时用不确定态（来回 30%），不假装知道百分比。 */
-const installProgressWidth = computed(() => {
-  const percent = install.value?.percent ?? -1;
-  return percent >= 0 ? percent : 30;
-});
-
-const installProgressText = computed(() => {
-  const snapshot = install.value;
-  if (!snapshot) {
-    return '';
-  }
-  if (snapshot.percent >= 0 && snapshot.totalBytes > 0) {
-    return `${installPhaseLabel.value} ${snapshot.percent}% · ${formatSize(snapshot.receivedBytes)} / ${formatSize(snapshot.totalBytes)}`;
-  }
-  return snapshot.receivedBytes > 0
-    ? `${installPhaseLabel.value} · 已下载 ${formatSize(snapshot.receivedBytes)}`
-    : `${installPhaseLabel.value}…`;
-});
-
-const formatSize = (bytes: number): string => {
-  if (!bytes || bytes <= 0) {
-    return '';
-  }
-  return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)}GB` : `${(bytes / 1e6).toFixed(1)}MB`;
-};
 </script>

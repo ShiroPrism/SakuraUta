@@ -17,9 +17,7 @@
           :anki-connect-url="ankiConnectUrl"
           :anki-deck-name="ankiDeckName"
           :anki-note-type="ankiNoteType"
-          :tts-engine-path="ttsEnginePath"
-          :tts-voice-id="ttsVoiceId"
-          :tts-speed="ttsSpeed"
+          :tts-settings="ttsSettings"
           :song-volume-trim-db="songVolumeTrimDb"
           :video-volume-trim-db="videoVolumeTrimDb"
           :tts-volume-trim-db="ttsVolumeTrimDb"
@@ -58,7 +56,7 @@
 import { ref } from 'vue';
 import SettingsPanel from '../components/SettingsPanel.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
-import type { TtsSettingsPatch } from '@shared/types/tts.js';
+import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 
 type ThemeMode = 'dark' | 'light';
 type BackgroundMode = 'album-cover' | 'flat';
@@ -81,9 +79,7 @@ interface Props {
   ankiConnectUrl: string;
   ankiDeckName: string;
   ankiNoteType: string;
-  ttsEnginePath: string;
-  ttsVoiceId: string;
-  ttsSpeed: number;
+  ttsSettings: TtsSettings;
   /** 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
   songVolumeTrimDb: number;
   videoVolumeTrimDb: number;

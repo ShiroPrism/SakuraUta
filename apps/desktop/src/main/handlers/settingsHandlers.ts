@@ -203,13 +203,30 @@ export interface SettingsTtsContext {
 
 const TTS_SPEED_MIN = 0.5;
 const TTS_SPEED_MAX = 2.0;
+const VOICEVOX_PORT_MIN = 1;
+const VOICEVOX_PORT_MAX = 65535;
 const SETTINGS_TTS_MAX_BODY_BYTES = 8 * 1024;
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** 已知引擎 id（与 `TtsEngineId` 联合一致）；patch 里出现其它键一律 400。 */
+const TTS_ENGINE_IDS = ['voicevox', 'edge'] as const;
+
+function isTtsEngineId(value: unknown): value is TtsSettings['engineId'] {
+  return typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
+}
 
 /**
  * POST /api/settings/tts —— TTS 设置的写入（patch 语义，任意子集）。
  *
  * 独立于 `/api/settings/library`：TTS 是界面偏好级配置，**不触发重建**，
  * 也不受「重建进行中 409」约束；settings.json schema 只增字段不动既有键。
+ *
+ * 可写字段只有 engineId / speed / voiceByEngine / voicevox：
+ * 没有任何路径、模型、key 或代理字段（`voicevox.port` 只属于 VOICEVOX，
+ * edge 是零配置在线引擎）。
  */
 export async function handleSettingsTtsRequest(
   req: IncomingMessage,
@@ -224,21 +241,53 @@ export async function handleSettingsTtsRequest(
     const body = await parseJsonBody(req, SETTINGS_TTS_MAX_BODY_BYTES);
     const patch: TtsSettingsPatch = {};
 
-    if (body.enginePath !== undefined) {
-      if (typeof body.enginePath !== 'string') {
+    if (body.engineId !== undefined) {
+      if (!isTtsEngineId(body.engineId)) {
         res.writeHead(400);
-        res.end(JSON.stringify({ error: 'enginePath must be a string' }));
+        res.end(JSON.stringify({ error: "engineId must be 'voicevox' or 'edge'" }));
         return true;
       }
-      patch.enginePath = body.enginePath.trim();
+      patch.engineId = body.engineId;
     }
-    if (body.voiceId !== undefined) {
-      if (typeof body.voiceId !== 'string') {
+    if (body.voiceByEngine !== undefined) {
+      if (!isPlainObject(body.voiceByEngine)) {
         res.writeHead(400);
-        res.end(JSON.stringify({ error: 'voiceId must be a string' }));
+        res.end(JSON.stringify({ error: 'voiceByEngine must be an object' }));
         return true;
       }
-      patch.voiceId = body.voiceId.trim();
+      const voiceByEngine: Partial<Record<'voicevox' | 'edge', string>> = {};
+      for (const [engineId, voiceId] of Object.entries(body.voiceByEngine)) {
+        if (!isTtsEngineId(engineId)) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: "voiceByEngine accepts only the 'voicevox' and 'edge' keys" }));
+          return true;
+        }
+        if (typeof voiceId !== 'string') {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: `voiceByEngine.${engineId} must be a string` }));
+          return true;
+        }
+        voiceByEngine[engineId] = voiceId.trim();
+      }
+      patch.voiceByEngine = voiceByEngine;
+    }
+    if (body.voicevox !== undefined) {
+      if (!isPlainObject(body.voicevox)) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: 'voicevox must be an object' }));
+        return true;
+      }
+      const port = body.voicevox.port;
+      if (typeof port !== 'number' || !Number.isInteger(port) || port < VOICEVOX_PORT_MIN || port > VOICEVOX_PORT_MAX) {
+        res.writeHead(400);
+        res.end(
+          JSON.stringify({
+            error: `voicevox.port must be an integer between ${VOICEVOX_PORT_MIN} and ${VOICEVOX_PORT_MAX}`
+          })
+        );
+        return true;
+      }
+      patch.voicevox = { port };
     }
     if (body.speed !== undefined) {
       if (typeof body.speed !== 'number' || !Number.isFinite(body.speed)) {
@@ -256,7 +305,7 @@ export async function handleSettingsTtsRequest(
 
     if (Object.keys(patch).length === 0) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: '至少提供一个字段：enginePath / voiceId / speed' }));
+      res.end(JSON.stringify({ error: '至少提供一个字段：engineId / speed / voiceByEngine / voicevox' }));
       return true;
     }
 

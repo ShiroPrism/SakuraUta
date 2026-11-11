@@ -1,0 +1,28 @@
+# ADR-0059: Edge TTS 合成在 worker_thread 内执行
+
+- 状态：已接受（2026-11-11）
+- 相关：ADR-0058（TTS 连接化与在线引擎）、ADR-0038（不做通用子进程 / JobRegistry）
+- 背景：
+  - Electron 主进程（Chromium 初始化后）调用 edge-tts WebSocket 时，服务端返回 200 + 音频头 + `turn.end`，但音频负载为 0；同一库在 CLI、`ELECTRON_RUN_AS_NODE`、`worker_thread` 下正常。
+  - 主进程直连的重试、全局 DNS order、`node-edge-tts` 的 IPv6 补丁都不能稳定修复主进程直连。
+  - `utilityProcess` / 通用子进程 / 通用 JobRegistry 是 ADR-0038 明确不做的方向。
+- 决策：
+  - 每次 edge 合成在 `worker_thread` 内执行；worker 使用 `@okashi/tts` 的 `NodeEdgeTtsClient`（底层 `node-edge-tts`）。
+  - 主进程只做声线 HTTP（该端点主进程可用）与 worker 请求/响应桥接；`EdgeTtsWorkerClient` 负责 worker 生命周期、错误与超时。
+  - 每条合成启动一个短生命周期 worker，结束即终止；不是通用 JobRegistry，不参与索引族、不碰 DB。
+  - `node-edge-tts@1.2.12` 通过 `patches/node-edge-tts@1.2.12.patch` 增加 IPv6 优先 lookup；worker 的第一条 import 先把 DNS 顺序设为 IPv6 优先（早于 `ws` 加载）。`package-win.mjs` 对 `pnpm deploy --legacy` 的平铺副本应用同一补丁。
+- 后果：
+  - 每次合成多一个 worker 启动开销（约几十毫秒）；合成本身约 1.5s，可接受。
+  - 不引入 utilityProcess / child_process；索引 worker 与 DB 边界不动。
+  - 主进程 Chromium 的 edge 网络问题被隔离；错误仍归一为 `TtsError`，由 HTTP 层呈现。
+  - 依赖补丁是版本绑定的维护点（`node-edge-tts@1.2.12`）；升级时必须重新核对补丁与打包脚本的应用点。
+  - 端点 429/403 属外部限流/拒绝，应用显式提示「稍后重试」，不静默回退。
+- 备选方案与为何否决：
+  - 主进程直连：实测 200 + 空音频，无法验收。
+  - `utilityProcess` / child_process：ADR-0038 明确不做；会把 TTS 变成第二套进程编排。
+  - renderer WebSocket：违反「业务面只有 HTTP 一条通道」，且把引擎协议搬进 UI 层。
+  - 只改全局 DNS order：主进程的 `ws` 不跟随运行时 order；只打依赖补丁：`pnpm deploy` 的平铺副本会丢补丁。worker 隔离 + worker 内 DNS 引导 + 打包脚本应用补丁才是可复现组合。
+- 验证：
+  - Electron main 的 `worker_thread` 夹具直接跑 `node-edge-tts`：11232 字节 MP3（`fff3` 头）。
+  - 桌面端 `pnpm --filter @okashi/desktop build` 产出 `out/main/edgeTtsWorker.js`；`pnpm check:architecture` 0 违规。
+  - 主进程 API 现在能到达合成端点；429 限流时返回可操作错误而非空音频。

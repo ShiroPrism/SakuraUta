@@ -172,17 +172,12 @@
       <header class="px-5 pt-4">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">语音合成</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          由本机 VOICEVOX 引擎提供单词 / 整句朗读（释义弹窗与分词面板的朗读按钮）。
-          引擎需自行安装；语音模型决定可用角色。
+          单词 / 整句朗读（释义弹窗与分词面板的朗读按钮）可由在线 edge-tts 或本地 VOICEVOX 提供。默认 edge-tts
+          需要网络；VOICEVOX 需自行启动客户端并按端口连接。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
-        <TtsSettingsPanel
-          :engine-path="ttsEnginePath"
-          :voice-id="ttsVoiceId"
-          :speed="ttsSpeed"
-          :on-save-tts-settings="onSaveTtsSettings"
-        />
+        <TtsSettingsPanel :settings="ttsSettings" :on-save-tts-settings="onSaveTtsSettings" />
       </div>
     </section>
 
@@ -498,7 +493,7 @@ import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import TtsSettingsPanel from './TtsSettingsPanel.vue';
 import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import type { TtsSettingsPatch } from '@shared/types/tts.js';
+import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 
 export type BackgroundMode = 'album-cover' | 'flat';
 
@@ -517,10 +512,8 @@ interface Props {
   ankiConnectUrl: string;
   ankiDeckName: string;
   ankiNoteType: string;
-  /** TTS 设置本体（归 useSettings 所有）；引擎/模型的运行时状态由子面板自持。 */
-  ttsEnginePath: string;
-  ttsVoiceId: string;
-  ttsSpeed: number;
+  /** TTS 设置本体（归 useSettings 所有）；引擎/声音的运行时状态由子面板自持。 */
+  ttsSettings: TtsSettings;
   /** 音量补偿（ADR-0040）：三路的持久化校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
   songVolumeTrimDb: number;
   videoVolumeTrimDb: number;

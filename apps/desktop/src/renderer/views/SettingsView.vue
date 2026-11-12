@@ -11,9 +11,6 @@
           :search-history-limit="searchHistoryLimit"
           :record-no-result-search-history="recordNoResultSearchHistory"
           :theme-mode="themeMode"
-          :background-mode="backgroundMode"
-          :background-blur="backgroundBlur"
-          :furigana-enabled="furiganaEnabled"
           :anki-connect-url="ankiConnectUrl"
           :anki-profile-settings="ankiProfileSettings"
           :tts-settings="ttsSettings"
@@ -36,9 +33,6 @@
           :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
           :on-update-record-no-result="(v) => $emit('update:recordNoResultSearchHistory', v)"
           :on-update-theme-mode="(v) => $emit('update:themeMode', v)"
-          :on-update-background-mode="(v) => $emit('update:backgroundMode', v)"
-          :on-update-background-blur="(v) => $emit('update:backgroundBlur', v)"
-          :on-update-furigana-enabled="(v) => $emit('update:furiganaEnabled', v)"
           :on-update-song-volume-trim-db="(v) => $emit('update:songVolumeTrimDb', v)"
           :on-update-video-volume-trim-db="(v) => $emit('update:videoVolumeTrimDb', v)"
           :on-update-tts-volume-trim-db="(v) => $emit('update:ttsVolumeTrimDb', v)"
@@ -57,7 +51,6 @@ import type { AnkiProfileSettingsController } from '../composables/useAnkiProfil
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 
 type ThemeMode = 'dark' | 'light';
-type BackgroundMode = 'album-cover' | 'flat';
 
 interface Props {
   audioDirs: string[];
@@ -71,9 +64,6 @@ interface Props {
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
   themeMode: ThemeMode;
-  backgroundMode: BackgroundMode;
-  backgroundBlur: number;
-  furiganaEnabled: boolean;
   ankiConnectUrl: string;
   ankiProfileSettings: AnkiProfileSettingsController;
   ttsSettings: TtsSettings;
@@ -105,9 +95,6 @@ defineEmits<{
   'update:searchHistoryLimit': [value: number];
   'update:recordNoResultSearchHistory': [value: boolean];
   'update:themeMode': [value: ThemeMode];
-  'update:backgroundMode': [value: BackgroundMode];
-  'update:backgroundBlur': [value: number];
-  'update:furiganaEnabled': [value: boolean];
   'update:songVolumeTrimDb': [value: number];
   'update:videoVolumeTrimDb': [value: number];
   'update:ttsVolumeTrimDb': [value: number];

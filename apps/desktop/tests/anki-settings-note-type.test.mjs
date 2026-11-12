@@ -29,8 +29,6 @@ function makePreferences() {
     recordNoResultSearchHistory: ref(true),
     clampSearchHistoryLimit: (value) => value,
     themeMode: ref('dark'),
-    backgroundMode: ref('flat'),
-    backgroundBlur: ref(18),
     furiganaEnabled: ref(true),
     showLyricTranslation: ref(false),
     showLyricRomaji: ref(false),

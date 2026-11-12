@@ -25,10 +25,6 @@
  *      （陷阱①：第一次测量曾因此报 35470 条假阳性）；`hidden/clip` 且元素与视口相交、
  *      却超出该祖先的 padding box ⇒ 判缺陷。
  *      已知预期（归类报告、不判红）：
- *      - 背景装饰层（App.vue:9-10 的实际 DOM）：`pointer-events-none absolute inset-0 z-0
- *        overflow-hidden` 层内含 `h-full w-full` 子 div（`transform: scale(1.08)`），被自己的
- *        overflow-hidden 裁掉 = 设计预期。判据取实际 DOM 结构（**直接子层** + 祖先类名与
- *        computed overflow），不按元素自身类名猜（首轮曾按 `okashi-theme` 猜，14 组合全漏归类）。
  *      - `ok-sentence-collapse` 折叠态裁剪 = 预期行为；
  *      - `truncate`（ellipsis）截断 = 有意设计（有数据态下最常见的假阳性形态）。
  *   ② 交互元素被遮挡：先求「元素 rect ∩ 视口 ∩ 全部裁剪/滚动祖先的 client rect」的**可见交集**，
@@ -264,7 +260,7 @@ const setSidebarCollapsed = async (collapsed) => {
  * 单次全页扫描。`tag` 只用于报告。返回值：
  *   pageOverflow  ③ 页面级溢出（x/y）
  *   hardClips     ① 硬裁剪命中（缺陷候选）
- *   expectedClips ① 里归类为「预期」的命中（背景装饰层 / ok-sentence-collapse / truncate，
+ *   expectedClips ① 里归类为「预期」的命中（ok-sentence-collapse / truncate，
  *                 带 kind 描述，报告不判红）
  *   occluded      ② 交互元素被遮挡命中（仅统计「中心在可见交集内」的元素）
  *   occlusionOffscreen ② 里归类为「滚动出屏，跳过」的数量（陷阱①，不计命中）
@@ -331,27 +327,11 @@ const scanExpr = (tag) => `(() => {
           (clipsY && (rect.top < box.top - TOL || rect.bottom > box.bottom + TOL));
         if (exceeds) {
           const row = { ...desc(el), by: String(clip.node.getAttribute('class') || clip.node.tagName).slice(0, 70) };
-          // 已知预期（research §1 + App.vue:9-10 实际 DOM）：背景装饰层是根下的
-          // 「pointer-events-none absolute inset-0 z-0 overflow-hidden」div，内含一个
-          // h-full w-full、带 transform: scale(1.08)（backgroundLayerStyle）的子 div，
-          // 被自己的 overflow-hidden 裁掉 = 设计预期（2026-09-23 取证已定性）。
-          // 判据取结构 + 祖先类名/computed 值：元素是**该裁剪祖先的直接 h-full w-full 子层**，
-          // 祖先带 z-0 + pointer-events-none + overflow hidden/clip —— 不按元素自身类名猜。
-          const isBackgroundLayer =
-            el.parentElement === clip.node &&
-            clip.node.classList.contains('z-0') &&
-            clip.node.classList.contains('pointer-events-none') &&
-            (clip.cs.overflowX === 'hidden' || clip.cs.overflowX === 'clip' ||
-              clip.cs.overflowY === 'hidden' || clip.cs.overflowY === 'clip') &&
-            el.classList.contains('h-full') &&
-            el.classList.contains('w-full');
           const isSentenceCollapse = /ok-sentence-collapse/.test(cls) || Boolean(el.closest('.ok-sentence-collapse'));
           // 「truncate」（overflow:hidden + text-overflow:ellipsis）是**有意截断**，不是布局缺陷 ——
           // 被截断行内的子元素天然超出祖先 padding box，判红就是假阳性（陷阱①同源）。
           const isTruncation = clip.cs.textOverflow === 'ellipsis' || cs.textOverflow === 'ellipsis';
-          if (isBackgroundLayer) {
-            expectedClips.push({ ...row, kind: '背景装饰层 scale(1.08) 自裁 = 预期' });
-          } else if (isSentenceCollapse) {
+          if (isSentenceCollapse) {
             expectedClips.push({ ...row, kind: 'ok-sentence-collapse 折叠态 = 预期' });
           } else if (isTruncation) {
             expectedClips.push({ ...row, by: row.by + ' (truncate)', kind: 'truncate 有意截断' });

@@ -61,7 +61,7 @@ import type { Ref } from 'vue';
 ### Interface vs Type
 
 - **`interface`** for object shapes: `interface Props`, `interface UseSearchOptions`, `interface SearchTokenHit`.
-- **`type`** for unions and aliases: `type BackgroundMode = 'album-cover' | 'gradient'`, `type AnkiSubmitStatus = 'added' | 'appended' | 'error'`.
+- **`type`** for unions and aliases: `type LyricPanelMode = 'timeline' | 'tokenization' | 'metadata'`, `type AnkiSubmitStatus = 'added' | 'appended' | 'error'`.
 
 ### API Response Casting
 

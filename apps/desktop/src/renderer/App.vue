@@ -6,11 +6,6 @@
     :class="{ 'ok-shell-easing': shellEasing }"
     :data-theme="themeMode"
   >
-    <div class="pointer-events-none absolute inset-0 z-0 overflow-hidden">
-      <div :key="backgroundLayerKey" class="h-full w-full" :style="backgroundLayerStyle"></div>
-      <div class="absolute inset-0 bg-[var(--ok-overlay)]"></div>
-    </div>
-
     <RebuildBanner
       v-if="isRebuilding"
       :message="rebuildStatus.message"
@@ -503,7 +498,7 @@ const hitContext = useSearchHitContext({
 });
 
 const nowPlaying = useNowPlaying({ playingSongId: audio.playingSongId });
-const appearance = useAppearance({ playingSongId: audio.playingSongId });
+const appearance = useAppearance();
 
 // 离散尺寸跳变（最大化 / 还原 / 全屏切换）的过渡窗口开关（0.35.0 R3、DESIGN.md §6 例外 4、
 // ADR-0036）。它只**订阅**既有的窗口状态事件来开一个类，不参与 `useWindowControls` 的真值收敛；
@@ -820,8 +815,6 @@ const prefs = useUiPreferences({
   recordNoResultSearchHistory: search.recordNoResultSearchHistory,
   clampSearchHistoryLimit: search.clampSearchHistoryLimit,
   themeMode: appearance.themeMode,
-  backgroundMode: appearance.backgroundMode,
-  backgroundBlur: appearance.backgroundBlur,
   furiganaEnabled: lyrics.furiganaEnabled,
   showLyricTranslation: lyrics.showLyricTranslation,
   showLyricRomaji: lyrics.showLyricRomaji,
@@ -1322,7 +1315,7 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
 // ── 4. 模板绑定 ───────────────────────────────────────────────────────────────
 // 模板只解包「顶层 ref」：嵌在对象里的 ref 必须提到顶层，否则传下去的是 Ref 对象本身。
 const { sidebarItems, sidebarCollapsed, currentView, pageTitle, navigateTo } = nav;
-const { themeMode, backgroundLayerKey, backgroundLayerStyle } = appearance;
+const { themeMode } = appearance;
 const {
   isNowPlayingOpen,
   nowPlayingLeftTab,

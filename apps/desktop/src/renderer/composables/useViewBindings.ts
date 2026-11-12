@@ -3,7 +3,7 @@ import type { AnkiCardPayload } from '@shared/types/anki.js';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload } from '@shared/types/playbackQueue.js';
-import type { BackgroundMode, ThemeMode } from './useAppearance.js';
+import type { ThemeMode } from './useAppearance.js';
 import {
   folderQueueSource,
   buildTrackQueuePayload,
@@ -512,9 +512,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           searchHistoryLimit: search.searchHistoryLimit.value,
           recordNoResultSearchHistory: search.recordNoResultSearchHistory.value,
           themeMode: appearance.themeMode.value,
-          backgroundMode: appearance.backgroundMode.value,
-          backgroundBlur: appearance.backgroundBlur.value,
-          furiganaEnabled: lyrics.furiganaEnabled.value,
           ankiConnectUrl: settings.ankiConnectUrl.value,
           ankiProfileSettings,
           // TTS 设置本体（连接端口 / 声音 / 语速）；引擎与声音的运行时状态
@@ -544,15 +541,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           },
           'onUpdate:themeMode': (value: ThemeMode) => {
             appearance.themeMode.value = value;
-          },
-          'onUpdate:backgroundMode': (value: BackgroundMode) => {
-            appearance.backgroundMode.value = value;
-          },
-          'onUpdate:backgroundBlur': (value: number) => {
-            appearance.backgroundBlur.value = value;
-          },
-          'onUpdate:furiganaEnabled': (value: boolean) => {
-            lyrics.furiganaEnabled.value = value;
           },
           // 写回经 setter（写入侧归一）：`±12 dB` 由 normalizeVolumeTrimDb 在写入侧与恢复侧两处保证（ADR-0040）。
           'onUpdate:songVolumeTrimDb': (value: number) => {

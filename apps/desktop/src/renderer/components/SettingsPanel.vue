@@ -183,7 +183,7 @@
 
     <!-- ═══════════════════ 音量补偿 ═══════════════════ -->
     <!-- 三路持久化校准系数（ADR-0040），单位 dB（amplitude）：与底栏主控相乘后落到该源的媒体实例。
-         实时生效（无 draft、无防抖、零按钮 —— 跟随 backgroundBlur 的模式而非 TTS 语速），
+         实时生效（无 draft、无防抖、零按钮 —— 与主题切换同款，只写 localStorage，同步且廉价），
          持久化由 useUiPreferences 的 watcher 承担。
          三行共用同一段 markup 是刻意的：滑杆规格、读数格式、上限提示必须一致，不该靠复制粘贴维持。 -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
@@ -270,82 +270,6 @@
               亮色
             </button>
           </div>
-        </div>
-
-        <!-- 背景来源 -->
-        <div class="flex items-center justify-between gap-6 py-3">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">背景来源</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">专辑封面跟随当前播放歌曲；默认底色为纯色页面背景。</p>
-          </div>
-          <Select
-            class="shrink-0"
-            :model-value="backgroundMode"
-            @update:model-value="(v) => onUpdateBackgroundMode(v as BackgroundMode)"
-          >
-            <SelectTrigger class="w-[168px] justify-between" aria-label="背景来源">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="album-cover">专辑封面</SelectItem>
-              <SelectItem value="flat">默认底色</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        <!-- 背景模糊 -->
-        <div class="flex items-center justify-between gap-6 py-3">
-          <div class="min-w-0">
-            <p
-              class="text-[13px]"
-              :class="blurAvailable ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-secondary)]'"
-            >
-              背景模糊
-            </p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-              {{
-                blurAvailable
-                  ? '只作用于专辑封面背景，数值越大越朦胧。'
-                  : '默认底色模式下没有图像可模糊，切换到专辑封面后可调。'
-              }}
-            </p>
-          </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <input
-              :value="backgroundBlur"
-              type="range"
-              min="0"
-              max="40"
-              step="1"
-              :disabled="!blurAvailable"
-              class="w-40 accent-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-40"
-              :aria-label="`背景模糊 ${backgroundBlur} 像素`"
-              @input="(e) => onUpdateBackgroundBlur(Number((e.target as HTMLInputElement).value))"
-            />
-            <span
-              class="w-10 text-right text-xs tabular-nums"
-              :class="blurAvailable ? 'text-[var(--ok-text-muted)]' : 'text-[var(--ok-text-disabled)]'"
-            >
-              {{ backgroundBlur }}px
-            </span>
-          </div>
-        </div>
-
-        <!-- 歌词注音 -->
-        <div class="flex items-center justify-between gap-6 py-3">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">歌词注音</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">在歌词上方显示假名注音，也可在歌词区右键切换。</p>
-          </div>
-          <label class="flex shrink-0 cursor-pointer items-center gap-2">
-            <input
-              :checked="furiganaEnabled"
-              type="checkbox"
-              class="h-4 w-4 accent-[var(--ok-brand)]"
-              @change="(e) => onUpdateFuriganaEnabled((e.target as HTMLInputElement).checked)"
-            />
-            <span class="text-xs text-[var(--ok-text-muted)]">显示假名注音</span>
-          </label>
         </div>
       </div>
     </section>
@@ -451,11 +375,8 @@ import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import TtsSettingsPanel from './TtsSettingsPanel.vue';
 import { ClearInputButton } from './ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
-
-export type BackgroundMode = 'album-cover' | 'flat';
 
 interface Props {
   audioDirs: string[];
@@ -466,9 +387,6 @@ interface Props {
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
   themeMode: 'dark' | 'light';
-  backgroundMode: BackgroundMode;
-  backgroundBlur: number;
-  furiganaEnabled: boolean;
   ankiConnectUrl: string;
   /** Anki profile 状态控制器（设置页与制卡 payload 共用同一份生效映射）。 */
   ankiProfileSettings: AnkiProfileSettingsController;
@@ -494,9 +412,6 @@ interface Props {
   onUpdateSearchHistoryLimit: (v: number) => void;
   onUpdateRecordNoResult: (v: boolean) => void;
   onUpdateThemeMode: (v: 'dark' | 'light') => void;
-  onUpdateBackgroundMode: (v: BackgroundMode) => void;
-  onUpdateBackgroundBlur: (v: number) => void;
-  onUpdateFuriganaEnabled: (v: boolean) => void;
   onUpdateSongVolumeTrimDb: (v: number) => void;
   onUpdateVideoVolumeTrimDb: (v: number) => void;
   onUpdateTtsVolumeTrimDb: (v: number) => void;
@@ -509,13 +424,6 @@ const clearAndPersist = (update: (value: string) => void) => {
   update('');
   props.onPersist();
 };
-
-/**
- * ADR-0012 移除装饰渐变后，「默认底色」分支渲染的是 background-image: none 的空图层，
- * blur 作用不到任何像素——这是仅存的失效分支，用禁用 + 原因文案把它显式表达出来，
- * 而不是留给用户一个拖了没反应的滑杆。
- */
-const blurAvailable = computed(() => props.backgroundMode === 'album-cover');
 
 /** 视频目录列表：prop 缺省（接线未完成）时按空列表渲染，避免模板里到处判空。 */
 const videoDirList = computed(() => props.videoDirs ?? []);

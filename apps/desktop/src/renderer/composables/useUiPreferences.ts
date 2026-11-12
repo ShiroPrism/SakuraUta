@@ -1,6 +1,6 @@
 import { watch, type Ref } from 'vue';
 import { LEGACY_ANKI_NOTE_TYPE } from '@shared/types/anki.js';
-import type { BackgroundMode, ThemeMode } from './useAppearance.js';
+import type { ThemeMode } from './useAppearance.js';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
 
 /**
@@ -17,8 +17,6 @@ export const UI_SETTINGS_STORAGE_KEY = 'okashi:desktop-settings';
 type StoredUiSettings = {
   searchHistoryLimit?: number;
   themeMode?: ThemeMode;
-  backgroundMode?: BackgroundMode;
-  backgroundBlur?: number;
   furiganaEnabled?: boolean;
   recordNoResultSearchHistory?: boolean;
   showLyricTranslation?: boolean;
@@ -61,8 +59,6 @@ interface UseUiPreferencesOptions {
   clampSearchHistoryLimit: (value: number) => number;
   // 外观
   themeMode: Ref<ThemeMode>;
-  backgroundMode: Ref<BackgroundMode>;
-  backgroundBlur: Ref<number>;
   // 歌词显示
   furiganaEnabled: Ref<boolean>;
   showLyricTranslation: Ref<boolean>;
@@ -98,8 +94,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
         JSON.stringify({
           searchHistoryLimit: options.searchHistoryLimit.value,
           themeMode: options.themeMode.value,
-          backgroundMode: options.backgroundMode.value,
-          backgroundBlur: options.backgroundBlur.value,
           furiganaEnabled: options.furiganaEnabled.value,
           recordNoResultSearchHistory: options.recordNoResultSearchHistory.value,
           showLyricTranslation: options.showLyricTranslation.value,
@@ -139,9 +133,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
 
       options.searchHistoryLimit.value = options.clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
       options.themeMode.value = parsed.themeMode === 'light' ? 'light' : 'dark';
-      // 旧值 'gradient'（装饰渐变，ADR-0012 已移除）与其余未知值统一归到 'flat'。
-      options.backgroundMode.value = parsed.backgroundMode === 'album-cover' ? 'album-cover' : 'flat';
-      options.backgroundBlur.value = Math.min(40, Math.max(0, Number(parsed.backgroundBlur ?? 18)));
       options.furiganaEnabled.value = parsed.furiganaEnabled !== false;
       options.recordNoResultSearchHistory.value = parsed.recordNoResultSearchHistory !== false;
       options.showLyricRomaji.value = parsed.showLyricRomaji === true;
@@ -210,8 +201,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
   watch(
     [
       options.themeMode,
-      options.backgroundMode,
-      options.backgroundBlur,
       options.furiganaEnabled,
       options.recordNoResultSearchHistory,
       options.showLyricTranslation,

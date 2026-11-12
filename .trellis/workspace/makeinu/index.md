@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 70
-- **Last Active**: 2026-11-11
+- **Total Sessions**: 71
+- **Last Active**: 2026-11-12
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~89 | Active |
+| `journal-2.md` | ~126 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 71 | 2026-11-12 | Anki profile 引擎、字段模板与设置页重做 | `b6bd260` | `main` |
 | 70 | 2026-11-11 | TTS 多引擎：VOICEVOX 连接化与 edge-tts 在线合成 | `c260d0f` | `main` |
 | 69 | 2026-11-11 | 中韩分词词典回归（仅词汇搜索） | `8bbce93` | `main` |
 | 68 | 2026-11-10 | 当前句学习面紧凑卡片 (0.66.1) | `4d51018`, `fb589e1` | `main` |

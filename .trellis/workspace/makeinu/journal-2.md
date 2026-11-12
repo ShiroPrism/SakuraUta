@@ -87,3 +87,40 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 71: Anki profile 引擎、字段模板与设置页重做
+<!-- trellis-session: v=2 fp=2945323678395832 -->
+
+**Date**: 2026-11-12
+**Task**: Anki profile 引擎、字段模板与设置页重做
+**Branch**: `main`
+
+### Summary
+
+完成 Anki 5mdld 高亮修复、内部 note type profile 引擎、自定义字段模板与字段配置弹窗；归档 Anki 任务树。
+
+### Main Changes
+
+- 5mdld SentFurigana 注音/高亮与笔记类型按字段形状发现
+- 内部 profile 引擎：字段映射、重复策略、只读校验、内置 5mdld profile
+- 受控标记模板 + 字段摘要/弹窗逐字段编辑；同词比对字段可选
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b6bd260` | feat(anki): 笔记类型 profile 与自定义字段模板 |
+
+### Testing
+
+- [OK] pnpm typecheck; pnpm check:renderer 437 tests (436 pass, 1 skip); pnpm check:architecture; desktop build
+- [OK] 真实 Anki 手动 E2E：复制等价 + 模板改写 + 临时牌组清理
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 无；Anki 任务树已归档

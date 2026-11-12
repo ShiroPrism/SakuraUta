@@ -1,0 +1,4 @@
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 制卡验证口径与真实 E2E 清理要求"}
+{"file": "docs/adr/0060-anki-note-type-profiles.md", "reason": "profile 契约、只读校验与不修改用户模板的既有决策"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/design.md", "reason": "现有角色映射、槽位、重复策略与校验设计"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/ankiconnect-model-profile-apis.md", "reason": "AnkiConnect 只读接口与 Yomitan 字段标记背景"}

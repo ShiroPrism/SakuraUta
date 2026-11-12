@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端/类型/文案质量检查"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "payload 与共享类型检查"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 域回归项与真实 E2E 清理要求"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "jp-nlp 包回归项"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/anki-5mdld-template-highlight.md", "reason": "高亮验收证据"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/current-anki-implementation.md", "reason": "当前行为/缺口对照"}

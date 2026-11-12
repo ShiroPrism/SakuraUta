@@ -1,0 +1,3 @@
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "检查 Anki 相关改动时按项目验证口径取证"}
+{"file": "docs/adr/0060-anki-note-type-profiles.md", "reason": "确认没有违反 profile 只读、不修改模板/CSS 的边界"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "设置页 UI 改动的前端约定"}

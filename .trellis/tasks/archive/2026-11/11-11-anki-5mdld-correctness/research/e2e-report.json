@@ -1,0 +1,208 @@
+{
+  "startedAt": "2026-11-12T02:08:36.212Z",
+  "ankiUrl": "http://localhost:8765",
+  "ok": true,
+  "ankiConnectVersion": 6,
+  "model": {
+    "modelName": "eggrolls-JLPT10k-v3",
+    "fieldNames": [
+      "NoteID",
+      "VocabKanji",
+      "VocabPitch",
+      "VocabPoS",
+      "VocabFurigana",
+      "VocabDefSC",
+      "VocabDefTC",
+      "VocabPlus",
+      "VocabAudio",
+      "SentType1",
+      "SentKanji1",
+      "SentFurigana1",
+      "SentDefSC1",
+      "SentDefTC1",
+      "SentAudio1",
+      "SentType2",
+      "SentKanji2",
+      "SentFurigana2",
+      "SentDefSC2",
+      "SentDefTC2",
+      "SentAudio2",
+      "SentType3",
+      "SentKanji3",
+      "SentFurigana3",
+      "SentDefSC3",
+      "SentDefTC3",
+      "SentAudio3",
+      "SentType4",
+      "SentKanji4",
+      "SentFurigana4",
+      "SentDefSC4",
+      "SentDefTC4",
+      "SentAudio4",
+      "Order",
+      "Alt1",
+      "Alt2"
+    ],
+    "profile": {
+      "schemaVersion": 1,
+      "kind": "anki-note-type-profile",
+      "id": "eggrolls-jlpt10k-v3",
+      "displayName": "eggrolls JLPT10k v3",
+      "language": "ja",
+      "match": {
+        "modelName": "^eggrolls-JLPT10k-v3(\\.\\d+)?$",
+        "requiredFields": ["VocabKanji", "SentKanji1", "SentFurigana1", "SentAudio1", "SentDefSC1"]
+      },
+      "defaultDeck": "eggrolls-JLPT10k-v3",
+      "roles": {
+        "word": {
+          "field": "VocabKanji"
+        },
+        "wordReading": {
+          "field": "VocabFurigana"
+        },
+        "sentence": {
+          "fields": ["SentKanji1", "SentKanji2", "SentKanji3", "SentKanji4"]
+        },
+        "sentenceReading": {
+          "fields": ["SentFurigana1", "SentFurigana2", "SentFurigana3", "SentFurigana4"]
+        },
+        "sentenceTranslation": {
+          "fields": ["SentDefSC1", "SentDefSC2", "SentDefSC3", "SentDefSC4"]
+        },
+        "sentenceAudio": {
+          "fields": ["SentAudio1", "SentAudio2", "SentAudio3", "SentAudio4"]
+        }
+      },
+      "highlight": {
+        "target": "sentenceReading",
+        "syntax": "anki-furigana",
+        "wrap": "b",
+        "allOccurrences": true
+      },
+      "append": {
+        "slots": 4,
+        "preferEmpty": true
+      },
+      "duplicate": {
+        "policy": "append",
+        "matchField": "VocabKanji",
+        "scope": "deck"
+      },
+      "tags": {
+        "fixed": ["okashi"],
+        "allowExtra": true
+      },
+      "extras": {
+        "posField": "VocabPoS",
+        "timestampField": "NoteID",
+        "definitionField": "VocabDefSC"
+      },
+      "source": {
+        "url": "https://github.com/5mdld/anki-jlpt-decks",
+        "generatedBy": "builtin"
+      }
+    }
+  },
+  "cssHasSentFuriganaBold": true,
+  "templateHasFuriganaFilter": true,
+  "added": {
+    "noteId": 1794449316833,
+    "warnings": ["新词未带释义（VocabDefSC 为空）"]
+  },
+  "fieldsAfterAdd": {
+    "NoteID": "1794449316796",
+    "VocabKanji": "茄子",
+    "VocabPitch": "",
+    "VocabPoS": "名詞",
+    "VocabFurigana": "なす",
+    "VocabDefSC": "",
+    "VocabDefTC": "",
+    "VocabPlus": "",
+    "VocabAudio": "",
+    "SentType1": "",
+    "SentKanji1": "麻婆茄子",
+    "SentFurigana1": "麻婆[まーぼー] <b>茄子[なす]</b>",
+    "SentDefSC1": "麻婆茄子",
+    "SentDefTC1": "",
+    "SentAudio1": "",
+    "SentType2": "",
+    "SentKanji2": "",
+    "SentFurigana2": "",
+    "SentDefSC2": "",
+    "SentDefTC2": "",
+    "SentAudio2": "",
+    "SentType3": "",
+    "SentKanji3": "",
+    "SentFurigana3": "",
+    "SentDefSC3": "",
+    "SentDefTC3": "",
+    "SentAudio3": "",
+    "SentType4": "",
+    "SentKanji4": "",
+    "SentFurigana4": "",
+    "SentDefSC4": "",
+    "SentDefTC4": "",
+    "SentAudio4": "",
+    "Order": "",
+    "Alt1": "",
+    "Alt2": ""
+  },
+  "appendWarnings": [],
+  "fieldsAfterAppend": {
+    "NoteID": "1794449316796",
+    "VocabKanji": "茄子",
+    "VocabPitch": "",
+    "VocabPoS": "名詞",
+    "VocabFurigana": "なす",
+    "VocabDefSC": "",
+    "VocabDefTC": "",
+    "VocabPlus": "",
+    "VocabAudio": "",
+    "SentType1": "",
+    "SentKanji1": "麻婆茄子",
+    "SentFurigana1": "麻婆[まーぼー] <b>茄子[なす]</b>",
+    "SentDefSC1": "麻婆茄子",
+    "SentDefTC1": "",
+    "SentAudio1": "",
+    "SentType2": "",
+    "SentKanji2": "お茄子を食べた",
+    "SentFurigana2": "お <b>茄子[なす]</b>を 食べた[たべた]",
+    "SentDefSC2": "吃了茄子",
+    "SentDefTC2": "",
+    "SentAudio2": "",
+    "SentType3": "",
+    "SentKanji3": "",
+    "SentFurigana3": "",
+    "SentDefSC3": "",
+    "SentDefTC3": "",
+    "SentAudio3": "",
+    "SentType4": "",
+    "SentKanji4": "",
+    "SentFurigana4": "",
+    "SentDefSC4": "",
+    "SentDefTC4": "",
+    "SentAudio4": "",
+    "Order": "",
+    "Alt1": "",
+    "Alt2": ""
+  },
+  "generic": {
+    "modelName": "Okashi",
+    "fields": {
+      "Word": "茄子",
+      "Reading": "なす",
+      "Sentences": "麻婆<b>茄子</b>",
+      "Source": "",
+      "Audio": ""
+    },
+    "warnings": [],
+    "tags": ["E2E", "okashi"]
+  },
+  "cleanup": {
+    "deletedNotes": true,
+    "deletedDeck": true,
+    "errors": []
+  },
+  "finishedAt": "2026-11-12T02:08:37.165Z"
+}

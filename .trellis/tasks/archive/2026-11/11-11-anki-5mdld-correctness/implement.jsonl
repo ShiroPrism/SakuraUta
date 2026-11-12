@@ -1,0 +1,10 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端 main/renderer 边界与服务分层"}
+{"file": "packages/AGENTS.md", "reason": "jp-nlp 注音 helper 的包级约束与验证要求"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证流程与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 制卡不变量、storeMediaFile 与真实 E2E 规则"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "jp-nlp 包专项回归"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "共享 payload/类型变更检查"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "HTTP-first 与 handler/usecase 边界"}
+{"file": "docs/adr/0040-volume-trim.md", "reason": "音频切片/电平/所听即得不变量"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/anki-5mdld-template-highlight.md", "reason": "5mdld 模板/字段/高亮机制证据"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/current-anki-implementation.md", "reason": "当前实现、字段写入与缺口取证"}

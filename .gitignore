@@ -18,6 +18,12 @@ coverage/
 .trellis/tasks/*
 !.trellis/tasks/archive/
 !.trellis/tasks/archive/**
+# 任务目录中的截图/二进制证据不入库（文本报告保留）
+.trellis/tasks/**/*.png
+.trellis/tasks/**/*.jpg
+.trellis/tasks/**/*.jpeg
+.trellis/tasks/**/*.webp
+.trellis/tasks/**/*.gif
 # Trellis 运行时产物不入库（归档任务与会话日志需追踪）
 .trellis/.backup-*
 .trellis/worktrees/

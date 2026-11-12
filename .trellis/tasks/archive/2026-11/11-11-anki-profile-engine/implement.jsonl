@@ -1,0 +1,14 @@
+{"file": ".trellis/spec/guides/index.md", "reason": "仓库架构、文档放置与协作规则的入口"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "分层/模块边界与本任务的架构约束"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "设置页与组件接入的前端规范入口"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "设置页字段映射与 profile UI 的组件契约"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "AnkiSettingsPanel 组件与 props/emits 规范"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证门禁与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 制卡域不变量与 E2E 规则"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界、服务分层与常用命令"}
+{"file": "packages/AGENTS.md", "reason": "jp-nlp 注音 helper 的包级约束"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "HTTP-first / handler 只做 transport 的架构依据"}
+{"file": "docs/adr/0040-volume-trim.md", "reason": "音频切片/电平不变量"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/anki-5mdld-template-highlight.md", "reason": "5mdld 高亮机制证据"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/ankiconnect-model-profile-apis.md", "reason": "AnkiConnect 模型/字段/写入 API 与 profile 格式调研"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/current-anki-implementation.md", "reason": "当前实现与缺口取证"}

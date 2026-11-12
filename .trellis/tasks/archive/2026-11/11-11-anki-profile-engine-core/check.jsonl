@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "前端/类型/质量检查"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "schema/validator/payload 类型检查"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "设置页 UI 契约检查"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "组合式状态检查"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 域回归项"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "设置页 UI 检查项"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/ankiconnect-model-profile-apis.md", "reason": "API 契约核对"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/current-anki-implementation.md", "reason": "行为对照"}

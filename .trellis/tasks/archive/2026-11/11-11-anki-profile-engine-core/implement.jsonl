@@ -1,0 +1,11 @@
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端边界、服务依赖与命令"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "设置页/App shell 前端规范入口"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "profile/字段映射 UI 的组件契约"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "AnkiSettingsPanel 组件规范"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "localStorage/profile 状态管理规范"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "useAnki/useUiPreferences 组合式规范"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "HTTP-first 与 handler 只做 transport"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证门禁与证据标准"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 域不变量与 E2E 规则"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/ankiconnect-model-profile-apis.md", "reason": "模型/字段/模板/CSS 只读 API 与重复参数"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/current-anki-implementation.md", "reason": "当前设置/payload/字段写入取证"}

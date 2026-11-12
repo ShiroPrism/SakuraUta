@@ -1,0 +1,5 @@
+{"file": ".trellis/tasks/11-11-anki-profile-engine/design.md", "reason": "AnkiNoteTypeProfile 契约与 5mdld profile 设计"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine-core/design.md", "reason": "schema/validator、只读校验与写入策略细节"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/ankiconnect-model-profile-apis.md", "reason": "只读 AnkiConnect actions 与市场格式调研"}
+{"file": ".trellis/tasks/11-11-anki-profile-engine/research/anki-5mdld-template-highlight.md", "reason": "5mdld golden 的字段/模板/高亮证据"}
+{"file": "../make-skills/AGENTS.md", "reason": "外部仓库 Markdown/Prettier 格式规则"}

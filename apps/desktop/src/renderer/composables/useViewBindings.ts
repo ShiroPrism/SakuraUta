@@ -25,6 +25,7 @@ import type { usePlaybackPanels } from './usePlaybackPanels.js';
 import type { useRemotePlaylists } from './useRemotePlaylists.js';
 import type { useSearch } from './useSearch.js';
 import type { useSearchHitContext } from './useSearchHitContext.js';
+import type { useAnkiProfileSettings } from './useAnkiProfileSettings.js';
 import type { useSettings } from './useSettings.js';
 import type { useSongList } from './useSongList.js';
 import type { useTokenizer } from './useTokenizer.js';
@@ -61,6 +62,8 @@ export interface ViewBindingContext {
   wordStats: ReturnType<typeof useWordStats>;
   tokenizer: ReturnType<typeof useTokenizer>;
   settings: ReturnType<typeof useSettings>;
+  /** Anki profile 状态控制器：设置页与制卡 payload 共用同一份生效映射。 */
+  ankiProfileSettings: ReturnType<typeof useAnkiProfileSettings>;
   lyrics: ReturnType<typeof useLyricsDisplay>;
   /**
    * 搜索上下文（ADR-0023）：只被搜索视图消费，与播放上下文（`lyricsTimeline`）互不驱动。
@@ -147,7 +150,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
     wordStats,
     tokenizer
   } = context;
-  const { settings, lyrics, hitContext, linePlayback } = context;
+  const { settings, ankiProfileSettings, lyrics, hitContext, linePlayback } = context;
   const { audio, derived, shell, panels, video, volumeTrim, trimTruncated } = context;
 
   // 搜索结果里用于展示的查询词信息（词汇：首选 token / 展示形 / 原文；原文：仅查询词）。
@@ -513,8 +516,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           backgroundBlur: appearance.backgroundBlur.value,
           furiganaEnabled: lyrics.furiganaEnabled.value,
           ankiConnectUrl: settings.ankiConnectUrl.value,
-          ankiDeckName: settings.ankiDeckName.value,
-          ankiNoteType: settings.ankiNoteType.value,
+          ankiProfileSettings,
           // TTS 设置本体（连接端口 / 声音 / 语速）；引擎与声音的运行时状态
           // 由 SettingsPanel 内的 TtsSettingsPanel 自取自持，不走这张表。
           ttsSettings: settings.ttsSettings.value,
@@ -564,12 +566,6 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           },
           'onUpdate:ankiConnectUrl': (value: string) => {
             settings.ankiConnectUrl.value = value;
-          },
-          'onUpdate:ankiDeckName': (value: string) => {
-            settings.ankiDeckName.value = value;
-          },
-          'onUpdate:ankiNoteType': (value: string) => {
-            settings.ankiNoteType.value = value;
           }
         };
       default:

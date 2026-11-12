@@ -1,4 +1,5 @@
 import { watch, type Ref } from 'vue';
+import { LEGACY_ANKI_NOTE_TYPE } from '@shared/types/anki.js';
 import type { BackgroundMode, ThemeMode } from './useAppearance.js';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
 
@@ -196,7 +197,10 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       // 登记，媒体目录归 Anki 所有。全量重写会在下一次落盘时自动丢弃 localStorage 里的该键。
       if (typeof parsed.ankiNoteType === 'string' && parsed.ankiNoteType.trim()) {
         const savedNoteType = parsed.ankiNoteType.trim();
-        options.ankiNoteType.value = savedNoteType === 'Okashi' ? 'eggrolls-JLPT10k-v3' : savedNoteType;
+        // 过期的历史默认值（`Okashi` 是更早的名字，`eggrolls-JLPT10k-v3` 是旧版本硬编码的默认值）：
+        // 直接清空 = 让主进程自动发现。只做这一条，不建通用兼容层。
+        const isStaleDefault = savedNoteType === 'Okashi' || savedNoteType === LEGACY_ANKI_NOTE_TYPE;
+        options.ankiNoteType.value = isStaleDefault ? '' : savedNoteType;
       }
     } catch {
       // ignore malformed ui settings

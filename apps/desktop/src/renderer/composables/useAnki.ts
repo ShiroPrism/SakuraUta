@@ -10,7 +10,18 @@ function toPlainAnkiPayload(payload: AnkiCardPayload): AnkiCardPayload {
     selectedLines: payload.selectedLines.map((line) => ({
       time: Number(line.time),
       rawText: String(line.rawText ?? ''),
-      translationText: line.translationText ? String(line.translationText) : undefined
+      translationText: line.translationText ? String(line.translationText) : undefined,
+      // 分词随行一起过线：主进程用它生成 SentFuriganaN 的注音与目标词 <b>（不是 UI 关注点）。
+      ...(line.tokens?.length
+        ? {
+            tokens: line.tokens.map((token) => ({
+              surface: String(token.surface ?? ''),
+              base: String(token.base ?? ''),
+              ...(token.reading ? { reading: String(token.reading) } : {}),
+              ...(token.pos ? { pos: String(token.pos) } : {})
+            }))
+          }
+        : {})
     })),
     deckName: String(payload.deckName ?? ''),
     noteType: String(payload.noteType ?? ''),
@@ -18,7 +29,11 @@ function toPlainAnkiPayload(payload: AnkiCardPayload): AnkiCardPayload {
     audioFilePath: String(payload.audioFilePath ?? ''),
     audioStartSec: Number(payload.audioStartSec),
     audioEndSec: Number(payload.audioEndSec),
-    songVolumeGain: Number(payload.songVolumeGain ?? 1)
+    songVolumeGain: Number(payload.songVolumeGain ?? 1),
+    ...(payload.pos ? { pos: String(payload.pos) } : {}),
+    ...(payload.sourceTitle ? { sourceTitle: String(payload.sourceTitle) } : {}),
+    ...(payload.profile ? { profile: payload.profile } : {}),
+    ...(payload.syncAfterAdd ? { syncAfterAdd: true } : {})
   };
 }
 

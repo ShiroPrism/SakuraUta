@@ -407,8 +407,7 @@
       <header class="px-5 pt-4">
         <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">Anki 制卡</h3>
         <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          需要 Anki 桌面版 + AnkiConnect 插件；笔记类型缺失时会按 eggrolls-JLPT10k-v3
-          字段自动创建，卡片模板为「日-中」。
+          需要 Anki 桌面版 + AnkiConnect 插件；牌组与笔记类型从 Anki 实时读取， 字段映射决定写入哪些字段。
         </p>
       </header>
 
@@ -438,48 +437,7 @@
           </div>
         </div>
 
-        <!-- 制卡 -->
-        <div>
-          <h4 class="mb-3 text-xs font-medium text-[var(--ok-text-secondary)]">制卡</h4>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-4">
-            <div>
-              <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-deck-name">默认牌组</label>
-              <div class="relative">
-                <input
-                  id="anki-deck-name"
-                  :value="ankiDeckName"
-                  class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-                  placeholder="eggrolls-JLPT10k-v3"
-                  @input="(e) => onUpdateAnkiDeckName((e.target as HTMLInputElement).value)"
-                  @change="onPersist"
-                />
-                <ClearInputButton
-                  v-if="ankiDeckName"
-                  label="清空默认牌组"
-                  @clear="clearAndPersist(onUpdateAnkiDeckName)"
-                />
-              </div>
-            </div>
-            <div>
-              <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-note-type">笔记类型</label>
-              <div class="relative">
-                <input
-                  id="anki-note-type"
-                  :value="ankiNoteType"
-                  class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-                  placeholder="eggrolls-JLPT10k-v3"
-                  @input="(e) => onUpdateAnkiNoteType((e.target as HTMLInputElement).value)"
-                  @change="onPersist"
-                />
-                <ClearInputButton
-                  v-if="ankiNoteType"
-                  label="清空笔记类型"
-                  @clear="clearAndPersist(onUpdateAnkiNoteType)"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <AnkiSettingsPanel :anki="ankiProfileSettings" />
       </div>
     </section>
   </div>
@@ -488,12 +446,14 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { FileText, FolderOpen, Plus, Video, X } from '@lucide/vue';
+import AnkiSettingsPanel from './anki/AnkiSettingsPanel.vue';
 import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import TtsSettingsPanel from './TtsSettingsPanel.vue';
 import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
 
 export type BackgroundMode = 'album-cover' | 'flat';
 
@@ -510,8 +470,8 @@ interface Props {
   backgroundBlur: number;
   furiganaEnabled: boolean;
   ankiConnectUrl: string;
-  ankiDeckName: string;
-  ankiNoteType: string;
+  /** Anki profile 状态控制器（设置页与制卡 payload 共用同一份生效映射）。 */
+  ankiProfileSettings: AnkiProfileSettingsController;
   /** TTS 设置本体（归 useSettings 所有）；引擎/声音的运行时状态由子面板自持。 */
   ttsSettings: TtsSettings;
   /** 音量补偿（ADR-0040）：三路的持久化校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
@@ -541,8 +501,6 @@ interface Props {
   onUpdateVideoVolumeTrimDb: (v: number) => void;
   onUpdateTtsVolumeTrimDb: (v: number) => void;
   onUpdateAnkiConnectUrl: (v: string) => void;
-  onUpdateAnkiDeckName: (v: string) => void;
-  onUpdateAnkiNoteType: (v: string) => void;
 }
 
 const props = defineProps<Props>();

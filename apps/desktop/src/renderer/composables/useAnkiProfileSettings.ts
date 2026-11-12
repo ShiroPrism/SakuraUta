@@ -1,0 +1,608 @@
+import { computed, reactive, ref, type Ref } from 'vue';
+
+import {
+  ANKI_PROFILE_ROLES,
+  defaultTemplateForRole,
+  getRoleSlots,
+  getSentenceSlotCount,
+  materializeProfileTemplates,
+  validateAnkiProfile,
+  type AnkiCatalog,
+  type AnkiCatalogModel,
+  type AnkiDuplicatePolicy,
+  type AnkiNoteTypeProfile,
+  type AnkiProfileRole,
+  type AnkiProfileValidation
+} from '@shared/types/ankiProfile.js';
+import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+
+const STORAGE_KEY = 'okashi.ankiProfiles.v1';
+
+interface StoredAnkiProfiles {
+  customProfile?: AnkiNoteTypeProfile | null;
+  activeProfileId?: string;
+  syncAfterAdd?: boolean;
+}
+
+export interface AnkiProfileOption {
+  id: string;
+  label: string;
+  kind: 'builtin' | 'custom';
+}
+
+/** 设置页的一行：选中笔记类型的真实字段 + 当前模板 + 用途。 */
+export interface AnkiFieldRow {
+  field: string;
+  template: string;
+  role: AnkiProfileRole | null;
+  slotIndex: number | null;
+  slotCount: number;
+  defaultTemplate: string | null;
+  extraKind: 'pos' | 'timestamp' | 'definition' | null;
+  isExtra: boolean;
+}
+
+export interface AnkiProfileSettingsController {
+  connectUrl: string;
+  deckName: string;
+  noteType: string;
+  builtinProfiles: AnkiNoteTypeProfile[];
+  customProfile: AnkiNoteTypeProfile | null;
+  activeProfileId: string;
+  activeProfile: AnkiNoteTypeProfile | null;
+  profileOptions: AnkiProfileOption[];
+  fieldRows: AnkiFieldRow[];
+  duplicatePolicy: AnkiDuplicatePolicy;
+  duplicateMatchField: string;
+  catalog: AnkiCatalog | null;
+  decks: string[];
+  models: string[];
+  fieldNames: string[];
+  validation: AnkiProfileValidation | null;
+  validationError: string;
+  catalogError: string;
+  isLoading: boolean;
+  syncAfterAdd: boolean;
+  refresh: () => Promise<void>;
+  selectProfile: (id: string) => void;
+  handleModelChange: (name: string) => Promise<void>;
+  handleDeckChange: (name: string) => void;
+  copyActiveToCustom: (overwrite?: boolean) => boolean;
+  setDuplicatePolicy: (policy: AnkiDuplicatePolicy) => void;
+  setDuplicateMatchField: (field: string) => void;
+  updateFieldTemplate: (field: string, template: string) => void;
+  setSyncAfterAdd: (value: boolean) => void;
+  toPayloadExtras: () => {
+    profile?: AnkiNoteTypeProfile;
+    syncAfterAdd?: boolean;
+  };
+}
+
+interface UseAnkiProfileSettingsOptions {
+  connectUrl: Ref<string>;
+  deckName: Ref<string>;
+  noteType: Ref<string>;
+  /** 复用现有 Anki 三项的 localStorage 持久化（`useUiPreferences`）。 */
+  persist: () => void;
+}
+
+function cloneProfile(profile: AnkiNoteTypeProfile): AnkiNoteTypeProfile {
+  return JSON.parse(JSON.stringify(profile)) as AnkiNoteTypeProfile;
+}
+
+function normalizeFieldName(value: string): string {
+  return value.toLowerCase().replace(/[\s_\-:：()（）[\]]/g, '');
+}
+
+function matchesAny(field: string, patterns: RegExp[], exclude: Set<string>): boolean {
+  if (exclude.has(field)) return false;
+  const normalized = normalizeFieldName(field);
+  return patterns.some((pattern) => pattern.test(normalized));
+}
+
+function pickField(
+  fieldNames: string[],
+  patterns: RegExp[],
+  exclude: Set<string>,
+  fallback?: string
+): string | undefined {
+  const match = fieldNames.find((field) => matchesAny(field, patterns, exclude));
+  if (match) return match;
+  if (fallback) {
+    const candidate = fieldNames.find((field) => !exclude.has(field) && field !== fallback);
+    if (candidate) return candidate;
+  }
+  return undefined;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * 从实时字段名生成一个可编辑的通用 profile 草稿。
+ *
+ * 只映射单字段角色；多例句槽 / 特殊注音模板应由维护者 profile 或手动映射覆盖。
+ * 通用 deck 默认用 `<b>` 包目标词（模板若 `{{text:}}` 会在校验阶段给 warning）。
+ */
+export function draftProfileFromModel(modelName: string, fieldNames: string[], deckName: string): AnkiNoteTypeProfile {
+  const used = new Set<string>();
+  const word = pickField(fieldNames, [/word|vocab|expression|kanji|単語|单词|語彙/], used) ?? fieldNames[0];
+  if (word) used.add(word);
+
+  const wordReading = pickField(fieldNames, [/reading|furigana|kana|読み|读音|假名/], used);
+  if (wordReading) used.add(wordReading);
+
+  const sentence =
+    pickField(fieldNames, [/sent.*(kanji|sentence|example|text)|sentence|example|context|例句|例文/], used) ??
+    pickField(fieldNames, [/sent/], used) ??
+    fieldNames.find((field) => !used.has(field)) ??
+    fieldNames[0];
+  if (sentence) used.add(sentence);
+
+  const sentenceTranslation = pickField(
+    fieldNames,
+    [/sent.*(translation|meaning|def)|translation|meaning|definition|释义|訳|翻译/],
+    used
+  );
+  if (sentenceTranslation) used.add(sentenceTranslation);
+
+  const sentenceAudio = pickField(fieldNames, [/sent.*audio|audio|sound|音频|音声/], used);
+  if (sentenceAudio) used.add(sentenceAudio);
+
+  return materializeProfileTemplates({
+    schemaVersion: 1,
+    kind: 'anki-note-type-profile',
+    id: 'custom',
+    displayName: '自定义映射',
+    language: 'ja',
+    match: {
+      modelName: `^${escapeRegExp(modelName)}$`,
+      requiredFields: [word, sentence].filter(Boolean) as string[]
+    },
+    ...(deckName.trim() ? { defaultDeck: deckName.trim() } : {}),
+    roles: {
+      ...(word ? { word: { field: word } } : {}),
+      ...(wordReading ? { wordReading: { field: wordReading } } : {}),
+      ...(sentence ? { sentence: { field: sentence } } : {}),
+      ...(sentenceTranslation ? { sentenceTranslation: { field: sentenceTranslation } } : {}),
+      ...(sentenceAudio ? { sentenceAudio: { field: sentenceAudio } } : {})
+    },
+    highlight: { target: 'sentence', syntax: 'bold', wrap: 'b' },
+    duplicate: { policy: 'skip' },
+    tags: { fixed: ['okashi'] },
+    source: { generatedBy: 'manual' }
+  });
+}
+
+function profileMatchesModel(profile: AnkiNoteTypeProfile, model: AnkiCatalogModel): boolean {
+  const required = profile.match?.requiredFields ?? [];
+  if (required.some((field) => !model.fieldNames.includes(field))) {
+    return false;
+  }
+  const namePattern = profile.match?.modelName;
+  if (namePattern) {
+    try {
+      if (!new RegExp(namePattern).test(model.name)) {
+        return false;
+      }
+    } catch {
+      return false;
+    }
+  }
+  return required.length > 0;
+}
+
+function findProfileForModel(
+  profiles: AnkiNoteTypeProfile[],
+  model: AnkiCatalogModel
+): AnkiNoteTypeProfile | undefined {
+  return profiles.find((profile) => profileMatchesModel(profile, model));
+}
+
+function isValidStoredProfile(value: unknown): value is AnkiNoteTypeProfile {
+  return validateAnkiProfile(value).ok;
+}
+
+function builtinMappingLabel(profile: AnkiNoteTypeProfile): string {
+  return profile.id === 'eggrolls-jlpt10k-v3' ? '5mdld 内置映射' : `${profile.displayName}（内置映射）`;
+}
+
+function roleInfoForField(
+  profile: AnkiNoteTypeProfile,
+  field: string
+): { role: AnkiProfileRole; slotIndex: number; slotCount: number } | null {
+  for (const role of ANKI_PROFILE_ROLES) {
+    const slots = getRoleSlots(profile.roles[role]);
+    const slotIndex = slots.indexOf(field);
+    if (slotIndex >= 0) {
+      return { role, slotIndex, slotCount: slots.length };
+    }
+  }
+  return null;
+}
+
+export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): AnkiProfileSettingsController {
+  const builtinProfiles = ref<AnkiNoteTypeProfile[]>([]);
+  const customProfile = ref<AnkiNoteTypeProfile | null>(null);
+  const activeProfileId = ref('custom');
+  const catalog = ref<AnkiCatalog | null>(null);
+  const validation = ref<AnkiProfileValidation | null>(null);
+  const validationError = ref('');
+  const catalogError = ref('');
+  const isLoading = ref(false);
+  const syncAfterAdd = ref(false);
+
+  const activeProfile = computed<AnkiNoteTypeProfile | null>(() => {
+    if (activeProfileId.value === 'custom') {
+      return customProfile.value;
+    }
+    return builtinProfiles.value.find((profile) => profile.id === activeProfileId.value) ?? null;
+  });
+  const selectedModel = computed(
+    () => catalog.value?.models.find((model) => model.name === options.noteType.value.trim()) ?? null
+  );
+  const profileOptions = computed<AnkiProfileOption[]>(() => {
+    const model = selectedModel.value;
+    const builtins = builtinProfiles.value
+      .filter((profile) => (model ? profileMatchesModel(profile, model) : true))
+      .map((profile) => ({
+        id: profile.id,
+        label: builtinMappingLabel(profile),
+        kind: 'builtin' as const
+      }));
+    return [...builtins, { id: 'custom', label: '自定义映射', kind: 'custom' as const }];
+  });
+  const decks = computed(() => catalog.value?.decks ?? []);
+  const models = computed(() => catalog.value?.models.map((model) => model.name) ?? []);
+  const fieldNames = computed(() => selectedModel.value?.fieldNames ?? []);
+  const fieldRows = computed<AnkiFieldRow[]>(() => {
+    const profile = activeProfile.value;
+    const templates = profile?.templates ?? {};
+    return fieldNames.value.map((field) => {
+      const info = profile ? roleInfoForField(profile, field) : null;
+      const role = info?.role ?? null;
+      const extraKind: AnkiFieldRow['extraKind'] = profile
+        ? profile.extras?.posField === field
+          ? 'pos'
+          : profile.extras?.timestampField === field
+            ? 'timestamp'
+            : profile.extras?.definitionField === field
+              ? 'definition'
+              : null
+        : null;
+      return {
+        field,
+        template: templates[field] ?? '',
+        role,
+        slotIndex: info?.slotIndex ?? null,
+        slotCount: info?.slotCount ?? 0,
+        defaultTemplate: profile && role ? defaultTemplateForRole(profile, role) : null,
+        extraKind,
+        isExtra: extraKind !== null
+      };
+    });
+  });
+  const duplicatePolicy = computed<AnkiDuplicatePolicy>(() => activeProfile.value?.duplicate?.policy ?? 'skip');
+  const duplicateMatchField = computed(
+    () => activeProfile.value?.duplicate?.matchField ?? getRoleSlots(activeProfile.value?.roles.word)[0] ?? ''
+  );
+
+  function toCustomDraft(base: AnkiNoteTypeProfile | null): AnkiNoteTypeProfile {
+    const draft = base
+      ? cloneProfile(base)
+      : draftProfileFromModel(options.noteType.value.trim(), fieldNames.value, options.deckName.value);
+    const next = materializeProfileTemplates(draft);
+    next.id = 'custom';
+    next.displayName = '自定义映射';
+    next.source = { ...(next.source ?? {}), generatedBy: 'manual' };
+    return next;
+  }
+
+  function persistProfiles(): void {
+    try {
+      const payload: StoredAnkiProfiles = {
+        customProfile: customProfile.value,
+        activeProfileId: activeProfileId.value,
+        syncAfterAdd: syncAfterAdd.value
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+    } catch {
+      // localStorage 不可用：当前会话仍可用，不阻断设置页。
+    }
+  }
+
+  function restoreProfiles(): void {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as StoredAnkiProfiles;
+      if (parsed.customProfile && isValidStoredProfile(parsed.customProfile)) {
+        customProfile.value = parsed.customProfile;
+      }
+      if (typeof parsed.activeProfileId === 'string' && parsed.activeProfileId.trim()) {
+        activeProfileId.value = parsed.activeProfileId.trim();
+      }
+      if (typeof parsed.syncAfterAdd === 'boolean') {
+        syncAfterAdd.value = parsed.syncAfterAdd;
+      }
+    } catch {
+      // 损坏的本地数据：保持默认，不阻断设置页。
+    }
+  }
+
+  let validationSeq = 0;
+  async function validateActive(): Promise<void> {
+    const profile = activeProfile.value;
+    const modelName = options.noteType.value.trim();
+    if (!profile || !modelName) {
+      validation.value = null;
+      validationError.value = '';
+      return;
+    }
+    const seq = ++validationSeq;
+    validationError.value = '';
+    try {
+      const result = await apiPost<AnkiProfileValidation>('/api/anki/profile/validate', '校验 Anki 字段映射', {
+        url: options.connectUrl.value,
+        profile,
+        modelName
+      });
+      if (seq === validationSeq) {
+        validation.value = result;
+      }
+    } catch (error) {
+      if (seq === validationSeq) {
+        validation.value = null;
+        validationError.value = apiErrorMessage(error, '校验 Anki 字段映射失败');
+      }
+    }
+  }
+
+  function selectProfile(id: string): void {
+    if (id === 'custom') {
+      if (!customProfile.value) {
+        customProfile.value = toCustomDraft(activeProfile.value);
+      }
+      activeProfileId.value = 'custom';
+      persistProfiles();
+      void validateActive();
+      return;
+    }
+
+    activeProfileId.value = id;
+    persistProfiles();
+    const profile = activeProfile.value;
+    if (profile?.defaultDeck && !options.deckName.value.trim()) {
+      options.deckName.value = profile.defaultDeck;
+      options.persist();
+    }
+    if (profile && catalog.value) {
+      const model = catalog.value.models.find((candidate) => profileMatchesModel(profile, candidate));
+      if (model && options.noteType.value.trim() !== model.name) {
+        options.noteType.value = model.name;
+        options.persist();
+      }
+    }
+    void validateActive();
+  }
+
+  async function refresh(): Promise<void> {
+    isLoading.value = true;
+    catalogError.value = '';
+    try {
+      const url = options.connectUrl.value.trim();
+      if (url) {
+        try {
+          catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', '读取 Anki 目录', { url });
+        } catch {
+          // 启动早期 / AnkiConnect 短暂忙时可能瞬时失败；重试一次再报错。
+          try {
+            await new Promise((resolve) => setTimeout(resolve, 350));
+            catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', '读取 Anki 目录', { url });
+          } catch (error) {
+            catalog.value = null;
+            catalogError.value = apiErrorMessage(error, '无法读取 Anki 牌组 / 笔记类型');
+          }
+        }
+      }
+      builtinProfiles.value = await apiGet<AnkiNoteTypeProfile[]>('/api/anki/profiles', '读取内置 Anki 映射');
+
+      // 旧 localStorage / 手填值可能指向已不存在的笔记类型：归一化到当前匹配的模型，
+      // 避免 UI 把“笔记类型不在列表”误报成“字段无法读取”。
+      if (
+        options.noteType.value.trim() &&
+        catalog.value &&
+        !catalog.value.models.some((model) => model.name === options.noteType.value.trim())
+      ) {
+        const matched = catalog.value.models.find((model) => model.matchedProfileId);
+        if (matched) {
+          options.noteType.value = matched.name;
+          options.persist();
+        }
+      }
+
+      const modelForNoteType = catalog.value?.models.find((model) => model.name === options.noteType.value.trim());
+      const matchedModel = catalog.value?.models.find((model) => model.matchedProfileId);
+      const activeBuiltin = builtinProfiles.value.find((profile) => profile.id === activeProfileId.value);
+
+      if (activeProfileId.value !== 'custom' && !activeBuiltin) {
+        activeProfileId.value = modelForNoteType?.matchedProfileId ?? matchedModel?.matchedProfileId ?? 'custom';
+        persistProfiles();
+      } else if (activeBuiltin && modelForNoteType && !profileMatchesModel(activeBuiltin, modelForNoteType)) {
+        activeProfileId.value = modelForNoteType.matchedProfileId ?? 'custom';
+        persistProfiles();
+      } else if (activeProfileId.value === 'custom' && !customProfile.value) {
+        const matched = modelForNoteType?.matchedProfileId ?? matchedModel?.matchedProfileId;
+        if (matched) {
+          activeProfileId.value = matched;
+          persistProfiles();
+        }
+      }
+
+      if (!options.noteType.value.trim() && catalog.value) {
+        const profile = activeProfile.value;
+        const matchedModelForProfile = profile
+          ? catalog.value.models.find((model) => profileMatchesModel(profile, model))
+          : matchedModel;
+        if (matchedModelForProfile) {
+          options.noteType.value = matchedModelForProfile.name;
+          options.persist();
+        }
+      }
+      if (!options.deckName.value.trim() && activeProfile.value?.defaultDeck) {
+        options.deckName.value = activeProfile.value.defaultDeck;
+        options.persist();
+      }
+      await validateActive();
+    } catch (error) {
+      catalogError.value = apiErrorMessage(error, '读取 Anki 信息失败');
+    } finally {
+      isLoading.value = false;
+    }
+  }
+
+  async function handleModelChange(name: string): Promise<void> {
+    options.noteType.value = name;
+    options.persist();
+    const model = catalog.value?.models.find((candidate) => candidate.name === name);
+    if (!model) {
+      await validateActive();
+      return;
+    }
+    const matched = findProfileForModel(builtinProfiles.value, model);
+    if (matched) {
+      activeProfileId.value = matched.id;
+      persistProfiles();
+      await validateActive();
+      return;
+    }
+    customProfile.value = draftProfileFromModel(model.name, model.fieldNames, options.deckName.value);
+    activeProfileId.value = 'custom';
+    persistProfiles();
+    await validateActive();
+  }
+
+  function handleDeckChange(name: string): void {
+    options.deckName.value = name;
+    options.persist();
+  }
+
+  function updateFieldTemplate(field: string, template: string): void {
+    if (!field) {
+      return;
+    }
+    const next = toCustomDraft(activeProfile.value);
+    const nextTemplates = { ...(next.templates ?? {}) };
+    if (template.trim()) {
+      nextTemplates[field] = template;
+    } else {
+      delete nextTemplates[field];
+    }
+    if (Object.keys(nextTemplates).length > 0) {
+      next.templates = nextTemplates;
+    } else {
+      delete next.templates;
+    }
+    customProfile.value = next;
+    activeProfileId.value = 'custom';
+    persistProfiles();
+    void validateActive();
+  }
+
+  function copyActiveToCustom(overwrite = false): boolean {
+    const base = activeProfile.value;
+    if (!base) {
+      return false;
+    }
+    if (customProfile.value && !overwrite) {
+      return false;
+    }
+    customProfile.value = toCustomDraft(base);
+    activeProfileId.value = 'custom';
+    persistProfiles();
+    void validateActive();
+    return true;
+  }
+
+  function setDuplicatePolicy(policy: AnkiDuplicatePolicy): void {
+    const next = toCustomDraft(activeProfile.value);
+    next.duplicate = { ...(next.duplicate ?? {}), policy };
+    if (policy === 'append') {
+      next.append = {
+        ...(next.append ?? {}),
+        slots: Math.max(getSentenceSlotCount(next), 1),
+        preferEmpty: true
+      };
+    }
+    customProfile.value = next;
+    activeProfileId.value = 'custom';
+    persistProfiles();
+    void validateActive();
+  }
+
+  function setDuplicateMatchField(field: string): void {
+    const next = toCustomDraft(activeProfile.value);
+    const duplicate = { ...(next.duplicate ?? { policy: 'skip' as const }) };
+    if (field.trim()) {
+      duplicate.matchField = field.trim();
+    } else {
+      delete duplicate.matchField;
+    }
+    next.duplicate = duplicate;
+    customProfile.value = next;
+    activeProfileId.value = 'custom';
+    persistProfiles();
+    void validateActive();
+  }
+
+  function setSyncAfterAdd(value: boolean): void {
+    syncAfterAdd.value = value;
+    persistProfiles();
+  }
+
+  function toPayloadExtras(): {
+    profile?: AnkiNoteTypeProfile;
+    syncAfterAdd?: boolean;
+  } {
+    return {
+      ...(activeProfile.value ? { profile: activeProfile.value } : {}),
+      ...(syncAfterAdd.value ? { syncAfterAdd: true } : {})
+    };
+  }
+
+  restoreProfiles();
+
+  return reactive({
+    connectUrl: options.connectUrl,
+    deckName: options.deckName,
+    noteType: options.noteType,
+    builtinProfiles,
+    customProfile,
+    activeProfileId,
+    activeProfile,
+    profileOptions,
+    fieldRows,
+    duplicatePolicy,
+    duplicateMatchField,
+    catalog,
+    decks,
+    models,
+    fieldNames,
+    validation,
+    validationError,
+    catalogError,
+    isLoading,
+    syncAfterAdd,
+    refresh,
+    selectProfile,
+    handleModelChange,
+    handleDeckChange,
+    copyActiveToCustom,
+    setDuplicatePolicy,
+    setDuplicateMatchField,
+    updateFieldTemplate,
+    setSyncAfterAdd,
+    toPayloadExtras
+  }) as unknown as AnkiProfileSettingsController;
+}

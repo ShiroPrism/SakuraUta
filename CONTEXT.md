@@ -419,6 +419,44 @@ _Avoid_: 导出（泛指文件）、背词（学习行为，不是卡片生产�
 **沙箱渲染（Sandboxed Rendering）**:
 词典 HTML/CSS 内容在隔离的 `<iframe sandbox>` 中渲染，无脚本、无外联资源加载，与应用自身 UI 完全隔离。
 
+### Anki 制卡
+
+**牌组（Deck）**:
+Anki 中卡片的分组与调度容器；一个牌组可以混放多种笔记类型的笔记，本身不拥有字段。界面沿用 Anki 的「牌组」，用户口语中的「卡组」是同义词。
+_Avoid_: 笔记类型（字段与模板属于笔记类型，不属于牌组）
+
+**笔记类型（Note Type / Model）**:
+Anki 的笔记蓝图：一组字段 + 一个或多个卡片模板（正/反面 HTML）+ CSS + 是否 Cloze。它是 collection 级共享的，不随牌组走。
+_Avoid_: 牌组（容器）、卡片模板（笔记类型的一部分）
+
+**卡片模板（Card Template）**:
+笔记类型内决定正/反面显示哪些字段、使用哪些过滤器（`furigana:` / `kanji:` / `text:` / `cloze:`）的 HTML 模板。
+_Avoid_: 笔记类型（模板只是其中一部分）
+
+**字段映射（Field Mapping）**:
+把语言中立的语义角色（word / wordReading / sentence / sentenceReading / sentenceTranslation / sentenceAudio 等）映射到某个笔记类型的真实字段名。映射只写已存在的字段，应用不改用户的字段结构。
+_Avoid_: 改字段（应用不创建/重命名字段）
+
+**字段内容模板（Field Template）**:
+自定义映射里按“目标字段名 → 受控标记字符串”描述字段内容，例如 `SentFurigana1: "{sentenceFurigana}"`、`Notes: "{word}（{reading}）"`。只认固定标记（word / reading / sentence / sentenceFurigana / translation / audio / pos / source / tags），不支持 Handlebars、正则或条件表达式；模板优先于角色默认内容。
+_Avoid_: 卡片模板（那是 Anki 的 HTML 模板，应用不修改）、Handlebars 模板
+
+**笔记类型 profile（Note Type Profile）**:
+一份内部 JSON 数据，描述字段映射、字段内容模板、渲染/高亮/追加/重复策略与匹配规则；不包含卡片模板或 CSS。5mdld 是内置 profile；其他卡组在设置页选中实时 note type 后自动生成自定义映射并本地保存，**不提供用户/外部导入导出，也不维护外部 JSON Schema**。schemaVersion 1 仅用于内置 profile 资产。
+_Avoid_: 牌组配置（profile 挂在笔记类型上，牌组只是 defaultDeck）、模板 JSON（不是模板复制）、用户 profile 市场（当前不做）
+
+**目标词高亮（Target Word Highlight）**:
+制卡时把目标词包 `<b>` 并与注音一起写入 `SentFuriganaN` 等读法字段，由卡组 CSS 染色；不是模板运行期 `markWords()` 的行为。
+_Avoid_: 往 SentKanji 塞 `<b>`（5mdld 的背面不会染色，正面 markWords 会跳过）
+
+**例句槽（Sentence Slot）**:
+5mdld 的 `SentKanjiN` / `SentFuriganaN` / `SentDefSCN` / `SentAudioN` 四组按 N=1..4 对齐的字段；追加写第一个空槽。通用单槽 profile 没有这个语义。
+_Avoid_: 通用例句字段（通用 profile 通常只有一个 sentence 字段）
+
+**能力识别（Capability Detection）**:
+按字段形状识别已安装的笔记类型是否适用某个 profile；名称/版本号只用于排序，不作硬编码判据。找不到匹配时明确报错，不自动创建笔记类型。
+_Avoid_: 版本号匹配（卡组会改名/升版）、自动建模型（会产生伪模板）
+
 ### 分词词典
 
 **分词词典（Tokenizer Dictionary）**:

@@ -128,7 +128,11 @@ export function useSettings(options: UseSettingsOptions) {
   // Anki settings
   const ankiConnectUrl = ref('http://localhost:8765');
   const ankiDeckName = ref('eggrolls-JLPT10k-v3');
-  const ankiNoteType = ref('eggrolls-JLPT10k-v3');
+  /**
+   * 空字符串 = 自动发现：主进程按字段形状 + 版本号在已装笔记类型里挑（不写死名字，
+   * 也不自建模板）。卡组会随版本改名，任何硬编码的默认值都会过期。
+   */
+  const ankiNoteType = ref('');
 
   // TTS 设置（settings.json `tts` 节）：当前引擎、按引擎记忆的声音、语速；VOICEVOX 另有连接端口。
   // 引擎/声音/缓存的**运行时**状态不在这里 —— 那是设置页子面板的 useTtsEngine 的职责。

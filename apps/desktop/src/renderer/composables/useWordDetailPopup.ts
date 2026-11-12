@@ -192,7 +192,9 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
       baseForm: token.base,
       reading: token.reading ?? '',
       songId: currentOrigin.songId,
-      hitTime: currentOrigin.lineTime
+      hitTime: currentOrigin.lineTime,
+      // 词性随目标一起带到制卡弹窗 → 主进程写进 VocabPoS（没有就不写空话）。
+      ...(token.pos ? { pos: token.pos } : {})
     };
     dismissWordPopup();
     await nextTick();

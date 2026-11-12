@@ -15,8 +15,7 @@
           :background-blur="backgroundBlur"
           :furigana-enabled="furiganaEnabled"
           :anki-connect-url="ankiConnectUrl"
-          :anki-deck-name="ankiDeckName"
-          :anki-note-type="ankiNoteType"
+          :anki-profile-settings="ankiProfileSettings"
           :tts-settings="ttsSettings"
           :song-volume-trim-db="songVolumeTrimDb"
           :video-volume-trim-db="videoVolumeTrimDb"
@@ -44,8 +43,6 @@
           :on-update-video-volume-trim-db="(v) => $emit('update:videoVolumeTrimDb', v)"
           :on-update-tts-volume-trim-db="(v) => $emit('update:ttsVolumeTrimDb', v)"
           :on-update-anki-connect-url="(v) => $emit('update:ankiConnectUrl', v)"
-          :on-update-anki-deck-name="(v) => $emit('update:ankiDeckName', v)"
-          :on-update-anki-note-type="(v) => $emit('update:ankiNoteType', v)"
         />
       </div>
     </div>
@@ -56,6 +53,7 @@
 import { ref } from 'vue';
 import SettingsPanel from '../components/SettingsPanel.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 
 type ThemeMode = 'dark' | 'light';
@@ -77,8 +75,7 @@ interface Props {
   backgroundBlur: number;
   furiganaEnabled: boolean;
   ankiConnectUrl: string;
-  ankiDeckName: string;
-  ankiNoteType: string;
+  ankiProfileSettings: AnkiProfileSettingsController;
   ttsSettings: TtsSettings;
   /** 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
   songVolumeTrimDb: number;
@@ -115,7 +112,5 @@ defineEmits<{
   'update:videoVolumeTrimDb': [value: number];
   'update:ttsVolumeTrimDb': [value: number];
   'update:ankiConnectUrl': [value: string];
-  'update:ankiDeckName': [value: string];
-  'update:ankiNoteType': [value: string];
 }>();
 </script>

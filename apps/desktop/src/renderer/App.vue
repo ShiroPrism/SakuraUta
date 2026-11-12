@@ -226,9 +226,13 @@
       :reading="currentAnkiTarget.reading"
       :song-id="currentAnkiTarget.songId"
       :hit-time="currentAnkiTarget.hitTime"
+      :pos="currentAnkiTarget.pos"
+      :source-title="ankiSourceTitle"
       :anki-connect-url="ankiConnectUrl"
       :anki-deck-name="ankiDeckName"
       :anki-note-type="ankiNoteType"
+      :anki-profile="ankiProfileSettings.activeProfile"
+      :anki-sync-after-add="ankiProfileSettings.syncAfterAdd"
       :song-volume-gain="songVolume"
       @close="closeAnkiModal"
       @submit="handleAnkiSubmit"
@@ -268,6 +272,7 @@ import { useAppNavigation } from './composables/useAppNavigation.js';
 import { useAppearance } from './composables/useAppearance.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
 import { useAnki } from './composables/useAnki.js';
+import { useAnkiProfileSettings } from './composables/useAnkiProfileSettings.js';
 import { useDerivedDataRefresh } from './composables/useDerivedDataRefresh.js';
 import { useImport } from './composables/useImport.js';
 import { useNeteaseAccount } from './composables/useNeteaseAccount.js';
@@ -837,6 +842,14 @@ const prefs = useUiPreferences({
   ankiNoteType: settings.ankiNoteType
 });
 
+// Anki profile：设置页编辑、制卡弹窗读取同一个生效 profile；内置 5mdld 也可走自动识别。
+const ankiProfileSettings = useAnkiProfileSettings({
+  connectUrl: settings.ankiConnectUrl,
+  deckName: settings.ankiDeckName,
+  noteType: settings.ankiNoteType,
+  persist: prefs.persistUiSettings
+});
+
 const derived = useDerivedDataRefresh({
   currentView: nav.currentView,
   isRebuilding: settings.isRebuilding,
@@ -1201,6 +1214,11 @@ const playerTitle = computed(() =>
   currentMediaIsVideo.value ? videoDisplayIdentity.value?.title || '未开始播放' : nowPlaying.nowPlayingTitle.value
 );
 
+/** 制卡 `{source}` 只认当前播放媒体：词卡来自其它歌曲时留空，避免写入错误来源。 */
+const ankiSourceTitle = computed(() =>
+  currentAnkiTarget.value && currentAnkiTarget.value.songId === currentMediaSongId.value ? playerTitle.value : ''
+);
+
 const playerArtist = computed(() =>
   currentMediaIsVideo.value ? (videoDisplayIdentity.value?.artist ?? '') : nowPlaying.nowPlayingArtist.value
 );
@@ -1284,11 +1302,14 @@ const ankiDialogRef = ref<InstanceType<typeof AnkiCardDialog> | null>(null);
 const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
   const result = await submitAnkiCard(payload);
   if (result.status === 'error') {
-    ankiDialogRef.value?.setFeedback('error', result.message);
+    ankiDialogRef.value?.setFeedback('error', result.message, result.warnings ?? []);
+  } else if (result.status === 'skipped') {
+    // 通用 profile 的 skip 策略：没有写入任何东西，不能按成功自动关窗。
+    ankiDialogRef.value?.setFeedback('error', result.message, result.warnings ?? []);
   } else {
-    const msg =
-      result.status === 'appended' ? `✓ 已追加例句（${payload.baseForm}）` : `✓ 已创建新卡片（${payload.baseForm}）`;
-    ankiDialogRef.value?.setFeedback('success', msg);
+    // 服务端文案已带实际使用的笔记类型（自动发现的模型名对用户可见）；
+    // warnings（目标词未命中 / 新词无释义）排在主文案下面，不另开面板。
+    ankiDialogRef.value?.setFeedback('success', `✓ ${result.message}`, result.warnings ?? []);
     setTimeout(() => closeAnkiModal(), 1800);
   }
 };
@@ -1440,6 +1461,7 @@ const viewBindings = useViewBindings({
   wordStats,
   tokenizer,
   settings,
+  ankiProfileSettings,
   lyrics,
   hitContext,
   panels,

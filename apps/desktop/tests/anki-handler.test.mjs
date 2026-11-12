@@ -167,6 +167,94 @@ test('body 形状非法（缺字段 / 类型不对 / selectedLines 非数组）�
   }
 });
 
+test('分词 tokens 与词性 pos 透传给 service（SentFuriganaN 的注音 / 高亮依赖它们）', async () => {
+  const res = makeResponse();
+  let received = null;
+  const ctx = makeCtx({
+    submitAnkiCard: async (payload) => {
+      received = payload;
+      return { status: 'added', message: 'ok', noteId: 7 };
+    }
+  });
+
+  const tokens = [
+    { surface: '麻婆', base: '麻婆', reading: 'マーボー' },
+    { surface: '茄子', base: '茄子', reading: 'ナス', pos: '名詞' }
+  ];
+  const body = {
+    ...VALID_PAYLOAD,
+    pos: '名詞',
+    selectedLines: [{ time: 12.3, rawText: '麻婆茄子', translationText: '麻婆茄子', tokens }]
+  };
+
+  const handled = await handleAnkiCardsRequest(makeRequest({ body }), res, ctx);
+
+  assert.equal(handled, true);
+  assert.equal(res.statusCode, 200);
+  assert.equal(received.pos, '名詞');
+  assert.deepEqual(received.selectedLines[0].tokens, tokens);
+});
+
+test('tokens 形状非法（缺 surface / base，类型不对，非数组）→ 400', async () => {
+  const invalidLines = [
+    [{ time: 1, rawText: 'x', tokens: 'not-an-array' }],
+    [{ time: 1, rawText: 'x', tokens: [{ base: '茄子' }] }],
+    [{ time: 1, rawText: 'x', tokens: [{ surface: '茄子' }] }],
+    [{ time: 1, rawText: 'x', tokens: [{ surface: '茄子', base: '茄子', reading: 42 }] }],
+    [{ time: 1, rawText: 'x', tokens: [{ surface: '茄子', base: '茄子', pos: null }] }]
+  ];
+
+  for (const selectedLines of invalidLines) {
+    const res = makeResponse();
+    const handled = await handleAnkiCardsRequest(
+      makeRequest({ body: { ...VALID_PAYLOAD, selectedLines } }),
+      res,
+      makeCtx()
+    );
+    assert.equal(handled, true);
+    assert.equal(res.statusCode, 400, JSON.stringify(selectedLines));
+  }
+});
+
+test('pos 类型不对 → 400；缺省则不出现在 payload 里', async () => {
+  const badPos = makeResponse();
+  await handleAnkiCardsRequest(makeRequest({ body: { ...VALID_PAYLOAD, pos: 42 } }), badPos, makeCtx());
+  assert.equal(badPos.statusCode, 400);
+
+  const res = makeResponse();
+  let received = null;
+  await handleAnkiCardsRequest(
+    makeRequest({ body: VALID_PAYLOAD }),
+    res,
+    makeCtx({
+      submitAnkiCard: async (payload) => {
+        received = payload;
+        return { status: 'added', message: 'ok', noteId: 1 };
+      }
+    })
+  );
+  assert.equal('pos' in received, false);
+});
+
+test('warnings 随 AnkiSubmitResult 原样回传（出卡成功但有软失败）', async () => {
+  const res = makeResponse();
+  const result = {
+    status: 'added',
+    message: '已创建新笔记（VocabKanji: 可愛い，笔记类型: 5mdld.5）',
+    noteId: 42,
+    warnings: ['未在例句中找到目标词，已出卡但未高亮', '新词未带释义（VocabDefSC 为空）']
+  };
+
+  await handleAnkiCardsRequest(
+    makeRequest({ body: VALID_PAYLOAD }),
+    res,
+    makeCtx({ submitAnkiCard: async () => result })
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), result);
+});
+
 test('旧客户端残留的 mediaPath 字段被忽略（媒体改由 AnkiConnect storeMediaFile 登记）', async () => {
   // 旧 renderer 真的会带一个字符串路径（旧表单里的 collection.media 目录）；null 是脏数据形态。
   // 两种都必须既不导致 400、也不出现在转交给 service 的 payload 里 —— 只要有人把 mediaPath

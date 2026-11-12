@@ -15,7 +15,7 @@ export function containsKanji(text: string): boolean {
   return /[\p{Script=Han}]/u.test(text);
 }
 
-function escapeHtml(text: string): string {
+export function escapeHtml(text: string): string {
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

@@ -496,7 +496,18 @@ export {
   restoreLatinSpacingFromRawText
 } from './romaji.js';
 export type { DisplayToken } from './romaji.js';
-export { containsKanji, buildFuriganaHtml } from './furigana.js';
+export { containsKanji, buildFuriganaHtml, escapeHtml } from './furigana.js';
+
+// Anki 制卡的注音 / 目标词高亮（写入 SentFuriganaN 的唯一实现）
+export { buildAnkiSentenceReading, buildAnkiSentenceText } from './anki-furigana.js';
+export type {
+  AnkiHighlightSyntax,
+  AnkiHighlightWrap,
+  AnkiSentenceFormatOptions,
+  AnkiSentenceReading,
+  AnkiSentenceReadingOptions,
+  AnkiSentenceToken
+} from './anki-furigana.js';
 
 // Input normalization
 export { normalizeJapaneseInput } from './normalize.js';

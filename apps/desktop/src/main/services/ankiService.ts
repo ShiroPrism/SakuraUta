@@ -2,226 +2,228 @@ import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
 import ffmpeg from 'fluent-ffmpeg';
-import type { AnkiCardPayload, AnkiSubmitResult, DuplicateNoteInfo } from '@shared/types/anki.js';
+import type { AnkiLyricLine } from '@shared/types/anki.js';
+import {
+  LEGACY_ANKI_NOTE_TYPE,
+  type AnkiCardPayload,
+  type AnkiSubmitResult,
+  type DuplicateNoteInfo
+} from '@shared/types/anki.js';
+import { validateAnkiProfile, type AnkiNoteTypeProfile } from '@shared/types/ankiProfile.js';
 
-interface AnkiConnectRequest {
-  action: string;
-  version: number;
-  params?: Record<string, unknown>;
+import {
+  checkAnkiAvailable,
+  deleteMediaFile,
+  getModelFieldNames,
+  listModelNames,
+  storeMediaFile
+} from './ankiConnectClient.js';
+import {
+  addNoteWithProfile,
+  appendToExistingNoteByProfile,
+  buildFields,
+  findBuiltinProfileForFields,
+  findDuplicateByField,
+  getBuiltinEggrollsProfile,
+  getMissingProfileFields,
+  matchProfile,
+  profileFullyResolved,
+  resolveDuplicateMatchField,
+  scoreProfileMatch,
+  syncAfterAdd,
+  validateProfileAgainstModel,
+  type AnkiFieldData
+} from './ankiProfileService.js';
+
+/**
+ * Anki 制卡编排：发现笔记类型 → profile 校验 → 切片/媒体 → 写入（新建 / 追加）→ 可选同步。
+ *
+ * - AnkiConnect 只经 `ankiConnectClient`（唯一 HTTP 实现）；字段映射与校验在
+ *   `ankiProfileService`（唯一 profile 引擎）。本文件只管流程与 ffmpeg。
+ * - **不会有任何 5mdld 专用字段常量**：5mdld 只是内置 profile。
+ * - 不调用 `createModel` / `updateModelTemplates` / `updateModelStyling`。
+ */
+
+/** 新词未带释义（profile 声明 `extras.definitionField` 且该字段为空）。 */
+const WARNING_NEW_WORD_WITHOUT_DEFINITION = (field: string): string => `新词未带释义（${field} 为空）`;
+
+/** 已发现的笔记类型 + 命中的 profile（字段形状来自 Anki，不在这里自建模板）。 */
+export interface DiscoveredEggrollsModel {
+  modelName: string;
+  fieldNames: string[];
+  profile: AnkiNoteTypeProfile;
 }
 
-interface AnkiConnectResponse<T = unknown> {
-  result: T;
-  error: string | null;
+/** 候选模型列表：优先列出名字像 5mdld 的，其次给出前几个，供用户改设置时对照。 */
+function formatModelCandidates(modelNames: string[]): string {
+  const eggrollsLike = modelNames.filter((name) => /eggrolls/i.test(name));
+  const listed = (eggrollsLike.length > 0 ? eggrollsLike : modelNames).slice(0, 6);
+  return listed.length > 0 ? listed.map((name) => `「${name}」`).join('、') : '（Anki 中没有任何笔记类型）';
 }
 
-const EGGROLLS_NOTE_TYPE = 'eggrolls-JLPT10k-v3';
-
-function normalizeNoteType(noteType: string): string {
-  return noteType.trim() || EGGROLLS_NOTE_TYPE;
+/** 错误文案里的「需要字段」提示：内置 5mdld profile 的必需 + 映射字段。 */
+function requiredFieldsHint(): string {
+  const profile = getBuiltinEggrollsProfile();
+  const fields = new Set<string>(profile.match?.requiredFields ?? []);
+  for (const role of Object.values(profile.roles)) {
+    for (const field of role?.fields ?? (role?.field ? [role.field] : [])) {
+      fields.add(field);
+    }
+  }
+  return [...fields].join('、');
 }
 
-async function callAnkiConnect<T = unknown>(
-  url: string,
-  action: string,
-  params: Record<string, unknown> = {}
-): Promise<T> {
-  const body: AnkiConnectRequest = { action, version: 6, params };
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
+/**
+ * 发现可用的 5mdld 笔记类型。**不会创建任何笔记类型**（`createModel` 已彻底移除：
+ * 自建的简化模板没有卡组的 CSS 与 furigana 模板，只会造出「伪 eggrolls」）。
+ *
+ * - `override` 非空：必须是已安装的笔记类型名；不存在或字段不全都报可行动错误。
+ * - `override` 为空：按内置 profile 的字段形状筛出候选，名称正则 / 版本号高者优先。
+ * - `override` 恰好是历史默认值且该模型已不在 Anki 里：视同未设置，走自动发现。
+ */
+export async function discoverEggrollsModel(url: string, override = ''): Promise<DiscoveredEggrollsModel> {
+  const modelNames = await listModelNames(url);
+  const wanted = override.trim();
 
-  if (!response.ok) {
-    throw new Error(`AnkiConnect HTTP error: ${response.status}`);
+  if (wanted && wanted !== LEGACY_ANKI_NOTE_TYPE) {
+    if (!modelNames.includes(wanted)) {
+      throw new Error(
+        `Anki 中找不到笔记类型「${wanted}」。请导入 5mdld 卡组后重试，` +
+          `或在设置页把「笔记类型」留空以自动识别。当前候选：${formatModelCandidates(modelNames)}`
+      );
+    }
+
+    const fieldNames = await getModelFieldNames(url, wanted);
+    const profile = matchProfile(wanted, fieldNames) ?? findBuiltinProfileForFields(fieldNames);
+    const missing = profile ? getMissingProfileFields(profile, fieldNames) : requiredFieldsHint().split('、');
+    if (!profile || missing.length > 0) {
+      throw new Error(
+        `笔记类型「${wanted}」缺少 5mdld 制卡所需字段（${missing.join('、')}）。` +
+          '请改用 5mdld 卡组的笔记类型，或把设置页「笔记类型」留空以自动识别。'
+      );
+    }
+    return { modelName: wanted, fieldNames, profile };
   }
 
-  const payload = (await response.json()) as AnkiConnectResponse<T>;
-  if (payload.error) {
-    throw new Error(`AnkiConnect error: ${payload.error}`);
+  const candidates: Array<DiscoveredEggrollsModel & { score: number }> = [];
+  for (const modelName of modelNames) {
+    let fieldNames: string[];
+    try {
+      fieldNames = await getModelFieldNames(url, modelName);
+    } catch {
+      // 查询期间被删除 / 改名：跳过，不影响其它候选。
+      continue;
+    }
+
+    const profile = matchProfile(modelName, fieldNames);
+    if (!profile || !profileFullyResolved(profile, fieldNames)) {
+      continue;
+    }
+
+    candidates.push({
+      modelName,
+      fieldNames,
+      profile,
+      score: scoreProfileMatch(profile, modelName, fieldNames) ?? 0
+    });
   }
 
-  return payload.result;
-}
-
-export async function checkAnkiAvailable(url: string): Promise<boolean> {
-  try {
-    await callAnkiConnect<string[]>(url, 'deckNames');
-    return true;
-  } catch {
-    return false;
+  if (candidates.length === 0) {
+    throw new Error(
+      `未找到 5mdld 卡组的笔记类型（需要字段 ${requiredFieldsHint()}）。` +
+        `请先导入 5mdld 卡组，或在设置页手动填写笔记类型。当前候选：${formatModelCandidates(modelNames)}`
+    );
   }
+
+  candidates.sort((a, b) => b.score - a.score || a.modelName.localeCompare(b.modelName));
+  const best = candidates[0];
+  return { modelName: best.modelName, fieldNames: best.fieldNames, profile: best.profile };
 }
 
+/** 把制卡 payload 投影成 profile 引擎的数据形状（分词必须与原文同源同序）。 */
+function toFieldData(
+  payload: AnkiCardPayload,
+  audioFilename: string,
+  fieldNames: string[] | undefined,
+  slotIndex = 0
+): AnkiFieldData {
+  return {
+    baseForm: payload.baseForm,
+    reading: payload.reading,
+    ...(payload.pos ? { pos: payload.pos } : {}),
+    ...(payload.sourceTitle ? { sourceTitle: payload.sourceTitle } : {}),
+    selectedLines: payload.selectedLines as AnkiLyricLine[],
+    ...(audioFilename ? { audioFilename } : {}),
+    ...(fieldNames ? { fieldNames } : {}),
+    slotIndex
+  };
+}
+
+/** 新词未带释义：profile 声明了 `extras.definitionField` 且该字段为空时提示（5mdld 文案不变）。 */
+function definitionWarnings(profile: AnkiNoteTypeProfile, fields: Record<string, string>): string[] {
+  const field = profile.extras?.definitionField;
+  if (!field || !(field in fields)) {
+    return [];
+  }
+  return fields[field].trim() ? [] : [WARNING_NEW_WORD_WITHOUT_DEFINITION(field)];
+}
+
+/** 去重查询：缺省用内置 profile 的去重字段（5mdld = `VocabKanji`）。 */
 export async function findDuplicateNote(
   url: string,
   deckName: string,
   baseForm: string,
   noteType: string
 ): Promise<DuplicateNoteInfo | null> {
-  try {
-    const query = `deck:"${deckName}" note:"${noteType}" VocabKanji:"${baseForm}"`;
-    const noteIds = await callAnkiConnect<number[]>(url, 'findNotes', { query });
-    if (!noteIds || noteIds.length === 0) {
-      return null;
-    }
-
-    const notesInfo = await callAnkiConnect<Array<{ noteId: number; fields: Record<string, { value: string }> }>>(
-      url,
-      'notesInfo',
-      { notes: [noteIds[0]] }
-    );
-    const note = notesInfo?.[0];
-    if (!note) {
-      return null;
-    }
-
-    return {
-      noteId: note.noteId,
-      existingSentences: note.fields['SentKanji1']?.value ?? ''
-    };
-  } catch {
+  const profile = getBuiltinEggrollsProfile();
+  const duplicate = await findDuplicateByField(
+    url,
+    deckName,
+    noteType,
+    resolveDuplicateMatchField(profile),
+    baseForm,
+    profile.duplicate?.scope ?? 'deck'
+  );
+  if (!duplicate) {
     return null;
   }
-}
 
-const EGGROLLS_CSS = `
-.card { font-family: "Noto Sans JP", Arial, sans-serif; font-size: 18px; text-align: center; color: #333; background: #fff; }
-.vocab { font-size: 2em; font-weight: bold; margin-bottom: 8px; }
-.reading { font-size: 1em; color: #888; margin-bottom: 16px; }
-.sentences { text-align: left; line-height: 1.8; margin-top: 12px; }
-.sentence-jp { font-size: 1em; }
-.sentence-def { font-size: 0.9em; color: #555; }
-hr { border: none; border-top: 1px solid #ddd; margin: 12px 0; }
-`;
+  const sentenceFields = profile.roles.sentence
+    ? 'fields' in profile.roles.sentence
+      ? (profile.roles.sentence.fields ?? [])
+      : profile.roles.sentence.field
+        ? [profile.roles.sentence.field]
+        : []
+    : [];
 
-const EGGROLLS_FRONT = `<div class="vocab">{{VocabKanji}}</div><div class="reading">{{VocabFurigana}}</div>`;
-const EGGROLLS_BACK = `{{FrontSide}}<hr>
-<div class="sentences">
-{{#SentKanji1}}<div class="sentence-jp">{{SentKanji1}}</div><div class="sentence-def">{{SentDefSC1}}</div>{{SentAudio1}}{{/SentKanji1}}
-{{#SentKanji2}}<div class="sentence-jp">{{SentKanji2}}</div><div class="sentence-def">{{SentDefSC2}}</div>{{SentAudio2}}{{/SentKanji2}}
-{{#SentKanji3}}<div class="sentence-jp">{{SentKanji3}}</div><div class="sentence-def">{{SentDefSC3}}</div>{{SentAudio3}}{{/SentKanji3}}
-{{#SentKanji4}}<div class="sentence-jp">{{SentKanji4}}</div><div class="sentence-def">{{SentDefSC4}}</div>{{SentAudio4}}{{/SentKanji4}}
-</div>`;
-
-const EGGROLLS_FIELDS = [
-  'NoteID',
-  'VocabKanji',
-  'VocabPitch',
-  'VocabPoS',
-  'VocabFurigana',
-  'VocabDefSC',
-  'VocabDefTC',
-  'VocabPlus',
-  'VocabAudio',
-  'SentType1',
-  'SentKanji1',
-  'SentFurigana1',
-  'SentDefSC1',
-  'SentDefTC1',
-  'SentAudio1',
-  'SentType2',
-  'SentKanji2',
-  'SentFurigana2',
-  'SentDefSC2',
-  'SentDefTC2',
-  'SentAudio2',
-  'SentType3',
-  'SentKanji3',
-  'SentFurigana3',
-  'SentDefSC3',
-  'SentDefTC3',
-  'SentAudio3',
-  'SentType4',
-  'SentKanji4',
-  'SentFurigana4',
-  'SentDefSC4',
-  'SentDefTC4',
-  'SentAudio4',
-  'Order',
-  'Alt1',
-  'Alt2'
-];
-
-async function ensureNoteTypeExists(url: string, noteType: string): Promise<void> {
-  const existingModels = await callAnkiConnect<string[]>(url, 'modelNames');
-  if (existingModels.includes(noteType)) return;
-
-  await callAnkiConnect(url, 'createModel', {
-    modelName: noteType,
-    inOrderFields: EGGROLLS_FIELDS,
-    css: EGGROLLS_CSS,
-    cardTemplates: [
-      {
-        Name: '日-中',
-        Front: EGGROLLS_FRONT,
-        Back: EGGROLLS_BACK
-      }
-    ]
-  });
-}
-
-export async function addNewNote(url: string, payload: AnkiCardPayload, audioFilename: string): Promise<number> {
-  // Build sentence text from selected lines (all lines form a single sentence)
-  const sentKanji = payload.selectedLines.map((l) => l.rawText).join('');
-  const sentDefSC = payload.selectedLines
-    .map((l) => l.translationText ?? '')
-    .filter(Boolean)
-    .join(' ');
-
-  const fields: Record<string, string> = {
-    NoteID: String(Date.now()),
-    VocabKanji: payload.baseForm,
-    VocabPitch: '',
-    VocabPoS: '',
-    VocabFurigana: payload.reading,
-    VocabDefSC: '',
-    VocabDefTC: '',
-    VocabPlus: '',
-    VocabAudio: '',
-    SentType1: '',
-    SentKanji1: sentKanji,
-    SentFurigana1: '',
-    SentDefSC1: sentDefSC,
-    SentDefTC1: '',
-    SentAudio1: audioFilename ? `[sound:${audioFilename}]` : '',
-    SentType2: '',
-    SentKanji2: '',
-    SentFurigana2: '',
-    SentDefSC2: '',
-    SentDefTC2: '',
-    SentAudio2: '',
-    SentType3: '',
-    SentKanji3: '',
-    SentFurigana3: '',
-    SentDefSC3: '',
-    SentDefTC3: '',
-    SentAudio3: '',
-    SentType4: '',
-    SentKanji4: '',
-    SentFurigana4: '',
-    SentDefSC4: '',
-    SentDefTC4: '',
-    SentAudio4: '',
-    Order: '',
-    Alt1: '',
-    Alt2: ''
+  return {
+    noteId: duplicate.noteId,
+    existingSentences: sentenceFields[0] ? (duplicate.fields[sentenceFields[0]] ?? '') : ''
   };
+}
 
-  const note = {
+export async function addNewNote(
+  url: string,
+  payload: AnkiCardPayload,
+  audioFilename: string,
+  model: DiscoveredEggrollsModel | { modelName: string; fieldNames: string[] }
+): Promise<{ noteId: number; warnings: string[] }> {
+  const profile =
+    ('profile' in model ? model.profile : undefined) ??
+    findBuiltinProfileForFields(model.fieldNames) ??
+    getBuiltinEggrollsProfile();
+  const built = buildFields(profile, toFieldData(payload, audioFilename, model.fieldNames, 0));
+  const warnings = [...built.warnings, ...definitionWarnings(profile, built.fields)];
+
+  const noteId = await addNoteWithProfile({
+    url,
     deckName: payload.deckName,
-    modelName: payload.noteType,
-    fields,
-    options: {
-      allowDuplicate: true,
-      duplicateScope: 'deck'
-    },
-    tags: ['okashi']
-  };
+    modelName: model.modelName,
+    profile,
+    fields: built.fields
+  });
 
-  const noteId = await callAnkiConnect<number>(url, 'addNote', { note });
-  return noteId;
+  return { noteId, warnings };
 }
 
 export async function appendToExistingNote(
@@ -229,43 +231,41 @@ export async function appendToExistingNote(
   noteId: number,
   payload: AnkiCardPayload,
   audioFilename: string
-): Promise<void> {
-  const notesInfo = await callAnkiConnect<Array<{ fields: Record<string, { value: string }> }>>(url, 'notesInfo', {
-    notes: [noteId]
-  });
-  const existing = notesInfo?.[0];
-  if (!existing) {
-    throw new Error('Note not found for update');
+): Promise<string[]> {
+  return appendToExistingNoteByProfile(
+    url,
+    noteId,
+    getBuiltinEggrollsProfile(),
+    toFieldData(payload, audioFilename, undefined, 0)
+  );
+}
+
+/** 解析本次制卡的目标：显式 profile，或按字段形状自动发现内置 profile。 */
+async function resolveAnkiTarget(payload: AnkiCardPayload): Promise<DiscoveredEggrollsModel> {
+  if (!payload.profile) {
+    return discoverEggrollsModel(payload.ankiConnectUrl, payload.noteType);
   }
 
-  // Find the first empty SentKanji slot
-  let slotIndex = -1;
-  for (let n = 1; n <= 4; n++) {
-    if (!existing.fields[`SentKanji${n}`]?.value?.trim()) {
-      slotIndex = n;
-      break;
-    }
-  }
-  if (slotIndex === -1) {
-    throw new Error('该笔记的 4 个例句槽已满，无法继续追加');
+  const validated = validateAnkiProfile(payload.profile);
+  if (!validated.ok) {
+    throw new Error(`笔记类型 profile 无效：${validated.errors.join('；')}`);
   }
 
-  const sentKanji = payload.selectedLines.map((l) => l.rawText).join('');
-  const sentDefSC = payload.selectedLines
-    .map((l) => l.translationText ?? '')
-    .filter(Boolean)
-    .join(' ');
+  const modelName = payload.noteType.trim();
+  if (!modelName) {
+    throw new Error('已选择笔记类型 profile，但没有指定笔记类型；请在设置页选择或填写笔记类型');
+  }
 
-  await callAnkiConnect(url, 'updateNoteFields', {
-    note: {
-      id: noteId,
-      fields: {
-        [`SentKanji${slotIndex}`]: sentKanji,
-        [`SentDefSC${slotIndex}`]: sentDefSC,
-        [`SentAudio${slotIndex}`]: audioFilename ? `[sound:${audioFilename}]` : ''
-      }
-    }
-  });
+  const modelNames = await listModelNames(payload.ankiConnectUrl);
+  if (!modelNames.includes(modelName)) {
+    throw new Error(
+      `Anki 中找不到笔记类型「${modelName}」。请在设置页刷新笔记类型列表后重选。` +
+        `当前候选：${formatModelCandidates(modelNames)}`
+    );
+  }
+
+  const fieldNames = await getModelFieldNames(payload.ankiConnectUrl, modelName);
+  return { modelName, fieldNames, profile: validated.profile };
 }
 
 export async function sliceAudio(
@@ -316,32 +316,22 @@ export async function sliceAudio(
   });
 }
 
-/**
- * 把切片写入 Anki 媒体库并登记（AnkiConnect `storeMediaFile`）。
- *
- * 媒体目录的唯一真相是 Anki：应用不传路径、也不写 `collection.media`。
- * 返回**实际存储的文件名**（Anki 可能改写文件名：NFC / 去非法字符 / 长度上限 / 重名改名，大小写处理随版本而异），
- * `[sound:...]` 必须用它而不是期望文件名。
- */
-export async function storeMediaFile(url: string, filename: string, bytes: Buffer): Promise<string> {
-  return callAnkiConnect<string>(url, 'storeMediaFile', {
-    filename,
-    data: bytes.toString('base64')
-  });
-}
+export { storeMediaFile };
 
 /** best-effort 回滚已登记的媒体：失败只记日志，不掩盖上层错误。 */
-async function deleteMediaFile(url: string, filename: string): Promise<void> {
+async function deleteMediaFileBestEffort(url: string, filename: string): Promise<void> {
   try {
-    await callAnkiConnect(url, 'deleteMediaFile', { filename });
+    await deleteMediaFile(url, filename);
   } catch (error) {
     console.warn(`删除 Anki 媒体失败（${filename}）:`, error instanceof Error ? error.message : error);
   }
 }
 
-export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubmitResult> {
-  const noteType = normalizeNoteType(payload.noteType);
+function withWarnings(result: AnkiSubmitResult, warnings: string[]): AnkiSubmitResult {
+  return warnings.length > 0 ? { ...result, warnings } : result;
+}
 
+export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubmitResult> {
   const available = await checkAnkiAvailable(payload.ankiConnectUrl);
   if (!available) {
     return {
@@ -368,16 +358,48 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
     };
   }
 
-  // 先做纯元数据操作（去重 / note type），再做不可逆的媒体写入。
-  const duplicate = await findDuplicateNote(payload.ankiConnectUrl, payload.deckName, payload.baseForm, noteType);
+  // 先做纯元数据操作（发现 / 校验 / 去重），再做不可逆的媒体写入。
+  // 模型缺失或 profile 与实时模型不一致时在这里就返回可行动错误 —— 绝不 createModel 造伪模板。
+  let target: DiscoveredEggrollsModel;
+  try {
+    target = await resolveAnkiTarget(payload);
+  } catch (targetError) {
+    return {
+      status: 'error',
+      message: targetError instanceof Error ? targetError.message : '未找到可用的 Anki 笔记类型'
+    };
+  }
 
-  // Ensure the note type exists (creates it if needed)
-  await ensureNoteTypeExists(payload.ankiConnectUrl, noteType);
+  // 每次提交前用实时模型重校验，防止设置页校验后模型被改（字段漂移不静默写）。
+  const validation = await validateProfileAgainstModel(payload.ankiConnectUrl, target.profile, target.modelName);
+  if (!validation.ok) {
+    return {
+      status: 'error',
+      message: `笔记类型「${target.modelName}」校验未通过：${validation.warnings.join('；')}`
+    };
+  }
 
-  const normalizedPayload: AnkiCardPayload = {
-    ...payload,
-    noteType
-  };
+  const policy = target.profile.duplicate?.policy ?? 'skip';
+  const matchField = resolveDuplicateMatchField(target.profile);
+  const duplicate =
+    policy === 'allow'
+      ? null
+      : await findDuplicateByField(
+          payload.ankiConnectUrl,
+          payload.deckName,
+          target.modelName,
+          matchField,
+          payload.baseForm,
+          target.profile.duplicate?.scope ?? 'deck'
+        );
+
+  if (policy === 'skip' && duplicate) {
+    return {
+      status: 'skipped',
+      message: `已存在同词笔记（${matchField}: ${payload.baseForm}，笔记类型: ${target.modelName}），按设置未新建`,
+      noteId: duplicate.noteId
+    };
+  }
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'okashi-anki-'));
   try {
@@ -408,27 +430,60 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
       return { status: 'error', message: `保存音频到 Anki 媒体库失败: ${mediaMsg}` };
     }
 
+    let result: AnkiSubmitResult;
     try {
-      if (duplicate) {
-        await appendToExistingNote(payload.ankiConnectUrl, duplicate.noteId, normalizedPayload, audioFilename);
-        return {
-          status: 'appended',
-          message: `已追加例句到已有笔记（VocabKanji: ${payload.baseForm}）`,
-          noteId: duplicate.noteId
-        };
+      if (duplicate && policy === 'append') {
+        const warnings = await appendToExistingNoteByProfile(
+          payload.ankiConnectUrl,
+          duplicate.noteId,
+          target.profile,
+          toFieldData(payload, audioFilename, target.fieldNames, 0)
+        );
+        result = withWarnings(
+          {
+            status: 'appended',
+            message: `已追加例句到已有笔记（${matchField}: ${payload.baseForm}，笔记类型: ${target.modelName}）`,
+            noteId: duplicate.noteId
+          },
+          [...validation.warnings, ...warnings]
+        );
+      } else {
+        const built = buildFields(target.profile, toFieldData(payload, audioFilename, target.fieldNames, 0));
+        const warnings = [
+          ...validation.warnings,
+          ...built.warnings,
+          ...definitionWarnings(target.profile, built.fields)
+        ];
+        const noteId = await addNoteWithProfile({
+          url: payload.ankiConnectUrl,
+          deckName: payload.deckName,
+          modelName: target.modelName,
+          profile: target.profile,
+          fields: built.fields
+        });
+        result = withWarnings(
+          {
+            status: 'added',
+            message: `已创建新笔记（${matchField}: ${payload.baseForm}，笔记类型: ${target.modelName}）`,
+            noteId
+          },
+          warnings
+        );
       }
-
-      const noteId = await addNewNote(payload.ankiConnectUrl, normalizedPayload, audioFilename);
-      return {
-        status: 'added',
-        message: `已创建新笔记（VocabKanji: ${payload.baseForm}）`,
-        noteId
-      };
     } catch (writeErr) {
       // 媒体已入库但卡片没写成：回滚媒体，避免孤儿文件。
-      await deleteMediaFile(payload.ankiConnectUrl, audioFilename);
+      await deleteMediaFileBestEffort(payload.ankiConnectUrl, audioFilename);
       throw writeErr;
     }
+
+    if (payload.syncAfterAdd) {
+      const syncWarning = await syncAfterAdd(payload.ankiConnectUrl);
+      if (syncWarning) {
+        result = { ...result, warnings: [...(result.warnings ?? []), syncWarning] };
+      }
+    }
+
+    return result;
   } finally {
     try {
       await fs.rm(tempDir, { recursive: true, force: true });

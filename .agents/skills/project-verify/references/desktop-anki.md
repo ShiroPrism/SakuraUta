@@ -1,7 +1,7 @@
 # Anki 制卡
 
 > 来源：`apps/desktop/AGENTS.md`（2026-11-02 迁出）。本文件是该域验证的事实源；后续变更同步更新本文件与 change-log，勿回写 AGENTS 正文。
-- 改 Anki 链路（`ankiHandlers.ts` / `ankiService.ts` / `useAnki.ts` / `AnkiCardModal.vue`）：领域结果一律 **200 + `AnkiSubmitResult`**（成功 / append / AnkiConnect 不可达 / 数据库未就绪都是 `status` 分支），只有 400（body 非法）/ 500（未预期）非 200；`apps/desktop/tests/anki-handler.test.mjs` 钉住形状（`pnpm check:renderer` 收集）。不做端到端测试是**决定**（需真实 Anki + AnkiConnect + ffmpeg，环境相关；ADR-0039 决策 2/4）。
+- 改 Anki 链路（`ankiHandlers.ts` / `ankiService.ts` / `ankiProfileService.ts` / `useAnki.ts` / `AnkiCardDialog.vue`）：领域结果一律 **200 + `AnkiSubmitResult`**（成功 / append / skip / AnkiConnect 不可达 / 数据库未就绪都是 `status` 分支），只有 400（body 非法）/ 500（未预期）非 200；`apps/desktop/tests/anki-handler.test.mjs` 钉住形状（`pnpm check:renderer` 收集）。自动化 E2E 不做（需真实 Anki + AnkiConnect + ffmpeg，环境相关；ADR-0039 决策 2/4）；真实出卡走 `apps/desktop/tests/manual-anki-e2e.mjs`，执行前取得用户同意并按临时牌组清理。
 - 音频例句是制卡的**必经步骤**（0.64.1 起）：切片先写 `os.tmpdir()` 下的 `okashi-anki-*` 临时目录 → 以 base64 `data` 经 AnkiConnect **`storeMediaFile`** 写入 Anki 媒体库（落盘 + 登记 + 待同步标记由 Anki 完成）→ `SentAudioN` 用其**返回的实际文件名**（Anki 可能改写文件名：NFC / 去非法字符 / 长度上限 / 重名改名，大小写处理随版本而异——不要假设期望文件名原样存在）。`audioFilePath` 解析失败（含视频条目，本版不支持）或源文件不可访问、ffmpeg 失败、`storeMediaFile` 失败一律 `status: 'error'` 且不出卡；append/add 失败时 best-effort `deleteMediaFile` 回滚，临时目录在 `finally` 清理。
 - **制卡区间与影子跟读同口径**：起点 = 第一条选中行时间，终点由 `utils/ankiAudioRange.ts` 调用 `getDisplayLineEndTime`（自带 end > 下一行 − 0.2s > 末行 5s 兜底）；`AnkiCardModal` 用 `/api/song-lines` 的展示行做映射，`sliceAudio` 不再加前 / 后 padding。回归入口 `apps/desktop/tests/anki-audio-range.test.mjs`；改区间逻辑不要另写第二份「下一行 − 0.2」。
 - **切片所听即所得**：`AnkiCardPayload.songVolumeGain` = `audio.songVolume`（`clamp(底栏主控 × 10^(歌曲补偿/20), 0, 1)`，ADR-0040 决策 5 的唯一合成）作为线性系数，ffmpeg `volume=<gain>`；`1` 不添加滤镜；`0`（静音）制卡明确报错。不要改成只传 trim 或只传主控；ADR-0040 决策 8 第三条已由 2026-11-09 修订注记反转。
@@ -16,3 +16,19 @@
 - 层级：词卡遮罩 `z-[60]`、面板 `z-[70]`，覆盖底栏；底栏中心 `elementFromPoint` 应命中遮罩。
 - 自动化：`TSX_TSCONFIG_PATH=apps/desktop/tsconfig.json pnpm check:playback-interlude` 覆盖「制卡 = 第六条关闭路径」与 `canCreateCard` 三要素；`node node_modules/tsx/dist/cli.mjs --test "apps/desktop/tests/metadata-romaji.test.mjs"` 覆盖词元读取。
 - 实机：搜索 → 本地命中「入队播放」→ 播放面板右栏「歌词元信息」→ 分词 → 点词 → 制卡；确认音频暂停、Anki 预选行、关闭不恢复。
+
+## 5mdld 高亮与笔记类型 profile（0.68.0）
+
+- **目标词高亮只写在读法字段**：5mdld 背面用 `{{furigana:SentFuriganaN}}` + CSS `.SentFurigana b/strong` 染色；制卡必须把 `漢字[かんじ]` 与目标词 `<b>` 写进 `SentFuriganaN`，`SentKanjiN` 保持纯文本。不要依赖正面 `markWords()`（实机不可见），也不要改卡组模板/CSS。
+- **Anki 注音字段的前置空格是卡组规则**：每个带注音的词/高亮组前必须有一个空格（`を 世界[せかい]`、`も <b>変え[かえ]</b>`、`な 瞬間[しゅんかん]`），`{{furigana:}}` 才能把 ruby 对齐到正确的 base；其余原文空白去掉。COLORS `変える` 实测：用户手动加前置空格后位置正常。`html-ruby` / `plain` / `bold` 仍保留原文空格。
+- **目标词匹配走 token base/surface 序列**：支持活用形；未命中仍出卡但带「未高亮」warning；新建词没释义时带「新词未带释义」warning。追加例句必须同时更新同一槽位的 `SentKanjiN / SentFuriganaN / SentDefSCN / SentAudioN`。
+- **笔记类型发现按字段形状**：`VocabKanji` + `SentKanji1..4` + `SentFurigana1..4` + `SentAudio1..4` + `SentDefSC1..4`；名称正则/版本号只排序。找不到时明确报错，**绝不 `createModel`**（伪模板既不是原卡组也不会高亮）。
+- **profile 是内部数据，不是模板**：`AnkiNoteTypeProfile`（schemaVersion 1）只含角色映射、highlight/append/duplicate/tags 策略与 match 规则；不含卡片模板/CSS。内置 5mdld profile；其他 note type 的映射从实时字段自动生成、存 localStorage；**不提供用户/外部 profile 导入导出，也不维护外部 JSON Schema**。应用不调用 `createModel` / `updateModelTemplates` / `updateModelStyling`。
+- **设置页选择**：目标牌组 Select（全部 `deckNames`，含 `::` 子牌组）+ 目标笔记类型 Select（全部 `modelNames`）+ 配置来源 Select（5mdld 内置/自定义）+ 同词笔记 Select（skip/append/allow）+ 添加后同步；不显示裸笔记类型文本框，也不显示导入/导出按钮。部分本地化内置模型字段读取失败时只提示换模型。
+- **字段与内容弹窗**：设置页只显示字段数 / 已填写模板数 / 例句槽字段数和摘要 chips；完整字段表在「编辑字段与内容」弹窗中，必须带字段名/用途筛选、固定表头、内部滚动与空筛选态，避免 36 字段拉长设置页。字段按实时 `modelFieldNames` 全部渲染，每行一个模板；用途徽标标出角色/槽位（如「例句 1/4」）、程序自动写入（词性/时间戳/留空）或「仅新建 / 未使用」。同词比对字段在「写入策略」中单独选择。不要退回固定角色行、“其它字段”区或两个重复编辑区。
+- **导入/应用前只读校验**：`modelFieldNames` / `modelFieldsOnTemplates` / `modelTemplates` / `modelStyling`；字段不在模板、`{{text:}}` 会剥 HTML、`{{cloze:}}` 不支持、`<b>` 被重置、槽位不一致都只给 warning/要求手动映射，不静默写错。每次 `POST /api/anki/cards` 前重新校验。
+- **重复策略**：5mdld 默认 `append`（第一个空槽）；通用 profile 默认 `skip`（`status:'skipped'`，UI 不得按成功自动关窗），可改 `allow`。设置页可选择并会生成自定义映射。
+- **自定义字段模板（0.68.0）**：profile 可选 `templates: Record<字段名, 模板>`，只认 `{word}` / `{reading}` / `{sentence}` / `{sentenceFurigana}` / `{translation}` / `{audio}` / `{pos}` / `{source}` / `{tags}`；未知标记/多余花括号由纯校验拒绝。`{sentenceFurigana}` 按 highlight 渲染，`{sentence}` 始终纯文本；无模板字段走角色默认。设置页“复制为自定义映射”必须生成与内置逐字段等价的模板副本（内置对象不变）；模板改动、重复策略改动都只影响自定义副本。多槽新建只写当前槽，追加只写目标空槽。
+- **手动 E2E**：`cd apps/desktop && node ./node_modules/tsx/dist/cli.mjs tests/manual-anki-e2e.mjs`。覆盖真实 5mdld note type 新建/追加/`SentFuriganaN`/`<b>`、复制内置映射逐字段等价、模板改写（`SentKanji1 = [{source}] {sentence}`），以及本机 `Okashi` 单槽模型的 Word/Reading/Sentences/标签；执行前需用户同意，结束后删除笔记/牌组。证据写到任务目录 `research/e2e-report.json`（可用 `ANKI_E2E_EVIDENCE` 指定）。
+- **AnkiConnect 限制**：部分本地化内置模型（中文「问答题」「填空题」等）的 `modelFieldNames` 会把模型名按非 UTF-8 解码而报错；catalog 只能返回空字段。这是 AnkiConnect/Anki 侧问题，不是应用改字段的理由；UI 应显示空字段并要求换模型。
+- 回归：`apps/desktop/tests/anki-note-type.test.mjs`、`anki-profile.test.mjs`、`anki-profile-handler.test.mjs`、`anki-profile-settings.test.mjs`、`anki-handler.test.mjs`（`pnpm check:renderer` 收集）；真实 Anki 证据以手动 E2E 为准。

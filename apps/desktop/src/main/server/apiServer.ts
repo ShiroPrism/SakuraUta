@@ -68,7 +68,13 @@ import {
   type NeteaseAuthHandlerContext
 } from '../handlers/neteaseAuthHandlers.js';
 import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
-import { handleAnkiCardsRequest, type AnkiCardsContext } from '../handlers/ankiHandlers.js';
+import {
+  handleAnkiCardsRequest,
+  handleAnkiCatalogRequest,
+  handleAnkiProfilesRequest,
+  handleAnkiValidateProfileRequest,
+  type AnkiCardsContext
+} from '../handlers/ankiHandlers.js';
 import { handleLyricGrammarRequest } from '../handlers/grammarHandlers.js';
 import {
   handleTokenizerDictionariesListRequest,
@@ -95,6 +101,7 @@ import * as songLibraryService from '../services/songLibraryService.js';
 import * as grammarSidecarService from '../services/grammarSidecar.js';
 import * as ttsService from '../services/ttsService.js';
 import * as ankiService from '../services/ankiService.js';
+import * as ankiProfileService from '../services/ankiProfileService.js';
 import * as importService from '../services/importService.js';
 import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
@@ -528,6 +535,31 @@ export async function startInProcessApiServer(): Promise<void> {
       resolveAudioPath: searchRuntime.handleResolveAudioPath,
       submitAnkiCard: ankiService.submitAnkiCard
     };
+
+    // profile 只读面（设置页下拉 / 校验摘要）：匹配与校验都在 ankiProfileService，handler 只传输。
+    if (
+      await handleAnkiProfilesRequest(req, res, {
+        getBuiltinProfiles: ankiProfileService.getBuiltinProfiles
+      })
+    ) {
+      return;
+    }
+
+    if (
+      await handleAnkiCatalogRequest(req, res, {
+        getAnkiCatalog: ankiProfileService.getAnkiCatalog
+      })
+    ) {
+      return;
+    }
+
+    if (
+      await handleAnkiValidateProfileRequest(req, res, {
+        validateProfileAgainstModel: ankiProfileService.validateProfileAgainstModel
+      })
+    ) {
+      return;
+    }
 
     if (await handleAnkiCardsRequest(req, res, ankiCtx)) {
       return;

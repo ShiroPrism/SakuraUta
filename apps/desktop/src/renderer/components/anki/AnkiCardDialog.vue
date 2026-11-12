@@ -126,7 +126,10 @@
         class="border-t border-[var(--ok-divider)] px-6 py-3 text-sm"
         :class="submitFeedback.type === 'error' ? 'text-[var(--ok-danger)]' : 'text-[var(--ok-brand-text)]'"
       >
-        {{ submitFeedback.message }}
+        <div>{{ submitFeedback.message }}</div>
+        <div v-for="warning in submitFeedback.warnings" :key="warning" class="mt-1 text-xs text-[var(--ok-text-muted)]">
+          {{ warning }}
+        </div>
       </div>
     </DialogScrollContent>
   </Dialog>
@@ -138,11 +141,23 @@ import { Layers } from '@lucide/vue';
 import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '../ui/dialog';
 import { ClearInputButton } from '../ui/input';
 import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
+import type { AnkiNoteTypeProfile } from '@shared/types/ankiProfile.js';
 import type { DisplayLyricLine } from '../../types/lyrics.js';
 import { apiClient, apiGet } from '../../utils/apiClient.js';
 import { buildDisplayLyricLines } from '../../utils/lyricLines.js';
 import { getAnkiAudioRange } from '../../utils/ankiAudioRange.js';
 import { selectRangeTimes } from '../../utils/ankiLyricSelection.js';
+
+/**
+ * `/api/lyrics-metadata` 的一行：除展示字段外还带该行的分词（`tokens`）。
+ * 制卡必须把 tokens 一起带到主进程 —— 那里用它生成 `SentFuriganaN` 的注音与目标词 `<b>`。
+ */
+interface LyricsMetadataEntry {
+  time: number;
+  rawText: string;
+  translationText?: string;
+  tokens?: Array<{ surface: string; base: string; reading?: string; pos?: string }>;
+}
 
 interface Props {
   visible: boolean;
@@ -150,9 +165,17 @@ interface Props {
   reading: string;
   songId: string;
   hitTime: number;
+  /** 目标词的词性（词卡入口带 `selectedToken.pos` 时写入 `VocabPoS`）。 */
+  pos?: string;
+  /** 当前歌曲标题；仅当目标确实属于当前播放媒体时由 App 传入。 */
+  sourceTitle?: string;
   ankiConnectUrl: string;
   ankiDeckName: string;
+  /** 空字符串 = 主进程按字段形状自动发现 5mdld 笔记类型。 */
   ankiNoteType: string;
+  /** 当前生效的笔记类型 profile；缺省 = 主进程自动发现内置 5mdld。 */
+  ankiProfile?: AnkiNoteTypeProfile;
+  ankiSyncAfterAdd?: boolean;
   songVolumeGain: number;
 }
 
@@ -169,7 +192,7 @@ const selectedTimes = ref(new Set<number>());
 const lyricListRef = ref<HTMLDivElement | null>(null);
 const isSubmitting = ref(false);
 const localDeckName = ref(props.ankiDeckName);
-const submitFeedback = ref<{ type: 'success' | 'error'; message: string } | null>(null);
+const submitFeedback = ref<{ type: 'success' | 'error'; message: string; warnings: string[] } | null>(null);
 
 // The lyric lines to display (all lines of the song)
 const displayLines = computed(() => allLines.value);
@@ -226,10 +249,28 @@ async function loadLyrics() {
   isLoadingLyrics.value = true;
   try {
     const [payload, songLines] = await Promise.all([
-      apiGet<{ entries: AnkiLyricLine[] }>(`/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`, '歌词加载'),
+      apiGet<{ entries: LyricsMetadataEntry[] }>(
+        `/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`,
+        '歌词加载'
+      ),
       apiClient.songLines(songId)
     ]);
-    allLines.value = payload.entries ?? [];
+    // 只保留展示 + 制卡需要的字段：tokens 必须带上（SentFuriganaN 的注音与高亮由它生成）。
+    allLines.value = (payload.entries ?? []).map((entry) => ({
+      time: entry.time,
+      rawText: entry.rawText,
+      translationText: entry.translationText,
+      ...(entry.tokens?.length
+        ? {
+            tokens: entry.tokens.map((token) => ({
+              surface: token.surface,
+              base: token.base,
+              ...(token.reading ? { reading: token.reading } : {}),
+              ...(token.pos ? { pos: token.pos } : {})
+            }))
+          }
+        : {})
+    }));
     const builtDisplayLines = buildDisplayLyricLines(songLines);
     // 在线 / 缓存曲目可能没有 `/api/song-lines` 行：用元信息条目构造仅含时间的展示行，
     // 仍由 getDisplayLineEndTime 走「下一行 − 0.2s / 末行 5s」同一口径。
@@ -273,7 +314,11 @@ async function handleSubmit() {
     audioFilePath: '',
     audioStartSec: range.startSec,
     audioEndSec: range.endSec,
-    songVolumeGain: props.songVolumeGain
+    songVolumeGain: props.songVolumeGain,
+    ...(props.pos ? { pos: props.pos } : {}),
+    ...(props.sourceTitle ? { sourceTitle: props.sourceTitle } : {}),
+    ...(props.ankiProfile ? { profile: props.ankiProfile } : {}),
+    ...(props.ankiSyncAfterAdd ? { syncAfterAdd: true } : {})
   };
 
   emit('submit', payload);
@@ -291,9 +336,10 @@ function handleDialogOpenChange(open: boolean) {
   }
 }
 
-function setFeedback(type: 'success' | 'error', message: string) {
+/** 结果反馈（沿用同一块反馈区）：`warnings` 是软失败提示，逐条排在主文案下面。 */
+function setFeedback(type: 'success' | 'error', message: string, warnings: string[] = []) {
   isSubmitting.value = false;
-  submitFeedback.value = { type, message };
+  submitFeedback.value = { type, message, warnings };
 }
 
 // Expose so parent can set feedback after submit resolves

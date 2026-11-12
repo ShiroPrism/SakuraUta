@@ -1,0 +1,1 @@
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "useUiPreferences 持久化五处触点；删除字段必须同步 persist/restore/watch/类型/选项"}

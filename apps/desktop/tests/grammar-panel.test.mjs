@@ -1103,6 +1103,70 @@ test('preview range：块起止毫秒转秒，仅严格正区间可试听', () =
   );
 });
 
+test('preview range：有展示行上下文时终点放宽到末行的可听句尾', () => {
+  const display = (time, endTime = null) => ({ time, rawText: `行 ${time}`, endTime });
+  const sourceLines = (times) => times.map((time, sourceOrder) => ({ sourceOrder, time }));
+  const threeLines = [display(1), display(3), display(5)];
+
+  assert.deepEqual(
+    getGrammarBlockPreviewRange(block('b_last_line', ['l_line_two'], 1000, 3000, 'two'), {
+      // 逆序传入：末行按 max sourceOrder 取，不按数组位置取。
+      sourceLines: [
+        { sourceOrder: 1, time: 3 },
+        { sourceOrder: 0, time: 1 }
+      ],
+      displayLines: threeLines
+    }),
+    { startSec: 1, endSec: 4.8 },
+    'sidecar 的 endTimeMs 习惯等于末行开始时间，试听终点必须取下一行 − 0.2s'
+  );
+
+  assert.deepEqual(
+    getGrammarBlockPreviewRange(block('b_single_line', ['l_line_one'], 1000, 1000, 'one'), {
+      sourceLines: sourceLines([1]),
+      displayLines: threeLines
+    }),
+    { startSec: 1, endSec: 2.8 },
+    'startTimeMs === endTimeMs 的单行块在能推出句尾时必须可试听'
+  );
+
+  assert.deepEqual(
+    getGrammarBlockPreviewRange(block('b_long', ['l_line_two'], 1000, 6000, 'long'), {
+      sourceLines: sourceLines([1, 3]),
+      displayLines: threeLines
+    }),
+    { startSec: 1, endSec: 6 },
+    '显式更长的块终点保持原样，不被句尾口径缩短'
+  );
+
+  assert.deepEqual(
+    getGrammarBlockPreviewRange(block('b_subtitle', ['l_line_one'], 1000, 1000, 'subtitle'), {
+      sourceLines: sourceLines([1]),
+      displayLines: [display(1, 2.5), display(3)]
+    }),
+    { startSec: 1, endSec: 2.5 },
+    '字幕行自带结束时间优先于下一行推断'
+  );
+
+  assert.deepEqual(
+    getGrammarBlockPreviewRange(block('b_final', ['l_line_final'], 1000, 1000, 'final'), {
+      sourceLines: sourceLines([1]),
+      displayLines: [display(1)]
+    }),
+    { startSec: 1, endSec: 6 },
+    '末行没有下一行时走 5s 兜底'
+  );
+
+  assert.equal(
+    getGrammarBlockPreviewRange(block('b_reversed_with_context', ['l_line_one'], 2000, 1000, 'reversed'), {
+      sourceLines: sourceLines([1]),
+      displayLines: threeLines
+    }),
+    null,
+    '反向块即使能推出句尾也必须保持禁用'
+  );
+});
+
 test('active line identity：sidecar 候选必须唯一，重复展示行仍落到同一稳定行', () => {
   const analysis = analysisFixture();
   assert.equal(resolveActiveGrammarLineId(analysis, displayLines, 1), 'l_line_two');
@@ -1841,7 +1905,15 @@ test('导航与 preview ownership：总览保持挂载，返回/重置/卸载均
   const markRequestAt = toggleSource.indexOf('pendingPreviewKey.value = key');
   const playRequestAt = toggleSource.indexOf('props.playSingleLine');
   assert.ok(markRequestAt >= 0 && playRequestAt > markRequestAt, '登记在途所有权必须早于影子起播');
-  assert.match(toggleSource, /getGrammarBlockPreviewRange\(block\.block\)/);
+  assert.match(
+    panelSource,
+    /getGrammarBlockPreviewRange\(\s*selectedBlock\.value\.block,\s*\{\s*sourceLines: selectedBlock\.value\.sourceLines,\s*displayLines: props\.displayLines/,
+    '详情页可用性判定必须与试听同一份终点口径'
+  );
+  assert.match(
+    toggleSource,
+    /getGrammarBlockPreviewRange\(block\.block, \{\s*sourceLines: block\.sourceLines,\s*displayLines: props\.displayLines/
+  );
   assert.match(toggleSource, /pendingPreviewKey\.value === key \|\| props\.shadowPendingKey === key/);
   assert.match(toggleSource, /samePendingPreview \|\| sameActivePreview/);
 

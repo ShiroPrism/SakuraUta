@@ -110,6 +110,7 @@ globalThis.Audio = FakeAudio;
 
 const { useShadowReading } = await import('../src/renderer/composables/useShadowReading.ts');
 const { useTokenizationSync } = await import('../src/renderer/composables/useTokenizationSync.ts');
+const { buildSelectedLineSegments } = await import('../src/renderer/utils/lyricLines.ts');
 
 // ---------------------------------------------------------------- 夹具
 
@@ -484,6 +485,30 @@ test('B-10: 多段内部正常推进，末段尾部同样钳制并保留最后�
   } finally {
     scope.stop();
   }
+});
+
+test('B-10b: 连续多选合并成单段后只起播一次，不在句边界逐句 seek', async () => {
+  const { shadow, element } = setup();
+  const segments = buildSelectedLineSegments([{ time: 10 }, { time: 13 }, { time: 16 }, { time: 20 }], [0, 1, 2]);
+  assert.deepEqual(segments, [{ start: 10, end: 20 }], '连续所选必须先合并成单段');
+
+  shadow.playMultipleSegments(segments, 'contiguous-multi', 'song.flac');
+  element.fireLoadedMetadata();
+  await flush();
+  assert.equal(element.playCalls, 1, '整段只允许一次 play()');
+
+  element.currentTime = 13.001;
+  element.emit('timeupdate');
+  await flush();
+  element.currentTime = 16.001;
+  element.emit('timeupdate');
+  await flush();
+  assert.equal(element.playCalls, 1, '越过中间句边界不得再 pause/seek/play');
+  assert.equal(shadow.isShadowPlaying.value, true, '连续段内部持续播放');
+
+  element.currentTime = 20.001;
+  element.emit('timeupdate');
+  assert.equal(shadow.isShadowPlaying.value, false, '到末句下一句开始处才自停');
 });
 
 test('B-11: 非有限/反向/零长度区间零副作用，极短正区间仍严格落在区间内', async () => {

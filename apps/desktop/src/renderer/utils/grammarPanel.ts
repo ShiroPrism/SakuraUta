@@ -12,6 +12,7 @@ import type {
   GrammarUncertaintyV2
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
+import { FALLBACK_LINE_DURATION_SEC, findDisplayLineIndex, getDisplayLineEndTime } from './lyricLines.js';
 
 export interface GrammarLinePresentation {
   lineId: string;
@@ -123,6 +124,15 @@ export interface GrammarBlockOverviewFacts {
 export interface GrammarBlockPreviewRange {
   startSec: number;
   endSec: number;
+}
+
+/**
+ * 预览区间推导所需的上下文。缺省时退回「只看 block 毫秒区间」的旧口径，
+ * 因此只读 sidecar 字段的调用方（以及既有测试）行为不变。
+ */
+export interface GrammarBlockPreviewContext {
+  sourceLines: readonly Pick<GrammarSourceLinePresentation, 'sourceOrder' | 'time'>[];
+  displayLines: readonly DisplayLyricLine[];
 }
 
 export interface GrammarPanelPresentation {
@@ -889,20 +899,43 @@ export function grammarBlockOverviewFacts(block: GrammarBlockPresentation): Gram
 }
 
 /**
- * Preview uses the complete block range and only accepts a finite,
- * non-negative, strictly positive interval.
+ * Preview range. `startTimeMs` 必须有限且非负，`endTimeMs` 必须有限；最终仍要求严格正区间。
+ *
+ * 为什么不能直接用 `endTimeMs` 当试听终点：sidecar 的约定是把块的 `endTimeMs` 设为**块内
+ * 最后一行的开始时间**（make-skills `lyrics-grammar-sidecar` 的 draft-contract 示例与
+ * selftest 同此口径）。直接沿用会在末行刚开始处就切掉声音，单行块还会因
+ * `startTimeMs === endTimeMs` 被判成无效区间。所以有上下文时按同一份歌词结束口径
+ * （`getDisplayLineEndTime`：自带 end > 下一行 − 0.2s > 兜底 5s）推出可听句尾，
+ * 只有当它比 `endTimeMs` 更晚时才放宽终点 —— 显式写了更长终点的块保持原样。
  */
 export function getGrammarBlockPreviewRange(
-  block: Pick<GrammarBlockV2, 'startTimeMs' | 'endTimeMs'>
+  block: Pick<GrammarBlockV2, 'startTimeMs' | 'endTimeMs'>,
+  context?: GrammarBlockPreviewContext
 ): GrammarBlockPreviewRange | null {
   const { startTimeMs, endTimeMs } = block;
-  if (!Number.isFinite(startTimeMs) || !Number.isFinite(endTimeMs) || startTimeMs < 0 || endTimeMs <= startTimeMs) {
+  if (!Number.isFinite(startTimeMs) || !Number.isFinite(endTimeMs) || startTimeMs < 0 || endTimeMs < startTimeMs) {
     return null;
   }
-  return {
-    startSec: startTimeMs / 1000,
-    endSec: endTimeMs / 1000
-  };
+  const startSec = startTimeMs / 1000;
+  let endSec = endTimeMs / 1000;
+
+  let lastLine: Pick<GrammarSourceLinePresentation, 'sourceOrder' | 'time'> | null = null;
+  for (const line of context?.sourceLines ?? []) {
+    if (!lastLine || line.sourceOrder > lastLine.sourceOrder) {
+      lastLine = line;
+    }
+  }
+  if (lastLine) {
+    const displayLines = context?.displayLines ?? [];
+    const displayIndex = findDisplayLineIndex(displayLines, lastLine.time);
+    const lineEndSec = displayIndex >= 0 ? getDisplayLineEndTime(displayLines, displayIndex) : null;
+    const audibleEndSec = lineEndSec ?? lastLine.time + FALLBACK_LINE_DURATION_SEC;
+    if (audibleEndSec > endSec) {
+      endSec = audibleEndSec;
+    }
+  }
+
+  return endSec > startSec ? { startSec, endSec } : null;
 }
 
 export function hasGrammarBlockDetails(block: GrammarBlockPresentation): boolean {

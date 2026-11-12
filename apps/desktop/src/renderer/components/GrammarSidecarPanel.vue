@@ -162,7 +162,12 @@ const selectedOrdinal = computed(() => selectedLearningEntry.value?.ordinal ?? n
 const selectedOverlaps = computed(() => selectedLearningEntry.value?.overlaps ?? false);
 const selectedSharedSpanCue = computed(() => selectedLearningEntry.value?.sharedSpan.cue ?? null);
 const selectedBlockPreviewRange = computed(() =>
-  selectedBlock.value ? getGrammarBlockPreviewRange(selectedBlock.value.block) : null
+  selectedBlock.value
+    ? getGrammarBlockPreviewRange(selectedBlock.value.block, {
+        sourceLines: selectedBlock.value.sourceLines,
+        displayLines: props.displayLines
+      })
+    : null
 );
 const previewingBlockId = computed(() => {
   if (!props.isShadowPlaying || !props.shadowActiveKey.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX)) {
@@ -319,7 +324,10 @@ function toggleBlockPreview(blockId: string) {
   if (!block) {
     return;
   }
-  const range = getGrammarBlockPreviewRange(block.block);
+  const range = getGrammarBlockPreviewRange(block.block, {
+    sourceLines: block.sourceLines,
+    displayLines: props.displayLines
+  });
   if (!range) {
     return;
   }

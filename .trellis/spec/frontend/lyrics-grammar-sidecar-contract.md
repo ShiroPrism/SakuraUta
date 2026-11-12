@@ -203,12 +203,18 @@ type GrammarSidecarResult =
   role identifiers map to Chinese learner-facing terms; unknown English,
   snake_case, and namespaced technical identifiers stay hidden.
 - Paragraph preview reuses `useShadowReading` with key
-  `grammar-block:${blockId}`. Play the complete `startTimeMs → endTimeMs` block
-  without seeking the main player; only the detail header exposes 「听本段」 and
-  the same control stops an active/pending preview. Invalid or non-positive
-  ranges disable preview. While previewing, show 「试听中」 in detail and
-  temporarily suppress the main-playback current-block/current-line cues so the
-  UI never claims two audible sources.
+  `grammar-block:${blockId}`. Play the complete block without seeking the main
+  player; only the detail header exposes 「听本段」 and the same control stops an
+  active/pending preview. The audible end is
+  `max(block.endTimeMs, display end of the block's last source line)`: sidecar
+  `endTimeMs` conventionally equals that line's **start** (max `line.timeMs`),
+  so using it directly cuts the last line. Resolve the line end with the shared
+  `getDisplayLineEndTime` three-tier rule (own end > next line − 0.2 s > 5 s
+  fallback). A single-line block whose `startTimeMs === endTimeMs` is
+  previewable once the line end is derivable. Invalid or non-positive ranges
+  disable preview. While previewing, show 「试听中」 in detail and temporarily
+  suppress the main-playback current-block/current-line cues so the UI never
+  claims two audible sources.
 - Activating a block preview must immediately pin the left tokenization surface
   to the block's first source line, before audio metadata is ready. Publish a
   requested segment start synchronously from `useShadowReading`; tokenization

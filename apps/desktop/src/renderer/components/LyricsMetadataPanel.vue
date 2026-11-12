@@ -310,6 +310,7 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
+import { buildSelectedLineSegments } from '../utils/lyricLines.js';
 import TokenPillFlow from './tokenizer/TokenPillFlow.vue';
 import WordDetailPopup from './WordDetailPopup.vue';
 import type { LyricsFileMetadata, LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
@@ -649,10 +650,14 @@ const loopSingleLineForEntry = (entry: { time: number; rawText: string }, index:
 
 const buildSelectedSegments = () => {
   if (!props.metadata) return [];
-  return props.metadata.entries
-    .map((entry, index) => ({ entry, index }))
-    .filter(({ entry, index }) => selectedLineKeys.value.has(buildEntryKey(entry, index)))
-    .map(({ entry, index }) => ({ start: entry.time, end: getEntryEndTime(index) }));
+  const entries = props.metadata.entries;
+  const selectedIndexes: number[] = [];
+  entries.forEach((entry, index) => {
+    if (selectedLineKeys.value.has(buildEntryKey(entry, index))) {
+      selectedIndexes.push(index);
+    }
+  });
+  return buildSelectedLineSegments(entries, selectedIndexes);
 };
 
 const playSelected = () => {

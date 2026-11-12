@@ -87,7 +87,7 @@ export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[
 }
 
 /** 某个时间戳对应的展示行下标；无匹配返回 -1。 */
-export function findDisplayLineIndex(lines: DisplayLyricLine[], time: number): number {
+export function findDisplayLineIndex(lines: readonly DisplayLyricLine[], time: number): number {
   const exact = lines.findIndex((line) => line.time === time);
   if (exact >= 0) {
     return exact;
@@ -151,7 +151,7 @@ export function findDisplayLineTextAtOrBefore(lines: readonly DisplayLyricLine[]
  *
  * `index` 为 -1 时同样返回 `null`（未定位到该行）。
  */
-export function getDisplayLineEndTime(lines: DisplayLyricLine[], index: number): number | null {
+export function getDisplayLineEndTime(lines: readonly DisplayLyricLine[], index: number): number | null {
   if (index < 0) {
     return null;
   }
@@ -161,6 +161,35 @@ export function getDisplayLineEndTime(lines: DisplayLyricLine[], index: number):
   }
   const next = lines[index + 1];
   return next ? Math.max(next.time - LINE_END_GAP, 0) : null;
+}
+
+/**
+ * 多选播放的段构造：连续选中的行合并为一段。
+ *
+ * 段终点取下一行开始时间（不是下一行 − 0.2s），相邻段才能无 seek 地连续播放：
+ * `useShadowReading.mergeConsecutiveSegments` 只在 `end` 与下一段起点相差不足 5ms 时合并，
+ * 而「下一行 − 0.2s」的终点永远对不上下一个起点，每句都要重新 seek 并 play 一次。
+ * 最后一行没有下一行时返回 `null`，由播放侧用 `FALLBACK_LINE_DURATION_SEC` 兜底。
+ *
+ * 按行序扫描（`selectedIndexes` 的顺序不影响结果），非连续选择仍按段跳过未选行。
+ */
+export function buildSelectedLineSegments(
+  lines: readonly { time: number }[],
+  selectedIndexes: readonly number[]
+): { start: number; end: number | null }[] {
+  const selected = new Set(selectedIndexes);
+  const segments: { start: number; end: number | null }[] = [];
+  for (let index = 0; index < lines.length; index++) {
+    if (!selected.has(index)) continue;
+    const end = lines[index + 1]?.time ?? null;
+    const last = segments[segments.length - 1];
+    if (last && last.end === lines[index].time) {
+      last.end = end;
+      continue;
+    }
+    segments.push({ start: lines[index].time, end });
+  }
+  return segments;
 }
 
 /**

@@ -71,7 +71,7 @@
           <span>专辑</span>
           <span>时长</span>
         </div>
-        <ol class="flex list-none flex-col gap-1 py-1 pb-14">
+        <ol class="flex list-none flex-col gap-1 py-1">
           <li v-for="(entry, index) in visibleQueue" :key="`${entry.songId}-${index}`">
             <button
               type="button"
@@ -136,7 +136,7 @@
           </li>
         </ol>
 
-        <div v-if="hasMoreEntries" class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 pb-16 text-center">
+        <div v-if="hasMoreEntries" class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 text-center">
           <button
             class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-3)]"
             @click="showMore"

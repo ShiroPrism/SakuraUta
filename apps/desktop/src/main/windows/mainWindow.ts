@@ -33,7 +33,7 @@ export function getDevRendererUrl(): string | undefined {
 }
 
 export function createMainWindow(): BrowserWindow {
-  mainWindow = new BrowserWindow({
+  const win = new BrowserWindow({
     width: 1200,
     height: 800,
     minWidth: 900,
@@ -49,50 +49,113 @@ export function createMainWindow(): BrowserWindow {
       contextIsolation: true
     }
   });
+  mainWindow = win;
 
   const devRendererUrl = getDevRendererUrl();
   const isDev = Boolean(devRendererUrl);
 
   const startUrl = devRendererUrl ?? getRendererEntryUrl();
 
-  mainWindow.loadURL(startUrl);
+  win.loadURL(startUrl);
 
   // 外部链接交给系统默认浏览器。渲染层的 `target="_blank"` 若无人接管，
   // Electron 会在应用内再开一个没有地址栏的 BrowserWindow——看起来像“应用开了个新窗”。
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
+  win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:\/\//i.test(url)) {
       void shell.openExternal(url);
     }
     return { action: 'deny' };
   });
 
+  applyWebDefaultsPolicy(win);
+
   if (isDev) {
-    mainWindow.webContents.openDevTools();
+    win.webContents.openDevTools();
   }
 
-  mainWindow.on('closed', () => {
+  win.on('closed', () => {
     mainWindow = null;
   });
 
-  mainWindow.on('maximize', () => {
-    mainWindow?.webContents.send('window-maximized-state', true);
+  win.on('maximize', () => {
+    win.webContents.send('window-maximized-state', true);
   });
 
-  mainWindow.on('unmaximize', () => {
-    mainWindow?.webContents.send('window-maximized-state', false);
+  win.on('unmaximize', () => {
+    win.webContents.send('window-maximized-state', false);
   });
 
-  // 全屏状态同样双通道回传：按钮点击走 invoke 的返回值，OS 侧发起的切换
-  // （F11 / macOS 绿灯 / 系统手势）只能靠这两个事件，否则按钮图标会与实际状态脱节。
-  mainWindow.on('enter-full-screen', () => {
-    mainWindow?.webContents.send('window-fullscreen-state', true);
+  // 全屏状态同样双通道回传：按钮点击走 invoke 的返回值，其它来源（F11 —— 由本文件的
+  // `applyWebDefaultsPolicy` 显式绑定、macOS 绿灯、系统手势）只能靠这两个事件，
+  // 否则按钮图标会与实际状态脱节。
+  win.on('enter-full-screen', () => {
+    win.webContents.send('window-fullscreen-state', true);
   });
 
-  mainWindow.on('leave-full-screen', () => {
-    mainWindow?.webContents.send('window-fullscreen-state', false);
+  win.on('leave-full-screen', () => {
+    win.webContents.send('window-fullscreen-state', false);
   });
 
-  return mainWindow;
+  return win;
+}
+
+/**
+ * 网页遗留行为治理（0.68.1）。Ctrl+A 归渲染层（`useWebDefaultsGuard`：只有那里能同步读到焦点），
+ * 这里管窗口级的三条：
+ *
+ * - **缩放**：Ctrl+滚轮会触发 `zoom-changed`，只能在主进程拒。Electron 42 的默认视觉缩放上限是
+ *   1:1，实测不会再改变比例；这里仍显式拒绝 + 每次加载归位 1.0 —— 防止将来放宽视觉缩放、
+ *   恢复菜单 zoom role，或 Chromium 按 origin 持久化的历史缩放跟着回来。
+ * - **F11**：Electron 没有内建 F11（菜单为 null 后原 `togglefullscreen` role 也一起消失），
+ *   显式绑定，并与标题栏按钮共用同一个切换函数。
+ * - **导航**：拖放/链接跳转会把整个窗口带走并丢掉当前状态。放行与当前页面同一
+ *   protocol + host + pathname 的目标（dev HMR 刷新 / reload 走这条），其余一律拦下。
+ */
+function applyWebDefaultsPolicy(win: BrowserWindow): void {
+  const contents = win.webContents;
+
+  void contents.setVisualZoomLevelLimits(1, 1);
+  contents.on('zoom-changed', (event) => {
+    event.preventDefault();
+  });
+  contents.on('did-finish-load', () => {
+    contents.setZoomFactor(1);
+  });
+  contents.setZoomFactor(1);
+
+  contents.on('before-input-event', (event, input) => {
+    // F11 没有字符产出，Chromium 可能报 `rawKeyDown`；两个 type 都要接。
+    if (input.type !== 'keyDown' && input.type !== 'rawKeyDown') {
+      return;
+    }
+    if (input.key !== 'F11' || input.isAutoRepeat) {
+      return;
+    }
+    event.preventDefault();
+    toggleWindowFullscreen(win);
+  });
+
+  contents.on('will-navigate', (event, url) => {
+    if (!isSameAppDocument(url, contents.getURL())) {
+      event.preventDefault();
+    }
+  });
+}
+
+function isSameAppDocument(targetUrl: string, currentUrl: string): boolean {
+  try {
+    const target = new URL(targetUrl);
+    const current = new URL(currentUrl);
+    return target.protocol === current.protocol && target.host === current.host && target.pathname === current.pathname;
+  } catch {
+    return false;
+  }
+}
+
+function toggleWindowFullscreen(target: BrowserWindow): boolean {
+  const next = !target.isFullScreen();
+  target.setFullScreen(next);
+  return next;
 }
 
 export function createMenu(): void {
@@ -157,9 +220,7 @@ export function registerWindowControlHandlers(): void {
   ipcMain.handle('window-toggle-fullscreen', () => {
     const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
     if (!target) return false;
-    const next = !target.isFullScreen();
-    target.setFullScreen(next);
-    return next;
+    return toggleWindowFullscreen(target);
   });
 
   ipcMain.handle('window-is-fullscreen', () => {

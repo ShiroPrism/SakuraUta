@@ -303,6 +303,7 @@ import { useVideoPlayer } from './composables/useVideoPlayer.js';
 import { useViewBindings } from './composables/useViewBindings.js';
 import { useViewEntryEffects } from './composables/useViewEntryEffects.js';
 import { useVolumeTrim } from './composables/useVolumeTrim.js';
+import { useWebDefaultsGuard } from './composables/useWebDefaultsGuard.js';
 import { useWordStats } from './composables/useWordStats.js';
 import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
@@ -508,6 +509,10 @@ const appearance = useAppearance({ playingSongId: audio.playingSongId });
 // ADR-0036）。它只**订阅**既有的窗口状态事件来开一个类，不参与 `useWindowControls` 的真值收敛；
 // 根容器靠这个类决定「此刻是否声明 width/height 过渡」—— 拖拽连续缩放不在窗口内，故天然无过渡。
 const { shellEasing } = useShellResizeEasing();
+
+// 网页遗留键与拖放护栏（0.68.1）：Ctrl+A 只在可编辑元素内生效，文件拖放不触发导航。
+// 缩放 / F11 / 外部导航在主进程（`windows/mainWindow.ts` 的 applyWebDefaultsPolicy）。
+useWebDefaultsGuard();
 
 // 影子播放（歌词面板逐句朗读 / 搜索命中单句试听）都要求先暂停全局播放器。
 // 就是 `useAudioPlayer.pauseAudio` 的领域命名（只 `pause()`、不复位世代号，

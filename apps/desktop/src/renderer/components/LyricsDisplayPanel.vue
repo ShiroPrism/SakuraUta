@@ -19,7 +19,7 @@
       </div>
 
       <div
-        class="ok-scroll h-full overflow-y-auto pr-2 select-none"
+        class="ok-scroll h-full overflow-x-hidden overflow-y-auto pr-2 select-none"
         :ref="setLyricsContainerRef"
         @scroll="onLyricsScroll"
         @wheel.passive="onLyricsWheel"
@@ -38,24 +38,28 @@
             v-for="(line, index) in displayedSongLines"
             :key="`${line.time}-${index}`"
             :ref="lyricLineRefFor(index)"
-            class="flex cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
+            class="flex w-full min-w-0 cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
             :class="
               index === activeLyricIndex ? 'font-semibold text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'
             "
             :style="getLyricLineStyle(index === activeLyricIndex)"
             @click="onLyricLineClick(line.time)"
           >
-            <span v-if="furiganaEnabled" class="block furigana-line" v-html="line.rubyText || line.rawText"></span>
-            <span v-else class="block">{{ line.rawText }}</span>
+            <span
+              v-if="furiganaEnabled"
+              class="block w-full max-w-full furigana-line [overflow-wrap:anywhere]"
+              v-html="line.rubyText || line.rawText"
+            ></span>
+            <span v-else class="block w-full max-w-full [overflow-wrap:anywhere]">{{ line.rawText }}</span>
             <span
               v-if="showLyricRomaji && line.romajiText"
-              class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
+              class="mt-1 block w-full max-w-full text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
               {{ line.romajiText }}
             </span>
             <span
               v-if="showLyricTranslation && line.translationText"
-              class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
+              class="mt-1 block w-full max-w-full text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
               {{ line.translationText }}
             </span>

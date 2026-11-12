@@ -1,10 +1,10 @@
 <template>
-  <div class="space-y-4">
+  <div class="space-y-6">
     <!-- ═══════════════════ 音乐库 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">音乐库</h3>
-        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">音乐库</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
           保存后会立即在后台重建索引，进度显示在窗口顶部。
         </p>
       </header>
@@ -13,9 +13,9 @@
         <!-- 音频文件夹 -->
         <div>
           <div class="mb-1.5 flex items-center justify-between gap-3">
-            <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">音频文件夹</h4>
+            <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">音频文件夹</h4>
             <button
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
+              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
               :disabled="isRebuilding"
               @click="onBrowseAudioDir"
             >
@@ -26,7 +26,7 @@
           <ul v-if="audioDirs.length > 0" class="divide-y divide-[var(--ok-divider)]">
             <li v-for="(dir, index) in audioDirs" :key="'audio-' + index" class="flex items-center gap-3 py-2">
               <FolderOpen class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-[13px] text-[var(--ok-text-primary)]" :title="dir">
+              <span class="min-w-0 flex-1 truncate text-[14px] text-[var(--ok-text-primary)]" :title="dir">
                 {{ dir }}
               </span>
               <button
@@ -39,17 +39,15 @@
               </button>
             </li>
           </ul>
-          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">
-            尚未添加音频文件夹，点击右上角「添加」选择目录。
-          </p>
+          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">尚未添加音频文件夹。</p>
         </div>
 
         <!-- 歌词文件夹 -->
         <div>
           <div class="mb-1.5 flex items-center justify-between gap-3">
-            <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">歌词文件夹</h4>
+            <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">歌词文件夹</h4>
             <button
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
+              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
               :disabled="isRebuilding"
               @click="onBrowseLyricsDir"
             >
@@ -60,7 +58,7 @@
           <ul v-if="lyricsDirs.length > 0" class="divide-y divide-[var(--ok-divider)]">
             <li v-for="(dir, index) in lyricsDirs" :key="'lyrics-' + index" class="flex items-center gap-3 py-2">
               <FileText class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-[13px] text-[var(--ok-text-primary)]" :title="dir">
+              <span class="min-w-0 flex-1 truncate text-[14px] text-[var(--ok-text-primary)]" :title="dir">
                 {{ dir }}
               </span>
               <button
@@ -84,9 +82,9 @@
              在它到位前整块不出现，而不是给用户一个点了没反应的「添加」。 -->
         <div v-if="onBrowseVideoDir">
           <div class="mb-1.5 flex items-center justify-between gap-3">
-            <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">视频文件夹</h4>
+            <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">视频文件夹</h4>
             <button
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
+              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
               :disabled="isRebuilding"
               @click="onBrowseVideoDir?.()"
             >
@@ -97,7 +95,7 @@
           <ul v-if="videoDirList.length > 0" class="divide-y divide-[var(--ok-divider)]">
             <li v-for="(dir, index) in videoDirList" :key="'video-' + index" class="flex items-center gap-3 py-2">
               <Video class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-[13px] text-[var(--ok-text-primary)]" :title="dir">
+              <span class="min-w-0 flex-1 truncate text-[14px] text-[var(--ok-text-primary)]" :title="dir">
                 {{ dir }}
               </span>
               <button
@@ -111,7 +109,7 @@
             </li>
           </ul>
           <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">
-            尚未添加视频文件夹（可留空）。目录中需有同名外挂字幕（.ass / .srt）的 .mkv / .mp4 才会入库。
+            尚未添加视频文件夹。仅入库带同名外挂字幕（.ass / .srt）的 .mkv / .mp4。
           </p>
         </div>
       </div>
@@ -130,7 +128,7 @@
           }}
         </p>
         <button
-          class="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md bg-[var(--ok-brand)] px-3.5 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          class="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md bg-[var(--ok-brand)] px-3.5 text-[13px] font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="isRebuilding"
           @click="onApplyLibraryPath"
         >
@@ -142,10 +140,9 @@
     <!-- ═══════════════════ 释义词典 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">释义词典</h3>
-        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">释义词典</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
           导入 Yomitan .zip 词典后，点击歌词或统计里的单词即可查看释义。
-          它决定「切出来的词是什么意思」；决定「怎么切」的是下面的分词词典。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
@@ -156,10 +153,9 @@
     <!-- ═══════════════════ 分词词典 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">分词词典</h3>
-        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          分词词典决定歌词如何被切分。日语词典用于学习与词汇搜索；中文、韩语词典只用于词汇搜索，暂不支持学习功能。
-          切换日语或中文词典后需要重建一次索引；在此之前查询仍按当前生效的词典工作。
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">分词词典</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
+          决定歌词如何被切分。切换日语 / 中文词典后需重建一次索引，重建前查询仍按当前生效词典工作。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
@@ -170,10 +166,9 @@
     <!-- ═══════════════════ 语音合成 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">语音合成</h3>
-        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          单词 / 整句朗读（释义弹窗与分词面板的朗读按钮）可由在线 edge-tts 或本地 VOICEVOX 提供。默认 edge-tts
-          需要网络；VOICEVOX 需自行启动客户端并按端口连接。
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">语音合成</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
+          为释义弹窗与分词面板提供单词 / 整句朗读。
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
@@ -188,8 +183,8 @@
          三行共用同一段 markup 是刻意的：滑杆规格、读数格式、上限提示必须一致，不该靠复制粘贴维持。 -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">音量补偿</h3>
-        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">音量补偿</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
           按媒体源微调相对电平。底栏音量是全路的共同基准，实际电平 = 底栏音量 × 补偿，上限 100%。
         </p>
       </header>
@@ -197,131 +192,33 @@
       <div class="divide-y divide-[var(--ok-divider)] px-5 pt-1 pb-4">
         <div v-for="row in volumeTrimRows" :key="row.key" class="flex items-center justify-between gap-6 py-3">
           <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">{{ row.label }}</p>
+            <p class="text-[14px] text-[var(--ok-text-primary)]">{{ row.label }}</p>
             <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ row.description }}</p>
           </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <input
-              :value="row.value"
-              type="range"
-              min="-12"
-              max="12"
-              step="0.5"
-              class="w-40 accent-[var(--ok-brand)]"
+          <div class="flex shrink-0 items-center gap-3">
+            <Slider
+              :model-value="[row.value]"
+              :min="-12"
+              :max="12"
+              :step="0.5"
+              class="w-40"
               :aria-label="`${row.label}音量补偿 ${formatTrimDb(row.value)} dB`"
-              @input="(e) => row.onUpdate(Number((e.target as HTMLInputElement).value))"
+              @update:model-value="(v) => row.onUpdate(v[0] ?? row.value)"
             />
-            <span class="w-[68px] text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
-              {{ formatTrimDb(row.value) }} dB
-            </span>
-            <!-- 判据是「补偿确实被 1.0 截掉」，不是「元素等于 1」：主控推满 + 0.0 dB 时元素也是 1，那不该提示。
-                 ⚠️ 恒渲染 + `invisible` 切换，**不要用 `v-if`**：这个 span 在右对齐的 flex 簇里，v-if 插入会把滑杆
-                 整体左推约 70px —— 用户正在拖动时滑杆会从指针底下溜走，越过阈值就来回抖动。 -->
-            <span
-              class="whitespace-nowrap text-xs text-[var(--ok-text-disabled)]"
-              :class="{ invisible: !row.truncated }"
-              >· 已到上限</span
-            >
+            <div class="relative w-[68px] text-right">
+              <span class="block text-xs tabular-nums text-[var(--ok-text-muted)]">
+                {{ formatTrimDb(row.value) }} dB
+              </span>
+              <!-- 判据是「补偿确实被 1.0 截掉」，不是「元素等于 1」：主控推满 + 0.0 dB 时元素也是 1，那不该提示。
+                   ⚠️ 恒渲染 + `invisible` 切换，**不要用 `v-if`**；并绝对定位出流，避免提示占位把读数顶离
+                   滑杆中心线 —— 出现 / 消失都不得推动滑杆、读数或改变行高。 -->
+              <span
+                class="absolute top-full right-0 whitespace-nowrap text-xs text-[var(--ok-text-disabled)]"
+                :class="{ invisible: !row.truncated }"
+                >已到上限</span
+              >
+            </div>
           </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ═══════════════════ 界面外观 ═══════════════════ -->
-    <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
-      <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">界面外观</h3>
-      </header>
-
-      <div class="divide-y divide-[var(--ok-divider)] px-5 pt-1 pb-4">
-        <!-- 界面主题 -->
-        <div class="flex items-center justify-between gap-6 py-3">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">界面主题</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">暗色为默认工作模式，亮色为等价推导的日间模式。</p>
-          </div>
-          <div
-            class="inline-flex shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
-            role="group"
-            aria-label="界面主题"
-          >
-            <button
-              class="h-8 cursor-pointer rounded-[6px] px-3.5 text-[13px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
-              :class="
-                themeMode === 'dark'
-                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
-                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
-              "
-              :aria-pressed="themeMode === 'dark'"
-              @click="onUpdateThemeMode('dark')"
-            >
-              暗色
-            </button>
-            <button
-              class="h-8 cursor-pointer rounded-[6px] px-3.5 text-[13px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
-              :class="
-                themeMode === 'light'
-                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
-                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
-              "
-              :aria-pressed="themeMode === 'light'"
-              @click="onUpdateThemeMode('light')"
-            >
-              亮色
-            </button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ═══════════════════ 搜索历史 ═══════════════════ -->
-    <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
-      <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">搜索历史</h3>
-      </header>
-
-      <div class="divide-y divide-[var(--ok-divider)] px-5 pt-1 pb-4">
-        <div class="flex items-center justify-between gap-6 py-3">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">记录上限</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-              词汇 / 原文两种搜索模式各自保留；点击「应用」后，超出上限的最早记录会被立即移除。
-            </p>
-          </div>
-          <div class="flex shrink-0 items-center gap-2">
-            <input
-              :value="searchHistoryLimit"
-              type="number"
-              min="1"
-              max="100"
-              class="h-9 w-20 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] tabular-nums text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="搜索历史记录上限"
-              @input="(e) => onUpdateSearchHistoryLimit(Number((e.target as HTMLInputElement).value))"
-            />
-            <span class="text-xs text-[var(--ok-text-muted)]">条</span>
-            <button
-              class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
-              @click="onApplySearchHistoryLimit"
-            >
-              应用
-            </button>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-between gap-6 py-3">
-          <div class="min-w-0">
-            <p class="text-[13px] text-[var(--ok-text-primary)]">记录无结果的搜索</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">勾选后，没有命中任何歌曲的搜索也会进入历史记录。</p>
-          </div>
-          <label class="flex shrink-0 cursor-pointer items-center gap-2">
-            <input
-              :checked="recordNoResultSearchHistory"
-              type="checkbox"
-              class="h-4 w-4 accent-[var(--ok-brand)]"
-              @change="(e) => onUpdateRecordNoResult((e.target as HTMLInputElement).checked)"
-            />
-            <span class="text-xs text-[var(--ok-text-muted)]">写入历史</span>
-          </label>
         </div>
       </div>
     </section>
@@ -329,25 +226,25 @@
     <!-- ═══════════════════ Anki 制卡 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">Anki 制卡</h3>
-        <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          需要 Anki 桌面版 + AnkiConnect 插件；牌组与笔记类型从 Anki 实时读取， 字段映射决定写入哪些字段。
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">Anki 制卡</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
+          需要 Anki 桌面版与 AnkiConnect 插件。
         </p>
       </header>
 
       <div class="space-y-5 px-5 pt-4 pb-5">
         <!-- 连接 -->
         <div>
-          <h4 class="mb-3 text-xs font-medium text-[var(--ok-text-secondary)]">连接</h4>
+          <h4 class="mb-3 text-[13px] font-medium text-[var(--ok-text-secondary)]">连接</h4>
           <div class="max-w-[420px]">
-            <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]" for="anki-connect-url"
+            <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]" for="anki-connect-url"
               >AnkiConnect 地址</label
             >
             <div class="relative">
               <input
                 id="anki-connect-url"
                 :value="ankiConnectUrl"
-                class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+                class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-[14px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
                 placeholder="http://localhost:8765"
                 @input="(e) => onUpdateAnkiConnectUrl((e.target as HTMLInputElement).value)"
                 @change="onPersist"
@@ -364,6 +261,85 @@
         <AnkiSettingsPanel :anki="ankiProfileSettings" />
       </div>
     </section>
+
+    <!-- ═══════════════════ 通用 ═══════════════════ -->
+    <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+      <header class="px-5 pt-4">
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">通用</h3>
+      </header>
+
+      <div class="divide-y divide-[var(--ok-divider)] px-5 pt-1 pb-4">
+        <!-- 界面主题 -->
+        <div class="flex items-center justify-between gap-6 py-3">
+          <p class="min-w-0 text-[14px] text-[var(--ok-text-primary)]">界面主题</p>
+          <div
+            class="inline-flex shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
+            role="group"
+            aria-label="界面主题"
+          >
+            <button
+              class="h-8 cursor-pointer rounded-[6px] px-3.5 text-[14px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
+              :class="
+                themeMode === 'dark'
+                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
+              "
+              :aria-pressed="themeMode === 'dark'"
+              @click="onUpdateThemeMode('dark')"
+            >
+              暗色
+            </button>
+            <button
+              class="h-8 cursor-pointer rounded-[6px] px-3.5 text-[14px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
+              :class="
+                themeMode === 'light'
+                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
+              "
+              :aria-pressed="themeMode === 'light'"
+              @click="onUpdateThemeMode('light')"
+            >
+              亮色
+            </button>
+          </div>
+        </div>
+
+        <!-- 搜索历史 -->
+        <div class="flex items-center justify-between gap-6 py-3">
+          <div class="min-w-0">
+            <p class="text-[14px] text-[var(--ok-text-primary)]">搜索历史上限</p>
+            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">词汇 / 原文两种搜索模式各自计数。</p>
+          </div>
+          <div class="flex shrink-0 items-center gap-2">
+            <input
+              :value="searchHistoryLimit"
+              type="number"
+              min="1"
+              max="100"
+              class="h-9 w-20 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[14px] tabular-nums text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring"
+              aria-label="搜索历史记录上限"
+              @input="(e) => onUpdateSearchHistoryLimit(Number((e.target as HTMLInputElement).value))"
+            />
+            <span class="text-xs text-[var(--ok-text-muted)]">条</span>
+            <button
+              class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+              @click="onApplySearchHistoryLimit"
+            >
+              应用
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-6 py-3">
+          <p class="min-w-0 text-[14px] text-[var(--ok-text-primary)]">记录无结果的搜索</p>
+          <Switch
+            :model-value="recordNoResultSearchHistory"
+            aria-label="记录无结果的搜索"
+            @update:model-value="(v) => onUpdateRecordNoResult(Boolean(v))"
+          />
+        </div>
+      </div>
+    </section>
   </div>
 </template>
 
@@ -375,6 +351,8 @@ import DictionaryManager from './DictionaryManager.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import TtsSettingsPanel from './TtsSettingsPanel.vue';
 import { ClearInputButton } from './ui/input';
+import { Slider } from './ui/slider';
+import { Switch } from './ui/switch';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
 

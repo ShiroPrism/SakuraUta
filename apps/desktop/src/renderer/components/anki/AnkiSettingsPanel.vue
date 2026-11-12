@@ -2,10 +2,10 @@
   <div class="space-y-5 border-t border-[var(--ok-border)] pt-4">
     <div>
       <div class="mb-3 flex items-center justify-between gap-2">
-        <h4 class="text-xs font-semibold text-[var(--ok-text-secondary)]">目标</h4>
+        <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">目标</h4>
         <button
           type="button"
-          class="h-8 shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-xs text-[var(--ok-text-secondary)] transition-colors hover:text-[var(--ok-text-primary)] disabled:opacity-50"
+          class="h-8 shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-secondary)] transition-colors hover:text-[var(--ok-text-primary)] disabled:opacity-50"
           :disabled="anki.isLoading"
           @click="anki.refresh"
         >
@@ -14,10 +14,10 @@
       </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
-          <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]">目标牌组</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标牌组</label>
           <Select :model-value="anki.deckName" @update:model-value="onDeckChange">
             <SelectTrigger
-              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[13px]"
+              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
               <SelectValue placeholder="选择牌组" />
             </SelectTrigger>
@@ -27,10 +27,10 @@
           </Select>
         </div>
         <div>
-          <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]">目标笔记类型</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标笔记类型</label>
           <Select :model-value="anki.noteType" @update:model-value="onModelChange">
             <SelectTrigger
-              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[13px]"
+              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
               <SelectValue placeholder="选择笔记类型" />
             </SelectTrigger>
@@ -49,13 +49,13 @@
     </div>
 
     <div class="border-t border-[var(--ok-border)] pt-4">
-      <h4 class="mb-3 text-xs font-semibold text-[var(--ok-text-secondary)]">写入策略</h4>
+      <h4 class="mb-3 text-[13px] font-semibold text-[var(--ok-text-secondary)]">写入策略</h4>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
-          <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]">配置来源</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">配置来源</label>
           <Select :model-value="anki.activeProfileId" @update:model-value="onProfileChange">
             <SelectTrigger
-              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[13px]"
+              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
               <SelectValue placeholder="选择字段配置" />
             </SelectTrigger>
@@ -67,10 +67,10 @@
           </Select>
         </div>
         <div>
-          <label class="mb-1.5 block text-xs text-[var(--ok-text-muted)]">同词笔记</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">同词笔记</label>
           <Select :model-value="anki.duplicatePolicy" @update:model-value="onDuplicatePolicyChange">
             <SelectTrigger
-              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[13px]"
+              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
               <SelectValue placeholder="选择同词处理" />
             </SelectTrigger>
@@ -87,7 +87,7 @@
           <span>同词比对字段</span>
           <Select :model-value="anki.duplicateMatchField" @update:model-value="onDuplicateFieldChange">
             <SelectTrigger
-              class="h-8 w-44 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[13px]"
+              class="h-8 w-44 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
               <SelectValue placeholder="选择字段" />
             </SelectTrigger>
@@ -99,14 +99,13 @@
           </Select>
           <span>修改配置会写入自定义映射，不改 Anki 模板/CSS。</span>
         </div>
-        <label class="flex shrink-0 cursor-pointer items-center gap-2 text-xs text-[var(--ok-text-secondary)]">
-          <input
-            type="checkbox"
-            class="h-4 w-4 accent-[var(--ok-brand)]"
-            :checked="anki.syncAfterAdd"
-            @change="(event) => anki.setSyncAfterAdd((event.target as HTMLInputElement).checked)"
-          />
+        <label class="flex shrink-0 cursor-pointer items-center gap-2 text-[13px] text-[var(--ok-text-secondary)]">
           添加后同步 AnkiWeb
+          <Switch
+            :model-value="anki.syncAfterAdd"
+            aria-label="添加后同步 AnkiWeb"
+            @update:model-value="(v) => anki.setSyncAfterAdd(Boolean(v))"
+          />
         </label>
       </div>
     </div>
@@ -120,7 +119,7 @@
       </span>
       <button
         type="button"
-        class="h-8 shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+        class="h-8 shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
         :disabled="!!anki.customProfile"
         :title="
           anki.customProfile ? '已有自定义映射；切换到「自定义映射」继续编辑' : '复制当前内置映射为可编辑的自定义映射'
@@ -159,7 +158,7 @@
     <div class="border-t border-[var(--ok-border)] pt-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
-          <h4 class="text-xs font-semibold text-[var(--ok-text-secondary)]">字段与内容</h4>
+          <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">字段与内容</h4>
           <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
             {{ anki.fieldRows.length }} 个字段 · 已填写 {{ configuredFieldCount }} 个模板 ·
             {{ slotFieldCount }} 个例句槽字段
@@ -184,7 +183,7 @@
         </div>
         <button
           type="button"
-          class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
+          class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="anki.fieldRows.length === 0"
           :title="anki.fieldRows.length === 0 ? '字段尚未读取' : '编辑字段与内容模板'"
           @click="fieldDialogOpen = true"
@@ -208,6 +207,7 @@ import type { AnkiProfileSettingsController } from '../../composables/useAnkiPro
 import AnkiFieldConfigDialog from './AnkiFieldConfigDialog.vue';
 import { ankiRoleLabel } from './ankiRoleLabels.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import { Switch } from '../ui/switch';
 
 const props = defineProps<{ anki: AnkiProfileSettingsController }>();
 

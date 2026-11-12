@@ -2,7 +2,7 @@
   <div class="flex h-full flex-col overflow-hidden">
     <!-- 设置页内容列：限宽居中，避免满宽布局把行内控件拉到视口两端 -->
     <div ref="scrollRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
-      <div class="mx-auto w-full max-w-[1080px]">
+      <div class="mx-auto w-full max-w-[960px]">
         <SettingsPanel
           :audio-dirs="audioDirs"
           :lyrics-dirs="lyricsDirs"

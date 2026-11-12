@@ -1,7 +1,7 @@
 <template>
   <div>
     <div class="mb-1.5 flex items-center justify-between gap-3">
-      <h4 class="text-xs font-medium text-[var(--ok-text-secondary)]">分词词典资源</h4>
+      <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">分词词典资源</h4>
       <span class="shrink-0 text-xs text-[var(--ok-text-muted)] tabular-nums">
         引擎 lindera {{ bindingVersion || '…' }}
       </span>
@@ -30,8 +30,8 @@
     <!-- 官方设置页展示全部 7 套（ADR-0057）：日语 / 中文 / 韩语三组。 -->
     <div v-else class="space-y-4">
       <section v-for="group in groups" :key="group.language" class="space-y-1.5">
-        <p class="text-[11px] font-medium text-[var(--ok-text-muted)]">{{ group.title }}</p>
-        <p v-if="group.note" class="text-[11px] leading-relaxed text-[var(--ok-text-muted)]">{{ group.note }}</p>
+        <p class="text-xs font-medium text-[var(--ok-text-muted)]">{{ group.title }}</p>
+        <p v-if="group.note" class="text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ group.note }}</p>
         <ul class="divide-y divide-[var(--ok-divider)]">
           <li v-for="item in group.items" :key="item.id" class="flex items-start gap-3 py-2.5">
             <BookMarked
@@ -43,7 +43,7 @@
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span
-                  class="text-[13px]"
+                  class="text-[14px]"
                   :class="item.available ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-disabled)]'"
                 >
                   {{ item.label }}
@@ -88,7 +88,7 @@
             <div class="flex shrink-0 items-center gap-1.5">
               <button
                 v-if="!item.available || item.downloading"
-                class="inline-flex h-8 cursor-not-allowed items-center rounded-md border border-[var(--ok-border-emphasis)] px-2.5 text-xs font-medium text-[var(--ok-text-disabled)]"
+                class="inline-flex h-8 cursor-not-allowed items-center rounded-md border border-[var(--ok-border-emphasis)] px-2.5 text-[13px] font-medium text-[var(--ok-text-disabled)]"
                 disabled
                 :aria-label="`${item.label} 当前不可操作`"
               >
@@ -98,7 +98,7 @@
               <template v-else>
                 <button
                   v-if="!item.installed"
-                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
                   :aria-label="`下载 ${item.label}`"
                   @click="download(item.id)"
                 >
@@ -109,7 +109,7 @@
                 <!-- 「选用」只属于可配置的日语项；ko / zh 只有下载 / 重下 -->
                 <button
                   v-if="canSelectTokenizerDictionary(item)"
-                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
                   :aria-label="`选用 ${item.label}`"
                   @click="select(item.id)"
                 >
@@ -119,7 +119,7 @@
 
                 <button
                   v-if="item.installed"
-                  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+                  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
                   :aria-label="`重新下载 ${item.label}`"
                   @click="download(item.id)"
                 >
@@ -131,7 +131,7 @@
               <!-- 删除是破坏性动作，恒用 ghost + danger；下载/重建中禁用 -->
               <button
                 v-if="canRemoveTokenizerDictionary(item)"
-                class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-xs text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-50"
+                class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[13px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-50"
                 :disabled="item.downloading || rebuilding"
                 :aria-label="`删除 ${item.label}`"
                 @click="askRemove(item)"
@@ -211,7 +211,7 @@ const groups = computed(() => [
   {
     language: 'zh' as const,
     title: '中文分词词典 · 仅词汇搜索',
-    note: '仅用于词汇搜索；分词学习、注音、释义、制卡、词频暂不支持。',
+    note: '仅用于词汇搜索；学习功能暂不支持。',
     attribution: '中文词典数据：CC-CEDICT（CC BY-SA 4.0）；Jieba（MIT）。',
     items: items.value.filter((item) => item.language === 'zh')
   },

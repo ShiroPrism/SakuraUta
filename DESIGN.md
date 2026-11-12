@@ -401,6 +401,19 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Unified List:** 导入预览、在线结果与落盘结果投影为同一张卡片、一个列表；预览曲目是稳定脊梁，结果按 `平台:id` 就地覆盖，不按完成顺序插入新行。
 - **Status Colors:** 只有失败使用 `{colors.danger}`；缺歌词、平台标 VIP、已跳过等属于内容事实，使用中性或品牌弱提示，不染成错误。
 
+### Settings Page
+
+- **Topology:** 单列限宽 960px 居中，页面级滚动；分区是 `surface-1` 卡片、10px 圆角、24px 间距。顺序：音乐库 → 释义词典 → 分词词典 → 语音合成 → 音量补偿 → Anki 制卡 → 通用；学习链路相邻，通用设置（主题 / 搜索历史）合并收尾。
+- **Hierarchy:** 分区标题 16px semibold；分区描述 13px muted；子组标题 13px medium secondary；行标签 14px primary、行描述 12px muted；按钮 13px、输入 / 下拉 14px；元信息保持 10–12px。
+- **Rows:** 标签左、控件右，`divide-y` 分隔；音量行右簇是「滑杆 + 读数列」，读数与滑杆拇指同水平线居中；「已到上限」提示在读数列下方绝对定位出流、恒渲染 + `invisible`（不得 `v-if`、不得占位——否则读数值被顶离滑杆中心线，或拖动时滑杆位移）。
+- **Copy:** 分区描述只写面板内部没有的事实；空态不引导可见按钮；复选框不重复标签语义。
+- **CTA:** 全页唯一品牌填充是音乐库「保存并重建」。
+
+### Sliders & Switches
+
+- **Slider:** `ui/slider`（reka-ui Slider）：4px 轨道 `surface-3`、填充段 `brand`、14px 圆 thumb `brand` + 2px `surface-1` 内描边；hover `brand-hover`，focus 2px 品牌环（offset 1px）；滑杆全区域 `cursor-pointer`。设置页音量补偿 / 朗读语速共用；a11y 属性挂在 thumb（`role=slider`）上。播放器浮层的竖滑杆保持既有形制。
+- **Switch:** `ui/switch`（reka-ui Switch，受控 API 为 `modelValue` / `update:modelValue`）：36×20 轨道，关 `surface-3` + `border-strong`、开 `brand`；14px thumb 关 `surface-1`、开 `brand-foreground`，120ms 位移。布尔设置行（记录无结果的搜索 / 添加后同步 AnkiWeb / 词典启用）统一用它，不用原生 checkbox。
+
 ### Token Aliases and Deprecations
 
 - **Core Tokens:** `--ok-base`、`--ok-surface-1/2/3`、`--ok-border*`、`--ok-text-*`、`--ok-brand-*`、`--ok-danger`、`--ok-danger-strong`、`--ok-motion-*` 与 `--ok-ease` 是唯一规范来源。

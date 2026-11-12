@@ -5,7 +5,7 @@
 
     <!-- ── 引擎 ── -->
     <div>
-      <h4 class="mb-2 text-xs font-medium text-[var(--ok-text-secondary)]">引擎</h4>
+      <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">引擎</h4>
 
       <!-- 两个互斥选项不值得各占一张整行卡片：分段控件 + 当前项细节一行。 -->
       <div
@@ -16,7 +16,7 @@
         <label
           v-for="row in engineRows"
           :key="row.id"
-          class="relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] px-2.5 text-xs transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+          class="relative inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[5px] px-2.5 text-[13px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] select-none has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
           :class="
             row.active
               ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
@@ -56,7 +56,7 @@
           <input
             id="tts-engine-port"
             v-model="portDraft"
-            class="h-8 w-[88px] min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] text-[var(--ok-text-primary)] tabular-nums outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
+            class="h-8 w-[88px] min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[14px] text-[var(--ok-text-primary)] tabular-nums outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
             inputmode="numeric"
             placeholder="50021"
             spellcheck="false"
@@ -65,7 +65,7 @@
             @keydown.enter.prevent="onDetect"
           />
           <button
-            class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+            class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
             :disabled="isChecking"
             @click="onDetect"
           >
@@ -114,7 +114,7 @@
       <!-- 声音：VOICEVOX 声音多到需要搜索，搜索放在弹层内部；edge 只有两个日语声音，用普通下拉。 -->
       <div class="flex items-center justify-between gap-6 py-3 first:pt-0">
         <div class="min-w-0">
-          <p class="text-[13px] text-[var(--ok-text-primary)]">声音</p>
+          <p class="text-[14px] text-[var(--ok-text-primary)]">声音</p>
           <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ voiceHint }}</p>
         </div>
         <TtsVoicePicker
@@ -146,19 +146,18 @@
 
       <div class="flex items-center justify-between gap-6 py-3">
         <div class="min-w-0">
-          <p class="text-[13px] text-[var(--ok-text-primary)]">语速</p>
-          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读；音量另见『音量补偿』。</p>
+          <p class="text-[14px] text-[var(--ok-text-primary)]">语速</p>
+          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读。</p>
         </div>
-        <div class="flex shrink-0 items-center gap-2">
-          <input
-            :value="speedDraft"
-            type="range"
-            min="0.5"
-            max="2.0"
-            step="0.05"
-            class="w-40 accent-[var(--ok-brand)]"
+        <div class="flex shrink-0 items-center gap-3">
+          <Slider
+            :model-value="[speedDraft]"
+            :min="0.5"
+            :max="2"
+            :step="0.05"
+            class="w-40"
             :aria-label="`朗读语速 ${speedDraft.toFixed(2)} 倍`"
-            @input="(e) => onSpeedInput(Number((e.target as HTMLInputElement).value))"
+            @update:model-value="(v) => onSpeedInput(v[0] ?? speedDraft)"
           />
           <span class="w-12 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
             {{ speedDraft.toFixed(2) }}x
@@ -168,17 +167,15 @@
 
       <div class="flex items-center justify-between gap-6 py-3">
         <div class="min-w-0">
-          <p class="text-[13px] text-[var(--ok-text-primary)]">合成缓存</p>
-          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-            朗读过的文本按引擎 / 声音 / 语速缓存为音频文件；清空后下次朗读重新合成。
-          </p>
+          <p class="text-[14px] text-[var(--ok-text-primary)]">合成缓存</p>
+          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">按引擎 / 声音 / 语速缓存朗读音频。</p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <span v-if="cacheClearedCount !== null" class="text-xs text-[var(--ok-text-muted)] tabular-nums">
             已清空 {{ cacheClearedCount }} 个
           </span>
           <button
-            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-xs font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+            class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
             :disabled="isClearingCache"
             @click="clearCache"
           >
@@ -198,6 +195,7 @@ import { GitBranch, Globe, LoaderCircle, RefreshCw, Trash2 } from '@lucide/vue';
 import type { TtsEngineId, TtsSettings, TtsSettingsPatch, TtsVoice } from '@shared/types/tts.js';
 import TtsVoicePicker from './TtsVoicePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Slider } from './ui/slider';
 import { ttsEngineLabel, useTtsEngine } from '../composables/useTtsEngine.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 

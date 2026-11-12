@@ -157,3 +157,25 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 73: 网页遗留快捷键收口与队列分页间距
+<!-- trellis-session: v=2 fp=f5f497c6f30e2670 -->
+
+**Date**: 2026-11-12
+**Task**: 网页遗留快捷键收口与队列分页间距
+**Branch**: `main`
+
+### Summary
+
+新增 useWebDefaultsGuard 与 applyWebDefaultsPolicy：Ctrl+A 仅在可编辑元素放行，F11 显式绑定全屏，Ctrl+滚轮缩放、外部导航与文件拖放收口；PlaybackQueueList 曲目模式移除外围留白，分页块与搜词页同构。验证通过 lint、architecture 12/12、check:renderer 447、check:app-shell --cdp 15/15、desktop build，并用 CDP + SendInput 实机覆盖 Ctrl+A、F11、导航、拖放、缩放与队列间距。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3081a04` | fix(desktop): 禁用网页遗留快捷键并把队列分页间距对齐搜词页（0.68.1） |
+
+### Status
+
+[OK] **Completed**

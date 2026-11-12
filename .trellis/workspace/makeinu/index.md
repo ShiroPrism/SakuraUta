@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 72
+- **Total Sessions**: 73
 - **Last Active**: 2026-11-12
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~159 | Active |
+| `journal-2.md` | ~181 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 73 | 2026-11-12 | 网页遗留快捷键收口与队列分页间距 | `3081a04` | `main` |
 | 72 | 2026-11-12 | 多选/听本段播放终点与歌词交互增强 | `d4ae5f0`, `45acfcb` | `main` |
 | 71 | 2026-11-12 | Anki profile 引擎、字段模板与设置页重做 | `b6bd260` | `main` |
 | 70 | 2026-11-11 | TTS 多引擎：VOICEVOX 连接化与 edge-tts 在线合成 | `c260d0f` | `main` |

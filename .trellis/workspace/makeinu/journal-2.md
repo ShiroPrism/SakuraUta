@@ -179,3 +179,25 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 74: 删除失效背景设置与设置页冗余注音开关
+<!-- trellis-session: v=2 fp=08b44f5f032ac697 -->
+
+**Date**: 2026-11-12
+**Task**: 删除失效背景设置与设置页冗余注音开关
+**Branch**: `main`
+
+### Summary
+
+设置页删除「背景来源」「背景模糊」「歌词注音」三项：前两项连同整个封面背景图层、BackgroundMode 类型与 localStorage 字段一起删净（图层被侧栏/主区实底完全遮住，任何取值都无可见效果）；注音仅删设置页重复入口，右键菜单与持久化保留。同步清理测试夹具、probe-36 背景层豁免、DESIGN.md 专辑封面例外、type-safety 示例；新增 change-log 0.68.2，双 package.json 升 0.68.2。验证：desktop build 通过、check:architecture 12/12、check:renderer 446 pass/1 skip/0 fail、设置页 DOM 实测三项文本均不存在。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `813ad19` | refactor(desktop): 删除失效背景设置与设置页冗余注音开关（0.68.2） |
+
+### Status
+
+[OK] **Completed**

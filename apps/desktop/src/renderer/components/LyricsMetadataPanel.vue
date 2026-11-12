@@ -167,9 +167,10 @@
               v-for="(entry, entryIndex) in metadata.entries"
               :key="buildEntryKey(entry, entryIndex)"
               :data-located-entry="isLocatedEntry(entry) ? 'true' : undefined"
-              :aria-current="isLocatedEntry(entry) ? 'true' : undefined"
+              :data-current-entry="isCurrentEntry(entry) ? 'true' : undefined"
+              :aria-current="isCurrentEntry(entry) || isLocatedEntry(entry) ? 'true' : undefined"
               class="group rounded-[10px] border px-3 py-2 transition-colors"
-              :class="entryRowClass(entry, entryIndex)"
+              :class="[entryRowClass(entry, entryIndex), isMultiSelectEnabled ? 'cursor-pointer' : '']"
               @click="toggleLineSelection(buildEntryKey(entry, entryIndex))"
             >
               <div class="flex items-start gap-3">
@@ -185,7 +186,11 @@
                 <span
                   v-if="showMetadataTimeline"
                   class="w-[72px] flex-shrink-0 pt-0.5 font-mono text-xs tracking-[0.08em]"
-                  :class="isLocatedEntry(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'"
+                  :class="
+                    isCurrentEntry(entry) || isLocatedEntry(entry)
+                      ? 'text-[var(--ok-brand-text)]'
+                      : 'text-[var(--ok-text-muted)]'
+                  "
                   >{{ entry.timestampLabel }}</span
                 >
                 <div class="min-w-0 flex-1">
@@ -196,7 +201,14 @@
                     @select="(token, event) => openTokenPopup(entry, token, event)"
                   >
                     <span
-                      v-if="isLocatedEntry(entry)"
+                      v-if="isCurrentEntry(entry)"
+                      class="inline-flex items-center gap-1 self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
+                    >
+                      <Volume2 :size="12" aria-hidden="true" />
+                      当前句
+                    </span>
+                    <span
+                      v-else-if="isLocatedEntry(entry)"
                       class="self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
                       {{ selectedEntryLabel ?? '命中' }}
@@ -205,11 +217,22 @@
                   <p
                     v-else
                     class="whitespace-pre-wrap break-words leading-7 font-medium"
-                    :class="isLocatedEntry(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
+                    :class="
+                      isCurrentEntry(entry) || isLocatedEntry(entry)
+                        ? 'text-[var(--ok-brand-text)]'
+                        : 'text-[var(--ok-text-primary)]'
+                    "
                   >
                     {{ entry.rawText || ' ' }}
                     <span
-                      v-if="isLocatedEntry(entry)"
+                      v-if="isCurrentEntry(entry)"
+                      class="ml-2 inline-flex items-center gap-1 align-middle rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
+                    >
+                      <Volume2 :size="12" aria-hidden="true" />
+                      当前句
+                    </span>
+                    <span
+                      v-else-if="isLocatedEntry(entry)"
                       class="ml-2 inline-block rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 align-middle text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
                       {{ selectedEntryLabel ?? '命中' }}
@@ -304,7 +327,7 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onBeforeUnmount, onDeactivated } from 'vue';
-import { Check, Copy, Play, Repeat2, Square } from '@lucide/vue';
+import { Check, Copy, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
@@ -353,6 +376,10 @@ interface Props {
   selectedEntryTime?: number | null;
   /** 定位条目的标记文本 —— a11y 要求不能只靠颜色表达，故给一个文字/位置线索。 */
   selectedEntryLabel?: string;
+  /**
+   * 播放上下文的当前行时间。只有全屏播放面板传入；搜索页必须保持 undefined（ADR-0023）。
+   */
+  currentLineTime?: number | null;
 }
 
 const props = defineProps<Props>();
@@ -421,17 +448,23 @@ const isLocatedEntry = (entry: { time: number }): boolean =>
   props.selectedEntryTime !== undefined &&
   Math.abs(entry.time - props.selectedEntryTime) <= LOCATED_TIME_EPSILON;
 
+const isCurrentEntry = (entry: { time: number }): boolean =>
+  props.currentLineTime !== null &&
+  props.currentLineTime !== undefined &&
+  Math.abs(entry.time - props.currentLineTime) <= LOCATED_TIME_EPSILON;
+
 /**
  * 行容器的状态样式。
  *
- * 三种互不相同的含义，不能只靠颜色区分（PRODUCT.md 的无障碍要求）：
- * - **定位条目**：`--ok-brand-subtle` 洗层 + 1px `--ok-brand-muted` 边 + 品牌色文本 + 「命中」文字标记
+ * 四种互不相同的含义，不能只靠颜色区分（PRODUCT.md 的无障碍要求）：
+ * - **定位条目 / 当前播放行**：`--ok-brand-subtle` 洗层 + 1px `--ok-brand-muted` 边 + 品牌色文本；
+ *   定位条目带「命中」标记，当前播放行带 Volume2 +「当前句」标记。
  * - **多选选中**：同一洗层但无边，靠复选框作非颜色线索
  * - 其余：1px `--ok-divider` 边、透明底
  * 依据 DESIGN.md「选中/激活 = brand-subtle 底 + brand-text 文本 + 可选 1px brand-muted 边，不用彩色侧边竖条」。
  */
 const entryRowClass = (entry: { time: number; rawText: string }, index: number) => {
-  if (isLocatedEntry(entry)) {
+  if (isCurrentEntry(entry) || isLocatedEntry(entry)) {
     return 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]';
   }
   if (selectedLineKeys.value.has(buildEntryKey(entry, index))) {

@@ -9,7 +9,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildSelectedLineSegments } from '../src/renderer/utils/lyricLines.ts';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
 
 const lines = (times) => times.map((time) => ({ time }));
 
@@ -39,4 +44,38 @@ test('空选择或空歌词行返回空段列表', () => {
   assert.deepEqual(buildSelectedLineSegments(lines([10, 13]), []), []);
   assert.deepEqual(buildSelectedLineSegments([], [0, 1]), []);
   assert.deepEqual(buildSelectedLineSegments([], []), []);
+});
+
+test('多选开启时歌词元信息行显示手型，关闭时保持文本光标', () => {
+  const source = fs
+    .readFileSync(path.join(here, '..', 'src', 'renderer', 'components', 'LyricsMetadataPanel.vue'), 'utf8')
+    .replace(/\r\n/g, '\n');
+
+  assert.match(
+    source,
+    /:class="\[entryRowClass\(entry, entryIndex\), isMultiSelectEnabled \? 'cursor-pointer' : ''\]"/,
+    '行手型只在多选开启时生效，关闭多选不得让行看起来可点'
+  );
+  const rowClickAt = source.indexOf('@click="toggleLineSelection(buildEntryKey(entry, entryIndex))"');
+  assert.ok(rowClickAt > 0);
+  const rowTag = source.slice(source.lastIndexOf('<div', rowClickAt), source.indexOf('>', rowClickAt));
+  assert.doesNotMatch(rowTag, / class="[^"]*cursor-pointer/, '行容器不得常驻 cursor-pointer');
+});
+
+test('播放上下文当前行高亮：元信息面板使用 currentLineTime，搜索页不传', () => {
+  const read = (...segments) =>
+    fs.readFileSync(path.join(here, '..', 'src', 'renderer', ...segments), 'utf8').replace(/\r\n/g, '\n');
+  const metadataSource = read('components', 'LyricsMetadataPanel.vue');
+  const displaySource = read('components', 'LyricsDisplayPanel.vue');
+  const searchSource = read('views', 'SearchView.vue');
+
+  assert.match(metadataSource, /currentLineTime\?: number \| null/);
+  assert.match(
+    metadataSource,
+    /const isCurrentEntry = \(entry: \{ time: number \}\): boolean =>[\s\S]*?Math\.abs\(entry\.time - props\.currentLineTime\) <= LOCATED_TIME_EPSILON/
+  );
+  assert.match(metadataSource, /:data-current-entry="isCurrentEntry\(entry\) \? 'true' : undefined"/);
+  assert.match(metadataSource, /当前句/);
+  assert.match(displaySource, /:current-line-time="displayedSongLines\[activeLyricIndex\]\?\.time \?\? null"/);
+  assert.doesNotMatch(searchSource, /current-line-time/, '搜索页不得引入播放行派生状态（ADR-0023）');
 });

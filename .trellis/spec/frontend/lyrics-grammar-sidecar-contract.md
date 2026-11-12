@@ -215,6 +215,21 @@ type GrammarSidecarResult =
   disable preview. While previewing, show 「试听中」 in detail and temporarily
   suppress the main-playback current-block/current-line cues so the UI never
   claims two audible sources.
+- Detail source lines are line-level preview targets, not a second preview
+  kind. Clicking a learning block's source-line text starts a preview from that
+  line to the same block audible end (`getGrammarLinePreviewRange` reuses
+  `getGrammarBlockPreviewRange`; there is no second end-time rule) under the same
+  `grammar-block:${blockId}` key, so the header status/stop control, left-surface
+  following, and detail current-line marker need no second ownership. Clicking
+  the line whose preview is active or pending stops it; clicking another line of
+  the same block stops the same-key preview first, then restarts from the new
+  line. Line text gets `role="button"`, Enter/Space activation, and a pointer
+  cursor only for a learning block with a valid range; metadata blocks and
+  invalid blocks stay inert, and a line outside the block's audible range is a
+  no-op. A non-collapsed text selection suppresses click-to-play so copying text
+  does not start playback, and the pending 「起句」 marker uses the clicked line
+  rather than the block's first line. The fixed trailing cue column and row
+  geometry must not change, and the surrounding text stays selectable.
 - Activating a block preview must immediately pin the left tokenization surface
   to the block's first source line, before audio metadata is ready. Publish a
   requested segment start synchronously from `useShadowReading`; tokenization

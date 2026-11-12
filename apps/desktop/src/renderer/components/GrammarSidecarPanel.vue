@@ -74,12 +74,14 @@
         :playback-cue-suppressed="previewingBlockId !== null"
         :is-previewing="previewingBlockId === selectedBlock.block.blockId"
         :is-preview-pending="pendingPreviewBlockId === selectedBlock.block.blockId"
+        :pending-line-id="lastPreviewedLineId"
         :shadow-playback-time="shadowPlaybackTime"
         :pinned-preview-line-time="previewPinnedLineTime"
         :focus-on-mount="focusDetailHeadingOnMount"
         :preview-disabled="selectedBlockPreviewRange === null"
         @back="returnToOverview"
         @toggle-preview="toggleBlockPreview"
+        @play-line="playBlockLine(selectedBlock.block.blockId, $event)"
       />
     </template>
   </div>
@@ -94,6 +96,7 @@ import type { DisplayLyricLine } from '../types/lyrics.js';
 import {
   buildGrammarPanelPresentation,
   getGrammarBlockPreviewRange,
+  getGrammarLinePreviewRange,
   grammarStatusMessage,
   partitionGrammarBlocks,
   resolvePlaybackFollowedBlockId,
@@ -149,6 +152,7 @@ const focusDetailHeadingOnMount = ref(false);
 const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
 const pendingPreviewKey = ref<string | null>(null);
 const lastPreviewedBlockId = ref<string | null>(null);
+const lastPreviewedLineId = ref<string | null>(null);
 let previewProbeTimeout: number | null = null;
 
 const selectedLearningEntry = computed(
@@ -272,6 +276,7 @@ function openBlockDetail(blockId: string) {
   if (lastPreviewedBlockId.value !== blockId) {
     lastPreviewedBlockId.value = null;
   }
+  lastPreviewedLineId.value = null;
   focusDetailHeadingOnMount.value = true;
   selectedBlockId.value = blockId;
   view.value = 'detail';
@@ -281,6 +286,7 @@ function returnToOverview() {
   const returnBlockId = selectedBlockId.value;
   stopOwnedPreview();
   lastPreviewedBlockId.value = null;
+  lastPreviewedLineId.value = null;
   view.value = 'overview';
   selectedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
@@ -294,6 +300,7 @@ function returnToOverview() {
 function resetToOverview() {
   stopOwnedPreview();
   lastPreviewedBlockId.value = null;
+  lastPreviewedLineId.value = null;
   view.value = 'overview';
   selectedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
@@ -340,10 +347,55 @@ function toggleBlockPreview(blockId: string) {
     return;
   }
 
+  // 整段试听以段为单位重新起播，行级身份随之失效。
+  lastPreviewedLineId.value = null;
+
   // `useShadowReading` publishes success only after its metadata probe. Keep
   // local pending ownership so leaving the panel can still cancel this request.
   pendingPreviewKey.value = key;
   lastPreviewedBlockId.value = blockId;
+  startPreviewProbeTimeout(key);
+  try {
+    props.playSingleLine(range.startSec, range.endSec, key);
+  } catch {
+    clearPendingPreviewOwnership();
+    props.stopShadowReading();
+  }
+}
+
+/**
+ * 原文行试听：从点击行开始，到本段同一个可听终点。
+ *
+ * 行级试听沿用 `grammar-block:${blockId}` 这个 key，因此头部的「试听中」/「停止试听」
+ * 与左栏分词、详情当前句的跟随都不需要第二套所有权。`useShadowReading` 对同一 key
+ * 的再次调用只会停止，所以在同一段内换行时必须先停一次再起播。
+ */
+function playBlockLine(blockId: string, lineId: string) {
+  const block = presentation.value?.blocks.find((candidate) => candidate.block.blockId === blockId);
+  if (!block) {
+    return;
+  }
+  const range = getGrammarLinePreviewRange(block.block, block.sourceLines, lineId, props.displayLines);
+  if (!range) {
+    return;
+  }
+
+  const key = grammarBlockPreviewKey(blockId);
+  const sameOwnedPreview =
+    (props.isShadowPlaying && props.shadowActiveKey === key) ||
+    props.shadowPendingKey === key ||
+    pendingPreviewKey.value === key;
+  if (sameOwnedPreview && lastPreviewedLineId.value === lineId) {
+    stopOwnedPreview();
+    return;
+  }
+  if (sameOwnedPreview) {
+    stopOwnedPreview();
+  }
+
+  pendingPreviewKey.value = key;
+  lastPreviewedBlockId.value = blockId;
+  lastPreviewedLineId.value = lineId;
   startPreviewProbeTimeout(key);
   try {
     props.playSingleLine(range.startSec, range.endSec, key);

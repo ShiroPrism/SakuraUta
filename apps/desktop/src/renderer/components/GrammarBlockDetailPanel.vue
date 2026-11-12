@@ -116,7 +116,15 @@
               :aria-current="currentLineId === line.lineId ? 'true' : undefined"
               :data-grammar-source-line-id="line.lineId"
             >
-              <span class="min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
+              <span
+                class="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+                :class="linePlaybackEnabled ? 'cursor-pointer' : ''"
+                :role="linePlaybackEnabled ? 'button' : undefined"
+                :tabindex="linePlaybackEnabled ? 0 : undefined"
+                @click="playSourceLine(line.lineId, $event)"
+                @keydown.enter.prevent="playSourceLine(line.lineId)"
+                @keydown.space.prevent="playSourceLine(line.lineId)"
+              >
                 {{ line.text }}
               </span>
               <span class="flex h-4 items-center justify-end text-[12px] leading-4">
@@ -386,6 +394,7 @@ interface Props {
   playbackCueSuppressed: boolean;
   isPreviewing: boolean;
   isPreviewPending: boolean;
+  pendingLineId: string | null;
   shadowPlaybackTime: number | null;
   pinnedPreviewLineTime: number | null;
   focusOnMount: boolean;
@@ -394,14 +403,16 @@ interface Props {
 
 const props = defineProps<Props>();
 
-defineEmits<{
+const emit = defineEmits<{
   back: [];
   'toggle-preview': [blockId: string];
+  'play-line': [lineId: string];
 }>();
 
 const scrollBody = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
 const isLearningBlock = computed(() => props.ordinal !== null);
+const linePlaybackEnabled = computed(() => isLearningBlock.value && !props.previewDisabled);
 const title = computed(() => (props.ordinal === null ? '歌曲信息' : `第 ${props.ordinal} 段`));
 const showPlaybackCue = computed(
   () =>
@@ -422,6 +433,10 @@ const previewLineId = computed(() => {
     return null;
   }
   if (props.isPreviewPending) {
+    const pendingLineId = props.pendingLineId;
+    if (pendingLineId && sourceLinesByTime.value.some((line) => line.lineId === pendingLineId)) {
+      return pendingLineId;
+    }
     return sourceLinesByTime.value[0]?.lineId ?? null;
   }
   const previewTime = props.isPreviewing ? props.shadowPlaybackTime : props.pinnedPreviewLineTime;
@@ -454,6 +469,22 @@ function phraseSurface(phraseId: string): string {
 
 function noteLabels(labels: GrammarLabel[]) {
   return presentGrammarLabels(labels);
+}
+
+function playSourceLine(lineId: string, event?: MouseEvent) {
+  if (!linePlaybackEnabled.value) {
+    return;
+  }
+  // 拖选复制不应误触起播：只有真正点击（选区已折叠）才发出试听请求。
+  const selection = window.getSelection();
+  if (event && selection && !selection.isCollapsed) {
+    const target = event.currentTarget;
+    const anchorInside = target instanceof Node && selection.anchorNode && target.contains(selection.anchorNode);
+    if (anchorInside) {
+      return;
+    }
+  }
+  emit('play-line', lineId);
 }
 
 function phraseIsActive(phrase: GrammarBlockPresentation['phrases'][number]): boolean {

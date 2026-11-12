@@ -17,6 +17,7 @@ import {
   buildSurfaceSegments,
   findOverlappingGrammarBlockIds,
   getGrammarBlockPreviewRange,
+  getGrammarLinePreviewRange,
   grammarBlockOverviewFacts,
   grammarRoleText,
   grammarSharedSpanCue,
@@ -1167,6 +1168,66 @@ test('preview range：有展示行上下文时终点放宽到末行的可听句�
   );
 });
 
+test('line preview range：从点击行起播到本段同一个可听终点', () => {
+  const display = (time, endTime = null) => ({ time, rawText: `行 ${time}`, endTime });
+  const threeLines = [display(1), display(3), display(5)];
+  const blockLines = [
+    { lineId: 'l_line_one', sourceOrder: 0, time: 1 },
+    { lineId: 'l_line_two', sourceOrder: 1, time: 3 }
+  ];
+  const twoLineBlock = block('b_two_lines', ['l_line_one', 'l_line_two'], 1000, 3000, 'two');
+
+  assert.deepEqual(
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_two', threeLines),
+    { startSec: 3, endSec: 4.8 },
+    '末行起播：终点仍是本段可听结束（下一行 − 0.2s）'
+  );
+  assert.deepEqual(
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_one', threeLines),
+    { startSec: 1, endSec: 4.8 },
+    '首行起播：从首行开始，到本段可听结束'
+  );
+  assert.equal(
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_unknown', threeLines),
+    null,
+    '不属于本段的行不可试听'
+  );
+
+  // 行开始时间落在可听终点之后：块 1000..1000 + 展示行 [1, 3, 3.2] 推不出越过 3.0s 的句尾。
+  const boundaryLines = [
+    { lineId: 'l_line_one', sourceOrder: 0, time: 1 },
+    { lineId: 'l_line_three', sourceOrder: 1, time: 3 }
+  ];
+  const boundaryDisplay = [display(1), display(3), display(3.2)];
+  const boundaryBlock = block('b_boundary', ['l_line_one', 'l_line_three'], 1000, 1000, 'boundary');
+  assert.deepEqual(
+    getGrammarLinePreviewRange(boundaryBlock, boundaryLines, 'l_line_one', boundaryDisplay),
+    { startSec: 1, endSec: 3 },
+    '块内首行仍可播到本段可听结束'
+  );
+  assert.equal(
+    getGrammarLinePreviewRange(boundaryBlock, boundaryLines, 'l_line_three', boundaryDisplay),
+    null,
+    'line.time >= endSec 的行不可试听'
+  );
+
+  assert.equal(
+    getGrammarLinePreviewRange(block('b_empty', ['l_line_one'], 1000, 1000, 'empty'), [], 'l_line_one', threeLines),
+    null,
+    '块 startTimeMs === endTimeMs 且没有可推导句尾时必须禁用'
+  );
+  assert.equal(
+    getGrammarLinePreviewRange(
+      block('b_reversed', ['l_line_one'], 2000, 1000, 'reversed'),
+      blockLines,
+      'l_line_one',
+      threeLines
+    ),
+    null,
+    '反向块即使行时间有效也必须禁用'
+  );
+});
+
 test('active line identity：sidecar 候选必须唯一，重复展示行仍落到同一稳定行', () => {
   const analysis = analysisFixture();
   assert.equal(resolveActiveGrammarLineId(analysis, displayLines, 1), 'l_line_two');
@@ -1656,6 +1717,33 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
     /font-medium|mt-1 flex min-h-5/,
     '当前句不得动态改变字重或通过更高状态格抬高行高'
   );
+  assert.match(detailSource, /'play-line': \[lineId: string\]/, '详情必须向上声明行级试听事件');
+  assert.match(
+    sourceLineTemplate,
+    /:class="linePlaybackEnabled \? 'cursor-pointer' : ''"/,
+    '原文行只在可试听时才显示手型'
+  );
+  assert.match(sourceLineTemplate, /:role="linePlaybackEnabled \? 'button' : undefined"/);
+  assert.match(sourceLineTemplate, /:tabindex="linePlaybackEnabled \? 0 : undefined"/);
+  assert.match(sourceLineTemplate, /@click="playSourceLine\(line\.lineId, \$event\)"/);
+  assert.match(sourceLineTemplate, /@keydown\.enter\.prevent="playSourceLine\(line\.lineId\)"/);
+  assert.match(sourceLineTemplate, /@keydown\.space\.prevent="playSourceLine\(line\.lineId\)"/);
+  assert.match(
+    detailSource,
+    /selection\.isCollapsed[\s\S]*?target\.contains\(selection\.anchorNode\)/,
+    '拖选文本不得误触原文行试听'
+  );
+  assert.match(detailSource, /pendingLineId: string \| null/, '行级 pending 必须能钉住被点击的行');
+  assert.match(
+    detailSource,
+    /if \(pendingLineId && sourceLinesByTime\.value\.some\(\(line\) => line\.lineId === pendingLineId\)\)/,
+    'pending 时优先显示被点击的行，而不是块首行'
+  );
+  assert.match(
+    detailSource,
+    /linePlaybackEnabled = computed\(\(\) => isLearningBlock\.value && !props\.previewDisabled\)/,
+    '元数据块与无效区间不得获得行级试听'
+  );
   const rangeLabelAt = detailTemplate.indexOf('{{ blockRangeLabel }}');
   const rangeTagStart = detailTemplate.lastIndexOf('<span', rangeLabelAt);
   const rangeTagEnd = detailTemplate.indexOf('>', rangeTagStart);
@@ -1682,6 +1770,23 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
     '原文、meaning、解释、替代理解与关系都必须显式允许任意断行'
   );
   assert.match(sidecarSource, /\.grammar-sidecar-panel\s*\{[\s\S]*?container-type:\s*inline-size/);
+  assert.match(
+    sidecarSource,
+    /@play-line="playBlockLine\(selectedBlock\.block\.blockId, \$event\)"/,
+    '详情行级试听必须接回 sidecar 的块级预览所有权'
+  );
+  assert.match(sidecarSource, /:pending-line-id="lastPreviewedLineId"/, '行级 pending 必须下发到详情');
+  assert.match(sidecarSource, /const lastPreviewedLineId = ref<string \| null>\(null\)/);
+  assert.match(sidecarSource, /lastPreviewedLineId\.value === lineId/, '再次点击正在试听的同一行必须停止');
+  assert.match(
+    sidecarSource,
+    /if \(sameOwnedPreview\) \{\s*stopOwnedPreview\(\);\s*\}/,
+    '同段另一行必须先停掉同 key 的试听，才能从新行重新起播'
+  );
+  assert.match(
+    sidecarSource,
+    /getGrammarLinePreviewRange\(block\.block, block\.sourceLines, lineId, props\.displayLines\)/
+  );
   assert.match(detailSource, /\.grammar-reading-grid\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(detailSource, /@container \(min-width: 640px\)/);
   assert.match(

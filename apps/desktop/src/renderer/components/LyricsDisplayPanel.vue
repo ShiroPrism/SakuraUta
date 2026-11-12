@@ -95,6 +95,7 @@
       :metadata="lyricsMetadata"
       :is-loading="isLyricsMetadataLoading"
       :error="lyricsMetadataError"
+      :current-line-time="displayedSongLines[activeLyricIndex]?.time ?? null"
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"

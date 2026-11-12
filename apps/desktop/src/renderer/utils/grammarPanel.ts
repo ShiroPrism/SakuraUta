@@ -938,6 +938,29 @@ export function getGrammarBlockPreviewRange(
   return endSec > startSec ? { startSec, endSec } : null;
 }
 
+/**
+ * 单条原文行的试听区间：从该行开始，到本段的同一个可听终点。
+ *
+ * 终点完全复用 {@link getGrammarBlockPreviewRange}，不新增第二份结束口径。
+ * 行时间必须落在块区间内（含起点、不含终点），否则该行不可试听。
+ */
+export function getGrammarLinePreviewRange(
+  block: Pick<GrammarBlockV2, 'startTimeMs' | 'endTimeMs'>,
+  sourceLines: readonly Pick<GrammarSourceLinePresentation, 'lineId' | 'time' | 'sourceOrder'>[],
+  lineId: string,
+  displayLines: readonly DisplayLyricLine[]
+): GrammarBlockPreviewRange | null {
+  const range = getGrammarBlockPreviewRange(block, { sourceLines, displayLines });
+  const line = sourceLines.find((candidate) => candidate.lineId === lineId);
+  if (!range || !line || !Number.isFinite(line.time)) {
+    return null;
+  }
+  if (line.time < range.startSec || line.time >= range.endSec) {
+    return null;
+  }
+  return { startSec: line.time, endSec: range.endSec };
+}
+
 export function hasGrammarBlockDetails(block: GrammarBlockPresentation): boolean {
   return (
     visibleGrammarLabels(block.labels).length > 0 ||

@@ -124,3 +124,36 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Next Steps
 
 - 无；Anki 任务树已归档
+
+
+## Session 72: 多选/听本段播放终点与歌词交互增强
+<!-- trellis-session: v=2 fp=b6317cafc4cfa757 -->
+
+**Date**: 2026-11-12
+**Task**: 多选/听本段播放终点与歌词交互增强
+**Branch**: `main`
+
+### Summary
+
+修复多选连续播放卡顿与听本段末句被切；追加多选手型、段落原文行点击试听（拖选保护/同段换行）与歌词元信息当前播放行高亮。
+
+### Main Changes
+
+- 多选连续行合并为单段，听本段终点放宽到末行可听结束
+- 段落原文行点击从该行播到段尾；歌词元信息当前播放行高亮；多选行手型
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d4ae5f0` | fix(desktop): 多选歌词连续播放与听本段末句终点（0.68.1） |
+| `45acfcb` | feat(desktop): 歌词元信息当前行高亮、原文行试听与多选手型（0.68.1） |
+
+### Testing
+
+- [OK] check:renderer 447/446 pass/1 skip；playback-interlude 20/20；lyrics-grammar 17/17；typecheck/architecture/build 通过
+- [OK] 实机 Clover wish：行级试听/末行播完/拖选保护/当前行高亮/多选共存
+
+### Status
+
+[OK] **Completed**

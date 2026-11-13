@@ -40,17 +40,12 @@ test('view bindings turn all three list origins into a track queue payload', asy
   assert.doesNotMatch(source, /playSongFromList/);
 });
 
-test('both queue surfaces branch by mode and preserve hit-only controls', async () => {
-  const [overlayList, queuePanel] = await Promise.all([
-    read('components/PlaybackQueueList.vue'),
-    read('components/QueuePanel.vue')
-  ]);
+test('the queue has a single surface that branches by mode', async () => {
+  const overlayList = await read('components/PlaybackQueueList.vue');
 
-  for (const source of [overlayList, queuePanel]) {
-    assert.match(source, /queueMode\s*===\s*'hits'/);
-    assert.match(source, /queueSource/);
-    assert.match(source, /aria-current/);
-  }
+  assert.match(overlayList, /queueMode\s*===\s*'hits'/);
+  assert.match(overlayList, /queueSource/);
+  assert.match(overlayList, /aria-current/);
   assert.match(overlayList, /SongHitsCard/);
   assert.match(overlayList, /<span>#<\/span>/);
   assert.match(overlayList, /<span>歌曲<\/span>/);
@@ -91,17 +86,12 @@ test('both queue surfaces branch by mode and preserve hit-only controls', async 
   assert.match(overlayList, /queueSource\.kind/);
   assert.match(overlayList, /RETRY_DELAYS_MS/);
   assert.doesNotMatch(overlayList, /:ref="\(element\) => registerTrackRow/);
-  assert.match(queuePanel, /v-else-if="queueMode === 'hits'"/);
-  assert.match(queuePanel, /class="ok-queue-panel__remove"/);
-  assert.match(queuePanel, /queueMode === 'hits'/);
-  assert.match(queuePanel, /v-else class="ok-queue-panel__list/);
 });
 
 test('current track rows use a conspicuous shared treatment with a non-color marker', async () => {
-  const [songList, overlayList, queuePanel] = await Promise.all([
+  const [songList, overlayList] = await Promise.all([
     read('components/SongListPanel.vue'),
-    read('components/PlaybackQueueList.vue'),
-    read('components/QueuePanel.vue')
+    read('components/PlaybackQueueList.vue')
   ]);
 
   for (const source of [songList, overlayList]) {
@@ -113,22 +103,6 @@ test('current track rows use a conspicuous shared treatment with a non-color mar
     assert.match(source, /font-semibold text-\[var\(--ok-brand-text\)\]/);
     assert.doesNotMatch(source, /border-l-(?:\[[2-9]\d*px\]|[2-9])/);
   }
-
-  assert.match(queuePanel, /data-current-track-marker/);
-  assert.match(queuePanel, /\.ok-queue-panel__track\.is-current\s*\{[^}]*background:\s*var\(--ok-current-track-bg\)/s);
-  assert.match(
-    queuePanel,
-    /\.ok-queue-panel__track\.is-current:hover\s*\{[^}]*background:\s*var\(--ok-current-track-bg-hover\)/s
-  );
-  assert.match(
-    queuePanel,
-    /\.ok-queue-panel__current-marker\s*\{[^}]*width:\s*3px[^}]*background:\s*var\(--ok-brand\)/s
-  );
-  assert.match(
-    queuePanel,
-    /\.ok-queue-panel__track\.is-current \.ok-queue-panel__track-title\s*\{[^}]*font-weight:\s*600/s
-  );
-  assert.doesNotMatch(queuePanel, /border-l-(?:\[[2-9]\d*px\]|[2-9])/);
 });
 
 test('current track background tokens are stronger in dark mode and restrained in light mode', async () => {

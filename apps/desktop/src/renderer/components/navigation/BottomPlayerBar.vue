@@ -70,13 +70,16 @@
     </div>
 
     <div class="flex flex-1 items-center justify-end">
+      <!--
+        播放队列只有一个呈现面（全屏面板左栏）：这个按钮只做导航，
+        不是抽屉开关——点击打开面板并落在「播放队列」页签。
+      -->
       <button
         class="ok-queue-toggle"
-        :class="{ 'is-active': isQueuePanelOpen }"
+        :class="{ 'is-active': isQueueTabActive }"
         type="button"
         aria-label="播放队列"
-        :aria-pressed="isQueuePanelOpen"
-        @click="$emit('toggle-queue-panel')"
+        @click="$emit('open-queue')"
       >
         <ListMusic :size="20" />
       </button>
@@ -111,7 +114,8 @@ interface Props {
   playbackRate: number;
   volume: number;
   isNowPlayingOpen: boolean;
-  isQueuePanelOpen: boolean;
+  /** 面板打开且左栏停在「播放队列」——只驱动高亮，不是开关状态。 */
+  isQueueTabActive: boolean;
 }
 
 defineProps<Props>();
@@ -126,7 +130,7 @@ defineEmits<{
   'playback-rate-change': [value: number];
   'volume-change': [value: number];
   'toggle-now-playing': [];
-  'toggle-queue-panel': [];
+  'open-queue': [];
 }>();
 </script>
 

@@ -66,7 +66,7 @@ const makeQueue = () => {
   return { queue, playedHits, playedTracks };
 };
 
-test('hit queue keeps songId + time cursor identity and removes with cursor shift', async () => {
+test('hit queue keeps songId + time cursor identity', async () => {
   const { queue, playedHits } = makeQueue();
   queue.replaceFromResults(
     [
@@ -84,39 +84,18 @@ test('hit queue keeps songId + time cursor identity and removes with cursor shif
 
   queue.alignCursorToSongStart('B - Song');
   assert.equal(queue.currentQueueIndex.value, 2);
-  queue.removeQueueItem(0);
-  assert.equal(queue.currentQueueIndex.value, 1);
-  assert.equal(queue.playbackQueue.value.length, 2);
-  queue.removeQueueItem(1);
-  assert.equal(queue.playbackQueue.value.length, 2, 'current hit is protected');
 
   await queue.playQueueItem(0);
   assert.equal(playedHits.length, 1);
-  assert.equal(playedHits[0].time, 20);
-});
-
-test('removing an item after the current hit keeps the current cursor in place', () => {
-  const { queue } = makeQueue();
-  queue.replaceFromResults(
-    [
-      { songId: 'A - Song', mediaKind: 'audio', origin: 'local', hits: [hit('A - Song', 10)] },
-      { songId: 'B - Song', mediaKind: 'audio', origin: 'local', hits: [hit('B - Song', 20)] },
-      { songId: 'C - Song', mediaKind: 'audio', origin: 'local', hits: [hit('C - Song', 30)] }
-    ],
-    searchQueueSource('言葉')
-  );
-  queue.alignCursorToSongStart('A - Song');
-
-  queue.removeQueueItem(2);
-
-  assert.equal(queue.currentQueueIndex.value, 0);
-  assert.equal(queue.currentEntry.value?.songId, 'A - Song');
+  assert.equal(playedHits[0].time, 10);
 });
 
 test('track queue is read-only, plays by index, and disambiguates duplicate songIds', async () => {
   const { queue, playedTracks } = makeQueue();
   queue.replaceFromTracks([track('A', { title: 'A1' }), track('A', { title: 'A2' }), track('B')], libraryQueueSource());
 
+  // 只读是模型契约（命中与曲目共用同一个 owner），不是"按钮藏着"：重新引入移除能力必须先改这里。
+  assert.equal('removeQueueItem' in queue, false, 'queue model must not expose any removal capability');
   assert.equal(queue.queueMode.value, 'tracks');
   assert.equal(queue.queueSource.value.label, '歌曲 · 整个曲库');
   queue.alignCursorToSongStart('A', 1);
@@ -124,8 +103,6 @@ test('track queue is read-only, plays by index, and disambiguates duplicate song
 
   queue.setPlaybackTargetTrackIndex(1);
   assert.equal(queue.findQueueIndex({ songId: 'A', time: 0 }), 1);
-  queue.removeQueueItem(0);
-  assert.equal(queue.playbackQueue.value.length, 3, 'track queue removal is a no-op');
 
   await queue.playQueueItem(2);
   assert.deepEqual(

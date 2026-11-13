@@ -264,7 +264,7 @@ interface Props {
   hitQueueHasMore: boolean;
   hitQueueIsLoading: boolean;
   hitQueueLoadError: string;
-  /** 队列面板底部的网络续页入口；返回第一条新命中下标或 null。 */
+  /** 播放队列底部的网络续页入口；返回第一条新命中下标或 null。 */
   loadMoreHits: () => Promise<number | null>;
   /** 点队列项 = 从该行播到曲末（`usePlaybackQueue.playQueueItem`）。 */
   playQueueEntry: (index: number) => void;

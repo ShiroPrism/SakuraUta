@@ -10,17 +10,15 @@ interface UsePlaybackPanelsOptions {
 }
 
 /**
- * 播放浮层编排：正在播放面板（含左侧页签）与播放队列面板的开关状态。
+ * 播放浮层编排：正在播放面板（含左侧页签）的开关状态。
  *
  * 只持有「哪个播放面板是开着的」，不持有面板内容——队列内容见 usePlaybackQueue，
- * 播放器状态见 useAudioPlayer。
+ * 播放器状态见 useAudioPlayer。播放队列只有一个呈现面（全屏面板左栏），
+ * 底栏队列按钮只负责把面板打开到这个页签（ADR-0024 修订注记 2026-11-14）。
  */
 export function usePlaybackPanels(options: UsePlaybackPanelsOptions) {
   const isNowPlayingOpen = ref(false);
   const nowPlayingLeftTab = ref<NowPlayingLeftTab>('queue');
-  // Queue panel open state (subtask C): toggled by the player-bar queue button,
-  // closed by the panel header X or Escape (Escape 由 QueuePanel 自行监听)。
-  const isQueuePanelOpen = ref(false);
 
   const openNowPlaying = () => {
     // Default to tokenized lyrics when a song is already playing.
@@ -42,22 +40,21 @@ export function usePlaybackPanels(options: UsePlaybackPanelsOptions) {
     openNowPlaying();
   };
 
-  const toggleQueuePanel = () => {
-    isQueuePanelOpen.value = !isQueuePanelOpen.value;
-  };
-
-  const closeQueuePanel = () => {
-    isQueuePanelOpen.value = false;
+  /**
+   * 底栏队列按钮：打开全屏面板并落在「播放队列」页签。
+   * 面板已停在该页签时再点是 no-op（已经在这里，不再有独立的抽屉可切换）。
+   */
+  const openQueueTab = () => {
+    nowPlayingLeftTab.value = 'queue';
+    isNowPlayingOpen.value = true;
   };
 
   return {
     isNowPlayingOpen,
     nowPlayingLeftTab,
-    isQueuePanelOpen,
     openNowPlaying,
+    openQueueTab,
     closeNowPlaying,
-    toggleNowPlaying,
-    toggleQueuePanel,
-    closeQueuePanel
+    toggleNowPlaying
   };
 }

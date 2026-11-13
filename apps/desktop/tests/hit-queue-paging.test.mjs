@@ -212,7 +212,7 @@ test('队列整体替换后，迟到的续页响应不得写进新队列', async
   assert.equal(queue.hitQueueHasMore.value, false);
 });
 
-test('移除命中队列条目不改变自持游标；曲目队列不参与续页', async () => {
+test('曲目队列不参与续页', async () => {
   const queue = makeQueue(async () =>
     page([group('song-c', [3])], {
       totalHits: 3,
@@ -222,14 +222,6 @@ test('移除命中队列条目不改变自持游标；曲目队列不参与续�
       revision: 1
     })
   );
-
-  queue.replaceFromResults([group('song-a', [1]), group('song-b', [2])], searchQueueSource('君'), pager());
-  queue.alignCursorToSongStart('song-b');
-  queue.removeQueueItem(0);
-
-  assert.equal(queue.playbackQueue.value.length, 1);
-  assert.equal(queue.canLoadMoreHits.value, true, '删除条目不破坏 pager');
-  assert.equal(await queue.loadNextHitPage(), 1);
 
   queue.replaceFromTracks(
     [
@@ -249,4 +241,5 @@ test('移除命中队列条目不改变自持游标；曲目队列不参与续�
   assert.equal(queue.canLoadMoreHits.value, false);
   assert.equal(queue.hitQueueTotalHits.value, 0);
   assert.equal(await queue.loadNextHitPage(), null);
+  assert.equal(queue.playbackQueue.value.length, 1);
 });

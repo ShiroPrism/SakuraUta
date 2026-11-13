@@ -26,8 +26,8 @@ interface UsePlaybackQueueOptions {
  * 自持播放队列 + 队列游标。
  *
  * 任意时刻只有一条活动队列，用判别联合区分「搜索命中句」与「列表曲目快照」。
- * 整体替换、会话内存在、不持久化；两个呈现面、上/下一条与词频 songIds 投影
- * 全部消费这同一个 owner。
+ * 整体替换、会话内存在、不持久化；唯一的呈现面（全屏播放面板左栏）、上/下一条
+ * 与词频 songIds 投影全部消费这同一个 owner。队列只读：两种模式都不提供移除。
  */
 
 const buildQueueFromResults = (searchResults: GroupedSearchResult[]): HitQueueEntry[] =>
@@ -133,11 +133,6 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     activeQueue.value.mode === 'hits' ? (activeQueue.value.pager?.totalHits ?? activeQueue.value.entries.length) : 0
   );
   const canLoadMoreHits = computed(() => hitQueueHasMore.value);
-
-  // Whether a current queue entry exists. Bound to currentQueueIndex validity
-  // instead of the audio play/pause state so highlight and remove protection
-  // stay correct while paused.
-  const hasCurrentQueueItem = computed(() => currentQueueIndex.value >= 0);
 
   /** 搜索入口整体替换为命中队列；正在播放的命中在新队列里的位置重新对齐。 */
   const replaceFromResults = (
@@ -251,7 +246,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     }
   };
 
-  /** 队列面板「显示更多」的网络续页入口：错误落在 hitQueueLoadError，不向 UI 抛。 */
+  /** 播放队列「显示更多」的网络续页入口：错误落在 hitQueueLoadError，不向 UI 抛。 */
   const loadMoreHits = async (): Promise<number | null> => {
     try {
       return await loadNextHitPage();
@@ -270,24 +265,6 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
       return;
     }
     await options.playEntry(entry);
-  };
-
-  const removeQueueItem = (index: number) => {
-    // 曲目队列是只读快照；移除只属于命中队列。
-    if (activeQueue.value.mode !== 'hits') {
-      return;
-    }
-    if (index < 0 || index >= activeQueue.value.entries.length) {
-      return;
-    }
-    // The current entry cannot be removed (the panel also hides its remove button).
-    if (index === currentQueueIndex.value) {
-      return;
-    }
-    if (index < currentQueueIndex.value) {
-      currentQueueIndex.value -= 1;
-    }
-    activeQueue.value.entries.splice(index, 1);
   };
 
   /**
@@ -381,13 +358,11 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     hitQueueLoadError,
     canLoadMoreHits,
     isLoadingNextPage,
-    hasCurrentQueueItem,
     replaceFromResults,
     replaceFromTracks,
     loadNextHitPage,
     loadMoreHits,
     playQueueItem,
-    removeQueueItem,
     alignCursorToSongStart,
     setPlaybackTargetTrackIndex,
     clearPlaybackTargetTrackIndex,

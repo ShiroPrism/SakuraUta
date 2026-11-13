@@ -76,7 +76,7 @@
         :playback-rate="playbackRate"
         :volume="volume"
         :is-now-playing-open="isNowPlayingOpen"
-        :is-queue-panel-open="isQueuePanelOpen"
+        :is-queue-tab-active="isQueueTabActive"
         @seek="onPlayerSeek"
         @previous="playPrevious"
         @toggle-play="toggleCurrentMedia"
@@ -86,7 +86,7 @@
         @playback-rate-change="setPlaybackRate"
         @volume-change="setVolume"
         @toggle-now-playing="toggleNowPlaying"
-        @toggle-queue-panel="toggleQueuePanel"
+        @open-queue="openQueueTab"
       />
     </Teleport>
 
@@ -193,25 +193,6 @@
       @close="closeNowPlaying"
     />
 
-    <!-- Playback queue slide-over panel (subtask C); teleports itself to body -->
-    <QueuePanel
-      :open="isQueuePanelOpen"
-      :queue="playbackQueue"
-      :current-index="currentQueueIndex"
-      :queue-mode="queueMode"
-      :queue-source="queueSource"
-      :hit-queue-total-hits="hitQueueTotalHits"
-      :hit-queue-has-more="hitQueueHasMore"
-      :hit-queue-is-loading="isLoadingNextPage"
-      :hit-queue-load-error="hitQueueLoadError"
-      :load-more-hits="loadMoreHits"
-      :playing="hasCurrentQueueItem"
-      :format-time="formatTime"
-      @close="closeQueuePanel"
-      @play="playQueueItem"
-      @remove="removeQueueItem"
-    />
-
     <!-- Anki Card Dialog -->
     <AnkiCardDialog
       v-if="isAnkiModalOpen && currentAnkiTarget"
@@ -261,7 +242,6 @@ import PlaybackErrorToast from './components/navigation/PlaybackErrorToast.vue';
 import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
 import RebuildBanner from './components/navigation/RebuildBanner.vue';
 import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
-import QueuePanel from './components/QueuePanel.vue';
 import AnkiCardDialog from './components/anki/AnkiCardDialog.vue';
 import { useAppNavigation } from './composables/useAppNavigation.js';
 import { useAppearance } from './composables/useAppearance.js';
@@ -1316,15 +1296,9 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
 // 模板只解包「顶层 ref」：嵌在对象里的 ref 必须提到顶层，否则传下去的是 Ref 对象本身。
 const { sidebarItems, sidebarCollapsed, currentView, pageTitle, navigateTo } = nav;
 const { themeMode } = appearance;
-const {
-  isNowPlayingOpen,
-  nowPlayingLeftTab,
-  isQueuePanelOpen,
-  toggleNowPlaying,
-  toggleQueuePanel,
-  closeNowPlaying,
-  closeQueuePanel
-} = panels;
+const { isNowPlayingOpen, nowPlayingLeftTab, toggleNowPlaying, closeNowPlaying, openQueueTab } = panels;
+// 底栏队列按钮的高亮：面板打开且左栏停在「播放队列」。按钮只做导航（openQueueTab），不是开关。
+const isQueueTabActive = computed(() => isNowPlayingOpen.value && nowPlayingLeftTab.value === 'queue');
 // 标题栏/底栏的展示名不再直接取 `nowPlaying` 的三个投影 —— 它们只认音频。
 // 统一后的口径见 §2.5 的 playerTitle / playerArtist / playerCoverUrl。
 const {
@@ -1354,9 +1328,7 @@ const {
   loadMoreHits,
   canPlayPrevious,
   canPlayNext,
-  hasCurrentQueueItem,
-  playQueueItem,
-  removeQueueItem
+  playQueueItem
 } = queue;
 const {
   furiganaEnabled,

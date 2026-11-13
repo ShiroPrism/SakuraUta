@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "代码质量检查项与评审口径"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "App Shell 边界与 Domain Terms：确认播放队列收敛为单一呈现面的表述一致"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "播放队列回归项：点击、分页、滚动记忆、当前项高亮"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "底栏按钮/aria/焦点态与 UI 回归口径"}
+{"file": ".trellis/tasks/11-14-remove-queue-drawer/research/queue-surfaces.md", "reason": "本次研究快照：用于核对实现是否覆盖全部触点与目标行为"}

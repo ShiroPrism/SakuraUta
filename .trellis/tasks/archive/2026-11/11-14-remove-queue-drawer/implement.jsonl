@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "改动 BottomPlayerBar / App / usePlaybackPanels 时的 Vue 组件与组合根约定"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "播放面板状态与队列单一 owner 的归属、生命周期与命名约定"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "40px 图标按钮、aria 语义与现有样式 token 的复用契约"}
+{"file": ".trellis/tasks/11-14-remove-queue-drawer/research/queue-surfaces.md", "reason": "本次研究快照：队列两个呈现面的事实、代码触点、目标行为与非目标"}

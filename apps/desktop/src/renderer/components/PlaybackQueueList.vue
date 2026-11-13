@@ -169,7 +169,7 @@ import {
   queueVisibleCount,
   revealQueuePage
 } from '../utils/queuePaging.js';
-import { readQueueScroll, writeQueueScroll } from '../utils/queueScrollMemory.js';
+import { readQueueScroll, resolveQueueInitialScroll, writeQueueScroll } from '../utils/queueScrollMemory.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
@@ -379,11 +379,16 @@ watch(containerRef, observeViewport);
 
 // 队列列表没有 KeepAlive：切左栏页签 / 关闭面板都会销毁。按「队列世代 + 模式」记忆滚动：
 // 命中队列连同 DOM 渲染上限 `renderLimit` 一起恢复，曲目队列只恢复 `scrollTop`（虚拟窗口由位置推出，
-// 没有 DOM 上限。别再给曲目队列恢复 `renderLimit`）。队列整体替换时 revision 变化，自然回顶。
+// 没有 DOM 上限。别再给曲目队列恢复 `renderLimit`）。整队替换换新 key、不沿用旧队列位置：
+// 有当前项就定位当前项，没有当前项才回顶（见 `resolveQueueInitialScroll`）。
 const queueScrollKey = computed(() => `${props.queueRevision}:${props.queueMode}`);
 let lastScrollKey = '';
-const initialScrollSnapshot = readQueueScroll(queueScrollKey.value);
-const shouldRestoreInitialScroll = initialScrollSnapshot !== null;
+// 挂载时的落位也只认这一个决策（不再另写「有没有快照」的布尔）：有快照交给 watcher 恢复，
+// 回顶不需要居中，只有「无快照 + 有当前项」要在 `onMounted` 先试一次。
+const initialScrollDecision = resolveQueueInitialScroll({
+  snapshot: readQueueScroll(queueScrollKey.value),
+  currentIndex: props.currentIndex
+});
 
 const saveScroll = (key = lastScrollKey) => {
   const element = containerRef.value;
@@ -447,18 +452,33 @@ watch(
       saveScroll(lastScrollKey);
     }
     lastScrollKey = queueScrollKey.value;
-    const snapshot = readQueueScroll(lastScrollKey);
+    const initial = resolveQueueInitialScroll({
+      snapshot: readQueueScroll(lastScrollKey),
+      currentIndex: props.currentIndex
+    });
     // renderLimit 只属于命中队列的 DOM 前缀；曲目队列恢复只消费 scrollTop（窗口由位置推出）。
+    // 首开 / 整队替换没有快照时，先把前缀揭示到覆盖当前项（currentIndex 数值不变也要揭示），
+    // 否则 nextTick 的居中找不到那一行。
     if (props.queueMode === 'hits') {
-      const savedLimit = snapshot?.renderLimit ?? INITIAL_QUEUE_ENTRY_LIMIT;
+      const savedLimit = initial.kind === 'snapshot' ? initial.renderLimit : INITIAL_QUEUE_ENTRY_LIMIT;
       renderLimit.value = revealQueuePage(
         props.queue.length,
         props.currentIndex,
         Math.max(INITIAL_QUEUE_ENTRY_LIMIT, Math.min(props.queue.length, savedLimit))
       );
     }
-    const target = snapshot?.scrollTop ?? 0;
-    void nextTick(() => restoreScroll(target));
+    if (initial.kind === 'snapshot') {
+      void nextTick(() => restoreScroll(initial.scrollTop));
+      return;
+    }
+    if (initial.kind === 'top') {
+      void nextTick(() => restoreScroll(0));
+      return;
+    }
+    // center：无快照但有当前项（首次打开 / 整队替换）。**不再**调度 restoreScroll(0) —— 它排在
+    // onMounted 的居中之后，会把当前项顶回顶部（hits / tracks 都中过这一枪）。改为在前缀 / 虚拟层
+    // 上屏后的 nextTick 补一次居中；它与 onMounted、当前项 watcher 的居中幂等，抑制与点击纪律不变。
+    void nextTick(() => scrollActiveIntoView());
   },
   { immediate: true }
 );
@@ -594,7 +614,8 @@ watch([() => props.queueMode, () => props.queueSource.kind, firstSongId, () => p
 });
 
 onMounted(() => {
-  if (!shouldRestoreInitialScroll) {
+  // 与 watcher 的 center 分支幂等：这里先尝试一次，nextTick 上屏后再补一次（同一决策，无第二套判据）。
+  if (initialScrollDecision.kind === 'center') {
     scrollActiveIntoView();
   }
 });

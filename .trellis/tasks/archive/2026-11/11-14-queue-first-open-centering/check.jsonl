@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "代码质量检查项与评审口径"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "App Shell 边界与队列滚动纪律"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "播放队列回归项：当前项、滚动记忆、点击不滚动"}
+{"file": ".trellis/tasks/11-14-queue-first-open-centering/research/centering-order.md", "reason": "核对修复是否覆盖三种决策与替换口径"}

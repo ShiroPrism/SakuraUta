@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "改动 PlaybackQueueList / queueScrollMemory 的组件与组合根约定"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "watcher / onMounted / nextTick 的时序与副作用纪律"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "队列滚动状态与单一 owner 的归属约定"}
+{"file": ".trellis/tasks/11-14-queue-first-open-centering/research/centering-order.md", "reason": "本次时序复现、修复决策与纯函数方案"}

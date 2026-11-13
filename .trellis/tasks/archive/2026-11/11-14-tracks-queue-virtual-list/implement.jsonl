@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "改动 PlaybackQueueList 的 Vue 组件与组合根约定"}
+{"file": ".trellis/spec/frontend/library-list-contract.md", "reason": "歌曲库虚拟列表契约：固定行高、虚拟窗口、禁止渐进挂载"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "行按钮/aria/当前行高亮与样式 token 契约"}
+{"file": ".trellis/tasks/11-14-tracks-queue-virtual-list/research/tracks-virtualization.md", "reason": "本次研究快照：当前 200 截断、歌曲库虚拟窗口常量与目标口径"}

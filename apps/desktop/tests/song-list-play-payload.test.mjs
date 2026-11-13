@@ -80,12 +80,63 @@ test('the queue has a single surface that branches by mode', async () => {
     /bg-\[var\(--ok-surface-1\)\]/,
     'surface background must stay conditional so it cannot override the current-track brand background'
   );
-  assert.match(overlayList, /\.querySelectorAll<HTMLElement>\('ol > li > button'\)/);
+  // 旧曲目前缀的行查找（`ol > li > button`）随虚拟层一并删除；命中行仍走 rowElements。
+  assert.doesNotMatch(overlayList, /querySelectorAll<HTMLElement>\('ol > li > button'\)/);
+  assert.match(overlayList, /rowElements/);
+  assert.match(overlayList, /registerHitRow/);
   assert.match(overlayList, /suppressScrollForIndex/);
   assert.match(overlayList, /props\.currentIndex < 0/);
   assert.match(overlayList, /queueSource\.kind/);
   assert.match(overlayList, /RETRY_DELAYS_MS/);
   assert.doesNotMatch(overlayList, /:ref="\(element\) => registerTrackRow/);
+});
+
+test('queue tracks branch is a full virtual list while hits keeps the DOM prefix', async () => {
+  const overlayList = await read('components/PlaybackQueueList.vue');
+  const template = overlayList.slice(0, overlayList.indexOf('<script setup'));
+  const tracksMarker = template.indexOf('<!-- 曲目队列');
+  assert.ok(tracksMarker > 0, 'tracks branch marker must exist so the two render paths stay separable');
+
+  const hitsBranch = template.slice(0, tracksMarker);
+  const tracksBranch = template.slice(template.indexOf('-->', tracksMarker) + 3);
+
+  // 命中队列：200 条 DOM 前缀 + 整页揭示不动。
+  assert.match(hitsBranch, /visibleHitsQueue/);
+  assert.match(hitsBranch, /显示更多/);
+  assert.match(overlayList, /queueVisibleCount\(/);
+  assert.match(overlayList, /revealQueuePage\(/);
+  assert.doesNotMatch(overlayList, /visibleQueue\b/);
+
+  // 曲目队列：没有可见前缀 / 渲染上限 / 「显示更多」。
+  assert.doesNotMatch(tracksBranch, /显示更多|已显示|renderLimit|visibleHitsQueue|hasMoreHitEntries/);
+
+  // 曲目队列：固定表头在滚动容器外 + 固定行高虚拟窗口（与 SongListPanel 同口径）。
+  assert.match(overlayList, /const ROW_HEIGHT = 80;/);
+  assert.match(overlayList, /const OVERSCAN_ROWS = 6;/);
+  assert.match(overlayList, /const virtualRange = computed/);
+  assert.match(overlayList, /Math\.max\(0, firstVisible - OVERSCAN_ROWS\)/);
+  assert.match(overlayList, /firstVisible \+ visibleRows \+ OVERSCAN_ROWS/);
+  assert.match(overlayList, /const virtualTracks = computed/);
+  assert.match(overlayList, /virtualRange\.value\.start \* ROW_HEIGHT/);
+  assert.match(overlayList, /props\.queue\.length \* ROW_HEIGHT/);
+  assert.match(tracksBranch, /height: `\$\{totalTracksHeight\}px`/);
+  assert.match(tracksBranch, /translateY\(\$\{virtualOffset\}px\)/);
+  assert.match(tracksBranch, /v-for="\{ entry, index \} in virtualTracks"/);
+  assert.match(tracksBranch, /class="relative mt-1"/);
+  // 固定表头：必须在滚动容器（`ref="containerRef"`）之前，不能随列表滚走。
+  const headerIndex = tracksBranch.indexOf('<span>#</span>');
+  const scrollContainerIndex = tracksBranch.indexOf('ref="containerRef"');
+  assert.ok(
+    headerIndex > -1 && scrollContainerIndex > headerIndex,
+    'tracks header must render outside (before) the scroll container'
+  );
+  // 旧的 DOM 前缀行列表（`<ol>` + `<li>`）已随虚拟层删除。
+  assert.doesNotMatch(tracksBranch, /<ol\b/);
+  assert.match(overlayList, /flatIndex \* ROW_HEIGHT - \(container\.clientHeight - ROW_HEIGHT\) \/ 2/);
+  assert.match(overlayList, /new ResizeObserver/);
+  assert.match(overlayList, /playTrackEntry\(index\)/);
+  // tracks 恢复滚动只消费 scrollTop，renderLimit 只在 hits 分支回到内存。
+  assert.match(overlayList, /if \(props\.queueMode === 'hits'\) \{/);
 });
 
 test('current track rows use a conspicuous shared treatment with a non-color marker', async () => {

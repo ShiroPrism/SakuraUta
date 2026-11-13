@@ -38,7 +38,7 @@
       </ul>
 
       <div
-        v-if="hasMoreEntries || (queueMode === 'hits' && hitQueueHasMore)"
+        v-if="hasMoreHitEntries || (queueMode === 'hits' && hitQueueHasMore)"
         class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 text-center"
       >
         <button
@@ -48,8 +48,8 @@
         >
           {{ hitQueueIsLoading ? '加载中…' : '显示更多' }}
         </button>
-        <span v-if="hasMoreEntries" class="text-[11px] text-[var(--ok-text-muted)]">
-          已显示 {{ visibleQueue.length }} / {{ queue.length }} 条
+        <span v-if="hasMoreHitEntries" class="text-[11px] text-[var(--ok-text-muted)]">
+          已显示 {{ visibleHitsQueue.length }} / {{ queue.length }} 条
         </span>
         <span v-else class="text-[11px] text-[var(--ok-text-muted)]">
           已加载 {{ queue.length }} / {{ hitQueueTotalHits }} 条
@@ -60,92 +60,84 @@
       </div>
     </div>
 
-    <!-- 命中队列与曲目共用同一份“前缀 + 显示更多”语义；当前项由 queueVisibleCount 强制包含。 -->
+    <!-- 曲目队列 = 本地列表的全量快照：表头固定在滚动容器外 + 固定行高虚拟窗口（与 SongListPanel 同口径）。
+         命中队列的 DOM 前缀 + 「显示更多」只服务 hits 分支，曲目队列这里不出现。 -->
     <div v-else class="relative flex min-h-0 flex-1 flex-col">
-      <div ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1" @scroll.passive="onQueueScroll">
-        <div
-          class="ml-[15px] mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
-        >
-          <span>#</span>
-          <span>歌曲</span>
-          <span>专辑</span>
-          <span>时长</span>
-        </div>
-        <ol class="flex list-none flex-col gap-1 py-1">
-          <li v-for="(entry, index) in visibleQueue" :key="`${entry.songId}-${index}`">
-            <button
-              type="button"
-              class="playback-queue-track-row relative grid h-[72px] w-full cursor-pointer grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] items-center gap-3 rounded-lg border px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-              :class="
-                index === currentIndex
-                  ? 'current-track-row border-[var(--ok-brand-muted)] bg-[var(--ok-current-track-bg)] hover:bg-[var(--ok-current-track-bg-hover)]'
-                  : 'border-transparent bg-[var(--ok-surface-1)] hover:bg-[var(--ok-surface-3)]'
-              "
-              :aria-current="index === currentIndex ? 'true' : undefined"
-              @click="playTrackEntry(index)"
-            >
-              <span
-                v-if="index === currentIndex"
-                data-current-track-marker
-                aria-hidden="true"
-                class="pointer-events-none absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[var(--ok-brand)]"
-              ></span>
-              <span class="tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
-              <span class="flex min-w-0 items-center gap-3">
-                <span
-                  class="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]"
-                  aria-hidden="true"
-                >
-                  <span class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">
-                    <Music class="h-4 w-4" />
-                  </span>
-                  <img
-                    v-if="!failedCoverIds.has(entry.songId)"
-                    :src="getSongCoverUrl(entry.songId)"
-                    :alt="`${entry.title} cover`"
-                    class="absolute inset-0 h-full w-full object-cover"
-                    loading="lazy"
-                    decoding="async"
-                    @error="markCoverFailed(entry.songId)"
-                  />
-                </span>
-                <span class="min-w-0">
-                  <span
-                    class="flex min-w-0 items-center gap-1 truncate"
-                    :class="
-                      index === currentIndex
-                        ? 'font-semibold text-[var(--ok-brand-text)]'
-                        : 'font-medium text-[var(--ok-text-primary)]'
-                    "
-                  >
-                    <Volume2
-                      v-if="index === currentIndex"
-                      class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-brand-text)]"
-                      aria-hidden="true"
-                    />
-                    <span class="truncate">{{ entry.title }}</span>
-                  </span>
-                  <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">{{ entry.artist }}</span>
-                </span>
-              </span>
-              <span class="truncate text-sm text-[var(--ok-text-secondary)]">{{ entry.album || '—' }}</span>
-              <span class="text-sm tabular-nums text-[var(--ok-text-secondary)]">
-                {{ formatQueueDuration(entry.durationSec) }}
-              </span>
-            </button>
-          </li>
-        </ol>
+      <div
+        class="ml-[15px] mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
+      >
+        <span>#</span>
+        <span>歌曲</span>
+        <span>专辑</span>
+        <span>时长</span>
+      </div>
 
-        <div v-if="hasMoreEntries" class="mt-3 flex flex-col items-center gap-1 px-[14px] py-2 text-center">
-          <button
-            class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-3)]"
-            @click="showMore"
-          >
-            显示更多
-          </button>
-          <span class="text-[11px] text-[var(--ok-text-muted)]">
-            已显示 {{ visibleQueue.length }} / {{ queue.length }} 条
-          </span>
+      <div ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1" @scroll.passive="onQueueScroll">
+        <div class="relative" :style="{ height: `${totalTracksHeight}px` }">
+          <div class="absolute inset-x-0 top-0" :style="{ transform: `translateY(${virtualOffset}px)` }">
+            <div v-for="{ entry, index } in virtualTracks" :key="`${entry.songId}-${index}`" class="relative mt-1">
+              <button
+                type="button"
+                class="playback-queue-track-row relative grid h-[72px] w-full cursor-pointer grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] items-center gap-3 rounded-lg border px-6 text-left shadow-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+                :class="
+                  index === currentIndex
+                    ? 'current-track-row border-[var(--ok-brand-muted)] bg-[var(--ok-current-track-bg)] hover:bg-[var(--ok-current-track-bg-hover)]'
+                    : 'border-transparent bg-[var(--ok-surface-1)] hover:bg-[var(--ok-surface-3)]'
+                "
+                :aria-current="index === currentIndex ? 'true' : undefined"
+                @click="playTrackEntry(index)"
+              >
+                <span
+                  v-if="index === currentIndex"
+                  data-current-track-marker
+                  aria-hidden="true"
+                  class="pointer-events-none absolute bottom-2 left-0 top-2 w-[3px] rounded-full bg-[var(--ok-brand)]"
+                ></span>
+                <span class="tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
+                <span class="flex min-w-0 items-center gap-3">
+                  <span
+                    class="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]"
+                    aria-hidden="true"
+                  >
+                    <span class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">
+                      <Music class="h-4 w-4" />
+                    </span>
+                    <img
+                      v-if="!failedCoverIds.has(entry.songId)"
+                      :src="getSongCoverUrl(entry.songId)"
+                      :alt="`${entry.title} cover`"
+                      class="absolute inset-0 h-full w-full object-cover"
+                      loading="lazy"
+                      decoding="async"
+                      @error="markCoverFailed(entry.songId)"
+                    />
+                  </span>
+                  <span class="min-w-0">
+                    <span
+                      class="flex min-w-0 items-center gap-1 truncate"
+                      :class="
+                        index === currentIndex
+                          ? 'font-semibold text-[var(--ok-brand-text)]'
+                          : 'font-medium text-[var(--ok-text-primary)]'
+                      "
+                    >
+                      <Volume2
+                        v-if="index === currentIndex"
+                        class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-brand-text)]"
+                        aria-hidden="true"
+                      />
+                      <span class="truncate">{{ entry.title }}</span>
+                    </span>
+                    <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">{{ entry.artist }}</span>
+                  </span>
+                </span>
+                <span class="truncate text-sm text-[var(--ok-text-secondary)]">{{ entry.album || '—' }}</span>
+                <span class="text-sm tabular-nums text-[var(--ok-text-secondary)]">
+                  {{ formatQueueDuration(entry.durationSec) }}
+                </span>
+              </button>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -209,18 +201,20 @@ interface Props {
 
 const props = defineProps<Props>();
 
+// ── 命中队列：DOM 前缀 + 整页揭示（只服务 hits）────────────────────────────────
+// 曲目队列是本地列表的全量快照，改走下方虚拟窗口，不消费 renderLimit。
 const renderLimit = ref(INITIAL_QUEUE_ENTRY_LIMIT);
-const visibleQueue = computed(() =>
+const visibleHitsQueue = computed(() =>
   props.queue.slice(0, queueVisibleCount(props.queue.length, props.currentIndex, renderLimit.value))
 );
-const hasMoreEntries = computed(() => visibleQueue.value.length < props.queue.length);
-const showMore = () => {
+const hasMoreHitEntries = computed(() => visibleHitsQueue.value.length < props.queue.length);
+const showMoreHits = () => {
   renderLimit.value += QUEUE_ENTRY_PAGE;
 };
 
 const showMoreOrLoadMore = async () => {
-  if (hasMoreEntries.value) {
-    showMore();
+  if (hasMoreHitEntries.value) {
+    showMoreHits();
     return;
   }
   if (props.queueMode !== 'hits' || !props.hitQueueHasMore) {
@@ -228,7 +222,7 @@ const showMoreOrLoadMore = async () => {
   }
   const firstNewIndex = await props.loadMoreHits();
   if (firstNewIndex !== null) {
-    showMore();
+    showMoreHits();
   }
 };
 
@@ -236,6 +230,9 @@ const showMoreOrLoadMore = async () => {
 watch(
   () => props.currentIndex,
   (index) => {
+    if (props.queueMode !== 'hits') {
+      return;
+    }
     const nextLimit = revealQueuePage(props.queue.length, index, renderLimit.value);
     if (nextLimit !== renderLimit.value) {
       renderLimit.value = nextLimit;
@@ -255,7 +252,7 @@ interface QueueSongGroup {
 
 const groups = computed<QueueSongGroup[]>(() => {
   const bySong = new Map<string, QueueSongGroup>();
-  visibleQueue.value.forEach((entry, flatIndex) => {
+  visibleHitsQueue.value.forEach((entry, flatIndex) => {
     if (entry.mode !== 'hits') {
       return;
     }
@@ -309,8 +306,80 @@ const markCoverFailed = (songId: string) => {
 
 const containerRef = ref<HTMLElement | null>(null);
 
-// 队列列表没有 KeepAlive：切左栏页签 / 关闭面板都会销毁。按「队列世代 + 模式」记忆
-// 滚动与 DOM 渲染上限，重新挂载时同步恢复；队列整体替换时 revision 变化，自然回顶。
+// ── 曲目队列：固定行高虚拟窗口（与 SongListPanel 同口径）──────────────────────
+// 行 72px + 包装层 `mt-1`，步长按 80px 计；只挂载视口 ± OVERSCAN_ROWS 行，
+// spacer 撑出全量高度、内容层按 start * 80 平移。区间算法内联于此（8 行），
+// 不抽共享虚拟列表组件，也不去动稳定的 SongListPanel。
+const ROW_HEIGHT = 80;
+const OVERSCAN_ROWS = 6;
+
+const scrollTop = ref(0);
+const viewportHeight = ref(0);
+
+const virtualRange = computed(() => {
+  const firstVisible = Math.floor(scrollTop.value / ROW_HEIGHT);
+  const visibleRows = Math.ceil(viewportHeight.value / ROW_HEIGHT);
+  const start = Math.max(0, firstVisible - OVERSCAN_ROWS);
+  const end = Math.min(props.queue.length, firstVisible + visibleRows + OVERSCAN_ROWS);
+  return { start, end };
+});
+
+const virtualTracks = computed(() =>
+  props.queue.slice(virtualRange.value.start, virtualRange.value.end).map((entry, offset) => ({
+    entry,
+    index: virtualRange.value.start + offset
+  }))
+);
+const virtualOffset = computed(() => virtualRange.value.start * ROW_HEIGHT);
+const totalTracksHeight = computed(() => props.queue.length * ROW_HEIGHT);
+
+let resizeObserver: ResizeObserver | null = null;
+/** 视口同步的 rAF 合帧句柄：RO 一帧内多次触发只跑一轮「读→写」。 */
+let viewportRafId: number | null = null;
+
+const cancelViewportRaf = () => {
+  if (viewportRafId !== null) {
+    cancelAnimationFrame(viewportRafId);
+    viewportRafId = null;
+  }
+};
+
+const observeViewport = (container: HTMLElement | null) => {
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  cancelViewportRaf();
+  if (!container) {
+    return;
+  }
+
+  const updateViewport = () => {
+    // 读段先读完几何，再进写段；值未变则不写，避免拖拽缩放时白白触发一轮虚拟窗口重算。
+    const nextHeight = container.clientHeight;
+    const nextScrollTop = container.scrollTop;
+    if (viewportHeight.value !== nextHeight) {
+      viewportHeight.value = nextHeight;
+    }
+    if (scrollTop.value !== nextScrollTop) {
+      scrollTop.value = nextScrollTop;
+    }
+  };
+  // 首测同步执行：容器刚挂上时虚拟窗口要立刻有正确高度；后续 RO 回调只调度，一帧至多一轮。
+  updateViewport();
+  resizeObserver = new ResizeObserver(() => {
+    cancelViewportRaf();
+    viewportRafId = requestAnimationFrame(() => {
+      viewportRafId = null;
+      updateViewport();
+    });
+  });
+  resizeObserver.observe(container);
+};
+
+watch(containerRef, observeViewport);
+
+// 队列列表没有 KeepAlive：切左栏页签 / 关闭面板都会销毁。按「队列世代 + 模式」记忆滚动：
+// 命中队列连同 DOM 渲染上限 `renderLimit` 一起恢复，曲目队列只恢复 `scrollTop`（虚拟窗口由位置推出，
+// 没有 DOM 上限。别再给曲目队列恢复 `renderLimit`）。队列整体替换时 revision 变化，自然回顶。
 const queueScrollKey = computed(() => `${props.queueRevision}:${props.queueMode}`);
 let lastScrollKey = '';
 const initialScrollSnapshot = readQueueScroll(queueScrollKey.value);
@@ -324,14 +393,18 @@ const saveScroll = (key = lastScrollKey) => {
   const existing = readQueueScroll(key);
   // 销毁/切页签时浏览器可能已把 scrollTop 归零；scroll 事件才是权威的最后位置。
   // 若已有正值而当前读到 0，保留旧值，避免把恢复快照覆盖成顶部。
-  const scrollTop =
+  const nextScrollTop =
     element.scrollTop === 0 && existing && existing.scrollTop > 0 ? existing.scrollTop : element.scrollTop;
-  writeQueueScroll(key, { scrollTop, renderLimit: renderLimit.value });
+  writeQueueScroll(key, { scrollTop: nextScrollTop, renderLimit: renderLimit.value });
 };
 
 const onQueueScroll = () => {
   const element = containerRef.value;
-  if (!element || !lastScrollKey) {
+  if (!element) {
+    return;
+  }
+  scrollTop.value = element.scrollTop;
+  if (!lastScrollKey) {
     return;
   }
   writeQueueScroll(lastScrollKey, { scrollTop: element.scrollTop, renderLimit: renderLimit.value });
@@ -344,7 +417,11 @@ const restoreScroll = (target: number) => {
       return false;
     }
     element.scrollTop = target;
-    return Math.abs(element.scrollTop - target) <= 1;
+    const restored = Math.abs(element.scrollTop - target) <= 1;
+    if (restored) {
+      scrollTop.value = element.scrollTop;
+    }
+    return restored;
   };
   if (apply()) {
     return;
@@ -371,12 +448,15 @@ watch(
     }
     lastScrollKey = queueScrollKey.value;
     const snapshot = readQueueScroll(lastScrollKey);
-    const savedLimit = snapshot?.renderLimit ?? INITIAL_QUEUE_ENTRY_LIMIT;
-    renderLimit.value = revealQueuePage(
-      props.queue.length,
-      props.currentIndex,
-      Math.max(INITIAL_QUEUE_ENTRY_LIMIT, Math.min(props.queue.length, savedLimit))
-    );
+    // renderLimit 只属于命中队列的 DOM 前缀；曲目队列恢复只消费 scrollTop（窗口由位置推出）。
+    if (props.queueMode === 'hits') {
+      const savedLimit = snapshot?.renderLimit ?? INITIAL_QUEUE_ENTRY_LIMIT;
+      renderLimit.value = revealQueuePage(
+        props.queue.length,
+        props.currentIndex,
+        Math.max(INITIAL_QUEUE_ENTRY_LIMIT, Math.min(props.queue.length, savedLimit))
+      );
+    }
     const target = snapshot?.scrollTop ?? 0;
     void nextTick(() => restoreScroll(target));
   },
@@ -419,18 +499,10 @@ const cancelRetries = () => {
   }
 };
 
-const getIndexRow = (flatIndex: number): HTMLElement | null => {
+/** 命中队列：由已挂载的 DOM 行反推居中位置（行高不定，且行可能尚未挂载）。 */
+const getHitCenteredScrollTop = (flatIndex: number): number | null => {
   const container = containerRef.value;
-  return (
-    rowElements.get(flatIndex) ??
-    (container ? container.querySelectorAll<HTMLElement>('ol > li > button')[flatIndex] : null) ??
-    null
-  );
-};
-
-const getCenteredScrollTop = (flatIndex: number): number | null => {
-  const container = containerRef.value;
-  const row = getIndexRow(flatIndex);
+  const row = rowElements.get(flatIndex) ?? null;
   if (!container || !row || container.clientHeight <= 0) {
     return null;
   }
@@ -441,6 +513,23 @@ const getCenteredScrollTop = (flatIndex: number): number | null => {
   return Math.min(Math.max(0, container.scrollTop + delta), maxScrollTop);
 };
 
+/**
+ * 曲目队列：行高固定，直接按步长算 `index * ROW_HEIGHT - (clientHeight - ROW_HEIGHT) / 2`。
+ * 不依赖行是否已挂载 —— 目标行不在当前虚拟窗口里也能一次定位。
+ */
+const getTrackCenteredScrollTop = (flatIndex: number): number | null => {
+  const container = containerRef.value;
+  if (!container || container.clientHeight <= 0) {
+    return null;
+  }
+  const maxScrollTop = Math.max(0, container.scrollHeight - container.clientHeight);
+  const target = flatIndex * ROW_HEIGHT - (container.clientHeight - ROW_HEIGHT) / 2;
+  return Math.min(Math.max(0, target), maxScrollTop);
+};
+
+const getCenteredScrollTop = (flatIndex: number): number | null =>
+  props.queueMode === 'tracks' ? getTrackCenteredScrollTop(flatIndex) : getHitCenteredScrollTop(flatIndex);
+
 const centerIndexOnce = (flatIndex: number): boolean => {
   const container = containerRef.value;
   const targetTop = getCenteredScrollTop(flatIndex);
@@ -448,6 +537,7 @@ const centerIndexOnce = (flatIndex: number): boolean => {
     return false;
   }
   container.scrollTop = targetTop;
+  scrollTop.value = container.scrollTop;
   return true;
 };
 
@@ -455,6 +545,11 @@ const scrollActiveIntoView = () => {
   cancelRetries();
   const flatIndex = props.currentIndex;
   if (flatIndex < 0) {
+    return;
+  }
+  // 曲目队列行高固定：一次数学定位即可，不用等目标行挂载。
+  if (props.queueMode === 'tracks') {
+    centerIndexOnce(flatIndex);
     return;
   }
   const retry = (attempt: number) => {
@@ -528,6 +623,9 @@ watch(
 onBeforeUnmount(() => {
   saveScroll();
   cancelRetries();
+  resizeObserver?.disconnect();
+  resizeObserver = null;
+  cancelViewportRaf();
   if (containerRef.value) {
     cancelSmoothScroll(containerRef.value);
   }

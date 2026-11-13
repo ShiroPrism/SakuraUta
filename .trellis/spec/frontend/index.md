@@ -91,6 +91,11 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - **列表点击装载曲目队列**（ADR-0049）：`SongListPanel` 在点击点 emit `{ song, visibleSongs }`；三个 View
   只透传完整载荷，`useViewBindings` 用同一份 `visibleSongs` 映射 `TrackQueueEntry[]`。组合根不得按原始
   `songs` 重算筛选/排序。曲目队列与命中队列都是只读快照；`scope: 'playlist'` 仍按去重 songIds。
+- **曲目队列的虚拟窗口与歌曲库同口径**（0.69.1）：`PlaybackQueueList.vue` 的 tracks 分支按
+  `ROW_HEIGHT = 80` + 视口 ± 6 行 overscan 算 `[start, end)`，滚动容器内 spacer 撑出全量高度、内容层
+  `translateY(start * 80)`，表头固定在容器外；命中队列仍是 200 条 DOM 前缀 + 「显示更多」（`utils/queuePaging.ts`
+  只服务 hits）。这是队列内联的同一区间算法（`SongListPanel` 不参与重构）：**不要**抽共享虚拟列表组件，
+  也**不要**给 tracks 加回可见前缀。
 - **当前播放曲目行**（`SongListPanel`、`PlaybackQueueList` tracks）是一致形制：
   背景 `--ok-current-track-bg`（暗色 22% 品牌混色 / 亮色 10%，hover 26% / 14%）、1px `--ok-brand-muted` 边、
   半粗 `--ok-brand-text` 标题、`Volume2` + `aria-current`，以及绝对定位的 3px `--ok-brand` 圆角左侧

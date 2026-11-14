@@ -129,8 +129,9 @@ abandonInterlude(owner: string): void; // 只注销该 owner，不恢复；owner
 
 - 消费者**零改动** ⇒ 对已验收链路零回归面；派生公式也**只会有一份**。
 - 消费者内部若有**多个写入落点**，加第二个 option 就要在每个落点各算一次 ⇒ 公式立刻变成 N 份，漏一处就是
-  "切个页面值就没了"这类 bug。参照：`useVideoPlayer` 写 `element.volume` 有三处落点
-  （watcher / `attachVideoElement` / `loadedmetadata`），而 ADR-0031 那次 bug 的成因正是"少接了一路"。
+  "切个页面值就没了"这类 bug。参照：`useVideoPlayer` 写 `element.volume` 有两处落点
+  （输出设置 watcher / `loadedmetadata`），而 ADR-0031 那次 bug 的成因正是"少接了一路"
+  （当时元素随宿主重建，还需要 `attachVideoElement` 回填；ADR-0061 单元素化后该落点已消失）。
 - 注入 computed 后那些落点**自动继承**派生值，因为它们都在写入时刻读 `.value`。
 - **不给"不需要这个派生"的消费者注入一个恒等系数**（乘 `1` / 加 `0`）—— 那会凭空造出一个"它的系数能被改"的假旋钮。
   ⚠️ 但**判据是"这个实例播放的素材是否与被派生出来的那一路相同"，不是"它有没有旋钮"**：素材相同就必须

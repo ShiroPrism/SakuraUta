@@ -62,17 +62,18 @@ export interface VideoPanelBinding {
   isPlaying: boolean;
   videoError: string | null;
   videoDecodeFailed: boolean;
-  /** 宿主生命周期与动作（全部来自 `useVideoPlayer`，组件内不持播放器状态）。 */
-  attachVideoElement: (element: HTMLVideoElement | null) => void;
-  detachVideoElement: (element: HTMLVideoElement | null) => void;
-  seekVideo: (time: number) => void;
-  toggleVideo: () => void;
-  formatTime: (seconds: number) => string;
   /**
-   * 本实例是否是「画面宿主」。false = 只显示占位与「在此播放」（**不渲染 `<video>`**，
-   * 避免两个解码上下文）。全屏面板打开时，被它盖住的搜索页宿主传 false。
+   * 舞台插槽注册：把全应用唯一的 `<video>` 搬进本面板的舞台（优先级高者持有）。
+   * 元素归 `useVideoPlayer`，组件不再渲染 `<video>`、也不持有播放状态。
    */
-  canHost: boolean;
+  registerVideoStage: (element: HTMLElement, priority: number) => () => void;
+  /** 搜索页 1 / 全屏面板 2：面板盖住搜索页时元素被搬给面板，关闭后搬回来，均不重载。 */
+  stagePriority: number;
+  /** 当前条目已知的宽高比（`videoWidth / videoHeight`）；未知 = null（舞台按 16:9 兜底）。 */
+  aspectRatio: number | null;
+  /** 定位执行者：搜索页注入试听定位（`seekPreview`），全屏面板注入全局定位（`seekVideo`）。 */
+  seekVideo: (time: number) => void;
+  formatTime: (seconds: number) => string;
   /** 行形制复用 `useLyricsDisplay.getLyricLineStyle`（不重写），故由宿主注入。 */
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
   /**

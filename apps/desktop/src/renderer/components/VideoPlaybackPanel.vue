@@ -16,45 +16,23 @@
        ⚠️ 与**搜索结果卡片里的命中行**刻意不同：那边点行 = 单句试听、播完自停（ADR-0032）。
        同形不同交互是有意保留的：本列表是定位面，改成播放会同时破坏"暂停态点行仍是暂停态"。
   -->
-  <div class="relative flex h-full min-h-0 flex-col overflow-hidden" data-testid="video-playback-panel">
-    <!-- 上半「视频舞台」：按原始宽高比**完整**显示（object-contain），高度上限为容器 56%。
-         容器本身不绑 src：源与位置归 `useVideoPlayer`（组合根装配的单例），
-         宿主只提供元素并注册成 owner。 -->
+  <div
+    ref="panelRootRef"
+    class="relative flex h-full min-h-0 flex-col overflow-hidden"
+    data-testid="video-playback-panel"
+  >
+    <!-- 上半「视频舞台」：本组件只提供**插槽**，`<video>` 元素归 `useVideoPlayer`（全应用唯一一份）。
+         尺寸按素材真实宽高比计算（零内部留白），高度上限 56%；窗口尺寸变化时重算。
+         宿主切换（搜索页右栏 ↔ 全屏面板）只是把同一个元素搬进优先级更高的插槽 —— 不重载。 -->
     <div
-      class="relative flex h-[56%] flex-none items-center justify-center overflow-hidden bg-[var(--ok-surface-3)]"
+      :ref="setStageElement"
+      class="relative flex flex-none items-center justify-center self-center overflow-hidden bg-[var(--ok-surface-3)]"
+      :style="stageStyle"
       data-testid="video-stage"
     >
-      <video
-        v-if="hosting"
-        :ref="setVideoElement"
-        class="max-h-full max-w-full object-contain"
-        data-testid="video-element"
-        playsinline
-      ></video>
-
-      <!-- 非宿主：**不渲染 `<video>`**（避免两个解码上下文），只给占位与「在此播放」 -->
-      <div
-        v-else
-        class="flex flex-col items-center justify-center gap-3 px-6 text-center"
-        data-testid="video-stage-placeholder"
-      >
-        <VideoOff :size="28" class="text-[var(--ok-text-muted)]" aria-hidden="true" />
-        <p class="text-xs leading-5 text-[var(--ok-text-secondary)]">
-          这段视频正在另一处播放（全屏播放面板）。<br />窗口被面板盖住时不会同时解码两份。
-        </p>
-        <button
-          class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[var(--ok-border-emphasis)] hover:text-[var(--ok-text-primary)]"
-          type="button"
-          data-testid="video-take-over"
-          @click="takeOverHosting"
-        >
-          在此播放
-        </button>
-      </div>
-
       <!-- 加载态：叠在舞台上，不遮住下半的字幕区 -->
       <div
-        v-if="isLoading && hosting"
+        v-if="isLoading"
         class="pointer-events-none absolute inset-0 flex items-center justify-center bg-[color-mix(in_srgb,var(--ok-base)_45%,transparent)]"
       >
         <span class="text-xs text-[var(--ok-text-secondary)]">视频加载中...</span>
@@ -172,18 +150,20 @@
 import {
   computed,
   nextTick,
+  onActivated,
   onBeforeUnmount,
+  onDeactivated,
   onMounted,
   ref,
   watch,
   type ComponentPublicInstance,
   type CSSProperties
 } from 'vue';
-import { VideoOff } from '@lucide/vue';
 import { centerRowInScroller } from '../utils/centerRowInScroller.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
+import { computeVideoStageBox, DEFAULT_VIDEO_ASPECT_RATIO } from '../utils/videoStageBox.js';
 
 /**
  * 手动滚动之后「听播放的」的延迟。对齐滚动歌词面板（`useLyricsTimeline`）的 850ms 稳定窗 ——
@@ -205,12 +185,16 @@ interface Props {
   isPlaying: boolean;
   videoError: string | null;
   videoDecodeFailed: boolean;
-  attachVideoElement: (element: HTMLVideoElement | null) => void;
-  detachVideoElement: (element: HTMLVideoElement | null) => void;
   seekVideo: (time: number) => void;
-  toggleVideo: () => void;
   formatTime: (seconds: number) => string;
-  canHost: boolean;
+  /**
+   * 舞台插槽注册（全应用唯一的 `<video>` 的搬运面）。`priority` 高者持有元素：
+   * 全屏面板 2 > 搜索页 1，所以面板打开时元素被搬过去、关闭后搬回来，均不重载。
+   */
+  registerVideoStage: (element: HTMLElement, priority: number) => () => void;
+  stagePriority: number;
+  /** 当前条目已知的宽高比；`null` = 元数据未就绪（按 16:9 兜底）。 */
+  aspectRatio: number | null;
   /** 行形制（字号/透明度/位移）复用 `useLyricsDisplay.getLyricLineStyle`，不重写。 */
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
   /** 字幕译文的显示开关（ADR-0033）。**与音频侧 `showLyricTranslation` 刻意独立**。 */
@@ -220,33 +204,63 @@ interface Props {
 
 const props = defineProps<Props>();
 
-/**
- * 本实例是否提供画面宿主。
- *
- * 初值来自 `canHost`（搜索页宿主 = 面板未打开时才提供；面板宿主 = 一直提供），
- * 并且**始终跟随它**：面板打开时被盖住的搜索页实例会卸载 `<video>`，
- * 让解码上下文只剩一份（这是 T0 里「两个实例共存」的红线处置）。
- *
- * 「在此播放」把它置 true：这是一次**用户显式接管**，
- * 之后不再因为 `canHost` 变化而让位（该按钮只可能在非宿主态被点到）。
- */
-const hosting = ref(props.canHost);
-let tookOverManually = false;
+const panelRootRef = ref<HTMLElement | null>(null);
+const stageRootRef = ref<HTMLElement | null>(null);
+/** 面板可用区域（根容器实测尺寸）：舞台盒按它 + 宽高比计算，字幕吃剩余空间。 */
+const stageSurface = ref({ width: 0, height: 0 });
+let unregisterStage: (() => void) | null = null;
 
-watch(
-  () => props.canHost,
-  (canHost) => {
-    if (tookOverManually) {
-      return;
-    }
-    hosting.value = canHost;
+const releaseStage = () => {
+  if (unregisterStage) {
+    unregisterStage();
+    unregisterStage = null;
   }
-);
+};
+
+/**
+ * 舞台尺寸：宽度吃满可用宽度；高度超过 56% 上限时按比例收窄宽度（竖屏视频得到窄盒子）。
+ * 量不到尺寸的首帧退回「宽度 100% + aspect-ratio」，避免盒子塌成 0。
+ */
+const stageStyle = computed<CSSProperties>(() => {
+  const { width, height } = stageSurface.value;
+  const ratio =
+    props.aspectRatio !== null && Number.isFinite(props.aspectRatio) && props.aspectRatio > 0
+      ? props.aspectRatio
+      : DEFAULT_VIDEO_ASPECT_RATIO;
+  if (width <= 0 || height <= 0) {
+    return { width: '100%', aspectRatio: String(ratio) };
+  }
+  const box = computeVideoStageBox({
+    availableWidth: width,
+    availableHeight: height,
+    aspectRatio: props.aspectRatio
+  });
+  return { width: `${box.width}px`, height: `${box.height}px` };
+});
+
+const measureStageSurface = () => {
+  const element = panelRootRef.value;
+  // 读写分离：先把几何读完，再写响应式 ref。
+  const nextSize = element ? { width: element.clientWidth, height: element.clientHeight } : { width: 0, height: 0 };
+  if (nextSize.width !== stageSurface.value.width || nextSize.height !== stageSurface.value.height) {
+    stageSurface.value = nextSize;
+  }
+};
+
+/** 注册 / 注销舞台插槽。元素由 `useVideoPlayer` 持有，这里只交出容器。 */
+const setStageElement = (element: Element | ComponentPublicInstance | null) => {
+  if (element instanceof HTMLElement) {
+    stageRootRef.value = element;
+    releaseStage();
+    unregisterStage = props.registerVideoStage(element, props.stagePriority);
+    return;
+  }
+  releaseStage();
+  stageRootRef.value = null;
+};
 
 const scrollerRef = ref<HTMLDivElement | null>(null);
 useScrollRestore(scrollerRef);
-/** 当前挂载的 `<video>`（组件只暂存元素引用用于 attach/detach，**不持任何播放状态**）。 */
-let videoElement: HTMLVideoElement | null = null;
 const rowElements = new Map<number, HTMLElement>();
 /** 上下留白 = 容器半高：让首/末行也能滚到正中，且随窗口高度自然变化。 */
 const spacerHeight = ref(0);
@@ -296,21 +310,6 @@ const activeIndex = computed(() => {
   // 播放时间早于第一行时仍定在第一行（否则整列没有当前行，用户会以为列表坏了）。
   return index >= 0 ? index : 0;
 });
-
-const setVideoElement = (element: Element | ComponentPublicInstance | null) => {
-  if (element instanceof HTMLVideoElement) {
-    videoElement = element;
-    props.attachVideoElement(element);
-    return;
-  }
-  // 卸载：Vue 用 `null` 回调同一函数 ref。只对「我们真的注册过的那个元素」调 detach
-  // （组合根侧还会按 owner 身份再挡一次：非 owner 的 detach 是 no-op）。
-  if (videoElement) {
-    const previous = videoElement;
-    videoElement = null;
-    props.detachVideoElement(previous);
-  }
-};
 
 /**
  * 把某行居中。
@@ -421,14 +420,6 @@ const onRowClick = (time: number) => {
   });
 };
 
-/** 「在此播放」：先挂上 `<video>`（模板 ref 回调会完成 owner 注册），再起播当前视频。 */
-const takeOverHosting = async () => {
-  tookOverManually = true;
-  hosting.value = true;
-  await nextTick();
-  props.toggleVideo();
-};
-
 /** 换媒体条目 = 复位跟随（用户先前的滚动意图不再适用于新条目）。 */
 watch(
   () => props.songId,
@@ -456,11 +447,26 @@ watch(activeIndex, (index) => {
   centerRow(index, props.follow ? 'smooth' : 'instant');
 });
 
+let panelObserver: ResizeObserver | null = null;
+
 onMounted(() => {
   const container = scrollerRef.value;
   measureSpacer();
+  measureStageSurface();
 
-  if (typeof ResizeObserver === 'undefined' || !container) {
+  if (typeof ResizeObserver === 'undefined') {
+    return;
+  }
+
+  // 舞台盒按面板实测尺寸 + 素材宽高比计算：窗口缩放 / 面板尺寸变化都要重算。
+  if (panelRootRef.value) {
+    panelObserver = new ResizeObserver(() => {
+      measureStageSurface();
+    });
+    panelObserver.observe(panelRootRef.value);
+  }
+
+  if (!container) {
     return;
   }
   // 窗口尺寸变化会改变可见行数（AC5）：留白与居中都要跟着重算，否则当前行会偏离中心。
@@ -481,12 +487,30 @@ onMounted(() => {
   surfaceObserver.observe(container);
 });
 
+/**
+ * KeepAlive 缓存（SearchView）里的舞台：视图片离场时子树会被搬进离屏容器，
+ * 元素不能跟着进缓存 —— 注销插槽让 `<video>` 回到 Dock 或全屏面板，回来时再注册。
+ */
+onActivated(() => {
+  if (!unregisterStage && stageRootRef.value) {
+    unregisterStage = props.registerVideoStage(stageRootRef.value, props.stagePriority);
+  }
+});
+
+onDeactivated(() => {
+  releaseStage();
+});
+
 onBeforeUnmount(() => {
   surfaceObserver?.disconnect();
   surfaceObserver = null;
+  panelObserver?.disconnect();
+  panelObserver = null;
   cancelSurfaceRaf();
   rowElements.clear();
   // 稳定窗计时器由本组件拥有，卸载时自行收口（否则回调会对已卸载的容器动手）。
   resetManualScrollIntent();
+  // 元素要在舞台被 Vue 摘掉之前搬走（函数 ref 的 null 回调也会走到这里，重复注销是安全的）。
+  releaseStage();
 });
 </script>

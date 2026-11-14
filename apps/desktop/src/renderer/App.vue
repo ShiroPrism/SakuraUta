@@ -551,8 +551,36 @@ const video = useVideoPlayer({
     // 只清身份，不动 `audio.playingSongId`（那是"上一次播的歌"，属于音频侧自己的记忆）。
     audio.currentPlayingHit.value = null;
     shadow.stopShadowReading();
+  },
+  // 局部试听（搜索命中行）只暂停别路、**不清音频身份**：底栏在试听期间仍显示原来的
+  // 全局媒体（暂停在原位），试听不是"接管当前媒体"（ADR-0061 决策 1）。
+  silenceOtherPlayback: () => {
+    pauseMainAudio();
+    shadow.stopShadowReading();
   }
 });
+
+/**
+ * 局部试听的三个结束出口（ADR-0061）：离开搜索页 / 打开全屏面板 / 选中音频命中。
+ * 前两个由组合根统一收口 —— 试听会话属于"搜索上下文"，只要这个上下文被盖住或离开
+ * 就该让位；不依赖 SearchView 的子组件生命周期（它在 KeepAlive 里，卸载时机不可靠）。
+ */
+watch(
+  () => panels.isNowPlayingOpen.value,
+  (open) => {
+    if (open) {
+      void video.endPreview();
+    }
+  }
+);
+watch(
+  () => nav.currentView.value,
+  (view) => {
+    if (view !== 'search') {
+      void video.endPreview();
+    }
+  }
+);
 
 // ── 播放上下文的「当前媒体」：音频与视频合并成同一套概念 ────────────────────────
 // 队列游标、底栏、全屏面板与分词都不关心媒体类型，只关心"现在是谁在播"。
@@ -919,8 +947,9 @@ const playTrackQueue = async (payload: PlayTrackQueuePayload) => {
  *   与队列游标），这里**不要**再写一次游标 —— 重复写会与失败回滚口径分叉。
  * - **视频**：`video.playVideoLine` 只写自己的身份，游标归队列所有 → 必须显式 `setCursorToHit`。
  *
- * 另外视频是**线性媒体**：没有画面宿主时它无处可放（`useVideoPlayer` 会把播放意图登记成
- * 待办，永远等不到消费），所以这里保证面板开着 —— 打开面板 → 等右栏宿主挂载 → 再起播。
+ * 视频的画面宿主是全应用唯一的 `<video>`（ADR-0061）：起播本身不依赖宿主挂载，
+ * 但"入队播放"的产品语义是进入全屏学习面板，所以这里仍然先打开面板并等一拍，
+ * 让面板的舞台插槽接棒后再起播（视觉上不会先闪一帧搜索页的小窗）。
  */
 const playQueueEntry = async (hit: SearchHitItem) => {
   if (hit.mediaKind !== 'video') {
@@ -1111,10 +1140,12 @@ const loopHitLines = (segments: { start: number; end: number | null }[], key: st
 /**
  * 点搜索命中 = 选中命中 + 「试听」这一句。
  *
- * 音频与视频**现在是同一条语义**（ADR-0032 取代了 0.29.0 的"视频继续往下播"）：
- * 两者都是"只播这一句、播完自停"。差别只在执行者：
+ * 音频与视频**是同一条语义**（ADR-0032 取代了 0.29.0 的"视频继续往下播"）：
+ * 两者都是"只播这一句、播完自停"，且都**不写全局播放身份**：
  * - 音频 = 影子播放（独立 `<audio>` + `timeupdate` 越界自停）；
- * - 视频 = 视频播放器的 `previewVideoLine`（宿主 `<video>` + 句尾边界自停）。
+ * - 视频 = 视频播放器的 `previewVideoLine`（同一个 `<video>` + 句尾边界自停）。
+ *   试听会话与全局视频分开持有身份（ADR-0061）：底栏不会因为点了一句视频命中
+ *   就切换成这个视频；若它恰好在播另一条视频，则挂起在原位。
  *
  * 结束点的口径两者共用 `hitContext.buildPreviewTarget`：优先用**字幕自带的结束时间**，
  * 没有才退到"下一行 − 0.2s"，再没有才由播放侧兜底 —— 见 `utils/lyricLines.ts`。
@@ -1135,7 +1166,6 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
   }
 
   if (hit.mediaKind === 'video') {
-    // 视频的"当前媒体"由 `useVideoPlayer` 自己持有身份（写 `currentVideoHit`），
     // 队列游标不在这里动 —— 单句试听不是"入队播放"。
     const target = hitContext.buildPreviewTarget(hit.time);
     if (!target) {
@@ -1145,6 +1175,8 @@ const selectSearchHit = async (hit: SearchHitItem & { songId: string }) => {
     return;
   }
 
+  // 选中的是音频命中：上一段视频试听属于旧上下文，先结束它（恢复挂起的全局视频，保持暂停）。
+  void video.endPreview();
   playHitLine(hit.time);
 };
 
@@ -1236,28 +1268,30 @@ const onPlayerSeek = (event: Event) => {
   onSeek(event);
 };
 
-/** 全屏播放面板右栏的视频输入面（宿主 = 面板；跟随播放进度，走平滑滚动）。 */
-const nowPlayingVideoPanel = computed<VideoPanelBinding>(() => ({
-  songId: video.currentVideoSongId.value ?? '',
-  entries: videoLyricsMetadata.value?.entries ?? [],
-  isLoading: isVideoLyricsMetadataLoading.value,
-  error: videoLyricsMetadataError.value,
-  activeTime: video.videoCurrentTime.value,
-  follow: true,
-  isPlaying: video.isVideoPlaying.value,
-  videoError: video.videoError.value,
-  videoDecodeFailed: video.videoDecodeFailed.value,
-  attachVideoElement: video.attachVideoElement,
-  detachVideoElement: video.detachVideoElement,
-  seekVideo: video.seekVideo,
-  toggleVideo: video.toggleVideo,
-  formatTime,
-  canHost: true,
-  getLyricLineStyle: lyrics.getLyricLineStyle,
-  // 字幕译文开关：与音频侧 `showLyricTranslation` 刻意独立（ADR-0033）。
-  showTranslation: lyrics.showSubtitleTranslation.value,
-  toggleTranslation: lyrics.toggleSubtitleTranslation
-}));
+/** 全屏播放面板右栏的视频输入面（舞台 = 面板；跟随播放进度，走平滑滚动；优先级压过搜索页）。 */
+const nowPlayingVideoPanel = computed<VideoPanelBinding>(() => {
+  const songId = video.currentVideoSongId.value ?? '';
+  return {
+    songId,
+    entries: videoLyricsMetadata.value?.entries ?? [],
+    isLoading: isVideoLyricsMetadataLoading.value,
+    error: videoLyricsMetadataError.value,
+    activeTime: video.videoCurrentTime.value,
+    follow: true,
+    isPlaying: video.isVideoPlaying.value,
+    videoError: video.videoError.value,
+    videoDecodeFailed: video.videoDecodeFailed.value,
+    registerVideoStage: video.registerVideoStage,
+    stagePriority: 2,
+    aspectRatio: video.videoAspectRatioFor(songId),
+    seekVideo: video.seekVideo,
+    formatTime,
+    getLyricLineStyle: lyrics.getLyricLineStyle,
+    // 字幕译文开关：与音频侧 `showLyricTranslation` 刻意独立（ADR-0033）。
+    showTranslation: lyrics.showSubtitleTranslation.value,
+    toggleTranslation: lyrics.toggleSubtitleTranslation
+  };
+});
 
 const toggleSidebar = () => {
   nav.sidebarCollapsed.value = !nav.sidebarCollapsed.value;
@@ -1434,7 +1468,6 @@ const viewBindings = useViewBindings({
   ankiProfileSettings,
   lyrics,
   hitContext,
-  panels,
   video,
   linePlayback: {
     activeKey: shadow.shadowActiveKey,

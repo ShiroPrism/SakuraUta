@@ -21,7 +21,6 @@ import type { useOnlinePlaylistEntry } from './useOnlinePlaylistEntry.js';
 import type { useNeteaseAccount } from './useNeteaseAccount.js';
 import type { useLibraryFolders } from './useLibraryFolders.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
-import type { usePlaybackPanels } from './usePlaybackPanels.js';
 import type { useRemotePlaylists } from './useRemotePlaylists.js';
 import type { useSearch } from './useSearch.js';
 import type { useSearchHitContext } from './useSearchHitContext.js';
@@ -71,13 +70,8 @@ export interface ViewBindingContext {
    */
   hitContext: ReturnType<typeof useSearchHitContext>;
   /**
-   * 播放浮层开关（搜索页的视频宿主需要它：面板打开时让出画面，避免两个解码上下文）。
-   * 只读投影，不在绑定表里改它的状态。
-   */
-  panels: ReturnType<typeof usePlaybackPanels>;
-  /**
    * 视频播放器状态（搜索页右栏的视频面板消费）。**只读**投影：
-   * 组件内不持播放器状态，动作也原样从组合根注入。
+   * 组件内不持播放器状态，舞台注册与动作也原样从组合根注入。
    */
   video: ReturnType<typeof useVideoPlayer>;
   /**
@@ -151,7 +145,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
     tokenizer
   } = context;
   const { settings, ankiProfileSettings, lyrics, hitContext, linePlayback } = context;
-  const { audio, derived, shell, panels, video, volumeTrim, trimTruncated } = context;
+  const { audio, derived, shell, video, volumeTrim, trimTruncated } = context;
 
   // 搜索结果里用于展示的查询词信息（词汇：首选 token / 展示形 / 原文；原文：仅查询词）。
   const queryInfo = computed(() => {
@@ -199,9 +193,11 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
    * 搜索页右栏的视频输入面。
    *
    * - 只在「选中的是视频条目」时有值（音频条目走原样的 `LyricsMetadataPanel`，零变化）；
-   * - `activeTime`：未播这条视频时用命中句时间（静态定位），开播后跟播放时间；
+   * - `activeTime`：试听这条视频时跟试听时间；它是当前全局视频时跟全局时间；
+   *   否则用命中句时间（静态定位）；
    * - `follow: false` 是刻意的（design §2）：搜索页是**命中上下文**的呈现面，静态；
-   *   全屏面板那份是播放上下文，跟随。
+   *   全屏面板那份是播放上下文，跟随；
+   * - 舞台优先级 1：全屏面板（2）打开时同一枚 `<video>` 被搬过去，关闭再搬回来，不重载。
    */
   const buildHitVideoPanelBinding = (): VideoPanelBinding | null => {
     const selected = hitContext.selectedHit.value;
@@ -210,23 +206,29 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
       return null;
     }
 
+    const previewingThisHit = video.previewSongId.value === selected.songId;
+    const playingThisHit = video.currentVideoSongId.value === selected.songId;
+
     return {
       songId: selected.songId,
       entries: hitContext.lyricsMetadata.value?.entries ?? [],
       isLoading: hitContext.isLoadingMetadata.value,
       error: hitContext.metadataError.value,
-      activeTime: video.currentVideoSongId.value === selected.songId ? video.videoCurrentTime.value : selected.time,
+      activeTime: previewingThisHit
+        ? video.previewCurrentTime.value
+        : playingThisHit
+          ? video.videoCurrentTime.value
+          : selected.time,
       follow: false,
-      isPlaying: video.isVideoPlaying.value,
+      isPlaying: previewingThisHit ? video.previewIsPlaying.value : video.isVideoPlaying.value,
       videoError: video.videoError.value,
       videoDecodeFailed: video.videoDecodeFailed.value,
-      attachVideoElement: video.attachVideoElement,
-      detachVideoElement: video.detachVideoElement,
-      seekVideo: video.seekVideo,
-      toggleVideo: video.toggleVideo,
+      registerVideoStage: video.registerVideoStage,
+      stagePriority: 1,
+      aspectRatio: video.videoAspectRatioFor(selected.songId),
+      // 搜索页的行点击只动**试听**时间轴；全局视频的位置由底栏/全屏面板操作。
+      seekVideo: video.seekPreview,
       formatTime: shell.formatTime,
-      // 面板打开时它盖住了搜索页：让全屏面板当画面宿主，避免两个解码上下文。
-      canHost: !panels.isNowPlayingOpen.value,
       getLyricLineStyle: lyrics.getLyricLineStyle,
       // ⚠️ 视频面板的第二份投影（第一份 = App.vue 的 nowPlayingVideoPanel）：两处必须同时补，
       // 漏这里就是「搜索页右栏没有这枚开关」或「两处状态不一致」（AC4）。

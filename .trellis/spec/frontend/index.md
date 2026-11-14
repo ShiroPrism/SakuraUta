@@ -78,9 +78,10 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - **搜索页不得出现任何由 `currentPlayTime` / `playingSongId` / `activeLyricIndex` 派生的内容**，也不得有播放控制器。绑定表 `useViewBindings` 的 `search` case 只投影搜索上下文与界面偏好（显示开关属界面偏好，可投影）。
 - 三条受控交叉边：**单句播放**（点结果条目本体 → 单句试听，不改全局播放状态、不打开面板；**音频与视频同口径**，见下一条）、**全局播放**（结果条目上的按钮，**界面文案是「入队播放」** → 装载队列 + 定位到该句 + 播放 + **打开全屏学习面板**），以及 **歌级播放 ▶**（歌曲卡片标题行右侧的按钮 → 装载队列 + **从 0 秒**播放整曲，**不**选中命中、**不**打开面板；ADR-0025）。新增"从搜索进播放"的能力必须先判断它属于哪一条。
   ⚠️ 0.34.0 起这三条**都不再写「最近播放」** —— 那套记录随首页一起删除（见 Domain Terms 的歌单条目）。
-- **点结果条目本体 = 单句试听，音频与视频同一语义、不同执行者**（ADR-0032）：音频走 `useShadowReading`（独立 `<audio>`），视频走 `useVideoPlayer.previewVideoLine`（宿主 `<video>` + **句尾边界**）。两边共用同一份结束点口径（`utils/lyricLines.ts` 的 `getDisplayLineEndTime`：行自带结束时间 > 下一行 − 0.2s > 兜底 5s）。
-  - ⚠️ **句尾边界属于"试听请求"，不属于媒体元素**：`playVideoLine` / `seekVideo` / `stopVideo` / `detachVideoElement` 都解除它；`toggleVideo` 的恢复分支与 `pauseVideo` 保留它；失败回滚也要解除。漏掉任一处会表现成"下次起播莫名停住"。
-  - ⚠️ **与「视频播放面板」的字幕行同形不同交互**：面板里点行是**定位**（`seekVideo`，保持当前播放/暂停状态 —— 不自动起播、不设停止点），不是播放。改之前先读 ADR-0032 §决策 3。
+- **点结果条目本体 = 单句试听，音频与视频同一语义、不同执行者**（ADR-0032 / ADR-0061）：音频走 `useShadowReading`（独立 `<audio>`），视频走 `useVideoPlayer.previewVideoLine`（全应用唯一的 `<video>` + **句尾边界**）。视频试听是独立的**试听会话**（`previewSongId` / `previewCurrentTime`），**不写「当前媒体」**：底栏保持原来的全局媒体，原视频在播时挂起在原位；结束出口 = 离开搜索页 / 打开全屏面板 / 选中音频命中。两边共用同一份结束点口径（`utils/lyricLines.ts` 的 `getDisplayLineEndTime`：行自带结束时间 > 下一行 − 0.2s > 兜底 5s）。
+  - ⚠️ **句尾边界属于"试听请求"，不属于媒体元素**：`playVideoLine` / `seekVideo` / `seekPreview` / `stopVideo` / `endPreview` 都解除它；`toggleVideo` 的恢复分支与 `pauseVideo` 保留它；失败回滚也要解除。漏掉任一处会表现成"下次起播莫名停住"。
+  - ⚠️ **视频画面只有一个元素**：`VideoPlaybackPanel.vue` 不渲染 `<video>`，只用 `registerVideoStage(el, priority)` 注册舞台插槽（全屏面板 2 > 搜索页 1）；没有插槽时元素停在离屏 Dock，播放不中断。不要退回"每个宿主一个 `<video>` + attach/detach"（ADR-0061）。
+  - ⚠️ **与「视频播放面板」的字幕行同形不同交互**：面板里点行是**定位**（保持当前播放/暂停状态 —— 不自动起播、不设停止点）；搜索页注入 `seekPreview`（只动试听时间轴），全屏面板注入 `seekVideo`。改之前先读 ADR-0032 §决策 3。
 - **列表内的用户点击不移动视图**（ADR-0025/0049）：`PlaybackQueueList.vue` 的滚动居中只由**非用户在列表内点击**的变化触发（打开页签的首屏落位、底栏上一条/下一条、队列被替换、自动推进、将来跟随播放进度）。点命中行、曲目行或 ▶ 一律不滚动。⚠️ 抑制标记要排除游标 `-1` 的中间态（整曲播放会先写 -1 再回落，否则抑制被吃掉）；模式切换即使条目数相同，也必须把 `queueMode` / `queueSource.kind` / 首项身份 / 队列长度纳入落位判据。
 - **「入队播放」的入口在搜索结果条目上，不在右栏面板上**；右栏没有标题条（命中身份由结果条目承载）。
 - **全屏播放面板左栏的「播放队列」（ADR-0024/0049）不是第三条交叉边**：它是播放队列的唯一呈现面

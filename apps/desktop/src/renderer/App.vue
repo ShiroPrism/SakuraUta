@@ -96,6 +96,7 @@
       :visible="isNowPlayingOpen"
       :theme-mode="themeMode"
       :has-playing-song="!!currentMediaSongId"
+      :is-playing="playerIsPlaying"
       v-model:left-tab="nowPlayingLeftTab"
       :now-playing-title="playerTitle"
       :now-playing-artist="playerArtist"

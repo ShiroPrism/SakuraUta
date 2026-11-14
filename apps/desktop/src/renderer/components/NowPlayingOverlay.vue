@@ -112,6 +112,7 @@
               v-show="rightTab !== 'grammar'"
               class="min-h-0 flex-1"
               :lyric-panel-mode="lyricsPanelMode"
+              :is-playing="isPlaying"
               :is-lyric-timeline-visible="isLyricTimelineVisible"
               :timeline-display-time="timelineDisplayTime"
               :displayed-song-lines="displayedSongLines"
@@ -239,6 +240,8 @@ interface Props {
   visible: boolean;
   themeMode: 'dark' | 'light';
   hasPlayingSong: boolean;
+  /** 当前媒体是否在播：歌词元信息面板的播放跟随只在播放中生效。 */
+  isPlaying: boolean;
   leftTab: NowPlayingLeftTab;
   nowPlayingTitle: string;
   nowPlayingArtist: string;

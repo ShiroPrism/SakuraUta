@@ -5,6 +5,7 @@ import { LEARNING_NLP_LANGUAGE, isRemoteSongId } from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
+  containsJapaneseScript,
   detectLanguage,
   detectSongPrimaryLanguage,
   toRomajiFromKana,
@@ -49,6 +50,12 @@ export async function buildRomajiTextWithFallback(
 ): Promise<string | undefined> {
   const normalized = rawText.trim();
   if (!normalized) {
+    return undefined;
+  }
+
+  // 纯拉丁 / 韩文行没有可转写的内容：wanakana 兜底会把原文原样「转」回来，
+  // 表现为开启罗马音后原文被显示两遍（歌词元信息侧因为无日文词元天然没有 romajiText）。
+  if (!containsJapaneseScript(normalized)) {
     return undefined;
   }
 

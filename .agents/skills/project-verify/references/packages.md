@@ -14,5 +14,5 @@
 - 歌词文字判定 / 词频统计口径改动（ADR-0017）：标点不入榜（`(` `)` `♪` `ー` `々` 不出现在实词榜与「全部」口径）与署名行不入库（`词：`/`曲：`/`编曲：` 行不进 `song_lyrics`）必须同时回归。
 - 分词词典字段映射 / 词性口径改动（ADR-0008/0020）：ipadic 逐字段零变化（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading`）；换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；`形状詞` 类な-形容词仍进实词口径；标点在上述口径下仍不入榜。
 - 改 enrich 语言可用性（`SqliteIndexerOptions.availableLanguages` / `inspectInstalledLanguages`）：缺词典语言的行不得分析、不得写 `line_token_cache`、不得写 token；en 与 `route === null` 的纯符号行保持原行为；ja / zh 各按选中词典 id 探测，ko 固定 `ko-dic`（ADR-0057）；zh / ko 行不得写 `pos='unknown'` 的兜底 token；`pnpm --filter @okashi/indexer test` 必须绿。
-- 句级罗马音两条口径**刻意不同源**（ADR-0033），别为"统一"合并回一个函数：分词面板按**分词**分段（`心配して` → `shinpai shi te`）、滚动歌词按**假名单位**（`shi n pa i shi te`）；逐分词口径**不要**加 `toHiragana`。改任一条都**不需要重建索引**（罗马音读时计算）。
+- 句级罗马音两条口径**刻意不同源**（ADR-0033），别为"统一"合并回一个函数：分词面板按**分词**分段（`心配して` → `shinpai shi te`）、滚动歌词按**假名单位**（`shi n pa i shi te`）；逐分词口径**不要**加 `toHiragana`。滚动歌词的罗马音行只对**含日文文字**的行产出（`containsJapaneseScript`）：纯拉丁 / 韩文行不得把原文原样再显示一遍。改任一条都**不需要重建索引**（罗马音读时计算）。
 - 媒体模型改动（`media_kind` 列 / `video:` 命名空间 / 字幕表）：先 `pnpm build` 再 `pnpm typecheck`；schema 迁移是幂等 `ALTER TABLE`，但**必须提醒做一次重建**让旧库补列、视频条目落库（ADR-0027）。⚠️ 改索引库**列名/表名不需要重建**——改名由自愈迁移完成（ADR-0030）；收敛点只有 desktop 的 `indexDb` 一处。

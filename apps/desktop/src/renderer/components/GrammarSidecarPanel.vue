@@ -93,6 +93,7 @@ import type { GrammarSidecarResult } from '@okashi/core';
 import GrammarBlockDetailPanel from './GrammarBlockDetailPanel.vue';
 import GrammarBlockListPanel from './GrammarBlockListPanel.vue';
 import type { DisplayLyricLine } from '../types/lyrics.js';
+import { readGrammarPanelView, writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
 import {
   buildGrammarPanelPresentation,
   getGrammarBlockPreviewRange,
@@ -146,8 +147,10 @@ const analysisIdentity = computed(() =>
   props.result?.status === 'ready' ? `${props.result.analysis.source.songId}\0${props.result.projectionHash}` : null
 );
 const analysis = computed(() => (props.result?.status === 'ready' ? props.result.analysis : null));
-const view = ref<GrammarView>('overview');
-const selectedBlockId = ref<string | null>(null);
+// 离开页签 / 关闭播放面板会卸载本组件；同一次分析内恢复原浏览位置（详情页不丢）。
+const restoredView = readGrammarPanelView(analysisIdentity.value);
+const view = ref<GrammarView>(restoredView.view);
+const selectedBlockId = ref<string | null>(restoredView.blockId);
 const focusDetailHeadingOnMount = ref(false);
 const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
 const pendingPreviewKey = ref<string | null>(null);
@@ -423,9 +426,31 @@ watch([() => props.shadowPendingKey, () => props.shadowActiveKey], ([pendingKey,
   }
 });
 
-watch(analysisIdentity, resetToOverview);
+/**
+ * 分析身份变化 = 换歌 / 换分析文件 / ready ↔ 非 ready。
+ *
+ * 有身份时按快照恢复（同一首歌重新进入详情页要从原处继续）；快照 miss 就是一级列表。
+ * 结果被清空（identity=null）时只清面板内状态，**不覆盖快照** —— 否则关闭播放面板
+ * 再打开就把刚离开的详情页冲掉了。
+ */
+function applyIdentityView(identity: string | null) {
+  if (!identity) {
+    resetToOverview();
+    return;
+  }
+  const snapshot = readGrammarPanelView(identity);
+  stopOwnedPreview();
+  lastPreviewedBlockId.value = null;
+  lastPreviewedLineId.value = null;
+  view.value = snapshot.view;
+  selectedBlockId.value = snapshot.blockId;
+  focusDetailHeadingOnMount.value = false;
+}
+
+watch(analysisIdentity, applyIdentityView);
 watch(analysis, (nextAnalysis, previousAnalysis) => {
-  if (nextAnalysis && nextAnalysis !== previousAnalysis) {
+  // 首次载入（previous=null）不重置：它正是"重新打开面板后分析到达"的恢复时机。
+  if (previousAnalysis && nextAnalysis && nextAnalysis !== previousAnalysis) {
     resetToOverview();
   }
 });
@@ -434,6 +459,26 @@ watch(panelState, (nextState) => {
     resetToOverview();
   }
 });
+
+// 浏览位置落快照：无身份（结果被清空 / 尚未就绪）时不写，保留上一次详情的快照。
+watch([view, selectedBlockId, analysisIdentity], () => {
+  const identity = analysisIdentity.value;
+  if (!identity) {
+    return;
+  }
+  writeGrammarPanelView(identity, view.value, selectedBlockId.value);
+});
+
+// 恢复的块 id 在当前分析里不存在（分析内容变了但哈希未变等异常）→ 回一级列表，避免空详情。
+watch(
+  [partition, selectedBlock],
+  () => {
+    if (partition.value && view.value === 'detail' && !selectedBlock.value) {
+      resetToOverview();
+    }
+  },
+  { immediate: true }
+);
 
 onBeforeUnmount(stopOwnedPreview);
 </script>

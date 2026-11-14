@@ -38,6 +38,18 @@ export function toHiragana(text: string): string {
 const SMALL_KANA_PATTERN = /[ゃゅょぁぃぅぇぉゎゕゖゝゞゟ]/;
 const HIRAGANA_PATTERN = /[\u3041-\u309f]/;
 
+/**
+ * 文本是否含日文文字（假名 / 汉字）。
+ *
+ * 滚动歌词的罗马音行只对含日文的行有意义：纯拉丁 / 韩文行走到 wanakana 兜底时会被
+ * 原样「转写」回来，表现为开启罗马音后原文被显示两遍（ADR-0033 的双口径不影响本判定）。
+ */
+const JAPANESE_SCRIPT_PATTERN = /[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+
+export function containsJapaneseScript(text: string): boolean {
+  return JAPANESE_SCRIPT_PATTERN.test(text);
+}
+
 type RomajiUnit = { type: 'kana'; value: string } | { type: 'literal'; value: string };
 
 function splitTextIntoRomajiUnits(text: string): RomajiUnit[] {

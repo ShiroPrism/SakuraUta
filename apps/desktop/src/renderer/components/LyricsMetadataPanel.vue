@@ -415,6 +415,11 @@ interface Props {
   /** 播放面板右栏切到别的页签时为 false；SearchView 恒为 active（不传）。 */
   isActive?: boolean;
   /**
+   * 当前媒体是否在播。播放跟随只在**播放中**生效：暂停时进入本面板要保持原滚动位置
+   * （静态阅读面与「滚动歌词」实时跟随面的功能差异）。
+   */
+  isPlaying?: boolean;
+  /**
    * 需要定位并高亮的条目时间。搜索上下文传入命中句时间；不传（全屏播放面板的用法）时不定位。
    */
   selectedEntryTime?: number | null;
@@ -523,11 +528,28 @@ const entryRowClass = (entry: { time: number; rawText: string }, index: number) 
 
 const scrollerRef = ref<HTMLDivElement | null>(null);
 useScrollRestore(scrollerRef);
-/** 用户自己滚动过就不再自动定位，避免和用户抢滚动。 */
+/** 用户自己滚动过就不再自动定位，避免和用户抢滚动（定位 / 朗读跟随共用）。 */
 let hasManualScrollIntent = false;
+/**
+ * 播放跟随的手动滚动抑制窗口。
+ *
+ * 与上面的永久标记刻意分开：定位 / 朗读是「一次性目标」，而播放是持续跟随面 ——
+ * 用户滚一下就想读完眼前内容，窗口过后应重新回到正在播的句子（component-guidelines
+ * 的「带时限意图窗」；只认真实输入事件，见 markManualScrollIntent）。
+ */
+const PLAYBACK_FOLLOW_RESUME_MS = 1200;
+let playbackFollowPausedUntil = 0;
 let centeringTimers: number[] = [];
+let playbackCenteringTimers: number[] = [];
 /** 与目标位置的容差：小于它就认为"已经到位"，不做无谓的动画。 */
 const CENTER_TOLERANCE_PX = 6;
+
+const clearPlaybackCenteringTimers = () => {
+  for (const timer of playbackCenteringTimers) {
+    window.clearTimeout(timer);
+  }
+  playbackCenteringTimers = [];
+};
 
 const clearCenteringTimers = () => {
   for (const timer of centeringTimers) {
@@ -536,13 +558,13 @@ const clearCenteringTimers = () => {
   centeringTimers = [];
 };
 
-/** 把定位条目滚到面板可视区中部（原生 smooth scrollTo 在此渲染器里无效，走既有动画助手）。 */
-const centerLocatedEntry = () => {
+/** 把目标行滚到面板可视区中部（原生 smooth scrollTo 在此渲染器里无效，走既有动画助手）。 */
+const centerEntry = (selector: string) => {
   const scroller = scrollerRef.value;
   if (!scroller) {
     return;
   }
-  const target = scroller.querySelector<HTMLElement>('[data-located-entry="true"]');
+  const target = scroller.querySelector<HTMLElement>(selector);
   if (!target) {
     return;
   }
@@ -561,6 +583,21 @@ const centerLocatedEntry = () => {
 
   cancelSmoothScroll(scroller);
   smoothScrollTo(scroller, clampedTop);
+};
+
+const centerLocatedEntry = () => centerEntry('[data-located-entry="true"]');
+
+/** 播放跟随的目标是「当前句」；用户刚滚过的窗口内、以及暂停时都不抢滚动。 */
+const centerCurrentEntry = () => {
+  // 暂停时不跟随：本面板是静态阅读面，进入/停留都要保持用户自己的滚动位置
+  // （这正是与「滚动歌词」实时跟随面的功能差异）。
+  if (props.isPlaying !== true) {
+    return;
+  }
+  if (Date.now() < playbackFollowPausedUntil) {
+    return;
+  }
+  centerEntry('[data-current-entry="true"]');
 };
 
 /**
@@ -588,8 +625,18 @@ const scheduleCenterLocatedEntry = () => {
   }
 };
 
+/** 播放跟随：同样有界重试（行高会因显示开关 / 罗马音晚到而变）。 */
+const scheduleCenterCurrentEntry = () => {
+  clearPlaybackCenteringTimers();
+  void nextTick(centerCurrentEntry);
+  for (const delay of [140, 380]) {
+    playbackCenteringTimers.push(window.setTimeout(centerCurrentEntry, delay));
+  }
+};
+
 const markManualScrollIntent = () => {
   hasManualScrollIntent = true;
+  playbackFollowPausedUntil = Date.now() + PLAYBACK_FOLLOW_RESUME_MS;
   // 只标记意图不够：已经在飞行中的动画会继续每 16ms 改写 scrollTop，把用户的滚动拽回去。
   // 必须同时打断它（与 useLyricsTimeline 的 markManualLyricScrollIntent 同一做法）。
   const scroller = scrollerRef.value;
@@ -639,6 +686,27 @@ watch(
 );
 
 onBeforeUnmount(clearCenteringTimers);
+
+// 播放跟随：仅播放中才跟随当前句；暂停时进入 / 停留都保持滚动位置（与滚动歌词的差异）。
+// 搜索页不传 currentLineTime（ADR-0023），这里自然不做任何事。
+watch(
+  [() => props.currentLineTime, () => props.metadata?.entries.length, () => props.isActive],
+  () => {
+    if (props.currentLineTime === null || props.currentLineTime === undefined) {
+      return;
+    }
+    if (props.isActive === false || props.isPlaying !== true) {
+      return;
+    }
+    if (Date.now() < playbackFollowPausedUntil) {
+      return;
+    }
+    scheduleCenterCurrentEntry();
+  },
+  { immediate: true }
+);
+
+onBeforeUnmount(clearPlaybackCenteringTimers);
 
 const getEntryEndTime = (index: number): number | null => {
   const entries = props.metadata?.entries;
@@ -719,12 +787,24 @@ const toggleLineSelection = (entryKey: string) => {
 
 // Shadow reading helpers
 
+/**
+ * 原曲片段 vs TTS 朗读在本面板内互斥：起播任一方先**终止**另一方。
+ * 用 `abandon` 而不是 `stop` —— 这是"切换声源"，不能把朗读插曲暂停的那一路再拉起来。
+ */
+const killReadAloud = (): void => {
+  if (tts.playingKey.value || tts.synthesizingKey.value || tts.isQueueActive.value) {
+    tts.abandon();
+  }
+};
+
 const playSingleLineForEntry = (entry: { time: number; rawText: string }, index: number) => {
+  killReadAloud();
   const key = buildEntryKey(entry, index);
   props.playSingleLine(entry.time, getEntryEndTime(index), key);
 };
 
 const loopSingleLineForEntry = (entry: { time: number; rawText: string }, index: number) => {
+  killReadAloud();
   const key = buildEntryKey(entry, index);
   props.loopSingleLine(entry.time, getEntryEndTime(index), key);
 };
@@ -744,12 +824,14 @@ const buildSelectedSegments = () => {
 const playSelected = () => {
   const segments = buildSelectedSegments();
   if (segments.length === 0) return;
+  killReadAloud();
   props.playMultipleSegments(segments, SELECTED_MULTI_KEY);
 };
 
 const loopSelected = () => {
   const segments = buildSelectedSegments();
   if (segments.length === 0) return;
+  killReadAloud();
   props.loopMultipleSegments(segments, SELECTED_MULTI_KEY);
 };
 
@@ -803,6 +885,8 @@ const toggleEntrySpeak = (entry: { time: number; rawText: string }, index: numbe
     tts.stop();
     return;
   }
+  // 面板内互斥：朗读起播先终止原曲片段播放（与 Shadow reading helpers 的 killReadAloud 对称）。
+  props.stopShadowReading();
   void tts.speak(entry.rawText, key, 'line');
 };
 
@@ -841,6 +925,8 @@ const speakSelected = (): void => {
   if (lines.length === 0) {
     return;
   }
+  // 面板内互斥：朗读起播先终止原曲片段播放。
+  props.stopShadowReading();
   // 新一次朗读开始：恢复自动跟随（上一次朗读时用户可能手动滚过）。
   hasManualScrollIntent = false;
   void tts.speakLines(lines, 'line', metaQueueKey.value);
@@ -1019,6 +1105,7 @@ watch(
     resetSelectedLines();
     isMultiSelectEnabled.value = false;
     perLineCopyLabel.value = {};
+    playbackFollowPausedUntil = 0;
     props.stopShadowReading();
     dismissWordPopup();
     // 换歌是上下文变化：上一条的朗读必须停掉且不恢复（「meta:」前缀只属于本面板）。

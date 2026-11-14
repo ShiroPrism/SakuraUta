@@ -492,6 +492,7 @@ export {
   buildRomajiText,
   buildPerTokenRomajiText,
   toRomajiFromKana,
+  containsJapaneseScript,
   formatKanaAsSpacedRomaji,
   restoreLatinSpacingFromRawText
 } from './romaji.js';

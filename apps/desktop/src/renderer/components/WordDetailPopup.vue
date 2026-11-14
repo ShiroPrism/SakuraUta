@@ -115,6 +115,19 @@
                 <Check class="h-3 w-3" />
                 一致
               </span>
+              <!-- 词条级朗读：每个词典词条各自可读，合成文本 = 该词条的 reading（无则 expression）。 -->
+              <button
+                class="grid h-6 w-6 shrink-0 cursor-pointer place-items-center self-center rounded-md bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] transition-colors hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                :class="entry.matchRank === 0 ? 'ml-2' : 'ml-auto'"
+                :disabled="entrySpeakDisabled(entry)"
+                :title="entrySpeakTitle(entry)"
+                :aria-label="entrySpeakTitle(entry)"
+                @click.stop="onSpeakEntry(entry)"
+              >
+                <LoaderCircle v-if="isEntrySynthesizing(entry)" class="h-3.5 w-3.5 animate-spin" />
+                <Square v-else-if="isEntrySpeaking(entry)" class="h-3 w-3" />
+                <Volume2 v-else class="h-3.5 w-3.5" />
+              </button>
             </div>
 
             <!-- Sandboxed glossary (paper surface, auto height) -->
@@ -141,7 +154,7 @@
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted } from 'vue';
 import { BookOpen, Check, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
-import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import type { TokenDetail, WordDetailEntry, WordDetailResponse } from '@shared/types/tokenization.js';
 import { posCategoryChipClass } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
@@ -207,6 +220,41 @@ const hasChips = computed(
 const onSpeak = (): void => {
   activeSpeakKey = speakKey.value;
   void tts.speak(speakText.value, speakKey.value, 'word');
+};
+
+// ── 词条级朗读（释义结果里的每个词典词条各一个入口）──────────────────────────
+// 口径与单词朗读一致：合成文本优先 reading（听到的音 = 页面注的音），无则退回 expression。
+const entrySpeakKey = (entry: WordDetailEntry): string => `def:${entry.id}`;
+const entrySpeakText = (entry: WordDetailEntry): string => (entry.reading || entry.expression || '').trim();
+
+const isEntrySpeaking = (entry: WordDetailEntry): boolean => tts.playingKey.value === entrySpeakKey(entry);
+const isEntrySynthesizing = (entry: WordDetailEntry): boolean => tts.synthesizingKey.value === entrySpeakKey(entry);
+
+const entrySpeakDisabled = (entry: WordDetailEntry): boolean =>
+  !entrySpeakText(entry) || (tts.engineOffline.value && !isEntrySpeaking(entry) && !isEntrySynthesizing(entry));
+
+const entrySpeakTitle = (entry: WordDetailEntry): string => {
+  if (!entrySpeakText(entry)) {
+    return '该词条没有可朗读的文本';
+  }
+  if (isEntrySpeaking(entry) || isEntrySynthesizing(entry)) {
+    return '停止朗读';
+  }
+  if (tts.engineOffline.value) {
+    return 'TTS 引擎未连接，请到设置页启动';
+  }
+  return `朗读「${entry.expression}」`;
+};
+
+const onSpeakEntry = (entry: WordDetailEntry): void => {
+  const key = entrySpeakKey(entry);
+  const text = entrySpeakText(entry);
+  if (!key || !text) {
+    return;
+  }
+  // 卸载时按这个 key 收尾（弹窗关闭 = 本次朗读的上下文收走）。
+  activeSpeakKey = key;
+  void tts.speak(text, key, 'word');
 };
 
 /** App 主题由根组件同步到 <html data-theme>（见 App.vue），弹窗 Teleport 到 body 仍可读取。 */

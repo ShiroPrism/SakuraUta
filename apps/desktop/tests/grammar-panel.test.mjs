@@ -1563,8 +1563,9 @@ test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐�
     '总览只消费 learning active id'
   );
   assert.match(panelSource, /type GrammarView = 'overview' \| 'detail'/);
-  assert.match(panelSource, /const view = ref<GrammarView>\('overview'\)/);
-  assert.match(panelSource, /const selectedBlockId = ref<string \| null>\(null\)/);
+  assert.match(panelSource, /const view = ref<GrammarView>\(restoredView\.view\)/);
+  assert.match(panelSource, /const selectedBlockId = ref<string \| null>\(restoredView\.blockId\)/);
+  assert.match(panelSource, /readGrammarPanelView\(analysisIdentity\.value\)/, '挂载时必须尝试恢复浏览位置');
   assert.match(panelSource, /v-show="view === 'overview'"/, '总览必须保持挂载以恢复滚动位置');
   assert.match(panelSource, /v-if="view === 'detail' && selectedBlock"/);
   assert.match(panelSource, /@select-block="openBlockDetail"/);
@@ -2032,7 +2033,18 @@ test('导航与 preview ownership：总览保持挂载，返回/重置/卸载均
     /if \(stillOurs\) \{[\s\S]*props\.stopShadowReading\(\)/,
     '停滞的 metadata probe 必须有界取消且主播放不受影响'
   );
-  assert.match(panelSource, /watch\(analysisIdentity, resetToOverview\)/);
+  assert.match(panelSource, /watch\(analysisIdentity, applyIdentityView\)/);
+  assert.match(panelSource, /readGrammarPanelView\(identity\)/, '身份变化必须按快照恢复（同分析保留详情）');
+  assert.match(
+    panelSource,
+    /writeGrammarPanelView\(identity, view\.value, selectedBlockId\.value\)/,
+    '浏览位置变化必须写入快照'
+  );
+  assert.doesNotMatch(
+    panelSource,
+    /watch\(analysisIdentity, resetToOverview\)/,
+    '页签卸载 / 重新打开不得无条件回到一级列表'
+  );
   assert.match(panelSource, /watch\(analysis, \(nextAnalysis, previousAnalysis\)[\s\S]*resetToOverview\(\)/);
   assert.match(panelSource, /watch\(panelState, \(nextState\)[\s\S]*nextState !== 'ready'[\s\S]*resetToOverview\(\)/);
   assert.match(

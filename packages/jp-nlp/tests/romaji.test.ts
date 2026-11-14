@@ -7,7 +7,7 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPerTokenRomajiText, formatKanaAsSpacedRomaji } from '../src/romaji.js';
+import { buildPerTokenRomajiText, containsJapaneseScript, formatKanaAsSpacedRomaji } from '../src/romaji.js';
 
 test('buildPerTokenRomajiText: 每个 token 整词转换，单空格连接', () => {
   assert.equal(
@@ -69,4 +69,13 @@ test('buildPerTokenRomajiText: 空输入返回 undefined', () => {
 
 test('formatKanaAsSpacedRomaji: 仍是逐假名单位口径（滚动歌词的服务面，不得被本次改动波及）', () => {
   assert.equal(formatKanaAsSpacedRomaji('しんぱい'), 'shi n pa i');
+});
+
+test('containsJapaneseScript: 纯拉丁 / 韩文行不产生罗马音行（防原文二次显示）', () => {
+  assert.equal(containsJapaneseScript('Blinding lights are fading out from the night'), false);
+  assert.equal(containsJapaneseScript('안녕하세요'), false);
+  assert.equal(containsJapaneseScript('Hello, world!'), false);
+  assert.equal(containsJapaneseScript('Yeah そう'), true);
+  assert.equal(containsJapaneseScript('閃光'), true);
+  assert.equal(containsJapaneseScript('カタカナ'), true);
 });

@@ -96,6 +96,7 @@
     <LyricsMetadataPanel
       v-show="lyricPanelMode === 'metadata'"
       :is-active="lyricPanelMode === 'metadata'"
+      :is-playing="isPlaying"
       :metadata="lyricsMetadata"
       :is-loading="isLyricsMetadataLoading"
       :error="lyricsMetadataError"
@@ -228,6 +229,8 @@ interface Point {
 
 interface Props {
   lyricPanelMode: 'timeline' | 'metadata';
+  /** 当前媒体是否在播：元信息面板的播放跟随只在播放中生效。 */
+  isPlaying: boolean;
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
   displayedSongLines: DisplayLyricLine[];

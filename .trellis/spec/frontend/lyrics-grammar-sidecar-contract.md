@@ -183,7 +183,12 @@ type GrammarSidecarResult =
   first active learning block in document order and scroll the detail body to
   top. Metadata is never a follow target. Auto-switch must not steal keyboard
   focus; use a polite live region on the header. Song change, analysis revision,
-  invalid/stale state, or tab unmount resets to overview and clears selection.
+  or invalid/stale state resets to overview and clears selection. **Tab unmount
+  does not reset**: switching the right-column tab or closing the playback panel
+  preserves the current view and selected block for the same analysis identity
+  (`songId + projectionHash`); remounting restores that detail. The snapshot is
+  session-only (not localStorage) and a different identity falls back to
+  overview.
 - The current block follows without stealing reading position: only scroll when
   every active block is completely outside the viewport; use nearest/minimal
   scrolling, never force-center a large block. A user wheel/pointer/touch
@@ -276,6 +281,7 @@ type GrammarSidecarResult =
 | Block has invalid/non-positive preview range | reader remains available; preview disabled |
 | One line belongs to multiple blocks | all overview rows remain independent and active |
 | User opens a block detail | overview stays mounted; only selected block detail renders |
+| Panel unmounted and reopened for the same analysis | previous detail / block restored (session snapshot) |
 | Long unbroken Sidecar text | wraps inside its grid/flex track; no horizontal overflow |
 | Panel closes and JSON changes outside the app | next open rereads and returns the new state |
 
@@ -327,7 +333,8 @@ pnpm --filter @okashi/desktop build
   `v-html`.
 - Real Electron check: at 1920×1030 and 900×700 in both themes, verify bounded
   overview rows with contained active wash, no horizontal overflow, row → detail
-  → back navigation and focus/scroll restoration; check wide two-column and
+  → back navigation and focus/scroll restoration; detail survives a tab switch
+  and a panel close/reopen for the same analysis, and resets on song change; check wide two-column and
   narrow stacked reading; inspect 500-character unbroken fixture text; preview
   one block while metadata is still pending and verify the left tokenization
   panel has already switched to its first source line; confirm heading/chip/body

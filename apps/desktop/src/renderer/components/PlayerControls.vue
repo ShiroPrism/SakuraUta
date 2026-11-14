@@ -91,9 +91,10 @@
         class="ok-player-controls__icon-btn"
         :class="{ 'is-open': isVolumePopoverVisible }"
         type="button"
-        aria-label="音量"
-        :aria-expanded="isVolumePopoverVisible"
+        :aria-label="volume <= 0 ? '取消静音' : '静音'"
+        :title="volume <= 0 ? '取消静音' : '静音'"
         @mousedown.prevent
+        @click="toggleMute"
       >
         <VolumeX v-if="volume <= 0" :size="18" />
         <Volume1 v-else-if="volume < 0.5" :size="18" />
@@ -123,7 +124,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from '@lucide/vue';
 
 interface Props {
@@ -168,6 +169,27 @@ const isPlaybackRateFocused = ref(false);
 
 const isVolumePopoverVisible = computed(() => isVolumeHovered.value || isVolumeFocused.value);
 const isPlaybackRatePopoverVisible = computed(() => isPlaybackRateHovered.value || isPlaybackRateFocused.value);
+
+/**
+ * 音量图标点击 = 静音 / 取消静音。
+ *
+ * 静音前的非零音量要记住（滑杆 / 滚轮降到 0 也算），取消静音时回到它；
+ * 从未有过非零音量时给一个 80% 的合理默认。音量仍是全局唯一主控（ADR-0031），
+ * 这里只发 `volume-change`，不另存第二份状态。
+ */
+const lastNonZeroVolume = ref(props.volume > 0 ? props.volume : 0.8);
+watch(
+  () => props.volume,
+  (value) => {
+    if (value > 0) {
+      lastNonZeroVolume.value = value;
+    }
+  }
+);
+
+const toggleMute = () => {
+  emit('volume-change', props.volume > 0 ? 0 : lastNonZeroVolume.value);
+};
 
 const volumeControlRef = ref<HTMLElement | null>(null);
 const playbackRateControlRef = ref<HTMLElement | null>(null);

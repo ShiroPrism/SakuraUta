@@ -19,14 +19,29 @@
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
         class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-border-emphasis)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+        :aria-label="isNowPlayingOpen ? '收起播放面板' : '打开播放面板'"
+        :aria-expanded="isNowPlayingOpen"
+        @pointerenter="isCoverHovered = true"
+        @pointerleave="isCoverHovered = false"
+        @focus="onCoverFocus"
+        @blur="isCoverFocused = false"
         @click="$emit('toggle-now-playing')"
       >
         <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
         <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
           <component :is="mediaKind === 'video' ? Video : Music" :size="20" />
         </div>
+        <!-- 关闭态：悬浮 / 键盘聚焦时浮出「上拉打开」提示。 -->
         <span
-          v-if="isNowPlayingOpen"
+          v-if="showCoverOpenHint"
+          class="ok-now-playing-hint pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45"
+          aria-hidden="true"
+        >
+          <ChevronUp class="ok-now-playing-hint__icon" :size="24" />
+        </span>
+        <!-- 打开态：箭头向下，提示点击收起。 -->
+        <span
+          v-else-if="isNowPlayingOpen"
           class="ok-now-playing-hint pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45"
           aria-hidden="true"
         >
@@ -88,7 +103,8 @@
 </template>
 
 <script setup lang="ts">
-import { ChevronDown, ListMusic, Music, Video } from '@lucide/vue';
+import { computed, ref } from 'vue';
+import { ChevronDown, ChevronUp, ListMusic, Music, Video } from '@lucide/vue';
 import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
 import MediaKindBadge from '../MediaKindBadge.vue';
@@ -118,7 +134,24 @@ interface Props {
   isQueueTabActive: boolean;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+/** 封面悬浮 / 键盘聚焦时才浮出「上拉打开」提示（面板已打开时由向下的箭头接管）。 */
+const isCoverHovered = ref(false);
+const isCoverFocused = ref(false);
+const showCoverOpenHint = computed(() => !props.isNowPlayingOpen && (isCoverHovered.value || isCoverFocused.value));
+
+/**
+ * 只把「键盘可见焦点」算作提示来源。
+ *
+ * 鼠标点击封面也会让它获得焦点，而这条焦点在面板打开 → 关闭后仍留在按钮上；
+ * 若只看 `focus`，关闭面板后向上箭头会常亮（不再随悬浮消失）。Chromium 对鼠标点击
+ * 不匹配 `:focus-visible`，键盘 Tab 才会匹配，正好把两种输入分开。
+ */
+const onCoverFocus = (event: FocusEvent) => {
+  const target = event.currentTarget;
+  isCoverFocused.value = target instanceof HTMLElement && target.matches(':focus-visible');
+};
 
 defineEmits<{
   seek: [event: Event];

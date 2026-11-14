@@ -120,8 +120,11 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     // 必须在任何 await 之前读 currentTarget：事件派发结束后该字段会被置空。
     const target = event.currentTarget as HTMLElement;
     const rect = target.getBoundingClientRect();
+    // 横向锚定鼠标位置：词频表的整行都是点击区，用元素左边缘会让弹窗永远贴在表格最左侧。
+    // 键盘触发（Enter / Space）没有指针坐标（clientX = 0），退回元素左边缘。
+    const anchorX = event.clientX > 0 ? event.clientX : rect.left;
     wordPopupPosition.value = {
-      x: rect.left,
+      x: anchorX,
       y: rect.bottom + 8
     };
 

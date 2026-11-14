@@ -69,7 +69,7 @@
           :value="inputText"
           rows="5"
           spellcheck="false"
-          placeholder="例：悔い改めて。&#10;やりますね。"
+          placeholder="例：やりますね。&#10;悔い改めて。"
           aria-label="待分词文本"
           class="tokenizer-textarea mt-3 min-h-[160px] w-full flex-none resize-none rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 font-mono text-sm leading-relaxed text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring"
           @input="emit('update:inputText', ($event.target as HTMLTextAreaElement).value)"

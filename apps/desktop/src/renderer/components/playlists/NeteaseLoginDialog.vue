@@ -4,7 +4,7 @@
       class="my-0 flex max-h-[calc(100vh-2rem)] min-h-0 flex-col overflow-hidden p-0 sm:max-w-[560px]"
       :aria-describedby="undefined"
     >
-      <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-3.5 pr-14">
+      <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-4 pr-14">
         <DialogTitle class="text-[var(--ok-text-primary)]">网易云账号</DialogTitle>
         <DialogDescription class="text-sm text-[var(--ok-text-muted)]">
           扫码登录后可读取自己的歌单与红心单曲；登录态只保存在本机。

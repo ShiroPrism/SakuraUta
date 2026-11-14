@@ -4,7 +4,7 @@
       class="my-0 flex max-h-[calc(100vh-2rem)] min-h-0 flex-col overflow-hidden p-0 sm:max-w-[760px]"
       :aria-describedby="undefined"
     >
-      <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-3.5 pr-14">
+      <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-4 pr-14">
         <DialogTitle class="text-[var(--ok-text-primary)]">添加在线歌单</DialogTitle>
         <DialogDescription class="text-sm text-[var(--ok-text-muted)]">
           粘贴网易云歌单链接或 ID 导入；账号歌单在「网易云账号」弹窗中导入与同步。关闭弹窗不会中断正在运行的导入。

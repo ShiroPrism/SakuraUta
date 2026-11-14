@@ -22,7 +22,12 @@
           <ClearInputButton v-if="filterQuery" label="清空筛选" @clear="filterQuery = ''" />
         </div>
 
-        <Select :model-value="sortField" @update:model-value="selectSort">
+        <Select
+          :model-value="sortField"
+          :open="isSortMenuOpen"
+          @update:open="onSortMenuOpenChange"
+          @update:model-value="selectSort"
+        >
           <SelectTrigger aria-label="排序方式" class="rounded-[10px]">
             <component :is="currentSortIcon" class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
             <span class="flex w-[80px] items-center gap-1 text-left">
@@ -366,7 +371,22 @@ function emitPlay(song: SongListRow) {
   emit('play', { song, visibleSongs: [...filteredSongs.value] });
 }
 
+// 排序菜单的展开状态由本组件持有：**面板内点选项 / 切换升降序都不关闭**，
+// 只有点击外部、Esc 或再点触发器才收起（reka 默认在选中后立刻 close）。
+const isSortMenuOpen = ref(false);
+let keepSortMenuOpenOnClose = false;
+
+function onSortMenuOpenChange(open: boolean) {
+  if (!open && keepSortMenuOpenOnClose) {
+    // 这一次 close 是"选中条目"触发的：不跟随，保持面板展开以便连续切换。
+    keepSortMenuOpenOnClose = false;
+    return;
+  }
+  isSortMenuOpen.value = open;
+}
+
 function selectSort(value: unknown) {
+  keepSortMenuOpenOnClose = true;
   const field = value as SortField;
   if (sortField.value === field) {
     sortOrder.value = sortOrder.value === 'asc' ? 'desc' : 'asc';

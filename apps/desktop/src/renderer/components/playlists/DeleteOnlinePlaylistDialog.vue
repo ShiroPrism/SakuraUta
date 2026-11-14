@@ -4,7 +4,7 @@
       class="my-0 flex max-h-[calc(100vh-2rem)] min-h-0 flex-col overflow-hidden p-0 sm:max-w-[460px]"
       :aria-describedby="undefined"
     >
-      <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-3.5 pr-14">
+      <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-4 pr-14">
         <DialogTitle class="text-[var(--ok-text-primary)]">删除在线歌单</DialogTitle>
         <DialogDescription class="text-sm text-[var(--ok-text-muted)]">
           只移除在线歌单记录，不会删除本地曲库文件或播放缓存。
@@ -20,7 +20,7 @@
         <p v-if="error" class="text-xs leading-5 text-[var(--ok-danger)]" role="alert">{{ error }}</p>
       </div>
 
-      <DialogFooter class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-3 sm:flex-row sm:justify-end">
+      <DialogFooter class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-4 sm:flex-row sm:justify-end">
         <Button variant="secondary" size="sm" :disabled="isDeleting" @click="requestClose">取消</Button>
         <Button
           variant="destructive"

@@ -1,0 +1,4 @@
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "视频命中试听、画面宿主与舞台尺寸的回归项"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "VideoPlaybackPanel 组件与组合根注入面"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "模块级单例状态与组件本地状态的 ownership"}
+{"file": "docs/adr/0061-video-playing-surface-single-element.md", "reason": "本任务的决策与后果记录"}

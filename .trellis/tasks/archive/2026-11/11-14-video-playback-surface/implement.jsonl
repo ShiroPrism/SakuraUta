@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "搜索命中试听与视频画面单一元素的边界纪律（ADR-0061 已回写）"}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "composable 输出设置落点与单元素的接线约定"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "桌面端改动质量门禁与验证口径"}
+{"file": ".trellis/tasks/11-14-video-playback-surface/research/root-cause.md", "reason": "三处根因、DOM 搬运实测与同源起播时长回归的证据"}

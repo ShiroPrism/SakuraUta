@@ -102,6 +102,20 @@
           <Repeat2 v-else class="h-3.5 w-3.5" />
           {{ isShadowActiveForSelected && shadowIsLooping ? '停止循环' : '循环所选' }}
         </button>
+        <!-- 朗读（TTS）与上面的原曲动作分组：文案用「朗读」，播放中变「停止朗读」。 -->
+        <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
+        <button
+          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          :disabled="selectedLineKeys.size === 0 || (tts.engineOffline.value && !isReadingSelected)"
+          :aria-pressed="isReadingSelected"
+          :title="readingSelectedTitle"
+          @click="speakSelected"
+        >
+          <LoaderCircle v-if="isReadingSelectedSynthesizing" class="h-3.5 w-3.5 animate-spin" />
+          <Square v-else-if="isReadingSelected" class="h-3.5 w-3.5" />
+          <Volume2 v-else class="h-3.5 w-3.5" />
+          {{ isReadingSelected ? '停止朗读' : '朗读所选' }}
+        </button>
         <button
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
@@ -168,6 +182,7 @@
               :key="buildEntryKey(entry, entryIndex)"
               :data-located-entry="isLocatedEntry(entry) ? 'true' : undefined"
               :data-current-entry="isCurrentEntry(entry) ? 'true' : undefined"
+              :data-read-entry="isEntryReadActive(entry, entryIndex) ? 'true' : undefined"
               :aria-current="isCurrentEntry(entry) || isLocatedEntry(entry) ? 'true' : undefined"
               class="group rounded-[10px] border px-3 py-2 transition-colors"
               :class="[entryRowClass(entry, entryIndex), isMultiSelectEnabled ? 'cursor-pointer' : '']"
@@ -208,6 +223,12 @@
                       当前句
                     </span>
                     <span
+                      v-if="isEntryReadActive(entry, entryIndex)"
+                      class="self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
+                    >
+                      朗读中
+                    </span>
+                    <span
                       v-else-if="isLocatedEntry(entry)"
                       class="self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
@@ -236,6 +257,12 @@
                       class="ml-2 inline-block rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 align-middle text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
                       {{ selectedEntryLabel ?? '命中' }}
+                    </span>
+                    <span
+                      v-if="isEntryReadActive(entry, entryIndex)"
+                      class="ml-2 inline-block rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 align-middle text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
+                    >
+                      朗读中
                     </span>
                   </p>
                   <p
@@ -294,6 +321,22 @@
                     />
                     <Repeat2 v-else class="h-3.5 w-3.5" />
                   </button>
+                  <!-- 朗读（TTS）与原曲动作用分隔线分组：图标（Volume2 vs Play）、文案（朗读 vs 播放）双重区分。 -->
+                  <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
+                  <button
+                    class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+                    :class="readButtonClass(entry, entryIndex)"
+                    :disabled="
+                      !entry.rawText.trim() || (tts.engineOffline.value && !isEntryReadActive(entry, entryIndex))
+                    "
+                    :title="readButtonTitle(entry, entryIndex)"
+                    :aria-label="readButtonTitle(entry, entryIndex)"
+                    @click.stop="toggleEntrySpeak(entry, entryIndex)"
+                  >
+                    <LoaderCircle v-if="isEntryReadSynthesizing(entry, entryIndex)" class="h-3.5 w-3.5 animate-spin" />
+                    <Square v-else-if="isEntryReadActive(entry, entryIndex)" class="h-3.5 w-3.5" />
+                    <Volume2 v-else class="h-3.5 w-3.5" />
+                  </button>
                   <button
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
                     :title="perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制此句'"
@@ -326,11 +369,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, computed, nextTick, onBeforeUnmount, onDeactivated } from 'vue';
-import { Check, Copy, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
+import { ref, watch, computed, nextTick, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
+import { Check, Copy, LoaderCircle, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import { useTtsPlayer, type TtsSpeechLine } from '../composables/useTtsPlayer.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import { buildSelectedLineSegments } from '../utils/lyricLines.js';
@@ -464,6 +508,10 @@ const isCurrentEntry = (entry: { time: number }): boolean =>
  * 依据 DESIGN.md「选中/激活 = brand-subtle 底 + brand-text 文本 + 可选 1px brand-muted 边，不用彩色侧边竖条」。
  */
 const entryRowClass = (entry: { time: number; rawText: string }, index: number) => {
+  // 朗读（TTS）活动行的优先级最高：此刻听到的就是它，不能与「原曲当前句」混淆。
+  if (isEntryReadActive(entry, index)) {
+    return 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]';
+  }
   if (isCurrentEntry(entry) || isLocatedEntry(entry)) {
     return 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]';
   }
@@ -705,6 +753,190 @@ const loopSelected = () => {
   props.loopMultipleSegments(segments, SELECTED_MULTI_KEY);
 };
 
+// ── 朗读（TTS，ADR-0037 决策 7）────────────────────────────────────────────────
+// 逐行朗读 + 「朗读所选」队列。行 key 前缀含 songId：换歌即换 key，旧播放态不会残留。
+const tts = useTtsPlayer();
+
+const readKeyPrefix = computed(() => (props.metadata ? `meta:${props.metadata.songId}:` : ''));
+const metaQueueKey = computed(() => (props.metadata ? `queue:meta:${props.metadata.songId}` : ''));
+
+const buildSpeakKey = (entry: { time: number; rawText: string }, index: number): string => {
+  const prefix = readKeyPrefix.value;
+  return prefix ? `${prefix}${buildEntryKey(entry, index)}` : '';
+};
+
+const isEntryReadActive = (entry: { time: number; rawText: string }, index: number): boolean => {
+  const key = buildSpeakKey(entry, index);
+  return key !== '' && tts.activeLineKey.value === key;
+};
+
+const isEntryReadSynthesizing = (entry: { time: number; rawText: string }, index: number): boolean => {
+  const key = buildSpeakKey(entry, index);
+  return isEntryReadActive(entry, index) && tts.synthesizingKey.value.startsWith(key);
+};
+
+const readButtonClass = (entry: { time: number; rawText: string }, index: number): string =>
+  isEntryReadActive(entry, index)
+    ? 'border-[color-mix(in_srgb,var(--ok-brand-text)_58%,transparent)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
+    : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]';
+
+const readButtonTitle = (entry: { time: number; rawText: string }, index: number): string => {
+  if (!entry.rawText.trim()) {
+    return '这一行没有可朗读的文本';
+  }
+  if (isEntryReadActive(entry, index)) {
+    return '停止朗读';
+  }
+  if (tts.engineOffline.value) {
+    return 'TTS 引擎未连接，请到设置页启动';
+  }
+  return '朗读此句';
+};
+
+const toggleEntrySpeak = (entry: { time: number; rawText: string }, index: number): void => {
+  const key = buildSpeakKey(entry, index);
+  if (!key || !entry.rawText.trim()) {
+    return;
+  }
+  // 同一行再点 = 停止（含队列中的当前行）；另一行 = 切换为只读该行（speak 会清队列）。
+  if (isEntryReadActive(entry, index)) {
+    tts.stop();
+    return;
+  }
+  void tts.speak(entry.rawText, key, 'line');
+};
+
+const isReadingSelected = computed(() => tts.isQueueActive.value && tts.activeQueueKey.value === metaQueueKey.value);
+const isReadingSelectedSynthesizing = computed(() => isReadingSelected.value && tts.synthesizingKey.value !== '');
+const readingSelectedTitle = computed(() => {
+  if (isReadingSelected.value) {
+    return '停止朗读';
+  }
+  if (tts.engineOffline.value) {
+    return 'TTS 引擎未连接，请到设置页启动';
+  }
+  return '按时间轴顺序朗读选中行';
+});
+
+/** 朗读所选：按时间轴顺序单次朗读（不循环）；空行跳过。 */
+const speakSelected = (): void => {
+  if (!props.metadata) {
+    return;
+  }
+  if (isReadingSelected.value) {
+    tts.stopQueue();
+    return;
+  }
+
+  const lines: TtsSpeechLine[] = [];
+  props.metadata.entries.forEach((entry, index) => {
+    if (!selectedLineKeys.value.has(buildEntryKey(entry, index))) {
+      return;
+    }
+    if (!entry.rawText.trim()) {
+      return;
+    }
+    lines.push({ text: entry.rawText, lineKey: buildSpeakKey(entry, index) });
+  });
+  if (lines.length === 0) {
+    return;
+  }
+  // 新一次朗读开始：恢复自动跟随（上一次朗读时用户可能手动滚过）。
+  hasManualScrollIntent = false;
+  void tts.speakLines(lines, 'line', metaQueueKey.value);
+};
+
+/**
+ * 朗读活动行的跟随滚动。
+ *
+ * 与定位条目共用同一套平滑滚动助手与「用户已手动滚动」标记；但计时器独立，
+ * 避免朗读跟随与搜索定位的延时重试互相取消。
+ */
+let readCenteringTimers: number[] = [];
+
+const clearReadCenteringTimers = (): void => {
+  for (const timer of readCenteringTimers) {
+    window.clearTimeout(timer);
+  }
+  readCenteringTimers = [];
+};
+
+const centerReadEntry = (): void => {
+  const scroller = scrollerRef.value;
+  if (!scroller) {
+    return;
+  }
+  const target = scroller.querySelector<HTMLElement>('[data-read-entry="true"]');
+  if (!target) {
+    return;
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const targetTopInScroller = targetRect.top - scrollerRect.top + scroller.scrollTop;
+  const desiredTop = targetTopInScroller - (scroller.clientHeight - targetRect.height) / 2;
+  const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const clampedTop = Math.min(Math.max(0, desiredTop), maxTop);
+
+  if (Math.abs(scroller.scrollTop - clampedTop) <= CENTER_TOLERANCE_PX) {
+    return;
+  }
+
+  cancelSmoothScroll(scroller);
+  smoothScrollTo(scroller, clampedTop);
+};
+
+const scheduleCenterReadEntry = (): void => {
+  clearReadCenteringTimers();
+  void nextTick(() => {
+    if (!hasManualScrollIntent) {
+      centerReadEntry();
+    }
+  });
+  for (const delay of [140, 380]) {
+    readCenteringTimers.push(
+      window.setTimeout(() => {
+        if (!hasManualScrollIntent) {
+          centerReadEntry();
+        }
+      }, delay)
+    );
+  }
+};
+
+watch(
+  () => tts.activeLineKey.value,
+  (key) => {
+    if (!key || !readKeyPrefix.value || !key.startsWith(readKeyPrefix.value)) {
+      return;
+    }
+    scheduleCenterReadEntry();
+  }
+);
+
+/** 本面板是否持有当前朗读（队列或单行）：上下文收走时只收自己的，别误伤释义弹窗的朗读。 */
+const ownsReadPlayback = (): boolean => {
+  if (!props.metadata) {
+    return false;
+  }
+  if (isReadingSelected.value) {
+    return true;
+  }
+  return tts.activeLineKey.value.startsWith(readKeyPrefix.value);
+};
+
+onMounted(() => {
+  // 面板挂载时对齐一次引擎在线状态（按钮置灰判据）。
+  void tts.refreshEngineState();
+});
+
+onBeforeUnmount(() => {
+  clearReadCenteringTimers();
+  if (ownsReadPlayback()) {
+    tts.abandon();
+  }
+});
+
 const copyLine = async (
   entry: { timestampLabel: string; time: number; rawText: string; translationText?: string; romajiText?: string },
   index: number
@@ -789,6 +1021,10 @@ watch(
     perLineCopyLabel.value = {};
     props.stopShadowReading();
     dismissWordPopup();
+    // 换歌是上下文变化：上一条的朗读必须停掉且不恢复（「meta:」前缀只属于本面板）。
+    if (tts.activeLineKey.value.startsWith('meta:')) {
+      tts.abandon();
+    }
   }
 );
 
@@ -798,12 +1034,16 @@ watch(
   () => props.metadata?.songId,
   () => dismissWordPopup()
 );
-// 右栏用 v-show 复用（切「滚动歌词 / 段落解析」不卸载），页签走掉也要把 body 上的词卡收走。
+// 右栏用 v-show 复用（切「滚动歌词 / 段落解析」不卸载），页签走掉也要把 body 上的词卡收走，
+// 并停掉本面板发起的朗读（上下文收走 = 不恢复，与 ADR-0034 路径 3/4/5 一致）。
 watch(
   () => props.isActive,
   (active) => {
     if (active === false) {
       dismissWordPopup();
+      if (ownsReadPlayback()) {
+        tts.abandon();
+      }
     }
   }
 );
@@ -812,6 +1052,11 @@ watch(
   () => props.selectedEntryTime,
   () => dismissWordPopup()
 );
-onDeactivated(() => dismissWordPopup());
+onDeactivated(() => {
+  dismissWordPopup();
+  if (ownsReadPlayback()) {
+    tts.abandon();
+  }
+});
 onBeforeUnmount(() => dismissWordPopup());
 </script>

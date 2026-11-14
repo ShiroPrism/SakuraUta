@@ -1,8 +1,15 @@
 <template>
-  <div class="flex items-start gap-3 px-4 py-2.5">
-    <!-- 行号：与输入行序严格对齐（空行也占一行） -->
-    <span class="w-6 shrink-0 pt-1.5 text-right text-[11px] tabular-nums text-[var(--ok-text-muted)]">
-      {{ lineIndex + 1 }}
+  <div
+    class="flex items-start gap-3 px-4 py-2.5 transition-colors"
+    :class="isReadActive ? 'bg-[var(--ok-brand-subtle)]' : ''"
+    :data-read-active="isReadActive ? 'true' : undefined"
+  >
+    <!-- 行号：与输入行序严格对齐（空行也占一行）；朗读活动行直接以「朗读中」替换行号 -->
+    <span
+      class="w-6 shrink-0 whitespace-nowrap pt-1.5 text-right text-[11px] tabular-nums"
+      :class="isReadActive ? 'font-medium text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'"
+    >
+      {{ isReadActive ? '朗读中' : lineIndex + 1 }}
     </span>
 
     <div class="min-w-0 flex-1">
@@ -22,6 +29,19 @@
       <TokenPillFlow v-else :tokens="tokens" @select="(token, event) => emit('select', token, event)" />
     </div>
 
+    <!-- 朗读（TTS）：行尾动作位，与语种标签同侧 -->
+    <button
+      class="mt-0.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+      :disabled="speakDisabled"
+      :title="speakTitle"
+      :aria-label="speakTitle"
+      @click="emit('speak')"
+    >
+      <LoaderCircle v-if="readState === 'synthesizing'" class="size-3.5 animate-spin" />
+      <Square v-else-if="readState === 'playing'" class="size-3.5" />
+      <Volume2 v-else class="size-3.5" />
+    </button>
+
     <!-- 该行路由到的语种：只读展示引擎判断，页面不提供覆写 -->
     <span
       v-if="lang"
@@ -34,6 +54,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
 import TokenPillFlow from './TokenPillFlow.vue';
@@ -43,12 +64,19 @@ interface Props {
   text: string;
   lang: TokenLang | null;
   tokens: TokenDetail[];
+  /** 本行朗读态：合成中 / 播放中 / 空闲（朗读队列与单行共用）。 */
+  readState: 'idle' | 'synthesizing' | 'playing';
+  /** 本行是否当前朗读活动行（高亮 + 「朗读中」标记）。 */
+  isReadActive: boolean;
+  speakDisabled: boolean;
+  speakTitle: string;
 }
 
 const props = defineProps<Props>();
 
 const emit = defineEmits<{
   select: [token: TokenDetail, event: MouseEvent];
+  speak: [];
 }>();
 
 const isBlankLine = computed(() => props.text.trim().length === 0);

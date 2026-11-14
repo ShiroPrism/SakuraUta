@@ -70,6 +70,14 @@ export interface TtsVoicesResponse {
 /** 朗读类别：单词（合成文本 = reading 假名）/ 整句（合成文本 = 原文）。 */
 export type TtsSpeakKind = 'word' | 'line';
 
+/**
+ * 单次合成文本上限（字符）。
+ *
+ * `POST /api/tts/speak` 的校验与 renderer 的超长切块共用这一份：
+ * 上限只在 main 校验、renderer 另写一份，会出现"界面按 800 切、后端按 500 拒"的分叉。
+ */
+export const TTS_MAX_SPEAK_TEXT_LENGTH = 500;
+
 /** `POST /api/tts/speak` 的请求；成功时响应为音频二进制（`audio/wav` / `audio/mpeg`）。 */
 export interface TtsSpeakRequest {
   text: string;

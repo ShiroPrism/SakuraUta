@@ -69,7 +69,7 @@
           :value="inputText"
           rows="5"
           spellcheck="false"
-          placeholder="例：食べる、走る。&#10;まだ夢の中で"
+          placeholder="例：悔い改めて。&#10;やりますね。"
           aria-label="待分词文本"
           class="tokenizer-textarea mt-3 min-h-[160px] w-full flex-none resize-none rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 font-mono text-sm leading-relaxed text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring"
           @input="emit('update:inputText', ($event.target as HTMLTextAreaElement).value)"
@@ -115,6 +115,20 @@
           </Tabs>
 
           <div class="flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              :disabled="speakAllDisabled"
+              :aria-pressed="isReadingAll"
+              :title="speakAllTitle"
+              :class="brandStateClass(isReadingAll)"
+              @click="toggleSpeakAll"
+            >
+              <LoaderCircle v-if="isReadingAllSynthesizing" class="animate-spin" />
+              <Square v-else-if="isReadingAll" />
+              <Volume2 v-else />
+              {{ speakAllLabel }}
+            </Button>
+
             <Button
               variant="secondary"
               :aria-pressed="hideSymbols"
@@ -206,6 +220,9 @@
             v-if="activeTab === 'flow'"
             ref="flowScrollRef"
             class="ok-scroll min-h-0 flex-1 divide-y divide-[var(--ok-divider)] overflow-y-auto"
+            @wheel="markManualReadScroll"
+            @pointerdown="markManualReadScroll"
+            @touchstart="markManualReadScroll"
           >
             <TokenLineFlow
               v-for="line in displayLines"
@@ -214,7 +231,12 @@
               :text="line.text"
               :lang="line.lang"
               :tokens="line.tokens"
+              :read-state="readStateFor(line)"
+              :is-read-active="isReadActiveLine(line)"
+              :speak-disabled="speakDisabledFor(line)"
+              :speak-title="speakTitleFor(line)"
               @select="(token, event) => emit('select-token', token, event)"
+              @speak="speakLine(line)"
             />
           </div>
 
@@ -236,7 +258,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import {
   BookOpen,
   Copy,
@@ -249,8 +271,10 @@ import {
   ListTree,
   LoaderCircle,
   ScanText,
+  Square,
   Table2,
-  TriangleAlert
+  TriangleAlert,
+  Volume2
 } from '@lucide/vue';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
@@ -261,7 +285,9 @@ import TokenLineFlow from '../components/tokenizer/TokenLineFlow.vue';
 import TokenTable from '../components/tokenizer/TokenTable.vue';
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import type { DisplayLine, TokenTableRow } from '../composables/useTokenizer.js';
+import { useTtsPlayer, type TtsSpeechLine } from '../composables/useTtsPlayer.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
 interface Props {
   inputText: string;
@@ -310,6 +336,194 @@ const emit = defineEmits<{
 const activeTab = ref<'flow' | 'table'>('flow');
 const flowScrollRef = ref<HTMLElement | null>(null);
 useScrollRestore(flowScrollRef);
+
+// ── 朗读（TTS，ADR-0037 决策 7）────────────────────────────────────────────────
+// 单行朗读 + 「朗读全文」队列。全部状态在模块级单例里，页面只做身份映射与跟随滚动。
+const tts = useTtsPlayer();
+const TOKENIZER_QUEUE_KEY = 'queue:tokenizer';
+
+/** 行 key 含行号与原文：重新分析后原文变化即换 key，旧播放态不会残留。 */
+const lineSpeakKey = (line: DisplayLine): string => `tok:${line.lineIndex}:${line.text}`;
+
+const readableLines = computed(() => props.displayLines.filter((line) => line.text.trim().length > 0));
+
+const isReadActiveLine = (line: DisplayLine): boolean => lineSpeakKey(line) === tts.activeLineKey.value;
+
+const readStateFor = (line: DisplayLine): 'idle' | 'synthesizing' | 'playing' => {
+  if (!isReadActiveLine(line)) {
+    return 'idle';
+  }
+  return tts.synthesizingKey.value !== '' ? 'synthesizing' : 'playing';
+};
+
+const speakDisabledFor = (line: DisplayLine): boolean =>
+  !line.text.trim() || (tts.engineOffline.value && !isReadActiveLine(line));
+
+const speakTitleFor = (line: DisplayLine): string => {
+  if (!line.text.trim()) {
+    return '这一行没有可朗读的文本';
+  }
+  if (isReadActiveLine(line)) {
+    return '停止朗读';
+  }
+  if (tts.engineOffline.value) {
+    return 'TTS 引擎未连接，请到设置页启动';
+  }
+  return '朗读此句';
+};
+
+const speakLine = (line: DisplayLine): void => {
+  const text = line.text.trim();
+  if (!text) {
+    return;
+  }
+  // 同一行再点 = 停止；另一行 = 切换为只读该行（speak 会清掉全文队列）。
+  if (isReadActiveLine(line)) {
+    tts.stop();
+    return;
+  }
+  void tts.speak(text, lineSpeakKey(line), 'line');
+};
+
+const isReadingAll = computed(() => tts.isQueueActive.value && tts.activeQueueKey.value === TOKENIZER_QUEUE_KEY);
+const isReadingAllSynthesizing = computed(() => isReadingAll.value && tts.synthesizingKey.value !== '');
+const speakAllDisabled = computed(
+  () => !props.result || readableLines.value.length === 0 || (tts.engineOffline.value && !isReadingAll.value)
+);
+const speakAllLabel = computed(() =>
+  isReadingAll.value ? `停止朗读（${tts.queueCurrent.value}/${tts.queueTotal.value}）` : '朗读全文'
+);
+const speakAllTitle = computed(() => {
+  if (isReadingAll.value) {
+    return '停止朗读';
+  }
+  if (tts.engineOffline.value) {
+    return 'TTS 引擎未连接，请到设置页启动';
+  }
+  return '按行序连续朗读全部文本（跳过空行）';
+});
+
+let readFollowSuppressed = false;
+let followTimers: number[] = [];
+
+const toggleSpeakAll = (): void => {
+  if (isReadingAll.value) {
+    tts.stopQueue();
+    return;
+  }
+  const lines: TtsSpeechLine[] = readableLines.value.map((line) => ({
+    text: line.text,
+    lineKey: lineSpeakKey(line)
+  }));
+  if (lines.length === 0) {
+    return;
+  }
+  // 新一次朗读开始：恢复自动跟随（上一次朗读时用户可能手动滚过）。
+  readFollowSuppressed = false;
+  void tts.speakLines(lines, 'line', TOKENIZER_QUEUE_KEY);
+};
+
+/*
+ * 当前朗读行的跟随滚动。抑制标记按「一次朗读」作用域置位、下一次朗读开始时复位 ——
+ * 不是全局永久布尔量（component-guidelines 的「用户手动滚动意图」硬要求）；同一轮里
+ * 用户滚过就不再抢滚动。置位时打断在飞的平滑滚动。
+ */
+const clearFollowTimers = (): void => {
+  for (const timer of followTimers) {
+    window.clearTimeout(timer);
+  }
+  followTimers = [];
+};
+
+const markManualReadScroll = (): void => {
+  readFollowSuppressed = true;
+  const scroller = flowScrollRef.value;
+  if (scroller) {
+    cancelSmoothScroll(scroller);
+  }
+};
+
+const centerReadLine = (): void => {
+  const scroller = flowScrollRef.value;
+  if (!scroller || readFollowSuppressed) {
+    return;
+  }
+  const target = scroller.querySelector<HTMLElement>('[data-read-active="true"]');
+  if (!target) {
+    return;
+  }
+
+  const scrollerRect = scroller.getBoundingClientRect();
+  const targetRect = target.getBoundingClientRect();
+  const targetTopInScroller = targetRect.top - scrollerRect.top + scroller.scrollTop;
+  const desiredTop = targetTopInScroller - (scroller.clientHeight - targetRect.height) / 2;
+  const maxTop = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+  const clampedTop = Math.min(Math.max(0, desiredTop), maxTop);
+
+  if (Math.abs(scroller.scrollTop - clampedTop) <= 6) {
+    return;
+  }
+  cancelSmoothScroll(scroller);
+  smoothScrollTo(scroller, clampedTop);
+};
+
+const scheduleCenterReadLine = (): void => {
+  clearFollowTimers();
+  void nextTick(centerReadLine);
+  // 行高会因 token 换行 / 字体晚到而变，补两次有界重试（与元信息面板同纪律）。
+  for (const delay of [140, 380]) {
+    followTimers.push(window.setTimeout(centerReadLine, delay));
+  }
+};
+
+watch(
+  () => tts.activeLineKey.value,
+  (key) => {
+    if (!key.startsWith('tok:')) {
+      return;
+    }
+    if (!props.displayLines.some((line) => lineSpeakKey(line) === key)) {
+      return;
+    }
+    scheduleCenterReadLine();
+  }
+);
+
+/** 本页是否持有当前朗读：上下文收走时只收自己的（不误伤释义弹窗 / 播放面板的朗读）。 */
+const ownsReadPlayback = (): boolean =>
+  tts.activeLineKey.value.startsWith('tok:') ||
+  (tts.isQueueActive.value && tts.activeQueueKey.value === TOKENIZER_QUEUE_KEY);
+
+// 重新分析 = 朗读对象已经不存在：停掉且不恢复（上下文收走）。
+watch(
+  () => props.result,
+  () => {
+    if (ownsReadPlayback()) {
+      tts.abandon();
+    }
+  }
+);
+
+onMounted(() => {
+  void tts.refreshEngineState();
+});
+onActivated(() => {
+  // KeepAlive 页面：回到本页时引擎状态可能已变（用户刚在设置页启动 / 关闭引擎）。
+  void tts.refreshEngineState();
+});
+onDeactivated(() => {
+  clearFollowTimers();
+  if (ownsReadPlayback()) {
+    tts.abandon();
+  }
+});
+onBeforeUnmount(() => {
+  clearFollowTimers();
+  if (ownsReadPlayback()) {
+    tts.abandon();
+  }
+});
+
 const EFFECTIVE_DICTIONARY_VALUE = '__effective__';
 
 const effectiveDictionaryLabel = computed(

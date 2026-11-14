@@ -16,7 +16,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { isTtsError, type SynthesizeResult, type TtsErrorKind } from '@okashi/tts';
 
-import type { TtsEnginesResponse, TtsStatus, TtsVoicesResponse } from '@shared/types/tts.js';
+import {
+  TTS_MAX_SPEAK_TEXT_LENGTH,
+  type TtsEnginesResponse,
+  type TtsStatus,
+  type TtsVoicesResponse
+} from '@shared/types/tts.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 const ENGINES_PATH = '/api/tts/engines';
@@ -26,8 +31,8 @@ const SPEAK_PATH = '/api/tts/speak';
 const CACHE_CLEAR_PATH = '/api/tts/cache/clear';
 
 const MAX_BODY_BYTES = 8 * 1024;
-/** 整句朗读的合成文本上限（字符）；单词远小于此，长句防滥用。 */
-const MAX_SPEAK_TEXT_LENGTH = 500;
+/** 整句朗读的合成文本上限（字符）来自共享契约；单词远小于此，长句防滥用。 */
+const MAX_SPEAK_TEXT_LENGTH = TTS_MAX_SPEAK_TEXT_LENGTH;
 
 export interface TtsHandlerContext {
   getEngines: () => Promise<TtsEnginesResponse>;

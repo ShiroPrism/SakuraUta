@@ -1,0 +1,169 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { nextTick } from 'vue';
+import { useSettings } from '../src/renderer/composables/useSettings.ts';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const renderer = path.join(here, '..', 'src', 'renderer');
+const settings = fs.readFileSync(path.join(renderer, 'composables', 'useSettings.ts'), 'utf8');
+const bindings = fs.readFileSync(path.join(renderer, 'composables', 'useViewBindings.ts'), 'utf8');
+
+test('媒体库草稿标记初始为 false，并覆盖全部目录与 WebDAV 修改入口', () => {
+  assert.match(settings, /const libraryDraftDirty = ref\(false\)/);
+  assert.equal(
+    (settings.match(/libraryDraftDirty\.value = true/g) ?? []).length,
+    8,
+    '音频 / 歌词 / 视频的添加与移除各一处，另加 WebDAV 更新与移除'
+  );
+  assert.match(settings, /libraryDraftDirty,/);
+});
+
+test('后端读取成功与媒体库保存成功都会清除草稿标记', () => {
+  const loadStart = settings.indexOf('const loadBackendSettings');
+  const loadEnd = settings.indexOf('const startRebuildPolling', loadStart);
+  const loadBlock = settings.slice(loadStart, loadEnd);
+  assert.match(loadBlock, /libraryDraftDirty\.value = false/);
+  assert.equal((loadBlock.match(/libraryDraftDirty\.value = false/g) ?? []).length, 1);
+
+  const applyStart = settings.indexOf('const applyLibraryPath');
+  const applyEnd = settings.indexOf('const browseAudioDir', applyStart);
+  const applyBlock = settings.slice(applyStart, applyEnd);
+  assert.match(applyBlock, /libraryDraftDirty\.value = false/);
+  assert.equal((applyBlock.match(/libraryDraftDirty\.value = false/g) ?? []).length, 1);
+});
+
+test('草稿标记经 useViewBindings 投影到设置页', () => {
+  assert.match(bindings, /libraryDirty: settings\.libraryDraftDirty\.value/);
+});
+
+test('草稿标记由媒体库动作实际驱动，并且只在成功读写后清除', async () => {
+  const originalWindow = globalThis.window;
+  const originalFetch = globalThis.fetch;
+  let failSave = false;
+  let failLoad = false;
+
+  const jsonResponse = (payload, status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => payload
+  });
+
+  globalThis.window = {
+    okashi: {
+      pickLibraryDirectory: async () => '/picked/folder'
+    },
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval
+  };
+  globalThis.fetch = async (url, init = {}) => {
+    const pathname = new URL(String(url)).pathname;
+    if (pathname === '/api/settings/library') {
+      if (failSave) {
+        return jsonResponse({ error: '保存失败' }, 400);
+      }
+      return jsonResponse({
+        audioDirs: ['/saved/audio'],
+        lyricsDirs: ['/saved/lyrics'],
+        videoDirs: [],
+        webdavSources: []
+      });
+    }
+    if (pathname === '/api/settings/rebuild-status') {
+      return jsonResponse({ rebuildInProgress: false });
+    }
+    if (pathname === '/api/settings') {
+      if (failLoad) {
+        return jsonResponse({ error: '读取失败' }, 500);
+      }
+      return jsonResponse({
+        audioDirs: ['/loaded/audio'],
+        lyricsDirs: ['/loaded/lyrics'],
+        videoDirs: [],
+        webdavSources: [],
+        rebuildInProgress: false
+      });
+    }
+    throw new Error(`unexpected request: ${String(url)} ${init.method ?? 'GET'}`);
+  };
+
+  try {
+    const settings = useSettings({
+      setError: () => {},
+      clearError: () => {},
+      persistUiSettings: () => {}
+    });
+
+    for (const [method, field] of [
+      ['browseAudioDir', 'settingsAudioDirs'],
+      ['browseLyricsDir', 'settingsLyricsDirs'],
+      ['browseVideoDir', 'settingsVideoDirs']
+    ]) {
+      settings[field].value = [];
+      settings.libraryDraftDirty.value = false;
+      await settings[method]();
+      assert.equal(settings.libraryDraftDirty.value, true, `${method} 应触发草稿标记`);
+      assert.deepEqual(settings[field].value, ['/picked/folder']);
+    }
+
+    for (const [method, field] of [
+      ['removeAudioDir', 'settingsAudioDirs'],
+      ['removeLyricsDir', 'settingsLyricsDirs'],
+      ['removeVideoDir', 'settingsVideoDirs']
+    ]) {
+      settings[field].value = ['/remove'];
+      settings.libraryDraftDirty.value = false;
+      settings[method](0);
+      assert.equal(settings.libraryDraftDirty.value, true, `${method} 应触发草稿标记`);
+      assert.deepEqual(settings[field].value, []);
+    }
+
+    const source = {
+      id: 'source-1',
+      label: '视频库',
+      baseUrl: 'http://127.0.0.1:5244/dav',
+      username: '',
+      hasPassword: false,
+      roots: [{ remotePath: '/', enabled: true }]
+    };
+    settings.settingsWebDavSources.value = [source];
+    settings.libraryDraftDirty.value = false;
+    settings.updateWebDavSources([source], { [source.id]: 'new-password' });
+    assert.equal(settings.libraryDraftDirty.value, true, '仅修改密码也应触发草稿标记');
+
+    settings.libraryDraftDirty.value = false;
+    settings.removeWebDavSource(source.id);
+    assert.equal(settings.libraryDraftDirty.value, true, '移除 WebDAV 来源应触发草稿标记');
+
+    settings.settingsAudioDirs.value = ['/audio'];
+    settings.settingsLyricsDirs.value = ['/lyrics'];
+    settings.libraryDraftDirty.value = true;
+    await settings.applyLibraryPath();
+    assert.equal(settings.libraryDraftDirty.value, false, '保存成功应清除草稿标记');
+
+    settings.libraryDraftDirty.value = true;
+    failSave = true;
+    await settings.applyLibraryPath();
+    assert.equal(settings.libraryDraftDirty.value, true, '保存失败应保留草稿标记');
+
+    settings.libraryDraftDirty.value = true;
+    await settings.loadBackendSettings();
+    assert.equal(settings.libraryDraftDirty.value, false, '重新读取成功后应清除草稿标记');
+
+    settings.libraryDraftDirty.value = true;
+    failLoad = true;
+    await settings.loadBackendSettings();
+    assert.equal(settings.libraryDraftDirty.value, true, '重新读取失败应保留草稿标记');
+
+    await nextTick();
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  }
+});

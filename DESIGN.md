@@ -409,12 +409,19 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 ### Settings Page
 
-- **Topology:** 单列限宽 960px 居中，页面级滚动；分区是 `surface-1` 卡片、10px 圆角、24px 间距。顺序：音乐文件夹 → 本地视频文件夹 → WebDAV 视频来源 → 释义词典 → 分词词典 → 语音合成 → 音量补偿 → Anki 制卡 → 通用；学习链路相邻，通用设置（主题 / 搜索历史）合并收尾。
+- **Topology:** 固定高度双列：内容列在左、分区导航在右，整体限宽 1120px 居中、列间距 24px、页面内边距 16px。设置页外层不滚动，只显示当前分区；每个分区只有正文一个纵向滚动容器。
+- **Optical Centering:** 全局侧栏宽度 220px / 收起 71px 只在 `useAppNavigation` 维护；`App.vue` 向根节点输出半宽差 74.5px 的 `--ok-sidebar-collapse-shift`。设置布局仅在设置容器 ≥ 1270px 时应用该位移：宽窗口下侧栏开合不改变内容光学中心，低于门槛保持 0 并保留可用内容宽度。
+- **Sidebar Motion:** 设置布局永久声明 `transform var(--ok-motion-base) var(--ok-ease)` 过渡，默认 `translateX(0)`；仅设置容器 `min-width: 1270px` 时应用 `translateX(var(--ok-sidebar-collapse-shift, 0px))`。侧栏宽度与光学补偿在同一 CSS 更新中启动，无 JS 计时器；窄容器保持 0 以免溢出，`prefers-reduced-motion` 经 motion token 自动归到 0.01ms。
+- **Navigation Card:** 右侧导航卡片高度贴合五项内容，不使用整列高度；卡片在设置可用高度内垂直居中。
+- **Sections:** 固定五项，顺序为媒体库 → 词典 → 语音 → Anki → 通用。媒体库含音乐文件夹、本地视频文件夹、WebDAV 视频来源与保存操作；词典含释义 / 分词词典；语音含语音合成；Anki 含连接、牌组、笔记类型与字段映射；通用含主题、搜索历史、无结果记录与完整三路音量补偿。
+- **Navigation & Responsive:** 右侧导航常驻，宽容器为 184px 图标 + 文字列表；设置视图容器 ≤ 900px 时折叠为 48px 图标栏（按钮保持约 36×40px 命中区）。每项始终有 `aria-label` 与 tooltip，活动项使用 `aria-current`；媒体库有未保存修改时显示 6px 品牌圆点，并把状态写入无障碍名称。
+- **Section Frame:** 分区标题 `h2` 18px semibold、说明 13px muted；卡片内标题继续用 `h3` 16px，子组标题 13px medium secondary。分区切换不弹窗、不保存、不重建。
+- **State & Scrolling:** 分区首次选中才挂载，`KeepAlive` 保留组件实例、异步结果、未保存表单与各自滚动位置；切到其他顶层视图再返回仍保持活动分区，重启回到媒体库。
 - **Source Cards:** 音乐文件夹卡内音频 / 歌词在宽容器分两栏、窄容器上下堆叠；本地视频文件夹与 WebDAV 视频来源各自独立成卡，不把网络来源伪装成本地路径。
-- **Hierarchy:** 分区标题 16px semibold；分区描述 13px muted；子组标题 13px medium secondary；行标签 14px primary、行描述 12px muted；按钮 13px、输入 / 下拉 14px；元信息保持 10–12px。
+- **Hierarchy:** 行标签 14px primary、行描述 12px muted；按钮 13px、输入 / 下拉 14px；元信息保持 10–12px。
 - **Rows:** 标签左、控件右，`divide-y` 分隔；音量行右簇是「滑杆 + 读数列」，读数与滑杆拇指同水平线居中；「已到上限」提示在读数列下方绝对定位出流、恒渲染 + `invisible`（不得 `v-if`、不得占位——否则读数值被顶离滑杆中心线，或拖动时滑杆位移）。
 - **Copy:** 分区描述只写面板内部没有的事实；空态不引导可见按钮；复选框不重复标签语义。
-- **CTA:** 全页唯一品牌填充是三个来源卡之后的「保存并重建」全局操作条；不为每个卡片复制保存按钮。
+- **CTA:** 全页唯一品牌填充是媒体库分区底部固定的「保存并重建」操作条；footer 不进入正文滚动区，其他分区不出现该 CTA。切换分区不弹窗、不自动保存或重建；保存成功或重新读取后端设置后清除未保存圆点。
 
 ### Sliders & Switches
 

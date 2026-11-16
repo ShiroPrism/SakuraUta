@@ -171,6 +171,8 @@ export function useSettings(options: UseSettingsOptions) {
   const settingsWebDavSources = ref<WebDavSourceView[]>([]);
   const persistedWebDavSources = ref<WebDavSourceView[]>([]);
   const removedWebDavSourceIds = ref<string[]>([]);
+  /** 媒体库是否存在尚未保存的用户修改；只服务设置页导航提示，不持久化。 */
+  const libraryDraftDirty = ref(false);
   const pendingWebDavPasswords = new Map<string, string>();
   const isRebuilding = ref(false);
   const rebuildStatus = ref<RebuildProgress>({
@@ -253,6 +255,7 @@ export function useSettings(options: UseSettingsOptions) {
         ttsSettings.value = normalizeTtsSettings(payload.tts);
       }
       applyRebuildStatus(payload);
+      libraryDraftDirty.value = false;
     } catch {
       // ignore backend settings read failure
     }
@@ -326,6 +329,7 @@ export function useSettings(options: UseSettingsOptions) {
       removedWebDavSourceIds.value = [];
       pendingWebDavPasswords.clear();
       options.persistUiSettings();
+      libraryDraftDirty.value = false;
     } catch (updateError) {
       // `apiErrorMessage` 取到的正是 `validateLibraryPaths` 那六条曲库路径文案
       // （400 + `{error}`，前端契约，逐字不变）；没有服务端文案时回落 '更新路径失败'，
@@ -353,6 +357,7 @@ export function useSettings(options: UseSettingsOptions) {
       const selectedPath = await window.okashi.pickLibraryDirectory();
       if (selectedPath) {
         settingsAudioDirs.value = [...settingsAudioDirs.value, selectedPath];
+        libraryDraftDirty.value = true;
         options.persistUiSettings();
       }
     } catch (pickError) {
@@ -374,6 +379,7 @@ export function useSettings(options: UseSettingsOptions) {
       const selectedPath = await window.okashi.pickLibraryDirectory();
       if (selectedPath) {
         settingsLyricsDirs.value = [...settingsLyricsDirs.value, selectedPath];
+        libraryDraftDirty.value = true;
         options.persistUiSettings();
       }
     } catch (pickError) {
@@ -395,6 +401,7 @@ export function useSettings(options: UseSettingsOptions) {
       const selectedPath = await window.okashi.pickLibraryDirectory();
       if (selectedPath) {
         settingsVideoDirs.value = [...settingsVideoDirs.value, selectedPath];
+        libraryDraftDirty.value = true;
         options.persistUiSettings();
       }
     } catch (pickError) {
@@ -404,16 +411,19 @@ export function useSettings(options: UseSettingsOptions) {
 
   const removeAudioDir = (index: number) => {
     settingsAudioDirs.value = settingsAudioDirs.value.filter((_, i) => i !== index);
+    libraryDraftDirty.value = true;
     options.persistUiSettings();
   };
 
   const removeLyricsDir = (index: number) => {
     settingsLyricsDirs.value = settingsLyricsDirs.value.filter((_, i) => i !== index);
+    libraryDraftDirty.value = true;
     options.persistUiSettings();
   };
 
   const removeVideoDir = (index: number) => {
     settingsVideoDirs.value = settingsVideoDirs.value.filter((_, i) => i !== index);
+    libraryDraftDirty.value = true;
     options.persistUiSettings();
   };
 
@@ -429,6 +439,7 @@ export function useSettings(options: UseSettingsOptions) {
     removedWebDavSourceIds.value = removedWebDavSourceIds.value.filter(
       (id) => !sources.some((source) => source.id === id)
     );
+    libraryDraftDirty.value = true;
   };
 
   const removeWebDavSource = (sourceId: string) => {
@@ -437,6 +448,7 @@ export function useSettings(options: UseSettingsOptions) {
     if (!removedWebDavSourceIds.value.includes(sourceId)) {
       removedWebDavSourceIds.value = [...removedWebDavSourceIds.value, sourceId];
     }
+    libraryDraftDirty.value = true;
   };
 
   /**
@@ -481,6 +493,7 @@ export function useSettings(options: UseSettingsOptions) {
     settingsVideoDirs,
     settingsWebDavSources,
     persistedWebDavSources,
+    libraryDraftDirty,
     isRebuilding,
     rebuildStatus,
     ankiConnectUrl,

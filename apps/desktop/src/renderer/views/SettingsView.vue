@@ -1,80 +1,101 @@
 <template>
-  <div class="flex h-full flex-col overflow-hidden">
-    <!-- 设置页内容列：限宽居中，避免满宽布局把行内控件拉到视口两端 -->
-    <div ref="scrollRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-4">
-      <div class="mx-auto w-full max-w-[960px]">
-        <SettingsPanel
-          :audio-dirs="audioDirs"
-          :lyrics-dirs="lyricsDirs"
-          :video-dirs="videoDirs"
-          :webdav-sources="webdavSources"
-          :persisted-webdav-sources="persistedWebdavSources"
-          :is-rebuilding="isRebuilding"
-          :search-history-limit="searchHistoryLimit"
-          :record-no-result-search-history="recordNoResultSearchHistory"
-          :theme-mode="themeMode"
-          :anki-connect-url="ankiConnectUrl"
-          :anki-profile-settings="ankiProfileSettings"
-          :tts-settings="ttsSettings"
-          :song-volume-trim-db="songVolumeTrimDb"
-          :video-volume-trim-db="videoVolumeTrimDb"
-          :tts-volume-trim-db="ttsVolumeTrimDb"
-          :song-trim-truncated="songTrimTruncated"
-          :video-trim-truncated="videoTrimTruncated"
-          :tts-trim-truncated="ttsTrimTruncated"
-          :on-save-tts-settings="onSaveTtsSettings"
-          :on-browse-audio-dir="onBrowseAudioDir"
-          :on-apply-library-path="onApplyLibraryPath"
-          :on-browse-lyrics-dir="onBrowseLyricsDir"
-          :on-remove-audio-dir="onRemoveAudioDir"
-          :on-remove-lyrics-dir="onRemoveLyricsDir"
-          :on-browse-video-dir="onBrowseVideoDir"
-          :on-remove-video-dir="onRemoveVideoDir"
-          :on-update-webdav-sources="onUpdateWebdavSources"
-          :on-remove-webdav-source="onRemoveWebdavSource"
-          :on-apply-search-history-limit="onApplySearchHistoryLimit"
-          :on-persist="onPersist"
-          :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
-          :on-update-record-no-result="(v) => $emit('update:recordNoResultSearchHistory', v)"
-          :on-update-theme-mode="(v) => $emit('update:themeMode', v)"
-          :on-update-song-volume-trim-db="(v) => $emit('update:songVolumeTrimDb', v)"
-          :on-update-video-volume-trim-db="(v) => $emit('update:videoVolumeTrimDb', v)"
-          :on-update-tts-volume-trim-db="(v) => $emit('update:ttsVolumeTrimDb', v)"
-          :on-update-anki-connect-url="(v) => $emit('update:ankiConnectUrl', v)"
-        />
+  <div class="h-full min-h-0 overflow-hidden [container-type:inline-size]" data-settings-view>
+    <div class="settings-layout mx-auto flex h-full min-h-0 w-full max-w-[1120px] gap-6 px-4 py-4">
+      <div ref="contentRef" class="min-h-0 min-w-0 flex-1">
+        <KeepAlive>
+          <SettingsLibrarySection
+            v-if="activeSection === 'library'"
+            :audio-dirs="audioDirs"
+            :lyrics-dirs="lyricsDirs"
+            :video-dirs="videoDirs"
+            :webdav-sources="webdavSources"
+            :persisted-webdav-sources="persistedWebdavSources"
+            :is-rebuilding="isRebuilding"
+            :library-dirty="libraryDirty"
+            :on-browse-audio-dir="onBrowseAudioDir"
+            :on-apply-library-path="onApplyLibraryPath"
+            :on-browse-lyrics-dir="onBrowseLyricsDir"
+            :on-remove-audio-dir="onRemoveAudioDir"
+            :on-remove-lyrics-dir="onRemoveLyricsDir"
+            :on-browse-video-dir="onBrowseVideoDir"
+            :on-remove-video-dir="onRemoveVideoDir"
+            :on-update-webdav-sources="onUpdateWebdavSources"
+            :on-remove-webdav-source="onRemoveWebdavSource"
+          />
+          <SettingsDictionarySection v-else-if="activeSection === 'dictionary'" />
+          <SettingsVoiceSection
+            v-else-if="activeSection === 'voice'"
+            :tts-settings="ttsSettings"
+            :on-save-tts-settings="onSaveTtsSettings"
+          />
+          <SettingsAnkiSection
+            v-else-if="activeSection === 'anki'"
+            :anki-connect-url="ankiConnectUrl"
+            :anki-profile-settings="ankiProfileSettings"
+            :on-persist="onPersist"
+            :on-update-anki-connect-url="updateAnkiConnectUrl"
+          />
+          <SettingsGeneralSection
+            v-else
+            :search-history-limit="searchHistoryLimit"
+            :record-no-result-search-history="recordNoResultSearchHistory"
+            :theme-mode="themeMode"
+            :song-volume-trim-db="songVolumeTrimDb"
+            :video-volume-trim-db="videoVolumeTrimDb"
+            :tts-volume-trim-db="ttsVolumeTrimDb"
+            :song-trim-truncated="songTrimTruncated"
+            :video-trim-truncated="videoTrimTruncated"
+            :tts-trim-truncated="ttsTrimTruncated"
+            :on-apply-search-history-limit="onApplySearchHistoryLimit"
+            :on-update-search-history-limit="updateSearchHistoryLimit"
+            :on-update-record-no-result="updateRecordNoResultSearchHistory"
+            :on-update-theme-mode="updateThemeMode"
+            :on-update-song-volume-trim-db="updateSongVolumeTrimDb"
+            :on-update-video-volume-trim-db="updateVideoVolumeTrimDb"
+            :on-update-tts-volume-trim-db="updateTtsVolumeTrimDb"
+          />
+        </KeepAlive>
       </div>
+
+      <SettingsSectionNav
+        :active-section="activeSection"
+        :library-dirty="libraryDirty"
+        @select-section="selectSection"
+      />
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue';
-import SettingsPanel from '../components/SettingsPanel.vue';
-import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
+import { useSettingsSectionScroll } from '../composables/useSettingsSectionScroll.js';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import type { WebDavSourceView } from '@shared/types/webdav.js';
+import SettingsAnkiSection from '../components/settings/SettingsAnkiSection.vue';
+import SettingsDictionarySection from '../components/settings/SettingsDictionarySection.vue';
+import SettingsGeneralSection from '../components/settings/SettingsGeneralSection.vue';
+import SettingsLibrarySection from '../components/settings/SettingsLibrarySection.vue';
+import SettingsSectionNav from '../components/settings/SettingsSectionNav.vue';
+import SettingsVoiceSection from '../components/settings/SettingsVoiceSection.vue';
+import type { SettingsSectionId } from '../components/settings/settingsSections';
 
 type ThemeMode = 'dark' | 'light';
 
 interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
-  /**
-   * 视频目录（ADR-0027 §4）。它与两个回调一起由组合根经 `useViewBindings` 透传；
-   * 在这条接线到位前保持可选（缺省即「不扫视频」），避免出现缺 prop 的运行时告警。
-   */
   videoDirs?: string[];
   webdavSources?: WebDavSourceView[];
   persistedWebdavSources?: WebDavSourceView[];
   isRebuilding: boolean;
+  libraryDirty: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
   themeMode: ThemeMode;
   ankiConnectUrl: string;
   ankiProfileSettings: AnkiProfileSettingsController;
   ttsSettings: TtsSettings;
-  /** 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等）；Truncated = 补偿被 1.0 实际截掉。 */
   songVolumeTrimDb: number;
   videoVolumeTrimDb: number;
   ttsVolumeTrimDb: number;
@@ -85,8 +106,8 @@ interface Props {
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
   onBrowseLyricsDir: () => void;
-  onRemoveAudioDir: (dir: string) => void;
-  onRemoveLyricsDir: (dir: string) => void;
+  onRemoveAudioDir: (index: number) => void;
+  onRemoveLyricsDir: (index: number) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
   onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
@@ -97,10 +118,7 @@ interface Props {
 
 defineProps<Props>();
 
-const scrollRef = ref<HTMLElement | null>(null);
-useScrollRestore(scrollRef);
-
-defineEmits<{
+const emit = defineEmits<{
   'update:searchHistoryLimit': [value: number];
   'update:recordNoResultSearchHistory': [value: boolean];
   'update:themeMode': [value: ThemeMode];
@@ -109,4 +127,34 @@ defineEmits<{
   'update:ttsVolumeTrimDb': [value: number];
   'update:ankiConnectUrl': [value: string];
 }>();
+
+const activeSection = ref<SettingsSectionId>('library');
+const contentRef = ref<HTMLElement | null>(null);
+const { selectSection } = useSettingsSectionScroll({ activeSection, containerRef: contentRef });
+
+const updateSearchHistoryLimit = (value: number) => emit('update:searchHistoryLimit', value);
+const updateRecordNoResultSearchHistory = (value: boolean) => emit('update:recordNoResultSearchHistory', value);
+const updateThemeMode = (value: ThemeMode) => emit('update:themeMode', value);
+const updateSongVolumeTrimDb = (value: number) => emit('update:songVolumeTrimDb', value);
+const updateVideoVolumeTrimDb = (value: number) => emit('update:videoVolumeTrimDb', value);
+const updateTtsVolumeTrimDb = (value: number) => emit('update:ttsVolumeTrimDb', value);
+const updateAnkiConnectUrl = (value: string) => emit('update:ankiConnectUrl', value);
 </script>
+
+<style scoped>
+.settings-layout {
+  /*
+   * Keep the no-offset transform in the base rule so the transition is always
+   * active and starts in the same style update as the global sidebar width.
+   * The offset is only applied below when the container has enough external slack.
+   */
+  transform: translateX(0);
+  transition: transform var(--ok-motion-base) var(--ok-ease);
+}
+
+@container (min-width: 1270px) {
+  .settings-layout {
+    transform: translateX(var(--ok-sidebar-collapse-shift, 0px));
+  }
+}
+</style>

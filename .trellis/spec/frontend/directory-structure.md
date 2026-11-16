@@ -27,7 +27,15 @@ apps/desktop/src/renderer/
 		LyricsMetadataPanel.vue
 		SongListPanel.vue
 		FolderTreePanel.vue
-		SettingsPanel.vue
+		settings/
+			settingsSections.ts
+			SettingsSectionFrame.vue
+			SettingsSectionNav.vue
+			SettingsLibrarySection.vue
+			SettingsDictionarySection.vue
+			SettingsVoiceSection.vue
+			SettingsAnkiSection.vue
+			SettingsGeneralSection.vue
 		TokenizationPanel.vue
 		AnkiCardModal.vue
 		WordDetailPopup.vue
@@ -40,6 +48,7 @@ apps/desktop/src/renderer/
 		useSongList.ts
 		useLibraryFolders.ts
 		useSettings.ts
+		useSettingsSectionScroll.ts
 		useTokenization.ts
 		useShadowReading.ts
 		useAnki.ts

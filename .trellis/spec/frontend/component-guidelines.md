@@ -42,7 +42,7 @@ const emit = defineEmits<{
 - Components must not import Node-only modules.
 - Any bridge/API payload assumptions should be typed and kept consistent with `env.d.ts`.
 - If UI needs new data fields from backend, update backend handler and renderer type contract together.
-- **给 Panel 加 props 时，必须同时改它的 View 透传壳**：`SettingsPanel` ← `SettingsView` ← `useViewBindings.ts` 是三层，
+- **给 Panel 加 props 时，必须同时改它的 View 透传壳**：`SettingsLibrarySection` ← `SettingsView` ← `useViewBindings.ts` 是三层，
   只在绑定表和 Panel 两处加字段、漏掉中间那层 View 的 `defineProps` + 模板转发，Panel 收到的就是 `undefined`。
   后果不是"少一个功能"而是**整棵 RouterView 崩**（见 Common Mistakes 对应条目）。
 
@@ -72,6 +72,11 @@ const emit = defineEmits<{
 - ⚠️ **判断一条类名是否安全，要看它"生成出来的规则"，不要按它"按常理应该是什么"去推断**：
   0.33.4 里正是按常理把 `text-base` 当成了字号、进而把一个正确的本地修复判成"空操作"并还原。
   查法：DevTools 的规则面板（记得**递归进 `@layer`**，顶层 `cssRules` 看不到工具类）或构建产物。
+
+### KeepAlive Scroll and Shell-Coupled Layout
+
+- **滚动恢复必须注册在 KeepAlive 直接缓存的根组件上**：滚动容器嵌在子组件时，`onActivated` / `onDeactivated` 可能不在滚动容器这一层可靠触发，切页后 `scrollTop` 会归零。跨顶层视图离开时用 `onBeforeRouteLeave` 在 DOM 隐藏前保存；返回时在 `onActivated` 恢复。参考 `views/SettingsView.vue` 与 `composables/useSettingsSectionScroll.ts`。
+- **不要让 JS 计时器同步外壳动画与布局位移**：在同一 tick 挂过渡类并改变布局状态，会有概率被浏览器合并为一次样式重算，表现为先跳一下再回正。应让过渡属性常驻，并由同一次 CSS 状态更新驱动外壳与内容位移；只在可用空间确实足够时启用固定位移（如设置页的 `@container (min-width: 1270px)`），避免窄窗口溢出。参考 `App.vue` 的 `--ok-sidebar-collapse-shift` 与 `SettingsView.vue` 的 `.settings-layout`。
 
 ### 「用户手动滚动意图」标记的三条硬要求
 
@@ -113,8 +118,8 @@ const emit = defineEmits<{
 - Re-implementing normalization/tokenization logic in component code.
 - **新增 `VideoPanelBinding` 字段时只改一处**：`VideoPanelBinding` 有**四份**必须同时改的声明 —— `types/ui.ts`、`VideoPlaybackPanel.vue` 的内联 `interface Props`（SFC 的 `defineProps` **不解析**跨文件导入的根类型，故就地再声明一份）、`App.vue` 的 `nowPlayingVideoPanel` computed、`useViewBindings.ts` 的 `buildHitVideoPanelBinding()`（搜索页宿主那份投影）。漏第四份 = 搜索页右栏缺功能；漏第二份 = 编译期不报错但运行时是 `undefined`。
 - **把"两处开关共享同一个 ref"当成"一致"**：同名的显示偏好可以**刻意独立**。音频侧「翻译 ↔ 罗马音」互斥会改写 `showLyricTranslation`；视频字幕的译文开关若共享它，就会在用户点音频「罗马音」时被连带关掉。独立偏好写在同一个 composable 里、注释写清"不共享的理由"（ADR-0033 决策 2）。
-- **漏改 View 透传壳的 `defineProps`**：给 `SettingsPanel` 加了 4 个 TTS props、`useViewBindings.ts` 也绑了，
-  但 `SettingsView.vue`（纯透传壳）没声明也没转发 → Panel 收到 `undefined` → 子组件 `TtsSettingsPanel` 渲染函数抛错。
+- **漏改 View 透传壳的 `defineProps`**：给设置分区加了 4 个 TTS props、`useViewBindings.ts` 也绑了，
+  但 `SettingsView.vue`（纯透传壳）没声明也没转发 → 分区组件收到 `undefined` → 子组件 `TtsSettingsPanel` 渲染函数抛错。
   **症状远超故障点**：Vue 的渲染异常没有被边界拦住，整个 `<RouterView>` 的更新链一起失败 ——
   实测**搜索页整页空白**（`document.querySelectorAll('input').length === 0`，主区域只剩页标题），
   而故障组件在设置页。定位靠 CDP 抓控制台：`Missing required prop: "ttsEnginePath"` + `Unhandled error during execution of render function`。

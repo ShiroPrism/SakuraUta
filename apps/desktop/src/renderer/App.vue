@@ -4,6 +4,7 @@
   <div
     class="okashi-theme relative isolate h-screen w-screen overflow-hidden"
     :class="{ 'ok-shell-easing': shellEasing }"
+    :style="{ '--ok-sidebar-collapse-shift': sidebarCollapsed ? `${SIDEBAR_COLLAPSE_SHIFT}px` : '0px' }"
     :data-theme="themeMode"
   >
     <RebuildBanner
@@ -244,7 +245,7 @@ import CustomTitleBar from './components/navigation/CustomTitleBar.vue';
 import RebuildBanner from './components/navigation/RebuildBanner.vue';
 import NowPlayingOverlay from './components/NowPlayingOverlay.vue';
 import AnkiCardDialog from './components/anki/AnkiCardDialog.vue';
-import { useAppNavigation } from './composables/useAppNavigation.js';
+import { SIDEBAR_COLLAPSE_SHIFT, useAppNavigation } from './composables/useAppNavigation.js';
 import { useAppearance } from './composables/useAppearance.js';
 import { useAudioPlayer } from './composables/useAudioPlayer.js';
 import { useAnki } from './composables/useAnki.js';

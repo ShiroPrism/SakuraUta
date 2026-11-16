@@ -23,6 +23,10 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
 
 const SIDEBAR_COLLAPSED_KEY = 'okashi:sidebar-collapsed';
 
+export const SIDEBAR_WIDTH_EXPANDED = 220;
+export const SIDEBAR_WIDTH_COLLAPSED = 71;
+export const SIDEBAR_COLLAPSE_SHIFT = (SIDEBAR_WIDTH_EXPANDED - SIDEBAR_WIDTH_COLLAPSED) / 2;
+
 export function useAppNavigation() {
   const route = useRoute();
   const router = useRouter();

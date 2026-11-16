@@ -3,7 +3,7 @@ import { onActivated, onBeforeUnmount, onDeactivated, ref, watch, type Ref } fro
 /**
  * KeepAlive 只保实例，不保隐藏 DOM 的 scrollTop；浏览器把元素移入隐藏容器时会把滚动归零。
  * 这里在 deactivated 前记下位置，activated 后按 0/140/380ms 有界重试恢复。
- * 只用于路由顶层视图内的滚动容器（组件必须处于 KeepAlive 子树）。
+ * 用于 KeepAlive 子树内的滚动容器（顶层视图或其分区组件）。
  */
 export function useScrollRestore(elementRef: Ref<HTMLElement | null>): void {
   const saved = ref(0);

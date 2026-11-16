@@ -1,7 +1,7 @@
 <template>
   <aside
     class="relative z-50 flex h-screen flex-shrink-0 flex-col border-r border-[var(--ok-border)] bg-[var(--ok-surface-1)] transition-[width] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
-    :class="collapsed ? 'w-[71px]' : 'w-[220px]'"
+    :style="{ width: `${collapsed ? SIDEBAR_WIDTH_COLLAPSED : SIDEBAR_WIDTH_EXPANDED}px` }"
   >
     <!-- Logo area: identical layout in both states so the icon never shifts -->
     <div class="flex items-center gap-3 overflow-hidden px-5 py-6">
@@ -49,6 +49,7 @@
 <script setup lang="ts">
 import { Music } from '@lucide/vue';
 import type { ViewId, SidebarItem } from '../../types/ui.js';
+import { SIDEBAR_WIDTH_COLLAPSED, SIDEBAR_WIDTH_EXPANDED } from '../../composables/useAppNavigation.js';
 
 interface Props {
   items: SidebarItem[];

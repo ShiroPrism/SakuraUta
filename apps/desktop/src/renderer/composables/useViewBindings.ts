@@ -508,10 +508,11 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
         return {
           audioDirs: settings.settingsAudioDirs.value,
           lyricsDirs: settings.settingsLyricsDirs.value,
-          // 视频目录（C1 已把 `SettingsPanel` 的输入面写好，这里只是把它接通）
+          // 视频目录（媒体库分区的输入面）
           videoDirs: settings.settingsVideoDirs.value,
           webdavSources: settings.settingsWebDavSources.value,
           persistedWebdavSources: settings.persistedWebDavSources.value,
+          libraryDirty: settings.libraryDraftDirty.value,
           isRebuilding: settings.isRebuilding.value,
           searchHistoryLimit: search.searchHistoryLimit.value,
           recordNoResultSearchHistory: search.recordNoResultSearchHistory.value,
@@ -519,7 +520,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           ankiConnectUrl: settings.ankiConnectUrl.value,
           ankiProfileSettings,
           // TTS 设置本体（连接端口 / 声音 / 语速）；引擎与声音的运行时状态
-          // 由 SettingsPanel 内的 TtsSettingsPanel 自取自持，不走这张表。
+          // 由语音分区内的 TtsSettingsPanel 自取自持，不走这张表。
           ttsSettings: settings.ttsSettings.value,
           // 音量补偿（ADR-0040）：三路校准系数，单位 dB（0 = 恒等），持久化归 useUiPreferences。
           songVolumeTrimDb: volumeTrim.songVolumeTrimDb.value,

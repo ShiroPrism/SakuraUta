@@ -1,0 +1,10 @@
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"组件拆分、props/emit 契约、三层透传陷阱与样式约束。"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"设置导航、按钮复用、可访问性与图标契约。"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"活动分区、草稿状态与持久化边界。"}
+{"file":".trellis/spec/frontend/directory-structure.md","reason":"SettingsView、components/settings 与 KeepAlive 的放置规则。"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"桌面端构建、实机验证与 KeepAlive 回归要求。"}
+{"file":".agents/skills/project-verify/references/desktop-shell.md","reason":"顶层视图缓存、滚动恢复与 app-shell 门禁。"}
+{"file":".agents/skills/project-verify/references/ui-components.md","reason":"导航按钮、键盘焦点、亮暗主题与 DOM 证据标准。"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端入口：renderer 边界、HTTP-first 与设置页分层约束。"}
+{"file": ".agents/skills/impeccable/reference/layout.md", "reason": "本次设置页光学居中与导航高度收敛的布局判据。"}
+{"file": ".agents/skills/impeccable/reference/craft-floor.md", "reason": "编辑前的品质底线与避免表面化修补的约束。"}

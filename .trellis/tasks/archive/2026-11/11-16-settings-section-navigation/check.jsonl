@@ -1,0 +1,9 @@
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"核对组件边界、props 透传与样式规则未回退。"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"核对导航语义、可访问性、图标与 UI 栈唯一性。"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"核对活动分区与未保存状态没有制造第二份持久化真相。"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"核对 build、renderer 测试和实机验收证据。"}
+{"file":".agents/skills/project-verify/references/desktop-smoke.md","reason":"核对启动、搜索、播放、歌词链路。"}
+{"file":".agents/skills/project-verify/references/desktop-shell.md","reason":"核对 KeepAlive 状态保留、滚动恢复与设置视图边界。"}
+{"file":".agents/skills/project-verify/references/ui-components.md","reason":"核对窄容器、键盘、亮暗主题与截图证据。"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "前端入口：renderer 边界、HTTP-first 与设置页分层约束。"}
+{"file": ".agents/skills/impeccable/reference/layout.md", "reason": "复核光学居中、导航高度、窄窗口结构与无溢出。"}

@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/guides/doc-and-artifact-placement.md", "reason": "重命名必须单独 git mv commit，路径引用在后一 commit 修复"}
+{"file": "packages/AGENTS.md", "reason": "包职责与 workspace 依赖边界"}

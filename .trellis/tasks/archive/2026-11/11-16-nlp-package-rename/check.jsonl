@@ -1,0 +1,2 @@
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "包改名后的验证入口与证据标准"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "包解析、打包态与工作区运维不变量"}

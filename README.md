@@ -39,7 +39,7 @@ apps/
   desktop/        Electron + Vue 桌面壳（唯一的产品运行环境）
 packages/
   core/           领域模型、共享类型与跨进程契约（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）
-  nlp/            多语言 NLP：分词、语种路由、注音、罗马音、词形扩展、分词词典目录与安装
+  nlp/            多语言 NLP：分词、语种路由、UPOS / 屈折 lemma、注音、罗马音、词形扩展、分词词典目录与安装
   lyric-parser/   LRC 解析与字幕解析
   indexer/        扫描、建库、增量索引（桌面端 worker 与 CLI 共用）
   search/         SQLite 查询与结果组织（失败抛 SearchQueryError，不吞成空结果）
@@ -153,7 +153,8 @@ pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；
 
 - **改索引库的列名 / 表名不需要重建** —— 改名由自愈迁移完成，收敛点只有桌面端 `main/services/indexDb.ts` 一处（ADR-0030）。**改索引 / 分词口径 / schema 结构**才需要重建，日常入口是桌面端设置页的「保存并重建」（CLI `pnpm dev:cli -- rebuild` 同源可用）。
 - 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state`，旧版数据库不兼容。
-- 搜索有两种模式：**词汇搜索**只查日语 `lyric_tokens`（词根 / 读音召回）；**原文搜索**直接对 `song_lyrics.original_text` 做字面连续匹配，覆盖所有语言与字幕正文，不依赖 NLP。
+- 搜索有两种模式：**词汇搜索**查 `lyric_tokens`（日语按词典形 / 读音，英语按屈折 lemma；中韩索引 token 只服务该模式）；**原文搜索**直接对 `song_lyrics.original_text` 做字面连续匹配，覆盖所有语言与字幕正文，不依赖 NLP。
+- 英语歌词支持语言学 token、Universal POS、屈折 lemma 与点击词典；英语行与词卡暂不提供 TTS / Anki，日语既有学习能力不变，中韩仍只服务词汇搜索。改英语分词口径后需要一次全库重建。
 - 搜索结果按歌曲分组，每首歌包含 `hits[]` 行，默认不截断结果数量。
 - 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径或 schema 变更时需要。
 - `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Electron 与浏览器联调模式共用同一份产物，无需按 ABI 重编译。注意浏览器联调模式是**开发辅助环境、不是第二个产品形态**（见根 `AGENTS.md` §核心边界）。

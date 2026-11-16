@@ -14,7 +14,7 @@
 - `@okashi/cli` 只是开发 / 运维 / CI 入口，不是运行时依赖；桌面端不得以 CLI 子进程作为业务调用链。
 - Electron 只是桌面壳：Main / Renderer / IPC 边界清晰，主进程直接调用核心包 API。
 - **环境定位**：Electron 桌面壳是**唯一产品运行环境**；`pnpm dev:desktop:browser`（无 preload）只是开发辅助环境（能加载 + 控制台无 error），不作验收、不为它加产品能力或第二实现。术语见 `docs/glossary.md` §架构边界与协作。
-- NLP 统一经 `packages/nlp`；词典是外部资产（开发态 `pnpm fetch:dicts`；安装版设置页按需下载，安装包不内置）。
+- NLP 统一经 `packages/nlp`；词典是外部资产（开发态 `pnpm fetch:dicts`；安装版设置页按需下载，安装包不内置）；学习面见 ADR-0063。
 - 改 API / IPC / 数据结构 / schema 时同步更新调用方与类型声明。优先修根因，不做表面 patch。
 
 ### 架构收敛后的四条边界（ADR-0038，改相关代码前必读）

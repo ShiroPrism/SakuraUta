@@ -6,7 +6,7 @@
 
 - 此目录是 Electron + Vue 桌面壳，不承载可复用核心业务逻辑；搜索、索引、歌词解析等核心逻辑继续放在 `packages/*` 或桌面端服务层，不写进 UI 组件。
 - Renderer 不得直接访问 Node 能力；必须经 `preload.ts` 或 IPC 暴露。
-- NLP 能力（分词、注音、罗马音）通过 `@okashi/nlp` 提供，桌面端不直接依赖 kuromoji、kuroshiro 等 NLP 库。
+- NLP 能力（分词、英语 UPOS / lemma、注音、罗马音）通过 `@okashi/nlp` 提供，桌面端不直接依赖 kuromoji、kuroshiro、wink 等 NLP 库。
 - `wanakana` 仅在 renderer（Vue 前端）的 IME 输入场景直接引用；main 侧的假名/罗马字转换统一走 `@okashi/nlp`。
 - 不随意修改默认开发端口：Vite `5173`，backend `3001`。
 - 组件 / composable / 状态 / 类型的实现规范看 Trellis 前端文档：[index.md](../../.trellis/spec/frontend/index.md)、[component-guidelines.md](../../.trellis/spec/frontend/component-guidelines.md)、[quality-guidelines.md](../../.trellis/spec/frontend/quality-guidelines.md)。
@@ -54,6 +54,6 @@ pnpm --filter @okashi/desktop build
 ## 验证重点
 
 - 通用：`pnpm --filter @okashi/desktop build`，并验证启动 / 搜索 / 点击命中后播放 / 歌词联动。
-- 按改动域加载 `.agents/skills/project-verify/` 的对应 reference：索引 / worker、搜索、播放 / 歌词、外壳 / 窗口、TTS、分词词典、导入、在线歌单、Anki、UI。
+- 按改动域加载 `.agents/skills/project-verify/` 的对应 reference：索引 / worker、搜索、播放 / 歌词、外壳 / 窗口、TTS、分词词典、导入、在线歌单、Anki、UI。英语词形学习面（词卡 / 词典 / 隐藏 TTS+Anki）见 ADR-0063 与 `desktop-tokenizer.md`。
 - 三条不可忘记：① 改索引族 / worker 必须在**打包产物**上跑增量 + 重建 + 取消重建；② 改 `main/**` 或 preload 后必须重启 dev 应用；③ 校验类验证一律用临时夹具目录。
 - 完整回归项、门禁索引与证据标准见 skill；不要把它们复制回本文件。

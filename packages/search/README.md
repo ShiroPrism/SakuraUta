@@ -2,11 +2,11 @@
 
 `@okashi/search` 负责把查询转换为 SQLite 命中结果，并输出统一的歌词命中结构（`SearchHit[]`）。
 
-## 两种搜索（ADR-0054 / ADR-0057）
+## 两种搜索（ADR-0054 / ADR-0057 / ADR-0063）
 
 ### 词汇搜索 `searchAny(terms, options)`
 
-- 只查 `lyric_tokens`，匹配所有索引分词语种（`ja` / `ko` / `zh`）：日语词元服务学习与词汇搜索，中韩词元只服务词汇搜索；词频统计仍只统计 `ja`。
+- 只查 `lyric_tokens`，匹配所有索引分词语种（`ja` / `ko` / `zh` / `en`）：日语词元服务完整学习与词汇搜索，英语词元服务词形学习与词汇搜索，中韩词元只服务词汇搜索；词频统计仍只统计 `ja`。
 - 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
 - 结果带整行 tokens 与 `matched` 标记；排序见下文。
 
@@ -35,6 +35,7 @@
 ### 1) 输入与归一化
 
 - 上游（desktop backend）会先做输入归一化（含 WanaKana 罗马音转假名）。
+- 英语（`lang='en'`）token 由 `collectEnglishLemmaCandidates()` 追加屈折候选：`built → build`、`angels → angel`、`better → good`；歧义形同时保留原形与另一词性（`rose → rose/rise`、`saw → saw/see`）。
 - `searchAny(terms)` 内会：
   - 去重、去空白。
   - ⚠️ **不做候选数量截断**。本文曾写「限制最多 16 个候选词」，与代码不符：
@@ -97,6 +98,7 @@
 - `仕込む`：不得误命中 `差し込む/射しこむ`
 - `押し寄せる`：应可命中 `押し寄せた`
 - `騙す` 与 `だます`：双向召回基本一致
+- `build`：命中 `built` / `building` 的词形 lemma；`angel` 命中 `angels`；`rose` 同时保留 `rose` / `rise`
 
 ## 构建
 

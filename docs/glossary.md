@@ -24,14 +24,14 @@
 
 | 术语 | 定义 |
 |------|------|
-| **Token** | 分析器输出的形态素单元，包含 `surface`（表层形）、`base`（词典形）、`pos`（词性）、`reading`（注音：ja 平假名 / zh 拼音）、`lang?`（引擎语种 ja/ko/zh/en，ADR-0008）。由 `NlpAnalyzer.analyze()` 返回。 |
+| **Token** | 分析器输出的形态素单元，包含 `surface`（表层形）、`base`（词典形 / 屈折 lemma）、`pos`（词性；ja 为形态素词性、en 为 Universal POS）、`reading`（注音：ja 平假名 / zh 拼音；en 无）、`lang?`（引擎语种 ja/ko/zh/en，ADR-0008）。由 `NlpAnalyzer.analyze()` 返回。 |
 | **Reading** | Token 的注音。ja：源自 IPADIC reading（片假名）经映射层转平假名；zh：CC-CEDICT 拼音；ko：ko-dic 읽기（通常等于 surface）。用于 furigana 和 romaji 生成。 |
-| **Base form** | Token 的词典形/lemma（原形）。ja：IPADIC `base_form`；zh：CC-CEDICT 简体形（繁→简归一）；ko：无 lemma，取 surface（已知缺口）；en：小写词形。用于搜索匹配（如"食べた"→"食べる"）。 |
+| **Base form** | Token 的词典形/lemma（原形）。ja：IPADIC `base_form`；zh：CC-CEDICT 简体形（繁→简归一）；ko：无 lemma，取 surface（已知缺口）；en：上下文屈折 lemma（`built→build`、`better→good`、`children→child`），不做派生 stem。用于搜索匹配（如"食べた"→"食べる"）。 |
 | **Sudachi**（历史） | 0.4.0–0.7.0 的日语引擎：sudachi.rs 的第三方 WASM wrapper（`sudachi@0.1.5`，上游 2021 停更），164MB 词典内嵌、每次调用 200–400ms 固定开销。**0.8.0 已被 Lindera 替换**（ADR-0008）。 |
 | **Mode C**（历史） | sudachi 分词模式 C（数值 2）。0.8.0 起由 Lindera `normal` 模式承接（Phase 0 定案：五词回归全过，decompose 与 normal 输出一致）。 |
 | **WASM**（历史） | 0.7.0 及以前 sudachi 的运行形态。0.8.0 起 NLP 引擎为 native N-API 绑定，WASM 退出分词链路（ADR-0008）。 |
 | **批量分词**（历史） | ADR-0007 的 `\n` 拼接单次调用技巧，用于摊薄 sudachi-wasm 每次 200–400ms 固定开销。0.8.0 随 sudachi 移除（native 绑定 0.013ms/call，逐行直调即可）。 |
-| **Lindera** | SakuraUta 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC / IPADIC-Neologd / UniDic / SudachiDict）、韩（ko-dic）、中（CC-CEDICT / Jieba），无英语支持（en 走内置正则 tokenizer）。 |
+| **Lindera** | SakuraUta 的 CJK NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC / IPADIC-Neologd / UniDic / SudachiDict）、韩（ko-dic）、中（CC-CEDICT / Jieba）；无英语支持。英语自 ADR-0063 起走 `@okashi/nlp` 内的 wink + node-lemmatizer 分析器。 |
 | **lindera**（原 lindera-nodejs） | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）；npm 包自 v6.0.0 起由 `lindera-nodejs` 改名为 `lindera`（SakuraUta 0.44.0 起 pin 6.2.0，`tokenize` 返回纯数据对象）。SakuraUta 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内：开发态由 `pnpm fetch:dicts` 下载，安装版在设置页「分词词典」按需下载（版本随绑定推导 + sha256 pin）。v5 实测 0.013ms/call（sudachi-wasm 423ms）。 |
 | **词典资产管线** | `scripts/fetch-lindera-dicts.mts`（开发态）与设置页下载（安装版）共用 `packages/nlp/src/dict-install.ts`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。v5.3.0 起词典二进制格式为 v2（`dict.trie` + `dict.valsidx`，无 `dict.da`），v1 旧目录由安装器判为未安装并重新下载。缺失时分析器仍会降级兜底 token；indexer 的 enrich 在写缓存前按可用语言跳过（ADR-0052 / ADR-0057：ja / zh 用选中词典、ko 固定 ko-dic），避免 fallback 被永久缓存。设置页删除本地词典时只删目录与当前绑定版本缓存 zip，不动索引/token/用户词典。 |
 | **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading，reading 为片假名）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。⚠️ CSV 不支持 `#` 注释行（lindera 解析器 panic）；仓库种子 `ja.csv`（嗤う 等词条）经 .gitignore 白名单随仓库分发。修改后重启 backend 生效，已入库内容需 rebuild。 |
@@ -39,10 +39,11 @@
 | **ko-dic** | Lindera 韩语词典（mecab-ko-dic 2.1.1，Apache-2.0，zip 34.8MB / 解压 110MB）。⚠️ 无 lemma/原形字段（官方明示），韩语搜索按 surface 匹配；含 reading/first_pos/last_pos/type(Inflect/Compound/Preanalysis) 字段留作活用扩展。 |
 | **CC-CEDICT** | Lindera 中文词典（CC BY-SA 4.0 数据，zip 7.25MB）。schema 含 pinyin/繁体/简体/英文释义：pinyin 作中文 reading，简体字段作 base（繁→简搜索），释义相当于中文 JMDict。分发需在应用内署名数据源。 |
 | **Jieba** | Lindera 中文词典（jieba 词频词典 + CC-CEDICT 补充拼音/繁简/释义；mecab-jieba / jieba 为 MIT，内含 CC-CEDICT 数据为 CC BY-SA 4.0；zip 13.8MB）。单级词性，字段含 `part_of_speech` / `chartype` / `pinyin` / `traditional` / `simplified` / `definition`；与 CC-CEDICT 2 选 1，仅用于词汇搜索。 |
-| **语种路由** | 分词前置层（0.8.0 落地，ADR-0008，`language.ts`）：每行 NFC 后按 script 判定——含假名→整行 ja（汉字不拆给 zh）、谚文→ko、汉字→zh、拉丁→内置 en tokenizer；Token 携带 `lang`。**路由仍识别四语**；官方分词覆盖 ja / ko / zh（ADR-0057）：ja 服务学习与词汇搜索，ko / zh 只写 token 服务词汇搜索、不进入学习面；en / null 只保存原文，不生成 token / 缓存。学习面读路径显式按 `LEARNING_NLP_LANGUAGE` 过滤。查询侧同源闸门：`isLikelyJapaneseText` 控制动词变形扩展与 wanakana 归一，谚文输入跳过 toKana。 |
-| **学习分词语种（Learning NLP Language）** | 学习面（分词网格、注音、释义、制卡、词频、单词 TTS）只读取的语种，当前只有 `ja`（`@okashi/core` 的 `LEARNING_NLP_LANGUAGE` / `isLearningNlpLanguage`）。它描述学习能力边界，不是语言检测结果。 |
-| **索引分词语种（Indexed NLP Language）** | 允许写入 `lyric_tokens` 并参与词汇搜索的语种，当前为 `ja` / `ko` / `zh`（`INDEXED_NLP_LANGUAGES` / `isIndexedNlpLanguage`）。中韩词元只服务搜索，不进入学习面。见 ADR-0057。 |
-| **非官方 NLP 能力（Community NLP Capability）** | 底层仍保留的英语 tokenizer、多语言词典定义与通用安装机制；不属于官方发布承诺。中韩分词已转为官方「仅搜索」能力，不再归入此条。 |
+| **语种路由** | 分词前置层（0.8.0 落地，ADR-0008，`language.ts`）：每行 NFC 后按 script 判定——含假名→整行 ja（汉字不拆给 zh）、谚文→ko、汉字→zh、拉丁→en；Token 携带 `lang`。**路由识别四语**；索引覆盖 ja / ko / zh / en（ADR-0057 / ADR-0063）：ja 服务完整学习与词汇搜索，en 服务词形学习与词汇搜索，ko / zh 只写 token 服务词汇搜索。词形学习读路径按 `TOKEN_LEARNING_NLP_LANGUAGES` 过滤，完整学习读路径按 `FULL_LEARNING_NLP_LANGUAGE` 过滤。查询侧同源闸门：`isLikelyJapaneseText` 控制动词变形扩展与 wanakana 归一，谚文输入跳过 toKana。 |
+| **英语分析器（English Analyzer）** | ADR-0063：`@okashi/nlp` 内的 wink-nlp + wink-eng-lite-web-model（tokenizer / UPOS）与 node-lemmatizer（屈折候选）组合。`I'm` 等 wink 未拆开的 clitic 做确定性后处理；`don't` 输出 `do` + `n't`，每个子 token 独立。无英语词典资产。 |
+| **词形学习面（Token Learning Surface）** | 当前句的分词、UPOS、lemma 与点击词典能力，当前支持 `ja` / `en`（`TOKEN_LEARNING_NLP_LANGUAGES` / `isTokenLearningNlpLanguage`）。它不等于完整学习能力。 |
+| **完整学习面（Full Learning Surface）** | TTS、Anki、词频统计、日语读音/罗马音等完整学习能力，当前仍只支持 `ja`（`FULL_LEARNING_NLP_LANGUAGE` / `isFullLearningNlpLanguage`）。不得用单一常量同时表达词形学习与完整学习。 |
+| **索引分词语种（Indexed NLP Language）** | 允许写入 `lyric_tokens` 并参与词汇搜索的语种，当前为 `ja` / `ko` / `zh` / `en`（`INDEXED_NLP_LANGUAGES` / `isIndexedNlpLanguage`）。中韩词元只服务搜索；英语词元进入词形学习面与搜索，但不进入完整学习面。见 ADR-0057 / ADR-0063。 |
 | **napi-sudachi** | `@nikkei/napi-sudachi`：日经维护的 sudachi.rs napi-rs 绑定（Apache-2.0），直出 Mode C/normalizedForm/readingForm，配 SudachiDict（core 68.9MB）。调研结论（0.8.0）：仅日语、单一机构维护，作为 Lindera 日语精度闸门失败时的回退备选——**闸门通过，未启用**。 |
 
 ## 架构 / 运行时
@@ -65,7 +66,7 @@
 | **语法语义审计（Grammar Semantic Audit）** | 不同 fresh child transcript 对冻结 candidate 的忠实性检查；以已验收 LRC 译文为唯一翻译依据，拒绝无依据扩写。审计报告绑定 candidate hash，grammar/audit proof 绑定各自 artifact hash，finalizer 才可写生产 Sidecar。见 ADR-0051。 |
 | **语法分析行身份（Grammar Analysis Line Identity）** | sidecar 对原文行的稳定引用：`songId + timeMs + 同时间戳正文序号 + role + NFC(text)` 的内容派生 ID。不得使用会随 rebuild / 增量索引变化的 `song_lyrics.id`，也不得只用裸时间戳。 |
 | **LRC 原文投影哈希（LRC Text Projection Hash）** | sidecar 与当前 LRC 的新鲜度关联键，只覆盖正文行的顺序、毫秒时间、正文序号与规范化原文；不覆盖译文、元数据、署名行与绝对路径。仅译文变化不得使分析失效；正文或时间轴变化必须返回 `stale`。 |
-| **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读。ADR-0057 起承载官方索引分词语种 `ja` / `ko` / `zh`（中韩仅服务词汇搜索，学习面只读 `ja`）；`lang` 列为 0.8.0 新增（含旧库 ALTER 迁移）。 |
+| **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读。ADR-0057 / ADR-0063 起承载官方索引分词语种 `ja` / `ko` / `zh` / `en`（中韩仅服务词汇搜索，ja/en 服务词形学习，完整学习面仍只读 ja）；`lang` 列为 0.8.0 新增（含旧库 ALTER 迁移）。 |
 | **song_state** | SQLite 表，跟踪每首歌的文件元数据（`lrc_mtime_ms`/`audio_mtime_ms`/`file_size_bytes`/`duration_sec`）用于增量索引。 |
 | **song_lyrics** | SQLite 表，每行一条记录（`song_id`/`timestamp`/`original_text`/`media_kind`/`end_sec`）。**所有语言**的正文行都写 `original_text`；译文行也保留供展示，但零 token。原文搜索直接读这一列（ADR-0054）。 |
 | **JMDict** | 日英词典（`data/jmdict-eng-3.6.2.db`），用于释义查询（`lookupGlosses`）。 |
@@ -86,7 +87,7 @@
 | **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不在入库期跑分词引擎（ADR-0007）。 |
 | **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 完成后于 **worker_thread 内**串行跑 `backfill-durations → enrich-tokens`（ADR-0038 决策 1：**不再派生子进程**，桌面端不得 spawn CLI）。 |
 | **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s，5.4 万 key ≈ 16 分钟）；0.17.2 根因修复——瓶颈实为逐 key 对 `song_lyrics.original_text` 的两次**无索引全表扫描**（DELETE 子查询 + SELECT），改为富化开始时一次全量读取构建 `original_text → lyric_ids` 内存映射 + 按 PK 前缀删除，实测 ~650 key/s（**≈11×**，含进程/词典启动开销的端到端值）。行集为快照语义：富化中途并发入库的新行由下一轮兜底。 |
-| **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由；0.17.1 起 `lindera-v7:`——未知词保留 unk.def 真实词性（ADR-0008 映射口径变化）；0.20.0 起 `lindera-v8:<词典 id>:<route>:<text>`（ADR-0020）；0.44.0 起 `lindera-v9:`——引擎升级 6.2.0（未知词长度梯默认开启，OOV 连续段可合并为多字词）。ADR-0057 起 ja / zh / ko 按各自选中的词典 id 构造 key（ko 固定 `ko-dic`）；学习面只读 ja。 |
+| **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由；0.17.1 起 `lindera-v7:`——未知词保留 unk.def 真实词性（ADR-0008 映射口径变化）；0.20.0 起 `lindera-v8:<词典 id>:<route>:<text>`（ADR-0020）；0.44.0 起 `lindera-v9:`——引擎升级 6.2.0（未知词长度梯默认开启，OOV 连续段可合并为多字词）。ADR-0057 起 ja / zh / ko 按各自选中的词典 id 构造 key（ko 固定 `ko-dic`）；ADR-0063 起 en 使用独立 `wink-en-v1`。 |
 | **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。0.17.1 起与"未知词 token"区分：lindera 未知词（isUnknown）保留 unk.def 真实词性（嗤→名詞-一般、カワイイ→名詞-固有名詞-組織），不再压成 unknown——此前真实生僻字词会从分词面板/注音/搜索整体消失。 |
 | **回填** | `backfillDurations()` 方法：为 `duration_sec = 0` 的歌曲后台解析音频时长并写回 DB（ADR-004）。 |
 | **动词变形扩展** | `expandJapaneseVerbForms`：将搜索词扩展为各种变形（て形、た形、可能形等），扩大召回。 |
@@ -94,7 +95,7 @@
 | **双路召回** | 查询层策略（0.9.0 落地，ADR-0009）：含汉字的查询同时走路由引擎与 ja（IPADIC）两路分析，候选取并集后 `base_form IN` 匹配。修复"日语汉字查询被识别成中文"（纯汉字无假名线索 → detectLanguage 判 zh → base 被简体化）。查询侧不受索引侧路由覆写影响（ADR-0010）。 |
 | **汉字变体扩展** | `expandKanjiVariants`（0.9.0 落地，ADR-0009）：新字体↔旧字体（文化庁常用漢字表 362 对）与简体↔繁体（CC-CEDICT 源文本派生 3.5k 单字 + 35.6k 词对）两张静态 JSON 表（存于仓库根 `assets/kanji-variants/`）的对称闭包（深度 2，可达 铁→鐵→鉄），使跨输入法互搜成立。只作用于查询候选，不改索引。数据由 `scripts/build-kanji-map.mjs` 再生。约定：`data/` 只放动态生成物（gitignore），静态资产放根目录 `assets/`。 |
 | **analyzeForSearch** | nlp 查询专用分析入口（0.9.0 落地，ADR-0009）：返回 `{ routed, jaPath }` 双路结果，供 CLI/桌面端构造候选；区别于索引侧 `analyze`（单路由）。worker 协议同名请求。 |
-| **搜索相关性排序** | `searchAny` 排序（0.62.0 起）：形态优先级降序——`4`=某 token 的 `surface` 恰等于查询词（原文就是「壊す」）、`3`=原文包含查询串但被拆词、`2`=查询词根对应的词典形（`surface === base`）、`1`=同一词根的其它活用、`0`=仅读音/变体命中。查询调用方通过 `primaryBaseForms` 传入 analyzed content tokens 的词典形（desktop/CLI 共用 `collectPrimaryBaseForms`），用于区分「词典形」与「其它活用」。同优先级内按命中去重查询词数、命中 token 数、songId/time 稳定排序。ADR-0057 起 WHERE 匹配所有索引分词语种（`ja` / `ko` / `zh`）；词频统计仍只统计 `ja`。 |
+| **搜索相关性排序** | `searchAny` 排序（0.62.0 起）：形态优先级降序——`4`=某 token 的 `surface` 恰等于查询词（原文就是「壊す」）、`3`=原文包含查询串但被拆词、`2`=查询词根对应的词典形（`surface === base`）、`1`=同一词根的其它活用、`0`=仅读音/变体命中。查询调用方通过 `primaryBaseForms` 传入 analyzed content tokens / 英语分析 token 的词典形（desktop/CLI 共用 `collectPrimaryBaseForms`），用于区分「词典形」与「其它活用」。同优先级内按命中去重查询词数、命中 token 数、songId/time 稳定排序。ADR-0057 / ADR-0063 起 WHERE 匹配所有索引分词语种（`ja` / `ko` / `zh` / `en`）；词频统计仍只统计 `ja`。 |
 | **原文搜索（Raw Text Search）** | `searchRaw(query)`（0.62.0，ADR-0054）：直接对 `song_lyrics.original_text` 做字面连续子串匹配，覆盖所有语言与字幕正文；不依赖分析器 / 分词词典 / 语种检测，不调用 `buildSearchCandidates()`，不写 token。`instr(lower(...), lower(?))` 使 ASCII 大小写不敏感；`%` / `_` 是普通字符；查询 `trim()`，空查询返回空；不做 WanaKana / 罗马音 / NFC/NFD 归一化。只命中正文行（复用 `classifyStoredLyricLines()` 排除译文）。 |
 | **原文命中范围（Raw Match Range）** | 原文搜索命中在 `original_text` 中的字面范围 `{ start, end }`，偏移为 JS UTF-16 code unit（不是 SQLite `instr()` 的码点位置）。主进程计算全部非重叠出现位置；renderer 只按范围切片高亮。词汇命中不带该字段。见 ADR-0054。 |
 | **歌曲主语种** | `detectSongPrimaryLanguage`（0.9.2 落地，ADR-0010）：含假名行占非空行比例 ≥ 0.3 → `"ja"`，否则 `null`。索引侧（入库/富化）对整首歌调用一次，结果经 `LanguageContext.songPrimary` 传入行级路由。查询侧不用。 |
@@ -107,7 +108,7 @@
 | 术语 | 定义 |
 |------|------|
 | **词性粗类（PosClass）** | `packages/core/src/pos-taxonomy.ts` 的三分类 `content / particle / other`，由 `classifyPos` 从词性首段派生；服务 `isContentPos` 与既有展示判定。不承载颜色。 |
-| **词性展示分类（PosCategory）** | 展示层 5+中性色组 `noun / verb / adjective / modifier / function / other`，由 `posCategory` 从原始词性串派生；只决定词性标签/徽标颜色，不改 `Token.pos`、统计 SQL 与召回。IPADIC 的 `名詞-形容動詞語幹`（含 `名詞-非自立-形容動詞語幹`）归 `adjective`，`名詞-接尾` / `接頭詞` / `接頭辞` / `接尾辞` 归 `other`；`連体詞` 归 `modifier`。 |
+| **词性展示分类（PosCategory）** | 展示层 5+中性色组 `noun / verb / adjective / modifier / function / other`，由 `posCategory` 从原始词性串派生；只决定词性标签/徽标颜色，不改 `Token.pos`、统计 SQL 与召回。IPADIC 的 `名詞-形容動詞語幹`（含 `名詞-非自立-形容動詞語幹`）归 `adjective`，`名詞-接尾` / `接頭詞` / `接頭辞` / `接尾辞` 归 `other`；`連体詞` 归 `modifier`。英语 UPOS 按 `NOUN/PROPN/PRON/NUM`、`VERB`、`ADJ`、`ADV`、功能词、其余分别映射到同一色组。 |
 | **词性语义色板** | `--ok-pos-*` 的 5 个色相 + 中性色；暗/亮两套值；只挂在词性标签/徽标上，词形统一 `text-primary`。徽标背景由文字色 8% 与 `surface-2` 实底混色（锚定 surface-2，避免 hover 改变对比度）；10–11px 文字对实际背景 ≥4.5:1。`other` 用独立中性 `#9a9aa3`（暗）/ `#5f5f69`（亮），不跟随 `text-muted`。不注册到 `@theme inline`，避免与 Tailwind 内置字号档位撞名。 |
 | **词性着色（POS coloring）** | 词性展示分类的颜色映射。不是独立开关：进入分词/词性展示即生效；没有逐类自定义、8+1 或完整词性色。 |
 
@@ -120,7 +121,7 @@
 | **词频统计（word stats）** | 按词典形（`base_form`）聚合 `lyric_tokens` 得到的用词统计，端点 `/api/word-stats`，查询实现 `SqliteSearchService.wordStats`。每条结果同时有 `songCount`（包含该词形的去重歌曲数）与 `tokenCount`（出现次数）；汇总为 `totalSongs` / `totalCount` / `totalWords`（0.55.0）。排除 `lang != 'ja'`、`pos = 'unknown'`（兜底 token）、空 `base_form`，以及一切非歌词文字 token（歌词文字判定，0.17.3 / ADR-0017——标点/符号/空格在任何口径下都不计入）。多读音/多词性取众数展示。查询在独立只读 worker 内执行；结果按 200 条分页返回（`limit` / `offset` / `hasMore`），renderer 缓存以曲库版本 + 查询签名归属（0.17.4 / ADR-0018）。 |
 | **实词口径** | 词频统计默认口径：`pos LIKE '名詞%' / '動詞%' / '形容詞%' / '副詞%'` 白名单，外加歌词文字判定兜底。与 core 的 `isRecallContentPos`（排除式：只排 助詞/助動詞/記号，搜索**召回**口径；0.38.0 由桌面端本地拷贝原样搬入 core，此前叫 `searchEngine.ts` 的 `isContentTokenPos`）互为镜像但定义独立，**不得合并**——合并会静默改变召回（ADR-0039 决策 6）。 |
 | **统计范围（scope）** | `library` = 整个曲库；`playlist` = 当前播放队列的歌曲集合（渲染进程活动队列 entries 去重 songIds 传参，hits/tracks 双模式同口径，ADR-0049）；`media` = 当前歌曲的单一 `songId`（身份取 `currentMediaSongId`，音频优先、视频兜底，0.55.0）。注意：`playlist` 的界面文案是「当前播放队列」，非歌单；`media` 的界面文案是「当前歌曲」，也不等于 `/api/song-stats`（那是文件属性端点）。 |
-| **歌词文字判定** | `isLyricToken`（0.17.3 落地，ADR-0017，`@okashi/core`）：两步合取——① 词性非记号类（IPADIC `記号-*`/`補助記号-*`/`空白-*`、en tokenizer `symbol`、ko-dic `SY`/`SF`/`SE`/`SSO`/`SSC`/`SP`）；② 词典形去掉长音符与叠字符后仍含至少一个 Unicode `L`/`N` 字符（语言无关）。入库（indexer 两阶段写库前）与统计（`wordStats` 归并前）共用同一函数。纯词性黑名单不足以挡下 Lindera 给 ASCII 符号串的 unk.def 兜底词性 `名詞-サ変接続`（实测「(」曾居实词榜第 2、2864 次）。 |
+| **歌词文字判定** | `isLyricToken`（0.17.3 落地，ADR-0017，`@okashi/core`）：两步合取——① 词性非记号类（IPADIC `記号-*`/`補助記号-*`/`空白-*`、英语 UPOS `PUNCT`/`SYM` 与旧 `symbol`、ko-dic `SY`/`SF`/`SE`/`SSO`/`SSC`/`SP`）；② 词典形去掉长音符与叠字符后仍含至少一个 Unicode `L`/`N` 字符（语言无关）。入库（indexer 两阶段写库前）与统计（`wordStats` 归并前）共用同一函数。纯词性黑名单不足以挡下 Lindera 给 ASCII 符号串的 unk.def 兜底词性 `名詞-サ変接続`（实测「(」曾居实词榜第 2、2864 次）。 |
 | **署名行判定** | `isCreditLine`（0.17.3 落地，ADR-0017，`@okashi/lyric-parser`）：行首「词/曲/编曲/作词/作曲/演唱/Lyrics by/Composed by 等 + 冒号或 by」窄形态。`parseLrcWithStats` 命中即整行排除并计入 `creditLineCount`（实测真实库 77,311 行命中 2,880 行 / 覆盖 1,231 首歌，无误伤、无歌曲变空）。 |
 
 ## 曲库版本与缓存失效

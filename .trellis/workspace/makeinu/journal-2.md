@@ -201,3 +201,28 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 75: WebDAV 视频源与媒体来源设置拆分
+<!-- trellis-session: v=2 fp=42c92b3ae756f2cc -->
+
+**Date**: 2026-11-16
+**Task**: WebDAV 视频源与媒体来源设置拆分
+**Branch**: `codex/webdav-video-source`
+
+### Summary
+
+实现原生 WebDAV 视频源、safeStorage 凭据、远短视频扫描/字幕缓存、Main Range 代理与来源移除；拆分设置页媒体来源卡片并补 ADR-0062、0.72.0 文档及回归测试。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `467aa2b` | feat(indexer): 支持原生 WebDAV 视频扫描与远端索引 |
+| `2af314e` | feat(desktop): 接入 WebDAV 来源与 Range 播放 |
+| `16db217` | feat(desktop): 拆分媒体来源设置卡片 |
+| `4404ebd` | docs(release): 发布 0.72.0 WebDAV 视频源 |
+
+### Status
+
+[OK] **Completed**

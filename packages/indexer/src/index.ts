@@ -16,7 +16,7 @@ import {
 import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
+import type { NlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/nlp';
 import {
   DEFAULT_JA_DICT_KIND,
   DEFAULT_ZH_DICT_KIND,
@@ -26,7 +26,7 @@ import {
   detectLanguage,
   detectSongPrimaryLanguage,
   resolveDictPaths
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 import { detectSubtitleFormat, parseLrcWithStats, parseSubtitle } from '@okashi/lyric-parser';
 import { withIndexWriteLock } from './writeLock.js';
 import {
@@ -353,10 +353,10 @@ export interface SqliteIndexerOptions {
   webdavSources?: WebDavScanSource[];
   /** 远端字幕缓存目录；缺省为索引库同目录的 `webdav-cache`。 */
   webdavCacheDir?: string;
-  analyzer?: JpNlpAnalyzer;
+  analyzer?: NlpAnalyzer;
   /**
    * 日语分词词典选择（ADR-0020）。仅在未显式传 `analyzer` 时生效，
-   * 用于构造内置分析器；未传则用 `@okashi/jp-nlp` 的默认值（ipadic）。
+   * 用于构造内置分析器；未传则用 `@okashi/nlp` 的默认值（ipadic）。
    */
   jaDictKind?: string;
   /**
@@ -396,7 +396,7 @@ export class SqliteIndexer implements Indexer {
   private readonly videoDirs: string[];
   private readonly webdavSources: WebDavScanSource[];
   private readonly webdavCacheDir: string;
-  private readonly analyzer: JpNlpAnalyzer;
+  private readonly analyzer: NlpAnalyzer;
   /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
   private readonly jaDictKind: string;
   /** 中文分词词典标识，参与中文行分词缓存键（ADR-0057）。 */

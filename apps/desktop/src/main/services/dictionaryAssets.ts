@@ -1,7 +1,7 @@
 /**
  * 分词词典资产服务（ADR-0020）——设置页「分词词典」的数据面。
  *
- * 职责刻意做薄：真正的下载/校验/解压/落盘全在 `@okashi/jp-nlp` 的 `dict-install.ts`
+ * 职责刻意做薄：真正的下载/校验/解压/落盘全在 `@okashi/nlp` 的 `dict-install.ts`
  * 里（与 `pnpm fetch:dicts` 共用一份实现）。本模块只负责：
  *   1. 持有**下载进度内存态**（与 `rebuildProgress` 同一种形态）；
  *   2. 把「引擎状态 + catalog + 本机安装状态 + 用户选择」汇总成一份可供 UI 渲染的快照；
@@ -26,7 +26,7 @@ import {
   inspectDictionary,
   isDictionaryAvailable,
   type InstallProgress
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 
 import type { TokenizerDictionaryItem, TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
 import { findWorkspaceRoot } from './workspaceConfig.js';

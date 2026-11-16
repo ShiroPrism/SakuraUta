@@ -17,7 +17,7 @@
     "@okashi/core": "workspace:*",
     "@okashi/dictionary": "workspace:*",
     "@okashi/indexer": "workspace:*",
-    "@okashi/jp-nlp": "workspace:*",
+    "@okashi/nlp": "workspace:*",
     "@okashi/music-import": "workspace:*",
     "@okashi/search": "workspace:*",
     "@okashi/tts": "workspace:*"

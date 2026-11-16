@@ -7,7 +7,7 @@ import {
   findTokenizerDictionary,
   resolveDictPaths,
   toRomajiFromKana
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 
 import type { SearchApiResponse, SearchMode, SearchPageRequest } from '@shared/types/search.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
@@ -205,7 +205,7 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
       pos: token.pos,
       reading: token.reading,
       // 罗马音与语种都由引擎侧数据派生：renderer 不得自行实现 NLP 逻辑
-      // （apps/desktop/AGENTS.md：NLP 能力统一通过 @okashi/jp-nlp 暴露）。
+      // （apps/desktop/AGENTS.md：NLP 能力统一通过 @okashi/nlp 暴露）。
       romaji: token.reading ? toRomajiFromKana(token.reading) : undefined,
       // 这行赋值同时是编译期锁定：token.lang 是引擎的 LanguageCode，
       // 若引擎新增语种而 shared 的 TokenLang 未跟进，此处会报类型错误。

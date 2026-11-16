@@ -79,7 +79,7 @@ export function isContentPos(pos?: string | null): boolean {
  *   `助詞` / `助動詞` / `記号`，因此 `unknown` / `接続詞` / `感動詞` 会**放行**。
  *
  * 它由桌面端 `searchEngine.ts` 的本地 `isContentTokenPos` 原样搬入（2026-09-30 收口，
- * 零行为改变），消费方：`@okashi/jp-nlp` 的 `buildSearchCandidates`（posFilter='content'）
+ * 零行为改变），消费方：`@okashi/nlp` 的 `buildSearchCandidates`（posFilter='content'）
  * 与桌面端的「整词优先早退」判定（`shouldPreferWholeWordSearch`）。
  *
  * 三步语义都必须保留（少任何一步都会改变召回）：

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { SqliteIndexer, scanSongFiles } from '../src/index.js';
-import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type LanguageCode, type Token } from '@okashi/jp-nlp';
+import { StubNlpAnalyzer, type NlpAnalyzer, type LanguageCode, type Token } from '@okashi/nlp';
 
 const LRC_TWO_LINES = `[00:01.00]最初の行
 [00:02.50]二番目の行
@@ -31,7 +31,7 @@ function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
   return new SqliteIndexer({
     dbPath,
     libraryDir: dir,
-    analyzer: new StubJpNlpAnalyzer()
+    analyzer: new StubNlpAnalyzer()
   });
 }
 
@@ -440,7 +440,7 @@ test('schema 迁移幂等：重复 ensureSchema（多次 index）不重复加列
 });
 
 /** 确定性分析器：每字符一个 token，base 加后缀便于区分阶段一兜底 token。 */
-class FixedCharAnalyzer implements JpNlpAnalyzer {
+class FixedCharAnalyzer implements NlpAnalyzer {
   async analyze(text: string): Promise<Token[]> {
     return [...text.trim()].map((char) => ({
       surface: char,
@@ -520,7 +520,7 @@ test('enrichTokens：替换兜底 token、共享行文本的多首歌同步替�
 });
 
 /** 模拟 Lindera 的符号输出：ASCII/全角符号拿到 unk.def 兜底词性 名詞-サ変接続。 */
-class SymbolEmittingAnalyzer implements JpNlpAnalyzer {
+class SymbolEmittingAnalyzer implements NlpAnalyzer {
   async analyze(text: string): Promise<Token[]> {
     const tokens: Token[] = [];
     if (text.includes('はい')) {

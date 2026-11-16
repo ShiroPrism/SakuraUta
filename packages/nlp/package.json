@@ -1,5 +1,5 @@
 {
-  "name": "@okashi/jp-nlp",
+  "name": "@okashi/nlp",
   "private": true,
   "type": "module",
   "main": "dist/index.js",

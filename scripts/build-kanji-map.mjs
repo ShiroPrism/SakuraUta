@@ -1,7 +1,7 @@
 /**
  * Build kanji variant tables (ADR-0009).
  *
- * Outputs（静态资产，git 受管；消费方 packages/jp-nlp/src/kanji-variants.ts）:
+ * Outputs（静态资产，git 受管；消费方 packages/nlp/src/kanji-variants.ts）:
  *   assets/kanji-variants/kanji-variants-trad-simp.json  — 繁→简 chars + words(≤2字)，源自 CC-CEDICT 源文本
  *   assets/kanji-variants/kanji-variants-kyushin.json    — 新字体↔旧字体，源自文化庁《常用漢字表》
  *

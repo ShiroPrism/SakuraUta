@@ -8,7 +8,7 @@ import {
   resolveJaDictKind,
   resolveZhDictKind,
   type TokenizerDictionarySettings
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
 import type { WebDavSource } from '@okashi/core';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
@@ -166,7 +166,7 @@ export async function saveSettingsJson(
   await patchSettingsJson(root, patch);
 }
 
-/** 读取日语分词词典选择（缺省或损坏时返回空对象，由 jp-nlp 的优先级规则兜底）。 */
+/** 读取日语分词词典选择（缺省或损坏时返回空对象，由 nlp 的优先级规则兜底）。 */
 export async function readTokenizerDictionarySettings(): Promise<TokenizerDictionarySettings> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);

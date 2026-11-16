@@ -76,7 +76,7 @@ git diff --staged --name-only
 | `renderer/**` 播放 / 歌词 / 队列 / 影子 / 视频 / 音量 / 译文 | `desktop-playback.md` |
 | `main/index.ts`、`preload/**`、`windows/**`、`App.vue`、shell composables、路由 | `desktop-shell.md` |
 | `services/{libraryIndexer,indexTaskRunner,indexDb}.ts`、`workers/**` | `desktop-index.md` |
-| `services/{searchRuntime,searchEngine}.ts`、`packages/search/**`、`packages/jp-nlp/**` | `desktop-search.md` |
+| `services/{searchRuntime,searchEngine}.ts`、`packages/search/**`、`packages/nlp/**` | `desktop-search.md` |
 | `anki*` | `desktop-anki.md` |
 | `tts*`、`useTts*`、插曲 owner | `desktop-tts.md` |
 | `tokenizer*`、`dictionary*`、`useTokenizer*`、`useWordDetailPopup` | `desktop-tokenizer.md` |

@@ -39,7 +39,7 @@ apps/
   desktop/        Electron + Vue 桌面壳（唯一的产品运行环境）
 packages/
   core/           领域模型、共享类型与跨进程契约（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）
-  jp-nlp/         官方日语 NLP：分词、语种路由、注音、罗马音、词形扩展、分词词典目录与安装；底层保留多语言词典机制供社区 / 调试扩展
+  nlp/            多语言 NLP：分词、语种路由、注音、罗马音、词形扩展、分词词典目录与安装
   lyric-parser/   LRC 解析与字幕解析
   indexer/        扫描、建库、增量索引（桌面端 worker 与 CLI 共用）
   search/         SQLite 查询与结果组织（失败抛 SearchQueryError，不吞成空结果）

@@ -4,7 +4,7 @@ import {
   SEARCH_CANDIDATE_BUDGET,
   SEARCH_CANDIDATE_PRESETS,
   shouldPreferNarrowCandidates
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 import { isRecallContentPos, isRemoteSongId, type MediaKind } from '@okashi/core';
 import type { SearchPageOptions, SearchPageResult } from '@okashi/search';
 import type {
@@ -216,7 +216,7 @@ export async function executeSearch(
     throw new Error('搜索后端未就绪（analyzer / searchService 未初始化）');
   }
 
-  // 召回编排的单一实现（@okashi/jp-nlp buildSearchCandidates，ADR-0039 / 审计 A-03）：
+  // 召回编排的单一实现（@okashi/nlp buildSearchCandidates，ADR-0039 / 审计 A-03）：
   // 归一化（hangul 守卫 + romaji）→ 双路分析 → L1 词形层 → L2 token 层 → L3 汉字变体层。
   // 桌面端的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.desktop；候选数组由 golden
   // 门禁钉住（pnpm check:search-recall），改口径必须先过它并记 change-log。

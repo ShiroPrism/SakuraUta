@@ -3,7 +3,7 @@
  *
  * 查询侧由 expandReadingCandidates 构造读音候选，searchAny 的
  * base_form OR reading 匹配负责命中三个书写形的同一单词。
- * 候选构造本身在 jp-nlp（reading-variants.test.ts）与本测试间接覆盖。
+ * 候选构造本身在 nlp（reading-variants.test.ts）与本测试间接覆盖。
  */
 
 import test from 'node:test';

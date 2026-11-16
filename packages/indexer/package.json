@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@okashi/core": "workspace:*",
-    "@okashi/jp-nlp": "workspace:*",
+    "@okashi/nlp": "workspace:*",
     "@okashi/lyric-parser": "workspace:*",
     "better-sqlite3": "^13.0.2",
     "fast-xml-parser": "^5.12.1",

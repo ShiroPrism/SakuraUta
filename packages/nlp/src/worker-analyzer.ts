@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import type { JpNlpAnalyzer, Token } from './index.js';
+import type { NlpAnalyzer, Token } from './index.js';
 import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from './lindera-analyzer.js';
 import type { LanguageContext } from './language.js';
 import type { WorkerRequest, WorkerResponse } from './worker.js';
@@ -73,7 +73,7 @@ class FifoLruCache {
  * worker 不可用时降级为进程内 LinderaAnalyzer，保持包无 Electron 依赖、
  * 可单元测试（AGENTS.md）。
  */
-export class WorkerAnalyzer implements JpNlpAnalyzer {
+export class WorkerAnalyzer implements NlpAnalyzer {
   private readonly fallback: LinderaAnalyzer;
   private readonly analyzerOptions: LinderaAnalyzerOptions;
   private readonly cache: FifoLruCache;
@@ -199,7 +199,7 @@ export class WorkerAnalyzer implements JpNlpAnalyzer {
     if (!this.useWorker) {
       return;
     }
-    console.warn(`[jp-nlp] Worker unavailable, degrading to in-process analyzer: ${reason}`);
+    console.warn(`[nlp] Worker unavailable, degrading to in-process analyzer: ${reason}`);
     this.useWorker = false;
     if (this.worker) {
       this.worker.terminate().catch(() => {

@@ -14,7 +14,7 @@ import {
   resolveJaDictKind,
   resolveZhDictKind,
   type TokenizerDictionarySettings
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 import { SqliteSearchService, type SearchHit } from '@okashi/search';
 import {
   createLrclibClient,
@@ -39,7 +39,7 @@ import {
 } from '@okashi/tts';
 
 // ADR-0009：候选分层预算（原文/双路 base 优先，变体填充剩余名额）。
-// 常量单一来源于 @okashi/jp-nlp（SEARCH_CANDIDATE_BUDGET），截断动作留在调用点。
+// 常量单一来源于 @okashi/nlp（SEARCH_CANDIDATE_BUDGET），截断动作留在调用点。
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
   let current = startDir;
@@ -234,7 +234,7 @@ async function handleSearch(word: string): Promise<void> {
   const { dbPath } = await getWorkspacePaths();
   const searchService = new SqliteSearchService({ dbPath });
 
-  // 召回编排的单一实现（@okashi/jp-nlp buildSearchCandidates，ADR-0039 / 审计 A-03）：
+  // 召回编排的单一实现（@okashi/nlp buildSearchCandidates，ADR-0039 / 审计 A-03）：
   // ADR-0009 双路解析 + 三层候选（原文/動詞変形 → token base/surface/读音 → 汉字变体）。
   // CLI 的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.cli；候选数组由 golden 门禁钉住
   // （pnpm check:search-recall）。返回未截断的完整列表，预算 slice 留在下方调用点。

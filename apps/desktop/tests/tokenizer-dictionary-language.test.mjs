@@ -1,7 +1,7 @@
 /**
  * 分词调试页「词典即语种」的渲染层规则（0.60.2）。
  *
- * 主进程侧的强制路由由 `packages/jp-nlp` 的 `detectLanguage` 用例覆盖；这里只锁
+ * 主进程侧的强制路由由 `packages/nlp` 的 `detectLanguage` 用例覆盖；这里只锁
  * **renderer 独有的两条判定**（.vue / composable 没有编译期保护，且验收要求
  * 「zh/ko 不显示索引未重建提示」）：
  *
@@ -16,7 +16,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-/** 与 `packages/jp-nlp/src/dict-catalog.ts` 同形的七套受管词典。 */
+/** 与 `packages/nlp/src/dict-catalog.ts` 同形的七套受管词典。 */
 const ITEM_META = [
   ['ipadic', 'IPADIC', 'ja', true],
   ['ipadic-neologd', 'IPADIC NEologd', 'ja', true],

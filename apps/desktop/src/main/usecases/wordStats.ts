@@ -5,7 +5,7 @@
  * `handlers/queryHandlers.ts` 与 `services/searchRuntime.ts` **各写一份**
  * （审计 A-05），IPC 通道删除后只保留一处 —— 否则下一次改口径仍会分叉。
  */
-import { toRomajiFromKana } from '@okashi/jp-nlp';
+import { toRomajiFromKana } from '@okashi/nlp';
 import type { WordStatsPosFilter, WordStatsResult, WordStatsSort } from '@okashi/search';
 import type { WordStatsApiEntry, WordStatsApiResponse } from '@shared/types/wordStats.js';
 

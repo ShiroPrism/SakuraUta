@@ -12,7 +12,7 @@ import {
   type AnkiProfileValidation,
   type AnkiTemplateMarker
 } from '@shared/types/ankiProfile.js';
-import { buildAnkiSentenceText, type AnkiHighlightSyntax } from '@okashi/jp-nlp';
+import { buildAnkiSentenceText, type AnkiHighlightSyntax } from '@okashi/nlp';
 
 import builtinEggrollsProfile from './ankiProfiles/builtin/eggrolls-jlpt10k-v3.json' with { type: 'json' };
 import {

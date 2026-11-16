@@ -29,7 +29,7 @@ import {
   type Token as LinderaToken,
   type UserDictionary
 } from 'lindera';
-import type { JpNlpAnalyzer, Token } from './index.js';
+import type { NlpAnalyzer, Token } from './index.js';
 import { tokenizeFallback } from './index.js';
 import { tokenizeEnglish } from './en-tokenizer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
@@ -161,10 +161,10 @@ interface LoadedLang {
 }
 
 /**
- * 多语言 Lindera 分析器。实现 JpNlpAnalyzer 契约：analyze() 自动路由
+ * 多语言 Lindera 分析器。实现 NlpAnalyzer 契约：analyze() 自动路由
  * ja/ko/zh/en，调用方零感知；词典按语种首次使用时加载。
  */
-export class LinderaAnalyzer implements JpNlpAnalyzer {
+export class LinderaAnalyzer implements NlpAnalyzer {
   private readonly dictDir: string;
   private readonly mode: LinderaMode;
   private readonly userDictDir?: string;

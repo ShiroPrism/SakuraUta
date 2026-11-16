@@ -13,7 +13,7 @@
  * | `single-db-entry` | 索引库连接只能从 `main/services/indexDb.ts` 打开 | C2 `09-29-single-db-entry` |
  * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on* / getAppInfo），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
  * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
- * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/jp-nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
+ * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
  * | `import-provider-single-implementation` | `@meting/core` 只在 `packages/music-import/src/providers/meting.ts` 引用 | `10-03-music-import`（ADR-0041） |
  * | `renderer-no-external-music-domains` | renderer 不直连外部音乐平台域名（业务只经 `/api/import/*`） | `10-03-music-import`（ADR-0041） |
  * | `ui-stack-single` | 只允许一套 UI 组件库与图标库（shadcn-vue / reka-ui + @lucide/vue） | `11-02-agent-workflow-optimization`（ADR-0053） |
@@ -92,7 +92,7 @@ export const GATES = [
   },
   {
     id: 'single-recall-orchestration',
-    title: '召回编排只有一份实现（jp-nlp buildSearchCandidates，ADR-0039）',
+    title: '召回编排只有一份实现（nlp buildSearchCandidates，ADR-0039）',
     // 首次把 packages/cli/src 纳入门禁扫描（审计 A-03：CLI 曾是召回编排的第二实现）。
     scopes: ['apps/desktop/src/main', 'packages/cli/src'],
     patterns: [
@@ -103,7 +103,7 @@ export const GATES = [
         // slice(0, SEARCH_CANDIDATE_BUDGET) 等合法消费形态不命中（后缀要求 = 或 (）。
         regex:
           /(expandKanaVariants|expandReadingCandidates|expandKanjiVariants|expandJapaneseVerbForms|SEARCH_CANDIDATE_BUDGET)\s*[=(]/,
-        hint: '候选编排只在 @okashi/jp-nlp 的 buildSearchCandidates；调用方只传 SEARCH_CANDIDATE_PRESETS、自行 slice 预算（golden：pnpm check:search-recall）'
+        hint: '候选编排只在 @okashi/nlp 的 buildSearchCandidates；调用方只传 SEARCH_CANDIDATE_PRESETS、自行 slice 预算（golden：pnpm check:search-recall）'
       }
     ],
     allowlist: []
@@ -495,7 +495,7 @@ test('夹具：single-recall-orchestration 检出调用方重写编排，放行�
   const root = await makeFixtureRoot({
     'apps/desktop/src/main/services/s.ts': [
       // 合法：import 清单、slice 参数、builder 调用、注释里的历史说明都不命中
-      "import { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from '@okashi/jp-nlp';",
+      "import { buildSearchCandidates, SEARCH_CANDIDATE_BUDGET, SEARCH_CANDIDATE_PRESETS } from '@okashi/nlp';",
       'const finalCandidates = candidates.slice(0, SEARCH_CANDIDATE_BUDGET);',
       'const built = await buildSearchCandidates(word, analyzer, SEARCH_CANDIDATE_PRESETS.desktop);',
       '// 历史实现：for (const variant of expandKanjiVariants(term)) 内联在此',

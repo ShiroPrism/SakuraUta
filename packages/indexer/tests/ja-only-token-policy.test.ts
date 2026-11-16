@@ -16,13 +16,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
-  StubJpNlpAnalyzer,
+  StubNlpAnalyzer,
   detectLanguage,
-  type JpNlpAnalyzer,
+  type NlpAnalyzer,
   type LanguageCode,
   type LanguageContext,
   type Token
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 import { SqliteIndexer, type IndexRecord } from '../src/index.js';
 
 const JA_LINE = '君を想う';
@@ -125,7 +125,7 @@ function cacheRowCount(dbPath: string, text: string): number {
 }
 
 /** 按行路由返回 token；prefix 用于区分不同词典的产出。 */
-class LangAwareAnalyzer implements JpNlpAnalyzer {
+class LangAwareAnalyzer implements NlpAnalyzer {
   readonly analyzed: string[] = [];
 
   constructor(private readonly prefix = '') {}
@@ -152,7 +152,7 @@ class LangAwareAnalyzer implements JpNlpAnalyzer {
 }
 
 /** 模拟引擎异常 / 兜底输出：全部 pos=unknown 且无读音。 */
-class UnknownPosAnalyzer implements JpNlpAnalyzer {
+class UnknownPosAnalyzer implements NlpAnalyzer {
   readonly analyzed: string[] = [];
 
   async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
@@ -172,7 +172,7 @@ class UnknownPosAnalyzer implements JpNlpAnalyzer {
 }
 
 /** cc-cedict 的正常形态：POS 字段为 *（映射为 unknown），但带拼音读音。 */
-class UnknownPosWithReadingAnalyzer implements JpNlpAnalyzer {
+class UnknownPosWithReadingAnalyzer implements NlpAnalyzer {
   async analyze(text: string): Promise<Token[]> {
     return this.tokenize(text);
   }
@@ -189,7 +189,7 @@ class UnknownPosWithReadingAnalyzer implements JpNlpAnalyzer {
 test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零缓存', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     assert.ok(tokenCount(dbPath, JA_LINE) > 0, '日语正文行必须有 token');
     assert.ok(tokenCount(dbPath, MIXED_LINE) > 0, '含假名的日拉混排行按 ja 生成 token');
@@ -210,7 +210,7 @@ test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零�
 test('enrich：词典可用时写 ja / ko / zh 真实 token，en / 符号不写', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new LangAwareAnalyzer();
     await new SqliteIndexer({
@@ -240,7 +240,7 @@ test('enrich：词典可用时写 ja / ko / zh 真实 token，en / 符号不写'
 test('enrich：只有 ja 可用时，zh / ko 行不进入分析器、零 token', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new LangAwareAnalyzer();
     await new SqliteIndexer({
@@ -264,7 +264,7 @@ test('enrich：只有 ja 可用时，zh / ko 行不进入分析器、零 token',
 test('enrich：中韩行只拿到兜底 token 时跳过，不写缓存、不写 token', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new UnknownPosAnalyzer();
     await new SqliteIndexer({
@@ -287,7 +287,7 @@ test('enrich：中韩行只拿到兜底 token 时跳过，不写缓存、不写 
 test('enrich：POS unknown 但有读音的真实中文 token 仍写入（cc-cedict 常见）', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     await new SqliteIndexer({
       dbPath,
@@ -308,7 +308,7 @@ test('enrich：POS unknown 但有读音的真实中文 token 仍写入（cc-cedi
 test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     const ccAnalyzer = new LangAwareAnalyzer('C');
     await new SqliteIndexer({
@@ -342,7 +342,7 @@ test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () 
 test('upsert 写入口接受 ja / ko / zh，拒绝 en', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
     const records: IndexRecord[] = [
       { songId: 'manual', lineIndex: 0, time: 1, base: '', surface: '', rawText: 'manual line' },
       {
@@ -419,7 +419,7 @@ test('upsert 写入口接受 ja / ko / zh，拒绝 en', async () => {
 test('远程投影：阶段一仍只给 ja 行临时 token，中韩由 enrich 补齐', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
     const songId = await indexer.upsertRemoteTrack({
       provider: 'netease',
       externalId: 'nlp-policy-remote',
@@ -439,7 +439,7 @@ test('远程投影：阶段一仍只给 ja 行临时 token，中韩由 enrich �
 test('rebuild：阶段一仍只生成 ja 临时 token，旧 ko 缓存不会被读取', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
     await indexer.index();
     withDb(dbPath, (db) => {
       db.prepare('INSERT INTO line_token_cache (text_key, tokens_json, updated_at) VALUES (?, ?, ?)').run(
@@ -449,7 +449,7 @@ test('rebuild：阶段一仍只生成 ja 临时 token，旧 ko 缓存不会被�
       );
     });
 
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).rebuild();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).rebuild();
 
     assert.ok(tokenCount(dbPath, JA_LINE) > 0, 'rebuild 后 ja 正文仍有临时 token');
     assert.ok(tokenCount(dbPath, HAN_JA_LINE) > 0, 'rebuild 后纯汉字日语行仍走 ja');
@@ -465,7 +465,7 @@ test('rebuild：阶段一仍只生成 ja 临时 token，旧 ko 缓存不会被�
 test('rebuild：阶段一从缓存恢复 zh / ko 的真实 token（不依赖 enrich 重跑）', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
     // 先让 enrich 产出真实 zh / ko token 并写缓存。
     await new SqliteIndexer({
@@ -484,7 +484,7 @@ test('rebuild：阶段一从缓存恢复 zh / ko 的真实 token（不依赖 enr
     await new SqliteIndexer({
       dbPath,
       libraryDir: dir,
-      analyzer: new StubJpNlpAnalyzer(),
+      analyzer: new StubNlpAnalyzer(),
       zhDictKind: 'cc-cedict'
     }).rebuild();
 

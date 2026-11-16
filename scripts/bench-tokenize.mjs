@@ -26,7 +26,7 @@ const linderaOnly = args.includes('--lindera-only');
 const limitIndex = args.indexOf('--limit');
 const lineLimit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 
-const jpNlpRequire = createRequire(path.join(repoRoot, 'packages', 'jp-nlp', 'package.json'));
+const nlpRequire = createRequire(path.join(repoRoot, 'packages', 'nlp', 'package.json'));
 const indexerRequire = createRequire(path.join(repoRoot, 'packages', 'indexer', 'package.json'));
 
 const rssMb = () => (process.memoryUsage.rss() / 1048576).toFixed(0);
@@ -51,7 +51,7 @@ function median(values) {
 // ---- lindera ---------------------------------------------------------------
 async function benchLindera() {
   console.log('\n== lindera (ipadic, normal) ==');
-  const mod = await import(pathToFileURL(jpNlpRequire.resolve('lindera')).href);
+  const mod = await import(pathToFileURL(nlpRequire.resolve('lindera')).href);
   const api = mod.default ?? mod;
 
   let t0 = performance.now();
@@ -86,7 +86,7 @@ async function benchLindera() {
 // ---- sudachi-wasm (current baseline) ---------------------------------------
 async function benchSudachi() {
   console.log('\n== sudachi-wasm 0.1.5 (current baseline) ==');
-  const mod = await import(pathToFileURL(jpNlpRequire.resolve('sudachi')).href);
+  const mod = await import(pathToFileURL(nlpRequire.resolve('sudachi')).href);
 
   let t0 = performance.now();
   mod.tokenize('test', 2);

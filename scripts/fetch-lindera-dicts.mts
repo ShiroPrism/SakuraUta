@@ -1,12 +1,12 @@
 /**
  * 下载 Lindera 预构建分词词典（新环境引导：`pnpm fetch:dicts`）。
  *
- * 这是 `@okashi/jp-nlp` 里 `dict-install.ts` 的**薄 CLI 包装**——下载/校验/解压/
+ * 这是 `@okashi/nlp` 里 `dict-install.ts` 的**薄 CLI 包装**——下载/校验/解压/
  * 落盘的全部逻辑都在那个模块里，与设置页的下载按钮共用一份实现（ADR-0020）。
  *
  * 为什么用 `tsx` 跑 `.mts` 而不是 plain node 跑 `.mjs`：
  * 引导顺序是 `pnpm install` → `pnpm fetch:dicts` → 构建，即本脚本**必须在没有
- * 任何构建产物时可用**。因此它 import 的是 `packages/jp-nlp/src/*` 的 TS 源码
+ * 任何构建产物时可用**。因此它 import 的是 `packages/nlp/src/*` 的 TS 源码
  * （靠根 devDependencies 里的 tsx 直接执行），而不是 `dist`。若改 import dist，
  * 就得先 build 才能 fetch，引导顺序会被破坏。
  *
@@ -29,22 +29,22 @@ import {
   JA_TOKENIZER_DICTIONARIES,
   TOKENIZER_DICTIONARIES,
   findTokenizerDictionary
-} from '../packages/jp-nlp/src/dict-catalog.js';
-import { installDictionary, type InstallProgress } from '../packages/jp-nlp/src/dict-install.js';
+} from '../packages/nlp/src/dict-catalog.js';
+import { installDictionary, type InstallProgress } from '../packages/nlp/src/dict-install.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const dictDir = path.resolve(repoRoot, 'data', 'dicts');
 const cacheDir = path.resolve(repoRoot, 'data', 'dicts-cache');
 
-const jpNlpRequire = createRequire(path.resolve(repoRoot, 'packages', 'jp-nlp', 'package.json'));
+const nlpRequire = createRequire(path.resolve(repoRoot, 'packages', 'nlp', 'package.json'));
 
 /**
  * 下载版本必须与**已安装的引擎绑定版本**一致：词典二进制格式与该版本绑定
  * （官方有 migration_v5_to_v6 破坏性变更文档），取"最新"会拿到读不了的词典。
  */
 function currentBindingVersion(): string {
-  const lindera = jpNlpRequire('lindera') as { version?: () => string };
+  const lindera = nlpRequire('lindera') as { version?: () => string };
   const version = typeof lindera.version === 'function' ? lindera.version() : '';
   if (!version) {
     throw new Error('无法读取 lindera 版本；词典版本必须与绑定版本对齐，不能猜。');

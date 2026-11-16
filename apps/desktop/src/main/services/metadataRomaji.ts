@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { LEARNING_NLP_LANGUAGE } from '@okashi/core';
-import { buildPerTokenRomajiText, toRomajiFromKana } from '@okashi/jp-nlp';
+import { buildPerTokenRomajiText, toRomajiFromKana } from '@okashi/nlp';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 
 import { SONG_LINES_SQL } from './songLinesQuery.js';

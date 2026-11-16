@@ -17,7 +17,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer } from '@okashi/jp-nlp';
+import { StubNlpAnalyzer } from '@okashi/nlp';
 import {
   SqliteIndexer,
   deleteRemotePlaylistRow,
@@ -49,7 +49,7 @@ async function makeFixture(): Promise<{ dir: string; dbPath: string }> {
 
 function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
   // index / rebuild 不跑分词引擎（两阶段入库，ADR-0007），桩足够且保持环境无关。
-  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
 }
 
 function countRemoteLyricRows(dbPath: string, songId: string): number {

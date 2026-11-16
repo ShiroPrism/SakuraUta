@@ -73,15 +73,15 @@ importers:
       '@okashi/indexer':
         specifier: workspace:*
         version: link:../../packages/indexer
-      '@okashi/jp-nlp':
-        specifier: workspace:*
-        version: link:../../packages/jp-nlp
       '@okashi/lyric-parser':
         specifier: workspace:*
         version: link:../../packages/lyric-parser
       '@okashi/music-import':
         specifier: workspace:*
         version: link:../../packages/music-import
+      '@okashi/nlp':
+        specifier: workspace:*
+        version: link:../../packages/nlp
       '@okashi/search':
         specifier: workspace:*
         version: link:../../packages/search
@@ -173,12 +173,12 @@ importers:
       '@okashi/indexer':
         specifier: workspace:*
         version: link:../indexer
-      '@okashi/jp-nlp':
-        specifier: workspace:*
-        version: link:../jp-nlp
       '@okashi/music-import':
         specifier: workspace:*
         version: link:../music-import
+      '@okashi/nlp':
+        specifier: workspace:*
+        version: link:../nlp
       '@okashi/search':
         specifier: workspace:*
         version: link:../search
@@ -212,12 +212,12 @@ importers:
       '@okashi/core':
         specifier: workspace:*
         version: link:../core
-      '@okashi/jp-nlp':
-        specifier: workspace:*
-        version: link:../jp-nlp
       '@okashi/lyric-parser':
         specifier: workspace:*
         version: link:../lyric-parser
+      '@okashi/nlp':
+        specifier: workspace:*
+        version: link:../nlp
       better-sqlite3:
         specifier: ^13.0.2
         version: 13.0.2
@@ -227,18 +227,6 @@ importers:
       music-metadata:
         specifier: ^11.12.1
         version: 11.12.1
-
-  packages/jp-nlp:
-    dependencies:
-      '@okashi/core':
-        specifier: workspace:*
-        version: link:../core
-      lindera:
-        specifier: 6.2.0
-        version: 6.2.0
-      wanakana:
-        specifier: ^5.3.1
-        version: 5.3.1
 
   packages/lyric-parser:
     dependencies:
@@ -254,6 +242,18 @@ importers:
       '@okashi/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/nlp:
+    dependencies:
+      '@okashi/core':
+        specifier: workspace:*
+        version: link:../core
+      lindera:
+        specifier: 6.2.0
+        version: 6.2.0
+      wanakana:
+        specifier: ^5.3.1
+        version: 5.3.1
 
   packages/search:
     dependencies:

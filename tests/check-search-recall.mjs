@@ -2,7 +2,7 @@
 /**
  * 召回候选 golden 门禁（09-30-search-recall-single / ADR-0039 / 审计 A-03）。
  *
- * 钉住什么：`@okashi/jp-nlp` 的 `buildSearchCandidates`（召回编排的**单一实现**）
+ * 钉住什么：`@okashi/nlp` 的 `buildSearchCandidates`（召回编排的**单一实现**）
  * 在 desktop / CLI 两套固化 flag-set（`SEARCH_CANDIDATE_PRESETS`）下，对门禁词表
  * 输出的候选数组与 `tests/fixtures/search-recall-golden.json` **逐位相同**
  * （顺序敏感 —— 调用方 `slice(0, SEARCH_CANDIDATE_BUDGET)` 使插入序成为可观察行为）。
@@ -18,7 +18,7 @@
  * （固定 ipadic 默认 + cc-cedict 双路，与 golden 捕获时一致）。
  *
  * 失败时的纪律：**golden 变了绝不许改 golden 来「通过」**。逐位 diff 找出第一个不同下标，
- * 回 `packages/jp-nlp/src/search-candidates.ts` 的模块头「## 层序」核对三层顺序
+ * 回 `packages/nlp/src/search-candidates.ts` 的模块头「## 层序」核对三层顺序
  * （L1 词形层 → L2 token 层 → L3 汉字变体层，含「hiraganaWord 仅当 ≠ normalizedWord 才入列」
  * 与「動詞変形有两道 isLikelyJapaneseText 闸」这两个易漏细节），修 builder 直到 golden 复原。
  * 唯一允许更新 golden 的场景 = **有意的**行为改变（例：0.38.0 给 CLI 打开 romaji 归一化），
@@ -68,18 +68,18 @@ const WORDS = [
   'itai'
 ];
 
-let jpNlp;
+let nlp;
 try {
-  // 直接吃 jp-nlp 源码（tsx 转译），避免 dist 陈旧造成假绿；
+  // 直接吃 nlp 源码（tsx 转译），避免 dist 陈旧造成假绿；
   // 其内部对 @okashi/core 的解析走 workspace dist（core 需要先 build）。
-  jpNlp = await import('../packages/jp-nlp/src/index.ts');
+  nlp = await import('../packages/nlp/src/index.ts');
 } catch (error) {
-  console.error(`无法加载 @okashi/jp-nlp：${error instanceof Error ? error.message : String(error)}`);
+  console.error(`无法加载 @okashi/nlp：${error instanceof Error ? error.message : String(error)}`);
   console.error('请先执行：pnpm install && pnpm --filter @okashi/core build');
   process.exit(1);
 }
 
-const { LinderaAnalyzer, buildSearchCandidates, resolveDictPaths, SEARCH_CANDIDATE_PRESETS } = jpNlp;
+const { LinderaAnalyzer, buildSearchCandidates, resolveDictPaths, SEARCH_CANDIDATE_PRESETS } = nlp;
 
 const dictPaths = resolveDictPaths(ROOT);
 for (const required of [dictPaths.ipadic, dictPaths.ccCedict]) {

@@ -14,7 +14,7 @@ import { mkdtemp, readFile, readdir, rm, utimes, writeFile } from 'node:fs/promi
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer } from '@okashi/jp-nlp';
+import { StubNlpAnalyzer } from '@okashi/nlp';
 import {
   IndexWriteLockedError,
   SqliteIndexer,
@@ -51,9 +51,9 @@ async function makeLibrary(): Promise<{ dir: string; dbPath: string }> {
 }
 
 function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
-  // StubJpNlpAnalyzer：index/rebuild 阶段本来就不跑分词引擎（两阶段入库，ADR-0007），
+  // StubNlpAnalyzer：index/rebuild 阶段本来就不跑分词引擎（两阶段入库，ADR-0007），
   // 传桩是为了不依赖词典资产（`pnpm fetch:dicts`），保持环境无关。
-  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubJpNlpAnalyzer() });
+  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
 }
 
 async function readLock(dbPath: string): Promise<IndexLockRecord> {

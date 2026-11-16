@@ -12,7 +12,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer, type JpNlpAnalyzer, type LanguageCode, type Token } from '@okashi/jp-nlp';
+import { StubNlpAnalyzer, type NlpAnalyzer, type LanguageCode, type Token } from '@okashi/nlp';
 import { SqliteIndexer } from '../src/index.js';
 
 const BILINGUAL_LRC = `[00:10.00]指の混ざり 頬の香り
@@ -38,7 +38,7 @@ async function makeFixture(lrc = BILINGUAL_LRC): Promise<{ dir: string; dbPath: 
   return { dir, dbPath: path.join(dir, 'okashi.sqlite') };
 }
 
-function makeIndexer(dir: string, dbPath: string, analyzer: JpNlpAnalyzer = new StubJpNlpAnalyzer()): SqliteIndexer {
+function makeIndexer(dir: string, dbPath: string, analyzer: NlpAnalyzer = new StubNlpAnalyzer()): SqliteIndexer {
   return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer });
 }
 
@@ -64,7 +64,7 @@ function tokenCount(db: Database.Database, lyricId: number): number {
 }
 
 /** 每个字符一个 token，便于断言“正文有 token / 译文零 token”。 */
-class CharAnalyzer implements JpNlpAnalyzer {
+class CharAnalyzer implements NlpAnalyzer {
   async analyze(text: string): Promise<Token[]> {
     return [...text.trim()].map((char) => ({
       surface: char,

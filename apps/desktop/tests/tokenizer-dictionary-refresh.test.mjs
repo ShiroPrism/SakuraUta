@@ -33,7 +33,7 @@ let statusRequests = 0;
 
 /**
  * 全部七套受管词典（服务端顺序：日语四项、中文两项、韩语一项）。
- * `language` / `configurable` 与 `packages/jp-nlp/src/dict-catalog.ts` 的声明同形。
+ * `language` / `configurable` 与 `packages/nlp/src/dict-catalog.ts` 的声明同形。
  */
 const ITEM_META = [
   ['ipadic', 'IPADIC', 'ja', true],

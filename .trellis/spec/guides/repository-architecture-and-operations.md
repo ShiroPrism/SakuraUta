@@ -6,7 +6,7 @@
 >
 > - 全仓硬约束 / 改动入口 / 常用命令 / 验证要求 → 根 `AGENTS.md`
 > - 桌面实现级回归清单（窗口 / 播放 / TTS / 词典 / 视频 / 面板 …） → `.agents/skills/project-verify/`（references 按域）
-> - 包级底线（core / search / indexer / jp-nlp 的契约与回归） → `packages/AGENTS.md`
+> - 包级底线（core / search / indexer / nlp 的契约与回归） → `packages/AGENTS.md`
 > - 索引库 schema 命名规范 → `docs/adr/0030-index-schema-naming-conventions.md`；架构收敛四条边界 → `docs/adr/0038-architecture-convergence.md`
 > - 前端实现规范 → `.trellis/spec/frontend/*`；历史与事故背景 → `change-log/*`
 
@@ -25,7 +25,7 @@
 
 - **产品身份**：用户可见名 = `SakuraUta`；打包 `appId` = `com.sakurauta.desktop`，`productName` = `SakuraUta`，Windows 安装包 = `SakuraUta-<version>-setup-<arch>.exe`，unpacked exe = `SakuraUta.exe`。`okashi` 仅保留为内部技术名（`@okashi/*`、`window.okashi`、`OKASHI_*`、SQLite/锁/缓存文件名）。见 ADR-0047。
 - **userData**：安装态固定 `%APPDATA%\SakuraUta`，开发态固定 `%APPDATA%\SakuraUta-dev`；两者单实例锁与业务工作区彼此独立。产品版本只由 root 与 `apps/desktop/package.json` 维护，内部 `private` 包不带 `version`。
-- **应用根**：打包态 `findWorkspaceRoot()` 固定返回 `<userData>/workspace`（即 `%APPDATA%\SakuraUta\workspace`），不依赖 cwd 上溯 `pnpm-workspace.yaml`；`OKASHI_APP_ROOT` 仍可显式覆盖（测试/运维）。开发态业务根仍是找到的仓库根（`F:\SakuraUta\data`）。`@okashi/jp-nlp` 的词典与静态资源解析必须接受 `OKASHI_APP_ROOT` / `OKASHI_ASSETS_DIR`，不能各自猜 cwd。
+- **应用根**：打包态 `findWorkspaceRoot()` 固定返回 `<userData>/workspace`（即 `%APPDATA%\SakuraUta\workspace`），不依赖 cwd 上溯 `pnpm-workspace.yaml`；`OKASHI_APP_ROOT` 仍可显式覆盖（测试/运维）。开发态业务根仍是找到的仓库根（`F:\SakuraUta\data`）。`@okashi/nlp` 的词典与静态资源解析必须接受 `OKASHI_APP_ROOT` / `OKASHI_ASSETS_DIR`，不能各自猜 cwd。
 - **只读资源 vs 可写工作区**：安装包 `resources/` 只放程序、`assets/` 与 `data/user-dict/ja.csv` 种子；**分词词典不内置**，首次使用在设置页下载到 userData 工作区。`data/settings.json`、`okashi.sqlite`、`dictionaries.sqlite`、缓存、网易云会话**不得进包**。
 - **词典按需下载 + 用户词典种子**：七套分词词典（日语四套 + CC-CEDICT / Jieba + ko-dic）由设置页下载到 `<userData>/workspace/data/dicts`；安装包不再复制默认词典，也没有内置词典的 pin 复制。`data/user-dict/ja.csv` 种子仍只在目标不存在时复制。
 - **端口冲突**：`startInProcessApiServer()` 的 `listen` 必须处理 `error`；EADDRINUSE 记录错误后返回，**窗口仍要创建**。不能让 Promise 永久 pending —— 那会形成“有进程、无窗口”的僵尸应用。

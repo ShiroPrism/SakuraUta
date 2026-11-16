@@ -30,7 +30,7 @@
     "@okashi/core": "workspace:*",
     "@okashi/dictionary": "workspace:*",
     "@okashi/indexer": "workspace:*",
-    "@okashi/jp-nlp": "workspace:*",
+    "@okashi/nlp": "workspace:*",
     "@okashi/lyric-parser": "workspace:*",
     "@okashi/music-import": "workspace:*",
     "@okashi/search": "workspace:*",

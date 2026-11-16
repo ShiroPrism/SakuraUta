@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { StubJpNlpAnalyzer } from '@okashi/jp-nlp';
+import { StubNlpAnalyzer } from '@okashi/nlp';
 import { SqliteIndexer } from '../src/index.js';
 import {
   normalizeScanArgs,
@@ -301,7 +301,7 @@ function makeVideoIndexer(dir: string, dbPath: string): SqliteIndexer {
     audioDirs: [dir],
     lyricsDirs: [dir],
     videoDirs: [dir],
-    analyzer: new StubJpNlpAnalyzer()
+    analyzer: new StubNlpAnalyzer()
   });
 }
 

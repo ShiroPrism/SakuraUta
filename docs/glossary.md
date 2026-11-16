@@ -24,7 +24,7 @@
 
 | 术语 | 定义 |
 |------|------|
-| **Token** | 分析器输出的形态素单元，包含 `surface`（表层形）、`base`（词典形）、`pos`（词性）、`reading`（注音：ja 平假名 / zh 拼音）、`lang?`（引擎语种 ja/ko/zh/en，ADR-0008）。由 `JpNlpAnalyzer.analyze()` 返回。 |
+| **Token** | 分析器输出的形态素单元，包含 `surface`（表层形）、`base`（词典形）、`pos`（词性）、`reading`（注音：ja 平假名 / zh 拼音）、`lang?`（引擎语种 ja/ko/zh/en，ADR-0008）。由 `NlpAnalyzer.analyze()` 返回。 |
 | **Reading** | Token 的注音。ja：源自 IPADIC reading（片假名）经映射层转平假名；zh：CC-CEDICT 拼音；ko：ko-dic 읽기（通常等于 surface）。用于 furigana 和 romaji 生成。 |
 | **Base form** | Token 的词典形/lemma（原形）。ja：IPADIC `base_form`；zh：CC-CEDICT 简体形（繁→简归一）；ko：无 lemma，取 surface（已知缺口）；en：小写词形。用于搜索匹配（如"食べた"→"食べる"）。 |
 | **Sudachi**（历史） | 0.4.0–0.7.0 的日语引擎：sudachi.rs 的第三方 WASM wrapper（`sudachi@0.1.5`，上游 2021 停更），164MB 词典内嵌、每次调用 200–400ms 固定开销。**0.8.0 已被 Lindera 替换**（ADR-0008）。 |
@@ -33,7 +33,7 @@
 | **批量分词**（历史） | ADR-0007 的 `\n` 拼接单次调用技巧，用于摊薄 sudachi-wasm 每次 200–400ms 固定开销。0.8.0 随 sudachi 移除（native 绑定 0.013ms/call，逐行直调即可）。 |
 | **Lindera** | SakuraUta 的 NLP 引擎（0.8.0 起，ADR-0008）：Rust 多语言形态素分析器（fork 自 kuromoji-rs，MIT），以词典切换覆盖日（IPADIC / IPADIC-Neologd / UniDic / SudachiDict）、韩（ko-dic）、中（CC-CEDICT / Jieba），无英语支持（en 走内置正则 tokenizer）。 |
 | **lindera**（原 lindera-nodejs） | Lindera 官方 Node 绑定（napi-rs，6 平台 prebuilds 含 win32-x64-msvc，与 ADR-0005 的 N-API 路线同构）；npm 包自 v6.0.0 起由 `lindera-nodejs` 改名为 `lindera`（SakuraUta 0.44.0 起 pin 6.2.0，`tokenize` 返回纯数据对象）。SakuraUta 用 `loadDictionary(path)` + `new Tokenizer(dict, mode, userDict?)`；词典不在 npm 包内：开发态由 `pnpm fetch:dicts` 下载，安装版在设置页「分词词典」按需下载（版本随绑定推导 + sha256 pin）。v5 实测 0.013ms/call（sudachi-wasm 423ms）。 |
-| **词典资产管线** | `scripts/fetch-lindera-dicts.mts`（开发态）与设置页下载（安装版）共用 `packages/jp-nlp/src/dict-install.ts`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。v5.3.0 起词典二进制格式为 v2（`dict.trie` + `dict.valsidx`，无 `dict.da`），v1 旧目录由安装器判为未安装并重新下载。缺失时分析器仍会降级兜底 token；indexer 的 enrich 在写缓存前按可用语言跳过（ADR-0052 / ADR-0057：ja / zh 用选中词典、ko 固定 ko-dic），避免 fallback 被永久缓存。设置页删除本地词典时只删目录与当前绑定版本缓存 zip，不动索引/token/用户词典。 |
+| **词典资产管线** | `scripts/fetch-lindera-dicts.mts`（开发态）与设置页下载（安装版）共用 `packages/nlp/src/dict-install.ts`：GitHub Releases 下载 zip（缓存在 `data/dicts-cache/`）→ sha256 校验 → 解压到 `data/dicts/lindera-<name>/`。v5.3.0 起词典二进制格式为 v2（`dict.trie` + `dict.valsidx`，无 `dict.da`），v1 旧目录由安装器判为未安装并重新下载。缺失时分析器仍会降级兜底 token；indexer 的 enrich 在写缓存前按可用语言跳过（ADR-0052 / ADR-0057：ja / zh 用选中词典、ko 固定 ko-dic），避免 fallback 被永久缓存。设置页删除本地词典时只删目录与当前绑定版本缓存 zip，不动索引/token/用户词典。 |
 | **用户词典** | `data/user-dict/<lang>.csv`（三列 surface,pos,reading，reading 为片假名）经 `loadUserDictionary(csv, 主词典.metadata())` 直载（官方示例用法；`buildUserDictionary` 预编译路线实测弃用）。用于 ACG 造词/流行语整词切分。⚠️ CSV 不支持 `#` 注释行（lindera 解析器 panic）；仓库种子 `ja.csv`（嗤う 等词条）经 .gitignore 白名单随仓库分发。修改后重启 backend 生效，已入库内容需 rebuild。 |
 | **Decompose 模式** | Lindera 的复合词拆分模式（penalty 驱动），语义上对标 sudachi Mode C。Phase 0 定案用 normal（回归词输出一致，避免过度拆分）。 |
 | **ko-dic** | Lindera 韩语词典（mecab-ko-dic 2.1.1，Apache-2.0，zip 34.8MB / 解压 110MB）。⚠️ 无 lemma/原形字段（官方明示），韩语搜索按 surface 匹配；含 reading/first_pos/last_pos/type(Inflect/Compound/Preanalysis) 字段留作活用扩展。 |
@@ -90,10 +90,10 @@
 | **兜底 token** | `tokenizeFallback` 产物：整 chunk 一个 token、`pos="unknown"`、无 reading。入库期占位使原文可搜，前端/释义可凭 pos 识别；富化后替换为真实 token。0.17.1 起与"未知词 token"区分：lindera 未知词（isUnknown）保留 unk.def 真实词性（嗤→名詞-一般、カワイイ→名詞-固有名詞-組織），不再压成 unknown——此前真实生僻字词会从分词面板/注音/搜索整体消失。 |
 | **回填** | `backfillDurations()` 方法：为 `duration_sec = 0` 的歌曲后台解析音频时长并写回 DB（ADR-004）。 |
 | **动词变形扩展** | `expandJapaneseVerbForms`：将搜索词扩展为各种变形（て形、た形、可能形等），扩大召回。 |
-| **读音候选扩展** | `expandReadingCandidates` / `expandKanaVariants`（0.17.1 落地，jp-nlp）：查询侧把 ja 实词 token 的 reading（平假名）及其片假名形加入候选，配合 `searchAny` 的 `base_form OR reading` 列匹配，实现跨形召回（可愛い ↔ かわいい ↔ カワイイ）。纯查询侧、无需 rebuild 即生效；同音异词噪声由相关性排序压底。取代 0.14 前被 845c71c 重构误删的 JMdict 候选扩展（jmdict.db 已被 ADR-0015 词典库取代，未恢复）。 |
+| **读音候选扩展** | `expandReadingCandidates` / `expandKanaVariants`（0.17.1 落地，nlp）：查询侧把 ja 实词 token 的 reading（平假名）及其片假名形加入候选，配合 `searchAny` 的 `base_form OR reading` 列匹配，实现跨形召回（可愛い ↔ かわいい ↔ カワイイ）。纯查询侧、无需 rebuild 即生效；同音异词噪声由相关性排序压底。取代 0.14 前被 845c71c 重构误删的 JMdict 候选扩展（jmdict.db 已被 ADR-0015 词典库取代，未恢复）。 |
 | **双路召回** | 查询层策略（0.9.0 落地，ADR-0009）：含汉字的查询同时走路由引擎与 ja（IPADIC）两路分析，候选取并集后 `base_form IN` 匹配。修复"日语汉字查询被识别成中文"（纯汉字无假名线索 → detectLanguage 判 zh → base 被简体化）。查询侧不受索引侧路由覆写影响（ADR-0010）。 |
 | **汉字变体扩展** | `expandKanjiVariants`（0.9.0 落地，ADR-0009）：新字体↔旧字体（文化庁常用漢字表 362 对）与简体↔繁体（CC-CEDICT 源文本派生 3.5k 单字 + 35.6k 词对）两张静态 JSON 表（存于仓库根 `assets/kanji-variants/`）的对称闭包（深度 2，可达 铁→鐵→鉄），使跨输入法互搜成立。只作用于查询候选，不改索引。数据由 `scripts/build-kanji-map.mjs` 再生。约定：`data/` 只放动态生成物（gitignore），静态资产放根目录 `assets/`。 |
-| **analyzeForSearch** | jp-nlp 查询专用分析入口（0.9.0 落地，ADR-0009）：返回 `{ routed, jaPath }` 双路结果，供 CLI/桌面端构造候选；区别于索引侧 `analyze`（单路由）。worker 协议同名请求。 |
+| **analyzeForSearch** | nlp 查询专用分析入口（0.9.0 落地，ADR-0009）：返回 `{ routed, jaPath }` 双路结果，供 CLI/桌面端构造候选；区别于索引侧 `analyze`（单路由）。worker 协议同名请求。 |
 | **搜索相关性排序** | `searchAny` 排序（0.62.0 起）：形态优先级降序——`4`=某 token 的 `surface` 恰等于查询词（原文就是「壊す」）、`3`=原文包含查询串但被拆词、`2`=查询词根对应的词典形（`surface === base`）、`1`=同一词根的其它活用、`0`=仅读音/变体命中。查询调用方通过 `primaryBaseForms` 传入 analyzed content tokens 的词典形（desktop/CLI 共用 `collectPrimaryBaseForms`），用于区分「词典形」与「其它活用」。同优先级内按命中去重查询词数、命中 token 数、songId/time 稳定排序。ADR-0057 起 WHERE 匹配所有索引分词语种（`ja` / `ko` / `zh`）；词频统计仍只统计 `ja`。 |
 | **原文搜索（Raw Text Search）** | `searchRaw(query)`（0.62.0，ADR-0054）：直接对 `song_lyrics.original_text` 做字面连续子串匹配，覆盖所有语言与字幕正文；不依赖分析器 / 分词词典 / 语种检测，不调用 `buildSearchCandidates()`，不写 token。`instr(lower(...), lower(?))` 使 ASCII 大小写不敏感；`%` / `_` 是普通字符；查询 `trim()`，空查询返回空；不做 WanaKana / 罗马音 / NFC/NFD 归一化。只命中正文行（复用 `classifyStoredLyricLines()` 排除译文）。 |
 | **原文命中范围（Raw Match Range）** | 原文搜索命中在 `original_text` 中的字面范围 `{ start, end }`，偏移为 JS UTF-16 code unit（不是 SQLite `instr()` 的码点位置）。主进程计算全部非重叠出现位置；renderer 只按范围切片高亮。词汇命中不带该字段。见 ADR-0054。 |
@@ -195,7 +195,7 @@
 | **rebuild 即迁移** | 当前 schema 演进机制：改表结构后靠文档约定提醒全量 rebuild。代价：`user_version` 恒为 0、rebuild 附带清空歌曲时长（indexer:452 把 duration 置 0）、无断点恢复。Phase 2 以 user_version 迁移 runner 取代。 |
 | **派生表 / 用户数据表** | ADR-0011 固化的数据分层概念：派生表（lyric_tokens 等）可随时重建；用户/外部数据表（翻译、远端 id、同步水位）rebuild 必须保留。<br>**→ 2026-10-04（0.41.0）**：随在线歌单落地首批用户数据表 `remote_playlists` / `remote_tracks` / `remote_playlist_tracks`（rebuild 不触碰；歌词经 `remote:` 投影进派生表，可重投影再生）。见 ADR-0042。 |
 | **静默降级** | 系统在关键资产缺失时不报错的文化模式：词典缺失→整句兜底 token（精度崩塌无告警）、worker 挂→进程内降级、search 异常→`catch { return [] }`。0.4.0 fallback 垃圾数据与 0.9.0 enrich 污染事故的共同放大器。<br>**→ 部分清偿（0.37.0 C6）**：搜索/词频的 `catch { return [] }` 与「后端未就绪 → 空结果」已改为显式抛错（`SearchQueryError`，界面显示错误态而非「没有找到结果」）。⚠️ **其余「逐条降级」（单曲元数据失败不阻断列表等）是刻意的容错语义**，不要按本条顺手清掉。 |
-| **契约多份拷贝** | 同一契约在多处手抄且平行漂移：schema 知识三份（indexer DDL / search SQL / ranking 测试）、候选生成两套（cli.ts:82-128 vs searchEngine.ts:193-311，已分叉）、类型多份（SongMetadata×3）。Phase 2 收敛为单一权威。<br>**→ 0.38.0**：候选生成两套已收敛为 `@okashi/jp-nlp` 的 `buildSearchCandidates` 单一实现（ADR-0039），两侧分歧以 `SEARCH_CANDIDATE_PRESETS` 参数固化，门禁 `pnpm check:search-recall`（golden 逐位比对）+ `single-recall-orchestration`。 |
+| **契约多份拷贝** | 同一契约在多处手抄且平行漂移：schema 知识三份（indexer DDL / search SQL / ranking 测试）、候选生成两套（cli.ts:82-128 vs searchEngine.ts:193-311，已分叉）、类型多份（SongMetadata×3）。Phase 2 收敛为单一权威。<br>**→ 0.38.0**：候选生成两套已收敛为 `@okashi/nlp` 的 `buildSearchCandidates` 单一实现（ADR-0039），两侧分歧以 `SEARCH_CANDIDATE_PRESETS` 参数固化，门禁 `pnpm check:search-recall`（golden 逐位比对）+ `single-recall-orchestration`。 |
 | **考古层** | 已退役实现残留于仓库的沉积物：`search/src/index.js`（上一代 node:sqlite+FTS5 实现，且已提交进 src/）、`jp-nlp/dist/sudachi-analyzer.js`、`.deploy-app/AGENTS.md`（Kuromoji 时代）、生产库中 189 万行的废弃 FTS 表 `lyric_index`。 |
 | **安全基线四缺** | Electron 层缺失的四项基线：CSP、导航锁定（will-navigate/setWindowOpenHandler）、权限请求处理器、autoUpdater。与 backend 网络敞口（F-01）共同构成 Electron 安全模型的 D+ 评级。 |
 | ~~**媒体 kind 维度**~~ | <del>字幕搜索（SRT/ASS）的缺失抽象：schema/类型/扫描/查询四层均无"文本来源类型"字段（indexer:119 仅认 .lrc），且 songId 与 lrc 路径绑死、无配对音频不入库。Phase 3 的前置工作。</del><br>**✅ 已兑现（0.29.0）**：`media_kind` 判别列 + `video:` songId 命名空间已落地。见 ADR-0027。残留的**命名**债（`song_state` 列名语义重载、`subtitle_source` 词根游离）见 ADR-0030。 |

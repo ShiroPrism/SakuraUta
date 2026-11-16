@@ -2,7 +2,7 @@
  * Romaji (romanized Japanese) conversion utilities.
  *
  * These functions were extracted from apps/desktop/src/main-dev.ts
- * to keep core NLP logic in packages/jp-nlp.
+ * to keep core NLP logic in packages/nlp.
  *
  * Uses wanakana for kana→romaji conversion.
  */

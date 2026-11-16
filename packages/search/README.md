@@ -7,7 +7,7 @@
 ### 词汇搜索 `searchAny(terms, options)`
 
 - 只查 `lyric_tokens`，匹配所有索引分词语种（`ja` / `ko` / `zh`）：日语词元服务学习与词汇搜索，中韩词元只服务词汇搜索；词频统计仍只统计 `ja`。
-- 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/jp-nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
+- 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
 - 结果带整行 tokens 与 `matched` 标记；排序见下文。
 
 ### 原文搜索 `searchRaw(query)`
@@ -39,7 +39,7 @@
   - 去重、去空白。
   - ⚠️ **不做候选数量截断**。本文曾写「限制最多 16 个候选词」，与代码不符：
     `16` 是 ADR-0009 之前的旧值，现行预算是 **32**（`SEARCH_CANDIDATE_BUDGET`，单一来源于
-    `@okashi/jp-nlp`，ADR-0039），而且截断发生在**调用方**（desktop 的 `searchEngine.ts`
+    `@okashi/nlp`，ADR-0039），而且截断发生在**调用方**（desktop 的 `searchEngine.ts`
     与 CLI 各自 `.slice(0, SEARCH_CANDIDATE_BUDGET)`），本包内既无预算常量也无 `slice`。
 
 ### 2) SQLite 查询方式
@@ -73,7 +73,7 @@
 
 ## 与 desktop 的协作约定
 
-- **候选编排由 `@okashi/jp-nlp` 的 `buildSearchCandidates` 单一实现**（ADR-0039），desktop 与 CLI
+- **候选编排由 `@okashi/nlp` 的 `buildSearchCandidates` 单一实现**（ADR-0039），desktop 与 CLI
   各自传入 `SEARCH_CANDIDATE_PRESETS` 的 flag 组合；desktop 侧只保留「整词优先早退」这一控制流。
   改召回/候选口径必须过 `pnpm check:search-recall`（golden 逐位比对）。
 - `buildSearchCandidates` 另返回 `narrowCandidates`：去掉由**单字 token** 派生的项，
@@ -83,7 +83,7 @@
   供展示读取，但零 token（见 ADR-0029/0033 的 2026-10-24 修订注记）。
 - 原文搜索由 desktop 的 `mode=raw` 分流到 `searchRaw()`；它不经过候选编排，也不补 token。
 - desktop 在上游另负责：
-  - 词汇搜索的词法分析（Lindera / `@okashi/jp-nlp`）
+  - 词汇搜索的词法分析（Lindera / `@okashi/nlp`）
   - 按歌曲聚合 API 响应
 - `@okashi/search` 负责：
   - 词汇命中检索 / token 命中标注与排序

@@ -15,7 +15,7 @@
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write \"apps/**/*.{ts,vue,css,html}\" \"packages/**/*.ts\" \"scripts/**/*.{mjs,mts}\" \"*.{json,mjs,mts}\"",
-    "dev:cli": "pnpm --filter @okashi/jp-nlp build && pnpm --filter @okashi/cli start",
+    "dev:cli": "pnpm --filter @okashi/nlp build && pnpm --filter @okashi/cli start",
     "dev:desktop": "pnpm --filter @okashi/desktop dev",
     "dev:desktop:clean": "pnpm --filter @okashi/search build && node scripts/kill-port.mjs 3001 && pnpm --filter @okashi/desktop dev",
     "dev:desktop:browser": "concurrently \"pnpm --filter @okashi/desktop dev:server\" \"pnpm --filter @okashi/desktop dev:vite\"",

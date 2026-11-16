@@ -19,13 +19,13 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import {
-  StubJpNlpAnalyzer,
+  StubNlpAnalyzer,
   detectLanguage,
-  type JpNlpAnalyzer,
+  type NlpAnalyzer,
   type LanguageCode,
   type LanguageContext,
   type Token
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 import { SqliteIndexer } from '../src/index.js';
 
 const JA_LINE = '君を想う';
@@ -55,7 +55,7 @@ async function makeFixture(): Promise<{ dir: string; dbPath: string }> {
 function makeIndexer(
   dir: string,
   dbPath: string,
-  analyzer: JpNlpAnalyzer,
+  analyzer: NlpAnalyzer,
   availableLanguages?: ReadonlySet<LanguageCode>
 ): SqliteIndexer {
   return new SqliteIndexer({
@@ -77,7 +77,7 @@ function withDb<T>(dbPath: string, fn: (db: Database.Database) => T): T {
 }
 
 /** 按行路由返回 token；prefix 用于区分不同词典的产出。 */
-class LangAwareAnalyzer implements JpNlpAnalyzer {
+class LangAwareAnalyzer implements NlpAnalyzer {
   readonly analyzed: string[] = [];
 
   constructor(private readonly prefix = '') {}
@@ -156,7 +156,7 @@ function tokenCountByLang(dbPath: string, lang: string): number {
 test('缺 ja 但 zh / ko 可用：ja 跳过，zh / ko 照常 enrich', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await makeIndexer(dir, dbPath, new StubJpNlpAnalyzer()).index();
+    await makeIndexer(dir, dbPath, new StubNlpAnalyzer()).index();
     assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1);
 
     const analyzer = new LangAwareAnalyzer();
@@ -198,7 +198,7 @@ test('缺省现场探测：空词典目录 ⇒ total=0，只保留 ja 阶段一�
   const previousDictDir = process.env.OKASHI_DICT_DIR;
   process.env.OKASHI_DICT_DIR = emptyDictDir;
   try {
-    await makeIndexer(dir, dbPath, new StubJpNlpAnalyzer()).index();
+    await makeIndexer(dir, dbPath, new StubNlpAnalyzer()).index();
 
     const analyzer = new LangAwareAnalyzer();
     const result = await makeIndexer(dir, dbPath, analyzer).enrichTokens();
@@ -225,7 +225,7 @@ test('缺省现场探测：空词典目录 ⇒ total=0，只保留 ja 阶段一�
 test('availableLanguages 按语言独立：空集合不处理任何行，只含 zh 时只处理 zh', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await makeIndexer(dir, dbPath, new StubJpNlpAnalyzer()).index();
+    await makeIndexer(dir, dbPath, new StubNlpAnalyzer()).index();
 
     const emptyAnalyzer = new LangAwareAnalyzer();
     const empty = await makeIndexer(dir, dbPath, emptyAnalyzer, new Set<LanguageCode>()).enrichTokens();

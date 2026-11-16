@@ -14,7 +14,7 @@
 - `@okashi/cli` 只是开发 / 运维 / CI 入口，不是运行时依赖；桌面端不得以 CLI 子进程作为业务调用链。
 - Electron 只是桌面壳：Main / Renderer / IPC 边界清晰，主进程直接调用核心包 API。
 - **环境定位**：Electron 桌面壳是**唯一产品运行环境**；`pnpm dev:desktop:browser`（无 preload）只是开发辅助环境（能加载 + 控制台无 error），不作验收、不为它加产品能力或第二实现。术语见 `docs/glossary.md` §架构边界与协作。
-- NLP 统一经 `packages/jp-nlp`；词典是外部资产（开发态 `pnpm fetch:dicts`；安装版设置页按需下载，安装包不内置）。
+- NLP 统一经 `packages/nlp`；词典是外部资产（开发态 `pnpm fetch:dicts`；安装版设置页按需下载，安装包不内置）。
 - 改 API / IPC / 数据结构 / schema 时同步更新调用方与类型声明。优先修根因，不做表面 patch。
 
 ### 架构收敛后的四条边界（ADR-0038，改相关代码前必读）
@@ -28,7 +28,7 @@
 
 - **不得再造第二份真相**：跨进程解析与口径只在 `@okashi/core`（改名清单 / 路径 / 词性 / 歌词文字判定）；配置优先级只在 `resolveWorkspacePaths`；同一能力不得出现第二实现 / 传输 / 连接。
 - **不引入无 ADR 依据的抽象**：`utilityProcess` / 通用 JobRegistry / 事件总线 / 新 package 属 ADR-0038「明确不做」，需要时先修订 ADR。
-- 搜索召回已收敛（ADR-0039）：候选编排只在 `@okashi/jp-nlp` 的 `buildSearchCandidates`；改召回必须过 `pnpm check:search-recall` 并记 change-log。
+- 搜索召回已收敛（ADR-0039）：候选编排只在 `@okashi/nlp` 的 `buildSearchCandidates`；改召回必须过 `pnpm check:search-recall` 并记 change-log。
 
 ## 改动入口（先读哪份文档）
 
@@ -46,7 +46,7 @@
 ## 仓库结构
 
 - `apps/desktop`：Electron + Vue 壳；索引族在 worker 内直调 indexer。
-- `packages/core`：领域模型 + 跨进程契约；`jp-nlp`：NLP；`lyric-parser`：LRC / 字幕；`indexer`：建库；`search`：查询（失败抛 `SearchQueryError`）；`cli`：开发 / 运维入口。
+- `packages/core`：领域模型 + 跨进程契约；`nlp`：NLP；`lyric-parser`：LRC / 字幕；`indexer`：建库；`search`：查询（失败抛 `SearchQueryError`）；`cli`：开发 / 运维入口。
 - `packages/tts` / `dictionary`：外部引擎与词典适配；`data`：数据库与媒体；`scripts`：工具；`tests`：环境无关回归。
 - 依赖方向：`core ← 其余包`；桌面端 `indexDb` / `workspaceConfig` → `searchRuntime` → `songLibraryService` / `libraryIndexer` → `apiServer` → `index.ts`。
 

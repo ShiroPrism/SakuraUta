@@ -9,7 +9,7 @@
  *
  * worker 保留的唯一正当理由与旧进程边界相同：`better-sqlite3` 同步写 + 目录遍历
  * 会冻结 Main 的事件循环（HTTP/IPC 全部停摆）。与仓库既有两个 worker 同形
- * （`dictionaryImportWorker`、`@okashi/jp-nlp` 的 `WorkerAnalyzer`）。
+ * （`dictionaryImportWorker`、`@okashi/nlp` 的 `WorkerAnalyzer`）。
  *
  * 进度与结果走**结构化 postMessage**，与 `services/indexTaskRunner.ts` 的消息形状成对。
  */
@@ -17,7 +17,7 @@ import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
 import { SqliteIndexer, type IndexRunSummary, type WebDavScanSource } from '@okashi/indexer';
-import { WorkerAnalyzer, resolveDictPaths } from '@okashi/jp-nlp';
+import { WorkerAnalyzer, resolveDictPaths } from '@okashi/nlp';
 import {
   createLrclibClient,
   createGdstudioClient,

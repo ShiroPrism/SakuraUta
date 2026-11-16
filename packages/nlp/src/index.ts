@@ -11,7 +11,7 @@ export interface Token {
   lang?: LanguageCode;
 }
 
-export interface JpNlpAnalyzer {
+export interface NlpAnalyzer {
   analyze(text: string, context?: LanguageContext): Promise<Token[]>;
   analyzeBatch?(texts: string[], contexts?: Array<LanguageContext | null>): Promise<Token[][]>;
 }
@@ -401,7 +401,7 @@ export function tokenizeFallback(text: string, context?: LanguageContext): Token
   }));
 }
 
-export class SimpleJpNlpAnalyzer implements JpNlpAnalyzer {
+export class SimpleNlpAnalyzer implements NlpAnalyzer {
   async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
     return tokenizeFallback(text, context);
   }
@@ -411,7 +411,7 @@ export class SimpleJpNlpAnalyzer implements JpNlpAnalyzer {
   }
 }
 
-export class StubJpNlpAnalyzer extends SimpleJpNlpAnalyzer {}
+export class StubNlpAnalyzer extends SimpleNlpAnalyzer {}
 
 // Lindera-based multilingual analyzer (ADR-0008)
 export { LinderaAnalyzer } from './lindera-analyzer.js';

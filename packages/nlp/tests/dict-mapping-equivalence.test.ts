@@ -19,8 +19,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolveDictDir, resolveFieldMapping } from '../src/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const jpNlpRequire = createRequire(path.resolve(__dirname, '..', 'package.json'));
-const lindera = await import(pathToFileURL(jpNlpRequire.resolve('lindera')).href);
+const nlpRequire = createRequire(path.resolve(__dirname, '..', 'package.json'));
+const lindera = await import(pathToFileURL(nlpRequire.resolve('lindera')).href);
 
 const dictDir = resolveDictDir(path.join(__dirname, '..'));
 

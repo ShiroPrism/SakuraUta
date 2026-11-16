@@ -10,7 +10,7 @@ import type { TokenDetail } from './tokenization.js';
 /**
  * 引擎路由语种。
  *
- * 与 `@okashi/jp-nlp` 的 `LanguageCode` 取值一致；此处重新声明是为了保持
+ * 与 `@okashi/nlp` 的 `LanguageCode` 取值一致；此处重新声明是为了保持
  * `shared/types` 为纯类型层（现有其它 shared 类型均不引用 `@okashi/*`）。
  * 二者的等价性由 `main/services/searchRuntime.ts` 的编译期断言锁定，
  * 不要只改这一处。

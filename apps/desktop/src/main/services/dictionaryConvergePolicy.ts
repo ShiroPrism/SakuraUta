@@ -11,7 +11,7 @@
  *      此时补 enrich 会把两套口径混进同一个库（交给重建链收尾）；
  *   2. 下载了**未生效**的日语 / 中文词典时**不排** —— 索引口径没变，用户还需要「选用 + 重建」。
  */
-import { findTokenizerDictionary } from '@okashi/jp-nlp';
+import { findTokenizerDictionary } from '@okashi/nlp';
 
 export interface DictionaryConvergeInput {
   /** 刚安装完成的词典 id（必来自 catalog，`startDictionaryDownload` 已校验）。 */

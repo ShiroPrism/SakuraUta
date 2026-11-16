@@ -7,10 +7,10 @@
  * 不做裁决 —— `change-log/0.3.0.md`（刻意移除動詞変形）与 `change-log/0.9.0.md`
  * （分层预算含動詞変形）互相矛盾，说明该决策从未被干净做过，裁决需要产品判断。
  *
- * ## 为什么落在 jp-nlp 而不是 packages/search
+ * ## 为什么落在 nlp 而不是 packages/search
  *
- * ADR-0017:30 明确拒绝把 `@okashi/jp-nlp` 拉进查询层（会把 Lindera native 绑定
- * 拖进 `packages/search` 与它的单测）。jp-nlp 本来就拥有全部变体原语与
+ * ADR-0017:30 明确拒绝把 `@okashi/nlp` 拉进查询层（会把 Lindera native 绑定
+ * 拖进 `packages/search` 与它的单测）。nlp 本来就拥有全部变体原语与
  * `analyzeForSearch`，编排放在原语旁边是最自然的内聚。
  *
  * ## 层序（顺序是可观察行为，不得调整）

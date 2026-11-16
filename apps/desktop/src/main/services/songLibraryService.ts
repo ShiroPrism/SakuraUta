@@ -14,7 +14,7 @@ import {
   toHiragana,
   type DisplayToken,
   type LanguageCode
-} from '@okashi/jp-nlp';
+} from '@okashi/nlp';
 
 import {
   pickTranslationTextAtTime,

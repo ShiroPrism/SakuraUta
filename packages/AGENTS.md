@@ -16,7 +16,7 @@
 
 - `cli`：开发 / 运维 / CI 入口；命令编排；读 `data/settings.json`（与桌面端同源，ADR-0038 决策 6）。
 - `core`：领域模型、共享类型与**跨进程契约**（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）；两个进程都要遵守的规则只放这里。⚠️ `pos-taxonomy` 的 `isContentPos`（包含式，词频口径）与 `isRecallContentPos`（排除式，召回口径）**不得合并**（ADR-0039 决策 6）。⚠️ 根入口必须浏览器安全；Node 专用契约走 `@okashi/core/workspace-settings`，不得从根入口 re-export。
-- `jp-nlp`：多语言分词 / 注音 / 罗马音 / 词形扩展 / 分词词典目录与安装 / 召回候选编排（`buildSearchCandidates`，desktop 与 CLI 唯一来源，ADR-0039 决策 5）/ 已安装语言探测。
+- `nlp`：多语言分词 / 注音 / 罗马音 / 词形扩展 / 分词词典目录与安装 / 召回候选编排（`buildSearchCandidates`，desktop 与 CLI 唯一来源，ADR-0039 决策 5）/ 已安装语言探测。
 - `lyric-parser`：LRC 与字幕解析、统计。
 - `indexer`：扫描建库、增量更新、状态维护（桌面 worker_thread 与 CLI 共用）。
 - `search`：查询与结果组织；⚠️ 查询失败**必须抛 `SearchQueryError`**，不得吞成「零命中 / 空结果」。
@@ -39,7 +39,7 @@ pnpm dev:cli -- search 食べる
 - ⚠️ 改 `packages/*` 源码后要在桌面端做运行时验证：**先 `pnpm build`**（包间解析走 `dist`）。
 - ⚠️ 新增「两个进程都要遵守」的规则 / 常量落 `core`；**禁止**在 desktop 与 cli 各写一份（审计 A-04 的教训）。
 - 改 `search` 查询路径：错误模型不变（失败抛错、零命中正常返回），跑 `packages/search/tests/error-model.test.ts`。
-- 搜索精度改动应附带测试，优先补到 `jp-nlp` 或直接相关包。
+- 搜索精度改动应附带测试，优先补到 `nlp` 或直接相关包。
 - 改分词词典（`dict-catalog` / `dict-schema` / `dict-install` / 词性口径 / 缓存键）：① 字段映射按词典 schema 定位，不硬编码字段位；② 下载版本随 `lindera` 绑定，不取「最新」；③ `line_token_cache` 键必须带词典标识；④ 词性口径只有 `core` 一处来源（ADR-0008/0020）。
 - 大库优先走 `index`，别频繁 `rebuild`。
 - 变更 API / 数据结构时，必须同步更新调用方与类型声明。

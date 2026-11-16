@@ -1,0 +1,4 @@
+{"file": "packages/AGENTS.md", "reason": "@okashi/nlp 的包职责、依赖方向与验证底线"}
+{"file": "docs/adr/0008-lindera-multilingual-engine.md", "reason": "多语言 NLP 引擎、Token 字段与英语 tokenizer 的历史边界"}
+{"file": "docs/adr/0057-zh-ko-dicts-search-only.md", "reason": "语种索引与学习面分层、中韩仅搜索的既有边界"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "分词面板、词性展示与前端边界"}

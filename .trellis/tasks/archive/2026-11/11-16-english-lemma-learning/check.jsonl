@@ -1,0 +1,4 @@
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证入口、证据标准与域映射"}
+{"file": ".agents/skills/project-verify/references/desktop-search.md", "reason": "搜索召回与跨语言回归"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "分词面板、词典弹窗与词性展示回归"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "packages 层回归与专项检查"}

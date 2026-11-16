@@ -1,3 +1,5 @@
+import { parseWebDavVideoSongId } from './webdav.js';
+
 // 歌词文字判定（ADR-0017）：入库与词频统计共用的单一口径
 export {
   SYMBOL_POS_EXACT,
@@ -143,6 +145,20 @@ export function isMediaKind(value: unknown): value is MediaKind {
  */
 export const VIDEO_SONG_ID_PREFIX = 'video:';
 
+export {
+  WEBDAV_VIDEO_SONG_ID_PREFIX,
+  buildWebDavVideoSongId,
+  isWebDavSource,
+  isWebDavVideoSongId,
+  normalizeWebDavBaseUrl,
+  normalizeWebDavRemotePath,
+  normalizeWebDavSourceId,
+  parseWebDavVideoSongId,
+  type WebDavSource,
+  type WebDavSourceRoot,
+  type WebDavVideoSongId
+} from './webdav.js';
+
 /** `songId` 是否为视频条目（ADR-0027）。 */
 export function isVideoSongId(songId: string): boolean {
   return songId.startsWith(VIDEO_SONG_ID_PREFIX);
@@ -153,6 +169,10 @@ export function isVideoSongId(songId: string): boolean {
  * 展示层凡解析 songId 的地方都必须先过这一步，否则视频条目的标题会带 `video:`。
  */
 export function stripMediaPrefix(songId: string): string {
+  const webDavVideo = parseWebDavVideoSongId(songId);
+  if (webDavVideo) {
+    return webDavVideo.remotePath.slice(1);
+  }
   return isVideoSongId(songId) ? songId.slice(VIDEO_SONG_ID_PREFIX.length) : songId;
 }
 

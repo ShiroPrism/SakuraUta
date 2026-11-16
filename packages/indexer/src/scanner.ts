@@ -31,6 +31,10 @@ export interface SongFile {
   mediaPath: string;
   /** 媒体类型（ADR-0027）：`audio` | `video`。 */
   mediaKind: MediaKind;
+  /** WebDAV 来源 id；本地条目缺省。 */
+  sourceId?: string;
+  /** WebDAV 首选字幕相对 base URL 的路径；本地条目缺省。 */
+  remoteTextPath?: string;
 }
 
 /** 通过 stat 的配对歌曲（阶段一产物，进入昂贵处理前的完整文件状态）。 */
@@ -41,6 +45,11 @@ export interface ScannedSong extends SongFile {
   mediaMtimeMs: number;
   /** 媒体文件大小（音频 / 视频）。 */
   fileSizeBytes: number;
+  mediaEtag?: string | null;
+  mediaLastModified?: string | null;
+  textEtag?: string | null;
+  textLastModified?: string | null;
+  textContentHash?: string | null;
 }
 
 /**
@@ -68,6 +77,8 @@ export interface ScanOutcome {
   circuit: DriveCircuit;
   /** 本轮配对到的**全部**字幕源（含落选者），供调用方写 `song_subtitles`。 */
   subtitleFiles: SubtitleFileRecord[];
+  /** 本轮不可用的 WebDAV 来源；这些来源下的删除判定应被豁免。 */
+  unavailableSourceIds: string[];
 }
 
 /**
@@ -136,6 +147,22 @@ const SUBTITLE_LANGUAGE_CODES_LONGEST_FIRST = [...SUBTITLE_LANGUAGE_SUFFIXES].so
   (left, right) => right.length - left.length
 );
 
+export interface VideoPairingFile {
+  path: string;
+  baseKey: string;
+}
+
+export interface SubtitlePairingFile extends VideoPairingFile {
+  format: string;
+  langSuffix: string | null;
+}
+
+export interface PairedVideo<TVideo extends VideoPairingFile, TSubtitle extends SubtitlePairingFile> {
+  video: TVideo;
+  primary: TSubtitle;
+  subtitles: TSubtitle[];
+}
+
 /** 基名（相对路径去扩展名，已 lowercase + NFC）末尾的 `.xxx` 片段。 */
 const TRAILING_DOTTED_TOKEN_REGEX = /\.([a-z0-9]+)$/;
 
@@ -159,6 +186,18 @@ const SUBTITLE_LANGUAGE_RANK_OTHER = 4;
 
 function normalizePathKey(filePath: string): string {
   return path.normalize(filePath).normalize('NFC').toLowerCase();
+}
+
+export function buildPairingBaseKey(relativePathWithoutExtension: string): string {
+  return normalizePathKey(relativePathWithoutExtension.replaceAll('\\', '/'));
+}
+
+export function isVideoFilePath(filePath: string): boolean {
+  return VIDEO_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
+export function isSubtitleFilePath(filePath: string): boolean {
+  return SUBTITLE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 }
 
 /**
@@ -230,7 +269,7 @@ function segmentLanguageCodes(token: string): string[] | null {
  * 切分判定一次覆盖任意组合（`jpsc` / `chsjp` / `chtjp` …）。
  * 返回的是**整个 token**，调用方据此剥掉整段（含点）。
  */
-function subtitleLanguageSuffix(baseKey: string): string | null {
+export function subtitleLanguageSuffix(baseKey: string): string | null {
   const match = TRAILING_DOTTED_TOKEN_REGEX.exec(baseKey);
   if (!match) {
     return null;
@@ -482,12 +521,46 @@ interface PairedCandidate extends SongFile {
   subtitleCandidates?: SubtitleCandidate[];
 }
 
-interface SubtitleCandidate {
-  path: string;
+interface SubtitleCandidate extends SubtitlePairingFile {
   root: string;
-  /** `'ass'` | `'srt'`。 */
-  format: string;
-  langSuffix: string | null;
+}
+
+interface LocalVideoCandidate extends VideoPairingFile {
+  root: string;
+}
+
+/**
+ * 视频 + 字幕配对唯一实现：本地扫描与 WebDAV 扫描共用。
+ * 输入必须已经按各自根目录算好 `baseKey`；孤儿字幕在内部丢弃。
+ */
+export function pairVideoFiles<TVideo extends VideoPairingFile, TSubtitle extends SubtitlePairingFile>(
+  videos: TVideo[],
+  subtitles: TSubtitle[]
+): Array<PairedVideo<TVideo, TSubtitle>> {
+  const videoByKey = new Map(videos.map((video) => [video.baseKey, video]));
+  const subtitlesByVideoKey = new Map<string, TSubtitle[]>();
+  for (const subtitle of subtitles) {
+    const videoKey = normalizeSubtitleLanguageSuffix(subtitle.baseKey);
+    if (!videoByKey.has(videoKey)) {
+      continue;
+    }
+    const group = subtitlesByVideoKey.get(videoKey) ?? [];
+    group.push(subtitle);
+    subtitlesByVideoKey.set(videoKey, group);
+  }
+
+  const paired: Array<PairedVideo<TVideo, TSubtitle>> = [];
+  for (const [videoKey, group] of subtitlesByVideoKey) {
+    const video = videoByKey.get(videoKey);
+    if (!video) {
+      continue;
+    }
+    group.sort((left, right) => left.path.localeCompare(right.path));
+    const primaryPath = pickPrimarySubtitle(group.map((subtitle) => subtitle.path));
+    const primary = group.find((subtitle) => subtitle.path === primaryPath) ?? group[0];
+    paired.push({ video, primary, subtitles: group });
+  }
+  return paired;
 }
 
 /**
@@ -545,7 +618,7 @@ async function walkAndPairCandidates(
   }
 
   // video baseKey → { path, root }，同样全局 first-wins + warn（ADR-0027 §4）。
-  const videoByBaseKey = new Map<string, { path: string; root: string }>();
+  const videoByBaseKey = new Map<string, Omit<LocalVideoCandidate, 'baseKey'>>();
   for (const usage of rootUsages) {
     if (!usage.asVideo) {
       continue;
@@ -597,8 +670,8 @@ async function walkAndPairCandidates(
     }
   }
 
-  // 字幕只在视频根内查找（R3.2）；先按「视频 baseKey」把同视频的多份字幕归组。
-  const subtitlesByVideoKey = new Map<string, SubtitleCandidate[]>();
+  // 字幕只在视频根内查找（R3.2）；配对规则由 pairVideoFiles 唯一实现。
+  const subtitleCandidates: SubtitleCandidate[] = [];
   for (const usage of rootUsages) {
     if (!usage.asVideo) {
       continue;
@@ -614,26 +687,21 @@ async function walkAndPairCandidates(
         // 孤儿字幕（无对应视频）→ 丢弃（R3.5）
         continue;
       }
-      const group = subtitlesByVideoKey.get(videoKey) ?? [];
-      group.push({
+      subtitleCandidates.push({
         path: filePath,
+        baseKey: subtitleKey,
         root: usage.root,
         format: ext.slice(1),
         langSuffix: subtitleLanguageSuffix(subtitleKey)
       });
-      subtitlesByVideoKey.set(videoKey, group);
     }
   }
 
-  for (const [videoKey, subtitles] of subtitlesByVideoKey) {
-    const video = videoByBaseKey.get(videoKey);
-    if (!video) {
-      continue;
-    }
-    // 路径序固定下来：首选判定与 song_subtitles 的落库顺序都由此确定
-    subtitles.sort((left, right) => left.path.localeCompare(right.path));
-    const primaryPath = pickPrimarySubtitle(subtitles.map((subtitle) => subtitle.path));
-    const primary = subtitles.find((subtitle) => subtitle.path === primaryPath) ?? subtitles[0];
+  const videoCandidates: LocalVideoCandidate[] = [...videoByBaseKey.entries()].map(([baseKey, video]) => ({
+    ...video,
+    baseKey
+  }));
+  for (const { video, primary, subtitles } of pairVideoFiles(videoCandidates, subtitleCandidates)) {
     // 身份以**视频**为基准：换一份字幕不换 songId（ADR-0027 §1）
     const songId = VIDEO_SONG_ID_PREFIX + normalizeSongId(video.root, video.path);
     if (seenSongIds.has(songId)) {
@@ -814,7 +882,7 @@ export async function scanLibrary(options: {
   }
 
   const subtitleFiles = await buildSubtitleSources(survivingVideoSubtitles, textStats, candidates, circuit);
-  return { songs, unavailableDirs: [...unavailable], circuit, subtitleFiles };
+  return { songs, unavailableDirs: [...unavailable], unavailableSourceIds: [], circuit, subtitleFiles };
 }
 
 /**

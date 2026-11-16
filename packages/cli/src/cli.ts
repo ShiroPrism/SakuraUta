@@ -69,6 +69,7 @@ async function readWorkspaceSettings(root: string): Promise<{
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
+  webdavSources?: unknown[];
   dictionaryDbPath?: string;
   tokenizerDictionary?: TokenizerDictionarySettings;
   tts?: TtsSettings;
@@ -79,6 +80,7 @@ async function readWorkspaceSettings(root: string): Promise<{
       audioDirs?: string[];
       lyricsDirs?: string[];
       videoDirs?: string[];
+      webdavSources?: unknown[];
       dictionaryDbPath?: string;
       tokenizerDictionary?: TokenizerDictionarySettings;
       tts?: TtsSettings;
@@ -164,6 +166,16 @@ async function getWorkspacePaths(): Promise<ResolvedWorkspacePaths> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await readWorkspaceSettings(root);
   return resolveWorkspacePaths({ root, settings, env: process.env });
+}
+
+async function assertCliWebDavUnsupported(command: string): Promise<void> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await readWorkspaceSettings(root);
+  if ((settings.webdavSources?.length ?? 0) > 0) {
+    throw new Error(
+      `CLI ${command} 暂不支持 WebDAV 视频来源；请先移除 settings.json 中的 webdavSources，或改用桌面端索引。`
+    );
+  }
 }
 
 /** ADR-0016：并发 env 解析。未设置时返回 undefined，让 indexer 的串行默认值（1）生效。 */
@@ -310,6 +322,7 @@ async function handleSearch(word: string): Promise<void> {
 }
 
 async function handleRebuild(): Promise<void> {
+  await assertCliWebDavUnsupported('rebuild');
   // 两阶段入库（ADR-0007）：rebuild 不加载分词引擎，
   // 真实 token 由后台 enrich-tokens 补充。
   const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
@@ -335,6 +348,7 @@ async function handleRebuild(): Promise<void> {
 }
 
 async function handleIndex(): Promise<void> {
+  await assertCliWebDavUnsupported('index');
   // 两阶段入库（ADR-0007）：index 不加载分词引擎。
   const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
@@ -360,6 +374,7 @@ async function handleIndex(): Promise<void> {
 }
 
 async function handleEnrichTokens(): Promise<void> {
+  await assertCliWebDavUnsupported('enrich-tokens');
   const paths = resolveDictPaths();
   const jaDictKind = await resolveJaDictKindForBuild();
   const zhDictKind = await resolveZhDictKindForBuild();
@@ -404,6 +419,7 @@ async function handleEnrichTokens(): Promise<void> {
 }
 
 async function handleBackfillDurations(): Promise<void> {
+  await assertCliWebDavUnsupported('backfill-durations');
   const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 

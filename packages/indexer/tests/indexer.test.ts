@@ -358,7 +358,14 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
         'duration_sec',
         'updated_at',
         'first_seen_at',
-        'media_kind'
+        'media_kind',
+        'source_id',
+        'remote_text_path',
+        'media_etag',
+        'media_last_modified',
+        'text_etag',
+        'text_last_modified',
+        'text_content_hash'
       ]);
       assert.deepEqual(columnsOf('song_lyrics'), [
         'id',

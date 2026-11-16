@@ -14,6 +14,7 @@ import {
   type StoredLyricLineLike
 } from '@okashi/core';
 import fsPromises from 'node:fs/promises';
+import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { JpNlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/jp-nlp';
 import {
@@ -56,6 +57,20 @@ import {
   type SongFile,
   type SubtitleFileRecord
 } from './scanner.js';
+import { scanWebDavVideoSources, type WebDavScanSource } from './webdav/index.js';
+
+export {
+  WebDavClient,
+  WebDavError,
+  scanWebDavVideoSources,
+  type WebDavClientOptions,
+  type WebDavEntry,
+  type WebDavErrorCode,
+  type WebDavRange,
+  type WebDavRangeResponse,
+  type WebDavScanSource,
+  type WebDavVideoScanOutcome
+} from './webdav/index.js';
 
 export type { SongFile } from './scanner.js';
 
@@ -145,10 +160,7 @@ export interface IndexRecord {
   endTime?: number | null;
 }
 
-interface SongState extends SongFile {
-  textMtimeMs: number;
-  mediaMtimeMs: number;
-  fileSizeBytes: number;
+interface SongState extends ScannedSong {
   modifiedAtMs: number;
   durationSec: number;
   /**
@@ -173,6 +185,8 @@ export interface IndexRunSummary {
   failedSongs: number;
   /** 本轮不可用的扫描根（ADR-0016）：这些根下的删除判定被豁免。 */
   unavailableDirs?: string[];
+  /** 本轮不可用的 WebDAV 来源：这些来源下的删除判定被豁免。 */
+  unavailableSourceIds?: string[];
 }
 
 /**
@@ -234,8 +248,61 @@ function pruneTranslationTokens(db: Database.Database): number {
  * 条目的 lrc 或 audio 路径落在任一不可用根下时，本轮不得判删除。
  * 视频条目的语义不变：`textPath` 是字幕、`mediaPath` 是视频（ADR-0027 §3 的列名重载）。
  */
-function isExemptFromRemoval(song: Pick<SongState, 'textPath' | 'mediaPath'>, unavailableDirs: string[]): boolean {
+function isExemptFromRemoval(
+  song: Pick<SongState, 'textPath' | 'mediaPath' | 'sourceId'>,
+  unavailableDirs: string[],
+  unavailableSourceIds: string[]
+): boolean {
+  if (song.sourceId) {
+    return unavailableSourceIds.includes(song.sourceId);
+  }
   return unavailableDirs.some((root) => isPathUnderRoot(song.textPath, root) || isPathUnderRoot(song.mediaPath, root));
+}
+
+function hasRemoteChangeValidator(
+  song: Pick<SongState, 'sourceId' | 'mediaEtag' | 'mediaLastModified' | 'textEtag' | 'textLastModified'>
+): boolean {
+  if (!song.sourceId) {
+    return true;
+  }
+  return Boolean(song.mediaEtag || song.mediaLastModified) && Boolean(song.textEtag || song.textLastModified);
+}
+
+function songStateChanged(previous: SongState | undefined, current: SongState): boolean {
+  if (!previous) {
+    return true;
+  }
+  const previousSourceId = previous.sourceId ?? null;
+  const currentSourceId = current.sourceId ?? null;
+  const previousRemoteTextPath = previous.remoteTextPath ?? null;
+  const currentRemoteTextPath = current.remoteTextPath ?? null;
+  const previousMediaEtag = previous.mediaEtag ?? null;
+  const currentMediaEtag = current.mediaEtag ?? null;
+  const previousMediaLastModified = previous.mediaLastModified ?? null;
+  const currentMediaLastModified = current.mediaLastModified ?? null;
+  const previousTextEtag = previous.textEtag ?? null;
+  const currentTextEtag = current.textEtag ?? null;
+  const previousTextLastModified = previous.textLastModified ?? null;
+  const currentTextLastModified = current.textLastModified ?? null;
+  const previousTextContentHash = previous.textContentHash ?? null;
+  const currentTextContentHash = current.textContentHash ?? null;
+  if (
+    previous.textMtimeMs !== current.textMtimeMs ||
+    previous.mediaMtimeMs !== current.mediaMtimeMs ||
+    previous.fileSizeBytes !== current.fileSizeBytes ||
+    previous.textPath !== current.textPath ||
+    previous.mediaPath !== current.mediaPath ||
+    previousSourceId !== currentSourceId ||
+    previousRemoteTextPath !== currentRemoteTextPath ||
+    previousMediaEtag !== currentMediaEtag ||
+    previousMediaLastModified !== currentMediaLastModified ||
+    previousTextEtag !== currentTextEtag ||
+    previousTextLastModified !== currentTextLastModified ||
+    previousTextContentHash !== currentTextContentHash
+  ) {
+    return true;
+  }
+  return current.sourceId !== undefined && !hasRemoteChangeValidator(current);
 }
 
 /**
@@ -279,6 +346,13 @@ export interface SqliteIndexerOptions {
    * （`.ass` / `.srt`）。缺省 `[]` = 不扫视频，行为与改动前一致。
    */
   videoDirs?: string[];
+  /**
+   * WebDAV 视频来源（凭据只在调用方内存中；indexer 不读取 safeStorage）。
+   * 缺省/空数组 = 不扫描远端，本地行为不变。
+   */
+  webdavSources?: WebDavScanSource[];
+  /** 远端字幕缓存目录；缺省为索引库同目录的 `webdav-cache`。 */
+  webdavCacheDir?: string;
   analyzer?: JpNlpAnalyzer;
   /**
    * 日语分词词典选择（ADR-0020）。仅在未显式传 `analyzer` 时生效，
@@ -320,6 +394,8 @@ export class SqliteIndexer implements Indexer {
   private readonly audioDirs: string[];
   private readonly lyricsDirs: string[];
   private readonly videoDirs: string[];
+  private readonly webdavSources: WebDavScanSource[];
+  private readonly webdavCacheDir: string;
   private readonly analyzer: JpNlpAnalyzer;
   /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
   private readonly jaDictKind: string;
@@ -365,6 +441,8 @@ export class SqliteIndexer implements Indexer {
 
     // 视频目录缺省为空数组：不配视频目录时扫描行为与改动前完全一致（ADR-0027 §6）。
     this.videoDirs = (options.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
+    this.webdavSources = options.webdavSources ?? [];
+    this.webdavCacheDir = options.webdavCacheDir ?? path.join(path.dirname(this.dbPath), 'webdav-cache');
 
     // 内置分析器必须显式带上词典目录、用户词典目录与日语词典选择：
     //   - dictDir/userDictDir：裸 `new LinderaAnalyzer()` 会连 data/user-dict/ja.csv
@@ -412,11 +490,11 @@ export class SqliteIndexer implements Indexer {
    * 内部的事务形状与语句顺序一字未改。
    */
   async rebuild(): Promise<void> {
-    await withIndexWriteLock(this.dbPath, 'rebuild', () => this.rebuildUnlocked());
+    const outcome = await this.runScan();
+    await withIndexWriteLock(this.dbPath, 'rebuild', () => this.rebuildFromScan(outcome));
   }
 
-  private async rebuildUnlocked(): Promise<void> {
-    const outcome = await this.runScan();
+  private async rebuildFromScan(outcome: ScanOutcome): Promise<void> {
     const songs = outcome.songs.map(toSongState);
     const subtitleFilesBySongId = groupSubtitleFilesBySong(outcome);
     const totalSongs = songs.length;
@@ -448,7 +526,7 @@ export class SqliteIndexer implements Indexer {
       const rescannedSongIds = new Set(songs.map((song) => song.songId));
       const protectedSongIds = [...existingStates.values()]
         .filter((state) => !rescannedSongIds.has(state.songId))
-        .filter((state) => isExemptFromRemoval(state, outcome.unavailableDirs))
+        .filter((state) => isExemptFromRemoval(state, outcome.unavailableDirs, outcome.unavailableSourceIds))
         .map((state) => state.songId);
 
       db.exec('BEGIN TRANSACTION;');
@@ -564,11 +642,11 @@ export class SqliteIndexer implements Indexer {
   }
 
   async index(): Promise<IndexRunSummary> {
-    return withIndexWriteLock(this.dbPath, 'index', () => this.indexUnlocked());
+    const outcome = await this.runScan();
+    return withIndexWriteLock(this.dbPath, 'index', () => this.indexFromScan(outcome));
   }
 
-  private async indexUnlocked(): Promise<IndexRunSummary> {
-    const outcome = await this.runScan();
+  private async indexFromScan(outcome: ScanOutcome): Promise<IndexRunSummary> {
     const songs = outcome.songs.map(toSongState);
     const subtitleFilesBySongId = groupSubtitleFilesBySong(outcome);
     const currentState = new Map<string, SongState>();
@@ -588,23 +666,13 @@ export class SqliteIndexer implements Indexer {
         if (currentState.has(songId)) {
           return false;
         }
-        return !isExemptFromRemoval(previousState.get(songId)!, outcome.unavailableDirs);
+        return !isExemptFromRemoval(previousState.get(songId)!, outcome.unavailableDirs, outcome.unavailableSourceIds);
       });
 
       const changedSongs: SongState[] = [];
       for (const song of songs) {
         const prev = previousState.get(song.songId);
-        // 增量判据：lrc 侧 path + mtime；audio 侧 path + mtime + size
-        // （FAT32/exFAT 的 mtime 只有秒级粒度，size 兜底漏检，ADR-0016）。
-        const isChanged =
-          !prev ||
-          prev.textMtimeMs !== song.textMtimeMs ||
-          prev.mediaMtimeMs !== song.mediaMtimeMs ||
-          prev.fileSizeBytes !== song.fileSizeBytes ||
-          prev.textPath !== song.textPath ||
-          prev.mediaPath !== song.mediaPath;
-
-        if (isChanged) {
+        if (songStateChanged(prev, song)) {
           changedSongs.push(song);
         }
       }
@@ -699,7 +767,8 @@ export class SqliteIndexer implements Indexer {
         skippedSongs: songs.length - changedSongs.length,
         removedSongs: removedSongIds.length,
         failedSongs,
-        unavailableDirs: outcome.unavailableDirs
+        unavailableDirs: outcome.unavailableDirs,
+        unavailableSourceIds: outcome.unavailableSourceIds
       };
     } finally {
       db.close();
@@ -731,14 +800,32 @@ export class SqliteIndexer implements Indexer {
    * 不可用根记入 warn，由调用方（index/rebuild）做删除豁免。
    */
   private async runScan(): Promise<ScanOutcome> {
-    const outcome = await scanLibrary({
+    const local = await scanLibrary({
       audioDirs: this.audioDirs,
       lyricsDirs: this.lyricsDirs,
       videoDirs: this.videoDirs,
       statConcurrency: this.scanConcurrency
     });
+    const remote =
+      this.webdavSources.length > 0
+        ? await scanWebDavVideoSources({
+            sources: this.webdavSources,
+            cacheDir: this.webdavCacheDir,
+            concurrency: this.scanConcurrency > 1 ? this.scanConcurrency : 6
+          })
+        : { songs: [], subtitleFiles: [], unavailableSourceIds: [] };
+    const outcome: ScanOutcome = {
+      songs: [...local.songs, ...remote.songs].sort((left, right) => left.songId.localeCompare(right.songId)),
+      unavailableDirs: local.unavailableDirs,
+      unavailableSourceIds: remote.unavailableSourceIds,
+      circuit: local.circuit,
+      subtitleFiles: [...local.subtitleFiles, ...remote.subtitleFiles]
+    };
     if (outcome.unavailableDirs.length > 0) {
       console.warn(`[scan] 以下目录本轮不可用，已跳过其删除判定：${outcome.unavailableDirs.join(', ')}`);
+    }
+    if (outcome.unavailableSourceIds.length > 0) {
+      console.warn(`[scan] 以下 WebDAV 来源本轮不可用，已跳过其删除判定：${outcome.unavailableSourceIds.join(', ')}`);
     }
     return outcome;
   }
@@ -768,12 +855,14 @@ export class SqliteIndexer implements Indexer {
       }
     | { ok: false; song: SongState; errorMessage: string }
   > {
-    if (circuit.isTripped(song.textPath)) {
+    if (!song.sourceId && circuit.isTripped(song.textPath)) {
       return { ok: false, song, errorMessage: 'drive circuit open' };
     }
     try {
       const content = await fsPromises.readFile(song.textPath, 'utf8');
-      circuit.recordSuccess(song.textPath);
+      if (!song.sourceId) {
+        circuit.recordSuccess(song.textPath);
+      }
 
       if (song.mediaKind === 'video') {
         const format = detectSubtitleFormat(song.textPath);
@@ -805,7 +894,9 @@ export class SqliteIndexer implements Indexer {
         invalidLineCount: parsed.invalidLineCount
       };
     } catch (error) {
-      circuit.recordFailure(song.textPath);
+      if (!song.sourceId) {
+        circuit.recordFailure(song.textPath);
+      }
       return {
         ok: false,
         song,
@@ -1055,7 +1146,9 @@ export class SqliteIndexer implements Indexer {
     const rows = db
       .prepare(
         `
-          SELECT song_id, text_path, media_path, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, first_seen_at, media_kind
+          SELECT song_id, text_path, media_path, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms,
+                 duration_sec, first_seen_at, media_kind, source_id, remote_text_path,
+                 media_etag, media_last_modified, text_etag, text_last_modified, text_content_hash
           FROM song_state
         `
       )
@@ -1070,6 +1163,13 @@ export class SqliteIndexer implements Indexer {
       duration_sec?: number;
       first_seen_at?: number;
       media_kind?: string;
+      source_id?: string | null;
+      remote_text_path?: string | null;
+      media_etag?: string | null;
+      media_last_modified?: string | null;
+      text_etag?: string | null;
+      text_last_modified?: string | null;
+      text_content_hash?: string | null;
     }>;
 
     const map = new Map<string, SongState>();
@@ -1084,7 +1184,14 @@ export class SqliteIndexer implements Indexer {
         fileSizeBytes: Number(row.file_size_bytes ?? 0),
         modifiedAtMs: Number(row.modified_at_ms ?? 0),
         durationSec: Number(row.duration_sec ?? 0),
-        firstSeenAt: Number(row.first_seen_at ?? 0)
+        firstSeenAt: Number(row.first_seen_at ?? 0),
+        sourceId: row.source_id ?? undefined,
+        remoteTextPath: row.remote_text_path ?? undefined,
+        mediaEtag: row.media_etag ?? null,
+        mediaLastModified: row.media_last_modified ?? null,
+        textEtag: row.text_etag ?? null,
+        textLastModified: row.text_last_modified ?? null,
+        textContentHash: row.text_content_hash ?? null
       });
     }
 
@@ -1120,8 +1227,12 @@ export class SqliteIndexer implements Indexer {
   private upsertSongState(db: Database.Database, song: SongState): void {
     db.prepare(
       `
-        INSERT INTO song_state (song_id, text_path, media_path, media_kind, text_mtime_ms, media_mtime_ms, file_size_bytes, modified_at_ms, duration_sec, first_seen_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO song_state (
+          song_id, text_path, media_path, media_kind, text_mtime_ms, media_mtime_ms, file_size_bytes,
+          modified_at_ms, duration_sec, first_seen_at, updated_at, source_id, remote_text_path,
+          media_etag, media_last_modified, text_etag, text_last_modified, text_content_hash
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(song_id) DO UPDATE SET
           text_path = excluded.text_path,
           media_path = excluded.media_path,
@@ -1131,7 +1242,14 @@ export class SqliteIndexer implements Indexer {
           file_size_bytes = excluded.file_size_bytes,
           modified_at_ms = excluded.modified_at_ms,
           duration_sec = excluded.duration_sec,
-          updated_at = excluded.updated_at
+          updated_at = excluded.updated_at,
+          source_id = excluded.source_id,
+          remote_text_path = excluded.remote_text_path,
+          media_etag = excluded.media_etag,
+          media_last_modified = excluded.media_last_modified,
+          text_etag = excluded.text_etag,
+          text_last_modified = excluded.text_last_modified,
+          text_content_hash = excluded.text_content_hash
       `
     ).run(
       song.songId,
@@ -1146,7 +1264,14 @@ export class SqliteIndexer implements Indexer {
       // `first_seen_at` 刻意**不在** `DO UPDATE SET` 里：重复 upsert（增量索引 / 元数据回填）不得
       // 改写首次入库时间，只有 `rebuild` 经 `readSongStates` 回填的既往值才能保住它。
       song.firstSeenAt > 0 ? song.firstSeenAt : Date.now(),
-      Date.now()
+      Date.now(),
+      song.sourceId ?? null,
+      song.remoteTextPath ?? null,
+      song.mediaEtag ?? null,
+      song.mediaLastModified ?? null,
+      song.textEtag ?? null,
+      song.textLastModified ?? null,
+      song.textContentHash ?? null
     );
   }
 
@@ -1206,13 +1331,15 @@ export class SqliteIndexer implements Indexer {
     const { parseFile } = await import('music-metadata');
     const db = new Database(this.dbPath);
     try {
+      this.ensureSchema(db);
       this.applyPerformancePragmas(db);
 
       const rows = db
         .prepare(
           `SELECT s.song_id, s.media_path
            FROM song_state s
-           WHERE s.duration_sec = 0 OR s.duration_sec IS NULL
+           WHERE (s.duration_sec = 0 OR s.duration_sec IS NULL)
+             AND (s.source_id IS NULL OR s.source_id = '')
            ORDER BY s.song_id ASC`
         )
         .all() as Array<{ song_id: string; media_path: string }>;
@@ -1578,7 +1705,14 @@ export class SqliteIndexer implements Indexer {
         duration_sec REAL NOT NULL DEFAULT 0,
         updated_at INTEGER NOT NULL,
         first_seen_at INTEGER NOT NULL DEFAULT 0,
-        media_kind TEXT NOT NULL DEFAULT 'audio'
+        media_kind TEXT NOT NULL DEFAULT 'audio',
+        source_id TEXT,
+        remote_text_path TEXT,
+        media_etag TEXT,
+        media_last_modified TEXT,
+        text_etag TEXT,
+        text_last_modified TEXT,
+        text_content_hash TEXT
       );
     `);
 
@@ -1600,6 +1734,13 @@ export class SqliteIndexer implements Indexer {
     const hasDurationSec = songStateColumns.some((column) => column.name === 'duration_sec');
     const hasFirstSeenAt = songStateColumns.some((column) => column.name === 'first_seen_at');
     const hasSongStateMediaKind = songStateColumns.some((column) => column.name === 'media_kind');
+    const hasSourceId = songStateColumns.some((column) => column.name === 'source_id');
+    const hasRemoteTextPath = songStateColumns.some((column) => column.name === 'remote_text_path');
+    const hasMediaEtag = songStateColumns.some((column) => column.name === 'media_etag');
+    const hasMediaLastModified = songStateColumns.some((column) => column.name === 'media_last_modified');
+    const hasTextEtag = songStateColumns.some((column) => column.name === 'text_etag');
+    const hasTextLastModified = songStateColumns.some((column) => column.name === 'text_last_modified');
+    const hasTextContentHash = songStateColumns.some((column) => column.name === 'text_content_hash');
 
     if (!hasFileSizeBytes) {
       db.exec('ALTER TABLE song_state ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;');
@@ -1620,6 +1761,31 @@ export class SqliteIndexer implements Indexer {
     if (!hasSongStateMediaKind) {
       db.exec("ALTER TABLE song_state ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");
     }
+    if (!hasSourceId) {
+      db.exec('ALTER TABLE song_state ADD COLUMN source_id TEXT;');
+    }
+    if (!hasRemoteTextPath) {
+      db.exec('ALTER TABLE song_state ADD COLUMN remote_text_path TEXT;');
+    }
+    if (!hasMediaEtag) {
+      db.exec('ALTER TABLE song_state ADD COLUMN media_etag TEXT;');
+    }
+    if (!hasMediaLastModified) {
+      db.exec('ALTER TABLE song_state ADD COLUMN media_last_modified TEXT;');
+    }
+    if (!hasTextEtag) {
+      db.exec('ALTER TABLE song_state ADD COLUMN text_etag TEXT;');
+    }
+    if (!hasTextLastModified) {
+      db.exec('ALTER TABLE song_state ADD COLUMN text_last_modified TEXT;');
+    }
+    if (!hasTextContentHash) {
+      db.exec('ALTER TABLE song_state ADD COLUMN text_content_hash TEXT;');
+    }
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_song_state_source_media_path
+      ON song_state(source_id, media_path);
+    `);
 
     // 字幕源登记表（ADR-0027 §2 / ADR-0030 §2）：**纯诊断**，记录一份视频下的全部字幕文件
     // （含落选者），不参与任何查询路径、不参与增量判定。
@@ -1864,6 +2030,58 @@ export class SqliteIndexer implements Indexer {
   }
 }
 
+export async function deleteWebDavVideoSource(
+  dbPath: string,
+  sourceId: string
+): Promise<{ songs: number; lyrics: number; tokens: number; subtitles: number }> {
+  return withIndexWriteLock(dbPath, 'webdav-source-remove', async () => {
+    const db = new Database(dbPath);
+    try {
+      const hasSongState =
+        (
+          db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'song_state'").all() as Array<{
+            name: string;
+          }>
+        ).length > 0;
+      if (!hasSongState) {
+        return { songs: 0, lyrics: 0, tokens: 0, subtitles: 0 };
+      }
+      const columns = (db.prepare('PRAGMA table_info(song_state);').all() as Array<{ name: string }>).map(
+        (column) => column.name
+      );
+      if (!columns.includes('source_id')) {
+        return { songs: 0, lyrics: 0, tokens: 0, subtitles: 0 };
+      }
+      const rows = db.prepare('SELECT song_id AS songId FROM song_state WHERE source_id = ?').all(sourceId) as Array<{
+        songId: string;
+      }>;
+      const songIds = rows.map((row) => row.songId);
+      if (songIds.length === 0) {
+        return { songs: 0, lyrics: 0, tokens: 0, subtitles: 0 };
+      }
+      const placeholders = songIds.map(() => '?').join(', ');
+      let tokens = 0;
+      let lyrics = 0;
+      let subtitles = 0;
+      const remove = db.transaction(() => {
+        tokens = db
+          .prepare(
+            `DELETE FROM lyric_tokens
+             WHERE lyric_id IN (SELECT id FROM song_lyrics WHERE song_id IN (${placeholders}))`
+          )
+          .run(...songIds).changes;
+        lyrics = db.prepare(`DELETE FROM song_lyrics WHERE song_id IN (${placeholders})`).run(...songIds).changes;
+        subtitles = db.prepare(`DELETE FROM song_subtitles WHERE song_id IN (${placeholders})`).run(...songIds).changes;
+        db.prepare(`DELETE FROM song_state WHERE song_id IN (${placeholders})`).run(...songIds);
+      });
+      remove();
+      return { songs: songIds.length, lyrics, tokens, subtitles };
+    } finally {
+      db.close();
+    }
+  });
+}
+
 export class StubIndexer implements Indexer {
   async rebuild(): Promise<void> {
     return;
@@ -1876,7 +2094,8 @@ export class StubIndexer implements Indexer {
       skippedSongs: 0,
       removedSongs: 0,
       failedSongs: 0,
-      unavailableDirs: []
+      unavailableDirs: [],
+      unavailableSourceIds: []
     };
   }
 

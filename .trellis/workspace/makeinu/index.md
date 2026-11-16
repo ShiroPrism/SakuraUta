@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 75
+- **Total Sessions**: 76
 - **Last Active**: 2026-11-16
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~228 | Active |
+| `journal-2.md` | ~250 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 76 | 2026-11-16 | 设置页分区导航与光学居中 | `042e591` | `main` |
 | 75 | 2026-11-16 | WebDAV 视频源与媒体来源设置拆分 | `467aa2b`, `2af314e`, `16db217`, `4404ebd` | `codex/webdav-video-source` |
 | 74 | 2026-11-12 | 删除失效背景设置与设置页冗余注音开关 | `813ad19` | `main` |
 | 73 | 2026-11-12 | 网页遗留快捷键收口与队列分页间距 | `3081a04` | `main` |

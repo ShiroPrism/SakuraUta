@@ -226,3 +226,25 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 76: 设置页分区导航与光学居中
+<!-- trellis-session: v=2 fp=2b616b3bdbe09b6e -->
+
+**Date**: 2026-11-16
+**Task**: 设置页分区导航与光学居中
+**Branch**: `main`
+
+### Summary
+
+完成设置页五分区导航与右侧导航；修复 KeepAlive 分区滚动恢复、媒体库未保存状态、侧栏开合光学居中与纯 CSS 动画同步；版本 0.73.0；构建、renderer 测试、架构、app-shell 与受控渲染压力回归通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `042e591` | feat(desktop): 设置页改为分区导航与光学居中 |
+
+### Status
+
+[OK] **Completed**

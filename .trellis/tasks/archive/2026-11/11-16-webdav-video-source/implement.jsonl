@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "WebDAV 来源、路径解析和 Range 代理必须只有一个实现，避免本地/远端第二套逻辑。"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "来源配置、扫描、身份、字幕缓存和播放跨层；需要检查失败、取消和错误传播。"}
+{"file": "docs/adr/0028-native-video-playback-no-transcode.md", "reason": "WebDAV 视频仍要直放原文件、无转码/remux，并保持 Range 播放边界。"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "新来源适配器、依赖和传输位置必须遵守架构收敛边界。"}
+{"file": "docs/adr/0042-online-playlist-and-remote-tracks.md", "reason": "远程用户数据表、凭据和投影边界可参考，但不能直接复用远程音频身份。"}
+{"file": ".trellis/tasks/11-16-webdav-video-source/research/webdav-preflight.md", "reason": "本轮调研的代码落点、协议要求和风险。"}
+{"file": "apps/desktop/AGENTS.md", "reason": "桌面端设置、HTTP transport、worker 与构建接线边界。"}
+{"file": "packages/AGENTS.md", "reason": "索引器包必须 Node 可导入，新增依赖不得带入 Electron / UI。"}
+{"file": "docs/adr/0030-index-schema-naming-conventions.md", "reason": "song_state 增列与名称口径必须遵守索引 schema 约定。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "索引族 worker、写锁与 API 接线的现仓操作边界。"}

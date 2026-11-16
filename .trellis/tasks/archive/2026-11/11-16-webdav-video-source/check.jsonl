@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "设置页/目录浏览需要遵守前端交互、可访问性和状态边界。"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "检查跨层错误、取消和远端失败不误删。"}
+{"file": "docs/adr/0028-native-video-playback-no-transcode.md", "reason": "检查播放仍是原文件 Range，不引入转码或全文件下载。"}
+{"file": ".trellis/tasks/11-16-webdav-video-source/prd.md", "reason": "最终验收以 PRD acceptance criteria 为准。"}
+{"file": "apps/desktop/AGENTS.md", "reason": "检查设置页、HTTP handler、worker 与打包接线是否越层。"}
+{"file": "packages/AGENTS.md", "reason": "检查 indexer/core 依赖方向、本地兼容与 Node 可测性。"}

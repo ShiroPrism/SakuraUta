@@ -248,3 +248,29 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 77: 英语词形学习与 lemma 搜索
+<!-- trellis-session: v=2 fp=b806f9ba2f012c7f -->
+
+**Date**: 2026-11-16
+**Task**: 英语词形学习与 lemma 搜索
+**Branch**: `main`
+
+### Summary
+
+为 @okashi/nlp 增加 wink + node-lemmatizer 英语分析、UPOS 与上下文屈折 lemma；拆分词形学习/完整学习口径，en 写入 lyric_tokens 并接入 lemma 搜索；桌面端显示英语词卡与词典、隐藏 TTS/Anki。临时夹具 rebuild、构建、typecheck、全量测试、架构/召回/渲染与 AGENTS 预算均通过；版本 0.74.0。桌面实机 UI 冒烟未执行。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `173a58e` | feat: add English token learning and lemma search pipeline |
+| `2359aca` | feat(desktop): render English token learning cards |
+| `d275b79` | docs: record English token learning and release 0.74.0 |
+| `9e80fc6` | test(search): add English lemma recall probes |
+| `f2bfdab` | docs(spec): capture token learning surface contract |
+
+### Status
+
+[OK] **Completed**

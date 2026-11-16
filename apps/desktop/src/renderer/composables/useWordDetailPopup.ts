@@ -59,7 +59,9 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   /** 本次弹窗的词元出处；换词时跟着换，关闭/收走时清空。 */
   const origin = ref<WordPopupOrigin | null>(null);
 
-  const canCreateCard = computed(() => !!origin.value && !!selectedToken.value && !!options.onCreateCard);
+  const canCreateCard = computed(
+    () => !!origin.value && !!selectedToken.value && selectedToken.value.lang !== 'en' && !!options.onCreateCard
+  );
 
   // 每次取数领取一个世代号。关闭/上下文收走会推进它，让迟到的响应连 loading 都不能写回。
   let requestSeq = 0;

@@ -30,6 +30,7 @@
             </div>
           </div>
           <button
+            v-if="!isEnglishToken"
             class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             :disabled="speakDisabled"
             :title="speakTitle"
@@ -46,10 +47,10 @@
         <div v-if="hasChips || canCreateCard" class="mt-1 flex items-center justify-between gap-3">
           <div v-if="hasChips" class="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
-              v-if="selectedToken?.base && selectedToken.base !== selectedToken.surface"
+              v-if="hasBaseFormChip"
               class="inline-flex items-center gap-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-3)] px-2 py-0.5 text-[11px] text-[var(--ok-text-secondary)]"
             >
-              <span class="text-[var(--ok-text-muted)]">辞書形</span>
+              <span class="text-[var(--ok-text-muted)]">{{ isEnglishToken ? '原形' : '辞書形' }}</span>
               <span class="font-medium text-[var(--ok-text-primary)]">{{ selectedToken.base }}</span>
             </span>
             <span
@@ -117,6 +118,7 @@
               </span>
               <!-- 词条级朗读：每个词典词条各自可读，合成文本 = 该词条的 reading（无则 expression）。 -->
               <button
+                v-if="!isEnglishToken"
                 class="grid h-6 w-6 shrink-0 cursor-pointer place-items-center self-center rounded-md bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] transition-colors hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
                 :class="entry.matchRank === 0 ? 'ml-2' : 'ml-auto'"
                 :disabled="entrySpeakDisabled(entry)"
@@ -179,6 +181,11 @@ const emit = defineEmits<{
 }>();
 
 const popupRef = ref<HTMLElement | null>(null);
+const isEnglishToken = computed(() => props.selectedToken?.lang === 'en');
+const hasBaseFormChip = computed(() => {
+  const token = props.selectedToken;
+  return Boolean(token?.base && token.base.toLowerCase() !== token.surface.toLowerCase());
+});
 
 // ── 单词朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────
 // 合成文本 = token 的 reading 假名（design 决策 1：听到的音 = 页面注的音），
@@ -211,11 +218,7 @@ const speakTitle = computed(() => {
 });
 
 /** 词性/辞书形 chips 是否有内容；Anki 与 chips 同排，无 chips 时单独占右。 */
-const hasChips = computed(
-  () =>
-    Boolean(props.selectedToken?.base && props.selectedToken.base !== props.selectedToken.surface) ||
-    Boolean(props.selectedToken?.pos)
-);
+const hasChips = computed(() => hasBaseFormChip.value || Boolean(props.selectedToken?.pos));
 
 const onSpeak = (): void => {
   activeSpeakKey = speakKey.value;

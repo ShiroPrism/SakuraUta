@@ -303,6 +303,12 @@ test('制卡入口的可用性：origin + 词元 + 制卡回调三者齐全才�
     await withCallback.openWordPopup(makeToken('心配'), makeClickEvent(), { songId: 'song/a', lineTime: 3 });
     assert.equal(withCallback.canCreateCard.value, true, '有 origin + 词元 + 回调即可制卡');
 
+    await withCallback.openWordPopup({ surface: 'built', base: 'build', pos: 'VERB', lang: 'en' }, makeClickEvent(), {
+      songId: 'song/a',
+      lineTime: 3
+    });
+    assert.equal(withCallback.canCreateCard.value, false, '英语词卡不显示 Anki');
+
     // 换词时 origin 跟着换，不残留上一次的行。
     await withCallback.openWordPopup(makeToken('痛い'), makeClickEvent(), { songId: 'song/b', lineTime: 9 });
     assert.equal(withCallback.canCreateCard.value, true);

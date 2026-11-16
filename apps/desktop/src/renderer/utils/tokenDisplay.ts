@@ -13,7 +13,7 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import { posCategory, posHead, type PosCategory } from '@okashi/core';
 
 /** 符号类词性：不是歌词文字，播放面板与调试页的"隐藏符号"开关都排除它们。 */
-export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown)$/;
+export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown|PUNCT|SYM)$/;
 
 /** 词形本身是否承载内容（非空白、非纯标点/符号）。 */
 export function hasDisplayableSurface(surface: string): boolean {
@@ -91,8 +91,13 @@ export function posCategoryChipClass(pos?: string | null): string {
  * 且词典形确实不同于词形。助詞/助動詞/その他不显示，避免语法词噪声。
  */
 export function showBaseForm(token: TokenDetail): boolean {
-  if (!token.base || token.base === token.surface) {
+  const differsIgnoringCase = Boolean(token.base) && token.base.toLowerCase() !== token.surface.toLowerCase();
+  if (!differsIgnoringCase) {
     return false;
+  }
+  // 英语的词形学习面只看 lemma 与 surface 是否不同；clitic（n't → not）也必须可见。
+  if (token.lang === 'en') {
+    return true;
   }
   const category = posCategory(token.pos);
   return category !== 'function' && category !== 'other';

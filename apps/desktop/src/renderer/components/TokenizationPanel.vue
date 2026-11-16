@@ -77,6 +77,7 @@
             <!-- 整句朗读（TTS）：合成文本 = 歌词原文整行；key 按 歌曲+行时间 稳定。
                  引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
             <button
+              v-if="!isEnglishLine"
               class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
               :disabled="lineSpeakDisabled"
               :title="lineSpeakTitle"
@@ -205,6 +206,7 @@ const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDispl
 
 // 中韩歌曲只服务词汇搜索：学习面不展示分词 / 点词 / 制卡（ADR-0057）。
 const nonLearningLanguage = computed(() => props.lineTokens?.language === 'ko' || props.lineTokens?.language === 'zh');
+const isEnglishLine = computed(() => props.lineTokens?.language === 'en');
 
 // 词典未安装时明确告知，避免把「没有 token」误读成「这句没有可分析内容」。
 // 只做只读展示：下载/选用仍只在设置页发生。

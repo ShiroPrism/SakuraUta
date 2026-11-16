@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import type { WebDavSourceInput, WebDavSourceView } from '@shared/types/webdav.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
+import { WebDavValidationError } from '../services/webDavValidationError.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 export interface RebuildProgressState {
@@ -32,6 +34,7 @@ export interface SettingsGetContext {
   getWorkspacePaths: () => Promise<{ audioDirs: string[]; lyricsDirs: string[]; videoDirs?: string[] }>;
   /** TTS 设置（settings.json `tts` 节归一化形状）；随 `/api/settings` 一并下发。 */
   getTtsSettings: () => Promise<TtsSettings>;
+  getWebDavSources: () => Promise<WebDavSourceView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
@@ -72,7 +75,13 @@ export interface SettingsRebuildStatusContext {
 export interface SettingsLibraryContext {
   getRebuildInProgress: () => boolean;
   getAutoIndexInProgress: () => boolean;
-  requestRebuild: (paths: { audioDirs: string[]; lyricsDirs: string[]; videoDirs: string[] }) => Promise<void>;
+  requestRebuild: (paths: {
+    audioDirs: string[];
+    lyricsDirs: string[];
+    videoDirs: string[];
+    webdavSources?: WebDavSourceInput[];
+    removedWebdavSourceIds: string[];
+  }) => Promise<void>;
 }
 
 export async function handleSettingsGetRequest(
@@ -87,6 +96,7 @@ export async function handleSettingsGetRequest(
   try {
     const { audioDirs, lyricsDirs, videoDirs } = await ctx.getWorkspacePaths();
     const tts = await ctx.getTtsSettings();
+    const webdavSources = await ctx.getWebDavSources();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
     res.end(
@@ -95,6 +105,7 @@ export async function handleSettingsGetRequest(
         lyricsDirs,
         // 未配视频目录时回空数组（开关关闭态），界面据此渲染空列表
         videoDirs: videoDirs ?? [],
+        webdavSources,
         tts,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
@@ -174,6 +185,8 @@ export async function handleSettingsLibraryRequest(
     const audioDirs = normalizeDirs(body.audioDirs);
     const lyricsDirs = normalizeDirs(body.lyricsDirs);
     const videoDirs = normalizeDirs(body.videoDirs);
+    const webdavSources = Array.isArray(body.webdavSources) ? (body.webdavSources as WebDavSourceInput[]) : undefined;
+    const removedWebdavSourceIds = normalizeDirs(body.removedWebdavSourceIds);
 
     // 策略（非空 / 绝对路径 / 可访问 / 歌词目录须含 .lrc / 视频目录豁免）在 service 侧；
     // 逐条文案是前端契约，见 `validateLibraryPaths`。
@@ -184,11 +197,16 @@ export async function handleSettingsLibraryRequest(
       return true;
     }
 
-    await ctx.requestRebuild({ audioDirs, lyricsDirs, videoDirs });
+    await ctx.requestRebuild({ audioDirs, lyricsDirs, videoDirs, webdavSources, removedWebdavSourceIds });
 
     res.writeHead(200);
     res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs, videoDirs }));
   } catch (error) {
+    if (error instanceof WebDavValidationError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
     console.error('Library settings update error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新路径失败' }));

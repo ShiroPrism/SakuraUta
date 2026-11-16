@@ -1,11 +1,15 @@
 import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
+import { pipeline, type Readable } from 'node:stream';
 import { isRemoteSongId } from '@okashi/core';
+import { WebDavError, type WebDavRange } from '@okashi/indexer';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { CoverSource } from '../services/fileResolver.js';
 import { openIndexReadOnce } from '../services/indexDb.js';
-import { RemoteMediaError, type RemoteAudioStream, type RemoteCoverStream } from '../services/remotePlaybackService.js';
+import { RemoteMediaError } from '../services/remoteMediaError.js';
+import type { RemoteAudioStream, RemoteCoverStream } from '../services/remotePlaybackService.js';
+import type { VideoSource } from '../services/videoResolver.js';
 
 export async function handleAudioPathRequest(
   req: IncomingMessage,
@@ -124,17 +128,24 @@ export async function handleVideoPathRequest(
   return true;
 }
 
-/**
- * 视频流端点：与 `handleAudioFileRequest` **同形状**（Range / 206 / Content-Range /
- * Accept-Ranges / createReadStream）。Range 解析是那段简化正则的原样复制 ——
- * 实测 Chromium 只发 `bytes=0-`、`bytes=<近尾>-`、`bytes=<偏移>-` 三种，都在覆盖范围内；
- * 抽公共函数会让已验收的 `<audio>` 链路一并进入回归面（父设计 §2.6）。
- */
+export interface WebDavVideoStream {
+  status: 206;
+  contentRange: string;
+  contentLength: number;
+  acceptRanges: string | null;
+  body: Readable;
+}
+
 export async function handleVideoFileRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  resolveVideoPath: (songId: string) => Promise<string | null>,
-  getVideoMimeType: (filePath: string) => string
+  resolveVideoSource: (songId: string) => Promise<VideoSource | null>,
+  getVideoMimeType: (filePath: string) => string,
+  openWebDavRange: (
+    source: Extract<VideoSource, { kind: 'webdav' }>,
+    range: WebDavRange,
+    signal: AbortSignal
+  ) => Promise<WebDavVideoStream>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/video-file')) {
     return false;
@@ -144,18 +155,60 @@ export async function handleVideoFileRequest(
   const songId = url.searchParams.get('songId') || '';
 
   try {
-    const videoPath = await resolveVideoPath(songId);
-    if (!videoPath) {
+    const source = await resolveVideoSource(songId);
+    if (!source) {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'Video file not found' }));
       return true;
     }
 
-    const fileStat = await stat(videoPath);
-    const totalSize = fileStat.size;
-    const mimeType = getVideoMimeType(videoPath);
-    const rangeHeader = req.headers.range;
+    if (source.kind === 'local') {
+      const fileStat = await stat(source.path);
+      const totalSize = fileStat.size;
+      const mimeType = getVideoMimeType(source.path);
+      const rangeHeader = req.headers.range;
 
+      if (rangeHeader) {
+        const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
+        if (!match) {
+          res.writeHead(416);
+          res.end();
+          return true;
+        }
+
+        const start = match[1] ? Number(match[1]) : 0;
+        const end = match[2] ? Number(match[2]) : totalSize - 1;
+        const chunkSize = end - start + 1;
+
+        res.writeHead(206, {
+          'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+          'Accept-Ranges': 'bytes',
+          'Content-Length': String(chunkSize),
+          'Content-Type': mimeType
+        });
+
+        createReadStream(source.path, { start, end }).pipe(res);
+        return true;
+      }
+
+      res.writeHead(200, {
+        'Content-Length': String(totalSize),
+        'Content-Type': mimeType,
+        'Accept-Ranges': 'bytes'
+      });
+      createReadStream(source.path).pipe(res);
+      return true;
+    }
+
+    const totalSize = source.sizeBytes;
+    if (!Number.isFinite(totalSize) || totalSize <= 0) {
+      res.writeHead(502);
+      res.end(JSON.stringify({ error: 'WebDAV video size is unknown' }));
+      return true;
+    }
+    const rangeHeader = req.headers.range;
+    let start = 0;
+    let end = totalSize - 1;
     if (rangeHeader) {
       const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
       if (!match) {
@@ -163,32 +216,70 @@ export async function handleVideoFileRequest(
         res.end();
         return true;
       }
-
-      const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Number(match[2]) : totalSize - 1;
-      const chunkSize = end - start + 1;
-
-      res.writeHead(206, {
-        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
-        'Accept-Ranges': 'bytes',
-        'Content-Length': String(chunkSize),
-        'Content-Type': mimeType
-      });
-
-      createReadStream(videoPath, { start, end }).pipe(res);
-      return true;
+      if (!match[1] && !match[2]) {
+        res.writeHead(416);
+        res.end();
+        return true;
+      }
+      if (!match[1]) {
+        const suffixLength = Number(match[2]);
+        start = Math.max(0, totalSize - suffixLength);
+      } else {
+        start = Number(match[1]);
+        end = match[2] ? Number(match[2]) : totalSize - 1;
+      }
+      end = Math.min(end, totalSize - 1);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end) {
+        res.writeHead(416);
+        res.end();
+        return true;
+      }
     }
 
-    res.writeHead(200, {
-      'Content-Length': String(totalSize),
-      'Content-Type': mimeType,
-      'Accept-Ranges': 'bytes'
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    req.once('aborted', abort);
+    res.once('close', () => {
+      if (!res.writableEnded) {
+        abort();
+      }
     });
-    createReadStream(videoPath).pipe(res);
+    const upstream = await openWebDavRange(source, { start, end }, controller.signal);
+    res.writeHead(206, {
+      'Content-Range': upstream.contentRange,
+      'Accept-Ranges': upstream.acceptRanges ?? 'bytes',
+      'Content-Length': String(upstream.contentLength),
+      'Content-Type': getVideoMimeType(source.remotePath)
+    });
+    pipeline(upstream.body, res, (error) => {
+      if (error && !controller.signal.aborted && !res.writableEnded) {
+        console.error('WebDAV video stream error:', error);
+      }
+    });
   } catch (error) {
     console.error('Video stream error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Video stream failed' }));
+    if (res.headersSent) {
+      res.destroy(error instanceof Error ? error : undefined);
+      return true;
+    }
+    const status =
+      error instanceof WebDavError && error.code === 'not_found'
+        ? 404
+        : error instanceof WebDavError && error.code === 'range_not_satisfiable'
+          ? 416
+          : error instanceof WebDavError && error.code === 'range_ignored'
+            ? 502
+            : error instanceof WebDavError && error.code === 'timeout'
+              ? 504
+              : error instanceof WebDavError && error.code === 'cancelled'
+                ? 499
+                : 500;
+    res.writeHead(status);
+    res.end(
+      JSON.stringify({
+        error: error instanceof WebDavError ? error.message : 'Video stream failed'
+      })
+    );
   }
 
   return true;

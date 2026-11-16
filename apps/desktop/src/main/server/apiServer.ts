@@ -82,11 +82,18 @@ import {
   handleTokenizerDictionaryRemoveRequest,
   handleTokenizerDictionarySelectRequest
 } from '../handlers/tokenizerDictionaryHandlers.js';
+import {
+  handleWebDavListRequest,
+  handleWebDavPreflightRequest,
+  handleWebDavTestRequest,
+  type WebDavHandlerContext
+} from '../handlers/webDavHandlers.js';
 import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
 import {
   closeVideoReadOnlyDbs,
   clearVideoPathCaches,
   getVideoMimeType,
+  resolveVideoSource,
   resolveVideoPath
 } from '../services/videoResolver.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
@@ -107,6 +114,8 @@ import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
 import * as remotePlaylistService from '../services/remotePlaylistService.js';
 import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
+import * as webDavSourceService from '../services/webDavSourceService.js';
+import { openWebDavVideoStream } from '../services/webDavPlaybackService.js';
 import { cancelWordStats, runWordStats } from '../services/wordStatsRuntime.js';
 import {
   invalidatePlaybackUrls,
@@ -128,6 +137,7 @@ export async function startInProcessApiServer(): Promise<void> {
   // 网易云账号会话（ADR-0045）：启动即绑数据目录（惰性加载加密会话文件）；
   // 会话变化（登录 / 退出 / 失效）→ 清空播放直链 TTL 缓存，避免旧会话解析结果残留。
   neteaseSessionService.bindDbPath(searchRuntime.getCurrentDbPath());
+  webDavSourceService.bindDbPath(searchRuntime.getCurrentDbPath());
   neteaseSessionService.onSessionChanged(() => {
     invalidatePlaybackUrls();
   });
@@ -415,8 +425,27 @@ export async function startInProcessApiServer(): Promise<void> {
           videoDirs
         })),
       getTtsSettings: () => workspaceConfig.readTtsSettings(),
+      getWebDavSources: () => webDavSourceService.listSources(),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
+
+    const webDavCtx: WebDavHandlerContext = {
+      testConnection: (input) => webDavSourceService.testConnection(input),
+      listDirectory: (input) => webDavSourceService.listDirectory(input),
+      preflight: (sourceId) => webDavSourceService.preflightSource(sourceId)
+    };
+
+    if (await handleWebDavTestRequest(req, res, webDavCtx)) {
+      return;
+    }
+
+    if (await handleWebDavListRequest(req, res, webDavCtx)) {
+      return;
+    }
+
+    if (await handleWebDavPreflightRequest(req, res, webDavCtx)) {
+      return;
+    }
 
     const settingsRebuildStatusCtx: SettingsRebuildStatusContext = {
       getStatusSnapshot: () => libraryIndexer.getRebuildStatusSnapshot()
@@ -460,12 +489,13 @@ export async function startInProcessApiServer(): Promise<void> {
     // 视频端点与音频端点同形状、同库同源（DB 路径取当前查询库，与音频一致）。
     // `resolveVideoPath` 带 `media_kind = 'video'` 条件 → 音频 songId 在这里拿不到路径（404）。
     const handleResolveVideoPath = (songId: string) => resolveVideoPath(searchRuntime.getCurrentDbPath(), songId);
+    const handleResolveVideoSource = (songId: string) => resolveVideoSource(searchRuntime.getCurrentDbPath(), songId);
 
     if (await handleVideoPathRequest(req, res, handleResolveVideoPath)) {
       return;
     }
 
-    if (await handleVideoFileRequest(req, res, handleResolveVideoPath, getVideoMimeType)) {
+    if (await handleVideoFileRequest(req, res, handleResolveVideoSource, getVideoMimeType, openWebDavVideoStream)) {
       return;
     }
 

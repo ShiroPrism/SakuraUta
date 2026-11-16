@@ -28,6 +28,8 @@ import {
 } from '@okashi/music-import';
 import type { RemoteTrackRecord } from '@okashi/indexer';
 
+import { RemoteMediaError } from './remoteMediaError.js';
+
 import {
   ensureCachedAudio,
   ensureCachedCover,
@@ -45,19 +47,7 @@ export const COVER_URL_TTL_MS = 30 * 60 * 1000;
 /** 上游「响应头到达」超时（body 阶段不设总超时：长音频会一直流）。 */
 const UPSTREAM_HEADER_TIMEOUT_MS = 15_000;
 
-export type RemoteMediaErrorCode = 'unknown_track' | 'resolve_failed' | 'upstream_failed';
-
-export class RemoteMediaError extends Error {
-  readonly code: RemoteMediaErrorCode;
-  readonly httpStatus: number;
-
-  constructor(code: RemoteMediaErrorCode, message: string) {
-    super(message);
-    this.name = 'RemoteMediaError';
-    this.code = code;
-    this.httpStatus = code === 'unknown_track' ? 404 : 502;
-  }
-}
+export { RemoteMediaError, type RemoteMediaErrorCode } from './remoteMediaError.js';
 
 export interface RemoteAudioStream {
   /** 上游状态：200（全量）或 206（Range）。 */

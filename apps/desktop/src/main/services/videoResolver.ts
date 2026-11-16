@@ -22,11 +22,15 @@ export function closeVideoReadOnlyDbs(): void {
   closeIndexReadDbs();
 }
 
-// songId → 视频路径。索引重建期间路径不会变（与音频侧同一口径）。
-const videoPathCache = new Map<string, string | null>();
+export type VideoSource =
+  | { kind: 'local'; path: string; sizeBytes: number }
+  | { kind: 'webdav'; sourceId: string; remotePath: string; sizeBytes: number };
+
+// songId → 视频来源。索引重建期间路径不会变（与音频侧同一口径）。
+const videoSourceCache = new Map<string, VideoSource | null>();
 
 export function clearVideoPathCaches(): void {
-  videoPathCache.clear();
+  videoSourceCache.clear();
 }
 
 /**
@@ -48,28 +52,52 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
  * 命中的路径来自 `song_state.media_path` —— 视频条目下这一列存的是**视频文件**
  * （ADR-0030 §2：中性列名，与 `resolveAudioPath` 读的是**同一列**，靠 `media_kind` 分派）。
  */
-export async function resolveVideoPath(dbPath: string, songId: string): Promise<string | null> {
+export async function resolveVideoSource(dbPath: string, songId: string): Promise<VideoSource | null> {
   if (!dbPath || !songId.trim()) {
     return null;
   }
 
   const cacheKey = `${dbPath}::${songId}`;
-  if (videoPathCache.has(cacheKey)) {
-    return videoPathCache.get(cacheKey) ?? null;
+  if (videoSourceCache.has(cacheKey)) {
+    return videoSourceCache.get(cacheKey) ?? null;
   }
 
   const db = getReadOnlyDb(dbPath);
-  let result: string | null = null;
+  let result: VideoSource | null = null;
   if (hasColumn(db, 'song_state', 'media_kind')) {
     // 列名 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）：句柄必经 `indexDb` 收敛，直接用现名。
+    const hasSourceId = hasColumn(db, 'song_state', 'source_id');
+    const sizeExpression = hasColumn(db, 'song_state', 'file_size_bytes')
+      ? 'file_size_bytes AS sizeBytes'
+      : '0 AS sizeBytes';
     const row = db
-      .prepare(`SELECT media_path AS path FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`)
-      .get(songId) as { path?: string } | undefined;
-    result = row?.path ?? null;
+      .prepare(
+        hasSourceId
+          ? `SELECT media_path AS path, source_id AS sourceId, ${sizeExpression}
+             FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`
+          : `SELECT media_path AS path, NULL AS sourceId, ${sizeExpression}
+             FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`
+      )
+      .get(songId) as { path?: string; sourceId?: string | null; sizeBytes?: number } | undefined;
+    if (row?.path) {
+      result = row.sourceId
+        ? {
+            kind: 'webdav',
+            sourceId: row.sourceId,
+            remotePath: row.path,
+            sizeBytes: Math.max(0, Number(row.sizeBytes ?? 0))
+          }
+        : { kind: 'local', path: row.path, sizeBytes: Math.max(0, Number(row.sizeBytes ?? 0)) };
+    }
   }
 
-  videoPathCache.set(cacheKey, result);
+  videoSourceCache.set(cacheKey, result);
   return result;
+}
+
+export async function resolveVideoPath(dbPath: string, songId: string): Promise<string | null> {
+  const source = await resolveVideoSource(dbPath, songId);
+  return source?.kind === 'local' ? source.path : null;
 }
 
 /**

@@ -10,6 +10,7 @@ import {
   type TokenizerDictionarySettings
 } from '@okashi/jp-nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
+import type { WebDavSource } from '@okashi/core';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 
 let runtimeAudioDirs: string[] | null = null;
@@ -100,6 +101,10 @@ export interface SettingsJson {
    * 此时扫描路径、耗时与结果与引入视频前完全一致（父 design §6 兼容性要求）。
    */
   videoDirs?: string[];
+  /**
+   * WebDAV 视频来源（ADR-0062）。密码不在 settings.json；只用 safeStorage 加密文件。
+   */
+  webdavSources?: WebDavSource[];
   dictionaryDbPath?: string;
   /**
    * 日语分词词典选择（ADR-0020）。它是**曲库级配置**而非界面偏好：
@@ -148,11 +153,15 @@ export async function saveSettingsJson(
   root: string,
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs?: string[]
+  videoDirs?: string[],
+  webdavSources?: WebDavSource[]
 ): Promise<void> {
   const patch: Partial<SettingsJson> = { audioDirs, lyricsDirs };
   if (videoDirs !== undefined) {
     patch.videoDirs = videoDirs;
+  }
+  if (webdavSources !== undefined) {
+    patch.webdavSources = webdavSources;
   }
   await patchSettingsJson(root, patch);
 }

@@ -46,6 +46,7 @@ const GOLDEN_PATH = path.join(HERE, 'fixtures', 'search-recall-golden.json');
  * - 食べて寝る = **整词优先早退触发词**（无空白 + ≥2 个 content token 且全部 `動詞*`，
  *   已用 shouldPreferWholeWordSearch 的逻辑实测确认触发）—— 钉住早退路径消费的 wordLayer。
  * - 步骤 5（R6）追加 romaji 探针：kawaii、damasu、itai（CLI 归一化修复前后各捕获一次）。
+ * - ADR-0063 追加英语屈折探针：build / built、angel / angels、better、rose、saw。
  */
 const WORDS = [
   '可愛い',
@@ -65,7 +66,14 @@ const WORDS = [
   // 使「有意的行为改变」在 golden diff 里只落在这三个词的 cli 条目上。
   'kawaii',
   'damasu',
-  'itai'
+  'itai',
+  'build',
+  'built',
+  'angel',
+  'angels',
+  'better',
+  'rose',
+  'saw'
 ];
 
 let nlp;

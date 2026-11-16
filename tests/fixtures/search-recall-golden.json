@@ -346,5 +346,40 @@
     "desktop": ["itai", "いたい", "イタイ"],
     "desktopWordLayer": ["itai", "いたい", "イタイ"],
     "cli": ["itai", "いたい", "イタイ"]
+  },
+  "build": {
+    "desktop": ["build"],
+    "desktopWordLayer": ["build"],
+    "cli": ["build"]
+  },
+  "built": {
+    "desktop": ["built", "build"],
+    "desktopWordLayer": ["built"],
+    "cli": ["built", "build"]
+  },
+  "angel": {
+    "desktop": ["angel"],
+    "desktopWordLayer": ["angel"],
+    "cli": ["angel"]
+  },
+  "angels": {
+    "desktop": ["angels", "angel"],
+    "desktopWordLayer": ["angels"],
+    "cli": ["angels", "angel"]
+  },
+  "better": {
+    "desktop": ["better", "good", "well"],
+    "desktopWordLayer": ["better"],
+    "cli": ["better", "good", "well"]
+  },
+  "rose": {
+    "desktop": ["rose", "rise"],
+    "desktopWordLayer": ["rose"],
+    "cli": ["rose", "rise"]
+  },
+  "saw": {
+    "desktop": ["saw", "see"],
+    "desktopWordLayer": ["saw"],
+    "cli": ["saw", "see"]
   }
 }

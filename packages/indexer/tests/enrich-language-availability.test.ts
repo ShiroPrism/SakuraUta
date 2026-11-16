@@ -2,8 +2,8 @@
  * enrich 的语言可用性（ADR-0057，修订 ADR-0054）。
  *
  * 每个语言独立判断：ja 缺失不阻塞 zh / ko，反之亦然；不可用语言的行
- * **不分析、不写缓存、不写 token**，且不计入 `total`。en / 纯符号行永远不进入
- * enrich（不是索引分词语种）。
+ * **不分析、不写缓存、不写 token**，且不计入 `total`。en 恒可用（无词典资产）；
+ * 纯符号行不进入 enrich。
  *
  * 本文件钉住：
  *   1. ja 缺词典但 zh / ko 可用 → 只补 zh / ko，ja 兜底原地保留；
@@ -161,18 +161,19 @@ test('缺 ja 但 zh / ko 可用：ja 跳过，zh / ko 照常 enrich', async () =
 
     const analyzer = new LangAwareAnalyzer();
     const first = await makeIndexer(dir, dbPath, analyzer, new Set<LanguageCode>(['ko', 'zh', 'en'])).enrichTokens();
-    assert.equal(first.total, 2, '只处理 ko + zh 两条 key');
-    assert.equal(first.enriched, 2);
+    assert.equal(first.total, 3, '处理 ko + zh + en 三条 key');
+    assert.equal(first.enriched, 3);
     assert.equal(analyzer.analyzed.includes(JA_LINE), false, 'ja 缺词典不得进入分析器');
     assert.equal(analyzer.analyzed.includes(KO_LINE), true);
     assert.equal(analyzer.analyzed.includes(ZH_LINE), true);
+    assert.equal(analyzer.analyzed.includes(EN_LINE), true);
     assert.equal(cacheRowCount(dbPath, JA_LINE), 0, '缺词典的 ja 不得写缓存');
     assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1, 'ja 兜底原地保留');
     assert.ok(tokenCount(dbPath, KO_LINE) > 0, 'ko 行有真实 token');
     assert.ok(tokenCount(dbPath, ZH_LINE) > 0, 'zh 行有真实 token');
-    assert.equal(tokenCount(dbPath, EN_LINE), 0);
+    assert.ok(tokenCount(dbPath, EN_LINE) > 0, 'en 恒可用，正常写 token');
     assert.equal(tokenCount(dbPath, SYMBOL_LINE), 0);
-    assert.equal(tokenCountByLang(dbPath, 'en'), 0);
+    assert.ok(tokenCountByLang(dbPath, 'en') > 0);
 
     const second = await makeIndexer(dir, dbPath, analyzer, ALL_LANGUAGES).enrichTokens();
     assert.equal(second.total, 1, '只剩 ja 这一行是 miss；zh / ko 命中缓存');
@@ -183,6 +184,7 @@ test('缺 ja 但 zh / ko 可用：ja 跳过，zh / ko 照常 enrich', async () =
     assert.equal(cacheRowCount(dbPath, JA_LINE), 1);
     assert.equal(cacheRowCount(dbPath, KO_LINE), 1);
     assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
+    assert.equal(cacheRowCount(dbPath, EN_LINE), 1);
 
     const rerun = await makeIndexer(dir, dbPath, analyzer, ALL_LANGUAGES).enrichTokens();
     assert.equal(rerun.total, 0);
@@ -192,7 +194,7 @@ test('缺 ja 但 zh / ko 可用：ja 跳过，zh / ko 照常 enrich', async () =
   }
 });
 
-test('缺省现场探测：空词典目录 ⇒ total=0，只保留 ja 阶段一兜底', async () => {
+test('缺省现场探测：空词典目录仍处理 en，其它语言保留 ja 阶段一兜底', async () => {
   const { dir, dbPath } = await makeFixture();
   const emptyDictDir = await mkdtemp(path.join(tmpdir(), 'okashi-empty-dicts-'));
   const previousDictDir = process.env.OKASHI_DICT_DIR;
@@ -203,13 +205,13 @@ test('缺省现场探测：空词典目录 ⇒ total=0，只保留 ja 阶段一�
     const analyzer = new LangAwareAnalyzer();
     const result = await makeIndexer(dir, dbPath, analyzer).enrichTokens();
 
-    assert.equal(result.total, 0, '没有 ja / ko / zh 词典时没有任何索引分词 key');
-    assert.equal(analyzer.analyzed.length, 0, '不得分析任何行');
+    assert.equal(result.total, 1, '没有 ja / ko / zh 词典时只剩 en');
+    assert.deepEqual(analyzer.analyzed, [EN_LINE], '只分析英语行');
     assert.equal(cacheRowCount(dbPath, JA_LINE), 0);
     assert.equal(fallbackTokenCount(dbPath, JA_LINE), 1);
     assert.equal(tokenCount(dbPath, KO_LINE), 0);
     assert.equal(tokenCount(dbPath, ZH_LINE), 0);
-    assert.equal(tokenCount(dbPath, EN_LINE), 0);
+    assert.ok(tokenCount(dbPath, EN_LINE) > 0, 'en 无词典依赖，始终可分析');
     assert.equal(tokenCount(dbPath, SYMBOL_LINE), 0);
   } finally {
     if (previousDictDir === undefined) {

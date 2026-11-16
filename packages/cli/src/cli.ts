@@ -238,12 +238,12 @@ async function handleSearch(word: string): Promise<void> {
   // ADR-0009 双路解析 + 三层候选（原文/動詞変形 → token base/surface/读音 → 汉字变体）。
   // CLI 的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.cli；候选数组由 golden 门禁钉住
   // （pnpm check:search-recall）。返回未截断的完整列表，预算 slice 留在下方调用点。
-  const { candidates, narrowCandidates, normalized, analyzed } = await buildSearchCandidates(
+  const { candidates, narrowCandidates, normalized, analyzed, englishTokens } = await buildSearchCandidates(
     word,
     analyzer,
     SEARCH_CANDIDATE_PRESETS.cli
   );
-  const primaryBaseForms = collectPrimaryBaseForms(analyzed);
+  const primaryBaseForms = collectPrimaryBaseForms([...analyzed, ...englishTokens]);
 
   // C6：查询失败不再静默成「无结果」——显式报错并让退出码非零（返回 null 表示已报错）。
   const runSearch = async (terms: string[]): Promise<SearchHit[] | null> => {

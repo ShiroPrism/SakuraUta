@@ -251,9 +251,18 @@ importers:
       lindera:
         specifier: 6.2.0
         version: 6.2.0
+      node-lemmatizer:
+        specifier: 1.0.3
+        version: 1.0.3
       wanakana:
         specifier: ^5.3.1
         version: 5.3.1
+      wink-eng-lite-web-model:
+        specifier: 1.8.1
+        version: 1.8.1
+      wink-nlp:
+        specifier: 2.4.0
+        version: 2.4.0
 
   packages/search:
     dependencies:
@@ -2793,6 +2802,9 @@ packages:
   node-int64@0.4.0:
     resolution: {integrity: sha512-O5lz91xSOeoXP6DulyHfllpq+Eg00MWitZIbtPfoSEvqIHdl5gfcY6hYzDWnj0qD5tz52PI08u9qUvSVeUBeHw==}
 
+  node-lemmatizer@1.0.3:
+    resolution: {integrity: sha512-zwswo5EpxCzR3aQTVXwNpXhmUFi+TLXblSunptVgPurpLqUnVfR9239prxySDU3QN6zA2Mwje9d/SKbq/CrqLw==}
+
   node-releases@2.0.52:
     resolution: {integrity: sha512-MRlTqhAfoMx/4mhEbPo3Hi02g9LJZaJkka69V6h67Cb1gjrAG0jsTE4CZX1eptNx+VCAwJmfpnDIF4P0Nh1A7A==}
     engines: {node: '>=18'}
@@ -3423,6 +3435,13 @@ packages:
 
   win-guid@0.2.1:
     resolution: {integrity: sha512-gEIQU4mkgl2OPeoNrWflcJFJ3Ae2BPd4eCsHHA/XikslkIVms/nHhvnvzIZV7VLmBvtFlDOzLt9rrZT+n6D67A==}
+
+  wink-eng-lite-web-model@1.8.1:
+    resolution: {integrity: sha512-M2tSOU/rVNkDj8AS8IoKJaM7apJJjS0cN+hE8CPazfnB4A/ojyc9+7RMPk18UOiIdSyWk7MR6w8z9lWix2l5tA==}
+    engines: {node: '>=16.0.0'}
+
+  wink-nlp@2.4.0:
+    resolution: {integrity: sha512-d02inlNJL0LLNTLoYfkxZYGrqnYDSZV4HI4WpeuyIEfpu7UcUqUW1ZYWr+JTFm4ZR6dQdzOW/FtHEQRO+o/zzA==}
 
   word-wrap@1.2.5:
     resolution: {integrity: sha512-BN22B5eaMMI9UMtjrGd5g5eCYPpCPDUy0FJXbYsaT5zYxjFOckS53SQDE3pWkVoWpHXVb3BrYcEN4Twa55B5cA==}
@@ -6138,6 +6157,8 @@ snapshots:
 
   node-int64@0.4.0: {}
 
+  node-lemmatizer@1.0.3: {}
+
   node-releases@2.0.52: {}
 
   nopt@6.0.0:
@@ -6769,6 +6790,10 @@ snapshots:
       string-width: 4.2.3
 
   win-guid@0.2.1: {}
+
+  wink-eng-lite-web-model@1.8.1: {}
+
+  wink-nlp@2.4.0: {}
 
   word-wrap@1.2.5: {}
 

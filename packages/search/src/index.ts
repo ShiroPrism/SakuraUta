@@ -1,8 +1,8 @@
 import Database from 'better-sqlite3';
 import {
   CONTENT_POS_HEADS,
+  FULL_LEARNING_NLP_LANGUAGE,
   INDEXED_NLP_LANGUAGES,
-  LEARNING_NLP_LANGUAGE,
   classifyStoredLyricLines,
   isLyricToken,
   type MediaKind,
@@ -915,7 +915,7 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const whereClauses = [`lt.lang = '${LEARNING_NLP_LANGUAGE}'`, "lt.pos != 'unknown'", "lt.base_form != ''"];
+      const whereClauses = [`lt.lang = '${FULL_LEARNING_NLP_LANGUAGE}'`, "lt.pos != 'unknown'", "lt.base_form != ''"];
       if (posFilter !== 'all') {
         whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[posFilter]);
       }

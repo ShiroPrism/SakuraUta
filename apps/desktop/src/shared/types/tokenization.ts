@@ -13,8 +13,8 @@ export interface TokenDetail {
   /**
    * 产生该 token 的引擎语种（路由结果）。
    *
-   * 仅实时分析链路（`POST /api/tokenize`）填充；`/api/line-tokens` 读库，
-   * 入库数据不带该字段，消费方必须用 `token.lang ?? null` 而不是假设存在。
+   * 实时分析链路（`POST /api/tokenize`）与 `/api/line-tokens` 都会填充；
+   * 元信息分词等只读日语学习面可能缺省，消费方必须用 `token.lang ?? null`。
    */
   lang?: TokenLang;
 }

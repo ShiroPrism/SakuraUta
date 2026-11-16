@@ -3,11 +3,11 @@
  *
  * 本文件钉住：
  *   - 阶段一只有 ja 行得到临时 / 兜底 token；zh / ko 的真实 token 由 enrich 写入；
- *   - enrich 在对应词典可用时写 ja / ko / zh 的真实 token；en / null 永不写；
+ *   - enrich 在对应引擎可用时写 ja / ko / zh / en 的真实 token；null 永不写；
  *   - 中韩行不使用 `tokenizeFallback`（pos='unknown'）——分析为空时跳过，不写缓存；
  *   - 缓存键按语言词典 id 隔离（cc-cedict / jieba / ko-dic），切换中文词典不串缓存；
- *   - upsert 写入口接受 ja / ko / zh，拒绝其他语种；
- *   - 重建只跑阶段一，中韩 token 仍由随后的 enrich 补齐。
+ *   - upsert 写入口接受 ja / ko / zh / en，拒绝其他语种；
+ *   - 重建只跑阶段一，非日语 token 仍由随后的 enrich 补齐。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -124,6 +124,16 @@ function cacheRowCount(dbPath: string, text: string): number {
   );
 }
 
+function cacheKeys(dbPath: string, text: string): string[] {
+  return withDb(dbPath, (db) =>
+    (
+      db
+        .prepare('SELECT text_key FROM line_token_cache WHERE text_key LIKE ? ORDER BY text_key')
+        .all(`%${text}`) as Array<{ text_key: string }>
+    ).map((row) => row.text_key)
+  );
+}
+
 /** 按行路由返回 token；prefix 用于区分不同词典的产出。 */
 class LangAwareAnalyzer implements NlpAnalyzer {
   readonly analyzed: string[] = [];
@@ -145,7 +155,7 @@ class LangAwareAnalyzer implements NlpAnalyzer {
     return [...text.trim()].map((char) => ({
       surface: char,
       base: `${this.prefix}${char}`,
-      pos: '名詞',
+      pos: lang === 'en' ? 'NOUN' : '名詞',
       lang
     }));
   }
@@ -207,7 +217,7 @@ test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零�
   }
 });
 
-test('enrich：词典可用时写 ja / ko / zh 真实 token，en / 符号不写', async () => {
+test('enrich：引擎可用时写 ja / ko / zh / en 真实 token，符号不写', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
@@ -224,14 +234,15 @@ test('enrich：词典可用时写 ja / ko / zh 真实 token，en / 符号不写'
     assert.ok(tokenCountByLang(dbPath, 'ja') > 0, 'ja 行有真实 token');
     assert.ok(tokenCountByLang(dbPath, 'ko') > 0, 'ko 行有真实 token');
     assert.ok(tokenCountByLang(dbPath, 'zh') > 0, 'zh 行有真实 token');
-    assert.equal(tokenCountByLang(dbPath, 'en'), 0, 'en 行不写 token');
-    assert.equal(tokenCount(dbPath, EN_LINE), 0);
+    assert.ok(tokenCountByLang(dbPath, 'en') > 0, 'en 行写真实 token');
+    assert.ok(tokenCount(dbPath, EN_LINE) > 0);
     assert.equal(tokenCount(dbPath, SYMBOL_LINE), 0);
     assert.equal(tokenCount(dbPath, TRANSLATION_LINE), 0);
     assert.equal(unknownPosTokenCount(dbPath, ZH_LINE), 0, 'zh 行不得写兜底 token');
     assert.equal(unknownPosTokenCount(dbPath, KO_LINE), 0, 'ko 行不得写兜底 token');
     assert.equal(cacheRowCount(dbPath, ZH_LINE), 1);
     assert.equal(cacheRowCount(dbPath, KO_LINE), 1);
+    assert.equal(cacheRowCount(dbPath, EN_LINE), 1);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -256,6 +267,7 @@ test('enrich：只有 ja 可用时，zh / ko 行不进入分析器、零 token',
     assert.ok(tokenCount(dbPath, JA_LINE) > 0);
     assert.equal(tokenCountByLang(dbPath, 'ko'), 0);
     assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
+    assert.equal(tokenCountByLang(dbPath, 'en'), 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -279,6 +291,28 @@ test('enrich：中韩行只拿到兜底 token 时跳过，不写缓存、不写 
     assert.equal(tokenCount(dbPath, ZH_LINE), 0, '兜底输出不得写入 token');
     assert.equal(cacheRowCount(dbPath, ZH_LINE), 0, '兜底输出不得写缓存');
     assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('enrich：英语行只拿到兜底 token 时同样跳过，不让 unknown 污染索引', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+
+    const analyzer = new UnknownPosAnalyzer();
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer,
+      availableLanguages: new Set<LanguageCode>(['en'])
+    }).enrichTokens();
+
+    assert.equal(analyzer.analyzed.includes(EN_LINE), true, 'en 行确实送入了分析器');
+    assert.equal(tokenCount(dbPath, EN_LINE), 0, '兜底输出不得写入 token');
+    assert.equal(cacheRowCount(dbPath, EN_LINE), 0, '兜底输出不得写缓存');
+    assert.equal(tokenCountByLang(dbPath, 'en'), 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -339,7 +373,27 @@ test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () 
   }
 });
 
-test('upsert 写入口接受 ja / ko / zh，拒绝 en', async () => {
+test('英语缓存键使用独立 engine id，不借用日语词典 id', async () => {
+  const { dir, dbPath } = await makeFixture();
+  try {
+    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({
+      dbPath,
+      libraryDir: dir,
+      analyzer: new LangAwareAnalyzer(),
+      availableLanguages: new Set<LanguageCode>(['en'])
+    }).enrichTokens();
+
+    const keys = cacheKeys(dbPath, EN_LINE);
+    assert.equal(keys.length, 1);
+    assert.ok(keys[0].includes(`wink-en-v1:en:${EN_LINE}`), `unexpected key: ${keys[0]}`);
+    assert.equal(keys[0].includes('ipadic'), false, '英语缓存不得回落日语词典 id');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('upsert 写入口接受 ja / ko / zh / en，拒绝未知语种', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
@@ -388,6 +442,17 @@ test('upsert 写入口接受 ja / ko / zh，拒绝 en', async () => {
         rawText: 'manual line',
         pos: '名詞',
         lang: 'en'
+      },
+      {
+        songId: 'manual',
+        lineIndex: 0,
+        time: 1,
+        tokenIndex: 4,
+        base: 'boom',
+        surface: 'boom',
+        rawText: 'manual line',
+        pos: 'NOUN',
+        lang: 'xx'
       }
     ];
     await indexer.upsert(records);
@@ -406,9 +471,10 @@ test('upsert 写入口接受 ja / ko / zh，拒绝 en', async () => {
         [
           { lang: 'ko', base_form: '사' },
           { lang: 'ja', base_form: '君' },
-          { lang: 'zh', base_form: '你' }
+          { lang: 'zh', base_form: '你' },
+          { lang: 'en', base_form: 'hello' }
         ],
-        '只允许 ja / ko / zh token 落库'
+        '只允许 ja / ko / zh / en token 落库'
       );
     });
   } finally {
@@ -436,7 +502,7 @@ test('远程投影：阶段一仍只给 ja 行临时 token，中韩由 enrich �
   }
 });
 
-test('rebuild：阶段一仍只生成 ja 临时 token，旧 ko 缓存不会被读取', async () => {
+test('rebuild：阶段一仍只生成 ja 临时 token，未命中的 ko / en 不会伪造 token', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
@@ -462,12 +528,12 @@ test('rebuild：阶段一仍只生成 ja 临时 token，旧 ko 缓存不会被�
   }
 });
 
-test('rebuild：阶段一从缓存恢复 zh / ko 的真实 token（不依赖 enrich 重跑）', async () => {
+test('rebuild：阶段一从缓存恢复 zh / ko / en 的真实 token（不依赖 enrich 重跑）', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
     await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
 
-    // 先让 enrich 产出真实 zh / ko token 并写缓存。
+    // 先让 enrich 产出真实 zh / ko / en token 并写缓存。
     await new SqliteIndexer({
       dbPath,
       libraryDir: dir,
@@ -479,6 +545,7 @@ test('rebuild：阶段一从缓存恢复 zh / ko 的真实 token（不依赖 enr
     assert.ok(tokenCount(dbPath, KO_LINE) > 0, 'enrich 后 ko 行有 token');
     assert.ok(tokenCountByLang(dbPath, 'zh') > 0);
     assert.ok(tokenCountByLang(dbPath, 'ko') > 0);
+    assert.ok(tokenCountByLang(dbPath, 'en') > 0);
 
     // rebuild 只跑阶段一：必须从缓存恢复中韩 token，而不是把它们丢掉等 enrich。
     await new SqliteIndexer({
@@ -492,7 +559,7 @@ test('rebuild：阶段一从缓存恢复 zh / ko 的真实 token（不依赖 enr
     assert.ok(tokenCount(dbPath, KO_LINE) > 0, 'rebuild 后 ko 行必须从缓存恢复 token');
     assert.ok(tokenCountByLang(dbPath, 'zh') > 0);
     assert.ok(tokenCountByLang(dbPath, 'ko') > 0);
-    assert.equal(tokenCount(dbPath, EN_LINE), 0, 'en 行仍不写 token');
+    assert.ok(tokenCountByLang(dbPath, 'en') > 0, 'rebuild 后 en 行必须从缓存恢复 token');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

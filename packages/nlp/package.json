@@ -18,6 +18,9 @@
   "dependencies": {
     "@okashi/core": "workspace:*",
     "lindera": "6.2.0",
-    "wanakana": "^5.3.1"
+    "node-lemmatizer": "1.0.3",
+    "wanakana": "^5.3.1",
+    "wink-eng-lite-web-model": "1.8.1",
+    "wink-nlp": "2.4.0"
   }
 }

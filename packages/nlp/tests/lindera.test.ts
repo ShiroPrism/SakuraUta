@@ -108,15 +108,14 @@ test('detectLanguage: 分词调试页强制语种（词典即语种，优先于�
 // 内置英语 tokenizer
 // ---------------------------------------------------------------------------
 
-test('tokenizeEnglish: 小写词形与标点切分', () => {
+test('tokenizeEnglish: 兼容入口返回语言学 token 与 UPOS', () => {
   const tokens = tokenizeEnglish("Don't stop!");
-  const words = tokens.filter((t) => t.pos === 'word');
-  assert.deepEqual(
-    words.map((t) => t.base),
-    ["don't", 'stop']
-  );
-  assert.ok(words.every((t) => t.lang === 'en'));
-  assert.ok(tokens.some((t) => t.pos === 'symbol' && t.surface === '!'));
+  assert.equal(tokens.map((t) => t.surface).join(' '), "Do n't stop !");
+  assert.ok(tokens.every((t) => t.lang === 'en'));
+  assert.equal(tokens.find((t) => t.surface === 'Do')?.pos, 'AUX');
+  assert.equal(tokens.find((t) => t.surface === "n't")?.base, 'not');
+  assert.equal(tokens.find((t) => t.surface === 'stop')?.pos, 'VERB');
+  assert.equal(tokens.find((t) => t.surface === '!')?.pos, 'PUNCT');
 });
 
 test('tokenizeFallback: 兜底 token 带语种标记', () => {

@@ -15,14 +15,17 @@ export {
   type LyricTokenLike
 } from './lyric-text.js';
 
-// NLP 语种边界（ADR-0057）：学习面只有 ja；索引 / 词汇搜索允许 ja/ko/zh。
+// NLP 语种边界（ADR-0057 / ADR-0063）：词形学习面 ja/en；完整学习面 ja；索引允许 ja/ko/zh/en。
 export {
   INDEXED_NLP_LANGUAGES,
-  LEARNING_NLP_LANGUAGE,
+  FULL_LEARNING_NLP_LANGUAGE,
+  TOKEN_LEARNING_NLP_LANGUAGES,
+  isFullLearningNlpLanguage,
   isIndexedNlpLanguage,
-  isLearningNlpLanguage,
+  isTokenLearningNlpLanguage,
+  type FullLearningNlpLanguage,
   type IndexedNlpLanguage,
-  type LearningNlpLanguage
+  type TokenLearningNlpLanguage
 } from './nlp-scope.js';
 
 // 搜索结果跨进程契约：原文命中范围使用 JS UTF-16 code unit。

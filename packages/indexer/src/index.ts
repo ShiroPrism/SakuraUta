@@ -1,12 +1,12 @@
 import {
+  FULL_LEARNING_NLP_LANGUAGE,
   MEDIA_KINDS,
-  LEARNING_NLP_LANGUAGE,
   classifyStoredLyricLines,
   classifyTimedLyricLines,
   isLyricToken,
   isMediaKind,
   isIndexedNlpLanguage,
-  isLearningNlpLanguage,
+  isFullLearningNlpLanguage,
   mediaKindOfSongId,
   migrateIndexSchemaIdentifiers,
   timedLyricGroupKey,
@@ -20,6 +20,7 @@ import type { NlpAnalyzer, Token, LanguageCode, LanguageContext } from '@okashi/
 import {
   DEFAULT_JA_DICT_KIND,
   DEFAULT_ZH_DICT_KIND,
+  ENGLISH_TOKENIZER_ENGINE_ID,
   LinderaAnalyzer,
   inspectInstalledLanguages,
   tokenizeFallback,
@@ -133,7 +134,7 @@ const LINE_TOKEN_KEY_PREFIX = 'lindera-v9:';
  *   - **分词词典标识**：换词典会改变切分与 base/reading，而 `rebuild` 并**不清理**
  *     `line_token_cache`（只清 lyric_tokens/song_lyrics/song_state）。键里不带词典标识
  *     的话，换词典后 index 阶段会命中旧词典写入的真 token 并当作自己的结果入库。
- *     ja / zh 各用自己选中的词典 id，ko 固定 `ko-dic`（ADR-0057）。
+ *     ja / zh 各用自己选中的词典 id，ko 固定 `ko-dic`，en 固定英语 engine id（ADR-0057 / ADR-0063）。
  */
 function lineTokenKey(text: string, route: LanguageCode | null, dictKind: string): string {
   return LINE_TOKEN_KEY_PREFIX + dictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC');
@@ -477,6 +478,9 @@ export class SqliteIndexer implements Indexer {
     }
     if (route === 'ko') {
       return 'ko-dic';
+    }
+    if (route === 'en') {
+      return ENGLISH_TOKENIZER_ENGINE_ID;
     }
     return this.jaDictKind;
   }
@@ -951,9 +955,9 @@ export class SqliteIndexer implements Indexer {
       )
     ];
     // 两阶段入库（ADR-0007）：入库期不跑分词引擎。
-    // 阶段一从缓存恢复**所有索引语种**（ja / ko / zh）的真实 token；缓存未命中时
-    // 只有 ja 写兜底 token，zh / ko 留给 enrich。这样 rebuild 清空 lyric_tokens 后，
-    // 已缓存的中韩行不会因为「enrich 只处理未命中 key」而永久丢失 token（ADR-0057）。
+    // 阶段一从缓存恢复**所有索引语种**（ja / ko / zh / en）的真实 token；缓存未命中时
+    // 只有 ja 写兜底 token，其余语种留给 enrich。这样 rebuild 清空 lyric_tokens 后，
+    // 已缓存的非日语行不会因为「enrich 只处理未命中 key」而永久丢失 token（ADR-0057 / ADR-0063）。
     const cache = this.readLineTokenCache(db, allKeys);
 
     return parsedBatch.map((parsed) => {
@@ -974,7 +978,7 @@ export class SqliteIndexer implements Indexer {
         if (cached) {
           return cached;
         }
-        return isLearningNlpLanguage(route) ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
+        return isFullLearningNlpLanguage(route) ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
       });
       const { records, duplicateTimestampLineCount } = this.buildRecordsFromTokens(
         parsed.song.songId,
@@ -1122,7 +1126,7 @@ export class SqliteIndexer implements Indexer {
         .filter(
           (tokenRecord) =>
             typeof tokenRecord.tokenIndex === 'number' &&
-            isIndexedNlpLanguage(tokenRecord.lang ?? LEARNING_NLP_LANGUAGE) &&
+            isIndexedNlpLanguage(tokenRecord.lang ?? FULL_LEARNING_NLP_LANGUAGE) &&
             tokenRecord.base.trim().length > 0 &&
             tokenRecord.surface.trim().length > 0
         )
@@ -1136,7 +1140,7 @@ export class SqliteIndexer implements Indexer {
           tokenRecord.reading ?? null,
           tokenRecord.base,
           tokenRecord.pos ?? null,
-          tokenRecord.lang ?? 'ja'
+          tokenRecord.lang ?? FULL_LEARNING_NLP_LANGUAGE
         );
       });
     }
@@ -1462,7 +1466,7 @@ export class SqliteIndexer implements Indexer {
         }
         const context = contextBySong.get(row.songId) ?? {};
         const route = detectLanguage(row.rawText, context);
-        // ja / ko / zh 的 token 都可入库服务词汇搜索；en / null 不进入 enrich（ADR-0057）。
+        // ja / ko / zh / en 的 token 都可入库服务词汇搜索；null 不进入 enrich（ADR-0057 / ADR-0063）。
         if (!isIndexedNlpLanguage(route)) {
           continue;
         }
@@ -1537,7 +1541,7 @@ export class SqliteIndexer implements Indexer {
         try {
           for (let j = 0; j < chunkKeys.length; j += 1) {
             const key = chunkKeys[j];
-            const route = keyToRoute.get(key) ?? LEARNING_NLP_LANGUAGE;
+            const route = keyToRoute.get(key) ?? FULL_LEARNING_NLP_LANGUAGE;
             try {
               const analyzed = (tokenBatches[j] ?? []).filter((token) => token.surface.trim().length > 0);
               // 非 ja 行不使用兜底：tokenizeFallback 的 pos='unknown' 会污染搜索 / 统计口径，
@@ -1546,7 +1550,7 @@ export class SqliteIndexer implements Indexer {
               // （POS 字段为 *），但它们带拼音 reading，必须入库。
               const fallbackOnly =
                 analyzed.length === 0 || analyzed.every((token) => token.pos === 'unknown' && !token.reading);
-              if (route !== LEARNING_NLP_LANGUAGE && fallbackOnly) {
+              if (route !== FULL_LEARNING_NLP_LANGUAGE && fallbackOnly) {
                 options?.onProgress?.(enriched + failed, total, key);
                 continue;
               }
@@ -2021,7 +2025,7 @@ export class SqliteIndexer implements Indexer {
       if (cached) {
         return cached;
       }
-      return routes[index] === LEARNING_NLP_LANGUAGE ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
+      return routes[index] === FULL_LEARNING_NLP_LANGUAGE ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
     });
 
     const { records } = this.buildRecordsFromTokens(songId, lines, tokensPerLine);

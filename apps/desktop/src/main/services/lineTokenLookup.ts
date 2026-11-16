@@ -1,4 +1,6 @@
 import type Database from 'better-sqlite3';
+import { isTokenLearningNlpLanguage } from '@okashi/core';
+import type { LanguageCode } from '@okashi/nlp';
 
 export interface LyricRow {
   id: number;
@@ -7,6 +9,15 @@ export interface LyricRow {
 }
 
 export type SchemaDb = Database.Database;
+
+export interface LearningLineTokenRow {
+  tokenIndex: number;
+  surface: string;
+  baseForm: string;
+  reading: string | null;
+  pos: string | null;
+  lang: LanguageCode;
+}
 
 /**
  * 找与请求时间最近的歌词行时间。
@@ -87,4 +98,38 @@ export function resolveLineTokenRows(
     lineTime,
     ...selectJapaneseAndTranslationRows(rows)
   };
+}
+
+/**
+ * 读取词形学习面（ja / en）的入库 token；ko / zh 保持“只搜索、不展示词卡”。
+ *
+ * 过滤 `unknown` 兜底残留的口径与旧版 `/api/line-tokens` 相同；查询语言来自行路由，
+ * 不在这里重新猜测。纯查询、无副作用，环境无关测试可直接钉住。
+ */
+export function readLearningLineTokenRows(
+  db: SchemaDb,
+  lyricId: number,
+  language: LanguageCode | null
+): LearningLineTokenRow[] {
+  if (!isTokenLearningNlpLanguage(language)) {
+    return [];
+  }
+
+  return (
+    db
+      .prepare(
+        `
+          SELECT token_index AS tokenIndex, surface, base_form AS baseForm, reading, pos, lang
+          FROM lyric_tokens
+          WHERE lyric_id = ?
+            AND lang = ?
+            AND (pos IS NULL OR pos != 'unknown')
+          ORDER BY token_index ASC
+        `
+      )
+      .all(lyricId, language) as LearningLineTokenRow[]
+  ).map((row) => ({
+    ...row,
+    tokenIndex: Number(row.tokenIndex)
+  }));
 }

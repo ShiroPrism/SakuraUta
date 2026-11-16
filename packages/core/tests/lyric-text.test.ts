@@ -57,6 +57,8 @@ test('isSymbolPos：记号/空白/symbol/ko-dic 符号 tag 命中，其他词性
     '補助記号-読点',
     '空白',
     'symbol',
+    'PUNCT',
+    'SYM',
     'SY',
     'SF',
     'SSO',
@@ -105,6 +107,9 @@ test('isLyricToken：真实歌词词条保留（含多语言与无词性占位�
   assert.equal(isLyricToken({ base: '日々', pos: '名詞-副詞可能' }), true);
   assert.equal(isLyricToken({ base: 'LOVE', pos: '名詞-固有名詞-組織' }), true);
   assert.equal(isLyricToken({ base: 'love', pos: 'word' }), true);
+  assert.equal(isLyricToken({ base: 'love', pos: 'VERB' }), true);
+  assert.equal(isLyricToken({ base: '.', pos: 'PUNCT' }), false);
+  assert.equal(isLyricToken({ base: '$', pos: 'SYM' }), false);
   assert.equal(isLyricToken({ base: '아일릿', pos: 'NNG' }), true);
   assert.equal(isLyricToken({ base: 'Bubee', pos: 'SL' }), true);
   // 两阶段入库的占位 token（pos=unknown）由调用方口径另行排除，不在此判定

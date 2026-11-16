@@ -44,9 +44,11 @@
 
 import { isRecallContentPos } from '@okashi/core';
 import { expandJapaneseVerbForms, type Token } from './index.js';
+import { analyzeEnglish } from './english-analyzer.js';
 import { expandKanjiVariants } from './kanji-variants.js';
+import { collectEnglishLemmaCandidates } from './english-lemma.js';
 import type { SearchAnalysis } from './lindera-analyzer.js';
-import { containsHan, containsHangul, isLikelyJapaneseText } from './language.js';
+import { containsHan, containsHangul, containsLatin, isLikelyJapaneseText } from './language.js';
 import { normalizeJapaneseInput, type NormalizedJapaneseInput } from './normalize.js';
 import { expandKanaVariants, expandReadingCandidates } from './reading-variants.js';
 
@@ -123,6 +125,11 @@ export interface SearchCandidateBuild {
   normalized: NormalizedJapaneseInput;
   /** 双路分析的取用路：jaPath 非空取 jaPath，否则 routed（desktop 的 queryTokens 与早退判定同源）。 */
   analyzed: Token[];
+  /**
+   * 拉丁输入的英语分析结果（ADR-0063）。日文 romaji 查询仍保留原 `analyzed`；
+   * 调用方用它与 `analyzed` 合并计算 `primaryBaseForms`，避免丢掉英语词典形。
+   */
+  englishTokens: Token[];
 }
 
 /**
@@ -187,13 +194,28 @@ export async function buildSearchCandidates(
   const includeSurface = options.includeSurface ?? false;
 
   const trimmed = input.trim();
+  const originalEnglishTokens = containsLatin(trimmed) ? analyzeEnglish(trimmed) : [];
+  const hasEnglishInflection = originalEnglishTokens.some(
+    (token) => token.base.trim().toLowerCase() !== token.surface.trim().toLowerCase()
+  );
 
   // 归一化：hangul 守卫优先（绕过 wanakana）；normalizeRomaji=false 时恒等
   // （CLI 现状：不做 romaji 归一化，三字段即 trimmed 输入）。
-  const normalized: NormalizedJapaneseInput =
-    normalizeRomaji && !(hangulGuard && containsHangul(trimmed))
+  const normalizedRaw: NormalizedJapaneseInput =
+    normalizeRomaji && !(hangulGuard && containsHangul(trimmed)) && !hasEnglishInflection
       ? normalizeJapaneseInput(input)
       : { originalWord: trimmed, normalizedWord: trimmed, hiraganaWord: trimmed, normalizedByWanakana: false };
+  // wanakana 对英语常产生「ぶいld」这类半转换结果；只要结果里仍有拉丁字母，
+  // 就说明它不是一个可用的 romaji 词形，保留原文，避免英语查询被拆成假名碎片。
+  const normalized: NormalizedJapaneseInput =
+    normalizedRaw.normalizedWord !== trimmed && containsLatin(normalizedRaw.normalizedWord)
+      ? {
+          originalWord: trimmed,
+          normalizedWord: trimmed,
+          hiraganaWord: trimmed,
+          normalizedByWanakana: false
+        }
+      : normalizedRaw;
 
   // 分析文本：desktop 历史上分析 normalizedWord；CLI 分析原始输入
   // （analyzeForSearch 内部 trim，两者对已 trim 输入等价）。
@@ -204,6 +226,7 @@ export async function buildSearchCandidates(
   // 双路取用：jaPath 非空优先，否则 routed。desktop 历史写 [analyzed, routed]、
   // CLI 写 [jaPath, routed]，经插入序去重后两者等价（design.md §4）。
   const analyzed = analysis.jaPath && analysis.jaPath.length > 0 ? analysis.jaPath : analysis.routed;
+  const englishTokens = originalEnglishTokens;
 
   // 插入序去重累加器：slice(0, 32) 使插入序成为可观察行为。同时记录“由单字 token
   // 直接派生”的项；窄候选据此剔除它们而不误伤 wordLayer / 汉字变体。
@@ -258,7 +281,7 @@ export async function buildSearchCandidates(
   const wordLayer = [...candidates];
 
   // —— L2 token 层（双路：analyzed 优先，routed 兜底；dedup 使重复路等价单路）——
-  for (const tokenSource of [analyzed, analysis.routed]) {
+  for (const tokenSource of [analyzed, analysis.routed, englishTokens]) {
     const tokens = tokenSource ?? [];
     const filtered = posFilter === 'content' ? tokens.filter((token) => isRecallContentPos(token.pos)) : tokens;
     for (const token of filtered) {
@@ -282,6 +305,13 @@ export async function buildSearchCandidates(
         }
       }
       add(token.base, !isSingleCharToken);
+      // 英语查询侧按常见词性展开屈折 lemma（ADR-0063）：歧义形必须同时保留，
+      // 例如 rose → rose / rise、saw → saw / see。只对 en token 生效，日语/Golden 不变。
+      if (token.lang === 'en') {
+        for (const lemma of collectEnglishLemmaCandidates(token.surface, token.pos)) {
+          add(lemma, !isSingleCharToken);
+        }
+      }
       if (includeSurface) {
         add(token.surface, !isSingleCharSurface);
       }
@@ -312,5 +342,5 @@ export async function buildSearchCandidates(
     }
   }
 
-  return { wordLayer, candidates, narrowCandidates, normalized, analyzed };
+  return { wordLayer, candidates, narrowCandidates, normalized, analyzed, englishTokens };
 }

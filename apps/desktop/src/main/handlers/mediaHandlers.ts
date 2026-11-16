@@ -366,6 +366,7 @@ export interface LineTokensResult {
   songId: string;
   time: number;
   rawText: string;
+  language: 'ja' | 'ko' | 'zh' | 'en' | null;
   rubyText?: string;
   romajiText?: string;
   translationText?: string;
@@ -375,6 +376,7 @@ export interface LineTokensResult {
     reading?: string;
     pos?: string;
     romaji?: string;
+    lang?: 'ja' | 'ko' | 'zh' | 'en';
   }>;
 }
 

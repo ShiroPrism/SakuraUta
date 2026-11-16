@@ -34,6 +34,10 @@ test('classifyPos：实词（含 IPADIC 与 UniDic/SudachiDict 两种体系）',
   assert.equal(classifyPos('形状詞-助動詞語幹'), 'content');
   // UniDic 的名词细分
   assert.equal(classifyPos('名詞-普通名詞-一般'), 'content');
+  // Universal POS（英语）
+  for (const pos of ['NOUN', 'PROPN', 'PRON', 'NUM', 'VERB', 'ADJ', 'ADV']) {
+    assert.equal(classifyPos(pos), 'content', `${pos} 应判为实词`);
+  }
 });
 
 test('classifyPos：语法词', () => {
@@ -53,6 +57,16 @@ test('classifyPos：符号、空白、兜底与空值一律归「其他」，不
     '接続詞',
     '感動詞',
     'SY',
+    'AUX',
+    'DET',
+    'ADP',
+    'CCONJ',
+    'SCONJ',
+    'PART',
+    'PUNCT',
+    'SYM',
+    'INTJ',
+    'X',
     'word',
     ''
   ]) {
@@ -70,6 +84,8 @@ test('isContentPos：跨词典一致性——な-形容词在两种体系下都�
   // 反向：符号与语法词不得被吃进实词口径
   assert.equal(isContentPos('補助記号-読点'), false);
   assert.equal(isContentPos('助詞-格助詞-一般'), false);
+  assert.equal(isContentPos('NOUN'), true);
+  assert.equal(isContentPos('AUX'), false);
 });
 
 // ---------------------------------------------------------------------------
@@ -102,6 +118,9 @@ test('isRecallContentPos：放行实词与「其他」类（与 isContentPos 的
   ]) {
     assert.equal(isRecallContentPos(pos), true, `${pos} 应放行`);
   }
+  for (const pos of ['NOUN', 'PROPN', 'PRON', 'NUM', 'VERB', 'ADJ', 'ADV']) {
+    assert.equal(isRecallContentPos(pos), true, `${pos} 英语实词应放行`);
+  }
   // 对照：同一输入在词频统计口径下的答案不同（两个谓词不可合并的直接证据）
   assert.equal(isContentPos('unknown'), false);
   assert.equal(isContentPos('接続詞'), false);
@@ -124,4 +143,10 @@ test('isRecallContentPos：已知债务 Q27 —— UniDic 标点/symbol 类当�
   }
   // 对照：core 的符号口径 isSymbolPos 覆盖了这些（召回口径刻意不采用它）
   assert.equal(isSymbolPos('補助記号-句点'), true);
+});
+
+test('isRecallContentPos：英语 UPOS 功能词与标点不进入候选', () => {
+  for (const pos of ['AUX', 'DET', 'ADP', 'CCONJ', 'SCONJ', 'PART', 'PUNCT', 'SYM']) {
+    assert.equal(isRecallContentPos(pos), false, `${pos} 应被排除`);
+  }
 });

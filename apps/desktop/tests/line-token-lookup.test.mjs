@@ -13,6 +13,7 @@ import Database from 'better-sqlite3';
 import {
   findLineRowsAtTime,
   findNearestLineTime,
+  readLearningLineTokenRows,
   resolveLineTokenRows,
   selectJapaneseAndTranslationRows
 } from '../src/main/services/lineTokenLookup.ts';
@@ -27,12 +28,27 @@ const createDb = async () => {
       timestamp REAL NOT NULL,
       original_text TEXT NOT NULL
     );
+    CREATE TABLE lyric_tokens (
+      lyric_id INTEGER NOT NULL,
+      token_index INTEGER NOT NULL,
+      surface TEXT NOT NULL,
+      reading TEXT,
+      base_form TEXT NOT NULL,
+      pos TEXT,
+      lang TEXT NOT NULL DEFAULT 'ja'
+    );
   `);
   return { dir, db };
 };
 
 const insertLine = (db, songId, time, text) => {
   db.prepare('INSERT INTO song_lyrics (song_id, timestamp, original_text) VALUES (?, ?, ?)').run(songId, time, text);
+};
+
+const insertToken = (db, lyricId, index, surface, base, pos, lang, reading = null) => {
+  db.prepare(
+    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(lyricId, index, surface, reading, base, pos, lang);
 };
 
 test('精确时间命中：返回该行', async () => {
@@ -122,6 +138,33 @@ test('时间早于第一行：最近行语义返回第一行', async () => {
 
     assert.equal(findNearestLineTime(db, 'song/a', 1.0), 100.0);
     assert.equal(findLineRowsAtTime(db, 'song/a', 100.0)[0]?.raw_text, '最初の行');
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('词形学习 token：ja / en 可读，ko / zh 零行，unknown 被过滤', async () => {
+  const { dir, db } = await createDb();
+  try {
+    insertToken(db, 10, 0, 'It', 'it', 'PRON', 'en');
+    insertToken(db, 10, 1, 'sounds', 'sound', 'VERB', 'en');
+    insertToken(db, 10, 2, 'angels', 'angel', 'NOUN', 'en');
+    insertToken(db, 10, 3, 'leak', 'leak', 'unknown', 'en');
+    insertToken(db, 10, 4, '君', '君', '名詞', 'ja');
+
+    assert.deepEqual(
+      readLearningLineTokenRows(db, 10, 'en').map((row) => [row.surface, row.baseForm, row.pos, row.lang]),
+      [
+        ['It', 'it', 'PRON', 'en'],
+        ['sounds', 'sound', 'VERB', 'en'],
+        ['angels', 'angel', 'NOUN', 'en']
+      ]
+    );
+    assert.equal(readLearningLineTokenRows(db, 10, 'ja').length, 1);
+    assert.deepEqual(readLearningLineTokenRows(db, 10, 'zh'), []);
+    assert.deepEqual(readLearningLineTokenRows(db, 10, 'ko'), []);
+    assert.deepEqual(readLearningLineTokenRows(db, 10, null), []);
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

@@ -14,6 +14,9 @@
  * 实测 `綺麗`/`静か`/`大切` 三词在 UniDic 下 head 全为 `形状詞`，落在旧的
  * 实词集合之外，既进不了词频统计的默认口径，前端也会把它们降级成「其他」。
  *
+ * 英语使用 Universal POS（UPOS），没有「首段」层级，因此同一组谓词也要显式识别
+ * `NOUN / VERB / ADJ / ...`。英语 token 只进入词形学习面与词汇搜索，不进入词频统计。
+ *
  * 因此把口径常量与分类函数收在此处，由**两个消费方共用**：
  *   - 后端统计：`packages/search` 的 `WORD_STATS_POS_CONDITIONS`（由常量生成 SQL）
  *   - 前端展示：`apps/desktop` 的 `renderer/utils/tokenDisplay.ts`（再导出）
@@ -41,7 +44,22 @@ export function posHead(pos?: string | null): string {
  * 否则换词典就会漏掉整类词（IPADIC 实际产出的是 `名詞-形容動詞語幹`，其首段是
  * `名詞`；`形容動詞` 这一项是为体系完整性保留，`形状詞` 则被 UniDic/Sudachi 实际使用）。
  */
-export const CONTENT_POS_HEADS: readonly string[] = ['名詞', '動詞', '形容詞', '形容動詞', '形状詞', '副詞'];
+export const CONTENT_POS_HEADS: readonly string[] = [
+  '名詞',
+  '動詞',
+  '形容詞',
+  '形容動詞',
+  '形状詞',
+  '副詞',
+  // Universal POS（英语）
+  'NOUN',
+  'PROPN',
+  'PRON',
+  'NUM',
+  'VERB',
+  'ADJ',
+  'ADV'
+];
 
 /** 语法词（助词/助动词）词性的首段集合。 */
 export const PARTICLE_POS_HEADS: readonly string[] = ['助詞', '助動詞'];
@@ -97,7 +115,19 @@ export function isRecallContentPos(pos?: string | null): boolean {
     return false;
   }
 
-  return !(normalized.startsWith('助詞') || normalized.startsWith('助動詞') || normalized.startsWith('記号'));
+  return !(
+    normalized.startsWith('助詞') ||
+    normalized.startsWith('助動詞') ||
+    normalized.startsWith('記号') ||
+    normalized === 'AUX' ||
+    normalized === 'DET' ||
+    normalized === 'ADP' ||
+    normalized === 'CCONJ' ||
+    normalized === 'SCONJ' ||
+    normalized === 'PART' ||
+    normalized === 'PUNCT' ||
+    normalized === 'SYM'
+  );
 }
 
 /**
@@ -134,6 +164,34 @@ export function posCategory(pos?: string | null): PosCategory {
   const normalized = pos?.trim() ?? '';
   if (!normalized) {
     return 'other';
+  }
+
+  switch (normalized) {
+    case 'NOUN':
+    case 'PROPN':
+    case 'PRON':
+    case 'NUM':
+      return 'noun';
+    case 'VERB':
+      return 'verb';
+    case 'ADJ':
+      return 'adjective';
+    case 'ADV':
+      return 'modifier';
+    case 'AUX':
+    case 'DET':
+    case 'ADP':
+    case 'CCONJ':
+    case 'SCONJ':
+    case 'PART':
+      return 'function';
+    case 'INTJ':
+    case 'PUNCT':
+    case 'SYM':
+    case 'X':
+      return 'other';
+    default:
+      break;
   }
 
   const segments = normalized.split('-').map((segment) => segment.trim());

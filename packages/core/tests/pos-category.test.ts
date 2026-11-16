@@ -78,3 +78,18 @@ test('posCategory：与 PosClass 刻意不同源（着色口径不得回灌统�
   // 名詞-接尾：仍是实词口径里的 content，但展示上归 other（构词成分）。
   assert.equal(posCategory('名詞-接尾-一般'), 'other');
 });
+
+test('posCategory：英语 Universal POS 映射到同一 5+中性色组', () => {
+  for (const pos of ['NOUN', 'PROPN', 'PRON', 'NUM']) {
+    assert.equal(posCategory(pos), 'noun', `${pos} → noun`);
+  }
+  assert.equal(posCategory('VERB'), 'verb');
+  assert.equal(posCategory('ADJ'), 'adjective');
+  assert.equal(posCategory('ADV'), 'modifier');
+  for (const pos of ['AUX', 'DET', 'ADP', 'CCONJ', 'SCONJ', 'PART']) {
+    assert.equal(posCategory(pos), 'function', `${pos} → function`);
+  }
+  for (const pos of ['INTJ', 'PUNCT', 'SYM', 'X']) {
+    assert.equal(posCategory(pos), 'other', `${pos} → other`);
+  }
+});

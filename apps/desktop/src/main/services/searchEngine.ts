@@ -220,7 +220,7 @@ export async function executeSearch(
   // 归一化（hangul 守卫 + romaji）→ 双路分析 → L1 词形层 → L2 token 层 → L3 汉字变体层。
   // 桌面端的 flag 组合固化在 SEARCH_CANDIDATE_PRESETS.desktop；候选数组由 golden
   // 门禁钉住（pnpm check:search-recall），改口径必须先过它并记 change-log。
-  const { wordLayer, candidates, narrowCandidates, normalized, analyzed } = await buildSearchCandidates(
+  const { wordLayer, candidates, narrowCandidates, normalized, analyzed, englishTokens } = await buildSearchCandidates(
     word,
     analyzer,
     SEARCH_CANDIDATE_PRESETS.desktop
@@ -232,7 +232,7 @@ export async function executeSearch(
     reading: token.reading
   }));
   // 「精确表面形 > 词典形 > 其它活用」排序用的查询词典形；与 CLI 共用同一提取口径。
-  const primaryBaseForms = collectPrimaryBaseForms(analyzed);
+  const primaryBaseForms = collectPrimaryBaseForms([...analyzed, ...englishTokens]);
   const makeQueryMeta = (candidateList: string[]): SearchQueryMeta => ({
     mode: 'vocabulary',
     originalWord: normalized.originalWord,

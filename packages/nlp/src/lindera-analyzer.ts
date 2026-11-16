@@ -4,7 +4,7 @@
  * - 引擎：lindera 6.x（napi-rs 原生绑定，无 WASM 胶水层；npm 包自 6.0.0 起
  *   由 lindera-nodejs 改名为 lindera）
  * - 词典：ja=4 套可选 / ko=ko-dic / zh=CC-CEDICT 或 Jieba（2 选 1），外部资产按语种懒加载
- * - 英语：Lindera 不支持，走内置 tokenizeEnglish
+ * - 英语：Lindera 不支持，走 `english-analyzer`（wink-nlp + node-lemmatizer）
  * - 用户词典：data/user-dict/<lang>.csv → buildUserDictionary 挂载
  *
  * Token.details 字段位置：
@@ -31,7 +31,7 @@ import {
 } from 'lindera';
 import type { NlpAnalyzer, Token } from './index.js';
 import { tokenizeFallback } from './index.js';
-import { tokenizeEnglish } from './en-tokenizer.js';
+import { analyzeEnglish } from './english-analyzer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
 import { katakanaToHiragana } from './reading-variants.js';
 import { resolveDictDir } from './dict-paths.js';
@@ -316,7 +316,7 @@ export class LinderaAnalyzer implements NlpAnalyzer {
       return [];
     }
     if (lang === 'en') {
-      return tokenizeEnglish(cleaned);
+      return analyzeEnglish(cleaned);
     }
 
     const loaded = this.getLang(lang);

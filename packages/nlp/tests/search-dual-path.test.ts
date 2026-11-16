@@ -68,6 +68,26 @@ test('shouldPreferNarrowCandidates：长单词 >1 字才启用，单字/多词�
   assert.equal(shouldPreferNarrowCandidates([token('潜在'), token('的')], '潜在的'), false, '多 token 不压缩');
 });
 
+test('英语查询候选：展开屈折 lemma，不改变日语 wordLayer', async () => {
+  const analyzer = new LinderaAnalyzer({ dictDir });
+
+  const built = await buildSearchCandidates('built', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+  assert.equal(built.wordLayer.includes('built'), true);
+  assert.ok(built.candidates.includes('build'), `built candidates: ${built.candidates.join(',')}`);
+
+  const angels = await buildSearchCandidates('angels', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+  assert.ok(angels.candidates.includes('angel'), `angels candidates: ${angels.candidates.join(',')}`);
+
+  const better = await buildSearchCandidates('better', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+  assert.ok(better.candidates.includes('good'), `better candidates: ${better.candidates.join(',')}`);
+
+  const rose = await buildSearchCandidates('rose', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+  assert.ok(rose.candidates.includes('rose') && rose.candidates.includes('rise'));
+
+  const saw = await buildSearchCandidates('saw', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+  assert.ok(saw.candidates.includes('saw') && saw.candidates.includes('see'));
+});
+
 test(
   'narrowCandidates：去掉单字 token 派生项，但保留 wordLayer 与跨形候选',
   { skip: !hasBothDicts && 'missing dictionaries' },

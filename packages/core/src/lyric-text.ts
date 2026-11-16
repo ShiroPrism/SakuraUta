@@ -27,8 +27,8 @@ const LETTER_OR_DIGIT_PATTERN = /[\p{L}\p{N}]/u;
 /** 记号类词性前缀（IPADIC / UniDic 词汇表） */
 export const SYMBOL_POS_PREFIXES: readonly string[] = ['記号', '補助記号', '空白'];
 
-/** 记号类词性的完整取值（en tokenizer 与 ko-dic 的符号 tag） */
-export const SYMBOL_POS_EXACT: readonly string[] = ['symbol', 'SY', 'SF', 'SE', 'SSO', 'SSC', 'SP'];
+/** 记号类词性的完整取值（en UPOS / 旧 en tokenizer 与 ko-dic 的符号 tag） */
+export const SYMBOL_POS_EXACT: readonly string[] = ['symbol', 'PUNCT', 'SYM', 'SY', 'SF', 'SE', 'SSO', 'SSC', 'SP'];
 
 /** 词性是否为记号类（标点/符号/空白）。 */
 export function isSymbolPos(pos?: string | null): boolean {

@@ -178,3 +178,18 @@ test('中韩 token 不进入学习面（ADR-0057）', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('英语 token 不进入日语音韵学习面（ADR-0063）', async () => {
+  const { dir, db } = await makeDb();
+  try {
+    insertLine(db, 'song/en', 6, 60, 'It sounds like angels');
+    insertToken(db, 6, 0, 'It', null, 'PRON', 'it', 'en');
+    insertToken(db, 6, 1, 'sounds', null, 'VERB', 'sound', 'en');
+    insertToken(db, 6, 2, 'angels', null, 'NOUN', 'angel', 'en');
+
+    assert.deepEqual(readPerTokenDataByTime(db, 'song/en'), {}, '英语词元不得生成日语 ruby / romaji 条目');
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

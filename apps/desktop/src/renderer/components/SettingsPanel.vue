@@ -1,141 +1,67 @@
 <template>
   <div class="space-y-6">
-    <!-- ═══════════════════ 音乐库 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
-        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">音乐库</h3>
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">音乐文件夹</h3>
         <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
-          保存后会立即在后台重建索引，进度显示在窗口顶部。
+          音频与歌词按相对路径配对；两类目录可以分别配置。
         </p>
       </header>
-
-      <div class="space-y-5 px-5 pt-4 pb-5">
-        <!-- 音频文件夹 -->
-        <div>
-          <div class="mb-1.5 flex items-center justify-between gap-3">
-            <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">音频文件夹</h4>
-            <button
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
-              :disabled="isRebuilding"
-              @click="onBrowseAudioDir"
-            >
-              <Plus class="size-3.5" aria-hidden="true" />
-              添加
-            </button>
-          </div>
-          <ul v-if="audioDirs.length > 0" class="divide-y divide-[var(--ok-divider)]">
-            <li v-for="(dir, index) in audioDirs" :key="'audio-' + index" class="flex items-center gap-3 py-2">
-              <FolderOpen class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-[14px] text-[var(--ok-text-primary)]" :title="dir">
-                {{ dir }}
-              </span>
-              <button
-                class="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-                :disabled="isRebuilding"
-                :aria-label="`移除音频文件夹 ${dir}`"
-                @click="onRemoveAudioDir(index)"
-              >
-                <X class="size-3.5" aria-hidden="true" />
-              </button>
-            </li>
-          </ul>
-          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">尚未添加音频文件夹。</p>
-        </div>
-
-        <!-- 歌词文件夹 -->
-        <div>
-          <div class="mb-1.5 flex items-center justify-between gap-3">
-            <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">歌词文件夹</h4>
-            <button
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
-              :disabled="isRebuilding"
-              @click="onBrowseLyricsDir"
-            >
-              <Plus class="size-3.5" aria-hidden="true" />
-              添加
-            </button>
-          </div>
-          <ul v-if="lyricsDirs.length > 0" class="divide-y divide-[var(--ok-divider)]">
-            <li v-for="(dir, index) in lyricsDirs" :key="'lyrics-' + index" class="flex items-center gap-3 py-2">
-              <FileText class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-[14px] text-[var(--ok-text-primary)]" :title="dir">
-                {{ dir }}
-              </span>
-              <button
-                class="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-                :disabled="isRebuilding"
-                :aria-label="`移除歌词文件夹 ${dir}`"
-                @click="onRemoveLyricsDir(index)"
-              >
-                <X class="size-3.5" aria-hidden="true" />
-              </button>
-            </li>
-          </ul>
-          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">
-            尚未添加歌词文件夹，目录中需至少包含一个 .lrc 文件。
-          </p>
-        </div>
-
-        <!-- 视频文件夹（ADR-0027 §4）：与视频同目录树的外挂字幕（.ass/.srt）由此进入曲库。
-             没有配套字幕的视频不产生条目，因此目录里没有字幕时不会有任何新增。
-             整块以「接线是否到位」为准渲染：回调由组合根经 useViewBindings 透传，
-             在它到位前整块不出现，而不是给用户一个点了没反应的「添加」。 -->
-        <div v-if="onBrowseVideoDir">
-          <div class="mb-1.5 flex items-center justify-between gap-3">
-            <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">视频文件夹</h4>
-            <button
-              class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)]"
-              :disabled="isRebuilding"
-              @click="onBrowseVideoDir?.()"
-            >
-              <Plus class="size-3.5" aria-hidden="true" />
-              添加
-            </button>
-          </div>
-          <ul v-if="videoDirList.length > 0" class="divide-y divide-[var(--ok-divider)]">
-            <li v-for="(dir, index) in videoDirList" :key="'video-' + index" class="flex items-center gap-3 py-2">
-              <Video class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="min-w-0 flex-1 truncate text-[14px] text-[var(--ok-text-primary)]" :title="dir">
-                {{ dir }}
-              </span>
-              <button
-                class="shrink-0 cursor-pointer rounded-md p-1 text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
-                :disabled="isRebuilding"
-                :aria-label="`移除视频文件夹 ${dir}`"
-                @click="onRemoveVideoDir?.(index)"
-              >
-                <X class="size-3.5" aria-hidden="true" />
-              </button>
-            </li>
-          </ul>
-          <p v-else class="py-1 text-xs text-[var(--ok-text-muted)]">
-            尚未添加视频文件夹。仅入库带同名外挂字幕（.ass / .srt）的 .mkv / .mp4。
-          </p>
-        </div>
+      <div class="grid gap-5 px-5 pt-4 pb-5 lg:grid-cols-2">
+        <DirectoryRootList
+          title="音频文件夹"
+          description="歌曲文件所在目录。"
+          :dirs="audioDirs"
+          empty-text="尚未添加音频文件夹。"
+          :icon="FolderOpen"
+          :is-rebuilding="isRebuilding"
+          :on-add="onBrowseAudioDir"
+          :on-remove="onRemoveAudioDir"
+        />
+        <DirectoryRootList
+          title="歌词文件夹"
+          description="歌词可与音频分开放置，但需保持相同的相对基名。"
+          :dirs="lyricsDirs"
+          empty-text="尚未添加歌词文件夹，目录中需至少包含一个 .lrc 文件。"
+          :icon="FileText"
+          :is-rebuilding="isRebuilding"
+          :on-add="onBrowseLyricsDir"
+          :on-remove="onRemoveLyricsDir"
+        />
       </div>
-
-      <footer
-        class="flex items-center justify-between gap-4 rounded-b-[10px] border-t border-[var(--ok-divider)] px-5 py-3.5"
-      >
-        <p
-          class="min-w-0 truncate text-xs"
-          :class="isRebuilding ? 'text-[var(--ok-text-secondary)]' : 'text-[var(--ok-text-muted)]'"
-        >
-          {{
-            isRebuilding
-              ? '正在后台重建索引，完成后歌曲列表会自动刷新…'
-              : `${audioDirs.length} 个音频文件夹 · ${lyricsDirs.length} 个歌词文件夹${videoDirList.length > 0 ? ` · ${videoDirList.length} 个视频文件夹` : ''}`
-          }}
-        </p>
-        <button
-          class="inline-flex h-8 shrink-0 cursor-pointer items-center rounded-md bg-[var(--ok-brand)] px-3.5 text-[13px] font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :disabled="isRebuilding"
-          @click="onApplyLibraryPath"
-        >
-          保存并重建
-        </button>
-      </footer>
     </section>
+
+    <section v-if="onBrowseVideoDir" class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
+      <header class="px-5 pt-4">
+        <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">本地视频文件夹</h3>
+        <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
+          仅入库带同目录树外挂字幕（.ass / .srt）的 .mkv / .mp4。
+        </p>
+      </header>
+      <div class="px-5 pt-4 pb-5">
+        <DirectoryRootList
+          title="视频根目录"
+          description="只扫描这些目录及其子目录。"
+          :dirs="videoDirList"
+          empty-text="尚未添加视频文件夹。没有配套字幕的视频不会产生条目。"
+          :icon="Video"
+          :is-rebuilding="isRebuilding"
+          :on-add="browseVideoDir"
+          :on-remove="removeVideoDir"
+        />
+      </div>
+    </section>
+
+    <WebDavSourcesPanel
+      v-if="onUpdateWebdavSources && onRemoveWebdavSource"
+      :sources="webdavSources ?? []"
+      :persisted-sources="persistedWebdavSources ?? []"
+      :is-rebuilding="isRebuilding"
+      :on-update-sources="onUpdateWebdavSources"
+      :on-remove-source="onRemoveWebdavSource"
+    />
+
+    <LibrarySaveBar :summary="librarySummary" :is-rebuilding="isRebuilding" :on-apply="onApplyLibraryPath" />
 
     <!-- ═══════════════════ 释义词典 ═══════════════════ -->
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
@@ -345,22 +271,28 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { FileText, FolderOpen, Plus, Video, X } from '@lucide/vue';
+import { FileText, FolderOpen, Video } from '@lucide/vue';
 import AnkiSettingsPanel from './anki/AnkiSettingsPanel.vue';
 import DictionaryManager from './DictionaryManager.vue';
+import DirectoryRootList from './DirectoryRootList.vue';
+import LibrarySaveBar from './LibrarySaveBar.vue';
 import TokenizerDictionaryPanel from './TokenizerDictionaryPanel.vue';
 import TtsSettingsPanel from './TtsSettingsPanel.vue';
+import WebDavSourcesPanel from './WebDavSourcesPanel.vue';
 import { ClearInputButton } from './ui/input';
 import { Slider } from './ui/slider';
 import { Switch } from './ui/switch';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
+import type { WebDavSourceView } from '@shared/types/webdav.js';
 
 interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
   /** 视频目录（ADR-0027 §4）。接线未到位时缺省为空列表。 */
   videoDirs?: string[];
+  webdavSources?: WebDavSourceView[];
+  persistedWebdavSources?: WebDavSourceView[];
   isRebuilding: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -385,6 +317,8 @@ interface Props {
   onRemoveLyricsDir: (index: number) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
+  onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
+  onRemoveWebdavSource?: (sourceId: string) => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
   onUpdateSearchHistoryLimit: (v: number) => void;
@@ -405,6 +339,20 @@ const clearAndPersist = (update: (value: string) => void) => {
 
 /** 视频目录列表：prop 缺省（接线未完成）时按空列表渲染，避免模板里到处判空。 */
 const videoDirList = computed(() => props.videoDirs ?? []);
+const browseVideoDir = () => props.onBrowseVideoDir?.();
+const removeVideoDir = (index: number) => props.onRemoveVideoDir?.(index);
+
+const librarySummary = computed(() => {
+  const parts = [
+    `${props.audioDirs.length} 个音频文件夹`,
+    `${props.lyricsDirs.length} 个歌词文件夹`,
+    `${videoDirList.value.length} 个视频文件夹`
+  ];
+  if ((props.webdavSources?.length ?? 0) > 0) {
+    parts.push(`${props.webdavSources?.length} 个 WebDAV 来源`);
+  }
+  return parts.join(' · ');
+});
 
 /** dB 读数：正数带 `+`，零与负数不带（`0.0 dB` / `+2.5 dB` / `-6.0 dB`）。一位小数 = 0.5 dB 步进的真实精度。 */
 const formatTrimDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;

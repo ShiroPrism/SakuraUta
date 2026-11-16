@@ -1,6 +1,7 @@
 import { ref, watch, onBeforeUnmount } from 'vue';
 
 import type { TtsEngineId, TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import type { WebDavSourceView } from '@shared/types/webdav.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 interface RebuildProgress {
@@ -18,6 +19,7 @@ interface LoadSettingsPayload {
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
+  webdavSources?: WebDavSourceView[];
   /** TTS 设置（settings.json `tts` 节的归一化形状），随 `/api/settings` 一并下发。 */
   tts?: TtsSettings;
   rebuildInProgress?: boolean;
@@ -52,6 +54,7 @@ interface UpdateLibraryPayload {
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
+  webdavSources?: WebDavSourceView[];
 }
 
 interface UseSettingsOptions {
@@ -65,6 +68,58 @@ const TTS_ENGINE_IDS: readonly TtsEngineId[] = ['voicevox', 'edge'];
 
 const isTtsEngineId = (value: unknown): value is TtsEngineId =>
   typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
+
+function normalizeWebDavSources(value: unknown): WebDavSourceView[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (typeof item !== 'object' || item === null || Array.isArray(item)) {
+      return [];
+    }
+    const source = item as Partial<WebDavSourceView>;
+    if (
+      typeof source.id !== 'string' ||
+      typeof source.label !== 'string' ||
+      typeof source.baseUrl !== 'string' ||
+      typeof source.username !== 'string' ||
+      typeof source.hasPassword !== 'boolean' ||
+      !Array.isArray(source.roots)
+    ) {
+      return [];
+    }
+    const roots = source.roots.flatMap((root) =>
+      typeof root === 'object' &&
+      root !== null &&
+      typeof (root as { remotePath?: unknown }).remotePath === 'string' &&
+      typeof (root as { enabled?: unknown }).enabled === 'boolean'
+        ? [
+            {
+              remotePath: String((root as { remotePath: string }).remotePath),
+              enabled: Boolean((root as { enabled: boolean }).enabled)
+            }
+          ]
+        : []
+    );
+    return [
+      {
+        id: source.id,
+        label: source.label,
+        baseUrl: source.baseUrl,
+        username: source.username,
+        hasPassword: source.hasPassword,
+        roots
+      }
+    ];
+  });
+}
+
+function cloneWebDavSources(sources: WebDavSourceView[]): WebDavSourceView[] {
+  return sources.map((source) => ({
+    ...source,
+    roots: source.roots.map((root) => ({ ...root }))
+  }));
+}
 
 /** TTS 设置的默认值（与主进程 `workspaceConfig` 的口径一致：新装默认在线 edge-tts、端口 50021、语速 1.0）。 */
 const DEFAULT_TTS_SETTINGS: TtsSettings = {
@@ -113,6 +168,10 @@ export function useSettings(options: UseSettingsOptions) {
    * 「至少一个」的校验刻意不同（见 applyLibraryPath）。
    */
   const settingsVideoDirs = ref<string[]>([]);
+  const settingsWebDavSources = ref<WebDavSourceView[]>([]);
+  const persistedWebDavSources = ref<WebDavSourceView[]>([]);
+  const removedWebDavSourceIds = ref<string[]>([]);
+  const pendingWebDavPasswords = new Map<string, string>();
   const isRebuilding = ref(false);
   const rebuildStatus = ref<RebuildProgress>({
     totalSongs: 0,
@@ -186,6 +245,10 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.videoDirs)) {
         settingsVideoDirs.value = payload.videoDirs.filter((v) => typeof v === 'string' && v.trim());
       }
+      settingsWebDavSources.value = normalizeWebDavSources(payload.webdavSources);
+      persistedWebDavSources.value = cloneWebDavSources(settingsWebDavSources.value);
+      removedWebDavSourceIds.value = [];
+      pendingWebDavPasswords.clear();
       if (payload.tts) {
         ttsSettings.value = normalizeTtsSettings(payload.tts);
       }
@@ -227,6 +290,14 @@ export function useSettings(options: UseSettingsOptions) {
 
     // 视频目录可以为空（不扫视频）；只有非空时才由后端校验「绝对路径 + 可访问」。
     const videoDirs = settingsVideoDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
+    const webdavSources = settingsWebDavSources.value.map((source) => ({
+      id: source.id,
+      label: source.label,
+      baseUrl: source.baseUrl,
+      username: source.username,
+      ...(pendingWebDavPasswords.has(source.id) ? { password: pendingWebDavPasswords.get(source.id) } : {}),
+      roots: source.roots
+    }));
 
     isRebuilding.value = true;
     options.clearError();
@@ -234,7 +305,9 @@ export function useSettings(options: UseSettingsOptions) {
       const payload = await apiPost<UpdateLibraryPayload>('/api/settings/library', '更新路径', {
         audioDirs,
         lyricsDirs,
-        videoDirs
+        videoDirs,
+        webdavSources,
+        removedWebdavSourceIds: removedWebDavSourceIds.value
       });
 
       if (Array.isArray(payload.audioDirs)) {
@@ -246,6 +319,12 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.videoDirs)) {
         settingsVideoDirs.value = payload.videoDirs;
       }
+      if (Array.isArray(payload.webdavSources)) {
+        settingsWebDavSources.value = normalizeWebDavSources(payload.webdavSources);
+      }
+      persistedWebDavSources.value = cloneWebDavSources(settingsWebDavSources.value);
+      removedWebDavSourceIds.value = [];
+      pendingWebDavPasswords.clear();
       options.persistUiSettings();
     } catch (updateError) {
       // `apiErrorMessage` 取到的正是 `validateLibraryPaths` 那六条曲库路径文案
@@ -338,6 +417,28 @@ export function useSettings(options: UseSettingsOptions) {
     options.persistUiSettings();
   };
 
+  const updateWebDavSources = (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null> = {}) => {
+    settingsWebDavSources.value = sources;
+    for (const [sourceId, password] of Object.entries(passwordUpdates)) {
+      if (password === null) {
+        pendingWebDavPasswords.delete(sourceId);
+      } else {
+        pendingWebDavPasswords.set(sourceId, password);
+      }
+    }
+    removedWebDavSourceIds.value = removedWebDavSourceIds.value.filter(
+      (id) => !sources.some((source) => source.id === id)
+    );
+  };
+
+  const removeWebDavSource = (sourceId: string) => {
+    settingsWebDavSources.value = settingsWebDavSources.value.filter((source) => source.id !== sourceId);
+    pendingWebDavPasswords.delete(sourceId);
+    if (!removedWebDavSourceIds.value.includes(sourceId)) {
+      removedWebDavSourceIds.value = [...removedWebDavSourceIds.value, sourceId];
+    }
+  };
+
   /**
    * TTS 设置的写入（patch 语义，任意子集；独立于 `/api/settings/library`，**不触发重建**）。
    * 回包是服务端归一化后的最新值，直接覆盖本地 `ttsSettings`。返回值供调用方决定要不要
@@ -378,6 +479,8 @@ export function useSettings(options: UseSettingsOptions) {
     settingsAudioDirs,
     settingsLyricsDirs,
     settingsVideoDirs,
+    settingsWebDavSources,
+    persistedWebDavSources,
     isRebuilding,
     rebuildStatus,
     ankiConnectUrl,
@@ -392,6 +495,8 @@ export function useSettings(options: UseSettingsOptions) {
     removeAudioDir,
     removeLyricsDir,
     removeVideoDir,
+    updateWebDavSources,
+    removeWebDavSource,
     loadBackendSettings,
     loadRebuildStatus,
     startRebuildPolling,

@@ -510,6 +510,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           lyricsDirs: settings.settingsLyricsDirs.value,
           // 视频目录（C1 已把 `SettingsPanel` 的输入面写好，这里只是把它接通）
           videoDirs: settings.settingsVideoDirs.value,
+          webdavSources: settings.settingsWebDavSources.value,
+          persistedWebdavSources: settings.persistedWebDavSources.value,
           isRebuilding: settings.isRebuilding.value,
           searchHistoryLimit: search.searchHistoryLimit.value,
           recordNoResultSearchHistory: search.recordNoResultSearchHistory.value,
@@ -535,6 +537,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onRemoveLyricsDir: settings.removeLyricsDir,
           onBrowseVideoDir: settings.browseVideoDir,
           onRemoveVideoDir: settings.removeVideoDir,
+          onUpdateWebdavSources: settings.updateWebDavSources,
+          onRemoveWebdavSource: settings.removeWebDavSource,
           onApplySearchHistoryLimit: search.applySearchHistoryLimit,
           onPersist: shell.persistUiSettings,
           'onUpdate:searchHistoryLimit': shell.onUpdateSearchHistoryLimit,

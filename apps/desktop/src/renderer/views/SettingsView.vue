@@ -7,6 +7,8 @@
           :audio-dirs="audioDirs"
           :lyrics-dirs="lyricsDirs"
           :video-dirs="videoDirs"
+          :webdav-sources="webdavSources"
+          :persisted-webdav-sources="persistedWebdavSources"
           :is-rebuilding="isRebuilding"
           :search-history-limit="searchHistoryLimit"
           :record-no-result-search-history="recordNoResultSearchHistory"
@@ -28,6 +30,8 @@
           :on-remove-lyrics-dir="onRemoveLyricsDir"
           :on-browse-video-dir="onBrowseVideoDir"
           :on-remove-video-dir="onRemoveVideoDir"
+          :on-update-webdav-sources="onUpdateWebdavSources"
+          :on-remove-webdav-source="onRemoveWebdavSource"
           :on-apply-search-history-limit="onApplySearchHistoryLimit"
           :on-persist="onPersist"
           :on-update-search-history-limit="(v) => $emit('update:searchHistoryLimit', v)"
@@ -49,6 +53,7 @@ import SettingsPanel from '../components/SettingsPanel.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import type { WebDavSourceView } from '@shared/types/webdav.js';
 
 type ThemeMode = 'dark' | 'light';
 
@@ -60,6 +65,8 @@ interface Props {
    * 在这条接线到位前保持可选（缺省即「不扫视频」），避免出现缺 prop 的运行时告警。
    */
   videoDirs?: string[];
+  webdavSources?: WebDavSourceView[];
+  persistedWebdavSources?: WebDavSourceView[];
   isRebuilding: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -82,6 +89,8 @@ interface Props {
   onRemoveLyricsDir: (dir: string) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
+  onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
+  onRemoveWebdavSource?: (sourceId: string) => void;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
 }

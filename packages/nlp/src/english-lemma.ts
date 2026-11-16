@@ -5,6 +5,8 @@ import { ENGLISH_CLITIC_BASES, lemmaPosForUniversalPos, type EnglishLemmaPos } f
 
 interface NodeLemmatizer {
   only_lemmas(word: string, pos: EnglishLemmaPos): string[];
+  wordlists?: Record<string, Record<string, string>>;
+  exceptions?: Record<string, Record<string, string>>;
 }
 
 // node-lemmatizer 是未带类型声明的 CJS 包；本地接口只描述实际使用的 API，
@@ -13,6 +15,22 @@ const require = createRequire(import.meta.url);
 const lemmatizer = require('node-lemmatizer') as NodeLemmatizer;
 
 const LEMMA_POS_ORDER: readonly EnglishLemmaPos[] = ['noun', 'verb', 'adj', 'adv'];
+
+/**
+ * 该词是否在 node-lemmatizer 的英语 WordNet 词表 / 不规则表里。
+ *
+ * 这是“像不像英语”的唯一词表判据：`love / build / you` 等已知词保留原文；
+ * `taberu / kawaii` 等不在英语词表里的拉丁串仍按日语 romaji 处理。
+ */
+export function isKnownEnglishWord(surface: string): boolean {
+  const normalized = surface.trim().toLowerCase();
+  if (!normalized || !/[a-z]/i.test(normalized)) {
+    return false;
+  }
+  return LEMMA_POS_ORDER.some((pos) =>
+    Boolean(lemmatizer.wordlists?.[pos]?.[normalized] || lemmatizer.exceptions?.[pos]?.[normalized])
+  );
+}
 
 function safeOnlyLemmas(word: string, pos: EnglishLemmaPos): string[] {
   try {

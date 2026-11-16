@@ -53,16 +53,19 @@ function type(search, value) {
   search.onSearchInput({ target: input });
 }
 
-test('默认词汇模式；原文模式不做 WanaKana，切回恢复原始输入', () => {
+test('默认词汇模式；输入框保留原文，原文模式切回恢复原始输入', () => {
   const search = makeSearch();
   assert.equal(search.searchMode.value, 'vocabulary');
 
   type(search, 'taberu');
-  assert.equal(search.searchQuery.value, 'たべる', '词汇模式保留现有 IME 归一化');
+  assert.equal(search.searchQuery.value, 'taberu', '词汇模式输入框不再改写为假名');
+
+  type(search, 'love');
+  assert.equal(search.searchQuery.value, 'love', '英语输入必须原样保留');
 
   search.setSearchMode('raw');
   assert.equal(search.searchMode.value, 'raw');
-  assert.equal(search.searchQuery.value, 'taberu', '原文模式恢复用户原始输入');
+  assert.equal(search.searchQuery.value, 'love', '原文模式恢复用户原始输入');
 
   type(search, '你好');
   assert.equal(search.searchQuery.value, '你好', '原文模式不做转换');

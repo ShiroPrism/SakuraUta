@@ -432,6 +432,8 @@ export {
 
 // English linguistics: tokenizer / UPOS / inflection lemma / query candidates (ADR-0063)
 export { ENGLISH_TOKENIZER_ENGINE_ID, analyzeEnglish, collectEnglishLemmaCandidates } from './english-analyzer.js';
+export { isKnownEnglishWord } from './english-lemma.js';
+export { isEnglishFunctionWordPos } from './english-pos.js';
 export { tokenizeEnglish } from './en-tokenizer.js';
 
 // Kanji variant expansion for cross-IME search (ADR-0009)

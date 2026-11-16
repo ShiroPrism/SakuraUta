@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { executeSearch } from '../src/main/services/searchEngine.ts';
 
-const token = (surface, base, pos) => ({ surface, base, pos, lang: 'ja' });
+const token = (surface, base, pos, lang = 'ja') => ({ surface, base, pos, lang });
 
 function makeAnalyzer(tokens) {
   return {
@@ -52,4 +52,24 @@ test('executeSearch 对词典形查询传自身词典形', async () => {
   for (const call of service.calls) {
     assert.deepEqual(call.options.primaryBaseForms, ['壊す']);
   }
+});
+
+test('executeSearch：英语查询保留原文，不把 love 改写成假名', async () => {
+  const analyzer = {
+    async analyze(text) {
+      return text === 'love' ? [token('love', 'love', 'NOUN', 'en')] : [token(text, text, '名詞-一般', 'ja')];
+    },
+    async analyzeForSearch(text) {
+      return { routed: await this.analyze(text), jaPath: null };
+    }
+  };
+  const service = makeService();
+
+  const response = await executeSearch('love', analyzer, service);
+
+  assert.equal(response.query.originalWord, 'love');
+  assert.equal(response.query.word, 'love');
+  assert.equal(response.query.normalizedByWanakana, false);
+  assert.ok(service.calls.length > 0);
+  assert.ok(service.calls[0].terms.includes('love'));
 });

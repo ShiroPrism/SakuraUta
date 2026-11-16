@@ -1,5 +1,4 @@
 import { computed, ref, shallowRef, type Ref } from 'vue';
-import { isJapanese, toKana } from 'wanakana';
 import {
   SEARCH_PAGE_DEFAULT_HITS,
   SEARCH_PAGE_MAX_HITS,
@@ -30,7 +29,10 @@ const SEARCH_HISTORY_KEY = 'okashi:search-history:v2';
 export function useSearch(options: UseSearchOptions) {
   const searchQuery = ref('');
   const searchMode = ref<SearchMode>('vocabulary');
-  /** 用户键盘输入的原始字符串；词汇模式显示归一化结果，原文模式原样显示/提交。 */
+  /**
+   * 用户键盘输入的原始字符串。输入框始终原样显示用户输入（不做日语 romaji→假名转换）：
+   * 英语 `love / build` 与日语 `たべる` 都不会被改写；romaji 归一化只在主进程搜索链路里做。
+   */
   const rawSearchInput = ref('');
   // 结果集只做整批替换，不做深层变更；用 shallowRef 避免数万条命中被深层代理。
   const results = shallowRef<GroupedSearchResult[]>([]);
@@ -74,16 +76,6 @@ export function useSearch(options: UseSearchOptions) {
     hasMore.value = payload.page.hasMore;
     revision.value = payload.page.revision;
   };
-
-  const normalizeSearchInputForDisplay = (text: string, mode: SearchMode = searchMode.value) => {
-    if (!text || mode === 'raw') {
-      return text;
-    }
-    return isJapanese(text) ? text : toKana(text, { IMEMode: true });
-  };
-
-  const displayValueForMode = (text: string, mode: SearchMode): string =>
-    mode === 'raw' ? text : normalizeSearchInputForDisplay(text, mode);
 
   /** 当前模式的词列表；保留可写 setter 供 App.vue 的异常恢复清空当前模式。 */
   const searchHistory = computed<string[]>({
@@ -165,7 +157,7 @@ export function useSearch(options: UseSearchOptions) {
 
   const setDisplayedSearchQuery = (text: string) => {
     rawSearchInput.value = text;
-    searchQuery.value = displayValueForMode(text, searchMode.value);
+    searchQuery.value = text;
   };
 
   const onSearchInput = (event: Event) => {
@@ -175,7 +167,7 @@ export function useSearch(options: UseSearchOptions) {
     }
 
     rawSearchInput.value = target.value;
-    searchQuery.value = displayValueForMode(target.value, searchMode.value);
+    searchQuery.value = target.value;
   };
 
   const clearSearchQuery = () => {
@@ -195,7 +187,7 @@ export function useSearch(options: UseSearchOptions) {
     queryMeta.value = null;
     hasSearched.value = false;
     resetPagingState();
-    searchQuery.value = displayValueForMode(rawSearchInput.value, mode);
+    searchQuery.value = rawSearchInput.value;
   };
 
   const runSearchFromHistory = async (word: string) => {
@@ -346,8 +338,8 @@ export function useSearch(options: UseSearchOptions) {
       return;
     }
 
-    // 原文模式提交原始输入；词汇模式提交已归一化的显示值（保留现有 IME 行为）。
-    const word = (searchMode.value === 'raw' ? rawSearchInput.value : searchQuery.value).trim();
+    // 两种模式都提交用户原文；romaji 归一化只在主进程按英语 / 日语判据执行。
+    const word = rawSearchInput.value.trim();
     if (!word) {
       return;
     }

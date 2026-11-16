@@ -46,7 +46,8 @@ import { isRecallContentPos } from '@okashi/core';
 import { expandJapaneseVerbForms, type Token } from './index.js';
 import { analyzeEnglish } from './english-analyzer.js';
 import { expandKanjiVariants } from './kanji-variants.js';
-import { collectEnglishLemmaCandidates } from './english-lemma.js';
+import { collectEnglishLemmaCandidates, isKnownEnglishWord } from './english-lemma.js';
+import { isEnglishFunctionWordPos } from './english-pos.js';
 import type { SearchAnalysis } from './lindera-analyzer.js';
 import { containsHan, containsHangul, containsLatin, isLikelyJapaneseText } from './language.js';
 import { normalizeJapaneseInput, type NormalizedJapaneseInput } from './normalize.js';
@@ -195,14 +196,22 @@ export async function buildSearchCandidates(
 
   const trimmed = input.trim();
   const originalEnglishTokens = containsLatin(trimmed) ? analyzeEnglish(trimmed) : [];
-  const hasEnglishInflection = originalEnglishTokens.some(
-    (token) => token.base.trim().toLowerCase() !== token.surface.trim().toLowerCase()
-  );
+  // 英语判据：功能词（you / the / and）、WordNet 已知词（love / build），
+  // 或任何屈折形（built / better）。三者都是明确英语，不得走日语 romaji 归一化。
+  const isEnglishInput =
+    originalEnglishTokens.length > 0 &&
+    originalEnglishTokens.some(
+      (token) =>
+        isEnglishFunctionWordPos(token.pos) ||
+        isKnownEnglishWord(token.surface) ||
+        isKnownEnglishWord(token.base) ||
+        token.base.trim().toLowerCase() !== token.surface.trim().toLowerCase()
+    );
 
   // 归一化：hangul 守卫优先（绕过 wanakana）；normalizeRomaji=false 时恒等
   // （CLI 现状：不做 romaji 归一化，三字段即 trimmed 输入）。
   const normalizedRaw: NormalizedJapaneseInput =
-    normalizeRomaji && !(hangulGuard && containsHangul(trimmed)) && !hasEnglishInflection
+    normalizeRomaji && !(hangulGuard && containsHangul(trimmed)) && !isEnglishInput
       ? normalizeJapaneseInput(input)
       : { originalWord: trimmed, normalizedWord: trimmed, hiraganaWord: trimmed, normalizedByWanakana: false };
   // wanakana 对英语常产生「ぶいld」这类半转换结果；只要结果里仍有拉丁字母，

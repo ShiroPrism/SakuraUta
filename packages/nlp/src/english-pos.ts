@@ -15,6 +15,23 @@ export function isEnglishPunctuationPos(pos: string): boolean {
   return pos === 'PUNCT' || pos === 'SYM';
 }
 
+/**
+ * 英语功能词词性。它们通常不在 WordNet 词表里（you / the / and / they），
+ * 但仍是明确的英语输入，不能走日语 romaji→假名归一化。
+ */
+export function isEnglishFunctionWordPos(pos: string): boolean {
+  return (
+    pos === 'PRON' ||
+    pos === 'DET' ||
+    pos === 'AUX' ||
+    pos === 'ADP' ||
+    pos === 'CCONJ' ||
+    pos === 'SCONJ' ||
+    pos === 'PART' ||
+    pos === 'INTJ'
+  );
+}
+
 /** UPOS → node-lemmatizer 支持的词性；功能词返回 null。 */
 export function lemmaPosForUniversalPos(pos: string): EnglishLemmaPos | null {
   switch (pos) {

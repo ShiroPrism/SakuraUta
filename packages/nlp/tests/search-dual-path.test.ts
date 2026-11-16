@@ -88,6 +88,22 @@ test('英语查询候选：展开屈折 lemma，不改变日语 wordLayer', asyn
   assert.ok(saw.candidates.includes('saw') && saw.candidates.includes('see'));
 });
 
+test('拉丁输入：常见英语保留原文，日语 romaji 仍归一化为假名', async () => {
+  const analyzer = new LinderaAnalyzer({ dictDir });
+
+  for (const word of ['love', 'you', 'build', 'built']) {
+    const built = await buildSearchCandidates(word, analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+    assert.equal(built.normalized.normalizedWord, word, `${word} 不得被改写为假名`);
+    assert.equal(built.normalized.normalizedByWanakana, false);
+    assert.equal(built.candidates.includes(word), true);
+  }
+
+  const taberu = await buildSearchCandidates('taberu', analyzer, SEARCH_CANDIDATE_PRESETS.desktop);
+  assert.equal(taberu.normalized.normalizedWord, 'たべる', '日语 romaji 仍走假名归一化');
+  assert.equal(taberu.normalized.normalizedByWanakana, true);
+  assert.ok(taberu.candidates.includes('たべる'));
+});
+
 test(
   'narrowCandidates：去掉单字 token 派生项，但保留 wordLayer 与跨形候选',
   { skip: !hasBothDicts && 'missing dictionaries' },

@@ -1,6 +1,14 @@
+export const WEBDAV_ROOT_ROLES = ['video', 'subtitle'] as const;
+export type WebDavRootRole = (typeof WEBDAV_ROOT_ROLES)[number];
+
+export function isWebDavRootRole(value: unknown): value is WebDavRootRole {
+  return typeof value === 'string' && (WEBDAV_ROOT_ROLES as readonly string[]).includes(value);
+}
+
 export interface WebDavSourceRoot {
   remotePath: string;
   enabled: boolean;
+  roles: WebDavRootRole[];
 }
 
 export interface WebDavSource {
@@ -87,7 +95,10 @@ export function isWebDavSource(value: unknown): value is WebDavSource {
         root !== null &&
         typeof (root as WebDavSourceRoot).remotePath === 'string' &&
         (root as WebDavSourceRoot).remotePath.startsWith('/') &&
-        typeof (root as WebDavSourceRoot).enabled === 'boolean'
+        typeof (root as WebDavSourceRoot).enabled === 'boolean' &&
+        Array.isArray((root as WebDavSourceRoot).roles) &&
+        (root as WebDavSourceRoot).roles.length > 0 &&
+        (root as WebDavSourceRoot).roles.every(isWebDavRootRole)
     )
   );
 }

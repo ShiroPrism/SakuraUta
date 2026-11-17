@@ -160,14 +160,17 @@ export function isMediaKind(value: unknown): value is MediaKind {
 export const VIDEO_SONG_ID_PREFIX = 'video:';
 
 export {
+  WEBDAV_ROOT_ROLES,
   WEBDAV_VIDEO_SONG_ID_PREFIX,
   buildWebDavVideoSongId,
   isWebDavSource,
+  isWebDavRootRole,
   isWebDavVideoSongId,
   normalizeWebDavBaseUrl,
   normalizeWebDavRemotePath,
   normalizeWebDavSourceId,
   parseWebDavVideoSongId,
+  type WebDavRootRole,
   type WebDavSource,
   type WebDavSourceRoot,
   type WebDavVideoSongId

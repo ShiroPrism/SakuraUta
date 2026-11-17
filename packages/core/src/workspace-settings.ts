@@ -21,6 +21,8 @@ export interface WorkspacePathSettings {
   lyricsDirs?: string[];
   /** 缺失或空数组 = 不扫视频（与「显式置空」同义，见 ADR-0027 §4）。 */
   videoDirs?: string[];
+  /** 独立字幕文件夹；缺省为空，不复制 videoDirs。视频同目录字幕由扫描器兜底。 */
+  subtitleDirs?: string[];
   dictionaryDbPath?: string;
 }
 
@@ -29,6 +31,7 @@ export interface RuntimeLibraryPaths {
   audioDirs?: string[] | null;
   lyricsDirs?: string[] | null;
   videoDirs?: string[] | null;
+  subtitleDirs?: string[] | null;
 }
 
 export interface ResolveWorkspacePathsInput {
@@ -43,6 +46,7 @@ export interface ResolvedWorkspacePaths {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
+  subtitleDirs: string[];
   dbPath: string;
   dictionaryDbPath: string;
 }
@@ -106,10 +110,16 @@ export function resolveWorkspacePaths(input: ResolveWorkspacePathsInput): Resolv
       : (nonEmpty(settings?.videoDirs) ?? envDirList(env, 'OKASHI_VIDEO_DIR') ?? []);
   const videoDirs = resolveDirs(root, videoSource);
 
+  const subtitleSource =
+    runtime.subtitleDirs !== null && runtime.subtitleDirs !== undefined
+      ? runtime.subtitleDirs
+      : (nonEmpty(settings?.subtitleDirs) ?? envDirList(env, 'OKASHI_SUBTITLE_DIR') ?? []);
+  const subtitleDirs = resolveDirs(root, subtitleSource);
+
   const dbPath = path.resolve(root, env.OKASHI_DB_PATH || DEFAULT_DB_RELATIVE_PATH);
 
   const rawDictionaryDbPath = env.OKASHI_DICTIONARY_DB_PATH?.trim() || settings?.dictionaryDbPath?.trim();
   const dictionaryDbPath = path.resolve(root, rawDictionaryDbPath || DEFAULT_DICTIONARY_DB_RELATIVE_PATH);
 
-  return { audioDirs, lyricsDirs, videoDirs, dbPath, dictionaryDbPath };
+  return { audioDirs, lyricsDirs, videoDirs, subtitleDirs, dbPath, dictionaryDbPath };
 }

@@ -156,7 +156,7 @@
       :shadow-active-key="shadowActiveKey"
       :shadow-pending-key="shadowPendingKey"
       :shadow-playback-time="shadowPlaybackTime"
-      :tokenization-pinned-line-time="tokenizationSync.metadataPinnedTokenLineTime"
+      :tokenization-pinned-line-time="tokenizationPinnedLineTime"
       :shadow-is-looping="shadowIsLooping"
       :format-time="formatTime"
       :set-lyrics-container-ref="setLyricsContainerRef"
@@ -217,6 +217,19 @@
     />
   </div>
 </template>
+
+<script lang="ts">
+/**
+ * App.vue 是组合根。Vue HMR 替换根组件时会重建 setup 状态，但旧根实例的 DOM/副作用
+ * 可能残留，开发态会出现“可见 DOM 与当前 App 状态分叉”。根组件更新直接整页刷新，
+ * 用一次受控重载换取单实例、单一状态的确定性。
+ */
+if (import.meta.hot) {
+  import.meta.hot.accept(() => {
+    window.location.reload();
+  });
+}
+</script>
 
 <script setup lang="ts">
 /**
@@ -698,6 +711,8 @@ const tokenizationSync = useTokenizationSync({
   shadowRequestedSegmentStart: shadow.shadowRequestedSegmentStart,
   shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart
 });
+/** 模板只自动解包顶层 ref；嵌套在 composable 返回对象里的 ref 必须提到顶层。 */
+const tokenizationPinnedLineTime = tokenizationSync.metadataPinnedTokenLineTime;
 
 /**
  * 释义暂停（ADR-0034）的三路接线。

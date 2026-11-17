@@ -1924,7 +1924,9 @@ test('块试听逐行同步：shadowPlaybackTime 驱动右侧当前句与 phrase
   assert.match(overlaySource, /:pinned-preview-line-time="tokenizationPinnedLineTime"/);
   assert.match(appSource, /shadowPlaybackTime: shadow\.shadowPlaybackTime/);
   assert.match(appSource, /:shadow-playback-time="shadowPlaybackTime"/);
-  assert.match(appSource, /:tokenization-pinned-line-time="tokenizationSync\.metadataPinnedTokenLineTime"/);
+  assert.match(appSource, /const tokenizationPinnedLineTime = tokenizationSync\.metadataPinnedTokenLineTime/);
+  assert.match(appSource, /:tokenization-pinned-line-time="tokenizationPinnedLineTime"/);
+  assert.doesNotMatch(appSource, /:tokenization-pinned-line-time="tokenizationSync\.metadataPinnedTokenLineTime"/);
 });
 
 test('静态自动跟随：仅全部 active 块离屏时最小滚动，1500ms 手动窗内等待', () => {

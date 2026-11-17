@@ -1,0 +1,3 @@
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "检查 ref 解包与 App 单实例状态边界。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查 renderer 门禁与开发态 console 证据。"}
+{"file": ".trellis/tasks/11-17-dev-hmr-vue-warnings/research/dev-window-evidence.md", "reason": "检查修复是否覆盖双 App 实例与 tokenizationPinnedLineTime 警告。"}

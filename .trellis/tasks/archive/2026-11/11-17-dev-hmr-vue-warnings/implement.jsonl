@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "App.vue 顶层状态与嵌套 ref 的解包边界，以及 HMR 后状态归属。"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "NowPlayingOverlay 的 prop 契约与 App.vue 组合根绑定纪律。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 回归入口、console 证据与静态接线检查。"}
+{"file": ".trellis/tasks/11-17-dev-hmr-vue-warnings/research/dev-window-evidence.md", "reason": "本次开发窗口双 App 实例与 tokenizationPinnedLineTime 警告的现场证据。"}

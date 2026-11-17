@@ -1,0 +1,9 @@
+{"file": "docs/adr/0027-media-model-generalization.md", "reason": "视频条目身份、songId 命名空间与 media_kind 的既有边界；本次不得改变视频媒体身份规则。"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "字幕正文轨/译文轨与结束时间入库口径；跨来源配对不得改变只取正文轨的规则。"}
+{"file": "docs/adr/0030-index-schema-naming-conventions.md", "reason": "song_state 补列、读路径自愈与中性列名的迁移纪律。"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "索引族、唯一连接入口与业务通道边界；扫描重构不得引入第二套通道或抽象。"}
+{"file": "docs/adr/0062-webdav-video-source.md", "reason": "WebDAV 只读视频来源、字幕缓存与 Main Range 代理的既有决策；本次扩展字幕根但不改播放边界。"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引 / worker / schema / WebDAV 改动的实机与打包产物验证清单。"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨 core / main / worker / renderer 的数据契约与来源维度拆分。"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "设置页媒体库草稿态与 runtime/settings 的单一真相。"}
+{"file": ".trellis/tasks/11-17-video-subtitle-cross-source/research/video-subtitle-cross-source-preflight.md", "reason": "本期只做视频、WebDAV 不做音乐的外部证据与仓库现状、关键设计结论。"}

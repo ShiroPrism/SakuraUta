@@ -1,0 +1,8 @@
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "检查 WebDAV 字幕根、roles、缓存、删除豁免与打包产物回归。"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "检查视频 Range 播放、单句试听与字幕联动未被文本来源改动破坏。"}
+{"file": "docs/adr/0027-media-model-generalization.md", "reason": "检查视频 songId 身份与 media_kind 未被改变。"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "检查字幕正文轨、结束时间与译文轨规则未回归。"}
+{"file": "docs/adr/0062-webdav-video-source.md", "reason": "检查 WebDAV 视频 Range、认证、缓存与不可用来源豁免。"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查设置页交互、错误态与前端回归入口。"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查没有出现第三套字幕配对/路径基名实现。"}
+{"file": ".trellis/tasks/11-17-video-subtitle-cross-source/research/video-subtitle-cross-source-preflight.md", "reason": "检查实现没有越界到远程音乐，并覆盖预研列出的高风险点。"}

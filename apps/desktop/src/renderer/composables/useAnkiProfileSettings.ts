@@ -30,6 +30,9 @@ export interface AnkiProfileOption {
   kind: 'builtin' | 'custom';
 }
 
+/** 设置页连接区的一眼状态；目标 / 字段配置只在 connected 时出现。 */
+export type AnkiConnectionState = 'unconfigured' | 'checking' | 'connected' | 'disconnected';
+
 /** 设置页的一行：选中笔记类型的真实字段 + 当前模板 + 用途。 */
 export interface AnkiFieldRow {
   field: string;
@@ -61,6 +64,7 @@ export interface AnkiProfileSettingsController {
   validation: AnkiProfileValidation | null;
   validationError: string;
   catalogError: string;
+  connectionState: AnkiConnectionState;
   isLoading: boolean;
   syncAfterAdd: boolean;
   refresh: () => Promise<void>;
@@ -227,6 +231,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
   const catalogError = ref('');
   const isLoading = ref(false);
   const syncAfterAdd = ref(false);
+  let lastCatalogUrl = '';
 
   const activeProfile = computed<AnkiNoteTypeProfile | null>(() => {
     if (activeProfileId.value === 'custom') {
@@ -248,6 +253,15 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
   const decks = computed(() => catalog.value?.decks ?? []);
   const models = computed(() => catalog.value?.models.map((model) => model.name) ?? []);
   const fieldNames = computed(() => selectedModel.value?.fieldNames ?? []);
+  const connectionState = computed<AnkiConnectionState>(() => {
+    if (!options.connectUrl.value.trim()) {
+      return 'unconfigured';
+    }
+    if (isLoading.value) {
+      return 'checking';
+    }
+    return catalog.value ? 'connected' : 'disconnected';
+  });
   const fieldRows = computed<AnkiFieldRow[]>(() => {
     const profile = activeProfile.value;
     const templates = profile?.templates ?? {};
@@ -327,7 +341,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
   async function validateActive(): Promise<void> {
     const profile = activeProfile.value;
     const modelName = options.noteType.value.trim();
-    if (!profile || !modelName) {
+    if (!catalog.value || !profile || !modelName) {
       validation.value = null;
       validationError.value = '';
       return;
@@ -393,19 +407,28 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     catalogError.value = '';
     try {
       const url = options.connectUrl.value.trim();
+      if (url !== lastCatalogUrl) {
+        catalog.value = null;
+      }
       if (url) {
         try {
           catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', '读取 Anki 目录', { url });
+          lastCatalogUrl = url;
         } catch {
           // 启动早期 / AnkiConnect 短暂忙时可能瞬时失败；重试一次再报错。
           try {
             await new Promise((resolve) => setTimeout(resolve, 350));
             catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', '读取 Anki 目录', { url });
+            lastCatalogUrl = url;
           } catch (error) {
             catalog.value = null;
+            lastCatalogUrl = '';
             catalogError.value = apiErrorMessage(error, '无法读取 Anki 牌组 / 笔记类型');
           }
         }
+      } else {
+        catalog.value = null;
+        lastCatalogUrl = '';
       }
       builtinProfiles.value = await apiGet<AnkiNoteTypeProfile[]>('/api/anki/profiles', '读取内置 Anki 映射');
 
@@ -455,7 +478,12 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
         options.deckName.value = activeProfile.value.defaultDeck;
         options.persist();
       }
-      await validateActive();
+      if (catalog.value) {
+        await validateActive();
+      } else {
+        validation.value = null;
+        validationError.value = '';
+      }
     } catch (error) {
       catalogError.value = apiErrorMessage(error, '读取 Anki 信息失败');
     } finally {
@@ -593,6 +621,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     validation,
     validationError,
     catalogError,
+    connectionState,
     isLoading,
     syncAfterAdd,
     refresh,

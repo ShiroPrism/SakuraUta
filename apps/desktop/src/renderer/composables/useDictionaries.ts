@@ -21,6 +21,9 @@ export function useDictionaries() {
   const isLoading = ref(false);
   const isImporting = ref(false);
   const error = ref('');
+  const enabledPending = ref<Record<string, boolean>>({});
+
+  const isEnabledPending = (id: string): boolean => enabledPending.value[id] === true;
 
   const load = async (): Promise<void> => {
     isLoading.value = true;
@@ -78,11 +81,20 @@ export function useDictionaries() {
   };
 
   const setEnabled = async (id: string, enabled: boolean): Promise<void> => {
+    const dictionary = dictionaries.value.find((item) => item.id === id);
+    if (!dictionary) {
+      return;
+    }
+
+    // 列表是单行开关：先乐观更新当前行，避免用整表 loading 把盒子压塌再展开。
+    const previous = dictionary.enabled;
+    dictionary.enabled = enabled;
+    enabledPending.value[id] = true;
     error.value = '';
     try {
       await apiPost(`/api/dictionaries/${encodeURIComponent(id)}/enabled`, '更新词典', { enabled });
-      await load();
     } catch (updateError) {
+      dictionary.enabled = previous;
       error.value = `更新失败: ${
         updateError instanceof ApiError
           ? apiErrorMessage(updateError, '更新失败')
@@ -90,6 +102,8 @@ export function useDictionaries() {
             ? updateError.message
             : '未知错误'
       }`;
+    } finally {
+      delete enabledPending.value[id];
     }
   };
 
@@ -114,6 +128,7 @@ export function useDictionaries() {
     isLoading,
     isImporting,
     error,
+    isEnabledPending,
     load,
     importZip,
     pickAndImport,

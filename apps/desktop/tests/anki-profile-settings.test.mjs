@@ -174,3 +174,44 @@ test('控制器：切换模型命中内置则选中，不命中则生成无 lang
     wrap: 'b'
   });
 });
+
+test('控制器：连接状态区分未设置 / 未连接 / 已连接 / 连接中', () => {
+  installLocalStorage();
+  const connectUrl = ref('');
+  const controller = useAnkiProfileSettings({
+    connectUrl,
+    deckName: ref(''),
+    noteType: ref(''),
+    persist: () => {}
+  });
+
+  assert.equal(controller.connectionState, 'unconfigured');
+
+  connectUrl.value = 'http://127.0.0.1:8765';
+  assert.equal(controller.connectionState, 'disconnected');
+
+  controller.catalog = { decks: [], models: [] };
+  assert.equal(controller.connectionState, 'connected');
+
+  controller.isLoading = true;
+  assert.equal(controller.connectionState, 'checking');
+});
+
+test('控制器：清空地址后刷新会丢掉旧目录，不把旧连接当成可用', async () => {
+  installLocalStorage();
+  globalThis.fetch = async () => ({ ok: true, json: async () => [] });
+
+  const connectUrl = ref('');
+  const controller = useAnkiProfileSettings({
+    connectUrl,
+    deckName: ref(''),
+    noteType: ref(''),
+    persist: () => {}
+  });
+  controller.catalog = { decks: ['Default'], models: [] };
+  assert.equal(controller.connectionState, 'unconfigured');
+
+  await controller.refresh();
+  assert.equal(controller.catalog, null);
+  assert.equal(controller.connectionState, 'unconfigured');
+});

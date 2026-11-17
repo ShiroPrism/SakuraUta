@@ -21,6 +21,7 @@ const librarySection = read(settingsComponents, 'SettingsLibrarySection.vue');
 const dictionarySection = read(settingsComponents, 'SettingsDictionarySection.vue');
 const voiceSection = read(settingsComponents, 'SettingsVoiceSection.vue');
 const ankiSection = read(settingsComponents, 'SettingsAnkiSection.vue');
+const ankiPanel = read(renderer, 'components', 'anki', 'AnkiSettingsPanel.vue');
 const generalSection = read(settingsComponents, 'SettingsGeneralSection.vue');
 const bindings = read(renderer, 'composables', 'useViewBindings.ts');
 
@@ -240,4 +241,25 @@ test('Anki 设置只有单一全局目标，不出现语言 Tab / 双 controller
     /ankiProfileSettingsJa|ankiProfileSettingsEn|anki-profile-settings-ja|anki-profile-settings-en/
   );
   assert.doesNotMatch(ankiSection, /<Tabs|TabsList|语言|Japanese|English/);
+});
+
+test('Anki 未连接时先显示状态与连接引导，目标 / 字段配置只在连接后出现', () => {
+  assert.match(ankiSection, /role="status"/);
+  assert.match(ankiSection, /v-if="!isConnected"/);
+  assert.match(ankiSection, /<AnkiSettingsPanel v-else/);
+  assert.match(ankiSection, /无法连接 AnkiConnect/);
+  assert.match(ankiSection, /技术详情/);
+  assert.match(ankiSection, /https:\/\/docs\.ankiweb\.net\//);
+  assert.match(ankiSection, /https:\/\/apps\.ankiweb\.net\//);
+  assert.match(ankiSection, /https:\/\/ankiweb\.net\/shared\/info\/2055492159/);
+  assert.doesNotMatch(ankiSection, /foosoft\.net\/projects\/anki-connect/);
+  assert.match(ankiPanel, /:disabled="anki\.isLoading"/);
+  assert.doesNotMatch(ankiPanel, /刷新 Anki 数据/);
+});
+
+test('搜索历史上限失焦自动保存，不再显示应用按钮', () => {
+  assert.match(generalSection, /@blur="onApplySearchHistoryLimit"/);
+  assert.match(generalSection, /移出输入框自动保存/);
+  assert.doesNotMatch(generalSection, /@click="onApplySearchHistoryLimit"/);
+  assert.doesNotMatch(generalSection, />\s*应用\s*</);
 });

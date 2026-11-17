@@ -102,23 +102,21 @@
         </div>
         <p v-if="portError" class="mt-1.5 text-xs text-[var(--ok-danger)]" role="alert">{{ portError }}</p>
         <p v-if="!activeRow.online" class="mt-1.5 text-xs text-[var(--ok-text-secondary)]">
-          请先启动 VOICEVOX，然后点「检测」。
+          请先启动 VOICEVOX，然后点「检测」，模型与 CPU/GPU 由客户端管理。
         </p>
         <p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[var(--ok-text-muted)]">
-          <span>模型与 CPU/GPU 由客户端管理</span>
-          <span aria-hidden="true">·</span>
           <a
-            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[var(--ok-brand-text)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]"
             href="https://voicevox.hiroshiba.jp/"
             target="_blank"
             rel="noreferrer"
           >
             <Globe class="size-3.5" aria-hidden="true" />
-            官网
+            VOICEVOX 官网
           </a>
           <span aria-hidden="true">·</span>
           <a
-            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1 py-0.5 text-[var(--ok-brand-text)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]"
             href="https://github.com/VOICEVOX/voicevox"
             target="_blank"
             rel="noreferrer"

@@ -3,18 +3,13 @@
     <div>
       <div class="mb-3 flex items-center justify-between gap-2">
         <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">目标</h4>
-        <button
-          type="button"
-          class="h-8 shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] text-[var(--ok-text-secondary)] transition-colors hover:text-[var(--ok-text-primary)] disabled:opacity-50"
-          :disabled="anki.isLoading"
-          @click="anki.refresh"
-        >
-          {{ anki.isLoading ? '读取中…' : '刷新 Anki 数据' }}
-        </button>
+        <p class="text-xs text-[var(--ok-text-muted)]">
+          {{ anki.decks.length }} 个牌组 · {{ anki.models.length }} 个笔记类型
+        </p>
       </div>
       <div class="mb-3">
         <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">内置卡组</label>
-        <Select :model-value="anki.activeProfileId" @update:model-value="onProfileChange">
+        <Select :model-value="anki.activeProfileId" :disabled="anki.isLoading" @update:model-value="onProfileChange">
           <SelectTrigger
             class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
           >
@@ -33,7 +28,7 @@
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
           <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标牌组</label>
-          <Select :model-value="anki.deckName" @update:model-value="onDeckChange">
+          <Select :model-value="anki.deckName" :disabled="anki.isLoading" @update:model-value="onDeckChange">
             <SelectTrigger
               class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
@@ -46,7 +41,7 @@
         </div>
         <div>
           <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标笔记类型</label>
-          <Select :model-value="anki.noteType" @update:model-value="onModelChange">
+          <Select :model-value="anki.noteType" :disabled="anki.isLoading" @update:model-value="onModelChange">
             <SelectTrigger
               class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
@@ -58,6 +53,9 @@
           </Select>
         </div>
       </div>
+      <p v-if="!anki.deckName || !anki.noteType" class="mt-2 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+        选择目标牌组和笔记类型后才能提交制卡；选择内置卡组会自动带出推荐项。
+      </p>
       <div
         v-if="fieldWarning"
         class="mt-3 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 text-xs text-[var(--ok-text-secondary)]"
@@ -71,7 +69,11 @@
       <div class="max-w-[260px]">
         <div>
           <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">同词笔记</label>
-          <Select :model-value="anki.duplicatePolicy" @update:model-value="onDuplicatePolicyChange">
+          <Select
+            :model-value="anki.duplicatePolicy"
+            :disabled="anki.isLoading"
+            @update:model-value="onDuplicatePolicyChange"
+          >
             <SelectTrigger
               class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
@@ -88,7 +90,11 @@
       <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--ok-text-muted)]">
           <span>同词比对字段</span>
-          <Select :model-value="anki.duplicateMatchField" @update:model-value="onDuplicateFieldChange">
+          <Select
+            :model-value="anki.duplicateMatchField"
+            :disabled="anki.isLoading"
+            @update:model-value="onDuplicateFieldChange"
+          >
             <SelectTrigger
               class="h-8 w-44 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
@@ -106,6 +112,7 @@
           添加后同步 AnkiWeb
           <Switch
             :model-value="anki.syncAfterAdd"
+            :disabled="anki.isLoading"
             aria-label="添加后同步 AnkiWeb"
             @update:model-value="(v) => anki.setSyncAfterAdd(Boolean(v))"
           />
@@ -133,12 +140,6 @@
       </button>
     </div>
 
-    <div
-      v-if="anki.catalogError"
-      class="rounded-md border border-[var(--ok-danger)]/30 bg-[var(--ok-danger)]/10 px-3 py-2 text-xs text-[var(--ok-danger)]"
-    >
-      {{ anki.catalogError }}
-    </div>
     <div
       v-if="anki.validationError"
       class="rounded-md border border-[var(--ok-danger)]/30 bg-[var(--ok-danger)]/10 px-3 py-2 text-xs text-[var(--ok-danger)]"
@@ -187,8 +188,10 @@
         <button
           type="button"
           class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
-          :disabled="anki.fieldRows.length === 0"
-          :title="anki.fieldRows.length === 0 ? '字段尚未读取' : '编辑字段与内容模板'"
+          :disabled="anki.isLoading || anki.fieldRows.length === 0"
+          :title="
+            anki.isLoading ? '正在读取 Anki 数据' : anki.fieldRows.length === 0 ? '字段尚未读取' : '编辑字段与内容模板'
+          "
           @click="fieldDialogOpen = true"
         >
           <TableProperties class="size-3.5" />
@@ -202,7 +205,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, ref } from 'vue';
 import { TableProperties } from '@lucide/vue';
 
 import type { AnkiDuplicatePolicy, AnkiProfileRole } from '@shared/types/ankiProfile.js';
@@ -223,13 +226,13 @@ const selectedModel = computed(
 );
 
 const fieldWarning = computed(() => {
+  if (!props.anki.catalog) {
+    return '';
+  }
   if (!props.anki.noteType) {
     return props.anki.activeProfileId !== 'custom'
-      ? '已选择内置卡组，但未在 Anki 中找到匹配的笔记类型；请刷新 Anki 数据或换一个模型。'
+      ? '已选择内置卡组，但未在 Anki 中找到匹配的笔记类型；请点上方「刷新」或换一个模型。'
       : '';
-  }
-  if (!props.anki.catalog) {
-    return props.anki.catalogError ? '' : '尚未读取 Anki 数据，请点「刷新 Anki 数据」。';
   }
   if (!selectedModel.value) {
     return '当前笔记类型不在 Anki 列表中，请刷新或重新选择。';
@@ -251,21 +254,6 @@ const configuredPreview = computed(() =>
     .map((row) => row.field)
 );
 const hiddenConfiguredCount = computed(() => Math.max(0, configuredFieldCount.value - configuredPreview.value.length));
-
-onMounted(() => {
-  if (!props.anki.catalog && !props.anki.isLoading) {
-    void props.anki.refresh();
-  }
-});
-
-watch(
-  () => props.anki,
-  (anki) => {
-    if (!anki.catalog && !anki.isLoading) {
-      void anki.refresh();
-    }
-  }
-);
 
 function onDuplicateFieldChange(value: unknown): void {
   props.anki.setDuplicateMatchField(String(value));

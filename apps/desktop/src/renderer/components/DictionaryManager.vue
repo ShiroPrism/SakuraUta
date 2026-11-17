@@ -31,6 +31,7 @@
           <span class="text-xs text-[var(--ok-text-muted)]">启用</span>
           <Switch
             :model-value="dict.enabled"
+            :disabled="isEnabledPending(dict.id)"
             :aria-label="`启用词典 ${dict.title}`"
             @update:model-value="(v) => setEnabled(dict.id, Boolean(v))"
           />
@@ -53,7 +54,8 @@ import { BookOpen, Plus } from '@lucide/vue';
 import { useDictionaries } from '../composables/useDictionaries.js';
 import { Switch } from './ui/switch';
 
-const { dictionaries, isLoading, isImporting, error, load, pickAndImport, setEnabled, remove } = useDictionaries();
+const { dictionaries, isLoading, isImporting, error, isEnabledPending, load, pickAndImport, setEnabled, remove } =
+  useDictionaries();
 
 onMounted(() => {
   void load();

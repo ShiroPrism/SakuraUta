@@ -45,7 +45,9 @@
         <div class="flex items-center justify-between gap-6 py-3">
           <div class="min-w-0">
             <p class="text-[14px] text-[var(--ok-text-primary)]">搜索历史上限</p>
-            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">词汇 / 原文两种搜索模式各自计数。</p>
+            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+              词汇 / 原文两种搜索模式各自计数；移出输入框自动保存。
+            </p>
           </div>
           <div class="flex shrink-0 items-center gap-2">
             <input
@@ -56,15 +58,10 @@
               class="h-9 w-20 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[14px] tabular-nums text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] focus-visible:ring-2 focus-visible:ring-ring"
               aria-label="搜索历史记录上限"
               @input="(e) => onUpdateSearchHistoryLimit(Number((e.target as HTMLInputElement).value))"
+              @blur="onApplySearchHistoryLimit"
+              @keydown.enter.prevent="(e) => (e.target as HTMLInputElement).blur()"
             />
             <span class="text-xs text-[var(--ok-text-muted)]">条</span>
-            <button
-              type="button"
-              class="inline-flex h-9 shrink-0 cursor-pointer items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
-              @click="onApplySearchHistoryLimit"
-            >
-              应用
-            </button>
           </div>
         </div>
 

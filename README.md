@@ -144,6 +144,8 @@ pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；
 | `OKASHI_AUDIO_DIR` | `data/library` | 音频文件目录 |
 | `OKASHI_LYRICS_DIR` | 同 `OKASHI_AUDIO_DIR` | LRC 歌词目录 |
 | `OKASHI_LIBRARY_DIR` | — | `OKASHI_AUDIO_DIR` 的兼容别名 |
+| `OKASHI_VIDEO_DIR` | — | 本地视频目录（多值按平台分隔符切分；缺省 = 不扫视频） |
+| `OKASHI_SUBTITLE_DIR` | — | 独立字幕目录（缺省为空；视频同目录字幕仍作为兜底） |
 | `OKASHI_DB_PATH` | `data/okashi.sqlite` | SQLite 数据库路径 |
 | `OKASHI_SCAN_CONCURRENCY` | `1` | 文件系统 stat 并发（串行对 U 盘友好；健康盘可调高） |
 | `OKASHI_PROCESS_CONCURRENCY` | `1` | LRC 读取/解析并发（健康盘可调高） |

@@ -1,0 +1,9 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"检查 renderer 质量、测试与样式契约"}
+{"file":".trellis/spec/frontend/token-learning-surface.md","reason":"检查 ja/en 完整学习面边界与入口可见性"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"检查共享类型、HTTP 契约与调用方同步"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"检查跨层数据流、迁移与错误处理"}
+{"file":".trellis/spec/guides/repository-architecture-and-operations.md","reason":"检查架构门禁与不引入第二实现"}
+{"file":".agents/skills/project-verify/references/desktop-tts.md","reason":"TTS 回归检查与证据"}
+{"file":".agents/skills/project-verify/references/desktop-anki.md","reason":"Anki 回归检查与证据"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"搜索空格修复与分页回归"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"包级 typecheck/test/召回检查"}

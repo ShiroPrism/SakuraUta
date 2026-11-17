@@ -1,0 +1,10 @@
+{"file":".trellis/spec/frontend/index.md","reason":"renderer 入口、App Shell 边界、API 契约同步要求"}
+{"file":".trellis/spec/frontend/token-learning-surface.md","reason":"ja/en 词形学习面与完整学习面的现有契约，需要更新为 en 完整学习面"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"renderer 质量门禁与测试要求"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"TTS/Anki/word-stats 跨层类型同步"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"改动横跨 core/nlp/tts/search/desktop main/renderer，需要按跨层数据流检查"}
+{"file":".trellis/spec/guides/repository-architecture-and-operations.md","reason":"架构边界、索引族、业务通道与验证入口"}
+{"file":".agents/skills/project-verify/references/desktop-tts.md","reason":"TTS 模块级回归清单与证据标准"}
+{"file":".agents/skills/project-verify/references/desktop-anki.md","reason":"Anki 模块级回归清单与证据标准"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"搜索结果渲染、分页与命中回归"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"core/nlp/tts/search 包级门禁与专项回归"}

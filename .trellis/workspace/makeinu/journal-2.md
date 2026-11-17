@@ -274,3 +274,25 @@ VOICEVOX 改纯端口连接并删除 VVM/模型管理与代启动；新增 edge-
 ### Status
 
 [OK] **Completed**
+
+
+## Session 78: English full learning surface + per-language TTS
+<!-- trellis-session: v=2 fp=a64f222a8ac4240a -->
+
+**Date**: 2026-11-17
+**Task**: English full learning surface + per-language TTS
+**Branch**: `main`
+
+### Summary
+
+Completed English TTS / Anki / word stats; TTS settings are per-language (ja edge+VOICEVOX, en edge), Anki stays global with built-in deck profile selection, search hits render from raw text to preserve English spacing, and empty Yomitan redirect entries are skipped. Verified typecheck, full tests, renderer tests (511 pass/0 fail/1 skip), desktop build, architecture and search-recall gates. AnkiConnect was not running, so live English/5mdld card writes remain unverified.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2b80675` | feat: complete English learning surface with per-language TTS |
+
+### Status
+
+[OK] **Completed**

@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 77
-- **Last Active**: 2026-11-16
+- **Total Sessions**: 78
+- **Last Active**: 2026-11-17
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~276 | Active |
+| `journal-2.md` | ~298 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 78 | 2026-11-17 | English full learning surface + per-language TTS | `2b80675` | `main` |
 | 77 | 2026-11-16 | 英语词形学习与 lemma 搜索 | `173a58e`, `2359aca`, `d275b79`, `9e80fc6`, `f2bfdab` | `main` |
 | 76 | 2026-11-16 | 设置页分区导航与光学居中 | `042e591` | `main` |
 | 75 | 2026-11-16 | WebDAV 视频源与媒体来源设置拆分 | `467aa2b`, `2af314e`, `16db217`, `4404ebd` | `codex/webdav-video-source` |

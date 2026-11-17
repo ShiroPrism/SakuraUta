@@ -198,7 +198,6 @@ try {
       kind: 'anki-note-type-profile',
       id: 'e2e-okashi',
       displayName: 'E2E Okashi',
-      language: 'ja',
       match: { modelName: '^Okashi$', requiredFields: ['Word', 'Sentences'] },
       roles: {
         word: { field: 'Word' },

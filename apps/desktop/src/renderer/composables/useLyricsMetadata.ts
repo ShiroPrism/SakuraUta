@@ -1,5 +1,6 @@
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
+import type { TokenLang } from '@shared/types/tokenize.js';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 
@@ -14,6 +15,8 @@ export interface LyricsMetadataEntry {
   time: number;
   timestampLabel: string;
   rawText: string;
+  /** 该行路由语种；主进程 `/api/lyrics-metadata` 提供。 */
+  language?: TokenLang | null;
   translationText?: string;
   /** 按分词口径生成的句级罗马音（与左侧分词面板同源）。 */
   romajiText?: string;

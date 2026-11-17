@@ -161,11 +161,11 @@ export function scoreProfileMatch(
 export function matchProfile(
   modelName: string,
   fieldNames: string[],
-  profiles: AnkiNoteTypeProfile[] = getBuiltinProfiles()
+  profiles?: AnkiNoteTypeProfile[]
 ): AnkiNoteTypeProfile | null {
   let best: { profile: AnkiNoteTypeProfile; score: number } | null = null;
 
-  for (const profile of profiles) {
+  for (const profile of profiles ?? getBuiltinProfiles()) {
     const score = scoreProfileMatch(profile, modelName, fieldNames);
     if (score === null) {
       continue;
@@ -604,7 +604,8 @@ export function buildFields(profile: AnkiNoteTypeProfile, data: AnkiFieldData): 
       : 'sentenceReading';
   // `sentence` 字段默认写纯文本原文（5mdld 的教训：SentKanjiN 不能塞注音语法）。
   // 只有 bold / none 这类纯文本语法才允许把高亮写进 `sentence`；注音 / ruby 一律落在读法角色。
-  const effectiveTarget = declaredTarget === 'sentence' && syntax === 'plain' ? 'sentence' : 'sentenceReading';
+  const effectiveTarget =
+    declaredTarget === 'sentence' && (syntax === 'plain' || !readingRoleMapped) ? 'sentence' : 'sentenceReading';
   const wantsHighlight = highlight !== undefined && highlight.syntax !== 'none' && wrap !== 'none';
 
   const reading = buildAnkiSentenceText(rawText, tokens ?? [], target, {

@@ -161,6 +161,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Compon
 import { Crosshair, ListMusic, Music, Volume2 } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
 import type { SearchHitItem } from '@shared/types/search.js';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import { canLocateQueueTrack, formatQueueDuration } from '../utils/playbackQueue.js';
 import {
@@ -196,7 +197,7 @@ interface Props {
   onPlayEntry: (index: number) => void;
   /** 命中模式的歌级播放：从 0 秒开始播整曲。曲目模式不渲染该入口。 */
   onPlaySong: (songId: string) => void;
-  openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
+  openAnkiModal: (target: AnkiModalTarget) => void;
 }
 
 const props = defineProps<Props>();

@@ -213,6 +213,7 @@ import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
@@ -273,7 +274,7 @@ interface Props {
   playQueueEntry: (index: number) => void;
   /** 队列卡片的歌级播放按钮 = 从 0 秒播整曲（队列已在位，只播放并回落游标）。 */
   playQueueSong: (songId: string) => void;
-  openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
+  openAnkiModal: (target: AnkiModalTarget) => void;
   lyricPanelMode: LyricPanelMode;
   grammarResult: import('@okashi/core').GrammarSidecarResult | null;
   grammarIsLoading: boolean;

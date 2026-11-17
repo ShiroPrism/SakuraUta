@@ -93,6 +93,7 @@ test('合法 body → 200 + AnkiSubmitResult，且服务端补全 audioFilePath�
   assert.equal(received.audioFilePath, 'F:/music/song-1.flac');
   assert.equal(received.songVolumeGain, 0.1);
   assert.equal(received.baseForm, '可愛い');
+  assert.equal('lang' in received, false);
 });
 
 test('调用方已给 audioFilePath 时不查库（与原 IPC handler 相同）', async () => {

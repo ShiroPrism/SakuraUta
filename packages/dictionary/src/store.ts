@@ -9,7 +9,8 @@ import type {
   DictionaryLookupResult,
   DictionaryTag,
   DictionaryTermMeta,
-  GlossaryEntry
+  GlossaryEntry,
+  StructuredContentNode
 } from './types.js';
 
 export interface DictionaryImportInput {
@@ -44,6 +45,41 @@ export interface DictionaryTagInput {
   sortOrder: number;
   notes: string;
   score: number;
+}
+
+/**
+ * Yomitan 的屈折形条目可能是 redirect-only（例如 `deepest` 的 glossary 只有
+ * `{ type: 'unknown', raw: ['deep', ['redirect']] }`）。unknown 节点没有可渲染的
+ * 文本/结构，若继续返回会在词卡里变成一张空释义卡；这里把它视为“无内容”并在
+ * lookup 阶段过滤。含可渲染内容的混合 glossary 仍然保留。
+ */
+function hasRenderableStructuredContent(node: StructuredContentNode | undefined): boolean {
+  if (typeof node === 'string') {
+    return node.trim().length > 0;
+  }
+  if (!node) {
+    return false;
+  }
+  if (Array.isArray(node.content)) {
+    return node.content.some(hasRenderableStructuredContent);
+  }
+  return node.content !== undefined && hasRenderableStructuredContent(node.content);
+}
+
+function hasRenderableGlossary(glossary: GlossaryEntry[]): boolean {
+  return glossary.some((entry) => {
+    switch (entry.type) {
+      case 'text':
+        return entry.text.trim().length > 0;
+      case 'structured-content':
+        return hasRenderableStructuredContent(entry.content);
+      case 'image':
+        return entry.path.trim().length > 0;
+      case 'unknown':
+      default:
+        return false;
+    }
+  });
 }
 
 /**
@@ -372,6 +408,10 @@ export class DictionaryStore {
    * form or its base form), only those entries are returned — same-reading
    * homophones are dropped. When no exact expression match exists (or the
    * query is kana-only), all matches are returned as before.
+   *
+   * Redirect-only rows (Yomitan `non-lemma` rows whose glossary is only an
+   * `unknown` redirect node) are dropped: they carry no renderable definition
+   * and would otherwise surface as an empty card above the lemma entry.
    */
   lookup(candidates: string[]): DictionaryLookupResult[] {
     const terms = [...new Set(candidates.map((c) => c.trim()).filter((c) => c.length > 0))];
@@ -440,6 +480,11 @@ export class DictionaryStore {
           }
           seenSenses.add(dedupKey);
         }
+        const glossary = JSON.parse(row.glossary) as GlossaryEntry[];
+        if (!hasRenderableGlossary(glossary)) {
+          // 屈折形 redirect-only 行：不要把它当成精确命中返回一张空卡。
+          continue;
+        }
         entries.push({
           id: row.id,
           dictionaryId: row.dictionary_id,
@@ -449,7 +494,7 @@ export class DictionaryStore {
           termTags: JSON.parse(row.term_tags),
           rules: JSON.parse(row.rules),
           score: row.score,
-          glossary: JSON.parse(row.glossary),
+          glossary,
           sequence: row.sequence,
           matchRank: Math.min(rankOf(row.expression), row.reading ? rankOf(row.reading) : Number.MAX_SAFE_INTEGER)
         });

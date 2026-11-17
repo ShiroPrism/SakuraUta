@@ -1,6 +1,6 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
 import type { PlaybackQueueEntry } from '@shared/types/playbackQueue.js';
-import type { WordStatsPosFilter, WordStatsScope, WordStatsSort } from '@shared/types/wordStats.js';
+import type { WordStatsLanguage, WordStatsPosFilter, WordStatsScope, WordStatsSort } from '@shared/types/wordStats.js';
 import type { ViewId } from '../types/ui.js';
 import { applyLibraryUpdatedPayload, syncCorpusRevision } from './useLibraryRevision.js';
 
@@ -18,6 +18,8 @@ interface UseDerivedDataRefreshOptions {
   /** 当前播放队列（scope=playlist 时的取词范围）。 */
   playbackQueue: Readonly<Ref<PlaybackQueueEntry[]>>;
   wordStatsScope: Ref<WordStatsScope>;
+  /** 词频统计语言；测试 / 旧调用可缺省（useWordStats 会保留当前语言）。 */
+  wordStatsLanguage?: Ref<WordStatsLanguage>;
   wordStatsPosFilter: Ref<WordStatsPosFilter>;
   wordStatsSort: Ref<WordStatsSort>;
   currentMediaSongId: Ref<string>;
@@ -26,7 +28,8 @@ interface UseDerivedDataRefreshOptions {
     posFilter: WordStatsPosFilter,
     songIds: string[],
     sort: WordStatsSort,
-    mediaSongId: string
+    mediaSongId: string,
+    language?: WordStatsLanguage
   ) => void | Promise<void>;
   loadMoreWordStats: () => void | Promise<void>;
   invalidatePlaylistWordStatsCache: () => void;
@@ -43,6 +46,7 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
   const collectQueueSongIds = () => [...new Set(options.playbackQueue.value.map((item) => item.songId))];
   const queueSignature = () => collectQueueSongIds().join(',');
   const isWordStatsViewActive = () => options.currentView.value === 'word-stats';
+  const currentWordStatsLanguage = (): WordStatsLanguage | undefined => options.wordStatsLanguage?.value;
 
   const loadCurrentWordStats = () =>
     options.loadWordStats(
@@ -50,7 +54,8 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
       options.wordStatsPosFilter.value,
       collectQueueSongIds(),
       options.wordStatsSort.value,
-      options.currentMediaSongId.value
+      options.currentMediaSongId.value,
+      currentWordStatsLanguage()
     );
 
   const reloadWordStats = () => {
@@ -68,7 +73,8 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
       options.wordStatsPosFilter.value,
       collectQueueSongIds(),
       nextSort,
-      options.currentMediaSongId.value
+      options.currentMediaSongId.value,
+      currentWordStatsLanguage()
     );
   };
 
@@ -89,7 +95,25 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
       value,
       collectQueueSongIds(),
       options.wordStatsSort.value,
-      options.currentMediaSongId.value
+      options.currentMediaSongId.value,
+      currentWordStatsLanguage()
+    );
+  };
+
+  const onUpdateWordStatsLanguage = (value: string) => {
+    if (value !== 'ja' && value !== 'en') {
+      return;
+    }
+    if (options.wordStatsLanguage) {
+      options.wordStatsLanguage.value = value;
+    }
+    void options.loadWordStats(
+      options.wordStatsScope.value,
+      options.wordStatsPosFilter.value,
+      collectQueueSongIds(),
+      options.wordStatsSort.value,
+      options.currentMediaSongId.value,
+      value
     );
   };
 
@@ -154,7 +178,14 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
       return;
     }
     if (!nextSongId.trim()) {
-      void options.loadWordStats('media', options.wordStatsPosFilter.value, [], options.wordStatsSort.value, '');
+      void options.loadWordStats(
+        'media',
+        options.wordStatsPosFilter.value,
+        [],
+        options.wordStatsSort.value,
+        '',
+        currentWordStatsLanguage()
+      );
       return;
     }
     reloadWordStats();
@@ -193,6 +224,7 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
     onUpdateWordStatsScope,
     onUpdateWordStatsPosFilter,
     onUpdateWordStatsSort,
+    onUpdateWordStatsLanguage,
     enterWordStatsView
   };
 }

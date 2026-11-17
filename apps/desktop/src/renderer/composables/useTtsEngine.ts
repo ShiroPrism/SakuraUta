@@ -1,10 +1,11 @@
-import { ref } from 'vue';
+import { ref, type Ref } from 'vue';
 
 import type {
   TtsCacheClearResponse,
   TtsEngineId,
   TtsEngineSummary,
   TtsEnginesResponse,
+  TtsLanguage,
   TtsStatus,
   TtsVoice,
   TtsVoicesResponse
@@ -24,61 +25,77 @@ const failureText = (error: unknown): string => {
   return error instanceof Error && error.message ? error.message : '未知错误';
 };
 
-/** 引擎展示名的兜底（清单不可达时仍要把两行画出来，不能空着）。 */
-export const ttsEngineLabel = (id: TtsEngineId): string => (id === 'edge' ? 'edge-tts' : 'VOICEVOX');
+/** 引擎展示名的兜底（清单不可达时仍要把行画出来，不能空着）。 */
+export const ttsEngineLabel = (id: TtsEngineId, language: TtsLanguage = 'ja'): string => {
+  if (id === 'voicevox') {
+    return 'VOICEVOX';
+  }
+  return language === 'en' ? 'edge-tts（英语）' : 'edge-tts';
+};
 
 /**
  * 设置页「语音合成」section 的引擎运行时状态（engines / status / voices）与缓存动作。
  *
- * 多引擎（ADR-0058）：VOICEVOX 是**本地**纯客户端（只按端口探测用户自己启动的引擎），
- * edge-tts 是**在线**端点（探测 = 拉一次声音列表）。本模块只做「取数 + 展示态」：
- * 不启动 / 停止进程、不探测安装路径、不管理模型，也没有轮询与收敛循环。
- * 「检测」是用户主动发起的重新取数（`loadAll({ feedback: true })`）。
+ * 逐语言：`language` 是当前 Tab 的语言；每次请求都带 `?lang=`。英语只有 edge，
+ * 日语有 VOICEVOX + edge。`status` / `voices` 只描述该语言的当前引擎。
  *
- * `status` / `voices` 始终只描述**当前引擎**（服务端按 `settings.engineId` 路由）；
- * 两行的连接状态各自来自 `engines` 摘要。切换引擎后必须重跑 `loadAll`。
- *
- * TTS 设置本体（engineId / voiceByEngine / speed / voicevox.port）**不在这里**：
- * 它们随 `/api/settings` 下发、归 useSettings 所有（与 useDictionaries /
- * useTokenizerDictionaries 对设置页子面板的分工一致）。
+ * TTS 设置本体（languages / voicevox.port）**不在这里**：它们随 `/api/settings`
+ * 下发、归 useSettings 所有（与 useDictionaries / useTokenizerDictionaries 分工一致）。
  */
-export function useTtsEngine() {
-  /** 引擎清单：本地 VOICEVOX 一行、在线 edge-tts 一行。 */
+export function useTtsEngine(language: Ref<TtsLanguage>) {
   const engines = ref<TtsEngineSummary[]>([]);
-  /** 服务端认定的当前引擎（`/api/tts/engines` 回包）；提示文案按它取口径。 */
+  /** 服务端认定的该语言当前引擎（`/api/tts/engines` 回包）；提示文案按它取口径。 */
   const activeEngineId = ref<TtsEngineId>('edge');
-  /** 当前引擎的连接状态（含端口与版本）；最近一次探测失败为 null。 */
+  /** 该语言当前引擎的连接状态（含端口与版本）；最近一次探测失败为 null。 */
   const status = ref<TtsStatus | null>(null);
-  /** 当前引擎的声音（VOICEVOX = 全部「角色 · 风格」；edge = 日语声音）；未连接时为空。 */
+  /** 该语言当前引擎的声音；未连接时为空。 */
   const voices = ref<TtsVoice[]>([]);
   const error = ref('');
   const notice = ref('');
-  /** 取数中：「检测」按钮的 loading 态，同时兼作并发保护（连着点只跑一份）。 */
+  /** 取数中：「检测」按钮的 loading 态，同时兼作当前请求的并发保护。 */
   const isChecking = ref(false);
   const isClearingCache = ref(false);
   /** 清空缓存的结果（已删除文件数）；null = 尚未点过。 */
   const cacheClearedCount = ref<number | null>(null);
 
-  const loadEngines = async (): Promise<void> => {
+  /**
+   * 请求世代：切换语言 / 连续点「检测」时，旧响应不得覆盖新状态。
+   * 与 useSearch 的 generation 守卫同形。
+   */
+  let loadGeneration = 0;
+
+  const loadEngines = async (generation: number, lang: TtsLanguage): Promise<void> => {
     try {
-      const payload = await apiGet<TtsEnginesResponse>('/api/tts/engines', '读取引擎清单');
+      const payload = await apiGet<TtsEnginesResponse>(`/api/tts/engines?lang=${lang}`, '读取引擎清单');
+      if (generation !== loadGeneration) {
+        return;
+      }
       engines.value = payload.engines;
-      // 换引擎后旧的「已连接 VOICEVOX」不再成立：提示只能描述当前引擎。
+      // 换引擎后旧的「已连接」提示不再成立：提示只能描述当前引擎。
       if (payload.activeEngineId !== activeEngineId.value) {
         notice.value = '';
       }
       activeEngineId.value = payload.activeEngineId;
     } catch (loadError) {
+      if (generation !== loadGeneration) {
+        return;
+      }
       engines.value = [];
       error.value = `读取引擎清单失败: ${failureText(loadError)}`;
     }
   };
 
-  /** 只刷新当前引擎的连接状态（`/api/tts/status` 由服务端按 engineId 路由）。 */
-  const loadStatus = async (): Promise<void> => {
+  const loadStatus = async (generation: number, lang: TtsLanguage): Promise<void> => {
     try {
-      status.value = await apiGet<TtsStatus>('/api/tts/status', '读取引擎状态');
+      const payload = await apiGet<TtsStatus>(`/api/tts/status?lang=${lang}`, '读取引擎状态');
+      if (generation !== loadGeneration) {
+        return;
+      }
+      status.value = payload;
     } catch (loadError) {
+      if (generation !== loadGeneration) {
+        return;
+      }
       status.value = null;
       error.value = `读取引擎状态失败: ${failureText(loadError)}`;
     }
@@ -88,18 +105,23 @@ export function useTtsEngine() {
    * 只刷新声音列表。失败静默降级为空列表：连接状态与引擎清单已经承担了
    * 「为什么拿不到」的报错面，这里再报一次就是重复噪音。
    */
-  const loadVoices = async (): Promise<void> => {
+  const loadVoices = async (generation: number, lang: TtsLanguage): Promise<void> => {
     try {
-      const payload = await apiGet<TtsVoicesResponse>('/api/tts/voices', '读取声音清单');
+      const payload = await apiGet<TtsVoicesResponse>(`/api/tts/voices?lang=${lang}`, '读取声音清单');
+      if (generation !== loadGeneration) {
+        return;
+      }
       voices.value = payload.voices;
     } catch {
-      voices.value = [];
+      if (generation === loadGeneration) {
+        voices.value = [];
+      }
     }
   };
 
   /**
    * 「检测」成功后的提示文案。连不上不算操作失败，但成功时要给一句可读的回执；
-   * 离线时不写 notice（引擎行的徽标 + 下方分引擎的引导已经表达）。
+   * 离线时不写 notice。
    */
   const connectedNoticeText = (id: TtsEngineId): string => {
     const summary = engines.value.find((engine) => engine.id === id) ?? null;
@@ -109,33 +131,41 @@ export function useTtsEngine() {
       return '';
     }
     const version = (isActive ? status.value?.version : null) ?? summary?.version ?? null;
-    return `已连接 ${summary?.label ?? ttsEngineLabel(id)}${version ? `（版本 ${version}）` : ''}`;
+    return `已连接 ${summary?.label ?? ttsEngineLabel(id, language.value)}${version ? `（版本 ${version}）` : ''}`;
   };
 
   /**
-   * 一次性加载引擎清单 + 当前引擎状态 + 当前引擎声音（section 挂载、切换引擎、检测共用）。
+   * 一次性加载该语言的引擎清单 + 当前引擎状态 + 当前引擎声音。
    *
-   * `feedback` = 用户主动点「检测」：成功后把结果写进 notice（挂载时的静默加载不写，
-   * 否则一进设置页就冒一条「已连接」，像刚发生了什么）。`feedbackEngineId` 指出这次检测
-   * 针对哪一行 —— 用户可以检测**非当前**引擎（两行状态都来自同一次 engines 请求）。
+   * `feedback` = 用户主动点「检测」：成功后把结果写进 notice。`feedbackEngineId`
+   * 指出这次检测针对哪一行 —— 用户可以检测非当前引擎。
    */
   const loadAll = async (options?: { feedback?: boolean; feedbackEngineId?: TtsEngineId }): Promise<void> => {
-    if (isChecking.value) {
-      return;
-    }
+    const lang = language.value;
+    const generation = (loadGeneration += 1);
     isChecking.value = true;
     error.value = '';
     if (options?.feedback) {
       notice.value = '';
     }
     try {
-      await Promise.all([loadEngines(), loadStatus(), loadVoices()]);
+      await Promise.all([loadEngines(generation, lang), loadStatus(generation, lang), loadVoices(generation, lang)]);
+      if (generation !== loadGeneration) {
+        return;
+      }
       if (options?.feedback) {
         notice.value = connectedNoticeText(options.feedbackEngineId ?? activeEngineId.value);
       }
     } finally {
-      isChecking.value = false;
+      if (generation === loadGeneration) {
+        isChecking.value = false;
+      }
     }
+  };
+
+  /** 只刷新该语言当前引擎的连接状态（不重建声音列表）。 */
+  const loadStatusOnly = async (): Promise<void> => {
+    await loadStatus(loadGeneration, language.value);
   };
 
   const clearCache = async (): Promise<void> => {
@@ -164,8 +194,8 @@ export function useTtsEngine() {
     isClearingCache,
     cacheClearedCount,
     loadAll,
-    loadStatus,
-    loadVoices,
+    loadStatus: loadStatusOnly,
+    loadVoices: () => loadVoices(loadGeneration, language.value),
     clearCache
   };
 }

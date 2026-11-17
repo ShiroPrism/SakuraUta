@@ -44,6 +44,7 @@ function makeResponse() {
 const result = {
   entries: [
     {
+      lang: 'ja',
       word: '愛',
       reading: 'あい',
       pos: '名詞-一般',
@@ -122,6 +123,24 @@ test('曲库 / 队列缺省排序按歌曲数，非法 sort 按范围回落', as
     });
     assert.equal(res.statusCode, 200, url);
     assert.equal(capturedSort, expected, url);
+  }
+});
+
+test('lang=en 传给统计层；缺省 / 非法 lang 回落 ja', async () => {
+  for (const [url, expected] of [
+    ['/api/word-stats?scope=library&lang=en', 'en'],
+    ['/api/word-stats?scope=library&lang=ja', 'ja'],
+    ['/api/word-stats?scope=library&lang=nope', 'ja'],
+    ['/api/word-stats?scope=library', 'ja']
+  ]) {
+    let capturedLang = null;
+    const res = makeResponse();
+    await handleWordStatsRequest(makeRequest(url), res, async (options) => {
+      capturedLang = options.lang;
+      return result;
+    });
+    assert.equal(res.statusCode, 200, url);
+    assert.equal(capturedLang, expected, url);
   }
 });
 

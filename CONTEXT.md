@@ -266,7 +266,7 @@ _Avoid_: 正在播放（那指界面）；与「搜索上下文」相对，两�
 _Avoid_: 滚动歌词（实时面）、时间轴歌词（只是它的时间戳开关）、歌词面板（容器）
 
 **当前句学习面（Current-line Learning Surface）**:
-全屏播放面板左栏「分词」页签的单词级学习面：按当前歌词句展示词元卡，点词卡查词典；制卡只在完整学习面（当前 `ja`）出现。英语显示词元卡但隐藏 TTS / Anki。它只消费播放上下文里的当前句，不读整首词元流。与歌词元信息的「分词模式」（整首词元流）不同。
+全屏播放面板左栏「分词」页签的单词级学习面：按当前歌词句展示词元卡，点词卡查词典；`ja` / `en` 都显示词卡、TTS 与制卡，`ko` / `zh` 只显示原文。它只消费播放上下文里的当前句，不读整首词元流。与歌词元信息的「分词模式」（整首词元流）不同。
 _Avoid_: 分词页（太泛）、分词模式（那是歌词元信息的整首词元流）
 
 **分词模式（Tokenized Lyrics View）**:
@@ -350,7 +350,7 @@ _Avoid_: 云端语音（太泛）、免安装引擎（只是它的一个属性�
 _Avoid_: 引擎地址（本仓只支持本机端口）、安装路径（不再使用）
 
 **声音（Voice）**:
-用户选择的最小发声单位。VOICEVOX 下是一个「角色 × 风格」组合；在线引擎下是一个音色。每个引擎分别记住最近选择的声音。
+用户选择的最小发声单位。VOICEVOX 下是一个「角色 × 风格」组合；在线引擎下是一个音色。每种语言的每个引擎分别记住最近选择的声音。
 _Avoid_: 角色（那只是 VOICEVOX 的分组）、声线（旧称）、音色（本仓不使用该词）
 
 **角色（Character）**:
@@ -362,7 +362,7 @@ _Avoid_: speaker（引擎侧术语，不在面向用户的文案中出现）、�
 _Avoid_: 声线（旧称，容易与角色混淆）、音色
 
 **引擎连接状态（Engine Connection State）**:
-应用与当前引擎之间的可达性，只有「已连接 / 未连接」。安装与否不再由应用判断，因此不存在「未安装」状态。
+应用与当前引擎之间的可达性，只有「已连接 / 未连接」；每种语言的当前引擎各自有连接状态。安装与否不再由应用判断，因此不存在「未安装」状态。
 _Avoid_: 引擎状态（太泛）、在线/离线（与「在线引擎」的部署形态混淆，界面文案用已连接/未连接）
 
 **朗读（Read-aloud）**:
@@ -470,7 +470,7 @@ _Avoid_: 改字段（应用不创建/重命名字段）
 _Avoid_: 卡片模板（那是 Anki 的 HTML 模板，应用不修改）、Handlebars 模板
 
 **笔记类型 profile（Note Type Profile）**:
-一份内部 JSON 数据，描述字段映射、字段内容模板、渲染/高亮/追加/重复策略与匹配规则；不包含卡片模板或 CSS。5mdld 是内置 profile；其他卡组在设置页选中实时 note type 后自动生成自定义映射并本地保存，**不提供用户/外部导入导出，也不维护外部 JSON Schema**。schemaVersion 1 仅用于内置 profile 资产。
+一份内部 JSON 数据，描述字段映射、字段内容模板、渲染/高亮/追加/重复策略与匹配规则；不包含卡片模板或 CSS。5mdld 是第一个内置 profile；后续社区常用卡组可按同一 registry 增加内置 JSON，设置页通过「内置卡组」直接选择。其他卡组在设置页选中实时 note type 后自动生成自定义映射并本地保存，**不提供用户/外部导入导出，也不维护外部 JSON Schema**。schemaVersion 1 用于内置 profile 资产。
 _Avoid_: 牌组配置（profile 挂在笔记类型上，牌组只是 defaultDeck）、模板 JSON（不是模板复制）、用户 profile 市场（当前不做）
 
 **目标词高亮（Target Word Highlight）**:
@@ -515,10 +515,10 @@ _Avoid_: 应用版本、词典版本（词典版本由绑定版本推导）
 当前句的分词、UPOS、屈折 lemma 与点击词典能力，当前支持 `ja` / `en`。它由 `@okashi/core` 的 `TOKEN_LEARNING_NLP_LANGUAGES` / `isTokenLearningNlpLanguage` 判定，不是“完整学习能力”。
 
 **完整学习面（Full Learning Surface）**:
-TTS、Anki、词频统计、日语读音/罗马音等完整学习能力，当前仍只支持 `ja`。它由 `FULL_LEARNING_NLP_LANGUAGE` / `isFullLearningNlpLanguage` 判定；不得再用单一常量同时表达词形学习与完整学习。
+TTS、Anki、词频统计等完整学习能力，当前支持 `ja` / `en`。它由 `FULL_LEARNING_NLP_LANGUAGES` / `isFullLearningNlpLanguage` 判定。默认路由 / 兜底 token 语言与日语读音 / 罗马音是另外两个概念，分别由 `DEFAULT_ROUTE_LANGUAGE` 与 `JAPANESE_READING_LANGUAGE` 表达；不得再用单一常量同时表达词形学习与完整学习。
 
 **索引分词语种（Indexed NLP Language）**:
-允许写入 `lyric_tokens` 并参与词汇搜索的语种，当前为 `ja` / `ko` / `zh` / `en`（`INDEXED_NLP_LANGUAGES` / `isIndexedNlpLanguage`）。中韩词元只服务搜索；英语词元进入词形学习面与搜索，但不进入完整学习面。
+允许写入 `lyric_tokens` 并参与词汇搜索的语种，当前为 `ja` / `ko` / `zh` / `en`（`INDEXED_NLP_LANGUAGES` / `isIndexedNlpLanguage`）。中韩词元只服务搜索；日语 / 英语词元进入完整学习面与搜索。
 
 **词典试跑（Dictionary Preview）**:
 用一套已下载但未启用的分词词典，在分词调试视图中临时分析文本，以便在付出重建代价前评估候选词典。不写入曲库、不改动词典选择、不产生派生数据。

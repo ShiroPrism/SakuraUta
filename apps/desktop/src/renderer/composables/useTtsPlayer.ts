@@ -1,6 +1,12 @@
 import { ref, watch, type Ref } from 'vue';
 
-import { TTS_MAX_SPEAK_TEXT_LENGTH, type TtsSpeakKind, type TtsStatus } from '@shared/types/tts.js';
+import {
+  TTS_MAX_SPEAK_TEXT_LENGTH,
+  TTS_LANGUAGES,
+  type TtsLanguage,
+  type TtsSpeakKind,
+  type TtsStatus
+} from '@shared/types/tts.js';
 import { API_BASE } from '../utils/apiBase.js';
 import { apiGet } from '../utils/apiClient.js';
 
@@ -46,8 +52,11 @@ const playingKey = ref('');
 const synthesizingKey = ref('');
 /** 当前正在合成/播放的**行**（单行朗读时 = 段 key）：队列切块时同一行共享它。 */
 const activeLineKey = ref('');
-/** 引擎离线（VOICEVOX 没启动 / 端口不通，或 edge-tts 在线端点不可达）：按钮置灰的判据。 */
-const engineOffline = ref(false);
+/**
+ * 按语言的引擎离线状态：日语 VOICEVOX 离线不能把英语 edge 按钮一起置灰，反之亦然。
+ * 按钮用 `isEngineOffline(lang)` 取自己那一格。
+ */
+const engineOfflineByLanguage = ref<Record<TtsLanguage, boolean>>({ ja: false, en: false });
 /** 朗读队列（ADR-0037 决策 7）：逐句顺序 + 下一句预取；同一时刻只允许一条队列。 */
 const isQueueActive = ref(false);
 const activeQueueKey = ref('');
@@ -69,6 +78,8 @@ let assembled: UseTtsPlayerOptions | null = null;
 let queueSegments: QueueSegment[] = [];
 let queueIndex = 0;
 let queueKind: TtsSpeakKind = 'line';
+/** 队列的语言在创建时固定：一行歌词只用一个语言的声音。 */
+let queueLanguage: TtsLanguage = 'ja';
 /** 预取深度 1：单槽 blob；播放第 i 段时预取第 i+1 段。 */
 let prefetched: { key: string; blob: Blob } | null = null;
 let prefetchController: AbortController | null = null;
@@ -160,23 +171,28 @@ const ensureAudio = (): HTMLAudioElement => {
  * AbortController 与 generation 守卫 —— apiClient 是纯 JSON 契约，结构上承接不了，
  * 刻意保留裸 fetch。但基址仍取自 `utils/apiBase.ts`：基址只允许有一份真相。
  */
-const requestSpeech = async (text: string, kind: TtsSpeakKind, signal?: AbortSignal): Promise<Blob> => {
+const requestSpeech = async (
+  text: string,
+  kind: TtsSpeakKind,
+  lang: TtsLanguage,
+  signal?: AbortSignal
+): Promise<Blob> => {
   const response = await fetch(`${API_BASE}/api/tts/speak`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, kind }),
+    body: JSON.stringify({ lang, text, kind }),
     signal
   });
   if (!response.ok) {
-    // 503 = 当前引擎离线（VOICEVOX 未启动 / 端口不通，或 edge-tts 端点不可达；可恢复，UI 据此置灰）；
+    // 503 = 该语言当前引擎离线（VOICEVOX 未启动 / 端口不通，或 edge-tts 端点不可达；可恢复）；
     // 错误正文是 `{ error, code }`。
     if (response.status === 503) {
-      engineOffline.value = true;
+      engineOfflineByLanguage.value = { ...engineOfflineByLanguage.value, [lang]: true };
     }
     const payload = (await response.json().catch(() => null)) as { error?: string } | null;
     throw new Error(payload?.error ?? `HTTP ${response.status}`);
   }
-  engineOffline.value = false;
+  engineOfflineByLanguage.value = { ...engineOfflineByLanguage.value, [lang]: false };
   return response.blob();
 };
 
@@ -249,7 +265,7 @@ export const splitSpeechText = (text: string): string[] => {
  *   等新一段播完统一恢复；
  * - 失败（含引擎离线 503）= 本次插曲结束：恢复被暂停的那一路。
  */
-const speak = async (text: string, key: string, kind: TtsSpeakKind): Promise<void> => {
+const speak = async (text: string, key: string, kind: TtsSpeakKind, lang: TtsLanguage): Promise<void> => {
   const trimmed = text.trim();
   if (!assembled || !trimmed || !key) {
     return;
@@ -270,7 +286,7 @@ const speak = async (text: string, key: string, kind: TtsSpeakKind): Promise<voi
   activeController = controller;
 
   try {
-    const blob = await requestSpeech(trimmed, kind, controller.signal);
+    const blob = await requestSpeech(trimmed, kind, lang, controller.signal);
     if (generation !== playbackGeneration) {
       return;
     }
@@ -296,13 +312,13 @@ const speak = async (text: string, key: string, kind: TtsSpeakKind): Promise<voi
 };
 
 /** 预取下一段；失败不打断队列（轮到该段时再取一次，失败才按真正的失败收尾）。 */
-const prefetchSegment = async (segment: QueueSegment, generation: number): Promise<void> => {
+const prefetchSegment = async (segment: QueueSegment, generation: number, lang: TtsLanguage): Promise<void> => {
   prefetchController?.abort();
   const controller = new AbortController();
   prefetchController = controller;
   prefetched = null;
 
-  const promise = requestSpeech(segment.text, queueKind, controller.signal).catch(() => null);
+  const promise = requestSpeech(segment.text, queueKind, lang, controller.signal).catch(() => null);
   prefetchTask = { key: segment.key, promise };
 
   try {
@@ -377,7 +393,7 @@ async function playQueueSegment(generation: number): Promise<void> {
       }
     }
     if (!blob) {
-      blob = await requestSpeech(segment.text, queueKind, controller.signal);
+      blob = await requestSpeech(segment.text, queueKind, queueLanguage, controller.signal);
     }
     if (generation !== playbackGeneration || !isQueueActive.value) {
       return;
@@ -393,7 +409,7 @@ async function playQueueSegment(generation: number): Promise<void> {
     // 边播边合成下一段：首段之后的等待被当前段的播放时间遮住。
     const next = queueSegments[queueIndex + 1];
     if (next) {
-      void prefetchSegment(next, generation);
+      void prefetchSegment(next, generation, queueLanguage);
     }
 
     await element.play();
@@ -415,7 +431,12 @@ async function playQueueSegment(generation: number): Promise<void> {
  * - 空文本行跳过（调用方无需预过滤）；单行超过合成上限时内部切块；
  * - 队列不循环、不暂停、不续播（ADR-0037 决策 7）。
  */
-const speakLines = async (lines: TtsSpeechLine[], kind: TtsSpeakKind, queueKey: string): Promise<void> => {
+const speakLines = async (
+  lines: TtsSpeechLine[],
+  kind: TtsSpeakKind,
+  queueKey: string,
+  lang: TtsLanguage
+): Promise<void> => {
   if (!assembled || !queueKey) {
     return;
   }
@@ -453,6 +474,7 @@ const speakLines = async (lines: TtsSpeechLine[], kind: TtsSpeakKind, queueKey: 
   isQueueActive.value = true;
   activeQueueKey.value = queueKey;
   queueKind = kind;
+  queueLanguage = lang;
   queueSegments = segments;
   queueIndex = 0;
   queueTotal.value = lineOrdinal + 1;
@@ -499,16 +521,29 @@ const abandon = (): void => {
   assembled?.abandonInterlude();
 };
 
-/** 刷新引擎在线状态（按钮置灰判据）。失败一律按离线处理 —— 按钮宁可置灰也不假装可用。 */
-const refreshEngineState = async (): Promise<void> => {
-  try {
-    const status = await apiGet<TtsStatus>('/api/tts/status', '读取引擎状态');
-    engineOffline.value = status.state !== 'online';
-  } catch {
-    // 收敛前非 2xx 与网络失败都归到「一律按离线处理」，语义不变。
-    engineOffline.value = true;
-  }
+/**
+ * 刷新引擎在线状态（按钮置灰判据）。失败一律按离线处理 —— 按钮宁可置灰也不假装可用。
+ * 传入语言只刷新该语言；不传则两种语言都刷新（面板不知道当前行语言时使用）。
+ */
+const refreshEngineState = async (lang?: TtsLanguage): Promise<void> => {
+  const languages: TtsLanguage[] = lang ? [lang] : [...TTS_LANGUAGES];
+  await Promise.all(
+    languages.map(async (language) => {
+      try {
+        const status = await apiGet<TtsStatus>(`/api/tts/status?lang=${language}`, '读取引擎状态');
+        engineOfflineByLanguage.value = {
+          ...engineOfflineByLanguage.value,
+          [language]: status.state !== 'online'
+        };
+      } catch {
+        // 非 2xx 与网络失败都归到「一律按离线处理」，语义不变。
+        engineOfflineByLanguage.value = { ...engineOfflineByLanguage.value, [language]: true };
+      }
+    })
+  );
 };
+
+const isEngineOffline = (lang: TtsLanguage): boolean => engineOfflineByLanguage.value[lang];
 
 /**
  * TTS 朗读播放器（模块级单例）。
@@ -533,7 +568,8 @@ export function useTtsPlayer(options?: UseTtsPlayerOptions) {
     playingKey,
     synthesizingKey,
     activeLineKey,
-    engineOffline,
+    engineOfflineByLanguage,
+    isEngineOffline,
     isQueueActive,
     activeQueueKey,
     queueCurrent,

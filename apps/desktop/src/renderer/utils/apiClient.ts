@@ -28,6 +28,7 @@ import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/type
 import type { LibraryRevisionSnapshot } from '@shared/types/library.js';
 import type {
   WordStatsApiResponse,
+  WordStatsLanguage,
   WordStatsPosFilter,
   WordStatsScope,
   WordStatsSort
@@ -153,6 +154,7 @@ export function apiErrorMessage(error: unknown, fallback: string): string {
 }
 
 export interface SearchWordStatsQuery {
+  lang?: WordStatsLanguage;
   scope: WordStatsScope;
   pos: WordStatsPosFilter;
   sort?: WordStatsSort;
@@ -182,6 +184,7 @@ export const apiClient = {
         '/api/word-stats',
         '词频统计请求',
         sendInit('POST', {
+          lang: query.lang,
           scope: query.scope,
           pos: query.pos,
           sort: query.sort,
@@ -192,6 +195,7 @@ export const apiClient = {
       );
     }
     const qs = buildQuery({
+      lang: query.lang,
       scope: query.scope,
       pos: query.pos,
       sort: query.sort,

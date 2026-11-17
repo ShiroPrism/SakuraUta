@@ -36,7 +36,7 @@ export interface Speaker {
 /**
  * 可选择一个发声单位。
  * VOICEVOX 下 = 一个「角色 × 风格」；edge 下 = 一个音色。
- * `group` 是展示分组（VOICEVOX = 角色名，edge = 语言）。
+ * `group` 是展示分组（VOICEVOX = 角色名，edge = 语言 / locale）。
  */
 export interface Voice {
   /** 合成时使用的 id（VOICEVOX = style id 字符串；edge = ShortName）。 */
@@ -44,7 +44,7 @@ export interface Voice {
   /** 展示名，形如「四国めたん · あまあま」或「Nanami」。 */
   name: string;
   engineId: TtsEngineId;
-  /** 分组名（VOICEVOX = 角色名，edge = 日语）。 */
+  /** 分组名（VOICEVOX = 角色名，edge = 日语或英语 locale）。 */
   group: string;
   /** VOICEVOX 风格名；edge 无。 */
   styleName?: string;

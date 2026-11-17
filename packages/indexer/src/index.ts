@@ -1,12 +1,11 @@
 import {
-  FULL_LEARNING_NLP_LANGUAGE,
+  DEFAULT_ROUTE_LANGUAGE,
   MEDIA_KINDS,
   classifyStoredLyricLines,
   classifyTimedLyricLines,
   isLyricToken,
   isMediaKind,
   isIndexedNlpLanguage,
-  isFullLearningNlpLanguage,
   mediaKindOfSongId,
   migrateIndexSchemaIdentifiers,
   timedLyricGroupKey,
@@ -978,7 +977,7 @@ export class SqliteIndexer implements Indexer {
         if (cached) {
           return cached;
         }
-        return isFullLearningNlpLanguage(route) ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
+        return route === DEFAULT_ROUTE_LANGUAGE ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
       });
       const { records, duplicateTimestampLineCount } = this.buildRecordsFromTokens(
         parsed.song.songId,
@@ -1126,7 +1125,7 @@ export class SqliteIndexer implements Indexer {
         .filter(
           (tokenRecord) =>
             typeof tokenRecord.tokenIndex === 'number' &&
-            isIndexedNlpLanguage(tokenRecord.lang ?? FULL_LEARNING_NLP_LANGUAGE) &&
+            isIndexedNlpLanguage(tokenRecord.lang ?? DEFAULT_ROUTE_LANGUAGE) &&
             tokenRecord.base.trim().length > 0 &&
             tokenRecord.surface.trim().length > 0
         )
@@ -1140,7 +1139,7 @@ export class SqliteIndexer implements Indexer {
           tokenRecord.reading ?? null,
           tokenRecord.base,
           tokenRecord.pos ?? null,
-          tokenRecord.lang ?? FULL_LEARNING_NLP_LANGUAGE
+          tokenRecord.lang ?? DEFAULT_ROUTE_LANGUAGE
         );
       });
     }
@@ -1541,7 +1540,7 @@ export class SqliteIndexer implements Indexer {
         try {
           for (let j = 0; j < chunkKeys.length; j += 1) {
             const key = chunkKeys[j];
-            const route = keyToRoute.get(key) ?? FULL_LEARNING_NLP_LANGUAGE;
+            const route = keyToRoute.get(key) ?? DEFAULT_ROUTE_LANGUAGE;
             try {
               const analyzed = (tokenBatches[j] ?? []).filter((token) => token.surface.trim().length > 0);
               // 非 ja 行不使用兜底：tokenizeFallback 的 pos='unknown' 会污染搜索 / 统计口径，
@@ -1550,7 +1549,7 @@ export class SqliteIndexer implements Indexer {
               // （POS 字段为 *），但它们带拼音 reading，必须入库。
               const fallbackOnly =
                 analyzed.length === 0 || analyzed.every((token) => token.pos === 'unknown' && !token.reading);
-              if (route !== FULL_LEARNING_NLP_LANGUAGE && fallbackOnly) {
+              if (route !== DEFAULT_ROUTE_LANGUAGE && fallbackOnly) {
                 options?.onProgress?.(enriched + failed, total, key);
                 continue;
               }
@@ -2025,7 +2024,7 @@ export class SqliteIndexer implements Indexer {
       if (cached) {
         return cached;
       }
-      return routes[index] === FULL_LEARNING_NLP_LANGUAGE ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
+      return routes[index] === DEFAULT_ROUTE_LANGUAGE ? tokenizeFallback(line.rawText, context) : ([] as Token[]);
     });
 
     const { records } = this.buildRecordsFromTokens(songId, lines, tokensPerLine);

@@ -105,8 +105,9 @@
         <!-- 朗读（TTS）与上面的原曲动作分组：文案用「朗读」，播放中变「停止朗读」。 -->
         <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
         <button
+          v-if="selectedReadLanguage"
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :disabled="selectedLineKeys.size === 0 || (tts.engineOffline.value && !isReadingSelected)"
+          :disabled="readingSelectedDisabled"
           :aria-pressed="isReadingSelected"
           :title="readingSelectedTitle"
           @click="speakSelected"
@@ -324,11 +325,10 @@
                   <!-- 朗读（TTS）与原曲动作用分隔线分组：图标（Volume2 vs Play）、文案（朗读 vs 播放）双重区分。 -->
                   <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
                   <button
+                    v-if="entryLanguage(entry)"
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
                     :class="readButtonClass(entry, entryIndex)"
-                    :disabled="
-                      !entry.rawText.trim() || (tts.engineOffline.value && !isEntryReadActive(entry, entryIndex))
-                    "
+                    :disabled="entryReadDisabled(entry, entryIndex)"
                     :title="readButtonTitle(entry, entryIndex)"
                     :aria-label="readButtonTitle(entry, entryIndex)"
                     @click.stop="toggleEntrySpeak(entry, entryIndex)"
@@ -372,6 +372,7 @@
 import { ref, watch, computed, nextTick, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
 import { Check, Copy, LoaderCircle, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
+import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useTtsPlayer, type TtsSpeechLine } from '../composables/useTtsPlayer.js';
@@ -842,6 +843,15 @@ const tts = useTtsPlayer();
 const readKeyPrefix = computed(() => (props.metadata ? `meta:${props.metadata.songId}:` : ''));
 const metaQueueKey = computed(() => (props.metadata ? `queue:meta:${props.metadata.songId}` : ''));
 
+/** 入口语言以主进程补的 `entry.language` 为准；旧缓存没有该字段时回退 token.lang。 */
+const entryLanguage = (entry: { language?: unknown; tokens?: Array<{ lang?: unknown }> }): TtsLanguage | null => {
+  if (isTtsLanguage(entry.language)) {
+    return entry.language;
+  }
+  const tokenLanguage = entry.tokens?.find((token) => isTtsLanguage(token.lang))?.lang;
+  return isTtsLanguage(tokenLanguage) ? tokenLanguage : null;
+};
+
 const buildSpeakKey = (entry: { time: number; rawText: string }, index: number): string => {
   const prefix = readKeyPrefix.value;
   return prefix ? `${prefix}${buildEntryKey(entry, index)}` : '';
@@ -857,27 +867,40 @@ const isEntryReadSynthesizing = (entry: { time: number; rawText: string }, index
   return isEntryReadActive(entry, index) && tts.synthesizingKey.value.startsWith(key);
 };
 
+const entryReadDisabled = (
+  entry: { time: number; rawText: string; language?: unknown; tokens?: Array<{ lang?: unknown }> },
+  index: number
+): boolean => {
+  const language = entryLanguage(entry);
+  return !language || !entry.rawText.trim() || (tts.isEngineOffline(language) && !isEntryReadActive(entry, index));
+};
+
 const readButtonClass = (entry: { time: number; rawText: string }, index: number): string =>
   isEntryReadActive(entry, index)
     ? 'border-[color-mix(in_srgb,var(--ok-brand-text)_58%,transparent)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
     : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]';
 
 const readButtonTitle = (entry: { time: number; rawText: string }, index: number): string => {
+  const language = entryLanguage(entry);
+  if (!language) {
+    return '当前行不支持朗读';
+  }
   if (!entry.rawText.trim()) {
     return '这一行没有可朗读的文本';
   }
   if (isEntryReadActive(entry, index)) {
     return '停止朗读';
   }
-  if (tts.engineOffline.value) {
-    return 'TTS 引擎未连接，请到设置页启动';
+  if (tts.isEngineOffline(language)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   return '朗读此句';
 };
 
 const toggleEntrySpeak = (entry: { time: number; rawText: string }, index: number): void => {
   const key = buildSpeakKey(entry, index);
-  if (!key || !entry.rawText.trim()) {
+  const language = entryLanguage(entry);
+  if (!key || !language || !entry.rawText.trim()) {
     return;
   }
   // 同一行再点 = 停止（含队列中的当前行）；另一行 = 切换为只读该行（speak 会清队列）。
@@ -887,17 +910,41 @@ const toggleEntrySpeak = (entry: { time: number; rawText: string }, index: numbe
   }
   // 面板内互斥：朗读起播先终止原曲片段播放（与 Shadow reading helpers 的 killReadAloud 对称）。
   props.stopShadowReading();
-  void tts.speak(entry.rawText, key, 'line');
+  void tts.speak(entry.rawText, key, 'line', language);
 };
 
 const isReadingSelected = computed(() => tts.isQueueActive.value && tts.activeQueueKey.value === metaQueueKey.value);
 const isReadingSelectedSynthesizing = computed(() => isReadingSelected.value && tts.synthesizingKey.value !== '');
+const selectedReadLanguage = computed<TtsLanguage | null>(() => {
+  if (!props.metadata) {
+    return null;
+  }
+  for (const [index, entry] of props.metadata.entries.entries()) {
+    if (!selectedLineKeys.value.has(buildEntryKey(entry, index))) {
+      continue;
+    }
+    const language = entryLanguage(entry);
+    if (language) {
+      return language;
+    }
+  }
+  return null;
+});
+const readingSelectedDisabled = computed(
+  () =>
+    selectedLineKeys.value.size === 0 ||
+    !selectedReadLanguage.value ||
+    (tts.isEngineOffline(selectedReadLanguage.value) && !isReadingSelected.value)
+);
 const readingSelectedTitle = computed(() => {
   if (isReadingSelected.value) {
     return '停止朗读';
   }
-  if (tts.engineOffline.value) {
-    return 'TTS 引擎未连接，请到设置页启动';
+  if (!selectedReadLanguage.value) {
+    return selectedLineKeys.value.size === 0 ? '先选择要朗读的歌词行' : '所选行不支持朗读';
+  }
+  if (tts.isEngineOffline(selectedReadLanguage.value)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   return '按时间轴顺序朗读选中行';
 });
@@ -913,6 +960,7 @@ const speakSelected = (): void => {
   }
 
   const lines: TtsSpeechLine[] = [];
+  let language: TtsLanguage | null = null;
   props.metadata.entries.forEach((entry, index) => {
     if (!selectedLineKeys.value.has(buildEntryKey(entry, index))) {
       return;
@@ -920,16 +968,26 @@ const speakSelected = (): void => {
     if (!entry.rawText.trim()) {
       return;
     }
+    const entryLang = entryLanguage(entry);
+    if (!entryLang) {
+      return;
+    }
+    if (!language) {
+      language = entryLang;
+    }
+    if (entryLang !== language) {
+      return;
+    }
     lines.push({ text: entry.rawText, lineKey: buildSpeakKey(entry, index) });
   });
-  if (lines.length === 0) {
+  if (lines.length === 0 || !language) {
     return;
   }
   // 面板内互斥：朗读起播先终止原曲片段播放。
   props.stopShadowReading();
   // 新一次朗读开始：恢复自动跟随（上一次朗读时用户可能手动滚过）。
   hasManualScrollIntent = false;
-  void tts.speakLines(lines, 'line', metaQueueKey.value);
+  void tts.speakLines(lines, 'line', metaQueueKey.value, language);
 };
 
 /**

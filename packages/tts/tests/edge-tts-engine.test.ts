@@ -22,7 +22,7 @@ function client(overrides: Partial<EdgeClient> = {}): EdgeClient {
 }
 
 test('listVoices 映射为 edge 声音：id=ShortName、group=日语、不带 styleName', async () => {
-  const engine = new EdgeTtsEngine({ client: client() });
+  const engine = new EdgeTtsEngine({ client: client(), localePrefix: 'ja-JP', group: '日语' });
   const voices = await engine.listVoices();
   assert.deepEqual(
     voices.map((voice) => [voice.id, voice.name, voice.engineId, voice.group, voice.styleName]),
@@ -33,8 +33,34 @@ test('listVoices 映射为 edge 声音：id=ShortName、group=日语、不带 st
   );
 });
 
+test('listVoices：英语按 locale 分组，并只请求指定 locale 前缀', async () => {
+  let requested = '';
+  const engine = new EdgeTtsEngine({
+    client: client({
+      listVoices: async (localePrefix) => {
+        requested = localePrefix;
+        return [
+          { shortName: 'en-US-AriaNeural', displayName: 'Aria', locale: 'en-US' },
+          { shortName: 'en-GB-SoniaNeural', displayName: 'Sonia', locale: 'en-GB' }
+        ];
+      }
+    }),
+    localePrefix: 'en-',
+    group: (voice) => voice.locale
+  });
+  const voices = await engine.listVoices();
+  assert.equal(requested, 'en-');
+  assert.deepEqual(
+    voices.map((voice) => [voice.id, voice.group]),
+    [
+      ['en-US-AriaNeural', 'en-US'],
+      ['en-GB-SoniaNeural', 'en-GB']
+    ]
+  );
+});
+
 test('status：声线可读 = online；异常 = offline', async () => {
-  const online = new EdgeTtsEngine({ client: client() });
+  const online = new EdgeTtsEngine({ client: client(), localePrefix: 'ja-JP', group: '日语' });
   assert.deepEqual(await online.status(), { state: 'online' });
 
   const offline = new EdgeTtsEngine({
@@ -42,7 +68,9 @@ test('status：声线可读 = online；异常 = offline', async () => {
       listVoices: async () => {
         throw new Error('offline');
       }
-    })
+    }),
+    localePrefix: 'ja-JP',
+    group: '日语'
   });
   assert.deepEqual(await offline.status(), { state: 'offline' });
 });
@@ -55,7 +83,9 @@ test('synthesize 透传 text/voice/speed，返回 MP3 mime', async () => {
         captured = options;
         return Buffer.from('mp3-bytes');
       }
-    })
+    }),
+    localePrefix: 'ja-JP',
+    group: '日语'
   });
   const result = await engine.synthesize({ text: '食べる', voiceId: 'ja-JP-NanamiNeural', speed: 1.5 });
   assert.deepEqual(captured, { text: '食べる', voiceShortName: 'ja-JP-NanamiNeural', speed: 1.5 });

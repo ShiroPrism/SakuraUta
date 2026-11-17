@@ -1,6 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import {
+  TTS_ENGINES_BY_LANGUAGE,
+  isTtsEngineId,
+  isTtsLanguage,
+  type TtsEngineId,
+  type TtsLanguageSettings,
+  type TtsSettings,
+  type TtsSettingsPatch
+} from '@shared/types/tts.js';
 import type { WebDavSourceInput, WebDavSourceView } from '@shared/types/webdav.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
 import { WebDavValidationError } from '../services/webDavValidationError.js';
@@ -229,22 +237,15 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** 已知引擎 id（与 `TtsEngineId` 联合一致）；patch 里出现其它键一律 400。 */
-const TTS_ENGINE_IDS = ['voicevox', 'edge'] as const;
-
-function isTtsEngineId(value: unknown): value is TtsSettings['engineId'] {
-  return typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
-}
-
 /**
  * POST /api/settings/tts —— TTS 设置的写入（patch 语义，任意子集）。
  *
  * 独立于 `/api/settings/library`：TTS 是界面偏好级配置，**不触发重建**，
  * 也不受「重建进行中 409」约束；settings.json schema 只增字段不动既有键。
  *
- * 可写字段只有 engineId / speed / voiceByEngine / voicevox：
+ * 可写字段只有 `languages.<ja|en>.{engineId,speed,voiceByEngine}` 与 `voicevox.port`：
  * 没有任何路径、模型、key 或代理字段（`voicevox.port` 只属于 VOICEVOX，
- * edge 是零配置在线引擎）。
+ * edge 是零配置在线引擎）。英语只允许 edge。
  */
 export async function handleSettingsTtsRequest(
   req: IncomingMessage,
@@ -259,41 +260,130 @@ export async function handleSettingsTtsRequest(
     const body = await parseJsonBody(req, SETTINGS_TTS_MAX_BODY_BYTES);
     const patch: TtsSettingsPatch = {};
 
-    if (body.engineId !== undefined) {
-      if (!isTtsEngineId(body.engineId)) {
+    for (const key of Object.keys(body)) {
+      if (key !== 'languages' && key !== 'voicevox') {
         res.writeHead(400);
-        res.end(JSON.stringify({ error: "engineId must be 'voicevox' or 'edge'" }));
+        res.end(JSON.stringify({ error: 'settings.tts accepts only languages / voicevox' }));
         return true;
       }
-      patch.engineId = body.engineId;
     }
-    if (body.voiceByEngine !== undefined) {
-      if (!isPlainObject(body.voiceByEngine)) {
+
+    if (body.languages !== undefined) {
+      if (!isPlainObject(body.languages)) {
         res.writeHead(400);
-        res.end(JSON.stringify({ error: 'voiceByEngine must be an object' }));
+        res.end(JSON.stringify({ error: 'languages must be an object' }));
         return true;
       }
-      const voiceByEngine: Partial<Record<'voicevox' | 'edge', string>> = {};
-      for (const [engineId, voiceId] of Object.entries(body.voiceByEngine)) {
-        if (!isTtsEngineId(engineId)) {
+      const languages: NonNullable<TtsSettingsPatch['languages']> = {};
+      for (const [language, rawLanguage] of Object.entries(body.languages)) {
+        if (!isTtsLanguage(language)) {
           res.writeHead(400);
-          res.end(JSON.stringify({ error: "voiceByEngine accepts only the 'voicevox' and 'edge' keys" }));
+          res.end(JSON.stringify({ error: "languages accepts only the 'ja' and 'en' keys" }));
           return true;
         }
-        if (typeof voiceId !== 'string') {
+        if (!isPlainObject(rawLanguage)) {
           res.writeHead(400);
-          res.end(JSON.stringify({ error: `voiceByEngine.${engineId} must be a string` }));
+          res.end(JSON.stringify({ error: `languages.${language} must be an object` }));
           return true;
         }
-        voiceByEngine[engineId] = voiceId.trim();
+        for (const key of Object.keys(rawLanguage)) {
+          if (key !== 'engineId' && key !== 'speed' && key !== 'voiceByEngine') {
+            res.writeHead(400);
+            res.end(
+              JSON.stringify({
+                error: `languages.${language} accepts only engineId / speed / voiceByEngine`
+              })
+            );
+            return true;
+          }
+        }
+        const languagePatch: Partial<TtsLanguageSettings> = {};
+        if (rawLanguage.engineId !== undefined) {
+          if (!isTtsEngineId(rawLanguage.engineId)) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ error: `languages.${language}.engineId must be 'voicevox' or 'edge'` }));
+            return true;
+          }
+          if (!TTS_ENGINES_BY_LANGUAGE[language].includes(rawLanguage.engineId)) {
+            res.writeHead(400);
+            res.end(
+              JSON.stringify({
+                error: `languages.${language}.engineId does not support '${rawLanguage.engineId}'`
+              })
+            );
+            return true;
+          }
+          languagePatch.engineId = rawLanguage.engineId;
+        }
+        if (rawLanguage.speed !== undefined) {
+          if (typeof rawLanguage.speed !== 'number' || !Number.isFinite(rawLanguage.speed)) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ error: `languages.${language}.speed must be a finite number` }));
+            return true;
+          }
+          if (rawLanguage.speed < TTS_SPEED_MIN || rawLanguage.speed > TTS_SPEED_MAX) {
+            res.writeHead(400);
+            res.end(
+              JSON.stringify({
+                error: `languages.${language}.speed must be between ${TTS_SPEED_MIN} and ${TTS_SPEED_MAX}`
+              })
+            );
+            return true;
+          }
+          languagePatch.speed = rawLanguage.speed;
+        }
+        if (rawLanguage.voiceByEngine !== undefined) {
+          if (!isPlainObject(rawLanguage.voiceByEngine)) {
+            res.writeHead(400);
+            res.end(JSON.stringify({ error: `languages.${language}.voiceByEngine must be an object` }));
+            return true;
+          }
+          const voiceByEngine: Partial<Record<TtsEngineId, string>> = {};
+          for (const [engineId, voiceId] of Object.entries(rawLanguage.voiceByEngine)) {
+            if (!isTtsEngineId(engineId)) {
+              res.writeHead(400);
+              res.end(
+                JSON.stringify({
+                  error: `languages.${language}.voiceByEngine accepts only the 'voicevox' and 'edge' keys`
+                })
+              );
+              return true;
+            }
+            if (!TTS_ENGINES_BY_LANGUAGE[language].includes(engineId)) {
+              res.writeHead(400);
+              res.end(
+                JSON.stringify({
+                  error: `languages.${language}.voiceByEngine does not support '${engineId}'`
+                })
+              );
+              return true;
+            }
+            if (typeof voiceId !== 'string') {
+              res.writeHead(400);
+              res.end(JSON.stringify({ error: `languages.${language}.voiceByEngine.${engineId} must be a string` }));
+              return true;
+            }
+            voiceByEngine[engineId] = voiceId.trim();
+          }
+          languagePatch.voiceByEngine = voiceByEngine;
+        }
+        languages[language] = languagePatch;
       }
-      patch.voiceByEngine = voiceByEngine;
+      patch.languages = languages;
     }
+
     if (body.voicevox !== undefined) {
       if (!isPlainObject(body.voicevox)) {
         res.writeHead(400);
         res.end(JSON.stringify({ error: 'voicevox must be an object' }));
         return true;
+      }
+      for (const key of Object.keys(body.voicevox)) {
+        if (key !== 'port') {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: 'voicevox accepts only the port key' }));
+          return true;
+        }
       }
       const port = body.voicevox.port;
       if (typeof port !== 'number' || !Number.isInteger(port) || port < VOICEVOX_PORT_MIN || port > VOICEVOX_PORT_MAX) {
@@ -307,23 +397,10 @@ export async function handleSettingsTtsRequest(
       }
       patch.voicevox = { port };
     }
-    if (body.speed !== undefined) {
-      if (typeof body.speed !== 'number' || !Number.isFinite(body.speed)) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: 'speed must be a finite number' }));
-        return true;
-      }
-      if (body.speed < TTS_SPEED_MIN || body.speed > TTS_SPEED_MAX) {
-        res.writeHead(400);
-        res.end(JSON.stringify({ error: `speed must be between ${TTS_SPEED_MIN} and ${TTS_SPEED_MAX}` }));
-        return true;
-      }
-      patch.speed = body.speed;
-    }
 
     if (Object.keys(patch).length === 0) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: '至少提供一个字段：engineId / speed / voiceByEngine / voicevox' }));
+      res.end(JSON.stringify({ error: 'at least one of languages / voicevox is required' }));
       return true;
     }
 

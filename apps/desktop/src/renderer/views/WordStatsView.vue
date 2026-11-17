@@ -4,6 +4,17 @@
       <!-- 工具条：统计范围 / 词性筛选 + 总量摘要 -->
       <div class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex flex-wrap items-center gap-2">
+          <Select :model-value="language" @update:model-value="onLanguageChange">
+            <SelectTrigger aria-label="统计语言">
+              <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ja">日语</SelectItem>
+              <SelectItem value="en">英语</SelectItem>
+            </SelectContent>
+          </Select>
+
           <Select :model-value="scope" @update:model-value="onScopeChange">
             <SelectTrigger aria-label="统计范围">
               <component
@@ -71,7 +82,9 @@
         <template v-else-if="isLoading || stats.length > 0">
           <table class="w-full text-left text-sm">
             <caption class="sr-only">
-              按词典形聚合的歌词用词统计，含读音、词性、歌曲数、次数与占比
+              按词典形聚合的歌词用词统计，含{{
+                language === 'ja' ? '读音、' : ''
+              }}词性、歌曲数、次数与占比
             </caption>
             <thead>
               <tr>
@@ -100,7 +113,7 @@
                 </td>
               </tr>
               <tr>
-                <td colspan="9" class="sr-only">正在加载词频统计</td>
+                <td :colspan="COLUMNS.length" class="sr-only">正在加载词频统计</td>
               </tr>
             </tbody>
 
@@ -110,6 +123,8 @@
                 :key="stat.word"
                 :rank="index + 1"
                 :stat="stat"
+                :show-reading="language === 'ja'"
+                :show-romaji="language === 'ja'"
                 @select="$emit('select-word', $event)"
                 @detail="(rowStat, event) => $emit('open-detail', rowStat, event)"
               />
@@ -161,7 +176,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { ArrowDownWideNarrow, AudioLines, Funnel, Library, ListMusic, LoaderCircle } from '@lucide/vue';
+import { ArrowDownWideNarrow, AudioLines, Funnel, Languages, Library, ListMusic, LoaderCircle } from '@lucide/vue';
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -169,9 +184,11 @@ import Skeleton from '../components/ui/skeleton/Skeleton.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import type { WordStat } from '../types/ui.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import type { WordStatsLanguage } from '@shared/types/wordStats.js';
 
 interface Props {
   stats: WordStat[];
+  language?: WordStatsLanguage;
   scope: string;
   posFilter: string;
   sort: string;
@@ -194,10 +211,13 @@ interface Props {
   wordDetailPosition: { x: number; y: number };
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  language: 'ja'
+});
 
 const emit = defineEmits<{
   'update:scope': [value: string];
+  'update:language': [value: string];
   'update:pos-filter': [value: string];
   'update:sort': [value: string];
   'load-more': [];
@@ -222,27 +242,42 @@ interface ColumnDef {
   class?: string;
 }
 
-const COLUMNS: ColumnDef[] = [
+const COLUMNS = computed<ColumnDef[]>(() => [
   { key: 'rank', label: '#', class: 'w-14 pl-4' },
   { key: 'word', label: '单词' },
-  { key: 'reading', label: '平假名' },
-  { key: 'romaji', label: '罗马音' },
+  ...(props.language === 'ja'
+    ? [
+        { key: 'reading', label: '平假名' },
+        { key: 'romaji', label: '罗马音' }
+      ]
+    : []),
   { key: 'pos', label: '词性' },
   { key: 'songCount', label: '歌曲数', class: 'tabular-nums' },
   { key: 'count', label: '次数', class: 'tabular-nums' },
   { key: 'percentage', label: '占比' },
   { key: 'action', label: '搜词', class: 'text-center' }
-];
+]);
 
 /** 骨架行宽按列给出，避免加载态看起来像一堆等长灰条 */
-const SKELETON_ROWS: string[][] = [
-  ['2rem', '6.5rem', '4rem', '5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem'],
-  ['2rem', '5rem', '3.5rem', '6.5rem', '4rem', '3rem', '2.5rem', '5.5rem', '1.75rem'],
-  ['2rem', '7.5rem', '4.5rem', '4rem', '4rem', '2.5rem', '2.5rem', '5rem', '1.75rem'],
-  ['2rem', '5.5rem', '3rem', '7rem', '4rem', '2.75rem', '2.5rem', '6rem', '1.75rem'],
-  ['2rem', '6rem', '4.25rem', '4.5rem', '4rem', '3.25rem', '2.5rem', '5.25rem', '1.75rem'],
-  ['2rem', '4.5rem', '3.75rem', '5.5rem', '4rem', '2.5rem', '2.5rem', '6.75rem', '1.75rem']
-];
+const SKELETON_ROWS = computed<string[][]>(() =>
+  props.language === 'ja'
+    ? [
+        ['2rem', '6.5rem', '4rem', '5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem'],
+        ['2rem', '5rem', '3.5rem', '6.5rem', '4rem', '3rem', '2.5rem', '5.5rem', '1.75rem'],
+        ['2rem', '7.5rem', '4.5rem', '4rem', '4rem', '2.5rem', '2.5rem', '5rem', '1.75rem'],
+        ['2rem', '5.5rem', '3rem', '7rem', '4rem', '2.75rem', '2.5rem', '6rem', '1.75rem'],
+        ['2rem', '6rem', '4.25rem', '4.5rem', '4rem', '3.25rem', '2.5rem', '5.25rem', '1.75rem'],
+        ['2rem', '4.5rem', '3.75rem', '5.5rem', '4rem', '2.5rem', '2.5rem', '6.75rem', '1.75rem']
+      ]
+    : [
+        ['2rem', '6.5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem'],
+        ['2rem', '5rem', '4rem', '3rem', '2.5rem', '5.5rem', '1.75rem'],
+        ['2rem', '7.5rem', '4rem', '2.5rem', '2.5rem', '5rem', '1.75rem'],
+        ['2rem', '5.5rem', '4rem', '2.75rem', '2.5rem', '6rem', '1.75rem'],
+        ['2rem', '6rem', '4rem', '3.25rem', '2.5rem', '5.25rem', '1.75rem'],
+        ['2rem', '4.5rem', '4rem', '2.5rem', '2.5rem', '6.75rem', '1.75rem']
+      ]
+);
 
 // ── 触底自动加载 ──────────────────────────────────────────────────────────────
 // 数据层按页取（首屏 200，之后用 offset 追加）；这里只负责在接近底部时请求下一页。
@@ -328,7 +363,15 @@ watch(
 
 // 数据源变化（范围 / 词性 / 曲库版本带来的总量变化）→ 回到顶部重新看榜
 watch(
-  () => [props.scope, props.posFilter, props.sort, props.totalSongs, props.totalWords, props.totalCount],
+  () => [
+    props.language,
+    props.scope,
+    props.posFilter,
+    props.sort,
+    props.totalSongs,
+    props.totalWords,
+    props.totalCount
+  ],
   async () => {
     await nextTick();
     if (scrollRef.value) {
@@ -380,6 +423,10 @@ const emptyHint = computed(() => {
 
 const onScopeChange = (value: unknown): void => {
   emit('update:scope', String(value));
+};
+
+const onLanguageChange = (value: unknown): void => {
+  emit('update:language', String(value));
 };
 
 const onPosFilterChange = (value: unknown): void => {

@@ -25,6 +25,7 @@ import {
   findBuiltinProfileForFields,
   findDuplicateByField,
   getBuiltinEggrollsProfile,
+  getBuiltinProfiles,
   getMissingProfileFields,
   matchProfile,
   profileFullyResolved,
@@ -61,20 +62,14 @@ function formatModelCandidates(modelNames: string[]): string {
   return listed.length > 0 ? listed.map((name) => `「${name}」`).join('、') : '（Anki 中没有任何笔记类型）';
 }
 
-/** 错误文案里的「需要字段」提示：内置 5mdld profile 的必需 + 映射字段。 */
-function requiredFieldsHint(): string {
-  const profile = getBuiltinEggrollsProfile();
-  const fields = new Set<string>(profile.match?.requiredFields ?? []);
-  for (const role of Object.values(profile.roles)) {
-    for (const field of role?.fields ?? (role?.field ? [role.field] : [])) {
-      fields.add(field);
-    }
-  }
-  return [...fields].join('、');
+function builtinProfileHint(): string {
+  return getBuiltinProfiles()
+    .map((profile) => `「${profile.displayName}」`)
+    .join('、');
 }
 
 /**
- * 发现可用的 5mdld 笔记类型。**不会创建任何笔记类型**（`createModel` 已彻底移除：
+ * 发现可用的内置 profile 笔记类型。**不会创建任何笔记类型**（`createModel` 已彻底移除：
  * 自建的简化模板没有卡组的 CSS 与 furigana 模板，只会造出「伪 eggrolls」）。
  *
  * - `override` 非空：必须是已安装的笔记类型名；不存在或字段不全都报可行动错误。
@@ -88,18 +83,20 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
   if (wanted && wanted !== LEGACY_ANKI_NOTE_TYPE) {
     if (!modelNames.includes(wanted)) {
       throw new Error(
-        `Anki 中找不到笔记类型「${wanted}」。请导入 5mdld 卡组后重试，` +
-          `或在设置页把「笔记类型」留空以自动识别。当前候选：${formatModelCandidates(modelNames)}`
+        `Anki 中找不到笔记类型「${wanted}」。请在设置页选择内置卡组或配置自定义映射，` +
+          `或把「笔记类型」留空以自动识别。已内置：${builtinProfileHint()}。` +
+          `当前候选：${formatModelCandidates(modelNames)}`
       );
     }
 
     const fieldNames = await getModelFieldNames(url, wanted);
-    const profile = matchProfile(wanted, fieldNames) ?? findBuiltinProfileForFields(fieldNames);
-    const missing = profile ? getMissingProfileFields(profile, fieldNames) : requiredFieldsHint().split('、');
+    const profile = matchProfile(wanted, fieldNames, undefined) ?? findBuiltinProfileForFields(fieldNames);
+    const missing = profile ? getMissingProfileFields(profile, fieldNames) : [];
     if (!profile || missing.length > 0) {
       throw new Error(
-        `笔记类型「${wanted}」缺少 5mdld 制卡所需字段（${missing.join('、')}）。` +
-          '请改用 5mdld 卡组的笔记类型，或把设置页「笔记类型」留空以自动识别。'
+        `笔记类型「${wanted}」不符合内置卡组映射${missing.length > 0 ? `（缺字段：${missing.join('、')}）` : ''}。` +
+          `请在设置页选择内置卡组或配置自定义映射。已内置：${builtinProfileHint()}。` +
+          `当前候选：${formatModelCandidates(modelNames)}`
       );
     }
     return { modelName: wanted, fieldNames, profile };
@@ -115,7 +112,7 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
       continue;
     }
 
-    const profile = matchProfile(modelName, fieldNames);
+    const profile = matchProfile(modelName, fieldNames, undefined);
     if (!profile || !profileFullyResolved(profile, fieldNames)) {
       continue;
     }
@@ -130,8 +127,8 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
 
   if (candidates.length === 0) {
     throw new Error(
-      `未找到 5mdld 卡组的笔记类型（需要字段 ${requiredFieldsHint()}）。` +
-        `请先导入 5mdld 卡组，或在设置页手动填写笔记类型。当前候选：${formatModelCandidates(modelNames)}`
+      `未找到可识别的内置卡组笔记类型。请在设置页选择内置卡组或配置自定义映射。` +
+        `已内置：${builtinProfileHint()}。当前候选：${formatModelCandidates(modelNames)}`
     );
   }
 
@@ -250,7 +247,6 @@ async function resolveAnkiTarget(payload: AnkiCardPayload): Promise<DiscoveredEg
   if (!validated.ok) {
     throw new Error(`笔记类型 profile 无效：${validated.errors.join('；')}`);
   }
-
   const modelName = payload.noteType.trim();
   if (!modelName) {
     throw new Error('已选择笔记类型 profile，但没有指定笔记类型；请在设置页选择或填写笔记类型');

@@ -155,7 +155,6 @@ export function draftProfileFromModel(modelName: string, fieldNames: string[], d
     kind: 'anki-note-type-profile',
     id: 'custom',
     displayName: '自定义映射',
-    language: 'ja',
     match: {
       modelName: `^${escapeRegExp(modelName)}$`,
       requiredFields: [word, sentence].filter(Boolean) as string[]
@@ -204,10 +203,6 @@ function isValidStoredProfile(value: unknown): value is AnkiNoteTypeProfile {
   return validateAnkiProfile(value).ok;
 }
 
-function builtinMappingLabel(profile: AnkiNoteTypeProfile): string {
-  return profile.id === 'eggrolls-jlpt10k-v3' ? '5mdld 内置映射' : `${profile.displayName}（内置映射）`;
-}
-
 function roleInfoForField(
   profile: AnkiNoteTypeProfile,
   field: string
@@ -243,14 +238,11 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     () => catalog.value?.models.find((model) => model.name === options.noteType.value.trim()) ?? null
   );
   const profileOptions = computed<AnkiProfileOption[]>(() => {
-    const model = selectedModel.value;
-    const builtins = builtinProfiles.value
-      .filter((profile) => (model ? profileMatchesModel(profile, model) : true))
-      .map((profile) => ({
-        id: profile.id,
-        label: builtinMappingLabel(profile),
-        kind: 'builtin' as const
-      }));
+    const builtins = builtinProfiles.value.map((profile) => ({
+      id: profile.id,
+      label: profile.displayName,
+      kind: 'builtin' as const
+    }));
     return [...builtins, { id: 'custom', label: '自定义映射', kind: 'custom' as const }];
   });
   const decks = computed(() => catalog.value?.decks ?? []);
@@ -370,10 +362,13 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
       return;
     }
 
+    if (!builtinProfiles.value.some((profile) => profile.id === id)) {
+      return;
+    }
+
     activeProfileId.value = id;
-    persistProfiles();
     const profile = activeProfile.value;
-    if (profile?.defaultDeck && !options.deckName.value.trim()) {
+    if (profile?.defaultDeck) {
       options.deckName.value = profile.defaultDeck;
       options.persist();
     }
@@ -382,8 +377,14 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
       if (model && options.noteType.value.trim() !== model.name) {
         options.noteType.value = model.name;
         options.persist();
+      } else if (!model && options.noteType.value.trim()) {
+        // 内置卡组在当前 Anki 中没有匹配模型：清掉旧笔记类型，避免下一次刷新
+        // 把用户刚选中的内置卡组悄悄换成别的 profile。fieldWarning 会提示刷新/换模型。
+        options.noteType.value = '';
+        options.persist();
       }
     }
+    persistProfiles();
     void validateActive();
   }
 
@@ -415,25 +416,25 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
         catalog.value &&
         !catalog.value.models.some((model) => model.name === options.noteType.value.trim())
       ) {
-        const matched = catalog.value.models.find((model) => model.matchedProfileId);
+        const matched = catalog.value.models.find((model) => Boolean(model.matchedProfileId));
         if (matched) {
           options.noteType.value = matched.name;
           options.persist();
         }
       }
 
+      const matchedProfileIdForModel = (model: AnkiCatalogModel): string => model.matchedProfileId ?? '';
       const modelForNoteType = catalog.value?.models.find((model) => model.name === options.noteType.value.trim());
-      const matchedModel = catalog.value?.models.find((model) => model.matchedProfileId);
+      const modelMatchedId = modelForNoteType ? matchedProfileIdForModel(modelForNoteType) : '';
+      const matchedModel = catalog.value?.models.find((model) => Boolean(matchedProfileIdForModel(model)));
+      const matchedModelId = matchedModel ? matchedProfileIdForModel(matchedModel) : '';
       const activeBuiltin = builtinProfiles.value.find((profile) => profile.id === activeProfileId.value);
 
       if (activeProfileId.value !== 'custom' && !activeBuiltin) {
-        activeProfileId.value = modelForNoteType?.matchedProfileId ?? matchedModel?.matchedProfileId ?? 'custom';
-        persistProfiles();
-      } else if (activeBuiltin && modelForNoteType && !profileMatchesModel(activeBuiltin, modelForNoteType)) {
-        activeProfileId.value = modelForNoteType.matchedProfileId ?? 'custom';
+        activeProfileId.value = modelMatchedId || matchedModelId || 'custom';
         persistProfiles();
       } else if (activeProfileId.value === 'custom' && !customProfile.value) {
-        const matched = modelForNoteType?.matchedProfileId ?? matchedModel?.matchedProfileId;
+        const matched = modelMatchedId || matchedModelId;
         if (matched) {
           activeProfileId.value = matched;
           persistProfiles();

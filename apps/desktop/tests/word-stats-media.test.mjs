@@ -19,6 +19,7 @@ const jsonResponse = (data) =>
 const makePayload = (word, songId = word) => ({
   entries: [
     {
+      lang: 'ja',
       word,
       reading: word,
       romaji: word,
@@ -55,12 +56,14 @@ globalThis.fetch = async (input, init) => {
   const body = init?.body ? JSON.parse(String(init.body)) : null;
   const parsed = new URL(url);
   const scope = body?.scope ?? parsed.searchParams.get('scope');
+  const lang = body?.lang ?? parsed.searchParams.get('lang') ?? '';
   const sort = body?.sort ?? parsed.searchParams.get('sort');
   const songId = body?.songId ?? parsed.searchParams.get('songId') ?? '';
   const limit = body?.limit ?? parsed.searchParams.get('limit');
   const offset = body?.offset ?? parsed.searchParams.get('offset');
   requests.push({
     method: init?.method ?? 'GET',
+    lang,
     scope,
     sort,
     songId,
@@ -196,6 +199,23 @@ test('排序变化进入缓存签名，并以 tokenCount 参数重取', async ()
   assert.equal(requests.length, 2, '切回旧排序应命中缓存');
 });
 
+test('词频语言进入缓存签名：en / ja 各自请求，切回已加载语言命中缓存', async () => {
+  reset();
+  const wordStats = useWordStats();
+  await wordStats.loadStats('library', 'content', undefined, 'songCount', '', 'en');
+  assert.equal(requests.at(-1)?.lang, 'en');
+  assert.equal(wordStats.language.value, 'en');
+
+  await wordStats.loadStats('library', 'content', undefined, 'songCount', '', 'ja');
+  assert.equal(requests.at(-1)?.lang, 'ja');
+  assert.equal(wordStats.language.value, 'ja');
+
+  const requestCount = requests.length;
+  await wordStats.loadStats('library', 'content', undefined, 'songCount', '', 'en');
+  assert.equal(requests.length, requestCount, '切回 en 应命中 en 缓存，不得回落 ja 数据');
+  assert.equal(wordStats.language.value, 'en');
+});
+
 test('播放队列变化只清 playlist 缓存，不影响 library 缓存', async () => {
   reset();
   const wordStats = useWordStats();
@@ -270,6 +290,7 @@ test('首屏只取一页；加载更多按 offset 追加且不重复', async () 
     entries: [
       ...(firstPageEntry ? [firstPageEntry] : []),
       {
+        lang: 'ja',
         word: '次页',
         reading: 'つぎ',
         romaji: 'tsugi',

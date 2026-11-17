@@ -231,3 +231,13 @@ test('分区内容保持原有设置归属', () => {
     assert.doesNotMatch(source, /<LibrarySaveBar/, `${name}分区不得出现媒体库保存 CTA`);
   }
 });
+
+test('Anki 设置只有单一全局目标，不出现语言 Tab / 双 controller', () => {
+  const ankiOpeningTag = openingTagOf(settingsView, 'SettingsAnkiSection');
+  assert.match(ankiOpeningTag, /:anki-profile-settings="ankiProfileSettings"/);
+  assert.doesNotMatch(
+    settingsView,
+    /ankiProfileSettingsJa|ankiProfileSettingsEn|anki-profile-settings-ja|anki-profile-settings-en/
+  );
+  assert.doesNotMatch(ankiSection, /<Tabs|TabsList|语言|Japanese|English/);
+});

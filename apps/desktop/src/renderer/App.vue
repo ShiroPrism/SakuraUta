@@ -850,7 +850,7 @@ const prefs = useUiPreferences({
   ankiNoteType: settings.ankiNoteType
 });
 
-// Anki profile：设置页编辑、制卡弹窗读取同一个生效 profile；内置 5mdld 也可走自动识别。
+// Anki profile：设置页编辑、制卡弹窗读取同一个全局生效 profile；内置卡组只是可选项。
 const ankiProfileSettings = useAnkiProfileSettings({
   connectUrl: settings.ankiConnectUrl,
   deckName: settings.ankiDeckName,
@@ -863,6 +863,7 @@ const derived = useDerivedDataRefresh({
   isRebuilding: settings.isRebuilding,
   playbackQueue: queue.playbackQueue,
   wordStatsScope: wordStats.scope,
+  wordStatsLanguage: wordStats.language,
   wordStatsPosFilter: wordStats.posFilter,
   wordStatsSort: wordStats.sort,
   currentMediaSongId,

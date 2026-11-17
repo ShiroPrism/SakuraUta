@@ -6,7 +6,7 @@
 
 ### 词汇搜索 `searchAny(terms, options)`
 
-- 只查 `lyric_tokens`，匹配所有索引分词语种（`ja` / `ko` / `zh` / `en`）：日语词元服务完整学习与词汇搜索，英语词元服务词形学习与词汇搜索，中韩词元只服务词汇搜索；词频统计仍只统计 `ja`。
+- 只查 `lyric_tokens`，匹配所有索引分词语种（`ja` / `ko` / `zh` / `en`）：日语 / 英语词元服务完整学习与词汇搜索，中韩词元只服务词汇搜索。
 - 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
 - 结果带整行 tokens 与 `matched` 标记；排序见下文。
 
@@ -66,10 +66,10 @@
 
 ### 4) 词频统计
 
-- `wordStats()` 按 `base_form` 聚合 `lyric_tokens`，同时返回 `songCount`（去重 song_id）与 `tokenCount`（出现次数）；
+- `wordStats()` 按 `base_form` 聚合 `lyric_tokens`，`lang` 选择日语 / 英语（缺省日语），同时返回 `songCount`（去重 song_id）与 `tokenCount`（出现次数）；
 - 词性与读音都取众数；
 - `totalSongs` / `totalCount` / `totalWords` 不受 `limit` 影响；`sort` 支持 `songCount` / `tokenCount`（主键降序、次指标降序、词形升序）；
-- 口径（ADR-0013 + ADR-0017）：`lang='ja'` + `pos != 'unknown'` + 非空 `base_form` + **歌词文字判定**（`@okashi/core` 的 `isLyricToken`）——标点/符号/空格在任何口径下都不计入，「全部」口径只放开虚词。判定在 JS 归并前应用，因此**未重建的存量库也立刻正确**（老库里的 ASCII 符号带 IPADIC 兜底词性 `名詞-サ変接続`，纯词性白名单挡不下，实测「(」曾居实词榜第 2）。
+- 口径（ADR-0013 + ADR-0017 + ADR-0064）：`lang` + `pos != 'unknown'` + 非空 `base_form` + **歌词文字判定**（`@okashi/core` 的 `isLyricToken`）——标点/符号/空格在任何口径下都不计入，「全部」口径只放开虚词。日语实词为名词 / 动词 / 形容词 / 副词；英语实词为 `NOUN / PROPN / VERB / ADJ / ADV`，默认排除 `PRON / NUM`。判定在 JS 归并前应用，因此**未重建的存量库也立刻正确**（老库里的 ASCII 符号带 IPADIC 兜底词性 `名詞-サ変接続`，纯词性白名单挡不下，实测「(」曾居实词榜第 2）。
 - 署名行（`词：`/`曲：`/`编曲：`）在解析层整行排除（ADR-0017），其 token 只在未重建的存量库里出现。
 
 ## 与 desktop 的协作约定

@@ -18,7 +18,7 @@ export type { VoicevoxEngineClientOptions } from './voicevox-client.js';
 export { TtsCache, DEFAULT_CACHE_DIR, voicevoxCacheKey, edgeCacheKey } from './tts-cache.js';
 export type { TtsCacheExtension, TtsCacheKey } from './tts-cache.js';
 export { VoicevoxTtsEngine } from './voicevox-engine.js';
-export { NodeEdgeTtsClient, cleanEdgeVoiceName, toEdgeVoices, toEdgeRate } from './edge-client.js';
+export { NodeEdgeTtsClient, cleanEdgeVoiceName, edgeLocaleFromVoice, toEdgeVoices, toEdgeRate } from './edge-client.js';
 export type {
   CreateEdgeTts,
   EdgeClient,

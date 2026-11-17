@@ -168,6 +168,7 @@ test('override 不存在：报可行动错误并列出候选，且不 createMode
     () => discoverEggrollsModel('http://anki-override-miss', '不存在的模型'),
     (error) => {
       assert.match(error.message, /不存在的模型/);
+      assert.match(error.message, /设置页选择内置卡组或配置自定义映射/);
       assert.match(error.message, /留空/);
       assert.match(error.message, new RegExp(`${MODEL_FAMILY}\\.5`));
       return true;
@@ -185,19 +186,30 @@ test('override 为历史默认值且模型已不在：视同未设置，走自�
   assert.equal(model.modelName, `${MODEL_FAMILY}.5`);
 });
 
-test('没有任何 5mdld 模型：报可行动错误（提示导入卡组），且不创建笔记类型', async () => {
+test('没有任何可识别的内置 profile：报可行动错误（提示设置页选择 / 配置映射），且不创建笔记类型', async () => {
   const { calls } = stubAnkiConnect({ models: { Basic: { fieldNames: ['Front', 'Back'] } } });
 
   await assert.rejects(
     () => discoverEggrollsModel('http://anki-no-model', ''),
     (error) => {
-      assert.match(error.message, /未找到 5mdld/);
-      assert.match(error.message, /导入 5mdld/);
+      assert.match(error.message, /未找到可识别的内置卡组/);
+      assert.match(error.message, /设置页选择内置卡组或配置自定义映射/);
       assert.match(error.message, /Basic/);
       return true;
     }
   );
   assert.equal(actions(calls).includes('createModel'), false);
+});
+
+test('按字段形状发现内置 profile：模型名不同但字段完整仍可识别', async () => {
+  stubAnkiConnect({
+    models: { 'Author fork v9': { fieldNames: eggrollsFields() } }
+  });
+
+  const model = await discoverEggrollsModel('http://anki-field-shape', '');
+
+  assert.equal(model.modelName, 'Author fork v9');
+  assert.equal(model.profile.id, 'eggrolls-jlpt10k-v3');
 });
 
 test('新建笔记：SentKanji1 纯文本、SentFurigana1 带注音与目标词 <b>、VocabPoS 来自 token pos', async () => {

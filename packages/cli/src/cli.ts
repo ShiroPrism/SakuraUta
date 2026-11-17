@@ -90,11 +90,25 @@ async function readWorkspaceSettings(root: string): Promise<{
   }
 }
 
-/** settings.json 的 TTS 节（与桌面端 ttsService 共用形状，见 design.md）。 */
+type TtsLanguage = 'ja' | 'en';
+
+interface TtsLanguageSettings {
+  engineId?: 'voicevox' | 'edge';
+  speed?: number;
+  voiceByEngine?: Partial<Record<'voicevox' | 'edge', string>>;
+}
+
+/**
+ * settings.json 的 TTS 节（与桌面端 ttsService 共用形状，见 design.md）。
+ *
+ * `languages` 是新形状；旧版顶层 `engineId` / `speed` / `voiceByEngine` 仍读取，
+ * 作为日语槽的回退（桌面端首次写入后会迁移成新形状）。
+ */
 interface TtsSettings {
   engineId?: 'voicevox' | 'edge';
   speed?: number;
   voiceByEngine?: Partial<Record<'voicevox' | 'edge', string>>;
+  languages?: Partial<Record<TtsLanguage, TtsLanguageSettings>>;
   voicevox?: { port?: number };
 }
 
@@ -203,7 +217,7 @@ function printUsage(): void {
   console.log('  okashi dict disable <dictionary-id>');
   console.log('  okashi dict lookup <term>');
   console.log(
-    '  okashi tts <text> [--engine voicevox|edge] [--port <port>] [--voice <id>] [--speed <0.5-2.0>] [--out <path>]'
+    '  okashi tts <text> [--lang ja|en] [--engine voicevox|edge] [--port <port>] [--voice <id>] [--speed <0.5-2.0>] [--out <path>]'
   );
   console.log('Environment:');
   console.log('  OKASHI_AUDIO_DIR=<absolute path>');
@@ -538,6 +552,7 @@ async function handleDictCommand(rest: string[]): Promise<void> {
 
 interface TtsCliArgs {
   text?: string;
+  lang?: TtsLanguage;
   engineId?: 'voicevox' | 'edge';
   port?: number;
   voiceId?: string;
@@ -563,6 +578,12 @@ function parseTtsArgs(rest: string[]): TtsCliArgs {
         throw new Error(`未知引擎: ${engineId}（仅支持 voicevox / edge）`);
       }
       args.engineId = engineId;
+    } else if (arg === '--lang') {
+      const lang = takeValue(arg);
+      if (lang !== 'ja' && lang !== 'en') {
+        throw new Error(`未知语言: ${lang}（仅支持 ja / en）`);
+      }
+      args.lang = lang;
     } else if (arg === '--port') {
       args.port = Number(takeValue(arg));
     } else if (arg === '--voice') {
@@ -585,10 +606,11 @@ function parseTtsArgs(rest: string[]): TtsCliArgs {
 /**
  * `tts <text>` 冒烟子命令：连接用户已启动的 VOICEVOX，或走在线 edge-tts。
  *
- * 引擎优先级：`--engine` > settings.json `tts.engineId` > edge。
+ * 语言默认 ja；`--lang en` 只允许 edge。
+ * 引擎优先级：`--engine` > settings.json `tts.languages[lang].engineId` > 旧顶层 `tts.engineId` > edge。
  * VOICEVOX 端口优先级：`--port` > settings.json `tts.voicevox.port` > 50021。
- * 声音优先级：`--voice` > settings.json `tts.voiceByEngine[engineId]` > 第一个。
- * 语速默认 1.0。结果落盘：`--out` 指定路径，否则进 `data/tts-cache/`。
+ * 声音优先级：`--voice` > 该语言 `voiceByEngine[engineId]` > 首选默认 / 第一个。
+ * 语速：`--speed` > 该语言 speed > 1.0。结果落盘：`--out` 指定路径，否则进 `data/tts-cache/`。
  */
 async function handleTts(rest: string[]): Promise<void> {
   let args: TtsCliArgs;
@@ -605,15 +627,22 @@ async function handleTts(rest: string[]): Promise<void> {
     return;
   }
   const text = args.text;
+  const lang: TtsLanguage = args.lang ?? 'ja';
 
   const settings = await readTtsSettings();
-  const engineId = args.engineId ?? settings.engineId ?? 'edge';
+  const languageSettings: TtsLanguageSettings = settings.languages?.[lang] ?? (lang === 'ja' ? settings : {});
+  const engineId = args.engineId ?? languageSettings.engineId ?? 'edge';
   if (engineId !== 'voicevox' && engineId !== 'edge') {
     console.error(`未知引擎: ${engineId}（仅支持 voicevox / edge）`);
     process.exitCode = 1;
     return;
   }
-  const speed = args.speed ?? settings.speed ?? 1.0;
+  if (lang === 'en' && engineId !== 'edge') {
+    console.error('英语 TTS 只支持 edge；请去掉 --engine voicevox 或改用 --lang ja。');
+    process.exitCode = 1;
+    return;
+  }
+  const speed = args.speed ?? languageSettings.speed ?? 1.0;
   if (!Number.isFinite(speed) || speed < 0.5 || speed > 2.0) {
     console.error(`--speed 超出范围（0.5–2.0）：${String(args.speed)}`);
     process.exitCode = 1;
@@ -643,7 +672,11 @@ async function handleTts(rest: string[]): Promise<void> {
       }
       engineVersion = status.version;
     } else {
-      engine = new EdgeTtsEngine({ client: new NodeEdgeTtsClient() });
+      engine = new EdgeTtsEngine({
+        client: new NodeEdgeTtsClient(),
+        localePrefix: lang === 'en' ? 'en-' : 'ja-JP',
+        group: lang === 'en' ? (voice) => voice.locale : '日语'
+      });
       const status = await engine.status();
       if (status.state !== 'online') {
         console.error('无法连接 edge-tts（在线端点不可达）。检查网络后重试。');
@@ -658,8 +691,14 @@ async function handleTts(rest: string[]): Promise<void> {
       process.exitCode = 1;
       return;
     }
-    const wantedVoiceId = args.voiceId ?? settings.voiceByEngine?.[engineId];
-    const voice: Voice | undefined = wantedVoiceId ? voices.find((item) => item.id === wantedVoiceId) : voices[0];
+    const wantedVoiceId = args.voiceId ?? languageSettings.voiceByEngine?.[engineId];
+    const voice: Voice | undefined = wantedVoiceId
+      ? voices.find((item) => item.id === wantedVoiceId)
+      : lang === 'en'
+        ? (voices.find((item) => item.id === 'en-US-AriaNeural') ??
+          voices.find((item) => item.group === 'en-US') ??
+          voices[0])
+        : voices[0];
     if (!voice) {
       console.error(
         `未找到声音 id=${wantedVoiceId}；可用：${voices.map((item) => `${item.id}=${item.name}`).join(', ')}`
@@ -669,7 +708,9 @@ async function handleTts(rest: string[]): Promise<void> {
     }
 
     console.log(
-      engineId === 'voicevox' ? `引擎: VOICEVOX ${engineVersion}（已连接 127.0.0.1:${port}）` : '引擎: edge-tts（在线）'
+      engineId === 'voicevox'
+        ? `引擎: VOICEVOX ${engineVersion}（已连接 127.0.0.1:${port}）`
+        : `引擎: edge-tts（${lang === 'en' ? '英语' : '日语'}在线）`
     );
     console.log(`声线: ${voice.name}（id=${voice.id}）  语速: ${speed}`);
 

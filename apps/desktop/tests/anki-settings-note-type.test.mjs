@@ -82,3 +82,25 @@ test('用户显式填写的笔记类型原样保留（自动发现不该覆盖�
   const options = restoreFrom({ ankiNoteType: 'eggrolls-JLPT10k-v3.5' });
   assert.equal(options.ankiNoteType.value, 'eggrolls-JLPT10k-v3.5');
 });
+
+test('全局牌组 / 笔记类型从同一个 localStorage 键恢复', () => {
+  const options = restoreFrom({
+    ankiDeckName: 'GlobalDeck',
+    ankiNoteType: 'GlobalModel'
+  });
+  assert.equal(options.ankiDeckName.value, 'GlobalDeck');
+  assert.equal(options.ankiNoteType.value, 'GlobalModel');
+});
+
+test('旧的 per-language 键被忽略，不覆盖全局目标', () => {
+  const options = restoreFrom({
+    ankiDeckName: 'GlobalDeck',
+    ankiNoteType: 'GlobalModel',
+    ankiDeckNameJa: 'JapaneseDeck',
+    ankiDeckNameEn: 'EnglishDeck',
+    ankiNoteTypeJa: 'JaModel',
+    ankiNoteTypeEn: 'EnModel'
+  });
+  assert.equal(options.ankiDeckName.value, 'GlobalDeck');
+  assert.equal(options.ankiNoteType.value, 'GlobalModel');
+});

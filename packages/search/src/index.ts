@@ -1,13 +1,15 @@
 import Database from 'better-sqlite3';
 import {
-  CONTENT_POS_HEADS,
-  FULL_LEARNING_NLP_LANGUAGE,
   INDEXED_NLP_LANGUAGES,
+  WORD_STATS_POS_HEADS,
   classifyStoredLyricLines,
   isLyricToken,
   type MediaKind,
-  type RawMatchRange
+  type RawMatchRange,
+  type WordStatsLanguage
 } from '@okashi/core';
+
+export type { WordStatsLanguage } from '@okashi/core';
 
 export type SearchTokenLang = 'ja' | 'ko' | 'zh' | 'en';
 
@@ -22,7 +24,7 @@ export interface SearchHit {
     base: string;
     reading?: string;
     pos?: string;
-    /** token 的引擎语种（ja / ko / zh）；学习面据此只读 ja（ADR-0057）。 */
+    /** token 的引擎语种（ja / ko / zh / en）；完整学习面读 ja / en，ko / zh 只服务搜索。 */
     lang: SearchTokenLang;
     matched: boolean;
   }>;
@@ -76,7 +78,10 @@ export interface SearchPageResult {
   hasMore: boolean;
 }
 
-/** 词频统计词性筛选（ADR-0013）：content 为默认实词口径（名/动/形容/副词）。 */
+/**
+ * 词频统计词性筛选（ADR-0013 / ADR-0064）：content 为默认实词口径。
+ * 日语 = 名/动/形容/副詞；英语 = NOUN/PROPN/VERB/ADJ/ADV（不含 PRON/NUM）。
+ */
 export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
 
 /** 词频统计排序：曲库/播放队列默认按歌曲数，当前歌曲默认按 token 次数。 */
@@ -104,6 +109,8 @@ export class SearchQueryError extends Error {
 }
 
 export interface WordStatsOptions {
+  /** 统计语言；缺省 `ja`（旧调用兼容）。 */
+  lang?: WordStatsLanguage;
   posFilter?: WordStatsPosFilter; // 默认 'content'
   songIds?: string[]; // 提供时只统计这些歌（播放列表范围）
   limit?: number; // 默认 200，0/负数 = 不限
@@ -112,9 +119,10 @@ export interface WordStatsOptions {
 }
 
 export interface WordStatEntry {
+  lang: WordStatsLanguage; // 统计语言
   word: string; // base_form（词典形）
-  reading: string; // 众数读音（平假名；缺失回退 surface）
-  pos: string; // 众数词性（原始 IPADIC 串，如 名詞-一般）
+  reading: string; // 众数读音（日语平假名；英语为空）
+  pos: string; // 众数词性（日语原始 IPADIC 串 / 英语 UPOS）
   songCount: number; // 包含该词典形的不同 song_id 数
   tokenCount: number; // 该词典形的 token 出现次数
   /** @deprecated 兼容旧调用方；新代码只读 `tokenCount`。 */
@@ -851,47 +859,44 @@ export class SqliteSearchService implements SearchService {
   }
 
   /**
-   * posFilter → lyric_tokens.pos 前缀条件（design.md §1 映射表）。
+   * posFilter → lyric_tokens.pos 前缀条件，按语言取 `@okashi/core` 的单一口径。
    *
-   * 前缀集合来自 `@okashi/core` 的单一口径，**不在此写字面量**：换分词词典时
-   * 词性体系会变（UniDic/SudachiDict 用 `形状詞` 而非 IPADIC 的 `名詞-形容動詞語幹`），
+   * 日语前缀集合覆盖 IPADIC / UniDic / SudachiDict；英语使用 UPOS。
    * 口径若在前后端各写一份，就会出现「统计漏词但界面还能显示」这类静默不一致。
    */
-  private static readonly WORD_STATS_POS_CONDITIONS: Record<Exclude<WordStatsPosFilter, 'all'>, string> = (() => {
-    const like = (heads: readonly string[]): string =>
-      `(${heads.map((head) => `lt.pos LIKE '${head}%'`).join(' OR ')})`;
-    const headsFor = (filter: string): readonly string[] => {
-      switch (filter) {
-        case 'noun':
-          return ['名詞'];
-        case 'verb':
-          return ['動詞'];
-        case 'adjective':
-          return ['形容詞'];
-        case 'adverb':
-          return ['副詞'];
-        default:
-          return CONTENT_POS_HEADS;
-      }
-    };
+  private static readonly WORD_STATS_POS_CONDITIONS: Record<
+    WordStatsLanguage,
+    Record<Exclude<WordStatsPosFilter, 'all'>, string>
+  > = (() => {
     const filters = ['content', 'noun', 'verb', 'adjective', 'adverb'] as const;
-    return Object.fromEntries(filters.map((filter) => [filter, like(headsFor(filter))])) as Record<
-      Exclude<WordStatsPosFilter, 'all'>,
-      string
-    >;
+    const build = (language: WordStatsLanguage): Record<Exclude<WordStatsPosFilter, 'all'>, string> => {
+      const heads = WORD_STATS_POS_HEADS[language];
+      const like = (values: readonly string[]): string =>
+        `(${values.map((value) => `lt.pos LIKE '${value}%'`).join(' OR ')})`;
+      return Object.fromEntries(filters.map((filter) => [filter, like(heads[filter])])) as Record<
+        Exclude<WordStatsPosFilter, 'all'>,
+        string
+      >;
+    };
+    return {
+      ja: build('ja'),
+      en: build('en')
+    };
   })();
 
   /**
    * 歌词词频统计（ADR-0013）：按词典形聚合 lyric_tokens 的出现次数。
    *
-   * 口径：仅计 lang='ja'、pos != 'unknown'（兜底 token）、非空 base_form，
+   * 口径：仅计当前 lang、pos != 'unknown'（兜底 token）、非空 base_form，
    * 且通过歌词文字判定（ADR-0017）的 token——标点/符号/空格在任何口径下都不计入，
    * 「全部」口径只放开虚词。
-   * posFilter 默认 'content'（名/動/形容/副詞）。SQL 按 (base_form, pos, reading)
+   * posFilter 默认 'content'（日语名/動/形容/副詞；英语 NOUN/PROPN/VERB/ADJ/ADV）。
+   * SQL 按 (base_form, pos, reading)
    * 组合分组，JS 内归并出每个词典形的总次数与众数 pos/reading（平票取先出现者，稳定）。
    * 查询失败抛 `SearchQueryError`（C6）：不再静默降级为空结果。
    */
   async wordStats(options?: WordStatsOptions): Promise<WordStatsResult> {
+    const lang: WordStatsLanguage = options?.lang === 'en' ? 'en' : 'ja';
     const posFilter: WordStatsPosFilter = options?.posFilter ?? 'content';
     const sort: WordStatsSort = options?.sort === 'tokenCount' ? 'tokenCount' : 'songCount';
     const songIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
@@ -915,9 +920,9 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const whereClauses = [`lt.lang = '${FULL_LEARNING_NLP_LANGUAGE}'`, "lt.pos != 'unknown'", "lt.base_form != ''"];
+      const whereClauses = ['lt.lang = ?', "lt.pos != 'unknown'", "lt.base_form != ''"];
       if (posFilter !== 'all') {
-        whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[posFilter]);
+        whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[lang][posFilter]);
       }
       if (songIds.length > 0) {
         whereClauses.push(`sl.song_id IN (${songIds.map(() => '?').join(', ')})`);
@@ -938,7 +943,7 @@ export class SqliteSearchService implements SearchService {
             GROUP BY lt.base_form, lt.pos, reading, sl.song_id
           `
         )
-        .all(...songIds) as Array<{
+        .all(lang, ...songIds) as Array<{
         base_form: string;
         pos: string | null;
         reading: string | null;
@@ -988,7 +993,7 @@ export class SqliteSearchService implements SearchService {
 
         const pos = row.pos ?? '';
         agg.posCounts.set(pos, (agg.posCounts.get(pos) ?? 0) + count);
-        const reading = row.reading ?? '';
+        const reading = lang === 'en' ? '' : (row.reading ?? '');
         agg.readingCounts.set(reading, (agg.readingCounts.get(reading) ?? 0) + count);
       }
 
@@ -1006,6 +1011,7 @@ export class SqliteSearchService implements SearchService {
       };
 
       const merged = [...byWord.values()].map((agg): WordStatEntry => ({
+        lang,
         word: agg.word,
         reading: pickModal(agg.readingCounts),
         pos: pickModal(agg.posCounts),

@@ -7,7 +7,12 @@ import {
   type SearchMode,
   type SearchPageRequest
 } from '@shared/types/search.js';
-import { resolveWordStatsPosFilter, resolveWordStatsSort, toWordStatsApiResponse } from '../usecases/wordStats.js';
+import {
+  resolveWordStatsLang,
+  resolveWordStatsPosFilter,
+  resolveWordStatsSort,
+  toWordStatsApiResponse
+} from '../usecases/wordStats.js';
 import type { WordStatsApiResponse, WordStatsScope } from '@shared/types/wordStats.js';
 
 const WORD_STATS_SCOPES: ReadonlySet<string> = new Set(['library', 'playlist', 'media']);
@@ -95,6 +100,7 @@ export async function handleWordStatsRequest(
 
   const posFilter = resolveWordStatsPosFilter(queryValue('pos'));
   const sort = resolveWordStatsSort(queryValue('sort'), scope);
+  const lang = resolveWordStatsLang(queryValue('lang'));
 
   let songIds: string[] = [];
   if (scope === 'playlist') {
@@ -173,6 +179,7 @@ export async function handleWordStatsRequest(
   try {
     const result = await getWordStats(
       {
+        lang,
         posFilter,
         songIds: mediaSongId ? [mediaSongId] : songIds.length > 0 ? songIds : undefined,
         sort,

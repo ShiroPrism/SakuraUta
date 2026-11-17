@@ -134,6 +134,42 @@ test('reading-based lookup also matches', async () => {
   }
 });
 
+test('redirect-only Yomitan entries are skipped instead of rendering empty definitions', async () => {
+  const dir = makeTmpDir();
+  const zipPath = join(dir, 'redirect.zip');
+  await buildZip(
+    {
+      'index.json': SAMPLE_INDEX,
+      'term_bank_0.json': JSON.stringify([
+        ['deepest', '', 'non-lemma', 'adj adv n', -10, [{ type: 'unknown', raw: ['deep', ['redirect']] }], 124662, ''],
+        ['deep', '', '', 'adj adv n', 0, ['having a large distance from top to bottom'], 124662, '']
+      ])
+    },
+    zipPath
+  );
+  const store = new DictionaryStore(join(dir, 'dict.db'));
+  try {
+    await importYomitanZip({ zipPath, store });
+
+    const results = store.lookup(['deepest', 'deep']);
+    assert.equal(results.length, 1);
+    assert.deepEqual(
+      results[0].entries.map((entry) => entry.expression),
+      ['deep']
+    );
+    assert.equal(
+      results[0].entries.some((entry) => entry.glossary.length === 0),
+      false
+    );
+
+    // 只有屈折形候选时，redirect-only 行也不能冒充空释义命中。
+    assert.equal(store.lookup(['deepest']).length, 0);
+  } finally {
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('multiple term_bank files are all imported', async () => {
   const dir = makeTmpDir();
   const zipPath = join(dir, 'test.zip');

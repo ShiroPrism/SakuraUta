@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { FULL_LEARNING_NLP_LANGUAGE } from '@okashi/core';
+import { TOKEN_LEARNING_NLP_LANGUAGES } from '@okashi/core';
 import { buildPerTokenRomajiText, toRomajiFromKana } from '@okashi/nlp';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 
@@ -11,12 +11,13 @@ export interface PerTokenLineData {
 }
 
 /**
- * 歌词元信息面板的逐行数据：句级罗马音 + 词元。
+ * 歌词元信息面板的逐行数据：词元 + 日语句级罗马音。
  *
  * 罗马音必须按 `lyric_tokens` 的 token 边界整词转换，与 `/api/line-tokens` 同源；
  * **不是**滚动歌词的逐假名单位口径（ADR-0033）。词元与罗马音出自同一次整首读取，
  * 不另开查询。
  *
+ * 词元覆盖词形学习面（ja / en）；罗马音只对日语 token 生成。
  * 只读、纯查询：调用方负责连接生命周期。没有入库 token 的行不产生条目，
  * 避免静默退回另一套口径。
  */
@@ -28,24 +29,26 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
 
   const lyricIds = rows.map((row) => row.id);
   const placeholders = lyricIds.map(() => '?').join(', ');
+  const langPlaceholders = TOKEN_LEARNING_NLP_LANGUAGES.map(() => '?').join(', ');
   const tokenRows = db
     .prepare(
       `
-        SELECT lyric_id, token_index, surface, base_form, reading, pos
+        SELECT lyric_id, token_index, surface, base_form, reading, pos, lang
         FROM lyric_tokens
         WHERE lyric_id IN (${placeholders})
-          AND lang = ?
+          AND lang IN (${langPlaceholders})
           AND (pos IS NULL OR pos != 'unknown')
         ORDER BY lyric_id ASC, token_index ASC
       `
     )
-    .all(...lyricIds, FULL_LEARNING_NLP_LANGUAGE) as Array<{
+    .all(...lyricIds, ...TOKEN_LEARNING_NLP_LANGUAGES) as Array<{
     lyric_id: number;
     token_index: number;
     surface: string;
     base_form: string;
     reading: string | null;
     pos: string | null;
+    lang: string;
   }>;
 
   const tokensByLyricId = new Map<number, TokenDetail[]>();
@@ -57,7 +60,8 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
       base: token.base_form,
       reading,
       pos: token.pos ?? undefined,
-      romaji: reading ? toRomajiFromKana(reading) : undefined
+      romaji: reading ? toRomajiFromKana(reading) : undefined,
+      lang: token.lang as TokenDetail['lang']
     });
     tokensByLyricId.set(token.lyric_id, list);
   }
@@ -68,8 +72,9 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
     if (!tokens || tokens.length === 0) {
       continue;
     }
+    const japaneseTokens = tokens.filter((token) => token.lang === 'ja');
     dataByTime[Number(row.time).toFixed(3)] = {
-      romajiText: buildPerTokenRomajiText(tokens),
+      romajiText: japaneseTokens.length > 0 ? buildPerTokenRomajiText(japaneseTokens) : undefined,
       tokens
     };
   }

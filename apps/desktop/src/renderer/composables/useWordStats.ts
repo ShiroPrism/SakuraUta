@@ -2,6 +2,7 @@ import { computed, getCurrentScope, onScopeDispose, ref } from 'vue';
 import type { WordStat } from '../types/ui.js';
 import type {
   WordStatsApiResponse,
+  WordStatsLanguage,
   WordStatsPosFilter,
   WordStatsScope,
   WordStatsSort
@@ -25,6 +26,7 @@ interface CachedWordStats {
 
 export function useWordStats() {
   const scope = ref<WordStatsScope>('library');
+  const language = ref<WordStatsLanguage>('ja');
   const posFilter = ref<WordStatsPosFilter>('content');
   const sort = ref<WordStatsSort>('songCount');
   const mediaSongId = ref('');
@@ -42,7 +44,7 @@ export function useWordStats() {
   // 词典弹窗状态（行点击打开，复用 WordDetailPopup）。共享 popup 自带在途请求世代守卫。
   const popup = useWordDetailPopup();
 
-  // 按 (scope, posFilter, sort, songIds, mediaSongId) 缓存已加载数据，同参不重复请求。
+  // 按 (scope, language, posFilter, sort, songIds, mediaSongId) 缓存已加载数据，同参不重复请求。
   // 缓存条目额外记曲库版本：签名只描述「查询什么」，版本描述「查的是哪个曲库」——
   // 音乐库路径变更后签名可以完全不变（scope=library 时 songIds 恒为空），只靠签名
   // 会永久复用旧库数据（ADR-0018）。
@@ -72,18 +74,24 @@ export function useWordStats() {
     ...new Set((songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))
   ];
 
-  const buildSignature = (scopeValue: WordStatsScope, posValue: WordStatsPosFilter, songIds: string[]): string =>
-    `${scopeValue}|${posValue}|${songIds.join(',')}`;
+  const buildSignature = (
+    scopeValue: WordStatsScope,
+    posValue: WordStatsPosFilter,
+    songIds: string[],
+    languageValue: WordStatsLanguage
+  ): string => `${scopeValue}|${languageValue}|${posValue}|${songIds.join(',')}`;
 
   const buildCacheSignature = (
     scopeValue: WordStatsScope,
+    languageValue: WordStatsLanguage,
     posValue: WordStatsPosFilter,
     sortValue: WordStatsSort,
     queueSignature: string,
     mediaSongIdValue: string
-  ): string => `${scopeValue}|${posValue}|${sortValue}|${queueSignature}|${mediaSongIdValue}`;
+  ): string => `${scopeValue}|${languageValue}|${posValue}|${sortValue}|${queueSignature}|${mediaSongIdValue}`;
 
   const fetchStats = async (query: {
+    lang: WordStatsLanguage;
     scope: WordStatsScope;
     pos: WordStatsPosFilter;
     sort: WordStatsSort;
@@ -114,9 +122,11 @@ export function useWordStats() {
     nextPosFilter: WordStatsPosFilter,
     queueSongIds?: string[],
     nextSort?: WordStatsSort,
-    nextMediaSongId?: string
+    nextMediaSongId?: string,
+    nextLanguage?: WordStatsLanguage
   ): Promise<void> => {
     scope.value = nextScope;
+    language.value = nextLanguage ?? language.value;
     posFilter.value = nextPosFilter;
     sort.value = nextSort ?? (nextScope === 'media' ? 'tokenCount' : 'songCount');
     mediaSongId.value = nextScope === 'media' ? (nextMediaSongId?.trim() ?? '') : '';
@@ -129,7 +139,7 @@ export function useWordStats() {
 
     // 播放队列范围且播放队列为空：不发请求，直接进入空态
     if (nextScope === 'playlist' && songIds.length === 0) {
-      loadedSignature = buildSignature(nextScope, nextPosFilter, songIds);
+      loadedSignature = buildSignature(nextScope, nextPosFilter, songIds, language.value);
       clearDisplayedStats();
       loadError.value = '';
       isLoading.value = false;
@@ -145,7 +155,14 @@ export function useWordStats() {
       return;
     }
 
-    const signature = buildCacheSignature(nextScope, nextPosFilter, sort.value, queueSignature, mediaSongId.value);
+    const signature = buildCacheSignature(
+      nextScope,
+      language.value,
+      nextPosFilter,
+      sort.value,
+      queueSignature,
+      mediaSongId.value
+    );
     const requestMediaSongId = mediaSongId.value;
     const cached = statsCache.get(signature);
     if (cached) {
@@ -170,6 +187,7 @@ export function useWordStats() {
 
     try {
       const payload = await fetchStats({
+        lang: language.value,
         scope: nextScope,
         pos: nextPosFilter,
         sort: sort.value,
@@ -240,6 +258,7 @@ export function useWordStats() {
 
     try {
       const payload = await apiClient.wordStats({
+        lang: language.value,
         scope: scope.value,
         pos: posFilter.value,
         sort: sort.value,
@@ -278,12 +297,13 @@ export function useWordStats() {
   /** 当前范围的有效 songIds（playlist 需要，其余为空）。 */
   const songIdsForScope = (): string[] | undefined => {
     const signature =
-      loadedSignature || buildCacheSignature(scope.value, posFilter.value, sort.value, '', mediaSongId.value);
+      loadedSignature ||
+      buildCacheSignature(scope.value, language.value, posFilter.value, sort.value, '', mediaSongId.value);
     if (scope.value !== 'playlist') {
       return undefined;
     }
     const parts = signature.split('|');
-    const queuePart = parts[3] ?? '';
+    const queuePart = parts[4] ?? '';
     return queuePart ? queuePart.split(',') : undefined;
   };
 
@@ -313,7 +333,8 @@ export function useWordStats() {
         base: stat.word,
         reading: stat.reading,
         pos: stat.pos,
-        romaji: stat.romaji
+        romaji: stat.romaji,
+        lang: stat.lang
       },
       event
     );
@@ -323,6 +344,7 @@ export function useWordStats() {
 
   return {
     scope,
+    language,
     posFilter,
     sort,
     mediaSongId,

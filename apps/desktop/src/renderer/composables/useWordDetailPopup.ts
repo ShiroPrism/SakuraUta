@@ -1,4 +1,5 @@
 import { computed, nextTick, ref } from 'vue';
+import { isFullLearningNlpLanguage } from '@okashi/core';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { apiGet } from '../utils/apiClient.js';
@@ -60,7 +61,11 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   const origin = ref<WordPopupOrigin | null>(null);
 
   const canCreateCard = computed(
-    () => !!origin.value && !!selectedToken.value && selectedToken.value.lang !== 'en' && !!options.onCreateCard
+    () =>
+      !!origin.value &&
+      !!selectedToken.value &&
+      isFullLearningNlpLanguage(selectedToken.value.lang) &&
+      !!options.onCreateCard
   );
 
   // 每次取数领取一个世代号。关闭/上下文收走会推进它，让迟到的响应连 loading 都不能写回。
@@ -190,7 +195,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   const createCard = async () => {
     const token = selectedToken.value;
     const currentOrigin = origin.value;
-    if (!token || !currentOrigin || !options.onCreateCard) {
+    if (!token || !currentOrigin || !options.onCreateCard || !isFullLearningNlpLanguage(token.lang)) {
       return;
     }
     const target: AnkiModalTarget = {

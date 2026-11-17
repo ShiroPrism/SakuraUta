@@ -28,8 +28,8 @@ export class EdgeTtsWorkerClient implements EdgeClient {
   /** 声线列表是普通 HTTP，主进程可直接取；60s 缓存由 NodeEdgeTtsClient 负责。 */
   private readonly voices = new NodeEdgeTtsClient();
 
-  listVoices(): Promise<EdgeVoice[]> {
-    return this.voices.listVoices();
+  listVoices(localePrefix: string): Promise<EdgeVoice[]> {
+    return this.voices.listVoices(localePrefix);
   }
 
   synthesize(options: { text: string; voiceShortName: string; speed: number }): Promise<Buffer> {

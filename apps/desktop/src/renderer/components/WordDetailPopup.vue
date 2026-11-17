@@ -30,7 +30,7 @@
             </div>
           </div>
           <button
-            v-if="!isEnglishToken"
+            v-if="ttsLanguage"
             class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             :disabled="speakDisabled"
             :title="speakTitle"
@@ -118,7 +118,7 @@
               </span>
               <!-- 词条级朗读：每个词典词条各自可读，合成文本 = 该词条的 reading（无则 expression）。 -->
               <button
-                v-if="!isEnglishToken"
+                v-if="ttsLanguage"
                 class="grid h-6 w-6 shrink-0 cursor-pointer place-items-center self-center rounded-md bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] transition-colors hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
                 :class="entry.matchRank === 0 ? 'ml-2' : 'ml-auto'"
                 :disabled="entrySpeakDisabled(entry)"
@@ -154,9 +154,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { BookOpen, Check, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail, WordDetailEntry, WordDetailResponse } from '@shared/types/tokenization.js';
+import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { posCategoryChipClass } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
@@ -182,14 +183,18 @@ const emit = defineEmits<{
 
 const popupRef = ref<HTMLElement | null>(null);
 const isEnglishToken = computed(() => props.selectedToken?.lang === 'en');
+const ttsLanguage = computed<TtsLanguage | null>(() => {
+  const language = props.selectedToken?.lang;
+  return isTtsLanguage(language) ? language : null;
+});
 const hasBaseFormChip = computed(() => {
   const token = props.selectedToken;
   return Boolean(token?.base && token.base.toLowerCase() !== token.surface.toLowerCase());
 });
 
 // ── 单词朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────
-// 合成文本 = token 的 reading 假名（design 决策 1：听到的音 = 页面注的音），
-// 没有 reading 时退回 surface。key 稳定（surface + reading），同 key 再点 = 停止。
+// 合成文本：日语 = token 的 reading 假名（听到的音 = 页面注的音），无 reading 退回 surface；
+// 英语 = surface（不伪造 IPA）。key 稳定（surface + reading），同 key 再点 = 停止。
 const tts = useTtsPlayer();
 
 /**
@@ -200,16 +205,25 @@ const tts = useTtsPlayer();
  */
 let activeSpeakKey = '';
 
-const speakText = computed(() => (props.selectedToken?.reading || props.selectedToken?.surface || '').trim());
+const speakText = computed(() => {
+  const token = props.selectedToken;
+  if (!token) {
+    return '';
+  }
+  return (ttsLanguage.value === 'en' ? token.surface : token.reading || token.surface || '').trim();
+});
 const speakKey = computed(() =>
   props.selectedToken ? `word:${props.selectedToken.surface}:${props.selectedToken.reading ?? ''}` : ''
 );
 const isSynthesizing = computed(() => speakKey.value !== '' && tts.synthesizingKey.value === speakKey.value);
 const isSpeaking = computed(() => speakKey.value !== '' && tts.playingKey.value === speakKey.value);
-const speakDisabled = computed(() => !speakText.value || tts.engineOffline.value);
+const speakDisabled = computed(() => !ttsLanguage.value || !speakText.value || tts.isEngineOffline(ttsLanguage.value));
 const speakTitle = computed(() => {
-  if (tts.engineOffline.value) {
-    return 'VOICEVOX 引擎未连接，请到设置页启动';
+  if (!ttsLanguage.value) {
+    return '当前词不支持朗读';
+  }
+  if (tts.isEngineOffline(ttsLanguage.value)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   if (isSpeaking.value || isSynthesizing.value) {
     return '停止朗读';
@@ -221,30 +235,39 @@ const speakTitle = computed(() => {
 const hasChips = computed(() => hasBaseFormChip.value || Boolean(props.selectedToken?.pos));
 
 const onSpeak = (): void => {
+  if (!ttsLanguage.value) {
+    return;
+  }
   activeSpeakKey = speakKey.value;
-  void tts.speak(speakText.value, speakKey.value, 'word');
+  void tts.speak(speakText.value, speakKey.value, 'word', ttsLanguage.value);
 };
 
 // ── 词条级朗读（释义结果里的每个词典词条各一个入口）──────────────────────────
-// 口径与单词朗读一致：合成文本优先 reading（听到的音 = 页面注的音），无则退回 expression。
+// 口径与单词朗读一致：日语优先 reading，无则 expression；英语只用 expression。
 const entrySpeakKey = (entry: WordDetailEntry): string => `def:${entry.id}`;
-const entrySpeakText = (entry: WordDetailEntry): string => (entry.reading || entry.expression || '').trim();
+const entrySpeakText = (entry: WordDetailEntry): string =>
+  (ttsLanguage.value === 'en' ? entry.expression : entry.reading || entry.expression || '').trim();
 
 const isEntrySpeaking = (entry: WordDetailEntry): boolean => tts.playingKey.value === entrySpeakKey(entry);
 const isEntrySynthesizing = (entry: WordDetailEntry): boolean => tts.synthesizingKey.value === entrySpeakKey(entry);
 
 const entrySpeakDisabled = (entry: WordDetailEntry): boolean =>
-  !entrySpeakText(entry) || (tts.engineOffline.value && !isEntrySpeaking(entry) && !isEntrySynthesizing(entry));
+  !ttsLanguage.value ||
+  !entrySpeakText(entry) ||
+  (tts.isEngineOffline(ttsLanguage.value) && !isEntrySpeaking(entry) && !isEntrySynthesizing(entry));
 
 const entrySpeakTitle = (entry: WordDetailEntry): string => {
+  if (!ttsLanguage.value) {
+    return '当前词不支持朗读';
+  }
   if (!entrySpeakText(entry)) {
     return '该词条没有可朗读的文本';
   }
   if (isEntrySpeaking(entry) || isEntrySynthesizing(entry)) {
     return '停止朗读';
   }
-  if (tts.engineOffline.value) {
-    return 'TTS 引擎未连接，请到设置页启动';
+  if (tts.isEngineOffline(ttsLanguage.value)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   return `朗读「${entry.expression}」`;
 };
@@ -255,9 +278,12 @@ const onSpeakEntry = (entry: WordDetailEntry): void => {
   if (!key || !text) {
     return;
   }
+  if (!ttsLanguage.value) {
+    return;
+  }
   // 卸载时按这个 key 收尾（弹窗关闭 = 本次朗读的上下文收走）。
   activeSpeakKey = key;
-  void tts.speak(text, key, 'word');
+  void tts.speak(text, key, 'word', ttsLanguage.value);
 };
 
 /** App 主题由根组件同步到 <html data-theme>（见 App.vue），弹窗 Teleport 到 body 仍可读取。 */
@@ -345,10 +371,16 @@ let themeObserver: MutationObserver | null = null;
 onMounted(() => {
   activeSpeakKey = speakKey.value;
   // 打开弹窗时对齐一次引擎在线状态（按钮置灰判据；设置页启动引擎后再次打开即为最新）。
-  void tts.refreshEngineState();
+  void tts.refreshEngineState(ttsLanguage.value ?? undefined);
   document.addEventListener('keydown', handleKeydown);
   themeObserver = new MutationObserver(rethemeAllGlossaryFrames);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+});
+
+watch(ttsLanguage, (language) => {
+  if (language) {
+    void tts.refreshEngineState(language);
+  }
 });
 
 onUnmounted(() => {

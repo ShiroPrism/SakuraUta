@@ -8,7 +8,7 @@ export interface SearchTokenHit {
   base: string;
   reading?: string;
   pos?: string;
-  /** token 的引擎语种；学习面（Anki / 词详情）只允许 ja（ADR-0057）。 */
+  /** token 的引擎语种；学习面（Anki / TTS / 词详情）认 ja / en，ko / zh 只服务搜索。 */
   lang: TokenLang;
   matched: boolean;
 }

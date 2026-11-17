@@ -1,10 +1,26 @@
 /**
- * 通用 profile 草稿的纯函数测试：不触 DOM / 网络，只钉住字段别名推断。
+ * 通用 profile 草稿 + 设置控制器：钉住字段别名推断、内置选项与选择行为。
  */
-import { test } from 'node:test';
+import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { ref } from 'vue';
 
-import { draftProfileFromModel } from '../src/renderer/composables/useAnkiProfileSettings.ts';
+import { LEGACY_ANKI_NOTE_TYPE } from '../src/shared/types/anki.ts';
+import { getBuiltinProfiles } from '../src/main/services/ankiProfileService.ts';
+import { draftProfileFromModel, useAnkiProfileSettings } from '../src/renderer/composables/useAnkiProfileSettings.ts';
+
+afterEach(() => {
+  delete globalThis.localStorage;
+  delete globalThis.fetch;
+});
+
+function installLocalStorage() {
+  globalThis.localStorage = {
+    getItem: () => null,
+    setItem: () => {},
+    removeItem: () => {}
+  };
+}
 
 test('通用草稿：Okashi 单槽模型映射 Word/Reading/Sentences/Audio', () => {
   const profile = draftProfileFromModel('Okashi', ['Word', 'Reading', 'Sentences', 'Source', 'Audio'], 'TestDeck');
@@ -63,4 +79,98 @@ test('通用草稿：没有可识别例句字段时仍给出合法 requiredField
   assert.deepEqual(profile.match?.requiredFields, ['Front', 'Back']);
   assert.equal(profile.templates.Front, '{word}');
   assert.equal(profile.templates.Back, '{sentenceFurigana}');
+});
+
+test('通用草稿不写 language：英语字段仍用 bold 高亮且不要求日语注音字段', () => {
+  const profile = draftProfileFromModel(
+    'English Sentence',
+    ['Word', 'Sentence', 'Translation', 'SentenceAudio'],
+    'English'
+  );
+
+  assert.equal(profile.language, undefined);
+  assert.deepEqual(profile.roles.word, { field: 'Word' });
+  assert.deepEqual(profile.roles.sentence, { field: 'Sentence' });
+  assert.deepEqual(profile.roles.sentenceTranslation, { field: 'Translation' });
+  assert.deepEqual(profile.roles.sentenceAudio, { field: 'SentenceAudio' });
+  assert.equal(profile.roles.sentenceReading, undefined);
+  assert.deepEqual(profile.highlight, { target: 'sentence', syntax: 'bold', wrap: 'b' });
+});
+
+test('控制器：profileOptions 列出全部内置 + 自定义，选择内置应用 defaultDeck / noteType', () => {
+  installLocalStorage();
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, warnings: [], unresolvedRoles: [], resolvedFields: {} })
+  });
+
+  const builtin = getBuiltinProfiles()[0];
+  const secondBuiltin = {
+    ...builtin,
+    id: 'second-builtin',
+    displayName: 'Second builtin',
+    defaultDeck: 'SecondDeck'
+  };
+  const modelName = `${LEGACY_ANKI_NOTE_TYPE}.5`;
+  const deckName = ref('');
+  const noteType = ref('');
+  const controller = useAnkiProfileSettings({
+    connectUrl: ref('http://127.0.0.1:8765'),
+    deckName,
+    noteType,
+    persist: () => {}
+  });
+
+  controller.builtinProfiles = [builtin, secondBuiltin];
+  controller.catalog = {
+    decks: [builtin.defaultDeck, secondBuiltin.defaultDeck],
+    models: [{ name: modelName, fieldNames: builtin.match.requiredFields }]
+  };
+
+  assert.deepEqual(
+    controller.profileOptions.map((option) => option.label),
+    [builtin.displayName, secondBuiltin.displayName, '自定义映射']
+  );
+
+  controller.selectProfile(builtin.id);
+  assert.equal(controller.activeProfileId, builtin.id);
+  assert.equal(controller.deckName, builtin.defaultDeck);
+  assert.equal(controller.noteType, modelName);
+});
+
+test('控制器：切换模型命中内置则选中，不命中则生成无 language 的自定义草稿', async () => {
+  installLocalStorage();
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, warnings: [], unresolvedRoles: [], resolvedFields: {} })
+  });
+
+  const builtin = getBuiltinProfiles()[0];
+  const builtinModel = `${LEGACY_ANKI_NOTE_TYPE}.5`;
+  const controller = useAnkiProfileSettings({
+    connectUrl: ref('http://127.0.0.1:8765'),
+    deckName: ref(''),
+    noteType: ref(''),
+    persist: () => {}
+  });
+  controller.builtinProfiles = [builtin];
+  controller.catalog = {
+    decks: [],
+    models: [
+      { name: builtinModel, fieldNames: builtin.match.requiredFields },
+      { name: 'Basic English', fieldNames: ['Word', 'Sentence'] }
+    ]
+  };
+
+  await controller.handleModelChange(builtinModel);
+  assert.equal(controller.activeProfileId, builtin.id);
+
+  await controller.handleModelChange('Basic English');
+  assert.equal(controller.activeProfileId, 'custom');
+  assert.equal(controller.customProfile?.language, undefined);
+  assert.deepEqual(controller.customProfile?.highlight, {
+    target: 'sentence',
+    syntax: 'bold',
+    wrap: 'b'
+  });
 });

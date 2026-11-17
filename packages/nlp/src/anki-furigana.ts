@@ -272,6 +272,12 @@ export function buildAnkiSentenceText(
     // 标点保留，空白去掉；空格由下面的注音规则重新插入。
     if (token.start > cursor) {
       const between = text.slice(cursor, token.start);
+      // 高亮组只包目标词本身：先把标签收在词尾，再把词间空格放到标签外。
+      // 日语 furigana 会把空白抹掉，行为不变；英语 bold 不会出现 `<b>built </b>`。
+      if (open && !highlighted[index]) {
+        out += `</${wrap}>`;
+        open = false;
+      }
       out += furigana ? escapeAnkiText(between.replace(/\s+/g, '')) : escapeFor(syntax, between);
     }
 

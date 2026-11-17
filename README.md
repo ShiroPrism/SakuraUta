@@ -43,7 +43,7 @@ packages/
   lyric-parser/   LRC 解析与字幕解析
   indexer/        扫描、建库、增量索引（桌面端 worker 与 CLI 共用）
   search/         SQLite 查询与结果组织（失败抛 SearchQueryError，不吞成空结果）
-  tts/            VOICEVOX 引擎适配（启动 / 合成 / 缓存 / VVM 模型）
+  tts/            TTS 引擎适配（VOICEVOX / edge-tts、缓存）
   dictionary/     释义词典资产的导入与转换适配
   cli/            开发 / 运维 / CI 入口（**不是运行时依赖**）
 data/             默认数据库与媒体目录

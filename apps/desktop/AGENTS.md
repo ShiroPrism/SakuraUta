@@ -54,6 +54,6 @@ pnpm --filter @okashi/desktop build
 ## 验证重点
 
 - 通用：`pnpm --filter @okashi/desktop build`，并验证启动 / 搜索 / 点击命中后播放 / 歌词联动。
-- 按改动域加载 `.agents/skills/project-verify/` 的对应 reference：索引 / worker、搜索、播放 / 歌词、外壳 / 窗口、TTS、分词词典、导入、在线歌单、Anki、UI。英语词形学习面（词卡 / 词典 / 隐藏 TTS+Anki）见 ADR-0063 与 `desktop-tokenizer.md`。
+- 按改动域加载 `.agents/skills/project-verify/` 的对应 reference：索引 / worker、搜索、播放 / 歌词、外壳 / 窗口、TTS、分词词典、导入、在线歌单、Anki、UI。英语完整学习面（词卡 / 词典 / TTS / Anki / 词频）见 ADR-0064 与 `desktop-tokenizer.md`。
 - 三条不可忘记：① 改索引族 / worker 必须在**打包产物**上跑增量 + 重建 + 取消重建；② 改 `main/**` 或 preload 后必须重启 dev 应用；③ 校验类验证一律用临时夹具目录。
 - 完整回归项、门禁索引与证据标准见 skill；不要把它们复制回本文件。

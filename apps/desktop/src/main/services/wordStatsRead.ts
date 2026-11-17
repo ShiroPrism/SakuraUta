@@ -1,8 +1,9 @@
 import type Database from 'better-sqlite3';
 import { SqliteSearchService, type WordStatsPosFilter, type WordStatsResult, type WordStatsSort } from '@okashi/search';
-import type { WordStatsScope } from '@shared/types/wordStats.js';
+import type { WordStatsLanguage, WordStatsScope } from '@shared/types/wordStats.js';
 
 export interface WordStatsReadRequest {
+  lang?: WordStatsLanguage;
   posFilter: WordStatsPosFilter;
   scope: WordStatsScope;
   songIds: string[];
@@ -47,6 +48,7 @@ export async function executeWordStatsRead(
 
   const service = new SqliteSearchService({ dbPath, database: db });
   return service.wordStats({
+    lang: request.lang,
     posFilter: request.posFilter,
     songIds: songIds.length > 0 ? songIds : undefined,
     limit: request.limit,

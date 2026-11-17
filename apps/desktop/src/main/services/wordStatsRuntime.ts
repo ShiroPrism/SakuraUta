@@ -32,6 +32,7 @@ export function runWordStats(input: RunWordStatsRequest): Promise<WordStatsResul
   const request: WordStatsWorkerRequest = {
     requestId,
     dbPath: input.dbPath,
+    lang: input.lang ?? 'ja',
     posFilter: input.posFilter ?? 'content',
     scope: input.scope,
     songIds: [...new Set((input.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))],

@@ -262,10 +262,10 @@ export async function startInProcessApiServer(): Promise<void> {
     // TTS：与 searchRuntime 同级的独立服务，不进入既有依赖链。
     // VOICEVOX 是纯连接引擎（用户自启），这里只有查询 / 合成 / 清缓存。
     const ttsCtx: TtsHandlerContext = {
-      getEngines: () => ttsService.getEngines(),
-      getStatus: () => ttsService.getStatus(),
-      listVoices: () => ttsService.listVoices(),
-      speak: (text) => ttsService.speak(text),
+      getEngines: (language) => ttsService.getEngines(language),
+      getStatus: (language) => ttsService.getStatus(language),
+      listVoices: (language) => ttsService.listVoices(language),
+      speak: (language, text) => ttsService.speak(language, text),
       clearCache: () => ttsService.clearCache()
     };
 

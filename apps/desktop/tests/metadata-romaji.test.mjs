@@ -105,8 +105,8 @@ test('同一行返回同源词元：surface/base/reading/pos/romaji', async () =
     assert.equal(tokens[4].base, 'わかる');
     assert.equal(tokens[4].pos, '動詞-一般');
     assert.equal(tokens[4].romaji, 'wakara');
-    // 入库数据不带引擎语种，不得凭空补 lang
-    assert.equal('lang' in tokens[0], false);
+    // 词形学习面带出引擎语种；日语 token 仍保留 lang='ja'
+    assert.equal(tokens[0].lang, 'ja');
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });
@@ -179,7 +179,7 @@ test('中韩 token 不进入学习面（ADR-0057）', async () => {
   }
 });
 
-test('英语 token 不进入日语音韵学习面（ADR-0063）', async () => {
+test('英语 token 进入词形学习面，但不生成日语罗马音（ADR-0064）', async () => {
   const { dir, db } = await makeDb();
   try {
     insertLine(db, 'song/en', 6, 60, 'It sounds like angels');
@@ -187,7 +187,16 @@ test('英语 token 不进入日语音韵学习面（ADR-0063）', async () => {
     insertToken(db, 6, 1, 'sounds', null, 'VERB', 'sound', 'en');
     insertToken(db, 6, 2, 'angels', null, 'NOUN', 'angel', 'en');
 
-    assert.deepEqual(readPerTokenDataByTime(db, 'song/en'), {}, '英语词元不得生成日语 ruby / romaji 条目');
+    const line = readPerTokenDataByTime(db, 'song/en')['60.000'];
+    assert.equal(line.romajiText, undefined, '英语行不得生成日语罗马音');
+    assert.deepEqual(
+      line.tokens.map((token) => [token.surface, token.lang]),
+      [
+        ['It', 'en'],
+        ['sounds', 'en'],
+        ['angels', 'en']
+      ]
+    );
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

@@ -1,18 +1,13 @@
 /**
  * TTS 服务（主进程侧薄适配）——设置页「语音合成」与朗读端点的数据面。
  *
- * 多引擎：同一时刻只有一个**当前引擎**（`TtsSettings.engineId`）。
+ * 逐语言：每种语言有自己的当前引擎、声音与语速。
  *   - `voicevox`：本地纯连接引擎 —— 用户自己启动官方客户端，本应用只按端口连它；
- *     不探测安装路径、不 spawn / stop 引擎、不管理模型。
- *   - `edge`：在线、免安装（微软 Edge 朗读端点），输出 MP3。
+ *     不探测安装路径、不 spawn / stop 引擎、不管理模型。只有日语可用。
+ *   - `edge`：在线、免安装（微软 Edge 朗读端点），输出 MP3。日语 / 英语都可用。
  *
- * 因此这里只有：
- *   1. 一个 VOICEVOX runtime（client + engine），端口变化时重建；
- *   2. 一个无状态的 edge 引擎单例（无端口、无生命周期）；
- *   3. 设置读写（settings.json `tts` 节，经 workspaceConfig）；
- *   4. 合成缓存（`data/tts-cache`，与 CLI 共用 `voicevoxCacheKey` / `edgeCacheKey` 构键）。
- *
- * 失败策略：**不静默回退到另一个引擎**（声音不同会破坏「听到的音 = 选择的音」）。
+ * 共享基础设施：VOICEVOX 端口、合成缓存。失败策略：**不静默回退到另一个引擎或
+ * 另一个语言的声音**（声音不同会破坏「听到的音 = 选择的音」）。
  *
  * 依赖顺序：与 `searchRuntime` 同级，只被 `server/apiServer.ts` 引用，
  * 不进入既有依赖链（见 apps/desktop/AGENTS.md「新增 main/ 子模块时的约束」）。
@@ -34,14 +29,15 @@ import {
   type Voice
 } from '@okashi/tts';
 
-import type {
-  TtsEnginesResponse,
-  TtsEngineState,
-  TtsEngineSummary,
-  TtsSettings,
-  TtsStatus,
-  TtsVoice,
-  TtsVoicesResponse
+import {
+  type TtsEnginesResponse,
+  type TtsEngineState,
+  type TtsEngineSummary,
+  type TtsLanguage,
+  type TtsLanguageSettings,
+  type TtsStatus,
+  type TtsVoice,
+  type TtsVoicesResponse
 } from '@shared/types/tts.js';
 import { EdgeTtsWorkerClient } from './edgeTtsWorkerClient.js';
 import { findWorkspaceRoot, readTtsSettings } from './workspaceConfig.js';
@@ -66,10 +62,18 @@ let voicevoxRuntime: VoicevoxRuntime | null = null;
 let cache: TtsCache | null = null;
 
 /**
- * 在线引擎单例：无端口、无生命周期、无连接要收，装配一次就够
- * （`MsEdgeTtsClient` 的连接按次建立，构造本身不发网络请求）。
+ * edge 的声线列表与合成共用一个 client；两种语言各一个 engine，
+ * 只改变 localePrefix 与展示分组。client 内部按 locale 分桶缓存。
  */
-const edgeEngine: TtsEngine = new EdgeTtsEngine({ client: new EdgeTtsWorkerClient() });
+const edgeClient = new EdgeTtsWorkerClient();
+const edgeEngines: Record<TtsLanguage, TtsEngine> = {
+  ja: new EdgeTtsEngine({ client: edgeClient, localePrefix: 'ja-JP', group: '日语' }),
+  en: new EdgeTtsEngine({
+    client: edgeClient,
+    localePrefix: 'en-',
+    group: (voice) => voice.locale
+  })
+};
 
 /**
  * 当前 VOICEVOX 装配；端口变了就重建。
@@ -113,65 +117,85 @@ async function currentVoicevoxStatus(rt: VoicevoxRuntime): Promise<{ state: TtsE
   return { state: status.state, version };
 }
 
-/**
- * `GET /api/tts/engines`：两行引擎摘要 + 当前 engineId。
- *
- * 两个探测**并行且相互隔离**（`allSettled`）：edge 是网络探测（首次拉声线约 2s，
- * 断网会超时），单独失败只把该行置 offline，不能拖垮另一行、也不能让设置页打不开。
- */
-export async function getEngines(): Promise<TtsEnginesResponse> {
-  const settings = await readTtsSettings();
-  const [voicevoxProbe, edgeProbe] = await Promise.allSettled([
-    getVoicevoxRuntime().then(currentVoicevoxStatus),
-    edgeEngine.status()
-  ]);
-
-  const voicevox: TtsEngineSummary =
-    voicevoxProbe.status === 'fulfilled'
-      ? {
-          id: 'voicevox',
-          label: 'VOICEVOX',
-          kind: 'local',
-          state: voicevoxProbe.value.state,
-          version: voicevoxProbe.value.version
-        }
-      : { id: 'voicevox', label: 'VOICEVOX', kind: 'local', state: 'offline', version: null };
-
-  // `EdgeTtsEngine.status()` 自己把一切失败归一成 offline；这里再兜一层，
-  // 保证「引擎列表永远是两行」不依赖包内实现细节。
-  const edge: TtsEngineSummary =
-    edgeProbe.status === 'fulfilled'
-      ? { id: 'edge', label: 'edge-tts', kind: 'online', state: edgeProbe.value.state, version: null }
-      : { id: 'edge', label: 'edge-tts', kind: 'online', state: 'offline', version: null };
-
-  return { activeEngineId: settings.engineId, engines: [voicevox, edge] };
+function voicevoxSummary(
+  probe: PromiseSettledResult<{ state: TtsEngineState; version: string | null }>
+): TtsEngineSummary {
+  return probe.status === 'fulfilled'
+    ? {
+        id: 'voicevox',
+        label: 'VOICEVOX',
+        kind: 'local',
+        state: probe.value.state,
+        version: probe.value.version
+      }
+    : { id: 'voicevox', label: 'VOICEVOX', kind: 'local', state: 'offline', version: null };
 }
 
-/** `GET /api/tts/status`：当前引擎的连接态 + 版本 + 端口（在线引擎无端口）。 */
-export async function getStatus(): Promise<TtsStatus> {
+function edgeSummary(language: TtsLanguage, probe: PromiseSettledResult<{ state: TtsEngineState }>): TtsEngineSummary {
+  return probe.status === 'fulfilled'
+    ? {
+        id: 'edge',
+        label: language === 'en' ? 'edge-tts（英语）' : 'edge-tts',
+        kind: 'online',
+        state: probe.value.state,
+        version: null
+      }
+    : {
+        id: 'edge',
+        label: language === 'en' ? 'edge-tts（英语）' : 'edge-tts',
+        kind: 'online',
+        state: 'offline',
+        version: null
+      };
+}
+
+/**
+ * `GET /api/tts/engines?lang=`：该语言支持的引擎摘要 + 当前 engineId。
+ *
+ * 日语探测 VOICEVOX + edge；英语只探测英语 edge。两个探测并行且相互隔离：
+ * edge 失败只把 edge 行置 offline，不能拖垮 VOICEVOX 行，反之亦然。
+ */
+export async function getEngines(language: TtsLanguage): Promise<TtsEnginesResponse> {
   const settings = await readTtsSettings();
-  if (settings.engineId === 'edge') {
-    const status = await edgeEngine.status();
-    return { state: status.state, version: null, port: null };
+  const activeEngineId = settings.languages[language].engineId;
+  const voicevoxPromise = language === 'ja' ? getVoicevoxRuntime().then(currentVoicevoxStatus) : Promise.resolve(null);
+  const [voicevoxProbe, edgeProbe] = await Promise.allSettled([voicevoxPromise, edgeEngines[language].status()]);
+
+  const engines: TtsEngineSummary[] = [];
+  if (language === 'ja') {
+    engines.push(
+      voicevoxSummary(voicevoxProbe as PromiseSettledResult<{ state: TtsEngineState; version: string | null }>)
+    );
+  }
+  engines.push(edgeSummary(language, edgeProbe));
+  return { language, activeEngineId, engines };
+}
+
+/** `GET /api/tts/status?lang=`：该语言当前引擎的连接态 + 版本 + 端口。 */
+export async function getStatus(language: TtsLanguage): Promise<TtsStatus> {
+  const settings = await readTtsSettings();
+  if (settings.languages[language].engineId === 'edge') {
+    const status = await edgeEngines[language].status();
+    return { language, state: status.state, version: null, port: null };
   }
   const rt = await getVoicevoxRuntime();
   const { state, version } = await currentVoicevoxStatus(rt);
-  return { state, version, port: rt.port };
+  return { language, state, version, port: rt.port };
 }
 
 /**
- * `GET /api/tts/voices`：当前引擎的声音。
+ * `GET /api/tts/voices?lang=`：该语言当前引擎的声音。
  * 引擎离线返回空 + 状态（不炸设置页）；其余错误照旧上抛。
  */
-export async function listVoices(): Promise<TtsVoicesResponse> {
+export async function listVoices(language: TtsLanguage): Promise<TtsVoicesResponse> {
   const settings = await readTtsSettings();
-  if (settings.engineId === 'edge') {
+  if (settings.languages[language].engineId === 'edge') {
     try {
-      const voices = await edgeEngine.listVoices();
-      return { state: 'online', voices: voices.map(toSharedVoice) };
+      const voices = await edgeEngines[language].listVoices();
+      return { language, state: 'online', voices: voices.map(toSharedVoice) };
     } catch (error) {
       if (isTtsError(error) && error.kind === 'engine_offline') {
-        return { state: 'offline', voices: [] };
+        return { language, state: 'offline', voices: [] };
       }
       throw error;
     }
@@ -180,26 +204,27 @@ export async function listVoices(): Promise<TtsVoicesResponse> {
   const rt = await getVoicevoxRuntime();
   try {
     const voices = await rt.engine.listVoices();
-    return { state: 'online', voices: voices.map(toSharedVoice) };
+    return { language, state: 'online', voices: voices.map(toSharedVoice) };
   } catch (error) {
     if (isTtsError(error) && error.kind === 'engine_offline') {
       // 引擎离线过：版本备忘不可再信（期间引擎可能被换掉/升级）。
       rt.engineVersion = null;
-      return { state: 'offline', voices: [] };
+      return { language, state: 'offline', voices: [] };
     }
     throw error;
   }
 }
 
 /**
- * `POST /api/tts/speak`：缓存命中直发，未命中走合成；按当前 `engineId` 分流。
- * 声音/语速来自 settings.json；保存的声音 id 不存在（或从未选过）时取清单第一个声音。
- * `kind` 只影响调用方传什么文本（word = reading 假名 / line = 原文），
- * 合成与缓存键不含 kind —— 同文本同声音同语速即同一份音频。
+ * `POST /api/tts/speak`：按语言的当前引擎合成。
+ * 声音/语速来自 settings.json 该语言槽；保存的声音 id 不存在时取该语言清单第一个声音。
  */
-export async function speak(text: string): Promise<SynthesizeResult> {
+export async function speak(language: TtsLanguage, text: string): Promise<SynthesizeResult> {
   const settings = await readTtsSettings();
-  return settings.engineId === 'edge' ? speakEdge(text, settings) : speakVoicevox(text, settings);
+  const languageSettings = settings.languages[language];
+  return languageSettings.engineId === 'edge'
+    ? speakEdge(language, text, languageSettings)
+    : speakVoicevox(text, languageSettings);
 }
 
 /**
@@ -207,7 +232,7 @@ export async function speak(text: string): Promise<SynthesizeResult> {
  * 缓存键的 engine 维度 = `voicevox:<引擎版本>`（与 CLI 共用 `voicevoxCacheKey`）：
  * 引擎升级必须让旧缓存失效，且两端同键共用同一份缓存文件。
  */
-async function speakVoicevox(text: string, settings: TtsSettings): Promise<SynthesizeResult> {
+async function speakVoicevox(text: string, settings: TtsLanguageSettings): Promise<SynthesizeResult> {
   const rt = await getVoicevoxRuntime();
   let voices: Voice[];
   try {
@@ -240,14 +265,34 @@ async function speakVoicevox(text: string, settings: TtsSettings): Promise<Synth
   return result;
 }
 
+/** 英语默认优先 Aria（en-US），再回落第一个 en-US，最后回落该语言第一个声音。 */
+function pickEdgeVoice(voices: Voice[], language: TtsLanguage, preferredId: string | undefined): Voice | undefined {
+  const preferred = preferredId ? voices.find((item) => item.id === preferredId) : undefined;
+  if (preferred) {
+    return preferred;
+  }
+  if (language === 'en') {
+    return (
+      voices.find((item) => item.id === 'en-US-AriaNeural') ??
+      voices.find((item) => item.group === 'en-US') ??
+      voices[0]
+    );
+  }
+  return voices[0];
+}
+
 /**
- * edge 合成路径（输出 MP3）：声音 id = ShortName，缓存键 `edge:v1|ShortName|speed|text`。
- * 失败不落盘、不回退到 VOICEVOX。
+ * edge 合成路径（输出 MP3）：声音 id = ShortName，缓存键
+ * `edge:v1|ShortName|speed|text`。失败不落盘、不回退到 VOICEVOX 或另一种语言。
  */
-async function speakEdge(text: string, settings: TtsSettings): Promise<SynthesizeResult> {
-  const voices = await edgeEngine.listVoices();
-  const preferredId = settings.voiceByEngine.edge;
-  const voice = voices.find((item) => item.id === preferredId) ?? voices[0];
+async function speakEdge(
+  language: TtsLanguage,
+  text: string,
+  settings: TtsLanguageSettings
+): Promise<SynthesizeResult> {
+  const engine = edgeEngines[language];
+  const voices = await engine.listVoices();
+  const voice = pickEdgeVoice(voices, language, settings.voiceByEngine.edge);
   if (!voice) {
     throw new TtsError('engine_error', 'edge-tts 没有可用声音');
   }
@@ -257,7 +302,7 @@ async function speakEdge(text: string, settings: TtsSettings): Promise<Synthesiz
   if (hit) {
     return { data: hit, mimeType: 'audio/mpeg' };
   }
-  const result = await edgeEngine.synthesize({ text, voiceId: voice.id, speed: settings.speed });
+  const result = await engine.synthesize({ text, voiceId: voice.id, speed: settings.speed });
   await ttsCache.set(key, result.data);
   return result;
 }

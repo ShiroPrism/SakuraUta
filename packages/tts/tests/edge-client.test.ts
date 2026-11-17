@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {
   NodeEdgeTtsClient,
   cleanEdgeVoiceName,
+  edgeLocaleFromVoice,
   toEdgeRate,
   toEdgeVoices,
   type EdgeTtsLike
@@ -57,10 +58,23 @@ test('cleanEdgeVoiceName：从 FriendlyName 提取短名；解析失败回退 Sh
 });
 
 test('toEdgeVoices：只保留 ja-JP，保持端点顺序', () => {
-  assert.deepEqual(toEdgeVoices(RAW_VOICES), [
+  assert.deepEqual(toEdgeVoices(RAW_VOICES, 'ja-JP'), [
     { shortName: 'ja-JP-NanamiNeural', displayName: 'Nanami', locale: 'ja-JP' },
     { shortName: 'ja-JP-KeitaNeural', displayName: 'Keita', locale: 'ja-JP' }
   ]);
+});
+
+test('toEdgeVoices：en- 前缀返回全部英语 locale，并清理名称', () => {
+  assert.deepEqual(toEdgeVoices(RAW_VOICES, 'en-'), [
+    { shortName: 'en-US-AriaNeural', displayName: 'Aria', locale: 'en-US' }
+  ]);
+});
+
+test('edgeLocaleFromVoice：从 ShortName 推导 BCP-47 locale', () => {
+  assert.equal(edgeLocaleFromVoice('en-US-AriaNeural'), 'en-US');
+  assert.equal(edgeLocaleFromVoice('en-GB-SoniaNeural'), 'en-GB');
+  assert.equal(edgeLocaleFromVoice('ja-JP-NanamiNeural'), 'ja-JP');
+  assert.equal(edgeLocaleFromVoice('weird'), 'ja-JP');
 });
 
 test('toEdgeRate：1.0 = default，其余映射为 ±百分比', () => {
@@ -84,14 +98,37 @@ test('listVoices：过滤 ja-JP 并缓存 60s', async () => {
   });
 
   assert.deepEqual(
-    (await client.listVoices()).map((voice) => voice.shortName),
+    (await client.listVoices('ja-JP')).map((voice) => voice.shortName),
     ['ja-JP-NanamiNeural', 'ja-JP-KeitaNeural']
   );
-  await client.listVoices();
+  await client.listVoices('ja-JP');
   assert.equal(fetched, 1);
 
   now = 60_001;
-  await client.listVoices();
+  await client.listVoices('ja-JP');
+  assert.equal(fetched, 2);
+});
+
+test('listVoices：不同 locale 的缓存互不污染', async () => {
+  let fetched = 0;
+  const client = new NodeEdgeTtsClient({
+    createTts: () => fakeTts(),
+    fetch: async () => {
+      fetched += 1;
+      return jsonResponse(RAW_VOICES);
+    }
+  });
+
+  assert.deepEqual(
+    (await client.listVoices('ja-JP')).map((voice) => voice.shortName),
+    ['ja-JP-NanamiNeural', 'ja-JP-KeitaNeural']
+  );
+  assert.deepEqual(
+    (await client.listVoices('en-')).map((voice) => voice.shortName),
+    ['en-US-AriaNeural']
+  );
+  await client.listVoices('ja-JP');
+  await client.listVoices('en-');
   assert.equal(fetched, 2);
 });
 
@@ -164,7 +201,7 @@ test('错误归一：403 → engine_error；网络 → engine_offline；空音�
     fetch: (async () => new Response('nope', { status: 500 })) as FetchLike
   });
   await assert.rejects(
-    () => voiceHttpError.listVoices(),
+    () => voiceHttpError.listVoices('ja-JP'),
     (error) => error instanceof TtsError && error.kind === 'engine_error'
   );
 });

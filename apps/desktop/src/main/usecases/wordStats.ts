@@ -7,7 +7,7 @@
  */
 import { toRomajiFromKana } from '@okashi/nlp';
 import type { WordStatsPosFilter, WordStatsResult, WordStatsSort } from '@okashi/search';
-import type { WordStatsApiEntry, WordStatsApiResponse } from '@shared/types/wordStats.js';
+import type { WordStatsApiEntry, WordStatsApiResponse, WordStatsLanguage } from '@shared/types/wordStats.js';
 
 /** 合法词性筛选（非法值按 `content` 兜底，与既有行为一致）。 */
 export const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
@@ -20,6 +20,7 @@ export const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
 ]);
 
 export const WORD_STATS_SORTS: ReadonlySet<string> = new Set<string>(['songCount', 'tokenCount']);
+export const WORD_STATS_LANGUAGES: ReadonlySet<string> = new Set<string>(['ja', 'en']);
 
 /** `?pos=` 查询参数 → 词性筛选（非法/缺省回落 `content`）。 */
 export function resolveWordStatsPosFilter(posParam: string | null): WordStatsPosFilter {
@@ -34,12 +35,18 @@ export function resolveWordStatsSort(sortParam: string | null, scope: string): W
   return scope === 'media' ? 'tokenCount' : 'songCount';
 }
 
+/** `?lang=` 查询参数 → 统计语言（非法/缺省回落 ja）。 */
+export function resolveWordStatsLang(langParam: string | null): WordStatsLanguage {
+  return langParam && WORD_STATS_LANGUAGES.has(langParam) ? (langParam as WordStatsLanguage) : 'ja';
+}
+
 /** 统计结果 → API 形状（罗马音与占比在这里算，renderer 只呈现）。 */
 export function toWordStatsApiResponse(result: WordStatsResult): WordStatsApiResponse {
   const entries: WordStatsApiEntry[] = result.entries.map((entry) => ({
+    lang: entry.lang,
     word: entry.word,
     reading: entry.reading,
-    romaji: entry.reading ? toRomajiFromKana(entry.reading) : '',
+    romaji: entry.lang === 'ja' && entry.reading ? toRomajiFromKana(entry.reading) : '',
     pos: entry.pos,
     songCount: entry.songCount,
     tokenCount: entry.tokenCount,

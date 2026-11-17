@@ -1,5 +1,5 @@
 import { computed, type ComputedRef, type Ref } from 'vue';
-import type { AnkiCardPayload } from '@shared/types/anki.js';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload } from '@shared/types/playbackQueue.js';
@@ -61,7 +61,7 @@ export interface ViewBindingContext {
   wordStats: ReturnType<typeof useWordStats>;
   tokenizer: ReturnType<typeof useTokenizer>;
   settings: ReturnType<typeof useSettings>;
-  /** Anki profile 状态控制器：设置页与制卡 payload 共用同一份生效映射。 */
+  /** Anki profile 状态控制器：设置页与制卡 payload 共用同一份全局生效映射。 */
   ankiProfileSettings: ReturnType<typeof useAnkiProfileSettings>;
   lyrics: ReturnType<typeof useLyricsDisplay>;
   /**
@@ -122,7 +122,7 @@ export interface ViewBindingContext {
     seekToLyricTime: (time: number) => void;
     onSelectStatWord: (word: string) => void;
     onUpdateSearchHistoryLimit: (value: number) => void;
-    openAnkiModal: (payload: AnkiCardPayload) => void;
+    openAnkiModal: (target: AnkiModalTarget) => void;
     /** 释义弹窗的插曲回调（ADR-0034）：搜索页与播放面板的词卡共用同一条释义暂停。 */
     onWordPopupOpen: () => void;
     onWordPopupClose: () => void;
@@ -438,6 +438,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
         return {
           stats: wordStats.stats.value,
           scope: wordStats.scope.value,
+          language: wordStats.language.value,
           posFilter: wordStats.posFilter.value,
           sort: wordStats.sort.value,
           totalSongs: wordStats.totalSongs.value,
@@ -456,6 +457,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           isWordDetailVisible: wordStats.isWordDetailVisible.value,
           wordDetailPosition: wordStats.wordDetailPosition.value,
           'onUpdate:scope': derived.onUpdateWordStatsScope,
+          'onUpdate:language': derived.onUpdateWordStatsLanguage,
           'onUpdate:posFilter': derived.onUpdateWordStatsPosFilter,
           'onUpdate:sort': derived.onUpdateWordStatsSort,
           onLoadMore: derived.loadMoreWordStats,

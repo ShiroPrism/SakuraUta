@@ -57,7 +57,6 @@ function genericProfile(overrides = {}) {
     kind: 'anki-note-type-profile',
     id: 'generic-single',
     displayName: 'Generic single-slot',
-    language: 'ja',
     match: { modelName: '^Generic$', requiredFields: ['Word', 'Sentence'] },
     defaultDeck: 'Generic',
     roles: {

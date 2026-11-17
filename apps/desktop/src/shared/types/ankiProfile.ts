@@ -131,7 +131,7 @@ export interface AnkiNoteTypeProfile {
   kind: 'anki-note-type-profile';
   id: string;
   displayName: string;
-  /** 仅元数据（`ja` / `zh` / `en` …）；当前运行时只支持日语分词/注音。 */
+  /** 仅元数据（`ja` / `zh` / `en` …）；不参与内置 profile 匹配或语言过滤。 */
   language?: string;
   match?: AnkiProfileMatch;
   defaultDeck?: string;

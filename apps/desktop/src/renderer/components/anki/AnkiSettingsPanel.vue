@@ -12,6 +12,24 @@
           {{ anki.isLoading ? '读取中…' : '刷新 Anki 数据' }}
         </button>
       </div>
+      <div class="mb-3">
+        <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">内置卡组</label>
+        <Select :model-value="anki.activeProfileId" @update:model-value="onProfileChange">
+          <SelectTrigger
+            class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
+          >
+            <SelectValue placeholder="选择内置卡组或自定义映射" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in anki.profileOptions" :key="option.id" :value="option.id">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        <p class="mt-1.5 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+          内置卡组是已映射好的快捷选项；选择后会自动带出牌组与笔记类型。后续新增的社区卡组也会出现在这里。
+        </p>
+      </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
           <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标牌组</label>
@@ -50,22 +68,7 @@
 
     <div class="border-t border-[var(--ok-border)] pt-4">
       <h4 class="mb-3 text-[13px] font-semibold text-[var(--ok-text-secondary)]">写入策略</h4>
-      <div class="grid grid-cols-2 gap-x-4 gap-y-3">
-        <div>
-          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">配置来源</label>
-          <Select :model-value="anki.activeProfileId" @update:model-value="onProfileChange">
-            <SelectTrigger
-              class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
-            >
-              <SelectValue placeholder="选择字段配置" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="option in anki.profileOptions" :key="option.id" :value="option.id">
-                {{ option.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+      <div class="max-w-[260px]">
         <div>
           <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">同词笔记</label>
           <Select :model-value="anki.duplicatePolicy" @update:model-value="onDuplicatePolicyChange">
@@ -199,7 +202,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { TableProperties } from '@lucide/vue';
 
 import type { AnkiDuplicatePolicy, AnkiProfileRole } from '@shared/types/ankiProfile.js';
@@ -221,7 +224,9 @@ const selectedModel = computed(
 
 const fieldWarning = computed(() => {
   if (!props.anki.noteType) {
-    return '';
+    return props.anki.activeProfileId !== 'custom'
+      ? '已选择内置卡组，但未在 Anki 中找到匹配的笔记类型；请刷新 Anki 数据或换一个模型。'
+      : '';
   }
   if (!props.anki.catalog) {
     return props.anki.catalogError ? '' : '尚未读取 Anki 数据，请点「刷新 Anki 数据」。';
@@ -252,6 +257,15 @@ onMounted(() => {
     void props.anki.refresh();
   }
 });
+
+watch(
+  () => props.anki,
+  (anki) => {
+    if (!anki.catalog && !anki.isLoading) {
+      void anki.refresh();
+    }
+  }
+);
 
 function onDuplicateFieldChange(value: unknown): void {
   props.anki.setDuplicateMatchField(String(value));

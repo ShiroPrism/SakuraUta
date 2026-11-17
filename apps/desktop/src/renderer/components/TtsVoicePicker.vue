@@ -128,7 +128,8 @@ import { ClearInputButton } from './ui/input';
 
 /**
  * 长声音列表的选择器：触发框只显示当前声音，搜索框放在弹层内部顶部。
- * 只在声音多到需要搜索时使用（VOICEVOX 全风格）；edge 的两个声音用普通 Select。
+ * 只在声音多到需要搜索 / 分组时使用（VOICEVOX 全风格、英语 edge 多 locale）；
+ * 日语 edge 的两个声音用普通 Select。
  */
 interface Props {
   voices: TtsVoice[];

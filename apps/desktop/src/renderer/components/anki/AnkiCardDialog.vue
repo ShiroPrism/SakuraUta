@@ -101,7 +101,7 @@
             <input
               v-model="localDeckName"
               class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1.5 pr-10 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden transition focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring placeholder:text-[var(--ok-text-muted)]"
-              placeholder="eggrolls-JLPT10k-v3"
+              placeholder="选择或输入牌组"
             />
             <ClearInputButton v-if="localDeckName" label="清空牌组名称" @clear="localDeckName = ''" />
           </div>
@@ -171,9 +171,9 @@ interface Props {
   sourceTitle?: string;
   ankiConnectUrl: string;
   ankiDeckName: string;
-  /** 空字符串 = 主进程按字段形状自动发现 5mdld 笔记类型。 */
+  /** 空字符串 = 主进程按字段形状自动发现内置 profile 的笔记类型。 */
   ankiNoteType: string;
-  /** 当前生效的笔记类型 profile；缺省 = 主进程自动发现内置 5mdld。 */
+  /** 当前生效的笔记类型 profile；缺省 = 主进程自动发现内置 profile。 */
   ankiProfile?: AnkiNoteTypeProfile;
   ankiSyncAfterAdd?: boolean;
   songVolumeGain: number;
@@ -296,6 +296,16 @@ async function handleSubmit() {
 
   submitFeedback.value = null;
 
+  const deckName = localDeckName.value.trim() || props.ankiProfile?.defaultDeck?.trim() || '';
+  if (!deckName) {
+    setFeedback('error', '请先在设置页选择目标牌组');
+    return;
+  }
+  if (props.ankiProfile && !props.ankiNoteType.trim()) {
+    setFeedback('error', '请先在设置页选择目标笔记类型');
+    return;
+  }
+
   // 与影子跟读共用结束点口径；切片侧不再额外加 padding。
   const sorted = [...selectedLines.value].sort((a, b) => a.time - b.time);
   const range = getAnkiAudioRange(sorted, timingDisplayLines.value);
@@ -308,7 +318,7 @@ async function handleSubmit() {
     reading: props.reading,
     songId: props.songId,
     selectedLines: sorted,
-    deckName: localDeckName.value.trim() || 'eggrolls-JLPT10k-v3',
+    deckName,
     noteType: props.ankiNoteType,
     ankiConnectUrl: props.ankiConnectUrl,
     audioFilePath: '',

@@ -5,6 +5,7 @@ import { pipeline, type Readable } from 'node:stream';
 import { isRemoteSongId } from '@okashi/core';
 import { WebDavError, type WebDavRange } from '@okashi/indexer';
 import type { TokenDetail } from '@shared/types/tokenization.js';
+import type { TokenLang } from '@shared/types/tokenize.js';
 import type { CoverSource } from '../services/fileResolver.js';
 import { openIndexReadOnce } from '../services/indexDb.js';
 import { RemoteMediaError } from '../services/remoteMediaError.js';
@@ -486,6 +487,8 @@ export interface LyricsMetadataResponse {
     time: number;
     timestampLabel: string;
     rawText: string;
+    /** 该行路由语种；TTS / Anki 入口据此只对 ja / en 显示。 */
+    language?: TokenLang | null;
     translationText?: string;
     /** 按分词口径生成的句级罗马音（与左侧分词面板同源）。 */
     romajiText?: string;

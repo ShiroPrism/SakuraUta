@@ -77,7 +77,7 @@
             <!-- 整句朗读（TTS）：合成文本 = 歌词原文整行；key 按 歌曲+行时间 稳定。
                  引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
             <button
-              v-if="!isEnglishLine"
+              v-if="lineLanguage"
               class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
               :disabled="lineSpeakDisabled"
               :title="lineSpeakTitle"
@@ -158,6 +158,7 @@
 import { computed, onMounted, onUnmounted } from 'vue';
 import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { isDisplayableToken, posCategoryChipClass, showBaseForm, tokenTitle } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
@@ -206,7 +207,10 @@ const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDispl
 
 // 中韩歌曲只服务词汇搜索：学习面不展示分词 / 点词 / 制卡（ADR-0057）。
 const nonLearningLanguage = computed(() => props.lineTokens?.language === 'ko' || props.lineTokens?.language === 'zh');
-const isEnglishLine = computed(() => props.lineTokens?.language === 'en');
+const lineLanguage = computed<TtsLanguage | null>(() => {
+  const language = props.lineTokens?.language;
+  return isTtsLanguage(language) ? language : null;
+});
 
 // 词典未安装时明确告知，避免把「没有 token」误读成「这句没有可分析内容」。
 // 只做只读展示：下载/选用仍只在设置页发生。
@@ -235,10 +239,15 @@ const isLineSynthesizing = computed(
   () => lineSpeakKey.value !== '' && tts.synthesizingKey.value === lineSpeakKey.value
 );
 const isLineSpeaking = computed(() => lineSpeakKey.value !== '' && tts.playingKey.value === lineSpeakKey.value);
-const lineSpeakDisabled = computed(() => !props.lineTokens?.rawText.trim() || tts.engineOffline.value);
+const lineSpeakDisabled = computed(
+  () => !lineLanguage.value || !props.lineTokens?.rawText.trim() || tts.isEngineOffline(lineLanguage.value)
+);
 const lineSpeakTitle = computed(() => {
-  if (tts.engineOffline.value) {
-    return 'VOICEVOX 引擎未连接，请到设置页启动';
+  if (!lineLanguage.value) {
+    return '当前语言不支持朗读';
+  }
+  if (tts.isEngineOffline(lineLanguage.value)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   if (isLineSpeaking.value || isLineSynthesizing.value) {
     return '停止朗读';
@@ -247,13 +256,16 @@ const lineSpeakTitle = computed(() => {
 });
 
 const onSpeakLine = (): void => {
+  if (!lineLanguage.value) {
+    return;
+  }
   activeLineSpeakKey = lineSpeakKey.value;
-  void tts.speak(props.lineTokens?.rawText ?? '', lineSpeakKey.value, 'line');
+  void tts.speak(props.lineTokens?.rawText ?? '', lineSpeakKey.value, 'line', lineLanguage.value);
 };
 
 onMounted(() => {
   // 面板挂载时对齐一次引擎在线状态（按钮置灰判据）。
-  void tts.refreshEngineState();
+  void tts.refreshEngineState(lineLanguage.value ?? undefined);
   void dictionaryStatus.load();
 });
 

@@ -15,7 +15,6 @@ import { EdgeTTS } from 'node-edge-tts';
 import { TtsError, isTtsError } from './errors.js';
 import type { FetchLike } from './types.js';
 
-const JA_LOCALE = 'ja-JP';
 const VOICE_CACHE_TTL_MS = 60_000;
 const VOICE_TIMEOUT_MS = 10_000;
 const SYNTHESIS_TIMEOUT_MS = 60_000;
@@ -53,7 +52,8 @@ export interface EdgeTtsLike {
 export type CreateEdgeTts = (options: { voiceShortName: string; speed: number }) => EdgeTtsLike;
 
 export interface EdgeClient {
-  listVoices(): Promise<EdgeVoice[]>;
+  /** `localePrefix` 是 locale 前缀：`ja-JP`（精确）或 `en-`（全部英语 locale）。 */
+  listVoices(localePrefix: string): Promise<EdgeVoice[]>;
   synthesize(options: { text: string; voiceShortName: string; speed: number }): Promise<Buffer>;
 }
 
@@ -75,10 +75,18 @@ export function toEdgeRate(speed: number): string {
   return `${delta > 0 ? '+' : ''}${delta}%`;
 }
 
+/**
+ * 从 edge ShortName 推导 BCP-47 locale：`en-US-AriaNeural` → `en-US`，
+ * `ja-JP-NanamiNeural` → `ja-JP`。无法解析时回落到 ja-JP（历史唯一支持的语言）。
+ */
+export function edgeLocaleFromVoice(voiceShortName: string): string {
+  return /^([a-z]{2,3}-[A-Z]{2})-/i.exec(voiceShortName)?.[1] ?? 'ja-JP';
+}
+
 function createDefaultTts(options: { voiceShortName: string; speed: number }): EdgeTtsLike {
   return new EdgeTTS({
     voice: options.voiceShortName,
-    lang: JA_LOCALE,
+    lang: edgeLocaleFromVoice(options.voiceShortName),
     outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
     rate: toEdgeRate(options.speed),
     saveSubtitles: false,
@@ -95,13 +103,16 @@ export function cleanEdgeVoiceName(friendlyName: string, shortName: string): str
   if (match?.[1]) {
     return match[1].trim();
   }
-  return shortName.replace(/^ja-JP-/i, '').replace(/Neural$/i, '');
+  return shortName.replace(/^[a-z]{2,3}-[A-Z]{2}-/i, '').replace(/Neural$/i, '');
 }
 
-/** 过滤 ja-JP 并转成领域声线；保持端点返回顺序（当前 Keita、Nanami）。 */
-export function toEdgeVoices(voices: RawEdgeVoice[]): EdgeVoice[] {
+/**
+ * 过滤 locale 前缀并转成领域声线；保持端点返回顺序。
+ * `ja-JP` 精确匹配日语；`en-` 匹配全部英语 locale（en-US / en-GB / …）。
+ */
+export function toEdgeVoices(voices: RawEdgeVoice[], localePrefix: string): EdgeVoice[] {
   return voices
-    .filter((voice) => voice.Locale === JA_LOCALE)
+    .filter((voice) => voice.Locale.startsWith(localePrefix))
     .map((voice) => ({
       shortName: voice.ShortName,
       displayName: cleanEdgeVoiceName(voice.FriendlyName, voice.ShortName),
@@ -134,8 +145,8 @@ export class NodeEdgeTtsClient implements EdgeClient {
   private readonly createTts: CreateEdgeTts;
   private readonly fetchImpl: FetchLike;
   private readonly now: () => number;
-  private cachedVoices: { at: number; voices: EdgeVoice[] } | null = null;
-  private voicesInflight: Promise<EdgeVoice[]> | null = null;
+  private readonly cachedVoices = new Map<string, { at: number; voices: EdgeVoice[] }>();
+  private readonly voicesInflight = new Map<string, Promise<EdgeVoice[]>>();
 
   constructor(options: NodeEdgeTtsClientOptions = {}) {
     this.createTts = options.createTts ?? createDefaultTts;
@@ -143,17 +154,22 @@ export class NodeEdgeTtsClient implements EdgeClient {
     this.now = options.now ?? Date.now;
   }
 
-  async listVoices(): Promise<EdgeVoice[]> {
-    if (this.cachedVoices && this.now() - this.cachedVoices.at < VOICE_CACHE_TTL_MS) {
-      return this.cachedVoices.voices;
+  async listVoices(localePrefix: string): Promise<EdgeVoice[]> {
+    const cached = this.cachedVoices.get(localePrefix);
+    if (cached && this.now() - cached.at < VOICE_CACHE_TTL_MS) {
+      return cached.voices;
     }
-    if (this.voicesInflight) {
-      return this.voicesInflight;
+    const inflight = this.voicesInflight.get(localePrefix);
+    if (inflight) {
+      return inflight;
     }
-    this.voicesInflight = this.fetchVoices().finally(() => {
-      this.voicesInflight = null;
+    const request = this.fetchVoices(localePrefix).finally(() => {
+      if (this.voicesInflight.get(localePrefix) === request) {
+        this.voicesInflight.delete(localePrefix);
+      }
     });
-    return this.voicesInflight;
+    this.voicesInflight.set(localePrefix, request);
+    return request;
   }
 
   async synthesize(options: { text: string; voiceShortName: string; speed: number }): Promise<Buffer> {
@@ -177,7 +193,7 @@ export class NodeEdgeTtsClient implements EdgeClient {
     }
   }
 
-  private async fetchVoices(): Promise<EdgeVoice[]> {
+  private async fetchVoices(localePrefix: string): Promise<EdgeVoice[]> {
     try {
       const response = await this.fetchImpl(VOICES_URL, {
         headers: { 'User-Agent': EDGE_USER_AGENT, Accept: 'application/json' },
@@ -190,8 +206,8 @@ export class NodeEdgeTtsClient implements EdgeClient {
       if (!Array.isArray(raw)) {
         throw new TtsError('bad_response', 'edge-tts 声线端点返回的不是数组');
       }
-      const voices = toEdgeVoices(raw as RawEdgeVoice[]);
-      this.cachedVoices = { at: this.now(), voices };
+      const voices = toEdgeVoices(raw as RawEdgeVoice[], localePrefix);
+      this.cachedVoices.set(localePrefix, { at: this.now(), voices });
       return voices;
     } catch (error) {
       throw normalizeEdgeError(error, '读取 edge-tts 声线失败');

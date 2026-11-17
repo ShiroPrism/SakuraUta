@@ -3,6 +3,32 @@
     <p v-if="engineError" class="text-xs text-[var(--ok-danger)]" role="alert">{{ engineError }}</p>
     <p v-else-if="notice" class="text-xs text-[var(--ok-text-secondary)]" role="status">{{ notice }}</p>
 
+    <!-- ── 语言 ── -->
+    <div>
+      <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">语言</h4>
+      <div
+        class="inline-flex items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
+        role="group"
+        aria-label="TTS 语言"
+      >
+        <button
+          v-for="option in LANGUAGE_OPTIONS"
+          :key="option.value"
+          type="button"
+          class="inline-flex h-7 cursor-pointer items-center rounded-[5px] px-3 text-[13px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
+          :class="
+            activeLanguage === option.value
+              ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+              : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]'
+          "
+          :aria-pressed="activeLanguage === option.value"
+          @click="onSelectLanguage(option.value)"
+        >
+          {{ option.label }}
+        </button>
+      </div>
+    </div>
+
     <!-- ── 引擎 ── -->
     <div>
       <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">引擎</h4>
@@ -105,24 +131,26 @@
 
       <!-- edge：零配置在线端点，没有端口、密钥或可检测的连接。 -->
       <p v-else class="mt-3 max-w-[520px] text-xs leading-relaxed text-[var(--ok-text-muted)]">
-        在线合成，需要网络；微软 Edge「朗读」端点非官方，可能因网络或服务变更而失败。
+        {{ activeLanguage === 'en' ? '英语在线合成' : '在线合成' }}，需要网络；微软
+        Edge「朗读」端点非官方，可能因网络或服务变更而失败。
       </p>
     </div>
 
     <!-- ── 声音 / 语速 / 缓存：三行同类设置共用一列，不再各自套标题 ── -->
     <div class="divide-y divide-[var(--ok-divider)]">
-      <!-- 声音：VOICEVOX 声音多到需要搜索，搜索放在弹层内部；edge 只有两个日语声音，用普通下拉。 -->
+      <!-- 声音：VOICEVOX 声音多到需要搜索，搜索放在弹层内部；edge 声音用普通下拉。 -->
       <div class="flex items-center justify-between gap-6 py-3 first:pt-0">
         <div class="min-w-0">
           <p class="text-[14px] text-[var(--ok-text-primary)]">声音</p>
           <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ voiceHint }}</p>
         </div>
         <TtsVoicePicker
-          v-if="currentEngineId === 'voicevox'"
+          v-if="currentEngineId === 'voicevox' || activeLanguage === 'en'"
           :voices="engineVoices"
           :model-value="effectiveVoiceId"
           :disabled="engineVoices.length === 0"
           :placeholder="voiceSelectPlaceholder"
+          :search-placeholder="currentEngineId === 'voicevox' ? '搜索角色 / 风格' : '搜索语言 / 声音'"
           aria-label="TTS 声音"
           @update:model-value="onVoiceChange"
         />
@@ -192,7 +220,14 @@
 import { computed, onActivated, onUnmounted, ref, watch } from 'vue';
 import { GitBranch, Globe, LoaderCircle, RefreshCw, Trash2 } from '@lucide/vue';
 
-import type { TtsEngineId, TtsSettings, TtsSettingsPatch, TtsVoice } from '@shared/types/tts.js';
+import {
+  TTS_LANGUAGES,
+  type TtsEngineId,
+  type TtsLanguage,
+  type TtsSettings,
+  type TtsSettingsPatch,
+  type TtsVoice
+} from '@shared/types/tts.js';
 import TtsVoicePicker from './TtsVoicePicker.vue';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Slider } from './ui/slider';
@@ -220,6 +255,11 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const activeLanguage = ref<TtsLanguage>('ja');
+const LANGUAGE_LABELS: Record<TtsLanguage, string> = { ja: '日语', en: '英语' };
+const LANGUAGE_OPTIONS = TTS_LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] }));
+const currentLanguageSettings = computed(() => props.settings.languages[activeLanguage.value]);
+
 const {
   engines,
   status,
@@ -231,7 +271,7 @@ const {
   cacheClearedCount,
   loadAll,
   clearCache
-} = useTtsEngine();
+} = useTtsEngine(activeLanguage);
 
 const ttsPlayer = useTtsPlayer();
 
@@ -243,23 +283,26 @@ onActivated(() => {
 
 // ── 引擎行 ───────────────────────────────────────────────────────────────────
 
-/** 固定顺序：默认的在线 edge-tts 在前、本地 VOICEVOX 在后（不跟服务端数组顺序）。 */
-const ENGINE_ORDER: readonly TtsEngineId[] = ['edge', 'voicevox'];
+/** 每种语言的引擎展示顺序：默认在线 edge 在前、本地 VOICEVOX 在后。 */
+const ENGINE_ORDER_BY_LANGUAGE: Record<TtsLanguage, readonly TtsEngineId[]> = {
+  ja: ['edge', 'voicevox'],
+  en: ['edge']
+};
 
 /** 切换引擎正在落盘：期间禁用单选，避免连点把请求排成一串。 */
 const isSwitchingEngine = ref(false);
 
 const engineRows = computed(() =>
-  ENGINE_ORDER.map((id) => {
+  ENGINE_ORDER_BY_LANGUAGE[activeLanguage.value].map((id) => {
     const summary = engines.value.find((engine) => engine.id === id) ?? null;
-    const active = props.settings.engineId === id;
+    const active = currentLanguageSettings.value.engineId === id;
     // 当前引擎以 `/api/tts/status` 为准（它反映端口改过之后的最新探测）；
     // 非当前引擎只有清单里的状态可用。
     const state = (active ? status.value?.state : undefined) ?? summary?.state ?? 'offline';
     const online = state === 'online';
     return {
       id,
-      label: summary?.label ?? ttsEngineLabel(id),
+      label: summary?.label ?? ttsEngineLabel(id, activeLanguage.value),
       active,
       online,
       stateLabel: online ? '已连接' : '未连接'
@@ -267,7 +310,32 @@ const engineRows = computed(() =>
   })
 );
 
-const activeRow = computed(() => engineRows.value.find((row) => row.active) ?? engineRows.value[0]);
+const activeRow = computed(
+  () =>
+    engineRows.value.find((row) => row.active) ??
+    engineRows.value[0] ?? {
+      id: currentLanguageSettings.value.engineId,
+      label: ttsEngineLabel(currentLanguageSettings.value.engineId, activeLanguage.value),
+      active: true,
+      online: false,
+      stateLabel: '未连接'
+    }
+);
+
+const onSelectLanguage = async (language: TtsLanguage): Promise<void> => {
+  if (language === activeLanguage.value) {
+    return;
+  }
+  activeLanguage.value = language;
+  portError.value = '';
+  // 切换 Tab 后旧语言的 voices/status 不再属于当前语言，先清掉避免短暂错配。
+  voices.value = [];
+  status.value = null;
+  engines.value = [];
+  notice.value = '';
+  await loadAll();
+  await ttsPlayer.refreshEngineState(language);
+};
 
 // ── VOICEVOX 端口 + 检测 ────────────────────────────────────────────────────
 
@@ -283,7 +351,7 @@ const portError = ref('');
 
 /**
  * VOICEVOX「检测」= 真的重新请求：端口有改动先落盘（`POST /api/settings/tts`），
- * 再重拉 engines / status / voices，最后同步朗读按钮的置灰状态（单例 engineOffline）。
+ * 再重拉 engines / status / voices，最后同步朗读按钮的置灰状态（按语言）。
  * 连不上不是错误路径（本地引擎没启动是常态），由徽标与下方引导文案表达。
  */
 const onDetect = async (): Promise<void> => {
@@ -300,7 +368,7 @@ const onDetect = async (): Promise<void> => {
     }
   }
   await loadAll({ feedback: true, feedbackEngineId: 'voicevox' });
-  await ttsPlayer.refreshEngineState();
+  await ttsPlayer.refreshEngineState('ja');
 };
 
 /**
@@ -308,17 +376,19 @@ const onDetect = async (): Promise<void> => {
  * status / voices 并同步朗读按钮置灰态。
  */
 const onSelectEngine = async (id: TtsEngineId): Promise<void> => {
-  if (id === props.settings.engineId || isSwitchingEngine.value) {
+  if (id === currentLanguageSettings.value.engineId || isSwitchingEngine.value) {
     return;
   }
   isSwitchingEngine.value = true;
   try {
-    const saved = await props.onSaveTtsSettings({ engineId: id });
+    const saved = await props.onSaveTtsSettings({
+      languages: { [activeLanguage.value]: { engineId: id } }
+    });
     if (!saved) {
       return;
     }
     await loadAll();
-    await ttsPlayer.refreshEngineState();
+    await ttsPlayer.refreshEngineState(activeLanguage.value);
   } finally {
     isSwitchingEngine.value = false;
   }
@@ -326,7 +396,7 @@ const onSelectEngine = async (id: TtsEngineId): Promise<void> => {
 
 // ── 声音：随当前引擎（搜索与分组在选择器内）──────────────────────────────────
 
-const currentEngineId = computed<TtsEngineId>(() => props.settings.engineId);
+const currentEngineId = computed<TtsEngineId>(() => currentLanguageSettings.value.engineId);
 
 /**
  * 只认当前引擎的声音：切换引擎后 `voices` 可能还留着上一条回包（loadAll 尚未回来），
@@ -337,7 +407,7 @@ const engineVoices = computed<TtsVoice[]>(() =>
 );
 
 /** 已保存的声音；不存在于当前引擎清单时（换了端口 / 声音被移除）不认。 */
-const storedVoiceId = computed(() => props.settings.voiceByEngine[currentEngineId.value] ?? '');
+const storedVoiceId = computed(() => currentLanguageSettings.value.voiceByEngine[currentEngineId.value] ?? '');
 
 /**
  * 下拉的回显值：已保存的声音存在就用它，否则回落第一个声音
@@ -347,6 +417,14 @@ const effectiveVoiceId = computed(() => {
   const stored = storedVoiceId.value;
   if (stored && engineVoices.value.some((voice) => voice.id === stored)) {
     return stored;
+  }
+  if (activeLanguage.value === 'en') {
+    return (
+      engineVoices.value.find((voice) => voice.id === 'en-US-AriaNeural')?.id ??
+      engineVoices.value.find((voice) => voice.group === 'en-US')?.id ??
+      engineVoices.value[0]?.id ??
+      ''
+    );
   }
   return engineVoices.value[0]?.id ?? '';
 });
@@ -362,7 +440,11 @@ const voiceSelectPlaceholder = computed(() => {
 const voiceHint = computed(() => {
   const engineId = currentEngineId.value;
   if (!activeRow.value.online) {
-    return engineId === 'edge' ? '连接后可选择日语在线声音。' : '连接后可选择全部「角色 · 风格」。';
+    return engineId === 'edge'
+      ? activeLanguage.value === 'en'
+        ? '连接后可选择英语在线声音。'
+        : '连接后可选择日语在线声音。'
+      : '连接后可选择全部「角色 · 风格」。';
   }
   if (engineVoices.value.length === 0) {
     return engineId === 'edge'
@@ -370,7 +452,7 @@ const voiceHint = computed(() => {
       : '引擎已连接，但没有可用声音；请在 VOICEVOX 中确认已安装角色模型。';
   }
   return engineId === 'edge'
-    ? `共 ${engineVoices.value.length} 个日语在线声音。`
+    ? `共 ${engineVoices.value.length} 个${activeLanguage.value === 'en' ? '英语' : '日语'}在线声音。`
     : `共 ${engineVoices.value.length} 个声音，按角色分组。`;
 });
 
@@ -381,15 +463,17 @@ const onVoiceChange = (value: unknown) => {
   }
   // 只发当前引擎的槽位：服务端对 voiceByEngine 按字段浅合并，不必回传整份映射。
   const patch: TtsSettingsPatch =
-    currentEngineId.value === 'edge' ? { voiceByEngine: { edge: id } } : { voiceByEngine: { voicevox: id } };
+    currentEngineId.value === 'edge'
+      ? { languages: { [activeLanguage.value]: { voiceByEngine: { edge: id } } } }
+      : { languages: { [activeLanguage.value]: { voiceByEngine: { voicevox: id } } } };
   void props.onSaveTtsSettings(patch);
 };
 
 // ── 语速：拖动实时显示，300ms 防抖后落盘（实时存 /api/settings/tts）─────────────
 
-const speedDraft = ref(props.settings.speed);
+const speedDraft = ref(currentLanguageSettings.value.speed);
 watch(
-  () => props.settings.speed,
+  () => currentLanguageSettings.value.speed,
   (value) => {
     speedDraft.value = value;
   }
@@ -402,12 +486,16 @@ const onSpeedInput = (value: number): void => {
     return;
   }
   speedDraft.value = Math.min(2.0, Math.max(0.5, value));
+  const saveLanguage = activeLanguage.value;
+  const saveSpeed = speedDraft.value;
   if (speedSaveTimer !== null) {
     window.clearTimeout(speedSaveTimer);
   }
   speedSaveTimer = window.setTimeout(() => {
     speedSaveTimer = null;
-    void props.onSaveTtsSettings({ speed: speedDraft.value });
+    void props.onSaveTtsSettings({
+      languages: { [saveLanguage]: { speed: saveSpeed } }
+    });
   }, 300);
 };
 

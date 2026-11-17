@@ -5,8 +5,8 @@
   >
     <td class="py-2.5 pr-4 pl-4 tabular-nums text-[var(--ok-text-muted)]">{{ rank }}</td>
     <td class="py-2.5 pr-4 font-medium text-[var(--ok-text-primary)]">{{ stat.word }}</td>
-    <td class="py-2.5 pr-4 text-[var(--ok-text-secondary)]">{{ stat.reading }}</td>
-    <td class="py-2.5 pr-4 text-xs text-[var(--ok-token-romaji)]">{{ stat.romaji }}</td>
+    <td v-if="showReading" class="py-2.5 pr-4 text-[var(--ok-text-secondary)]">{{ stat.reading }}</td>
+    <td v-if="showRomaji" class="py-2.5 pr-4 text-xs text-[var(--ok-token-romaji)]">{{ stat.romaji }}</td>
     <td class="py-2.5 pr-4">
       <span class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(stat.pos)">
         {{ stat.pos }}
@@ -47,9 +47,14 @@ import type { WordStat } from '../../types/ui.js';
 interface Props {
   rank: number;
   stat: WordStat;
+  showReading?: boolean;
+  showRomaji?: boolean;
 }
 
-defineProps<Props>();
+withDefaults(defineProps<Props>(), {
+  showReading: true,
+  showRomaji: true
+});
 
 defineEmits<{
   select: [word: string];

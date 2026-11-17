@@ -5,6 +5,11 @@ export interface HighlightSegment {
   matched: boolean;
 }
 
+export interface TokenHighlightLike {
+  surface: string;
+  matched: boolean;
+}
+
 /**
  * 把原文命中范围切成可渲染片段。范围来自主进程的 JS UTF-16 偏移；
  * 越界 / 重叠 / 空范围一律过滤，避免 renderer 因脏数据抛错。
@@ -46,4 +51,64 @@ export function buildHighlightSegments(
   }
 
   return segments.length > 0 ? segments : [{ text, matched: false }];
+}
+
+/**
+ * 词汇命中的原文高亮分段。
+ *
+ * 搜索结果必须展示原文（`rawText`）而不是把 token surface 拼起来：日语没有空格，
+ * 拼接不会暴露问题；英语会变成 `Learnhowtoletyougo`。这里按 token 顺序在原文中
+ * 定位 surface，保留 token 之间的空格、标点与原始大小写，只给命中 token 加标记。
+ *
+ * 找不到的 token 不推进游标、也不伪造文本；全部找不到时退化为整段原文。
+ */
+export function buildTokenHighlightSegments(
+  rawText: string,
+  tokens: readonly TokenHighlightLike[]
+): HighlightSegment[] {
+  if (!rawText) {
+    return [];
+  }
+  if (tokens.length === 0) {
+    return [{ text: rawText, matched: false }];
+  }
+
+  const segments: HighlightSegment[] = [];
+  let cursor = 0;
+  let foundAny = false;
+
+  for (const token of tokens) {
+    if (!token.surface) {
+      continue;
+    }
+    const start = rawText.indexOf(token.surface, cursor);
+    if (start < 0) {
+      continue;
+    }
+    if (start > cursor) {
+      segments.push({ text: rawText.slice(cursor, start), matched: false });
+    }
+    const end = start + token.surface.length;
+    segments.push({ text: rawText.slice(start, end), matched: token.matched });
+    cursor = end;
+    foundAny = true;
+  }
+
+  if (!foundAny) {
+    return [{ text: rawText, matched: false }];
+  }
+  if (cursor < rawText.length) {
+    segments.push({ text: rawText.slice(cursor), matched: false });
+  }
+
+  const merged: HighlightSegment[] = [];
+  for (const segment of segments) {
+    const last = merged.at(-1);
+    if (last && last.matched === segment.matched) {
+      last.text += segment.text;
+    } else {
+      merged.push({ ...segment });
+    }
+  }
+  return merged;
 }

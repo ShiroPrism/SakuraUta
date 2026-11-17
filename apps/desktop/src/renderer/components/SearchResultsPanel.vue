@@ -108,6 +108,7 @@ import { ListMusic } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
 import { countSearchHits } from '../utils/searchResultsPaging.js';
 import type { GroupedSearchResult, SearchHitItem as SearchHit, SearchMode } from '@shared/types/search.js';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 
 interface QueryInfo {
   mode: SearchMode;
@@ -157,7 +158,7 @@ interface Props {
    * **不打开全屏面板**。改动它之前先读那篇 ADR。
    */
   onPlaySong: (songId: string) => void | Promise<void>;
-  openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
+  openAnkiModal: (target: AnkiModalTarget) => void;
   /**
    * 当前**选中**命中的身份（= `hitContext.selectedHit` 的 `songId + time`），用于给那一行打上选中态。
    *

@@ -1,6 +1,7 @@
 import type { CSSProperties } from 'vue';
 import type { LucideIcon } from '@lucide/vue';
 import type { MediaKind } from '@okashi/core';
+import type { WordStatsLanguage } from '@shared/types/wordStats.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 
 /**
@@ -29,6 +30,7 @@ export interface SidebarItem {
 }
 
 export interface WordStat {
+  lang: WordStatsLanguage;
   word: string;
   reading: string;
   romaji: string;

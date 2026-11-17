@@ -45,7 +45,7 @@ export interface AnkiCardPayload {
   /**
    * 本次生效的笔记类型 profile（设置页的字段映射结果）。
    *
-   * 缺省 = 按字段形状自动发现内置 5mdld profile（旧客户端行为不变）。
+   * 缺省 = 按字段形状自动发现内置 profile（旧客户端行为不变）。
    * profile 只含意图，不含模板 HTML/CSS；字段名由主进程对实时模型再校验一次。
    */
   profile?: AnkiNoteTypeProfile;

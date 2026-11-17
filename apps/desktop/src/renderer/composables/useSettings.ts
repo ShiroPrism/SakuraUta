@@ -1,6 +1,14 @@
 import { ref, watch, onBeforeUnmount } from 'vue';
 
-import type { TtsEngineId, TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import {
+  TTS_ENGINES_BY_LANGUAGE,
+  isTtsEngineId,
+  type TtsEngineId,
+  type TtsLanguage,
+  type TtsLanguageSettings,
+  type TtsSettings,
+  type TtsSettingsPatch
+} from '@shared/types/tts.js';
 import type { WebDavSourceView } from '@shared/types/webdav.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
@@ -63,12 +71,6 @@ interface UseSettingsOptions {
   persistUiSettings: () => void;
 }
 
-/** 已知引擎（与 `@shared/types/tts` 的联合类型同宽；设置里只存在这两个槽位）。 */
-const TTS_ENGINE_IDS: readonly TtsEngineId[] = ['voicevox', 'edge'];
-
-const isTtsEngineId = (value: unknown): value is TtsEngineId =>
-  typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
-
 function normalizeWebDavSources(value: unknown): WebDavSourceView[] {
   if (!Array.isArray(value)) {
     return [];
@@ -121,41 +123,48 @@ function cloneWebDavSources(sources: WebDavSourceView[]): WebDavSourceView[] {
   }));
 }
 
-/** TTS 设置的默认值（与主进程 `workspaceConfig` 的口径一致：新装默认在线 edge-tts、端口 50021、语速 1.0）。 */
+/** TTS 设置的默认值（与主进程 `workspaceConfig` 的口径一致：逐语言 edge / 语速 1.0；端口 50021）。 */
 const DEFAULT_TTS_SETTINGS: TtsSettings = {
-  engineId: 'edge',
-  speed: 1,
-  voiceByEngine: {},
+  languages: {
+    ja: { engineId: 'edge', speed: 1, voiceByEngine: {} },
+    en: { engineId: 'edge', speed: 1, voiceByEngine: {} }
+  },
   voicevox: { port: 50021 }
 };
 
+function normalizeTtsLanguageSettings(
+  language: TtsLanguage,
+  value: TtsLanguageSettings | undefined
+): TtsLanguageSettings {
+  const engineId: TtsEngineId = language === 'en' ? 'edge' : isTtsEngineId(value?.engineId) ? value.engineId : 'edge';
+  const speed = typeof value?.speed === 'number' && Number.isFinite(value.speed) ? value.speed : 1;
+  const voiceByEngine: Partial<Record<TtsEngineId, string>> = {};
+  for (const id of TTS_ENGINES_BY_LANGUAGE[language]) {
+    const voiceId = value?.voiceByEngine?.[id];
+    if (typeof voiceId === 'string' && voiceId) {
+      voiceByEngine[id] = voiceId;
+    }
+  }
+  return { engineId, speed, voiceByEngine };
+}
+
 /**
  * 把 `/api/settings` 下发的 `tts` 节归一化成前端形状：只认新字段，缺失一律走默认值。
- * 旧字段不读取、不迁移 —— 项目未发布，直接换形状（ADR-0058）。
+ * 后端已在读取时把旧全局字段迁移到 `languages.ja`；前端只认逐语言结构（ADR-0064）。
  *
- * `engineId` 只接受 `voicevox` / `edge`，其余（含缺失）回落默认引擎；
- * `voiceByEngine` 两个槽位各自独立归一（一个引擎的声音不会污染另一个）。
+ * 英语只允许 edge；每语言的声音按该语言可用引擎独立归一。
  */
 const normalizeTtsSettings = (value: TtsSettings | undefined): TtsSettings => {
-  const speed =
-    typeof value?.speed === 'number' && Number.isFinite(value.speed) ? value.speed : DEFAULT_TTS_SETTINGS.speed;
   const port =
     typeof value?.voicevox?.port === 'number' && Number.isFinite(value.voicevox.port)
       ? value.voicevox.port
       : DEFAULT_TTS_SETTINGS.voicevox.port;
 
-  const voiceByEngine: Partial<Record<TtsEngineId, string>> = {};
-  for (const engineId of TTS_ENGINE_IDS) {
-    const voiceId = value?.voiceByEngine?.[engineId];
-    if (typeof voiceId === 'string' && voiceId) {
-      voiceByEngine[engineId] = voiceId;
-    }
-  }
-
   return {
-    engineId: isTtsEngineId(value?.engineId) ? value.engineId : DEFAULT_TTS_SETTINGS.engineId,
-    speed,
-    voiceByEngine,
+    languages: {
+      ja: normalizeTtsLanguageSettings('ja', value?.languages?.ja),
+      en: normalizeTtsLanguageSettings('en', value?.languages?.en)
+    },
     voicevox: { port }
   };
 };

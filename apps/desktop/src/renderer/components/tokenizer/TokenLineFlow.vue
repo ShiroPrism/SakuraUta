@@ -31,6 +31,7 @@
 
     <!-- 朗读（TTS）：行尾动作位，与语种标签同侧 -->
     <button
+      v-if="showSpeak"
       class="mt-0.5 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
       :disabled="speakDisabled"
       :title="speakTitle"
@@ -70,9 +71,11 @@ interface Props {
   isReadActive: boolean;
   speakDisabled: boolean;
   speakTitle: string;
+  /** 该行路由语种是否支持朗读；ko/zh 隐藏按钮。 */
+  showSpeak?: boolean;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { showSpeak: true });
 
 const emit = defineEmits<{
   select: [token: TokenDetail, event: MouseEvent];

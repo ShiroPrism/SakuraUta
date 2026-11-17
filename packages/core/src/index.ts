@@ -15,16 +15,21 @@ export {
   type LyricTokenLike
 } from './lyric-text.js';
 
-// NLP 语种边界（ADR-0057 / ADR-0063）：词形学习面 ja/en；完整学习面 ja；索引允许 ja/ko/zh/en。
+// NLP 语种边界（ADR-0057 / ADR-0063 / ADR-0064）：词形学习面 ja/en；完整学习面 ja/en；
+// 默认路由与日语读音各自独立；索引允许 ja/ko/zh/en。
 export {
   INDEXED_NLP_LANGUAGES,
-  FULL_LEARNING_NLP_LANGUAGE,
+  FULL_LEARNING_NLP_LANGUAGES,
+  DEFAULT_ROUTE_LANGUAGE,
+  JAPANESE_READING_LANGUAGE,
   TOKEN_LEARNING_NLP_LANGUAGES,
   isFullLearningNlpLanguage,
   isIndexedNlpLanguage,
   isTokenLearningNlpLanguage,
+  type DefaultRouteLanguage,
   type FullLearningNlpLanguage,
   type IndexedNlpLanguage,
+  type JapaneseReadingLanguage,
   type TokenLearningNlpLanguage
 } from './nlp-scope.js';
 
@@ -85,14 +90,20 @@ export {
 // isRecallContentPos = 搜索召回口径（排除式），合并会静默改变召回。
 export {
   CONTENT_POS_HEADS,
+  ENGLISH_CONTENT_POS_HEADS,
+  ENGLISH_NOUN_POS_HEADS,
+  JAPANESE_CONTENT_POS_HEADS,
   PARTICLE_POS_HEADS,
+  WORD_STATS_POS_HEADS,
   classifyPos,
   isContentPos,
   isRecallContentPos,
   posCategory,
   posHead,
   type PosCategory,
-  type PosClass
+  type PosClass,
+  type WordStatsLanguage,
+  type WordStatsPosKey
 } from './pos-taxonomy.js';
 
 // 索引库 schema 标识符的迁移（ADR-0030 §3）：跨进程共享的持久化契约，单点实现

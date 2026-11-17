@@ -1,3 +1,7 @@
+import type { WordStatsLanguage } from '@okashi/core';
+
+export type { WordStatsLanguage } from '@okashi/core';
+
 export type WordStatsScope = 'library' | 'playlist' | 'media';
 
 export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
@@ -5,6 +9,8 @@ export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'ad
 export type WordStatsSort = 'songCount' | 'tokenCount';
 
 export interface WordStatsQuery {
+  /** 统计语言；缺省 ja。 */
+  lang?: WordStatsLanguage;
   scope: WordStatsScope;
   pos: WordStatsPosFilter;
   sort?: WordStatsSort;
@@ -15,6 +21,7 @@ export interface WordStatsQuery {
 }
 
 export interface WordStatsApiEntry {
+  lang: WordStatsLanguage;
   word: string;
   reading: string;
   romaji: string;

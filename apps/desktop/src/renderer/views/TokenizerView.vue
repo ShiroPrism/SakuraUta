@@ -116,6 +116,7 @@
 
           <div class="flex flex-wrap items-center gap-2">
             <Button
+              v-if="resultLanguage"
               variant="secondary"
               :disabled="speakAllDisabled"
               :aria-pressed="isReadingAll"
@@ -235,6 +236,7 @@
               :is-read-active="isReadActiveLine(line)"
               :speak-disabled="speakDisabledFor(line)"
               :speak-title="speakTitleFor(line)"
+              :show-speak="Boolean(lineLanguage(line))"
               @select="(token, event) => emit('select-token', token, event)"
               @speak="speakLine(line)"
             />
@@ -285,6 +287,7 @@ import TokenLineFlow from '../components/tokenizer/TokenLineFlow.vue';
 import TokenTable from '../components/tokenizer/TokenTable.vue';
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import type { DisplayLine, TokenTableRow } from '../composables/useTokenizer.js';
+import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { useTtsPlayer, type TtsSpeechLine } from '../composables/useTtsPlayer.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
@@ -342,6 +345,18 @@ useScrollRestore(flowScrollRef);
 const tts = useTtsPlayer();
 const TOKENIZER_QUEUE_KEY = 'queue:tokenizer';
 
+const resultLanguage = computed<TtsLanguage | null>(() => {
+  const language = props.result?.engine.language;
+  return isTtsLanguage(language) ? language : null;
+});
+
+const lineLanguage = (line: DisplayLine): TtsLanguage | null => {
+  if (isTtsLanguage(line.lang)) {
+    return line.lang;
+  }
+  return resultLanguage.value;
+};
+
 /** 行 key 含行号与原文：重新分析后原文变化即换 key，旧播放态不会残留。 */
 const lineSpeakKey = (line: DisplayLine): string => `tok:${line.lineIndex}:${line.text}`;
 
@@ -356,25 +371,32 @@ const readStateFor = (line: DisplayLine): 'idle' | 'synthesizing' | 'playing' =>
   return tts.synthesizingKey.value !== '' ? 'synthesizing' : 'playing';
 };
 
-const speakDisabledFor = (line: DisplayLine): boolean =>
-  !line.text.trim() || (tts.engineOffline.value && !isReadActiveLine(line));
+const speakDisabledFor = (line: DisplayLine): boolean => {
+  const language = lineLanguage(line);
+  return !language || !line.text.trim() || (tts.isEngineOffline(language) && !isReadActiveLine(line));
+};
 
 const speakTitleFor = (line: DisplayLine): string => {
+  const language = lineLanguage(line);
+  if (!language) {
+    return '当前语言不支持朗读';
+  }
   if (!line.text.trim()) {
     return '这一行没有可朗读的文本';
   }
   if (isReadActiveLine(line)) {
     return '停止朗读';
   }
-  if (tts.engineOffline.value) {
-    return 'TTS 引擎未连接，请到设置页启动';
+  if (tts.isEngineOffline(language)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   return '朗读此句';
 };
 
 const speakLine = (line: DisplayLine): void => {
   const text = line.text.trim();
-  if (!text) {
+  const language = lineLanguage(line);
+  if (!text || !language) {
     return;
   }
   // 同一行再点 = 停止；另一行 = 切换为只读该行（speak 会清掉全文队列）。
@@ -382,13 +404,17 @@ const speakLine = (line: DisplayLine): void => {
     tts.stop();
     return;
   }
-  void tts.speak(text, lineSpeakKey(line), 'line');
+  void tts.speak(text, lineSpeakKey(line), 'line', language);
 };
 
 const isReadingAll = computed(() => tts.isQueueActive.value && tts.activeQueueKey.value === TOKENIZER_QUEUE_KEY);
 const isReadingAllSynthesizing = computed(() => isReadingAll.value && tts.synthesizingKey.value !== '');
 const speakAllDisabled = computed(
-  () => !props.result || readableLines.value.length === 0 || (tts.engineOffline.value && !isReadingAll.value)
+  () =>
+    !props.result ||
+    !resultLanguage.value ||
+    readableLines.value.length === 0 ||
+    (tts.isEngineOffline(resultLanguage.value) && !isReadingAll.value)
 );
 const speakAllLabel = computed(() =>
   isReadingAll.value ? `停止朗读（${tts.queueCurrent.value}/${tts.queueTotal.value}）` : '朗读全文'
@@ -397,8 +423,11 @@ const speakAllTitle = computed(() => {
   if (isReadingAll.value) {
     return '停止朗读';
   }
-  if (tts.engineOffline.value) {
-    return 'TTS 引擎未连接，请到设置页启动';
+  if (!resultLanguage.value) {
+    return '当前语言不支持朗读';
+  }
+  if (tts.isEngineOffline(resultLanguage.value)) {
+    return 'TTS 引擎未连接，请到设置页检查';
   }
   return '按行序连续朗读全部文本（跳过空行）';
 });
@@ -411,16 +440,22 @@ const toggleSpeakAll = (): void => {
     tts.stopQueue();
     return;
   }
-  const lines: TtsSpeechLine[] = readableLines.value.map((line) => ({
-    text: line.text,
-    lineKey: lineSpeakKey(line)
-  }));
+  const language = resultLanguage.value;
+  if (!language) {
+    return;
+  }
+  const lines: TtsSpeechLine[] = readableLines.value
+    .filter((line) => lineLanguage(line) === language)
+    .map((line) => ({
+      text: line.text,
+      lineKey: lineSpeakKey(line)
+    }));
   if (lines.length === 0) {
     return;
   }
   // 新一次朗读开始：恢复自动跟随（上一次朗读时用户可能手动滚过）。
   readFollowSuppressed = false;
-  void tts.speakLines(lines, 'line', TOKENIZER_QUEUE_KEY);
+  void tts.speakLines(lines, 'line', TOKENIZER_QUEUE_KEY, language);
 };
 
 /*
@@ -505,11 +540,11 @@ watch(
 );
 
 onMounted(() => {
-  void tts.refreshEngineState();
+  void tts.refreshEngineState(resultLanguage.value ?? undefined);
 });
 onActivated(() => {
   // KeepAlive 页面：回到本页时引擎状态可能已变（用户刚在设置页启动 / 关闭引擎）。
-  void tts.refreshEngineState();
+  void tts.refreshEngineState(resultLanguage.value ?? undefined);
 });
 onDeactivated(() => {
   clearFollowTimers();

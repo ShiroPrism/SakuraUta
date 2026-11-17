@@ -71,16 +71,16 @@
             </template>
             <template v-else-if="hit.tokens.length > 0">
               <span
-                v-for="(token, tokenIndex) in hit.tokens"
-                :key="`${songId}-${hit.time}-${index}-${tokenIndex}`"
+                v-for="(segment, segmentIndex) in vocabularySegments(hit)"
+                :key="`${songId}-${hit.time}-${index}-${segmentIndex}`"
                 class="rounded-[4px] transition-colors"
                 :class="
-                  token.matched
+                  segment.matched
                     ? 'bg-[var(--ok-brand-subtle)] px-1 text-[var(--ok-brand-text)] shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--ok-brand-text)_40%,transparent)]'
                     : ''
                 "
               >
-                {{ token.surface }}
+                {{ segment.text }}
               </span>
             </template>
             <template v-else>{{ hit.rawText ?? '' }}</template>
@@ -95,7 +95,7 @@
           （只在此传 `openAnkiModal` 时出现；两个调用方都传）。
         -->
         <button
-          v-if="openAnkiModal && hit.tokens.some((token) => token.lang === 'ja')"
+          v-if="openAnkiModal && hit.tokens.some((token) => isFullLearningNlpLanguage(token.lang))"
           class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
           title="添加到 Anki"
           @click.stop="openAnki(hit)"
@@ -112,11 +112,12 @@
 import type { ComponentPublicInstance } from 'vue';
 import { computed } from 'vue';
 import { Layers, Play, Volume2 } from '@lucide/vue';
-import { stripMediaPrefix } from '@okashi/core';
+import { isFullLearningNlpLanguage, stripMediaPrefix } from '@okashi/core';
 import MediaKindBadge from './MediaKindBadge.vue';
 import type { MediaKind } from '@okashi/core';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
-import { buildHighlightSegments } from '../utils/searchHighlight.js';
+import { buildHighlightSegments, buildTokenHighlightSegments } from '../utils/searchHighlight.js';
 
 interface Props {
   /** 卡片标题的来源；渲染时先 `stripMediaPrefix`（视频条目的 `video:` 前缀不进展示），回调用值仍是原文。 */
@@ -143,7 +144,7 @@ interface Props {
   /** 命中行 DOM 注册（滚动定位用）。不传则不注册。 */
   setHitRowRef?: (element: Element | ComponentPublicInstance | null, index: number) => void;
   /** 传则渲染行尾的「Anki」按钮（命中词条 → 制卡弹窗）。 */
-  openAnkiModal?: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
+  openAnkiModal?: (target: AnkiModalTarget) => void;
 }
 
 const props = defineProps<Props>();
@@ -172,19 +173,22 @@ const registerHitRow = (element: Element | ComponentPublicInstance | null, index
 };
 
 const highlightSegments = (hit: SearchHitItem) => buildHighlightSegments(hit.rawText ?? '', hit.matches);
+const vocabularySegments = (hit: SearchHitItem) => buildTokenHighlightSegments(hit.rawText ?? '', hit.tokens);
 
 const openAnki = (hit: SearchHitItem) => {
-  // 学习面只认 ja token：中韩命中只用于词汇搜索，不进入制卡（ADR-0057）。
-  const jaTokens = hit.tokens.filter((token) => token.lang === 'ja');
-  if (jaTokens.length === 0) {
+  // 完整学习面认 ja / en；中韩命中只用于词汇搜索，不进入制卡。
+  const learningTokens = hit.tokens.filter((token) => isFullLearningNlpLanguage(token.lang));
+  if (learningTokens.length === 0) {
     return;
   }
-  const matched = jaTokens.find((token) => token.matched);
+  const matched = learningTokens.find((token) => token.matched);
+  const target = matched ?? learningTokens[0];
   props.openAnkiModal?.({
-    baseForm: matched?.base ?? jaTokens[0]?.base ?? '',
-    reading: matched?.reading ?? '',
+    baseForm: target.base,
+    reading: target.reading ?? '',
     songId: hit.songId,
-    hitTime: hit.time
+    hitTime: hit.time,
+    ...(target.pos ? { pos: target.pos } : {})
   });
 };
 </script>

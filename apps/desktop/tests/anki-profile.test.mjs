@@ -69,7 +69,6 @@ function genericProfile(overrides = {}) {
     kind: 'anki-note-type-profile',
     id: 'generic-single',
     displayName: 'Generic single-slot',
-    language: 'ja',
     match: { modelName: '^Generic$', requiredFields: ['Word', 'Sentence'] },
     defaultDeck: 'Generic',
     roles: {
@@ -308,6 +307,72 @@ test('matchProfile：字段形状是判据，名称只影响排序', () => {
 test('matchProfile：缺 requiredFields 的模型不匹配', () => {
   assert.equal(matchProfile(EGGROLLS_MODEL, eggrollsFields({ omit: ['SentDefSC1'] })), null);
   assert.equal(matchProfile('Basic', ['Front', 'Back']), null);
+});
+
+test('内置 profile registry：全部返回且 language 只是元数据，不参与匹配', () => {
+  const builtins = getBuiltinProfiles();
+  assert.equal(
+    builtins.some((profile) => profile.id === 'eggrolls-jlpt10k-v3'),
+    true
+  );
+
+  const englishProfile = genericProfile({
+    id: 'english-generic',
+    displayName: 'English generic',
+    language: 'en',
+    match: { modelName: '^Generic$', requiredFields: ['Word', 'Sentence'] }
+  });
+  const matched = matchProfile('Generic', GENERIC_FIELDS, [englishProfile, ...builtins]);
+  assert.equal(matched?.id, 'english-generic');
+});
+
+test('多内置 profile：同名冲突时按字段与名称排序，5mdld 仍能匹配', () => {
+  const englishProfile = genericProfile({
+    id: 'english-generic',
+    displayName: 'English generic',
+    language: 'en',
+    match: { modelName: '^Author fork v9$', requiredFields: ['Word', 'Sentence'] }
+  });
+  const profiles = [englishProfile, ...getBuiltinProfiles()];
+
+  assert.equal(matchProfile('Author fork v9', GENERIC_FIELDS, profiles)?.id, 'english-generic');
+  assert.equal(matchProfile(EGGROLLS_MODEL, eggrollsFields(), profiles)?.id, 'eggrolls-jlpt10k-v3');
+});
+
+test('英语通用 profile：Word = lemma、Sentence 高亮 surface、Reading 为空', () => {
+  const profile = {
+    ...genericProfile(),
+    roles: {
+      word: { field: 'Word' },
+      wordReading: { field: 'WordReading' },
+      sentence: { field: 'Sentence' },
+      sentenceTranslation: { field: 'Translation' },
+      sentenceAudio: { field: 'SentenceAudio' }
+    },
+    highlight: { target: 'sentence', syntax: 'bold', wrap: 'b' }
+  };
+  const built = buildFields(profile, {
+    baseForm: 'build',
+    reading: '',
+    selectedLines: [
+      {
+        time: 1,
+        rawText: 'I built it yesterday.',
+        tokens: [
+          { surface: 'I', base: 'I' },
+          { surface: 'built', base: 'build' },
+          { surface: 'it', base: 'it' },
+          { surface: 'yesterday', base: 'yesterday' }
+        ]
+      }
+    ],
+    fieldNames: ['Word', 'WordReading', 'Sentence', 'Translation', 'SentenceAudio']
+  });
+
+  assert.equal(built.fields.Word, 'build');
+  assert.equal(built.fields.WordReading, '');
+  assert.match(built.fields.Sentence, /<b>built<\/b>/);
+  assert.equal(built.matched, true);
 });
 
 // ── 4. 只读校验 ──────────────────────────────────────────────────────────

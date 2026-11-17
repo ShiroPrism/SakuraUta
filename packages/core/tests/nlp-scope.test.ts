@@ -1,17 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  FULL_LEARNING_NLP_LANGUAGE,
+  DEFAULT_ROUTE_LANGUAGE,
+  FULL_LEARNING_NLP_LANGUAGES,
   INDEXED_NLP_LANGUAGES,
+  JAPANESE_READING_LANGUAGE,
   TOKEN_LEARNING_NLP_LANGUAGES,
   isFullLearningNlpLanguage,
   isIndexedNlpLanguage,
   isTokenLearningNlpLanguage
 } from '../src/index.js';
 
-test('词形学习面为 ja / en，完整学习面仍只有 ja', () => {
+test('词形学习面与完整学习面都是 ja / en', () => {
   assert.deepEqual([...TOKEN_LEARNING_NLP_LANGUAGES], ['ja', 'en']);
-  assert.equal(FULL_LEARNING_NLP_LANGUAGE, 'ja');
+  assert.deepEqual([...FULL_LEARNING_NLP_LANGUAGES], ['ja', 'en']);
+  assert.equal(DEFAULT_ROUTE_LANGUAGE, 'ja');
+  assert.equal(JAPANESE_READING_LANGUAGE, 'ja');
   assert.equal(isTokenLearningNlpLanguage('ja'), true);
   assert.equal(isTokenLearningNlpLanguage('en'), true);
   assert.equal(isTokenLearningNlpLanguage('ko'), false);
@@ -19,7 +23,7 @@ test('词形学习面为 ja / en，完整学习面仍只有 ja', () => {
   assert.equal(isTokenLearningNlpLanguage(null), false);
   assert.equal(isTokenLearningNlpLanguage(undefined), false);
   assert.equal(isFullLearningNlpLanguage('ja'), true);
-  assert.equal(isFullLearningNlpLanguage('en'), false);
+  assert.equal(isFullLearningNlpLanguage('en'), true);
   assert.equal(isFullLearningNlpLanguage('ko'), false);
 });
 

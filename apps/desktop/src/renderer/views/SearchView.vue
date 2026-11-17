@@ -103,6 +103,7 @@ import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';
 import VideoPlaybackPanel from '../components/VideoPlaybackPanel.vue';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem, SearchMode } from '@shared/types/search.js';
+import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { VideoPanelBinding } from '../types/ui.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 
@@ -160,7 +161,7 @@ interface Props {
   playHitGlobally: (hit: SearchHitItem & { songId: string }) => Promise<void>;
   /** 歌曲卡片标题行右侧的 ▶：装队列 + 从 0 秒播放整曲，不选中命中、不打开面板（ADR-0025）。 */
   onPlaySong: (songId: string) => void | Promise<void>;
-  openAnkiModal: (target: { baseForm: string; reading: string; songId: string; hitTime: number }) => void;
+  openAnkiModal: (target: AnkiModalTarget) => void;
   onSearchInput: (event: Event) => void;
   clearSearchQuery: () => void;
   handleSearch: () => Promise<void>;

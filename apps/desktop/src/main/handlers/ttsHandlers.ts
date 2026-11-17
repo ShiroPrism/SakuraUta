@@ -18,7 +18,9 @@ import { isTtsError, type SynthesizeResult, type TtsErrorKind } from '@okashi/tt
 
 import {
   TTS_MAX_SPEAK_TEXT_LENGTH,
+  isTtsLanguage,
   type TtsEnginesResponse,
+  type TtsLanguage,
   type TtsStatus,
   type TtsVoicesResponse
 } from '@shared/types/tts.js';
@@ -35,11 +37,26 @@ const MAX_BODY_BYTES = 8 * 1024;
 const MAX_SPEAK_TEXT_LENGTH = TTS_MAX_SPEAK_TEXT_LENGTH;
 
 export interface TtsHandlerContext {
-  getEngines: () => Promise<TtsEnginesResponse>;
-  getStatus: () => Promise<TtsStatus>;
-  listVoices: () => Promise<TtsVoicesResponse>;
-  speak: (text: string) => Promise<SynthesizeResult>;
+  getEngines: (language: TtsLanguage) => Promise<TtsEnginesResponse>;
+  getStatus: (language: TtsLanguage) => Promise<TtsStatus>;
+  listVoices: (language: TtsLanguage) => Promise<TtsVoicesResponse>;
+  speak: (language: TtsLanguage, text: string) => Promise<SynthesizeResult>;
   clearCache: () => Promise<number>;
+}
+
+function requestUrl(req: IncomingMessage): URL {
+  return new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+}
+
+/** 查询参数里的 `lang`：缺省 / 非法都拒绝，不静默降级成 ja。 */
+function readLanguage(url: URL): TtsLanguage | null {
+  const value = url.searchParams.get('lang');
+  return isTtsLanguage(value) ? value : null;
+}
+
+function sendBadRequest(res: ServerResponse, message: string): void {
+  res.writeHead(400);
+  res.end(JSON.stringify({ error: message }));
 }
 
 /** TtsError → HTTP 状态码：引擎离线 503（可恢复，UI 引导启动），其余 502。 */
@@ -90,11 +107,17 @@ export async function handleTtsEnginesRequest(
   res: ServerResponse,
   ctx: TtsHandlerContext
 ): Promise<boolean> {
-  if (req.url !== ENGINES_PATH || req.method !== 'GET') {
+  const url = requestUrl(req);
+  if (url.pathname !== ENGINES_PATH || req.method !== 'GET') {
     return false;
   }
+  const language = readLanguage(url);
+  if (!language) {
+    sendBadRequest(res, "lang query parameter must be 'ja' or 'en'");
+    return true;
+  }
   try {
-    const engines = await ctx.getEngines();
+    const engines = await ctx.getEngines(language);
     res.writeHead(200);
     res.end(JSON.stringify(engines));
   } catch (error) {
@@ -109,11 +132,17 @@ export async function handleTtsStatusRequest(
   res: ServerResponse,
   ctx: TtsHandlerContext
 ): Promise<boolean> {
-  if (req.url !== STATUS_PATH || req.method !== 'GET') {
+  const url = requestUrl(req);
+  if (url.pathname !== STATUS_PATH || req.method !== 'GET') {
     return false;
   }
+  const language = readLanguage(url);
+  if (!language) {
+    sendBadRequest(res, "lang query parameter must be 'ja' or 'en'");
+    return true;
+  }
   try {
-    const status = await ctx.getStatus();
+    const status = await ctx.getStatus(language);
     res.writeHead(200);
     res.end(JSON.stringify(status));
   } catch (error) {
@@ -128,11 +157,17 @@ export async function handleTtsVoicesRequest(
   res: ServerResponse,
   ctx: TtsHandlerContext
 ): Promise<boolean> {
-  if (req.url !== VOICES_PATH || req.method !== 'GET') {
+  const url = requestUrl(req);
+  if (url.pathname !== VOICES_PATH || req.method !== 'GET') {
     return false;
   }
+  const language = readLanguage(url);
+  if (!language) {
+    sendBadRequest(res, "lang query parameter must be 'ja' or 'en'");
+    return true;
+  }
   try {
-    const voices = await ctx.listVoices();
+    const voices = await ctx.listVoices(language);
     res.writeHead(200);
     res.end(JSON.stringify(voices));
   } catch (error) {
@@ -142,7 +177,7 @@ export async function handleTtsVoicesRequest(
 }
 
 /**
- * POST /api/tts/speak `{ text, kind }` → 音频字节（Content-Type 来自合成结果的 mimeType：
+ * POST /api/tts/speak `{ lang, text, kind }` → 音频字节（Content-Type 来自合成结果的 mimeType：
  * VOICEVOX `audio/wav` / edge `audio/mpeg`）。
  * 缓存命中直发；引擎离线 503 + `{ error, code }`（renderer 据此置灰/提示）。
  */
@@ -151,7 +186,7 @@ export async function handleTtsSpeakRequest(
   res: ServerResponse,
   ctx: TtsHandlerContext
 ): Promise<boolean> {
-  if (req.url !== SPEAK_PATH || req.method !== 'POST') {
+  if (requestUrl(req).pathname !== SPEAK_PATH || req.method !== 'POST') {
     return false;
   }
   try {
@@ -160,6 +195,11 @@ export async function handleTtsSpeakRequest(
       return true;
     }
     const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const language = body.lang;
+    if (!isTtsLanguage(language)) {
+      sendBadRequest(res, "lang must be 'ja' or 'en'");
+      return true;
+    }
     // kind 只约束调用方传什么文本（word = reading 假名 / line = 原文）；
     // 合成与缓存键不含 kind（同文本同声音同语速即同一份音频），这里只做校验。
     const kind: unknown = body.kind;
@@ -179,7 +219,7 @@ export async function handleTtsSpeakRequest(
       return true;
     }
 
-    const audio = await ctx.speak(text);
+    const audio = await ctx.speak(language, text);
     res.writeHead(200, {
       'Content-Type': audio.mimeType,
       'Content-Length': String(audio.data.byteLength),
@@ -198,7 +238,7 @@ export async function handleTtsCacheClearRequest(
   res: ServerResponse,
   ctx: TtsHandlerContext
 ): Promise<boolean> {
-  if (req.url !== CACHE_CLEAR_PATH || req.method !== 'POST') {
+  if (requestUrl(req).pathname !== CACHE_CLEAR_PATH || req.method !== 'POST') {
     return false;
   }
   try {

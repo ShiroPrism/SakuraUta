@@ -1,7 +1,7 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { FULL_LEARNING_NLP_LANGUAGE, isRemoteSongId } from '@okashi/core';
+import { JAPANESE_READING_LANGUAGE, isRemoteSongId } from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
@@ -119,7 +119,7 @@ export async function handleSongLines(
           ORDER BY lyric_id ASC, token_index ASC
         `
       )
-      .all(...lyricIds, FULL_LEARNING_NLP_LANGUAGE) as Array<{
+      .all(...lyricIds, JAPANESE_READING_LANGUAGE) as Array<{
       lyric_id: number;
       token_index: number;
       surface: string;
@@ -139,18 +139,19 @@ export async function handleSongLines(
     }
 
     // Build lines in parallel. If DB has no tokens for a line, fall back to the analyzer for that line only.
-    // 学习面只允许 ja：中韩行不跑分析器，避免拼音 ruby / 韩文读音漏进滚动歌词（ADR-0057）。
+    // 滚动歌词的 ruby / 罗马音只属于日语：中韩行不跑分析器，避免拼音 ruby / 韩文读音
+    // 漏进滚动歌词；英语行只展示原文，不生成日语读音（ADR-0057 / ADR-0064）。
     const songPrimary = detectSongPrimaryLanguage(rows.map((row) => row.raw_text));
     const lines = await Promise.all(
       rows.map(async (row) => {
         let lineTokens = tokensByLyricId.get(row.id) ?? [];
         const lineLanguage = detectLanguage(row.raw_text, { songPrimary });
-        if (lineTokens.length === 0 && analyzer && lineLanguage === FULL_LEARNING_NLP_LANGUAGE) {
+        if (lineTokens.length === 0 && analyzer && lineLanguage === JAPANESE_READING_LANGUAGE) {
           // DB has no tokens for this line — run the analyzer as one-off fallback
           try {
             const analyzedTokens = await analyzer.analyze(row.raw_text, { songPrimary });
             lineTokens = analyzedTokens
-              .filter((token) => token.lang === FULL_LEARNING_NLP_LANGUAGE)
+              .filter((token) => token.lang === JAPANESE_READING_LANGUAGE)
               .map((token) => ({
                 surface: token.surface,
                 reading: token.reading
@@ -512,12 +513,18 @@ export async function handleLyricsMetadata(songId: string) {
   } finally {
     db.close();
   }
+  const songPrimary = detectSongPrimaryLanguage(metadata.entries.map((entry) => entry.rawText));
   return {
     songId,
     ...metadata,
     entries: metadata.entries.map((entry) => {
       const line = dataByTime[entry.time.toFixed(3)];
-      return { ...entry, romajiText: line?.romajiText, tokens: line?.tokens };
+      return {
+        ...entry,
+        language: detectLanguage(entry.rawText, { songPrimary }),
+        romajiText: line?.romajiText,
+        tokens: line?.tokens
+      };
     })
   };
 }
@@ -602,7 +609,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     // ruby / romaji 只属于日语完整学习面；英语词卡不生成日语读音。
     let rubyText: string | undefined;
     let romajiText: string | undefined;
-    if (language === FULL_LEARNING_NLP_LANGUAGE) {
+    if (language === JAPANESE_READING_LANGUAGE) {
       const displayTokens = tokenRows.map((t) => ({
         surface: t.surface,
         reading: t.reading ?? undefined

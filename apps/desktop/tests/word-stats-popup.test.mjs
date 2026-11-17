@@ -51,6 +51,7 @@ const makeEvent = (left = 10, bottom = 20) => ({
 });
 
 const makeStat = (word) => ({
+  lang: 'ja',
   word,
   reading: word === '君' ? 'きみ' : 'ゆめ',
   romaji: word === '君' ? 'kimi' : 'yume',

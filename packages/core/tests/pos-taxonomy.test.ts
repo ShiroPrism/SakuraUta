@@ -8,7 +8,16 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyPos, isContentPos, isRecallContentPos, isSymbolPos, posHead } from '../src/index.js';
+import {
+  ENGLISH_CONTENT_POS_HEADS,
+  ENGLISH_NOUN_POS_HEADS,
+  WORD_STATS_POS_HEADS,
+  classifyPos,
+  isContentPos,
+  isRecallContentPos,
+  isSymbolPos,
+  posHead
+} from '../src/index.js';
 
 test('posHead：取首个 `-` 前的段，空值返回空串', () => {
   assert.equal(posHead('名詞-普通名詞-一般'), '名詞');
@@ -34,9 +43,12 @@ test('classifyPos：实词（含 IPADIC 与 UniDic/SudachiDict 两种体系）',
   assert.equal(classifyPos('形状詞-助動詞語幹'), 'content');
   // UniDic 的名词细分
   assert.equal(classifyPos('名詞-普通名詞-一般'), 'content');
-  // Universal POS（英语）
-  for (const pos of ['NOUN', 'PROPN', 'PRON', 'NUM', 'VERB', 'ADJ', 'ADV']) {
+  // Universal POS（英语）：默认实词口径不含 PRON / NUM
+  for (const pos of ['NOUN', 'PROPN', 'VERB', 'ADJ', 'ADV']) {
     assert.equal(classifyPos(pos), 'content', `${pos} 应判为实词`);
+  }
+  for (const pos of ['PRON', 'NUM']) {
+    assert.equal(classifyPos(pos), 'other', `${pos} 不属于默认实词口径`);
   }
 });
 
@@ -67,6 +79,8 @@ test('classifyPos：符号、空白、兜底与空值一律归「其他」，不
     'SYM',
     'INTJ',
     'X',
+    'PRON',
+    'NUM',
     'word',
     ''
   ]) {
@@ -85,7 +99,22 @@ test('isContentPos：跨词典一致性——な-形容词在两种体系下都�
   assert.equal(isContentPos('補助記号-読点'), false);
   assert.equal(isContentPos('助詞-格助詞-一般'), false);
   assert.equal(isContentPos('NOUN'), true);
+  assert.equal(isContentPos('PROPN'), true);
+  assert.equal(isContentPos('PRON'), false);
+  assert.equal(isContentPos('NUM'), false);
   assert.equal(isContentPos('AUX'), false);
+});
+
+test('WORD_STATS_POS_HEADS：英语默认实词排除 PRON/NUM，名词含专有名词', () => {
+  assert.deepEqual([...ENGLISH_CONTENT_POS_HEADS], ['NOUN', 'PROPN', 'VERB', 'ADJ', 'ADV']);
+  assert.deepEqual([...ENGLISH_NOUN_POS_HEADS], ['NOUN', 'PROPN']);
+  assert.deepEqual([...WORD_STATS_POS_HEADS.en.content], ['NOUN', 'PROPN', 'VERB', 'ADJ', 'ADV']);
+  assert.deepEqual([...WORD_STATS_POS_HEADS.en.noun], ['NOUN', 'PROPN']);
+  assert.deepEqual([...WORD_STATS_POS_HEADS.en.verb], ['VERB']);
+  assert.deepEqual([...WORD_STATS_POS_HEADS.en.adjective], ['ADJ']);
+  assert.deepEqual([...WORD_STATS_POS_HEADS.en.adverb], ['ADV']);
+  assert.ok(!WORD_STATS_POS_HEADS.en.content.includes('PRON'));
+  assert.ok(!WORD_STATS_POS_HEADS.en.content.includes('NUM'));
 });
 
 // ---------------------------------------------------------------------------

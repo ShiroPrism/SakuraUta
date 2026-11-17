@@ -11,7 +11,16 @@ import {
 } from '@okashi/nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
 import type { WebDavSource } from '@okashi/core';
-import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
+import {
+  TTS_ENGINES_BY_LANGUAGE,
+  TTS_LANGUAGES,
+  isTtsEngineId,
+  type TtsEngineId,
+  type TtsLanguage,
+  type TtsLanguageSettings,
+  type TtsSettings,
+  type TtsSettingsPatch
+} from '@shared/types/tts.js';
 
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
@@ -205,25 +214,29 @@ export const DEFAULT_VOICEVOX_PORT = 50021;
  */
 export const DEFAULT_TTS_ENGINE_ID = 'edge';
 
-const TTS_ENGINE_IDS = ['voicevox', 'edge'] as const;
-
-function isTtsEngineId(value: unknown): value is TtsSettings['engineId'] {
-  return typeof value === 'string' && (TTS_ENGINE_IDS as readonly string[]).includes(value);
-}
-
-/** 未知 / 缺失的 engineId 一律归一为默认引擎（不做旧值迁移）。 */
-function normalizeEngineId(value: unknown): TtsSettings['engineId'] {
+/**
+ * 未知 / 缺失的 engineId 归一为默认引擎。
+ * 英语只有 edge：即使旧文件写了 voicevox，也按 edge 读取（写入侧会显式 400）。
+ */
+function normalizeEngineId(value: unknown, language: TtsLanguage): TtsEngineId {
+  if (language === 'en') {
+    return 'edge';
+  }
   return isTtsEngineId(value) ? value : DEFAULT_TTS_ENGINE_ID;
 }
 
-function normalizeVoiceByEngine(value: unknown): Partial<Record<'voicevox' | 'edge', string>> {
+function normalizeSpeed(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(2, Math.max(0.5, value)) : DEFAULT_TTS_SPEED;
+}
+
+function normalizeVoiceByEngine(value: unknown, language: TtsLanguage): Partial<Record<TtsEngineId, string>> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
     return {};
   }
   const raw = value as Record<string, unknown>;
-  const result: Partial<Record<'voicevox' | 'edge', string>> = {};
-  for (const engineId of TTS_ENGINE_IDS) {
-    if (typeof raw[engineId] === 'string') {
+  const result: Partial<Record<TtsEngineId, string>> = {};
+  for (const engineId of TTS_ENGINES_BY_LANGUAGE[language]) {
+    if (typeof raw[engineId] === 'string' && raw[engineId].trim()) {
       result[engineId] = raw[engineId];
     }
   }
@@ -236,21 +249,45 @@ function normalizeVoicevoxPort(value: unknown): number {
     : DEFAULT_VOICEVOX_PORT;
 }
 
+interface RawTtsSettings {
+  engineId?: unknown;
+  speed?: unknown;
+  voiceByEngine?: unknown;
+  languages?: unknown;
+  voicevox?: { port?: unknown };
+}
+
+function readLanguageSettings(value: unknown, language: TtsLanguage, legacy?: RawTtsSettings): TtsLanguageSettings {
+  const raw =
+    typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
+  const fallback = language === 'ja' ? legacy : undefined;
+  return {
+    engineId: normalizeEngineId(raw?.engineId ?? fallback?.engineId, language),
+    speed: normalizeSpeed(raw?.speed ?? fallback?.speed),
+    voiceByEngine: normalizeVoiceByEngine(raw?.voiceByEngine ?? fallback?.voiceByEngine, language)
+  };
+}
+
 /**
  * 读取 TTS 设置并归一化：缺省/损坏字段回落到默认值。
  *
- * 只有连接参数与界面偏好（engineId / speed / voiceByEngine / voicevox.port）；
- * settings.json 里可能残留旧版本写的引擎路径 / 声音字段，这里**不读**也不迁移。
- * 未知 engineId（例如手改文件写错）归一为 `edge`，避免整节设置不可用。
+ * 新形状是 `tts.languages.ja|en`；日语槽缺失时回退旧版全局
+ * `engineId` / `speed` / `voiceByEngine`，实现一次性迁移。英语槽没有旧值。
+ * 旧 `enginePath` / `voiceId` 仍不读取。
  */
 export async function readTtsSettings(): Promise<TtsSettings> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
-  const tts = settings?.tts ?? {};
+  const tts = (settings?.tts ?? {}) as RawTtsSettings;
+  const languages =
+    typeof tts.languages === 'object' && tts.languages !== null && !Array.isArray(tts.languages)
+      ? (tts.languages as Record<string, unknown>)
+      : {};
   return {
-    engineId: normalizeEngineId(tts.engineId),
-    speed: typeof tts.speed === 'number' && Number.isFinite(tts.speed) ? tts.speed : DEFAULT_TTS_SPEED,
-    voiceByEngine: normalizeVoiceByEngine(tts.voiceByEngine),
+    languages: {
+      ja: readLanguageSettings(languages.ja, 'ja', tts),
+      en: readLanguageSettings(languages.en, 'en')
+    },
     voicevox: { port: normalizeVoicevoxPort(tts.voicevox?.port) }
   };
 }
@@ -258,29 +295,40 @@ export async function readTtsSettings(): Promise<TtsSettings> {
 /**
  * 读-合并-写地更新 TTS 设置（不触碰曲库路径、分词词典等其它字段），返回归一化后的全量。
  *
- * `voiceByEngine` / `voicevox` 按字段浅合并（不整体替换）：只保存声音时不能把端口抹掉。
+ * 语言槽内逐字段合并；`voiceByEngine` 再按 engine 浅合并。写回完整归一化对象，
+ * 旧顶层 `engineId` / `speed` / `voiceByEngine` 会在下一次写入时自然消失。
  */
 export async function writeTtsSettings(patch: TtsSettingsPatch): Promise<TtsSettings> {
   const root = await findWorkspaceRoot(process.cwd());
-  const settings = await loadSettingsJson(root);
-  const previous = settings?.tts ?? {};
-  const next: Partial<TtsSettings> = { ...previous };
-  if (patch.engineId !== undefined) {
-    next.engineId = patch.engineId;
-  }
-  if (patch.speed !== undefined) {
-    next.speed = patch.speed;
-  }
-  if (patch.voiceByEngine !== undefined) {
-    next.voiceByEngine = {
-      ...normalizeVoiceByEngine(previous.voiceByEngine),
-      ...normalizeVoiceByEngine(patch.voiceByEngine)
-    };
+  const previous = await readTtsSettings();
+  const next: TtsSettings = {
+    languages: {
+      ja: { ...previous.languages.ja, voiceByEngine: { ...previous.languages.ja.voiceByEngine } },
+      en: { ...previous.languages.en, voiceByEngine: { ...previous.languages.en.voiceByEngine } }
+    },
+    voicevox: { ...previous.voicevox }
+  };
+  for (const language of TTS_LANGUAGES) {
+    const languagePatch = patch.languages?.[language];
+    if (!languagePatch) {
+      continue;
+    }
+    const current = next.languages[language];
+    if (languagePatch.engineId !== undefined) {
+      current.engineId = normalizeEngineId(languagePatch.engineId, language);
+    }
+    if (languagePatch.speed !== undefined) {
+      current.speed = normalizeSpeed(languagePatch.speed);
+    }
+    if (languagePatch.voiceByEngine !== undefined) {
+      current.voiceByEngine = {
+        ...current.voiceByEngine,
+        ...normalizeVoiceByEngine(languagePatch.voiceByEngine, language)
+      };
+    }
   }
   if (patch.voicevox !== undefined) {
-    next.voicevox = {
-      port: normalizeVoicevoxPort(patch.voicevox.port ?? previous.voicevox?.port)
-    };
+    next.voicevox.port = normalizeVoicevoxPort(patch.voicevox.port);
   }
   await patchSettingsJson(root, { tts: next });
   return readTtsSettings();

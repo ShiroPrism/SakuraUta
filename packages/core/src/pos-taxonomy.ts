@@ -15,7 +15,8 @@
  * 实词集合之外，既进不了词频统计的默认口径，前端也会把它们降级成「其他」。
  *
  * 英语使用 Universal POS（UPOS），没有「首段」层级，因此同一组谓词也要显式识别
- * `NOUN / VERB / ADJ / ...`。英语 token 只进入词形学习面与词汇搜索，不进入词频统计。
+ * `NOUN / VERB / ADJ / ...`。英语词频默认实词口径排除 `PRON` / `NUM`：人称代词与
+ * 数词在英语歌词里频次极高、学习价值低；`all` 口径仍可查看它们。
  *
  * 因此把口径常量与分类函数收在此处，由**两个消费方共用**：
  *   - 后端统计：`packages/search` 的 `WORD_STATS_POS_CONDITIONS`（由常量生成 SQL）
@@ -38,28 +39,51 @@ export function posHead(pos?: string | null): string {
 }
 
 /**
- * 实词词性的首段集合。
+ * 日语实词词性的首段集合。
  *
  * `形容動詞` 与 `形状詞` 是同一概念在不同词典体系里的两个名字，二者都必须在列，
  * 否则换词典就会漏掉整类词（IPADIC 实际产出的是 `名詞-形容動詞語幹`，其首段是
  * `名詞`；`形容動詞` 这一项是为体系完整性保留，`形状詞` 则被 UniDic/Sudachi 实际使用）。
  */
-export const CONTENT_POS_HEADS: readonly string[] = [
-  '名詞',
-  '動詞',
-  '形容詞',
-  '形容動詞',
-  '形状詞',
-  '副詞',
-  // Universal POS（英语）
-  'NOUN',
-  'PROPN',
-  'PRON',
-  'NUM',
-  'VERB',
-  'ADJ',
-  'ADV'
-];
+export const JAPANESE_CONTENT_POS_HEADS: readonly string[] = ['名詞', '動詞', '形容詞', '形容動詞', '形状詞', '副詞'];
+
+/** 英语实词首段集合（UPOS）：`PRON` / `NUM` 不属于默认实词口径。 */
+export const ENGLISH_CONTENT_POS_HEADS: readonly string[] = ['NOUN', 'PROPN', 'VERB', 'ADJ', 'ADV'];
+
+/** 英语名词筛选集合：专有名词与普通名词同组。 */
+export const ENGLISH_NOUN_POS_HEADS: readonly string[] = ['NOUN', 'PROPN'];
+
+/** 跨语言实词首段集合（用于 `isContentPos` 等通用判定）。 */
+export const CONTENT_POS_HEADS: readonly string[] = [...JAPANESE_CONTENT_POS_HEADS, ...ENGLISH_CONTENT_POS_HEADS];
+
+/** 词频统计语言。 */
+export type WordStatsLanguage = 'ja' | 'en';
+
+/** 词频统计的 POS 筛选键（不含 `all`）。 */
+export type WordStatsPosKey = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb';
+
+/**
+ * 词频统计的 POS 前缀口径——按语言唯一来源。
+ *
+ * 日语沿用 ADR-0013 的 IPADIC / UniDic 首段；英语使用 UPOS。
+ * 英语 `content` 刻意不含 `PRON` / `NUM`；`noun` 同时含 `NOUN` / `PROPN`。
+ */
+export const WORD_STATS_POS_HEADS: Record<WordStatsLanguage, Record<WordStatsPosKey, readonly string[]>> = {
+  ja: {
+    content: JAPANESE_CONTENT_POS_HEADS,
+    noun: ['名詞'],
+    verb: ['動詞'],
+    adjective: ['形容詞'],
+    adverb: ['副詞']
+  },
+  en: {
+    content: ENGLISH_CONTENT_POS_HEADS,
+    noun: ENGLISH_NOUN_POS_HEADS,
+    verb: ['VERB'],
+    adjective: ['ADJ'],
+    adverb: ['ADV']
+  }
+};
 
 /** 语法词（助词/助动词）词性的首段集合。 */
 export const PARTICLE_POS_HEADS: readonly string[] = ['助詞', '助動詞'];

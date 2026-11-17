@@ -305,7 +305,7 @@ test('合成 ASS：Comment / Ruby / Sign / Name=Credit 全排除，空文本记 
     ]
   );
 
-  assert.deepEqual(result.counts, { text: 3, translation: 1, excluded: 5, invalid: 0 });
+  assert.deepEqual(result.counts, { text: 3, translation: 1, excluded: 5, invalid: 0, ambiguous: 0 });
 
   // 毫秒/厘秒换算是硬要求：1.05 秒是 1050ms 不是 105ms
   assert.equal(result.lines[0].time, 1.05);
@@ -402,7 +402,7 @@ test('合成 ASS：同一文件两条 Format 行时以后出现的为准；Formt
 
 test('合成 ASS：无 [Events] 段返回空结果且 invalid 记 1', () => {
   const result = parseSubtitle('[Script Info]\nScriptType: v4.00+\n', 'ass');
-  assert.deepEqual(result.counts, { text: 0, translation: 0, excluded: 0, invalid: 1 });
+  assert.deepEqual(result.counts, { text: 0, translation: 0, excluded: 0, invalid: 1, ambiguous: 0 });
   assert.deepEqual(result.lines, []);
   assert.deepEqual(result.timedCandidates, []);
 });
@@ -412,7 +412,7 @@ const SYNTHETIC_SRT =
 
 test('合成 SRT：剥 BOM、毫秒换算、多行 cue 合并为含 \\n 的单条', () => {
   const result = parseSubtitle(SYNTHETIC_SRT, 'srt');
-  assert.deepEqual(result.counts, { text: 2, translation: 0, excluded: 0, invalid: 0 });
+  assert.deepEqual(result.counts, { text: 2, translation: 0, excluded: 0, invalid: 0, ambiguous: 0 });
   assert.equal(result.timedCandidates[0].rawText, '一行目');
   assert.equal(result.timedCandidates[0].time, 1);
   assert.equal(result.lines[0].endTime, 3.5);
@@ -425,7 +425,7 @@ test('合成 SRT：时间行畸形记 invalid（该 cue 文本一并丢弃），
   );
   const result = parseSubtitle(content, 'srt');
   // 时间行解析失败 → 该 cue 的文本无处安放，一并丢弃（只把时间行记 invalid）
-  assert.deepEqual(result.counts, { text: 0, translation: 0, excluded: 1, invalid: 1 });
+  assert.deepEqual(result.counts, { text: 0, translation: 0, excluded: 1, invalid: 1, ambiguous: 0 });
   assert.deepEqual(
     result.lines.map((line) => [line.role, line.excludedReason, line.time]),
     [['excluded', 'empty', 1]]

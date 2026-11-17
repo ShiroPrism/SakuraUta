@@ -1,41 +1,112 @@
 /**
- * ASS 样式族 → 角色判定表（C1 design.md §3 / ADR-0029 §2–§3）。
+ * ASS 样式角色推断（ADR-0066，扩展 ADR-0029 §3）。
  *
- * 判定顺序固定：**先黑名单，再语言族，最后兜底为 `text`**。
- *
- * ⚠️ 语言族用**样式名**判定，不用「含假名」启发式：真实文件里 `OPJP` 有 `蟻!? 梨!?`
- * 这种纯汉字 + 符号的日文行，而 `OPCN` 的 `柚吧!? 莓吧!?` 会含汉字 —— 用「含假名」
- * 会把日文行错判成中文（与 ADR-0010 的教训同类）。样式族是发布组**显式给出的语义**。
+ * 顺序固定：显式排除 → 显式语言词元 → 同族样式 → 样式级脚本统计 → 事件级/时间戳兜底。
+ * 不能用全文件「单行含假名」判语言：真实 OPJP 有纯汉字行（`蟻!? 梨!?`），
+ * 而 OPCN 也有汉字。脚本统计只作没有显式样式语义时的兜底。
  */
 
-import type { SubtitleLineRole } from './types.js';
+import type { SubtitleLanguageHint, SubtitleLineRole, SubtitleRoleSource } from './types.js';
+import { inspectScript } from './script.js';
+import { cleanSubtitleText, splitAssTextSegments } from './text.js';
 
 export interface StyleRoleDecision {
   role: SubtitleLineRole;
+  language: SubtitleLanguageHint;
+  roleSource: SubtitleRoleSource;
+  ambiguous: boolean;
   excludedReason?: 'style';
 }
 
-/**
- * zh 族判定：样式名含 `CN` 即中文轨。
- *
- * 真实文件的形态：`Text - CN`、`Text - CN - top`、`OPCN`、`EDCN`。
- * 用「含 CN 子串」而不是 `\bCN\b`：`OPCN` / `EDCN` 里 CN 紧贴字母，词边界匹配不到它们。
- */
-const ZH_STYLE_HINT_REGEX = /CN/i;
+export interface AssStyleProfile {
+  name: string;
+  familyKey: string;
+  explicitLanguage: SubtitleLanguageHint | null;
+  eventCount: number;
+  kanaEventCount: number;
+  hanOnlyEventCount: number;
+  latinEventCount: number;
+  sameEventBilingualCount: number;
+  mixedScript: boolean;
+  hasFamilyJapanese: boolean;
+  hasFamilyChinese: boolean;
+  resolvedLanguage: SubtitleLanguageHint;
+  resolvedRole: SubtitleLineRole | null;
+  resolvedRoleSource: SubtitleRoleSource | null;
+  resolvedAmbiguous: boolean;
+}
+
+export interface AssStyleContext {
+  profiles: Map<string, AssStyleProfile>;
+  /** 是否存在日文**对白**样式（日文 OP/ED 歌词不算）。 */
+  hasJapaneseDialogueStyle: boolean;
+  hasChineseStyle: boolean;
+}
+
+const ZH_EXACT_TOKENS = new Set([
+  'cn',
+  'chs',
+  'cht',
+  'ch',
+  'sc',
+  'tc',
+  'zh',
+  'zw',
+  'tw',
+  'hk',
+  'gb',
+  'big5',
+  'chi',
+  'zho',
+  'simp',
+  'trad'
+]);
+const JA_EXACT_TOKENS = new Set(['jp', 'jpn', 'jap', 'ja', 'japanese']);
+const EN_EXACT_TOKENS = new Set(['en', 'eng', 'english']);
+
+const ZH_SUFFIXES = ['chs', 'cht', 'cn', 'sc', 'tc', 'zh', 'zw', 'tw', 'hk', 'gb', 'big5'];
+const JA_SUFFIXES = ['jpn', 'jap', 'jp', 'ja'];
+const KNOWN_CONCAT_PREFIXES = [
+  'op',
+  'ed',
+  'in',
+  'dial',
+  'text',
+  'cmt',
+  'song',
+  'title',
+  'the',
+  'default',
+  'defau',
+  'happy',
+  'sunny',
+  'peace',
+  'march',
+  'beaut',
+  'candy',
+  'ras',
+  'pastelpalettes',
+  'afterglow',
+  'roselia',
+  'poppinparty',
+  'hellohappyworld',
+  'bangdreamreturns'
+];
 
 /**
- * 非台词样式黑名单（**按样式名分词做大小写不敏感匹配**）。
- *
- * ⚠️ 不能写成「精确相等」：真实文件里同一批字幕同时存在 `Ruby` 与 `RUBY`
- * （`…[05]…chs.ass` 的 `RUBY` 挂着 `♂`／`♀`／`※辣妹语` 这类批注），精确匹配会漏掉后者。
- *
- * 分词的另一个好处：样式名 `Design` 不会被 `sign` 误伤（`design` ≠ `sign`）。
+ * 非台词样式黑名单（按样式名分词、大小写不敏感）。
+ * `cmt` / `comment` 是注释；其余沿用 ADR-0029。
  */
 const EXCLUDED_STYLE_TOKENS = new Set([
-  'sign', // 图形字幕（片头卡 / 标题）
-  'ruby', // 注音
-  'note', // 注释层：中文文化注释与 `{\p1}` 矢量绘图坐标都挂在这里
+  'sign',
+  'ruby',
+  'rubi',
+  'note',
+  'cmt',
+  'comment',
   'title',
+  'optitle',
+  'notes',
   'screen',
   'typeset',
   'typesetting',
@@ -53,27 +124,372 @@ function styleTokens(styleName: string): string[] {
     .filter(Boolean);
 }
 
-/**
- * 判定一条 ASS 事件的角色。
- *
- * @param styleName `Style` 字段（样式族来源）
- * @param actorName `Name` 字段（`Credit` 是片尾署名卡）
- */
-export function resolveAssStyleRole(styleName: string, actorName: string): StyleRoleDecision {
-  const actor = actorName.trim().toLowerCase();
+function stripTrailingDigits(token: string): string {
+  return token.replace(/\d+$/, '');
+}
 
-  // 片尾署名卡：`Sign` 样式 + `Name=Credit`，内容是翻译/校对名单而非台词。
+function matchesKnownConcat(token: string, suffixes: readonly string[]): string | null {
+  for (const prefix of KNOWN_CONCAT_PREFIXES) {
+    for (const suffix of suffixes) {
+      if (token.startsWith(prefix) && token.slice(prefix.length) === suffix) {
+        return prefix;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * `OPCN` / `DefauJP` / `ToghtJP` 这类没有分隔符的拼接样式。
+ * `ch` 只允许出现在显式词元或已知前缀里，避免 `Chocola` 被误判。
+ */
+function detectConcatenatedLanguage(token: string): SubtitleLanguageHint | null {
+  const base = stripTrailingDigits(token);
+  if (matchesKnownConcat(base, ZH_SUFFIXES)) {
+    return 'zh';
+  }
+  if (matchesKnownConcat(base, JA_SUFFIXES)) {
+    return 'ja';
+  }
+  if (matchesKnownConcat(base, ['en', 'eng'])) {
+    return 'en';
+  }
+
+  // 无分隔符后缀：jp/jpn/jap/ja 足够安全；中文只接 cn/chs/...，
+  // 不接单独的 ch（避免 Sandwich / Peach / March）。
+  if (base.length > 4 && JA_SUFFIXES.some((suffix) => base.endsWith(suffix))) {
+    return 'ja';
+  }
+  if (
+    base.length > 5 &&
+    ['chs', 'cht', 'cn', 'sc', 'tc', 'zh', 'zw', 'tw', 'hk', 'gb', 'big5'].some((suffix) => base.endsWith(suffix))
+  ) {
+    return 'zh';
+  }
+  return null;
+}
+
+export function detectStyleLanguage(styleName: string): SubtitleLanguageHint | null {
+  if (/(?:日本語|日语|日文)/.test(styleName) || /(?:^|[^A-Za-z])日(?:$|[^A-Za-z])/.test(styleName)) {
+    return 'ja';
+  }
+  if (/(?:简|簡|繁|中文|中字|中|汉|漢)/.test(styleName)) {
+    return 'zh';
+  }
+
+  for (const token of styleTokens(styleName)) {
+    const base = stripTrailingDigits(token);
+    if (ZH_EXACT_TOKENS.has(base)) {
+      return 'zh';
+    }
+    if (JA_EXACT_TOKENS.has(base)) {
+      return 'ja';
+    }
+    if (EN_EXACT_TOKENS.has(base)) {
+      return 'en';
+    }
+    const concatenated = detectConcatenatedLanguage(base);
+    if (concatenated) {
+      return concatenated;
+    }
+  }
+  return null;
+}
+
+/** 同族基名：去掉语言词元、尾随数字与分隔符。 */
+export function styleFamilyKey(styleName: string): string {
+  const parts: string[] = [];
+  for (const token of styleTokens(styleName)) {
+    const base = stripTrailingDigits(token);
+    if (ZH_EXACT_TOKENS.has(base) || JA_EXACT_TOKENS.has(base) || EN_EXACT_TOKENS.has(base)) {
+      continue;
+    }
+    const language = detectConcatenatedLanguage(base);
+    if (language) {
+      const knownPrefix = matchesKnownConcat(base, [...ZH_SUFFIXES, ...JA_SUFFIXES, 'en', 'eng']);
+      if (knownPrefix) {
+        parts.push(knownPrefix);
+        continue;
+      }
+      const suffix = [...ZH_SUFFIXES, ...JA_SUFFIXES].find((candidate) => base.endsWith(candidate));
+      if (suffix) {
+        parts.push(base.slice(0, -suffix.length));
+        continue;
+      }
+    }
+    if (base) {
+      parts.push(base);
+    }
+  }
+  return parts.join('');
+}
+
+export function isExcludedAssStyle(styleName: string): boolean {
+  return styleTokens(styleName).some((token) => EXCLUDED_STYLE_TOKENS.has(token));
+}
+
+/**
+ * 歌词/片头片尾/插入歌样式。它们可以带日文，但不代表「有日文对白」。
+ * 这决定中文样式是正文还是译文：只有日文**对白**存在时才默认当译文。
+ */
+export function isLyricsStyleName(styleName: string, hasNonBareLanguageStyle = false): boolean {
+  const lyricsTokens = new Set(['op', 'ed', 'in', 'song', 'music', 'lyric', 'songtitle', 'ylmusic', 'up']);
+  const tokens = styleTokens(styleName);
+  // 独立词元：`OP` / `ED` / `Songtitle` / `JP - up`。
+  if (tokens.some((token) => lyricsTokens.has(stripTrailingDigits(token)))) {
+    return true;
+  }
+  // 拼接语言后缀：`OPJP` / `EDCN` / `IN_JP`。
+  const hasConcatenatedLyrics = tokens.some((token) => {
+    const base = stripTrailingDigits(token);
+    const withoutLanguage = base.replace(/(?:jpn|jap|jp|ja|chs|cht|cn|sc|tc|zh|zw|tw|hk|gb|big5|en|eng)$/, '');
+    return withoutLanguage !== base && lyricsTokens.has(withoutLanguage);
+  });
+  if (hasConcatenatedLyrics) {
+    return true;
+  }
+  // 裸语言样式（`JP` / `CN` / `zw`）**无法自证**是歌词还是对白：
+  // - 文件另有非裸语言样式（`the cn` / `Dial-JP` / `Text - JP`）时，裸样式是 OP/ED 歌词
+  //   （LoveLive：`JP`/`CN` 是歌词，`the cn`/`the en` 才是对白）；
+  // - 文件全是裸样式时，它们就是对白（Nagi no Asukara：`jp` / `zw`）。
+  // 没有这个上下文时保守按对白处理，让同时间戳的中文降为译文。
+  // 不做 `startsWith('in')` 这类前缀判断，`Instagram` 不会被误判成歌词。
+  return styleFamilyKey(styleName) === '' ? hasNonBareLanguageStyle : false;
+}
+
+export function createStyleProfile(styleName: string): AssStyleProfile {
+  return {
+    name: styleName,
+    familyKey: styleFamilyKey(styleName),
+    explicitLanguage: detectStyleLanguage(styleName),
+    eventCount: 0,
+    kanaEventCount: 0,
+    hanOnlyEventCount: 0,
+    latinEventCount: 0,
+    sameEventBilingualCount: 0,
+    mixedScript: false,
+    hasFamilyJapanese: false,
+    hasFamilyChinese: false,
+    resolvedLanguage: 'unknown',
+    resolvedRole: null,
+    resolvedRoleSource: null,
+    resolvedAmbiguous: false
+  };
+}
+
+export function accumulateStyleProfile(profile: AssStyleProfile, rawText: string): void {
+  const script = inspectScript(cleanSubtitleText(rawText));
+  const segments = splitAssTextSegments(rawText);
+  const segmentScripts = segments
+    .map((segment) => inspectScript(segment.text))
+    .filter((item) => item.hasKana || item.hasHan);
+  profile.eventCount += 1;
+  if (script.hasKana) {
+    profile.kanaEventCount += 1;
+  } else if (script.hanOnly) {
+    profile.hanOnlyEventCount += 1;
+  }
+  if (script.hasLatin) {
+    profile.latinEventCount += 1;
+  }
+  if (segmentScripts.some((item) => item.hasKana) && segmentScripts.some((item) => item.hanOnly)) {
+    profile.sameEventBilingualCount += 1;
+  }
+  profile.mixedScript =
+    (profile.kanaEventCount > 0 && profile.hanOnlyEventCount > 0) || profile.sameEventBilingualCount > 0;
+}
+
+function scriptLanguage(profile: AssStyleProfile): SubtitleLanguageHint {
+  if (profile.explicitLanguage) {
+    return profile.explicitLanguage;
+  }
+  if (profile.eventCount >= 3 && profile.kanaEventCount / profile.eventCount >= 0.15) {
+    return 'ja';
+  }
+  if (profile.eventCount >= 3 && profile.kanaEventCount === 0 && profile.hanOnlyEventCount > 0) {
+    return 'zh';
+  }
+  if (profile.eventCount >= 3 && profile.latinEventCount / profile.eventCount >= 0.6) {
+    return 'en';
+  }
+  return 'unknown';
+}
+
+function setProfileRole(
+  profile: AssStyleProfile,
+  role: SubtitleLineRole,
+  source: SubtitleRoleSource,
+  ambiguous: boolean
+): void {
+  profile.resolvedRole = role;
+  profile.resolvedRoleSource = source;
+  profile.resolvedAmbiguous = ambiguous;
+}
+
+export function finalizeStyleContext(profiles: Map<string, AssStyleProfile>): AssStyleContext {
+  const families = new Map<string, AssStyleProfile[]>();
+  for (const profile of profiles.values()) {
+    const family = families.get(profile.familyKey) ?? [];
+    family.push(profile);
+    families.set(profile.familyKey, family);
+  }
+
+  for (const family of families.values()) {
+    const active = family.filter((profile) => profile.eventCount > 0);
+    const hasJapanese = active.some((profile) => profile.explicitLanguage === 'ja');
+    const hasChinese = active.some((profile) => profile.explicitLanguage === 'zh');
+    for (const profile of family) {
+      profile.hasFamilyJapanese = hasJapanese;
+      profile.hasFamilyChinese = hasChinese;
+      profile.resolvedLanguage = scriptLanguage(profile);
+    }
+  }
+
+  const allProfiles = [...profiles.values()];
+  const activeProfiles = allProfiles.filter((profile) => profile.eventCount > 0);
+  // 是否存在「非裸语言」的显式语言样式：它标志这份文件有真正的对白轨，
+  // 从而裸语言样式（`JP` / `CN`）应视为 OP/ED 歌词。
+  const hasNonBareLanguageStyle = activeProfiles.some(
+    (profile) => profile.explicitLanguage !== null && styleFamilyKey(profile.name) !== ''
+  );
+  const hasJapaneseDialogueStyle = activeProfiles.some(
+    (profile) =>
+      (profile.explicitLanguage === 'ja' || profile.resolvedLanguage === 'ja') &&
+      !isLyricsStyleName(profile.name, hasNonBareLanguageStyle)
+  );
+  const hasChineseStyle = activeProfiles.some(
+    (profile) => profile.explicitLanguage === 'zh' || profile.resolvedLanguage === 'zh'
+  );
+
+  for (const profile of allProfiles) {
+    if (isExcludedAssStyle(profile.name)) {
+      setProfileRole(profile, 'excluded', 'excluded', false);
+      continue;
+    }
+    if (profile.explicitLanguage === 'ja') {
+      setProfileRole(profile, 'text', 'style', false);
+      continue;
+    }
+    if (profile.explicitLanguage === 'zh') {
+      // 有日文正文时中文是译文；中文单语/无日文文件里中文就是正文。
+      setProfileRole(profile, hasJapaneseDialogueStyle ? 'translation' : 'text', 'style', false);
+      continue;
+    }
+    if (profile.explicitLanguage === 'en') {
+      // 有日文或中文正文时英文是译文候选；英文单语文件里英文是正文。
+      setProfileRole(profile, hasJapaneseDialogueStyle || hasChineseStyle ? 'translation' : 'text', 'style', false);
+      continue;
+    }
+    if (profile.hasFamilyJapanese && profile.resolvedLanguage !== 'ja') {
+      setProfileRole(profile, 'translation', 'style-pair', false);
+      continue;
+    }
+    if (hasJapaneseDialogueStyle && profile.resolvedLanguage === 'ja') {
+      setProfileRole(profile, 'text', 'script', true);
+      continue;
+    }
+    if (hasJapaneseDialogueStyle && (profile.resolvedLanguage === 'zh' || profile.resolvedLanguage === 'en')) {
+      setProfileRole(profile, 'translation', 'script', true);
+      continue;
+    }
+    if (!hasJapaneseDialogueStyle && (profile.resolvedLanguage === 'zh' || profile.resolvedLanguage === 'en')) {
+      setProfileRole(profile, 'text', 'script', true);
+    }
+  }
+
+  return {
+    profiles,
+    hasJapaneseDialogueStyle,
+    hasChineseStyle
+  };
+}
+
+export function buildAssStyleContext(
+  styleNames: Iterable<string>,
+  events: Iterable<{ styleName: string; rawText: string }>
+): AssStyleContext {
+  const profiles = new Map<string, AssStyleProfile>();
+  const ensure = (styleName: string): AssStyleProfile => {
+    const key = styleName.trim().toLowerCase();
+    let profile = profiles.get(key);
+    if (!profile) {
+      profile = createStyleProfile(styleName);
+      profiles.set(key, profile);
+    }
+    return profile;
+  };
+
+  for (const styleName of styleNames) {
+    ensure(styleName);
+  }
+  for (const event of events) {
+    accumulateStyleProfile(ensure(event.styleName), event.rawText);
+  }
+  return finalizeStyleContext(profiles);
+}
+
+export function resolveAssStyleRole(
+  styleName: string,
+  actorName: string,
+  context: AssStyleContext,
+  rawText = ''
+): StyleRoleDecision {
+  const actor = actorName.trim().toLowerCase();
   if (actor === 'credit') {
-    return { role: 'excluded', excludedReason: 'style' };
+    return {
+      role: 'excluded',
+      language: 'unknown',
+      roleSource: 'excluded',
+      ambiguous: false,
+      excludedReason: 'style'
+    };
   }
-  // 图形/注音/注释类样式：不是「语言的文本」。
-  if (styleTokens(styleName).some((token) => EXCLUDED_STYLE_TOKENS.has(token))) {
-    return { role: 'excluded', excludedReason: 'style' };
+
+  const key = styleName.trim().toLowerCase();
+  const profile = context.profiles.get(key);
+  if (!profile) {
+    if (isExcludedAssStyle(styleName)) {
+      return {
+        role: 'excluded',
+        language: 'unknown',
+        roleSource: 'excluded',
+        ambiguous: false,
+        excludedReason: 'style'
+      };
+    }
+    const language = detectStyleLanguage(styleName) ?? 'unknown';
+    return {
+      role: 'text',
+      language,
+      roleSource: 'fallback',
+      ambiguous: true
+    };
   }
-  // zh 族 → 译文轨（不入库、不进分词，只在展示层作译文）。
-  if (ZH_STYLE_HINT_REGEX.test(styleName)) {
-    return { role: 'translation' };
+
+  if (profile.resolvedRole === 'excluded') {
+    return {
+      role: 'excluded',
+      language: profile.resolvedLanguage,
+      roleSource: 'excluded',
+      ambiguous: false,
+      excludedReason: 'style'
+    };
   }
-  // 兜底：判不出来归 `text`（宁可多入库、不要漏台词）。
-  return { role: 'text' };
+
+  if (profile.resolvedRole) {
+    return {
+      role: profile.resolvedRole,
+      language: profile.resolvedLanguage,
+      roleSource: profile.resolvedRoleSource ?? 'fallback',
+      ambiguous: profile.resolvedAmbiguous
+    };
+  }
+
+  const script = inspectScript(cleanSubtitleText(rawText));
+  return {
+    role: 'text',
+    language: script.hasKana ? 'ja' : 'unknown',
+    roleSource: 'fallback',
+    ambiguous: true
+  };
 }

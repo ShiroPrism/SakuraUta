@@ -92,6 +92,7 @@ git diff --staged --name-only
 | `pnpm check:architecture` | **任何改动**；含 ADR-0038 四条边界、召回单一实现、导入两条、UI 库唯一性 |
 | `pnpm check:search-recall` | 改召回 / 候选 / 跨语言汉字 |
 | `pnpm check:subtitle-pairing` | 改字幕解析 / 配对 |
+| `pnpm check:subtitle-role-audit` | 改 ASS 角色推断 / 解码；默认真实样本需 `--root <dir>` |
 | `pnpm check:playback-interlude` | 改 TTS、插曲 owner、影子播放 |
 | `pnpm check:library-roots` | 改曲库路径校验 / 设置页换库 |
 | `pnpm check:theme-tokens` | 改主题 / 颜色 token |

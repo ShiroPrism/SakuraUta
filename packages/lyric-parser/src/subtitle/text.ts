@@ -72,3 +72,26 @@ export function cleanSubtitleText(rawText: string): string {
 
   return lines.join('\n');
 }
+
+export interface AssTextSegment {
+  /** 未清洗的原始段落（保留覆写块，供边界判断）。 */
+  rawText: string;
+  /** 已清洗、已 trim 的段落文本；空串表示只有覆写标签或空白。 */
+  text: string;
+  /** 该段是否以字体覆写 `\fn...` 开头或包含字体覆写。 */
+  hasFontOverride: boolean;
+}
+
+const ASS_FONT_OVERRIDE_REGEX = /\{[^}]*\\fn[^}]*\}/i;
+
+/**
+ * 按 ASS 硬换行 `\N` / 软换行 `\n` 切段。段落保留原始覆写块，
+ * 供「同一事件内日文/中文」判断；真正展示文本仍走 `cleanSubtitleText`。
+ */
+export function splitAssTextSegments(rawText: string): AssTextSegment[] {
+  return rawText.split(/\\N|\\n/).map((segment) => ({
+    rawText: segment,
+    text: cleanSubtitleText(segment),
+    hasFontOverride: ASS_FONT_OVERRIDE_REGEX.test(segment)
+  }));
+}

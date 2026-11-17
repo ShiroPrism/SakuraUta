@@ -11,5 +11,15 @@
 
 export { isCreditLine, parseLrcLine, parseLrc, parseLrcWithStats, type ParsedLrcResult } from './lrc.js';
 
-export { detectSubtitleFormat, parseSubtitle } from './subtitle/index.js';
-export type { SubtitleFormat, SubtitleLine, SubtitleLineRole, SubtitleParseResult } from './subtitle/index.js';
+export { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from './subtitle/index.js';
+export type {
+  DecodedSubtitle,
+  SubtitleEncoding,
+  SubtitleFormat,
+  SubtitleLanguageHint,
+  SubtitleLine,
+  SubtitleLineRole,
+  SubtitleParseOptions,
+  SubtitleParseResult,
+  SubtitleRoleSource
+} from './subtitle/index.js';

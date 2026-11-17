@@ -112,12 +112,12 @@
           :data-testid="index === activeIndex ? 'video-subtitle-active-row' : undefined"
           @click="onRowClick(entry.time)"
         >
-          <span class="block">{{ entry.rawText }}</span>
+          <span class="block whitespace-pre-line">{{ entry.rawText }}</span>
           <!-- 译文 span 由右下角的「翻译」pill 控制显隐：关闭时**不渲染**（不是用 opacity 藏起来），
                原文行与行高随之回缩（R1.2）。 -->
           <span
             v-if="showTranslation && entry.translationText"
-            class="mt-1 block text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
+            class="mt-1 block whitespace-pre-line text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)]"
           >
             {{ entry.translationText }}
           </span>

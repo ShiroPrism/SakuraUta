@@ -27,7 +27,7 @@ import {
   detectSongPrimaryLanguage,
   resolveDictPaths
 } from '@okashi/nlp';
-import { detectSubtitleFormat, parseLrcWithStats, parseSubtitle } from '@okashi/lyric-parser';
+import { decodeSubtitleBuffer, detectSubtitleFormat, parseLrcWithStats, parseSubtitle } from '@okashi/lyric-parser';
 import { withIndexWriteLock } from './writeLock.js';
 import {
   deleteLyricsForSongIds,
@@ -931,7 +931,7 @@ export class SqliteIndexer implements Indexer {
       return { ok: false, song, errorMessage: 'drive circuit open' };
     }
     try {
-      const content = await fsPromises.readFile(song.textPath, 'utf8');
+      const contentBuffer = await fsPromises.readFile(song.textPath);
       if (!song.textSourceId) {
         circuit.recordSuccess(song.textPath);
       }
@@ -941,7 +941,8 @@ export class SqliteIndexer implements Indexer {
         if (!format) {
           return { ok: false, song, errorMessage: `unsupported subtitle format: ${song.textPath}` };
         }
-        const parsed = parseSubtitle(content, format);
+        const content = decodeSubtitleBuffer(contentBuffer).text;
+        const parsed = parseSubtitle(content, format, { sourcePath: song.textPath });
         return {
           ok: true,
           song,
@@ -958,7 +959,7 @@ export class SqliteIndexer implements Indexer {
         };
       }
 
-      const parsed = parseLrcWithStats(content, song.songId);
+      const parsed = parseLrcWithStats(contentBuffer.toString('utf8'), song.songId);
       return {
         ok: true,
         song,

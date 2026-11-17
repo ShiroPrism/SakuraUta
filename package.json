@@ -1,7 +1,7 @@
 {
   "name": "SakuraUta",
   "private": true,
-  "version": "0.76.0",
+  "version": "0.76.1",
   "description": "SakuraUta monorepo",
   "packageManager": "pnpm@10.5.2",
   "engines": {
@@ -24,6 +24,7 @@
     "bench:tokenize": "node scripts/bench-tokenize.mjs",
     "package:desktop": "pnpm build && pnpm --filter @okashi/desktop package:win",
     "check:subtitle-pairing": "node tests/video-subtitle-pairing-check.mjs",
+    "check:subtitle-role-audit": "node --import tsx tests/check-subtitle-role-audit.mjs",
     "check:playback-interlude": "node node_modules/tsx/dist/cli.mjs --tsconfig apps/desktop/tsconfig.json --test \"tests/check-playback-interlude.mjs\"",
     "check:library-roots": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-library-roots.mjs\"",
     "check:theme-tokens": "node --test \"tests/check-theme-token-collisions.mjs\"",

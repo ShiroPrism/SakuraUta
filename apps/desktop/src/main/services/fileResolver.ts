@@ -3,7 +3,7 @@ import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
-import { detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
+import { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
 import { timedLyricGroupKey } from '@okashi/core';
 
 import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
@@ -487,7 +487,7 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
     return null;
   }
 
-  const content = await readFile(textPath, 'utf8');
+  const contentBuffer = await readFile(textPath);
 
   // 视频条目的 `text_path` 存的是**字幕文件**（ADR-0030 §2 的中性列名），而 `resolveTextPath`
   // 返回的正是它 —— 函数名与列名同词，不再有「resolveLyricsPath 却返回字幕」这种错位。
@@ -499,13 +499,14 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
       // 不变量被破坏（扫描器只配 `.ass` / `.srt`）：给空视图而不是把字幕按 LRC 解析成垃圾。
       return { sourcePath: textPath, tags: [], entries: [] };
     }
-    const { timedCandidates } = parseSubtitle(content, format);
+    const content = decodeSubtitleBuffer(contentBuffer).text;
+    const { timedCandidates } = parseSubtitle(content, format, { sourcePath: textPath });
     return { sourcePath: textPath, tags: [], entries: buildLyricsEntries(timedCandidates) };
   }
 
   // LRC 文本 → tags + entries：与**在线歌词**（`remote_tracks.lyric_lrc`，ADR-0042）共用
   // 同一解析（在线歌词是 SakuraUta 的正式数据，展示口径与本地文件逐字一致）。
-  const parsed = parseLrcMetadataContent(content);
+  const parsed = parseLrcMetadataContent(contentBuffer.toString('utf8'));
   return {
     sourcePath: textPath,
     tags: parsed.tags,

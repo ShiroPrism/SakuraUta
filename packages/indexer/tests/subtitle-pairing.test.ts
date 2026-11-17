@@ -366,6 +366,50 @@ test('视频入库：只写正文轨、写 media_kind=video、落选字幕只进
   }
 });
 
+test('UTF-16LE + Dial-CH + 同一事件双语：入库只留日文正文', async () => {
+  const root = await makeTree();
+  const dbPath = path.join(root, 'test.sqlite');
+  const base = '[Test] UTF16 Bilingual';
+  const ass = [
+    '[Script Info]',
+    'ScriptType: v4.00+',
+    '[V4+ Styles]',
+    'Format: Name, Fontname, Fontsize',
+    'Style: Dial-JP,Arial,48',
+    'Style: Dial-CH,Arial,48',
+    'Style: *Default,Arial,48',
+    '[Events]',
+    'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',
+    'Dialogue: 0,0:00:01.00,0:00:02.00,Dial-JP,,0,0,0,,日本語の行',
+    'Dialogue: 0,0:00:01.00,0:00:02.00,Dial-CH,,0,0,0,,中文字幕行',
+    'Dialogue: 0,0:00:03.00,0:00:04.00,*Default,,0,0,0,,似たような毎日\\N{\\fn方正中倩简体}相似的每一天'
+  ].join('\r\n');
+
+  try {
+    await writeFile(path.join(root, `${base}.mkv`), Buffer.from('dummy-video'));
+    const utf16le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(ass, 'utf16le')]);
+    await writeFile(path.join(root, `${base}.JPSC.ass`), utf16le);
+
+    await makeVideoIndexer(root, dbPath).rebuild();
+
+    const rows = readRows<{ original_text: string; end_sec: number | null }>(
+      dbPath,
+      'SELECT original_text, end_sec FROM song_lyrics ORDER BY timestamp'
+    );
+    assert.deepEqual(
+      rows.map((row) => [row.original_text, row.end_sec]),
+      [
+        ['日本語の行', 2],
+        ['似たような毎日', 4]
+      ]
+    );
+    assert.equal(countRows(dbPath, 'song_lyrics', "original_text LIKE '%中文字幕行%'"), 0);
+    assert.equal(countRows(dbPath, 'song_lyrics', "original_text LIKE '%相似的每一天%'"), 0);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 /**
  * 字幕**自带**结束时间入库（ADR-0032）：它是"视频命中行只播一句"的地基。
  * 三面一起锁：字幕行写 end_sec、同时间戳正文轨合并后取 max、`.lrc` 行恒 NULL（不得伪造）。

@@ -15,8 +15,8 @@ test('媒体库草稿标记初始为 false，并覆盖全部目录与 WebDAV 修
   assert.match(settings, /const libraryDraftDirty = ref\(false\)/);
   assert.equal(
     (settings.match(/libraryDraftDirty\.value = true/g) ?? []).length,
-    8,
-    '音频 / 歌词 / 视频的添加与移除各一处，另加 WebDAV 更新与移除'
+    10,
+    '音频 / 歌词 / 视频 / 字幕的添加与移除各一处，另加 WebDAV 更新与移除'
   );
   assert.match(settings, /libraryDraftDirty,/);
 });
@@ -68,6 +68,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
         audioDirs: ['/saved/audio'],
         lyricsDirs: ['/saved/lyrics'],
         videoDirs: [],
+        subtitleDirs: [],
         webdavSources: []
       });
     }
@@ -82,6 +83,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
         audioDirs: ['/loaded/audio'],
         lyricsDirs: ['/loaded/lyrics'],
         videoDirs: [],
+        subtitleDirs: [],
         webdavSources: [],
         rebuildInProgress: false
       });
@@ -99,7 +101,8 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
     for (const [method, field] of [
       ['browseAudioDir', 'settingsAudioDirs'],
       ['browseLyricsDir', 'settingsLyricsDirs'],
-      ['browseVideoDir', 'settingsVideoDirs']
+      ['browseVideoDir', 'settingsVideoDirs'],
+      ['browseSubtitleDir', 'settingsSubtitleDirs']
     ]) {
       settings[field].value = [];
       settings.libraryDraftDirty.value = false;
@@ -111,7 +114,8 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
     for (const [method, field] of [
       ['removeAudioDir', 'settingsAudioDirs'],
       ['removeLyricsDir', 'settingsLyricsDirs'],
-      ['removeVideoDir', 'settingsVideoDirs']
+      ['removeVideoDir', 'settingsVideoDirs'],
+      ['removeSubtitleDir', 'settingsSubtitleDirs']
     ]) {
       settings[field].value = ['/remove'];
       settings.libraryDraftDirty.value = false;
@@ -126,7 +130,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
       baseUrl: 'http://127.0.0.1:5244/dav',
       username: '',
       hasPassword: false,
-      roots: [{ remotePath: '/', enabled: true }]
+      roots: [{ remotePath: '/', enabled: true, roles: ['video', 'subtitle'] }]
     };
     settings.settingsWebDavSources.value = [source];
     settings.libraryDraftDirty.value = false;

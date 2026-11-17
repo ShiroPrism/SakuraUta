@@ -280,17 +280,32 @@ test('配对：不传 videoDirs 时扫描结果与改动前一致（音频零回
 });
 
 test('normalizeScanArgs：videoDirs 缺省为空数组，显式传入时透传', () => {
-  assert.deepEqual(normalizeScanArgs('/lib'), { audioDirs: ['/lib'], lyricsDirs: ['/lib'], videoDirs: [] });
+  assert.deepEqual(normalizeScanArgs('/lib'), {
+    audioDirs: ['/lib'],
+    lyricsDirs: ['/lib'],
+    videoDirs: [],
+    subtitleDirs: []
+  });
   assert.deepEqual(normalizeScanArgs({ audioDir: '/a', lyricsDir: '/l' }), {
     audioDirs: ['/a'],
     lyricsDirs: ['/l'],
-    videoDirs: []
+    videoDirs: [],
+    subtitleDirs: []
   });
-  assert.deepEqual(normalizeScanArgs({ audioDirs: ['/a'], lyricsDirs: ['/l'], videoDirs: ['/v1', '  ', '/v2'] }), {
-    audioDirs: ['/a'],
-    lyricsDirs: ['/l'],
-    videoDirs: ['/v1', '/v2']
-  });
+  assert.deepEqual(
+    normalizeScanArgs({
+      audioDirs: ['/a'],
+      lyricsDirs: ['/l'],
+      videoDirs: ['/v1', '  ', '/v2'],
+      subtitleDirs: ['/s1', ' ', '/s2']
+    }),
+    {
+      audioDirs: ['/a'],
+      lyricsDirs: ['/l'],
+      videoDirs: ['/v1', '/v2'],
+      subtitleDirs: ['/s1', '/s2']
+    }
+  );
 });
 
 // ── 入库（R4）：只有 role='text' 的正文轨进 song_lyrics，译文轨零入库 ──
@@ -481,6 +496,101 @@ test('子目录里的视频与字幕同样按相对路径配对并生成分层 s
     const outcome: ScanOutcome = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [root] });
     assert.equal(outcome.songs.length, 1);
     assert.equal(outcome.songs[0].songId, `video:Season 1/${VIDEO_BASE}`);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('独立字幕文件夹：按相对基名配视频，视频根内无同名字幕也可以', async () => {
+  const root = await makeTree();
+  const videoRoot = path.join(root, 'videos');
+  const subtitleRoot = path.join(root, 'subs');
+  try {
+    await mkdir(path.join(videoRoot, 'Show'), { recursive: true });
+    await mkdir(path.join(subtitleRoot, 'Show'), { recursive: true });
+    await writeFile(path.join(videoRoot, 'Show', '01.mkv'), Buffer.from('dummy-video'));
+    await writeFile(path.join(subtitleRoot, 'Show', '01.ass'), ASS_CONTENT, 'utf8');
+
+    const outcome = await scanLibrary({
+      audioDirs: [],
+      lyricsDirs: [],
+      videoDirs: [videoRoot],
+      subtitleDirs: [subtitleRoot]
+    });
+    assert.equal(outcome.songs.length, 1);
+    assert.equal(outcome.songs[0].songId, 'video:Show/01');
+    assert.equal(outcome.songs[0].textPath, path.join(subtitleRoot, 'Show', '01.ass'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('subtitleDirs 为空或未命中时，视频同目录字幕仍参与配对', async () => {
+  const root = await makeTree();
+  const videoRoot = path.join(root, 'videos');
+  const emptySubtitleRoot = path.join(root, 'subs');
+  try {
+    await mkdir(videoRoot, { recursive: true });
+    await mkdir(emptySubtitleRoot, { recursive: true });
+    await writeVideo(videoRoot, VIDEO_BASE, [`${VIDEO_BASE}.ass`]);
+
+    const empty = await scanLibrary({ audioDirs: [], lyricsDirs: [], videoDirs: [videoRoot] });
+    assert.equal(empty.songs.length, 1);
+
+    const unmatched = await scanLibrary({
+      audioDirs: [],
+      lyricsDirs: [],
+      videoDirs: [videoRoot],
+      subtitleDirs: [emptySubtitleRoot]
+    });
+    assert.equal(unmatched.songs.length, 1);
+    assert.ok(unmatched.songs[0].textPath.endsWith('.ass'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('字幕来源优先级：显式 subtitleDirs 压过视频同目录的更高格式字幕', async () => {
+  const root = await makeTree();
+  const videoRoot = path.join(root, 'videos');
+  const subtitleRoot = path.join(root, 'subs');
+  try {
+    await mkdir(videoRoot, { recursive: true });
+    await mkdir(subtitleRoot, { recursive: true });
+    await writeVideo(videoRoot, VIDEO_BASE, [`${VIDEO_BASE}.ass`]);
+    await writeFile(path.join(subtitleRoot, `${VIDEO_BASE}.srt`), SRT_CONTENT, 'utf8');
+
+    const outcome = await scanLibrary({
+      audioDirs: [],
+      lyricsDirs: [],
+      videoDirs: [videoRoot],
+      subtitleDirs: [subtitleRoot]
+    });
+    assert.equal(outcome.songs.length, 1);
+    assert.ok(outcome.songs[0].textPath.endsWith(`${VIDEO_BASE}.srt`), '显式字幕根优先');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('嵌套字幕根：baseKey 相对最具体的字幕根计算', async () => {
+  const root = await makeTree();
+  const videoRoot = path.join(root, 'videos');
+  const subtitleRoot = path.join(videoRoot, 'subs');
+  try {
+    await mkdir(path.join(videoRoot, 'Show'), { recursive: true });
+    await mkdir(path.join(subtitleRoot, 'Show'), { recursive: true });
+    await writeFile(path.join(videoRoot, 'Show', '01.mkv'), Buffer.from('dummy-video'));
+    await writeFile(path.join(subtitleRoot, 'Show', '01.ass'), ASS_CONTENT, 'utf8');
+
+    const outcome = await scanLibrary({
+      audioDirs: [],
+      lyricsDirs: [],
+      videoDirs: [videoRoot],
+      subtitleDirs: [subtitleRoot]
+    });
+    assert.equal(outcome.songs.length, 1);
+    assert.ok(outcome.songs[0].textPath.endsWith(path.join('subs', 'Show', '01.ass')));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

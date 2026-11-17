@@ -72,9 +72,11 @@ test('source id 与持久化 source 形状校验', () => {
     label: 'NAS',
     baseUrl: 'http://127.0.0.1:5244/dav',
     username: 'reader',
-    roots: [{ remotePath: '/动画', enabled: true }]
+    roots: [{ remotePath: '/动画', enabled: true, roles: ['video', 'subtitle'] }]
   };
   assert.equal(isWebDavSource(source), true);
-  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '动画', enabled: true }] }), false);
+  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '动画', enabled: true, roles: ['video'] }] }), false);
+  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '/动画', enabled: true }] }), false);
+  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '/动画', enabled: true, roles: ['audio'] }] }), false);
   assert.equal(isWebDavSource({ ...source, baseUrl: 1 }), false);
 });

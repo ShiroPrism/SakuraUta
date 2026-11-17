@@ -17,6 +17,7 @@ test('默认值：无 settings、无 env、无 runtime', () => {
   assert.deepEqual(resolved.audioDirs, [abs('data/library')]);
   assert.deepEqual(resolved.lyricsDirs, [abs('data/library')]);
   assert.deepEqual(resolved.videoDirs, []);
+  assert.deepEqual(resolved.subtitleDirs, []);
   assert.equal(resolved.dbPath, abs('data/okashi.sqlite'));
   assert.equal(resolved.dictionaryDbPath, abs('data/dictionaries.sqlite'));
 });
@@ -24,12 +25,18 @@ test('默认值：无 settings、无 env、无 runtime', () => {
 test('settings.json 优先于 env（CLI 裸跑不再按默认值解析曲库）', () => {
   const resolved = resolveWorkspacePaths({
     root: ROOT,
-    settings: { audioDirs: ['F:\\Music'], lyricsDirs: ['F:\\Music'], videoDirs: ['F:\\Videos'] },
+    settings: {
+      audioDirs: ['F:\\Music'],
+      lyricsDirs: ['F:\\Music'],
+      videoDirs: ['F:\\Videos'],
+      subtitleDirs: ['F:\\Subtitles']
+    },
     env: { OKASHI_AUDIO_DIR: 'D:\\other' }
   });
   assert.deepEqual(resolved.audioDirs, ['F:\\Music']);
   assert.deepEqual(resolved.lyricsDirs, ['F:\\Music']);
   assert.deepEqual(resolved.videoDirs, ['F:\\Videos']);
+  assert.deepEqual(resolved.subtitleDirs, ['F:\\Subtitles']);
 });
 
 test('runtime 覆盖优先于 settings', () => {
@@ -45,10 +52,11 @@ test('env 覆盖：多值按平台分隔符切分，legacy 别名仍可用', () 
   const twoDirs = ['D:\\a', 'D:\\b'].join(path.delimiter);
   const resolved = resolveWorkspacePaths({
     root: ROOT,
-    env: { OKASHI_AUDIO_DIR: twoDirs, OKASHI_VIDEO_DIR: 'E:\\v' }
+    env: { OKASHI_AUDIO_DIR: twoDirs, OKASHI_VIDEO_DIR: 'E:\\v', OKASHI_SUBTITLE_DIR: 'E:\\s' }
   });
   assert.deepEqual(resolved.audioDirs, ['D:\\a', 'D:\\b']);
   assert.deepEqual(resolved.videoDirs, ['E:\\v']);
+  assert.deepEqual(resolved.subtitleDirs, ['E:\\s']);
 
   const legacy = resolveWorkspacePaths({ root: ROOT, env: { OKASHI_LIBRARY_DIR: 'D:\\legacy' } });
   assert.deepEqual(legacy.audioDirs, ['D:\\legacy']);
@@ -65,6 +73,19 @@ test('歌词目录缺省回落到音频目录；显式为空数组的 runtime �
     runtime: { videoDirs: [] }
   });
   assert.deepEqual(noVideo.videoDirs, []);
+  assert.deepEqual(noVideo.subtitleDirs, []);
+});
+
+test('字幕目录不回落到视频目录；runtime 可显式覆盖', () => {
+  const fallback = resolveWorkspacePaths({ root: ROOT, settings: { videoDirs: ['F:\\Videos'] } });
+  assert.deepEqual(fallback.subtitleDirs, []);
+
+  const overridden = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { subtitleDirs: ['F:\\Subs'] },
+    runtime: { subtitleDirs: ['G:\\Subs'] }
+  });
+  assert.deepEqual(overridden.subtitleDirs, ['G:\\Subs']);
 });
 
 test('dbPath / dictionaryDbPath 的 env 优先级与空白容错', () => {

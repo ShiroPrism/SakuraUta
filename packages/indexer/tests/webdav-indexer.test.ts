@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { access, mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { access, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { SqliteIndexer, deleteWebDavVideoSource } from '../src/index.js';
+import { SqliteIndexer, deleteWebDavSource } from '../src/index.js';
 import { startFixtureWebDavServer } from './fixtures/webdav-server.js';
 
 const USER = 'fixture-user';
@@ -28,7 +28,7 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
       baseUrl: fixture.baseUrl,
       username: USER,
       password: PASS,
-      roots: [{ remotePath: '/动画', enabled: true }]
+      roots: [{ remotePath: '/动画', enabled: true, roles: ['video'] }]
     };
     const indexer = new SqliteIndexer({
       dbPath: workspace.dbPath,
@@ -45,12 +45,13 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
     try {
       const rows = db
         .prepare(
-          `SELECT song_id, source_id, media_path, remote_text_path, text_path, media_etag, text_etag, media_kind
+          `SELECT song_id, source_id, text_source_id, media_path, remote_text_path, text_path, media_etag, text_etag, media_kind
            FROM song_state ORDER BY song_id`
         )
         .all() as Array<{
         song_id: string;
         source_id: string;
+        text_source_id: string | null;
         media_path: string;
         remote_text_path: string;
         text_path: string;
@@ -60,6 +61,7 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
       }>;
       assert.equal(rows.length, 2);
       assert.equal(rows[0].source_id, source.id);
+      assert.equal(rows[0].text_source_id, source.id);
       assert.equal(rows[0].media_path, '/动画/Show/01.mkv');
       assert.equal(rows[0].remote_text_path, '/动画/Show/01.ja.ass');
       assert.equal(rows[0].media_kind, 'video');
@@ -90,7 +92,7 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
     await fixture.close();
     const offline = await indexer.index();
     assert.equal(offline.removedSongs, 0);
-    assert.deepEqual(offline.unavailableSourceIds, [source.id]);
+    assert.deepEqual(offline.unavailableMediaSourceIds, [source.id]);
     const verify = new Database(workspace.dbPath, { readonly: true });
     try {
       assert.equal((verify.prepare('SELECT COUNT(*) AS n FROM song_state').get() as { n: number }).n, 2);
@@ -98,7 +100,7 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
       verify.close();
     }
 
-    const removed = await deleteWebDavVideoSource(workspace.dbPath, source.id);
+    const removed = await deleteWebDavSource(workspace.dbPath, source.id);
     assert.equal(removed.songs, 2);
     const after = new Database(workspace.dbPath, { readonly: true });
     try {
@@ -109,6 +111,207 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
     }
   } finally {
     await fixture.close().catch(() => undefined);
+    await rm(workspace.root, { recursive: true, force: true });
+  }
+});
+
+test('跨来源组合：远端视频 + 本地字幕，source_id 有值、text_source_id 为空', async () => {
+  const fixture = await startFixtureWebDavServer({ username: USER, password: PASS });
+  const workspace = await makeWorkspace();
+  const subtitleDir = path.join(workspace.root, 'local-subtitles');
+  try {
+    await mkdir(path.join(subtitleDir, 'Show'), { recursive: true });
+    await writeFile(
+      path.join(subtitleDir, 'Show', '01.ja.ass'),
+      '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,本地字幕\n',
+      'utf8'
+    );
+    const source = {
+      id: 'source-remote-video',
+      label: 'Remote video',
+      baseUrl: fixture.baseUrl,
+      username: USER,
+      password: PASS,
+      roots: [{ remotePath: '/动画', enabled: true, roles: ['video'] }]
+    };
+    const indexer = new SqliteIndexer({
+      dbPath: workspace.dbPath,
+      audioDirs: [workspace.audioDir],
+      lyricsDirs: [workspace.audioDir],
+      subtitleDirs: [subtitleDir],
+      webdavSources: [source],
+      webdavCacheDir: workspace.cacheDir
+    });
+    await indexer.index();
+    const db = new Database(workspace.dbPath, { readonly: true });
+    try {
+      const row = db
+        .prepare(
+          `SELECT source_id, text_source_id, text_path FROM song_state
+           WHERE song_id = 'video:webdav:source-remote-video:动画/Show/01'`
+        )
+        .get() as { source_id: string; text_source_id: string | null; text_path: string };
+      assert.equal(row.source_id, source.id);
+      assert.equal(row.text_source_id, null);
+      assert.equal(row.text_path, path.join(subtitleDir, 'Show', '01.ja.ass'));
+    } finally {
+      db.close();
+    }
+  } finally {
+    await fixture.close();
+    await rm(workspace.root, { recursive: true, force: true });
+  }
+});
+
+test('跨来源组合：本地视频 + 远端字幕，source_id 为空、text_source_id 有值', async () => {
+  const fixture = await startFixtureWebDavServer({ username: USER, password: PASS });
+  const workspace = await makeWorkspace();
+  const videoDir = path.join(workspace.root, 'local-videos');
+  try {
+    await mkdir(path.join(videoDir, 'Show'), { recursive: true });
+    await writeFile(path.join(videoDir, 'Show', '01.mkv'), Buffer.from('dummy-video'));
+    fixture.setFile(
+      '/字幕/Show/01.ja.ass',
+      '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,远端字幕\n',
+      { etag: '"remote-sub-01"' }
+    );
+    const source = {
+      id: 'source-remote-subtitle',
+      label: 'Remote subtitle',
+      baseUrl: fixture.baseUrl,
+      username: USER,
+      password: PASS,
+      roots: [{ remotePath: '/字幕', enabled: true, roles: ['subtitle'] }]
+    };
+    const indexer = new SqliteIndexer({
+      dbPath: workspace.dbPath,
+      audioDirs: [workspace.audioDir],
+      lyricsDirs: [workspace.audioDir],
+      videoDirs: [videoDir],
+      webdavSources: [source],
+      webdavCacheDir: workspace.cacheDir
+    });
+    await indexer.index();
+    const db = new Database(workspace.dbPath, { readonly: true });
+    try {
+      const row = db
+        .prepare(
+          `SELECT source_id, text_source_id, media_path, remote_text_path
+           FROM song_state WHERE song_id = 'video:Show/01'`
+        )
+        .get() as {
+        source_id: string | null;
+        text_source_id: string;
+        media_path: string;
+        remote_text_path: string;
+      };
+      assert.equal(row.source_id, null);
+      assert.equal(row.text_source_id, source.id);
+      assert.equal(row.media_path, path.join(videoDir, 'Show', '01.mkv'));
+      assert.equal(row.remote_text_path, '/字幕/Show/01.ja.ass');
+    } finally {
+      db.close();
+    }
+  } finally {
+    await fixture.close();
+    await rm(workspace.root, { recursive: true, force: true });
+  }
+});
+
+test('跨来源组合：视频与字幕来自不同 WebDAV 来源', async () => {
+  const fixture = await startFixtureWebDavServer({ username: USER, password: PASS });
+  const workspace = await makeWorkspace();
+  try {
+    fixture.setFile('/视频源/Show/09.mkv', Buffer.from('dummy-video'), { etag: '"ep-09"' });
+    fixture.setFile(
+      '/字幕源/Show/09.ja.ass',
+      '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,跨源字幕\n',
+      { etag: '"sub-09"' }
+    );
+    const videoSource = {
+      id: 'source-video-only',
+      label: 'Video only',
+      baseUrl: fixture.baseUrl,
+      username: USER,
+      password: PASS,
+      roots: [{ remotePath: '/视频源', enabled: true, roles: ['video'] }]
+    };
+    const subtitleSource = {
+      id: 'source-subtitle-only',
+      label: 'Subtitle only',
+      baseUrl: fixture.baseUrl,
+      username: USER,
+      password: PASS,
+      roots: [{ remotePath: '/字幕源', enabled: true, roles: ['subtitle'] }]
+    };
+    const indexer = new SqliteIndexer({
+      dbPath: workspace.dbPath,
+      audioDirs: [workspace.audioDir],
+      lyricsDirs: [workspace.audioDir],
+      webdavSources: [videoSource, subtitleSource],
+      webdavCacheDir: workspace.cacheDir
+    });
+    await indexer.index();
+    const db = new Database(workspace.dbPath, { readonly: true });
+    try {
+      const row = db
+        .prepare(
+          `SELECT source_id, text_source_id FROM song_state
+           WHERE song_id = 'video:webdav:source-video-only:视频源/Show/09'`
+        )
+        .get() as { source_id: string; text_source_id: string };
+      assert.equal(row.source_id, videoSource.id);
+      assert.equal(row.text_source_id, subtitleSource.id);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await fixture.close();
+    await rm(workspace.root, { recursive: true, force: true });
+  }
+});
+
+test('显式移除纯字幕来源：本地视频条目随 text_source_id 一并删除', async () => {
+  const fixture = await startFixtureWebDavServer({ username: USER, password: PASS });
+  const workspace = await makeWorkspace();
+  const videoDir = path.join(workspace.root, 'local-videos');
+  try {
+    await mkdir(path.join(videoDir, 'Show'), { recursive: true });
+    await writeFile(path.join(videoDir, 'Show', '05.mkv'), Buffer.from('dummy-video'));
+    fixture.setFile(
+      '/字幕/Show/05.ja.ass',
+      '[Script Info]\nScriptType: v4.00+\n\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:01.00,0:00:03.00,Default,,0,0,0,,远端字幕\n',
+      { etag: '"remote-sub-05"' }
+    );
+    const source = {
+      id: 'source-subtitle-remove',
+      label: 'Subtitle only',
+      baseUrl: fixture.baseUrl,
+      username: USER,
+      password: PASS,
+      roots: [{ remotePath: '/字幕', enabled: true, roles: ['subtitle'] }]
+    };
+    const indexer = new SqliteIndexer({
+      dbPath: workspace.dbPath,
+      audioDirs: [workspace.audioDir],
+      lyricsDirs: [workspace.audioDir],
+      videoDirs: [videoDir],
+      webdavSources: [source],
+      webdavCacheDir: workspace.cacheDir
+    });
+    await indexer.index();
+
+    const removed = await deleteWebDavSource(workspace.dbPath, source.id);
+    assert.equal(removed.songs, 1);
+    const db = new Database(workspace.dbPath, { readonly: true });
+    try {
+      assert.equal((db.prepare('SELECT COUNT(*) AS n FROM song_state').get() as { n: number }).n, 0);
+      assert.equal((db.prepare('SELECT COUNT(*) AS n FROM song_lyrics').get() as { n: number }).n, 0);
+    } finally {
+      db.close();
+    }
+  } finally {
+    await fixture.close();
     await rm(workspace.root, { recursive: true, force: true });
   }
 });

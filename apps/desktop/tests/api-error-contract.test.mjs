@@ -4,7 +4,7 @@
  * 收敛前每个 composable 自己写 `payload.error || '默认文案'`；收敛后统一走 `ApiError.detail`
  * 与 `apiErrorMessage`。本测试钉住两者之间**必须逐字等价**的不变量 —— 尤其是「没有服务端
  * 文案时，不得把『（HTTP 400）』这个尾巴漏给用户」，以及 `apps/desktop/AGENTS.md` 要求的
- * 「六条曲库路径错误文案逐字不变」。
+ * 「曲库路径错误文案逐字不变」。
  *
  * 环境无关：纯函数，不触网、不触库、不需要 Electron。
  */
@@ -16,14 +16,15 @@ import { getSongAudioUrl } from '../src/renderer/utils/audioUrl.ts';
 import { getSongVideoUrl } from '../src/renderer/utils/mediaUrl.ts';
 import { getSongCoverUrl } from '../src/renderer/utils/coverUrl.ts';
 
-/** `workspaceConfig.validateLibraryPaths` 的六条文案（前端契约，逐字）。 */
+/** `workspaceConfig.validateLibraryPaths` 的七条文案（前端契约，逐字）。 */
 const LIBRARY_PATH_MESSAGES = [
   '至少需要一个音频文件夹',
   '至少需要一个歌词文件夹',
   '音频路径必须是绝对路径: relative-not-abs',
   '歌词路径必须是绝对路径: relative-not-abs',
   '歌词目录中未检测到 .lrc 歌词文件',
-  '视频路径必须是绝对路径: relative-not-abs'
+  '视频路径必须是绝对路径: relative-not-abs',
+  '字幕路径必须是绝对路径: relative-not-abs'
 ];
 
 test('ApiError 有 detail 时 message 就是 detail 本身，不拼任何前缀', () => {
@@ -39,7 +40,7 @@ test('ApiError 无 detail 时 detail 为 null，调用点据此回落到自己�
   assert.equal(new ApiError('更新路径失败（HTTP 500）', 500).detail, null);
 });
 
-test('六条曲库路径文案经 useSettings 的映射后逐字不变', () => {
+test('曲库路径文案经 useSettings 的映射后逐字不变', () => {
   for (const message of LIBRARY_PATH_MESSAGES) {
     // useSettings.applyLibraryPath 的 catch：`更新失败: ${apiErrorMessage(e, '更新路径失败')}`
     const displayed = `更新失败: ${apiErrorMessage(new ApiError(message, 400, message), '更新路径失败')}`;

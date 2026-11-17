@@ -360,6 +360,7 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
         'first_seen_at',
         'media_kind',
         'source_id',
+        'text_source_id',
         'remote_text_path',
         'media_etag',
         'media_last_modified',

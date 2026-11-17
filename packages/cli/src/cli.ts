@@ -69,6 +69,7 @@ async function readWorkspaceSettings(root: string): Promise<{
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
+  subtitleDirs?: string[];
   webdavSources?: unknown[];
   dictionaryDbPath?: string;
   tokenizerDictionary?: TokenizerDictionarySettings;
@@ -80,6 +81,7 @@ async function readWorkspaceSettings(root: string): Promise<{
       audioDirs?: string[];
       lyricsDirs?: string[];
       videoDirs?: string[];
+      subtitleDirs?: string[];
       webdavSources?: unknown[];
       dictionaryDbPath?: string;
       tokenizerDictionary?: TokenizerDictionarySettings;
@@ -187,7 +189,7 @@ async function assertCliWebDavUnsupported(command: string): Promise<void> {
   const settings = await readWorkspaceSettings(root);
   if ((settings.webdavSources?.length ?? 0) > 0) {
     throw new Error(
-      `CLI ${command} 暂不支持 WebDAV 视频来源；请先移除 settings.json 中的 webdavSources，或改用桌面端索引。`
+      `CLI ${command} 暂不支持 WebDAV 来源（视频 / 字幕）；请先移除 settings.json 中的 webdavSources，或改用桌面端索引。`
     );
   }
 }
@@ -339,7 +341,7 @@ async function handleRebuild(): Promise<void> {
   await assertCliWebDavUnsupported('rebuild');
   // 两阶段入库（ADR-0007）：rebuild 不加载分词引擎，
   // 真实 token 由后台 enrich-tokens 补充。
-  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
@@ -347,6 +349,7 @@ async function handleRebuild(): Promise<void> {
     audioDirs,
     lyricsDirs,
     videoDirs,
+    subtitleDirs,
     // 重建要按用户选中的词典建库（期望值），并由子进程环境变量与主进程对齐（ADR-0020）。
     jaDictKind: await resolveJaDictKindForBuild(),
     zhDictKind: await resolveZhDictKindForBuild(),
@@ -364,7 +367,7 @@ async function handleRebuild(): Promise<void> {
 async function handleIndex(): Promise<void> {
   await assertCliWebDavUnsupported('index');
   // 两阶段入库（ADR-0007）：index 不加载分词引擎。
-  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
@@ -372,6 +375,7 @@ async function handleIndex(): Promise<void> {
     audioDirs,
     lyricsDirs,
     videoDirs,
+    subtitleDirs,
     // 本阶段不跑引擎，但会按含词典标识的键读写 line_token_cache；键必须与
     // 第二阶段的 enrich-tokens 对齐，否则缓存永远不命中（ADR-0020）。
     jaDictKind: await resolveJaDictKindForBuild(),
@@ -398,7 +402,7 @@ async function handleEnrichTokens(): Promise<void> {
     jaDictKind,
     zhDictKind
   });
-  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   console.log('加载分词引擎 (lindera native, worker)...');
@@ -410,6 +414,7 @@ async function handleEnrichTokens(): Promise<void> {
     audioDirs,
     lyricsDirs,
     videoDirs,
+    subtitleDirs,
     analyzer,
     // analyzer 用的是这个词典，缓存键必须一致，否则每轮都重新分词。
     jaDictKind,
@@ -434,7 +439,7 @@ async function handleEnrichTokens(): Promise<void> {
 
 async function handleBackfillDurations(): Promise<void> {
   await assertCliWebDavUnsupported('backfill-durations');
-  const { dbPath, audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  const { dbPath, audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
   await mkdir(path.dirname(dbPath), { recursive: true });
 
   const indexer = new SqliteIndexer({
@@ -442,6 +447,7 @@ async function handleBackfillDurations(): Promise<void> {
     audioDirs,
     lyricsDirs,
     videoDirs,
+    subtitleDirs,
     ...resolveIndexerConcurrency(),
     commitEverySongs: Number(process.env.OKASHI_COMMIT_EVERY_SONGS || '100')
   });

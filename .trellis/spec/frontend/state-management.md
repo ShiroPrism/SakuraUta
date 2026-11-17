@@ -116,6 +116,20 @@ const isSearching = ref(false);
 - API contract changes must co-evolve with renderer typings.
 - Playback and lyrics state updates must preserve ordering assumptions validated in prior changelog milestones.
 
+### Nested refs and root-component HMR
+
+- Vue templates only auto-unwrap **top-level** setup refs. A ref returned inside a composable object
+  (`tokenizationSync.metadataPinnedTokenLineTime`) is still a `Ref` when bound directly as a prop;
+  hoist it to a top-level const before binding:
+  `const tokenizationPinnedLineTime = tokenizationSync.metadataPinnedTokenLineTime;`.
+- `App.vue` is the root component. Its HMR uses a controlled full reload
+  (`import.meta.hot.accept(() => window.location.reload())`) because replacing the root setup while
+  keeping the old DOM/side effects can produce two live App instances and split event handlers from
+  visible state. `main.ts` also unmounts an existing `#app.__vue_app__` and registers
+  `import.meta.hot.dispose`.
+- A clean dev session must have zero app-origin Vue warnings. The Electron dev CSP warning
+  (`Insecure Content-Security-Policy`) is expected environment noise, not an app-origin warning.
+
 ### Library revision is dual-domain
 
 `library-index-updated` carries `revision` (catalog) and `tokenRevision` (tokens), plus a single

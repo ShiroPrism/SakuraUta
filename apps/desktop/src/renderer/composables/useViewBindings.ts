@@ -512,6 +512,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           lyricsDirs: settings.settingsLyricsDirs.value,
           // 视频目录（媒体库分区的输入面）
           videoDirs: settings.settingsVideoDirs.value,
+          subtitleDirs: settings.settingsSubtitleDirs.value,
           webdavSources: settings.settingsWebDavSources.value,
           persistedWebdavSources: settings.persistedWebDavSources.value,
           libraryDirty: settings.libraryDraftDirty.value,
@@ -540,6 +541,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onRemoveLyricsDir: settings.removeLyricsDir,
           onBrowseVideoDir: settings.browseVideoDir,
           onRemoveVideoDir: settings.removeVideoDir,
+          onBrowseSubtitleDir: settings.browseSubtitleDir,
+          onRemoveSubtitleDir: settings.removeSubtitleDir,
           onUpdateWebdavSources: settings.updateWebDavSources,
           onRemoveWebdavSource: settings.removeWebDavSource,
           onApplySearchHistoryLimit: search.applySearchHistoryLimit,

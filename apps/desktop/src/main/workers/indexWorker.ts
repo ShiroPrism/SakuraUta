@@ -69,6 +69,7 @@ export interface IndexWorkerRequest {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
+  subtitleDirs: string[];
   webdavSources?: WebDavScanSource[];
   /** 日语分词词典 id（ADR-0020）：索引族一律用**期望值**，由主进程解析后传入。 */
   jaDictKind: string;
@@ -236,6 +237,7 @@ function baseOptions(): ConstructorParameters<typeof SqliteIndexer>[0] {
     audioDirs: request.audioDirs,
     lyricsDirs: request.lyricsDirs,
     videoDirs: request.videoDirs,
+    subtitleDirs: request.subtitleDirs,
     webdavSources: request.webdavSources,
     jaDictKind: request.jaDictKind,
     zhDictKind: request.zhDictKind,

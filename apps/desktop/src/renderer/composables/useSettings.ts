@@ -27,6 +27,7 @@ interface LoadSettingsPayload {
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
+  subtitleDirs?: string[];
   webdavSources?: WebDavSourceView[];
   /** TTS 设置（settings.json `tts` 节的归一化形状），随 `/api/settings` 一并下发。 */
   tts?: TtsSettings;
@@ -62,6 +63,7 @@ interface UpdateLibraryPayload {
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
+  subtitleDirs?: string[];
   webdavSources?: WebDavSourceView[];
 }
 
@@ -90,19 +92,25 @@ function normalizeWebDavSources(value: unknown): WebDavSourceView[] {
     ) {
       return [];
     }
-    const roots = source.roots.flatMap((root) =>
-      typeof root === 'object' &&
-      root !== null &&
-      typeof (root as { remotePath?: unknown }).remotePath === 'string' &&
-      typeof (root as { enabled?: unknown }).enabled === 'boolean'
-        ? [
-            {
-              remotePath: String((root as { remotePath: string }).remotePath),
-              enabled: Boolean((root as { enabled: boolean }).enabled)
-            }
-          ]
-        : []
-    );
+    const roots = source.roots.flatMap((root) => {
+      if (
+        typeof root !== 'object' ||
+        root === null ||
+        typeof (root as { remotePath?: unknown }).remotePath !== 'string' ||
+        typeof (root as { enabled?: unknown }).enabled !== 'boolean' ||
+        !Array.isArray((root as { roles?: unknown }).roles) ||
+        !(root as { roles: unknown[] }).roles.every((role) => role === 'video' || role === 'subtitle')
+      ) {
+        return [];
+      }
+      return [
+        {
+          remotePath: String((root as { remotePath: string }).remotePath),
+          enabled: Boolean((root as { enabled: boolean }).enabled),
+          roles: (root as { roles: Array<'video' | 'subtitle'> }).roles
+        }
+      ];
+    });
     return [
       {
         id: source.id,
@@ -177,6 +185,7 @@ export function useSettings(options: UseSettingsOptions) {
    * 「至少一个」的校验刻意不同（见 applyLibraryPath）。
    */
   const settingsVideoDirs = ref<string[]>([]);
+  const settingsSubtitleDirs = ref<string[]>([]);
   const settingsWebDavSources = ref<WebDavSourceView[]>([]);
   const persistedWebDavSources = ref<WebDavSourceView[]>([]);
   const removedWebDavSourceIds = ref<string[]>([]);
@@ -256,6 +265,9 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.videoDirs)) {
         settingsVideoDirs.value = payload.videoDirs.filter((v) => typeof v === 'string' && v.trim());
       }
+      if (Array.isArray(payload.subtitleDirs)) {
+        settingsSubtitleDirs.value = payload.subtitleDirs.filter((v) => typeof v === 'string' && v.trim());
+      }
       settingsWebDavSources.value = normalizeWebDavSources(payload.webdavSources);
       persistedWebDavSources.value = cloneWebDavSources(settingsWebDavSources.value);
       removedWebDavSourceIds.value = [];
@@ -302,6 +314,7 @@ export function useSettings(options: UseSettingsOptions) {
 
     // 视频目录可以为空（不扫视频）；只有非空时才由后端校验「绝对路径 + 可访问」。
     const videoDirs = settingsVideoDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
+    const subtitleDirs = settingsSubtitleDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
     const webdavSources = settingsWebDavSources.value.map((source) => ({
       id: source.id,
       label: source.label,
@@ -318,6 +331,7 @@ export function useSettings(options: UseSettingsOptions) {
         audioDirs,
         lyricsDirs,
         videoDirs,
+        subtitleDirs,
         webdavSources,
         removedWebdavSourceIds: removedWebDavSourceIds.value
       });
@@ -331,6 +345,9 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.videoDirs)) {
         settingsVideoDirs.value = payload.videoDirs;
       }
+      if (Array.isArray(payload.subtitleDirs)) {
+        settingsSubtitleDirs.value = payload.subtitleDirs;
+      }
       if (Array.isArray(payload.webdavSources)) {
         settingsWebDavSources.value = normalizeWebDavSources(payload.webdavSources);
       }
@@ -340,7 +357,7 @@ export function useSettings(options: UseSettingsOptions) {
       options.persistUiSettings();
       libraryDraftDirty.value = false;
     } catch (updateError) {
-      // `apiErrorMessage` 取到的正是 `validateLibraryPaths` 那六条曲库路径文案
+      // `apiErrorMessage` 取到的正是 `validateLibraryPaths` 的曲库路径文案
       // （400 + `{error}`，前端契约，逐字不变）；没有服务端文案时回落 '更新路径失败'，
       // 与收敛前 `throw new Error(payload.error || '更新路径失败')` 等价。
       options.setError(`更新失败: ${apiErrorMessage(updateError, '更新路径失败')}`);
@@ -418,6 +435,28 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
+  const browseSubtitleDir = async () => {
+    if (isRebuilding.value) {
+      return;
+    }
+
+    if (!window.okashi?.pickLibraryDirectory) {
+      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
+      return;
+    }
+
+    try {
+      const selectedPath = await window.okashi.pickLibraryDirectory();
+      if (selectedPath) {
+        settingsSubtitleDirs.value = [...settingsSubtitleDirs.value, selectedPath];
+        libraryDraftDirty.value = true;
+        options.persistUiSettings();
+      }
+    } catch (pickError) {
+      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
+    }
+  };
+
   const removeAudioDir = (index: number) => {
     settingsAudioDirs.value = settingsAudioDirs.value.filter((_, i) => i !== index);
     libraryDraftDirty.value = true;
@@ -432,6 +471,12 @@ export function useSettings(options: UseSettingsOptions) {
 
   const removeVideoDir = (index: number) => {
     settingsVideoDirs.value = settingsVideoDirs.value.filter((_, i) => i !== index);
+    libraryDraftDirty.value = true;
+    options.persistUiSettings();
+  };
+
+  const removeSubtitleDir = (index: number) => {
+    settingsSubtitleDirs.value = settingsSubtitleDirs.value.filter((_, i) => i !== index);
     libraryDraftDirty.value = true;
     options.persistUiSettings();
   };
@@ -500,6 +545,7 @@ export function useSettings(options: UseSettingsOptions) {
     settingsAudioDirs,
     settingsLyricsDirs,
     settingsVideoDirs,
+    settingsSubtitleDirs,
     settingsWebDavSources,
     persistedWebDavSources,
     libraryDraftDirty,
@@ -514,9 +560,11 @@ export function useSettings(options: UseSettingsOptions) {
     browseAudioDir,
     browseLyricsDir,
     browseVideoDir,
+    browseSubtitleDir,
     removeAudioDir,
     removeLyricsDir,
     removeVideoDir,
+    removeSubtitleDir,
     updateWebDavSources,
     removeWebDavSource,
     loadBackendSettings,

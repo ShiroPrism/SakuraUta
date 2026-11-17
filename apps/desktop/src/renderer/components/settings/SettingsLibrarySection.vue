@@ -1,7 +1,7 @@
 <template>
   <SettingsSectionFrame
     title="媒体库"
-    description="配置本地音频、歌词、视频扫描根与 WebDAV 视频来源；修改后统一保存并重建索引。"
+    description="配置本地音频、歌词、视频、字幕扫描根与 WebDAV 来源；修改后统一保存并重建索引。"
   >
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
@@ -38,10 +38,10 @@
       <header class="px-5 pt-4">
         <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">本地视频文件夹</h3>
         <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
-          仅入库带同目录树外挂字幕（.ass / .srt）的 .mkv / .mp4。
+          仅入库带外挂字幕（.ass / .srt）的 .mkv / .mp4；字幕可来自视频同目录或独立字幕文件夹。
         </p>
       </header>
-      <div class="px-5 pt-4 pb-5">
+      <div class="grid gap-5 px-5 pt-4 pb-5 lg:grid-cols-2">
         <DirectoryRootList
           title="视频根目录"
           description="只扫描这些目录及其子目录。"
@@ -51,6 +51,16 @@
           :is-rebuilding="isRebuilding"
           :on-add="browseVideoDir"
           :on-remove="removeVideoDir"
+        />
+        <DirectoryRootList
+          title="字幕文件夹"
+          description="独立字幕根；为空时仍会读取视频根内的同目录字幕。"
+          :dirs="subtitleDirList"
+          empty-text="尚未添加独立字幕文件夹；视频同目录字幕仍会参与配对。"
+          :icon="FileText"
+          :is-rebuilding="isRebuilding"
+          :on-add="browseSubtitleDir"
+          :on-remove="removeSubtitleDir"
         />
       </div>
     </section>
@@ -84,6 +94,7 @@ interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs?: string[];
+  subtitleDirs?: string[];
   webdavSources?: WebDavSourceView[];
   persistedWebdavSources?: WebDavSourceView[];
   isRebuilding: boolean;
@@ -95,6 +106,8 @@ interface Props {
   onRemoveLyricsDir: (index: number) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
+  onBrowseSubtitleDir?: () => void;
+  onRemoveSubtitleDir?: (index: number) => void;
   onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
   onRemoveWebdavSource?: (sourceId: string) => void;
 }
@@ -102,14 +115,18 @@ interface Props {
 const props = defineProps<Props>();
 
 const videoDirList = computed(() => props.videoDirs ?? []);
+const subtitleDirList = computed(() => props.subtitleDirs ?? []);
 const browseVideoDir = () => props.onBrowseVideoDir?.();
 const removeVideoDir = (index: number) => props.onRemoveVideoDir?.(index);
+const browseSubtitleDir = () => props.onBrowseSubtitleDir?.();
+const removeSubtitleDir = (index: number) => props.onRemoveSubtitleDir?.(index);
 
 const librarySummary = computed(() => {
   const parts = [
     `${props.audioDirs.length} 个音频文件夹`,
     `${props.lyricsDirs.length} 个歌词文件夹`,
-    `${videoDirList.value.length} 个视频文件夹`
+    `${videoDirList.value.length} 个视频文件夹`,
+    `${subtitleDirList.value.length} 个字幕文件夹`
   ];
   if ((props.webdavSources?.length ?? 0) > 0) {
     parts.push(`${props.webdavSources?.length} 个 WebDAV 来源`);

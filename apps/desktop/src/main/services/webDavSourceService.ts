@@ -5,6 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { safeStorage } from 'electron';
 import {
   isWebDavSource,
+  isWebDavRootRole,
   normalizeWebDavBaseUrl,
   normalizeWebDavRemotePath,
   normalizeWebDavSourceId,
@@ -92,19 +93,29 @@ function normalizeStoredSource(value: unknown): WebDavSource | null {
     if (!label) {
       return null;
     }
-    const seen = new Set<string>();
-    const roots = value.roots.flatMap((root) => {
+    const rootsByPath = new Map<string, { enabled: boolean; roles: Set<'video' | 'subtitle'> }>();
+    for (const root of value.roots) {
       try {
         const remotePath = normalizeWebDavRemotePath(root.remotePath);
-        if (seen.has(remotePath)) {
-          return [];
+        const existing = rootsByPath.get(remotePath);
+        const record = existing ?? { enabled: Boolean(root.enabled), roles: new Set<'video' | 'subtitle'>() };
+        for (const role of root.roles) {
+          if (role === 'video' || role === 'subtitle') {
+            record.roles.add(role);
+          }
         }
-        seen.add(remotePath);
-        return [{ remotePath, enabled: root.enabled }];
+        if (record.roles.size > 0) {
+          rootsByPath.set(remotePath, record);
+        }
       } catch {
-        return [];
+        // ignore invalid root
       }
-    });
+    }
+    const roots = [...rootsByPath.entries()].map(([remotePath, record]) => ({
+      remotePath,
+      enabled: record.enabled,
+      roles: [...record.roles]
+    }));
     if (roots.length === 0) {
       return null;
     }
@@ -221,20 +232,29 @@ export async function prepareSourcesForSave(
     if (!Array.isArray(input.roots)) {
       throw new WebDavValidationError(`WebDAV 来源「${label}」缺少根目录`);
     }
-    const seenRoots = new Set<string>();
-    const roots = input.roots.map((root) => {
+    const rootsByPath = new Map<string, { enabled: boolean; roles: Set<'video' | 'subtitle'> }>();
+    for (const root of input.roots) {
+      if (!Array.isArray(root.roles) || root.roles.length === 0 || !root.roles.every(isWebDavRootRole)) {
+        throw new WebDavValidationError(`WebDAV 来源「${label}」的根目录缺少有效角色`);
+      }
       let remotePath: string;
       try {
         remotePath = normalizeWebDavRemotePath(root.remotePath);
       } catch (error) {
         throw new WebDavValidationError(error instanceof Error ? error.message : 'WebDAV 根目录无效');
       }
-      if (seenRoots.has(remotePath)) {
-        throw new WebDavValidationError(`WebDAV 根目录重复: ${remotePath}`);
+      const existing = rootsByPath.get(remotePath);
+      const record = existing ?? { enabled: Boolean(root.enabled), roles: new Set<'video' | 'subtitle'>() };
+      for (const role of root.roles) {
+        record.roles.add(role);
       }
-      seenRoots.add(remotePath);
-      return { remotePath, enabled: Boolean(root.enabled) };
-    });
+      rootsByPath.set(remotePath, record);
+    }
+    const roots = [...rootsByPath.entries()].map(([remotePath, record]) => ({
+      remotePath,
+      enabled: record.enabled,
+      roles: [...record.roles]
+    }));
     if (!roots.some((root) => root.enabled)) {
       throw new WebDavValidationError(`WebDAV 来源「${label}」至少需要一个启用的根目录`);
     }
@@ -370,9 +390,14 @@ export async function preflightSource(sourceId: string): Promise<WebDavSourceSta
   for (const root of source.roots.filter((item) => item.enabled)) {
     try {
       await client.stat(root.remotePath);
-      roots.push({ remotePath: root.remotePath, ok: true });
+      roots.push({ remotePath: root.remotePath, roles: [...root.roles], ok: true });
     } catch (error) {
-      roots.push({ remotePath: root.remotePath, ok: false, message: webDavErrorMessage(error) });
+      roots.push({
+        remotePath: root.remotePath,
+        roles: [...root.roles],
+        ok: false,
+        message: webDavErrorMessage(error)
+      });
     }
   }
   const failed = roots.filter((root) => !root.ok);

@@ -25,6 +25,7 @@ import {
 let runtimeAudioDirs: string[] | null = null;
 let runtimeLyricsDirs: string[] | null = null;
 let runtimeVideoDirs: string[] | null = null;
+let runtimeSubtitleDirs: string[] | null = null;
 
 export async function findWorkspaceRoot(startDir: string): Promise<string> {
   const configuredRoot = process.env.OKASHI_APP_ROOT?.trim();
@@ -110,8 +111,10 @@ export interface SettingsJson {
    * 此时扫描路径、耗时与结果与引入视频前完全一致（父 design §6 兼容性要求）。
    */
   videoDirs?: string[];
+  /** 独立字幕文件夹；缺省为空，不复制 videoDirs。视频同目录字幕由扫描器兜底。 */
+  subtitleDirs?: string[];
   /**
-   * WebDAV 视频来源（ADR-0062）。密码不在 settings.json；只用 safeStorage 加密文件。
+   * WebDAV 来源（ADR-0062 / ADR-0065）：根带视频 / 字幕角色。密码不在 settings.json；只用 safeStorage 加密文件。
    */
   webdavSources?: WebDavSource[];
   dictionaryDbPath?: string;
@@ -160,17 +163,23 @@ export async function patchSettingsJson(root: string, patch: Partial<SettingsJso
  */
 export async function saveSettingsJson(
   root: string,
-  audioDirs: string[],
-  lyricsDirs: string[],
-  videoDirs?: string[],
-  webdavSources?: WebDavSource[]
-): Promise<void> {
-  const patch: Partial<SettingsJson> = { audioDirs, lyricsDirs };
-  if (videoDirs !== undefined) {
-    patch.videoDirs = videoDirs;
+  paths: {
+    audioDirs: string[];
+    lyricsDirs: string[];
+    videoDirs?: string[];
+    subtitleDirs?: string[];
+    webdavSources?: WebDavSource[];
   }
-  if (webdavSources !== undefined) {
-    patch.webdavSources = webdavSources;
+): Promise<void> {
+  const patch: Partial<SettingsJson> = { audioDirs: paths.audioDirs, lyricsDirs: paths.lyricsDirs };
+  if (paths.videoDirs !== undefined) {
+    patch.videoDirs = paths.videoDirs;
+  }
+  if (paths.subtitleDirs !== undefined) {
+    patch.subtitleDirs = paths.subtitleDirs;
+  }
+  if (paths.webdavSources !== undefined) {
+    patch.webdavSources = paths.webdavSources;
   }
   await patchSettingsJson(root, patch);
 }
@@ -412,16 +421,25 @@ export async function getWorkspacePaths(): Promise<ResolvedWorkspacePaths> {
     runtime: {
       audioDirs: runtimeAudioDirs,
       lyricsDirs: runtimeLyricsDirs,
-      videoDirs: runtimeVideoDirs
+      videoDirs: runtimeVideoDirs,
+      subtitleDirs: runtimeSubtitleDirs
     }
   });
 }
 
-export function setRuntimeLibraryPaths(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): void {
+export function setRuntimeLibraryPaths(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs?: string[],
+  subtitleDirs?: string[]
+): void {
   runtimeAudioDirs = audioDirs;
   runtimeLyricsDirs = lyricsDirs;
   if (videoDirs !== undefined) {
     runtimeVideoDirs = videoDirs;
+  }
+  if (subtitleDirs !== undefined) {
+    runtimeSubtitleDirs = subtitleDirs;
   }
 }
 
@@ -466,8 +484,9 @@ export async function validateLibraryPaths(input: {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
+  subtitleDirs: string[];
 }): Promise<LibraryPathValidation> {
-  const { audioDirs, lyricsDirs, videoDirs } = input;
+  const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = input;
 
   if (audioDirs.length === 0) {
     return { ok: false, message: '至少需要一个音频文件夹' };
@@ -505,6 +524,14 @@ export async function validateLibraryPaths(input: {
   for (const dir of videoDirs) {
     if (!path.isAbsolute(dir)) {
       return { ok: false, message: `视频路径必须是绝对路径: ${dir}` };
+    }
+    await access(dir);
+  }
+
+  // 字幕目录允许为空：视频功能可以先配目录、后放字幕；同目录字幕由扫描器兜底。
+  for (const dir of subtitleDirs) {
+    if (!path.isAbsolute(dir)) {
+      return { ok: false, message: `字幕路径必须是绝对路径: ${dir}` };
     }
     await access(dir);
   }

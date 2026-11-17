@@ -41,7 +41,7 @@ import { API_BASE } from './apiBase.js';
  * HTTP 层错误。
  *
  * `detail` = 服务端 `{error}` 里的文案。**有 detail 时 `message` 就是它本身**，不拼任何前缀 ——
- * 因为多处 UI 直接展示 `message`，而 `workspaceConfig.validateLibraryPaths` 的六条曲库路径
+ * 因为多处 UI 直接展示 `message`，而 `workspaceConfig.validateLibraryPaths` 的曲库路径
  * 文案是前端契约（该文件 `:259` 明写「逐条错误文案是前端契约，不得改动」）。拼前缀会让它们失真。
  *
  * 读不到 `{error}` 时 `detail` 为 `null`，`message` 回落 `${label}失败（HTTP n）`。

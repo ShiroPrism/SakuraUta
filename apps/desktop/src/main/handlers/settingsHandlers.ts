@@ -39,7 +39,12 @@ export interface SettingsGetContext {
    * `videoDirs` 是可选的：接线层（`main/server/apiServer.ts`）尚未透传时，
    * 这里按空数组回给界面，而不是让类型不成立（见 C1 报告的接线项）。
    */
-  getWorkspacePaths: () => Promise<{ audioDirs: string[]; lyricsDirs: string[]; videoDirs?: string[] }>;
+  getWorkspacePaths: () => Promise<{
+    audioDirs: string[];
+    lyricsDirs: string[];
+    videoDirs?: string[];
+    subtitleDirs?: string[];
+  }>;
   /** TTS 设置（settings.json `tts` 节归一化形状）；随 `/api/settings` 一并下发。 */
   getTtsSettings: () => Promise<TtsSettings>;
   getWebDavSources: () => Promise<WebDavSourceView[]>;
@@ -87,6 +92,7 @@ export interface SettingsLibraryContext {
     audioDirs: string[];
     lyricsDirs: string[];
     videoDirs: string[];
+    subtitleDirs: string[];
     webdavSources?: WebDavSourceInput[];
     removedWebdavSourceIds: string[];
   }) => Promise<void>;
@@ -102,7 +108,7 @@ export async function handleSettingsGetRequest(
   }
 
   try {
-    const { audioDirs, lyricsDirs, videoDirs } = await ctx.getWorkspacePaths();
+    const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await ctx.getWorkspacePaths();
     const tts = await ctx.getTtsSettings();
     const webdavSources = await ctx.getWebDavSources();
     const snap = ctx.getStatusSnapshot();
@@ -113,6 +119,7 @@ export async function handleSettingsGetRequest(
         lyricsDirs,
         // 未配视频目录时回空数组（开关关闭态），界面据此渲染空列表
         videoDirs: videoDirs ?? [],
+        subtitleDirs: subtitleDirs ?? [],
         webdavSources,
         tts,
         rebuildInProgress: snap.rebuildInProgress,
@@ -193,22 +200,30 @@ export async function handleSettingsLibraryRequest(
     const audioDirs = normalizeDirs(body.audioDirs);
     const lyricsDirs = normalizeDirs(body.lyricsDirs);
     const videoDirs = normalizeDirs(body.videoDirs);
+    const subtitleDirs = normalizeDirs(body.subtitleDirs);
     const webdavSources = Array.isArray(body.webdavSources) ? (body.webdavSources as WebDavSourceInput[]) : undefined;
     const removedWebdavSourceIds = normalizeDirs(body.removedWebdavSourceIds);
 
-    // 策略（非空 / 绝对路径 / 可访问 / 歌词目录须含 .lrc / 视频目录豁免）在 service 侧；
-    // 逐条文案是前端契约，见 `validateLibraryPaths`。
-    const validation = await validateLibraryPaths({ audioDirs, lyricsDirs, videoDirs });
+    // 策略（非空 / 绝对路径 / 可访问 / 歌词目录须含 .lrc / 视频与字幕目录只校验可访问）
+    // 在 service 侧；逐条文案是前端契约，见 `validateLibraryPaths`。
+    const validation = await validateLibraryPaths({ audioDirs, lyricsDirs, videoDirs, subtitleDirs });
     if (!validation.ok) {
       res.writeHead(400);
       res.end(JSON.stringify({ error: validation.message }));
       return true;
     }
 
-    await ctx.requestRebuild({ audioDirs, lyricsDirs, videoDirs, webdavSources, removedWebdavSourceIds });
+    await ctx.requestRebuild({
+      audioDirs,
+      lyricsDirs,
+      videoDirs,
+      subtitleDirs,
+      webdavSources,
+      removedWebdavSourceIds
+    });
 
     res.writeHead(200);
-    res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs, videoDirs }));
+    res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs, videoDirs, subtitleDirs }));
   } catch (error) {
     if (error instanceof WebDavValidationError) {
       res.writeHead(400);

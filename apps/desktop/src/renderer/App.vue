@@ -845,6 +845,7 @@ const prefs = useUiPreferences({
   normalizeVolumeTrimDb,
   settingsAudioDirs: settings.settingsAudioDirs,
   settingsLyricsDirs: settings.settingsLyricsDirs,
+  settingsSubtitleDirs: settings.settingsSubtitleDirs,
   ankiConnectUrl: settings.ankiConnectUrl,
   ankiDeckName: settings.ankiDeckName,
   ankiNoteType: settings.ankiNoteType

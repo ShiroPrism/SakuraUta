@@ -417,12 +417,13 @@ export async function startInProcessApiServer(): Promise<void> {
 
     const settingsGetCtx: SettingsGetContext = {
       getWorkspacePaths: () =>
-        workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs, videoDirs }) => ({
+        workspaceConfig.getWorkspacePaths().then(({ audioDirs, lyricsDirs, videoDirs, subtitleDirs }) => ({
           audioDirs,
           lyricsDirs,
           // 必须透传：不透传时 GET /api/settings 永远回 `videoDirs: []`，
           // 界面里用户配好的视频目录会在刷新后消失。
-          videoDirs
+          videoDirs,
+          subtitleDirs
         })),
       getTtsSettings: () => workspaceConfig.readTtsSettings(),
       getWebDavSources: () => webDavSourceService.listSources(),

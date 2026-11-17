@@ -3,9 +3,9 @@
     <header class="px-5 pt-4">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">WebDAV 视频来源</h3>
+          <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">WebDAV 来源</h3>
           <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
-            只读、视频优先；密码只保存在主进程安全存储中。
+            只读；视频根与字幕根分开配置，密码只保存在主进程安全存储中。
           </p>
         </div>
         <Button variant="secondary" size="sm" :disabled="isRebuilding" @click="openCreateDialog">
@@ -34,7 +34,8 @@
                 {{ source.baseUrl }}
               </p>
               <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-                {{ source.username || '匿名' }} · {{ enabledRoots(source).length }} 个根目录
+                {{ source.username || '匿名' }} · {{ enabledVideoRoots(source).length }} 个视频根 ·
+                {{ enabledSubtitleRoots(source).length }} 个字幕根
                 {{ source.hasPassword ? '' : ' · 无密码' }}
               </p>
               <p
@@ -100,12 +101,12 @@
       >
         <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 pb-4 pr-14 pt-5 text-left">
           <DialogTitle class="text-[16px] text-[var(--ok-text-primary)]">
-            {{ step === 'browse' ? '选择 WebDAV 视频根目录' : editingSource ? '管理 WebDAV 来源' : '添加 WebDAV 来源' }}
+            {{ step === 'browse' ? '选择 WebDAV 根目录' : editingSource ? '管理 WebDAV 来源' : '添加 WebDAV 来源' }}
           </DialogTitle>
           <DialogDescription class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
             {{
               step === 'browse'
-                ? '依次进入视频目录并加入根目录；扫描只递归已选择且启用的根目录。'
+                ? '依次进入目录并选择角色（视频根 / 字幕根）；同一路径可同时承担两种角色。'
                 : '支持 OpenList / AList 的 Basic Auth WebDAV。URL 中不要填写用户名或密码。'
             }}
           </DialogDescription>
@@ -211,17 +212,31 @@
             <div class="flex items-center justify-between gap-3">
               <div class="min-w-0">
                 <p class="truncate text-xs text-[var(--ok-text-muted)]" :title="currentPath">当前：{{ currentPath }}</p>
-                <p class="text-xs text-[var(--ok-text-muted)]">已选 {{ selectedRoots.length }} 个根目录</p>
+                <p class="text-xs text-[var(--ok-text-muted)]">
+                  已选 {{ selectedRoots.length }} 个根目录（视频 {{ selectedVideoRootCount }} / 字幕
+                  {{ selectedSubtitleRootCount }}）
+                </p>
               </div>
-              <Button
-                variant="secondary"
-                size="sm"
-                :disabled="isBrowsing || selectedRootPaths.has(currentPath)"
-                @click="selectCurrentRoot"
-              >
-                <Check class="size-3.5" />
-                选择此目录
-              </Button>
+              <div class="flex items-center gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  :disabled="isBrowsing || hasRootRole(currentPath, 'video')"
+                  @click="selectCurrentRoot('video')"
+                >
+                  <Check class="size-3.5" />
+                  添加为视频根
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  :disabled="isBrowsing || hasRootRole(currentPath, 'subtitle')"
+                  @click="selectCurrentRoot('subtitle')"
+                >
+                  <Check class="size-3.5" />
+                  添加为字幕根
+                </Button>
+              </div>
             </div>
             <ul v-if="selectedRoots.length > 0" class="mt-2 flex flex-wrap gap-1.5">
               <li
@@ -229,15 +244,22 @@
                 :key="root.remotePath"
                 class="inline-flex max-w-full items-center gap-1 rounded-md bg-[var(--ok-surface-2)] px-2 py-1 text-xs text-[var(--ok-text-primary)]"
               >
-                <span class="max-w-[320px] truncate" :title="root.remotePath">{{ root.remotePath }}</span>
-                <button
-                  type="button"
-                  class="cursor-pointer rounded p-0.5 text-[var(--ok-text-muted)] hover:text-[var(--ok-danger)]"
-                  :aria-label="`移除根目录 ${root.remotePath}`"
-                  @click="toggleRoot(root.remotePath)"
+                <span class="max-w-[260px] truncate" :title="root.remotePath">{{ root.remotePath }}</span>
+                <span
+                  v-for="role in root.roles"
+                  :key="`${root.remotePath}:${role}`"
+                  class="inline-flex items-center gap-0.5 rounded bg-[var(--ok-surface-1)] px-1 text-[10px] text-[var(--ok-text-muted)]"
                 >
-                  <X class="size-3" />
-                </button>
+                  {{ role === 'video' ? '视频' : '字幕' }}
+                  <button
+                    type="button"
+                    class="cursor-pointer rounded p-0.5 hover:text-[var(--ok-danger)]"
+                    :aria-label="`移除${role === 'video' ? '视频' : '字幕'}根 ${root.remotePath}`"
+                    @click="removeRootRole(root.remotePath, role)"
+                  >
+                    <X class="size-2.5" />
+                  </button>
+                </span>
               </li>
             </ul>
           </div>
@@ -344,6 +366,7 @@ interface Props {
 }
 
 type StatusState = 'unknown' | 'draft' | 'checking' | 'ok' | 'unavailable';
+type RootRole = 'video' | 'subtitle';
 
 interface StatusEntry {
   status: StatusState;
@@ -356,7 +379,7 @@ const dialogOpen = ref(false);
 const step = ref<'connection' | 'browse'>('connection');
 const editingSource = ref<WebDavSourceView | null>(null);
 const form = ref({ label: '', baseUrl: '', username: '', password: '' });
-const selectedRoots = ref<Array<{ remotePath: string; enabled: boolean }>>([]);
+const selectedRoots = ref<Array<{ remotePath: string; enabled: boolean; roles: RootRole[] }>>([]);
 const currentPath = ref('/');
 const entries = ref<WebDavDirectoryEntryView[]>([]);
 const isBrowsing = ref(false);
@@ -367,7 +390,12 @@ const connectionOk = ref(false);
 const statusById = ref<Record<string, StatusEntry>>({});
 const removingSourceId = ref('');
 
-const selectedRootPaths = computed(() => new Set(selectedRoots.value.map((root) => root.remotePath)));
+const selectedVideoRootCount = computed(
+  () => selectedRoots.value.filter((root) => root.roles.includes('video')).length
+);
+const selectedSubtitleRootCount = computed(
+  () => selectedRoots.value.filter((root) => root.roles.includes('subtitle')).length
+);
 const sourceSignatures = computed(() =>
   JSON.stringify({
     sources: props.sources.map((source) => [source.id, webDavSourceSignature(source)]),
@@ -418,12 +446,20 @@ function webDavSourceSignature(source: WebDavSourceView): string {
     baseUrl: source.baseUrl,
     username: source.username,
     hasPassword: source.hasPassword,
-    roots: source.roots.map((root) => [root.remotePath, root.enabled])
+    roots: source.roots.map((root) => [root.remotePath, root.enabled, root.roles])
   });
 }
 
 function enabledRoots(source: WebDavSourceView) {
   return source.roots.filter((root) => root.enabled);
+}
+
+function enabledVideoRoots(source: WebDavSourceView) {
+  return enabledRoots(source).filter((root) => root.roles.includes('video'));
+}
+
+function enabledSubtitleRoots(source: WebDavSourceView) {
+  return enabledRoots(source).filter((root) => root.roles.includes('subtitle'));
 }
 
 function resetForm(): void {
@@ -528,14 +564,31 @@ function parentPath(path: string): string {
   return index <= 0 ? '/' : normalized.slice(0, index);
 }
 
-function selectCurrentRoot(): void {
-  if (!selectedRootPaths.value.has(currentPath.value)) {
-    selectedRoots.value = [...selectedRoots.value, { remotePath: currentPath.value, enabled: true }];
-  }
+function hasRootRole(remotePath: string, role: RootRole): boolean {
+  return selectedRoots.value.some((root) => root.remotePath === remotePath && root.roles.includes(role));
 }
 
-function toggleRoot(remotePath: string): void {
-  selectedRoots.value = selectedRoots.value.filter((root) => root.remotePath !== remotePath);
+function selectCurrentRoot(role: RootRole): void {
+  const existing = selectedRoots.value.find((root) => root.remotePath === currentPath.value);
+  if (existing) {
+    if (!existing.roles.includes(role)) {
+      selectedRoots.value = selectedRoots.value.map((root) =>
+        root.remotePath === currentPath.value ? { ...root, roles: [...root.roles, role] } : root
+      );
+    }
+    return;
+  }
+  selectedRoots.value = [...selectedRoots.value, { remotePath: currentPath.value, enabled: true, roles: [role] }];
+}
+
+function removeRootRole(remotePath: string, role: RootRole): void {
+  selectedRoots.value = selectedRoots.value.flatMap((root) => {
+    if (root.remotePath !== remotePath) {
+      return [root];
+    }
+    const roles = root.roles.filter((item) => item !== role);
+    return roles.length > 0 ? [{ ...root, roles }] : [];
+  });
 }
 
 function saveSource(): void {

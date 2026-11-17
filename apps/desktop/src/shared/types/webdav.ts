@@ -1,6 +1,9 @@
+import type { WebDavRootRole } from '@okashi/core';
+
 export interface WebDavSourceRootView {
   remotePath: string;
   enabled: boolean;
+  roles: WebDavRootRole[];
 }
 
 export interface WebDavSourceView {
@@ -56,6 +59,7 @@ export interface WebDavSourceStatusView {
   message: string;
   roots: Array<{
     remotePath: string;
+    roles: WebDavRootRole[];
     ok: boolean;
     message?: string;
   }>;

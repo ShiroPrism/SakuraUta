@@ -8,6 +8,7 @@
             :audio-dirs="audioDirs"
             :lyrics-dirs="lyricsDirs"
             :video-dirs="videoDirs"
+            :subtitle-dirs="subtitleDirs"
             :webdav-sources="webdavSources"
             :persisted-webdav-sources="persistedWebdavSources"
             :is-rebuilding="isRebuilding"
@@ -19,6 +20,8 @@
             :on-remove-lyrics-dir="onRemoveLyricsDir"
             :on-browse-video-dir="onBrowseVideoDir"
             :on-remove-video-dir="onRemoveVideoDir"
+            :on-browse-subtitle-dir="onBrowseSubtitleDir"
+            :on-remove-subtitle-dir="onRemoveSubtitleDir"
             :on-update-webdav-sources="onUpdateWebdavSources"
             :on-remove-webdav-source="onRemoveWebdavSource"
           />
@@ -86,6 +89,7 @@ interface Props {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs?: string[];
+  subtitleDirs?: string[];
   webdavSources?: WebDavSourceView[];
   persistedWebdavSources?: WebDavSourceView[];
   isRebuilding: boolean;
@@ -110,6 +114,8 @@ interface Props {
   onRemoveLyricsDir: (index: number) => void;
   onBrowseVideoDir?: () => void;
   onRemoveVideoDir?: (index: number) => void;
+  onBrowseSubtitleDir?: () => void;
+  onRemoveSubtitleDir?: (index: number) => void;
   onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
   onRemoveWebdavSource?: (sourceId: string) => void;
   onApplySearchHistoryLimit: () => void;

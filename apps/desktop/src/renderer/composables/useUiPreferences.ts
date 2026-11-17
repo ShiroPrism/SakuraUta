@@ -43,6 +43,7 @@ type StoredUiSettings = {
   ttsVolumeTrimDb?: number;
   audioDirs?: string[];
   lyricsDirs?: string[];
+  subtitleDirs?: string[];
   audioPath?: string;
   lyricsPath?: string;
   useSameLyricsPath?: boolean;
@@ -81,6 +82,7 @@ interface UseUiPreferencesOptions {
   // 音乐库路径与 Anki
   settingsAudioDirs: Ref<string[]>;
   settingsLyricsDirs: Ref<string[]>;
+  settingsSubtitleDirs: Ref<string[]>;
   ankiConnectUrl: Ref<string>;
   ankiDeckName: Ref<string>;
   ankiNoteType: Ref<string>;
@@ -111,6 +113,7 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           ttsVolumeTrimDb: options.ttsVolumeTrimDb.value,
           audioDirs: options.settingsAudioDirs.value,
           lyricsDirs: options.settingsLyricsDirs.value,
+          subtitleDirs: options.settingsSubtitleDirs.value,
           ankiConnectUrl: options.ankiConnectUrl.value,
           ankiDeckName: options.ankiDeckName.value,
           ankiNoteType: options.ankiNoteType.value
@@ -177,6 +180,9 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           options.settingsLyricsDirs.value = [...options.settingsAudioDirs.value];
         }
       }
+      if (Array.isArray(parsed.subtitleDirs)) {
+        options.settingsSubtitleDirs.value = parsed.subtitleDirs.filter((v) => typeof v === 'string' && v.trim());
+      }
 
       if (typeof parsed.ankiConnectUrl === 'string' && parsed.ankiConnectUrl.trim()) {
         options.ankiConnectUrl.value = parsed.ankiConnectUrl.trim();
@@ -222,7 +228,7 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
     }
   );
 
-  watch([options.settingsAudioDirs, options.settingsLyricsDirs], () => {
+  watch([options.settingsAudioDirs, options.settingsLyricsDirs, options.settingsSubtitleDirs], () => {
     persistUiSettings();
   });
 

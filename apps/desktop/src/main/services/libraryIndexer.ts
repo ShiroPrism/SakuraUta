@@ -2,7 +2,7 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'node:fs';
 import { access } from 'node:fs/promises';
 
-import { deleteWebDavVideoSource, type IndexRunSummary, type WebDavScanSource } from '@okashi/indexer';
+import { deleteWebDavSource, type IndexRunSummary, type WebDavScanSource } from '@okashi/indexer';
 
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
 import {
@@ -158,6 +158,13 @@ async function resolveVideoDirs(videoDirs?: string[]): Promise<string[]> {
   return (await getWorkspacePaths()).videoDirs;
 }
 
+async function resolveSubtitleDirs(subtitleDirs?: string[]): Promise<string[]> {
+  if (subtitleDirs) {
+    return subtitleDirs;
+  }
+  return (await getWorkspacePaths()).subtitleDirs;
+}
+
 /** 并发上限来自 env（ADR-0016）：未设置/非法时交给 indexer 的串行默认值（1）。 */
 function readConcurrencyFromEnv(): { scanConcurrency?: number; processConcurrency?: number } {
   const scan = Number(process.env.OKASHI_SCAN_CONCURRENCY);
@@ -184,11 +191,13 @@ async function buildIndexTaskRequest(dirs: {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
+  subtitleDirs: string[];
 }): Promise<{
   dbPath: string;
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
+  subtitleDirs: string[];
   webdavSources: WebDavScanSource[];
   jaDictKind: string;
   zhDictKind: string;
@@ -204,6 +213,7 @@ async function buildIndexTaskRequest(dirs: {
     audioDirs: dirs.audioDirs,
     lyricsDirs: dirs.lyricsDirs,
     videoDirs: dirs.videoDirs,
+    subtitleDirs: dirs.subtitleDirs,
     webdavSources: await webDavSourceService.getSourcesForIndex(),
     jaDictKind: await resolveDesiredJaDictKind(),
     zhDictKind: await resolveDesiredZhDictKind(),
@@ -217,12 +227,19 @@ async function buildIndexTaskRequest(dirs: {
 async function runIncrementalIndexWithPaths(
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs?: string[]
+  videoDirs?: string[],
+  subtitleDirs?: string[]
 ): Promise<IndexSummaryState> {
   const startedAt = Date.now();
   const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
+  const resolvedSubtitleDirs = await resolveSubtitleDirs(subtitleDirs);
   const task = await startIndexTask({
-    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs: resolvedVideoDirs })),
+    ...(await buildIndexTaskRequest({
+      audioDirs,
+      lyricsDirs,
+      videoDirs: resolvedVideoDirs,
+      subtitleDirs: resolvedSubtitleDirs
+    })),
     mode: 'index'
   });
 
@@ -252,8 +269,8 @@ async function triggerAutoIndexNow(): Promise<void> {
   lastIndexStartedAt = Date.now();
 
   try {
-    const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
-    const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs, videoDirs);
+    const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
+    const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
     await initializeServices();
     // Clear cached paths — incremental index may have added/removed/changed songs.
     clearPathCaches();
@@ -266,7 +283,7 @@ async function triggerAutoIndexNow(): Promise<void> {
       emitLibraryUpdated('index');
     }
     // 索引完成后的后台阶段：reproject（收敛，无缺空转）→ backfill → enrich 串行链（ADR-0042 修订注记 / ADR-0004 / ADR-0007）。
-    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: true });
+    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: true });
   } catch (error) {
     watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     console.error(watcherError);
@@ -287,13 +304,14 @@ async function triggerAutoIndexNow(): Promise<void> {
 async function runBackfillTask(
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs: string[]
+  videoDirs: string[],
+  subtitleDirs: string[]
 ): Promise<'ok' | 'cancelled' | 'failed'> {
   backgroundPhaseState.step = 'backfill';
   backgroundPhaseState.stepStartedAt = Date.now();
   try {
     const task = await startIndexTask({
-      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs, subtitleDirs })),
       mode: 'backfill'
     });
     const result = await task.done;
@@ -327,13 +345,14 @@ async function runBackfillTask(
 async function runEnrichTask(
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs: string[]
+  videoDirs: string[],
+  subtitleDirs: string[]
 ): Promise<'ok' | 'cancelled' | 'failed'> {
   backgroundPhaseState.step = 'enrich';
   backgroundPhaseState.stepStartedAt = Date.now();
   try {
     const task = await startIndexTask({
-      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs, subtitleDirs })),
       mode: 'enrich'
     });
     const result = await task.done;
@@ -374,13 +393,14 @@ async function runEnrichTask(
 async function runReprojectTask(
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs: string[]
+  videoDirs: string[],
+  subtitleDirs: string[]
 ): Promise<'ok' | 'cancelled' | 'failed'> {
   backgroundPhaseState.step = 'reproject';
   backgroundPhaseState.stepStartedAt = Date.now();
   try {
     const task = await startIndexTask({
-      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+      ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs, subtitleDirs })),
       mode: 'reproject'
     });
     const result = await task.done;
@@ -410,6 +430,7 @@ interface BackgroundPhaseDirs {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs: string[];
+  subtitleDirs: string[];
   /** 增量索引路径为 true；rebuild 与启动收敛为 false（不为它们触发全量音频解码）。 */
   includeBackfill: boolean;
 }
@@ -436,26 +457,46 @@ async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
   try {
     while (dirs) {
       const current: BackgroundPhaseDirs = dirs;
-      let reprojectResult = await runReprojectTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      let reprojectResult = await runReprojectTask(
+        current.audioDirs,
+        current.lyricsDirs,
+        current.videoDirs,
+        current.subtitleDirs
+      );
       if (reprojectResult === 'failed') {
         // 一次有界重试：瞬时写者（实测：rebuild 后 renderer 触发的元数据补全逐行写库十余秒，
         // 与重建收尾同窗口）可能让取锁等满 busy 窗口仍失败。等一个短间隔再试一次，
         // 避免为一次瞬时冲突把补投影拖到下一轮链/重启（收敛承诺是"当前链内达成"）。
         await new Promise((resolve) => setTimeout(resolve, 2000));
-        reprojectResult = await runReprojectTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+        reprojectResult = await runReprojectTask(
+          current.audioDirs,
+          current.lyricsDirs,
+          current.videoDirs,
+          current.subtitleDirs
+        );
       }
       if (reprojectResult === 'cancelled') {
         backgroundPhasePending = null;
         return;
       }
       if (current.includeBackfill) {
-        const backfillResult = await runBackfillTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+        const backfillResult = await runBackfillTask(
+          current.audioDirs,
+          current.lyricsDirs,
+          current.videoDirs,
+          current.subtitleDirs
+        );
         if (backfillResult === 'cancelled') {
           backgroundPhasePending = null;
           return;
         }
       }
-      const enrichResult = await runEnrichTask(current.audioDirs, current.lyricsDirs, current.videoDirs);
+      const enrichResult = await runEnrichTask(
+        current.audioDirs,
+        current.lyricsDirs,
+        current.videoDirs,
+        current.subtitleDirs
+      );
       if (enrichResult === 'cancelled') {
         backgroundPhasePending = null;
         return;
@@ -511,15 +552,19 @@ export function scheduleStartupWebDavIndex(): void {
 export async function startLibraryWatchers(
   audioDirs: string[],
   lyricsDirs: string[],
-  videoDirs?: string[]
+  videoDirs?: string[],
+  subtitleDirs?: string[]
 ): Promise<void> {
   stopLibraryWatchers();
 
   // videoDirs 走同一个取数口：启动路径（main/index.ts）只传前两个数组，
   // 若不在这里回落，用户配好的视频目录永远不会被监听，字幕/视频改动不触发增量索引。
   const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
+  const resolvedSubtitleDirs = await resolveSubtitleDirs(subtitleDirs);
   const watchTargets = [
-    ...new Set([...audioDirs, ...lyricsDirs, ...resolvedVideoDirs].map((item) => path.resolve(item)))
+    ...new Set(
+      [...audioDirs, ...lyricsDirs, ...resolvedVideoDirs, ...resolvedSubtitleDirs].map((item) => path.resolve(item))
+    )
   ];
   for (const target of watchTargets) {
     await access(target);
@@ -567,9 +612,15 @@ function applyRebuildProgress(progress: IndexTaskProgress): void {
   }
 }
 
-async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): Promise<void> {
+async function runRebuildWithPaths(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs?: string[],
+  subtitleDirs?: string[]
+): Promise<void> {
   // 视频目录的取数口与增量索引同源（resolveVideoDirs）：接线层没透传时回落到 settings.json。
   const resolvedVideoDirs = await resolveVideoDirs(videoDirs);
+  const resolvedSubtitleDirs = await resolveSubtitleDirs(subtitleDirs);
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
   rebuildProgress.failedSongs = 0;
@@ -580,7 +631,12 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[], vi
   rebuildProgress.finishedAt = 0;
 
   const task = await startIndexTask({
-    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs: resolvedVideoDirs })),
+    ...(await buildIndexTaskRequest({
+      audioDirs,
+      lyricsDirs,
+      videoDirs: resolvedVideoDirs,
+      subtitleDirs: resolvedSubtitleDirs
+    })),
     mode: 'rebuild',
     onProgress: applyRebuildProgress
   });
@@ -599,10 +655,15 @@ async function runRebuildWithPaths(audioDirs: string[], lyricsDirs: string[], vi
   }
 }
 
-export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string[], videoDirs?: string[]): void {
+export function launchLibraryRebuildTask(
+  audioDirs: string[],
+  lyricsDirs: string[],
+  videoDirs?: string[],
+  subtitleDirs?: string[]
+): void {
   void (async () => {
     try {
-      await runRebuildWithPaths(audioDirs, lyricsDirs, videoDirs);
+      await runRebuildWithPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
       // 重建成功 → 把"期望值"固化为"生效值"，此后查询侧与索引侧都是新词典。
       // 必须在 initializeServices 之前：它按生效值构造分析器（ADR-0020）。
       // 重建失败则走 catch，生效值保持旧值，查询侧继续与旧索引同源。
@@ -611,7 +672,7 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
       // Clear cached paths and DB connections — rebuild may have changed song_state rows.
       clearPathCaches();
       closeReadOnlyDbs();
-      await startLibraryWatchers(audioDirs, lyricsDirs, videoDirs);
+      await startLibraryWatchers(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
 
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
@@ -626,6 +687,7 @@ export function launchLibraryRebuildTask(audioDirs: string[], lyricsDirs: string
         audioDirs,
         lyricsDirs,
         videoDirs: await resolveVideoDirs(videoDirs),
+        subtitleDirs: await resolveSubtitleDirs(subtitleDirs),
         includeBackfill: false
       });
     } catch (error) {
@@ -661,9 +723,9 @@ export async function startRemoteImportTask(input: {
   sessionCookie?: string;
   onProgress?: (progress: IndexTaskProgress) => void;
 }): Promise<IndexTaskHandle> {
-  const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
+  const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
   return startIndexTask({
-    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs })),
+    ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs, subtitleDirs })),
     mode: 'import-online',
     remote: {
       provider: 'netease',
@@ -688,8 +750,8 @@ export async function startRemoteImportTask(input: {
 export function scheduleRemotePostImportConverge(): void {
   void (async () => {
     try {
-      const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
-      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false });
+      const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: false });
     } catch (error) {
       console.error(`[remote-converge] ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -704,8 +766,8 @@ export function scheduleRemotePostImportConverge(): void {
 export function scheduleStartupConvergence(): void {
   void (async () => {
     try {
-      const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
-      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false });
+      const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: false });
     } catch (error) {
       console.error(`[startup-converge] ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -722,8 +784,8 @@ export function scheduleStartupConvergence(): void {
 export function schedulePostDictionaryConverge(): void {
   void (async () => {
     try {
-      const { audioDirs, lyricsDirs, videoDirs } = await getWorkspacePaths();
-      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, includeBackfill: false });
+      const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
+      scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: false });
     } catch (error) {
       console.error(`[dict-converge] ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -741,21 +803,28 @@ export async function requestRebuild(paths: {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs?: string[];
+  subtitleDirs?: string[];
   webdavSources?: Parameters<typeof webDavSourceService.prepareSourcesForSave>[0];
   removedWebdavSourceIds: string[];
 }): Promise<void> {
-  const { audioDirs, lyricsDirs, videoDirs } = paths;
+  const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = paths;
   const { dbPath } = await getWorkspacePaths();
   const prepared = await webDavSourceService.prepareSourcesForSave(paths.webdavSources, paths.removedWebdavSourceIds);
 
-  setRuntimeLibraryPaths(audioDirs, lyricsDirs, videoDirs);
+  setRuntimeLibraryPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
   const root = await findWorkspaceRoot(process.cwd());
   for (const sourceId of prepared.removedSourceIds) {
-    await deleteWebDavVideoSource(dbPath, sourceId);
+    await deleteWebDavSource(dbPath, sourceId);
     await webDavSourceService.removeSourceCache(sourceId);
   }
   await webDavSourceService.commitPreparedSources(prepared);
-  await saveSettingsJson(root, audioDirs, lyricsDirs, videoDirs, prepared.sources);
+  await saveSettingsJson(root, {
+    audioDirs,
+    lyricsDirs,
+    videoDirs,
+    subtitleDirs,
+    webdavSources: prepared.sources
+  });
 
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
@@ -768,7 +837,7 @@ export async function requestRebuild(paths: {
   rebuildInProgress = true;
 
   stopLibraryWatchers();
-  launchLibraryRebuildTask(audioDirs, lyricsDirs, videoDirs);
+  launchLibraryRebuildTask(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
   if (autoIndexPending) {
     scheduleAutoIndex('settings-save-after-rebuild');
   }

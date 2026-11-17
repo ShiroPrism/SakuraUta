@@ -1,6 +1,6 @@
 {
   "name": "@okashi/desktop",
-  "version": "0.75.1",
+  "version": "0.76.0",
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",

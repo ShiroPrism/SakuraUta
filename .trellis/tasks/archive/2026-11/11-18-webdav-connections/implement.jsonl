@@ -1,0 +1,10 @@
+{"file":"docs/adr/0062-webdav-video-source.md","reason":"WebDAV 只读视频/字幕、凭据与索引身份的原决策；本任务只修订连接/根形状，不改变媒体边界。"}
+{"file":"docs/adr/0065-video-subtitle-cross-source.md","reason":"媒体来源与字幕来源分离、跨来源配对与删除豁免；改名时不得破坏 text_source_id 语义。"}
+{"file":"docs/adr/0067-webdav-connection-and-scan-root-split.md","reason":"本任务的领域决策：连接/根两层、connectionId 身份、零根合法、保存与重建分界。"}
+{"file":"CONTEXT.md","reason":"WebDAV 连接与扫描根的权威术语；实现命名必须与术语一致。"}
+{"file":"apps/desktop/AGENTS.md","reason":"desktop main/handlers/services 分层、HTTP 业务通道与 settings 页面板透传约束。"}
+{"file":"packages/AGENTS.md","reason":"core/indexer/cli 包边界与跨进程契约只放 core 的约束。"}
+{"file":"apps/desktop/src/main/services/webDavSourceService.ts","reason":"现有 WebDAV 配置、凭据、目录浏览、preflight 与缓存删除的唯一实现，需整体迁移为 connection service。"}
+{"file":"apps/desktop/src/main/handlers/webDavHandlers.ts","reason":"现有 WebDAV HTTP 端点形状与错误码；新增加载/删除连接端点时保持 handler 只做 transport。"}
+{"file":"packages/core/src/webdav.ts","reason":"WebDavSource 类型、id/baseUrl 规范化、songId 拼接解析的单一真相。"}
+{"file":"packages/indexer/src/webdav/types.ts","reason":"WebDavScanSource 与候选类型；连接身份改名的最小改动面。"}

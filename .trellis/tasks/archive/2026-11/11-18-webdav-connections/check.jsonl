@@ -1,0 +1,10 @@
+{"file":".agents/skills/project-verify/SKILL.md","reason":"本仓验证域映射、门禁索引、证据标准与子 agent 报告格式。"}
+{"file":".agents/skills/project-verify/references/desktop-index.md","reason":"WebDAV 来源/索引/删除/缓存/CLI 的专项回归条目；实现后需同步更新为连接/根模型。"}
+{"file":".agents/skills/project-verify/references/desktop-smoke.md","reason":"desktop 通用 build/启动/搜索/播放/歌词冒烟与传输边界。"}
+{"file":".agents/skills/project-verify/references/ui-components.md","reason":"设置页对话框、按钮、焦点、ARIA、图标与主题 token 的 UI 验收。"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"组件 props/事件、设置页透传链、文案颜色与布局约束。"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"renderer 状态归属、后端源真相、设置持久化通道与 KeepAlive 约束。"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"跨层 payload 类型同步、API 形状与禁止本地重复定义。"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"必须复用 components/ui 原语；Dialog/按钮/焦点与主题 token 的契约。"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"settings.json → service → HTTP → useSettings → View → Panel 的跨层数据流检查。"}
+{"file":"CONTEXT.md","reason":"验收命名与语义：WebDAV 连接 / 扫描根 / 字幕来源，不得回退到旧“来源”实体。"}

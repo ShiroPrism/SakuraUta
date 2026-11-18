@@ -371,3 +371,42 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Next Steps
 
 - 发布前在打包产物上补跑增量 / 重建 / 取消重建与真实 UI 冒烟
+
+
+## Session 81: ASS 字幕原文/译文解析重构
+<!-- trellis-session: v=2 fp=fd8bf4d5940ea8a5 -->
+
+**Date**: 2026-11-18
+**Task**: ASS 字幕原文/译文解析重构
+**Branch**: `main`
+
+### Summary
+
+重构 ASS 解析：编码兼容、样式角色分层推断、同一事件双语拆行与时间轴配对；真实 969 个 ASS 审计 0 混合行，U149 搜索命中只剩日文。
+
+### Main Changes
+
+- 新增 subtitle decode 入口：UTF-8 / UTF-16 BOM / GB18030 兜底，indexer 与 fileResolver 共用
+- 样式角色改为分层推断：显式语言词元、同族样式、脚本统计、事件级 script-pair；未知样式不混合
+- 同一事件日文\N中文拆成 text/translation，时间轴精确优先 + 唯一小容差，正文/译文永不合并
+- 补 ADR-0066、ADR-0029/0033 注记、change-log 0.76.1 与真实样本审计脚本
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `eed8817` | fix(subtitle): 重构 ASS 原文/译文角色推断（0.76.1） |
+
+### Testing
+
+- [OK] lyric-parser 52 pass；indexer subtitle-pairing 22 pass；renderer 523 pass / 1 skip
+- [OK] typecheck、pnpm test（串行）、check:architecture、check:subtitle-pairing、desktop build 全绿
+- [OK] 真实 969 ASS 审计 0 混合行 / 0 空正文；真实曲库重建 1894 首 0 失败
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 发布前按项目验证 skill 补跑打包态字幕搜索 / 播放 / 字幕联动

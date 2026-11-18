@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 80
+- **Total Sessions**: 81
 - **Last Active**: 2026-11-18
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~373 | Active |
+| `journal-2.md` | ~412 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 81 | 2026-11-18 | ASS 字幕原文/译文解析重构 | `eed8817` | `main` |
 | 80 | 2026-11-18 | 媒体库保存改走增量索引 | `70e2a8c` | `main` |
 | 79 | 2026-11-18 | WebDAV 连接/扫描根拆分与设置页重做 | `fab8bf0` | `codex/webdav-connections` |
 | 78 | 2026-11-17 | English full learning surface + per-language TTS | `2b80675` | `main` |

@@ -1,0 +1,14 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "索引族、worker、写锁与验证矩阵的仓库级不变量；改保存编排必读"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "本次跨 main service / HTTP handler / renderer 状态与 UI，需要按跨层契约检查"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "不得复制 desired/effective 判定、索引排队或状态解析；先搜索现有实现"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 入口与设置页 invariant；改 useSettings / SettingsView / 面板前必读"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "媒体库 CTA 与词典页索引维护区的组件形制、禁用态与无障碍要求"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "轮询状态、草稿态与保存/重建两套状态的所有权边界"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 改动后的质量检查与测试要求"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引族验收矩阵：增量、重建、取消重建、状态字段与打包态验证"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "索引族只在 worker 内执行、indexTaskRunner 单任务与 handler 只做 transport 的边界"}
+{"file": "docs/adr/0016-two-phase-scan-bounded-io.md", "reason": "index() 的 mtime/size 增量判定、不可用根删除豁免与保留时长语义"}
+{"file": "docs/adr/0020-tokenizer-dictionary-selection.md", "reason": "desired/effective 双值与换词典必须重建的既有决策"}
+{"file": "docs/adr/0067-webdav-connection-and-scan-root-split.md", "reason": "WebDAV 扫描根与连接生命周期；保存根与重建边界的既有契约"}
+{"file": ".trellis/tasks/11-18-library-save-incremental-index/design.md", "reason": "本次保存编排、状态契约、UI 与并发语义的技术设计"}
+{"file": ".trellis/tasks/11-18-library-save-incremental-index/implement.md", "reason": "执行顺序、验证命令、高风险文件与回滚点"}

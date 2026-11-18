@@ -1,0 +1,12 @@
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "验收时必须确认索引族、写锁、handler 边界未被破坏"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "核对 main → HTTP → renderer 的状态字段与保存/重建语义是否一致"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "检查是否出现第二份词典判定、第二套索引状态或第二个保存入口"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "检查 renderer 边界、设置页组合根与状态失效规则"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "检查媒体库单 CTA、词典页索引维护区与禁用/加载态"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 测试、无障碍与控制台零 error 的验收要求"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "按模块验证矩阵核对增量、重建、取消重建与状态字段"}
+{"file": "docs/adr/0016-two-phase-scan-bounded-io.md", "reason": "核对增量索引保留未变歌曲、删除豁免与时长保全的验收口径"}
+{"file": "docs/adr/0020-tokenizer-dictionary-selection.md", "reason": "核对词典待生效时不得运行 index 的保护"}
+{"file": "docs/adr/0067-webdav-connection-and-scan-root-split.md", "reason": "核对 WebDAV 扫描根保存、删除与索引语义"}
+{"file": ".trellis/tasks/11-18-library-save-incremental-index/design.md", "reason": "按设计逐项核对：保存模式、队列、状态、UI 与错误处理"}
+{"file": ".trellis/tasks/11-18-library-save-incremental-index/implement.md", "reason": "按执行计划的验证命令、实机步骤与回滚点复核"}

@@ -1,0 +1,8 @@
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "验证域映射、证据标准与报告格式"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "包级 typecheck/test/CLI/subtitle-pairing 回归"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "视频字幕原文/译文展示、定位与播放联动回归"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引族增量、重建、取消重建与打包态检查"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "译文只在展示层、视频字幕面板与文本换行约束"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "检查正文/译文角色与不入库红线未被破坏"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "检查译文读取路径与展示开关没有第二实现"}
+{"file": ".trellis/tasks/11-17-ass-subtitle-role-parsing/research/ass-sample-audit.md", "reason": "真实样本验收与已知限制对照"}

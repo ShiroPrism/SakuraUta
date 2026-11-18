@@ -1,0 +1,8 @@
+{"file": ".trellis/tasks/11-17-ass-subtitle-role-parsing/research/ass-sample-audit.md", "reason": "真实 ASS 样本、编码/样式/同事件双语证据与依赖调研"}
+{"file": "docs/adr/0029-subtitle-ingestion-policy.md", "reason": "字幕正文/译文角色与不入库红线的既有决策"}
+{"file": "docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md", "reason": "译文只在展示层存在、fileResolver/buildLyricsEntries 取数约束"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "跨层数据流、第二真相与读取路径边界"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "lyric-parser/indexer 包级验证底线与字幕专项回归"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "视频字幕列表、译文显示与播放联动的实机回归"}
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引族改动、重建/取消重建与打包态验证"}
+{"file": ".trellis/tasks/11-17-ass-subtitle-role-parsing/research/domain-terms.md", "reason": "字幕解析、字幕渲染、字幕样式角色与角色歧义术语摘录"}

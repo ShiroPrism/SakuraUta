@@ -1707,12 +1707,117 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   const lineTagStart = detailTemplate.lastIndexOf('<li', sourceLinesStart);
   const lineTagEnd = detailTemplate.indexOf('>', lineTagStart);
   assert.ok(lineTagStart >= 0 && lineTagEnd > lineTagStart);
+  const sourceLineTag = detailTemplate.slice(lineTagStart, lineTagEnd + 1);
+  const sourceListTagAt = detailTemplate.lastIndexOf('<ol', sourceLinesStart);
+  const sourceListTagEnd = detailTemplate.indexOf('>', sourceListTagAt);
+  assert.ok(sourceListTagAt >= 0 && sourceListTagEnd > sourceListTagAt);
+  const sourceListTag = detailTemplate.slice(sourceListTagAt, sourceListTagEnd + 1);
+  assert.match(sourceListTag, /space-y-2/, '相邻歌词条目必须使用 8px 组间距');
+  assert.doesNotMatch(sourceListTag, /space-y-1\.5/, '不得继续使用 6px 组间距');
+  const textSpanAt = sourceLineTemplate.indexOf('{{ line.text }}');
+  const textSpanStart = sourceLineTemplate.lastIndexOf('<span', textSpanAt);
+  const textSpanEnd = sourceLineTemplate.indexOf('>', textSpanStart);
+  assert.ok(textSpanStart >= 0 && textSpanEnd > textSpanStart);
+  const textSpanTag = sourceLineTemplate.slice(textSpanStart, textSpanEnd + 1);
+  assert.match(textSpanTag, /grammar-source-line-text/, '原文文字必须启用悬挂缩进类');
   assert.match(
-    detailTemplate.slice(lineTagStart, lineTagEnd + 1),
-    /grid-cols-\[minmax\(0,1fr\)_56px\][\s\S]*?items-center[\s\S]*?font-normal[\s\S]*?leading-7/,
-    '所有歌词行必须共享固定宽度的尾部状态列，出现 cue 时不得改变正文宽度'
+    detailSource,
+    /\.grammar-source-line-text\s*\{[\s\S]*?display:\s*block;[\s\S]*?padding-inline-start:\s*1em;[\s\S]*?text-indent:\s*-1em;[\s\S]*?\}/,
+    '悬挂缩进必须保持首行从列首开始、续行缩进 1em'
   );
-  assert.match(sourceLineTemplate, /h-4 items-center justify-end text-\[12px\] leading-4/, '尾部状态列必须始终占位');
+  assert.match(
+    sourceLineTag,
+    /grid-cols-\[minmax\(0,1fr\)_56px\][\s\S]*?items-baseline[\s\S]*?text-\[16px\][\s\S]*?font-normal[\s\S]*?leading-\[26px\]/,
+    '所有歌词行必须共享固定宽度的尾部状态列，并使用 16px / 26px 阅读正文基线'
+  );
+  const meaningTagAt = detailTemplate.indexOf('{{ block.block.meaning }}');
+  const meaningTagStart = detailTemplate.lastIndexOf('<p', meaningTagAt);
+  const meaningTagEnd = detailTemplate.indexOf('>', meaningTagStart);
+  assert.ok(meaningTagStart >= 0 && meaningTagEnd > meaningTagStart);
+  const meaningTag = detailTemplate.slice(meaningTagStart, meaningTagEnd + 1);
+  for (const [label, tag] of [
+    ['原文', sourceLineTag],
+    ['整段意思', meaningTag]
+  ]) {
+    assert.match(tag, /text-\[16px\]/, `${label}必须使用 16px 阅读正文`);
+    assert.match(tag, /leading-\[26px\]/, `${label}必须使用 26px 行高`);
+  }
+  assert.match(sourceLineTag, /items-baseline/, '原文与状态列必须按基线对齐');
+  assert.match(sourceLineTag, /grid-cols-\[minmax\(0,1fr\)_56px\]/, '固定 56px 状态列必须保留');
+  assert.match(
+    sourceLineTemplate,
+    /flex h-4 items-baseline justify-end text-\[12px\] leading-4/,
+    '尾部状态列必须始终占位，并让状态格的基线来自当前句文案'
+  );
+  assert.doesNotMatch(
+    sourceLineTemplate,
+    /h-4 items-center justify-end/,
+    '状态格外层不得用 items-center：其合成基线不会等于文案基线'
+  );
+  assert.match(
+    sourceLineTemplate,
+    /inline-flex items-baseline gap-1 whitespace-nowrap/,
+    '当前句文案必须决定状态格基线'
+  );
+  assert.match(sourceLineTemplate, /<Volume2[^>]*class="self-center"/, '状态图标不得成为基线来源');
+  assert.doesNotMatch(sourceLineTemplate, /translateY|translate-y/, '状态格不得用 translateY 魔法值');
+
+  // 语法结构 / 语法说明 / 补充信息里的正文必须与原文同级，不得停留在旧的 14px / 22px。
+  const openingTagEnd = (tagAt) => {
+    let quote = null;
+    for (let index = tagAt; index < detailTemplate.length; index += 1) {
+      const char = detailTemplate[index];
+      if (quote) {
+        if (char === quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (char === '"' || char === "'") {
+        quote = char;
+        continue;
+      }
+      if (char === '>') {
+        return index;
+      }
+    }
+    return -1;
+  };
+  const bodyTagBefore = (tagName, needle) => {
+    const needleAt = detailTemplate.indexOf(needle);
+    assert.ok(needleAt >= 0, `缺少模板片段：${needle}`);
+    const tagAt = detailTemplate.lastIndexOf(`<${tagName}`, needleAt);
+    const tagEnd = openingTagEnd(tagAt);
+    assert.ok(tagAt >= 0 && tagEnd > tagAt, `找不到 ${tagName} 开标签：${needle}`);
+    return detailTemplate.slice(tagAt, tagEnd + 1);
+  };
+  const readingBodyFragments = [
+    ['语法解释', 'p', '{{ phrase.phrase.explanation }}'],
+    ['释义', 'p', '释义：{{ phrase.phrase.gloss }}'],
+    ['备注', 'p', '{{ phrase.phrase.notes }}'],
+    ['短语替代理解', 'p', "{{ phrase.phrase.alternatives.join('；') }}"],
+    ['跨行来源', 'p', '{{ sourceLine.segmentText }}'],
+    ['语法说明（块级）', 'p', '{{ block.block.notes }}'],
+    ['语法说明（条目）', 'p', '{{ note.explanation }}'],
+    ['补充信息', 'p', '{{ uncertainty.message }}'],
+    ['替代理解', 'p', "{{ uncertainty.alternatives.join('；') }}"],
+    ['关系解释', 'p', '{{ relation.relation.explanation }}']
+  ];
+  for (const [label, tagName, needle] of readingBodyFragments) {
+    const bodyTag = bodyTagBefore(tagName, needle);
+    assert.match(bodyTag, /text-\[16px\]/, `${label}必须使用 16px 阅读正文`);
+    assert.match(bodyTag, /leading-\[26px\]/, `${label}必须使用 26px 行高`);
+    assert.doesNotMatch(bodyTag, /text-\[14px\]|leading-\[22px\]/, `${label}不得退回 14px / 22px 辅助层`);
+  }
+  // 节标题 / 跨行来源标题 / 关系端点 / 短语角色仍是标签或辅助层，不得被一并升到 16px。
+  for (const [label, tag] of [
+    ['跨行来源标题', bodyTagBefore('p', '跨行来源')],
+    ['语法说明关联结构', bodyTagBefore('p', '关联结构：{{ phraseSurface(note.scope.phraseId) }}')],
+    ['短语角色', bodyTagBefore('span', '{{ grammarRoleText(phrase.phrase.role) }}')],
+    ['关系端点', bodyTagBefore('p', '{{ relation.fromSurface }}')]
+  ]) {
+    assert.doesNotMatch(tag, /text-\[16px\]/, `${label}不得升到阅读正文`);
+  }
   assert.doesNotMatch(
     sourceLineTemplate,
     /font-medium|mt-1 flex min-h-5/,

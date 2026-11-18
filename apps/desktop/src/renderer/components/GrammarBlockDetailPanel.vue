@@ -107,17 +107,17 @@
           >
             原文
           </h3>
-          <ol class="mt-2.5 space-y-1.5" aria-label="本段完整原文">
+          <ol class="mt-2.5 space-y-2" aria-label="本段完整原文">
             <li
               v-for="line in block.sourceLines"
               :key="line.lineId"
-              class="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_56px] items-center gap-2 whitespace-pre-wrap text-[15px] font-normal leading-7 [overflow-wrap:anywhere]"
+              class="grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_56px] items-baseline gap-2 whitespace-pre-wrap text-[16px] font-normal leading-[26px] [overflow-wrap:anywhere]"
               :class="currentLineId === line.lineId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'"
               :aria-current="currentLineId === line.lineId ? 'true' : undefined"
               :data-grammar-source-line-id="line.lineId"
             >
               <span
-                class="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]"
+                class="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] min-w-0 max-w-full whitespace-pre-wrap [overflow-wrap:anywhere] grammar-source-line-text"
                 :class="linePlaybackEnabled ? 'cursor-pointer' : ''"
                 :role="linePlaybackEnabled ? 'button' : undefined"
                 :tabindex="linePlaybackEnabled ? 0 : undefined"
@@ -127,9 +127,9 @@
               >
                 {{ line.text }}
               </span>
-              <span class="flex h-4 items-center justify-end text-[12px] leading-4">
-                <span v-if="currentLineId === line.lineId" class="inline-flex items-center gap-1 whitespace-nowrap">
-                  <Volume2 :size="12" aria-hidden="true" />
+              <span class="flex h-4 items-baseline justify-end text-[12px] leading-4">
+                <span v-if="currentLineId === line.lineId" class="inline-flex items-baseline gap-1 whitespace-nowrap">
+                  <Volume2 :size="12" class="self-center" aria-hidden="true" />
                   {{ isPreviewPending ? '起句' : '当前句' }}
                 </span>
               </span>
@@ -145,7 +145,7 @@
             整段意思
           </h3>
           <p
-            class="mt-2.5 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-6 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-2.5 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ block.block.meaning }}
           </p>
@@ -209,25 +209,25 @@
             </span>
           </div>
           <p
-            class="mt-1.5 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1.5 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ phrase.phrase.explanation }}
           </p>
           <p
             v-if="hasGrammarText(phrase.phrase.gloss)"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             释义：{{ phrase.phrase.gloss }}
           </p>
           <p
             v-if="hasGrammarText(phrase.phrase.notes)"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ phrase.phrase.notes }}
           </p>
           <p
             v-if="phrase.phrase.alternatives?.length"
-            class="mt-1 min-w-0 max-w-full text-[14px] leading-5 text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full text-[16px] leading-[26px] text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
           >
             其他可能：{{ phrase.phrase.alternatives.join('；') }}
           </p>
@@ -239,7 +239,7 @@
             <p
               v-for="sourceLine in phrase.sourceLines"
               :key="sourceLine.lineId"
-              class="mt-1 min-w-0 whitespace-pre-wrap text-[14px] leading-5 [overflow-wrap:anywhere]"
+              class="mt-1 min-w-0 whitespace-pre-wrap text-[16px] leading-[26px] [overflow-wrap:anywhere]"
               :class="
                 sourceLine.lineId === currentLineId ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-secondary)]'
               "
@@ -267,7 +267,7 @@
         <h3 id="grammar-notes-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">语法说明</h3>
         <p
           v-if="hasGrammarText(block.block.notes)"
-          class="mt-2 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+          class="mt-2 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
         >
           {{ block.block.notes }}
         </p>
@@ -277,7 +277,7 @@
           class="mt-3 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-3 first:border-t-0 first:pt-0"
         >
           <p
-            class="min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ note.explanation }}
           </p>
@@ -318,13 +318,13 @@
             {{ grammarUncertaintyKindLabel(uncertainty.kind) }}
           </p>
           <p
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ uncertainty.message }}
           </p>
           <p
             v-if="uncertainty.alternatives.length > 0"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-5 text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             替代理解：{{ uncertainty.alternatives.join('；') }}
           </p>
@@ -342,7 +342,7 @@
           </p>
           <p
             v-if="relation.relation.explanation"
-            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ relation.relation.explanation }}
           </p>
@@ -507,6 +507,12 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.grammar-source-line-text {
+  display: block;
+  padding-inline-start: 1em;
+  text-indent: -1em;
+}
+
 .grammar-reading-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

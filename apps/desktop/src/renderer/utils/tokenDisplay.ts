@@ -37,6 +37,15 @@ export function isDisplayableToken(token: TokenDetail): boolean {
 }
 
 /**
+ * 读音槽是“整行对齐”问题，不是“每个词独立占位”：
+ * 同一展示行只要有一个词有读音，整行词块保留同高读音槽；
+ * 整行都没有读音（英语歌词）时必须完全收起，不得强制留白。
+ */
+export function hasAnyTokenReading(tokens: TokenDetail[]): boolean {
+  return tokens.some((token) => Boolean(token.reading?.trim()));
+}
+
+/**
  * 词性展示口径的单一来源：`posHead`（取首段）与 `posCategory`（5+中性展示色组）
  * 都再导出 `@okashi/core` 的实现，避免渲染层与统计/召回各写一份。
  *

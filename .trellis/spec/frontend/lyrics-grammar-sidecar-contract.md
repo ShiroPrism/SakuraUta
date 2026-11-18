@@ -197,11 +197,19 @@ type GrammarSidecarResult =
   in-flight smooth-scroll animation when the user takes control.
 - A current lyric line inside the active block gets an `aria-current` plus a
   textual/icon cue in a fixed-width trailing state column that exists on every
-  source row. Active styling must not change font-weight. The cue cell uses a
-  fixed 16px line box and the row is vertically aligned, so showing or moving the
-  cue cannot change any row's text start, available width, height, or top.
-  Colour alone is insufficient. If the line identity is ambiguous, keep the
-  paragraph readable and show no current-line marker.
+  source row. Source lines and the meaning column use the reading-body baseline
+  (`16px` / `26px`), and their first-line baselines must match. Active styling
+  must not change font-weight. The cue cell keeps a fixed 16px line box and is
+  baseline-aligned: the cue text baseline, not the icon, supplies the flex
+  baseline, so showing or moving the cue cannot change any row's text start,
+  available width, height, or top. Colour alone is insufficient. If the line
+  identity is ambiguous, keep the paragraph readable and show no current-line
+  marker.
+- A source line that wraps inside one lyric line uses a 1em hanging indent:
+  the first line starts at the column edge and continuation lines start 1em
+  in. Adjacent lyric entries use an 8px group gap, so an intra-line wrap is not
+  mistaken for a separate lyric line. Do not simulate the distinction by
+  changing the 16px / 26px reading baseline.
 - Label projections keep `raw` data but expose a stable presentation reason and
   `visibleInUi`. Only known translations or explicit `display` values render;
   bare canonical `namespace:key` fallbacks are data-only. Common register and

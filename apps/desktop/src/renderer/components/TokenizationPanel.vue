@@ -113,12 +113,13 @@
         <button
           v-for="(token, index) in displayableTokens"
           :key="`${token.surface}-${index}`"
-          class="group flex min-h-[96px] cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
+          class="group flex cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
+          :class="hasAnyReading ? 'min-h-[96px]' : ''"
           :title="tokenTitle(token)"
           @click="(e) => openTokenPopup(token, e)"
         >
           <!-- Reading (hiragana) -->
-          <div class="mb-0.5 text-xs text-[var(--ok-token-reading)]">
+          <div v-if="hasAnyReading" class="mb-0.5 h-4 text-xs text-[var(--ok-token-reading)]">
             {{ token.reading || '' }}
           </div>
 
@@ -131,7 +132,7 @@
           </div>
 
           <!-- POS 徽标：mt-auto 底部对齐；pt-1.5 保证与内容约 10px -->
-          <div v-if="token.pos" class="mt-auto pt-1.5">
+          <div v-if="token.pos" :class="hasAnyReading ? 'mt-auto pt-1.5' : 'mt-2'">
             <div class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(token.pos)">
               {{ token.pos }}
             </div>
@@ -159,7 +160,13 @@ import { computed, onMounted, onUnmounted } from 'vue';
 import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
-import { isDisplayableToken, posCategoryChipClass, showBaseForm, tokenTitle } from '../utils/tokenDisplay.js';
+import {
+  hasAnyTokenReading,
+  isDisplayableToken,
+  posCategoryChipClass,
+  showBaseForm,
+  tokenTitle
+} from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
@@ -204,6 +211,7 @@ const openTokenPopup = (token: TokenDetail, event: MouseEvent) => {
 
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
 const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);
+const hasAnyReading = computed(() => hasAnyTokenReading(displayableTokens.value));
 
 // 中韩歌曲只服务词汇搜索：学习面不展示分词 / 点词 / 制卡（ADR-0057）。
 const nonLearningLanguage = computed(() => props.lineTokens?.language === 'ko' || props.lineTokens?.language === 'zh');

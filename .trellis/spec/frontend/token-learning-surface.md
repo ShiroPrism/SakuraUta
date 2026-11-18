@@ -35,6 +35,11 @@ ENGLISH_TOKENIZER_ENGINE_ID: 'wink-en-v1'
 - 英语行显示整句 TTS；英语词卡显示单词 / 词条 TTS 与 Anki。
 - `ko` / `zh` 不显示 TTS / Anki，不出现“不支持”提示。
 - 标点 / 符号：UPOS `PUNCT` / `SYM` 不写学习词卡。
+- 读音槽按展示行判定，不得全局恒定占位：同一行只要有一个词有读音，整行词块保留与
+  有读音相同的槽高；整行无读音（如英语歌词）必须完全收起，不得强制留白。
+  紧凑词卡（`TokenizationPanel`）与词块流（`TokenPillFlow`）同口径。
+  紧凑词卡在整行无读音时按内容高度紧凑排列，词性紧跟词形；有读音行仍保留约 96px
+  对齐高度，不得用固定高度制造空白。
 - 英语 clitic 必须独立：`don't → do + n't`、`I'm → I + 'm`。
 - TTS 请求必须显式携带 `lang`；不得按文本猜语言。Anki 配置保持语言无关（全局唯一 deck / note type / profile，内置卡组可选），payload 不携带 `lang`。
 - 英语 Anki 词条 = lemma，例句高亮 surface，POS = UPOS，reading 为空。

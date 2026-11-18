@@ -200,8 +200,9 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Display** (700, 38px, 1.1): 少量页面标题与大型数字；不用于列表正文。
 - **Headline** (600, 24px, 1.25): 页面主标题、歌单 hero 标题与重要卡片标题。
 - **Title** (600, 14–16px, 1.4–1.5): 面板标题、歌曲标题、分组标题。
-- **Body** (400, 14–16px, 1.5–1.65): 歌词、语法解释、设置与普通阅读文本。
-- **Label** (500, 11–12px, 1.4): 时间戳、元数据、计数、页签与辅助标签。
+- **Reading Body** (400, 16px, 26px): 连续阅读并承担语义的正文——歌词原文、整段意思、语法解释、词典释义、搜索命中歌词与 Anki 选句歌词。
+- **Supporting Text** (400, 14px, 1.5–1.65): 译文、罗马音、时间、计数、设置说明与字段提示等辅助说明；保持小一号，不随阅读正文升到 16px。
+- **Label / Control** (500, 12px, 1.4): 时间戳、元数据、计数、页签、节标题、按钮与状态标签；紧凑元数据允许 11px，但默认标签层级是 12px，不得升到阅读正文。
 - **Lyric Supporting** (400, 0.56–0.6em relative, 1.4): 罗马音、译文、注音统一降一级并使用 `{colors.text-secondary}`。
 
 数字（时间、偏移、统计、播放位置）使用 `tabular-nums`，避免播放过程中宽度跳动。
@@ -209,6 +210,8 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Named Rules
 
 **The Inheritance Rule.** 16px 正文基准由 body 继承得到；不要写 `text-base`。该 Tailwind 类曾与 `--color-base` 撞名并把文字涂成页面底色。
+
+**The Reading Body Pixel Rule.** Windows 100% / 125% / 150% / 175% / 200% 缩放下，16px 阅读正文分别落在 16 / 20 / 24 / 28 / 32 个整数设备像素；15px 在 125% 等缩放下会落在半设备像素。阅读正文不得用 15px，也不得用字号 hack 换取紧凑。
 
 **The No Font Trick Rule.** 不用第二套衬线字体、手写字体或字体特效制造“学习感”；层级由字号、字重和颜色完成。
 
@@ -317,9 +320,9 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Lyrics Metadata Tokens
 
 - **Reading Surface:** 歌词元信息面板的歌词区域使用 `{colors.surface-1}` 纸面；顶部工具条仍是 `{colors.surface-2}`。不要再把阅读面做成 `surface-2`，否则词块与背景同色。
-- **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分词性。
+- **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分词性。词形为阅读正文 16px / 26px；纯文本回退与词块模式同字号、同行高。同一展示行只要有一个词有读音，整行词块保留读音槽；整行无读音（如英语歌词）收起，不得强制留白。
 - **Hierarchy by Type:** 词形统一 `{colors.text-primary}`；词性标签按 Semantic POS Palette 的 `--ok-pos-*` 色组着色；读音继续 `{colors.brand-text}`。不再用词形三档文字色表达 content / particle / other。
-- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签使用紧凑词卡（3 列、`min-h` 约 96px、gap 8px；词形行右侧 `→ 辞書形` 仅活用词；罗马音在 tooltip/词卡），徽标使用同一 POS 色组。
+- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签使用紧凑词卡（3 列、`min-h` 约 96px、gap 8px；词形行右侧 `→ 辞書形` 仅活用词；罗马音在 tooltip/词卡），徽标使用同一 POS 色组。紧凑词卡同样按展示行判定：同一行有读音才保留读音槽；整行无读音（如英语歌词）收起，不得强制留白，并按内容高度紧凑排列，词性紧跟词形；只有存在读音的行才保留约 96px 对齐高度，不得用固定高度制造空白。
 - **State:** 命中行用 `{colors.brand-subtle}` 洗层 + `{colors.brand-muted}` 边 + 「命中」文字标记；不要把命中做成词块背景分档。
 
 ### Word Detail Popup
@@ -328,7 +331,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Anki Action:** 「Anki」是 brand 填充的小号主按钮（Layers +「Anki」），固定在词性 / 辞书形 chips 行的最右侧（音频图标下方）；只有 `canCreateCard` 时出现，不做整宽 footer。
 - **No Close Button:** 不提供右上角关闭 X（与 Yomitan 网页版一致）；点击遮罩或 Esc 关闭。
 - **Loading:** 头部、音频与 chips 在词典结果加载期间保持可见，只有正文显示加载态。
-- **Body:** 词典结果分组；无结果提示；正文只在弹窗内部滚动。
+- **Body:** 词典结果分组；无结果提示；正文只在弹窗内部滚动。沙箱释义文档由宿主提供 16px / 1.65 基础排版（阅读正文的字号下限），词典自带 CSS 仍可覆盖具体样式。
 
 ### Search Results
 
@@ -369,7 +372,8 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Header:** 返回、段号 / 时间、固定宽度的试听状态槽与「听本段」按钮；状态切换不得推动标题或歌词。
 - **Reading Grid:** 640px 容器以上分原文与整段意思双列；窄容器单列。
-- **Source Lines:** 15px、行高 28px、长文本强制换行；当前句用 `{colors.brand-text}` + `Volume2` + 稳定预留的状态槽。
+- **Source Lines:** 16px、行高 26px、长文本强制换行；原文行与「整段意思」同字号、同行高、首行基线一致。行尾保留固定 56px 状态列，状态文案与原文按基线对齐；当前句出现 / 消失 / 切换都不得改变正文起点、可用宽度、行高或行顶位置。单行内换行使用 1em 悬挂缩进；相邻歌词行使用 8px 组间距，不得用同一行高冒充两句歌词。当前句用 `{colors.brand-text}` + `Volume2`。
+- **Body Text:** 语法解释、释义、备注、替代理解、跨行来源、语法说明、补充信息与关系解释同为阅读正文 16px / 26px；节标题、时间、语法点、重叠与当前句等标签保持 12px 或既有更小层级。
 - **Section Labels:** 「原文」「整段意思」「语法结构」「语法说明」「补充信息」使用 `{colors.brand-text}` 的小号 semibold 标签，与正文 `{colors.text-primary}` / `{colors.text-secondary}` 拉开层级。
 - **Scroll:** 只让详情正文滚动；头部固定，返回与试听动作不随滚动消失。
 

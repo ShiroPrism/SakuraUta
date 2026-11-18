@@ -395,13 +395,21 @@ test('kanji base-form match also counts as exact (inflected surface)', async () 
   }
 });
 
-test('sandboxed document ships dark-adaptation rules for host-side toggling', async () => {
+test('sandboxed document ships reading-body baseline and dark-adaptation rules', async () => {
   const doc = buildSandboxedGlossaryDocument('<p>x</p>', null);
+  // Reading body baseline: the host `body` rule must not render glossary text below 16px.
+  const bodyRule = doc.slice(doc.indexOf('body {'), doc.indexOf('}', doc.indexOf('body {')));
+  assert.match(bodyRule, /font-size:\s*16px/);
+  assert.match(bodyRule, /line-height:\s*1\.65/);
   // Host renderer toggles .ok-dict-dark on <html>; the filter must be present.
   assert.match(doc, /html\.ok-dict-dark\s*\{\s*filter:\s*invert\(1\)\s*hue-rotate\(180deg\)/);
-  // Dictionary css must still be included verbatim.
+  // Dictionary css must still be included verbatim, after the host base so it can override it.
   const withCss = buildSandboxedGlossaryDocument('<p>x</p>', '.gloss { color: red; }');
   assert.match(withCss, /\.gloss \{ color: red; \}/);
+  assert.ok(
+    withCss.indexOf('.gloss { color: red; }') > withCss.indexOf('font-size: 16px'),
+    '词典自带 CSS 必须排在宿主基础样式之后，才能覆盖具体字号'
+  );
 });
 
 test('lookup returns each row once when expression and reading both match', async () => {

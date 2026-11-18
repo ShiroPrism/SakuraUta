@@ -155,7 +155,7 @@ body {
   padding: 10px 12px;
   box-sizing: border-box;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
-  font-size: 13px;
+  font-size: 16px;
   line-height: 1.65;
   color: #27272A;
   background: #FBFBFC;

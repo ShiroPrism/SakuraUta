@@ -238,7 +238,7 @@
                   </TokenPillFlow>
                   <p
                     v-else
-                    class="whitespace-pre-wrap break-words leading-7 font-medium"
+                    class="whitespace-pre-wrap break-words leading-[26px] font-medium"
                     :class="
                       isCurrentEntry(entry) || isLocatedEntry(entry)
                         ? 'text-[var(--ok-brand-text)]'

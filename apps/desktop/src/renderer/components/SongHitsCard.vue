@@ -54,7 +54,7 @@
               aria-hidden="true"
             />
           </div>
-          <p class="text-sm leading-[1.5] break-words text-[var(--ok-text-secondary)]">
+          <p class="text-[16px] leading-[26px] break-words text-[var(--ok-text-secondary)]">
             <template v-if="hit.matches && hit.matches.length > 0">
               <span
                 v-for="(segment, segmentIndex) in highlightSegments(hit)"

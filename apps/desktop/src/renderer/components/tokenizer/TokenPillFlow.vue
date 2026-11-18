@@ -8,10 +8,10 @@
       :title="tokenTitle(token)"
       @click="(event) => emit('select', token, event)"
     >
-      <span v-if="token.reading" class="text-[10px] leading-tight text-[var(--ok-token-reading)]">
-        {{ token.reading }}
+      <span v-if="hasAnyReading" class="block min-h-[1.25em] text-[10px] leading-tight text-[var(--ok-token-reading)]">
+        {{ token.reading || '' }}
       </span>
-      <span class="text-[15px] leading-snug font-medium text-[var(--ok-text-primary)]">
+      <span class="text-[16px] leading-[26px] font-medium text-[var(--ok-text-primary)]">
         {{ token.surface }}
       </span>
       <span v-if="posLabel(token)" class="text-[10px] leading-tight" :class="posCategoryTextClass(token.pos)">
@@ -25,14 +25,17 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
-import { posCategoryTextClass, posHead, tokenTitle } from '../../utils/tokenDisplay.js';
+import { hasAnyTokenReading, posCategoryTextClass, posHead, tokenTitle } from '../../utils/tokenDisplay.js';
 
 interface Props {
   tokens: TokenDetail[];
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+const hasAnyReading = computed(() => hasAnyTokenReading(props.tokens));
 
 const emit = defineEmits<{
   select: [token: TokenDetail, event: MouseEvent];

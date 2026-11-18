@@ -70,7 +70,7 @@
             <div class="min-w-0 flex-1">
               <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                 <span
-                  class="text-sm leading-6"
+                  class="text-[16px] leading-[26px]"
                   :class="
                     selectedTimes.has(line.time) || isHitLine(line.time)
                       ? 'text-[var(--ok-text-primary)]'

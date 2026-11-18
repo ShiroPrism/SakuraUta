@@ -333,3 +333,41 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Next Steps
 
 - 发布前在打包产物上补跑索引族增量、重建与取消重建
+
+
+## Session 80: 媒体库保存改走增量索引
+<!-- trellis-session: v=2 fp=0ebc015644602d67 -->
+
+**Date**: 2026-11-18
+**Task**: 媒体库保存改走增量索引
+**Branch**: `main`
+
+### Summary
+
+保存扫描根改走 index，全量重建收口到词典页；补词典守卫、状态/并发、按钮层级、紧凑 toast 与文档回归。
+
+### Main Changes
+
+- 媒体库保存从 rebuild 改为 index；新增请求模式、索引状态与并发合并
+- 全量重建收口到词典页底部；词典待生效时只保存路径并挂起索引
+- 新增 quiet 按钮变体并统一设置/列表行动作；全局重建提示改为 420px 单行 toast
+- 补 ADR-0068、术语、DESIGN、project-verify 与 change-log 0.78.0
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `70e2a8c` | feat(desktop): 媒体库保存改走增量索引 |
+
+### Testing
+
+- [OK] 完整 renderer 570 passed / 1 skipped；indexer 122/122
+- [OK] pnpm typecheck、check:architecture、desktop build、library-roots、subtitle-pairing 均 PASS
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 发布前在打包产物上补跑增量 / 重建 / 取消重建与真实 UI 冒烟

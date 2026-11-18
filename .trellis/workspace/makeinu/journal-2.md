@@ -296,3 +296,40 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Status
 
 [OK] **Completed**
+
+
+## Session 79: WebDAV 连接/扫描根拆分与设置页重做
+<!-- trellis-session: v=2 fp=ff2dc34f5c0f527b -->
+
+**Date**: 2026-11-18
+**Task**: WebDAV 连接/扫描根拆分与设置页重做
+**Branch**: `codex/webdav-connections`
+
+### Summary
+
+把 WebDAV 配置拆成可独立保存的连接与扫描根；连接立即保存、根走保存并重建；重做选择器、目录浏览、状态与删除；补齐对话框对比度和滚动布局。
+
+### Main Changes
+
+- webdavConnections 取代 webdavSources；connectionId 成为 songId 稳定身份
+- 设置页支持已保存连接选择器、立即保存、目录浏览、连接状态、去重与删除清理
+- 保持对话框内容/控件表面差，并让已选根使用有上限的内部滚动区
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `fab8bf0` | feat(webdav): 拆分连接与扫描根并重做目录浏览 |
+
+### Testing
+
+- [OK] pnpm typecheck；pnpm --filter @okashi/core test；pnpm --filter @okashi/indexer test；pnpm check:renderer；pnpm check:architecture；pnpm --filter @okashi/desktop build
+- [OK] 实机验证新建/选择/浏览/草稿/零根/去重/编辑门禁/删除清理；弹窗固定高度与根列表内部滚动
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 发布前在打包产物上补跑索引族增量、重建与取消重建

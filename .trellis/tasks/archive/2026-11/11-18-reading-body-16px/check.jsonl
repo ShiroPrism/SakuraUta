@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "检查阅读正文层级、class 生成规则与 DESIGN 契约一致性"}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "检查当前句状态列、基线、固定宽度和滚动行为未回归"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查 .vue 实机验证、computed style 与截图证据"}
+{"file": ".agents/skills/project-verify/references/desktop-smoke.md", "reason": "桌面启动/搜索/播放/歌词联动冒烟"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "段落详情、试听、当前句与播放面板回归"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 选句弹窗与制卡入口回归"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "词典弹窗释义与分词学习面回归"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "packages/dictionary 包级测试与 CLI/类型门禁"}
+{"file": "DESIGN.md", "reason": "验收 DESIGN.md 已写清 16px/26px 与三层文字边界"}
+{"file": "CONTEXT.md", "reason": "验收阅读正文/辅助说明术语已落库"}

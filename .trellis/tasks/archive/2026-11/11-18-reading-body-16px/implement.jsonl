@@ -1,0 +1,10 @@
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Styling 契约：DESIGN.md 是视觉真相、Tailwind 优先、禁止与字号档位撞名；本任务改阅读正文层级与组件 class"}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "段落详情行身份、固定状态列、当前句 cue 不得改变宽度/行高/行顶的契约"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "改 .vue 后 typecheck/build 不覆盖类型；必须实机 computed style 与截图验收"}
+{"file": "DESIGN.md", "reason": "所要修改的视觉契约：Typography、Grammar Block Detail Source Lines、Named Rules"}
+{"file": "CONTEXT.md", "reason": "领域术语现状；新增阅读正文/辅助说明边界"}
+{"file": ".agents/skills/project-verify/references/desktop-smoke.md", "reason": "桌面通用冒烟与启动/搜索/播放/歌词联动验证"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "段落解析、当前句、试听与歌词面板交互回归"}
+{"file": ".agents/skills/project-verify/references/desktop-anki.md", "reason": "Anki 选句弹窗行为与视觉回归"}
+{"file": ".agents/skills/project-verify/references/desktop-tokenizer.md", "reason": "词典弹窗/释义展示与分词学习面回归"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "packages/dictionary 改动所需 typecheck/test/包级回归"}

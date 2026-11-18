@@ -1,5 +1,5 @@
 import { XMLParser } from 'fast-xml-parser';
-import { normalizeWebDavBaseUrl, normalizeWebDavRemotePath, type WebDavSource } from '@okashi/core';
+import { normalizeWebDavBaseUrl, normalizeWebDavRemotePath, type WebDavConnection } from '@okashi/core';
 
 export type WebDavErrorCode =
   | 'auth'
@@ -223,14 +223,14 @@ export class WebDavClient {
     this.requestTimeoutMs = Math.max(1, options.requestTimeoutMs ?? 20_000);
   }
 
-  static fromSource(
-    source: Pick<WebDavSource, 'baseUrl' | 'username'>,
+  static fromConnection(
+    connection: Pick<WebDavConnection, 'baseUrl' | 'username'>,
     password?: string,
     requestTimeoutMs?: number
   ): WebDavClient {
     return new WebDavClient({
-      baseUrl: source.baseUrl,
-      username: source.username,
+      baseUrl: connection.baseUrl,
+      username: connection.username,
       password,
       requestTimeoutMs
     });

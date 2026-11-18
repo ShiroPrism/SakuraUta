@@ -83,6 +83,8 @@ import {
   handleTokenizerDictionarySelectRequest
 } from '../handlers/tokenizerDictionaryHandlers.js';
 import {
+  handleWebDavConnectionDeleteRequest,
+  handleWebDavConnectionSaveRequest,
   handleWebDavListRequest,
   handleWebDavPreflightRequest,
   handleWebDavTestRequest,
@@ -114,7 +116,7 @@ import * as neteaseSessionService from '../services/neteaseSessionService.js';
 import * as remoteLibraryService from '../services/remoteLibraryService.js';
 import * as remotePlaylistService from '../services/remotePlaylistService.js';
 import * as remoteAudioCacheService from '../services/remoteAudioCacheService.js';
-import * as webDavSourceService from '../services/webDavSourceService.js';
+import * as webDavConnectionService from '../services/webDavConnectionService.js';
 import { openWebDavVideoStream } from '../services/webDavPlaybackService.js';
 import { cancelWordStats, runWordStats } from '../services/wordStatsRuntime.js';
 import {
@@ -137,7 +139,7 @@ export async function startInProcessApiServer(): Promise<void> {
   // 网易云账号会话（ADR-0045）：启动即绑数据目录（惰性加载加密会话文件）；
   // 会话变化（登录 / 退出 / 失效）→ 清空播放直链 TTL 缓存，避免旧会话解析结果残留。
   neteaseSessionService.bindDbPath(searchRuntime.getCurrentDbPath());
-  webDavSourceService.bindDbPath(searchRuntime.getCurrentDbPath());
+  webDavConnectionService.bindDbPath(searchRuntime.getCurrentDbPath());
   neteaseSessionService.onSessionChanged(() => {
     invalidatePlaybackUrls();
   });
@@ -426,14 +428,19 @@ export async function startInProcessApiServer(): Promise<void> {
           subtitleDirs
         })),
       getTtsSettings: () => workspaceConfig.readTtsSettings(),
-      getWebDavSources: () => webDavSourceService.listSources(),
+      getWebDavConnections: () => webDavConnectionService.listConnections(),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
 
     const webDavCtx: WebDavHandlerContext = {
-      testConnection: (input) => webDavSourceService.testConnection(input),
-      listDirectory: (input) => webDavSourceService.listDirectory(input),
-      preflight: (sourceId) => webDavSourceService.preflightSource(sourceId)
+      testConnection: (input) => webDavConnectionService.testConnection(input),
+      listDirectory: (input) => webDavConnectionService.listDirectory(input),
+      preflight: (connectionId) => webDavConnectionService.preflightConnection(connectionId),
+      saveConnection: (input) => webDavConnectionService.saveConnection(input),
+      removeConnection: (connectionId) => webDavConnectionService.removeConnection(connectionId),
+      isIndexBusy: () =>
+        libraryIndexer.getRebuildStatusSnapshot().rebuildInProgress ||
+        libraryIndexer.getStatusSnapshot().autoIndexInProgress
     };
 
     if (await handleWebDavTestRequest(req, res, webDavCtx)) {
@@ -445,6 +452,14 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleWebDavPreflightRequest(req, res, webDavCtx)) {
+      return;
+    }
+
+    if (await handleWebDavConnectionSaveRequest(req, res, webDavCtx)) {
+      return;
+    }
+
+    if (await handleWebDavConnectionDeleteRequest(req, res, webDavCtx)) {
       return;
     }
 

@@ -7,12 +7,15 @@
 - 改曲库路径校验 / 设置页「保存并重建」：曲库路径错误文案**逐字不变**（音频 / 歌词 / 视频 / 字幕）；校验类用例一律用**临时夹具目录**（不得拿真实曲库根当"应当失败"的输入，见 change-log/0.37.0.md 的事故记录）。
 - 改曲库路径/重建/索引进度事件（`libraryEvents`、`/api/settings/library`）：设置页换库并重建 →「歌词统计」「分词」等派生数据面**切到新库数据**（缓存按曲库版本失效）、重建期间展示"重建中"、完成后自动更新 + 歌曲列表刷新（ADR-0018）。
 - 改索引/分词/召回/schema：提醒执行一次重建（日常走桌面端「保存并重建」；CLI `pnpm dev:cli -- rebuild` 同源可用）。
-- 改 **WebDAV 来源**（ADR-0062 + 跨来源字幕）：媒体侧只读、视频优先，字幕可来自独立本地
-  `subtitleDirs` 或 WebDAV `subtitle` 根；`song_state.source_id` 是媒体来源、`text_source_id`
-  是文本来源，两者可不同。不读 `Y:` / 不下载整集。用
-  `packages/indexer/tests/fixtures/webdav-server.ts` 与临时 `OKASHI_TEST_USER_DATA_DIR` /
-  `OKASHI_APP_ROOT` 验证：连接测试与目录浏览、保存后 `GET /api/settings` 有 `hasPassword`
-  但无 `password`、`settings.json` 无密码、远端视频可搜索、字幕接口可用；覆盖远端视频 +
-  本地字幕、本地视频 + 远端字幕、不同 WebDAV 来源交叉配对；显式移除后 `song_state` /
-  歌词 / token / 字幕缓存清空；同时跑 `pnpm check:library-roots` 与
-  `pnpm check:subtitle-pairing`。
+- 改 **WebDAV 连接 / 扫描根**（ADR-0067 + ADR-0062/0065）：连接与根是两层；`settings.json`
+  键为 `webdavConnections`（零根连接合法），根带 `video` / `subtitle` 角色。连接元数据与凭据在
+  「保存并浏览目录」测试成功后立即保存；根修改仍是「保存并重建」草稿。连接状态只表示 base URL
+  可达 + 认证通过，根失败是单独明细。`song_state.source_id` / `text_source_id` 列名不变，值是
+  connection id。用 `packages/indexer/tests/fixtures/webdav-server.ts` 与临时
+  `OKASHI_TEST_USER_DATA_DIR` / `OKASHI_APP_ROOT` 验证：新建连接 → 测试 → 保存并浏览 → 零根
+  保存；重启后从已保存连接直接浏览；`GET /api/settings` 有 `webdavConnections` 与
+  `hasPassword` 但无 `password`；`settings.json` 无密码；编辑地址测试失败不保存、成功保留 id /
+  根；删除连接后凭据 / 索引行 / 字幕缓存清空且曲库版本推进、歌曲列表自动刷新；重复
+  `baseUrl + username` 409；远端视频 + 本地字幕、本地视频 + 远端字幕、跨连接字幕配对仍可用；
+  CLI 在只有零根连接时本地索引不被阻塞。
+  同时跑 `pnpm check:library-roots` 与 `pnpm check:subtitle-pairing`。

@@ -168,7 +168,7 @@ test('未搜索 / 空查询：收到删除事件不发请求', async () => {
   assert.deepEqual(requests, []);
 });
 
-test('事件接线：只有 remote-delete 触发搜索刷新', async () => {
+test('事件接线：在线歌单 / WebDAV 连接删除触发搜索刷新', async () => {
   let listener = null;
   globalThis.window = {
     okashi: {
@@ -222,7 +222,9 @@ test('事件接线：只有 remote-delete 触发搜索刷新', async () => {
 
   assert.ok(listener, '必须注册 onLibraryUpdated');
   listener({ revision: 1, reason: 'index' });
-  assert.deepEqual(calls, [], '非 remote-delete 事件不得刷新搜索');
+  assert.deepEqual(calls, [], '非删除事件不得刷新搜索');
   listener({ revision: 2, reason: 'remote-delete' });
   assert.deepEqual(calls, ['refresh']);
+  listener({ revision: 3, reason: 'webdav-delete' });
+  assert.deepEqual(calls, ['refresh', 'refresh']);
 });

@@ -7,14 +7,14 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const components = path.join(here, '..', 'src', 'renderer', 'components');
 const librarySection = fs.readFileSync(path.join(components, 'settings', 'SettingsLibrarySection.vue'), 'utf8');
-const webdavPanel = fs.readFileSync(path.join(components, 'WebDavSourcesPanel.vue'), 'utf8');
+const webdavPanel = fs.readFileSync(path.join(components, 'WebDavConnectionsPanel.vue'), 'utf8');
 const directoryList = fs.readFileSync(path.join(components, 'DirectoryRootList.vue'), 'utf8');
 const saveBar = fs.readFileSync(path.join(components, 'LibrarySaveBar.vue'), 'utf8');
 
 test('设置页拆成音乐、本地视频与 WebDAV 三张来源卡', () => {
   assert.match(librarySection, />\s*音乐文件夹\s*</);
   assert.match(librarySection, />\s*本地视频文件夹\s*</);
-  assert.match(librarySection, /<WebDavSourcesPanel/);
+  assert.match(librarySection, /<WebDavConnectionsPanel/);
   assert.doesNotMatch(librarySection, />\s*音乐库\s*</, '旧的“音乐库”总盒标题应移除');
 });
 
@@ -39,6 +39,25 @@ test('保存并重建收敛为媒体库分区底部的单一固定操作条', ()
 
 test('WebDAV 面板自身就是独立设置卡片，标题层级与其它来源卡一致', () => {
   assert.match(webdavPanel, /<section class="rounded-\[10px\] border/);
-  assert.match(webdavPanel, /<h3[^>]*>WebDAV 来源<\/h3>/);
+  assert.match(webdavPanel, /<h3[^>]*>WebDAV 连接<\/h3>/);
   assert.match(webdavPanel, /添加 WebDAV/);
+  assert.match(webdavPanel, /保存并浏览目录/);
+  assert.match(webdavPanel, /目录待保存/);
+});
+
+test('已选扫描根有上限滚动区，长路径吃余量而不是固定 260px 截断', () => {
+  assert.match(
+    webdavPanel,
+    /v-if="selectedRoots\.length > 0"[\s\S]{0,180}max-h-\[min\(18vh,160px\)\][\s\S]{0,80}overflow-y-auto/
+  );
+  assert.match(webdavPanel, /class="flex w-full min-w-0 items-center gap-2/);
+  assert.match(webdavPanel, /class="min-w-0 flex-1 truncate"/);
+  assert.doesNotMatch(webdavPanel, /max-w-\[260px\]/);
+  assert.doesNotMatch(webdavPanel, /当前：\{\{ currentPath \}\}/);
+  assert.match(webdavPanel, /还没有选择扫描根/);
+});
+
+test('WebDAV 浏览态固定弹窗高度，列表增长不顶穿 footer', () => {
+  assert.match(webdavPanel, /h-\[calc\(100vh-2rem\)\] max-h-\[720px\]/);
+  assert.match(webdavPanel, /min-h-\[120px\] flex-1 overflow-y-auto/);
 });

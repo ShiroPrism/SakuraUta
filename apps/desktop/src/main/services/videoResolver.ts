@@ -24,7 +24,7 @@ export function closeVideoReadOnlyDbs(): void {
 
 export type VideoSource =
   | { kind: 'local'; path: string; sizeBytes: number }
-  | { kind: 'webdav'; sourceId: string; remotePath: string; sizeBytes: number };
+  | { kind: 'webdav'; connectionId: string; remotePath: string; sizeBytes: number };
 
 // songId → 视频来源。索引重建期间路径不会变（与音频侧同一口径）。
 const videoSourceCache = new Map<string, VideoSource | null>();
@@ -73,17 +73,17 @@ export async function resolveVideoSource(dbPath: string, songId: string): Promis
     const row = db
       .prepare(
         hasSourceId
-          ? `SELECT media_path AS path, source_id AS sourceId, ${sizeExpression}
+          ? `SELECT media_path AS path, source_id AS connectionId, ${sizeExpression}
              FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`
-          : `SELECT media_path AS path, NULL AS sourceId, ${sizeExpression}
+          : `SELECT media_path AS path, NULL AS connectionId, ${sizeExpression}
              FROM song_state WHERE song_id = ? AND media_kind = 'video' LIMIT 1`
       )
-      .get(songId) as { path?: string; sourceId?: string | null; sizeBytes?: number } | undefined;
+      .get(songId) as { path?: string; connectionId?: string | null; sizeBytes?: number } | undefined;
     if (row?.path) {
-      result = row.sourceId
+      result = row.connectionId
         ? {
             kind: 'webdav',
-            sourceId: row.sourceId,
+            connectionId: row.connectionId,
             remotePath: row.path,
             sizeBytes: Math.max(0, Number(row.sizeBytes ?? 0))
           }

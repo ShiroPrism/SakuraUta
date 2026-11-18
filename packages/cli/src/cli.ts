@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { hasEnabledWebDavRoots, isWebDavConnection } from '@okashi/core';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
 import { SqliteIndexer, isIndexWriteLockedError } from '@okashi/indexer';
 import {
@@ -70,7 +71,7 @@ async function readWorkspaceSettings(root: string): Promise<{
   lyricsDirs?: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
-  webdavSources?: unknown[];
+  webdavConnections?: unknown[];
   dictionaryDbPath?: string;
   tokenizerDictionary?: TokenizerDictionarySettings;
   tts?: TtsSettings;
@@ -82,7 +83,7 @@ async function readWorkspaceSettings(root: string): Promise<{
       lyricsDirs?: string[];
       videoDirs?: string[];
       subtitleDirs?: string[];
-      webdavSources?: unknown[];
+      webdavConnections?: unknown[];
       dictionaryDbPath?: string;
       tokenizerDictionary?: TokenizerDictionarySettings;
       tts?: TtsSettings;
@@ -187,9 +188,10 @@ async function getWorkspacePaths(): Promise<ResolvedWorkspacePaths> {
 async function assertCliWebDavUnsupported(command: string): Promise<void> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await readWorkspaceSettings(root);
-  if ((settings.webdavSources?.length ?? 0) > 0) {
+  const connections = (settings.webdavConnections ?? []).filter(isWebDavConnection);
+  if (hasEnabledWebDavRoots(connections)) {
     throw new Error(
-      `CLI ${command} 暂不支持 WebDAV 来源（视频 / 字幕）；请先移除 settings.json 中的 webdavSources，或改用桌面端索引。`
+      `CLI ${command} 暂不支持 WebDAV 扫描根（视频 / 字幕）；请先移除 settings.json 中 webdavConnections 的启用根目录，或改用桌面端索引。`
     );
   }
 }

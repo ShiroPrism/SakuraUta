@@ -32,7 +32,12 @@ test('WebDAV 视频端点透传 206 / Content-Range / Content-Length', async () 
       await handleVideoFileRequest(
         req,
         res,
-        async () => ({ kind: 'webdav', sourceId: 'source-aaaa1111', remotePath: '/动画/01.mkv', sizeBytes: 100 }),
+        async () => ({
+          kind: 'webdav',
+          connectionId: 'source-aaaa1111',
+          remotePath: '/动画/01.mkv',
+          sizeBytes: 100
+        }),
         getVideoMimeType,
         async (source, range) => {
           observedRange = range;
@@ -71,7 +76,12 @@ test('WebDAV 服务器忽略 Range 时端点明确 502，不伪装可 seek', asy
       await handleVideoFileRequest(
         req,
         res,
-        async () => ({ kind: 'webdav', sourceId: 'source-aaaa1111', remotePath: '/动画/01.mkv', sizeBytes: 100 }),
+        async () => ({
+          kind: 'webdav',
+          connectionId: 'source-aaaa1111',
+          remotePath: '/动画/01.mkv',
+          sizeBytes: 100
+        }),
         getVideoMimeType,
         async () => {
           throw new WebDavError('range_ignored', 'server ignored range', 200);

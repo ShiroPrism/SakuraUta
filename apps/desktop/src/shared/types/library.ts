@@ -25,7 +25,8 @@ export type LibraryChangeReason =
   | 'remote-import' // 在线导入完成（远程目录 + 投影落库，ADR-0042）
   | 'remote-sync' // 在线歌单同步完成（ADR-0042）
   | 'remote-reproject' // rebuild 收尾的重投影完成（ADR-0042）
-  | 'remote-delete'; // 在线歌单删除完成（孤儿远程曲目与投影已清理，ADR-0042）
+  | 'remote-delete' // 在线歌单删除完成（孤儿远程曲目与投影已清理，ADR-0042）
+  | 'webdav-delete'; // WebDAV 连接删除完成（该连接的索引行已清理，ADR-0067）
 
 export interface LibraryUpdatedPayload {
   /** 曲库内容版本号（catalog）：严格递增，单调不回退；view 事件不推进。 */

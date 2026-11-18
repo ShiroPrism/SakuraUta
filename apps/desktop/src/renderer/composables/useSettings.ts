@@ -9,8 +9,8 @@ import {
   type TtsSettings,
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
-import type { WebDavSourceView } from '@shared/types/webdav.js';
-import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+import type { WebDavConnectionSaveInput, WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
+import { apiDelete, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 interface RebuildProgress {
   totalSongs: number;
@@ -28,7 +28,7 @@ interface LoadSettingsPayload {
   lyricsDirs?: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
-  webdavSources?: WebDavSourceView[];
+  webdavConnections?: WebDavConnectionView[];
   /** TTS 设置（settings.json `tts` 节的归一化形状），随 `/api/settings` 一并下发。 */
   tts?: TtsSettings;
   rebuildInProgress?: boolean;
@@ -64,7 +64,7 @@ interface UpdateLibraryPayload {
   lyricsDirs?: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
-  webdavSources?: WebDavSourceView[];
+  webdavConnections?: WebDavRootUpdateInput[];
 }
 
 interface UseSettingsOptions {
@@ -73,7 +73,7 @@ interface UseSettingsOptions {
   persistUiSettings: () => void;
 }
 
-function normalizeWebDavSources(value: unknown): WebDavSourceView[] {
+function normalizeWebDavConnections(value: unknown): WebDavConnectionView[] {
   if (!Array.isArray(value)) {
     return [];
   }
@@ -81,18 +81,18 @@ function normalizeWebDavSources(value: unknown): WebDavSourceView[] {
     if (typeof item !== 'object' || item === null || Array.isArray(item)) {
       return [];
     }
-    const source = item as Partial<WebDavSourceView>;
+    const connection = item as Partial<WebDavConnectionView>;
     if (
-      typeof source.id !== 'string' ||
-      typeof source.label !== 'string' ||
-      typeof source.baseUrl !== 'string' ||
-      typeof source.username !== 'string' ||
-      typeof source.hasPassword !== 'boolean' ||
-      !Array.isArray(source.roots)
+      typeof connection.id !== 'string' ||
+      typeof connection.label !== 'string' ||
+      typeof connection.baseUrl !== 'string' ||
+      typeof connection.username !== 'string' ||
+      typeof connection.hasPassword !== 'boolean' ||
+      !Array.isArray(connection.roots)
     ) {
       return [];
     }
-    const roots = source.roots.flatMap((root) => {
+    const roots = connection.roots.flatMap((root) => {
       if (
         typeof root !== 'object' ||
         root === null ||
@@ -113,21 +113,21 @@ function normalizeWebDavSources(value: unknown): WebDavSourceView[] {
     });
     return [
       {
-        id: source.id,
-        label: source.label,
-        baseUrl: source.baseUrl,
-        username: source.username,
-        hasPassword: source.hasPassword,
+        id: connection.id,
+        label: connection.label,
+        baseUrl: connection.baseUrl,
+        username: connection.username,
+        hasPassword: connection.hasPassword,
         roots
       }
     ];
   });
 }
 
-function cloneWebDavSources(sources: WebDavSourceView[]): WebDavSourceView[] {
-  return sources.map((source) => ({
-    ...source,
-    roots: source.roots.map((root) => ({ ...root }))
+function cloneWebDavConnections(connections: WebDavConnectionView[]): WebDavConnectionView[] {
+  return connections.map((connection) => ({
+    ...connection,
+    roots: connection.roots.map((root) => ({ ...root, roles: [...root.roles] }))
   }));
 }
 
@@ -186,12 +186,10 @@ export function useSettings(options: UseSettingsOptions) {
    */
   const settingsVideoDirs = ref<string[]>([]);
   const settingsSubtitleDirs = ref<string[]>([]);
-  const settingsWebDavSources = ref<WebDavSourceView[]>([]);
-  const persistedWebDavSources = ref<WebDavSourceView[]>([]);
-  const removedWebDavSourceIds = ref<string[]>([]);
+  const settingsWebDavConnections = ref<WebDavConnectionView[]>([]);
+  const persistedWebDavConnections = ref<WebDavConnectionView[]>([]);
   /** 媒体库是否存在尚未保存的用户修改；只服务设置页导航提示，不持久化。 */
   const libraryDraftDirty = ref(false);
-  const pendingWebDavPasswords = new Map<string, string>();
   const isRebuilding = ref(false);
   const rebuildStatus = ref<RebuildProgress>({
     totalSongs: 0,
@@ -268,10 +266,8 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.subtitleDirs)) {
         settingsSubtitleDirs.value = payload.subtitleDirs.filter((v) => typeof v === 'string' && v.trim());
       }
-      settingsWebDavSources.value = normalizeWebDavSources(payload.webdavSources);
-      persistedWebDavSources.value = cloneWebDavSources(settingsWebDavSources.value);
-      removedWebDavSourceIds.value = [];
-      pendingWebDavPasswords.clear();
+      settingsWebDavConnections.value = normalizeWebDavConnections(payload.webdavConnections);
+      persistedWebDavConnections.value = cloneWebDavConnections(settingsWebDavConnections.value);
       if (payload.tts) {
         ttsSettings.value = normalizeTtsSettings(payload.tts);
       }
@@ -315,13 +311,9 @@ export function useSettings(options: UseSettingsOptions) {
     // 视频目录可以为空（不扫视频）；只有非空时才由后端校验「绝对路径 + 可访问」。
     const videoDirs = settingsVideoDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
     const subtitleDirs = settingsSubtitleDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
-    const webdavSources = settingsWebDavSources.value.map((source) => ({
-      id: source.id,
-      label: source.label,
-      baseUrl: source.baseUrl,
-      username: source.username,
-      ...(pendingWebDavPasswords.has(source.id) ? { password: pendingWebDavPasswords.get(source.id) } : {}),
-      roots: source.roots
+    const webdavConnections = settingsWebDavConnections.value.map(({ id, roots }) => ({
+      id,
+      roots: roots.map((root) => ({ ...root, roles: [...root.roles] }))
     }));
 
     isRebuilding.value = true;
@@ -332,8 +324,7 @@ export function useSettings(options: UseSettingsOptions) {
         lyricsDirs,
         videoDirs,
         subtitleDirs,
-        webdavSources,
-        removedWebdavSourceIds: removedWebDavSourceIds.value
+        webdavConnections
       });
 
       if (Array.isArray(payload.audioDirs)) {
@@ -348,12 +339,10 @@ export function useSettings(options: UseSettingsOptions) {
       if (Array.isArray(payload.subtitleDirs)) {
         settingsSubtitleDirs.value = payload.subtitleDirs;
       }
-      if (Array.isArray(payload.webdavSources)) {
-        settingsWebDavSources.value = normalizeWebDavSources(payload.webdavSources);
+      if (Array.isArray(payload.webdavConnections)) {
+        settingsWebDavConnections.value = normalizeWebDavConnections(payload.webdavConnections);
       }
-      persistedWebDavSources.value = cloneWebDavSources(settingsWebDavSources.value);
-      removedWebDavSourceIds.value = [];
-      pendingWebDavPasswords.clear();
+      persistedWebDavConnections.value = cloneWebDavConnections(settingsWebDavConnections.value);
       options.persistUiSettings();
       libraryDraftDirty.value = false;
     } catch (updateError) {
@@ -481,28 +470,48 @@ export function useSettings(options: UseSettingsOptions) {
     options.persistUiSettings();
   };
 
-  const updateWebDavSources = (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null> = {}) => {
-    settingsWebDavSources.value = sources;
-    for (const [sourceId, password] of Object.entries(passwordUpdates)) {
-      if (password === null) {
-        pendingWebDavPasswords.delete(sourceId);
-      } else {
-        pendingWebDavPasswords.set(sourceId, password);
-      }
-    }
-    removedWebDavSourceIds.value = removedWebDavSourceIds.value.filter(
-      (id) => !sources.some((source) => source.id === id)
-    );
+  /** 根目录仍是设置页草稿：只有「保存并重建」才写入并参与索引。 */
+  const updateWebDavConnectionRoots = (connections: WebDavConnectionView[]) => {
+    settingsWebDavConnections.value = connections;
     libraryDraftDirty.value = true;
   };
 
-  const removeWebDavSource = (sourceId: string) => {
-    settingsWebDavSources.value = settingsWebDavSources.value.filter((source) => source.id !== sourceId);
-    pendingWebDavPasswords.delete(sourceId);
-    if (!removedWebDavSourceIds.value.includes(sourceId)) {
-      removedWebDavSourceIds.value = [...removedWebDavSourceIds.value, sourceId];
+  /** 连接元数据 / 凭据立即保存；不触发重建，也不把连接本身算作媒体库草稿。 */
+  const saveWebDavConnection = async (input: WebDavConnectionSaveInput): Promise<WebDavConnectionView> => {
+    const payload = await apiPost<{ connection?: WebDavConnectionView }>(
+      '/api/webdav/connections',
+      '保存 WebDAV 连接',
+      input
+    );
+    if (!payload.connection) {
+      throw new Error('保存 WebDAV 连接失败');
     }
-    libraryDraftDirty.value = true;
+    const connection = payload.connection;
+    const existingDraft = settingsWebDavConnections.value.find((item) => item.id === connection.id);
+    const draftConnection = existingDraft
+      ? { ...connection, roots: existingDraft.roots.map((root) => ({ ...root, roles: [...root.roles] })) }
+      : connection;
+    const replace = (list: WebDavConnectionView[], next: WebDavConnectionView) =>
+      list.some((item) => item.id === connection.id)
+        ? list.map((item) => (item.id === connection.id ? next : item))
+        : [...list, next];
+    settingsWebDavConnections.value = replace(settingsWebDavConnections.value, draftConnection);
+    persistedWebDavConnections.value = replace(persistedWebDavConnections.value, connection);
+    return connection;
+  };
+
+  /** 删除连接立即生效：凭据 / 索引行 / 字幕缓存由主进程清理。 */
+  const removeWebDavConnection = async (connectionId: string): Promise<void> => {
+    await apiDelete<{ success?: boolean }>(
+      `/api/webdav/connections?id=${encodeURIComponent(connectionId)}`,
+      '删除 WebDAV 连接'
+    );
+    settingsWebDavConnections.value = settingsWebDavConnections.value.filter(
+      (connection) => connection.id !== connectionId
+    );
+    persistedWebDavConnections.value = persistedWebDavConnections.value.filter(
+      (connection) => connection.id !== connectionId
+    );
   };
 
   /**
@@ -546,8 +555,8 @@ export function useSettings(options: UseSettingsOptions) {
     settingsLyricsDirs,
     settingsVideoDirs,
     settingsSubtitleDirs,
-    settingsWebDavSources,
-    persistedWebDavSources,
+    settingsWebDavConnections,
+    persistedWebDavConnections,
     libraryDraftDirty,
     isRebuilding,
     rebuildStatus,
@@ -565,8 +574,9 @@ export function useSettings(options: UseSettingsOptions) {
     removeLyricsDir,
     removeVideoDir,
     removeSubtitleDir,
-    updateWebDavSources,
-    removeWebDavSource,
+    updateWebDavConnectionRoots,
+    saveWebDavConnection,
+    removeWebDavConnection,
     loadBackendSettings,
     loadRebuildStatus,
     startRebuildPolling,

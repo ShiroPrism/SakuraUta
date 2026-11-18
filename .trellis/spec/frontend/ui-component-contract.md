@@ -21,6 +21,8 @@
 - 每个承载文字的元素必须自带颜色类，不依赖继承（排查口径见 `component-guidelines.md` §Styling）。
 - 亮 / 暗主题、hover、focus-visible、disabled 状态都要可辨识。
 - 每个视图最多一个品牌填充 CTA；次要动作使用次级 / ghost（`DESIGN.md` 的 Buttons 规则）。
+- **Surface Contrast:** 交互控件不得与所在容器同色。对话框内容底用 `surface-1`，其输入 / secondary 按钮用 `surface-2`；不得把 `surface-2` 控件直接放在 `surface-2` 对话框中而不加可辨识边框。见 `DESIGN.md` 的 Control-Surface Contrast Rule。
+- **Bounded Overflow:** 面板 / 对话框中的可变长列表必须有 `max-height` + 内部滚动；固定操作栏不得被列表顶出或覆盖。面包屑已显示当前路径时，不再在 footer 重复完整路径行。见 `DESIGN.md` 的 Bounded Overflow Rule / No Redundant Path Rule。
 
 ## 4. 图标与依赖
 

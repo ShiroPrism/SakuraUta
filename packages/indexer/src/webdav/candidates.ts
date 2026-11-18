@@ -12,7 +12,7 @@ import {
 import { WebDavClient, WebDavError, type WebDavEntry } from './client.js';
 import type {
   WebDavCandidateOutcome,
-  WebDavScanSource,
+  WebDavScanConnection,
   WebDavSubtitleCandidate,
   WebDavVideoCandidate
 } from './types.js';
@@ -58,9 +58,9 @@ async function listRootRecursive(input: {
   rootPath: string;
   concurrency: number;
   signal?: AbortSignal;
-  sourceId: string;
+  connectionId: string;
 }): Promise<{ files: WebDavEntry[]; ok: boolean }> {
-  const { client, rootPath, concurrency, signal, sourceId } = input;
+  const { client, rootPath, concurrency, signal, connectionId } = input;
   const visitedDirs = new Set<string>([rootPath]);
   const files = new Map<string, WebDavEntry>();
   let ok = true;
@@ -76,7 +76,7 @@ async function listRootRecursive(input: {
           throw error;
         }
         console.warn(
-          `[webdav-scan] ${sourceId} 目录不可用，本轮保留该来源既有索引：${directory}（${
+          `[webdav-scan] ${connectionId} 目录不可用，本轮保留该连接既有索引：${directory}（${
             error instanceof Error ? error.message : String(error)
           }）`
         );
@@ -109,7 +109,7 @@ async function listRootRecursive(input: {
 }
 
 export async function collectWebDavCandidates(options: {
-  sources: WebDavScanSource[];
+  connections: WebDavScanConnection[];
   concurrency?: number;
   signal?: AbortSignal;
   /** 本地显式字幕根数量；远端显式字幕 rank 从这里开始。 */
@@ -121,13 +121,13 @@ export async function collectWebDavCandidates(options: {
   const videos: WebDavVideoCandidate[] = [];
   const subtitles: WebDavSubtitleCandidate[] = [];
   const seenVideoSongIds = new Set<string>();
-  const unavailableMediaSourceIds = new Set<string>();
-  const unavailableTextSourceIds = new Set<string>();
+  const unavailableMediaConnectionIds = new Set<string>();
+  const unavailableTextConnectionIds = new Set<string>();
 
-  for (const source of options.sources) {
+  for (const connection of options.connections) {
     const explicitSubtitlePaths = new Set<string>();
     const rootsByPath = new Map<string, RootRecord>();
-    for (const root of source.roots) {
+    for (const root of connection.roots) {
       if (!root.enabled) {
         continue;
       }
@@ -145,7 +145,7 @@ export async function collectWebDavCandidates(options: {
       continue;
     }
 
-    const client = WebDavClient.fromSource(source, source.password);
+    const client = WebDavClient.fromConnection(connection, connection.password);
     const files = new Map<string, WebDavEntry>();
     for (const root of rootRecords) {
       const result = await listRootRecursive({
@@ -153,14 +153,14 @@ export async function collectWebDavCandidates(options: {
         rootPath: root.remotePath,
         concurrency,
         ...(options.signal ? { signal: options.signal } : {}),
-        sourceId: source.id
+        connectionId: connection.id
       });
       if (!result.ok) {
         if (root.roles.has('video')) {
-          unavailableMediaSourceIds.add(source.id);
+          unavailableMediaConnectionIds.add(connection.id);
         }
         if (root.roles.has('subtitle')) {
-          unavailableTextSourceIds.add(source.id);
+          unavailableTextConnectionIds.add(connection.id);
         }
       }
       for (const entry of result.files) {
@@ -177,10 +177,10 @@ export async function collectWebDavCandidates(options: {
         const relative = relativeWithoutExtension(entry.path, root);
         const baseKey = buildPairingBaseKey(relative);
         const remoteExtension = path.posix.extname(entry.path);
-        const sourceRelativePath = entry.path.slice(0, -remoteExtension.length);
-        const songId = buildWebDavVideoSongId(source.id, sourceRelativePath);
+        const baseRelativePath = entry.path.slice(0, -remoteExtension.length);
+        const songId = buildWebDavVideoSongId(connection.id, baseRelativePath);
         if (seenVideoSongIds.has(songId)) {
-          console.warn(`[webdav-scan] ${source.id} 重复视频 songId，保留首个：${entry.path}`);
+          console.warn(`[webdav-scan] ${connection.id} 重复视频 songId，保留首个：${entry.path}`);
           continue;
         }
         seenVideoSongIds.add(songId);
@@ -189,8 +189,8 @@ export async function collectWebDavCandidates(options: {
           path: entry.path,
           baseKey,
           root,
-          sourceId: source.id,
-          source,
+          sourceId: connection.id,
+          connection,
           entry
         });
         continue;
@@ -210,10 +210,10 @@ export async function collectWebDavCandidates(options: {
           format: path.posix.extname(entry.path).slice(1).toLowerCase(),
           langSuffix: subtitleLanguageSuffix(baseKey),
           root: explicitRoot,
-          sourceId: source.id,
+          sourceId: connection.id,
           sourceRank: nextSubtitleRank + subtitleRoots.indexOf(explicitRoot),
           fallbackOnly: false,
-          source,
+          connection,
           entry
         });
         explicitSubtitlePaths.add(entry.path);
@@ -232,16 +232,16 @@ export async function collectWebDavCandidates(options: {
         format: path.posix.extname(entry.path).slice(1).toLowerCase(),
         langSuffix: subtitleLanguageSuffix(baseKey),
         root: fallbackRoot,
-        sourceId: source.id,
+        sourceId: connection.id,
         sourceRank: Number.MAX_SAFE_INTEGER,
         fallbackOnly: true,
-        source,
+        connection,
         entry
       });
     }
 
-    // 来源之间必须连续排序：若每个来源都从同一个 offset 起算，不同来源的字幕根会
-    // 拿到相同 sourceRank，跨来源优先级会退化成路径字典序。
+    // 连接之间必须连续排序：若每个连接都从同一个 offset 起算，不同连接的字幕根会
+    // 拿到相同 sourceRank，跨连接优先级会退化成路径字典序。
     nextSubtitleRank += subtitleRoots.length;
   }
 
@@ -256,7 +256,7 @@ export async function collectWebDavCandidates(options: {
   return {
     videos,
     subtitles,
-    unavailableMediaSourceIds: [...unavailableMediaSourceIds],
-    unavailableTextSourceIds: [...unavailableTextSourceIds]
+    unavailableMediaConnectionIds: [...unavailableMediaConnectionIds],
+    unavailableTextConnectionIds: [...unavailableTextConnectionIds]
   };
 }

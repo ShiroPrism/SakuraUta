@@ -26,7 +26,7 @@ const forwarded = useForwardPropsEmits(delegatedProps, emits);
       <DialogContent
         :class="
           cn(
-            'relative z-50 grid w-full max-w-lg my-8 min-w-0 gap-4 rounded-[12px] border border-[var(--ok-border-strong)] bg-popover p-6 shadow-[0_24px_64px_-24px_rgba(0,0,0,0.45)] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:slide-out-to-bottom-1 md:w-full',
+            'relative z-50 grid w-full max-w-lg my-8 min-w-0 gap-4 rounded-[12px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-6 shadow-[0_24px_64px_-24px_rgba(0,0,0,0.45)] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-2 data-[state=closed]:slide-out-to-bottom-1 md:w-full',
             props.class
           )
         "

@@ -16,7 +16,7 @@
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
-import { SqliteIndexer, type IndexRunSummary, type WebDavScanSource } from '@okashi/indexer';
+import { SqliteIndexer, type IndexRunSummary, type WebDavScanConnection } from '@okashi/indexer';
 import { WorkerAnalyzer, resolveDictPaths } from '@okashi/nlp';
 import {
   createLrclibClient,
@@ -70,7 +70,7 @@ export interface IndexWorkerRequest {
   lyricsDirs: string[];
   videoDirs: string[];
   subtitleDirs: string[];
-  webdavSources?: WebDavScanSource[];
+  webdavConnections?: WebDavScanConnection[];
   /** 日语分词词典 id（ADR-0020）：索引族一律用**期望值**，由主进程解析后传入。 */
   jaDictKind: string;
   /** 中文分词词典 id（ADR-0057）：索引族一律用**期望值**，由主进程解析后传入。 */
@@ -238,7 +238,7 @@ function baseOptions(): ConstructorParameters<typeof SqliteIndexer>[0] {
     lyricsDirs: request.lyricsDirs,
     videoDirs: request.videoDirs,
     subtitleDirs: request.subtitleDirs,
-    webdavSources: request.webdavSources,
+    webdavConnections: request.webdavConnections,
     jaDictKind: request.jaDictKind,
     zhDictKind: request.zhDictKind,
     scanConcurrency: request.scanConcurrency,

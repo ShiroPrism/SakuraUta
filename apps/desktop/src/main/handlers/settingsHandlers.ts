@@ -9,8 +9,9 @@ import {
   type TtsSettings,
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
-import type { WebDavSourceInput, WebDavSourceView } from '@shared/types/webdav.js';
+import type { WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
+import { parseWebDavRootUpdates } from '../services/webDavConnectionRules.js';
 import { WebDavValidationError } from '../services/webDavValidationError.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
@@ -47,7 +48,7 @@ export interface SettingsGetContext {
   }>;
   /** TTS 设置（settings.json `tts` 节归一化形状）；随 `/api/settings` 一并下发。 */
   getTtsSettings: () => Promise<TtsSettings>;
-  getWebDavSources: () => Promise<WebDavSourceView[]>;
+  getWebDavConnections: () => Promise<WebDavConnectionView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
@@ -93,8 +94,7 @@ export interface SettingsLibraryContext {
     lyricsDirs: string[];
     videoDirs: string[];
     subtitleDirs: string[];
-    webdavSources?: WebDavSourceInput[];
-    removedWebdavSourceIds: string[];
+    webdavConnections?: WebDavRootUpdateInput[];
   }) => Promise<void>;
 }
 
@@ -110,7 +110,7 @@ export async function handleSettingsGetRequest(
   try {
     const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await ctx.getWorkspacePaths();
     const tts = await ctx.getTtsSettings();
-    const webdavSources = await ctx.getWebDavSources();
+    const webdavConnections = await ctx.getWebDavConnections();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
     res.end(
@@ -120,7 +120,7 @@ export async function handleSettingsGetRequest(
         // 未配视频目录时回空数组（开关关闭态），界面据此渲染空列表
         videoDirs: videoDirs ?? [],
         subtitleDirs: subtitleDirs ?? [],
-        webdavSources,
+        webdavConnections,
         tts,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
@@ -201,8 +201,7 @@ export async function handleSettingsLibraryRequest(
     const lyricsDirs = normalizeDirs(body.lyricsDirs);
     const videoDirs = normalizeDirs(body.videoDirs);
     const subtitleDirs = normalizeDirs(body.subtitleDirs);
-    const webdavSources = Array.isArray(body.webdavSources) ? (body.webdavSources as WebDavSourceInput[]) : undefined;
-    const removedWebdavSourceIds = normalizeDirs(body.removedWebdavSourceIds);
+    const webdavConnections = parseWebDavRootUpdates(body.webdavConnections);
 
     // 策略（非空 / 绝对路径 / 可访问 / 歌词目录须含 .lrc / 视频与字幕目录只校验可访问）
     // 在 service 侧；逐条文案是前端契约，见 `validateLibraryPaths`。
@@ -218,8 +217,7 @@ export async function handleSettingsLibraryRequest(
       lyricsDirs,
       videoDirs,
       subtitleDirs,
-      webdavSources,
-      removedWebdavSourceIds
+      webdavConnections
     });
 
     res.writeHead(200);

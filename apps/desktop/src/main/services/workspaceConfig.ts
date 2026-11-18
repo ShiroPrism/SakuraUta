@@ -10,7 +10,7 @@ import {
   type TokenizerDictionarySettings
 } from '@okashi/nlp';
 import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
-import type { WebDavSource } from '@okashi/core';
+import type { WebDavConnection } from '@okashi/core';
 import {
   TTS_ENGINES_BY_LANGUAGE,
   TTS_LANGUAGES,
@@ -114,9 +114,10 @@ export interface SettingsJson {
   /** 独立字幕文件夹；缺省为空，不复制 videoDirs。视频同目录字幕由扫描器兜底。 */
   subtitleDirs?: string[];
   /**
-   * WebDAV 来源（ADR-0062 / ADR-0065）：根带视频 / 字幕角色。密码不在 settings.json；只用 safeStorage 加密文件。
+   * WebDAV 连接（ADR-0067）：连接可暂不绑定扫描根；根带视频 / 字幕角色。
+   * 密码不在 settings.json；只用 safeStorage 加密文件。
    */
-  webdavSources?: WebDavSource[];
+  webdavConnections?: WebDavConnection[];
   dictionaryDbPath?: string;
   /**
    * 日语分词词典选择（ADR-0020）。它是**曲库级配置**而非界面偏好：
@@ -168,7 +169,7 @@ export async function saveSettingsJson(
     lyricsDirs: string[];
     videoDirs?: string[];
     subtitleDirs?: string[];
-    webdavSources?: WebDavSource[];
+    webdavConnections?: WebDavConnection[];
   }
 ): Promise<void> {
   const patch: Partial<SettingsJson> = { audioDirs: paths.audioDirs, lyricsDirs: paths.lyricsDirs };
@@ -178,8 +179,8 @@ export async function saveSettingsJson(
   if (paths.subtitleDirs !== undefined) {
     patch.subtitleDirs = paths.subtitleDirs;
   }
-  if (paths.webdavSources !== undefined) {
-    patch.webdavSources = paths.webdavSources;
+  if (paths.webdavConnections !== undefined) {
+    patch.webdavConnections = paths.webdavConnections;
   }
   await patchSettingsJson(root, patch);
 }

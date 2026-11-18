@@ -3,7 +3,7 @@ import type { ReadableStream as NodeWebReadableStream } from 'node:stream/web';
 import type { WebDavRange } from '@okashi/indexer';
 
 import type { WebDavVideoStream } from '../handlers/mediaHandlers.js';
-import { getClientForSource } from './webDavSourceService.js';
+import { getClientForConnection } from './webDavConnectionService.js';
 import type { VideoSource } from './videoResolver.js';
 
 export async function openWebDavVideoStream(
@@ -11,7 +11,7 @@ export async function openWebDavVideoStream(
   range: WebDavRange,
   signal: AbortSignal
 ): Promise<WebDavVideoStream> {
-  const client = await getClientForSource(source.sourceId);
+  const client = await getClientForConnection(source.connectionId);
   const upstream = await client.openRange(source.remotePath, range, { signal });
   return {
     status: 206,

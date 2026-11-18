@@ -36,7 +36,7 @@ interface UseDerivedDataRefreshOptions {
   invalidateMediaWordStatsCache: () => void;
   refreshSongs: () => void | Promise<void>;
   /**
-   * 在线歌单删除完成后重跑当前搜索（ADR-0042 2026-10-24 修订注记）。
+   * 在线歌单或 WebDAV 连接删除完成后重跑当前搜索（ADR-0042 / ADR-0067）。
    * 事件订阅仍然只有本模块一份；useSearch 不另开 IPC 监听。
    */
   refreshSearchAfterRemoteDelete?: () => void | Promise<void>;
@@ -207,7 +207,7 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
         if (payload.impact !== 'view') {
           reloadVisibleDerivedData();
         }
-        if (payload.reason === 'remote-delete') {
+        if (payload.reason === 'remote-delete' || payload.reason === 'webdav-delete') {
           void options.refreshSearchAfterRemoteDelete?.();
         }
       }) ?? null;

@@ -49,8 +49,8 @@
 
 - `assets/`：静态映射资源（如汉字变体 map），非运行时产物。
 - **视频/字幕跨来源扫描的两条不变量**（ADR-0065）：① 首选字幕由名字 / 格式 / 语言**静态确定** —— 本地首选 `stat` 失败时跳过该条目并由删除豁免保住旧行，**不得**改用次选字幕入库（否则同一库会在“首选暂时不可读”时换字幕、下一轮再换回来）；只有远端首选是网络读取，允许降级到下一候选。② 落选字幕只写诊断表 `song_subtitles`，其 `stat` / 读取失败**不**参与删除豁免；把落选字幕失败算进“根不可用”会让删除永久被豁免（ADR-0027 后果 4）。
-- **跨来源候选的 stat 时机**：纯本地扫描先静态配对、再只 `stat` 真正参与配对的候选；有 WebDAV 来源时由合并层（`scanVideoLibrary`）在拿到本地 + 远端全部候选后统一配对 / `stat`（`deferVideoStats`）。不要“先 stat 全部候选再配对”—— 孤儿文件失败会把整根冻结为不可用。
-- **WebDAV 字幕来源排序必须跨来源连续编号**：`sourceRank` 若对每个来源都从同一 offset 起算，不同来源的字幕根会拿到相同 rank，跨来源优先级退化成路径字典序。来源之间必须累加（`nextSubtitleRank += subtitleRoots.length`）。
+- **跨来源候选的 stat 时机**：纯本地扫描先静态配对、再只 `stat` 真正参与配对的候选；有 WebDAV 连接时由合并层（`scanVideoLibrary`）在拿到本地 + 远端全部候选后统一配对 / `stat`（`deferVideoStats`）。不要“先 stat 全部候选再配对”—— 孤儿文件失败会把整根冻结为不可用。
+- **WebDAV 字幕根排序必须跨连接连续编号**：`sourceRank` 若对每个连接都从同一 offset 起算，不同连接的字幕根会拿到相同 rank，跨连接优先级退化成路径字典序。连接之间必须累加（`nextSubtitleRank += subtitleRoots.length`）。
 - **只读 SQLite 连接不能设置 `PRAGMA journal_mode`**：即使连接以 `{ readonly: true }` 打开，执行
   `journal_mode = WAL` 在库尚未是 WAL 时也会尝试写入并抛 `attempt to write a readonly database`。
   读路径不得因为它“只是 PRAGMA”就设置 journal mode；journal mode 只在写连接 / schema 收敛路径设置。

@@ -1,38 +1,38 @@
-import type { WebDavRootRole } from '@okashi/core';
+import type { WebDavConnectionRoot, WebDavRootRole } from '@okashi/core';
 
-export interface WebDavSourceRootView {
-  remotePath: string;
-  enabled: boolean;
-  roles: WebDavRootRole[];
-}
+export type WebDavConnectionRootView = WebDavConnectionRoot;
 
-export interface WebDavSourceView {
+export interface WebDavConnectionView {
   id: string;
   label: string;
   baseUrl: string;
   username: string;
-  roots: WebDavSourceRootView[];
+  roots: WebDavConnectionRootView[];
   hasPassword: boolean;
 }
 
-export interface WebDavSourceInput {
+export interface WebDavConnectionSaveInput {
   id?: string;
-  label: string;
-  baseUrl: string;
-  username: string;
-  password?: string;
-  roots: WebDavSourceRootView[];
-}
-
-export interface WebDavConnectionInput {
-  sourceId?: string;
+  label?: string;
   baseUrl: string;
   username: string;
   password?: string;
 }
 
-export interface WebDavDirectoryInput extends WebDavConnectionInput {
+export interface WebDavConnectionRef {
+  connectionId?: string;
+  baseUrl?: string;
+  username?: string;
+  password?: string;
+}
+
+export interface WebDavDirectoryInput extends WebDavConnectionRef {
   path: string;
+}
+
+export interface WebDavRootUpdateInput {
+  id: string;
+  roots: WebDavConnectionRoot[];
 }
 
 export interface WebDavDirectoryEntryView {
@@ -51,11 +51,11 @@ export interface WebDavTestResult {
   message: string;
 }
 
-export type WebDavSourceStatus = 'ok' | 'unavailable' | 'unknown';
+export type WebDavConnectionStatus = 'ok' | 'unavailable' | 'unknown';
 
-export interface WebDavSourceStatusView {
-  sourceId: string;
-  status: WebDavSourceStatus;
+export interface WebDavConnectionStatusView {
+  connectionId: string;
+  status: WebDavConnectionStatus;
   message: string;
   roots: Array<{
     remotePath: string;

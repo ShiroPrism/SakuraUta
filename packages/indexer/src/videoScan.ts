@@ -23,11 +23,11 @@ export interface VideoScanOutcome {
 }
 
 function isRemoteVideo(candidate: PairingVideoCandidate): candidate is WebDavVideoCandidate {
-  return 'entry' in candidate && 'source' in candidate;
+  return 'entry' in candidate && 'connection' in candidate;
 }
 
 function isRemoteSubtitle(candidate: PairingSubtitleCandidate): candidate is WebDavSubtitleCandidate {
-  return 'entry' in candidate && 'source' in candidate;
+  return 'entry' in candidate && 'connection' in candidate;
 }
 
 function lastModifiedMs(value: string | null): number {
@@ -140,7 +140,7 @@ export async function scanVideoLibrary(options: {
       if (isRemoteSubtitle(candidate)) {
         try {
           const cached = await cacheRemoteSubtitle({
-            source: candidate.source,
+            connection: candidate.connection,
             entry: candidate.entry,
             cacheDir: options.cacheDir,
             ...(options.signal ? { signal: options.signal } : {})
@@ -155,9 +155,9 @@ export async function scanVideoLibrary(options: {
           };
           break;
         } catch (error) {
-          unavailableTextSourceIds.add(candidate.source.id);
+          unavailableTextSourceIds.add(candidate.connection.id);
           console.warn(
-            `[video-scan] ${candidate.source.id} 字幕读取失败，尝试下一候选：${candidate.path}（${
+            `[video-scan] ${candidate.connection.id} 字幕读取失败，尝试下一候选：${candidate.path}（${
               error instanceof Error ? error.message : String(error)
             }）`
           );

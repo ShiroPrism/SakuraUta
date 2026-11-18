@@ -5,15 +5,15 @@ import { parseWebDavCredentials, serializeWebDavCredentials } from '../src/main/
 
 test('WebDAV 凭据 codec 往返只保留字符串密码', () => {
   const serialized = serializeWebDavCredentials({
-    'source-aaaa1111': 'alpha',
-    'source-bbbb2222': '',
+    'connection-aaaa1111': 'alpha',
+    'connection-bbbb2222': '',
     ignored: undefined
   });
   assert.deepEqual(parseWebDavCredentials(serialized), {
     v: 1,
     passwords: {
-      'source-aaaa1111': 'alpha',
-      'source-bbbb2222': ''
+      'connection-aaaa1111': 'alpha',
+      'connection-bbbb2222': ''
     }
   });
 });

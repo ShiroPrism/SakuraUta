@@ -132,8 +132,8 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Neutral
 
 - **Ink Base** (`{colors.base}`): 应用页面底色，平面单色。
-- **Desk Surface** (`{colors.surface-1}`): 面板、侧栏、标题栏与阅读面外壳。
-- **Raised Surface** (`{colors.surface-2}`): 卡片、输入底、浮层与底栏。
+- **Desk Surface** (`{colors.surface-1}`): 面板、侧栏、标题栏、对话框内容底与阅读面外壳。
+- **Raised Surface** (`{colors.surface-2}`): 卡片、输入底、对话框内控件、菜单 / popover 与底栏。
 - **Hover Surface** (`{colors.surface-3}`): hover、菜单与 raised 状态。
 - **Pressed Surface** (`{colors.surface-active}`): active / pressed 状态。
 - **Quiet Divider** (`{colors.divider}`): 比默认边框更弱的分隔线。
@@ -171,7 +171,9 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 ### Named Rules
 
-**Dialog / Modal.** 复用 `components/ui/dialog`（reka-ui 封装）：`surface-2` 底、1px `border-strong`、12px 圆角、带偏移的柔和阴影；内容进场为 200ms 淡入 + 8px 上移（`--ok-motion-base` / `--ok-ease`），关闭键 28px、使用 `--ok-text-muted` → `--ok-text-primary` 的 hover；破坏性实心按钮用 `--ok-danger-strong`。组件复用与扩展规则见 [.trellis/spec/frontend/ui-component-contract.md](.trellis/spec/frontend/ui-component-contract.md)。
+**Dialog / Modal.** 复用 `components/ui/dialog`（reka-ui 封装）：`surface-1` 内容底、1px `border-strong`、12px 圆角、带偏移的柔和阴影；内部输入 / 次级按钮用 `surface-2`；footer 的非主操作使用 `secondary`，不用 `ghost`。内容进场为 200ms 淡入 + 8px 上移（`--ok-motion-base` / `--ok-ease`），关闭键 28px、使用 `--ok-text-muted` → `--ok-text-primary` 的 hover；破坏性实心按钮用 `--ok-danger-strong`。组件复用与扩展规则见 [.trellis/spec/frontend/ui-component-contract.md](.trellis/spec/frontend/ui-component-contract.md)。
+
+**The Control-Surface Contrast Rule.** 交互控件不得与其直接容器同色。对话框内容底是 `{colors.surface-1}`，其输入、次级按钮与可交互行至少用 `{colors.surface-2}`；不得把 `secondary`（`surface-2`）按钮或输入直接放在 `surface-2` 对话框 / 卡片上而不加可辨识边框。`ghost` 只用于工具栏、图标动作与低强调菜单项，不用于对话框 footer 的取消 / 返回 / 新建等常规动作。
 
 **The One Accent Rule.** `{colors.brand}` 是唯一品牌色。它只标记状态与主要动作，不承担大面积背景、正文或装饰；每视图最多一个品牌填充 CTA。
 
@@ -229,6 +231,10 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 **The Flat-By-Default Rule.** 表面静息时是平的。阴影只响应真实浮层或状态，不用于让卡片“更高级”。
 
 **The Halo Exception Rule.** `--ok-progress-halo` 是唯一许可的发光，只属于底栏顶边进度条 hover / 拖动状态；将 token 设为 `transparent` 应能整套退回无发光。
+
+**The Bounded Overflow Rule.** 面板 / 对话框中的可变长列表必须有明确的最大高度并在内部滚动；固定摘要、主操作与 footer 不得随列表增长被顶出、覆盖或裁切。可变长内容不要用 `shrink-0` 与 `flex-1` 主体争夺同一高度；优先固定外层高度，把剩余空间交给主滚动区。
+
+**The No Redundant Path Rule.** 面包屑已经承载当前位置时，不再在底部重复一行会被截断的完整路径；底部只保留决策需要的摘要（数量、角色分布、草稿状态）。路径本身留在面包屑的 tooltip / 导航中。
 
 ## Shapes
 
@@ -413,11 +419,11 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Optical Centering:** 全局侧栏宽度 220px / 收起 71px 只在 `useAppNavigation` 维护；`App.vue` 向根节点输出半宽差 74.5px 的 `--ok-sidebar-collapse-shift`。设置布局仅在设置容器 ≥ 1270px 时应用该位移：宽窗口下侧栏开合不改变内容光学中心，低于门槛保持 0 并保留可用内容宽度。
 - **Sidebar Motion:** 设置布局永久声明 `transform var(--ok-motion-base) var(--ok-ease)` 过渡，默认 `translateX(0)`；仅设置容器 `min-width: 1270px` 时应用 `translateX(var(--ok-sidebar-collapse-shift, 0px))`。侧栏宽度与光学补偿在同一 CSS 更新中启动，无 JS 计时器；窄容器保持 0 以免溢出，`prefers-reduced-motion` 经 motion token 自动归到 0.01ms。
 - **Navigation Card:** 右侧导航卡片高度贴合五项内容，不使用整列高度；卡片在设置可用高度内垂直居中。
-- **Sections:** 固定五项，顺序为媒体库 → 词典 → 语音 → Anki → 通用。媒体库含音乐文件夹、本地视频 / 字幕文件夹、WebDAV 来源（视频根 / 字幕根）与保存操作；词典含释义 / 分词词典；语音含语音合成；Anki 含连接、牌组、笔记类型与字段映射；通用含主题、搜索历史、无结果记录与完整三路音量补偿。
+- **Sections:** 固定五项，顺序为媒体库 → 词典 → 语音 → Anki → 通用。媒体库含音乐文件夹、本地视频 / 字幕文件夹、WebDAV 连接（连接下的视频根 / 字幕根）与保存操作；词典含释义 / 分词词典；语音含语音合成；Anki 含连接、牌组、笔记类型与字段映射；通用含主题、搜索历史、无结果记录与完整三路音量补偿。
 - **Navigation & Responsive:** 右侧导航常驻，宽容器为 184px 图标 + 文字列表；设置视图容器 ≤ 900px 时折叠为 48px 图标栏（按钮保持约 36×40px 命中区）。每项始终有 `aria-label` 与 tooltip，活动项使用 `aria-current`；媒体库有未保存修改时显示 6px 品牌圆点，并把状态写入无障碍名称。
 - **Section Frame:** 分区标题 `h2` 18px semibold、说明 13px muted；卡片内标题继续用 `h3` 16px，子组标题 13px medium secondary。分区切换不弹窗、不保存、不重建。
 - **State & Scrolling:** 分区首次选中才挂载，`KeepAlive` 保留组件实例、异步结果、未保存表单与各自滚动位置；切到其他顶层视图再返回仍保持活动分区，重启回到媒体库。
-- **Source Cards:** 音乐文件夹卡内音频 / 歌词在宽容器分两栏、窄容器上下堆叠；本地视频文件夹卡内视频根 / 字幕文件夹同样双栏；WebDAV 来源独立成卡，视频根与字幕根是同一连接下的两类角色，不把网络来源伪装成本地路径。
+- **Source Cards:** 音乐文件夹卡内音频 / 歌词在宽容器分两栏、窄容器上下堆叠；本地视频文件夹卡内视频根 / 字幕文件夹同样双栏；WebDAV 连接独立成卡，视频根与字幕根是同一连接下的两类角色，不把网络连接伪装成本地路径。
 - **Hierarchy:** 行标签 14px primary、行描述 12px muted；按钮 13px、输入 / 下拉 14px；元信息保持 10–12px。
 - **Rows:** 标签左、控件右，`divide-y` 分隔；音量行右簇是「滑杆 + 读数列」，读数与滑杆拇指同水平线居中；「已到上限」提示在读数列下方绝对定位出流、恒渲染 + `invisible`（不得 `v-if`、不得占位——否则读数值被顶离滑杆中心线，或拖动时滑杆位移）。
 - **Copy:** 分区描述只写面板内部没有的事实；空态不引导可见按钮；复选框不重复标签语义。

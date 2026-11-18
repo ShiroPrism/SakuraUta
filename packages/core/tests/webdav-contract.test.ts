@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 
 import {
   buildWebDavVideoSongId,
-  isWebDavSource,
+  defaultWebDavConnectionLabel,
+  findWebDavConnectionByEndpoint,
+  hasEnabledWebDavRoots,
+  isWebDavConnection,
   isWebDavVideoSongId,
   mediaKindOfSongId,
   normalizeWebDavBaseUrl,
+  normalizeWebDavConnectionId,
   normalizeWebDavRemotePath,
-  normalizeWebDavSourceId,
   parseWebDavVideoSongId,
   stripMediaPrefix
 } from '../src/index.js';
@@ -36,13 +39,13 @@ test('远端路径归一化并拒绝 traversal/query/backslash', () => {
   }
 });
 
-test('远端视频 songId 含 source，避免同路径跨来源静默碰撞', () => {
+test('远端视频 songId 含 connectionId，避免同路径跨连接静默碰撞', () => {
   const first = buildWebDavVideoSongId('source-aaaa1111', '/动画/Show/01.mkv');
   const second = buildWebDavVideoSongId('source-bbbb2222', '/动画/Show/01.mkv');
   assert.notEqual(first, second);
   assert.equal(first, 'video:webdav:source-aaaa1111:动画/Show/01.mkv');
   assert.deepEqual(parseWebDavVideoSongId(first), {
-    sourceId: 'source-aaaa1111',
+    connectionId: 'source-aaaa1111',
     remotePath: '/动画/Show/01.mkv'
   });
   assert.equal(isWebDavVideoSongId(first), true);
@@ -64,19 +67,68 @@ test('本地 video songId 保持原样；非法 webdav 形态不误判', () => {
   }
 });
 
-test('source id 与持久化 source 形状校验', () => {
-  assert.equal(normalizeWebDavSourceId('source-aaaa1111'), 'source-aaaa1111');
-  assert.throws(() => normalizeWebDavSourceId('short'));
-  const source = {
+test('connection id 与持久化连接形状校验（零根合法）', () => {
+  assert.equal(normalizeWebDavConnectionId('source-aaaa1111'), 'source-aaaa1111');
+  assert.throws(() => normalizeWebDavConnectionId('short'));
+  const connection = {
     id: 'source-aaaa1111',
     label: 'NAS',
     baseUrl: 'http://127.0.0.1:5244/dav',
     username: 'reader',
     roots: [{ remotePath: '/动画', enabled: true, roles: ['video', 'subtitle'] }]
   };
-  assert.equal(isWebDavSource(source), true);
-  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '动画', enabled: true, roles: ['video'] }] }), false);
-  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '/动画', enabled: true }] }), false);
-  assert.equal(isWebDavSource({ ...source, roots: [{ remotePath: '/动画', enabled: true, roles: ['audio'] }] }), false);
-  assert.equal(isWebDavSource({ ...source, baseUrl: 1 }), false);
+  assert.equal(isWebDavConnection(connection), true);
+  assert.equal(isWebDavConnection({ ...connection, roots: [] }), true, '零根连接必须合法');
+  assert.equal(
+    isWebDavConnection({ ...connection, roots: [{ remotePath: '动画', enabled: true, roles: ['video'] }] }),
+    false
+  );
+  assert.equal(isWebDavConnection({ ...connection, roots: [{ remotePath: '/动画', enabled: true }] }), false);
+  assert.equal(
+    isWebDavConnection({ ...connection, roots: [{ remotePath: '/动画', enabled: true, roles: ['audio'] }] }),
+    false
+  );
+  assert.equal(isWebDavConnection({ ...connection, baseUrl: 1 }), false);
+});
+
+test('连接名称缺省取主机名，异常 URL 回退 WebDAV', () => {
+  assert.equal(defaultWebDavConnectionLabel('http://127.0.0.1:5244/dav'), '127.0.0.1');
+  assert.equal(defaultWebDavConnectionLabel('https://nas.example.test/dav'), 'nas.example.test');
+  assert.equal(defaultWebDavConnectionLabel('not-a-url'), 'WebDAV');
+});
+
+test('按规范化 baseUrl + username 去重；同 URL 不同账号允许', () => {
+  const connections = [
+    {
+      id: 'source-aaaa1111',
+      baseUrl: normalizeWebDavBaseUrl('http://nas.test/dav/'),
+      username: 'alice'
+    },
+    {
+      id: 'source-bbbb2222',
+      baseUrl: normalizeWebDavBaseUrl('http://nas.test/dav'),
+      username: 'bob'
+    },
+    {
+      id: 'source-cccc3333',
+      baseUrl: 'http://nas.test/dav/',
+      username: 'carol'
+    }
+  ];
+  assert.equal(findWebDavConnectionByEndpoint(connections, 'http://nas.test/dav/', ' alice ')?.id, 'source-aaaa1111');
+  assert.equal(findWebDavConnectionByEndpoint(connections, 'http://nas.test/dav', 'bob')?.id, 'source-bbbb2222');
+  assert.equal(
+    findWebDavConnectionByEndpoint(connections, 'http://nas.test/dav', 'carol')?.id,
+    'source-cccc3333',
+    '未归一化的已存 baseUrl 也应能参与去重'
+  );
+  assert.equal(findWebDavConnectionByEndpoint(connections, 'http://nas.test/dav', 'dave'), null);
+  assert.equal(findWebDavConnectionByEndpoint(connections, 'not-a-url', 'alice'), null);
+});
+
+test('只有启用根才参与索引判断；零根连接不阻塞', () => {
+  const root = { remotePath: '/动画', enabled: true, roles: ['video'] as const };
+  assert.equal(hasEnabledWebDavRoots([{ roots: [] }]), false);
+  assert.equal(hasEnabledWebDavRoots([{ roots: [{ ...root, enabled: false, roles: [...root.roles] }] }]), false);
+  assert.equal(hasEnabledWebDavRoots([{ roots: [] }, { roots: [{ ...root, roles: [...root.roles] }] }]), true);
 });

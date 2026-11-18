@@ -458,6 +458,16 @@ record(
   '主进程事件',
   `catalog ${libraryEvents.getLibraryRevision()} / token ${libraryEvents.getLibraryRevisionSnapshot().tokenRevision}`
 );
+const beforeWebDavDelete = libraryEvents.getLibraryRevisionSnapshot();
+libraryEvents.emitLibraryUpdated('webdav-delete');
+const afterWebDavDelete = libraryEvents.getLibraryRevisionSnapshot();
+assert.equal(afterWebDavDelete.revision, beforeWebDavDelete.revision + 1, 'WebDAV 连接删除必须推进 catalog 版本');
+assert.equal(
+  afterWebDavDelete.tokenRevision,
+  beforeWebDavDelete.tokenRevision + 1,
+  'catalog 变化必须同时推进 token 版本'
+);
+record('WebDAV 删除事件', `catalog ${afterWebDavDelete.revision} / token ${afterWebDavDelete.tokenRevision}`);
 
 // ── 场景 9b：主进程纯判定（零变化不广播）──────────────────────────────────────
 console.log('\n== 场景 9b：零变化判定 ==');

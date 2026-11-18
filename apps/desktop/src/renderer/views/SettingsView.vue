@@ -9,8 +9,8 @@
             :lyrics-dirs="lyricsDirs"
             :video-dirs="videoDirs"
             :subtitle-dirs="subtitleDirs"
-            :webdav-sources="webdavSources"
-            :persisted-webdav-sources="persistedWebdavSources"
+            :webdav-connections="webdavConnections"
+            :persisted-webdav-connections="persistedWebdavConnections"
             :is-rebuilding="isRebuilding"
             :library-dirty="libraryDirty"
             :on-browse-audio-dir="onBrowseAudioDir"
@@ -22,8 +22,9 @@
             :on-remove-video-dir="onRemoveVideoDir"
             :on-browse-subtitle-dir="onBrowseSubtitleDir"
             :on-remove-subtitle-dir="onRemoveSubtitleDir"
-            :on-update-webdav-sources="onUpdateWebdavSources"
-            :on-remove-webdav-source="onRemoveWebdavSource"
+            :on-update-webdav-connection-roots="onUpdateWebdavConnectionRoots"
+            :on-save-webdav-connection="onSaveWebdavConnection"
+            :on-remove-webdav-connection="onRemoveWebdavConnection"
           />
           <SettingsDictionarySection v-else-if="activeSection === 'dictionary'" />
           <SettingsVoiceSection
@@ -74,7 +75,7 @@ import { ref } from 'vue';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
 import { useSettingsSectionScroll } from '../composables/useSettingsSectionScroll.js';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
-import type { WebDavSourceView } from '@shared/types/webdav.js';
+import type { WebDavConnectionSaveInput, WebDavConnectionView } from '@shared/types/webdav.js';
 import SettingsAnkiSection from '../components/settings/SettingsAnkiSection.vue';
 import SettingsDictionarySection from '../components/settings/SettingsDictionarySection.vue';
 import SettingsGeneralSection from '../components/settings/SettingsGeneralSection.vue';
@@ -90,8 +91,8 @@ interface Props {
   lyricsDirs: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
-  webdavSources?: WebDavSourceView[];
-  persistedWebdavSources?: WebDavSourceView[];
+  webdavConnections?: WebDavConnectionView[];
+  persistedWebdavConnections?: WebDavConnectionView[];
   isRebuilding: boolean;
   libraryDirty: boolean;
   searchHistoryLimit: number;
@@ -116,8 +117,9 @@ interface Props {
   onRemoveVideoDir?: (index: number) => void;
   onBrowseSubtitleDir?: () => void;
   onRemoveSubtitleDir?: (index: number) => void;
-  onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
-  onRemoveWebdavSource?: (sourceId: string) => void;
+  onUpdateWebdavConnectionRoots?: (connections: WebDavConnectionView[]) => void;
+  onSaveWebdavConnection?: (input: WebDavConnectionSaveInput) => Promise<WebDavConnectionView>;
+  onRemoveWebdavConnection?: (connectionId: string) => Promise<void>;
   onApplySearchHistoryLimit: () => void;
   onPersist: () => void;
 }

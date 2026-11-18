@@ -11,12 +11,12 @@ const renderer = path.join(here, '..', 'src', 'renderer');
 const settings = fs.readFileSync(path.join(renderer, 'composables', 'useSettings.ts'), 'utf8');
 const bindings = fs.readFileSync(path.join(renderer, 'composables', 'useViewBindings.ts'), 'utf8');
 
-test('媒体库草稿标记初始为 false，并覆盖全部目录与 WebDAV 修改入口', () => {
+test('媒体库草稿标记初始为 false，并覆盖全部目录与 WebDAV 根草稿入口', () => {
   assert.match(settings, /const libraryDraftDirty = ref\(false\)/);
   assert.equal(
     (settings.match(/libraryDraftDirty\.value = true/g) ?? []).length,
-    10,
-    '音频 / 歌词 / 视频 / 字幕的添加与移除各一处，另加 WebDAV 更新与移除'
+    9,
+    '音频 / 歌词 / 视频 / 字幕的添加与移除各一处，另加 WebDAV 根草稿'
   );
   assert.match(settings, /libraryDraftDirty,/);
 });
@@ -69,8 +69,11 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
         lyricsDirs: ['/saved/lyrics'],
         videoDirs: [],
         subtitleDirs: [],
-        webdavSources: []
+        webdavConnections: []
       });
+    }
+    if (pathname === '/api/webdav/connections') {
+      return jsonResponse({ success: true });
     }
     if (pathname === '/api/settings/rebuild-status') {
       return jsonResponse({ rebuildInProgress: false });
@@ -84,7 +87,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
         lyricsDirs: ['/loaded/lyrics'],
         videoDirs: [],
         subtitleDirs: [],
-        webdavSources: [],
+        webdavConnections: [],
         rebuildInProgress: false
       });
     }
@@ -124,7 +127,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
       assert.deepEqual(settings[field].value, []);
     }
 
-    const source = {
+    const connection = {
       id: 'source-1',
       label: '视频库',
       baseUrl: 'http://127.0.0.1:5244/dav',
@@ -132,14 +135,18 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
       hasPassword: false,
       roots: [{ remotePath: '/', enabled: true, roles: ['video', 'subtitle'] }]
     };
-    settings.settingsWebDavSources.value = [source];
+    settings.settingsWebDavConnections.value = [connection];
+    settings.persistedWebDavConnections.value = [connection];
     settings.libraryDraftDirty.value = false;
-    settings.updateWebDavSources([source], { [source.id]: 'new-password' });
-    assert.equal(settings.libraryDraftDirty.value, true, '仅修改密码也应触发草稿标记');
+    settings.updateWebDavConnectionRoots([
+      { ...connection, roots: [{ remotePath: '/新根', enabled: true, roles: ['video'] }] }
+    ]);
+    assert.equal(settings.libraryDraftDirty.value, true, '根目录草稿应触发媒体库草稿标记');
 
     settings.libraryDraftDirty.value = false;
-    settings.removeWebDavSource(source.id);
-    assert.equal(settings.libraryDraftDirty.value, true, '移除 WebDAV 来源应触发草稿标记');
+    await settings.removeWebDavConnection(connection.id);
+    assert.equal(settings.libraryDraftDirty.value, false, '连接删除立即生效，不应伪装成待保存草稿');
+    assert.deepEqual(settings.settingsWebDavConnections.value, []);
 
     settings.settingsAudioDirs.value = ['/audio'];
     settings.settingsLyricsDirs.value = ['/lyrics'];

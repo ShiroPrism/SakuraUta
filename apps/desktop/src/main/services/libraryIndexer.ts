@@ -2,7 +2,8 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'node:fs';
 import { access } from 'node:fs/promises';
 
-import { deleteWebDavSource, type IndexRunSummary, type WebDavScanSource } from '@okashi/indexer';
+import type { IndexRunSummary, WebDavScanConnection } from '@okashi/indexer';
+import type { WebDavRootUpdateInput } from '@shared/types/webdav.js';
 
 import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
 import {
@@ -22,7 +23,7 @@ import {
   setRuntimeLibraryPaths
 } from './workspaceConfig.js';
 import { initializeServices } from './searchRuntime.js';
-import * as webDavSourceService from './webDavSourceService.js';
+import * as webDavConnectionService from './webDavConnectionService.js';
 
 export interface IndexSummaryState {
   scannedSongs: number;
@@ -198,7 +199,7 @@ async function buildIndexTaskRequest(dirs: {
   lyricsDirs: string[];
   videoDirs: string[];
   subtitleDirs: string[];
-  webdavSources: WebDavScanSource[];
+  webdavConnections: WebDavScanConnection[];
   jaDictKind: string;
   zhDictKind: string;
   commitEverySongs: number;
@@ -214,7 +215,7 @@ async function buildIndexTaskRequest(dirs: {
     lyricsDirs: dirs.lyricsDirs,
     videoDirs: dirs.videoDirs,
     subtitleDirs: dirs.subtitleDirs,
-    webdavSources: await webDavSourceService.getSourcesForIndex(),
+    webdavConnections: await webDavConnectionService.getConnectionsForIndex(),
     jaDictKind: await resolveDesiredJaDictKind(),
     zhDictKind: await resolveDesiredZhDictKind(),
     commitEverySongs: readPositiveEnvNumber('OKASHI_COMMIT_EVERY_SONGS', 50),
@@ -540,8 +541,8 @@ export function scheduleAutoIndex(reason: string): void {
 
 export function scheduleStartupWebDavIndex(): void {
   void (async () => {
-    const sources = await webDavSourceService.getSourcesForIndex();
-    if (sources.length > 0) {
+    const connections = await webDavConnectionService.getConnectionsForIndex();
+    if (connections.length > 0) {
       scheduleAutoIndex('webdav-startup');
     }
   })().catch((error) => {
@@ -804,26 +805,20 @@ export async function requestRebuild(paths: {
   lyricsDirs: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
-  webdavSources?: Parameters<typeof webDavSourceService.prepareSourcesForSave>[0];
-  removedWebdavSourceIds: string[];
+  webdavConnections?: WebDavRootUpdateInput[];
 }): Promise<void> {
   const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = paths;
-  const { dbPath } = await getWorkspacePaths();
-  const prepared = await webDavSourceService.prepareSourcesForSave(paths.webdavSources, paths.removedWebdavSourceIds);
+  const preparedConnections = await webDavConnectionService.prepareRootUpdates(paths.webdavConnections);
 
   setRuntimeLibraryPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
   const root = await findWorkspaceRoot(process.cwd());
-  for (const sourceId of prepared.removedSourceIds) {
-    await deleteWebDavSource(dbPath, sourceId);
-    await webDavSourceService.removeSourceCache(sourceId);
-  }
-  await webDavSourceService.commitPreparedSources(prepared);
+  await webDavConnectionService.commitRootUpdates(preparedConnections);
   await saveSettingsJson(root, {
     audioDirs,
     lyricsDirs,
     videoDirs,
     subtitleDirs,
-    webdavSources: prepared.sources
+    webdavConnections: preparedConnections
   });
 
   rebuildProgress.totalSongs = 0;

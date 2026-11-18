@@ -5,9 +5,9 @@ export interface WebDavCredentialPayload {
 
 export function serializeWebDavCredentials(passwords: Record<string, string>): string {
   const compact: Record<string, string> = {};
-  for (const [sourceId, password] of Object.entries(passwords)) {
+  for (const [connectionId, password] of Object.entries(passwords)) {
     if (typeof password === 'string') {
-      compact[sourceId] = password;
+      compact[connectionId] = password;
     }
   }
   return JSON.stringify({ v: 1, passwords: compact } satisfies WebDavCredentialPayload);
@@ -20,9 +20,9 @@ export function parseWebDavCredentials(value: string): WebDavCredentialPayload |
       return null;
     }
     const passwords: Record<string, string> = {};
-    for (const [sourceId, password] of Object.entries(parsed.passwords)) {
+    for (const [connectionId, password] of Object.entries(parsed.passwords)) {
       if (typeof password === 'string') {
-        passwords[sourceId] = password;
+        passwords[connectionId] = password;
       }
     }
     return { v: 1, passwords };

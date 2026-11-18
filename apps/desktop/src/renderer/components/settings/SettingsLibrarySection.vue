@@ -1,7 +1,7 @@
 <template>
   <SettingsSectionFrame
     title="媒体库"
-    description="配置本地音频、歌词、视频、字幕扫描根与 WebDAV 来源；修改后统一保存并重建索引。"
+    description="配置本地音频、歌词、视频、字幕扫描根与 WebDAV 连接；目录修改后统一保存并重建索引。"
   >
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
@@ -65,13 +65,14 @@
       </div>
     </section>
 
-    <WebDavSourcesPanel
-      v-if="onUpdateWebdavSources && onRemoveWebdavSource"
-      :sources="webdavSources ?? []"
-      :persisted-sources="persistedWebdavSources ?? []"
+    <WebDavConnectionsPanel
+      v-if="onUpdateWebdavConnectionRoots && onSaveWebdavConnection && onRemoveWebdavConnection"
+      :connections="webdavConnections ?? []"
+      :persisted-connections="persistedWebdavConnections ?? []"
       :is-rebuilding="isRebuilding"
-      :on-update-sources="onUpdateWebdavSources"
-      :on-remove-source="onRemoveWebdavSource"
+      :on-update-connection-roots="onUpdateWebdavConnectionRoots"
+      :on-save-connection="onSaveWebdavConnection"
+      :on-remove-connection="onRemoveWebdavConnection"
     />
 
     <template #footer>
@@ -84,10 +85,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { FileText, FolderOpen, Video } from '@lucide/vue';
-import type { WebDavSourceView } from '@shared/types/webdav.js';
+import type { WebDavConnectionSaveInput, WebDavConnectionView } from '@shared/types/webdav.js';
 import DirectoryRootList from '../DirectoryRootList.vue';
 import LibrarySaveBar from '../LibrarySaveBar.vue';
-import WebDavSourcesPanel from '../WebDavSourcesPanel.vue';
+import WebDavConnectionsPanel from '../WebDavConnectionsPanel.vue';
 import SettingsSectionFrame from './SettingsSectionFrame.vue';
 
 interface Props {
@@ -95,8 +96,8 @@ interface Props {
   lyricsDirs: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
-  webdavSources?: WebDavSourceView[];
-  persistedWebdavSources?: WebDavSourceView[];
+  webdavConnections?: WebDavConnectionView[];
+  persistedWebdavConnections?: WebDavConnectionView[];
   isRebuilding: boolean;
   libraryDirty: boolean;
   onBrowseAudioDir: () => void;
@@ -108,8 +109,9 @@ interface Props {
   onRemoveVideoDir?: (index: number) => void;
   onBrowseSubtitleDir?: () => void;
   onRemoveSubtitleDir?: (index: number) => void;
-  onUpdateWebdavSources?: (sources: WebDavSourceView[], passwordUpdates: Record<string, string | null>) => void;
-  onRemoveWebdavSource?: (sourceId: string) => void;
+  onUpdateWebdavConnectionRoots?: (connections: WebDavConnectionView[]) => void;
+  onSaveWebdavConnection?: (input: WebDavConnectionSaveInput) => Promise<WebDavConnectionView>;
+  onRemoveWebdavConnection?: (connectionId: string) => Promise<void>;
 }
 
 const props = defineProps<Props>();
@@ -128,8 +130,8 @@ const librarySummary = computed(() => {
     `${videoDirList.value.length} 个视频文件夹`,
     `${subtitleDirList.value.length} 个字幕文件夹`
   ];
-  if ((props.webdavSources?.length ?? 0) > 0) {
-    parts.push(`${props.webdavSources?.length} 个 WebDAV 来源`);
+  if ((props.webdavConnections?.length ?? 0) > 0) {
+    parts.push(`${props.webdavConnections?.length} 个 WebDAV 连接`);
   }
   return parts.join(' · ');
 });

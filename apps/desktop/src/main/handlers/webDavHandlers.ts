@@ -1,22 +1,28 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import { WebDavError } from '@okashi/indexer';
+import { WebDavError, isIndexWriteLockedError } from '@okashi/indexer';
 import type {
-  WebDavConnectionInput,
+  WebDavConnectionRef,
+  WebDavConnectionSaveInput,
+  WebDavConnectionStatusView,
+  WebDavConnectionView,
   WebDavDirectoryInput,
   WebDavDirectoryListing,
-  WebDavSourceStatusView,
   WebDavTestResult
 } from '@shared/types/webdav.js';
 
+import { WebDavConflictError, WebDavValidationError } from '../services/webDavValidationError.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 const WEBDAV_BODY_LIMIT = 512 * 1024;
 
 export interface WebDavHandlerContext {
-  testConnection: (input: WebDavConnectionInput) => Promise<WebDavTestResult>;
+  testConnection: (input: WebDavConnectionRef) => Promise<WebDavTestResult>;
   listDirectory: (input: WebDavDirectoryInput) => Promise<WebDavDirectoryListing>;
-  preflight: (sourceId: string) => Promise<WebDavSourceStatusView>;
+  preflight: (connectionId: string) => Promise<WebDavConnectionStatusView>;
+  saveConnection: (input: WebDavConnectionSaveInput) => Promise<WebDavConnectionView>;
+  removeConnection: (connectionId: string) => Promise<void>;
+  isIndexBusy: () => boolean;
 }
 
 function statusForError(error: unknown): number {
@@ -30,18 +36,39 @@ function statusForError(error: unknown): number {
   return 502;
 }
 
+function writeJson(res: ServerResponse, status: number, payload: unknown): void {
+  res.writeHead(status).end(JSON.stringify(payload));
+}
+
 async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
   const body = await parseJsonBody(req, WEBDAV_BODY_LIMIT);
   return typeof body === 'object' && body !== null && !Array.isArray(body) ? body : {};
 }
 
-function hasConnectionShape(body: Record<string, unknown>): boolean {
+function hasConnectionRefShape(body: Record<string, unknown>): boolean {
+  const optionalString = (value: unknown) => value === undefined || typeof value === 'string';
   return (
-    (typeof body.sourceId === 'string' || body.sourceId === undefined) &&
-    typeof body.baseUrl === 'string' &&
-    typeof body.username === 'string' &&
-    (typeof body.password === 'string' || body.password === undefined)
+    optionalString(body.connectionId) &&
+    optionalString(body.baseUrl) &&
+    optionalString(body.username) &&
+    optionalString(body.password)
   );
+}
+
+function requestUrl(req: IncomingMessage): URL {
+  return new URL(req.url ?? '/', `http://${req.headers.host ?? '127.0.0.1'}`);
+}
+
+function handleBodyError(res: ServerResponse, error: unknown): boolean {
+  if (error instanceof PayloadTooLargeError) {
+    writeJson(res, 413, { error: error.message });
+    return true;
+  }
+  if (error instanceof SyntaxError) {
+    writeJson(res, 400, { error: 'malformed JSON body' });
+    return true;
+  }
+  return false;
 }
 
 export async function handleWebDavTestRequest(
@@ -54,23 +81,17 @@ export async function handleWebDavTestRequest(
   }
   try {
     const body = await readBody(req);
-    if (!hasConnectionShape(body)) {
-      res.writeHead(400).end(JSON.stringify({ error: 'invalid WebDAV connection payload' }));
+    if (!hasConnectionRefShape(body)) {
+      writeJson(res, 400, { error: 'invalid WebDAV connection payload' });
       return true;
     }
-    const result = await ctx.testConnection(body as unknown as WebDavConnectionInput);
-    res.writeHead(200);
-    res.end(JSON.stringify(result));
+    const result = await ctx.testConnection(body as unknown as WebDavConnectionRef);
+    writeJson(res, 200, result);
   } catch (error) {
-    if (error instanceof PayloadTooLargeError) {
-      res.writeHead(413).end(JSON.stringify({ error: error.message }));
+    if (handleBodyError(res, error)) {
       return true;
     }
-    if (error instanceof SyntaxError) {
-      res.writeHead(400).end(JSON.stringify({ error: 'malformed JSON body' }));
-      return true;
-    }
-    res.writeHead(500).end(JSON.stringify({ error: 'WebDAV test failed' }));
+    writeJson(res, 500, { error: 'WebDAV test failed' });
   }
   return true;
 }
@@ -85,25 +106,23 @@ export async function handleWebDavListRequest(
   }
   try {
     const body = await readBody(req);
-    if (!hasConnectionShape(body) || typeof body.path !== 'string') {
-      res.writeHead(400).end(JSON.stringify({ error: 'invalid WebDAV directory payload' }));
+    if (!hasConnectionRefShape(body) || typeof body.path !== 'string') {
+      writeJson(res, 400, { error: 'invalid WebDAV directory payload' });
       return true;
     }
     const directory = await ctx.listDirectory(body as unknown as WebDavDirectoryInput);
-    res.writeHead(200);
-    res.end(JSON.stringify(directory));
+    writeJson(res, 200, directory);
   } catch (error) {
-    if (error instanceof PayloadTooLargeError) {
-      res.writeHead(413).end(JSON.stringify({ error: error.message }));
+    if (handleBodyError(res, error)) {
       return true;
     }
-    if (error instanceof SyntaxError) {
-      res.writeHead(400).end(JSON.stringify({ error: 'malformed JSON body' }));
+    if (error instanceof WebDavValidationError) {
+      writeJson(res, 400, { error: error.message });
       return true;
     }
-    res
-      .writeHead(statusForError(error))
-      .end(JSON.stringify({ error: error instanceof Error ? error.message : 'WebDAV list failed' }));
+    writeJson(res, statusForError(error), {
+      error: error instanceof Error ? error.message : 'WebDAV list failed'
+    });
   }
   return true;
 }
@@ -118,23 +137,101 @@ export async function handleWebDavPreflightRequest(
   }
   try {
     const body = await readBody(req);
-    if (typeof body.sourceId !== 'string' || !body.sourceId.trim()) {
-      res.writeHead(400).end(JSON.stringify({ error: 'sourceId is required' }));
+    if (typeof body.connectionId !== 'string' || !body.connectionId.trim()) {
+      writeJson(res, 400, { error: 'connectionId is required' });
       return true;
     }
-    const status = await ctx.preflight(body.sourceId.trim());
-    res.writeHead(200);
-    res.end(JSON.stringify(status));
+    const status = await ctx.preflight(body.connectionId.trim());
+    writeJson(res, 200, status);
   } catch (error) {
-    if (error instanceof PayloadTooLargeError) {
-      res.writeHead(413).end(JSON.stringify({ error: error.message }));
+    if (handleBodyError(res, error)) {
       return true;
     }
-    if (error instanceof SyntaxError) {
-      res.writeHead(400).end(JSON.stringify({ error: 'malformed JSON body' }));
+    writeJson(res, 500, { error: 'WebDAV preflight failed' });
+  }
+  return true;
+}
+
+export async function handleWebDavConnectionSaveRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: WebDavHandlerContext
+): Promise<boolean> {
+  if (req.url !== '/api/webdav/connections' || req.method !== 'POST') {
+    return false;
+  }
+  if (ctx.isIndexBusy()) {
+    writeJson(res, 409, { error: '索引进行中，无法保存 WebDAV 连接' });
+    return true;
+  }
+  try {
+    const body = await readBody(req);
+    if (
+      (body.id !== undefined && typeof body.id !== 'string') ||
+      (body.label !== undefined && typeof body.label !== 'string') ||
+      typeof body.baseUrl !== 'string' ||
+      typeof body.username !== 'string' ||
+      (body.password !== undefined && typeof body.password !== 'string')
+    ) {
+      writeJson(res, 400, { error: 'invalid WebDAV connection payload' });
       return true;
     }
-    res.writeHead(500).end(JSON.stringify({ error: 'WebDAV preflight failed' }));
+    const connection = await ctx.saveConnection(body as unknown as WebDavConnectionSaveInput);
+    writeJson(res, 200, { connection });
+  } catch (error) {
+    if (handleBodyError(res, error)) {
+      return true;
+    }
+    if (error instanceof WebDavConflictError) {
+      writeJson(res, 409, { error: error.message });
+      return true;
+    }
+    if (error instanceof WebDavValidationError) {
+      writeJson(res, 400, { error: error.message });
+      return true;
+    }
+    if (isIndexWriteLockedError(error)) {
+      writeJson(res, 409, { error: error.message });
+      return true;
+    }
+    console.error('WebDAV connection save error:', error);
+    writeJson(res, 500, { error: error instanceof Error ? error.message : '保存 WebDAV 连接失败' });
+  }
+  return true;
+}
+
+export async function handleWebDavConnectionDeleteRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: WebDavHandlerContext
+): Promise<boolean> {
+  const url = requestUrl(req);
+  if (url.pathname !== '/api/webdav/connections' || req.method !== 'DELETE') {
+    return false;
+  }
+  if (ctx.isIndexBusy()) {
+    writeJson(res, 409, { error: '索引进行中，无法删除 WebDAV 连接' });
+    return true;
+  }
+  const connectionId = url.searchParams.get('id')?.trim() ?? '';
+  if (!connectionId) {
+    writeJson(res, 400, { error: 'connection id is required' });
+    return true;
+  }
+  try {
+    await ctx.removeConnection(connectionId);
+    writeJson(res, 200, { success: true });
+  } catch (error) {
+    if (isIndexWriteLockedError(error)) {
+      writeJson(res, 409, { error: error.message });
+      return true;
+    }
+    if (error instanceof WebDavConflictError) {
+      writeJson(res, 409, { error: error.message });
+      return true;
+    }
+    console.error('WebDAV connection delete error:', error);
+    writeJson(res, 500, { error: error instanceof Error ? error.message : '删除 WebDAV 连接失败' });
   }
   return true;
 }

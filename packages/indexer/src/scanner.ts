@@ -53,6 +53,7 @@ export interface PairingVideoCandidate {
   path: string;
   baseKey: string;
   root: string;
+  /** 配对候选的来源 id（通用字段）；WebDAV 场景下值是 connection id。 */
   sourceId?: string;
   mtimeMs?: number;
   sizeBytes?: number;
@@ -64,6 +65,7 @@ export interface PairingSubtitleCandidate {
   format: string;
   langSuffix: string | null;
   root: string;
+  /** 配对候选的来源 id（通用字段）；WebDAV 场景下值是 connection id。 */
   sourceId?: string;
   /** 显式字幕来源顺序；同目录兜底为 MAX_SAFE_INTEGER。 */
   sourceRank: number;

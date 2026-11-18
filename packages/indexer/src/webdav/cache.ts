@@ -4,23 +4,23 @@ import path from 'node:path';
 
 import { WebDavClient } from './client.js';
 import type { WebDavEntry } from './client.js';
-import type { WebDavScanSource } from './types.js';
+import type { WebDavScanConnection } from './types.js';
 
 export async function cacheRemoteSubtitle(input: {
-  source: WebDavScanSource;
+  connection: WebDavScanConnection;
   entry: WebDavEntry;
   cacheDir: string;
   signal?: AbortSignal;
 }): Promise<{ textPath: string; contentHash: string }> {
-  const { source, entry, cacheDir, signal } = input;
+  const { connection, entry, cacheDir, signal } = input;
   const extension = path.posix.extname(entry.path).toLowerCase() || '.txt';
   const validator = [entry.etag ?? '', entry.lastModified ?? '', entry.sizeBytes ?? ''].join('\0');
-  const sourceCacheDir = path.join(cacheDir, source.id);
-  await mkdir(sourceCacheDir, { recursive: true });
+  const connectionCacheDir = path.join(cacheDir, connection.id);
+  await mkdir(connectionCacheDir, { recursive: true });
   const hasValidator = validator.replaceAll('\0', '').length > 0;
   const validatorKey = hasValidator
     ? createHash('sha256')
-        .update(source.id)
+        .update(connection.id)
         .update('\0')
         .update(entry.path)
         .update('\0')
@@ -29,7 +29,7 @@ export async function cacheRemoteSubtitle(input: {
     : null;
 
   if (validatorKey) {
-    const cachedPath = path.join(sourceCacheDir, `${validatorKey}${extension}`);
+    const cachedPath = path.join(connectionCacheDir, `${validatorKey}${extension}`);
     try {
       await access(cachedPath);
       const contentHash = createHash('sha256')
@@ -41,19 +41,19 @@ export async function cacheRemoteSubtitle(input: {
     }
   }
 
-  const client = WebDavClient.fromSource(source, source.password);
+  const client = WebDavClient.fromConnection(connection, connection.password);
   const text = await client.readText(entry.path, signal ? { signal } : {});
   const contentHash = createHash('sha256').update(text).digest('hex');
   const cacheKey =
     validatorKey ??
     createHash('sha256')
-      .update(source.id)
+      .update(connection.id)
       .update('\0')
       .update(entry.path)
       .update('\0')
       .update(contentHash)
       .digest('hex');
-  const textPath = path.join(sourceCacheDir, `${cacheKey}${extension}`);
+  const textPath = path.join(connectionCacheDir, `${cacheKey}${extension}`);
   const temporaryPath = `${textPath}.${process.pid}.${Date.now()}.part`;
   await writeFile(temporaryPath, text, 'utf8');
   await rename(temporaryPath, textPath);

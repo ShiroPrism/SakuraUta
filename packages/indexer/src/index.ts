@@ -57,19 +57,19 @@ import {
   type SongFile,
   type SubtitleFileRecord
 } from './scanner.js';
-import { collectWebDavCandidates, type WebDavScanSource } from './webdav/index.js';
+import { collectWebDavCandidates, type WebDavScanConnection } from './webdav/index.js';
 import { scanVideoLibrary } from './videoScan.js';
 
 export {
   WebDavClient,
   WebDavError,
-  scanWebDavVideoSources,
+  scanWebDavVideoConnections,
   type WebDavClientOptions,
   type WebDavEntry,
   type WebDavErrorCode,
   type WebDavRange,
   type WebDavRangeResponse,
-  type WebDavScanSource,
+  type WebDavScanConnection,
   type WebDavVideoScanOutcome
 } from './webdav/index.js';
 
@@ -369,10 +369,10 @@ export interface SqliteIndexerOptions {
   /** 独立字幕文件夹；缺省 `[]`。视频同目录字幕由扫描器兜底。 */
   subtitleDirs?: string[];
   /**
-   * WebDAV 来源（视频根 / 字幕根；凭据只在调用方内存中，indexer 不读取 safeStorage）。
-   * 缺省/空数组 = 不扫描远端，本地行为不变。
+   * WebDAV 连接（视频根 / 字幕根；凭据只在调用方内存中，indexer 不读取 safeStorage）。
+   * 缺省/空数组 = 不扫描远端，本地行为不变。零根连接应由调用方过滤后传入。
    */
-  webdavSources?: WebDavScanSource[];
+  webdavConnections?: WebDavScanConnection[];
   /** 远端字幕缓存目录；缺省为索引库同目录的 `webdav-cache`。 */
   webdavCacheDir?: string;
   analyzer?: NlpAnalyzer;
@@ -417,7 +417,7 @@ export class SqliteIndexer implements Indexer {
   private readonly lyricsDirs: string[];
   private readonly videoDirs: string[];
   private readonly subtitleDirs: string[];
-  private readonly webdavSources: WebDavScanSource[];
+  private readonly webdavConnections: WebDavScanConnection[];
   private readonly webdavCacheDir: string;
   private readonly analyzer: NlpAnalyzer;
   /** 日语分词词典标识，参与行分词缓存键（换词典必须换缓存地址，ADR-0020）。 */
@@ -465,7 +465,7 @@ export class SqliteIndexer implements Indexer {
     // 视频目录缺省为空数组：不配视频目录时扫描行为与改动前完全一致（ADR-0027 §6）。
     this.videoDirs = (options.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
     this.subtitleDirs = (options.subtitleDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
-    this.webdavSources = options.webdavSources ?? [];
+    this.webdavConnections = options.webdavConnections ?? [];
     this.webdavCacheDir = options.webdavCacheDir ?? path.join(path.dirname(this.dbPath), 'webdav-cache');
 
     // 内置分析器必须显式带上词典目录、用户词典目录与日语词典选择：
@@ -840,7 +840,10 @@ export class SqliteIndexer implements Indexer {
    * 不可用根记入 warn，由调用方（index/rebuild）做删除豁免。
    */
   private async runScan(): Promise<ScanOutcome> {
-    const hasWebDavSources = this.webdavSources.length > 0;
+    const activeWebDavConnections = this.webdavConnections.filter((connection) =>
+      connection.roots.some((root) => root.enabled)
+    );
+    const hasWebDavConnections = activeWebDavConnections.length > 0;
     const local = await scanLibrary({
       audioDirs: this.audioDirs,
       lyricsDirs: this.lyricsDirs,
@@ -849,17 +852,22 @@ export class SqliteIndexer implements Indexer {
       statConcurrency: this.scanConcurrency,
       // 纯本地扫描时 `scanLibrary` 已经完成配对与 stat；跨来源时把原始候选交给合并层，
       // 由 `scanVideoLibrary` 拿到本地 + 远端全部候选后再统一配对 / stat。
-      deferVideoStats: hasWebDavSources
+      deferVideoStats: hasWebDavConnections
     });
-    const remote = hasWebDavSources
+    const remote = hasWebDavConnections
       ? await collectWebDavCandidates({
-          sources: this.webdavSources,
+          connections: activeWebDavConnections,
           concurrency: this.scanConcurrency > 1 ? this.scanConcurrency : 6,
           subtitleRankOffset: this.subtitleDirs.length
         })
-      : { videos: [], subtitles: [], unavailableMediaSourceIds: [], unavailableTextSourceIds: [] };
+      : {
+          videos: [],
+          subtitles: [],
+          unavailableMediaConnectionIds: [],
+          unavailableTextConnectionIds: []
+        };
     // 纯本地：直接复用 `scanLibrary` 的视频结果，避免再配对 / 再 stat 一遍。
-    const video = hasWebDavSources
+    const video = hasWebDavConnections
       ? await scanVideoLibrary({
           localVideos: local.videoCandidates,
           localSubtitles: local.subtitleCandidates,
@@ -882,9 +890,11 @@ export class SqliteIndexer implements Indexer {
       songs,
       unavailableDirs: [...new Set([...local.unavailableDirs, ...video.unavailableDirs])],
       unavailableMediaSourceIds: [
-        ...new Set([...remote.unavailableMediaSourceIds, ...video.unavailableMediaSourceIds])
+        ...new Set([...remote.unavailableMediaConnectionIds, ...video.unavailableMediaSourceIds])
       ],
-      unavailableTextSourceIds: [...new Set([...remote.unavailableTextSourceIds, ...video.unavailableTextSourceIds])],
+      unavailableTextSourceIds: [
+        ...new Set([...remote.unavailableTextConnectionIds, ...video.unavailableTextSourceIds])
+      ],
       circuit: local.circuit,
       subtitleFiles: video.subtitleFiles,
       videoCandidates: local.videoCandidates,
@@ -894,10 +904,10 @@ export class SqliteIndexer implements Indexer {
       console.warn(`[scan] 以下目录本轮不可用，已跳过其删除判定：${outcome.unavailableDirs.join(', ')}`);
     }
     if (outcome.unavailableMediaSourceIds.length > 0) {
-      console.warn(`[scan] 以下 WebDAV 媒体来源本轮不可用：${outcome.unavailableMediaSourceIds.join(', ')}`);
+      console.warn(`[scan] 以下 WebDAV 媒体连接本轮不可用：${outcome.unavailableMediaSourceIds.join(', ')}`);
     }
     if (outcome.unavailableTextSourceIds.length > 0) {
-      console.warn(`[scan] 以下 WebDAV 文本来源本轮不可用：${outcome.unavailableTextSourceIds.join(', ')}`);
+      console.warn(`[scan] 以下 WebDAV 文本连接本轮不可用：${outcome.unavailableTextSourceIds.join(', ')}`);
     }
     return outcome;
   }
@@ -2116,11 +2126,11 @@ export class SqliteIndexer implements Indexer {
   }
 }
 
-export async function deleteWebDavSource(
+export async function deleteWebDavConnection(
   dbPath: string,
-  sourceId: string
+  connectionId: string
 ): Promise<{ songs: number; lyrics: number; tokens: number; subtitles: number }> {
-  return withIndexWriteLock(dbPath, 'webdav-source-remove', async () => {
+  return withIndexWriteLock(dbPath, 'webdav-connection-remove', async () => {
     const db = new Database(dbPath);
     try {
       const hasSongState =
@@ -2147,7 +2157,9 @@ export async function deleteWebDavSource(
       const rows = db
         .prepare(`SELECT song_id AS songId FROM song_state WHERE ${condition}`)
         .all(
-          ...(columns.includes('source_id') && columns.includes('text_source_id') ? [sourceId, sourceId] : [sourceId])
+          ...(columns.includes('source_id') && columns.includes('text_source_id')
+            ? [connectionId, connectionId]
+            : [connectionId])
         ) as Array<{ songId: string }>;
       const songIds = rows.map((row) => row.songId);
       if (songIds.length === 0) {

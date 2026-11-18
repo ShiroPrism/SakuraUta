@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { SqliteIndexer, deleteWebDavSource } from '../src/index.js';
+import { SqliteIndexer, deleteWebDavConnection } from '../src/index.js';
 import { startFixtureWebDavServer } from './fixtures/webdav-server.js';
 
 const USER = 'fixture-user';
@@ -18,7 +18,7 @@ async function makeWorkspace(): Promise<{ root: string; audioDir: string; dbPath
   return { root, audioDir, dbPath: path.join(root, 'index.sqlite'), cacheDir: path.join(root, 'webdav-cache') };
 }
 
-test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与离线不删除', async () => {
+test('远端视频进入索引：connection 身份、字幕缓存、ETag 增量与离线不删除', async () => {
   const fixture = await startFixtureWebDavServer({ username: USER, password: PASS });
   const workspace = await makeWorkspace();
   try {
@@ -34,7 +34,7 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
       dbPath: workspace.dbPath,
       audioDirs: [workspace.audioDir],
       lyricsDirs: [workspace.audioDir],
-      webdavSources: [source],
+      webdavConnections: [source],
       webdavCacheDir: workspace.cacheDir
     });
     const first = await indexer.index();
@@ -100,7 +100,7 @@ test('远端视频进入索引：source 身份、字幕缓存、ETag 增量与�
       verify.close();
     }
 
-    const removed = await deleteWebDavSource(workspace.dbPath, source.id);
+    const removed = await deleteWebDavConnection(workspace.dbPath, source.id);
     assert.equal(removed.songs, 2);
     const after = new Database(workspace.dbPath, { readonly: true });
     try {
@@ -139,7 +139,7 @@ test('跨来源组合：远端视频 + 本地字幕，source_id 有值、text_so
       audioDirs: [workspace.audioDir],
       lyricsDirs: [workspace.audioDir],
       subtitleDirs: [subtitleDir],
-      webdavSources: [source],
+      webdavConnections: [source],
       webdavCacheDir: workspace.cacheDir
     });
     await indexer.index();
@@ -188,7 +188,7 @@ test('跨来源组合：本地视频 + 远端字幕，source_id 为空、text_so
       audioDirs: [workspace.audioDir],
       lyricsDirs: [workspace.audioDir],
       videoDirs: [videoDir],
-      webdavSources: [source],
+      webdavConnections: [source],
       webdavCacheDir: workspace.cacheDir
     });
     await indexer.index();
@@ -218,7 +218,7 @@ test('跨来源组合：本地视频 + 远端字幕，source_id 为空、text_so
   }
 });
 
-test('跨来源组合：视频与字幕来自不同 WebDAV 来源', async () => {
+test('跨来源组合：视频与字幕来自不同 WebDAV 连接', async () => {
   const fixture = await startFixtureWebDavServer({ username: USER, password: PASS });
   const workspace = await makeWorkspace();
   try {
@@ -248,7 +248,7 @@ test('跨来源组合：视频与字幕来自不同 WebDAV 来源', async () => 
       dbPath: workspace.dbPath,
       audioDirs: [workspace.audioDir],
       lyricsDirs: [workspace.audioDir],
-      webdavSources: [videoSource, subtitleSource],
+      webdavConnections: [videoSource, subtitleSource],
       webdavCacheDir: workspace.cacheDir
     });
     await indexer.index();
@@ -296,12 +296,12 @@ test('显式移除纯字幕来源：本地视频条目随 text_source_id 一并�
       audioDirs: [workspace.audioDir],
       lyricsDirs: [workspace.audioDir],
       videoDirs: [videoDir],
-      webdavSources: [source],
+      webdavConnections: [source],
       webdavCacheDir: workspace.cacheDir
     });
     await indexer.index();
 
-    const removed = await deleteWebDavSource(workspace.dbPath, source.id);
+    const removed = await deleteWebDavConnection(workspace.dbPath, source.id);
     assert.equal(removed.songs, 1);
     const db = new Database(workspace.dbPath, { readonly: true });
     try {
@@ -312,6 +312,35 @@ test('显式移除纯字幕来源：本地视频条目随 text_source_id 一并�
     }
   } finally {
     await fixture.close();
+    await rm(workspace.root, { recursive: true, force: true });
+  }
+});
+
+test('零根连接是惰性配置：不触发远端扫描，也不影响本地索引', async () => {
+  const workspace = await makeWorkspace();
+  try {
+    const indexer = new SqliteIndexer({
+      dbPath: workspace.dbPath,
+      audioDirs: [workspace.audioDir],
+      lyricsDirs: [workspace.audioDir],
+      webdavConnections: [
+        {
+          id: 'connection-zero-root',
+          label: 'Zero roots',
+          baseUrl: 'http://127.0.0.1:1/dav',
+          username: '',
+          password: '',
+          roots: []
+        }
+      ],
+      webdavCacheDir: workspace.cacheDir
+    });
+    const summary = await indexer.index();
+    assert.equal(summary.scannedSongs, 0);
+    assert.equal(summary.removedSongs, 0);
+    assert.deepEqual(summary.unavailableMediaSourceIds, []);
+    assert.deepEqual(summary.unavailableTextSourceIds, []);
+  } finally {
     await rm(workspace.root, { recursive: true, force: true });
   }
 });

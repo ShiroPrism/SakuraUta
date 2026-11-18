@@ -39,6 +39,7 @@ const IMPACT_BY_REASON: Record<LibraryChangeReason, LibraryChangeImpact> = {
   'remote-sync': 'catalog',
   'remote-reproject': 'catalog',
   'remote-delete': 'catalog',
+  'webdav-delete': 'catalog',
   enrich: 'tokens',
   metadata: 'view',
   'backfill-durations': 'view'

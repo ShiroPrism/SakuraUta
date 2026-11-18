@@ -163,16 +163,19 @@ export {
   WEBDAV_ROOT_ROLES,
   WEBDAV_VIDEO_SONG_ID_PREFIX,
   buildWebDavVideoSongId,
-  isWebDavSource,
+  defaultWebDavConnectionLabel,
+  findWebDavConnectionByEndpoint,
+  hasEnabledWebDavRoots,
+  isWebDavConnection,
   isWebDavRootRole,
   isWebDavVideoSongId,
   normalizeWebDavBaseUrl,
+  normalizeWebDavConnectionId,
   normalizeWebDavRemotePath,
-  normalizeWebDavSourceId,
   parseWebDavVideoSongId,
+  type WebDavConnection,
+  type WebDavConnectionRoot,
   type WebDavRootRole,
-  type WebDavSource,
-  type WebDavSourceRoot,
   type WebDavVideoSongId
 } from './webdav.js';
 

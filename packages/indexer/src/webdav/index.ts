@@ -9,5 +9,5 @@ export {
 } from './client.js';
 export { cacheRemoteSubtitle } from './cache.js';
 export { collectWebDavCandidates } from './candidates.js';
-export { scanWebDavVideoSources, type WebDavScanSource, type WebDavVideoScanOutcome } from './scanner.js';
+export { scanWebDavVideoConnections, type WebDavScanConnection, type WebDavVideoScanOutcome } from './scanner.js';
 export type { WebDavCandidateOutcome, WebDavSubtitleCandidate, WebDavVideoCandidate } from './types.js';

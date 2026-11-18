@@ -5,7 +5,7 @@
         <div class="min-w-0">
           <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">WebDAV 连接</h3>
           <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
-            连接单独保存；目录选择在「保存并重建」后生效。
+            连接单独保存；目录选择在「保存并索引」后生效。
           </p>
         </div>
         <Button variant="secondary" size="sm" :disabled="isRebuilding" @click="openAddDialog">
@@ -62,12 +62,12 @@
                 <FolderOpen class="size-3.5" />
                 浏览目录
               </Button>
-              <Button variant="ghost" size="sm" :disabled="isRebuilding" @click="openEditDialog(connection)">
+              <Button variant="quiet" size="sm" :disabled="isRebuilding" @click="openEditDialog(connection)">
                 <Pencil class="size-3.5" />
                 编辑
               </Button>
               <Button
-                variant="ghost"
+                variant="quiet"
                 size="sm"
                 :disabled="isRebuilding"
                 :aria-label="`刷新 ${connection.label} 的连接状态`"
@@ -80,8 +80,9 @@
                 刷新
               </Button>
               <Button
-                variant="ghost"
+                variant="quiet"
                 size="sm"
+                class="text-[var(--ok-danger)] hover:text-[var(--ok-danger)]"
                 :disabled="isRebuilding"
                 :aria-label="`删除 ${connection.label}`"
                 @click="requestRemove(connection)"
@@ -288,7 +289,7 @@
               role="status"
             >
               <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
-              目录修改尚未保存；点击设置页底部「保存并重建」后生效。
+              目录修改尚未保存；点击设置页底部「保存并索引」后生效。
             </p>
             <div
               v-if="selectedRoots.length > 0"
@@ -540,7 +541,7 @@ const dialogDescription = computed(() => {
     return '选择已保存的连接直接浏览目录，或新建连接。';
   }
   if (step.value === 'browse') {
-    return '依次进入目录并选择角色（视频根 / 字幕根）；同一路径可同时承担两种角色。目录修改在保存并重建后生效。';
+    return '依次进入目录并选择角色（视频根 / 字幕根）；同一路径可同时承担两种角色。目录修改在保存并索引后生效。';
   }
   if (step.value === 'edit') {
     return '名称可单独保存；修改地址 / 用户名 / 密码必须先测试连接成功。';

@@ -15,6 +15,8 @@ export const buttonVariants = cva(
           'border border-[var(--ok-border)] bg-transparent shadow-xs hover:border-[var(--ok-border-strong)] hover:bg-accent hover:text-accent-foreground active:bg-surface-active',
         secondary:
           'border border-[var(--ok-border)] bg-secondary text-secondary-foreground hover:bg-surface-3 active:bg-surface-active',
+        quiet:
+          'bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)]',
         ghost: 'text-foreground hover:bg-accent hover:text-accent-foreground active:bg-surface-active',
         link: 'text-brand-text underline-offset-4 hover:underline'
       },

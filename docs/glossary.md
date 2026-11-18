@@ -83,8 +83,10 @@
 
 | 术语 | 定义 |
 |------|------|
-| **增量索引** | `index()` 方法：stat 文件 → mtime diff → 仅处理变更歌曲。未变歌曲保留 DB 数据。 |
-| **全量重建** | `rebuild()` 方法：清空所有表 → 重新写入所有歌曲。两阶段入库后不在入库期跑分词引擎（ADR-0007）。 |
+| **增量索引** | `index()` 方法：stat 文件 → mtime diff → 仅处理变更歌曲。未变歌曲保留 DB 数据。媒体库目录保存（新增 / 删除 / 角色变化）默认走这条链路；`duration_sec` / `first_seen_at` 对未变音频保留。见 ADR-0068。 |
+| **全量重建** | `rebuild()` 方法：清空 `song_lyrics` / `lyric_tokens` / `song_state` / `song_subtitles` → 重新写入所有歌曲（`line_token_cache` 与用户数据表保留）。两阶段入库后不在入库期跑分词引擎（ADR-0007）。它退出媒体库日常保存，只在词典页底部的重建入口显式触发（词典切换、解析口径升级、schema 回填、索引修复）。见 ADR-0068。 |
+| **保存并索引** | 媒体库页唯一保存动作：保存扫描根 / WebDAV 根后启动 `index()`，不重建全库。索引运行中允许再次保存并合并排队；词典待生效时只保存路径、延后索引。 |
+| **索引维护（Index Maintenance）** | 分词词典页卡片底部的低强调维护入口：以上分隔线隔开，提供「重建整个曲库索引」；词典待生效时顶部待重建横幅承载唯一「应用词典并重建索引」动作，footer 不再重复按钮。它是全量重建的唯一常规 UI 入口，不与媒体库保存并列。 |
 | **两阶段入库** | ADR-0007 策略：阶段一（入库，秒级）写原文 + 兜底/缓存 token，零分词；阶段二（后台 `enrichTokens`）把未缓存行文本分词、写穿缓存并替换兜底 token。桌面端在 rebuild/index 完成后于 **worker_thread 内**串行跑 `backfill-durations → enrich-tokens`（ADR-0038 决策 1：**不再派生子进程**，桌面端不得 spawn CLI）。 |
 | **富化 (enrich)** | `enrichTokens()`：两阶段入库的第二阶段。只处理 `line_token_cache` 未命中的行文本，可安全重复调用（中断后可续）。CLI 命令 `okashi enrich-tokens`。0.8.0 实测瓶颈为逐 key DB 写入（~55 key/s，5.4 万 key ≈ 16 分钟）；0.17.2 根因修复——瓶颈实为逐 key 对 `song_lyrics.original_text` 的两次**无索引全表扫描**（DELETE 子查询 + SELECT），改为富化开始时一次全量读取构建 `original_text → lyric_ids` 内存映射 + 按 PK 前缀删除，实测 ~650 key/s（**≈11×**，含进程/词典启动开销的端到端值）。行集为快照语义：富化中途并发入库的新行由下一轮兜底。 |
 | **line_token_cache** | SQLite 表：行文本（引擎前缀+路由结果+trim+NFC 为 key）→ token JSON 的持久缓存。内容寻址、跨 rebuild 复用（ADR-0007）。0.8.0 起 key 前缀 `lindera-v5:`；0.9.2 起 `lindera-v6:<route>:`——路由随歌曲主语种变化（ADR-0010），内容寻址必须带路由；0.17.1 起 `lindera-v7:`——未知词保留 unk.def 真实词性（ADR-0008 映射口径变化）；0.20.0 起 `lindera-v8:<词典 id>:<route>:<text>`（ADR-0020）；0.44.0 起 `lindera-v9:`——引擎升级 6.2.0（未知词长度梯默认开启，OOV 连续段可合并为多字词）。ADR-0057 起 ja / zh / ko 按各自选中的词典 id 构造 key（ko 固定 `ko-dic`）；ADR-0063 起 en 使用独立 `wink-en-v1`。 |

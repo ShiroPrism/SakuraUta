@@ -42,6 +42,10 @@ interface LoadSettingsPayload {
     startedAt?: number;
     finishedAt?: number;
   };
+  indexInProgress?: boolean;
+  indexPending?: boolean;
+  indexDeferredReason?: string;
+  lastIndexError?: string;
 }
 
 interface RebuildStatusPayload {
@@ -56,10 +60,24 @@ interface RebuildStatusPayload {
     startedAt?: number;
     finishedAt?: number;
   };
+  indexInProgress?: boolean;
+  indexPending?: boolean;
+  indexDeferredReason?: string;
+  lastIndexSummary?: {
+    scannedSongs: number;
+    indexedSongs: number;
+    skippedSongs: number;
+    removedSongs: number;
+    failedSongs: number;
+    durationMs: number;
+  } | null;
+  lastIndexError?: string;
 }
 
 interface UpdateLibraryPayload {
   error?: string;
+  mode?: 'index' | 'deferred-rebuild';
+  deferredReason?: 'dictionary-rebuild-required' | null;
   audioDirs?: string[];
   lyricsDirs?: string[];
   videoDirs?: string[];
@@ -191,6 +209,13 @@ export function useSettings(options: UseSettingsOptions) {
   /** 媒体库是否存在尚未保存的用户修改；只服务设置页导航提示，不持久化。 */
   const libraryDraftDirty = ref(false);
   const isRebuilding = ref(false);
+  /** 增量索引的运行 / 排队状态；与重建状态分开，索引中允许继续保存。 */
+  const isIndexing = ref(false);
+  const indexPending = ref(false);
+  const indexDeferredReason = ref<'' | 'dictionary-rebuild-required'>('');
+  const lastIndexError = ref('');
+  const isApplyingLibrary = ref(false);
+  const libraryNotice = ref('');
   const rebuildStatus = ref<RebuildProgress>({
     totalSongs: 0,
     processedSongs: 0,
@@ -216,31 +241,68 @@ export function useSettings(options: UseSettingsOptions) {
   const ttsSettings = ref<TtsSettings>({ ...DEFAULT_TTS_SETTINGS });
 
   let rebuildPollTimer: number | null = null;
+  /** 保存后至少轮询一小段：主进程的索引守卫是异步的，第一拍可能还没置位。 */
+  let rebuildPollUntil = 0;
+  /** 是否已经看到本轮保存后的索引活动（用于在完成后收起“正在索引…”）。 */
+  let indexNoticeArmed = false;
+
+  const INDEX_NOTICE = '已保存，正在索引…';
+  const DEFERRED_NOTICE = '路径已保存；词典待重建，重建完成后会自动索引新目录。';
 
   const stopRebuildPolling = () => {
     if (rebuildPollTimer !== null) {
       window.clearInterval(rebuildPollTimer);
       rebuildPollTimer = null;
     }
+    rebuildPollUntil = 0;
   };
 
-  const applyRebuildStatus = (payload: RebuildStatusPayload) => {
-    isRebuilding.value = Boolean(payload.rebuildInProgress);
+  const hasPollingWork = () =>
+    isRebuilding.value || isIndexing.value || indexPending.value || Date.now() < rebuildPollUntil;
 
-    if (!payload.rebuildProgress) {
-      return;
+  const applyRebuildStatus = (payload: RebuildStatusPayload) => {
+    const previousDeferred = indexDeferredReason.value;
+    isRebuilding.value = Boolean(payload.rebuildInProgress);
+    isIndexing.value = Boolean(payload.indexInProgress);
+    indexPending.value = Boolean(payload.indexPending);
+    indexDeferredReason.value =
+      payload.indexDeferredReason === 'dictionary-rebuild-required' ? 'dictionary-rebuild-required' : '';
+    lastIndexError.value = typeof payload.lastIndexError === 'string' ? payload.lastIndexError : '';
+
+    if (indexDeferredReason.value === 'dictionary-rebuild-required') {
+      indexNoticeArmed = true;
+      if (!libraryNotice.value || libraryNotice.value === INDEX_NOTICE) {
+        libraryNotice.value = DEFERRED_NOTICE;
+      }
+    } else if (previousDeferred === 'dictionary-rebuild-required' && libraryNotice.value === DEFERRED_NOTICE) {
+      libraryNotice.value = '';
     }
 
-    rebuildStatus.value = {
-      totalSongs: Number(payload.rebuildProgress.totalSongs ?? 0),
-      processedSongs: Number(payload.rebuildProgress.processedSongs ?? 0),
-      failedSongs: Number(payload.rebuildProgress.failedSongs ?? 0),
-      currentSongId: String(payload.rebuildProgress.currentSongId ?? ''),
-      message: String(payload.rebuildProgress.message ?? ''),
-      completed: Boolean(payload.rebuildProgress.completed ?? false),
-      startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
-      finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
-    };
+    if (payload.rebuildProgress) {
+      rebuildStatus.value = {
+        totalSongs: Number(payload.rebuildProgress.totalSongs ?? 0),
+        processedSongs: Number(payload.rebuildProgress.processedSongs ?? 0),
+        failedSongs: Number(payload.rebuildProgress.failedSongs ?? 0),
+        currentSongId: String(payload.rebuildProgress.currentSongId ?? ''),
+        message: String(payload.rebuildProgress.message ?? ''),
+        completed: Boolean(payload.rebuildProgress.completed ?? false),
+        startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
+        finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
+      };
+    }
+
+    if (
+      indexNoticeArmed &&
+      !isRebuilding.value &&
+      !isIndexing.value &&
+      !indexPending.value &&
+      indexDeferredReason.value === ''
+    ) {
+      if (libraryNotice.value === INDEX_NOTICE) {
+        libraryNotice.value = '';
+      }
+      indexNoticeArmed = false;
+    }
   };
 
   const loadRebuildStatus = async () => {
@@ -278,21 +340,22 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
-  const startRebuildPolling = () => {
+  const startRebuildPolling = (minimumMs = 0) => {
+    rebuildPollUntil = Math.max(rebuildPollUntil, Date.now() + minimumMs);
     if (rebuildPollTimer !== null) {
       return;
     }
 
     rebuildPollTimer = window.setInterval(async () => {
       await loadRebuildStatus();
-      if (!isRebuilding.value) {
+      if (!hasPollingWork()) {
         stopRebuildPolling();
       }
     }, 750);
   };
 
   const applyLibraryPath = async () => {
-    if (isRebuilding.value) {
+    if (isRebuilding.value || isApplyingLibrary.value) {
       return;
     }
 
@@ -316,8 +379,10 @@ export function useSettings(options: UseSettingsOptions) {
       roots: roots.map((root) => ({ ...root, roles: [...root.roles] }))
     }));
 
-    isRebuilding.value = true;
+    isApplyingLibrary.value = true;
     options.clearError();
+    libraryNotice.value = '';
+    indexNoticeArmed = false;
     try {
       const payload = await apiPost<UpdateLibraryPayload>('/api/settings/library', '更新路径', {
         audioDirs,
@@ -343,6 +408,16 @@ export function useSettings(options: UseSettingsOptions) {
         settingsWebDavConnections.value = normalizeWebDavConnections(payload.webdavConnections);
       }
       persistedWebDavConnections.value = cloneWebDavConnections(settingsWebDavConnections.value);
+      if (payload.mode === 'deferred-rebuild') {
+        libraryNotice.value = DEFERRED_NOTICE;
+      } else {
+        libraryNotice.value = INDEX_NOTICE;
+        // 主进程的词典守卫是异步的：先进入“索引中”并保留最小轮询窗口，
+        // 不因第一拍状态还没置位就停止轮询。
+        isIndexing.value = true;
+        indexNoticeArmed = true;
+        startRebuildPolling(3000);
+      }
       options.persistUiSettings();
       libraryDraftDirty.value = false;
     } catch (updateError) {
@@ -351,8 +426,44 @@ export function useSettings(options: UseSettingsOptions) {
       // 与收敛前 `throw new Error(payload.error || '更新路径失败')` 等价。
       options.setError(`更新失败: ${apiErrorMessage(updateError, '更新路径失败')}`);
     } finally {
+      isApplyingLibrary.value = false;
       await loadRebuildStatus();
-      if (!isRebuilding.value) {
+      if (hasPollingWork()) {
+        startRebuildPolling();
+      }
+    }
+  };
+
+  /**
+   * 词典页底部的索引重建入口：显式全量重建。
+   *
+   * 索引任务不能被重建抢占；重建期间目录编辑由 `isRebuilding` 锁住。
+   * 本方法只负责提交与状态轮询，进度仍由既有重建横幅 / 状态端点呈现。
+   */
+  const rebuildLibraryIndex = async (): Promise<void> => {
+    if (isRebuilding.value) {
+      return;
+    }
+    if (isApplyingLibrary.value) {
+      options.setError('正在保存媒体库目录，请完成后再重建');
+      return;
+    }
+    if (isIndexing.value) {
+      options.setError('索引进行中，请完成后再重建');
+      return;
+    }
+
+    isRebuilding.value = true;
+    options.clearError();
+    libraryNotice.value = '';
+    try {
+      await apiPost('/api/settings/rebuild', '重建索引');
+      startRebuildPolling();
+    } catch (rebuildError) {
+      options.setError(`重建失败: ${apiErrorMessage(rebuildError, '重建索引失败')}`);
+    } finally {
+      await loadRebuildStatus();
+      if (!hasPollingWork()) {
         stopRebuildPolling();
       }
     }
@@ -470,7 +581,7 @@ export function useSettings(options: UseSettingsOptions) {
     options.persistUiSettings();
   };
 
-  /** 根目录仍是设置页草稿：只有「保存并重建」才写入并参与索引。 */
+  /** 根目录仍是设置页草稿：只有「保存并索引」才写入并参与索引。 */
   const updateWebDavConnectionRoots = (connections: WebDavConnectionView[]) => {
     settingsWebDavConnections.value = connections;
     libraryDraftDirty.value = true;
@@ -538,8 +649,8 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
-  watch(isRebuilding, (next) => {
-    if (next) {
+  watch([isRebuilding, isIndexing, indexPending], () => {
+    if (hasPollingWork()) {
       startRebuildPolling();
       return;
     }
@@ -559,6 +670,12 @@ export function useSettings(options: UseSettingsOptions) {
     persistedWebDavConnections,
     libraryDraftDirty,
     isRebuilding,
+    isIndexing,
+    indexPending,
+    indexDeferredReason,
+    lastIndexError,
+    isApplyingLibrary,
+    libraryNotice,
     rebuildStatus,
     ankiConnectUrl,
     ankiDeckName,
@@ -566,6 +683,7 @@ export function useSettings(options: UseSettingsOptions) {
     ttsSettings,
     saveTtsSettings,
     applyLibraryPath,
+    rebuildLibraryIndex,
     browseAudioDir,
     browseLyricsDir,
     browseVideoDir,

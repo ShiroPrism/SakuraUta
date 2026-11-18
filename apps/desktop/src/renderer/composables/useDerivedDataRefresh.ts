@@ -191,7 +191,7 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
     reloadWordStats();
   });
 
-  // 曲库变更（增量索引 / 重建 / 时长回填 / metadata 补全完成）自动刷新歌曲列表。
+  // 曲库变更（增量索引 / 重建 / 扫描根保存 / 时长回填 / metadata 补全完成）自动刷新歌曲列表。
   let unsubscribeLibraryUpdated: (() => void) | null = null;
 
   onMounted(() => {

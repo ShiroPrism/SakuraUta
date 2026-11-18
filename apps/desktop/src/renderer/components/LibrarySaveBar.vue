@@ -4,28 +4,56 @@
   >
     <div class="min-w-0">
       <p class="text-[14px] font-medium text-[var(--ok-text-primary)]">库索引</p>
-      <p class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]" :title="summary">
-        {{ isRebuilding ? '正在后台重建索引，完成后列表会自动刷新…' : summary }}
+      <p class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]" :title="statusText">
+        {{ statusText }}
+      </p>
+      <p
+        v-if="lastIndexError"
+        class="mt-0.5 truncate text-xs text-[var(--ok-danger)]"
+        role="alert"
+        :title="lastIndexError"
+      >
+        {{ lastIndexError }}
       </p>
     </div>
-    <Button class="shrink-0" size="sm" :disabled="isRebuilding" @click="onApply">
-      <RefreshCw v-if="isRebuilding" class="size-3.5 animate-spin" aria-hidden="true" />
+    <Button class="shrink-0" size="sm" :disabled="isRebuilding || isApplying" @click="onApply">
+      <RefreshCw v-if="isRebuilding || isApplying" class="size-3.5 animate-spin" aria-hidden="true" />
       <Save v-else class="size-3.5" aria-hidden="true" />
-      {{ isRebuilding ? '重建中…' : '保存并重建' }}
+      {{ buttonLabel }}
     </Button>
   </section>
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { RefreshCw, Save } from '@lucide/vue';
 
 import { Button } from './ui/button';
+import { resolveLibrarySaveStatus } from '../utils/librarySaveStatus.js';
 
 interface Props {
   summary: string;
   isRebuilding: boolean;
+  isIndexing: boolean;
+  indexPending: boolean;
+  indexDeferredReason: '' | 'dictionary-rebuild-required';
+  isApplying: boolean;
+  notice: string;
+  lastIndexError: string;
   onApply: () => void;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+const statusText = computed(() => resolveLibrarySaveStatus(props));
+
+const buttonLabel = computed(() => {
+  if (props.isRebuilding) {
+    return '重建中…';
+  }
+  if (props.isApplying) {
+    return '保存中…';
+  }
+  return '保存并索引';
+});
 </script>

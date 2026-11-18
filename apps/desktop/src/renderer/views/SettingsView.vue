@@ -12,6 +12,12 @@
             :webdav-connections="webdavConnections"
             :persisted-webdav-connections="persistedWebdavConnections"
             :is-rebuilding="isRebuilding"
+            :is-indexing="isIndexing"
+            :index-pending="indexPending"
+            :index-deferred-reason="indexDeferredReason"
+            :is-applying-library="isApplyingLibrary"
+            :library-notice="libraryNotice"
+            :last-index-error="lastIndexError"
             :library-dirty="libraryDirty"
             :on-browse-audio-dir="onBrowseAudioDir"
             :on-apply-library-path="onApplyLibraryPath"
@@ -26,7 +32,13 @@
             :on-save-webdav-connection="onSaveWebdavConnection"
             :on-remove-webdav-connection="onRemoveWebdavConnection"
           />
-          <SettingsDictionarySection v-else-if="activeSection === 'dictionary'" />
+          <SettingsDictionarySection
+            v-else-if="activeSection === 'dictionary'"
+            :is-rebuilding="isRebuilding"
+            :is-indexing="isIndexing"
+            :last-index-error="lastIndexError"
+            :on-rebuild-library-index="onRebuildLibraryIndex"
+          />
           <SettingsVoiceSection
             v-else-if="activeSection === 'voice'"
             :tts-settings="ttsSettings"
@@ -94,6 +106,12 @@ interface Props {
   webdavConnections?: WebDavConnectionView[];
   persistedWebdavConnections?: WebDavConnectionView[];
   isRebuilding: boolean;
+  isIndexing: boolean;
+  indexPending: boolean;
+  indexDeferredReason: '' | 'dictionary-rebuild-required';
+  isApplyingLibrary: boolean;
+  libraryNotice: string;
+  lastIndexError: string;
   libraryDirty: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
@@ -110,6 +128,7 @@ interface Props {
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
+  onRebuildLibraryIndex: () => void;
   onBrowseLyricsDir: () => void;
   onRemoveAudioDir: (index: number) => void;
   onRemoveLyricsDir: (index: number) => void;

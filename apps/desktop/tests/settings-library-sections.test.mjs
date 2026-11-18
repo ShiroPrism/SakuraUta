@@ -28,12 +28,14 @@ test('音频/歌词/视频/字幕共用目录列表组件，宽屏两栏、窄�
   assert.match(directoryList, /aria-label="`移除\$\{title\} \$\{dir\}`"/);
 });
 
-test('保存并重建收敛为媒体库分区底部的单一固定操作条', () => {
+test('保存并索引收敛为媒体库分区底部的单一固定操作条', () => {
   assert.match(librarySection, /<template #footer>/);
   assert.match(librarySection, /<LibrarySaveBar/);
-  assert.doesNotMatch(librarySection, />\s*保存并重建\s*</, '卡内不再保留第二个保存按钮');
+  assert.doesNotMatch(librarySection, />\s*保存并索引\s*</, '卡内不再保留第二个保存按钮');
+  assert.doesNotMatch(librarySection, /重建整个曲库索引/, '媒体库不得出现重建入口');
   assert.match(saveBar, />\s*库索引\s*</);
-  assert.match(saveBar, /保存并重建/);
+  assert.match(saveBar, /保存并索引/);
+  assert.doesNotMatch(saveBar, /保存并重建/);
   assert.match(saveBar, /重建中/);
 });
 

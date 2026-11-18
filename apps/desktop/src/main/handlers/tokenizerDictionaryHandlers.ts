@@ -21,6 +21,8 @@ interface TokenizerDictionaryContext {
   remove: (id: string) => Promise<{ removed: true } | { removed: false; reason: string }>;
   isDownloading: () => boolean;
   isRebuilding: () => boolean;
+  /** 仅 `index` 任务在跑（不含 backfill / enrich / reproject 收尾链）。 */
+  isIndexTaskRunning: () => boolean;
   /** 任一索引族任务（重建 / 自动索引 / 收尾链）是否在跑。 */
   isIndexing: () => boolean;
 }
@@ -141,9 +143,9 @@ export async function handleTokenizerDictionarySelectRequest(
       return true;
     }
 
-    if (context.isRebuilding()) {
+    if (context.isRebuilding() || context.isIndexTaskRunning()) {
       res.writeHead(409);
-      res.end(JSON.stringify({ error: '正在重建索引，请等重建结束后再切换词典。' }));
+      res.end(JSON.stringify({ error: '正在索引或重建，请结束后再切换词典。' }));
       return true;
     }
 

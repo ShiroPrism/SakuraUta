@@ -44,6 +44,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
   const originalFetch = globalThis.fetch;
   let failSave = false;
   let failLoad = false;
+  let saveRequests = 0;
 
   const jsonResponse = (payload, status = 200) => ({
     ok: status >= 200 && status < 300,
@@ -61,10 +62,13 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
   globalThis.fetch = async (url, init = {}) => {
     const pathname = new URL(String(url)).pathname;
     if (pathname === '/api/settings/library') {
+      saveRequests += 1;
       if (failSave) {
         return jsonResponse({ error: '保存失败' }, 400);
       }
       return jsonResponse({
+        mode: 'index',
+        deferredReason: null,
         audioDirs: ['/saved/audio'],
         lyricsDirs: ['/saved/lyrics'],
         videoDirs: [],
@@ -160,6 +164,14 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
     assert.equal(settings.libraryDraftDirty.value, true, '保存失败应保留草稿标记');
 
     settings.libraryDraftDirty.value = true;
+    settings.isRebuilding.value = true;
+    const beforeBlockedSave = saveRequests;
+    await settings.applyLibraryPath();
+    assert.equal(settings.libraryDraftDirty.value, true, '重建中保存被拦截时应保留草稿');
+    assert.equal(saveRequests, beforeBlockedSave, '重建中不得发出保存请求');
+    settings.isRebuilding.value = false;
+
+    settings.libraryDraftDirty.value = true;
     await settings.loadBackendSettings();
     assert.equal(settings.libraryDraftDirty.value, false, '重新读取成功后应清除草稿标记');
 
@@ -168,6 +180,7 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
     await settings.loadBackendSettings();
     assert.equal(settings.libraryDraftDirty.value, true, '重新读取失败应保留草稿标记');
 
+    settings.stopRebuildPolling();
     await nextTick();
   } finally {
     globalThis.fetch = originalFetch;

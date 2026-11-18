@@ -153,7 +153,7 @@ pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；
 
 ## 注意事项
 
-- **改索引库的列名 / 表名不需要重建** —— 改名由自愈迁移完成，收敛点只有桌面端 `main/services/indexDb.ts` 一处（ADR-0030）。**改索引 / 分词口径 / schema 结构**才需要重建，日常入口是桌面端设置页的「保存并重建」（CLI `pnpm dev:cli -- rebuild` 同源可用）。
+- **改索引库的列名 / 表名不需要重建** —— 改名由自愈迁移完成，收敛点只有桌面端 `main/services/indexDb.ts` 一处（ADR-0030）。**改索引 / 分词口径 / schema 结构**才需要重建：桌面端入口是设置 → 词典卡片底部的重建入口，CLI `pnpm dev:cli -- rebuild` 同源可用。日常新增 / 删除扫描根走媒体库的「保存并索引」，不再触发全量重建。
 - 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state`，旧版数据库不兼容。
 - 搜索有两种模式：**词汇搜索**查 `lyric_tokens`（日语按词典形 / 读音，英语按屈折 lemma；中韩索引 token 只服务该模式）；**原文搜索**直接对 `song_lyrics.original_text` 做字面连续匹配，覆盖所有语言与字幕正文，不依赖 NLP。
 - 英语歌词支持语言学 token、Universal POS、屈折 lemma 与点击词典；英语行与词卡暂不提供 TTS / Anki，日语既有学习能力不变，中韩仍只服务词汇搜索。改英语分词口径后需要一次全库重建。

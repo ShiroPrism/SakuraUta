@@ -10,6 +10,7 @@ import {
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
 import type { WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
+import type { LibraryApplyResult } from '../services/libraryIndexer.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
 import { parseWebDavRootUpdates } from '../services/webDavConnectionRules.js';
 import { WebDavValidationError } from '../services/webDavValidationError.js';
@@ -61,6 +62,8 @@ export interface SettingsGetContext {
     lastIndexStartedAt: number;
     lastIndexFinishedAt: number;
     lastIndexSummary: IndexSummaryState | null;
+    lastIndexError: string;
+    indexDeferredReason: '' | 'dictionary-rebuild-required';
     /** 收尾后台链状态（ADR-0042 修订注记）：观测面，失败不静默。 */
     backgroundPhase: {
       active: boolean;
@@ -77,25 +80,36 @@ export interface SettingsRebuildStatusContext {
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
+    indexInProgress: boolean;
+    indexPending: boolean;
+    indexDeferredReason: '' | 'dictionary-rebuild-required';
+    lastIndexSummary: IndexSummaryState | null;
+    lastIndexError: string;
   };
 }
 
 /**
- * 设置页「保存并重建」的依赖面（ADR-0038 决策 4）。
+ * 设置页「保存并索引」的依赖面（ADR-0038 决策 4 / ADR-0068）。
  *
  * 路径校验（含歌词目录遍历）在 `workspaceConfig.validateLibraryPaths`，
- * 保存与重建编排在 `libraryIndexer.requestRebuild` —— 本层只解析请求体并写响应。
+ * 保存与增量索引编排在 `libraryIndexer.requestLibraryApply` —— 本层只解析请求体并写响应。
  */
 export interface SettingsLibraryContext {
   getRebuildInProgress: () => boolean;
-  getAutoIndexInProgress: () => boolean;
-  requestRebuild: (paths: {
+  requestLibraryApply: (paths: {
     audioDirs: string[];
     lyricsDirs: string[];
     videoDirs: string[];
     subtitleDirs: string[];
     webdavConnections?: WebDavRootUpdateInput[];
-  }) => Promise<void>;
+  }) => Promise<LibraryApplyResult>;
+}
+
+/** 分词词典页「索引维护」的依赖面（ADR-0068）：全量重建是显式维护动作。 */
+export interface SettingsRebuildContext {
+  getRebuildInProgress: () => boolean;
+  getAutoIndexInProgress: () => boolean;
+  requestRebuildCurrent: () => Promise<void>;
 }
 
 export async function handleSettingsGetRequest(
@@ -126,6 +140,8 @@ export async function handleSettingsGetRequest(
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
         autoIndexPending: snap.autoIndexPending,
+        indexInProgress: snap.autoIndexInProgress,
+        indexPending: snap.autoIndexPending,
         watcherReady: snap.watcherReady,
         watchedPaths: snap.watchedPaths,
         watcherError: snap.watcherError,
@@ -133,6 +149,8 @@ export async function handleSettingsGetRequest(
         lastIndexStartedAt: snap.lastIndexStartedAt,
         lastIndexFinishedAt: snap.lastIndexFinishedAt,
         lastIndexSummary: snap.lastIndexSummary,
+        lastIndexError: snap.lastIndexError,
+        indexDeferredReason: snap.indexDeferredReason,
         backgroundPhase: snap.backgroundPhase
       })
     );
@@ -160,7 +178,12 @@ export async function handleSettingsRebuildStatusRequest(
     res.end(
       JSON.stringify({
         rebuildInProgress: snap.rebuildInProgress,
-        rebuildProgress: snap.rebuildProgress
+        rebuildProgress: snap.rebuildProgress,
+        indexInProgress: snap.indexInProgress,
+        indexPending: snap.indexPending,
+        indexDeferredReason: snap.indexDeferredReason,
+        lastIndexSummary: snap.lastIndexSummary,
+        lastIndexError: snap.lastIndexError
       })
     );
   } catch (error) {
@@ -181,9 +204,9 @@ export async function handleSettingsLibraryRequest(
     return false;
   }
 
-  if (ctx.getRebuildInProgress() || ctx.getAutoIndexInProgress()) {
+  if (ctx.getRebuildInProgress()) {
     res.writeHead(409);
-    res.end(JSON.stringify({ error: 'Index or rebuild in progress' }));
+    res.end(JSON.stringify({ error: 'Rebuild in progress' }));
     return true;
   }
 
@@ -212,7 +235,7 @@ export async function handleSettingsLibraryRequest(
       return true;
     }
 
-    await ctx.requestRebuild({
+    const result = await ctx.requestLibraryApply({
       audioDirs,
       lyricsDirs,
       videoDirs,
@@ -221,7 +244,17 @@ export async function handleSettingsLibraryRequest(
     });
 
     res.writeHead(200);
-    res.end(JSON.stringify({ success: true, audioDirs, lyricsDirs, videoDirs, subtitleDirs }));
+    res.end(
+      JSON.stringify({
+        success: true,
+        mode: result.mode,
+        deferredReason: result.deferredReason ?? null,
+        audioDirs,
+        lyricsDirs,
+        videoDirs,
+        subtitleDirs
+      })
+    );
   } catch (error) {
     if (error instanceof WebDavValidationError) {
       res.writeHead(400);
@@ -231,6 +264,35 @@ export async function handleSettingsLibraryRequest(
     console.error('Library settings update error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新路径失败' }));
+  }
+
+  return true;
+}
+
+export async function handleSettingsRebuildRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SettingsRebuildContext
+): Promise<boolean> {
+  if (req.url !== '/api/settings/rebuild' || req.method !== 'POST') {
+    return false;
+  }
+
+  // 索引任务不能被 rebuild 抢占：索引族同一时刻只允许一个任务（ADR-0038 决策 5）。
+  if (ctx.getRebuildInProgress() || ctx.getAutoIndexInProgress()) {
+    res.writeHead(409);
+    res.end(JSON.stringify({ error: 'Index or rebuild in progress' }));
+    return true;
+  }
+
+  try {
+    await ctx.requestRebuildCurrent();
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true }));
+  } catch (error) {
+    console.error('Rebuild request error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '重建索引失败' }));
   }
 
   return true;

@@ -212,7 +212,7 @@ test('View 已声明并用绑定表提供所有分区 props，分区模板不再
 
 test('分区内容保持原有设置归属', () => {
   assert.match(dictionarySection, /<DictionaryManager \/>/);
-  assert.match(dictionarySection, /<TokenizerDictionaryPanel \/>/);
+  assert.match(dictionarySection, /<TokenizerDictionaryPanel\b/);
   assert.match(voiceSection, /<TtsSettingsPanel/);
   assert.match(ankiSection, /<AnkiSettingsPanel/);
   assert.match(ankiSection, /id="anki-connect-url"/);

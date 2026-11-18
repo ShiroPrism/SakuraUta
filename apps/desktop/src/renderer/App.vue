@@ -1628,7 +1628,6 @@ body {
   --ok-pos-other: #9a9aa3;
   --ok-entry-card-bg: rgba(244, 244, 245, 0.04);
   --ok-badge-accent-bg: var(--ok-brand-subtle);
-  --ok-rebuild-card: var(--ok-surface-3);
   --ok-context-menu-bg: var(--ok-surface-3);
   --ok-scrollbar-thumb: rgba(161, 161, 170, 0.3);
   --ok-scrollbar-thumb-hover: rgba(161, 161, 170, 0.48);

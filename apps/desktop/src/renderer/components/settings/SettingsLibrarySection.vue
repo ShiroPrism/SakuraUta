@@ -1,7 +1,7 @@
 <template>
   <SettingsSectionFrame
     title="媒体库"
-    description="配置本地音频、歌词、视频、字幕扫描根与 WebDAV 连接；目录修改后统一保存并重建索引。"
+    description="配置本地音频、歌词、视频、字幕扫描根与 WebDAV 连接；目录修改后保存并索引。需要全量重建时前往词典页底部的重建入口。"
   >
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="px-5 pt-4">
@@ -77,7 +77,17 @@
 
     <template #footer>
       <p v-if="libraryDirty" class="sr-only text-[var(--ok-text-primary)]" role="status">媒体库有未保存修改</p>
-      <LibrarySaveBar :summary="librarySummary" :is-rebuilding="isRebuilding" :on-apply="onApplyLibraryPath" />
+      <LibrarySaveBar
+        :summary="librarySummary"
+        :is-rebuilding="isRebuilding"
+        :is-indexing="isIndexing"
+        :index-pending="indexPending"
+        :index-deferred-reason="indexDeferredReason"
+        :is-applying="isApplyingLibrary"
+        :notice="libraryNotice"
+        :last-index-error="lastIndexError"
+        :on-apply="onApplyLibraryPath"
+      />
     </template>
   </SettingsSectionFrame>
 </template>
@@ -99,6 +109,12 @@ interface Props {
   webdavConnections?: WebDavConnectionView[];
   persistedWebdavConnections?: WebDavConnectionView[];
   isRebuilding: boolean;
+  isIndexing: boolean;
+  indexPending: boolean;
+  indexDeferredReason: '' | 'dictionary-rebuild-required';
+  isApplyingLibrary: boolean;
+  libraryNotice: string;
+  lastIndexError: string;
   libraryDirty: boolean;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;

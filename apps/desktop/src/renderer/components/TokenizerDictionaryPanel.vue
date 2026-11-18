@@ -9,21 +9,35 @@
 
     <!-- 已选择但索引仍是旧词典：这期间查询侧仍按旧词典工作，必须让用户看到 -->
     <div
-      v-for="pending in pendingSwitches"
-      :key="pending.key"
+      v-if="pendingSwitches.length > 0"
       class="mb-2 flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-      role="status"
     >
       <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-      <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-        {{ pending.label }}词典：已选择「{{ labelOf(pending.state.desired) }}」，但当前索引仍由「{{
-          labelOf(pending.state.effective)
-        }}」建立。到「音乐库」执行一次重建后，切换才会生效。
-      </p>
+      <div class="min-w-0 flex-1 space-y-1.5">
+        <div role="status" class="space-y-1.5">
+          <p
+            v-for="pending in pendingSwitches"
+            :key="pending.key"
+            class="text-xs leading-relaxed text-[var(--ok-text-secondary)]"
+          >
+            {{ pending.label }}词典：已选择「{{ labelOf(pending.state.desired) }}」，但当前索引仍由「{{
+              labelOf(pending.state.effective)
+            }}」建立。
+          </p>
+          <p class="text-xs leading-relaxed text-[var(--ok-text-muted)]">应用词典并重建索引后，切换才会生效。</p>
+        </div>
+        <Button variant="secondary" size="sm" :disabled="maintenanceBusy" @click="isRebuildConfirmOpen = true">
+          <RefreshCw class="size-3.5" :class="maintenanceBusy ? 'animate-spin' : ''" aria-hidden="true" />
+          应用词典并重建索引
+        </Button>
+      </div>
     </div>
 
     <p v-if="error" class="mb-2 text-xs text-[var(--ok-danger)]" role="alert">{{ error }}</p>
     <p v-else-if="notice" class="mb-2 text-xs text-[var(--ok-text-secondary)]" role="status">{{ notice }}</p>
+    <p v-if="isIndexing" class="mb-2 text-xs text-[var(--ok-text-secondary)]" role="status">
+      正在索引，词典切换、删除与重建将在完成后恢复。
+    </p>
 
     <p v-if="isLoading" class="py-1 text-xs text-[var(--ok-text-muted)]">加载中…</p>
 
@@ -107,38 +121,45 @@
                 </button>
 
                 <!-- 「选用」只属于可配置的日语项；ko / zh 只有下载 / 重下 -->
-                <button
+                <Button
                   v-if="canSelectTokenizerDictionary(item)"
-                  class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
+                  variant="secondary"
+                  size="sm"
+                  class="text-[13px]"
+                  :disabled="maintenanceBusy"
                   :aria-label="`选用 ${item.label}`"
                   @click="select(item.id)"
                 >
                   <Check class="size-3.5" aria-hidden="true" />
                   选用
-                </button>
+                </Button>
 
-                <button
+                <Button
                   v-if="item.installed"
-                  class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-2 text-[13px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
+                  variant="quiet"
+                  size="sm"
+                  class="text-[13px]"
                   :aria-label="`重新下载 ${item.label}`"
                   @click="download(item.id)"
                 >
                   <RefreshCw class="size-3.5" aria-hidden="true" />
                   重下
-                </button>
+                </Button>
               </template>
 
-              <!-- 删除是破坏性动作，恒用 ghost + danger；下载/重建中禁用 -->
-              <button
+              <!-- 删除是破坏性动作，用 quiet + danger；下载/重建中禁用 -->
+              <Button
                 v-if="canRemoveTokenizerDictionary(item)"
-                class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[13px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-danger)] disabled:cursor-not-allowed disabled:opacity-50"
-                :disabled="item.downloading || rebuilding"
+                variant="quiet"
+                size="sm"
+                class="text-[13px] text-[var(--ok-danger)] hover:text-[var(--ok-danger)]"
+                :disabled="item.downloading || rebuilding || isRebuilding || isIndexing"
                 :aria-label="`删除 ${item.label}`"
                 @click="askRemove(item)"
               >
                 <Trash2 class="size-3.5" aria-hidden="true" />
                 删除
-              </button>
+              </Button>
             </div>
           </li>
         </ul>
@@ -147,6 +168,57 @@
         </p>
       </section>
     </div>
+
+    <div class="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--ok-divider)] pt-3">
+      <p class="text-xs leading-relaxed text-[var(--ok-text-muted)]">
+        词典切换、索引规则升级、schema 回填或索引异常修复时，可重建整个曲库索引。
+      </p>
+      <Button
+        v-if="pendingSwitches.length === 0"
+        variant="secondary"
+        size="sm"
+        class="shrink-0"
+        :disabled="maintenanceBusy"
+        @click="isRebuildConfirmOpen = true"
+      >
+        <RefreshCw class="size-3.5" :class="maintenanceBusy ? 'animate-spin' : ''" aria-hidden="true" />
+        重建整个曲库索引
+      </Button>
+      <p v-else class="shrink-0 text-xs text-[var(--ok-text-muted)]">完成上方词典重建后可用</p>
+    </div>
+
+    <Dialog :open="isRebuildConfirmOpen" @update:open="isRebuildConfirmOpen = $event">
+      <DialogScrollContent
+        class="my-0 flex max-h-[calc(100vh-2rem)] min-h-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[420px]"
+      >
+        <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 pb-4 pr-12 pt-5 text-left">
+          <DialogTitle class="text-[15px] font-semibold leading-6 text-[var(--ok-text-primary)]">
+            重建整个曲库索引
+          </DialogTitle>
+          <DialogDescription class="mt-0.5 text-xs leading-5 text-[var(--ok-text-muted)]">
+            全量重建会清空并重新写入全部歌曲的歌词与分词结果。重建期间曲库保持现状，可取消。
+          </DialogDescription>
+        </DialogHeader>
+        <div class="space-y-3 px-5 py-4">
+          <p class="text-sm leading-6 text-[var(--ok-text-secondary)]">
+            用于词典切换、索引规则升级、schema 回填或索引异常修复。未变更的歌曲也会重新写入。
+          </p>
+          <p v-if="pendingSwitches.length > 0" class="text-xs leading-5 text-[var(--ok-text-secondary)]">
+            当前有 {{ pendingSwitches.length }} 个待生效的词典切换；重建成功后会自动应用。
+          </p>
+          <p v-if="lastIndexError" class="text-xs leading-5 text-[var(--ok-danger)]" role="alert">
+            {{ lastIndexError }}
+          </p>
+        </div>
+        <DialogFooter class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-3.5 sm:flex-row sm:justify-end">
+          <Button variant="secondary" size="sm" @click="isRebuildConfirmOpen = false">取消</Button>
+          <Button size="sm" :disabled="maintenanceBusy" @click="confirmRebuild">
+            <RefreshCw class="size-3.5" aria-hidden="true" />
+            {{ pendingSwitches.length > 0 ? '应用词典并重建' : '开始重建' }}
+          </Button>
+        </DialogFooter>
+      </DialogScrollContent>
+    </Dialog>
 
     <RemoveDictionaryDialog
       :open="isRemoveOpen"
@@ -169,6 +241,17 @@ import type { TokenizerDictionaryItem, TokenizerDictionaryLanguageState } from '
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import { canRemoveTokenizerDictionary, canSelectTokenizerDictionary } from '../utils/tokenizerDictionary.js';
 import RemoveDictionaryDialog from './RemoveDictionaryDialog.vue';
+import { Button } from './ui/button';
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from './ui/dialog';
+
+interface Props {
+  isRebuilding: boolean;
+  isIndexing: boolean;
+  onRebuildLibraryIndex: () => void;
+  lastIndexError?: string;
+}
+
+const props = withDefaults(defineProps<Props>(), { lastIndexError: '' });
 
 const {
   items,
@@ -199,6 +282,15 @@ const pendingSwitches = computed(() => {
   ];
   return entries.filter((entry) => entry.state.rebuildRequired);
 });
+
+const isRebuildConfirmOpen = ref(false);
+
+const maintenanceBusy = computed(() => props.isRebuilding || props.isIndexing || rebuilding.value);
+
+const confirmRebuild = (): void => {
+  isRebuildConfirmOpen.value = false;
+  props.onRebuildLibraryIndex();
+};
 
 const groups = computed(() => [
   {

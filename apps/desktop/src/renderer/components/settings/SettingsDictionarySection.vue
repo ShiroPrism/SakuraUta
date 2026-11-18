@@ -20,7 +20,12 @@
         </p>
       </header>
       <div class="px-5 pt-4 pb-5">
-        <TokenizerDictionaryPanel />
+        <TokenizerDictionaryPanel
+          :is-rebuilding="isRebuilding"
+          :is-indexing="isIndexing"
+          :last-index-error="lastIndexError"
+          :on-rebuild-library-index="onRebuildLibraryIndex"
+        />
       </div>
     </section>
   </SettingsSectionFrame>
@@ -30,4 +35,13 @@
 import DictionaryManager from '../DictionaryManager.vue';
 import TokenizerDictionaryPanel from '../TokenizerDictionaryPanel.vue';
 import SettingsSectionFrame from './SettingsSectionFrame.vue';
+
+interface Props {
+  isRebuilding: boolean;
+  isIndexing: boolean;
+  lastIndexError: string;
+  onRebuildLibraryIndex: () => void;
+}
+
+defineProps<Props>();
 </script>

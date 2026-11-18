@@ -25,6 +25,7 @@ function makeContext() {
     remove: async () => ({ removed: false, reason: 'unused' }),
     isDownloading: () => false,
     isRebuilding: () => false,
+    isIndexTaskRunning: () => false,
     isIndexing: () => false
   };
 }

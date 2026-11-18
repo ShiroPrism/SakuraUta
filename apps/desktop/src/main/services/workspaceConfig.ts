@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
-import { app } from 'electron';
+import electron from 'electron';
 import {
   DEFAULT_JA_DICT_KIND,
   DEFAULT_ZH_DICT_KIND,
@@ -36,8 +36,8 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
   // Installed apps cannot rely on cwd containing pnpm-workspace.yaml. Keep
   // writable data under userData so an installed build never writes into the
   // installation directory (or the developer's repository data).
-  if (app.isPackaged) {
-    return path.join(app.getPath('userData'), 'workspace');
+  if (electron.app.isPackaged) {
+    return path.join(electron.app.getPath('userData'), 'workspace');
   }
 
   return findDevelopmentWorkspaceRoot(startDir);
@@ -52,7 +52,7 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
  * overwritten.
  */
 export async function ensurePackagedWorkspace(): Promise<void> {
-  if (!app.isPackaged) {
+  if (!electron.app.isPackaged) {
     return;
   }
 
@@ -403,6 +403,22 @@ export async function resolveDesiredZhDictKind(): Promise<string> {
     settings: await readTokenizerDictionarySettings(),
     prefer: 'desired'
   });
+}
+
+/**
+ * 是否存在待重建的分词词典切换（ADR-0020 / ADR-0068）。
+ *
+ * 只读一次 `tokenizerDictionary`，用与查询侧 / 重建侧相同的 resolve 规则比较
+ * desired 与 effective。索引侧禁止另写一份比较逻辑，否则新索引可能用旧词典口径。
+ */
+export async function hasPendingDictionaryRebuild(): Promise<boolean> {
+  const settings = await readTokenizerDictionarySettings();
+  const input = { env: process.env, settings };
+  const jaPending =
+    resolveJaDictKind({ ...input, prefer: 'desired' }) !== resolveJaDictKind({ ...input, prefer: 'effective' });
+  const zhPending =
+    resolveZhDictKind({ ...input, prefer: 'desired' }) !== resolveZhDictKind({ ...input, prefer: 'effective' });
+  return jaPending || zhPending;
 }
 
 /**

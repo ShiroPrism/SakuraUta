@@ -17,6 +17,7 @@ import {
   commitTokenizerDictionaryEffective,
   findWorkspaceRoot,
   getWorkspacePaths,
+  hasPendingDictionaryRebuild,
   resolveDesiredJaDictKind,
   resolveDesiredZhDictKind,
   saveSettingsJson,
@@ -32,6 +33,14 @@ export interface IndexSummaryState {
   removedSongs: number;
   failedSongs: number;
   durationMs: number;
+}
+
+export type LibraryApplyMode = 'index' | 'deferred-rebuild';
+export type IndexDeferredReason = '' | 'dictionary-rebuild-required';
+
+export interface LibraryApplyResult {
+  mode: LibraryApplyMode;
+  deferredReason?: 'dictionary-rebuild-required';
 }
 
 export interface RebuildProgressState {
@@ -56,6 +65,8 @@ let lastLibraryChangeAt = 0;
 let lastIndexStartedAt = 0;
 let lastIndexFinishedAt = 0;
 let lastIndexSummary: IndexSummaryState | null = null;
+let lastIndexError = '';
+let indexDeferredReason: IndexDeferredReason = '';
 
 /** 收尾后台链（reproject 收敛 → [backfill] → enrich）的运行状态：观测面，进 `/api/settings` 快照。 */
 export interface BackgroundPhaseState {
@@ -265,9 +276,19 @@ async function triggerAutoIndexNow(): Promise<void> {
     return;
   }
 
+  // 词典待生效时不得用 desired 词典写新 token（查询侧仍按 effective 工作，ADR-0020 / ADR-0068）。
+  // 守卫必须在 autoIndexInProgress 置位之前：deferred 不是一次失败的索引。
+  if (await hasPendingDictionaryRebuild()) {
+    autoIndexPending = true;
+    indexDeferredReason = 'dictionary-rebuild-required';
+    return;
+  }
+
+  indexDeferredReason = '';
   autoIndexPending = false;
   autoIndexInProgress = true;
   lastIndexStartedAt = Date.now();
+  lastIndexError = '';
 
   try {
     const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
@@ -276,7 +297,6 @@ async function triggerAutoIndexNow(): Promise<void> {
     // Clear cached paths — incremental index may have added/removed/changed songs.
     clearPathCaches();
     lastIndexSummary = summary;
-    watcherError = '';
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
     // ⚠️ 零变化扫描（scanned>0 / indexed=0 / removed=0）必须**零事件、零版本推进**：
     // 实机曾以 1369 scanned / 0 indexed 空转仍广播，让播放面板学习缓存整批闪空。
@@ -286,8 +306,8 @@ async function triggerAutoIndexNow(): Promise<void> {
     // 索引完成后的后台阶段：reproject（收敛，无缺空转）→ backfill → enrich 串行链（ADR-0042 修订注记 / ADR-0004 / ADR-0007）。
     scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: true });
   } catch (error) {
-    watcherError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
-    console.error(watcherError);
+    lastIndexError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
+    console.error(lastIndexError);
   } finally {
     autoIndexInProgress = false;
     lastIndexFinishedAt = Date.now();
@@ -523,7 +543,7 @@ function scheduleBackgroundPhase(dirs: BackgroundPhaseDirs): void {
   });
 }
 
-export function scheduleAutoIndex(reason: string): void {
+export function scheduleAutoIndex(reason: string, options?: { immediate?: boolean }): void {
   autoIndexPending = true;
   lastLibraryChangeAt = Date.now();
 
@@ -532,6 +552,14 @@ export function scheduleAutoIndex(reason: string): void {
   }
 
   clearAutoIndexDebounceTimer();
+
+  if (options?.immediate) {
+    // 设置页保存属于显式动作：不再等 2s 防抖；运行中的任务结束后由 finally 合并排队。
+    void triggerAutoIndexNow();
+    console.log(`[watch] change queued (${reason})`);
+    return;
+  }
+
   autoIndexDebounceTimer = setTimeout(() => {
     void triggerAutoIndexNow();
   }, AUTO_INDEX_DEBOUNCE_MS);
@@ -557,6 +585,8 @@ export async function startLibraryWatchers(
   subtitleDirs?: string[]
 ): Promise<void> {
   stopLibraryWatchers();
+  // 新 watcher 启动前先清掉上一轮的监听错误；启动过程中再出现的错误另行写入。
+  watcherError = '';
 
   // videoDirs 走同一个取数口：启动路径（main/index.ts）只传前两个数组，
   // 若不在这里回落，用户配好的视频目录永远不会被监听，字幕/视频改动不触发增量索引。
@@ -663,6 +693,7 @@ export function launchLibraryRebuildTask(
   subtitleDirs?: string[]
 ): void {
   void (async () => {
+    let rebuildSucceeded = false;
     try {
       await runRebuildWithPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
       // 重建成功 → 把"期望值"固化为"生效值"，此后查询侧与索引侧都是新词典。
@@ -675,6 +706,7 @@ export function launchLibraryRebuildTask(
       closeReadOnlyDbs();
       await startLibraryWatchers(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
 
+      rebuildSucceeded = true;
       rebuildProgress.completed = true;
       rebuildProgress.message = '重建完成';
       rebuildProgress.finishedAt = Date.now();
@@ -698,8 +730,12 @@ export function launchLibraryRebuildTask(
       rebuildProgress.finishedAt = Date.now();
     } finally {
       rebuildInProgress = false;
-      if (autoIndexPending) {
-        scheduleAutoIndex('rebuild-finished');
+      if (rebuildSucceeded) {
+        indexDeferredReason = '';
+        // 只有成功重建才允许消费 pending：失败时保留待办，避免用旧词典口径跑增量索引。
+        if (autoIndexPending) {
+          scheduleAutoIndex('rebuild-finished');
+        }
       }
     }
   })();
@@ -793,33 +829,91 @@ export function schedulePostDictionaryConverge(): void {
   })();
 }
 
-/**
- * 设置页「保存并重建」的编排（ADR-0038 决策 4 / 审计 A-06）。
- *
- * 这段编排原先整个住在 HTTP handler 里，而且**就地改写 `rebuildProgress` 的 8 个字段**
- * （那是 service 内部状态对象）—— 现在归 service，handler 只解析请求体并写响应。
- * 顺序与语义逐条保持：运行时路径 → 落盘 → 进度重置 → 置位 → 停监听 → 启任务 → 补排自动索引。
- */
-export async function requestRebuild(paths: {
+interface LibraryPathsInput {
   audioDirs: string[];
   lyricsDirs: string[];
   videoDirs?: string[];
   subtitleDirs?: string[];
   webdavConnections?: WebDavRootUpdateInput[];
-}): Promise<void> {
-  const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = paths;
+}
+
+/**
+ * 保存段的唯一实现：运行时路径 → WebDAV 根提交 → `settings.json`。
+ *
+ * `requestLibraryApply` 与 `requestRebuild` 必须共用同一顺序；写成两份就会出现
+ * 「路径已落盘但运行时还是旧的」这类只在重启后才暴露的分叉。
+ */
+async function saveLibraryPaths(paths: LibraryPathsInput): Promise<void> {
   const preparedConnections = await webDavConnectionService.prepareRootUpdates(paths.webdavConnections);
 
-  setRuntimeLibraryPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
+  setRuntimeLibraryPaths(paths.audioDirs, paths.lyricsDirs, paths.videoDirs, paths.subtitleDirs);
   const root = await findWorkspaceRoot(process.cwd());
   await webDavConnectionService.commitRootUpdates(preparedConnections);
   await saveSettingsJson(root, {
-    audioDirs,
-    lyricsDirs,
-    videoDirs,
-    subtitleDirs,
+    audioDirs: paths.audioDirs,
+    lyricsDirs: paths.lyricsDirs,
+    videoDirs: paths.videoDirs,
+    subtitleDirs: paths.subtitleDirs,
     webdavConnections: preparedConnections
   });
+}
+
+/**
+ * 设置页「保存并索引」的编排（ADR-0068）。
+ *
+ * 保存目录后默认启动增量索引；词典待生效时只记 pending，等成功重建后再补一轮索引。
+ * watcher 启动失败不回滚已保存配置 —— 路径已经落盘，错误通过 `watcherError` 暴露。
+ */
+export async function requestLibraryApply(paths: LibraryPathsInput): Promise<LibraryApplyResult> {
+  await saveLibraryPaths(paths);
+  lastIndexError = '';
+
+  stopLibraryWatchers();
+  watcherError = '';
+  try {
+    await startLibraryWatchers(paths.audioDirs, paths.lyricsDirs, paths.videoDirs, paths.subtitleDirs);
+  } catch (error) {
+    stopLibraryWatchers();
+    watcherError = `目录监听失败：${error instanceof Error ? error.message : '未知错误'}`;
+    console.error(watcherError);
+  }
+
+  // 扫描根集合可能变化（包括新增空目录 / 删除零首歌的根）。这不是零变化扫描，
+  // 而是显式保存：用 view 事件刷新歌曲列表与文件夹树，但不作废派生缓存。
+  emitLibraryUpdated('library-roots');
+
+  if (await hasPendingDictionaryRebuild()) {
+    autoIndexPending = true;
+    lastLibraryChangeAt = Date.now();
+    indexDeferredReason = 'dictionary-rebuild-required';
+    return { mode: 'deferred-rebuild', deferredReason: 'dictionary-rebuild-required' };
+  }
+
+  indexDeferredReason = '';
+  scheduleAutoIndex('settings-save', { immediate: true });
+  return { mode: 'index' };
+}
+
+/**
+ * 全量重建（「词典 → 索引维护」）的编排（ADR-0038 决策 4 / 审计 A-06 / ADR-0068）。
+ *
+ * 这段编排原先整个住在 HTTP handler 里，而且**就地改写 `rebuildProgress` 的 8 个字段**
+ * （那是 service 内部状态对象）—— 现在归 service，handler 只解析请求体并写响应。
+ * 顺序与语义逐条保持：运行时路径 → 落盘 → 进度重置 → 置位 → 停监听 → 启任务 → 补排自动索引。
+ */
+export async function requestRebuild(paths: LibraryPathsInput): Promise<void> {
+  if (rebuildInProgress) {
+    throw new Error('重建进行中');
+  }
+  lastIndexError = '';
+
+  const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = paths;
+  await saveLibraryPaths(paths);
+  // 保存段有 await：两个并发请求可能都在入口看到空闲；这里再判一次，
+  // 避免第二次保存结束后再启动一个重建任务（索引族只允许一个任务）。
+  if (rebuildInProgress) {
+    throw new Error('重建进行中');
+  }
 
   rebuildProgress.totalSongs = 0;
   rebuildProgress.processedSongs = 0;
@@ -838,6 +932,37 @@ export async function requestRebuild(paths: {
   }
 }
 
+/**
+ * 索引维护：用当前已保存的本地路径发起全量重建。
+ *
+ * WebDAV 根不经过 renderer 重发：`prepareRootUpdates(undefined)` 会读取当前连接，
+ * 避免「界面上没动根，但请求体缺字段把已保存根清空」。
+ */
+export async function requestRebuildCurrent(): Promise<void> {
+  const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
+  await requestRebuild({ audioDirs, lyricsDirs, videoDirs, subtitleDirs });
+}
+
+/**
+ * 词典待重建状态被撤回（desired 重新等于 effective）后，恢复此前挂起的目录索引。
+ *
+ * 目录保存在词典待生效时只记 pending；若用户随后把选择切回生效词典，就没有重建事件
+ * 可以消费 pending。这里只解除挂起并立即排一次索引，真正的词典守卫仍在
+ * `triggerAutoIndexNow` 内复用同一判定。
+ */
+export function resumePendingIndexAfterDictionaryResolved(): void {
+  if (!autoIndexPending || autoIndexInProgress || rebuildInProgress) {
+    return;
+  }
+  void (async () => {
+    if (await hasPendingDictionaryRebuild()) {
+      return;
+    }
+    indexDeferredReason = '';
+    scheduleAutoIndex('dictionary-resolved', { immediate: true });
+  })();
+}
+
 export function getStatusSnapshot() {
   return {
     rebuildInProgress,
@@ -852,6 +977,8 @@ export function getStatusSnapshot() {
     lastIndexStartedAt,
     lastIndexFinishedAt,
     lastIndexSummary: lastIndexSummary ? { ...lastIndexSummary } : null,
+    lastIndexError,
+    indexDeferredReason,
     // 收尾后台链状态（ADR-0042 修订注记）：失败不静默（观测面），拷贝同前。
     backgroundPhase: { ...backgroundPhaseState }
   };
@@ -860,7 +987,12 @@ export function getStatusSnapshot() {
 export function getRebuildStatusSnapshot() {
   return {
     rebuildInProgress,
-    rebuildProgress: { ...rebuildProgress }
+    rebuildProgress: { ...rebuildProgress },
+    indexInProgress: autoIndexInProgress,
+    indexPending: autoIndexPending,
+    indexDeferredReason,
+    lastIndexSummary: lastIndexSummary ? { ...lastIndexSummary } : null,
+    lastIndexError
   };
 }
 

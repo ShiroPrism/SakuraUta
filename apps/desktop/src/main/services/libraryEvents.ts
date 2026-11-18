@@ -42,7 +42,10 @@ const IMPACT_BY_REASON: Record<LibraryChangeReason, LibraryChangeImpact> = {
   'webdav-delete': 'catalog',
   enrich: 'tokens',
   metadata: 'view',
-  'backfill-durations': 'view'
+  'backfill-durations': 'view',
+  // 扫描根集合变化不是歌词内容变化：只刷新歌曲列表 / 文件夹树，
+  // 不让词频、分词、语法等派生缓存失效（ADR-0068）。
+  'library-roots': 'view'
 };
 
 /**

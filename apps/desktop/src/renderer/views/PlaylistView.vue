@@ -84,8 +84,8 @@
               {{ isSyncing ? '同步中…' : '同步' }}
             </Button>
             <Button
-              variant="ghost"
-              class="text-[var(--ok-danger)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-danger)]"
+              variant="quiet"
+              class="text-[var(--ok-danger)] hover:text-[var(--ok-danger)]"
               :disabled="actionBusy"
               :aria-label="`删除歌单 ${detail.playlist.name}`"
               @click="openDeleteDialog"

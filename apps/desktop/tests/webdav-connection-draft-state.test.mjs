@@ -18,7 +18,7 @@ test('连接状态检测只针对已保存连接，并使用 connectionId 调用
   const preflight = panel.indexOf("'/api/webdav/preflight'", guard);
   assert.ok(guard >= 0, 'checkConnection 必须以 persisted connection 作为守卫');
   assert.ok(preflight > guard, 'preflight 必须在 persisted guard 之后才可能出现');
-  assert.match(panel, /\{ connectionId \}/);
+  assert.match(panel, /\{\s*connectionId\s*\}/);
   assert.doesNotMatch(panel, /sourceId:\s*connectionId/);
 });
 
@@ -30,7 +30,7 @@ test('保存连接后持久化快照同步，目录草稿独立标记', () => {
   assert.match(panel, /persistedConnections: WebDavConnectionView\[\]/);
   assert.match(panel, /目录待保存/);
   assert.match(panel, /isRootsDraft\(connection\)/);
-  assert.match(panel, /连接单独保存；目录选择在「保存并重建」后生效/);
+  assert.match(panel, /连接单独保存；目录选择在「保存并索引」后生效/);
 });
 
 test('目录浏览使用请求序号，过期响应不回写', () => {

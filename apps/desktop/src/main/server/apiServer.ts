@@ -13,10 +13,12 @@ import {
 import {
   handleSettingsGetRequest,
   handleSettingsRebuildStatusRequest,
+  handleSettingsRebuildRequest,
   handleSettingsLibraryRequest,
   handleSettingsTtsRequest,
   type SettingsGetContext,
   type SettingsRebuildStatusContext,
+  type SettingsRebuildContext,
   type SettingsLibraryContext,
   type SettingsTtsContext
 } from '../handlers/settingsHandlers.js';
@@ -200,9 +202,18 @@ export async function startInProcessApiServer(): Promise<void> {
         }
         return result;
       },
-      select: (id: string) => dictionaryAssets.selectDictionary(id),
+      select: async (id: string) => {
+        const result = await dictionaryAssets.selectDictionary(id);
+        // 待重建切换被撤回（切回 effective）时，消费目录保存留下的 pending 索引。
+        if (result.ok && !result.rebuildRequired) {
+          libraryIndexer.resumePendingIndexAfterDictionaryResolved();
+        }
+        return result;
+      },
       isDownloading: () => dictionaryAssets.isDownloading(),
       isRebuilding: () => libraryIndexer.getStatusSnapshot().rebuildInProgress,
+      // 切换词典只需避开正在构造索引请求的 index 任务；富化 / 回填不读 desired 词典口径。
+      isIndexTaskRunning: () => libraryIndexer.getStatusSnapshot().autoIndexInProgress,
       isIndexing: () => {
         const status = libraryIndexer.getStatusSnapshot();
         return status.rebuildInProgress || status.autoIndexInProgress || status.backgroundPhase.active;
@@ -477,12 +488,22 @@ export async function startInProcessApiServer(): Promise<void> {
 
     const settingsLibraryCtx: SettingsLibraryContext = {
       getRebuildInProgress: () => libraryIndexer.getRebuildStatusSnapshot().rebuildInProgress,
-      getAutoIndexInProgress: () => libraryIndexer.getStatusSnapshot().autoIndexInProgress,
-      // 路径校验与重建编排都在 service 侧（ADR-0038 决策 4）；这里不再拼装 runtime/save/watcher。
-      requestRebuild: (paths) => libraryIndexer.requestRebuild(paths)
+      // 路径校验与增量索引编排都在 service 侧（ADR-0038 决策 4 / ADR-0068）；
+      // 这里不再拼装 runtime/save/watcher，也不因索引运行中拒绝保存。
+      requestLibraryApply: (paths) => libraryIndexer.requestLibraryApply(paths)
     };
 
     if (await handleSettingsLibraryRequest(req, res, settingsLibraryCtx)) {
+      return;
+    }
+
+    const settingsRebuildCtx: SettingsRebuildContext = {
+      getRebuildInProgress: () => libraryIndexer.getRebuildStatusSnapshot().rebuildInProgress,
+      getAutoIndexInProgress: () => libraryIndexer.getRebuildStatusSnapshot().indexInProgress,
+      requestRebuildCurrent: () => libraryIndexer.requestRebuildCurrent()
+    };
+
+    if (await handleSettingsRebuildRequest(req, res, settingsRebuildCtx)) {
       return;
     }
 

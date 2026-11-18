@@ -48,11 +48,11 @@
 
       <div class="flex shrink-0 items-center gap-2">
         <template v-if="isLoggedIn">
-          <Button variant="ghost" size="sm" :disabled="isLoadingStatus" @click="onRefreshStatus">
+          <Button variant="quiet" size="sm" :disabled="isLoadingStatus" @click="onRefreshStatus">
             <RefreshCw :class="{ 'animate-spin': isLoadingStatus }" />
             刷新
           </Button>
-          <Button variant="ghost" size="sm" :disabled="isLoggingOut" @click="onLogout">
+          <Button variant="quiet" size="sm" :disabled="isLoggingOut" @click="onLogout">
             <LogOut />
             退出
           </Button>
@@ -99,9 +99,7 @@
               <RefreshCw />
               刷新二维码
             </Button>
-            <Button :variant="qr.state === 'expired' ? 'ghost' : 'secondary'" size="sm" @click="onCancelLogin">
-              取消
-            </Button>
+            <Button variant="secondary" size="sm" @click="onCancelLogin"> 取消 </Button>
           </div>
         </div>
       </div>

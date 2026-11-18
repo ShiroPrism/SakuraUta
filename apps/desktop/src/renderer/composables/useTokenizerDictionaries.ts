@@ -122,7 +122,7 @@ export function useTokenizerDictionaries() {
       );
       await load({ silent: true });
       notice.value = payload.rebuildRequired
-        ? '已切换。需在「音乐库」执行一次重建，新词典才会对索引生效。'
+        ? '已切换。请在上方待重建提示中点击「应用词典并重建索引」。'
         : '已切换（当前索引已是该词典口径）。';
     } catch (selectError) {
       error.value = `${

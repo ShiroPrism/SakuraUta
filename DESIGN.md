@@ -73,6 +73,12 @@ components:
     rounded: "{rounded.md}"
     padding: "0 16px"
     height: "36px"
+  button-quiet:
+    backgroundColor: "{colors.surface-2}"
+    textColor: "{colors.text-secondary}"
+    rounded: "{rounded.md}"
+    padding: "0 12px"
+    height: "32px"
   input:
     backgroundColor: "{colors.surface-2}"
     textColor: "{colors.text-primary}"
@@ -173,7 +179,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 **Dialog / Modal.** 复用 `components/ui/dialog`（reka-ui 封装）：`surface-1` 内容底、1px `border-strong`、12px 圆角、带偏移的柔和阴影；内部输入 / 次级按钮用 `surface-2`；footer 的非主操作使用 `secondary`，不用 `ghost`。内容进场为 200ms 淡入 + 8px 上移（`--ok-motion-base` / `--ok-ease`），关闭键 28px、使用 `--ok-text-muted` → `--ok-text-primary` 的 hover；破坏性实心按钮用 `--ok-danger-strong`。组件复用与扩展规则见 [.trellis/spec/frontend/ui-component-contract.md](.trellis/spec/frontend/ui-component-contract.md)。
 
-**The Control-Surface Contrast Rule.** 交互控件不得与其直接容器同色。对话框内容底是 `{colors.surface-1}`，其输入、次级按钮与可交互行至少用 `{colors.surface-2}`；不得把 `secondary`（`surface-2`）按钮或输入直接放在 `surface-2` 对话框 / 卡片上而不加可辨识边框。`ghost` 只用于工具栏、图标动作与低强调菜单项，不用于对话框 footer 的取消 / 返回 / 新建等常规动作。
+**The Control-Surface Contrast Rule.** 交互控件不得与其直接容器同色。对话框内容底是 `{colors.surface-1}`，其输入、次级按钮与可交互行至少用 `{colors.surface-2}`；不得把 `secondary`（`surface-2`）按钮或输入直接放在 `surface-2` 对话框 / 卡片上而不加可辨识边框。`ghost` 只用于工具栏、图标动作与低强调菜单项；设置 / 列表行里的常规文字动作使用 `quiet`（`surface-2` 底、无边框，形状可见）；对话框 footer 的取消 / 返回 / 新建与其它常规次级动作使用 `secondary`。
 
 **The One Accent Rule.** `{colors.brand}` 是唯一品牌色。它只标记状态与主要动作，不承担大面积背景、正文或装饰；每视图最多一个品牌填充 CTA。
 
@@ -249,8 +255,9 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Shape:** 控件级圆角 (8px)；图标按钮可为方形或全圆。
 - **Primary:** `{colors.brand}` 填充、`{colors.brand-foreground}` 图标与文字、36px 高；每视图最多一个。
 - **Hover / Active:** hover 用 `{colors.brand-hover}`，pressed 用 `{colors.brand-active}`；不加彩色阴影。
-- **Secondary:** `{colors.surface-2}` 底、1px `{colors.border}`、`{colors.text-primary}`；透明变体使用透明底。
-- **Ghost / Icon:** 静息透明或中性表面，hover 转 `{colors.surface-3}`，active 转 `{colors.surface-active}`。
+- **Secondary:** `{colors.surface-2}` 底、1px `{colors.border}`、`{colors.text-primary}`；用于对话框 footer、卡片 footer 与明确的次级动作。
+- **Quiet:** `{colors.surface-2}` 底、无边框、`{colors.text-secondary}`；hover 转 `{colors.surface-3}` + `{colors.text-primary}`，active 转 `{colors.surface-active}`。用于设置 / 列表行内的常规文字动作（重下、删除、编辑、刷新、退出等），保留低强调但控件形状可见；选择类动作（如「选用」）用 `secondary`，删除类可在 quiet 上叠加 danger 文字。
+- **Ghost / Icon:** 静息透明或中性表面，hover 转 `{colors.surface-3}`，active 转 `{colors.surface-active}`；仅用于工具栏、面包屑、图标按钮与低强调菜单项，不用于列表行常规文字动作。
 - **Focus:** 2px `{colors.brand}` 焦点环；正文控件 offset 1px，圆形播放键与进度头可放宽到 2–3px。
 - **Danger:** 仅删除或破坏性操作使用 `{colors.danger}`。
 
@@ -291,6 +298,13 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Active:** `{colors.brand-subtle}` 底、`{colors.brand-text}` 文本、可选 `{colors.brand-muted}` 边框，并带 `aria-current`。
 - **Logo:** `{colors.brand}` 方块 + `{colors.brand-foreground}` Lucide 图标。
 - **Title Bar:** 中段只显示当前页面名；窗口控制保持固定宽度与同高点击区。
+
+### Global Task Toast
+
+- **Placement:** 顶部居中浮层（`top-12`），`max-w-[420px]`，宽度随视口收缩；不得使用全宽横幅。
+- **Surface:** `{colors.surface-2}` 底 + 1px `{colors.border-strong}` + 10px 圆角 + **Popover Lift**；禁止 `backdrop-blur`。
+- **Layout:** 单行；任务名 13px semibold，1px `{colors.divider}` 分隔，消息 12px `{colors.text-secondary}` 截断，进度 11px `tabular-nums` 右对齐；失败数用 `{colors.danger}`。
+- **Behavior:** 纯展示、无动作；`role="status"` + `aria-live="polite"`，容器 `pointer-events-none`。
 
 ### Lyrics
 
@@ -427,7 +441,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Hierarchy:** 行标签 14px primary、行描述 12px muted；按钮 13px、输入 / 下拉 14px；元信息保持 10–12px。
 - **Rows:** 标签左、控件右，`divide-y` 分隔；音量行右簇是「滑杆 + 读数列」，读数与滑杆拇指同水平线居中；「已到上限」提示在读数列下方绝对定位出流、恒渲染 + `invisible`（不得 `v-if`、不得占位——否则读数值被顶离滑杆中心线，或拖动时滑杆位移）。
 - **Copy:** 分区描述只写面板内部没有的事实；空态不引导可见按钮；复选框不重复标签语义。
-- **CTA:** 全页唯一品牌填充是媒体库分区底部固定的「保存并重建」操作条；footer 不进入正文滚动区，其他分区不出现该 CTA。切换分区不弹窗、不自动保存或重建；保存成功或重新读取后端设置后清除未保存圆点。
+- **CTA:** 全页唯一品牌填充是媒体库分区底部固定的「保存并索引」操作条；footer 不进入正文滚动区，其他分区不出现该 CTA。全量重建收口在分词词典卡片底部的低强调 footer（上分隔线、secondary 动作），不与保存并排；词典待生效时由顶部待重建横幅提供唯一「应用词典并重建索引」动作。切换分区不弹窗、不自动保存或重建；保存成功或重新读取后端设置后清除未保存圆点。
 
 ### Sliders & Switches
 
@@ -437,7 +451,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Token Aliases and Deprecations
 
 - **Core Tokens:** `--ok-base`、`--ok-surface-1/2/3`、`--ok-border*`、`--ok-text-*`、`--ok-brand-*`、`--ok-danger`、`--ok-danger-strong`、`--ok-motion-*` 与 `--ok-ease` 是唯一规范来源。
-- **Compatibility Aliases:** `--ok-shell-*`、`--ok-chip-*`、`--ok-control-*`、`--ok-token-*`、`--ok-entry-card-bg`、`--ok-badge-accent-bg`、`--ok-rebuild-card`、`--ok-context-menu-bg` 与 `--ok-scrollbar-*` 仍被未迁移组件消费；它们只通过 `var()` 引用核心 token，随组件迁移逐步删除。
+- **Compatibility Aliases:** `--ok-shell-*`、`--ok-chip-*`、`--ok-control-*`、`--ok-token-*`、`--ok-entry-card-bg`、`--ok-badge-accent-bg`、`--ok-context-menu-bg` 与 `--ok-scrollbar-*` 仍被未迁移组件消费；它们只通过 `var()` 引用核心 token，随组件迁移逐步删除。
 - **Deprecated:** `--ok-accent*`、`--ok-cta`、`--ok-on-cta`、`--ok-paper*` 与 `--colorCure*` 禁止新引用；品牌语义统一走 `--ok-brand*`。
 
 ### Contrast and Motion Evidence

@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Timeline-only retiming exception, path/size/symlink rules, result states, and required tests."}
+{"file": "docs/adr/0069-lyrics-source-timeline-editing.md", "reason": "Accepted decisions for sidecar retime preconditions, block time recomputation, write order, and failure semantics."}
+{"file": "docs/adr/0051-lyrics-grammar-v2-repetition-and-audit.md", "reason": "Existing v2 entity/occurrence contract and the read-only boundary that this task narrows."}
+{"file": "CONTEXT.md", "reason": "Domain terms for grammar sidecar retiming and the source-file timeline edit flow."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Core projection types flow into main file I/O and renderer-visible states; check layer boundaries."}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Architecture invariants: core owns contracts, main owns I/O, no CLI subprocess in business paths."}

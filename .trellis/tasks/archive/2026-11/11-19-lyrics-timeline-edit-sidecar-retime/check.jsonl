@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Verify retime behavior, refusal states, projection hash refresh, and non-`ready` no-write rules."}
+{"file": "docs/adr/0069-lyrics-source-timeline-editing.md", "reason": "Verify implementation matches every accepted sidecar retime decision and acceptance anchor."}
+{"file": "docs/adr/0051-lyrics-grammar-v2-repetition-and-audit.md", "reason": "Verify semantic fields, canonical entities, occurrences, and repetition groups are untouched."}
+{"file": "docs/glossary.md", "reason": "Check terminology consistency for retiming, stale state, and line identity."}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Ensure no second projection/line-id/block-time implementation is introduced."}

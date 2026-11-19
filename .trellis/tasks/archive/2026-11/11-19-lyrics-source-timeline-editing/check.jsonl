@@ -1,0 +1,5 @@
+{"file": "docs/adr/0069-lyrics-source-timeline-editing.md", "reason": "Verify parent integration against every accepted decision and acceptance anchor."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Verify no second cache, no second index path, and search page stays read-only."}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Verify retime preconditions, semantic immutability, and stale fallback."}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Check token scanning, LRC writing, and sidecar retiming each have one implementation."}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Use the repository verification map and evidence standard for the desktop lyrics/playback change."}

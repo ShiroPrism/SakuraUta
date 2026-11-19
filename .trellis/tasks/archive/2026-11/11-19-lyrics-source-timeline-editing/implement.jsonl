@@ -1,0 +1,6 @@
+{"file": "docs/adr/0069-lyrics-source-timeline-editing.md", "reason": "Cross-child source requirements, accepted decisions, and acceptance anchors."}
+{"file": "CONTEXT.md", "reason": "Domain terms for source-file timeline editing and grammar sidecar retiming."}
+{"file": "docs/glossary.md", "reason": "Implementation vocabulary and contract boundaries for the parent integration review."}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Renderer boundaries, lyrics metadata panel reuse, and search-vs-playback context."}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Sidecar retiming exception and non-blocking stale behavior."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Integration review spans renderer, HTTP, main services, filesystem, and sidecar artifacts."}

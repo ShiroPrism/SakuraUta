@@ -410,3 +410,25 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Next Steps
 
 - 发布前按项目验证 skill 补跑打包态字幕搜索 / 播放 / 字幕联动
+
+
+## Session 82: 歌词源文件时间轴编辑与段落解析同步
+<!-- trellis-session: v=2 fp=8bbb8d1eea6e921e -->
+
+**Date**: 2026-11-19
+**Task**: 歌词源文件时间轴编辑与段落解析同步
+**Branch**: `main`
+
+### Summary
+
+实现本地 LRC 整体偏移与单行时间编辑、原子写回、冲突检测、一步撤销和增量索引；sidecar 支持时间戳-only 重投影。完善编辑态交互、显示锁定、自动聚焦/失焦关闭、撤销作用域与保存提示。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `7724d3c` | feat(desktop): 支持歌词源文件时间轴编辑与段落解析同步 |
+
+### Status
+
+[OK] **Completed**

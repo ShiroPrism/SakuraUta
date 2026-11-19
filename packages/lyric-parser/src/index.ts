@@ -10,6 +10,16 @@
  */
 
 export { isCreditLine, parseLrcLine, parseLrc, parseLrcWithStats, type ParsedLrcResult } from './lrc.js';
+export {
+  LrcTimelineEditError,
+  applyLrcTimelineEdit,
+  scanLrcTimeline,
+  type LrcTimelineEditErrorCode,
+  type LrcTimelineEditOptions,
+  type LrcTimelineLineEdit,
+  type LrcTimelineToken,
+  type LrcTimelineTokenRef
+} from './lrc-timeline-editor.js';
 
 export { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from './subtitle/index.js';
 export type {

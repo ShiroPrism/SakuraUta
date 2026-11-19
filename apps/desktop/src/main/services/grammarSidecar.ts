@@ -1,5 +1,5 @@
 import { constants as fsConstants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open, realpath, rename, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 
@@ -8,9 +8,13 @@ import {
   grammarInvalid,
   isRemoteSongId,
   isVideoSongId,
+  retimeGrammarAnalysisForTimelineEdit,
   validateGrammarAnalysisAgainstProjection,
   validateGrammarAnalysisV2,
-  type GrammarSidecarResult
+  type GrammarAnalysisV2,
+  type GrammarSidecarInvalidCode,
+  type GrammarSidecarResult,
+  type GrammarSourceProjection
 } from '@okashi/core';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
 
@@ -100,6 +104,116 @@ interface ReadGrammarSidecarOptions {
   resolveText?: (dbPath: string, songId: string) => Promise<string | null>;
 }
 
+interface GrammarSidecarDocument {
+  sidecarPath: string;
+  rawText: string;
+  analysis: GrammarAnalysisV2;
+}
+
+type GrammarSidecarDocumentReadResult =
+  | { status: 'ready'; document: GrammarSidecarDocument }
+  | { status: 'missing' }
+  | { status: 'invalid'; code: GrammarSidecarInvalidCode }
+  | { status: 'stale'; expected: string; actual: string };
+
+/**
+ * 读取并验证与 LRC 同目录同 basename 的 sidecar 文档。
+ *
+ * 调用方提供投影，避免读路径与重投影路径各自解析一次 LRC。路径安全、大小、UTF-8、
+ * JSON、Schema 与引用校验都只在这里一份。
+ */
+async function readGrammarSidecarDocument(
+  textPath: string,
+  projection: GrammarSourceProjection
+): Promise<GrammarSidecarDocumentReadResult> {
+  const sidecarPath = deriveGrammarSidecarPath(textPath);
+  let sidecarStat;
+  try {
+    sidecarStat = await lstat(sidecarPath);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { status: 'missing' };
+    }
+    return { status: 'invalid', code: 'sidecar-unreadable' };
+  }
+
+  if (sidecarStat.isSymbolicLink()) {
+    return { status: 'invalid', code: 'sidecar-symlink' };
+  }
+  if (!sidecarStat.isFile()) {
+    return { status: 'invalid', code: 'sidecar-unreadable' };
+  }
+
+  try {
+    const textRealPath = await realpath(textPath);
+    const sidecarRealPath = await realpath(sidecarPath);
+    if (!samePath(path.dirname(sidecarRealPath), path.dirname(textRealPath))) {
+      return { status: 'invalid', code: 'sidecar-escaped' };
+    }
+  } catch {
+    return { status: 'invalid', code: 'sidecar-unreadable' };
+  }
+
+  const sidecarRead = await readBoundedUtf8File(sidecarPath, MAX_GRAMMAR_SIDECAR_BYTES, {
+    rejectSymlink: true
+  });
+  if (!sidecarRead.ok) {
+    return {
+      status: 'invalid',
+      code:
+        sidecarRead.code === 'too-large'
+          ? 'sidecar-too-large'
+          : sidecarRead.code === 'invalid-utf8'
+            ? 'sidecar-invalid-utf8'
+            : sidecarRead.code === 'symlink'
+              ? 'sidecar-symlink'
+              : 'sidecar-unreadable'
+    };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(sidecarRead.text);
+  } catch {
+    return { status: 'invalid', code: 'json-parse' };
+  }
+
+  if (
+    typeof parsed === 'object' &&
+    parsed !== null &&
+    !Array.isArray(parsed) &&
+    (parsed as Record<string, unknown>).schemaVersion === LEGACY_GRAMMAR_SCHEMA_VERSION
+  ) {
+    return { status: 'invalid', code: 'unsupported-schema-version' };
+  }
+
+  const schemaResult = validateGrammarAnalysisV2(parsed);
+  if (!schemaResult.ok) {
+    return { status: 'invalid', code: 'schema-invalid' };
+  }
+
+  const projectionResult = await validateGrammarAnalysisAgainstProjection({
+    analysis: schemaResult.value,
+    projection,
+    lrcFile: path.basename(textPath)
+  });
+  if (projectionResult.status === 'stale') {
+    return projectionResult;
+  }
+  if (projectionResult.status === 'invalid') {
+    return { status: 'invalid', code: projectionResult.code };
+  }
+
+  return {
+    status: 'ready',
+    document: {
+      sidecarPath,
+      rawText: sidecarRead.text,
+      analysis: schemaResult.value
+    }
+  };
+}
+
 /**
  * 读取并验证与本地 `.lrc` 同目录同 basename 的语法 sidecar。
  *
@@ -144,85 +258,101 @@ export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Pr
     lines: parseLrcWithStats(lrcRead.text, songId).lines
   });
 
-  const sidecarPath = deriveGrammarSidecarPath(textPath);
-  let sidecarStat;
-  try {
-    sidecarStat = await lstat(sidecarPath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+  const documentResult = await readGrammarSidecarDocument(textPath, projection);
+  switch (documentResult.status) {
+    case 'ready':
+      return {
+        status: 'ready',
+        projectionHash: projection.lrcProjectionHash,
+        analysis: documentResult.document.analysis
+      };
+    case 'missing':
       return { status: 'missing', projectionHash: projection.lrcProjectionHash };
-    }
-    return grammarInvalid('sidecar-unreadable');
+    case 'invalid':
+      return grammarInvalid(documentResult.code);
+    case 'stale':
+      return documentResult;
+  }
+}
+
+export type GrammarSidecarRetimeResult =
+  | { status: 'retimed'; projectionHash: string }
+  | { status: 'skipped'; reason: string }
+  | { status: 'failed'; message: string };
+
+/**
+ * 源文件时间轴编辑后的 sidecar 时间戳-only 重投影（ADR-0069）。
+ *
+ * 只有旧 sidecar 对旧投影为 `ready`、且新旧投影只差时间时才写回；任何无法证明只改时间的
+ * 情况都返回 `skipped`，让调用方保留旧 JSON 与 stale 状态。
+ */
+export async function retimeGrammarSidecarForTimelineEdit(options: {
+  textPath: string;
+  beforeProjection: GrammarSourceProjection;
+  afterProjection: GrammarSourceProjection;
+}): Promise<GrammarSidecarRetimeResult> {
+  const documentResult = await readGrammarSidecarDocument(options.textPath, options.beforeProjection);
+  if (documentResult.status !== 'ready') {
+    return {
+      status: 'skipped',
+      reason: documentResult.status === 'invalid' ? documentResult.code : documentResult.status
+    };
   }
 
-  if (sidecarStat.isSymbolicLink()) {
-    return grammarInvalid('sidecar-symlink');
-  }
-  if (!sidecarStat.isFile()) {
-    return grammarInvalid('sidecar-unreadable');
-  }
-
-  try {
-    const textRealPath = await realpath(textPath);
-    const sidecarRealPath = await realpath(sidecarPath);
-    if (!samePath(path.dirname(sidecarRealPath), path.dirname(textRealPath))) {
-      return grammarInvalid('sidecar-escaped');
-    }
-  } catch {
-    return grammarInvalid('sidecar-unreadable');
-  }
-
-  const sidecarRead = await readBoundedUtf8File(sidecarPath, MAX_GRAMMAR_SIDECAR_BYTES, {
-    rejectSymlink: true
+  const retimed = await retimeGrammarAnalysisForTimelineEdit({
+    analysis: documentResult.document.analysis,
+    beforeProjection: options.beforeProjection,
+    afterProjection: options.afterProjection
   });
-  if (!sidecarRead.ok) {
-    return grammarInvalid(
-      sidecarRead.code === 'too-large'
-        ? 'sidecar-too-large'
-        : sidecarRead.code === 'invalid-utf8'
-          ? 'sidecar-invalid-utf8'
-          : sidecarRead.code === 'symlink'
-            ? 'sidecar-symlink'
-            : 'sidecar-unreadable'
-    );
+  if (retimed.status === 'refused') {
+    return { status: 'skipped', reason: retimed.reason };
   }
 
-  let parsed: unknown;
+  const serialized = serializeGrammarSidecar(documentResult.document.rawText, retimed.analysis);
   try {
-    parsed = JSON.parse(sidecarRead.text);
-  } catch {
-    return grammarInvalid('json-parse');
+    await writeFileAtomic(documentResult.document.sidecarPath, serialized);
+  } catch (error) {
+    return {
+      status: 'failed',
+      message: error instanceof Error ? error.message : '语法分析文件写入失败'
+    };
   }
 
-  if (
-    typeof parsed === 'object' &&
-    parsed !== null &&
-    !Array.isArray(parsed) &&
-    (parsed as Record<string, unknown>).schemaVersion === LEGACY_GRAMMAR_SCHEMA_VERSION
-  ) {
-    return grammarInvalid('unsupported-schema-version');
-  }
-
-  const schemaResult = validateGrammarAnalysisV2(parsed);
-  if (!schemaResult.ok) {
-    return grammarInvalid('schema-invalid');
-  }
-
-  const projectionResult = await validateGrammarAnalysisAgainstProjection({
-    analysis: schemaResult.value,
-    projection,
-    lrcFile: path.basename(textPath)
-  });
-  if (projectionResult.status === 'stale') {
-    return projectionResult;
-  }
-  if (projectionResult.status === 'invalid') {
-    return grammarInvalid(projectionResult.code);
+  const verify = await readGrammarSidecarDocument(options.textPath, options.afterProjection);
+  if (verify.status !== 'ready') {
+    // 极少数情况下序列化后的文件未通过复核：恢复旧字节，宁可 stale 也不留半份新内容。
+    try {
+      await writeFileAtomic(documentResult.document.sidecarPath, documentResult.document.rawText);
+    } catch {
+      // 恢复失败时保留错误，由调用方展示。
+    }
+    return { status: 'failed', message: '重投影后的语法分析文件校验失败' };
   }
 
   return {
-    status: 'ready',
-    projectionHash: projection.lrcProjectionHash,
-    analysis: schemaResult.value
+    status: 'retimed',
+    projectionHash: verify.document.analysis.source.lrcProjectionHash
   };
+}
+
+function detectJsonIndent(rawText: string): string {
+  const match = rawText.match(/\n([ \t]+)"/);
+  return match?.[1] ?? '  ';
+}
+
+function serializeGrammarSidecar(rawText: string, analysis: GrammarAnalysisV2): string {
+  const indent = detectJsonIndent(rawText);
+  const serialized = JSON.stringify(analysis, null, indent);
+  return rawText.endsWith('\n') ? `${serialized}\n` : serialized;
+}
+
+async function writeFileAtomic(filePath: string, data: string): Promise<void> {
+  const tempPath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${process.pid}.${Date.now()}.tmp`);
+  try {
+    await writeFile(tempPath, data, 'utf8');
+    await rename(tempPath, filePath);
+  } catch (error) {
+    await unlink(tempPath).catch(() => undefined);
+    throw error;
+  }
 }

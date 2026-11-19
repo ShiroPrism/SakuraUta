@@ -1,5 +1,6 @@
 import { onMounted, onUnmounted, readonly, ref } from 'vue';
 import { armShellEasing } from './useShellResizeEasing.js';
+import { useTimelineEditGuard } from './useTimelineEditGuard.js';
 
 /**
  * 窗口状态（全屏 / 最大化）的**唯一事实源**。
@@ -175,6 +176,7 @@ const exitFullScreen = async (): Promise<void> => {
 
 const close = async () => {
   if (!isElectron) return;
+  if (!(await useTimelineEditGuard().confirmLeave())) return;
   await window.okashi.windowClose();
 };
 

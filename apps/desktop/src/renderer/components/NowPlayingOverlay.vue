@@ -14,7 +14,7 @@
         :title="nowPlayingTitle"
         :artist="nowPlayingArtist"
         :media-kind="mediaKind"
-        @close="$emit('close')"
+        @close="requestClose"
       />
 
       <!-- Main two-column content (bottom padding keeps content clear of the player bar above) -->
@@ -102,7 +102,7 @@
                   ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
                   : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
               "
-              @click="rightTab = tab.id"
+              @click="requestRightTab(tab.id)"
             >
               {{ tab.label }}
             </button>
@@ -113,6 +113,9 @@
               class="min-h-0 flex-1"
               :lyric-panel-mode="lyricsPanelMode"
               :is-playing="isPlaying"
+              :can-edit-lyrics-timeline="canEditLyricsTimeline"
+              :current-playback-time="currentPlaybackTime"
+              :on-lyrics-timeline-saved="onLyricsTimelineSaved"
               :is-lyric-timeline-visible="isLyricTimelineVisible"
               :timeline-display-time="timelineDisplayTime"
               :displayed-song-lines="displayedSongLines"
@@ -219,6 +222,7 @@ import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { MediaBadgeKind, NowPlayingLeftTab, VideoPanelBinding } from '../types/ui.js';
 import { isGrammarPanelEntryVisible, shouldResetGrammarTab } from '../utils/grammarPanel.js';
+import { useTimelineEditGuard } from '../composables/useTimelineEditGuard.js';
 
 interface Point {
   x: number;
@@ -243,6 +247,11 @@ interface Props {
   hasPlayingSong: boolean;
   /** 当前媒体是否在播：歌词元信息面板的播放跟随只在播放中生效。 */
   isPlaying: boolean;
+  /** 全局播放器当前时间（秒）；歌词时间轴行编辑的「取当前播放时间」使用它。 */
+  currentPlaybackTime: number;
+  /** 只有播放上下文的歌词元信息面板允许编辑源文件。 */
+  canEditLyricsTimeline: boolean;
+  onLyricsTimelineSaved: (metadata: LyricsFileMetadata | null) => void;
   leftTab: NowPlayingLeftTab;
   nowPlayingTitle: string;
   nowPlayingArtist: string;
@@ -361,12 +370,30 @@ interface Props {
 
 const props = defineProps<Props>();
 
-defineEmits<{
+const emit = defineEmits<{
   close: [];
   'update:leftTab': [tab: NowPlayingLeftTab];
 }>();
 
 const rightTab = ref<RightPanelTab>(props.lyricPanelMode === 'metadata' ? 'metadata' : 'timeline');
+const timelineEditGuard = useTimelineEditGuard();
+
+const requestRightTab = async (tab: RightPanelTab): Promise<void> => {
+  if (tab === rightTab.value) {
+    return;
+  }
+  if (!(await timelineEditGuard.confirmLeave())) {
+    return;
+  }
+  rightTab.value = tab;
+};
+
+const requestClose = async (): Promise<void> => {
+  if (!(await timelineEditGuard.confirmLeave())) {
+    return;
+  }
+  emit('close');
+};
 const lyricsPanelMode = computed<'timeline' | 'metadata'>(() =>
   rightTab.value === 'metadata' ? 'metadata' : 'timeline'
 );

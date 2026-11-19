@@ -4,10 +4,12 @@
 
 - Trigger: cross-layer contract between `@okashi/core`, Electron main, the
   process-local HTTP API, and the Vue renderer.
-- The sidecar is a user-generated, read-only `.json` next to a local audio
-  item's `.lrc` file with the same basename.
+- The sidecar is a user-generated `.json` next to a local audio item's `.lrc`
+  file with the same basename. Its semantic content is read-only; the only write
+  exception is the timestamp-only retiming defined by ADR-0069.
 - LRC remains the only source of per-line translation. The sidecar contains
-  grammar-learning data only and must never rewrite the LRC.
+  grammar-learning data only and is never used to rewrite LRC text or
+  translations; the LRC editor writes timestamps only.
 - Video items, non-LRC text, and `remote:` song IDs are unsupported. The feature
   never reads subtitle files for this workflow.
 - `missing`, `invalid`, and `stale` are non-blocking product states: lyrics,
@@ -55,6 +57,34 @@ projection checks, and reference checks stay in the main-side service and core.
 - The projection hash covers source order, millisecond time, same-timestamp
   source ordinal, and NFC source text. It excludes translations, metadata,
   credits, and absolute paths, so editing only a translation keeps `ready`.
+
+### Timeline-only retiming exception (ADR-0069)
+
+- The app may write the production sidecar only from the source-file timeline
+  editor. It never writes a sidecar while merely reading the grammar panel.
+- Preconditions: the sidecar validates `ready` against the pre-edit LRC; the
+  post-edit projection has the same `songId`, `lineCount`, `sourceOrder`, NFC
+  text and fingerprint sequence, i.e. only `timeMs` / `endTimeMs` changed; the
+  sidecar path is same-directory, non-symlink, Schema v2, valid UTF-8 and within
+  the 2 MiB bound.
+- Retiming updates `lines[].timeMs`, optional `lines[].endTimeMs`, every
+  `lineId`, every line reference in `blocks[].lineIds` and
+  `sourceSegments[].lineId`, `blocks[].startTimeMs` / `endTimeMs` (minimum and
+  maximum member line time, matching the generator), and
+  `source.lrcProjectionHash`.
+- Retiming must not change any semantic field: `blockId`, `phraseId`,
+  `meaningUnitId`, occurrence IDs, labels, notes, relations, grammar notes,
+  uncertainties, meaning parts, learner text, or extensions.
+- If any block's member line times would become non-monotonic after a line
+  edit, retiming is refused. The caller saves the LRC only and leaves the
+  sidecar bytes untouched, so the next read returns `stale`.
+- Write order is: build and validate the new LRC and retimed JSON in memory;
+  atomically write the LRC; atomically write the JSON. A JSON failure does not
+  roll back the LRC and must be surfaced as partial success with a retry entry.
+- Do not touch `<song>.grammar-work/source-projection.json`; it belongs to the
+  external generation workflow and is rebuilt by that workflow.
+- Never invoke the external Python generator or any CLI subprocess to retime or
+  regenerate the sidecar.
 
 ### Schema v2 entity and occurrence contract
 
@@ -330,6 +360,12 @@ pnpm --filter @okashi/desktop build
   translation-only change => `ready`; HTML-looking content rejected.
 - Core tests: path derivation, line identity, projection hash, schema, spans,
   references, and HTML guard.
+- Retiming tests (ADR-0069): global offset shifts every line and block time;
+  same-timestamp group preserves primary/translation pairing; multiple timestamps
+  on one physical line move independently; line-ID remap rewrites every
+  reference; block time is recomputed from member lines; semantic fields are
+  byte-for-byte unchanged; text/order change and block non-monotonicity refuse
+  retiming; a non-`ready` sidecar is never written.
 - Renderer tests: entry visibility; unique active-line matching; overlapping
   blocks; cross-line phrase segments; metadata partition; stable paragraph
   ordinals; overlap markers; valid/invalid preview ranges; cache clear on close;

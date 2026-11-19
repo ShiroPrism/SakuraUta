@@ -6,34 +6,37 @@
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">显示</span>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :class="
-            showMetadataTranslation
+            effectiveShowMetadataTranslation
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
               : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
           "
+          :disabled="isTimelineEditMode"
           @click="toggleMetadataTranslation"
         >
           翻译
         </button>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :class="
-            showMetadataRomaji
+            effectiveShowMetadataRomaji
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
               : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
           "
+          :disabled="isTimelineEditMode"
           @click="toggleMetadataRomaji"
         >
           罗马音
         </button>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed"
           :class="
-            showMetadataTimeline
+            effectiveShowMetadataTimeline
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
               : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
           "
+          :disabled="isTimelineEditMode"
           @click="toggleMetadataTimeline"
         >
           时间轴
@@ -41,29 +44,52 @@
         <button
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :class="
-            showMetadataTokens
+            effectiveShowMetadataTokens
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
               : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
           "
-          :disabled="!metadataHasTokens && !showMetadataTokens"
+          :disabled="isTimelineEditMode || (!metadataHasTokens && !effectiveShowMetadataTokens)"
           :title="metadataTokensTitle"
           @click="toggleMetadataTokens"
         >
           分词
         </button>
 
-        <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">选择</span>
+        <span
+          class="ml-2 text-[11px] uppercase tracking-[0.14em]"
+          :class="isTimelineEditMode ? 'text-[var(--ok-text-disabled)]' : 'text-[var(--ok-text-muted)]'"
+        >
+          选择
+        </span>
         <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :class="
             isMultiSelectEnabled
               ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
               : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
           "
+          :disabled="isTimelineEditMode"
           @click="toggleMultiSelect"
         >
           多选
         </button>
+
+        <template v-if="canEditTimeline">
+          <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">编辑</span>
+          <button
+            class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+            :class="
+              isTimelineEditMode
+                ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+            "
+            :aria-pressed="isTimelineEditMode"
+            :title="isTimelineEditMode ? '退出编辑并放弃未保存修改' : '编辑时间轴'"
+            @click="toggleTimelineEditMode"
+          >
+            {{ isTimelineEditMode ? '退出编辑' : '编辑时间轴' }}
+          </button>
+        </template>
         <span
           v-if="isMultiSelectEnabled"
           class="rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-[11px] text-[var(--ok-text-muted)]"
@@ -79,6 +105,128 @@
           {{ metadataCopyLabel }}
         </button>
       </div>
+
+      <div v-if="isTimelineEditMode" class="mt-3 border-t border-[var(--ok-divider)] pt-3">
+        <div class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+          <div class="min-w-0 flex-1 space-y-2">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">整体偏移</span>
+              <div
+                class="inline-flex h-8 items-stretch overflow-hidden rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-[var(--ok-brand)]"
+              >
+                <button
+                  type="button"
+                  class="grid w-7 cursor-pointer place-items-center border-r border-[var(--ok-control-border)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
+                  aria-label="整体偏移减少 0.1 秒"
+                  title="减少 0.1 秒"
+                  @mousedown.prevent
+                  @click="stepGlobalOffset(-100)"
+                >
+                  <Minus class="h-3 w-3" aria-hidden="true" />
+                </button>
+                <input
+                  v-model="globalOffsetInput"
+                  type="text"
+                  inputmode="decimal"
+                  role="spinbutton"
+                  autocomplete="off"
+                  spellcheck="false"
+                  class="h-full w-[78px] min-w-0 bg-transparent px-1 text-center font-mono text-xs tabular-nums text-[var(--ok-text-primary)] outline-none"
+                  placeholder="0.000"
+                  aria-label="整体偏移秒数"
+                  :aria-valuemin="-MAX_TIMELINE_MS / 1000"
+                  :aria-valuemax="MAX_TIMELINE_MS / 1000"
+                  :aria-valuenow="pendingGlobalDeltaMs / 1000"
+                  :aria-valuetext="formatDeltaMs(pendingGlobalDeltaMs)"
+                  @focus="selectInputText"
+                  @keydown.up.prevent="stepGlobalOffset(100)"
+                  @keydown.down.prevent="stepGlobalOffset(-100)"
+                  @keydown.enter.prevent="commitGlobalOffsetInput()"
+                  @keydown.esc.prevent="resetGlobalOffsetInput"
+                  @blur="commitGlobalOffsetInput()"
+                />
+                <button
+                  type="button"
+                  class="grid w-7 cursor-pointer place-items-center border-l border-[var(--ok-control-border)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
+                  aria-label="整体偏移增加 0.1 秒"
+                  title="增加 0.1 秒"
+                  @mousedown.prevent
+                  @click="stepGlobalOffset(100)"
+                >
+                  <Plus class="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+              <span class="text-xs text-[var(--ok-text-secondary)]">秒</span>
+              <span class="text-[11px] text-[var(--ok-text-muted)]">↑↓ 每步 0.1 秒</span>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">快捷</span>
+              <button
+                v-for="delta in [-1000, -500, -300, 300, 500, 1000]"
+                :key="delta"
+                type="button"
+                class="h-7 cursor-pointer rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 text-[11px] tabular-nums text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                @mousedown.prevent
+                @click="stepGlobalOffset(delta)"
+              >
+                {{ delta > 0 ? '+' : '' }}{{ (delta / 1000).toFixed(1) }}s
+              </button>
+            </div>
+          </div>
+
+          <div class="flex min-w-[220px] shrink-0 flex-col items-end gap-2">
+            <div class="flex flex-wrap items-center justify-end gap-2">
+              <button
+                type="button"
+                class="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 text-[11px] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                title="还原到进入编辑时的状态"
+                :disabled="!hasTimelineDraft || isSavingTimeline"
+                @mousedown.prevent
+                @click="revertTimelineDraft"
+              >
+                <RotateCcw class="h-3.5 w-3.5" aria-hidden="true" />
+                还原
+              </button>
+              <button
+                type="button"
+                class="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-md bg-[var(--ok-brand)] px-3.5 text-[11px] font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                :disabled="!hasTimelineDraft || isSavingTimeline"
+                @mousedown.prevent
+                @click="saveTimelineDraft"
+              >
+                <LoaderCircle v-if="isSavingTimeline" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                {{ isSavingTimeline ? '保存中…' : '保存更改' }}
+              </button>
+            </div>
+            <p class="min-h-[17px] max-w-[240px] text-right text-[11px] leading-4 text-[var(--ok-text-muted)]">
+              <span v-if="timelineDraftSummary" class="text-[var(--ok-brand-text)]">{{ timelineDraftSummary }}</span>
+              <span v-else>尚未修改；保存后会写回歌词源文件。</span>
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="timelineNotice || canUndoTimelineSave"
+        class="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--ok-text-secondary)]"
+      >
+        <span v-if="timelineNotice">{{ timelineNotice }}</span>
+        <button
+          v-if="canUndoTimelineSave"
+          type="button"
+          class="cursor-pointer rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1 text-[11px] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+          :disabled="isSavingTimeline"
+          @mousedown.prevent
+          @click="undoTimelineSave"
+        >
+          撤销本次保存
+        </button>
+      </div>
+
+      <p v-if="timelineEditError" class="mt-2 text-xs text-[var(--ok-danger)]" role="alert">
+        {{ timelineEditError }}
+      </p>
 
       <div
         v-if="isMultiSelectEnabled"
@@ -154,7 +302,7 @@
         <header class="border-b border-[var(--ok-divider)] pb-4">
           <div class="flex items-center justify-between gap-3">
             <p class="text-xs font-medium text-[var(--ok-text-secondary)]">歌词来源</p>
-            <span class="text-[11px] text-[var(--ok-text-muted)]">只读，可选择复制</span>
+            <span class="text-[11px] text-[var(--ok-text-muted)]">{{ metadataHeaderNote }}</span>
           </div>
           <p class="mt-1.5 break-all text-xs leading-5 text-[var(--ok-text-muted)]">{{ metadata.sourcePath }}</p>
 
@@ -184,6 +332,7 @@
               :data-located-entry="isLocatedEntry(entry) ? 'true' : undefined"
               :data-current-entry="isCurrentEntry(entry) ? 'true' : undefined"
               :data-read-entry="isEntryReadActive(entry, entryIndex) ? 'true' : undefined"
+              :data-timeline-dirty="isEntryTimeDirty(entry) ? 'true' : undefined"
               :aria-current="isCurrentEntry(entry) || isLocatedEntry(entry) ? 'true' : undefined"
               class="group rounded-[10px] border px-3 py-2 transition-colors"
               :class="[entryRowClass(entry, entryIndex), isMultiSelectEnabled ? 'cursor-pointer' : '']"
@@ -199,16 +348,116 @@
                     @change="toggleLineSelection(buildEntryKey(entry, entryIndex))"
                   />
                 </label>
-                <span
-                  v-if="showMetadataTimeline"
-                  class="w-[72px] flex-shrink-0 pt-0.5 font-mono text-xs tracking-[0.08em]"
-                  :class="
-                    isCurrentEntry(entry) || isLocatedEntry(entry)
-                      ? 'text-[var(--ok-brand-text)]'
-                      : 'text-[var(--ok-text-muted)]'
-                  "
-                  >{{ entry.timestampLabel }}</span
+                <div
+                  v-if="effectiveShowMetadataTimeline"
+                  class="flex-shrink-0"
+                  :class="isEditingEntry(entry) ? 'w-[104px]' : 'w-[72px]'"
                 >
+                  <template v-if="isTimelineEditMode">
+                    <div v-if="isEditingEntry(entry)" class="space-y-1">
+                      <div
+                        class="inline-flex h-8 w-[104px] items-stretch overflow-hidden rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-[var(--ok-brand)]"
+                      >
+                        <input
+                          :ref="focusLineTimeInput"
+                          v-model="lineTimeInput"
+                          type="text"
+                          inputmode="decimal"
+                          role="spinbutton"
+                          autocomplete="off"
+                          spellcheck="false"
+                          class="h-full min-w-0 flex-1 bg-transparent px-2 font-mono text-xs tracking-[0.08em] tabular-nums outline-none"
+                          :class="
+                            isEntryTimeDirty(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'
+                          "
+                          :aria-label="`${isEntryTimeDirty(entry) ? '已修改，' : ''}行时间（mm:ss.xxx）`"
+                          :aria-valuemin="0"
+                          :aria-valuemax="MAX_TIMELINE_MS"
+                          :aria-valuenow="parseTimelineInput(lineTimeInput) ?? undefined"
+                          :aria-valuetext="lineTimeInput"
+                          @focus="selectInputText"
+                          @click.stop
+                          @keydown.up.prevent.stop="stepLineTime(entry, 100)"
+                          @keydown.down.prevent.stop="stepLineTime(entry, -100)"
+                          @keydown.enter.prevent="commitLineTimeEdit(entry)"
+                          @keydown.esc.prevent="cancelLineTimeEdit"
+                          @blur="commitLineTimeOnBlur(entry)"
+                        />
+                        <div
+                          class="flex w-5 flex-col border-l border-[var(--ok-control-border)] bg-[var(--ok-control-bg)]"
+                        >
+                          <button
+                            type="button"
+                            class="grid flex-1 cursor-pointer place-items-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
+                            aria-label="行时间增加 0.1 秒"
+                            title="增加 0.1 秒"
+                            @mousedown.prevent
+                            @click.stop="stepLineTime(entry, 100)"
+                          >
+                            <ChevronUp class="h-3 w-3" aria-hidden="true" />
+                          </button>
+                          <button
+                            type="button"
+                            class="grid flex-1 cursor-pointer place-items-center border-t border-[var(--ok-control-border)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
+                            aria-label="行时间减少 0.1 秒"
+                            title="减少 0.1 秒"
+                            @mousedown.prevent
+                            @click.stop="stepLineTime(entry, -100)"
+                          >
+                            <ChevronDown class="h-3 w-3" aria-hidden="true" />
+                          </button>
+                        </div>
+                      </div>
+                      <div class="flex items-center gap-1" aria-label="行时间编辑操作">
+                        <button
+                          type="button"
+                          class="cursor-pointer rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-1.5 py-0.5 text-[10px] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                          title="取当前播放时间"
+                          @mousedown.prevent
+                          @click.stop="setLineTimeToCurrent(entry)"
+                        >
+                          当前
+                        </button>
+                        <button
+                          type="button"
+                          class="cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                          title="取消这一行的编辑"
+                          @mousedown.prevent
+                          @click.stop="cancelLineTimeEdit"
+                        >
+                          取消
+                        </button>
+                      </div>
+                    </div>
+                    <template v-else>
+                      <button
+                        type="button"
+                        class="inline-flex h-8 w-full cursor-pointer items-center rounded-md border border-transparent px-0 font-mono text-xs tracking-[0.08em] tabular-nums transition-colors hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+                        :class="isEntryTimeDirty(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'"
+                        :title="
+                          isEntryTimeDirty(entry)
+                            ? `已修改；点击编辑：${formatTimelineMs(entryDisplayMs(entry))}`
+                            : `编辑行时间：${formatTimelineMs(entryDisplayMs(entry))}`
+                        "
+                        :aria-label="`${isEntryTimeDirty(entry) ? '已修改，' : ''}编辑行时间 ${formatTimelineMs(entryDisplayMs(entry))}`"
+                        @click.stop="beginLineTimeEdit(entry)"
+                      >
+                        {{ formatTimelineMs(entryDisplayMs(entry)) }}
+                      </button>
+                    </template>
+                  </template>
+                  <span
+                    v-else
+                    class="font-mono text-xs tracking-[0.08em]"
+                    :class="
+                      isCurrentEntry(entry) || isLocatedEntry(entry)
+                        ? 'text-[var(--ok-brand-text)]'
+                        : 'text-[var(--ok-text-muted)]'
+                    "
+                  >
+                    {{ entry.timestampLabel }}
+                  </span>
+                </div>
                 <div class="min-w-0 flex-1">
                   <!-- 分词模式：按入库词元渲染原文，词元可点开词典；无词元的行走下面的纯文本分支。 -->
                   <TokenPillFlow
@@ -267,13 +516,13 @@
                     </span>
                   </p>
                   <p
-                    v-if="showMetadataRomaji && entry.romajiText"
+                    v-if="effectiveShowMetadataRomaji && entry.romajiText"
                     class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-secondary)]"
                   >
                     {{ entry.romajiText }}
                   </p>
                   <p
-                    v-if="showMetadataTranslation && entry.translationText"
+                    v-if="effectiveShowMetadataTranslation && entry.translationText"
                     class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-secondary)]"
                   >
                     {{ entry.translationText }}
@@ -370,13 +619,30 @@
 
 <script setup lang="ts">
 import { ref, watch, computed, nextTick, onBeforeUnmount, onDeactivated, onMounted } from 'vue';
-import { Check, Copy, LoaderCircle, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  LoaderCircle,
+  Minus,
+  Play,
+  Plus,
+  Repeat2,
+  RotateCcw,
+  Square,
+  Volume2
+} from '@lucide/vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
+import type { LyricsTimelineLineEdit } from '@shared/types/lyrics.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import { useCorpusRevision } from '../composables/useLibraryRevision.js';
+import { useTimelineEditGuard } from '../composables/useTimelineEditGuard.js';
 import { useTtsPlayer, type TtsSpeechLine } from '../composables/useTtsPlayer.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
+import { ApiError, apiClient, apiErrorMessage } from '../utils/apiClient.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import { buildSelectedLineSegments } from '../utils/lyricLines.js';
 import TokenPillFlow from './tokenizer/TokenPillFlow.vue';
@@ -430,14 +696,553 @@ interface Props {
    * 播放上下文的当前行时间。只有全屏播放面板传入；搜索页必须保持 undefined（ADR-0023）。
    */
   currentLineTime?: number | null;
+  /** 只有全屏播放上下文传 true；搜索页保持只读。 */
+  canEdit?: boolean;
+  /** 全局播放器当前时间（秒），供「取当前播放时间」使用。 */
+  currentPlaybackTime?: number | null;
+  /** 保存成功后把新元信息送回组合根，更新按 songId 归属的唯一缓存。 */
+  onTimelineSaved?: (metadata: LyricsFileMetadata | null) => void;
 }
 
 const props = defineProps<Props>();
+const timelineEditGuard = useTimelineEditGuard();
+const corpusRevision = useCorpusRevision();
 const metadataCopyLabel = ref('复制');
 const selectedCopyLabel = ref('复制所选');
 const isMultiSelectEnabled = ref(false);
 const selectedLineKeys = ref<Set<string>>(new Set());
 const perLineCopyLabel = ref<Record<string, string>>({});
+const isTimelineEditMode = ref(false);
+const globalOffsetInput = ref('0.000');
+const pendingGlobalDeltaMs = ref(0);
+const lineTimeEdits = ref<Record<string, number>>({});
+const editingEntryKey = ref<string | null>(null);
+const lineTimeInput = ref('');
+const timelineEditError = ref('');
+const timelineNotice = ref('');
+const isSavingTimeline = ref(false);
+let registeredTimelineDraft = false;
+/** 本面板刚保存后回填的指纹：不得被「外部变化」watch 当成外部编辑。 */
+let selfSavedFingerprint: string | null = null;
+/** 上一次非空 songId：索引刷新会短暂把 metadata 置空，不能因此清掉「已保存」提示。 */
+let lastSongId = '';
+
+const MAX_TIMELINE_MS = 99 * 60 * 1000 + 59 * 1000 + 999;
+
+const canEditTimeline = computed(
+  () =>
+    props.canEdit === true &&
+    props.metadata?.editable === true &&
+    typeof props.metadata.sourceFingerprint === 'string' &&
+    props.metadata.entries.some((entry) => (entry.editGroup?.length ?? 0) > 0)
+);
+// 编辑期临时覆盖显示偏好：只保留时间轴，但不永久改写用户的显示设置。
+const effectiveShowMetadataTranslation = computed(() => !isTimelineEditMode.value && props.showMetadataTranslation);
+const effectiveShowMetadataRomaji = computed(() => !isTimelineEditMode.value && props.showMetadataRomaji);
+const effectiveShowMetadataTimeline = computed(() => isTimelineEditMode.value || props.showMetadataTimeline);
+const effectiveShowMetadataTokens = computed(() => !isTimelineEditMode.value && props.showMetadataTokens);
+/** 正在内联编辑的条目；输入框里的值在 Enter / 保存 / 离开编辑前都还没进草稿。 */
+const editingEntry = computed<LyricsMetadataEntry | null>(() => {
+  const key = editingEntryKey.value;
+  if (!key) {
+    return null;
+  }
+  return props.metadata?.entries.find((entry) => editGroupKey(entry) === key) ?? null;
+});
+/** 输入框内容是否已与当前生效时间不同；无效格式也算脏，保存时会给出格式错误。 */
+const hasPendingLineInput = computed(() => {
+  const entry = editingEntry.value;
+  if (!entry) {
+    return false;
+  }
+  const raw = lineTimeInput.value.trim();
+  if (!raw) {
+    return false;
+  }
+  const parsed = parseTimelineInput(raw);
+  // 非法格式同样算脏：保存时会明确报格式错误，而不是静默丢弃用户输入。
+  return parsed === null ? raw !== formatTimelineMs(effectiveEntryMs(entry)) : parsed !== effectiveEntryMs(entry);
+});
+const hasPendingGlobalOffsetInput = computed(() => {
+  const raw = globalOffsetInput.value.trim();
+  if (!raw) {
+    return false;
+  }
+  const parsed = parseGlobalOffsetInputMs(raw);
+  return parsed === null
+    ? raw !== formatOffsetSeconds(pendingGlobalDeltaMs.value)
+    : parsed !== pendingGlobalDeltaMs.value;
+});
+const hasTimelineDraft = computed(
+  () =>
+    pendingGlobalDeltaMs.value !== 0 ||
+    hasPendingGlobalOffsetInput.value ||
+    Object.keys(lineTimeEdits.value).length > 0 ||
+    hasPendingLineInput.value
+);
+const dirtyLineCount = computed(() => {
+  const entry = editingEntry.value;
+  const key = entry ? editGroupKey(entry) : '';
+  const pendingUncommitted = hasPendingLineInput.value && (!key || lineTimeEdits.value[key] === undefined);
+  return Object.keys(lineTimeEdits.value).length + (pendingUncommitted ? 1 : 0);
+});
+const timelineDraftSummary = computed(() => {
+  const parts: string[] = [];
+  if (pendingGlobalDeltaMs.value !== 0) {
+    parts.push(`整体偏移 ${formatDeltaMs(pendingGlobalDeltaMs.value)}`);
+  }
+  if (dirtyLineCount.value > 0) {
+    parts.push(`${dirtyLineCount.value} 行单独调整`);
+  }
+  if (hasPendingGlobalOffsetInput.value) {
+    parts.push('偏移输入待确认');
+  }
+  return parts.join(' · ');
+});
+const canUndoTimelineSave = computed(
+  () =>
+    props.canEdit === true &&
+    Boolean(props.metadata?.songId) &&
+    timelineEditGuard.undoAvailableSongId.value === props.metadata?.songId
+);
+const metadataHeaderNote = computed(() =>
+  isTimelineEditMode.value ? '编辑模式，保存后写入源文件' : '只读，可选择复制'
+);
+
+function editGroupKey(entry: LyricsMetadataEntry): string {
+  return entry.editGroup?.map((ref) => `${ref.lineIndex}:${ref.tokenIndex}`).join('|') ?? '';
+}
+
+function originalEntryMs(entry: LyricsMetadataEntry): number {
+  return Math.round(entry.time * 1000);
+}
+
+function effectiveEntryMs(entry: LyricsMetadataEntry): number {
+  const key = editGroupKey(entry);
+  const override = key ? lineTimeEdits.value[key] : undefined;
+  return override ?? originalEntryMs(entry) + pendingGlobalDeltaMs.value;
+}
+
+function isEntryTimeDirty(entry: LyricsMetadataEntry): boolean {
+  if (isEditingEntry(entry) && hasPendingLineInput.value) {
+    return true;
+  }
+  return effectiveEntryMs(entry) !== originalEntryMs(entry);
+}
+
+/** 行时间显示的单一口径：正在输入时优先显示输入值，避免「输完还没回显」。 */
+function entryDisplayMs(entry: LyricsMetadataEntry): number {
+  if (isEditingEntry(entry) && hasPendingLineInput.value) {
+    const parsed = parseTimelineInput(lineTimeInput.value);
+    if (parsed !== null) {
+      return parsed;
+    }
+  }
+  return effectiveEntryMs(entry);
+}
+
+function formatTimelineMs(timeMs: number): string {
+  const safe = Math.max(0, Math.round(timeMs));
+  const totalSeconds = Math.floor(safe / 1000);
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  const milliseconds = String(safe % 1000).padStart(3, '0');
+  return `${minutes}:${seconds}.${milliseconds}`;
+}
+
+function parseTimelineInput(value: string): number | null {
+  const match = value.trim().match(/^(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/);
+  if (!match) {
+    return null;
+  }
+  const minutes = Number(match[1]);
+  const seconds = Number(match[2]);
+  if (seconds > 59) {
+    return null;
+  }
+  const milliseconds = Number((match[3] ?? '0').padEnd(3, '0').slice(0, 3));
+  return (minutes * 60 + seconds) * 1000 + milliseconds;
+}
+
+function formatDeltaMs(deltaMs: number): string {
+  const sign = deltaMs >= 0 ? '+' : '-';
+  return `${sign}${(Math.abs(deltaMs) / 1000).toFixed(3)} 秒`;
+}
+
+function formatOffsetSeconds(deltaMs: number): string {
+  return (Math.round(deltaMs) / 1000).toFixed(3);
+}
+
+function parseGlobalOffsetInputMs(value: string): number | null {
+  const raw = value.trim();
+  if (!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(raw)) {
+    return null;
+  }
+  const seconds = Number(raw);
+  return Number.isFinite(seconds) ? Math.round(seconds * 1000) : null;
+}
+
+function selectInputText(event: FocusEvent): void {
+  if (event.target instanceof HTMLInputElement) {
+    event.target.select();
+  }
+}
+
+function resetDraftState(): void {
+  pendingGlobalDeltaMs.value = 0;
+  lineTimeEdits.value = {};
+  editingEntryKey.value = null;
+  lineTimeInput.value = '';
+  globalOffsetInput.value = formatOffsetSeconds(0);
+}
+
+function discardTimelineDraft(): void {
+  resetDraftState();
+  timelineEditError.value = '';
+}
+
+/** 还原草稿到加载时的时间轴；不动「撤销本次保存」。 */
+function revertTimelineDraft(): void {
+  resetDraftState();
+  timelineEditError.value = '';
+}
+
+function setGlobalOffset(nextGlobalMs: number): boolean {
+  if (!Number.isInteger(nextGlobalMs)) {
+    timelineEditError.value = '整体偏移必须是整数毫秒';
+    return false;
+  }
+  const deltaMs = nextGlobalMs - pendingGlobalDeltaMs.value;
+  if (deltaMs === 0) {
+    globalOffsetInput.value = formatOffsetSeconds(nextGlobalMs);
+    timelineEditError.value = '';
+    return true;
+  }
+  const entries = props.metadata?.entries ?? [];
+  const freeEntries = entries.filter((entry) => lineTimeEdits.value[editGroupKey(entry)] === undefined);
+  if (freeEntries.length > 0) {
+    const minimum = Math.min(...freeEntries.map(originalEntryMs));
+    if (nextGlobalMs < -minimum) {
+      timelineEditError.value = `整体偏移最多可减 ${(minimum / 1000).toFixed(3)} 秒`;
+      return false;
+    }
+    const maximum = Math.max(...freeEntries.map(originalEntryMs));
+    if (maximum + nextGlobalMs > MAX_TIMELINE_MS) {
+      timelineEditError.value = '整体偏移超过 LRC 可解析上限 99:59.999';
+      return false;
+    }
+  }
+  if (Object.values(lineTimeEdits.value).some((target) => target + deltaMs < 0 || target + deltaMs > MAX_TIMELINE_MS)) {
+    timelineEditError.value = '整体偏移会使已有行时间超出 LRC 可解析范围';
+    return false;
+  }
+  if (Object.keys(lineTimeEdits.value).length > 0) {
+    const shifted: Record<string, number> = {};
+    for (const [key, target] of Object.entries(lineTimeEdits.value)) {
+      shifted[key] = target + deltaMs;
+    }
+    lineTimeEdits.value = shifted;
+  }
+  pendingGlobalDeltaMs.value = nextGlobalMs;
+  globalOffsetInput.value = formatOffsetSeconds(nextGlobalMs);
+  timelineEditError.value = '';
+  return true;
+}
+
+function commitGlobalOffsetInput(): boolean {
+  const raw = globalOffsetInput.value.trim();
+  if (!raw) {
+    globalOffsetInput.value = formatOffsetSeconds(pendingGlobalDeltaMs.value);
+    return true;
+  }
+  const nextGlobalMs = parseGlobalOffsetInputMs(raw);
+  if (nextGlobalMs === null) {
+    timelineEditError.value = '请输入有效的秒数';
+    return false;
+  }
+  return setGlobalOffset(nextGlobalMs);
+}
+
+function resetGlobalOffsetInput(): void {
+  globalOffsetInput.value = formatOffsetSeconds(pendingGlobalDeltaMs.value);
+  timelineEditError.value = '';
+}
+
+function stepGlobalOffset(deltaMs: number): boolean {
+  const raw = globalOffsetInput.value.trim();
+  const baseMs = raw ? parseGlobalOffsetInputMs(raw) : pendingGlobalDeltaMs.value;
+  if (baseMs === null) {
+    timelineEditError.value = '请输入有效的秒数';
+    return false;
+  }
+  return setGlobalOffset(baseMs + deltaMs);
+}
+
+function isEditingEntry(entry: LyricsMetadataEntry): boolean {
+  return editingEntryKey.value === editGroupKey(entry);
+}
+
+/** 行时间输入框只在正在编辑的那一行挂载；挂载即聚焦，随后可直接用键盘步进。 */
+function focusLineTimeInput(element: Element | null): void {
+  if (element instanceof HTMLInputElement) {
+    void nextTick(() => element.focus());
+  }
+}
+
+function beginLineTimeEdit(entry: LyricsMetadataEntry): void {
+  if (!canEditTimeline.value || !entry.editGroup?.length) {
+    return;
+  }
+  // 从另一行切过来时先把上一行的输入并进草稿，避免「点了下一行，上一行输入丢了」。
+  if (!isEditingEntry(entry) && !flushPendingLineEdit()) {
+    return;
+  }
+  editingEntryKey.value = editGroupKey(entry);
+  lineTimeInput.value = formatTimelineMs(effectiveEntryMs(entry));
+  timelineEditError.value = '';
+}
+
+function cancelLineTimeEdit(): void {
+  editingEntryKey.value = null;
+  lineTimeInput.value = '';
+}
+
+/** 失焦即收起当前行的输入框；有效值先提交，无效值直接放弃本次输入。 */
+function commitLineTimeOnBlur(entry: LyricsMetadataEntry): void {
+  if (!commitLineTimeEdit(entry)) {
+    cancelLineTimeEdit();
+  }
+}
+
+function commitLineTimeEdit(entry: LyricsMetadataEntry): boolean {
+  if (!isEditingEntry(entry)) {
+    return true;
+  }
+  const target = parseTimelineInput(lineTimeInput.value);
+  if (target === null) {
+    timelineEditError.value = '时间格式应为 mm:ss.xxx';
+    return false;
+  }
+  if (target < 0 || target > MAX_TIMELINE_MS) {
+    timelineEditError.value = '时间必须在 00:00.000 到 99:59.999 之间';
+    return false;
+  }
+  const key = editGroupKey(entry);
+  if (!key) {
+    timelineEditError.value = '该行没有可编辑的源文件时间戳';
+    return false;
+  }
+  const next = { ...lineTimeEdits.value };
+  if (target === originalEntryMs(entry) + pendingGlobalDeltaMs.value) {
+    delete next[key];
+  } else {
+    next[key] = target;
+  }
+  lineTimeEdits.value = next;
+  cancelLineTimeEdit();
+  timelineEditError.value = '';
+  return true;
+}
+
+function setLineTimeToCurrent(entry: LyricsMetadataEntry): void {
+  const current = props.currentPlaybackTime;
+  if (current === null || current === undefined || !Number.isFinite(current)) {
+    timelineEditError.value = '当前没有可用的播放时间';
+    return;
+  }
+  // 点「当前」会先让输入框 blur 并提交，从而退出编辑态；这里重新进入同一行的编辑态，
+  // 否则随后的 commitLineTimeEdit 会因为「已不在编辑」直接返回、按钮看起来没反应。
+  if (!entry.editGroup?.length) {
+    timelineEditError.value = '该行没有可编辑的源文件时间戳';
+    return;
+  }
+  editingEntryKey.value = editGroupKey(entry);
+  lineTimeInput.value = formatTimelineMs(Math.max(0, Math.round(current * 1000)));
+  commitLineTimeEdit(entry);
+}
+
+function stepLineTime(entry: LyricsMetadataEntry, deltaMs: number): void {
+  if (!isEditingEntry(entry)) {
+    return;
+  }
+  const current = parseTimelineInput(lineTimeInput.value);
+  if (current === null) {
+    timelineEditError.value = '时间格式应为 mm:ss.xxx';
+    return;
+  }
+  lineTimeInput.value = formatTimelineMs(Math.min(MAX_TIMELINE_MS, Math.max(0, current + deltaMs)));
+  timelineEditError.value = '';
+}
+
+/** 保存 / 离开编辑前把输入框里的值并进草稿；格式非法则中止。 */
+function flushPendingLineEdit(): boolean {
+  const entry = editingEntry.value;
+  if (!entry || !hasPendingLineInput.value) {
+    return true;
+  }
+  return commitLineTimeEdit(entry);
+}
+
+async function saveTimelineDraft(): Promise<boolean> {
+  if (isSavingTimeline.value) {
+    return false;
+  }
+  if (!commitGlobalOffsetInput()) {
+    return false;
+  }
+  if (!flushPendingLineEdit()) {
+    return false;
+  }
+  const metadata = props.metadata;
+  if (!metadata?.sourceFingerprint || !metadata.songId) {
+    timelineEditError.value = '当前歌词没有可保存的源文件';
+    return false;
+  }
+  const lineEdits: LyricsTimelineLineEdit[] = [];
+  for (const [key, targetTimeMs] of Object.entries(lineTimeEdits.value)) {
+    const entry = metadata.entries.find((candidate) => editGroupKey(candidate) === key);
+    if (!entry?.editGroup?.length) {
+      timelineEditError.value = '歌词条目已变化，请刷新后重试';
+      return false;
+    }
+    lineEdits.push({ group: entry.editGroup, targetTimeMs });
+  }
+  if (pendingGlobalDeltaMs.value === 0 && lineEdits.length === 0) {
+    return true;
+  }
+
+  isSavingTimeline.value = true;
+  timelineEditError.value = '';
+  timelineNotice.value = '';
+  try {
+    const result = await apiClient.editLyricsTimeline({
+      songId: metadata.songId,
+      sourceFingerprint: metadata.sourceFingerprint,
+      globalDeltaMs: pendingGlobalDeltaMs.value !== 0 ? pendingGlobalDeltaMs.value : undefined,
+      lineEdits: lineEdits.length > 0 ? lineEdits : undefined
+    });
+    timelineEditGuard.undoAvailableSongId.value = result.undoAvailable ? result.songId : '';
+    timelineNotice.value =
+      result.sidecar.status === 'retimed'
+        ? '已保存；段落解析时间轴已同步，索引更新中。'
+        : result.sidecar.status === 'skipped'
+          ? result.sidecar.reason === 'missing'
+            ? '已保存；当前没有段落解析文件，索引更新中。'
+            : `已保存；段落解析未同步（${result.sidecar.reason ?? '条件不满足'}），将显示过期。`
+          : `已保存；段落解析同步失败（${result.sidecar.message ?? '未知错误'}），将显示过期。`;
+    selfSavedFingerprint = result.metadata?.sourceFingerprint ?? null;
+    props.onTimelineSaved?.(result.metadata);
+    resetDraftState();
+    isTimelineEditMode.value = false;
+    return true;
+  } catch (error) {
+    timelineEditError.value = apiErrorMessage(error, '保存歌词时间轴失败');
+    return false;
+  } finally {
+    isSavingTimeline.value = false;
+  }
+}
+
+async function undoTimelineSave(): Promise<void> {
+  const metadata = props.metadata;
+  if (!metadata?.songId || isSavingTimeline.value) {
+    return;
+  }
+  isSavingTimeline.value = true;
+  timelineEditError.value = '';
+  try {
+    const result = await apiClient.undoLyricsTimeline(metadata.songId);
+    timelineEditGuard.undoAvailableSongId.value = '';
+    timelineNotice.value = '已撤销本次保存，索引更新中。';
+    props.onTimelineSaved?.(result.metadata);
+  } catch (error) {
+    // 409 = 快照已消失 / 已被外部修改；再留着按钮只会反复失败。
+    if (error instanceof ApiError && error.status === 409) {
+      timelineEditGuard.undoAvailableSongId.value = '';
+    }
+    timelineEditError.value = apiErrorMessage(error, '撤销歌词时间轴保存失败');
+  } finally {
+    isSavingTimeline.value = false;
+  }
+}
+
+function toggleTimelineEditMode(): void {
+  if (isTimelineEditMode.value) {
+    discardTimelineDraft();
+    timelineEditGuard.setDraft(null);
+    registeredTimelineDraft = false;
+    isTimelineEditMode.value = false;
+    return;
+  }
+  if (!canEditTimeline.value) {
+    return;
+  }
+  isMultiSelectEnabled.value = false;
+  selectedLineKeys.value = new Set();
+  isTimelineEditMode.value = true;
+  timelineEditError.value = '';
+  timelineNotice.value = '';
+}
+
+watch(hasTimelineDraft, (dirty) => {
+  registeredTimelineDraft = dirty;
+  timelineEditGuard.setDraft(
+    dirty
+      ? {
+          save: saveTimelineDraft,
+          discard: discardTimelineDraft
+        }
+      : null
+  );
+});
+
+// 保存 / 撤销后主进程会调度增量索引；索引完成推进曲库版本，此时收起“索引更新中”提示。
+watch(corpusRevision, () => {
+  if (timelineNotice.value) {
+    timelineNotice.value = '';
+  }
+});
+
+watch(
+  () => props.metadata?.songId,
+  (songId) => {
+    if (!songId) {
+      return;
+    }
+    if (songId === lastSongId) {
+      return;
+    }
+    lastSongId = songId;
+    isTimelineEditMode.value = false;
+    resetDraftState();
+    timelineEditError.value = '';
+    timelineNotice.value = '';
+  },
+  // 必须 immediate：否则首帧不记 lastSongId，保存后索引刷新（X → null → X）会被误判成换歌，
+  // 把刚写好的「已保存」提示清掉。
+  { immediate: true }
+);
+
+watch(
+  () => props.metadata?.sourceFingerprint,
+  (next, previous) => {
+    if (next && next === selfSavedFingerprint) {
+      selfSavedFingerprint = null;
+      return;
+    }
+    if (!previous || !next || next === previous || !hasTimelineDraft.value) {
+      return;
+    }
+    resetDraftState();
+    timelineNotice.value = '歌词源文件已在外部变化，未保存的草稿已清空。';
+  }
+);
+
+onBeforeUnmount(() => {
+  if (registeredTimelineDraft) {
+    timelineEditGuard.setDraft(null);
+  }
+});
 
 /**
  * 「分词」开关的可用性：整首至少要有一行带入库词元，否则按纯文本降级
@@ -446,12 +1251,16 @@ const perLineCopyLabel = ref<Record<string, string>>({});
 const metadataHasTokens = computed(() => props.metadata?.entries.some((entry) => entry.tokens?.length) ?? false);
 
 const metadataTokensTitle = computed(() =>
-  metadataHasTokens.value ? '按词元显示原文，点击词元查词典' : '当前歌曲没有可用的学习分词（仅日语支持）'
+  isTimelineEditMode.value
+    ? '编辑时间轴时已关闭分词'
+    : metadataHasTokens.value
+      ? '按词元显示原文，点击词元查词典'
+      : '当前歌曲没有可用的学习分词（仅日语支持）'
 );
 
 /** 只有开关打开且该行确有词元时才走词块渲染，其余行保持纯文本。 */
 const renderTokensFor = (entry: LyricsMetadataEntry): boolean =>
-  props.showMetadataTokens && (entry.tokens?.length ?? 0) > 0;
+  effectiveShowMetadataTokens.value && (entry.tokens?.length ?? 0) > 0;
 
 // 面板自己的词卡实例：弹窗状态属于这一面的消费方，但释义暂停不在这里实现 ——
 // 回调一律用箭头包装（props 是响应式的，不要在 setup 时把父级函数值捕获下来）。
@@ -664,10 +1473,10 @@ watch(
     () => props.metadata?.sourcePath,
     () => props.metadata?.entries.length,
     () => props.metadata?.entries.map((entry) => entry.romajiText ?? '').join('|'),
-    () => props.showMetadataRomaji,
-    () => props.showMetadataTranslation,
-    () => props.showMetadataTimeline,
-    () => props.showMetadataTokens
+    () => effectiveShowMetadataRomaji.value,
+    () => effectiveShowMetadataTranslation.value,
+    () => effectiveShowMetadataTimeline.value,
+    () => effectiveShowMetadataTokens.value
   ],
   () => {
     const key = locatedTargetKey();
@@ -725,16 +1534,16 @@ const buildSingleEntryText = (entry: {
   translationText?: string;
   romajiText?: string;
 }) => {
-  const prefix = props.showMetadataTimeline ? `${entry.timestampLabel} ` : '';
+  const prefix = effectiveShowMetadataTimeline.value ? `${entry.timestampLabel} ` : '';
   const lines = [`${prefix}${entry.rawText}`.trimEnd()];
 
-  if (props.showMetadataRomaji) {
+  if (effectiveShowMetadataRomaji.value) {
     if (entry.romajiText) {
       lines.push(`${prefix}${entry.romajiText}`.trimEnd());
     }
   }
 
-  if (props.showMetadataTranslation && entry.translationText) {
+  if (effectiveShowMetadataTranslation.value && entry.translationText) {
     lines.push(`${prefix}${entry.translationText}`.trimEnd());
   }
 

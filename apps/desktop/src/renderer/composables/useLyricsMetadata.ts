@@ -1,6 +1,7 @@
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
+import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 
@@ -22,6 +23,8 @@ export interface LyricsMetadataEntry {
   romajiText?: string;
   /** 与 `/api/line-tokens` 同源的入库词元；无索引数据时为空（面板按纯文本降级）。 */
   tokens?: TokenDetail[];
+  /** 仅本地 LRC：该显示条目对应的源文件时间戳 token。 */
+  editGroup?: LyricsEditTokenRef[];
 }
 
 export interface LyricsFileMetadata {
@@ -29,6 +32,10 @@ export interface LyricsFileMetadata {
   sourcePath: string;
   tags: LyricsMetadataTag[];
   entries: LyricsMetadataEntry[];
+  /** 仅本地 LRC：保存前冲突检测用的内容指纹。 */
+  sourceFingerprint?: string;
+  /** 只有本地音频 `.lrc` 为 true；远程/字幕为 false。 */
+  editable?: boolean;
 }
 
 interface CachedLyricsMetadata {
@@ -58,6 +65,8 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
   const errorBySongId = ref<Record<string, string>>({});
   /** 同一 songId 的在途请求：两个上下文可能同时需要同一首歌。 */
   const pendingRequests = new Map<string, Promise<LyricsFileMetadata | null>>();
+  /** 同一 songId 的请求世代：保存后的强制刷新必须压掉旧的在途响应。 */
+  const requestGenerationBySongId = new Map<string, number>();
   /** 曲库变更时推进；旧 epoch 的响应不得再写缓存或清掉新请求的 loading。 */
   let cacheEpoch = 0;
 
@@ -86,6 +95,12 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
     errorBySongId.value = { ...errorBySongId.value, [normalizedSongId]: '' };
     const requestRevision = getCorpusRevision();
     const requestEpoch = cacheEpoch;
+    const requestGeneration = (requestGenerationBySongId.get(normalizedSongId) ?? 0) + 1;
+    requestGenerationBySongId.set(normalizedSongId, requestGeneration);
+    const isCurrentRequest = () =>
+      requestEpoch === cacheEpoch &&
+      requestRevision === getCorpusRevision() &&
+      requestGenerationBySongId.get(normalizedSongId) === requestGeneration;
 
     const request = (async (): Promise<LyricsFileMetadata | null> => {
       try {
@@ -93,7 +108,7 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
           `/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
           '加载歌词元信息'
         );
-        if (requestEpoch !== cacheEpoch || requestRevision !== getCorpusRevision()) {
+        if (!isCurrentRequest()) {
           return null;
         }
         metadataBySongId.value = {
@@ -102,7 +117,7 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
         };
         return payload;
       } catch (error) {
-        if (requestEpoch !== cacheEpoch || requestRevision !== getCorpusRevision()) {
+        if (!isCurrentRequest()) {
           return null;
         }
         // 收敛前非 2xx 走 `throw new Error('加载歌词元信息失败')`，即**不展示服务端文案**。
@@ -114,7 +129,7 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
         };
         return null;
       } finally {
-        if (requestEpoch === cacheEpoch && requestRevision === getCorpusRevision()) {
+        if (isCurrentRequest()) {
           const nextLoading = { ...loadingSongIds.value };
           delete nextLoading[normalizedSongId];
           loadingSongIds.value = nextLoading;
@@ -131,6 +146,49 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
         pendingRequests.delete(normalizedSongId);
       }
     }
+  };
+
+  /**
+   * 源文件保存后的强制刷新：绕过旧缓存与同歌在途请求，立即读取新文件。
+   * 只作废这一首的世代，不影响其它歌曲的缓存。
+   */
+  const refreshLyricsMetadata = async (songId: string): Promise<LyricsFileMetadata | null> => {
+    const normalizedSongId = songId.trim();
+    if (!normalizedSongId) {
+      return null;
+    }
+    requestGenerationBySongId.set(normalizedSongId, (requestGenerationBySongId.get(normalizedSongId) ?? 0) + 1);
+    pendingRequests.delete(normalizedSongId);
+    const nextMetadata = { ...metadataBySongId.value };
+    delete nextMetadata[normalizedSongId];
+    metadataBySongId.value = nextMetadata;
+    const nextLoading = { ...loadingSongIds.value };
+    delete nextLoading[normalizedSongId];
+    loadingSongIds.value = nextLoading;
+    const nextError = { ...errorBySongId.value };
+    delete nextError[normalizedSongId];
+    errorBySongId.value = nextError;
+    return ensureLyricsMetadata(normalizedSongId);
+  };
+
+  /** 保存接口已返回新文件内容时直接上屏；后续 catalog 事件仍会按版本重取。 */
+  const applyLyricsMetadata = (metadata: LyricsFileMetadata): void => {
+    const normalizedSongId = metadata.songId.trim();
+    if (!normalizedSongId) {
+      return;
+    }
+    requestGenerationBySongId.set(normalizedSongId, (requestGenerationBySongId.get(normalizedSongId) ?? 0) + 1);
+    pendingRequests.delete(normalizedSongId);
+    metadataBySongId.value = {
+      ...metadataBySongId.value,
+      [normalizedSongId]: { metadata, revision: getCorpusRevision() }
+    };
+    const nextLoading = { ...loadingSongIds.value };
+    delete nextLoading[normalizedSongId];
+    loadingSongIds.value = nextLoading;
+    const nextError = { ...errorBySongId.value };
+    delete nextError[normalizedSongId];
+    errorBySongId.value = nextError;
   };
 
   const getLyricsMetadata = (songId: string): LyricsFileMetadata | null => {
@@ -180,6 +238,8 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
 
   return {
     ensureLyricsMetadata,
+    refreshLyricsMetadata,
+    applyLyricsMetadata,
     getLyricsMetadata,
     isLoadingLyricsMetadata,
     getLyricsMetadataError

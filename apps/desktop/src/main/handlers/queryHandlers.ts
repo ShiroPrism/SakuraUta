@@ -13,11 +13,11 @@ import {
   resolveWordStatsSort,
   toWordStatsApiResponse
 } from '../usecases/wordStats.js';
+import { readJsonBody } from './readJsonBody.js';
 import type { WordStatsApiResponse, WordStatsScope } from '@shared/types/wordStats.js';
 
 const WORD_STATS_SCOPES: ReadonlySet<string> = new Set(['library', 'playlist', 'media']);
 const MAX_MEDIA_SONG_ID_LENGTH = 1024;
-const MAX_REQUEST_BODY_BYTES = 8 * 1024 * 1024;
 const MAX_PLAYLIST_SONG_IDS = 50_000;
 
 function hasControlCharacter(value: string): boolean {
@@ -34,28 +34,6 @@ function emptyWordStatsResponse(): WordStatsApiResponse {
 function writeJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status);
   res.end(JSON.stringify(payload));
-}
-
-async function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
-  let size = 0;
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
-    size += buffer.length;
-    if (size > MAX_REQUEST_BODY_BYTES) {
-      return null;
-    }
-    chunks.push(buffer);
-  }
-  if (chunks.length === 0) {
-    return {};
-  }
-  try {
-    const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
 }
 
 export async function handleWordStatsRequest(

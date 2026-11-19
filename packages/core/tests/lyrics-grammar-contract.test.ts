@@ -6,6 +6,7 @@ import {
   codePointLength,
   grammarLineFingerprint,
   grammarLineId,
+  retimeGrammarAnalysisForTimelineEdit,
   sliceByCodePoint,
   validateGrammarAnalysisAgainstProjection,
   validateGrammarAnalysisV2,
@@ -703,4 +704,183 @@ test('跨行 NFC composition：分段原文可映射到同一个规范化 repeti
     }
   );
   validateReady(analysis);
+});
+
+test('时间戳-only 重投影：全局偏移重算行 ID、全部引用与块起止，语义字段不变', async () => {
+  const analysis = await makeSharedAnalysis();
+  analysis.lines[0].endTimeMs = 1500;
+
+  const beforeProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: 'abcdefgh' },
+      { time: 2, rawText: 'middle!!' },
+      { time: 3, rawText: 'abcdefgh' }
+    ]
+  });
+  const afterProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1.5, rawText: 'abcdefgh' },
+      { time: 2.5, rawText: 'middle!!' },
+      { time: 3.5, rawText: 'abcdefgh' }
+    ]
+  });
+
+  const result = await retimeGrammarAnalysisForTimelineEdit({
+    analysis,
+    beforeProjection,
+    afterProjection
+  });
+  assert.equal(result.status, 'retimed');
+  if (result.status !== 'retimed') {
+    return;
+  }
+
+  assert.equal(result.analysis.source.lrcProjectionHash, afterProjection.lrcProjectionHash);
+  assert.deepEqual(
+    result.analysis.lines.map((line) => line.timeMs),
+    [1500, 2500, 3500]
+  );
+  assert.equal(result.analysis.lines[0].endTimeMs, 2000);
+  assert.deepEqual(
+    result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
+    [
+      [1500, 1500],
+      [2500, 2500],
+      [3500, 3500]
+    ]
+  );
+
+  const newLineIds = new Set(result.analysis.lines.map((line) => line.lineId));
+  for (const block of result.analysis.blocks) {
+    for (const lineId of block.lineIds) {
+      assert.ok(newLineIds.has(lineId));
+    }
+  }
+  for (const unit of result.analysis.meaningUnits) {
+    for (const occurrence of unit.occurrences) {
+      for (const segment of occurrence.sourceSegments) {
+        assert.ok(newLineIds.has(segment.lineId));
+      }
+    }
+  }
+  for (const phrase of result.analysis.phrases) {
+    for (const occurrence of phrase.occurrences) {
+      for (const segment of occurrence.sourceSegments) {
+        assert.ok(newLineIds.has(segment.lineId));
+      }
+    }
+  }
+  for (const group of result.analysis.repetitionGroups) {
+    for (const occurrence of group.occurrences) {
+      for (const segment of occurrence.sourceSegments) {
+        assert.ok(newLineIds.has(segment.lineId));
+      }
+    }
+  }
+
+  assert.equal(result.analysis.meaningUnits[0].text, analysis.meaningUnits[0].text);
+  assert.equal(result.analysis.phrases[0].surface, analysis.phrases[0].surface);
+  assert.equal(result.analysis.blocks[0].blockId, analysis.blocks[0].blockId);
+  assert.deepEqual(result.analysis.blocks[0].labels, analysis.blocks[0].labels);
+  assert.deepEqual(result.analysis.blocks[0].meaning, analysis.blocks[0].meaning);
+});
+
+test('时间戳-only 重投影：正文变化拒绝', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  const beforeProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目' }
+    ]
+  });
+  const afterProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1.5, rawText: '一行目' },
+      { time: 2.5, rawText: '二行目を変えた' }
+    ]
+  });
+
+  assert.deepEqual(await retimeGrammarAnalysisForTimelineEdit({ analysis, beforeProjection, afterProjection }), {
+    status: 'refused',
+    reason: 'source-text-changed'
+  });
+});
+
+test('时间戳-only 重投影：块内时间倒序拒绝', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' },
+    { time: 3, rawText: '三行目' }
+  ]);
+  const beforeProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目' },
+      { time: 3, rawText: '三行目' }
+    ]
+  });
+  const afterProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 3, rawText: '一行目' },
+      { time: 2.5, rawText: '二行目' },
+      { time: 3.5, rawText: '三行目' }
+    ]
+  });
+
+  assert.deepEqual(await retimeGrammarAnalysisForTimelineEdit({ analysis, beforeProjection, afterProjection }), {
+    status: 'refused',
+    reason: 'block-non-monotonic'
+  });
+});
+
+test('时间戳-only 重投影：旧 hash 不匹配与行结束时间非法拒绝', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  const beforeProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目' }
+    ]
+  });
+  const afterProjection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1.5, rawText: '一行目' },
+      { time: 2.5, rawText: '二行目' }
+    ]
+  });
+
+  const wrongHash = JSON.parse(JSON.stringify(analysis)) as GrammarAnalysisV2;
+  wrongHash.source.lrcProjectionHash = `sha256:${'0'.repeat(64)}`;
+  assert.deepEqual(
+    await retimeGrammarAnalysisForTimelineEdit({
+      analysis: wrongHash,
+      beforeProjection,
+      afterProjection
+    }),
+    { status: 'refused', reason: 'before-hash-mismatch' }
+  );
+
+  const invalidEnd = JSON.parse(JSON.stringify(analysis)) as GrammarAnalysisV2;
+  invalidEnd.lines[0].endTimeMs = 500;
+  assert.deepEqual(
+    await retimeGrammarAnalysisForTimelineEdit({
+      analysis: invalidEnd,
+      beforeProjection,
+      afterProjection
+    }),
+    { status: 'refused', reason: 'invalid-line-end' }
+  );
 });

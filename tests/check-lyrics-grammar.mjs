@@ -42,7 +42,11 @@ import {
   validateGrammarAnalysisV2
 } from '../packages/core/src/lyrics-grammar.ts';
 import { parseLrcWithStats } from '../packages/lyric-parser/src/lrc.ts';
-import { deriveGrammarSidecarPath, readGrammarSidecar } from '../apps/desktop/src/main/services/grammarSidecar.ts';
+import {
+  deriveGrammarSidecarPath,
+  readGrammarSidecar,
+  retimeGrammarSidecarForTimelineEdit
+} from '../apps/desktop/src/main/services/grammarSidecar.ts';
 import { closeReadOnlyDbs, clearPathCaches } from '../apps/desktop/src/main/services/fileResolver.ts';
 import { buildDisplayLyricLines } from '../apps/desktop/src/renderer/utils/lyricLines.ts';
 
@@ -321,6 +325,27 @@ async function createReadServiceFixture({ lrc, sidecar = null, textName = 'sourc
       await rm(dir, { recursive: true, force: true });
     }
   };
+}
+
+function formatLrcTimestamp(timeMs, precision) {
+  const totalSeconds = Math.floor(timeMs / 1000);
+  const milliseconds = timeMs % 1000;
+  const minutes = String(Math.floor(totalSeconds / 60)).padStart(2, '0');
+  const seconds = String(totalSeconds % 60).padStart(2, '0');
+  if (precision === 0) {
+    return `[${minutes}:${seconds}]`;
+  }
+  const fraction = String(milliseconds).padStart(3, '0').slice(0, precision);
+  return `[${minutes}:${seconds}.${fraction}]`;
+}
+
+function shiftLrcTimestamps(lrc, deltaMs) {
+  return lrc.replace(/\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]/g, (_token, minutes, seconds, fraction) => {
+    const precision = fraction?.length ?? 0;
+    const timeMs =
+      (Number(minutes) * 60 + Number(seconds)) * 1000 + Number((fraction ?? '0').padEnd(3, '0').slice(0, 3));
+    return formatLrcTimestamp(timeMs + deltaMs, precision);
+  });
 }
 
 test('committed fixtures satisfy Schema v2 and projection references', async () => {
@@ -709,6 +734,91 @@ test('reader accepts repetition v2 and keeps malformed v2 non-blocking', async (
   } finally {
     await ready.cleanup();
     await invalid.cleanup();
+  }
+});
+
+test('timeline-only retime: ready sidecar stays ready after a global timestamp shift', async () => {
+  const lrc = await readFixture('ja-cross-line/source.lrc');
+  const sidecar = await readFixtureJson('ja-cross-line/sidecar.json');
+  const fixture = await createReadServiceFixture({ lrc, sidecar });
+  try {
+    const beforeLines = parseLrcWithStats(lrc, fixture.songId).lines;
+    const afterLines = beforeLines.map((line) => ({ ...line, time: line.time + 0.5 }));
+    const beforeProjection = await buildLrcTextProjection({ songId: fixture.songId, lines: beforeLines });
+    const afterProjection = await buildLrcTextProjection({ songId: fixture.songId, lines: afterLines });
+
+    const retimed = await retimeGrammarSidecarForTimelineEdit({
+      textPath: fixture.textPath,
+      beforeProjection,
+      afterProjection
+    });
+    assert.equal(retimed.status, 'retimed');
+    assert.equal(retimed.projectionHash, afterProjection.lrcProjectionHash);
+
+    await writeFile(fixture.textPath, shiftLrcTimestamps(lrc, 500), 'utf8');
+    const read = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
+    assert.equal(read.status, 'ready');
+    if (read.status === 'ready') {
+      assert.deepEqual(
+        read.analysis.lines.map((line) => line.timeMs),
+        afterLines.map((line) => Math.round(line.time * 1000))
+      );
+      assert.equal(read.analysis.blocks[0].blockId, sidecar.blocks[0].blockId);
+      assert.equal(read.analysis.meaningUnits[0].text, sidecar.meaningUnits[0].text);
+      assert.notEqual(read.analysis.lines[0].lineId, sidecar.lines[0].lineId);
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('timeline-only retime: text change and stale sidecar are skipped without writing', async () => {
+  const lrc = await readFixture('ja-cross-line/source.lrc');
+  const sidecar = await readFixtureJson('ja-cross-line/sidecar.json');
+  const beforeLines = parseLrcWithStats(lrc, sidecar.source.songId).lines;
+  const beforeProjection = await buildLrcTextProjection({
+    songId: sidecar.source.songId,
+    lines: beforeLines
+  });
+
+  const textChanged = beforeLines.map((line, index) => (index === 0 ? { ...line, rawText: `${line.rawText}!` } : line));
+  const textChangedProjection = await buildLrcTextProjection({
+    songId: sidecar.source.songId,
+    lines: textChanged
+  });
+  const textFixture = await createReadServiceFixture({ lrc, sidecar });
+  try {
+    const rawBefore = await readFile(textFixture.sidecarPath, 'utf8');
+    const result = await retimeGrammarSidecarForTimelineEdit({
+      textPath: textFixture.textPath,
+      beforeProjection,
+      afterProjection: textChangedProjection
+    });
+    assert.deepEqual(result, { status: 'skipped', reason: 'source-text-changed' });
+    assert.equal(await readFile(textFixture.sidecarPath, 'utf8'), rawBefore);
+  } finally {
+    await textFixture.cleanup();
+  }
+
+  const staleSidecar = structuredClone(sidecar);
+  staleSidecar.source.lrcProjectionHash = `sha256:${'0'.repeat(64)}`;
+  const staleFixture = await createReadServiceFixture({ lrc, sidecar: staleSidecar });
+  try {
+    const shiftedLines = beforeLines.map((line) => ({ ...line, time: line.time + 0.5 }));
+    const afterProjection = await buildLrcTextProjection({
+      songId: sidecar.source.songId,
+      lines: shiftedLines
+    });
+    const rawBefore = await readFile(staleFixture.sidecarPath, 'utf8');
+    const result = await retimeGrammarSidecarForTimelineEdit({
+      textPath: staleFixture.textPath,
+      beforeProjection,
+      afterProjection
+    });
+    assert.deepEqual(result, { status: 'skipped', reason: 'stale' });
+    assert.equal(await readFile(staleFixture.sidecarPath, 'utf8'), rawBefore);
+  } finally {
+    await staleFixture.cleanup();
   }
 });
 

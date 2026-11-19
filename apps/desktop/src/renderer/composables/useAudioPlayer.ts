@@ -3,6 +3,7 @@ import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
 import { getSongAudioUrl } from '../utils/audioUrl.js';
 import { apiClient } from '../utils/apiClient.js';
 import { composeVolume, dbToLinearGain } from '../utils/volumeTrim.js';
+import { useTimelineEditGuard } from './useTimelineEditGuard.js';
 
 interface UseAudioPlayerOptions {
   /**
@@ -44,6 +45,7 @@ interface UseAudioPlayerOptions {
 }
 
 export function useAudioPlayer(options: UseAudioPlayerOptions) {
+  const timelineEditGuard = useTimelineEditGuard();
   const audioPlayer = ref<HTMLAudioElement | null>(null);
   const activeAudioUrl = ref('');
   const playingSongId = ref('');
@@ -122,6 +124,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   const isStalePlay = (generation: number) => generation !== playGeneration;
 
   const playResult = async (result: SearchHit) => {
+    if (!(await timelineEditGuard.confirmLeave())) {
+      return;
+    }
     const generation = (playGeneration += 1);
     options.clearError();
 

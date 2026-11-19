@@ -118,6 +118,9 @@
       :play-queue-song="playQueueSong"
       :open-anki-modal="openAnkiModal"
       :lyric-panel-mode="lyricPanelMode"
+      :current-playback-time="currentPlayTime"
+      :can-edit-lyrics-timeline="!currentMediaIsVideo"
+      :on-lyrics-timeline-saved="onLyricsTimelineSaved"
       :grammar-result="grammarSidecarResult"
       :grammar-is-loading="grammarSidecarIsLoading"
       :grammar-error="grammarSidecarError"
@@ -215,6 +218,49 @@
       @close="closeAnkiModal"
       @submit="handleAnkiSubmit"
     />
+
+    <div
+      v-if="timelineEditPromptOpen"
+      class="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="timeline-edit-guard-title"
+    >
+      <div
+        class="w-full max-w-md rounded-[14px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-5 shadow-2xl"
+      >
+        <h2 id="timeline-edit-guard-title" class="text-base font-semibold text-[var(--ok-text-primary)]">
+          歌词时间轴有未保存修改
+        </h2>
+        <p class="mt-2 text-sm leading-6 text-[var(--ok-text-secondary)]">
+          离开当前播放或面板前，请选择保存、放弃或取消。
+        </p>
+        <p v-if="timelineEditSaveError" class="mt-2 text-sm text-[var(--ok-danger)]" role="alert">
+          {{ timelineEditSaveError }}
+        </p>
+        <div class="mt-5 flex justify-end gap-2">
+          <button
+            class="cursor-pointer rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            @click="timelineEditGuard.cancel"
+          >
+            取消
+          </button>
+          <button
+            class="cursor-pointer rounded-lg border border-[var(--ok-danger)] bg-transparent px-3 py-2 text-sm text-[var(--ok-danger)] transition hover:bg-[var(--ok-surface-3)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            @click="timelineEditGuard.discard"
+          >
+            放弃修改
+          </button>
+          <button
+            class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            :disabled="timelineEditSaving"
+            @click="timelineEditGuard.saveAndContinue"
+          >
+            {{ timelineEditSaving ? '保存中…' : '保存并继续' }}
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -249,7 +295,7 @@ if (import.meta.hot) {
  * 设计令牌（`--ok-*`）与全局样式仍留在本文件的 <style> 中：DESIGN.md、ADR-0014、
  * styles/globals.css 与 apps/desktop/AGENTS.md 都以它为归属地，不属于本次拆分范围。
  */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import SidebarNav from './components/navigation/SidebarNav.vue';
 import BottomPlayerBar from './components/navigation/BottomPlayerBar.vue';
@@ -270,7 +316,8 @@ import { useOnlinePlaylistEntry } from './composables/useOnlinePlaylistEntry.js'
 import { useRemotePlaylists } from './composables/useRemotePlaylists.js';
 import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
-import { useLyricsMetadata } from './composables/useLyricsMetadata.js';
+import { useLyricsMetadata, type LyricsFileMetadata } from './composables/useLyricsMetadata.js';
+import { useTimelineEditGuard } from './composables/useTimelineEditGuard.js';
 import { useLyricsTimeline } from './composables/useLyricsTimeline.js';
 import { useNowPlaying } from './composables/useNowPlaying.js';
 import { usePlaybackPanels } from './composables/usePlaybackPanels.js';
@@ -476,6 +523,20 @@ const lyricsMetadataStore = useLyricsMetadata({ primarySongId: audio.playingSong
 const lyricsMetadata = computed(() => lyricsMetadataStore.getLyricsMetadata(audio.playingSongId.value));
 const isLyricsMetadataLoading = computed(() => lyricsMetadataStore.isLoadingLyricsMetadata(audio.playingSongId.value));
 const lyricsMetadataError = computed(() => lyricsMetadataStore.getLyricsMetadataError(audio.playingSongId.value));
+const timelineEditGuard = useTimelineEditGuard();
+const {
+  promptOpen: timelineEditPromptOpen,
+  isSaving: timelineEditSaving,
+  saveError: timelineEditSaveError
+} = timelineEditGuard;
+
+const onLyricsTimelineSaved = (metadata: LyricsFileMetadata | null): void => {
+  if (metadata) {
+    lyricsMetadataStore.applyLyricsMetadata(metadata);
+    return;
+  }
+  void lyricsMetadataStore.refreshLyricsMetadata(audio.playingSongId.value);
+};
 
 // 搜索上下文（ADR-0023）：只由"选中的搜索命中"与"当前结果集"驱动，
 // 不读 currentPlayTime / playingSongId / activeLyricIndex。
@@ -611,6 +672,15 @@ const currentMediaIsVideo = computed(() => !audio.currentPlayingHit.value && !!v
 const currentMediaSongId = computed(() =>
   currentMediaIsVideo.value ? (video.currentVideoSongId.value ?? '') : audio.playingSongId.value
 );
+
+// 「撤销本次保存」只属于当前播放歌曲的这次会话；切到别的歌即不再展示，
+// 即使随后切回来也不能复活（底层快照仍由下一次保存覆盖）。
+watch(currentMediaSongId, (songId) => {
+  const undoSongId = timelineEditGuard.undoAvailableSongId.value;
+  if (songId && undoSongId && undoSongId !== songId) {
+    timelineEditGuard.undoAvailableSongId.value = '';
+  }
+});
 
 /**
  * 语法 sidecar 只跟随本地音频条目；视频不发起请求（reader 自己也会拒绝，但入口
@@ -1357,6 +1427,7 @@ const isQueueTabActive = computed(() => isNowPlayingOpen.value && nowPlayingLeft
 const {
   audioPlayer,
   activeAudioUrl,
+  currentPlayTime,
   isPlaying,
   volume,
   playbackRate,
@@ -1526,7 +1597,16 @@ const viewBindings = useViewBindings({
 });
 
 // ── 6. 挂载引导 ───────────────────────────────────────────────────────────────
+const handleTimelineEditBeforeUnload = (event: BeforeUnloadEvent): void => {
+  if (!timelineEditGuard.isDirty.value) {
+    return;
+  }
+  event.preventDefault();
+  event.returnValue = '';
+};
+
 onMounted(() => {
+  window.addEventListener('beforeunload', handleTimelineEditBeforeUnload);
   // 启动恢复顺序固定：UI 偏好（含 searchHistoryLimit）→ 搜索历史（按其切片）→ 后端设置
   // （后端返回的库路径可能覆盖本地缓存的那份）。
   prefs.restoreUiPreferences();
@@ -1537,6 +1617,10 @@ onMounted(() => {
   } finally {
     settings.loadBackendSettings();
   }
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', handleTimelineEditBeforeUnload);
 });
 </script>
 

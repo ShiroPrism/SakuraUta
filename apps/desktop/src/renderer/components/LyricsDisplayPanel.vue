@@ -100,6 +100,9 @@
       :metadata="lyricsMetadata"
       :is-loading="isLyricsMetadataLoading"
       :error="lyricsMetadataError"
+      :can-edit="canEditLyricsTimeline"
+      :current-playback-time="currentPlaybackTime"
+      :on-timeline-saved="onLyricsTimelineSaved"
       :current-line-time="displayedSongLines[activeLyricIndex]?.time ?? null"
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
@@ -231,6 +234,11 @@ interface Props {
   lyricPanelMode: 'timeline' | 'metadata';
   /** 当前媒体是否在播：元信息面板的播放跟随只在播放中生效。 */
   isPlaying: boolean;
+  /** 只有播放上下文允许编辑本地 LRC 时间轴。 */
+  canEditLyricsTimeline: boolean;
+  /** 全局播放器当前时间（秒），供「取当前播放时间」使用。 */
+  currentPlaybackTime: number;
+  onLyricsTimelineSaved: (metadata: LyricsFileMetadata | null) => void;
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
   displayedSongLines: DisplayLyricLine[];

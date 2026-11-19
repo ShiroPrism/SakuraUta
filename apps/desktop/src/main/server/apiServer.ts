@@ -78,6 +78,7 @@ import {
   type AnkiCardsContext
 } from '../handlers/ankiHandlers.js';
 import { handleLyricGrammarRequest } from '../handlers/grammarHandlers.js';
+import { handleLyricsTimelineRequest, handleLyricsTimelineUndoRequest } from '../handlers/lyricsTimelineHandlers.js';
 import {
   handleTokenizerDictionariesListRequest,
   handleTokenizerDictionaryDownloadRequest,
@@ -109,6 +110,7 @@ import * as searchRuntime from '../services/searchRuntime.js';
 import * as libraryIndexer from '../services/libraryIndexer.js';
 import * as libraryEvents from '../services/libraryEvents.js';
 import * as songLibraryService from '../services/songLibraryService.js';
+import * as lyricsTimelineService from '../services/lyricsTimelineEditor.js';
 import * as grammarSidecarService from '../services/grammarSidecar.js';
 import * as ttsService from '../services/ttsService.js';
 import * as ankiService from '../services/ankiService.js';
@@ -588,6 +590,14 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleLyricsMetadataRequest(req, res, songLibraryService.handleLyricsMetadata)) {
+      return;
+    }
+
+    if (await handleLyricsTimelineRequest(req, res, lyricsTimelineService.editLyricsTimeline)) {
+      return;
+    }
+
+    if (await handleLyricsTimelineUndoRequest(req, res, lyricsTimelineService.undoLyricsTimeline)) {
       return;
     }
 

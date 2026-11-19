@@ -5,6 +5,7 @@ import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
 import { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
 import { timedLyricGroupKey } from '@okashi/core';
+import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 
 import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
 
@@ -22,12 +23,18 @@ export interface LyricsMetadataEntry {
   translationText?: string;
   /** 按分词口径生成的句级罗马音（与左侧分词面板同源）。 */
   romajiText?: string;
+  /** 仅本地 LRC：该显示条目对应的源文件时间戳 token。 */
+  editGroup?: LyricsEditTokenRef[];
 }
 
 export interface LyricsFileMetadata {
   sourcePath: string;
   tags: LyricsMetadataTag[];
   entries: LyricsMetadataEntry[];
+  /** 仅本地 LRC：保存前冲突检测用的内容指纹。 */
+  sourceFingerprint?: string;
+  /** 只有本地音频 `.lrc` 为 true；远程/字幕为 false。 */
+  editable?: boolean;
 }
 
 export type CoverSource =
@@ -405,16 +412,24 @@ const METADATA_REGEX = /^\[([A-Za-z][\w-]*):(.*)\]$/;
 
 function formatTimestampLabel(time: number): string {
   const safeTime = Number.isFinite(time) ? Math.max(0, time) : 0;
-  const minutes = Math.floor(safeTime / 60);
-  const seconds = Math.floor(safeTime % 60);
-  const hundredths = Math.floor((safeTime - Math.floor(safeTime)) * 100);
+  // 浮点尾差：35.9 - 35 = 0.8999999999999986，floor 会得到 89 而不是 90。
+  // 统一先取整到毫秒，再取百分秒，避免「文件是 .90、界面显示 .89」。
+  const totalMs = Math.round(safeTime * 1000);
+  const minutes = Math.floor(totalMs / 60000);
+  const seconds = Math.floor((totalMs % 60000) / 1000);
+  const hundredths = Math.floor((totalMs % 1000) / 10);
   return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}.${hundredths.toString().padStart(2, '0')}`;
+}
+
+function computeContentFingerprint(buffer: Buffer): string {
+  return `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
 }
 
 interface TimedLine {
   time: number;
   rawText: string;
   order: number;
+  editRef?: LyricsEditTokenRef;
 }
 
 /**
@@ -447,12 +462,14 @@ export function buildLyricsEntries(timedLines: TimedLine[]): LyricsMetadataEntry
       // 硬性口径：同时间戳第 1 条为正文，其余为译文（ADR-0029/0033 2026-10-24）。
       const primary = group[0];
       const translation = group[1];
+      const editGroup = group.flatMap((line) => (line.editRef ? [line.editRef] : []));
 
       return {
         time: primary.time,
         timestampLabel: formatTimestampLabel(primary.time),
         rawText: primary.rawText,
-        translationText: translation?.rawText
+        translationText: translation?.rawText,
+        ...(editGroup.length > 0 ? { editGroup } : {})
       };
     })
     .sort((left, right) => left.time - right.time);
@@ -497,11 +514,11 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
     const format = detectSubtitleFormat(textPath);
     if (!format) {
       // 不变量被破坏（扫描器只配 `.ass` / `.srt`）：给空视图而不是把字幕按 LRC 解析成垃圾。
-      return { sourcePath: textPath, tags: [], entries: [] };
+      return { sourcePath: textPath, tags: [], entries: [], editable: false };
     }
     const content = decodeSubtitleBuffer(contentBuffer).text;
     const { timedCandidates } = parseSubtitle(content, format, { sourcePath: textPath });
-    return { sourcePath: textPath, tags: [], entries: buildLyricsEntries(timedCandidates) };
+    return { sourcePath: textPath, tags: [], entries: buildLyricsEntries(timedCandidates), editable: false };
   }
 
   // LRC 文本 → tags + entries：与**在线歌词**（`remote_tracks.lyric_lrc`，ADR-0042）共用
@@ -510,7 +527,9 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   return {
     sourcePath: textPath,
     tags: parsed.tags,
-    entries: parsed.entries
+    entries: parsed.entries,
+    sourceFingerprint: computeContentFingerprint(contentBuffer),
+    editable: true
   };
 }
 
@@ -531,7 +550,9 @@ export function parseLrcMetadataContent(content: string): ParsedLrcMetadataConte
   const timedLines: TimedLine[] = [];
   let order = 0;
 
-  for (const sourceLine of content.split(/\r\n|\n|\r/)) {
+  const sourceLines = content.split(/\r\n|\n|\r/);
+  for (let lineIndex = 0; lineIndex < sourceLines.length; lineIndex += 1) {
+    const sourceLine = sourceLines[lineIndex];
     const trimmedLine = sourceLine.trim();
     if (!trimmedLine) {
       continue;
@@ -540,7 +561,8 @@ export function parseLrcMetadataContent(content: string): ParsedLrcMetadataConte
     const matches = [...trimmedLine.matchAll(TIMESTAMP_REGEX)];
     if (matches.length > 0) {
       const rawText = trimmedLine.replace(TIMESTAMP_REGEX, '').trim();
-      for (const match of matches) {
+      for (let tokenIndex = 0; tokenIndex < matches.length; tokenIndex += 1) {
+        const match = matches[tokenIndex];
         const minutes = Number(match[1]);
         const seconds = Number(match[2]);
         const fraction = match[3] ?? '0';
@@ -548,7 +570,8 @@ export function parseLrcMetadataContent(content: string): ParsedLrcMetadataConte
         timedLines.push({
           time: minutes * 60 + seconds + milli / 1000,
           rawText,
-          order: (order += 1)
+          order: (order += 1),
+          editRef: { lineIndex, tokenIndex }
         });
       }
       continue;

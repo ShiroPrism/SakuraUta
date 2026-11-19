@@ -61,15 +61,27 @@
 | 术语 | 定义 |
 |------|------|
 | **LRC** | `[mm:ss.xx]` 时间戳歌词格式，由 `@okashi/lyric-parser` 的 `parseLrcWithStats` 解析。 |
-| **歌词语法分析文件（Lyrics Grammar Analysis Sidecar）** | 用户外部生成、与本地音频 `.lrc` 同目录同 basename 的 `.json`；当前只接受 Schema v2，含规范语法单元、出现位置、精确重复组与语法学习数据，不含逐行译文。SakuraUta 以只读方式发现、校验并渲染；不进入索引表、不写入数据库、不改写 LRC。仅服务本地音频 LRC，不服务字幕/视频/远程曲目。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放，决策见 ADR-0051。 |
+| **歌词语法分析文件（Lyrics Grammar Analysis Sidecar）** | 用户外部生成、与本地音频 `.lrc` 同目录同 basename 的 `.json`；当前只接受 Schema v2，含规范语法单元、出现位置、精确重复组与语法学习数据，不含逐行译文。SakuraUta 以只读方式消费语义内容；唯一写入例外是源文件时间轴编辑后的时间戳-only 重投影（ADR-0069）。不进入索引表、不写入数据库、不改写 LRC。仅服务本地音频 LRC，不服务字幕/视频/远程曲目。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放，决策见 ADR-0051。 |
 | **语法规范单元 / 出现位置（Canonical Grammar Entity / Occurrence）** | v2 中一份 canonical 短语或语义单元可被多个 block occurrence 复用；每个 occurrence 绑定自己的 block 与 Unicode source span。上下文确有变化时必须使用带 reason 的 `semanticOverride`。精确重复组的每个成员都要在相同规范偏移拥有对应 occurrence，缺失即 fail closed。见 ADR-0051。 |
 | **语法语义审计（Grammar Semantic Audit）** | 不同 fresh child transcript 对冻结 candidate 的忠实性检查；以已验收 LRC 译文为唯一翻译依据，拒绝无依据扩写。审计报告绑定 candidate hash，grammar/audit proof 绑定各自 artifact hash，finalizer 才可写生产 Sidecar。见 ADR-0051。 |
 | **语法分析行身份（Grammar Analysis Line Identity）** | sidecar 对原文行的稳定引用：`songId + timeMs + 同时间戳正文序号 + role + NFC(text)` 的内容派生 ID。不得使用会随 rebuild / 增量索引变化的 `song_lyrics.id`，也不得只用裸时间戳。 |
-| **LRC 原文投影哈希（LRC Text Projection Hash）** | sidecar 与当前 LRC 的新鲜度关联键，只覆盖正文行的顺序、毫秒时间、正文序号与规范化原文；不覆盖译文、元数据、署名行与绝对路径。仅译文变化不得使分析失效；正文或时间轴变化必须返回 `stale`。 |
+| **LRC 原文投影哈希（LRC Text Projection Hash）** | sidecar 与当前 LRC 的新鲜度关联键，只覆盖正文行的顺序、毫秒时间、正文序号与规范化原文；不覆盖译文、元数据、署名行与绝对路径。仅译文变化不得使分析失效；正文或时间轴变化必须返回 `stale`。唯一例外：源文件时间轴编辑触发 ADR-0069 的时间戳-only 重投影时，由应用重算并写回该哈希。 |
 | **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读。ADR-0057 / ADR-0063 / ADR-0064 起承载官方索引分词语种 `ja` / `ko` / `zh` / `en`（中韩仅服务词汇搜索，ja/en 服务完整学习与词形学习）；`lang` 列为 0.8.0 新增（含旧库 ALTER 迁移）。 |
 | **song_state** | SQLite 表，跟踪每首歌的文件元数据（`lrc_mtime_ms`/`audio_mtime_ms`/`file_size_bytes`/`duration_sec`）用于增量索引。 |
 | **song_lyrics** | SQLite 表，每行一条记录（`song_id`/`timestamp`/`original_text`/`media_kind`/`end_sec`）。**所有语言**的正文行都写 `original_text`；译文行也保留供展示，但零 token。原文搜索直接读这一列（ADR-0054）。 |
 | **JMDict** | 日英词典（`data/jmdict-eng-3.6.2.db`），用于释义查询（`lookupGlosses`）。 |
+
+## 歌词时间轴编辑（2026-11-19，ADR-0069）
+
+| 术语 | 定义 |
+|------|------|
+| **源文件时间轴编辑（Source-file Timeline Editing）** | 在全屏播放面板的「歌词元信息」页签中，对本地音频条目的 `.lrc` 起始时间做持久化校准的动作；分「整体偏移」与「行时间」。在线歌词、视频字幕与视频条目不进入本能力。 |
+| **整体偏移（Global Offset）** | 对 LRC 的全部歌词时间戳 token 施加同一增量 Δ；正值 = 时间戳变大 = 歌词更晚出现。已有 `[offset:]` 标签置 0，避免其它播放器二次偏移。 |
+| **行时间（Line Time）** | 一个「同时间戳组」的起始时间。行编辑只移动该组的主行与译文，同一磁盘行上的其它时间戳出现位置不动。 |
+| **同时间戳组（Same-timestamp Group）** | LRC 中时间戳相同的若干行；第 1 条为正文，其余为译文，歌词元信息面板把它们显示为一个条目。 |
+| **点击偏移（Click Offset）** | 现有 `lyricClickOffset`：点击歌词行试听时对 seek 目标的会话内调整，只存在于 renderer 内存，不写源文件。 |
+| **段落解析时间轴同步（Grammar Sidecar Retiming）** | 源文件时间轴编辑保存时，对生产 sidecar 做的时间戳-only 确定性重投影：更新行时间、重算行 ID 与全部引用、按成员行最小/最大重算块起止、更新投影哈希；语义字段不动。仅在 sidecar 对旧 LRC 为 `ready` 且只改时间时执行，否则保留旧 JSON 并显示 `stale`。 |
+| **源文件保存指纹（Source Save Fingerprint）** | 加载 LRC 时记录的 `mtime + size + sha256`。保存前重新计算，任一不一致即拒绝覆盖，避免外部编辑器改动被静默覆盖。 |
 
 ## 显示 / 转换
 

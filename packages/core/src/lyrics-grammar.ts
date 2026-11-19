@@ -1871,3 +1871,192 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
 
   return { status: 'ready' };
 }
+
+export type GrammarRetimeRefusalReason =
+  | 'not-v2'
+  | 'before-hash-mismatch'
+  | 'source-text-changed'
+  | 'source-order-changed'
+  | 'line-count-changed'
+  | 'reference-invalid'
+  | 'block-non-monotonic'
+  | 'invalid-line-end';
+
+export type GrammarRetimeResult =
+  | { status: 'retimed'; analysis: GrammarAnalysisV2; projectionHash: string }
+  | { status: 'refused'; reason: GrammarRetimeRefusalReason };
+
+function refuseRetime(reason: GrammarRetimeRefusalReason): Extract<GrammarRetimeResult, { status: 'refused' }> {
+  return { status: 'refused', reason };
+}
+
+/**
+ * 源文件时间轴编辑后的 sidecar 时间戳-only 重投影（ADR-0069）。
+ *
+ * 只允许 before/after 两个 LRC 投影在**文本、顺序、指纹**上完全一致、仅毫秒时间变化时执行。
+ * 行 ID 含 timeMs，因此时间一变就必须重算 ID 并改写所有引用；块起止按成员行最小/最大重算，
+ * 与外部生成器同口径。语义字段一律不动；任何无法证明只改时间的输入都拒绝，调用方保留旧 JSON。
+ */
+export async function retimeGrammarAnalysisForTimelineEdit(input: {
+  analysis: GrammarAnalysisV2;
+  beforeProjection: GrammarSourceProjection;
+  afterProjection: GrammarSourceProjection;
+}): Promise<GrammarRetimeResult> {
+  const { analysis, beforeProjection, afterProjection } = input;
+
+  if (!validateGrammarAnalysisV2(analysis).ok) {
+    return refuseRetime('not-v2');
+  }
+  if (analysis.source.lrcProjectionHash !== beforeProjection.lrcProjectionHash) {
+    return refuseRetime('before-hash-mismatch');
+  }
+
+  const beforeValidation = await validateGrammarAnalysisAgainstProjection({
+    analysis,
+    projection: beforeProjection,
+    lrcFile: analysis.source.lrcFile
+  });
+  if (beforeValidation.status !== 'ready') {
+    return refuseRetime('reference-invalid');
+  }
+
+  if (
+    analysis.source.songId !== afterProjection.songId ||
+    analysis.source.songId !== beforeProjection.songId ||
+    analysis.source.lineCount !== afterProjection.lineCount ||
+    analysis.source.lineCount !== beforeProjection.lineCount ||
+    beforeProjection.lines.length !== afterProjection.lines.length
+  ) {
+    return refuseRetime('line-count-changed');
+  }
+
+  const beforeByOrder = new Map(beforeProjection.lines.map((line) => [line.sourceOrder, line]));
+  const afterByOrder = new Map(afterProjection.lines.map((line) => [line.sourceOrder, line]));
+  if (beforeByOrder.size !== afterByOrder.size) {
+    return refuseRetime('source-order-changed');
+  }
+
+  const retimed = JSON.parse(JSON.stringify(analysis)) as GrammarAnalysisV2;
+  const oldToNewLineId = new Map<string, string>();
+  const newLineIds = new Set<string>();
+
+  for (const line of retimed.lines) {
+    const beforeLine = beforeByOrder.get(line.sourceOrder);
+    const afterLine = afterByOrder.get(line.sourceOrder);
+    if (!beforeLine || !afterLine) {
+      return refuseRetime('source-order-changed');
+    }
+    if (
+      beforeLine.lineId !== line.lineId ||
+      beforeLine.timeMs !== line.timeMs ||
+      beforeLine.text.normalize('NFC') !== afterLine.text.normalize('NFC') ||
+      beforeLine.fingerprint !== afterLine.fingerprint ||
+      line.text.normalize('NFC') !== afterLine.text.normalize('NFC') ||
+      line.fingerprint !== afterLine.fingerprint
+    ) {
+      return refuseRetime('source-text-changed');
+    }
+    if (newLineIds.has(afterLine.lineId)) {
+      return refuseRetime('reference-invalid');
+    }
+
+    oldToNewLineId.set(line.lineId, afterLine.lineId);
+    newLineIds.add(afterLine.lineId);
+
+    if (line.endTimeMs !== undefined && line.endTimeMs !== null) {
+      const nextEndTimeMs = line.endTimeMs + (afterLine.timeMs - line.timeMs);
+      if (nextEndTimeMs < afterLine.timeMs) {
+        return refuseRetime('invalid-line-end');
+      }
+      line.endTimeMs = nextEndTimeMs;
+    }
+
+    line.timeMs = afterLine.timeMs;
+    line.lineId = afterLine.lineId;
+  }
+
+  const timeByLineId = new Map(retimed.lines.map((line) => [line.lineId, line.timeMs]));
+  const remapSegments = (segments: readonly GrammarSourceSegment[] | undefined): GrammarSourceSegment[] | null => {
+    if (!segments) {
+      return null;
+    }
+    const remapped: GrammarSourceSegment[] = [];
+    for (const segment of segments) {
+      const nextLineId = oldToNewLineId.get(segment.lineId);
+      if (!nextLineId) {
+        return null;
+      }
+      remapped.push({ ...segment, lineId: nextLineId });
+    }
+    return remapped;
+  };
+
+  for (const block of retimed.blocks) {
+    const nextLineIds: string[] = [];
+    for (const lineId of block.lineIds) {
+      const nextLineId = oldToNewLineId.get(lineId);
+      if (!nextLineId) {
+        return refuseRetime('reference-invalid');
+      }
+      nextLineIds.push(nextLineId);
+    }
+    const times = nextLineIds.map((lineId) => timeByLineId.get(lineId));
+    if (times.some((time) => time === undefined)) {
+      return refuseRetime('reference-invalid');
+    }
+    for (let index = 1; index < times.length; index += 1) {
+      if ((times[index] as number) < (times[index - 1] as number)) {
+        return refuseRetime('block-non-monotonic');
+      }
+    }
+    block.lineIds = nextLineIds;
+    block.startTimeMs = Math.min(...(times as number[]));
+    block.endTimeMs = Math.max(...(times as number[]));
+  }
+
+  for (const meaningUnit of retimed.meaningUnits) {
+    for (const occurrence of meaningUnit.occurrences) {
+      const nextSegments = remapSegments(occurrence.sourceSegments);
+      if (!nextSegments) {
+        return refuseRetime('reference-invalid');
+      }
+      occurrence.sourceSegments = nextSegments;
+    }
+  }
+
+  for (const phrase of retimed.phrases) {
+    for (const occurrence of phrase.occurrences) {
+      const nextSegments = remapSegments(occurrence.sourceSegments);
+      if (!nextSegments) {
+        return refuseRetime('reference-invalid');
+      }
+      occurrence.sourceSegments = nextSegments;
+    }
+  }
+
+  for (const group of retimed.repetitionGroups) {
+    for (const occurrence of group.occurrences) {
+      const nextSegments = remapSegments(occurrence.sourceSegments);
+      if (!nextSegments) {
+        return refuseRetime('reference-invalid');
+      }
+      occurrence.sourceSegments = nextSegments;
+    }
+  }
+
+  retimed.source.lrcProjectionHash = afterProjection.lrcProjectionHash;
+  const afterValidation = await validateGrammarAnalysisAgainstProjection({
+    analysis: retimed,
+    projection: afterProjection,
+    lrcFile: retimed.source.lrcFile
+  });
+  if (afterValidation.status !== 'ready') {
+    return refuseRetime('reference-invalid');
+  }
+
+  return {
+    status: 'retimed',
+    analysis: retimed,
+    projectionHash: afterProjection.lrcProjectionHash
+  };
+}

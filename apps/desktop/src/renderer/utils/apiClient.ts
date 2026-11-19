@@ -27,6 +27,11 @@ import {
 import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
 import type { LibraryRevisionSnapshot } from '@shared/types/library.js';
 import type {
+  LyricsTimelineEditRequest,
+  LyricsTimelineEditResponse,
+  LyricsTimelineUndoResponse
+} from '@shared/types/lyrics.js';
+import type {
   WordStatsApiResponse,
   WordStatsLanguage,
   WordStatsPosFilter,
@@ -226,6 +231,18 @@ export const apiClient = {
   /** 歌词语法 sidecar：所有文件解析与校验都在 main，renderer 只消费五态结果。 */
   lyricGrammar(songId: string): Promise<GrammarSidecarResult> {
     return request<GrammarSidecarResult>(`/api/lyric-grammar?songId=${encodeURIComponent(songId)}`, '语法分析请求');
+  },
+
+  /** 保存本地 LRC 时间轴编辑（ADR-0069）。文件写入与 sidecar 重投影都在 main。 */
+  editLyricsTimeline(input: LyricsTimelineEditRequest): Promise<LyricsTimelineEditResponse> {
+    return apiPost<LyricsTimelineEditResponse>('/api/lyrics-timeline', '保存歌词时间轴', input);
+  },
+
+  /** 撤销当前会话内最近一次歌词时间轴保存。 */
+  undoLyricsTimeline(songId: string): Promise<LyricsTimelineUndoResponse> {
+    return apiPost<LyricsTimelineUndoResponse>('/api/lyrics-timeline/undo', '撤销歌词时间轴保存', {
+      songId
+    });
   },
 
   /**

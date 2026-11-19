@@ -4,6 +4,10 @@
 - **Date:** 2026-11-10
 - **Related:** ADR-0008（Lindera 多语言引擎）、ADR-0009（查询双路）、ADR-0010（歌曲主语种）、ADR-0017（歌词文字判定）、ADR-0020（分词词典选择）、ADR-0039（召回单一实现）、ADR-0052（词典按需下载）、ADR-0054（官方日语专用 NLP 与全语言原文搜索）
 
+> **后续（2026-11-19，ADR-0070）**：中韩学习面明确暂缓，本 ADR 的 search-only 边界继续有效。
+> 重开条件见 ADR-0070；中文还受 Lindera v7 + 项目 mode/黄金集阻塞，韩语受 ko-dic
+> 无 lemma 阻塞，不能只靠换词典或等 Lindera 更新。
+
 ## Context
 
 ADR-0054 把官方 NLP 收敛为只处理 ja：ko / zh / en / null 只保存原文，不生成 token；设置页只展示四套日语词典；词汇搜索的 WHERE 追加 `lyric_tokens.lang='ja'`。这解决了「官方承诺与实现不一致」和「非日语 token 混入学习面」的问题，但也带来两个产品缺口：

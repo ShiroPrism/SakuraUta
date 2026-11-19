@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Verify no second lyrics cache, no second index path, and search/page context separation."}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Verify edit UI follows component reuse, toolbar, selection, and accessibility conventions."}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "Verify refresh after save respects corpus revision and async generation guards."}
+{"file": "docs/adr/0069-lyrics-source-timeline-editing.md", "reason": "Verify all LRC editing acceptance anchors: offset, group edit, conflict, undo, index, sidecar fallback."}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Use the repository verification map and evidence standard for desktop playback/lyrics changes."}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Check the token scanner and sidecar retime are the only implementations of their rules."}

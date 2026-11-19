@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Renderer boundaries, LyricsMetadataPanel reuse, search-vs-playback context, and cache ownership."}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "Component/state/toolbar conventions for adding edit controls and error states to LyricsMetadataPanel."}
+{"file": ".trellis/spec/frontend/hook-guidelines.md", "reason": "Composable cache/revision/async-generation rules for refreshing lyrics metadata after save."}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "How the LRC save path must call the sidecar retime and surface skipped/failed/stale states."}
+{"file": "docs/adr/0069-lyrics-source-timeline-editing.md", "reason": "Accepted LRC edit scope, token semantics, explicit save, conflict/undo, index refresh, and search-page read-only decisions."}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "LRC bytes, metadata API, renderer draft, index refresh, and sidecar write span multiple layers."}

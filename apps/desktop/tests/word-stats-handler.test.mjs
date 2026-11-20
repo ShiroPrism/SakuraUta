@@ -1,25 +1,23 @@
 /**
  * `/api/word-stats` transport 校验与响应整形（环境无关）。
  *
- * 统计本身在 reader worker 内执行；本测试只钉住 handler 的输入边界：
- * media 只接受单个合法 songId、sort 按范围回落、失败显式 500。
+ * 统计本身在长驻只读 worker 内执行；本测试钉住 POST-only、严格参数边界、
+ * not_ready 状态码与响应形状（matchedWords / 无 count）。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleWordStatsRequest } from '../src/main/handlers/queryHandlers.ts';
 
-function makeRequest(url) {
-  return { method: 'GET', url, headers: { host: '127.0.0.1:3001' } };
-}
-
-function makePostRequest(body) {
-  const encoded = JSON.stringify(body);
+function makeRequest(method, body) {
+  const encoded = body === undefined ? '' : JSON.stringify(body);
   return {
-    method: 'POST',
+    method,
     url: '/api/word-stats',
     headers: { host: '127.0.0.1:3001', 'content-type': 'application/json' },
     async *[Symbol.asyncIterator]() {
-      yield Buffer.from(encoded);
+      if (encoded) {
+        yield Buffer.from(encoded);
+      }
     }
   };
 }
@@ -49,48 +47,135 @@ const result = {
       reading: 'あい',
       pos: '名詞-一般',
       songCount: 1,
-      tokenCount: 2,
-      count: 2
+      tokenCount: 2
     }
   ],
   totalSongs: 1,
   totalCount: 2,
-  totalWords: 1
+  totalWords: 1,
+  matchedWords: 1,
+  hasMore: false
+};
+
+const validBody = {
+  lang: 'ja',
+  scope: 'library',
+  pos: 'content',
+  sort: 'songCount'
 };
 
 test('非 word-stats 路径不接管', async () => {
   const res = makeResponse();
-  assert.equal(await handleWordStatsRequest(makeRequest('/api/search?word=x'), res, async () => result), false);
+  const request = {
+    ...makeRequest('POST', validBody),
+    url: '/api/search?word=x'
+  };
+  assert.equal(await handleWordStatsRequest(request, res, async () => result), false);
   assert.equal(res.statusCode, null);
 });
 
-test('media 缺 songId / 超长 / 控制字符 / 携带 songIds → 400 且不查询', async () => {
+test('GET 与非 POST 方法一律 405', async () => {
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    const res = makeResponse();
+    assert.equal(await handleWordStatsRequest(makeRequest(method, validBody), res, async () => result), true);
+    assert.equal(res.statusCode, 405, method);
+  }
+});
+
+test('非法 JSON / 缺失必填参数 / 非法枚举 → 400 且不查询', async () => {
   let calls = 0;
   const getStats = async () => {
     calls += 1;
     return result;
   };
 
-  for (const url of [
-    '/api/word-stats?scope=media',
-    `/api/word-stats?scope=media&songId=${'x'.repeat(1025)}`,
-    '/api/word-stats?scope=media&songId=bad%00id',
-    '/api/word-stats?scope=media&songId=song-a&songId=song-b',
-    '/api/word-stats?scope=media&songId=song-a&songIds=song-b'
+  const invalidJson = {
+    ...makeRequest('POST'),
+    async *[Symbol.asyncIterator]() {
+      yield Buffer.from('{');
+    }
+  };
+  let res = makeResponse();
+  await handleWordStatsRequest(invalidJson, res, getStats);
+  assert.equal(res.statusCode, 400);
+
+  for (const body of [
+    {},
+    { ...validBody, scope: 'nope' },
+    { ...validBody, pos: 'nope' },
+    { ...validBody, lang: 'nope' },
+    { ...validBody, sort: 'nope' },
+    { ...validBody, initial: 1 },
+    { ...validBody, singleOnly: 'true' },
+    { ...validBody, limit: 0 },
+    { ...validBody, limit: 1001 },
+    { ...validBody, limit: 1.5 },
+    { ...validBody, offset: -1 },
+    { ...validBody, offset: 1.5 }
   ]) {
-    const res = makeResponse();
-    assert.equal(await handleWordStatsRequest(makeRequest(url), res, getStats), true);
-    assert.equal(res.statusCode, 400, url);
+    res = makeResponse();
+    await handleWordStatsRequest(makeRequest('POST', body), res, getStats);
+    assert.equal(res.statusCode, 400, JSON.stringify(body));
   }
   assert.equal(calls, 0);
 });
 
-test('media 合法 songId → 传给统计层；缺省排序按次数', async () => {
+test('首字按语言严格校验；singleOnly 只接受 boolean', async () => {
+  for (const body of [
+    { ...validBody, initial: 'が' },
+    { ...validBody, initial: 'A' },
+    { ...validBody, lang: 'en', initial: 'あ' },
+    { ...validBody, lang: 'en', initial: 'other' }
+  ]) {
+    const res = makeResponse();
+    await handleWordStatsRequest(makeRequest('POST', body), res, async () => result);
+    assert.equal(res.statusCode, 400, JSON.stringify(body));
+  }
+
+  for (const body of [
+    { ...validBody, initial: 'か' },
+    { ...validBody, initial: 'other' },
+    { ...validBody, lang: 'en', initial: 'a' },
+    { ...validBody, lang: 'en', initial: 'Z' }
+  ]) {
+    const res = makeResponse();
+    await handleWordStatsRequest(makeRequest('POST', body), res, async () => result);
+    assert.equal(res.statusCode, 200, JSON.stringify(body));
+  }
+});
+
+test('media 只接受单个合法 songId；songIds 只允许 playlist', async () => {
+  for (const body of [
+    { ...validBody, scope: 'media' },
+    { ...validBody, scope: 'media', songId: 'x'.repeat(1025) },
+    { ...validBody, scope: 'media', songId: 'bad\u0000id' },
+    { ...validBody, scope: 'media', songId: 'song-a', songIds: [] },
+    { ...validBody, scope: 'library', songIds: [] },
+    { ...validBody, scope: 'playlist', songId: 'song-a', songIds: ['song-a'] },
+    { ...validBody, scope: 'playlist', songIds: 'not-an-array' },
+    { ...validBody, scope: 'playlist', songIds: [1, 2] }
+  ]) {
+    const res = makeResponse();
+    await handleWordStatsRequest(makeRequest('POST', body), res, async () => result);
+    assert.equal(res.statusCode, 400, JSON.stringify(body));
+  }
+});
+
+test('media 合法请求传递 songId / initial / singleOnly / limit / offset', async () => {
   let captured = null;
   let capturedScope = null;
   const res = makeResponse();
   await handleWordStatsRequest(
-    makeRequest('/api/word-stats?scope=media&songId=remote%3Anetease%3A42'),
+    makeRequest('POST', {
+      lang: 'ja',
+      scope: 'media',
+      pos: 'content',
+      songId: 'remote:netease:42',
+      initial: 'あ',
+      singleOnly: true,
+      limit: 500,
+      offset: 500
+    }),
     res,
     async (options, scope) => {
       captured = options;
@@ -98,132 +183,94 @@ test('media 合法 songId → 传给统计层；缺省排序按次数', async ()
       return result;
     }
   );
+
   assert.equal(res.statusCode, 200);
   assert.equal(capturedScope, 'media');
   assert.deepEqual(captured.songIds, ['remote:netease:42']);
+  assert.equal(captured.initial, 'あ');
+  assert.equal(captured.singleOnly, true);
+  assert.equal(captured.limit, 500);
+  assert.equal(captured.offset, 500);
   assert.equal(captured.sort, 'tokenCount');
-  assert.equal(res.json().entries[0].tokenCount, 2);
-  assert.equal(res.json().entries[0].songCount, 1);
-  assert.equal(res.json().totalSongs, 1);
 });
 
-test('曲库 / 队列缺省排序按歌曲数，非法 sort 按范围回落', async () => {
-  for (const [url, expected] of [
-    ['/api/word-stats?scope=library', 'songCount'],
-    ['/api/word-stats?scope=playlist&songIds=song-a', 'songCount'],
-    ['/api/word-stats?scope=library&sort=tokenCount', 'tokenCount'],
-    ['/api/word-stats?scope=library&sort=nope', 'songCount'],
-    ['/api/word-stats?scope=media&songId=song-a&sort=nope', 'tokenCount']
-  ]) {
-    let capturedSort = null;
-    const res = makeResponse();
-    await handleWordStatsRequest(makeRequest(url), res, async (options) => {
-      capturedSort = options.sort;
-      return result;
-    });
-    assert.equal(res.statusCode, 200, url);
-    assert.equal(capturedSort, expected, url);
-  }
-});
-
-test('lang=en 传给统计层；缺省 / 非法 lang 回落 ja', async () => {
-  for (const [url, expected] of [
-    ['/api/word-stats?scope=library&lang=en', 'en'],
-    ['/api/word-stats?scope=library&lang=ja', 'ja'],
-    ['/api/word-stats?scope=library&lang=nope', 'ja'],
-    ['/api/word-stats?scope=library', 'ja']
-  ]) {
-    let capturedLang = null;
-    const res = makeResponse();
-    await handleWordStatsRequest(makeRequest(url), res, async (options) => {
-      capturedLang = options.lang;
-      return result;
-    });
-    assert.equal(res.statusCode, 200, url);
-    assert.equal(capturedLang, expected, url);
-  }
-});
-
-test('playlist 空队列直接 200 空结果，不调用统计；统计失败 500 + {error}', async () => {
-  let calls = 0;
-  const empty = makeResponse();
-  await handleWordStatsRequest(makeRequest('/api/word-stats?scope=playlist'), empty, async () => {
-    calls += 1;
-    return result;
-  });
-  assert.equal(empty.statusCode, 200);
-  assert.deepEqual(empty.json(), { entries: [], totalSongs: 0, totalCount: 0, totalWords: 0, hasMore: false });
-  assert.equal(calls, 0);
-
-  const failed = makeResponse();
-  await handleWordStatsRequest(makeRequest('/api/word-stats?scope=library'), failed, async () => {
-    throw new Error('boom');
-  });
-  assert.equal(failed.statusCode, 500);
-  assert.deepEqual(failed.json(), { error: 'Word stats failed' });
-});
-
-test('library 忽略 songIds，非 media 不接受 songId', async () => {
-  let captured = null;
-  const libraryRes = makeResponse();
-  await handleWordStatsRequest(
-    makeRequest('/api/word-stats?scope=library&songIds=song-a'),
-    libraryRes,
-    async (options) => {
-      captured = options;
-      return result;
-    }
-  );
-  assert.equal(libraryRes.statusCode, 200);
-  assert.equal(captured.songIds, undefined, 'library 范围不得让 songIds 改变统计面');
-
-  for (const url of [
-    '/api/word-stats?scope=library&songId=song-a',
-    '/api/word-stats?scope=playlist&songIds=song-a&songId=song-a'
-  ]) {
-    const res = makeResponse();
-    await handleWordStatsRequest(makeRequest(url), res, async () => result);
-    assert.equal(res.statusCode, 400, url);
-  }
-});
-
-test('POST /api/word-stats 接受超长 playlist songIds（不再进入 URL）', async () => {
+test('缺省 lang/sort/limit/offset 与 playlist 超长 songIds', async () => {
   const songIds = Array.from({ length: 800 }, (_, index) => `25時、ナイトコードで。 - 曲${index}`);
   let captured = null;
   const res = makeResponse();
   await handleWordStatsRequest(
-    makePostRequest({ scope: 'playlist', pos: 'content', sort: 'songCount', songIds, limit: 200 }),
+    makeRequest('POST', { scope: 'playlist', pos: 'content', songIds }),
     res,
     async (options) => {
       captured = options;
       return result;
     }
   );
+
   assert.equal(res.statusCode, 200);
-  assert.equal(captured.songIds.length, songIds.length);
+  assert.equal(captured.lang, 'ja');
   assert.equal(captured.sort, 'songCount');
-  assert.equal(captured.limit, 200);
+  assert.equal(captured.limit, 500);
+  assert.equal(captured.offset, 0);
+  assert.equal(captured.initial, undefined);
+  assert.equal(captured.singleOnly, false);
+  assert.equal(captured.songIds.length, songIds.length);
 });
 
-test('POST /api/word-stats 校验 songIds 形状与非法 JSON', async () => {
-  for (const body of [
-    { scope: 'playlist', songIds: 'not-an-array' },
-    { scope: 'playlist', songIds: [1, 2] }
-  ]) {
-    const res = makeResponse();
-    await handleWordStatsRequest(makePostRequest(body), res, async () => result);
-    assert.equal(res.statusCode, 400);
-  }
-
-  const invalid = {
-    method: 'POST',
-    url: '/api/word-stats',
-    headers: { host: '127.0.0.1:3001' },
-    async *[Symbol.asyncIterator]() {
-      yield Buffer.from('{');
-    }
-  };
+test('空播放队列直接 200 空结果，不调用统计', async () => {
+  let calls = 0;
   const res = makeResponse();
-  await handleWordStatsRequest(invalid, res, async () => result);
-  assert.equal(res.statusCode, 400);
+  await handleWordStatsRequest(
+    makeRequest('POST', { scope: 'playlist', pos: 'content', songIds: [] }),
+    res,
+    async () => {
+      calls += 1;
+      return result;
+    }
+  );
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.json(), {
+    entries: [],
+    totalSongs: 0,
+    totalCount: 0,
+    totalWords: 0,
+    matchedWords: 0,
+    hasMore: false
+  });
+  assert.equal(calls, 0);
+});
+
+test('not_ready → 503 固定文案；其它错误 → 500', async () => {
+  const notReady = makeResponse();
+  await handleWordStatsRequest(makeRequest('POST', validBody), notReady, async () => {
+    throw Object.assign(new Error('missing meta'), { code: 'not_ready' });
+  });
+  assert.equal(notReady.statusCode, 503);
+  assert.deepEqual(notReady.json(), {
+    error: '词频统计尚未准备好，请先重建索引',
+    code: 'not_ready'
+  });
+
+  const failed = makeResponse();
+  await handleWordStatsRequest(makeRequest('POST', validBody), failed, async () => {
+    throw new Error('boom');
+  });
+  assert.equal(failed.statusCode, 500);
+  assert.deepEqual(failed.json(), { error: 'Word stats failed' });
+});
+
+test('响应含 matchedWords 且 entry 不再含 count', async () => {
+  const res = makeResponse();
+  await handleWordStatsRequest(makeRequest('POST', validBody), res, async () => ({
+    ...result,
+    matchedWords: 7
+  }));
+
+  assert.equal(res.statusCode, 200);
+  const payload = res.json();
+  assert.equal(payload.matchedWords, 7);
+  assert.equal(payload.entries[0].tokenCount, 2);
+  assert.equal('count' in payload.entries[0], false);
+  assert.equal(payload.entries[0].percentage, 1);
 });

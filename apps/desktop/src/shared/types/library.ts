@@ -27,6 +27,7 @@ export type LibraryChangeReason =
   | 'remote-reproject' // rebuild 收尾的重投影完成（ADR-0042）
   | 'remote-delete' // 在线歌单删除完成（孤儿远程曲目与投影已清理，ADR-0042）
   | 'webdav-delete' // WebDAV 连接删除完成（该连接的索引行已清理，ADR-0067）
+  | 'word-stats' // 词频派生表由后台 light 任务重建完成（ADR-0071）
   | 'library-roots'; // 扫描根保存完成（刷新歌曲列表 / 文件夹树，不作废派生缓存，ADR-0068）
 
 export interface LibraryUpdatedPayload {

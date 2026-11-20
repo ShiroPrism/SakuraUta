@@ -57,3 +57,31 @@
 - `playlist` 的 `songIds` 是运行时队列快照，长度可达十几万字符（实测 168,956）。它必须走
   `POST /api/word-stats` 的 JSON 请求体，不得拼进 GET query —— 超长请求行会被浏览器/HTTP 层
   直接断开并表现成 `Failed to fetch`。`library` / `media` 的小参数仍可用 GET。
+
+## 2026-11-20 修订：物化查询、首字/单次筛选与 POST-only（ADR-0071）
+
+- 本 ADR 决策 6 的「46 万行实时聚合 < 200ms，故不建索引、不物化统计表」前提已失效：当前真实库
+  932,453 条 token，每页全量聚合约 1.6–2.0s。现改为三张派生表
+  （`word_stats_by_song` / `word_stats_library` / `word_stats_totals`）+ `word_stats_meta`，
+  由索引族在 token 变更后重建；统计读路径不再对 `lyric_tokens` 做全库聚合。
+- 统计口径不变：实词默认、`base_form` 聚合、众数读音/词性、播放队列范围、点击交互均保持。
+- 新增 `initial`（日语读音首字 / 英语词典形首字母）与 `singleOnly`（`tokenCount = 1`）查询参数；
+  响应新增 `matchedWords`（全部筛选后的词数，用于分页）；`totalWords` 仍是占比分母词数，
+  忽略 `singleOnly`。
+- `count` 兼容别名删除。端点收敛为 **POST-only**；`library` / `media` 也走 JSON 请求体。
+- 统计 worker 改为长驻只读、单在途 + 单排队、dbPath 变化重开；不再每请求新建 worker。
+- 旧库不做回填/双读兼容；派生表缺失时端点返回 `not_ready`，界面提示重建索引。
+
+## 2026-11-20 补充：统计词语言归属
+
+`lyric_tokens.lang` 是**行路由语种**，不等于某个词条的可统计语言。含假名的混排行仍整行交给
+日语分析器，因此行内的 `ADAMAS` / `I` / `LOVE` 可能带着 `lang='ja'` 和日文词性入库。
+
+- 词频统计在构建 `word_stats_*` 前统一应用 `@okashi/core` 的
+  `isWordStatsWordForLanguage(lang, base_form)`：
+  - `ja` 只收含假名/汉字的词形；纯数字保留；纯拉丁、谚文等排除；含日文+拉丁的混排词保留。
+  - `en` 只收含拉丁字母且不含假名/汉字/谚文的词形；纯数字排除。
+- 这是**统计 cohort 规则**，不改变 `isLyricToken`、`lyric_tokens.lang`、搜索召回或词卡语言。
+  日文歌里的拉丁词暂时不会因此出现在英语榜；英语榜仍是路由到 `en` 的行。
+- `WORD_STATS_SCHEMA_VERSION` 升至 `2`。旧 v1 派生表返回 `not_ready`，必须重建
+  `word_stats_*`；标题行修复还需要一次全量 `rebuild`，因为它要重新解析 LRC。

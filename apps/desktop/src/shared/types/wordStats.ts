@@ -14,7 +14,12 @@ export interface WordStatsQuery {
   scope: WordStatsScope;
   pos: WordStatsPosFilter;
   sort?: WordStatsSort;
+  /** 首字筛选；缺省表示全部。日语为基本假名或 other，英语为 A-Z。 */
+  initial?: string;
+  /** 只保留 tokenCount = 1 的词。 */
+  singleOnly?: boolean;
   limit?: number;
+  offset?: number;
   songIds?: string[];
   /** 仅 `scope=media`：服务端校验为单个 song_id，不接受任意集合。 */
   songId?: string;
@@ -28,8 +33,6 @@ export interface WordStatsApiEntry {
   pos: string;
   songCount: number;
   tokenCount: number;
-  /** @deprecated 兼容旧调用方；renderer 只读 `tokenCount`。 */
-  count: number;
   percentage: number;
 }
 
@@ -38,5 +41,7 @@ export interface WordStatsApiResponse {
   totalSongs: number;
   totalCount: number;
   totalWords: number;
+  /** 应用完全部筛选（含 singleOnly）后的词数。 */
+  matchedWords: number;
   hasMore: boolean;
 }

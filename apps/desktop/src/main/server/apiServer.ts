@@ -242,7 +242,14 @@ export async function startInProcessApiServer(): Promise<void> {
       await handleWordStatsRequest(req, res, (options, scope) => {
         const dbPath = searchRuntime.getCurrentDbPath();
         if (!dbPath) {
-          return Promise.resolve({ entries: [], totalSongs: 0, totalCount: 0, totalWords: 0, hasMore: false });
+          return Promise.resolve({
+            entries: [],
+            totalSongs: 0,
+            totalCount: 0,
+            totalWords: 0,
+            matchedWords: 0,
+            hasMore: false
+          });
         }
         return runWordStats({ ...options, dbPath, scope });
       })

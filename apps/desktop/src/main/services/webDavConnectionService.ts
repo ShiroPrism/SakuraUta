@@ -32,6 +32,7 @@ import type {
 } from '@shared/types/webdav.js';
 
 import { applyWebDavRootUpdates, normalizeWebDavConnectionRoots } from './webDavConnectionRules.js';
+import { rebuildWordStatsInBackground } from './wordStatsRebuildService.js';
 import { parseWebDavCredentials, serializeWebDavCredentials } from './webDavCredentialsCodec.js';
 import { WebDavConflictError, WebDavValidationError } from './webDavValidationError.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
@@ -300,6 +301,9 @@ export async function removeConnection(connectionId: string): Promise<void> {
     // 删除是立即生效的独立写路径，不经过 index/rebuild 的收尾广播。
     if (removed.songs > 0 || removed.lyrics > 0 || removed.tokens > 0 || removed.subtitles > 0) {
       emitLibraryUpdated('webdav-delete');
+    }
+    if (removed.tokens > 0) {
+      void rebuildWordStatsInBackground(boundDbPath);
     }
   }
   await removeConnectionCache(connectionId);

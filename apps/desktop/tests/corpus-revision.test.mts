@@ -30,6 +30,7 @@ interface Payload {
   totalSongs: number;
   totalCount: number;
   totalWords: number;
+  matchedWords?: number;
 }
 
 interface SongLineFixture {
@@ -118,7 +119,14 @@ function makeLibrary(path: string, words: string[]): Payload {
     tokenCount: 100 - index,
     percentage: 0.5
   }));
-  return { entries, totalSongs: 2, totalCount: 100, totalWords: entries.length, pathOf: path } as Payload;
+  return {
+    entries,
+    totalSongs: 2,
+    totalCount: 100,
+    totalWords: entries.length,
+    matchedWords: entries.length,
+    pathOf: path
+  } as Payload;
 }
 
 const libraryPathOf = (payload: unknown): string => (payload as { pathOf?: string }).pathOf ?? '';
@@ -130,9 +138,10 @@ const jsonResponse = (data: unknown): Response =>
   new Response(JSON.stringify(data), { status: 200, headers: { 'Content-Type': 'application/json' } });
 
 // 假后端：桩掉 HTTP 业务通道（apiClient 走 fetch）。请求计数与门闸语义与原 window.okashi stub 一致。
-(globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: RequestInfo | URL) => {
+(globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   if (url.includes('/api/word-stats')) {
+    assert.equal(init?.method, 'POST');
     statsRequests += 1;
     if (fetchGate) {
       await fetchGate;
@@ -259,6 +268,17 @@ const {
 
 const wordStats = useWordStats();
 const firstWord = (): string => wordStats.stats.value[0]?.word ?? '(空)';
+const wordStatsLoadOptions = (overrides: Partial<Parameters<typeof wordStats.loadStats>[0]> = {}) => ({
+  scope: 'library' as const,
+  language: 'ja' as const,
+  pos: 'content' as const,
+  sort: 'songCount' as const,
+  initial: null,
+  singleOnly: false,
+  songIds: [] as string[],
+  songId: '',
+  ...overrides
+});
 const checkpoints: string[] = [];
 const record = (label: string, detail: string): void => {
   checkpoints.push(`${label.padEnd(34)} ${detail}`);
@@ -274,9 +294,9 @@ const waitForCondition = async (predicate: () => boolean, message: string, timeo
 
 // ── 场景 1：同库同参数重复进入页面 → 命中缓存，不重复请求 ──────────────────────
 console.log('\n== 场景 1：同参数重复进入（曲库版本未变）==');
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 let requestsAfterFirstLoad = statsRequests;
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsAfterFirstLoad, '版本未变时应命中缓存，不重复请求');
 assert.equal(firstWord(), '君');
 record('首次加载 / 二次加载', `请求 ${requestsAfterFirstLoad} 次 / 仍 ${requestsAfterFirstLoad} 次 → 命中缓存`);
@@ -285,24 +305,30 @@ record('首次加载 / 二次加载', `请求 ${requestsAfterFirstLoad} 次 / �
 console.log('\n== 场景 1b：当前歌曲范围缓存按媒体身份归属 ==');
 let mediaResponseSongId = '';
 const originalFetch = globalThis.fetch;
-(globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: RequestInfo | URL) => {
+(globalThis as unknown as { fetch: typeof fetch }).fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
   if (!url.includes('/api/word-stats')) {
     return originalFetch(input);
   }
+  assert.equal(init?.method, 'POST');
   statsRequests += 1;
-  mediaResponseSongId = new URL(url).searchParams.get('songId') ?? '';
+  const body = init?.body ? (JSON.parse(String(init.body)) as { songId?: string }) : {};
+  mediaResponseSongId = body.songId ?? '';
   if (fetchGate) {
     await fetchGate;
   }
   return jsonResponse(makeLibrary('F:/music/jp', [mediaResponseSongId || '無']));
 }) as typeof fetch;
 
-await wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/a');
+await wordStats.loadStats(
+  wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' })
+);
 assert.equal(mediaResponseSongId, 'song/a');
 assert.equal(firstWord(), 'song/a');
 const mediaRequestsAfterFirst = statsRequests;
-await wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/a');
+await wordStats.loadStats(
+  wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' })
+);
 assert.equal(statsRequests, mediaRequestsAfterFirst, '同一 mediaSongId 命中缓存');
 
 wordStats.invalidateMediaCache();
@@ -310,9 +336,13 @@ let releaseMediaFetch: () => void = () => undefined;
 fetchGate = new Promise<void>((resolve) => {
   releaseMediaFetch = resolve;
 });
-const staleMediaRequest = wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/a');
+const staleMediaRequest = wordStats.loadStats(
+  wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' })
+);
 assert.equal(wordStats.stats.value.length, 0, '切到新媒体前，加载态不得保留上一首的词表');
-const freshMediaRequest = wordStats.loadStats('media', 'content', undefined, 'tokenCount', 'song/b');
+const freshMediaRequest = wordStats.loadStats(
+  wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/b' })
+);
 assert.equal(wordStats.mediaSongId.value, 'song/b');
 releaseMediaFetch();
 await Promise.all([staleMediaRequest, freshMediaRequest]);
@@ -332,7 +362,7 @@ console.log('\n== 场景 2：控制组（只有参数签名，没有版本信号
 libraryPayload = makeLibrary('F:/music/jp', ['痛い', '星']);
 backendRevision = 1;
 backendTokenRevision = 1;
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsAfterFirstLoad, '无版本信号时不会重新请求（复现原 bug）');
 assert.equal(firstWord(), '君', '展示的仍是旧库 D:/Music/jp 的词条');
 record('换库后再次进入', `请求仍 ${statsRequests} 次，榜首仍是旧库的「${firstWord()}」← 原 bug`);
@@ -346,7 +376,7 @@ applyLibraryUpdatedPayload({
   impact: 'catalog'
 });
 assert.equal(getCorpusRevision(), 1, '事件里的版本号被采纳');
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsAfterFirstLoad + 1, '版本前进后必须重新请求');
 assert.equal(firstWord(), '痛い', '展示新库 F:/music/jp 的词条');
 record('事件后重新进入', `请求 ${statsRequests} 次，榜首「${firstWord()}」← 已切到新库`);
@@ -357,11 +387,11 @@ libraryPayload = makeLibrary('F:/music/jp', ['風']);
 backendRevision = 2; // 主进程已前进，但 renderer 没收到事件
 backendTokenRevision = 2;
 const requestsBeforeProbe = statsRequests;
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsBeforeProbe, '（探测前）事件丢失 → 仍命中缓存');
 const moved = await syncCorpusRevision(); // App.vue 进入页面前调用
 assert.equal(moved, true, '探测发现版本前进');
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsBeforeProbe + 1, '探测后必须重新请求');
 assert.equal(firstWord(), '風');
 record('探测兜底', `探测前仍吃缓存 → 探测后请求 ${statsRequests} 次，榜首「${firstWord()}」`);
@@ -373,7 +403,7 @@ let releaseFetch: () => void = () => undefined;
 fetchGate = new Promise<void>((resolve) => {
   releaseFetch = resolve;
 });
-const inflight = wordStats.loadStats('library', 'content');
+const inflight = wordStats.loadStats(wordStatsLoadOptions());
 // 拉取途中 token 版本又前进（enrich 真实写入 token）——catalog 不动。
 applyLibraryUpdatedPayload({ revision: 2, tokenRevision: 3, reason: 'enrich', impact: 'tokens' });
 const requestsBeforeRelease = statsRequests;
@@ -381,7 +411,7 @@ releaseFetch();
 await inflight;
 fetchGate = null;
 assert.equal(firstWord(), '風', '版本已变的半截响应不上屏');
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsBeforeRelease + 1, '半截响应没有进缓存（否则这里不会再请求）');
 assert.equal(firstWord(), '雪');
 record('在途变更', `丢弃半截响应 → 重新请求 ${statsRequests} 次，榜首「${firstWord()}」`);
@@ -392,7 +422,7 @@ const requestsBeforeLateEvent = statsRequests;
 applyLibraryUpdatedPayload({ revision: 2, tokenRevision: 3, reason: 'index', impact: 'catalog' });
 assert.equal(getCorpusRevision(), 2, '版本不回退');
 assert.equal(getTokenRevision(), 3, 'token 版本不回退');
-await wordStats.loadStats('library', 'content');
+await wordStats.loadStats(wordStatsLoadOptions());
 assert.equal(statsRequests, requestsBeforeLateEvent, '迟到事件不应触发重新请求');
 record('迟到事件', `请求仍 ${statsRequests} 次 → 命中缓存`);
 
@@ -848,8 +878,11 @@ const DerivedFixture = defineComponent({
       isRebuilding: ref(false),
       playbackQueue: ref([]),
       wordStatsScope: ref('library'),
+      wordStatsLanguage: ref('ja'),
       wordStatsPosFilter: ref('content'),
       wordStatsSort: ref('songCount'),
+      wordStatsInitial: ref(null),
+      wordStatsSingleOnly: ref(false),
       currentMediaSongId: ref(''),
       loadWordStats: () => {
         derivedCalls.loadWordStats += 1;

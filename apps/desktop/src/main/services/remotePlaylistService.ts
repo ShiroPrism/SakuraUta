@@ -6,6 +6,7 @@
  * - 连接经 `indexDb.openIndexWrite`（ADR-0038 决策 2）；
  * - 跨进程互斥经 `@okashi/indexer` 的 `withIndexWriteLock`（唯一锁协议）；
  * - 行级删除经 `@okashi/indexer` 的 `deleteRemotePlaylistRow`（唯一 SQL 实现）。
+ * - 删除事务提交后启动 `word-stats` light 任务（ADR-0071）；主进程不做同步重建。
  */
 
 import { deleteRemotePlaylistRow, isIndexWriteLockedError, withIndexWriteLock } from '@okashi/indexer';
@@ -15,6 +16,7 @@ import { getCurrentIndexTask } from './indexTaskRunner.js';
 import { openIndexWrite } from './indexDb.js';
 import * as importService from './importService.js';
 import { getRemotePlaylistDetail } from './remoteLibraryService.js';
+import { rebuildWordStatsInBackground } from './wordStatsRebuildService.js';
 
 export type DeleteRemotePlaylistOutcome =
   | { ok: true; removedTracks: number; retainedTracks: number }
@@ -56,9 +58,10 @@ export async function deleteRemotePlaylist(input: {
       }
       const db = openIndexWrite(input.dbPath);
       try {
+        const result = db.transaction(() => deleteRemotePlaylistRow(db, input.playlistRowId)).immediate();
         return {
           kind: 'done' as const,
-          result: db.transaction(() => deleteRemotePlaylistRow(db, input.playlistRowId)).immediate()
+          result
         };
       } finally {
         db.close();
@@ -78,6 +81,9 @@ export async function deleteRemotePlaylist(input: {
       emitLibraryUpdated('remote-delete');
     } catch (error) {
       console.error('Remote playlist delete: library update emit failed:', error);
+    }
+    if (outcome.result.removedTrackIds.length > 0) {
+      void rebuildWordStatsInBackground(input.dbPath);
     }
     return {
       ok: true,

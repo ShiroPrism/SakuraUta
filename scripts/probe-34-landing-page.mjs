@@ -43,7 +43,7 @@ const port = Number(flag('--port', process.env['OKASHI_DEBUG_PORT'] ?? 9222));
  */
 const REMOVED_PAGE_VIEW = ['goju', 'uon'].join('');
 
-const EXPECTED_SIDEBAR = ['搜词', '歌曲', '文件夹', '在线歌单', '歌词统计', '分词', '设置'];
+const EXPECTED_SIDEBAR = ['搜词', '歌曲', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
 // ⚠️ 夹具必须是**真的不存在**的视图。`/playlists` 与 `{currentView:'playlists'}` 自 0.41.0
 // 在线歌单页回归后已是合法路由，却被留在这里当「陈旧值」—— 于是两条断言必然红（本次修掉）。
 // 现存合法路由见 `router.ts` 的 `SIDEBAR_ITEMS`：search/library/folders/playlists/word-stats/tokenize/settings。
@@ -253,6 +253,37 @@ const api = (path) =>
     req.end();
   });
 
+const apiPost = (path, body) =>
+  new Promise((resolve) => {
+    const payload = JSON.stringify(body);
+    const req = request(
+      {
+        host,
+        port: 3001,
+        path,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload)
+        }
+      },
+      (res) => {
+        let data = '';
+        res.on('data', (chunk) => (data += chunk));
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, json: JSON.parse(data) });
+          } catch {
+            resolve({ status: res.statusCode, json: null, raw: data.slice(0, 200) });
+          }
+        });
+      }
+    );
+    req.on('error', (error) => resolve({ status: 0, json: null, raw: error.message }));
+    req.write(payload);
+    req.end();
+  });
+
 // ── 0. 先 reload 一次，确保跑的是最新代码（HMR 之后的自证）──────────────────
 await hardLoad({ store: undefined, hash: '' });
 let mark = consoleEvents.length;
@@ -260,7 +291,7 @@ let mark = consoleEvents.length;
 // ── AC1 侧栏 7 项、顺序固定 ─────────────────────────────────────────────────
 let state = await snapshot();
 check(
-  'AC1 侧栏恰好 7 项且顺序为 搜词/歌曲/文件夹/在线歌单/歌词统计/分词/设置',
+  'AC1 侧栏恰好 7 项且顺序为 搜词/歌曲/文件夹/在线歌单/词频统计/分词/设置',
   JSON.stringify(state.sidebar) === JSON.stringify(EXPECTED_SIDEBAR),
   `实际 ${JSON.stringify(state.sidebar)}`
 );
@@ -350,18 +381,18 @@ const scopeUi = await evaluate(`(() => {
    const trigger = document.querySelector('[data-slot="select-trigger"][aria-label="统计范围"]');
    return {
      label: (trigger?.textContent ?? '').trim(),
-     rows: document.querySelectorAll('table tbody tr').length
+     rows: document.querySelectorAll('[role="table"] [role="row"]').length - 1
    };
  })()`);
 check(
-  'AC5-a DOM：歌词统计页在，统计范围默认显示「整个曲库」且表格已渲染',
+  'AC5-a DOM：词频统计页在，统计范围默认显示「整个曲库」且虚拟列表已渲染',
   scopeUi.label.includes('整个曲库') && scopeUi.rows > 0,
   `触发器=${JSON.stringify(scopeUi.label)} 行数=${scopeUi.rows}`
 );
 
 // AC5-b：`scope=playlist` 且不给 songIds → 必须命中后端那条"播放队列为空"的早返回分支
 // （不是 500、不是 404；结构必须完整，否则前端 `applyPayload` 会拿到半截数据）
-const emptyQueue = await api('/api/word-stats?scope=playlist');
+const emptyQueue = await apiPost('/api/word-stats', { scope: 'playlist', pos: 'content' });
 check(
   'AC5-b API：scope=playlist（队列为空）→ 200 + 完整空结构',
   emptyQueue.status === 200 &&
@@ -378,7 +409,7 @@ const songsPayload = await api('/api/songs');
 const allSongIds = (songsPayload.json?.songs ?? []).map((song) => song.songId);
 const probeSongId = allSongIds.find((id) => id.startsWith('jp/')) ?? allSongIds[0];
 const queueStats = probeSongId
-  ? await api(`/api/word-stats?scope=playlist&pos=all&limit=3&songIds=${encodeURIComponent(probeSongId)}`)
+  ? await apiPost('/api/word-stats', { scope: 'playlist', pos: 'all', limit: 3, songIds: [probeSongId] })
   : { status: 0, json: null };
 check(
   'AC5-c API：scope=playlist + 真实 songId → 200 且真取到词',
@@ -417,7 +448,7 @@ mark = consoleEvents.length;
 await evaluate("location.hash = '#/search'");
 await delay(900);
 const searched = await evaluate(`(async () => {
-   const input = document.querySelector('input[placeholder^="输入日语或罗马音"]');
+   const input = document.querySelector('input[aria-label="搜索词"]');
    if (!input) return 'no-input';
    input.focus();
    const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set;

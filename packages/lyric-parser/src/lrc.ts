@@ -8,6 +8,8 @@ import type { LyricLine } from '@okashi/core';
  */
 
 const LRC_LINE_REGEX = /^\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)$/;
+const TITLE_LINE_MAX_TIME = 2.5;
+const TITLE_LINE_SEPARATOR = /^(.+?)(?:\s+-\s+|\s*[－–—]\s*)(.+)$/u;
 
 /**
  * 署名行（Credit Line）模式（ADR-0017）。
@@ -61,17 +63,50 @@ export function parseLrc(content: string, songId: string): LyricLine[] {
 }
 
 export interface ParsedLrcResult {
-  /** 歌词句（署名行与元数据标签已被排除） */
+  /** 歌词句（署名行、标题行与元数据标签已被排除） */
   lines: LyricLine[];
   invalidLineCount: number;
   /** 被排除的署名行数（ADR-0017） */
   creditLineCount: number;
+  /** 被排除的歌曲首部「标题 - 艺人」行数。 */
+  titleLineCount: number;
+}
+
+function normalizeTitleLinePart(value: string): string {
+  return value.normalize('NFKC').toLowerCase().replace(/\s+/g, ' ').trim();
+}
+
+function splitTitleLine(value: string): [string, string] | null {
+  const match = value.trim().match(TITLE_LINE_SEPARATOR);
+  if (!match) {
+    return null;
+  }
+  const left = normalizeTitleLinePart(match[1]);
+  const right = normalizeTitleLinePart(match[2]);
+  return left && right ? [left, right] : null;
+}
+
+function songTitleLineReferences(songId: string): string[] {
+  const basename = songId.split(/[\\/]/).filter(Boolean).at(-1) ?? songId;
+  const parts = splitTitleLine(basename) ?? [normalizeTitleLinePart(basename), ''];
+  return parts.filter((part) => Array.from(part).length >= 2);
+}
+
+function isTitleArtistHeaderLine(line: LyricLine, references: readonly string[]): boolean {
+  if (line.time > TITLE_LINE_MAX_TIME || references.length === 0) {
+    return false;
+  }
+  const parts = splitTitleLine(line.rawText);
+  if (!parts) {
+    return false;
+  }
+  return references.some((reference) => parts.some((part) => part.includes(reference)));
 }
 
 export function parseLrcWithStats(content: string, songId: string): ParsedLrcResult {
   let invalidLineCount = 0;
   let creditLineCount = 0;
-  const lines: LyricLine[] = [];
+  const parsedLines: LyricLine[] = [];
 
   for (const line of content.split(/\r\n|\n|\r/)) {
     const parsed = parseLrcLine(line, songId);
@@ -88,12 +123,29 @@ export function parseLrcWithStats(content: string, songId: string): ParsedLrcRes
       continue;
     }
 
-    lines.push(parsed);
+    parsedLines.push(parsed);
+  }
+
+  const titleReferences = songTitleLineReferences(songId);
+  const titleCandidates = parsedLines.map((line) => isTitleArtistHeaderLine(line, titleReferences));
+  const canExcludeTitleLines =
+    titleCandidates.some(Boolean) &&
+    parsedLines.some((line, index) => !titleCandidates[index] && line.rawText.trim().length > 0);
+
+  let titleLineCount = 0;
+  const lines: LyricLine[] = [];
+  for (let index = 0; index < parsedLines.length; index += 1) {
+    if (canExcludeTitleLines && titleCandidates[index]) {
+      titleLineCount += 1;
+      continue;
+    }
+    lines.push(parsedLines[index]);
   }
 
   return {
     lines,
     invalidLineCount,
-    creditLineCount
+    creditLineCount,
+    titleLineCount
   };
 }

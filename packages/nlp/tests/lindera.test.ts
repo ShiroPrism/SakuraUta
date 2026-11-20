@@ -51,6 +51,17 @@ test('detectLanguage: 韩语/中文/英语/混合', () => {
   assert.equal(detectLanguage(''), null);
 });
 
+test('detectLanguage: 假名区标点本身不触发 ja 路由', () => {
+  assert.equal(detectLanguage('Trust・Last'), 'en');
+  assert.equal(detectLanguage('R・O・M・A・N・T・I・C'), 'en');
+  assert.equal(detectLanguage('コーヒー'), 'ja');
+  assert.equal(detectLanguage('ー'), null);
+  assert.equal(detectLanguage('・'), null);
+  assert.equal(detectLanguage('ヽ'), null);
+  assert.equal(detectLanguage('ヾ'), null);
+  assert.equal(detectLanguage('゠'), null);
+});
+
 test('isLikelyJapaneseText: 查询侧闸门', () => {
   assert.equal(isLikelyJapaneseText('食べる'), true);
   assert.equal(isLikelyJapaneseText('かわいい'), true);

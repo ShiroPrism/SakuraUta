@@ -952,6 +952,8 @@ const derived = useDerivedDataRefresh({
   wordStatsLanguage: wordStats.language,
   wordStatsPosFilter: wordStats.posFilter,
   wordStatsSort: wordStats.sort,
+  wordStatsInitial: wordStats.initial,
+  wordStatsSingleOnly: wordStats.singleOnly,
   currentMediaSongId,
   loadWordStats: wordStats.loadStats,
   loadMoreWordStats: wordStats.loadMore,

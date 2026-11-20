@@ -23,7 +23,7 @@ export function useViewEntryEffects(options: UseViewEntryEffectsOptions) {
     }
   });
 
-  // 进入歌词统计页时触发加载（同参数在 useWordStats 内按曲库版本去重；离开不清状态，
+  // 进入词频统计页时触发加载（同参数在 useWordStats 内按曲库版本去重；离开不清状态，
   // 返回保留筛选与数据，但版本已变时会重新拉取）
   watch(options.currentView, (view) => {
     if (view !== 'word-stats') {

@@ -211,6 +211,8 @@ test('main 用例：忙判定覆盖导入 / 索引族，写入只经 openIndexWr
   assert.match(source, /withIndexWriteLock\(input\.dbPath, 'remote-sync'/, '必须走唯一跨进程写锁');
   assert.match(source, /openIndexWrite\(input\.dbPath\)/, '必须走 indexDb 唯一写连接');
   assert.match(source, /deleteRemotePlaylistRow\(db, input\.playlistRowId\)/, '不得在 main 重写删除 SQL');
+  assert.match(source, /rebuildWordStatsInBackground\(input\.dbPath\)/, '删除提交后必须交给后台 light 任务重建');
+  assert.doesNotMatch(source, /rebuildWordStats\(db\)/, '主进程不得同步重建词频派生表');
   assert.match(source, /emitLibraryUpdated\('remote-delete'\)/, '成功后必须推进曲库版本');
   assert.match(source, /isIndexWriteLockedError\(error\)/, '写锁冲突必须映射为 locked');
 });

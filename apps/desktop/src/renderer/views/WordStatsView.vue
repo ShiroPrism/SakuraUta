@@ -1,166 +1,201 @@
 <template>
-  <div class="flex h-full flex-col p-4">
-    <div class="flex min-h-0 flex-1 flex-col gap-4">
-      <!-- 工具条：统计范围 / 词性筛选 + 总量摘要 -->
-      <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex flex-wrap items-center gap-2">
-          <Select :model-value="language" @update:model-value="onLanguageChange">
-            <SelectTrigger aria-label="统计语言">
-              <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ja">日语</SelectItem>
-              <SelectItem value="en">英语</SelectItem>
-            </SelectContent>
-          </Select>
+  <div class="flex h-full min-h-0 flex-col gap-3 p-4">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <Select :model-value="language" @update:model-value="onLanguageChange">
+          <SelectTrigger aria-label="统计语言">
+            <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="ja">日语</SelectItem>
+            <SelectItem value="en">英语</SelectItem>
+          </SelectContent>
+        </Select>
 
-          <Select :model-value="scope" @update:model-value="onScopeChange">
-            <SelectTrigger aria-label="统计范围">
-              <component
-                :is="scope === 'playlist' ? ListMusic : scope === 'media' ? AudioLines : Library"
-                class="size-3.5 shrink-0 text-[var(--ok-text-muted)]"
-                aria-hidden="true"
-              />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="library">整个曲库</SelectItem>
-              <SelectItem value="playlist">当前播放队列</SelectItem>
-              <SelectItem value="media">当前歌曲</SelectItem>
-            </SelectContent>
-          </Select>
+        <Select :model-value="scope" @update:model-value="onScopeChange">
+          <SelectTrigger aria-label="统计范围">
+            <component
+              :is="scope === 'playlist' ? ListMusic : scope === 'media' ? AudioLines : Library"
+              class="size-3.5 shrink-0 text-[var(--ok-text-muted)]"
+              aria-hidden="true"
+            />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="library">整个曲库</SelectItem>
+            <SelectItem value="playlist">当前播放队列</SelectItem>
+            <SelectItem value="media">当前歌曲</SelectItem>
+          </SelectContent>
+        </Select>
 
-          <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
-            <SelectTrigger aria-label="词性筛选">
-              <Funnel class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem v-for="option in POS_FILTER_OPTIONS" :key="option.value" :value="option.value">
-                {{ option.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+        <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
+          <SelectTrigger aria-label="词性筛选">
+            <Funnel class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="option in POS_FILTER_OPTIONS" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
 
-          <Select :model-value="sort" @update:model-value="onSortChange">
-            <SelectTrigger aria-label="统计排序">
-              <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="songCount">按歌曲数</SelectItem>
-              <SelectItem value="tokenCount">按次数</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <Select :model-value="sort" @update:model-value="onSortChange">
+          <SelectTrigger aria-label="统计排序">
+            <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="songCount">按歌曲数</SelectItem>
+            <SelectItem value="tokenCount">按次数</SelectItem>
+          </SelectContent>
+        </Select>
 
-        <div class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--ok-text-muted)]">
-          <p v-if="scope === 'media'" class="min-w-0 truncate" :title="currentMediaTitle || undefined">
-            当前歌曲：{{ currentMediaTitle || '未选择' }}
-          </p>
-          <p v-if="!isLoading && !loadError && !isRebuilding && stats.length > 0" class="tabular-nums">
-            {{ totalSongs }} 首歌 · {{ totalCount }} 次 · {{ totalWords }} 个词
-          </p>
-        </div>
+        <WordStatsInitialPicker :model-value="initial" :language="language" @update:model-value="onInitialChange" />
+
+        <Button
+          variant="quiet"
+          :aria-pressed="singleOnly"
+          :class="
+            singleOnly
+              ? 'border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
+              : ''
+          "
+          @click="$emit('update-single-only', !singleOnly)"
+        >
+          <ListFilter class="size-3.5" aria-hidden="true" />
+          只出现一次
+        </Button>
       </div>
 
-      <!-- 数据区：单一滚动容器，表头在其内部吸附 -->
-      <div
-        ref="scrollRef"
-        class="ok-scroll min-h-0 flex-1 overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
-        @scroll.passive="onScroll"
-      >
-        <div
-          v-if="isRebuilding"
-          class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center text-sm text-[var(--ok-text-secondary)]"
+      <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-[var(--ok-text-muted)]">
+        <p v-if="scope === 'media'" class="max-w-[260px] min-w-0 truncate" :title="currentMediaTitle || undefined">
+          当前歌曲：{{ currentMediaTitle || '未选择' }}
+        </p>
+        <p
+          v-if="!isLoading && !loadError && !isRebuilding && (stats.length > 0 || totalWords > 0)"
+          class="tabular-nums"
         >
-          <LoaderCircle class="size-4 animate-spin text-[var(--ok-text-muted)]" aria-hidden="true" />
-          <p>曲库正在重建索引，词频统计将在完成后自动更新</p>
+          {{ totalSongs }} 首歌 · {{ totalCount }} 次 · {{ totalWords }} 个词
+        </p>
+        <p v-if="singleOnly && !isRebuilding" class="text-[var(--ok-text-secondary)]">仅显示出现 1 次的词</p>
+      </div>
+    </div>
+
+    <div
+      class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
+    >
+      <div
+        v-if="isRebuilding"
+        class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-[var(--ok-text-secondary)]"
+      >
+        <LoaderCircle class="size-4 animate-spin text-[var(--ok-text-muted)]" aria-hidden="true" />
+        <p>曲库正在重建索引，词频统计将在完成后自动更新</p>
+      </div>
+
+      <template v-else>
+        <div
+          role="table"
+          class="flex min-h-0 flex-1 flex-col"
+          aria-label="按词典形聚合的歌词用词统计"
+          :aria-rowcount="Math.max(matchedWords, stats.length) + 1"
+          :aria-colcount="columns.length"
+        >
+          <p class="sr-only">词频统计，含{{ language === 'ja' ? '读音、罗马音、' : '' }}词性、歌曲数、次数与占比。</p>
+
+          <div
+            role="row"
+            class="grid h-9 shrink-0 items-center border-b border-[var(--ok-border)] bg-[var(--ok-surface-1)] text-xs font-medium text-[var(--ok-text-secondary)]"
+            :style="{ gridTemplateColumns: gridTemplate }"
+          >
+            <div
+              v-for="column in columns"
+              :key="column.key"
+              role="columnheader"
+              class="min-w-0 truncate"
+              :class="column.cellClass"
+              :title="column.label"
+            >
+              {{ column.label }}
+            </div>
+          </div>
+
+          <div ref="scrollRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto" @scroll.passive="onScroll">
+            <div v-if="isLoading" class="min-h-[264px]" role="status" aria-live="polite">
+              <div
+                v-for="(row, rowIndex) in SKELETON_ROWS"
+                :key="rowIndex"
+                role="row"
+                class="grid h-11 items-center border-b border-[var(--ok-divider)]"
+                :style="{ gridTemplateColumns: gridTemplate }"
+              >
+                <div
+                  v-for="(column, columnIndex) in columns"
+                  :key="column.key"
+                  role="cell"
+                  class="min-w-0"
+                  :class="column.cellClass"
+                >
+                  <Skeleton class="h-3.5 rounded-sm" :style="{ width: skeletonWidths[columnIndex] ?? '4rem' }" />
+                </div>
+              </div>
+              <span class="sr-only">正在加载词频统计</span>
+            </div>
+
+            <div
+              v-else-if="loadError"
+              class="flex min-h-[264px] flex-col items-center justify-center gap-3 px-6 text-center"
+            >
+              <p class="max-w-[52ch] text-sm text-[var(--ok-danger)]">{{ loadError }}</p>
+              <Button variant="outline" size="sm" @click="$emit('retry')">重新加载</Button>
+            </div>
+
+            <div
+              v-else-if="stats.length === 0"
+              class="flex min-h-[264px] flex-col items-center justify-center gap-2 px-6 text-center"
+            >
+              <p class="text-sm text-[var(--ok-text-secondary)]">{{ emptyTitle }}</p>
+              <p class="max-w-[46ch] text-xs text-[var(--ok-text-muted)]">{{ emptyHint }}</p>
+            </div>
+
+            <div v-else :style="{ height: `${virtualRange.totalHeight}px`, position: 'relative' }">
+              <div :style="{ transform: `translateY(${virtualRange.offsetY}px)` }">
+                <WordStatRow
+                  v-for="row in visibleRows"
+                  :key="`${row.rank}:${row.stat.word}`"
+                  :rank="row.rank"
+                  :stat="row.stat"
+                  :grid-template="gridTemplate"
+                  :show-reading="language === 'ja'"
+                  :show-romaji="language === 'ja'"
+                  @select="$emit('select-word', $event)"
+                  @detail="(rowStat, event) => $emit('open-detail', rowStat, event)"
+                />
+              </div>
+            </div>
+          </div>
         </div>
 
-        <template v-else-if="isLoading || stats.length > 0">
-          <table class="w-full text-left text-sm">
-            <caption class="sr-only">
-              按词典形聚合的歌词用词统计，含{{
-                language === 'ja' ? '读音、' : ''
-              }}词性、歌曲数、次数与占比
-            </caption>
-            <thead>
-              <tr>
-                <th
-                  v-for="column in COLUMNS"
-                  :key="column.key"
-                  scope="col"
-                  class="sticky top-0 z-20 bg-[var(--ok-surface-1)] py-2.5 pr-4 text-xs font-medium text-[var(--ok-text-secondary)]"
-                  :class="[column.class, headerElevationClass]"
-                >
-                  {{ column.label }}
-                </th>
-              </tr>
-            </thead>
-
-            <!-- 首屏加载：骨架，列结构与真实行一致 -->
-            <tbody v-if="isLoading" class="text-[var(--ok-text-primary)]" role="status" aria-live="polite">
-              <tr v-for="(row, rowIndex) in SKELETON_ROWS" :key="rowIndex">
-                <td
-                  v-for="(width, cellIndex) in row"
-                  :key="cellIndex"
-                  class="py-2.5 pr-4"
-                  :class="COLUMNS[cellIndex].class"
-                >
-                  <Skeleton class="h-3.5 rounded-sm" :style="{ width }" />
-                </td>
-              </tr>
-              <tr>
-                <td :colspan="COLUMNS.length" class="sr-only">正在加载词频统计</td>
-              </tr>
-            </tbody>
-
-            <tbody v-else class="text-[var(--ok-text-primary)]">
-              <WordStatRow
-                v-for="(stat, index) in stats"
-                :key="stat.word"
-                :rank="index + 1"
-                :stat="stat"
-                :show-reading="language === 'ja'"
-                :show-romaji="language === 'ja'"
-                @select="$emit('select-word', $event)"
-                @detail="(rowStat, event) => $emit('open-detail', rowStat, event)"
-              />
-            </tbody>
-          </table>
-
-          <!-- 触底自动翻页的尾部状态：加载中 / 已到底 -->
-          <div
-            v-if="!isLoading"
-            class="flex items-center justify-center px-4 pt-3 pb-4 text-xs text-[var(--ok-text-muted)]"
-          >
-            <span v-if="loadMoreError" class="text-[var(--ok-danger)]">{{ loadMoreError }}</span>
+        <div
+          class="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-[var(--ok-border)] px-4 text-xs text-[var(--ok-text-muted)]"
+          aria-live="polite"
+        >
+          <span class="tabular-nums">已显示 {{ stats.length }} / {{ matchedWords }}</span>
+          <div class="flex min-w-0 items-center gap-3">
+            <span v-if="loadMoreError" class="min-w-0 truncate text-[var(--ok-danger)]" :title="loadMoreError">
+              {{ loadMoreError }}
+            </span>
+            <Button v-if="loadMoreError" variant="outline" size="xs" @click="$emit('load-more')"> 重试 </Button>
             <span v-if="isLoadingMore" class="inline-flex items-center gap-2 tabular-nums">
               <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
               正在加载更多单词…
             </span>
-            <span v-else-if="remainingCount === 0" class="tabular-nums">已显示全部 {{ stats.length }} 个单词</span>
+            <span v-else-if="!hasMore && stats.length > 0" class="tabular-nums">已全部显示</span>
+            <span v-else-if="hasMore && !loadError" class="tabular-nums">滚动到底部自动加载</span>
           </div>
-        </template>
-
-        <div v-else-if="loadError" class="flex h-full flex-col items-center justify-center gap-3 px-6 text-center">
-          <p class="text-sm text-[var(--ok-danger)]">{{ loadError }}</p>
-          <button
-            type="button"
-            class="h-8 cursor-pointer rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-sm text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
-            @click="$emit('retry')"
-          >
-            重新加载
-          </button>
         </div>
-
-        <div v-else class="flex h-full flex-col items-center justify-center gap-2 px-6 text-center">
-          <p class="text-sm text-[var(--ok-text-secondary)]">{{ emptyTitle }}</p>
-          <p class="max-w-[46ch] text-xs text-[var(--ok-text-muted)]">{{ emptyHint }}</p>
-        </div>
-      </div>
+      </template>
     </div>
 
     <WordDetailPopup
@@ -175,13 +210,25 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { ArrowDownWideNarrow, AudioLines, Funnel, Languages, Library, ListMusic, LoaderCircle } from '@lucide/vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vue';
+import {
+  ArrowDownWideNarrow,
+  AudioLines,
+  Funnel,
+  Languages,
+  Library,
+  ListFilter,
+  ListMusic,
+  LoaderCircle
+} from '@lucide/vue';
 import WordDetailPopup from '../components/WordDetailPopup.vue';
 import WordStatRow from '../components/stats/WordStatRow.vue';
+import WordStatsInitialPicker from '../components/stats/WordStatsInitialPicker.vue';
+import { Button } from '../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import Skeleton from '../components/ui/skeleton/Skeleton.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import { calculateWordStatsVirtualRange, shouldAutoLoadMore } from '../utils/wordStatsVirtual.js';
 import type { WordStat } from '../types/ui.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { WordStatsLanguage } from '@shared/types/wordStats.js';
@@ -192,10 +239,13 @@ interface Props {
   scope: string;
   posFilter: string;
   sort: string;
+  initial?: string | null;
+  singleOnly?: boolean;
   totalSongs: number;
   totalCount: number;
   totalWords: number;
-  remainingCount: number;
+  matchedWords: number;
+  hasMore: boolean;
   isLoading: boolean;
   isLoadingMore: boolean;
   loadMoreError: string;
@@ -212,7 +262,9 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  language: 'ja'
+  language: 'ja',
+  initial: null,
+  singleOnly: false
 });
 
 const emit = defineEmits<{
@@ -220,6 +272,8 @@ const emit = defineEmits<{
   'update:language': [value: string];
   'update:pos-filter': [value: string];
   'update:sort': [value: string];
+  'update-initial': [value: string | null];
+  'update-single-only': [value: boolean];
   'load-more': [];
   retry: [];
   'select-word': [word: string];
@@ -239,164 +293,142 @@ const POS_FILTER_OPTIONS = [
 interface ColumnDef {
   key: string;
   label: string;
-  class?: string;
+  cellClass: string;
 }
 
-const COLUMNS = computed<ColumnDef[]>(() => [
-  { key: 'rank', label: '#', class: 'w-14 pl-4' },
-  { key: 'word', label: '单词' },
+const columns = computed<ColumnDef[]>(() => [
+  { key: 'rank', label: '#', cellClass: 'pl-4 pr-2 text-left tabular-nums' },
+  { key: 'word', label: '单词', cellClass: 'px-2 text-left font-medium' },
   ...(props.language === 'ja'
     ? [
-        { key: 'reading', label: '平假名' },
-        { key: 'romaji', label: '罗马音' }
+        { key: 'reading', label: '平假名', cellClass: 'px-2 text-left' },
+        { key: 'romaji', label: '罗马音', cellClass: 'px-2 text-left' }
       ]
     : []),
-  { key: 'pos', label: '词性' },
-  { key: 'songCount', label: '歌曲数', class: 'tabular-nums' },
-  { key: 'count', label: '次数', class: 'tabular-nums' },
-  { key: 'percentage', label: '占比' },
-  { key: 'action', label: '搜词', class: 'text-center' }
+  { key: 'pos', label: '词性', cellClass: 'px-2 text-left' },
+  { key: 'songCount', label: '歌曲数', cellClass: 'px-2 text-left tabular-nums' },
+  { key: 'tokenCount', label: '次数', cellClass: 'px-2 text-left tabular-nums' },
+  { key: 'percentage', label: '占比', cellClass: 'px-2 text-left' },
+  { key: 'action', label: '搜词', cellClass: 'px-2 text-center' }
 ]);
 
-/** 骨架行宽按列给出，避免加载态看起来像一堆等长灰条 */
-const SKELETON_ROWS = computed<string[][]>(() =>
+const gridTemplate = computed(() =>
   props.language === 'ja'
-    ? [
-        ['2rem', '6.5rem', '4rem', '5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem'],
-        ['2rem', '5rem', '3.5rem', '6.5rem', '4rem', '3rem', '2.5rem', '5.5rem', '1.75rem'],
-        ['2rem', '7.5rem', '4.5rem', '4rem', '4rem', '2.5rem', '2.5rem', '5rem', '1.75rem'],
-        ['2rem', '5.5rem', '3rem', '7rem', '4rem', '2.75rem', '2.5rem', '6rem', '1.75rem'],
-        ['2rem', '6rem', '4.25rem', '4.5rem', '4rem', '3.25rem', '2.5rem', '5.25rem', '1.75rem'],
-        ['2rem', '4.5rem', '3.75rem', '5.5rem', '4rem', '2.5rem', '2.5rem', '6.75rem', '1.75rem']
-      ]
-    : [
-        ['2rem', '6.5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem'],
-        ['2rem', '5rem', '4rem', '3rem', '2.5rem', '5.5rem', '1.75rem'],
-        ['2rem', '7.5rem', '4rem', '2.5rem', '2.5rem', '5rem', '1.75rem'],
-        ['2rem', '5.5rem', '4rem', '2.75rem', '2.5rem', '6rem', '1.75rem'],
-        ['2rem', '6rem', '4rem', '3.25rem', '2.5rem', '5.25rem', '1.75rem'],
-        ['2rem', '4.5rem', '4rem', '2.5rem', '2.5rem', '6.75rem', '1.75rem']
-      ]
+    ? '3.25rem minmax(0,1.6fr) minmax(0,1.15fr) minmax(0,1.15fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
+    : '3.25rem minmax(0,1.8fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
 );
 
-// ── 触底自动加载 ──────────────────────────────────────────────────────────────
-// 数据层按页取（首屏 200，之后用 offset 追加）；这里只负责在接近底部时请求下一页。
-// 阈值取一屏内的高度，让翻页发生在用户看到底部之前。
+const SKELETON_ROWS = 6;
+const skeletonWidths = computed(() =>
+  props.language === 'ja'
+    ? ['1.5rem', '6.5rem', '4rem', '5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem']
+    : ['1.5rem', '6.5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem']
+);
+
 const LOAD_MORE_THRESHOLD_PX = 320;
-
 const scrollRef = ref<HTMLElement | null>(null);
+const scrollTop = ref(0);
+const viewportHeight = ref(0);
 useScrollRestore(scrollRef);
-/** 表头是否压住了内容：只在需要时才加投影，静止时保持平面 */
-const isScrolled = ref(false);
-let scrollFrame = 0;
 
-const headerElevationClass = computed(() =>
-  isScrolled.value
-    ? 'shadow-[0_8px_16px_-12px_rgba(0,0,0,0.75),inset_0_-1px_0_var(--ok-border)]'
-    : 'shadow-[inset_0_-1px_0_var(--ok-border)]'
+const virtualRange = computed(() =>
+  calculateWordStatsVirtualRange({
+    scrollTop: scrollTop.value,
+    viewportHeight: viewportHeight.value,
+    totalRows: props.stats.length
+  })
 );
 
-const canAutoLoad = (): boolean =>
-  !props.isLoading && !props.isRebuilding && props.remainingCount > 0 && props.stats.length > 0;
+const visibleRows = computed(() => {
+  const start = virtualRange.value.start;
+  return props.stats.slice(start, virtualRange.value.end).map((stat, index) => ({
+    stat,
+    rank: start + index + 1
+  }));
+});
 
-/** 滚动路径：接近底部（一屏内）就揭示下一页，翻页发生在用户看到底部之前。 */
-const tryLoadMore = (): void => {
-  if (props.isLoadingMore || !canAutoLoad()) {
-    return;
-  }
-
+const syncScrollMetrics = (): void => {
   const element = scrollRef.value;
   if (!element) {
     return;
   }
-
-  const distanceToBottom = element.scrollHeight - element.scrollTop - element.clientHeight;
-  if (distanceToBottom > LOAD_MORE_THRESHOLD_PX) {
-    return;
-  }
-
-  emit('load-more');
+  scrollTop.value = element.scrollTop;
+  viewportHeight.value = element.clientHeight;
 };
 
-/**
- * 补齐路径：只有「内容不足一屏、根本没有滚动条」时才主动补页——否则用户在列表中途
- * 切换筛选、滚动位置尚未归零，旧位置会被误判成"接近底部"而多揭示一页。
- */
-const fillViewportIfNeeded = (): void => {
-  if (props.isLoadingMore || !canAutoLoad()) {
+const tryLoadMore = (): void => {
+  if (
+    !shouldAutoLoadMore({
+      isLoading: props.isLoading,
+      isLoadingMore: props.isLoadingMore,
+      loadMoreError: props.loadMoreError,
+      hasMore: props.hasMore,
+      rowCount: props.stats.length,
+      distanceToBottom: virtualRange.value.distanceToBottom,
+      threshold: LOAD_MORE_THRESHOLD_PX
+    })
+  ) {
     return;
   }
-
-  const element = scrollRef.value;
-  if (!element || element.scrollHeight > element.clientHeight + 1) {
-    return;
-  }
-
   emit('load-more');
-};
-
-const syncScrollState = (): void => {
-  const element = scrollRef.value;
-  isScrolled.value = Boolean(element && element.scrollTop > 0);
 };
 
 const onScroll = (): void => {
-  syncScrollState();
-  if (scrollFrame !== 0) {
-    return;
-  }
-  scrollFrame = requestAnimationFrame(() => {
-    scrollFrame = 0;
-    tryLoadMore();
-  });
+  syncScrollMetrics();
+  tryLoadMore();
 };
 
-// 追加一页后解除加载态；内容仍不足一屏时继续补齐（否则滑不动，永远触发不了下一次）
+let resizeObserver: ResizeObserver | null = null;
 watch(
-  () => [props.remainingCount, props.stats.length],
+  scrollRef,
+  (element) => {
+    resizeObserver?.disconnect();
+    resizeObserver = null;
+    if (!element) {
+      return;
+    }
+    syncScrollMetrics();
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => {
+        syncScrollMetrics();
+        tryLoadMore();
+      });
+      resizeObserver.observe(element);
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  () => props.stats.length,
   async () => {
     await nextTick();
-    syncScrollState();
-    fillViewportIfNeeded();
+    syncScrollMetrics();
+    tryLoadMore();
   }
 );
 
-// 数据源变化（范围 / 词性 / 曲库版本带来的总量变化）→ 回到顶部重新看榜
 watch(
-  () => [
-    props.language,
-    props.scope,
-    props.posFilter,
-    props.sort,
-    props.totalSongs,
-    props.totalWords,
-    props.totalCount
-  ],
+  () => [props.language, props.scope, props.posFilter, props.sort, props.initial, props.singleOnly],
   async () => {
     await nextTick();
     if (scrollRef.value) {
       scrollRef.value.scrollTop = 0;
     }
-    syncScrollState();
-    fillViewportIfNeeded();
+    scrollTop.value = 0;
+    syncScrollMetrics();
   }
 );
 
-// 首次有数据（容器从空态/骨架切到表格）时做一次容量检查
-watch(scrollRef, async (element) => {
-  if (!element) {
-    return;
-  }
+onActivated(async () => {
   await nextTick();
-  syncScrollState();
-  fillViewportIfNeeded();
+  syncScrollMetrics();
+  tryLoadMore();
 });
 
 onBeforeUnmount(() => {
-  if (scrollFrame !== 0) {
-    cancelAnimationFrame(scrollFrame);
-    scrollFrame = 0;
-  }
+  resizeObserver?.disconnect();
+  resizeObserver = null;
 });
 
 const emptyTitle = computed(() => {
@@ -418,6 +450,9 @@ const emptyHint = computed(() => {
       ? '这首歌可能没有歌词，或歌词尚未完成分词；请确认曲库已索引并完成重建。'
       : '先通过搜索、曲库或播放队列播放一首歌，再回来查看当前歌曲的用词。';
   }
+  if (props.initial) {
+    return '换个首字或词性筛选试试。';
+  }
   return '换个词性筛选试试；若整库为空，确认曲库已经完成索引。';
 });
 
@@ -435,5 +470,9 @@ const onPosFilterChange = (value: unknown): void => {
 
 const onSortChange = (value: unknown): void => {
   emit('update:sort', String(value));
+};
+
+const onInitialChange = (value: string | null): void => {
+  emit('update-initial', value);
 };
 </script>

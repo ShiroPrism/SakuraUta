@@ -41,6 +41,7 @@ const IMPACT_BY_REASON: Record<LibraryChangeReason, LibraryChangeImpact> = {
   'remote-delete': 'catalog',
   'webdav-delete': 'catalog',
   enrich: 'tokens',
+  'word-stats': 'tokens',
   metadata: 'view',
   'backfill-durations': 'view',
   // 扫描根集合变化不是歌词内容变化：只刷新歌曲列表 / 文件夹树，

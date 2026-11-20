@@ -98,7 +98,7 @@ const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts')
 // ⚠️ 「导入」自 0.40.0、「歌单」自 0.41.0 起以**真实功能**重建（外部歌单导入 / 在线歌单中心，
 // ADR-0041/0042），故回到本清单——本脚本的反 mock 语义不受影响（纯 mock 的原型数据仍在组 D 的死符号清单里）。
 const EXPECTED_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'tokenize', 'settings'];
-const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '在线歌单', '歌词统计', '分词', '设置'];
+const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
 
 const read = (file) => {
   try {
@@ -313,7 +313,7 @@ test("D. 死符号零命中（含仅对 apps/desktop/src 生效的 'home'）", (
 
 // ── 断言组 E：禁区未被误伤（本任务唯一的高危点）─────────────────────────────
 // 这五个文件里的 `'playlist'` 是**播放队列**（界面文案「当前播放队列」），不是歌单。
-// 误删/改名它不会报错，只会静默废掉「歌词统计 → 当前播放队列」这个统计范围 ——
+// 误删/改名它不会报错，只会静默废掉「词频统计 → 当前播放队列」这个统计范围 ——
 // 所以这里反向断言：它必须**还在**（组 D 刻意不含裸 `playlist`，就是为了不误报）。
 const PLAYBACK_QUEUE_SCOPE_FILES = [
   'apps/desktop/src/shared/types/wordStats.ts',

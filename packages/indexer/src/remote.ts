@@ -13,6 +13,7 @@
 
 import type Database from 'better-sqlite3';
 import { REMOTE_LYRIC_STATES, buildRemoteSongId, parseRemoteSongId, type RemoteLyricState } from '@okashi/core';
+import { invalidateWordStatsMeta } from './wordStats.js';
 
 /** 歌词状态：单一来源在 `@okashi/core`（跨包契约，ADR-0042）。 */
 export { REMOTE_LYRIC_STATES };
@@ -473,6 +474,8 @@ export function deleteRemotePlaylistRow(db: Database.Database, playlistId: numbe
   if (removedTrackIds.length > 0) {
     deleteLyricsForSongIds(db, removedTrackIds);
     deleteRemoteTrackRows(db, removedTrackIds);
+    // 统计表由独立后台 light 任务重建；先作废 meta，避免删除后继续展示旧词表。
+    invalidateWordStatsMeta(db);
   }
 
   return { deleted: true, removedTrackIds, retainedTrackIds };

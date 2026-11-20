@@ -59,6 +59,18 @@ import {
 } from './scanner.js';
 import { collectWebDavCandidates, type WebDavScanConnection } from './webdav/index.js';
 import { scanVideoLibrary } from './videoScan.js';
+import { ensureWordStatsSchema, invalidateWordStatsMeta, isWordStatsReady, rebuildWordStats } from './wordStats.js';
+
+export {
+  WORD_STATS_SCHEMA_VERSION,
+  ensureWordStatsSchema,
+  invalidateWordStatsMeta,
+  isWordStatsReady,
+  readWordStatsMetaVersion,
+  rebuildWordStats,
+  rebuildWordStatsAtPath,
+  type WordStatsBuildSummary
+} from './wordStats.js';
 
 export {
   WebDavClient,
@@ -662,6 +674,14 @@ export class SqliteIndexer implements Indexer {
       // 旧歌曲（or unavailable 根）不会重扫，仍需清掉历史译文 token。
       pruneTranslationTokens(db);
 
+      this.onRebuildProgress?.({
+        totalSongs,
+        processedSongs,
+        failedSongs,
+        completed: false,
+        message: '正在重建词频统计'
+      });
+      rebuildWordStats(db);
       rebuildCompleted = true;
     } finally {
       this.onRebuildProgress?.({
@@ -798,7 +818,11 @@ export class SqliteIndexer implements Indexer {
       // 历史收敛（ADR-0029/0033）：LRC mtime 未变的歌曲不会进入 changedSongs，
       // 但旧版 enrich 可能已经给它们的译文行写过 token。每轮增量索引固定执行一次
       // 幂等清理，只删译文行的 lyric_tokens，不删 song_lyrics 行。
-      pruneTranslationTokens(db);
+      const prunedTranslationTokens = pruneTranslationTokens(db);
+
+      if (indexedSongs > 0 || removedSongIds.length > 0 || prunedTranslationTokens > 0 || !isWordStatsReady(db)) {
+        rebuildWordStats(db);
+      }
 
       return {
         scannedSongs: songs.length,
@@ -1598,11 +1622,15 @@ export class SqliteIndexer implements Indexer {
 
       // 历史收敛：译文行可能带着旧版 enrich 写入的 token。它们不进入上面的
       // key 映射，因此不会因缓存命中而“幸存”；这里显式删除并保留 song_lyrics 行。
+      let translationTokensDeleted = 0;
       if (translationIds.length > 0) {
         const runDelete = db.transaction(() => {
           for (let i = 0; i < translationIds.length; i += TRANSLATION_TOKEN_DELETE_CHUNK_SIZE) {
             const chunk = translationIds.slice(i, i + TRANSLATION_TOKEN_DELETE_CHUNK_SIZE);
-            db.prepare(`DELETE FROM lyric_tokens WHERE lyric_id IN (${chunk.map(() => '?').join(', ')})`).run(...chunk);
+            const result = db
+              .prepare(`DELETE FROM lyric_tokens WHERE lyric_id IN (${chunk.map(() => '?').join(', ')})`)
+              .run(...chunk);
+            translationTokensDeleted += result.changes;
           }
         });
         runDelete();
@@ -1675,6 +1703,10 @@ export class SqliteIndexer implements Indexer {
 
         // Yield to the event loop so progress callbacks and IPC can interleave.
         await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+
+      if (enriched > 0 || translationTokensDeleted > 0 || !isWordStatsReady(db)) {
+        rebuildWordStats(db);
       }
 
       return { enriched, failed, total };
@@ -1899,6 +1931,10 @@ export class SqliteIndexer implements Indexer {
       );
     `);
 
+    // 词频统计派生表（ADR-0071）。只建表，读路径不回填；表缺失/版本不符由 search
+    // 抛 `not_ready`，第一次 rebuild 或增量 index 会构建。
+    ensureWordStatsSchema(db);
+
     // 远程曲目目录（ADR-0042）：三张**用户数据表**（ADR-0011 的分层概念）。
     // rebuild 是枚举式 DELETE（只清 lyric_tokens/song_lyrics/song_state/song_subtitles），
     // 不触碰它们；歌词经 `remote:` 投影进派生表，可幂等重投影再生。
@@ -1946,7 +1982,13 @@ export class SqliteIndexer implements Indexer {
       try {
         this.ensureSchema(db);
         this.applyPerformancePragmas(db);
-        return this.projectRemoteTrackUnlocked(db, songId, options?.force ?? false);
+        const hadProjection = hasLyricsProjection(db, songId);
+        const projected = this.projectRemoteTrackUnlocked(db, songId, options?.force ?? false);
+        const hasProjection = hasLyricsProjection(db, songId);
+        if (projected || hadProjection !== hasProjection || !isWordStatsReady(db)) {
+          rebuildWordStats(db);
+        }
+        return projected;
       } finally {
         db.close();
       }
@@ -1984,6 +2026,9 @@ export class SqliteIndexer implements Indexer {
           }
         });
         run.immediate();
+        if (projected > 0 || !isWordStatsReady(db)) {
+          rebuildWordStats(db);
+        }
         return { projected, total: rows.length };
       } finally {
         db.close();
@@ -2008,6 +2053,9 @@ export class SqliteIndexer implements Indexer {
           }
         });
         run();
+        if (pruned.length > 0 || !isWordStatsReady(db)) {
+          rebuildWordStats(db);
+        }
         return { pruned };
       } finally {
         db.close();
@@ -2027,6 +2075,7 @@ export class SqliteIndexer implements Indexer {
       try {
         this.ensureSchema(db);
         this.applyPerformancePragmas(db);
+        let retiredCount = 0;
         const run = db.transaction(() => {
           const now = Date.now();
           const retired: string[] = [];
@@ -2042,8 +2091,12 @@ export class SqliteIndexer implements Indexer {
           if (retired.length > 0) {
             deleteLyricsForSongIds(db, retired);
           }
+          retiredCount = retired.length;
         });
         run();
+        if (retiredCount > 0 || !isWordStatsReady(db)) {
+          rebuildWordStats(db);
+        }
       } finally {
         db.close();
       }
@@ -2181,6 +2234,9 @@ export async function deleteWebDavConnection(
         db.prepare(`DELETE FROM song_state WHERE song_id IN (${placeholders})`).run(...songIds);
       });
       remove();
+      if (tokens > 0) {
+        invalidateWordStatsMeta(db);
+      }
       return { songs: songIds.length, lyrics, tokens, subtitles };
     } finally {
       db.close();

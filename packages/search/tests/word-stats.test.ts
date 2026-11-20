@@ -1,372 +1,519 @@
 /**
- * 歌词词频统计（ADR-0013）单元测试。
+ * 词频统计查询（ADR-0013 / ADR-0071）。
  *
- * 用临时 SQLite 库构造最小 song_lyrics + lyric_tokens 数据，验证 wordStats：
- *   - 同一词典形多读音/多词性 → 众数取胜（平票稳定）
- *   - 口径过滤：助词/unknown/非 ja/空 base_form 不计入（content 默认口径）
- *   - posFilter 各档位（noun/verb/all）
- *   - songIds 过滤（播放列表范围）
- *   - totalCount / totalWords 不受 limit 影响
+ * 这些测试只构造派生表：曲库范围读 `word_stats_library` + `word_stats_totals`，
+ * 播放队列/当前歌曲读 `word_stats_by_song` 并在 service 内聚合。任何回退到
+ * `lyric_tokens` 的实时聚合都会让「只放派生表」的夹具失败。
  */
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import os from 'node:os';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import { SqliteSearchService } from '../src/index.js';
+import { createWordStatsDb, insertBySong, insertLibrary, insertMeta, insertTotals } from './word-stats-fixtures.js';
 
-const require = createRequire(import.meta.url);
-const Database = require('better-sqlite3');
-
-function setupDb(dbPath: string): void {
-  const db = new Database(dbPath);
-  db.exec(`
-    CREATE TABLE song_lyrics (
-      id INTEGER PRIMARY KEY,
-      song_id TEXT NOT NULL,
-      timestamp REAL NOT NULL,
-      original_text TEXT NOT NULL,
-      media_kind TEXT NOT NULL DEFAULT 'audio'
-    );
-    CREATE TABLE lyric_tokens (
-      lyric_id INTEGER NOT NULL,
-      token_index INTEGER NOT NULL,
-      surface TEXT NOT NULL,
-      reading TEXT,
-      base_form TEXT NOT NULL,
-      pos TEXT,
-      lang TEXT NOT NULL DEFAULT 'ja',
-      PRIMARY KEY (lyric_id, token_index)
-    );
-  `);
-
-  const insertLyric = db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)');
-  const insertToken = db.prepare(
-    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  );
-
-  // song-a：多读音/多词性 + 应被过滤的 token
-  insertLyric.run(1, 'song-a', 10.0, '愛をする。');
-  // 愛：3 次，读音 あい×2 / かなた×1 → 众数读音 あい
-  insertToken.run(1, 0, '愛', 'あい', '愛', '名詞', 'ja');
-  insertToken.run(1, 1, '愛', 'あい', '愛', '名詞', 'ja');
-  insertToken.run(1, 2, '愛', 'かなた', '愛', '名詞', 'ja');
-  // する：3 次，词性 動詞×2 / 名詞×1 → 众数词性 動詞；读音 する×2 / すれ×1 → 众数读音 する
-  insertToken.run(1, 3, 'する', 'する', 'する', '動詞', 'ja');
-  insertToken.run(1, 4, 'した', 'する', 'する', '動詞', 'ja');
-  insertToken.run(1, 5, 'すれ', 'すれ', 'する', '名詞', 'ja');
-  // 助词（实词口径过滤，all 口径计入）
-  insertToken.run(1, 6, 'の', 'の', 'の', '助詞', 'ja');
-  // 兜底 unknown（任何口径都不计入）
-  insertToken.run(1, 7, '謎', 'なぞ', '謎', 'unknown', 'ja');
-  // 非日语（不计入）
-  insertToken.run(1, 8, 'love', 'love', 'love', '名詞', 'en');
-  // 空 base_form（不计入）
-  insertToken.run(1, 9, '。', '', '', '記号', 'ja');
-
-  // song-b：songIds 过滤验证
-  insertLyric.run(2, 'song-b', 20.0, '愛');
-  insertToken.run(2, 0, '愛', 'あい', '愛', '名詞', 'ja');
-
-  db.close();
-}
-
-async function withTempDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'okashi-word-stats-'));
-  const dbPath = path.join(dir, 'stats.sqlite');
+function seedLibrary(dbPath: string): void {
+  const db = createWordStatsDb(dbPath);
   try {
-    setupDb(dbPath);
-    const service = new SqliteSearchService({ dbPath });
-    await run(service);
+    insertMeta(db);
+    insertLibrary(db, [
+      {
+        posFilter: 'content',
+        baseForm: '愛',
+        pos: '名詞',
+        reading: 'あい',
+        initial: 'あ',
+        songCount: 2,
+        tokenCount: 4
+      },
+      {
+        posFilter: 'content',
+        baseForm: '空',
+        pos: '名詞',
+        reading: 'そら',
+        initial: 'そ',
+        songCount: 3,
+        tokenCount: 3
+      },
+      {
+        posFilter: 'content',
+        baseForm: 'する',
+        pos: '動詞',
+        reading: 'する',
+        initial: 'す',
+        songCount: 1,
+        tokenCount: 3
+      },
+      {
+        posFilter: 'content',
+        baseForm: '広い',
+        pos: '形容詞',
+        reading: 'ひろい',
+        initial: 'ひ',
+        songCount: 1,
+        tokenCount: 2
+      },
+      {
+        posFilter: 'content',
+        baseForm: 'ゆっくり',
+        pos: '副詞',
+        reading: 'ゆっくり',
+        initial: 'ゆ',
+        songCount: 1,
+        tokenCount: 1
+      },
+      {
+        posFilter: 'noun',
+        baseForm: '愛',
+        pos: '名詞',
+        reading: 'あい',
+        initial: 'あ',
+        songCount: 2,
+        tokenCount: 4
+      },
+      {
+        posFilter: 'noun',
+        baseForm: '空',
+        pos: '名詞',
+        reading: 'そら',
+        initial: 'そ',
+        songCount: 3,
+        tokenCount: 3
+      },
+      {
+        posFilter: 'noun',
+        baseForm: 'する',
+        pos: '名詞',
+        reading: 'すれ',
+        initial: 'す',
+        songCount: 1,
+        tokenCount: 1
+      },
+      {
+        posFilter: 'verb',
+        baseForm: 'する',
+        pos: '動詞',
+        reading: 'する',
+        initial: 'す',
+        songCount: 1,
+        tokenCount: 2
+      },
+      {
+        posFilter: 'adjective',
+        baseForm: '広い',
+        pos: '形容詞',
+        reading: 'ひろい',
+        initial: 'ひ',
+        songCount: 1,
+        tokenCount: 2
+      },
+      {
+        posFilter: 'adverb',
+        baseForm: 'ゆっくり',
+        pos: '副詞',
+        reading: 'ゆっくり',
+        initial: 'ゆ',
+        songCount: 1,
+        tokenCount: 1
+      },
+      {
+        posFilter: 'all',
+        baseForm: '愛',
+        pos: '名詞',
+        reading: 'あい',
+        initial: 'あ',
+        songCount: 2,
+        tokenCount: 4
+      },
+      {
+        posFilter: 'all',
+        baseForm: '空',
+        pos: '名詞',
+        reading: 'そら',
+        initial: 'そ',
+        songCount: 3,
+        tokenCount: 3
+      },
+      {
+        posFilter: 'all',
+        baseForm: 'する',
+        pos: '動詞',
+        reading: 'する',
+        initial: 'す',
+        songCount: 1,
+        tokenCount: 3
+      },
+      {
+        posFilter: 'all',
+        baseForm: '広い',
+        pos: '形容詞',
+        reading: 'ひろい',
+        initial: 'ひ',
+        songCount: 1,
+        tokenCount: 2
+      },
+      {
+        posFilter: 'all',
+        baseForm: 'ゆっくり',
+        pos: '副詞',
+        reading: 'ゆっくり',
+        initial: 'ゆ',
+        songCount: 1,
+        tokenCount: 1
+      },
+      {
+        posFilter: 'all',
+        baseForm: 'の',
+        pos: '助詞',
+        reading: 'の',
+        initial: 'の',
+        songCount: 1,
+        tokenCount: 1
+      }
+    ]);
+    insertTotals(db, [
+      { posFilter: 'content', initial: '', totalSongs: 3, totalCount: 13, totalWords: 5 },
+      { posFilter: 'content', initial: 'あ', totalSongs: 2, totalCount: 4, totalWords: 1 },
+      { posFilter: 'content', initial: 'そ', totalSongs: 3, totalCount: 3, totalWords: 1 },
+      { posFilter: 'content', initial: 'す', totalSongs: 1, totalCount: 3, totalWords: 1 },
+      { posFilter: 'content', initial: 'ひ', totalSongs: 1, totalCount: 2, totalWords: 1 },
+      { posFilter: 'content', initial: 'ゆ', totalSongs: 1, totalCount: 1, totalWords: 1 },
+      { posFilter: 'noun', initial: '', totalSongs: 3, totalCount: 8, totalWords: 3 },
+      { posFilter: 'verb', initial: '', totalSongs: 1, totalCount: 2, totalWords: 1 },
+      { posFilter: 'adjective', initial: '', totalSongs: 1, totalCount: 2, totalWords: 1 },
+      { posFilter: 'adverb', initial: '', totalSongs: 1, totalCount: 1, totalWords: 1 },
+      { posFilter: 'all', initial: '', totalSongs: 3, totalCount: 14, totalWords: 6 },
+      { posFilter: 'all', initial: 'の', totalSongs: 1, totalCount: 1, totalWords: 1 }
+    ]);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    db.close();
   }
 }
 
-test('wordStats: 默认实词口径与众数读音/词性', () =>
-  withTempDb(async (service) => {
+async function withLibraryDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-word-stats-query-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    seedLibrary(dbPath);
+    await run(new SqliteSearchService({ dbPath }));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+test('曲库范围：总量来自 totals，默认按歌曲数排序，entry 不含 count 别名', () =>
+  withLibraryDb(async (service) => {
     const result = await service.wordStats();
-
-    // 実詞のみ：愛(4 = song-a 3 + song-b 1)、する(3)
-    assert.equal(result.totalCount, 7, `totalCount 应为 7，实际 ${result.totalCount}`);
-    assert.equal(result.totalWords, 2, `totalWords 应为 2，实际 ${result.totalWords}`);
-    assert.equal(result.entries.length, 2);
-
-    const byWord = new Map(result.entries.map((entry) => [entry.word, entry]));
-    const ai = byWord.get('愛');
-    assert.ok(ai, '应包含 愛');
-    assert.equal(ai!.songCount, 2);
-    assert.equal(ai!.tokenCount, 4);
-    assert.equal(ai!.reading, 'あい', '众数读音应为 あい');
-    assert.equal(ai!.pos, '名詞');
-
-    const suru = byWord.get('する');
-    assert.ok(suru, '应包含 する');
-    assert.equal(suru!.songCount, 1);
-    assert.equal(suru!.tokenCount, 3);
-    assert.equal(suru!.pos, '動詞', '众数词性应为 動詞');
-    assert.equal(suru!.reading, 'する', '众数读音应为 する');
-
-    // 降序：愛(4) > する(3)
-    assert.deepEqual(
-      result.entries.map((entry) => entry.word),
-      ['愛', 'する']
-    );
-  }));
-
-test('wordStats: 口径过滤（助词/unknown/非 ja/空 base_form 不计入；all 含虚词仍排兜底）', () =>
-  withTempDb(async (service) => {
-    const content = await service.wordStats({ posFilter: 'content' });
-    const words = content.entries.map((entry) => entry.word);
-    assert.ok(!words.includes('の'), '助词不应计入实词口径');
-    assert.ok(!words.includes('謎'), 'unknown 兜底 token 不应计入');
-    assert.ok(!words.includes('love'), '非日语 token 不应计入');
-    assert.ok(!words.includes('。'), '空 base_form 不应计入');
-
-    const all = await service.wordStats({ posFilter: 'all' });
-    const allWords = all.entries.map((entry) => entry.word);
-    assert.ok(allWords.includes('の'), 'all 口径应含助词');
-    assert.ok(!allWords.includes('謎'), 'all 口径仍排除 unknown 兜底');
-    assert.ok(!allWords.includes('love'), 'all 口径仍排除非日语');
-    assert.equal(all.totalCount, 8, `all 口径 totalCount 应为 8，实际 ${all.totalCount}`);
-    assert.equal(all.totalWords, 3);
-  }));
-
-test('wordStats: 单类词性筛选（verb 仅动词）', () =>
-  withTempDb(async (service) => {
-    const result = await service.wordStats({ posFilter: 'verb' });
-    assert.deepEqual(
-      result.entries.map((entry) => entry.word),
-      ['する']
-    );
-    // する 的 名詞 实例被动词前缀过滤排除，仅计 2 个 動詞 token
-    assert.equal(result.entries[0].tokenCount, 2);
-    assert.equal(result.totalCount, 2);
-    assert.equal(result.totalWords, 1);
-  }));
-
-test('wordStats: songIds 过滤（播放列表范围）', () =>
-  withTempDb(async (service) => {
-    const result = await service.wordStats({ songIds: ['song-b'] });
-    assert.equal(result.entries.length, 1);
-    assert.equal(result.entries[0].word, '愛');
-    assert.equal(result.entries[0].songCount, 1);
-    assert.equal(result.entries[0].tokenCount, 1);
-    assert.equal(result.totalCount, 1);
-    assert.equal(result.totalWords, 1);
-
-    const none = await service.wordStats({ songIds: ['song-nonexistent'] });
-    assert.deepEqual(none.entries, []);
-    assert.equal(none.totalCount, 0);
-    assert.equal(none.totalWords, 0);
-  }));
-
-test('wordStats: totalCount/totalWords 不受 limit 影响；0 = 不限', () =>
-  withTempDb(async (service) => {
-    const limited = await service.wordStats({ limit: 1 });
-    assert.equal(limited.entries.length, 1);
-    assert.equal(limited.entries[0].word, '愛', 'limit 截断后榜首仍为最高频词');
-    assert.equal(limited.totalCount, 7, 'totalCount 不受 limit 影响');
-    assert.equal(limited.totalWords, 2, 'totalWords 不受 limit 影响');
-
-    const unlimited = await service.wordStats({ limit: 0 });
-    assert.equal(unlimited.entries.length, 2, 'limit=0 应返回全部');
-  }));
-
-/**
- * 双指标排序的判别性夹具：
- * - 広い：只出现在 1 首歌，但出现 50 次；
- * - 愛：出现在 2 首歌，共 23 次。
- * 默认 songCount 必须把「跨歌更广」的 愛排前；显式 tokenCount 则反过来。
- */
-function setupSortDb(dbPath: string): void {
-  const db = new Database(dbPath);
-  db.exec(`
-    CREATE TABLE song_lyrics (
-      id INTEGER PRIMARY KEY,
-      song_id TEXT NOT NULL,
-      timestamp REAL NOT NULL,
-      original_text TEXT NOT NULL,
-      media_kind TEXT NOT NULL DEFAULT 'audio'
-    );
-    CREATE TABLE lyric_tokens (
-      lyric_id INTEGER NOT NULL,
-      token_index INTEGER NOT NULL,
-      surface TEXT NOT NULL,
-      reading TEXT,
-      base_form TEXT NOT NULL,
-      pos TEXT,
-      lang TEXT NOT NULL DEFAULT 'ja',
-      PRIMARY KEY (lyric_id, token_index)
-    );
-  `);
-
-  const insertLyric = db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)');
-  const insertToken = db.prepare(
-    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  );
-
-  insertLyric.run(1, 'song-a', 1, '愛 愛 広い');
-  insertLyric.run(2, 'song-b', 1, '愛');
-  insertLyric.run(3, 'song-c', 1, '広い');
-
-  let index = 0;
-  for (let i = 0; i < 20; i += 1) {
-    insertToken.run(1, index++, '愛', 'あい', '愛', '名詞', 'ja');
-  }
-  for (let i = 0; i < 3; i += 1) {
-    insertToken.run(2, i, '愛', 'あい', '愛', '名詞', 'ja');
-  }
-  for (let i = 0; i < 50; i += 1) {
-    insertToken.run(3, i, '広い', 'ひろい', '広い', '形容詞', 'ja');
-  }
-
-  db.close();
-}
-
-async function withSortDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'okashi-word-stats-sort-'));
-  const dbPath = path.join(dir, 'stats.sqlite');
-  try {
-    setupSortDb(dbPath);
-    const service = new SqliteSearchService({ dbPath });
-    await run(service);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-test('wordStats: songCount/tokenCount 分歌去重、同一首歌多行只计一次', () =>
-  withSortDb(async (service) => {
-    const result = await service.wordStats({ sort: 'songCount' });
     assert.equal(result.totalSongs, 3);
-    assert.equal(result.totalCount, 73);
+    assert.equal(result.totalCount, 13);
+    assert.equal(result.totalWords, 5);
+    assert.equal(result.matchedWords, 5);
+    assert.equal(result.hasMore, false);
 
-    const [first, second] = result.entries;
-    assert.equal(first.word, '愛');
-    assert.equal(first.songCount, 2);
-    assert.equal(first.tokenCount, 23);
-    assert.equal(second.word, '広い');
-    assert.equal(second.songCount, 1);
-    assert.equal(second.tokenCount, 50);
-  }));
-
-test('wordStats: 显式 tokenCount 排序优先次数，次键歌曲数', () =>
-  withSortDb(async (service) => {
-    const result = await service.wordStats({ sort: 'tokenCount' });
     assert.deepEqual(
       result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount]),
       [
-        ['広い', 1, 50],
-        ['愛', 2, 23]
+        ['空', 3, 3],
+        ['愛', 2, 4],
+        ['する', 1, 3],
+        ['広い', 1, 2],
+        ['ゆっくり', 1, 1]
       ]
     );
+    assert.equal(result.entries[1].reading, 'あい');
+    assert.equal(result.entries[1].pos, '名詞');
+    assert.ok(!('count' in result.entries[0]), 'WordStatEntry 不得再有 count 兼容别名');
   }));
 
-test('wordStats: 单曲范围只返回该 songId，且 songCount 恒为 1', () =>
-  withSortDb(async (service) => {
-    const result = await service.wordStats({ songIds: ['song-b'], sort: 'tokenCount' });
-    assert.equal(result.totalSongs, 1);
+test('曲库范围：tokenCount 排序优先次数、次键歌曲数；分页 hasMore/matchedWords 正确', () =>
+  withLibraryDb(async (service) => {
+    const first = await service.wordStats({ sort: 'tokenCount', limit: 2 });
     assert.deepEqual(
-      result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount]),
-      [['愛', 1, 3]]
+      first.entries.map((entry) => entry.word),
+      ['愛', '空']
     );
+    assert.equal(first.hasMore, true);
+    assert.equal(first.matchedWords, 5);
+
+    const second = await service.wordStats({ sort: 'tokenCount', limit: 2, offset: 2 });
+    assert.deepEqual(
+      second.entries.map((entry) => entry.word),
+      ['する', '広い']
+    );
+    assert.equal(second.hasMore, true);
+
+    const last = await service.wordStats({ sort: 'tokenCount', limit: 2, offset: 4 });
+    assert.deepEqual(
+      last.entries.map((entry) => entry.word),
+      ['ゆっくり']
+    );
+    assert.equal(last.hasMore, false);
   }));
 
-/**
- * 存量库口径守护（ADR-0017）：老库里存有标点 token，
- * 其中 ASCII 符号带 IPADIC unk.def 兜底词性 名詞-サ変接続，会被实词白名单放过。
- */
-function setupSymbolDb(dbPath: string): void {
-  const db = new Database(dbPath);
-  db.exec(`
-    CREATE TABLE song_lyrics (
-      id INTEGER PRIMARY KEY,
-      song_id TEXT NOT NULL,
-      timestamp REAL NOT NULL,
-      original_text TEXT NOT NULL,
-      media_kind TEXT NOT NULL DEFAULT 'audio'
-    );
-    CREATE TABLE lyric_tokens (
-      lyric_id INTEGER NOT NULL,
-      token_index INTEGER NOT NULL,
-      surface TEXT NOT NULL,
-      reading TEXT,
-      base_form TEXT NOT NULL,
-      pos TEXT,
-      lang TEXT NOT NULL DEFAULT 'ja',
-      PRIMARY KEY (lyric_id, token_index)
-    );
-  `);
-
-  db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)').run(
-    1,
-    'song-sym',
-    1.0,
-    'はい♪(。'
-  );
-  const insertToken = db.prepare(
-    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  );
-  const push = (index: number, surface: string, reading: string, base: string, pos: string): void => {
-    insertToken.run(1, index, surface, reading, base, pos, 'ja');
-  };
-  // 实词白名单会放过的符号：名詞-サ変接続（Lindera unk.def 兜底词性）
-  push(0, '(', '(', '(', '名詞-サ変接続');
-  push(1, '(', '(', '(', '名詞-サ変接続');
-  push(2, '(', '(', '(', '名詞-サ変接続');
-  push(3, '♪', '♪', '♪', '名詞-サ変接続');
-  push(4, '♪', '♪', '♪', '名詞-サ変接続');
-  // 词性本就是记号类的符号
-  push(5, '：', '：', '：', '記号-一般');
-  push(6, '。', '。', '。', '記号-句点');
-  push(7, 'ー', 'ー', 'ー', '名詞-一般');
-  // 真实歌词词条
-  push(8, '愛', 'あい', '愛', '名詞-一般');
-  push(9, '愛', 'あい', '愛', '名詞-一般');
-  push(10, '走る', 'はしる', '走る', '動詞-自立');
-
-  db.close();
-}
-
-async function withSymbolDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'okashi-word-stats-sym-'));
-  const dbPath = path.join(dir, 'stats.sqlite');
-  try {
-    setupSymbolDb(dbPath);
-    const service = new SqliteSearchService({ dbPath });
-    await run(service);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-test('wordStats: 存量库标点 token 不计入（实词榜与全部口径都不出现）', () =>
-  withSymbolDb(async (service) => {
-    const content = await service.wordStats({ posFilter: 'content' });
+test('曲库范围：initial 同时筛选列表与 totals', () =>
+  withLibraryDb(async (service) => {
+    const result = await service.wordStats({ initial: 'あ' });
+    assert.equal(result.totalSongs, 2);
+    assert.equal(result.totalCount, 4);
+    assert.equal(result.totalWords, 1);
+    assert.equal(result.matchedWords, 1);
     assert.deepEqual(
-      content.entries.map((entry) => entry.word),
-      ['愛', '走る'],
-      '标点（含被标成 名詞-サ変接続 的 ASCII 符号）不得进入实词榜'
-    );
-    assert.equal(content.totalCount, 3, '分母只含真实歌词文字');
-    assert.equal(content.totalWords, 2);
-
-    const all = await service.wordStats({ posFilter: 'all' });
-    assert.deepEqual(
-      all.entries.map((entry) => entry.word),
-      ['愛', '走る'],
-      '「全部」口径只放开虚词，标点在任何口径下都不计入'
-    );
-    assert.equal(all.totalCount, 3);
-    assert.equal(all.totalWords, 2);
-
-    const noun = await service.wordStats({ posFilter: 'noun' });
-    assert.deepEqual(
-      noun.entries.map((entry) => entry.word),
+      result.entries.map((entry) => entry.word),
       ['愛']
     );
-    assert.equal(noun.totalCount, 2);
+
+    const none = await service.wordStats({ initial: 'か' });
+    assert.equal(none.totalSongs, 0);
+    assert.equal(none.totalCount, 0);
+    assert.equal(none.totalWords, 0);
+    assert.equal(none.matchedWords, 0);
+    assert.deepEqual(none.entries, []);
   }));
+
+test('曲库范围：posFilter 选用对应口径的物化词表与汇总', () =>
+  withLibraryDb(async (service) => {
+    const noun = await service.wordStats({ posFilter: 'noun' });
+    assert.equal(noun.totalCount, 8);
+    assert.equal(noun.totalWords, 3);
+    assert.equal(noun.entries.find((entry) => entry.word === 'する')?.tokenCount, 1);
+
+    const verb = await service.wordStats({ posFilter: 'verb' });
+    assert.deepEqual(
+      verb.entries.map((entry) => [entry.word, entry.tokenCount]),
+      [['する', 2]]
+    );
+
+    const all = await service.wordStats({ posFilter: 'all' });
+    assert.equal(all.totalCount, 14);
+    assert.equal(all.totalWords, 6);
+    assert.ok(all.entries.some((entry) => entry.word === 'の'));
+  }));
+
+test('曲库范围：singleOnly 只筛列表，不改变汇总与占比分母', () =>
+  withLibraryDb(async (service) => {
+    const result = await service.wordStats({ singleOnly: true });
+    assert.equal(result.totalSongs, 3, 'singleOnly 不得改变 totalSongs');
+    assert.equal(result.totalCount, 13, 'singleOnly 不得改变 totalCount');
+    assert.equal(result.totalWords, 5, 'singleOnly 不得改变 totalWords');
+    assert.equal(result.matchedWords, 1, 'matchedWords 应用全部筛选');
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.word, entry.tokenCount]),
+      [['ゆっくり', 1]]
+    );
+
+    const withInitial = await service.wordStats({ initial: 'あ', singleOnly: true });
+    assert.equal(withInitial.totalCount, 4, 'initial 汇总忽略 singleOnly');
+    assert.equal(withInitial.matchedWords, 0);
+    assert.deepEqual(withInitial.entries, []);
+  }));
+
+test('曲库范围：默认分页 500 条', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-word-stats-page-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    const db = createWordStatsDb(dbPath);
+    try {
+      insertMeta(db);
+      const rows = Array.from({ length: 600 }, (_, index) => ({
+        posFilter: 'content',
+        baseForm: `word-${String(index).padStart(3, '0')}`,
+        pos: '名詞',
+        reading: `わーど${index}`,
+        initial: 'わ',
+        songCount: 1,
+        tokenCount: 600 - index
+      }));
+      insertLibrary(db, rows);
+      insertTotals(db, [
+        { posFilter: 'content', initial: '', totalSongs: 1, totalCount: 180300, totalWords: 600 },
+        { posFilter: 'content', initial: 'わ', totalSongs: 1, totalCount: 180300, totalWords: 600 }
+      ]);
+    } finally {
+      db.close();
+    }
+
+    const result = await new SqliteSearchService({ dbPath }).wordStats();
+    assert.equal(result.entries.length, 500);
+    assert.equal(result.matchedWords, 600);
+    assert.equal(result.hasMore, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('播放队列：只读 by_song 并在 JS 聚合众数/歌曲并集/首字', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-word-stats-playlist-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    const db = createWordStatsDb(dbPath);
+    try {
+      insertMeta(db);
+      insertBySong(db, [
+        { songId: 'song-a', baseForm: '愛', pos: '名詞', reading: 'あい', tokenCount: 2 },
+        { songId: 'song-a', baseForm: '愛', pos: '名詞', reading: 'かなた', tokenCount: 1 },
+        { songId: 'song-a', baseForm: 'する', pos: '動詞', reading: 'する', tokenCount: 2 },
+        { songId: 'song-a', baseForm: 'する', pos: '名詞', reading: 'すれ', tokenCount: 1 },
+        { songId: 'song-b', baseForm: '愛', pos: '名詞', reading: 'あい', tokenCount: 1 },
+        { songId: 'song-b', baseForm: 'ゆっくり', pos: '副詞', reading: 'ゆっくり', tokenCount: 1 },
+        { songId: 'song-c', baseForm: '空', pos: '名詞', reading: 'そら', tokenCount: 9 }
+      ]);
+    } finally {
+      db.close();
+    }
+
+    const service = new SqliteSearchService({ dbPath });
+    const result = await service.wordStats({ songIds: ['song-a', 'song-b'] });
+    assert.equal(result.totalSongs, 2);
+    assert.equal(result.totalCount, 8);
+    assert.equal(result.totalWords, 3);
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount, entry.reading, entry.pos]),
+      [
+        ['愛', 2, 4, 'あい', '名詞'],
+        ['する', 1, 3, 'する', '動詞'],
+        ['ゆっくり', 1, 1, 'ゆっくり', '副詞']
+      ]
+    );
+
+    const initial = await service.wordStats({ songIds: ['song-a', 'song-b'], initial: 'あ' });
+    assert.equal(initial.totalSongs, 2);
+    assert.equal(initial.totalCount, 4);
+    assert.equal(initial.totalWords, 1);
+    assert.deepEqual(
+      initial.entries.map((entry) => entry.word),
+      ['愛']
+    );
+
+    const single = await service.wordStats({ songIds: ['song-a', 'song-b'], singleOnly: true });
+    assert.equal(single.totalCount, 8, 'singleOnly 不改变队列汇总');
+    assert.equal(single.totalWords, 3);
+    assert.equal(single.matchedWords, 1);
+    assert.deepEqual(
+      single.entries.map((entry) => entry.word),
+      ['ゆっくり']
+    );
+
+    const verb = await service.wordStats({ songIds: ['song-a', 'song-b'], posFilter: 'verb' });
+    assert.equal(verb.totalCount, 2);
+    assert.deepEqual(
+      verb.entries.map((entry) => [entry.word, entry.tokenCount]),
+      [['する', 2]]
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('当前歌曲：单个 songId 走同一 by_song 聚合路径', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-word-stats-media-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    const db = createWordStatsDb(dbPath);
+    try {
+      insertMeta(db);
+      insertBySong(db, [
+        { songId: 'song-a', baseForm: '愛', pos: '名詞', reading: 'あい', tokenCount: 2 },
+        { songId: 'song-a', baseForm: '愛', pos: '名詞', reading: 'かなた', tokenCount: 2 },
+        { songId: 'song-a', baseForm: 'する', pos: '動詞', reading: 'する', tokenCount: 3 },
+        { songId: 'song-b', baseForm: '愛', pos: '名詞', reading: 'あい', tokenCount: 9 }
+      ]);
+    } finally {
+      db.close();
+    }
+
+    const result = await new SqliteSearchService({ dbPath }).wordStats({ songIds: ['song-a'] });
+    assert.equal(result.totalSongs, 1);
+    assert.equal(result.totalCount, 7);
+    assert.equal(result.totalWords, 2);
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount, entry.reading]),
+      [
+        ['愛', 1, 4, 'あい'],
+        ['する', 1, 3, 'する']
+      ]
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('播放队列：500 首聚合保持精确歌曲数', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-word-stats-queue-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    const db = createWordStatsDb(dbPath);
+    try {
+      insertMeta(db);
+      const songIds = Array.from({ length: 500 }, (_, index) => `song-${index}`);
+      insertBySong(
+        db,
+        songIds.map((songId) => ({
+          songId,
+          baseForm: '単語',
+          pos: '名詞',
+          reading: 'たんご',
+          tokenCount: 1
+        }))
+      );
+    } finally {
+      db.close();
+    }
+
+    const result = await new SqliteSearchService({ dbPath }).wordStats({ songIds: songIdsOf(500) });
+    assert.equal(result.totalSongs, 500);
+    assert.equal(result.totalCount, 500);
+    assert.equal(result.totalWords, 1);
+    assert.deepEqual(
+      result.entries.map((entry) => [entry.word, entry.songCount, entry.tokenCount]),
+      [['単語', 500, 500]]
+    );
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+function songIdsOf(count: number): string[] {
+  return Array.from({ length: count }, (_, index) => `song-${index}`);
+}
+
+test('曲库范围：只有 lyric_tokens 的旧库不会触发实时聚合', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-word-stats-derived-only-'));
+  const dbPath = path.join(dir, 'stats.sqlite');
+  try {
+    const db = createWordStatsDb(dbPath);
+    try {
+      insertMeta(db);
+      db.exec(`
+        CREATE TABLE song_lyrics (
+          id INTEGER PRIMARY KEY,
+          song_id TEXT NOT NULL,
+          timestamp REAL NOT NULL,
+          original_text TEXT NOT NULL
+        );
+        CREATE TABLE lyric_tokens (
+          lyric_id INTEGER NOT NULL,
+          token_index INTEGER NOT NULL,
+          surface TEXT NOT NULL,
+          reading TEXT,
+          base_form TEXT NOT NULL,
+          pos TEXT,
+          lang TEXT NOT NULL DEFAULT 'ja',
+          PRIMARY KEY (lyric_id, token_index)
+        );
+        INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (1, 'song-a', 1, '愛');
+        INSERT INTO lyric_tokens VALUES (1, 0, '愛', 'あい', '愛', '名詞', 'ja');
+      `);
+    } finally {
+      db.close();
+    }
+
+    const result = await new SqliteSearchService({ dbPath }).wordStats();
+    assert.deepEqual(result.entries, []);
+    assert.equal(result.totalWords, 0);
+    assert.equal(result.totalCount, 0);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

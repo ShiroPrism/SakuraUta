@@ -31,7 +31,7 @@ export const SIDEBAR_ITEMS: SidebarItem[] = [
   { id: 'folders', label: '文件夹', icon: FolderTree },
   // 在线歌单是外部内容唯一的顶层入口（ADR-0046）；其余是学习/分析视图，设置收尾。
   { id: 'playlists', label: '在线歌单', icon: ListMusic },
-  { id: 'word-stats', label: '歌词统计', icon: ChartColumn },
+  { id: 'word-stats', label: '词频统计', icon: ChartColumn },
   { id: 'tokenize', label: '分词', icon: ScanText },
   { id: 'settings', label: '设置', icon: Settings }
 ];

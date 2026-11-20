@@ -63,17 +63,6 @@ export class ApiError extends Error {
   }
 }
 
-function buildQuery(params: Record<string, string | number | undefined>): string {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === '') {
-      continue;
-    }
-    search.set(key, String(value));
-  }
-  return search.toString();
-}
-
 /** 错误体是 best-effort：不是所有非 2xx 都带 JSON，读不到就当没有文案。 */
 async function readErrorDetail(response: Response): Promise<string | null> {
   try {
@@ -89,11 +78,8 @@ async function request<T>(path: string, label: string, init?: RequestInit): Prom
   try {
     response = await fetch(`${API_BASE}${path}`, init);
   } catch (error) {
-    // 浏览器对“请求行过长 / 连接被断开”只给一个模糊的 `Failed to fetch`，
-    // 用户无法据此行动。把这一层翻译成可读文案；网络真故障仍保留原始信息。
-    const overflow = path.startsWith('/api/word-stats') && path.length > 64 * 1024;
-    if (error instanceof TypeError && (/failed to fetch/i.test(error.message) || overflow)) {
-      throw new ApiError(`${label}失败：请求过大或连接被中断`, 0);
+    if (error instanceof TypeError && /failed to fetch/i.test(error.message)) {
+      throw new ApiError(`${label}失败：连接被中断`, 0);
     }
     throw error;
   }
@@ -163,6 +149,8 @@ export interface SearchWordStatsQuery {
   scope: WordStatsScope;
   pos: WordStatsPosFilter;
   sort?: WordStatsSort;
+  initial?: string;
+  singleOnly?: boolean;
   songIds?: string[];
   songId?: string;
   limit?: number;
@@ -180,36 +168,20 @@ export const apiClient = {
     return request<SearchApiResponse>(`/api/search?${params.toString()}`, '搜索请求');
   },
 
-  /** 歌词词频统计（ADR-0013）：口径与整形见 `main/handlers/queryHandlers.ts`。 */
+  /** 词频统计（ADR-0013 / ADR-0071）：POST-only，动态集合也只走请求体。 */
   wordStats(query: SearchWordStatsQuery): Promise<WordStatsApiResponse> {
-    // playlist 的 songIds 是用户队列的全量快照，长度可到十几万字符；放进 query
-    // 会超过 HTTP 请求行上限并被浏览器报成“Failed to fetch”。动态集合走请求体。
-    if (query.scope === 'playlist') {
-      return request<WordStatsApiResponse>(
-        '/api/word-stats',
-        '词频统计请求',
-        sendInit('POST', {
-          lang: query.lang,
-          scope: query.scope,
-          pos: query.pos,
-          sort: query.sort,
-          songIds: query.songIds,
-          limit: query.limit,
-          offset: query.offset
-        })
-      );
-    }
-    const qs = buildQuery({
+    return apiPost<WordStatsApiResponse>('/api/word-stats', '词频统计请求', {
       lang: query.lang,
       scope: query.scope,
       pos: query.pos,
       sort: query.sort,
-      songIds: query.songIds && query.songIds.length > 0 ? query.songIds.join(',') : undefined,
+      initial: query.initial,
+      singleOnly: query.singleOnly,
+      songIds: query.songIds,
       songId: query.songId,
       limit: query.limit,
       offset: query.offset
     });
-    return request<WordStatsApiResponse>(`/api/word-stats?${qs}`, '词频统计请求');
   },
 
   /**

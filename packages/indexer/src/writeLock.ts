@@ -43,7 +43,8 @@ export type IndexWriteMode =
   // 远程曲目目录与投影（ADR-0042）：remote-sync = 歌单/曲目/落定写入；remote-project = 歌词投影。
   | 'remote-sync'
   | 'remote-project'
-  | 'webdav-connection-remove';
+  | 'webdav-connection-remove'
+  | 'word-stats';
 
 /** 锁文件内容（一次性写入后关闭句柄；`nonce` 是本次持有期的随机指纹）。 */
 export interface IndexLockRecord {

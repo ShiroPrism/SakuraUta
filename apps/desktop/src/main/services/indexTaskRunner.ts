@@ -3,7 +3,7 @@
  *
  * 契约：
  * - 族内**同一时刻至多一个**任务（index / rebuild / backfill-durations / enrich-tokens /
- *   import-online / reproject）；⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。
+ *   import-online / reproject / word-stats）；⚠️ 本条互斥是**进程内**的（`currentTask` 是模块级变量）。
  *   跨进程那一层（桌面端 vs CLI、多个进程指向同一 dbPath）由 `@okashi/indexer` 的索引库写锁负责，
  *   两层不是冗余（ADR-0038 决策 1 的 2026-10-03 修订注记；事故见 change-log/0.39.2.md）；
  * - `startIndexTask` 返回句柄 `{ runId, kind, startedAt, cancel(), done }`；
@@ -64,7 +64,7 @@ export function getCurrentIndexTask(): { kind: IndexWorkerMode; runId: string; s
   return currentTask ? { kind: currentTask.kind, runId: currentTask.runId, startedAt: currentTask.startedAt } : null;
 }
 
-const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['backfill', 'enrich', 'reproject']);
+const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['backfill', 'enrich', 'reproject', 'word-stats']);
 /** 「重写级」任务：与 index/rebuild 同类（可抢 light；被 index/rebuild 抢先）。 */
 const REMOTE_HEAVY_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['import-online']);
 

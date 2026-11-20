@@ -74,6 +74,7 @@ test('parseLrcWithStats：纯空内容零行零错', () => {
   assert.equal(result.lines.length, 0);
   assert.equal(result.invalidLineCount, 0);
   assert.equal(result.creditLineCount, 0);
+  assert.equal(result.titleLineCount, 0);
 });
 
 test('isCreditLine：词曲编曲等署名行命中（含半角冒号与空格写法）', () => {
@@ -127,4 +128,60 @@ test('parseLrcWithStats：署名行整行排除并单独计数（真歌词行保
     ['閃光 - [Alexandros]', 'Blinding lights are fading out from the night', '曲がり角で君を見た']
   );
   assert.equal(result.invalidLineCount, 0, '署名行不是非法行');
+});
+
+test('parseLrcWithStats：排除首部「标题 - 艺人」行并单独计数', () => {
+  for (const [songId, header] of [
+    ['LiSA - ADAMAS', '[00:00.76]ADAMAS (《刀剑神域 Ⅲ》TV动画片头曲) - LiSA (織部里沙)'],
+    ['前田愛 - keep on', '[00:00.45]Keep on　－　日本ACG'],
+    [
+      '水木一郎; ボイジャー (voyager) - GO AHEAD~すすめ!ウルトラマンゼロ~',
+      '[00:00.00]GO AHEAD~すすめ!ウルトラマンゼロ~ - ボイジャー (voyager)/水木一郎 (みずき いちろう)'
+    ]
+  ] as const) {
+    const result = parseLrcWithStats([header, '[00:03.00]本当の歌詞'].join('\n'), songId);
+    assert.equal(result.titleLineCount, 1, `${header} 应被排除`);
+    assert.deepEqual(
+      result.lines.map((line) => line.rawText),
+      ['本当の歌詞']
+    );
+  }
+});
+
+test('parseLrcWithStats：标题行支持全角/en/em dash 与 songId 目录前缀', () => {
+  for (const header of ['[00:00.10]ADAMAS－LiSA', '[00:00.10]ADAMAS – LiSA', '[00:00.10]ADAMAS—LiSA']) {
+    const result = parseLrcWithStats([header, '[00:04.00]夜明け'].join('\n'), 'Albums/LiSA - ADAMAS');
+    assert.equal(result.titleLineCount, 1, `${header} 应被排除`);
+    assert.deepEqual(
+      result.lines.map((line) => line.rawText),
+      ['夜明け']
+    );
+  }
+});
+
+test('parseLrcWithStats：12 秒后的同形文本保留为歌词', () => {
+  const result = parseLrcWithStats(['[00:12.00]ADAMAS - LiSA', '[00:15.00]夜明け'].join('\n'), 'LiSA - ADAMAS');
+  assert.equal(result.titleLineCount, 0);
+  assert.deepEqual(
+    result.lines.map((line) => line.rawText),
+    ['ADAMAS - LiSA', '夜明け']
+  );
+});
+
+test('parseLrcWithStats：普通首句与 songId 无匹配时不误删', () => {
+  const result = parseLrcWithStats(['[00:00.40]光 - 影', '[00:03.00]本当の歌詞'].join('\n'), 'LiSA - ADAMAS');
+  assert.equal(result.titleLineCount, 0);
+  assert.deepEqual(
+    result.lines.map((line) => line.rawText),
+    ['光 - 影', '本当の歌詞']
+  );
+});
+
+test('parseLrcWithStats：只有标题候选行时不清空歌词', () => {
+  const result = parseLrcWithStats('[00:00.20]ADAMAS - LiSA', 'LiSA - ADAMAS');
+  assert.equal(result.titleLineCount, 0);
+  assert.deepEqual(
+    result.lines.map((line) => line.rawText),
+    ['ADAMAS - LiSA']
+  );
 });

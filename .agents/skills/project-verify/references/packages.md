@@ -12,6 +12,16 @@
 - 跨语言/汉字搜索改动同样由 `pnpm check:search-recall` 覆盖（人类可读摘要：`梦 → 夢`、`铁 / 鐵 → 鉄`、`愛 / 風`，ADR-0009）；桌面端另需确认日语汉字查询的 token 展示为日语词性/读音。
 - `lyric-parser` / `indexer` 字幕侧改动：跑 `pnpm check:subtitle-pairing`（合成夹具模式，环境无关）与 `pnpm check:subtitle-role-audit`（默认合成；真实样本用 `node --import tsx tests/check-subtitle-role-audit.mjs --root <dir>`，判据是 `failed=0` 且 `textZero=0`），并守 ADR-0029 / ADR-0066 口径 —— `Comment`/`Sign`/`Ruby`/`Note`/`Cmt`/`Name=Credit`/`Actor=Credit` 全排除、`Format:` 字段顺序无关、`Text` 中间/别名可定位、清洗后无 `{` 与字面 `\N`、UTF-8/UTF-16 BOM/GB18030 可解码、`Dial-CH` 等中文词元判译文、同一事件 `日文\N中文` 可拆、不同未知样式不合并、SRT 无 BOM 且多行 cue 合并、一份视频多份字幕首选序 `ja` > `scjp` > `tcjp` > `chs` > `cht` > 无后缀、语言后缀**只剥一层**（`show.5` / `show.720p` 不得误剥）。
 - 歌词文字判定 / 词频统计口径改动（ADR-0017 / ADR-0064）：标点不入榜（`(` `)` `♪` `ー` `々` 不出现在实词榜与「全部」口径）与署名行不入库（`词：`/`曲：`/`编曲：` 行不进 `song_lyrics`）必须同时回归。`wordStats` 的 `lang` 必须参数化：日语口径不变；英语默认实词 = `NOUN / PROPN / VERB / ADJ / ADV`，排除 `PRON / NUM`，`reading` / `romaji` 为空，英语与日语榜单不串。
+- 词频统计物化 / 首字 / 单次词（ADR-0071）：`packages/core` 的
+  `normalizeWordStatsInitial` 必须覆盖 が→か、ぱ→は、ゃ→や、っ→つ、ゔ→う、片假名→平假名，
+  且 き≠か、く≠か（46 音各自独立）；`posMatchesWordStatsFilter` 与旧 SQL LIKE 口径逐位一致。
+  `isWordStatsWordForLanguage` 必须覆盖日语/英语/纯数字/混排词边界，且不改变
+  `isLyricToken`；`lyric-parser` 要覆盖标题行窄匹配、2.5s 时间边界与「只有标题行不清空歌词」。
+  `packages/indexer` 的派生表构建必须过滤标点/unknown/空 base_form、六档 pos_filter 计数正确、
+  totals 的 total_songs 是歌曲并集而非 song_count 相加、重复构建幂等。
+  `packages/search` 的 library 走 totals+library，playlist/media 走 by_song；
+  `singleOnly` 只影响列表与 `matchedWords`，不改变 totalSongs/totalCount/totalWords；
+  meta 缺失抛 `SearchQueryError('not_ready')`。至少跑 core/indexer/search 包测试。
 - 分词词典字段映射 / 词性口径改动（ADR-0008/0020）：ipadic 逐字段零变化（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading`）；换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；`形状詞` 类な-形容词仍进实词口径；标点在上述口径下仍不入榜。
 - 改 enrich 语言可用性（`SqliteIndexerOptions.availableLanguages` / `inspectInstalledLanguages`）：缺词典语言的行不得分析、不得写 `line_token_cache`、不得写 token；en 无词典资产、恒可用；`route === null` 的纯符号行不进入 enrich；ja / zh 各按选中词典 id 探测，ko 固定 `ko-dic`（ADR-0057 / ADR-0063）；zh / ko / en 行不得写 `pos='unknown'` 的兜底 token；`pnpm --filter @okashi/indexer test` 必须绿。
 - 改英语分析器 / 索引（ADR-0063）：`pnpm --filter @okashi/nlp test` 覆盖不规则屈折、clitic、歧义词、UPOS 与 query candidates；临时夹具必须有 `lang='en'` 的 `lyric_tokens`，缓存键含独立英语 engine id `wink-en-v1`；重建后英语 token 不依赖 enrich 重跑。`pnpm --filter @okashi/indexer test` 必须绿。

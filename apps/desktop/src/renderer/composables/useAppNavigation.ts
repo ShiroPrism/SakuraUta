@@ -16,7 +16,7 @@ const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   library: '歌曲库',
   folders: '文件夹',
   playlists: '在线歌单',
-  'word-stats': '歌词统计',
+  'word-stats': '词频统计',
   tokenize: '分词',
   settings: '设置'
 };

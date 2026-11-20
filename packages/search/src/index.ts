@@ -1,9 +1,10 @@
 import Database from 'better-sqlite3';
 import {
   INDEXED_NLP_LANGUAGES,
-  WORD_STATS_POS_HEADS,
+  WORD_STATS_SCHEMA_VERSION,
   classifyStoredLyricLines,
-  isLyricToken,
+  normalizeWordStatsInitial,
+  posMatchesWordStatsFilter,
   type MediaKind,
   type RawMatchRange,
   type WordStatsLanguage
@@ -94,14 +95,15 @@ export type WordStatsSort = 'songCount' | 'tokenCount';
  * 无法区分「没有匹配」与「查询坏了」，而本仓已因这类静默降级踩过坑（见
  * `docs/glossary.md` 的「静默降级」与视频命名审计的「静默零命中」）。
  *
- * `code` 只分两类，够调用方决定怎么呈现即可，不做错误码体系：
+ * `code` 只分三类，够调用方决定怎么呈现即可，不做错误码体系：
  * - `db_unavailable`：打不开索引库（缺文件、损坏、权限）；
+ * - `not_ready`：派生统计表缺失或 schema 版本不符（ADR-0071，需要重建索引）；
  * - `sql_failed`：库能打开但查询失败。
  */
 export class SearchQueryError extends Error {
-  readonly code: 'db_unavailable' | 'sql_failed';
+  readonly code: 'db_unavailable' | 'not_ready' | 'sql_failed';
 
-  constructor(message: string, code: 'db_unavailable' | 'sql_failed') {
+  constructor(message: string, code: 'db_unavailable' | 'not_ready' | 'sql_failed') {
     super(message);
     this.name = 'SearchQueryError';
     this.code = code;
@@ -113,7 +115,11 @@ export interface WordStatsOptions {
   lang?: WordStatsLanguage;
   posFilter?: WordStatsPosFilter; // 默认 'content'
   songIds?: string[]; // 提供时只统计这些歌（播放列表范围）
-  limit?: number; // 默认 200，0/负数 = 不限
+  /** 首字筛选；缺省/空串 = 全部。合法值由调用方校验，service 只按值过滤。 */
+  initial?: string;
+  /** 只显示出现 1 次的词；不改变 totalSongs / totalCount / totalWords。 */
+  singleOnly?: boolean;
+  limit?: number; // 默认 500，0/负数 = 不限
   offset?: number; // 分页起点（仅在 limit > 0 时生效）
   sort?: WordStatsSort; // 默认 'songCount'
 }
@@ -125,16 +131,81 @@ export interface WordStatEntry {
   pos: string; // 众数词性（日语原始 IPADIC 串 / 英语 UPOS）
   songCount: number; // 包含该词典形的不同 song_id 数
   tokenCount: number; // 该词典形的 token 出现次数
-  /** @deprecated 兼容旧调用方；新代码只读 `tokenCount`。 */
-  count: number;
 }
 
 export interface WordStatsResult {
   entries: WordStatEntry[];
   totalSongs: number; // 当前口径下去重后的 song_id 数（不受 limit 影响）
   totalCount: number; // 当前口径下全部计入 token 数（占比分母，不受 limit 影响）
-  totalWords: number; // 去重词典形总数（同口径）
+  totalWords: number; // 去重词典形总数（同口径，忽略 singleOnly）
+  matchedWords: number; // 应用 initial + singleOnly 后的词数
   hasMore: boolean; // 分页：当前页之后是否还有条目
+}
+
+interface WordStatsLibraryRow {
+  base_form: string;
+  pos: string;
+  reading: string;
+  song_count: number | bigint;
+  token_count: number | bigint;
+}
+
+interface WordStatsBySongRow {
+  song_id: string;
+  base_form: string;
+  pos: string;
+  reading: string;
+  token_count: number | bigint;
+}
+
+interface WordStatsTotalsRow {
+  total_songs: number | bigint;
+  total_count: number | bigint;
+  total_words: number | bigint;
+}
+
+function toCount(value: number | bigint | null | undefined): number {
+  const count = Number(value ?? 0);
+  return Number.isFinite(count) && count > 0 ? count : 0;
+}
+
+function readWordStatsSchemaVersion(db: Database.Database): number | null {
+  const table = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'word_stats_meta'").get() as
+    { name?: string } | undefined;
+  if (!table) {
+    return null;
+  }
+  const row = db.prepare('SELECT schema_version FROM word_stats_meta WHERE id = 1').get() as
+    { schema_version: number | bigint } | undefined;
+  if (!row) {
+    return null;
+  }
+  const version = Number(row.schema_version);
+  return Number.isInteger(version) ? version : null;
+}
+
+function pickModal(counts: Map<string, number>): string {
+  let modal = '';
+  let modalCount = -1;
+  for (const [value, valueCount] of counts) {
+    if (valueCount > modalCount) {
+      modal = value;
+      modalCount = valueCount;
+    }
+  }
+  return modal;
+}
+
+function compareWordStatsEntries(left: WordStatEntry, right: WordStatEntry, sort: WordStatsSort): number {
+  const primary = sort === 'tokenCount' ? 'tokenCount' : 'songCount';
+  const secondary = primary === 'songCount' ? 'tokenCount' : 'songCount';
+  if (left[primary] !== right[primary]) {
+    return right[primary] - left[primary];
+  }
+  if (left[secondary] !== right[secondary]) {
+    return right[secondary] - left[secondary];
+  }
+  return left.word < right.word ? -1 : left.word > right.word ? 1 : 0;
 }
 
 export interface SqliteSearchServiceOptions {
@@ -859,50 +930,25 @@ export class SqliteSearchService implements SearchService {
   }
 
   /**
-   * posFilter → lyric_tokens.pos 前缀条件，按语言取 `@okashi/core` 的单一口径。
+   * 歌词词频统计（ADR-0013 / ADR-0071）：只读索引器构建的派生表。
    *
-   * 日语前缀集合覆盖 IPADIC / UniDic / SudachiDict；英语使用 UPOS。
-   * 口径若在前后端各写一份，就会出现「统计漏词但界面还能显示」这类静默不一致。
-   */
-  private static readonly WORD_STATS_POS_CONDITIONS: Record<
-    WordStatsLanguage,
-    Record<Exclude<WordStatsPosFilter, 'all'>, string>
-  > = (() => {
-    const filters = ['content', 'noun', 'verb', 'adjective', 'adverb'] as const;
-    const build = (language: WordStatsLanguage): Record<Exclude<WordStatsPosFilter, 'all'>, string> => {
-      const heads = WORD_STATS_POS_HEADS[language];
-      const like = (values: readonly string[]): string =>
-        `(${values.map((value) => `lt.pos LIKE '${value}%'`).join(' OR ')})`;
-      return Object.fromEntries(filters.map((filter) => [filter, like(heads[filter])])) as Record<
-        Exclude<WordStatsPosFilter, 'all'>,
-        string
-      >;
-    };
-    return {
-      ja: build('ja'),
-      en: build('en')
-    };
-  })();
-
-  /**
-   * 歌词词频统计（ADR-0013）：按词典形聚合 lyric_tokens 的出现次数。
+   * - 曲库范围：`word_stats_totals` + `word_stats_library`；
+   * - 播放队列/当前歌曲：`word_stats_by_song` 在 JS 内按词聚合（词性前缀走 core 的
+   *   `posMatchesWordStatsFilter`，不复制 LIKE 口径）。
    *
-   * 口径：仅计当前 lang、pos != 'unknown'（兜底 token）、非空 base_form，
-   * 且通过歌词文字判定（ADR-0017）的 token——标点/符号/空格在任何口径下都不计入，
-   * 「全部」口径只放开虚词。
-   * posFilter 默认 'content'（日语名/動/形容/副詞；英语 NOUN/PROPN/VERB/ADJ/ADV）。
-   * SQL 按 (base_form, pos, reading)
-   * 组合分组，JS 内归并出每个词典形的总次数与众数 pos/reading（平票取先出现者，稳定）。
-   * 查询失败抛 `SearchQueryError`（C6）：不再静默降级为空结果。
+   * `initial` 与 `singleOnly` 只影响列表与 `matchedWords`；`totalSongs` / `totalCount` /
+   * `totalWords` 始终是当前 lang + pos + initial 的汇总，忽略 `singleOnly`。
+   * 派生表缺失或版本不符抛 `SearchQueryError('not_ready')`，不回退到 `lyric_tokens`。
    */
   async wordStats(options?: WordStatsOptions): Promise<WordStatsResult> {
     const lang: WordStatsLanguage = options?.lang === 'en' ? 'en' : 'ja';
     const posFilter: WordStatsPosFilter = options?.posFilter ?? 'content';
     const sort: WordStatsSort = options?.sort === 'tokenCount' ? 'tokenCount' : 'songCount';
+    const initial = typeof options?.initial === 'string' ? options.initial.trim() : '';
+    const singleOnly = options?.singleOnly === true;
     const songIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
 
-    // limit：未提供默认 200；0/负数 = 不限
-    let effectiveLimit = 200;
+    let effectiveLimit = 500;
     if (typeof options?.limit === 'number' && Number.isFinite(options.limit)) {
       effectiveLimit = options.limit > 0 ? Math.floor(options.limit) : 0;
     }
@@ -920,126 +966,25 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const whereClauses = ['lt.lang = ?', "lt.pos != 'unknown'", "lt.base_form != ''"];
-      if (posFilter !== 'all') {
-        whereClauses.push(SqliteSearchService.WORD_STATS_POS_CONDITIONS[lang][posFilter]);
-      }
-      if (songIds.length > 0) {
-        whereClauses.push(`sl.song_id IN (${songIds.map(() => '?').join(', ')})`);
+      if (readWordStatsSchemaVersion(db) !== WORD_STATS_SCHEMA_VERSION) {
+        throw new SearchQueryError('词频统计尚未准备好，请先重建索引', 'not_ready');
       }
 
-      const rows = db
-        .prepare(
-          `
-            SELECT
-              lt.base_form,
-              lt.pos,
-              COALESCE(NULLIF(lt.reading, '*'), lt.surface) AS reading,
-              sl.song_id,
-              COUNT(*) AS c
-            FROM lyric_tokens lt
-            JOIN song_lyrics sl ON sl.id = lt.lyric_id
-            WHERE ${whereClauses.join(' AND ')}
-            GROUP BY lt.base_form, lt.pos, reading, sl.song_id
-          `
-        )
-        .all(lang, ...songIds) as Array<{
-        base_form: string;
-        pos: string | null;
-        reading: string | null;
-        song_id: string;
-        c: number | bigint;
-      }>;
-
-      interface WordAgg {
-        word: string;
-        songIds: Set<string>;
-        tokenCount: number;
-        posCounts: Map<string, number>;
-        readingCounts: Map<string, number>;
-      }
-
-      const byWord = new Map<string, WordAgg>();
-      const totalSongIds = new Set<string>();
-      let totalCount = 0;
-
-      for (const row of rows) {
-        const count = Number(row.c);
-        if (!Number.isFinite(count) || count <= 0) {
-          continue;
-        }
-        // ADR-0017：歌词文字判定兜底过滤。存量库（未重建）里仍存有标点 token，
-        // 其中 ASCII 符号带 IPADIC unk.def 兜底词性 名詞-サ変接続（实测「(」曾居实词榜第 2），
-        // 会被实词白名单放过，故在归并前用与入库同一判定挡下。
-        if (!isLyricToken({ base: row.base_form, pos: row.pos })) {
-          continue;
-        }
-        totalCount += count;
-        totalSongIds.add(row.song_id);
-
-        let agg = byWord.get(row.base_form);
-        if (!agg) {
-          agg = {
-            word: row.base_form,
-            songIds: new Set(),
-            tokenCount: 0,
-            posCounts: new Map(),
-            readingCounts: new Map()
-          };
-          byWord.set(row.base_form, agg);
-        }
-        agg.songIds.add(row.song_id);
-        agg.tokenCount += count;
-
-        const pos = row.pos ?? '';
-        agg.posCounts.set(pos, (agg.posCounts.get(pos) ?? 0) + count);
-        const reading = lang === 'en' ? '' : (row.reading ?? '');
-        agg.readingCounts.set(reading, (agg.readingCounts.get(reading) ?? 0) + count);
-      }
-
-      // 众数：取累计次数最大者；平票时保留先出现项（稳定）。
-      const pickModal = (counts: Map<string, number>): string => {
-        let modal = '';
-        let modalCount = -1;
-        for (const [value, valueCount] of counts) {
-          if (valueCount > modalCount) {
-            modal = value;
-            modalCount = valueCount;
-          }
-        }
-        return modal;
-      };
-
-      const merged = [...byWord.values()].map((agg): WordStatEntry => ({
+      const query = {
         lang,
-        word: agg.word,
-        reading: pickModal(agg.readingCounts),
-        pos: pickModal(agg.posCounts),
-        songCount: agg.songIds.size,
-        tokenCount: agg.tokenCount,
-        count: agg.tokenCount
-      }));
-
-      merged.sort((a, b) => {
-        const primary = sort === 'tokenCount' ? 'tokenCount' : 'songCount';
-        const secondary = primary === 'songCount' ? 'tokenCount' : 'songCount';
-        if (a[primary] !== b[primary]) {
-          return b[primary] - a[primary];
-        }
-        if (a[secondary] !== b[secondary]) {
-          return b[secondary] - a[secondary];
-        }
-        return a.word < b.word ? -1 : a.word > b.word ? 1 : 0;
-      });
-
-      return {
-        entries: effectiveLimit > 0 ? merged.slice(offset, offset + effectiveLimit) : merged,
-        totalSongs: totalSongIds.size,
-        totalCount,
-        totalWords: byWord.size,
-        hasMore: effectiveLimit > 0 ? offset + effectiveLimit < merged.length : false
+        posFilter,
+        sort,
+        initial,
+        singleOnly,
+        songIds,
+        limit: effectiveLimit,
+        offset
       };
+      return songIds.length > 0 ? this.queryScopedWordStats(db, query) : this.queryLibraryWordStats(db, query);
     } catch (error) {
+      if (error instanceof SearchQueryError) {
+        throw error;
+      }
       throw new SearchQueryError(
         `索引库查询失败：${error instanceof Error ? error.message : String(error)}`,
         'sql_failed'
@@ -1049,6 +994,185 @@ export class SqliteSearchService implements SearchService {
         db.close();
       }
     }
+  }
+
+  private queryLibraryWordStats(
+    db: Database.Database,
+    query: {
+      lang: WordStatsLanguage;
+      posFilter: WordStatsPosFilter;
+      sort: WordStatsSort;
+      initial: string;
+      singleOnly: boolean;
+      limit: number;
+      offset: number;
+    }
+  ): WordStatsResult {
+    const totals = db
+      .prepare(
+        `SELECT total_songs, total_count, total_words
+         FROM word_stats_totals
+         WHERE lang = ? AND pos_filter = ? AND initial = ?`
+      )
+      .get(query.lang, query.posFilter, query.initial) as WordStatsTotalsRow | undefined;
+    const totalSongs = toCount(totals?.total_songs);
+    const totalCount = toCount(totals?.total_count);
+    const totalWords = toCount(totals?.total_words);
+
+    const where = ['lang = ?', 'pos_filter = ?'];
+    const params: Array<string | number> = [query.lang, query.posFilter];
+    if (query.initial) {
+      where.push('initial = ?');
+      params.push(query.initial);
+    }
+    if (query.singleOnly) {
+      where.push('token_count = 1');
+    }
+    const filterSql = where.join(' AND ');
+
+    let matchedWords = totalWords;
+    if (query.singleOnly) {
+      const row = db.prepare(`SELECT COUNT(*) AS n FROM word_stats_library WHERE ${filterSql}`).get(...params) as {
+        n: number | bigint;
+      };
+      matchedWords = toCount(row.n);
+    }
+
+    const orderSql =
+      query.sort === 'tokenCount'
+        ? 'token_count DESC, song_count DESC, base_form ASC'
+        : 'song_count DESC, token_count DESC, base_form ASC';
+    const paginationSql = query.limit > 0 ? ' LIMIT ? OFFSET ?' : '';
+    const pageParams = query.limit > 0 ? [...params, query.limit, query.offset] : params;
+    const rows = db
+      .prepare(
+        `SELECT base_form, pos, reading, song_count, token_count
+         FROM word_stats_library
+         WHERE ${filterSql}
+         ORDER BY ${orderSql}${paginationSql}`
+      )
+      .all(...pageParams) as WordStatsLibraryRow[];
+
+    const entries = rows.map((row): WordStatEntry => ({
+      lang: query.lang,
+      word: row.base_form,
+      reading: row.reading,
+      pos: row.pos,
+      songCount: toCount(row.song_count),
+      tokenCount: toCount(row.token_count)
+    }));
+
+    return {
+      entries,
+      totalSongs,
+      totalCount,
+      totalWords,
+      matchedWords,
+      hasMore: query.limit > 0 ? query.offset + entries.length < matchedWords : false
+    };
+  }
+
+  private queryScopedWordStats(
+    db: Database.Database,
+    query: {
+      lang: WordStatsLanguage;
+      posFilter: WordStatsPosFilter;
+      sort: WordStatsSort;
+      initial: string;
+      singleOnly: boolean;
+      songIds: string[];
+      limit: number;
+      offset: number;
+    }
+  ): WordStatsResult {
+    interface ScopedWordAggregate {
+      word: string;
+      songIds: Set<string>;
+      tokenCount: number;
+      posCounts: Map<string, number>;
+      readingCounts: Map<string, number>;
+    }
+
+    const byWord = new Map<string, ScopedWordAggregate>();
+    const chunkSize = 900;
+    for (let index = 0; index < query.songIds.length; index += chunkSize) {
+      const chunk = query.songIds.slice(index, index + chunkSize);
+      const rows = db
+        .prepare(
+          `SELECT song_id, base_form, pos, reading, token_count
+           FROM word_stats_by_song
+           WHERE lang = ? AND song_id IN (${chunk.map(() => '?').join(', ')})
+           ORDER BY song_id, base_form, pos, reading`
+        )
+        .all(query.lang, ...chunk) as WordStatsBySongRow[];
+
+      for (const row of rows) {
+        if (!posMatchesWordStatsFilter(query.lang, row.pos, query.posFilter)) {
+          continue;
+        }
+        const tokenCount = toCount(row.token_count);
+        if (tokenCount <= 0) {
+          continue;
+        }
+        const reading = query.lang === 'en' ? '' : row.reading;
+        let aggregate = byWord.get(row.base_form);
+        if (!aggregate) {
+          aggregate = {
+            word: row.base_form,
+            songIds: new Set(),
+            tokenCount: 0,
+            posCounts: new Map(),
+            readingCounts: new Map()
+          };
+          byWord.set(row.base_form, aggregate);
+        }
+        aggregate.songIds.add(row.song_id);
+        aggregate.tokenCount += tokenCount;
+        aggregate.posCounts.set(row.pos, (aggregate.posCounts.get(row.pos) ?? 0) + tokenCount);
+        aggregate.readingCounts.set(reading, (aggregate.readingCounts.get(reading) ?? 0) + tokenCount);
+      }
+    }
+
+    const merged = [...byWord.values()]
+      .map((aggregate) => {
+        const reading = query.lang === 'en' ? '' : pickModal(aggregate.readingCounts);
+        return {
+          entry: {
+            lang: query.lang,
+            word: aggregate.word,
+            reading,
+            pos: pickModal(aggregate.posCounts),
+            songCount: aggregate.songIds.size,
+            tokenCount: aggregate.tokenCount
+          } satisfies WordStatEntry,
+          initial: normalizeWordStatsInitial(query.lang, aggregate.word, reading)
+        };
+      })
+      .filter((item) => !query.initial || item.initial === query.initial);
+
+    const totalSongIds = new Set<string>();
+    let totalCount = 0;
+    for (const item of merged) {
+      for (const songId of byWord.get(item.entry.word)?.songIds ?? []) {
+        totalSongIds.add(songId);
+      }
+      totalCount += item.entry.tokenCount;
+    }
+    const totalWords = merged.length;
+    const matchedWords = query.singleOnly ? merged.filter((item) => item.entry.tokenCount === 1).length : totalWords;
+    const entries = merged
+      .map((item) => item.entry)
+      .filter((entry) => !query.singleOnly || entry.tokenCount === 1)
+      .sort((left, right) => compareWordStatsEntries(left, right, query.sort));
+
+    return {
+      entries: query.limit > 0 ? entries.slice(query.offset, query.offset + query.limit) : entries,
+      totalSongs: totalSongIds.size,
+      totalCount,
+      totalWords,
+      matchedWords,
+      hasMore: query.limit > 0 ? query.offset + Math.min(entries.length, query.limit) < matchedWords : false
+    };
   }
 }
 

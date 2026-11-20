@@ -16,7 +16,13 @@
 import path from 'node:path';
 import { mkdir } from 'node:fs/promises';
 import { parentPort, workerData, type MessagePort } from 'node:worker_threads';
-import { SqliteIndexer, type IndexRunSummary, type WebDavScanConnection } from '@okashi/indexer';
+import {
+  SqliteIndexer,
+  rebuildWordStatsAtPath,
+  type IndexRunSummary,
+  type WebDavScanConnection,
+  type WordStatsBuildSummary
+} from '@okashi/indexer';
 import { WorkerAnalyzer, resolveDictPaths } from '@okashi/nlp';
 import {
   createLrclibClient,
@@ -30,7 +36,8 @@ import {
   type SourceFailureReason
 } from '@okashi/music-import';
 
-export type IndexWorkerMode = 'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject';
+export type IndexWorkerMode =
+  'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject' | 'word-stats';
 
 /** `backfill` 与 `enrich` 的计数摘要（形状与 `Indexer` 接口一致）。 */
 export type IndexCountsSummary =
@@ -60,7 +67,8 @@ export interface ReprojectSummary {
 }
 
 /** 任务完成时回传的摘要：`index` 是完整 `IndexRunSummary`，`rebuild` 无摘要。 */
-export type IndexTaskSummary = IndexRunSummary | IndexCountsSummary | OnlineImportSummary | ReprojectSummary;
+export type IndexTaskSummary =
+  IndexRunSummary | IndexCountsSummary | OnlineImportSummary | ReprojectSummary | WordStatsBuildSummary;
 
 export interface IndexWorkerRequest {
   runId: string;
@@ -435,6 +443,12 @@ async function run(): Promise<void> {
         runId: request.runId,
         summary: { projected: summary.projected, total: summary.total } satisfies ReprojectSummary
       });
+      return;
+    }
+
+    case 'word-stats': {
+      const summary = await rebuildWordStatsAtPath(request.dbPath);
+      post({ type: 'done', runId: request.runId, summary });
       return;
     }
   }

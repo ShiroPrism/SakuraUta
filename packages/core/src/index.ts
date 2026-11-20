@@ -109,6 +109,21 @@ export {
   type WordStatsPosKey
 } from './pos-taxonomy.js';
 
+// 词频统计的跨进程规则（ADR-0071）：首字归一 + 词性筛选 + 统计词语言归属。
+export {
+  WORD_STATS_EN_INITIALS,
+  WORD_STATS_JA_INITIALS,
+  WORD_STATS_OTHER_INITIAL,
+  WORD_STATS_SCHEMA_VERSION,
+  isWordStatsWordForLanguage,
+  normalizeWordStatsInitial,
+  posMatchesWordStatsFilter,
+  type WordStatsEnInitial,
+  type WordStatsInitial,
+  type WordStatsJaInitial,
+  type WordStatsPosFilter
+} from './word-stats.js';
+
 // 索引库 schema 标识符的迁移（ADR-0030 §3）：跨进程共享的持久化契约，单点实现
 export {
   LEGACY_SUBTITLE_TABLE,

@@ -37,7 +37,8 @@ export interface LanguageContext {
 export const SONG_PRIMARY_KANA_LINE_RATIO = 0.3;
 
 const RE_HIRAGANA = /[\u3040-\u309F]/;
-const RE_KATAKANA = /[\u30A0-\u30FF\u31F0-\u31FF\u30FC\uFF66-\uFF9D]/;
+// 只认假名字母；排除 ゠ ・ ー ヽ ヾ（及半角长音符 ｰ），这些标点本身不能把拉丁行路由到 ja。
+const RE_KATAKANA = /[\u30A1-\u30FA\u30FF\u31F0-\u31FF\uFF66-\uFF6F\uFF71-\uFF9D]/;
 const RE_HANGUL = /[\uAC00-\uD7AF\u1100-\u11FF\u3130-\u318F]/;
 const RE_HAN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]|[\u{20000}-\u{2FFFF}]/u;
 const RE_LATIN = /[A-Za-z]/;

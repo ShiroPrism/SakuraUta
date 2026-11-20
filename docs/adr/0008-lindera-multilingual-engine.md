@@ -11,6 +11,8 @@
 
 > **修订注记（2026-11-20）**：`containsKana()` 不再把假名区的 `・` / `ー` / `ヽ` / `ヾ` / `゠`（以及半角长音符 `ｰ`）当作假名字母。`Trust・Last`、`R・O・M・A・N・T・I・C` 这类纯拉丁行现在按 `en` 路由，不再交给日语分析器；含真实假名的行仍按行级规则走 `ja`。这是路由边界修正，不是 token 级语种重分类，`Token.lang` 仍表示分词路由语种。
 
+> **修订注记（2026-11-20，token 级）**：上一条注记中「`Token.lang` 仍表示分词路由语种」已由 ADR-0072 取代。现 `Token.lang` 表示 token 自身语言；行路由由 `detectLanguage()` 单独决定。日文混排行可同时产出 ja/en token，英语 token 使用英语分析器的 UPOS/lemma，不再继承日语词性与读音。
+
 ## Context
 
 okashi 计划把分词从"仅日语"扩展为中日韩英四语词性分词。现行引擎 `sudachi@0.1.5`（sudachi.rs 的第三方 WASM wrapper）已被 ADR-0007 实测定性：每次 `tokenize` 固定开销 200–400ms、冷启动 ~7s、164MB 词典内嵌单文件、上游 2021 年停更。围绕它积累的三笔架构债（`\n` 拼接批量分词、两阶段入库 + `line_token_cache`、worker 编译产物入口）证明了 wrapper 层开销已是系统主矛盾。

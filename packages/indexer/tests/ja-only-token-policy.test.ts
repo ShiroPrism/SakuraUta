@@ -99,6 +99,22 @@ function tokenCountByLang(dbPath: string, lang: string): number {
   );
 }
 
+function tokenOriginsByLang(dbPath: string, lang: string): string[] {
+  return withDb(dbPath, (db) =>
+    (
+      db
+        .prepare(
+          `SELECT DISTINCT sl.original_text AS text
+           FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE lt.lang = ?
+           ORDER BY sl.original_text`
+        )
+        .all(lang) as Array<{ text: string }>
+    ).map((row) => row.text)
+  );
+}
+
 function unknownPosTokenCount(dbPath: string, text: string): number {
   return withDb(dbPath, (db) =>
     Number(
@@ -211,7 +227,11 @@ test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零�
     }
     assert.equal(tokenCountByLang(dbPath, 'ko'), 0);
     assert.equal(tokenCountByLang(dbPath, 'zh'), 0);
-    assert.equal(tokenCountByLang(dbPath, 'en'), 0);
+    assert.deepEqual(
+      tokenOriginsByLang(dbPath, 'en'),
+      [MIXED_LINE],
+      '阶段一只有 ja 混排行的拉丁段带 en；纯英语行仍零 token'
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -312,7 +332,11 @@ test('enrich：英语行只拿到兜底 token 时同样跳过，不让 unknown �
     assert.equal(analyzer.analyzed.includes(EN_LINE), true, 'en 行确实送入了分析器');
     assert.equal(tokenCount(dbPath, EN_LINE), 0, '兜底输出不得写入 token');
     assert.equal(cacheRowCount(dbPath, EN_LINE), 0, '兜底输出不得写缓存');
-    assert.equal(tokenCountByLang(dbPath, 'en'), 0);
+    assert.deepEqual(
+      tokenOriginsByLang(dbPath, 'en'),
+      [MIXED_LINE],
+      '纯英语行不得写 token；混排 ja 行的阶段一 en 兜底不属本用例范围'
+    );
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -386,7 +410,8 @@ test('英语缓存键使用独立 engine id，不借用日语词典 id', async (
 
     const keys = cacheKeys(dbPath, EN_LINE);
     assert.equal(keys.length, 1);
-    assert.ok(keys[0].includes(`wink-en-v1:en:${EN_LINE}`), `unexpected key: ${keys[0]}`);
+    assert.ok(keys[0].includes('v10-mixed:'), `混合路由版本必须进 key：${keys[0]}`);
+    assert.ok(keys[0].includes(`wink-en-v1:en:wink-en-v1:${EN_LINE}`), `unexpected key: ${keys[0]}`);
     assert.equal(keys[0].includes('ipadic'), false, '英语缓存不得回落日语词典 id');
   } finally {
     await rm(dir, { recursive: true, force: true });

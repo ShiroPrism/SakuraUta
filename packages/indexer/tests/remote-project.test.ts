@@ -305,6 +305,40 @@ test('历史已本地化（投影退役）：单曲投影与收敛重投影都�
   assert.equal(countRemoteLyricRows(dbPath, songId), 0);
 });
 
+test('远程投影：混排行阶段一按词元语言写 ja + en', async () => {
+  const { dir, dbPath } = await makeFixture();
+  const indexer = makeIndexer(dir, dbPath);
+  const mixedLine = 'ありがとう thank you';
+
+  const songId = await indexer.upsertRemoteTrack({
+    provider: 'netease',
+    externalId: 'mixed-token-1',
+    title: 'mixed',
+    artists: ['artist'],
+    lyricState: 'ok',
+    lyricLrc: `[00:01.00]${mixedLine}\n`
+  });
+  assert.equal(await indexer.projectRemoteTrack(songId), true);
+
+  assert.deepEqual(
+    readSql<{ surface: string; lang: string }>(
+      dbPath,
+      `SELECT lt.surface, lt.lang
+       FROM lyric_tokens lt
+       JOIN song_lyrics sl ON sl.id = lt.lyric_id
+       WHERE sl.song_id = ? AND sl.original_text = ?
+       ORDER BY lt.token_index ASC`,
+      songId,
+      mixedLine
+    ),
+    [
+      { surface: 'ありがとう', lang: 'ja' },
+      { surface: 'thank', lang: 'en' },
+      { surface: 'you', lang: 'en' }
+    ]
+  );
+});
+
 test('deleteRemotePlaylistRow：只删本次失去归属的未下载曲目及其投影，不误删历史孤儿', async () => {
   const { dir, dbPath } = await makeFixture();
   const indexer = makeIndexer(dir, dbPath);

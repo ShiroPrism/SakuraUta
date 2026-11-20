@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3';
-import { isTokenLearningNlpLanguage } from '@okashi/core';
+import { TOKEN_LEARNING_NLP_LANGUAGES, isTokenLearningNlpLanguage } from '@okashi/core';
 import type { LanguageCode } from '@okashi/nlp';
 
 export interface LyricRow {
@@ -103,8 +103,9 @@ export function resolveLineTokenRows(
 /**
  * 读取词形学习面（ja / en）的入库 token；ko / zh 保持“只搜索、不展示词卡”。
  *
- * 过滤 `unknown` 兜底残留的口径与旧版 `/api/line-tokens` 相同；查询语言来自行路由，
- * 不在这里重新猜测。纯查询、无副作用，环境无关测试可直接钉住。
+ * 行语言仍是**句级路由**（决定 ja/en 学习面是否开放），但 token 语言按词元自身
+ * 语言读取：ja 行可能包含 en token（混合行），en 行也只由 en token 组成。
+ * 过滤 `unknown` 兜底残留的口径与旧版 `/api/line-tokens` 相同；纯查询、无副作用。
  */
 export function readLearningLineTokenRows(
   db: SchemaDb,
@@ -115,6 +116,7 @@ export function readLearningLineTokenRows(
     return [];
   }
 
+  const langPlaceholders = TOKEN_LEARNING_NLP_LANGUAGES.map(() => '?').join(', ');
   return (
     db
       .prepare(
@@ -122,12 +124,12 @@ export function readLearningLineTokenRows(
           SELECT token_index AS tokenIndex, surface, base_form AS baseForm, reading, pos, lang
           FROM lyric_tokens
           WHERE lyric_id = ?
-            AND lang = ?
+            AND lang IN (${langPlaceholders})
             AND (pos IS NULL OR pos != 'unknown')
           ORDER BY token_index ASC
         `
       )
-      .all(lyricId, language) as LearningLineTokenRow[]
+      .all(lyricId, ...TOKEN_LEARNING_NLP_LANGUAGES) as LearningLineTokenRow[]
   ).map((row) => ({
     ...row,
     tokenIndex: Number(row.tokenIndex)

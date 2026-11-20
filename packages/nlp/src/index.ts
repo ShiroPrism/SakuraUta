@@ -1,4 +1,5 @@
 import { detectLanguage, type LanguageCode, type LanguageContext } from './language.js';
+import { segmentMixedScript } from './mixed-script.js';
 
 export type { LanguageCode, LanguageContext } from './language.js';
 
@@ -7,7 +8,12 @@ export interface Token {
   base: string;
   pos: string;
   reading?: string;
-  /** 产生该 token 的引擎语种（ADR-0008）。兜底/历史 token 可缺省。 */
+  /**
+   * 该 token 自身的语言（ADR-0008 / token 级混合语种）。
+   *
+   * 行路由语种由 `detectLanguage()` 单独决定；日语行里的英文词可为 `'en'`。
+   * 兜底/历史 token 可缺省。
+   */
   lang?: LanguageCode;
 }
 
@@ -378,27 +384,37 @@ export function tokenizeFallback(text: string, context?: LanguageContext): Token
     return [];
   }
 
+  const lang = detectLanguage(cleaned, context);
+  if (lang === null) {
+    return [];
+  }
+
   // Last-resort fallback when the tokenizer engine is unavailable.
   // Only emit whole chunks (no substring explosion) so that:
   //   - JMDict LIKE matching won't false-hit on single characters / sub-strings
   //   - The frontend POS filter can recognize these as fallback data via pos="unknown"
-  const chunks =
-    cleaned.match(
-      /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]+|[A-Za-z0-9]+(?:['’._-][A-Za-z0-9]+)*)/gu
-    ) ?? [];
+  const chunkPattern =
+    /([\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]+|[A-Za-z0-9]+(?:['’._-][A-Za-z0-9]+)*)/gu;
+  const chunksOf = (segment: string, segmentLang: LanguageCode): Token[] =>
+    (segment.match(chunkPattern) ?? []).map((surface) => ({
+      surface,
+      base: surface,
+      pos: 'unknown',
+      lang: segmentLang
+    }));
 
-  if (chunks.length === 0) {
-    return [];
+  // 调试页「词典即语种」与英语行保持整行路径；非英语行按同一分段口径给
+  // 纯拉丁段标 en，避免阶段一兜底把拉丁词继续写成行路由语种。
+  if (context?.forcedLanguage || lang === 'en') {
+    return chunksOf(cleaned, lang);
   }
 
-  const lang = detectLanguage(cleaned, context) ?? undefined;
-
-  return chunks.map((surface) => ({
-    surface,
-    base: surface,
-    pos: 'unknown',
-    ...(lang ? { lang } : {})
-  }));
+  return segmentMixedScript(cleaned, lang).flatMap((segment) => {
+    if (segment.kind === 'neutral') {
+      return [];
+    }
+    return chunksOf(segment.text, segment.kind === 'latin' ? 'en' : lang);
+  });
 }
 
 export class SimpleNlpAnalyzer implements NlpAnalyzer {

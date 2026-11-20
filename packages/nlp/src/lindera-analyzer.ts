@@ -33,6 +33,7 @@ import type { NlpAnalyzer, Token } from './index.js';
 import { tokenizeFallback } from './index.js';
 import { analyzeEnglish } from './english-analyzer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
+import { segmentMixedScript } from './mixed-script.js';
 import { katakanaToHiragana } from './reading-variants.js';
 import { resolveDictDir } from './dict-paths.js';
 import { loadFieldMapping, type DictFieldMapping } from './dict-schema.js';
@@ -306,33 +307,68 @@ export class LinderaAnalyzer implements NlpAnalyzer {
     if (lang === null) {
       return [];
     }
-    return this.tokenizeAs(cleaned, lang);
+    return this.tokenizeAs(cleaned, lang, context);
   }
 
-  /** 按显式指定语种分词（不做语种检测）。供双路搜索分析使用（ADR-0009）。 */
-  tokenizeAs(text: string, lang: LanguageCode): Token[] {
+  /**
+   * 按显式指定语种分词（不做语种检测）。
+   *
+   * 索引/富化/调试页走这里；非英语路由会按纯拉丁段混合分段（`forcedLanguage`
+   * 调试模式除外）。搜索双路分析必须走内部的无混合分段路径，避免查询召回漂移。
+   */
+  tokenizeAs(text: string, lang: LanguageCode, context?: LanguageContext): Token[] {
     const cleaned = text.trim();
     if (!cleaned) {
       return [];
     }
+    return this.tokenizeByLanguage(cleaned, lang, context, !context?.forcedLanguage);
+  }
+
+  private tokenizeByLanguage(
+    text: string,
+    lang: LanguageCode,
+    context: LanguageContext | undefined,
+    allowMixedScript: boolean
+  ): Token[] {
     if (lang === 'en') {
-      return analyzeEnglish(cleaned);
+      return analyzeEnglish(text);
     }
 
+    if (allowMixedScript) {
+      const segments = segmentMixedScript(text, lang);
+      if (segments.some((segment) => segment.kind === 'latin')) {
+        const tokens = segments.flatMap((segment) => {
+          if (segment.kind === 'neutral') {
+            return [];
+          }
+          if (segment.kind === 'latin') {
+            return analyzeEnglish(segment.text);
+          }
+          return this.tokenizeSourceLanguage(segment.text, lang, context);
+        });
+        return tokens.length > 0 ? tokens : tokenizeFallback(text, context);
+      }
+    }
+
+    return this.tokenizeSourceLanguage(text, lang, context);
+  }
+
+  /** 用行路由语种的原分析器处理一段文本；不含混合脚本分段。 */
+  private tokenizeSourceLanguage(text: string, lang: Exclude<LanguageCode, 'en'>, context?: LanguageContext): Token[] {
     const loaded = this.getLang(lang);
     if (!loaded) {
-      return tokenizeFallback(cleaned);
+      return tokenizeFallback(text, { songPrimary: context?.songPrimary, forcedLanguage: lang });
     }
 
     // ja / zh 的映射器需要词典 schema 定位结果；若它缺失说明加载期出了岔子，
     // 此时宁可回退兜底 token 也不要按未知字段位硬猜（错位数据会污染全库）。
     if ((lang === 'ja' || lang === 'zh') && !loaded.mapping) {
       this.warnOnce(`${lang}-mapping`, `${lang} 词典缺少字段定位（schema 未就绪），回退兜底 token。`);
-      return tokenizeFallback(cleaned);
+      return tokenizeFallback(text, { songPrimary: context?.songPrimary, forcedLanguage: lang });
     }
 
     try {
-      const rawTokens = loaded.tokenizer.tokenize(cleaned);
+      const rawTokens = loaded.tokenizer.tokenize(text);
       const tokens = rawTokens
         .map((token) =>
           lang === 'ja'
@@ -342,14 +378,21 @@ export class LinderaAnalyzer implements NlpAnalyzer {
               : mapChineseToken(token, loaded.mapping as DictFieldMapping)
         )
         .filter((token) => token.surface.trim().length > 0);
-      return tokens.length > 0 ? tokens : tokenizeFallback(cleaned);
+      return tokens.length > 0
+        ? tokens
+        : tokenizeFallback(text, { songPrimary: context?.songPrimary, forcedLanguage: lang });
     } catch (error) {
       this.warnOnce(
         `tokenize-${lang}`,
         `${lang} 分词失败，回退兜底：${error instanceof Error ? error.message : String(error)}`
       );
-      return tokenizeFallback(cleaned);
+      return tokenizeFallback(text, { songPrimary: context?.songPrimary, forcedLanguage: lang });
     }
+  }
+
+  /** 查询专用：保持行级（不混合分段）分析，双路搜索口径不随索引 token 契约漂移。 */
+  private tokenizeLineUnmixed(text: string, lang: LanguageCode): Token[] {
+    return lang === 'en' ? analyzeEnglish(text) : this.tokenizeSourceLanguage(text, lang);
   }
 
   async analyze(text: string, context?: LanguageContext): Promise<Token[]> {
@@ -370,9 +413,10 @@ export class LinderaAnalyzer implements NlpAnalyzer {
       return { routed: [], jaPath: null };
     }
 
-    const routed = this.tokenizeLine(cleaned);
     const lang = detectLanguage(cleaned);
-    const jaPath = lang !== null && lang !== 'ja' && containsHan(cleaned) ? this.tokenizeAs(cleaned, 'ja') : null;
+    const routed = lang === null ? [] : this.tokenizeLineUnmixed(cleaned, lang);
+    const jaPath =
+      lang !== null && lang !== 'ja' && containsHan(cleaned) ? this.tokenizeLineUnmixed(cleaned, 'ja') : null;
 
     return { routed, jaPath };
   }

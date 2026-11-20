@@ -606,14 +606,17 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       };
     });
 
-    // ruby / romaji 只属于日语完整学习面；英语词卡不生成日语读音。
+    // ruby / romaji 只属于日语完整学习面；混合行里的 en token 不生成日语读音。
+    // 句级语言仍取行路由（`language`），不能因 token 混合而改成英语。
     let rubyText: string | undefined;
     let romajiText: string | undefined;
     if (language === JAPANESE_READING_LANGUAGE) {
-      const displayTokens = tokenRows.map((t) => ({
-        surface: t.surface,
-        reading: t.reading ?? undefined
-      }));
+      const displayTokens = tokenRows
+        .filter((token) => token.lang === JAPANESE_READING_LANGUAGE)
+        .map((token) => ({
+          surface: token.surface,
+          reading: token.reading ?? undefined
+        }));
       rubyText = await buildFuriganaHtmlWithFallback(japaneseRow.raw_text, displayTokens);
       // 句级罗马音**按分词**分段（每个 token 整词转换，单空格连接）—— 与滚动歌词的逐假名单位
       // 口径刻意不同源（ADR-0033）。`tokens[].romaji` 仍是单 token 粒度，不随本行改变。

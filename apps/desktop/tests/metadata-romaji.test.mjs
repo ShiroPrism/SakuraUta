@@ -202,3 +202,27 @@ test('英语 token 进入词形学习面，但不生成日语罗马音（ADR-006
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('混合行返回 ja / en token，句级罗马音只取 ja token', async () => {
+  const { dir, db } = await makeDb();
+  try {
+    insertLine(db, 'song/mixed', 7, 70, 'ありがとう thank you');
+    insertToken(db, 7, 0, 'ありがとう', 'ありがとう', '感動詞', 'ありがとう', 'ja');
+    insertToken(db, 7, 1, 'thank', null, 'VERB', 'thank', 'en');
+    insertToken(db, 7, 2, 'you', null, 'PRON', 'you', 'en');
+
+    const line = readPerTokenDataByTime(db, 'song/mixed')['70.000'];
+    assert.deepEqual(
+      line.tokens.map((token) => [token.surface, token.lang, token.reading, token.romaji]),
+      [
+        ['ありがとう', 'ja', 'ありがとう', 'arigatou'],
+        ['thank', 'en', undefined, undefined],
+        ['you', 'en', undefined, undefined]
+      ]
+    );
+    assert.equal(line.romajiText, 'arigatou', 'en token 不得污染日语句级罗马音');
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});

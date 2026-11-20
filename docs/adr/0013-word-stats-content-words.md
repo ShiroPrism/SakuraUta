@@ -85,3 +85,9 @@
   日文歌里的拉丁词暂时不会因此出现在英语榜；英语榜仍是路由到 `en` 的行。
 - `WORD_STATS_SCHEMA_VERSION` 升至 `2`。旧 v1 派生表返回 `not_ready`，必须重建
   `word_stats_*`；标题行修复还需要一次全量 `rebuild`，因为它要重新解析 LRC。
+
+## 2026-11-20 后续修订：Token.lang 改为词元语言
+
+ADR-0072 将 `Token.lang` 从行路由语种改为 token 自身语言；因此本文件上面“`lyric_tokens.lang`
+是行路由语种”的描述只适用于该修订前。新口径下日文混排行里的英文词会以 `lang='en'`
+进入英语榜；日语榜仍由 `isWordStatsWordForLanguage` 防御，不依赖行路由假设。

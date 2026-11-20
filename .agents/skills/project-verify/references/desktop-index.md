@@ -19,6 +19,8 @@
 - 真实库统计口径：日语榜必须不含纯拉丁词（`ADAMAS` / `I` / `LOVE` 等），英语榜不含日/韩
   文字；LRC 首部标题/艺人行重建后应从 `song_lyrics` 消失，`titleLineCount` 只作审计。
   改标题行或 cohort 规则必须重跑一次全量 `rebuild` + 后台 enrich，不能只跑 `index`。
+- 改 token 级混合语种（ADR-0072）：`line_token_cache` key 必含 `v10-mixed` 与英语 analyzer
+  engine id；重建后混排日文行的拉丁 token 应是 `lang='en'`，纯日文行仍包含 ja token。
 - 改 **WebDAV 连接 / 扫描根**（ADR-0067 + ADR-0062/0065）：连接与根是两层；`settings.json`
   键为 `webdavConnections`（零根连接合法），根带 `video` / `subtitle` 角色。连接元数据与凭据在
   「保存并浏览目录」测试成功后立即保存；根修改仍是「保存并索引」草稿。连接状态只表示 base URL

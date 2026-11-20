@@ -11,10 +11,12 @@ export interface TokenDetail {
   pos?: string;
   romaji?: string;
   /**
-   * 产生该 token 的引擎语种（路由结果）。
+   * 该 token 自身的语言（不是整行路由语种）。
    *
    * 实时分析链路（`POST /api/tokenize`）与 `/api/line-tokens` 都会填充；
    * 元信息分词等只读日语学习面可能缺省，消费方必须用 `token.lang ?? null`。
+   * 混合行（如日语行中的英文词）可以同时出现 ja / en token；句级语言看
+   * `LineTokensResponse.language`。
    */
   lang?: TokenLang;
 }

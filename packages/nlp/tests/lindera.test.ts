@@ -295,14 +295,24 @@ test('Lindera ko: 谚文分词与语种标记', { skip: !hasKoDic && 'missing li
   );
 });
 
-test('Lindera 混合行: 含假名整行走 ja', { skip: !hasIpadic && 'missing lindera-ipadic' }, async () => {
-  const analyzer = new LinderaAnalyzer({ dictDir });
-  const tokens = await analyzer.analyze('ありがとう thank you');
-  assert.ok(tokens.length > 0);
-  assert.ok(tokens.every((t) => t.lang === 'ja'));
-  const latin = tokens.filter((t) => /[A-Za-z]/.test(t.surface));
-  assert.ok(latin.length >= 2, 'latin runs should survive ja tokenization as tokens');
-});
+test(
+  'Lindera 混合行: 行路由 ja，拉丁词按 token 语言产出 en',
+  { skip: !hasIpadic && 'missing lindera-ipadic' },
+  async () => {
+    const analyzer = new LinderaAnalyzer({ dictDir });
+    const tokens = await analyzer.analyze('ありがとう thank you');
+    assert.ok(tokens.length > 0);
+    assert.equal(tokens[0].lang, 'ja');
+    const latin = tokens.filter((t) => t.lang === 'en');
+    assert.deepEqual(
+      latin.map((t) => [t.surface, t.pos, t.reading]),
+      [
+        ['thank', 'VERB', undefined],
+        ['you', 'PRON', undefined]
+      ]
+    );
+  }
+);
 
 // ---------------------------------------------------------------------------
 // 用户词典管线

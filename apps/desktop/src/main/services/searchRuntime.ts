@@ -4,6 +4,7 @@ import {
   DEFAULT_ZH_DICT_KIND,
   LinderaAnalyzer,
   WorkerAnalyzer,
+  detectLanguage,
   findTokenizerDictionary,
   resolveDictPaths,
   toRomajiFromKana
@@ -217,9 +218,10 @@ export async function handleTokenize(text: string, previewDictionary?: string | 
     return {
       lineIndex: index,
       text: line,
-      // 一行内所有 token 由同一个语种 mapper 产出，因此取首个即可代表该行路由结果；
-      // 无 token 时（空白行、或纯符号行——detectLanguage 返回 null）为 null。
-      lang: tokens[0]?.lang ?? null,
+      // 行语言 = 路由结果，不能取首个 token：混合行可能是 en 开头、ja 结尾，
+      // 但整行仍是 ja（句级 TTS / 语法 / 纯汉字覆写都依赖它）。
+      // 纯符号/空白行 detectLanguage 返回 null，与无 token 时一致。
+      lang: detectLanguage(line, { forcedLanguage: language }),
       tokens
     };
   });

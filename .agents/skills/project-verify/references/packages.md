@@ -25,6 +25,10 @@
 - 分词词典字段映射 / 词性口径改动（ADR-0008/0020）：ipadic 逐字段零变化（`可愛い / かわいい`、`痛い`、`押し寄せる`、`仕込む`、`騙す / だます` 的 `surface`/`base`/`pos`/`reading`）；换 UniDic 后 `悲しみ` 的 base=`悲しみ`、reading=`カナシミ`（**不得互换**）；`形状詞` 类な-形容词仍进实词口径；标点在上述口径下仍不入榜。
 - 改 enrich 语言可用性（`SqliteIndexerOptions.availableLanguages` / `inspectInstalledLanguages`）：缺词典语言的行不得分析、不得写 `line_token_cache`、不得写 token；en 无词典资产、恒可用；`route === null` 的纯符号行不进入 enrich；ja / zh 各按选中词典 id 探测，ko 固定 `ko-dic`（ADR-0057 / ADR-0063）；zh / ko / en 行不得写 `pos='unknown'` 的兜底 token；`pnpm --filter @okashi/indexer test` 必须绿。
 - 改英语分析器 / 索引（ADR-0063）：`pnpm --filter @okashi/nlp test` 覆盖不规则屈折、clitic、歧义词、UPOS 与 query candidates；临时夹具必须有 `lang='en'` 的 `lyric_tokens`，缓存键含独立英语 engine id `wink-en-v1`；重建后英语 token 不依赖 enrich 重跑。`pnpm --filter @okashi/indexer test` 必须绿。
+- 改 token 级混合语种（ADR-0072）：非英语行中的纯拉丁段必须由 `analyzeEnglish()` 产出
+  `lang='en'` UPOS/lemma，日文段保持原语言；`forcedLanguage` 调试与 `analyzeForSearch()`
+  保持行级不混合；`line_token_cache` 必须含 `v10-mixed` 与英语 analyzer id。至少跑
+  nlp/indexer/search 包测试、`pnpm check:search-recall`，并确认日语/英语榜与纯 ja/en 回归。
 - 改 `@okashi/tts` 英语 / 多语言声线（ADR-0064）：`listVoices(localePrefix)` 的 `ja-JP` / `en-` 过滤与缓存必须互不污染；`edgeLocaleFromVoice` 从 ShortName 推导 locale；英语合成不得硬编码 `ja-JP`。`pnpm --filter @okashi/tts test` 必须绿，并在桌面 worker 上实网验证一次英语合成。
 - 改 `@okashi/dictionary` 导入 / 查询：Yomitan 的 `non-lemma` redirect-only 行（如 `deepest → deep`，glossary 只有 `unknown` redirect）不得作为空释义返回；`lookup` 必须过滤无 `text` / 可渲染 `structured-content` / `image` 内容的条目，且混合 glossary 仍保留。回归入口 `packages/dictionary/tests/import.test.ts`。
 - 句级罗马音两条口径**刻意不同源**（ADR-0033），别为"统一"合并回一个函数：分词面板按**分词**分段（`心配して` → `shinpai shi te`）、滚动歌词按**假名单位**（`shi n pa i shi te`）；逐分词口径**不要**加 `toHiragana`。滚动歌词的罗马音行只对**含日文文字**的行产出（`containsJapaneseScript`）：纯拉丁 / 韩文行不得把原文原样再显示一遍。改任一条都**不需要重建索引**（罗马音读时计算）。

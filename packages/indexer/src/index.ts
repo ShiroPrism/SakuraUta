@@ -135,21 +135,34 @@ export {
  * v8：字段映射改为按词典 schema 定位，并纳入日语分词词典标识（ADR-0020）；
  * v9：引擎升级 lindera 5.0.1 → 6.2.0（未知词长度梯默认开启 + 词典格式 v2，
  *     OOV 汉字/假名连续段可被合并为多字词），token 产出与 v5 不再逐位一致。
+ * v10-mixed：Token.lang 改为词元自身语言；非英语行的纯拉丁段改走英语分析器。
+ *     旧 key 会把整行 ja token 灌回，必须整体失效；非 en 行同时依赖英语分析器版本。
  */
-const LINE_TOKEN_KEY_PREFIX = 'lindera-v9:';
+const LINE_TOKEN_KEY_PREFIX = 'lindera-v9:v10-mixed:';
 
 /**
- * 行分词缓存键。三段必须齐备：
+ * 行分词缓存键。以下部分必须齐备：
  *   - 版本前缀：引擎或映射口径变化时自增，使旧缓存自动失效（v8 → v9 是引擎
  *     6.x 升级，ADR-0008；v7 → v8 是 schema-driven 字段映射，ADR-0020）；
  *   - 路由：同一行文本在不同歌曲主语种下路由可能不同（ADR-0010）；
  *   - **分词词典标识**：换词典会改变切分与 base/reading，而 `rebuild` 并**不清理**
  *     `line_token_cache`（只清 lyric_tokens/song_lyrics/song_state）。键里不带词典标识
  *     的话，换词典后 index 阶段会命中旧词典写入的真 token 并当作自己的结果入库。
- *     ja / zh 各用自己选中的词典 id，ko 固定 `ko-dic`，en 固定英语 engine id（ADR-0057 / ADR-0063）。
+ *     ja / zh 各用自己选中的词典 id，ko 固定 `ko-dic`，en 固定英语 engine id（ADR-0057 / ADR-0063）；
+ *   - **英语分析器版本**：非英语行的纯拉丁段也走 `analyzeEnglish()`，英语口径变化必须
+ *     让这些行一起失效，否则混合行会继续命中旧英语 token。
  */
 function lineTokenKey(text: string, route: LanguageCode | null, dictKind: string): string {
-  return LINE_TOKEN_KEY_PREFIX + dictKind + ':' + (route ?? 'x') + ':' + text.trim().normalize('NFC');
+  return (
+    LINE_TOKEN_KEY_PREFIX +
+    dictKind +
+    ':' +
+    (route ?? 'x') +
+    ':' +
+    ENGLISH_TOKENIZER_ENGINE_ID +
+    ':' +
+    text.trim().normalize('NFC')
+  );
 }
 
 export interface IndexRecord {

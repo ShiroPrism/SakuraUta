@@ -50,6 +50,22 @@ test('活用形：表面是 食べた，base 是 食べる 时仍命中目标词
   assert.equal(result.text, '昨日[きのう] <b>食べた[たべた]</b>');
 });
 
+test('混合行：英语 lemma 目标词只高亮一次，拉丁词间空格保留', () => {
+  const tokens = [
+    token('君', '君', 'キミ'),
+    token('は', 'は'),
+    token('I', 'i'),
+    token('built', 'build'),
+    token('a', 'a'),
+    token('home', 'home')
+  ];
+  const result = buildAnkiSentenceReading('君は I built a home', tokens, 'build');
+
+  assert.equal(result.matched, true);
+  assert.equal(result.text, '君[きみ]は I <b>built</b> a home');
+  assert.equal(result.text.match(/built/g)?.length, 1, '目标词不得重复');
+});
+
 test('多 token 目标：连续 token 的 base 拼接命中时整段高亮（気になる）', () => {
   const tokens = [
     token('彼', '彼', 'カレ'),

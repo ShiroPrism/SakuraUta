@@ -316,6 +316,72 @@ test('rebuildWordStats：重复构建幂等，meta 版本使用共享常量', ()
     }
   }));
 
+test('rebuildWordStats：混排行 en token 进英语榜，不串入日语榜；totals 与明细一致', () =>
+  createSchemaDb(async (dbPath) => {
+    const db = new Database(dbPath);
+    try {
+      db.exec('DELETE FROM lyric_tokens; DELETE FROM song_lyrics;');
+      db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)').run(
+        1,
+        'song-mixed',
+        1,
+        'ありがとう thank you'
+      );
+      db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)').run(
+        2,
+        'song-ja',
+        2,
+        '愛してる'
+      );
+      const insertToken = db.prepare(
+        'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      );
+      insertToken.run(1, 0, 'ありがとう', 'ありがとう', 'ありがとう', '感動詞', 'ja');
+      insertToken.run(1, 1, 'thank', null, 'thank', 'VERB', 'en');
+      insertToken.run(1, 2, 'you', null, 'you', 'PRON', 'en');
+      insertToken.run(2, 0, '愛し', 'あいし', '愛する', '動詞', 'ja');
+
+      rebuildWordStats(db);
+
+      const ja = libraryRows(db, 'ja', 'content');
+      assert.equal(ja.has('thank'), false, '英语 token 不得进入日语榜');
+      assert.equal(ja.has('you'), false);
+      assert.deepEqual(ja.get('愛する'), {
+        pos: '動詞',
+        reading: 'あいし',
+        initial: 'あ',
+        songCount: 1,
+        tokenCount: 1
+      });
+
+      const en = libraryRows(db, 'en', 'content');
+      assert.deepEqual(en.get('thank'), {
+        pos: 'VERB',
+        reading: '',
+        initial: 'T',
+        songCount: 1,
+        tokenCount: 1
+      });
+      assert.equal(en.has('ありがとう'), false, '日语 token 不得进入英语榜');
+
+      const enAll = libraryRows(db, 'en', 'all');
+      assert.equal(enAll.get('you')?.pos, 'PRON', '功能词只在 all 口径');
+
+      assert.deepEqual(readTotals(db, 'en', 'content', ''), {
+        totalSongs: 1,
+        totalCount: 1,
+        totalWords: 1
+      });
+      assert.deepEqual(readTotals(db, 'ja', 'content', ''), {
+        totalSongs: 1,
+        totalCount: 1,
+        totalWords: 1
+      });
+    } finally {
+      db.close();
+    }
+  }));
+
 test('rebuildWordStats：失败整体回滚，保留上一版派生表与 meta', () =>
   createSchemaDb(async (dbPath) => {
     const db = new Database(dbPath);

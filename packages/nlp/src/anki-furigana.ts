@@ -142,6 +142,16 @@ function tokenHasReading(token: LocatedToken): boolean {
   return Boolean(token.reading) && containsKanji(token.surface);
 }
 
+/** 拉丁词之间的原始空格必须保留，否则混合行的英语部分会被拼成一串。 */
+function isLatinToken(token: LocatedToken | undefined): boolean {
+  return Boolean(token && /[A-Za-z]/.test(token.surface));
+}
+
+function normalizeFuriganaGap(gap: string, previous: LocatedToken | undefined, next: LocatedToken | undefined): string {
+  const preserveSpace = isLatinToken(previous) || isLatinToken(next);
+  return gap.replace(/\s+/g, preserveSpace ? ' ' : '');
+}
+
 /** 单个 token 的渲染片段：注音语法 / ruby HTML / 纯文本。 */
 function renderToken(token: LocatedToken, syntax: AnkiHighlightSyntax): string {
   const surface = syntax === 'anki-furigana' ? escapeAnkiText(token.surface) : escapeHtml(token.surface);
@@ -278,7 +288,9 @@ export function buildAnkiSentenceText(
         out += `</${wrap}>`;
         open = false;
       }
-      out += furigana ? escapeAnkiText(between.replace(/\s+/g, '')) : escapeFor(syntax, between);
+      out += furigana
+        ? escapeAnkiText(normalizeFuriganaGap(between, located[index - 1], token))
+        : escapeFor(syntax, between);
     }
 
     const needsSpace =
@@ -307,7 +319,7 @@ export function buildAnkiSentenceText(
   }
   if (cursor < text.length) {
     const tail = text.slice(cursor);
-    out += furigana ? escapeAnkiText(tail.replace(/\s+/g, '')) : escapeFor(syntax, tail);
+    out += furigana ? escapeAnkiText(normalizeFuriganaGap(tail, located.at(-1), undefined)) : escapeFor(syntax, tail);
   }
 
   return {

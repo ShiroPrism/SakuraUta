@@ -1,0 +1,27 @@
+{"file":"AGENTS.md","reason":"全仓硬约束与验证命令；检查是否引入第二实现/第二通道"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端边界、worker 入口、HTTP-first、实机与打包态验证"}
+{"file":"packages/AGENTS.md","reason":"包级底线、错误模型、schema/重建要求"}
+{"file":".trellis/spec/guides/repository-architecture-and-operations.md","reason":"只读连接、锁、POST 动态集合、打包态运维不变量"}
+{"file":".trellis/spec/frontend/index.md","reason":"renderer 边界、KeepAlive、搜索/播放上下文不变量"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"列表/滚动/a11y/样式与 DOM 证据要求"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"renderer 验证、Electron 限制、实机探针与证据标准"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"曲库版本双域失效、缓存与 composable 状态归属"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"popover/按钮复用、键盘/焦点/ARIA、禁止第二 UI 库"}
+{"file":".agents/skills/project-verify/SKILL.md","reason":"验证域映射、门禁索引、证据格式与子 agent 派遣契约"}
+{"file":".agents/skills/project-verify/references/desktop-smoke.md","reason":"通用 build/启动/搜索/播放/歌词联动与统计页烟测"}
+{"file":".agents/skills/project-verify/references/desktop-index.md","reason":"增量/重建/取消重建、写锁、唯一连接与派生表重建检查"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"core/search/indexer 回归、词频口径、错误模型"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"词频查询路径与搜索召回安全回归"}
+{"file":".agents/skills/project-verify/references/ui-components.md","reason":"popover/键盘/焦点/ARIA 与依赖检查"}
+{"file":"docs/adr/0013-word-stats-content-words.md","reason":"口径不变；检查修订注记是否只追加、不改旧文"}
+{"file":"docs/adr/0018-library-revision-cache-invalidation.md","reason":"统计缓存按 token 版本失效；检查旧数据不串库"}
+{"file":"docs/adr/0038-architecture-convergence.md","reason":"handler transport、索引族 worker、唯一连接、HTTP-first"}
+{"file":"docs/adr/0039-architecture-closure.md","reason":"词性谓词/召回/统计单一实现"}
+{"file":"docs/adr/0048-remove-gojuuon-page.md","reason":"首字筛选不越界成按读音浏览模式"}
+{"file":"docs/adr/0056-top-level-view-state-preservation.md","reason":"筛选/滚动跨导航保留"}
+{"file":"docs/adr/0071-word-stats-materialization-and-filters.md","reason":"本次架构决策与后果；验收时逐条核对"}
+{"file":"docs/glossary.md","reason":"词频统计/首字筛选/单次词/matchedWords 术语一致性"}
+{"file":"CONTEXT.md","reason":"领域术语一致性"}
+{"file":".trellis/tasks/11-20-word-stats-perf-initial-filter/prd.md","reason":"需求与 AC1–AC14"}
+{"file":".trellis/tasks/11-20-word-stats-perf-initial-filter/design.md","reason":"技术设计与失败模式"}
+{"file":".trellis/tasks/11-20-word-stats-perf-initial-filter/implement.md","reason":"执行与验证清单"}

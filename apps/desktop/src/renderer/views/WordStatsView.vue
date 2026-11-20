@@ -1,72 +1,78 @@
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3 p-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-2">
-        <Select :model-value="language" @update:model-value="onLanguageChange">
-          <SelectTrigger aria-label="统计语言">
-            <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="ja">日语</SelectItem>
-            <SelectItem value="en">英语</SelectItem>
-          </SelectContent>
-        </Select>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div class="flex items-center gap-2">
+          <Select :model-value="language" @update:model-value="onLanguageChange">
+            <SelectTrigger aria-label="统计语言">
+              <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ja">日语</SelectItem>
+              <SelectItem value="en">英语</SelectItem>
+            </SelectContent>
+          </Select>
 
-        <Select :model-value="scope" @update:model-value="onScopeChange">
-          <SelectTrigger aria-label="统计范围">
-            <component
-              :is="scope === 'playlist' ? ListMusic : scope === 'media' ? AudioLines : Library"
-              class="size-3.5 shrink-0 text-[var(--ok-text-muted)]"
-              aria-hidden="true"
-            />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="library">整个曲库</SelectItem>
-            <SelectItem value="playlist">当前播放队列</SelectItem>
-            <SelectItem value="media">当前歌曲</SelectItem>
-          </SelectContent>
-        </Select>
+          <Select :model-value="scope" @update:model-value="onScopeChange">
+            <SelectTrigger aria-label="统计范围">
+              <component
+                :is="scope === 'playlist' ? ListMusic : scope === 'media' ? AudioLines : Library"
+                class="size-3.5 shrink-0 text-[var(--ok-text-muted)]"
+                aria-hidden="true"
+              />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="library">整个曲库</SelectItem>
+              <SelectItem value="playlist">当前播放队列</SelectItem>
+              <SelectItem value="media">当前歌曲</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
 
-        <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
-          <SelectTrigger aria-label="词性筛选">
-            <Funnel class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem v-for="option in POS_FILTER_OPTIONS" :key="option.value" :value="option.value">
-              {{ option.label }}
-            </SelectItem>
-          </SelectContent>
-        </Select>
+        <div class="flex flex-wrap items-center gap-2">
+          <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
+            <SelectTrigger aria-label="词性筛选">
+              <Funnel class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="option in POS_FILTER_OPTIONS" :key="option.value" :value="option.value">
+                {{ option.label }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
 
-        <Select :model-value="sort" @update:model-value="onSortChange">
-          <SelectTrigger aria-label="统计排序">
-            <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="songCount">按歌曲数</SelectItem>
-            <SelectItem value="tokenCount">按次数</SelectItem>
-          </SelectContent>
-        </Select>
+          <Select :model-value="sort" @update:model-value="onSortChange">
+            <SelectTrigger aria-label="统计排序">
+              <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="songCount">按歌曲数</SelectItem>
+              <SelectItem value="tokenCount">按次数</SelectItem>
+            </SelectContent>
+          </Select>
 
-        <WordStatsInitialPicker :model-value="initial" :language="language" @update:model-value="onInitialChange" />
+          <WordStatsInitialPicker :model-value="initial" :language="language" @update:model-value="onInitialChange" />
 
-        <Button
-          variant="quiet"
-          :aria-pressed="singleOnly"
-          :class="
-            singleOnly
-              ? 'border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] text-[var(--ok-brand-text)]'
-              : ''
-          "
-          @click="$emit('update-single-only', !singleOnly)"
-        >
-          <ListFilter class="size-3.5" aria-hidden="true" />
-          只出现一次
-        </Button>
+          <Button
+            variant="secondary"
+            :aria-pressed="singleOnly"
+            :title="singleOnly ? '取消只出现一次筛选' : '只显示出现 1 次的词'"
+            :class="
+              singleOnly
+                ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)] hover:bg-[var(--ok-brand-subtle)]'
+                : 'border-[var(--ok-border-strong)] font-normal'
+            "
+            @click="$emit('update-single-only', !singleOnly)"
+          >
+            <Check v-if="singleOnly" class="size-3.5" aria-hidden="true" />
+            <ListFilter v-else class="size-3.5" aria-hidden="true" />
+            只出现一次
+          </Button>
+        </div>
       </div>
 
       <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-[var(--ok-text-muted)]">
@@ -106,7 +112,7 @@
 
           <div
             role="row"
-            class="grid h-9 shrink-0 items-center border-b border-[var(--ok-border)] bg-[var(--ok-surface-1)] text-xs font-medium text-[var(--ok-text-secondary)]"
+            class="grid h-9 shrink-0 items-center border-b border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-[var(--ok-scrollbar-size)] text-xs font-medium text-[var(--ok-text-secondary)]"
             :style="{ gridTemplateColumns: gridTemplate }"
           >
             <div
@@ -214,6 +220,7 @@ import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vu
 import {
   ArrowDownWideNarrow,
   AudioLines,
+  Check,
   Funnel,
   Languages,
   Library,
@@ -314,8 +321,8 @@ const columns = computed<ColumnDef[]>(() => [
 
 const gridTemplate = computed(() =>
   props.language === 'ja'
-    ? '3.25rem minmax(0,1.6fr) minmax(0,1.15fr) minmax(0,1.15fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
-    : '3.25rem minmax(0,1.8fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
+    ? '4.5rem minmax(0,1.6fr) minmax(0,1.15fr) minmax(0,1.15fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
+    : '4.5rem minmax(0,1.8fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
 );
 
 const SKELETON_ROWS = 6;

@@ -109,4 +109,25 @@ export const canLocateQueueTrack = (input: {
   input.currentIndex >= 0 &&
   input.currentIndex < input.queueLength;
 
+/**
+ * 点击的是否就是当前主播放目标。
+ *
+ * 列表行只按 songId 判；曲目队列还要比下标，因为同一首歌可能在快照里出现多次。
+ * 命中时不重新起播，改走全局播放/暂停按钮的同一出口。
+ */
+export const isCurrentPlaybackTarget = (input: {
+  targetSongId: string;
+  currentSongId: string;
+  targetQueueIndex?: number;
+  currentQueueIndex?: number;
+}): boolean => {
+  if (!input.currentSongId || input.targetSongId !== input.currentSongId) {
+    return false;
+  }
+  if (input.targetQueueIndex === undefined) {
+    return true;
+  }
+  return input.targetQueueIndex === input.currentQueueIndex;
+};
+
 export const unplayableTrackMessage = (entry: TrackQueueEntry): string => `无法播放「${entry.title}」：该曲目不可取源`;

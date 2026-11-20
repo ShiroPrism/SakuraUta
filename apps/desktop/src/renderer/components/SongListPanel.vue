@@ -128,7 +128,11 @@
                     ? 'current-track-row border-[var(--ok-brand-muted)] bg-[var(--ok-current-track-bg)] hover:bg-[var(--ok-current-track-bg-hover)]'
                     : 'border-transparent bg-[var(--ok-surface-1)] hover:bg-[var(--ok-surface-3)]'
                 ]"
-                :aria-label="`播放 ${song.title} - ${song.artist}`"
+                :aria-label="
+                  song.songId === playingSongId
+                    ? `暂停或继续播放 ${song.title} - ${song.artist}`
+                    : `播放 ${song.title} - ${song.artist}`
+                "
                 :aria-current="song.songId === playingSongId ? 'true' : undefined"
                 @click="emitPlay(song)"
               >

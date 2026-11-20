@@ -3,10 +3,11 @@
     <PopoverTrigger as-child>
       <Button
         ref="triggerRef"
-        variant="quiet"
+        variant="secondary"
+        class="border-[var(--ok-border-strong)] font-normal data-[state=open]:bg-[var(--ok-surface-3)]"
         :aria-expanded="open"
         aria-haspopup="dialog"
-        :aria-label="`首字筛选：${triggerLabel}`"
+        :aria-label="`首字筛选：${selectedLabel}`"
       >
         <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
         <span class="min-w-[2.5em] text-left">{{ triggerLabel }}</span>
@@ -18,26 +19,43 @@
       </Button>
     </PopoverTrigger>
 
-    <PopoverContent class="w-[292px] p-2" @close-auto-focus="onCloseAutoFocus">
+    <PopoverContent class="w-[264px] p-2" @close-auto-focus="onCloseAutoFocus">
       <div ref="contentRef" @keydown="onKeydown">
-        <p class="mb-2 px-1 text-xs font-medium text-[var(--ok-text-secondary)]">
-          按{{ language === 'ja' ? '读音首字' : '首字母' }}筛选
-        </p>
-
-        <button
-          type="button"
-          data-initial-option
-          :data-initial-index="0"
-          :tabindex="focusedIndex === 0 ? 0 : -1"
-          class="mb-2 h-8 w-full cursor-pointer rounded-md text-left text-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-          :class="optionClass(null)"
-          @click="selectOption(null)"
-        >
-          全部
-        </button>
+        <div class="flex items-center justify-between gap-2 px-1">
+          <p class="min-w-0 truncate text-xs font-medium text-[var(--ok-text-secondary)]">
+            按{{ language === 'ja' ? '读音首字' : '首字母' }}筛选
+          </p>
+          <div class="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-initial-option
+              :data-initial-index="optionIndex(null)"
+              :tabindex="focusedIndex === optionIndex(null) ? 0 : -1"
+              class="h-8 cursor-pointer rounded-md border px-2 text-xs transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              :class="specialOptionClass(null)"
+              :aria-pressed="modelValue === null"
+              @click="selectOption(null)"
+            >
+              全部
+            </button>
+            <button
+              v-if="language === 'ja'"
+              type="button"
+              data-initial-option
+              :data-initial-index="optionIndex(WORD_STATS_OTHER_INITIAL)"
+              :tabindex="focusedIndex === optionIndex(WORD_STATS_OTHER_INITIAL) ? 0 : -1"
+              class="h-8 cursor-pointer rounded-md border px-2 text-xs transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
+              :class="specialOptionClass(WORD_STATS_OTHER_INITIAL)"
+              :aria-pressed="modelValue === WORD_STATS_OTHER_INITIAL"
+              @click="selectOption(WORD_STATS_OTHER_INITIAL)"
+            >
+              其他
+            </button>
+          </div>
+        </div>
 
         <div
-          class="grid gap-1"
+          class="mt-2 grid gap-1"
           :class="language === 'ja' ? 'grid-cols-5' : 'grid-cols-6'"
           role="group"
           :aria-label="language === 'ja' ? '五十音首字' : 'A 到 Z 首字母'"
@@ -52,6 +70,7 @@
                 :tabindex="focusedIndex === optionIndex(value) ? 0 : -1"
                 class="h-9 min-w-0 cursor-pointer rounded-md text-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
                 :class="optionClass(value)"
+                :aria-pressed="modelValue === value"
                 @click="selectOption(value)"
               >
                 {{ value }}
@@ -60,19 +79,6 @@
             </template>
           </template>
         </div>
-
-        <button
-          v-if="language === 'ja'"
-          type="button"
-          data-initial-option
-          :data-initial-index="flatOptions.length - 1"
-          :tabindex="focusedIndex === flatOptions.length - 1 ? 0 : -1"
-          class="mt-2 h-8 w-full cursor-pointer rounded-md text-left text-sm transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-hidden"
-          :class="optionClass('other')"
-          @click="selectOption('other')"
-        >
-          其他
-        </button>
       </div>
     </PopoverContent>
   </Popover>
@@ -105,13 +111,17 @@ const focusedIndex = ref(0);
 const contentRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<ComponentPublicInstance | null>(null);
 
-const flatOptions = computed<Array<string | null>>(() => [
-  null,
-  ...(props.language === 'ja'
+const specialValues = computed<Array<string | null>>(() =>
+  props.language === 'ja' ? [null, WORD_STATS_OTHER_INITIAL] : [null]
+);
+
+const gridValues = computed<string[]>(() =>
+  props.language === 'ja'
     ? JA_ROWS.flat().filter((value): value is string => value !== null)
-    : [...WORD_STATS_EN_INITIALS]),
-  ...(props.language === 'ja' ? [WORD_STATS_OTHER_INITIAL] : [])
-]);
+    : [...WORD_STATS_EN_INITIALS]
+);
+
+const flatOptions = computed<Array<string | null>>(() => [...specialValues.value, ...gridValues.value]);
 
 const gridRows = computed<Array<Array<string | null>>>(() =>
   props.language === 'ja' ? JA_ROWS : EN_ROWS.map((row) => [...row])
@@ -120,6 +130,13 @@ const gridRows = computed<Array<Array<string | null>>>(() =>
 const triggerLabel = computed(() => {
   if (props.modelValue === null) {
     return '首字';
+  }
+  return props.modelValue === WORD_STATS_OTHER_INITIAL ? '其他' : props.modelValue;
+});
+
+const selectedLabel = computed(() => {
+  if (props.modelValue === null) {
+    return '全部';
   }
   return props.modelValue === WORD_STATS_OTHER_INITIAL ? '其他' : props.modelValue;
 });
@@ -135,6 +152,11 @@ const optionClass = (value: string | null): string =>
   props.modelValue === value
     ? 'border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 font-medium text-[var(--ok-brand-text)]'
     : 'border border-transparent px-2 text-[var(--ok-text-primary)] hover:bg-[var(--ok-surface-3)]';
+
+const specialOptionClass = (value: string | null): string =>
+  props.modelValue === value
+    ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+    : 'border-transparent text-[var(--ok-text-secondary)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)]';
 
 const optionButtons = (): HTMLButtonElement[] => [
   ...(contentRef.value?.querySelectorAll<HTMLButtonElement>('[data-initial-option]') ?? [])
@@ -209,43 +231,53 @@ const onKeydown = (event: KeyboardEvent): void => {
   const buttons = optionButtons();
   const activeIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
   const current = activeIndex >= 0 ? activeIndex : focusedIndex.value;
-  const otherIndex = props.language === 'ja' ? flatOptions.value.length - 1 : -1;
+  const special = specialValues.value;
+  const grid = gridValues.value;
+  const inSpecial = current >= 0 && current < special.length;
   let nextValue: string | null | undefined;
 
   if (event.key === 'Home') {
-    nextValue = null;
+    nextValue = special.length > 0 ? special[0] : grid[0];
   } else if (event.key === 'End') {
-    nextValue = otherIndex >= 0 ? WORD_STATS_OTHER_INITIAL : 'Z';
-  } else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
-    if (current === 0) {
-      nextValue = flatOptions.value[1] ?? null;
-    } else if (current === otherIndex) {
-      nextValue = undefined;
+    nextValue = grid[grid.length - 1];
+  } else if (event.key === 'ArrowRight') {
+    if (inSpecial) {
+      nextValue = special[current + 1];
     } else {
-      const value = flatOptions.value[current];
+      const value = grid[current - special.length];
       const position = value ? gridPosition(value) : null;
       if (position) {
-        const found =
-          event.key === 'ArrowDown'
-            ? findVertical(position.column, position.row, 1)
-            : findHorizontal(position.row, position.column, 1);
-        nextValue = found ?? undefined;
+        nextValue = findHorizontal(position.row, position.column, 1) ?? undefined;
       }
     }
-  } else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
-    if (current === 0) {
-      nextValue = undefined;
-    } else if (current === otherIndex) {
-      nextValue = flatOptions.value[otherIndex - 1] ?? null;
+  } else if (event.key === 'ArrowLeft') {
+    if (inSpecial) {
+      nextValue = current > 0 ? special[current - 1] : undefined;
     } else {
-      const value = flatOptions.value[current];
+      const value = grid[current - special.length];
       const position = value ? gridPosition(value) : null;
       if (position) {
-        const found =
-          event.key === 'ArrowUp'
-            ? findVertical(position.column, position.row, -1)
-            : findHorizontal(position.row, position.column, -1);
-        nextValue = found ?? undefined;
+        nextValue = findHorizontal(position.row, position.column, -1) ?? undefined;
+      }
+    }
+  } else if (event.key === 'ArrowDown') {
+    if (inSpecial) {
+      nextValue = grid[0];
+    } else {
+      const value = grid[current - special.length];
+      const position = value ? gridPosition(value) : null;
+      if (position) {
+        nextValue = findVertical(position.column, position.row, 1) ?? undefined;
+      }
+    }
+  } else if (event.key === 'ArrowUp') {
+    if (inSpecial) {
+      nextValue = undefined;
+    } else {
+      const value = grid[current - special.length];
+      const position = value ? gridPosition(value) : null;
+      if (position) {
+        nextValue = findVertical(position.column, position.row, -1) ?? (position.row === 0 ? special[0] : undefined);
       }
     }
   } else {

@@ -307,6 +307,40 @@ const scheduleRecalculateCollapsedHistory = () => {
   });
 };
 
+/**
+ * 折叠条数跟随**容器实际宽度**，而不是只跟随 window.resize。
+ *
+ * 最大化 / 还原时外壳有 `--ok-motion-base` 的尺寸缓动：resize 事件在缓动开始时只发一次，
+ * 之后容器继续变宽却没有新事件；只在 window.resize 里重算会停在中间宽度。
+ * ResizeObserver 会在缓动每帧与最终尺寸上回调，最后一帧的 rAF 量到最终宽度。
+ */
+let historyResizeObserver: ResizeObserver | null = null;
+let lastHistoryWidth = 0;
+
+const observeHistoryContainer = (element: HTMLElement | null) => {
+  historyResizeObserver?.disconnect();
+  historyResizeObserver = null;
+  lastHistoryWidth = 0;
+  if (!element || typeof ResizeObserver === 'undefined') {
+    return;
+  }
+  lastHistoryWidth = element.clientWidth;
+  historyResizeObserver = new ResizeObserver((entries) => {
+    if (!element.isConnected) {
+      return;
+    }
+    const width = entries[0]?.contentRect.width ?? element.clientWidth;
+    if (Math.abs(width - lastHistoryWidth) < 0.5) {
+      return;
+    }
+    lastHistoryWidth = width;
+    scheduleRecalculateCollapsedHistory();
+  });
+  historyResizeObserver.observe(element);
+};
+
+watch(collapsedContainerRef, observeHistoryContainer, { immediate: true });
+
 watch(
   () => props.searchHistory,
   () => {
@@ -331,6 +365,8 @@ onMounted(() => {
 onBeforeUnmount(() => {
   unmounted = true;
   window.removeEventListener('resize', handleWindowResize);
+  historyResizeObserver?.disconnect();
+  historyResizeObserver = null;
   cancelScheduledRecalculate();
 });
 </script>

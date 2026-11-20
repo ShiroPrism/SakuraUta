@@ -7,6 +7,7 @@ const {
   canLocateQueueTrack,
   folderQueueSource,
   formatQueueDuration,
+  isCurrentPlaybackTarget,
   libraryQueueSource,
   onlinePlaylistQueueSource,
   searchQueueSource,
@@ -224,4 +225,30 @@ test('locate button is only enabled for a valid track queue cursor', () => {
   assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: 3, queueLength: 3 }), false);
   assert.equal(canLocateQueueTrack({ mode: 'tracks', currentIndex: 0, queueLength: 0 }), false);
   assert.equal(canLocateQueueTrack({ mode: 'hits', currentIndex: 0, queueLength: 3 }), false);
+});
+
+test('clicking the current playback target toggles instead of restarting', () => {
+  assert.equal(isCurrentPlaybackTarget({ targetSongId: 'A', currentSongId: 'A' }), true);
+  assert.equal(isCurrentPlaybackTarget({ targetSongId: 'A', currentSongId: 'B' }), false);
+  assert.equal(isCurrentPlaybackTarget({ targetSongId: 'A', currentSongId: '' }), false);
+
+  // 曲目队列必须同时命中队列下标，重复 songId 的另一项不能被误判成当前项。
+  assert.equal(
+    isCurrentPlaybackTarget({
+      targetSongId: 'A',
+      currentSongId: 'A',
+      targetQueueIndex: 2,
+      currentQueueIndex: 2
+    }),
+    true
+  );
+  assert.equal(
+    isCurrentPlaybackTarget({
+      targetSongId: 'A',
+      currentSongId: 'A',
+      targetQueueIndex: 2,
+      currentQueueIndex: 3
+    }),
+    false
+  );
 });

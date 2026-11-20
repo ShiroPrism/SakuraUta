@@ -85,6 +85,11 @@
                     : 'border-transparent bg-[var(--ok-surface-1)] hover:bg-[var(--ok-surface-3)]'
                 "
                 :aria-current="index === currentIndex ? 'true' : undefined"
+                :aria-label="
+                  index === currentIndex
+                    ? `暂停或继续播放 ${entry.title} - ${entry.artist}`
+                    : `播放 ${entry.title} - ${entry.artist}`
+                "
                 @click="playTrackEntry(index)"
               >
                 <span

@@ -176,6 +176,15 @@ test('composition root has a single ended handler and no list-only playback bypa
   assert.match(source, /playTrackQueueEntry\(target,\s*nextIndex\)/);
 });
 
+test('list and queue row clicks toggle the current playback target instead of restarting', async () => {
+  const source = await read('App.vue');
+  assert.match(source, /isCurrentPlaybackTarget\(/);
+  assert.match(source, /targetSongId: payload\.targetSongId/);
+  assert.match(source, /currentQueueIndex: queue\.currentQueueIndex\.value/);
+  assert.match(source, /toggleCurrentMedia\(\)/);
+  assert.doesNotMatch(source, /playTrackQueue\([\s\S]{0,120}playSongById\(payload\.targetSongId\)/);
+});
+
 test('playback errors are visible outside the search route', async () => {
   const [source, toast] = await Promise.all([read('App.vue'), read('components/navigation/PlaybackErrorToast.vue')]);
   assert.match(source, /<PlaybackErrorToast\s+:message="error"\s+@dismiss="error = ''"\s*\/>/);

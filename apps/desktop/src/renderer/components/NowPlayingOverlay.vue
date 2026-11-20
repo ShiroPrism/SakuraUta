@@ -17,13 +17,13 @@
         @close="requestClose"
       />
 
-      <!-- Main two-column content (bottom padding keeps content clear of the player bar above) -->
-      <div class="grid min-h-0 flex-1 grid-cols-2 gap-6 p-4 pb-[100px]">
+      <!-- Main content (bottom padding keeps content clear of the player bar above) -->
+      <div class="np-content grid min-h-0 flex-1 gap-6 p-4 pb-[100px]">
         <!-- Left panel -->
         <div
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
-          <div class="flex border-b border-[var(--ok-border)] p-2">
+          <div class="np-tabs flex border-b border-[var(--ok-border)] p-2">
             <button
               v-for="tab in LEFT_TABS"
               :key="tab.id"
@@ -92,7 +92,7 @@
           v-else
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
-          <div class="flex border-b border-[var(--ok-border)] p-2">
+          <div class="np-tabs flex border-b border-[var(--ok-border)] p-2">
             <button
               v-for="tab in rightTabs"
               :key="tab.id"
@@ -566,6 +566,26 @@ if (props.visible) {
 
 .ok-np-leave {
   animation: ok-np-slide-out var(--np-leave-ms, 220ms) ease-in both;
+}
+
+.np-content {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* 全屏面板固定 inset-0，viewport 比例就是面板比例。竖屏时两栏并排会把两侧压到
+   不可读的宽度，改为上下两行；行高由可用高度等分，两栏各自保留内部滚动。 */
+@media (max-aspect-ratio: 1/1) {
+  .np-content {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    padding: 12px 12px 100px;
+  }
+
+  .np-tabs > button {
+    flex: 0 0 auto;
+    min-width: 120px;
+  }
 }
 
 @keyframes ok-np-slide-in {

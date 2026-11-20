@@ -354,6 +354,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Mode Control:** 紧凑分段控件（高 28px、11px 标签）；静息 `{colors.surface-2}` 轨道，激活 `{colors.brand-subtle}` 底 + `{colors.brand-text}` 文本；右侧 11px `{colors.text-muted}` 解释当前模式（如「词根 · 读音 · 汉字变体」），不另加标题或 kicker。
 - **Input:** 高 44px、`{colors.surface-2}` 底、1px `{colors.border-strong}`、8px 圆角，左侧 16px Search 图标；清空按钮遵循 Inputs 规则。搜索动作与输入同高、13px semibold，使用 `{colors.brand}` 填充 + `{colors.brand-foreground}` 白字（本视图唯一的品牌填充 CTA）；hover `{colors.brand-hover}`，pressed `{colors.brand-active}`。保持紧凑尺寸，不扩成第二个大面积品牌块。
 - **History:** 与输入之间只用 1px `{colors.divider}` 分隔，不再套第二层卡片；标签 11px「最近搜索 · 词汇/原文」，展开 / 清空为 `text-muted` 的文本动作（hover 提亮，清空 hover 用 `danger`）。历史 chip 用 6px 圆角、透明底 + 1px `{colors.border}`、11px `{colors.text-secondary}`；hover 转 `surface-2` + `text-primary`，不使用品牌填充。删除按钮保持在 chip 右上角（允许 4px 外溢）；收起态用 `overflow: clip` + 6px `overflow-clip-margin` 放宽裁切边界，不得用 chip 内部预留空白来换可见性。
+- **History Collapse:** 收起态的可见条数按历史 chip 行的实际宽度计算；用 `ResizeObserver` 跟踪容器宽度，窗口最大化 / 还原的外壳缓动结束后也必须重算，不能只依赖 `window.resize`。
 - **Query Meta:** 不为「原形 / 读音 / 词性」单独做卡片。仅当输入发生归一化或词形变化时，在结果区顶部显示一行 11px `原形 … · 读音 · 词性`；输入本身就是词典形时隐藏。原文模式不重复说明条，交给模式切换与辅助文字。
 - **Rule:** 模式与历史都不得与输入争夺视觉权重；每增加一个控件，先问它是否应该降到 11px 的辅助层。
 
@@ -396,8 +397,11 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Row Rhythm:** 曲库与队列使用 72px 行高，行卡片横向 24px 内边距；虚拟列表步长 80px 必须与行高成对评估。
 - **Alignment:** 滚动条槽、列表容器 `px-1` 与表头 `ml-[15px] / mr-[15px]` 是一组配套值；只改一边会让表头与行文字错位。
+- **Word Stats:** 表头在滚动容器外时，用 `--ok-scrollbar-size` 补齐 `ok-scroll` 的 `stable both-edges` 槽宽，表头与行共用同一 `grid-template-columns`；编号列定宽 4.5rem，容纳 5 位数。
+- **Word Stats Toolbar:** 语言 / 范围是上下文组，词性 / 排序 / 首字 / 单次词是筛选组，两组用 16px 间距。菜单触发器统一 36px `surface-2` + `border-strong` + 主文字；切换型筛选保持 `secondary` 表面，激活时转 `brand-subtle` / `brand-muted` / `brand-text` 并更换图标。
+- **Word Stats Initial Picker:** 弹窗宽 264px；`全部` / `其他` 是标题行右侧的 32px 紧凑 chips，不占整行；五十音 / A-Z 保持 5 / 6 列网格，方向键顺序与视觉顺序一致。
 - **Sorting:** 「默认排序」始终是原始顺序，并作为歌曲 / 文件夹 / 在线歌单的初始排序；降序只是原始顺序倒置。
-- **Current Track:** 当前播放行使用 Current Track Row 的已登记例外；列表点击与播放状态变化遵循各自的滚动纪律，用户点行时不额外滚动。
+- **Current Track:** 当前播放行使用 Current Track Row 的已登记例外；点击当前播放行切换暂停 / 继续，不重新起播；曲目队列按队列下标识别同曲重复项。列表点击与播放状态变化遵循各自的滚动纪律，用户点行时不额外滚动。
 
 ### Tokenizer Debug
 
@@ -414,6 +418,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Full-Screen Semantics:** 全屏是纯用户态，面板开闭不得改变当前全屏状态；面板入场完成后标题栏才淡入，入场期间使用 `inert` 与 `pointer-events: none`。
 - **Left Rail:** 播放队列与分词两个页签；命中队列复用搜索结果卡片，曲目队列复用曲库列表口径。队列来源必须显示在列表上方，当前项使用 `Volume2`、`aria-current` 与 3px 状态条。
 - **Empty State:** 使用一行 `{colors.text-muted}` 说明如何入队或开始播放，不新增第二套全局空态组件。
+- **Portrait / Tall:** 面板宽高比 ≤ 1 时，左右两栏改为上下两行并保持 DOM 顺序；两行等分可用高度，页签不拉满整行，间距与页边距降为 12px，底部仍留 100px 给播放条。不得用缩小字号或横向滚动换取并排。
 - **Large Queues:** 曲目队列是本地列表的全量快照，按固定行高虚拟列表渲染：表头固定在滚动容器外，72px 行 / 80px 步长，spacer 撑出全量高度，只挂载视口 ± 6 行 overscan —— 不出现「显示更多」。命中队列仍是 200 条 DOM 前缀：底部「显示更多」每次 +200，并显示 `已显示 X / Y 条`；当前播放项必须强制包含在可见前缀内。
 - **Hit Queue Growth:** 命中队列只装已加载命中；末尾「下一条」按队列自持游标取下一页，追加完整歌组并播放第一条新命中；`hasMore` 时队列计数显示 `已加载 X / Y`，取页不改变搜索页结果。当前项越过 200 条 DOM 渲染前缀时自动揭示整页已加载条目，不得只补当前项（否则会误读为逐条请求）。队列底部「显示更多」：仍有 DOM 隐藏条目时揭示一页；全部已加载条目可见且仍有 `hasMore` 时请求完整下一页并追加，带加载态与错误提示。
 - **Queue List Scroll Memory:** 全屏播放面板的队列列表不在 KeepAlive 子树；切左栏页签 / 关闭重开面板时必须按「队列世代 + 模式」恢复滚动。命中队列同时恢复 DOM 渲染上限，曲目队列只恢复 `scrollTop`（虚拟窗口由位置推出）。替换不沿用旧队列位置；有当前项时定位当前项，无当前项时回顶（首开无快照同此口径）。

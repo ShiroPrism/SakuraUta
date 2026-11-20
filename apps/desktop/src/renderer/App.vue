@@ -355,7 +355,12 @@ import { SEARCH_PAGE_DEFAULT_HITS } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload, TrackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { MediaBadgeKind, VideoPanelBinding } from './types/ui.js';
 import { apiClient } from './utils/apiClient.js';
-import { searchQueueSource, shouldAutoAdvanceTrackQueue, unplayableTrackMessage } from './utils/playbackQueue.js';
+import {
+  isCurrentPlaybackTarget,
+  searchQueueSource,
+  shouldAutoAdvanceTrackQueue,
+  unplayableTrackMessage
+} from './utils/playbackQueue.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
 const error = ref('');
@@ -998,6 +1003,17 @@ const playTrackQueueEntry = async (entry: TrackQueueEntry, index: number) => {
     error.value = unplayableTrackMessage(entry);
     return;
   }
+  if (
+    isCurrentPlaybackTarget({
+      targetSongId: entry.songId,
+      currentSongId: currentMediaSongId.value,
+      targetQueueIndex: index,
+      currentQueueIndex: queue.currentQueueIndex.value
+    })
+  ) {
+    toggleCurrentMedia();
+    return;
+  }
   await playTrackById(entry.songId, index);
 };
 
@@ -1008,6 +1024,15 @@ const playTrackQueueEntry = async (entry: TrackQueueEntry, index: number) => {
  * 这是「停在该曲、不静默跳过」的入口半边，播放器内部取源失败仍走既有回滚。
  */
 const playTrackQueue = async (payload: PlayTrackQueuePayload) => {
+  if (
+    isCurrentPlaybackTarget({
+      targetSongId: payload.targetSongId,
+      currentSongId: currentMediaSongId.value
+    })
+  ) {
+    toggleCurrentMedia();
+    return;
+  }
   queue.replaceFromTracks(payload.entries, payload.source);
   const index =
     payload.targetIndex !== undefined &&
@@ -1340,14 +1365,14 @@ const playerMediaKind = computed<MediaBadgeKind>(() =>
   currentMediaSongId.value ? (currentMediaIsVideo.value ? 'video' : 'audio') : null
 );
 
-/** 播放/暂停按钮作用于**当前媒体**（视频时调 `toggleVideo`）。 */
-const toggleCurrentMedia = () => {
+/** 播放/暂停按钮与当前行点击共用的唯一出口（视频时调 `toggleVideo`）。 */
+function toggleCurrentMedia(): void {
   if (currentMediaIsVideo.value) {
     video.toggleVideo();
     return;
   }
   void audio.togglePlay();
-};
+}
 
 /** 进度条拖动：在音频/视频之间切换执行者。进度条本体仍只有一处（不新增第二套进度条）。 */
 const onPlayerSeek = (event: Event) => {
@@ -1682,6 +1707,8 @@ body {
   --ok-overlay: rgba(0, 0, 0, 0.5);
   /* 顶边进度条在 hover/拖动时的品牌柔光；置为 transparent 即可整套退回「无发光」契约 */
   --ok-progress-halo: rgba(237, 45, 122, 0.34);
+  /* 滚动条槽宽：`ok-scroll` 的 stable both-edges 与滚动容器外的表头补偿共用。 */
+  --ok-scrollbar-size: 10px;
 
   /* ── Motion tokens ── */
   --ok-motion-quick: 120ms;
@@ -1792,8 +1819,8 @@ html[data-theme='light'] {
 }
 
 .ok-scroll::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: var(--ok-scrollbar-size);
+  height: var(--ok-scrollbar-size);
 }
 
 .ok-scroll::-webkit-scrollbar-track {

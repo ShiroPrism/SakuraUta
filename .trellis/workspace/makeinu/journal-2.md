@@ -469,3 +469,39 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Next Steps
 
 - 新任务：token 级混合语种工程（日文行内英文进入英语榜、UPOS/lemma/学习面契约）
+
+
+## Session 84: Token 级混合语种工程
+<!-- trellis-session: v=2 fp=a413ff76b3386b8d -->
+
+**Date**: 2026-11-20
+**Task**: Token 级混合语种工程
+**Branch**: `main`
+
+### Summary
+
+完成 Token.lang 词元级语义、混合脚本英语分析、缓存失效与统计/搜索/学习面重构；真实库重建并验证英语混排行可见。
+
+### Main Changes
+
+- 新增 mixed-script 分段器与 analyzeEnglish 混合语言路径，行路由/forcedLanguage/查询路径保持独立
+- line_token_cache v10-mixed + 英语 analyzer id；索引/搜索/词频/词卡/TTS/Anki 契约同步
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `bd1ff86` | feat: 支持 token 级混合语种 |
+
+### Testing
+
+- [OK] pnpm typecheck / pnpm test（core 85、nlp 136、lyric-parser 63、indexer 133、search 50）/ check:renderer 609 项
+- [OK] 真实库 rebuild 1966 首 + enrich；英语混排行搜索/line-tokens/词频验证；package 与 packaged smoke；Electron probe 34/34
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 后续若继续改 token 级分段，补最新 dev UI 的混排行词卡手动点选与打包夹具 rebuild/取消回归

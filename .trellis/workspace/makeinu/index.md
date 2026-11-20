@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 82
-- **Last Active**: 2026-11-19
+- **Total Sessions**: 83
+- **Last Active**: 2026-11-20
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~434 | Active |
+| `journal-2.md` | ~471 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 83 | 2026-11-20 | 词频统计重构与混合语种统计隔离 | `6d98a52` | `main` |
 | 82 | 2026-11-19 | 歌词源文件时间轴编辑与段落解析同步 | `7724d3c` | `main` |
 | 81 | 2026-11-18 | ASS 字幕原文/译文解析重构 | `eed8817` | `main` |
 | 80 | 2026-11-18 | 媒体库保存改走增量索引 | `70e2a8c` | `main` |

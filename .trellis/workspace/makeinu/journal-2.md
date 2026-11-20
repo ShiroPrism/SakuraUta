@@ -432,3 +432,40 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Status
 
 [OK] **Completed**
+
+
+## Session 83: 词频统计重构与混合语种统计隔离
+<!-- trellis-session: v=2 fp=cf169f7e97004e1a -->
+
+**Date**: 2026-11-20
+**Task**: 词频统计重构与混合语种统计隔离
+**Branch**: `main`
+
+### Summary
+
+完成词频统计物化、虚拟列表、首字/单次词筛选，并修复日语统计中的拉丁词与 LRC 标题行污染；真实库已重建与 enrich。
+
+### Main Changes
+
+- 新增 word_stats_* 派生表与长驻只读统计 worker，统计页改为 500 条分页虚拟列表
+- 新增日/英首字弹窗与单次词筛选，API 收敛为 POST-only，matchedWords 入响应
+- 新增 isWordStatsWordForLanguage 统计 cohort、LRC 标题行窄排除与假名标点路由修正
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `6d98a52` | feat: 重构词频统计并隔离混合语种拉丁词 |
+
+### Testing
+
+- [OK] pnpm typecheck / pnpm test / pnpm check:renderer（606 项）/ 架构 / 召回 / 语法 / subtitle 门禁
+- [OK] 真实库重建 1966 首并 enrich；打包夹具 300 首重建 schema_version=2；Electron 探针 34/34
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 新任务：token 级混合语种工程（日文行内英文进入英语榜、UPOS/lemma/学习面契约）

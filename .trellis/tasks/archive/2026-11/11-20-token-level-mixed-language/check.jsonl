@@ -1,0 +1,14 @@
+{"file":"AGENTS.md","reason":"检查索引族/唯一连接/HTTP-first 与不得造第二份真相"}
+{"file":"packages/AGENTS.md","reason":"检查包层测试、错误模型与 schema/重建要求"}
+{"file":"apps/desktop/AGENTS.md","reason":"检查词卡/TTS/Anki 与实机验证边界"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"检查 token lang、行路由、字幕/统计跨层一致性"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"检查缓存失效、曲库版本和混合 token 状态"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"核对 core/nlp/indexer/search 的回归证据"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"核对搜索混排行命中与日语/英语隔离"}
+{"file":".agents/skills/project-verify/references/desktop-index.md","reason":"核对 rebuild、缓存与打包态回归"}
+{"file":"docs/adr/0008-lindera-multilingual-engine.md","reason":"核对 Token.lang 语义变更已记录"}
+{"file":"docs/adr/0010-song-level-language-override.md","reason":"核对行级路由与混合 token 分离"}
+{"file":"docs/adr/0013-word-stats-content-words.md","reason":"核对统计 cohort 与英语榜行为"}
+{"file":"docs/adr/0017-lyric-text-ingestion-filter.md","reason":"核对歌词文字/标题行过滤不被回归"}
+{"file":"docs/adr/0071-word-stats-materialization-and-filters.md","reason":"核对派生表/缓存的 rebuild 和 worker 边界"}
+{"file":".trellis/tasks/11-20-token-level-mixed-language/research/token-language-baseline.md","reason":"复核真实库样本、混合行风险和验收基线"}

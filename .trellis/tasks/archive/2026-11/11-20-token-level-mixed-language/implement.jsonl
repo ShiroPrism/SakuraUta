@@ -1,0 +1,15 @@
+{"file":"AGENTS.md","reason":"全仓硬约束、索引族/worker/唯一连接边界与验证入口"}
+{"file":"packages/AGENTS.md","reason":"packages/core/nlp/indexer/search 的包级底线与测试要求"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端 HTTP-first、词卡/TTS/Anki 与实机验收边界"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"跨层语言 hint / token 契约与中文统计污染红线"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"派生缓存、曲库版本与混合 token 的 renderer 状态归属"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"Electron 实机、CDP 与词卡/学习面证据标准"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"core/nlp/indexer/search 的回归命令与词频/召回要求"}
+{"file":".agents/skills/project-verify/references/desktop-search.md","reason":"搜索命中、语言隔离与 mixed token 的桌面验证"}
+{"file":".agents/skills/project-verify/references/desktop-index.md","reason":"rebuild/enrich/缓存/打包态索引回归"}
+{"file":"docs/adr/0008-lindera-multilingual-engine.md","reason":"Token.lang 的历史语义与引擎来源"}
+{"file":"docs/adr/0010-song-level-language-override.md","reason":"行级路由、歌曲主语种覆写与纯汉字行规则"}
+{"file":"docs/adr/0013-word-stats-content-words.md","reason":"统计词语言 cohort 与英语/日语榜口径"}
+{"file":"docs/adr/0017-lyric-text-ingestion-filter.md","reason":"歌词文字判定、标题行过滤与搜索/统计共用边界"}
+{"file":"docs/adr/0071-word-stats-materialization-and-filters.md","reason":"词频派生表、worker、缓存和 rebuild 时机"}
+{"file":".trellis/tasks/11-20-token-level-mixed-language/research/token-language-baseline.md","reason":"真实库 ja 拉丁 token 分布、受影响链路与 token 级工程风险摘要"}

@@ -58,22 +58,24 @@ separate disposable copy of a local audio file with the same basenames.
 - [ ] Use the `repetition` fixture. Three exact chorus occurrences share one
       canonical phrase/meaning while the changed tails and explicit override
       remain block-specific.
-- [ ] Change the original source line (or use `stale-source.lrc`). The status
-      becomes `stale`; the original lyrics and playback still work.
+- [ ] Change the first source line (or use `stale-source.lrc`). The status
+      becomes `ready/partial` with only the still-alignable block; the original
+      lyrics and playback still work. Replace all lines with unrelated text and
+      confirm the status becomes `unmatched`.
 - [ ] Restore the valid sidecar. The status returns to `ready`.
-- [ ] Confirm a translation-only edit does not produce `stale` and does not
+- [ ] Confirm a translation-only edit stays `ready` and does not
       change the original lyrics display.
 - [ ] Confirm the metadata panel never uses the sidecar's block `meaning` as a
       per-line translation.
 - [ ] Confirm single-line preview plays the selected lyric line, not a sidecar
       range; stop/replay semantics remain unchanged.
 - [ ] Confirm search results and navigation are unchanged with a sidecar
-      present, missing, invalid, and stale.
+      present, missing, invalid, partial, and unmatched.
 - [ ] Confirm scrolling lyrics remain the sole realtime lyrics renderer; the
       grammar panel is read-only and does not become a second lyrics list.
 - [ ] Check the panel with HTML-looking fixture text. It renders as text; no
       `v-html`, links, or HTML execution is introduced.
-- [ ] Inspect console output: no error for missing/invalid/stale sidecars.
+- [ ] Inspect console output: no error for missing/invalid/partial/unmatched sidecars.
 
 ## Packaged Smoke
 
@@ -83,7 +85,7 @@ pnpm check:packaged-desktop
 ```
 
 Then launch the unpacked app with a temporary userData/workspace and repeat
-the ready, missing, invalid, and stale checks above. The packaged app must
+the ready, missing, invalid, partial, and unmatched checks above. The packaged app must
 still expose the existing API and retain the original lyrics/playback paths.
 Use the opt-in `OKASHI_TEST_CDP_PORT` only for inspection; do not leave CDP
 enabled in a release build.

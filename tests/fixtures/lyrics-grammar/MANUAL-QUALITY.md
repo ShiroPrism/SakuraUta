@@ -117,5 +117,6 @@ actionable. Do not replace these records with a score captured only in chat.
 
 When a sidecar changes block or phrase boundaries, re-run the structural gate
 and update this sheet with the observable evidence. A sidecar prose-only edit
-does not justify changing `lrcProjectionHash`; a source/timeline edit must
-produce `stale`.
+does not justify changing `lrcProjectionHash`; a timestamp-only edit now
+re-anchors as `retimed`, while an unmatched source edit degrades to `partial` /
+`unmatched`.

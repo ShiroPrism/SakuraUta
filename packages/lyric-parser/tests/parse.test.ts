@@ -148,6 +148,28 @@ test('parseLrcWithStats：排除首部「标题 - 艺人」行并单独计数', 
   }
 });
 
+test('parseLrcWithStats：语法投影可选择保留 timed 标题行', () => {
+  const content = ['[00:00.00]Agitato - 初星学園', '[00:04.57]词：Ryo LEFT Y Miyata', '[00:08.46]I do not know'].join(
+    '\n'
+  );
+
+  const display = parseLrcWithStats(content, 'Agitato');
+  assert.equal(display.titleLineCount, 1);
+  assert.equal(display.creditLineCount, 1);
+  assert.deepEqual(
+    display.lines.map((line) => line.rawText),
+    ['I do not know']
+  );
+
+  const grammar = parseLrcWithStats(content, 'Agitato', { includeTitleLines: true });
+  assert.equal(grammar.titleLineCount, 0);
+  assert.equal(grammar.creditLineCount, 1);
+  assert.deepEqual(
+    grammar.lines.map((line) => line.rawText),
+    ['Agitato - 初星学園', 'I do not know']
+  );
+});
+
 test('parseLrcWithStats：标题行支持全角/en/em dash 与 songId 目录前缀', () => {
   for (const header of ['[00:00.10]ADAMAS－LiSA', '[00:00.10]ADAMAS – LiSA', '[00:00.10]ADAMAS—LiSA']) {
     const result = parseLrcWithStats([header, '[00:04.00]夜明け'].join('\n'), 'Albums/LiSA - ADAMAS');

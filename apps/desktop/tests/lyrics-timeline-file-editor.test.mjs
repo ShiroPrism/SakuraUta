@@ -128,6 +128,34 @@ test('指纹冲突与负数时间拒绝写入，原文件保持不变', async ()
   }
 });
 
+test('行时间倒序：sidecar 仍同步，块起止取成员行 min/max', async () => {
+  clearLyricsTimelineUndoForTests();
+  const fixture = await createFixture();
+  try {
+    const result = await editLyricsFile(fixture.dbPath, {
+      songId: fixture.songId,
+      sourceFingerprint: fingerprint(Buffer.from(fixture.originalLrc, 'utf8')),
+      lineEdits: [
+        {
+          group: [{ lineIndex: 3, tokenIndex: 0 }],
+          targetTimeMs: 6000
+        }
+      ]
+    });
+    assert.equal(result.sidecar.status, 'retimed');
+
+    const reread = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
+    assert.equal(reread.status, 'ready');
+    if (reread.status === 'ready') {
+      assert.equal(reread.alignment, 'exact');
+      const block = reread.analysis.blocks.find((entry) => entry.blockId === 'b_sentence');
+      assert.deepEqual([block.startTimeMs, block.endTimeMs], [1000, 7000]);
+    }
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
 test('视频条目与在线歌词不进入 LRC 编辑', async () => {
   clearLyricsTimelineUndoForTests();
   const fixture = await createFixture();

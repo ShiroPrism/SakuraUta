@@ -1,5 +1,9 @@
 # Lyrics Grammar Sidecar Validation Evidence
 
+> Historical evidence from 2026-10-26. ADR-0073 later replaced the `stale`
+> terminal state with `unmatched` and made timestamp-only changes re-anchor as
+> `retimed`; see `change-log/0.80.6.md` for the current behavior.
+
 - Date: 2026-10-26
 - Scope: external generator, core/reader contract, renderer projection, integration validation
 - Product runtime: Electron desktop; no browser-only path added

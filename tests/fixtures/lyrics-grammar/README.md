@@ -47,12 +47,13 @@ meaning-unit composition.
 - Original LRC text, metadata tags, timestamps, and line order.
 - Accepted bilingual LRC rows and their baseline SHA-256.
 - `romaji` / `furigana` display paths and the original playback/search behavior.
-- A sidecar read failure must stay a value (`missing` / `invalid` / `stale` /
-  `unsupported`), never a thrown error that blocks lyrics or playback.
+- A sidecar read failure must stay a value (`missing` / `invalid` / `unmatched` /
+  `unsupported`), never a thrown error that blocks lyrics or playback. `partial`
+  is a usable `ready` alignment, not a failure.
 
 ## Evidence
 
-The automated gate validates all committed ready/invalid/stale cases, reads
+The automated gate validates all committed ready/invalid/partial/unmatched cases, reads
 the five reader states through a temporary SQLite fixture, and compares the
 generator golden vectors with `@okashi/core`. See `MANUAL-QUALITY.md` for the
 advisory language-quality review and `ACCEPTANCE.md` for the packaged-app

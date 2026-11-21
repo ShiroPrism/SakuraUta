@@ -6,6 +6,7 @@ import {
   codePointLength,
   grammarLineFingerprint,
   grammarLineId,
+  reanchorGrammarAnalysisAgainstProjection,
   retimeGrammarAnalysisForTimelineEdit,
   sliceByCodePoint,
   validateGrammarAnalysisAgainstProjection,
@@ -639,6 +640,190 @@ test('projection：翻译-only 修改保持 hash；正文 / 时间 / 顺序变�
   }
 });
 
+test('内容重锚：时间戳-only 变化返回 retimed，块起止按 min/max', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' },
+    { time: 3, rawText: '三行目' }
+  ]);
+  const projection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 3, rawText: '一行目' },
+      { time: 2.5, rawText: '二行目' },
+      { time: 3.5, rawText: '三行目' }
+    ]
+  });
+
+  const result = await reanchorGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'song.lrc'
+  });
+  assert.equal(result.status, 'ready');
+  if (result.status !== 'ready') {
+    return;
+  }
+  assert.equal(result.alignment, 'retimed');
+  assert.deepEqual(
+    result.analysis.lines.map((line) => line.timeMs),
+    [3000, 2500, 3500]
+  );
+  assert.deepEqual(
+    result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
+    [[2500, 3500]]
+  );
+  assert.notDeepEqual(
+    result.analysis.lines.map((line) => line.lineId),
+    analysis.lines.map((line) => line.lineId)
+  );
+});
+
+test('内容重锚：当前多出未分析行返回 retimed，额外行允许未覆盖', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  const projection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目' },
+      { time: 3, rawText: '未分析行' }
+    ]
+  });
+
+  const result = await reanchorGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'song.lrc'
+  });
+  assert.equal(result.status, 'ready');
+  if (result.status !== 'ready') {
+    return;
+  }
+  assert.equal(result.alignment, 'retimed');
+  assert.equal(result.analysis.lines.length, 3);
+  assert.deepEqual(result.analysis.blocks[0].lineIds, [
+    result.analysis.lines[0].lineId,
+    result.analysis.lines[1].lineId
+  ]);
+  assert.equal(validateGrammarAnalysisV2(result.analysis, { allowUncoveredLines: true }).ok, true);
+});
+
+test('内容重锚：插入在块中间的行破坏连续跨行时降级，不强行贴附', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  const projection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: '一行目' },
+      { time: 1.5, rawText: '未分析行' },
+      { time: 2, rawText: '二行目' }
+    ]
+  });
+
+  const result = await reanchorGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'song.lrc'
+  });
+  assert.equal(result.status, 'unmatched');
+});
+
+test('内容重锚：缺失行返回 partial，只保留可完整对齐的块', async () => {
+  const analysis = await makeAnalysis(
+    [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '缺失行' },
+      { time: 3, rawText: '三行目' }
+    ],
+    (value) => {
+      value.meaningUnits = [];
+      value.blocks = [];
+      addBlock(value, 'b_first', [0]);
+      addBlock(value, 'b_last', [2]);
+    }
+  );
+  const projection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1.5, rawText: '一行目' },
+      { time: 3.5, rawText: '三行目' }
+    ]
+  });
+
+  const result = await reanchorGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'song.lrc'
+  });
+  assert.equal(result.status, 'ready');
+  if (result.status !== 'ready') {
+    return;
+  }
+  assert.equal(result.alignment, 'partial');
+  assert.deepEqual(
+    result.analysis.blocks.map((block) => block.blockId),
+    ['b_first', 'b_last']
+  );
+  assert.equal(validateGrammarAnalysisV2(result.analysis, { allowUncoveredLines: true }).ok, true);
+});
+
+test('内容重锚：正文无法对应返回 unmatched，不按位置硬贴', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  const projection = await buildLrcTextProjection({
+    songId: SONG_ID,
+    lines: [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目を変えた' }
+    ]
+  });
+
+  const result = await reanchorGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'song.lrc'
+  });
+  assert.equal(result.status, 'unmatched');
+  if (result.status === 'unmatched') {
+    assert.match(result.expected, /^sha256:/);
+    assert.match(result.actual, /^sha256:/);
+  }
+});
+
+test('内容重锚：社区 songId / basename 不同但正文一致返回 retimed', async () => {
+  const analysis = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  const projection = await buildLrcTextProjection({
+    songId: 'Other Library - Song',
+    lines: [
+      { time: 1.5, rawText: '一行目' },
+      { time: 2.5, rawText: '二行目' }
+    ]
+  });
+
+  const result = await reanchorGrammarAnalysisAgainstProjection({
+    analysis,
+    projection,
+    lrcFile: 'other.lrc'
+  });
+  assert.equal(result.status, 'ready');
+  if (result.status !== 'ready') {
+    return;
+  }
+  assert.equal(result.alignment, 'retimed');
+  assert.equal(result.analysis.source.songId, 'Other Library - Song');
+  assert.equal(result.analysis.source.lrcFile, 'other.lrc');
+});
+
 test('跨行 NFC composition：分段原文可映射到同一个规范化 repetition / phrase 区间', async () => {
   const analysis = await makeAnalysis(
     [
@@ -813,7 +998,7 @@ test('时间戳-only 重投影：正文变化拒绝', async () => {
   });
 });
 
-test('时间戳-only 重投影：块内时间倒序拒绝', async () => {
+test('时间戳-only 重投影：块内时间倒序允许，块起止取 min/max', async () => {
   const analysis = await makeAnalysis([
     { time: 1, rawText: '一行目' },
     { time: 2, rawText: '二行目' },
@@ -836,10 +1021,19 @@ test('时间戳-only 重投影：块内时间倒序拒绝', async () => {
     ]
   });
 
-  assert.deepEqual(await retimeGrammarAnalysisForTimelineEdit({ analysis, beforeProjection, afterProjection }), {
-    status: 'refused',
-    reason: 'block-non-monotonic'
-  });
+  const result = await retimeGrammarAnalysisForTimelineEdit({ analysis, beforeProjection, afterProjection });
+  assert.equal(result.status, 'retimed');
+  if (result.status !== 'retimed') {
+    return;
+  }
+  assert.deepEqual(
+    result.analysis.lines.map((line) => line.timeMs),
+    [3000, 2500, 3500]
+  );
+  assert.deepEqual(
+    result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
+    [[2500, 3500]]
+  );
 });
 
 test('时间戳-only 重投影：旧 hash 不匹配与行结束时间非法拒绝', async () => {

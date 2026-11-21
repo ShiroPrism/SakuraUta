@@ -118,11 +118,11 @@ export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRe
   const newText = newBuffer.toString('utf8');
   const beforeProjection = await buildLrcTextProjection({
     songId,
-    lines: parseLrcWithStats(oldText, songId).lines
+    lines: parseLrcWithStats(oldText, songId, { includeTitleLines: true }).lines
   });
   const afterProjection = await buildLrcTextProjection({
     songId,
-    lines: parseLrcWithStats(newText, songId).lines
+    lines: parseLrcWithStats(newText, songId, { includeTitleLines: true }).lines
   });
 
   const oldSidecar = await readOldSidecar(textPath);

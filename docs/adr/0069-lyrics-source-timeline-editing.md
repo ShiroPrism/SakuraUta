@@ -1,8 +1,9 @@
 # ADR-0069: 歌词源文件时间轴编辑与段落解析时间轴同步
 
-- **状态**：accepted（2026-11-19）
+- **状态**：accepted（2026-11-19；2026-11-21 决策 5 由 ADR-0073 部分修订）
 - **相关**：ADR-0018（曲库版本）、ADR-0023（搜索上下文 / 播放上下文）、ADR-0038（架构收敛）、
-  ADR-0051（歌词语法 Sidecar v2）、ADR-0068（保存并索引）
+  ADR-0051（歌词语法 Sidecar v2）、ADR-0068（保存并索引）、
+  ADR-0073（内容重锚与生成解耦）
 
 ## 背景
 
@@ -14,7 +15,9 @@ LRC 是歌词时间轴的唯一源文件；索引库中的 `song_lyrics` / `lyri
 必须保持这条真相链，不能为了即时生效再写一套 DB 覆盖。
 
 段落解析读取与 LRC 同目录同 basename 的生产 JSON sidecar。它的 `source.lrcProjectionHash`
-覆盖正文行顺序、毫秒时间、同时间戳序号与 NFC 原文；时间戳一改，sidecar 立刻判为 `stale`。
+覆盖正文行顺序、毫秒时间、同时间戳序号与 NFC 原文；在本 ADR 的时代，时间戳一改，
+sidecar 立刻判为 `stale`。ADR-0073 起 hash 只作精确快路径，正文一致的 Sidecar 会重锚为
+`retimed`。
 现有 ADR-0051 把 sidecar 定义为用户生成、应用只读；本次需要在严格限定下增加一个
 时间戳-only 重投影例外。
 
@@ -67,8 +70,9 @@ LRC 是歌词时间轴的唯一源文件；索引库中的 `song_lyrics` / `lyri
   `startTimeMs/endTimeMs`（成员行时间最小/最大）、更新 `source.lrcProjectionHash`。
 - 语义字段一律不动：`blockId`、`phraseId`、`meaningUnitId`、labels、notes、relations、
   grammarNotes、uncertainties、meaning parts 与所有学习文本保持原值。
-- 单行编辑若使块内时间倒序，则该 sidecar 不同步，LRC 照常保存，面板显示 `stale` 并要求外部
-  重新生成。
+- 单行编辑若使块内时间倒序，不再拒绝同步；块 `startTimeMs/endTimeMs` 仍取成员行最小/最大。
+  只有 sidecar 覆盖当前完整正文行时才写回，否则保留旧 JSON，由读取端按正文内容重锚
+  （ADR-0073）。
 - 写入顺序：先在内存构造新 LRC 与新 JSON 并用新投影校验；再原子写 LRC；再原子写 JSON。
   JSON 失败不回滚 LRC，但返回部分成功并给出重试入口。
 - 不在应用内调用外部 Python 生成器，不 spawn CLI；重投影函数放 `@okashi/core`，文件 I/O 放
@@ -111,8 +115,9 @@ LRC 是歌词时间轴的唯一源文件；索引库中的 `song_lyrics` / `lyri
 
 - sidecar 的行 ID 含时间，时间一改所有受影响行的 ID 与引用都要重写；JSON diff 会很大，但
   语义字段不变。
-- 单行编辑可能破坏块内时间非递减；此时只能退化到 `stale`，不能保证段落解析始终可用。
-- 保存 LRC 与 sidecar 不是跨文件事务；sidecar 写失败会留下“LRC 已更新、JSON 过期”的部分
+- 单行编辑可能破坏块内时间非递减；ADR-0073 起允许这种块，起止取最小/最大。正文改写仍可能
+  退化为 `partial` / `unmatched`，不能保证错误语义被展示。
+- 保存 LRC 与 sidecar 不是跨文件事务；sidecar 写失败会留下“LRC 已更新、JSON 未同步”的部分
   成功状态，必须显式提示。
 - 搜索页仍不能直接编辑；用户需要先进入播放上下文。
 - 需要新增 core 重投影函数、main 写路径、HTTP 端点与 renderer 草稿状态，测试面比纯 UI 功能大。
@@ -130,9 +135,10 @@ LRC 是歌词时间轴的唯一源文件；索引库中的 `song_lyrics` / `lyri
 - 整体偏移 +0.5s：所有歌词时间戳与 sidecar 行/块时间同步 +0.5s；`[offset:]` 为 0；正文与
   语义字段逐字不变。
 - 行时间编辑：同时间戳组的主行与译文一起移动；同一磁盘行的其它时间戳不动。
-- sidecar 为 `ready` 且只改时间：保存后仍为 `ready`，段落解析当前块不丢；`stale` / `invalid`
-  / 缺失时不被写入。
-- 单行编辑造成块内时间倒序：LRC 保存成功，sidecar 保持旧字节并显示 `stale`。
+- sidecar 为 `ready` 且只改时间：保存后仍为 `ready`，段落解析当前块不丢；`partial` /
+  `unmatched` / `invalid` / 缺失时不被写入。
+- 单行编辑造成块内时间倒序：LRC 保存成功，sidecar 按时间戳重投影写回；若 Sidecar 未完整覆盖
+  当前正文行则保留旧字节，读取端按正文重锚（ADR-0073）。
 - 负数时间、外部文件冲突、只读文件：拒绝写入并保留草稿；错误文案可操作。
 - 保存后立即增量索引；滚动歌词/分词/搜索在曲库版本前进后使用新时间。
 - 无 `.bak` 生成；一步撤销可恢复保存前的 LRC 与 sidecar。

@@ -1,4 +1,5 @@
 import type {
+  GrammarAlignment,
   GrammarAnalysisV2,
   GrammarBlockV2,
   GrammarLabel,
@@ -143,7 +144,7 @@ export interface GrammarPanelPresentation {
 }
 
 export type GrammarPanelState =
-  'idle' | 'loading' | 'error' | 'ready' | 'missing' | 'unsupported' | 'invalid' | 'stale';
+  'idle' | 'loading' | 'error' | 'ready' | 'missing' | 'unsupported' | 'invalid' | 'unmatched';
 
 export function resolveGrammarPanelState(
   result: GrammarSidecarResult | null,
@@ -163,13 +164,13 @@ export function resolveGrammarPanelState(
  * 入口规则：
  *
  * - `missing` / `unsupported`：没有入口，原歌词界面逐字不变；
- * - `invalid` / `stale`：入口可见，进入后给出非阻断诊断（用户需要知道为什么不可用）；
+ * - `invalid` / `unmatched`：入口可见，进入后给出非阻断诊断（用户需要知道为什么不可用）；
  * - `ready`：入口可见。
  *
  * 如果用户已停在段落解析页而文件被删除/变为不支持，状态监听退回滚动歌词。
  */
 export function isGrammarPanelEntryVisible(result: GrammarSidecarResult | null): boolean {
-  return result?.status === 'ready' || result?.status === 'invalid' || result?.status === 'stale';
+  return result?.status === 'ready' || result?.status === 'invalid' || result?.status === 'unmatched';
 }
 
 /**
@@ -179,7 +180,7 @@ export function isGrammarPanelEntryVisible(result: GrammarSidecarResult | null):
  * - 加载中 / 请求出错：保留页签，让面板自己显示加载或错误（短暂无结果不等于功能消失）；
  * - `result === null` 且不在加载/错误态：初始化或关闭态，可回退；
  * - `missing` / `unsupported`：明确没有入口，回退；
- * - `ready` / `invalid` / `stale`：保留（后两者要展示非阻断诊断）。
+ * - `ready` / `invalid` / `unmatched`：保留（后两者要展示非阻断诊断）。
  *
  * ⚠️ 别退回「`result` 为空就回退」：曲库事件重取期间 result 必然短暂为空，
  * 那正是实机上段落解析页签被顶回滚动歌词的机制。
@@ -973,7 +974,7 @@ export function hasGrammarBlockDetails(block: GrammarBlockPresentation): boolean
   );
 }
 
-export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invalid' | 'stale'): {
+export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invalid' | 'unmatched'): {
   title: string;
   description: string;
   tone: 'quiet' | 'warning';
@@ -997,11 +998,22 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
         description: '分析文件的格式或引用无效；原歌词与播放不受影响。',
         tone: 'warning'
       };
-    case 'stale':
+    case 'unmatched':
       return {
-        title: '语法分析已过期',
-        description: '歌词原文或时间轴已变化，请重新生成同名语法分析文件。',
+        title: '语法分析无法匹配当前歌词',
+        description: '分析文件与当前 LRC 的正文行无法对应；原歌词、译文与播放不受影响。',
         tone: 'warning'
       };
+  }
+}
+
+export function grammarAlignmentMessage(alignment: GrammarAlignment): string | null {
+  switch (alignment) {
+    case 'exact':
+      return null;
+    case 'retimed':
+      return '已按当前歌词自动对齐时间轴。';
+    case 'partial':
+      return '部分段落无法与当前歌词对齐，仅显示可用段落。';
   }
 }

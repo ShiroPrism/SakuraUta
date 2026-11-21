@@ -58,8 +58,16 @@ export function parseLrcLine(line: string, songId: string): LyricLine | null {
   };
 }
 
-export function parseLrc(content: string, songId: string): LyricLine[] {
-  return parseLrcWithStats(content, songId).lines;
+export interface ParseLrcOptions {
+  /**
+   * 语法投影需要与外部生成器保持同一正文口径：保留 timed「标题 - 艺人」行。
+   * 默认关闭；歌词显示 / 索引继续排除标题行（ADR-0017）。
+   */
+  includeTitleLines?: boolean;
+}
+
+export function parseLrc(content: string, songId: string, options: ParseLrcOptions = {}): LyricLine[] {
+  return parseLrcWithStats(content, songId, options).lines;
 }
 
 export interface ParsedLrcResult {
@@ -103,7 +111,7 @@ function isTitleArtistHeaderLine(line: LyricLine, references: readonly string[])
   return references.some((reference) => parts.some((part) => part.includes(reference)));
 }
 
-export function parseLrcWithStats(content: string, songId: string): ParsedLrcResult {
+export function parseLrcWithStats(content: string, songId: string, options: ParseLrcOptions = {}): ParsedLrcResult {
   let invalidLineCount = 0;
   let creditLineCount = 0;
   const parsedLines: LyricLine[] = [];
@@ -129,6 +137,7 @@ export function parseLrcWithStats(content: string, songId: string): ParsedLrcRes
   const titleReferences = songTitleLineReferences(songId);
   const titleCandidates = parsedLines.map((line) => isTitleArtistHeaderLine(line, titleReferences));
   const canExcludeTitleLines =
+    options.includeTitleLines !== true &&
     titleCandidates.some(Boolean) &&
     parsedLines.some((line, index) => !titleCandidates[index] && line.rawText.trim().length > 0);
 

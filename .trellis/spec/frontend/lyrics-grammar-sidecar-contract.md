@@ -12,7 +12,7 @@
   translations; the LRC editor writes timestamps only.
 - Video items, non-LRC text, and `remote:` song IDs are unsupported. The feature
   never reads subtitle files for this workflow.
-- `missing`, `invalid`, and `stale` are non-blocking product states: lyrics,
+- `missing`, `invalid`, and `unmatched` are non-blocking product states: lyrics,
   translations, search, and playback must continue to work.
 
 ## 2. Signatures
@@ -57,6 +57,14 @@ projection checks, and reference checks stay in the main-side service and core.
 - The projection hash covers source order, millisecond time, same-timestamp
   source ordinal, and NFC source text. It excludes translations, metadata,
   credits, and absolute paths, so editing only a translation keeps `ready`.
+- The grammar projection keeps timed title/artist header rows
+  (`[00:00.00]<title> - <artist>`) and excludes credit rows, empty rows, and
+  non-timed tags. The scrolling-lyrics/index parser still excludes title and
+  credit rows from the display. This keeps the App projection identical to the
+  external generator.
+- The hash is an exact fast path and generation provenance. It is not the sole
+  availability gate: on mismatch the reader re-anchors by NFC source text
+  (ADR-0073).
 
 ### Timeline-only retiming exception (ADR-0069)
 
@@ -75,9 +83,12 @@ projection checks, and reference checks stay in the main-side service and core.
 - Retiming must not change any semantic field: `blockId`, `phraseId`,
   `meaningUnitId`, occurrence IDs, labels, notes, relations, grammar notes,
   uncertainties, meaning parts, learner text, or extensions.
-- If any block's member line times would become non-monotonic after a line
-  edit, retiming is refused. The caller saves the LRC only and leaves the
-  sidecar bytes untouched, so the next read returns `stale`.
+- Block `lineIds` must remain source-order monotonic, but member line times may
+  become non-monotonic after a line edit. Retiming is not refused; block
+  `startTimeMs` / `endTimeMs` are the member minimum / maximum.
+- Retiming writes only when the sidecar fully covers the current source lines.
+  A `partial` sidecar or one with extra uncovered current lines is left
+  untouched; the next read re-anchors in memory.
 - Write order is: build and validate the new LRC and retimed JSON in memory;
   atomically write the LRC; atomically write the JSON. A JSON failure does not
   roll back the LRC and must be surfaced as partial success with a retry entry.
@@ -103,6 +114,9 @@ projection checks, and reference checks stay in the main-side service and core.
   same normalized offset. Missing mappings fail as
   `shared-occurrence-incomplete`; offset/text drift fails as
   `shared-occurrence-mismatch`.
+- Generator/exact validation requires every source line to be covered by a
+  block. Reader-side re-anchor validation may allow uncovered extra current
+  lines; that option is never used for production writes.
 - Block meaning has no text snapshot. Its ordered `parts` reference
   meaning-unit occurrences owned by the same block, do not overlap, and cover
   every block source line.
@@ -123,14 +137,24 @@ projection checks, and reference checks stay in the main-side service and core.
 
 ```ts
 type GrammarSidecarResult =
-  | { status: 'ready'; projectionHash: string; analysis: GrammarAnalysisV2 }
+  | {
+      status: 'ready';
+      projectionHash: string;
+      alignment: 'exact' | 'retimed' | 'partial';
+      analysis: GrammarAnalysisV2;
+    }
   | { status: 'missing'; projectionHash: string }
   | { status: 'unsupported'; reason: 'video' | 'non-lrc' | 'remote' }
   | { status: 'invalid'; code: GrammarSidecarInvalidCode; message: string }
-  | { status: 'stale'; expected: string; actual: string };
+  | { status: 'unmatched'; expected: string; actual: string };
 ```
 
 - All five results are valid business responses and return HTTP 200.
+- `alignment` is assigned by the main-side reader: `exact` (hash match),
+  `retimed` (all analysis lines matched by NFC text; timestamps may differ),
+  `partial` (only fully anchorable blocks remain).
+- `unmatched` means no block can be anchored. `expected` / `actual` are
+  diagnostics only and never rendered as hashes.
 - Missing `songId` returns 400; unsupported method returns 405; an unexpected
   service failure returns 500.
 - Main reads at most 2 MiB for the sidecar and 4 MiB for the LRC, rejects
@@ -138,8 +162,12 @@ type GrammarSidecarResult =
 
 ### Renderer entry and paragraph-reading behavior
 
-- Entry is visible only for `ready`, `invalid`, or `stale`. `missing` and
+- Entry is visible only for `ready`, `invalid`, or `unmatched`. `missing` and
   `unsupported` add no learning-panel entry.
+- A `retimed` panel shows 「已按当前歌词自动对齐时间轴」; a `partial` panel
+  shows 「部分段落无法与当前歌词对齐，仅显示可用段落」; `unmatched` shows
+  「语法分析无法匹配当前歌词」. None of these states blocks lyrics, playback,
+  search, or translations.
 - Map an active display line to a sidecar line only when exactly one analysis
   line matches both rounded `timeMs` and exact display `rawText`.
 - Zero or multiple matches produce no active grammar line; never fall back to
@@ -213,7 +241,7 @@ type GrammarSidecarResult =
   first active learning block in document order and scroll the detail body to
   top. Metadata is never a follow target. Auto-switch must not steal keyboard
   focus; use a polite live region on the header. Song change, analysis revision,
-  or invalid/stale state resets to overview and clears selection. **Tab unmount
+  or invalid/unmatched state resets to overview and clears selection. **Tab unmount
   does not reset**: switching the right-column tab or closing the playback panel
   preserves the current view and selected block for the same analysis identity
   (`songId + projectionHash`); remounting restores that detail. The snapshot is
@@ -300,7 +328,7 @@ type GrammarSidecarResult =
   「准备试听」/「停止试听」 while no preview is playing, and main playback must
   remain untouched on the failure path.
 - A `ready` result with no learning blocks shows a quiet paragraph-empty state;
-  metadata blocks remain available when present. `invalid` / `stale` keep their
+  metadata blocks remain available when present. `invalid` / `unmatched` keep their
   non-blocking diagnostics and never enter the paragraph list.
 
 ## 4. Validation & Error Matrix
@@ -312,8 +340,10 @@ type GrammarSidecarResult =
 | JSON cannot be read, is non-UTF-8, or exceeds limit | `invalid` |
 | JSON has a symlink or resolves outside the LRC directory | `invalid` |
 | JSON parse fails, declares Schema v1, or violates Schema v2 | `invalid` (v1 uses `unsupported-schema-version`) |
-| Source song ID, basename, line set, text, role, or fingerprint disagrees | `invalid` / `source-mismatch` or `reference-invalid` |
-| Projection hash differs because source text, timing, or physical order changed | `stale` |
+| Source song ID or basename differs but NFC text sequence matches | re-anchor; `ready` / `retimed` |
+| Source text changed but some blocks still fully match | `ready` / `partial` |
+| No block can be fully anchored | `unmatched` |
+| Projection hash differs only because timestamps changed | `ready` / `retimed` |
 | Only LRC translation text changes | projection unchanged; stays `ready` |
 | Ambiguous `(timeMs, rawText)` match | no active line highlight; panel remains readable |
 | Block has invalid/non-positive preview range | reader remains available; preview disabled |
@@ -356,16 +386,18 @@ pnpm --filter @okashi/desktop build
 
 - Root gate: all five states; local/video/non-LRC/remote handling; schema and
   reference failures; Unicode code-point ranges; duplicate lyrics; same
-  timestamp source/translation rows; physical source-order change => `stale`;
-  translation-only change => `ready`; HTML-looking content rejected.
+  timestamp source/translation rows; timed title-line parity; timestamp-only
+  change => `retimed`; fully changed text => `unmatched`; partial block match =>
+  `partial`; translation-only change => `ready`; HTML-looking content rejected.
 - Core tests: path derivation, line identity, projection hash, schema, spans,
-  references, and HTML guard.
+  references, HTML guard, ordered LCS re-anchor with duplicates, extra current
+  lines, partial pruning, and non-monotonic block times.
 - Retiming tests (ADR-0069): global offset shifts every line and block time;
   same-timestamp group preserves primary/translation pairing; multiple timestamps
   on one physical line move independently; line-ID remap rewrites every
   reference; block time is recomputed from member lines; semantic fields are
-  byte-for-byte unchanged; text/order change and block non-monotonicity refuse
-  retiming; a non-`ready` sidecar is never written.
+  byte-for-byte unchanged; text/order change refuses retiming; block
+  non-monotonicity is accepted; a `partial` sidecar is never written.
 - Renderer tests: entry visibility; unique active-line matching; overlapping
   blocks; cross-line phrase segments; metadata partition; stable paragraph
   ordinals; overlap markers; valid/invalid preview ranges; cache clear on close;

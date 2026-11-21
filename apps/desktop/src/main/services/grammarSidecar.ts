@@ -8,9 +8,11 @@ import {
   grammarInvalid,
   isRemoteSongId,
   isVideoSongId,
+  reanchorGrammarAnalysisAgainstProjection,
   retimeGrammarAnalysisForTimelineEdit,
   validateGrammarAnalysisAgainstProjection,
   validateGrammarAnalysisV2,
+  type GrammarAlignment,
   type GrammarAnalysisV2,
   type GrammarSidecarInvalidCode,
   type GrammarSidecarResult,
@@ -111,10 +113,10 @@ interface GrammarSidecarDocument {
 }
 
 type GrammarSidecarDocumentReadResult =
-  | { status: 'ready'; document: GrammarSidecarDocument }
+  | { status: 'ready'; alignment: GrammarAlignment; document: GrammarSidecarDocument }
   | { status: 'missing' }
   | { status: 'invalid'; code: GrammarSidecarInvalidCode }
-  | { status: 'stale'; expected: string; actual: string };
+  | { status: 'unmatched'; expected: string; actual: string };
 
 /**
  * 读取并验证与 LRC 同目录同 basename 的 sidecar 文档。
@@ -198,7 +200,26 @@ async function readGrammarSidecarDocument(
     lrcFile: path.basename(textPath)
   });
   if (projectionResult.status === 'stale') {
-    return projectionResult;
+    const reanchored = await reanchorGrammarAnalysisAgainstProjection({
+      analysis: schemaResult.value,
+      projection,
+      lrcFile: path.basename(textPath)
+    });
+    if (reanchored.status === 'ready') {
+      return {
+        status: 'ready',
+        alignment: reanchored.alignment,
+        document: {
+          sidecarPath,
+          rawText: sidecarRead.text,
+          analysis: reanchored.analysis
+        }
+      };
+    }
+    if (reanchored.status === 'unmatched') {
+      return reanchored;
+    }
+    return { status: 'invalid', code: reanchored.code };
   }
   if (projectionResult.status === 'invalid') {
     return { status: 'invalid', code: projectionResult.code };
@@ -206,6 +227,7 @@ async function readGrammarSidecarDocument(
 
   return {
     status: 'ready',
+    alignment: 'exact',
     document: {
       sidecarPath,
       rawText: sidecarRead.text,
@@ -255,7 +277,7 @@ export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Pr
 
   const projection = await buildLrcTextProjection({
     songId,
-    lines: parseLrcWithStats(lrcRead.text, songId).lines
+    lines: parseLrcWithStats(lrcRead.text, songId, { includeTitleLines: true }).lines
   });
 
   const documentResult = await readGrammarSidecarDocument(textPath, projection);
@@ -264,13 +286,14 @@ export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Pr
       return {
         status: 'ready',
         projectionHash: projection.lrcProjectionHash,
+        alignment: documentResult.alignment,
         analysis: documentResult.document.analysis
       };
     case 'missing':
       return { status: 'missing', projectionHash: projection.lrcProjectionHash };
     case 'invalid':
       return grammarInvalid(documentResult.code);
-    case 'stale':
+    case 'unmatched':
       return documentResult;
   }
 }
@@ -284,7 +307,7 @@ export type GrammarSidecarRetimeResult =
  * 源文件时间轴编辑后的 sidecar 时间戳-only 重投影（ADR-0069）。
  *
  * 只有旧 sidecar 对旧投影为 `ready`、且新旧投影只差时间时才写回；任何无法证明只改时间的
- * 情况都返回 `skipped`，让调用方保留旧 JSON 与 stale 状态。
+ * 情况都返回 `skipped`，让调用方保留旧 JSON，由下次读取按正文重锚。
  */
 export async function retimeGrammarSidecarForTimelineEdit(options: {
   textPath: string;
@@ -297,6 +320,9 @@ export async function retimeGrammarSidecarForTimelineEdit(options: {
       status: 'skipped',
       reason: documentResult.status === 'invalid' ? documentResult.code : documentResult.status
     };
+  }
+  if (documentResult.alignment === 'partial' || !hasFullLineCoverage(documentResult.document.analysis)) {
+    return { status: 'skipped', reason: 'partial' };
   }
 
   const retimed = await retimeGrammarAnalysisForTimelineEdit({
@@ -319,8 +345,8 @@ export async function retimeGrammarSidecarForTimelineEdit(options: {
   }
 
   const verify = await readGrammarSidecarDocument(options.textPath, options.afterProjection);
-  if (verify.status !== 'ready') {
-    // 极少数情况下序列化后的文件未通过复核：恢复旧字节，宁可 stale 也不留半份新内容。
+  if (verify.status !== 'ready' || verify.alignment !== 'exact') {
+    // 极少数情况下序列化后的文件未通过复核：恢复旧字节，宁可保留旧文件也不留半份新内容。
     try {
       await writeFileAtomic(documentResult.document.sidecarPath, documentResult.document.rawText);
     } catch {
@@ -333,6 +359,11 @@ export async function retimeGrammarSidecarForTimelineEdit(options: {
     status: 'retimed',
     projectionHash: verify.document.analysis.source.lrcProjectionHash
   };
+}
+
+function hasFullLineCoverage(analysis: GrammarAnalysisV2): boolean {
+  const covered = new Set(analysis.blocks.flatMap((block) => block.lineIds));
+  return analysis.lines.every((line) => covered.has(line.lineId));
 }
 
 function detectJsonIndent(rawText: string): string {

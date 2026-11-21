@@ -18,6 +18,7 @@ import {
   findOverlappingGrammarBlockIds,
   getGrammarBlockPreviewRange,
   getGrammarLinePreviewRange,
+  grammarAlignmentMessage,
   grammarBlockOverviewFacts,
   grammarRoleText,
   grammarSharedSpanCue,
@@ -1455,7 +1456,7 @@ test('details availability：仅当存在可读内容时显示详情补充区', 
   assert.equal(hasGrammarBlockDetails(noteOnly.blocks[0]), true);
 });
 
-test('status：ready/missing/unsupported/invalid/stale 五态、入口与页签回退规则', () => {
+test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页签回退规则', () => {
   assert.equal(resolveGrammarPanelState(null, false, ''), 'idle');
   assert.equal(resolveGrammarPanelState(null, true, ''), 'loading');
   assert.equal(resolveGrammarPanelState(null, false, '请求失败'), 'error');
@@ -1465,19 +1466,23 @@ test('status：ready/missing/unsupported/invalid/stale 五态、入口与页签�
     resolveGrammarPanelState({ status: 'invalid', code: 'schema-invalid', message: '无效' }, false, ''),
     'invalid'
   );
-  assert.equal(resolveGrammarPanelState({ status: 'stale', expected: 'a', actual: 'b' }, false, ''), 'stale');
+  assert.equal(resolveGrammarPanelState({ status: 'unmatched', expected: 'a', actual: 'b' }, false, ''), 'unmatched');
   assert.equal(
-    resolveGrammarPanelState({ status: 'ready', projectionHash: 'x', analysis: analysisFixture() }, false, ''),
+    resolveGrammarPanelState(
+      { status: 'ready', projectionHash: 'x', alignment: 'exact', analysis: analysisFixture() },
+      false,
+      ''
+    ),
     'ready'
   );
 
   assert.equal(isGrammarPanelEntryVisible({ status: 'missing', projectionHash: 'x' }), false);
   assert.equal(isGrammarPanelEntryVisible({ status: 'unsupported', reason: 'video' }), false);
   assert.equal(isGrammarPanelEntryVisible({ status: 'invalid', code: 'schema-invalid', message: '无效' }), true);
-  assert.equal(isGrammarPanelEntryVisible({ status: 'stale', expected: 'a', actual: 'b' }), true);
+  assert.equal(isGrammarPanelEntryVisible({ status: 'unmatched', expected: 'a', actual: 'b' }), true);
   assert.equal(isGrammarPanelEntryVisible(null), false);
 
-  const ready = { status: 'ready', projectionHash: 'x', analysis: analysisFixture() };
+  const ready = { status: 'ready', projectionHash: 'x', alignment: 'exact', analysis: analysisFixture() };
   assert.equal(shouldResetGrammarTab({ result: null, isLoading: true, error: '' }), false);
   assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '请求失败' }), false);
   assert.equal(shouldResetGrammarTab({ result: ready, isLoading: false, error: '' }), false);
@@ -1490,7 +1495,7 @@ test('status：ready/missing/unsupported/invalid/stale 五态、入口与页签�
     false
   );
   assert.equal(
-    shouldResetGrammarTab({ result: { status: 'stale', expected: 'a', actual: 'b' }, isLoading: false, error: '' }),
+    shouldResetGrammarTab({ result: { status: 'unmatched', expected: 'a', actual: 'b' }, isLoading: false, error: '' }),
     false
   );
   assert.equal(
@@ -1501,6 +1506,10 @@ test('status：ready/missing/unsupported/invalid/stale 五态、入口与页签�
     shouldResetGrammarTab({ result: { status: 'unsupported', reason: 'video' }, isLoading: false, error: '' }),
     true
   );
+
+  assert.equal(grammarAlignmentMessage('exact'), null);
+  assert.equal(grammarAlignmentMessage('retimed'), '已按当前歌词自动对齐时间轴。');
+  assert.equal(grammarAlignmentMessage('partial'), '部分段落无法与当前歌词对齐，仅显示可用段落。');
 });
 
 test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-html / 自动外链', () => {
@@ -2182,7 +2191,12 @@ test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时保持段
   globalThis.fetch = async () => {
     await gate;
     return new Response(
-      JSON.stringify({ status: 'ready', projectionHash: analysis.source.lrcProjectionHash, analysis }),
+      JSON.stringify({
+        status: 'ready',
+        projectionHash: analysis.source.lrcProjectionHash,
+        alignment: 'exact',
+        analysis
+      }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   };
@@ -2232,6 +2246,7 @@ test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/
         ? {
             status: 'ready',
             projectionHash: analysisFixture().source.lrcProjectionHash,
+            alignment: 'exact',
             analysis: analysisFixture()
           }
         : { status: 'missing', projectionHash: analysisFixture().source.lrcProjectionHash };
@@ -2297,7 +2312,12 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
       uncertainties: []
     });
     return new Response(
-      JSON.stringify({ status: 'ready', projectionHash: analysis.source.lrcProjectionHash, analysis }),
+      JSON.stringify({
+        status: 'ready',
+        projectionHash: analysis.source.lrcProjectionHash,
+        alignment: 'exact',
+        analysis
+      }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
     );
   };

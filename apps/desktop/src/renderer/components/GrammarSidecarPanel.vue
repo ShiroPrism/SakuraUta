@@ -47,12 +47,15 @@
       <p v-if="status === 'invalid'" class="mt-2 text-xs text-[var(--ok-text-muted)]">
         诊断：{{ result?.status === 'invalid' ? result.message : '分析文件无效' }}
       </p>
-      <p v-else-if="status === 'stale'" class="mt-2 text-xs text-[var(--ok-text-muted)]">
-        诊断：源歌词与生成分析时的投影不一致。
+      <p v-else-if="status === 'unmatched'" class="mt-2 text-xs text-[var(--ok-text-muted)]">
+        诊断：分析文件与当前歌词的正文行无法对应。
       </p>
     </div>
 
     <template v-else-if="presentation && partition">
+      <p v-if="alignmentMessage" class="shrink-0 px-4 pt-3 text-xs leading-5 text-[var(--ok-text-muted)]" role="status">
+        {{ alignmentMessage }}
+      </p>
       <GrammarBlockListPanel
         v-show="view === 'overview'"
         ref="listPanel"
@@ -99,6 +102,7 @@ import {
   getGrammarBlockPreviewRange,
   getGrammarLinePreviewRange,
   grammarStatusMessage,
+  grammarAlignmentMessage,
   partitionGrammarBlocks,
   resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState
@@ -133,6 +137,9 @@ const GRAMMAR_PREVIEW_PROBE_TIMEOUT_MS = 5_000;
 const panelState = computed(() => resolveGrammarPanelState(props.result, props.isLoading, props.error));
 const status = computed(() => props.result?.status ?? 'missing');
 const statusMessage = computed(() => grammarStatusMessage(status.value === 'ready' ? 'missing' : status.value));
+const alignmentMessage = computed(() =>
+  props.result?.status === 'ready' ? grammarAlignmentMessage(props.result.alignment) : null
+);
 const presentation = computed(() =>
   props.result?.status === 'ready'
     ? buildGrammarPanelPresentation(props.result.analysis, props.displayLines, props.activeLyricIndex)

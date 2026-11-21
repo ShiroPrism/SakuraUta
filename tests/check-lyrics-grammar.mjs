@@ -78,7 +78,7 @@ async function readFixtureJson(relativePath) {
 async function projectionForLrc(lrc, songId) {
   return buildLrcTextProjection({
     songId,
-    lines: parseLrcWithStats(lrc, songId).lines
+    lines: parseLrcWithStats(lrc, songId, { includeTitleLines: true }).lines
   });
 }
 
@@ -423,6 +423,20 @@ test('line identity: repeated text across timestamps and same-timestamp source/t
   );
 });
 
+test('timed title line: grammar projection keeps it while display lyrics hide it', async () => {
+  const lrc = '[00:00.00]Artist - Song\n[00:01.00]君を想う\n';
+  const grammar = await projectionForLrc(lrc, 'Artist - Song');
+  assert.deepEqual(
+    grammar.lines.map((line) => line.text),
+    ['Artist - Song', '君を想う']
+  );
+  const display = parseLrcWithStats(lrc, 'Artist - Song').lines;
+  assert.deepEqual(
+    display.map((line) => line.rawText),
+    ['君を想う']
+  );
+});
+
 test('Unicode ranges use code points and reject lookalike UTF-16 offsets', async () => {
   const lrc = await readFixture('unicode-duplicate/source.lrc');
   const { sidecar } = await validateCase(CATALOG.cases.find((item) => item.id === 'unicode-duplicate'));
@@ -633,7 +647,7 @@ test('translation regression: original rows unchanged; changed translations keep
   }
 });
 
-test('reader five states: ready / missing / invalid / stale / unsupported are non-blocking results', async () => {
+test('reader five states: ready / missing / invalid / partial+unmatched / unsupported are non-blocking results', async () => {
   const ja = CATALOG.cases.find((item) => item.id === 'ja-cross-line');
   const source = await readFixture(ja.source);
   const sidecar = JSON.parse(await readFixture(ja.sidecar));
@@ -641,7 +655,11 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
   const ready = await createReadServiceFixture({ lrc: source, sidecar });
   const missing = await createReadServiceFixture({ lrc: source });
   const invalid = await createReadServiceFixture({ lrc: source, sidecar: '{not json' });
-  const stale = await createReadServiceFixture({ lrc: await readFixture('ja-cross-line/stale-source.lrc'), sidecar });
+  const partial = await createReadServiceFixture({ lrc: await readFixture('ja-cross-line/stale-source.lrc'), sidecar });
+  const unmatched = await createReadServiceFixture({
+    lrc: '[00:01.00]全く違う\n[00:03.00]別の歌詞\n[00:05.00]全然違う\n[00:07.00]別の言葉\n',
+    sidecar
+  });
   const unsupportedVideo = await createReadServiceFixture({ lrc: source, sidecar, mediaKind: 'video' });
   const unsupportedNonLrc = await createReadServiceFixture({ lrc: source, sidecar, textName: 'song.ass' });
 
@@ -657,10 +675,14 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
     assert.equal(invalidResult.status, 'invalid');
     assert.equal(invalidResult.code, 'json-parse');
 
-    const staleResult = await readGrammarSidecar({ dbPath: stale.dbPath, songId: stale.songId });
-    assert.equal(staleResult.status, 'stale');
-    assert.match(staleResult.expected, /^sha256:/);
-    assert.match(staleResult.actual, /^sha256:/);
+    const partialResult = await readGrammarSidecar({ dbPath: partial.dbPath, songId: partial.songId });
+    assert.equal(partialResult.status, 'ready');
+    assert.equal(partialResult.alignment, 'partial');
+
+    const unmatchedResult = await readGrammarSidecar({ dbPath: unmatched.dbPath, songId: unmatched.songId });
+    assert.equal(unmatchedResult.status, 'unmatched');
+    assert.match(unmatchedResult.expected, /^sha256:/);
+    assert.match(unmatchedResult.actual, /^sha256:/);
 
     assert.deepEqual(await readGrammarSidecar({ dbPath: unsupportedVideo.dbPath, songId: unsupportedVideo.songId }), {
       status: 'unsupported',
@@ -671,7 +693,7 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
       reason: 'non-lrc'
     });
 
-    for (const result of [missingResult, invalidResult, staleResult]) {
+    for (const result of [missingResult, invalidResult, partialResult, unmatchedResult]) {
       assert.ok(result && typeof result.status === 'string');
     }
 
@@ -688,7 +710,8 @@ test('reader five states: ready / missing / invalid / stale / unsupported are no
       ready.cleanup(),
       missing.cleanup(),
       invalid.cleanup(),
-      stale.cleanup(),
+      partial.cleanup(),
+      unmatched.cleanup(),
       unsupportedVideo.cleanup(),
       unsupportedNonLrc.cleanup()
     ]);
@@ -742,7 +765,7 @@ test('timeline-only retime: ready sidecar stays ready after a global timestamp s
   const sidecar = await readFixtureJson('ja-cross-line/sidecar.json');
   const fixture = await createReadServiceFixture({ lrc, sidecar });
   try {
-    const beforeLines = parseLrcWithStats(lrc, fixture.songId).lines;
+    const beforeLines = parseLrcWithStats(lrc, fixture.songId, { includeTitleLines: true }).lines;
     const afterLines = beforeLines.map((line) => ({ ...line, time: line.time + 0.5 }));
     const beforeProjection = await buildLrcTextProjection({ songId: fixture.songId, lines: beforeLines });
     const afterProjection = await buildLrcTextProjection({ songId: fixture.songId, lines: afterLines });
@@ -772,10 +795,10 @@ test('timeline-only retime: ready sidecar stays ready after a global timestamp s
   }
 });
 
-test('timeline-only retime: text change and stale sidecar are skipped without writing', async () => {
+test('timeline-only retime: text change is skipped; stale-hash same-text is reanchored and retimed', async () => {
   const lrc = await readFixture('ja-cross-line/source.lrc');
   const sidecar = await readFixtureJson('ja-cross-line/sidecar.json');
-  const beforeLines = parseLrcWithStats(lrc, sidecar.source.songId).lines;
+  const beforeLines = parseLrcWithStats(lrc, sidecar.source.songId, { includeTitleLines: true }).lines;
   const beforeProjection = await buildLrcTextProjection({
     songId: sidecar.source.songId,
     lines: beforeLines
@@ -815,10 +838,44 @@ test('timeline-only retime: text change and stale sidecar are skipped without wr
       beforeProjection,
       afterProjection
     });
-    assert.deepEqual(result, { status: 'skipped', reason: 'stale' });
-    assert.equal(await readFile(staleFixture.sidecarPath, 'utf8'), rawBefore);
+    assert.equal(result.status, 'retimed');
+    assert.equal(result.projectionHash, afterProjection.lrcProjectionHash);
+    assert.notEqual(await readFile(staleFixture.sidecarPath, 'utf8'), rawBefore);
+    await writeFile(staleFixture.textPath, shiftLrcTimestamps(lrc, 500), 'utf8');
+    const reread = await readGrammarSidecar({ dbPath: staleFixture.dbPath, songId: staleFixture.songId });
+    assert.equal(reread.status, 'ready');
+    if (reread.status === 'ready') {
+      assert.equal(reread.alignment, 'exact');
+    }
   } finally {
     await staleFixture.cleanup();
+  }
+});
+
+test('timeline-only retime: partial sidecar is skipped without writing', async () => {
+  const lrc = await readFixture('ja-cross-line/stale-source.lrc');
+  const sidecar = await readFixtureJson('ja-cross-line/sidecar.json');
+  const beforeLines = parseLrcWithStats(lrc, sidecar.source.songId, { includeTitleLines: true }).lines;
+  const beforeProjection = await buildLrcTextProjection({
+    songId: sidecar.source.songId,
+    lines: beforeLines
+  });
+  const afterProjection = await buildLrcTextProjection({
+    songId: sidecar.source.songId,
+    lines: beforeLines.map((line) => ({ ...line, time: line.time + 0.5 }))
+  });
+  const fixture = await createReadServiceFixture({ lrc, sidecar });
+  try {
+    const rawBefore = await readFile(fixture.sidecarPath, 'utf8');
+    const result = await retimeGrammarSidecarForTimelineEdit({
+      textPath: fixture.textPath,
+      beforeProjection,
+      afterProjection
+    });
+    assert.deepEqual(result, { status: 'skipped', reason: 'partial' });
+    assert.equal(await readFile(fixture.sidecarPath, 'utf8'), rawBefore);
+  } finally {
+    await fixture.cleanup();
   }
 });
 

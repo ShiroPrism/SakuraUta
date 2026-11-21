@@ -170,10 +170,17 @@ const jsonResponse = (data: unknown): Response =>
     return jsonResponse({
       status: 'ready',
       projectionHash: 'projection',
+      alignment: 'exact',
       analysis: {
         schema: 'sakurauta.lyrics-grammar-analysis',
         schemaVersion: 2,
-        source: { lrcFile: `${songId}.lrc`, songId, sourceLanguages: ['ja'], lineCount: 1, lrcProjectionHash: 'projection' },
+        source: {
+          lrcFile: `${songId}.lrc`,
+          songId,
+          sourceLanguages: ['ja'],
+          lineCount: 1,
+          lrcProjectionHash: 'projection'
+        },
         lines: [
           {
             lineId: 'l_one',
@@ -320,15 +327,11 @@ const originalFetch = globalThis.fetch;
   return jsonResponse(makeLibrary('F:/music/jp', [mediaResponseSongId || '無']));
 }) as typeof fetch;
 
-await wordStats.loadStats(
-  wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' })
-);
+await wordStats.loadStats(wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' }));
 assert.equal(mediaResponseSongId, 'song/a');
 assert.equal(firstWord(), 'song/a');
 const mediaRequestsAfterFirst = statsRequests;
-await wordStats.loadStats(
-  wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' })
-);
+await wordStats.loadStats(wordStatsLoadOptions({ scope: 'media', sort: 'tokenCount', songId: 'song/a' }));
 assert.equal(statsRequests, mediaRequestsAfterFirst, '同一 mediaSongId 命中缓存');
 
 wordStats.invalidateMediaCache();

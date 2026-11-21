@@ -210,6 +210,16 @@ export interface GrammarSourceProjection {
   lines: GrammarProjectionLine[];
 }
 
+export type GrammarAlignment = 'exact' | 'retimed' | 'partial';
+
+export interface GrammarAnalysisValidationOptions {
+  /**
+   * 读取端重锚时，当前 LRC 可能比 Sidecar 多出未分析行。生成器与精确校验
+   * 仍保持默认的“每一行都必须被某个块覆盖”。
+   */
+  allowUncoveredLines?: boolean;
+}
+
 export type GrammarSidecarInvalidCode =
   | 'lrc-unreadable'
   | 'lrc-too-large'
@@ -226,11 +236,16 @@ export type GrammarSidecarInvalidCode =
   | 'reference-invalid';
 
 export type GrammarSidecarResult =
-  | { status: 'ready'; projectionHash: string; analysis: GrammarAnalysisV2 }
+  | {
+      status: 'ready';
+      projectionHash: string;
+      alignment: GrammarAlignment;
+      analysis: GrammarAnalysisV2;
+    }
   | { status: 'missing'; projectionHash: string }
   | { status: 'unsupported'; reason: 'video' | 'non-lrc' | 'remote' }
   | { status: 'invalid'; code: GrammarSidecarInvalidCode; message: string }
-  | { status: 'stale'; expected: string; actual: string };
+  | { status: 'unmatched'; expected: string; actual: string };
 
 const HASH_PATTERN = /^sha256:[0-9a-f]{64}$/;
 const ID_PATTERN = /^[a-z][a-z0-9_-]{2,63}$/;
@@ -658,7 +673,8 @@ export async function grammarLineId(input: {
  *
  * 输入保持解析器的物理文件顺序；同时间戳第 1 条为正文、其余为译文（core 的
  * `classifyTimedLyricLines`）。空文本行不进入投影。不能按时间戳重排：sidecar
- * 的 `sourceOrder` 与生成器都以 LRC 文件顺序为准，交换两行也必须触发 `stale`。
+ * 的 `sourceOrder` 与生成器都以 LRC 文件顺序为准；交换两行会让精确 hash 失配，
+ * 由读取端按正文重锚。
  */
 export async function buildLrcTextProjection(input: {
   songId: string;
@@ -1356,6 +1372,7 @@ function isMetadataBlock(block: GrammarBlockV2): boolean {
 function validateBlocks(
   value: GrammarAnalysisV2,
   linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  options: GrammarAnalysisValidationOptions,
   issues: SchemaIssue[]
 ): {
   blocksById: ReadonlyMap<string, GrammarBlockV2>;
@@ -1385,10 +1402,6 @@ function validateBlocks(
     if (sourceOrders.some((sourceOrder, lineIndex) => lineIndex > 0 && sourceOrder < sourceOrders[lineIndex - 1])) {
       issues.push(schemaIssue(`${path}.lineIds`, 'non-monotonic-block'));
     }
-    const times = resolvedLines.map((line) => line.timeMs);
-    if (times.some((timeMs, lineIndex) => lineIndex > 0 && timeMs < times[lineIndex - 1])) {
-      issues.push(schemaIssue(`${path}.lineIds`, 'non-monotonic-block'));
-    }
     if (block.endTimeMs < block.startTimeMs) {
       issues.push(schemaIssue(path, 'invalid-time-range'));
     }
@@ -1405,9 +1418,11 @@ function validateBlocks(
     }
   });
 
-  for (const lineId of linesById.keys()) {
-    if (!coveredLineIds.has(lineId)) {
-      issues.push(schemaIssue('$.blocks', 'uncovered-source-line'));
+  if (!options.allowUncoveredLines) {
+    for (const lineId of linesById.keys()) {
+      if (!coveredLineIds.has(lineId)) {
+        issues.push(schemaIssue('$.blocks', 'uncovered-source-line'));
+      }
     }
   }
   return { blocksById, views };
@@ -1765,13 +1780,17 @@ function validateSharedOccurrences(
   }
 }
 
-function validateV2Semantics(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+function validateV2Semantics(
+  value: GrammarAnalysisV2,
+  issues: SchemaIssue[],
+  options: GrammarAnalysisValidationOptions
+): void {
   collectContentGuards(value as unknown as Record<string, unknown>, issues);
   validateOverrideRules(value, issues);
   validateLearnerLanguage(value, issues);
   validateGlobalIds(value, issues);
   const linesById = validateSourceAndLines(value, issues);
-  const { blocksById, views } = validateBlocks(value, linesById, issues);
+  const { blocksById, views } = validateBlocks(value, linesById, options, issues);
   const repetitionRanges = validateRepetitions(value, blocksById, views, linesById, issues);
   const { unitsById, rangesById: meaningRanges } = validateMeaningUnits(value, blocksById, views, linesById, issues);
   const { phrasesById, rangesById: phraseRanges } = validatePhrases(value, blocksById, views, linesById, issues);
@@ -1790,7 +1809,10 @@ function validateV2Semantics(value: GrammarAnalysisV2, issues: SchemaIssue[]): v
 
 export type GrammarSchemaValidationResult = { ok: true; value: GrammarAnalysisV2 } | { ok: false; issue: SchemaIssue };
 
-export function validateGrammarAnalysisV2(value: unknown): GrammarSchemaValidationResult {
+export function validateGrammarAnalysisV2(
+  value: unknown,
+  options: GrammarAnalysisValidationOptions = {}
+): GrammarSchemaValidationResult {
   if (isRecord(value) && value.schemaVersion === 1) {
     return { ok: false, issue: schemaIssue('$.schemaVersion', 'unsupported-schema-version') };
   }
@@ -1798,7 +1820,7 @@ export function validateGrammarAnalysisV2(value: unknown): GrammarSchemaValidati
   const issues: SchemaIssue[] = [];
   validateSchemaValue(value, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, '$', issues);
   if (issues.length === 0) {
-    validateV2Semantics(value as GrammarAnalysisV2, issues);
+    validateV2Semantics(value as GrammarAnalysisV2, issues, options);
   }
   return issues.length === 0 ? { ok: true, value: value as GrammarAnalysisV2 } : { ok: false, issue: issues[0] };
 }
@@ -1812,11 +1834,14 @@ export type GrammarProjectionValidationResult =
  * 将 v2 analysis 与当前 LRC 原文投影逐项对齐。
  * 先比较 projection hash；hash 不同只返回 `stale`，之后才检查引用与 Unicode 范围。
  */
-export async function validateGrammarAnalysisAgainstProjection(input: {
-  analysis: GrammarAnalysisV2;
-  projection: GrammarSourceProjection;
-  lrcFile: string;
-}): Promise<GrammarProjectionValidationResult> {
+export async function validateGrammarAnalysisAgainstProjection(
+  input: {
+    analysis: GrammarAnalysisV2;
+    projection: GrammarSourceProjection;
+    lrcFile: string;
+  },
+  options: GrammarAnalysisValidationOptions = {}
+): Promise<GrammarProjectionValidationResult> {
   const { analysis, projection } = input;
 
   if (!isValidSourceBasename(analysis.source.lrcFile)) {
@@ -1840,7 +1865,7 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
     return { status: 'invalid', code: 'source-mismatch' };
   }
 
-  const structural = validateGrammarAnalysisV2(analysis);
+  const structural = validateGrammarAnalysisV2(analysis, options);
   if (!structural.ok) {
     return { status: 'invalid', code: 'reference-invalid' };
   }
@@ -1872,6 +1897,348 @@ export async function validateGrammarAnalysisAgainstProjection(input: {
   return { status: 'ready' };
 }
 
+export type GrammarReanchorResult =
+  | { status: 'ready'; alignment: 'retimed' | 'partial'; analysis: GrammarAnalysisV2 }
+  | { status: 'unmatched'; expected: string; actual: string }
+  | { status: 'invalid'; code: 'source-mismatch' | 'reference-invalid' };
+
+interface ReanchorLineMap {
+  oldToCurrent: Map<string, GrammarProjectionLine>;
+  currentToOld: Map<string, GrammarAnalysisLineV2>;
+}
+
+const MAX_REANCHOR_LCS_CELLS = 4_000_000;
+
+function mapGrammarLinesToProjection(
+  analysis: GrammarAnalysisV2,
+  projection: GrammarSourceProjection
+): { mapping: ReanchorLineMap; unmatched: Set<string> } {
+  const oldToCurrent = new Map<string, GrammarProjectionLine>();
+  const currentToOld = new Map<string, GrammarAnalysisLineV2>();
+  const unmatched = new Set<string>();
+  const orderedAnalysisLines = [...analysis.lines].sort((left, right) => left.sourceOrder - right.sourceOrder);
+  const analysisTexts = orderedAnalysisLines.map((line) => line.text.normalize('NFC'));
+  const currentTexts = projection.lines.map((line) => line.text.normalize('NFC'));
+  const analysisCount = orderedAnalysisLines.length;
+  const currentCount = projection.lines.length;
+  const width = currentCount + 1;
+
+  if ((analysisCount + 1) * width > MAX_REANCHOR_LCS_CELLS) {
+    for (const line of orderedAnalysisLines) {
+      unmatched.add(line.lineId);
+    }
+    return { mapping: { oldToCurrent, currentToOld }, unmatched };
+  }
+
+  // 保序最大匹配：重复正文时不能把靠后的同一句“抢”给靠前的分析行。
+  // 歌曲行数通常只有几十到几百；即使极端长歌词，Uint32Array 也远小于
+  // Sidecar 的 2 MiB 上限。
+  const lengths = new Uint32Array((analysisCount + 1) * width);
+  for (let analysisIndex = 1; analysisIndex <= analysisCount; analysisIndex += 1) {
+    const row = analysisIndex * width;
+    const previousRow = (analysisIndex - 1) * width;
+    for (let currentIndex = 1; currentIndex <= currentCount; currentIndex += 1) {
+      if (analysisTexts[analysisIndex - 1] === currentTexts[currentIndex - 1]) {
+        lengths[row + currentIndex] = lengths[previousRow + currentIndex - 1] + 1;
+      } else {
+        lengths[row + currentIndex] = Math.max(lengths[previousRow + currentIndex], lengths[row + currentIndex - 1]);
+      }
+    }
+  }
+
+  let analysisIndex = analysisCount;
+  let currentIndex = currentCount;
+  while (analysisIndex > 0 && currentIndex > 0) {
+    if (
+      analysisTexts[analysisIndex - 1] === currentTexts[currentIndex - 1] &&
+      lengths[analysisIndex * width + currentIndex] === lengths[(analysisIndex - 1) * width + currentIndex - 1] + 1
+    ) {
+      const line = orderedAnalysisLines[analysisIndex - 1];
+      const current = projection.lines[currentIndex - 1];
+      oldToCurrent.set(line.lineId, current);
+      currentToOld.set(current.lineId, line);
+      analysisIndex -= 1;
+      currentIndex -= 1;
+    } else if (
+      lengths[(analysisIndex - 1) * width + currentIndex] >= lengths[analysisIndex * width + currentIndex - 1]
+    ) {
+      analysisIndex -= 1;
+    } else {
+      currentIndex -= 1;
+    }
+  }
+
+  for (const line of orderedAnalysisLines) {
+    if (!oldToCurrent.has(line.lineId)) {
+      unmatched.add(line.lineId);
+    }
+  }
+
+  return {
+    mapping: { oldToCurrent, currentToOld },
+    unmatched
+  };
+}
+
+function remapGrammarSegments(
+  segments: readonly GrammarSourceSegment[],
+  oldToCurrent: ReadonlyMap<string, GrammarProjectionLine>
+): GrammarSourceSegment[] | null {
+  const remapped: GrammarSourceSegment[] = [];
+  let previousSourceOrder: number | null = null;
+  for (const segment of segments) {
+    const current = oldToCurrent.get(segment.lineId);
+    if (!current || segment.start < 0 || segment.end <= segment.start) {
+      return null;
+    }
+    if (previousSourceOrder !== null && current.sourceOrder !== previousSourceOrder + 1) {
+      return null;
+    }
+    if (segment.end > codePointLength(current.text)) {
+      return null;
+    }
+    const actual = sliceByCodePoint(current.text, segment.start, segment.end);
+    if (actual.normalize('NFC') !== segment.text.normalize('NFC')) {
+      return null;
+    }
+    remapped.push({ ...segment, lineId: current.lineId });
+    previousSourceOrder = current.sourceOrder;
+  }
+  return remapped;
+}
+
+function retimedLineEnd(line: GrammarAnalysisLineV2, current: GrammarProjectionLine): number | undefined {
+  if (line.endTimeMs === undefined || line.endTimeMs === null) {
+    return undefined;
+  }
+  const next = line.endTimeMs + (current.timeMs - line.timeMs);
+  return next >= current.timeMs ? next : undefined;
+}
+
+function buildReanchoredAnalysis(input: {
+  analysis: GrammarAnalysisV2;
+  projection: GrammarSourceProjection;
+  lrcFile: string;
+  mapping: ReanchorLineMap;
+}): GrammarAnalysisV2 {
+  const { analysis, projection, lrcFile, mapping } = input;
+  const primaryLanguage = analysis.source.sourceLanguages[0] ?? 'und';
+  const lineMap = mapping.oldToCurrent;
+
+  const lines: GrammarAnalysisLineV2[] = projection.lines.map((current) => {
+    const old = mapping.currentToOld.get(current.lineId);
+    const sameCodePointLength = old ? codePointLength(old.text) === codePointLength(current.text) : false;
+    const retimedEnd = old ? retimedLineEnd(old, current) : undefined;
+    return {
+      lineId: current.lineId,
+      sourceOrder: current.sourceOrder,
+      timeMs: current.timeMs,
+      text: current.text,
+      fingerprint: current.fingerprint,
+      role: 'text',
+      language: old?.language ?? primaryLanguage,
+      ...(retimedEnd === undefined ? {} : { endTimeMs: retimedEnd }),
+      ...(sameCodePointLength && old?.languageSpans ? { languageSpans: old.languageSpans } : {})
+    };
+  });
+  const currentLineById = new Map(projection.lines.map((line) => [line.lineId, line]));
+
+  const candidateBlocks = analysis.blocks.filter((block) => block.lineIds.every((lineId) => lineMap.has(lineId)));
+  let keptBlocks = candidateBlocks;
+  let keptMeaningOccurrences = new Map<string, GrammarMeaningUnitOccurrence>();
+
+  for (;;) {
+    const blockIds = new Set(keptBlocks.map((block) => block.blockId));
+    const occurrences = new Map<string, GrammarMeaningUnitOccurrence>();
+    for (const unit of analysis.meaningUnits) {
+      for (const occurrence of unit.occurrences) {
+        if (!blockIds.has(occurrence.blockId)) {
+          continue;
+        }
+        const segments = remapGrammarSegments(occurrence.sourceSegments, lineMap);
+        if (!segments) {
+          continue;
+        }
+        occurrences.set(occurrence.occurrenceId, { ...occurrence, sourceSegments: segments });
+      }
+    }
+    const nextBlocks = keptBlocks.filter((block) =>
+      block.meaning.parts.every((part) => occurrences.has(part.meaningUnitOccurrenceId))
+    );
+    if (nextBlocks.length === keptBlocks.length) {
+      keptMeaningOccurrences = occurrences;
+      break;
+    }
+    keptBlocks = nextBlocks;
+    if (keptBlocks.length === 0) {
+      keptMeaningOccurrences = occurrences;
+      break;
+    }
+  }
+
+  const keptBlockIds = new Set(keptBlocks.map((block) => block.blockId));
+  const meaningUnits: GrammarMeaningUnit[] = [];
+  for (const unit of analysis.meaningUnits) {
+    const occurrences: GrammarMeaningUnitOccurrence[] = [];
+    for (const occurrence of unit.occurrences) {
+      const kept = keptMeaningOccurrences.get(occurrence.occurrenceId);
+      if (kept && keptBlockIds.has(occurrence.blockId)) {
+        occurrences.push(kept);
+      }
+    }
+    if (occurrences.length > 0) {
+      meaningUnits.push({ ...unit, occurrences });
+    }
+  }
+
+  const phrases: GrammarPhraseV2[] = [];
+  const keptPhraseOccurrenceIds = new Set<string>();
+  for (const phrase of analysis.phrases) {
+    const occurrences: GrammarPhraseOccurrence[] = [];
+    for (const occurrence of phrase.occurrences) {
+      if (!keptBlockIds.has(occurrence.blockId)) {
+        continue;
+      }
+      const segments = remapGrammarSegments(occurrence.sourceSegments, lineMap);
+      if (!segments) {
+        continue;
+      }
+      occurrences.push({ ...occurrence, sourceSegments: segments });
+      keptPhraseOccurrenceIds.add(occurrence.occurrenceId);
+    }
+    if (occurrences.length > 0) {
+      phrases.push({ ...phrase, occurrences });
+    }
+  }
+
+  const repetitionGroups: GrammarRepetitionGroup[] = [];
+  for (const group of analysis.repetitionGroups) {
+    const occurrences: GrammarRepetitionOccurrence[] = [];
+    for (const occurrence of group.occurrences) {
+      if (!keptBlockIds.has(occurrence.blockId)) {
+        continue;
+      }
+      const segments = remapGrammarSegments(occurrence.sourceSegments, lineMap);
+      if (!segments) {
+        continue;
+      }
+      occurrences.push({ ...occurrence, sourceSegments: segments });
+    }
+    if (occurrences.length >= 2) {
+      repetitionGroups.push({ ...group, occurrences });
+    }
+  }
+
+  const blocks: GrammarBlockV2[] = keptBlocks.map((block) => {
+    const lineIds = block.lineIds.map((lineId) => lineMap.get(lineId)!.lineId);
+    const times = lineIds.map((lineId) => currentLineById.get(lineId)!.timeMs);
+    return {
+      ...block,
+      lineIds,
+      startTimeMs: Math.min(...times),
+      endTimeMs: Math.max(...times),
+      meaning: {
+        parts: block.meaning.parts.filter((part) => keptMeaningOccurrences.has(part.meaningUnitOccurrenceId))
+      }
+    };
+  });
+  const keptPhraseIds = new Set(phrases.map((phrase) => phrase.phraseId));
+  const relations = analysis.relations.filter(
+    (relation) => keptPhraseIds.has(relation.fromPhraseId) && keptPhraseIds.has(relation.toPhraseId)
+  );
+  const keptOccurrenceIds = new Set<string>([...keptMeaningOccurrences.keys(), ...keptPhraseOccurrenceIds]);
+  const scopeIsKept = (scope: GrammarScopeV2): boolean => {
+    if (scope.blockIds.some((blockId) => !keptBlockIds.has(blockId))) {
+      return false;
+    }
+    if (scope.phraseId && !keptPhraseIds.has(scope.phraseId)) {
+      return false;
+    }
+    if (scope.occurrenceIds?.some((occurrenceId) => !keptOccurrenceIds.has(occurrenceId))) {
+      return false;
+    }
+    return true;
+  };
+  const grammarNotes = analysis.grammarNotes.filter((note) => scopeIsKept(note.scope));
+  const uncertainties = analysis.uncertainties.filter((uncertainty) => scopeIsKept(uncertainty.scope));
+
+  return {
+    schema: analysis.schema,
+    schemaVersion: analysis.schemaVersion,
+    source: {
+      lrcFile,
+      songId: projection.songId,
+      sourceLanguages: [...analysis.source.sourceLanguages],
+      lineCount: projection.lineCount,
+      lrcProjectionHash: projection.lrcProjectionHash
+    },
+    lines,
+    repetitionGroups,
+    meaningUnits,
+    blocks,
+    phrases,
+    relations,
+    grammarNotes,
+    uncertainties,
+    extensions: { ...analysis.extensions }
+  };
+}
+
+/**
+ * 按 NFC 正文顺序把一份可解析的 v2 分析重锚到当前 LRC 投影。
+ *
+ * 时间戳不参与匹配；当前 LRC 允许比分析多出未分析行。全部分析行匹配时
+ * 返回 `retimed`，部分匹配时只保留可完整对齐的块并返回 `partial`；没有
+ * 任何可保留块时返回 `unmatched`。任何无法证明安全的引用都不会强行贴附。
+ */
+export async function reanchorGrammarAnalysisAgainstProjection(input: {
+  analysis: GrammarAnalysisV2;
+  projection: GrammarSourceProjection;
+  lrcFile: string;
+}): Promise<GrammarReanchorResult> {
+  const { analysis, projection, lrcFile } = input;
+  if (!isValidSourceBasename(lrcFile)) {
+    return { status: 'invalid', code: 'source-mismatch' };
+  }
+  if (analysis.source.lineCount !== analysis.lines.length) {
+    return { status: 'invalid', code: 'reference-invalid' };
+  }
+
+  const { mapping, unmatched } = mapGrammarLinesToProjection(analysis, projection);
+  const allLinesMatched = unmatched.size === 0;
+  const adapted = buildReanchoredAnalysis({
+    analysis,
+    projection,
+    lrcFile,
+    mapping
+  });
+  if (adapted.blocks.length === 0) {
+    return {
+      status: 'unmatched',
+      expected: analysis.source.lrcProjectionHash,
+      actual: projection.lrcProjectionHash
+    };
+  }
+
+  const schemaResult = validateGrammarAnalysisV2(adapted, { allowUncoveredLines: true });
+  if (!schemaResult.ok) {
+    return { status: 'invalid', code: 'reference-invalid' };
+  }
+  const projectionResult = await validateGrammarAnalysisAgainstProjection(
+    { analysis: adapted, projection, lrcFile },
+    { allowUncoveredLines: true }
+  );
+  if (projectionResult.status !== 'ready') {
+    return { status: 'invalid', code: 'reference-invalid' };
+  }
+
+  return {
+    status: 'ready',
+    alignment: allLinesMatched ? 'retimed' : 'partial',
+    analysis: adapted
+  };
+}
+
 export type GrammarRetimeRefusalReason =
   | 'not-v2'
   | 'before-hash-mismatch'
@@ -1879,7 +2246,6 @@ export type GrammarRetimeRefusalReason =
   | 'source-order-changed'
   | 'line-count-changed'
   | 'reference-invalid'
-  | 'block-non-monotonic'
   | 'invalid-line-end';
 
 export type GrammarRetimeResult =
@@ -2003,11 +2369,6 @@ export async function retimeGrammarAnalysisForTimelineEdit(input: {
     const times = nextLineIds.map((lineId) => timeByLineId.get(lineId));
     if (times.some((time) => time === undefined)) {
       return refuseRetime('reference-invalid');
-    }
-    for (let index = 1; index < times.length; index += 1) {
-      if ((times[index] as number) < (times[index - 1] as number)) {
-        return refuseRetime('block-non-monotonic');
-      }
     }
     block.lineIds = nextLineIds;
     block.startTimeMs = Math.min(...(times as number[]));

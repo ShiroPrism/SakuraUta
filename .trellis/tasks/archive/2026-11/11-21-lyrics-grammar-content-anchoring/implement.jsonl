@@ -1,0 +1,13 @@
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/prd.md","reason":"需求、范围、验收标准与证据锚点。"}
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/design.md","reason":"投影口径、重锚算法、状态模型、兼容与回滚设计。"}
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/implement.md","reason":"实施顺序、验证命令与风险点。"}
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/research/projection-divergence.md","reason":"Agitato 标题行 hash 分叉的取证与根因。"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"App/core/main/renderer 的 Sidecar 契约与现有五态、重投影规则。"}
+{"file":".trellis/spec/frontend/index.md","reason":"前端边界、入口可见性、歌词缓存与播放联动不变量。"}
+{"file":"CONTEXT.md","reason":"歌词句、Sidecar、行身份、时间轴编辑的领域术语。"}
+{"file":"docs/glossary.md","reason":"投影 hash、时间轴同步、Sidecar 的现有术语定义。"}
+{"file":"docs/adr/0073-lyrics-grammar-content-anchoring.md","reason":"内容重锚、状态模型、非单调块与生成解耦的最终决策。"}
+{"file":"apps/desktop/AGENTS.md","reason":"桌面端 main/renderer 边界、HTTP 业务通道与验证要求。"}
+{"file":"packages/AGENTS.md","reason":"core/lyric-parser 的 Node 可导入边界与跨进程契约要求。"}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/SKILL.md","reason":"生成端输入、标题行口径与分发说明。"}
+{"file":"F:/make-skills/skills/sakurauta-lyrics-workflow/SKILL.md","reason":"翻译与 grammar-only 编排、隔离门禁与 finalize 链。"}

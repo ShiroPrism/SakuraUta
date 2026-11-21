@@ -1,0 +1,15 @@
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/prd.md","reason":"逐条核对 R1-R8 与验收标准。"}
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/design.md","reason":"核对重锚、partial 剪枝、状态与写回策略是否按设计落地。"}
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/implement.md","reason":"核对实施顺序、验证命令与风险收口。"}
+{"file":".trellis/tasks/11-21-lyrics-grammar-content-anchoring/research/projection-divergence.md","reason":"确认标题行根因与回归样本。"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"验证 App 读取、重锚、五态、时间轴写回和 renderer 行为符合契约。"}
+{"file":".trellis/spec/frontend/index.md","reason":"验证 UI 入口、缓存失效、播放联动与非阻断行为。"}
+{"file":"CONTEXT.md","reason":"验证领域术语与产品行为一致。"}
+{"file":"docs/glossary.md","reason":"验证投影 hash、重锚、时间轴同步的术语已同步。"}
+{"file":"docs/adr/0073-lyrics-grammar-content-anchoring.md","reason":"验证实现与 ADR-0073 的决策和验收锚点一致。"}
+{"file":"apps/desktop/AGENTS.md","reason":"验证 main/renderer 边界与验证命令。"}
+{"file":"packages/AGENTS.md","reason":"验证 core/lyric-parser 契约与测试要求。"}
+{"file":".agents/skills/project-verify/references/desktop-playback.md","reason":"播放/歌词域的真实 Electron 回归项。"}
+{"file":".agents/skills/project-verify/references/packages.md","reason":"core/lyric-parser 的包级回归与证据标准。"}
+{"file":"F:/make-skills/skills/lyrics-grammar-sidecar/SKILL.md","reason":"验证生成端文档与实际脚本一致。"}
+{"file":"F:/make-skills/skills/sakurauta-lyrics-workflow/SKILL.md","reason":"验证 grammar-only 与翻译解耦文档一致。"}

@@ -505,3 +505,25 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Next Steps
 
 - 后续若继续改 token 级分段，补最新 dev UI 的混排行词卡手动点选与打包夹具 rebuild/取消回归
+
+
+## Session 85: 歌词语法 Sidecar 内容重锚与生成解耦
+<!-- trellis-session: v=2 fp=baada0183b509271 -->
+
+**Date**: 2026-11-21
+**Task**: 歌词语法 Sidecar 内容重锚与生成解耦
+**Branch**: `codex/lyrics-grammar-content-anchoring`
+
+### Summary
+
+修正标题行投影口径；Sidecar 改为按 NFC 正文 LCS 重锚（exact/retimed/partial/unmatched），hash 降为快路径；允许块内时间倒序并只在完整覆盖时写回；Skill 支持 grammar-only、翻译可选。真实 UI 验证 Agitato ready/exact、Under Pressure ready/retimed。make-skills 提交 e77f3ea。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ad29220` | feat(lyrics-grammar): 按正文重锚 Sidecar 并解耦翻译工作流 |
+
+### Status
+
+[OK] **Completed**

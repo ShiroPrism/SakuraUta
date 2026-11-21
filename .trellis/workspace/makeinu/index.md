@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 84
-- **Last Active**: 2026-11-20
+- **Total Sessions**: 85
+- **Last Active**: 2026-11-21
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~507 | Active |
+| `journal-2.md` | ~529 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 85 | 2026-11-21 | 歌词语法 Sidecar 内容重锚与生成解耦 | `ad29220` | `codex/lyrics-grammar-content-anchoring` |
 | 84 | 2026-11-20 | Token 级混合语种工程 | `bd1ff86` | `main` |
 | 83 | 2026-11-20 | 词频统计重构与混合语种统计隔离 | `6d98a52` | `main` |
 | 82 | 2026-11-19 | 歌词源文件时间轴编辑与段落解析同步 | `7724d3c` | `main` |

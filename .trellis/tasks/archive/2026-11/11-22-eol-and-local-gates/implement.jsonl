@@ -1,0 +1,8 @@
+{"file": ".trellis/spec/guides/index.md", "reason": "共享思考指南：改配置前先搜索、跨层与防复发约束。"}
+{"file": ".trellis/spec/guides/doc-and-artifact-placement.md", "reason": "ADR、change-log 与任务产物的放置规则。"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "仓库级运维不变量与门禁入口。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "本仓验证域映射、门禁索引与证据标准。"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "包级验证要求：typecheck、定向测试与 CLI 冒烟。"}
+{"file": "docs/adr/0011-engineering-audit-baseline.md", "reason": "质量网、ESLint/Prettier 与 CI 的历史决策基线。"}
+{"file": "change-log/0.32.3.md", "reason": "lint-staged 在 Windows + core.autocrlf 下删除工作区的事故背景。"}
+{"file": "AGENTS.md", "reason": "全仓硬约束、常用命令与验证要求。"}

@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 86
+- **Total Sessions**: 87
 - **Last Active**: 2026-11-23
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~571 | Active |
+| `journal-2.md` | ~607 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 87 | 2026-11-23 | Trellis 生成文件 LF 修复 | `dff1d28` | `codex/eol-and-local-gates` |
 | 86 | 2026-11-23 | 统一 LF 与本地质量门禁 | `3870070`, `b7141e0` | `codex/eol-and-local-gates` |
 | 85 | 2026-11-21 | 歌词语法 Sidecar 内容重锚与生成解耦 | `ad29220` | `codex/lyrics-grammar-content-anchoring` |
 | 84 | 2026-11-20 | Token 级混合语种工程 | `bd1ff86` | `main` |

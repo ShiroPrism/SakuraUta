@@ -569,3 +569,39 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 
 - 修复全量 pnpm test 的并发/OOM（indexer 已验证 --test-concurrency=1 有效）。
 - 补 @okashi/cli 真实 smoke test；收敛 Node engines；补 music-import 文档。
+
+
+## Session 87: Trellis 生成文件 LF 修复
+<!-- trellis-session: v=2 fp=014849b43d6abb93 -->
+
+**Date**: 2026-11-23
+**Task**: Trellis 生成文件 LF 修复
+**Branch**: `codex/eol-and-local-gates`
+
+### Summary
+
+修复 Trellis Python 写入在 Windows 上把换行翻译成 CRLF 的根因；归档任务与 journal/index 不再在每次会话后重新变成 CRLF。
+
+### Main Changes
+
+- common/io.py 的原子写入增加 newline 参数；task_store / developer / task_context / session_context / linear_sync 的直接写入同步补齐。
+- 重新归一归档任务与 journal/index 的 6 个 CRLF 文件；索引内容不变，仅工作区行尾收敛。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `dff1d28` | fix(trellis): write generated state with LF |
+
+### Testing
+
+- [OK] git ls-files --eol：leftover_count=0。
+- [OK] add_session.py 写入 journal/index 后仍为 LF；git status 干净。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 后续 Trellis 升级若覆盖 .trellis/scripts，需要重新应用 newline 补丁。

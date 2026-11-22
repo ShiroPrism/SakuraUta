@@ -527,3 +527,45 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Status
 
 [OK] **Completed**
+
+
+## Session 86: 统一 LF 与本地质量门禁
+<!-- trellis-session: v=2 fp=d0a54dd3e41869e6 -->
+
+**Date**: 2026-11-23
+**Task**: 统一 LF 与本地质量门禁
+**Branch**: `codex/eol-and-local-gates`
+
+### Summary
+
+仓库文本文件归一为 LF；新增 .editorconfig、Prettier lf、format:check 与 pnpm check；.husky pre-commit/pre-push 入库；远程 CI 暂不启用。
+
+### Main Changes
+
+- 统一 LF：.gitattributes 增加 * text=auto eol=lf，一次性归一 1161 个工作区 CRLF 文件；保留 .bat/.cmd 与 repetition -text 例外。
+- 格式化：新增 .editorconfig；Prettier endOfLine=lf；format/format:check 覆盖 tests、app tests、package.json；.trellis 与 tests/fixtures 忽略。
+- 本地门禁：.husky/pre-commit 跑 lint-staged --no-stash；.husky/pre-push 跑 pnpm check；.husky/_ 继续忽略。
+- 5 个 Prettier 漂移文件以独立 style 提交修复；新增 ADR-0074 与 glossary 词条。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `3870070` | style: apply prettier to existing drift |
+| `b7141e0` | chore: enforce LF and local quality gates |
+
+### Testing
+
+- [OK] pnpm check：exit 0（lint + format:check + typecheck + architecture + agents-budget）。
+- [OK] pnpm --filter @okashi/nlp test：136/136 pass。
+- [OK] pnpm --filter @okashi/desktop build：electron-vite main/preload/renderer 全部 built。
+- [OK] git ls-files --eol：leftover_count=0；.husky pre-commit/pre-push tracked，.husky/_/h ignored。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 修复全量 pnpm test 的并发/OOM（indexer 已验证 --test-concurrency=1 有效）。
+- 补 @okashi/cli 真实 smoke test；收敛 Node engines；补 music-import 文档。

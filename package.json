@@ -14,7 +14,8 @@
     "postinstall": "node scripts/ensure-electron.mjs",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
-    "format": "prettier --write \"apps/**/*.{ts,vue,css,html}\" \"packages/**/*.ts\" \"scripts/**/*.{mjs,mts}\" \"*.{json,mjs,mts}\"",
+    "format": "prettier --write \"apps/**/*.{ts,tsx,mts,cts,vue,css,html,mjs,cjs,json}\" \"packages/**/*.{ts,tsx,mts,cts,json}\" \"scripts/**/*.{mjs,mts,cjs,cts}\" \"tests/**/*.{ts,mts,cts,mjs,cjs}\" \"*.{json,mjs,mts,cjs,cts,yaml,yml}\"",
+    "format:check": "prettier --check \"apps/**/*.{ts,tsx,mts,cts,vue,css,html,mjs,cjs,json}\" \"packages/**/*.{ts,tsx,mts,cts,json}\" \"scripts/**/*.{mjs,mts,cjs,cts}\" \"tests/**/*.{ts,mts,cts,mjs,cjs}\" \"*.{json,mjs,mts,cjs,cts,yaml,yml}\"",
     "dev:cli": "pnpm --filter @okashi/nlp build && pnpm --filter @okashi/cli start",
     "dev:desktop": "pnpm --filter @okashi/desktop dev",
     "dev:desktop:clean": "pnpm --filter @okashi/search build && node scripts/kill-port.mjs 3001 && pnpm --filter @okashi/desktop dev",
@@ -37,6 +38,7 @@
     "check:corpus-revision": "node node_modules/tsx/dist/cli.mjs --tsconfig apps/desktop/tsconfig.json \"apps/desktop/tests/corpus-revision.test.mts\"",
     "check:architecture": "node --test \"tests/check-architecture.mjs\"",
     "check:agents-budget": "node tests/check-agents-budget.mjs",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm check:architecture && pnpm check:agents-budget",
     "check:search-recall": "node node_modules/tsx/dist/cli.mjs --test \"tests/check-search-recall.mjs\"",
     "probe:landing": "node scripts/probe-34-landing-page.mjs",
     "probe:window-resize": "node scripts/probe-35-window-resize.mjs",
@@ -54,11 +56,11 @@
     "test": "pnpm -r --filter \"@okashi/*\" run test"
   },
   "lint-staged": {
-    "*.{ts,js,mjs,cjs,vue}": [
+    "*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,vue}": [
       "eslint --fix",
       "prettier --write"
     ],
-    "*.{json,css,html}": [
+    "*.{json,jsonc,css,html,yml,yaml}": [
       "prettier --write"
     ]
   },

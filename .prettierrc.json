@@ -3,5 +3,5 @@
   "semi": true,
   "printWidth": 120,
   "trailingComma": "none",
-  "endOfLine": "auto"
+  "endOfLine": "lf"
 }

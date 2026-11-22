@@ -7,7 +7,8 @@ release
 coverage
 pnpm-lock.yaml
 assets/kanji-variants
-tests/fixtures/lyrics-grammar/invalid
+tests/fixtures/
 .github
+.trellis/
 *.md
 change-log

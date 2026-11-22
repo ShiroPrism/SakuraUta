@@ -12,6 +12,12 @@ apps/desktop/release.prev-*
 apps/desktop/.deploy-app
 coverage/
 .*/
+# 远程 CI 暂不启用：.github 继续本地忽略（ADR-0074）。
+# 共享本地质量门禁：只放行自定义 hook；husky 生成的 _/ 继续忽略。
+!.husky/
+.husky/*
+!.husky/pre-commit
+!.husky/pre-push
 # Trellis：放行项目状态；本地身份 / 运行时 / 备份由 .trellis/.gitignore 排除
 !.trellis/
 # 活跃任务保持本地；已归档任务进入版本历史

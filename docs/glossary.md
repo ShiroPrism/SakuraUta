@@ -202,6 +202,8 @@
 | **EPERM / 文件锁** | Windows 下被进程加载的 `.node`（DLL）允许改名但禁止删除，`unlink` 报 `EPERM`。排查方式：PowerShell 枚举各进程 Modules 中落在仓库 `node_modules` 内的文件（ADR-0005）。 |
 | **out/** | electron-vite 产物目录：`out/main`（main.js + main-dev.js）、`out/preload`（preload.cjs）、`out/renderer`。取代旧的 `dist/`。 |
 | **ELECTRON_RENDERER_URL** | electron-vite dev 注入的环境变量，指向 renderer dev server。main.ts 据此判定 dev 模式并加载页面。 |
+| **LF 规范（LF canonical）** | 仓库文本文件的唯一换行符：Git 索引与 Windows 工作区都是 LF。`.gitattributes` 的 `* text=auto eol=lf` 是硬约束，`.editorconfig` 与 Prettier 负责编辑器 / 格式化器跟随。例外：未来 `.bat` / `.cmd` 用 CRLF，grammar repetition fixture 用 `-text` 保字节（ADR-0074）。 |
+| **本地门禁（Local Gate）** | 由 `.husky` 在 commit / push 前执行的检查：`pre-commit` 只对 staged 文件跑 lint-staged，`pre-push` 跑 `pnpm check`（lint + format:check + typecheck + check:architecture + check:agents-budget）。与远程 CI 区分：可被 `--no-verify` 绕过；本仓库私有 / 个人项目暂不启用远程 CI（ADR-0074）。 |
 
 ## 工程审计（2026-08-08）
 

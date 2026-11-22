@@ -1,0 +1,4 @@
+# 本地门禁：只对本次 staged 的文件跑 lint/format，保持秒级。
+# --no-stash：lint-staged 17.3.0 的 stash 备份/还原机制在 Windows + core.autocrlf
+# 下曾删除工作区文件（change-log/0.32.3.md）；跳过 backup/revert，只保留 lint 检查能力。
+pnpm exec lint-staged --no-stash

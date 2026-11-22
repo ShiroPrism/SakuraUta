@@ -605,3 +605,41 @@ Completed English TTS / Anki / word stats; TTS settings are per-language (ja edg
 ### Next Steps
 
 - 后续 Trellis 升级若覆盖 .trellis/scripts，需要重新应用 newline 补丁。
+
+
+## Session 88: 修复 pnpm test 并发 OOM
+<!-- trellis-session: v=2 fp=04cc942cc3697763 -->
+
+**Date**: 2026-11-23
+**Task**: 修复 pnpm test 并发 OOM
+**Branch**: `codex/test-concurrency-oom`
+
+### Summary
+
+root pnpm test 改为 workspace 串行，8 个包 test 脚本加 --test-concurrency=1；默认并发 6.7s OOM，修复后 99.9s 稳定通过。
+
+### Main Changes
+
+- root test 增加 --workspace-concurrency=1，避免多个包同时跑测试。
+- core/dictionary/indexer/lyric-parser/music-import/nlp/search/tts 的 test 脚本统一加 --test-concurrency=1。
+- 不删除、不跳过测试；不改产品代码。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `64cb53b` | fix(test): serialize workspace test runs to avoid OOM |
+
+### Testing
+
+- [OK] pnpm test：exit 0，99.9s，无 OOM。
+- [OK] indexer 133/133、nlp 136/136、search 50/50。
+- [OK] pnpm check：exit 0，46.8s。
+
+### Status
+
+[OK] **Completed**
+
+### Next Steps
+
+- 如果以后想缩短 pnpm test 时间，可评估只对重包串行、轻包并行的混合策略。

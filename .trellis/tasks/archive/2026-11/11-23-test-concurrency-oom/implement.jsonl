@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/guides/index.md", "reason": "共享思考指南：改测试入口前先搜索、避免表面补丁。"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "本仓验证门禁与证据标准。"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "包级验证要求：typecheck、pnpm test、测试数断言。"}
+{"file": "docs/adr/0011-engineering-audit-baseline.md", "reason": "质量网与 pnpm test 作为 Phase 1 门禁的历史背景。"}
+{"file": "AGENTS.md", "reason": "全仓验证要求与常用命令。"}

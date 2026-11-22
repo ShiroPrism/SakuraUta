@@ -35,9 +35,7 @@ const forwardedProps = useForwardProps(delegatedProps);
     <SelectItemText>
       <slot />
     </SelectItemText>
-    <SelectItemIndicator
-      class="absolute right-2 inline-flex items-center justify-center text-[var(--ok-brand-text)]"
-    >
+    <SelectItemIndicator class="absolute right-2 inline-flex items-center justify-center text-[var(--ok-brand-text)]">
       <Check class="size-3.5" />
     </SelectItemIndicator>
   </SelectItem>

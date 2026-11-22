@@ -21,10 +21,7 @@ export class PayloadTooLargeError extends Error {
  *
  * @param maxBytes 可选的体积上限；未传时不做限制（保持既有调用方行为不变）。
  */
-export async function parseJsonBody(
-  req: IncomingMessage,
-  maxBytes?: number
-): Promise<Record<string, unknown>> {
+export async function parseJsonBody(req: IncomingMessage, maxBytes?: number): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let totalBytes = 0;
 

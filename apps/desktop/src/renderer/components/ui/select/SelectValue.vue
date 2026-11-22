@@ -18,11 +18,7 @@ const forwardedProps = useForwardProps(delegatedProps);
 </script>
 
 <template>
-  <SelectValue
-    data-slot="select-value"
-    v-bind="forwardedProps"
-    :class="cn('truncate whitespace-nowrap', props.class)"
-  >
+  <SelectValue data-slot="select-value" v-bind="forwardedProps" :class="cn('truncate whitespace-nowrap', props.class)">
     <slot />
   </SelectValue>
 </template>

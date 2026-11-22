@@ -95,20 +95,23 @@ async function main(): Promise<void> {
   const all = args.includes('--all');
   const wanted = args.filter((arg) => !arg.startsWith('--'));
 
-  const selected = wanted.length > 0
-    ? wanted.map((name) => {
-        const spec = findTokenizerDictionary(name);
-        if (!spec) {
-          console.error(`[fetch-dicts] 未知词典：${name}`);
-          console.error(`[fetch-dicts] 可用：${TOKENIZER_DICTIONARIES.map((d) => d.id).join(', ')}`);
-          process.exitCode = 1;
-          return null;
-        }
-        return spec;
-      }).filter((spec): spec is NonNullable<typeof spec> => spec !== null)
-    : all
-      ? [...TOKENIZER_DICTIONARIES]
-      : [...JA_TOKENIZER_DICTIONARIES];
+  const selected =
+    wanted.length > 0
+      ? wanted
+          .map((name) => {
+            const spec = findTokenizerDictionary(name);
+            if (!spec) {
+              console.error(`[fetch-dicts] 未知词典：${name}`);
+              console.error(`[fetch-dicts] 可用：${TOKENIZER_DICTIONARIES.map((d) => d.id).join(', ')}`);
+              process.exitCode = 1;
+              return null;
+            }
+            return spec;
+          })
+          .filter((spec): spec is NonNullable<typeof spec> => spec !== null)
+      : all
+        ? [...TOKENIZER_DICTIONARIES]
+        : [...JA_TOKENIZER_DICTIONARIES];
 
   if (selected.length === 0) {
     return;
@@ -140,8 +143,8 @@ async function main(): Promise<void> {
       console.log(`[fetch-dicts] ${label}: 就绪 ${result.targetDir}`);
       if (result.sha256WasUnpinned) {
         console.log(
-          `[fetch-dicts] ${label}: 该词典未 pin 校验值，请把 sha256 回填到 dict-catalog.ts：\n`
-            + `  sha256: '${result.sha256}'`
+          `[fetch-dicts] ${label}: 该词典未 pin 校验值，请把 sha256 回填到 dict-catalog.ts：\n` +
+            `  sha256: '${result.sha256}'`
         );
       }
     } catch (error) {

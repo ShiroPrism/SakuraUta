@@ -50,9 +50,7 @@ export function expandKanaVariants(term: string): string[] {
     return [];
   }
   const converted =
-    [...cleaned][0].charCodeAt(0) >= KATAKANA_START
-      ? katakanaToHiragana(cleaned)
-      : hiraganaToKatakana(cleaned);
+    [...cleaned][0].charCodeAt(0) >= KATAKANA_START ? katakanaToHiragana(cleaned) : hiraganaToKatakana(cleaned);
   return converted !== cleaned ? [converted] : [];
 }
 

@@ -451,7 +451,7 @@ def _mark_update_check_attempted(
         return False
     try:
         marker_path.parent.mkdir(parents=True, exist_ok=True)
-        marker_path.write_text("checked\n", encoding="utf-8")
+        marker_path.write_text("checked\n", encoding="utf-8", newline="\n")
     except OSError:
         pass
     return True

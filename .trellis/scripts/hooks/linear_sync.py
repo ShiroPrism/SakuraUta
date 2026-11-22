@@ -82,7 +82,7 @@ def _read_task() -> tuple[dict, str]:
 
 
 def _write_task(data: dict, path: str) -> None:
-    with open(path, "w", encoding="utf-8") as f:
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2, ensure_ascii=False)
         f.write("\n")
 

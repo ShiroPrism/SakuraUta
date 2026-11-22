@@ -136,7 +136,10 @@ def write_text_atomic(path: Path, text: str) -> bool:
 
     try:
         try:
-            f = os.fdopen(fd, "w", encoding="utf-8")
+            # Keep Trellis-generated state LF on Windows; the repo's
+            # .gitattributes enforces LF and CRLF here would reintroduce
+            # mixed worktrees after every task/journal write.
+            f = os.fdopen(fd, "w", encoding="utf-8", newline="\n")
         except OSError:
             # fdopen never took ownership of fd; close it ourselves.
             os.close(fd)

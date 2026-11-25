@@ -391,13 +391,13 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Bottom Player Bar
 
 - **Shape:** 固定 84px 高，`{colors.surface-2}` 底、左右 20px 内边距，顶边由进度条承担。
-- **Identity:** 48px 封面 / 媒体图标、`{colors.brand-text}` 标题与 `{colors.text-secondary}` 艺人。标题前不显示媒体类型徽标；无封面时的 `Video` / `Music` 图标与视频标题两行截断保持不变。
+- **Identity:** 56px 封面 / 媒体图标、`{colors.brand-text}` 标题与 `{colors.text-secondary}` 艺人。标题前不显示媒体类型徽标；无封面时的 `Video` / `Music` 图标与视频标题两行截断保持不变。
 - **Controls:** 居中传送带；左右分别保留倍速与音量 / 队列动作。
 - **Queue Toggle:** 40px 全圆图标按钮；点击导航到全屏播放面板的「播放队列」页签（不是抽屉开关，右侧不新增信息）。激活态 = 面板打开且停在该页签：`{colors.brand-subtle}` 底 + `{colors.brand-text}`。
 
 ### Data-Dense Lists
 
-- **Row Rhythm:** 曲库与队列使用 72px 行高，行卡片横向 24px 内边距；虚拟列表步长 80px 必须与行高成对评估。
+- **Row Rhythm:** 曲库与队列使用 72px 行高、48px 专辑封面，行卡片横向 24px 内边距；虚拟列表步长 80px 必须与行高成对评估。底栏当前媒体封面为 56px，与列表封面刻意不同，不要为「统一」互相改动。
 - **Alignment:** 滚动条槽、列表容器 `px-1` 与表头 `ml-[15px] / mr-[15px]` 是一组配套值；只改一边会让表头与行文字错位。
 - **Word Stats:** 表头在滚动容器外时，用 `--ok-scrollbar-size` 补齐 `ok-scroll` 的 `stable both-edges` 槽宽，表头与行共用同一 `grid-template-columns`；编号列定宽 4.5rem，容纳 5 位数。
 - **Word Stats Toolbar:** 语言 / 范围是上下文组，词性 / 排序 / 首字 / 单次词是筛选组，两组用 16px 间距。菜单触发器统一 36px `surface-2` + `border-strong` + 主文字；切换型筛选保持 `secondary` 表面，激活时转 `brand-subtle` / `brand-muted` / `brand-text` 并更换图标。

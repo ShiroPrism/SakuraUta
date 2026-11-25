@@ -101,7 +101,7 @@
                 <span class="tabular-nums text-[var(--ok-text-muted)]">{{ index + 1 }}</span>
                 <span class="flex min-w-0 items-center gap-3">
                   <span
-                    class="relative h-10 w-10 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]"
+                    class="relative h-12 w-12 flex-shrink-0 overflow-hidden rounded-md bg-[var(--ok-control-bg)]"
                     aria-hidden="true"
                   >
                     <span class="absolute inset-0 flex items-center justify-center text-[var(--ok-text-muted)]">

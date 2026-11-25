@@ -643,3 +643,36 @@ root pnpm test 改为 workspace 串行，8 个包 test 脚本加 --test-concurre
 ### Next Steps
 
 - 如果以后想缩短 pnpm test 时间，可评估只对重包串行、轻包并行的混合策略。
+
+
+## Session 89: 搜词媒体筛选与底栏媒体徽标清理
+<!-- trellis-session: v=2 fp=0654a5fb736562bf -->
+
+**Date**: 2026-11-25
+**Task**: 搜词媒体筛选与底栏媒体徽标清理
+**Branch**: `main`
+
+### Summary
+
+新增全部/音频/视频服务端筛选，覆盖分页与命中队列；底栏移除媒体徽标；完成 0.81.0 实机验证、ADR-0075 与归档。
+
+### Main Changes
+
+- 新增 SearchMediaFilter、HTTP media 参数与 @okashi/search mediaKind 过滤。
+- useSearch 自动重搜、命中队列 pager 继承筛选；Select 键盘回焦兜底。
+- 底栏移除 MediaKindBadge；全屏/卡片保留；歌手前缀移除一并提交。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b544de3` | feat(desktop): 搜词媒体筛选与底栏媒体徽标清理 |
+
+### Testing
+
+- [OK] pnpm test、check:renderer 634、check:search-recall、check:architecture、desktop build 全绿。
+- [OK] 0.81.0 Electron 实机：筛选、分页、队列、键盘、暗色与最小窗口通过。
+
+### Status
+
+[OK] **Completed**

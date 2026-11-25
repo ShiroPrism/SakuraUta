@@ -1,0 +1,11 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "检查搜索 / 播放上下文边界、异步世代号与 renderer 入口约束"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查 .vue 实机验证、搜索回归词、图标与格式化门禁"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "检查 SearchMediaFilter / SearchPageRequest / HitQueuePager 的跨层类型同步"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "检查 Select 复用、键盘 / 焦点 / ARIA 与控件表面规则"}
+{"file": ".agents/skills/project-verify/references/desktop-search.md", "reason": "检查搜索分页、召回 golden 与实机回归证据"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "检查 @okashi/search 的错误模型、旧库兼容与包级验证"}
+{"file": ".agents/skills/project-verify/references/ui-components.md", "reason": "检查下拉原语复用、键盘路径与 DOM / 样式证据"}
+{"file": "docs/adr/0075-search-media-filter.md", "reason": "对照 ADR 检查服务端筛选、计数 / 游标 / 队列契约是否一致"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/prd.md", "reason": "逐条核对验收标准与范围"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/design.md", "reason": "核对实现是否偏离类型、SQL、状态机与 UI 设计"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/research/codebase-facts.md", "reason": "核对影响面、既有测试入口与不变量"}

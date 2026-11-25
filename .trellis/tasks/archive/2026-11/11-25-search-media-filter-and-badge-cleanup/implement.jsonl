@@ -1,0 +1,15 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "Renderer Pre-Development Checklist、搜索/播放上下文边界与异步查询世代号；本任务跨 main / renderer / packages"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "useSearch / usePlaybackQueue 的状态归属、持久化边界与 composable 依赖顺序"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "共享 search types 与 HTTP / renderer 契约同步，避免 UI 私有类型分叉"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "SearchInputHistoryPanel / SearchResultsPanel / BottomPlayerBar 的组件契约、文字色与布局约束"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "复用 components/ui/select，不 fork 第二套下拉；键盘 / 焦点 / ARIA 验证要求"}
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "改 .vue / App.vue 后必须实机验证；搜索回归词与 Lucide 图标约束"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "跨层改动与 search / index 相关验证矩阵；packages 改动后先 build 再验桌面端"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "筛选从 UI → HTTP → searchEngine → @okashi/search → SQL 的跨层数据流"}
+{"file": ".agents/skills/project-verify/references/desktop-search.md", "reason": "搜索 UI / 结果结构 / 分页改动的专项回归与实机词例"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "改 packages/search 的底线验证、error model 与专项回归"}
+{"file": "docs/adr/0075-search-media-filter.md", "reason": "服务端筛选、分页 / 队列契约与取舍的权威决策记录"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/prd.md", "reason": "需求、验收标准与范围边界"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/design.md", "reason": "类型、HTTP、SQL、renderer 状态与 UI 的完整技术设计"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/implement.md", "reason": "分阶段实施顺序、验证命令、风险文件与回滚点"}
+{"file": ".trellis/tasks/11-25-search-media-filter-and-badge-cleanup/research/codebase-facts.md", "reason": "现有代码锚点、测试入口与不变量"}

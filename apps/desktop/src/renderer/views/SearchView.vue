@@ -7,6 +7,8 @@
           :search-query="searchQuery"
           :search-mode="searchMode"
           :set-search-mode="setSearchMode"
+          :media-filter="mediaFilter"
+          :set-media-filter="setMediaFilter"
           :is-searching="isSearching"
           :is-search-locked="isSearchLocked"
           :search-history="searchHistory"
@@ -23,6 +25,8 @@
           :query-info="queryInfo"
           :search-mode="searchMode"
           :set-search-mode="setSearchMode"
+          :media-filter="mediaFilter"
+          :set-media-filter="setMediaFilter"
           :error="error"
           :is-searching="isSearching"
           :has-searched="hasSearched"
@@ -102,7 +106,7 @@ import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';
 import VideoPlaybackPanel from '../components/VideoPlaybackPanel.vue';
 import type { MediaKind } from '@okashi/core';
-import type { SearchHitItem, SearchMode } from '@shared/types/search.js';
+import type { SearchHitItem, SearchMediaFilter, SearchMode } from '@shared/types/search.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { VideoPanelBinding } from '../types/ui.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
@@ -134,7 +138,9 @@ onActivated(() => resultsPanelRef.value?.restoreScrollTop());
 interface Props {
   searchQuery: string;
   searchMode: SearchMode;
-  setSearchMode: (mode: SearchMode) => void;
+  setSearchMode: (mode: SearchMode) => void | Promise<void>;
+  mediaFilter: SearchMediaFilter;
+  setMediaFilter: (filter: SearchMediaFilter) => void | Promise<void>;
   isSearching: boolean;
   isSearchLocked: boolean;
   searchHistory: string[];

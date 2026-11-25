@@ -244,6 +244,8 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           searchQuery: search.searchQuery.value,
           searchMode: search.searchMode.value,
           setSearchMode: search.setSearchMode,
+          mediaFilter: search.mediaFilter.value,
+          setMediaFilter: search.setMediaFilter,
           isSearching: search.isSearching.value,
           isSearchLocked: shell.isSearchLocked.value,
           searchHistory: search.searchHistory.value,

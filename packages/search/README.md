@@ -10,7 +10,7 @@
 - 按 `base_form` / `reading` 精确匹配；候选编排在 `@okashi/nlp` 的 `buildSearchCandidates()`，本包不感知 NLP。
 - 结果带整行 tokens 与 `matched` 标记；排序见下文。
 
-### 原文搜索 `searchRaw(query)`
+### 原文搜索 `searchRaw(query, options?)`
 
 - 直接对 `song_lyrics.original_text` 做**字面连续子串**匹配：`instr(lower(original_text), lower(?)) > 0`。
 - 不依赖分析器、词典、语种检测或 `buildSearchCandidates()`；分析器不可用时仍可用。
@@ -29,6 +29,13 @@
 - 原文分页只计算当前页 `matches`；`tokens` 恒为 `[]`。
 - `searchAny` / `searchRaw` 全量路径保持不变，CLI 继续使用全量路径；分页是增量能力。
 - 排序强度与全量路径逐位一致：精确 surface > 原文包含 > 词典形 > 同词根其它活用 > 仅读音/变体；改口径必须先过 parity 测试与 `check:search-recall`。
+
+### 媒体筛选 `mediaKind`（ADR-0075）
+
+- `searchAny` / `searchPage` / `searchRaw` / `searchRawPage` 都接受可选 `mediaKind?: 'audio' | 'video'`；缺省 = 音频与视频都返回。
+- 过滤发生在 SQL 的 `song_lyrics.media_kind`；分页路径的 `totalHits` / `totalGroups` / `cursor` / `hasMore` 都是筛选后的口径。
+- 旧索引库没有 `media_kind` 列时沿用 `hasSongLyricsMediaKind()` 的 `'audio'` 兜底：音频筛选可用、视频筛选返回零，不抛 SQL 错误。
+- `search(baseForm, options?)` 全量路径同样透传筛选；筛选不会改变词元、排序口径或 schema。
 
 ## 词汇搜索细节（searchAny）
 

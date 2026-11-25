@@ -340,6 +340,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Active Hit:** `{colors.brand-subtle}` 底 + `{colors.brand-muted}` 边，同时显示 `Volume2` 与 `aria-current`。
 - **Song Play:** 24×24 次级图标按钮，不用品牌填充；必须有 `aria-label` / `title`。
 - **Large Result Sets:** 搜索数据由后端按歌组查询分页；首屏请求目标 200 条命中，页尾整组带入（单页可能略多）。底部用 Secondary「显示更多」请求下一页并追加，显示 `已显示 X / Y 条命中`，其中 `Y` 来自后端总数。renderer 不得本地切片全量结果；已加载页在切换顶层视图后保留。
+- **Filtered Empty:** 媒体筛选非「全部」且零结果时，结果区先说明「当前仅搜索视频 / 音频，没有找到结果。」并提供「搜索全部媒体」；该分支不显示「切换到原文搜索」。筛选回到「全部」后仍为零结果，才走既有模式空态。
 
 ### Top-Level View State
 
@@ -352,6 +353,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Composition:** 一个 `{colors.surface-1}` 面板，不拆成模式条 / 输入行 / 历史卡三张同权卡片。模式控制在最上方，输入是唯一主焦点，历史在分隔线下方作为次级层。
 - **Mode Control:** 紧凑分段控件（高 28px、11px 标签）；静息 `{colors.surface-2}` 轨道，激活 `{colors.brand-subtle}` 底 + `{colors.brand-text}` 文本；右侧 11px `{colors.text-muted}` 解释当前模式（如「词根 · 读音 · 汉字变体」），不另加标题或 kicker。
+- **Media Filter:** 顶部模式行右侧的紧凑下拉，属于 11px 辅助层；触发器为 `Funnel` +「全部媒体 / 仅音频 / 仅视频」，菜单为「全部 / 音频 / 视频」。它是搜索条件，不是搜索模式；窄宽度先隐藏模式说明，保留下拉。Enter 打开，方向键 / Home / End 选择，Escape 关闭后焦点回到触发器。
 - **Input:** 高 44px、`{colors.surface-2}` 底、1px `{colors.border-strong}`、8px 圆角，左侧 16px Search 图标；清空按钮遵循 Inputs 规则。搜索动作与输入同高、13px semibold，使用 `{colors.brand}` 填充 + `{colors.brand-foreground}` 白字（本视图唯一的品牌填充 CTA）；hover `{colors.brand-hover}`，pressed `{colors.brand-active}`。保持紧凑尺寸，不扩成第二个大面积品牌块。
 - **History:** 与输入之间只用 1px `{colors.divider}` 分隔，不再套第二层卡片；标签 11px「最近搜索 · 词汇/原文」，展开 / 清空为 `text-muted` 的文本动作（hover 提亮，清空 hover 用 `danger`）。历史 chip 用 6px 圆角、透明底 + 1px `{colors.border}`、11px `{colors.text-secondary}`；hover 转 `surface-2` + `text-primary`，不使用品牌填充。删除按钮保持在 chip 右上角（允许 4px 外溢）；收起态用 `overflow: clip` + 6px `overflow-clip-margin` 放宽裁切边界，不得用 chip 内部预留空白来换可见性。
 - **History Collapse:** 收起态的可见条数按历史 chip 行的实际宽度计算；用 `ResizeObserver` 跟踪容器宽度，窗口最大化 / 还原的外壳缓动结束后也必须重算，不能只依赖 `window.resize`。
@@ -389,7 +391,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Bottom Player Bar
 
 - **Shape:** 固定 84px 高，`{colors.surface-2}` 底、左右 20px 内边距，顶边由进度条承担。
-- **Identity:** 48px 封面 / 媒体图标、媒体类型徽标、`{colors.brand-text}` 标题与 `{colors.text-secondary}` 艺人。
+- **Identity:** 48px 封面 / 媒体图标、`{colors.brand-text}` 标题与 `{colors.text-secondary}` 艺人。标题前不显示媒体类型徽标；无封面时的 `Video` / `Music` 图标与视频标题两行截断保持不变。
 - **Controls:** 居中传送带；左右分别保留倍速与音量 / 队列动作。
 - **Queue Toggle:** 40px 全圆图标按钮；点击导航到全屏播放面板的「播放队列」页签（不是抽屉开关，右侧不新增信息）。激活态 = 面板打开且停在该页签：`{colors.brand-subtle}` 底 + `{colors.brand-text}`。
 

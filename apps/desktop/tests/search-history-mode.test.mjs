@@ -53,7 +53,7 @@ function type(search, value) {
   search.onSearchInput({ target: input });
 }
 
-test('默认词汇模式；输入框保留原文，原文模式切回恢复原始输入', () => {
+test('默认词汇模式；输入框保留原文，原文模式切回恢复原始输入', async () => {
   const search = makeSearch();
   assert.equal(search.searchMode.value, 'vocabulary');
 
@@ -63,7 +63,7 @@ test('默认词汇模式；输入框保留原文，原文模式切回恢复原�
   type(search, 'love');
   assert.equal(search.searchQuery.value, 'love', '英语输入必须原样保留');
 
-  search.setSearchMode('raw');
+  await search.setSearchMode('raw');
   assert.equal(search.searchMode.value, 'raw');
   assert.equal(search.searchQuery.value, 'love', '原文模式恢复用户原始输入');
 
@@ -74,7 +74,7 @@ test('默认词汇模式；输入框保留原文，原文模式切回恢复原�
 test('原文搜索请求带 mode=raw，提交原始字符串', async () => {
   requests.length = 0;
   const search = makeSearch();
-  search.setSearchMode('raw');
+  await search.setSearchMode('raw');
   type(search, 'Hello');
   await search.handleSearch();
 
@@ -86,16 +86,16 @@ test('历史按模式分离；清空只清当前模式；v2 存储带 mode', asy
   storage.clear();
   const search = makeSearch();
 
-  search.setSearchMode('raw');
+  await search.setSearchMode('raw');
   type(search, 'hello');
   await search.handleSearch();
 
-  search.setSearchMode('vocabulary');
+  await search.setSearchMode('vocabulary');
   search.setDisplayedSearchQuery('ねこ');
   await search.handleSearch();
 
   assert.deepEqual(search.searchHistory.value, ['ねこ'], '词汇模式只看到词汇历史');
-  search.setSearchMode('raw');
+  await search.setSearchMode('raw');
   assert.deepEqual(search.searchHistory.value, ['hello'], '原文模式只看到原文历史');
 
   const stored = JSON.parse(storage.get('okashi:search-history:v2'));
@@ -106,7 +106,7 @@ test('历史按模式分离；清空只清当前模式；v2 存储带 mode', asy
 
   search.clearSearchHistory();
   assert.deepEqual(search.searchHistory.value, [], '清空只清原文模式');
-  search.setSearchMode('vocabulary');
+  await search.setSearchMode('vocabulary');
   assert.deepEqual(search.searchHistory.value, ['ねこ'], '词汇历史不受影响');
 });
 
@@ -118,15 +118,19 @@ test('旧 string[] 历史不迁移', () => {
   assert.deepEqual(search.searchHistory.value, []);
 });
 
-test('切换模式清结果 / meta / hasSearched，但保留输入', async () => {
+test('切换模式自动按新模式重搜，保留输入与筛选，但不写自动搜索历史', async () => {
   const search = makeSearch();
   search.setDisplayedSearchQuery('ねこ');
   await search.handleSearch();
   assert.equal(search.hasSearched.value, true);
 
-  search.setSearchMode('raw');
-  assert.equal(search.hasSearched.value, false);
-  assert.equal(search.queryMeta.value, null);
-  assert.deepEqual(search.results.value, []);
+  const requestsBefore = requests.length;
+  await search.setSearchMode('raw');
+
+  assert.equal(requests.length, requestsBefore + 1);
+  assert.deepEqual(requests.at(-1), { word: 'ねこ', mode: 'raw' });
   assert.equal(search.searchQuery.value, 'ねこ');
+  assert.equal(search.searchMode.value, 'raw');
+  assert.equal(search.hasSearched.value, true);
+  assert.deepEqual(search.searchHistory.value, [], '自动重搜不写新模式历史');
 });

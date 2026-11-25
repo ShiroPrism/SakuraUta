@@ -197,6 +197,8 @@ test('source labels and duration placeholders use the reviewed wording', () => {
   assert.equal(libraryQueueSource().label, '歌曲 · 整个曲库');
   assert.equal(folderQueueSource('jp/AAA').label, '文件夹 · jp/AAA');
   assert.equal(searchQueueSource(' 可愛い ').label, '搜索结果 · 可愛い');
+  assert.equal(searchQueueSource(' 可愛い ', 'audio').label, '搜索结果 · 可愛い · 仅音频');
+  assert.equal(searchQueueSource(' 可愛い ', 'video').label, '搜索结果 · 可愛い · 仅视频');
   assert.equal(formatQueueDuration(0), '--:--');
   assert.equal(formatQueueDuration(Number.NaN), '--:--');
   assert.equal(formatQueueDuration(65.9), '1:05');

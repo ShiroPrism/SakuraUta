@@ -23,7 +23,7 @@
          dragging the window is only possible from here while the panel is open). -->
     <div class="drag flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 px-3">
       <template v-if="title">
-        <!-- 媒体类型徽标与底栏播放条是同一个 atom：两处显示必然一致，不各写一份（R1.4）。 -->
+        <!-- 媒体类型徽标与搜索 / 队列卡片共用同一个 atom；底栏按设计不显示。 -->
         <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
         <span class="truncate text-xs font-medium text-[var(--ok-brand-text)]">{{ title }}</span>
         <template v-if="artist">

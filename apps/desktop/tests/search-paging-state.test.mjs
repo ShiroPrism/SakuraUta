@@ -131,6 +131,7 @@ test('handleSearch 请求第 1 页；loadMore 用 cursor 追加并更新总数',
   assert.deepEqual(search.pagerSnapshot(), {
     word: 'ねこ',
     mode: 'vocabulary',
+    mediaFilter: 'all',
     nextCursor: null,
     hasMore: false,
     totalHits: 4,

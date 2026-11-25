@@ -86,5 +86,5 @@ export interface VideoPanelBinding {
   toggleTranslation: () => void;
 }
 
-/** 媒体类型徽标的值域：没播任何媒体时不显示徽标。 */
+/** 媒体类型徽标 / 底栏占位图标的值域：没播任何媒体时为 null。 */
 export type MediaBadgeKind = MediaKind | null;

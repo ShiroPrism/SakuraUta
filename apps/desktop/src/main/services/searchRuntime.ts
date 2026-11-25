@@ -138,6 +138,7 @@ export async function handleSearch(
   return executeSearch(word, analyzer, searchService, {
     mode,
     page,
+    mediaFilter: page?.mediaFilter,
     revision: getLibraryRevision(),
     resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds)
   });

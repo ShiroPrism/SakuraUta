@@ -5,6 +5,7 @@ import type {
   PlaybackQueueSource,
   TrackQueueEntry
 } from '@shared/types/playbackQueue.js';
+import type { SearchMediaFilter } from '@shared/types/search.js';
 
 /** `SongListPanel` 的播放事件载荷：点击发生时可见列表的浅拷贝快照。 */
 export interface SongListPlayPayload {
@@ -12,9 +13,11 @@ export interface SongListPlayPayload {
   visibleSongs: SongListRow[];
 }
 
-export const searchQueueSource = (query: string): PlaybackQueueSource => ({
+export const searchQueueSource = (query: string, mediaFilter: SearchMediaFilter = 'all'): PlaybackQueueSource => ({
   kind: 'search',
-  label: `搜索结果 · ${query.trim() || '未命名查询'}`
+  label: `搜索结果 · ${query.trim() || '未命名查询'}${
+    mediaFilter === 'audio' ? ' · 仅音频' : mediaFilter === 'video' ? ' · 仅视频' : ''
+  }`
 });
 
 export const libraryQueueSource = (): PlaybackQueueSource => ({

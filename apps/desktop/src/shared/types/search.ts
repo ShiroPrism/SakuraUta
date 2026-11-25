@@ -3,6 +3,9 @@ import type { TokenLang } from './tokenize.js';
 
 export type SearchMode = 'vocabulary' | 'raw';
 
+/** 搜索媒体筛选：all = 全部；audio / video = 只看该媒体类型。 */
+export type SearchMediaFilter = 'all' | MediaKind;
+
 export interface SearchTokenHit {
   surface: string;
   base: string;
@@ -82,6 +85,8 @@ export interface SearchPageRequest {
   cursor?: string | null;
   /** 目标命中数；缺省 200，服务端钳制 1..2000。 */
   limit?: number;
+  /** 媒体筛选；缺省 / 'all' = 全部。 */
+  mediaFilter?: SearchMediaFilter;
 }
 
 export interface SearchPageMeta {

@@ -387,7 +387,8 @@ const queue = usePlaybackQueue({
   fetchHitPage: async (pager) => {
     const payload = await apiClient.search(pager.word, pager.mode, {
       cursor: pager.nextCursor,
-      limit: SEARCH_PAGE_DEFAULT_HITS
+      limit: SEARCH_PAGE_DEFAULT_HITS,
+      mediaFilter: pager.mediaFilter
     });
     return { results: payload.results, page: payload.page };
   }
@@ -1190,7 +1191,7 @@ const playSongById = async (songId: string) => {
 const playSongFromSearchResults = async (songId: string, mediaKind: MediaKind = 'audio') => {
   queue.replaceFromResults(
     search.results.value,
-    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value),
+    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value, search.mediaFilter.value),
     search.pagerSnapshot()
   );
   // ⚠️ 游标要在播放之前落：整曲播放（time = 0）不是队列项，`playResult` 的乐观写入会因
@@ -1307,7 +1308,7 @@ const playSearchHitGlobally = async (hit: SearchHitItem & { songId: string }) =>
   void hitContext.selectHit(hit);
   queue.replaceFromResults(
     search.results.value,
-    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value),
+    searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value, search.mediaFilter.value),
     search.pagerSnapshot()
   );
   await playQueueEntry({ ...hit });
@@ -1360,7 +1361,7 @@ const playerIsPlaying = computed(() =>
   currentMediaIsVideo.value ? video.isVideoPlaying.value : audio.isPlaying.value
 );
 
-/** 播放条的媒体类型徽标：没播任何媒体时不显示（避免"未开始播放"旁边挂一枚徽标）。 */
+/** 当前媒体的类型：底栏用于无封面图标与标题截断，全屏标题栏用于徽标；未播媒体时为 null。 */
 const playerMediaKind = computed<MediaBadgeKind>(() =>
   currentMediaSongId.value ? (currentMediaIsVideo.value ? 'video' : 'audio') : null
 );

@@ -34,12 +34,12 @@ export interface SearchHit {
 }
 
 export interface SearchService {
-  search(baseForm: string): Promise<SearchHit[]>;
+  search(baseForm: string, options?: SearchAnyOptions): Promise<SearchHit[]>;
   searchAny?(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]>;
   /** 词汇搜索分页：按歌组切页，只为当前页水合 tokens。 */
   searchPage?(terms: string[], options?: SearchPageOptions): Promise<SearchPageResult>;
   /** 原文搜索：只对 song_lyrics.original_text 做字面连续匹配，不依赖 NLP。 */
-  searchRaw(query: string): Promise<SearchHit[]>;
+  searchRaw(query: string, options?: SearchRawOptions): Promise<SearchHit[]>;
   /** 原文搜索分页：按歌组切页，只为当前页计算 matches。 */
   searchRawPage?(query: string, options?: SearchPageOptions): Promise<SearchPageResult>;
 }
@@ -56,6 +56,8 @@ export interface SearchAnyOptions {
    * 用于「精确表面形 > 词典形 > 其它活用形」排序；缺省时退回 primaryTerm。
    */
   primaryBaseForms?: string[];
+  /** 只返回指定媒体类型的命中；缺省 = 音频与视频都返回。 */
+  mediaKind?: MediaKind;
 }
 
 /**
@@ -69,6 +71,14 @@ export interface SearchPageOptions {
   targetHits?: number;
   primaryTerm?: string;
   primaryBaseForms?: string[];
+  /** 只返回指定媒体类型的命中；缺省 = 音频与视频都返回。 */
+  mediaKind?: MediaKind;
+}
+
+/** 原文搜索全量选项。 */
+export interface SearchRawOptions {
+  /** 只返回指定媒体类型的命中；缺省 = 音频与视频都返回。 */
+  mediaKind?: MediaKind;
 }
 
 export interface SearchPageResult {
@@ -371,8 +381,8 @@ export class SqliteSearchService implements SearchService {
     this.providedDb = options.database;
   }
 
-  async search(baseForm: string): Promise<SearchHit[]> {
-    return this.searchAny([baseForm]);
+  async search(baseForm: string, options?: SearchAnyOptions): Promise<SearchHit[]> {
+    return this.searchAny([baseForm], options);
   }
 
   async searchAny(terms: string[], options?: SearchAnyOptions): Promise<SearchHit[]> {
@@ -395,7 +405,7 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const facts = this.loadMatchedFacts(db, normalizedTerms);
+      const facts = this.loadMatchedFacts(db, normalizedTerms, options?.mediaKind);
       if (facts.size === 0) {
         return [];
       }
@@ -447,7 +457,8 @@ export class SqliteSearchService implements SearchService {
         db,
         normalizedTerms,
         primaryTerm,
-        options?.primaryBaseForms
+        options?.primaryBaseForms,
+        options?.mediaKind
       );
       const groups = groupBySong(ranked, (item) => item.songId);
       const startGroup = parseGroupCursor(options?.cursor, groups.length);
@@ -493,10 +504,11 @@ export class SqliteSearchService implements SearchService {
     db: Database.Database,
     normalizedTerms: readonly string[],
     primaryTerm: string,
-    primaryBaseForms?: string[]
+    primaryBaseForms?: string[],
+    mediaKind?: MediaKind
   ): { ranked: RankedLyric[]; matchedSet: Set<string> } {
     const matchedSet = new Set(normalizedTerms);
-    const facts = this.loadMatchedFacts(db, normalizedTerms);
+    const facts = this.loadMatchedFacts(db, normalizedTerms, mediaKind);
     if (facts.size === 0) {
       return { ranked: [], matchedSet };
     }
@@ -594,7 +606,11 @@ export class SqliteSearchService implements SearchService {
     return flagsByLyricId;
   }
 
-  private loadMatchedFacts(db: Database.Database, normalizedTerms: readonly string[]): Map<number, MatchedLyricFact> {
+  private loadMatchedFacts(
+    db: Database.Database,
+    normalizedTerms: readonly string[],
+    mediaKind?: MediaKind
+  ): Map<number, MatchedLyricFact> {
     const placeholders = normalizedTerms.map(() => '?').join(', ');
     const langPlaceholders = INDEXED_NLP_LANGUAGES.map(() => '?').join(', ');
     // `song_lyrics.media_kind` 是 0.29.0 的后加列（ADR-0027 §2），而 schema 迁移只在
@@ -602,6 +618,13 @@ export class SqliteSearchService implements SearchService {
     // 此时退回常量 'audio'（旧库不可能有视频条目），否则整条查询抛错、被下面的
     // `catch` 吞成「零命中」——那是一种看不见的静默失败。
     const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
+    const mediaKindFilter = mediaKind ? `AND ${mediaKindColumn} = ?` : '';
+    const params: string[] = [
+      ...INDEXED_NLP_LANGUAGES,
+      ...normalizedTerms,
+      ...normalizedTerms,
+      ...(mediaKind ? [mediaKind] : [])
+    ];
     const matchedRows = db
       .prepare(
         `
@@ -616,10 +639,11 @@ export class SqliteSearchService implements SearchService {
           JOIN song_lyrics sl ON sl.id = lt.lyric_id
           WHERE lt.lang IN (${langPlaceholders})
             AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
+            ${mediaKindFilter}
           ORDER BY sl.song_id, sl.timestamp, lt.token_index
         `
       )
-      .all(...INDEXED_NLP_LANGUAGES, ...normalizedTerms, ...normalizedTerms) as Array<{
+      .all(...params) as Array<{
       lyric_id: number;
       song_id: string;
       timestamp: number;
@@ -793,7 +817,7 @@ export class SqliteSearchService implements SearchService {
    * - `tokens` 恒为 `[]`；`matches` 在 JS 侧按 UTF-16 计算全部非重叠出现位置；
    * - 查询失败抛 `SearchQueryError`，不吞成零结果。
    */
-  async searchRaw(query: string): Promise<SearchHit[]> {
+  async searchRaw(query: string, options?: SearchRawOptions): Promise<SearchHit[]> {
     const needle = query.trim();
     if (!needle) {
       return [];
@@ -808,7 +832,7 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const textRows = this.loadRawTextRows(db, needle);
+      const textRows = this.loadRawTextRows(db, needle, options?.mediaKind);
       const hits: SearchHit[] = textRows.map((row) => ({
         songId: row.songId,
         time: Number(row.time),
@@ -853,7 +877,7 @@ export class SqliteSearchService implements SearchService {
     }
 
     try {
-      const textRows = this.loadRawTextRows(db, needle);
+      const textRows = this.loadRawTextRows(db, needle, options?.mediaKind);
       const groups = groupBySong(textRows, (row) => row.songId);
       const startGroup = parseGroupCursor(options?.cursor, groups.length);
       const targetHits = resolveSearchPageTarget(options?.targetHits);
@@ -890,8 +914,16 @@ export class SqliteSearchService implements SearchService {
     }
   }
 
-  private loadRawTextRows(db: Database.Database, needle: string): RawTextRow[] {
-    const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
+  private loadRawTextRows(db: Database.Database, needle: string, mediaKind?: MediaKind): RawTextRow[] {
+    const hasMediaKind = hasSongLyricsMediaKind(db);
+    const mediaKindCte = hasMediaKind ? 'media_kind' : "'audio'";
+    const mediaKindOuter = hasMediaKind ? 'sl.media_kind' : "'audio'";
+    const mediaKindCteFilter = mediaKind ? `AND ${mediaKindCte} = ?` : '';
+    const mediaKindOuterFilter = mediaKind ? `AND ${mediaKindOuter} = ?` : '';
+    const params: string[] = [needle];
+    if (mediaKind) {
+      params.push(mediaKind, mediaKind);
+    }
     // 一次查询完成「命中行 + 同时间戳组兄弟行」：
     // - matched_groups 只保留命中时间戳，避免按整首歌读取；
     // - ±0.001s 让 (song_id, timestamp) 索引可用，并覆盖毫秒四舍五入的边界；
@@ -903,22 +935,25 @@ export class SqliteSearchService implements SearchService {
             SELECT DISTINCT song_id, timestamp
             FROM song_lyrics
             WHERE instr(lower(original_text), lower(?)) > 0
+              ${mediaKindCteFilter}
           )
           SELECT
             sl.id,
             sl.song_id AS songId,
             sl.timestamp AS time,
             sl.original_text AS rawText,
-            ${mediaKindColumn} AS media_kind
+            ${mediaKindOuter} AS media_kind
           FROM song_lyrics sl
           JOIN matched_groups m
             ON m.song_id = sl.song_id
            AND sl.timestamp >= m.timestamp - 0.001
            AND sl.timestamp <= m.timestamp + 0.001
+          WHERE 1 = 1
+            ${mediaKindOuterFilter}
           ORDER BY sl.song_id, sl.timestamp, sl.id
         `
       )
-      .all(needle) as RawTextRow[];
+      .all(...params) as RawTextRow[];
 
     if (rows.length === 0) {
       return [];
@@ -1177,7 +1212,7 @@ export class SqliteSearchService implements SearchService {
 }
 
 export class StubSearchService implements SearchService {
-  async search(_baseForm: string): Promise<SearchHit[]> {
+  async search(_baseForm: string, _options?: SearchAnyOptions): Promise<SearchHit[]> {
     return [];
   }
 
@@ -1189,7 +1224,7 @@ export class StubSearchService implements SearchService {
     return emptySearchPage();
   }
 
-  async searchRaw(_query: string): Promise<SearchHit[]> {
+  async searchRaw(_query: string, _options?: SearchRawOptions): Promise<SearchHit[]> {
     return [];
   }
 

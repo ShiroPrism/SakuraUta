@@ -4,6 +4,7 @@ import {
   SEARCH_PAGE_MAX_HITS,
   type GroupedSearchResult,
   type SearchApiResponse,
+  type SearchMediaFilter,
   type SearchMode,
   type SearchQueryMeta
 } from '@shared/types/search.js';
@@ -29,6 +30,8 @@ const SEARCH_HISTORY_KEY = 'okashi:search-history:v2';
 export function useSearch(options: UseSearchOptions) {
   const searchQuery = ref('');
   const searchMode = ref<SearchMode>('vocabulary');
+  /** 媒体筛选：搜索条件的一部分，只在本次会话保留。 */
+  const mediaFilter = ref<SearchMediaFilter>('all');
   /**
    * 用户键盘输入的原始字符串。输入框始终原样显示用户输入（不做日语 romaji→假名转换）：
    * 英语 `love / build` 与日语 `たべる` 都不会被改写；romaji 归一化只在主进程搜索链路里做。
@@ -65,6 +68,16 @@ export function useSearch(options: UseSearchOptions) {
     revision.value = null;
     isLoadingMore.value = false;
     loadMoreError.value = '';
+  };
+
+  /** 清空当前结果集并让在途请求失效；输入框与筛选保留。 */
+  const clearSearchState = () => {
+    searchGeneration += 1;
+    isSearching.value = false;
+    results.value = [];
+    queryMeta.value = null;
+    hasSearched.value = false;
+    resetPagingState();
   };
 
   const applyPage = (payload: SearchApiResponse, append: boolean) => {
@@ -175,19 +188,37 @@ export function useSearch(options: UseSearchOptions) {
     searchQuery.value = '';
   };
 
-  const setSearchMode = (mode: SearchMode) => {
-    if (searchMode.value === mode) {
+  const setSearchMode = async (mode: SearchMode): Promise<void> => {
+    if (searchMode.value === mode || options.isSearchLocked.value) {
       return;
     }
     searchMode.value = mode;
     // 使在途请求失效；否则切换模式后旧响应会写进新模式的界面。
-    searchGeneration += 1;
-    isSearching.value = false;
-    results.value = [];
-    queryMeta.value = null;
-    hasSearched.value = false;
-    resetPagingState();
+    clearSearchState();
     searchQuery.value = rawSearchInput.value;
+    const word = rawSearchInput.value.trim();
+    if (word) {
+      await runSearch(word, 'auto');
+    }
+  };
+
+  const setMediaFilter = async (filter: SearchMediaFilter): Promise<void> => {
+    if (mediaFilter.value === filter || options.isSearchLocked.value) {
+      return;
+    }
+    mediaFilter.value = filter;
+    const word = rawSearchInput.value.trim();
+    if (hasSearched.value && word) {
+      searchQuery.value = rawSearchInput.value;
+      // 旧结果与选中命中都属于旧筛选；先清掉，避免自动重搜期间右栏仍停在旧引用上。
+      clearSearchState();
+      await runSearch(word, 'auto');
+      return;
+    }
+    if (hasSearched.value) {
+      // 输入框已清空：旧结果属于旧筛选，不能继续留在新筛选下。
+      clearSearchState();
+    }
   };
 
   const runSearchFromHistory = async (word: string) => {
@@ -232,7 +263,7 @@ export function useSearch(options: UseSearchOptions) {
     }
   };
 
-  const runSearch = async (word: string, trigger: 'manual' | 'remote-delete'): Promise<void> => {
+  const runSearch = async (word: string, trigger: 'manual' | 'auto' | 'remote-delete'): Promise<void> => {
     const generation = ++searchGeneration;
     const isCurrent = () => generation === searchGeneration;
 
@@ -242,7 +273,10 @@ export function useSearch(options: UseSearchOptions) {
     hasSearched.value = true;
 
     try {
-      const payload = await apiClient.search(word, searchMode.value, { limit: SEARCH_PAGE_DEFAULT_HITS });
+      const payload = await apiClient.search(word, searchMode.value, {
+        limit: SEARCH_PAGE_DEFAULT_HITS,
+        mediaFilter: mediaFilter.value
+      });
       if (!isCurrent()) {
         return;
       }
@@ -262,7 +296,7 @@ export function useSearch(options: UseSearchOptions) {
       }
       // 自动刷新失败必须保留旧结果，不能用“空结果”冒充刷新成功。
       options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
-      if (trigger === 'manual') {
+      if (trigger !== 'remote-delete') {
         results.value = [];
         queryMeta.value = null;
         resetPagingState();
@@ -302,7 +336,8 @@ export function useSearch(options: UseSearchOptions) {
     try {
       const payload = await apiClient.search(word, searchMode.value, {
         cursor: nextCursor.value,
-        limit: SEARCH_PAGE_DEFAULT_HITS
+        limit: SEARCH_PAGE_DEFAULT_HITS,
+        mediaFilter: mediaFilter.value
       });
       if (generation !== searchGeneration) {
         return;
@@ -310,7 +345,8 @@ export function useSearch(options: UseSearchOptions) {
 
       if (revision.value !== null && payload.page.revision !== revision.value) {
         const firstPage = await apiClient.search(word, searchMode.value, {
-          limit: SEARCH_PAGE_DEFAULT_HITS
+          limit: SEARCH_PAGE_DEFAULT_HITS,
+          mediaFilter: mediaFilter.value
         });
         if (generation !== searchGeneration) {
           return;
@@ -372,7 +408,8 @@ export function useSearch(options: UseSearchOptions) {
 
     try {
       const payload = await apiClient.search(word, searchMode.value, {
-        limit: loaded <= SEARCH_PAGE_MAX_HITS ? loaded : SEARCH_PAGE_DEFAULT_HITS
+        limit: loaded <= SEARCH_PAGE_MAX_HITS ? loaded : SEARCH_PAGE_DEFAULT_HITS,
+        mediaFilter: mediaFilter.value
       });
       if (!isCurrent()) {
         return;
@@ -396,6 +433,7 @@ export function useSearch(options: UseSearchOptions) {
   const pagerSnapshot = () => ({
     word: (queryMeta.value?.word ?? searchQuery.value).trim(),
     mode: searchMode.value,
+    mediaFilter: mediaFilter.value,
     nextCursor: nextCursor.value,
     hasMore: hasMore.value,
     totalHits: totalHits.value,
@@ -405,6 +443,7 @@ export function useSearch(options: UseSearchOptions) {
   return {
     searchQuery,
     searchMode,
+    mediaFilter,
     results,
     isSearching,
     hasSearched,
@@ -423,6 +462,7 @@ export function useSearch(options: UseSearchOptions) {
     pagerSnapshot,
     loadMore,
     setSearchMode,
+    setMediaFilter,
     onSearchInput,
     clearSearchQuery,
     handleSearch,

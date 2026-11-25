@@ -53,11 +53,11 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
 
   const nowPlayingArtist = computed(() => {
     if (!options.playingSongId.value) {
-      return '歌手：-';
+      return '-';
     }
 
     const fallback = parseSongIdFallback(options.playingSongId.value);
-    return `歌手：${currentSongMetadata.value?.artist || fallback.artist}`;
+    return `${currentSongMetadata.value?.artist || fallback.artist}`;
   });
 
   const nowPlayingTitle = computed(() => {

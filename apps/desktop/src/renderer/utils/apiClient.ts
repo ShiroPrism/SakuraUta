@@ -165,6 +165,9 @@ export const apiClient = {
       params.set('cursor', page.cursor);
     }
     params.set('limit', String(page?.limit ?? SEARCH_PAGE_DEFAULT_HITS));
+    if (page?.mediaFilter && page.mediaFilter !== 'all') {
+      params.set('media', page.mediaFilter);
+    }
     return request<SearchApiResponse>(`/api/search?${params.toString()}`, '搜索请求');
   },
 

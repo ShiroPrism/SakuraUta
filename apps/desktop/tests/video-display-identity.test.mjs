@@ -62,6 +62,7 @@ test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip
   const [source, app] = await Promise.all([read('components/navigation/BottomPlayerBar.vue'), read('App.vue')]);
 
   assert.match(source, /mediaKind === 'video' \? Video : Music/);
+  assert.doesNotMatch(source, /MediaKindBadge/);
   assert.match(source, /line-clamp-2 whitespace-normal \[overflow-wrap:anywhere\]/);
   assert.match(source, /:title="mediaKind === 'video' \? title : undefined"/);
   assert.match(source, /<div class="flex min-w-0 items-start gap-1\.5">/);
@@ -76,6 +77,7 @@ test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip
 test('全屏标题栏保持 38px 单行，空 artist 不渲染分隔点与值', async () => {
   const source = await read('components/NowPlayingTitleBar.vue');
 
+  assert.match(source, /<MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" \/>/);
   assert.match(source, /class="ok-np-chrome flex h-\[38px\][^"]*items-center/);
   assert.match(source, /<template v-if="artist">/);
   assert.match(source, /&middot;/);

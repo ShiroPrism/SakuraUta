@@ -18,7 +18,7 @@
 
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
-        class="relative h-12 w-12 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-border-emphasis)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+        class="relative h-14 w-14 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-border-emphasis)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
         :aria-label="isNowPlayingOpen ? '收起播放面板' : '打开播放面板'"
         :aria-expanded="isNowPlayingOpen"
         @pointerenter="isCoverHovered = true"
@@ -48,10 +48,9 @@
           <ChevronDown class="ok-now-playing-hint__icon" :size="24" />
         </span>
       </button>
-      <div class="flex min-w-0 flex-col gap-0.5">
-        <!-- 媒体类型徽标：与全屏面板标题栏是同一个 atom（R1.4），避免"正在播的是音频还是视频"混淆。 -->
+      <div class="flex min-w-0 flex-col gap-1.25">
+        <!-- 底栏按设计不显示媒体类型徽标；无封面时仍用 Video / Music 图标区分，视频标题最多两行。 -->
         <div class="flex min-w-0 items-start gap-1.5">
-          <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
           <p
             class="min-w-0 flex-1 text-sm font-semibold leading-5 text-[var(--ok-brand-text)]"
             :class="mediaKind === 'video' ? 'line-clamp-2 whitespace-normal [overflow-wrap:anywhere]' : 'truncate'"
@@ -107,14 +106,13 @@ import { computed, ref } from 'vue';
 import { ChevronDown, ChevronUp, ListMusic, Music, Video } from '@lucide/vue';
 import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
-import MediaKindBadge from '../MediaKindBadge.vue';
 import type { MediaBadgeKind } from '../../types/ui.js';
 import type { DisplayLyricLine } from '../../types/lyrics.js';
 
 interface Props {
   title: string;
   artist: string;
-  /** 当前媒体的类型徽标（音频/视频）；未播任何媒体时为 null。 */
+  /** 当前媒体的类型：无封面时用于 Video / Music 占位图标，并决定视频标题两行截断。 */
   mediaKind: MediaBadgeKind;
   coverUrl?: string;
   currentPlayTime: number;

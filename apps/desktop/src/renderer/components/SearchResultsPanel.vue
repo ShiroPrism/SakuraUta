@@ -30,7 +30,16 @@
       v-else-if="results.length === 0 && hasSearched"
       class="flex flex-col items-center gap-2 px-[14px] py-6 text-center text-[var(--ok-text-muted)]"
     >
-      <template v-if="searchMode === 'vocabulary'">
+      <template v-if="mediaFilter !== 'all'">
+        <span>当前仅搜索{{ mediaFilter === 'video' ? '视频' : '音频' }}，没有找到结果。</span>
+        <button
+          class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
+          @click="setMediaFilter('all')"
+        >
+          搜索全部媒体
+        </button>
+      </template>
+      <template v-else-if="searchMode === 'vocabulary'">
         <span>没有找到结果，请尝试其他单词。</span>
         <button
           class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
@@ -107,7 +116,12 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { ListMusic } from '@lucide/vue';
 import SongHitsCard from './SongHitsCard.vue';
 import { countSearchHits } from '../utils/searchResultsPaging.js';
-import type { GroupedSearchResult, SearchHitItem as SearchHit, SearchMode } from '@shared/types/search.js';
+import type {
+  GroupedSearchResult,
+  SearchHitItem as SearchHit,
+  SearchMediaFilter,
+  SearchMode
+} from '@shared/types/search.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 
 interface QueryInfo {
@@ -127,7 +141,9 @@ interface QueryInfo {
 interface Props {
   queryInfo: QueryInfo | null;
   searchMode: SearchMode;
-  setSearchMode: (mode: SearchMode) => void;
+  setSearchMode: (mode: SearchMode) => void | Promise<void>;
+  mediaFilter: SearchMediaFilter;
+  setMediaFilter: (filter: SearchMediaFilter) => void | Promise<void>;
   error: string;
   isSearching: boolean;
   hasSearched: boolean;

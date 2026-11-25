@@ -238,9 +238,15 @@ export async function handleSearchRequest(
   const limit = Number.isNaN(parsedLimit)
     ? SEARCH_PAGE_DEFAULT_HITS
     : Math.min(SEARCH_PAGE_MAX_HITS, Math.max(1, parsedLimit));
+  const rawMedia = url.searchParams.get('media');
+  const mediaFilter = rawMedia === 'audio' || rawMedia === 'video' ? rawMedia : undefined;
 
   try {
-    const results = await handleSearch(word, mode, { cursor, limit });
+    const results = await handleSearch(word, mode, {
+      cursor,
+      limit,
+      ...(mediaFilter ? { mediaFilter } : {})
+    });
     res.writeHead(200);
     res.end(JSON.stringify(results));
   } catch (error) {

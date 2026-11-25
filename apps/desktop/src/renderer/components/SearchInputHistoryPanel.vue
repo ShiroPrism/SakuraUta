@@ -27,9 +27,33 @@
           {{ mode.label }}
         </button>
       </div>
-      <span class="hidden min-w-0 truncate text-right text-[11px] leading-4 text-[var(--ok-text-muted)] sm:block">
-        {{ modeHelper }}
-      </span>
+      <div class="flex min-w-0 items-center justify-end gap-2">
+        <span class="hidden min-w-0 truncate text-right text-[11px] leading-4 text-[var(--ok-text-muted)] sm:block">
+          {{ modeHelper }}
+        </span>
+        <Select
+          :model-value="props.mediaFilter"
+          :disabled="props.isSearchLocked"
+          @update:model-value="onMediaFilterChange"
+          @update:open="onMediaFilterOpenChange"
+        >
+          <SelectTrigger
+            ref="mediaFilterTriggerRef"
+            size="sm"
+            class="h-7 shrink-0 gap-1 rounded-md px-2 text-[11px]"
+            :aria-label="`媒体类型筛选：${mediaFilterLabel}`"
+            data-testid="search-media-filter"
+          >
+            <Funnel class="size-3 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <span>{{ mediaFilterLabel }}</span>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">全部</SelectItem>
+            <SelectItem value="audio">音频</SelectItem>
+            <SelectItem value="video">视频</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
     </div>
 
     <!-- 输入是唯一主焦点；按钮与输入同高但更窄、字更小 -->
@@ -158,10 +182,11 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ChevronDown, ChevronUp, Search, X } from '@lucide/vue';
-import type { SearchMode } from '@shared/types/search.js';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
+import { ChevronDown, ChevronUp, Funnel, Search, X } from '@lucide/vue';
+import type { SearchMediaFilter, SearchMode } from '@shared/types/search.js';
 import { ClearInputButton } from './ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 
 const searchModes: ReadonlyArray<{ value: SearchMode; label: string }> = [
   { value: 'vocabulary', label: '词汇搜索' },
@@ -171,7 +196,9 @@ const searchModes: ReadonlyArray<{ value: SearchMode; label: string }> = [
 interface Props {
   searchQuery: string;
   searchMode: SearchMode;
-  setSearchMode: (mode: SearchMode) => void;
+  setSearchMode: (mode: SearchMode) => void | Promise<void>;
+  mediaFilter: SearchMediaFilter;
+  setMediaFilter: (filter: SearchMediaFilter) => void | Promise<void>;
   isSearching: boolean;
   isSearchLocked: boolean;
   searchHistory: string[];
@@ -194,6 +221,66 @@ const placeholder = computed(() =>
 const modeHelper = computed(() =>
   props.searchMode === 'raw' ? '任意语言 · 字面连续匹配' : '日语 / 英语 · 词形与读音'
 );
+
+const mediaFilterLabel = computed(() => {
+  if (props.mediaFilter === 'video') {
+    return '仅视频';
+  }
+  if (props.mediaFilter === 'audio') {
+    return '仅音频';
+  }
+  return '全部媒体';
+});
+
+const onMediaFilterChange = (value: unknown) => {
+  if (value === 'all' || value === 'audio' || value === 'video') {
+    void props.setMediaFilter(value);
+  }
+};
+
+const mediaFilterTriggerRef = ref<ComponentPublicInstance | null>(null);
+
+const focusMediaFilterSelectedOption = (attempt = 0): void => {
+  const trigger = mediaFilterTriggerRef.value?.$el;
+  if (!(trigger instanceof HTMLElement) || trigger.getAttribute('data-state') !== 'open') {
+    return;
+  }
+  const contentId = trigger.getAttribute('aria-controls');
+  const content = contentId ? document.getElementById(contentId) : null;
+  const option =
+    content?.querySelector<HTMLElement>('[role="option"][data-state="checked"]') ??
+    content?.querySelector<HTMLElement>('[role="option"]');
+  if (option) {
+    option.focus({ preventScroll: true });
+    return;
+  }
+  if (attempt < 6) {
+    window.setTimeout(() => focusMediaFilterSelectedOption(attempt + 1), 30);
+  }
+};
+
+/**
+ * Electron 的 Select 退出动画不一定触发 FocusScope 的 unmount 回焦，焦点会停在隐藏 option 上。
+ * 菜单关闭时只把「仍在 listbox 内 / 落在 body」的焦点收回触发器；用户点到其它控件时不抢焦点。
+ * 打开时同理：rAF 不触发会让已选项拿不到焦点，用定时器补一次。
+ */
+const onMediaFilterOpenChange = (open: boolean) => {
+  if (open) {
+    window.setTimeout(() => focusMediaFilterSelectedOption(0), 30);
+    return;
+  }
+  void nextTick(() => {
+    const active = document.activeElement;
+    const activeInListbox = active instanceof HTMLElement && active.closest('[role="listbox"]') !== null;
+    if (!activeInListbox && active !== document.body) {
+      return;
+    }
+    const trigger = mediaFilterTriggerRef.value?.$el;
+    if (trigger instanceof HTMLElement) {
+      trigger.focus({ preventScroll: true });
+    }
+  });
+};
 
 const isHistoryExpanded = ref(false);
 

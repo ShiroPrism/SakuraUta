@@ -41,6 +41,7 @@ const page = (results, overrides = {}) => ({
 const pager = (overrides = {}) => ({
   word: '君',
   mode: 'vocabulary',
+  mediaFilter: 'all',
   nextCursor: '1',
   hasMore: true,
   totalHits: 3,
@@ -90,6 +91,31 @@ test('命中队列末尾 canPlayNext 由 pager.hasMore 决定；续页追加并�
   assert.equal(queue.hitQueueHasMore.value, false);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].nextCursor, '1');
+});
+
+test('命中队列续页携带 pager 的媒体筛选', async () => {
+  const calls = [];
+  const queue = makeQueue(async (currentPager) => {
+    calls.push(currentPager);
+    return page([group('video:show-2', [3])], {
+      totalHits: 2,
+      totalGroups: 2,
+      nextCursor: null,
+      hasMore: false,
+      revision: 1
+    });
+  });
+
+  queue.replaceFromResults(
+    [group('video:show', [1])],
+    searchQueueSource('君', 'video'),
+    pager({ mediaFilter: 'video' })
+  );
+  await queue.loadNextHitPage();
+
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].mediaFilter, 'video');
+  assert.equal(queue.queueSource.value.label, '搜索结果 · 君 · 仅视频');
 });
 
 test('续页一次追加完整页：206 条同页命中全部进队列，不逐条请求', async () => {

@@ -1,4 +1,4 @@
-import type { QueueEntry, SearchMode } from './search.js';
+import type { QueueEntry, SearchMediaFilter, SearchMode } from './search.js';
 
 export type PlaybackQueueMode = 'hits' | 'tracks';
 
@@ -17,6 +17,7 @@ export interface PlaybackQueueSource {
 export interface HitQueuePager {
   word: string;
   mode: SearchMode;
+  mediaFilter: SearchMediaFilter;
   nextCursor: string | null;
   hasMore: boolean;
   totalHits: number;

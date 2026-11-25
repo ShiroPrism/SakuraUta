@@ -1,6 +1,6 @@
 {
   "name": "@okashi/desktop",
-  "version": "0.81.0",
+  "version": "0.82.0",
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",
@@ -55,7 +55,8 @@
     "productName": "SakuraUta",
     "directories": {
       "app": ".deploy-app",
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "out/**/*",
@@ -81,7 +82,8 @@
     ],
     "asar": true,
     "win": {
-      "signAndEditExecutable": false,
+      "signExecutable": false,
+      "icon": "icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -91,6 +93,9 @@
         }
       ],
       "artifactName": "SakuraUta-${version}-setup-${arch}.${ext}"
+    },
+    "mac": {
+      "icon": "icon.icns"
     },
     "nsis": {
       "oneClick": false,

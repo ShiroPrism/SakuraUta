@@ -33,6 +33,10 @@ export function getDevRendererUrl(): string | undefined {
 }
 
 export function createMainWindow(): BrowserWindow {
+  const devRendererUrl = getDevRendererUrl();
+  const isDev = Boolean(devRendererUrl);
+  const devIconPath = path.join(__dirname, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -40,6 +44,7 @@ export function createMainWindow(): BrowserWindow {
     minHeight: 700,
     frame: false,
     titleBarStyle: 'hidden',
+    ...(isDev ? { icon: devIconPath } : {}),
     // 首帧底色：与 `useAppearance` 的默认 `themeMode = 'dark'` 一致，保证「启动 → 主题同步」
     // 之间那一小段不闪白（渲染层挂载后会按实际主题覆写，见 `window-set-background-color`）。
     backgroundColor: '#111113',
@@ -50,9 +55,6 @@ export function createMainWindow(): BrowserWindow {
     }
   });
   mainWindow = win;
-
-  const devRendererUrl = getDevRendererUrl();
-  const isDev = Boolean(devRendererUrl);
 
   const startUrl = devRendererUrl ?? getRendererEntryUrl();
 

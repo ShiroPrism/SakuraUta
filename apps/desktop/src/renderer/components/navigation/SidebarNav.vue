@@ -5,10 +5,15 @@
   >
     <!-- Logo area: identical layout in both states so the icon never shifts -->
     <div class="flex items-center gap-3 overflow-hidden px-5 py-6">
-      <div
-        class="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl bg-[var(--ok-brand)] text-[var(--ok-brand-foreground)]"
-      >
-        <Music :size="20" />
+      <div class="flex h-9 w-9 flex-shrink-0 items-center justify-center">
+        <img
+          :src="appLogo"
+          alt=""
+          width="36"
+          height="36"
+          class="h-9 w-9 select-none object-contain"
+          draggable="false"
+        />
       </div>
       <div
         class="min-w-0 overflow-hidden transition-[max-width,opacity] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
@@ -47,7 +52,7 @@
 </template>
 
 <script setup lang="ts">
-import { Music } from '@lucide/vue';
+import appLogo from '../../assets/app-logo.png';
 import type { ViewId, SidebarItem } from '../../types/ui.js';
 import { SIDEBAR_WIDTH_COLLAPSED, SIDEBAR_WIDTH_EXPANDED } from '../../composables/useAppNavigation.js';
 

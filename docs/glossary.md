@@ -203,7 +203,7 @@
 | **out/** | electron-vite 产物目录：`out/main`（main.js + main-dev.js）、`out/preload`（preload.cjs）、`out/renderer`。取代旧的 `dist/`。 |
 | **ELECTRON_RENDERER_URL** | electron-vite dev 注入的环境变量，指向 renderer dev server。main.ts 据此判定 dev 模式并加载页面。 |
 | **LF 规范（LF canonical）** | 仓库文本文件的唯一换行符：Git 索引与 Windows 工作区都是 LF。`.gitattributes` 的 `* text=auto eol=lf` 是硬约束，`.editorconfig` 与 Prettier 负责编辑器 / 格式化器跟随。例外：未来 `.bat` / `.cmd` 用 CRLF，grammar repetition fixture 用 `-text` 保字节（ADR-0074）。 |
-| **本地门禁（Local Gate）** | 由 `.husky` 在 commit / push 前执行的检查：`pre-commit` 只对 staged 文件跑 lint-staged，`pre-push` 跑 `pnpm check`（lint + format:check + typecheck + check:architecture + check:agents-budget）。与远程 CI 区分：可被 `--no-verify` 绕过；本仓库私有 / 个人项目暂不启用远程 CI（ADR-0074）。 |
+| **本地门禁（Local Gate）** | 由 `.husky` 在 commit / push 前执行的检查：`pre-commit` 只对 staged 文件跑 lint-staged，`pre-push` 跑 `pnpm check`（lint + format:check + typecheck + check:architecture + check:app-icons + check:agents-budget）。与远程 CI 区分：可被 `--no-verify` 绕过；本仓库私有 / 个人项目暂不启用远程 CI（ADR-0074）。 |
 
 ## 工程审计（2026-08-08）
 
@@ -222,3 +222,14 @@
 | **安全基线四缺** | Electron 层缺失的四项基线：CSP、导航锁定（will-navigate/setWindowOpenHandler）、权限请求处理器、autoUpdater。与 backend 网络敞口（F-01）共同构成 Electron 安全模型的 D+ 评级。 |
 | ~~**媒体 kind 维度**~~ | <del>字幕搜索（SRT/ASS）的缺失抽象：schema/类型/扫描/查询四层均无"文本来源类型"字段（indexer:119 仅认 .lrc），且 songId 与 lrc 路径绑死、无配对音频不入库。Phase 3 的前置工作。</del><br>**✅ 已兑现（0.29.0）**：`media_kind` 判别列 + `video:` songId 命名空间已落地。见 ADR-0027。残留的**命名**债（`song_state` 列名语义重载、`subtitle_source` 词根游离）见 ADR-0030。 |
 | **同步水位** | API 同步所需的增量标记。当前 `upsertSongState` 整行覆盖且 updated_at 每次刷 `Date.now()`，无法充当水位；删歌为硬删、无墓碑。Phase 4 的前置工作。 |
+
+## 品牌资产与发布图标（0.82.0）
+
+| 术语 | 定义 |
+|------|------|
+| **应用图标族（App Icon Set）** | 同一份品牌图形为桌面发布生成的全部图标资产：透明母版、真矢量源、Windows 多层 ICO、macOS ICNS 与通用 PNG。它们由 `pnpm build:icons` 一次生成，不允许手工改单层文件。见 ADR-0076。 |
+| **图标母版（Icon Master）** | `apps/desktop/build/icon_master_1024.png`：1024×1024 RGBA、透明背景、主体长边 820px 的最高保真位图。它是 ICO/ICNS 的大尺寸来源，不是界面内的小图标。 |
+| **图标安全区（Icon Safe Area）** | 图标母版中主体有效边界到画布边缘的最小留白；当前硬约束为至少 90px，主体长边 820px，用于避免 Windows/macOS 异形遮罩切边。 |
+| **小尺寸图标层（Small-size Icon Tier）** | 16/24/32px 的专用渲染层：从 SVG 高倍渲染后压平符干格纹并补金色外缘，优先保证任务栏/资源管理器极小尺寸下的音符轮廓，不追求与 1024 母版逐像素一致。 |
+| **界面品牌标记（In-app Brand Mark）** | 侧边栏顶部使用的 128px 派生 Logo（`src/renderer/assets/app-logo.png`），与平台应用图标同源生成。它表达品牌，不替代 Windows/macOS 的 exe / ICNS 图标。 |
+| **图标外缘净化（Icon Defringe）** | 移除白底素材在 alpha 边缘残留的白色混合像素：先向内收缩掩膜，再用主体内部颜色向外 bleed 边缘 RGB，避免深色主题下出现 1px 白色光晕。 |

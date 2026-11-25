@@ -76,3 +76,25 @@ pnpm package:desktop
 `release/win-unpacked/SakuraUta.exe`。安装态 userData 为 `%APPDATA%\SakuraUta`，业务工作区为
 `%APPDATA%\SakuraUta\workspace`；开发态 userData 为 `%APPDATA%\SakuraUta-dev`，业务工作区仍是
 仓库 `data/`。产品版本只由 root 与 `apps/desktop/package.json` 维护。
+
+## 应用图标
+
+打包图标位于 `build/`，由根目录的 `logo.jpg` / `logo.png` 源图生成：
+
+```bash
+pnpm build:icons
+pnpm check:app-icons
+```
+
+- `build/icon_master_1024.png`：1024×1024 RGBA 透明母版，主体长边 820px。
+- `build/icon.svg`：真矢量追踪源，不内嵌位图。
+- `build/icon.ico`：16/24/32/48/64/128/256 七层；16/24/32 使用简化小尺寸层。
+- `build/icon.icns`：16→1024 完整 ICNS 树，含 Retina 类型。
+- `build/icon.png`：512px 通用 / Linux 兜底。
+- `src/renderer/assets/app-logo.png`：侧边栏顶部 128px 品牌标记，由同一脚本生成。
+- 根目录 `preview.png`：棋盘格与暗色任务栏对比预览，仅用于肉眼质检。
+
+重新生成需要 `python -m pip install -r scripts/requirements-icons.txt`；生成结果随源码保存，
+打包与 `pnpm check` 不需要 Python 依赖。Windows 打包配置使用 `signExecutable: false`，
+只跳过代码签名，仍会写入 exe 图标与版本资源。开发态窗口图标也读取同一组产物；
+修改主进程后需重启 `pnpm dev:desktop` 才会刷新。详见 ADR-0076。

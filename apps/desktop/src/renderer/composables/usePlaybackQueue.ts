@@ -39,6 +39,7 @@ const buildQueueFromResults = (searchResults: GroupedSearchResult[]): HitQueueEn
       // 远程条目（ADR-0042）优先用主进程解析的展示标题；本地条目沿用既有
       // 「剥 `video:` 前缀 → `artist - title` 兜底解析」路径（行为逐字不变）。
       songTitle: song.displayTitle ?? parseSongIdFallback(stripMediaPrefix(song.songId)).title,
+      audioSource: song.audioSource,
       displayTitle: song.displayTitle,
       displayArtist: song.displayArtist
     }))

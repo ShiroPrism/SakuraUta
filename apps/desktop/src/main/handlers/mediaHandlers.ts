@@ -2,11 +2,11 @@ import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
 import { pipeline, type Readable } from 'node:stream';
-import { isRemoteSongId } from '@okashi/core';
+import { isRemoteSongId, type SongAudioSourceKind } from '@okashi/core';
 import { WebDavError, type WebDavRange } from '@okashi/indexer';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
-import type { CoverSource } from '../services/fileResolver.js';
+import type { AudioSource, CoverSource } from '../services/fileResolver.js';
 import { openIndexReadOnce } from '../services/indexDb.js';
 import { RemoteMediaError } from '../services/remoteMediaError.js';
 import type { RemoteAudioStream, RemoteCoverStream } from '../services/remotePlaybackService.js';
@@ -40,8 +40,13 @@ export async function handleAudioPathRequest(
 export async function handleAudioFileRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  resolveAudioPath: (songId: string) => Promise<string | null>,
-  getAudioMimeType: (filePath: string) => string
+  resolveAudioSource: (songId: string) => Promise<AudioSource | null>,
+  getAudioMimeType: (filePath: string) => string,
+  openYoutubeAudioStream?: (
+    songId: string,
+    videoId: string,
+    rangeHeader: string | undefined
+  ) => Promise<RemoteAudioStream>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/audio-file')) {
     return false;
@@ -51,13 +56,39 @@ export async function handleAudioFileRequest(
   const songId = url.searchParams.get('songId') || '';
 
   try {
-    const audioPath = await resolveAudioPath(songId);
-    if (!audioPath) {
+    const source = await resolveAudioSource(songId);
+    if (!source) {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'Audio file not found' }));
       return true;
     }
 
+    if (source.kind === 'youtube') {
+      if (!openYoutubeAudioStream) {
+        res.writeHead(503);
+        res.end(JSON.stringify({ error: 'YouTube 音源播放服务未就绪' }));
+        return true;
+      }
+      try {
+        const upstream = await openYoutubeAudioStream(songId, source.videoId, req.headers.range);
+        res.writeHead(upstream.status, upstream.headers);
+        res.on('close', () => {
+          upstream.abort();
+          upstream.body.destroy();
+        });
+        upstream.body.pipe(res);
+      } catch (error) {
+        const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
+        if (status >= 500) {
+          console.error('YouTube audio stream error:', error);
+        }
+        res.writeHead(status);
+        res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'YouTube 音频播放失败' }));
+      }
+      return true;
+    }
+
+    const audioPath = source.path;
     const fileStat = await stat(audioPath);
     const totalSize = fileStat.size;
     const mimeType = getAudioMimeType(audioPath);
@@ -290,7 +321,8 @@ export async function handleCoverFileRequest(
   req: IncomingMessage,
   res: ServerResponse,
   resolveCoverSource: (songId: string) => Promise<CoverSource | null>,
-  getImageMimeType: (filePath: string) => string
+  getImageMimeType: (filePath: string) => string,
+  openYoutubeThumbnail?: (videoId: string) => Promise<RemoteCoverStream | null>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/cover-file')) {
     return false;
@@ -307,6 +339,31 @@ export async function handleCoverFileRequest(
       return true;
     }
 
+    if (coverSource.kind === 'youtube-thumbnail') {
+      const stream = openYoutubeThumbnail ? await openYoutubeThumbnail(coverSource.videoId) : null;
+      if (stream) {
+        const headers: Record<string, string> = {
+          'Content-Type': stream.contentType,
+          'Cache-Control': 'max-age=3600'
+        };
+        if (stream.contentLength !== undefined && Number.isFinite(stream.contentLength)) {
+          headers['Content-Length'] = String(stream.contentLength);
+        }
+        res.writeHead(200, headers);
+        res.on('close', () => {
+          stream.abort();
+          stream.body.destroy();
+        });
+        stream.body.pipe(res);
+        return true;
+      }
+      if (!coverSource.fallbackPath) {
+        res.writeHead(404);
+        res.end(JSON.stringify({ error: 'Cover not found' }));
+        return true;
+      }
+    }
+
     if (coverSource.kind === 'embedded') {
       res.writeHead(200, {
         'Content-Length': String(coverSource.data.length),
@@ -319,14 +376,15 @@ export async function handleCoverFileRequest(
       return true;
     }
 
-    const fileStat = await stat(coverSource.path);
-    const mimeType = getImageMimeType(coverSource.path);
+    const coverFilePath = coverSource.kind === 'youtube-thumbnail' ? coverSource.fallbackPath! : coverSource.path;
+    const fileStat = await stat(coverFilePath);
+    const mimeType = getImageMimeType(coverFilePath);
     res.writeHead(200, {
       'Content-Length': String(fileStat.size),
       'Content-Type': mimeType,
       'Cache-Control': 'max-age=3600'
     });
-    createReadStream(coverSource.path).pipe(res);
+    createReadStream(coverFilePath).pipe(res);
   } catch (error) {
     console.error('Cover stream error:', error);
     res.writeHead(500);
@@ -435,6 +493,7 @@ export interface SongListItem {
   artist: string;
   album: string;
   hasCover: boolean;
+  audioSource?: SongAudioSourceKind;
 }
 
 export interface SongsResponse {
@@ -472,6 +531,7 @@ export interface SongMetadata {
   artist: string;
   album: string;
   hasCover: boolean;
+  audioSource?: SongAudioSourceKind;
 }
 
 export interface LyricsMetadataResponse {
@@ -543,7 +603,7 @@ export interface SongFileStats {
 export async function handleSongStatsRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  resolveAudioPath: (songId: string) => Promise<string | null>,
+  resolveAudioSource: (songId: string) => Promise<AudioSource | null>,
   dbPath?: string
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/song-stats')) {
@@ -560,14 +620,12 @@ export async function handleSongStatsRequest(
   }
 
   try {
-    const audioPath = await resolveAudioPath(songId);
-    if (!audioPath) {
+    const audioSource = await resolveAudioSource(songId);
+    if (!audioSource) {
       res.writeHead(404);
       res.end(JSON.stringify({ error: 'Song not found' }));
       return true;
     }
-
-    const fileStat = await stat(audioPath);
 
     // Fast path: read cached duration from DB (see ADR-004).
     let duration = 0;
@@ -584,9 +642,25 @@ export async function handleSongStatsRequest(
           db.close();
         }
       } catch {
-        // DB read failed — fall through to parseFile below.
+        // DB read failed — fall through
       }
     }
+
+    if (audioSource.kind === 'youtube') {
+      const textStat = await stat(audioSource.textPath);
+      const result: SongFileStats = {
+        songId,
+        fileSize: 0,
+        modifiedAt: textStat.mtimeMs,
+        duration
+      };
+      res.writeHead(200);
+      res.end(JSON.stringify(result));
+      return true;
+    }
+
+    const audioPath = audioSource.path;
+    const fileStat = await stat(audioPath);
 
     // Slow path: only parse the audio file if DB had no cached duration.
     if (duration === 0) {

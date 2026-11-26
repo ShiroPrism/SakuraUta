@@ -25,6 +25,7 @@
       <template v-if="title">
         <!-- 媒体类型徽标与搜索 / 队列卡片共用同一个 atom；底栏按设计不显示。 -->
         <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
+        <AudioSourceBadge v-if="mediaKind !== 'video'" :audio-source="audioSource" />
         <span class="truncate text-xs font-medium text-[var(--ok-brand-text)]">{{ title }}</span>
         <template v-if="artist">
           <span class="text-xs text-[var(--ok-text-muted)]" aria-hidden="true">&middot;</span>
@@ -70,6 +71,8 @@
 
 <script setup lang="ts">
 import { Maximize, Minimize, Minus, Square, Copy, X } from '@lucide/vue';
+import type { SongAudioSourceKind } from '@okashi/core';
+import AudioSourceBadge from './AudioSourceBadge.vue';
 import MediaKindBadge from './MediaKindBadge.vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
 import type { MediaBadgeKind } from '../types/ui.js';
@@ -85,6 +88,8 @@ interface Props {
   artist: string;
   /** 当前媒体的类型徽标（音频/视频）；未播任何媒体时不显示。 */
   mediaKind: MediaBadgeKind;
+  /** 当前音频的来源类型；仅外链音源时渲染 YT 徽标。 */
+  audioSource?: SongAudioSourceKind;
 }
 
 defineProps<Props>();

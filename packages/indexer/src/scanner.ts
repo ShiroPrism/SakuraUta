@@ -1,7 +1,14 @@
 import fsPromises from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
-import { VIDEO_SONG_ID_PREFIX, type MediaKind } from '@okashi/core';
+import {
+  VIDEO_SONG_ID_PREFIX,
+  YOUTUBE_EXTERNAL_SOURCE_ID,
+  formatYoutubeMediaRef,
+  isExternalAudioSourceId,
+  type MediaKind
+} from '@okashi/core';
+import { extractLrcMediaSource } from '@okashi/lyric-parser';
 
 /**
  * 两阶段扫描的文件系统域（ADR-0016）：只负责「目录遍历 → 配对 → stat」，
@@ -139,6 +146,29 @@ export type ScanOptions =
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
 const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4']);
 const SUBTITLE_EXTENSIONS = new Set(['.ass', '.srt']);
+const MAX_EXTERNAL_SOURCE_LRC_BYTES = 4 * 1024 * 1024;
+
+async function readBoundedTextFile(filePath: string, maxBytes: number): Promise<string | null> {
+  const handle = await fsPromises.open(filePath, 'r');
+  try {
+    const fileStat = await handle.stat();
+    if (!fileStat.isFile() || fileStat.size > maxBytes) {
+      return null;
+    }
+    const buffer = Buffer.allocUnsafe(fileStat.size);
+    let offset = 0;
+    while (offset < buffer.length) {
+      const { bytesRead } = await handle.read(buffer, offset, buffer.length - offset, offset);
+      if (bytesRead === 0) {
+        break;
+      }
+      offset += bytesRead;
+    }
+    return buffer.subarray(0, offset).toString('utf8');
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
 
 const SUBTITLE_LANGUAGE_SUFFIXES = new Set(['chs', 'cht', 'sc', 'tc', 'zh', 'ja', 'jp', 'jpn', 'chi', 'eng']);
 const SUBTITLE_LANGUAGE_CODES_LONGEST_FIRST = [...SUBTITLE_LANGUAGE_SUFFIXES].sort(
@@ -670,9 +700,40 @@ async function walkAndPairCandidates(
       }
       const baseKey = buildRelativeBaseKey(usage.root, filePath, ext);
       const audio = audioByBaseKey.get(baseKey);
+      let mediaPath = audio?.path ?? '';
+      const audioRoot = audio?.root ?? '';
+      let sourceId: string | undefined;
+
       if (!audio) {
-        continue;
+        if (circuit.isTripped(filePath)) {
+          unavailable.add(usage.root);
+          continue;
+        }
+        try {
+          const content = await readBoundedTextFile(filePath, MAX_EXTERNAL_SOURCE_LRC_BYTES);
+          if (content === null) {
+            console.warn(`[scan] 外链候选 LRC 超过 4 MiB 上限或非常规文件，已跳过：${filePath}`);
+            continue;
+          }
+          const parsedSource = extractLrcMediaSource(content);
+          if (parsedSource.source) {
+            mediaPath = formatYoutubeMediaRef(parsedSource.source.videoId);
+            sourceId = YOUTUBE_EXTERNAL_SOURCE_ID;
+          } else {
+            if (parsedSource.invalidValues.length > 0) {
+              console.warn(
+                `[scan] 无效的 YouTube 音源声明，跳过孤儿歌词：${filePath}（${parsedSource.invalidValues.join(', ')}）`
+              );
+            }
+            continue;
+          }
+        } catch (error) {
+          unavailable.add(usage.root);
+          console.warn(`[scan] 无法读取外链候选歌词，本轮跳过该根删除判定：${filePath}（${(error as Error).message}）`);
+          continue;
+        }
       }
+
       const songId = normalizeSongId(usage.root, filePath);
       if (seenSongIds.has(songId)) {
         console.warn(`[scan] Duplicate songId "${songId}" — keeping first, skipping ${filePath}`);
@@ -682,10 +743,11 @@ async function walkAndPairCandidates(
       candidates.push({
         songId,
         textPath: filePath,
-        mediaPath: audio.path,
+        mediaPath,
         mediaKind: 'audio',
+        ...(sourceId ? { sourceId } : {}),
         lrcRoot: usage.root,
-        audioRoot: audio.root
+        audioRoot
       });
     }
   }
@@ -786,20 +848,25 @@ export async function scanLibrary(options: {
   const unavailable = new Set(unavailableDirs);
 
   const audioCandidates = candidates.filter((candidate) => candidate.mediaKind === 'audio');
-  const audioStatJobs = audioCandidates.flatMap((candidate, candidateIndex) => [
-    {
-      candidateIndex,
-      side: 'text' as const,
-      filePath: candidate.textPath,
-      root: candidate.lrcRoot
-    },
-    {
-      candidateIndex,
-      side: 'media' as const,
-      filePath: candidate.mediaPath,
-      root: candidate.audioRoot
+  const audioStatJobs = audioCandidates.flatMap((candidate, candidateIndex) => {
+    const jobs: Array<{ candidateIndex: number; side: 'text' | 'media'; filePath: string; root: string }> = [
+      {
+        candidateIndex,
+        side: 'text',
+        filePath: candidate.textPath,
+        root: candidate.lrcRoot
+      }
+    ];
+    if (!isExternalAudioSourceId(candidate.sourceId)) {
+      jobs.push({
+        candidateIndex,
+        side: 'media',
+        filePath: candidate.mediaPath,
+        root: candidate.audioRoot
+      });
     }
-  ]);
+    return jobs;
+  });
   const audioStatResults = await mapWithConcurrency(audioStatJobs, statConcurrency, async (job) => {
     const result = await statLocalFile(job.filePath, job.root, circuit);
     if (!result.ok) {
@@ -901,7 +968,12 @@ export async function scanLibrary(options: {
   for (let index = 0; index < audioCandidates.length; index += 1) {
     const candidate = audioCandidates[index];
     const text = audioTextStats.get(index);
-    const media = audioMediaStats.get(index);
+    const isExternal = isExternalAudioSourceId(candidate.sourceId);
+    const media = isExternal
+      ? text
+        ? { mtimeMs: text.mtimeMs, sizeBytes: 0 }
+        : undefined
+      : audioMediaStats.get(index);
     if (!text || !media) {
       continue;
     }
@@ -910,6 +982,7 @@ export async function scanLibrary(options: {
       textPath: candidate.textPath,
       mediaPath: candidate.mediaPath,
       mediaKind: 'audio',
+      ...(candidate.sourceId ? { sourceId: candidate.sourceId } : {}),
       textMtimeMs: text.mtimeMs,
       mediaMtimeMs: media.mtimeMs,
       fileSizeBytes: media.sizeBytes

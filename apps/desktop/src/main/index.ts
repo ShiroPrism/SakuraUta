@@ -5,6 +5,7 @@ import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
+import { disposeYoutubeSandbox } from './services/youtubeSandbox.js';
 import { startInProcessApiServer } from './server/apiServer.js';
 import {
   createMainWindow,
@@ -220,6 +221,7 @@ function registerMainProcess(): void {
     //    ⚠️ 这一件原先只在 `will-quit` 的 `shutdown()` 里 `void` 掉，没人等它 ⇒
     //    进程在 terminate 落地前就退了出去，锁文件留在原地（实测：干净退出后锁仍在）。
     //    放进这个已经 preventDefault 的闸门里才有机会跑完；卡住时到点放行退出。
+    disposeYoutubeSandbox();
     void withTimeout(
       libraryIndexer.cancelIndexTasks().then(() => undefined),
       SHUTDOWN_GATE_BUDGET_MS

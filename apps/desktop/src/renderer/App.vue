@@ -102,6 +102,7 @@
       :now-playing-title="playerTitle"
       :now-playing-artist="playerArtist"
       :media-kind="playerMediaKind"
+      :audio-source="playerAudioSource"
       :current-media-is-video="currentMediaIsVideo"
       :video-panel="nowPlayingVideoPanel"
       :playback-queue="playbackQueue"
@@ -1364,6 +1365,10 @@ const playerIsPlaying = computed(() =>
 /** 当前媒体的类型：底栏用于无封面图标与标题截断，全屏标题栏用于徽标；未播媒体时为 null。 */
 const playerMediaKind = computed<MediaBadgeKind>(() =>
   currentMediaSongId.value ? (currentMediaIsVideo.value ? 'video' : 'audio') : null
+);
+
+const playerAudioSource = computed(() =>
+  currentMediaSongId.value && !currentMediaIsVideo.value ? nowPlaying.currentAudioSource.value : undefined
 );
 
 /** 播放/暂停按钮与当前行点击共用的唯一出口（视频时调 `toggleVideo`）。 */

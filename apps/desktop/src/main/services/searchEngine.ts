@@ -5,7 +5,7 @@ import {
   SEARCH_CANDIDATE_PRESETS,
   shouldPreferNarrowCandidates
 } from '@okashi/nlp';
-import { isRecallContentPos, isRemoteSongId, type MediaKind } from '@okashi/core';
+import { isRecallContentPos, isRemoteSongId, type MediaKind, type SongAudioSourceKind } from '@okashi/core';
 import type { SearchPageOptions, SearchPageResult } from '@okashi/search';
 import type {
   GroupedSearchResult,
@@ -27,6 +27,7 @@ export interface RemoteHitMeta {
 }
 
 export type RemoteHitMetaResolver = (songIds: string[]) => Map<string, RemoteHitMeta>;
+export type LocalAudioSourceResolver = (songIds: string[]) => Map<string, SongAudioSourceKind>;
 
 export interface ExecuteSearchOptions {
   /** 搜索模式：缺省 vocabulary；raw 走原文搜索，不依赖分析器。 */
@@ -36,6 +37,8 @@ export interface ExecuteSearchOptions {
    * 不注入时远程命中退回 songId 原文（仅用于测试/极端降级；产品路径恒注入）。
    */
   resolveRemoteMeta?: RemoteHitMetaResolver;
+  /** 本地条目的音源类型批量解析（识别 `'youtube'` 外链音源曲目）。 */
+  resolveLocalAudioSources?: LocalAudioSourceResolver;
   /** 分页请求；缺省时返回全量（仅供测试 / 内部调用）。 */
   page?: SearchPageRequest;
   /** 媒体筛选；缺省 / 'all' = 全部。 */
@@ -118,7 +121,11 @@ function shouldPreferWholeWordSearch(tokens: QueryTokenMeta[], normalizedWord: s
   return contentTokens.every((token) => (token.pos?.trim() ?? '').startsWith('動詞'));
 }
 
-function groupSearchResults(hits: SearchHitLike[], resolveRemoteMeta?: RemoteHitMetaResolver): GroupedSearchResult[] {
+function groupSearchResults(
+  hits: SearchHitLike[],
+  resolveRemoteMeta?: RemoteHitMetaResolver,
+  resolveLocalAudioSources?: LocalAudioSourceResolver
+): GroupedSearchResult[] {
   const grouped = new Map<string, { mediaKind: MediaKind; lines: SearchHitItem[] }>();
   for (const hit of hits) {
     // mediaKind 由每行带出（ADR-0027 §4.4）：同一 songId 的行必然同类型，
@@ -138,6 +145,9 @@ function groupSearchResults(hits: SearchHitLike[], resolveRemoteMeta?: RemoteHit
   // 远程组的展示元数据批量解析（ADR-0042）：一次查询覆盖结果集里的全部 `remote:` songId。
   const remoteSongIds = [...grouped.keys()].filter((songId) => isRemoteSongId(songId));
   const remoteMeta = remoteSongIds.length > 0 ? resolveRemoteMeta?.(remoteSongIds) : undefined;
+  const localSongIds = [...grouped.keys()].filter((songId) => !isRemoteSongId(songId));
+  const localAudioSources =
+    localSongIds.length > 0 && resolveLocalAudioSources ? resolveLocalAudioSources(localSongIds) : undefined;
 
   return [...grouped.entries()].map(([songId, group]) => {
     if (!isRemoteSongId(songId)) {
@@ -147,6 +157,7 @@ function groupSearchResults(hits: SearchHitLike[], resolveRemoteMeta?: RemoteHit
         songId,
         mediaKind: group.mediaKind,
         origin: 'local' as const,
+        ...(localAudioSources ? { audioSource: localAudioSources.get(songId) ?? ('local' as const) } : {}),
         hits: group.lines
       };
     }
@@ -199,7 +210,7 @@ export async function executeSearch(
     if (pageOptions && searchService.searchRawPage) {
       const page = await searchService.searchRawPage(query, pageOptions);
       return {
-        results: groupSearchResults(page.hits, options.resolveRemoteMeta),
+        results: groupSearchResults(page.hits, options.resolveRemoteMeta, options.resolveLocalAudioSources),
         query: queryMeta,
         page: pageMetaFromResult(page, revision)
       };
@@ -209,7 +220,7 @@ export async function executeSearch(
     }
     const hits = await searchService.searchRaw(query, mediaKind ? mediaOption : undefined);
     return {
-      results: groupSearchResults(hits, options.resolveRemoteMeta),
+      results: groupSearchResults(hits, options.resolveRemoteMeta, options.resolveLocalAudioSources),
       query: queryMeta,
       page: pageMetaFromHits(hits, revision)
     };
@@ -268,7 +279,7 @@ export async function executeSearch(
     const wholeWord = await runVocabularyQuery(wordLayer);
     if (wholeWord.totalHits > 0) {
       return {
-        results: groupSearchResults(wholeWord.hits, options?.resolveRemoteMeta),
+        results: groupSearchResults(wholeWord.hits, options?.resolveRemoteMeta, options?.resolveLocalAudioSources),
         query: makeQueryMeta(wordLayer),
         page: wholeWord.page
       };
@@ -285,7 +296,7 @@ export async function executeSearch(
     });
     if (narrow.totalHits > 0) {
       return {
-        results: groupSearchResults(narrow.hits, options?.resolveRemoteMeta),
+        results: groupSearchResults(narrow.hits, options?.resolveRemoteMeta, options?.resolveLocalAudioSources),
         query: makeQueryMeta(narrowTerms),
         page: narrow.page
       };
@@ -299,7 +310,7 @@ export async function executeSearch(
   });
 
   return {
-    results: groupSearchResults(final.hits, options?.resolveRemoteMeta),
+    results: groupSearchResults(final.hits, options?.resolveRemoteMeta, options?.resolveLocalAudioSources),
     query: makeQueryMeta(finalCandidates),
     page: final.page
   };

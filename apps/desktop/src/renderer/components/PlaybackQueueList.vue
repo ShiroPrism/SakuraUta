@@ -27,6 +27,7 @@
           :key="group.songId"
           :song-id="group.songId"
           :title="group.title"
+          :audio-source="group.audioSource"
           :hits="group.hits"
           :format-time="formatTime"
           :active-hit="group.activeHit"
@@ -131,6 +132,7 @@
                         class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-brand-text)]"
                         aria-hidden="true"
                       />
+                      <AudioSourceBadge :audio-source="entry.audioSource" />
                       <span class="truncate">{{ entry.title }}</span>
                     </span>
                     <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">{{ entry.artist }}</span>
@@ -164,6 +166,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
 import { Crosshair, ListMusic, Music, Volume2 } from '@lucide/vue';
+import type { SongAudioSourceKind } from '@okashi/core';
+import AudioSourceBadge from './AudioSourceBadge.vue';
 import SongHitsCard from './SongHitsCard.vue';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
@@ -251,6 +255,7 @@ watch(
 interface QueueSongGroup {
   songId: string;
   title?: string;
+  audioSource?: SongAudioSourceKind;
   hits: SearchHitItem[];
   indices: number[];
   activeHit: { songId: string; time: number } | null;
@@ -264,7 +269,14 @@ const groups = computed<QueueSongGroup[]>(() => {
     }
     let group = bySong.get(entry.songId);
     if (!group) {
-      group = { songId: entry.songId, title: entry.displayTitle, hits: [], indices: [], activeHit: null };
+      group = {
+        songId: entry.songId,
+        title: entry.displayTitle,
+        audioSource: entry.audioSource,
+        hits: [],
+        indices: [],
+        activeHit: null
+      };
       bySong.set(entry.songId, group);
     }
     group.hits.push(entry);

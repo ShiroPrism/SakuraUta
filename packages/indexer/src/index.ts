@@ -3,6 +3,7 @@ import {
   MEDIA_KINDS,
   classifyStoredLyricLines,
   classifyTimedLyricLines,
+  isExternalAudioSourceId,
   isLyricToken,
   isMediaKind,
   isIndexedNlpLanguage,
@@ -282,9 +283,11 @@ function isExemptFromRemoval(
   unavailableMediaSourceIds: string[],
   unavailableTextSourceIds: string[]
 ): boolean {
-  const mediaUnavailable = song.sourceId
-    ? unavailableMediaSourceIds.includes(song.sourceId)
-    : unavailableDirs.some((root) => isPathUnderRoot(song.mediaPath, root));
+  const mediaUnavailable = isExternalAudioSourceId(song.sourceId)
+    ? false
+    : song.sourceId
+      ? unavailableMediaSourceIds.includes(song.sourceId)
+      : unavailableDirs.some((root) => isPathUnderRoot(song.mediaPath, root));
   const textUnavailable = song.textSourceId
     ? unavailableTextSourceIds.includes(song.textSourceId)
     : unavailableDirs.some((root) => isPathUnderRoot(song.textPath, root));
@@ -347,7 +350,10 @@ function songStateChanged(previous: SongState | undefined, current: SongState): 
   ) {
     return true;
   }
-  return (current.sourceId !== undefined || current.textSourceId !== undefined) && !hasRemoteChangeValidator(current);
+  const isRemoteSource =
+    (current.sourceId !== undefined && !isExternalAudioSourceId(current.sourceId)) ||
+    current.textSourceId !== undefined;
+  return isRemoteSource && !hasRemoteChangeValidator(current);
 }
 
 /**

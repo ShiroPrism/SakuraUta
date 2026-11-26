@@ -14,6 +14,7 @@
         :title="nowPlayingTitle"
         :artist="nowPlayingArtist"
         :media-kind="mediaKind"
+        :audio-source="audioSource"
         @close="requestClose"
       />
 
@@ -257,6 +258,8 @@ interface Props {
   nowPlayingArtist: string;
   /** 当前媒体的类型徽标（底栏与这里共用同一个 atom）；未播任何媒体时为 null。 */
   mediaKind: MediaBadgeKind;
+  /** 当前音频的来源类型（local / youtube）。 */
+  audioSource?: import('@okashi/core').SongAudioSourceKind;
   /**
    * 当前媒体是不是视频。为真时右栏**整体替换**为视频播放面板、不渲染右栏页签（U2 后半）。
    */

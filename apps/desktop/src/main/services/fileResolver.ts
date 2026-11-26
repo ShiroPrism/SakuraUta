@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
 import { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
-import { timedLyricGroupKey } from '@okashi/core';
+import { isExternalAudioSourceId, parseYoutubeMediaRef, timedLyricGroupKey, youtubeAudioCacheKey } from '@okashi/core';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 
 import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
@@ -37,6 +37,17 @@ export interface LyricsFileMetadata {
   editable?: boolean;
 }
 
+export type AudioSource =
+  | {
+      kind: 'local';
+      path: string;
+    }
+  | {
+      kind: 'youtube';
+      videoId: string;
+      textPath: string;
+    };
+
 export type CoverSource =
   | {
       kind: 'embedded';
@@ -46,6 +57,11 @@ export type CoverSource =
   | {
       kind: 'file';
       path: string;
+    }
+  | {
+      kind: 'youtube-thumbnail';
+      videoId: string;
+      fallbackPath?: string;
     };
 
 const EMBEDDED_CACHE_EXTENSIONS = ['jpg', 'png', 'webp', 'gif', 'bin'] as const;
@@ -169,11 +185,11 @@ export function closeReadOnlyDbs(): void {
 
 // In-memory cache for audioPath/textPath lookups (songId → path).
 // song_state paths don't change during a session (only on rebuild/index).
-const audioPathCache = new Map<string, string | null>();
+const audioSourceCache = new Map<string, AudioSource | null>();
 const textPathCache = new Map<string, string | null>();
 
 export function clearPathCaches(): void {
-  audioPathCache.clear();
+  audioSourceCache.clear();
   textPathCache.clear();
 }
 
@@ -188,31 +204,75 @@ function hasColumn(db: Database.Database, table: string, column: string): boolea
   return columns.some((item) => item.name === column);
 }
 
-export async function resolveAudioPath(dbPath: string, songId: string): Promise<string | null> {
+/**
+ * 解析条目的音频来源：区分本地磁盘音频与 LRC 外链 YouTube 音源（ADR-0077）。
+ */
+export async function resolveAudioSource(dbPath: string, songId: string): Promise<AudioSource | null> {
   if (!dbPath || !songId.trim()) {
     return null;
   }
 
   const cacheKey = `${dbPath}::${songId}`;
-  if (audioPathCache.has(cacheKey)) {
-    return audioPathCache.get(cacheKey) ?? null;
+  if (audioSourceCache.has(cacheKey)) {
+    return audioSourceCache.get(cacheKey) ?? null;
   }
 
   const db = getReadOnlyDb(dbPath);
-  // 列名在 0.30.0 由 `audio_path` 改为 `media_path`（ADR-0030 §2）：句柄必经 `indexDb` 收敛，
-  // 拿得到连接就说明列名已是现名（旧名兜底已收网，见 change-log/0.37.1.md）。
-  // 别名 `AS path` 保持行类型与列名无关。
-  // 视频条目的 `media_path` 存的是**视频文件**，它绝不是 `<audio>` 的合法源
-  // （`.mkv` 会被当音频喂进去），因此在这里就排除。
-  // 老库没有 media_kind 列时退回旧查询：那里不可能存在视频条目，两种查询等价。
-  const query = hasColumn(db, 'song_state', 'media_kind')
-    ? "SELECT media_path AS path FROM song_state WHERE song_id = ? AND media_kind <> 'video' LIMIT 1"
-    : 'SELECT media_path AS path FROM song_state WHERE song_id = ? LIMIT 1';
-  const row = db.prepare(query).get(songId) as { path?: string } | undefined;
+  const hasMediaKind = hasColumn(db, 'song_state', 'media_kind');
+  const hasSourceId = hasColumn(db, 'song_state', 'source_id');
+  const whereClause = hasMediaKind ? "WHERE song_id = ? AND media_kind <> 'video'" : 'WHERE song_id = ?';
+  const selectSourceId = hasSourceId ? 'source_id' : 'NULL AS source_id';
+  const row = db
+    .prepare(
+      `SELECT media_path AS path, text_path AS textPath, ${selectSourceId} FROM song_state ${whereClause} LIMIT 1`
+    )
+    .get(songId) as { path?: string; textPath?: string; source_id?: string | null } | undefined;
 
-  const result = row?.path ?? null;
-  audioPathCache.set(cacheKey, result);
+  let result: AudioSource | null = null;
+  if (row?.path) {
+    if (isExternalAudioSourceId(row.source_id)) {
+      const videoId = parseYoutubeMediaRef(row.path);
+      if (videoId && row.textPath) {
+        result = { kind: 'youtube', videoId, textPath: row.textPath };
+      }
+    } else {
+      result = { kind: 'local', path: row.path };
+    }
+  }
+
+  audioSourceCache.set(cacheKey, result);
   return result;
+}
+
+export async function resolveAudioPath(dbPath: string, songId: string): Promise<string | null> {
+  const source = await resolveAudioSource(dbPath, songId);
+  return source?.kind === 'local' ? source.path : null;
+}
+
+/** 列出索引库中当前所有外链 YouTube 曲目的缓存键，供启动缓存维护识别活跃资源（ADR-0077）。 */
+export function listExternalYoutubeCacheKeys(dbPath: string): string[] {
+  if (!dbPath) {
+    return [];
+  }
+  try {
+    const db = getReadOnlyDb(dbPath);
+    if (!hasColumn(db, 'song_state', 'source_id')) {
+      return [];
+    }
+    const rows = db
+      .prepare("SELECT song_id, media_path FROM song_state WHERE source_id = 'external:youtube'")
+      .all() as Array<{ song_id: string; media_path: string }>;
+    const keys: string[] = [];
+    for (const row of rows) {
+      const videoId = parseYoutubeMediaRef(row.media_path);
+      if (videoId) {
+        keys.push(youtubeAudioCacheKey(row.song_id, videoId));
+      }
+    }
+    return keys;
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -297,6 +357,28 @@ export async function resolveEmbeddedCover(audioPath: string): Promise<{ data: B
   }
 }
 
+const COVER_FILE_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.webp'] as const;
+
+export async function resolveSameStemCover(textPath: string): Promise<string | null> {
+  const directory = path.dirname(textPath);
+  const stem = path.basename(textPath, path.extname(textPath));
+  if (!stem) {
+    return null;
+  }
+
+  for (const ext of COVER_FILE_EXTENSIONS) {
+    const candidatePath = path.join(directory, `${stem}${ext}`);
+    try {
+      await access(candidatePath);
+      return candidatePath;
+    } catch {
+      continue;
+    }
+  }
+
+  return null;
+}
+
 export async function resolveDirectoryCover(audioPath: string): Promise<string | null> {
   const directory = path.dirname(audioPath);
   const candidates = [
@@ -324,10 +406,25 @@ export async function resolveDirectoryCover(audioPath: string): Promise<string |
 }
 
 export async function resolveCoverSource(dbPath: string, songId: string): Promise<CoverSource | null> {
-  const audioPath = await resolveAudioPath(dbPath, songId);
-  if (!audioPath) {
+  const audioSource = await resolveAudioSource(dbPath, songId);
+  if (!audioSource) {
     return null;
   }
+
+  if (audioSource.kind === 'youtube') {
+    const sameStemCoverPath = await resolveSameStemCover(audioSource.textPath);
+    if (sameStemCoverPath) {
+      return { kind: 'file', path: sameStemCoverPath };
+    }
+    const directoryCoverPath = await resolveDirectoryCover(audioSource.textPath);
+    return {
+      kind: 'youtube-thumbnail',
+      videoId: audioSource.videoId,
+      ...(directoryCoverPath ? { fallbackPath: directoryCoverPath } : {})
+    };
+  }
+
+  const audioPath = audioSource.path;
 
   const inFlightKey = `${dbPath}::${songId}`;
   const inFlight = pendingCoverResolutions.get(inFlightKey);
@@ -404,7 +501,9 @@ const METADATA_LABELS: Record<string, string> = {
   by: '制作者',
   offset: '偏移',
   re: '编辑器',
-  ve: '版本'
+  ve: '版本',
+  yt: 'YouTube 音源',
+  youtube: 'YouTube 音源'
 };
 
 const TIMESTAMP_REGEX = /\[(\d{2}):(\d{2})(?:\.(\d{1,3}))?\]/g;

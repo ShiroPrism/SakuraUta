@@ -1,5 +1,6 @@
 import { app } from 'electron';
 import { createServer } from 'node:http';
+import { youtubeAudioCacheKey } from '@okashi/core';
 
 import { handleSearchRequest, handleWordStatsRequest } from '../handlers/queryHandlers.js';
 import {
@@ -93,7 +94,12 @@ import {
   handleWebDavTestRequest,
   type WebDavHandlerContext
 } from '../handlers/webDavHandlers.js';
-import { closeReadOnlyDbs, getAudioMimeType, getImageMimeType } from '../services/fileResolver.js';
+import {
+  closeReadOnlyDbs,
+  getAudioMimeType,
+  getImageMimeType,
+  listExternalYoutubeCacheKeys
+} from '../services/fileResolver.js';
 import {
   closeVideoReadOnlyDbs,
   clearVideoPathCaches,
@@ -128,6 +134,8 @@ import {
   openRemoteAudioStream,
   openRemoteCoverStream
 } from '../services/remotePlaybackService.js';
+import { openYoutubeAudioStream, openYoutubeThumbnailStream } from '../services/youtubePlaybackService.js';
+import { disposeYoutubeSandbox } from '../services/youtubeSandbox.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
@@ -528,7 +536,16 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    if (await handleAudioFileRequest(req, res, searchRuntime.handleResolveAudioPath, getAudioMimeType)) {
+    if (
+      await handleAudioFileRequest(
+        req,
+        res,
+        searchRuntime.handleResolveAudioSource,
+        getAudioMimeType,
+        (songId, videoId, rangeHeader) =>
+          openYoutubeAudioStream(searchRuntime.getCurrentDbPath(), songId, videoId, rangeHeader)
+      )
+    ) {
       return;
     }
 
@@ -555,7 +572,11 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    if (await handleCoverFileRequest(req, res, searchRuntime.handleResolveCoverSource, getImageMimeType)) {
+    if (
+      await handleCoverFileRequest(req, res, searchRuntime.handleResolveCoverSource, getImageMimeType, (videoId) =>
+        openYoutubeThumbnailStream(searchRuntime.getCurrentDbPath(), videoId)
+      )
+    ) {
       return;
     }
 
@@ -579,8 +600,8 @@ export async function startInProcessApiServer(): Promise<void> {
     // 也**不得**用 `useSettings` 的草稿态（那是编辑面，可能含未保存的目录）。
     if (
       await handleSongsRequest(req, res, async () => {
-        const { audioDirs } = await workspaceConfig.getWorkspacePaths();
-        return songLibraryService.handleAllSongs(audioDirs);
+        const { audioDirs, lyricsDirs } = await workspaceConfig.getWorkspacePaths();
+        return songLibraryService.handleAllSongs(audioDirs, lyricsDirs);
       })
     ) {
       return;
@@ -591,7 +612,7 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (
-      await handleSongStatsRequest(req, res, searchRuntime.handleResolveAudioPath, searchRuntime.getCurrentDbPath())
+      await handleSongStatsRequest(req, res, searchRuntime.handleResolveAudioSource, searchRuntime.getCurrentDbPath())
     ) {
       return;
     }
@@ -617,6 +638,10 @@ export async function startInProcessApiServer(): Promise<void> {
     const ankiCtx: AnkiCardsContext = {
       getDbPath: () => searchRuntime.getCurrentDbPath(),
       resolveAudioPath: searchRuntime.handleResolveAudioPath,
+      resolveAudioSource: searchRuntime.handleResolveAudioSource,
+      resolveCachedYoutubeAudioPath: (songId, videoId) =>
+        remoteAudioCacheService.getCachedAudio(searchRuntime.getCurrentDbPath(), youtubeAudioCacheKey(songId, videoId))
+          ?.file ?? null,
       submitAnkiCard: ankiService.submitAnkiCard
     };
 
@@ -721,7 +746,13 @@ export async function startInProcessApiServer(): Promise<void> {
   const bootDbPath = searchRuntime.getCurrentDbPath();
   if (bootDbPath) {
     void remoteAudioCacheService
-      .runMaintenance(bootDbPath, () => remoteLibraryService.listRemoteSongIds(bootDbPath))
+      .runMaintenance(bootDbPath, () => {
+        const remoteIds = remoteLibraryService.listRemoteSongIds(bootDbPath);
+        if (remoteIds === null) {
+          return null;
+        }
+        return [...remoteIds, ...listExternalYoutubeCacheKeys(bootDbPath)];
+      })
       .catch((error) => {
         console.error('[remote-cache] 启动清理失败：', error instanceof Error ? error.message : error);
       });
@@ -737,6 +768,7 @@ export async function startInProcessApiServer(): Promise<void> {
     closeReadOnlyDbs();
     closeVideoReadOnlyDbs();
     closeDictionaryService();
+    disposeYoutubeSandbox();
   };
 
   // dev 终端 Ctrl+C 走 SIGINT，不触发 before-quit。TTS 没有需要回收的子进程

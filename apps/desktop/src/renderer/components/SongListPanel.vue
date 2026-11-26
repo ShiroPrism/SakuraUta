@@ -173,6 +173,7 @@
                         class="h-3.5 w-3.5 flex-shrink-0"
                         aria-label="正在播放"
                       />
+                      <AudioSourceBadge v-if="!isRemote" :audio-source="song.audioSource" />
                       <span class="truncate">{{ song.title }}</span>
                     </span>
                     <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-[var(--ok-text-muted)]">
@@ -260,6 +261,7 @@ import {
   Volume2,
   X
 } from '@lucide/vue';
+import AudioSourceBadge from './AudioSourceBadge.vue';
 import { Button } from './ui/button';
 import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';

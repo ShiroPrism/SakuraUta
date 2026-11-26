@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from '@shared/types/anki.js';
+import type { AudioSource } from '../services/fileResolver.js';
 import {
   validateAnkiProfile,
   type AnkiCatalog,
@@ -21,6 +22,10 @@ export interface AnkiCardsContext {
   /** 与 `mediaHandlers` 同源：`searchRuntime.getCurrentDbPath()`（canonical workspace 解析）。 */
   getDbPath: () => string;
   resolveAudioPath: (songId: string) => Promise<string | null>;
+  /** 区分本地磁盘音频与 YouTube 外链音频（ADR-0077）。缺省时回退 `resolveAudioPath`。 */
+  resolveAudioSource?: (songId: string) => Promise<AudioSource | null>;
+  /** 命中 YouTube 播放缓存时返回可切片的本地缓存文件路径；未命中返回 null。 */
+  resolveCachedYoutubeAudioPath?: (songId: string, videoId: string) => string | null;
   submitAnkiCard: (payload: AnkiCardPayload) => Promise<AnkiSubmitResult>;
 }
 
@@ -166,11 +171,27 @@ export async function handleAnkiCardsRequest(
 
     // 与原 IPC handler 相同的参数补全：renderer 只传 songId，音频路径由服务端从索引库解析。
     let audioFilePath = payload.audioFilePath;
+    let youtubeUncachedWarning: string | null = null;
     if (!audioFilePath && payload.songId) {
-      audioFilePath = (await ctx.resolveAudioPath(payload.songId)) ?? '';
+      if (ctx.resolveAudioSource) {
+        const source = await ctx.resolveAudioSource(payload.songId);
+        if (source?.kind === 'youtube') {
+          audioFilePath = ctx.resolveCachedYoutubeAudioPath?.(payload.songId, source.videoId) ?? '';
+          if (!audioFilePath) {
+            youtubeUncachedWarning = '该 YouTube 曲目尚未缓存，已跳过原曲音频切片';
+          }
+        } else {
+          audioFilePath = source?.path ?? '';
+        }
+      } else {
+        audioFilePath = (await ctx.resolveAudioPath(payload.songId)) ?? '';
+      }
     }
 
     const result = await ctx.submitAnkiCard({ ...payload, audioFilePath });
+    if (youtubeUncachedWarning && (result.status === 'added' || result.status === 'appended')) {
+      result.warnings = [...(result.warnings ?? []), youtubeUncachedWarning];
+    }
     res.writeHead(200);
     res.end(JSON.stringify(result));
   } catch (error) {

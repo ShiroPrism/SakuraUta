@@ -192,6 +192,16 @@
 | **扫码登录四态** | `login/qrcode/client/login` 的 800 已过期 / 801 待扫码 / 802 已扫码待确认 / 803 已确认（响应 set-cookie 携带登录凭据）。轮询由 renderer 驱动、关面板即停；803 后以 `w/nuser/account/get` 读资料（`anonimous` 壳 = 未登录）。 |
 | **账号歌单导入（account import）** | 账号歌单/「我喜欢的音乐」进入在线歌单体系的动作：复用 `import-online` 任务（`liked` 在 worker 内按 `likedIds + songDetails` 构造合成歌单）；已导入项走既有**同步**端点（歌词只补缺）。「我喜欢的音乐」用合成 id `likelist:<uid>`（uid 持久化，换号显式拒绝）。零新表零迁移。 |
 
+## LRC 外链音源（0.83.0，ADR-0077）
+
+以下术语由「LRC 绑定 YouTube 外链音源」引入：
+
+| 术语 | 定义 |
+|------|------|
+| **外链音源曲目（Linked-Source Track）** | 在 `song_state` 中登记、由 `lyricsDirs` 下带 `[yt:...]` / `[youtube:...]` 标签的 `.lrc` 驱动入库的音频曲目：`source_id = 'external:youtube'`、`media_path = 'youtube:<11位videoId>'`。保留普通本地曲库的目录归属、ADR-0069 源文件时间轴编辑与 ADR-0051/0073 语法 sidecar v2；同歌曲名在本地已有音频文件时本地优先，互转原位更新而不产生双份记录。 |
+| **音源声明（Media Source Tag）** | `.lrc` 首部非时间轴元数据标签 `[yt:<id或链接>]`（权威）与 `[youtube:<id或链接>]`（别名，大小写不敏感）。经 `normalizeYoutubeVideoId` 归一化为 11 位 `videoId`（剥离 `&list=` / `&t=` / `&si=` 等分享参数），首条有效声明胜出；仅含无效值时按孤立 `.lrc` 跳过并记 warn。时间轴编辑器保存偏移/文本时原样保留非时间轴标签。 |
+| **YouTube 沙箱取流（YouTube Sandbox Streaming）** | 不依赖外部 `yt-dlp` 与 AGPL-3.0 代码的纯 JS 游客态取流方案：主进程通过 `youtubei.js` + `bgutils-js` + `googlevideo` 解析纯音频流（`itag 251` > 高码率 Opus > `itag 140` > 其他纯音频，优先原声/默认轨），将播放器签名解密与 BotGuard PO Token 生成隔离在无 Node、禁用外网权限的隐藏 Electron sandbox `BrowserWindow` 中执行；音频缓存于 `data/cache/remote-audio/`（key 为 `${songId}::yt:${videoId}`，2 GB LRU 与在播 pin 保护），封面缩略图缓存于 `covers/`。受登录态校验 / 地区限制 / 风控拦截时返回显式中文 `RemoteMediaError`（403/404/502/503）。 |
+
 ## 构建 / 工具链
 
 | 术语 | 定义 |

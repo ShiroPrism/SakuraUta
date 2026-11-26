@@ -40,6 +40,12 @@ interface CacheMeta {
 interface DownloadOptions {
   acceptContentType: RegExp;
   maxBytes: number;
+  fetchFn?: typeof fetch;
+}
+
+export interface CustomAudioCachePayload {
+  contentType: string;
+  writeToPart: (partPath: string, maxBytes: number) => Promise<number>;
 }
 
 const inflightAudio = new Map<string, Promise<void>>();
@@ -146,7 +152,8 @@ async function downloadToFile(
   metaBase: CacheMeta,
   options: DownloadOptions
 ): Promise<void> {
-  const response = await fetch(url, { redirect: 'follow' });
+  const fetchImpl = options.fetchFn ?? fetch;
+  const response = await fetchImpl(url, { redirect: 'follow' });
   if (!response.ok || !response.body) {
     throw new Error(`HTTP ${response.status}`);
   }
@@ -235,6 +242,85 @@ export function ensureCachedAudio(dbPath: string, songId: string, resolveUrl: ()
 }
 
 /**
+ * 使用自定义抓取器将远程音频写入播放缓存（供 YouTube 分段/SABR 复用同一 2 GB LRU 管线，ADR-0077）。
+ */
+export function ensureCachedAudioWithFetcher(
+  dbPath: string,
+  cacheKey: string,
+  resolvePayload: () => Promise<CustomAudioCachePayload>
+): Promise<void> {
+  if (getCachedAudio(dbPath, cacheKey)) {
+    return Promise.resolve();
+  }
+  const existing = inflightAudio.get(cacheKey);
+  if (existing) {
+    return existing;
+  }
+
+  const task = (async () => {
+    await acquireSlot();
+    try {
+      if (getCachedAudio(dbPath, cacheKey)) {
+        return;
+      }
+      const { file, metaPath } = audioPaths(dbPath, cacheKey);
+      const partPath = `${file}.part`;
+      await fs.mkdir(path.dirname(file), { recursive: true });
+      try {
+        const payload = await resolvePayload();
+        const contentType = payload.contentType || 'application/octet-stream';
+        if (!/^audio\//.test(contentType)) {
+          throw new Error(`内容类型不在白名单（${contentType}）`);
+        }
+        const size = await payload.writeToPart(partPath, MAX_SINGLE_AUDIO_BYTES);
+        if (size <= 0) {
+          throw new Error('空响应');
+        }
+        if (size > MAX_SINGLE_AUDIO_BYTES) {
+          throw new Error(`超出单文件上限（>${MAX_SINGLE_AUDIO_BYTES} bytes）`);
+        }
+        // 首字节防 HTML/JSON 错误页校验
+        const probeHandle = await fs.open(partPath, 'r');
+        try {
+          const probe = Buffer.allocUnsafe(1);
+          const { bytesRead } = await probeHandle.read(probe, 0, 1, 0);
+          if (bytesRead > 0) {
+            const first = String.fromCharCode(probe[0]);
+            if (first === '<' || first === '{' || first === '[') {
+              throw new Error('首字节校验失败（疑似错误页/JSON 错误体）');
+            }
+          }
+        } finally {
+          await probeHandle.close().catch(() => undefined);
+        }
+        await fs.rename(partPath, file);
+        const meta: CacheMeta = {
+          key: audioKey(cacheKey),
+          songId: cacheKey,
+          contentType,
+          size,
+          createdAt: Date.now()
+        };
+        await fs.writeFile(metaPath, JSON.stringify(meta), 'utf8');
+        await evictIfNeeded(dbPath);
+      } catch (error) {
+        await fs.rm(partPath, { force: true }).catch(() => undefined);
+        throw error;
+      }
+    } finally {
+      releaseSlot();
+      inflightAudio.delete(cacheKey);
+    }
+  })();
+
+  inflightAudio.set(cacheKey, task);
+  task.catch((error) => {
+    console.error(`[remote-cache] ${cacheKey} 缓存失败：${error instanceof Error ? error.message : String(error)}`);
+  });
+  return task.catch(() => undefined);
+}
+
+/**
  * 打开已缓存的音频流（支持 Range，与 `/api/audio-file` 同形制）；
  * 未命中返回 null。命中会 touch（LRU）。
  */
@@ -251,11 +337,30 @@ export function openCachedAudio(
 
   if (rangeHeader) {
     const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
-    if (!match) {
-      return { status: 416, headers: {}, body: Readable.from([]) };
+    if (!match || (!match[1] && !match[2])) {
+      return {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${totalSize}` },
+        body: Readable.from([])
+      };
     }
-    const start = match[1] ? Number(match[1]) : 0;
-    const end = match[2] ? Number(match[2]) : totalSize - 1;
+    let start: number;
+    let end: number;
+    if (!match[1]) {
+      const suffixLength = Number(match[2]);
+      start = Math.max(0, totalSize - suffixLength);
+      end = totalSize - 1;
+    } else {
+      start = Number(match[1]);
+      end = match[2] ? Math.min(Number(match[2]), totalSize - 1) : totalSize - 1;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || start > end || start >= totalSize) {
+      return {
+        status: 416,
+        headers: { 'Content-Range': `bytes */${totalSize}` },
+        body: Readable.from([])
+      };
+    }
     const chunkSize = end - start + 1;
     return {
       status: 206,
@@ -280,26 +385,41 @@ export function openCachedAudio(
   };
 }
 
-/** 封面缓存：命中直接返回文件；未命中下载（失败返回 null）。 */
-export async function ensureCachedCover(
-  dbPath: string,
-  ref: string,
-  url: string
-): Promise<{ file: string; contentType: string } | null> {
+/** 同步命中封面缓存并刷新 LRU 时间；未命中返回 null。 */
+export function getCachedCover(dbPath: string, ref: string): { file: string; contentType: string } | null {
   const dir = cacheDir(dbPath, 'covers');
   const key = coverKey(ref);
   const file = path.join(dir, `${key}.bin`);
   const metaPath = path.join(dir, `${key}.meta.json`);
 
   const meta = readMeta(metaPath);
-  if (meta && existsSync(file)) {
-    try {
-      utimesSync(file, new Date(), new Date());
-    } catch {
-      // ignore
-    }
-    return { file, contentType: meta.contentType || 'image/jpeg' };
+  if (!meta || !existsSync(file)) {
+    return null;
   }
+  try {
+    utimesSync(file, new Date(), new Date());
+  } catch {
+    // ignore
+  }
+  return { file, contentType: meta.contentType || 'image/jpeg' };
+}
+
+/** 封面缓存：命中直接返回文件；未命中下载（失败返回 null）。 */
+export async function ensureCachedCover(
+  dbPath: string,
+  ref: string,
+  url: string,
+  fetchFn?: typeof fetch
+): Promise<{ file: string; contentType: string } | null> {
+  const hit = getCachedCover(dbPath, ref);
+  if (hit) {
+    return hit;
+  }
+
+  const dir = cacheDir(dbPath, 'covers');
+  const key = coverKey(ref);
+  const file = path.join(dir, `${key}.bin`);
+  const metaPath = path.join(dir, `${key}.meta.json`);
 
   try {
     await downloadToFile(
@@ -307,7 +427,7 @@ export async function ensureCachedCover(
       file,
       metaPath,
       { key, contentType: '', size: 0, createdAt: Date.now() },
-      { acceptContentType: /^image\//, maxBytes: MAX_SINGLE_COVER_BYTES }
+      { acceptContentType: /^image\//, maxBytes: MAX_SINGLE_COVER_BYTES, fetchFn }
     );
     return { file, contentType: readMeta(metaPath)?.contentType ?? 'image/jpeg' };
   } catch (error) {

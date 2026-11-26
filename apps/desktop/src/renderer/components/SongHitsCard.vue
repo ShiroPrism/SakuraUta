@@ -8,6 +8,7 @@
       <!-- 媒体类型徽标：值直接读命中数据的 `mediaKind`（不查库、不在卡片里按 songId 前缀二次判断）。
            队列卡片与搜索卡片共用这一处 markup，所以两处都会显示。 -->
       <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
+      <AudioSourceBadge :audio-source="audioSource" />
       <div class="min-w-0 flex-1 truncate text-sm font-semibold text-[var(--ok-brand-text)]">{{ displayTitle }}</div>
       <button
         v-if="onPlaySong"
@@ -113,8 +114,9 @@ import type { ComponentPublicInstance } from 'vue';
 import { computed } from 'vue';
 import { Layers, Play, Volume2 } from '@lucide/vue';
 import { isFullLearningNlpLanguage, stripMediaPrefix } from '@okashi/core';
+import AudioSourceBadge from './AudioSourceBadge.vue';
 import MediaKindBadge from './MediaKindBadge.vue';
-import type { MediaKind } from '@okashi/core';
+import type { MediaKind, SongAudioSourceKind } from '@okashi/core';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { SearchHitItem } from '@shared/types/search.js';
 import { buildHighlightSegments, buildTokenHighlightSegments } from '../utils/searchHighlight.js';
@@ -127,6 +129,8 @@ interface Props {
    * 传了就用它；本地条目缺省，沿用 `stripMediaPrefix(songId)`（行为逐字不变）。
    */
   title?: string;
+  /** 音频来源类型（仅 `youtube` 时渲染次级 YT 徽标）。 */
+  audioSource?: SongAudioSourceKind;
   hits: SearchHitItem[];
   formatTime: (seconds: number) => string;
   /**

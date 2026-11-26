@@ -51,6 +51,7 @@ export const toTrackQueueEntries = (rows: SongListRow[]): TrackQueueEntry[] =>
     album: row.album,
     durationSec: row.duration,
     mediaKind: 'audio',
+    audioSource: row.audioSource,
     playable: row.remote ? row.remote.audio !== 'unavailable' : true
   }));
 

@@ -1,4 +1,4 @@
-import type { MediaKind, RawMatchRange } from '@okashi/core';
+import type { MediaKind, RawMatchRange, SongAudioSourceKind } from '@okashi/core';
 import type { TokenLang } from './tokenize.js';
 
 export type SearchMode = 'vocabulary' | 'raw';
@@ -37,6 +37,8 @@ export interface SearchHitItem {
  */
 export interface QueueEntry extends SearchHitItem {
   songTitle: string;
+  /** 本地曲目的音频来源类型（local / youtube）；远程条目缺省。 */
+  audioSource?: SongAudioSourceKind;
   /** 远程曲目的展示标题（主进程解析，ADR-0042）；本地条目缺省（`songTitle` 即派生值）。 */
   displayTitle?: string;
   /** 远程曲目的展示艺人（本地条目缺省）。 */
@@ -53,6 +55,8 @@ export interface GroupedSearchResult {
    * renderer **不得**再把 `remote:` songId 反解析成标题。
    */
   origin: 'local' | 'remote';
+  /** 本地条目的音频来源类型（local = 磁盘音频；youtube = LRC 外链 YouTube 音源）；远程曲目缺省。 */
+  audioSource?: SongAudioSourceKind;
   /** 远程组的展示标题（主进程解析）；本地组不填（沿用既有 songId 派生，行为逐字不变）。 */
   displayTitle?: string;
   /** 远程组的展示艺人（多艺人以「、」连接）；本地组不填。 */

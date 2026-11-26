@@ -66,6 +66,7 @@
         :key="`${song.songId}-${songIndex}`"
         :song-id="song.songId"
         :title="song.displayTitle"
+        :audio-source="song.audioSource"
         :hits="song.hits"
         :format-time="formatTime"
         :active-hit="activeHit"

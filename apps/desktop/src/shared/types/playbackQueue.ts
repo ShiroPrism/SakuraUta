@@ -1,3 +1,4 @@
+import type { SongAudioSourceKind } from '@okashi/core';
 import type { QueueEntry, SearchMediaFilter, SearchMode } from './search.js';
 
 export type PlaybackQueueMode = 'hits' | 'tracks';
@@ -43,6 +44,7 @@ export interface TrackQueueEntry {
   album: string;
   durationSec: number;
   mediaKind: 'audio';
+  audioSource?: SongAudioSourceKind;
   playable: boolean;
 }
 

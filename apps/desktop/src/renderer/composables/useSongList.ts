@@ -1,4 +1,5 @@
 import { ref, computed, onMounted } from 'vue';
+import type { SongAudioSourceKind } from '@okashi/core';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import type { RemoteRowAudioState } from '../utils/remotePlaylistDisplay.js';
 
@@ -8,6 +9,7 @@ export interface SongMeta {
   artist: string;
   album: string;
   hasCover: boolean;
+  audioSource?: SongAudioSourceKind;
   fileSize: number;
   modifiedAt: number;
   duration: number;
@@ -63,6 +65,7 @@ interface SongListItem {
   artist?: string;
   album?: string;
   hasCover?: boolean;
+  audioSource?: SongAudioSourceKind;
 }
 
 // Parse basic info from songId (format: "Artist - Title")
@@ -112,6 +115,7 @@ export function useSongList() {
           artist: item.artist?.trim() || fallback.artist,
           album: item.album?.trim() || '',
           hasCover: Boolean(item.hasCover),
+          audioSource: item.audioSource,
           fileSize: Number(item.fileSize ?? 0),
           modifiedAt: Number(item.modifiedAt ?? 0),
           duration: Number(item.duration ?? 0),

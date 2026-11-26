@@ -6,6 +6,8 @@
  * 的分层边界），因此在此声明同构类型；两边形状变更时必须同步。
  */
 
+import type { SongAudioSourceKind } from '@okashi/core';
+
 /** `/api/song-lines` 返回的单行歌词（时间轴渲染与分词行同步共用）。 */
 export interface SongLine {
   time: number;
@@ -28,4 +30,5 @@ export interface SongMetadata {
   artist: string;
   album: string;
   hasCover: boolean;
+  audioSource?: SongAudioSourceKind;
 }

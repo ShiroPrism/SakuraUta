@@ -74,6 +74,11 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
     return getSongCoverUrl(options.playingSongId.value);
   });
 
+  const currentAudioSource = computed(() => {
+    if (!options.playingSongId.value) return undefined;
+    return currentSongMetadata.value?.audioSource;
+  });
+
   watch(
     options.playingSongId,
     (songId) => {
@@ -92,6 +97,7 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
   return {
     nowPlayingTitle,
     nowPlayingArtist,
-    currentCoverUrl
+    currentCoverUrl,
+    currentAudioSource
   };
 }

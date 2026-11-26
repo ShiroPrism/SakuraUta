@@ -36,6 +36,17 @@ export {
 // 搜索结果跨进程契约：原文命中范围使用 JS UTF-16 code unit。
 export type { RawMatchRange } from './search-contract.js';
 
+// 外链音源曲目（ADR-0077）：跨进程唯一来源与 YouTube 引用契约。
+export {
+  YOUTUBE_EXTERNAL_SOURCE_ID,
+  YOUTUBE_MEDIA_REF_PREFIX,
+  formatYoutubeMediaRef,
+  isExternalAudioSourceId,
+  parseYoutubeMediaRef,
+  youtubeAudioCacheKey,
+  type SongAudioSourceKind
+} from './external-media.js';
+
 // 歌词语法 Sidecar v2：Schema、身份、投影 hash 与 canonical occurrence 的单一契约。
 export {
   LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,

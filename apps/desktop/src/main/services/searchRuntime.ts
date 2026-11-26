@@ -1,4 +1,5 @@
 import { SqliteSearchService } from '@okashi/search';
+import { isExternalAudioSourceId, type SongAudioSourceKind } from '@okashi/core';
 import {
   DEFAULT_JA_DICT_KIND,
   DEFAULT_ZH_DICT_KIND,
@@ -15,7 +16,8 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse, TokenizeLineResult } from '@shared/types/tokenize.js';
 import { executeSearch } from './searchEngine.js';
 import { getLibraryRevision } from './libraryEvents.js';
-import { resolveAudioPath, resolveCoverSource } from './fileResolver.js';
+import { openIndexReadOnce } from './indexDb.js';
+import { resolveAudioPath, resolveAudioSource, resolveCoverSource } from './fileResolver.js';
 import { getRemoteTrackMetaMap } from './remoteLibraryService.js';
 import { getWorkspacePaths, resolveEffectiveJaDictKind, resolveEffectiveZhDictKind } from './workspaceConfig.js';
 
@@ -126,7 +128,35 @@ export function getZhDictKind(): string {
 
 export const handleResolveAudioPath = (songId: string): Promise<string | null> =>
   resolveAudioPath(currentDbPath, songId);
+export const handleResolveAudioSource = (songId: string) => resolveAudioSource(currentDbPath, songId);
 export const handleResolveCoverSource = (songId: string) => resolveCoverSource(currentDbPath, songId);
+
+function resolveLocalAudioSourceMap(dbPath: string, songIds: string[]): Map<string, SongAudioSourceKind> {
+  const result = new Map<string, SongAudioSourceKind>();
+  if (!dbPath || songIds.length === 0) {
+    return result;
+  }
+  let db;
+  try {
+    db = openIndexReadOnce(dbPath);
+    const cols = db.prepare('PRAGMA table_info(song_state);').all() as Array<{ name: string }>;
+    if (!cols.some((col) => col.name === 'source_id')) {
+      return result;
+    }
+    const placeholders = songIds.map(() => '?').join(', ');
+    const rows = db
+      .prepare(`SELECT song_id, source_id FROM song_state WHERE song_id IN (${placeholders})`)
+      .all(...songIds) as Array<{ song_id: string; source_id: string | null }>;
+    for (const row of rows) {
+      result.set(row.song_id, isExternalAudioSourceId(row.source_id) ? 'youtube' : 'local');
+    }
+  } catch {
+    // 读降级时省略标注，不阻断搜索返回
+  } finally {
+    db?.close();
+  }
+  return result;
+}
 
 export async function handleSearch(
   word: string,
@@ -140,7 +170,8 @@ export async function handleSearch(
     page,
     mediaFilter: page?.mediaFilter,
     revision: getLibraryRevision(),
-    resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds)
+    resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds),
+    resolveLocalAudioSources: (songIds) => resolveLocalAudioSourceMap(currentDbPath, songIds)
   });
 }
 

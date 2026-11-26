@@ -1,7 +1,12 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { JAPANESE_READING_LANGUAGE, isRemoteSongId } from '@okashi/core';
+import {
+  JAPANESE_READING_LANGUAGE,
+  isExternalAudioSourceId,
+  isRemoteSongId,
+  type SongAudioSourceKind
+} from '@okashi/core';
 import {
   buildFuriganaHtml,
   buildPerTokenRomajiText,
@@ -19,7 +24,7 @@ import {
 import {
   pickTranslationTextAtTime,
   readLyricsMetadataFile,
-  resolveAudioPath,
+  resolveAudioSource,
   resolveSongMediaKind,
   runExclusivePerDrive
 } from './fileResolver.js';
@@ -198,6 +203,7 @@ interface SongListItem {
   artist: string;
   album: string;
   hasCover: boolean;
+  audioSource?: SongAudioSourceKind;
 }
 
 export interface SongsResponse {
@@ -263,8 +269,9 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
  * 必须同源，否则"同一次读取"之后再各读一次配置会拿到半新半旧的两份根列表。
  * 去重也在这里做一次，`roots` 与逐条归属共用同一份结果。
  */
-export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
+export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []): Promise<SongsResponse> {
   const libraryRoots = dedupeRoots(roots);
+  const allCandidateRoots = dedupeRoots([...libraryRoots, ...lyricsRoots]);
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath) {
     return { songs: [], roots: libraryRoots };
@@ -291,7 +298,9 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
         `
           SELECT
             song_id,
+            text_path,
             media_path,
+            ${columns.has('source_id') ? 'source_id' : 'NULL AS source_id'},
             ${columns.has('file_size_bytes') ? 'file_size_bytes' : '0'} AS file_size_bytes,
             ${columns.has('modified_at_ms') ? 'modified_at_ms' : '0'} AS modified_at_ms,
             ${columns.has('duration_sec') ? 'duration_sec' : '0'} AS duration_sec,
@@ -309,13 +318,37 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
     // 秒回：缺失 metadata 的行先用 songId 解析的 fallback 展示；
     // 真实 title/artist/album 由后台串行补全（不再 4 路并发 parseFile
     // 轰击库盘——那是列表刷新触发掉盘的根因，ADR-0016）。
+    // 外链音源曲目无本地音频文件可供 parseFile，必须排除在补全队列之外（ADR-0077）。
     const missingRows = rows
-      .filter((row) => row.meta_title == null)
+      .filter((row) => row.meta_title == null && !isExternalAudioSourceId(row.source_id))
       .map((row) => ({ song_id: row.song_id, media_path: row.media_path }));
     startMetadataBackfill(currentDbPath, missingRows);
 
+    const matchedExtraLyricsRoots = new Set<string>();
     const songs = rows.map((row): SongListItem => {
       const fallback = parseSongIdFallback(row.song_id);
+      const isYoutubeExternal = isExternalAudioSourceId(row.source_id);
+      if (isYoutubeExternal) {
+        const match = resolveLibraryRoot(row.text_path, allCandidateRoots);
+        if (match && !libraryRoots.includes(match.rootPath)) {
+          matchedExtraLyricsRoots.add(match.rootPath);
+        }
+        return {
+          songId: row.song_id,
+          audioPath: '',
+          rootPath: match?.rootPath ?? null,
+          relativeDir: match?.relativeDir ?? null,
+          dirPath: typeof row.text_path === 'string' ? path.dirname(row.text_path) : '',
+          fileSize: 0,
+          modifiedAt: Number(row.modified_at_ms ?? 0),
+          duration: Number(row.duration_sec ?? 0),
+          title: fallback.title,
+          artist: fallback.artist,
+          album: '',
+          hasCover: true,
+          audioSource: 'youtube'
+        };
+      }
       // 归属基准 = `media_path` 相对**音频扫描根**（不是 songId —— 那个相对的是歌词根，
       // 两者可分开配置，见 ADR-0035）。无归属时两个字段为 null，条目仍带 dirPath 照常返回，
       // 由 renderer 收进「未归属」节点，不静默消失（prd R9）。
@@ -332,11 +365,16 @@ export async function handleAllSongs(roots: string[]): Promise<SongsResponse> {
         title: row.meta_title || fallback.title,
         artist: row.meta_artist || fallback.artist,
         album: row.meta_album || '',
-        hasCover: Boolean(row.meta_has_cover)
+        hasCover: Boolean(row.meta_has_cover),
+        audioSource: 'local'
       };
     });
 
-    return { songs, roots: libraryRoots };
+    const responseRoots =
+      matchedExtraLyricsRoots.size > 0
+        ? dedupeRoots([...libraryRoots, ...allCandidateRoots.filter((r) => matchedExtraLyricsRoots.has(r))])
+        : libraryRoots;
+    return { songs, roots: responseRoots };
   } finally {
     db?.close();
   }
@@ -348,12 +386,15 @@ interface SongMetadata {
   artist: string;
   album: string;
   hasCover: boolean;
+  audioSource?: SongAudioSourceKind;
 }
 
 interface SongStateRow {
   song_id: string;
-  /** `song_state.media_path`（0.30.0 由 `audio_path` 改名，ADR-0030 §2）。列表只收音频，故值确为音频文件。 */
+  text_path: string;
+  /** `song_state.media_path`（0.30.0 由 `audio_path` 改名，ADR-0030 §2）。列表只收音频，故值确为音频文件或外链引用。 */
   media_path: string;
+  source_id?: string | null;
   file_size_bytes?: number;
   modified_at_ms?: number;
   duration_sec?: number;
@@ -416,12 +457,23 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
     return getRemoteSongMetadata(currentDbPath, songId);
   }
 
-  const audioPath = await resolveAudioPath(currentDbPath, songId);
-  if (!audioPath) {
+  const audioSource = await resolveAudioSource(currentDbPath, songId);
+  if (!audioSource) {
     return null;
   }
 
   const fallback = parseSongIdFallback(songId);
+  if (audioSource.kind === 'youtube') {
+    return {
+      songId,
+      title: fallback.title,
+      artist: fallback.artist,
+      album: '',
+      hasCover: true,
+      audioSource: 'youtube'
+    };
+  }
+  const audioPath = audioSource.path;
 
   // Fast path: check if metadata is cached in song_state.
   let db: Database.Database | undefined;
@@ -440,7 +492,8 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
         title: row.meta_title || fallback.title,
         artist: row.meta_artist || fallback.artist,
         album: row.meta_album || '',
-        hasCover: Boolean(row.meta_has_cover)
+        hasCover: Boolean(row.meta_has_cover),
+        audioSource: 'local'
       };
     }
 
@@ -450,14 +503,15 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
       'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
     ).run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, songId);
 
-    return metadata;
+    return { ...metadata, audioSource: 'local' };
   } catch {
     return {
       songId,
       title: fallback.title,
       artist: fallback.artist,
       album: '',
-      hasCover: false
+      hasCover: false,
+      audioSource: 'local'
     };
   } finally {
     db?.close();

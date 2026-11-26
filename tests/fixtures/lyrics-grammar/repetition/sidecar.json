@@ -1,166 +1,199 @@
 {
-  "blocks": [
-    {
-      "blockId": "b_repeat1",
-      "confidence": 0.92,
-      "endTimeMs": 3000,
-      "labels": [],
-      "lineIds": ["l_79c9e958d5587621", "l_6090d33d01c7de38", "l_9bb0df02b6e7055f"],
-      "meaning": {
-        "parts": [
-          {
-            "meaningUnitOccurrenceId": "muo_shared_1"
-          },
-          {
-            "meaningUnitOccurrenceId": "muo_tail_base_1"
-          }
-        ]
-      },
-      "startTimeMs": 1000
-    },
-    {
-      "blockId": "b_repeat2",
-      "confidence": 0.92,
-      "endTimeMs": 6000,
-      "labels": [],
-      "lineIds": ["l_d1caf9dbec649ef5", "l_7e35c48f8fa4d296", "l_240af5ae892e5f5b"],
-      "meaning": {
-        "parts": [
-          {
-            "meaningUnitOccurrenceId": "muo_shared_2"
-          },
-          {
-            "meaningUnitOccurrenceId": "muo_tail_base_2"
-          },
-          {
-            "meaningUnitOccurrenceId": "muo_tail_extra_2",
-            "textBefore": "，"
-          }
-        ]
-      },
-      "startTimeMs": 4000
-    },
-    {
-      "blockId": "b_repeat3",
-      "confidence": 0.92,
-      "endTimeMs": 9000,
-      "labels": [],
-      "lineIds": ["l_dfa7725af6754e17", "l_4be7f19fa39b5d6e", "l_12e01a3ef94990fc"],
-      "meaning": {
-        "parts": [
-          {
-            "meaningUnitOccurrenceId": "muo_shared_3"
-          },
-          {
-            "meaningUnitOccurrenceId": "muo_tail_alt_3",
-            "textBefore": "，"
-          }
-        ]
-      },
-      "startTimeMs": 7000
-    }
-  ],
-  "extensions": {
-    "learnerLanguage": "zh-CN"
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 3,
+  "source": {
+    "sourceLanguages": [
+      "ja"
+    ],
+    "lineCount": 9,
+    "contentHash": "sha256:225121414baccd834c6bf998538b13458f9ad99f63bb4d86adb8ecb4456e9c63"
   },
-  "grammarNotes": [
-    {
-      "confidence": 0.9,
-      "explanation": "三次出现共享同一组核心短语与说明。",
-      "labels": [
-        {
-          "key": "shared_theme",
-          "namespace": "syntax"
-        }
-      ],
-      "noteId": "g_shared_theme",
-      "scope": {
-        "blockIds": ["b_repeat1", "b_repeat2", "b_repeat3"],
-        "phraseId": "p_dawn_song"
-      }
-    }
-  ],
   "lines": [
     {
-      "fingerprint": "sha256:1160992bb93500a18af7096e987ff286da5789802e21555cb9c545c1179860ce",
-      "language": "ja",
-      "lineId": "l_79c9e958d5587621",
-      "role": "text",
+      "lineId": "l_001",
       "sourceOrder": 0,
       "text": "夜明けの歌を君と歌う",
-      "timeMs": 1000
+      "fingerprint": "sha256:1160992bb93500a18af7096e987ff286da5789802e21555cb9c545c1179860ce",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:36890807f2e9094cefee840fbe5d5ac47da20751d999b045900b308b91025234",
-      "language": "ja",
-      "lineId": "l_6090d33d01c7de38",
-      "role": "text",
+      "lineId": "l_002",
       "sourceOrder": 1,
       "text": "同じ約束を胸に抱いて",
-      "timeMs": 2000
+      "fingerprint": "sha256:36890807f2e9094cefee840fbe5d5ac47da20751d999b045900b308b91025234",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:e59bf1641748d7237bc01bbed5261596ac46c9fb3264a451e889c2c0f4b2c314",
-      "language": "ja",
-      "lineId": "l_9bb0df02b6e7055f",
-      "role": "text",
+      "lineId": "l_003",
       "sourceOrder": 2,
       "text": "この声が届くまで",
-      "timeMs": 3000
+      "fingerprint": "sha256:e59bf1641748d7237bc01bbed5261596ac46c9fb3264a451e889c2c0f4b2c314",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:1160992bb93500a18af7096e987ff286da5789802e21555cb9c545c1179860ce",
-      "language": "ja",
-      "lineId": "l_d1caf9dbec649ef5",
-      "role": "text",
+      "lineId": "l_004",
       "sourceOrder": 3,
       "text": "夜明けの歌を君と歌う",
-      "timeMs": 4000
+      "fingerprint": "sha256:1160992bb93500a18af7096e987ff286da5789802e21555cb9c545c1179860ce",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:36890807f2e9094cefee840fbe5d5ac47da20751d999b045900b308b91025234",
-      "language": "ja",
-      "lineId": "l_7e35c48f8fa4d296",
-      "role": "text",
+      "lineId": "l_005",
       "sourceOrder": 4,
       "text": "同じ約束を胸に抱いて",
-      "timeMs": 5000
+      "fingerprint": "sha256:36890807f2e9094cefee840fbe5d5ac47da20751d999b045900b308b91025234",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:902f1c9bfa6494c9aebc1ea6576719e08424c6d7daba383470f07690b3227d50",
-      "language": "ja",
-      "lineId": "l_240af5ae892e5f5b",
-      "role": "text",
+      "lineId": "l_006",
       "sourceOrder": 5,
       "text": "この声が届くまでもっと遠くへ",
-      "timeMs": 6000
+      "fingerprint": "sha256:902f1c9bfa6494c9aebc1ea6576719e08424c6d7daba383470f07690b3227d50",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:1160992bb93500a18af7096e987ff286da5789802e21555cb9c545c1179860ce",
-      "language": "ja",
-      "lineId": "l_dfa7725af6754e17",
-      "role": "text",
+      "lineId": "l_007",
       "sourceOrder": 6,
       "text": "夜明けの歌を君と歌う",
-      "timeMs": 7000
+      "fingerprint": "sha256:1160992bb93500a18af7096e987ff286da5789802e21555cb9c545c1179860ce",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:36890807f2e9094cefee840fbe5d5ac47da20751d999b045900b308b91025234",
-      "language": "ja",
-      "lineId": "l_4be7f19fa39b5d6e",
-      "role": "text",
+      "lineId": "l_008",
       "sourceOrder": 7,
       "text": "同じ約束を胸に抱いて",
-      "timeMs": 8000
+      "fingerprint": "sha256:36890807f2e9094cefee840fbe5d5ac47da20751d999b045900b308b91025234",
+      "role": "text",
+      "language": "ja"
     },
     {
-      "fingerprint": "sha256:3263f63806dcf3499b4d4b8bd768fd346754d887659c34efb78f300fe04990eb",
-      "language": "ja",
-      "lineId": "l_12e01a3ef94990fc",
-      "role": "text",
+      "lineId": "l_009",
       "sourceOrder": 8,
       "text": "新しい朝を迎えに行こう",
-      "timeMs": 9000
+      "fingerprint": "sha256:3263f63806dcf3499b4d4b8bd768fd346754d887659c34efb78f300fe04990eb",
+      "role": "text",
+      "language": "ja"
+    }
+  ],
+  "repetitionGroups": [
+    {
+      "occurrences": [
+        {
+          "blockId": "b_repeat1",
+          "occurrenceId": "repo_187888a144b3d6e3",
+          "sourceSegments": [
+            {
+              "lineId": "l_001",
+              "start": 0,
+              "end": 10,
+              "text": "夜明けの歌を君と歌う"
+            },
+            {
+              "lineId": "l_002",
+              "start": 0,
+              "end": 10,
+              "text": "同じ約束を胸に抱いて"
+            }
+          ]
+        },
+        {
+          "blockId": "b_repeat2",
+          "occurrenceId": "repo_48c8ffbb191a5500",
+          "sourceSegments": [
+            {
+              "lineId": "l_004",
+              "start": 0,
+              "end": 10,
+              "text": "夜明けの歌を君と歌う"
+            },
+            {
+              "lineId": "l_005",
+              "start": 0,
+              "end": 10,
+              "text": "同じ約束を胸に抱いて"
+            }
+          ]
+        },
+        {
+          "blockId": "b_repeat3",
+          "occurrenceId": "repo_d745db311e16ad2f",
+          "sourceSegments": [
+            {
+              "lineId": "l_007",
+              "start": 0,
+              "end": 10,
+              "text": "夜明けの歌を君と歌う"
+            },
+            {
+              "lineId": "l_008",
+              "start": 0,
+              "end": 10,
+              "text": "同じ約束を胸に抱いて"
+            }
+          ]
+        }
+      ],
+      "repetitionId": "rep_afd56bec1d4c6be3"
+    },
+    {
+      "occurrences": [
+        {
+          "blockId": "b_repeat1",
+          "occurrenceId": "repo_3d799e7814de8303",
+          "sourceSegments": [
+            {
+              "lineId": "l_001",
+              "start": 0,
+              "end": 10,
+              "text": "夜明けの歌を君と歌う"
+            },
+            {
+              "lineId": "l_002",
+              "start": 0,
+              "end": 10,
+              "text": "同じ約束を胸に抱いて"
+            },
+            {
+              "lineId": "l_003",
+              "start": 0,
+              "end": 8,
+              "text": "この声が届くまで"
+            }
+          ]
+        },
+        {
+          "blockId": "b_repeat2",
+          "occurrenceId": "repo_1e8aeb0432dd5d43",
+          "sourceSegments": [
+            {
+              "lineId": "l_004",
+              "start": 0,
+              "end": 10,
+              "text": "夜明けの歌を君と歌う"
+            },
+            {
+              "lineId": "l_005",
+              "start": 0,
+              "end": 10,
+              "text": "同じ約束を胸に抱いて"
+            },
+            {
+              "lineId": "l_006",
+              "start": 0,
+              "end": 8,
+              "text": "この声が届くまで"
+            }
+          ]
+        }
+      ],
+      "repetitionId": "rep_d322037f96c5966b"
     }
   ],
   "meaningUnits": [
@@ -174,15 +207,15 @@
           "occurrenceId": "muo_shared_1",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_79c9e958d5587621",
+              "lineId": "l_001",
               "start": 0,
+              "end": 10,
               "text": "夜明けの歌を君と歌う"
             },
             {
-              "end": 10,
-              "lineId": "l_6090d33d01c7de38",
+              "lineId": "l_002",
               "start": 0,
+              "end": 10,
               "text": "同じ約束を胸に抱いて"
             }
           ]
@@ -192,15 +225,15 @@
           "occurrenceId": "muo_shared_2",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_d1caf9dbec649ef5",
+              "lineId": "l_004",
               "start": 0,
+              "end": 10,
               "text": "夜明けの歌を君と歌う"
             },
             {
-              "end": 10,
-              "lineId": "l_7e35c48f8fa4d296",
+              "lineId": "l_005",
               "start": 0,
+              "end": 10,
               "text": "同じ約束を胸に抱いて"
             }
           ]
@@ -210,15 +243,15 @@
           "occurrenceId": "muo_shared_3",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_dfa7725af6754e17",
+              "lineId": "l_007",
               "start": 0,
+              "end": 10,
               "text": "夜明けの歌を君と歌う"
             },
             {
-              "end": 10,
-              "lineId": "l_4be7f19fa39b5d6e",
+              "lineId": "l_008",
               "start": 0,
+              "end": 10,
               "text": "同じ約束を胸に抱いて"
             }
           ]
@@ -236,9 +269,9 @@
           "occurrenceId": "muo_tail_base_1",
           "sourceSegments": [
             {
-              "end": 8,
-              "lineId": "l_9bb0df02b6e7055f",
+              "lineId": "l_003",
               "start": 0,
+              "end": 8,
               "text": "この声が届くまで"
             }
           ]
@@ -248,9 +281,9 @@
           "occurrenceId": "muo_tail_base_2",
           "sourceSegments": [
             {
-              "end": 8,
-              "lineId": "l_240af5ae892e5f5b",
+              "lineId": "l_006",
               "start": 0,
+              "end": 8,
               "text": "この声が届くまで"
             }
           ]
@@ -268,9 +301,9 @@
           "occurrenceId": "muo_tail_extra_2",
           "sourceSegments": [
             {
-              "end": 14,
-              "lineId": "l_240af5ae892e5f5b",
+              "lineId": "l_006",
               "start": 8,
+              "end": 14,
               "text": "もっと遠くへ"
             }
           ]
@@ -288,15 +321,82 @@
           "occurrenceId": "muo_tail_alt_3",
           "sourceSegments": [
             {
-              "end": 11,
-              "lineId": "l_12e01a3ef94990fc",
+              "lineId": "l_009",
               "start": 0,
+              "end": 11,
               "text": "新しい朝を迎えに行こう"
             }
           ]
         }
       ],
       "text": "去迎接崭新的清晨。"
+    }
+  ],
+  "blocks": [
+    {
+      "blockId": "b_repeat1",
+      "lineIds": [
+        "l_001",
+        "l_002",
+        "l_003"
+      ],
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_shared_1"
+          },
+          {
+            "meaningUnitOccurrenceId": "muo_tail_base_1"
+          }
+        ]
+      },
+      "labels": [],
+      "confidence": 0.92
+    },
+    {
+      "blockId": "b_repeat2",
+      "lineIds": [
+        "l_004",
+        "l_005",
+        "l_006"
+      ],
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_shared_2"
+          },
+          {
+            "meaningUnitOccurrenceId": "muo_tail_base_2"
+          },
+          {
+            "meaningUnitOccurrenceId": "muo_tail_extra_2",
+            "textBefore": "然后"
+          }
+        ]
+      },
+      "labels": [],
+      "confidence": 0.92
+    },
+    {
+      "blockId": "b_repeat3",
+      "lineIds": [
+        "l_007",
+        "l_008",
+        "l_009"
+      ],
+      "meaning": {
+        "parts": [
+          {
+            "meaningUnitOccurrenceId": "muo_shared_3"
+          },
+          {
+            "meaningUnitOccurrenceId": "muo_tail_alt_3",
+            "textBefore": "接着"
+          }
+        ]
+      },
+      "labels": [],
+      "confidence": 0.92
     }
   ],
   "phrases": [
@@ -317,9 +417,9 @@
           "occurrenceId": "po_dawn_song_1",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_79c9e958d5587621",
+              "lineId": "l_001",
               "start": 0,
+              "end": 10,
               "text": "夜明けの歌を君と歌う"
             }
           ]
@@ -329,9 +429,9 @@
           "occurrenceId": "po_dawn_song_2",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_d1caf9dbec649ef5",
+              "lineId": "l_004",
               "start": 0,
+              "end": 10,
               "text": "夜明けの歌を君と歌う"
             }
           ]
@@ -345,9 +445,9 @@
           },
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_dfa7725af6754e17",
+              "lineId": "l_007",
               "start": 0,
+              "end": 10,
               "text": "夜明けの歌を君と歌う"
             }
           ]
@@ -374,9 +474,9 @@
           "occurrenceId": "po_same_promise_1",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_6090d33d01c7de38",
+              "lineId": "l_002",
               "start": 0,
+              "end": 10,
               "text": "同じ約束を胸に抱いて"
             }
           ]
@@ -386,9 +486,9 @@
           "occurrenceId": "po_same_promise_2",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_7e35c48f8fa4d296",
+              "lineId": "l_005",
               "start": 0,
+              "end": 10,
               "text": "同じ約束を胸に抱いて"
             }
           ]
@@ -398,9 +498,9 @@
           "occurrenceId": "po_same_promise_3",
           "sourceSegments": [
             {
-              "end": 10,
-              "lineId": "l_4be7f19fa39b5d6e",
+              "lineId": "l_008",
               "start": 0,
+              "end": 10,
               "text": "同じ約束を胸に抱いて"
             }
           ]
@@ -427,128 +527,29 @@
       "type": "develops_theme"
     }
   ],
-  "repetitionGroups": [
+  "grammarNotes": [
     {
-      "occurrences": [
+      "confidence": 0.9,
+      "explanation": "三次出现共享同一组核心短语与说明。",
+      "labels": [
         {
-          "blockId": "b_repeat1",
-          "occurrenceId": "repo_fdd755a81c3f1ba9",
-          "sourceSegments": [
-            {
-              "end": 10,
-              "lineId": "l_79c9e958d5587621",
-              "start": 0,
-              "text": "夜明けの歌を君と歌う"
-            },
-            {
-              "end": 10,
-              "lineId": "l_6090d33d01c7de38",
-              "start": 0,
-              "text": "同じ約束を胸に抱いて"
-            }
-          ]
-        },
-        {
-          "blockId": "b_repeat2",
-          "occurrenceId": "repo_4adb29c7dbd23178",
-          "sourceSegments": [
-            {
-              "end": 10,
-              "lineId": "l_d1caf9dbec649ef5",
-              "start": 0,
-              "text": "夜明けの歌を君と歌う"
-            },
-            {
-              "end": 10,
-              "lineId": "l_7e35c48f8fa4d296",
-              "start": 0,
-              "text": "同じ約束を胸に抱いて"
-            }
-          ]
-        },
-        {
-          "blockId": "b_repeat3",
-          "occurrenceId": "repo_ae815dad1426e6aa",
-          "sourceSegments": [
-            {
-              "end": 10,
-              "lineId": "l_dfa7725af6754e17",
-              "start": 0,
-              "text": "夜明けの歌を君と歌う"
-            },
-            {
-              "end": 10,
-              "lineId": "l_4be7f19fa39b5d6e",
-              "start": 0,
-              "text": "同じ約束を胸に抱いて"
-            }
-          ]
+          "key": "shared_theme",
+          "namespace": "syntax"
         }
       ],
-      "repetitionId": "rep_afd56bec1d4c6be3"
-    },
-    {
-      "occurrences": [
-        {
-          "blockId": "b_repeat1",
-          "occurrenceId": "repo_1a7157c9174867b4",
-          "sourceSegments": [
-            {
-              "end": 10,
-              "lineId": "l_79c9e958d5587621",
-              "start": 0,
-              "text": "夜明けの歌を君と歌う"
-            },
-            {
-              "end": 10,
-              "lineId": "l_6090d33d01c7de38",
-              "start": 0,
-              "text": "同じ約束を胸に抱いて"
-            },
-            {
-              "end": 8,
-              "lineId": "l_9bb0df02b6e7055f",
-              "start": 0,
-              "text": "この声が届くまで"
-            }
-          ]
-        },
-        {
-          "blockId": "b_repeat2",
-          "occurrenceId": "repo_cb5f9f54336a515f",
-          "sourceSegments": [
-            {
-              "end": 10,
-              "lineId": "l_d1caf9dbec649ef5",
-              "start": 0,
-              "text": "夜明けの歌を君と歌う"
-            },
-            {
-              "end": 10,
-              "lineId": "l_7e35c48f8fa4d296",
-              "start": 0,
-              "text": "同じ約束を胸に抱いて"
-            },
-            {
-              "end": 8,
-              "lineId": "l_240af5ae892e5f5b",
-              "start": 0,
-              "text": "この声が届くまで"
-            }
-          ]
-        }
-      ],
-      "repetitionId": "rep_d322037f96c5966b"
+      "noteId": "g_shared_theme",
+      "scope": {
+        "blockIds": [
+          "b_repeat1",
+          "b_repeat2",
+          "b_repeat3"
+        ],
+        "phraseId": "p_dawn_song"
+      }
     }
   ],
-  "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 2,
-  "source": {
-    "lineCount": 9,
-    "lrcFile": "source.lrc",
-    "lrcProjectionHash": "sha256:b83ba56a5249f0785c5e9ec74859f31c22ac85718f75ee807cfab769364a4f3a",
-    "songId": "Fixture - Repetition Pattern",
-    "sourceLanguages": ["ja"]
-  },
-  "uncertainties": []
+  "uncertainties": [],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  }
 }

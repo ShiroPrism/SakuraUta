@@ -1,6 +1,6 @@
 {
   "schema": "sakurauta.lyrics-grammar-validation-catalog",
-  "generatorSchema": "schema-v2.json",
+  "generatorSchema": "schema-v3.json",
   "generatorGoldenVectors": "golden-vectors.json",
   "optionalGeneratorPathEnv": "LYRICS_GRAMMAR_GENERATOR_DIR",
   "cases": [
@@ -14,12 +14,30 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 4,
-        "lrcProjectionHash": "sha256:739e7c6dea9460df9da216db818e872aac4baf54159eb30e64c1957dff18fabd",
-        "lineIds": ["l_b9a7b78579cb568f", "l_514ca07d16f17fd0", "l_7420f4f661e24064", "l_6886e9219b28383b"]
+        "contentHash": "sha256:109b4f8b52dfaa958923e663c6741b4be8f00cdd88269e669768686676fdcea3",
+        "lineIds": [
+          "l_001",
+          "l_002",
+          "l_003",
+          "l_004"
+        ]
       },
-      "expectedBlockIds": ["b_sentence", "b_memory"],
-      "expectedPhraseIds": ["p_promise", "p_remember", "p_repeat"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_sentence",
+        "b_memory"
+      ],
+      "expectedPhraseIds": [
+        "p_promise",
+        "p_remember",
+        "p_repeat"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     },
     {
       "id": "ko-politeness",
@@ -31,12 +49,27 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 2,
-        "lrcProjectionHash": "sha256:762b91fe5ef76de07f6b6febab81f06583c4ba2e30ee4b6667f1894bb1aea392",
-        "lineIds": ["l_c24598906da96b00", "l_8eabff38b173740e"]
+        "contentHash": "sha256:7629e15db3bbe5ef6751400da42dd4ee47b0472d660d20333753d0cd30914f83",
+        "lineIds": [
+          "l_001",
+          "l_002"
+        ]
       },
-      "expectedBlockIds": ["b_polite_exchange", "b_request_block"],
-      "expectedPhraseIds": ["p_meet", "p_request"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_polite_exchange",
+        "b_request_block"
+      ],
+      "expectedPhraseIds": [
+        "p_meet",
+        "p_request"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     },
     {
       "id": "zh-conversational",
@@ -48,12 +81,27 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 2,
-        "lrcProjectionHash": "sha256:c85b382f0deb44563e1cf4c614f5971b56146022a8c457163890f47227195d5b",
-        "lineIds": ["l_717dc28d5c5630a1", "l_de969e771429a9f6"]
+        "contentHash": "sha256:a423a1b51340233cbc5393235ac28633900957c9a3fe304ada180b86bad0a9e9",
+        "lineIds": [
+          "l_001",
+          "l_002"
+        ]
       },
-      "expectedBlockIds": ["b_reply", "b_silence"],
-      "expectedPhraseIds": ["p_you_say", "p_i_reply"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_reply",
+        "b_silence"
+      ],
+      "expectedPhraseIds": [
+        "p_you_say",
+        "p_i_reply"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     },
     {
       "id": "en-enjambment",
@@ -65,12 +113,26 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 2,
-        "lrcProjectionHash": "sha256:fbd013480d5af6688444b5ee02d8fe7169f8a9387bb21aa420613f6a2c303580",
-        "lineIds": ["l_dd6729d66a8bf6f4", "l_2555b66844440f8e"]
+        "contentHash": "sha256:42b589aca734fbe2e963833faeb23e998509360f41056fe36ba34c12146f1819",
+        "lineIds": [
+          "l_001",
+          "l_002"
+        ]
       },
-      "expectedBlockIds": ["b_main", "b_echo"],
-      "expectedPhraseIds": ["p_kept_open"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_main",
+        "b_echo"
+      ],
+      "expectedPhraseIds": [
+        "p_kept_open"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     },
     {
       "id": "unicode-duplicate",
@@ -82,12 +144,28 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 3,
-        "lrcProjectionHash": "sha256:6977e9ba92bf2a2076cb95d16e9414495319ed0b0038bef76ed077bf76e62125",
-        "lineIds": ["l_f6960855204db522", "l_e42cab7a3a0a1d06", "l_382e4bdca7aa352e"]
+        "contentHash": "sha256:4265c5e1010f1875c286bca4fd9e6a6343c97d1872bb3ee14a24e0b7690089d6",
+        "lineIds": [
+          "l_001",
+          "l_002",
+          "l_003"
+        ]
       },
-      "expectedBlockIds": ["b_all_edge", "b_unicode"],
-      "expectedPhraseIds": ["p_unicode", "p_same"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_all_edge",
+        "b_unicode"
+      ],
+      "expectedPhraseIds": [
+        "p_unicode",
+        "p_same"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     },
     {
       "id": "same-timestamp-third-row",
@@ -99,12 +177,27 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 2,
-        "lrcProjectionHash": "sha256:b6b84f445d4264bc926b32ea88445452d2a067a861dcfa11abeccb2f397f2e8f",
-        "lineIds": ["l_bb3f29059ebbd3a8", "l_902addccea753d8f"]
+        "contentHash": "sha256:53705479f32cd51f79e972803c12432e534387a29e67cd62381d6a30c8fa5abc",
+        "lineIds": [
+          "l_001",
+          "l_002"
+        ]
       },
-      "expectedBlockIds": ["b_first", "b_second"],
-      "expectedPhraseIds": ["p_omoi", "p_yume"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_first",
+        "b_second"
+      ],
+      "expectedPhraseIds": [
+        "p_omoi",
+        "p_yume"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     },
     {
       "id": "repetition",
@@ -116,22 +209,35 @@
       "expectedStatus": "ready",
       "expectedProjection": {
         "lineCount": 9,
-        "lrcProjectionHash": "sha256:b83ba56a5249f0785c5e9ec74859f31c22ac85718f75ee807cfab769364a4f3a",
+        "contentHash": "sha256:225121414baccd834c6bf998538b13458f9ad99f63bb4d86adb8ecb4456e9c63",
         "lineIds": [
-          "l_79c9e958d5587621",
-          "l_6090d33d01c7de38",
-          "l_9bb0df02b6e7055f",
-          "l_d1caf9dbec649ef5",
-          "l_7e35c48f8fa4d296",
-          "l_240af5ae892e5f5b",
-          "l_dfa7725af6754e17",
-          "l_4be7f19fa39b5d6e",
-          "l_12e01a3ef94990fc"
+          "l_001",
+          "l_002",
+          "l_003",
+          "l_004",
+          "l_005",
+          "l_006",
+          "l_007",
+          "l_008",
+          "l_009"
         ]
       },
-      "expectedBlockIds": ["b_repeat1", "b_repeat2", "b_repeat3"],
-      "expectedPhraseIds": ["p_dawn_song", "p_same_promise"],
-      "mustNotChange": ["source text", "timestamps", "line order", "LRC translation rows", "romaji/furigana display"]
+      "expectedBlockIds": [
+        "b_repeat1",
+        "b_repeat2",
+        "b_repeat3"
+      ],
+      "expectedPhraseIds": [
+        "p_dawn_song",
+        "p_same_promise"
+      ],
+      "mustNotChange": [
+        "source text",
+        "timestamps",
+        "line order",
+        "LRC translation rows",
+        "romaji/furigana display"
+      ]
     }
   ],
   "statuses": {
@@ -140,6 +246,7 @@
     "invalid": [
       "invalid/malformed.json",
       "invalid/schema-version.json",
+      "invalid/schema-version-v2.json",
       "invalid/html-text.json",
       "invalid/references.json",
       "invalid/third-row-duplicate.json"

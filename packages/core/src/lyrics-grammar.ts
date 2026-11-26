@@ -1,16 +1,16 @@
 /**
- * Lyrics Grammar Sidecar v2 的跨层契约。
+ * Lyrics Grammar Sidecar v3 的跨层契约。
  *
- * 本文件是 Schema、行身份、投影 hash、canonical occurrence 与组合语义的唯一
- * 来源。reader 只接受 Schema v2；renderer 只消费这里导出的类型。
+ * 本文件是 Schema v3、纯正文身份（无时间轴、无文件名/songId）、contentHash 与
+ * 有序文本锚定的唯一来源。reader 只接受 Schema v3；renderer 只消费这里导出的类型。
  */
 
 import { classifyTimedLyricLines } from './lyric-text.js';
 
 export const LYRICS_GRAMMAR_ANALYSIS_SCHEMA = 'sakurauta.lyrics-grammar-analysis';
-export const LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION = 2 as const;
-export const LYRICS_GRAMMAR_PROJECTION_VERSION = 'sakurauta-lrc-text-projection-v1';
-export const LYRICS_GRAMMAR_LINE_ID_VERSION = 'sakurauta-lyric-line-id-v1';
+export const LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION = 3 as const;
+export const LYRICS_GRAMMAR_PROJECTION_VERSION = 'sakurauta-lrc-content-projection-v3';
+export const LYRICS_GRAMMAR_LINE_ID_VERSION = 'sakurauta-lyric-line-id-v3';
 export const LYRICS_GRAMMAR_FINGERPRINT_VERSION = 'sakurauta-lyric-text-fingerprint-v1';
 export const LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS = 8;
 
@@ -33,17 +33,21 @@ export interface GrammarSourceSegment {
   text: string;
 }
 
-export interface GrammarAnalysisLineV2 {
+/** Schema v3 磁盘行（不含时间轴字段）。 */
+export interface GrammarAnalysisLineV3 {
   lineId: string;
   sourceOrder: number;
-  timeMs: number;
-  endTimeMs?: number | null;
   text: string;
   fingerprint: string;
   role: 'text';
   language: string;
   languageSpans?: GrammarLanguageSpan[];
 }
+
+/** 运行态补水后的歌词行（由主进程在内存中从 LRC 注入 timeMs）。 */
+export type HydratedGrammarAnalysisLineV3 = GrammarAnalysisLineV3 & {
+  timeMs: number;
+};
 
 export interface GrammarRepetitionOccurrence {
   occurrenceId: string;
@@ -85,17 +89,22 @@ export interface GrammarBlockMeaning {
   parts: GrammarMeaningPart[];
 }
 
-export interface GrammarBlockV2 {
+/** Schema v3 磁盘块（不含起止时间字段）。 */
+export interface GrammarBlockV3 {
   blockId: string;
   lineIds: string[];
-  startTimeMs: number;
-  endTimeMs: number;
   meaning: GrammarBlockMeaning;
   register?: string;
   labels: GrammarLabel[];
   confidence: number;
   notes?: string;
 }
+
+/** 运行态补水后的学习块（由主进程在内存中从 LRC 注入起止时间）。 */
+export type HydratedGrammarBlockV3 = GrammarBlockV3 & {
+  startTimeMs: number;
+  endTimeMs: number;
+};
 
 export type GrammarPhraseKind = 'token' | 'phrase' | 'clause' | 'sentence' | 'discourse';
 
@@ -116,7 +125,7 @@ export interface GrammarPhraseOccurrence {
   semanticOverride?: GrammarPhraseOverride;
 }
 
-export interface GrammarPhraseV2 {
+export interface GrammarPhraseV3 {
   phraseId: string;
   kind: GrammarPhraseKind;
   surface: string;
@@ -130,7 +139,7 @@ export interface GrammarPhraseV2 {
   occurrences: GrammarPhraseOccurrence[];
 }
 
-export interface GrammarRelationV2 {
+export interface GrammarRelationV3 {
   relationId: string;
   fromPhraseId: string;
   toPhraseId: string;
@@ -140,15 +149,15 @@ export interface GrammarRelationV2 {
   confidence: number;
 }
 
-export interface GrammarScopeV2 {
+export interface GrammarScopeV3 {
   blockIds: string[];
   phraseId?: string;
   occurrenceIds?: string[];
 }
 
-export interface GrammarNoteV2 {
+export interface GrammarNoteV3 {
   noteId: string;
-  scope: GrammarScopeV2;
+  scope: GrammarScopeV3;
   explanation: string;
   labels: GrammarLabel[];
   confidence: number;
@@ -156,36 +165,41 @@ export interface GrammarNoteV2 {
 
 export type GrammarUncertaintyKind = 'ambiguity' | 'translation' | 'syntax' | 'register' | 'cultural' | 'other';
 
-export interface GrammarUncertaintyV2 {
+export interface GrammarUncertaintyV3 {
   uncertaintyId: string;
-  scope: GrammarScopeV2;
+  scope: GrammarScopeV3;
   kind: GrammarUncertaintyKind;
   message: string;
   alternatives: string[];
   confidence?: number;
 }
 
-export interface GrammarAnalysisV2 {
+/** Schema v3 磁盘数据结构（无时间轴、无 lrcFile / songId）。 */
+export interface GrammarAnalysisV3 {
   schema: typeof LYRICS_GRAMMAR_ANALYSIS_SCHEMA;
   schemaVersion: typeof LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION;
   source: {
-    lrcFile: string;
-    songId: string;
     sourceLanguages: string[];
     lineCount: number;
-    lrcProjectionHash: string;
+    contentHash: string;
   };
-  lines: GrammarAnalysisLineV2[];
+  lines: GrammarAnalysisLineV3[];
   repetitionGroups: GrammarRepetitionGroup[];
   meaningUnits: GrammarMeaningUnit[];
-  blocks: GrammarBlockV2[];
-  phrases: GrammarPhraseV2[];
-  relations: GrammarRelationV2[];
-  grammarNotes: GrammarNoteV2[];
-  uncertainties: GrammarUncertaintyV2[];
+  blocks: GrammarBlockV3[];
+  phrases: GrammarPhraseV3[];
+  relations: GrammarRelationV3[];
+  grammarNotes: GrammarNoteV3[];
+  uncertainties: GrammarUncertaintyV3[];
   extensions: Record<string, unknown> & {
     learnerLanguage: string;
   };
+}
+
+/** 主进程按当前 LRC 锚定并补水后的运行态分析对象（供 IPC / renderer 消费）。 */
+export interface HydratedGrammarAnalysisV3 extends Omit<GrammarAnalysisV3, 'lines' | 'blocks'> {
+  lines: HydratedGrammarAnalysisLineV3[];
+  blocks: HydratedGrammarBlockV3[];
 }
 
 export interface GrammarLineInput {
@@ -200,17 +214,15 @@ export interface GrammarProjectionLine {
   text: string;
   fingerprint: string;
   role: 'text';
-  sameTimestampOrdinal: number;
 }
 
-export interface GrammarSourceProjection {
-  songId: string;
+export interface GrammarContentProjection {
   lineCount: number;
-  lrcProjectionHash: string;
+  contentHash: string;
   lines: GrammarProjectionLine[];
 }
 
-export type GrammarAlignment = 'exact' | 'retimed' | 'partial';
+export type GrammarAlignment = 'full' | 'partial';
 
 export interface GrammarAnalysisValidationOptions {
   /**
@@ -238,11 +250,14 @@ export type GrammarSidecarInvalidCode =
 export type GrammarSidecarResult =
   | {
       status: 'ready';
-      projectionHash: string;
+      contentHash: string;
       alignment: GrammarAlignment;
-      analysis: GrammarAnalysisV2;
+      matchedLineCount: number;
+      totalLineCount: number;
+      unmatchedLineCount: number;
+      analysis: HydratedGrammarAnalysisV3;
     }
-  | { status: 'missing'; projectionHash: string }
+  | { status: 'missing'; contentHash: string }
   | { status: 'unsupported'; reason: 'video' | 'non-lrc' | 'remote' }
   | { status: 'invalid'; code: GrammarSidecarInvalidCode; message: string }
   | { status: 'unmatched'; expected: string; actual: string };
@@ -266,15 +281,15 @@ const UNICODE_LETTER_PATTERN = /^\p{L}$/u;
 const MAX_CONTENT_GUARD_DEPTH = 64;
 
 /**
- * v2 的规范 JSON Schema。读取器执行这份对象，不另写结构字段清单。
+ * v3 的规范 JSON Schema。读取器执行这份对象，不另写结构字段清单。
  * 只支持本协议实际使用的 JSON Schema 子集；遇到未知关键字 fail closed。
  */
 export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknown>> = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
-  $id: 'https://sakurauta.app/schemas/lyrics-grammar-sidecar/v2.json',
-  title: 'SakuraUta Lyrics Grammar Analysis Sidecar v2',
+  $id: 'https://sakurauta.app/schemas/lyrics-grammar-sidecar/v3.json',
+  title: 'Lyrics Grammar Analysis Sidecar v3',
   description:
-    'A v2-only, read-only grammar analysis sidecar with canonical entities, exact occurrences, and composed block meaning.',
+    'A timestamp-free, content-only grammar analysis sidecar with canonical entities, exact occurrences, and composed block meaning.',
   type: 'object',
   additionalProperties: false,
   required: [
@@ -297,17 +312,15 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
     source: {
       type: 'object',
       additionalProperties: false,
-      required: ['lrcFile', 'songId', 'sourceLanguages', 'lineCount', 'lrcProjectionHash'],
+      required: ['sourceLanguages', 'lineCount', 'contentHash'],
       properties: {
-        lrcFile: { type: 'string', minLength: 1, maxLength: 255 },
-        songId: { type: 'string', minLength: 1 },
         sourceLanguages: {
           type: 'array',
           minItems: 1,
           items: { type: 'string', pattern: SOURCE_LANGUAGE_PATTERN.source }
         },
         lineCount: { type: 'integer', minimum: 1 },
-        lrcProjectionHash: { $ref: '#/$defs/hash' }
+        contentHash: { $ref: '#/$defs/hash' }
       }
     },
     lines: { type: 'array', minItems: 1, items: { $ref: '#/$defs/line' } },
@@ -353,12 +366,10 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
     line: {
       type: 'object',
       additionalProperties: false,
-      required: ['lineId', 'sourceOrder', 'timeMs', 'text', 'fingerprint', 'role', 'language'],
+      required: ['lineId', 'sourceOrder', 'text', 'fingerprint', 'role', 'language'],
       properties: {
         lineId: { $ref: '#/$defs/id' },
         sourceOrder: { type: 'integer', minimum: 0 },
-        timeMs: { type: 'integer', minimum: 0 },
-        endTimeMs: { type: ['integer', 'null'], minimum: 0 },
         text: { type: 'string', minLength: 1 },
         fingerprint: { $ref: '#/$defs/hash' },
         role: { const: 'text' },
@@ -481,7 +492,7 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
     block: {
       type: 'object',
       additionalProperties: false,
-      required: ['blockId', 'lineIds', 'startTimeMs', 'endTimeMs', 'meaning', 'labels', 'confidence'],
+      required: ['blockId', 'lineIds', 'meaning', 'labels', 'confidence'],
       properties: {
         blockId: { $ref: '#/$defs/id' },
         lineIds: {
@@ -489,8 +500,6 @@ export const LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA: Readonly<Record<string, unknow
           minItems: 1,
           items: { $ref: '#/$defs/id' }
         },
-        startTimeMs: { type: 'integer', minimum: 0 },
-        endTimeMs: { type: 'integer', minimum: 0 },
         meaning: { $ref: '#/$defs/blockMeaning' },
         register: { type: 'string', maxLength: 80 },
         labels: { type: 'array', items: { $ref: '#/$defs/label' } },
@@ -619,8 +628,8 @@ const INVALID_MESSAGES: Record<GrammarSidecarInvalidCode, string> = {
   'sidecar-symlink': '语法分析文件不能是符号链接',
   'sidecar-escaped': '语法分析文件必须与歌词文件位于同一目录',
   'json-parse': '语法分析文件不是有效的 JSON',
-  'unsupported-schema-version': '语法分析文件是旧版 v1，请重新生成 Schema v2 文件。',
-  'schema-invalid': '语法分析文件不符合 Schema v2',
+  'unsupported-schema-version': '语法分析文件不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。',
+  'schema-invalid': '语法分析文件不符合 Schema v3',
   'source-mismatch': '语法分析文件与当前歌曲不匹配',
   'reference-invalid': '语法分析文件包含无效的行、occurrence 或引用'
 };
@@ -650,76 +659,51 @@ export async function grammarLineFingerprint(text: string): Promise<string> {
   return `sha256:${await sha256Hex(`${LYRICS_GRAMMAR_FINGERPRINT_VERSION}\n${text.normalize('NFC')}`)}`;
 }
 
-export async function grammarLineId(input: {
-  songId: string;
-  timeMs: number;
-  sameTimestampOrdinal: number;
-  text: string;
-}): Promise<string> {
+/** 1-based 补零顺序行 ID（`l_001`, `l_002`, ...）。 */
+export function grammarLineId(sourceOrder: number): string {
+  return `l_${String(sourceOrder + 1).padStart(3, '0')}`;
+}
+
+export async function computeGrammarContentHash(texts: readonly string[]): Promise<string> {
   const payload = [
-    LYRICS_GRAMMAR_LINE_ID_VERSION,
-    input.songId,
-    String(input.timeMs),
-    String(input.sameTimestampOrdinal),
-    'text',
-    input.text.normalize('NFC')
+    LYRICS_GRAMMAR_PROJECTION_VERSION,
+    String(texts.length),
+    ...texts.map((text) => text.normalize('NFC'))
   ].join('\n');
-  const hash = await sha256Hex(payload);
-  return `l_${hash.slice(0, 16)}`;
+  return `sha256:${await sha256Hex(payload)}`;
 }
 
 /**
- * 从 LRC 解析结果建立只含正文行的规范投影。
+ * 从已按 ADR-0017 过滤的 LRC 解析行建立纯正文规范投影（无 songId/文件名依赖）。
  *
  * 输入保持解析器的物理文件顺序；同时间戳第 1 条为正文、其余为译文（core 的
- * `classifyTimedLyricLines`）。空文本行不进入投影。不能按时间戳重排：sidecar
- * 的 `sourceOrder` 与生成器都以 LRC 文件顺序为准；交换两行会让精确 hash 失配，
- * 由读取端按正文重锚。
+ * `classifyTimedLyricLines`）。空文本行不进入投影。
  */
-export async function buildLrcTextProjection(input: {
-  songId: string;
-  lines: readonly GrammarLineInput[];
-}): Promise<GrammarSourceProjection> {
-  const ordered = input.lines.filter((line) => line.rawText.trim().length > 0);
+export async function buildLrcContentProjection(
+  linesInput: readonly GrammarLineInput[]
+): Promise<GrammarContentProjection> {
+  const ordered = linesInput.filter((line) => line.rawText.trim().length > 0);
   const textLines = classifyTimedLyricLines(ordered).text;
-  const ordinalByTime = new Map<number, number>();
   const lines: GrammarProjectionLine[] = [];
 
   for (const line of textLines) {
+    const sourceOrder = lines.length;
     const timeMs = Math.max(0, Math.round(line.time * 1000));
-    const sameTimestampOrdinal = ordinalByTime.get(timeMs) ?? 0;
-    ordinalByTime.set(timeMs, sameTimestampOrdinal + 1);
-    const [lineId, fingerprint] = await Promise.all([
-      grammarLineId({
-        songId: input.songId,
-        timeMs,
-        sameTimestampOrdinal,
-        text: line.rawText
-      }),
-      grammarLineFingerprint(line.rawText)
-    ]);
+    const lineId = grammarLineId(sourceOrder);
+    const fingerprint = await grammarLineFingerprint(line.rawText);
     lines.push({
       lineId,
-      sourceOrder: lines.length,
+      sourceOrder,
       timeMs,
       text: line.rawText,
       fingerprint,
-      role: 'text',
-      sameTimestampOrdinal
+      role: 'text'
     });
   }
 
-  const hashPayload = [
-    LYRICS_GRAMMAR_PROJECTION_VERSION,
-    input.songId,
-    String(lines.length),
-    ...lines.map((line) => `${line.timeMs}\0${line.sameTimestampOrdinal}\0${line.text.normalize('NFC')}`)
-  ].join('\n');
-
   return {
-    songId: input.songId,
     lineCount: lines.length,
-    lrcProjectionHash: `sha256:${await sha256Hex(hashPayload)}`,
+    contentHash: await computeGrammarContentHash(lines.map((line) => line.text)),
     lines
   };
 }
@@ -915,18 +899,6 @@ function validateSchemaValue(
   }
 }
 
-function isValidSourceBasename(value: string): boolean {
-  return (
-    value !== '.' &&
-    value !== '..' &&
-    !value.includes('/') &&
-    !value.includes('\\') &&
-    !value.includes('\0') &&
-    !WINDOWS_ABSOLUTE_PATH_PATTERN.test(value) &&
-    !FILE_URI_PATTERN.test(value)
-  );
-}
-
 interface ContentGuardEntries {
   strings: Array<{ path: string; text: string }>;
   keys: Array<{ path: string; key: string }>;
@@ -992,9 +964,6 @@ function collectContentGuards(value: Record<string, unknown>, issues: SchemaIssu
     ) {
       issues.push(schemaIssue(entry.path, 'html'));
     }
-    if (entry.path.endsWith('.lrcFile') && (entry.text.includes('/') || entry.text.includes('\\'))) {
-      issues.push(schemaIssue(entry.path, 'basename'));
-    }
     const pathish = /path|file/iu.test(entry.path);
     if (
       WINDOWS_ABSOLUTE_PATH_PATTERN.test(entry.text) ||
@@ -1014,7 +983,7 @@ function collectContentGuards(value: Record<string, unknown>, issues: SchemaIssu
   }
 }
 
-function learnerTextEntries(value: GrammarAnalysisV2): Array<{ path: string; text: string; kind: string }> {
+function learnerTextEntries(value: GrammarAnalysisV3): Array<{ path: string; text: string; kind: string }> {
   const entries: Array<{ path: string; text: string; kind: string }> = [];
   const add = (path: string, text: string | undefined, kind: string): void => {
     if (text !== undefined) {
@@ -1086,7 +1055,7 @@ function learnerTextEntries(value: GrammarAnalysisV2): Array<{ path: string; tex
   return entries;
 }
 
-function validateLearnerLanguage(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+function validateLearnerLanguage(value: GrammarAnalysisV3, issues: SchemaIssue[]): void {
   const learnerLanguage = value.extensions.learnerLanguage.toLowerCase();
   const learnerLanguagePrefix = learnerLanguage.split('-', 1)[0];
   const requiresCjk = CJK_LEARNER_LANGUAGE_PREFIXES.has(learnerLanguagePrefix);
@@ -1107,7 +1076,7 @@ function validateLearnerLanguage(value: GrammarAnalysisV2, issues: SchemaIssue[]
   }
 }
 
-function validateGlobalIds(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+function validateGlobalIds(value: GrammarAnalysisV3, issues: SchemaIssue[]): void {
   const seen = new Map<string, string>();
   const register = (entityId: string, path: string, owner: string): void => {
     const previous = seen.get(entityId);
@@ -1162,8 +1131,8 @@ function validateGlobalIds(value: GrammarAnalysisV2, issues: SchemaIssue[]): voi
 }
 
 function buildBlockView(
-  block: GrammarBlockV2,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>
+  block: GrammarBlockV3,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>
 ): BlockView | null {
   const lineIds = block.lineIds.filter((lineId) => linesById.has(lineId));
   if (lineIds.length !== block.lineIds.length) {
@@ -1206,7 +1175,7 @@ function resolveSegmentRange(
   segments: readonly GrammarSourceSegment[],
   blockId: string,
   view: BlockView,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>,
   path: string,
   issues: SchemaIssue[]
 ): OccurrenceRange | null {
@@ -1293,7 +1262,7 @@ function resolveSegmentRange(
 function occurrenceRange(
   occurrence: { blockId: string; sourceSegments: GrammarSourceSegment[] },
   view: BlockView,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>,
   path: string,
   issues: SchemaIssue[]
 ): OccurrenceRange | null {
@@ -1312,34 +1281,26 @@ function occurrenceRange(
 }
 
 function validateSourceAndLines(
-  value: GrammarAnalysisV2,
+  value: GrammarAnalysisV3,
   issues: SchemaIssue[]
-): ReadonlyMap<string, GrammarAnalysisLineV2> {
-  if (!isValidSourceBasename(value.source.lrcFile)) {
-    issues.push(schemaIssue('$.source.lrcFile', 'basename'));
-  }
+): ReadonlyMap<string, GrammarAnalysisLineV3> {
   if (hasDuplicates(value.source.sourceLanguages)) {
     issues.push(schemaIssue('$.source.sourceLanguages', 'unique'));
-  }
-  if (!value.source.songId.trim()) {
-    issues.push(schemaIssue('$.source.songId', 'blank'));
   }
   if (value.source.lineCount !== value.lines.length) {
     issues.push(schemaIssue('$.source.lineCount', 'line-count-mismatch'));
   }
 
   const languageSet = new Set(value.source.sourceLanguages);
-  const linesById = new Map<string, GrammarAnalysisLineV2>();
+  const linesById = new Map<string, GrammarAnalysisLineV3>();
   const sourceOrders: number[] = [];
-  const times = new Set<number>();
   value.lines.forEach((line, index) => {
     const path = `$.lines[${index}]`;
     linesById.set(line.lineId, line);
     sourceOrders.push(line.sourceOrder);
-    if (times.has(line.timeMs)) {
-      issues.push(schemaIssue(`${path}.timeMs`, 'duplicate-timestamp'));
+    if (line.lineId !== grammarLineId(line.sourceOrder)) {
+      issues.push(schemaIssue(`${path}.lineId`, 'non-canonical-line-id'));
     }
-    times.add(line.timeMs);
     if (!languageSet.has(line.language)) {
       issues.push(schemaIssue(`${path}.language`, 'unknown-language'));
     }
@@ -1365,20 +1326,20 @@ function validateSourceAndLines(
   return linesById;
 }
 
-function isMetadataBlock(block: GrammarBlockV2): boolean {
+function isMetadataBlock(block: GrammarBlockV3): boolean {
   return block.labels.some((label) => label.namespace === 'discourse' && label.key === 'metadata');
 }
 
 function validateBlocks(
-  value: GrammarAnalysisV2,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  value: GrammarAnalysisV3,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>,
   options: GrammarAnalysisValidationOptions,
   issues: SchemaIssue[]
 ): {
-  blocksById: ReadonlyMap<string, GrammarBlockV2>;
+  blocksById: ReadonlyMap<string, GrammarBlockV3>;
   views: ReadonlyMap<string, BlockView>;
 } {
-  const blocksById = new Map<string, GrammarBlockV2>();
+  const blocksById = new Map<string, GrammarBlockV3>();
   const views = new Map<string, BlockView>();
   const coveredLineIds = new Set<string>();
 
@@ -1388,7 +1349,7 @@ function validateBlocks(
     if (hasDuplicates(block.lineIds)) {
       issues.push(schemaIssue(`${path}.lineIds`, 'duplicate-block-line'));
     }
-    const resolvedLines: GrammarAnalysisLineV2[] = [];
+    const resolvedLines: GrammarAnalysisLineV3[] = [];
     block.lineIds.forEach((lineId, lineIndex) => {
       const line = linesById.get(lineId);
       if (!line) {
@@ -1401,12 +1362,6 @@ function validateBlocks(
     const sourceOrders = resolvedLines.map((line) => line.sourceOrder);
     if (sourceOrders.some((sourceOrder, lineIndex) => lineIndex > 0 && sourceOrder < sourceOrders[lineIndex - 1])) {
       issues.push(schemaIssue(`${path}.lineIds`, 'non-monotonic-block'));
-    }
-    if (block.endTimeMs < block.startTimeMs) {
-      issues.push(schemaIssue(path, 'invalid-time-range'));
-    }
-    if (resolvedLines.some((line) => line.timeMs < block.startTimeMs || line.timeMs > block.endTimeMs)) {
-      issues.push(schemaIssue(path, 'block-time-coverage'));
     }
     if (resolvedLines.length === block.lineIds.length) {
       const view = buildBlockView(block, linesById);
@@ -1428,7 +1383,7 @@ function validateBlocks(
   return { blocksById, views };
 }
 
-function validateOverrideRules(value: GrammarAnalysisV2, issues: SchemaIssue[]): void {
+function validateOverrideRules(value: GrammarAnalysisV3, issues: SchemaIssue[]): void {
   value.meaningUnits.forEach((unit, unitIndex) => {
     unit.occurrences.forEach((occurrence, occurrenceIndex) => {
       const override = occurrence.semanticOverride;
@@ -1459,10 +1414,10 @@ function validateOverrideRules(value: GrammarAnalysisV2, issues: SchemaIssue[]):
 }
 
 function validateRepetitions(
-  value: GrammarAnalysisV2,
-  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  value: GrammarAnalysisV3,
+  blocksById: ReadonlyMap<string, GrammarBlockV3>,
   views: ReadonlyMap<string, BlockView>,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>,
   issues: SchemaIssue[]
 ): ReadonlyMap<string, ReadonlyMap<string, OccurrenceRange>> {
   const result = new Map<string, ReadonlyMap<string, OccurrenceRange>>();
@@ -1517,10 +1472,10 @@ function validateRepetitions(
 }
 
 function validateMeaningUnits(
-  value: GrammarAnalysisV2,
-  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  value: GrammarAnalysisV3,
+  blocksById: ReadonlyMap<string, GrammarBlockV3>,
   views: ReadonlyMap<string, BlockView>,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>,
   issues: SchemaIssue[]
 ): {
   unitsById: ReadonlyMap<string, GrammarMeaningUnit>;
@@ -1555,16 +1510,16 @@ function validateMeaningUnits(
 }
 
 function validatePhrases(
-  value: GrammarAnalysisV2,
-  blocksById: ReadonlyMap<string, GrammarBlockV2>,
+  value: GrammarAnalysisV3,
+  blocksById: ReadonlyMap<string, GrammarBlockV3>,
   views: ReadonlyMap<string, BlockView>,
-  linesById: ReadonlyMap<string, GrammarAnalysisLineV2>,
+  linesById: ReadonlyMap<string, GrammarAnalysisLineV3>,
   issues: SchemaIssue[]
 ): {
-  phrasesById: ReadonlyMap<string, GrammarPhraseV2>;
+  phrasesById: ReadonlyMap<string, GrammarPhraseV3>;
   rangesById: ReadonlyMap<string, OccurrenceRange>;
 } {
-  const phrasesById = new Map<string, GrammarPhraseV2>();
+  const phrasesById = new Map<string, GrammarPhraseV3>();
   const rangesById = new Map<string, OccurrenceRange>();
   value.phrases.forEach((phrase, phraseIndex) => {
     const path = `$.phrases[${phraseIndex}]`;
@@ -1595,7 +1550,7 @@ function validatePhrases(
 }
 
 function validateBlockMeanings(
-  value: GrammarAnalysisV2,
+  value: GrammarAnalysisV3,
   views: ReadonlyMap<string, BlockView>,
   meaningRanges: ReadonlyMap<string, OccurrenceRange>,
   issues: SchemaIssue[]
@@ -1637,8 +1592,8 @@ function validateBlockMeanings(
 }
 
 function validateRelations(
-  value: GrammarAnalysisV2,
-  phrasesById: ReadonlyMap<string, GrammarPhraseV2>,
+  value: GrammarAnalysisV3,
+  phrasesById: ReadonlyMap<string, GrammarPhraseV3>,
   issues: SchemaIssue[]
 ): void {
   value.relations.forEach((relation, index) => {
@@ -1656,10 +1611,10 @@ function validateRelations(
 }
 
 function validateScope(
-  scope: GrammarScopeV2,
+  scope: GrammarScopeV3,
   path: string,
-  blocksById: ReadonlyMap<string, GrammarBlockV2>,
-  phrasesById: ReadonlyMap<string, GrammarPhraseV2>,
+  blocksById: ReadonlyMap<string, GrammarBlockV3>,
+  phrasesById: ReadonlyMap<string, GrammarPhraseV3>,
   issues: SchemaIssue[]
 ): void {
   if (hasDuplicates(scope.blockIds)) {
@@ -1714,9 +1669,9 @@ function validateScope(
 }
 
 function validateScopes(
-  value: GrammarAnalysisV2,
-  blocksById: ReadonlyMap<string, GrammarBlockV2>,
-  phrasesById: ReadonlyMap<string, GrammarPhraseV2>,
+  value: GrammarAnalysisV3,
+  blocksById: ReadonlyMap<string, GrammarBlockV3>,
+  phrasesById: ReadonlyMap<string, GrammarPhraseV3>,
   issues: SchemaIssue[]
 ): void {
   value.grammarNotes.forEach((note, index) => {
@@ -1780,8 +1735,8 @@ function validateSharedOccurrences(
   }
 }
 
-function validateV2Semantics(
-  value: GrammarAnalysisV2,
+function validateV3Semantics(
+  value: GrammarAnalysisV3,
   issues: SchemaIssue[],
   options: GrammarAnalysisValidationOptions
 ): void {
@@ -1807,114 +1762,50 @@ function validateV2Semantics(
   validateSharedOccurrences(repetitionRanges, new Map([...phraseRanges, ...meaningRanges]), ownerCollections, issues);
 }
 
-export type GrammarSchemaValidationResult = { ok: true; value: GrammarAnalysisV2 } | { ok: false; issue: SchemaIssue };
+export type GrammarSchemaValidationResult = { ok: true; value: GrammarAnalysisV3 } | { ok: false; issue: SchemaIssue };
 
-export function validateGrammarAnalysisV2(
+export function validateGrammarAnalysisV3(
   value: unknown,
   options: GrammarAnalysisValidationOptions = {}
 ): GrammarSchemaValidationResult {
-  if (isRecord(value) && value.schemaVersion === 1) {
+  if (isRecord(value) && (value.schemaVersion === 1 || value.schemaVersion === 2)) {
     return { ok: false, issue: schemaIssue('$.schemaVersion', 'unsupported-schema-version') };
   }
 
   const issues: SchemaIssue[] = [];
   validateSchemaValue(value, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA, '$', issues);
   if (issues.length === 0) {
-    validateV2Semantics(value as GrammarAnalysisV2, issues, options);
+    validateV3Semantics(value as GrammarAnalysisV3, issues, options);
   }
-  return issues.length === 0 ? { ok: true, value: value as GrammarAnalysisV2 } : { ok: false, issue: issues[0] };
+  return issues.length === 0 ? { ok: true, value: value as GrammarAnalysisV3 } : { ok: false, issue: issues[0] };
 }
 
-export type GrammarProjectionValidationResult =
-  | { status: 'ready' }
-  | { status: 'stale'; expected: string; actual: string }
-  | { status: 'invalid'; code: 'source-mismatch' | 'reference-invalid' };
-
-/**
- * 将 v2 analysis 与当前 LRC 原文投影逐项对齐。
- * 先比较 projection hash；hash 不同只返回 `stale`，之后才检查引用与 Unicode 范围。
- */
-export async function validateGrammarAnalysisAgainstProjection(
-  input: {
-    analysis: GrammarAnalysisV2;
-    projection: GrammarSourceProjection;
-    lrcFile: string;
-  },
-  options: GrammarAnalysisValidationOptions = {}
-): Promise<GrammarProjectionValidationResult> {
-  const { analysis, projection } = input;
-
-  if (!isValidSourceBasename(analysis.source.lrcFile)) {
-    return { status: 'invalid', code: 'source-mismatch' };
-  }
-
-  if (analysis.source.lrcProjectionHash !== projection.lrcProjectionHash) {
-    return {
-      status: 'stale',
-      expected: analysis.source.lrcProjectionHash,
-      actual: projection.lrcProjectionHash
-    };
-  }
-
-  if (
-    analysis.source.songId !== projection.songId ||
-    analysis.source.lrcFile !== input.lrcFile ||
-    analysis.source.lineCount !== projection.lineCount ||
-    analysis.lines.length !== projection.lineCount
-  ) {
-    return { status: 'invalid', code: 'source-mismatch' };
-  }
-
-  const structural = validateGrammarAnalysisV2(analysis, options);
-  if (!structural.ok) {
-    return { status: 'invalid', code: 'reference-invalid' };
-  }
-
-  const projectionById = new Map(projection.lines.map((line) => [line.lineId, line]));
-  const analysisLinesById = new Map<string, GrammarAnalysisLineV2>();
-  for (const line of analysis.lines) {
-    const expected = projectionById.get(line.lineId);
-    if (!expected) {
-      return { status: 'invalid', code: 'reference-invalid' };
+export type GrammarAnchorResult =
+  | {
+      status: 'ready';
+      alignment: GrammarAlignment;
+      contentHash: string;
+      matchedLineCount: number;
+      totalLineCount: number;
+      unmatchedLineCount: number;
+      analysis: HydratedGrammarAnalysisV3;
     }
-    const fingerprint = await grammarLineFingerprint(line.text);
-    if (
-      line.sourceOrder !== expected.sourceOrder ||
-      line.timeMs !== expected.timeMs ||
-      line.text !== expected.text ||
-      line.fingerprint !== expected.fingerprint ||
-      line.fingerprint !== fingerprint ||
-      line.role !== 'text'
-    ) {
-      return { status: 'invalid', code: 'reference-invalid' };
-    }
-    analysisLinesById.set(line.lineId, line);
-  }
-  if ([...projectionById.keys()].some((lineId) => !analysisLinesById.has(lineId))) {
-    return { status: 'invalid', code: 'reference-invalid' };
-  }
-
-  return { status: 'ready' };
-}
-
-export type GrammarReanchorResult =
-  | { status: 'ready'; alignment: 'retimed' | 'partial'; analysis: GrammarAnalysisV2 }
   | { status: 'unmatched'; expected: string; actual: string }
   | { status: 'invalid'; code: 'source-mismatch' | 'reference-invalid' };
 
-interface ReanchorLineMap {
+interface AnchorLineMap {
   oldToCurrent: Map<string, GrammarProjectionLine>;
-  currentToOld: Map<string, GrammarAnalysisLineV2>;
+  currentToOld: Map<string, GrammarAnalysisLineV3>;
 }
 
 const MAX_REANCHOR_LCS_CELLS = 4_000_000;
 
 function mapGrammarLinesToProjection(
-  analysis: GrammarAnalysisV2,
-  projection: GrammarSourceProjection
-): { mapping: ReanchorLineMap; unmatched: Set<string> } {
+  analysis: GrammarAnalysisV3,
+  projection: GrammarContentProjection
+): { mapping: AnchorLineMap; unmatched: Set<string> } {
   const oldToCurrent = new Map<string, GrammarProjectionLine>();
-  const currentToOld = new Map<string, GrammarAnalysisLineV2>();
+  const currentToOld = new Map<string, GrammarAnalysisLineV3>();
   const unmatched = new Set<string>();
   const orderedAnalysisLines = [...analysis.lines].sort((left, right) => left.sourceOrder - right.sourceOrder);
   const analysisTexts = orderedAnalysisLines.map((line) => line.text.normalize('NFC'));
@@ -2007,37 +1898,24 @@ function remapGrammarSegments(
   return remapped;
 }
 
-function retimedLineEnd(line: GrammarAnalysisLineV2, current: GrammarProjectionLine): number | undefined {
-  if (line.endTimeMs === undefined || line.endTimeMs === null) {
-    return undefined;
-  }
-  const next = line.endTimeMs + (current.timeMs - line.timeMs);
-  return next >= current.timeMs ? next : undefined;
-}
-
-function buildReanchoredAnalysis(input: {
-  analysis: GrammarAnalysisV2;
-  projection: GrammarSourceProjection;
-  lrcFile: string;
-  mapping: ReanchorLineMap;
-}): GrammarAnalysisV2 {
-  const { analysis, projection, lrcFile, mapping } = input;
+function hydrateAnalysisWithProjection(
+  analysis: GrammarAnalysisV3,
+  projection: GrammarContentProjection,
+  mapping: AnchorLineMap
+): { diskShape: GrammarAnalysisV3; hydrated: HydratedGrammarAnalysisV3 } {
   const primaryLanguage = analysis.source.sourceLanguages[0] ?? 'und';
   const lineMap = mapping.oldToCurrent;
 
-  const lines: GrammarAnalysisLineV2[] = projection.lines.map((current) => {
+  const diskLines: GrammarAnalysisLineV3[] = projection.lines.map((current) => {
     const old = mapping.currentToOld.get(current.lineId);
     const sameCodePointLength = old ? codePointLength(old.text) === codePointLength(current.text) : false;
-    const retimedEnd = old ? retimedLineEnd(old, current) : undefined;
     return {
       lineId: current.lineId,
       sourceOrder: current.sourceOrder,
-      timeMs: current.timeMs,
       text: current.text,
       fingerprint: current.fingerprint,
       role: 'text',
       language: old?.language ?? primaryLanguage,
-      ...(retimedEnd === undefined ? {} : { endTimeMs: retimedEnd }),
       ...(sameCodePointLength && old?.languageSpans ? { languageSpans: old.languageSpans } : {})
     };
   });
@@ -2091,7 +1969,7 @@ function buildReanchoredAnalysis(input: {
     }
   }
 
-  const phrases: GrammarPhraseV2[] = [];
+  const phrases: GrammarPhraseV3[] = [];
   const keptPhraseOccurrenceIds = new Set<string>();
   for (const phrase of analysis.phrases) {
     const occurrences: GrammarPhraseOccurrence[] = [];
@@ -2129,25 +2007,40 @@ function buildReanchoredAnalysis(input: {
     }
   }
 
-  const blocks: GrammarBlockV2[] = keptBlocks.map((block) => {
-    const lineIds = block.lineIds.map((lineId) => lineMap.get(lineId)!.lineId);
-    const times = lineIds.map((lineId) => currentLineById.get(lineId)!.timeMs);
+  const sortedKeptBlocks = [...keptBlocks].sort((left, right) => {
+    const leftOrder = lineMap.get(left.lineIds[0])?.sourceOrder ?? 0;
+    const rightOrder = lineMap.get(right.lineIds[0])?.sourceOrder ?? 0;
+    return leftOrder - rightOrder;
+  });
+
+  const diskBlocks: GrammarBlockV3[] = sortedKeptBlocks.map((block) => ({
+    ...block,
+    lineIds: block.lineIds.map((lineId) => lineMap.get(lineId)!.lineId),
+    meaning: {
+      parts: block.meaning.parts.filter((part) => keptMeaningOccurrences.has(part.meaningUnitOccurrenceId))
+    }
+  }));
+
+  const hydratedBlocks: HydratedGrammarBlockV3[] = diskBlocks.map((block) => {
+    const times = block.lineIds.map((lineId) => currentLineById.get(lineId)!.timeMs);
     return {
       ...block,
-      lineIds,
       startTimeMs: Math.min(...times),
-      endTimeMs: Math.max(...times),
-      meaning: {
-        parts: block.meaning.parts.filter((part) => keptMeaningOccurrences.has(part.meaningUnitOccurrenceId))
-      }
+      endTimeMs: Math.max(...times)
     };
   });
+
+  const hydratedLines: HydratedGrammarAnalysisLineV3[] = diskLines.map((line) => ({
+    ...line,
+    timeMs: currentLineById.get(line.lineId)!.timeMs
+  }));
+
   const keptPhraseIds = new Set(phrases.map((phrase) => phrase.phraseId));
   const relations = analysis.relations.filter(
     (relation) => keptPhraseIds.has(relation.fromPhraseId) && keptPhraseIds.has(relation.toPhraseId)
   );
   const keptOccurrenceIds = new Set<string>([...keptMeaningOccurrences.keys(), ...keptPhraseOccurrenceIds]);
-  const scopeIsKept = (scope: GrammarScopeV2): boolean => {
+  const scopeIsKept = (scope: GrammarScopeV3): boolean => {
     if (scope.blockIds.some((blockId) => !keptBlockIds.has(blockId))) {
       return false;
     }
@@ -2162,262 +2055,116 @@ function buildReanchoredAnalysis(input: {
   const grammarNotes = analysis.grammarNotes.filter((note) => scopeIsKept(note.scope));
   const uncertainties = analysis.uncertainties.filter((uncertainty) => scopeIsKept(uncertainty.scope));
 
-  return {
+  const sharedFields = {
     schema: analysis.schema,
     schemaVersion: analysis.schemaVersion,
     source: {
-      lrcFile,
-      songId: projection.songId,
       sourceLanguages: [...analysis.source.sourceLanguages],
       lineCount: projection.lineCount,
-      lrcProjectionHash: projection.lrcProjectionHash
+      contentHash: projection.contentHash
     },
-    lines,
     repetitionGroups,
     meaningUnits,
-    blocks,
     phrases,
     relations,
     grammarNotes,
     uncertainties,
     extensions: { ...analysis.extensions }
   };
+
+  return {
+    diskShape: {
+      ...sharedFields,
+      lines: diskLines,
+      blocks: diskBlocks
+    },
+    hydrated: {
+      ...sharedFields,
+      lines: hydratedLines,
+      blocks: hydratedBlocks
+    }
+  };
 }
 
-/**
- * 按 NFC 正文顺序把一份可解析的 v2 分析重锚到当前 LRC 投影。
- *
- * 时间戳不参与匹配；当前 LRC 允许比分析多出未分析行。全部分析行匹配时
- * 返回 `retimed`，部分匹配时只保留可完整对齐的块并返回 `partial`；没有
- * 任何可保留块时返回 `unmatched`。任何无法证明安全的引用都不会强行贴附。
- */
-export async function reanchorGrammarAnalysisAgainstProjection(input: {
-  analysis: GrammarAnalysisV2;
-  projection: GrammarSourceProjection;
-  lrcFile: string;
-}): Promise<GrammarReanchorResult> {
-  const { analysis, projection, lrcFile } = input;
-  if (!isValidSourceBasename(lrcFile)) {
-    return { status: 'invalid', code: 'source-mismatch' };
-  }
-  if (analysis.source.lineCount !== analysis.lines.length) {
+export async function anchorGrammarAnalysisToLrc(input: {
+  analysis: GrammarAnalysisV3;
+  projection: GrammarContentProjection;
+}): Promise<GrammarAnchorResult> {
+  const { analysis, projection } = input;
+  if (analysis.source.lineCount !== analysis.lines.length || analysis.lines.length === 0) {
     return { status: 'invalid', code: 'reference-invalid' };
   }
 
-  const { mapping, unmatched } = mapGrammarLinesToProjection(analysis, projection);
-  const allLinesMatched = unmatched.size === 0;
-  const adapted = buildReanchoredAnalysis({
-    analysis,
-    projection,
-    lrcFile,
-    mapping
-  });
-  if (adapted.blocks.length === 0) {
+  for (const line of analysis.lines) {
+    if (line.fingerprint !== (await grammarLineFingerprint(line.text))) {
+      return { status: 'invalid', code: 'reference-invalid' };
+    }
+  }
+
+  const canFastPath =
+    analysis.source.contentHash === projection.contentHash &&
+    analysis.lines.length === projection.lines.length &&
+    analysis.lines.every((line, index) => {
+      const target = projection.lines[index];
+      return (
+        line.lineId === target.lineId &&
+        line.sourceOrder === target.sourceOrder &&
+        line.text.normalize('NFC') === target.text.normalize('NFC') &&
+        line.fingerprint === target.fingerprint
+      );
+    });
+
+  if (canFastPath) {
+    const structural = validateGrammarAnalysisV3(analysis);
+    if (!structural.ok) {
+      return { status: 'invalid', code: 'reference-invalid' };
+    }
+    const oldToCurrent = new Map<string, GrammarProjectionLine>();
+    const currentToOld = new Map<string, GrammarAnalysisLineV3>();
+    for (let index = 0; index < analysis.lines.length; index += 1) {
+      oldToCurrent.set(analysis.lines[index].lineId, projection.lines[index]);
+      currentToOld.set(projection.lines[index].lineId, analysis.lines[index]);
+    }
+    const { hydrated } = hydrateAnalysisWithProjection(analysis, projection, { oldToCurrent, currentToOld });
     return {
-      status: 'unmatched',
-      expected: analysis.source.lrcProjectionHash,
-      actual: projection.lrcProjectionHash
+      status: 'ready',
+      alignment: 'full',
+      contentHash: projection.contentHash,
+      matchedLineCount: projection.lineCount,
+      totalLineCount: projection.lineCount,
+      unmatchedLineCount: 0,
+      analysis: hydrated
     };
   }
 
-  const schemaResult = validateGrammarAnalysisV2(adapted, { allowUncoveredLines: true });
+  const { mapping, unmatched } = mapGrammarLinesToProjection(analysis, projection);
+  const { diskShape, hydrated } = hydrateAnalysisWithProjection(analysis, projection, mapping);
+  if (hydrated.blocks.length === 0) {
+    return {
+      status: 'unmatched',
+      expected: analysis.source.contentHash,
+      actual: projection.contentHash
+    };
+  }
+
+  const schemaResult = validateGrammarAnalysisV3(diskShape, { allowUncoveredLines: true });
   if (!schemaResult.ok) {
     return { status: 'invalid', code: 'reference-invalid' };
   }
-  const projectionResult = await validateGrammarAnalysisAgainstProjection(
-    { analysis: adapted, projection, lrcFile },
-    { allowUncoveredLines: true }
-  );
-  if (projectionResult.status !== 'ready') {
-    return { status: 'invalid', code: 'reference-invalid' };
-  }
+
+  const matchedLineCount = mapping.currentToOld.size;
+  const totalLineCount = projection.lineCount;
+  const unmatchedLineCount = totalLineCount - matchedLineCount;
+  const isFullAlignment =
+    unmatched.size === 0 && matchedLineCount === totalLineCount && hydrated.blocks.length === analysis.blocks.length;
 
   return {
     status: 'ready',
-    alignment: allLinesMatched ? 'retimed' : 'partial',
-    analysis: adapted
-  };
-}
-
-export type GrammarRetimeRefusalReason =
-  | 'not-v2'
-  | 'before-hash-mismatch'
-  | 'source-text-changed'
-  | 'source-order-changed'
-  | 'line-count-changed'
-  | 'reference-invalid'
-  | 'invalid-line-end';
-
-export type GrammarRetimeResult =
-  | { status: 'retimed'; analysis: GrammarAnalysisV2; projectionHash: string }
-  | { status: 'refused'; reason: GrammarRetimeRefusalReason };
-
-function refuseRetime(reason: GrammarRetimeRefusalReason): Extract<GrammarRetimeResult, { status: 'refused' }> {
-  return { status: 'refused', reason };
-}
-
-/**
- * 源文件时间轴编辑后的 sidecar 时间戳-only 重投影（ADR-0069）。
- *
- * 只允许 before/after 两个 LRC 投影在**文本、顺序、指纹**上完全一致、仅毫秒时间变化时执行。
- * 行 ID 含 timeMs，因此时间一变就必须重算 ID 并改写所有引用；块起止按成员行最小/最大重算，
- * 与外部生成器同口径。语义字段一律不动；任何无法证明只改时间的输入都拒绝，调用方保留旧 JSON。
- */
-export async function retimeGrammarAnalysisForTimelineEdit(input: {
-  analysis: GrammarAnalysisV2;
-  beforeProjection: GrammarSourceProjection;
-  afterProjection: GrammarSourceProjection;
-}): Promise<GrammarRetimeResult> {
-  const { analysis, beforeProjection, afterProjection } = input;
-
-  if (!validateGrammarAnalysisV2(analysis).ok) {
-    return refuseRetime('not-v2');
-  }
-  if (analysis.source.lrcProjectionHash !== beforeProjection.lrcProjectionHash) {
-    return refuseRetime('before-hash-mismatch');
-  }
-
-  const beforeValidation = await validateGrammarAnalysisAgainstProjection({
-    analysis,
-    projection: beforeProjection,
-    lrcFile: analysis.source.lrcFile
-  });
-  if (beforeValidation.status !== 'ready') {
-    return refuseRetime('reference-invalid');
-  }
-
-  if (
-    analysis.source.songId !== afterProjection.songId ||
-    analysis.source.songId !== beforeProjection.songId ||
-    analysis.source.lineCount !== afterProjection.lineCount ||
-    analysis.source.lineCount !== beforeProjection.lineCount ||
-    beforeProjection.lines.length !== afterProjection.lines.length
-  ) {
-    return refuseRetime('line-count-changed');
-  }
-
-  const beforeByOrder = new Map(beforeProjection.lines.map((line) => [line.sourceOrder, line]));
-  const afterByOrder = new Map(afterProjection.lines.map((line) => [line.sourceOrder, line]));
-  if (beforeByOrder.size !== afterByOrder.size) {
-    return refuseRetime('source-order-changed');
-  }
-
-  const retimed = JSON.parse(JSON.stringify(analysis)) as GrammarAnalysisV2;
-  const oldToNewLineId = new Map<string, string>();
-  const newLineIds = new Set<string>();
-
-  for (const line of retimed.lines) {
-    const beforeLine = beforeByOrder.get(line.sourceOrder);
-    const afterLine = afterByOrder.get(line.sourceOrder);
-    if (!beforeLine || !afterLine) {
-      return refuseRetime('source-order-changed');
-    }
-    if (
-      beforeLine.lineId !== line.lineId ||
-      beforeLine.timeMs !== line.timeMs ||
-      beforeLine.text.normalize('NFC') !== afterLine.text.normalize('NFC') ||
-      beforeLine.fingerprint !== afterLine.fingerprint ||
-      line.text.normalize('NFC') !== afterLine.text.normalize('NFC') ||
-      line.fingerprint !== afterLine.fingerprint
-    ) {
-      return refuseRetime('source-text-changed');
-    }
-    if (newLineIds.has(afterLine.lineId)) {
-      return refuseRetime('reference-invalid');
-    }
-
-    oldToNewLineId.set(line.lineId, afterLine.lineId);
-    newLineIds.add(afterLine.lineId);
-
-    if (line.endTimeMs !== undefined && line.endTimeMs !== null) {
-      const nextEndTimeMs = line.endTimeMs + (afterLine.timeMs - line.timeMs);
-      if (nextEndTimeMs < afterLine.timeMs) {
-        return refuseRetime('invalid-line-end');
-      }
-      line.endTimeMs = nextEndTimeMs;
-    }
-
-    line.timeMs = afterLine.timeMs;
-    line.lineId = afterLine.lineId;
-  }
-
-  const timeByLineId = new Map(retimed.lines.map((line) => [line.lineId, line.timeMs]));
-  const remapSegments = (segments: readonly GrammarSourceSegment[] | undefined): GrammarSourceSegment[] | null => {
-    if (!segments) {
-      return null;
-    }
-    const remapped: GrammarSourceSegment[] = [];
-    for (const segment of segments) {
-      const nextLineId = oldToNewLineId.get(segment.lineId);
-      if (!nextLineId) {
-        return null;
-      }
-      remapped.push({ ...segment, lineId: nextLineId });
-    }
-    return remapped;
-  };
-
-  for (const block of retimed.blocks) {
-    const nextLineIds: string[] = [];
-    for (const lineId of block.lineIds) {
-      const nextLineId = oldToNewLineId.get(lineId);
-      if (!nextLineId) {
-        return refuseRetime('reference-invalid');
-      }
-      nextLineIds.push(nextLineId);
-    }
-    const times = nextLineIds.map((lineId) => timeByLineId.get(lineId));
-    if (times.some((time) => time === undefined)) {
-      return refuseRetime('reference-invalid');
-    }
-    block.lineIds = nextLineIds;
-    block.startTimeMs = Math.min(...(times as number[]));
-    block.endTimeMs = Math.max(...(times as number[]));
-  }
-
-  for (const meaningUnit of retimed.meaningUnits) {
-    for (const occurrence of meaningUnit.occurrences) {
-      const nextSegments = remapSegments(occurrence.sourceSegments);
-      if (!nextSegments) {
-        return refuseRetime('reference-invalid');
-      }
-      occurrence.sourceSegments = nextSegments;
-    }
-  }
-
-  for (const phrase of retimed.phrases) {
-    for (const occurrence of phrase.occurrences) {
-      const nextSegments = remapSegments(occurrence.sourceSegments);
-      if (!nextSegments) {
-        return refuseRetime('reference-invalid');
-      }
-      occurrence.sourceSegments = nextSegments;
-    }
-  }
-
-  for (const group of retimed.repetitionGroups) {
-    for (const occurrence of group.occurrences) {
-      const nextSegments = remapSegments(occurrence.sourceSegments);
-      if (!nextSegments) {
-        return refuseRetime('reference-invalid');
-      }
-      occurrence.sourceSegments = nextSegments;
-    }
-  }
-
-  retimed.source.lrcProjectionHash = afterProjection.lrcProjectionHash;
-  const afterValidation = await validateGrammarAnalysisAgainstProjection({
-    analysis: retimed,
-    projection: afterProjection,
-    lrcFile: retimed.source.lrcFile
-  });
-  if (afterValidation.status !== 'ready') {
-    return refuseRetime('reference-invalid');
-  }
-
-  return {
-    status: 'retimed',
-    analysis: retimed,
-    projectionHash: afterProjection.lrcProjectionHash
+    alignment: isFullAlignment ? 'full' : 'partial',
+    contentHash: projection.contentHash,
+    matchedLineCount,
+    totalLineCount,
+    unmatchedLineCount,
+    analysis: hydrated
   };
 }

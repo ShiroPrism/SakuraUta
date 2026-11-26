@@ -1,88 +1,22 @@
 {
-  "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 2,
-  "source": {
-    "lrcFile": "source.lrc",
-    "songId": "Fixture - Korean Politeness",
-    "sourceLanguages": ["ko"],
-    "lineCount": 2,
-    "lrcProjectionHash": "sha256:762b91fe5ef76de07f6b6febab81f06583c4ba2e30ee4b6667f1894bb1aea392"
-  },
-  "lines": [
-    {
-      "lineId": "l_c24598906da96b00",
-      "sourceOrder": 0,
-      "timeMs": 2000,
-      "text": "내일 또 만나요",
-      "fingerprint": "sha256:28b945f2240ac10a067ed2fed9c2be3b75b2045669d099e6dd39aa0293807311",
-      "role": "text",
-      "language": "ko"
-    },
-    {
-      "lineId": "l_8eabff38b173740e",
-      "sourceOrder": 1,
-      "timeMs": 4000,
-      "text": "그때 웃어 줄래요?",
-      "fingerprint": "sha256:2fc844ef524f5923f8945f81ed32abbd89bd87ac710e94199ff603afbc65e205",
-      "role": "text",
-      "language": "ko"
-    }
-  ],
-  "repetitionGroups": [],
-  "meaningUnits": [
-    {
-      "meaningUnitId": "mu_polite_exchange",
-      "text": "约定明天再见，并礼貌地请求对方到时微笑。",
-      "labels": [],
-      "confidence": 0.9,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_polite_exchange",
-          "blockId": "b_polite_exchange",
-          "sourceSegments": [
-            {
-              "lineId": "l_c24598906da96b00",
-              "start": 0,
-              "end": 8,
-              "text": "내일 또 만나요"
-            },
-            {
-              "lineId": "l_8eabff38b173740e",
-              "start": 0,
-              "end": 10,
-              "text": "그때 웃어 줄래요?"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "meaningUnitId": "mu_request_block",
-      "text": "第二句是全篇的礼貌请求核心。",
-      "labels": [],
-      "confidence": 0.87,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_request_block",
-          "blockId": "b_request_block",
-          "sourceSegments": [
-            {
-              "lineId": "l_8eabff38b173740e",
-              "start": 0,
-              "end": 10,
-              "text": "그때 웃어 줄래요?"
-            }
-          ]
-        }
-      ]
-    }
-  ],
   "blocks": [
     {
       "blockId": "b_polite_exchange",
-      "lineIds": ["l_c24598906da96b00", "l_8eabff38b173740e"],
-      "startTimeMs": 2000,
-      "endTimeMs": 4000,
+      "confidence": 0.9,
+      "labels": [
+        {
+          "key": "conversation",
+          "namespace": "discourse"
+        },
+        {
+          "key": "hae_yo_register",
+          "namespace": "lang:ko"
+        }
+      ],
+      "lineIds": [
+        "l_001",
+        "l_002"
+      ],
       "meaning": {
         "parts": [
           {
@@ -90,24 +24,20 @@
           }
         ]
       },
-      "register": "polite",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "conversation"
-        },
-        {
-          "namespace": "lang:ko",
-          "key": "hae_yo_register"
-        }
-      ],
-      "confidence": 0.9
+      "register": "polite"
     },
     {
       "blockId": "b_request_block",
-      "lineIds": ["l_8eabff38b173740e"],
-      "startTimeMs": 4000,
-      "endTimeMs": 4000,
+      "confidence": 0.87,
+      "labels": [
+        {
+          "key": "request",
+          "namespace": "discourse"
+        }
+      ],
+      "lineIds": [
+        "l_002"
+      ],
       "meaning": {
         "parts": [
           {
@@ -115,135 +45,211 @@
           }
         ]
       },
-      "register": "polite",
+      "register": "polite"
+    }
+  ],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  },
+  "grammarNotes": [
+    {
+      "confidence": 0.85,
+      "explanation": "두 문장 모두 해요体，适合日常对话而非正式书面语。",
       "labels": [
         {
-          "namespace": "discourse",
-          "key": "request"
+          "key": "politeness",
+          "namespace": "lang:ko"
         }
       ],
-      "confidence": 0.87
+      "noteId": "g_request_endings",
+      "scope": {
+        "blockIds": [
+          "b_polite_exchange"
+        ],
+        "phraseId": "p_request"
+      }
+    }
+  ],
+  "lines": [
+    {
+      "fingerprint": "sha256:28b945f2240ac10a067ed2fed9c2be3b75b2045669d099e6dd39aa0293807311",
+      "language": "ko",
+      "lineId": "l_001",
+      "role": "text",
+      "sourceOrder": 0,
+      "text": "내일 또 만나요"
+    },
+    {
+      "fingerprint": "sha256:2fc844ef524f5923f8945f81ed32abbd89bd87ac710e94199ff603afbc65e205",
+      "language": "ko",
+      "lineId": "l_002",
+      "role": "text",
+      "sourceOrder": 1,
+      "text": "그때 웃어 줄래요?"
+    }
+  ],
+  "meaningUnits": [
+    {
+      "confidence": 0.9,
+      "labels": [],
+      "meaningUnitId": "mu_polite_exchange",
+      "occurrences": [
+        {
+          "blockId": "b_polite_exchange",
+          "occurrenceId": "muo_polite_exchange",
+          "sourceSegments": [
+            {
+              "end": 8,
+              "lineId": "l_001",
+              "start": 0,
+              "text": "내일 또 만나요"
+            },
+            {
+              "end": 10,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "그때 웃어 줄래요?"
+            }
+          ]
+        }
+      ],
+      "text": "约定明天再见，并礼貌地请求对方到时微笑。"
+    },
+    {
+      "confidence": 0.87,
+      "labels": [],
+      "meaningUnitId": "mu_request_block",
+      "occurrences": [
+        {
+          "blockId": "b_request_block",
+          "occurrenceId": "muo_request_block",
+          "sourceSegments": [
+            {
+              "end": 10,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "그때 웃어 줄래요?"
+            }
+          ]
+        }
+      ],
+      "text": "第二句是全篇的礼貌请求核心。"
     }
   ],
   "phrases": [
     {
-      "phraseId": "p_meet",
-      "kind": "sentence",
-      "surface": "내일 또 만나요",
-      "role": "polite_invitation",
-      "labels": [
-        {
-          "namespace": "lang:ko",
-          "key": "hae_yo"
-        }
-      ],
+      "confidence": 0.88,
       "explanation": "「만나요」使用해요体，在保持礼貌的同时语气自然、亲近。",
       "gloss": "再见",
-      "confidence": 0.88,
+      "kind": "sentence",
+      "labels": [
+        {
+          "key": "hae_yo",
+          "namespace": "lang:ko"
+        }
+      ],
       "occurrences": [
         {
-          "occurrenceId": "po_meet_1",
           "blockId": "b_polite_exchange",
+          "occurrenceId": "po_meet_1",
           "sourceSegments": [
             {
-              "lineId": "l_c24598906da96b00",
-              "start": 0,
               "end": 8,
+              "lineId": "l_001",
+              "start": 0,
               "text": "내일 또 만나요"
             }
           ]
         }
-      ]
+      ],
+      "phraseId": "p_meet",
+      "role": "polite_invitation",
+      "surface": "내일 또 만나요"
     },
     {
-      "phraseId": "p_request",
-      "kind": "sentence",
-      "surface": "그때 웃어 줄래요?",
-      "role": "polite_request",
-      "labels": [
-        {
-          "namespace": "lang:ko",
-          "key": "eul_re_yo_request"
-        }
-      ],
+      "confidence": 0.86,
       "explanation": "「웃어 줄래요?」用「-아/어 줄래요?」礼貌地请求对方为自己做某事。",
       "gloss": "到时能对我笑一下吗？",
-      "confidence": 0.86,
+      "kind": "sentence",
+      "labels": [
+        {
+          "key": "eul_re_yo_request",
+          "namespace": "lang:ko"
+        }
+      ],
       "occurrences": [
         {
-          "occurrenceId": "po_request_1",
           "blockId": "b_polite_exchange",
+          "occurrenceId": "po_request_1",
           "sourceSegments": [
             {
-              "lineId": "l_8eabff38b173740e",
-              "start": 0,
               "end": 10,
+              "lineId": "l_002",
+              "start": 0,
               "text": "그때 웃어 줄래요?"
             }
           ]
         },
         {
-          "occurrenceId": "po_request_2",
           "blockId": "b_request_block",
+          "occurrenceId": "po_request_2",
           "sourceSegments": [
             {
-              "lineId": "l_8eabff38b173740e",
-              "start": 0,
               "end": 10,
+              "lineId": "l_002",
+              "start": 0,
               "text": "그때 웃어 줄래요?"
             }
           ]
         }
-      ]
+      ],
+      "phraseId": "p_request",
+      "role": "polite_request",
+      "surface": "그때 웃어 줄래요?"
     }
   ],
   "relations": [
     {
-      "relationId": "r_tomorrow_request",
-      "fromPhraseId": "p_meet",
-      "toPhraseId": "p_request",
-      "type": "continues",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "time_reference"
-        }
-      ],
+      "confidence": 0.84,
       "explanation": "「그때」回指上一句的「내일」。",
-      "confidence": 0.84
-    }
-  ],
-  "grammarNotes": [
-    {
-      "noteId": "g_request_endings",
-      "scope": {
-        "blockIds": ["b_polite_exchange"],
-        "phraseId": "p_request"
-      },
-      "explanation": "두 문장 모두 해요体，适合日常对话而非正式书面语。",
+      "fromPhraseId": "p_meet",
       "labels": [
         {
-          "namespace": "lang:ko",
-          "key": "politeness"
+          "key": "time_reference",
+          "namespace": "discourse"
         }
       ],
-      "confidence": 0.85
+      "relationId": "r_tomorrow_request",
+      "toPhraseId": "p_request",
+      "type": "continues"
     }
   ],
+  "repetitionGroups": [],
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 3,
+  "source": {
+    "contentHash": "sha256:7629e15db3bbe5ef6751400da42dd4ee47b0472d660d20333753d0cd30914f83",
+    "lineCount": 2,
+    "sourceLanguages": [
+      "ko"
+    ]
+  },
   "uncertainties": [
     {
-      "uncertaintyId": "u_smile_subject",
-      "scope": {
-        "blockIds": ["b_polite_exchange"],
-        "phraseId": "p_request"
-      },
+      "alternatives": [
+        "听话者微笑",
+        "说话者与听话者一起微笑"
+      ],
+      "confidence": 0.66,
       "kind": "ambiguity",
       "message": "「웃어 줄래요?」省略了主语；通常指听话者，但歌词没有明示。",
-      "alternatives": ["听话者微笑", "说话者与听话者一起微笑"],
-      "confidence": 0.66
+      "scope": {
+        "blockIds": [
+          "b_polite_exchange"
+        ],
+        "phraseId": "p_request"
+      },
+      "uncertaintyId": "u_smile_subject"
     }
-  ],
-  "extensions": {
-    "learnerLanguage": "zh-CN"
-  }
+  ]
 }

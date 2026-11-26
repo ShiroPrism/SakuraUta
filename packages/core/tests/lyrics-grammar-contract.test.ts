@@ -2,26 +2,23 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  buildLrcTextProjection,
+  anchorGrammarAnalysisToLrc,
+  buildLrcContentProjection,
   codePointLength,
+  computeGrammarContentHash,
   grammarLineFingerprint,
   grammarLineId,
-  reanchorGrammarAnalysisAgainstProjection,
-  retimeGrammarAnalysisForTimelineEdit,
   sliceByCodePoint,
-  validateGrammarAnalysisAgainstProjection,
-  validateGrammarAnalysisV2,
-  type GrammarAnalysisV2,
-  type GrammarBlockV2,
+  validateGrammarAnalysisV3,
+  type GrammarAnalysisV3,
+  type GrammarBlockV3,
   type GrammarSourceSegment
 } from '../src/index.js';
-
-const SONG_ID = 'Artist - Song';
 
 type InputLine = { time: number; rawText: string };
 
 function segmentsForLines(
-  analysis: Pick<GrammarAnalysisV2, 'lines'>,
+  analysis: Pick<GrammarAnalysisV3, 'lines'>,
   lineIndexes: readonly number[]
 ): GrammarSourceSegment[] {
   return lineIndexes.map((index) => {
@@ -36,8 +33,8 @@ function segmentsForLines(
 }
 
 function attachMeaning(
-  analysis: GrammarAnalysisV2,
-  block: GrammarBlockV2,
+  analysis: GrammarAnalysisV3,
+  block: GrammarBlockV3,
   lineIndexes: readonly number[],
   text = '整段意思'
 ): void {
@@ -61,9 +58,9 @@ function attachMeaning(
 }
 
 function attachSharedMeaning(
-  analysis: GrammarAnalysisV2,
+  analysis: GrammarAnalysisV3,
   unitId: string,
-  entries: Array<{ block: GrammarBlockV2; lineIndexes: readonly number[] }>,
+  entries: Array<{ block: GrammarBlockV3; lineIndexes: readonly number[] }>,
   text = '共享段落意思'
 ): void {
   const occurrences = entries.map(({ block, lineIndexes }) => {
@@ -85,16 +82,14 @@ function attachSharedMeaning(
 }
 
 function addBlock(
-  analysis: GrammarAnalysisV2,
+  analysis: GrammarAnalysisV3,
   blockId: string,
   lineIndexes: readonly number[],
-  options: { meaning?: string; labels?: GrammarBlockV2['labels'] } = {}
-): GrammarBlockV2 {
-  const block: GrammarBlockV2 = {
+  options: { meaning?: string; labels?: GrammarBlockV3['labels'] } = {}
+): GrammarBlockV3 {
+  const block: GrammarBlockV3 = {
     blockId,
     lineIds: lineIndexes.map((index) => analysis.lines[index].lineId),
-    startTimeMs: analysis.lines[Math.min(...lineIndexes)].timeMs,
-    endTimeMs: analysis.lines[Math.max(...lineIndexes)].timeMs,
     meaning: { parts: [] },
     labels: options.labels ?? [],
     confidence: 0.9
@@ -106,23 +101,20 @@ function addBlock(
 
 async function makeAnalysis(
   lines: InputLine[],
-  extra?: (analysis: GrammarAnalysisV2) => void
-): Promise<GrammarAnalysisV2> {
-  const projection = await buildLrcTextProjection({ songId: SONG_ID, lines });
-  const analysis: GrammarAnalysisV2 = {
+  extra?: (analysis: GrammarAnalysisV3) => void
+): Promise<GrammarAnalysisV3> {
+  const projection = await buildLrcContentProjection(lines);
+  const analysis: GrammarAnalysisV3 = {
     schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 2,
+    schemaVersion: 3,
     source: {
-      lrcFile: 'song.lrc',
-      songId: SONG_ID,
       sourceLanguages: ['ja'],
       lineCount: projection.lineCount,
-      lrcProjectionHash: projection.lrcProjectionHash
+      contentHash: projection.contentHash
     },
     lines: projection.lines.map((line) => ({
       lineId: line.lineId,
       sourceOrder: line.sourceOrder,
-      timeMs: line.timeMs,
       text: line.text,
       fingerprint: line.fingerprint,
       role: 'text',
@@ -146,20 +138,20 @@ async function makeAnalysis(
   return analysis;
 }
 
-function validateReady(analysis: GrammarAnalysisV2): void {
-  const result = validateGrammarAnalysisV2(analysis);
+function validateReady(analysis: GrammarAnalysisV3): void {
+  const result = validateGrammarAnalysisV3(analysis);
   assert.deepEqual(result.ok, true, result.ok ? undefined : JSON.stringify(result.issue));
 }
 
-function validateKeyword(analysis: GrammarAnalysisV2, keyword: string): void {
-  const result = validateGrammarAnalysisV2(analysis);
+function validateKeyword(analysis: GrammarAnalysisV3, keyword: string): void {
+  const result = validateGrammarAnalysisV3(analysis);
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.issue.keyword, keyword, JSON.stringify(result.issue));
   }
 }
 
-async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh'): Promise<GrammarAnalysisV2> {
+async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh'): Promise<GrammarAnalysisV3> {
   return makeAnalysis(
     [
       { time: 1, rawText: firstText },
@@ -222,51 +214,53 @@ async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh')
   );
 }
 
-test('lineId / fingerprint：重复正文跨时间戳唯一，NFC 只进入 fingerprint', async () => {
-  const a = await grammarLineId({ songId: SONG_ID, timeMs: 1000, sameTimestampOrdinal: 0, text: '同じ' });
-  const b = await grammarLineId({ songId: SONG_ID, timeMs: 2000, sameTimestampOrdinal: 0, text: '同じ' });
-  assert.notEqual(a, b);
-  assert.match(a, /^l_[0-9a-f]{16}$/);
+test('lineId / fingerprint：1-based 顺序行 ID，NFC 只进入 fingerprint', async () => {
+  assert.equal(grammarLineId(0), 'l_001');
+  assert.equal(grammarLineId(1), 'l_002');
+  assert.equal(grammarLineId(999), 'l_1000');
 
   const nfc = await grammarLineFingerprint('café');
   const nfd = await grammarLineFingerprint('cafe\u0301');
   assert.equal(nfc, nfd);
 });
 
-test('投影：只要第 1 条正文；同时间戳第 2/3 条及译文变更不改变 hash', async () => {
+test('投影：只要第 1 条正文；译文与时间戳变更不改变 contentHash', async () => {
   const source = [
     { time: 1.0, rawText: '君を想う' },
     { time: 1.0, rawText: 'I miss you' },
     { time: 1.0004, rawText: '第三行也是译文' },
     { time: 2.0, rawText: '次の行' }
   ];
-  const changedTranslation = [
-    source[0],
-    { time: 1.0, rawText: 'updated translation' },
-    { time: 1.0004, rawText: 'translation 3' },
-    source[3]
+  const coverChangedTimingAndTranslation = [
+    { time: 11.0, rawText: '君を想う' },
+    { time: 11.0, rawText: 'updated translation' },
+    { time: 11.0004, rawText: 'translation 3' },
+    { time: 22.0, rawText: '次の行' }
   ];
 
-  const first = await buildLrcTextProjection({ songId: SONG_ID, lines: source });
-  const second = await buildLrcTextProjection({ songId: SONG_ID, lines: changedTranslation });
+  const first = await buildLrcContentProjection(source);
+  const second = await buildLrcContentProjection(coverChangedTimingAndTranslation);
 
   assert.equal(first.lineCount, 2);
   assert.deepEqual(
     first.lines.map((line) => line.text),
     ['君を想う', '次の行']
   );
-  assert.equal(first.lrcProjectionHash, second.lrcProjectionHash);
+  assert.equal(first.contentHash, second.contentHash);
+  assert.equal(await computeGrammarContentHash(['君を想う', '次の行']), first.contentHash);
 });
 
-test('Schema v2：合法对象通过；v1 在结构校验前返回 unsupported-schema-version', async () => {
+test('Schema v3：合法对象通过；v1 与 v2 返回 unsupported-schema-version', async () => {
   const valid = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
-  assert.equal(validateGrammarAnalysisV2(valid).ok, true);
+  assert.equal(validateGrammarAnalysisV3(valid).ok, true);
 
-  const v1 = { ...structuredClone(valid), schemaVersion: 1 };
-  const result = validateGrammarAnalysisV2(v1);
-  assert.equal(result.ok, false);
-  if (!result.ok) {
-    assert.equal(result.issue.keyword, 'unsupported-schema-version');
+  for (const legacyVersion of [1, 2]) {
+    const legacy = { ...structuredClone(valid), schemaVersion: legacyVersion };
+    const result = validateGrammarAnalysisV3(legacy);
+    assert.equal(result.ok, false);
+    if (!result.ok) {
+      assert.equal(result.issue.keyword, 'unsupported-schema-version');
+    }
   }
 });
 
@@ -278,8 +272,8 @@ test('内容守卫：HTML、路径、重复 ID、learner language 与过深内�
   validateKeyword(withHtml, 'html');
 
   const withPath = structuredClone(base);
-  withPath.source.lrcFile = 'F:/music/song.lrc';
-  validateKeyword(withPath, 'basename');
+  withPath.extensions.sourcePath = 'F:/music/song.lrc';
+  validateKeyword(withPath, 'absolute-path');
 
   const duplicateId = structuredClone(base);
   duplicateId.blocks[0].blockId = duplicateId.lines[0].lineId;
@@ -287,7 +281,7 @@ test('内容守卫：HTML、路径、重复 ID、learner language 与过深内�
 
   const missingLanguage = structuredClone(base) as unknown as Record<string, unknown>;
   missingLanguage.extensions = {};
-  const missingResult = validateGrammarAnalysisV2(missingLanguage);
+  const missingResult = validateGrammarAnalysisV3(missingLanguage);
   assert.equal(missingResult.ok, false);
 
   const englishOnly = structuredClone(base);
@@ -332,8 +326,6 @@ test('repetition：相等、最少 8 code point、连续跨行、一块一 occur
   nonContiguous.blocks.push({
     blockId: 'b_placeholder',
     lineIds: [nonContiguous.lines[0].lineId],
-    startTimeMs: 1000,
-    endTimeMs: 1000,
     meaning: { parts: [] },
     labels: [],
     confidence: 0.5
@@ -604,67 +596,30 @@ test('Unicode：组合字符与 emoji 按 code point 计数', async () => {
   validateReady(analysis);
 });
 
-test('projection：翻译-only 修改保持 hash；正文 / 时间 / 顺序变化先返回 stale', async () => {
+test('内容锚定：翻译与时间戳-only 变化（含翻唱）均走 O(N) 快路径返回 full，块按 sourceOrder 排序', async () => {
   const original = [
-    { time: 1, rawText: '君を想う' },
-    { time: 1, rawText: '君を想う（译文）' },
-    { time: 2, rawText: '夢を見る' }
-  ];
-  const analysis = await makeAnalysis(original);
-  const projection = await buildLrcTextProjection({ songId: SONG_ID, lines: original });
-  assert.deepEqual(await validateGrammarAnalysisAgainstProjection({ analysis, projection, lrcFile: 'song.lrc' }), {
-    status: 'ready'
-  });
-
-  const translationOnly = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [original[0], { time: 1, rawText: 'changes translation' }, original[2]]
-  });
-  assert.deepEqual(
-    await validateGrammarAnalysisAgainstProjection({ analysis, projection: translationOnly, lrcFile: 'song.lrc' }),
-    { status: 'ready' }
-  );
-
-  for (const changed of [
-    [{ time: 1, rawText: '君を想った' }, original[1], original[2]],
-    [{ time: 1.2, rawText: '君を想う' }, original[1], original[2]],
-    [original[2], original[1], original[0]]
-  ]) {
-    const changedProjection = await buildLrcTextProjection({ songId: SONG_ID, lines: changed });
-    const result = await validateGrammarAnalysisAgainstProjection({
-      analysis,
-      projection: changedProjection,
-      lrcFile: 'song.lrc'
-    });
-    assert.equal(result.status, 'stale');
-  }
-});
-
-test('内容重锚：时间戳-only 变化返回 retimed，块起止按 min/max', async () => {
-  const analysis = await makeAnalysis([
     { time: 1, rawText: '一行目' },
     { time: 2, rawText: '二行目' },
     { time: 3, rawText: '三行目' }
-  ]);
-  const projection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 3, rawText: '一行目' },
-      { time: 2.5, rawText: '二行目' },
-      { time: 3.5, rawText: '三行目' }
-    ]
-  });
+  ];
+  const analysis = await makeAnalysis(original);
 
-  const result = await reanchorGrammarAnalysisAgainstProjection({
-    analysis,
-    projection,
-    lrcFile: 'song.lrc'
-  });
+  const shiftedProjection = await buildLrcContentProjection([
+    { time: 3, rawText: '一行目' },
+    { time: 2.5, rawText: '二行目' },
+    { time: 2.5, rawText: '（译文变更）' },
+    { time: 3.5, rawText: '三行目' }
+  ]);
+  assert.equal(analysis.source.contentHash, shiftedProjection.contentHash);
+
+  const result = await anchorGrammarAnalysisToLrc({ analysis, projection: shiftedProjection });
   assert.equal(result.status, 'ready');
   if (result.status !== 'ready') {
     return;
   }
-  assert.equal(result.alignment, 'retimed');
+  assert.equal(result.alignment, 'full');
+  assert.equal(result.matchedLineCount, 3);
+  assert.equal(result.unmatchedLineCount, 0);
   assert.deepEqual(
     result.analysis.lines.map((line) => line.timeMs),
     [3000, 2500, 3500]
@@ -673,68 +628,30 @@ test('内容重锚：时间戳-only 变化返回 retimed，块起止按 min/max'
     result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
     [[2500, 3500]]
   );
-  assert.notDeepEqual(
-    result.analysis.lines.map((line) => line.lineId),
-    analysis.lines.map((line) => line.lineId)
-  );
 });
 
-test('内容重锚：当前多出未分析行返回 retimed，额外行允许未覆盖', async () => {
+test('内容锚定：多出未分析行返回 partial，缺失行仅保留可完整对齐块', async () => {
   const analysis = await makeAnalysis([
     { time: 1, rawText: '一行目' },
     { time: 2, rawText: '二行目' }
   ]);
-  const projection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: '一行目' },
-      { time: 2, rawText: '二行目' },
-      { time: 3, rawText: '未分析行' }
-    ]
-  });
+  const projectionWithExtra = await buildLrcContentProjection([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' },
+    { time: 3, rawText: '未分析行' }
+  ]);
 
-  const result = await reanchorGrammarAnalysisAgainstProjection({
-    analysis,
-    projection,
-    lrcFile: 'song.lrc'
-  });
-  assert.equal(result.status, 'ready');
-  if (result.status !== 'ready') {
+  const extraResult = await anchorGrammarAnalysisToLrc({ analysis, projection: projectionWithExtra });
+  assert.equal(extraResult.status, 'ready');
+  if (extraResult.status !== 'ready') {
     return;
   }
-  assert.equal(result.alignment, 'retimed');
-  assert.equal(result.analysis.lines.length, 3);
-  assert.deepEqual(result.analysis.blocks[0].lineIds, [
-    result.analysis.lines[0].lineId,
-    result.analysis.lines[1].lineId
-  ]);
-  assert.equal(validateGrammarAnalysisV2(result.analysis, { allowUncoveredLines: true }).ok, true);
-});
+  assert.equal(extraResult.alignment, 'partial');
+  assert.equal(extraResult.matchedLineCount, 2);
+  assert.equal(extraResult.totalLineCount, 3);
+  assert.equal(extraResult.analysis.lines.length, 3);
 
-test('内容重锚：插入在块中间的行破坏连续跨行时降级，不强行贴附', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' }
-  ]);
-  const projection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: '一行目' },
-      { time: 1.5, rawText: '未分析行' },
-      { time: 2, rawText: '二行目' }
-    ]
-  });
-
-  const result = await reanchorGrammarAnalysisAgainstProjection({
-    analysis,
-    projection,
-    lrcFile: 'song.lrc'
-  });
-  assert.equal(result.status, 'unmatched');
-});
-
-test('内容重锚：缺失行返回 partial，只保留可完整对齐的块', async () => {
-  const analysis = await makeAnalysis(
+  const multiBlockAnalysis = await makeAnalysis(
     [
       { time: 1, rawText: '一行目' },
       { time: 2, rawText: '缺失行' },
@@ -743,85 +660,52 @@ test('内容重锚：缺失行返回 partial，只保留可完整对齐的块', 
     (value) => {
       value.meaningUnits = [];
       value.blocks = [];
-      addBlock(value, 'b_first', [0]);
       addBlock(value, 'b_last', [2]);
+      addBlock(value, 'b_first', [0]);
     }
   );
-  const projection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1.5, rawText: '一行目' },
-      { time: 3.5, rawText: '三行目' }
-    ]
+  const shrunkProjection = await buildLrcContentProjection([
+    { time: 1.5, rawText: '一行目' },
+    { time: 3.5, rawText: '三行目' }
+  ]);
+  const partialResult = await anchorGrammarAnalysisToLrc({
+    analysis: multiBlockAnalysis,
+    projection: shrunkProjection
   });
-
-  const result = await reanchorGrammarAnalysisAgainstProjection({
-    analysis,
-    projection,
-    lrcFile: 'song.lrc'
-  });
-  assert.equal(result.status, 'ready');
-  if (result.status !== 'ready') {
+  assert.equal(partialResult.status, 'ready');
+  if (partialResult.status !== 'ready') {
     return;
   }
-  assert.equal(result.alignment, 'partial');
+  assert.equal(partialResult.alignment, 'partial');
   assert.deepEqual(
-    result.analysis.blocks.map((block) => block.blockId),
-    ['b_first', 'b_last']
+    partialResult.analysis.blocks.map((block) => block.blockId),
+    ['b_first', 'b_last'],
+    'blocks sorted by first line sourceOrder'
   );
-  assert.equal(validateGrammarAnalysisV2(result.analysis, { allowUncoveredLines: true }).ok, true);
 });
 
-test('内容重锚：正文无法对应返回 unmatched，不按位置硬贴', async () => {
+test('内容锚定：插入在块中间的行破坏连续跨行，以及正文全异均返回 unmatched', async () => {
   const analysis = await makeAnalysis([
     { time: 1, rawText: '一行目' },
     { time: 2, rawText: '二行目' }
   ]);
-  const projection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: '一行目' },
-      { time: 2, rawText: '二行目を変えた' }
-    ]
-  });
-
-  const result = await reanchorGrammarAnalysisAgainstProjection({
-    analysis,
-    projection,
-    lrcFile: 'song.lrc'
-  });
-  assert.equal(result.status, 'unmatched');
-  if (result.status === 'unmatched') {
-    assert.match(result.expected, /^sha256:/);
-    assert.match(result.actual, /^sha256:/);
-  }
-});
-
-test('内容重锚：社区 songId / basename 不同但正文一致返回 retimed', async () => {
-  const analysis = await makeAnalysis([
+  const brokenSpanProjection = await buildLrcContentProjection([
     { time: 1, rawText: '一行目' },
+    { time: 1.5, rawText: '未分析行' },
     { time: 2, rawText: '二行目' }
   ]);
-  const projection = await buildLrcTextProjection({
-    songId: 'Other Library - Song',
-    lines: [
-      { time: 1.5, rawText: '一行目' },
-      { time: 2.5, rawText: '二行目' }
-    ]
-  });
+  assert.equal((await anchorGrammarAnalysisToLrc({ analysis, projection: brokenSpanProjection })).status, 'unmatched');
 
-  const result = await reanchorGrammarAnalysisAgainstProjection({
-    analysis,
-    projection,
-    lrcFile: 'other.lrc'
-  });
-  assert.equal(result.status, 'ready');
-  if (result.status !== 'ready') {
-    return;
+  const unmatchedProjection = await buildLrcContentProjection([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目を変えた' }
+  ]);
+  const unmatchedResult = await anchorGrammarAnalysisToLrc({ analysis, projection: unmatchedProjection });
+  assert.equal(unmatchedResult.status, 'unmatched');
+  if (unmatchedResult.status === 'unmatched') {
+    assert.match(unmatchedResult.expected, /^sha256:/);
+    assert.match(unmatchedResult.actual, /^sha256:/);
   }
-  assert.equal(result.alignment, 'retimed');
-  assert.equal(result.analysis.source.songId, 'Other Library - Song');
-  assert.equal(result.analysis.source.lrcFile, 'other.lrc');
 });
 
 test('跨行 NFC composition：分段原文可映射到同一个规范化 repetition / phrase 区间', async () => {
@@ -889,192 +773,4 @@ test('跨行 NFC composition：分段原文可映射到同一个规范化 repeti
     }
   );
   validateReady(analysis);
-});
-
-test('时间戳-only 重投影：全局偏移重算行 ID、全部引用与块起止，语义字段不变', async () => {
-  const analysis = await makeSharedAnalysis();
-  analysis.lines[0].endTimeMs = 1500;
-
-  const beforeProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: 'abcdefgh' },
-      { time: 2, rawText: 'middle!!' },
-      { time: 3, rawText: 'abcdefgh' }
-    ]
-  });
-  const afterProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1.5, rawText: 'abcdefgh' },
-      { time: 2.5, rawText: 'middle!!' },
-      { time: 3.5, rawText: 'abcdefgh' }
-    ]
-  });
-
-  const result = await retimeGrammarAnalysisForTimelineEdit({
-    analysis,
-    beforeProjection,
-    afterProjection
-  });
-  assert.equal(result.status, 'retimed');
-  if (result.status !== 'retimed') {
-    return;
-  }
-
-  assert.equal(result.analysis.source.lrcProjectionHash, afterProjection.lrcProjectionHash);
-  assert.deepEqual(
-    result.analysis.lines.map((line) => line.timeMs),
-    [1500, 2500, 3500]
-  );
-  assert.equal(result.analysis.lines[0].endTimeMs, 2000);
-  assert.deepEqual(
-    result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
-    [
-      [1500, 1500],
-      [2500, 2500],
-      [3500, 3500]
-    ]
-  );
-
-  const newLineIds = new Set(result.analysis.lines.map((line) => line.lineId));
-  for (const block of result.analysis.blocks) {
-    for (const lineId of block.lineIds) {
-      assert.ok(newLineIds.has(lineId));
-    }
-  }
-  for (const unit of result.analysis.meaningUnits) {
-    for (const occurrence of unit.occurrences) {
-      for (const segment of occurrence.sourceSegments) {
-        assert.ok(newLineIds.has(segment.lineId));
-      }
-    }
-  }
-  for (const phrase of result.analysis.phrases) {
-    for (const occurrence of phrase.occurrences) {
-      for (const segment of occurrence.sourceSegments) {
-        assert.ok(newLineIds.has(segment.lineId));
-      }
-    }
-  }
-  for (const group of result.analysis.repetitionGroups) {
-    for (const occurrence of group.occurrences) {
-      for (const segment of occurrence.sourceSegments) {
-        assert.ok(newLineIds.has(segment.lineId));
-      }
-    }
-  }
-
-  assert.equal(result.analysis.meaningUnits[0].text, analysis.meaningUnits[0].text);
-  assert.equal(result.analysis.phrases[0].surface, analysis.phrases[0].surface);
-  assert.equal(result.analysis.blocks[0].blockId, analysis.blocks[0].blockId);
-  assert.deepEqual(result.analysis.blocks[0].labels, analysis.blocks[0].labels);
-  assert.deepEqual(result.analysis.blocks[0].meaning, analysis.blocks[0].meaning);
-});
-
-test('时间戳-only 重投影：正文变化拒绝', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' }
-  ]);
-  const beforeProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: '一行目' },
-      { time: 2, rawText: '二行目' }
-    ]
-  });
-  const afterProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1.5, rawText: '一行目' },
-      { time: 2.5, rawText: '二行目を変えた' }
-    ]
-  });
-
-  assert.deepEqual(await retimeGrammarAnalysisForTimelineEdit({ analysis, beforeProjection, afterProjection }), {
-    status: 'refused',
-    reason: 'source-text-changed'
-  });
-});
-
-test('时间戳-only 重投影：块内时间倒序允许，块起止取 min/max', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' },
-    { time: 3, rawText: '三行目' }
-  ]);
-  const beforeProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: '一行目' },
-      { time: 2, rawText: '二行目' },
-      { time: 3, rawText: '三行目' }
-    ]
-  });
-  const afterProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 3, rawText: '一行目' },
-      { time: 2.5, rawText: '二行目' },
-      { time: 3.5, rawText: '三行目' }
-    ]
-  });
-
-  const result = await retimeGrammarAnalysisForTimelineEdit({ analysis, beforeProjection, afterProjection });
-  assert.equal(result.status, 'retimed');
-  if (result.status !== 'retimed') {
-    return;
-  }
-  assert.deepEqual(
-    result.analysis.lines.map((line) => line.timeMs),
-    [3000, 2500, 3500]
-  );
-  assert.deepEqual(
-    result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
-    [[2500, 3500]]
-  );
-});
-
-test('时间戳-only 重投影：旧 hash 不匹配与行结束时间非法拒绝', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' }
-  ]);
-  const beforeProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1, rawText: '一行目' },
-      { time: 2, rawText: '二行目' }
-    ]
-  });
-  const afterProjection = await buildLrcTextProjection({
-    songId: SONG_ID,
-    lines: [
-      { time: 1.5, rawText: '一行目' },
-      { time: 2.5, rawText: '二行目' }
-    ]
-  });
-
-  const wrongHash = JSON.parse(JSON.stringify(analysis)) as GrammarAnalysisV2;
-  wrongHash.source.lrcProjectionHash = `sha256:${'0'.repeat(64)}`;
-  assert.deepEqual(
-    await retimeGrammarAnalysisForTimelineEdit({
-      analysis: wrongHash,
-      beforeProjection,
-      afterProjection
-    }),
-    { status: 'refused', reason: 'before-hash-mismatch' }
-  );
-
-  const invalidEnd = JSON.parse(JSON.stringify(analysis)) as GrammarAnalysisV2;
-  invalidEnd.lines[0].endTimeMs = 500;
-  assert.deepEqual(
-    await retimeGrammarAnalysisForTimelineEdit({
-      analysis: invalidEnd,
-      beforeProjection,
-      afterProjection
-    }),
-    { status: 'refused', reason: 'invalid-line-end' }
-  );
 });

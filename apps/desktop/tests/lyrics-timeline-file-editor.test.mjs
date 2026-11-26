@@ -39,7 +39,7 @@ async function createFixture() {
   await writeFile(textPath, lrc, 'utf8');
   await writeFile(sidecarPath, sidecar, 'utf8');
 
-  const songId = JSON.parse(sidecar).source.songId;
+  const songId = 'Fixture - Japanese Promise';
   const dbPath = path.join(dir, 'index.sqlite');
   const db = new Database(dbPath);
   db.exec(`
@@ -68,7 +68,7 @@ async function createFixture() {
   };
 }
 
-test('整体偏移写回 LRC + sidecar；撤销恢复旧字节', async () => {
+test('整体偏移只写回 LRC（sidecar 保持只读不变）；撤销恢复旧 LRC', async () => {
   clearLyricsTimelineUndoForTests();
   const fixture = await createFixture();
   try {
@@ -78,14 +78,18 @@ test('整体偏移写回 LRC + sidecar；撤销恢复旧字节', async () => {
       sourceFingerprint: fingerprint(originalBuffer),
       globalDeltaMs: 500
     });
-    assert.equal(result.sidecar.status, 'retimed');
+    assert.equal(result.songId, fixture.songId);
 
     const shiftedLrc = await readFile(fixture.textPath, 'utf8');
     assert.notEqual(shiftedLrc, fixture.originalLrc);
     assert.match(shiftedLrc, /\[00:01\.50\]/);
+    assert.equal(await readFile(fixture.sidecarPath, 'utf8'), fixture.originalSidecar);
 
     const reread = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
     assert.equal(reread.status, 'ready');
+    if (reread.status === 'ready') {
+      assert.equal(reread.alignment, 'full');
+    }
 
     await undoLyricsFile(fixture.dbPath, fixture.songId);
     assert.equal(await readFile(fixture.textPath, 'utf8'), fixture.originalLrc);
@@ -128,11 +132,11 @@ test('指纹冲突与负数时间拒绝写入，原文件保持不变', async ()
   }
 });
 
-test('行时间倒序：sidecar 仍同步，块起止取成员行 min/max', async () => {
+test('行时间倒序：sidecar 只读不变，读取端按新 LRC 注入 min/max 起止时间', async () => {
   clearLyricsTimelineUndoForTests();
   const fixture = await createFixture();
   try {
-    const result = await editLyricsFile(fixture.dbPath, {
+    await editLyricsFile(fixture.dbPath, {
       songId: fixture.songId,
       sourceFingerprint: fingerprint(Buffer.from(fixture.originalLrc, 'utf8')),
       lineEdits: [
@@ -142,12 +146,12 @@ test('行时间倒序：sidecar 仍同步，块起止取成员行 min/max', asyn
         }
       ]
     });
-    assert.equal(result.sidecar.status, 'retimed');
+    assert.equal(await readFile(fixture.sidecarPath, 'utf8'), fixture.originalSidecar);
 
     const reread = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
     assert.equal(reread.status, 'ready');
     if (reread.status === 'ready') {
-      assert.equal(reread.alignment, 'exact');
+      assert.equal(reread.alignment, 'full');
       const block = reread.analysis.blocks.find((entry) => entry.blockId === 'b_sentence');
       assert.deepEqual([block.startTimeMs, block.endTimeMs], [1000, 7000]);
     }

@@ -1122,14 +1122,7 @@ async function saveTimelineDraft(): Promise<boolean> {
       lineEdits: lineEdits.length > 0 ? lineEdits : undefined
     });
     timelineEditGuard.undoAvailableSongId.value = result.undoAvailable ? result.songId : '';
-    timelineNotice.value =
-      result.sidecar.status === 'retimed'
-        ? '已保存；段落解析时间轴已同步，索引更新中。'
-        : result.sidecar.status === 'skipped'
-          ? result.sidecar.reason === 'missing'
-            ? '已保存；当前没有段落解析文件，索引更新中。'
-            : `已保存；段落解析未同步（${result.sidecar.reason ?? '条件不满足'}），将显示过期。`
-          : `已保存；段落解析同步失败（${result.sidecar.message ?? '未知错误'}），将显示过期。`;
+    timelineNotice.value = '已保存歌词时间轴，索引更新中。';
     selfSavedFingerprint = result.metadata?.sourceFingerprint ?? null;
     props.onTimelineSaved?.(result.metadata);
     resetDraftState();

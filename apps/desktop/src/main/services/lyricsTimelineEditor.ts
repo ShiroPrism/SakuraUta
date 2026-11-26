@@ -30,7 +30,6 @@ export async function editLyricsTimeline(input: LyricsTimelineEditRequest): Prom
   scheduleAutoIndex('lyrics-edit', { immediate: true });
   return {
     songId: result.songId,
-    sidecar: result.sidecar,
     indexQueued: true,
     undoAvailable: true,
     metadata: await readMetadataPayload(result.songId)

@@ -1,192 +1,198 @@
 {
-  "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 2,
-  "source": {
-    "lrcFile": "source.lrc",
-    "songId": "Fixture - English Horizon",
-    "sourceLanguages": ["en"],
-    "lineCount": 2,
-    "lrcProjectionHash": "sha256:fbd013480d5af6688444b5ee02d8fe7169f8a9387bb21aa420613f6a2c303580"
-  },
-  "lines": [
-    {
-      "lineId": "l_dd6729d66a8bf6f4",
-      "sourceOrder": 0,
-      "timeMs": 9000,
-      "text": "I kept the door",
-      "fingerprint": "sha256:9878ef1530c6a441cfbab0e04429b9bd99e053a088c2771e69786bee5ca68912",
-      "role": "text",
-      "language": "en"
-    },
-    {
-      "lineId": "l_2555b66844440f8e",
-      "sourceOrder": 1,
-      "timeMs": 11000,
-      "text": "open for your echo",
-      "fingerprint": "sha256:c28793d543baf6c0723608f6f194d25352a2e89abe340a35025aec9bda254f56",
-      "role": "text",
-      "language": "en"
-    }
-  ],
-  "repetitionGroups": [],
-  "meaningUnits": [
-    {
-      "meaningUnitId": "mu_main",
-      "text": "说话者一直把门留着，等待对方回声的到来。",
-      "labels": [],
-      "confidence": 0.9,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_main",
-          "blockId": "b_main",
-          "sourceSegments": [
-            {
-              "lineId": "l_dd6729d66a8bf6f4",
-              "start": 0,
-              "end": 15,
-              "text": "I kept the door"
-            },
-            {
-              "lineId": "l_2555b66844440f8e",
-              "start": 0,
-              "end": 18,
-              "text": "open for your echo"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "meaningUnitId": "mu_echo",
-      "text": "第二行补全了悬置的宾语补足语。",
-      "labels": [],
-      "confidence": 0.87,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_echo",
-          "blockId": "b_echo",
-          "sourceSegments": [
-            {
-              "lineId": "l_2555b66844440f8e",
-              "start": 0,
-              "end": 18,
-              "text": "open for your echo"
-            }
-          ]
-        }
-      ]
-    }
-  ],
   "blocks": [
     {
       "blockId": "b_main",
-      "lineIds": ["l_dd6729d66a8bf6f4", "l_2555b66844440f8e"],
-      "startTimeMs": 9000,
-      "endTimeMs": 11000,
+      "confidence": 0.9,
+      "labels": [
+        {
+          "key": "enjambment",
+          "namespace": "discourse"
+        }
+      ],
+      "lineIds": [
+        "l_001",
+        "l_002"
+      ],
       "meaning": {
         "parts": [
           {
             "meaningUnitOccurrenceId": "muo_main"
           }
         ]
-      },
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "enjambment"
-        }
-      ],
-      "confidence": 0.9
+      }
     },
     {
       "blockId": "b_echo",
-      "lineIds": ["l_2555b66844440f8e"],
-      "startTimeMs": 11000,
-      "endTimeMs": 11000,
+      "confidence": 0.87,
+      "labels": [
+        {
+          "key": "completion",
+          "namespace": "discourse"
+        }
+      ],
+      "lineIds": [
+        "l_002"
+      ],
       "meaning": {
         "parts": [
           {
             "meaningUnitOccurrenceId": "muo_echo"
           }
         ]
-      },
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "completion"
-        }
-      ],
-      "confidence": 0.87
-    }
-  ],
-  "phrases": [
-    {
-      "phraseId": "p_kept_open",
-      "kind": "clause",
-      "surface": "I kept the dooropen for your echo",
-      "role": "object_complement_clause",
-      "labels": [
-        {
-          "namespace": "lang:en",
-          "key": "object_complement"
-        }
-      ],
-      "explanation": "宾语补足语 “open” 被拆到下一行，补足 “kept the door” 的结构。",
-      "gloss": "让门一直开着",
-      "confidence": 0.9,
-      "occurrences": [
-        {
-          "occurrenceId": "po_kept_open_1",
-          "blockId": "b_main",
-          "sourceSegments": [
-            {
-              "lineId": "l_dd6729d66a8bf6f4",
-              "start": 0,
-              "end": 15,
-              "text": "I kept the door"
-            },
-            {
-              "lineId": "l_2555b66844440f8e",
-              "start": 0,
-              "end": 18,
-              "text": "open for your echo"
-            }
-          ]
-        }
-      ]
-    }
-  ],
-  "relations": [],
-  "grammarNotes": [
-    {
-      "noteId": "g_enjambment",
-      "scope": {
-        "blockIds": ["b_main"],
-        "phraseId": "p_kept_open"
-      },
-      "explanation": "换行把 “kept the door” 与 “open” 拆开，形成跨行延宕。",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "enjambment"
-        }
-      ],
-      "confidence": 0.88
-    }
-  ],
-  "uncertainties": [
-    {
-      "uncertaintyId": "u_echo",
-      "scope": {
-        "blockIds": ["b_main"]
-      },
-      "kind": "ambiguity",
-      "message": "“your echo” 可能指字面意义上的回声，也可能比喻对方留下的痕迹。",
-      "alternatives": ["字面意义上的回声", "对方留下的痕迹"],
-      "confidence": 0.52
+      }
     }
   ],
   "extensions": {
     "learnerLanguage": "zh-CN"
-  }
+  },
+  "grammarNotes": [
+    {
+      "confidence": 0.88,
+      "explanation": "换行把 “kept the door” 与 “open” 拆开，形成跨行延宕。",
+      "labels": [
+        {
+          "key": "enjambment",
+          "namespace": "discourse"
+        }
+      ],
+      "noteId": "g_enjambment",
+      "scope": {
+        "blockIds": [
+          "b_main"
+        ],
+        "phraseId": "p_kept_open"
+      }
+    }
+  ],
+  "lines": [
+    {
+      "fingerprint": "sha256:9878ef1530c6a441cfbab0e04429b9bd99e053a088c2771e69786bee5ca68912",
+      "language": "en",
+      "lineId": "l_001",
+      "role": "text",
+      "sourceOrder": 0,
+      "text": "I kept the door"
+    },
+    {
+      "fingerprint": "sha256:c28793d543baf6c0723608f6f194d25352a2e89abe340a35025aec9bda254f56",
+      "language": "en",
+      "lineId": "l_002",
+      "role": "text",
+      "sourceOrder": 1,
+      "text": "open for your echo"
+    }
+  ],
+  "meaningUnits": [
+    {
+      "confidence": 0.9,
+      "labels": [],
+      "meaningUnitId": "mu_main",
+      "occurrences": [
+        {
+          "blockId": "b_main",
+          "occurrenceId": "muo_main",
+          "sourceSegments": [
+            {
+              "end": 15,
+              "lineId": "l_001",
+              "start": 0,
+              "text": "I kept the door"
+            },
+            {
+              "end": 18,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "open for your echo"
+            }
+          ]
+        }
+      ],
+      "text": "说话者一直把门留着，等待对方回声的到来。"
+    },
+    {
+      "confidence": 0.87,
+      "labels": [],
+      "meaningUnitId": "mu_echo",
+      "occurrences": [
+        {
+          "blockId": "b_echo",
+          "occurrenceId": "muo_echo",
+          "sourceSegments": [
+            {
+              "end": 18,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "open for your echo"
+            }
+          ]
+        }
+      ],
+      "text": "第二行补全了悬置的宾语补足语。"
+    }
+  ],
+  "phrases": [
+    {
+      "confidence": 0.9,
+      "explanation": "宾语补足语 “open” 被拆到下一行，补足 “kept the door” 的结构。",
+      "gloss": "让门一直开着",
+      "kind": "clause",
+      "labels": [
+        {
+          "key": "object_complement",
+          "namespace": "lang:en"
+        }
+      ],
+      "occurrences": [
+        {
+          "blockId": "b_main",
+          "occurrenceId": "po_kept_open_1",
+          "sourceSegments": [
+            {
+              "end": 15,
+              "lineId": "l_001",
+              "start": 0,
+              "text": "I kept the door"
+            },
+            {
+              "end": 18,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "open for your echo"
+            }
+          ]
+        }
+      ],
+      "phraseId": "p_kept_open",
+      "role": "object_complement_clause",
+      "surface": "I kept the dooropen for your echo"
+    }
+  ],
+  "relations": [],
+  "repetitionGroups": [],
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 3,
+  "source": {
+    "contentHash": "sha256:42b589aca734fbe2e963833faeb23e998509360f41056fe36ba34c12146f1819",
+    "lineCount": 2,
+    "sourceLanguages": [
+      "en"
+    ]
+  },
+  "uncertainties": [
+    {
+      "alternatives": [
+        "字面意义上的回声",
+        "对方留下的痕迹"
+      ],
+      "confidence": 0.52,
+      "kind": "ambiguity",
+      "message": "“your echo” 可能指字面意义上的回声，也可能比喻对方留下的痕迹。",
+      "scope": {
+        "blockIds": [
+          "b_main"
+        ]
+      },
+      "uncertaintyId": "u_echo"
+    }
+  ]
 }

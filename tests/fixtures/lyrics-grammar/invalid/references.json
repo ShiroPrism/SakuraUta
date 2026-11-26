@@ -1,126 +1,20 @@
 {
-  "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 2,
-  "source": {
-    "lrcFile": "source.lrc",
-    "songId": "Fixture - Japanese Promise",
-    "sourceLanguages": [
-      "ja"
-    ],
-    "lineCount": 4,
-    "lrcProjectionHash": "sha256:739e7c6dea9460df9da216db818e872aac4baf54159eb30e64c1957dff18fabd"
-  },
-  "lines": [
-    {
-      "lineId": "l_b9a7b78579cb568f",
-      "sourceOrder": 0,
-      "timeMs": 1000,
-      "text": "君がくれた",
-      "fingerprint": "sha256:dae84c24f232203e3b94c5e4003d00aba213e99e502d63f16b2215c116696644",
-      "role": "text",
-      "language": "ja"
-    },
-    {
-      "lineId": "l_514ca07d16f17fd0",
-      "sourceOrder": 1,
-      "timeMs": 3000,
-      "text": "小さな約束を",
-      "fingerprint": "sha256:5d719b27e9a9905177571d504990c78bc7aa7905be0897ebfca4d57f9e213f93",
-      "role": "text",
-      "language": "ja"
-    },
-    {
-      "lineId": "l_7420f4f661e24064",
-      "sourceOrder": 2,
-      "timeMs": 5000,
-      "text": "今でも覚えている",
-      "fingerprint": "sha256:4720420b4aee38e7311d7d079bd51846c89537ddf367d0c07c110347901d8473",
-      "role": "text",
-      "language": "ja"
-    },
-    {
-      "lineId": "l_6886e9219b28383b",
-      "sourceOrder": 3,
-      "timeMs": 7000,
-      "text": "君がくれた",
-      "fingerprint": "sha256:dae84c24f232203e3b94c5e4003d00aba213e99e502d63f16b2215c116696644",
-      "role": "text",
-      "language": "ja"
-    }
-  ],
-  "repetitionGroups": [],
-  "meaningUnits": [
-    {
-      "meaningUnitId": "mu_sentence",
-      "text": "你给我的那个小小约定，我至今仍记得。",
-      "labels": [],
-      "confidence": 0.94,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_sentence",
-          "blockId": "b_sentence",
-          "sourceSegments": [
-            {
-              "lineId": "l_b9a7b78579cb568f",
-              "start": 0,
-              "end": 5,
-              "text": "君がくれた"
-            },
-            {
-              "lineId": "l_514ca07d16f17fd0",
-              "start": 0,
-              "end": 6,
-              "text": "小さな約束を"
-            },
-            {
-              "lineId": "l_7420f4f661e24064",
-              "start": 0,
-              "end": 8,
-              "text": "今でも覚えている"
-            },
-            {
-              "lineId": "l_6886e9219b28383b",
-              "start": 0,
-              "end": 5,
-              "text": "君がくれた"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "meaningUnitId": "mu_memory",
-      "text": "记忆状态从过去持续到现在。",
-      "labels": [],
-      "confidence": 0.86,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_memory",
-          "blockId": "b_memory",
-          "sourceSegments": [
-            {
-              "lineId": "l_7420f4f661e24064",
-              "start": 0,
-              "end": 8,
-              "text": "今でも覚えている"
-            }
-          ]
-        }
-      ]
-    }
-  ],
   "blocks": [
     {
       "blockId": "b_sentence",
-      "lineIds": [
-        "l_b9a7b78579cb568f",
-        "l_514ca07d16f17fd0",
-        "l_7420f4f661e24064",
-        "l_6886e9219b28383b",
-        "l_missing"
+      "confidence": 0.94,
+      "labels": [
+        {
+          "key": "recollection",
+          "namespace": "discourse"
+        }
       ],
-      "startTimeMs": 1000,
-      "endTimeMs": 7000,
+      "lineIds": [
+        "l_001",
+        "l_002",
+        "l_003",
+        "l_004"
+      ],
       "meaning": {
         "parts": [
           {
@@ -128,198 +22,293 @@
           }
         ]
       },
-      "register": "reflective",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "recollection"
-        }
-      ],
-      "confidence": 0.94
+      "register": "reflective"
     },
     {
       "blockId": "b_memory",
-      "lineIds": [
-        "l_7420f4f661e24064"
+      "confidence": 0.86,
+      "labels": [
+        {
+          "key": "continuative",
+          "namespace": "aspect"
+        }
       ],
-      "startTimeMs": 5000,
-      "endTimeMs": 5000,
+      "lineIds": [
+        "l_003"
+      ],
       "meaning": {
         "parts": [
           {
             "meaningUnitOccurrenceId": "muo_memory"
           }
         ]
-      },
-      "labels": [
-        {
-          "namespace": "aspect",
-          "key": "continuative"
-        }
-      ],
-      "confidence": 0.86
+      }
     }
   ],
-  "phrases": [
-    {
-      "phraseId": "p_promise",
-      "kind": "phrase",
-      "surface": "君がくれた小さな約束",
-      "role": "object_noun_phrase",
-      "labels": [
-        {
-          "namespace": "lang:ja",
-          "key": "relative_clause"
-        }
-      ],
-      "explanation": "「君がくれた」修饰跨行出现的「小さな約束」。",
-      "gloss": "the little promise you gave me",
-      "confidence": 0.91,
-      "occurrences": [
-        {
-          "occurrenceId": "po_promise_1",
-          "blockId": "b_sentence",
-          "sourceSegments": [
-            {
-              "lineId": "l_b9a7b78579cb568f",
-              "start": 0,
-              "end": 5,
-              "text": "君がくれた"
-            },
-            {
-              "lineId": "l_514ca07d16f17fd0",
-              "start": 0,
-              "end": 5,
-              "text": "小さな約束"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "phraseId": "p_remember",
-      "kind": "clause",
-      "surface": "今でも覚えている",
-      "role": "predicate_clause",
-      "labels": [
-        {
-          "namespace": "lang:ja",
-          "key": "te_iru"
-        }
-      ],
-      "explanation": "持续体表达记忆状态仍在延续。",
-      "gloss": "still remember",
-      "confidence": 0.88,
-      "occurrences": [
-        {
-          "occurrenceId": "po_remember_1",
-          "blockId": "b_sentence",
-          "sourceSegments": [
-            {
-              "lineId": "l_7420f4f661e24064",
-              "start": 0,
-              "end": 8,
-              "text": "今でも覚えている"
-            }
-          ]
-        },
-        {
-          "occurrenceId": "po_remember_2",
-          "blockId": "b_memory",
-          "sourceSegments": [
-            {
-              "lineId": "l_7420f4f661e24064",
-              "start": 0,
-              "end": 8,
-              "text": "今でも覚えている"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "phraseId": "p_repeat",
-      "kind": "phrase",
-      "surface": "君がくれた",
-      "role": "repeated_noun_phrase",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "repetition"
-        }
-      ],
-      "explanation": "重复出现的短语与开头形成回环。",
-      "confidence": 0.83,
-      "occurrences": [
-        {
-          "occurrenceId": "po_repeat_1",
-          "blockId": "b_sentence",
-          "sourceSegments": [
-            {
-              "lineId": "l_6886e9219b28383b",
-              "start": 0,
-              "end": 5,
-              "text": "君がくれた"
-            }
-          ]
-        }
-      ]
-    }
-  ],
-  "relations": [
-    {
-      "relationId": "r_object",
-      "fromPhraseId": "p_remember",
-      "toPhraseId": "p_promise",
-      "type": "governs",
-      "labels": [
-        {
-          "namespace": "syntax",
-          "key": "predicate_object"
-        }
-      ],
-      "explanation": "「覚えている」的对象是前面的约定。",
-      "confidence": 0.87
-    }
-  ],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  },
   "grammarNotes": [
     {
+      "confidence": 0.86,
+      "explanation": "「覚えている」表示记忆状态持续。",
+      "labels": [
+        {
+          "key": "te_iru_continuative",
+          "namespace": "lang:ja"
+        }
+      ],
       "noteId": "g_te_iru",
       "scope": {
         "blockIds": [
           "b_missing"
         ],
         "phraseId": "p_remember"
-      },
-      "explanation": "「覚えている」表示记忆状态持续。",
-      "labels": [
-        {
-          "namespace": "lang:ja",
-          "key": "te_iru_continuative"
-        }
-      ],
-      "confidence": 0.86
+      }
     }
   ],
+  "lines": [
+    {
+      "fingerprint": "sha256:dae84c24f232203e3b94c5e4003d00aba213e99e502d63f16b2215c116696644",
+      "language": "ja",
+      "lineId": "l_001",
+      "role": "text",
+      "sourceOrder": 0,
+      "text": "君がくれた"
+    },
+    {
+      "fingerprint": "sha256:5d719b27e9a9905177571d504990c78bc7aa7905be0897ebfca4d57f9e213f93",
+      "language": "ja",
+      "lineId": "l_002",
+      "role": "text",
+      "sourceOrder": 1,
+      "text": "小さな約束を"
+    },
+    {
+      "fingerprint": "sha256:4720420b4aee38e7311d7d079bd51846c89537ddf367d0c07c110347901d8473",
+      "language": "ja",
+      "lineId": "l_003",
+      "role": "text",
+      "sourceOrder": 2,
+      "text": "今でも覚えている"
+    },
+    {
+      "fingerprint": "sha256:dae84c24f232203e3b94c5e4003d00aba213e99e502d63f16b2215c116696644",
+      "language": "ja",
+      "lineId": "l_004",
+      "role": "text",
+      "sourceOrder": 3,
+      "text": "君がくれた"
+    }
+  ],
+  "meaningUnits": [
+    {
+      "confidence": 0.94,
+      "labels": [],
+      "meaningUnitId": "mu_sentence",
+      "occurrences": [
+        {
+          "blockId": "b_sentence",
+          "occurrenceId": "muo_sentence",
+          "sourceSegments": [
+            {
+              "end": 5,
+              "lineId": "l_001",
+              "start": 0,
+              "text": "君がくれた"
+            },
+            {
+              "end": 6,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "小さな約束を"
+            },
+            {
+              "end": 8,
+              "lineId": "l_003",
+              "start": 0,
+              "text": "今でも覚えている"
+            },
+            {
+              "end": 5,
+              "lineId": "l_004",
+              "start": 0,
+              "text": "君がくれた"
+            }
+          ]
+        }
+      ],
+      "text": "你给我的那个小小约定，我至今仍记得。"
+    },
+    {
+      "confidence": 0.86,
+      "labels": [],
+      "meaningUnitId": "mu_memory",
+      "occurrences": [
+        {
+          "blockId": "b_memory",
+          "occurrenceId": "muo_memory",
+          "sourceSegments": [
+            {
+              "end": 8,
+              "lineId": "l_003",
+              "start": 0,
+              "text": "今でも覚えている"
+            }
+          ]
+        }
+      ],
+      "text": "记忆状态从过去持续到现在。"
+    }
+  ],
+  "phrases": [
+    {
+      "confidence": 0.91,
+      "explanation": "「君がくれた」修饰跨行出现的「小さな約束」。",
+      "gloss": "你给我的小小约定",
+      "kind": "phrase",
+      "labels": [
+        {
+          "key": "relative_clause",
+          "namespace": "lang:ja"
+        }
+      ],
+      "occurrences": [
+        {
+          "blockId": "b_sentence",
+          "occurrenceId": "po_promise_1",
+          "sourceSegments": [
+            {
+              "end": 5,
+              "lineId": "l_001",
+              "start": 0,
+              "text": "君がくれた"
+            },
+            {
+              "end": 5,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "小さな約束"
+            }
+          ]
+        }
+      ],
+      "phraseId": "p_promise",
+      "role": "object_noun_phrase",
+      "surface": "君がくれた小さな約束"
+    },
+    {
+      "confidence": 0.88,
+      "explanation": "持续体表达记忆状态仍在延续。",
+      "gloss": "至今仍记得",
+      "kind": "clause",
+      "labels": [
+        {
+          "key": "te_iru",
+          "namespace": "lang:ja"
+        }
+      ],
+      "occurrences": [
+        {
+          "blockId": "b_sentence",
+          "occurrenceId": "po_remember_1",
+          "sourceSegments": [
+            {
+              "end": 8,
+              "lineId": "l_003",
+              "start": 0,
+              "text": "今でも覚えている"
+            }
+          ]
+        },
+        {
+          "blockId": "b_memory",
+          "occurrenceId": "po_remember_2",
+          "sourceSegments": [
+            {
+              "end": 8,
+              "lineId": "l_003",
+              "start": 0,
+              "text": "今でも覚えている"
+            }
+          ]
+        }
+      ],
+      "phraseId": "p_remember",
+      "role": "predicate_clause",
+      "surface": "今でも覚えている"
+    },
+    {
+      "confidence": 0.83,
+      "explanation": "重复出现的短语与开头形成回环。",
+      "kind": "phrase",
+      "labels": [
+        {
+          "key": "repetition",
+          "namespace": "discourse"
+        }
+      ],
+      "occurrences": [
+        {
+          "blockId": "b_sentence",
+          "occurrenceId": "po_repeat_1",
+          "sourceSegments": [
+            {
+              "end": 5,
+              "lineId": "l_004",
+              "start": 0,
+              "text": "君がくれた"
+            }
+          ]
+        }
+      ],
+      "phraseId": "p_repeat",
+      "role": "repeated_noun_phrase",
+      "surface": "君がくれた"
+    }
+  ],
+  "relations": [
+    {
+      "confidence": 0.87,
+      "explanation": "「覚えている」的对象是前面的约定。",
+      "fromPhraseId": "p_remember",
+      "labels": [
+        {
+          "key": "predicate_object",
+          "namespace": "syntax"
+        }
+      ],
+      "relationId": "r_object",
+      "toPhraseId": "p_promise",
+      "type": "governs"
+    }
+  ],
+  "repetitionGroups": [],
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 3,
+  "source": {
+    "contentHash": "sha256:109b4f8b52dfaa958923e663c6741b4be8f00cdd88269e669768686676fdcea3",
+    "lineCount": 4,
+    "sourceLanguages": [
+      "ja"
+    ]
+  },
   "uncertainties": [
     {
-      "uncertaintyId": "u_subject",
-      "scope": {
-        "blockIds": [
-          "b_sentence"
-        ]
-      },
-      "kind": "ambiguity",
-      "message": "日语省略了主语。",
       "alternatives": [
         "我",
         "说话者",
         "未明示主体"
       ],
-      "confidence": 0.7
+      "confidence": 0.7,
+      "kind": "ambiguity",
+      "message": "日语省略了主语。",
+      "scope": {
+        "blockIds": [
+          "b_sentence"
+        ]
+      },
+      "uncertaintyId": "u_subject"
     }
-  ],
-  "extensions": {
-    "learnerLanguage": "zh-CN"
-  }
+  ]
 }

@@ -2,11 +2,10 @@ import { createHash } from 'node:crypto';
 import { chmod, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { buildLrcTextProjection, isRemoteSongId } from '@okashi/core';
-import { applyLrcTimelineEdit, parseLrcWithStats } from '@okashi/lyric-parser';
-import type { LyricsTimelineEditRequest, LyricsTimelineSidecarResult } from '@shared/types/lyrics.js';
+import { isRemoteSongId } from '@okashi/core';
+import { applyLrcTimelineEdit } from '@okashi/lyric-parser';
+import type { LyricsTimelineEditRequest } from '@shared/types/lyrics.js';
 
-import { deriveGrammarSidecarPath, retimeGrammarSidecarForTimelineEdit } from './grammarSidecar.js';
 import { resolveSongMediaKind, resolveTextPath } from './fileResolver.js';
 import { LyricsTimelineServiceError } from './lyricsTimelineErrors.js';
 
@@ -14,7 +13,6 @@ interface TimelineUndoSnapshot {
   songId: string;
   textPath: string;
   oldLrc: Buffer;
-  oldSidecar: Buffer | null;
   postSaveFingerprint: string;
   savedAt: number;
 }
@@ -53,33 +51,12 @@ async function requireEditableLrc(dbPath: string, songId: string): Promise<strin
   return textPath;
 }
 
-async function readOldSidecar(textPath: string): Promise<Buffer | null> {
-  try {
-    return await readFile(deriveGrammarSidecarPath(textPath));
-  } catch {
-    return null;
-  }
-}
-
-function toSidecarResult(
-  result: Awaited<ReturnType<typeof retimeGrammarSidecarForTimelineEdit>>
-): LyricsTimelineSidecarResult {
-  if (result.status === 'retimed') {
-    return { status: 'retimed' };
-  }
-  if (result.status === 'skipped') {
-    return { status: 'skipped', reason: result.reason };
-  }
-  return { status: 'failed', message: result.message };
-}
-
 export interface LyricsFileEditResult {
   songId: string;
-  sidecar: LyricsTimelineSidecarResult;
 }
 
 /**
- * 本地 LRC 时间轴写入的文件层（ADR-0069）。
+ * 本地 LRC 时间轴写入的文件层（ADR-0069 / ADR-0078：只写 LRC，不改 sidecar JSON）。
  *
  * 不依赖 Electron / searchRuntime：dbPath 由调用方给出；索引与 metadata 组装在
  * `lyricsTimelineEditor` 里。这样本层可用临时夹具在 Node 下直接回归。
@@ -114,53 +91,25 @@ export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRe
     lineEdits: input.lineEdits
   });
 
-  const oldText = oldBuffer.toString('utf8');
-  const newText = newBuffer.toString('utf8');
-  const beforeProjection = await buildLrcTextProjection({
-    songId,
-    lines: parseLrcWithStats(oldText, songId, { includeTitleLines: true }).lines
-  });
-  const afterProjection = await buildLrcTextProjection({
-    songId,
-    lines: parseLrcWithStats(newText, songId, { includeTitleLines: true }).lines
-  });
-
-  const oldSidecar = await readOldSidecar(textPath);
   try {
     await writeBufferAtomic(textPath, newBuffer, oldStat.mode);
   } catch {
     throw new LyricsTimelineServiceError('write-failed', '写入歌词源文件失败', 500);
   }
 
-  let sidecar: LyricsTimelineSidecarResult;
-  try {
-    const retime = await retimeGrammarSidecarForTimelineEdit({
-      textPath,
-      beforeProjection,
-      afterProjection
-    });
-    sidecar = toSidecarResult(retime);
-  } catch (error) {
-    sidecar = {
-      status: 'failed',
-      message: error instanceof Error ? error.message : '段落解析时间轴同步失败'
-    };
-  }
-
   lastUndoSnapshot = {
     songId,
     textPath,
     oldLrc: oldBuffer,
-    oldSidecar: sidecar.status === 'retimed' ? oldSidecar : null,
     postSaveFingerprint: computeFingerprint(newBuffer),
     savedAt: Date.now()
   };
 
-  return { songId, sidecar };
+  return { songId };
 }
 
 /**
- * 撤销当前会话内最近一次保存。只恢复保存前的 LRC 与（若确实被重投影的）sidecar。
+ * 撤销当前会话内最近一次 LRC 时间轴保存。
  */
 export async function undoLyricsFile(dbPath: string, songId: string): Promise<{ songId: string }> {
   if (!dbPath) {
@@ -186,9 +135,6 @@ export async function undoLyricsFile(dbPath: string, songId: string): Promise<{ 
 
   try {
     await writeBufferAtomic(snapshot.textPath, snapshot.oldLrc);
-    if (snapshot.oldSidecar) {
-      await writeBufferAtomic(deriveGrammarSidecarPath(snapshot.textPath), snapshot.oldSidecar);
-    }
   } catch {
     throw new LyricsTimelineServiceError('write-failed', '撤销写入失败', 500);
   }

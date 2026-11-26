@@ -150,9 +150,7 @@ const activeLearningBlockIds = computed(() => {
   const learningIds = new Set(partition.value?.learningBlocks.map((entry) => entry.block.block.blockId) ?? []);
   return presentation.value?.activeBlockIds.filter((blockId) => learningIds.has(blockId)) ?? [];
 });
-const analysisIdentity = computed(() =>
-  props.result?.status === 'ready' ? `${props.result.analysis.source.songId}\0${props.result.projectionHash}` : null
-);
+const analysisIdentity = computed(() => (props.result?.status === 'ready' ? props.result.contentHash : null));
 const analysis = computed(() => (props.result?.status === 'ready' ? props.result.analysis : null));
 // 离开页签 / 关闭播放面板会卸载本组件；同一次分析内恢复原浏览位置（详情页不丢）。
 const restoredView = readGrammarPanelView(analysisIdentity.value);

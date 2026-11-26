@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { anchorGrammarAnalysisToLrc, buildLrcContentProjection } from '@okashi/core';
+import { parseLrcWithStats } from '@okashi/lyric-parser';
 import { computed, effectScope, ref } from 'vue';
 
 import {
@@ -168,13 +170,11 @@ function analysisFixture(overrides = {}) {
   ];
   return normalizeFixtureAnalysis({
     schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 2,
+    schemaVersion: 3,
     source: {
-      lrcFile: 'song.lrc',
-      songId: 'song/a',
       sourceLanguages: ['ja'],
       lineCount: 3,
-      lrcProjectionHash: `sha256:${'1'.repeat(64)}`
+      contentHash: `sha256:${'1'.repeat(64)}`
     },
     lines,
     blocks: [
@@ -250,7 +250,7 @@ const displayLines = [
   { time: 3, rawText: '朝を待つ', endTime: null }
 ];
 
-test('ready projection：block 按 startTimeMs + 文档顺序，phrase 按块内首个 source order', () => {
+test('ready projection：block 按首行 sourceOrder + 文档顺序，phrase 按块内首个 source order', () => {
   const presentation = buildGrammarPanelPresentation(analysisFixture(), displayLines, -1);
 
   assert.deepEqual(
@@ -868,14 +868,23 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   assert.equal(learningById.get('b_chorus3').block.block.meaning, '共同副歌意思，去迎接全新的清晨');
 });
 
-test('repetition v2 fixture：共享 occurrence 在全部重复块展开，尾部 meaning 独立合成', () => {
-  const analysis = readJsonFixture('lyrics-grammar', 'repetition', 'sidecar.json');
-  assert.equal(analysis.schemaVersion, 2);
-  assert.ok(analysis.repetitionGroups.length >= 2, 'fixture 必须包含真实重复组');
+test('repetition v3 fixture：共享 occurrence 在全部重复块展开，尾部 meaning 独立合成', async () => {
+  const raw = readJsonFixture('lyrics-grammar', 'repetition', 'sidecar.json');
+  assert.equal(raw.schemaVersion, 3);
+  assert.ok(raw.repetitionGroups.length >= 2, 'fixture 必须包含真实重复组');
   assert.deepEqual(
-    analysis.repetitionGroups.map((group) => group.occurrences.length),
+    raw.repetitionGroups.map((group) => group.occurrences.length),
     [3, 2]
   );
+
+  const lrc = fs.readFileSync(
+    path.join(repoRoot, 'tests', 'fixtures', 'lyrics-grammar', 'repetition', 'source.lrc'),
+    'utf8'
+  );
+  const projection = await buildLrcContentProjection(parseLrcWithStats(lrc, 'repetition').lines);
+  const anchored = await anchorGrammarAnalysisToLrc({ analysis: raw, projection });
+  assert.equal(anchored.status, 'ready');
+  const analysis = anchored.analysis;
 
   const displayLines = analysis.lines.map((entry) => ({
     time: entry.timeMs / 1000,
@@ -926,10 +935,10 @@ test('repetition v2 fixture：共享 occurrence 在全部重复块展开，尾�
   const repeat3Meaning = learningById.get('b_repeat3').block.block.meaning;
   assert.ok(repeat3Meaning.startsWith(meaningUnitText.get('mu_shared_core')));
   assert.ok(repeat3Meaning.endsWith(meaningUnitText.get('mu_tail_alt')));
-  assert.ok(repeat3Meaning.includes('，'), '当前 fixture 的 textBefore 连接符必须进入该块自己的 meaning 组合');
+  assert.ok(repeat3Meaning.includes('接着'), '当前 fixture 的 textBefore 连接符必须进入该块自己的 meaning 组合');
   const repeat2Meaning = learningById.get('b_repeat2').block.block.meaning;
   assert.ok(repeat2Meaning.endsWith(meaningUnitText.get('mu_tail_extra')), '变化尾部必须来自该块自己的 meaning unit');
-  assert.ok(repeat2Meaning.includes('，'));
+  assert.ok(repeat2Meaning.includes('然后'));
   const overriddenPhrase = analysis.phrases.find((phrase) => phrase.phraseId === 'p_dawn_song');
   assert.ok(overriddenPhrase.occurrences[2].semanticOverride.reason.length > 0);
 });
@@ -1460,7 +1469,7 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
   assert.equal(resolveGrammarPanelState(null, false, ''), 'idle');
   assert.equal(resolveGrammarPanelState(null, true, ''), 'loading');
   assert.equal(resolveGrammarPanelState(null, false, '请求失败'), 'error');
-  assert.equal(resolveGrammarPanelState({ status: 'missing', projectionHash: 'x' }, false, ''), 'missing');
+  assert.equal(resolveGrammarPanelState({ status: 'missing', contentHash: 'x' }, false, ''), 'missing');
   assert.equal(resolveGrammarPanelState({ status: 'unsupported', reason: 'video' }, false, ''), 'unsupported');
   assert.equal(
     resolveGrammarPanelState({ status: 'invalid', code: 'schema-invalid', message: '无效' }, false, ''),
@@ -1469,20 +1478,36 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
   assert.equal(resolveGrammarPanelState({ status: 'unmatched', expected: 'a', actual: 'b' }, false, ''), 'unmatched');
   assert.equal(
     resolveGrammarPanelState(
-      { status: 'ready', projectionHash: 'x', alignment: 'exact', analysis: analysisFixture() },
+      {
+        status: 'ready',
+        contentHash: 'x',
+        alignment: 'full',
+        matchedLineCount: 3,
+        totalLineCount: 3,
+        unmatchedLineCount: 0,
+        analysis: analysisFixture()
+      },
       false,
       ''
     ),
     'ready'
   );
 
-  assert.equal(isGrammarPanelEntryVisible({ status: 'missing', projectionHash: 'x' }), false);
+  assert.equal(isGrammarPanelEntryVisible({ status: 'missing', contentHash: 'x' }), false);
   assert.equal(isGrammarPanelEntryVisible({ status: 'unsupported', reason: 'video' }), false);
   assert.equal(isGrammarPanelEntryVisible({ status: 'invalid', code: 'schema-invalid', message: '无效' }), true);
   assert.equal(isGrammarPanelEntryVisible({ status: 'unmatched', expected: 'a', actual: 'b' }), true);
   assert.equal(isGrammarPanelEntryVisible(null), false);
 
-  const ready = { status: 'ready', projectionHash: 'x', alignment: 'exact', analysis: analysisFixture() };
+  const ready = {
+    status: 'ready',
+    contentHash: 'x',
+    alignment: 'full',
+    matchedLineCount: 3,
+    totalLineCount: 3,
+    unmatchedLineCount: 0,
+    analysis: analysisFixture()
+  };
   assert.equal(shouldResetGrammarTab({ result: null, isLoading: true, error: '' }), false);
   assert.equal(shouldResetGrammarTab({ result: null, isLoading: false, error: '请求失败' }), false);
   assert.equal(shouldResetGrammarTab({ result: ready, isLoading: false, error: '' }), false);
@@ -1499,7 +1524,7 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
     false
   );
   assert.equal(
-    shouldResetGrammarTab({ result: { status: 'missing', projectionHash: 'x' }, isLoading: false, error: '' }),
+    shouldResetGrammarTab({ result: { status: 'missing', contentHash: 'x' }, isLoading: false, error: '' }),
     true
   );
   assert.equal(
@@ -1507,9 +1532,8 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
     true
   );
 
-  assert.equal(grammarAlignmentMessage('exact'), null);
-  assert.equal(grammarAlignmentMessage('retimed'), '已按当前歌词自动对齐时间轴。');
-  assert.equal(grammarAlignmentMessage('partial'), '部分段落无法与当前歌词对齐，仅显示可用段落。');
+  assert.equal(grammarAlignmentMessage('full'), null);
+  assert.equal(grammarAlignmentMessage('partial'), '部分歌词行已修改，仅展示仍与当前歌词匹配的段落。');
 });
 
 test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-html / 自动外链', () => {
@@ -2193,8 +2217,11 @@ test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时保持段
     return new Response(
       JSON.stringify({
         status: 'ready',
-        projectionHash: analysis.source.lrcProjectionHash,
-        alignment: 'exact',
+        contentHash: analysis.source.contentHash,
+        alignment: 'full',
+        matchedLineCount: 3,
+        totalLineCount: 3,
+        unmatchedLineCount: 0,
         analysis
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -2245,11 +2272,14 @@ test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/
       currentStatus === 'ready'
         ? {
             status: 'ready',
-            projectionHash: analysisFixture().source.lrcProjectionHash,
-            alignment: 'exact',
+            contentHash: analysisFixture().source.contentHash,
+            alignment: 'full',
+            matchedLineCount: 3,
+            totalLineCount: 3,
+            unmatchedLineCount: 0,
             analysis: analysisFixture()
           }
-        : { status: 'missing', projectionHash: analysisFixture().source.lrcProjectionHash };
+        : { status: 'missing', contentHash: analysisFixture().source.contentHash };
     return new Response(JSON.stringify(body), {
       status: 200,
       headers: { 'Content-Type': 'application/json' }
@@ -2301,10 +2331,6 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
     const songId = new URL(url).searchParams.get('songId');
     requests.push(songId);
     const analysis = analysisFixture({
-      source: {
-        ...analysisFixture().source,
-        songId
-      },
       blocks: [block('b_cache', ['l_line_one'], 1000, 2000, rows.get(songId))],
       phrases: [],
       relations: [],
@@ -2314,8 +2340,11 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
     return new Response(
       JSON.stringify({
         status: 'ready',
-        projectionHash: analysis.source.lrcProjectionHash,
-        alignment: 'exact',
+        contentHash: analysis.source.contentHash,
+        alignment: 'full',
+        matchedLineCount: 3,
+        totalLineCount: 3,
+        unmatchedLineCount: 0,
         analysis
       }),
       { status: 200, headers: { 'Content-Type': 'application/json' } }

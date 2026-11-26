@@ -1,16 +1,16 @@
 import type {
   GrammarAlignment,
-  GrammarAnalysisV2,
-  GrammarBlockV2,
   GrammarLabel,
-  GrammarNoteV2,
-  GrammarPhraseOccurrence,
+  GrammarNoteV3,
   GrammarPhraseKind,
-  GrammarPhraseV2,
-  GrammarRelationV2,
+  GrammarPhraseOccurrence,
+  GrammarPhraseV3,
+  GrammarRelationV3,
   GrammarSidecarResult,
   GrammarSourceSegment,
-  GrammarUncertaintyV2
+  GrammarUncertaintyV3,
+  HydratedGrammarAnalysisV3,
+  HydratedGrammarBlockV3
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import { FALLBACK_LINE_DURATION_SEC, findDisplayLineIndex, getDisplayLineEndTime } from './lyricLines.js';
@@ -76,19 +76,19 @@ export interface GrammarBlockSharedSpan {
 }
 
 export interface GrammarRelationPresentation {
-  relation: GrammarRelationV2;
+  relation: GrammarRelationV3;
   labels: GrammarLabelPresentation[];
   fromSurface: string;
   toSurface: string;
   active: boolean;
 }
 
-export type GrammarPhrasePresentationData = Omit<GrammarPhraseV2, 'occurrences'> & {
+export type GrammarPhrasePresentationData = Omit<GrammarPhraseV3, 'occurrences'> & {
   occurrenceId: string;
   sourceSegments: GrammarSourceSegment[];
 };
 
-export type GrammarBlockPresentationData = Omit<GrammarBlockV2, 'meaning'> & {
+export type GrammarBlockPresentationData = Omit<HydratedGrammarBlockV3, 'meaning'> & {
   meaning: string;
 };
 
@@ -97,8 +97,8 @@ export interface GrammarBlockPresentation {
   labels: GrammarLabelPresentation[];
   sourceLines: GrammarSourceLinePresentation[];
   phrases: GrammarPhrasePresentation[];
-  notes: GrammarNoteV2[];
-  uncertainties: GrammarUncertaintyV2[];
+  notes: GrammarNoteV3[];
+  uncertainties: GrammarUncertaintyV3[];
   relations: GrammarRelationPresentation[];
   repetition: GrammarBlockRepetitionSummary;
   active: boolean;
@@ -205,7 +205,7 @@ const PHRASE_KIND_LABELS: Record<GrammarPhraseKind, string> = {
   discourse: '篇章'
 };
 
-const UNCERTAINTY_KIND_LABELS: Record<GrammarUncertaintyV2['kind'], string> = {
+const UNCERTAINTY_KIND_LABELS: Record<GrammarUncertaintyV3['kind'], string> = {
   ambiguity: '歧义',
   translation: '释义',
   syntax: '句法',
@@ -330,7 +330,7 @@ export function grammarPhraseKindLabel(kind: GrammarPhraseKind): string {
   return PHRASE_KIND_LABELS[kind] ?? kind;
 }
 
-export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV2['kind']): string {
+export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV3['kind']): string {
   return UNCERTAINTY_KIND_LABELS[kind] ?? kind;
 }
 
@@ -383,8 +383,10 @@ function analysisKey(timeMs: number, text: string): string {
   return `${timeMs}\0${text}`;
 }
 
-function buildAnalysisCandidatesByKey(analysis: GrammarAnalysisV2): Map<string, GrammarAnalysisV2['lines']> {
-  const candidatesByKey = new Map<string, GrammarAnalysisV2['lines']>();
+function buildAnalysisCandidatesByKey(
+  analysis: HydratedGrammarAnalysisV3
+): Map<string, HydratedGrammarAnalysisV3['lines']> {
+  const candidatesByKey = new Map<string, HydratedGrammarAnalysisV3['lines']>();
   for (const line of analysis.lines) {
     const key = analysisKey(line.timeMs, line.text);
     const candidates = candidatesByKey.get(key) ?? [];
@@ -412,7 +414,7 @@ function buildDisplayIndicesByKey(displayLines: readonly DisplayLyricLine[]): Ma
  * Ambiguous rows stay readable but never borrow another row's display facts.
  */
 function buildDisplayLineMatchByGrammarLineId(
-  analysis: GrammarAnalysisV2,
+  analysis: HydratedGrammarAnalysisV3,
   displayLines: readonly DisplayLyricLine[]
 ): Map<string, { displayLineIndex: number; time: number }> {
   const analysisCandidatesByKey = buildAnalysisCandidatesByKey(analysis);
@@ -437,7 +439,7 @@ function buildDisplayLineMatchByGrammarLineId(
 }
 
 function presentGrammarLine(
-  line: GrammarAnalysisV2['lines'][number],
+  line: HydratedGrammarAnalysisV3['lines'][number],
   match: { displayLineIndex: number; time: number } | undefined
 ): GrammarLinePresentation {
   return {
@@ -458,7 +460,7 @@ function presentGrammarLine(
  * analysis，renderer 不重算 hash、不重解析 LRC。
  */
 export function mapDisplayLinesToGrammarLines(
-  analysis: GrammarAnalysisV2,
+  analysis: HydratedGrammarAnalysisV3,
   displayLines: readonly DisplayLyricLine[]
 ): GrammarLinePresentation[] {
   const linesByTimeAndText = buildAnalysisCandidatesByKey(analysis);
@@ -490,7 +492,7 @@ export function mapDisplayLinesToGrammarLines(
  * `timeMs + 正文` 唯一命中的 sidecar 行；零条或多条都是 null，不做任何兜底猜测。
  */
 export function resolveActiveGrammarLineId(
-  analysis: GrammarAnalysisV2,
+  analysis: HydratedGrammarAnalysisV3,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): string | null {
@@ -504,7 +506,7 @@ export function resolveActiveGrammarLineId(
 }
 
 export function resolveActiveGrammarLineIds(
-  analysis: GrammarAnalysisV2,
+  analysis: HydratedGrammarAnalysisV3,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): string[] {
@@ -512,7 +514,7 @@ export function resolveActiveGrammarLineIds(
   return lineId ? [lineId] : [];
 }
 
-function effectiveMeaningUnitTextById(analysis: GrammarAnalysisV2): Map<string, string> {
+function effectiveMeaningUnitTextById(analysis: HydratedGrammarAnalysisV3): Map<string, string> {
   const result = new Map<string, string>();
   for (const unit of analysis.meaningUnits) {
     for (const occurrence of unit.occurrences) {
@@ -522,7 +524,7 @@ function effectiveMeaningUnitTextById(analysis: GrammarAnalysisV2): Map<string, 
   return result;
 }
 
-function effectiveBlockMeaning(block: GrammarBlockV2, textByOccurrenceId: ReadonlyMap<string, string>): string {
+function effectiveBlockMeaning(block: HydratedGrammarBlockV3, textByOccurrenceId: ReadonlyMap<string, string>): string {
   return block.meaning.parts
     .map((part) => `${part.textBefore ?? ''}${textByOccurrenceId.get(part.meaningUnitOccurrenceId) ?? ''}`)
     .join('');
@@ -539,7 +541,7 @@ function pickPhraseOccurrence(
 }
 
 function phraseOccurrenceData(
-  phrase: GrammarPhraseV2,
+  phrase: GrammarPhraseV3,
   occurrence: GrammarPhraseOccurrence
 ): GrammarPhrasePresentationData {
   const override = occurrence.semanticOverride;
@@ -560,9 +562,9 @@ function phraseOccurrenceData(
 }
 
 function scopeAppliesToBlock(
-  scope: GrammarNoteV2['scope'],
+  scope: GrammarNoteV3['scope'],
   blockId: string,
-  phraseById: ReadonlyMap<string, GrammarPhraseV2>
+  phraseById: ReadonlyMap<string, GrammarPhraseV3>
 ): boolean {
   if (!scope.blockIds.includes(blockId)) {
     return false;
@@ -584,7 +586,7 @@ function scopeAppliesToBlock(
  * No text matching, span derivation, or schema validation happens here.
  */
 function buildRepetitionSummaryByBlockId(
-  analysis: Pick<GrammarAnalysisV2, 'repetitionGroups'>,
+  analysis: Pick<HydratedGrammarAnalysisV3, 'repetitionGroups'>,
   sourceOrderByLineId: ReadonlyMap<string, number>,
   blockOrderByBlockId: ReadonlyMap<string, number>
 ): Map<string, GrammarBlockRepetitionSummary> {
@@ -631,13 +633,13 @@ function buildRepetitionSummaryByBlockId(
 
 /**
  * 生成纯展示投影。顺序规则固定为：
- * - blocks：startTimeMs，然后文档顺序；
+ * - blocks：按块首行 sourceOrder，然后文档顺序（不按 timeMs 重排）；
  * - phrases：块内 occurrence 的首个 source segment 行 sourceOrder，然后文档顺序。
  *
  * 一条播放行可以同时命中多个 block / phrase，全部保留（不"选一个"）。
  */
 export function buildGrammarPanelPresentation(
-  analysis: GrammarAnalysisV2,
+  analysis: HydratedGrammarAnalysisV3,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): GrammarPanelPresentation {
@@ -666,9 +668,20 @@ export function buildGrammarPanelPresentation(
       )
   }));
 
+  const blockFirstSourceOrder = (block: HydratedGrammarBlockV3): number => {
+    let minOrder = Number.MAX_SAFE_INTEGER;
+    for (const lineId of block.lineIds) {
+      const order = sourceOrderByLineId.get(lineId);
+      if (order !== undefined && order < minOrder) {
+        minOrder = order;
+      }
+    }
+    return minOrder;
+  };
+
   const blocks = [...analysis.blocks]
-    .map((block, index) => ({ block, documentOrder: index }))
-    .sort((left, right) => left.block.startTimeMs - right.block.startTimeMs || left.documentOrder - right.documentOrder)
+    .map((block, index) => ({ block, documentOrder: index, firstOrder: blockFirstSourceOrder(block) }))
+    .sort((left, right) => left.firstOrder - right.firstOrder || left.documentOrder - right.documentOrder)
     .map(({ block }) => {
       const phrases = analysis.phrases
         .map((phrase) => {
@@ -910,7 +923,7 @@ export function grammarBlockOverviewFacts(block: GrammarBlockPresentation): Gram
  * 只有当它比 `endTimeMs` 更晚时才放宽终点 —— 显式写了更长终点的块保持原样。
  */
 export function getGrammarBlockPreviewRange(
-  block: Pick<GrammarBlockV2, 'startTimeMs' | 'endTimeMs'>,
+  block: Pick<HydratedGrammarBlockV3, 'startTimeMs' | 'endTimeMs'>,
   context?: GrammarBlockPreviewContext
 ): GrammarBlockPreviewRange | null {
   const { startTimeMs, endTimeMs } = block;
@@ -946,7 +959,7 @@ export function getGrammarBlockPreviewRange(
  * 行时间必须落在块区间内（含起点、不含终点），否则该行不可试听。
  */
 export function getGrammarLinePreviewRange(
-  block: Pick<GrammarBlockV2, 'startTimeMs' | 'endTimeMs'>,
+  block: Pick<HydratedGrammarBlockV3, 'startTimeMs' | 'endTimeMs'>,
   sourceLines: readonly Pick<GrammarSourceLinePresentation, 'lineId' | 'time' | 'sourceOrder'>[],
   lineId: string,
   displayLines: readonly DisplayLyricLine[]
@@ -1009,11 +1022,9 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
 
 export function grammarAlignmentMessage(alignment: GrammarAlignment): string | null {
   switch (alignment) {
-    case 'exact':
+    case 'full':
       return null;
-    case 'retimed':
-      return '已按当前歌词自动对齐时间轴。';
     case 'partial':
-      return '部分段落无法与当前歌词对齐，仅显示可用段落。';
+      return '部分歌词行已修改，仅展示仍与当前歌词匹配的段落。';
   }
 }

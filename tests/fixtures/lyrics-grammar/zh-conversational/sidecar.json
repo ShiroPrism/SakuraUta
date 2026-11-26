@@ -1,88 +1,18 @@
 {
-  "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 2,
-  "source": {
-    "lrcFile": "source.lrc",
-    "songId": "Fixture - Chinese Conversation",
-    "sourceLanguages": ["zh"],
-    "lineCount": 2,
-    "lrcProjectionHash": "sha256:c85b382f0deb44563e1cf4c614f5971b56146022a8c457163890f47227195d5b"
-  },
-  "lines": [
-    {
-      "lineId": "l_717dc28d5c5630a1",
-      "sourceOrder": 0,
-      "timeMs": 6000,
-      "text": "你说明天再见",
-      "fingerprint": "sha256:e8e5e6d99ae2b698dfb53bc9f22abc458a92b87aa5b577b294fdfce56ee9cd13",
-      "role": "text",
-      "language": "zh"
-    },
-    {
-      "lineId": "l_de969e771429a9f6",
-      "sourceOrder": 1,
-      "timeMs": 8000,
-      "text": "我却还没回信",
-      "fingerprint": "sha256:eeac7d7d5b5d55c62b69e9fd33b35a75e036856097140598749dd5783a683b5e",
-      "role": "text",
-      "language": "zh"
-    }
-  ],
-  "repetitionGroups": [],
-  "meaningUnits": [
-    {
-      "meaningUnitId": "mu_reply",
-      "text": "对方说明天再见，而说话者仍未回信。",
-      "labels": [],
-      "confidence": 0.9,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_reply",
-          "blockId": "b_reply",
-          "sourceSegments": [
-            {
-              "lineId": "l_717dc28d5c5630a1",
-              "start": 0,
-              "end": 6,
-              "text": "你说明天再见"
-            },
-            {
-              "lineId": "l_de969e771429a9f6",
-              "start": 0,
-              "end": 6,
-              "text": "我却还没回信"
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "meaningUnitId": "mu_silence",
-      "text": "第二句聚焦说话者尚未回信的沉默。",
-      "labels": [],
-      "confidence": 0.86,
-      "occurrences": [
-        {
-          "occurrenceId": "muo_silence",
-          "blockId": "b_silence",
-          "sourceSegments": [
-            {
-              "lineId": "l_de969e771429a9f6",
-              "start": 0,
-              "end": 6,
-              "text": "我却还没回信"
-            }
-          ]
-        }
-      ]
-    }
-  ],
   "blocks": [
     {
       "blockId": "b_reply",
-      "lineIds": ["l_717dc28d5c5630a1", "l_de969e771429a9f6"],
-      "startTimeMs": 6000,
-      "endTimeMs": 8000,
+      "confidence": 0.9,
+      "labels": [
+        {
+          "key": "contrast",
+          "namespace": "discourse"
+        }
+      ],
+      "lineIds": [
+        "l_001",
+        "l_002"
+      ],
       "meaning": {
         "parts": [
           {
@@ -90,20 +20,20 @@
           }
         ]
       },
-      "register": "conversational",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "contrast"
-        }
-      ],
-      "confidence": 0.9
+      "register": "conversational"
     },
     {
       "blockId": "b_silence",
-      "lineIds": ["l_de969e771429a9f6"],
-      "startTimeMs": 8000,
-      "endTimeMs": 8000,
+      "confidence": 0.86,
+      "labels": [
+        {
+          "key": "turning_point",
+          "namespace": "discourse"
+        }
+      ],
+      "lineIds": [
+        "l_002"
+      ],
       "meaning": {
         "parts": [
           {
@@ -111,134 +41,211 @@
           }
         ]
       },
-      "register": "conversational",
+      "register": "conversational"
+    }
+  ],
+  "extensions": {
+    "learnerLanguage": "zh-CN"
+  },
+  "grammarNotes": [
+    {
+      "confidence": 0.88,
+      "explanation": "「却」是转折副词，常放在主语后、动词短语前。",
       "labels": [
         {
-          "namespace": "discourse",
-          "key": "turning_point"
+          "key": "adverb_que",
+          "namespace": "lang:zh"
         }
       ],
-      "confidence": 0.86
+      "noteId": "g_que",
+      "scope": {
+        "blockIds": [
+          "b_reply"
+        ],
+        "phraseId": "p_i_reply"
+      }
+    }
+  ],
+  "lines": [
+    {
+      "fingerprint": "sha256:e8e5e6d99ae2b698dfb53bc9f22abc458a92b87aa5b577b294fdfce56ee9cd13",
+      "language": "zh",
+      "lineId": "l_001",
+      "role": "text",
+      "sourceOrder": 0,
+      "text": "你说明天再见"
+    },
+    {
+      "fingerprint": "sha256:eeac7d7d5b5d55c62b69e9fd33b35a75e036856097140598749dd5783a683b5e",
+      "language": "zh",
+      "lineId": "l_002",
+      "role": "text",
+      "sourceOrder": 1,
+      "text": "我却还没回信"
+    }
+  ],
+  "meaningUnits": [
+    {
+      "confidence": 0.9,
+      "labels": [],
+      "meaningUnitId": "mu_reply",
+      "occurrences": [
+        {
+          "blockId": "b_reply",
+          "occurrenceId": "muo_reply",
+          "sourceSegments": [
+            {
+              "end": 6,
+              "lineId": "l_001",
+              "start": 0,
+              "text": "你说明天再见"
+            },
+            {
+              "end": 6,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "我却还没回信"
+            }
+          ]
+        }
+      ],
+      "text": "对方说明天再见，而说话者仍未回信。"
+    },
+    {
+      "confidence": 0.86,
+      "labels": [],
+      "meaningUnitId": "mu_silence",
+      "occurrences": [
+        {
+          "blockId": "b_silence",
+          "occurrenceId": "muo_silence",
+          "sourceSegments": [
+            {
+              "end": 6,
+              "lineId": "l_002",
+              "start": 0,
+              "text": "我却还没回信"
+            }
+          ]
+        }
+      ],
+      "text": "第二句聚焦说话者尚未回信的沉默。"
     }
   ],
   "phrases": [
     {
-      "phraseId": "p_you_say",
-      "kind": "clause",
-      "surface": "你说明天再见",
-      "role": "reported_speech",
-      "labels": [
-        {
-          "namespace": "lang:zh",
-          "key": "reported_clause"
-        }
-      ],
+      "confidence": 0.87,
       "explanation": "「你说明天再见」用「说」引出对方的话，省略了引号。",
       "gloss": "你说过明天再见",
-      "confidence": 0.87,
+      "kind": "clause",
+      "labels": [
+        {
+          "key": "reported_clause",
+          "namespace": "lang:zh"
+        }
+      ],
       "occurrences": [
         {
-          "occurrenceId": "po_you_say_1",
           "blockId": "b_reply",
+          "occurrenceId": "po_you_say_1",
           "sourceSegments": [
             {
-              "lineId": "l_717dc28d5c5630a1",
-              "start": 0,
               "end": 6,
+              "lineId": "l_001",
+              "start": 0,
               "text": "你说明天再见"
             }
           ]
         }
-      ]
+      ],
+      "phraseId": "p_you_say",
+      "role": "reported_speech",
+      "surface": "你说明天再见"
     },
     {
-      "phraseId": "p_i_reply",
-      "kind": "clause",
-      "surface": "我却还没回信",
-      "role": "contrast_clause",
-      "labels": [
-        {
-          "namespace": "lang:zh",
-          "key": "que_contrast"
-        }
-      ],
+      "confidence": 0.86,
       "explanation": "「我却」把说话者的沉默与对方的约定形成转折。",
       "gloss": "我却还没有回信",
-      "confidence": 0.86,
+      "kind": "clause",
+      "labels": [
+        {
+          "key": "que_contrast",
+          "namespace": "lang:zh"
+        }
+      ],
       "occurrences": [
         {
-          "occurrenceId": "po_i_reply_1",
           "blockId": "b_reply",
+          "occurrenceId": "po_i_reply_1",
           "sourceSegments": [
             {
-              "lineId": "l_de969e771429a9f6",
-              "start": 0,
               "end": 6,
+              "lineId": "l_002",
+              "start": 0,
               "text": "我却还没回信"
             }
           ]
         },
         {
-          "occurrenceId": "po_i_reply_2",
           "blockId": "b_silence",
+          "occurrenceId": "po_i_reply_2",
           "sourceSegments": [
             {
-              "lineId": "l_de969e771429a9f6",
-              "start": 0,
               "end": 6,
+              "lineId": "l_002",
+              "start": 0,
               "text": "我却还没回信"
             }
           ]
         }
-      ]
+      ],
+      "phraseId": "p_i_reply",
+      "role": "contrast_clause",
+      "surface": "我却还没回信"
     }
   ],
   "relations": [
     {
-      "relationId": "r_contrast",
-      "fromPhraseId": "p_i_reply",
-      "toPhraseId": "p_you_say",
-      "type": "contrasts",
-      "labels": [
-        {
-          "namespace": "discourse",
-          "key": "contrast"
-        }
-      ],
+      "confidence": 0.85,
       "explanation": "「却」把说话者的沉默与对方的约定形成转折。",
-      "confidence": 0.85
-    }
-  ],
-  "grammarNotes": [
-    {
-      "noteId": "g_que",
-      "scope": {
-        "blockIds": ["b_reply"],
-        "phraseId": "p_i_reply"
-      },
-      "explanation": "「却」是转折副词，常放在主语后、动词短语前。",
+      "fromPhraseId": "p_i_reply",
       "labels": [
         {
-          "namespace": "lang:zh",
-          "key": "adverb_que"
+          "key": "contrast",
+          "namespace": "discourse"
         }
       ],
-      "confidence": 0.88
+      "relationId": "r_contrast",
+      "toPhraseId": "p_you_say",
+      "type": "contrasts"
     }
   ],
+  "repetitionGroups": [],
+  "schema": "sakurauta.lyrics-grammar-analysis",
+  "schemaVersion": 3,
+  "source": {
+    "contentHash": "sha256:a423a1b51340233cbc5393235ac28633900957c9a3fe304ada180b86bad0a9e9",
+    "lineCount": 2,
+    "sourceLanguages": [
+      "zh"
+    ]
+  },
   "uncertainties": [
     {
-      "uncertaintyId": "u_you_referent",
-      "scope": {
-        "blockIds": ["b_reply"]
-      },
+      "alternatives": [
+        "恋人",
+        "朋友",
+        "泛指的对话对象"
+      ],
+      "confidence": 0.58,
       "kind": "ambiguity",
       "message": "「你」的具体指代对象在歌词内没有展开，只能从对话语气推断。",
-      "alternatives": ["恋人", "朋友", "泛指的对话对象"],
-      "confidence": 0.58
+      "scope": {
+        "blockIds": [
+          "b_reply"
+        ]
+      },
+      "uncertaintyId": "u_you_referent"
     }
-  ],
-  "extensions": {
-    "learnerLanguage": "zh-CN"
-  }
+  ]
 }

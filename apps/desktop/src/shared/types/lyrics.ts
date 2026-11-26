@@ -19,12 +19,6 @@ export interface LyricsTimelineEditRequest {
   lineEdits?: LyricsTimelineLineEdit[];
 }
 
-export interface LyricsTimelineSidecarResult {
-  status: 'retimed' | 'skipped' | 'failed';
-  reason?: string;
-  message?: string;
-}
-
 /**
  * `/api/lyrics-metadata` 与时间轴保存响应的公共歌词元信息形状。
  *
@@ -55,7 +49,6 @@ export interface LyricsMetadataPayload {
 
 export interface LyricsTimelineEditResponse {
   songId: string;
-  sidecar: LyricsTimelineSidecarResult;
   indexQueued: boolean;
   undoAvailable: boolean;
   metadata: LyricsMetadataPayload | null;

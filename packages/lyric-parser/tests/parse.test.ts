@@ -148,7 +148,7 @@ test('parseLrcWithStats：排除首部「标题 - 艺人」行并单独计数', 
   }
 });
 
-test('parseLrcWithStats：语法投影可选择保留 timed 标题行', () => {
+test('parseLrcWithStats：统一按 ADR-0017 排除 timed 标题行与署名行', () => {
   const content = ['[00:00.00]Agitato - 初星学園', '[00:04.57]词：Ryo LEFT Y Miyata', '[00:08.46]I do not know'].join(
     '\n'
   );
@@ -159,14 +159,6 @@ test('parseLrcWithStats：语法投影可选择保留 timed 标题行', () => {
   assert.deepEqual(
     display.lines.map((line) => line.rawText),
     ['I do not know']
-  );
-
-  const grammar = parseLrcWithStats(content, 'Agitato', { includeTitleLines: true });
-  assert.equal(grammar.titleLineCount, 0);
-  assert.equal(grammar.creditLineCount, 1);
-  assert.deepEqual(
-    grammar.lines.map((line) => line.rawText),
-    ['Agitato - 初星学園', 'I do not know']
   );
 });
 

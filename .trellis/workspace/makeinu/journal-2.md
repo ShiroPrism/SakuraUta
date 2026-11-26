@@ -676,3 +676,26 @@ root pnpm test 改为 workspace 串行，8 个包 test 脚本加 --test-concurre
 ### Status
 
 [OK] **Completed**
+
+
+## Session 90: LRC 外链 YouTube 音源播放、秒播流式优化与官方专辑封面（v0.83.0）
+<!-- trellis-session: v=2 fp=bcc1f8d21f016e38 -->
+
+**Date**: 2026-11-26
+**Task**: LRC 外链 YouTube 音源播放、秒播流式优化与官方专辑封面（v0.83.0）
+**Branch**: `main`
+
+### Summary
+
+落地 ADR-0077 LRC [yt:...] 外链 YouTube 纯 JS 沙箱取流、YTMUSIC 直链+SABR 渐进边下边播与拖动进度条修复、官方 600x600 方形专辑封面解析及同名封面优先级修正；通过全仓门禁与 Electron 实机验证，并内化分级验证门禁规范到 AGENTS.md 与 project-verify。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `e6bd262` | feat(desktop): 支持 LRC 外链 YouTube 音源渐进流式播放与官方专辑封面（v0.83.0） |
+| `33c3d26` | docs(agents): 内化分级验证门禁规范到 AGENTS 与 project-verify |
+
+### Status
+
+[OK] **Completed**

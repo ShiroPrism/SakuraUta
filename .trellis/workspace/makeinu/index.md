@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 89
-- **Last Active**: 2026-11-25
+- **Total Sessions**: 90
+- **Last Active**: 2026-11-26
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~678 | Active |
+| `journal-2.md` | ~701 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 90 | 2026-11-26 | LRC 外链 YouTube 音源播放、秒播流式优化与官方专辑封面（v0.83.0） | `e6bd262`, `33c3d26` | `main` |
 | 89 | 2026-11-25 | 搜词媒体筛选与底栏媒体徽标清理 | `b544de3` | `main` |
 | 88 | 2026-11-23 | 修复 pnpm test 并发 OOM | `64cb53b` | `codex/test-concurrency-oom` |
 | 87 | 2026-11-23 | Trellis 生成文件 LF 修复 | `dff1d28` | `codex/eol-and-local-gates` |

@@ -1,0 +1,2 @@
+{"file": "docs/adr/0078-lyrics-grammar-v3-content-only.md", "reason": "ADR-0078 cross-repo verification anchors"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Cross-repo golden check instructions"}

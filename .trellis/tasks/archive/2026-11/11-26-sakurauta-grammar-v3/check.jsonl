@@ -1,0 +1,3 @@
+{"file": "docs/adr/0078-lyrics-grammar-v3-content-only.md", "reason": "ADR-0078 acceptance anchors"}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Updated grammar sidecar contract"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Repository verification gates"}

@@ -1,0 +1,5 @@
+{"file": "docs/adr/0078-lyrics-grammar-v3-content-only.md", "reason": "ADR-0078 Schema v3 pure-content & read-only contract"}
+{"file": "CONTEXT.md", "reason": "Canonical SakuraUta glossary terms"}
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Frontend/main/core grammar sidecar contract"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Frontend boundaries and invariants"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer thinking guide"}

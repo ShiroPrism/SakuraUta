@@ -1,0 +1,29 @@
+{
+  "id": "lyrics-grammar-v3-content-only",
+  "name": "lyrics-grammar-v3-content-only",
+  "title": "Lyrics Grammar Sidecar v3 纯内容无时间轴规范与全链路改造",
+  "description": "落地 ADR-0078 歌词语法分析 Schema v3 纯内容无时间轴规范：统筹 make-skills 生成链改造与 SakuraUta 桌面端只读正文锚定改造。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-11-26",
+  "completedAt": "2026-11-27",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "11-26-make-skills-grammar-v3",
+    "11-26-sakurauta-grammar-v3"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

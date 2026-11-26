@@ -1,0 +1,6 @@
+{"file": "docs/adr/0077-lrc-external-youtube-source.md", "reason": "Verify implementation matches every decision and rejected-alternative boundary"}
+{"file": "docs/adr/0050-online-playlist-no-permanent-downloads.md", "reason": "Verify zero permanent download leaks into library directories"}
+{"file": "CONTEXT.md", "reason": "Verify terminology consistency across code, UI copy, and docs"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Verify ADR-0038 four boundaries and check:architecture compliance"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Verify renderer badge, playback mutex, and error display invariants"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Module-level verification checklist and evidence standards"}

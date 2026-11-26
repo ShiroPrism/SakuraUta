@@ -699,3 +699,25 @@ root pnpm test 改为 workspace 串行，8 个包 test 脚本加 --test-concurre
 ### Status
 
 [OK] **Completed**
+
+
+## Session 91: Lyrics Grammar Sidecar Schema v3 (ADR-0078)
+<!-- trellis-session: v=2 fp=92057da42511eedb -->
+
+**Date**: 2026-11-27
+**Task**: Lyrics Grammar Sidecar Schema v3 (ADR-0078)
+**Branch**: `main`
+
+### Summary
+
+Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema v3 (ADR-0078), removed legacy v2 anchor write-back paths, aligned desktop reader/UI/tests and cross-repo fixtures with make-skills, and archived the three v3 tasks.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `48ab794` | feat(lyrics-grammar): upgrade sidecar contract to timestamp-free Schema v3 (ADR-0078) |
+
+### Status
+
+[OK] **Completed**

@@ -26,6 +26,19 @@ description: "Verify changes in this repository (SakuraUta / okashi) before merg
 2. 任务路径（若在 Trellis 任务内）：用于读取 `prd.md` / `design.md` / `implement.md`。
 3. 用户给的限定范围（例如「只验歌词面板」）。
 
+## 分级验证策略（小改动 vs 大变更 / 归档）
+
+执行门禁前先判定变更规模，避免对局部改动反复执行全仓构建与全量门禁：
+
+- **Tier 1（小改动 / 局部修复 / 迭代中，默认）**：
+  - 必跑轻量架构门禁：`pnpm check:architecture`（约 1s）。
+  - 仅跑受影响范围的局部检查：
+    - 桌面端：`pnpm --filter @okashi/desktop typecheck` + 对应单测（如 `node --import tsx --test apps/desktop/tests/<file>.test.mjs`）+ 命中的专项门禁（如 `pnpm check:lyrics-grammar`）；按需用针对改动文件的 `eslint` / `prettier --check` 替代全仓检查；仅在需要实机启动或检查 `out/` 产物时跑 `pnpm --filter @okashi/desktop build`。
+    - 核心包：`pnpm --filter @okashi/<pkg> typecheck` + `pnpm --filter @okashi/<pkg> test` + 命中的专项门禁（如 `pnpm check:search-recall`）；需在桌面端联调源码改动时仅构建对应包（`pnpm --filter @okashi/<pkg>... build`）。
+  - **禁止**在每次小改动后重复执行全仓构建与全量 `pnpm check` / `pnpm check:renderer` / `pnpm test`。
+- **Tier 2（大变更收尾 / 跨多包契约调整 / 合并或任务归档前）**：
+  - 统一跑一次全仓构建与全量质量门禁：`pnpm build && pnpm check && pnpm check:renderer && pnpm test && pnpm --filter @okashi/desktop build`，并补齐命中域的实机/专项回归。
+
 ## 流程
 
 ### 1. 取改动
@@ -48,7 +61,7 @@ git diff --staged --name-only
 
 ### 4. 跑静态门禁
 
-按下表执行；命令必须在仓库根执行。失败即停，先修再继续。
+先按「分级验证策略」选定 Tier 1 或 Tier 2 范围，再按下表执行对应命中的门禁；命令必须在仓库根执行。失败即停，先修再继续。
 
 ### 5. 跑实机 / 专项检查
 

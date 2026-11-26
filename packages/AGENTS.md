@@ -46,8 +46,8 @@ pnpm dev:cli -- search 食べる
 
 ## 验证重点
 
-- 底线：`pnpm typecheck` + `pnpm test` + 一次 `pnpm dev:cli -- search <词>`。
-- 专项回归（core 纯函数 / search 错误模型 / indexer·cli 同源解析 / 召回 golden / 字幕配对 / 词频口径 / 词典字段映射 / enrich 语言可用性 / 罗马音双口径 / 媒体模型）见 `.agents/skills/project-verify/references/packages.md`。
+- **分级执行**：小改动只跑受影响包的 `typecheck` / `test` + `pnpm check:architecture`；大变更收尾或归档前再跑全仓 `pnpm typecheck` + `pnpm test` + CLI 搜索。
+- 专项回归（core / search / indexer / 召回 / 字幕 / 词频 / 词典 / enrich / 罗马音 / 媒体）见 `.agents/skills/project-verify/references/packages.md`。
 - ⚠️ `pnpm check:search-recall` 的 golden 变了绝不许改 golden 来「通过」；唯一允许更新 golden 的场景是有意的行为改变，且独立 commit（ADR-0039 决策 5）。
 
 ## 文档索引

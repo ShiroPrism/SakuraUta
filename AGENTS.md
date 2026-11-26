@@ -64,14 +64,12 @@ pnpm dev:desktop:browser         # 开发辅助环境，非产品目标
 pnpm --filter @okashi/desktop build
 ```
 
-## 验证要求（通用；模块级在 skill）
+## 验证要求（分级；细节在 skill）
 
-- 任何改动后：`pnpm check:architecture`；豁免用 `// arch-gate:allow-<id> <理由>`，批次完成后删除收网。
-- 改 `packages/*`：`pnpm typecheck` + `pnpm test` + 一次 CLI 搜索；改完源码要在桌面端验证时先 `pnpm build`。
-- 改 `apps/desktop/*`：`pnpm --filter @okashi/desktop build` + 启动 / 搜索 / 播放 / 歌词联动。
-- 改索引族 / worker：在**打包产物**上跑增量 + 重建 + 取消重建。
-- 改索引 / 分词 / schema：提醒执行一次重建；校验类验证用临时夹具目录，不拿真实曲库根。
-- 模块级回归与证据标准：`.agents/skills/project-verify/`。改三份 AGENTS：`pnpm check:agents-budget`。
+- **分级门禁**：小改动只跑受影响包/文件单测、局部 `typecheck` 与 `pnpm check:architecture`，勿每次跑全仓构建与全量门禁；大变更收尾或归档前再跑全仓门禁。
+- 豁免用 `// arch-gate:allow-<id> <理由>`，批次完删除；改 `packages/*` 后桌面验证需先构建对应包。
+- 改索引族 / worker：在**打包产物**上跑增量 + 重建 + 取消重建；改索引 / 分词 / schema 提醒重建；校验用临时夹具。
+- 分级命令与模块回归：`.agents/skills/project-verify/`；改 AGENTS 跑 `pnpm check:agents-budget`。
 
 ## 文档索引
 

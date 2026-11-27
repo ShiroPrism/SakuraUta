@@ -721,3 +721,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 92: 全仓架构、依赖、质量与文档系统治理（v0.85.0）
+<!-- trellis-session: v=2 fp=bd867a751386766d -->
+
+**Date**: 2026-11-27
+**Task**: 全仓架构、依赖、质量与文档系统治理（v0.85.0）
+**Branch**: `main`
+
+### Summary
+
+完成全仓 4 阶段审计治理并升级至 0.85.0：清理冗余依赖与 fluent-ffmpeg/浏览器开发模式、收敛 4 项第二真相并完成零历史兼容收口、补齐桌面端单测与 CI 离线门禁网、同步全部文档/术语表/Trellis 规范/14 份 ADR 与 change-log，并通过 0.85.0 安装态打包冒烟测试。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `0a1afbc` | chore(audit): 全仓架构、依赖、质量与文档系统治理（v0.85.0） |
+
+### Status
+
+[OK] **Completed**

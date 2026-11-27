@@ -1,0 +1,31 @@
+{
+  "id": "repo-audit-cleanup",
+  "name": "repo-audit-cleanup",
+  "title": "全仓架构、依赖、文档与代码质量审计治理",
+  "description": "对 SakuraUta 全仓开展依赖瘦身、死代码与零历史兼容收口、测试与架构门禁加固、文档术语与 ADR 统一治理",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-11-27",
+  "completedAt": "2026-11-27",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "11-27-audit-1-deps-packaging-scripts",
+    "11-27-audit-2-dead-code-compat-closure",
+    "11-27-audit-3-tests-gates-ci",
+    "11-27-audit-4-docs-glossary-adrs"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

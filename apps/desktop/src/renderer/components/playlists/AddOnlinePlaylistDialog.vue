@@ -91,8 +91,8 @@ const props = defineProps<Props>();
 defineEmits<{
   'update:open': [value: boolean];
   'update:url': [value: string];
-  submitLink: [];
-  requestLogin: [];
+  'submit-link': [];
+  'request-login': [];
   cancel: [];
 }>();
 

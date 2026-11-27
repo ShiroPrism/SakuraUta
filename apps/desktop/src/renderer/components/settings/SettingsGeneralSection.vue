@@ -98,7 +98,7 @@
               :step="0.5"
               class="w-40"
               :aria-label="`${row.label}音量补偿 ${formatTrimDb(row.value)} dB`"
-              @update:model-value="(v) => row.onUpdate(v[0] ?? row.value)"
+              @update:model-value="(v) => row.onUpdate(v?.[0] ?? row.value)"
             />
             <div class="relative w-[68px] text-right">
               <span class="block text-xs tabular-nums text-[var(--ok-text-muted)]">

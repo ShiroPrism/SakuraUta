@@ -47,7 +47,7 @@
         <div v-if="hasChips || canCreateCard" class="mt-1 flex items-center justify-between gap-3">
           <div v-if="hasChips" class="flex min-w-0 flex-wrap items-center gap-1.5">
             <span
-              v-if="hasBaseFormChip"
+              v-if="hasBaseFormChip && selectedToken"
               class="inline-flex items-center gap-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-3)] px-2 py-0.5 text-[11px] text-[var(--ok-text-secondary)]"
             >
               <span class="text-[var(--ok-text-muted)]">{{ isEnglishToken ? '原形' : '辞書形' }}</span>

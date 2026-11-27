@@ -69,7 +69,7 @@ interface Props {
 defineProps<Props>();
 
 const emit = defineEmits<{
-  select: [token: TokenDetail, event: MouseEvent];
+  select: [token: TokenDetail, event: MouseEvent | KeyboardEvent];
 }>();
 
 interface ColumnDef {

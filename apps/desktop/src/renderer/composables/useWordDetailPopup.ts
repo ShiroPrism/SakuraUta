@@ -110,7 +110,11 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     }
   };
 
-  const openWordPopup = async (token: TokenDetail, event: MouseEvent, popupOrigin?: WordPopupOrigin) => {
+  const openWordPopup = async (
+    token: TokenDetail,
+    event: MouseEvent | KeyboardEvent,
+    popupOrigin?: WordPopupOrigin
+  ) => {
     // ⚠️ 只在**关闭 → 打开**这条边上通知，不在"弹窗开着时又点了一个词卡"时通知。
     // `onBeforeOpen` 的消费者要的是"弹窗开起来了"这个事件（释义暂停在它上面开始，ADR-0034），
     // 而换词只是换了内容：再通知一次，插曲就会在"播放早已被自己暂停"的状态下重开一轮，
@@ -129,7 +133,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     const rect = target.getBoundingClientRect();
     // 横向锚定鼠标位置：词频表的整行都是点击区，用元素左边缘会让弹窗永远贴在表格最左侧。
     // 键盘触发（Enter / Space）没有指针坐标（clientX = 0），退回元素左边缘。
-    const anchorX = event.clientX > 0 ? event.clientX : rect.left;
+    const anchorX = 'clientX' in event && event.clientX > 0 ? event.clientX : rect.left;
     wordPopupPosition.value = {
       x: anchorX,
       y: rect.bottom + 8

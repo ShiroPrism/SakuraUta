@@ -56,11 +56,11 @@ test('SearchView 与绑定表透传筛选', async () => {
 });
 
 test('App.vue 接线：队列 pager 与来源 label 使用媒体筛选', async () => {
-  const source = await read('App.vue');
+  const [source, orchestrator] = await Promise.all([read('App.vue'), read('composables/usePlaybackOrchestrator.ts')]);
 
   assert.match(source, /mediaFilter: pager\.mediaFilter/);
   assert.match(
-    source,
+    orchestrator,
     /searchQueueSource\(search\.queryMeta\.value\?\.word \?\? search\.searchQuery\.value, search\.mediaFilter\.value\)/
   );
 });

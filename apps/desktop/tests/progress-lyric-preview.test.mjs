@@ -78,8 +78,9 @@ test('只返回 rawText，不泄漏译文、罗马音或注音', () => {
 });
 
 test('组合根经底栏把当前媒体展示行传给进度条，并在媒体/时长变化时重算', async () => {
-  const [app, bottomBar, progressBar] = await Promise.all([
+  const [app, projection, bottomBar, progressBar] = await Promise.all([
     read('App.vue'),
+    read('composables/usePlaybackDisplayProjection.ts'),
     read('components/navigation/BottomPlayerBar.vue'),
     read('components/PlayerProgressBar.vue')
   ]);
@@ -91,7 +92,7 @@ test('组合根经底栏把当前媒体展示行传给进度条，并在媒体/�
     /const currentMediaDisplayLines = computed\(\(\) =>\s*currentMediaIsVideo\.value \? videoDisplayLines\.value : lyricsTimeline\.displayedSongLines\.value\s*\);/s
   );
   assert.match(
-    app,
+    projection,
     /const videoDisplayLines = computed\(\(\) =>\s*buildDisplayLyricLines\(songLineStore\.getSongLines\(video\.currentVideoSongId\.value \?\? ''\)\)\s*\);/s
   );
   assert.match(bottomBar, /:preview-lines="previewLines"/);

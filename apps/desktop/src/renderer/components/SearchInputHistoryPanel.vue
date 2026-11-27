@@ -296,7 +296,7 @@ const visibleHistory = computed(() =>
   isHistoryExpanded.value ? props.searchHistory : props.searchHistory.slice(0, collapsedVisibleCount.value)
 );
 
-const setMeasureItemRef = (element: Element | null, index: number) => {
+const setMeasureItemRef = (element: Element | ComponentPublicInstance | null, index: number) => {
   if (!(element instanceof HTMLElement)) {
     return;
   }
@@ -304,7 +304,7 @@ const setMeasureItemRef = (element: Element | null, index: number) => {
 };
 
 // Cached per-index function refs: inline arrow refs inside v-for are not supported by Vue.
-const measureItemRefFor = (index: number) => (element: Element | null) => {
+const measureItemRefFor = (index: number) => (element: Element | ComponentPublicInstance | null) => {
   setMeasureItemRef(element, index);
 };
 

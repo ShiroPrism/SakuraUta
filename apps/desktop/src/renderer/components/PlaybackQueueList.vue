@@ -171,7 +171,12 @@ import AudioSourceBadge from './AudioSourceBadge.vue';
 import SongHitsCard from './SongHitsCard.vue';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
-import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
+import type {
+  PlaybackQueueEntry,
+  PlaybackQueueMode,
+  PlaybackQueueSource,
+  TrackQueueEntry
+} from '@shared/types/playbackQueue.js';
 import { canLocateQueueTrack, formatQueueDuration } from '../utils/playbackQueue.js';
 import {
   INITIAL_QUEUE_ENTRY_LIMIT,
@@ -342,8 +347,12 @@ const virtualRange = computed(() => {
   return { start, end };
 });
 
+const trackEntries = computed<TrackQueueEntry[]>(() =>
+  props.queue.filter((entry): entry is TrackQueueEntry => entry.mode === 'tracks')
+);
+
 const virtualTracks = computed(() =>
-  props.queue.slice(virtualRange.value.start, virtualRange.value.end).map((entry, offset) => ({
+  trackEntries.value.slice(virtualRange.value.start, virtualRange.value.end).map((entry, offset) => ({
     entry,
     index: virtualRange.value.start + offset
   }))

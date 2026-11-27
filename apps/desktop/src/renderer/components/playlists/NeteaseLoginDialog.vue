@@ -51,7 +51,7 @@ const props = defineProps<Props>();
 
 defineEmits<{
   'update:open': [value: boolean];
-  importStarted: [];
+  'import-started': [];
   cancel: [];
 }>();
 

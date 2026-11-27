@@ -59,7 +59,11 @@ test('音频 songId 兜底解析经 @okashi/core 收敛：无分隔符时使用�
 });
 
 test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip', async () => {
-  const [source, app] = await Promise.all([read('components/navigation/BottomPlayerBar.vue'), read('App.vue')]);
+  const [source, app, projection] = await Promise.all([
+    read('components/navigation/BottomPlayerBar.vue'),
+    read('App.vue'),
+    read('composables/usePlaybackDisplayProjection.ts')
+  ]);
 
   assert.match(source, /mediaKind === 'video' \? Video : Music/);
   assert.doesNotMatch(source, /MediaKindBadge/);
@@ -68,10 +72,11 @@ test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip
   assert.match(source, /<div class="flex min-w-0 items-start gap-1\.5">/);
   assert.match(source, /<p v-if="artist"/);
   assert.doesNotMatch(source, /break-all/);
-  assert.match(app, /import \{ parseVideoSongIdFallback \} from '\.\/utils\/songId\.js';/);
-  assert.match(app, /videoDisplayIdentity\.value\?\.artist \?\? ''/);
-  assert.match(app, /videoDisplayIdentity\.value\?\.title \|\| '未开始播放'/);
+  assert.match(projection, /import \{ parseVideoSongIdFallback \} from '\.\.\/utils\/songId\.js';/);
+  assert.match(projection, /videoDisplayIdentity\.value\?\.artist \?\? ''/);
+  assert.match(projection, /videoDisplayIdentity\.value\?\.title \|\| '未开始播放'/);
   assert.doesNotMatch(app, /parseSongIdFallback\(stripMediaPrefix\(video\.currentVideoSongId/);
+  assert.doesNotMatch(projection, /parseSongIdFallback\(stripMediaPrefix\(video\.currentVideoSongId/);
 });
 
 test('全屏标题栏保持 38px 单行，空 artist 不渲染分隔点与值', async () => {

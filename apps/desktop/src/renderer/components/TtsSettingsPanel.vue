@@ -183,7 +183,7 @@
             :step="0.05"
             class="w-40"
             :aria-label="`朗读语速 ${speedDraft.toFixed(2)} 倍`"
-            @update:model-value="(v) => onSpeedInput(v[0] ?? speedDraft)"
+            @update:model-value="(v) => onSpeedInput(v?.[0] ?? speedDraft)"
           />
           <span class="w-12 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
             {{ speedDraft.toFixed(2) }}x

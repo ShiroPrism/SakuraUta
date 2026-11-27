@@ -165,24 +165,25 @@ test('current track background tokens are stronger in dark mode and restrained i
 });
 
 test('composition root has a single ended handler and no list-only playback bypass', async () => {
-  const source = await read('App.vue');
+  const [source, orchestrator] = await Promise.all([read('App.vue'), read('composables/usePlaybackOrchestrator.ts')]);
   assert.match(source, /@ended="onAudioEnded"/);
-  assert.match(source, /shouldAutoAdvanceTrackQueue/);
-  assert.match(source, /audioElement\.currentSrc/);
-  assert.match(source, /getSongAudioUrl\(currentEntry\.songId\)/);
-  assert.match(source, /playTrackQueue/);
+  assert.match(orchestrator, /shouldAutoAdvanceTrackQueue/);
+  assert.match(orchestrator, /audioElement\.currentSrc/);
+  assert.match(orchestrator, /getSongAudioUrl\(currentEntry\.songId\)/);
+  assert.match(orchestrator, /playTrackQueue/);
   assert.doesNotMatch(source, /const playSongFromList/);
-  assert.match(source, /playNext/);
-  assert.match(source, /playTrackQueueEntry\(target,\s*nextIndex\)/);
+  assert.doesNotMatch(orchestrator, /const playSongFromList/);
+  assert.match(orchestrator, /playNext/);
+  assert.match(orchestrator, /playTrackQueueEntry\(target,\s*nextIndex\)/);
 });
 
 test('list and queue row clicks toggle the current playback target instead of restarting', async () => {
-  const source = await read('App.vue');
-  assert.match(source, /isCurrentPlaybackTarget\(/);
-  assert.match(source, /targetSongId: payload\.targetSongId/);
-  assert.match(source, /currentQueueIndex: queue\.currentQueueIndex\.value/);
-  assert.match(source, /toggleCurrentMedia\(\)/);
-  assert.doesNotMatch(source, /playTrackQueue\([\s\S]{0,120}playSongById\(payload\.targetSongId\)/);
+  const orchestrator = await read('composables/usePlaybackOrchestrator.ts');
+  assert.match(orchestrator, /isCurrentPlaybackTarget\(/);
+  assert.match(orchestrator, /targetSongId: payload\.targetSongId/);
+  assert.match(orchestrator, /currentQueueIndex: queue\.currentQueueIndex\.value/);
+  assert.match(orchestrator, /toggleCurrentMedia\(\)/);
+  assert.doesNotMatch(orchestrator, /playTrackQueue\([\s\S]{0,120}playSongById\(payload\.targetSongId\)/);
 });
 
 test('playback errors are visible outside the search route', async () => {

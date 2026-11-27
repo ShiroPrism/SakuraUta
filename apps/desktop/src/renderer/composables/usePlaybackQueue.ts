@@ -13,7 +13,7 @@ import { parseSongIdFallback } from '../utils/songId.js';
 
 interface UsePlaybackQueueOptions {
   /** 运行时读取当前播放命中（播放器状态在本模块之后创建）。 */
-  getPlayingHit: () => SearchHitItem | null;
+  getPlayingHit: () => Pick<SearchHitItem, 'songId' | 'time'> | null;
   /** 运行时播放某个队列条目（播放器动作在本模块之后创建）。 */
   playEntry: (hit: SearchHitItem) => Promise<void>;
   /** 曲目队列条目的播放回调；游标落点仍由本模块持有。 */
@@ -82,7 +82,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
    * 所以曲目模式先认组合根在起播前登记的目标下标，再认当前游标所指的那一项，最后退到首个同 songId。
    * 这样同一首歌在快照里出现多次时，不会把游标误写到第一个重复项。
    */
-  const findQueueIndex = (target: SearchHitItem, preferredIndex?: number) => {
+  const findQueueIndex = (target: Pick<SearchHitItem, 'songId' | 'time'>, preferredIndex?: number) => {
     if (activeQueue.value.mode === 'hits') {
       return activeQueue.value.entries.findIndex((item) => item.songId === target.songId && item.time === target.time);
     }

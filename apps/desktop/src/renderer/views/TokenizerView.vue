@@ -332,7 +332,7 @@ const emit = defineEmits<{
   clear: [];
   'fill-sample': [];
   'copy-json': [];
-  'select-token': [token: TokenDetail, event: MouseEvent];
+  'select-token': [token: TokenDetail, event: MouseEvent | KeyboardEvent];
   'close-popup': [];
 }>();
 

@@ -100,9 +100,13 @@ test('同源起播 / 恢复全局源也要补全局时长（不再发 loadedmeta
 });
 
 test('两个宿主用优先级接线：全屏面板 2 > 搜索页 1，搜索页的定位走试听时间轴', async () => {
-  const [app, bindings] = await Promise.all([read('App.vue'), read('composables/useViewBindings.ts')]);
+  const [app, projection, bindings] = await Promise.all([
+    read('App.vue'),
+    read('composables/usePlaybackDisplayProjection.ts'),
+    read('composables/useViewBindings.ts')
+  ]);
 
-  assert.match(app, /stagePriority: 2/);
+  assert.match(projection, /stagePriority: 2/);
   assert.match(bindings, /stagePriority: 1/);
   assert.match(bindings, /seekVideo: video\.seekPreview/);
   assert.match(bindings, /registerVideoStage: video\.registerVideoStage/);

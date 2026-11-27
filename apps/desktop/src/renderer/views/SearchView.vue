@@ -107,6 +107,7 @@ import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';
 import VideoPlaybackPanel from '../components/VideoPlaybackPanel.vue';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem, SearchMediaFilter, SearchMode } from '@shared/types/search.js';
+import type { GroupedSearchResult } from '@shared/types/search.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { VideoPanelBinding } from '../types/ui.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
@@ -146,15 +147,15 @@ interface Props {
   searchHistory: string[];
   queryInfo: {
     mode: SearchMode;
-    primaryToken: { base?: string; surface?: string; reading?: string } | null;
+    primaryToken: { base: string; surface: string; reading?: string; pos?: string } | null;
     displayBase: string;
     displayWord: string;
     originalWord: string;
-    normalizedByWanakana: string | undefined;
+    normalizedByWanakana: boolean;
   } | null;
   error: string;
   hasSearched: boolean;
-  results: { songId: string; hits: SearchHitItem[] }[];
+  results: GroupedSearchResult[];
   totalHits: number;
   hasMore: boolean;
   isLoadingMore: boolean;

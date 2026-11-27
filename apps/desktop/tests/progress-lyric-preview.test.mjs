@@ -140,3 +140,30 @@ test('pointercancel 独立收口：释放捕获、退出拖动并清掉提示', 
   assert.match(handler, /isDragging\.value = false;/);
   assert.match(handler, /clearPreview\(\);/);
 });
+
+test('段落解析分点：经组合根与底栏透传，支持刻度绘制、段号气泡与点击吸附', async () => {
+  const [app, bottomBar, progressBar] = await Promise.all([
+    read('App.vue'),
+    read('components/navigation/BottomPlayerBar.vue'),
+    read('components/PlayerProgressBar.vue')
+  ]);
+
+  assert.match(
+    app,
+    /buildProgressSegmentMarkers\(grammarSidecarResult\.value, lyricsTimeline\.displayedSongLines\.value\)/
+  );
+  assert.match(app, /:segment-markers="progressSegmentMarkers"/);
+  assert.match(bottomBar, /:segment-markers="segmentMarkers"/);
+  assert.match(bottomBar, /segmentMarkers\?: readonly ProgressSegmentMarker\[\]/);
+
+  assert.match(progressBar, /class="ok-progress__markers"/);
+  assert.match(progressBar, /class="ok-progress__marker"/);
+  assert.match(progressBar, /:data-segment-ordinal="marker\.ordinal"/);
+  assert.match(progressBar, /class="ok-progress__preview-segment text-\[var\(--ok-brand-text\)\]"/);
+  assert.match(progressBar, /const MARKER_SNAP_RADIUS_PX = 6/);
+  assert.match(progressBar, /findNearestProgressMarkerWithinPx/);
+  assert.match(progressBar, /findProgressSegmentAtTime/);
+  assert.match(progressBar, /!isDragging\.value && rootWidth > 0/);
+  assert.match(progressBar, /watch\(\(\) => props\.segmentMarkers, renderPreview\)/);
+  assert.doesNotMatch(progressBar, /#[0-9a-fA-F]{3,8}\b/, '进度条分点颜色必须走 --ok-* token');
+});

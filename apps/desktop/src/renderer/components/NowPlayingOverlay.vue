@@ -108,7 +108,7 @@
               {{ tab.label }}
             </button>
           </div>
-          <div class="min-h-0 flex-1 p-4" :class="{ 'flex flex-col': rightTab === 'grammar' }">
+          <div class="min-h-0 flex-1" :class="rightTab === 'grammar' ? 'flex flex-col' : 'p-4'">
             <LyricsDisplayPanel
               v-show="rightTab !== 'grammar'"
               class="min-h-0 flex-1"

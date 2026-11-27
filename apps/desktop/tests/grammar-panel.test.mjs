@@ -15,9 +15,13 @@ import { parseLrcWithStats } from '@okashi/lyric-parser';
 import { computed, effectScope, ref } from 'vue';
 
 import {
+  buildGrammarBlockSections,
   buildGrammarPanelPresentation,
+  buildProgressSegmentMarkers,
   buildSurfaceSegments,
+  findNearestProgressMarkerWithinPx,
   findOverlappingGrammarBlockIds,
+  findProgressSegmentAtTime,
   getGrammarBlockPreviewRange,
   getGrammarLinePreviewRange,
   grammarAlignmentMessage,
@@ -25,15 +29,14 @@ import {
   grammarRoleText,
   grammarSharedSpanCue,
   hasGrammarBlockDetails,
-  isGrammarMetadataBlock,
   isGrammarPanelEntryVisible,
   mapDisplayLinesToGrammarLines,
-  partitionGrammarBlocks,
   presentGrammarLabel,
   presentGrammarRegister,
   resolveActiveGrammarLineId,
   resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState,
+  resolveVisibleProgressMarkers,
   shouldResetGrammarTab,
   visibleGrammarLabels
 } from '../src/renderer/utils/grammarPanel.ts';
@@ -521,22 +524,20 @@ test('v2 occurrence 投影：每块选自己的共享 occurrence，override 与�
   assert.equal(inactiveOccurrence.blocks[0].phrases[0].active, false);
 });
 
-test('repetition summary：多个重复组按块聚合唯一行与其他块，元数据不参与段号', () => {
+test('repetition summary：多个重复组按块聚合唯一行与其他块，按序编号', () => {
   const analysis = analysisFixture({
     lines: [
-      line('l_meta', 0, 0, '歌曲信息'),
-      line('l_a1', 1, 1000, 'A1'),
-      line('l_a2', 2, 2000, 'A2'),
-      line('l_a3', 3, 3000, 'A3'),
-      line('l_b1', 4, 4000, 'B1'),
-      line('l_b2', 5, 5000, 'B2'),
-      line('l_b3', 6, 6000, 'B3'),
-      line('l_c1', 7, 7000, 'C1'),
-      line('l_c2', 8, 8000, 'C2'),
-      line('l_c3', 9, 9000, 'C3')
+      line('l_a1', 0, 1000, 'A1'),
+      line('l_a2', 1, 2000, 'A2'),
+      line('l_a3', 2, 3000, 'A3'),
+      line('l_b1', 3, 4000, 'B1'),
+      line('l_b2', 4, 5000, 'B2'),
+      line('l_b3', 5, 6000, 'B3'),
+      line('l_c1', 6, 7000, 'C1'),
+      line('l_c2', 7, 8000, 'C2'),
+      line('l_c3', 8, 9000, 'C3')
     ],
     blocks: [
-      block('b_meta', ['l_meta'], 0, 0, '歌曲信息', [{ namespace: 'discourse', key: 'metadata' }]),
       block('b_a', ['l_a1', 'l_a2', 'l_a3'], 1000, 3000, 'A 段'),
       block('b_b', ['l_b1', 'l_b2', 'l_b3'], 4000, 6000, 'B 段'),
       block('b_c', ['l_c1', 'l_c2', 'l_c3'], 7000, 9000, 'C 段')
@@ -637,21 +638,16 @@ test('repetition summary：多个重复组按块聚合唯一行与其他块，�
     sharedLineIds: ['l_a1', 'l_a2', 'l_a3'],
     otherBlockIds: ['b_b', 'b_c']
   });
-  assert.deepEqual(presentationById.get('b_meta').repetition, {
-    sharedLineIds: [],
-    otherBlockIds: []
-  });
 
-  const partition = partitionGrammarBlocks(presentation.blocks);
-  const learningById = new Map(partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry]));
+  const sections = buildGrammarBlockSections(presentation.blocks);
+  const learningById = new Map(sections.map((entry) => [entry.block.block.blockId, entry]));
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => [entry.ordinal, entry.block.block.blockId]),
+    sections.map((entry) => [entry.ordinal, entry.block.block.blockId]),
     [
       [1, 'b_a'],
       [2, 'b_b'],
       [3, 'b_c']
-    ],
-    'metadata 块不得占用学习段号'
+    ]
   );
   assert.deepEqual(learningById.get('b_b').sharedSpan, {
     lineCount: 3,
@@ -666,11 +662,11 @@ test('repetition summary：多个重复组按块聚合唯一行与其他块，�
   assert.equal(grammarSharedSpanCue(8, [4, 7]), '与其他 2 段共用 8 行');
   assert.equal(grammarSharedSpanCue(0, [4]), null);
   assert.equal(grammarSharedSpanCue(8, []), null);
-  const withoutRepetition = partitionGrammarBlocks(
+  const withoutRepetition = buildGrammarBlockSections(
     buildGrammarPanelPresentation(analysisFixture(), displayLines, -1).blocks
   );
   assert.ok(
-    withoutRepetition.learningBlocks.every((entry) => entry.sharedSpan.cue === null),
+    withoutRepetition.every((entry) => entry.sharedSpan.cue === null),
     '没有 repetition group 的块不得出现共享提示'
   );
 });
@@ -689,22 +685,20 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   const chorus1LineIds = sharedTexts.map((_, index) => `l_c1_${index + 1}`);
   const chorus3LineIds = sharedTexts.map((_, index) => `l_c3_${index + 1}`);
   const lines = [
-    line('l_meta', 0, 0, '歌曲信息'),
-    line('l_fill1', 1, 1000, '第一段'),
-    line('l_fill2', 2, 2000, '第二段'),
-    line('l_fill3', 3, 2500, '第三段'),
-    ...sharedTexts.map((text, index) => line(chorus1LineIds[index], 4 + index, 3000 + index * 1000, text)),
-    line('l_fill4', 12, 11000, '第五段'),
-    line('l_fill5', 13, 12000, '第六段'),
-    line('l_fill6', 14, 13000, '第七段'),
-    ...sharedTexts.map((text, index) => line(chorus3LineIds[index], 15 + index, 14000 + index * 1000, text)),
-    line('l_c1_tail', 23, 24000, '第一段尾巴'),
-    line('l_c3_tail', 24, 25000, '第三段尾巴')
+    line('l_fill1', 0, 1000, '第一段'),
+    line('l_fill2', 1, 2000, '第二段'),
+    line('l_fill3', 2, 2500, '第三段'),
+    ...sharedTexts.map((text, index) => line(chorus1LineIds[index], 3 + index, 3000 + index * 1000, text)),
+    line('l_fill4', 11, 11000, '第五段'),
+    line('l_fill5', 12, 12000, '第六段'),
+    line('l_fill6', 13, 13000, '第七段'),
+    ...sharedTexts.map((text, index) => line(chorus3LineIds[index], 14 + index, 14000 + index * 1000, text)),
+    line('l_c1_tail', 22, 24000, '第一段尾巴'),
+    line('l_c3_tail', 23, 25000, '第三段尾巴')
   ];
   const analysis = analysisFixture({
     lines,
     blocks: [
-      block('b_meta', ['l_meta'], 0, 0, '歌曲信息', [{ namespace: 'discourse', key: 'metadata' }]),
       block('b_fill1', ['l_fill1'], 1000, 1000, '第一段'),
       block('b_fill2', ['l_fill2'], 2000, 2000, '第二段'),
       block('b_fill3', ['l_fill3'], 2500, 2500, '第三段'),
@@ -823,10 +817,10 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   ];
 
   const presentation = buildGrammarPanelPresentation(analysis, [], -1);
-  const partition = partitionGrammarBlocks(presentation.blocks);
-  const learningById = new Map(partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry]));
+  const sections = buildGrammarBlockSections(presentation.blocks);
+  const learningById = new Map(sections.map((entry) => [entry.block.block.blockId, entry]));
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => [entry.ordinal, entry.block.block.blockId]),
+    sections.map((entry) => [entry.ordinal, entry.block.block.blockId]),
     [
       [1, 'b_fill1'],
       [2, 'b_fill2'],
@@ -892,12 +886,12 @@ test('repetition v3 fixture：共享 occurrence 在全部重复块展开，尾�
     endTime: null
   }));
   const presentation = buildGrammarPanelPresentation(analysis, displayLines, -1);
-  const partition = partitionGrammarBlocks(presentation.blocks);
-  const learningById = new Map(partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry]));
+  const sections = buildGrammarBlockSections(presentation.blocks);
+  const learningById = new Map(sections.map((entry) => [entry.block.block.blockId, entry]));
   const sharedPhraseIds = ['p_dawn_song', 'p_same_promise'];
 
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => entry.block.block.blockId),
+    sections.map((entry) => entry.block.block.blockId),
     ['b_repeat1', 'b_repeat2', 'b_repeat3']
   );
   for (const blockId of ['b_repeat1', 'b_repeat2', 'b_repeat3']) {
@@ -914,7 +908,7 @@ test('repetition v3 fixture：共享 occurrence 在全部重复块展开，尾�
   }
 
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry.sharedSpan.lineCount]),
+    sections.map((entry) => [entry.block.block.blockId, entry.sharedSpan.lineCount]),
     [
       ['b_repeat1', 3],
       ['b_repeat2', 3],
@@ -923,7 +917,7 @@ test('repetition v3 fixture：共享 occurrence 在全部重复块展开，尾�
     '重叠重复组必须按块去重行数'
   );
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => entry.sharedSpan.cue),
+    sections.map((entry) => entry.sharedSpan.cue),
     ['与其他 2 段共用 3 行', '与其他 2 段共用 3 行', '与其他 2 段共用 2 行']
   );
 
@@ -977,46 +971,29 @@ test('block source group：完整保留 block 内原文，不携带逐行译文/
   }
 });
 
-test('metadata partition：只按 discourse:metadata 识别，保留全部元数据并排除学习序号', () => {
-  const metadata = block('b_metadata', ['l_line_three'], 0, 3000, '歌曲信息', [
-    { namespace: 'discourse', key: 'metadata' }
-  ]);
-  const trailingMetadata = block('b_metadata_tail', ['l_line_three'], 3000, 3000, '尾声信息', [
-    { namespace: 'discourse', key: 'metadata' }
-  ]);
+test('section ordering：v3 块按 startTimeMs 顺序分配段号与重叠标记', () => {
   const analysis = analysisFixture({
     blocks: [
       block('b_late', ['l_line_two', 'l_line_three'], 2000, 3000, '后段'),
-      metadata,
-      block('b_first', ['l_line_one'], 1000, 1000, '前段'),
-      trailingMetadata
+      block('b_first', ['l_line_one'], 1000, 1000, '前段')
     ]
   });
   const presentation = buildGrammarPanelPresentation(analysis, displayLines, -1);
-  const partition = partitionGrammarBlocks(presentation.blocks);
+  const sections = buildGrammarBlockSections(presentation.blocks);
 
-  assert.equal(isGrammarMetadataBlock(metadata), true);
-  assert.equal(isGrammarMetadataBlock(trailingMetadata), true);
-  assert.equal(isGrammarMetadataBlock(analysis.blocks[0]), false);
   assert.deepEqual(
-    partition.metadataBlocks.map((entry) => entry.block.blockId),
-    ['b_metadata', 'b_metadata_tail'],
-    '每个 metadata block 都必须保留，不能只展示第一个'
-  );
-  assert.deepEqual(
-    partition.learningBlocks.map((entry) => [entry.ordinal, entry.block.block.blockId]),
+    sections.map((entry) => [entry.ordinal, entry.block.block.blockId]),
     [
       [1, 'b_first'],
       [2, 'b_late']
     ]
   );
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry.overlaps]),
+    sections.map((entry) => [entry.block.block.blockId, entry.overlaps]),
     [
       ['b_first', false],
       ['b_late', false]
-    ],
-    'metadata 与 learning block 共享歌词不得污染重叠判定'
+    ]
   );
 });
 
@@ -1058,11 +1035,11 @@ test('overlap detection：共享歌词的 learning block 各自保留、重复�
     uncertainties: []
   });
   const presentation = buildGrammarPanelPresentation(analysis, displayLines, 1);
-  const partition = partitionGrammarBlocks(presentation.blocks);
+  const sections = buildGrammarBlockSections(presentation.blocks);
 
   assert.deepEqual([...findOverlappingGrammarBlockIds(analysis.blocks)].sort(), ['b_one', 'b_two']);
   assert.deepEqual(
-    partition.learningBlocks.map((entry) => [entry.block.block.blockId, entry.overlaps]),
+    sections.map((entry) => [entry.block.block.blockId, entry.overlaps]),
     [
       ['b_one', true],
       ['b_two', true]
@@ -1070,9 +1047,7 @@ test('overlap detection：共享歌词的 learning block 各自保留、重复�
   );
   assert.deepEqual(presentation.activeBlockIds, ['b_one', 'b_two']);
   assert.equal(
-    partition.learningBlocks.filter((entry) =>
-      entry.block.sourceLines.some((lineRecord) => lineRecord.lineId === 'l_line_two')
-    ).length,
+    sections.filter((entry) => entry.block.sourceLines.some((lineRecord) => lineRecord.lineId === 'l_line_two')).length,
     2,
     '共享歌词在两个独立 section 中都必须保留'
   );
@@ -1092,11 +1067,6 @@ test('detail auto-follow：选中块仍 active 时保持，否则进入第一个
     '重叠块都 active 时不得把用户正在看的块换走'
   );
   assert.equal(resolvePlaybackFollowedBlockId([], 'b_one', learningIds), null);
-  assert.equal(
-    resolvePlaybackFollowedBlockId(['b_metadata'], null, learningIds),
-    null,
-    'metadata 永远不能成为自动跟随目标'
-  );
 });
 
 test('preview range：块起止毫秒转秒，仅严格正区间可试听', () => {
@@ -1178,7 +1148,7 @@ test('preview range：有展示行上下文时终点放宽到末行的可听句�
   );
 });
 
-test('line preview range：从点击行起播到本段同一个可听终点', () => {
+test('line preview range：只播放点击的那一句，复用单句结束口径', () => {
   const display = (time, endTime = null) => ({ time, rawText: `行 ${time}`, endTime });
   const threeLines = [display(1), display(3), display(5)];
   const blockLines = [
@@ -1188,39 +1158,35 @@ test('line preview range：从点击行起播到本段同一个可听终点', ()
   const twoLineBlock = block('b_two_lines', ['l_line_one', 'l_line_two'], 1000, 3000, 'two');
 
   assert.deepEqual(
-    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_two', threeLines),
-    { startSec: 3, endSec: 4.8 },
-    '末行起播：终点仍是本段可听结束（下一行 − 0.2s）'
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_one', threeLines),
+    { startSec: 1, endSec: 2.8 },
+    '首行起播：只播放到该句结束（下一行 − 0.2s），不再连续播到段尾'
   );
   assert.deepEqual(
-    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_one', threeLines),
-    { startSec: 1, endSec: 4.8 },
-    '首行起播：从首行开始，到本段可听结束'
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_two', threeLines),
+    { startSec: 3, endSec: 4.8 },
+    '末行起播：播到该句结束（下一行 − 0.2s）'
+  );
+  assert.deepEqual(
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_one', [display(1, 2.5), display(3), display(5)]),
+    { startSec: 1, endSec: 2.5 },
+    '字幕行自带结束时间优先于下一行推断'
+  );
+  assert.deepEqual(
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_two', [display(1), display(3)]),
+    { startSec: 3, endSec: 8 },
+    '整首歌末行无下一行时走 5s 兜底'
+  );
+  assert.deepEqual(
+    getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_line_two', [display(1), display(3), display(3.15)]),
+    { startSec: 3, endSec: 3.15 },
+    '相邻两行间隔 <= 0.2s 时退回下一行起点以保持该句可播'
   );
   assert.equal(
     getGrammarLinePreviewRange(twoLineBlock, blockLines, 'l_unknown', threeLines),
     null,
     '不属于本段的行不可试听'
   );
-
-  // 行开始时间落在可听终点之后：块 1000..1000 + 展示行 [1, 3, 3.2] 推不出越过 3.0s 的句尾。
-  const boundaryLines = [
-    { lineId: 'l_line_one', sourceOrder: 0, time: 1 },
-    { lineId: 'l_line_three', sourceOrder: 1, time: 3 }
-  ];
-  const boundaryDisplay = [display(1), display(3), display(3.2)];
-  const boundaryBlock = block('b_boundary', ['l_line_one', 'l_line_three'], 1000, 1000, 'boundary');
-  assert.deepEqual(
-    getGrammarLinePreviewRange(boundaryBlock, boundaryLines, 'l_line_one', boundaryDisplay),
-    { startSec: 1, endSec: 3 },
-    '块内首行仍可播到本段可听结束'
-  );
-  assert.equal(
-    getGrammarLinePreviewRange(boundaryBlock, boundaryLines, 'l_line_three', boundaryDisplay),
-    null,
-    'line.time >= endSec 的行不可试听'
-  );
-
   assert.equal(
     getGrammarLinePreviewRange(block('b_empty', ['l_line_one'], 1000, 1000, 'empty'), [], 'l_line_one', threeLines),
     null,
@@ -1589,11 +1555,11 @@ test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐�
   assert.match(appSource, /shadowCurrentSegmentStart: shadow\.shadowCurrentSegmentStart/);
   assert.match(panelSource, /GrammarBlockListPanel/);
   assert.match(panelSource, /GrammarBlockDetailPanel/);
-  assert.match(panelSource, /:active-block-ids="activeLearningBlockIds"/, '元数据 active 不得驱动学习行跟随');
+  assert.match(panelSource, /:active-block-ids="activeSectionBlockIds"/);
   assert.match(
     panelSource,
-    /presentation\.value\?\.activeBlockIds\.filter\(\(blockId\) => learningIds\.has\(blockId\)\)/,
-    '总览只消费 learning active id'
+    /presentation\.value\?\.activeBlockIds\.filter\(\(blockId\) => sectionIds\.has\(blockId\)\)/,
+    '总览只消费 section active id'
   );
   assert.match(panelSource, /type GrammarView = 'overview' \| 'detail'/);
   assert.match(panelSource, /const view = ref<GrammarView>\(restoredView\.view\)/);
@@ -1607,6 +1573,7 @@ test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐�
   assert.match(panelSource, /listPanel\.value\?\.focusBlock\(returnBlockId\)/, '返回时必须把焦点还给原行');
   assert.doesNotMatch(panelSource, /GrammarStudyLineListPanel|GrammarStudyFocusPanel|buildGrammarStudyDetail/);
   assert.doesNotMatch(panelSource, /GRAMMAR STUDY|歌词语法学习|逐句精读/, 'ready 面不得有内部重复标题或旧文案');
+  assert.doesNotMatch(panelSource, /metadataBlocks|歌曲信息/, 'v3 已移除歌曲信息元数据块遗留分支');
   assert.equal(
     fs.existsSync(path.join(renderer, 'components', 'GrammarStudyLineListPanel.vue')),
     false,
@@ -1627,33 +1594,16 @@ test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐�
 test('紧凑总览：每个学习块只有一个导航按钮，不渲染 meaning、语法正文或试听/展开控件', () => {
   const listSource = readRendererSource('components', 'GrammarBlockListPanel.vue');
   const [listTemplate] = listSource.split('<script setup');
-  assert.match(listSource, /data-grammar-metadata/);
-  assert.match(listSource, /歌曲信息/);
-  assert.match(
-    listSource,
-    /const metadataRows = computed\(\(\) =>[\s\S]*?props\.metadataBlocks\.map/,
-    '元数据行必须从完整 metadataBlocks 投影，不能静默丢弃后续块'
-  );
-  assert.match(listTemplate, /v-for="metadataEntry in metadataRows"/);
-  assert.doesNotMatch(listTemplate, /metadataBlocks\[0\]/, '总览不得只读取第一条元数据');
-  const metadataStart = listTemplate.indexOf('data-grammar-metadata');
-  const learningStart = listTemplate.indexOf('v-if="learningBlocks.length > 0"');
-  assert.ok(metadataStart >= 0 && learningStart > metadataStart);
-  const metadataTemplate = listTemplate.slice(metadataStart, learningStart);
-  assert.doesNotMatch(
-    metadataTemplate,
-    /ordinal|第 \{\{|当前段|重叠|共用|复用|听本段|toggle-preview|aria-expanded/,
-    '每条元数据行都必须无学习编号、无播放 cue、无共享提示且不提供试听'
-  );
-  assert.match(listTemplate, /v-for="entry in learningBlocks"/);
+  assert.doesNotMatch(listSource, /metadataBlocks|data-grammar-metadata|歌曲信息/, 'v3 总览不得残留歌曲信息块');
+  assert.match(listTemplate, /v-for="entry in blocks"/);
   assert.match(listTemplate, /第 \{\{ entry\.ordinal \}\} 段/);
   assert.match(listTemplate, /overviewFacts\(entry\.block\)\.previewText/);
   assert.match(listTemplate, /blockFactLabel\(entry\)/);
   assert.match(listTemplate, /<ChevronRight/);
   assert.equal(
     (listTemplate.match(/<button\b/g) ?? []).length,
-    2,
-    '元数据行与学习行模板各只有一个原生 button，不能嵌套 preview/disclosure'
+    1,
+    '总览行模板只有一个原生 button，不能嵌套 preview/disclosure'
   );
   assert.doesNotMatch(
     listTemplate,
@@ -1702,7 +1652,7 @@ test('块级共享提示：总览元信息与详情头各一处，语法条目�
 
   assert.match(
     panelSource,
-    /selectedSharedSpanCue = computed\(\(\) => selectedLearningEntry\.value\?\.sharedSpan\.cue \?\? null\)/
+    /selectedSharedSpanCue = computed\(\(\) => selectedEntry\.value\?\.sharedSpan\.cue \?\? null\)/
   );
   assert.match(panelSource, /:shared-span-cue="selectedSharedSpanCue"/);
   assert.doesNotMatch(panelSource, /复用/, '面板不得增加第二套复用判定');
@@ -1714,6 +1664,8 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   const [detailTemplate] = detailSource.split('<script setup');
 
   assert.match(detailTemplate, /返回段落/);
+  assert.match(detailTemplate, /data-grammar-prev-block/);
+  assert.match(detailTemplate, /data-grammar-next-block/);
   assert.match(detailTemplate, /v-for="line in block\.sourceLines"/);
   assert.match(detailTemplate, /整段意思/);
   assert.match(detailTemplate, /\{\{ block\.block\.meaning \}\}/);
@@ -1721,7 +1673,6 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   assert.match(detailTemplate, /语法结构/);
   assert.match(detailTemplate, /语法说明/);
   assert.match(detailTemplate, /补充信息/);
-  assert.match(detailTemplate, /v-if="isLearningBlock"/, '只有学习块详情提供试听');
   assert.match(detailTemplate, /isPreviewing \|\| isPreviewPending \? '停止试听' : '听本段'/);
   assert.match(detailTemplate, /:disabled="previewDisabled"/);
   assert.match(detailTemplate, /无法试听本段：时间范围无效/);
@@ -1729,6 +1680,7 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   assert.match(detailTemplate, /currentLineId === line\.lineId/);
   assert.match(detailTemplate, /重叠/);
   assert.match(detailTemplate, /试听中/);
+  assert.doesNotMatch(detailSource, /isLearningBlock|歌曲信息/, 'v3 详情不再包含歌曲信息分支');
   const sourceLinesStart = detailTemplate.indexOf('v-for="line in block.sourceLines"');
   const sourceLineEnd = detailTemplate.indexOf('</li>', sourceLinesStart);
   assert.ok(sourceLinesStart >= 0 && sourceLineEnd > sourceLinesStart);
@@ -1880,17 +1832,8 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   );
   assert.match(
     detailSource,
-    /linePlaybackEnabled = computed\(\(\) => isLearningBlock\.value && !props\.previewDisabled\)/,
-    '元数据块与无效区间不得获得行级试听'
-  );
-  const rangeLabelAt = detailTemplate.indexOf('{{ blockRangeLabel }}');
-  const rangeTagStart = detailTemplate.lastIndexOf('<span', rangeLabelAt);
-  const rangeTagEnd = detailTemplate.indexOf('>', rangeTagStart);
-  assert.ok(rangeLabelAt >= 0 && rangeTagStart >= 0 && rangeTagEnd > rangeTagStart);
-  assert.match(
-    detailTemplate.slice(rangeTagStart, rangeTagEnd),
-    /v-if="isLearningBlock"/,
-    '元数据详情不得显示没有学习语义的时间范围'
+    /linePlaybackEnabled = computed\(\(\) => !props\.previewDisabled\)/,
+    '无效区间不得获得行级试听'
   );
   assert.doesNotMatch(
     detailSource,
@@ -2099,7 +2042,7 @@ test('静态自动跟随：仅全部 active 块离屏时最小滚动，1500ms �
   );
 });
 
-test('详情自动跟随：播放跨块时切换 active 块，手动打开才抢焦点', () => {
+test('详情自动跟随与切回对齐：播放跨块或切回详情时同步当前播放段，手动打开才抢焦点', () => {
   const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
   const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
   const [detailTemplate] = detailSource.split('<script setup');
@@ -2107,8 +2050,23 @@ test('详情自动跟随：播放跨块时切换 active 块，手动打开才抢
   assert.match(panelSource, /resolvePlaybackFollowedBlockId/);
   assert.match(
     panelSource,
-    /watch\(\s*\(\) => activeLearningBlockIds\.value\.join\('\\0'\),[\s\S]*?view\.value !== 'detail'[\s\S]*?resolvePlaybackFollowedBlockId\(/,
-    '自动切换只能在 detail 内、由 active 块集合变化驱动'
+    /function syncDetailToActivePlaybackBlock\(\)[\s\S]*?view\.value !== 'detail'[\s\S]*?resolvePlaybackFollowedBlockId\(/,
+    '自动切换只能在 detail 内对齐到当前 active 块'
+  );
+  assert.match(
+    panelSource,
+    /watch\(\s*\(\) => activeSectionBlockIds\.value\.join\('\\0'\),[\s\S]*?syncDetailToActivePlaybackBlock\(\)/,
+    '播放进度跨段时自动对齐'
+  );
+  assert.match(
+    panelSource,
+    /if \(pendingRestorePlaybackSync\.value && sections\.value\.length > 0\)[\s\S]*?syncDetailToActivePlaybackBlock\(\)/,
+    '重新挂载恢复到 detail 时立即对齐当前播放段'
+  );
+  assert.match(
+    panelSource,
+    /watch\(\s*\(\) => sections\.value\.length,[\s\S]*?pendingRestorePlaybackSync\.value[\s\S]*?syncDetailToActivePlaybackBlock\(\)/,
+    '分析数据异步到达时补齐对齐'
   );
   assert.match(panelSource, /focusDetailHeadingOnMount\.value = true/, '手动打开详情时抢焦点');
   assert.match(
@@ -2127,6 +2085,31 @@ test('详情自动跟随：播放跨块时切换 active 块，手动打开才抢
     detailTemplate,
     /class="min-w-\[min\(160px,100%\)\] flex-1" aria-live="polite"/,
     '标题块保留可收缩下限，共享提示换行时不得与动作区重叠'
+  );
+});
+
+test('详情顶部间距收紧与上/下一段快捷切换契约', () => {
+  const overlaySource = readRendererSource('components', 'NowPlayingOverlay.vue');
+  const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  const detailSource = readRendererSource('components', 'GrammarBlockDetailPanel.vue');
+
+  assert.match(
+    overlaySource,
+    /:class="rightTab === 'grammar' \? 'flex flex-col' : 'p-4'"/,
+    '段落解析页签不再叠加外层 p-4 留白'
+  );
+  assert.match(detailSource, /min-h-\[48px\][\s\S]*?px-4 py-2/, '详情头部收紧高度与上下内边距');
+  assert.match(detailSource, /previous: \[\];\s*next: \[\];/);
+  assert.match(detailSource, /:disabled="!hasPrevious"/);
+  assert.match(detailSource, /:disabled="!hasNext"/);
+  assert.match(detailSource, /watch\(\s*\(\) => props\.block\.block\.blockId,[\s\S]*?scrollBody\.value\.scrollTop = 0/);
+
+  assert.doesNotMatch(panelSource, /:key="selectedBlock\.block\.blockId"/, '上/下一段切换不得重建组件丢焦点');
+  assert.match(panelSource, /@previous="navigateSelectedBlock\(-1\)"/);
+  assert.match(panelSource, /@next="navigateSelectedBlock\(1\)"/);
+  assert.match(
+    panelSource,
+    /function navigateSelectedBlock\(delta: -1 \| 1\)[\s\S]*?stopOwnedPreview\(\)[\s\S]*?selectedBlockId\.value = target\.block\.block\.blockId/
   );
 });
 
@@ -2197,7 +2180,7 @@ test('导航与 preview ownership：总览保持挂载，返回/重置/卸载均
     /function resetToOverview\(\) \{[\s\S]*stopOwnedPreview\(\);[\s\S]*selectedBlockId\.value = null/,
     '歌曲/分析/状态变化必须回到 overview 并清空选择'
   );
-  assert.doesNotMatch(panelSource, /analysisRevision|detailsExpanded|GrammarBlockSection/);
+  assert.doesNotMatch(panelSource, /analysisRevision|detailsExpanded|\bGrammarBlockSection\b/);
   assert.doesNotMatch(
     panelSource,
     /watch\(\s*\(\) => presentation\.value\?\.activeBlockIds/,
@@ -2253,17 +2236,17 @@ test('grammarTabGuard：sidecar 重取在途（result 暂为 null）时保持段
   scope.stop();
 });
 
-test('App composable ordering：grammar sidecar 只能读取已初始化的 panels 句柄', () => {
+test('App composable ordering：grammar sidecar 常驻本地音频，打开面板时静默重验外部 JSON', () => {
   const appSource = readRendererSource('App.vue');
   const grammarStart = appSource.indexOf('const grammarSidecar = useGrammarSidecar({');
   const grammarEnd = appSource.indexOf('});', grammarStart);
   const grammarCall = appSource.slice(grammarStart, grammarEnd);
   assert.ok(grammarStart >= 0);
-  assert.match(grammarCall, /!panels\.isNowPlayingOpen\.value/);
-  assert.doesNotMatch(grammarCall, /!isNowPlayingOpen\.value/);
+  assert.match(grammarCall, /disabled:\s*computed\(\(\) => currentMediaIsVideo\.value\)/);
+  assert.match(appSource, /panels\.isNowPlayingOpen\.value[\s\S]{0,120}grammarSidecar\.refresh\(\)/);
 });
 
-test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/invalid 旧结果', async () => {
+test('refresh 在保留现有结果的同时绕过缓存重验，disabled 时仍立即清空', async () => {
   const requests = [];
   let currentStatus = 'ready';
   globalThis.fetch = async (input) => {
@@ -2287,12 +2270,12 @@ test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/
   };
 
   const songId = ref('song/a');
-  const overlayOpen = ref(true);
+  const isVideo = ref(false);
   const scope = effectScope();
   const sidecar = scope.run(() =>
     useGrammarSidecar({
       songId,
-      disabled: computed(() => !overlayOpen.value)
+      disabled: computed(() => isVideo.value)
     })
   );
   const waitForStatus = async (status) => {
@@ -2308,15 +2291,91 @@ test('重新打开学习面板会重新读取外部 sidecar，不复用 missing/
 
   await waitForStatus('ready');
   currentStatus = 'missing';
-  const requestsBeforeClose = requests.length;
-  overlayOpen.value = false;
-  assert.equal(sidecar.result.value, null);
-  const requestsBeforeReopen = requests.length;
-  assert.equal(requestsBeforeReopen, requestsBeforeClose, '关闭本身不发请求');
-  overlayOpen.value = true;
-  await waitForStatus('missing');
-  assert.ok(requests.length > requestsBeforeReopen, '重新打开必须重新校验外部文件');
+  const requestsBeforeRefresh = requests.length;
+  const refreshPromise = sidecar.refresh();
+  assert.equal(sidecar.result.value?.status, 'ready', '静默重验在途时不得清空已有结果');
+  assert.equal(sidecar.isLoading.value, false, '静默重验不得闪出 loading 态');
+  await refreshPromise;
+  assert.ok(requests.length > requestsBeforeRefresh, 'refresh 必须向后端重新校验外部文件');
+  assert.equal(sidecar.result.value?.status, 'missing');
+
+  isVideo.value = true;
+  assert.equal(sidecar.result.value, null, '切到视频后立即清空结果');
   scope.stop();
+});
+
+test('progress segment markers：过滤界外点、相同起点去重、支持部分对齐与 6px 吸附命中', () => {
+  const analysis = analysisFixture({
+    lines: [
+      line('l_0', 0, 0, '前奏句'),
+      line('l_1', 1, 10000, '第一句'),
+      line('l_2', 2, 25000, '第二句'),
+      line('l_3', 3, 25000, '重叠第二句'),
+      line('l_4', 4, 60000, '超出时长句')
+    ],
+    blocks: [
+      block('b_intro', ['l_0'], 0, 5000, '前奏'),
+      block('b_one', ['l_1'], 10000, 20000, '第一段'),
+      block('b_two', ['l_2'], 25000, 40000, '第二段'),
+      block('b_overlap', ['l_3'], 25000, 35000, '重叠段'),
+      block('b_out', ['l_4'], 60000, 65000, '界外段')
+    ],
+    phrases: [],
+    relations: [],
+    grammarNotes: [],
+    uncertainties: []
+  });
+  const readyPartial = {
+    status: 'ready',
+    contentHash: analysis.source.contentHash,
+    alignment: 'partial',
+    matchedLineCount: 5,
+    totalLineCount: 5,
+    unmatchedLineCount: 0,
+    analysis
+  };
+  const sampleDisplay = [
+    { time: 0, rawText: '前奏句', endTime: null },
+    { time: 10, rawText: '第一句', endTime: null },
+    { time: 25, rawText: '第二句', endTime: null },
+    { time: 25, rawText: '重叠第二句', endTime: null },
+    { time: 60, rawText: '超出时长句', endTime: null }
+  ];
+
+  assert.deepEqual(buildProgressSegmentMarkers(null, sampleDisplay), []);
+  assert.deepEqual(buildProgressSegmentMarkers({ status: 'missing', contentHash: 'x' }, sampleDisplay), []);
+
+  const markers = buildProgressSegmentMarkers(readyPartial, sampleDisplay);
+  assert.deepEqual(
+    markers.map((item) => [item.ordinal, item.blockId, item.startSec]),
+    [
+      [1, 'b_intro', 0],
+      [2, 'b_one', 10],
+      [3, 'b_two', 25],
+      [4, 'b_overlap', 25],
+      [5, 'b_out', 60]
+    ]
+  );
+
+  const visible = resolveVisibleProgressMarkers(markers, 50);
+  assert.deepEqual(
+    visible.map((item) => [item.ordinal, item.startSec, item.percent]),
+    [
+      [2, 10, 20],
+      [3, 25, 50]
+    ],
+    '0 秒与 >= duration 的点跳过，相同起点的第 3/4 段只保留靠前的第 3 段'
+  );
+  assert.deepEqual(resolveVisibleProgressMarkers(markers, 0), []);
+
+  assert.equal(findProgressSegmentAtTime(markers, 15)?.ordinal, 2);
+  assert.equal(findProgressSegmentAtTime(markers, 25)?.ordinal, 3, '重叠段取靠前段号');
+  assert.equal(findProgressSegmentAtTime(markers, 48), null, '未覆盖间奏返回 null');
+
+  // trackWidth = 1000px: 第 2 段在 200px，第 3 段在 500px
+  assert.equal(findNearestProgressMarkerWithinPx(visible, 205, 1000, 6)?.ordinal, 2);
+  assert.equal(findNearestProgressMarkerWithinPx(visible, 207, 1000, 6), null);
+  assert.equal(findNearestProgressMarkerWithinPx(visible, 496, 1000, 6)?.ordinal, 3);
 });
 
 test('song switching isolation / corpus revision：切歌不串分析，换库后缓存作废并重取', async () => {

@@ -14,6 +14,11 @@ interface UseGrammarSidecarOptions {
   disabled?: Readonly<Ref<boolean>>;
 }
 
+export interface GrammarSidecarRequestOptions {
+  force?: boolean;
+  preserveExisting?: boolean;
+}
+
 /**
  * 语法 sidecar 的按 songId 缓存。
  *
@@ -29,8 +34,9 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
   let requestGeneration = 0;
   let currentSongId = '';
 
-  const request = async (songId: string): Promise<void> => {
+  const request = async (songId: string, requestOptions?: GrammarSidecarRequestOptions): Promise<void> => {
     const generation = ++requestGeneration;
+    const previousSongId = currentSongId;
     currentSongId = songId;
     if (!songId || options.disabled?.value) {
       result.value = null;
@@ -40,7 +46,7 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
     }
 
     const revision = getCorpusRevision();
-    const cached = cacheBySongId.get(songId);
+    const cached = requestOptions?.force ? undefined : cacheBySongId.get(songId);
     if (cached && cached.revision === revision) {
       result.value = cached.result;
       error.value = '';
@@ -48,10 +54,15 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
       return;
     }
 
-    // 切歌时应立刻清屏；同歌重载（版本变化）也先显示加载态，不能保留旧 sidecar。
-    result.value = null;
-    error.value = '';
-    isLoading.value = true;
+    const keepExisting = Boolean(
+      requestOptions?.preserveExisting && previousSongId === songId && result.value !== null
+    );
+    if (!keepExisting) {
+      // 切歌时应立刻清屏；同歌重载（版本变化）也先显示加载态，不能保留旧 sidecar。
+      result.value = null;
+      error.value = '';
+      isLoading.value = true;
+    }
     try {
       const nextResult = await apiClient.lyricGrammar(songId);
       if (generation !== requestGeneration || currentSongId !== songId || options.disabled?.value) {
@@ -61,8 +72,14 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
         isLoading.value = false;
         return;
       }
-      cacheBySongId.set(songId, { result: nextResult, revision });
-      result.value = nextResult;
+      const unchanged =
+        keepExisting && result.value !== null && JSON.stringify(result.value) === JSON.stringify(nextResult);
+      const settledResult = unchanged && result.value !== null ? result.value : nextResult;
+      cacheBySongId.set(songId, { result: settledResult, revision });
+      if (!unchanged) {
+        result.value = nextResult;
+      }
+      error.value = '';
     } catch (reason) {
       if (generation !== requestGeneration || currentSongId !== songId) {
         return;
@@ -73,6 +90,19 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
         isLoading.value = false;
       }
     }
+  };
+
+  /**
+   * 外部 sidecar 文件没有文件监听；重新打开学习面板时静默绕过缓存重验，
+   * 期间保留已有结果，避免进度条分点与详情视图闪烁。
+   */
+  const refresh = async (): Promise<void> => {
+    const songId = options.songId.value;
+    if (!songId || options.disabled?.value) {
+      return;
+    }
+    cacheBySongId.delete(songId);
+    await request(songId, { force: true, preserveExisting: true });
   };
 
   watch(
@@ -132,6 +162,7 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
     analysis,
     isLoading,
     error,
-    request
+    request,
+    refresh
   };
 }

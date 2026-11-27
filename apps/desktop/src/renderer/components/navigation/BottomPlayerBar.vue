@@ -13,6 +13,7 @@
       :duration="duration"
       :duration-label="durationLabel"
       :preview-lines="previewLines"
+      :segment-markers="segmentMarkers"
       @seek="$emit('seek', $event)"
     />
 
@@ -108,6 +109,7 @@ import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
 import type { MediaBadgeKind } from '../../types/ui.js';
 import type { DisplayLyricLine } from '../../types/lyrics.js';
+import type { ProgressSegmentMarker } from '../../utils/grammarPanel.js';
 
 interface Props {
   title: string;
@@ -121,6 +123,8 @@ interface Props {
   durationLabel: string;
   /** 当前媒体的展示行：音频歌词或视频字幕，仅用于播放进度条原文预览。 */
   previewLines: readonly DisplayLyricLine[];
+  /** 段落解析分点坐标：仅本地音频具备 ready 分析时传入。 */
+  segmentMarkers?: readonly ProgressSegmentMarker[];
   canPlayPrevious: boolean;
   canPlayNext: boolean;
   isPlaying: boolean;

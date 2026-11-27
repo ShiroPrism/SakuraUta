@@ -1,17 +1,13 @@
 <template>
   <div class="flex h-full min-h-0 min-w-0 max-w-full flex-col" data-testid="grammar-block-overview">
-    <div
-      v-if="metadataBlocks.length === 0 && learningBlocks.length === 0"
-      class="grid min-h-0 flex-1 place-items-center px-5 text-center"
-      role="status"
-    >
+    <div v-if="blocks.length === 0" class="grid min-h-0 flex-1 place-items-center px-5 text-center" role="status">
       <p class="text-[14px] text-[var(--ok-text-muted)]">暂无语法段落</p>
     </div>
 
     <div
       v-else
       ref="scrollContainer"
-      class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto"
+      class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-3 py-2"
       tabindex="-1"
       aria-label="段落解析"
       @scroll="renewManualScrollIntent"
@@ -19,41 +15,9 @@
       @pointerdown="markManualScrollIntent"
       @touchstart.passive="markManualScrollIntent"
     >
-      <section v-if="metadataRows.length > 0" data-grammar-metadata>
+      <div role="list">
         <div
-          v-for="metadataEntry in metadataRows"
-          :key="metadataEntry.block.block.blockId"
-          class="border-b border-[var(--ok-divider)] last:border-b-0"
-        >
-          <button
-            type="button"
-            data-grammar-overview-row
-            :data-grammar-block-id="metadataEntry.block.block.blockId"
-            class="grid h-[68px] w-full max-w-full min-w-0 cursor-pointer grid-cols-[88px_minmax(0,1fr)_auto] items-center gap-3 border border-transparent px-3 text-left transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-2)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ok-brand)]"
-            @click="$emit('select-block', metadataEntry.block.block.blockId)"
-          >
-            <span class="flex min-w-0 items-center gap-1.5 text-[14px] font-medium text-[var(--ok-text-secondary)]">
-              <Info :size="16" class="shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <span class="truncate">歌曲信息</span>
-            </span>
-
-            <span class="min-w-0 max-w-full overflow-hidden">
-              <span class="block truncate text-[16px] leading-6 text-[var(--ok-text-primary)]">
-                {{ metadataEntry.facts.previewText }}
-              </span>
-              <span class="mt-0.5 block text-[12px] leading-[18px] tabular-nums text-[var(--ok-text-muted)]">
-                {{ metadataEntry.facts.sourceLineCount }} 行
-              </span>
-            </span>
-
-            <ChevronRight :size="16" class="shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-          </button>
-        </div>
-      </section>
-
-      <div v-if="learningBlocks.length > 0" role="list">
-        <div
-          v-for="entry in learningBlocks"
+          v-for="entry in blocks"
           :key="entry.block.block.blockId"
           role="listitem"
           class="border-b border-[var(--ok-divider)] last:border-b-0"
@@ -109,25 +73,20 @@
           </button>
         </div>
       </div>
-
-      <div v-else-if="metadataBlocks.length > 0" class="px-5 py-8 text-center" role="status">
-        <p class="text-[14px] text-[var(--ok-text-muted)]">暂无语法段落</p>
-      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
-import { ChevronRight, Info, Layers, Volume2 } from '@lucide/vue';
-import type { GrammarBlockPartition, GrammarBlockPresentation } from '../utils/grammarPanel.js';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { ChevronRight, Layers, Volume2 } from '@lucide/vue';
+import type { GrammarBlockPresentation, GrammarBlockSectionPresentation } from '../utils/grammarPanel.js';
 import { grammarBlockOverviewFacts } from '../utils/grammarPanel.js';
 import { formatTime } from '../utils/playbackTime.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
 interface Props {
-  metadataBlocks: GrammarBlockPartition['metadataBlocks'];
-  learningBlocks: GrammarBlockPartition['learningBlocks'];
+  blocks: GrammarBlockSectionPresentation[];
   activeBlockIds: string[];
   playbackCueSuppressed: boolean;
   followEnabled: boolean;
@@ -145,12 +104,6 @@ const FOLLOW_SCROLL_DURATION_MS = 320;
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const scrollContainer = ref<HTMLElement | null>(null);
-const metadataRows = computed(() =>
-  props.metadataBlocks.map((block) => ({
-    block,
-    facts: grammarBlockOverviewFacts(block)
-  }))
-);
 let manualScrollUntil = 0;
 let manualScrollTimer: number | null = null;
 let alignmentTimer: number | null = null;
@@ -166,7 +119,7 @@ function blockRangeLabel(block: GrammarBlockPresentation): string {
   return `${formatTime(block.block.startTimeMs / 1000)}–${formatTime(block.block.endTimeMs / 1000)}`;
 }
 
-function blockFactLabel(entry: GrammarBlockPartition['learningBlocks'][number]): string {
+function blockFactLabel(entry: GrammarBlockSectionPresentation): string {
   const facts = grammarBlockOverviewFacts(entry.block);
   const parts = [
     facts.grammarPointCount > 0

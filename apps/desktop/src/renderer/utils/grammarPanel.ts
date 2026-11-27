@@ -111,9 +111,15 @@ export interface GrammarBlockSectionPresentation {
   sharedSpan: GrammarBlockSharedSpan;
 }
 
-export interface GrammarBlockPartition {
-  metadataBlocks: GrammarBlockPresentation[];
-  learningBlocks: GrammarBlockSectionPresentation[];
+export interface ProgressSegmentMarker {
+  blockId: string;
+  ordinal: number;
+  startSec: number;
+  endSec: number;
+}
+
+export interface VisibleProgressSegmentMarker extends ProgressSegmentMarker {
+  percent: number;
 }
 
 export interface GrammarBlockOverviewFacts {
@@ -789,23 +795,13 @@ export function buildGrammarPanelPresentation(
 }
 
 /**
- * Metadata is identified only by its explicit label fact. Timing, blockId text,
- * and meaning content are deliberately not heuristics for this decision.
- */
-export function isGrammarMetadataBlock(block: Pick<GrammarBlockPresentationData, 'labels'>): boolean {
-  return block.labels.some((label) => label.namespace === 'discourse' && label.key === 'metadata');
-}
-
-/**
- * A learning block overlaps when any of its source lines also belongs to a
- * different learning block. Metadata never contributes overlap noise.
+ * A block overlaps when any of its source lines also belongs to a different block.
  */
 export function findOverlappingGrammarBlockIds(
-  blocks: readonly Pick<GrammarBlockPresentationData, 'blockId' | 'lineIds' | 'labels'>[]
+  blocks: readonly Pick<GrammarBlockPresentationData, 'blockId' | 'lineIds'>[]
 ): Set<string> {
-  const learningBlocks = blocks.filter((block) => !isGrammarMetadataBlock(block));
   const ownersByLineId = new Map<string, Set<string>>();
-  for (const block of learningBlocks) {
+  for (const block of blocks) {
     for (const lineId of new Set(block.lineIds)) {
       const owners = ownersByLineId.get(lineId) ?? new Set<string>();
       owners.add(block.blockId);
@@ -840,11 +836,12 @@ export function grammarSharedSpanCue(lineCount: number, otherOrdinals: readonly 
 }
 
 /**
- * Split metadata from numbered learning sections. Ordinals are assigned once
- * over the complete ordered learning list, so playback and disclosure state
- * cannot renumber a paragraph.
+ * Assign 1-based ordinals, overlap flags, and shared-span cues once over the
+ * complete ordered block list, so playback state cannot renumber a paragraph.
  */
-export function partitionGrammarBlocks(blocks: readonly GrammarBlockPresentation[]): GrammarBlockPartition {
+export function buildGrammarBlockSections(
+  blocks: readonly GrammarBlockPresentation[]
+): GrammarBlockSectionPresentation[] {
   const ordered = blocks
     .map((block, documentOrder) => ({ block, documentOrder }))
     .sort(
@@ -853,11 +850,9 @@ export function partitionGrammarBlocks(blocks: readonly GrammarBlockPresentation
     )
     .map((entry) => entry.block);
 
-  const metadataBlocks = ordered.filter((block) => isGrammarMetadataBlock(block.block));
-  const learning = ordered.filter((block) => !isGrammarMetadataBlock(block.block));
-  const overlappingIds = findOverlappingGrammarBlockIds(learning.map((block) => block.block));
-  const ordinalByBlockId = new Map(learning.map((block, index) => [block.block.blockId, index + 1]));
-  const learningBlocks = learning.map((block, index) => {
+  const overlappingIds = findOverlappingGrammarBlockIds(ordered.map((block) => block.block));
+  const ordinalByBlockId = new Map(ordered.map((block, index) => [block.block.blockId, index + 1]));
+  return ordered.map((block, index) => {
     const lineCount = block.repetition.sharedLineIds.length;
     const otherOrdinals = [
       ...new Set(
@@ -877,25 +872,23 @@ export function partitionGrammarBlocks(blocks: readonly GrammarBlockPresentation
       }
     };
   });
-
-  return { metadataBlocks, learningBlocks };
 }
 
 /**
  * Detail auto-follow target. Keep the user's selected block when it is still
  * active (required for overlapping blocks); otherwise take the first active
- * learning block in document order. Metadata never participates.
+ * block in ordered section order.
  */
 export function resolvePlaybackFollowedBlockId(
   activeBlockIds: readonly string[],
   selectedBlockId: string | null,
-  learningBlockIds: readonly string[]
+  sectionBlockIds: readonly string[]
 ): string | null {
   const active = new Set(activeBlockIds);
   if (selectedBlockId && active.has(selectedBlockId)) {
     return selectedBlockId;
   }
-  return learningBlockIds.find((blockId) => active.has(blockId)) ?? null;
+  return sectionBlockIds.find((blockId) => active.has(blockId)) ?? null;
 }
 
 /**
@@ -953,10 +946,11 @@ export function getGrammarBlockPreviewRange(
 }
 
 /**
- * 单条原文行的试听区间：从该行开始，到本段的同一个可听终点。
+ * 单条原文行的试听区间：只播放点击的那一句。
  *
- * 终点完全复用 {@link getGrammarBlockPreviewRange}，不新增第二份结束口径。
- * 行时间必须落在块区间内（含起点、不含终点），否则该行不可试听。
+ * 复用全仓唯一的单句结束口径 {@link getDisplayLineEndTime}（自带 end > 下一行 − 0.2s > 兜底 5s），
+ * 若极少数相邻两行间隔不超过 0.2s，则退回到下一行起始时间以保持该句可播。
+ * 同时沿用 {@link getGrammarBlockPreviewRange} 的块合法性守卫（反向 / 无效区间禁用）。
  */
 export function getGrammarLinePreviewRange(
   block: Pick<HydratedGrammarBlockV3, 'startTimeMs' | 'endTimeMs'>,
@@ -964,15 +958,148 @@ export function getGrammarLinePreviewRange(
   lineId: string,
   displayLines: readonly DisplayLyricLine[]
 ): GrammarBlockPreviewRange | null {
-  const range = getGrammarBlockPreviewRange(block, { sourceLines, displayLines });
+  const blockRange = getGrammarBlockPreviewRange(block, { sourceLines, displayLines });
   const line = sourceLines.find((candidate) => candidate.lineId === lineId);
-  if (!range || !line || !Number.isFinite(line.time)) {
+  if (!blockRange || !line || !Number.isFinite(line.time) || line.time < 0) {
     return null;
   }
-  if (line.time < range.startSec || line.time >= range.endSec) {
+
+  const displayIndex = findDisplayLineIndex(displayLines, line.time);
+  let endSec: number;
+  if (displayIndex >= 0) {
+    const lineEndSec = getDisplayLineEndTime(displayLines, displayIndex);
+    if (lineEndSec !== null && lineEndSec > line.time) {
+      endSec = lineEndSec;
+    } else if (lineEndSec === null) {
+      endSec = line.time + FALLBACK_LINE_DURATION_SEC;
+    } else if (
+      displayLines[displayIndex].endTime === null &&
+      displayLines[displayIndex + 1] &&
+      displayLines[displayIndex + 1].time > line.time
+    ) {
+      endSec = displayLines[displayIndex + 1].time;
+    } else {
+      return null;
+    }
+  } else {
+    endSec = line.time + FALLBACK_LINE_DURATION_SEC;
+  }
+
+  return endSec > line.time ? { startSec: line.time, endSec } : null;
+}
+
+/**
+ * 从当前本地音频的 ready 段落解析构建进度条分段坐标列表（按段序升序）。
+ */
+export function buildProgressSegmentMarkers(
+  result: GrammarSidecarResult | null,
+  displayLines: readonly DisplayLyricLine[]
+): ProgressSegmentMarker[] {
+  if (result?.status !== 'ready') {
+    return [];
+  }
+  const presentation = buildGrammarPanelPresentation(result.analysis, displayLines, -1);
+  const sections = buildGrammarBlockSections(presentation.blocks);
+  const markers: ProgressSegmentMarker[] = [];
+
+  for (const section of sections) {
+    const startSec = section.block.block.startTimeMs / 1000;
+    if (!Number.isFinite(startSec) || startSec < 0) {
+      continue;
+    }
+    const previewRange = getGrammarBlockPreviewRange(section.block.block, {
+      sourceLines: section.block.sourceLines,
+      displayLines
+    });
+    const rawEndSec = section.block.block.endTimeMs / 1000;
+    const endSec =
+      previewRange?.endSec ??
+      (Number.isFinite(rawEndSec) && rawEndSec > startSec ? rawEndSec : startSec + FALLBACK_LINE_DURATION_SEC);
+    markers.push({
+      blockId: section.block.block.blockId,
+      ordinal: section.ordinal,
+      startSec,
+      endSec
+    });
+  }
+
+  return markers;
+}
+
+/**
+ * 过滤并去重可绘制在进度条上的分段分点：仅保留 `0 < startSec < duration`，
+ * 相同起点的重叠段按毫秒去重保留最靠前的一段。
+ */
+export function resolveVisibleProgressMarkers(
+  markers: readonly ProgressSegmentMarker[],
+  duration: number
+): VisibleProgressSegmentMarker[] {
+  if (!Number.isFinite(duration) || duration <= 0) {
+    return [];
+  }
+  const seenStartMs = new Set<number>();
+  const visible: VisibleProgressSegmentMarker[] = [];
+
+  for (const marker of markers) {
+    if (!Number.isFinite(marker.startSec) || marker.startSec <= 0 || marker.startSec >= duration) {
+      continue;
+    }
+    const startMs = Math.round(marker.startSec * 1000);
+    if (seenStartMs.has(startMs)) {
+      continue;
+    }
+    seenStartMs.add(startMs);
+    visible.push({
+      ...marker,
+      percent: (marker.startSec / duration) * 100
+    });
+  }
+
+  return visible;
+}
+
+/**
+ * 查询某个播放时间点命中的段落；重叠段取文档/段序最靠前的一段，未覆盖区间返回 null。
+ */
+export function findProgressSegmentAtTime(
+  markers: readonly ProgressSegmentMarker[],
+  timeSec: number
+): ProgressSegmentMarker | null {
+  if (!Number.isFinite(timeSec) || markers.length === 0) {
     return null;
   }
-  return { startSec: line.time, endSec: range.endSec };
+  return markers.find((marker) => timeSec >= marker.startSec && timeSec < marker.endSec) ?? null;
+}
+
+/**
+ * 查找指针水平位置 `radiusPx` 命中半径内最近的分段分点（默认 6px）。
+ */
+export function findNearestProgressMarkerWithinPx(
+  markers: readonly VisibleProgressSegmentMarker[],
+  pointerLeftPx: number,
+  trackWidthPx: number,
+  radiusPx = 6
+): VisibleProgressSegmentMarker | null {
+  if (
+    !Number.isFinite(pointerLeftPx) ||
+    !Number.isFinite(trackWidthPx) ||
+    trackWidthPx <= 0 ||
+    !Number.isFinite(radiusPx) ||
+    radiusPx < 0
+  ) {
+    return null;
+  }
+  let nearest: VisibleProgressSegmentMarker | null = null;
+  let nearestDistance = Number.POSITIVE_INFINITY;
+  for (const marker of markers) {
+    const markerLeftPx = (marker.percent / 100) * trackWidthPx;
+    const distance = Math.abs(pointerLeftPx - markerLeftPx);
+    if (distance <= radiusPx && distance < nearestDistance) {
+      nearest = marker;
+      nearestDistance = distance;
+    }
+  }
+  return nearest;
 }
 
 export function hasGrammarBlockDetails(block: GrammarBlockPresentation): boolean {

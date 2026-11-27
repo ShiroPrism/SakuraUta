@@ -25,6 +25,20 @@
       <div class="ok-progress__fill" :style="{ width: `${progressPercent}%` }"></div>
     </div>
 
+    <div v-if="visibleMarkers.length > 0" class="ok-progress__markers" aria-hidden="true">
+      <span
+        v-for="marker in visibleMarkers"
+        :key="marker.blockId"
+        class="ok-progress__marker"
+        :class="{
+          'is-passed': marker.percent <= progressPercent,
+          'is-snapped': snappedMarkerBlockId === marker.blockId
+        }"
+        :style="{ left: `${marker.percent}%` }"
+        :data-segment-ordinal="marker.ordinal"
+      ></span>
+    </div>
+
     <!--
       圆点是**根节点的直接子元素**，不是条体的子元素。
       条体的高度会在 hover/拖动时变化，若圆点挂在条体内，它的位置就必然（哪怕在数学上刚好抵消）
@@ -44,6 +58,9 @@
         <div class="ok-progress__preview-head">
           <span class="ok-progress__preview-dot"></span>
           <span class="ok-progress__preview-time text-[var(--ok-text-secondary)]">{{ previewLabel }}</span>
+          <span v-if="previewSegmentLabel !== null" class="ok-progress__preview-segment text-[var(--ok-brand-text)]">
+            · {{ previewSegmentLabel }}
+          </span>
         </div>
         <span v-if="previewText !== null" class="ok-progress__preview-text text-[var(--ok-text-primary)]">
           {{ previewText }}
@@ -57,6 +74,12 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { formatTime } from '../utils/playbackTime.js';
 import { findDisplayLineTextAtOrBefore } from '../utils/lyricLines.js';
+import {
+  findNearestProgressMarkerWithinPx,
+  findProgressSegmentAtTime,
+  resolveVisibleProgressMarkers,
+  type ProgressSegmentMarker
+} from '../utils/grammarPanel.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 
 interface Props {
@@ -66,6 +89,8 @@ interface Props {
   durationLabel: string;
   /** 当前媒体的展示行：音频歌词或视频字幕，只供指针位置预览原文。 */
   previewLines: readonly DisplayLyricLine[];
+  /** 段落解析分段坐标：仅本地音频具备 ready 分析时传入。 */
+  segmentMarkers?: readonly ProgressSegmentMarker[];
 }
 
 const props = defineProps<Props>();
@@ -73,6 +98,8 @@ const props = defineProps<Props>();
 const emit = defineEmits<{
   seek: [event: Event];
 }>();
+
+const MARKER_SNAP_RADIUS_PX = 6;
 
 // 命中区比可见进度条高得多（14px vs 2px）：2px 的指针目标太小，
 // 而 14px 仍完全落在播放条内容区之上（封面按钮上沿在 y=18），不会抢走其它控件的点击。
@@ -85,10 +112,14 @@ const isDragging = ref(false);
 
 const previewLeft = ref(0);
 const previewLabel = ref<string | null>(null);
+const previewSegmentLabel = ref<string | null>(null);
 const previewText = ref<string | null>(null);
 const previewRatio = ref<number | null>(null);
 const previewAnchorLeft = ref(0);
+const snappedMarkerBlockId = ref<string | null>(null);
 const previewRef = ref<HTMLDivElement | null>(null);
+
+const visibleMarkers = computed(() => resolveVisibleProgressMarkers(props.segmentMarkers ?? [], props.duration));
 
 // 气泡宽度随原文变化，左右边界必须按实际量得的宽度计算，不能再用固定中心留白。
 const PREVIEW_EDGE_GAP = 16;
@@ -96,9 +127,11 @@ let previewLayoutScheduled = false;
 
 const clearPreview = () => {
   previewLabel.value = null;
+  previewSegmentLabel.value = null;
   previewText.value = null;
   previewRatio.value = null;
   previewAnchorLeft.value = 0;
+  snappedMarkerBlockId.value = null;
 };
 
 const schedulePreviewLayout = () => {
@@ -159,7 +192,8 @@ const resolvePointer = (clientX: number) => {
   const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
   return {
     ratio,
-    left: clientX - rect.left
+    left: clientX - rect.left,
+    width: rect.width
   };
 };
 
@@ -182,8 +216,30 @@ const renderPreview = () => {
     clearPreview();
     return;
   }
+  const rootWidth = rootRef.value?.getBoundingClientRect().width ?? 0;
+  const snapped =
+    !isDragging.value && rootWidth > 0
+      ? findNearestProgressMarkerWithinPx(
+          visibleMarkers.value,
+          previewAnchorLeft.value,
+          rootWidth,
+          MARKER_SNAP_RADIUS_PX
+        )
+      : null;
+  snappedMarkerBlockId.value = snapped?.blockId ?? null;
+  if (snapped) {
+    previewAnchorLeft.value = (snapped.percent / 100) * rootWidth;
+    previewLeft.value = previewAnchorLeft.value;
+    previewLabel.value = formatTime(snapped.startSec);
+    previewSegmentLabel.value = `第 ${snapped.ordinal} 段`;
+    previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, snapped.startSec);
+    schedulePreviewLayout();
+    return;
+  }
   const previewTime = ratio * props.duration;
   previewLabel.value = formatTime(previewTime);
+  const segment = findProgressSegmentAtTime(props.segmentMarkers ?? [], previewTime);
+  previewSegmentLabel.value = segment ? `第 ${segment.ordinal} 段` : null;
   previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, previewTime);
   schedulePreviewLayout();
 };
@@ -207,8 +263,24 @@ const onPointerDown = (event: PointerEvent) => {
   if (event.button !== 0) {
     return;
   }
+  const hit = resolvePointer(event.clientX);
+  const snapped = hit
+    ? findNearestProgressMarkerWithinPx(visibleMarkers.value, hit.left, hit.width, MARKER_SNAP_RADIUS_PX)
+    : null;
   isDragging.value = true;
   rootRef.value?.setPointerCapture?.(event.pointerId);
+  if (snapped && hit && props.duration > 0) {
+    previewRatio.value = Math.max(0, Math.min(1, snapped.startSec / props.duration));
+    previewAnchorLeft.value = (snapped.percent / 100) * hit.width;
+    previewLeft.value = previewAnchorLeft.value;
+    snappedMarkerBlockId.value = snapped.blockId;
+    previewLabel.value = formatTime(snapped.startSec);
+    previewSegmentLabel.value = `第 ${snapped.ordinal} 段`;
+    previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, snapped.startSec);
+    schedulePreviewLayout();
+    emit('seek', { target: { value: snapped.startSec } } as unknown as Event);
+    return;
+  }
   updatePreview(event.clientX);
   emitSeekAtClientX(event.clientX);
 };
@@ -266,6 +338,7 @@ const onKeyDown = (event: KeyboardEvent) => {
 
 // 媒体切换或时长更新时，指针可能仍停在原地；用最后一个比例重新求值，避免残留上一媒体的文本。
 watch([() => props.duration, () => props.previewLines], renderPreview);
+watch(() => props.segmentMarkers, renderPreview);
 </script>
 
 <style scoped>
@@ -344,6 +417,59 @@ watch([() => props.duration, () => props.previewLines], renderPreview);
   box-shadow: 0 0 14px -1px var(--ok-progress-halo);
 }
 
+.ok-progress__markers {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.ok-progress__marker {
+  position: absolute;
+  top: var(--ok-bar-axis);
+  width: 2px;
+  height: 6px;
+  border-radius: 9999px;
+  transform: translate(-50%, -50%);
+  background: var(--ok-text-muted);
+  box-shadow: 0 0 0 1px var(--ok-surface-2);
+  opacity: 0.85;
+  transition:
+    width var(--ok-motion-quick) var(--ok-ease),
+    height var(--ok-motion-quick) var(--ok-ease),
+    background-color var(--ok-motion-quick) var(--ok-ease),
+    opacity var(--ok-motion-quick) var(--ok-ease);
+}
+
+.ok-progress__marker.is-passed {
+  background: var(--ok-brand-foreground);
+  opacity: 0.9;
+}
+
+.ok-progress:hover .ok-progress__marker,
+.ok-progress.is-dragging .ok-progress__marker,
+.ok-progress:focus-visible .ok-progress__marker {
+  width: 3px;
+  height: 9px;
+  opacity: 1;
+  background: var(--ok-text-secondary);
+}
+
+.ok-progress:hover .ok-progress__marker.is-passed,
+.ok-progress.is-dragging .ok-progress__marker.is-passed,
+.ok-progress:focus-visible .ok-progress__marker.is-passed {
+  background: var(--ok-brand-foreground);
+}
+
+.ok-progress__marker.is-snapped,
+.ok-progress:hover .ok-progress__marker.is-snapped,
+.ok-progress:focus-visible .ok-progress__marker.is-snapped {
+  width: 4px;
+  height: 11px;
+  background: var(--ok-brand);
+  opacity: 1;
+}
+
 /*
   Thumb 锚在根节点的**静态轴线**上（top: 1px = 静息 2px 条体的中心），
   与条体当前高度完全无关 —— 静息 / hover / 拖动三态的 y 是同一个常量。
@@ -353,6 +479,7 @@ watch([() => props.duration, () => props.previewLines], renderPreview);
 .ok-progress__thumb {
   position: absolute;
   top: var(--ok-bar-axis);
+  z-index: 2;
   width: 12px;
   height: 12px;
   border-radius: 9999px;
@@ -439,6 +566,15 @@ watch([() => props.duration, () => props.previewLines], renderPreview);
   white-space: nowrap;
 }
 
+.ok-progress__preview-segment {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
 .ok-progress__preview-text {
   display: -webkit-box;
   margin-top: 3px;
@@ -468,6 +604,7 @@ watch([() => props.duration, () => props.previewLines], renderPreview);
 @media (prefers-reduced-motion: reduce) {
   .ok-progress__track,
   .ok-progress__fill,
+  .ok-progress__marker,
   .ok-progress__thumb {
     transition: none;
   }

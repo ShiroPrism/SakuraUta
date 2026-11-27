@@ -70,6 +70,7 @@
         :duration="playerDuration"
         :duration-label="formatTime(playerDuration)"
         :preview-lines="progressPreviewLines"
+        :segment-markers="progressSegmentMarkers"
         :can-play-previous="canPlayPrevious"
         :can-play-next="canPlayNext"
         :is-playing="playerIsPlaying"
@@ -343,6 +344,7 @@ import { useViewEntryEffects } from './composables/useViewEntryEffects.js';
 import { useVolumeTrim } from './composables/useVolumeTrim.js';
 import { useWebDefaultsGuard } from './composables/useWebDefaultsGuard.js';
 import { useWordStats } from './composables/useWordStats.js';
+import { buildProgressSegmentMarkers } from './utils/grammarPanel.js';
 import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
@@ -692,13 +694,22 @@ watch(currentMediaSongId, (songId) => {
 /**
  * 语法 sidecar 只跟随本地音频条目；视频不发起请求（reader 自己也会拒绝，但入口
  * 在 renderer 提前收窄，避免一次无意义的文件 I/O）。缓存按 songId + 曲库版本归属。
+ *
+ * 为底栏播放进度条提供常驻的段落分点，本地音频在面板关闭时也保持可用；
+ * 每次打开全屏学习面板时静默重验外部 JSON，确保外部修改实时生效。
  */
 const grammarSidecar = useGrammarSidecar({
   songId: currentMediaSongId,
-  // Sidecar 是外部文件，应用内没有文件监听。只在学习面板打开期间持有请求，
-  // 关闭即清掉结果；再次打开会重新校验，避免外部新增/删除/损坏 JSON 后命中旧缓存。
-  disabled: computed(() => currentMediaIsVideo.value || !panels.isNowPlayingOpen.value)
+  disabled: computed(() => currentMediaIsVideo.value)
 });
+watch(
+  () => panels.isNowPlayingOpen.value,
+  (open) => {
+    if (open && !currentMediaIsVideo.value) {
+      void grammarSidecar.refresh();
+    }
+  }
+);
 const grammarSidecarResult = grammarSidecar.result;
 const grammarSidecarIsLoading = grammarSidecar.isLoading;
 const grammarSidecarError = grammarSidecar.error;
@@ -773,6 +784,12 @@ const currentMediaDisplayLines = computed(() =>
 );
 /** 底栏播放进度条只预读当前媒体的原文，不跟随面板开关或附加文本偏好。 */
 const progressPreviewLines = computed(() => currentMediaDisplayLines.value);
+/** 底栏播放进度条分段坐标：仅本地音频且具备 ready 段落解析时有值。 */
+const progressSegmentMarkers = computed(() =>
+  currentMediaIsVideo.value
+    ? []
+    : buildProgressSegmentMarkers(grammarSidecarResult.value, lyricsTimeline.displayedSongLines.value)
+);
 const currentMediaActiveLineIndex = computed(() =>
   currentMediaIsVideo.value ? videoActiveLineIndex.value : lyricsTimeline.activeLyricIndex.value
 );

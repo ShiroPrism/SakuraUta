@@ -7,7 +7,7 @@
     :aria-labelledby="headingId"
   >
     <header
-      class="flex min-h-[64px] shrink-0 flex-wrap items-center gap-x-3 gap-y-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-1)] px-4 py-3"
+      class="flex min-h-[48px] shrink-0 flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-1)] px-4 py-2"
     >
       <button
         type="button"
@@ -17,6 +17,31 @@
         <ArrowLeft :size="14" aria-hidden="true" />
         返回段落
       </button>
+
+      <div class="inline-flex shrink-0 items-center overflow-hidden rounded-lg border border-[var(--ok-border)]">
+        <button
+          type="button"
+          data-grammar-prev-block
+          class="inline-flex h-8 w-8 cursor-pointer items-center justify-center border-r border-[var(--ok-border)] bg-transparent text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-transparent"
+          :disabled="!hasPrevious"
+          aria-label="上一段"
+          title="上一段"
+          @click="$emit('previous')"
+        >
+          <ChevronLeft :size="15" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          data-grammar-next-block
+          class="inline-flex h-8 w-8 cursor-pointer items-center justify-center bg-transparent text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-transparent"
+          :disabled="!hasNext"
+          aria-label="下一段"
+          title="下一段"
+          @click="$emit('next')"
+        >
+          <ChevronRight :size="15" aria-hidden="true" />
+        </button>
+      </div>
 
       <div class="min-w-[min(160px,100%)] flex-1" aria-live="polite">
         <div class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -28,7 +53,7 @@
           >
             {{ title }}
           </h2>
-          <span v-if="isLearningBlock" class="shrink-0 text-[12px] tabular-nums text-[var(--ok-text-muted)]">
+          <span class="shrink-0 text-[12px] tabular-nums text-[var(--ok-text-muted)]">
             {{ blockRangeLabel }}
           </span>
           <span
@@ -39,7 +64,7 @@
             {{ sharedSpanCue }}
           </span>
           <span
-            v-if="isLearningBlock && overlaps"
+            v-if="overlaps"
             class="inline-flex shrink-0 items-center gap-1 text-[11px] text-[var(--ok-text-secondary)]"
           >
             <Layers :size="12" aria-hidden="true" />
@@ -48,7 +73,7 @@
         </div>
       </div>
 
-      <div v-if="isLearningBlock" class="ml-auto flex shrink-0 items-center gap-2">
+      <div class="ml-auto flex shrink-0 items-center gap-2">
         <span class="flex h-8 w-[76px] shrink-0 items-center justify-end text-[11px] tabular-nums" aria-live="polite">
           <span
             v-if="isPreviewPending"
@@ -78,7 +103,6 @@
         </span>
 
         <button
-          v-if="isLearningBlock"
           type="button"
           class="inline-flex h-8 w-[88px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2 text-[12px] text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-surface-2)]"
           :disabled="previewDisabled"
@@ -96,7 +120,7 @@
 
     <div
       ref="scrollBody"
-      class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-4 py-5 select-text"
+      class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-4 py-4 select-text"
       data-grammar-detail-scroll
     >
       <div class="grammar-reading-grid min-w-0 max-w-full">
@@ -369,8 +393,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue';
-import { ArrowLeft, Headphones, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { ArrowLeft, ChevronLeft, ChevronRight, Headphones, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { GrammarLabel } from '@okashi/core';
 import type { GrammarBlockPresentation } from '../utils/grammarPanel.js';
 import {
@@ -388,7 +412,9 @@ import { formatTime } from '../utils/playbackTime.js';
 
 interface Props {
   block: GrammarBlockPresentation;
-  ordinal: number | null;
+  ordinal: number;
+  hasPrevious: boolean;
+  hasNext: boolean;
   overlaps: boolean;
   sharedSpanCue: string | null;
   playbackCueSuppressed: boolean;
@@ -405,22 +431,18 @@ const props = defineProps<Props>();
 
 const emit = defineEmits<{
   back: [];
+  previous: [];
+  next: [];
   'toggle-preview': [blockId: string];
   'play-line': [lineId: string];
 }>();
 
 const scrollBody = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
-const isLearningBlock = computed(() => props.ordinal !== null);
-const linePlaybackEnabled = computed(() => isLearningBlock.value && !props.previewDisabled);
-const title = computed(() => (props.ordinal === null ? '歌曲信息' : `第 ${props.ordinal} 段`));
+const linePlaybackEnabled = computed(() => !props.previewDisabled);
+const title = computed(() => `第 ${props.ordinal} 段`);
 const showPlaybackCue = computed(
-  () =>
-    isLearningBlock.value &&
-    props.block.active &&
-    !props.playbackCueSuppressed &&
-    !props.isPreviewing &&
-    !props.isPreviewPending
+  () => props.block.active && !props.playbackCueSuppressed && !props.isPreviewing && !props.isPreviewPending
 );
 const sourceLinesByTime = computed(() =>
   props.block.sourceLines
@@ -429,9 +451,6 @@ const sourceLinesByTime = computed(() =>
     .map((entry) => entry.line)
 );
 const previewLineId = computed(() => {
-  if (!isLearningBlock.value) {
-    return null;
-  }
   if (props.isPreviewPending) {
     const pendingLineId = props.pendingLineId;
     if (pendingLineId && sourceLinesByTime.value.some((line) => line.lineId === pendingLineId)) {
@@ -493,6 +512,17 @@ function phraseIsActive(phrase: GrammarBlockPresentation['phrases'][number]): bo
     phrase.phrase.sourceSegments.some((sourceLine) => sourceLine.lineId === currentLineId.value)
   );
 }
+
+watch(
+  () => props.block.block.blockId,
+  () => {
+    void nextTick(() => {
+      if (scrollBody.value) {
+        scrollBody.value.scrollTop = 0;
+      }
+    });
+  }
+);
 
 onMounted(() => {
   void nextTick(() => {

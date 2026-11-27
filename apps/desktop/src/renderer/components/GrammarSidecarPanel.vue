@@ -13,7 +13,7 @@
 
     <div
       v-else-if="panelState === 'error'"
-      class="mt-3 rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-4 py-3 text-sm text-[var(--ok-danger)]"
+      class="mx-4 my-3 rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-2)] px-4 py-3 text-sm text-[var(--ok-danger)]"
       role="alert"
     >
       {{ error }}
@@ -21,7 +21,7 @@
 
     <div
       v-else-if="panelState === 'idle'"
-      class="mt-3 rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs leading-5 text-[var(--ok-text-muted)]"
+      class="mx-4 my-3 rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs leading-5 text-[var(--ok-text-muted)]"
       role="status"
     >
       播放本地 LRC 音频后会读取同名语法分析。
@@ -29,7 +29,7 @@
 
     <div
       v-else-if="panelState !== 'ready'"
-      class="mt-3 rounded-[10px] border px-4 py-3"
+      class="mx-4 my-3 rounded-[10px] border px-4 py-3"
       :class="
         statusMessage.tone === 'warning'
           ? 'border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)]'
@@ -52,16 +52,19 @@
       </p>
     </div>
 
-    <template v-else-if="presentation && partition">
-      <p v-if="alignmentMessage" class="shrink-0 px-4 pt-3 text-xs leading-5 text-[var(--ok-text-muted)]" role="status">
+    <template v-else-if="presentation">
+      <p
+        v-if="alignmentMessage"
+        class="shrink-0 px-4 pt-2.5 pb-1 text-xs leading-5 text-[var(--ok-text-muted)]"
+        role="status"
+      >
         {{ alignmentMessage }}
       </p>
       <GrammarBlockListPanel
         v-show="view === 'overview'"
         ref="listPanel"
-        :metadata-blocks="partition.metadataBlocks"
-        :learning-blocks="partition.learningBlocks"
-        :active-block-ids="activeLearningBlockIds"
+        :blocks="sections"
+        :active-block-ids="activeSectionBlockIds"
         :playback-cue-suppressed="previewingBlockId !== null"
         :follow-enabled="view === 'overview'"
         @select-block="openBlockDetail"
@@ -69,9 +72,10 @@
 
       <GrammarBlockDetailPanel
         v-if="view === 'detail' && selectedBlock"
-        :key="selectedBlock.block.blockId"
         :block="selectedBlock"
         :ordinal="selectedOrdinal"
+        :has-previous="hasPreviousBlock"
+        :has-next="hasNextBlock"
         :overlaps="selectedOverlaps"
         :shared-span-cue="selectedSharedSpanCue"
         :playback-cue-suppressed="previewingBlockId !== null"
@@ -83,6 +87,8 @@
         :focus-on-mount="focusDetailHeadingOnMount"
         :preview-disabled="selectedBlockPreviewRange === null"
         @back="returnToOverview"
+        @previous="navigateSelectedBlock(-1)"
+        @next="navigateSelectedBlock(1)"
         @toggle-preview="toggleBlockPreview"
         @play-line="playBlockLine(selectedBlock.block.blockId, $event)"
       />
@@ -98,12 +104,12 @@ import GrammarBlockListPanel from './GrammarBlockListPanel.vue';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import { readGrammarPanelView, writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
 import {
+  buildGrammarBlockSections,
   buildGrammarPanelPresentation,
   getGrammarBlockPreviewRange,
   getGrammarLinePreviewRange,
   grammarStatusMessage,
   grammarAlignmentMessage,
-  partitionGrammarBlocks,
   resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState
 } from '../utils/grammarPanel.js';
@@ -145,10 +151,10 @@ const presentation = computed(() =>
     ? buildGrammarPanelPresentation(props.result.analysis, props.displayLines, props.activeLyricIndex)
     : null
 );
-const partition = computed(() => (presentation.value ? partitionGrammarBlocks(presentation.value.blocks) : null));
-const activeLearningBlockIds = computed(() => {
-  const learningIds = new Set(partition.value?.learningBlocks.map((entry) => entry.block.block.blockId) ?? []);
-  return presentation.value?.activeBlockIds.filter((blockId) => learningIds.has(blockId)) ?? [];
+const sections = computed(() => (presentation.value ? buildGrammarBlockSections(presentation.value.blocks) : []));
+const activeSectionBlockIds = computed(() => {
+  const sectionIds = new Set(sections.value.map((entry) => entry.block.block.blockId));
+  return presentation.value?.activeBlockIds.filter((blockId) => sectionIds.has(blockId)) ?? [];
 });
 const analysisIdentity = computed(() => (props.result?.status === 'ready' ? props.result.contentHash : null));
 const analysis = computed(() => (props.result?.status === 'ready' ? props.result.analysis : null));
@@ -156,6 +162,7 @@ const analysis = computed(() => (props.result?.status === 'ready' ? props.result
 const restoredView = readGrammarPanelView(analysisIdentity.value);
 const view = ref<GrammarView>(restoredView.view);
 const selectedBlockId = ref<string | null>(restoredView.blockId);
+const pendingRestorePlaybackSync = ref(restoredView.view === 'detail');
 const focusDetailHeadingOnMount = ref(false);
 const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
 const pendingPreviewKey = ref<string | null>(null);
@@ -163,16 +170,16 @@ const lastPreviewedBlockId = ref<string | null>(null);
 const lastPreviewedLineId = ref<string | null>(null);
 let previewProbeTimeout: number | null = null;
 
-const selectedLearningEntry = computed(
-  () => partition.value?.learningBlocks.find((entry) => entry.block.block.blockId === selectedBlockId.value) ?? null
+const selectedIndex = computed(() =>
+  sections.value.findIndex((entry) => entry.block.block.blockId === selectedBlockId.value)
 );
-const selectedMetadataBlock = computed(
-  () => partition.value?.metadataBlocks.find((block) => block.block.blockId === selectedBlockId.value) ?? null
-);
-const selectedBlock = computed(() => selectedLearningEntry.value?.block ?? selectedMetadataBlock.value);
-const selectedOrdinal = computed(() => selectedLearningEntry.value?.ordinal ?? null);
-const selectedOverlaps = computed(() => selectedLearningEntry.value?.overlaps ?? false);
-const selectedSharedSpanCue = computed(() => selectedLearningEntry.value?.sharedSpan.cue ?? null);
+const selectedEntry = computed(() => (selectedIndex.value >= 0 ? sections.value[selectedIndex.value] : null));
+const selectedBlock = computed(() => selectedEntry.value?.block ?? null);
+const selectedOrdinal = computed(() => selectedEntry.value?.ordinal ?? 1);
+const selectedOverlaps = computed(() => selectedEntry.value?.overlaps ?? false);
+const selectedSharedSpanCue = computed(() => selectedEntry.value?.sharedSpan.cue ?? null);
+const hasPreviousBlock = computed(() => selectedIndex.value > 0);
+const hasNextBlock = computed(() => selectedIndex.value >= 0 && selectedIndex.value < sections.value.length - 1);
 const selectedBlockPreviewRange = computed(() =>
   selectedBlock.value
     ? getGrammarBlockPreviewRange(selectedBlock.value.block, {
@@ -274,9 +281,7 @@ function stopOwnedPreview() {
 }
 
 function openBlockDetail(blockId: string) {
-  const exists =
-    partition.value?.learningBlocks.some((entry) => entry.block.block.blockId === blockId) ||
-    partition.value?.metadataBlocks.some((block) => block.block.blockId === blockId);
+  const exists = sections.value.some((entry) => entry.block.block.blockId === blockId);
   if (!exists) {
     return;
   }
@@ -285,9 +290,27 @@ function openBlockDetail(blockId: string) {
     lastPreviewedBlockId.value = null;
   }
   lastPreviewedLineId.value = null;
+  pendingRestorePlaybackSync.value = false;
   focusDetailHeadingOnMount.value = true;
   selectedBlockId.value = blockId;
   view.value = 'detail';
+}
+
+function navigateSelectedBlock(delta: -1 | 1) {
+  const currentIndex = selectedIndex.value;
+  if (currentIndex < 0) {
+    return;
+  }
+  const target = sections.value[currentIndex + delta];
+  if (!target) {
+    return;
+  }
+  stopOwnedPreview();
+  lastPreviewedBlockId.value = null;
+  lastPreviewedLineId.value = null;
+  pendingRestorePlaybackSync.value = false;
+  focusDetailHeadingOnMount.value = false;
+  selectedBlockId.value = target.block.block.blockId;
 }
 
 function returnToOverview() {
@@ -295,6 +318,7 @@ function returnToOverview() {
   stopOwnedPreview();
   lastPreviewedBlockId.value = null;
   lastPreviewedLineId.value = null;
+  pendingRestorePlaybackSync.value = false;
   view.value = 'overview';
   selectedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
@@ -309,28 +333,48 @@ function resetToOverview() {
   stopOwnedPreview();
   lastPreviewedBlockId.value = null;
   lastPreviewedLineId.value = null;
+  pendingRestorePlaybackSync.value = false;
   view.value = 'overview';
   selectedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
 }
 
+function syncDetailToActivePlaybackBlock() {
+  const activeBlockIds = activeSectionBlockIds.value;
+  if (view.value !== 'detail' || sections.value.length === 0 || activeBlockIds.length === 0) {
+    return;
+  }
+  const targetBlockId = resolvePlaybackFollowedBlockId(
+    activeBlockIds,
+    selectedBlockId.value,
+    sections.value.map((entry) => entry.block.block.blockId)
+  );
+  if (!targetBlockId || targetBlockId === selectedBlockId.value) {
+    return;
+  }
+  focusDetailHeadingOnMount.value = false;
+  selectedBlockId.value = targetBlockId;
+}
+
+if (pendingRestorePlaybackSync.value && sections.value.length > 0) {
+  pendingRestorePlaybackSync.value = false;
+  syncDetailToActivePlaybackBlock();
+}
+
 watch(
-  () => activeLearningBlockIds.value.join('\0'),
+  () => sections.value.length,
+  (length) => {
+    if (pendingRestorePlaybackSync.value && length > 0) {
+      pendingRestorePlaybackSync.value = false;
+      syncDetailToActivePlaybackBlock();
+    }
+  }
+);
+
+watch(
+  () => activeSectionBlockIds.value.join('\0'),
   () => {
-    const activeBlockIds = activeLearningBlockIds.value;
-    if (view.value !== 'detail' || !partition.value || activeBlockIds.length === 0) {
-      return;
-    }
-    const targetBlockId = resolvePlaybackFollowedBlockId(
-      activeBlockIds,
-      selectedBlockId.value,
-      partition.value.learningBlocks.map((entry) => entry.block.block.blockId)
-    );
-    if (!targetBlockId || targetBlockId === selectedBlockId.value) {
-      return;
-    }
-    focusDetailHeadingOnMount.value = false;
-    selectedBlockId.value = targetBlockId;
+    syncDetailToActivePlaybackBlock();
   }
 );
 
@@ -372,7 +416,7 @@ function toggleBlockPreview(blockId: string) {
 }
 
 /**
- * 原文行试听：从点击行开始，到本段同一个可听终点。
+ * 原文行试听：只播放点击的那一句（由 `getGrammarLinePreviewRange` 按全仓单句口径计算结束点）。
  *
  * 行级试听沿用 `grammar-block:${blockId}` 这个 key，因此头部的「试听中」/「停止试听」
  * 与左栏分词、详情当前句的跟随都不需要第二套所有权。`useShadowReading` 对同一 key
@@ -450,6 +494,16 @@ function applyIdentityView(identity: string | null) {
   view.value = snapshot.view;
   selectedBlockId.value = snapshot.blockId;
   focusDetailHeadingOnMount.value = false;
+  if (snapshot.view === 'detail') {
+    if (sections.value.length > 0) {
+      pendingRestorePlaybackSync.value = false;
+      syncDetailToActivePlaybackBlock();
+    } else {
+      pendingRestorePlaybackSync.value = true;
+    }
+  } else {
+    pendingRestorePlaybackSync.value = false;
+  }
 }
 
 watch(analysisIdentity, applyIdentityView);
@@ -476,9 +530,9 @@ watch([view, selectedBlockId, analysisIdentity], () => {
 
 // 恢复的块 id 在当前分析里不存在（分析内容变了但哈希未变等异常）→ 回一级列表，避免空详情。
 watch(
-  [partition, selectedBlock],
+  [sections, selectedBlock],
   () => {
-    if (partition.value && view.value === 'detail' && !selectedBlock.value) {
+    if (sections.value.length > 0 && view.value === 'detail' && !selectedBlock.value) {
       resetToOverview();
     }
   },

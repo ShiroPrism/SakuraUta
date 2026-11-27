@@ -183,36 +183,3 @@ export function restoreLatinSpacingFromRawText(romajiText: string, rawText: stri
 
   return restored;
 }
-
-/**
- * Build romaji text for a line of Japanese lyrics.
- *
- * Uses token readings when available, falling back to wanakana's toRomaji.
- * This replaces the old kuroshiro-based approach.
- */
-export function buildRomajiText(rawText: string, tokens: DisplayToken[]): string | undefined {
-  const normalized = rawText.trim();
-  if (!normalized) {
-    return undefined;
-  }
-
-  // Build a hiragana reading from tokens
-  const readings = tokens
-    .map((token) => {
-      const reading = token.reading ? toHiragana(token.reading) : '';
-      if (reading) {
-        return reading;
-      }
-      // For tokens without reading (e.g., punctuation), just use the surface
-      return token.surface ?? '';
-    })
-    .join('')
-    .trim();
-
-  if (!readings) {
-    return undefined;
-  }
-
-  const romaji = formatKanaAsSpacedRomaji(readings);
-  return romaji ? restoreLatinSpacingFromRawText(romaji, rawText) : undefined;
-}

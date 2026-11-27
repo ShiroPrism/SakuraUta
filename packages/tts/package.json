@@ -16,6 +16,6 @@
     "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts"
   },
   "dependencies": {
-    "node-edge-tts": "^1.2.12"
+    "node-edge-tts": "1.2.12"
   }
 }

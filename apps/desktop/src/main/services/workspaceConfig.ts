@@ -9,7 +9,11 @@ import {
   resolveZhDictKind,
   type TokenizerDictionarySettings
 } from '@okashi/nlp';
-import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
+import {
+  findWorkspaceRootSync,
+  resolveWorkspacePaths,
+  type ResolvedWorkspacePaths
+} from '@okashi/core/workspace-settings';
 import type { WebDavConnection } from '@okashi/core';
 import {
   TTS_ENGINES_BY_LANGUAGE,
@@ -40,7 +44,7 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
     return path.join(electron.app.getPath('userData'), 'workspace');
   }
 
-  return findDevelopmentWorkspaceRoot(startDir);
+  return findWorkspaceRootSync(startDir) ?? path.resolve(startDir);
 }
 
 /**
@@ -83,23 +87,6 @@ export async function ensurePackagedWorkspace(): Promise<void> {
     await cp(path.join(seedUserDictDir, entry.name), target, {
       recursive: entry.isDirectory()
     });
-  }
-}
-
-async function findDevelopmentWorkspaceRoot(startDir: string): Promise<string> {
-  let current = startDir;
-  while (true) {
-    const markerPath = path.join(current, 'pnpm-workspace.yaml');
-    try {
-      await access(markerPath);
-      return current;
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) {
-        return startDir;
-      }
-      current = parent;
-    }
   }
 }
 
@@ -260,30 +247,22 @@ function normalizeVoicevoxPort(value: unknown): number {
 }
 
 interface RawTtsSettings {
-  engineId?: unknown;
-  speed?: unknown;
-  voiceByEngine?: unknown;
   languages?: unknown;
   voicevox?: { port?: unknown };
 }
 
-function readLanguageSettings(value: unknown, language: TtsLanguage, legacy?: RawTtsSettings): TtsLanguageSettings {
+function readLanguageSettings(value: unknown, language: TtsLanguage): TtsLanguageSettings {
   const raw =
     typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-  const fallback = language === 'ja' ? legacy : undefined;
   return {
-    engineId: normalizeEngineId(raw?.engineId ?? fallback?.engineId, language),
-    speed: normalizeSpeed(raw?.speed ?? fallback?.speed),
-    voiceByEngine: normalizeVoiceByEngine(raw?.voiceByEngine ?? fallback?.voiceByEngine, language)
+    engineId: normalizeEngineId(raw?.engineId, language),
+    speed: normalizeSpeed(raw?.speed),
+    voiceByEngine: normalizeVoiceByEngine(raw?.voiceByEngine, language)
   };
 }
 
 /**
  * 读取 TTS 设置并归一化：缺省/损坏字段回落到默认值。
- *
- * 新形状是 `tts.languages.ja|en`；日语槽缺失时回退旧版全局
- * `engineId` / `speed` / `voiceByEngine`，实现一次性迁移。英语槽没有旧值。
- * 旧 `enginePath` / `voiceId` 仍不读取。
  */
 export async function readTtsSettings(): Promise<TtsSettings> {
   const root = await findWorkspaceRoot(process.cwd());
@@ -295,7 +274,7 @@ export async function readTtsSettings(): Promise<TtsSettings> {
       : {};
   return {
     languages: {
-      ja: readLanguageSettings(languages.ja, 'ja', tts),
+      ja: readLanguageSettings(languages.ja, 'ja'),
       en: readLanguageSettings(languages.en, 'en')
     },
     voicevox: { port: normalizeVoicevoxPort(tts.voicevox?.port) }

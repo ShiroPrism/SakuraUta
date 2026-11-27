@@ -149,19 +149,17 @@ test('replacing the queue replaces both entries and source atomically', () => {
   );
 });
 
-test('remote audio mapping distinguishes local, restricted, online, and unavailable states', () => {
+test('remote audio mapping distinguishes restricted, online, and unavailable states', () => {
   // 对拍判据：把 `playable=false` 映射改回 unavailable 时，下一行必须变红。
-  assert.equal(remoteTrackAudioState({ songId: 'local', localSongId: 'local', playable: false }), 'local');
-  assert.equal(remoteTrackAudioState({ songId: 'remote:netease:1', localSongId: null, playable: false }), 'restricted');
-  assert.equal(remoteTrackAudioState({ songId: 'remote:netease:2', localSongId: null, playable: true }), 'online');
-  assert.equal(remoteTrackAudioState({ songId: 'not-remote', localSongId: null, playable: true }), 'unavailable');
+  assert.equal(remoteTrackAudioState({ songId: 'remote:netease:1', playable: false }), 'restricted');
+  assert.equal(remoteTrackAudioState({ songId: 'remote:netease:2', playable: true }), 'online');
+  assert.equal(remoteTrackAudioState({ songId: 'not-remote', playable: true }), 'unavailable');
   assert.equal(
-    remoteTrackAudioState({ songId: 'remote:future-provider:3', localSongId: null, playable: true }),
+    remoteTrackAudioState({ songId: 'remote:future-provider:3', playable: true }),
     'online',
     'renderer must not own a second provider allowlist; runtime resolution is authoritative'
   );
 
-  assert.equal(remoteAudioLabel('local'), '本地');
   assert.equal(remoteAudioLabel('restricted'), 'VIP');
   assert.equal(remoteAudioLabel('online'), '在线');
   assert.equal(remoteAudioLabel('unavailable'), '—');
@@ -169,7 +167,10 @@ test('remote audio mapping distinguishes local, restricted, online, and unavaila
 
 test('track mapping lets restricted entries request playback and preserves unavailable entries', () => {
   const rows = [
-    { ...row('local', 'Local', 'Album', 180, { lyric: 'ok', audio: 'local', cache: 'none' }), artist: 'Local Artist' },
+    {
+      ...row('remote:local', 'Remote Local', 'Album', 180, { lyric: 'ok', audio: 'online', cache: 'none' }),
+      artist: 'Local Artist'
+    },
     row('remote:ok', 'Remote OK', '', 0, { lyric: 'ok', audio: 'online', cache: 'none' }),
     row('remote:vip', 'Remote VIP', '', 180, { lyric: 'ok', audio: 'restricted', cache: 'none' }),
     row('remote:none', 'Remote Missing', '', 42, { lyric: 'missing', audio: 'unavailable', cache: 'none' })
@@ -188,7 +189,7 @@ test('track mapping lets restricted entries request playback and preserves unava
   assert.equal(payload.targetSongId, 'remote:vip');
   assert.deepEqual(
     payload.entries.map((entry) => entry.songId),
-    ['local', 'remote:ok', 'remote:vip', 'remote:none']
+    ['remote:local', 'remote:ok', 'remote:vip', 'remote:none']
   );
   assert.equal(payload.source.label, '在线歌单 · 夜の歌');
 });

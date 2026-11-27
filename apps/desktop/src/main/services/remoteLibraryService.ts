@@ -84,7 +84,6 @@ export function getRemotePlaylistDetail(dbPath: string, playlistId: number): Rem
       lyricState: track.lyricState,
       playable: track.playable,
       unplayableReason: track.unplayableReason,
-      localSongId: track.localSongId,
       coverPicId: track.picId
     }));
     // 缓存状态（ADR-0042 决策 6）：详情页「缓存」列；单独查询不 touch（不干扰 LRU）。

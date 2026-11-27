@@ -35,7 +35,7 @@ export {
 
 export { mergeTranslation } from './lyrics.js';
 
-export { createMetingClient, METING_MIN_INTERVAL_MS } from './providers/meting.js';
+export { createMetingClient } from './providers/meting.js';
 export type { MetingClient } from './providers/meting.js';
 
 // gdstudio 解析通道（ADR-0043）：VIP 曲的唯一完整音源来源，仅覆盖 netease。
@@ -54,13 +54,7 @@ export type { LrclibClient, LrclibClientOptions, LrclibQuery } from './providers
 export { IMPORT_DIR_NAME, audioExists, planImport } from './planner.js';
 export type { PlanEntry, PlanOptions } from './planner.js';
 
-export {
-  DEFAULT_DOWNLOAD_CONCURRENCY,
-  downloadFile,
-  downloadFiles,
-  mapWithConcurrency,
-  resolveAudioExtension
-} from './downloader.js';
+export { DEFAULT_DOWNLOAD_CONCURRENCY, downloadFile, mapWithConcurrency, resolveAudioExtension } from './downloader.js';
 export type { DownloadBatchOptions, DownloadOptions, DownloadTask } from './downloader.js';
 
 export { IMPORT_DOWNLOAD_CONCURRENCY, resolveTrackSource, runImport } from './import-runner.js';

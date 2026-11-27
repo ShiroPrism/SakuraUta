@@ -7,6 +7,8 @@
 > **后续（2026-11-19，ADR-0070）**：中韩学习面明确暂缓，本 ADR 的 search-only 边界继续有效。
 > 重开条件见 ADR-0070；中文还受 Lindera v7 + 项目 mode/黄金集阻塞，韩语受 ko-dic
 > 无 lemma 阻塞，不能只靠换词典或等 Lindera 更新。
+>
+> **修订注记（2026-11-27）**：ADR-0063 / ADR-0064 已将完整学习面由“仅 `ja`”扩至 **日语（`ja`）+ 英语（`en`）**（`FULL_LEARNING_NLP_LANGUAGES = ['ja', 'en']`、`INDEXED_NLP_LANGUAGES = ['ja', 'ko', 'zh', 'en']`）；中文与韩语维持 search-only 边界。
 
 ## Context
 

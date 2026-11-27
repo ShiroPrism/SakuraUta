@@ -53,7 +53,7 @@ async function makeLibrary(): Promise<{ dir: string; dbPath: string }> {
 function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
   // StubNlpAnalyzer：index/rebuild 阶段本来就不跑分词引擎（两阶段入库，ADR-0007），
   // 传桩是为了不依赖词典资产（`pnpm fetch:dicts`），保持环境无关。
-  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
+  return new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() });
 }
 
 async function readLock(dbPath: string): Promise<IndexLockRecord> {

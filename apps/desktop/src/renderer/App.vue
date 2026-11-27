@@ -1740,8 +1740,6 @@ body {
   --ok-ease: cubic-bezier(0.32, 0.72, 0, 1);
 
   /* ── Compat aliases: reference core tokens, consumed by not-yet-migrated components ── */
-  --ok-shell-border: var(--ok-border);
-  --ok-shell-divider: var(--ok-divider);
   --ok-chip-hover: rgba(244, 244, 245, 0.06);
   --ok-chip-active-bg: var(--ok-brand-subtle);
   --ok-chip-active-border: color-mix(in srgb, var(--ok-brand-text) 58%, transparent);
@@ -1762,9 +1760,6 @@ body {
   --ok-pos-modifier: #e39ad0;
   --ok-pos-function: #f5c04a;
   --ok-pos-other: #9a9aa3;
-  --ok-entry-card-bg: rgba(244, 244, 245, 0.04);
-  --ok-badge-accent-bg: var(--ok-brand-subtle);
-  --ok-context-menu-bg: var(--ok-surface-3);
   --ok-scrollbar-thumb: rgba(161, 161, 170, 0.3);
   --ok-scrollbar-thumb-hover: rgba(161, 161, 170, 0.48);
   --ok-scrollbar-track: rgba(244, 244, 245, 0.05);
@@ -1811,7 +1806,6 @@ html[data-theme='light'] {
   --ok-chip-hover: rgba(24, 24, 27, 0.05);
   --ok-control-bg: rgba(24, 24, 27, 0.04);
   --ok-control-hover: rgba(24, 24, 27, 0.08);
-  --ok-entry-card-bg: rgba(255, 255, 255, 0.72);
   --ok-scrollbar-thumb: rgba(24, 24, 27, 0.22);
   --ok-scrollbar-thumb-hover: rgba(24, 24, 27, 0.36);
   --ok-scrollbar-track: rgba(24, 24, 27, 0.05);

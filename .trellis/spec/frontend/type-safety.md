@@ -23,10 +23,10 @@
 
 ### Shared Domain Types
 
-Define shared types in `apps/desktop/src/types/*.ts` using `interface` for object shapes:
+Define cross-layer shared types in `apps/desktop/src/shared/types/*.ts` (imported via `@shared/types/*`) and renderer-local UI types in `apps/desktop/src/renderer/types/*.ts`, using `interface` for object shapes:
 
 ```ts
-// src/types/search.ts
+// apps/desktop/src/shared/types/search.ts
 export interface SearchTokenHit {
   surface: string;
   base: string;
@@ -54,7 +54,7 @@ export interface GroupedSearchResult {
 Always use `import type` for type-only imports to keep runtime bundles clean:
 
 ```ts
-import type { GroupedSearchResult, SearchQueryMeta } from '../../types/search.js';
+import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 import type { Ref } from 'vue';
 ```
 
@@ -65,12 +65,14 @@ import type { Ref } from 'vue';
 
 ### API Response Casting
 
-Cast JSON responses explicitly at the data ingress boundary (in the renderer this ingress is
-`utils/apiClient.ts` — the single business transport; base URL `127.0.0.1:3001` lives only in `utils/apiBase.ts`):
+Use `apiClient` in `utils/apiClient.ts` (the single renderer business transport; base URL `127.0.0.1:3001` lives only in `utils/apiBase.ts`) so error mapping and JSON typing are enforced at the single ingress boundary:
 
 ```ts
-const response = await fetch(`http://127.0.0.1:3001/api/search?q=${encodeURIComponent(query)}`);
-const payload = (await response.json()) as { results: GroupedSearchResult[]; query?: SearchQueryMeta };
+import { apiGet } from '../utils/apiClient.js';
+
+const payload = await apiGet<{ results: GroupedSearchResult[]; query?: SearchQueryMeta }>(
+  `/api/search?q=${encodeURIComponent(query)}`
+);
 ```
 
 ## Forbidden Patterns

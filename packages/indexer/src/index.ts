@@ -8,7 +8,6 @@ import {
   isMediaKind,
   isIndexedNlpLanguage,
   mediaKindOfSongId,
-  migrateIndexSchemaIdentifiers,
   timedLyricGroupKey,
   type MediaKind,
   type StoredLyricLineLike
@@ -37,7 +36,6 @@ import {
   findOrphanRemoteSongIds,
   hasLyricsProjection,
   listRemoteTracksMissingProjection,
-  markRemoteTrackDownloadedRow,
   readRemoteTrackRecord,
   replaceRemotePlaylistTracks,
   upsertRemotePlaylistRow,
@@ -382,15 +380,9 @@ export interface Indexer {
 
 export interface SqliteIndexerOptions {
   dbPath: string;
-  /** Legacy single-dir fallback — internally wrapped to [value]. */
-  libraryDir?: string;
-  /** Legacy single-dir fallback — internally wrapped to [value]. */
-  audioDir?: string;
-  /** Legacy single-dir fallback — internally wrapped to [value]. */
-  lyricsDir?: string;
-  /** Multi-folder audio directories (preferred over audioDir). */
-  audioDirs?: string[];
-  /** Multi-folder lyrics directories (preferred over lyricsDir). */
+  /** Multi-folder audio directories. */
+  audioDirs: string[];
+  /** Multi-folder lyrics directories (defaults to audioDirs). */
   lyricsDirs?: string[];
   /**
    * 视频目录（ADR-0027 §4）：其下查视频（`.mkv` / `.mp4`）与同目录树的外挂字幕
@@ -474,24 +466,13 @@ export class SqliteIndexer implements Indexer {
   constructor(options: SqliteIndexerOptions) {
     this.dbPath = options.dbPath;
 
-    // Resolve audio dirs: prefer audioDirs array, fall back to audioDir, then libraryDir.
-    const legacyAudio = options.audioDir ?? options.libraryDir ?? options.lyricsDir;
     if (options.audioDirs && options.audioDirs.length > 0) {
       this.audioDirs = options.audioDirs;
-    } else if (legacyAudio) {
-      this.audioDirs = [legacyAudio];
     } else {
-      throw new Error('SqliteIndexer requires audioDirs or audioDir/libraryDir');
+      throw new Error('SqliteIndexer requires non-empty audioDirs');
     }
 
-    // Resolve lyrics dirs: prefer lyricsDirs array, fall back to lyricsDir, then audioDirs.
-    if (options.lyricsDirs && options.lyricsDirs.length > 0) {
-      this.lyricsDirs = options.lyricsDirs;
-    } else if (options.lyricsDir) {
-      this.lyricsDirs = [options.lyricsDir];
-    } else {
-      this.lyricsDirs = [...this.audioDirs];
-    }
+    this.lyricsDirs = options.lyricsDirs && options.lyricsDirs.length > 0 ? options.lyricsDirs : [...this.audioDirs];
 
     // 视频目录缺省为空数组：不配视频目录时扫描行为与改动前完全一致（ADR-0027 §6）。
     this.videoDirs = (options.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
@@ -1744,10 +1725,6 @@ export class SqliteIndexer implements Indexer {
   }
 
   private ensureSchema(db: Database.Database): void {
-    // ⚠️ 必须在任何 CREATE TABLE IF NOT EXISTS 之前：否则 `CREATE TABLE IF NOT EXISTS song_subtitles`
-    // 会先建出一张空的新表，让 `RENAME TO` 因「现名已存在」被跳过，旧数据被留在没人读的表里。
-    migrateIndexSchemaIdentifiers(db);
-
     db.exec(`
       CREATE TABLE IF NOT EXISTS song_lyrics (
         id INTEGER PRIMARY KEY,
@@ -1773,29 +1750,6 @@ export class SqliteIndexer implements Indexer {
       );
     `);
 
-    // 迁移：0.8.0 之前的库没有 lang 列（ADR-0008）。
-    const tokenColumns = db.prepare('PRAGMA table_info(lyric_tokens);').all() as Array<{ name: string }>;
-    if (!tokenColumns.some((column) => column.name === 'lang')) {
-      db.exec("ALTER TABLE lyric_tokens ADD COLUMN lang TEXT NOT NULL DEFAULT 'ja';");
-    }
-
-    // 迁移：0.29.0 之前的库没有 media_kind 列（ADR-0027 §2）。
-    // 既有行靠 DEFAULT 'audio' 自动归位，不需要回填脚本。ALTER 追加在列尾，
-    // 因此新建库（列写在 CREATE 里）与迁移库的列顺序一致。
-    const lyricColumns = db.prepare('PRAGMA table_info(song_lyrics);').all() as Array<{ name: string }>;
-    if (!lyricColumns.some((column) => column.name === 'media_kind')) {
-      db.exec("ALTER TABLE song_lyrics ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");
-    }
-
-    // 迁移：0.31.0 之前的库没有 end_sec 列（ADR-0032）。
-    // 列本身可加，但**值**要等一次重新解析该文件才写进去 —— 增量索引按 mtime 跳过未改文件，
-    // 所以旧库的视频行会停在 NULL（行为退回"下一行 − 0.2s"推断，功能不坏），
-    // 想要字幕真值结束时间必须**重建一次**。
-    // ⚠️ 本项目未发布，故**有意不写**读路径自愈与只读缺列兜底（那是发布期需求，见 C4/ADR-0032）。
-    if (!lyricColumns.some((column) => column.name === 'end_sec')) {
-      db.exec('ALTER TABLE song_lyrics ADD COLUMN end_sec REAL;');
-    }
-
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_song_lyrics_song_id_time
       ON song_lyrics(song_id, timestamp);
@@ -1807,7 +1761,7 @@ export class SqliteIndexer implements Indexer {
     `);
 
     // reading 索引：searchAny 的 base_form OR reading 跨形召回（可愛い↔かわいい↔カワイイ）
-    // 依赖两列都有索引，否则 OR 退化为全表扫描。CREATE IF NOT EXISTS 对旧库幂等升级。
+    // 依赖两列都有索引，否则 OR 退化为全表扫描。
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_lyric_tokens_reading
       ON lyric_tokens(reading);
@@ -1851,80 +1805,14 @@ export class SqliteIndexer implements Indexer {
         media_last_modified TEXT,
         text_etag TEXT,
         text_last_modified TEXT,
-        text_content_hash TEXT
+        text_content_hash TEXT,
+        meta_title TEXT,
+        meta_artist TEXT,
+        meta_album TEXT,
+        meta_has_cover INTEGER DEFAULT 0
       );
     `);
 
-    // `song_state` 的**文本侧 / 媒体侧**两对列（ADR-0030 §2）。两类条目共用同一对中性列，
-    // 语义由 `media_kind` 区分，列名本身不再预设媒体形态：
-    //   text_path       = 文本文件路径：音频条目是 `.lrc`，视频条目是**首选字幕**（.ass/.srt）
-    //   media_path      = 媒体文件路径：音频条目是音频文件，视频条目是**视频文件**
-    //   text_mtime_ms / media_mtime_ms = 上面两者的 mtime
-    //   file_size_bytes = 对应媒体文件的大小
-    //
-    // 这四列在 0.29.0～0.29.x 曾叫 `lrc_path` / `audio_path` / `lrc_mtime_ms` / `audio_mtime_ms`，
-    // 对视频条目**说谎**（列名许诺歌词/音频，实存字幕/视频）。改名依据是实测：SQLite 3.53.4 的
-    // `ALTER TABLE … RENAME COLUMN` 保留数据、自动改写依赖的视图与索引，**不需要重建索引库** ——
-    // ADR-0027 §3「重命名成本明显高于收益」所依据的「SQLite 不支持 drop column」是错误前提。
-    // 迁移由 `@okashi/core` 的 `migrateIndexSchemaIdentifiers()` 单点实现（见 ADR-0030 §3）。
-    const songStateColumns = db.prepare(`PRAGMA table_info(song_state);`).all() as Array<{ name: string }>;
-    const hasFileSizeBytes = songStateColumns.some((column) => column.name === 'file_size_bytes');
-    const hasModifiedAtMs = songStateColumns.some((column) => column.name === 'modified_at_ms');
-    const hasDurationSec = songStateColumns.some((column) => column.name === 'duration_sec');
-    const hasFirstSeenAt = songStateColumns.some((column) => column.name === 'first_seen_at');
-    const hasSongStateMediaKind = songStateColumns.some((column) => column.name === 'media_kind');
-    const hasSourceId = songStateColumns.some((column) => column.name === 'source_id');
-    const hasTextSourceId = songStateColumns.some((column) => column.name === 'text_source_id');
-    const hasRemoteTextPath = songStateColumns.some((column) => column.name === 'remote_text_path');
-    const hasMediaEtag = songStateColumns.some((column) => column.name === 'media_etag');
-    const hasMediaLastModified = songStateColumns.some((column) => column.name === 'media_last_modified');
-    const hasTextEtag = songStateColumns.some((column) => column.name === 'text_etag');
-    const hasTextLastModified = songStateColumns.some((column) => column.name === 'text_last_modified');
-    const hasTextContentHash = songStateColumns.some((column) => column.name === 'text_content_hash');
-
-    if (!hasFileSizeBytes) {
-      db.exec('ALTER TABLE song_state ADD COLUMN file_size_bytes INTEGER NOT NULL DEFAULT 0;');
-    }
-    if (!hasModifiedAtMs) {
-      db.exec('ALTER TABLE song_state ADD COLUMN modified_at_ms INTEGER NOT NULL DEFAULT 0;');
-    }
-    if (!hasDurationSec) {
-      db.exec('ALTER TABLE song_state ADD COLUMN duration_sec REAL NOT NULL DEFAULT 0;');
-    }
-    if (!hasFirstSeenAt) {
-      db.exec('ALTER TABLE song_state ADD COLUMN first_seen_at INTEGER NOT NULL DEFAULT 0;');
-      // 旧库既有行的真实入库时间不可考，用最近一次索引时间（`updated_at`）近似回填 ——
-      // 否则它们会全部停在 DEFAULT 0，「默认排序」在补列后名次不定。回填只在本列**首次**补上时执行一次
-      // （此后所有行都带 >0 的首次入库时间；`WHERE first_seen_at = 0` 不再命中）。
-      db.exec('UPDATE song_state SET first_seen_at = updated_at WHERE first_seen_at = 0;');
-    }
-    if (!hasSongStateMediaKind) {
-      db.exec("ALTER TABLE song_state ADD COLUMN media_kind TEXT NOT NULL DEFAULT 'audio';");
-    }
-    if (!hasSourceId) {
-      db.exec('ALTER TABLE song_state ADD COLUMN source_id TEXT;');
-    }
-    if (!hasTextSourceId) {
-      db.exec('ALTER TABLE song_state ADD COLUMN text_source_id TEXT;');
-    }
-    if (!hasRemoteTextPath) {
-      db.exec('ALTER TABLE song_state ADD COLUMN remote_text_path TEXT;');
-    }
-    if (!hasMediaEtag) {
-      db.exec('ALTER TABLE song_state ADD COLUMN media_etag TEXT;');
-    }
-    if (!hasMediaLastModified) {
-      db.exec('ALTER TABLE song_state ADD COLUMN media_last_modified TEXT;');
-    }
-    if (!hasTextEtag) {
-      db.exec('ALTER TABLE song_state ADD COLUMN text_etag TEXT;');
-    }
-    if (!hasTextLastModified) {
-      db.exec('ALTER TABLE song_state ADD COLUMN text_last_modified TEXT;');
-    }
-    if (!hasTextContentHash) {
-      db.exec('ALTER TABLE song_state ADD COLUMN text_content_hash TEXT;');
-    }
     db.exec(`
       CREATE INDEX IF NOT EXISTS idx_song_state_source_media_path
       ON song_state(source_id, media_path);
@@ -1936,7 +1824,6 @@ export class SqliteIndexer implements Indexer {
 
     // 字幕源登记表（ADR-0027 §2 / ADR-0030 §2）：**纯诊断**，记录一份视频下的全部字幕文件
     // （含落选者），不参与任何查询路径、不参与增量判定。
-    // 0.29.x 叫 `subtitle_source`，列名 `video_song_id` / `path`；改名理由见 ADR-0030 §2。
     db.exec(`
       CREATE TABLE IF NOT EXISTS song_subtitles (
         song_id TEXT NOT NULL,
@@ -2083,46 +1970,6 @@ export class SqliteIndexer implements Indexer {
   }
 
   /**
-   * 标记远程曲目为历史已本地化，并**退役其投影**（ADR-0042 决策 4）：同一首歌此后由本地
-   * 文件承载（本地 songId 进索引），远程投影删除以免搜索双身份命中。`remote_tracks` 行保留
-   * （记录 provider/来源/歌单成员关系与本地链接）。产品不再产生新的本地化关联（ADR-0050）；
-   * 该方法只作为历史兼容与守卫测试入口。
-   */
-  async markRemoteDownloaded(songIds: string[], localSongIdOf: (songId: string) => string | null): Promise<void> {
-    return withIndexWriteLock(this.dbPath, 'remote-sync', async () => {
-      const db = new Database(this.dbPath);
-      try {
-        this.ensureSchema(db);
-        this.applyPerformancePragmas(db);
-        let retiredCount = 0;
-        const run = db.transaction(() => {
-          const now = Date.now();
-          const retired: string[] = [];
-          for (const songId of songIds) {
-            const localSongId = localSongIdOf(songId);
-            if (!localSongId) {
-              continue;
-            }
-            if (markRemoteTrackDownloadedRow(db, songId, localSongId, now)) {
-              retired.push(songId);
-            }
-          }
-          if (retired.length > 0) {
-            deleteLyricsForSongIds(db, retired);
-          }
-          retiredCount = retired.length;
-        });
-        run();
-        if (retiredCount > 0 || !isWordStatsReady(db)) {
-          rebuildWordStats(db);
-        }
-      } finally {
-        db.close();
-      }
-    });
-  }
-
-  /**
    * 投影内核：`remote_tracks.lyric_lrc` → `song_lyrics` / `lyric_tokens`。
    *
    * 与阶段一入库**同一条**写路径：`parseLrcWithStats`（署名行已排除）→ 行级路由
@@ -2133,11 +1980,6 @@ export class SqliteIndexer implements Indexer {
   private projectRemoteTrackUnlocked(db: Database.Database, songId: string, force: boolean): boolean {
     const record = readRemoteTrackRecord(db, songId);
     if (!record || record.lyricState !== 'ok') {
-      return false;
-    }
-    // 历史已本地化（投影已退役，ADR-0042 决策 4）：**不得复投影** —— 否则同一首歌在搜索里
-    // 复活双身份（词频翻倍）。收敛式重投影的取数口已排除，这里是防御性守卫（单曲路径同样适用）。
-    if (record.localSongId !== null) {
       return false;
     }
     const lrc = record.lyricLrc;
@@ -2214,25 +2056,9 @@ export async function deleteWebDavConnection(
       if (!hasSongState) {
         return { songs: 0, lyrics: 0, tokens: 0, subtitles: 0 };
       }
-      const columns = (db.prepare('PRAGMA table_info(song_state);').all() as Array<{ name: string }>).map(
-        (column) => column.name
-      );
-      if (!columns.includes('source_id') && !columns.includes('text_source_id')) {
-        return { songs: 0, lyrics: 0, tokens: 0, subtitles: 0 };
-      }
-      const condition = [
-        columns.includes('source_id') ? 'source_id = ?' : null,
-        columns.includes('text_source_id') ? 'text_source_id = ?' : null
-      ]
-        .filter(Boolean)
-        .join(' OR ');
       const rows = db
-        .prepare(`SELECT song_id AS songId FROM song_state WHERE ${condition}`)
-        .all(
-          ...(columns.includes('source_id') && columns.includes('text_source_id')
-            ? [connectionId, connectionId]
-            : [connectionId])
-        ) as Array<{ songId: string }>;
+        .prepare('SELECT song_id AS songId FROM song_state WHERE source_id = ? OR text_source_id = ?')
+        .all(connectionId, connectionId) as Array<{ songId: string }>;
       const songIds = rows.map((row) => row.songId);
       if (songIds.length === 0) {
         return { songs: 0, lyrics: 0, tokens: 0, subtitles: 0 };
@@ -2261,35 +2087,4 @@ export async function deleteWebDavConnection(
       db.close();
     }
   });
-}
-
-export class StubIndexer implements Indexer {
-  async rebuild(): Promise<void> {
-    return;
-  }
-
-  async index(): Promise<IndexRunSummary> {
-    return {
-      scannedSongs: 0,
-      indexedSongs: 0,
-      skippedSongs: 0,
-      removedSongs: 0,
-      failedSongs: 0,
-      unavailableDirs: [],
-      unavailableMediaSourceIds: [],
-      unavailableTextSourceIds: []
-    };
-  }
-
-  async upsert(_records: IndexRecord[]): Promise<void> {
-    return;
-  }
-
-  async backfillDurations(): Promise<{ filled: number; failed: number; total: number }> {
-    return { filled: 0, failed: 0, total: 0 };
-  }
-
-  async enrichTokens(): Promise<{ enriched: number; failed: number; total: number }> {
-    return { enriched: 0, failed: 0, total: 0 };
-  }
 }

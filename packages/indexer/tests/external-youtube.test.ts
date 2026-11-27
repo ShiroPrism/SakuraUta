@@ -70,7 +70,7 @@ test('外链音源曲目：纯 [yt:...] LRC 独立入库、非外链或非法声
     await writeFile(path.join(dir, 'invalid-yt.lrc'), '[yt:not-a-valid-url]\n[00:01.00]無効\n', 'utf8');
     await writeFile(path.join(dir, 'plain-orphan.lrc'), '[00:01.00]孤立歌詞\n', 'utf8');
 
-    const scanned = await scanSongFiles({ audioDir: dir, lyricsDir: dir });
+    const scanned = await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] });
     assert.equal(scanned.length, 1);
     assert.equal(scanned[0].songId, 'yt-only');
     assert.equal(scanned[0].sourceId, YOUTUBE_EXTERNAL_SOURCE_ID);
@@ -78,7 +78,7 @@ test('外链音源曲目：纯 [yt:...] LRC 独立入库、非外链或非法声
 
     const indexer = new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer()
     });
 
@@ -117,7 +117,7 @@ test('外链音源曲目：本地音频绝对优先，增删本地音频与修�
 
     const indexer = new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer()
     });
 

@@ -286,12 +286,6 @@ test('normalizeScanArgs：videoDirs 缺省为空数组，显式传入时透传',
     videoDirs: [],
     subtitleDirs: []
   });
-  assert.deepEqual(normalizeScanArgs({ audioDir: '/a', lyricsDir: '/l' }), {
-    audioDirs: ['/a'],
-    lyricsDirs: ['/l'],
-    videoDirs: [],
-    subtitleDirs: []
-  });
   assert.deepEqual(
     normalizeScanArgs({
       audioDirs: ['/a'],

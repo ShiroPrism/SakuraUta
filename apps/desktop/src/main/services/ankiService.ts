@@ -1,14 +1,8 @@
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
-import ffmpeg from 'fluent-ffmpeg';
-import type { AnkiLyricLine } from '@shared/types/anki.js';
-import {
-  LEGACY_ANKI_NOTE_TYPE,
-  type AnkiCardPayload,
-  type AnkiSubmitResult,
-  type DuplicateNoteInfo
-} from '@shared/types/anki.js';
+import { runFfmpegAudioSlice } from './ffmpegSlicer.js';
+import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult, DuplicateNoteInfo } from '@shared/types/anki.js';
 import { validateAnkiProfile, type AnkiNoteTypeProfile } from '@shared/types/ankiProfile.js';
 
 import {
@@ -80,7 +74,7 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
   const modelNames = await listModelNames(url);
   const wanted = override.trim();
 
-  if (wanted && wanted !== LEGACY_ANKI_NOTE_TYPE) {
+  if (wanted) {
     if (!modelNames.includes(wanted)) {
       throw new Error(
         `Anki 中找不到笔记类型「${wanted}」。请在设置页选择内置卡组或配置自定义映射，` +
@@ -288,28 +282,16 @@ export async function sliceAudio(
     throw new Error('音频片段时长无效：结束时间必须晚于开始时间');
   }
 
-  return new Promise((resolve, reject) => {
-    // 播放有效增益（主控 × 歌曲补偿，已钳位 0..1）作为线性系数交给 ffmpeg `volume`；
-    // 1 = 不加滤镜。gain ≤ 1 不会放大，因此不存在编码削波。
-    const command = ffmpeg(audioFilePath).setStartTime(startSec).setDuration(duration);
-    if (Number.isFinite(songVolumeGain) && songVolumeGain !== 1) {
-      command.audioFilters(`volume=${songVolumeGain}`);
-    }
-    command
-      .audioCodec('libmp3lame')
-      .audioBitrate(192)
-      .output(outputPath)
-      .on('end', () => resolve(outputPath))
-      .on('error', (err: Error) => {
-        const message = err.message ?? '';
-        if (message.includes('ENOENT') || message.includes('spawn') || message.toLowerCase().includes('ffmpeg')) {
-          reject(new Error('ffmpeg 未找到，请先安装 ffmpeg 并确保其已添加到系统 PATH'));
-        } else {
-          reject(new Error(`音频切片失败: ${message}`));
-        }
-      })
-      .run();
+  // 播放有效增益（主控 × 歌曲补偿，已钳位 0..1）作为线性系数交给 ffmpeg `volume`；
+  // 1 = 不加滤镜。gain ≤ 1 不会放大，因此不存在编码削波。
+  await runFfmpegAudioSlice({
+    inputPath: audioFilePath,
+    outputPath,
+    startSec,
+    durationSec: duration,
+    volumeGain: songVolumeGain
   });
+  return outputPath;
 }
 
 export { storeMediaFile };

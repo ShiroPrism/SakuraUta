@@ -30,7 +30,7 @@ async function makeLibrary(): Promise<{ dir: string; dbPath: string; textPath: s
 function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
   return new SqliteIndexer({
     dbPath,
-    libraryDir: dir,
+    audioDirs: [dir],
     analyzer: new StubNlpAnalyzer()
   });
 }
@@ -70,7 +70,7 @@ function readFirstSeenAt(dbPath: string, songId: string): number | undefined {
 test('scanSongFiles 只收录音频+LRC 配对', async () => {
   const { dir } = await makeLibrary();
   try {
-    const songs = await scanSongFiles({ audioDir: dir, lyricsDir: dir });
+    const songs = await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] });
     assert.equal(songs.length, 1);
     assert.ok(songs[0].songId.includes('song1'));
   } finally {
@@ -86,7 +86,7 @@ test('index 建库：行级与 token 级数据入库，duration 初始为 0', as
     assert.equal(summary.indexedSongs, 1);
     assert.equal(countRows(dbPath, 'song_lyrics'), 2);
     assert.ok(countRows(dbPath, 'lyric_tokens') >= 2);
-    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+    const songId = (await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] }))[0].songId;
     assert.equal(readDuration(dbPath, songId), 0);
   } finally {
     await rm(dir, { recursive: true, force: true });
@@ -98,7 +98,7 @@ test('rebuild 保留已有歌曲时长（ADR-0011 Phase 1 回归）', async () =
   try {
     const indexer = makeIndexer(dir, dbPath);
     await indexer.index();
-    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+    const songId = (await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] }))[0].songId;
 
     // 模拟 backfill / PUT /api/song-duration 写入的时长缓存（ADR-0004）。
     const db = new Database(dbPath);
@@ -119,7 +119,7 @@ test('「默认排序」键 first_seen_at：首次入库写入、重新 upsert �
   try {
     const indexer = makeIndexer(dir, dbPath);
     await indexer.index();
-    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+    const songId = (await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] }))[0].songId;
 
     const first = readFirstSeenAt(dbPath, songId);
     assert.ok(first !== undefined && first > 0, '首次入库应写入 >0 的时间戳');
@@ -147,7 +147,7 @@ test('index 增量：仅 LRC 变更时保留时长；歌词内容更新生效', 
   try {
     const indexer = makeIndexer(dir, dbPath);
     await indexer.index();
-    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+    const songId = (await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] }))[0].songId;
 
     const db = new Database(dbPath);
     db.prepare('UPDATE song_state SET duration_sec = ? WHERE song_id = ?').run(180, songId);
@@ -236,7 +236,7 @@ test('rebuild 目录不可用时保留已有记录与时长（ADR-0016）', asyn
   try {
     const indexer = makeIndexer(dir, dbPath);
     await indexer.index();
-    const songId = (await scanSongFiles({ audioDir: dir, lyricsDir: dir }))[0].songId;
+    const songId = (await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] }))[0].songId;
 
     const db = new Database(dbPath);
     db.prepare('UPDATE song_state SET duration_sec = ? WHERE song_id = ?').run(213.5, songId);
@@ -366,7 +366,11 @@ test('schema 黄金主：五表列清单是稳定契约', async () => {
         'media_last_modified',
         'text_etag',
         'text_last_modified',
-        'text_content_hash'
+        'text_content_hash',
+        'meta_title',
+        'meta_artist',
+        'meta_album',
+        'meta_has_cover'
       ]);
       assert.deepEqual(columnsOf('song_lyrics'), [
         'id',
@@ -467,7 +471,7 @@ test('enrichTokens：替换兜底 token、共享行文本的多首歌同步替�
     // （缺省时 enrich 会现场探测词典，CI 无词典便整行跳过 —— 见 enrich-language-availability）。
     const enricher = new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new FixedCharAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
     });
@@ -564,7 +568,7 @@ test('非歌词 token 不入库：阶段二富化与阶段一缓存回填两路�
     // （availableLanguages 显式全开，理由同上：不依赖本机词典目录）
     const enricher = new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new SymbolEmittingAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
     });

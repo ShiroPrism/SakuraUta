@@ -32,7 +32,7 @@ async function createSchemaDb(run: (dbPath: string) => Promise<void>): Promise<v
   try {
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer()
     }).index();
     await run(dbPath);
@@ -422,7 +422,7 @@ test('index 在 meta 缺失时自举派生表；rebuild 发出「正在重建词
     const messages: string[] = [];
     const indexer = new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       onRebuildProgress: (progress) => {
         if (progress.message) {

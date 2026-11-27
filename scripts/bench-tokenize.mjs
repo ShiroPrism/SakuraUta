@@ -1,15 +1,11 @@
 /**
- * Phase 0 benchmark: lindera (native) vs current sudachi-wasm.
- *
- * 历史说明：0.8.0 时 npm 包名还是 lindera-nodejs，v6.0.0 起官方改名为 lindera。
- *
- * Measures on the real lyric corpus (data/okashi.sqlite):
+ * Lindera benchmark on the real lyric corpus (data/okashi.sqlite):
  *   - dictionary/module cold load
  *   - per-call overhead (1-char tokenize, N times)
  *   - bulk throughput (all distinct lyric lines)
  *   - peak RSS
  *
- * Usage: node scripts/bench-tokenize.mjs [--lindera-only] [--limit N]
+ * Usage: node scripts/bench-tokenize.mjs [--limit N]
  */
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
@@ -22,7 +18,6 @@ const dictsDir = path.join(repoRoot, 'data', 'dicts');
 const dbPath = process.env.OKASHI_DB_PATH || path.join(repoRoot, 'data', 'okashi.sqlite');
 
 const args = process.argv.slice(2);
-const linderaOnly = args.includes('--lindera-only');
 const limitIndex = args.indexOf('--limit');
 const lineLimit = limitIndex >= 0 ? Number(args[limitIndex + 1]) : Infinity;
 
@@ -42,11 +37,6 @@ const lines = db
 db.close();
 const corpus = lines.slice(0, Math.min(lines.length, lineLimit));
 console.log(`corpus: ${lines.length} distinct lines, bench on ${corpus.length} (rss ${rssMb()}MB)`);
-
-function median(values) {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
 
 // ---- lindera ---------------------------------------------------------------
 async function benchLindera() {
@@ -83,37 +73,5 @@ async function benchLindera() {
   );
 }
 
-// ---- sudachi-wasm (current baseline) ---------------------------------------
-async function benchSudachi() {
-  console.log('\n== sudachi-wasm 0.1.5 (current baseline) ==');
-  const mod = await import(pathToFileURL(nlpRequire.resolve('sudachi')).href);
-
-  let t0 = performance.now();
-  mod.tokenize('test', 2);
-  console.log(`cold load: ${((performance.now() - t0) / 1000).toFixed(1)}s (rss ${rssMb()}MB)`);
-
-  const callCount = 5;
-  const overheads = [];
-  for (let i = 0; i < callCount; i += 1) {
-    const start = performance.now();
-    mod.tokenize('夢', 2);
-    overheads.push(performance.now() - start);
-  }
-  console.log(`per-call overhead: ${median(overheads).toFixed(0)}ms/call (median of ${callCount})`);
-
-  const sample = corpus.slice(0, Math.min(corpus.length, 500));
-  t0 = performance.now();
-  for (const line of sample) {
-    mod.tokenize(line, 2);
-  }
-  const elapsed = performance.now() - t0;
-  console.log(
-    `bulk: ${sample.length} lines in ${(elapsed / 1000).toFixed(1)}s → ${(elapsed / sample.length).toFixed(1)}ms/line (rss ${rssMb()}MB)`
-  );
-}
-
 await benchLindera();
-if (!linderaOnly) {
-  await benchSudachi();
-}
 console.log(`\nfinal rss: ${rssMb()}MB`);

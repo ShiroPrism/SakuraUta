@@ -10,10 +10,6 @@ import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 declare global {
   interface Window {
     okashi: {
-      getAppInfo(): Promise<{
-        version: string;
-        isDev: boolean;
-      }>;
       pickLibraryDirectory(): Promise<string | null>;
       pickYomitanZipFile(): Promise<string | null>;
       windowMinimize(): Promise<void>;

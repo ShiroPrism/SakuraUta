@@ -60,14 +60,6 @@ const routes: RouteRecordRaw[] = [
 // location.hash 作为初始位置，因此 seed 必须在 createRouter 之前完成；
 // router 初始导航直达目标，无需与二次 replace 竞态。
 
-// 旧格式（useNavigation 时代）：{ currentView, viewParams } → 路由 path。
-// 只认现存的顶层视图 id（白名单与 SIDEBAR_ITEMS 同源，不另立第二份清单）；
-// 其中「歌单详情」那条带 `viewParams` 的旧格式分支随歌单页一起删除。
-const legacyNavToPath = (payload: { currentView?: unknown }): string | null => {
-  const view = payload.currentView;
-  return SIDEBAR_ITEMS.some((item) => item.id === view) ? `/${String(view)}` : null;
-};
-
 /**
  * 存储里的路径是否指向一个**现存**的顶层视图。
  *
@@ -85,11 +77,7 @@ const isKnownViewPath = (storedPath: string): boolean => {
 };
 
 /**
- * 读上次路由：新格式 { hash } 优先，兼容旧格式 { currentView, viewParams }。
- *
- * ⚠️ 白名单校验不可省：`seedInitialRoute` 用 `history.replaceState` 直接把存储值种进 URL，
- * 不走路由导航 —— 老用户机器上残留的 `/home` / `/playlists/xxx` 会被原样种进去，
- * 初始导航再渲染一次兜底、多一帧空白（兜底 redirect 只对**真实导航**生效）。
+ * 读上次路由：只接受 `{ hash }` 现行格式。
  * 未命中的存储值一律返回 `null` ⇒ 不种 URL ⇒ 走 `/` → `/search`。
  */
 const readStoredRoutePath = (): string | null => {
@@ -100,12 +88,11 @@ const readStoredRoutePath = (): string | null => {
     }
     const parsed = JSON.parse(raw) as {
       hash?: unknown;
-      currentView?: unknown;
     };
     if (typeof parsed.hash === 'string' && parsed.hash.startsWith('/')) {
       return isKnownViewPath(parsed.hash) ? parsed.hash : null;
     }
-    return legacyNavToPath(parsed);
+    return null;
   } catch {
     // ignore malformed storage
     return null;

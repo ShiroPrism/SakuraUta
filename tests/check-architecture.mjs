@@ -11,7 +11,7 @@
  * | --- | --- | --- |
  * | `no-child-process` | `apps/desktop/src/main` 内不得启动子进程 / 调 pnpm CLI | C1 `09-29-index-in-worker` |
  * | `single-db-entry` | 索引库连接只能从 `main/services/indexDb.ts` 打开 | C2 `09-29-single-db-entry` |
- * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on* / getAppInfo），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
+ * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on*），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
  * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
  * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
  * | `import-provider-single-implementation` | `@meting/core` 只在 `packages/music-import/src/providers/meting.ts` 引用 | `10-03-music-import`（ADR-0041） |
@@ -62,7 +62,8 @@ export const GATES = [
       },
       { regex: /pnpm\s+--filter/, hint: '不得以 pnpm 调用 @okashi/cli' }
     ],
-    allowlist: []
+    // Anki 音频切片需要调用系统 ffmpeg（替代 fluent-ffmpeg）；唯一显式外部工具白名单（ADR-0038 / ADR-0039）。
+    allowlist: ['apps/desktop/src/main/services/ffmpegSlicer.ts']
   },
   {
     id: 'single-db-entry',
@@ -73,11 +74,11 @@ export const GATES = [
   },
   {
     id: 'ipc-native-surface-only',
-    title: 'window.okashi 只承载原生面（白名单：pick* / window* / on* / getAppInfo）',
+    title: 'window.okashi 只承载原生面（白名单：pick* / window* / on*）',
     scopes: ['apps/desktop/src/renderer'],
     patterns: [
       {
-        regex: /window\.okashi\s*\??\.(?!(?:pick|window|on)[A-Z]|getAppInfo\b)\w+/,
+        regex: /window\.okashi\s*\??\.(?!(?:pick|window|on)[A-Z])\w+/,
         hint: 'window.okashi 白名单外不得出现业务成员；业务一律走 renderer apiClient（ADR-0038 决策 3）'
       }
     ],
@@ -87,7 +88,21 @@ export const GATES = [
     id: 'handler-no-db',
     title: 'handlers 不直接访问数据库',
     scopes: ['apps/desktop/src/main/handlers'],
-    patterns: [{ regex: /better-sqlite3/, hint: 'handler 只做 transport，数据库经 service/usecase（C4）' }],
+    patterns: [
+      { regex: /better-sqlite3/, hint: 'handler 只做 transport，数据库经 service/usecase（C4）' },
+      {
+        regex: /services\/indexDb(?:\.js|\.ts)?['"]/,
+        hint: 'handler 不得直接导入 services/indexDb；数据库访问经 service/usecase（ADR-0038 决策 4）'
+      },
+      {
+        regex: /\bopenIndex(?:Read|ReadOnce|Write)\b/,
+        hint: 'handler 不得调用 openIndexRead / openIndexReadOnce / openIndexWrite（ADR-0038 决策 4）'
+      },
+      {
+        regex: /\.prepare\s*\(/,
+        hint: 'handler 不得直接拼装 SQL（.prepare()），数据库逻辑下沉至 service/usecase（ADR-0038 决策 4）'
+      }
+    ],
     allowlist: []
   },
   {
@@ -396,6 +411,26 @@ test('夹具：no-child-process 能检出 spawn 与 pnpm CLI 调用', async () =
   }
 });
 
+test('夹具：no-child-process 放行 ffmpegSlicer.ts 白名单，拦截其它 execFile', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/services/ffmpegSlicer.ts': [
+      "import { execFile } from 'node:child_process';",
+      "execFile('ffmpeg', ['-version']);"
+    ].join('\n'),
+    'apps/desktop/src/main/services/other.ts': [
+      "import { execFile } from 'node:child_process';",
+      "execFile('ffmpeg', ['-version']);"
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('no-child-process'), root);
+    assert.equal(result.violations.length, 2, '只应命中 other.ts（child_process 与 execFile 各一处）');
+    assert.ok(result.violations.every((v) => v.file === 'apps/desktop/src/main/services/other.ts'));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('夹具：注释里的历史说明不算违规（workspaceConfig / dictionaryAssets 的现状）', async () => {
   const root = await makeFixtureRoot({
     'apps/desktop/src/main/services/y.ts': [
@@ -471,6 +506,30 @@ test('夹具：handler-no-db 检出动态 import better-sqlite3', async () => {
   }
 });
 
+test('夹具：handler-no-db 检出 services/indexDb、openIndexReadOnce 与 .prepare()，放行干净 transport', async () => {
+  const root = await makeFixtureRoot({
+    'apps/desktop/src/main/handlers/bad.ts': [
+      "import { openIndexReadOnce } from '../services/indexDb.js';",
+      'export function handleBad(dbPath: string) {',
+      '  const db = openIndexReadOnce(dbPath);',
+      "  return db.prepare('SELECT 1').get();",
+      '}'
+    ].join('\n'),
+    'apps/desktop/src/main/handlers/good.ts': [
+      "import { readSongList } from '../services/songLibraryService.js';",
+      'export function handleGood() {',
+      '  return readSongList();',
+      '}'
+    ].join('\n')
+  });
+  try {
+    const result = await scanGate(gateById('handler-no-db'), root);
+    assert.equal(result.violations.length, 3, '应命中 import indexDb、openIndexReadOnce 调用与 .prepare() 三行');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('夹具：ipc-native-surface-only 白名单外成员一律命中（原生面不受影响）', async () => {
   const root = await makeFixtureRoot({
     'apps/desktop/src/renderer/composables/a.ts': [
@@ -479,7 +538,6 @@ test('夹具：ipc-native-surface-only 白名单外成员一律命中（原生�
       'await window.okashi?.ankiSubmitCard(payload);',
       'await window.okashi.pickLibraryDirectory();',
       'await window.okashi.windowToggleFullscreen();',
-      'await window.okashi.getAppInfo();',
       'window.okashi?.onLibraryUpdated?.(() => {});'
     ].join('\n')
   });

@@ -58,10 +58,6 @@ export function parseLrcLine(line: string, songId: string): LyricLine | null {
   };
 }
 
-export function parseLrc(content: string, songId: string): LyricLine[] {
-  return parseLrcWithStats(content, songId).lines;
-}
-
 export interface ParsedLrcResult {
   /** 歌词句（署名行、标题行与元数据标签已被排除） */
   lines: LyricLine[];

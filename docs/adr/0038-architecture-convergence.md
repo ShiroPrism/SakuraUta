@@ -4,6 +4,8 @@
 - 相关：ADR-0011（工程健康审计基线与债务偿还顺序——本 ADR **落实其悬空的决策 3、清偿其未结的 F-02/F-06**）、ADR-0027（媒体模型泛化）、ADR-0030（索引库命名规范，§3 的读路径自愈点将由本 ADR 收敛到唯一入口）、ADR-0020（分词词典 desired/effective——本 ADR 把它推广为「配置单一解析」的样板）
 - 对 ADR-0011 决策 3 的关系：**细化而非反转** —— 原文是「IPC-first 或 HTTP-first 二选一，媒体流例外」，本 ADR 选定 HTTP-first 并补齐「IPC 保留哪些面」的定义。
 
+> **修订注记（2026-11-27）**：① 决策 1 在 0.85.0 收口中明确追加 `apps/desktop/src/main/services/ffmpegSlicer.ts` 为 `no-child-process` 门禁下的唯一显式外置工具白名单（以 `execFile('ffmpeg', ...)` 替代 `fluent-ffmpeg` 依赖）；② 决策 2 中的读侧 `closeReadOnlyDbs`/`closeVideoReadOnlyDbs` 与 `migrateIndexSchemaIdentifiers` 已统一收敛为 `indexDb.closeIndexReadDbs()`；③ 决策 3 原生面移除 `getAppInfo`（现 13 个成员）；④ 决策 4 的 `handler-no-db` 门禁已收紧至禁止 `better-sqlite3`、`services/indexDb`、`openIndex*` 与 `.prepare(`，且当前 `main/usecases/` 实际仅存 `wordStats.ts`。
+
 ## 背景
 
 2026-09-29 对 `main` 做只读架构审计（方法、证据与问题编号见 `docs/architecture-audit-2026-09-29.md`）。三个顶级事实决定了本 ADR 的存在：

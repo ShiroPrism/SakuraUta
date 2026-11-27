@@ -1,12 +1,8 @@
-import type { WordStatsLanguage } from '@okashi/core';
+import type { WordStatsLanguage, WordStatsPosFilter, WordStatsSort } from '@okashi/core';
 
-export type { WordStatsLanguage } from '@okashi/core';
+export type { WordStatsLanguage, WordStatsPosFilter, WordStatsSort } from '@okashi/core';
 
 export type WordStatsScope = 'library' | 'playlist' | 'media';
-
-export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
-
-export type WordStatsSort = 'songCount' | 'tokenCount';
 
 export interface WordStatsQuery {
   /** 统计语言；缺省 ja。 */

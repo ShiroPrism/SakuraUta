@@ -75,9 +75,8 @@ const TOL = 2;
 
 /**
  * 顶层路由：取自 `apps/desktop/src/renderer/router.ts` 的路由表（`/` 只是重定向，不占项）。
- * ⚠️ 本探针**不含** `/playlists`（既有缺口，与 0.52.0 的页面移除无关）。
  */
-const ROUTES = ['/search', '/library', '/folders', '/word-stats', '/tokenize', '/settings'];
+const ROUTES = ['/search', '/library', '/folders', '/playlists', '/word-stats', '/tokenize', '/settings'];
 
 const results = [];
 const check = (name, ok, detail) => {

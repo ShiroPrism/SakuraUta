@@ -4,6 +4,8 @@
 - **Date:** 2026-08-04
 - **Supersedes:** `tsc` 编译 main/preload + `concurrently`/`wait-on` 手工编排的开发流程
 
+> **修订注记（2026-11-27）**：后续架构收敛后，桌面端构建为单一主进程入口 `src/main/index.ts` 加 4 个 worker 入口（`indexWorker`、`wordStatsWorker`、`edgeTtsWorker`、`dictionaryImportWorker`）；`main-dev.ts` 与纯浏览器开发入口 `vite.config.ts`（`dev:desktop:browser`）均已移除，Electron 桌面壳为唯一开发与产品运行环境。
+
 ## Context
 
 迁移前的桌面端开发流程由多个独立工具手工拼装：

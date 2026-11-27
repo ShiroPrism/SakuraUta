@@ -60,7 +60,7 @@ function makeIndexer(
 ): SqliteIndexer {
   return new SqliteIndexer({
     dbPath,
-    libraryDir: dir,
+    audioDirs: [dir],
     analyzer,
     zhDictKind: 'cc-cedict',
     availableLanguages

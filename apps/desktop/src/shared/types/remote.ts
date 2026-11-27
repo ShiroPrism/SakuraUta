@@ -41,8 +41,6 @@ export interface RemotePlaylistDetailTrack {
    */
   playable: boolean;
   unplayableReason: string | null;
-  /** 历史已本地化后的本地 songId；产品不再产生新值（ADR-0050），仅保留兼容读取。 */
-  localSongId: string | null;
   /** 封面身份（`pic_id`）；封面按独立资源经 `/api/cover-file?songId=` 运行时解析。 */
   coverPicId: string | null;
   /** 播放缓存状态（ADR-0042）：none = 未缓存；caching = 抓取中；cached = 已缓存。 */

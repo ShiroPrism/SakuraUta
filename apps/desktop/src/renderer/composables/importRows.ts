@@ -9,13 +9,7 @@
  */
 
 import { PLATFORM_LABELS } from './useImport.js';
-import type {
-  ImportPlatformId,
-  ImportTrack,
-  ImportTrackResult,
-  OnlineTrackResult,
-  SourceFailureReason
-} from './useImport.js';
+import type { ImportTrack, OnlineTrackResult, SourceFailureReason } from './useImport.js';
 
 /** 行的语义色调。`fail` 是唯一使用 `--ok-danger` 的档（真的播不了/ 写盘失败）。 */
 export type RowTone = 'brand' | 'ok' | 'muted' | 'fail';
@@ -92,46 +86,19 @@ function onlineStatus(result: OnlineTrackResult): RowStatus {
   return { label: result.lyricState === 'untimed' ? '无时间轴' : '无歌词', tone: 'muted', detail };
 }
 
-function landingStatus(result: ImportTrackResult): RowStatus {
-  const notes: string[] = [];
-  if (result.resolvedFrom) {
-    notes.push(`换源自${PLATFORM_LABELS[result.resolvedFrom]}`);
-  }
-  if (result.reason) {
-    notes.push(result.reason);
-  }
-  const detail = notes.join(' · ');
-
-  if (result.outcome === 'imported') {
-    return { label: '已导入', tone: 'ok', detail };
-  }
-  if (result.outcome === 'skipped') {
-    return { label: '已跳过', tone: 'muted', detail };
-  }
-  return { label: '失败', tone: 'fail', detail };
-}
-
-/**
- * 结果表的一项：**自带投影函数**，避免下游靠字段存在性去猜结果类型。
- *
- * 刻意用 `{kind, result}` 的可辨联合而非 `(result: never) => RowStatus`：
- * 后者会把 `Map` 的键类型推断成 `string | string[]`（元组与键混淆），并连带把
- * `artists` 推成 `string | string[]`。这里在构造处就把窄类型固定住。
- */
-type ResultEntry = { kind: 'online'; result: OnlineTrackResult } | { kind: 'landing'; result: ImportTrackResult };
-
-function projectEntry(entry: ResultEntry): RowStatus {
-  return entry.kind === 'online' ? onlineStatus(entry.result) : landingStatus(entry.result);
-}
-
 function trackOf(entry: ResultEntry): ImportTrack {
   return entry.result.track;
+}
+
+type ResultEntry = { kind: 'online'; result: OnlineTrackResult };
+
+function projectEntry(entry: ResultEntry): RowStatus {
+  return onlineStatus(entry.result);
 }
 
 export interface BuildRowsInput {
   previewTracks: ImportTrack[];
   onlineResults: OnlineTrackResult[];
-  landingResults: ImportTrackResult[];
 }
 
 /**
@@ -155,13 +122,6 @@ export function buildImportRows(input: BuildRowsInput): ImportRow[] {
       { kind: 'online', result }
     ])
   );
-  const landingByKey = new Map<string, ResultEntry>(
-    input.landingResults.map((result): [string, ResultEntry] => [
-      `${result.track.platform}:${result.track.id}`,
-      { kind: 'landing', result }
-    ])
-  );
-  const find = (key: string): ResultEntry | undefined => onlineByKey.get(key) ?? landingByKey.get(key);
 
   const toRow = (key: string, index: number, title: string, artists: string, status: RowStatus): ImportRow => ({
     key,
@@ -177,29 +137,22 @@ export function buildImportRows(input: BuildRowsInput): ImportRow[] {
   const spine = input.previewTracks;
   const mapped = spine.map((track, index) => {
     const key = `${track.platform}:${track.id}`;
-    const hit = find(key);
+    const hit = onlineByKey.get(key);
     return rowOf(key, index, track, hit ? projectEntry(hit) : previewStatus(track));
   });
 
   // 预览缺失（离开页面后回来 / 重启）时以结果为脊梁，保证列表不空。
   if (spine.length === 0) {
-    return [...onlineByKey, ...landingByKey].map(([key, hit], index) =>
-      rowOf(key, index, trackOf(hit), projectEntry(hit))
-    );
+    return [...onlineByKey].map(([key, hit], index) => rowOf(key, index, trackOf(hit), projectEntry(hit)));
   }
 
   // 预览里没有、但结果里有的行（歌单在预览与导入之间变动过）—— 追加在末尾，不丢结果。
   const known = new Set(mapped.map((row) => row.key));
   const extras: ImportRow[] = [];
-  for (const [key, hit] of [...onlineByKey, ...landingByKey]) {
+  for (const [key, hit] of onlineByKey) {
     if (known.has(key)) continue;
     known.add(key);
     extras.push(rowOf(key, mapped.length + extras.length, trackOf(hit), projectEntry(hit)));
   }
   return [...mapped, ...extras];
-}
-
-/** 平台展示名（供视图模板复用，避免各处自建映射）。 */
-export function platformLabelOf(platform: ImportPlatformId): string {
-  return PLATFORM_LABELS[platform];
 }

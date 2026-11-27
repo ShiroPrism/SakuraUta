@@ -215,7 +215,7 @@ class UnknownPosWithReadingAnalyzer implements NlpAnalyzer {
 test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零缓存', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     assert.ok(tokenCount(dbPath, JA_LINE) > 0, '日语正文行必须有 token');
     assert.ok(tokenCount(dbPath, MIXED_LINE) > 0, '含假名的日拉混排行按 ja 生成 token');
@@ -240,12 +240,12 @@ test('阶段一：只有 ja 行生成临时 token，非日语行零 token / 零�
 test('enrich：引擎可用时写 ja / ko / zh / en 真实 token，符号不写', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new LangAwareAnalyzer();
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer,
       zhDictKind: 'cc-cedict',
       availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
@@ -271,12 +271,12 @@ test('enrich：引擎可用时写 ja / ko / zh / en 真实 token，符号不写'
 test('enrich：只有 ja 可用时，zh / ko 行不进入分析器、零 token', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new LangAwareAnalyzer();
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer,
       availableLanguages: new Set<LanguageCode>(['ja'])
     }).enrichTokens();
@@ -296,12 +296,12 @@ test('enrich：只有 ja 可用时，zh / ko 行不进入分析器、零 token',
 test('enrich：中韩行只拿到兜底 token 时跳过，不写缓存、不写 token', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new UnknownPosAnalyzer();
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer,
       zhDictKind: 'cc-cedict',
       availableLanguages: new Set<LanguageCode>(['zh'])
@@ -319,12 +319,12 @@ test('enrich：中韩行只拿到兜底 token 时跳过，不写缓存、不写 
 test('enrich：英语行只拿到兜底 token 时同样跳过，不让 unknown 污染索引', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     const analyzer = new UnknownPosAnalyzer();
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer,
       availableLanguages: new Set<LanguageCode>(['en'])
     }).enrichTokens();
@@ -345,11 +345,11 @@ test('enrich：英语行只拿到兜底 token 时同样跳过，不让 unknown �
 test('enrich：POS unknown 但有读音的真实中文 token 仍写入（cc-cedict 常见）', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new UnknownPosWithReadingAnalyzer(),
       zhDictKind: 'cc-cedict',
       availableLanguages: new Set<LanguageCode>(['zh'])
@@ -366,12 +366,12 @@ test('enrich：POS unknown 但有读音的真实中文 token 仍写入（cc-cedi
 test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     const ccAnalyzer = new LangAwareAnalyzer('C');
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: ccAnalyzer,
       zhDictKind: 'cc-cedict',
       availableLanguages: new Set<LanguageCode>(['zh'])
@@ -383,7 +383,7 @@ test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () 
     const jiebaAnalyzer = new LangAwareAnalyzer('J');
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: jiebaAnalyzer,
       zhDictKind: 'jieba',
       availableLanguages: new Set<LanguageCode>(['zh'])
@@ -400,10 +400,10 @@ test('缓存键隔离：cc-cedict 与 jieba 不共用中文行缓存', async () 
 test('英语缓存键使用独立 engine id，不借用日语词典 id', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new LangAwareAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['en'])
     }).enrichTokens();
@@ -421,7 +421,7 @@ test('英语缓存键使用独立 engine id，不借用日语词典 id', async (
 test('upsert 写入口接受 ja / ko / zh / en，拒绝未知语种', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
+    const indexer = new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() });
     const records: IndexRecord[] = [
       { songId: 'manual', lineIndex: 0, time: 1, base: '', surface: '', rawText: 'manual line' },
       {
@@ -510,7 +510,7 @@ test('upsert 写入口接受 ja / ko / zh / en，拒绝未知语种', async () =
 test('远程投影：阶段一仍只给 ja 行临时 token，中韩由 enrich 补齐', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
+    const indexer = new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() });
     const songId = await indexer.upsertRemoteTrack({
       provider: 'netease',
       externalId: 'nlp-policy-remote',
@@ -530,7 +530,7 @@ test('远程投影：阶段一仍只给 ja 行临时 token，中韩由 enrich �
 test('rebuild：阶段一仍只生成 ja 临时 token，未命中的 ko / en 不会伪造 token', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    const indexer = new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
+    const indexer = new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() });
     await indexer.index();
     withDb(dbPath, (db) => {
       db.prepare('INSERT INTO line_token_cache (text_key, tokens_json, updated_at) VALUES (?, ?, ?)').run(
@@ -540,7 +540,7 @@ test('rebuild：阶段一仍只生成 ja 临时 token，未命中的 ko / en 不
       );
     });
 
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).rebuild();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).rebuild();
 
     assert.ok(tokenCount(dbPath, JA_LINE) > 0, 'rebuild 后 ja 正文仍有临时 token');
     assert.ok(tokenCount(dbPath, HAN_JA_LINE) > 0, 'rebuild 后纯汉字日语行仍走 ja');
@@ -556,12 +556,12 @@ test('rebuild：阶段一仍只生成 ja 临时 token，未命中的 ko / en 不
 test('rebuild：阶段一从缓存恢复 zh / ko / en 的真实 token（不依赖 enrich 重跑）', async () => {
   const { dir, dbPath } = await makeFixture();
   try {
-    await new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() }).index();
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
     // 先让 enrich 产出真实 zh / ko / en token 并写缓存。
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new LangAwareAnalyzer(),
       zhDictKind: 'cc-cedict',
       availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
@@ -575,7 +575,7 @@ test('rebuild：阶段一从缓存恢复 zh / ko / en 的真实 token（不依�
     // rebuild 只跑阶段一：必须从缓存恢复中韩 token，而不是把它们丢掉等 enrich。
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       zhDictKind: 'cc-cedict'
     }).rebuild();

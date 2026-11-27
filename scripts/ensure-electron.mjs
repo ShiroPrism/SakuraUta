@@ -4,8 +4,9 @@
  * 检查 Electron 二进制文件是否存在，若缺失则重新下载。
  * 在 dev:desktop 启动前自动运行，避免手动干预。
  */
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -30,7 +31,6 @@ function findElectronPkg() {
       try {
         const store = join(root, 'node_modules', '.pnpm');
         if (!existsSync(store)) return [];
-        const { readdirSync } = require('node:fs');
         return readdirSync(store)
           .filter((d) => d.startsWith('electron@'))
           .map((d) => join(store, d, 'node_modules', 'electron'));
@@ -44,9 +44,6 @@ function findElectronPkg() {
   }
   return null;
 }
-
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
 
 let electronPkgPath = findElectronPkg();
 

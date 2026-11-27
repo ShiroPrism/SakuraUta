@@ -188,13 +188,6 @@ export interface ResolvedTrackSource {
  */
 export type SourceChannel = 'platform' | 'gdstudio' | 'netease-session';
 
-/** `SourceChannel` 的用户可读名（UI 标注实际取源来源）。 */
-export const SOURCE_CHANNEL_LABELS: Record<SourceChannel, string> = {
-  platform: '平台官方',
-  gdstudio: 'GD音乐台',
-  'netease-session': '账号登录态'
-};
-
 /**
  * 登录态取源的结果（`session-source.ts` 产出；六类区分的内部形状）。
  *

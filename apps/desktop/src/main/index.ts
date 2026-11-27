@@ -7,13 +7,7 @@ import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
 import { disposeYoutubeSandbox } from './services/youtubeSandbox.js';
 import { startInProcessApiServer } from './server/apiServer.js';
-import {
-  createMainWindow,
-  createMenu,
-  getDevRendererUrl,
-  getMainWindow,
-  registerWindowControlHandlers
-} from './windows/mainWindow.js';
+import { createMainWindow, createMenu, getMainWindow, registerWindowControlHandlers } from './windows/mainWindow.js';
 
 // Test-only isolation. Agent smoke tests must not collide with a developer
 // instance's single-instance lock or write into the real userData directory.
@@ -239,11 +233,6 @@ function registerMainProcess(): void {
   // 曲库与 Anki 相关业务（search / word-stats / resolve-audio-path / library-revision / anki/cards）
   // **全部走 HTTP**：renderer 的 `utils/apiClient.ts` 是唯一传输入口（ADR-0038 决策 3）。IPC 只保留
   // 原生面（对话框 / 窗口控制）与事件推送（`library-index-updated`）—— 见上方 onLibraryUpdated。
-
-  ipcMain.handle('get-app-info', () => ({
-    version: app.getVersion(),
-    isDev: Boolean(getDevRendererUrl())
-  }));
 
   ipcMain.handle('pick-library-directory', () =>
     pickPath({

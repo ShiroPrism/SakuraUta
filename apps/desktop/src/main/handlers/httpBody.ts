@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'node:http';
 
+export const DEFAULT_MAX_JSON_BODY_BYTES = 8 * 1024 * 1024;
+
 /**
  * 请求体超出 `parseJsonBody` 的 `maxBytes` 上限时抛出。
  *
@@ -16,19 +18,19 @@ export class PayloadTooLargeError extends Error {
 /**
  * 读取并解析 JSON 请求体。
  *
- * 原先 `settingsHandlers.ts` 与 `dictionaryHandlers.ts` 各有一份逐字相同的实现，
- * 本模块是那两份的合并（行为不变：空体返回 `{}`，非法 JSON 抛 `SyntaxError`）。
- *
- * @param maxBytes 可选的体积上限；未传时不做限制（保持既有调用方行为不变）。
+ * @param maxBytes 体积上限，默认 8 MB。
  */
-export async function parseJsonBody(req: IncomingMessage, maxBytes?: number): Promise<Record<string, unknown>> {
+export async function parseJsonBody(
+  req: IncomingMessage,
+  maxBytes = DEFAULT_MAX_JSON_BODY_BYTES
+): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
   let totalBytes = 0;
 
   for await (const chunk of req) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     totalBytes += buffer.byteLength;
-    if (maxBytes !== undefined && totalBytes > maxBytes) {
+    if (totalBytes > maxBytes) {
       throw new PayloadTooLargeError(maxBytes);
     }
     chunks.push(buffer);
@@ -40,4 +42,21 @@ export async function parseJsonBody(req: IncomingMessage, maxBytes?: number): Pr
   }
 
   return JSON.parse(raw) as Record<string, unknown>;
+}
+
+/**
+ * 读取并解析 JSON 对象请求体；超过上限、非法 JSON 或非纯对象（含数组）返回 `null`。
+ */
+export async function parseJsonObjectBody(
+  req: IncomingMessage,
+  maxBytes = DEFAULT_MAX_JSON_BODY_BYTES
+): Promise<Record<string, unknown> | null> {
+  try {
+    const parsed: unknown = await parseJsonBody(req, maxBytes);
+    return typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
 }

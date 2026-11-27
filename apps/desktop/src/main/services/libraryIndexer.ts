@@ -5,7 +5,8 @@ import { access } from 'node:fs/promises';
 import type { IndexRunSummary, WebDavScanConnection } from '@okashi/indexer';
 import type { WebDavRootUpdateInput } from '@shared/types/webdav.js';
 
-import { closeReadOnlyDbs, clearPathCaches } from './fileResolver.js';
+import { clearPathCaches } from './fileResolver.js';
+import { closeIndexReadDbs } from './indexDb.js';
 import {
   cancelCurrentIndexTask,
   startIndexTask,
@@ -703,7 +704,7 @@ export function launchLibraryRebuildTask(
       await initializeServices();
       // Clear cached paths and DB connections — rebuild may have changed song_state rows.
       clearPathCaches();
-      closeReadOnlyDbs();
+      closeIndexReadDbs();
       await startLibraryWatchers(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
 
       rebuildSucceeded = true;

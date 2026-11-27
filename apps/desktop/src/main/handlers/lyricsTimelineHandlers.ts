@@ -10,7 +10,7 @@ import type {
 } from '@shared/types/lyrics.js';
 
 import { LyricsTimelineServiceError } from '../services/lyricsTimelineErrors.js';
-import { readJsonBody } from './readJsonBody.js';
+import { parseJsonObjectBody } from './httpBody.js';
 
 const MAX_LYRICS_TIMELINE_BODY_BYTES = 64 * 1024;
 const FINGERPRINT_PATTERN = /^sha256:[0-9a-f]{64}$/;
@@ -103,7 +103,7 @@ export async function handleLyricsTimelineRequest(
     return false;
   }
 
-  const body = await readJsonBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
+  const body = await parseJsonObjectBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
   if (!body) {
     writeJson(res, 400, { error: '歌词时间轴请求体无效' });
     return true;
@@ -132,7 +132,7 @@ export async function handleLyricsTimelineUndoRequest(
     return false;
   }
 
-  const body = await readJsonBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
+  const body = await parseJsonObjectBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
   if (!body) {
     writeJson(res, 400, { error: '撤销请求体无效' });
     return true;

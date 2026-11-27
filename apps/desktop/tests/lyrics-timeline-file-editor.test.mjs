@@ -17,7 +17,8 @@ import {
   undoLyricsFile
 } from '../src/main/services/lyricsTimelineFileEditor.ts';
 import { readGrammarSidecar } from '../src/main/services/grammarSidecar.ts';
-import { clearPathCaches, closeReadOnlyDbs } from '../src/main/services/fileResolver.ts';
+import { clearPathCaches } from '../src/main/services/fileResolver.ts';
+import { closeIndexReadDbs } from '../src/main/services/indexDb.ts';
 import { LyricsTimelineServiceError } from '../src/main/services/lyricsTimelineErrors.ts';
 import { LrcTimelineEditError } from '@okashi/lyric-parser';
 
@@ -61,7 +62,7 @@ async function createFixture() {
     originalLrc: lrc,
     originalSidecar: sidecar,
     cleanup: async () => {
-      closeReadOnlyDbs();
+      closeIndexReadDbs();
       clearPathCaches();
       await rm(dir, { recursive: true, force: true });
     }

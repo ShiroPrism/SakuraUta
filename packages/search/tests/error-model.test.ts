@@ -107,7 +107,9 @@ test('零命中仍是正常返回（不是错误）', async () => {
     db.exec(
       'CREATE TABLE lyric_tokens (lyric_id INTEGER, token_index INTEGER, surface TEXT, base_form TEXT, reading TEXT, pos TEXT, lang TEXT);'
     );
-    db.exec('CREATE TABLE song_lyrics (id INTEGER PRIMARY KEY, song_id TEXT, timestamp REAL, original_text TEXT);');
+    db.exec(
+      "CREATE TABLE song_lyrics (id INTEGER PRIMARY KEY, song_id TEXT, timestamp REAL, original_text TEXT, media_kind TEXT NOT NULL DEFAULT 'audio');"
+    );
     db.close();
 
     const service = new SqliteSearchService({ dbPath });

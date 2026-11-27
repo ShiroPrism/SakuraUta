@@ -7,6 +7,7 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 
 import { addNewNote, appendToExistingNote, discoverEggrollsModel } from '../src/main/services/ankiService.ts';
@@ -16,7 +17,7 @@ import { materializeProfileTemplates } from '../src/shared/types/ankiProfile.ts'
 const ANKI_URL = process.env.ANKI_URL || 'http://localhost:8765';
 const EVIDENCE_PATH = process.env.ANKI_E2E_EVIDENCE
   ? path.resolve(process.env.ANKI_E2E_EVIDENCE)
-  : path.resolve('../../.trellis/tasks/11-11-anki-5mdld-correctness/research/e2e-report.json');
+  : path.join(os.tmpdir(), 'sakurauta-anki-e2e-report.json');
 
 async function anki(action, params = {}) {
   const response = await fetch(ANKI_URL, {

@@ -5,7 +5,6 @@ import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
 
-import { LEGACY_ANKI_NOTE_TYPE } from '../src/shared/types/anki.ts';
 import { getBuiltinProfiles } from '../src/main/services/ankiProfileService.ts';
 import { draftProfileFromModel, useAnkiProfileSettings } from '../src/renderer/composables/useAnkiProfileSettings.ts';
 
@@ -111,7 +110,7 @@ test('控制器：profileOptions 列出全部内置 + 自定义，选择内置�
     displayName: 'Second builtin',
     defaultDeck: 'SecondDeck'
   };
-  const modelName = `${LEGACY_ANKI_NOTE_TYPE}.5`;
+  const modelName = 'eggrolls-JLPT10k-v3.5';
   const deckName = ref('');
   const noteType = ref('');
   const controller = useAnkiProfileSettings({
@@ -146,7 +145,7 @@ test('控制器：切换模型命中内置则选中，不命中则生成无 lang
   });
 
   const builtin = getBuiltinProfiles()[0];
-  const builtinModel = `${LEGACY_ANKI_NOTE_TYPE}.5`;
+  const builtinModel = 'eggrolls-JLPT10k-v3.5';
   const controller = useAnkiProfileSettings({
     connectUrl: ref('http://127.0.0.1:8765'),
     deckName: ref(''),

@@ -13,7 +13,6 @@ export {
   extractLrcMediaSource,
   isCreditLine,
   normalizeYoutubeVideoId,
-  parseLrc,
   parseLrcLine,
   parseLrcWithStats,
   type LrcExternalMediaSource,

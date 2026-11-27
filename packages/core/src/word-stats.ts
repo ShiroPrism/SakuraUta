@@ -13,6 +13,9 @@ export const WORD_STATS_SCHEMA_VERSION = 2;
 /** 词频统计的词性筛选键（与 search 的 WordStatsPosFilter 同值域）。 */
 export type WordStatsPosFilter = WordStatsPosKey | 'all';
 
+/** 词频统计排序：曲库/播放队列默认按歌曲数，当前歌曲默认按 token 次数。 */
+export type WordStatsSort = 'songCount' | 'tokenCount';
+
 /** 日语五十音基本假名（46 个）；首字筛选的合法值。 */
 export const WORD_STATS_JA_INITIALS = [
   'あ',

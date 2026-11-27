@@ -1,5 +1,7 @@
 # 架构审计：进程边界 / 数据入口 / 业务通道（2026-09-29）
 
+> **历史结案横幅（2026-11-27）**：本报告记录的 P0/P1/P2 问题已通过 ADR-0038（C0–C6）、ADR-0039（架构收口）及 0.85.0 治理批次全部清偿并由 `pnpm check:architecture` 强制守护；本文仅作历史审计档案保留，现行边界以 `AGENTS.md` 与 `tests/check-architecture.mjs` 为准。
+
 - **性质**：只读架构审计（未运行程序、未改代码）
 - **输入**：`AGENTS.md`（根 / apps/desktop）、`CONTEXT.md`、`docs/adr/0001–0037`、`docs/glossary.md`、`docs/video-naming-*-2026-09-19.md`、`change-log/*`、`.trellis/workflow.md`，以及 `apps/desktop/src/main/**`（25 文件）与 `packages/*/src` 的全部关键路径
 - **前置基线**：ADR-0011（2026-08-08 工程健康审计）的 17 项债务清单与 Phase 0–5 偿还顺序仍有效；本报告引用其编号，并登记 ADR-0011 之后新产生的问题

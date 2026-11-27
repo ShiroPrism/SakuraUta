@@ -38,9 +38,10 @@ fnm use 24
 apps/
   desktop/        Electron + Vue 桌面壳（唯一的产品运行环境）
 packages/
-  core/           领域模型、共享类型与跨进程契约（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）
+  core/           领域模型、共享类型与跨进程契约（路径解析 / 词性口径 / 歌词文字判定）
   nlp/            多语言 NLP：分词、语种路由、UPOS / 屈折 lemma、注音、罗马音、词形扩展、分词词典目录与安装
   lyric-parser/   LRC 解析与字幕解析
+  music-import/   外部歌单解析、换源、歌词获取与下载编排
   indexer/        扫描、建库、增量索引（桌面端 worker 与 CLI 共用）
   search/         SQLite 查询与结果组织（失败抛 SearchQueryError，不吞成空结果）
   tts/            TTS 引擎适配（VOICEVOX / edge-tts、缓存）
@@ -62,19 +63,7 @@ pnpm dev:cli -- search 食べる    # 冒烟验证
 
 ## 开发模式
 
-### 浏览器调试模式（推荐日常开发）
-
-在浏览器中运行，热重载方便（**开发辅助环境，不是产品运行目标** —— 没有 preload，因此没有 `window.okashi`：原生对话框、窗口控制与事件推送都不可用）：
-
-```bash
-pnpm dev:desktop:browser
-```
-
-访问 http://localhost:5173；后端 API 是同一个进程内 HTTP 服务，绑在 `127.0.0.1:3001`。
-
-### Electron 桌面模式
-
-启动完整桌面应用：
+Electron 桌面壳是唯一的开发与产品运行环境，启动完整桌面应用：
 
 ```bash
 pnpm dev:desktop
@@ -85,8 +74,7 @@ pnpm dev:desktop
 ### 遇到端口冲突时
 
 ```bash
-pnpm dev:desktop:clean          # Electron 模式，启动前清理 3001 端口
-pnpm dev:desktop:browser:clean  # 浏览器模式，启动前清理 3001 端口
+pnpm dev:desktop:clean          # 启动前清理 3001 端口
 ```
 
 ## 构建与发布
@@ -126,14 +114,11 @@ pnpm dev:cli -- search 食べる    # 搜索
 
 ```bash
 pnpm typecheck                   # 对所有 packages/* 与 apps/* 类型检查
-pnpm test                        # 对所有 packages/* 运行测试
+pnpm test                        # 对所有 packages/* 与 apps/desktop 运行测试
 pnpm check:architecture          # 架构边界门禁（改任何东西都跑）
-pnpm check:renderer              # 桌面端 renderer 侧测试（含 apiClient 错误契约）
+pnpm check:renderer              # 桌面端 renderer/main 单测（含 apiClient 错误契约）
 pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；dev 实例在跑时加 `-- --cdp`
 ```
-
-> JMDict 转换脚本曾在此处记载，但它**已不存在于任何 `package.json`**；
-> `data/jmdict-eng-3.6.2.db` 与 `resource/` 下的产物是既成资产，不需要本地重转。
 
 ## 环境变量
 
@@ -143,7 +128,6 @@ pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；
 |------|--------|------|
 | `OKASHI_AUDIO_DIR` | `data/library` | 音频文件目录 |
 | `OKASHI_LYRICS_DIR` | 同 `OKASHI_AUDIO_DIR` | LRC 歌词目录 |
-| `OKASHI_LIBRARY_DIR` | — | `OKASHI_AUDIO_DIR` 的兼容别名 |
 | `OKASHI_VIDEO_DIR` | — | 本地视频目录（多值按平台分隔符切分；缺省 = 不扫视频） |
 | `OKASHI_SUBTITLE_DIR` | — | 独立字幕目录（缺省为空；视频同目录字幕仍作为兜底） |
 | `OKASHI_DB_PATH` | `data/okashi.sqlite` | SQLite 数据库路径 |
@@ -153,13 +137,13 @@ pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；
 
 ## 注意事项
 
-- **改索引库的列名 / 表名不需要重建** —— 改名由自愈迁移完成，收敛点只有桌面端 `main/services/indexDb.ts` 一处（ADR-0030）。**改索引 / 分词口径 / schema 结构**才需要重建：桌面端入口是设置 → 词典卡片底部的重建入口，CLI `pnpm dev:cli -- rebuild` 同源可用。日常新增 / 删除扫描根走媒体库的「保存并索引」，不再触发全量重建。
-- 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state`，旧版数据库不兼容。
+- **改索引 / 分词口径 / schema 结构需要重建**：零历史兼容基线（indexer DDL 一步建表，不在运行期做旧库列迁移）。桌面端入口是「设置 → 分词词典」底部的重建入口，CLI `pnpm dev:cli -- rebuild` 同源可用。日常新增 / 删除扫描根走媒体库的「保存并索引」，不再触发全量重建。
+- 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state` + `song_subtitles`（以及词频统计与远程曲目表），旧版不兼容库直接重建。
 - 搜索有两种模式：**词汇搜索**查 `lyric_tokens`（日语按词典形 / 读音，英语按屈折 lemma；中韩索引 token 只服务该模式）；**原文搜索**直接对 `song_lyrics.original_text` 做字面连续匹配，覆盖所有语言与字幕正文，不依赖 NLP。
-- 英语歌词支持语言学 token、Universal POS、屈折 lemma 与点击词典；英语行与词卡暂不提供 TTS / Anki，日语既有学习能力不变，中韩仍只服务词汇搜索。改英语分词口径后需要一次全库重建。
+- 官方完整学习能力覆盖**日语（`ja`）与英语（`en`）**（均支持分词、词形信息、词卡详情、释义词典、TTS、Anki 与词频统计；英语走内置 UPOS / 屈折 lemma，不依赖外置分词词典）；中文与韩语词典仍仅服务词汇搜索。改分词口径后需要一次全库重建（ADR-0063 / ADR-0064）。
 - 搜索结果按歌曲分组，每首歌包含 `hits[]` 行，默认不截断结果数量。
-- 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径或 schema 变更时需要。
-- `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Electron 与浏览器联调模式共用同一份产物，无需按 ABI 重编译。注意浏览器联调模式是**开发辅助环境、不是第二个产品形态**（见根 `AGENTS.md` §核心边界）。
+- 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径、切换词典或 schema 变更时需要。
+- `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Node 与 Electron 共用同一份产物，无需按 ABI 重编译。Electron 桌面壳是唯一的开发与产品运行环境（见根 `AGENTS.md` §核心边界与 `docs/glossary.md` §架构边界与协作）。
 
 ## 文档索引
 

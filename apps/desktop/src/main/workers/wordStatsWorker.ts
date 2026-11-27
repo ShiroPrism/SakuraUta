@@ -43,7 +43,7 @@ function ensureDb(dbPath: string): Database.Database {
   }
 
   closeDb();
-  const opened = openIndexReadOnce(dbPath, { migrateSchema: false });
+  const opened = openIndexReadOnce(dbPath);
   db = opened;
   currentDbPath = dbPath;
   return opened;

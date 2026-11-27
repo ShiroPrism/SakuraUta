@@ -5,8 +5,8 @@
  * 下载到 data/dicts/lindera-<name>/（版本 pin + sha256）。
  */
 
-import { accessSync } from 'node:fs';
 import path from 'node:path';
+import { resolveWorkspaceRootSync } from '@okashi/core/workspace-settings';
 
 export interface DictPaths {
   dictDir: string;
@@ -14,41 +14,6 @@ export interface DictPaths {
   koDic: string;
   ccCedict: string;
   userDictDir: string;
-}
-
-function exists(filePath: string): boolean {
-  try {
-    accessSync(filePath);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * 从 startDir 向上寻找 pnpm-workspace.yaml（与 packages/cli 的
- * findWorkspaceRoot 同策略），找到则返回该目录。
- */
-function findWorkspaceRoot(startDir: string): string | null {
-  let current = startDir;
-  for (;;) {
-    if (exists(path.join(current, 'pnpm-workspace.yaml'))) {
-      return current;
-    }
-    const parent = path.dirname(current);
-    if (parent === current) {
-      return null;
-    }
-    current = parent;
-  }
-}
-
-function configuredWorkspaceRoot(startDir: string): string {
-  const configuredRoot = process.env.OKASHI_APP_ROOT?.trim();
-  if (configuredRoot) {
-    return path.resolve(configuredRoot);
-  }
-  return findWorkspaceRoot(startDir) ?? startDir;
 }
 
 /**
@@ -62,7 +27,7 @@ export function resolveDictDir(startDir: string = process.cwd()): string {
   if (process.env.OKASHI_DICT_DIR) {
     return path.resolve(process.env.OKASHI_DICT_DIR);
   }
-  return path.join(configuredWorkspaceRoot(startDir), 'data', 'dicts');
+  return path.join(resolveWorkspaceRootSync(startDir), 'data', 'dicts');
 }
 
 /**
@@ -77,12 +42,12 @@ export function resolveAssetsDir(startDir: string = process.cwd()): string {
   if (configuredAssetsDir) {
     return path.resolve(configuredAssetsDir);
   }
-  return path.join(configuredWorkspaceRoot(startDir), 'assets');
+  return path.join(resolveWorkspaceRootSync(startDir), 'assets');
 }
 
 export function resolveDictPaths(startDir?: string): DictPaths {
   const dictDir = resolveDictDir(startDir);
-  const repoRoot = configuredWorkspaceRoot(startDir ?? process.cwd());
+  const repoRoot = resolveWorkspaceRootSync(startDir ?? process.cwd());
   return {
     dictDir,
     ipadic: path.join(dictDir, 'lindera-ipadic'),

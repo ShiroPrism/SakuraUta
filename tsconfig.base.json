@@ -9,6 +9,7 @@
       "@okashi/core/workspace-settings": ["packages/core/src/workspace-settings.ts"],
       "@okashi/nlp": ["packages/nlp/src/index.ts"],
       "@okashi/lyric-parser": ["packages/lyric-parser/src/index.ts"],
+      "@okashi/music-import": ["packages/music-import/src/index.ts"],
       "@okashi/indexer": ["packages/indexer/src/index.ts"],
       "@okashi/search": ["packages/search/src/index.ts"],
       "@okashi/tts": ["packages/tts/src/index.ts"],

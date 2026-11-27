@@ -33,10 +33,6 @@ export function getAnalyzer(): WorkerAnalyzer | null {
   return analyzer;
 }
 
-export function getSearchService(): SqliteSearchService | null {
-  return searchService;
-}
-
 export function getCurrentDbPath(): string {
   return currentDbPath;
 }
@@ -139,10 +135,6 @@ function resolveLocalAudioSourceMap(dbPath: string, songIds: string[]): Map<stri
   let db;
   try {
     db = openIndexReadOnce(dbPath);
-    const cols = db.prepare('PRAGMA table_info(song_state);').all() as Array<{ name: string }>;
-    if (!cols.some((col) => col.name === 'source_id')) {
-      return result;
-    }
     const placeholders = songIds.map(() => '?').join(', ');
     const rows = db
       .prepare(`SELECT song_id, source_id FROM song_state WHERE song_id IN (${placeholders})`)

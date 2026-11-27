@@ -21,7 +21,7 @@ Renderer (Vue + Vite，dev server :5173)
 
 构建由 `electron.vite.config.ts` 统一编排（ADR-0006），产物输出到 `out/`：
 
-- `out/main/main.js`（主进程）+ `out/main/indexWorker.js`（索引 worker）+ `out/main/dictionaryImportWorker.js`（词典导入 worker）
+- `out/main/`（5 个入口）：`main.js`（主进程）、`indexWorker.js`（索引 worker）、`wordStatsWorker.js`（词频 worker）、`edgeTtsWorker.js`（Edge TTS worker）、`dictionaryImportWorker.js`（词典导入 worker）
 - `out/preload/preload.cjs`（沙箱 preload，必须 CJS）
 - `out/renderer/`（Vue 前端）
 
@@ -36,14 +36,14 @@ Node 与 Electron ABI 通用，**无需 electron-rebuild**（ADR-0005）。
 - `src/main/handlers/`：transport 层（解析 / 校验 / 状态码）；`src/main/usecases/`：含规则的用例
 - `src/main/services/indexDb.ts`：索引库唯一连接入口（ADR-0038 决策 2）
 - `src/main/workers/indexWorker.ts` + `src/main/services/indexTaskRunner.ts`：索引族执行体与任务句柄（ADR-0038 决策 1/5）
-- `src/preload/preload.ts`：`window.okashi` 桥接（仅文件对话框 / 窗口控制 / 事件）
+- `src/preload/preload.ts`：`window.okashi` 桥接（仅文件对话框 / 窗口控制 / 事件，共 13 个成员）
 - `src/renderer/utils/apiClient.ts`：renderer 唯一业务传输入口（ADR-0038 决策 3）
 - `src/renderer/App.vue`：组合根（装配 composable + 模板绑定 + 挂载引导，ADR-0022）
 - `src/renderer/composables/`：状态与规则所在（含 App shell 模块：导航、外观、偏好、队列、浮层开关、派生数据刷新）
 - `src/renderer/composables/useViewBindings.ts`：RouterView 的 props/事件投影表（ADR-0021/0022）
 - `src/renderer/env.d.ts`：Renderer API 类型声明
 
-`vite.config.ts` 仅复用 `electron.vite.config.ts` 的 renderer 段，供纯浏览器联调使用 —— 那是**开发辅助环境，不是产品运行目标**（无 preload ⇒ 无 `window.okashi` ⇒ 原生对话框 / 窗口控制 / 事件推送都不可用）。产品运行环境只有 Electron 桌面壳；不要为浏览器联调维护第二条业务路径（见根 `AGENTS.md` §核心边界与 `docs/glossary.md` §架构边界与协作）。
+Electron 桌面壳是唯一的开发与产品运行环境（见根 `AGENTS.md` §核心边界与 `docs/glossary.md` §架构边界与协作）。
 
 ## 运行方式
 
@@ -52,12 +52,6 @@ Node 与 Electron ABI 通用，**无需 electron-rebuild**（ADR-0005）。
 ```bash
 pnpm dev:cli -- rebuild
 pnpm dev:desktop
-```
-
-仅浏览器联调（**开发辅助环境**，非产品运行目标）：
-
-```bash
-pnpm dev:desktop:browser
 ```
 
 构建：

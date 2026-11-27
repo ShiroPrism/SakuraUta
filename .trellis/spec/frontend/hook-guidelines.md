@@ -26,7 +26,7 @@ Every composable accepts a typed options object and returns a flat object of ref
 
 ```ts
 import { ref, computed, type Ref } from 'vue';
-import type { GroupedSearchResult, SearchQueryMeta } from '../../types/search.js';
+import type { GroupedSearchResult, SearchQueryMeta } from '@shared/types/search.js';
 
 interface UseSearchOptions {
   isSearchLocked: Ref<boolean>;

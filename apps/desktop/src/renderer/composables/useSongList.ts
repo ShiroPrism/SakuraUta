@@ -1,5 +1,5 @@
 import { ref, computed, onMounted } from 'vue';
-import type { SongAudioSourceKind } from '@okashi/core';
+import { parseSongIdFallback, type SongAudioSourceKind } from '@okashi/core';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import type { RemoteRowAudioState } from '../utils/remotePlaylistDisplay.js';
 
@@ -70,17 +70,7 @@ interface SongListItem {
 
 // Parse basic info from songId (format: "Artist - Title")
 function parseSongId(songId: string): { title: string; artist: string } {
-  const parts = songId.split(' - ');
-  if (parts.length >= 2) {
-    return {
-      artist: parts[0] || 'Unknown Artist',
-      title: parts.slice(1).join(' - ')
-    };
-  }
-  return {
-    artist: 'Unknown Artist',
-    title: songId
-  };
+  return parseSongIdFallback(songId);
 }
 
 export function useSongList() {
@@ -100,13 +90,9 @@ export function useSongList() {
     error.value = '';
 
     try {
-      const data = await apiGet<{ songs: SongListItem[]; roots?: unknown }>('/api/songs', '加载歌曲列表');
+      const data = await apiGet<{ songs: SongListItem[]; roots: string[] }>('/api/songs', '加载歌曲列表');
 
-      // 逐字段的存在性兜底（design.md §8）：旧主进程不返回 `roots` / `relativeDir` 时，
-      // 全部歌曲落进「未归属」平铺节点 —— 界面退化成一条平铺列表，不崩、不空。
-      roots.value = Array.isArray(data.roots)
-        ? data.roots.filter((root): root is string => typeof root === 'string')
-        : [];
+      roots.value = data.roots;
       songs.value = data.songs.map((item) => {
         const fallback = parseSongId(item.songId);
         return {
@@ -119,9 +105,9 @@ export function useSongList() {
           fileSize: Number(item.fileSize ?? 0),
           modifiedAt: Number(item.modifiedAt ?? 0),
           duration: Number(item.duration ?? 0),
-          rootPath: typeof item.rootPath === 'string' ? item.rootPath : null,
-          relativeDir: typeof item.relativeDir === 'string' ? item.relativeDir : null,
-          dirPath: typeof item.dirPath === 'string' ? item.dirPath : ''
+          rootPath: item.rootPath ?? null,
+          relativeDir: item.relativeDir ?? null,
+          dirPath: item.dirPath ?? ''
         };
       });
     } catch (err) {

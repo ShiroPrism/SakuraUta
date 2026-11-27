@@ -78,48 +78,6 @@ function withTempDb(run: (service: SqliteSearchService) => Promise<void>): Promi
   })();
 }
 
-function withLegacyTempDb(run: (service: SqliteSearchService) => Promise<void>): Promise<void> {
-  const dir = mkdtempSync(path.join(os.tmpdir(), 'okashi-media-filter-legacy-'));
-  const dbPath = path.join(dir, 'search.sqlite');
-  const db = new Database(dbPath);
-  db.exec(`
-    CREATE TABLE song_lyrics (
-      id INTEGER PRIMARY KEY,
-      song_id TEXT NOT NULL,
-      timestamp REAL NOT NULL,
-      original_text TEXT NOT NULL
-    );
-    CREATE TABLE lyric_tokens (
-      lyric_id INTEGER NOT NULL,
-      token_index INTEGER NOT NULL,
-      surface TEXT NOT NULL,
-      reading TEXT,
-      base_form TEXT NOT NULL,
-      pos TEXT,
-      lang TEXT NOT NULL DEFAULT 'ja',
-      PRIMARY KEY (lyric_id, token_index)
-    );
-  `);
-  db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)').run(
-    1,
-    'legacy-audio',
-    1,
-    '壊す'
-  );
-  db.prepare(
-    'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  ).run(1, 0, '壊す', 'こわす', '壊す', '動詞-自立', 'ja');
-  db.close();
-
-  return (async () => {
-    try {
-      await run(new SqliteSearchService({ dbPath }));
-    } finally {
-      rmSync(dir, { recursive: true, force: true });
-    }
-  })();
-}
-
 test('searchAny：mediaKind 只返回音频或视频，缺省混排', async () => {
   await withTempDb(async (service) => {
     const all = await service.searchAny(['壊す']);
@@ -198,23 +156,5 @@ test('searchRaw / searchRawPage：原文搜索同样按媒体筛选，matches �
     assert.equal(videoPage.totalHits, 2);
     assert.equal(videoPage.totalGroups, 1);
     assert.equal(videoPage.hasMore, false);
-  });
-});
-
-test('旧库缺 media_kind：音频筛选可用，视频筛选零结果且不抛 SQL 错误', async () => {
-  await withLegacyTempDb(async (service) => {
-    const audio = await service.searchAny(['壊す'], { mediaKind: 'audio' });
-    assert.equal(audio.length, 1);
-    assert.equal(audio[0].mediaKind, 'audio');
-
-    const video = await service.searchAny(['壊す'], { mediaKind: 'video' });
-    assert.deepEqual(video, []);
-
-    const rawAudio = await service.searchRaw('壊', { mediaKind: 'audio' });
-    assert.equal(rawAudio.length, 1);
-
-    const rawVideo = await service.searchRawPage('壊', { mediaKind: 'video' });
-    assert.equal(rawVideo.totalHits, 0);
-    assert.deepEqual(rawVideo.hits, []);
   });
 });

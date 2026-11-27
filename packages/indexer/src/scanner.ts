@@ -139,9 +139,7 @@ export class DriveCircuit {
 }
 
 export type ScanOptions =
-  | string
-  | { audioDir: string; lyricsDir: string }
-  | { audioDirs: string[]; lyricsDirs: string[]; videoDirs?: string[]; subtitleDirs?: string[] };
+  string | { audioDirs: string[]; lyricsDirs: string[]; videoDirs?: string[]; subtitleDirs?: string[] };
 
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
 const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4']);
@@ -216,15 +214,12 @@ export function normalizeScanArgs(args: ScanOptions): {
   if (typeof args === 'string') {
     return { audioDirs: [args], lyricsDirs: [args], videoDirs: [], subtitleDirs: [] };
   }
-  if ('audioDirs' in args) {
-    return {
-      audioDirs: args.audioDirs.length > 0 ? args.audioDirs : ['.'],
-      lyricsDirs: args.lyricsDirs.length > 0 ? args.lyricsDirs : ['.'],
-      videoDirs: (args.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0),
-      subtitleDirs: (args.subtitleDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0)
-    };
-  }
-  return { audioDirs: [args.audioDir], lyricsDirs: [args.lyricsDir], videoDirs: [], subtitleDirs: [] };
+  return {
+    audioDirs: args.audioDirs.length > 0 ? args.audioDirs : ['.'],
+    lyricsDirs: args.lyricsDirs.length > 0 ? args.lyricsDirs : ['.'],
+    videoDirs: (args.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0),
+    subtitleDirs: (args.subtitleDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0)
+  };
 }
 
 function segmentLanguageCodes(token: string): string[] | null {

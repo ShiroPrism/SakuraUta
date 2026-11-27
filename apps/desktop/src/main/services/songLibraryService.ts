@@ -5,6 +5,7 @@ import {
   JAPANESE_READING_LANGUAGE,
   isExternalAudioSourceId,
   isRemoteSongId,
+  parseSongIdFallback,
   type SongAudioSourceKind
 } from '@okashi/core';
 import {
@@ -280,19 +281,7 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
   let db: Database.Database | undefined;
   try {
     db = openIndexReadOnce(currentDbPath);
-    const columns = new Set(
-      (db.prepare('PRAGMA table_info(song_state)').all() as Array<{ name: string }>).map((c) => c.name)
-    );
-    // 曲库列表**只收音频**（父任务 design.md 的 Out：视频不进曲库列表 / 歌单 / 最近播放）。
-    // 视频条目的 `songId` 带 `video:` 前缀、`media_path` 存的是视频文件，混进来会让标题
-    // fallback 带前缀、点播放 404（`resolveAudioPath` 已排除视频）。
-    // `media_kind` 是后加列：旧库缺列时退回旧查询（那时不可能有视频条目）。
-    const mediaKindFilter = columns.has('media_kind') ? "WHERE media_kind = 'audio'" : '';
-    // 列表序 = **首次入库顺序**（「默认排序」的排序键，ADR-0042 之外的 0.43.0）：
-    // renderer 的「默认排序」不再本地排序，直接沿用这里的顺序 —— 所以后端必须按 `first_seen_at` 升序返回。
-    // `first_seen_at` 是后加列：旧库未跑过索引写入（未补列）时退回 `song_id`（路径序），行为不崩；
-    // 补列与旧行回填由 indexer 的 `ensureSchema` 负责（读路径永不写库）。
-    const orderBy = columns.has('first_seen_at') ? 'first_seen_at ASC, song_id ASC' : 'song_id ASC';
+    // 曲库列表只收音频（视频不进曲库列表 / 歌单 / 最近播放）；列表序为首次入库顺序。
     const rows = db
       .prepare(
         `
@@ -300,17 +289,17 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
             song_id,
             text_path,
             media_path,
-            ${columns.has('source_id') ? 'source_id' : 'NULL AS source_id'},
-            ${columns.has('file_size_bytes') ? 'file_size_bytes' : '0'} AS file_size_bytes,
-            ${columns.has('modified_at_ms') ? 'modified_at_ms' : '0'} AS modified_at_ms,
-            ${columns.has('duration_sec') ? 'duration_sec' : '0'} AS duration_sec,
+            source_id,
+            file_size_bytes,
+            modified_at_ms,
+            duration_sec,
             meta_title,
             meta_artist,
             meta_album,
             meta_has_cover
           FROM song_state
-          ${mediaKindFilter}
-          ORDER BY ${orderBy}
+          WHERE media_kind = 'audio'
+          ORDER BY first_seen_at ASC, song_id ASC
         `
       )
       .all() as SongStateRow[];
@@ -402,24 +391,6 @@ interface SongStateRow {
   meta_artist?: string | null;
   meta_album?: string | null;
   meta_has_cover?: number | null;
-}
-
-/**
- * 从 songId 解析「Artist - Title」回退（无内嵌标签的文件全靠它展示）。
- *
- * 2026-10-03：先取 **basename** 再解析 —— songId 可含目录（外部歌单导入的
- * `导入/<平台> - <歌单名>/…`、用户自建的专辑目录），目录前缀不该被吃进 artist/title
- * （实测症状：artist=`导入/网易云`、title=`歌单名/歌手 - 标题`）。
- * basename 不含分隔符时保持旧行为（整串解析），不改变「目录里带分隔符」的既有形态。
- */
-function parseSongIdFallback(songId: string): Pick<SongMetadata, 'title' | 'artist'> {
-  const base = songId.split('/').pop() ?? songId;
-  const source = base.includes(' - ') ? base : songId;
-  const parts = source.split(' - ');
-  return {
-    artist: parts[0] || 'Unknown Artist',
-    title: parts.slice(1).join(' - ') || source
-  };
 }
 
 // 读路径自愈点已收敛到唯一入口（ADR-0038 决策 2 / 审计 A-07）：

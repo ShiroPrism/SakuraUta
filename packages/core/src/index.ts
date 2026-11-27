@@ -135,20 +135,12 @@ export {
   type WordStatsEnInitial,
   type WordStatsInitial,
   type WordStatsJaInitial,
-  type WordStatsPosFilter
+  type WordStatsPosFilter,
+  type WordStatsSort
 } from './word-stats.js';
 
-// 索引库 schema 标识符的迁移（ADR-0030 §3）：跨进程共享的持久化契约，单点实现
-export {
-  LEGACY_SUBTITLE_TABLE,
-  SONG_STATE_RENAMES,
-  SUBTITLE_RENAMES,
-  SUBTITLE_TABLE,
-  migrateIndexSchemaIdentifiers,
-  type SchemaMigrationDb,
-  type SchemaMigrationReport,
-  type SchemaRenamePair
-} from './schema-migration.js';
+// songId 兜底展示解析（浏览器安全单一实现）
+export { parseSongIdFallback, type ParseSongIdFallbackOptions } from './song-id.js';
 
 /**
  * 媒体类型的**取值集合**（ADR-0027 / ADR-0030 N8）：唯一的真源。

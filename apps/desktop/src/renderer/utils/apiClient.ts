@@ -114,10 +114,6 @@ export function apiPost<T>(path: string, label: string, body?: unknown): Promise
   return request<T>(path, label, sendInit('POST', body));
 }
 
-export function apiPut<T>(path: string, label: string, body?: unknown): Promise<T> {
-  return request<T>(path, label, sendInit('PUT', body));
-}
-
 export function apiDelete<T>(path: string, label: string): Promise<T> {
   return request<T>(path, label, sendInit('DELETE'));
 }

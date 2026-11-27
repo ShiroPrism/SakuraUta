@@ -15,11 +15,12 @@
 ## 包职责
 
 - `cli`：开发 / 运维 / CI 入口；命令编排；读 `data/settings.json`（与桌面端同源，ADR-0038 决策 6）。
-- `core`：领域模型、共享类型与**跨进程契约**（改名清单 / 路径解析 / 词性口径 / 歌词文字判定）；两个进程都要遵守的规则只放这里。⚠️ `pos-taxonomy` 的 `isContentPos`（包含式，词频口径）与 `isRecallContentPos`（排除式，召回口径）**不得合并**（ADR-0039 决策 6）。⚠️ 根入口必须浏览器安全；Node 专用契约走 `@okashi/core/workspace-settings`，不得从根入口 re-export。
-- `nlp`：多语言分词 / 英语词形 / 注音 / 罗马音 / 词形扩展 / 分词词典目录与安装 / 召回候选编排（`buildSearchCandidates`，desktop 与 CLI 唯一来源，ADR-0039 决策 5）/ 已安装语言探测。
+- `core`：领域模型、共享类型与**跨进程契约**（路径解析 / 词性口径 / 歌词文字判定 / `songId` 解析）。⚠️ `pos-taxonomy` 的 `isContentPos`（词频，包含式）与 `isRecallContentPos`（召回，排除式）**不得合并**（ADR-0039）。⚠️ 根入口必须浏览器安全；Node 契约走 `@okashi/core/workspace-settings`。
+- `nlp`：多语言分词 / 英语词形 / 注音 / 罗马音 / 词形扩展 / 词典目录与安装 / 召回编排（`buildSearchCandidates`，唯一来源，ADR-0039）/ 已安装语言探测。
 - `lyric-parser`：LRC 与字幕解析、统计。
+- `music-import`：外部歌单解析、换源与导入编排（Node 可独立单测，无 Electron 依赖）。
 - `indexer`：扫描建库、增量更新、状态维护（桌面 worker_thread 与 CLI 共用）。
-- `search`：查询与结果组织；⚠️ 查询失败**必须抛 `SearchQueryError`**，不得吞成「零命中 / 空结果」。
+- `search`：查询与结果组织；⚠️ 查询失败**必须抛 `SearchQueryError`**，不得吞成空结果。
 - `tts` / `dictionary`：外部引擎与词典资产的适配层。
 
 ## 常用命令

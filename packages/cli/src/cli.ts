@@ -1,7 +1,11 @@
 import path from 'node:path';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { hasEnabledWebDavRoots, isWebDavConnection } from '@okashi/core';
-import { resolveWorkspacePaths, type ResolvedWorkspacePaths } from '@okashi/core/workspace-settings';
+import {
+  resolveWorkspacePaths,
+  resolveWorkspaceRootSync,
+  type ResolvedWorkspacePaths
+} from '@okashi/core/workspace-settings';
 import { SqliteIndexer, isIndexWriteLockedError } from '@okashi/indexer';
 import {
   buildSearchCandidates,
@@ -43,20 +47,7 @@ import {
 // 常量单一来源于 @okashi/nlp（SEARCH_CANDIDATE_BUDGET），截断动作留在调用点。
 
 async function findWorkspaceRoot(startDir: string): Promise<string> {
-  let current = startDir;
-  while (true) {
-    const markerPath = path.join(current, 'pnpm-workspace.yaml');
-    try {
-      await access(markerPath);
-      return current;
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) {
-        return startDir;
-      }
-      current = parent;
-    }
-  }
+  return resolveWorkspaceRootSync(startDir);
 }
 
 /**
@@ -227,7 +218,6 @@ function printUsage(): void {
   console.log('  OKASHI_AUDIO_DIR=<absolute path>');
   console.log('  OKASHI_LYRICS_DIR=<absolute path>');
   console.log('  OKASHI_VIDEO_DIR=<absolute path> (视频目录：其下查 .mkv/.mp4 与同目录树的 .ass/.srt 外挂字幕)');
-  console.log('  OKASHI_LIBRARY_DIR=<absolute path> (legacy, same as OKASHI_AUDIO_DIR)');
   console.log('  OKASHI_DICT_DIR=<absolute path> (lindera dictionaries, default <root>/data/dicts)');
   console.log('  OKASHI_TOKENIZER_DICT_JA=<id> (日语分词词典：ipadic | ipadic-neologd | unidic | sudachidict)');
   console.log('     未设置时读 data/settings.json 的 tokenizerDictionary；查询类命令用 effectiveJa，');

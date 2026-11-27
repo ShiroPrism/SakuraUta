@@ -2,21 +2,16 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdtemp, mkdir, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { Readable } from 'node:stream';
 import Database from 'better-sqlite3';
 
 import { youtubeAudioCacheKey } from '@okashi/core';
-import {
-  handleAudioFileRequest,
-  handleCoverFileRequest,
-  handleSongStatsRequest
-} from '../src/main/handlers/mediaHandlers.js';
+import { handleAudioFileRequest, handleCoverFileRequest } from '../src/main/handlers/mediaHandlers.js';
 import {
   clearPathCaches,
-  closeReadOnlyDbs,
   getAudioMimeType,
   getImageMimeType,
   listExternalYoutubeCacheKeys,
@@ -24,6 +19,7 @@ import {
   resolveAudioSource,
   resolveCoverSource
 } from '../src/main/services/fileResolver.js';
+import { closeIndexReadDbs } from '../src/main/services/indexDb.js';
 import {
   ensureCachedAudioWithFetcher,
   getCachedAudio,
@@ -171,12 +167,11 @@ test('handleCoverFileRequest：YouTube 缩略图兜底与 404 处理', async () 
   );
 });
 
-test('fileResolver + handleSongStatsRequest：YouTube 外链条目在无本地音频时返回 DB 时长与 LRC mtime', async () => {
+test('fileResolver：YouTube 外链条目正确解析音源与缓存键', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'okashi-yt-resolver-'));
   const dbPath = path.join(dir, 'index.sqlite');
   const lrcPath = path.join(dir, 'Artist - YT Song.lrc');
   await writeFile(lrcPath, '[yt:dQw4w9WgXcQ]\n[00:01.00]君の夢\n', 'utf8');
-  const lrcStat = await stat(lrcPath);
 
   const db = new Database(dbPath);
   db.exec(`
@@ -205,23 +200,8 @@ test('fileResolver + handleSongStatsRequest：YouTube 外链条目在无本地�
     });
     assert.equal(await resolveAudioPath(dbPath, 'Artist - YT Song'), null);
     assert.deepEqual(listExternalYoutubeCacheKeys(dbPath), [youtubeAudioCacheKey('Artist - YT Song', 'dQw4w9WgXcQ')]);
-
-    await withServer(
-      async (req, res) => {
-        await handleSongStatsRequest(req, res, (id) => resolveAudioSource(dbPath, id), dbPath);
-      },
-      async (baseUrl) => {
-        const res = await fetch(`${baseUrl}/api/song-stats?songId=${encodeURIComponent('Artist - YT Song')}`);
-        assert.equal(res.status, 200);
-        const body = await res.json();
-        assert.equal(body.songId, 'Artist - YT Song');
-        assert.equal(body.fileSize, 0);
-        assert.equal(body.duration, 213);
-        assert.equal(Math.trunc(body.modifiedAt), Math.trunc(lrcStat.mtimeMs));
-      }
-    );
   } finally {
-    closeReadOnlyDbs();
+    closeIndexReadDbs();
     clearPathCaches();
     await rm(dir, { recursive: true, force: true });
   }
@@ -370,7 +350,7 @@ test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，�
       path: stemCoverPath
     });
   } finally {
-    closeReadOnlyDbs();
+    closeIndexReadDbs();
     clearPathCaches();
     await rm(dir, { recursive: true, force: true });
   }

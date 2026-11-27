@@ -13,10 +13,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   LinderaAnalyzer,
+  analyzeEnglish,
   detectLanguage,
   detectSongPrimaryLanguage,
   isLikelyJapaneseText,
-  tokenizeEnglish,
   tokenizeFallback,
   resolveDictDir
 } from '../src/index.js';
@@ -119,8 +119,8 @@ test('detectLanguage: 分词调试页强制语种（词典即语种，优先于�
 // 内置英语 tokenizer
 // ---------------------------------------------------------------------------
 
-test('tokenizeEnglish: 兼容入口返回语言学 token 与 UPOS', () => {
-  const tokens = tokenizeEnglish("Don't stop!");
+test('analyzeEnglish: 统一入口返回语言学 token 与 UPOS', () => {
+  const tokens = analyzeEnglish("Don't stop!");
   assert.equal(tokens.map((t) => t.surface).join(' '), "Do n't stop !");
   assert.ok(tokens.every((t) => t.lang === 'en'));
   assert.equal(tokens.find((t) => t.surface === 'Do')?.pos, 'AUX');

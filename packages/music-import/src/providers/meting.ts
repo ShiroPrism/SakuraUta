@@ -1,3 +1,5 @@
+// eslint-disable-next-line @typescript-eslint/triple-slash-reference
+/// <reference path="../meting.d.ts" />
 import Meting from '@meting/core';
 import { ImportError, PLATFORM_LABELS, SUPPORTED_PLATFORMS } from '../types.js';
 import { NeteaseSessionError, feeToPlayability } from './netease-session.js';
@@ -14,16 +16,6 @@ import type { ImportPlatformId, LyricPayload, MetingUrlResult, RemotePlaylist, R
  * 说明：`url()` / `lyric()` 额外接收 `platform`（换源后需在原平台之外取源/取歌词），
  * 这是 design.md §3 接口清单的落地必要参数。
  */
-
-/** 串行队列 + 最小间隔（历史值）：保证平台 API 不并发、两次请求间隔 ≥ minIntervalMs。
- *
- * @deprecated ADR-0043 决策 4.2：**节流已移除**（串行保留，理由见 `SerialGate`）。
- * 原实现用 250ms 串行节流防平台风控，但实测（2026-10-06）平台并不限流 —— 8 路并发 0 拒绝、
- * 20 req/s 高频探测 0 错误且延迟无退化；而 netease 的真实 RTT 仅 48–59 ms，节流是网络耗时的
- * **5 倍**。420 首规模的导入里，该节流对 828 次请求造成约 **167 秒**纯空等（约占总耗时 40%）。
- * 保留此符号仅为让「为什么曾有节流」在代码里可查（其动机在原注释与 `git log` 中均无记录）。
- */
-export const METING_MIN_INTERVAL_MS = 250;
 
 export interface MetingClient {
   playlist(id: string): Promise<RemotePlaylist>;

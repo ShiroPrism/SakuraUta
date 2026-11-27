@@ -40,16 +40,16 @@ document.documentElement.dataset.theme = isLight ? 'light' : 'dark';
 ```
 
 ```css
-/* CSS variables in App.vue <style> */
+/* CSS variables in App.vue <style> (aligned with DESIGN.md neutral surface + SakuraUta tokens) */
 :root {
-  --ok-shell: #0a0514;
-  --ok-text-primary: #e8e2f0;
-  --ok-control-bg: rgba(255, 255, 255, 0.06);
+  --ok-surface-0: #111113;
+  --ok-text-primary: #efeff1;
+  --ok-brand: #ec4899;
 }
 [data-theme='light'] {
-  --ok-shell: #f5f3f7;
-  --ok-text-primary: #1a1028;
-  --ok-control-bg: rgba(0, 0, 0, 0.04);
+  --ok-surface-0: #fafafa;
+  --ok-text-primary: #18181b;
+  --ok-brand: #db2777;
 }
 ```
 
@@ -66,10 +66,10 @@ Never use emoji as UI icons.
 
 ### Renderer Environment Limitations (Electron)
 
-Verified failures in this app's Electron renderer — do not rely on these platform features:
+Verified caveats in this app's Electron renderer:
 
 - `scrollTo({ behavior: 'smooth' })` is silently ignored (position never moves).
-- `requestAnimationFrame` callbacks never fire (verified in isolation); timers (`setTimeout`) still work. Do not drive any animation or polling loop with rAF.
+- `requestAnimationFrame` is paused by Chromium whenever the window is hidden or occluded (`document.hidden === true`). Use rAF for resize/layout frame batching only while visible (see `hook-guidelines.md`), never for background polling loops (`setTimeout` still works when backgrounded).
 - For animated scrolling use the timer-driven helper `renderer/utils/smoothScroll.ts` (`smoothScrollTo` / `cancelSmoothScroll`). Keep its animation state on the DOM element, not in module-level variables: Vite dev can load the same module twice under different URL forms.
 - Vue `<Transition>` enter/leave class completion detection (`transitionend`) is unreliable; overlay enter/leave animations should use CSS `@keyframes` plus a manual state machine with `setTimeout` (see `NowPlayingOverlay.vue`).
 - Inline arrow function refs inside `v-for` are not supported by Vue and never receive elements; either pass a shared per-index setter down as a prop (see `useLyricsTimeline.setLyricLineRef` → `LyricsDisplayPanel.vue`) or cache per-index function refs and reset the ref array in `onBeforeUpdate`.

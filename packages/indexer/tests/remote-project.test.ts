@@ -49,7 +49,7 @@ async function makeFixture(): Promise<{ dir: string; dbPath: string }> {
 
 function makeIndexer(dir: string, dbPath: string): SqliteIndexer {
   // index / rebuild 不跑分词引擎（两阶段入库，ADR-0007），桩足够且保持环境无关。
-  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer: new StubNlpAnalyzer() });
+  return new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() });
 }
 
 function countRemoteLyricRows(dbPath: string, songId: string): number {
@@ -271,40 +271,6 @@ test('finalizeRemotePlaylist：成员替换 + 跨歌单引用不算孤儿 + 无�
   }
 });
 
-test('历史已本地化（投影退役）：单曲投影与收敛重投影都不得复活投影', async () => {
-  const { dir, dbPath } = await makeFixture();
-  const indexer = makeIndexer(dir, dbPath);
-
-  const songId = await indexer.upsertRemoteTrack({
-    provider: 'netease',
-    externalId: '5001',
-    title: '历史已本地化曲目',
-    artists: ['X'],
-    lyricState: 'ok',
-    lyricLrc: REMOTE_LRC_A
-  });
-  assert.equal(await indexer.projectRemoteTrack(songId), true);
-  assert.equal(countRemoteLyricRows(dbPath, songId), 2);
-
-  await indexer.markRemoteDownloaded([songId], () => 'local-downloaded-1');
-  assert.equal(countRemoteLyricRows(dbPath, songId), 0, '退役即删投影');
-
-  // 单曲路径（同步/导入可能重处理到该曲）：即便 force 也不得复投影。
-  assert.equal(await indexer.projectRemoteTrack(songId, { force: true }), false, '退役曲目不得复投影');
-  assert.equal(countRemoteLyricRows(dbPath, songId), 0);
-
-  // 收敛取数口排除已退役曲目。
-  const converged = await indexer.reprojectRemoteLyrics();
-  assert.deepEqual(converged, { projected: 0, total: 0 }, '收敛不得把退役曲目算作缺投影');
-  assert.equal(countRemoteLyricRows(dbPath, songId), 0);
-
-  // rebuild 清空派生表后同样不得复活（防双身份在重建路径上回流）。
-  await indexer.rebuild();
-  const afterRebuild = await indexer.reprojectRemoteLyrics();
-  assert.deepEqual(afterRebuild, { projected: 0, total: 0 });
-  assert.equal(countRemoteLyricRows(dbPath, songId), 0);
-});
-
 test('远程投影：混排行阶段一按词元语言写 ja + en', async () => {
   const { dir, dbPath } = await makeFixture();
   const indexer = makeIndexer(dir, dbPath);
@@ -454,68 +420,6 @@ test('deleteRemotePlaylistRow：共有曲目保留，另一张歌单成员与投
   } finally {
     readDb.close();
   }
-});
-
-test('deleteRemotePlaylistRow：历史已本地化曲目、本地曲库与 song_state 保留', async () => {
-  const { dir, dbPath } = await makeFixture();
-  const indexer = makeIndexer(dir, dbPath);
-  await indexer.index();
-
-  const playlistId = await indexer.upsertRemotePlaylist({
-    provider: 'netease',
-    externalId: 'DEL3',
-    name: '历史已本地化'
-  });
-  const downloadedId = await indexer.upsertRemoteTrack({
-    provider: 'netease',
-    externalId: '6301',
-    title: '历史已本地化曲目',
-    artists: ['X'],
-    lyricState: 'ok',
-    lyricLrc: REMOTE_LRC_A
-  });
-  await indexer.finalizeRemotePlaylist(playlistId, [downloadedId]);
-  await indexer.projectRemoteTrack(downloadedId);
-  await indexer.markRemoteDownloaded([downloadedId], () => 'local-downloaded-1');
-
-  const songStateBefore = readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_state')[0]?.count;
-  const localLyricsBefore = readSql<{ count: number }>(
-    dbPath,
-    "SELECT COUNT(*) AS count FROM song_lyrics WHERE song_id NOT LIKE 'remote:%'"
-  )[0]?.count;
-
-  const db = new Database(dbPath);
-  try {
-    const result = deleteRemotePlaylistRow(db, playlistId);
-    assert.deepEqual(result, {
-      deleted: true,
-      removedTrackIds: [],
-      retainedTrackIds: [downloadedId]
-    });
-  } finally {
-    db.close();
-  }
-
-  const readDb = new Database(dbPath, { readonly: true });
-  try {
-    const record = readRemoteTrackRecord(readDb, downloadedId);
-    assert.ok(record, '历史已本地化曲目的 remote_tracks 行必须保留');
-    assert.equal(record?.localSongId, 'local-downloaded-1');
-  } finally {
-    readDb.close();
-  }
-  assert.equal(countRemoteLyricRows(dbPath, downloadedId), 0, '历史本地化时已退役，删除歌单也不复活');
-  assert.equal(
-    readSql<{ count: number }>(dbPath, 'SELECT COUNT(*) AS count FROM song_state')[0]?.count,
-    songStateBefore,
-    '本地 song_state 不受删除歌单影响'
-  );
-  assert.equal(
-    readSql<{ count: number }>(dbPath, "SELECT COUNT(*) AS count FROM song_lyrics WHERE song_id NOT LIKE 'remote:%'")[0]
-      ?.count,
-    localLyricsBefore,
-    '本地搜索语料不受删除歌单影响'
-  );
 });
 
 test('deleteRemotePlaylistRow：不存在的歌单返回 deleted=false 且零写入', async () => {

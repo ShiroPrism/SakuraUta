@@ -13,7 +13,35 @@
  * 解析契约**，core 无运行时依赖、两侧都已依赖它。纯函数、不做文件 IO（读取由调用方完成），
  * 因此可在 Node 下直接单测。
  */
+import { existsSync } from 'node:fs';
 import path from 'node:path';
+
+/** 从 startDir 向上寻找 pnpm-workspace.yaml，找到则返回该目录。 */
+export function findWorkspaceRootSync(startDir: string): string | null {
+  let current = path.resolve(startDir);
+  for (;;) {
+    if (existsSync(path.join(current, 'pnpm-workspace.yaml'))) {
+      return current;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) {
+      return null;
+    }
+    current = parent;
+  }
+}
+
+/** 解析工作区根目录：优先 OKASHI_APP_ROOT，否则上溯 pnpm-workspace.yaml，最后回退 startDir。 */
+export function resolveWorkspaceRootSync(
+  startDir: string,
+  env: Record<string, string | undefined> = process.env
+): string {
+  const configuredRoot = env.OKASHI_APP_ROOT?.trim();
+  if (configuredRoot) {
+    return path.resolve(configuredRoot);
+  }
+  return findWorkspaceRootSync(startDir) ?? path.resolve(startDir);
+}
 
 /** `data/settings.json` 里与路径有关的字段（其余字段由各自的消费者解析）。 */
 export interface WorkspacePathSettings {
@@ -92,11 +120,7 @@ export function resolveWorkspacePaths(input: ResolveWorkspacePathsInput): Resolv
   const runtime = input.runtime ?? {};
 
   const audioSource =
-    nonEmpty(runtime.audioDirs) ??
-    nonEmpty(settings?.audioDirs) ??
-    envDirList(env, 'OKASHI_AUDIO_DIR') ??
-    // legacy 别名：与 OKASHI_AUDIO_DIR 同义
-    envDirList(env, 'OKASHI_LIBRARY_DIR');
+    nonEmpty(runtime.audioDirs) ?? nonEmpty(settings?.audioDirs) ?? envDirList(env, 'OKASHI_AUDIO_DIR');
   const audioDirs = audioSource ? resolveDirs(root, audioSource) : resolveDirs(root, [DEFAULT_AUDIO_DIR]);
 
   const lyricsSource =

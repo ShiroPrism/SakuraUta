@@ -12,26 +12,12 @@
  */
 
 import type Database from 'better-sqlite3';
-import { REMOTE_LYRIC_STATES, buildRemoteSongId, parseRemoteSongId, type RemoteLyricState } from '@okashi/core';
+import { REMOTE_LYRIC_STATES, buildRemoteSongId, type RemoteLyricState } from '@okashi/core';
 import { invalidateWordStatsMeta } from './wordStats.js';
 
 /** 歌词状态：单一来源在 `@okashi/core`（跨包契约，ADR-0042）。 */
 export { REMOTE_LYRIC_STATES };
 export type { RemoteLyricState };
-
-/**
- * 幂等补列（ADR-0043 决策 2.2 的落地层①）。
- *
- * SQLite 的 `ALTER TABLE ... ADD COLUMN` 不支持 `IF NOT EXISTS`，故先查 `PRAGMA table_info`。
- * 旧库（ADR-0043 之前建的）缺该列时在此补上，**数据完整保留，不需重建索引**（ADR-0030）。
- */
-function ensureColumn(db: Database.Database, table: string, column: string, declType: string): void {
-  const info = db.pragma(`table_info(${table})`) as Array<{ name: string }>;
-  if (info.some((column_) => column_.name === column)) {
-    return;
-  }
-  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${declType}`);
-}
 
 export function ensureRemoteSchema(db: Database.Database): void {
   db.exec(`
@@ -66,16 +52,10 @@ export function ensureRemoteSchema(db: Database.Database): void {
       source_channel TEXT,
       lyric_lrc TEXT,
       lyric_state TEXT NOT NULL DEFAULT 'missing',
-      local_song_id TEXT,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
   `);
-
-  // ADR-0043 决策 2.2：新增列走「补列」而非重建（旧库已有数据须保留）。
-  // 落地三层（ADR-0030）：① `ensureRemoteSchema`（只在 indexer 跑）② 读路径自愈点 ③ 缺列兜底。
-  // 旧库的既有行 `source_channel` 为 NULL，语义 = 「走平台官方通道」，与 ADR-0043 之前一致。
-  ensureColumn(db, 'remote_tracks', 'source_channel', 'TEXT');
 
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_remote_tracks_provider_external
@@ -157,11 +137,9 @@ export interface RemoteTrackRecord {
   unplayableReason: string | null;
   sourceProvider: string | null;
   sourceId: string | null;
-  /** 实际取源的解析通道（ADR-0043）；`null` = 平台官方通道 / 旧库既有行。 */
   sourceChannel: string | null;
   lyricLrc: string | null;
   lyricState: RemoteLyricState;
-  localSongId: string | null;
   updatedAt: number;
 }
 
@@ -218,11 +196,9 @@ interface RemoteTrackRowShape {
   unplayable_reason: string | null;
   source_provider: string | null;
   source_id: string | null;
-  /** ADR-0043 新增列；旧库可能无此列（读路径兜底为 `null`）。 */
   source_channel?: string | null;
   lyric_lrc: string | null;
   lyric_state: string;
-  local_song_id: string | null;
   updated_at: number;
 }
 
@@ -243,7 +219,6 @@ function mapTrackRow(row: RemoteTrackRowShape): RemoteTrackRecord {
     sourceChannel: row.source_channel ?? null,
     lyricLrc: row.lyric_lrc,
     lyricState: isLyricState(row.lyric_state) ? row.lyric_state : 'missing',
-    localSongId: row.local_song_id,
     updatedAt: row.updated_at
   };
 }
@@ -340,10 +315,7 @@ export function replaceRemotePlaylistTracks(db: Database.Database, playlistId: n
 
 /**
  * 列出「缺投影」的曲目（收敛式重投影的取数口，ADR-0042 决策 7 的 2026-10-05 修订注记）：
- * 有权威歌词、**未退役**（未本地化）、且 `song_lyrics` 里尚无该 songId 的投影行。
- *
- * 缺投影 = 需要补投影；已退役投影的曲目**必须排除** —— 否则收敛会把双身份复活
- * （同一首歌在搜索里同时以本地与远程出现、词频翻倍，与决策 4 相悖）。
+ * 有权威歌词、且 `song_lyrics` 里尚无该 songId 的投影行。
  */
 export function listRemoteTracksMissingProjection(db: Database.Database): Array<{ songId: string; lyricLrc: string }> {
   const rows = db
@@ -353,7 +325,6 @@ export function listRemoteTracksMissingProjection(db: Database.Database): Array<
        WHERE t.lyric_state = 'ok'
          AND t.lyric_lrc IS NOT NULL
          AND length(trim(t.lyric_lrc)) > 0
-         AND t.local_song_id IS NULL
          AND NOT EXISTS (SELECT 1 FROM song_lyrics l WHERE l.song_id = t.song_id)`
     )
     .all() as Array<{ songId: string; lyricLrc: string }>;
@@ -430,7 +401,7 @@ export interface DeleteRemotePlaylistResult {
  * 调用方负责事务与索引库写锁。判定只针对删除前捕获的成员 songId，刻意不复用全局
  * `findOrphanRemoteSongIds` —— 后者会把与本次删除无关的历史孤儿一并清掉。
  *
- * 保留优先级：仍被其他歌单引用 > 历史已本地化（`local_song_id IS NOT NULL`）> 孤儿。
+ * 保留优先级：仍被其他歌单引用 > 孤儿。
  */
 export function deleteRemotePlaylistRow(db: Database.Database, playlistId: number): DeleteRemotePlaylistResult {
   const playlist = db.prepare('SELECT id FROM remote_playlists WHERE id = ?').get(playlistId) as
@@ -449,7 +420,6 @@ export function deleteRemotePlaylistRow(db: Database.Database, playlistId: numbe
 
   const classify = db.prepare(
     `SELECT
-       t.local_song_id AS localSongId,
        EXISTS (
          SELECT 1 FROM remote_playlist_tracks pt WHERE pt.song_id = t.song_id
        ) AS referenced
@@ -460,11 +430,11 @@ export function deleteRemotePlaylistRow(db: Database.Database, playlistId: numbe
   const removedTrackIds: string[] = [];
   const retainedTrackIds: string[] = [];
   for (const songId of memberSongIds) {
-    const row = classify.get(songId) as { localSongId: string | null; referenced: number } | undefined;
+    const row = classify.get(songId) as { referenced: number } | undefined;
     if (!row) {
       continue;
     }
-    if (row.referenced !== 0 || row.localSongId !== null) {
+    if (row.referenced !== 0) {
       retainedTrackIds.push(songId);
     } else {
       removedTrackIds.push(songId);
@@ -481,14 +451,13 @@ export function deleteRemotePlaylistRow(db: Database.Database, playlistId: numbe
   return { deleted: true, removedTrackIds, retainedTrackIds };
 }
 
-/** 孤儿：不属于任何歌单、且没有本地下载链接的远程曲目。 */
+/** 孤儿：不属于任何歌单的远程曲目。 */
 export function findOrphanRemoteSongIds(db: Database.Database): string[] {
   const rows = db
     .prepare(
       `
         SELECT song_id AS songId FROM remote_tracks
-        WHERE local_song_id IS NULL
-          AND song_id NOT IN (SELECT song_id FROM remote_playlist_tracks)
+        WHERE song_id NOT IN (SELECT song_id FROM remote_playlist_tracks)
       `
     )
     .all() as Array<{ songId: string }>;
@@ -516,27 +485,9 @@ export function deleteLyricsForSongIds(db: Database.Database, songIds: string[])
   db.prepare(`DELETE FROM song_lyrics WHERE song_id IN (${placeholders})`).run(...songIds);
 }
 
-/** 标记远程曲目为历史已本地化（ADR-0042；产品不再产生新值，ADR-0050）：写 `local_song_id`。 */
-export function markRemoteTrackDownloadedRow(
-  db: Database.Database,
-  songId: string,
-  localSongId: string,
-  now: number
-): boolean {
-  const result = db
-    .prepare('UPDATE remote_tracks SET local_song_id = ?, updated_at = ? WHERE song_id = ?')
-    .run(localSongId, now, songId);
-  return result.changes > 0;
-}
-
 /** 该 songId 是否已有歌词投影。 */
 export function hasLyricsProjection(db: Database.Database, songId: string): boolean {
   const row = db.prepare('SELECT COUNT(*) AS count FROM song_lyrics WHERE song_id = ?').get(songId) as
     { count: number } | undefined;
   return Number(row?.count ?? 0) > 0;
-}
-
-/** 解析远程 songId 的 provider（供展示 / 排查；不合法返回 null）。 */
-export function providerOfRemoteSongId(songId: string): string | null {
-  return parseRemoteSongId(songId)?.provider ?? null;
 }

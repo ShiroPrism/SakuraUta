@@ -177,15 +177,6 @@ test('override 不存在：报可行动错误并列出候选，且不 createMode
   assert.equal(actions(calls).includes('createModel'), false);
 });
 
-test('override 为历史默认值且模型已不在：视同未设置，走自动发现', async () => {
-  stubAnkiConnect({
-    models: { [`${MODEL_FAMILY}.5`]: { fieldNames: eggrollsFields() } }
-  });
-
-  const model = await discoverEggrollsModel('http://anki-legacy-default', MODEL_FAMILY);
-  assert.equal(model.modelName, `${MODEL_FAMILY}.5`);
-});
-
 test('没有任何可识别的内置 profile：报可行动错误（提示设置页选择 / 配置映射），且不创建笔记类型', async () => {
   const { calls } = stubAnkiConnect({ models: { Basic: { fieldNames: ['Front', 'Back'] } } });
 

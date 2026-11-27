@@ -7,35 +7,9 @@ import { WebDavError, type WebDavRange } from '@okashi/indexer';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
 import type { AudioSource, CoverSource } from '../services/fileResolver.js';
-import { openIndexReadOnce } from '../services/indexDb.js';
 import { RemoteMediaError } from '../services/remoteMediaError.js';
 import type { RemoteAudioStream, RemoteCoverStream } from '../services/remotePlaybackService.js';
 import type { VideoSource } from '../services/videoResolver.js';
-
-export async function handleAudioPathRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  resolveAudioPath: (songId: string) => Promise<string | null>
-): Promise<boolean> {
-  if (!req.url?.startsWith('/api/audio-path')) {
-    return false;
-  }
-
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const songId = url.searchParams.get('songId') || '';
-
-  try {
-    const audioPath = await resolveAudioPath(songId);
-    res.writeHead(200);
-    res.end(JSON.stringify({ audioPath }));
-  } catch (error) {
-    console.error('Resolve audio path error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Resolve audio path failed' }));
-  }
-
-  return true;
-}
 
 export async function handleAudioFileRequest(
   req: IncomingMessage,
@@ -127,34 +101,6 @@ export async function handleAudioFileRequest(
     console.error('Audio stream error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Audio stream failed' }));
-  }
-
-  return true;
-}
-
-/**
- * 视频路径查询（调试用）：与 `handleAudioPathRequest` 同形。
- */
-export async function handleVideoPathRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  resolveVideoPath: (songId: string) => Promise<string | null>
-): Promise<boolean> {
-  if (!req.url?.startsWith('/api/video-path')) {
-    return false;
-  }
-
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const songId = url.searchParams.get('songId') || '';
-
-  try {
-    const videoPath = await resolveVideoPath(songId);
-    res.writeHead(200);
-    res.end(JSON.stringify({ videoPath }));
-  } catch (error) {
-    console.error('Resolve video path error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Resolve video path failed' }));
   }
 
   return true;
@@ -588,104 +534,6 @@ export async function handleSongMetadataRequest(
     console.error('Song metadata error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Song metadata failed' }));
-  }
-
-  return true;
-}
-
-export interface SongFileStats {
-  songId: string;
-  fileSize: number;
-  modifiedAt: number;
-  duration: number;
-}
-
-export async function handleSongStatsRequest(
-  req: IncomingMessage,
-  res: ServerResponse,
-  resolveAudioSource: (songId: string) => Promise<AudioSource | null>,
-  dbPath?: string
-): Promise<boolean> {
-  if (!req.url?.startsWith('/api/song-stats')) {
-    return false;
-  }
-
-  const url = new URL(req.url, `http://${req.headers.host}`);
-  const songId = url.searchParams.get('songId') || '';
-
-  if (!songId) {
-    res.writeHead(400);
-    res.end(JSON.stringify({ error: 'Missing songId parameter' }));
-    return true;
-  }
-
-  try {
-    const audioSource = await resolveAudioSource(songId);
-    if (!audioSource) {
-      res.writeHead(404);
-      res.end(JSON.stringify({ error: 'Song not found' }));
-      return true;
-    }
-
-    // Fast path: read cached duration from DB (see ADR-004).
-    let duration = 0;
-    if (dbPath) {
-      try {
-        const db = openIndexReadOnce(dbPath);
-        try {
-          const row = db.prepare('SELECT duration_sec FROM song_state WHERE song_id = ?').get(songId) as
-            { duration_sec?: number } | undefined;
-          if (row && typeof row.duration_sec === 'number' && row.duration_sec > 0) {
-            duration = row.duration_sec;
-          }
-        } finally {
-          db.close();
-        }
-      } catch {
-        // DB read failed — fall through
-      }
-    }
-
-    if (audioSource.kind === 'youtube') {
-      const textStat = await stat(audioSource.textPath);
-      const result: SongFileStats = {
-        songId,
-        fileSize: 0,
-        modifiedAt: textStat.mtimeMs,
-        duration
-      };
-      res.writeHead(200);
-      res.end(JSON.stringify(result));
-      return true;
-    }
-
-    const audioPath = audioSource.path;
-    const fileStat = await stat(audioPath);
-
-    // Slow path: only parse the audio file if DB had no cached duration.
-    if (duration === 0) {
-      try {
-        const { parseFile } = await import('music-metadata');
-        const metadata = await parseFile(audioPath, { duration: true });
-        duration = metadata.format.duration ?? 0;
-      } catch {
-        // duration remains 0
-      }
-    }
-
-    const result: SongFileStats = {
-      songId,
-      fileSize: fileStat.size,
-      modifiedAt: fileStat.mtimeMs,
-      duration
-    };
-
-    res.writeHead(200);
-    res.end(JSON.stringify(result));
-  } catch (error) {
-    console.error('Song stats error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Failed to get song stats' }));
   }
 
   return true;

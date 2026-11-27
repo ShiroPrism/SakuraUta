@@ -1,6 +1,6 @@
 # 歌词语法 Sidecar 契约（Schema v3）
 
-> 本文档是 `packages/core/src/lyrics-grammar.ts`、桌面端只读 reader，以及 `f:\make-skills\skills\lyrics-grammar-sidecar` 生成器之间关于 Schema v3 纯正文 Sidecar、对齐判定与前端呈现的单一设计口径（决策见 ADR-0051 / ADR-0073 / ADR-0078）。
+> 本文档是 `packages/core/src/lyrics-grammar.ts`、桌面端只读 reader 与外部离线 Sidecar 生成器之间关于 Schema v3 纯正文 Sidecar、对齐判定与前端呈现的单一设计口径（决策见 ADR-0051 / ADR-0073 / ADR-0078）。
 
 ## 1. 设计目标与硬边界
 

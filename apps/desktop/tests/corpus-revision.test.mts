@@ -264,14 +264,8 @@ const { useTokenization } = await import('../src/renderer/composables/useTokeniz
 const { useLyricsMetadata } = await import('../src/renderer/composables/useLyricsMetadata.js');
 const { useSongLyrics } = await import('../src/renderer/composables/useSongLyrics.js');
 const { useDerivedDataRefresh } = await import('../src/renderer/composables/useDerivedDataRefresh.js');
-const {
-  applyCorpusRevision,
-  applyLibraryUpdatedPayload,
-  getCorpusRevision,
-  getTokenRevision,
-  onCorpusChanged,
-  syncCorpusRevision
-} = await import('../src/renderer/composables/useLibraryRevision.js');
+const { applyLibraryUpdatedPayload, getCorpusRevision, getTokenRevision, onCorpusChanged, syncCorpusRevision } =
+  await import('../src/renderer/composables/useLibraryRevision.js');
 
 const wordStats = useWordStats();
 const firstWord = (): string => wordStats.stats.value[0]?.word ?? '(空)';
@@ -456,9 +450,13 @@ record(
 
 // ── 场景 8：版本单调性 ────────────────────────────────────────────────────────
 console.log('\n== 场景 8：版本单调性 ==');
-assert.equal(applyCorpusRevision(4), false, '相同版本不触发作废');
-assert.equal(applyCorpusRevision(1), false, '更小版本不回退');
-assert.equal(applyCorpusRevision(9), true, '更大版本被采纳');
+assert.equal(getCorpusRevision(), 4, '前置场景已推进到版本 4');
+applyLibraryUpdatedPayload({ revision: 4, tokenRevision: 4, reason: 'index', impact: 'catalog' });
+assert.equal(getCorpusRevision(), 4, '相同版本保持不变');
+applyLibraryUpdatedPayload({ revision: 1, tokenRevision: 1, reason: 'index', impact: 'catalog' });
+assert.equal(getCorpusRevision(), 4, '更小版本不回退');
+applyLibraryUpdatedPayload({ revision: 9, tokenRevision: 9, reason: 'index', impact: 'catalog' });
+assert.equal(getCorpusRevision(), 9, '更大版本被采纳');
 record('单调性', `当前版本 ${getCorpusRevision()}（4/1 被忽略，9 被采纳）`);
 
 // ── 场景 9：主进程侧契约（libraryEvents）────────────────────────────────────────

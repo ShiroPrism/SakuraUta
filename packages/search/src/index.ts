@@ -7,7 +7,9 @@ import {
   posMatchesWordStatsFilter,
   type MediaKind,
   type RawMatchRange,
-  type WordStatsLanguage
+  type WordStatsLanguage,
+  type WordStatsPosFilter,
+  type WordStatsSort
 } from '@okashi/core';
 
 export type { WordStatsLanguage } from '@okashi/core';
@@ -90,13 +92,9 @@ export interface SearchPageResult {
 }
 
 /**
- * 词频统计词性筛选（ADR-0013 / ADR-0064）：content 为默认实词口径。
- * 日语 = 名/动/形容/副詞；英语 = NOUN/PROPN/VERB/ADJ/ADV（不含 PRON/NUM）。
+ * 词频统计词性筛选与排序统一从 `@okashi/core` 导出（单一真相）。
  */
-export type WordStatsPosFilter = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb' | 'all';
-
-/** 词频统计排序：曲库/播放队列默认按歌曲数，当前歌曲默认按 token 次数。 */
-export type WordStatsSort = 'songCount' | 'tokenCount';
+export type { WordStatsPosFilter, WordStatsSort } from '@okashi/core';
 
 /**
  * 查询失败（ADR-0038 决策 6 之后的 C6 / 审计 A-08）。
@@ -226,15 +224,8 @@ export interface SqliteSearchServiceOptions {
 }
 
 /**
- * `song_lyrics.media_kind` 是否已存在（ADR-0027 §2 的迁移只在重建/增量索引里跑）。
- * 每次查询都读 PRAGMA 而不缓存：`searchAny` 本来就每次新开一条连接，
- * PRAGMA 的代价可以忽略；缓存反而会在「重建刚补上列」的同一会话里读到过期结果，
- * 让视频条目的徽标一直显示成音频。
+ * `SqliteSearchService` 默认打开只读连接；仅依赖当前完整 `song_lyrics` schema。
  */
-function hasSongLyricsMediaKind(db: Database.Database): boolean {
-  const columns = db.prepare('PRAGMA table_info(song_lyrics);').all() as Array<{ name: string }>;
-  return columns.some((column) => column.name === 'media_kind');
-}
 
 /**
  * SQLite `lower()` 只折叠 ASCII；用同一形状在 JS 侧算范围，保证偏移与 SQL 命中一致，
@@ -398,7 +389,7 @@ export class SqliteSearchService implements SearchService {
     let db: Database.Database;
     const ownsDb = !this.providedDb;
     try {
-      db = this.providedDb ?? new Database(this.dbPath);
+      db = this.providedDb ?? new Database(this.dbPath, { readonly: true });
     } catch {
       // 打开失败 = 库不可用（C6）：显式抛错，不再吞成零命中。
       throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
@@ -447,7 +438,7 @@ export class SqliteSearchService implements SearchService {
     let db: Database.Database;
     const ownsDb = !this.providedDb;
     try {
-      db = this.providedDb ?? new Database(this.dbPath);
+      db = this.providedDb ?? new Database(this.dbPath, { readonly: true });
     } catch {
       throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
     }
@@ -613,12 +604,7 @@ export class SqliteSearchService implements SearchService {
   ): Map<number, MatchedLyricFact> {
     const placeholders = normalizedTerms.map(() => '?').join(', ');
     const langPlaceholders = INDEXED_NLP_LANGUAGES.map(() => '?').join(', ');
-    // `song_lyrics.media_kind` 是 0.29.0 的后加列（ADR-0027 §2），而 schema 迁移只在
-    // 重建/增量索引里跑（「rebuild 即迁移」）：升级后、重建前的旧库没有这一列。
-    // 此时退回常量 'audio'（旧库不可能有视频条目），否则整条查询抛错、被下面的
-    // `catch` 吞成「零命中」——那是一种看不见的静默失败。
-    const mediaKindColumn = hasSongLyricsMediaKind(db) ? 'sl.media_kind' : "'audio'";
-    const mediaKindFilter = mediaKind ? `AND ${mediaKindColumn} = ?` : '';
+    const mediaKindFilter = mediaKind ? 'AND sl.media_kind = ?' : '';
     const params: string[] = [
       ...INDEXED_NLP_LANGUAGES,
       ...normalizedTerms,
@@ -633,7 +619,7 @@ export class SqliteSearchService implements SearchService {
             sl.song_id,
             sl.timestamp,
             sl.original_text,
-            ${mediaKindColumn} AS media_kind,
+            sl.media_kind AS media_kind,
             lt.base_form
           FROM lyric_tokens lt
           JOIN song_lyrics sl ON sl.id = lt.lyric_id
@@ -826,7 +812,7 @@ export class SqliteSearchService implements SearchService {
     let db: Database.Database;
     const ownsDb = !this.providedDb;
     try {
-      db = this.providedDb ?? new Database(this.dbPath);
+      db = this.providedDb ?? new Database(this.dbPath, { readonly: true });
     } catch {
       throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
     }
@@ -871,7 +857,7 @@ export class SqliteSearchService implements SearchService {
     let db: Database.Database;
     const ownsDb = !this.providedDb;
     try {
-      db = this.providedDb ?? new Database(this.dbPath);
+      db = this.providedDb ?? new Database(this.dbPath, { readonly: true });
     } catch {
       throw new SearchQueryError(`无法打开索引库：${this.dbPath}`, 'db_unavailable');
     }
@@ -915,11 +901,8 @@ export class SqliteSearchService implements SearchService {
   }
 
   private loadRawTextRows(db: Database.Database, needle: string, mediaKind?: MediaKind): RawTextRow[] {
-    const hasMediaKind = hasSongLyricsMediaKind(db);
-    const mediaKindCte = hasMediaKind ? 'media_kind' : "'audio'";
-    const mediaKindOuter = hasMediaKind ? 'sl.media_kind' : "'audio'";
-    const mediaKindCteFilter = mediaKind ? `AND ${mediaKindCte} = ?` : '';
-    const mediaKindOuterFilter = mediaKind ? `AND ${mediaKindOuter} = ?` : '';
+    const mediaKindCteFilter = mediaKind ? 'AND media_kind = ?' : '';
+    const mediaKindOuterFilter = mediaKind ? 'AND sl.media_kind = ?' : '';
     const params: string[] = [needle];
     if (mediaKind) {
       params.push(mediaKind, mediaKind);
@@ -942,7 +925,7 @@ export class SqliteSearchService implements SearchService {
             sl.song_id AS songId,
             sl.timestamp AS time,
             sl.original_text AS rawText,
-            ${mediaKindOuter} AS media_kind
+            sl.media_kind AS media_kind
           FROM song_lyrics sl
           JOIN matched_groups m
             ON m.song_id = sl.song_id
@@ -1208,27 +1191,5 @@ export class SqliteSearchService implements SearchService {
       matchedWords,
       hasMore: query.limit > 0 ? query.offset + Math.min(entries.length, query.limit) < matchedWords : false
     };
-  }
-}
-
-export class StubSearchService implements SearchService {
-  async search(_baseForm: string, _options?: SearchAnyOptions): Promise<SearchHit[]> {
-    return [];
-  }
-
-  async searchAny(_terms: string[], _options?: SearchAnyOptions): Promise<SearchHit[]> {
-    return [];
-  }
-
-  async searchPage(_terms: string[], _options?: SearchPageOptions): Promise<SearchPageResult> {
-    return emptySearchPage();
-  }
-
-  async searchRaw(_query: string, _options?: SearchRawOptions): Promise<SearchHit[]> {
-    return [];
-  }
-
-  async searchRawPage(_query: string, _options?: SearchPageOptions): Promise<SearchPageResult> {
-    return emptySearchPage();
   }
 }

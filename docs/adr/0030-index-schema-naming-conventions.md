@@ -4,6 +4,8 @@
 - **相关**：ADR-0027（媒体模型泛化 —— **本 ADR 推翻其 §3 的取舍与「后续重构方向」条目**）、ADR-0016（两阶段扫描 / 删除豁免）、ADR-0018（曲库版本）、ADR-0029（字幕入库口径）
 - **输入**：`docs/video-naming-debt-audit-2026-09-19.md`（命名技术债审计）、`docs/video-naming-refactor-plan-2026-09-19.md`（执行计划）
 
+> **修订注记（2026-11-27）**：在零历史兼容基线（ADR-0050「尚未发布无存量外部用户」）下，0.85.0 已移除 `packages/core/src/schema-migration.ts`、`migrateIndexSchemaIdentifiers` 及读侧 `PRAGMA table_info` / `hasColumn` 兜底；全部现行表结构与列（含 `song_state.meta_*`）由 `@okashi/indexer` DDL 一步建表。本 ADR 确立的命名规范与中性词根依然有效。
+
 ## 背景
 
 0.29.0 交付了「视频 + 外挂字幕」支持（ADR-0027/0028/0029），功能实测正常，但它同时做了一笔**刻意的命名透支**：

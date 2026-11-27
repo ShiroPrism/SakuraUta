@@ -2,6 +2,8 @@
 
 - 状态：已接受（2026-09-14）
 
+> **修订注记（2026-11-27）**：路由表后续经多次收口与功能演进：`/home`（`/` 直接重定向至 `/search`）、`/playlists/:playlistId` 与 `/gojuuon` 已移除，`/playlists` 则由 ADR-0042 / 0046 作为在线歌单顶层入口回归；现行共 7 个顶层路由（`search`、`library`、`folders`、`playlists`、`word-stats`、`tokenize`、`settings`），且 `dev:desktop:browser` 已于 0.85.0 退场。
+
 ## 背景
 
 桌面端此前没有路由：`useNavigation.ts` 用一个 `currentView` ref + localStorage（`okashi:desktop-nav`）驱动 App.vue 里的 10 个 View 的 `v-if` 链。要接入 vue-router（Vue 3 官方 Router API），需要决定三件事：

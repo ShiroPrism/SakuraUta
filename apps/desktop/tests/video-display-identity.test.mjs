@@ -16,12 +16,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', 'src', 'renderer');
 const read = (relativePath) => readFile(path.join(RENDERER, relativePath), 'utf8');
 
-test('视频身份不派生歌手：旧回退会把完整文件名当 artist，新投影为空', () => {
+test('视频身份不派生歌手：音频兜底返回占位歌手 `-`，视频投影为空字符串', () => {
   const songId = 'video:[Subs] Episode 01 [1080p]';
-  const legacy = parseSongIdFallback(stripMediaPrefix(songId));
+  const audioFallback = parseSongIdFallback(stripMediaPrefix(songId));
 
-  assert.equal(legacy.artist, '[Subs] Episode 01 [1080p]', '旧路径确实会把文件名误当成歌手');
-  assert.equal(legacy.title, '[Subs] Episode 01 [1080p]');
+  assert.equal(audioFallback.artist, '-', '音频兜底对无分隔符串给占位 `-`');
+  assert.equal(audioFallback.title, '[Subs] Episode 01 [1080p]');
   assert.deepEqual(parseVideoSongIdFallback(songId), {
     artist: '',
     title: '[Subs] Episode 01 [1080p]'
@@ -47,13 +47,13 @@ test('视频 basename 同时接受 `/` 与 `\\`，且空路径不会伪造歌手
   });
 });
 
-test('音频 songId 兜底解析保持原样', () => {
+test('音频 songId 兜底解析经 @okashi/core 收敛：无分隔符时使用占位歌手 `-`', () => {
   assert.deepEqual(parseSongIdFallback('Artist - Song - Director Cut'), {
     artist: 'Artist',
     title: 'Song - Director Cut'
   });
   assert.deepEqual(parseSongIdFallback('Unsplit audio'), {
-    artist: 'Unsplit audio',
+    artist: '-',
     title: 'Unsplit audio'
   });
 });

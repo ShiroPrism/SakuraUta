@@ -31,9 +31,9 @@ import {
   handleTtsVoicesRequest,
   type TtsHandlerContext
 } from '../handlers/ttsHandlers.js';
+import { PayloadTooLargeError, parseJsonBody } from '../handlers/httpBody.js';
 import {
   handleAudioFileRequest,
-  handleAudioPathRequest,
   handleCoverFileRequest,
   handleLyricsMetadataRequest,
   handleRemoteAudioRequest,
@@ -42,9 +42,7 @@ import {
   handleLineTokensRequest,
   handleSongsRequest,
   handleSongMetadataRequest,
-  handleSongStatsRequest,
-  handleVideoFileRequest,
-  handleVideoPathRequest
+  handleVideoFileRequest
 } from '../handlers/mediaHandlers.js';
 import {
   handleImportCancelRequest,
@@ -94,19 +92,9 @@ import {
   handleWebDavTestRequest,
   type WebDavHandlerContext
 } from '../handlers/webDavHandlers.js';
-import {
-  closeReadOnlyDbs,
-  getAudioMimeType,
-  getImageMimeType,
-  listExternalYoutubeCacheKeys
-} from '../services/fileResolver.js';
-import {
-  closeVideoReadOnlyDbs,
-  clearVideoPathCaches,
-  getVideoMimeType,
-  resolveVideoSource,
-  resolveVideoPath
-} from '../services/videoResolver.js';
+import { getAudioMimeType, getImageMimeType, listExternalYoutubeCacheKeys } from '../services/fileResolver.js';
+import { clearVideoPathCaches, getVideoMimeType, resolveVideoSource } from '../services/videoResolver.js';
+import { closeIndexReadDbs } from '../services/indexDb.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
 import * as dictionaryAssets from '../services/dictionaryAssets.js';
 import { shouldConvergeAfterDictionaryInstall } from '../services/dictionaryConvergePolicy.js';
@@ -532,10 +520,6 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    if (await handleAudioPathRequest(req, res, searchRuntime.handleResolveAudioPath)) {
-      return;
-    }
-
     if (
       await handleAudioFileRequest(
         req,
@@ -549,14 +533,7 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
-    // 视频端点与音频端点同形状、同库同源（DB 路径取当前查询库，与音频一致）。
-    // `resolveVideoPath` 带 `media_kind = 'video'` 条件 → 音频 songId 在这里拿不到路径（404）。
-    const handleResolveVideoPath = (songId: string) => resolveVideoPath(searchRuntime.getCurrentDbPath(), songId);
     const handleResolveVideoSource = (songId: string) => resolveVideoSource(searchRuntime.getCurrentDbPath(), songId);
-
-    if (await handleVideoPathRequest(req, res, handleResolveVideoPath)) {
-      return;
-    }
 
     if (await handleVideoFileRequest(req, res, handleResolveVideoSource, getVideoMimeType, openWebDavVideoStream)) {
       return;
@@ -608,12 +585,6 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleSongMetadataRequest(req, res, songLibraryService.handleSongMetadata)) {
-      return;
-    }
-
-    if (
-      await handleSongStatsRequest(req, res, searchRuntime.handleResolveAudioSource, searchRuntime.getCurrentDbPath())
-    ) {
       return;
     }
 
@@ -676,15 +647,7 @@ export async function startInProcessApiServer(): Promise<void> {
 
     if (req.method === 'PUT' && req.url?.startsWith('/api/song-duration')) {
       try {
-        const body = await new Promise<string>((resolve, reject) => {
-          let data = '';
-          req.on('data', (chunk: Buffer) => {
-            data += chunk.toString();
-          });
-          req.on('end', () => resolve(data));
-          req.on('error', reject);
-        });
-        const payload = JSON.parse(body) as { songId?: string; durationSec?: number };
+        const payload = (await parseJsonBody(req)) as { songId?: string; durationSec?: number };
         if (!payload.songId || typeof payload.durationSec !== 'number') {
           res.writeHead(400);
           res.end(JSON.stringify({ error: 'Missing songId or durationSec' }));
@@ -695,6 +658,16 @@ export async function startInProcessApiServer(): Promise<void> {
         res.writeHead(200);
         res.end(JSON.stringify({ ok: true }));
       } catch (err) {
+        if (err instanceof PayloadTooLargeError) {
+          res.writeHead(413);
+          res.end(JSON.stringify({ error: err.message }));
+          return;
+        }
+        if (err instanceof SyntaxError) {
+          res.writeHead(400);
+          res.end(JSON.stringify({ error: 'Invalid JSON body' }));
+          return;
+        }
         res.writeHead(500);
         res.end(JSON.stringify({ error: err instanceof Error ? err.message : 'unknown' }));
       }
@@ -765,8 +738,7 @@ export async function startInProcessApiServer(): Promise<void> {
     cancelWordStats();
     server.close();
     void searchRuntime.getAnalyzer()?.terminate();
-    closeReadOnlyDbs();
-    closeVideoReadOnlyDbs();
+    closeIndexReadDbs();
     closeDictionaryService();
     disposeYoutubeSandbox();
   };

@@ -112,8 +112,7 @@ const emit = defineEmits<{
 const rows = computed(() =>
   buildImportRows({
     previewTracks: props.preview?.tracks ?? [],
-    onlineResults: props.progress?.results ?? [],
-    landingResults: []
+    onlineResults: props.progress?.results ?? []
   })
 );
 const running = computed(() => props.progress?.state === 'running');

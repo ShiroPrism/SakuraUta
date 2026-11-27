@@ -21,7 +21,6 @@ export default tseslint.config(
       '**/release/**',
       '**/coverage/**',
       'assets/kanji-variants/**',
-      '.tmp-esm-test/**',
       // 本地 AI / 工具资产（均不入库）：技能脚本与探针不属于产品源码，
       // 不应让 `pnpm lint` 被各平台安装副本的既有报错污染。
       '.agent/**',

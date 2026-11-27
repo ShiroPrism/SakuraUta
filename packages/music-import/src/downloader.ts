@@ -133,12 +133,3 @@ export async function downloadFile(task: DownloadTask, options: DownloadOptions 
     throw new ImportError('network', `下载失败：${messageOf(error)}`);
   }
 }
-
-/** 批量下载（并发上限默认 2）。 */
-export async function downloadFiles(tasks: DownloadTask[], options: DownloadBatchOptions = {}): Promise<void> {
-  const concurrency = options.concurrency ?? DEFAULT_DOWNLOAD_CONCURRENCY;
-  await mapWithConcurrency(tasks, concurrency, async (task) => {
-    await downloadFile(task, options);
-    options.onFileDone?.(task);
-  });
-}

@@ -124,7 +124,7 @@ test(
     try {
       await new SqliteIndexer({
         dbPath,
-        libraryDir: dir,
+        audioDirs: [dir],
         analyzer: new StubNlpAnalyzer(),
         availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
       }).index();
@@ -142,7 +142,7 @@ test(
 
       await new SqliteIndexer({
         dbPath,
-        libraryDir: dir,
+        audioDirs: [dir],
         analyzer: new LinderaAnalyzer({ dictDir }),
         availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
       }).enrichTokens();
@@ -208,13 +208,13 @@ test('旧整行 ja 缓存不命中；重复 rebuild 幂等', { skip: !hasAllDict
   try {
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['ja', 'en'])
     }).index();
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new LinderaAnalyzer({ dictDir }),
       availableLanguages: new Set<LanguageCode>(['ja', 'en'])
     }).enrichTokens();
@@ -238,7 +238,7 @@ test('旧整行 ja 缓存不命中；重复 rebuild 幂等', { skip: !hasAllDict
 
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['ja', 'en'])
     }).rebuild();
@@ -261,7 +261,7 @@ test('旧整行 ja 缓存不命中；重复 rebuild 幂等', { skip: !hasAllDict
     const first = snapshot(dbPath);
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['ja', 'en'])
     }).rebuild();

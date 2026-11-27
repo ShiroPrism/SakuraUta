@@ -6,8 +6,10 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
-import { resolveWorkspacePaths } from '../src/workspace-settings.js';
+import { findWorkspaceRootSync, resolveWorkspacePaths, resolveWorkspaceRootSync } from '../src/workspace-settings.js';
 
 const ROOT = process.platform === 'win32' ? 'C:\\repo' : '/repo';
 const abs = (...parts: string[]) => path.resolve(ROOT, ...parts);
@@ -48,7 +50,7 @@ test('runtime 覆盖优先于 settings', () => {
   assert.deepEqual(resolved.audioDirs, ['G:\\New']);
 });
 
-test('env 覆盖：多值按平台分隔符切分，legacy 别名仍可用', () => {
+test('env 覆盖：多值按平台分隔符切分', () => {
   const twoDirs = ['D:\\a', 'D:\\b'].join(path.delimiter);
   const resolved = resolveWorkspacePaths({
     root: ROOT,
@@ -57,9 +59,24 @@ test('env 覆盖：多值按平台分隔符切分，legacy 别名仍可用', () 
   assert.deepEqual(resolved.audioDirs, ['D:\\a', 'D:\\b']);
   assert.deepEqual(resolved.videoDirs, ['E:\\v']);
   assert.deepEqual(resolved.subtitleDirs, ['E:\\s']);
+});
 
-  const legacy = resolveWorkspacePaths({ root: ROOT, env: { OKASHI_LIBRARY_DIR: 'D:\\legacy' } });
-  assert.deepEqual(legacy.audioDirs, ['D:\\legacy']);
+test('findWorkspaceRootSync 与 resolveWorkspaceRootSync：优先 OKASHI_APP_ROOT，否则上溯 pnpm-workspace.yaml', async () => {
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'okashi-ws-root-'));
+  try {
+    const nested = path.join(tmp, 'apps', 'desktop');
+    await mkdir(nested, { recursive: true });
+    await writeFile(path.join(tmp, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n', 'utf8');
+
+    assert.equal(findWorkspaceRootSync(nested), tmp);
+    assert.equal(resolveWorkspaceRootSync(nested, {}), tmp);
+    assert.equal(
+      resolveWorkspaceRootSync(nested, { OKASHI_APP_ROOT: path.join(tmp, 'custom') }),
+      path.join(tmp, 'custom')
+    );
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
 });
 
 test('歌词目录缺省回落到音频目录；显式为空数组的 runtime 不触发回落之外的语义', () => {

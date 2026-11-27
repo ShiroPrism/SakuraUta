@@ -5,12 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  analyzeEnglish,
-  collectEnglishLemmaCandidates,
-  ENGLISH_TOKENIZER_ENGINE_ID,
-  tokenizeEnglish
-} from '../src/index.js';
+import { analyzeEnglish, collectEnglishLemmaCandidates, ENGLISH_TOKENIZER_ENGINE_ID } from '../src/index.js';
 
 function bySurface(text: string, surface: string) {
   const token = analyzeEnglish(text).find((candidate) => candidate.surface === surface);
@@ -93,7 +88,6 @@ test('查询候选：跨词性 lemma 展开，不做派生 stem', () => {
   assert.ok(!collectEnglishLemmaCandidates('happiness').includes('happy'));
 });
 
-test('旧 tokenizeEnglish 入口与统一分析器同源', () => {
-  assert.deepEqual(tokenizeEnglish("Don't stop"), analyzeEnglish("Don't stop"));
+test('英语分析器版本标识稳定', () => {
   assert.equal(ENGLISH_TOKENIZER_ENGINE_ID, 'wink-en-v1');
 });

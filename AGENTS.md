@@ -13,7 +13,7 @@
 - `packages/*` 不得依赖 Electron / Renderer / UI，必须可在 Node 下直接导入与测试。
 - `@okashi/cli` 只是开发 / 运维 / CI 入口，不是运行时依赖；桌面端不得以 CLI 子进程作为业务调用链。
 - Electron 只是桌面壳：Main / Renderer / IPC 边界清晰，主进程直接调用核心包 API。
-- **环境定位**：Electron 桌面壳是**唯一产品运行环境**；`pnpm dev:desktop:browser`（无 preload）只是开发辅助环境（能加载 + 控制台无 error），不作验收、不为它加产品能力或第二实现。术语见 `docs/glossary.md` §架构边界与协作。
+- **环境定位**：Electron 桌面壳是**唯一开发与产品运行环境**；术语见 `docs/glossary.md` §架构边界与协作。
 - NLP 统一经 `packages/nlp`；词典是外部资产（开发态 `pnpm fetch:dicts`；安装版设置页按需下载，安装包不内置）；学习面见 ADR-0063。
 - 改 API / IPC / 数据结构 / schema 时同步更新调用方与类型声明。优先修根因，不做表面 patch。
 
@@ -22,11 +22,11 @@
 1. 索引族只在 worker 内执行（桌面端不启动子进程；族内至多一个任务，`backfill → enrich` 串行；写锁只在 `writeLock.ts` 一份）。
 2. 索引库只有一个连接入口（`main/services/indexDb.ts`；池句柄调用方不得 close；读路径 readonly）。
 3. 业务通道 HTTP-first（IPC 仅原生面；媒体字节走 URL；renderer 唯一业务入口 `apiClient.ts`）。
-4. `main/handlers/*` 只做 transport（规则 / 整形放 `main/usecases/*`，只三处：词频整形 / 重建编排 / 时长写入）。
+4. `main/handlers/*` 只做 transport（规则 / 整形放 `main/usecases/*`，现仅 `wordStats.ts`；新增规则先想此目录）。
 
 ### 两条防复发元规则
 
-- **不得再造第二份真相**：跨进程解析与口径只在 `@okashi/core`（改名清单 / 路径 / 词性 / 歌词文字判定）；配置优先级只在 `resolveWorkspacePaths`；同一能力不得出现第二实现 / 传输 / 连接。
+- **不得再造第二份真相**：跨进程规则与口径只在 `@okashi/core`（路径 / 词性 / 歌词文字判定）；配置优先级只在 `resolveWorkspacePaths`；同一能力不得出现第二实现 / 传输 / 连接。
 - **不引入无 ADR 依据的抽象**：`utilityProcess` / 通用 JobRegistry / 事件总线 / 新 package 属 ADR-0038「明确不做」，需要时先修订 ADR。
 - 搜索召回已收敛（ADR-0039）：候选编排只在 `@okashi/nlp` 的 `buildSearchCandidates`；改召回必须过 `pnpm check:search-recall` 并记 change-log。
 
@@ -35,7 +35,7 @@
 | 主题 | 入口 |
 | --- | --- |
 | 索引族 / worker / 锁 | ADR-0038 决策 1/5 + `project-verify` `desktop-index.md` |
-| 索引库 schema / 命名 | ADR-0030（改名不需要重建；自愈点 = `indexDb`） |
+| 索引库 schema / 命名 | ADR-0030（零历史兼容，indexer DDL 一步建表，改 schema 需重建） |
 | 媒体模型 / 字幕 | ADR-0027 / 0029 + `pnpm check:subtitle-pairing` |
 | 搜索召回 / 跨语言汉字 | ADR-0039 + `pnpm check:search-recall`；ADR-0008/0009/0010/0017 |
 | 导入 / 在线歌单 | ADR-0041 · 0044 · 0046 · 0042 · 0050 |
@@ -46,8 +46,8 @@
 ## 仓库结构
 
 - `apps/desktop`：Electron + Vue 壳；索引族在 worker 内直调 indexer。
-- `packages/core`：领域模型 + 跨进程契约；`nlp`：NLP；`lyric-parser`：LRC / 字幕；`indexer`：建库；`search`：查询（失败抛 `SearchQueryError`）；`cli`：开发 / 运维入口。
-- `packages/tts` / `dictionary`：外部引擎与词典适配；`data`：数据库与媒体；`scripts`：工具；`tests`：环境无关回归。
+- `packages/core`：领域模型 + 跨进程契约；`nlp`：NLP；`lyric-parser`：LRC / 字幕；`music-import`：歌单导入；`indexer`：建库；`search`：查询（失败抛 `SearchQueryError`）；`cli`：运维入口；`tts`/`dictionary`：外部引擎与词典。
+- `data`：数据库与媒体；`scripts`：工具；`tests`：环境无关回归。
 - 依赖方向：`core ← 其余包`；桌面端 `indexDb` / `workspaceConfig` → `searchRuntime` → `songLibraryService` / `libraryIndexer` → `apiServer` → `index.ts`。
 
 ## 常用命令
@@ -60,7 +60,6 @@ pnpm check:search-recall         # 召回 golden（改召回必跑）
 pnpm probe:import -- --url <歌单>  # 导入实网冒烟（默认 dry-run）
 pnpm dev:cli -- rebuild|index|search <词>
 pnpm dev:desktop                 # 桌面端；CDP 127.0.0.1:9222
-pnpm dev:desktop:browser         # 开发辅助环境，非产品目标
 pnpm --filter @okashi/desktop build
 ```
 

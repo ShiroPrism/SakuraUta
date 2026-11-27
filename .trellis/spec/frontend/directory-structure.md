@@ -15,6 +15,7 @@ apps/desktop/src/renderer/
 		SearchView.vue
 		LibraryView.vue
 		FoldersView.vue
+		PlaylistView.vue
 		WordStatsView.vue
 		TokenizerView.vue
 		SettingsView.vue
@@ -76,7 +77,7 @@ apps/desktop/src/renderer/
 
 ## Ownership Rules
 
-- `App.vue`: composition root only — module assembly, template binding, `provide`, mount bootstrap. No business rules (ADR-0022). Design tokens (`--ok-*`) and global fallback styles live in its `<style>` — do not add a second global stylesheet.
+- `App.vue`: composition root only — module assembly, template binding, mount bootstrap. No business rules (ADR-0022). Design tokens (`--ok-*`) and global fallback styles live in its `<style>` — do not add a second global stylesheet.
 - `components/*`: view panels and focused UI interactions.
 - `composables/*`: reusable stateful behavior (search, playback, lyrics, settings, tokenization) **and** the app-shell modules that own shell state/rules (navigation, appearance, preferences, queue, panels, derived-data refresh).
 - `utils/*`: pure helpers with no Vue state (`formatTime`, `parseSongIdFallback`, `tokenDisplay`, `smoothScroll`, `lyricLines`, `audioUrl`).
@@ -90,7 +91,7 @@ apps/desktop/src/renderer/
 - If logic is a one-panel rendering concern, keep it in that panel component.
 - If logic belongs to search/index/NLP behavior, implement it in backend/package layer, not renderer.
 - Cross-module circular needs (queue cursor ↔ player, shadow playback ↔ panel visibility) are wired with runtime callbacks in the composition root, not by relaxing module boundaries.
-- 搜索与播放之间**不存在**可被"接线"解决的循环依赖：它们是两套互不驱动的上下文，唯一的通路是 `App.vue` 里的两条显式动作（`selectSearchHit` / `playSearchHitGlobally`）。新增需求先判断属不属于这两条（ADR-0023）。
+- 搜索与播放之间**不存在**可被"接线"解决的循环依赖：它们是两套互不驱动的上下文，唯一的通路是 `App.vue` 里的三条显式动作（单句播放 / `playSearchHitGlobally`「入队播放」 / 歌级播放 ▶）。新增需求先判断属不属于这三条（ADR-0023 / ADR-0025）。
 
 ## Naming Conventions
 

@@ -9,7 +9,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
 
-import { LEGACY_ANKI_NOTE_TYPE } from '../src/shared/types/anki.ts';
 import { UI_SETTINGS_STORAGE_KEY, useUiPreferences } from '../src/renderer/composables/useUiPreferences.ts';
 
 function installLocalStorage(entries) {
@@ -63,22 +62,12 @@ function restoreFrom(settings) {
   return options;
 }
 
-test('默认值不再是硬编码的旧笔记类型：空 = 自动发现', () => {
+test('默认值是空字符串：空 = 自动发现', () => {
   const { options } = makePreferences();
   assert.equal(options.ankiNoteType.value, '');
 });
 
-test('localStorage 里存着旧默认值（eggrolls-JLPT10k-v3）→ 清空，交给自动发现', () => {
-  const options = restoreFrom({ ankiNoteType: LEGACY_ANKI_NOTE_TYPE });
-  assert.equal(options.ankiNoteType.value, '');
-});
-
-test('更早的 `Okashi` 也会被清空（同样不再对应任何真实笔记类型）', () => {
-  const options = restoreFrom({ ankiNoteType: 'Okashi' });
-  assert.equal(options.ankiNoteType.value, '');
-});
-
-test('用户显式填写的笔记类型原样保留（自动发现不该覆盖它）', () => {
+test('已存储的笔记类型按原样保留（不再做历史默认值迁移清理）', () => {
   const options = restoreFrom({ ankiNoteType: 'eggrolls-JLPT10k-v3.5' });
   assert.equal(options.ankiNoteType.value, 'eggrolls-JLPT10k-v3.5');
 });

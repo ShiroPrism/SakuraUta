@@ -1,13 +1,12 @@
 import path from 'node:path';
 import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import Database from 'better-sqlite3';
 import { parseFile } from 'music-metadata';
 import { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
 import { isExternalAudioSourceId, parseYoutubeMediaRef, timedLyricGroupKey, youtubeAudioCacheKey } from '@okashi/core';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 
-import { closeIndexReadDbs, openIndexRead } from './indexDb.js';
+import { openIndexRead } from './indexDb.js';
 
 export interface LyricsMetadataTag {
   key: string;
@@ -175,13 +174,8 @@ async function markNoEmbeddedCover(cacheDir: string, cacheKey: string): Promise<
 }
 
 // 只读连接池已收敛到唯一入口（ADR-0038 决策 2 / 审计 A-07）：本模块不再自己 open，
-// 只读句柄归 `indexDb` 池所有（调用方不得 close）。关闭语义保留给 shutdown / rebuild 后的
-// 既有调用点，内部转发。
+// 只读句柄归 `indexDb` 池所有（调用方不得 close）。
 const getReadOnlyDb = openIndexRead;
-
-export function closeReadOnlyDbs(): void {
-  closeIndexReadDbs();
-}
 
 // In-memory cache for audioPath/textPath lookups (songId → path).
 // song_state paths don't change during a session (only on rebuild/index).
@@ -191,17 +185,6 @@ const textPathCache = new Map<string, string | null>();
 export function clearPathCaches(): void {
   audioSourceCache.clear();
   textPathCache.clear();
-}
-
-/**
- * `song_state.media_kind`（ADR-0027）是后加列：旧库在首次重建/增量索引
- * （indexer 的 `ensureSchema`）之前没有它，而本模块是纯只读路径、可能先于任何一次
- * 索引被调用（`songLibraryService.ensureSongMetadataColumns` 面对的是同一个时序，
- * 因此在读路径上自检列存在性不是新花样）。
- */
-function hasColumn(db: Database.Database, table: string, column: string): boolean {
-  const columns = db.prepare(`PRAGMA table_info(${table});`).all() as Array<{ name: string }>;
-  return columns.some((item) => item.name === column);
 }
 
 /**
@@ -218,13 +201,9 @@ export async function resolveAudioSource(dbPath: string, songId: string): Promis
   }
 
   const db = getReadOnlyDb(dbPath);
-  const hasMediaKind = hasColumn(db, 'song_state', 'media_kind');
-  const hasSourceId = hasColumn(db, 'song_state', 'source_id');
-  const whereClause = hasMediaKind ? "WHERE song_id = ? AND media_kind <> 'video'" : 'WHERE song_id = ?';
-  const selectSourceId = hasSourceId ? 'source_id' : 'NULL AS source_id';
   const row = db
     .prepare(
-      `SELECT media_path AS path, text_path AS textPath, ${selectSourceId} FROM song_state ${whereClause} LIMIT 1`
+      "SELECT media_path AS path, text_path AS textPath, source_id FROM song_state WHERE song_id = ? AND media_kind <> 'video' LIMIT 1"
     )
     .get(songId) as { path?: string; textPath?: string; source_id?: string | null } | undefined;
 
@@ -256,9 +235,6 @@ export function listExternalYoutubeCacheKeys(dbPath: string): string[] {
   }
   try {
     const db = getReadOnlyDb(dbPath);
-    if (!hasColumn(db, 'song_state', 'source_id')) {
-      return [];
-    }
     const rows = db
       .prepare("SELECT song_id, media_path FROM song_state WHERE source_id = 'external:youtube'")
       .all() as Array<{ song_id: string; media_path: string }>;
@@ -312,9 +288,6 @@ export async function resolveTextPath(dbPath: string, songId: string): Promise<s
  */
 export function resolveSongMediaKind(dbPath: string, songId: string): 'audio' | 'video' {
   const db = getReadOnlyDb(dbPath);
-  if (!hasColumn(db, 'song_state', 'media_kind')) {
-    return 'audio';
-  }
   const row = db.prepare('SELECT media_kind FROM song_state WHERE song_id = ? LIMIT 1').get(songId) as
     { media_kind?: string } | undefined;
   return row?.media_kind === 'video' ? 'video' : 'audio';

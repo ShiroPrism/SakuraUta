@@ -7,7 +7,7 @@
  */
 import { toRomajiFromKana } from '@okashi/nlp';
 import { WORD_STATS_EN_INITIALS, WORD_STATS_JA_INITIALS, WORD_STATS_OTHER_INITIAL } from '@okashi/core';
-import type { WordStatsPosFilter, WordStatsResult, WordStatsSort } from '@okashi/search';
+import type { WordStatsResult, WordStatsSort } from '@okashi/search';
 import type { WordStatsApiEntry, WordStatsApiResponse, WordStatsLanguage } from '@shared/types/wordStats.js';
 
 /** 合法词性筛选（非法值按 `content` 兜底，与既有行为一致）。 */
@@ -25,11 +25,6 @@ export const WORD_STATS_LANGUAGES: ReadonlySet<string> = new Set<string>(['ja', 
 
 const WORD_STATS_JA_INITIAL_SET: ReadonlySet<string> = new Set(WORD_STATS_JA_INITIALS);
 const WORD_STATS_EN_INITIAL_SET: ReadonlySet<string> = new Set(WORD_STATS_EN_INITIALS);
-
-/** `?pos=` 查询参数 → 词性筛选（非法/缺省回落 `content`）。 */
-export function resolveWordStatsPosFilter(posParam: string | null): WordStatsPosFilter {
-  return (posParam && WORD_STATS_POS_FILTERS.has(posParam) ? posParam : 'content') as WordStatsPosFilter;
-}
 
 /** `?sort=` 查询参数 → 排序（非法/缺省按范围回落：media 按次数，其余按歌曲数）。 */
 export function resolveWordStatsSort(sortParam: string | null, scope: string): WordStatsSort {

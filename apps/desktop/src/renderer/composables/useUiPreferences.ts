@@ -1,5 +1,4 @@
 import { watch, type Ref } from 'vue';
-import { LEGACY_ANKI_NOTE_TYPE } from '@shared/types/anki.js';
 import type { ThemeMode } from './useAppearance.js';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
 
@@ -44,10 +43,6 @@ type StoredUiSettings = {
   audioDirs?: string[];
   lyricsDirs?: string[];
   subtitleDirs?: string[];
-  audioPath?: string;
-  lyricsPath?: string;
-  useSameLyricsPath?: boolean;
-  libraryPath?: string;
   ankiConnectUrl?: string;
   ankiDeckName?: string;
   ankiNoteType?: string;
@@ -164,21 +159,12 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
 
       if (Array.isArray(parsed.audioDirs) && parsed.audioDirs.length > 0) {
         options.settingsAudioDirs.value = parsed.audioDirs.filter((v) => typeof v === 'string' && v.trim());
-      } else if (typeof parsed.audioPath === 'string' && parsed.audioPath.trim()) {
-        options.settingsAudioDirs.value = [parsed.audioPath.trim()];
-      } else if (typeof parsed.libraryPath === 'string' && parsed.libraryPath.trim()) {
-        options.settingsAudioDirs.value = [parsed.libraryPath.trim()];
       }
 
       if (Array.isArray(parsed.lyricsDirs) && parsed.lyricsDirs.length > 0) {
         options.settingsLyricsDirs.value = parsed.lyricsDirs.filter((v) => typeof v === 'string' && v.trim());
-      } else {
-        const legacySame = typeof parsed.useSameLyricsPath === 'boolean' ? parsed.useSameLyricsPath : true;
-        if (!legacySame && typeof parsed.lyricsPath === 'string' && parsed.lyricsPath.trim()) {
-          options.settingsLyricsDirs.value = [parsed.lyricsPath.trim()];
-        } else if (options.settingsAudioDirs.value.length > 0) {
-          options.settingsLyricsDirs.value = [...options.settingsAudioDirs.value];
-        }
+      } else if (options.settingsAudioDirs.value.length > 0) {
+        options.settingsLyricsDirs.value = [...options.settingsAudioDirs.value];
       }
       if (Array.isArray(parsed.subtitleDirs)) {
         options.settingsSubtitleDirs.value = parsed.subtitleDirs.filter((v) => typeof v === 'string' && v.trim());
@@ -190,14 +176,8 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       if (typeof parsed.ankiDeckName === 'string' && parsed.ankiDeckName.trim()) {
         options.ankiDeckName.value = parsed.ankiDeckName.trim();
       }
-      // 旧的「collection.media 路径」设置不再读取也不迁移：媒体改由 AnkiConnect storeMediaFile
-      // 登记，媒体目录归 Anki 所有。全量重写会在下一次落盘时自动丢弃 localStorage 里的该键。
       if (typeof parsed.ankiNoteType === 'string' && parsed.ankiNoteType.trim()) {
-        const savedNoteType = parsed.ankiNoteType.trim();
-        // 过期的历史默认值（`Okashi` 是更早的名字，旧版硬编码的模型名也不再作为默认值）：
-        // 直接清空 = 让主进程自动发现。只做这一条，不建通用兼容层。
-        const isStaleDefault = savedNoteType === 'Okashi' || savedNoteType === LEGACY_ANKI_NOTE_TYPE;
-        options.ankiNoteType.value = isStaleDefault ? '' : savedNoteType;
+        options.ankiNoteType.value = parsed.ankiNoteType.trim();
       }
     } catch {
       // ignore malformed ui settings

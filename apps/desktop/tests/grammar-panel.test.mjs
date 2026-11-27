@@ -41,7 +41,7 @@ import {
   visibleGrammarLabels
 } from '../src/renderer/utils/grammarPanel.ts';
 import { useGrammarSidecar } from '../src/renderer/composables/useGrammarSidecar.ts';
-import { applyCorpusRevision, getCorpusRevision } from '../src/renderer/composables/useLibraryRevision.ts';
+import { applyLibraryUpdatedPayload, getCorpusRevision } from '../src/renderer/composables/useLibraryRevision.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
@@ -2410,7 +2410,10 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
     );
   };
 
-  applyCorpusRevision(getCorpusRevision() + 1);
+  {
+    const next = getCorpusRevision() + 1;
+    applyLibraryUpdatedPayload({ revision: next, tokenRevision: next, reason: 'rebuild', impact: 'catalog' });
+  }
   const songId = ref('song/a');
   const scope = effectScope();
   const sidecar = scope.run(() => useGrammarSidecar({ songId }));
@@ -2439,7 +2442,10 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
   assert.equal(requests.length, requestsBeforeCacheHit, '同曲库同 songId 应命中缓存');
 
   rows.set('song/a', 'A 的新库分析');
-  applyCorpusRevision(getCorpusRevision() + 1);
+  {
+    const next = getCorpusRevision() + 1;
+    applyLibraryUpdatedPayload({ revision: next, tokenRevision: next, reason: 'rebuild', impact: 'catalog' });
+  }
   await waitForMeaning('A 的新库分析');
   assert.ok(requests.length > requestsBeforeCacheHit, '曲库版本前进后旧缓存不得复用');
   scope.stop();

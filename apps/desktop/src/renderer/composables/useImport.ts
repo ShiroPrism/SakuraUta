@@ -188,7 +188,6 @@ export function useImport(options: UseImportOptions) {
   const hasStarted = computed(() => status.value !== null);
   /** 当前任务是否在线模式（终态后按最后一次运行的模式展示）。 */
   const statusMode = computed<ImportMode>(() => status.value?.mode ?? mode.value);
-  const landingProgress = computed(() => (status.value?.mode === 'landing' ? status.value.progress : null));
   const onlineProgress = computed(() => (status.value?.mode === 'online' ? status.value.progress : null));
 
   const canPreview = computed(() => !isLoadingPreview.value && url.value.trim().length > 0 && !isRunning.value);
@@ -376,7 +375,6 @@ export function useImport(options: UseImportOptions) {
     isStarting,
     state,
     statusMode,
-    landingProgress,
     onlineProgress,
     isRunning,
     hasStarted,

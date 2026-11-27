@@ -52,4 +52,4 @@
 
 ## 分层纪律
 
-本文件只放全仓硬约束与入口；功能级回归清单在 `.agents/skills/project-verify/`，包级底线在 `packages/AGENTS.md`，背景与历史在 ADR / change-log / spec。
+本文档只承载文件与产物放置判定；全仓硬约束与入口看根目录 `AGENTS.md`，功能级回归清单在 `.agents/skills/project-verify/`，包级底线在 `packages/AGENTS.md`，背景与历史在 ADR / change-log / spec。

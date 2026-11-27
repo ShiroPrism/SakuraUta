@@ -45,7 +45,8 @@ import {
 import { parseLrcWithStats } from '../packages/lyric-parser/src/lrc.ts';
 import { deriveGrammarSidecarPath, readGrammarSidecar } from '../apps/desktop/src/main/services/grammarSidecar.ts';
 import { editLyricsFile } from '../apps/desktop/src/main/services/lyricsTimelineFileEditor.ts';
-import { closeReadOnlyDbs, clearPathCaches } from '../apps/desktop/src/main/services/fileResolver.ts';
+import { clearPathCaches } from '../apps/desktop/src/main/services/fileResolver.ts';
+import { closeIndexReadDbs } from '../apps/desktop/src/main/services/indexDb.ts';
 import { buildDisplayLyricLines } from '../apps/desktop/src/renderer/utils/lyricLines.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -328,7 +329,7 @@ async function createReadServiceFixture({
     textPath,
     sidecarPath: deriveGrammarSidecarPath(textPath),
     cleanup: async () => {
-      closeReadOnlyDbs();
+      closeIndexReadDbs();
       clearPathCaches();
       await rm(dir, { recursive: true, force: true });
     }

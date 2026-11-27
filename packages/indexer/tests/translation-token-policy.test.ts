@@ -39,7 +39,7 @@ async function makeFixture(lrc = BILINGUAL_LRC): Promise<{ dir: string; dbPath: 
 }
 
 function makeIndexer(dir: string, dbPath: string, analyzer: NlpAnalyzer = new StubNlpAnalyzer()): SqliteIndexer {
-  return new SqliteIndexer({ dbPath, libraryDir: dir, analyzer });
+  return new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer });
 }
 
 function withDb<T>(dbPath: string, fn: (db: Database.Database) => T): T {
@@ -150,7 +150,7 @@ test('enrichTokens：清掉译文行历史 token，正文 token 不变，重复�
     // （缺省时 enrich 现场探测词典，CI 无词典会整行跳过 —— 见 enrich-language-availability）。
     const enricher = new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new CharAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['ja', 'ko', 'zh', 'en'])
     });

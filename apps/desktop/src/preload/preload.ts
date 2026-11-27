@@ -7,9 +7,6 @@ import type { LibraryUpdatedPayload } from '@shared/types/library.js';
  * 文件对话框、窗口控制、事件订阅。**新增业务方法前先读 ADR-0038 决策 3。**
  */
 const api = {
-  getAppInfo: async () => {
-    return await ipcRenderer.invoke('get-app-info');
-  },
   pickLibraryDirectory: async () => {
     return await ipcRenderer.invoke('pick-library-directory');
   },

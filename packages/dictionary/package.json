@@ -16,7 +16,6 @@
     "test": "tsx --test --test-concurrency=1 tests/**/*.test.ts"
   },
   "dependencies": {
-    "@okashi/core": "workspace:*",
     "better-sqlite3": "^13.0.2",
     "yauzl": "^3.2.0"
   },

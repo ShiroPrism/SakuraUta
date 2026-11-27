@@ -53,7 +53,7 @@ test('临时曲库：英语 enrich 写入 lang=en，rebuild 从缓存恢复', as
   try {
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['en'])
     }).index();
@@ -61,7 +61,7 @@ test('临时曲库：英语 enrich 写入 lang=en，rebuild 从缓存恢复', as
 
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new LinderaAnalyzer({ dictDir }),
       availableLanguages: new Set<LanguageCode>(['en'])
     }).enrichTokens();
@@ -79,7 +79,7 @@ test('临时曲库：英语 enrich 写入 lang=en，rebuild 从缓存恢复', as
 
     await new SqliteIndexer({
       dbPath,
-      libraryDir: dir,
+      audioDirs: [dir],
       analyzer: new StubNlpAnalyzer(),
       availableLanguages: new Set<LanguageCode>(['en'])
     }).rebuild();

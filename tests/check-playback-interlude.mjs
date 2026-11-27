@@ -264,7 +264,7 @@ test('制卡是第六条关闭路径：走 dismiss（不恢复），不是用户
     });
 
     await popup.openWordPopup(
-      { surface: 'わから', base: 'わかる', reading: 'わかる', pos: '動詞-一般' },
+      { surface: 'わから', base: 'わかる', reading: 'わかる', pos: '動詞-一般', lang: 'ja' },
       makeClickEvent(),
       { songId: 'song/a', lineTime: 12.5 }
     );
@@ -307,7 +307,13 @@ test('制卡入口的可用性：origin + 词元 + 制卡回调三者齐全才�
       songId: 'song/a',
       lineTime: 3
     });
-    assert.equal(withCallback.canCreateCard.value, false, '英语词卡不显示 Anki');
+    assert.equal(withCallback.canCreateCard.value, true, '英语词卡同样支持 Anki（ADR-0063）');
+
+    await withCallback.openWordPopup({ surface: '사랑', base: '사랑', pos: 'NNG', lang: 'ko' }, makeClickEvent(), {
+      songId: 'song/a',
+      lineTime: 3
+    });
+    assert.equal(withCallback.canCreateCard.value, false, '非完整学习语种（如韩语）不显示 Anki');
 
     // 换词时 origin 跟着换，不残留上一次的行。
     await withCallback.openWordPopup(makeToken('痛い'), makeClickEvent(), { songId: 'song/b', lineTime: 9 });

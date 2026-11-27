@@ -23,7 +23,7 @@ const LRC = [
 async function makeIndexed() {
   const dir = await mkdtemp(path.join(tmpdir(), 'okashi-remote-meta-'));
   const dbPath = path.join(dir, 'okashi.sqlite');
-  const indexer = new SqliteIndexer({ dbPath, libraryDir: dir });
+  const indexer = new SqliteIndexer({ dbPath, audioDirs: [dir] });
   await indexer.upsertRemotePlaylist({ provider: 'netease', externalId: 'PL', name: '测试' });
   const songId = await indexer.upsertRemoteTrack({
     provider: 'netease',

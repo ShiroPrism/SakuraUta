@@ -18,7 +18,8 @@ import {
   readGrammarSidecar
 } from '../src/main/services/grammarSidecar.ts';
 import { handleLyricGrammarRequest } from '../src/main/handlers/grammarHandlers.ts';
-import { clearPathCaches, closeReadOnlyDbs } from '../src/main/services/fileResolver.ts';
+import { clearPathCaches } from '../src/main/services/fileResolver.ts';
+import { closeIndexReadDbs } from '../src/main/services/indexDb.ts';
 
 const SONG_ID = 'Artist - Song';
 
@@ -55,7 +56,7 @@ async function createFixture({
     textPath,
     sidecarPath: deriveGrammarSidecarPath(textPath),
     cleanup: async () => {
-      closeReadOnlyDbs();
+      closeIndexReadDbs();
       clearPathCaches();
       await rm(dir, { recursive: true, force: true });
     }

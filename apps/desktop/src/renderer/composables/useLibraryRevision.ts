@@ -76,26 +76,6 @@ function isFiniteVersion(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/**
- * 采纳一个更大的 catalog 版本号；未前进则不广播（探测路径语义）。
- *
- * 兼容入口：按「catalog 变化」处理并**同步推进 token 版本**（catalog 必然换 token）。
- */
-export function applyCorpusRevision(revision: number): boolean {
-  if (!isFiniteVersion(revision) || revision <= catalogRevision.value) {
-    return false;
-  }
-  catalogRevision.value = revision;
-  libraryTokenRevision.value = Math.max(libraryTokenRevision.value, revision);
-  broadcastCorpusChanged({
-    catalogChanged: true,
-    tokensChanged: true,
-    revision: catalogRevision.value,
-    tokenRevision: libraryTokenRevision.value
-  });
-  return true;
-}
-
 /** 本地推进两域版本（拿不到版本号时的兜底：宁多作废一次，也不留旧数据）。 */
 export function markCorpusChanged(): void {
   catalogRevision.value += 1;
@@ -114,38 +94,30 @@ export function markCorpusChanged(): void {
  * - `catalog`：两域一起推进（token 必须跟着换，否则分词串库）；
  * - `tokens`：只推进 token 版本，歌词 / 元信息 / 语法缓存保持可见；
  * - `view`：不推进任何版本、不广播（歌曲列表刷新由调用方单独触发）。
- *
- * 载荷缺字段（旧主进程 / 测试构造）时保守处理：无 impact 视为 catalog，
- * 缺 tokenRevision 视为与 catalog 同版本。
  */
 export function applyLibraryUpdatedPayload(payload: LibraryUpdatedPayload | null | undefined): void {
-  const revision = Number(payload?.revision);
-  if (!Number.isFinite(revision)) {
+  if (!payload || !isFiniteVersion(payload.revision) || !isFiniteVersion(payload.tokenRevision)) {
     markCorpusChanged();
     return;
   }
 
-  const impact = payload?.impact ?? 'catalog';
-  if (impact === 'view') {
+  if (payload.impact === 'view') {
     return; // 展示信息变化：不作废任何派生缓存，也不推版本
   }
 
-  const rawTokenRevision = (payload as { tokenRevision?: unknown } | null)?.tokenRevision;
-  const payloadTokenRevision = isFiniteVersion(rawTokenRevision) ? rawTokenRevision : revision;
-
-  const catalogAdvanced = impact === 'catalog' && revision > catalogRevision.value;
+  const catalogAdvanced = payload.impact === 'catalog' && payload.revision > catalogRevision.value;
   // catalog 必然换 token：即使载荷里的 tokenRevision 看起来没前进（乱序事件），
   // 分词缓存也必须按「token 已变」处理，否则会继续吃旧库 token。
-  const tokensAdvanced = payloadTokenRevision > libraryTokenRevision.value || catalogAdvanced;
+  const tokensAdvanced = payload.tokenRevision > libraryTokenRevision.value || catalogAdvanced;
   if (!catalogAdvanced && !tokensAdvanced) {
     return; // 迟到或重复的事件：本地已通过探测知道更新的版本
   }
 
   if (catalogAdvanced) {
-    catalogRevision.value = revision;
+    catalogRevision.value = payload.revision;
   }
   if (tokensAdvanced) {
-    libraryTokenRevision.value = Math.max(libraryTokenRevision.value, payloadTokenRevision, revision);
+    libraryTokenRevision.value = Math.max(libraryTokenRevision.value, payload.tokenRevision, payload.revision);
   }
   broadcastCorpusChanged({
     catalogChanged: catalogAdvanced,
@@ -157,13 +129,12 @@ export function applyLibraryUpdatedPayload(payload: LibraryUpdatedPayload | null
 
 function readSnapshotFromPayload(payload: unknown): LibraryRevisionSnapshot | null {
   const record = payload as { revision?: unknown; tokenRevision?: unknown } | null;
-  const revision = record?.revision;
-  if (!isFiniteVersion(revision)) {
+  if (!record || !isFiniteVersion(record.revision) || !isFiniteVersion(record.tokenRevision)) {
     return null;
   }
   return {
-    revision,
-    tokenRevision: isFiniteVersion(record?.tokenRevision) ? record.tokenRevision : revision
+    revision: record.revision,
+    tokenRevision: record.tokenRevision
   };
 }
 

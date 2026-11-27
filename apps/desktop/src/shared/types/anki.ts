@@ -1,12 +1,4 @@
-/**
- * 历史默认笔记类型（旧版本的硬编码值，且曾被用来自建简化模板）。
- *
- * 现在**只用于识别过期设置值**（读到它就当作「未设置」，走自动发现），
- * **不得**再作为默认值使用 —— 真实 5mdld 卡组的笔记类型名带版本后缀。
- */
 import type { AnkiNoteTypeProfile } from './ankiProfile.js';
-
-export const LEGACY_ANKI_NOTE_TYPE = 'eggrolls-JLPT10k-v3';
 
 /** 制卡用的一行/一段分词结果（`/api/lyrics-metadata` 的 `tokens` 子集）。 */
 export interface AnkiToken {

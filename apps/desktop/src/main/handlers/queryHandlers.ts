@@ -17,7 +17,7 @@ import {
   resolveWordStatsSingleOnly,
   toWordStatsApiResponse
 } from '../usecases/wordStats.js';
-import { readJsonBody } from './readJsonBody.js';
+import { parseJsonObjectBody } from './httpBody.js';
 import type { WordStatsApiResponse, WordStatsScope } from '@shared/types/wordStats.js';
 
 const WORD_STATS_SCOPES: ReadonlySet<string> = new Set(['library', 'playlist', 'media']);
@@ -63,7 +63,7 @@ export async function handleWordStatsRequest(
     return true;
   }
 
-  const body = await readJsonBody(req);
+  const body = await parseJsonObjectBody(req);
   if (body === null) {
     writeJson(res, 400, { error: 'Invalid JSON body' });
     return true;

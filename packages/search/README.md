@@ -34,7 +34,7 @@
 
 - `searchAny` / `searchPage` / `searchRaw` / `searchRawPage` 都接受可选 `mediaKind?: 'audio' | 'video'`；缺省 = 音频与视频都返回。
 - 过滤发生在 SQL 的 `song_lyrics.media_kind`；分页路径的 `totalHits` / `totalGroups` / `cursor` / `hasMore` 都是筛选后的口径。
-- 旧索引库没有 `media_kind` 列时沿用 `hasSongLyricsMediaKind()` 的 `'audio'` 兜底：音频筛选可用、视频筛选返回零，不抛 SQL 错误。
+- `song_lyrics.media_kind` 已纳入基线 Schema（零历史兼容基线，不再维护缺列兜底分支）。
 - `search(baseForm, options?)` 全量路径同样透传筛选；筛选不会改变词元、排序口径或 schema。
 
 ## 词汇搜索细节（searchAny）

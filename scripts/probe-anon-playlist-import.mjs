@@ -5,15 +5,12 @@
  * ⚠️ **不写真实索引库**：`onTrack` 只在内存里收集，绝不触碰 `remote_tracks`
  * 之外的任何真实状态（写库会覆盖既有数据，须显式确认后才可做）。
  *
- * 用法：node scripts/check-anon-playlist-import.mjs [--platform kuwo|kugou] [--playlist <id>] [--limit N]
+ * 用法：node scripts/probe-anon-playlist-import.mjs [--platform kuwo|kugou] [--playlist <id>] [--limit N]
  *   - kuwo  默认歌单 1082685104（酷我 pid）
  *   - kugou 默认歌单 gcid_3zo0k7swzjbz0f2（也接受纯数字 specialid）
  */
 
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const dist = require('../packages/music-import/dist/index.js');
+const dist = await import('../packages/music-import/dist/index.js');
 
 const args = process.argv.slice(2);
 const argOf = (name, fallback) => {

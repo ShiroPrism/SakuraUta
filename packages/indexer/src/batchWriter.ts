@@ -2,11 +2,14 @@ import fsPromises from 'node:fs/promises';
 import type Database from 'better-sqlite3';
 import {
   DEFAULT_ROUTE_LANGUAGE,
+  MAX_SUTA_BUNDLE_BYTES,
   classifyStoredLyricLines,
   classifyTimedLyricLines,
-  isLyricToken,
   isIndexedNlpLanguage,
+  isLyricToken,
+  isSutaBundlePath,
   mediaKindOfSongId,
+  parseSutaContainer,
   timedLyricGroupKey,
   type StoredLyricLineLike
 } from '@okashi/core';
@@ -165,7 +168,39 @@ export async function parseSongForIndex(song: SongState, circuit: DriveCircuit):
       };
     }
 
-    const parsed = parseLrcWithStats(contentBuffer.toString('utf8'), song.songId);
+    let lrcText: string;
+    if (isSutaBundlePath(song.textPath)) {
+      if (contentBuffer.byteLength > MAX_SUTA_BUNDLE_BYTES) {
+        return {
+          ok: false,
+          song,
+          errorMessage: `suta bundle exceeds ${MAX_SUTA_BUNDLE_BYTES} bytes: ${song.textPath}`
+        };
+      }
+      let utf8Text: string;
+      try {
+        utf8Text = new TextDecoder('utf-8', { fatal: true }).decode(contentBuffer);
+      } catch {
+        return {
+          ok: false,
+          song,
+          errorMessage: `invalid UTF-8 in suta bundle: ${song.textPath}`
+        };
+      }
+      const container = parseSutaContainer(utf8Text);
+      if (!container.ok) {
+        return {
+          ok: false,
+          song,
+          errorMessage: `${container.code}: ${container.message}`
+        };
+      }
+      lrcText = container.lrcText;
+    } else {
+      lrcText = contentBuffer.toString('utf8');
+    }
+
+    const parsed = parseLrcWithStats(lrcText, song.songId);
     return {
       ok: true,
       song,

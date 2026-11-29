@@ -24,7 +24,7 @@
       class="mx-4 my-3 rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs leading-5 text-[var(--ok-text-muted)]"
       role="status"
     >
-      播放本地 LRC 音频后会读取同名语法分析。
+      播放本地 `.suta` 歌词学习包曲目后会读取语法分析。
     </div>
 
     <div

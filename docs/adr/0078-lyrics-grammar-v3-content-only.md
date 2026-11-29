@@ -1,6 +1,6 @@
 # ADR-0078: 歌词语法 Sidecar v3——纯内容无时间轴规范与全链路解耦
 
-- **状态**：accepted（2026-11-26）
+- **状态**：accepted（2026-11-26；2026-11-29 文件封装形态由 [ADR-0079](./0079-suta-lyric-study-bundle.md) 取代：独立 `.json` Sidecar 退场并合入 `.suta` 歌词学习包，本 ADR 规定的纯内容 Schema v3 `grammar` 结构与正文锚定规范原样保留）
 - **相关**：ADR-0017（歌词文字 / 署名行）、ADR-0051（歌词语法 Sidecar v2）、ADR-0069（源文件时间轴编辑）、
   ADR-0073（内容重锚与生成解耦）、`CONTEXT.md` §歌词与播放
 

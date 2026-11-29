@@ -96,6 +96,7 @@ const REBUILD_SAFETY_TIMEOUT_MS = 2 * 60 * 60 * 1000;
 /** 触发自动索引的文件扩展名：歌词/音频 + 视频/字幕（ADR-0027 §4）。 */
 const WATCHED_FILE_EXTENSIONS = new Set([
   '.lrc',
+  '.suta',
   '.mp3',
   '.flac',
   '.wav',

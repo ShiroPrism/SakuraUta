@@ -8,7 +8,14 @@ import {
   normalizeYoutubeVideoId,
   parseSubtitle
 } from '@okashi/lyric-parser';
-import { isExternalAudioSourceId, parseYoutubeMediaRef, timedLyricGroupKey, youtubeAudioCacheKey } from '@okashi/core';
+import {
+  isExternalAudioSourceId,
+  isSutaBundlePath,
+  parseSutaContainer,
+  parseYoutubeMediaRef,
+  timedLyricGroupKey,
+  youtubeAudioCacheKey
+} from '@okashi/core';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 
 import { openIndexRead } from './indexDb.js';
@@ -609,12 +616,52 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   }
 
   // LRC 文本 → tags + entries：与**在线歌词**（`remote_tracks.lyric_lrc`，ADR-0042）共用
-  // 同一解析（在线歌词是 SakuraUta 的正式数据，展示口径与本地文件逐字一致）。
-  const parsed = parseLrcMetadataContent(contentBuffer.toString('utf8'));
+  // 同一解析；`.suta` 学习包先解出内嵌 `lrcText`，fingerprint 仍绑定完整 `.suta` 文件。
+  let lrcText: string;
+  let sutaAudioSources: Record<string, string[]> | undefined;
+  let isSuta = false;
+  if (isSutaBundlePath(textPath)) {
+    isSuta = true;
+    let rawText: string;
+    try {
+      rawText = new TextDecoder('utf-8', { fatal: true }).decode(contentBuffer);
+    } catch {
+      return null;
+    }
+    const container = parseSutaContainer(rawText);
+    if (!container.ok) {
+      return null;
+    }
+    lrcText = container.lrcText;
+    sutaAudioSources = container.audioSources;
+  } else {
+    lrcText = contentBuffer.toString('utf8');
+  }
+
+  const parsed = parseLrcMetadataContent(lrcText);
+  let tags = parsed.tags;
+  if (isSuta) {
+    // `.suta` 严格单一真相：忽略内嵌 `lrc` 中的任何 `[yt:]` / `[youtube:]` 标签，只渲染顶层 `audioSources.youtube` 有效条目。
+    tags = parsed.tags.filter((tag) => tag.key !== 'yt' && tag.key !== 'youtube');
+    for (const rawEntry of sutaAudioSources?.youtube ?? []) {
+      const videoId = normalizeYoutubeVideoId(rawEntry);
+      if (!videoId) {
+        continue;
+      }
+      tags.push({
+        key: 'yt',
+        label: METADATA_LABELS.yt,
+        value: rawEntry,
+        rawText: rawEntry,
+        href: `https://youtu.be/${videoId}`
+      });
+    }
+  }
+
   return {
     sourcePath: textPath,
     sourceKind: 'local-file',
-    tags: parsed.tags,
+    tags,
     entries: parsed.entries,
     sourceFingerprint: computeContentFingerprint(contentBuffer),
     editable: true

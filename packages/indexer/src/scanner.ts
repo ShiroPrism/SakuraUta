@@ -2,13 +2,17 @@ import fsPromises from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
 import {
+  MAX_SUTA_BUNDLE_BYTES,
   VIDEO_SONG_ID_PREFIX,
   YOUTUBE_EXTERNAL_SOURCE_ID,
   formatYoutubeMediaRef,
+  isAudioLyricSourcePath,
   isExternalAudioSourceId,
+  isSutaBundlePath,
+  parseSutaContainer,
   type MediaKind
 } from '@okashi/core';
-import { extractLrcMediaSource } from '@okashi/lyric-parser';
+import { extractLrcMediaSource, normalizeYoutubeVideoId } from '@okashi/lyric-parser';
 
 /**
  * 两阶段扫描的文件系统域（ADR-0016）：只负责「目录遍历 → 配对 → stat」，
@@ -146,12 +150,28 @@ const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4']);
 const SUBTITLE_EXTENSIONS = new Set(['.ass', '.srt']);
 const MAX_EXTERNAL_SOURCE_LRC_BYTES = 4 * 1024 * 1024;
 
-async function readBoundedTextFile(filePath: string, maxBytes: number): Promise<string | null> {
+async function readBoundedTextFile(
+  filePath: string,
+  maxBytes: number,
+  options?: { rejectSymlink?: boolean; fatalUtf8?: boolean }
+): Promise<{ ok: true; text: string } | { ok: false; reason: 'too-large' | 'invalid-utf8' | 'symlink' | 'non-file' }> {
+  if (options?.rejectSymlink) {
+    const linkStat = await fsPromises.lstat(filePath);
+    if (linkStat.isSymbolicLink()) {
+      return { ok: false, reason: 'symlink' };
+    }
+    if (!linkStat.isFile()) {
+      return { ok: false, reason: 'non-file' };
+    }
+  }
   const handle = await fsPromises.open(filePath, 'r');
   try {
     const fileStat = await handle.stat();
-    if (!fileStat.isFile() || fileStat.size > maxBytes) {
-      return null;
+    if (!fileStat.isFile()) {
+      return { ok: false, reason: 'non-file' };
+    }
+    if (fileStat.size > maxBytes) {
+      return { ok: false, reason: 'too-large' };
     }
     const buffer = Buffer.allocUnsafe(fileStat.size);
     let offset = 0;
@@ -162,7 +182,15 @@ async function readBoundedTextFile(filePath: string, maxBytes: number): Promise<
       }
       offset += bytesRead;
     }
-    return buffer.subarray(0, offset).toString('utf8');
+    const slice = buffer.subarray(0, offset);
+    if (options?.fatalUtf8) {
+      try {
+        return { ok: true, text: new TextDecoder('utf-8', { fatal: true }).decode(slice) };
+      } catch {
+        return { ok: false, reason: 'invalid-utf8' };
+      }
+    }
+    return { ok: true, text: slice.toString('utf8') };
   } finally {
     await handle.close().catch(() => undefined);
   }
@@ -682,69 +710,150 @@ async function walkAndPairCandidates(
     }
   }
 
-  const candidates: PairedCandidate[] = [];
-  const seenSongIds = new Set<string>();
+  interface LyricCandidateFile {
+    filePath: string;
+    root: string;
+    baseKey: string;
+    songId: string;
+  }
+  const lyricGroups = new Map<string, { suta?: LyricCandidateFile; lrc?: LyricCandidateFile }>();
   for (const usage of rootUsages) {
     if (!usage.asLyrics) {
       continue;
     }
     for (const filePath of filesByRoot.get(usage.root) ?? []) {
-      const ext = path.extname(filePath).toLowerCase();
-      if (ext !== '.lrc') {
+      if (!isAudioLyricSourcePath(filePath)) {
         continue;
       }
+      const ext = path.extname(filePath).toLowerCase();
       const baseKey = buildRelativeBaseKey(usage.root, filePath, ext);
-      const audio = audioByBaseKey.get(baseKey);
-      let mediaPath = audio?.path ?? '';
-      const audioRoot = audio?.root ?? '';
-      let sourceId: string | undefined;
+      const songId = normalizeSongId(usage.root, filePath);
+      const group = lyricGroups.get(songId) ?? {};
+      const entry: LyricCandidateFile = { filePath, root: usage.root, baseKey, songId };
+      if (isSutaBundlePath(filePath)) {
+        if (group.suta) {
+          console.warn(`[scan] Duplicate .suta songId "${songId}" — keeping first, skipping ${filePath}`);
+        } else {
+          group.suta = entry;
+        }
+      } else if (group.lrc) {
+        console.warn(`[scan] Duplicate .lrc songId "${songId}" — keeping first, skipping ${filePath}`);
+      } else {
+        group.lrc = entry;
+      }
+      lyricGroups.set(songId, group);
+    }
+  }
+
+  const candidates: PairedCandidate[] = [];
+  for (const [songId, group] of lyricGroups) {
+    const selected = group.suta ?? group.lrc;
+    if (!selected) {
+      continue;
+    }
+    if (group.suta && group.lrc) {
+      console.info(`[scan] 同目录存在 .suta 学习包，优先使用并忽略 .lrc：${group.suta.filePath}`);
+    }
+
+    const { filePath, root: lyricRoot, baseKey } = selected;
+    const audio = audioByBaseKey.get(baseKey);
+    let mediaPath = audio?.path ?? '';
+    const audioRoot = audio?.root ?? '';
+    let sourceId: string | undefined;
+
+    if (group.suta) {
+      if (circuit.isTripped(filePath)) {
+        unavailable.add(lyricRoot);
+        continue;
+      }
+      let sutaText: string;
+      try {
+        const read = await readBoundedTextFile(filePath, MAX_SUTA_BUNDLE_BYTES, {
+          rejectSymlink: true,
+          fatalUtf8: true
+        });
+        circuit.recordSuccess(filePath);
+        if (!read.ok) {
+          console.warn(`[scan] .suta 学习包不可用（${read.reason}），已跳过且不回退 .lrc：${filePath}`);
+          continue;
+        }
+        sutaText = read.text;
+      } catch (error) {
+        circuit.recordFailure(filePath);
+        unavailable.add(lyricRoot);
+        console.warn(`[scan] 无法读取 .suta 学习包，本轮跳过该根删除判定：${filePath}（${(error as Error).message}）`);
+        continue;
+      }
+
+      const container = parseSutaContainer(sutaText);
+      if (!container.ok) {
+        console.warn(`[scan] .suta 学习包容器无效（${container.code}），已跳过且不回退 .lrc：${filePath}`);
+        continue;
+      }
 
       if (!audio) {
-        if (circuit.isTripped(filePath)) {
-          unavailable.add(usage.root);
-          continue;
+        const candidates = container.audioSources?.youtube ?? [];
+        const invalidValues: string[] = [];
+        let matchedVideoId: string | null = null;
+        for (const rawEntry of candidates) {
+          const videoId = normalizeYoutubeVideoId(rawEntry);
+          if (videoId) {
+            matchedVideoId = videoId;
+            break;
+          }
+          invalidValues.push(rawEntry);
         }
-        try {
-          const content = await readBoundedTextFile(filePath, MAX_EXTERNAL_SOURCE_LRC_BYTES);
-          if (content === null) {
-            console.warn(`[scan] 外链候选 LRC 超过 4 MiB 上限或非常规文件，已跳过：${filePath}`);
-            continue;
-          }
-          const parsedSource = extractLrcMediaSource(content);
-          if (parsedSource.source) {
-            mediaPath = formatYoutubeMediaRef(parsedSource.source.videoId);
-            sourceId = YOUTUBE_EXTERNAL_SOURCE_ID;
-          } else {
-            if (parsedSource.invalidValues.length > 0) {
-              console.warn(
-                `[scan] 无效的 YouTube 音源声明，跳过孤儿歌词：${filePath}（${parsedSource.invalidValues.join(', ')}）`
-              );
-            }
-            continue;
-          }
-        } catch (error) {
-          unavailable.add(usage.root);
-          console.warn(`[scan] 无法读取外链候选歌词，本轮跳过该根删除判定：${filePath}（${(error as Error).message}）`);
+        if (invalidValues.length > 0) {
+          console.warn(`[scan] .suta audioSources.youtube 含无效条目：${filePath}（${invalidValues.join(', ')}）`);
+        }
+        if (matchedVideoId) {
+          mediaPath = formatYoutubeMediaRef(matchedVideoId);
+          sourceId = YOUTUBE_EXTERNAL_SOURCE_ID;
+        } else {
           continue;
         }
       }
-
-      const songId = normalizeSongId(usage.root, filePath);
-      if (seenSongIds.has(songId)) {
-        console.warn(`[scan] Duplicate songId "${songId}" — keeping first, skipping ${filePath}`);
+    } else if (!audio) {
+      if (circuit.isTripped(filePath)) {
+        unavailable.add(lyricRoot);
         continue;
       }
-      seenSongIds.add(songId);
-      candidates.push({
-        songId,
-        textPath: filePath,
-        mediaPath,
-        mediaKind: 'audio',
-        ...(sourceId ? { sourceId } : {}),
-        lrcRoot: usage.root,
-        audioRoot
-      });
+      try {
+        const read = await readBoundedTextFile(filePath, MAX_EXTERNAL_SOURCE_LRC_BYTES);
+        circuit.recordSuccess(filePath);
+        if (!read.ok) {
+          console.warn(`[scan] 外链候选 LRC 超过 4 MiB 上限或非常规文件，已跳过：${filePath}`);
+          continue;
+        }
+        const parsedSource = extractLrcMediaSource(read.text);
+        if (parsedSource.source) {
+          mediaPath = formatYoutubeMediaRef(parsedSource.source.videoId);
+          sourceId = YOUTUBE_EXTERNAL_SOURCE_ID;
+        } else {
+          if (parsedSource.invalidValues.length > 0) {
+            console.warn(
+              `[scan] 无效的 YouTube 音源声明，跳过孤儿歌词：${filePath}（${parsedSource.invalidValues.join(', ')}）`
+            );
+          }
+          continue;
+        }
+      } catch (error) {
+        circuit.recordFailure(filePath);
+        unavailable.add(lyricRoot);
+        console.warn(`[scan] 无法读取外链候选歌词，本轮跳过该根删除判定：${filePath}（${(error as Error).message}）`);
+        continue;
+      }
     }
+
+    candidates.push({
+      songId,
+      textPath: filePath,
+      mediaPath,
+      mediaKind: 'audio',
+      ...(sourceId ? { sourceId } : {}),
+      lrcRoot: lyricRoot,
+      audioRoot
+    });
   }
 
   const videoRoots = dedupeResolved(videoDirs);

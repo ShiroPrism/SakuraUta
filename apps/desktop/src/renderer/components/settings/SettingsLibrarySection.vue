@@ -25,7 +25,7 @@
           title="歌词文件夹"
           description="歌词可与音频分开放置，但需保持相同的相对基名。"
           :dirs="lyricsDirs"
-          empty-text="尚未添加歌词文件夹，目录中需至少包含一个 .lrc 文件。"
+          empty-text="尚未添加歌词文件夹，目录中需至少包含一个 .lrc 或 .suta 文件。"
           :icon="FileText"
           :is-rebuilding="isRebuilding"
           :on-add="onBrowseLyricsDir"

@@ -27,7 +27,7 @@ const LIBRARY_PATH_MESSAGES = [
   '至少需要一个歌词文件夹',
   '音频路径必须是绝对路径: relative-not-abs',
   '歌词路径必须是绝对路径: relative-not-abs',
-  '歌词目录中未检测到 .lrc 歌词文件',
+  '歌词目录中未检测到 .lrc 或 .suta 歌词文件',
   '视频路径必须是绝对路径: relative-not-abs',
   '字幕路径必须是绝对路径: relative-not-abs'
 ];

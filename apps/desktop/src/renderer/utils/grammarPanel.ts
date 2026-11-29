@@ -1123,25 +1123,25 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
     case 'missing':
       return {
         title: '暂无语法分析',
-        description: '这首歌还没有同名 JSON 语法分析文件；原歌词与译文不受影响。',
+        description: '当前曲目使用普通 LRC，未包含 .suta 歌词学习包语法分析；原歌词与译文不受影响。',
         tone: 'quiet'
       };
     case 'unsupported':
       return {
         title: '此条目不提供语法分析',
-        description: '段落解析仅支持本地 LRC 音频。',
+        description: '段落解析仅支持本地音频曲目（.suta 歌词学习包）。',
         tone: 'quiet'
       };
     case 'invalid':
       return {
         title: '语法分析暂不可用',
-        description: '分析文件的格式或引用无效；原歌词与播放不受影响。',
+        description: '学习包或内嵌语法分析的格式或引用无效；原歌词与播放不受影响。',
         tone: 'warning'
       };
     case 'unmatched':
       return {
         title: '语法分析无法匹配当前歌词',
-        description: '分析文件与当前 LRC 的正文行无法对应；原歌词、译文与播放不受影响。',
+        description: '学习包内的语法分析与内嵌歌词正文行无法对应；原歌词、译文与播放不受影响。',
         tone: 'warning'
       };
   }

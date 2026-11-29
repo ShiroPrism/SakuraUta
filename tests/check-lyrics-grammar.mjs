@@ -34,16 +34,20 @@ import {
   LYRICS_GRAMMAR_LINE_ID_VERSION,
   LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS,
   LYRICS_GRAMMAR_PROJECTION_VERSION,
+  SUTA_BUNDLE_FORMAT_VERSION,
+  SUTA_BUNDLE_SCHEMA,
   anchorGrammarAnalysisToLrc,
   buildLrcContentProjection,
   codePointLength,
   grammarLineId,
   grammarSidecarInvalidMessage,
+  parseSutaContainer,
+  serializeSutaBundle,
   sliceByCodePoint,
   validateGrammarAnalysisV3
-} from '../packages/core/src/lyrics-grammar.ts';
+} from '../packages/core/src/index.ts';
 import { parseLrcWithStats } from '../packages/lyric-parser/src/lrc.ts';
-import { deriveGrammarSidecarPath, readGrammarSidecar } from '../apps/desktop/src/main/services/grammarSidecar.ts';
+import { readGrammarSidecar } from '../apps/desktop/src/main/services/grammarSidecar.ts';
 import { editLyricsFile } from '../apps/desktop/src/main/services/lyricsTimelineFileEditor.ts';
 import { clearPathCaches } from '../apps/desktop/src/main/services/fileResolver.ts';
 import { closeIndexReadDbs } from '../apps/desktop/src/main/services/indexDb.ts';
@@ -289,22 +293,28 @@ async function validateGeneratorFixture(fixtureDir) {
 async function createReadServiceFixture({
   lrc,
   sidecar = null,
-  textName = 'source.lrc',
+  rawText = null,
+  textName = null,
   mediaKind = 'audio',
   songId = 'fixture-song'
 }) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'okashi-grammar-validation-'));
   const musicDir = path.join(dir, 'library', 'nested');
   await mkdir(musicDir, { recursive: true });
-  const textPath = path.join(musicDir, textName);
-  await writeFile(textPath, lrc, 'utf8');
-  if (sidecar !== null && !existsSync(deriveGrammarSidecarPath(textPath))) {
-    await writeFile(
-      deriveGrammarSidecarPath(textPath),
-      typeof sidecar === 'string' ? sidecar : `${JSON.stringify(sidecar, null, 2)}\n`,
-      'utf8'
-    );
-  }
+  const resolvedTextName = textName ?? (sidecar !== null || rawText !== null ? 'source.suta' : 'source.lrc');
+  const textPath = path.join(musicDir, resolvedTextName);
+  const content =
+    rawText !== null
+      ? rawText
+      : resolvedTextName.toLowerCase().endsWith('.suta')
+        ? serializeSutaBundle({
+            schema: SUTA_BUNDLE_SCHEMA,
+            formatVersion: SUTA_BUNDLE_FORMAT_VERSION,
+            lrc: lrc.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n'),
+            grammar: sidecar ?? {}
+          })
+        : lrc;
+  await writeFile(textPath, content, 'utf8');
 
   const dbPath = path.join(dir, 'fixture.sqlite');
   const db = new Database(dbPath);
@@ -324,10 +334,10 @@ async function createReadServiceFixture({
 
   return {
     dir,
+    musicDir,
     dbPath,
     songId,
     textPath,
-    sidecarPath: deriveGrammarSidecarPath(textPath),
     cleanup: async () => {
       closeIndexReadDbs();
       clearPathCaches();
@@ -624,9 +634,10 @@ test('translation regression: original rows unchanged; changed translations keep
     'accepted translation baseline must not drift'
   );
 
+  const jaSidecar = JSON.parse(await readFixture(ja.sidecar));
   const fixture = await createReadServiceFixture({
     lrc: translated,
-    sidecar: JSON.parse(await readFixture(ja.sidecar))
+    sidecar: jaSidecar
   });
   try {
     const before = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
@@ -635,7 +646,16 @@ test('translation regression: original rows unchanged; changed translations keep
 
     const changedTranslation = translated.replace('你给我的', '我给你的');
     assert.notEqual(changedTranslation, translated);
-    await writeFile(fixture.textPath, changedTranslation, 'utf8');
+    await writeFile(
+      fixture.textPath,
+      serializeSutaBundle({
+        schema: SUTA_BUNDLE_SCHEMA,
+        formatVersion: SUTA_BUNDLE_FORMAT_VERSION,
+        lrc: changedTranslation.replace(/\r\n/g, '\n').replace(/\n$/, '').split('\n'),
+        grammar: jaSidecar
+      }),
+      'utf8'
+    );
     const after = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
     assert.equal(after.status, 'ready');
     assert.equal(after.contentHash, before.contentHash);
@@ -651,7 +671,9 @@ test('reader five states: ready / missing / invalid / partial+unmatched / unsupp
 
   const ready = await createReadServiceFixture({ lrc: source, sidecar });
   const missing = await createReadServiceFixture({ lrc: source });
-  const invalid = await createReadServiceFixture({ lrc: source, sidecar: '{not json' });
+  const standaloneJsonIgnored = await createReadServiceFixture({ lrc: source, textName: 'ignored.lrc' });
+  await writeFile(path.join(standaloneJsonIgnored.musicDir, 'ignored.json'), JSON.stringify(sidecar), 'utf8');
+  const invalid = await createReadServiceFixture({ lrc: source, rawText: '{not json', textName: 'source.suta' });
   const partial = await createReadServiceFixture({ lrc: await readFixture('ja-cross-line/stale-source.lrc'), sidecar });
   const unmatched = await createReadServiceFixture({
     lrc: '[00:01.00]全く違う\n[00:03.00]別の歌詞\n[00:05.00]全然違う\n[00:07.00]別の言葉\n',
@@ -668,6 +690,12 @@ test('reader five states: ready / missing / invalid / partial+unmatched / unsupp
     const missingResult = await readGrammarSidecar({ dbPath: missing.dbPath, songId: missing.songId });
     assert.equal(missingResult.status, 'missing');
     assert.match(missingResult.contentHash, /^sha256:[0-9a-f]{64}$/);
+
+    const ignoredJsonResult = await readGrammarSidecar({
+      dbPath: standaloneJsonIgnored.dbPath,
+      songId: standaloneJsonIgnored.songId
+    });
+    assert.equal(ignoredJsonResult.status, 'missing');
 
     const invalidResult = await readGrammarSidecar({ dbPath: invalid.dbPath, songId: invalid.songId });
     assert.equal(invalidResult.status, 'invalid');
@@ -707,6 +735,7 @@ test('reader five states: ready / missing / invalid / partial+unmatched / unsupp
     await Promise.all([
       ready.cleanup(),
       missing.cleanup(),
+      standaloneJsonIgnored.cleanup(),
       invalid.cleanup(),
       partial.cleanup(),
       unmatched.cleanup(),
@@ -726,7 +755,7 @@ test('reader rejects v1 and v2 before Schema v3 validation with explicit Chinese
       assert.deepEqual(result, {
         status: 'invalid',
         code: 'unsupported-schema-version',
-        message: '语法分析文件不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。'
+        message: '内嵌语法分析不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。'
       });
       assert.equal(grammarSidecarInvalidMessage('unsupported-schema-version'), result.message);
     } finally {
@@ -735,28 +764,33 @@ test('reader rejects v1 and v2 before Schema v3 validation with explicit Chinese
   }
 });
 
-test('Cover version & timeline edit: same lyrics with shifted timestamps stay ready/full and sidecar stays read-only', async () => {
+test('Cover version & timeline edit: same lyrics with shifted timestamps stay ready/full and embedded grammar stays unchanged', async () => {
   const lrc = await readFixture('ja-cross-line/source.lrc');
   const sidecar = await readFixtureJson('ja-cross-line/sidecar.json');
   const coverLrc = shiftLrcTimestamps(lrc, 12_500);
   const fixture = await createReadServiceFixture({ lrc: coverLrc, sidecar });
   try {
-    const beforeBytes = await readFile(fixture.sidecarPath, 'utf8');
+    const beforeBytes = await readFile(fixture.textPath, 'utf8');
     const coverResult = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
     assert.equal(coverResult.status, 'ready');
     assert.equal(coverResult.alignment, 'full');
     assert.equal(coverResult.matchedLineCount, coverResult.totalLineCount);
     assert.equal(coverResult.analysis.lines[0].timeMs, 13_500);
-    assert.equal(await readFile(fixture.sidecarPath, 'utf8'), beforeBytes);
+    assert.equal(await readFile(fixture.textPath, 'utf8'), beforeBytes);
 
-    // LRC timeline edit never writes to the sidecar file
-    const finger = `sha256:${createHash('sha256').update(coverLrc, 'utf8').digest('hex')}`;
+    // .suta timeline edit updates embedded lrc only, keeping grammar intact
+    const finger = `sha256:${createHash('sha256').update(beforeBytes, 'utf8').digest('hex')}`;
     await editLyricsFile(fixture.dbPath, {
       songId: fixture.songId,
       sourceFingerprint: finger,
       globalDeltaMs: 500
     });
-    assert.equal(await readFile(fixture.sidecarPath, 'utf8'), beforeBytes);
+    const afterRaw = await readFile(fixture.textPath, 'utf8');
+    const parsedAfter = parseSutaContainer(afterRaw);
+    assert.equal(parsedAfter.ok, true);
+    if (parsedAfter.ok) {
+      assert.deepEqual(parsedAfter.rawGrammar, sidecar);
+    }
     const afterEdit = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
     assert.equal(afterEdit.status, 'ready');
     assert.equal(afterEdit.alignment, 'full');

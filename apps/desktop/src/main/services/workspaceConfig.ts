@@ -14,7 +14,7 @@ import {
   resolveWorkspacePaths,
   type ResolvedWorkspacePaths
 } from '@okashi/core/workspace-settings';
-import type { WebDavConnection } from '@okashi/core';
+import { isAudioLyricSourcePath, type WebDavConnection } from '@okashi/core';
 import {
   TTS_ENGINES_BY_LANGUAGE,
   TTS_LANGUAGES,
@@ -439,8 +439,8 @@ export function setRuntimeLibraryPaths(
   }
 }
 
-/** 歌词目录校验：递归找一份 `.lrc`。 */
-async function containsLrcFile(directory: string): Promise<boolean> {
+/** 歌词目录校验：递归找一份 `.lrc` 或 `.suta`。 */
+async function containsAudioLyricFile(directory: string): Promise<boolean> {
   const queue: string[] = [directory];
   while (queue.length > 0) {
     const current = queue.shift();
@@ -456,7 +456,7 @@ async function containsLrcFile(directory: string): Promise<boolean> {
         continue;
       }
 
-      if (entry.isFile() && entry.name.toLowerCase().endsWith('.lrc')) {
+      if (entry.isFile() && isAudioLyricSourcePath(entry.name)) {
         return true;
       }
     }
@@ -506,13 +506,13 @@ export async function validateLibraryPaths(input: {
 
   let foundLrc = false;
   for (const dir of lyricsDirs) {
-    if (await containsLrcFile(dir)) {
+    if (await containsAudioLyricFile(dir)) {
       foundLrc = true;
       break;
     }
   }
   if (!foundLrc) {
-    return { ok: false, message: '歌词目录中未检测到 .lrc 歌词文件' };
+    return { ok: false, message: '歌词目录中未检测到 .lrc 或 .suta 歌词文件' };
   }
 
   // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容：

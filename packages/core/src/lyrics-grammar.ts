@@ -242,6 +242,8 @@ export type GrammarSidecarInvalidCode =
   | 'sidecar-symlink'
   | 'sidecar-escaped'
   | 'json-parse'
+  | 'unsupported-bundle-version'
+  | 'bundle-invalid'
   | 'unsupported-schema-version'
   | 'schema-invalid'
   | 'source-mismatch'
@@ -622,16 +624,18 @@ const INVALID_MESSAGES: Record<GrammarSidecarInvalidCode, string> = {
   'lrc-unreadable': '当前歌词文件无法读取',
   'lrc-too-large': '当前歌词文件过大',
   'lrc-invalid-utf8': '当前歌词文件不是有效的 UTF-8',
-  'sidecar-unreadable': '语法分析文件无法读取',
-  'sidecar-too-large': '语法分析文件过大',
-  'sidecar-invalid-utf8': '语法分析文件不是有效的 UTF-8',
-  'sidecar-symlink': '语法分析文件不能是符号链接',
-  'sidecar-escaped': '语法分析文件必须与歌词文件位于同一目录',
-  'json-parse': '语法分析文件不是有效的 JSON',
-  'unsupported-schema-version': '语法分析文件不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。',
-  'schema-invalid': '语法分析文件不符合 Schema v3',
-  'source-mismatch': '语法分析文件与当前歌曲不匹配',
-  'reference-invalid': '语法分析文件包含无效的行、occurrence 或引用'
+  'sidecar-unreadable': '歌词学习包无法读取',
+  'sidecar-too-large': '歌词学习包过大',
+  'sidecar-invalid-utf8': '歌词学习包不是有效的 UTF-8',
+  'sidecar-symlink': '歌词学习包不能是符号链接',
+  'sidecar-escaped': '歌词学习包路径无效',
+  'json-parse': '歌词学习包不是有效的 JSON',
+  'unsupported-bundle-version': '歌词学习包格式版本不受支持',
+  'bundle-invalid': '歌词学习包容器格式无效',
+  'unsupported-schema-version': '内嵌语法分析不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。',
+  'schema-invalid': '内嵌语法分析不符合 Schema v3',
+  'source-mismatch': '内嵌语法分析与当前歌曲不匹配',
+  'reference-invalid': '内嵌语法分析包含无效的行、occurrence 或引用'
 };
 
 export function grammarSidecarInvalidMessage(code: GrammarSidecarInvalidCode): string {

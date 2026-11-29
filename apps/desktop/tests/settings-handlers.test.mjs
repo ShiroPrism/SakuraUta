@@ -158,6 +158,34 @@ async function postJson(baseUrl, pathname, body) {
   });
 }
 
+test('POST /api/settings/library：仅含 .suta 的歌词目录同样合法', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'okashi-settings-suta-'));
+  const audio = path.join(root, 'audio');
+  const lyrics = path.join(root, 'lyrics');
+  await mkdir(audio, { recursive: true });
+  await mkdir(lyrics, { recursive: true });
+  await writeFile(path.join(lyrics, 'sample.suta'), '{}', 'utf8');
+  try {
+    const context = makeContext();
+    await withServer(
+      (req, res) => dispatch(req, res, context),
+      async (baseUrl) => {
+        const response = await postJson(baseUrl, '/api/settings/library', {
+          audioDirs: [audio],
+          lyricsDirs: [lyrics],
+          videoDirs: [],
+          subtitleDirs: []
+        });
+        assert.equal(response.status, 200);
+        const payload = await response.json();
+        assert.equal(payload.success, true);
+      }
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('POST /api/settings/library：索引中允许保存，响应 mode / deferredReason', async () => {
   const fixture = await createLibraryFixture();
   try {

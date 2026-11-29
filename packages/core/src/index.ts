@@ -47,7 +47,23 @@ export {
   type SongAudioSourceKind
 } from './external-media.js';
 
-// 歌词语法 Sidecar v3：纯正文 Schema、顺序行 ID、contentHash 与文本锚定的单一契约。
+// `.suta` 歌词学习包容器契约（ADR-0079）：纯文本 JSON 容器解析与序列化。
+export {
+  MAX_SUTA_BUNDLE_BYTES,
+  SUTA_BUNDLE_EXTENSION,
+  SUTA_BUNDLE_FORMAT_VERSION,
+  SUTA_BUNDLE_SCHEMA,
+  isAudioLyricSourcePath,
+  isSutaBundlePath,
+  parseSutaContainer,
+  serializeSutaBundle,
+  type SutaAudioSources,
+  type SutaBundleV1,
+  type SutaContainerInvalidCode,
+  type SutaContainerParseResult
+} from './suta-bundle.js';
+
+// 歌词语法分析 v3：纯正文 Schema、顺序行 ID、contentHash 与文本锚定的单一契约。
 export {
   LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,
   LYRICS_GRAMMAR_ANALYSIS_SCHEMA,

@@ -2,7 +2,13 @@ import { createHash } from 'node:crypto';
 import { chmod, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { isRemoteSongId } from '@okashi/core';
+import {
+  isAudioLyricSourcePath,
+  isRemoteSongId,
+  isSutaBundlePath,
+  parseSutaContainer,
+  serializeSutaBundle
+} from '@okashi/core';
 import { applyLrcTimelineEdit } from '@okashi/lyric-parser';
 import type { LyricsTimelineEditRequest } from '@shared/types/lyrics.js';
 
@@ -45,8 +51,8 @@ async function requireEditableLrc(dbPath: string, songId: string): Promise<strin
     throw new LyricsTimelineServiceError('not-editable', '视频字幕不参与歌词时间轴编辑', 409);
   }
   const textPath = await resolveTextPath(dbPath, songId);
-  if (!textPath || path.extname(textPath).toLowerCase() !== '.lrc') {
-    throw new LyricsTimelineServiceError('not-editable', '只有本地 LRC 歌词支持时间轴编辑', 409);
+  if (!textPath || !isAudioLyricSourcePath(textPath)) {
+    throw new LyricsTimelineServiceError('not-editable', '只有本地 LRC 或 .suta 歌词学习包支持时间轴编辑', 409);
   }
   return textPath;
 }
@@ -56,10 +62,8 @@ export interface LyricsFileEditResult {
 }
 
 /**
- * 本地 LRC 时间轴写入的文件层（ADR-0069 / ADR-0078：只写 LRC，不改 sidecar JSON）。
- *
- * 不依赖 Electron / searchRuntime：dbPath 由调用方给出；索引与 metadata 组装在
- * `lyricsTimelineEditor` 里。这样本层可用临时夹具在 Node 下直接回归。
+ * 本地 LRC / `.suta` 学习包时间轴写入的文件层（ADR-0069 / ADR-0078 / ADR-0079）。
+ * `.suta` 场景只原子更新内嵌 `lrc` 行数组，原封不动保留 `grammar`。
  */
 export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRequest): Promise<LyricsFileEditResult> {
   const songId = input.songId.trim();
@@ -86,10 +90,38 @@ export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRe
     throw new LyricsTimelineServiceError('empty-edit', '没有可应用的歌词时间轴编辑', 400);
   }
 
-  const newBuffer = applyLrcTimelineEdit(oldBuffer, {
-    globalDeltaMs: input.globalDeltaMs,
-    lineEdits: input.lineEdits
-  });
+  let newBuffer: Buffer;
+  if (isSutaBundlePath(textPath)) {
+    let rawText: string;
+    try {
+      rawText = new TextDecoder('utf-8', { fatal: true }).decode(oldBuffer);
+    } catch {
+      throw new LyricsTimelineServiceError('read-failed', '读取 .suta 歌词学习包失败', 500);
+    }
+    const container = parseSutaContainer(rawText);
+    if (!container.ok) {
+      throw new LyricsTimelineServiceError('read-failed', '读取 .suta 歌词学习包失败', 500);
+    }
+    const lrcBuffer = Buffer.from(container.lrcLines.join('\n'), 'utf8');
+    const editedLrcBuffer = applyLrcTimelineEdit(lrcBuffer, {
+      globalDeltaMs: input.globalDeltaMs,
+      lineEdits: input.lineEdits
+    });
+    const editedLines = editedLrcBuffer.toString('utf8').split('\n');
+    newBuffer = Buffer.from(
+      serializeSutaBundle({
+        ...(container.audioSources ? { audioSources: container.audioSources } : {}),
+        lrc: editedLines,
+        grammar: container.rawGrammar
+      }),
+      'utf8'
+    );
+  } else {
+    newBuffer = applyLrcTimelineEdit(oldBuffer, {
+      globalDeltaMs: input.globalDeltaMs,
+      lineEdits: input.lineEdits
+    });
+  }
 
   try {
     await writeBufferAtomic(textPath, newBuffer, oldStat.mode);

@@ -60,13 +60,13 @@
 
 | 术语 | 定义 |
 |------|------|
-| **LRC** | `[mm:ss.xx]` 时间戳歌词格式，由 `@okashi/lyric-parser` 的 `parseLrcWithStats` 解析。 |
-| **歌词语法分析文件（Lyrics Grammar Analysis Sidecar）** | `grammarSidecar.ts` 只读消费的纯正文 Schema v3 `.json`（与本地音频 `.lrc` 同 basename）。按 `sakurauta-lrc-content-projection-v3` 规则排除标题行 / 署名行后计算 `contentHash`，通过 `anchorGrammarAnalysisToLrc` 做 O(N) 快路径或有序 LCS 兜底在内存注入时间戳；`alignment` 为 `'full' \| 'partial' \| 'unmatched'`，无写回（ADR-0078）。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放。 |
+| **LRC** | `[mm:ss.xx]` 时间戳歌词格式，由 `@okashi/lyric-parser` 的 `parseLrcWithStats` 解析；可作为独立 `.lrc` 文件存在，也可作为 `lrc: string[]` 行数组内嵌于 `.suta` 歌词学习包中。 |
+| **歌词学习包（Lyric Study Bundle / `.suta`）** | 取代独立 `.json` Sidecar 的单文件学习包（ADR-0079）：UTF-8 纯文本 JSON 容器，顶层必含 `schema`（`"sakurauta.lyric-study-bundle"`）、`formatVersion`（`1`）、`lrc: string[]`（原始 LRC 按行数组，不内嵌 `[yt:]`/`[youtube:]`）与 `grammar`（ADR-0078 无时间轴纯内容 Schema v3 对象），并可选包含顶层 `audioSources?: Record<string, string[]>`（按平台键分组存放规范化外部音源链接数组，如 `youtube`）。读取上限 6 MiB，拒绝符号链接；同目录同 basename 同时存在 `.suta` 与 `.lrc` 时无条件优先 `.suta`、忽略 `.lrc`，且容器损坏时绝不静默回退读 `.lrc`。应用内时间轴编辑（ADR-0069）只原子更新 `lrc` 数组、原样保留 `grammar` 与 `audioSources`；`grammarSidecar.ts` 只读校验 `grammar` 并通过 `anchorGrammarAnalysisToLrc` 按 NFC 正文在内存注入时间戳（`alignment` 为 `'full' \| 'partial' \| 'unmatched'`）。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §歌词与播放。 |
 | **lyric_tokens** | SQLite 表，映射每行歌词（`song_lyrics.id`）到其 tokens（`surface`/`reading`/`base_form`/`pos`/`lang`）。索引期写入，查询期只读；承载官方索引分词语种 `ja` / `ko` / `zh` / `en`（ADR-0057 / ADR-0063 / ADR-0064）。 |
 | **song_state** | SQLite 表，跟踪每首歌的文本与媒体元数据（`text_path`/`media_path`/`text_mtime_ms`/`media_mtime_ms`/`file_size_bytes`/`modified_at_ms`/`duration_sec`/`updated_at`/`first_seen_at`/`media_kind`/`source_id`/`text_source_id`/`remote_text_path`/ETag/hash/`meta_title`/`meta_artist`/`meta_album`/`meta_has_cover`），所有列由 `@okashi/indexer` 一步建表。 |
 | **song_lyrics** | SQLite 表，每行一条记录（`id`/`song_id`/`timestamp`/`original_text`/`media_kind`/`end_sec`）。**所有语言**的正文行与译文行都写 `original_text`；译文行保留供展示但零 token，原文搜索直接读此表（ADR-0054）。 |
 
-> 历史注记：`JMDict`（`data/jmdict-eng-3.6.2.db` / `lookupGlosses`）与 Sidecar v2（`songId + timeMs` / `exact` / `retimed` / 写回 `.json`）均已退场，现行以释义词典 SQLite 与 Sidecar Schema v3（ADR-0078）为准。
+> 历史注记：`JMDict`（`data/jmdict-eng-3.6.2.db` / `lookupGlosses`）、Sidecar v2（`songId + timeMs` / `exact` / `retimed` / 写回 `.json`）以及独立的 `.lrc` 旁侧 `.json` Sidecar 文件发现形态均已退场，现行以释义词典 SQLite 与 `.suta` 歌词学习包（内嵌 Schema v3 `grammar`，ADR-0079）为准。
 
 ## 显示 / 转换
 
@@ -178,8 +178,8 @@
 
 | 术语 | 定义 |
 |------|------|
-| **外链音源曲目（Linked-Source Track）** | 在 `song_state` 中登记、由 `lyricsDirs` 下带 `[yt:...]` / `[youtube:...]` 标签的 `.lrc` 驱动入库的音频曲目：`source_id = 'external:youtube'`、`media_path = 'youtube:<11位videoId>'`。保留普通本地曲库的目录归属、ADR-0069 源文件时间轴编辑与 ADR-0051/0078 语法 Sidecar v3；同歌曲名在本地已有音频文件时本地优先，互转原位更新而不产生双份记录。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §扫描与索引。 |
-| **音源声明（Media Source Tag）** | `.lrc` 首部非时间轴元数据标签 `[yt:<id或链接>]`（权威）与 `[youtube:<id或链接>]`（别名，大小写不敏感）。经 `normalizeYoutubeVideoId` 归一化为 11 位 `videoId`（剥离 `&list=` / `&t=` / `&si=` 等分享参数），首条有效声明胜出；仅含无效值时按孤立 `.lrc` 跳过并记 warn。时间轴编辑器保存偏移/文本时原样保留非时间轴标签。 |
+| **外链音源曲目（Linked-Source Track）** | 在 `song_state` 中登记、由 `lyricsDirs` 下带 `[yt:...]` / `[youtube:...]` 标签的 `.lrc` 或带顶层 `audioSources.youtube` 的 `.suta` 歌词学习包驱动入库的音频曲目：`source_id = 'external:youtube'`、`media_path = 'youtube:<11位videoId>'`。保留普通本地曲库的目录归属、ADR-0069 源文件时间轴编辑与 ADR-0078/0079 段落解析；同歌曲名在本地已有音频文件时本地优先，互转原位更新而不产生双份记录。领域定义见 [`CONTEXT.md`](../CONTEXT.md) §扫描与索引。 |
+| **音源声明（Media Source Tag）** | 独立 `.lrc` 中为首部非时间轴元数据标签 `[yt:<id或链接>]`（权威）与 `[youtube:<id或链接>]`（别名，大小写不敏感）；在 `.suta` 学习包中则为顶层 `audioSources` 平台映射表（首期键 `"youtube"`，存储洁净 `https://youtu.be/<11位videoId>` 数组；`.suta` 内嵌 `lrc` 不得再含 `[yt:]`）。两者互不交叉：`.lrc` 仅读文本标签、`.suta` 仅读 `audioSources`。经 `normalizeYoutubeVideoId` 归一化为 11 位 `videoId`（剥离 `&list=` / `&t=` / `&si=` 等分享参数），扫描索引取首条有效声明（跳过无效项并记 warn，全无效则跳过）；元信息面板对 `.suta` 展示 `audioSources.youtube` 全部有效链接。时间轴编辑器保存偏移/文本时 `.lrc` 保留非时间轴标签、`.suta` 原样保留 `audioSources`。 |
 | **YouTube 沙箱取流（YouTube Sandbox Streaming）** | 不依赖外部 `yt-dlp` 与 AGPL-3.0 代码的纯 JS 游客态取流方案：主进程通过 `youtubei.js` + `bgutils-js` + `googlevideo` 解析纯音频流（`itag 251` > 高码率 Opus > `itag 140` > 其他纯音频，优先原声/默认轨），将播放器签名解密与 BotGuard PO Token 生成隔离在无 Node、禁用外网权限的隐藏 Electron sandbox `BrowserWindow` 中执行；音频缓存于 `data/cache/remote-audio/`（key 为 `${songId}::yt:${videoId}`，2 GB LRU 与在播 pin 保护），封面缩略图缓存于 `covers/`。受登录态校验 / 地区限制 / 风控拦截时返回显式中文 `RemoteMediaError`（403/404/502/503）。 |
 
 ## 构建 / 工具链

@@ -1,28 +1,27 @@
 import { constants as fsConstants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
+import { lstat, open } from 'node:fs/promises';
 import path from 'node:path';
 import { TextDecoder } from 'node:util';
 
 import {
+  MAX_SUTA_BUNDLE_BYTES,
   anchorGrammarAnalysisToLrc,
   buildLrcContentProjection,
   grammarInvalid,
   isRemoteSongId,
+  isSutaBundlePath,
   isVideoSongId,
+  parseSutaContainer,
   validateGrammarAnalysisV3,
-  type GrammarAlignment,
-  type GrammarContentProjection,
-  type GrammarSidecarInvalidCode,
-  type GrammarSidecarResult,
-  type HydratedGrammarAnalysisV3
+  type GrammarSidecarResult
 } from '@okashi/core';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
 
 import { resolveSongMediaKind, resolveTextPath } from './fileResolver.js';
 
-/** Sidecar 是用户生成的文本文件；这两个上限防止单个歌曲请求把主进程内存打满。 */
-export const MAX_GRAMMAR_SIDECAR_BYTES = 2 * 1024 * 1024;
+/** 单独 `.lrc` 歌词用于计算 contentHash 时的读取上限。 */
 export const MAX_GRAMMAR_LRC_BYTES = 4 * 1024 * 1024;
+export { MAX_SUTA_BUNDLE_BYTES };
 
 const UTF8_DECODER = new TextDecoder('utf-8', { fatal: true });
 
@@ -37,13 +36,16 @@ async function readBoundedUtf8File(
 ): Promise<{ ok: true; text: string } | { ok: false; code: 'too-large' | 'invalid-utf8' | 'unreadable' | 'symlink' }> {
   let handle;
   try {
-    handle = await open(filePath, fsConstants.O_RDONLY);
     if (options?.rejectSymlink) {
       const pathStat = await lstat(filePath);
       if (pathStat.isSymbolicLink()) {
         return { ok: false, code: 'symlink' };
       }
+      if (!pathStat.isFile()) {
+        return { ok: false, code: 'unreadable' };
+      }
     }
+    handle = await open(filePath, fsConstants.O_RDONLY);
     const fileStat = await handle.stat();
     if (!fileStat.isFile()) {
       return { ok: false, code: 'unreadable' };
@@ -83,19 +85,6 @@ async function readBoundedUtf8File(
   }
 }
 
-export function deriveGrammarSidecarPath(textPath: string): string {
-  const extension = path.extname(textPath);
-  return path.join(path.dirname(textPath), `${path.basename(textPath, extension)}.json`);
-}
-
-function samePath(left: string, right: string): boolean {
-  const normalize = (value: string): string => {
-    const resolved = path.resolve(value);
-    return process.platform === 'win32' ? resolved.toLowerCase() : resolved;
-  };
-  return normalize(left) === normalize(right);
-}
-
 interface ReadGrammarSidecarOptions {
   dbPath: string;
   songId: string;
@@ -103,120 +92,10 @@ interface ReadGrammarSidecarOptions {
   resolveText?: (dbPath: string, songId: string) => Promise<string | null>;
 }
 
-type GrammarSidecarDocumentReadResult =
-  | {
-      status: 'ready';
-      alignment: GrammarAlignment;
-      contentHash: string;
-      matchedLineCount: number;
-      totalLineCount: number;
-      unmatchedLineCount: number;
-      analysis: HydratedGrammarAnalysisV3;
-    }
-  | { status: 'missing' }
-  | { status: 'invalid'; code: GrammarSidecarInvalidCode }
-  | { status: 'unmatched'; expected: string; actual: string };
-
 /**
- * 只读读取、校验并锚定与 LRC 同目录同 basename 的 Schema v3 sidecar 文档。
+ * 从本地 `.suta` 歌词学习包读取、校验并按正文锚定内嵌 Schema v3 语法分析（只读）。
  *
- * 桌面端严禁写回 sidecar 文件；时间轴始终仅按正文在内存中注入。
- */
-async function readGrammarSidecarDocument(
-  textPath: string,
-  projection: GrammarContentProjection
-): Promise<GrammarSidecarDocumentReadResult> {
-  const sidecarPath = deriveGrammarSidecarPath(textPath);
-  let sidecarStat;
-  try {
-    sidecarStat = await lstat(sidecarPath);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
-      return { status: 'missing' };
-    }
-    return { status: 'invalid', code: 'sidecar-unreadable' };
-  }
-
-  if (sidecarStat.isSymbolicLink()) {
-    return { status: 'invalid', code: 'sidecar-symlink' };
-  }
-  if (!sidecarStat.isFile()) {
-    return { status: 'invalid', code: 'sidecar-unreadable' };
-  }
-
-  try {
-    const textRealPath = await realpath(textPath);
-    const sidecarRealPath = await realpath(sidecarPath);
-    if (!samePath(path.dirname(sidecarRealPath), path.dirname(textRealPath))) {
-      return { status: 'invalid', code: 'sidecar-escaped' };
-    }
-  } catch {
-    return { status: 'invalid', code: 'sidecar-unreadable' };
-  }
-
-  const sidecarRead = await readBoundedUtf8File(sidecarPath, MAX_GRAMMAR_SIDECAR_BYTES, {
-    rejectSymlink: true
-  });
-  if (!sidecarRead.ok) {
-    return {
-      status: 'invalid',
-      code:
-        sidecarRead.code === 'too-large'
-          ? 'sidecar-too-large'
-          : sidecarRead.code === 'invalid-utf8'
-            ? 'sidecar-invalid-utf8'
-            : sidecarRead.code === 'symlink'
-              ? 'sidecar-symlink'
-              : 'sidecar-unreadable'
-    };
-  }
-
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(sidecarRead.text);
-  } catch {
-    return { status: 'invalid', code: 'json-parse' };
-  }
-
-  if (
-    typeof parsed === 'object' &&
-    parsed !== null &&
-    !Array.isArray(parsed) &&
-    ((parsed as Record<string, unknown>).schemaVersion === 1 || (parsed as Record<string, unknown>).schemaVersion === 2)
-  ) {
-    return { status: 'invalid', code: 'unsupported-schema-version' };
-  }
-
-  const schemaResult = validateGrammarAnalysisV3(parsed);
-  if (!schemaResult.ok) {
-    return { status: 'invalid', code: 'schema-invalid' };
-  }
-
-  const anchored = await anchorGrammarAnalysisToLrc({
-    analysis: schemaResult.value,
-    projection
-  });
-  if (anchored.status === 'ready') {
-    return {
-      status: 'ready',
-      alignment: anchored.alignment,
-      contentHash: anchored.contentHash,
-      matchedLineCount: anchored.matchedLineCount,
-      totalLineCount: anchored.totalLineCount,
-      unmatchedLineCount: anchored.unmatchedLineCount,
-      analysis: anchored.analysis
-    };
-  }
-  if (anchored.status === 'unmatched') {
-    return anchored;
-  }
-  return { status: 'invalid', code: anchored.code };
-}
-
-/**
- * 读取并验证与本地 `.lrc` 同目录同 basename 的语法 sidecar（只读）。
- *
- * 文件系统读取、Schema v3 校验、LRC 纯正文投影与锚定都在本服务内；HTTP handler 只映射状态。
+ * ADR-0079 起独立 `.json` Sidecar 已退场：普通 `.lrc` 曲目直接返回 `missing`，不再查找旁侧 `.json`。
  */
 export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Promise<GrammarSidecarResult> {
   const { dbPath, songId } = options;
@@ -237,43 +116,88 @@ export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Pr
   }
 
   const textPath = await resolveText(dbPath, songId);
-  if (!textPath || path.extname(textPath).toLowerCase() !== '.lrc') {
+  if (!textPath) {
     return { status: 'unsupported', reason: 'non-lrc' };
   }
 
-  const lrcRead = await readBoundedUtf8File(textPath, MAX_GRAMMAR_LRC_BYTES);
-  if (!lrcRead.ok) {
+  const ext = path.extname(textPath).toLowerCase();
+  if (ext === '.lrc') {
+    const lrcRead = await readBoundedUtf8File(textPath, MAX_GRAMMAR_LRC_BYTES);
+    if (!lrcRead.ok) {
+      return grammarInvalid(
+        lrcRead.code === 'too-large'
+          ? 'lrc-too-large'
+          : lrcRead.code === 'invalid-utf8'
+            ? 'lrc-invalid-utf8'
+            : 'lrc-unreadable'
+      );
+    }
+    const projection = await buildLrcContentProjection(parseLrcWithStats(lrcRead.text, songId).lines);
+    return { status: 'missing', contentHash: projection.contentHash };
+  }
+
+  if (!isSutaBundlePath(textPath)) {
+    return { status: 'unsupported', reason: 'non-lrc' };
+  }
+
+  const bundleRead = await readBoundedUtf8File(textPath, MAX_SUTA_BUNDLE_BYTES, {
+    rejectSymlink: true
+  });
+  if (!bundleRead.ok) {
     return grammarInvalid(
-      lrcRead.code === 'too-large'
-        ? 'lrc-too-large'
-        : lrcRead.code === 'invalid-utf8'
-          ? 'lrc-invalid-utf8'
-          : 'lrc-unreadable'
+      bundleRead.code === 'too-large'
+        ? 'sidecar-too-large'
+        : bundleRead.code === 'invalid-utf8'
+          ? 'sidecar-invalid-utf8'
+          : bundleRead.code === 'symlink'
+            ? 'sidecar-symlink'
+            : 'sidecar-unreadable'
     );
   }
 
-  const projection = await buildLrcContentProjection(parseLrcWithStats(lrcRead.text, songId).lines);
+  const container = parseSutaContainer(bundleRead.text);
+  if (!container.ok) {
+    return grammarInvalid(container.code);
+  }
+
+  const projection = await buildLrcContentProjection(parseLrcWithStats(container.lrcText, songId).lines);
   if (projection.lineCount === 0) {
     return { status: 'missing', contentHash: projection.contentHash };
   }
 
-  const documentResult = await readGrammarSidecarDocument(textPath, projection);
-  switch (documentResult.status) {
-    case 'ready':
-      return {
-        status: 'ready',
-        contentHash: documentResult.contentHash,
-        alignment: documentResult.alignment,
-        matchedLineCount: documentResult.matchedLineCount,
-        totalLineCount: documentResult.totalLineCount,
-        unmatchedLineCount: documentResult.unmatchedLineCount,
-        analysis: documentResult.analysis
-      };
-    case 'missing':
-      return { status: 'missing', contentHash: projection.contentHash };
-    case 'invalid':
-      return grammarInvalid(documentResult.code);
-    case 'unmatched':
-      return documentResult;
+  const rawGrammar = container.rawGrammar;
+  if (
+    typeof rawGrammar === 'object' &&
+    rawGrammar !== null &&
+    !Array.isArray(rawGrammar) &&
+    ((rawGrammar as Record<string, unknown>).schemaVersion === 1 ||
+      (rawGrammar as Record<string, unknown>).schemaVersion === 2)
+  ) {
+    return grammarInvalid('unsupported-schema-version');
   }
+
+  const schemaResult = validateGrammarAnalysisV3(rawGrammar);
+  if (!schemaResult.ok) {
+    return grammarInvalid('schema-invalid');
+  }
+
+  const anchored = await anchorGrammarAnalysisToLrc({
+    analysis: schemaResult.value,
+    projection
+  });
+  if (anchored.status === 'ready') {
+    return {
+      status: 'ready',
+      contentHash: anchored.contentHash,
+      alignment: anchored.alignment,
+      matchedLineCount: anchored.matchedLineCount,
+      totalLineCount: anchored.totalLineCount,
+      unmatchedLineCount: anchored.unmatchedLineCount,
+      analysis: anchored.analysis
+    };
+  }
+  if (anchored.status === 'unmatched') {
+    return anchored;
+  }
+  return grammarInvalid(anchored.code);
 }

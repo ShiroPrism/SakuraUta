@@ -1,0 +1,5 @@
+{"file": "CONTEXT.md", "reason": "Domain terminology for Lyric Study Bundle (.suta) and affected terms"}
+{"file": "docs/glossary.md", "reason": "Technical contracts for .suta bundle, 6 MiB limit, priority and timeline editing"}
+{"file": "docs/adr/0079-suta-lyric-study-bundle.md", "reason": "Architectural decision record for .suta replacing standalone .json sidecar"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Repo boundaries and verification commands"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Frontend rules for desktop renderer"}

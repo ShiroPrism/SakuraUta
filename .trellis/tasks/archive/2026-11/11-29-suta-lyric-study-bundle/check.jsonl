@@ -1,0 +1,4 @@
+{"file": "CONTEXT.md", "reason": "Verify domain invariants"}
+{"file": "docs/glossary.md", "reason": "Verify technical boundaries"}
+{"file": "docs/adr/0079-suta-lyric-study-bundle.md", "reason": "Verify acceptance anchors"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Verify architecture and quality gates"}

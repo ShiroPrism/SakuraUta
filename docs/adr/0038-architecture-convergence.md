@@ -6,6 +6,20 @@
 
 > **修订注记（2026-11-27）**：① 决策 1 在 0.85.0 收口中明确追加 `apps/desktop/src/main/services/ffmpegSlicer.ts` 为 `no-child-process` 门禁下的唯一显式外置工具白名单（以 `execFile('ffmpeg', ...)` 替代 `fluent-ffmpeg` 依赖）；② 决策 2 中的读侧 `closeReadOnlyDbs`/`closeVideoReadOnlyDbs` 与 `migrateIndexSchemaIdentifiers` 已统一收敛为 `indexDb.closeIndexReadDbs()`；③ 决策 3 原生面移除 `getAppInfo`（现 13 个成员）；④ 决策 4 的 `handler-no-db` 门禁已收紧至禁止 `better-sqlite3`、`services/indexDb`、`openIndex*` 与 `.prepare(`，且当前 `main/usecases/` 实际仅存 `wordStats.ts`。
 
+> **修订注记（2026-11-28，0.86.0）**：决策 5 的写锁此前只被 **worker 侧**的 `SqliteIndexer` 五个写入口与
+> `remotePlaylistService` 遵守；**主线程**自己发起的短写（`songLibraryService` 的元数据补全 / 时长回写 /
+> 元信息 miss 写回）绕过协议直接 `openIndexWrite` 裸写，而 `better-sqlite3` 默认 `busy_timeout = 5000` ——
+> 一旦撞上 worker 持锁（增量索引收尾链 `reproject → backfill → enrich` 每个都持锁），主进程事件循环被
+> **同步冻结 5s 后抛 `SQLITE_BUSY`**，N 行缺元数据的新歌就是 N × 5s。这正是"索引期间操作卡顿无反应"的根因
+> （索引本体确实在 worker 内，实测主线程只读查询最大 1ms）。收敛为：① 主线程写点一律走
+> `indexDb.runIndexWrite` → `@okashi/indexer` 的 `withIndexWriteLock`（锁语义天然是 try-acquire：主线程与 worker
+> 同 `process.pid`，worker 持锁时立即拒绝、0ms），拿不到锁返回 `busy` 而非等待；② `openIndexWrite` 改
+> `timeout: 0` 作为最后防线（任何同步等待都是主线程冻结）；③ 慢 I/O 在取锁之前完成，锁内只写、一个事务；
+> ④ `IndexWriteMode` 新增 `metadata-backfill` / `song-duration`，拒绝消息点名称主线程的写点。**锁仍只有
+> `writeLock.ts` 一份实现**——本条是把主线程写点从"绕过协议"改为"走协议"，不是新增第二把锁。
+> 顺带：`triggerAutoIndexNow` 只在 `hasIndexContentChange` 时才 `initializeServices()`，零变化索引不再 terminate
+> 正在服务 `/api/song-lines` 的 NLP worker。正文按冻结纪律保留原样。
+
 ## 背景
 
 2026-09-29 对 `main` 做只读架构审计（方法、证据与问题编号见 `docs/architecture-audit-2026-09-29.md`）。三个顶级事实决定了本 ADR 的存在：

@@ -47,6 +47,20 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
   `library-updated('remote-delete')` 触发的自动刷新。每个 `await` 之后写
   `results` / `queryMeta` / `isSearching` / 错误之前都要校验世代；旧响应不得覆盖新结果，
   也不得把加载态置错。自动刷新失败要保留旧结果，不能以空结果冒充成功。
+- **`/api/*` 请求一律 `cache: 'no-store'`，在途请求合并必须带超时**（0.86.0）：`apiClient.request()` 是唯一
+  业务传输入口，已默认合并 `cache: 'no-store'`（调用方显式传 `cache` 时以调用方为准）。**不要**在任何地方
+  绕过它用裸 `fetch` 读 JSON（唯一例外 `useTtsPlayer` 的 POST 返 Blob）。背景：主进程 JSON 路由不设
+  `Cache-Control`，Chromium 走启发式缓存；某次响应在传输中途被切断（典型：增量索引收尾 terminate 了正在
+  逐行 `await analyzer.analyze()` 的 NLP worker）会留下**坏缓存条目**，此后默认 `fetch` 对该 URL 等待一个永不到的
+  响应体、不重发。叠加 `useSongLyrics` 的在途合并（`pendingRequests.get(id)` 命中死 Promise）就会把这首歌
+  **永久**钉成空白面板——即使网络层已恢复。因此 `useSongLyrics` / `useLyricsMetadata` 这类"按 id 合并在途请求"的
+  store 都必须：① `withRequestTimeout`（默认 10s，测试经 options 注入短超时）；② 超时后从 `pendingRequests`
+  摘除该请求并**自动重发一次**；③ 只对**超时**重发，`ApiError`/HTTP 4xx/5xx 直接进 errored；④ 迟到的旧响应靠
+  `requestEpoch` + `requestRevision` + `pending` 判等三重守卫挡住，不得写脏缓存或删掉新请求的登记。
+  空态必须可见：`LyricsDisplayPanel` 在 `displayedSongLines.length === 0` 时呈现「加载中 / 失败·点击重试 / 无歌词」
+  三态，不得静默空白。回归：`corpus-revision.test.mts` 场景 19/20、`lyrics-panel-states.test.mjs`、
+  `api-error-contract.test.mjs`。同一条纪律在 main 侧的对应物见 `packages/nlp` `WorkerAnalyzer`：
+  `terminate()` 必须 reject 全部在途请求（不是只 `clear()`），`sendRequest` 按请求类型分档超时。
 - **`App.vue` 的 composable 初始化顺序即依赖顺序**：后续 composable 的即时 watch / computed
   只能读取此前已创建的句柄。不要在回调里提前引用仍未解构的模板 ref（例如把
   `panels.isNowPlayingOpen` 写成 `isNowPlayingOpen`）；`<script setup>` 的 TDZ 会在首帧抛错并
@@ -121,6 +135,14 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - ⚠️ **但句级罗马音有两条刻意不同源的口径，别合并**：滚动歌词的罗马音行（`/api/song-lines`）走 `formatKanaAsSpacedRomaji`（**逐假名单位**，跟唱用）；分词面板的句级串（`/api/line-tokens`）走 `buildPerTokenRomajiText`（**按分词**，看词用）。判定"这是重复实现还是刻意分叉"的方法见 `guides/code-reuse-thinking-guide.md` Pattern 5，决策见 ADR-0033 决策 1。
 - ⚠️ **译文只作展示，不能成为可检索内容**（ADR-0029 §4 / ADR-0033 决策 5，2026-10-24 硬性口径）：任何要显示译文的展示面都必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile` → `buildLyricsEntries`）。音频侧 `translationRow?.raw_text` 的 DB 例外仍成立，但它的译文行**必须零 `lyric_tokens`**；角色判定统一为“同时间戳第 1 条正文、其余译文”（`@okashi/core` 的 `classifyTimedLyricLines`），阶段一 / `enrichTokens` / 增量清理 / 远程投影共用。**不得按是否含假名挑正文**：网易云译文可能保留 `の`/`この`。字幕 `timedCandidates` 只把同组 `text` 排到 `translation` 前，译文轨仍不入库。判媒体类型走 `resolveSongMediaKind`，不要自己 `SELECT media_kind`。
 - `LyricsDisplayPanel` 是**全应用唯一**的实时歌词展示组件；非实时数据不得复用它。
+- **滚动歌词居中只有一次主滚动，后续全是"只测再修"**（0.86.0）：active 行带 360ms `font-size` 过渡，折行长行在字号
+  变大后会多折一行，行高到过渡结束才稳定——所以 `useLyricsTimeline` 按节奏 `[0, 140, 400, 460]` 多档重测。
+  但**只有首档**调 `centerRowInScroller(..., mode)`（面板上屏 `instant` / 跟随播放 `smooth` 320ms）；后续档位与
+  active 行的 `ResizeObserver`（120ms 尾随防抖）都走 `correctActiveLyricCenter()`：先 `measureRowCenterDelta`
+  **只测不滚**，`|偏差| ≤ 4px` 跳过，超过才用 120ms 短动画拉回。**不要**改成四档都 `smooth`：`smoothScrollTo`
+  每次调用都从当前 `scrollTop` 重新 ease-out 并替换旧动画，连发 = 动画被反复替换、速度归零再起步，用户会看到
+  "先抖一下才居中"（开发期实测）。偏差公式只在 `utils/centerRowInScroller.ts` 的 `measureRowCenterDelta` 一份，
+  "量出来的偏差"与"滚过去的落点"若用两份公式会错位。回归：`apps/desktop/tests/lyrics-center-timing.test.mjs`。
 
 
 ## App Shell Boundaries

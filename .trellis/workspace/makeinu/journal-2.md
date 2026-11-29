@@ -776,3 +776,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 94: 实现 .suta 歌词学习包与顶层 audioSources 外链音源 (0.87.0)
+<!-- trellis-session: v=2 fp=f3455ab4685181bd -->
+
+**Date**: 2026-11-29
+**Task**: 实现 .suta 歌词学习包与顶层 audioSources 外链音源 (0.87.0)
+**Branch**: `main`
+
+### Summary
+
+跨仓实现 .suta 单文件歌词学习包容器（取代独立 .json Sidecar）及顶层 audioSources.youtube 结构化外链音源，完成 ADR-0079、核心/索引/桌面端/make-skills 全量门禁验证，并刷新本地 F:\Music\jp 19 份 .suta 学习包。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `549a231` | feat(suta): 引入 .suta 歌词学习包与顶层 audioSources 外链音源 (0.87.0) |
+
+### Status
+
+[OK] **Completed**

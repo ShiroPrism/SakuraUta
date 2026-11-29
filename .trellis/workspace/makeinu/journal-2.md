@@ -40,6 +40,39 @@
 
 [OK] **Completed**
 
+
+## Session 93: 歌词加载死锁、居中抖动与索引卡顿（v0.86.0）
+<!-- trellis-session: v=2 fp=0c86f0a1b2c3d4e5 -->
+
+**Date**: 2026-11-28
+**Task**: 歌词加载与索引稳定性修复（父任务 + 3 子任务）
+**Branch**: `main`
+
+### Summary
+
+实机 CDP 定位并修复三个缺陷：① 滚动歌词偶发永久空白——三层根因（Chromium 坏 HTTP
+缓存条目 + store 层死 pending + WorkerAnalyzer.terminate 不 reject），分别以 `no-store`、
+超时重发、reject-then-clear 收口，并新增面板三态；② active 行折行后居中偏移及抖动——
+四档重试改为「首档主滚动 + 后续只测再修（>4px 才 120ms 短滚）」，行级 ResizeObserver
+120ms 防抖，偏差公式收敛为 `measureRowCenterDelta` 一份；③ 增量索引期间主进程卡顿——
+主线程三个写点改走 `runIndexWrite`/`withIndexWriteLock`（try-acquire，busy 不等待），
+`openIndexWrite` 设 `timeout: 0`，慢 I/O 移出锁外，`initializeServices` 仅在内容变化时执行。
+升级 0.86.0，补 ADR-0038 修订注记与规范，任务已归档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `d813b94` | fix(desktop): 修复滚动歌词偶发永久空白 |
+| `2e88ca5` | fix(desktop): 滚动歌词折行后居中偏移与抖动 |
+| `cec9d15` | fix(index): 增量索引期间主进程卡顿 |
+| `bde4daa` | docs: ADR-0038 主线程写点修订注记、规范同步与 change-log 0.86.0 |
+| `af4c63f` | chore(task): archive 11-28-lyrics-index-stability 与三个子任务 |
+
+### Status
+
+[OK] **Completed**
+
 ### Next Steps
 
 - 无；当前句学习面已紧凑化。

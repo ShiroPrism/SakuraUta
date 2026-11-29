@@ -86,7 +86,7 @@
     </div>
 
     <div v-else class="flex min-h-0 flex-1 flex-col">
-      <!-- 表格排版契约（「歌曲」页 / 「文件夹」页共用）：
+      <!-- 表格排版契约（「音乐库」页 / 「文件夹」页共用）：
            ① 字号：表头 14、行号/标题 16（**继承 body 基准**——别补 text-base，撞名史见 globals.css）、辅助列 14；
            ② 行卡片横向内边距 24px（`px-6`，表头同值）；卡片外的留白 = 滚动条槽（ok-scroll 的 `stable both-edges`，
               thin ≈10.5px）+ 列表容器 px-1（4px）≈ 14.5px ⇒ 表头 ml/mr 取 15px 对齐行文字。容器 `px-1` 与表头
@@ -277,7 +277,7 @@ interface Props {
   error: string;
   playingSongId: string | null;
   /**
-   * 空态副文案（可选）。缺省时沿用既有文案 —— 「歌曲」页的表现一字不变。
+   * 空态副文案（可选）。缺省时沿用既有文案 —— 「音乐库」页的表现一字不变。
    * 文件夹视图用它区分「库里一首歌都没有」与「这个目录下没有歌」（prd AC6）。
    */
   emptyHint?: string;
@@ -291,7 +291,7 @@ interface Props {
    */
   contextKey?: string;
   /**
-   * 列表变体（可选）。缺省 `'library'` = 「歌曲」页 / 「文件夹」页的曲库列表，行为一字不变。
+   * 列表变体（可选）。缺省 `'library'` = 「音乐库」页 / 「文件夹」页的曲库列表，行为一字不变。
    *
    * `'remote'` = 在线歌单的远程曲目列表（ADR-0042/0050）：只追加「歌词」补充列；VIP 标识放在
    * 「歌曲」列的歌手名前；缓存不单列。排序项收窄到对远程有意义的歌曲名 / 歌手 / 时长，行内
@@ -339,7 +339,7 @@ const activeSortOptions = computed(() =>
   isRemote.value ? SORT_OPTIONS.filter((option) => REMOTE_SORT_FIELDS.includes(option.field)) : SORT_OPTIONS
 );
 
-// 两种变体的列网格。`library` = 既有「歌曲」/「文件夹」列；`remote` 在其后追加
+// 两种变体的列网格。`library` = 既有「音乐库」/「文件夹」列；`remote` 在其后追加
 // 「歌词」补充列。VIP 标识作为歌曲列内联状态，缓存不再单列。字面量必须留在源码里（Tailwind 扫描）。
 const GRID_LIBRARY = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_60px]';
 const GRID_REMOTE = 'grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px_76px]';

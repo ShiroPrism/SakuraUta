@@ -40,8 +40,8 @@
  * ── 自证：旧行为对拍（本脚本不可能是「永远绿的摆设」）──────────────────────────
  * 下面对拍全部实做过，每次只临时改一处、跑完立即撤回（用 `git hash-object` 核对前后字节一致）；
  * 片段化改造**之后**把 ② 与 ④ 重跑了一遍，确认 `sym()` 拼出来的模式与原整串模式等价。
- * 基线 blob 前缀（0.52.0 重做后当场核对过）：`router.ts` = `9f33bb92…`、`types/ui.ts` = `85a4eee2…`、
- * `App.vue` = `41b0d24b…`。⚠️ 改了这三个文件中的任何一个，都要重做对拍并更新这里的基线。
+ * 基线 blob 前缀（0.86.2 当场核对）：`router.ts` = `89c21a34…`、`types/ui.ts` = `79e1b4a9…`、
+ * `App.vue` = `0979c838…`。⚠️ 改了这三个文件中的任何一个，都要重做对拍并更新这里的基线。
  * ⚠️ 0.52.0 重做记录（五十音页面移除批次，三个文件同时被改）：
  *   ⑤ 在 `router.ts` 的 `SIDEBAR_ITEMS` 末尾加回该页的侧栏项（id / label / 图标齐全）
  *      → 组 A 红（「必须恰好 7 项」）+ 组 D 红（id 字面量回到渲染层源码）；撤回后变绿，
@@ -98,7 +98,7 @@ const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts')
 // ⚠️ 「导入」自 0.40.0、「歌单」自 0.41.0 起以**真实功能**重建（外部歌单导入 / 在线歌单中心，
 // ADR-0041/0042），故回到本清单——本脚本的反 mock 语义不受影响（纯 mock 的原型数据仍在组 D 的死符号清单里）。
 const EXPECTED_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'tokenize', 'settings'];
-const EXPECTED_LABELS = ['搜词', '歌曲', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
+const EXPECTED_LABELS = ['搜词', '音乐库', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
 
 const read = (file) => {
   try {

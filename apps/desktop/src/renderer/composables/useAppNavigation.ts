@@ -13,7 +13,7 @@ import type { ViewId } from '../types/ui.js';
 // Titles shown in the custom title bar; per-page PageHeader hints were removed.
 const PAGE_TITLES: Partial<Record<ViewId, string>> = {
   search: '搜词',
-  library: '歌曲库',
+  library: '音乐库',
   folders: '文件夹',
   playlists: '在线歌单',
   'word-stats': '词频统计',

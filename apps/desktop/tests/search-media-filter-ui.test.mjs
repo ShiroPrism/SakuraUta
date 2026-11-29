@@ -77,3 +77,11 @@ test('底栏不再显示媒体徽标，全屏标题栏仍保留', async () => {
   assert.match(bottom, /:title="mediaKind === 'video' \? title : undefined"/);
   assert.match(title, /<MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" \/>/);
 });
+
+test('媒体类型徽标：音频 #4060ef、视频 #a74eff、700 字重', async () => {
+  const source = await read('components/MediaKindBadge.vue');
+
+  assert.match(source, /mediaKind === 'video' \? '#a74eff' : '#4060ef'/);
+  assert.match(source, /return \{ color, borderColor: color \};/);
+  assert.match(source, /font-bold/);
+});

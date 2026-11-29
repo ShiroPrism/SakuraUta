@@ -148,7 +148,7 @@ const emit = defineEmits<{
   ③ **宽度由文案决定、但位置必须稳定**的控件（图标 + 文字 + 图标）：把文字放进**固定宽度的槽**
   （`w-[52px] truncate text-left`），让两侧图标锚死。
   ⚠️ 槽宽必须留余量：实测 4 个汉字的排序项自然宽度**正好 48px**，槽取 48 就是**零余量**，
-  换个字体栈或 DPI 就会冒出省略号（该组件「歌曲」页共用）。
+  换个字体栈或 DPI 就会冒出省略号（该组件「音乐库」页共用）。
   样张与全部实测数据见 `change-log/0.33.2.md`；`FoldersView.vue` 的 header 上留了契约注释。
   取证方式：用 `scripts/cdp-eval.mjs` **改写受控文案**再逐元素量 `getBoundingClientRect` ——
   1~2px 的压缩肉眼看不出，只能靠量。

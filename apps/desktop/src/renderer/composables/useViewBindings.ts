@@ -102,7 +102,7 @@ export interface ViewBindingContext {
     persistUiSettings: () => void;
     playResult: (hit: SearchHitItem) => Promise<void>;
     playSongById: (songId: string) => Promise<void>;
-    /** 从「歌曲 / 文件夹 / 在线歌单」点击歌曲：整体替换为可见列表快照并起播。 */
+    /** 从「音乐库 / 文件夹 / 在线歌单」点击歌曲：整体替换为可见列表快照并起播。 */
     playTrackQueue: (payload: PlayTrackQueuePayload) => Promise<void>;
     /** 搜索卡片上的歌级播放按钮（▶）：装队列 + 从 0 秒播放整曲，不选中命中、不打开面板（ADR-0025）。 */
     playSongFromSearchResults: (songId: string) => Promise<void>;
@@ -322,7 +322,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
       case 'folders':
         // 切目录只改路由 query（`nav.navigateToFolder` → replace），右栏数据是同一份全量
         // `songLibrary.songs` 的派生 —— 所以**不产生新的网络请求**（AC4）。
-        // 播放与「歌曲」页同形：装载当前可见列表的曲目队列并起播，不开全屏面板。
+        // 播放与「音乐库」页同形：装载当前可见列表的曲目队列并起播，不开全屏面板。
         return {
           rows: folders.rows.value,
           selectedId: folders.selectedNode.value?.id ?? null,
@@ -368,7 +368,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onSync: playlists.syncPlaylist,
           onDeletePlaylist: playlists.deletePlaylist,
           onClearDeleteError: playlists.clearDeleteError,
-          // 行内播放：与「歌曲」「文件夹」同一条边（当前可见列表快照 + 从 0 秒整曲）。
+          // 行内播放：与「音乐库」「文件夹」同一条边（当前可见列表快照 + 从 0 秒整曲）。
           onPlaySong: (payload: SongListPlayPayload) => {
             const playlistName = playlists.detail.value?.playlist.name ?? '未命名歌单';
             return shell.playTrackQueue(buildTrackQueuePayload(payload, onlinePlaylistQueueSource(playlistName)));

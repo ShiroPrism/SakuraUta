@@ -25,9 +25,9 @@ const NAVIGATION_STORAGE_KEY = 'okashi:desktop-nav';
 export const SIDEBAR_ITEMS: SidebarItem[] = [
   // 「搜词」是落地页（`/` → `/search`），故位于首项。
   { id: 'search', label: '搜词', icon: Search },
-  { id: 'library', label: '歌曲', icon: Library },
+  { id: 'library', label: '音乐库', icon: Library },
   // 「文件夹」= 按磁盘目录浏览曲库（领域术语是「曲库目录」，见 CONTEXT.md）。
-  // 位置紧随「歌曲」：两者是同一份数据的两种切法，相邻才读得出这层关系。
+  // 位置紧随「音乐库」：两者是同一份数据的两种切法，相邻才读得出这层关系。
   { id: 'folders', label: '文件夹', icon: FolderTree },
   // 在线歌单是外部内容唯一的顶层入口（ADR-0046）；其余是学习/分析视图，设置收尾。
   { id: 'playlists', label: '在线歌单', icon: ListMusic },

@@ -336,6 +336,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Search Results
 
 - **Card:** `{colors.surface-2}` 底、10px 圆角、1px `{colors.border}`；标题 `{colors.brand-text}`。
+- **Media Kind Badge:** 文字与边框按媒体类型区分：音频 `#4060ef`、视频 `#a74eff`，字重 700；背景仍为 `{colors.surface-2}`。
 - **Hit Row:** 默认 `{colors.surface-3}` 或 `{colors.surface-2}` 的弱层；命中词用 `{colors.brand-subtle}` 底 + `{colors.brand-text}` + 1px 内描边。
 - **Active Hit:** `{colors.brand-subtle}` 底 + `{colors.brand-muted}` 边，同时显示 `Volume2` 与 `aria-current`。
 - **Song Play:** 24×24 次级图标按钮，不用品牌填充；必须有 `aria-label` / `title`。
@@ -402,7 +403,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Word Stats:** 表头在滚动容器外时，用 `--ok-scrollbar-size` 补齐 `ok-scroll` 的 `stable both-edges` 槽宽，表头与行共用同一 `grid-template-columns`；编号列定宽 4.5rem，容纳 5 位数。
 - **Word Stats Toolbar:** 语言 / 范围是上下文组，词性 / 排序 / 首字 / 单次词是筛选组，两组用 16px 间距。菜单触发器统一 36px `surface-2` + `border-strong` + 主文字；切换型筛选保持 `secondary` 表面，激活时转 `brand-subtle` / `brand-muted` / `brand-text` 并更换图标。
 - **Word Stats Initial Picker:** 弹窗宽 264px；`全部` / `其他` 是标题行右侧的 32px 紧凑 chips，不占整行；五十音 / A-Z 保持 5 / 6 列网格，方向键顺序与视觉顺序一致。
-- **Sorting:** 「默认排序」始终是原始顺序，并作为歌曲 / 文件夹 / 在线歌单的初始排序；降序只是原始顺序倒置。
+- **Sorting:** 「默认排序」始终是原始顺序，并作为音乐库 / 文件夹 / 在线歌单的初始排序；降序只是原始顺序倒置。
 - **Current Track:** 当前播放行使用 Current Track Row 的已登记例外；点击当前播放行切换暂停 / 继续，不重新起播；曲目队列按队列下标识别同曲重复项。列表点击与播放状态变化遵循各自的滚动纪律，用户点行时不额外滚动。
 
 ### Tokenizer Debug

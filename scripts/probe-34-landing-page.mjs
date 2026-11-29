@@ -43,7 +43,7 @@ const port = Number(flag('--port', process.env['OKASHI_DEBUG_PORT'] ?? 9222));
  */
 const REMOVED_PAGE_VIEW = ['goju', 'uon'].join('');
 
-const EXPECTED_SIDEBAR = ['搜词', '歌曲', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
+const EXPECTED_SIDEBAR = ['搜词', '音乐库', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
 // ⚠️ 夹具必须是**真的不存在**的视图。`/playlists` 与 `{currentView:'playlists'}` 自 0.41.0
 // 在线歌单页回归后已是合法路由，却被留在这里当「陈旧值」—— 于是两条断言必然红（本次修掉）。
 // 现存合法路由见 `router.ts` 的 `SIDEBAR_ITEMS`：search/library/folders/playlists/word-stats/tokenize/settings。
@@ -291,7 +291,7 @@ let mark = consoleEvents.length;
 // ── AC1 侧栏 7 项、顺序固定 ─────────────────────────────────────────────────
 let state = await snapshot();
 check(
-  'AC1 侧栏恰好 7 项且顺序为 搜词/歌曲/文件夹/在线歌单/词频统计/分词/设置',
+  'AC1 侧栏恰好 7 项且顺序为 搜词/音乐库/文件夹/在线歌单/词频统计/分词/设置',
   JSON.stringify(state.sidebar) === JSON.stringify(EXPECTED_SIDEBAR),
   `实际 ${JSON.stringify(state.sidebar)}`
 );

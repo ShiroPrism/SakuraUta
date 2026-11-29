@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "renderer 质量门禁"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "typecheck 纪律"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "renderer store → apiClient → main handler → nlp worker 的跨层超时/错误传播校验"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "播放/歌词域回归清单"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "nlp 包门禁"}

@@ -1,0 +1,30 @@
+{
+  "id": "lyrics-index-stability",
+  "name": "lyrics-index-stability",
+  "title": "歌词加载与索引稳定性修复（父任务）",
+  "description": "三缺陷父任务：滚动歌词加载死锁（坏 HTTP 缓存条目 + store 层死 pending + NLP worker 被切断）、滚动歌词 active 行坐标偏移（font-size 过渡期测量）、增量索引期间主进程卡顿（主线程写路径 5s busy 冻结 + 无条件重建 NLP worker）。父任务持有源需求、子任务映射与跨子任务的 initializeServices 收口。",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-11-28",
+  "completedAt": "2026-11-29",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "11-28-lyrics-load-deadlock",
+    "11-28-lyrics-center-timing",
+    "11-28-index-main-thread-stall"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

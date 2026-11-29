@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/frontend/index.md", "reason": "renderer 边界：apiClient 唯一传输入口、歌词行/元信息各一份缓存、LyricsDisplayPanel 唯一实时组件、异步查询世代号纪律"}
+{"file": ".trellis/spec/frontend/state-management.md", "reason": "store 层状态与缓存归属约定（useSongLyrics/useLyricsMetadata 改动依据）"}
+{"file": ".trellis/spec/frontend/component-guidelines.md", "reason": "LyricsDisplayPanel 新增空态/错误态的组件约定"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "空态/错误态是否需复用 components/ui/* 的判定"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "terminate() reject 对齐 handleWorkerError；两 store 对称改动的复用判定"}
+{"file": ".agents/skills/project-verify/references/desktop-playback.md", "reason": "播放/歌词域回归清单"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "改 packages/nlp 后的包级门禁与构建顺序"}

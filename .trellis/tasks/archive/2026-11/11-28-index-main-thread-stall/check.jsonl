@@ -1,0 +1,3 @@
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引族回归清单"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "indexer 包门禁"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "main 写路径 → indexer 写锁 → worker 的跨层互斥校验"}

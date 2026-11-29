@@ -1,0 +1,4 @@
+{"file": ".agents/skills/project-verify/references/desktop-index.md", "reason": "索引族/worker/锁的回归清单与打包产物验证要求"}
+{"file": ".agents/skills/project-verify/references/packages.md", "reason": "改 packages/indexer 后的包级门禁与构建顺序"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "架构运维不变量与 ADR 入口"}
+{"file": "docs/adr/0038-architecture-convergence.md", "reason": "索引执行模型决策 1/5 与写锁修订注记：写锁协议只在 @okashi/indexer"}

@@ -190,6 +190,17 @@ export function createMenu(): void {
 }
 
 export function registerWindowControlHandlers(): void {
+  /**
+   * 原生面：歌词来源的“在文件管理器中显示”。只接受绝对路径；渲染层不直接触碰
+   * `shell`，与窗口控制同属桌面壳能力。
+   */
+  ipcMain.handle('reveal-file-in-folder', (_event, filePath: unknown) => {
+    if (typeof filePath !== 'string' || !filePath.trim() || !path.isAbsolute(filePath)) {
+      return;
+    }
+    shell.showItemInFolder(filePath);
+  });
+
   ipcMain.handle('window-minimize', () => {
     const target = BrowserWindow.getFocusedWindow() ?? mainWindow;
     target?.minimize();

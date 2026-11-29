@@ -13,6 +13,7 @@ import Database from 'better-sqlite3';
 import {
   findLineRowsAtTime,
   findNearestLineTime,
+  hasTokenizableLineText,
   readLearningLineTokenRows,
   resolveLineTokenRows,
   selectJapaneseAndTranslationRows
@@ -128,6 +129,13 @@ test('空库 / 无该歌曲行：返回 null', async () => {
     db.close();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('空白过渡行不产出可学习的当前句', () => {
+  assert.equal(hasTokenizableLineText(''), false);
+  assert.equal(hasTokenizableLineText(' \t\r\n'), false);
+  assert.equal(hasTokenizableLineText('\u3000'), false);
+  assert.equal(hasTokenizableLineText('La la la...'), true);
 });
 
 test('时间早于第一行：最近行语义返回第一行', async () => {

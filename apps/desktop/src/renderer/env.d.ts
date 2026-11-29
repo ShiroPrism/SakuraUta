@@ -4,7 +4,7 @@ import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 /**
  * `window.okashi`：**原生面**桥（ADR-0038 决策 3）。
  * 业务数据一律走 HTTP（见 `renderer/utils/apiClient.ts`）；媒体字节走 URL（`utils/audioUrl.ts`）。
- * 这里只保留三类：文件对话框、窗口控制、事件订阅。
+ * 这里只保留三类：文件对话框 / 文件定位、窗口控制、事件订阅。
  * ⚠️ 新增业务方法前先读 ADR-0038 决策 3 —— 业务面不走 IPC。
  */
 declare global {
@@ -12,6 +12,7 @@ declare global {
     okashi: {
       pickLibraryDirectory(): Promise<string | null>;
       pickYomitanZipFile(): Promise<string | null>;
+      revealFileInFolder(filePath: string): Promise<void>;
       windowMinimize(): Promise<void>;
       windowMaximize(): Promise<void>;
       windowClose(): Promise<void>;

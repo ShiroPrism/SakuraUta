@@ -59,7 +59,7 @@
             />
             <TokenizationPanel
               v-else
-              :has-playing-song="hasPlayingSong"
+              :empty-state="tokenizationEmptyState"
               :line-tokens="lineTokens"
               :is-loading-tokens="isLoadingTokens"
               :tokens-error="tokensError"
@@ -224,7 +224,7 @@ import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { PlaybackQueueEntry, PlaybackQueueMode, PlaybackQueueSource } from '@shared/types/playbackQueue.js';
 import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
-import type { MediaBadgeKind, NowPlayingLeftTab, VideoPanelBinding } from '../types/ui.js';
+import type { MediaBadgeKind, NowPlayingLeftTab, TokenizationEmptyState, VideoPanelBinding } from '../types/ui.js';
 import { isGrammarPanelEntryVisible, shouldResetGrammarTab } from '../utils/grammarPanel.js';
 import { useTimelineEditGuard } from '../composables/useTimelineEditGuard.js';
 
@@ -248,7 +248,7 @@ const RIGHT_TABS: { id: RightPanelTab; label: string }[] = [
 interface Props {
   visible: boolean;
   themeMode: 'dark' | 'light';
-  hasPlayingSong: boolean;
+  tokenizationEmptyState: TokenizationEmptyState;
   /** 当前媒体是否在播：歌词元信息面板的播放跟随只在播放中生效。 */
   isPlaying: boolean;
   /** 全局播放器当前时间（秒）；歌词时间轴行编辑的「取当前播放时间」使用它。 */

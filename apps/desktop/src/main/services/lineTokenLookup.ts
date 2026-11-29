@@ -75,6 +75,16 @@ export function selectJapaneseAndTranslationRows(rows: LyricRow[]): {
 }
 
 /**
+ * 空白过渡行（LRC 中常用于停顿）没有可学习的当前句。
+ *
+ * `/api/line-tokens` 必须把它当作“无结果”，而不是返回
+ * `rawText: '' + tokens: []` 的空壳 —— 后者会让分词面板渲染一张空白当前句卡片。
+ */
+export function hasTokenizableLineText(rawText: string): boolean {
+  return rawText.trim().length > 0;
+}
+
+/**
  * `handleLineTokens` 实际使用的完整定位路径：找最近行 → 取同时间戳组 → 选日文/译文。
  *
  * 保持为纯 DB 查询，便于环境无关测试直接钉住生产路径，而不必拉起 Electron 或全局服务状态。

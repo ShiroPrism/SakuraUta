@@ -65,6 +65,7 @@ test('getRemoteLyricsMetadata：从 lyric_lrc 现算 tags + entries（同时间�
     const metadata = getRemoteLyricsMetadata(dbPath, songId);
     assert.ok(metadata);
     assert.equal(metadata.sourcePath, '在线歌词（网易云）');
+    assert.equal(metadata.sourceKind, 'online');
     assert.ok(metadata.tags.some((tag) => tag.key === 'ti' && tag.value === 'フワフワ'));
 
     const first = metadata.entries.find((entry) => entry.time === 1);

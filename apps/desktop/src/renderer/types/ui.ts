@@ -23,6 +23,9 @@ export type ViewId = 'search' | 'library' | 'folders' | 'playlists' | 'word-stat
  */
 export type NowPlayingLeftTab = 'queue' | 'tokenization';
 
+/** 分词面板没有可见词元时的原因；文案只在 `TokenizationPanel` 一处映射。 */
+export type TokenizationEmptyState = 'no-song' | 'lyrics-loading' | 'no-lyrics' | 'waiting-line' | 'no-tokens';
+
 export interface SidebarItem {
   id: ViewId;
   label: string;

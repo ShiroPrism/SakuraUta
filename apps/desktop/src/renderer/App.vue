@@ -97,7 +97,7 @@
     <NowPlayingOverlay
       :visible="isNowPlayingOpen"
       :theme-mode="themeMode"
-      :has-playing-song="!!currentMediaSongId"
+      :tokenization-empty-state="tokenizationEmptyState"
       :is-playing="playerIsPlaying"
       v-model:left-tab="nowPlayingLeftTab"
       :now-playing-title="playerTitle"
@@ -339,6 +339,7 @@ import { useSongList } from './composables/useSongList.js';
 import { useSongLyrics } from './composables/useSongLyrics.js';
 import { useTokenization } from './composables/useTokenization.js';
 import { useTokenizationSync } from './composables/useTokenizationSync.js';
+import { resolveTokenizationEmptyState } from './utils/tokenizationEmptyState.js';
 import { useTokenizer } from './composables/useTokenizer.js';
 import { useTtsPlayer } from './composables/useTtsPlayer.js';
 import { useUiPreferences } from './composables/useUiPreferences.js';
@@ -753,6 +754,11 @@ const {
 const currentMediaDisplayLines = computed(() =>
   currentMediaIsVideo.value ? videoDisplayLines.value : lyricsTimeline.displayedSongLines.value
 );
+const currentMediaSongLinesLoading = computed(() =>
+  currentMediaIsVideo.value
+    ? songLineStore.isLoadingSongLines(video.currentVideoSongId.value ?? '')
+    : isSongLinesLoading.value
+);
 /** 底栏播放进度条只预读当前媒体的原文，不跟随面板开关或附加文本偏好。 */
 const progressPreviewLines = computed(() => currentMediaDisplayLines.value);
 /** 底栏播放进度条分段坐标：仅本地音频且具备 ready 段落解析时有值。 */
@@ -776,6 +782,14 @@ const tokenizationSync = useTokenizationSync({
   shadowRequestedSegmentStart: shadow.shadowRequestedSegmentStart,
   shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart
 });
+const tokenizationEmptyState = computed(() =>
+  resolveTokenizationEmptyState({
+    hasPlayingSong: Boolean(currentMediaSongId.value),
+    isLyricsLoading: currentMediaSongLinesLoading.value,
+    hasLyrics: currentMediaDisplayLines.value.length > 0,
+    hasCurrentLine: tokenizationSync.forcedLineTime.value !== null || currentMediaActiveLineIndex.value >= 0
+  })
+);
 /** 模板只自动解包顶层 ref；嵌套在 composable 返回对象里的 ref 必须提到顶层。 */
 const tokenizationPinnedLineTime = tokenizationSync.metadataPinnedTokenLineTime;
 

@@ -169,7 +169,6 @@
         <!-- 朗读（TTS）与上面的原曲动作分组：文案用「朗读」，播放中变「停止朗读」。 -->
         <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
         <button
-          v-if="selectedReadLanguage"
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="readingSelectedDisabled"
           :aria-pressed="isReadingSelected"
@@ -216,23 +215,44 @@
 
       <div v-else class="select-text">
         <header class="border-b border-[var(--ok-divider)] pb-4">
-          <div class="flex items-center justify-between gap-3">
-            <p class="text-xs font-medium text-[var(--ok-text-secondary)]">歌词来源</p>
-            <span class="text-[11px] text-[var(--ok-text-muted)]">{{ metadataHeaderNote }}</span>
-          </div>
-          <p class="mt-1.5 break-all text-xs leading-5 text-[var(--ok-text-muted)]">{{ metadata.sourcePath }}</p>
-
-          <div v-if="metadata.tags.length > 0" class="mt-4 grid gap-1.5">
+          <div class="grid gap-1.5">
+            <div class="grid grid-cols-[80px_1fr] items-baseline gap-3">
+              <span class="text-[11px] text-[var(--ok-text-muted)]">歌词来源</span>
+              <button
+                v-if="canRevealSource"
+                type="button"
+                class="min-w-0 cursor-pointer break-all text-left text-xs leading-5 text-[var(--ok-text-muted)] underline decoration-[var(--ok-border-strong)] underline-offset-2 transition-colors hover:text-[var(--ok-brand-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ok-brand)]"
+                :title="`在文件管理器中显示：${metadata.sourcePath}`"
+                @click="revealSourceFile"
+              >
+                {{ metadata.sourcePath }}
+              </button>
+              <span v-else class="min-w-0 break-all text-xs leading-5 text-[var(--ok-text-muted)]">
+                {{ metadata.sourcePath }}
+              </span>
+            </div>
             <div
               v-for="tag in metadata.tags"
               :key="`${tag.key}-${tag.rawText}`"
               class="grid grid-cols-[80px_1fr] items-baseline gap-3"
             >
               <span class="text-[11px] text-[var(--ok-text-muted)]">{{ tag.label }}</span>
-              <span class="min-w-0 break-words text-sm leading-6 text-[var(--ok-text-primary)]">{{ tag.value }}</span>
+              <a
+                v-if="tag.href"
+                :href="tag.href"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="min-w-0 break-all text-sm leading-6 text-[var(--ok-brand-text)] underline decoration-[var(--ok-brand-muted)] underline-offset-2 transition-colors hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ok-brand)]"
+                :title="`在默认浏览器中打开：${tag.href}`"
+              >
+                {{ tag.value }}
+              </a>
+              <span v-else class="min-w-0 break-words text-sm leading-6 text-[var(--ok-text-primary)]">{{
+                tag.value
+              }}</span>
             </div>
           </div>
-          <p v-else class="mt-3 text-xs text-[var(--ok-text-muted)]">未发现标签元信息。</p>
+          <p v-if="metadata.tags.length === 0" class="mt-3 text-xs text-[var(--ok-text-muted)]">未发现标签元信息。</p>
         </header>
 
         <section class="mt-5" aria-labelledby="timed-lyrics-heading">
@@ -660,9 +680,15 @@ const effectiveShowMetadataRomaji = computed(() => !isTimelineEditMode.value && 
 const effectiveShowMetadataTimeline = computed(() => isTimelineEditMode.value || props.showMetadataTimeline);
 const effectiveShowMetadataTokens = computed(() => !isTimelineEditMode.value && props.showMetadataTokens);
 
-const metadataHeaderNote = computed(() =>
-  isTimelineEditMode.value ? '编辑模式，保存后写入源文件' : '只读，可选择复制'
-);
+const canRevealSource = computed(() => props.metadata?.sourceKind === 'local-file');
+
+const revealSourceFile = () => {
+  const sourcePath = props.metadata?.sourcePath;
+  if (!sourcePath || props.metadata?.sourceKind !== 'local-file') {
+    return;
+  }
+  void window.okashi?.revealFileInFolder?.(sourcePath);
+};
 
 /** 「分词」开关的可用性：整首至少要有一行带入库词元，否则按纯文本降级。 */
 const metadataHasTokens = computed(() => props.metadata?.entries.some((entry) => entry.tokens?.length) ?? false);
@@ -745,7 +771,6 @@ const {
   toggleEntrySpeak,
   isReadingSelected,
   isReadingSelectedSynthesizing,
-  selectedReadLanguage,
   readingSelectedDisabled,
   readingSelectedTitle,
   speakSelected,

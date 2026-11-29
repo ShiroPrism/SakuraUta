@@ -35,7 +35,7 @@ import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryS
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexRead, openIndexReadOnce, runIndexWrite } from './indexDb.js';
 import { getCurrentIndexTask } from './indexTaskRunner.js';
-import { readLearningLineTokenRows, resolveLineTokenRows } from './lineTokenLookup.js';
+import { hasTokenizableLineText, readLearningLineTokenRows, resolveLineTokenRows } from './lineTokenLookup.js';
 import { readPerTokenDataByTime, type PerTokenLineData } from './metadataRomaji.js';
 import { SONG_LINES_SQL } from './songLinesQuery.js';
 
@@ -629,6 +629,9 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       return null;
     }
     const { lineTime, japaneseRow, translationRow } = selectedRows;
+    if (!hasTokenizableLineText(japaneseRow.raw_text)) {
+      return null;
+    }
 
     const songRows = db.prepare(SONG_LINES_SQL).all(songId) as Array<{ raw_text: string }>;
     const songPrimary = detectSongPrimaryLanguage(songRows.map((row) => row.raw_text));

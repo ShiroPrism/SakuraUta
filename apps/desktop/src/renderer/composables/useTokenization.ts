@@ -130,6 +130,18 @@ export function useTokenization(options: UseTokenizationOptions) {
    */
   let fetchAbortController: AbortController | null = null;
 
+  /**
+   * 当前面板没有可归属的歌词行时（切歌后前奏、歌词尚未到位、seek 回首句之前），
+   * 可见分词必须立即失效。否则上一首 / 上一句的词元会继续贴在“当前句学习面”上。
+   */
+  const clearVisibleLineTokens = () => {
+    fetchAbortController?.abort();
+    lineTokens.value = null;
+    isLoadingTokens.value = false;
+    tokensError.value = '';
+    currentLine = null;
+  };
+
   // Internal fetch that supports caching and deduplication
   const fetchLineTokensInternal = async (
     songId: string,
@@ -189,9 +201,11 @@ export function useTokenization(options: UseTokenizationOptions) {
   // Main fetch for current line with loading state
   const fetchLineTokens = async (songId: string, time: number) => {
     if (!songId) {
-      lineTokens.value = null;
-      currentLine = null;
+      clearVisibleLineTokens();
       return;
+    }
+    if (currentLine?.songId !== songId) {
+      clearVisibleLineTokens();
     }
     currentLine = { songId, time };
 
@@ -199,7 +213,8 @@ export function useTokenization(options: UseTokenizationOptions) {
     if (fetchAbortController) {
       fetchAbortController.abort();
     }
-    fetchAbortController = new AbortController();
+    const requestController = new AbortController();
+    fetchAbortController = requestController;
 
     const cacheKey = getCacheKey(songId, time);
     const requestEpoch = cacheEpoch;
@@ -219,12 +234,16 @@ export function useTokenization(options: UseTokenizationOptions) {
 
     try {
       const data = await fetchLineTokensInternal(songId, time);
-      // Check if this request was aborted
-      if (fetchAbortController?.signal.aborted) {
+      // 必须检查**本请求自己的** controller：用共享的 `fetchAbortController` 时，
+      // 后发请求会替换它，旧请求即将 `aborted === false` 的误判写入新行。
+      if (requestController.signal.aborted) {
         return;
       }
       if (requestEpoch !== cacheEpoch) {
         return; // 版本已变：交给本轮的静默重取，别让旧响应上屏
+      }
+      if (options.playingSongId.value !== songId) {
+        return; // 切歌后旧歌的迟到响应不得回到当前面板
       }
       lineTokens.value = data;
     } catch (error) {
@@ -234,7 +253,9 @@ export function useTokenization(options: UseTokenizationOptions) {
       tokensError.value = error instanceof Error ? error.message : '获取分词失败';
       lineTokens.value = null;
     } finally {
-      isLoadingTokens.value = false;
+      if (!requestController.signal.aborted && fetchAbortController === requestController) {
+        isLoadingTokens.value = false;
+      }
     }
   };
 
@@ -277,24 +298,41 @@ export function useTokenization(options: UseTokenizationOptions) {
       () => options.forcedLineTime?.value ?? null
     ],
     ([newIndex, songId, isVisible, forcedLineTime]) => {
-      if (!isVisible || !songId) {
+      if (!songId) {
+        clearVisibleLineTokens();
         return;
       }
 
       if (forcedLineTime !== null) {
+        if (!isVisible) {
+          return;
+        }
+        if (currentLine?.songId !== songId) {
+          clearVisibleLineTokens();
+        }
         void fetchLineTokens(songId, forcedLineTime);
         return;
       }
 
       if (newIndex < 0) {
+        clearVisibleLineTokens();
+        return;
+      }
+
+      if (!isVisible) {
         return;
       }
 
       const line = options.displayedSongLines.value[newIndex];
       if (line) {
+        if (currentLine?.songId !== songId) {
+          clearVisibleLineTokens();
+        }
         void fetchLineTokens(songId, line.time);
         // Preload next few lines
         preloadLines(songId, newIndex);
+      } else {
+        clearVisibleLineTokens();
       }
     },
     { immediate: true }

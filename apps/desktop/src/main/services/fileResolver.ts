@@ -2,7 +2,12 @@ import path from 'node:path';
 import { access, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { parseFile } from 'music-metadata';
-import { decodeSubtitleBuffer, detectSubtitleFormat, parseSubtitle } from '@okashi/lyric-parser';
+import {
+  decodeSubtitleBuffer,
+  detectSubtitleFormat,
+  normalizeYoutubeVideoId,
+  parseSubtitle
+} from '@okashi/lyric-parser';
 import { isExternalAudioSourceId, parseYoutubeMediaRef, timedLyricGroupKey, youtubeAudioCacheKey } from '@okashi/core';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 
@@ -13,6 +18,8 @@ export interface LyricsMetadataTag {
   label: string;
   value: string;
   rawText: string;
+  /** 标签值可安全打开的外链；当前仅 YouTube 音源标签提供。 */
+  href?: string;
 }
 
 export interface LyricsMetadataEntry {
@@ -28,6 +35,8 @@ export interface LyricsMetadataEntry {
 
 export interface LyricsFileMetadata {
   sourcePath: string;
+  /** 来源是真实本地文件还是在线歌词；renderer 据此决定是否提供“在文件管理器中显示”。 */
+  sourceKind: 'local-file' | 'online';
   tags: LyricsMetadataTag[];
   entries: LyricsMetadataEntry[];
   /** 仅本地 LRC：保存前冲突检测用的内容指纹。 */
@@ -586,11 +595,17 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
     const format = detectSubtitleFormat(textPath);
     if (!format) {
       // 不变量被破坏（扫描器只配 `.ass` / `.srt`）：给空视图而不是把字幕按 LRC 解析成垃圾。
-      return { sourcePath: textPath, tags: [], entries: [], editable: false };
+      return { sourcePath: textPath, sourceKind: 'local-file', tags: [], entries: [], editable: false };
     }
     const content = decodeSubtitleBuffer(contentBuffer).text;
     const { timedCandidates } = parseSubtitle(content, format, { sourcePath: textPath });
-    return { sourcePath: textPath, tags: [], entries: buildLyricsEntries(timedCandidates), editable: false };
+    return {
+      sourcePath: textPath,
+      sourceKind: 'local-file',
+      tags: [],
+      entries: buildLyricsEntries(timedCandidates),
+      editable: false
+    };
   }
 
   // LRC 文本 → tags + entries：与**在线歌词**（`remote_tracks.lyric_lrc`，ADR-0042）共用
@@ -598,6 +613,7 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   const parsed = parseLrcMetadataContent(contentBuffer.toString('utf8'));
   return {
     sourcePath: textPath,
+    sourceKind: 'local-file',
     tags: parsed.tags,
     entries: parsed.entries,
     sourceFingerprint: computeContentFingerprint(contentBuffer),
@@ -656,11 +672,13 @@ export function parseLrcMetadataContent(content: string): ParsedLrcMetadataConte
 
     const key = metadataMatch[1].trim().toLowerCase();
     const value = metadataMatch[2].trim();
+    const youtubeVideoId = key === 'yt' || key === 'youtube' ? normalizeYoutubeVideoId(value) : null;
     tags.push({
       key,
       label: METADATA_LABELS[key] ?? key.toUpperCase(),
       value,
-      rawText: trimmedLine
+      rawText: trimmedLine,
+      ...(youtubeVideoId ? { href: `https://youtu.be/${youtubeVideoId}` } : {})
     });
   }
 

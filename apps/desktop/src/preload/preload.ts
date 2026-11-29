@@ -4,7 +4,7 @@ import type { LibraryUpdatedPayload } from '@shared/types/library.js';
 /**
  * `window.okashi`：**原生面**桥（ADR-0038 决策 3 / 审计 A-05）。
  * 业务数据一律走 HTTP（`renderer/utils/apiClient.ts`）；这里只有三类：
- * 文件对话框、窗口控制、事件订阅。**新增业务方法前先读 ADR-0038 决策 3。**
+ * 文件对话框 / 文件定位、窗口控制、事件订阅。**新增业务方法前先读 ADR-0038 决策 3。**
  */
 const api = {
   pickLibraryDirectory: async () => {
@@ -12,6 +12,9 @@ const api = {
   },
   pickYomitanZipFile: async () => {
     return await ipcRenderer.invoke('pick-yomitan-zip-file');
+  },
+  revealFileInFolder: async (filePath: string) => {
+    await ipcRenderer.invoke('reveal-file-in-folder', filePath);
   },
   windowMinimize: async () => {
     await ipcRenderer.invoke('window-minimize');

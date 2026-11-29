@@ -14,6 +14,8 @@ export interface LyricsMetadataTag {
   label: string;
   value: string;
   rawText: string;
+  /** 标签值可安全打开的外链；当前仅 YouTube 音源标签提供。 */
+  href?: string;
 }
 
 export interface LyricsMetadataEntry {
@@ -34,6 +36,8 @@ export interface LyricsMetadataEntry {
 export interface LyricsFileMetadata {
   songId: string;
   sourcePath: string;
+  /** 来源是真实本地文件还是在线歌词；决定“歌词来源”是否可定位到文件管理器。 */
+  sourceKind: 'local-file' | 'online';
   tags: LyricsMetadataTag[];
   entries: LyricsMetadataEntry[];
   /** 仅本地 LRC：保存前冲突检测用的内容指纹。 */

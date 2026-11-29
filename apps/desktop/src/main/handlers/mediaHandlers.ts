@@ -483,11 +483,13 @@ export interface SongMetadata {
 export interface LyricsMetadataResponse {
   songId: string;
   sourcePath: string;
+  sourceKind: 'local-file' | 'online';
   tags: Array<{
     key: string;
     label: string;
     value: string;
     rawText: string;
+    href?: string;
   }>;
   entries: Array<{
     time: number;

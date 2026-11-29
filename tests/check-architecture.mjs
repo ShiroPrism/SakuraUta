@@ -11,7 +11,7 @@
  * | --- | --- | --- |
  * | `no-child-process` | `apps/desktop/src/main` 内不得启动子进程 / 调 pnpm CLI | C1 `09-29-index-in-worker` |
  * | `single-db-entry` | 索引库连接只能从 `main/services/indexDb.ts` 打开 | C2 `09-29-single-db-entry` |
- * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / window* / on*），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
+ * | `ipc-native-surface-only` | `window.okashi` 只承载原生面白名单（pick* / reveal* / window* / on*），业务一律走 HTTP | C3 `09-29-one-business-channel` / 收口批次启用（原名 `no-ipc-business-search`，0.38.0 改名：它早已不只管 search，而 id 会出现在 `arch-gate:allow-<id>` 豁免注释里，名不副实会误导。`change-log/0.37.0.md` 仍用旧名，该文件是冻结的历史记录、不改） |
  * | `handler-no-db` | `main/handlers` 不得直接访问数据库 | C4 `09-29-handler-sink-task-state` |
  * | `single-recall-orchestration` | 召回候选编排只在 `@okashi/nlp` 的 `buildSearchCandidates`（desktop main 与 `packages/cli/src` 都不得重写；启发式，见 ADR-0039） | 收口批次 `09-30-search-recall-single`（审计 A-03） |
  * | `import-provider-single-implementation` | `@meting/core` 只在 `packages/music-import/src/providers/meting.ts` 引用 | `10-03-music-import`（ADR-0041） |
@@ -74,11 +74,11 @@ export const GATES = [
   },
   {
     id: 'ipc-native-surface-only',
-    title: 'window.okashi 只承载原生面（白名单：pick* / window* / on*）',
+    title: 'window.okashi 只承载原生面（白名单：pick* / reveal* / window* / on*）',
     scopes: ['apps/desktop/src/renderer'],
     patterns: [
       {
-        regex: /window\.okashi\s*\??\.(?!(?:pick|window|on)[A-Z])\w+/,
+        regex: /window\.okashi\s*\??\.(?!(?:pick|reveal|window|on)[A-Z])\w+/,
         hint: 'window.okashi 白名单外不得出现业务成员；业务一律走 renderer apiClient（ADR-0038 决策 3）'
       }
     ],
@@ -537,6 +537,7 @@ test('夹具：ipc-native-surface-only 白名单外成员一律命中（原生�
       'const payload = await window.okashi.wordStats({});',
       'await window.okashi?.ankiSubmitCard(payload);',
       'await window.okashi.pickLibraryDirectory();',
+      'await window.okashi.revealFileInFolder("/fixtures/a.lrc");',
       'await window.okashi.windowToggleFullscreen();',
       'window.okashi?.onLibraryUpdated?.(() => {});'
     ].join('\n')

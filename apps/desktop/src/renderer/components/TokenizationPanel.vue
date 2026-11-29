@@ -56,9 +56,9 @@
       <span class="text-sm">{{ tokensError }}</span>
     </div>
 
-    <!-- Empty state: distinguish "no song" from "no tokens for current line" -->
+    <!-- Empty state: no song / loading / no lyrics / waiting for line / no tokens for current line -->
     <div v-else-if="!lineTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]">
-      <span class="text-sm">{{ hasPlayingSong ? '当前歌词行暂无分词数据' : '播放歌曲后显示当前歌词分词' }}</span>
+      <span class="text-sm">{{ emptyMessage }}</span>
     </div>
 
     <!-- Content -->
@@ -170,6 +170,7 @@ import {
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
+import type { TokenizationEmptyState } from '../types/ui.js';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {
@@ -181,7 +182,7 @@ interface Props {
   lineTokens: LineTokensResponse | null;
   isLoadingTokens: boolean;
   tokensError: string;
-  hasPlayingSong?: boolean;
+  emptyState: TokenizationEmptyState;
   /** 顶部文本控件控制的「当前行卡片」整块显隐（音频/视频共用同一个偏好，R5.3）。 */
   showSentenceBox: boolean;
   toggleSentenceBox: () => void;
@@ -197,6 +198,16 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const TOKENIZATION_EMPTY_MESSAGES: Record<TokenizationEmptyState, string> = {
+  'no-song': '播放歌曲后显示当前歌词分词',
+  'lyrics-loading': '歌词加载中...',
+  'no-lyrics': '当前歌曲暂无歌词',
+  'waiting-line': '等待当前歌词句...',
+  'no-tokens': '当前歌词行暂无分词数据'
+};
+
+const emptyMessage = computed(() => TOKENIZATION_EMPTY_MESSAGES[props.emptyState]);
 
 /**
  * 点词块的打开入口：补上「这首歌的哪一行」—— 词卡据此显示制卡按钮并把命中行交给 Anki。

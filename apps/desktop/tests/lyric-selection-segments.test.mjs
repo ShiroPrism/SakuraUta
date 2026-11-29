@@ -79,3 +79,26 @@ test('播放上下文当前行高亮：元信息面板使用 currentLineTime，�
   assert.match(displaySource, /:current-line-time="displayedSongLines\[activeLyricIndex\]\?\.time \?\? null"/);
   assert.doesNotMatch(searchSource, /current-line-time/, '搜索页不得引入播放行派生状态（ADR-0023）');
 });
+
+test('歌词元信息来源：两列、本地定位、YouTube 外链，且不再显示只读备注', () => {
+  const source = fs
+    .readFileSync(path.join(here, '..', 'src', 'renderer', 'components', 'LyricsMetadataPanel.vue'), 'utf8')
+    .replace(/\r\n/g, '\n');
+
+  assert.doesNotMatch(source, /只读，可选择复制/);
+  assert.doesNotMatch(source, /metadataHeaderNote/);
+  assert.match(source, /v-if="canRevealSource"/);
+  assert.match(source, /revealFileInFolder/);
+  assert.match(source, /:href="tag\.href"/);
+  assert.match(source, /target="_blank"/);
+  assert.match(source, /rel="noopener noreferrer"/);
+});
+
+test('朗读所选与其它多选动作一样常驻，只按 disabled 置灰', () => {
+  const source = fs
+    .readFileSync(path.join(here, '..', 'src', 'renderer', 'components', 'LyricsMetadataPanel.vue'), 'utf8')
+    .replace(/\r\n/g, '\n');
+
+  assert.doesNotMatch(source, /v-if="selectedReadLanguage"/);
+  assert.match(source, /:disabled="readingSelectedDisabled"/);
+});

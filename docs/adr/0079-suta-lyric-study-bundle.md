@@ -1,6 +1,6 @@
 # ADR-0079: `.suta` 歌词学习包（Lyric Study Bundle）单文件容器规范
 
-- **状态**：accepted（2026-11-29）
+- **状态**：accepted（2026-11-29；**同日由 ADR-0080 修订**：`audioSources` 扩展至 `"netease"` + `"youtube"`，独立 `.lrc` `[yt:]` 退场，`make-skills` 改为拒收 `[yt:]` 并通过 `--sources-file` / `--netease` 注入）
 - **相关**：ADR-0017（歌词文字 / 署名行）、ADR-0038（单一路径收口）、ADR-0069（源文件时间轴编辑）、
   ADR-0077（LRC 外链音源）、ADR-0078（Schema v3 纯内容 `grammar` 与正文锚定）、`CONTEXT.md` §歌词与播放
 

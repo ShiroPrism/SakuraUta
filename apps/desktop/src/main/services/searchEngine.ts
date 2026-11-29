@@ -43,6 +43,8 @@ export interface ExecuteSearchOptions {
   page?: SearchPageRequest;
   /** 媒体筛选；缺省 / 'all' = 全部。 */
   mediaFilter?: SearchMediaFilter;
+  /** 排除 `remote:` 在线歌单曲目（ADR-0080：在线歌单默认隐藏时生效）。 */
+  excludeRemote?: boolean;
   /** 曲库版本；分页响应回传，供 renderer 判断是否重置到第 1 页。 */
   revision?: number;
 }
@@ -72,10 +74,10 @@ type SearchHitLike = {
 interface SearchServiceLike {
   searchAny?: (
     terms: string[],
-    options?: { primaryTerm?: string; primaryBaseForms?: string[]; mediaKind?: MediaKind }
+    options?: { primaryTerm?: string; primaryBaseForms?: string[]; mediaKind?: MediaKind; excludeRemote?: boolean }
   ) => Promise<SearchHitLike[]>;
   searchPage?: (terms: string[], options?: SearchPageOptions) => Promise<SearchPageResult>;
-  searchRaw?: (query: string, options?: { mediaKind?: MediaKind }) => Promise<SearchHitLike[]>;
+  searchRaw?: (query: string, options?: { mediaKind?: MediaKind; excludeRemote?: boolean }) => Promise<SearchHitLike[]>;
   searchRawPage?: (query: string, options?: SearchPageOptions) => Promise<SearchPageResult>;
 }
 
@@ -183,7 +185,9 @@ export async function executeSearch(
   const pageRequest = options?.page;
   const mediaFilter = options?.mediaFilter ?? pageRequest?.mediaFilter;
   const mediaKind = mediaFilter === 'audio' || mediaFilter === 'video' ? mediaFilter : undefined;
-  const mediaOption = mediaKind ? { mediaKind } : {};
+  const excludeRemoteOption = options?.excludeRemote ? { excludeRemote: true } : {};
+  const mediaOption = { ...(mediaKind ? { mediaKind } : {}), ...excludeRemoteOption };
+  const hasFilterOptions = mediaKind !== undefined || options?.excludeRemote === true;
   const pageOptions: SearchPageOptions | undefined = pageRequest
     ? { cursor: pageRequest.cursor, targetHits: pageRequest.limit, ...mediaOption }
     : undefined;
@@ -218,7 +222,7 @@ export async function executeSearch(
     if (!searchService.searchRaw) {
       throw new Error('搜索后端未就绪（searchRaw 未实现）');
     }
-    const hits = await searchService.searchRaw(query, mediaKind ? mediaOption : undefined);
+    const hits = await searchService.searchRaw(query, hasFilterOptions ? mediaOption : undefined);
     return {
       results: groupSearchResults(hits, options.resolveRemoteMeta, options.resolveLocalAudioSources),
       query: queryMeta,
@@ -263,7 +267,7 @@ export async function executeSearch(
     terms: string[],
     fullOptions?: { primaryTerm?: string; primaryBaseForms?: string[] }
   ): Promise<{ hits: SearchHitLike[]; page: SearchPageMeta; totalHits: number }> => {
-    const hasQueryOptions = fullOptions !== undefined || mediaKind !== undefined;
+    const hasQueryOptions = fullOptions !== undefined || hasFilterOptions;
     const queryOptions = hasQueryOptions ? { ...(fullOptions ?? {}), ...mediaOption } : undefined;
     if (pageOptions && searchService.searchPage) {
       const result = await searchService.searchPage(terms, { ...pageOptions, ...queryOptions });

@@ -14,7 +14,7 @@ import { SUTA_BUNDLE_FORMAT_VERSION, SUTA_BUNDLE_SCHEMA, serializeSutaBundle } f
 import { parseLrcMetadataContent, readLyricsMetadataFile } from '../src/main/services/fileResolver.ts';
 import { closeIndexReadDbs } from '../src/main/services/indexDb.ts';
 
-test('只把合法的 yt / youtube 标签解析为规范外链', () => {
+test('普通 LRC 的 yt / youtube / url 标签均不再解析为可点击外链（ADR-0080 收口至 .suta）', () => {
   const { tags } = parseLrcMetadataContent(
     [
       '[ti:测试]',
@@ -25,12 +25,9 @@ test('只把合法的 yt / youtube 标签解析为规范外链', () => {
     ].join('\n')
   );
 
-  assert.equal(tags.find((tag) => tag.key === 'yt')?.href, 'https://youtu.be/dQw4w9WgXcQ');
-  assert.equal(tags.find((tag) => tag.key === 'youtube')?.href, 'https://youtu.be/dQw4w9WgXcQ');
+  assert.equal(tags.find((tag) => tag.key === 'yt')?.href, undefined);
+  assert.equal(tags.find((tag) => tag.key === 'youtube')?.href, undefined);
   assert.equal(tags.find((tag) => tag.key === 'url')?.href, undefined);
-
-  const invalid = parseLrcMetadataContent('[yt:not-valid]\n[00:01.00]一行目');
-  assert.equal(invalid.tags[0]?.href, undefined);
 });
 
 test('本地歌词文件返回 local-file 来源，供文件管理器定位', async () => {
@@ -61,7 +58,7 @@ test('本地歌词文件返回 local-file 来源，供文件管理器定位', as
     assert.ok(metadata);
     assert.equal(metadata.sourceKind, 'local-file');
     assert.equal(metadata.sourcePath, lrcPath);
-    assert.equal(metadata.tags.find((tag) => tag.key === 'yt')?.href, 'https://youtu.be/dQw4w9WgXcQ');
+    assert.equal(metadata.tags.find((tag) => tag.key === 'yt')?.href, undefined);
   } finally {
     closeIndexReadDbs();
     await rm(dir, { recursive: true, force: true });
@@ -97,6 +94,7 @@ test('.suta 学习包返回内嵌 LRC 元信息与可编辑指纹', async () => 
         schema: SUTA_BUNDLE_SCHEMA,
         formatVersion: SUTA_BUNDLE_FORMAT_VERSION,
         audioSources: {
+          netease: ['https://music.163.com/#/song?id=2139365702'],
           youtube: [
             'https://youtu.be/dQw4w9WgXcQ',
             'https://www.youtube.com/watch?v=Y_I_NOHVwzI&si=abc',
@@ -115,6 +113,11 @@ test('.suta 学习包返回内嵌 LRC 元信息与可编辑指纹', async () => 
     assert.equal(metadata.sourcePath, sutaPath);
     assert.equal(metadata.editable, true);
     assert.match(metadata.sourceFingerprint ?? '', /^sha256:[0-9a-f]{64}$/);
+    const ncmTags = metadata.tags.filter((tag) => tag.key === 'netease');
+    assert.deepEqual(
+      ncmTags.map((tag) => tag.href),
+      ['https://music.163.com/song?id=2139365702']
+    );
     const ytTags = metadata.tags.filter((tag) => tag.key === 'yt');
     assert.deepEqual(
       ytTags.map((tag) => tag.href),

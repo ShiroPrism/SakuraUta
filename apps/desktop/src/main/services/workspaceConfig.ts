@@ -14,7 +14,13 @@ import {
   resolveWorkspacePaths,
   type ResolvedWorkspacePaths
 } from '@okashi/core/workspace-settings';
-import { isAudioLyricSourcePath, type WebDavConnection } from '@okashi/core';
+import {
+  isAudioLyricSourcePath,
+  resolveDefaultExternalAudioPreference,
+  type ExternalAudioPreference,
+  type WebDavConnection
+} from '@okashi/core';
+import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
 import {
   TTS_ENGINES_BY_LANGUAGE,
   TTS_LANGUAGES,
@@ -119,6 +125,9 @@ export interface SettingsJson {
    * 声音字段可能仍留着，但不再读取。
    */
   tts?: Partial<TtsSettings>;
+  /** 外链音源偏好与在线歌单可见性（ADR-0080）。 */
+  externalAudioPreference?: ExternalAudioPreference;
+  showOnlinePlaylists?: boolean;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -321,6 +330,65 @@ export async function writeTtsSettings(patch: TtsSettingsPatch): Promise<TtsSett
   }
   await patchSettingsJson(root, { tts: next });
   return readTtsSettings();
+}
+
+let cachedOnlineServicesSettings: OnlineServicesSettings | null = null;
+
+function getOsLocaleForDefaultPreference(): string | undefined {
+  try {
+    if (typeof electron?.app?.getLocale === 'function') {
+      return electron.app.getLocale();
+    }
+  } catch {
+    // 非 Electron 测试环境忽略
+  }
+  return undefined;
+}
+
+function normalizeOnlineServicesSettings(settings: SettingsJson | null): OnlineServicesSettings {
+  const pref = settings?.externalAudioPreference;
+  const externalAudioPreference: ExternalAudioPreference =
+    pref === 'netease' || pref === 'youtube'
+      ? pref
+      : resolveDefaultExternalAudioPreference(getOsLocaleForDefaultPreference());
+  const showOnlinePlaylists = settings?.showOnlinePlaylists === true;
+  return { externalAudioPreference, showOnlinePlaylists };
+}
+
+export function getCachedOnlineServicesSettings(): OnlineServicesSettings {
+  if (!cachedOnlineServicesSettings) {
+    cachedOnlineServicesSettings = normalizeOnlineServicesSettings(null);
+  }
+  return cachedOnlineServicesSettings;
+}
+
+export async function readOnlineServicesSettings(): Promise<OnlineServicesSettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  const resolved = normalizeOnlineServicesSettings(settings);
+  cachedOnlineServicesSettings = resolved;
+  return resolved;
+}
+
+export async function writeOnlineServicesSettings(
+  patch: OnlineServicesSettingsPatch
+): Promise<{ previous: OnlineServicesSettings; next: OnlineServicesSettings }> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const previous = await readOnlineServicesSettings();
+  const next: OnlineServicesSettings = {
+    externalAudioPreference:
+      patch.externalAudioPreference === 'netease' || patch.externalAudioPreference === 'youtube'
+        ? patch.externalAudioPreference
+        : previous.externalAudioPreference,
+    showOnlinePlaylists:
+      typeof patch.showOnlinePlaylists === 'boolean' ? patch.showOnlinePlaylists : previous.showOnlinePlaylists
+  };
+  await patchSettingsJson(root, {
+    externalAudioPreference: next.externalAudioPreference,
+    showOnlinePlaylists: next.showOnlinePlaylists
+  });
+  cachedOnlineServicesSettings = next;
+  return { previous, next };
 }
 
 /** 重建成功后回填生效值：此后查询侧与索引侧都使用新词典。 */

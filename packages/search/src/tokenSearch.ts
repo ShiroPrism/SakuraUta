@@ -32,11 +32,13 @@ interface TokenStrengthFlags {
 function loadMatchedFacts(
   db: Database.Database,
   normalizedTerms: readonly string[],
-  mediaKind?: MediaKind
+  mediaKind?: MediaKind,
+  excludeRemote?: boolean
 ): Map<number, MatchedLyricFact> {
   const placeholders = normalizedTerms.map(() => '?').join(', ');
   const langPlaceholders = INDEXED_NLP_LANGUAGES.map(() => '?').join(', ');
   const mediaKindFilter = mediaKind ? 'AND sl.media_kind = ?' : '';
+  const remoteFilter = excludeRemote ? "AND sl.song_id NOT LIKE 'remote:%'" : '';
   const params: string[] = [
     ...INDEXED_NLP_LANGUAGES,
     ...normalizedTerms,
@@ -58,6 +60,7 @@ function loadMatchedFacts(
         WHERE lt.lang IN (${langPlaceholders})
           AND (lt.base_form IN (${placeholders}) OR lt.reading IN (${placeholders}))
           ${mediaKindFilter}
+          ${remoteFilter}
         ORDER BY sl.song_id, sl.timestamp, lt.token_index
       `
     )
@@ -253,10 +256,11 @@ function rankMatchedLyrics(
   normalizedTerms: readonly string[],
   primaryTerm: string,
   primaryBaseForms?: string[],
-  mediaKind?: MediaKind
+  mediaKind?: MediaKind,
+  excludeRemote?: boolean
 ): { ranked: RankedLyric[]; matchedSet: Set<string> } {
   const matchedSet = new Set(normalizedTerms);
-  const facts = loadMatchedFacts(db, normalizedTerms, mediaKind);
+  const facts = loadMatchedFacts(db, normalizedTerms, mediaKind, excludeRemote);
   if (facts.size === 0) {
     return { ranked: [], matchedSet };
   }
@@ -350,7 +354,7 @@ export function executeTokenSearch(
   limit?: number
 ): SearchHit[] {
   const primaryTerm = options?.primaryTerm?.trim().normalize('NFC') ?? '';
-  const facts = loadMatchedFacts(db, normalizedTerms, options?.mediaKind);
+  const facts = loadMatchedFacts(db, normalizedTerms, options?.mediaKind, options?.excludeRemote);
   if (facts.size === 0) {
     return [];
   }
@@ -375,7 +379,8 @@ export function executeTokenSearchPage(
     normalizedTerms,
     primaryTerm,
     options?.primaryBaseForms,
-    options?.mediaKind
+    options?.mediaKind,
+    options?.excludeRemote
   );
   const groups = groupBySong(ranked, (item) => item.songId);
   const startGroup = parseGroupCursor(options?.cursor, groups.length);

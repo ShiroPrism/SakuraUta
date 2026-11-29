@@ -9,6 +9,7 @@ import {
   type TtsSettings,
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
+import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
 import type { WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
 import type { LibraryApplyResult } from '../services/libraryIndexer.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
@@ -49,6 +50,8 @@ export interface SettingsGetContext {
   }>;
   /** TTS 设置（settings.json `tts` 节归一化形状）；随 `/api/settings` 一并下发。 */
   getTtsSettings: () => Promise<TtsSettings>;
+  /** 外链音源偏好与在线歌单可见性（ADR-0080）；随 `/api/settings` 一并下发。 */
+  getOnlineServicesSettings?: () => Promise<OnlineServicesSettings>;
   getWebDavConnections: () => Promise<WebDavConnectionView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
@@ -124,6 +127,9 @@ export async function handleSettingsGetRequest(
   try {
     const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await ctx.getWorkspacePaths();
     const tts = await ctx.getTtsSettings();
+    const onlineServices: OnlineServicesSettings = ctx.getOnlineServicesSettings
+      ? await ctx.getOnlineServicesSettings()
+      : { externalAudioPreference: 'youtube', showOnlinePlaylists: false };
     const webdavConnections = await ctx.getWebDavConnections();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
@@ -136,6 +142,7 @@ export async function handleSettingsGetRequest(
         subtitleDirs: subtitleDirs ?? [],
         webdavConnections,
         tts,
+        onlineServices,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -496,6 +503,91 @@ export async function handleSettingsTtsRequest(
     console.error('TTS settings update error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新 TTS 设置失败' }));
+  }
+
+  return true;
+}
+
+export interface SettingsOnlineServicesContext {
+  saveOnlineServicesSettings: (
+    patch: OnlineServicesSettingsPatch
+  ) => Promise<{ previous: OnlineServicesSettings; next: OnlineServicesSettings }>;
+  onOnlineVisibilityChanged?: (visible: boolean) => void;
+}
+
+/**
+ * POST /api/settings/online-services —— 外链音源偏好与在线歌单可见性（ADR-0080）。
+ */
+export async function handleSettingsOnlineServicesRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SettingsOnlineServicesContext
+): Promise<boolean> {
+  if (req.url !== '/api/settings/online-services' || req.method !== 'POST') {
+    return false;
+  }
+
+  try {
+    const body = await parseJsonBody(req, SETTINGS_TTS_MAX_BODY_BYTES);
+    const patch: OnlineServicesSettingsPatch = {};
+
+    for (const key of Object.keys(body)) {
+      if (key !== 'externalAudioPreference' && key !== 'showOnlinePlaylists') {
+        res.writeHead(400);
+        res.end(
+          JSON.stringify({
+            error: 'settings.onlineServices accepts only externalAudioPreference / showOnlinePlaylists'
+          })
+        );
+        return true;
+      }
+    }
+
+    if (body.externalAudioPreference !== undefined) {
+      if (body.externalAudioPreference !== 'netease' && body.externalAudioPreference !== 'youtube') {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: "externalAudioPreference must be 'netease' or 'youtube'" }));
+        return true;
+      }
+      patch.externalAudioPreference = body.externalAudioPreference;
+    }
+
+    if (body.showOnlinePlaylists !== undefined) {
+      if (typeof body.showOnlinePlaylists !== 'boolean') {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: 'showOnlinePlaylists must be a boolean' }));
+        return true;
+      }
+      patch.showOnlinePlaylists = body.showOnlinePlaylists;
+    }
+
+    if (patch.externalAudioPreference === undefined && patch.showOnlinePlaylists === undefined) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'at least one of externalAudioPreference / showOnlinePlaylists is required' }));
+      return true;
+    }
+
+    const { previous, next } = await ctx.saveOnlineServicesSettings(patch);
+    if (previous.showOnlinePlaylists !== next.showOnlinePlaylists) {
+      ctx.onOnlineVisibilityChanged?.(next.showOnlinePlaylists);
+    }
+
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true, onlineServices: next }));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('Online services settings update error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新在线服务设置失败' }));
   }
 
   return true;

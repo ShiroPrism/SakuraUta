@@ -63,7 +63,7 @@ export type { ImportRunnerDeps, RunImportOptions, SourceResolutionDeps } from '.
 // 在线导入与运行时解析（ADR-0042）：仅保存在线模式与在线播放/封面。
 export { hasTimelineLrc, runOnlineImport } from './online-runner.js';
 export type { OnlineRunnerDeps, RunOnlineImportOptions } from './online-runner.js';
-export { resolveCoverUrl, resolvePlaybackUrl } from './playback.js';
+export { resolveCoverUrl, resolveNeteaseExternalPlaybackUrl, resolvePlaybackUrl } from './playback.js';
 export type { PlaybackSourceInput, ResolvedPlaybackUrl } from './playback.js';
 
 // 曲单路由（ADR-0044）：外部平台歌单**匿名**读元数据 → 网易云解析完整音源。

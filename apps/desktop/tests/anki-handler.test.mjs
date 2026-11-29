@@ -307,15 +307,19 @@ test('service 抛未预期异常 → 500 + {error: message}（renderer 经 ApiEr
   assert.deepEqual(res.json(), { error: 'boom' });
 });
 
-test('YouTube 外链音源：命中播放缓存时传入缓存路径；未命中时跳过原曲切片并附带提示', async () => {
+test('外链音源：命中播放缓存时传入缓存路径；未命中时跳过原曲切片并附带提示', async () => {
   const cachedRes = makeResponse();
   let receivedCached = null;
   await handleAnkiCardsRequest(
     makeRequest({ body: { ...VALID_PAYLOAD, songId: 'Artist - YT Cached' } }),
     cachedRes,
     makeCtx({
-      resolveAudioSource: async () => ({ kind: 'youtube', songId: 'Artist - YT Cached', videoId: 'dQw4w9WgXcQ' }),
-      resolveCachedYoutubeAudioPath: () => 'C:/cache/remote-audio/cached.bin',
+      resolveAudioSource: async () => ({
+        kind: 'external',
+        sources: { netease: ['2139365702'], youtube: ['dQw4w9WgXcQ'] },
+        textPath: 'F:/fake/a.suta'
+      }),
+      resolveCachedExternalAudioPath: () => 'C:/cache/remote-audio/cached.bin',
       submitAnkiCard: async (payload) => {
         receivedCached = payload;
         return { status: 'added', message: 'ok', noteId: 9 };
@@ -332,8 +336,12 @@ test('YouTube 外链音源：命中播放缓存时传入缓存路径；未命中
     makeRequest({ body: { ...VALID_PAYLOAD, songId: 'Artist - YT Uncached' } }),
     uncachedRes,
     makeCtx({
-      resolveAudioSource: async () => ({ kind: 'youtube', songId: 'Artist - YT Uncached', videoId: 'dQw4w9WgXcQ' }),
-      resolveCachedYoutubeAudioPath: () => null,
+      resolveAudioSource: async () => ({
+        kind: 'external',
+        sources: { netease: [], youtube: ['dQw4w9WgXcQ'] },
+        textPath: 'F:/fake/b.suta'
+      }),
+      resolveCachedExternalAudioPath: () => null,
       submitAnkiCard: async (payload) => {
         receivedUncached = payload;
         return { status: 'added', message: 'ok', noteId: 10 };
@@ -346,6 +354,6 @@ test('YouTube 外链音源：命中播放缓存时传入缓存路径；未命中
     status: 'added',
     message: 'ok',
     noteId: 10,
-    warnings: ['该 YouTube 曲目尚未缓存，已跳过原曲音频切片']
+    warnings: ['该外链曲目尚未缓存，已跳过原曲音频切片']
   });
 });

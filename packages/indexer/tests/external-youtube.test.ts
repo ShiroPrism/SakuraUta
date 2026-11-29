@@ -5,13 +5,20 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 
-import { YOUTUBE_EXTERNAL_SOURCE_ID, formatYoutubeMediaRef } from '@okashi/core';
+import {
+  MULTI_EXTERNAL_SOURCE_ID,
+  NETEASE_EXTERNAL_SOURCE_ID,
+  YOUTUBE_EXTERNAL_SOURCE_ID,
+  formatExternalMediaRef,
+  formatYoutubeMediaRef,
+  serializeSutaBundle
+} from '@okashi/core';
 import { StubNlpAnalyzer } from '@okashi/nlp';
 import { SqliteIndexer, scanSongFiles } from '../src/index.js';
 import { scanLibrary } from '../src/scanner.js';
 
 async function makeTempDir(): Promise<string> {
-  return mkdtemp(path.join(tmpdir(), 'okashi-yt-indexer-'));
+  return mkdtemp(path.join(tmpdir(), 'okashi-ext-indexer-'));
 }
 
 function readSongState(
@@ -58,23 +65,74 @@ function countAllRows(dbPath: string, table: string): number {
   }
 }
 
-test('外链音源曲目：纯 [yt:...] LRC 独立入库、非外链或非法声明跳过、增量幂等且跳过 backfillDurations', async () => {
+test('外链音源曲目：仅 .suta 支持网易云/YouTube/双源入库，独立 [yt:] LRC 按孤儿跳过且跳过 backfillDurations', async () => {
   const dir = await makeTempDir();
   const dbPath = path.join(dir, 'index.sqlite');
   try {
     await writeFile(
-      path.join(dir, 'yt-only.lrc'),
-      '[ti:YT Song]\n[yt:https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5]\n[00:01.00]君が笑う\n',
+      path.join(dir, 'standalone-yt.lrc'),
+      '[ti:Legacy YT LRC]\n[yt:https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5]\n[00:01.00]旧方式跳过\n',
       'utf8'
     );
-    await writeFile(path.join(dir, 'invalid-yt.lrc'), '[yt:not-a-valid-url]\n[00:01.00]無効\n', 'utf8');
     await writeFile(path.join(dir, 'plain-orphan.lrc'), '[00:01.00]孤立歌詞\n', 'utf8');
 
+    await writeFile(
+      path.join(dir, 'yt-only.suta'),
+      serializeSutaBundle({
+        audioSources: { youtube: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5'] },
+        lrc: ['[00:01.00]君が笑う'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+    await writeFile(
+      path.join(dir, 'ncm-only.suta'),
+      serializeSutaBundle({
+        audioSources: { netease: ['https://music.163.com/#/song?id=2139365702'] },
+        lrc: ['[00:01.00]星が降る'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+    await writeFile(
+      path.join(dir, 'dual-source.suta'),
+      serializeSutaBundle({
+        audioSources: {
+          netease: ['https://music.163.com/song?id=2139365702', '123456'],
+          youtube: ['https://youtu.be/9bZkp7q19f0']
+        },
+        lrc: ['[00:01.00]夜明け'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+    await writeFile(
+      path.join(dir, 'invalid-ext.suta'),
+      serializeSutaBundle({
+        audioSources: {
+          netease: ['https://music.163.com/playlist?id=123'],
+          youtube: ['not-a-valid-url']
+        },
+        lrc: ['[00:01.00]無効'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+
     const scanned = await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] });
-    assert.equal(scanned.length, 1);
-    assert.equal(scanned[0].songId, 'yt-only');
-    assert.equal(scanned[0].sourceId, YOUTUBE_EXTERNAL_SOURCE_ID);
-    assert.equal(scanned[0].mediaPath, formatYoutubeMediaRef('dQw4w9WgXcQ'));
+    assert.deepEqual(
+      scanned.map((item) => item.songId),
+      ['dual-source', 'ncm-only', 'yt-only']
+    );
+    assert.equal(scanned[0].sourceId, MULTI_EXTERNAL_SOURCE_ID);
+    assert.equal(
+      scanned[0].mediaPath,
+      formatExternalMediaRef({ netease: ['2139365702', '123456'], youtube: ['9bZkp7q19f0'] })
+    );
+    assert.equal(scanned[1].sourceId, NETEASE_EXTERNAL_SOURCE_ID);
+    assert.equal(scanned[1].mediaPath, 'netease:2139365702');
+    assert.equal(scanned[2].sourceId, YOUTUBE_EXTERNAL_SOURCE_ID);
+    assert.equal(scanned[2].mediaPath, formatYoutubeMediaRef('dQw4w9WgXcQ'));
 
     const indexer = new SqliteIndexer({
       dbPath,
@@ -83,22 +141,21 @@ test('外链音源曲目：纯 [yt:...] LRC 独立入库、非外链或非法声
     });
 
     const first = await indexer.index();
-    assert.equal(first.scannedSongs, 1);
-    assert.equal(first.indexedSongs, 1);
-    assert.equal(countAllRows(dbPath, 'song_lyrics'), 1);
+    assert.equal(first.scannedSongs, 3);
+    assert.equal(first.indexedSongs, 3);
+    assert.equal(countAllRows(dbPath, 'song_lyrics'), 3);
 
-    const state = readSongState(dbPath, 'yt-only');
+    const state = readSongState(dbPath, 'dual-source');
     assert.ok(state);
-    assert.equal(state.source_id, YOUTUBE_EXTERNAL_SOURCE_ID);
-    assert.equal(state.media_path, 'youtube:dQw4w9WgXcQ');
+    assert.equal(state.source_id, MULTI_EXTERNAL_SOURCE_ID);
     assert.equal(state.file_size_bytes, 0);
 
     // 再次增量索引必须跳过未变更的外链曲目
     const second = await indexer.index();
     assert.equal(second.indexedSongs, 0);
-    assert.equal(second.skippedSongs, 1);
+    assert.equal(second.skippedSongs, 3);
 
-    // backfillDurations 必须跳过外链音源曲目（total=0，无 parseFile 报错）
+    // backfillDurations 必须跳过全部 external:* 外链音源曲目
     const backfill = await indexer.backfillDurations();
     assert.deepEqual(backfill, { filled: 0, failed: 0, total: 0 });
   } finally {
@@ -106,14 +163,22 @@ test('外链音源曲目：纯 [yt:...] LRC 独立入库、非外链或非法声
   }
 });
 
-test('外链音源曲目：本地音频绝对优先，增删本地音频与修改 Video ID 均原地切换不产生重复条目', async () => {
+test('外链音源曲目：本地音频绝对优先，增删本地音频与修改 .suta 音源均原地切换不产生重复条目', async () => {
   const dir = await makeTempDir();
   const dbPath = path.join(dir, 'index.sqlite');
   const audioPath = path.join(dir, 'track.mp3');
-  const lrcPath = path.join(dir, 'track.lrc');
+  const sutaPath = path.join(dir, 'track.suta');
   try {
     await writeFile(audioPath, Buffer.from('local-mp3-bytes'));
-    await writeFile(lrcPath, '[yt:dQw4w9WgXcQ]\n[00:02.00]光の中へ\n', 'utf8');
+    await writeFile(
+      sutaPath,
+      serializeSutaBundle({
+        audioSources: { youtube: ['dQw4w9WgXcQ'] },
+        lrc: ['[00:02.00]光の中へ'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
 
     const indexer = new SqliteIndexer({
       dbPath,
@@ -121,7 +186,7 @@ test('外链音源曲目：本地音频绝对优先，增删本地音频与修�
       analyzer: new StubNlpAnalyzer()
     });
 
-    // 1. 本地音频与 [yt:] 并存 → 本地音频优先
+    // 1. 本地音频与 .suta 外链并存 → 本地音频优先
     await indexer.index();
     let state = readSongState(dbPath, 'track');
     assert.ok(state);
@@ -138,13 +203,25 @@ test('外链音源曲目：本地音频绝对优先，增删本地音频与修�
     assert.equal(state.source_id, YOUTUBE_EXTERNAL_SOURCE_ID);
     assert.equal(state.media_path, 'youtube:dQw4w9WgXcQ');
 
-    // 3. 修改 LRC 中的 Video ID → 增量索引原地更新 media_path
-    await writeFile(lrcPath, '[youtube:https://youtu.be/9bZkp7q19f0]\n[00:02.00]光の中へ\n', 'utf8');
-    const afterChangeYt = await indexer.index();
-    assert.equal(afterChangeYt.indexedSongs, 1);
+    // 3. 更新 .suta 为双平台音源 → 增量索引原地更新 source_id 与 media_path
+    await writeFile(
+      sutaPath,
+      serializeSutaBundle({
+        audioSources: {
+          netease: ['https://music.163.com/song?id=2139365702'],
+          youtube: ['https://youtu.be/9bZkp7q19f0']
+        },
+        lrc: ['[00:02.00]光の中へ'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+    const afterChangeSources = await indexer.index();
+    assert.equal(afterChangeSources.indexedSongs, 1);
     assert.equal(countAllRows(dbPath, 'song_state'), 1);
     state = readSongState(dbPath, 'track');
-    assert.equal(state?.media_path, 'youtube:9bZkp7q19f0');
+    assert.equal(state?.source_id, MULTI_EXTERNAL_SOURCE_ID);
+    assert.equal(state?.media_path, 'netease:2139365702;youtube:9bZkp7q19f0');
 
     // 4. 补回本地音频 → 自动切回本地歌曲
     await writeFile(audioPath, Buffer.from('new-local-mp3-bytes'));
@@ -167,9 +244,24 @@ test('外链音源曲目：歌词根分开配置时只扫描 lyricsDirs，且不
   try {
     await mkdir(audioDir, { recursive: true });
     await mkdir(lyricsDir, { recursive: true });
-    // 放在 audioDir 的孤立 .lrc 不应入库；放在 lyricsDir 的才入库
-    await writeFile(path.join(audioDir, 'in-audio-dir.lrc'), '[yt:dQw4w9WgXcQ]\n[00:01.00]無視\n', 'utf8');
-    await writeFile(path.join(lyricsDir, 'in-lyrics-dir.lrc'), '[yt:dQw4w9WgXcQ]\n[00:01.00]有効\n', 'utf8');
+    await writeFile(
+      path.join(audioDir, 'in-audio-dir.suta'),
+      serializeSutaBundle({
+        audioSources: { youtube: ['dQw4w9WgXcQ'] },
+        lrc: ['[00:01.00]無視'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+    await writeFile(
+      path.join(lyricsDir, 'in-lyrics-dir.suta'),
+      serializeSutaBundle({
+        audioSources: { netease: ['2139365702'] },
+        lrc: ['[00:01.00]有効'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
 
     const outcome = await scanLibrary({ audioDirs: [audioDir], lyricsDirs: [lyricsDir] });
     assert.equal(outcome.songs.length, 1);
@@ -184,7 +276,6 @@ test('外链音源曲目：歌词根分开配置时只扫描 lyricsDirs，且不
     await indexer.index();
     assert.equal(countAllRows(dbPath, 'song_state'), 1);
 
-    // 模拟 lyricsDir 临时不可访问（例如移动硬盘断开）→ 删除豁免保护外链记录不被删除
     await rm(lyricsDir, { recursive: true, force: true });
     const offlineSummary = await indexer.index();
     assert.ok(offlineSummary.unavailableDirs.includes(path.resolve(lyricsDir)));

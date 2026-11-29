@@ -1,4 +1,6 @@
 import { ref, watch, onBeforeUnmount } from 'vue';
+import type { ExternalAudioPreference } from '@okashi/core';
+import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
 
 import {
   TTS_ENGINES_BY_LANGUAGE,
@@ -31,6 +33,8 @@ interface LoadSettingsPayload {
   webdavConnections?: WebDavConnectionView[];
   /** TTS 设置（settings.json `tts` 节的归一化形状），随 `/api/settings` 一并下发。 */
   tts?: TtsSettings;
+  /** 外链音源偏好与在线歌单可见性（ADR-0080），随 `/api/settings` 一并下发。 */
+  onlineServices?: OnlineServicesSettings;
   rebuildInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
@@ -239,6 +243,10 @@ export function useSettings(options: UseSettingsOptions) {
   // TTS 设置（settings.json `tts` 节）：当前引擎、按引擎记忆的声音、语速；VOICEVOX 另有连接端口。
   // 引擎/声音/缓存的**运行时**状态不在这里 —— 那是设置页子面板的 useTtsEngine 的职责。
   const ttsSettings = ref<TtsSettings>({ ...DEFAULT_TTS_SETTINGS });
+  const externalAudioPreference = ref<ExternalAudioPreference>('youtube');
+  const showOnlinePlaylists = ref(false);
+  const isSavingOnlineServices = ref(false);
+  const isBackendSettingsLoaded = ref(false);
 
   let rebuildPollTimer: number | null = null;
   /** 保存后至少轮询一小段：主进程的索引守卫是异步的，第一拍可能还没置位。 */
@@ -333,8 +341,14 @@ export function useSettings(options: UseSettingsOptions) {
       if (payload.tts) {
         ttsSettings.value = normalizeTtsSettings(payload.tts);
       }
+      if (payload.onlineServices) {
+        externalAudioPreference.value =
+          payload.onlineServices.externalAudioPreference === 'netease' ? 'netease' : 'youtube';
+        showOnlinePlaylists.value = payload.onlineServices.showOnlinePlaylists === true;
+      }
       applyRebuildStatus(payload);
       libraryDraftDirty.value = false;
+      isBackendSettingsLoaded.value = true;
     } catch {
       // ignore backend settings read failure
     }
@@ -649,6 +663,30 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
+  /** 外链音源偏好与在线歌单可见性（独立于媒体库保存，不触发索引重建）。 */
+  const saveOnlineServicesSettings = async (patch: OnlineServicesSettingsPatch): Promise<boolean> => {
+    isSavingOnlineServices.value = true;
+    try {
+      const payload = await apiPost<{
+        success?: boolean;
+        onlineServices?: OnlineServicesSettings;
+        error?: string;
+      }>('/api/settings/online-services', '保存外链与在线服务设置', patch);
+      if (!payload.onlineServices) {
+        throw new Error(payload.error || '保存外链与在线服务设置失败');
+      }
+      externalAudioPreference.value =
+        payload.onlineServices.externalAudioPreference === 'netease' ? 'netease' : 'youtube';
+      showOnlinePlaylists.value = payload.onlineServices.showOnlinePlaylists === true;
+      return true;
+    } catch (saveError) {
+      options.setError(`保存外链与在线服务设置失败: ${apiErrorMessage(saveError, '保存外链与在线服务设置失败')}`);
+      return false;
+    } finally {
+      isSavingOnlineServices.value = false;
+    }
+  };
+
   watch([isRebuilding, isIndexing, indexPending], () => {
     if (hasPollingWork()) {
       startRebuildPolling();
@@ -682,6 +720,11 @@ export function useSettings(options: UseSettingsOptions) {
     ankiNoteType,
     ttsSettings,
     saveTtsSettings,
+    externalAudioPreference,
+    showOnlinePlaylists,
+    isSavingOnlineServices,
+    isBackendSettingsLoaded,
+    saveOnlineServicesSettings,
     applyLibraryPath,
     rebuildLibraryIndex,
     browseAudioDir,

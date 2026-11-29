@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3';
+import { isRemoteSongId } from '@okashi/core';
 import {
   SqliteSearchService,
   type WordStatsOptions,
@@ -15,6 +16,7 @@ export interface WordStatsReadRequest {
   posFilter: WordStatsPosFilter;
   scope: WordStatsScope;
   songIds: string[];
+  excludeRemote?: boolean;
   limit?: number;
   offset?: number;
   sort: WordStatsSort;
@@ -64,6 +66,7 @@ function cacheKey(input: {
   sort: string;
   initial: string;
   singleOnly: boolean;
+  excludeRemote: boolean;
   songIds: string[];
   songId: string;
   cacheToken: string;
@@ -77,6 +80,7 @@ function cacheKey(input: {
     input.sort,
     input.initial,
     input.singleOnly ? '1' : '0',
+    input.excludeRemote ? '1' : '0',
     songKey,
     input.cacheToken
   ].join('\u0000');
@@ -124,16 +128,23 @@ export async function executeWordStatsRead(
   dbPath: string,
   request: WordStatsReadRequest
 ): Promise<WordStatsReadResult> {
+  const excludeRemote = request.excludeRemote === true;
   let songIds: string[] = [];
 
   if (request.scope === 'playlist') {
     songIds = [...new Set(request.songIds.map((id) => id.trim()).filter((id) => id.length > 0))];
+    if (excludeRemote) {
+      songIds = songIds.filter((id) => !isRemoteSongId(id));
+    }
     // 空播放队列必须是空结果；不能让 @okashi/search 把“无过滤条件”解释成全曲库。
     if (songIds.length === 0) {
       return EMPTY_WORD_STATS;
     }
   } else if (request.scope === 'media') {
     const songId = request.songIds[0]?.trim() ?? '';
+    if (excludeRemote && isRemoteSongId(songId)) {
+      return EMPTY_WORD_STATS;
+    }
     // media 只信实际 song_lyrics 行：renderer 传来的 songId 不能凭空扩大统计面。
     // 没有投影行/没有歌词时返回空结果（HTTP 200），由界面展示“无歌词”空态。
     const hasLyrics =
@@ -149,6 +160,7 @@ export async function executeWordStatsRead(
     lang: request.lang,
     posFilter: request.posFilter,
     songIds: songIds.length > 0 ? songIds : undefined,
+    excludeRemote,
     sort: request.sort,
     initial: request.initial,
     singleOnly: request.singleOnly
@@ -182,6 +194,7 @@ export async function executeWordStatsRead(
     sort: request.sort,
     initial: request.initial?.trim() ?? '',
     singleOnly: Boolean(request.singleOnly),
+    excludeRemote,
     songIds,
     songId: songIds[0] ?? '',
     cacheToken

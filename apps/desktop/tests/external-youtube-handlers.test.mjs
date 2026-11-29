@@ -8,13 +8,13 @@ import path from 'node:path';
 import { Readable } from 'node:stream';
 import Database from 'better-sqlite3';
 
-import { youtubeAudioCacheKey } from '@okashi/core';
+import { externalAudioCacheKey, serializeSutaBundle, youtubeAudioCacheKey } from '@okashi/core';
 import { handleAudioFileRequest, handleCoverFileRequest } from '../src/main/handlers/mediaHandlers.js';
 import {
   clearPathCaches,
   getAudioMimeType,
   getImageMimeType,
-  listExternalYoutubeCacheKeys,
+  listExternalAudioCacheKeys,
   resolveAudioPath,
   resolveAudioSource,
   resolveCoverSource
@@ -46,7 +46,7 @@ async function withServer(handler, run) {
   }
 }
 
-test('handleAudioFileRequest：YouTube 音源透传 200 与 206 Range 流，并透传 RemoteMediaError 状态码', async () => {
+test('handleAudioFileRequest：多平台外链音源透传 200 与 206 Range 流，并透传 RemoteMediaError 状态码', async () => {
   let observedRange;
   let nextMode = 'ok-200';
 
@@ -55,10 +55,14 @@ test('handleAudioFileRequest：YouTube 音源透传 200 与 206 Range 流，并�
       await handleAudioFileRequest(
         req,
         res,
-        async () => ({ kind: 'youtube', videoId: 'dQw4w9WgXcQ', textPath: 'F:/fake/a.lrc' }),
+        async () => ({
+          kind: 'external',
+          sources: { netease: ['2139365702'], youtube: ['dQw4w9WgXcQ'] },
+          textPath: 'F:/fake/a.suta'
+        }),
         getAudioMimeType,
-        async (_songId, videoId, rangeHeader) => {
-          assert.equal(videoId, 'dQw4w9WgXcQ');
+        async (_songId, sources, rangeHeader) => {
+          assert.deepEqual(sources, { netease: ['2139365702'], youtube: ['dQw4w9WgXcQ'] });
           observedRange = rangeHeader;
           if (nextMode === 'login') {
             throw new RemoteMediaError('youtube_login_required', 'YouTube 要求验证登录');
@@ -130,17 +134,17 @@ test('handleAudioFileRequest：YouTube 音源透传 200 与 206 Range 流，并�
   );
 });
 
-test('handleCoverFileRequest：YouTube 缩略图兜底与 404 处理', async () => {
+test('handleCoverFileRequest：外链封面流与 404 处理', async () => {
   let thumbAvailable = true;
   await withServer(
     async (req, res) => {
       await handleCoverFileRequest(
         req,
         res,
-        async () => ({ kind: 'youtube-thumbnail', videoId: 'dQw4w9WgXcQ' }),
+        async () => ({ kind: 'external-cover', sources: { netease: [], youtube: ['dQw4w9WgXcQ'] } }),
         getImageMimeType,
-        async (videoId) => {
-          assert.equal(videoId, 'dQw4w9WgXcQ');
+        async (sources) => {
+          assert.deepEqual(sources, { netease: [], youtube: ['dQw4w9WgXcQ'] });
           if (!thumbAvailable) {
             return null;
           }
@@ -167,11 +171,22 @@ test('handleCoverFileRequest：YouTube 缩略图兜底与 404 处理', async () 
   );
 });
 
-test('fileResolver：YouTube 外链条目正确解析音源与缓存键', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-yt-resolver-'));
+test('fileResolver：多平台外链条目正确解析音源与缓存键', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-ext-resolver-'));
   const dbPath = path.join(dir, 'index.sqlite');
-  const lrcPath = path.join(dir, 'Artist - YT Song.lrc');
-  await writeFile(lrcPath, '[yt:dQw4w9WgXcQ]\n[00:01.00]君の夢\n', 'utf8');
+  const sutaPath = path.join(dir, 'Artist - Multi Song.suta');
+  await writeFile(
+    sutaPath,
+    serializeSutaBundle({
+      audioSources: {
+        netease: ['https://music.163.com/song?id=2139365702'],
+        youtube: ['https://youtu.be/dQw4w9WgXcQ']
+      },
+      lrc: ['[00:01.00]君の夢'],
+      grammar: { schemaVersion: 3 }
+    }),
+    'utf8'
+  );
 
   const db = new Database(dbPath);
   db.exec(`
@@ -186,20 +201,23 @@ test('fileResolver：YouTube 外链条目正确解析音源与缓存键', async 
   `);
   db.prepare(
     `INSERT INTO song_state (song_id, media_path, text_path, media_kind, source_id, duration_sec)
-     VALUES (?, ?, ?, 'audio', 'external:youtube', 213)`
-  ).run('Artist - YT Song', 'youtube:dQw4w9WgXcQ', lrcPath);
+     VALUES (?, ?, ?, 'audio', 'external:multi', 213)`
+  ).run('Artist - Multi Song', 'netease:2139365702;youtube:dQw4w9WgXcQ', sutaPath);
   db.close();
 
   try {
     clearPathCaches();
-    const resolved = await resolveAudioSource(dbPath, 'Artist - YT Song');
+    const resolved = await resolveAudioSource(dbPath, 'Artist - Multi Song');
     assert.deepEqual(resolved, {
-      kind: 'youtube',
-      videoId: 'dQw4w9WgXcQ',
-      textPath: lrcPath
+      kind: 'external',
+      sources: { netease: ['2139365702'], youtube: ['dQw4w9WgXcQ'] },
+      textPath: sutaPath
     });
-    assert.equal(await resolveAudioPath(dbPath, 'Artist - YT Song'), null);
-    assert.deepEqual(listExternalYoutubeCacheKeys(dbPath), [youtubeAudioCacheKey('Artist - YT Song', 'dQw4w9WgXcQ')]);
+    assert.equal(await resolveAudioPath(dbPath, 'Artist - Multi Song'), null);
+    assert.deepEqual(listExternalAudioCacheKeys(dbPath), [
+      externalAudioCacheKey('Artist - Multi Song', 'netease', '2139365702'),
+      externalAudioCacheKey('Artist - Multi Song', 'youtube', 'dQw4w9WgXcQ')
+    ]);
   } finally {
     closeIndexReadDbs();
     clearPathCaches();
@@ -280,13 +298,21 @@ test('remoteAudioCacheService：ensureCachedAudioWithFetcher 原子落盘、首�
   }
 });
 
-test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，目录 folder.jpg 仅作离线兜底而不遮蔽 YouTube 专辑封面', async () => {
-  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-yt-cover-'));
+test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，目录 folder.jpg 仅作离线兜底而不遮蔽外链专辑封面', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-ext-cover-'));
   const dbPath = path.join(dir, 'index.sqlite');
-  const lrcPath = path.join(dir, 'Artist - YT Cover Track.lrc');
+  const sutaPath = path.join(dir, 'Artist - YT Cover Track.suta');
   const folderCoverPath = path.join(dir, 'folder.jpg');
   const stemCoverPath = path.join(dir, 'Artist - YT Cover Track.jpg');
-  await writeFile(lrcPath, '[yt:Ci_zad39Uhw]\n[00:01.00]test\n', 'utf8');
+  await writeFile(
+    sutaPath,
+    serializeSutaBundle({
+      audioSources: { youtube: ['Ci_zad39Uhw'] },
+      lrc: ['[00:01.00]test'],
+      grammar: { schemaVersion: 3 }
+    }),
+    'utf8'
+  );
   await writeFile(folderCoverPath, Buffer.from('FOLDER-JPG'));
 
   const db = new Database(dbPath);
@@ -302,16 +328,16 @@ test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，�
   db.prepare(
     `INSERT INTO song_state (song_id, media_path, text_path, media_kind, source_id)
      VALUES (?, ?, ?, 'audio', 'external:youtube')`
-  ).run('Artist - YT Cover Track', 'youtube:Ci_zad39Uhw', lrcPath);
+  ).run('Artist - YT Cover Track', 'youtube:Ci_zad39Uhw', sutaPath);
   db.close();
 
   try {
     clearPathCaches();
-    // 仅有目录级 folder.jpg 时，应优先走 YouTube 官方封面并保留 folder.jpg 作 fallbackPath
+    // 仅有目录级 folder.jpg 时，应优先走外链封面并保留 folder.jpg 作 fallbackPath
     const withFolderOnly = await resolveCoverSource(dbPath, 'Artist - YT Cover Track');
     assert.deepEqual(withFolderOnly, {
-      kind: 'youtube-thumbnail',
-      videoId: 'Ci_zad39Uhw',
+      kind: 'external-cover',
+      sources: { netease: [], youtube: ['Ci_zad39Uhw'] },
       fallbackPath: folderCoverPath
     });
 
@@ -323,7 +349,7 @@ test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，�
           res,
           async (requestedId) =>
             requestedId === 'no-fallback'
-              ? { kind: 'youtube-thumbnail', videoId: 'Ci_zad39Uhw' }
+              ? { kind: 'external-cover', sources: { netease: [], youtube: ['Ci_zad39Uhw'] } }
               : resolveCoverSource(dbPath, requestedId),
           getImageMimeType,
           async () => null

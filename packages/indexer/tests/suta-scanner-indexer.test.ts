@@ -6,10 +6,12 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 
 import {
+  MULTI_EXTERNAL_SOURCE_ID,
+  NETEASE_EXTERNAL_SOURCE_ID,
   SUTA_BUNDLE_FORMAT_VERSION,
   SUTA_BUNDLE_SCHEMA,
   YOUTUBE_EXTERNAL_SOURCE_ID,
-  formatYoutubeMediaRef,
+  formatExternalMediaRef,
   serializeSutaBundle
 } from '@okashi/core';
 import { StubNlpAnalyzer } from '@okashi/nlp';
@@ -70,6 +72,31 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
       'utf8'
     );
 
+    await writeFile(
+      path.join(dir, 'ncm-song.suta'),
+      serializeSutaBundle({
+        audioSources: {
+          netease: ['bad', 'https://music.163.com/song?id=2139365702']
+        },
+        lrc: ['[00:02.10]星屑'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+
+    await writeFile(
+      path.join(dir, 'multi-song.suta'),
+      serializeSutaBundle({
+        audioSources: {
+          netease: ['2139365702'],
+          youtube: ['https://youtu.be/Y_I_NOHVwzI']
+        },
+        lrc: ['[00:02.20]二重奏'],
+        grammar: { schemaVersion: 3 }
+      }),
+      'utf8'
+    );
+
     // 严格单一真相：.suta 内嵌 lrc 即使写了 [yt:...] 但顶层无 audioSources，也不得回退扫描入库
     await writeFile(
       path.join(dir, 'lrc-tag-ignored.suta'),
@@ -90,20 +117,27 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
     );
 
     const scanned = await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] });
-    assert.equal(scanned.length, 2);
+    assert.equal(scanned.length, 4);
     assert.deepEqual(
       scanned.map((s) => s.songId),
-      ['local-song', 'yt-song']
+      ['local-song', 'multi-song', 'ncm-song', 'yt-song']
     );
-    assert.equal(scanned[1].sourceId, YOUTUBE_EXTERNAL_SOURCE_ID);
-    assert.equal(scanned[1].mediaPath, formatYoutubeMediaRef('dQw4w9WgXcQ'));
+    assert.equal(scanned[1].sourceId, MULTI_EXTERNAL_SOURCE_ID);
+    assert.equal(scanned[1].mediaPath, formatExternalMediaRef({ netease: ['2139365702'], youtube: ['Y_I_NOHVwzI'] }));
+    assert.equal(scanned[2].sourceId, NETEASE_EXTERNAL_SOURCE_ID);
+    assert.equal(scanned[2].mediaPath, 'netease:2139365702');
+    assert.equal(scanned[3].sourceId, YOUTUBE_EXTERNAL_SOURCE_ID);
+    assert.equal(
+      scanned[3].mediaPath,
+      formatExternalMediaRef({ netease: [], youtube: ['dQw4w9WgXcQ', 'Y_I_NOHVwzI'] })
+    );
 
     const indexer = new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() });
     const summary = await indexer.index();
-    assert.equal(summary.indexedSongs, 2);
+    assert.equal(summary.indexedSongs, 4);
 
     const states = readSongStates(dbPath);
-    assert.equal(states.length, 2);
+    assert.equal(states.length, 4);
     assert.deepEqual(readSongLyrics(dbPath, 'local-song'), ['青い風']);
     assert.deepEqual(readSongLyrics(dbPath, 'yt-song'), ['光の中へ']);
   } finally {

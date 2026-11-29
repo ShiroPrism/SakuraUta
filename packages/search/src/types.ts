@@ -49,6 +49,8 @@ export interface SearchAnyOptions {
   primaryBaseForms?: string[];
   /** 只返回指定媒体类型的命中；缺省 = 音频与视频都返回。 */
   mediaKind?: MediaKind;
+  /** 排除 `remote:` 在线歌单曲目（ADR-0080：在线歌单默认隐藏时生效）。 */
+  excludeRemote?: boolean;
 }
 
 /**
@@ -64,12 +66,16 @@ export interface SearchPageOptions {
   primaryBaseForms?: string[];
   /** 只返回指定媒体类型的命中；缺省 = 音频与视频都返回。 */
   mediaKind?: MediaKind;
+  /** 排除 `remote:` 在线歌单曲目（ADR-0080）。 */
+  excludeRemote?: boolean;
 }
 
 /** 原文搜索全量选项。 */
 export interface SearchRawOptions {
   /** 只返回指定媒体类型的命中；缺省 = 音频与视频都返回。 */
   mediaKind?: MediaKind;
+  /** 排除 `remote:` 在线歌单曲目（ADR-0080）。 */
+  excludeRemote?: boolean;
 }
 
 export interface SearchPageResult {
@@ -114,6 +120,8 @@ export interface WordStatsOptions {
   limit?: number; // 默认 500，0/负数 = 不限
   offset?: number; // 分页起点（仅在 limit > 0 时生效）
   sort?: WordStatsSort; // 默认 'songCount'
+  /** 排除 `remote:` 在线歌单曲目（ADR-0080）。 */
+  excludeRemote?: boolean;
 }
 
 export interface WordStatEntry {

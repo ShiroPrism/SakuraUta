@@ -4,15 +4,16 @@ import path from 'node:path';
 import {
   MAX_SUTA_BUNDLE_BYTES,
   VIDEO_SONG_ID_PREFIX,
-  YOUTUBE_EXTERNAL_SOURCE_ID,
-  formatYoutubeMediaRef,
+  externalSourceIdFromRef,
+  formatExternalMediaRef,
   isAudioLyricSourcePath,
   isExternalAudioSourceId,
   isSutaBundlePath,
+  normalizeNeteaseSongId,
   parseSutaContainer,
   type MediaKind
 } from '@okashi/core';
-import { extractLrcMediaSource, normalizeYoutubeVideoId } from '@okashi/lyric-parser';
+import { normalizeYoutubeVideoId } from '@okashi/lyric-parser';
 
 /**
  * 两阶段扫描的文件系统域（ADR-0016）：只负责「目录遍历 → 配对 → stat」，
@@ -148,7 +149,6 @@ export type ScanOptions =
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
 const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4']);
 const SUBTITLE_EXTENSIONS = new Set(['.ass', '.srt']);
-const MAX_EXTERNAL_SOURCE_LRC_BYTES = 4 * 1024 * 1024;
 
 async function readBoundedTextFile(
   filePath: string,
@@ -792,57 +792,53 @@ async function walkAndPairCandidates(
       }
 
       if (!audio) {
-        const candidates = container.audioSources?.youtube ?? [];
-        const invalidValues: string[] = [];
-        let matchedVideoId: string | null = null;
-        for (const rawEntry of candidates) {
+        const neteaseIds: string[] = [];
+        const seenNetease = new Set<string>();
+        const invalidNetease: string[] = [];
+        for (const rawEntry of container.audioSources?.netease ?? []) {
+          const songIdValue = normalizeNeteaseSongId(rawEntry);
+          if (songIdValue) {
+            if (!seenNetease.has(songIdValue)) {
+              seenNetease.add(songIdValue);
+              neteaseIds.push(songIdValue);
+            }
+          } else {
+            invalidNetease.push(rawEntry);
+          }
+        }
+        if (invalidNetease.length > 0) {
+          console.warn(`[scan] .suta audioSources.netease 含无效条目：${filePath}（${invalidNetease.join(', ')}）`);
+        }
+
+        const youtubeIds: string[] = [];
+        const seenYoutube = new Set<string>();
+        const invalidYoutube: string[] = [];
+        for (const rawEntry of container.audioSources?.youtube ?? []) {
           const videoId = normalizeYoutubeVideoId(rawEntry);
           if (videoId) {
-            matchedVideoId = videoId;
-            break;
+            if (!seenYoutube.has(videoId)) {
+              seenYoutube.add(videoId);
+              youtubeIds.push(videoId);
+            }
+          } else {
+            invalidYoutube.push(rawEntry);
           }
-          invalidValues.push(rawEntry);
         }
-        if (invalidValues.length > 0) {
-          console.warn(`[scan] .suta audioSources.youtube 含无效条目：${filePath}（${invalidValues.join(', ')}）`);
+        if (invalidYoutube.length > 0) {
+          console.warn(`[scan] .suta audioSources.youtube 含无效条目：${filePath}（${invalidYoutube.join(', ')}）`);
         }
-        if (matchedVideoId) {
-          mediaPath = formatYoutubeMediaRef(matchedVideoId);
-          sourceId = YOUTUBE_EXTERNAL_SOURCE_ID;
+
+        const resolvedSourceId = externalSourceIdFromRef({ netease: neteaseIds, youtube: youtubeIds });
+        if (resolvedSourceId) {
+          mediaPath = formatExternalMediaRef({ netease: neteaseIds, youtube: youtubeIds });
+          sourceId = resolvedSourceId;
         } else {
           continue;
         }
       }
     } else if (!audio) {
-      if (circuit.isTripped(filePath)) {
-        unavailable.add(lyricRoot);
-        continue;
-      }
-      try {
-        const read = await readBoundedTextFile(filePath, MAX_EXTERNAL_SOURCE_LRC_BYTES);
-        circuit.recordSuccess(filePath);
-        if (!read.ok) {
-          console.warn(`[scan] 外链候选 LRC 超过 4 MiB 上限或非常规文件，已跳过：${filePath}`);
-          continue;
-        }
-        const parsedSource = extractLrcMediaSource(read.text);
-        if (parsedSource.source) {
-          mediaPath = formatYoutubeMediaRef(parsedSource.source.videoId);
-          sourceId = YOUTUBE_EXTERNAL_SOURCE_ID;
-        } else {
-          if (parsedSource.invalidValues.length > 0) {
-            console.warn(
-              `[scan] 无效的 YouTube 音源声明，跳过孤儿歌词：${filePath}（${parsedSource.invalidValues.join(', ')}）`
-            );
-          }
-          continue;
-        }
-      } catch (error) {
-        circuit.recordFailure(filePath);
-        unavailable.add(lyricRoot);
-        console.warn(`[scan] 无法读取外链候选歌词，本轮跳过该根删除判定：${filePath}（${(error as Error).message}）`);
-        continue;
-      }
+      // ADR-0080：独立 `.lrc` 不再支持外链音源声明，无配对本地音频一律视为孤儿歌词跳过。
+      continue;
     }
 
     candidates.push({

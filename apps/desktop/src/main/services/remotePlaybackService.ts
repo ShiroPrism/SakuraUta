@@ -76,12 +76,13 @@ interface CachedUrl {
  * ADR-0045：注入会话 cookie 提供者 —— 登录态存在时 netease 请求自动带上（合并语义见 meting.ts）。
  */
 let clientSingleton: MetingClient | null = null;
-function getClient(): MetingClient {
+export function getSharedMetingClient(): MetingClient {
   if (!clientSingleton) {
     clientSingleton = createMetingClient({ getCookie: () => neteaseSessionService.getCookie() });
   }
   return clientSingleton;
 }
+const getClient = getSharedMetingClient;
 
 /**
  * gdstudio 通道单例（ADR-0043 决策 2.2）。
@@ -90,28 +91,30 @@ function getClient(): MetingClient {
  * 就会退回网易云直链 = 30 秒试听片段（表现为「导入显示成功、播放 30 秒即断」）。
  */
 let gdstudioSingleton: GdstudioClient | null = null;
-function getGdstudio(): GdstudioClient {
+export function getSharedGdstudioClient(): GdstudioClient {
   if (!gdstudioSingleton) {
     gdstudioSingleton = createGdstudioClient();
   }
   return gdstudioSingleton;
 }
+const getGdstudio = getSharedGdstudioClient;
 
 /**
  * 登录态取源段单例（ADR-0045）：cookie 注入的 meting 客户端 + 完整性闸门 +
  * 失效上报（401/-201 时标记会话需重新登录）。
  */
 let sessionSourceSingleton: SessionSourceProvider | null = null;
-function getSessionSource(): SessionSourceProvider {
+export function getSharedSessionSourceProvider(): SessionSourceProvider {
   if (!sessionSourceSingleton) {
     sessionSourceSingleton = createMetingSessionSource({
-      client: getClient(),
+      client: getSharedMetingClient(),
       getCookie: () => neteaseSessionService.getCookie(),
       onSessionInvalid: (detail) => neteaseSessionService.markSessionStale(detail)
     });
   }
   return sessionSourceSingleton;
 }
+const getSessionSource = getSharedSessionSourceProvider;
 
 /** 把库的 `source_channel` 文本收敛成受控枚举（未知值 / 旧库null → `null` = 走平台通道）。 */
 function asSourceChannel(value: string | null | undefined): SourceChannel | null {

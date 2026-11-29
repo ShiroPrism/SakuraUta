@@ -1,6 +1,5 @@
 import { app } from 'electron';
 import { createServer } from 'node:http';
-import { youtubeAudioCacheKey } from '@okashi/core';
 
 import { handleSearchRequest, handleWordStatsRequest } from '../handlers/queryHandlers.js';
 import {
@@ -13,11 +12,13 @@ import {
 } from '../handlers/dictionaryHandlers.js';
 import {
   handleSettingsGetRequest,
+  handleSettingsOnlineServicesRequest,
   handleSettingsRebuildStatusRequest,
   handleSettingsRebuildRequest,
   handleSettingsLibraryRequest,
   handleSettingsTtsRequest,
   type SettingsGetContext,
+  type SettingsOnlineServicesContext,
   type SettingsRebuildStatusContext,
   type SettingsRebuildContext,
   type SettingsLibraryContext,
@@ -92,7 +93,7 @@ import {
   handleWebDavTestRequest,
   type WebDavHandlerContext
 } from '../handlers/webDavHandlers.js';
-import { getAudioMimeType, getImageMimeType, listExternalYoutubeCacheKeys } from '../services/fileResolver.js';
+import { getAudioMimeType, getImageMimeType, listExternalAudioCacheKeys } from '../services/fileResolver.js';
 import { clearVideoPathCaches, getVideoMimeType, resolveVideoSource } from '../services/videoResolver.js';
 import { closeIndexReadDbs } from '../services/indexDb.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
@@ -122,7 +123,12 @@ import {
   openRemoteAudioStream,
   openRemoteCoverStream
 } from '../services/remotePlaybackService.js';
-import { openYoutubeAudioStream, openYoutubeThumbnailStream } from '../services/youtubePlaybackService.js';
+import {
+  invalidateExternalNeteaseUrls,
+  openExternalAudioStream,
+  openExternalCoverStream,
+  resolveCachedExternalAudioPath
+} from '../services/externalAudioPlaybackService.js';
 import { disposeYoutubeSandbox } from '../services/youtubeSandbox.js';
 
 const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
@@ -142,6 +148,7 @@ export async function startInProcessApiServer(): Promise<void> {
   webDavConnectionService.bindDbPath(searchRuntime.getCurrentDbPath());
   neteaseSessionService.onSessionChanged(() => {
     invalidatePlaybackUrls();
+    invalidateExternalNeteaseUrls();
   });
 
   const server = createServer(async (req, res) => {
@@ -235,19 +242,20 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (
-      await handleWordStatsRequest(req, res, (options, scope) => {
+      await handleWordStatsRequest(req, res, async (options, scope) => {
         const dbPath = searchRuntime.getCurrentDbPath();
         if (!dbPath) {
-          return Promise.resolve({
+          return {
             entries: [],
             totalSongs: 0,
             totalCount: 0,
             totalWords: 0,
             matchedWords: 0,
             hasMore: false
-          });
+          };
         }
-        return runWordStats({ ...options, dbPath, scope });
+        const { showOnlinePlaylists } = await workspaceConfig.readOnlineServicesSettings();
+        return runWordStats({ ...options, dbPath, scope, excludeRemote: !showOnlinePlaylists });
       })
     ) {
       return;
@@ -444,6 +452,7 @@ export async function startInProcessApiServer(): Promise<void> {
           subtitleDirs
         })),
       getTtsSettings: () => workspaceConfig.readTtsSettings(),
+      getOnlineServicesSettings: () => workspaceConfig.readOnlineServicesSettings(),
       getWebDavConnections: () => webDavConnectionService.listConnections(),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
@@ -520,14 +529,25 @@ export async function startInProcessApiServer(): Promise<void> {
       return;
     }
 
+    const settingsOnlineServicesCtx: SettingsOnlineServicesContext = {
+      saveOnlineServicesSettings: (patch) => workspaceConfig.writeOnlineServicesSettings(patch),
+      onOnlineVisibilityChanged: () => {
+        libraryEvents.emitLibraryUpdated('online-visibility');
+      }
+    };
+
+    if (await handleSettingsOnlineServicesRequest(req, res, settingsOnlineServicesCtx)) {
+      return;
+    }
+
     if (
       await handleAudioFileRequest(
         req,
         res,
         searchRuntime.handleResolveAudioSource,
         getAudioMimeType,
-        (songId, videoId, rangeHeader) =>
-          openYoutubeAudioStream(searchRuntime.getCurrentDbPath(), songId, videoId, rangeHeader)
+        (songId, sources, rangeHeader) =>
+          openExternalAudioStream(searchRuntime.getCurrentDbPath(), songId, sources, rangeHeader)
       )
     ) {
       return;
@@ -550,8 +570,8 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (
-      await handleCoverFileRequest(req, res, searchRuntime.handleResolveCoverSource, getImageMimeType, (videoId) =>
-        openYoutubeThumbnailStream(searchRuntime.getCurrentDbPath(), videoId)
+      await handleCoverFileRequest(req, res, searchRuntime.handleResolveCoverSource, getImageMimeType, (sources) =>
+        openExternalCoverStream(searchRuntime.getCurrentDbPath(), sources)
       )
     ) {
       return;
@@ -610,9 +630,8 @@ export async function startInProcessApiServer(): Promise<void> {
       getDbPath: () => searchRuntime.getCurrentDbPath(),
       resolveAudioPath: searchRuntime.handleResolveAudioPath,
       resolveAudioSource: searchRuntime.handleResolveAudioSource,
-      resolveCachedYoutubeAudioPath: (songId, videoId) =>
-        remoteAudioCacheService.getCachedAudio(searchRuntime.getCurrentDbPath(), youtubeAudioCacheKey(songId, videoId))
-          ?.file ?? null,
+      resolveCachedExternalAudioPath: (songId, sources) =>
+        resolveCachedExternalAudioPath(searchRuntime.getCurrentDbPath(), songId, sources),
       submitAnkiCard: ankiService.submitAnkiCard
     };
 
@@ -725,7 +744,7 @@ export async function startInProcessApiServer(): Promise<void> {
         if (remoteIds === null) {
           return null;
         }
-        return [...remoteIds, ...listExternalYoutubeCacheKeys(bootDbPath)];
+        return [...remoteIds, ...listExternalAudioCacheKeys(bootDbPath)];
       })
       .catch((error) => {
         console.error('[remote-cache] 启动清理失败：', error instanceof Error ? error.message : error);

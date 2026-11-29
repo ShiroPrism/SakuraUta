@@ -9,16 +9,7 @@
  * 与历史恢复链，取舍写进 ADR-0029 的 Consequences。
  */
 
-export {
-  extractLrcMediaSource,
-  isCreditLine,
-  normalizeYoutubeVideoId,
-  parseLrcLine,
-  parseLrcWithStats,
-  type LrcExternalMediaSource,
-  type LrcMediaSourceParseResult,
-  type ParsedLrcResult
-} from './lrc.js';
+export { isCreditLine, normalizeYoutubeVideoId, parseLrcLine, parseLrcWithStats, type ParsedLrcResult } from './lrc.js';
 export {
   LrcTimelineEditError,
   applyLrcTimelineEdit,

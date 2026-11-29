@@ -36,14 +36,30 @@ export {
 // 搜索结果跨进程契约：原文命中范围使用 JS UTF-16 code unit。
 export type { RawMatchRange } from './search-contract.js';
 
-// 外链音源曲目（ADR-0077）：跨进程唯一来源与 YouTube 引用契约。
+// 外链音源曲目（ADR-0077 / ADR-0080）：跨进程唯一来源与多平台外链引用契约。
 export {
+  EXTERNAL_AUDIO_SOURCE_IDS,
+  MULTI_EXTERNAL_SOURCE_ID,
+  NETEASE_EXTERNAL_SOURCE_ID,
+  NETEASE_MEDIA_REF_PREFIX,
   YOUTUBE_EXTERNAL_SOURCE_ID,
   YOUTUBE_MEDIA_REF_PREFIX,
+  audioSourceKindFromSourceId,
+  externalAudioCacheKey,
+  externalSourceIdFromRef,
+  formatCanonicalNeteaseSongUrl,
+  formatCanonicalYoutubeUrl,
+  formatExternalMediaRef,
   formatYoutubeMediaRef,
   isExternalAudioSourceId,
+  normalizeNeteaseSongId,
+  parseExternalMediaRef,
   parseYoutubeMediaRef,
+  resolveDefaultExternalAudioPreference,
   youtubeAudioCacheKey,
+  type ExternalAudioPlatform,
+  type ExternalAudioPreference,
+  type ExternalAudioSourceRef,
   type SongAudioSourceKind
 } from './external-media.js';
 

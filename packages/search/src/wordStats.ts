@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import {
   WORD_STATS_SCHEMA_VERSION,
+  isRemoteSongId,
   normalizeWordStatsInitial,
   posMatchesWordStatsFilter,
   type WordStatsLanguage,
@@ -38,6 +39,7 @@ interface ResolvedWordStatsQuery {
   initial: string;
   singleOnly: boolean;
   songIds: string[];
+  excludeRemote: boolean;
   limit: number;
   offset: number;
 }
@@ -151,7 +153,11 @@ function queryLibraryWordStats(db: Database.Database, query: ResolvedWordStatsQu
   };
 }
 
-function queryScopedWordStats(db: Database.Database, query: ResolvedWordStatsQuery): WordStatsResult {
+function queryScopedWordStats(
+  db: Database.Database,
+  query: ResolvedWordStatsQuery,
+  options?: { excludeRemoteLibrary?: boolean }
+): WordStatsResult {
   interface ScopedWordAggregate {
     word: string;
     songIds: Set<string>;
@@ -161,18 +167,7 @@ function queryScopedWordStats(db: Database.Database, query: ResolvedWordStatsQue
   }
 
   const byWord = new Map<string, ScopedWordAggregate>();
-  const chunkSize = 900;
-  for (let index = 0; index < query.songIds.length; index += chunkSize) {
-    const chunk = query.songIds.slice(index, index + chunkSize);
-    const rows = db
-      .prepare(
-        `SELECT song_id, base_form, pos, reading, token_count
-         FROM word_stats_by_song
-         WHERE lang = ? AND song_id IN (${chunk.map(() => '?').join(', ')})
-         ORDER BY song_id, base_form, pos, reading`
-      )
-      .all(query.lang, ...chunk) as WordStatsBySongRow[];
-
+  const accumulateRows = (rows: WordStatsBySongRow[]): void => {
     for (const row of rows) {
       if (!posMatchesWordStatsFilter(query.lang, row.pos, query.posFilter)) {
         continue;
@@ -197,6 +192,32 @@ function queryScopedWordStats(db: Database.Database, query: ResolvedWordStatsQue
       aggregate.tokenCount += tokenCount;
       aggregate.posCounts.set(row.pos, (aggregate.posCounts.get(row.pos) ?? 0) + tokenCount);
       aggregate.readingCounts.set(reading, (aggregate.readingCounts.get(reading) ?? 0) + tokenCount);
+    }
+  };
+
+  if (options?.excludeRemoteLibrary) {
+    const rows = db
+      .prepare(
+        `SELECT song_id, base_form, pos, reading, token_count
+         FROM word_stats_by_song
+         WHERE lang = ? AND song_id NOT LIKE 'remote:%'
+         ORDER BY song_id, base_form, pos, reading`
+      )
+      .all(query.lang) as WordStatsBySongRow[];
+    accumulateRows(rows);
+  } else {
+    const chunkSize = 900;
+    for (let index = 0; index < query.songIds.length; index += chunkSize) {
+      const chunk = query.songIds.slice(index, index + chunkSize);
+      const rows = db
+        .prepare(
+          `SELECT song_id, base_form, pos, reading, token_count
+           FROM word_stats_by_song
+           WHERE lang = ? AND song_id IN (${chunk.map(() => '?').join(', ')})
+           ORDER BY song_id, base_form, pos, reading`
+        )
+        .all(query.lang, ...chunk) as WordStatsBySongRow[];
+      accumulateRows(rows);
     }
   }
 
@@ -252,7 +273,14 @@ export function executeWordStats(db: Database.Database, options?: WordStatsOptio
   const sort: WordStatsSort = options?.sort === 'tokenCount' ? 'tokenCount' : 'songCount';
   const initial = typeof options?.initial === 'string' ? options.initial.trim() : '';
   const singleOnly = options?.singleOnly === true;
-  const songIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
+  const excludeRemote = options?.excludeRemote === true;
+  const hasExplicitSongIds = options?.songIds !== undefined;
+  const rawSongIds = [...new Set((options?.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))];
+  const songIds = excludeRemote ? rawSongIds.filter((id) => !isRemoteSongId(id)) : rawSongIds;
+
+  if (hasExplicitSongIds && songIds.length === 0) {
+    return { entries: [], totalSongs: 0, totalCount: 0, totalWords: 0, matchedWords: 0, hasMore: false };
+  }
 
   let effectiveLimit = 500;
   if (typeof options?.limit === 'number' && Number.isFinite(options.limit)) {
@@ -270,8 +298,20 @@ export function executeWordStats(db: Database.Database, options?: WordStatsOptio
     initial,
     singleOnly,
     songIds,
+    excludeRemote,
     limit: effectiveLimit,
     offset
   };
-  return songIds.length > 0 ? queryScopedWordStats(db, query) : queryLibraryWordStats(db, query);
+  if (songIds.length > 0) {
+    return queryScopedWordStats(db, query);
+  }
+  if (excludeRemote) {
+    const hasRemoteRows = Boolean(
+      db.prepare("SELECT 1 FROM word_stats_by_song WHERE lang = ? AND song_id LIKE 'remote:%' LIMIT 1").get(lang)
+    );
+    if (hasRemoteRows) {
+      return queryScopedWordStats(db, query, { excludeRemoteLibrary: true });
+    }
+  }
+  return queryLibraryWordStats(db, query);
 }

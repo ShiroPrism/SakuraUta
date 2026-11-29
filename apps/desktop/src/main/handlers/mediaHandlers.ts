@@ -2,7 +2,7 @@ import { createReadStream } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { stat } from 'node:fs/promises';
 import { pipeline, type Readable } from 'node:stream';
-import { isRemoteSongId, type SongAudioSourceKind } from '@okashi/core';
+import { isRemoteSongId, type ExternalAudioSourceRef, type SongAudioSourceKind } from '@okashi/core';
 import { WebDavError, type WebDavRange } from '@okashi/indexer';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
@@ -16,9 +16,9 @@ export async function handleAudioFileRequest(
   res: ServerResponse,
   resolveAudioSource: (songId: string) => Promise<AudioSource | null>,
   getAudioMimeType: (filePath: string) => string,
-  openYoutubeAudioStream?: (
+  openExternalAudioStream?: (
     songId: string,
-    videoId: string,
+    sources: ExternalAudioSourceRef,
     rangeHeader: string | undefined
   ) => Promise<RemoteAudioStream>
 ): Promise<boolean> {
@@ -37,14 +37,14 @@ export async function handleAudioFileRequest(
       return true;
     }
 
-    if (source.kind === 'youtube') {
-      if (!openYoutubeAudioStream) {
+    if (source.kind === 'external') {
+      if (!openExternalAudioStream) {
         res.writeHead(503);
-        res.end(JSON.stringify({ error: 'YouTube 音源播放服务未就绪' }));
+        res.end(JSON.stringify({ error: '外链音源播放服务未就绪' }));
         return true;
       }
       try {
-        const upstream = await openYoutubeAudioStream(songId, source.videoId, req.headers.range);
+        const upstream = await openExternalAudioStream(songId, source.sources, req.headers.range);
         res.writeHead(upstream.status, upstream.headers);
         res.on('close', () => {
           upstream.abort();
@@ -54,10 +54,10 @@ export async function handleAudioFileRequest(
       } catch (error) {
         const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
         if (status >= 500) {
-          console.error('YouTube audio stream error:', error);
+          console.error('External audio stream error:', error);
         }
         res.writeHead(status);
-        res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'YouTube 音频播放失败' }));
+        res.end(JSON.stringify({ error: error instanceof Error ? error.message : '外链音频播放失败' }));
       }
       return true;
     }
@@ -268,7 +268,7 @@ export async function handleCoverFileRequest(
   res: ServerResponse,
   resolveCoverSource: (songId: string) => Promise<CoverSource | null>,
   getImageMimeType: (filePath: string) => string,
-  openYoutubeThumbnail?: (videoId: string) => Promise<RemoteCoverStream | null>
+  openExternalCover?: (sources: ExternalAudioSourceRef) => Promise<RemoteCoverStream | null>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/cover-file')) {
     return false;
@@ -285,8 +285,8 @@ export async function handleCoverFileRequest(
       return true;
     }
 
-    if (coverSource.kind === 'youtube-thumbnail') {
-      const stream = openYoutubeThumbnail ? await openYoutubeThumbnail(coverSource.videoId) : null;
+    if (coverSource.kind === 'external-cover') {
+      const stream = openExternalCover ? await openExternalCover(coverSource.sources) : null;
       if (stream) {
         const headers: Record<string, string> = {
           'Content-Type': stream.contentType,
@@ -322,7 +322,7 @@ export async function handleCoverFileRequest(
       return true;
     }
 
-    const coverFilePath = coverSource.kind === 'youtube-thumbnail' ? coverSource.fallbackPath! : coverSource.path;
+    const coverFilePath = coverSource.kind === 'external-cover' ? coverSource.fallbackPath! : coverSource.path;
     const fileStat = await stat(coverFilePath);
     const mimeType = getImageMimeType(coverFilePath);
     res.writeHead(200, {

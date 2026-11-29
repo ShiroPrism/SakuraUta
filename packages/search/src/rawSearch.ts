@@ -40,9 +40,16 @@ function buildRawMatches(text: string, query: string): RawMatchRange[] {
   return matches;
 }
 
-function loadRawTextRows(db: Database.Database, needle: string, mediaKind?: MediaKind): RawTextRow[] {
+function loadRawTextRows(
+  db: Database.Database,
+  needle: string,
+  mediaKind?: MediaKind,
+  excludeRemote?: boolean
+): RawTextRow[] {
   const mediaKindCteFilter = mediaKind ? 'AND media_kind = ?' : '';
   const mediaKindOuterFilter = mediaKind ? 'AND sl.media_kind = ?' : '';
+  const remoteCteFilter = excludeRemote ? "AND song_id NOT LIKE 'remote:%'" : '';
+  const remoteOuterFilter = excludeRemote ? "AND sl.song_id NOT LIKE 'remote:%'" : '';
   const params: string[] = [needle];
   if (mediaKind) {
     params.push(mediaKind, mediaKind);
@@ -59,6 +66,7 @@ function loadRawTextRows(db: Database.Database, needle: string, mediaKind?: Medi
           FROM song_lyrics
           WHERE instr(lower(original_text), lower(?)) > 0
             ${mediaKindCteFilter}
+            ${remoteCteFilter}
         )
         SELECT
           sl.id,
@@ -73,6 +81,7 @@ function loadRawTextRows(db: Database.Database, needle: string, mediaKind?: Medi
          AND sl.timestamp <= m.timestamp + 0.001
         WHERE 1 = 1
           ${mediaKindOuterFilter}
+          ${remoteOuterFilter}
         ORDER BY sl.song_id, sl.timestamp, sl.id
       `
     )
@@ -93,7 +102,7 @@ export function executeRawSearch(
   options: SearchRawOptions | undefined,
   limit?: number
 ): SearchHit[] {
-  const textRows = loadRawTextRows(db, needle, options?.mediaKind);
+  const textRows = loadRawTextRows(db, needle, options?.mediaKind, options?.excludeRemote);
   const hits: SearchHit[] = textRows.map((row) => ({
     songId: row.songId,
     time: Number(row.time),
@@ -111,7 +120,7 @@ export function executeRawSearchPage(
   needle: string,
   options: SearchPageOptions | undefined
 ): SearchPageResult {
-  const textRows = loadRawTextRows(db, needle, options?.mediaKind);
+  const textRows = loadRawTextRows(db, needle, options?.mediaKind, options?.excludeRemote);
   const groups = groupBySong(textRows, (row) => row.songId);
   const startGroup = parseGroupCursor(options?.cursor, groups.length);
   const targetHits = resolveSearchPageTarget(options?.targetHits);

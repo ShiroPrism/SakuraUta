@@ -146,18 +146,6 @@ export function parseLrcWithStats(content: string, songId: string): ParsedLrcRes
   };
 }
 
-export interface LrcExternalMediaSource {
-  provider: 'youtube';
-  videoId: string;
-  rawValue: string;
-  tagKey: string;
-}
-
-export interface LrcMediaSourceParseResult {
-  source: LrcExternalMediaSource | null;
-  invalidValues: string[];
-}
-
 const YOUTUBE_VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
 const ALLOWED_YOUTUBE_HOSTS = new Set([
   'youtube.com',
@@ -167,11 +155,9 @@ const ALLOWED_YOUTUBE_HOSTS = new Set([
   'youtu.be'
 ]);
 const SCHEMELESS_YOUTUBE_PREFIX = /^(?:(?:www\.|m\.|music\.)?youtube\.com|youtu\.be)\//i;
-const LRC_METADATA_TAG_REGEX = /^\s*\[([A-Za-z][\w-]*):([^\]]*)\]\s*$/;
-const YOUTUBE_TAG_KEYS = new Set(['yt', 'youtube']);
 
 /**
- * 将 YouTube 链接或裸 Video ID 归一化为 11 位 Video ID（ADR-0077）。
+ * 将 YouTube 链接或裸 Video ID 归一化为 11 位 Video ID（ADR-0077 / ADR-0080）。
  * 兼容 watch / youtu.be / music.youtube.com / shorts / embed 与裸 11 位 ID。
  */
 export function normalizeYoutubeVideoId(raw: string): string | null {
@@ -216,41 +202,4 @@ export function normalizeYoutubeVideoId(raw: string): string | null {
     return null;
   }
   return videoId;
-}
-
-/**
- * 从 LRC 文本中提取外链音源声明（ADR-0077）。
- * 大小写不敏感匹配 `[yt:...]` 与 `[youtube:...]`；多条时取第一条合法值。
- */
-export function extractLrcMediaSource(content: string): LrcMediaSourceParseResult {
-  const normalizedContent = content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
-  let source: LrcExternalMediaSource | null = null;
-  const invalidValues: string[] = [];
-
-  for (const line of normalizedContent.split(/\r\n|\n|\r/)) {
-    const match = LRC_METADATA_TAG_REGEX.exec(line);
-    if (!match) {
-      continue;
-    }
-    const tagKey = match[1].toLowerCase();
-    if (!YOUTUBE_TAG_KEYS.has(tagKey)) {
-      continue;
-    }
-    const rawValue = match[2].trim();
-    const videoId = normalizeYoutubeVideoId(rawValue);
-    if (videoId) {
-      if (!source) {
-        source = {
-          provider: 'youtube',
-          videoId,
-          rawValue,
-          tagKey
-        };
-      }
-    } else {
-      invalidValues.push(rawValue);
-    }
-  }
-
-  return { source, invalidValues };
 }

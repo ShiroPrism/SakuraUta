@@ -9,6 +9,7 @@
  * 即导入显示成功、播放只播 30 秒。
  */
 
+import { judgeSourceCompleteness } from './completeness.js';
 import { resolveTrackSource } from './import-runner.js';
 import { ImportError, PLATFORM_LABELS } from './types.js';
 import type { ImportPlatformId, RemoteTrack, SessionSourceProvider, SourceChannel } from './types.js';
@@ -168,4 +169,84 @@ export async function resolveCoverUrl(
   }
   const result = await client.pic(input.picId, input.provider);
   return result.url || null;
+}
+
+/**
+ * 解析 `.suta` 网易云外链单曲的播放直链（ADR-0080）：
+ * ① `netease-session`（已登录，过完整性闸门）→
+ * ② `platform` 匿名（`client.url(songId, 'netease')`，过完整性闸门拒绝 30s 试听片段）→
+ * ③ `gdstudio` 兜底。
+ *
+ * 不走酷我跨平台搜歌换源（`.suta` 已由 `audioSources.youtube` 提供精准回退）。
+ * 全部失败抛 `ImportError('no_source')`（附各通道尝试摘要）。
+ */
+export async function resolveNeteaseExternalPlaybackUrl(
+  songId: string,
+  client: MetingClient,
+  gdstudio?: GdstudioClient,
+  session?: SessionSourceProvider,
+  options?: { durationMs?: number | null }
+): Promise<ResolvedPlaybackUrl> {
+  const attempts: string[] = [];
+  const durationMs = options?.durationMs ?? null;
+
+  if (session) {
+    const track: RemoteTrack = {
+      platform: 'netease',
+      id: songId,
+      urlId: songId,
+      title: songId,
+      artists: [],
+      ...(durationMs != null && durationMs > 0 ? { durationMs } : {}),
+      playable: true
+    };
+    try {
+      const attempt = await session.tryResolveFullSource(track);
+      if (attempt?.ok && attempt.url) {
+        return { url: attempt.url, resolvedFrom: 'netease', channel: 'netease-session' };
+      }
+      attempts.push(`账号登录态：${attempt?.detail ?? '未取到完整音源'}`);
+    } catch (error) {
+      attempts.push(`账号登录态：${messageOf(error)}`);
+    }
+  }
+
+  try {
+    const result = await client.url(songId, 'netease');
+    if (result.sourceCode === 404) {
+      attempts.push('网易云官方：版权受限或已下架（404）');
+    } else if (!result.url) {
+      attempts.push('网易云官方：直链为空');
+    } else {
+      const verdict = judgeSourceCompleteness({
+        url: result.url,
+        size: result.size,
+        freeTrialInfo: result.freeTrialInfo,
+        durationMs
+      });
+      if (verdict === 'full') {
+        return { url: result.url, resolvedFrom: 'netease', channel: 'platform' };
+      }
+      attempts.push(verdict === 'trial' ? '网易云官方：仅返回试听片段' : '网易云官方：完整度信号缺失');
+    }
+  } catch (error) {
+    attempts.push(`网易云官方：${messageOf(error)}`);
+  }
+
+  if (gdstudio) {
+    try {
+      const result = await gdstudio.url(songId);
+      if (result.url) {
+        return { url: result.url, resolvedFrom: 'netease', channel: 'gdstudio' };
+      }
+      attempts.push(result.emptyRetries ? `GD音乐台：尝试 ${result.emptyRetries} 次均无直链` : 'GD音乐台：直链为空');
+    } catch (error) {
+      attempts.push(`GD音乐台：${messageOf(error)}`);
+    }
+  }
+
+  const detail = attempts.join('；');
+  throw new ImportError('no_source', `无法解析网易云外链播放直链（${detail}）`, {
+    failure: { reason: 'no_url', detail }
+  });
 }

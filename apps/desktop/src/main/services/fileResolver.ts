@@ -9,12 +9,17 @@ import {
   parseSubtitle
 } from '@okashi/lyric-parser';
 import {
+  EXTERNAL_AUDIO_SOURCE_IDS,
+  externalAudioCacheKey,
+  formatCanonicalNeteaseSongUrl,
+  formatCanonicalYoutubeUrl,
   isExternalAudioSourceId,
   isSutaBundlePath,
+  normalizeNeteaseSongId,
+  parseExternalMediaRef,
   parseSutaContainer,
-  parseYoutubeMediaRef,
   timedLyricGroupKey,
-  youtubeAudioCacheKey
+  type ExternalAudioSourceRef
 } from '@okashi/core';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 
@@ -58,8 +63,8 @@ export type AudioSource =
       path: string;
     }
   | {
-      kind: 'youtube';
-      videoId: string;
+      kind: 'external';
+      sources: ExternalAudioSourceRef;
       textPath: string;
     };
 
@@ -74,8 +79,8 @@ export type CoverSource =
       path: string;
     }
   | {
-      kind: 'youtube-thumbnail';
-      videoId: string;
+      kind: 'external-cover';
+      sources: ExternalAudioSourceRef;
       fallbackPath?: string;
     };
 
@@ -204,7 +209,7 @@ export function clearPathCaches(): void {
 }
 
 /**
- * 解析条目的音频来源：区分本地磁盘音频与 LRC 外链 YouTube 音源（ADR-0077）。
+ * 解析条目的音频来源：区分本地磁盘音频与 `.suta` 多平台外链音源（ADR-0077 / ADR-0080）。
  */
 export async function resolveAudioSource(dbPath: string, songId: string): Promise<AudioSource | null> {
   if (!dbPath || !songId.trim()) {
@@ -226,9 +231,9 @@ export async function resolveAudioSource(dbPath: string, songId: string): Promis
   let result: AudioSource | null = null;
   if (row?.path) {
     if (isExternalAudioSourceId(row.source_id)) {
-      const videoId = parseYoutubeMediaRef(row.path);
-      if (videoId && row.textPath) {
-        result = { kind: 'youtube', videoId, textPath: row.textPath };
+      const sources = parseExternalMediaRef(row.path);
+      if (sources && row.textPath) {
+        result = { kind: 'external', sources, textPath: row.textPath };
       }
     } else {
       result = { kind: 'local', path: row.path };
@@ -244,21 +249,28 @@ export async function resolveAudioPath(dbPath: string, songId: string): Promise<
   return source?.kind === 'local' ? source.path : null;
 }
 
-/** 列出索引库中当前所有外链 YouTube 曲目的缓存键，供启动缓存维护识别活跃资源（ADR-0077）。 */
-export function listExternalYoutubeCacheKeys(dbPath: string): string[] {
+/** 列出索引库中当前所有外链音源曲目的缓存键，供启动缓存维护识别活跃资源（ADR-0077 / ADR-0080）。 */
+export function listExternalAudioCacheKeys(dbPath: string): string[] {
   if (!dbPath) {
     return [];
   }
   try {
     const db = getReadOnlyDb(dbPath);
+    const placeholders = EXTERNAL_AUDIO_SOURCE_IDS.map(() => '?').join(', ');
     const rows = db
-      .prepare("SELECT song_id, media_path FROM song_state WHERE source_id = 'external:youtube'")
-      .all() as Array<{ song_id: string; media_path: string }>;
+      .prepare(`SELECT song_id, media_path FROM song_state WHERE source_id IN (${placeholders})`)
+      .all(...EXTERNAL_AUDIO_SOURCE_IDS) as Array<{ song_id: string; media_path: string }>;
     const keys: string[] = [];
     for (const row of rows) {
-      const videoId = parseYoutubeMediaRef(row.media_path);
-      if (videoId) {
-        keys.push(youtubeAudioCacheKey(row.song_id, videoId));
+      const sources = parseExternalMediaRef(row.media_path);
+      if (!sources) {
+        continue;
+      }
+      for (const id of sources.netease) {
+        keys.push(externalAudioCacheKey(row.song_id, 'netease', id));
+      }
+      for (const videoId of sources.youtube) {
+        keys.push(externalAudioCacheKey(row.song_id, 'youtube', videoId));
       }
     }
     return keys;
@@ -400,15 +412,15 @@ export async function resolveCoverSource(dbPath: string, songId: string): Promis
     return null;
   }
 
-  if (audioSource.kind === 'youtube') {
+  if (audioSource.kind === 'external') {
     const sameStemCoverPath = await resolveSameStemCover(audioSource.textPath);
     if (sameStemCoverPath) {
       return { kind: 'file', path: sameStemCoverPath };
     }
     const directoryCoverPath = await resolveDirectoryCover(audioSource.textPath);
     return {
-      kind: 'youtube-thumbnail',
-      videoId: audioSource.videoId,
+      kind: 'external-cover',
+      sources: audioSource.sources,
       ...(directoryCoverPath ? { fallbackPath: directoryCoverPath } : {})
     };
   }
@@ -491,6 +503,7 @@ const METADATA_LABELS: Record<string, string> = {
   offset: '偏移',
   re: '编辑器',
   ve: '版本',
+  netease: '网易云音源',
   yt: 'YouTube 音源',
   youtube: 'YouTube 音源'
 };
@@ -641,19 +654,36 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
   const parsed = parseLrcMetadataContent(lrcText);
   let tags = parsed.tags;
   if (isSuta) {
-    // `.suta` 严格单一真相：忽略内嵌 `lrc` 中的任何 `[yt:]` / `[youtube:]` 标签，只渲染顶层 `audioSources.youtube` 有效条目。
-    tags = parsed.tags.filter((tag) => tag.key !== 'yt' && tag.key !== 'youtube');
+    // `.suta` 严格单一真相：屏蔽内嵌 `lrc` 中的任何残留外链标签，只渲染顶层 `audioSources` 有效条目（ADR-0079 / ADR-0080）。
+    tags = parsed.tags.filter(
+      (tag) => tag.key !== 'yt' && tag.key !== 'youtube' && tag.key !== 'ncm' && tag.key !== 'netease'
+    );
+    for (const rawEntry of sutaAudioSources?.netease ?? []) {
+      const neteaseId = normalizeNeteaseSongId(rawEntry);
+      if (!neteaseId) {
+        continue;
+      }
+      const canonical = formatCanonicalNeteaseSongUrl(neteaseId);
+      tags.push({
+        key: 'netease',
+        label: METADATA_LABELS.netease,
+        value: canonical,
+        rawText: rawEntry,
+        href: canonical
+      });
+    }
     for (const rawEntry of sutaAudioSources?.youtube ?? []) {
       const videoId = normalizeYoutubeVideoId(rawEntry);
       if (!videoId) {
         continue;
       }
+      const canonical = formatCanonicalYoutubeUrl(videoId);
       tags.push({
         key: 'yt',
         label: METADATA_LABELS.yt,
-        value: rawEntry,
+        value: canonical,
         rawText: rawEntry,
-        href: `https://youtu.be/${videoId}`
+        href: canonical
       });
     }
   }
@@ -719,13 +749,11 @@ export function parseLrcMetadataContent(content: string): ParsedLrcMetadataConte
 
     const key = metadataMatch[1].trim().toLowerCase();
     const value = metadataMatch[2].trim();
-    const youtubeVideoId = key === 'yt' || key === 'youtube' ? normalizeYoutubeVideoId(value) : null;
     tags.push({
       key,
       label: METADATA_LABELS[key] ?? key.toUpperCase(),
       value,
-      rawText: trimmedLine,
-      ...(youtubeVideoId ? { href: `https://youtu.be/${youtubeVideoId}` } : {})
+      rawText: trimmedLine
     });
   }
 

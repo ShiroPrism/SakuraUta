@@ -1,5 +1,5 @@
 import { SqliteSearchService } from '@okashi/search';
-import { isExternalAudioSourceId, type SongAudioSourceKind } from '@okashi/core';
+import { audioSourceKindFromSourceId, type SongAudioSourceKind } from '@okashi/core';
 import {
   DEFAULT_JA_DICT_KIND,
   DEFAULT_ZH_DICT_KIND,
@@ -19,7 +19,12 @@ import { getLibraryRevision } from './libraryEvents.js';
 import { openIndexReadOnce } from './indexDb.js';
 import { resolveAudioPath, resolveAudioSource, resolveCoverSource } from './fileResolver.js';
 import { getRemoteTrackMetaMap } from './remoteLibraryService.js';
-import { getWorkspacePaths, resolveEffectiveJaDictKind, resolveEffectiveZhDictKind } from './workspaceConfig.js';
+import {
+  getWorkspacePaths,
+  readOnlineServicesSettings,
+  resolveEffectiveJaDictKind,
+  resolveEffectiveZhDictKind
+} from './workspaceConfig.js';
 
 let analyzer: WorkerAnalyzer | null = null;
 let searchService: SqliteSearchService | null = null;
@@ -140,7 +145,7 @@ function resolveLocalAudioSourceMap(dbPath: string, songIds: string[]): Map<stri
       .prepare(`SELECT song_id, source_id FROM song_state WHERE song_id IN (${placeholders})`)
       .all(...songIds) as Array<{ song_id: string; source_id: string | null }>;
     for (const row of rows) {
-      result.set(row.song_id, isExternalAudioSourceId(row.source_id) ? 'youtube' : 'local');
+      result.set(row.song_id, audioSourceKindFromSourceId(row.source_id));
     }
   } catch {
     // 读降级时省略标注，不阻断搜索返回
@@ -155,12 +160,14 @@ export async function handleSearch(
   mode: SearchMode = 'vocabulary',
   page?: SearchPageRequest
 ): Promise<SearchApiResponse> {
+  const { showOnlinePlaylists } = await readOnlineServicesSettings();
   // 远程命中的展示元数据解析（ADR-0042）：读面在 remoteLibraryService（与索引库同源），
   // 解析器经参数注入 —— searchEngine 不知道也不该知道"库从哪来"。
   return executeSearch(word, analyzer, searchService, {
     mode,
     page,
     mediaFilter: page?.mediaFilter,
+    excludeRemote: !showOnlinePlaylists,
     revision: getLibraryRevision(),
     resolveRemoteMeta: (songIds) => getRemoteTrackMetaMap(currentDbPath, songIds),
     resolveLocalAudioSources: (songIds) => resolveLocalAudioSourceMap(currentDbPath, songIds)

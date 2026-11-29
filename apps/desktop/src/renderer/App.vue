@@ -17,7 +17,7 @@
 
     <div class="relative z-10 flex h-screen">
       <SidebarNav
-        :items="sidebarItems"
+        :items="visibleSidebarItems"
         :current-view="currentView"
         :collapsed="sidebarCollapsed"
         @select="navigateTo"
@@ -409,8 +409,11 @@ const search = useSearch({
 const wordStats = useWordStats();
 const tokenizer = useTokenizer();
 const isPlaylistViewActive = computed(() => nav.currentView.value === 'playlists');
-// 账号状态是单一 owner：页头与弹窗都读这一份，不再各自实例化。
-const neteaseAccount = useNeteaseAccount({ isActive: isPlaylistViewActive });
+const isNeteaseAccountSurfaceActive = computed(
+  () => nav.currentView.value === 'playlists' || nav.currentView.value === 'settings'
+);
+// 账号状态是单一 owner：在线歌单页头、设置页与登录弹窗都读这一份，不再各自实例化。
+const neteaseAccount = useNeteaseAccount({ isActive: isNeteaseAccountSurfaceActive });
 watch(
   isPlaylistViewActive,
   (active) => {
@@ -901,6 +904,20 @@ const settings = useSettings({
   }
 });
 
+// 默认隐藏「在线歌单」侧栏入口（ADR-0080）：开启设置开关后显示；关闭时离开该视图。
+const visibleSidebarItems = computed(() =>
+  settings.showOnlinePlaylists.value ? nav.sidebarItems : nav.sidebarItems.filter((item) => item.id !== 'playlists')
+);
+watch(
+  [settings.isBackendSettingsLoaded, settings.showOnlinePlaylists, nav.currentView],
+  ([loaded, visible, view]) => {
+    if (loaded && !visible && view === 'playlists') {
+      nav.navigateTo('search');
+    }
+  },
+  { immediate: true }
+);
+
 const songLibrary = useSongList();
 
 // 曲库目录树（文件夹视图的派生）：只吃 `songLibrary` 的同一份全量数据与路由 query 里的
@@ -1058,7 +1075,7 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
 
 // ── 4. 模板绑定 ───────────────────────────────────────────────────────────────
 // 模板只解包「顶层 ref」：嵌在对象里的 ref 必须提到顶层，否则传下去的是 Ref 对象本身。
-const { sidebarItems, sidebarCollapsed, currentView, pageTitle, navigateTo } = nav;
+const { sidebarCollapsed, currentView, pageTitle, navigateTo } = nav;
 const { themeMode } = appearance;
 const { isNowPlayingOpen, nowPlayingLeftTab, toggleNowPlaying, closeNowPlaying, openQueueTab } = panels;
 // 底栏队列按钮的高亮：面板打开且左栏停在「播放队列」。按钮只做导航（openQueueTab），不是开关。

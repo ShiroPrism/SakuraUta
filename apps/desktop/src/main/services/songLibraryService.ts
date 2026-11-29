@@ -3,6 +3,8 @@ import Database from 'better-sqlite3';
 
 import {
   JAPANESE_READING_LANGUAGE,
+  audioSourceKindFromSourceId,
+  externalSourceIdFromRef,
   isExternalAudioSourceId,
   isRemoteSongId,
   parseSongIdFallback,
@@ -360,7 +362,7 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
           artist: fallback.artist,
           album: '',
           hasCover: true,
-          audioSource: 'youtube'
+          audioSource: audioSourceKindFromSourceId(row.source_id)
         };
       }
       // 归属基准 = `media_path` 相对**音频扫描根**（不是 songId —— 那个相对的是歌词根，
@@ -459,14 +461,14 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   }
 
   const fallback = parseSongIdFallback(songId);
-  if (audioSource.kind === 'youtube') {
+  if (audioSource.kind === 'external') {
     return {
       songId,
       title: fallback.title,
       artist: fallback.artist,
       album: '',
       hasCover: true,
-      audioSource: 'youtube'
+      audioSource: audioSourceKindFromSourceId(externalSourceIdFromRef(audioSource.sources))
     };
   }
   const audioPath = audioSource.path;

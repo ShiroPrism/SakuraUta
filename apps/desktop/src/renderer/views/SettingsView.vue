@@ -31,6 +31,11 @@
             :on-update-webdav-connection-roots="onUpdateWebdavConnectionRoots"
             :on-save-webdav-connection="onSaveWebdavConnection"
             :on-remove-webdav-connection="onRemoveWebdavConnection"
+            :external-audio-preference="externalAudioPreference"
+            :show-online-playlists="showOnlinePlaylists"
+            :is-saving-online-services="isSavingOnlineServices"
+            :netease-account="neteaseAccount"
+            :on-save-online-services-settings="onSaveOnlineServicesSettings"
           />
           <SettingsDictionarySection
             v-else-if="activeSection === 'dictionary'"
@@ -86,8 +91,11 @@
 import { ref } from 'vue';
 import type { AnkiProfileSettingsController } from '../composables/useAnkiProfileSettings.js';
 import { useSettingsSectionScroll } from '../composables/useSettingsSectionScroll.js';
+import type { ExternalAudioPreference } from '@okashi/core';
+import type { OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import type { WebDavConnectionSaveInput, WebDavConnectionView } from '@shared/types/webdav.js';
+import type { NeteaseAccountController } from '../composables/useNeteaseAccount.js';
 import SettingsAnkiSection from '../components/settings/SettingsAnkiSection.vue';
 import SettingsDictionarySection from '../components/settings/SettingsDictionarySection.vue';
 import SettingsGeneralSection from '../components/settings/SettingsGeneralSection.vue';
@@ -119,6 +127,10 @@ interface Props {
   ankiConnectUrl: string;
   ankiProfileSettings: AnkiProfileSettingsController;
   ttsSettings: TtsSettings;
+  externalAudioPreference?: ExternalAudioPreference;
+  showOnlinePlaylists?: boolean;
+  isSavingOnlineServices?: boolean;
+  neteaseAccount?: NeteaseAccountController;
   songVolumeTrimDb: number;
   videoVolumeTrimDb: number;
   ttsVolumeTrimDb: number;
@@ -126,6 +138,7 @@ interface Props {
   videoTrimTruncated: boolean;
   ttsTrimTruncated: boolean;
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
+  onSaveOnlineServicesSettings?: (patch: OnlineServicesSettingsPatch) => Promise<boolean>;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
   onRebuildLibraryIndex: () => void;

@@ -1,25 +1,39 @@
 <template>
   <!--
-    外链音源徽标（ADR-0077）：仅当曲目音源为 YouTube 外链时渲染，次级文字徽标，
+    外链音源徽标（ADR-0077 / ADR-0080）：仅当曲目为外链音源时渲染次级文字徽标，
     与 `MediaKindBadge` 同形制（`--ok-surface-2` + 1px `--ok-border` + 次要文字色），
     不抢主操作，同时提供完整的 `title` / `aria-label` 说明，不单独依赖颜色传递信息。
   -->
   <span
-    v-if="audioSource === 'youtube'"
+    v-if="badge"
     class="inline-flex shrink-0 items-center rounded-[4px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-1.5 py-[1px] text-[10px] leading-4 font-medium text-[var(--ok-text-secondary)]"
-    title="YouTube 外链音源"
-    aria-label="YouTube 外链音源"
-    data-testid="youtube-source-badge"
-    >YT</span
+    :title="badge.title"
+    :aria-label="badge.title"
+    :data-testid="badge.testId"
+    >{{ badge.label }}</span
   >
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { SongAudioSourceKind } from '@okashi/core';
 
 interface Props {
   audioSource?: SongAudioSourceKind;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+
+const badge = computed(() => {
+  switch (props.audioSource) {
+    case 'youtube':
+      return { label: 'YT', title: 'YouTube 外链音源', testId: 'youtube-source-badge' };
+    case 'netease':
+      return { label: '网易云', title: '网易云外链音源', testId: 'netease-source-badge' };
+    case 'external':
+      return { label: '外链', title: '多平台外链音源（网易云 / YouTube）', testId: 'multi-external-source-badge' };
+    default:
+      return null;
+  }
+});
 </script>

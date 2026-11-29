@@ -196,7 +196,11 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
         if (payload.impact !== 'view') {
           reloadVisibleDerivedData();
         }
-        if (payload.reason === 'remote-delete' || payload.reason === 'webdav-delete') {
+        if (
+          payload.reason === 'remote-delete' ||
+          payload.reason === 'webdav-delete' ||
+          payload.reason === 'online-visibility'
+        ) {
           void options.refreshSearchAfterRemoteDelete?.();
         }
       }) ?? null;

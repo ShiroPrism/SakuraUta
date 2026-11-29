@@ -1,0 +1,3 @@
+{"file": "docs/adr/0080-multi-source-suta-netease-and-online-playlist-visibility.md", "reason": "Authoritative ADR for multi-source .suta, standalone LRC retirement, and Online Playlist default-hidden visibility"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Architecture gates and operational invariants"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Renderer boundaries and API client rules"}

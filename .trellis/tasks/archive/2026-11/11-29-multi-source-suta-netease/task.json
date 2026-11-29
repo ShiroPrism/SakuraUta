@@ -1,0 +1,29 @@
+{
+  "id": "multi-source-suta-netease",
+  "name": "multi-source-suta-netease",
+  "title": "Multi-platform .suta external sources (NetEase + YouTube), Online Playlist visibility toggle, and make-skills source workflow",
+  "description": "Coordinate SakuraUta multi-platform .suta external sources (NetEase + YouTube), Online Playlist default-hidden settings, and make-skills source manifest/NetEase finder workflow per ADR-0080.",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P2",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-11-29",
+  "completedAt": "2026-11-30",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "11-29-suta-netease-desktop",
+    "11-29-make-skills-netease-sources"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

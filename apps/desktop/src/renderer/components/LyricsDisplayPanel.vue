@@ -28,6 +28,23 @@
         @contextmenu.prevent="openLyricsContextMenu"
       >
         <div
+          v-if="displayedSongLines.length === 0"
+          class="grid h-full place-items-center px-4 text-center text-sm text-[var(--ok-text-secondary)]"
+        >
+          <p v-if="isSongLinesLoading">歌词加载中...</p>
+          <button
+            v-else-if="songLinesError"
+            type="button"
+            class="cursor-pointer rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-3)] px-4 py-3 text-[var(--ok-danger)] transition hover:bg-[var(--ok-chip-hover)]"
+            @click="onRetrySongLines"
+          >
+            {{ songLinesError }} · 点击重试
+          </button>
+          <p v-else>当前歌曲没有可显示的歌词。</p>
+        </div>
+
+        <div
+          v-else
           class="flex flex-col gap-3"
           :style="{
             paddingTop: `${Math.max(0, lyricTopSpacerHeight)}px`,
@@ -242,6 +259,9 @@ interface Props {
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
   displayedSongLines: DisplayLyricLine[];
+  isSongLinesLoading: boolean;
+  songLinesError: string;
+  onRetrySongLines: () => void;
   activeLyricIndex: number;
   lyricTopSpacerHeight: number;
   lyricBottomSpacerHeight: number;

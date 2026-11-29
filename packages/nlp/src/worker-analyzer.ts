@@ -8,6 +8,31 @@ import type { WorkerRequest, WorkerResponse } from './worker.js';
 
 const DEFAULT_LRU_CAPACITY = 1000;
 
+/** worker 请求超时分档（导出供测试断言）。 */
+export const NLP_WARMUP_TIMEOUT_MS = 30_000;
+export const NLP_ANALYZE_TIMEOUT_MS = 10_000;
+export const NLP_ANALYZE_BATCH_BASE_TIMEOUT_MS = 1_000;
+export const NLP_ANALYZE_BATCH_PER_LINE_TIMEOUT_MS = 50;
+
+/**
+ * 按请求类型给出超时：词典冷启动最慢；批量富化按行数线性放大。
+ *
+ * 超时不是「性能优化」而是失败边界：`terminate()` 切走 worker 时若请求永不 settle，
+ * 主进程的 `/api/song-lines` 会一直挂着（实测该形态）。
+ */
+export function requestTimeoutMs(req: WorkerRequest): number {
+  switch (req.type) {
+    case 'warmup':
+      return NLP_WARMUP_TIMEOUT_MS;
+    case 'analyzeBatch':
+      return NLP_ANALYZE_BATCH_BASE_TIMEOUT_MS + NLP_ANALYZE_BATCH_PER_LINE_TIMEOUT_MS * req.texts.length;
+    case 'analyze':
+    case 'analyzeForSearch':
+    default:
+      return NLP_ANALYZE_TIMEOUT_MS;
+  }
+}
+
 interface PendingRequest {
   resolve: (value: Token[] | Token[][] | SearchAnalysis) => void;
   reject: (error: Error) => void;
@@ -187,11 +212,6 @@ export class WorkerAnalyzer implements NlpAnalyzer {
   }
 
   private handleWorkerError(err: Error): void {
-    // Reject all pending requests and degrade.
-    for (const [, pending] of this.pending) {
-      pending.reject(err);
-    }
-    this.pending.clear();
     this.degradeToFallback(err.message);
   }
 
@@ -201,6 +221,12 @@ export class WorkerAnalyzer implements NlpAnalyzer {
     }
     console.warn(`[nlp] Worker unavailable, degrading to in-process analyzer: ${reason}`);
     this.useWorker = false;
+    // worker 已不可用：在途请求必须失败，不能留悬挂 Promise（exit 事件路径同样经过这里）。
+    const error = new Error(reason);
+    for (const [, pending] of this.pending) {
+      pending.reject(error);
+    }
+    this.pending.clear();
     if (this.worker) {
       this.worker.terminate().catch(() => {
         // ignore termination errors
@@ -216,7 +242,25 @@ export class WorkerAnalyzer implements NlpAnalyzer {
         reject(new Error('worker not initialized'));
         return;
       }
-      this.pending.set(req.id, { resolve, reject });
+      const timeoutMs = requestTimeoutMs(req);
+      const entry: PendingRequest = {
+        resolve: (value) => {
+          clearTimeout(timer);
+          resolve(value);
+        },
+        reject: (error) => {
+          clearTimeout(timer);
+          reject(error);
+        }
+      };
+      const timer = setTimeout(() => {
+        // 摘掉登记：迟到的响应在 `handleResponse` 找不到 id，直接忽略。
+        if (this.pending.get(req.id) === entry) {
+          this.pending.delete(req.id);
+        }
+        reject(new Error(`analyzer request timed out: ${req.type}`));
+      }, timeoutMs);
+      this.pending.set(req.id, entry);
       this.worker.postMessage(req);
     });
   }
@@ -352,6 +396,12 @@ export class WorkerAnalyzer implements NlpAnalyzer {
         // ignore
       });
       this.worker = null;
+    }
+    // 「被终止」= 失败：必须先 reject 再清空。只 clear 会让调用方永远等不到 settle
+    // （与 `handleWorkerError` / `degradeToFallback` 同一形状）。
+    const terminated = new Error('analyzer terminated');
+    for (const [, pending] of this.pending) {
+      pending.reject(terminated);
     }
     this.pending.clear();
     this.workerReady = null;

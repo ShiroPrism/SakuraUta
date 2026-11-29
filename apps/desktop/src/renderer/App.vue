@@ -129,6 +129,9 @@
       :is-lyric-timeline-visible="isLyricTimelineVisible"
       :timeline-display-time="timelineDisplayTime"
       :displayed-song-lines="displayedSongLines"
+      :is-song-lines-loading="isSongLinesLoading"
+      :song-lines-error="songLinesError"
+      :on-retry-song-lines="retrySongLines"
       :active-lyric-index="activeLyricIndex"
       :lyric-top-spacer-height="lyricTopSpacerHeight"
       :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
@@ -503,6 +506,14 @@ const songLineStore = useSongLyrics({ primarySongId: audio.playingSongId });
 // 播放上下文的歌词行投影：从按 songId 归属的缓存里取"当前播放歌曲"那一份（ADR-0023）。
 // 搜索侧的命中上下文读同一缓存里的另一首歌，两边不共用 ref，因此互不驱动。
 const playbackSongLines = computed(() => songLineStore.getSongLines(audio.playingSongId.value));
+// 歌词面板的加载 / 失败态：面板只在音频条目下渲染（视频条目的右栏整体替换为视频面板），
+// 因此与 `playbackSongLines` 同源，按 `playingSongId` 取。
+const isSongLinesLoading = computed(() => songLineStore.isLoadingSongLines(audio.playingSongId.value));
+const songLinesError = computed(() => songLineStore.getSongLinesError(audio.playingSongId.value));
+const retrySongLines = () => {
+  // 失败由面板的空态呈现；这里接住 rejection，避免 unhandled rejection。
+  void songLineStore.ensureSongLines(audio.playingSongId.value).catch(() => undefined);
+};
 
 const lyricsTimeline = useLyricsTimeline({
   songLines: playbackSongLines,

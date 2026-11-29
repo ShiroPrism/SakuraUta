@@ -61,6 +61,10 @@ const lyricsMetadataPayloads = new Map<string, ReturnType<typeof makeLyricsMetad
 ]);
 let gatedLyricsMetadataSongId: string | null = null;
 let lyricsMetadataRequests = 0;
+/** 让指定 songId 的 `/api/lyrics-metadata` 前 N 次请求永远挂起（超时/重发测试用）。 */
+const hangingLyricsMetadataIds = new Map<string, number>();
+/** 让指定 songId 的 `/api/lyrics-metadata` 返回 500（HTTP 错误不重发测试用）。 */
+const failingLyricsMetadataIds = new Set<string>();
 /** 语法 sidecar 请求计数（场景 16/17 用）。 */
 let grammarRequests = 0;
 let releaseLyricsMetadata: (() => void) | null = null;
@@ -154,6 +158,17 @@ const jsonResponse = (data: unknown): Response =>
   if (url.includes('/api/lyrics-metadata')) {
     lyricsMetadataRequests += 1;
     const songId = new URL(url).searchParams.get('songId') ?? '';
+    if (failingLyricsMetadataIds.has(songId)) {
+      return new Response(JSON.stringify({ error: 'boom' }), {
+        status: 500,
+        headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    const remainingHangs = hangingLyricsMetadataIds.get(songId) ?? 0;
+    if (remainingHangs > 0) {
+      hangingLyricsMetadataIds.set(songId, remainingHangs - 1);
+      await new Promise<void>(() => {});
+    }
     if (songId === gatedLyricsMetadataSongId) {
       waitForLyricsMetadataStart?.();
       waitForLyricsMetadataStart = null;
@@ -932,6 +947,120 @@ assert.equal(derivedCalls.refreshSongs, 3);
 assert.equal(derivedCalls.loadWordStats, 2, 'catalog 事件重取当前词频统计');
 assert.equal(derivedCalls.refreshSearch, 1, 'remote-delete 仍触发搜索刷新');
 record('事件接线', `view 只刷列表；tokens/catalog 重取统计；remote-delete 刷新搜索`);
+
+// ── 场景 19：歌词行请求超时 → 自动重发一次；两次超时才报错 ─────────────────────
+console.log('\n== 场景 19：歌词行请求超时与重发 ==');
+songLinesPayloads.set('song/lyrics-timeout-retry', [{ time: 20, rawText: '重发成功行', endTime: null }]);
+const retryGate = createSongLinesGate('song/lyrics-timeout-retry');
+const retryPrimary = ref('');
+const retryScope = effectScope();
+const retryLyrics = retryScope.run(() => useSongLyrics({ primarySongId: retryPrimary, timeoutMs: 20 }))!;
+const songLineRequestsBeforeRetry = songLineRequests;
+const retriedRequest = retryLyrics.ensureSongLines('song/lyrics-timeout-retry');
+assert.ok(
+  await Promise.race([
+    retryGate.started.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 1000))
+  ]),
+  '首次歌词行请求应进入挂起门闸'
+);
+const retriedLines = await retriedRequest;
+assert.equal(retriedLines[0]?.rawText, '重发成功行');
+assert.equal(songLineRequests, songLineRequestsBeforeRetry + 2, '超时后应自动重发一次');
+assert.equal(retryLyrics.getSongLinesError('song/lyrics-timeout-retry'), '', '重发成功后不得留错误');
+assert.equal(retryLyrics.isLoadingSongLines('song/lyrics-timeout-retry'), false, '收尾后必须清加载态');
+retryScope.stop();
+
+const doubleGateOne = createSongLinesGate('song/lyrics-timeout-fail');
+const doubleGateTwo = createSongLinesGate('song/lyrics-timeout-fail');
+const doublePrimary = ref('');
+const doubleScope = effectScope();
+const doubleLyrics = doubleScope.run(() => useSongLyrics({ primarySongId: doublePrimary, timeoutMs: 20 }))!;
+const requestsBeforeDoubleTimeout = songLineRequests;
+const doubleTimeoutRequest = doubleLyrics.ensureSongLines('song/lyrics-timeout-fail');
+assert.ok(
+  await Promise.race([
+    doubleGateOne.started.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 1000))
+  ]),
+  '首次请求应进入挂起门闸'
+);
+await assert.rejects(doubleTimeoutRequest, /加载歌词时间轴超时/);
+assert.ok(
+  await Promise.race([
+    doubleGateTwo.started.then(() => true),
+    new Promise((resolve) => setTimeout(() => resolve(false), 1000))
+  ]),
+  '超时后必须真的发出第二次请求'
+);
+assert.equal(songLineRequests, requestsBeforeDoubleTimeout + 2, '只自动重发一次');
+assert.equal(doubleLyrics.getSongLinesError('song/lyrics-timeout-fail'), '加载歌词时间轴超时');
+assert.deepEqual(doubleLyrics.getSongLines('song/lyrics-timeout-fail'), [], '两次超时不得写缓存');
+assert.equal(doubleLyrics.isLoadingSongLines('song/lyrics-timeout-fail'), false);
+
+songLinesPayloads.set('song/lyrics-timeout-fail', [{ time: 21, rawText: '恢复行', endTime: null }]);
+const recoveredLines = await doubleLyrics.ensureSongLines('song/lyrics-timeout-fail');
+assert.equal(recoveredLines[0]?.rawText, '恢复行');
+assert.equal(songLineRequests, requestsBeforeDoubleTimeout + 3, '失败后再次 ensure 必须发新请求（不被死登记钉住）');
+assert.equal(doubleLyrics.getSongLinesError('song/lyrics-timeout-fail'), '', '成功重取后清掉错误');
+doubleScope.stop();
+
+failingSongLineIds.add('song/lyrics-http-500');
+const httpFailPrimary = ref('');
+const httpFailScope = effectScope();
+const httpFailLyrics = httpFailScope.run(() => useSongLyrics({ primarySongId: httpFailPrimary, timeoutMs: 20 }))!;
+const requestsBeforeHttpFail = songLineRequests;
+await assert.rejects(httpFailLyrics.ensureSongLines('song/lyrics-http-500'), /加载歌词时间轴失败/);
+assert.equal(songLineRequests, requestsBeforeHttpFail + 1, 'HTTP 错误不得自动重发');
+assert.equal(httpFailLyrics.getSongLinesError('song/lyrics-http-500'), '加载歌词时间轴失败');
+assert.equal(httpFailLyrics.isLoadingSongLines('song/lyrics-http-500'), false);
+failingSongLineIds.delete('song/lyrics-http-500');
+httpFailScope.stop();
+record('歌词行超时', '首发挂起 → 重发成功；两次失败进错误态且可再次请求；HTTP 500 不重发');
+
+// ── 场景 20：歌词元信息同形（超时重发 / 两次失败 / HTTP 错误不重发）─────────────
+console.log('\n== 场景 20：歌词元信息超时与重发 ==');
+hangingLyricsMetadataIds.set('song/meta-timeout-retry', 1);
+lyricsMetadataPayloads.set('song/meta-timeout-retry', makeLyricsMetadata('song/meta-timeout-retry', '重发后的元信息'));
+const metaRetryPrimary = ref('');
+const metaRetryScope = effectScope();
+const metaRetry = metaRetryScope.run(() => useLyricsMetadata({ primarySongId: metaRetryPrimary, timeoutMs: 20 }))!;
+const metaRequestsBeforeRetry = lyricsMetadataRequests;
+const metaRetried = await metaRetry.ensureLyricsMetadata('song/meta-timeout-retry');
+assert.equal(metaRetried?.entries?.[0]?.rawText, '重发后的元信息');
+assert.equal(lyricsMetadataRequests, metaRequestsBeforeRetry + 2, '元信息超时后也应自动重发一次');
+assert.equal(metaRetry.getLyricsMetadataError('song/meta-timeout-retry'), '');
+assert.equal(metaRetry.isLoadingLyricsMetadata('song/meta-timeout-retry'), false);
+metaRetryScope.stop();
+
+hangingLyricsMetadataIds.set('song/meta-timeout-fail', 2);
+const metaFailPrimary = ref('');
+const metaFailScope = effectScope();
+const metaFail = metaFailScope.run(() => useLyricsMetadata({ primarySongId: metaFailPrimary, timeoutMs: 20 }))!;
+const metaRequestsBeforeFail = lyricsMetadataRequests;
+assert.equal(await metaFail.ensureLyricsMetadata('song/meta-timeout-fail'), null);
+assert.equal(lyricsMetadataRequests, metaRequestsBeforeFail + 2, '元信息只自动重发一次');
+assert.equal(metaFail.getLyricsMetadataError('song/meta-timeout-fail'), '加载歌词元信息超时');
+assert.equal(metaFail.getLyricsMetadata('song/meta-timeout-fail'), null);
+assert.equal(metaFail.isLoadingLyricsMetadata('song/meta-timeout-fail'), false);
+
+const recoveredMetadata = await metaFail.ensureLyricsMetadata('song/meta-timeout-fail');
+assert.equal(recoveredMetadata?.entries?.[0]?.rawText, '元信息:song/meta-timeout-fail');
+assert.equal(lyricsMetadataRequests, metaRequestsBeforeFail + 3, '失败后再次 ensure 必须发新请求');
+assert.equal(metaFail.getLyricsMetadataError('song/meta-timeout-fail'), '');
+metaFailScope.stop();
+
+failingLyricsMetadataIds.add('song/meta-http-500');
+const httpMetaPrimary = ref('');
+const httpMetaScope = effectScope();
+const httpMeta = httpMetaScope.run(() => useLyricsMetadata({ primarySongId: httpMetaPrimary, timeoutMs: 20 }))!;
+const metaRequestsBeforeHttpFail = lyricsMetadataRequests;
+assert.equal(await httpMeta.ensureLyricsMetadata('song/meta-http-500'), null);
+assert.equal(lyricsMetadataRequests, metaRequestsBeforeHttpFail + 1, '元信息 HTTP 错误不得重发');
+assert.equal(httpMeta.getLyricsMetadataError('song/meta-http-500'), '加载歌词元信息失败');
+failingLyricsMetadataIds.delete('song/meta-http-500');
+httpMetaScope.stop();
+record('元信息超时', '与歌词行对称：重发一次 / 失败可恢复 / HTTP 错误不重发');
 
 console.log(
   '\n全部断言通过。曲库版本号最终为',

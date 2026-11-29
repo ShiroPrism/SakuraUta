@@ -76,7 +76,11 @@ async function readErrorDetail(response: Response): Promise<string | null> {
 async function request<T>(path: string, label: string, init?: RequestInit): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`${API_BASE}${path}`, init);
+    // `/api/*` 的 JSON 全是实时数据，主进程也从不发 `Cache-Control`；Chromium 默认的
+    // 启发式缓存会在一次传输中断后留下坏条目，此后同 URL 的默认 fetch 会永久等待
+    // 响应体而不重发（实测 `/api/song-lines` 因此死锁）。显式 no-store；调用方若自带
+    // `cache` 策略（当前无）以调用方为准。
+    response = await fetch(`${API_BASE}${path}`, { ...init, cache: init?.cache ?? 'no-store' });
   } catch (error) {
     if (error instanceof TypeError && /failed to fetch/i.test(error.message)) {
       throw new ApiError(`${label}失败：连接被中断`, 0);

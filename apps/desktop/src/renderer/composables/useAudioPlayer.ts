@@ -160,11 +160,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
         // 这一段在第一个 `await` 之前同步跑完：后发起的请求必然覆盖先发起的，无需世代号。
         activeAudioUrl.value = resolvedAudioUrl;
         options.onBeforeSwitchSong();
-        // Fire lyrics fetch in parallel with audio loading — the server
-        // can handle both concurrently now that DB connections are cached
-        // and metadata is lazily persisted (no repeated parseFile blocking).
-        void options.ensureSongLines(result.songId);
       }
+
+      // Fire lyrics fetch in parallel with audio loading — the server
+      // can handle both concurrently now that DB connections are cached
+      // and metadata is lazily persisted (no repeated parseFile blocking).
+      // 非换源分支（同歌重播）也要补拉：store 缓存命中即返回，幂等；否则「catalog 失效后
+      // 后台重取失败 → 空缓存」会让同一首歌永久空白。
+      // 失败由面板的空态呈现，fire-and-forget 这里必须接住 rejection。
+      void options.ensureSongLines(result.songId).catch(() => undefined);
 
       const audio = audioPlayer.value;
       if (!audio) {

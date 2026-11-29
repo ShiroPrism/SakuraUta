@@ -1,7 +1,11 @@
 import { getCurrentScope, onScopeDispose, ref, type Ref } from 'vue';
 import type { SongLine } from '../types/media.js';
 import { ApiError, apiClient } from '../utils/apiClient.js';
+import { withRequestTimeout, RequestTimeoutError } from '../utils/requestTimeout.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
+
+/** 单次歌词行请求的超时；超时后自动重发一次（第二次仍超时才算失败）。 */
+export const LYRICS_REQUEST_TIMEOUT_MS = 10_000;
 
 interface CachedSongLines {
   lines: SongLine[];
@@ -16,6 +20,8 @@ interface UseSongLyricsOptions {
    * 两个上下文读同一份 songId 键缓存（ADR-0023）。
    */
   primarySongId: Ref<string>;
+  /** 测试注入用：覆盖单次请求超时，默认 `LYRICS_REQUEST_TIMEOUT_MS`。 */
+  timeoutMs?: number;
 }
 
 /**
@@ -30,12 +36,16 @@ interface UseSongLyricsOptions {
  */
 export function useSongLyrics(options: UseSongLyricsOptions) {
   const linesBySongId = ref<Record<string, CachedSongLines>>({});
+  const loadingSongIds = ref<Record<string, true>>({});
+  const errorBySongId = ref<Record<string, string>>({});
   /** 同一 songId 的在途请求：命中行与其音频会并发触发同一首的加载，必须合并。 */
   const pendingRequests = new Map<string, Promise<SongLine[]>>();
   /** 曲库变更时推进；旧 epoch 的响应不得再写缓存。 */
   let cacheEpoch = 0;
 
-  const ensureSongLines = async (songId: string): Promise<SongLine[]> => {
+  const timeoutMs = options.timeoutMs ?? LYRICS_REQUEST_TIMEOUT_MS;
+
+  const ensureSongLinesInternal = async (songId: string, alreadyRetried: boolean): Promise<SongLine[]> => {
     const normalizedSongId = songId.trim();
     if (!normalizedSongId) {
       return [];
@@ -56,22 +66,37 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
       return pending;
     }
 
+    loadingSongIds.value = { ...loadingSongIds.value, [normalizedSongId]: true };
+    errorBySongId.value = { ...errorBySongId.value, [normalizedSongId]: '' };
     const requestRevision = getCorpusRevision();
     const requestEpoch = cacheEpoch;
+    const isCurrentRequest = () => requestEpoch === cacheEpoch && requestRevision === getCorpusRevision();
 
     const request = (async (): Promise<SongLine[]> => {
       let lines: SongLine[];
       try {
-        lines = await apiClient.songLines(normalizedSongId);
+        lines = await withRequestTimeout(apiClient.songLines(normalizedSongId), timeoutMs, '加载歌词时间轴超时');
       } catch (error) {
-        if (requestEpoch !== cacheEpoch || requestRevision !== getCorpusRevision()) {
+        if (!isCurrentRequest()) {
           return [];
+        }
+        if (error instanceof RequestTimeoutError) {
+          // 超时：底层 fetch 可能永久挂起（坏 HTTP 缓存条目）。先摘掉死登记，再重发一次；
+          // 重发走 `apiClient` 的 no-store，不会命中坏条目。
+          pendingRequests.delete(normalizedSongId);
+          if (!alreadyRetried) {
+            return ensureSongLinesInternal(normalizedSongId, true);
+          }
+          errorBySongId.value = { ...errorBySongId.value, [normalizedSongId]: error.message };
+          throw error;
         }
         // 收敛前非 2xx 抛的是固定文案（**不**展示服务端 `{error}`），而 `useSearchHitContext:91`
         // 会把 message 拼进「加载歌词失败: …」给用户看 —— 这条错误语义按 Q15 原样保留。
+        const message = error instanceof ApiError || !(error instanceof Error) ? '加载歌词时间轴失败' : error.message;
+        errorBySongId.value = { ...errorBySongId.value, [normalizedSongId]: message };
         throw error instanceof ApiError ? new Error('加载歌词时间轴失败') : error;
       }
-      if (requestEpoch !== cacheEpoch || requestRevision !== getCorpusRevision()) {
+      if (!isCurrentRequest()) {
         return [];
       }
       linesBySongId.value = {
@@ -89,14 +114,26 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
       if (pendingRequests.get(normalizedSongId) === request) {
         pendingRequests.delete(normalizedSongId);
       }
+      // 重发会再次登记 loading；只有最后一轮（登记仍是自己）才清加载态。
+      if (isCurrentRequest()) {
+        const nextLoading = { ...loadingSongIds.value };
+        delete nextLoading[normalizedSongId];
+        loadingSongIds.value = nextLoading;
+      }
     }
   };
+
+  const ensureSongLines = (songId: string): Promise<SongLine[]> => ensureSongLinesInternal(songId, false);
 
   /** 只读缓存；未加载过或版本不符返回空数组（加载走 `ensureSongLines`）。 */
   const getSongLines = (songId: string): SongLine[] => {
     const cached = linesBySongId.value[songId];
     return cached && cached.revision === getCorpusRevision() ? cached.lines : [];
   };
+
+  const isLoadingSongLines = (songId: string): boolean => loadingSongIds.value[songId] === true;
+
+  const getSongLinesError = (songId: string): string => errorBySongId.value[songId] ?? '';
 
   // 只有 catalog 变化才作废歌词行：时长/metadata（view）与 enrich（tokens）都不改歌词原文，
   // 让它们清空本缓存只会在播放面板上闪一次空。
@@ -106,6 +143,8 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
     }
     cacheEpoch += 1;
     linesBySongId.value = {};
+    loadingSongIds.value = {};
+    errorBySongId.value = {};
     pendingRequests.clear();
 
     const primarySongId = options.primarySongId.value.trim();
@@ -123,6 +162,8 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
 
   return {
     ensureSongLines,
-    getSongLines
+    getSongLines,
+    isLoadingSongLines,
+    getSongLinesError
   };
 }

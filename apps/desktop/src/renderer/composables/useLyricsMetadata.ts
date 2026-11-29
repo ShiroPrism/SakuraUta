@@ -3,7 +3,11 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
 import { ApiError, apiGet } from '../utils/apiClient.js';
+import { withRequestTimeout, RequestTimeoutError } from '../utils/requestTimeout.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
+
+/** 单次歌词元信息请求的超时；超时后自动重发一次（第二次仍超时才算失败）。 */
+export const LYRICS_METADATA_REQUEST_TIMEOUT_MS = 10_000;
 
 export interface LyricsMetadataTag {
   key: string;
@@ -51,6 +55,8 @@ interface UseLyricsMetadataOptions {
    * 两个上下文读同一份 songId 键缓存（ADR-0023）。
    */
   primarySongId: Ref<string>;
+  /** 测试注入用：覆盖单次请求超时，默认 `LYRICS_METADATA_REQUEST_TIMEOUT_MS`。 */
+  timeoutMs?: number;
 }
 
 /**
@@ -70,7 +76,12 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
   /** 曲库变更时推进；旧 epoch 的响应不得再写缓存或清掉新请求的 loading。 */
   let cacheEpoch = 0;
 
-  const ensureLyricsMetadata = async (songId: string): Promise<LyricsFileMetadata | null> => {
+  const timeoutMs = options.timeoutMs ?? LYRICS_METADATA_REQUEST_TIMEOUT_MS;
+
+  const ensureLyricsMetadataInternal = async (
+    songId: string,
+    alreadyRetried: boolean
+  ): Promise<LyricsFileMetadata | null> => {
     const normalizedSongId = songId.trim();
     if (!normalizedSongId) {
       return null;
@@ -104,9 +115,13 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
 
     const request = (async (): Promise<LyricsFileMetadata | null> => {
       try {
-        const payload = await apiGet<LyricsFileMetadata>(
-          `/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
-          '加载歌词元信息'
+        const payload = await withRequestTimeout(
+          apiGet<LyricsFileMetadata>(
+            `/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
+            '加载歌词元信息'
+          ),
+          timeoutMs,
+          '加载歌词元信息超时'
         );
         if (!isCurrentRequest()) {
           return null;
@@ -118,6 +133,18 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
         return payload;
       } catch (error) {
         if (!isCurrentRequest()) {
+          return null;
+        }
+        if (error instanceof RequestTimeoutError) {
+          // 同 `useSongLyrics`：超时先摘掉死登记，再重发一次（no-store 不会命中坏缓存条目）。
+          pendingRequests.delete(normalizedSongId);
+          if (!alreadyRetried) {
+            return ensureLyricsMetadataInternal(normalizedSongId, true);
+          }
+          errorBySongId.value = {
+            ...errorBySongId.value,
+            [normalizedSongId]: error.message
+          };
           return null;
         }
         // 收敛前非 2xx 走 `throw new Error('加载歌词元信息失败')`，即**不展示服务端文案**。
@@ -147,6 +174,9 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
       }
     }
   };
+
+  const ensureLyricsMetadata = (songId: string): Promise<LyricsFileMetadata | null> =>
+    ensureLyricsMetadataInternal(songId, false);
 
   /**
    * 源文件保存后的强制刷新：绕过旧缓存与同歌在途请求，立即读取新文件。

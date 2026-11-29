@@ -120,6 +120,9 @@
               :is-lyric-timeline-visible="isLyricTimelineVisible"
               :timeline-display-time="timelineDisplayTime"
               :displayed-song-lines="displayedSongLines"
+              :is-song-lines-loading="isSongLinesLoading"
+              :song-lines-error="songLinesError"
+              :on-retry-song-lines="onRetrySongLines"
               :active-lyric-index="activeLyricIndex"
               :lyric-top-spacer-height="lyricTopSpacerHeight"
               :lyric-bottom-spacer-height="lyricBottomSpacerHeight"
@@ -294,6 +297,9 @@ interface Props {
   isLyricTimelineVisible: boolean;
   timelineDisplayTime: number;
   displayedSongLines: DisplayLyricLine[];
+  isSongLinesLoading: boolean;
+  songLinesError: string;
+  onRetrySongLines: () => void;
   activeLyricIndex: number;
   lyricTopSpacerHeight: number;
   lyricBottomSpacerHeight: number;

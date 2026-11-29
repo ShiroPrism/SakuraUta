@@ -10,11 +10,16 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ApiError, apiErrorMessage } from '../src/renderer/utils/apiClient.ts';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { ApiError, apiErrorMessage, apiGet } from '../src/renderer/utils/apiClient.ts';
 import { API_BASE } from '../src/renderer/utils/apiBase.ts';
 import { getSongAudioUrl } from '../src/renderer/utils/audioUrl.ts';
 import { getSongVideoUrl } from '../src/renderer/utils/mediaUrl.ts';
 import { getSongCoverUrl } from '../src/renderer/utils/coverUrl.ts';
+
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
 /** `workspaceConfig.validateLibraryPaths` 的七条文案（前端契约，逐字）。 */
 const LIBRARY_PATH_MESSAGES = [
@@ -77,4 +82,31 @@ test('三个媒体 URL 构造器对 songId 做百分号编码', () => {
   assert.equal(getSongAudioUrl(songId), `${API_BASE}/api/audio-file?songId=a%20b%26c.flac`);
   assert.equal(getSongVideoUrl(songId), `${API_BASE}/api/video-file?songId=a%20b%26c.flac`);
   assert.equal(getSongCoverUrl(songId), `${API_BASE}/api/cover-file?songId=a%20b%26c.flac`);
+});
+
+test('业务 JSON 请求一律 no-store（坏 HTTP 缓存条目不得让请求永久挂起）', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (input, init) => {
+    calls.push({ url: String(input), init });
+    return new Response(JSON.stringify({ ok: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  };
+  try {
+    await apiGet('/api/probe', '探测');
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].init?.cache, 'no-store');
+    assert.equal(calls[0].url, `${API_BASE}/api/probe`);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('调用方显式 cache 策略优先于默认 no-store（合并顺序由源码钉住）', () => {
+  const source = fs
+    .readFileSync(path.join(moduleDir, '..', 'src', 'renderer', 'utils', 'apiClient.ts'), 'utf8')
+    .replace(/\r\n/g, '\n');
+  assert.match(source, /fetch\(`\$\{API_BASE\}\$\{path\}`, \{ \.\.\.init, cache: init\?\.cache \?\? 'no-store' \}\)/);
 });

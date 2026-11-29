@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 94
-- **Last Active**: 2026-11-29
+- **Total Sessions**: 95
+- **Last Active**: 2026-11-30
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~800 | Active |
+| `journal-2.md` | ~822 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 95 | 2026-11-30 | 多平台 .suta 网易云外链音源、默认隐藏在线歌单与 make-skills 升级 | `ad64655` | `main` |
 | 94 | 2026-11-29 | 实现 .suta 歌词学习包与顶层 audioSources 外链音源 (0.87.0) | `549a231` | `main` |
 | 92 | 2026-11-27 | 全仓架构、依赖、质量与文档系统治理（v0.85.0） | `0a1afbc` | `main` |
 | 91 | 2026-11-27 | Lyrics Grammar Sidecar Schema v3 (ADR-0078) | `48ab794` | `main` |

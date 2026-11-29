@@ -798,3 +798,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 95: 多平台 .suta 网易云外链音源、默认隐藏在线歌单与 make-skills 升级
+<!-- trellis-session: v=2 fp=f2196e82bbc64ff4 -->
+
+**Date**: 2026-11-30
+**Task**: 多平台 .suta 网易云外链音源、默认隐藏在线歌单与 make-skills 升级
+**Branch**: `main`
+
+### Summary
+
+完成 ADR-0080 落地（0.88.0）：SakuraUta 全面退场独立 .lrc [yt:]，支持 .suta 多平台 netease+youtube 外链音源调度与缓存、按系统语言初始化默认首选音源、设置页收口外链与默认隐藏在线歌单；同步升级 make-skills 拒收 [yt:]、新增 --netease/--sources-file 与 sakurauta-netease-source-finder，并完成双档批量执行模式与全仓验证。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ad64655` | feat(suta): 支持多平台 .suta 网易云外链音源与默认隐藏在线歌单 (0.88.0) |
+
+### Status
+
+[OK] **Completed**

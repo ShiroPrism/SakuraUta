@@ -654,9 +654,10 @@ export async function startInProcessApiServer(): Promise<void> {
           return;
         }
         // 写入归 service（ADR-0038 决策 4）：本层只校验请求体形状。
-        await songLibraryService.updateDurationSec(payload.songId, payload.durationSec);
+        // `busy` = 索引族正在写库 / CLI 持锁：本次不写、不报错（播放器下次 loadedmetadata 再回写）。
+        const outcome = await songLibraryService.updateDurationSec(payload.songId, payload.durationSec);
         res.writeHead(200);
-        res.end(JSON.stringify({ ok: true }));
+        res.end(JSON.stringify(outcome === 'busy' ? { ok: false, reason: 'busy' } : { ok: true }));
       } catch (err) {
         if (err instanceof PayloadTooLargeError) {
           res.writeHead(413);

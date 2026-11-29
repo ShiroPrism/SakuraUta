@@ -294,7 +294,6 @@ async function triggerAutoIndexNow(): Promise<void> {
   try {
     const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
     const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
-    await initializeServices();
     // Clear cached paths — incremental index may have added/removed/changed songs.
     clearPathCaches();
     lastIndexSummary = summary;
@@ -302,6 +301,9 @@ async function triggerAutoIndexNow(): Promise<void> {
     // ⚠️ 零变化扫描（scanned>0 / indexed=0 / removed=0）必须**零事件、零版本推进**：
     // 实机曾以 1369 scanned / 0 indexed 空转仍广播，让播放面板学习缓存整批闪空。
     if (hasIndexContentChange(summary)) {
+      // 查询侧重建只服务「曲库内容真的变了」：零变化轮次重挂 analyzer 没有收益，
+      // 而它会 terminate 正在响应 /api/song-lines 的 NLP worker（ADR-0038 修订注记 2026-11-28）。
+      await initializeServices();
       emitLibraryUpdated('index');
     }
     // 索引完成后的后台阶段：reproject（收敛，无缺空转）→ backfill → enrich 串行链（ADR-0042 修订注记 / ADR-0004 / ADR-0007）。

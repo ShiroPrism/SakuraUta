@@ -33,7 +33,8 @@ import { dedupeRoots, resolveLibraryRoot } from './libraryRoots.js';
 import { emitLibraryUpdated } from './libraryEvents.js';
 import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryService.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
-import { openIndexReadOnce, openIndexWrite } from './indexDb.js';
+import { openIndexRead, openIndexReadOnce, runIndexWrite } from './indexDb.js';
+import { getCurrentIndexTask } from './indexTaskRunner.js';
 import { readLearningLineTokenRows, resolveLineTokenRows } from './lineTokenLookup.js';
 import { readPerTokenDataByTime, type PerTokenLineData } from './metadataRomaji.js';
 import { SONG_LINES_SQL } from './songLinesQuery.js';
@@ -227,30 +228,54 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
   }
 
   metadataBackfillInFlight = (async () => {
-    const db = openIndexWrite(dbPath);
-    let written = 0;
-    try {
-      const cacheMetadata = db.prepare(
-        'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
-      );
-      for (const row of missingRows) {
-        try {
-          const metadata = await readSongMetadata(row.song_id, row.media_path);
-          const result = cacheMetadata.run(
-            metadata.title,
-            metadata.artist,
-            metadata.album,
-            metadata.hasCover ? 1 : 0,
-            row.song_id
-          );
-          written += result.changes;
-        } catch {
-          // 单曲失败不阻断后续补全
-        }
+    // 读音频头是慢 I/O（music-metadata 解析 + 每驱动器串行），必须在锁外完成：
+    // 持锁等待会把索引族与所有主线程写点一起堵住（ADR-0038 修订注记 2026-11-28）。
+    const resolved: Array<{ songId: string; title: string; artist: string; album: string; hasCover: boolean }> = [];
+    for (const row of missingRows) {
+      try {
+        const metadata = await readSongMetadata(row.song_id, row.media_path);
+        resolved.push({
+          songId: row.song_id,
+          title: metadata.title,
+          artist: metadata.artist,
+          album: metadata.album,
+          hasCover: metadata.hasCover
+        });
+      } catch {
+        // 单曲失败不阻断后续补全
       }
-    } finally {
-      db.close();
     }
+    if (resolved.length === 0) {
+      return;
+    }
+
+    // 一次取锁、一个事务：不得逐行 openIndexWrite（每行都可能撞上 worker 持锁）。
+    const outcome = await runIndexWrite(
+      dbPath,
+      'metadata-backfill',
+      (db) => {
+        const cacheMetadata = db.prepare(
+          'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
+        );
+        return db
+          .transaction(() => {
+            let changes = 0;
+            for (const metadata of resolved) {
+              changes += cacheMetadata.run(
+                metadata.title,
+                metadata.artist,
+                metadata.album,
+                metadata.hasCover ? 1 : 0,
+                metadata.songId
+              ).changes;
+            }
+            return changes;
+          })
+          .immediate();
+      },
+      { skipWhen: () => getCurrentIndexTask() !== null }
+    );
+    const written = outcome.ok ? outcome.value : 0;
     // 只有至少一行真的写回才广播：全失败的一轮（读不到音频头等）不得刷新任何缓存。
     if (written > 0) {
       emitLibraryUpdated('metadata');
@@ -446,12 +471,18 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   }
   const audioPath = audioSource.path;
 
-  // Fast path: check if metadata is cached in song_state.
-  let db: Database.Database | undefined;
-  try {
-    db = openIndexWrite(currentDbPath);
+  const fallbackMetadata: SongMetadata = {
+    songId,
+    title: fallback.title,
+    artist: fallback.artist,
+    album: '',
+    hasCover: false,
+    audioSource: 'local'
+  };
 
-    const row = db
+  // Fast path: 读缓存只走只读池（读路径不得以 rw 打开，也不得被索引写锁连坐）。
+  try {
+    const row = openIndexRead(currentDbPath)
       .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
       .get(songId) as
       { meta_title?: string; meta_artist?: string; meta_album?: string; meta_has_cover?: number } | undefined;
@@ -467,26 +498,28 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
         audioSource: 'local'
       };
     }
-
-    // Cache miss — parse the audio file once and write back.
-    const metadata = await readSongMetadata(songId, audioPath);
-    db.prepare(
-      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
-    ).run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, songId);
-
-    return { ...metadata, audioSource: 'local' };
   } catch {
-    return {
-      songId,
-      title: fallback.title,
-      artist: fallback.artist,
-      album: '',
-      hasCover: false,
-      audioSource: 'local'
-    };
-  } finally {
-    db?.close();
+    return fallbackMetadata;
   }
+
+  // Cache miss — parse the audio file once（锁外，慢 I/O），再尽力写回。
+  const metadata = await readSongMetadata(songId, audioPath);
+  try {
+    await runIndexWrite(
+      currentDbPath,
+      'metadata-backfill',
+      (db) => {
+        db.prepare(
+          'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
+        ).run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, songId);
+      },
+      // 索引任务在跑时不写回：本次仍返回解析结果，下次切歌再补（幂等）。
+      { skipWhen: () => getCurrentIndexTask() !== null }
+    );
+  } catch {
+    // 写回失败不影响本次展示。
+  }
+  return { ...metadata, audioSource: 'local' };
 }
 
 /**
@@ -495,22 +528,29 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
  * 原先这段 UPDATE 直接写在 HTTP handler 里（审计 A-06）—— 现在归 service，
  * 连接经唯一入口 `indexDb`（ADR-0038 决策 2）。
  */
-export async function updateDurationSec(songId: string, durationSec: number): Promise<void> {
+export type DurationWriteOutcome = 'written' | 'busy' | 'skipped';
+
+export async function updateDurationSec(songId: string, durationSec: number): Promise<DurationWriteOutcome> {
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath) {
-    return;
+    return 'skipped';
   }
 
-  const db = openIndexWrite(currentDbPath);
-  try {
-    db.prepare('UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?').run(
-      durationSec,
-      Date.now(),
-      songId
-    );
-  } finally {
-    db.close();
-  }
+  // 时长回写是后台性质：索引任务在跑（或 CLI 持锁）时不等待、不报错，下次
+  // `loadedmetadata` 再回写（ADR-0038 修订注记 2026-11-28）。
+  const outcome = await runIndexWrite(
+    currentDbPath,
+    'song-duration',
+    (db) => {
+      db.prepare('UPDATE song_state SET duration_sec = ?, updated_at = ? WHERE song_id = ?').run(
+        durationSec,
+        Date.now(),
+        songId
+      );
+    },
+    { skipWhen: () => getCurrentIndexTask() !== null }
+  );
+  return outcome.ok ? 'written' : 'busy';
 }
 
 export async function handleLyricsMetadata(songId: string) {

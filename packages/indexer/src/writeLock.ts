@@ -33,7 +33,13 @@ import { threadId } from 'node:worker_threads';
 /** 接管重试上限：超过就不再抢（避免两个进程互相顶掉对方的锁而成活循环）。 */
 const MAX_TAKEOVER_ATTEMPTS = 3;
 
-/** 锁文件的持有者种类：与 `@okashi/indexer` 的公开写方法一一对应（拒绝消息要说清"谁在干什么"）。 */
+/**
+ * 锁文件的持有者种类（拒绝消息要说清"谁在干什么"）。
+ *
+ * 前 5 类与 `@okashi/indexer` 的公开写方法一一对应；`remote-*` / `webdav-*` / `word-stats`
+ * 是桌面端主进程的短写任务（ADR-0042 / 0071）；`metadata-backfill` / `song-duration` 是
+ * 主进程用户交互路径上的短写（ADR-0038 修订注记 2026-11-28）。
+ */
 export type IndexWriteMode =
   | 'rebuild'
   | 'index'
@@ -44,7 +50,10 @@ export type IndexWriteMode =
   | 'remote-sync'
   | 'remote-project'
   | 'webdav-connection-remove'
-  | 'word-stats';
+  | 'word-stats'
+  // 主进程写点（ADR-0038 修订注记 2026-11-28）：元数据补全 / 播放器时长回写。
+  | 'metadata-backfill'
+  | 'song-duration';
 
 /** 锁文件内容（一次性写入后关闭句柄；`nonce` 是本次持有期的随机指纹）。 */
 export interface IndexLockRecord {

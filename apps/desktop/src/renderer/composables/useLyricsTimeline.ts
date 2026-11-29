@@ -1,7 +1,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import type { ComponentPublicInstance } from 'vue';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
-import { centerRowInScroller } from '../utils/centerRowInScroller.js';
+import { centerRowInScroller, measureRowCenterDelta } from '../utils/centerRowInScroller.js';
 import { buildDisplayLyricLines } from '../utils/lyricLines.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { SongLine } from '../types/media.js';
@@ -132,22 +132,26 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
    * ⚠️ 定位实现本身已提取到 `utils/centerRowInScroller.ts`（视频字幕列表共用同一份）；
    * 本函数只保留「模块内状态 + 重试结构」——**别**把重试结构或触发点搬走。
    */
-  const scrollLyricLineToCenter = (targetIndex: number, mode: 'smooth' | 'instant' = 'smooth') => {
+  const scrollLyricLineToCenter = (
+    targetIndex: number,
+    mode: 'smooth' | 'instant' = 'smooth',
+    smoothDurationMs = 320
+  ): number | null => {
     if (targetIndex < 0) {
-      return;
+      return null;
     }
 
     const lineElement = lyricLineRefs.value[targetIndex];
     const container = options.lyricsContainer.value;
     if (!lineElement || !container) {
-      return;
+      return null;
     }
 
     isAutoScrollingLyrics = true;
     if (autoLyricScrollResetTimer !== null) {
       window.clearTimeout(autoLyricScrollResetTimer);
     }
-    centerRowInScroller(container, lineElement, mode);
+    const { offsetDelta } = centerRowInScroller(container, lineElement, mode, smoothDurationMs);
     autoLyricScrollResetTimer = window.setTimeout(
       () => {
         isAutoScrollingLyrics = false;
@@ -155,10 +159,16 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
       },
       prefersReducedMotion ? 220 : 380
     );
+    return offsetDelta;
   };
 
   const setLyricLineRef = (element: Element | ComponentPublicInstance | null, index: number) => {
     lyricLineRefs.value[index] = element instanceof HTMLElement ? element : null;
+
+    // 行元素可能晚于 active 索引挂载（面板刚打开 / 歌词异步到达）：轮到它挂上就立刻观察。
+    if (index === activeLyricIndex.value) {
+      observeActiveLine(lyricLineRefs.value[index] ?? null);
+    }
 
     if (index === 0 || index === displayedSongLines.value.length - 1) {
       queueMicrotask(() => {
@@ -229,16 +239,42 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     markManualLyricScrollIntent();
   };
 
-  /** 有界重试节奏（ms），与搜索侧 `centerLocatedEntry` 的「立即 + 140ms + 380ms」同一口径。 */
-  const CENTER_ATTEMPT_DELAYS_MS = [0, 140, 380];
+  /**
+   * 有界重试节奏（ms）。
+   *
+   * 刻意**不再**与搜索侧 `centerLocatedEntry` 的「立即 + 140ms + 380ms」同口径：
+   * 滚动歌词的 active 行带 `font-size` 过渡（`LyricsDisplayPanel` 的 360ms），
+   * 折行长行在字号变大后会多折一行，行高要到过渡结束才稳定。四档全部执行，
+   * 末两档（400/460）落在 360ms 过渡之后，按稳态高度修正居中。
+   */
+  const CENTER_ATTEMPT_DELAYS_MS = [0, 140, 400, 460];
+  /** active 行高度稳定多久后才补一次居中：`font-size` 过渡/拖拽缩放期间不逐帧重启。 */
+  const ACTIVE_LINE_RESIZE_DEBOUNCE_MS = 120;
+  /**
+   * 主滚动之后的"偏差修正"阈值与时长。
+   *
+   * 首档是唯一的**主滚动**（`smoothScrollTo` 320ms，响应用户）。后续档位与行级 observer
+   **不再重启动画**：`smoothScrollTo` 每次调用都从当前 `scrollTop` 重新 ease-out，定时长动画
+   * 被反复替换会在视觉上呈现"快-停-快-停"（实测 0.86.0 开发期四档连发即如此，用户报告
+   * "先抖动一下才回到居中"）。因此后续只在实测偏差 > `CENTER_CORRECTION_THRESHOLD_PX` 时，
+   * 用很短的 `CENTER_CORRECTION_DURATION_MS` 修正一次；一两像素的差异不值得再滚。
+   */
+  const CENTER_CORRECTION_THRESHOLD_PX = 4;
+  const CENTER_CORRECTION_DURATION_MS = 120;
 
   let centerAttemptTimers: number[] = [];
+  let centerRequestSeq = 0;
   let lyricsSurfaceObserver: ResizeObserver | null = null;
+  let activeLineObserver: ResizeObserver | null = null;
+  let observedActiveElement: HTMLElement | null = null;
+  let activeLineCenterTimer: number | null = null;
   let lastSurfaceHeight = 0;
 
   const cancelCenterAttempts = () => {
     centerAttemptTimers.forEach((timer) => window.clearTimeout(timer));
     centerAttemptTimers = [];
+    // 让已经在 `await nextTick()` 里的旧尝试失效：不得在新一轮之后落位。
+    centerRequestSeq += 1;
   };
 
   /**
@@ -255,19 +291,89 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   };
 
   /**
+   * 行级 ResizeObserver：active 行**自己**的高度变化时补一次居中。
+   *
+   * 容器 observer 只认「0 → 有高度」（面板打开 / 页签切换），看不到行内布局变化；
+   * 行高还会因字体加载、译文/罗马音开关、窗口缩放而变。
+   *
+   * 这里用**尾随防抖**而不是 rAF 合帧：`font-size` 过渡持续 360ms，期间行高逐帧变化，
+   * rAF 只能合并同一帧，仍会每帧重启一轮「4 档居中 + 留白重算 + 平滑动画」。
+   * 高度稳定 `ACTIVE_LINE_RESIZE_DEBOUNCE_MS` 后才补一次，过渡结束由既有的
+   * 400/460ms 档位负责落位。
+   */
+  const observeActiveLine = (element: HTMLElement | null) => {
+    if (observedActiveElement === element) {
+      return;
+    }
+    if (observedActiveElement) {
+      activeLineObserver?.unobserve(observedActiveElement);
+    }
+    observedActiveElement = element;
+    if (element) {
+      activeLineObserver?.observe(element);
+    }
+  };
+
+  const scheduleCenterOnActiveLineResize = () => {
+    if (activeLineCenterTimer !== null) {
+      window.clearTimeout(activeLineCenterTimer);
+    }
+    activeLineCenterTimer = window.setTimeout(() => {
+      activeLineCenterTimer = null;
+      if (!isLyricsSurfaceMeasurable() || isManualLyricScrollActive() || isLyricScrolling.value) {
+        return;
+      }
+      correctActiveLyricCenter();
+    }, ACTIVE_LINE_RESIZE_DEBOUNCE_MS);
+  };
+
+  /**
+   * 偏差修正：只在 active 行实测偏离容器中心超过阈值时，用一次短动画把它拉回。
+   * 不重跑四档、不重启动画——过渡结束后的残余偏差通常 ≤ 一两像素，直接跳过。
+   */
+  const measureActiveLyricCenterDelta = (index: number): number | null => {
+    const lineElement = lyricLineRefs.value[index];
+    const container = options.lyricsContainer.value;
+    if (!lineElement || !container) {
+      return null;
+    }
+    return measureRowCenterDelta(container, lineElement);
+  };
+
+  const correctActiveLyricCenter = () => {
+    const index = activeLyricIndex.value;
+    if (index < 0 || isLyricScrolling.value || isManualLyricScrollActive() || !isLyricsSurfaceMeasurable()) {
+      return;
+    }
+    recalculateLyricEdgeSpacers();
+    void nextTick().then(() => {
+      const offsetDelta = measureActiveLyricCenterDelta(index);
+      if (offsetDelta === null || Math.abs(offsetDelta) <= CENTER_CORRECTION_THRESHOLD_PX) {
+        return;
+      }
+      scrollLyricLineToCenter(index, 'smooth', CENTER_CORRECTION_DURATION_MS);
+    });
+  };
+
+  /**
    * 请求把当前活动行居中。
    *
    * 面板打开时活动行索引通常**没有变化**（`watch(activeLyricIndex)` 不会触发），而行元素/容器
    * 又要等面板挂载才有 ref（`scrollLyricLineToCenter` 拿不到 ref 会直接 return）—— 所以
-   * 「请求居中」与「真正能居中」必须解耦：按 `CENTER_ATTEMPT_DELAYS_MS` 尝试，首个测得准的胜出。
+   * 「请求居中」与「真正能居中」必须解耦：按 `CENTER_ATTEMPT_DELAYS_MS` 逐档重测，
+   * **首档是主滚动**（`mode` 原样透传：面板上屏 `instant` / 跟随播放 `smooth`）；
+   * 后续三档只做**偏差修正**（超过阈值才用短动画拉回），不再各自重跑一次 320ms 主滚动——
+   * 否则动画被反复替换，用户会看到"抖一下"。
    *
    * 触发点：容器 ref 由 null 变元素（面板打开 / 切到滚动歌词页签）、`displayedSongLines` 变化
    * （歌词异步到达）、`activeLyricIndex` 变化（跟随滚动）。
    */
   const requestActiveLyricCenter = (mode: 'smooth' | 'instant' = 'smooth') => {
     cancelCenterAttempts();
+    const seq = centerRequestSeq;
 
     CENTER_ATTEMPT_DELAYS_MS.forEach((delay) => {
+      const isPrimaryAttempt = delay === 0;
       centerAttemptTimers.push(
         window.setTimeout(async () => {
           const index = activeLyricIndex.value;
@@ -279,11 +385,23 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
             return;
           }
 
-          cancelCenterAttempts();
           // 留白高度是反应式的，必须先算再等一拍：否则量到的仍是旧布局下的偏移。
           recalculateLyricEdgeSpacers();
           await nextTick();
-          scrollLyricLineToCenter(index, mode);
+          // 新一轮请求可能在这一拍里发起：旧尝试不得再落位，否则会与新目标打架。
+          if (seq !== centerRequestSeq) {
+            return;
+          }
+          if (isPrimaryAttempt) {
+            scrollLyricLineToCenter(index, mode);
+            return;
+          }
+          // 后续档：只修正，不重启动画。
+          const offsetDelta = measureActiveLyricCenterDelta(index);
+          if (offsetDelta === null || Math.abs(offsetDelta) <= CENTER_CORRECTION_THRESHOLD_PX) {
+            return;
+          }
+          scrollLyricLineToCenter(index, 'smooth', CENTER_CORRECTION_DURATION_MS);
         }, delay)
       );
     });
@@ -298,6 +416,9 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     (container) => {
       lyricsSurfaceObserver?.disconnect();
       lyricsSurfaceObserver = null;
+      activeLineObserver?.disconnect();
+      activeLineObserver = null;
+      observedActiveElement = null;
       lastSurfaceHeight = container?.clientHeight ?? 0;
 
       if (!container) {
@@ -315,6 +436,8 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
       if (typeof ResizeObserver === 'undefined') {
         return;
       }
+      activeLineObserver = new ResizeObserver(scheduleCenterOnActiveLineResize);
+      observeActiveLine(lyricLineRefs.value[activeLyricIndex.value] ?? null);
       lyricsSurfaceObserver = new ResizeObserver(() => {
         const height = surface.clientHeight;
         if (lastSurfaceHeight <= 0 && height > 0) {
@@ -355,6 +478,7 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   };
 
   watch(activeLyricIndex, (nextIndex) => {
+    observeActiveLine(nextIndex >= 0 ? (lyricLineRefs.value[nextIndex] ?? null) : null);
     if (nextIndex < 0 || isLyricScrolling.value) {
       return;
     }
@@ -411,6 +535,13 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     cancelCenterAttempts();
     lyricsSurfaceObserver?.disconnect();
     lyricsSurfaceObserver = null;
+    activeLineObserver?.disconnect();
+    activeLineObserver = null;
+    observedActiveElement = null;
+    if (activeLineCenterTimer !== null) {
+      window.clearTimeout(activeLineCenterTimer);
+      activeLineCenterTimer = null;
+    }
   });
 
   return {

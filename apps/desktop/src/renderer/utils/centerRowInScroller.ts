@@ -2,6 +2,29 @@ import { cancelSmoothScroll, smoothScrollTo } from './smoothScroll.js';
 
 export type CenterRowMode = 'instant' | 'smooth';
 
+export interface CenterRowResult {
+  /**
+   * 调用**当时**行几何中心与容器中心的像素差（正 = 行偏下）。
+   *
+   * 调用方据此决定后续修正是否必要：行高在 `font-size` 过渡期持续变化，
+   * 过渡结束后的偏差若只有一两像素，再滚一次只会让 `smoothScrollTo` 重启动画
+   * （速度归零再起步，视觉上"抖一下"），得不偿失。
+   */
+  offsetDelta: number;
+}
+
+/**
+ * 行几何中心与容器中心的像素差（正 = 行偏下）。**只测不滚**。
+ *
+ * `centerRowInScroller` 与"是否需要修正"的判定必须共用这一份公式，
+ * 否则量出来的偏差与滚过去的落点会因两份实现而错位。
+ */
+export const measureRowCenterDelta = (container: HTMLElement, row: HTMLElement): number => {
+  const containerRect = container.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  return rowRect.top + rowRect.height / 2 - (containerRect.top + container.clientHeight / 2);
+};
+
 /**
  * 把滚动容器里的某一行滚到容器垂直中心。
  *
@@ -22,17 +45,24 @@ export type CenterRowMode = 'instant' | 'smooth';
  */
 const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export const centerRowInScroller = (container: HTMLElement, row: HTMLElement, mode: CenterRowMode = 'smooth'): void => {
+export const centerRowInScroller = (
+  container: HTMLElement,
+  row: HTMLElement,
+  mode: CenterRowMode = 'smooth',
+  smoothDurationMs = 320
+): CenterRowResult => {
   const containerRect = container.getBoundingClientRect();
   const rowRect = row.getBoundingClientRect();
   const rowTopInContainer = rowRect.top - containerRect.top + container.scrollTop;
   const offsetTop = rowTopInContainer - (container.clientHeight - rowRect.height) / 2;
+  const offsetDelta = measureRowCenterDelta(container, row);
 
   if (mode === 'instant' || prefersReducedMotion) {
     cancelSmoothScroll(container);
     container.scrollTo({ top: Math.max(0, offsetTop), behavior: 'auto' });
-    return;
+    return { offsetDelta };
   }
 
-  smoothScrollTo(container, offsetTop);
+  smoothScrollTo(container, offsetTop, smoothDurationMs);
+  return { offsetDelta };
 };

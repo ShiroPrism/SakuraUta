@@ -1,0 +1,4 @@
+{"file": "docs/adr/0082-zh-ko-full-learning-and-lindera-v7.md", "reason": "Acceptance criteria and rejected alternatives to verify against"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Architecture gates and single-source-of-truth boundaries"}
+{"file": ".trellis/spec/frontend/token-learning-surface.md", "reason": "Updated four-language learning surface contract verification"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Required regression suites and build verification"}

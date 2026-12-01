@@ -1,0 +1,8 @@
+{"file": "CONTEXT.md", "reason": "Product positioning and domain glossary for four-language full learning surface and dictionary source language"}
+{"file": "docs/glossary.md", "reason": "Architecture and NLP/WordStats/Dictionary/Cache terminology"}
+{"file": "docs/adr/0082-zh-ko-full-learning-and-lindera-v7.md", "reason": "Primary architectural decision record for zh/ko full learning surface, Korean morphology, and Lindera v7.2.0"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "Cross-package architecture boundaries and check gates"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Renderer boundaries, API client, and playback/search context rules"}
+{"file": ".trellis/spec/frontend/token-learning-surface.md", "reason": "Existing learning surface contract to expand from ja/en to ja/en/zh/ko"}
+{"file": ".trellis/spec/frontend/ui-component-contract.md", "reason": "Shadcn-vue UI component reuse and semantic POS palette rules"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Verification matrix and required checks before merge"}

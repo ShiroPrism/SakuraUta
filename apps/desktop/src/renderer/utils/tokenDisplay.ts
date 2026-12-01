@@ -95,6 +95,48 @@ export function posCategoryChipClass(pos?: string | null): string {
   return POS_CATEGORY_CHIP_CLASS[posCategory(pos)];
 }
 
+const POS_CATEGORY_BAR_CLASS: Record<PosCategory, string> = {
+  noun: 'bg-[var(--ok-pos-noun)]',
+  verb: 'bg-[var(--ok-pos-verb)]',
+  adjective: 'bg-[var(--ok-pos-adjective)]',
+  modifier: 'bg-[var(--ok-pos-modifier)]',
+  function: 'bg-[var(--ok-pos-function)]',
+  other: 'bg-[var(--ok-pos-other)]'
+};
+
+const POS_CATEGORY_SOLID_CHIP_CLASS: Record<PosCategory, string> = {
+  noun: 'bg-[var(--ok-pos-noun)] text-[var(--ok-pos-solid-fg)]',
+  verb: 'bg-[var(--ok-pos-verb)] text-[var(--ok-pos-solid-fg)]',
+  adjective: 'bg-[var(--ok-pos-adjective)] text-[var(--ok-pos-solid-fg)]',
+  modifier: 'bg-[var(--ok-pos-modifier)] text-[var(--ok-pos-solid-fg)]',
+  function: 'bg-[var(--ok-pos-function)] text-[var(--ok-pos-solid-fg)]',
+  other: 'bg-[var(--ok-pos-other)] text-[var(--ok-pos-solid-fg)]'
+};
+
+const POS_CATEGORY_ACTIVE_SURFACE_CLASS: Record<PosCategory, string> = {
+  noun: 'bg-[color-mix(in_srgb,var(--ok-pos-noun)_14%,var(--ok-surface-2))]',
+  verb: 'bg-[color-mix(in_srgb,var(--ok-pos-verb)_14%,var(--ok-surface-2))]',
+  adjective: 'bg-[color-mix(in_srgb,var(--ok-pos-adjective)_14%,var(--ok-surface-2))]',
+  modifier: 'bg-[color-mix(in_srgb,var(--ok-pos-modifier)_14%,var(--ok-surface-2))]',
+  function: 'bg-[color-mix(in_srgb,var(--ok-pos-function)_14%,var(--ok-surface-2))]',
+  other: 'bg-[color-mix(in_srgb,var(--ok-pos-other)_14%,var(--ok-surface-2))]'
+};
+
+/** 段落分词行内词元的词性语义细横线类名。 */
+export function posCategoryBarClass(pos?: string | null): string {
+  return POS_CATEGORY_BAR_CLASS[posCategory(pos)];
+}
+
+/** 段落分词悬停/选中态的实心词性胶囊类名（配 --ok-pos-solid-fg 保明暗对比度）。 */
+export function posCategorySolidChipClass(pos?: string | null): string {
+  return POS_CATEGORY_SOLID_CHIP_CLASS[posCategory(pos)];
+}
+
+/** 段落分词悬停/选中态的词形浅底类名。 */
+export function posCategoryActiveSurfaceClass(pos?: string | null): string {
+  return POS_CATEGORY_ACTIVE_SURFACE_CLASS[posCategory(pos)];
+}
+
 /**
  * 当前句学习面是否显示辞書形行：只给实词类（名詞/動詞/形容詞系/修飾），
  * 且词典形确实不同于词形。助詞/助動詞/その他不显示，避免语法词噪声。

@@ -86,6 +86,8 @@
         :pinned-preview-line-time="previewPinnedLineTime"
         :focus-on-mount="focusDetailHeadingOnMount"
         :preview-disabled="selectedBlockPreviewRange === null"
+        :hide-source="hideSource"
+        :source-visually-hidden="sourceVisuallyHidden"
         @back="returnToOverview"
         @previous="navigateSelectedBlock(-1)"
         @next="navigateSelectedBlock(1)"
@@ -102,6 +104,7 @@ import type { GrammarSidecarResult } from '@okashi/core';
 import GrammarBlockDetailPanel from './GrammarBlockDetailPanel.vue';
 import GrammarBlockListPanel from './GrammarBlockListPanel.vue';
 import type { DisplayLyricLine } from '../types/lyrics.js';
+import type { ActiveGrammarDetailContext } from '../utils/paragraphTokenization.js';
 import { readGrammarPanelView, writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
 import {
   buildGrammarBlockSections,
@@ -110,6 +113,7 @@ import {
   getGrammarLinePreviewRange,
   grammarStatusMessage,
   grammarAlignmentMessage,
+  resolveGrammarDetailCurrentLineId,
   resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState
 } from '../utils/grammarPanel.js';
@@ -127,6 +131,8 @@ interface Props {
   pinnedPreviewLineTime: number | null;
   playSingleLine: (startSec: number, endSec: number | null, key: string) => void;
   stopShadowReading: () => void;
+  hideSource?: boolean;
+  sourceVisuallyHidden?: boolean;
 }
 
 interface GrammarBlockListPanelExpose {
@@ -136,6 +142,10 @@ interface GrammarBlockListPanelExpose {
 type GrammarView = 'overview' | 'detail';
 
 const props = defineProps<Props>();
+
+const emit = defineEmits<{
+  'detail-context-change': [context: ActiveGrammarDetailContext | null];
+}>();
 
 const GRAMMAR_BLOCK_PREVIEW_PREFIX = 'grammar-block:';
 const GRAMMAR_PREVIEW_PROBE_TIMEOUT_MS = 5_000;
@@ -162,7 +172,16 @@ const analysis = computed(() => (props.result?.status === 'ready' ? props.result
 const restoredView = readGrammarPanelView(analysisIdentity.value);
 const view = ref<GrammarView>(restoredView.view);
 const selectedBlockId = ref<string | null>(restoredView.blockId);
-const pendingRestorePlaybackSync = ref(restoredView.view === 'detail');
+if (restoredView.view === 'detail' && selectedBlockId.value === null && sections.value.length > 0) {
+  selectedBlockId.value =
+    resolvePlaybackFollowedBlockId(
+      activeSectionBlockIds.value,
+      null,
+      sections.value.map((entry) => entry.block.block.blockId)
+    ) ?? sections.value[0].block.block.blockId;
+}
+const lastViewedBlockId = ref<string | null>(selectedBlockId.value);
+const pendingRestorePlaybackSync = ref(restoredView.view === 'detail' && restoredView.blockId !== null);
 const focusDetailHeadingOnMount = ref(false);
 const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
 const pendingPreviewKey = ref<string | null>(null);
@@ -204,9 +223,10 @@ const pendingPreviewBlockId = computed(() => {
   return key?.startsWith(GRAMMAR_BLOCK_PREVIEW_PREFIX) ? key.slice(GRAMMAR_BLOCK_PREVIEW_PREFIX.length) : null;
 });
 const previewPinnedLineTime = computed(() => {
+  const targetBlockId = tokenizationTargetBlock.value?.block.blockId ?? null;
   if (
-    selectedBlockId.value === null ||
-    selectedBlockId.value !== lastPreviewedBlockId.value ||
+    targetBlockId === null ||
+    targetBlockId !== lastPreviewedBlockId.value ||
     previewingBlockId.value !== null ||
     pendingPreviewBlockId.value !== null
   ) {
@@ -214,6 +234,69 @@ const previewPinnedLineTime = computed(() => {
   }
   return props.pinnedPreviewLineTime;
 });
+
+const tokenizationTargetBlock = computed(() => {
+  if (view.value === 'detail' && selectedBlock.value) {
+    return selectedBlock.value;
+  }
+  const activeId = activeSectionBlockIds.value[0];
+  if (activeId) {
+    const activeSection = sections.value.find((entry) => entry.block.block.blockId === activeId);
+    if (activeSection) {
+      return activeSection.block;
+    }
+  }
+  if (lastViewedBlockId.value) {
+    const lastSection = sections.value.find((entry) => entry.block.block.blockId === lastViewedBlockId.value);
+    if (lastSection) {
+      return lastSection.block;
+    }
+  }
+  return sections.value[0]?.block ?? null;
+});
+
+const tokenizationTargetPreviewRange = computed(() =>
+  tokenizationTargetBlock.value
+    ? getGrammarBlockPreviewRange(tokenizationTargetBlock.value.block, {
+        sourceLines: tokenizationTargetBlock.value.sourceLines,
+        displayLines: props.displayLines
+      })
+    : null
+);
+
+const activeDetailContext = computed<ActiveGrammarDetailContext | null>(() => {
+  if (panelState.value !== 'ready' || !tokenizationTargetBlock.value) {
+    return null;
+  }
+  const targetBlock = tokenizationTargetBlock.value;
+  const blockId = targetBlock.block.blockId;
+  const isPreviewing = previewingBlockId.value === blockId;
+  const isPreviewPending = pendingPreviewBlockId.value === blockId;
+  const currentLineId = resolveGrammarDetailCurrentLineId({
+    block: targetBlock,
+    playbackCueSuppressed: previewingBlockId.value !== null,
+    isPreviewing,
+    isPreviewPending,
+    pendingLineId: lastPreviewedLineId.value,
+    shadowPlaybackTime: props.shadowPlaybackTime,
+    pinnedPreviewLineTime: previewPinnedLineTime.value
+  });
+  return {
+    block: targetBlock,
+    inDetailView: view.value === 'detail',
+    currentLineId,
+    previewDisabled: tokenizationTargetPreviewRange.value === null,
+    previewingLineId: isPreviewing || isPreviewPending ? lastPreviewedLineId.value : null
+  };
+});
+
+watch(
+  activeDetailContext,
+  (context) => {
+    emit('detail-context-change', context);
+  },
+  { immediate: true }
+);
 
 function grammarBlockPreviewKey(blockId: string): string {
   return `${GRAMMAR_BLOCK_PREVIEW_PREFIX}${blockId}`;
@@ -336,6 +419,7 @@ function resetToOverview() {
   pendingRestorePlaybackSync.value = false;
   view.value = 'overview';
   selectedBlockId.value = null;
+  lastViewedBlockId.value = null;
   focusDetailHeadingOnMount.value = false;
 }
 
@@ -478,9 +562,9 @@ watch([() => props.shadowPendingKey, () => props.shadowActiveKey], ([pendingKey,
 /**
  * 分析身份变化 = 换歌 / 换分析文件 / ready ↔ 非 ready。
  *
- * 有身份时按快照恢复（同一首歌重新进入详情页要从原处继续）；快照 miss 就是一级列表。
- * 结果被清空（identity=null）时只清面板内状态，**不覆盖快照** —— 否则关闭播放面板
- * 再打开就把刚离开的详情页冲掉了。
+ * 同曲恢复原详情与块；换曲保留「一级列表 / 详情」视图态，并在详情态落到目标曲目的第 1 段。
+ * 结果被清空（identity=null）时只清面板内状态，**不覆盖快照** —— 否则关闭播放面板或加载中
+ * 会把刚才的详情态冲掉。
  */
 function applyIdentityView(identity: string | null) {
   if (!identity) {
@@ -492,25 +576,52 @@ function applyIdentityView(identity: string | null) {
   lastPreviewedBlockId.value = null;
   lastPreviewedLineId.value = null;
   view.value = snapshot.view;
-  selectedBlockId.value = snapshot.blockId;
   focusDetailHeadingOnMount.value = false;
   if (snapshot.view === 'detail') {
-    if (sections.value.length > 0) {
-      pendingRestorePlaybackSync.value = false;
-      syncDetailToActivePlaybackBlock();
+    if (snapshot.blockId !== null) {
+      selectedBlockId.value = snapshot.blockId;
+      lastViewedBlockId.value = snapshot.blockId;
+      if (sections.value.length > 0) {
+        pendingRestorePlaybackSync.value = false;
+        syncDetailToActivePlaybackBlock();
+      } else {
+        pendingRestorePlaybackSync.value = true;
+      }
     } else {
-      pendingRestorePlaybackSync.value = true;
+      pendingRestorePlaybackSync.value = false;
+      const firstBlockId = sections.value[0]?.block.block.blockId ?? null;
+      selectedBlockId.value = firstBlockId;
+      lastViewedBlockId.value = firstBlockId;
     }
   } else {
+    selectedBlockId.value = null;
+    lastViewedBlockId.value = null;
     pendingRestorePlaybackSync.value = false;
   }
 }
 
+watch(selectedBlockId, (blockId) => {
+  if (blockId) {
+    lastViewedBlockId.value = blockId;
+  }
+});
+
 watch(analysisIdentity, applyIdentityView);
 watch(analysis, (nextAnalysis, previousAnalysis) => {
-  // 首次载入（previous=null）不重置：它正是"重新打开面板后分析到达"的恢复时机。
+  // 首次载入（previous=null）不重置；跨曲切换时若停留在详情态则直接切到目标曲目的第 1 段。
   if (previousAnalysis && nextAnalysis && nextAnalysis !== previousAnalysis) {
-    resetToOverview();
+    if (view.value === 'detail' && sections.value.length > 0) {
+      stopOwnedPreview();
+      lastPreviewedBlockId.value = null;
+      lastPreviewedLineId.value = null;
+      focusDetailHeadingOnMount.value = false;
+      pendingRestorePlaybackSync.value = false;
+      const firstBlockId = sections.value[0].block.block.blockId;
+      selectedBlockId.value = firstBlockId;
+      lastViewedBlockId.value = firstBlockId;
+    } else {
+      resetToOverview();
+    }
   }
 });
 watch(panelState, (nextState) => {
@@ -518,28 +629,65 @@ watch(panelState, (nextState) => {
     resetToOverview();
   }
 });
+watch(panelState, (nextState, previousState) => {
+  if (nextState === 'ready' && previousState !== 'ready') {
+    applyIdentityView(analysisIdentity.value);
+  }
+});
 
-// 浏览位置落快照：无身份（结果被清空 / 尚未就绪）时不写，保留上一次详情的快照。
+// 浏览位置落快照：无身份或非 ready（结果被清空 / 加载中）时不写，保留上一次详情态快照。
 watch([view, selectedBlockId, analysisIdentity], () => {
   const identity = analysisIdentity.value;
-  if (!identity) {
+  if (!identity || panelState.value !== 'ready') {
     return;
   }
   writeGrammarPanelView(identity, view.value, selectedBlockId.value);
 });
 
-// 恢复的块 id 在当前分析里不存在（分析内容变了但哈希未变等异常）→ 回一级列表，避免空详情。
+// 恢复的块 id 在当前分析里不存在时，在详情态回落第 1 段，避免空详情。
 watch(
   [sections, selectedBlock],
   () => {
     if (sections.value.length > 0 && view.value === 'detail' && !selectedBlock.value) {
-      resetToOverview();
+      selectedBlockId.value = sections.value[0].block.block.blockId;
     }
   },
   { immediate: true }
 );
 
 onBeforeUnmount(stopOwnedPreview);
+onBeforeUnmount(() => {
+  emit('detail-context-change', null);
+});
+
+function openActiveBlockDetail(): boolean {
+  if (sections.value.length === 0) {
+    return false;
+  }
+  const sectionIds = sections.value.map((entry) => entry.block.block.blockId);
+  const targetBlockId =
+    resolvePlaybackFollowedBlockId(activeSectionBlockIds.value, lastViewedBlockId.value, sectionIds) ??
+    lastViewedBlockId.value ??
+    sections.value[0].block.block.blockId;
+  stopOwnedPreview();
+  lastPreviewedLineId.value = null;
+  pendingRestorePlaybackSync.value = false;
+  focusDetailHeadingOnMount.value = false;
+  selectedBlockId.value = targetBlockId;
+  view.value = 'detail';
+  return true;
+}
+
+defineExpose({
+  playLine: (lineId: string) => {
+    const targetBlockId = tokenizationTargetBlock.value?.block.blockId;
+    if (!targetBlockId) {
+      return;
+    }
+    playBlockLine(targetBlockId, lineId);
+  },
+  openActiveBlockDetail
+});
 </script>
 
 <style scoped>

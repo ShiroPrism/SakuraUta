@@ -2,10 +2,90 @@
   <div class="flex min-h-0 flex-1 flex-col">
     <!-- 工具条：**必须恒在**（排在状态分支链之前）—— 否则把「当前行卡片」关掉、又恰好进了
          空态/错误态，就再也点不回来了（R5.5）。
-         形态是**居中文本控件**（无边框、无底色、非 pill，R5.1）；
-         状态三重线索 = 文案 + 箭头方向 + aria-expanded（R5.6，不靠颜色表达）。 -->
-    <div class="flex flex-none items-center justify-center pb-2">
+         左侧「单行 / 段落」切换常驻显示，无可用段落解析时「段落」按钮置灰禁用；
+         右侧按当前视图展示「隐藏原句 / 查看原句」或独立的「翻译 / 罗马音」开关。 -->
+    <div
+      class="flex flex-none min-h-[48px] items-center justify-between gap-2 border-b border-[var(--ok-divider)] px-4 py-2"
+    >
+      <div
+        ref="viewToggleRef"
+        role="tablist"
+        aria-label="分词视图切换"
+        class="relative inline-flex items-center rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-0.5"
+      >
+        <span
+          v-show="viewToggleIndicator.ready.value"
+          aria-hidden="true"
+          data-tab-indicator="token-view"
+          class="token-view-indicator pointer-events-none absolute top-0 left-0 rounded-md bg-[var(--ok-chip-active-bg)]"
+          :class="viewToggleIndicator.animated.value ? 'token-view-indicator--animated' : ''"
+          :style="viewToggleIndicator.style.value"
+        ></span>
+        <button
+          type="button"
+          role="tab"
+          data-tab-key="line"
+          :aria-selected="activeToggleMode === 'line'"
+          class="relative z-10 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          :class="
+            activeToggleMode === 'line'
+              ? ['text-[var(--ok-brand-text)]', viewToggleIndicator.ready.value ? '' : 'bg-[var(--ok-chip-active-bg)]']
+              : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
+          "
+          @click="requestViewMode('line')"
+        >
+          单行
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-tab-key="paragraph"
+          :disabled="!canSwitchToParagraph"
+          :title="!canSwitchToParagraph ? '当前歌曲暂无段落解析' : undefined"
+          :aria-selected="activeToggleMode === 'paragraph'"
+          class="relative z-10 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45"
+          :class="
+            activeToggleMode === 'paragraph'
+              ? ['text-[var(--ok-brand-text)]', viewToggleIndicator.ready.value ? '' : 'bg-[var(--ok-chip-active-bg)]']
+              : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
+          "
+          @click="requestViewMode('paragraph')"
+        >
+          段落
+        </button>
+      </div>
+
+      <div v-if="viewMode === 'paragraph' && canSwitchToParagraph" class="flex items-center gap-1.5">
+        <button
+          type="button"
+          :aria-pressed="showParagraphTranslation"
+          class="cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          :class="
+            showParagraphTranslation
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          @click="toggleParagraphTranslation"
+        >
+          翻译
+        </button>
+        <button
+          type="button"
+          :aria-pressed="showParagraphRomaji"
+          class="cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          :class="
+            showParagraphRomaji
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          @click="toggleParagraphRomaji"
+        >
+          罗马音
+        </button>
+      </div>
+
       <button
+        v-else
         type="button"
         class="inline-flex cursor-pointer items-center gap-1 text-xs text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:text-[var(--ok-brand-text)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
         :aria-expanded="showSentenceBox"
@@ -22,122 +102,146 @@
       </button>
     </div>
 
-    <!-- 词典未安装：非阻塞提示（不是启动引导，也不挡住播放/原句）；设置页是下载入口。 -->
+    <ParagraphTokenizationView
+      v-if="viewMode === 'paragraph' && canSwitchToParagraph"
+      :song-id="songId"
+      :lines="paragraphLines"
+      :is-loading="isParagraphLoading"
+      :furigana-enabled="furiganaEnabled"
+      :show-translation="showParagraphTranslation"
+      :show-romaji="showParagraphRomaji"
+      :preview-disabled="paragraphPreviewDisabled"
+      :previewing-line-id="paragraphPreviewingLineId"
+      :active-token-key="isWordPopupVisible ? activeParagraphTokenKey : null"
+      :pause-auto-scroll="isWordPopupVisible"
+      :is-flight-hidden="isParagraphLinesHidden"
+      @select-token="openParagraphTokenPopup"
+      @play-line="playParagraphLine"
+    />
+
     <div
-      v-if="missingJaDictionary"
-      class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-      role="status"
+      v-else
+      data-token-line-view
+      class="flex min-h-0 flex-1 flex-col px-4 pt-2 pb-4"
+      :class="isLineViewHidden ? 'opacity-0' : ''"
     >
-      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-      <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-        未安装日语分词词典，分词 / 注音不可用；请到「设置 → 分词词典」下载。
-      </p>
-    </div>
+      <!-- 词典未安装：非阻塞提示（不是启动引导，也不挡住播放/原句）；设置页是下载入口。 -->
+      <div
+        v-if="missingJaDictionary"
+        class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
+        role="status"
+      >
+        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
+        <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+          未安装日语分词词典，分词 / 注音不可用；请到「设置 → 分词词典」下载。
+        </p>
+      </div>
 
-    <!-- 中韩歌曲：词典只服务词汇搜索，学习面不展示分词（ADR-0057）。 -->
-    <div
-      v-if="nonLearningLanguage"
-      class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-      role="status"
-    >
-      <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-      <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-        该语言仅支持词汇搜索，暂不支持学习功能。
-      </p>
-    </div>
+      <!-- 中韩歌曲：词典只服务词汇搜索，学习面不展示分词（ADR-0057）。 -->
+      <div
+        v-if="nonLearningLanguage"
+        class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
+        role="status"
+      >
+        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
+        <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
+          该语言仅支持词汇搜索，暂不支持学习功能。
+        </p>
+      </div>
 
-    <!-- Loading state -->
-    <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
-      <span class="text-sm">加载分词中...</span>
-    </div>
+      <!-- Loading state -->
+      <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
+        <span class="text-sm">加载分词中...</span>
+      </div>
 
-    <!-- Error state -->
-    <div v-else-if="tokensError" class="flex flex-1 items-center justify-center text-[var(--ok-danger)]">
-      <span class="text-sm">{{ tokensError }}</span>
-    </div>
+      <!-- Error state -->
+      <div v-else-if="tokensError" class="flex flex-1 items-center justify-center text-[var(--ok-danger)]">
+        <span class="text-sm">{{ tokensError }}</span>
+      </div>
 
-    <!-- Empty state: no song / loading / no lyrics / waiting for line / no tokens for current line -->
-    <div v-else-if="!lineTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]">
-      <span class="text-sm">{{ emptyMessage }}</span>
-    </div>
+      <!-- Empty state: no song / loading / no lyrics / waiting for line / no tokens for current line -->
+      <div v-else-if="!lineTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]">
+        <span class="text-sm">{{ emptyMessage }}</span>
+      </div>
 
-    <!-- Content -->
-    <div v-else class="ok-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
-      <!-- 「当前行卡片」（原句 + 句级罗马音 + 译文整块）受顶部文本控件控制；
+      <!-- Content -->
+      <div v-else class="ok-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+        <!-- 「当前行卡片」（原句 + 句级罗马音 + 译文整块）受顶部文本控件控制；
            ⚠️ 保持挂载 + 类切换折叠（design.md D9）：`v-if` 卸载后没有可过渡的元素，
            `v-show` 的 `display: none` 同样没有中间态，所以收起态只用 class 表达（R5.8）。
            卡片内无交互元素，故 `aria-hidden` 不会造成「隐藏但仍可 Tab」。
            token 网格是它的独立兄弟节点，不受影响（R5.4）。 -->
-      <div class="ok-sentence-collapse" :class="{ 'is-collapsed': !showSentenceBox }" :aria-hidden="!showSentenceBox">
-        <div class="ok-sentence-collapse-inner">
-          <div
-            id="ok-token-sentence-card"
-            class="relative mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5"
-          >
-            <!-- 整句朗读（TTS）：合成文本 = 歌词原文整行；key 按 歌曲+行时间 稳定。
-                 引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
-            <button
-              v-if="lineLanguage"
-              class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
-              :disabled="lineSpeakDisabled"
-              :title="lineSpeakTitle"
-              :aria-label="lineSpeakTitle"
-              @click="onSpeakLine"
-            >
-              <LoaderCircle v-if="isLineSynthesizing" class="h-4 w-4 animate-spin" />
-              <Square v-else-if="isLineSpeaking" class="h-3.5 w-3.5" />
-              <Volume2 v-else class="h-4 w-4" />
-            </button>
-
-            <!-- Raw text with ruby - Larger and more prominent -->
+        <div class="ok-sentence-collapse" :class="{ 'is-collapsed': !showSentenceBox }" :aria-hidden="!showSentenceBox">
+          <div class="ok-sentence-collapse-inner">
             <div
-              class="pr-9 text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
-              v-html="lineTokens.rubyText || lineTokens.rawText"
-            ></div>
+              id="ok-token-sentence-card"
+              class="relative mb-5 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-5"
+            >
+              <!-- 整句朗读（TTS）：合成文本 = 歌词原文整行；key 按 歌曲+行时间 稳定。
+                 引擎离线置灰 + tooltip 引导到设置页；同一 key 再点 = 停止。 -->
+              <button
+                v-if="lineLanguage"
+                class="absolute right-3 top-3 grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)]"
+                :disabled="lineSpeakDisabled"
+                :title="lineSpeakTitle"
+                :aria-label="lineSpeakTitle"
+                @click="onSpeakLine"
+              >
+                <LoaderCircle v-if="isLineSynthesizing" class="h-4 w-4 animate-spin" />
+                <Square v-else-if="isLineSpeaking" class="h-3.5 w-3.5" />
+                <Volume2 v-else class="h-4 w-4" />
+              </button>
 
-            <!-- Romaji - Slightly larger -->
-            <div v-if="lineTokens.romajiText" class="font-light tracking-wider text-[var(--ok-text-secondary)]">
-              {{ lineTokens.romajiText }}
-            </div>
+              <!-- Raw text with ruby - Larger and more prominent -->
+              <div
+                class="pr-9 text-2xl font-semibold leading-relaxed tracking-wide text-[var(--ok-text-primary)] furigana-line"
+                v-html="lineTokens.rubyText || lineTokens.rawText"
+              ></div>
 
-            <!-- Translation - More visible -->
-            <div v-if="lineTokens.translationText" class="mt-1 text-[var(--ok-text-secondary)]">
-              {{ lineTokens.translationText }}
+              <!-- Romaji - Slightly larger -->
+              <div v-if="lineTokens.romajiText" class="font-light tracking-wider text-[var(--ok-text-secondary)]">
+                {{ lineTokens.romajiText }}
+              </div>
+
+              <!-- Translation - More visible -->
+              <div v-if="lineTokens.translationText" class="mt-1 text-[var(--ok-text-secondary)]">
+                {{ lineTokens.translationText }}
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Token cards grid -->
-      <div v-if="!nonLearningLanguage" class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
-        <button
-          v-for="(token, index) in displayableTokens"
-          :key="`${token.surface}-${index}`"
-          class="group flex cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
-          :class="hasAnyReading ? 'min-h-[96px]' : ''"
-          :title="tokenTitle(token)"
-          @click="(e) => openTokenPopup(token, e)"
-        >
-          <!-- Reading (hiragana) -->
-          <div v-if="hasAnyReading" class="mb-0.5 h-4 text-xs text-[var(--ok-token-reading)]">
-            {{ token.reading || '' }}
-          </div>
-
-          <!-- Surface + 辞書形（仅实词类活用词；同形词/助词不显示） -->
-          <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-            <span class="text-xl font-semibold text-[var(--ok-text-primary)]">{{ token.surface }}</span>
-            <span v-if="showBaseForm(token)" class="min-w-0 break-words text-xs text-[var(--ok-text-secondary)]">
-              <span class="text-[var(--ok-text-muted)]">→</span> {{ token.base }}
-            </span>
-          </div>
-
-          <!-- POS 徽标：mt-auto 底部对齐；pt-1.5 保证与内容约 10px -->
-          <div v-if="token.pos" :class="hasAnyReading ? 'mt-auto pt-1.5' : 'mt-2'">
-            <div class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(token.pos)">
-              {{ token.pos }}
+        <!-- Token cards grid -->
+        <div v-if="!nonLearningLanguage" class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
+          <button
+            v-for="(token, index) in displayableTokens"
+            :key="`${token.surface}-${index}`"
+            class="group flex cursor-pointer flex-col rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-left transition-colors duration-200 hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-surface-3)]"
+            :class="hasAnyReading ? 'min-h-[96px]' : ''"
+            :title="tokenTitle(token)"
+            @click="(e) => openTokenPopup(token, e)"
+          >
+            <!-- Reading (hiragana) -->
+            <div v-if="hasAnyReading" class="mb-0.5 h-4 text-xs text-[var(--ok-token-reading)]">
+              {{ token.reading || '' }}
             </div>
-          </div>
-        </button>
+
+            <!-- Surface + 辞書形（仅实词类活用词；同形词/助词不显示） -->
+            <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              <span class="text-xl font-semibold text-[var(--ok-text-primary)]">{{ token.surface }}</span>
+              <span v-if="showBaseForm(token)" class="min-w-0 break-words text-xs text-[var(--ok-text-secondary)]">
+                <span class="text-[var(--ok-text-muted)]">→</span> {{ token.base }}
+              </span>
+            </div>
+
+            <!-- POS 徽标：mt-auto 底部对齐；pt-1.5 保证与内容约 10px -->
+            <div v-if="token.pos" :class="hasAnyReading ? 'mt-auto pt-1.5' : 'mt-2'">
+              <div class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(token.pos)">
+                {{ token.pos }}
+              </div>
+            </div>
+          </button>
+        </div>
       </div>
     </div>
 
@@ -156,7 +260,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
@@ -169,8 +273,11 @@ import {
 } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
+import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { TokenizationEmptyState } from '../types/ui.js';
+import type { ParagraphTokenLine, TokenizationViewMode } from '../utils/paragraphTokenization.js';
+import ParagraphTokenizationView from './ParagraphTokenizationView.vue';
 import WordDetailPopup from './WordDetailPopup.vue';
 
 interface Point {
@@ -179,6 +286,7 @@ interface Point {
 }
 
 interface Props {
+  songId: string;
   lineTokens: LineTokensResponse | null;
   isLoadingTokens: boolean;
   tokensError: string;
@@ -186,6 +294,22 @@ interface Props {
   /** 顶部文本控件控制的「当前行卡片」整块显隐（音频/视频共用同一个偏好，R5.3）。 */
   showSentenceBox: boolean;
   toggleSentenceBox: () => void;
+  viewMode: TokenizationViewMode;
+  activeTabMode?: TokenizationViewMode;
+  canSwitchToParagraph: boolean;
+  paragraphLines: ParagraphTokenLine[];
+  isParagraphLoading: boolean;
+  furiganaEnabled: boolean;
+  showParagraphTranslation: boolean;
+  showParagraphRomaji: boolean;
+  paragraphPreviewDisabled: boolean;
+  paragraphPreviewingLineId: string | null;
+  isParagraphLinesHidden?: boolean;
+  isLineViewHidden?: boolean;
+  requestViewMode: (mode: TokenizationViewMode) => void;
+  toggleParagraphTranslation: () => void;
+  toggleParagraphRomaji: () => void;
+  playParagraphLine: (lineId: string) => void;
   selectedToken: TokenDetail | null;
   wordDetail: WordDetailResponse | null;
   isLoadingWordDetail: boolean;
@@ -198,6 +322,32 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const viewToggleRef = ref<HTMLElement | null>(null);
+const activeToggleMode = computed(() => props.activeTabMode ?? props.viewMode);
+const viewToggleIndicator = useSlidingTabIndicator({
+  containerRef: viewToggleRef,
+  activeKey: () => activeToggleMode.value,
+  isReducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+});
+
+const activeParagraphTokenKey = ref<string | null>(null);
+
+watch(
+  () => props.isWordPopupVisible,
+  (visible) => {
+    if (!visible) {
+      activeParagraphTokenKey.value = null;
+    }
+  }
+);
+
+watch(
+  () => props.songId,
+  () => {
+    activeParagraphTokenKey.value = null;
+  }
+);
 
 const TOKENIZATION_EMPTY_MESSAGES: Record<TokenizationEmptyState, string> = {
   'no-song': '播放歌曲后显示当前歌词分词',
@@ -218,6 +368,14 @@ const openTokenPopup = (token: TokenDetail, event: MouseEvent) => {
     return;
   }
   props.openWordPopup(token, event, { songId: props.lineTokens.songId, lineTime: props.lineTokens.time });
+};
+
+const openParagraphTokenPopup = (token: TokenDetail, line: ParagraphTokenLine, tokenKey: string, event: MouseEvent) => {
+  if (!props.songId) {
+    return;
+  }
+  activeParagraphTokenKey.value = tokenKey;
+  props.openWordPopup(token, event, { songId: props.songId, lineTime: line.time });
 };
 
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
@@ -340,5 +498,17 @@ onUnmounted(() => {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
+}
+
+.token-view-indicator--animated {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token-view-indicator--animated {
+    transition: none;
+  }
 }
 </style>

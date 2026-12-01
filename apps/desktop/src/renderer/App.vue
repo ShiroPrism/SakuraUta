@@ -142,6 +142,9 @@
       :show-lyric-translation="showLyricTranslation"
       :show-lyric-romaji="showLyricRomaji"
       :show-token-sentence-box="showTokenSentenceBox"
+      :playing-song-id="playingSongId"
+      :show-paragraph-token-translation="showParagraphTokenTranslation"
+      :show-paragraph-token-romaji="showParagraphTokenRomaji"
       :show-metadata-translation="showMetadataTranslation"
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
@@ -180,6 +183,8 @@
       :toggle-lyric-translation="toggleLyricTranslation"
       :toggle-lyric-romaji="toggleLyricRomaji"
       :toggle-token-sentence-box="toggleTokenSentenceBox"
+      :toggle-paragraph-token-translation="toggleParagraphTokenTranslation"
+      :toggle-paragraph-token-romaji="toggleParagraphTokenRomaji"
       :toggle-metadata-translation="toggleMetadataTranslation"
       :toggle-metadata-romaji="toggleMetadataRomaji"
       :toggle-metadata-timeline="toggleMetadataTimeline"
@@ -939,6 +944,8 @@ const prefs = useUiPreferences({
   showLyricRomaji: lyrics.showLyricRomaji,
   showSubtitleTranslation: lyrics.showSubtitleTranslation,
   showTokenSentenceBox: lyrics.showTokenSentenceBox,
+  showParagraphTokenTranslation: lyrics.showParagraphTokenTranslation,
+  showParagraphTokenRomaji: lyrics.showParagraphTokenRomaji,
   lyricPanelMode: lyrics.lyricPanelMode,
   showMetadataTranslation: lyrics.showMetadataTranslation,
   showMetadataRomaji: lyrics.showMetadataRomaji,
@@ -1084,6 +1091,7 @@ const isQueueTabActive = computed(() => isNowPlayingOpen.value && nowPlayingLeft
 // 统一后的口径见 §2.5 的 playerTitle / playerArtist / playerCoverUrl。
 const {
   audioPlayer,
+  playingSongId,
   activeAudioUrl,
   currentPlayTime,
   isPlaying,
@@ -1116,6 +1124,8 @@ const {
   showLyricTranslation,
   showLyricRomaji,
   showTokenSentenceBox,
+  showParagraphTokenTranslation,
+  showParagraphTokenRomaji,
   lyricPanelMode,
   showMetadataTranslation,
   showMetadataRomaji,
@@ -1130,6 +1140,8 @@ const {
   toggleLyricTranslation,
   toggleLyricRomaji,
   toggleTokenSentenceBox,
+  toggleParagraphTokenTranslation,
+  toggleParagraphTokenRomaji,
   toggleMetadataTranslation,
   toggleMetadataRomaji,
   toggleMetadataTimeline,
@@ -1342,6 +1354,7 @@ body {
   --ok-pos-modifier: #e39ad0;
   --ok-pos-function: #f5c04a;
   --ok-pos-other: #9a9aa3;
+  --ok-pos-solid-fg: #111113;
   --ok-scrollbar-thumb: rgba(161, 161, 170, 0.3);
   --ok-scrollbar-thumb-hover: rgba(161, 161, 170, 0.48);
   --ok-scrollbar-track: rgba(244, 244, 245, 0.05);
@@ -1384,6 +1397,7 @@ html[data-theme='light'] {
   --ok-pos-modifier: #8e3a6d;
   --ok-pos-function: #8a5a00;
   --ok-pos-other: #5f5f69;
+  --ok-pos-solid-fg: #ffffff;
 
   --ok-chip-hover: rgba(24, 24, 27, 0.05);
   --ok-control-bg: rgba(24, 24, 27, 0.04);

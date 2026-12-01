@@ -24,14 +24,26 @@
         <div
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
-          <div class="np-tabs flex border-b border-[var(--ok-border)] p-2">
+          <div ref="leftTabsRef" class="np-tabs relative flex border-b border-[var(--ok-border)] p-2">
+            <span
+              v-show="leftTabIndicator.ready.value"
+              aria-hidden="true"
+              data-tab-indicator="left"
+              class="np-tab-indicator pointer-events-none absolute top-0 left-0 rounded-xl bg-[var(--ok-chip-active-bg)]"
+              :class="leftTabIndicator.animated.value ? 'np-tab-indicator--animated' : ''"
+              :style="leftTabIndicator.style.value"
+            ></span>
             <button
               v-for="tab in LEFT_TABS"
               :key="tab.id"
-              class="flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition"
+              :data-tab-key="tab.id"
+              class="relative z-10 flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition-colors"
               :class="
                 leftTab === tab.id
-                  ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                  ? [
+                      'text-[var(--ok-text-primary)]',
+                      leftTabIndicator.ready.value ? '' : 'bg-[var(--ok-chip-active-bg)]'
+                    ]
                   : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
               "
               @click="$emit('update:leftTab', tab.id)"
@@ -39,7 +51,7 @@
               {{ tab.label }}
             </button>
           </div>
-          <div class="flex min-h-0 flex-1 flex-col p-4">
+          <div class="flex min-h-0 flex-1 flex-col" :class="leftTab === 'tokenization' ? '' : 'p-4'">
             <PlaybackQueueList
               v-if="leftTab === 'queue'"
               :queue="playbackQueue"
@@ -59,12 +71,29 @@
             />
             <TokenizationPanel
               v-else
+              :song-id="playingSongId"
               :empty-state="tokenizationEmptyState"
               :line-tokens="lineTokens"
               :is-loading-tokens="isLoadingTokens"
               :tokens-error="tokensError"
               :show-sentence-box="showTokenSentenceBox"
               :toggle-sentence-box="toggleTokenSentenceBox"
+              :view-mode="effectiveTokenViewMode"
+              :active-tab-mode="displayedTokenViewMode"
+              :can-switch-to-paragraph="canSwitchToParagraph"
+              :paragraph-lines="paragraphLines"
+              :is-paragraph-loading="isLyricsMetadataLoading"
+              :furigana-enabled="furiganaEnabled"
+              :show-paragraph-translation="showParagraphTokenTranslation"
+              :show-paragraph-romaji="showParagraphTokenRomaji"
+              :paragraph-preview-disabled="activeGrammarDetail?.previewDisabled ?? true"
+              :paragraph-previewing-line-id="activeGrammarDetail?.previewingLineId ?? null"
+              :is-paragraph-lines-hidden="paragraphLinesHiddenForFlight"
+              :is-line-view-hidden="lineViewHiddenForFlight"
+              :request-view-mode="requestTokenViewMode"
+              :toggle-paragraph-translation="toggleParagraphTokenTranslation"
+              :toggle-paragraph-romaji="toggleParagraphTokenRomaji"
+              :play-paragraph-line="playParagraphLine"
               :selected-token="selectedToken"
               :word-detail="wordDetail"
               :is-loading-word-detail="isLoadingWordDetail"
@@ -93,14 +122,26 @@
           v-else
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
-          <div class="np-tabs flex border-b border-[var(--ok-border)] p-2">
+          <div ref="rightTabsRef" class="np-tabs relative flex border-b border-[var(--ok-border)] p-2">
+            <span
+              v-show="rightTabIndicator.ready.value"
+              aria-hidden="true"
+              data-tab-indicator="right"
+              class="np-tab-indicator pointer-events-none absolute top-0 left-0 rounded-xl bg-[var(--ok-chip-active-bg)]"
+              :class="rightTabIndicator.animated.value ? 'np-tab-indicator--animated' : ''"
+              :style="rightTabIndicator.style.value"
+            ></span>
             <button
               v-for="tab in rightTabs"
               :key="tab.id"
-              class="flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition"
+              :data-tab-key="tab.id"
+              class="relative z-10 flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition-colors"
               :class="
                 rightTab === tab.id
-                  ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+                  ? [
+                      'text-[var(--ok-text-primary)]',
+                      rightTabIndicator.ready.value ? '' : 'bg-[var(--ok-chip-active-bg)]'
+                    ]
                   : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-chip-hover)] hover:text-[var(--ok-text-primary)]'
               "
               @click="requestRightTab(tab.id)"
@@ -178,6 +219,7 @@
             />
             <GrammarSidecarPanel
               v-if="rightTab === 'grammar'"
+              ref="grammarPanelRef"
               class="min-h-0 flex-1"
               :result="grammarResult"
               :display-lines="displayedSongLines"
@@ -191,6 +233,9 @@
               :pinned-preview-line-time="tokenizationPinnedLineTime"
               :play-single-line="playSingleLine"
               :stop-shadow-reading="stopShadowReading"
+              :hide-source="hideGrammarSource"
+              :source-visually-hidden="grammarSourceVisuallyHidden"
+              @detail-context-change="onGrammarDetailContextChange"
             />
           </div>
         </div>
@@ -205,12 +250,14 @@
           {{ grammarError }}
         </p>
       </div>
+
+      <div ref="flightLayerRef" class="pointer-events-none fixed inset-0 z-50 overflow-hidden" aria-hidden="true"></div>
     </div>
   </Teleport>
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
+import { computed, nextTick, ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
 import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
 import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
@@ -226,6 +273,15 @@ import type { LyricPanelMode } from '../composables/useLyricsDisplay.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { MediaBadgeKind, NowPlayingLeftTab, TokenizationEmptyState, VideoPanelBinding } from '../types/ui.js';
 import { isGrammarPanelEntryVisible, shouldResetGrammarTab } from '../utils/grammarPanel.js';
+import {
+  buildParagraphTokenLines,
+  resolveEffectiveTokenizationView,
+  type ActiveGrammarDetailContext,
+  type TokenizationViewMode
+} from '../utils/paragraphTokenization.js';
+import { useParagraphFlightTransition } from '../composables/useParagraphFlightTransition.js';
+import { writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
+import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
 import { useTimelineEditGuard } from '../composables/useTimelineEditGuard.js';
 
 interface Point {
@@ -315,6 +371,9 @@ interface Props {
    * 单独再声明两个 props 会是没人用的死 API 面。
    */
   showTokenSentenceBox: boolean;
+  playingSongId: string;
+  showParagraphTokenTranslation: boolean;
+  showParagraphTokenRomaji: boolean;
   showMetadataTranslation: boolean;
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
@@ -354,6 +413,8 @@ interface Props {
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
   toggleTokenSentenceBox: () => void;
+  toggleParagraphTokenTranslation: () => void;
+  toggleParagraphTokenRomaji: () => void;
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
@@ -467,6 +528,220 @@ const cssMs = (ms: number) => `${Math.max(ms, 0.01)}ms`;
 const rendered = ref(props.visible);
 const leaving = ref(false);
 const panelRootRef = ref<HTMLElement | null>(null);
+const flightLayerRef = ref<HTMLElement | null>(null);
+const leftTabsRef = ref<HTMLElement | null>(null);
+const rightTabsRef = ref<HTMLElement | null>(null);
+const grammarPanelRef = ref<{
+  playLine: (lineId: string) => void;
+  openActiveBlockDetail: () => boolean;
+} | null>(null);
+
+const leftTabIndicator = useSlidingTabIndicator({
+  containerRef: leftTabsRef,
+  activeKey: () => props.leftTab,
+  isReducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+});
+
+const rightTabIndicator = useSlidingTabIndicator({
+  containerRef: rightTabsRef,
+  activeKey: () => rightTab.value,
+  deps: () => [rightTabs.value.map((tab) => tab.id).join('|'), props.currentMediaIsVideo],
+  isReducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+});
+
+const activeGrammarDetail = ref<ActiveGrammarDetailContext | null>(null);
+const requestedTokenViewMode = ref<TokenizationViewMode>('line');
+const pendingTokenViewMode = ref<TokenizationViewMode | null>(null);
+const TAB_SLIDE_BEFORE_FLIGHT_MS = 120;
+let paragraphSwitchToken = 0;
+let isPreparingParagraphSwitch = false;
+
+const canSwitchToParagraph = computed(() => !props.currentMediaIsVideo && props.grammarResult?.status === 'ready');
+const isGrammarTabReady = computed(
+  () => !props.currentMediaIsVideo && rightTab.value === 'grammar' && activeGrammarDetail.value !== null
+);
+const isGrammarDetailView = computed(() => isGrammarTabReady.value && activeGrammarDetail.value?.inDetailView === true);
+
+const effectiveTokenViewState = computed(() =>
+  resolveEffectiveTokenizationView({
+    requestedView: requestedTokenViewMode.value,
+    isGrammarReady: isGrammarTabReady.value,
+    isGrammarDetailView: isGrammarDetailView.value,
+    leftTab: props.leftTab
+  })
+);
+const effectiveTokenViewMode = computed(() => effectiveTokenViewState.value.effectiveView);
+const displayedTokenViewMode = computed(() => pendingTokenViewMode.value ?? effectiveTokenViewMode.value);
+const hideGrammarSource = computed(() => effectiveTokenViewState.value.hideGrammarSource);
+
+const paragraphLines = computed(() => {
+  if (!activeGrammarDetail.value) {
+    return [];
+  }
+  return buildParagraphTokenLines(
+    activeGrammarDetail.value.block,
+    props.lyricsMetadata?.entries ?? [],
+    activeGrammarDetail.value.currentLineId
+  );
+});
+
+const {
+  paragraphLinesHiddenForFlight,
+  grammarSourceVisuallyHidden,
+  lineViewHiddenForFlight,
+  flyLineToParagraph,
+  flyParagraphToLine,
+  cancelActiveFlight
+} = useParagraphFlightTransition({
+  panelRootRef,
+  flightLayerRef,
+  isReducedMotion: () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
+});
+
+const onGrammarDetailContextChange = (context: ActiveGrammarDetailContext | null): void => {
+  activeGrammarDetail.value = context;
+};
+
+const cancelParagraphSwitch = (): void => {
+  paragraphSwitchToken += 1;
+  isPreparingParagraphSwitch = false;
+  pendingTokenViewMode.value = null;
+  cancelActiveFlight();
+};
+
+const requestTokenViewMode = async (targetMode: TokenizationViewMode): Promise<void> => {
+  if (targetMode === 'line') {
+    if (effectiveTokenViewMode.value === 'line' && pendingTokenViewMode.value === null) {
+      cancelParagraphSwitch();
+      requestedTokenViewMode.value = 'line';
+      return;
+    }
+    const switchToken = ++paragraphSwitchToken;
+    pendingTokenViewMode.value = 'line';
+    await flyParagraphToLine(() => {
+      if (switchToken !== paragraphSwitchToken) {
+        return;
+      }
+      pendingTokenViewMode.value = null;
+      requestedTokenViewMode.value = 'line';
+    });
+    if (switchToken === paragraphSwitchToken) {
+      pendingTokenViewMode.value = null;
+    }
+    return;
+  }
+
+  if (!canSwitchToParagraph.value || props.leftTab !== 'tokenization') {
+    cancelParagraphSwitch();
+    requestedTokenViewMode.value = 'line';
+    return;
+  }
+  if (effectiveTokenViewMode.value === 'paragraph' && pendingTokenViewMode.value === null) {
+    return;
+  }
+
+  if (rightTab.value !== 'grammar' && !(await timelineEditGuard.confirmLeave())) {
+    return;
+  }
+
+  const switchToken = ++paragraphSwitchToken;
+  pendingTokenViewMode.value = 'paragraph';
+
+  if (rightTab.value !== 'grammar') {
+    isPreparingParagraphSwitch = true;
+    const identity = props.grammarResult?.status === 'ready' ? props.grammarResult.contentHash : null;
+    if (identity) {
+      writeGrammarPanelView(identity, 'detail', null);
+    }
+    rightTab.value = 'grammar';
+    await nextTick();
+    isPreparingParagraphSwitch = false;
+    if (switchToken !== paragraphSwitchToken || rightTab.value !== 'grammar') {
+      return;
+    }
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      await new Promise<void>((resolve) => {
+        window.setTimeout(resolve, TAB_SLIDE_BEFORE_FLIGHT_MS);
+      });
+      if (switchToken !== paragraphSwitchToken || rightTab.value !== 'grammar') {
+        return;
+      }
+    }
+  } else if (activeGrammarDetail.value?.inDetailView !== true) {
+    isPreparingParagraphSwitch = true;
+    grammarPanelRef.value?.openActiveBlockDetail();
+    await nextTick();
+    isPreparingParagraphSwitch = false;
+    if (switchToken !== paragraphSwitchToken || rightTab.value !== 'grammar') {
+      return;
+    }
+  }
+
+  if (!isGrammarTabReady.value || props.leftTab !== 'tokenization') {
+    if (switchToken === paragraphSwitchToken) {
+      pendingTokenViewMode.value = null;
+    }
+    return;
+  }
+
+  await flyLineToParagraph(() => {
+    if (switchToken !== paragraphSwitchToken) {
+      return;
+    }
+    pendingTokenViewMode.value = null;
+    requestedTokenViewMode.value = 'paragraph';
+  });
+  if (switchToken === paragraphSwitchToken) {
+    pendingTokenViewMode.value = null;
+  }
+};
+
+const playParagraphLine = (lineId: string): void => {
+  grammarPanelRef.value?.playLine(lineId);
+};
+
+watch(
+  [
+    rightTab,
+    () => props.currentMediaIsVideo,
+    () => props.grammarResult,
+    () => props.grammarIsLoading,
+    () => props.grammarError
+  ],
+  ([tab, isVideo, result, isLoading, error]) => {
+    if (isVideo || tab !== 'grammar') {
+      cancelParagraphSwitch();
+      requestedTokenViewMode.value = 'line';
+      return;
+    }
+    if (!isLoading && !error && result && result.status !== 'ready') {
+      cancelParagraphSwitch();
+      requestedTokenViewMode.value = 'line';
+    }
+  }
+);
+
+watch(
+  [() => props.visible, () => props.leftTab, rightTab, () => activeGrammarDetail.value?.inDetailView ?? false],
+  () => {
+    if (
+      isPreparingParagraphSwitch &&
+      props.visible &&
+      props.leftTab === 'tokenization' &&
+      rightTab.value === 'grammar'
+    ) {
+      return;
+    }
+    cancelParagraphSwitch();
+  }
+);
+
+watch(
+  () => activeGrammarDetail.value?.block.block.blockId ?? null,
+  () => {
+    cancelActiveFlight();
+  }
+);
 
 /**
  * 标题栏入场闸门：面板入场动画**真正结束**之后才置 true，标题栏据此把透明度从 0 过渡到 1。
@@ -579,6 +854,18 @@ if (props.visible) {
 
 .np-content {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.np-tab-indicator--animated {
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .np-tab-indicator--animated {
+    transition: none;
+  }
 }
 
 /* 全屏面板固定 inset-0，viewport 比例就是面板比例。竖屏时两栏并排会把两侧压到

@@ -24,6 +24,9 @@ type StoredUiSettings = {
   showSubtitleTranslation?: boolean;
   /** 分词面板「当前行卡片」的显隐（ADR-0033），默认 true = 显示。 */
   showTokenSentenceBox?: boolean;
+  /** 段落分词视图的「翻译 / 罗马音」独立开关，默认开翻译、关罗马音。 */
+  showParagraphTokenTranslation?: boolean;
+  showParagraphTokenRomaji?: boolean;
   lyricPanelMode?: LyricPanelMode;
   showMetadataTranslation?: boolean;
   showMetadataRomaji?: boolean;
@@ -61,6 +64,8 @@ interface UseUiPreferencesOptions {
   showLyricRomaji: Ref<boolean>;
   showSubtitleTranslation: Ref<boolean>;
   showTokenSentenceBox: Ref<boolean>;
+  showParagraphTokenTranslation?: Ref<boolean>;
+  showParagraphTokenRomaji?: Ref<boolean>;
   lyricPanelMode: Ref<LyricPanelMode>;
   showMetadataTranslation: Ref<boolean>;
   showMetadataRomaji: Ref<boolean>;
@@ -97,6 +102,8 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           showLyricRomaji: options.showLyricRomaji.value,
           showSubtitleTranslation: options.showSubtitleTranslation.value,
           showTokenSentenceBox: options.showTokenSentenceBox.value,
+          showParagraphTokenTranslation: options.showParagraphTokenTranslation?.value ?? true,
+          showParagraphTokenRomaji: options.showParagraphTokenRomaji?.value ?? false,
           lyricPanelMode: options.lyricPanelMode.value,
           showMetadataTranslation: options.showMetadataTranslation.value,
           showMetadataRomaji: options.showMetadataRomaji.value,
@@ -146,6 +153,12 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       // 默认 true 的写法（与 showMetadataTranslation 同款）：缺失/刷新后仍为「显示」。
       options.showSubtitleTranslation.value = parsed.showSubtitleTranslation !== false;
       options.showTokenSentenceBox.value = parsed.showTokenSentenceBox !== false;
+      if (options.showParagraphTokenTranslation) {
+        options.showParagraphTokenTranslation.value = parsed.showParagraphTokenTranslation !== false;
+      }
+      if (options.showParagraphTokenRomaji) {
+        options.showParagraphTokenRomaji.value = parsed.showParagraphTokenRomaji === true;
+      }
       options.showMetadataRomaji.value = parsed.showMetadataRomaji === true;
       options.showMetadataTimeline.value = parsed.showMetadataTimeline !== false;
       options.lyricFontSize.value = options.normalizeLyricFontSize(parsed.lyricFontSize ?? 28);
@@ -193,6 +206,8 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       options.showLyricRomaji,
       options.showSubtitleTranslation,
       options.showTokenSentenceBox,
+      () => options.showParagraphTokenTranslation?.value,
+      () => options.showParagraphTokenRomaji?.value,
       options.lyricPanelMode,
       options.showMetadataTranslation,
       options.showMetadataRomaji,

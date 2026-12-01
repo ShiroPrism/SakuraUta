@@ -13,7 +13,12 @@ import type {
   HydratedGrammarBlockV3
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
-import { FALLBACK_LINE_DURATION_SEC, findDisplayLineIndex, getDisplayLineEndTime } from './lyricLines.js';
+import {
+  FALLBACK_LINE_DURATION_SEC,
+  findDisplayLineIndex,
+  findLineIndexAtOrBefore,
+  getDisplayLineEndTime
+} from './lyricLines.js';
 
 export interface GrammarLinePresentation {
   lineId: string;
@@ -1154,4 +1159,43 @@ export function grammarAlignmentMessage(alignment: GrammarAlignment): string | n
     case 'partial':
       return '部分歌词行已修改，仅展示仍与当前歌词匹配的段落。';
   }
+}
+
+/**
+ * 解析段落详情当前高亮句 ID（试听待起播 > 试听/钉住时间 > 播放当前句）。
+ */
+export function resolveGrammarDetailCurrentLineId(options: {
+  block: GrammarBlockPresentation;
+  playbackCueSuppressed: boolean;
+  isPreviewing: boolean;
+  isPreviewPending: boolean;
+  pendingLineId: string | null;
+  shadowPlaybackTime: number | null;
+  pinnedPreviewLineTime: number | null;
+}): string | null {
+  const showPlaybackCue =
+    options.block.active && !options.playbackCueSuppressed && !options.isPreviewing && !options.isPreviewPending;
+  const sourceLinesByTime = options.block.sourceLines
+    .map((line, index) => ({ line, index }))
+    .sort((left, right) => left.line.time - right.line.time || left.index - right.index)
+    .map((entry) => entry.line);
+
+  if (options.isPreviewPending) {
+    const pendingLineId = options.pendingLineId;
+    if (pendingLineId && sourceLinesByTime.some((line) => line.lineId === pendingLineId)) {
+      return pendingLineId;
+    }
+    return sourceLinesByTime[0]?.lineId ?? null;
+  }
+
+  const previewTime = options.isPreviewing ? options.shadowPlaybackTime : options.pinnedPreviewLineTime;
+  if (previewTime !== null) {
+    const index = findLineIndexAtOrBefore(sourceLinesByTime, previewTime);
+    return index >= 0 ? sourceLinesByTime[index].lineId : null;
+  }
+
+  if (!showPlaybackCue) {
+    return null;
+  }
+  return options.block.sourceLines.find((line) => line.active)?.lineId ?? null;
 }

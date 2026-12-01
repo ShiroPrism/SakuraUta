@@ -23,6 +23,9 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const showSubtitleTranslation = ref(true);
   /** 分词面板「当前行卡片」（原句 + 注音 + 罗马音 + 译文整块）的显隐开关（ADR-0033）。 */
   const showTokenSentenceBox = ref(true);
+  /** 段落分词视图的「翻译」与「罗马音」独立开关（默认开翻译、关罗马音）。 */
+  const showParagraphTokenTranslation = ref(true);
+  const showParagraphTokenRomaji = ref(false);
   const lyricPanelMode = ref<LyricPanelMode>('timeline');
   const showMetadataTranslation = ref(true);
   const showMetadataRomaji = ref(false);
@@ -103,6 +106,14 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   /** 分词面板「当前行卡片」的显隐（音频/视频共用同一个偏好，R5.3）。 */
   const toggleTokenSentenceBox = () => {
     showTokenSentenceBox.value = !showTokenSentenceBox.value;
+  };
+
+  const toggleParagraphTokenTranslation = () => {
+    showParagraphTokenTranslation.value = !showParagraphTokenTranslation.value;
+  };
+
+  const toggleParagraphTokenRomaji = () => {
+    showParagraphTokenRomaji.value = !showParagraphTokenRomaji.value;
   };
 
   const setLyricPanelMode = (mode: LyricPanelMode) => {
@@ -234,6 +245,8 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     showLyricRomaji,
     showSubtitleTranslation,
     showTokenSentenceBox,
+    showParagraphTokenTranslation,
+    showParagraphTokenRomaji,
     lyricPanelMode,
     showMetadataTranslation,
     showMetadataRomaji,
@@ -252,6 +265,8 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     toggleLyricRomaji,
     toggleSubtitleTranslation,
     toggleTokenSentenceBox,
+    toggleParagraphTokenTranslation,
+    toggleParagraphTokenRomaji,
     setLyricPanelMode,
     toggleMetadataTranslation,
     toggleMetadataRomaji,

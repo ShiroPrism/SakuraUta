@@ -123,8 +123,15 @@
       class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-4 py-4 select-text"
       data-grammar-detail-scroll
     >
-      <div class="grammar-reading-grid min-w-0 max-w-full">
-        <section class="min-w-0 max-w-full" aria-labelledby="grammar-source-heading">
+      <div
+        class="grammar-reading-grid min-w-0 max-w-full"
+        :class="hideSource ? 'grammar-reading-grid--meaning-only' : ''"
+      >
+        <section
+          class="grammar-source-section min-w-0 max-w-full"
+          :class="sourceVisuallyHidden ? 'opacity-0' : ''"
+          aria-labelledby="grammar-source-heading"
+        >
           <h3
             id="grammar-source-heading"
             class="text-[12px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
@@ -425,6 +432,8 @@ interface Props {
   pinnedPreviewLineTime: number | null;
   focusOnMount: boolean;
   previewDisabled: boolean;
+  hideSource?: boolean;
+  sourceVisuallyHidden?: boolean;
 }
 
 const props = defineProps<Props>();
@@ -559,5 +568,18 @@ onMounted(() => {
     border-left: 1px solid var(--ok-divider);
     padding-left: 24px;
   }
+}
+
+.grammar-reading-grid.grammar-reading-grid--meaning-only {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.grammar-reading-grid.grammar-reading-grid--meaning-only .grammar-source-section {
+  display: none;
+}
+
+.grammar-reading-grid.grammar-reading-grid--meaning-only .grammar-reading-meaning {
+  border-left: none;
+  padding-left: 0;
 }
 </style>

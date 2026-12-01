@@ -57,6 +57,7 @@
 
       <div v-if="viewMode === 'paragraph' && canSwitchToParagraph" class="flex items-center gap-1.5">
         <button
+          v-if="canShowParagraphTranslation"
           type="button"
           :aria-pressed="showParagraphTranslation"
           class="cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
@@ -70,6 +71,7 @@
           翻译
         </button>
         <button
+          v-if="canShowParagraphRomaji"
           type="button"
           :aria-pressed="showParagraphRomaji"
           class="cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
@@ -127,25 +129,13 @@
     >
       <!-- 词典未安装：非阻塞提示（不是启动引导，也不挡住播放/原句）；设置页是下载入口。 -->
       <div
-        v-if="missingJaDictionary"
+        v-if="missingDictionaryLanguageLabel"
         class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
         role="status"
       >
         <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
         <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-          未安装日语分词词典，分词 / 注音不可用；请到「设置 → 分词词典」下载。
-        </p>
-      </div>
-
-      <!-- 中韩歌曲：词典只服务词汇搜索，学习面不展示分词（ADR-0057）。 -->
-      <div
-        v-if="nonLearningLanguage"
-        class="mb-2 flex flex-none items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 py-2"
-        role="status"
-      >
-        <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
-        <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-          该语言仅支持词汇搜索，暂不支持学习功能。
+          未安装{{ missingDictionaryLanguageLabel }}分词词典，分词 / 注音不可用；请到「设置 → 分词词典」下载。
         </p>
       </div>
 
@@ -212,7 +202,7 @@
         </div>
 
         <!-- Token cards grid -->
-        <div v-if="!nonLearningLanguage" class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
+        <div class="grid auto-rows-min grid-cols-2 gap-2 pb-4 sm:grid-cols-3">
           <button
             v-for="(token, index) in displayableTokens"
             :key="`${token.surface}-${index}`"
@@ -221,12 +211,12 @@
             :title="tokenTitle(token)"
             @click="(e) => openTokenPopup(token, e)"
           >
-            <!-- Reading (hiragana) -->
+            <!-- Reading (hiragana or pinyin) -->
             <div v-if="hasAnyReading" class="mb-0.5 h-4 text-xs text-[var(--ok-token-reading)]">
               {{ token.reading || '' }}
             </div>
 
-            <!-- Surface + 辞書形（仅实词类活用词；同形词/助词不显示） -->
+            <!-- Surface + 原形（仅实词类/缩略代词活用词；同形词/助词不显示） -->
             <div class="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
               <span class="text-xl font-semibold text-[var(--ok-text-primary)]">{{ token.surface }}</span>
               <span v-if="showBaseForm(token)" class="min-w-0 break-words text-xs text-[var(--ok-text-secondary)]">
@@ -237,7 +227,7 @@
             <!-- POS 徽标：mt-auto 底部对齐；pt-1.5 保证与内容约 10px -->
             <div v-if="token.pos" :class="hasAnyReading ? 'mt-auto pt-1.5' : 'mt-2'">
               <div class="inline-block rounded-full px-2 py-0.5 text-[10px]" :class="posCategoryChipClass(token.pos)">
-                {{ token.pos }}
+                {{ formatPosLabel(token.pos, token.lang) }}
               </div>
             </div>
           </button>
@@ -265,6 +255,7 @@ import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@luci
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import {
+  formatPosLabel,
   hasAnyTokenReading,
   isDisplayableToken,
   posCategoryChipClass,
@@ -276,6 +267,7 @@ import { useTokenizerDictionaries } from '../composables/useTokenizerDictionarie
 import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { TokenizationEmptyState } from '../types/ui.js';
+import { hasParagraphRomaji, hasParagraphTranslation } from '../utils/lyricToggleAvailability.js';
 import type { ParagraphTokenLine, TokenizationViewMode } from '../utils/paragraphTokenization.js';
 import ParagraphTokenizationView from './ParagraphTokenizationView.vue';
 import WordDetailPopup from './WordDetailPopup.vue';
@@ -379,11 +371,11 @@ const openParagraphTokenPopup = (token: TokenDetail, line: ParagraphTokenLine, t
 };
 
 // 展示口径统一在 utils/tokenDisplay.ts（与分词调试页共用同一判定）。
+const canShowParagraphTranslation = computed(() => hasParagraphTranslation(props.paragraphLines));
+const canShowParagraphRomaji = computed(() => hasParagraphRomaji(props.paragraphLines));
 const displayableTokens = computed(() => props.lineTokens?.tokens.filter(isDisplayableToken) ?? []);
 const hasAnyReading = computed(() => hasAnyTokenReading(displayableTokens.value));
 
-// 中韩歌曲只服务词汇搜索：学习面不展示分词 / 点词 / 制卡（ADR-0057）。
-const nonLearningLanguage = computed(() => props.lineTokens?.language === 'ko' || props.lineTokens?.language === 'zh');
 const lineLanguage = computed<TtsLanguage | null>(() => {
   const language = props.lineTokens?.language;
   return isTtsLanguage(language) ? language : null;
@@ -392,14 +384,21 @@ const lineLanguage = computed<TtsLanguage | null>(() => {
 // 词典未安装时明确告知，避免把「没有 token」误读成「这句没有可分析内容」。
 // 只做只读展示：下载/选用仍只在设置页发生。
 const dictionaryStatus = useTokenizerDictionaries();
-const missingJaDictionary = computed(() => {
-  if (props.lineTokens?.language !== 'ja') {
-    return false;
+const missingDictionaryLanguageLabel = computed(() => {
+  const lang = props.lineTokens?.language;
+  if (lang === 'ja') {
+    const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.jaState.value.effective);
+    return current && !current.usable ? '日语' : '';
   }
-  const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.jaState.value.effective);
-  // `usable` 是目录完整性判据（与 indexer 的 enrich 可用性同源）；不能用 pin 精确的 `installed`，
-  // 否则手工解压 / 旧 pin 的可用词典会被误报为「未安装」。
-  return Boolean(current && !current.usable);
+  if (lang === 'zh') {
+    const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.zhState.value.effective);
+    return current && !current.usable ? '中文' : '';
+  }
+  if (lang === 'ko') {
+    const current = dictionaryStatus.items.value.find((item) => item.language === 'ko');
+    return current && !current.usable ? '韩语' : '';
+  }
+  return '';
 });
 
 // ── 整句朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────

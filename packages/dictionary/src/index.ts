@@ -1,11 +1,12 @@
 export * from './types.js';
-export { DictionaryStore } from './store.js';
+export { DictionaryStore, normalizeDictionaryLanguage } from './store.js';
 export type {
   DictionaryImportInput,
   DictionaryEntryInput,
   DictionaryTermMetaInput,
   DictionaryTagInput,
-  DictionaryImportTransaction
+  DictionaryImportTransaction,
+  DictionarySourceLanguage
 } from './store.js';
 export { importYomitanZip } from './yomitan/importer.js';
 export type { ImportYomitanZipOptions } from './yomitan/importer.js';

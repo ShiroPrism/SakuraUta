@@ -275,14 +275,14 @@ test('catalog：七套官方词典齐备（ja 4 / zh 2 / ko 1），默认值正�
   );
   assert.deepEqual(
     ZH_TOKENIZER_DICTIONARIES.map((spec) => spec.id),
-    ['cc-cedict', 'jieba']
+    ['jieba', 'cc-cedict']
   );
   assert.deepEqual(
     TOKENIZER_DICTIONARIES.map((spec) => spec.id),
-    ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict', 'cc-cedict', 'jieba', 'ko-dic']
+    ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict', 'jieba', 'cc-cedict', 'ko-dic']
   );
   assert.equal(DEFAULT_JA_DICT_KIND, 'ipadic');
-  assert.equal(DEFAULT_ZH_DICT_KIND, 'cc-cedict');
+  assert.equal(DEFAULT_ZH_DICT_KIND, 'jieba');
   assert.equal(JA_TOKENIZER_DICTIONARIES[0].id, DEFAULT_JA_DICT_KIND);
   assert.equal(ZH_TOKENIZER_DICTIONARIES[0].id, DEFAULT_ZH_DICT_KIND);
 });
@@ -318,8 +318,8 @@ test('catalog：jieba 要求绑定 ≥ 6.2.0，cc-cedict / ko-dic 在 5.x 下可
   assert.ok(jieba);
   assert.equal(jieba!.language, 'zh');
   assert.equal(jieba!.configurable, true);
-  assert.equal(jieba!.approxSizeBytes, 13788270);
-  assert.equal(jieba!.sha256, '0a8cad099ba3d28570dbd7502963503cf4fb55a6742d4ffd72b1db77d4f08163');
+  assert.equal(jieba!.approxSizeBytes, 15430427);
+  assert.equal(jieba!.sha256, 'c262a28cb3a3e8ae5f20c5624df6928d95221ddf3775e7dbc9466a336e0988eb');
   assert.equal(isDictionaryAvailable(jieba!, '6.0.0'), false);
   assert.equal(isDictionaryAvailable(jieba!, '6.2.0'), true);
   for (const id of ['cc-cedict', 'ko-dic']) {

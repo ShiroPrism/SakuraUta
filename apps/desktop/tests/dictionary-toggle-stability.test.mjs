@@ -94,3 +94,33 @@ test('setEnabled 请求在途时标记 pending，避免连续点击竞态', asyn
 
   assert.equal(state.isEnabledPending('dict-a'), false);
 });
+
+test('setSourceLanguage 乐观更新当前词典语种并在失败时回滚', async () => {
+  const requests = [];
+  globalThis.fetch = async (input, init) => {
+    requests.push({ url: String(input), init });
+    return new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  };
+
+  const state = useDictionaries();
+  state.dictionaries.value = [dictionary({ sourceLanguage: null })];
+
+  await state.setSourceLanguage('dict-a', 'ko');
+  assert.equal(state.dictionaries.value[0].sourceLanguage, 'ko');
+  assert.equal(requests[0].init.method, 'PATCH');
+  assert.match(requests[0].url, /\/api\/dictionaries\/dict-a\/language$/);
+  assert.equal(JSON.parse(requests[0].init.body).sourceLanguage, 'ko');
+  assert.equal(state.isLanguagePending('dict-a'), false);
+
+  globalThis.fetch = async () =>
+    new Response(JSON.stringify({ error: 'sourceLanguage failed' }), {
+      status: 500,
+      headers: { 'Content-Type': 'application/json' }
+    });
+  await state.setSourceLanguage('dict-a', 'zh');
+  assert.equal(state.dictionaries.value[0].sourceLanguage, 'ko');
+  assert.match(state.error.value, /更新语种失败/);
+});

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import {
   TTS_ENGINES_BY_LANGUAGE,
+  TTS_LANGUAGES,
   isTtsEngineId,
   isTtsLanguage,
   type TtsEngineId,
@@ -360,7 +361,7 @@ export async function handleSettingsTtsRequest(
       for (const [language, rawLanguage] of Object.entries(body.languages)) {
         if (!isTtsLanguage(language)) {
           res.writeHead(400);
-          res.end(JSON.stringify({ error: "languages accepts only the 'ja' and 'en' keys" }));
+          res.end(JSON.stringify({ error: `languages accepts only ${TTS_LANGUAGES.join(', ')} keys` }));
           return true;
         }
         if (!isPlainObject(rawLanguage)) {

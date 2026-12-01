@@ -72,7 +72,13 @@ const edgeEngines: Record<TtsLanguage, TtsEngine> = {
     client: edgeClient,
     localePrefix: 'en-',
     group: (voice) => voice.locale
-  })
+  }),
+  zh: new EdgeTtsEngine({
+    client: edgeClient,
+    localePrefix: 'zh-',
+    group: (voice) => voice.locale
+  }),
+  ko: new EdgeTtsEngine({ client: edgeClient, localePrefix: 'ko-', group: '韩语' })
 };
 
 /**
@@ -131,18 +137,26 @@ function voicevoxSummary(
     : { id: 'voicevox', label: 'VOICEVOX', kind: 'local', state: 'offline', version: null };
 }
 
+const EDGE_SUMMARY_LABELS: Record<TtsLanguage, string> = {
+  ja: 'edge-tts',
+  en: 'edge-tts（英语）',
+  zh: 'edge-tts（中文）',
+  ko: 'edge-tts（韩语）'
+};
+
 function edgeSummary(language: TtsLanguage, probe: PromiseSettledResult<{ state: TtsEngineState }>): TtsEngineSummary {
+  const label = EDGE_SUMMARY_LABELS[language];
   return probe.status === 'fulfilled'
     ? {
         id: 'edge',
-        label: language === 'en' ? 'edge-tts（英语）' : 'edge-tts',
+        label,
         kind: 'online',
         state: probe.value.state,
         version: null
       }
     : {
         id: 'edge',
-        label: language === 'en' ? 'edge-tts（英语）' : 'edge-tts',
+        label,
         kind: 'online',
         state: 'offline',
         version: null
@@ -265,7 +279,7 @@ async function speakVoicevox(text: string, settings: TtsLanguageSettings): Promi
   return result;
 }
 
-/** 英语默认优先 Aria（en-US），再回落第一个 en-US，最后回落该语言第一个声音。 */
+/** 英语默认优先 Aria（en-US），中文优先 Xiaoxiao（zh-CN），韩语优先 SunHi（ko-KR），再回落该语言第一个声音。 */
 function pickEdgeVoice(voices: Voice[], language: TtsLanguage, preferredId: string | undefined): Voice | undefined {
   const preferred = preferredId ? voices.find((item) => item.id === preferredId) : undefined;
   if (preferred) {
@@ -275,6 +289,20 @@ function pickEdgeVoice(voices: Voice[], language: TtsLanguage, preferredId: stri
     return (
       voices.find((item) => item.id === 'en-US-AriaNeural') ??
       voices.find((item) => item.group === 'en-US') ??
+      voices[0]
+    );
+  }
+  if (language === 'zh') {
+    return (
+      voices.find((item) => item.id === 'zh-CN-XiaoxiaoNeural') ??
+      voices.find((item) => item.group === 'zh-CN') ??
+      voices[0]
+    );
+  }
+  if (language === 'ko') {
+    return (
+      voices.find((item) => item.id === 'ko-KR-SunHiNeural') ??
+      voices.find((item) => item.group === 'ko-KR') ??
       voices[0]
     );
   }

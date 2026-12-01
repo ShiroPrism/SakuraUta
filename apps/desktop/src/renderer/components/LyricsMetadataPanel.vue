@@ -6,6 +6,7 @@
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">显示</span>
         <button
+          v-if="metadataHasTranslation"
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :class="
             effectiveShowMetadataTranslation
@@ -18,6 +19,7 @@
           翻译
         </button>
         <button
+          v-if="metadataHasRomaji"
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :class="
             effectiveShowMetadataRomaji
@@ -508,7 +510,11 @@
                     <Repeat2 v-else class="h-3.5 w-3.5" />
                   </button>
                   <!-- 朗读（TTS）与原曲动作用分隔线分组：图标（Volume2 vs Play）、文案（朗读 vs 播放）双重区分。 -->
-                  <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
+                  <span
+                    v-if="entryLanguage(entry)"
+                    class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]"
+                    aria-hidden="true"
+                  ></span>
                   <button
                     v-if="entryLanguage(entry)"
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
@@ -570,6 +576,7 @@ import {
 } from '../composables/useLyricsTimelineDraft.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
+import { hasLyricRomaji, hasLyricTranslation } from '../utils/lyricToggleAvailability.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import LyricsTimelineEditBar from './lyrics/LyricsTimelineEditBar.vue';
 import TokenPillFlow from './tokenizer/TokenPillFlow.vue';
@@ -690,15 +697,17 @@ const revealSourceFile = () => {
   void window.okashi?.revealFileInFolder?.(sourcePath);
 };
 
-/** 「分词」开关的可用性：整首至少要有一行带入库词元，否则按纯文本降级。 */
+/** 「分词 / 翻译 / 罗马音」开关的可用性：按当前歌曲元信息实有内容决定。 */
 const metadataHasTokens = computed(() => props.metadata?.entries.some((entry) => entry.tokens?.length) ?? false);
+const metadataHasTranslation = computed(() => hasLyricTranslation(props.metadata?.entries ?? []));
+const metadataHasRomaji = computed(() => hasLyricRomaji(props.metadata?.entries ?? []));
 
 const metadataTokensTitle = computed(() =>
   isTimelineEditMode.value
     ? '编辑时间轴时已关闭分词'
     : metadataHasTokens.value
       ? '按词元显示原文，点击词元查词典'
-      : '当前歌曲没有可用的学习分词（仅日语支持）'
+      : '当前歌曲没有可用的学习分词'
 );
 
 /** 只有开关打开且该行确有词元时才走词块渲染，其余行保持纯文本。 */

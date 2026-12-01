@@ -66,8 +66,8 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   };
 
   const keepLyricsContextMenuInViewport = (x: number, y: number) => {
-    const menuWidth = 220;
-    const menuHeight = 260;
+    const menuWidth = 264;
+    const menuHeight = 224;
     const margin = 10;
 
     return {

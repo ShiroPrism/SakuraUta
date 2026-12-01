@@ -215,11 +215,11 @@ const props = defineProps<Props>();
 const placeholder = computed(() =>
   props.searchMode === 'raw'
     ? '输入任意语言的歌词原文，支持片段'
-    : '输入日语、罗马音或英语，例如 食べる / taberu / love'
+    : '输入日 / 英 / 中 / 韩词汇或读音，例如 食べる / taberu / love'
 );
 
 const modeHelper = computed(() =>
-  props.searchMode === 'raw' ? '任意语言 · 字面连续匹配' : '日语 / 英语 · 词形与读音'
+  props.searchMode === 'raw' ? '任意语言 · 字面连续匹配' : '日 / 英 / 中 / 韩 · 词形与读音'
 );
 
 const mediaFilterLabel = computed(() => {

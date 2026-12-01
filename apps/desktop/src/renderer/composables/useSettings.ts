@@ -157,7 +157,9 @@ function cloneWebDavConnections(connections: WebDavConnectionView[]): WebDavConn
 const DEFAULT_TTS_SETTINGS: TtsSettings = {
   languages: {
     ja: { engineId: 'edge', speed: 1, voiceByEngine: {} },
-    en: { engineId: 'edge', speed: 1, voiceByEngine: {} }
+    en: { engineId: 'edge', speed: 1, voiceByEngine: {} },
+    zh: { engineId: 'edge', speed: 1, voiceByEngine: {} },
+    ko: { engineId: 'edge', speed: 1, voiceByEngine: {} }
   },
   voicevox: { port: 50021 }
 };
@@ -166,10 +168,16 @@ function normalizeTtsLanguageSettings(
   language: TtsLanguage,
   value: TtsLanguageSettings | undefined
 ): TtsLanguageSettings {
-  const engineId: TtsEngineId = language === 'en' ? 'edge' : isTtsEngineId(value?.engineId) ? value.engineId : 'edge';
+  const allowedEngines = TTS_ENGINES_BY_LANGUAGE[language];
+  const engineId: TtsEngineId =
+    allowedEngines.length === 1
+      ? allowedEngines[0]
+      : isTtsEngineId(value?.engineId) && allowedEngines.includes(value.engineId)
+        ? value.engineId
+        : 'edge';
   const speed = typeof value?.speed === 'number' && Number.isFinite(value.speed) ? value.speed : 1;
   const voiceByEngine: Partial<Record<TtsEngineId, string>> = {};
-  for (const id of TTS_ENGINES_BY_LANGUAGE[language]) {
+  for (const id of allowedEngines) {
     const voiceId = value?.voiceByEngine?.[id];
     if (typeof voiceId === 'string' && voiceId) {
       voiceByEngine[id] = voiceId;
@@ -182,7 +190,7 @@ function normalizeTtsLanguageSettings(
  * 把 `/api/settings` 下发的 `tts` 节归一化成前端形状：只认新字段，缺失一律走默认值。
  * 后端已在读取时把旧全局字段迁移到 `languages.ja`；前端只认逐语言结构（ADR-0064）。
  *
- * 英语只允许 edge；每语言的声音按该语言可用引擎独立归一。
+ * 非日语只允许 edge；每语言的声音按该语言可用引擎独立归一。
  */
 const normalizeTtsSettings = (value: TtsSettings | undefined): TtsSettings => {
   const port =
@@ -193,7 +201,9 @@ const normalizeTtsSettings = (value: TtsSettings | undefined): TtsSettings => {
   return {
     languages: {
       ja: normalizeTtsLanguageSettings('ja', value?.languages?.ja),
-      en: normalizeTtsLanguageSettings('en', value?.languages?.en)
+      en: normalizeTtsLanguageSettings('en', value?.languages?.en),
+      zh: normalizeTtsLanguageSettings('zh', value?.languages?.zh),
+      ko: normalizeTtsLanguageSettings('ko', value?.languages?.ko)
     },
     voicevox: { port }
   };

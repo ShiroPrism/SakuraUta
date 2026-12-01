@@ -504,10 +504,17 @@ export type { DictFieldMapping } from './dict-schema.js';
 // 引擎绑定版本：下载版本由它推导（ADR-0020）
 export { getEngineBindingVersion } from './engine-version.js';
 
+// Chinese pinyin & Korean morphology / romanization (ADR-0082)
+export { formatToneNumberPinyin } from './chinese-pinyin.js';
+export { processKoreanTokens } from './korean-morphology.js';
+export type { KoreanRawToken } from './korean-morphology.js';
+
 // Romaji / Furigana helpers (extracted from main-dev.ts)
 export {
   toHiragana,
   buildPerTokenRomajiText,
+  buildKoreanPerTokenRomajiText,
+  romanizeKorean,
   toRomajiFromKana,
   containsJapaneseScript,
   formatKanaAsSpacedRomaji,

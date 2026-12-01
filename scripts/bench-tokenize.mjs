@@ -46,7 +46,7 @@ async function benchLindera() {
 
   let t0 = performance.now();
   const dict = api.loadDictionary(path.join(dictsDir, 'lindera-ipadic'));
-  const tokenizer = new api.Tokenizer(dict, 'normal');
+  const tokenizer = new api.Tokenizer(dict, api.Mode.Normal);
   tokenizer.tokenize('test');
   console.log(`cold load: ${(performance.now() - t0).toFixed(0)}ms (rss ${rssMb()}MB)`);
 

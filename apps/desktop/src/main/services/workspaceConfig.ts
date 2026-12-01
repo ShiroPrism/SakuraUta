@@ -225,10 +225,11 @@ export const DEFAULT_TTS_ENGINE_ID = 'edge';
  * 英语只有 edge：即使旧文件写了 voicevox，也按 edge 读取（写入侧会显式 400）。
  */
 function normalizeEngineId(value: unknown, language: TtsLanguage): TtsEngineId {
-  if (language === 'en') {
-    return 'edge';
+  const allowed = TTS_ENGINES_BY_LANGUAGE[language];
+  if (allowed.length === 1) {
+    return allowed[0];
   }
-  return isTtsEngineId(value) ? value : DEFAULT_TTS_ENGINE_ID;
+  return isTtsEngineId(value) && allowed.includes(value) ? value : DEFAULT_TTS_ENGINE_ID;
 }
 
 function normalizeSpeed(value: unknown): number {
@@ -284,7 +285,9 @@ export async function readTtsSettings(): Promise<TtsSettings> {
   return {
     languages: {
       ja: readLanguageSettings(languages.ja, 'ja'),
-      en: readLanguageSettings(languages.en, 'en')
+      en: readLanguageSettings(languages.en, 'en'),
+      zh: readLanguageSettings(languages.zh, 'zh'),
+      ko: readLanguageSettings(languages.ko, 'ko')
     },
     voicevox: { port: normalizeVoicevoxPort(tts.voicevox?.port) }
   };
@@ -302,7 +305,9 @@ export async function writeTtsSettings(patch: TtsSettingsPatch): Promise<TtsSett
   const next: TtsSettings = {
     languages: {
       ja: { ...previous.languages.ja, voiceByEngine: { ...previous.languages.ja.voiceByEngine } },
-      en: { ...previous.languages.en, voiceByEngine: { ...previous.languages.en.voiceByEngine } }
+      en: { ...previous.languages.en, voiceByEngine: { ...previous.languages.en.voiceByEngine } },
+      zh: { ...previous.languages.zh, voiceByEngine: { ...previous.languages.zh.voiceByEngine } },
+      ko: { ...previous.languages.ko, voiceByEngine: { ...previous.languages.ko.voiceByEngine } }
     },
     voicevox: { ...previous.voicevox }
   };

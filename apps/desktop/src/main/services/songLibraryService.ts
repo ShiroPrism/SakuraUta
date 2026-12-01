@@ -3,6 +3,7 @@ import Database from 'better-sqlite3';
 
 import {
   JAPANESE_READING_LANGUAGE,
+  TOKEN_LEARNING_NLP_LANGUAGES,
   audioSourceKindFromSourceId,
   externalSourceIdFromRef,
   isExternalAudioSourceId,
@@ -12,10 +13,14 @@ import {
 } from '@okashi/core';
 import {
   buildFuriganaHtml,
+  buildKoreanPerTokenRomajiText,
   buildPerTokenRomajiText,
+  containsHangul,
   containsJapaneseScript,
+  containsKana,
   detectLanguage,
   detectSongPrimaryLanguage,
+  romanizeKorean,
   toRomajiFromKana,
   formatKanaAsSpacedRomaji,
   restoreLatinSpacingFromRawText,
@@ -81,10 +86,12 @@ export async function buildRomajiTextWithFallback(
     }
   }
 
-  // Last resort: wanakana on the raw text (covers pure-kana lines).
-  const romaji = toRomajiFromKana(normalized);
-  if (romaji) {
-    return restoreLatinSpacingFromRawText(romaji, rawText);
+  // Last resort: wanakana on the raw text (covers pure-kana lines; skip pure-hanzi lines without kana).
+  if (containsKana(normalized)) {
+    const romaji = toRomajiFromKana(normalized);
+    if (romaji) {
+      return restoreLatinSpacingFromRawText(romaji, rawText);
+    }
   }
 
   return undefined;
@@ -117,62 +124,81 @@ export async function handleSongLines(
     // This is ~100ms regardless of song length vs seconds with per-line analyzer calls.
     const lyricIds = rows.map((r) => r.id);
     const placeholders = lyricIds.map(() => '?').join(', ');
+    const langPlaceholders = TOKEN_LEARNING_NLP_LANGUAGES.map(() => '?').join(', ');
     const allTokenRows = db
       .prepare(
         `
-          SELECT lyric_id, token_index, surface, base_form, reading, pos
+          SELECT lyric_id, token_index, surface, base_form, reading, pos, lang
           FROM lyric_tokens
           WHERE lyric_id IN (${placeholders})
-            AND lang = ?
+            AND lang IN (${langPlaceholders})
             AND (pos IS NULL OR pos != 'unknown')
           ORDER BY lyric_id ASC, token_index ASC
         `
       )
-      .all(...lyricIds, JAPANESE_READING_LANGUAGE) as Array<{
+      .all(...lyricIds, ...TOKEN_LEARNING_NLP_LANGUAGES) as Array<{
       lyric_id: number;
       token_index: number;
       surface: string;
       base_form: string;
       reading: string | null;
       pos: string | null;
+      lang: string;
     }>;
 
-    const tokensByLyricId = new Map<number, DisplayToken[]>();
+    const tokensByLyricId = new Map<number, Array<DisplayToken & { lang: string }>>();
     for (const t of allTokenRows) {
       const list = tokensByLyricId.get(t.lyric_id) ?? [];
       list.push({
         surface: t.surface,
-        reading: t.reading ?? undefined
+        reading: t.reading ?? undefined,
+        lang: t.lang
       });
       tokensByLyricId.set(t.lyric_id, list);
     }
 
     // Build lines in parallel. If DB has no tokens for a line, fall back to the analyzer for that line only.
-    // 滚动歌词的 ruby / 罗马音只属于日语：中韩行不跑分析器，避免拼音 ruby / 韩文读音
-    // 漏进滚动歌词；英语行只展示原文，不生成日语读音（ADR-0057 / ADR-0064）。
     const songPrimary = detectSongPrimaryLanguage(rows.map((row) => row.raw_text));
     const lines = await Promise.all(
       rows.map(async (row) => {
         let lineTokens = tokensByLyricId.get(row.id) ?? [];
         const lineLanguage = detectLanguage(row.raw_text, { songPrimary });
-        if (lineTokens.length === 0 && analyzer && lineLanguage === JAPANESE_READING_LANGUAGE) {
+        if (
+          lineTokens.length === 0 &&
+          analyzer &&
+          (lineLanguage === JAPANESE_READING_LANGUAGE || lineLanguage === 'zh' || lineLanguage === 'ko')
+        ) {
           // DB has no tokens for this line — run the analyzer as one-off fallback
           try {
             const analyzedTokens = await analyzer.analyze(row.raw_text, { songPrimary });
             lineTokens = analyzedTokens
-              .filter((token) => token.lang === JAPANESE_READING_LANGUAGE)
+              .filter((token) =>
+                (TOKEN_LEARNING_NLP_LANGUAGES as readonly string[]).includes(token.lang ?? lineLanguage)
+              )
               .map((token) => ({
                 surface: token.surface,
-                reading: token.reading
+                reading: token.reading,
+                lang: token.lang ?? lineLanguage
               }));
           } catch {
             // keep empty
           }
         }
-        const [rubyText, romajiText] = await Promise.all([
-          buildFuriganaHtmlWithFallback(row.raw_text, lineTokens),
-          buildRomajiTextWithFallback(row.raw_text, lineTokens)
-        ]);
+        const jaTokens = lineTokens.filter((token) => token.lang === JAPANESE_READING_LANGUAGE);
+        const zhTokens = lineTokens.filter((token) => token.lang === 'zh');
+        const koTokens = lineTokens.filter((token) => token.lang === 'ko');
+        const rubyText =
+          jaTokens.length > 0 || lineLanguage === JAPANESE_READING_LANGUAGE
+            ? await buildFuriganaHtmlWithFallback(row.raw_text, jaTokens)
+            : zhTokens.some((token) => Boolean(token.reading))
+              ? buildFuriganaHtml(row.raw_text, zhTokens)
+              : undefined;
+        const romajiText =
+          (jaTokens.length > 0 || lineLanguage === JAPANESE_READING_LANGUAGE) && containsJapaneseScript(row.raw_text)
+            ? await buildRomajiTextWithFallback(row.raw_text, jaTokens)
+            : koTokens.length > 0 || lineLanguage === 'ko' || containsHangul(row.raw_text)
+              ? romanizeKorean(row.raw_text) || undefined
+              : undefined;
         return {
           time: Number(row.time),
           rawText: row.raw_text,
@@ -663,8 +689,10 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     const tokens = tokenRows.map((row) => {
       const reading = row.reading ?? undefined;
       let romaji: string | undefined;
-      if (reading) {
+      if (row.lang === JAPANESE_READING_LANGUAGE && reading) {
         romaji = toRomajiFromKana(reading);
+      } else if (row.lang === 'ko') {
+        romaji = romanizeKorean(row.surface) || undefined;
       }
       return {
         surface: row.surface,
@@ -676,8 +704,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       };
     });
 
-    // ruby / romaji 只属于日语完整学习面；混合行里的 en token 不生成日语读音。
-    // 句级语言仍取行路由（`language`），不能因 token 混合而改成英语。
+    // 日语生成假名注音 + 分词罗马音；中文生成拼音注音（无罗马音）；韩语生成修订版罗马字（无注音）。
     let rubyText: string | undefined;
     let romajiText: string | undefined;
     if (language === JAPANESE_READING_LANGUAGE) {
@@ -691,6 +718,22 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       // 句级罗马音**按分词**分段（每个 token 整词转换，单空格连接）—— 与滚动歌词的逐假名单位
       // 口径刻意不同源（ADR-0033）。`tokens[].romaji` 仍是单 token 粒度，不随本行改变。
       romajiText = buildPerTokenRomajiText(displayTokens);
+    } else if (language === 'zh') {
+      const displayTokens = tokenRows
+        .filter((token) => token.lang === 'zh')
+        .map((token) => ({
+          surface: token.surface,
+          reading: token.reading ?? undefined
+        }));
+      if (displayTokens.some((token) => Boolean(token.reading))) {
+        rubyText = buildFuriganaHtml(japaneseRow.raw_text, displayTokens);
+      }
+    } else if (language === 'ko') {
+      const koTokens = tokenRows.filter((token) => token.lang === 'ko');
+      romajiText =
+        koTokens.length > 0
+          ? buildKoreanPerTokenRomajiText(koTokens) || undefined
+          : romanizeKorean(japaneseRow.raw_text) || undefined;
     }
 
     return {

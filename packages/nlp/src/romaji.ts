@@ -11,6 +11,7 @@ import { toRomaji as wanakanaToRomaji } from 'wanakana';
 
 // Re-export for convenience
 export { wanakanaToRomaji as toRomajiFromKana };
+export { buildKoreanPerTokenRomajiText, romanizeKorean } from './korean-romanize.js';
 
 /**
  * A token with enough info for furigana/romaji display.

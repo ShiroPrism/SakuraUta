@@ -1,5 +1,5 @@
 import { ref } from 'vue';
-import { ApiError, apiDelete, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+import { ApiError, apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost } from '../utils/apiClient.js';
 
 /** Mirrors `DictionaryInfo` from `@okashi/dictionary` (format-neutral). */
 export interface DictionaryInfo {
@@ -22,8 +22,10 @@ export function useDictionaries() {
   const isImporting = ref(false);
   const error = ref('');
   const enabledPending = ref<Record<string, boolean>>({});
+  const languagePending = ref<Record<string, boolean>>({});
 
   const isEnabledPending = (id: string): boolean => enabledPending.value[id] === true;
+  const isLanguagePending = (id: string): boolean => languagePending.value[id] === true;
 
   const load = async (): Promise<void> => {
     isLoading.value = true;
@@ -107,6 +109,36 @@ export function useDictionaries() {
     }
   };
 
+  const setSourceLanguage = async (id: string, sourceLanguage: string | null): Promise<void> => {
+    const dictionary = dictionaries.value.find((item) => item.id === id);
+    if (!dictionary) {
+      return;
+    }
+
+    const previous = dictionary.sourceLanguage;
+    dictionary.sourceLanguage = sourceLanguage;
+    languagePending.value[id] = true;
+    error.value = '';
+    try {
+      await apiPatch<{ sourceLanguage: string | null }>(
+        `/api/dictionaries/${encodeURIComponent(id)}/language`,
+        '更新词典语种',
+        { sourceLanguage }
+      );
+    } catch (updateError) {
+      dictionary.sourceLanguage = previous;
+      error.value = `更新语种失败: ${
+        updateError instanceof ApiError
+          ? apiErrorMessage(updateError, '更新语种失败')
+          : updateError instanceof Error
+            ? updateError.message
+            : '未知错误'
+      }`;
+    } finally {
+      delete languagePending.value[id];
+    }
+  };
+
   const remove = async (id: string): Promise<void> => {
     error.value = '';
     try {
@@ -129,10 +161,12 @@ export function useDictionaries() {
     isImporting,
     error,
     isEnabledPending,
+    isLanguagePending,
     load,
     importZip,
     pickAndImport,
     setEnabled,
+    setSourceLanguage,
     remove
   };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isDisplayableToken, showBaseForm } from '../src/renderer/utils/tokenDisplay.ts';
+import { formatPosLabel, isDisplayableToken, showBaseForm } from '../src/renderer/utils/tokenDisplay.ts';
 
 const token = (surface, base, pos) => ({ surface, base, pos });
 
@@ -27,9 +27,31 @@ test('showBaseForm：英语只看忽略大小写后的差异，UPOS 走展示色
   assert.equal(showBaseForm({ ...token("n't", 'not', 'PART'), lang: 'en' }), true, 'clitic 原形必须可见');
 });
 
-test('isDisplayableToken：英语 PUNCT / SYM 不上词卡，普通 UPOS 保留', () => {
+test('isDisplayableToken：英语 PUNCT / SYM 与中文标点 x / w 不上词卡', () => {
   assert.equal(isDisplayableToken({ surface: '.', base: '.', pos: 'PUNCT' }), false);
   assert.equal(isDisplayableToken({ surface: '$', base: '$', pos: 'SYM' }), false);
+  assert.equal(isDisplayableToken({ surface: '，', base: '，', pos: 'w' }), false);
+  assert.equal(isDisplayableToken({ surface: '。', base: '。', pos: 'x' }), false);
   assert.equal(isDisplayableToken({ surface: 'angel', base: 'angel', pos: 'NOUN' }), true);
   assert.equal(isDisplayableToken({ surface: "n't", base: 'not', pos: 'PART' }), true);
+});
+
+test('showBaseForm：韩语原型与缩略代词可见，虚词与同形词不可见', () => {
+  assert.equal(showBaseForm({ surface: '사랑했어요', base: '사랑하다', pos: 'VV', lang: 'ko' }), true);
+  assert.equal(showBaseForm({ surface: '만난', base: '만나다', pos: 'VV+ETM', lang: 'ko' }), true);
+  assert.equal(showBaseForm({ surface: '널', base: '너', pos: 'NP+JKO', lang: 'ko' }), true);
+  assert.equal(showBaseForm({ surface: '은', base: '은', pos: 'JX', lang: 'ko' }), false);
+});
+
+test('formatPosLabel：中韩返回简短中文词性标签，日英保持原始标签', () => {
+  assert.equal(formatPosLabel('n', 'zh'), '名词');
+  assert.equal(formatPosLabel('nr', 'zh'), '人名');
+  assert.equal(formatPosLabel('v', 'zh'), '动词');
+  assert.equal(formatPosLabel('uj', 'zh'), '助词');
+  assert.equal(formatPosLabel('NNG', 'ko'), '名词');
+  assert.equal(formatPosLabel('VV+EC', 'ko'), '动词');
+  assert.equal(formatPosLabel('NP+JKO', 'ko'), '代词');
+  assert.equal(formatPosLabel('EF', 'ko'), '终结词尾');
+  assert.equal(formatPosLabel('名詞-一般', 'ja'), '名詞-一般');
+  assert.equal(formatPosLabel('VERB', 'en'), 'VERB');
 });

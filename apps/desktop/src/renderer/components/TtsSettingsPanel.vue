@@ -254,7 +254,7 @@ interface Props {
 const props = defineProps<Props>();
 
 const activeLanguage = ref<TtsLanguage>('ja');
-const LANGUAGE_LABELS: Record<TtsLanguage, string> = { ja: '日语', en: '英语' };
+const LANGUAGE_LABELS: Record<TtsLanguage, string> = { ja: '日语', en: '英语', zh: '中文', ko: '韩语' };
 const LANGUAGE_OPTIONS = TTS_LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] }));
 const currentLanguageSettings = computed(() => props.settings.languages[activeLanguage.value]);
 
@@ -284,7 +284,9 @@ onActivated(() => {
 /** 每种语言的引擎展示顺序：默认在线 edge 在前、本地 VOICEVOX 在后。 */
 const ENGINE_ORDER_BY_LANGUAGE: Record<TtsLanguage, readonly TtsEngineId[]> = {
   ja: ['edge', 'voicevox'],
-  en: ['edge']
+  en: ['edge'],
+  zh: ['edge'],
+  ko: ['edge']
 };
 
 /** 切换引擎正在落盘：期间禁用单选，避免连点把请求排成一串。 */

@@ -13,7 +13,7 @@ import type { TokenDetail } from '@shared/types/tokenization.js';
 import { posCategory, posHead, type PosCategory } from '@okashi/core';
 
 /** 符号类词性：不是歌词文字，播放面板与调试页的"隐藏符号"开关都排除它们。 */
-export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown|PUNCT|SYM)$/;
+export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown|PUNCT|SYM|x|w)$/;
 
 /** 词形本身是否承载内容（非空白、非纯标点/符号）。 */
 export function hasDisplayableSurface(surface: string): boolean {
@@ -137,6 +137,132 @@ export function posCategoryActiveSurfaceClass(pos?: string | null): string {
   return POS_CATEGORY_ACTIVE_SURFACE_CLASS[posCategory(pos)];
 }
 
+const ZH_POS_LABELS: Record<string, string> = {
+  n: '名词',
+  nr: '人名',
+  ns: '地名',
+  nt: '机构',
+  nz: '专名',
+  ng: '名词',
+  vn: '动名词',
+  an: '名形词',
+  v: '动词',
+  vg: '动词',
+  vd: '副动词',
+  a: '形容词',
+  ad: '副形词',
+  ag: '形容词',
+  b: '区别词',
+  z: '状态词',
+  d: '副词',
+  r: '代词',
+  m: '数词',
+  q: '量词',
+  t: '时间',
+  s: '处所',
+  f: '方位',
+  p: '介词',
+  c: '连词',
+  u: '助词',
+  uj: '助词',
+  ul: '助词',
+  uv: '助词',
+  uz: '助词',
+  ug: '助词',
+  y: '语气词',
+  e: '叹词',
+  o: '拟声词',
+  l: '习语',
+  i: '成语',
+  x: '符号',
+  w: '符号'
+};
+
+const KO_POS_LABELS: Record<string, string> = {
+  NNG: '名词',
+  NNP: '专名',
+  NNB: '依存名词',
+  NP: '代词',
+  NR: '数词',
+  VV: '动词',
+  VA: '形容词',
+  VX: '辅助谓词',
+  VCP: '肯定谓词',
+  VCN: '否定谓词',
+  MM: '冠形词',
+  MAG: '副词',
+  MAJ: '接续副词',
+  IC: '感叹词',
+  JKS: '主格助词',
+  JKC: '补格助词',
+  JKG: '属格助词',
+  JKO: '宾格助词',
+  JKB: '副词格助词',
+  JKV: '呼格助词',
+  JKQ: '引用助词',
+  JX: '补助词',
+  JC: '接续助词',
+  EP: '先语末词尾',
+  EF: '终结词尾',
+  EC: '连接词尾',
+  ETN: '名词性词尾',
+  ETM: '定语性词尾',
+  XPN: '前缀',
+  XSN: '名词后缀',
+  XSV: '动词后缀',
+  XSA: '形容后缀',
+  XR: '词根',
+  SL: '外文',
+  SH: '汉字',
+  SN: '数词',
+  SF: '标点',
+  SE: '省略号',
+  SSO: '标点',
+  SSC: '标点',
+  SC: '分隔符',
+  SY: '符号',
+  SP: '标点',
+  SW: '符号',
+  SO: '符号',
+  SS: '引号',
+  UNA: '未知'
+};
+
+/**
+ * 学习面短词性展示文案：中韩原始词性标签（Jieba / Sejong）翻译为简短中文标签，
+ * 日/英沿用原始标签；`tokenTitle` 与调试页仍显示原始词性标签。
+ */
+export function formatPosLabel(pos?: string | null, lang?: string): string {
+  const trimmed = pos?.trim() ?? '';
+  if (!trimmed) {
+    return '';
+  }
+  if (lang === 'zh') {
+    const lower = trimmed.toLowerCase();
+    if (ZH_POS_LABELS[lower]) {
+      return ZH_POS_LABELS[lower];
+    }
+    const prefix = lower[0] ?? '';
+    if (prefix === 'n') return '名词';
+    if (prefix === 'v') return '动词';
+    if (prefix === 'a') return '形容词';
+    if (prefix === 'u') return '助词';
+    return trimmed;
+  }
+  if (lang === 'ko') {
+    const head = trimmed.split('+')[0]?.trim().toUpperCase() ?? trimmed.toUpperCase();
+    if (KO_POS_LABELS[head]) {
+      return KO_POS_LABELS[head];
+    }
+    if (head.startsWith('J')) return '助词';
+    if (head.startsWith('E')) return '词尾';
+    if (head.startsWith('XP') || head.startsWith('XS')) return '词缀';
+    if (head.startsWith('S')) return '符号';
+    return trimmed;
+  }
+  return trimmed;
+}
+
 /**
  * 当前句学习面是否显示辞書形行：只给实词类（名詞/動詞/形容詞系/修飾），
  * 且词典形确实不同于词形。助詞/助動詞/その他不显示，避免语法词噪声。
@@ -151,6 +277,10 @@ export function showBaseForm(token: TokenDetail): boolean {
     return true;
   }
   const category = posCategory(token.pos);
+  // 韩语缩略代词（널 → 너）在词性着色属 function，但原形展示有助于初学者辨认代词。
+  if (token.lang === 'ko' && token.pos?.split('+')[0]?.trim().toUpperCase() === 'NP') {
+    return true;
+  }
   return category !== 'function' && category !== 'other';
 }
 

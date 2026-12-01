@@ -1,5 +1,11 @@
 import { onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
-import { WORD_STATS_EN_INITIALS, WORD_STATS_JA_INITIALS, WORD_STATS_OTHER_INITIAL } from '@okashi/core';
+import {
+  WORD_STATS_EN_INITIALS,
+  WORD_STATS_JA_INITIALS,
+  WORD_STATS_KO_INITIALS,
+  WORD_STATS_OTHER_INITIAL,
+  isWordStatsLanguage
+} from '@okashi/core';
 import type { PlaybackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { WordStatsLanguage, WordStatsPosFilter, WordStatsScope, WordStatsSort } from '@shared/types/wordStats.js';
 import type { ViewId } from '../types/ui.js';
@@ -36,6 +42,7 @@ interface UseDerivedDataRefreshOptions {
 
 const JA_INITIALS: ReadonlySet<string> = new Set(WORD_STATS_JA_INITIALS);
 const EN_INITIALS: ReadonlySet<string> = new Set(WORD_STATS_EN_INITIALS);
+const KO_INITIALS: ReadonlySet<string> = new Set(WORD_STATS_KO_INITIALS);
 
 export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
   const collectQueueSongIds = () => [...new Set(options.playbackQueue.value.map((item) => item.songId))];
@@ -83,7 +90,7 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
   };
 
   const onUpdateWordStatsLanguage = (value: string) => {
-    if (value !== 'ja' && value !== 'en') {
+    if (!isWordStatsLanguage(value)) {
       return;
     }
     options.wordStatsLanguage.value = value;
@@ -102,13 +109,18 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
   const onUpdateWordStatsInitial = (value: string | null) => {
     let next = value === null || value === '' ? null : value;
     if (next !== null) {
-      if (options.wordStatsLanguage.value === 'en') {
+      const lang = options.wordStatsLanguage.value;
+      if (lang === 'en' || (lang === 'zh' && next !== WORD_STATS_OTHER_INITIAL)) {
         next = next.toUpperCase();
       }
       const allowed =
-        options.wordStatsLanguage.value === 'ja'
+        lang === 'ja'
           ? JA_INITIALS.has(next) || next === WORD_STATS_OTHER_INITIAL
-          : EN_INITIALS.has(next);
+          : lang === 'ko'
+            ? KO_INITIALS.has(next) || next === WORD_STATS_OTHER_INITIAL
+            : lang === 'zh'
+              ? EN_INITIALS.has(next) || next === WORD_STATS_OTHER_INITIAL
+              : EN_INITIALS.has(next);
       if (!allowed) {
         return;
       }

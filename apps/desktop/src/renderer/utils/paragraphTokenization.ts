@@ -207,7 +207,7 @@ function findMatchingMetadataEntry(
 /**
  * 组装左栏「段落分词视图」的行模型：
  * - 将当前解析段的 `sourceLines` 与歌词元信息条目对齐，取入库 tokens、romajiText 与 translationText；
- * - 中韩行（ADR-0057）或无分词行保留纯文本展示与试听能力，不丢失任何一句。
+ * - 无分词行保留纯文本展示与试听能力，不丢失任何一句。
  */
 export function buildParagraphTokenLines(
   block: GrammarBlockPresentation,
@@ -216,8 +216,7 @@ export function buildParagraphTokenLines(
 ): ParagraphTokenLine[] {
   return block.sourceLines.map((line) => {
     const matched = findMatchingMetadataEntry(line, metadataEntries);
-    const isNonLearningLanguage = matched?.language === 'ko' || matched?.language === 'zh';
-    const rawTokens = !isNonLearningLanguage && matched?.tokens ? matched.tokens : [];
+    const rawTokens = matched?.tokens ?? [];
     const language = matched?.language ?? rawTokens.find((token) => token.lang)?.lang ?? null;
     const segments =
       rawTokens.length > 0

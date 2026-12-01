@@ -226,13 +226,29 @@ test('buildParagraphTokenLines：对齐元信息词元、处理中韩降级与�
       timestampLabel: '00:14.50',
       rawText: '사랑해',
       language: 'ko',
+      romajiText: 'saranghae',
       translationText: '我爱你',
-      tokens: [{ surface: '사랑해', base: '사랑해', pos: 'VV', lang: 'ko' }]
+      tokens: [{ surface: '사랑해', base: '사랑하다', romaji: 'saranghae', pos: 'VV', lang: 'ko' }]
+    },
+    {
+      time: 20,
+      timestampLabel: '00:20.00',
+      rawText: '快乐',
+      language: 'zh',
+      translationText: 'Happy',
+      tokens: [{ surface: '快乐', base: '快乐', reading: 'kuài lè', pos: 'a', lang: 'zh' }]
     }
   ];
 
-  const lines = buildParagraphTokenLines(block, metadataEntries, 'l_002');
-  assert.equal(lines.length, 3);
+  const extendedBlock = {
+    ...block,
+    sourceLines: [
+      ...block.sourceLines,
+      { lineId: 'l_004', time: 20, text: '快乐', translation: 'Happy', timelineMatched: true }
+    ]
+  };
+  const lines = buildParagraphTokenLines(extendedBlock, metadataEntries, 'l_002');
+  assert.equal(lines.length, 4);
 
   assert.equal(lines[0].hasTokens, true);
   assert.equal(lines[0].hasKanjiReading, true);
@@ -242,15 +258,21 @@ test('buildParagraphTokenLines：对齐元信息词元、处理中韩降级与�
   assert.equal(lines[0].romajiText, 'shizumu youni');
   assert.equal(lines[0].translationText, '如同沉没一般');
 
-  assert.equal(lines[1].hasTokens, false, '韩语行应降级为纯文本行');
-  assert.equal(lines[1].hasTokenRomaji, false);
+  assert.equal(lines[1].hasTokens, true, '韩语行应进入完整段落分词学习面');
+  assert.equal(lines[1].hasKanjiReading, false);
+  assert.equal(lines[1].hasTokenRomaji, true);
   assert.equal(lines[1].language, 'ko');
   assert.equal(lines[1].active, true);
   assert.equal(lines[1].translationText, '我爱你');
-  assert.deepEqual(lines[1].segments, [{ kind: 'text', text: '사랑해' }]);
+  assert.equal(lines[1].segments.length, 1);
+  assert.equal(lines[1].segments[0].kind, 'token');
 
   assert.equal(lines[2].hasTokens, false);
   assert.deepEqual(lines[2].segments, [{ kind: 'text', text: '未索引行' }]);
+
+  assert.equal(lines[3].hasTokens, true);
+  assert.equal(lines[3].hasKanjiReading, true, '中文拼音注音应点亮 hasKanjiReading');
+  assert.equal(lines[3].hasTokenRomaji, false);
 });
 
 test('resolveEffectiveTokenizationView：段落列表保持段落分词不隐藏原文，切至队列恢复原文，仅离开段落解析才退回单行', () => {

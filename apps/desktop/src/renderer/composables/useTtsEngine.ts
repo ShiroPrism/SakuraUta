@@ -25,12 +25,19 @@ const failureText = (error: unknown): string => {
   return error instanceof Error && error.message ? error.message : '未知错误';
 };
 
+const EDGE_LABELS: Record<TtsLanguage, string> = {
+  ja: 'edge-tts',
+  en: 'edge-tts（英语）',
+  zh: 'edge-tts（中文）',
+  ko: 'edge-tts（韩语）'
+};
+
 /** 引擎展示名的兜底（清单不可达时仍要把行画出来，不能空着）。 */
 export const ttsEngineLabel = (id: TtsEngineId, language: TtsLanguage = 'ja'): string => {
   if (id === 'voicevox') {
     return 'VOICEVOX';
   }
-  return language === 'en' ? 'edge-tts（英语）' : 'edge-tts';
+  return EDGE_LABELS[language];
 };
 
 /**

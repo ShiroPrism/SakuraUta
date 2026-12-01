@@ -136,12 +136,35 @@ test('首字按语言严格校验；singleOnly 只接受 boolean', async () => {
     { ...validBody, initial: 'か' },
     { ...validBody, initial: 'other' },
     { ...validBody, lang: 'en', initial: 'a' },
-    { ...validBody, lang: 'en', initial: 'Z' }
+    { ...validBody, lang: 'en', initial: 'Z' },
+    { ...validBody, lang: 'zh', initial: 'k' },
+    { ...validBody, lang: 'zh', initial: 'other' },
+    { ...validBody, lang: 'ko', initial: 'ㅅ' },
+    { ...validBody, lang: 'ko', initial: 'other' }
   ]) {
     const res = makeResponse();
     await handleWordStatsRequest(makeRequest('POST', body), res, async () => result);
     assert.equal(res.statusCode, 200, JSON.stringify(body));
   }
+});
+
+test('中文与韩语统计响应：韩语填充修订版罗马字、中文不复制拼音作罗马音', async () => {
+  const res = makeResponse();
+  await handleWordStatsRequest(makeRequest('POST', { ...validBody, lang: 'ko', initial: 'ㅅ' }), res, async () => ({
+    entries: [
+      { lang: 'ko', word: '사랑하다', reading: '', pos: 'VV', songCount: 1, tokenCount: 2 },
+      { lang: 'zh', word: '快乐', reading: 'kuài lè', pos: 'a', songCount: 1, tokenCount: 1 }
+    ],
+    totalSongs: 1,
+    totalCount: 3,
+    totalWords: 2,
+    matchedWords: 2,
+    hasMore: false
+  }));
+  assert.equal(res.statusCode, 200);
+  const payload = res.json();
+  assert.equal(payload.entries[0].romaji, 'saranghada');
+  assert.equal(payload.entries[1].romaji, '');
 });
 
 test('media 只接受单个合法 songId；songIds 只允许 playlist', async () => {

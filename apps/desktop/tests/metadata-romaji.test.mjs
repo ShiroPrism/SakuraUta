@@ -165,14 +165,31 @@ test('unknown 残渣 token 不参与，避免拼出子串垃圾', async () => {
   }
 });
 
-test('中韩 token 不进入学习面（ADR-0057）', async () => {
+test('中韩 token 进入完整学习面：中文保留拼音不生成罗马音，韩语生成修订版罗马字（ADR-0082）', async () => {
   const { dir, db } = await makeDb();
   try {
     insertLine(db, 'song/zh', 5, 50, '你好世界');
-    insertToken(db, 5, 0, '你', 'nǐ', '名詞', '你', 'zh');
-    insertToken(db, 5, 1, '好', 'hǎo', '名詞', '好', 'zh');
+    insertToken(db, 5, 0, '你', 'nǐ', 'r', '你', 'zh');
+    insertToken(db, 5, 1, '好', 'hǎo', 'a', '好', 'zh');
 
-    assert.deepEqual(readPerTokenDataByTime(db, 'song/zh'), {}, '中文词元不得产生元信息分词条目');
+    const zhLine = readPerTokenDataByTime(db, 'song/zh')['50.000'];
+    assert.equal(zhLine.romajiText, undefined, '中文不得把拼音再复制为罗马音');
+    assert.deepEqual(
+      zhLine.tokens.map((t) => [t.surface, t.reading, t.romaji, t.lang]),
+      [
+        ['你', 'nǐ', undefined, 'zh'],
+        ['好', 'hǎo', undefined, 'zh']
+      ]
+    );
+
+    insertLine(db, 'song/ko', 6, 60, '사랑해');
+    insertToken(db, 6, 0, '사랑해', null, 'VV', '사랑하다', 'ko');
+    const koLine = readPerTokenDataByTime(db, 'song/ko')['60.000'];
+    assert.equal(koLine.romajiText, 'saranghae');
+    assert.deepEqual(
+      koLine.tokens.map((t) => [t.surface, t.base, t.reading, t.romaji, t.lang]),
+      [['사랑해', '사랑하다', undefined, 'saranghae', 'ko']]
+    );
   } finally {
     db.close();
     await rm(dir, { recursive: true, force: true });

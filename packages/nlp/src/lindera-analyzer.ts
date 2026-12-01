@@ -22,6 +22,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  Mode,
   Tokenizer,
   loadDictionary,
   loadUserDictionary,
@@ -31,6 +32,8 @@ import {
 } from 'lindera';
 import type { NlpAnalyzer, Token } from './index.js';
 import { tokenizeFallback } from './index.js';
+import { formatToneNumberPinyin } from './chinese-pinyin.js';
+import { processKoreanTokens } from './korean-morphology.js';
 import { analyzeEnglish } from './english-analyzer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
 import { segmentMixedScript } from './mixed-script.js';
@@ -72,8 +75,6 @@ export interface LinderaAnalyzerOptions {
   quiet?: boolean;
 }
 
-const KO_DIC_FIELD = { tag: 0, reading: 3 };
-
 /** ko-dic 的固定目录名（只有一套，不像 ja / zh 那样可切换）。 */
 const KO_DICT_DIR_NAME = 'lindera-ko-dic';
 
@@ -113,27 +114,9 @@ function mapJapaneseToken(token: LinderaToken, mapping: DictFieldMapping): Token
   };
 }
 
-function mapKoreanToken(token: LinderaToken): Token {
-  const details = token.details;
-  const surface = token.surface;
-  // 同 mapJapaneseToken：未知词 details 有词性则保留，全 * / 空才降级 unknown。
-  if (details.length === 0) {
-    return { surface, base: surface, pos: 'unknown', lang: 'ko' };
-  }
-  // ko-dic 无 lemma 字段（官方 README 明示）：base 取 surface，
-  // 活用还原留待未来规则层（ADR-0008 已知缺口）。
-  return {
-    surface,
-    base: surface,
-    pos: cleanField(details[KO_DIC_FIELD.tag]) ?? 'unknown',
-    reading: cleanField(details[KO_DIC_FIELD.reading]),
-    lang: 'ko'
-  };
-}
-
 /**
  * 中文 token 映射。字段位由词典自身 schema 决定（`dict-schema.ts`），
- * 因此同一份映射代码可服务 CC-CEDICT（四级词性）与 Jieba（单级词性）。
+ * 因此同一份映射代码可服务 Jieba（单级词性）与 CC-CEDICT（四级词性）。
  */
 function mapChineseToken(token: LinderaToken, mapping: DictFieldMapping): Token {
   const details = token.details;
@@ -145,12 +128,12 @@ function mapChineseToken(token: LinderaToken, mapping: DictFieldMapping): Token 
   const readingRaw = mapping.readingIndex === undefined ? undefined : cleanField(details[mapping.readingIndex]);
   const baseRaw = mapping.baseIndex === undefined ? undefined : cleanField(details[mapping.baseIndex]);
   // base 取简体形：繁体输入 token 归一到简体，支持繁→简搜索（ADR-0008 §4.3）。
-  // reading 是拼音，**不能**做 katakanaToHiragana（与日语 reading 的处理不同）。
+  // reading 是数字声调拼音，格式化为带声调符号拼音（ADR-0082），绝不做假名转换。
   return {
     surface,
     base: baseRaw ?? surface,
     pos: joinPos(details, mapping.posIndexes),
-    reading: readingRaw,
+    reading: formatToneNumberPinyin(readingRaw),
     lang: 'zh'
   };
 }
@@ -235,9 +218,10 @@ export class LinderaAnalyzer implements NlpAnalyzer {
 
       const dictionary: Dictionary = loadDictionary(dictPath);
       const userDictionary = this.tryLoadUserDictionary(lang, dictionary);
+      const tokenizerMode = Mode.fromStr(this.mode);
       const tokenizer = userDictionary
-        ? new Tokenizer(dictionary, this.mode, userDictionary)
-        : new Tokenizer(dictionary, this.mode);
+        ? new Tokenizer(dictionary, tokenizerMode, userDictionary)
+        : new Tokenizer(dictionary, tokenizerMode);
       result = { tokenizer, mapping };
       this.log(
         `${lang} tokenizer ready${userDictionary ? ' (with user dictionary)' : ''}` +
@@ -369,15 +353,15 @@ export class LinderaAnalyzer implements NlpAnalyzer {
 
     try {
       const rawTokens = loaded.tokenizer.tokenize(text);
-      const tokens = rawTokens
-        .map((token) =>
-          lang === 'ja'
-            ? mapJapaneseToken(token, loaded.mapping as DictFieldMapping)
-            : lang === 'ko'
-              ? mapKoreanToken(token)
-              : mapChineseToken(token, loaded.mapping as DictFieldMapping)
-        )
-        .filter((token) => token.surface.trim().length > 0);
+      const tokens = (
+        lang === 'ko'
+          ? processKoreanTokens(text, rawTokens)
+          : rawTokens.map((token) =>
+              lang === 'ja'
+                ? mapJapaneseToken(token, loaded.mapping as DictFieldMapping)
+                : mapChineseToken(token, loaded.mapping as DictFieldMapping)
+            )
+      ).filter((token) => token.surface.trim().length > 0);
       return tokens.length > 0
         ? tokens
         : tokenizeFallback(text, { songPrimary: context?.songPrimary, forcedLanguage: lang });

@@ -33,7 +33,7 @@
         :class="posCategoryChipClass(stat.pos)"
         :title="stat.pos"
       >
-        {{ stat.pos }}
+        {{ formatPosLabel(stat.pos, stat.lang) }}
       </span>
     </div>
     <div role="cell" class="truncate px-2 tabular-nums text-[var(--ok-text-primary)]">{{ stat.songCount }}</div>
@@ -67,7 +67,7 @@
 
 <script setup lang="ts">
 import { Search } from '@lucide/vue';
-import { posCategoryChipClass } from '../../utils/tokenDisplay.js';
+import { formatPosLabel, posCategoryChipClass } from '../../utils/tokenDisplay.js';
 import type { WordStat } from '../../types/ui.js';
 
 interface Props {

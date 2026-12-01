@@ -63,7 +63,9 @@ test('isSymbolPos：记号/空白/symbol/ko-dic 符号 tag 命中，其他词性
     'SF',
     'SSO',
     'SSC',
-    'SP'
+    'SP',
+    'x',
+    'w'
   ]) {
     assert.equal(isSymbolPos(pos), true, `${pos} 应判为记号类`);
   }

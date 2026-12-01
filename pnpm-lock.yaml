@@ -246,8 +246,8 @@ importers:
         specifier: workspace:*
         version: link:../core
       lindera:
-        specifier: 6.2.0
-        version: 6.2.0
+        specifier: 7.2.0
+        version: 7.2.0
       node-lemmatizer:
         specifier: 1.0.3
         version: 1.0.3
@@ -2552,46 +2552,46 @@ packages:
     resolution: {integrity: sha512-l51N2r93WmGUye3WuFoN5k10zyvrVs0qfKBhyC5ogUQ6Ew6JUSswh78mbSO+IU3nTWsyOArqPCcShdQSadghBQ==}
     engines: {node: '>= 12.0.0'}
 
-  lindera-darwin-arm64@6.2.0:
-    resolution: {integrity: sha512-2udNmgOjPpjRpu96YfqeawMqLvFIi8+7yNpg+81ST3zkREUQY9QXF896bDAehAXIJW/CZDNDS6EWMdsWReRYfw==}
+  lindera-darwin-arm64@7.2.0:
+    resolution: {integrity: sha512-0EssjmGz+pieKsStF0PUOh2p7cQkcaRuz5MLS8hlnsVPXfSA+Rc+ZUVnLaEKPTzJdlroIUYSmGUO1Y7/W5Mzsw==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [arm64]
     os: [darwin]
 
-  lindera-darwin-x64@6.2.0:
-    resolution: {integrity: sha512-qBAov+HWLrTVU5Hs+HaJtdvb4BUDxYEHjva5FhZxoA+DmG3b5kkqyiMoQIhH8f9zyZiI+6XRPaaViT9tnkQuJA==}
+  lindera-darwin-x64@7.2.0:
+    resolution: {integrity: sha512-7fBRfF4IMUcg46+iXXJDn+5bho2jFz37y+CmhBZVlZn87HH01ciOPNeElo+nv9W/uqbnTVcU9oJZpn8mqgwPmg==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [x64]
     os: [darwin]
 
-  lindera-linux-arm64-gnu@6.2.0:
-    resolution: {integrity: sha512-MqZsVRhFiHbap7FGrVyElWAmvbMOxsNZe2iXX2falFslN1oIZ1g4BTB6Y8R/yFz0CyyU8UPJnjsv0BfQ2SFCCQ==}
+  lindera-linux-arm64-gnu@7.2.0:
+    resolution: {integrity: sha512-tGN2Cvynt2Cee+n0HOjffzwu0PACPB3C2Ox9nlsYCeR2iSGt6QdGvf4GD39JGkgdAL+/yTDtqJGhhlugLM40rg==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  lindera-linux-x64-gnu@6.2.0:
-    resolution: {integrity: sha512-dEw+ZrT4bI9vh34gpBwpkayaghTzmxZSIknst+lGtX6GTal9B4xEmYiFH1aJ2k81O/6dn7EufWgWi0n5QEy2eg==}
+  lindera-linux-x64-gnu@7.2.0:
+    resolution: {integrity: sha512-rsZQyF1/eLE+SGkkLHJopnlKPXiRmqD7iz7ltkFNAc2Y5Gu/vnpnK7oCCz9I8ZmUOeHXtXQ4Z/a40crAoPhD9w==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  lindera-win32-arm64-msvc@6.2.0:
-    resolution: {integrity: sha512-GZgiTrwEIzfjRRtqqKIpqhw8j4cU6MN4Oeb7vMfmAPov/mT/2ivDhLGkaS/d/yGR5pKzo/208D/tQdmC14/asA==}
+  lindera-win32-arm64-msvc@7.2.0:
+    resolution: {integrity: sha512-7yRndlsVhQTll4lMhq1IRHiKDac/UER+UFt34o6gJDSBqN/xw2dVZ0sqvhLszyHoG1VyHmE3w/zGX5ndLN8SCQ==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [arm64]
     os: [win32]
 
-  lindera-win32-x64-msvc@6.2.0:
-    resolution: {integrity: sha512-xwGnfUtONYNcnCzcGbiWVZ4eRJfjivsPu6cNYxBLKevImbVpTniZT+jW9xzGhAtM9//u/DtSise5hHyku5Nbag==}
+  lindera-win32-x64-msvc@7.2.0:
+    resolution: {integrity: sha512-MNm1GEWkggyhpTMgQLAT2/ZrIhAiGStQw9gClLbpZcJ9R//Escld6b+ESoneKiHAnxrTRIC55U6snSkpWeyxNw==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
     cpu: [x64]
     os: [win32]
 
-  lindera@6.2.0:
-    resolution: {integrity: sha512-GhF1TqLOv6KrZOIPv/icl2hHX3l8YYEEn0WC0AN9zb2kY4W6Ah5A4wzn/RiJAeG/qWf9depoFzhC0AS7TMAQ8g==}
+  lindera@7.2.0:
+    resolution: {integrity: sha512-bt3zuGYQPAxmzd5QLigTMNuV11yPzWupeeZ9d1xxr3/jtJt7cFKYrJZhVAWGj+3IyYRXECnxmTEIp91+MqHuPQ==}
     engines: {node: ^20.17.0 || ^22.13.0 || >= 23.5.0}
 
   lint-staged@17.3.0:
@@ -5916,32 +5916,32 @@ snapshots:
       lightningcss-win32-arm64-msvc: 1.31.1
       lightningcss-win32-x64-msvc: 1.31.1
 
-  lindera-darwin-arm64@6.2.0:
+  lindera-darwin-arm64@7.2.0:
     optional: true
 
-  lindera-darwin-x64@6.2.0:
+  lindera-darwin-x64@7.2.0:
     optional: true
 
-  lindera-linux-arm64-gnu@6.2.0:
+  lindera-linux-arm64-gnu@7.2.0:
     optional: true
 
-  lindera-linux-x64-gnu@6.2.0:
+  lindera-linux-x64-gnu@7.2.0:
     optional: true
 
-  lindera-win32-arm64-msvc@6.2.0:
+  lindera-win32-arm64-msvc@7.2.0:
     optional: true
 
-  lindera-win32-x64-msvc@6.2.0:
+  lindera-win32-x64-msvc@7.2.0:
     optional: true
 
-  lindera@6.2.0:
+  lindera@7.2.0:
     optionalDependencies:
-      lindera-darwin-arm64: 6.2.0
-      lindera-darwin-x64: 6.2.0
-      lindera-linux-arm64-gnu: 6.2.0
-      lindera-linux-x64-gnu: 6.2.0
-      lindera-win32-arm64-msvc: 6.2.0
-      lindera-win32-x64-msvc: 6.2.0
+      lindera-darwin-arm64: 7.2.0
+      lindera-darwin-x64: 7.2.0
+      lindera-linux-arm64-gnu: 7.2.0
+      lindera-linux-x64-gnu: 7.2.0
+      lindera-win32-arm64-msvc: 7.2.0
+      lindera-win32-x64-msvc: 7.2.0
 
   lint-staged@17.3.0:
     dependencies:

@@ -29,12 +29,12 @@
  * ADR-0020（分词词典选择）。
  */
 
-/** 取词性首段。IPADIC 形如 `名詞-普通名詞-一般`，UniDic 形如 `形状詞-一般`。 */
+/** 取词性首段。IPADIC 形如 `名詞-普通名詞-一般`，UniDic 形如 `形状詞-一般`，ko-dic 形如 `VV+EP`。 */
 export function posHead(pos?: string | null): string {
   if (!pos) {
     return '';
   }
-  const [head] = pos.split('-');
+  const [head] = pos.split(/[-+]/);
   return head?.trim() ?? '';
 }
 
@@ -53,20 +53,54 @@ export const ENGLISH_CONTENT_POS_HEADS: readonly string[] = ['NOUN', 'PROPN', 'V
 /** 英语名词筛选集合：专有名词与普通名词同组。 */
 export const ENGLISH_NOUN_POS_HEADS: readonly string[] = ['NOUN', 'PROPN'];
 
+/** 中文（Jieba）实词标签集合：默认排除代词 `r` 与数词 `m`。 */
+export const CHINESE_NOUN_POS_HEADS: readonly string[] = ['n', 'nr', 'ns', 'nt', 'nz', 'ng', 's', 't'];
+export const CHINESE_VERB_POS_HEADS: readonly string[] = ['v', 'vn', 'vd', 'vg', 'vi'];
+export const CHINESE_ADJECTIVE_POS_HEADS: readonly string[] = ['a', 'ad', 'an', 'ag'];
+export const CHINESE_ADVERB_POS_HEADS: readonly string[] = ['d'];
+export const CHINESE_CONTENT_POS_HEADS: readonly string[] = [
+  ...CHINESE_NOUN_POS_HEADS,
+  ...CHINESE_VERB_POS_HEADS,
+  ...CHINESE_ADJECTIVE_POS_HEADS,
+  ...CHINESE_ADVERB_POS_HEADS
+];
+
+/** 韩语（ko-dic）实词首段集合：默认排除代词 `NP`、数词 `NR` 与辅助用言 `VX`。 */
+export const KOREAN_NOUN_POS_HEADS: readonly string[] = ['NNG', 'NNP', 'NNB'];
+export const KOREAN_VERB_POS_HEADS: readonly string[] = ['VV', 'XSV'];
+export const KOREAN_ADJECTIVE_POS_HEADS: readonly string[] = ['VA', 'XSA'];
+export const KOREAN_ADVERB_POS_HEADS: readonly string[] = ['MAG', 'MAJ'];
+export const KOREAN_CONTENT_POS_HEADS: readonly string[] = [
+  ...KOREAN_NOUN_POS_HEADS,
+  ...KOREAN_VERB_POS_HEADS,
+  ...KOREAN_ADJECTIVE_POS_HEADS,
+  ...KOREAN_ADVERB_POS_HEADS
+];
+
 /** 跨语言实词首段集合（用于 `isContentPos` 等通用判定）。 */
-export const CONTENT_POS_HEADS: readonly string[] = [...JAPANESE_CONTENT_POS_HEADS, ...ENGLISH_CONTENT_POS_HEADS];
+export const CONTENT_POS_HEADS: readonly string[] = [
+  ...JAPANESE_CONTENT_POS_HEADS,
+  ...ENGLISH_CONTENT_POS_HEADS,
+  ...CHINESE_CONTENT_POS_HEADS,
+  ...KOREAN_CONTENT_POS_HEADS
+];
 
 /** 词频统计语言。 */
-export type WordStatsLanguage = 'ja' | 'en';
+export const WORD_STATS_LANGUAGES = ['ja', 'en', 'zh', 'ko'] as const;
+export type WordStatsLanguage = (typeof WORD_STATS_LANGUAGES)[number];
+
+export function isWordStatsLanguage(value: unknown): value is WordStatsLanguage {
+  return typeof value === 'string' && (WORD_STATS_LANGUAGES as readonly string[]).includes(value);
+}
 
 /** 词频统计的 POS 筛选键（不含 `all`）。 */
 export type WordStatsPosKey = 'content' | 'noun' | 'verb' | 'adjective' | 'adverb';
 
 /**
- * 词频统计的 POS 前缀口径——按语言唯一来源。
+ * 词频统计的 POS 口径——按语言唯一来源。
  *
- * 日语沿用 ADR-0013 的 IPADIC / UniDic 首段；英语使用 UPOS。
- * 英语 `content` 刻意不含 `PRON` / `NUM`；`noun` 同时含 `NOUN` / `PROPN`。
+ * 日语沿用 ADR-0013 的 IPADIC / UniDic 首段；英语使用 UPOS；
+ * 中文使用 Jieba 词性；韩语使用 ko-dic 首段（不含代词/数词/助词/词尾/辅助用言）。
  */
 export const WORD_STATS_POS_HEADS: Record<WordStatsLanguage, Record<WordStatsPosKey, readonly string[]>> = {
   ja: {
@@ -82,11 +116,57 @@ export const WORD_STATS_POS_HEADS: Record<WordStatsLanguage, Record<WordStatsPos
     verb: ['VERB'],
     adjective: ['ADJ'],
     adverb: ['ADV']
+  },
+  zh: {
+    content: CHINESE_CONTENT_POS_HEADS,
+    noun: CHINESE_NOUN_POS_HEADS,
+    verb: CHINESE_VERB_POS_HEADS,
+    adjective: CHINESE_ADJECTIVE_POS_HEADS,
+    adverb: CHINESE_ADVERB_POS_HEADS
+  },
+  ko: {
+    content: KOREAN_CONTENT_POS_HEADS,
+    noun: KOREAN_NOUN_POS_HEADS,
+    verb: KOREAN_VERB_POS_HEADS,
+    adjective: KOREAN_ADJECTIVE_POS_HEADS,
+    adverb: KOREAN_ADVERB_POS_HEADS
   }
 };
 
-/** 语法词（助词/助动词）词性的首段集合。 */
-export const PARTICLE_POS_HEADS: readonly string[] = ['助詞', '助動詞'];
+/** 语法词（助词/助动词/虚词/词尾）词性的首段集合。 */
+export const PARTICLE_POS_HEADS: readonly string[] = [
+  '助詞',
+  '助動詞',
+  // 中文 Jieba 虚词
+  'u',
+  'uj',
+  'ul',
+  'ud',
+  'ug',
+  'uz',
+  'uv',
+  'p',
+  'c',
+  'y',
+  // 韩语 ko-dic 助词/词尾/系词/辅助用言
+  'JKS',
+  'JKC',
+  'JKG',
+  'JKO',
+  'JKB',
+  'JKV',
+  'JKQ',
+  'JX',
+  'JC',
+  'EP',
+  'EF',
+  'EC',
+  'ETN',
+  'ETM',
+  'VCP',
+  'VCN',
+  'VX'
+];
 
 /** 词性的粗粒度类别：实词 / 语法词 / 其他。 */
 export type PosClass = 'content' | 'particle' | 'other';
@@ -133,13 +213,32 @@ export function isContentPos(pos?: string | null): boolean {
  * 落在「不改变搜索行为」禁区内；已由 `packages/core/tests/pos-taxonomy.test.ts`
  * 把现状钉成「有意为之」而不是「没人发现」。
  */
+const CHINESE_RECALL_EXCLUDED_POS = new Set([
+  'u',
+  'uj',
+  'ul',
+  'ud',
+  'ug',
+  'uz',
+  'uv',
+  'y',
+  'p',
+  'c',
+  'e',
+  'o',
+  'x',
+  'w'
+]);
+
+const KOREAN_RECALL_EXCLUDED_SEGMENT = /^(J[A-Z]*|E[A-Z]*|VCP|VCN|VX|SF|SE|SSO|SSC|SC|SY|SP)$/;
+
 export function isRecallContentPos(pos?: string | null): boolean {
   const normalized = pos?.trim() ?? '';
   if (!normalized) {
     return false;
   }
 
-  return !(
+  if (
     normalized.startsWith('助詞') ||
     normalized.startsWith('助動詞') ||
     normalized.startsWith('記号') ||
@@ -150,8 +249,21 @@ export function isRecallContentPos(pos?: string | null): boolean {
     normalized === 'SCONJ' ||
     normalized === 'PART' ||
     normalized === 'PUNCT' ||
-    normalized === 'SYM'
-  );
+    normalized === 'SYM' ||
+    CHINESE_RECALL_EXCLUDED_POS.has(normalized)
+  ) {
+    return false;
+  }
+
+  // 韩语复合词性（如 `EP+EF`）全部由助词/词尾/标点组成时排除；含实词首段（`VV+EP` / `NNG`）放行。
+  if (/^[A-Z]{2,3}(\+[A-Z]{2,3})*$/.test(normalized)) {
+    const parts = normalized.split('+');
+    if (parts.every((part) => KOREAN_RECALL_EXCLUDED_SEGMENT.test(part))) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**
@@ -214,8 +326,98 @@ export function posCategory(pos?: string | null): PosCategory {
     case 'SYM':
     case 'X':
       return 'other';
+    // 中文 Jieba 单级词性
+    case 'n':
+    case 'nr':
+    case 'ns':
+    case 'nt':
+    case 'nz':
+    case 'ng':
+    case 's':
+    case 't':
+    case 'f':
+    case 'r':
+    case 'm':
+    case 'q':
+      return 'noun';
+    case 'v':
+    case 'vn':
+    case 'vd':
+    case 'vg':
+    case 'vi':
+      return 'verb';
+    case 'a':
+    case 'ad':
+    case 'an':
+    case 'ag':
+    case 'b':
+    case 'z':
+      return 'adjective';
+    case 'd':
+      return 'modifier';
+    case 'u':
+    case 'uj':
+    case 'ul':
+    case 'ud':
+    case 'ug':
+    case 'uz':
+    case 'uv':
+    case 'p':
+    case 'c':
+    case 'y':
+      return 'function';
+    case 'x':
+    case 'w':
+    case 'e':
+    case 'o':
+    case 'zg':
+    case 'g':
+      return 'other';
     default:
       break;
+  }
+
+  // 韩语世宗词性（含复合标签，按首段归类）
+  if (/^[A-Z]{2,3}(\+[A-Z]{2,3})*$/.test(normalized)) {
+    const koHead = posHead(normalized);
+    switch (koHead) {
+      case 'NNG':
+      case 'NNP':
+      case 'NNB':
+      case 'NP':
+      case 'NR':
+        return 'noun';
+      case 'VV':
+      case 'XSV':
+        return 'verb';
+      case 'VA':
+      case 'XSA':
+        return 'adjective';
+      case 'MAG':
+      case 'MAJ':
+      case 'MM':
+        return 'modifier';
+      case 'JKS':
+      case 'JKC':
+      case 'JKG':
+      case 'JKO':
+      case 'JKB':
+      case 'JKV':
+      case 'JKQ':
+      case 'JX':
+      case 'JC':
+      case 'EP':
+      case 'EF':
+      case 'EC':
+      case 'ETN':
+      case 'ETM':
+      case 'VCP':
+      case 'VCN':
+      case 'VX':
+        return 'function';
+      default:
+        return 'other';
+    }
   }
 
   const segments = normalized.split('-').map((segment) => segment.trim());

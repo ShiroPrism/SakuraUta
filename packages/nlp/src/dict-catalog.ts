@@ -31,7 +31,7 @@ export const LINDERA_RELEASES_BASE = 'https://github.com/lindera/lindera/release
 export const DEFAULT_JA_DICT_KIND = 'ipadic';
 
 /** 未配置或配置无效时使用的中文词典。 */
-export const DEFAULT_ZH_DICT_KIND = 'cc-cedict';
+export const DEFAULT_ZH_DICT_KIND = 'jieba';
 
 export interface TokenizerDictionarySpec {
   /** 词典 id，同时是目录名后缀（`lindera-<id>`）与资产名中段（`lindera-<id>-<ver>.zip`）。 */
@@ -79,8 +79,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '默认词典，形态素粒度较细，与既有索引口径一致。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 10519550,
-    sha256: '5ed4bba6b429030b0387df67d40d5751d35dedef0306f4bac6d957cad5f04b72',
+    approxSizeBytes: 10519912,
+    sha256: '0c022e2bfcf9c406ac0a8e0f3e6fdf00ebf57c24c6c571e868b99df484f39e71',
     minBindingVersion: '5.0.0'
   },
   {
@@ -89,8 +89,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '在 IPADIC 基础上大量收录新词与专有名词，体积最大。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 140741186,
-    sha256: 'b941e41a27fee042fc932fb6d5ebc58946c1e5e9a21088b9e026e31964370070',
+    approxSizeBytes: 141644798,
+    sha256: 'bfcd0194c2f2faa38bee764d0d1d41ba169b0635ce23020f82a15ca07316fa66',
     minBindingVersion: '5.0.0'
   },
   {
@@ -99,8 +99,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: '词性体系与 IPADIC 不同（な-形容词为「形状詞」），切分粒度较粗。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 46359822,
-    sha256: '45dc294a729afefb513f5732aff025bf530e54ae52b2cea22618f44e9acdda81',
+    approxSizeBytes: 46359995,
+    sha256: '0b0396fa445967784ccbf00eb603b4fbdb5c410b7193d59be2b15de15dba96e4',
     minBindingVersion: '5.0.0'
   },
   {
@@ -109,38 +109,38 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
     description: 'Sudachi 系词典。词典形取 normalized_form，词性体系与 IPADIC 不同。',
     language: 'ja',
     configurable: true,
-    approxSizeBytes: 131520470,
-    sha256: 'e382909b0336f2d62a41bb1b8c74d5d0462dd547445c7baffc5d03d47aedebf7',
+    approxSizeBytes: 131412463,
+    sha256: 'cbee3a78610977fda73d096e19532346cc400c609009081936df448d26d304ad',
     minBindingVersion: '6.0.0'
-  },
-  {
-    id: 'cc-cedict',
-    label: 'Chinese (CC-CEDICT)',
-    description: 'CC-CEDICT 词典型分词，四级词性，带拼音与繁简对照；体积较小。仅用于词汇搜索。',
-    language: 'zh',
-    configurable: true,
-    approxSizeBytes: 7251586,
-    sha256: 'b1f29c50f9a0c55929d9e2dad455a384259207f22b09e921559ae8a30a6a7dca',
-    minBindingVersion: '5.0.0'
   },
   {
     id: 'jieba',
     label: 'Chinese (Jieba)',
-    description: 'Jieba 词频词典分词，切分粒度与 CC-CEDICT 不同，带拼音与繁简对照；体积较大。仅用于词汇搜索。',
+    description: '默认中文学习与搜索词典，UD Chinese GSD 重训分词，带单级词性、拼音与繁简对照。',
     language: 'zh',
     configurable: true,
-    approxSizeBytes: 13788270,
-    sha256: '0a8cad099ba3d28570dbd7502963503cf4fb55a6742d4ffd72b1db77d4f08163',
+    approxSizeBytes: 15430427,
+    sha256: 'c262a28cb3a3e8ae5f20c5624df6928d95221ddf3775e7dbc9466a336e0988eb',
     minBindingVersion: '6.2.0'
+  },
+  {
+    id: 'cc-cedict',
+    label: 'Chinese (CC-CEDICT)',
+    description: 'CC-CEDICT 词典型分词，带拼音与繁简对照，但无词性标签；作为备选词典。',
+    language: 'zh',
+    configurable: true,
+    approxSizeBytes: 7251608,
+    sha256: 'dd845e7960e988117d7dcc72777515ed7a468da551ac8d15070c4b226c09fcf2',
+    minBindingVersion: '5.0.0'
   },
   {
     id: 'ko-dic',
     label: 'Korean (ko-dic)',
-    description: '韩语标准分词词典，无词形还原。仅用于词汇搜索。',
+    description: '韩语标准分词词典，配合内置形态还原层支持谓词原型、罗马音与学习查词。',
     language: 'ko',
     configurable: false,
-    approxSizeBytes: 19876022,
-    sha256: '3458c54ce21618693221ad9af2a49f547b40f0e50a7e19ca20cfa781673f3ed0',
+    approxSizeBytes: 19875494,
+    sha256: '5a5a91e475785c68f117da71bd15c52b4812fb51f81e56e8305a93d518902a7a',
     minBindingVersion: '5.0.0'
   }
 ];

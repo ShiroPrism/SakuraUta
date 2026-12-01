@@ -47,7 +47,7 @@ function seedFixture(db: Database.Database): void {
   const insertLyric = db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)');
   insertLyric.run(1, 'song-a', 1, '愛 する 広い の');
   insertLyric.run(2, 'song-b', 1, '愛 ゆっくり');
-  insertLyric.run(3, 'song-c', 1, 'apple learn the 사랑');
+  insertLyric.run(3, 'song-c', 1, 'apple learn the bonjour');
 
   const nextIndex = new Map<number, number>();
   const insertToken = db.prepare(
@@ -89,7 +89,7 @@ function seedFixture(db: Database.Database): void {
   push({ lyricId: 3, surface: 'learn', reading: null, base: 'learn', pos: 'VERB', lang: 'en' });
   push({ lyricId: 3, surface: 'learn', reading: null, base: 'learn', pos: 'NOUN', lang: 'en' });
   push({ lyricId: 3, surface: 'the', reading: null, base: 'the', pos: 'DET', lang: 'en' });
-  push({ lyricId: 3, surface: '사랑', reading: null, base: '사랑', pos: 'NOUN', lang: 'ko' });
+  push({ lyricId: 3, surface: 'bonjour', reading: null, base: 'bonjour', pos: 'NOUN', lang: 'fr' });
 }
 
 function readMeta(db: Database.Database): { schema_version: number; source_token_rows: number } | undefined {
@@ -151,7 +151,7 @@ function readTotals(
   };
 }
 
-test('rebuildWordStats：过滤非歌词/unknown/非 ja-en/空词形，并写 by_song 首字', () =>
+test('rebuildWordStats：过滤非歌词/unknown/非统计语言/空词形，并写 by_song 首字', () =>
   createSchemaDb(async (dbPath) => {
     const db = new Database(dbPath);
     try {
@@ -174,7 +174,7 @@ test('rebuildWordStats：过滤非歌词/unknown/非 ja-en/空词形，并写 by
         token_count: number;
       }>;
       const bases = new Set(bySong.map((row) => row.base_form));
-      for (const excluded of ['謎', '', '(', 'ー', '사랑', 'ADAMAS', 'I', 'LOVE']) {
+      for (const excluded of ['謎', '', '(', 'ー', 'bonjour', 'ADAMAS', 'I', 'LOVE']) {
         assert.ok(!bases.has(excluded), `不应写入 ${JSON.stringify(excluded)}`);
       }
       assert.ok(bases.has('apple'), '英语 token 应写入');
@@ -498,3 +498,54 @@ test('rebuildWordStats：缺派生表时自行建表（删除类短事务不需�
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('rebuildWordStats：物化中文拼音与韩语词形（韩语 reading 置空，cc-cedict 缺读音降级）', () =>
+  createSchemaDb(async (dbPath) => {
+    const db = new Database(dbPath);
+    try {
+      db.exec('DELETE FROM lyric_tokens; DELETE FROM song_lyrics;');
+      db.prepare('INSERT INTO song_lyrics (id, song_id, timestamp, original_text) VALUES (?, ?, ?, ?)').run(
+        1,
+        'song-zhko',
+        1,
+        '快乐 的 사랑했어요'
+      );
+      const insertToken = db.prepare(
+        'INSERT INTO lyric_tokens (lyric_id, token_index, surface, reading, base_form, pos, lang) VALUES (?, ?, ?, ?, ?, ?, ?)'
+      );
+      insertToken.run(1, 0, '快乐', 'kuài lè', '快乐', 'a', 'zh');
+      insertToken.run(1, 1, '过夜', '*', '过夜', 'v', 'zh');
+      insertToken.run(1, 2, '的', 'de', '的', 'uj', 'zh');
+      insertToken.run(1, 3, '사랑했어요', null, '사랑하다', 'VV', 'ko');
+
+      rebuildWordStats(db);
+
+      const zhRows = libraryRows(db, 'zh', 'content');
+      assert.deepEqual(zhRows.get('快乐'), {
+        pos: 'a',
+        reading: 'kuài lè',
+        initial: 'K',
+        songCount: 1,
+        tokenCount: 1
+      });
+      assert.deepEqual(zhRows.get('过夜'), {
+        pos: 'v',
+        reading: '',
+        initial: 'other',
+        songCount: 1,
+        tokenCount: 1
+      });
+      assert.equal(zhRows.has('的'), false, '助词 的 不应进默认实词口径');
+
+      const koRows = libraryRows(db, 'ko', 'content');
+      assert.deepEqual(koRows.get('사랑하다'), {
+        pos: 'VV',
+        reading: '',
+        initial: 'ㅅ',
+        songCount: 1,
+        tokenCount: 1
+      });
+    } finally {
+      db.close();
+    }
+  }));

@@ -50,15 +50,16 @@
               v-if="hasBaseFormChip && selectedToken"
               class="inline-flex items-center gap-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-3)] px-2 py-0.5 text-[11px] text-[var(--ok-text-secondary)]"
             >
-              <span class="text-[var(--ok-text-muted)]">{{ isEnglishToken ? '原形' : '辞書形' }}</span>
+              <span class="text-[var(--ok-text-muted)]">{{ isJapaneseToken ? '辞書形' : '原形' }}</span>
               <span class="font-medium text-[var(--ok-text-primary)]">{{ selectedToken.base }}</span>
             </span>
             <span
               v-if="selectedToken?.pos"
               class="inline-flex items-center rounded-md px-2 py-0.5 text-[11px] font-medium"
               :class="posCategoryChipClass(selectedToken?.pos)"
+              :title="selectedToken.pos"
             >
-              {{ selectedToken.pos }}
+              {{ formatPosLabel(selectedToken.pos, selectedToken.lang) }}
             </span>
           </div>
           <button
@@ -158,7 +159,7 @@ import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
 import { BookOpen, Check, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail, WordDetailEntry, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
-import { posCategoryChipClass } from '../utils/tokenDisplay.js';
+import { formatPosLabel, posCategoryChipClass } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
 interface Point {
@@ -182,7 +183,7 @@ const emit = defineEmits<{
 }>();
 
 const popupRef = ref<HTMLElement | null>(null);
-const isEnglishToken = computed(() => props.selectedToken?.lang === 'en');
+const isJapaneseToken = computed(() => !props.selectedToken?.lang || props.selectedToken.lang === 'ja');
 const ttsLanguage = computed<TtsLanguage | null>(() => {
   const language = props.selectedToken?.lang;
   return isTtsLanguage(language) ? language : null;
@@ -193,8 +194,8 @@ const hasBaseFormChip = computed(() => {
 });
 
 // ── 单词朗读（TTS，ADR-0034 插曲的第二个触发源）──────────────────────────────
-// 合成文本：日语 = token 的 reading 假名（听到的音 = 页面注的音），无 reading 退回 surface；
-// 英语 = surface（不伪造 IPA）。key 稳定（surface + reading），同 key 再点 = 停止。
+// 合成文本：日语 = token 的 reading 假名（无 reading 退回 surface）；英/中/韩 = surface
+// （中文 pinyin / 韩文读音不给 TTS 直接当原文念）。
 const tts = useTtsPlayer();
 
 /**
@@ -210,7 +211,7 @@ const speakText = computed(() => {
   if (!token) {
     return '';
   }
-  return (ttsLanguage.value === 'en' ? token.surface : token.reading || token.surface || '').trim();
+  return (ttsLanguage.value === 'ja' ? token.reading || token.surface || '' : token.surface || '').trim();
 });
 const speakKey = computed(() =>
   props.selectedToken ? `word:${props.selectedToken.surface}:${props.selectedToken.reading ?? ''}` : ''
@@ -243,10 +244,10 @@ const onSpeak = (): void => {
 };
 
 // ── 词条级朗读（释义结果里的每个词典词条各一个入口）──────────────────────────
-// 口径与单词朗读一致：日语优先 reading，无则 expression；英语只用 expression。
+// 口径与单词朗读一致：日语优先 reading，无则 expression；英/中/韩只用 expression。
 const entrySpeakKey = (entry: WordDetailEntry): string => `def:${entry.id}`;
 const entrySpeakText = (entry: WordDetailEntry): string =>
-  (ttsLanguage.value === 'en' ? entry.expression : entry.reading || entry.expression || '').trim();
+  (ttsLanguage.value === 'ja' ? entry.reading || entry.expression || '' : entry.expression || '').trim();
 
 const isEntrySpeaking = (entry: WordDetailEntry): boolean => tts.playingKey.value === entrySpeakKey(entry);
 const isEntrySynthesizing = (entry: WordDetailEntry): boolean => tts.synthesizingKey.value === entrySpeakKey(entry);

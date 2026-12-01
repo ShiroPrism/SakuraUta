@@ -10,7 +10,7 @@ export interface WordStatsQuery {
   scope: WordStatsScope;
   pos: WordStatsPosFilter;
   sort?: WordStatsSort;
-  /** 首字筛选；缺省表示全部。日语为基本假名或 other，英语为 A-Z。 */
+  /** 首字筛选；缺省表示全部。日语为基本假名或 other，英语为 A-Z，中文为 A-Z 或 other，韩语为 14 基本辅音或 other。 */
   initial?: string;
   /** 只保留 tokenCount = 1 的词。 */
   singleOnly?: boolean;

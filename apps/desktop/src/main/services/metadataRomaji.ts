@@ -1,6 +1,6 @@
 import type Database from 'better-sqlite3';
 import { TOKEN_LEARNING_NLP_LANGUAGES } from '@okashi/core';
-import { buildPerTokenRomajiText, toRomajiFromKana } from '@okashi/nlp';
+import { buildKoreanPerTokenRomajiText, buildPerTokenRomajiText, romanizeKorean, toRomajiFromKana } from '@okashi/nlp';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 
 import { SONG_LINES_SQL } from './songLinesQuery.js';
@@ -54,13 +54,19 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
   const tokensByLyricId = new Map<number, TokenDetail[]>();
   for (const token of tokenRows) {
     const reading = token.reading ?? undefined;
+    const romaji =
+      token.lang === 'ja' && reading
+        ? toRomajiFromKana(reading)
+        : token.lang === 'ko'
+          ? romanizeKorean(token.surface) || undefined
+          : undefined;
     const list = tokensByLyricId.get(token.lyric_id) ?? [];
     list.push({
       surface: token.surface,
       base: token.base_form,
       reading,
       pos: token.pos ?? undefined,
-      romaji: reading ? toRomajiFromKana(reading) : undefined,
+      romaji,
       lang: token.lang as TokenDetail['lang']
     });
     tokensByLyricId.set(token.lyric_id, list);
@@ -73,8 +79,15 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
       continue;
     }
     const japaneseTokens = tokens.filter((token) => token.lang === 'ja');
+    const koreanTokens = tokens.filter((token) => token.lang === 'ko');
+    const romajiText =
+      japaneseTokens.length > 0
+        ? buildPerTokenRomajiText(japaneseTokens)
+        : koreanTokens.length > 0
+          ? buildKoreanPerTokenRomajiText(koreanTokens) || undefined
+          : undefined;
     dataByTime[Number(row.time).toFixed(3)] = {
-      romajiText: japaneseTokens.length > 0 ? buildPerTokenRomajiText(japaneseTokens) : undefined,
+      romajiText,
       tokens
     };
   }

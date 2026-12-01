@@ -16,7 +16,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { inspectInstalledLanguages } from '../src/index.js';
 
-/** 词典格式 v2（v5.3.0 起）：`dict.da` 已拆为 `dict.trie` + `dict.valsidx`。 */
+/** 词典格式 v3（lindera v7.0.0 起）。 */
 const REQUIRED_FILES = ['metadata.json', 'dict.trie', 'dict.valsidx', 'dict.words', 'matrix.mtx'] as const;
 
 function makeTempDictDir(): { root: string; dictDir: string; dispose: () => void } {
@@ -30,12 +30,13 @@ function makeTempDictDir(): { root: string; dictDir: string; dispose: () => void
   };
 }
 
-/** 铺一个「文件齐备」的词典目录（可选写 pin）。 */
+/** 铺一个「文件齐备」的 v3 词典目录（可选写 pin）。 */
 function seedDictionaryDir(dictDir: string, id: string, pin?: string): string {
   const dir = path.join(dictDir, `lindera-${id}`);
   mkdirSync(dir, { recursive: true });
   for (const file of REQUIRED_FILES) {
-    writeFileSync(path.join(dir, file), 'placeholder', 'utf8');
+    const content = file === 'metadata.json' ? JSON.stringify({ format_version: 3 }) : 'placeholder';
+    writeFileSync(path.join(dir, file), content, 'utf8');
   }
   if (pin !== undefined) {
     writeFileSync(path.join(dir, '.okashi-dict-pin'), pin, 'utf8');

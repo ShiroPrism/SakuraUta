@@ -134,19 +134,31 @@ export {
   type HydratedGrammarBlockV3
 } from './lyrics-grammar.js';
 
-// 词性口径（ADR-0013/0020）：跨分词词典都成立的「实词/语法词」分类，单一来源。
+// 词性口径（ADR-0013/0020/0082）：跨分词词典都成立的「实词/语法词」分类，单一来源。
 // ⚠️ 两个谓词刻意并存（ADR-0039）：isContentPos = 词频统计口径（包含式）、
 // isRecallContentPos = 搜索召回口径（排除式），合并会静默改变召回。
 export {
+  CHINESE_ADJECTIVE_POS_HEADS,
+  CHINESE_ADVERB_POS_HEADS,
+  CHINESE_CONTENT_POS_HEADS,
+  CHINESE_NOUN_POS_HEADS,
+  CHINESE_VERB_POS_HEADS,
   CONTENT_POS_HEADS,
   ENGLISH_CONTENT_POS_HEADS,
   ENGLISH_NOUN_POS_HEADS,
   JAPANESE_CONTENT_POS_HEADS,
+  KOREAN_ADJECTIVE_POS_HEADS,
+  KOREAN_ADVERB_POS_HEADS,
+  KOREAN_CONTENT_POS_HEADS,
+  KOREAN_NOUN_POS_HEADS,
+  KOREAN_VERB_POS_HEADS,
   PARTICLE_POS_HEADS,
+  WORD_STATS_LANGUAGES,
   WORD_STATS_POS_HEADS,
   classifyPos,
   isContentPos,
   isRecallContentPos,
+  isWordStatsLanguage,
   posCategory,
   posHead,
   type PosCategory,
@@ -155,10 +167,11 @@ export {
   type WordStatsPosKey
 } from './pos-taxonomy.js';
 
-// 词频统计的跨进程规则（ADR-0071）：首字归一 + 词性筛选 + 统计词语言归属。
+// 词频统计的跨进程规则（ADR-0071 / ADR-0082）：首字归一 + 词性筛选 + 统计词语言归属。
 export {
   WORD_STATS_EN_INITIALS,
   WORD_STATS_JA_INITIALS,
+  WORD_STATS_KO_INITIALS,
   WORD_STATS_OTHER_INITIAL,
   WORD_STATS_SCHEMA_VERSION,
   isWordStatsWordForLanguage,
@@ -167,6 +180,7 @@ export {
   type WordStatsEnInitial,
   type WordStatsInitial,
   type WordStatsJaInitial,
+  type WordStatsKoInitial,
   type WordStatsPosFilter,
   type WordStatsSort
 } from './word-stats.js';

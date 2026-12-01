@@ -93,3 +93,24 @@ test('posCategory：英语 Universal POS 映射到同一 5+中性色组', () => 
     assert.equal(posCategory(pos), 'other', `${pos} → other`);
   }
 });
+
+test('posCategory：中文 Jieba 与韩语世宗词性映射到同一 5+中性色组', () => {
+  for (const pos of ['n', 'nr', 'ns', 'r', 'm', 'NNG', 'NNP', 'NP', 'NR']) {
+    assert.equal(posCategory(pos), 'noun', `${pos} → noun`);
+  }
+  for (const pos of ['v', 'vn', 'VV', 'VV+EP', 'XSV+EC']) {
+    assert.equal(posCategory(pos), 'verb', `${pos} → verb`);
+  }
+  for (const pos of ['a', 'an', 'VA', 'VA+EP', 'XSA+ETM']) {
+    assert.equal(posCategory(pos), 'adjective', `${pos} → adjective`);
+  }
+  for (const pos of ['d', 'MAG', 'MAJ', 'MM']) {
+    assert.equal(posCategory(pos), 'modifier', `${pos} → modifier`);
+  }
+  for (const pos of ['uj', 'ul', 'p', 'c', 'JKS', 'JX', 'ETM', 'EF', 'VX']) {
+    assert.equal(posCategory(pos), 'function', `${pos} → function`);
+  }
+  for (const pos of ['x', 'w', 'SY', 'SF', 'SL']) {
+    assert.equal(posCategory(pos), 'other', `${pos} → other`);
+  }
+});

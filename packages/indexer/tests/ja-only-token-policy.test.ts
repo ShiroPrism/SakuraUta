@@ -410,7 +410,7 @@ test('英语缓存键使用独立 engine id，不借用日语词典 id', async (
 
     const keys = cacheKeys(dbPath, EN_LINE);
     assert.equal(keys.length, 1);
-    assert.ok(keys[0].includes('v10-mixed:'), `混合路由版本必须进 key：${keys[0]}`);
+    assert.ok(keys[0].includes('v11-zhko:'), `混合路由版本必须进 key：${keys[0]}`);
     assert.ok(keys[0].includes(`wink-en-v1:en:wink-en-v1:${EN_LINE}`), `unexpected key: ${keys[0]}`);
     assert.equal(keys[0].includes('ipadic'), false, '英语缓存不得回落日语词典 id');
   } finally {

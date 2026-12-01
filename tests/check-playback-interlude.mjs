@@ -313,7 +313,17 @@ test('制卡入口的可用性：origin + 词元 + 制卡回调三者齐全才�
       songId: 'song/a',
       lineTime: 3
     });
-    assert.equal(withCallback.canCreateCard.value, false, '非完整学习语种（如韩语）不显示 Anki');
+    assert.equal(withCallback.canCreateCard.value, true, '韩语词卡支持 Anki（ADR-0082）');
+
+    await withCallback.openWordPopup(
+      { surface: 'bonjour', base: 'bonjour', pos: 'NOUN', lang: 'fr' },
+      makeClickEvent(),
+      {
+        songId: 'song/a',
+        lineTime: 3
+      }
+    );
+    assert.equal(withCallback.canCreateCard.value, false, '非四语学习语种（如 fr）不显示 Anki');
 
     // 换词时 origin 跟着换，不残留上一次的行。
     await withCallback.openWordPopup(makeToken('痛い'), makeClickEvent(), { songId: 'song/b', lineTime: 9 });

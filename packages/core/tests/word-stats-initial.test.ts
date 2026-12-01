@@ -10,6 +10,7 @@ import assert from 'node:assert/strict';
 import {
   WORD_STATS_EN_INITIALS,
   WORD_STATS_JA_INITIALS,
+  WORD_STATS_KO_INITIALS,
   isWordStatsWordForLanguage,
   normalizeWordStatsInitial,
   posMatchesWordStatsFilter
@@ -115,4 +116,43 @@ test('isWordStatsWordForLanguage：英语统计词必须含拉丁字母且不含
   for (const word of ['123', '２０２４', '愛', 'かな', '사랑', '・', '']) {
     assert.equal(isWordStatsWordForLanguage('en', word), false, `${word} 不应进入英语统计`);
   }
+});
+
+test('WORD_STATS_KO_INITIALS 与中韩首字归一、词性筛选及语言归属', () => {
+  assert.equal(WORD_STATS_KO_INITIALS.length, 14);
+  assert.equal(normalizeWordStatsInitial('zh', '城市', 'chéng shì'), 'C');
+  assert.equal(normalizeWordStatsInitial('zh', '爱', 'ài'), 'A');
+  assert.equal(normalizeWordStatsInitial('zh', '最怕', ''), 'other');
+
+  assert.equal(normalizeWordStatsInitial('ko', '사랑하다', ''), 'ㅅ');
+  assert.equal(normalizeWordStatsInitial('ko', '떨리다', ''), 'ㄷ', '双辅音 ㄸ 应归入 ㄷ');
+  assert.equal(normalizeWordStatsInitial('ko', '사랑', ''), 'ㅅ');
+  assert.equal(normalizeWordStatsInitial('ko', '까만', ''), 'ㄱ', '双辅音 ㄲ 应归入 ㄱ');
+  assert.equal(normalizeWordStatsInitial('ko', '123', ''), 'other');
+
+  assert.equal(posMatchesWordStatsFilter('zh', 'n', 'noun'), true);
+  assert.equal(posMatchesWordStatsFilter('zh', 'ns', 'noun'), true);
+  assert.equal(posMatchesWordStatsFilter('zh', 'r', 'content'), false);
+  assert.equal(posMatchesWordStatsFilter('zh', 'm', 'content'), false);
+  assert.equal(posMatchesWordStatsFilter('zh', 'uj', 'content'), false);
+  assert.equal(posMatchesWordStatsFilter('zh', 'v', 'verb'), true);
+
+  assert.equal(posMatchesWordStatsFilter('ko', 'NNG', 'noun'), true);
+  assert.equal(posMatchesWordStatsFilter('ko', 'VV+EP', 'verb'), true);
+  assert.equal(posMatchesWordStatsFilter('ko', 'XSV+EC', 'verb'), true);
+  assert.equal(posMatchesWordStatsFilter('ko', 'VA+EP', 'adjective'), true);
+  assert.equal(posMatchesWordStatsFilter('ko', 'MAG', 'adverb'), true);
+  assert.equal(posMatchesWordStatsFilter('ko', 'NP', 'content'), false);
+  assert.equal(posMatchesWordStatsFilter('ko', 'VX', 'content'), false);
+
+  assert.equal(isWordStatsWordForLanguage('zh', '城市'), true);
+  assert.equal(isWordStatsWordForLanguage('zh', '愛'), true);
+  assert.equal(isWordStatsWordForLanguage('zh', '東京'), true);
+  assert.equal(isWordStatsWordForLanguage('zh', '食べる'), false);
+  assert.equal(isWordStatsWordForLanguage('zh', 'love'), false);
+  assert.equal(isWordStatsWordForLanguage('zh', '123'), false);
+
+  assert.equal(isWordStatsWordForLanguage('ko', '사랑하다'), true);
+  assert.equal(isWordStatsWordForLanguage('ko', 'logic'), false);
+  assert.equal(isWordStatsWordForLanguage('ko', '123'), false);
 });

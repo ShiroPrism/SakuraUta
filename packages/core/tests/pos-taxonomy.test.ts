@@ -19,10 +19,12 @@ import {
   posHead
 } from '../src/index.js';
 
-test('posHead：取首个 `-` 前的段，空值返回空串', () => {
+test('posHead：取首个 `-` 或 `+` 前的段，空值返回空串', () => {
   assert.equal(posHead('名詞-普通名詞-一般'), '名詞');
   assert.equal(posHead('形状詞-一般'), '形状詞');
   assert.equal(posHead('助詞-格助詞-一般'), '助詞');
+  assert.equal(posHead('VV+EP'), 'VV');
+  assert.equal(posHead('XSV+EP+EC'), 'XSV');
   assert.equal(posHead('名詞'), '名詞');
   assert.equal(posHead(''), '');
   assert.equal(posHead(undefined), '');
@@ -167,7 +169,7 @@ test('isRecallContentPos：已知债务 Q27 —— UniDic 标点/symbol 类当�
   // 排除式规则只认 記号 前缀，因此 UniDic 的 補助記号 / 空白 与引擎 symbol 类会漏进候选。
   // 修它 = 改变 UniDic 下的召回，落在「不改变搜索行为」禁区（09-30-arch-closure Q27 记债）。
   // 本用例把现状钉成「有意为之」：若未来裁决要修，必须连同 golden（tests/check-search-recall.mjs）一起显式变更。
-  for (const pos of ['補助記号-句点', '補助記号-読点', '空白', 'symbol', 'SY']) {
+  for (const pos of ['補助記号-句点', '補助記号-読点', '空白', 'symbol']) {
     assert.equal(isRecallContentPos(pos), true, `${pos} 当前放行（已知债务 Q27）`);
   }
   // 对照：core 的符号口径 isSymbolPos 覆盖了这些（召回口径刻意不采用它）
@@ -177,5 +179,14 @@ test('isRecallContentPos：已知债务 Q27 —— UniDic 标点/symbol 类当�
 test('isRecallContentPos：英语 UPOS 功能词与标点不进入候选', () => {
   for (const pos of ['AUX', 'DET', 'ADP', 'CCONJ', 'SCONJ', 'PART', 'PUNCT', 'SYM']) {
     assert.equal(isRecallContentPos(pos), false, `${pos} 应被排除`);
+  }
+});
+
+test('isRecallContentPos：中文虚词/标点与韩语纯助词/词尾/标点不进入候选', () => {
+  for (const pos of ['uj', 'ul', 'y', 'p', 'c', 'x', 'w', 'JKS', 'EF', 'EP+EF', 'VX+EC', 'SY', 'SF']) {
+    assert.equal(isRecallContentPos(pos), false, `${pos} 应被排除`);
+  }
+  for (const pos of ['n', 'v', 'a', 'd', 'ns', 'NNG', 'VV', 'VV+EP', 'VV+ETM', 'XSV+EC', 'VA+EP', 'MAG', 'NP+JKO']) {
+    assert.equal(isRecallContentPos(pos), true, `${pos} 应放行`);
   }
 });

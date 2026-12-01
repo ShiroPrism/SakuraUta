@@ -71,7 +71,7 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
   // 每次取数领取一个世代号。关闭/上下文收走会推进它，让迟到的响应连 loading 都不能写回。
   let requestSeq = 0;
 
-  const fetchWordDetail = async (query: { surface?: string; base?: string; reading?: string }) => {
+  const fetchWordDetail = async (query: { surface?: string; base?: string; reading?: string; lang?: string }) => {
     const seq = ++requestSeq;
     const params = new URLSearchParams();
     if (query.surface) {
@@ -82,6 +82,9 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     }
     if (query.reading) {
       params.set('reading', query.reading);
+    }
+    if (query.lang) {
+      params.set('lang', query.lang);
     }
 
     if ([...params.keys()].length === 0) {
@@ -139,11 +142,12 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
       y: rect.bottom + 8
     };
 
-    // Fetch detailed word info by surface / base form / reading
+    // Fetch detailed word info by surface / base form / reading / lang
     await fetchWordDetail({
       surface: token.surface,
       base: token.base,
-      reading: token.reading
+      reading: token.reading,
+      lang: token.lang
     });
   };
 

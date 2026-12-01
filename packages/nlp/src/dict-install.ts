@@ -32,11 +32,12 @@ import {
 import type { LanguageCode } from './language.js';
 
 /**
- * 判定"词典目录可用"的必需文件；缺任一项即视为未安装/半成品。
- * v5.3.0 起词典二进制格式为 v2：`dict.da` 被 `dict.trie` + `dict.valsidx` 取代
- * （`migration_v5_to_v6`），v1 旧目录在这里即被判为「未安装」并重新下载。
+ * 判定"词典目录可用"的必需文件与格式版本；缺任一项或非 v3 格式即视为未安装。
+ * lindera v7.0.0 起词典二进制格式升级为 v3（metadata.json `format_version >= 3`），
+ * 不兼容旧版 v2/v6 资产（ADR-0082）。
  */
 const REQUIRED_DICT_FILES = ['metadata.json', 'dict.trie', 'dict.valsidx', 'dict.words', 'matrix.mtx'] as const;
+const MIN_DICT_FORMAT_VERSION = 3;
 
 /** pin 标记文件名，与历史脚本保持一致（内容是 `<version>:<sha256>`）。 */
 const PIN_FILE_NAME = '.okashi-dict-pin';
@@ -96,8 +97,18 @@ function pinContent(version: string, sha256: string | null): string {
   return `${version}:${sha256 ?? 'unpinned'}`;
 }
 
+function hasSupportedFormatVersion(dir: string): boolean {
+  try {
+    const raw = readFileSync(path.join(dir, 'metadata.json'), 'utf8');
+    const parsed = JSON.parse(raw) as { format_version?: unknown };
+    return typeof parsed.format_version === 'number' && parsed.format_version >= MIN_DICT_FORMAT_VERSION;
+  } catch {
+    return false;
+  }
+}
+
 function directoryLooksComplete(dir: string): boolean {
-  return REQUIRED_DICT_FILES.every((file) => existsSync(path.join(dir, file)));
+  return REQUIRED_DICT_FILES.every((file) => existsSync(path.join(dir, file))) && hasSupportedFormatVersion(dir);
 }
 
 /** 读取已有的 pin 文件内容（无则 undefined）。 */

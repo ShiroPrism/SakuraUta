@@ -302,15 +302,15 @@ const groups = computed(() => [
   },
   {
     language: 'zh' as const,
-    title: '中文分词词典 · 仅词汇搜索',
-    note: '仅用于词汇搜索；学习功能暂不支持。',
-    attribution: '中文词典数据：CC-CEDICT（CC BY-SA 4.0）；Jieba（MIT）。',
+    title: '中文分词词典',
+    note: '默认使用 Jieba（含词性与拼音注音）；CC-CEDICT 不带词性/拼音。',
+    attribution: '中文词典数据：Jieba（MIT）；CC-CEDICT（CC BY-SA 4.0）。',
     items: items.value.filter((item) => item.language === 'zh')
   },
   {
     language: 'ko' as const,
-    title: '韩语分词词典 · 仅词汇搜索',
-    note: '仅用于词汇搜索；学习功能暂不支持。',
+    title: '韩语分词词典',
+    note: '',
     attribution: '',
     items: items.value.filter((item) => item.language === 'ko')
   }

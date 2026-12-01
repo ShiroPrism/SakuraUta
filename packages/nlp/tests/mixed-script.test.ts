@@ -189,7 +189,10 @@ test('Lindera zh / ko：非拉丁文字保持路由语言，只有拉丁段进 e
 
   await t.test('ko', { skip: !hasKoDic && 'missing lindera-ko-dic' }, async () => {
     const tokens = await analyzer.analyze('사랑해 baby');
-    assert.ok(tokens.filter((token) => token.lang === 'ko').length >= 2);
+    assert.deepEqual(
+      tokens.filter((token) => token.lang === 'ko').map((token) => [token.surface, token.base]),
+      [['사랑해', '사랑하다']]
+    );
     assert.deepEqual(
       tokens.filter((token) => token.lang === 'en').map((token) => token.surface),
       ['baby']

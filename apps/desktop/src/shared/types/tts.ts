@@ -11,7 +11,7 @@
  */
 
 /** TTS 支持的语言。 */
-export const TTS_LANGUAGES = ['ja', 'en'] as const;
+export const TTS_LANGUAGES = ['ja', 'en', 'zh', 'ko'] as const;
 export type TtsLanguage = (typeof TTS_LANGUAGES)[number];
 
 /** 引擎 id：本地 VOICEVOX / 在线 edge-tts。 */
@@ -21,7 +21,9 @@ export type TtsEngineId = (typeof TTS_ENGINE_IDS)[number];
 /** 每种语言可用的引擎（顺序只服务校验，UI 另按展示顺序排列）。 */
 export const TTS_ENGINES_BY_LANGUAGE: Record<TtsLanguage, readonly TtsEngineId[]> = {
   ja: ['voicevox', 'edge'],
-  en: ['edge']
+  en: ['edge'],
+  zh: ['edge'],
+  ko: ['edge']
 };
 
 export function isTtsLanguage(value: unknown): value is TtsLanguage {

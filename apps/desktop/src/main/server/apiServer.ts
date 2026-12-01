@@ -8,6 +8,7 @@ import {
   handleListDictionariesRequest,
   handleReorderDictionariesRequest,
   handleSetDictionaryEnabledRequest,
+  handleUpdateDictionaryLanguageRequest,
   handleWordDetailRequest
 } from '../handlers/dictionaryHandlers.js';
 import {
@@ -156,7 +157,7 @@ export async function startInProcessApiServer(): Promise<void> {
     if (requestOrigin && ALLOWED_ORIGINS.has(requestOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
     }
     res.setHeader('Content-Type', 'application/json');
@@ -270,6 +271,10 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleSetDictionaryEnabledRequest(req, res, dictionaryService.setDictionaryEnabled)) {
+      return;
+    }
+
+    if (await handleUpdateDictionaryLanguageRequest(req, res, dictionaryService.setDictionarySourceLanguage)) {
       return;
     }
 

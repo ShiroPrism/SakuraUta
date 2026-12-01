@@ -76,7 +76,7 @@ function schemaValues(details: string[], mapping: ReturnType<typeof resolveField
 
 function collectTokens(dictPath: string): Array<{ surface: string; details: string[] }> {
   const dictionary = lindera.loadDictionary(dictPath);
-  const tokenizer = new lindera.Tokenizer(dictionary, 'normal');
+  const tokenizer = new lindera.Tokenizer(dictionary, lindera.Mode.Normal);
   const out: Array<{ surface: string; details: string[] }> = [];
   for (const line of REGRESSION_LINES) {
     for (const token of tokenizer.tokenize(line)) {

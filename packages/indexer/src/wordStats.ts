@@ -1,7 +1,9 @@
 import Database from 'better-sqlite3';
 import {
+  WORD_STATS_LANGUAGES,
   WORD_STATS_SCHEMA_VERSION,
   isLyricToken,
+  isWordStatsLanguage,
   isWordStatsWordForLanguage,
   normalizeWordStatsInitial,
   posMatchesWordStatsFilter,
@@ -236,6 +238,7 @@ export function rebuildWordStats(db: Database.Database): WordStatsBuildSummary {
        ORDER BY song_id
        LIMIT ?`
     );
+    const langPlaceholders = WORD_STATS_LANGUAGES.map(() => '?').join(', ');
     const selectSongRange = db.prepare(
       `
         SELECT
@@ -244,7 +247,8 @@ export function rebuildWordStats(db: Database.Database): WordStatsBuildSummary {
           lt.base_form AS base_form,
           lt.pos AS pos,
           CASE
-            WHEN lt.lang = 'en' THEN ''
+            WHEN lt.lang IN ('en', 'ko') THEN ''
+            WHEN lt.lang = 'zh' THEN COALESCE(NULLIF(lt.reading, '*'), '')
             ELSE COALESCE(NULLIF(lt.reading, '*'), lt.surface)
           END AS reading,
           COUNT(*) AS token_count
@@ -252,7 +256,7 @@ export function rebuildWordStats(db: Database.Database): WordStatsBuildSummary {
         JOIN song_lyrics sl ON sl.id = lt.lyric_id
         WHERE sl.song_id >= ?
           AND sl.song_id <= ?
-          AND lt.lang IN ('ja', 'en')
+          AND lt.lang IN (${langPlaceholders})
           AND lt.pos != 'unknown'
           AND lt.base_form != ''
         GROUP BY sl.song_id, lt.lang, lt.base_form, lt.pos, reading
@@ -273,22 +277,25 @@ export function rebuildWordStats(db: Database.Database): WordStatsBuildSummary {
       }
       const firstSongId = songPage[0].song_id;
       const pageLastSongId = songPage[songPage.length - 1].song_id;
-      const rows = selectSongRange.all(firstSongId, pageLastSongId) as SourceRow[];
+      const rows = selectSongRange.all(firstSongId, pageLastSongId, ...WORD_STATS_LANGUAGES) as SourceRow[];
 
       for (const row of rows) {
         const tokenCount = toPositiveCount(row.token_count);
         if (tokenCount <= 0) {
           continue;
         }
+        if (!isWordStatsLanguage(row.lang)) {
+          continue;
+        }
+        const lang: WordStatsLanguage = row.lang;
         const pos = row.pos ?? '';
         if (!isLyricToken({ base: row.base_form, pos })) {
           continue;
         }
-        const lang: WordStatsLanguage = row.lang === 'en' ? 'en' : 'ja';
         if (!isWordStatsWordForLanguage(lang, row.base_form)) {
           continue;
         }
-        const reading = lang === 'en' ? '' : (row.reading ?? '');
+        const reading = lang === 'en' || lang === 'ko' ? '' : (row.reading ?? '');
         const readingInitial = normalizeWordStatsInitial(lang, row.base_form, reading);
         sourceTokenRows += tokenCount;
 
@@ -325,7 +332,7 @@ export function rebuildWordStats(db: Database.Database): WordStatsBuildSummary {
     const totals = new Map<string, TotalsAggregate>();
     for (const aggregate of aggregates.values()) {
       const pos = pickModal(aggregate.posCounts);
-      const reading = aggregate.lang === 'en' ? '' : pickModal(aggregate.readingCounts);
+      const reading = aggregate.lang === 'en' || aggregate.lang === 'ko' ? '' : pickModal(aggregate.readingCounts);
       const initial = normalizeWordStatsInitial(aggregate.lang, aggregate.baseForm, reading);
 
       insertLibrary.run(

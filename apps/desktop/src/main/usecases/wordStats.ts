@@ -5,8 +5,14 @@
  * `handlers/queryHandlers.ts` 与 `services/searchRuntime.ts` **各写一份**
  * （审计 A-05），IPC 通道删除后只保留一处 —— 否则下一次改口径仍会分叉。
  */
-import { toRomajiFromKana } from '@okashi/nlp';
-import { WORD_STATS_EN_INITIALS, WORD_STATS_JA_INITIALS, WORD_STATS_OTHER_INITIAL } from '@okashi/core';
+import { romanizeKorean, toRomajiFromKana } from '@okashi/nlp';
+import {
+  WORD_STATS_EN_INITIALS,
+  WORD_STATS_JA_INITIALS,
+  WORD_STATS_KO_INITIALS,
+  WORD_STATS_LANGUAGES as CORE_WORD_STATS_LANGUAGES,
+  WORD_STATS_OTHER_INITIAL
+} from '@okashi/core';
 import type { WordStatsResult, WordStatsSort } from '@okashi/search';
 import type { WordStatsApiEntry, WordStatsApiResponse, WordStatsLanguage } from '@shared/types/wordStats.js';
 
@@ -21,10 +27,11 @@ export const WORD_STATS_POS_FILTERS: ReadonlySet<string> = new Set<string>([
 ]);
 
 export const WORD_STATS_SORTS: ReadonlySet<string> = new Set<string>(['songCount', 'tokenCount']);
-export const WORD_STATS_LANGUAGES: ReadonlySet<string> = new Set<string>(['ja', 'en']);
+export const WORD_STATS_LANGUAGES: ReadonlySet<string> = new Set<string>(CORE_WORD_STATS_LANGUAGES);
 
 const WORD_STATS_JA_INITIAL_SET: ReadonlySet<string> = new Set(WORD_STATS_JA_INITIALS);
 const WORD_STATS_EN_INITIAL_SET: ReadonlySet<string> = new Set(WORD_STATS_EN_INITIALS);
+const WORD_STATS_KO_INITIAL_SET: ReadonlySet<string> = new Set(WORD_STATS_KO_INITIALS);
 
 /** `?sort=` 查询参数 → 排序（非法/缺省按范围回落：media 按次数，其余按歌曲数）。 */
 export function resolveWordStatsSort(sortParam: string | null, scope: string): WordStatsSort {
@@ -53,6 +60,16 @@ export function resolveWordStatsInitial(lang: WordStatsLanguage, raw: string | n
   if (lang === 'ja') {
     return WORD_STATS_JA_INITIAL_SET.has(value) || value === WORD_STATS_OTHER_INITIAL ? value : null;
   }
+  if (lang === 'ko') {
+    return WORD_STATS_KO_INITIAL_SET.has(value) || value === WORD_STATS_OTHER_INITIAL ? value : null;
+  }
+  if (lang === 'zh') {
+    if (value === WORD_STATS_OTHER_INITIAL) {
+      return value;
+    }
+    const upper = value.toUpperCase();
+    return WORD_STATS_EN_INITIAL_SET.has(upper) ? upper : null;
+  }
   const upper = value.toUpperCase();
   return WORD_STATS_EN_INITIAL_SET.has(upper) ? upper : null;
 }
@@ -68,7 +85,12 @@ export function toWordStatsApiResponse(result: WordStatsResult): WordStatsApiRes
     lang: entry.lang,
     word: entry.word,
     reading: entry.reading,
-    romaji: entry.lang === 'ja' && entry.reading ? toRomajiFromKana(entry.reading) : '',
+    romaji:
+      entry.lang === 'ja' && entry.reading
+        ? toRomajiFromKana(entry.reading)
+        : entry.lang === 'ko'
+          ? (romanizeKorean(entry.word) ?? '')
+          : '',
     pos: entry.pos,
     songCount: entry.songCount,
     tokenCount: entry.tokenCount,

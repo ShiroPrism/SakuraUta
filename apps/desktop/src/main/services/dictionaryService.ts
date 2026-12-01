@@ -212,12 +212,19 @@ export async function setDictionaryEnabled(id: string, enabled: boolean): Promis
   return (await getStore()).setEnabled(id, enabled);
 }
 
+export async function setDictionarySourceLanguage(id: string, sourceLanguage: string | null): Promise<boolean> {
+  return (await getStore()).setSourceLanguage(id, sourceLanguage);
+}
+
 export async function reorderDictionaries(orderedIds: string[]): Promise<void> {
   (await getStore()).reorder(orderedIds);
 }
 
-export async function lookupToken(candidates: string[]): Promise<DictionaryLookupResult[]> {
-  return (await getStore()).lookup(candidates);
+export async function lookupToken(
+  candidates: string[],
+  sourceLanguage?: string | null
+): Promise<DictionaryLookupResult[]> {
+  return (await getStore()).lookup(candidates, sourceLanguage ? { sourceLanguage } : undefined);
 }
 
 export function closeDictionaryService(): void {

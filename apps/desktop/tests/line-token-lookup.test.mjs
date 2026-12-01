@@ -152,7 +152,7 @@ test('时间早于第一行：最近行语义返回第一行', async () => {
   }
 });
 
-test('词形学习 token：ja / en 行返回混合 token，ko / zh 零行，unknown 被过滤', async () => {
+test('词形学习 token：ja / en / zh / ko 均返回词元，unknown 与未知语言被过滤', async () => {
   const { dir, db } = await createDb();
   try {
     insertToken(db, 10, 0, 'It', 'it', 'PRON', 'en');
@@ -160,25 +160,24 @@ test('词形学习 token：ja / en 行返回混合 token，ko / zh 零行，unkn
     insertToken(db, 10, 2, 'angels', 'angel', 'NOUN', 'en');
     insertToken(db, 10, 3, 'leak', 'leak', 'unknown', 'en');
     insertToken(db, 10, 4, '君', '君', '名詞', 'ja');
+    insertToken(db, 10, 5, '快乐', '快乐', 'a', 'zh');
+    insertToken(db, 10, 6, '사랑해', '사랑하다', 'VV', 'ko');
 
-    const expectedMixed = [
+    const expectedAll = [
       ['It', 'it', 'PRON', 'en'],
       ['sounds', 'sound', 'VERB', 'en'],
       ['angels', 'angel', 'NOUN', 'en'],
-      ['君', '君', '名詞', 'ja']
+      ['君', '君', '名詞', 'ja'],
+      ['快乐', '快乐', 'a', 'zh'],
+      ['사랑해', '사랑하다', 'VV', 'ko']
     ];
-    assert.deepEqual(
-      readLearningLineTokenRows(db, 10, 'en').map((row) => [row.surface, row.baseForm, row.pos, row.lang]),
-      expectedMixed,
-      'en 行仍读 ja+en token（行语言只决定学习面是否开放）'
-    );
-    assert.deepEqual(
-      readLearningLineTokenRows(db, 10, 'ja').map((row) => [row.surface, row.baseForm, row.pos, row.lang]),
-      expectedMixed,
-      'ja 混排行必须同时返回 ja / en token，不再按行语言过滤'
-    );
-    assert.deepEqual(readLearningLineTokenRows(db, 10, 'zh'), []);
-    assert.deepEqual(readLearningLineTokenRows(db, 10, 'ko'), []);
+    for (const lang of ['en', 'ja', 'zh', 'ko']) {
+      assert.deepEqual(
+        readLearningLineTokenRows(db, 10, lang).map((row) => [row.surface, row.baseForm, row.pos, row.lang]),
+        expectedAll,
+        `${lang} 开放学习面时应返回 4 语已入库词元，并过滤 unknown`
+      );
+    }
     assert.deepEqual(readLearningLineTokenRows(db, 10, null), []);
   } finally {
     db.close();

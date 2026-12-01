@@ -99,6 +99,42 @@ export interface DictionaryImportTransaction {
 
 const SCHEMA_VERSION = 1;
 
+/** 支持按语种隔离查词的规范语种标识。 */
+export type DictionarySourceLanguage = 'ja' | 'en' | 'zh' | 'ko';
+
+/**
+ * 将 Yomitan `index.json` 或外部传入的语种标签归一化为四语之一；
+ * 空值或未识别标签返回 `null`（视作通用词典，任何语种均可命中）。
+ */
+export function normalizeDictionaryLanguage(raw?: string | null): DictionarySourceLanguage | null {
+  const cleaned = raw?.trim().toLowerCase();
+  if (!cleaned) {
+    return null;
+  }
+  const primary = cleaned.split(/[-_]/)[0] ?? '';
+  switch (primary) {
+    case 'ja':
+    case 'jp':
+    case 'jpn':
+      return 'ja';
+    case 'en':
+    case 'eng':
+      return 'en';
+    case 'zh':
+    case 'zho':
+    case 'cmn':
+    case 'yue':
+    case 'cn':
+      return 'zh';
+    case 'ko':
+    case 'kor':
+    case 'kr':
+      return 'ko';
+    default:
+      return null;
+  }
+}
+
 /** CJK 表意文字（基本区 + 扩展A + 兼容区），用于判定查询候选是否为「含汉字」形态。 */
 const KANJI_PATTERN = /[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/;
 
@@ -384,6 +420,15 @@ export class DictionaryStore {
     return result.changes > 0;
   }
 
+  /** 更新已导入词典的源语种（`null` 表示通用，不按语种隔离）。 */
+  setSourceLanguage(dictionaryId: string, sourceLanguage: string | null): boolean {
+    const normalized = sourceLanguage === null ? null : normalizeDictionaryLanguage(sourceLanguage);
+    const result = this.db
+      .prepare('UPDATE dictionaries SET source_language = ? WHERE id = ?')
+      .run(normalized, dictionaryId);
+    return result.changes > 0;
+  }
+
   /** Reorders dictionaries; `orderedIds` gives the new priority order (index 0 = highest priority). */
   reorder(orderedIds: string[]): void {
     const update = this.db.prepare('UPDATE dictionaries SET priority = ? WHERE id = ?');
@@ -413,13 +458,20 @@ export class DictionaryStore {
    * `unknown` redirect node) are dropped: they carry no renderable definition
    * and would otherwise surface as an empty card above the lemma entry.
    */
-  lookup(candidates: string[]): DictionaryLookupResult[] {
+  lookup(candidates: string[], options?: { sourceLanguage?: string | null }): DictionaryLookupResult[] {
     const terms = [...new Set(candidates.map((c) => c.trim()).filter((c) => c.length > 0))];
     if (terms.length === 0) return [];
 
-    const dictionaries = this.db
-      .prepare('SELECT id, title, priority FROM dictionaries WHERE enabled = 1 ORDER BY priority ASC')
-      .all() as Array<{ id: string; title: string; priority: number }>;
+    const allEnabled = this.db
+      .prepare('SELECT id, title, priority, source_language FROM dictionaries WHERE enabled = 1 ORDER BY priority ASC')
+      .all() as Array<{ id: string; title: string; priority: number; source_language: string | null }>;
+    const targetLang = normalizeDictionaryLanguage(options?.sourceLanguage);
+    const dictionaries = targetLang
+      ? allEnabled.filter((dict) => {
+          const dictLang = normalizeDictionaryLanguage(dict.source_language);
+          return dictLang === null || dictLang === targetLang;
+        })
+      : allEnabled;
     if (dictionaries.length === 0) return [];
 
     const candidateRank = new Map<string, number>(terms.map((term, index) => [term, index]));

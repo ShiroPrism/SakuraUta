@@ -28,9 +28,9 @@ import type { SongState } from './songState.js';
 
 /**
  * 行文本 → 缓存 key：引擎版本前缀 + 词典标识 + 路由结果 + trim + NFC
- * （ADR-0007 两阶段入库的持久缓存地址）。
+ * （ADR-0007 / ADR-0082 两阶段入库的持久缓存地址）。
  */
-export const LINE_TOKEN_KEY_PREFIX = 'lindera-v9:v10-mixed:';
+export const LINE_TOKEN_KEY_PREFIX = 'lindera-v10:v11-zhko:';
 
 export const TRANSLATION_TOKEN_DELETE_CHUNK_SIZE = 500;
 

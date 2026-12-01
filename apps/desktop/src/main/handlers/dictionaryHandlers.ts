@@ -185,10 +185,52 @@ export async function handleDeleteDictionaryRequest(
   return true;
 }
 
+export async function handleUpdateDictionaryLanguageRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  setSourceLanguage: (id: string, sourceLanguage: string | null) => Promise<boolean>
+): Promise<boolean> {
+  if (!req.url?.startsWith('/api/dictionaries/') || req.method !== 'PATCH') {
+    return false;
+  }
+
+  const match = getUrl(req).pathname.match(/^\/api\/dictionaries\/([^/]+)\/language$/);
+  if (!match) {
+    return false;
+  }
+
+  try {
+    const body = await parseJsonBody(req);
+    const raw = body.sourceLanguage;
+    const validLanguages = new Set(['ja', 'en', 'zh', 'ko']);
+    if (raw !== null && (typeof raw !== 'string' || !validLanguages.has(raw))) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'sourceLanguage must be ja, en, zh, ko, or null' }));
+      return true;
+    }
+
+    const success = await setSourceLanguage(decodeURIComponent(match[1]), raw);
+    if (!success) {
+      res.writeHead(404);
+      res.end(JSON.stringify({ error: 'Dictionary not found' }));
+      return true;
+    }
+
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true }));
+  } catch (error) {
+    console.error('Update dictionary language error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Update dictionary language failed' }));
+  }
+
+  return true;
+}
+
 export async function handleWordDetailRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  lookup: (candidates: string[]) => Promise<DictionaryLookupResult[]>
+  lookup: (candidates: string[], sourceLanguage?: string | null) => Promise<DictionaryLookupResult[]>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/word-detail') || req.method !== 'GET') {
     return false;
@@ -199,6 +241,7 @@ export async function handleWordDetailRequest(
   const surface = url.searchParams.get('surface')?.trim() ?? '';
   const base = url.searchParams.get('base')?.trim() ?? '';
   const reading = url.searchParams.get('reading')?.trim() ?? '';
+  const lang = url.searchParams.get('lang')?.trim() || undefined;
   const candidates = buildLookupCandidates({ term, surface, base, reading });
 
   if (candidates.length === 0) {
@@ -215,7 +258,7 @@ export async function handleWordDetailRequest(
         base: base || undefined,
         reading: reading || undefined
       },
-      await lookup(candidates)
+      await lookup(candidates, lang)
     );
     res.writeHead(200);
     res.end(JSON.stringify(response));

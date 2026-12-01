@@ -71,7 +71,7 @@ interface Props {
   isReadActive: boolean;
   speakDisabled: boolean;
   speakTitle: string;
-  /** 该行路由语种是否支持朗读；ko/zh 隐藏按钮。 */
+  /** 该行路由语种是否支持朗读；不支持的语种隐藏按钮。 */
   showSpeak?: boolean;
 }
 

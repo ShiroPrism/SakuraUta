@@ -17,10 +17,10 @@ import path from 'node:path';
 import { installDictionary, inspectDictionary, dictionaryAssetName } from '../src/index.js';
 
 /** 与 catalog 里 ipadic 的 pin 保持一致，用于构造"命中/不命中"两种情形。 */
-const IPADIC_VERSION = '6.2.0';
-const IPADIC_SHA = '5ed4bba6b429030b0387df67d40d5751d35dedef0306f4bac6d957cad5f04b72';
+const IPADIC_VERSION = '7.2.0';
+const IPADIC_SHA = '0c022e2bfcf9c406ac0a8e0f3e6fdf00ebf57c24c6c571e868b99df484f39e71';
 
-/** 词典格式 v2（v5.3.0 起）：`dict.da` 已拆为 `dict.trie` + `dict.valsidx`。 */
+/** 词典格式 v3（lindera v7.0.0 起）。 */
 const REQUIRED_FILES = ['metadata.json', 'dict.trie', 'dict.valsidx', 'dict.words', 'matrix.mtx'] as const;
 
 function makeTempWorkspace(): { root: string; dictDir: string; cacheDir: string; dispose: () => void } {
@@ -37,12 +37,13 @@ function makeTempWorkspace(): { root: string; dictDir: string; cacheDir: string;
   };
 }
 
-/** 铺一个"看起来已正确安装"的词典目录（含必需文件与 pin）。 */
-function seedInstalledDictionary(dictDir: string, id: string, pin: string): string {
+/** 铺一个"看起来已正确安装"的 v3 词典目录（含必需文件与 pin）。 */
+function seedInstalledDictionary(dictDir: string, id: string, pin: string, formatVersion = 3): string {
   const dir = path.join(dictDir, `lindera-${id}`);
   mkdirSync(dir, { recursive: true });
   for (const file of REQUIRED_FILES) {
-    writeFileSync(path.join(dir, file), 'placeholder', 'utf8');
+    const content = file === 'metadata.json' ? JSON.stringify({ format_version: formatVersion }) : 'placeholder';
+    writeFileSync(path.join(dir, file), content, 'utf8');
   }
   writeFileSync(path.join(dir, '.okashi-dict-pin'), pin, 'utf8');
   return dir;
@@ -91,6 +92,18 @@ test('inspectDictionary：目录缺必需文件 → 视为未安装', async () =
   try {
     seedInstalledDictionary(ws.dictDir, 'ipadic', `${IPADIC_VERSION}:${IPADIC_SHA}`);
     rmSync(path.join(ws.dictDir, 'lindera-ipadic', 'dict.words'), { force: true });
+    const state = await inspectDictionary({ id: 'ipadic', version: IPADIC_VERSION, dictDir: ws.dictDir });
+    assert.equal(state.installed, false);
+    assert.equal(state.upToDate, false);
+  } finally {
+    ws.dispose();
+  }
+});
+
+test('inspectDictionary：v2 旧格式词典目录 → 视为未安装', async () => {
+  const ws = makeTempWorkspace();
+  try {
+    seedInstalledDictionary(ws.dictDir, 'ipadic', `${IPADIC_VERSION}:${IPADIC_SHA}`, 2);
     const state = await inspectDictionary({ id: 'ipadic', version: IPADIC_VERSION, dictDir: ws.dictDir });
     assert.equal(state.installed, false);
     assert.equal(state.upToDate, false);

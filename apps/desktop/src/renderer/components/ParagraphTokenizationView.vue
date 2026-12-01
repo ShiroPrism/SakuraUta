@@ -97,7 +97,7 @@
                 </span>
 
                 <span
-                  v-if="posHead(segment.token.pos)"
+                  v-if="tokenPosLabel(segment.token)"
                   class="mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] leading-[16px] font-medium whitespace-nowrap transition-colors duration-[var(--ok-motion-quick)]"
                   :class="
                     isTokenHighlighted(segment.tokenKey)
@@ -105,7 +105,7 @@
                       : posCategoryChipClass(segment.token.pos)
                   "
                 >
-                  {{ posHead(segment.token.pos) }}
+                  {{ tokenPosLabel(segment.token) }}
                 </span>
               </button>
 
@@ -212,6 +212,7 @@ import {
 } from '../utils/paragraphTokenization.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import {
+  formatPosLabel,
   posCategoryActiveSurfaceClass,
   posCategoryBarClass,
   posCategoryChipClass,
@@ -219,6 +220,9 @@ import {
   posHead,
   tokenTitle
 } from '../utils/tokenDisplay.js';
+
+const tokenPosLabel = (token: TokenDetail): string =>
+  token.lang === 'zh' || token.lang === 'ko' ? formatPosLabel(token.pos, token.lang) : posHead(token.pos);
 
 interface Props {
   songId: string;

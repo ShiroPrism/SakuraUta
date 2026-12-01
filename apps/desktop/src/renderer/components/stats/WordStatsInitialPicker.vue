@@ -9,7 +9,7 @@
         aria-haspopup="dialog"
         :aria-label="`首字筛选：${selectedLabel}`"
       >
-        <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+        <CaseSensitive class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
         <span class="min-w-[2.5em] text-left">{{ triggerLabel }}</span>
         <ChevronDown
           class="size-3.5 shrink-0 text-[var(--ok-text-muted)] transition-transform duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
@@ -23,7 +23,15 @@
       <div ref="contentRef" @keydown="onKeydown">
         <div class="flex items-center justify-between gap-2 px-1">
           <p class="min-w-0 truncate text-xs font-medium text-[var(--ok-text-secondary)]">
-            按{{ language === 'ja' ? '读音首字' : '首字母' }}筛选
+            按{{
+              language === 'ja'
+                ? '读音首字'
+                : language === 'zh'
+                  ? '拼音首字母'
+                  : language === 'ko'
+                    ? '韩文辅音'
+                    : '首字母'
+            }}筛选
           </p>
           <div class="flex shrink-0 items-center gap-1">
             <button
@@ -39,7 +47,7 @@
               全部
             </button>
             <button
-              v-if="language === 'ja'"
+              v-if="language !== 'en'"
               type="button"
               data-initial-option
               :data-initial-index="optionIndex(WORD_STATS_OTHER_INITIAL)"
@@ -56,9 +64,9 @@
 
         <div
           class="mt-2 grid gap-1"
-          :class="language === 'ja' ? 'grid-cols-5' : 'grid-cols-6'"
+          :class="language === 'ja' || language === 'ko' ? 'grid-cols-5' : 'grid-cols-6'"
           role="group"
-          :aria-label="language === 'ja' ? '五十音首字' : 'A 到 Z 首字母'"
+          :aria-label="language === 'ja' ? '五十音首字' : language === 'ko' ? '韩文基本辅音' : 'A 到 Z 首字母'"
         >
           <template v-for="(row, rowIndex) in gridRows" :key="rowIndex">
             <template v-for="(value, columnIndex) in row" :key="`${rowIndex}:${columnIndex}`">
@@ -86,12 +94,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
-import { ChevronDown, Languages } from '@lucide/vue';
-import { WORD_STATS_EN_INITIALS, WORD_STATS_OTHER_INITIAL } from '@okashi/core';
+import { CaseSensitive, ChevronDown } from '@lucide/vue';
+import { WORD_STATS_EN_INITIALS, WORD_STATS_KO_INITIALS, WORD_STATS_OTHER_INITIAL } from '@okashi/core';
 import type { WordStatsLanguage } from '@shared/types/wordStats.js';
 import { Button } from '../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
-import { buildEnInitialGrid, buildJaInitialGrid } from '../../utils/wordStatsInitialGrid.js';
+import { buildEnInitialGrid, buildJaInitialGrid, buildKoInitialGrid } from '../../utils/wordStatsInitialGrid.js';
 
 interface Props {
   modelValue: string | null;
@@ -105,6 +113,7 @@ const emit = defineEmits<{
 
 const JA_ROWS = buildJaInitialGrid();
 const EN_ROWS = buildEnInitialGrid();
+const KO_ROWS = buildKoInitialGrid();
 
 const open = ref(false);
 const focusedIndex = ref(0);
@@ -112,20 +121,30 @@ const contentRef = ref<HTMLElement | null>(null);
 const triggerRef = ref<ComponentPublicInstance | null>(null);
 
 const specialValues = computed<Array<string | null>>(() =>
-  props.language === 'ja' ? [null, WORD_STATS_OTHER_INITIAL] : [null]
+  props.language === 'en' ? [null] : [null, WORD_STATS_OTHER_INITIAL]
 );
 
-const gridValues = computed<string[]>(() =>
-  props.language === 'ja'
-    ? JA_ROWS.flat().filter((value): value is string => value !== null)
-    : [...WORD_STATS_EN_INITIALS]
-);
+const gridValues = computed<string[]>(() => {
+  if (props.language === 'ja') {
+    return JA_ROWS.flat().filter((value): value is string => value !== null);
+  }
+  if (props.language === 'ko') {
+    return [...WORD_STATS_KO_INITIALS];
+  }
+  return [...WORD_STATS_EN_INITIALS];
+});
 
 const flatOptions = computed<Array<string | null>>(() => [...specialValues.value, ...gridValues.value]);
 
-const gridRows = computed<Array<Array<string | null>>>(() =>
-  props.language === 'ja' ? JA_ROWS : EN_ROWS.map((row) => [...row])
-);
+const gridRows = computed<Array<Array<string | null>>>(() => {
+  if (props.language === 'ja') {
+    return JA_ROWS;
+  }
+  if (props.language === 'ko') {
+    return KO_ROWS.map((row) => [...row]);
+  }
+  return EN_ROWS.map((row) => [...row]);
+});
 
 const triggerLabel = computed(() => {
   if (props.modelValue === null) {

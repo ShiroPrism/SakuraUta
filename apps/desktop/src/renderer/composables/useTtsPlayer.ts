@@ -56,7 +56,7 @@ const activeLineKey = ref('');
  * 按语言的引擎离线状态：日语 VOICEVOX 离线不能把英语 edge 按钮一起置灰，反之亦然。
  * 按钮用 `isEngineOffline(lang)` 取自己那一格。
  */
-const engineOfflineByLanguage = ref<Record<TtsLanguage, boolean>>({ ja: false, en: false });
+const engineOfflineByLanguage = ref<Record<TtsLanguage, boolean>>({ ja: false, en: false, zh: false, ko: false });
 /** 朗读队列（ADR-0037 决策 7）：逐句顺序 + 下一句预取；同一时刻只允许一条队列。 */
 const isQueueActive = ref(false);
 const activeQueueKey = ref('');

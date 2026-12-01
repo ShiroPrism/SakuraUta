@@ -55,7 +55,9 @@ export function buildFuriganaHtml(rawText: string, tokens: DisplayToken[]): stri
     }
 
     const hasKanji = /[\p{Script=Han}]/u.test(surface);
-    const reading = token.reading ? toHiragana(token.reading) : '';
+    const readingRaw = token.reading?.trim() ?? '';
+    // 只有日语假名读音才走片假名→平假名转换；中文拼音绝不进 toHiragana。
+    const reading = readingRaw ? (/[\u3040-\u30FF]/u.test(readingRaw) ? toHiragana(readingRaw) : readingRaw) : '';
 
     if (hasKanji && reading) {
       html += `<ruby>${escapeHtml(surface)}<rt>${escapeHtml(reading)}</rt></ruby>`;

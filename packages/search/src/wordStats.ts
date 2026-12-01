@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import {
   WORD_STATS_SCHEMA_VERSION,
   isRemoteSongId,
+  isWordStatsLanguage,
   normalizeWordStatsInitial,
   posMatchesWordStatsFilter,
   type WordStatsLanguage,
@@ -176,7 +177,7 @@ function queryScopedWordStats(
       if (tokenCount <= 0) {
         continue;
       }
-      const reading = query.lang === 'en' ? '' : row.reading;
+      const reading = query.lang === 'en' || query.lang === 'ko' ? '' : row.reading;
       let aggregate = byWord.get(row.base_form);
       if (!aggregate) {
         aggregate = {
@@ -223,7 +224,7 @@ function queryScopedWordStats(
 
   const merged = [...byWord.values()]
     .map((aggregate) => {
-      const reading = query.lang === 'en' ? '' : pickModal(aggregate.readingCounts);
+      const reading = query.lang === 'en' || query.lang === 'ko' ? '' : pickModal(aggregate.readingCounts);
       return {
         entry: {
           lang: query.lang,
@@ -268,7 +269,7 @@ export function executeWordStats(db: Database.Database, options?: WordStatsOptio
     throw new SearchQueryError('词频统计尚未准备好，请先重建索引', 'not_ready');
   }
 
-  const lang: WordStatsLanguage = options?.lang === 'en' ? 'en' : 'ja';
+  const lang: WordStatsLanguage = isWordStatsLanguage(options?.lang) ? options.lang : 'ja';
   const posFilter: WordStatsPosFilter = options?.posFilter ?? 'content';
   const sort: WordStatsSort = options?.sort === 'tokenCount' ? 'tokenCount' : 'songCount';
   const initial = typeof options?.initial === 'string' ? options.initial.trim() : '';

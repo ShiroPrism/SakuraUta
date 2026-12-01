@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { WORD_STATS_SCHEMA_VERSION } from '@okashi/core';
 
-export type FixtureLang = 'ja' | 'en';
+export type FixtureLang = 'ja' | 'en' | 'zh' | 'ko';
 
 export const WORD_STATS_SCHEMA = `
   CREATE TABLE word_stats_by_song (

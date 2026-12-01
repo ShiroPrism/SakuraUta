@@ -1,4 +1,4 @@
-import { WORD_STATS_EN_INITIALS, WORD_STATS_JA_INITIALS } from '@okashi/core';
+import { WORD_STATS_EN_INITIALS, WORD_STATS_JA_INITIALS, WORD_STATS_KO_INITIALS } from '@okashi/core';
 
 /**
  * 首字弹窗的视觉网格。
@@ -29,6 +29,14 @@ export function buildEnInitialGrid(): Array<Array<string | null>> {
   const rows: Array<Array<string | null>> = [];
   for (let index = 0; index < WORD_STATS_EN_INITIALS.length; index += 6) {
     rows.push([...WORD_STATS_EN_INITIALS.slice(index, index + 6)]);
+  }
+  return rows;
+}
+
+export function buildKoInitialGrid(): Array<Array<string | null>> {
+  const rows: Array<Array<string | null>> = [];
+  for (let index = 0; index < WORD_STATS_KO_INITIALS.length; index += 5) {
+    rows.push([...WORD_STATS_KO_INITIALS.slice(index, index + 5)]);
   }
   return rows;
 }

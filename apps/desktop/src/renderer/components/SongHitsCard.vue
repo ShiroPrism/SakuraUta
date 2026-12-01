@@ -180,7 +180,6 @@ const highlightSegments = (hit: SearchHitItem) => buildHighlightSegments(hit.raw
 const vocabularySegments = (hit: SearchHitItem) => buildTokenHighlightSegments(hit.rawText ?? '', hit.tokens);
 
 const openAnki = (hit: SearchHitItem) => {
-  // 完整学习面认 ja / en；中韩命中只用于词汇搜索，不进入制卡。
   const learningTokens = hit.tokens.filter((token) => isFullLearningNlpLanguage(token.lang));
   if (learningTokens.length === 0) {
     return;

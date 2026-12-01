@@ -88,16 +88,16 @@ const effectiveTitle = computed(() => {
 
 const effectiveBody = computed(() => {
   if (props.language === 'zh') {
-    return '删除后中文词汇搜索仍可命中已生成的 token，但新入库歌词不再生成中文分词。';
+    return '删除后中文分词与拼音注音会降级，直到重新下载；已有分词结果保留，不需要重建。';
   }
   if (props.language === 'ko') {
-    return '删除后韩语词汇搜索仍可命中已生成的 token，但新入库歌词不再生成韩语分词。';
+    return '删除后韩语分词与罗马字学习会降级，直到重新下载；已有分词结果保留，不需要重建。';
   }
   return '删除后分词、注音与罗马音会降级，直到重新下载；已有分词结果保留，不需要重建。';
 });
 
 const idleBody = computed(() =>
-  props.language === 'ja' ? '需要时可以重新下载。' : '已生成的中/韩分词结果保留，仍可被搜索；需要时可以重新下载。'
+  props.language === 'ja' ? '需要时可以重新下载。' : '已有分词结果保留，需要时可以重新下载。'
 );
 
 const emit = defineEmits<{

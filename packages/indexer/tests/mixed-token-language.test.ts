@@ -31,9 +31,10 @@ const SYMBOL_LINE = '♪♪';
 
 const dictDir = resolveDictDir();
 const hasIpadic = existsSync(path.join(dictDir, 'lindera-ipadic'));
+const hasJieba = existsSync(path.join(dictDir, 'lindera-jieba'));
 const hasCcCedict = existsSync(path.join(dictDir, 'lindera-cc-cedict'));
 const hasKoDic = existsSync(path.join(dictDir, 'lindera-ko-dic'));
-const hasAllDicts = hasIpadic && hasCcCedict && hasKoDic;
+const hasAllDicts = hasIpadic && (hasJieba || hasCcCedict) && hasKoDic;
 
 interface TokenRow {
   surface: string;
@@ -104,7 +105,7 @@ function cacheKeys(dbPath: string, text: string): string[] {
 }
 
 function legacyKeyFor(key: string): string {
-  const marker = ':v10-mixed:';
+  const marker = ':v11-zhko:';
   const markerIndex = key.indexOf(marker);
   assert.ok(markerIndex > 0, `missing mixed routing marker: ${key}`);
   const prefix = key.slice(0, markerIndex);
@@ -182,7 +183,10 @@ test(
       );
 
       const ko = readTokens(dbPath, KO_MIXED_LINE);
-      assert.ok(ko.filter((token) => token.lang === 'ko').length >= 2);
+      assert.deepEqual(
+        ko.filter((token) => token.lang === 'ko').map((token) => ({ surface: token.surface, base: token.base })),
+        [{ surface: '사랑해', base: '사랑하다' }]
+      );
       assert.deepEqual(
         ko.filter((token) => token.lang === 'en').map((token) => token.surface),
         ['baby']
@@ -194,7 +198,7 @@ test(
       for (const line of [JA_MIXED_LINE, JA_LATIN_TAIL, JA_MID_LATIN, ZH_MIXED_LINE, KO_MIXED_LINE]) {
         const keys = cacheKeys(dbPath, line);
         assert.equal(keys.length, 1, `${line} should have one cache row`);
-        assert.ok(keys[0].includes('v10-mixed:'), `mixed routing version missing: ${keys[0]}`);
+        assert.ok(keys[0].includes('v11-zhko:'), `mixed routing version missing: ${keys[0]}`);
         assert.ok(keys[0].includes(ENGLISH_TOKENIZER_ENGINE_ID), `english engine id missing: ${keys[0]}`);
       }
     } finally {

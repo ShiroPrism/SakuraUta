@@ -1,19 +1,8 @@
 <template>
   <div class="flex h-full min-h-0 flex-col gap-3 p-4">
     <div class="flex flex-wrap items-start justify-between gap-3">
-      <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div class="flex items-center gap-2">
-          <Select :model-value="language" @update:model-value="onLanguageChange">
-            <SelectTrigger aria-label="统计语言">
-              <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ja">日语</SelectItem>
-              <SelectItem value="en">英语</SelectItem>
-            </SelectContent>
-          </Select>
-
           <Select :model-value="scope" @update:model-value="onScopeChange">
             <SelectTrigger aria-label="统计范围">
               <component
@@ -29,7 +18,22 @@
               <SelectItem value="media">当前歌曲</SelectItem>
             </SelectContent>
           </Select>
+
+          <Select :model-value="language" @update:model-value="onLanguageChange">
+            <SelectTrigger aria-label="统计语言">
+              <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="ja">日语</SelectItem>
+              <SelectItem value="en">英语</SelectItem>
+              <SelectItem value="zh">中文</SelectItem>
+              <SelectItem value="ko">韩语</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
+
+        <span class="hidden h-4 w-px bg-[var(--ok-divider)] sm:inline-block" aria-hidden="true"></span>
 
         <div class="flex flex-wrap items-center gap-2">
           <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
@@ -41,17 +45,6 @@
               <SelectItem v-for="option in POS_FILTER_OPTIONS" :key="option.value" :value="option.value">
                 {{ option.label }}
               </SelectItem>
-            </SelectContent>
-          </Select>
-
-          <Select :model-value="sort" @update:model-value="onSortChange">
-            <SelectTrigger aria-label="统计排序">
-              <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="songCount">按歌曲数</SelectItem>
-              <SelectItem value="tokenCount">按次数</SelectItem>
             </SelectContent>
           </Select>
 
@@ -73,6 +66,19 @@
             只出现一次
           </Button>
         </div>
+
+        <span class="hidden h-4 w-px bg-[var(--ok-divider)] sm:inline-block" aria-hidden="true"></span>
+
+        <Select :model-value="sort" @update:model-value="onSortChange">
+          <SelectTrigger aria-label="统计排序">
+            <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="songCount">按歌曲数</SelectItem>
+            <SelectItem value="tokenCount">按次数</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
 
       <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-[var(--ok-text-muted)]">
@@ -87,6 +93,17 @@
         </p>
         <p v-if="singleOnly && !isRebuilding" class="text-[var(--ok-text-secondary)]">仅显示出现 1 次的词</p>
       </div>
+    </div>
+
+    <div
+      v-if="showCcCedictPosHint"
+      class="flex items-start gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 text-xs text-[var(--ok-text-secondary)]"
+      role="status"
+    >
+      <p class="min-w-0 leading-relaxed">
+        当前中文分词词典为 CC-CEDICT（不含词性与拼音），按词性筛选可能为空；可在「设置 → 分词词典」切换为 Jieba
+        并重建索引。
+      </p>
     </div>
 
     <div
@@ -108,7 +125,10 @@
           :aria-rowcount="Math.max(matchedWords, stats.length) + 1"
           :aria-colcount="columns.length"
         >
-          <p class="sr-only">词频统计，含{{ language === 'ja' ? '读音、罗马音、' : '' }}词性、歌曲数、次数与占比。</p>
+          <p class="sr-only">
+            词频统计，含{{ showReadingColumn ? '读音、' : ''
+            }}{{ showRomajiColumn ? '罗马音、' : '' }}词性、歌曲数、次数与占比。
+          </p>
 
           <div
             role="row"
@@ -173,8 +193,8 @@
                   :rank="row.rank"
                   :stat="row.stat"
                   :grid-template="gridTemplate"
-                  :show-reading="language === 'ja'"
-                  :show-romaji="language === 'ja'"
+                  :show-reading="showReadingColumn"
+                  :show-romaji="showRomajiColumn"
                   @select="$emit('select-word', $event)"
                   @detail="(rowStat, event) => $emit('open-detail', rowStat, event)"
                 />
@@ -216,7 +236,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onActivated, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import {
   ArrowDownWideNarrow,
   AudioLines,
@@ -235,6 +255,7 @@ import { Button } from '../components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import Skeleton from '../components/ui/skeleton/Skeleton.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import { calculateWordStatsVirtualRange, shouldAutoLoadMore } from '../utils/wordStatsVirtual.js';
 import type { WordStat } from '../types/ui.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
@@ -297,6 +318,16 @@ const POS_FILTER_OPTIONS = [
   { value: 'all', label: '全部' }
 ] as const;
 
+const tokenizerDictionaries = useTokenizerDictionaries();
+const showReadingColumn = computed(() => props.language === 'ja' || props.language === 'zh');
+const showRomajiColumn = computed(() => props.language === 'ja' || props.language === 'ko');
+const showCcCedictPosHint = computed(
+  () =>
+    props.language === 'zh' &&
+    props.posFilter !== 'all' &&
+    tokenizerDictionaries.zhState.value.effective === 'cc-cedict'
+);
+
 interface ColumnDef {
   key: string;
   label: string;
@@ -306,11 +337,11 @@ interface ColumnDef {
 const columns = computed<ColumnDef[]>(() => [
   { key: 'rank', label: '#', cellClass: 'pl-4 pr-2 text-left tabular-nums' },
   { key: 'word', label: '单词', cellClass: 'px-2 text-left font-medium' },
-  ...(props.language === 'ja'
-    ? [
-        { key: 'reading', label: '平假名', cellClass: 'px-2 text-left' },
-        { key: 'romaji', label: '罗马音', cellClass: 'px-2 text-left' }
-      ]
+  ...(showReadingColumn.value
+    ? [{ key: 'reading', label: props.language === 'zh' ? '拼音' : '平假名', cellClass: 'px-2 text-left' }]
+    : []),
+  ...(showRomajiColumn.value
+    ? [{ key: 'romaji', label: props.language === 'ko' ? '罗马字' : '罗马音', cellClass: 'px-2 text-left' }]
     : []),
   { key: 'pos', label: '词性', cellClass: 'px-2 text-left' },
   { key: 'songCount', label: '歌曲数', cellClass: 'px-2 text-left tabular-nums' },
@@ -319,18 +350,28 @@ const columns = computed<ColumnDef[]>(() => [
   { key: 'action', label: '搜词', cellClass: 'px-2 text-center' }
 ]);
 
-const gridTemplate = computed(() =>
-  props.language === 'ja'
-    ? '4.5rem minmax(0,1.6fr) minmax(0,1.15fr) minmax(0,1.15fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
-    : '4.5rem minmax(0,1.8fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem'
-);
+const gridTemplate = computed(() => {
+  if (showReadingColumn.value && showRomajiColumn.value) {
+    return '4.5rem minmax(0,1.6fr) minmax(0,1.15fr) minmax(0,1.15fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem';
+  }
+  if (showReadingColumn.value || showRomajiColumn.value) {
+    return '4.5rem minmax(0,1.6fr) minmax(0,1.25fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem';
+  }
+  return '4.5rem minmax(0,1.8fr) minmax(6rem,0.9fr) 5rem 5rem 8.5rem 3.5rem';
+});
 
 const SKELETON_ROWS = 6;
-const skeletonWidths = computed(() =>
-  props.language === 'ja'
-    ? ['1.5rem', '6.5rem', '4rem', '5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem']
-    : ['1.5rem', '6.5rem', '4rem', '2.5rem', '2.5rem', '6.5rem', '1.75rem']
-);
+const skeletonWidths = computed(() => [
+  '1.5rem',
+  '6.5rem',
+  ...(showReadingColumn.value ? ['4rem'] : []),
+  ...(showRomajiColumn.value ? ['5rem'] : []),
+  '4rem',
+  '2.5rem',
+  '2.5rem',
+  '6.5rem',
+  '1.75rem'
+]);
 
 const LOAD_MORE_THRESHOLD_PX = 320;
 const scrollRef = ref<HTMLElement | null>(null);
@@ -427,7 +468,12 @@ watch(
   }
 );
 
+onMounted(() => {
+  void tokenizerDictionaries.load({ silent: true });
+});
+
 onActivated(async () => {
+  void tokenizerDictionaries.load({ silent: true });
   await nextTick();
   syncScrollMetrics();
   tryLoadMore();

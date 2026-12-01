@@ -16,7 +16,7 @@ export interface SearchHit {
     base: string;
     reading?: string;
     pos?: string;
-    /** token 的引擎语种（ja / ko / zh / en）；完整学习面读 ja / en，ko / zh 只服务搜索。 */
+    /** token 的引擎语种（ja / ko / zh / en）；四语均进入完整学习面与词汇搜索（ADR-0082）。 */
     lang: SearchTokenLang;
     matched: boolean;
   }>;

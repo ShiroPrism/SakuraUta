@@ -27,7 +27,13 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
-import { hasAnyTokenReading, posCategoryTextClass, posHead, tokenTitle } from '../../utils/tokenDisplay.js';
+import {
+  formatPosLabel,
+  hasAnyTokenReading,
+  posCategoryTextClass,
+  posHead,
+  tokenTitle
+} from '../../utils/tokenDisplay.js';
 
 interface Props {
   tokens: TokenDetail[];
@@ -46,6 +52,7 @@ const emit = defineEmits<{
    映射单一来源在 `utils/tokenDisplay.ts`（色值 = App.vue 的 `--ok-pos-*`）。
    颜色是冗余编码：标签文字本身始终显示，颜色不能单独传义。 */
 
-/** 词块上只放词性首段（如「動詞」），完整词性放 title，避免词块被撑宽。 */
-const posLabel = (token: TokenDetail): string => posHead(token.pos);
+/** 词块上只放词性短标签（中韩用友好中文、日/英取首段），完整词性放 title。 */
+const posLabel = (token: TokenDetail): string =>
+  token.lang === 'zh' || token.lang === 'ko' ? formatPosLabel(token.pos, token.lang) : posHead(token.pos);
 </script>

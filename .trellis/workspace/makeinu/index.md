@@ -8,7 +8,7 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 96
+- **Total Sessions**: 97
 - **Last Active**: 2026-12-02
 <!-- @@@/auto:current-status -->
 
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~845 | Active |
+| `journal-2.md` | ~867 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 97 | 2026-12-02 | 中韩完整学习面与 Lindera 7.2 升级 (0.90.0) | `b63d234` | `main` |
 | 96 | 2026-12-02 | 段落分词视图、GSAP 跨栏飞行动效与文件夹连播修复 | `be37c6e`, `30511c2` | `main` |
 | 95 | 2026-11-30 | 多平台 .suta 网易云外链音源、默认隐藏在线歌单与 make-skills 升级 | `ad64655` | `main` |
 | 94 | 2026-11-29 | 实现 .suta 歌词学习包与顶层 audioSources 外链音源 (0.87.0) | `549a231` | `main` |

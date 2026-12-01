@@ -843,3 +843,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 97: 中韩完整学习面与 Lindera 7.2 升级 (0.90.0)
+<!-- trellis-session: v=2 fp=42a046e0b140a6c2 -->
+
+**Date**: 2026-12-02
+**Task**: 中韩完整学习面与 Lindera 7.2 升级 (0.90.0)
+**Branch**: `main`
+
+### Summary
+
+升级 lindera 7.2.0 与 v3 词典，开放中韩完整学习面（中文带调拼音注音、韩语词形归并与修订版罗马字、Yomitan 词典源语种隔离、四语 TTS/Anki/词频统计与召回），按可用性收拢歌词开关、重构右键菜单并规范词频工具栏排序。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `b63d234` | feat(nlp,desktop): 开放中韩完整学习面、升级 Lindera 7.2 与优化播放/词频交互 (0.90.0) |
+
+### Status
+
+[OK] **Completed**

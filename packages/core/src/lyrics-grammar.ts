@@ -654,6 +654,156 @@ export function sliceByCodePoint(text: string, start: number, end: number): stri
   return [...text].slice(start, end).join('');
 }
 
+const LEFT_SPACE_PUNCTUATION = new Set([...',.!?;:…)]}"\'”’»']);
+const RIGHT_SPACE_PUNCTUATION = new Set([...'([{"\'`“‘’«¡¿']);
+const NO_SPACE_AFTER_CHARS = new Set([...'([{-/「『（【']);
+const NO_SPACE_BEFORE_CHARS = new Set([...',.!?;:…)]}、。！？』」）】']);
+const WHITESPACE_CHAR_PATTERN = /^\s$/u;
+const COMBINING_MARK_PATTERN = /^\p{M}$/u;
+const LETTER_OR_NUMBER_PATTERN = /^[\p{L}\p{N}]$/u;
+
+function isNoSpaceScriptChar(ch: string): boolean {
+  const code = ch.codePointAt(0);
+  if (code === undefined) {
+    return false;
+  }
+  return (
+    (code >= 0x3000 && code <= 0x303f) ||
+    (code >= 0x3040 && code <= 0x309f) ||
+    (code >= 0x30a0 && code <= 0x30ff) ||
+    (code >= 0x3100 && code <= 0x312f) ||
+    (code >= 0x31a0 && code <= 0x31bf) ||
+    (code >= 0x31f0 && code <= 0x31ff) ||
+    (code >= 0x3400 && code <= 0x4dbf) ||
+    (code >= 0x4e00 && code <= 0x9fff) ||
+    (code >= 0xf900 && code <= 0xfaff) ||
+    (code >= 0xff01 && code <= 0xff60) ||
+    (code >= 0xff65 && code <= 0xff9f) ||
+    (code >= 0xffe0 && code <= 0xffe6) ||
+    (code >= 0x0e00 && code <= 0x0e7f) ||
+    (code >= 0x0e80 && code <= 0x0eff) ||
+    (code >= 0x0f00 && code <= 0x0fff) ||
+    (code >= 0x1000 && code <= 0x109f) ||
+    (code >= 0x1780 && code <= 0x17ff) ||
+    (code >= 0x20000 && code <= 0x2fa1f) ||
+    (code >= 0x30000 && code <= 0x323af)
+  );
+}
+
+function isSpacedWordChar(ch: string): boolean {
+  return LETTER_OR_NUMBER_PATTERN.test(ch) && !isNoSpaceScriptChar(ch);
+}
+
+function lastBaseChar(text: string): string {
+  const points = [...text];
+  for (let index = points.length - 1; index >= 0; index -= 1) {
+    if (!COMBINING_MARK_PATTERN.test(points[index])) {
+      return points[index];
+    }
+  }
+  return '';
+}
+
+function needsJoinSpace(left: string, right: string): boolean {
+  const leftPoints = [...left];
+  const rightPoints = [...right];
+  if (leftPoints.length === 0 || rightPoints.length === 0) {
+    return false;
+  }
+  const lastLeft = leftPoints[leftPoints.length - 1];
+  const firstRight = rightPoints[0];
+  if (WHITESPACE_CHAR_PATTERN.test(lastLeft) || WHITESPACE_CHAR_PATTERN.test(firstRight)) {
+    return false;
+  }
+  if (COMBINING_MARK_PATTERN.test(firstRight)) {
+    return false;
+  }
+  const lastBase = lastBaseChar(left);
+  if (!lastBase) {
+    return false;
+  }
+  const leftOk = isSpacedWordChar(lastBase) || LEFT_SPACE_PUNCTUATION.has(lastBase);
+  const rightOk = isSpacedWordChar(firstRight) || RIGHT_SPACE_PUNCTUATION.has(firstRight);
+  return leftOk && rightOk;
+}
+
+function joinSegmentTexts(texts: Iterable<string>): string {
+  const parts: string[] = [];
+  for (const text of texts) {
+    if (!text) {
+      continue;
+    }
+    if (parts.length > 0 && needsJoinSpace(parts[parts.length - 1], text)) {
+      parts.push(' ');
+    }
+    parts.push(text);
+  }
+  return parts.join('');
+}
+
+function isValidPhraseSurface(surface: string, texts: Iterable<string>): boolean {
+  const rawItems: string[] = [];
+  for (const text of texts) {
+    if (text) {
+      rawItems.push(text);
+    }
+  }
+  if (!surface || rawItems.length === 0) {
+    return false;
+  }
+
+  const merged: string[] = [rawItems[0]];
+  for (let index = 1; index < rawItems.length; index += 1) {
+    const item = rawItems[index];
+    const firstPoint = [...item][0];
+    if (firstPoint && COMBINING_MARK_PATTERN.test(firstPoint)) {
+      merged[merged.length - 1] += item;
+    } else {
+      merged.push(item);
+    }
+  }
+
+  const chunks = merged.map((chunk) => chunk.normalize('NFC'));
+  const normalizedSurface = surface.normalize('NFC');
+  if (!normalizedSurface.startsWith(chunks[0])) {
+    return false;
+  }
+  let cursor = chunks[0].length;
+
+  for (let index = 1; index < chunks.length; index += 1) {
+    const prev = chunks[index - 1];
+    const curr = chunks[index];
+    const prevPoints = [...prev];
+    const currPoints = [...curr];
+    const prevLast = prevPoints[prevPoints.length - 1];
+    const currFirst = currPoints[0];
+
+    if (needsJoinSpace(prev, curr)) {
+      if (!normalizedSurface.startsWith(' ', cursor)) {
+        return false;
+      }
+      cursor += 1;
+    } else if (
+      WHITESPACE_CHAR_PATTERN.test(prevLast) ||
+      WHITESPACE_CHAR_PATTERN.test(currFirst) ||
+      NO_SPACE_AFTER_CHARS.has(prevLast) ||
+      NO_SPACE_BEFORE_CHARS.has(currFirst)
+    ) {
+      // Existing boundary whitespace or attaching punctuation requires direct concatenation.
+    } else if (normalizedSurface.startsWith(' ', cursor)) {
+      // CJK / no-space cross-line boundaries permit an optional single ASCII space.
+      cursor += 1;
+    }
+
+    if (!normalizedSurface.startsWith(curr, cursor)) {
+      return false;
+    }
+    cursor += curr.length;
+  }
+
+  return cursor === normalizedSurface.length;
+}
+
 async function sha256Hex(value: string): Promise<string> {
   const digest = await globalThis.crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -1146,13 +1296,19 @@ function buildBlockView(
   const lineIndexes = new Map<string, number>();
   const rawParts: string[] = [];
   let cursor = 0;
+  let previousText = '';
   lineIds.forEach((lineId, index) => {
     const text = linesById.get(lineId)!.text;
+    if (index > 0 && needsJoinSpace(previousText, text)) {
+      rawParts.push(' ');
+      cursor += 1;
+    }
     const length = codePointLength(text);
     lineRawRanges.set(lineId, { start: cursor, end: cursor + length });
     lineIndexes.set(lineId, index);
     rawParts.push(text);
     cursor += length;
+    previousText = text;
   });
   const rawText = rawParts.join('');
   const normalizedText = rawText.normalize('NFC');
@@ -1246,7 +1402,7 @@ function resolveSegmentRange(
     issues.push(schemaIssue(path, 'invalid-normalization-boundary'));
     return null;
   }
-  const sourceText = resolved.map((segment) => segment.text).join('');
+  const sourceText = joinSegmentTexts(resolved.map((segment) => segment.text));
   const expectedNormalized = sliceByCodePoint(view.normalizedText, normalizedStart, normalizedEnd);
   if (expectedNormalized !== sourceText.normalize('NFC')) {
     issues.push(schemaIssue(path, 'segment-text-mismatch'));
@@ -1539,8 +1695,8 @@ function validatePhrases(
       if (!range) {
         return;
       }
-      const sourceText = occurrence.sourceSegments.map((segment) => segment.text).join('');
-      if (phrase.surface.normalize('NFC') !== sourceText.normalize('NFC')) {
+      const segmentTexts = occurrence.sourceSegments.map((segment) => segment.text);
+      if (!isValidPhraseSurface(phrase.surface, segmentTexts)) {
         issues.push(schemaIssue(`${occurrencePath}.sourceSegments`, 'surface-mismatch'));
       }
       rangesById.set(occurrence.occurrenceId, {

@@ -774,3 +774,243 @@ test('跨行 NFC composition：分段原文可映射到同一个规范化 repeti
   );
   validateReady(analysis);
 });
+
+test('跨行 surface 拼接：空格语种强制单空格，CJK 允许无空格或单空格，禁止多余空格', async () => {
+  const english = await makeAnalysis(
+    [
+      { time: 1, rawText: 'I kept the door' },
+      { time: 2, rawText: 'open for your echo' }
+    ],
+    (value) => {
+      value.source.sourceLanguages = ['en'];
+      value.lines.forEach((line) => {
+        line.language = 'en';
+      });
+      value.phrases = [
+        {
+          phraseId: 'p_en',
+          kind: 'clause',
+          surface: 'I kept the door open for your echo',
+          role: 'clause',
+          labels: [],
+          explanation: '跨行英文需要空格',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_en',
+              blockId: 'b_all',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateReady(english);
+
+  const englishMissingSpace = structuredClone(english);
+  englishMissingSpace.phrases[0].surface = 'I kept the dooropen for your echo';
+  validateKeyword(englishMissingSpace, 'surface-mismatch');
+
+  const englishDoubleSpace = structuredClone(english);
+  englishDoubleSpace.phrases[0].surface = 'I kept the door  open for your echo';
+  validateKeyword(englishDoubleSpace, 'surface-mismatch');
+
+  const korean = await makeAnalysis(
+    [
+      { time: 1, rawText: '너에게 보내는' },
+      { time: 2, rawText: '짧은 편지야' }
+    ],
+    (value) => {
+      value.source.sourceLanguages = ['ko'];
+      value.lines.forEach((line) => {
+        line.language = 'ko';
+      });
+      value.phrases = [
+        {
+          phraseId: 'p_ko',
+          kind: 'phrase',
+          surface: '너에게 보내는 짧은 편지야',
+          role: 'phrase',
+          labels: [],
+          explanation: '跨行韩文需要空格',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_ko',
+              blockId: 'b_all',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateReady(korean);
+
+  const koreanMissingSpace = structuredClone(korean);
+  koreanMissingSpace.phrases[0].surface = '너에게 보내는짧은 편지야';
+  validateKeyword(koreanMissingSpace, 'surface-mismatch');
+
+  const japaneseJoined = await makeAnalysis(
+    [
+      { time: 1, rawText: '泣いたり' },
+      { time: 2, rawText: '笑ったり' }
+    ],
+    (value) => {
+      value.phrases = [
+        {
+          phraseId: 'p_ja',
+          kind: 'clause',
+          surface: '泣いたり笑ったり',
+          role: 'clause',
+          labels: [],
+          explanation: '日语跨行并列结构',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_ja',
+              blockId: 'b_all',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateReady(japaneseJoined);
+
+  const japaneseSpaced = structuredClone(japaneseJoined);
+  japaneseSpaced.phrases[0].surface = '泣いたり 笑ったり';
+  validateReady(japaneseSpaced);
+
+  const japaneseDoubleSpaced = structuredClone(japaneseJoined);
+  japaneseDoubleSpaced.phrases[0].surface = '泣いたり  笑ったり';
+  validateKeyword(japaneseDoubleSpaced, 'surface-mismatch');
+
+  const japaneseBracket = await makeAnalysis(
+    [
+      { time: 1, rawText: '「泣いたり' },
+      { time: 2, rawText: '笑ったり」' }
+    ],
+    (value) => {
+      value.phrases = [
+        {
+          phraseId: 'p_ja_bracket',
+          kind: 'clause',
+          surface: '「泣いたり 笑ったり」',
+          role: 'clause',
+          labels: [],
+          explanation: '日语跨行括号内',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_ja_bracket',
+              blockId: 'b_all',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateReady(japaneseBracket);
+
+  const japaneseOpeningBracketSpace = await makeAnalysis(
+    [
+      { time: 1, rawText: '「' },
+      { time: 2, rawText: '笑ったり」' }
+    ],
+    (value) => {
+      value.phrases = [
+        {
+          phraseId: 'p_ja_open',
+          kind: 'clause',
+          surface: '「 笑ったり」',
+          role: 'clause',
+          labels: [],
+          explanation: '左括号后不允许空格',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_ja_open',
+              blockId: 'b_all',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateKeyword(japaneseOpeningBracketSpace, 'surface-mismatch');
+});
+
+test('跨行空格 BlockView：英文跨行重复组与单行重复文本区间一致', async () => {
+  const analysis = await makeAnalysis(
+    [
+      { time: 1, rawText: 'I kept the door' },
+      { time: 2, rawText: 'open now' },
+      { time: 3, rawText: 'I kept the door open now' }
+    ],
+    (value) => {
+      value.source.sourceLanguages = ['en'];
+      value.lines.forEach((line) => {
+        line.language = 'en';
+      });
+      value.blocks = [];
+      addBlock(value, 'b_first', [0, 1]);
+      addBlock(value, 'b_last', [2]);
+      value.meaningUnits = [];
+      attachSharedMeaning(
+        value,
+        'mu_en_shared',
+        [
+          { block: value.blocks[0], lineIndexes: [0, 1] },
+          { block: value.blocks[1], lineIndexes: [2] }
+        ],
+        '我现在一直让门开着。'
+      );
+      value.repetitionGroups = [
+        {
+          repetitionId: 'rep_en_cross',
+          occurrences: [
+            {
+              occurrenceId: 'repo_en_first',
+              blockId: 'b_first',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            },
+            {
+              occurrenceId: 'repo_en_last',
+              blockId: 'b_last',
+              sourceSegments: segmentsForLines(value, [2])
+            }
+          ]
+        }
+      ];
+      value.phrases = [
+        {
+          phraseId: 'p_en_shared',
+          kind: 'clause',
+          surface: 'I kept the door open now',
+          role: 'clause',
+          labels: [],
+          explanation: '跨行与单行共享英文短语',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_en_first',
+              blockId: 'b_first',
+              sourceSegments: segmentsForLines(value, [0, 1])
+            },
+            {
+              occurrenceId: 'po_en_last',
+              blockId: 'b_last',
+              sourceSegments: segmentsForLines(value, [2])
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateReady(analysis);
+});

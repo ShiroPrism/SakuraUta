@@ -2,7 +2,7 @@ import { nextTick, type ComputedRef } from 'vue';
 import type { MediaKind } from '@okashi/core';
 import type { PlayTrackQueuePayload, TrackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { SearchHitItem } from '@shared/types/search.js';
-import { getSongAudioUrl } from '../utils/audioUrl.js';
+import { getSongAudioUrl, isSameAudioUrl } from '../utils/audioUrl.js';
 import {
   isCurrentPlaybackTarget,
   searchQueueSource,
@@ -188,7 +188,11 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
   const onAudioEnded = async () => {
     const audioElement = audio.audioPlayer.value;
     const currentEntry = queue.currentEntry.value;
-    if (!audioElement || !currentEntry || audioElement.currentSrc !== getSongAudioUrl(currentEntry.songId)) {
+    if (
+      !audioElement ||
+      !currentEntry ||
+      !isSameAudioUrl(audioElement.currentSrc, getSongAudioUrl(currentEntry.songId))
+    ) {
       return;
     }
     if (

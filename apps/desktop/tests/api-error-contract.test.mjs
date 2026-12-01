@@ -15,7 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError, apiErrorMessage, apiGet } from '../src/renderer/utils/apiClient.ts';
 import { API_BASE } from '../src/renderer/utils/apiBase.ts';
-import { getSongAudioUrl } from '../src/renderer/utils/audioUrl.ts';
+import { getSongAudioUrl, isSameAudioUrl } from '../src/renderer/utils/audioUrl.ts';
 import { getSongVideoUrl } from '../src/renderer/utils/mediaUrl.ts';
 import { getSongCoverUrl } from '../src/renderer/utils/coverUrl.ts';
 
@@ -82,6 +82,21 @@ test('三个媒体 URL 构造器对 songId 做百分号编码', () => {
   assert.equal(getSongAudioUrl(songId), `${API_BASE}/api/audio-file?songId=a%20b%26c.flac`);
   assert.equal(getSongVideoUrl(songId), `${API_BASE}/api/video-file?songId=a%20b%26c.flac`);
   assert.equal(getSongCoverUrl(songId), `${API_BASE}/api/cover-file?songId=a%20b%26c.flac`);
+
+  const quotedId = "μ's/Snow halation";
+  const audioUrl = getSongAudioUrl(quotedId);
+  assert.equal(audioUrl, `${API_BASE}/api/audio-file?songId=%CE%BC%27s%2FSnow%20halation`);
+  assert.equal(audioUrl, new URL(audioUrl).href);
+});
+
+test('isSameAudioUrl：兼容浏览器 URL 归一化后的 %27 与原始撇号，同时拦截不同曲目与端点', () => {
+  const raw = `${API_BASE}/api/audio-file?songId=%CE%BC's%2FSnow%20halation`;
+  const normalized = `${API_BASE}/api/audio-file?songId=%CE%BC%27s%2FSnow%20halation`;
+  assert.equal(isSameAudioUrl(raw, normalized), true);
+  assert.equal(isSameAudioUrl(normalized, normalized), true);
+  assert.equal(isSameAudioUrl(`${API_BASE}/api/audio-file?songId=A`, `${API_BASE}/api/audio-file?songId=B`), false);
+  assert.equal(isSameAudioUrl(`${API_BASE}/api/audio-file?songId=A`, `${API_BASE}/api/remote-audio?songId=A`), false);
+  assert.equal(isSameAudioUrl('', normalized), false);
 });
 
 test('业务 JSON 请求一律 no-store（坏 HTTP 缓存条目不得让请求永久挂起）', async () => {

@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { computed, ref } from 'vue';
 
 const { usePlaybackQueue } = await import('../src/renderer/composables/usePlaybackQueue.ts');
+const { usePlaybackOrchestrator } = await import('../src/renderer/composables/usePlaybackOrchestrator.ts');
+const { getSongAudioUrl } = await import('../src/renderer/utils/audioUrl.ts');
 const {
   buildTrackQueuePayload,
   canLocateQueueTrack,
@@ -254,4 +257,90 @@ test('clicking the current playback target toggles instead of restarting', () =>
     }),
     false
   );
+});
+
+test('folder track queue advances to next song on audio ended even when songId contains apostrophe', async () => {
+  const played = [];
+  const playingSongId = ref('');
+  const currentSrc = ref('');
+
+  let orchestrator;
+  const queue = usePlaybackQueue({
+    getPlayingHit: () => null,
+    playEntry: async () => {},
+    playTrackEntry: (entry, index) => orchestrator.playTrackQueueEntry(entry, index),
+    fetchHitPage: async () => ({ results: [], page: { totalHits: 0, nextCursor: null, hasMore: false, revision: 0 } })
+  });
+
+  const audioStub = {
+    audioPlayer: ref({
+      get currentSrc() {
+        return currentSrc.value;
+      }
+    }),
+    playingSongId,
+    playResult: async (hit) => {
+      const idx = queue.findQueueIndex(hit);
+      playingSongId.value = hit.songId;
+      currentSrc.value = new URL(getSongAudioUrl(hit.songId)).href;
+      if (idx >= 0) {
+        queue.currentQueueIndex.value = idx;
+      }
+      queue.consumePlaybackTargetTrackIndex();
+      played.push(hit.songId);
+    },
+    togglePlay: async () => {},
+    onLyricLineClick: async () => {},
+    onSeek: () => {}
+  };
+
+  orchestrator = usePlaybackOrchestrator({
+    audio: audioStub,
+    video: {
+      toggleVideo: () => {},
+      playVideoLine: async () => {},
+      endPreview: async () => {},
+      previewVideoLine: async () => {},
+      seekVideo: () => {}
+    },
+    shadow: {
+      playSingleLine: () => {},
+      loopSingleLine: () => {},
+      playMultipleSegments: () => {},
+      loopMultipleSegments: () => {}
+    },
+    queue,
+    panels: { isNowPlayingOpen: ref(false), openNowPlaying: () => {} },
+    search: {
+      results: ref([]),
+      queryMeta: ref(null),
+      searchQuery: ref(''),
+      mediaFilter: ref('all'),
+      pagerSnapshot: () => null
+    },
+    hitContext: { selectHit: async () => {}, buildPreviewTarget: () => null, selectedHit: ref(null) },
+    currentMediaIsVideo: computed(() => false),
+    currentMediaSongId: computed(() => playingSongId.value),
+    setError: () => {}
+  });
+
+  const payload = buildTrackQueuePayload(
+    {
+      song: row("μ's/Snow halation"),
+      visibleSongs: [row("μ's/Snow halation"), row("μ's/Start Dash")]
+    },
+    folderQueueSource("μ's")
+  );
+  await orchestrator.playTrackQueue(payload);
+  assert.deepEqual(played, ["μ's/Snow halation"]);
+
+  // 浏览器归一化后的 currentSrc 必须能通过守卫并推进到下一首
+  await orchestrator.onAudioEnded();
+  assert.deepEqual(played, ["μ's/Snow halation", "μ's/Start Dash"]);
+  assert.equal(queue.currentQueueIndex.value, 1);
+
+  // 陈旧的 currentSrc 仍会被守卫拦截
+  currentSrc.value = new URL(getSongAudioUrl("μ's/Snow halation")).href;
+  await orchestrator.onAudioEnded();
+  assert.deepEqual(played, ["μ's/Snow halation", "μ's/Start Dash"]);
 });

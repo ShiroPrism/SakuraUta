@@ -820,3 +820,26 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 96: 段落分词视图、GSAP 跨栏飞行动效与文件夹连播修复
+<!-- trellis-session: v=2 fp=4f585efccef5cba5 -->
+
+**Date**: 2026-12-02
+**Task**: 段落分词视图、GSAP 跨栏飞行动效与文件夹连播修复
+**Branch**: `main`
+
+### Summary
+
+新增全局播放面板常驻单行/段落分词切换与段落分词视图（词性下划线与高亮胶囊、整词汉字注音、逐词罗马音、全段统一右侧/下方翻译、当前句居中高亮、逐句 TTS 与试听、脚本感知气口停顿）；实现 GSAP 跨栏逐句飞行与阅读区高度/整段翻译过渡、非段落解析页签一键直达当前段落详情，以及播放面板左右菜单滑动高亮底块；修复文件夹路径或曲名含英文撇号时播完不自动切下一首的问题并发布 0.89.0。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `be37c6e` | fix(desktop): 修复含撇号路径歌曲播完不自动切下一首 |
+| `30511c2` | feat(desktop): 新增段落分词视图、GSAP 跨栏飞行与菜单滑动动效 (0.89.0) |
+
+### Status
+
+[OK] **Completed**

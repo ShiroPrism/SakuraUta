@@ -43,7 +43,7 @@
               </div>
               <button
                 type="button"
-                class="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
+                class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
                 :disabled="isChecking || !ankiConnectUrl.trim()"
                 @click="onConnect"
               >
@@ -134,7 +134,7 @@
                   技术详情
                 </summary>
                 <p
-                  class="mt-1.5 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-2.5 py-2 font-mono text-[11px] leading-relaxed break-all text-[var(--ok-text-muted)]"
+                  class="mt-1.5 select-text rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-2.5 py-2 font-mono text-[11px] leading-relaxed break-all text-[var(--ok-text-muted)]"
                 >
                   {{ catalogError }}
                 </p>

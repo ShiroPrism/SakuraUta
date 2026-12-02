@@ -1,6 +1,6 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
-import { DEFAULT_ROUTE_LANGUAGE, isIndexedNlpLanguage } from '@okashi/core';
+import { DEFAULT_ROUTE_LANGUAGE, classifyTimedLyricLines, isIndexedNlpLanguage } from '@okashi/core';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
 import {
   DEFAULT_JA_DICT_KIND,
@@ -805,8 +805,9 @@ export class SqliteIndexer implements Indexer {
       return false;
     }
 
+    const primaryLines = classifyTimedLyricLines(lines).text;
     const context: LanguageContext = {
-      songPrimary: detectSongPrimaryLanguage(lines.map((line) => line.rawText))
+      songPrimary: detectSongPrimaryLanguage(primaryLines.map((line) => line.rawText))
     };
     const routes = lines.map((line) => detectLanguage(line.rawText, context));
     const keys = lines.map((line, index) => {

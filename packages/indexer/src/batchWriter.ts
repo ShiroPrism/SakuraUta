@@ -315,11 +315,12 @@ export async function prepareBatchForCommit(
   );
 
   const okParsed = parsedBatch.filter((parsed) => parsed.ok);
-  // ADR-0010：入库期先做歌曲级主语种判定，行级路由随行携带 context。
+  // ADR-0010：入库期先按正文行（排除同时间戳译文行）做歌曲级主语种判定，行级路由随行携带 context。
   const contextBySong = new Map<string, LanguageContext>();
   for (const parsed of okParsed) {
+    const primaryLines = classifyTimedLyricLines(parsed.lines).text;
     contextBySong.set(parsed.song.songId, {
-      songPrimary: detectSongPrimaryLanguage(parsed.lines.map((line) => line.rawText))
+      songPrimary: detectSongPrimaryLanguage(primaryLines.map((line) => line.rawText))
     });
   }
   const routeFor = (songId: string, text: string): LanguageCode | null =>

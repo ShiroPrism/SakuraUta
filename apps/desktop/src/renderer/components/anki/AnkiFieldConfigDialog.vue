@@ -74,7 +74,7 @@
           <p class="text-sm text-[var(--ok-text-secondary)]">没有匹配的字段</p>
           <button
             type="button"
-            class="text-xs text-[var(--ok-brand-text)] transition-colors hover:text-[var(--ok-brand-hover)]"
+            class="cursor-pointer text-xs text-[var(--ok-brand-text)] transition-colors hover:text-[var(--ok-brand-hover)]"
             @click="filterQuery = ''"
           >
             清空筛选
@@ -90,7 +90,7 @@
         </span>
         <button
           type="button"
-          class="h-8 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)]"
+          class="h-8 cursor-pointer rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)]"
           @click="emit('update:open', false)"
         >
           完成

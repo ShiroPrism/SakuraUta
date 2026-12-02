@@ -151,7 +151,7 @@
       <button
         v-if="queueMode === 'tracks'"
         type="button"
-        class="absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] shadow-[0_4px_12px_rgba(0,0,0,0.28)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-control-bg)]"
+        class="cursor-pointer absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] shadow-[0_4px_12px_rgba(0,0,0,0.28)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-control-bg)]"
         :disabled="!canLocateCurrentTrack"
         :aria-label="canLocateCurrentTrack ? '定位当前播放歌曲' : '当前播放歌曲不在播放队列中'"
         :title="canLocateCurrentTrack ? '定位当前播放歌曲' : '当前播放歌曲不在播放队列中'"

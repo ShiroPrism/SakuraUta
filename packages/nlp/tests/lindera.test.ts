@@ -70,15 +70,18 @@ test('isLikelyJapaneseText: 查询侧闸门', () => {
   assert.equal(isLikelyJapaneseText(''), false);
 });
 
-test('detectSongPrimaryLanguage: 假名行占比阈值（ADR-0010）', () => {
-  // 2/4 = 0.5 ≥ 0.3 → ja
+test('detectSongPrimaryLanguage: CJK 假名行占比阈值（ADR-0010）', () => {
+  // 2 / (2 + 1) = 0.667 ≥ 0.3 → ja（纯英语行不稀释 CJK 分母）
   assert.equal(detectSongPrimaryLanguage(['食べる', 'すごい', '金輪際', 'hello']), 'ja');
-  // 1/4 = 0.25 < 0.3 → null
-  assert.equal(detectSongPrimaryLanguage(['食べる', '金輪際', '雨', 'hello']), null);
+  // 英日混唱：大量英语行不再把日语歌稀释到阈值以下（1 / (1 + 1) = 0.5 ≥ 0.3 → ja）
+  assert.equal(detectSongPrimaryLanguage(['食べる', 'hello', 'world', 'yeah', 'dance', '金輪際']), 'ja');
+  // 中文歌曲偶发一条含假名行（1 / (1 + 4) = 0.2 < 0.3 → null）不被误判为日语
+  assert.equal(detectSongPrimaryLanguage(['食べる', '你好', '世界', '明天', '再见']), null);
   // 空白行不计入分母
   assert.equal(detectSongPrimaryLanguage(['食べる', '', '  ', '金輪際']), 'ja');
   assert.equal(detectSongPrimaryLanguage([]), null);
   assert.equal(detectSongPrimaryLanguage(['金輪際', '一生懸命']), null);
+  assert.equal(detectSongPrimaryLanguage(['hello', 'world']), null);
 });
 
 test('detectLanguage: 歌曲主语种覆写纯汉字行（ADR-0010）', () => {

@@ -37,9 +37,9 @@ const items = [
   buildItem('ipadic-neologd', 'IPADIC NEologd', 'ja', true),
   buildItem('unidic', 'UniDic', 'ja', true),
   buildItem('sudachidict', 'SudachiDict', 'ja', true, { installed: false, installedVersion: null }),
-  buildItem('ko-dic', 'Korean (ko-dic)', 'ko', false),
-  buildItem('cc-cedict', 'Chinese (CC-CEDICT)', 'zh', true),
-  buildItem('jieba', 'Chinese (Jieba)', 'zh', true)
+  buildItem('ko-dic', 'ko-dic', 'ko', false),
+  buildItem('cc-cedict', 'CC-CEDICT', 'zh', true),
+  buildItem('jieba', 'Jieba', 'zh', true)
 ];
 
 test('「选用」对已安装且未被选中的日语 / 中文可配置项成立', () => {

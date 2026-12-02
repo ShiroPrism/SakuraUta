@@ -577,7 +577,8 @@ import {
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
 import { hasLyricRomaji, hasLyricTranslation } from '../utils/lyricToggleAvailability.js';
-import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
+import { centerRowInScroller, type CenterRowMode } from '../utils/centerRowInScroller.js';
+import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import LyricsTimelineEditBar from './lyrics/LyricsTimelineEditBar.vue';
 import TokenPillFlow from './tokenizer/TokenPillFlow.vue';
 import WordDetailPopup from './WordDetailPopup.vue';
@@ -832,10 +833,10 @@ const clearCenteringTimers = () => {
   centeringTimers = [];
 };
 
-/** 把目标行滚到面板可视区中部。 */
-const centerEntry = (selector: string) => {
+/** 把目标行滚到面板可视区中部；切入/重进时传 instant 直接落位，停留时传 smooth 平滑跟随。 */
+const centerEntry = (selector: string, mode: CenterRowMode = 'smooth') => {
   const scroller = scrollerRef.value;
-  if (!scroller) {
+  if (!scroller || scroller.clientHeight <= 0) {
     return;
   }
   const target = scroller.querySelector<HTMLElement>(selector);
@@ -854,21 +855,20 @@ const centerEntry = (selector: string) => {
     return;
   }
 
-  cancelSmoothScroll(scroller);
-  smoothScrollTo(scroller, clampedTop);
+  centerRowInScroller(scroller, target, mode);
 };
 
 const centerLocatedEntry = () => centerEntry('[data-located-entry="true"]');
 
 /** 播放跟随的目标是「当前句」；暂停与用户刚滚过的窗口内不抢滚动。 */
-const centerCurrentEntry = () => {
-  if (props.isPlaying !== true) {
+const centerCurrentEntry = (mode: CenterRowMode = 'smooth') => {
+  if (props.isActive === false || props.isPlaying !== true) {
     return;
   }
   if (Date.now() < playbackFollowPausedUntil) {
     return;
   }
-  centerEntry('[data-current-entry="true"]');
+  centerEntry('[data-current-entry="true"]', mode);
 };
 
 const scheduleCenterLocatedEntry = () => {
@@ -889,17 +889,18 @@ const scheduleCenterLocatedEntry = () => {
   }
 };
 
-const scheduleCenterCurrentEntry = () => {
+const scheduleCenterCurrentEntry = (mode: CenterRowMode = 'smooth') => {
   clearPlaybackCenteringTimers();
-  void nextTick(centerCurrentEntry);
+  void nextTick(() => centerCurrentEntry(mode));
   for (const delay of [140, 380]) {
-    playbackCenteringTimers.push(window.setTimeout(centerCurrentEntry, delay));
+    playbackCenteringTimers.push(window.setTimeout(() => centerCurrentEntry(mode), delay));
   }
 };
 
 const markManualScrollIntent = () => {
   hasManualScrollIntent = true;
   playbackFollowPausedUntil = Date.now() + PLAYBACK_FOLLOW_RESUME_MS;
+  clearPlaybackCenteringTimers();
   const scroller = scrollerRef.value;
   if (scroller) {
     cancelSmoothScroll(scroller);
@@ -940,18 +941,31 @@ watch(
 onBeforeUnmount(clearCenteringTimers);
 
 watch(
-  [() => props.currentLineTime, () => props.metadata?.entries.length, () => props.isActive],
-  () => {
-    if (props.currentLineTime === null || props.currentLineTime === undefined) {
+  [
+    () => props.currentLineTime,
+    () => props.metadata?.entries.length,
+    () => props.isActive,
+    () => props.metadata?.sourcePath
+  ],
+  ([lineTime, entryCount, isActive, sourcePath], oldValues) => {
+    if (lineTime === null || lineTime === undefined) {
       return;
     }
-    if (props.isActive === false || props.isPlaying !== true) {
+    if (isActive === false || props.isPlaying !== true || !entryCount) {
       return;
     }
+
+    const isEntry = !oldValues || oldValues[2] === false || oldValues[3] !== sourcePath || !oldValues[1];
+    if (isEntry) {
+      playbackFollowPausedUntil = 0;
+      scheduleCenterCurrentEntry('instant');
+      return;
+    }
+
     if (Date.now() < playbackFollowPausedUntil) {
       return;
     }
-    scheduleCenterCurrentEntry();
+    scheduleCenterCurrentEntry('smooth');
   },
   { immediate: true }
 );
@@ -1118,6 +1132,10 @@ watch(
   () => props.isActive,
   (active) => {
     if (active === false) {
+      clearPlaybackCenteringTimers();
+      if (scrollerRef.value) {
+        cancelSmoothScroll(scrollerRef.value);
+      }
       dismissWordPopup();
       stopReadAloudIfOwned();
     }

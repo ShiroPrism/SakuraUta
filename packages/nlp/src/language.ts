@@ -31,8 +31,9 @@ export interface LanguageContext {
 }
 
 /**
- * 歌曲主语种判定阈值（ADR-0010）：含假名行占比 ≥ 0.3 判 ja。
- * 实测分布双峰（日语歌多 ≥0.8，非日语歌近 0），0.3 对 credit/英语行稀释留缓冲。
+ * 歌曲主语种判定阈值（ADR-0010）：CJK 正文行中含假名行占比 ≥ 0.3 判 ja。
+ * 仅以「含假名行 + 纯汉字行」为分母（不计纯英语/韩语/符号行），避免英日双语歌被英语行稀释；
+ * 同时保护含偶发假名署名或感叹词的中文歌曲不被误判为日语。
  */
 export const SONG_PRIMARY_KANA_LINE_RATIO = 0.3;
 
@@ -93,27 +94,30 @@ export function detectLanguage(text: string, context?: LanguageContext): Languag
 }
 
 /**
- * 歌曲主语种判定（ADR-0010）：含假名行占非空行比例 ≥ 阈值 → "ja"，否则 null。
- * 索引侧在入库/富化前对整首歌行文本调用一次，结果经 LanguageContext 传入行级路由。
+ * 歌曲主语种判定（ADR-0010）：在 CJK 行（含假名行 + 纯汉字行）中，含假名行占比 ≥ 阈值 → "ja"，否则 null。
+ * 索引侧在入库/富化前对整首歌**正文行**（排除同时间戳译文行）调用一次，结果经 LanguageContext 传入行级路由。
+ * 不计空行、纯拉丁（en）、谚文（ko）与纯符号行；因为 songPrimary === "ja" 只仲裁纯汉字行的 ja/zh 归属。
  * 目前只产出 ja（用户库以日语为主）；非日语歌曲返回 null，行级路由保持原状。
  */
 export function detectSongPrimaryLanguage(lineTexts: Iterable<string>): LanguageCode | null {
-  let total = 0;
   let kanaLines = 0;
+  let hanOnlyLines = 0;
   for (const raw of lineTexts) {
     const text = raw.normalize('NFC').trim();
     if (!text) {
       continue;
     }
-    total += 1;
     if (containsKana(text)) {
       kanaLines += 1;
+    } else if (!containsHangul(text) && containsHan(text)) {
+      hanOnlyLines += 1;
     }
   }
-  if (total === 0) {
+  const cjkTotal = kanaLines + hanOnlyLines;
+  if (cjkTotal === 0) {
     return null;
   }
-  return kanaLines / total >= SONG_PRIMARY_KANA_LINE_RATIO ? 'ja' : null;
+  return kanaLines / cjkTotal >= SONG_PRIMARY_KANA_LINE_RATIO ? 'ja' : null;
 }
 
 /**

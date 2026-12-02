@@ -589,3 +589,80 @@ test('rebuild：阶段一从缓存恢复 zh / ko / en 的真实 token（不依�
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('英日双语歌带中文译文时不被稀释：纯汉字行按 ja 分词，且不与中文歌同名行串写', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-ja-primary-isolation-'));
+  const dbPath = path.join(dir, 'okashi.sqlite');
+  try {
+    // 日语歌：3 行含假名 + 4 行纯英语 + 1 行纯汉字「絶対」，且每行带同时间戳中文译文（全表假名占比 3/16 = 0.1875 < 0.3，但正文 CJK 占比 3/4 = 0.75）
+    const jaLrc = [
+      '[00:01.00]一度きりの人生',
+      '[00:01.00]只有一次的人生',
+      '[00:02.00]後悔したくない',
+      '[00:02.00]不想后悔',
+      '[00:03.00]光の中へ',
+      '[00:03.00]向着光中',
+      '[00:04.00]Dancin in the moonlight',
+      '[00:04.00]在月光下起舞',
+      '[00:05.00]Shine all night long',
+      '[00:05.00]整夜闪耀',
+      '[00:06.00]Feel the beat now',
+      '[00:06.00]感受节拍',
+      '[00:07.00]Never look back',
+      '[00:07.00]永不回头',
+      '[00:08.00]絶対',
+      '[00:08.00]绝对'
+    ].join('\n');
+    // 中文歌：同样包含纯汉字行「絶対」
+    const zhLrc = ['[00:01.00]你好世界', '[00:02.00]今天天气不错', '[00:03.00]一起去散步', '[00:04.00]絶対'].join('\n');
+
+    await writeFile(path.join(dir, 'ja-bilingual.mp3'), Buffer.from('dummy-audio-bytes'));
+    await writeFile(path.join(dir, 'ja-bilingual.lrc'), `${jaLrc}\n`, 'utf8');
+    await writeFile(path.join(dir, 'zh-shared.mp3'), Buffer.from('dummy-audio-bytes'));
+    await writeFile(path.join(dir, 'zh-shared.lrc'), `${zhLrc}\n`, 'utf8');
+
+    await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
+
+    // 阶段一：日语歌里的「絶対」必须走 ja，不得因为译文或英语行被判成 zh（零 token）
+    withDb(dbPath, (db) => {
+      const jaLangs = db
+        .prepare(
+          `SELECT DISTINCT lt.lang FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE sl.song_id = 'ja-bilingual' AND sl.original_text = '絶対'`
+        )
+        .all() as Array<{ lang: string }>;
+      assert.deepEqual(jaLangs, [{ lang: 'ja' }], '阶段一日语歌纯汉字行必须生成 ja 兜底 token');
+    });
+
+    await new SqliteIndexer({
+      dbPath,
+      audioDirs: [dir],
+      analyzer: new LangAwareAnalyzer(),
+      zhDictKind: 'jieba',
+      availableLanguages: new Set<LanguageCode>(['ja', 'zh', 'en'])
+    }).enrichTokens();
+
+    // 阶段二富化后：日语歌的「絶対」保持 lang='ja'，中文歌的「絶対」保持 lang='zh'，互不覆盖
+    withDb(dbPath, (db) => {
+      const jaLangs = db
+        .prepare(
+          `SELECT DISTINCT lt.lang FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE sl.song_id = 'ja-bilingual' AND sl.original_text = '絶対'`
+        )
+        .all() as Array<{ lang: string }>;
+      const zhLangs = db
+        .prepare(
+          `SELECT DISTINCT lt.lang FROM lyric_tokens lt
+           JOIN song_lyrics sl ON sl.id = lt.lyric_id
+           WHERE sl.song_id = 'zh-shared' AND sl.original_text = '絶対'`
+        )
+        .all() as Array<{ lang: string }>;
+      assert.deepEqual(jaLangs, [{ lang: 'ja' }], '富化后日语歌「絶対」必须是 ja');
+      assert.deepEqual(zhLangs, [{ lang: 'zh' }], '富化后中文歌「絶対」必须是 zh，不能被日语歌串写');
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

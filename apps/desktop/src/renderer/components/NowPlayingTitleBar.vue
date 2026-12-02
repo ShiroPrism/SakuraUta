@@ -23,8 +23,6 @@
          dragging the window is only possible from here while the panel is open). -->
     <div class="drag flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 px-3">
       <template v-if="title">
-        <!-- 媒体类型徽标与搜索 / 队列卡片共用同一个 atom；底栏按设计不显示。 -->
-        <MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" />
         <AudioSourceBadge v-if="mediaKind !== 'video'" :audio-source="audioSource" />
         <span class="truncate text-xs font-medium text-[var(--ok-brand-text)]">{{ title }}</span>
         <template v-if="artist">
@@ -73,7 +71,6 @@
 import { Maximize, Minimize, Minus, Square, Copy, X } from '@lucide/vue';
 import type { SongAudioSourceKind } from '@okashi/core';
 import AudioSourceBadge from './AudioSourceBadge.vue';
-import MediaKindBadge from './MediaKindBadge.vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
 import type { MediaBadgeKind } from '../types/ui.js';
 
@@ -86,7 +83,7 @@ interface Props {
   title: string;
   /** 空字符串 = 标题单行布局，不渲染分隔点与歌手。 */
   artist: string;
-  /** 当前媒体的类型徽标（音频/视频）；未播任何媒体时不显示。 */
+  /** 当前媒体的类型（仅用于区分音频/视频以控制外链音源徽标，标题栏不渲染媒体类型徽标）。 */
   mediaKind: MediaBadgeKind;
   /** 当前音频的来源类型；仅外链音源时渲染 YT 徽标。 */
   audioSource?: SongAudioSourceKind;

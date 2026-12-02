@@ -5,6 +5,7 @@ import {
   JAPANESE_READING_LANGUAGE,
   TOKEN_LEARNING_NLP_LANGUAGES,
   audioSourceKindFromSourceId,
+  classifyTimedLyricLines,
   externalSourceIdFromRef,
   isExternalAudioSourceId,
   isRemoteSongId,
@@ -47,6 +48,14 @@ import { readPerTokenDataByTime, type PerTokenLineData } from './metadataRomaji.
 import { SONG_LINES_SQL } from './songLinesQuery.js';
 
 // 连接与 schema 收敛统一走 `indexDb`（ADR-0038 决策 2）；本模块只读/短写，不自己 open。
+/** 歌曲主语种判定只基于同时间戳组首行（正文行），排除中文译文行对假名占比的稀释。 */
+function detectPrimaryLanguageForRows(rows: ReadonlyArray<{ time: number; raw_text: string }>): LanguageCode | null {
+  const primaryLines = classifyTimedLyricLines(
+    rows.map((row) => ({ time: Number(row.time), rawText: row.raw_text }))
+  ).text;
+  return detectSongPrimaryLanguage(primaryLines.map((line) => line.rawText));
+}
+
 export async function buildFuriganaHtmlWithFallback(rawText: string, tokens: DisplayToken[]): Promise<string> {
   // DB tokens are authoritative. Lines lacking readings (rare: punctuation/symbols)
   // simply show no furigana — see ADR-003.
@@ -158,7 +167,7 @@ export async function handleSongLines(
     }
 
     // Build lines in parallel. If DB has no tokens for a line, fall back to the analyzer for that line only.
-    const songPrimary = detectSongPrimaryLanguage(rows.map((row) => row.raw_text));
+    const songPrimary = detectPrimaryLanguageForRows(rows);
     const lines = await Promise.all(
       rows.map(async (row) => {
         let lineTokens = tokensByLyricId.get(row.id) ?? [];
@@ -661,8 +670,8 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       return null;
     }
 
-    const songRows = db.prepare(SONG_LINES_SQL).all(songId) as Array<{ raw_text: string }>;
-    const songPrimary = detectSongPrimaryLanguage(songRows.map((row) => row.raw_text));
+    const songRows = db.prepare(SONG_LINES_SQL).all(songId) as Array<{ time: number; raw_text: string }>;
+    const songPrimary = detectPrimaryLanguageForRows(songRows);
     const language = detectLanguage(japaneseRow.raw_text, { songPrimary });
 
     // 译文来源按媒体类型分叉（ADR-0029 §4 / ADR-0033）：译文轨**不入库**，所以视频条目的

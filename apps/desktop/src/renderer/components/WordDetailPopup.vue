@@ -6,7 +6,7 @@
     <!-- Popup -->
     <div
       ref="popupRef"
-      class="ok-scroll fixed z-[70] max-h-[70vh] w-[360px] max-w-[90vw] overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_16px_48px_rgba(0,0,0,0.42)]"
+      class="ok-scroll fixed z-[70] max-h-[70vh] w-[360px] max-w-[90vw] select-text overflow-y-auto rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] shadow-[0_16px_48px_rgba(0,0,0,0.42)]"
       :style="popupStyle"
     >
       <!-- Header: surface + reading + actions -->
@@ -31,7 +31,7 @@
           </div>
           <button
             v-if="ttsLanguage"
-            class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            class="mt-0.5 grid h-7 w-7 shrink-0 cursor-pointer select-none place-items-center rounded-full bg-[var(--ok-surface-3)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-active)] hover:text-[var(--ok-text-primary)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-[var(--ok-surface-3)] disabled:hover:text-[var(--ok-text-secondary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             :disabled="speakDisabled"
             :title="speakTitle"
             :aria-label="speakTitle"
@@ -65,7 +65,7 @@
           <button
             v-if="canCreateCard"
             type="button"
-            class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-3 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+            class="inline-flex h-8 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-3 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             title="用这个单词和当前歌词行制卡"
             aria-label="用这个单词和当前歌词行制卡"
             @click="emit('create-card')"

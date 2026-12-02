@@ -40,9 +40,9 @@ const ITEM_META = [
   ['ipadic-neologd', 'IPADIC NEologd', 'ja', true],
   ['unidic', 'UniDic', 'ja', true],
   ['sudachidict', 'SudachiDict', 'ja', true],
-  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', true],
-  ['jieba', 'Chinese (Jieba)', 'zh', true],
-  ['ko-dic', 'Korean (ko-dic)', 'ko', false]
+  ['cc-cedict', 'CC-CEDICT', 'zh', true],
+  ['jieba', 'Jieba', 'zh', true],
+  ['ko-dic', 'ko-dic', 'ko', false]
 ];
 
 const buildItems = () =>

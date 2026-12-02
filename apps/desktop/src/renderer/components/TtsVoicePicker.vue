@@ -90,7 +90,7 @@
               :aria-selected="voice.id === modelValue"
               :class="
                 cn(
-                  'flex w-full cursor-default items-center gap-2 rounded-md py-1.5 pr-2.5 pl-3.5 text-left text-sm outline-hidden select-none',
+                  'flex w-full cursor-pointer items-center gap-2 rounded-md py-1.5 pr-2.5 pl-3.5 text-left text-sm outline-hidden select-none',
                   voice.id === modelValue
                     ? 'font-medium text-[var(--ok-text-primary)]'
                     : 'text-[var(--ok-text-secondary)]',

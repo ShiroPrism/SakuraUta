@@ -15,6 +15,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const renderer = path.join(here, '..', 'src', 'renderer');
 
 /** 与 `packages/nlp/src/dict-catalog.ts` 同形的七套受管词典。 */
 const ITEM_META = [
@@ -22,9 +28,9 @@ const ITEM_META = [
   ['ipadic-neologd', 'IPADIC NEologd', 'ja', true],
   ['unidic', 'UniDic', 'ja', true],
   ['sudachidict', 'SudachiDict', 'ja', true],
-  ['cc-cedict', 'Chinese (CC-CEDICT)', 'zh', true],
-  ['jieba', 'Chinese (Jieba)', 'zh', true],
-  ['ko-dic', 'Korean (ko-dic)', 'ko', false]
+  ['cc-cedict', 'CC-CEDICT', 'zh', true],
+  ['jieba', 'Jieba', 'zh', true],
+  ['ko-dic', 'ko-dic', 'ko', false]
 ];
 
 /** 假主进程状态：哪些已安装 / 绑定版本可用（按用例改写）。 */
@@ -182,4 +188,18 @@ test('已选词典变为不可用时退回「当前词典」（不留悬空选�
     false,
     '已删除的词典不得留在下拉里'
   );
+});
+
+test('分词页下拉选项带语言前缀、选定框只显示纯词典名；设置页分组标题醒目展示', () => {
+  const tokenizerView = fs.readFileSync(path.join(renderer, 'views', 'TokenizerView.vue'), 'utf8');
+  const dictPanel = fs.readFileSync(path.join(renderer, 'components', 'TokenizerDictionaryPanel.vue'), 'utf8');
+
+  assert.match(tokenizerView, /DICTIONARY_LANGUAGE_LABELS[\s\S]*ja:\s*'日语'[\s\S]*zh:\s*'中文'[\s\S]*ko:\s*'韩语'/);
+  assert.match(tokenizerView, /formatDropdownOptionLabel/);
+  assert.match(tokenizerView, /<SelectValue[^>]*>\{\{\s*selectedDictionaryLabel\s*\}\}<\/SelectValue>/);
+  assert.match(tokenizerView, /effectiveDictionaryOptionLabel \|\| '当前词典'/);
+  assert.match(tokenizerView, /formatDropdownOptionLabel\(option\)/);
+
+  assert.match(dictPanel, /<h5[^>]*text-\[13px\] font-semibold text-\[var\(--ok-text-primary\)\][^>]*>/);
+  assert.match(dictPanel, /\{\{\s*group\.title\s*\}\}/);
 });

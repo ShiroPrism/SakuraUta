@@ -65,7 +65,7 @@ test('App.vue 接线：队列 pager 与来源 label 使用媒体筛选', async (
   );
 });
 
-test('底栏不再显示媒体徽标，全屏标题栏仍保留', async () => {
+test('底栏与全屏标题栏均不显示媒体类型徽标', async () => {
   const [bottom, title] = await Promise.all([
     read('components/navigation/BottomPlayerBar.vue'),
     read('components/NowPlayingTitleBar.vue')
@@ -75,7 +75,8 @@ test('底栏不再显示媒体徽标，全屏标题栏仍保留', async () => {
   assert.match(bottom, /mediaKind === 'video' \? Video : Music/);
   assert.match(bottom, /line-clamp-2 whitespace-normal \[overflow-wrap:anywhere\]/);
   assert.match(bottom, /:title="mediaKind === 'video' \? title : undefined"/);
-  assert.match(title, /<MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" \/>/);
+  assert.doesNotMatch(title, /MediaKindBadge/);
+  assert.match(title, /<AudioSourceBadge v-if="mediaKind !== 'video'" :audio-source="audioSource" \/>/);
 });
 
 test('媒体类型徽标：音频 #4060ef、视频 #a74eff、700 字重', async () => {

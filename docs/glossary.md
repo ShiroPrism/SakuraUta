@@ -95,7 +95,7 @@
 | **搜索相关性排序** | `searchAny` 排序（0.62.0 起）：形态优先级降序——`4`=某 token 的 `surface` 恰等于查询词（原文就是「壊す」）、`3`=原文包含查询串但被拆词、`2`=查询词根对应的词典形（`surface === base`）、`1`=同一词根的其它活用、`0`=仅读音/变体命中。查询调用方通过 `primaryBaseForms` 传入 analyzed content tokens / 英语分析 token 的词典形（desktop/CLI 共用 `collectPrimaryBaseForms`），用于区分「词典形」与「其它活用」。同优先级内按命中去重查询词数、命中 token 数、songId/time 稳定排序。ADR-0057 / ADR-0063 起 WHERE 匹配所有索引分词语种（`ja` / `ko` / `zh` / `en`）；词频统计按 `lang` 参数独立统计。 |
 | **原文搜索（Raw Text Search）** | `searchRaw(query)`（0.62.0，ADR-0054）：直接对 `song_lyrics.original_text` 做字面连续子串匹配，覆盖所有语言与字幕正文；不依赖分析器 / 分词词典 / 语种检测，不调用 `buildSearchCandidates()`，不写 token。`instr(lower(...), lower(?))` 使 ASCII 大小写不敏感；`%` / `_` 是普通字符；查询 `trim()`，空查询返回空；不做 WanaKana / 罗马音 / NFC/NFD 归一化。只命中正文行（复用 `classifyStoredLyricLines()` 排除译文）。 |
 | **原文命中范围（Raw Match Range）** | 原文搜索命中在 `original_text` 中的字面范围 `{ start, end }`，偏移为 JS UTF-16 code unit（不是 SQLite `instr()` 的码点位置）。主进程计算全部非重叠出现位置；renderer 只按范围切片高亮。词汇命中不带该字段。见 ADR-0054。 |
-| **歌曲主语种** | `detectSongPrimaryLanguage`（0.9.2 落地，ADR-0010）：含假名行占非空行比例 ≥ 0.3 → `"ja"`，否则 `null`。索引侧（入库/富化）对整首歌调用一次，结果经 `LanguageContext.songPrimary` 传入行级路由。查询侧不用。 |
+| **歌曲主语种** | `detectSongPrimaryLanguage`（0.9.2 落地，ADR-0010）：仅基于正文行（排除同时间戳译文行），按 CJK 行内「含假名行 / (含假名行 + 纯汉字行) ≥ 0.3 → `"ja"`，否则 `null`」（不计纯拉丁/韩文/符号行）。索引侧（入库/富化）对整首歌调用一次，结果经 `LanguageContext.songPrimary` 传入行级路由。查询侧不用。 |
 | **路由覆写** | `detectLanguage(text, context)`（0.9.2 落地，ADR-0010）：`songPrimary === "ja"` 时含汉字且无假名/谚文的行由 zh 覆写为 ja（金輪際 / 一生懸命不再拆给 zh、注音不再出拼音）。假名/谚文/拉丁行与非日语歌曲不受影响。取代 ADR-0009"行级路由不改"的观测结论。 |
 
 ## 词性口径与展示分类

@@ -137,27 +137,25 @@ export async function runEnrichTokens(
     const indexableIds = new Set(classifyStoredLyricLines(rows).text.map((row) => row.id));
     const translationIds = rows.filter((row) => !indexableIds.has(row.id)).map((row) => row.id);
 
-    // ADR-0010：歌曲级主语种判定 → 行级路由 context。同一行文本在不同
-    // 主语种歌曲里路由可能不同，缓存 key 含路由结果，按 (key) 维度分别富化。
+    // ADR-0010：歌曲级主语种判定只基于正文行（排除同时间戳译文行），
+    // 同一行文本在不同主语种歌曲里路由可能不同，缓存 key 含路由结果，按 (key) 维度分别富化与回写。
     const linesBySong = new Map<string, string[]>();
-    // original_text → lyric ids 内存映射（0.17.2 写入瓶颈优化）
-    const lyricIdsByOriginal = new Map<string, number[]>();
     for (const row of rows) {
+      if (!indexableIds.has(row.id)) {
+        continue;
+      }
       const lines = linesBySong.get(row.songId) ?? [];
       lines.push(row.rawText);
       linesBySong.set(row.songId, lines);
-      if (indexableIds.has(row.id)) {
-        const ids = lyricIdsByOriginal.get(row.rawText) ?? [];
-        ids.push(row.id);
-        lyricIdsByOriginal.set(row.rawText, ids);
-      }
     }
     const contextBySong = new Map<string, LanguageContext>();
     for (const [songId, lines] of linesBySong) {
       contextBySong.set(songId, { songPrimary: detectSongPrimaryLanguage(lines) });
     }
 
-    const keyToOriginals = new Map<string, Set<string>>();
+    const keyToText = new Map<string, string>();
+    // 按缓存 key（含路由结果）收集 lyric_id，避免日语歌与中文歌共用同一纯汉字行时串写 token。
+    const lyricIdsByKey = new Map<string, number[]>();
     const keyToContext = new Map<string, LanguageContext>();
     const keyToRoute = new Map<string, LanguageCode>();
     for (const row of rows) {
@@ -173,9 +171,12 @@ export async function runEnrichTokens(
       if (!key) {
         continue;
       }
-      const originals = keyToOriginals.get(key) ?? new Set<string>();
-      originals.add(row.rawText);
-      keyToOriginals.set(key, originals);
+      if (!keyToText.has(key)) {
+        keyToText.set(key, row.rawText);
+      }
+      const lyricIds = lyricIdsByKey.get(key) ?? [];
+      lyricIds.push(row.id);
+      lyricIdsByKey.set(key, lyricIds);
       keyToContext.set(key, context);
       keyToRoute.set(key, route);
     }
@@ -187,8 +188,8 @@ export async function runEnrichTokens(
         jaDictKind: ctx.jaDictKind,
         zhDictKind: ctx.zhDictKind
       });
-    const cachedKeys = readLineTokenCache(db, [...keyToOriginals.keys()]);
-    const misses = [...keyToOriginals.keys()].filter((key) => {
+    const cachedKeys = readLineTokenCache(db, [...keyToText.keys()]);
+    const misses = [...keyToText.keys()].filter((key) => {
       const route = keyToRoute.get(key);
       return route !== undefined && availableLanguages.has(route) && !cachedKeys.has(key);
     });
@@ -225,7 +226,7 @@ export async function runEnrichTokens(
 
     for (let i = 0; i < misses.length; i += chunkSize) {
       const chunkKeys = misses.slice(i, i + chunkSize);
-      const chunkTexts = chunkKeys.map((key) => keyToOriginals.get(key)?.values().next().value ?? key);
+      const chunkTexts = chunkKeys.map((key) => keyToText.get(key) ?? key);
       const chunkContexts = chunkKeys.map((key) => keyToContext.get(key) ?? null);
       const tokenBatches = ctx.analyzer.analyzeBatch
         ? await ctx.analyzer.analyzeBatch(chunkTexts, chunkContexts)
@@ -251,21 +252,19 @@ export async function runEnrichTokens(
             insertCache.run(key, JSON.stringify(rawTokens), Date.now());
             const tokens = rawTokens.filter(isLyricToken);
 
-            for (const original of keyToOriginals.get(key) ?? new Set<string>()) {
-              for (const lyricId of lyricIdsByOriginal.get(original) ?? []) {
-                deleteTokensByLyricId.run(lyricId);
-                for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
-                  const token = tokens[tokenIndex];
-                  insertToken.run(
-                    lyricId,
-                    tokenIndex,
-                    token.surface,
-                    token.reading ?? null,
-                    token.base,
-                    token.pos ?? null,
-                    token.lang ?? 'ja'
-                  );
-                }
+            for (const lyricId of lyricIdsByKey.get(key) ?? []) {
+              deleteTokensByLyricId.run(lyricId);
+              for (let tokenIndex = 0; tokenIndex < tokens.length; tokenIndex += 1) {
+                const token = tokens[tokenIndex];
+                insertToken.run(
+                  lyricId,
+                  tokenIndex,
+                  token.surface,
+                  token.reading ?? null,
+                  token.base,
+                  token.pos ?? null,
+                  token.lang ?? 'ja'
+                );
               }
             }
             enriched += 1;

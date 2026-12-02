@@ -11,7 +11,7 @@
             <div class="group relative shrink-0">
               <button
                 type="button"
-                class="grid size-6 place-items-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus-visible:ring-2 focus-visible:ring-ring"
+                class="grid size-6 cursor-pointer place-items-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus-visible:ring-2 focus-visible:ring-ring"
                 aria-label="分词说明"
                 aria-describedby="tokenizer-help"
               >
@@ -52,10 +52,10 @@
               </SelectTrigger>
               <SelectContent class="min-w-[220px]">
                 <SelectItem :value="EFFECTIVE_DICTIONARY_VALUE">
-                  {{ effectiveDictionaryLabel || '当前词典' }}
+                  {{ effectiveDictionaryOptionLabel || '当前词典' }}
                 </SelectItem>
                 <SelectItem v-for="option in alternativeDictionaryOptions" :key="option.id" :value="option.id">
-                  {{ option.label }}
+                  {{ formatDropdownOptionLabel(option) }}
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -561,8 +561,23 @@ onBeforeUnmount(() => {
 
 const EFFECTIVE_DICTIONARY_VALUE = '__effective__';
 
-const effectiveDictionaryLabel = computed(
-  () => props.previewOptions.find((option) => option.id === props.effectiveDictionary)?.label ?? ''
+const DICTIONARY_LANGUAGE_LABELS: Record<'ja' | 'ko' | 'zh', string> = {
+  ja: '日语',
+  zh: '中文',
+  ko: '韩语'
+};
+
+const formatDropdownOptionLabel = (option: { label: string; language: 'ja' | 'ko' | 'zh' }): string =>
+  `${DICTIONARY_LANGUAGE_LABELS[option.language]} · ${option.label}`;
+
+const effectiveDictionaryOption = computed(() =>
+  props.previewOptions.find((option) => option.id === props.effectiveDictionary)
+);
+
+const effectiveDictionaryLabel = computed(() => effectiveDictionaryOption.value?.label ?? '');
+
+const effectiveDictionaryOptionLabel = computed(() =>
+  effectiveDictionaryOption.value ? formatDropdownOptionLabel(effectiveDictionaryOption.value) : ''
 );
 
 /** 触发器的显示文案：显式用当前选择，避免依赖选项注册时序导致首屏回落到 placeholder。 */

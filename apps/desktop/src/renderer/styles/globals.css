@@ -121,6 +121,25 @@
    * 注意 `--foreground` 由 `:root` 指向 `--ok-text-primary`，随 [data-theme] 自动翻转。
    */
   body {
-    @apply text-foreground;
+    @apply text-foreground select-none;
+  }
+
+  /* 桌面壳默认不可框选，只对可编辑输入与显式标记 `select-text` 的阅读/诊断区域开放文本选择。 */
+  input,
+  textarea,
+  [contenteditable='true'] {
+    user-select: text;
+  }
+
+  /* 禁止专辑封面、头像、图标与链接被原生拖拽出窗口当成本地文件/URL。 */
+  img,
+  a {
+    -webkit-user-drag: none;
+  }
+
+  /* Tailwind v4 preflight 将 button 默认光标改为 default；恢复非禁用按钮与 role=button 的手型基准，utility 类（如 disabled:cursor-not-allowed）仍可覆盖。 */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
   }
 }

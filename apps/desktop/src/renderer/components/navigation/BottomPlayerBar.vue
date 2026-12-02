@@ -32,21 +32,14 @@
         <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
           <component :is="mediaKind === 'video' ? Video : Music" :size="20" />
         </div>
-        <!-- 关闭态：悬浮 / 键盘聚焦时浮出「上拉打开」提示。 -->
+        <!-- 悬浮 / 键盘聚焦时浮出「上拉打开 / 下拉收起」提示，两态保持对称。 -->
         <span
-          v-if="showCoverOpenHint"
+          v-if="showCoverHint"
           class="ok-now-playing-hint pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45"
           aria-hidden="true"
         >
-          <ChevronUp class="ok-now-playing-hint__icon" :size="24" />
-        </span>
-        <!-- 打开态：箭头向下，提示点击收起。 -->
-        <span
-          v-else-if="isNowPlayingOpen"
-          class="ok-now-playing-hint pointer-events-none absolute inset-0 flex items-center justify-center bg-black/45"
-          aria-hidden="true"
-        >
-          <ChevronDown class="ok-now-playing-hint__icon" :size="24" />
+          <ChevronDown v-if="isNowPlayingOpen" class="ok-now-playing-hint__icon" :size="24" />
+          <ChevronUp v-else class="ok-now-playing-hint__icon" :size="24" />
         </span>
       </button>
       <div class="flex min-w-0 flex-col gap-1.25">
@@ -136,12 +129,12 @@ interface Props {
   isQueueTabActive: boolean;
 }
 
-const props = defineProps<Props>();
+defineProps<Props>();
 
-/** 封面悬浮 / 键盘聚焦时才浮出「上拉打开」提示（面板已打开时由向下的箭头接管）。 */
+/** 封面悬浮 / 键盘聚焦时才浮出上拉打开或下拉收起提示（打开/关闭两态对称）。 */
 const isCoverHovered = ref(false);
 const isCoverFocused = ref(false);
-const showCoverOpenHint = computed(() => !props.isNowPlayingOpen && (isCoverHovered.value || isCoverFocused.value));
+const showCoverHint = computed(() => isCoverHovered.value || isCoverFocused.value);
 
 /**
  * 只把「键盘可见焦点」算作提示来源。

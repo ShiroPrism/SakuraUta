@@ -115,7 +115,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   },
   {
     id: 'jieba',
-    label: 'Chinese (Jieba)',
+    label: 'Jieba',
     description: '默认中文学习与搜索词典，UD Chinese GSD 重训分词，带单级词性、拼音与繁简对照。',
     language: 'zh',
     configurable: true,
@@ -125,7 +125,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   },
   {
     id: 'cc-cedict',
-    label: 'Chinese (CC-CEDICT)',
+    label: 'CC-CEDICT',
     description: 'CC-CEDICT 词典型分词，带拼音与繁简对照，但无词性标签；作为备选词典。',
     language: 'zh',
     configurable: true,
@@ -135,7 +135,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   },
   {
     id: 'ko-dic',
-    label: 'Korean (ko-dic)',
+    label: 'ko-dic',
     description: '韩语标准分词词典，配合内置形态还原层支持谓词原型、罗马音与学习查词。',
     language: 'ko',
     configurable: false,

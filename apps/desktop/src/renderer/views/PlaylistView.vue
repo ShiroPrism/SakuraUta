@@ -104,7 +104,7 @@
           <span class="min-w-0 truncate text-xs text-[var(--ok-danger)]">{{ deleteError }}</span>
           <button
             type="button"
-            class="shrink-0 text-xs text-[var(--ok-text-muted)] hover:text-[var(--ok-text-primary)]"
+            class="shrink-0 cursor-pointer text-xs text-[var(--ok-text-muted)] hover:text-[var(--ok-text-primary)]"
             @click="onClearDeleteError"
           >
             关闭

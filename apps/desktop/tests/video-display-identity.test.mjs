@@ -79,12 +79,23 @@ test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip
   assert.doesNotMatch(projection, /parseSongIdFallback\(stripMediaPrefix\(video\.currentVideoSongId/);
 });
 
-test('全屏标题栏保持 38px 单行，空 artist 不渲染分隔点与值', async () => {
+test('全屏标题栏保持 38px 单行且不显示媒体类型徽标，空 artist 不渲染分隔点与值', async () => {
   const source = await read('components/NowPlayingTitleBar.vue');
 
-  assert.match(source, /<MediaKindBadge v-if="mediaKind" :media-kind="mediaKind" \/>/);
+  assert.doesNotMatch(source, /MediaKindBadge/);
+  assert.match(source, /<AudioSourceBadge v-if="mediaKind !== 'video'" :audio-source="audioSource" \/>/);
   assert.match(source, /class="ok-np-chrome flex h-\[38px\][^"]*items-center/);
   assert.match(source, /<template v-if="artist">/);
   assert.match(source, /&middot;/);
   assert.match(source, /truncate text-xs/);
+});
+
+test('底栏封面打开/关闭态的下拉上拉提示对称，仅悬浮或键盘聚焦时显示', async () => {
+  const source = await read('components/navigation/BottomPlayerBar.vue');
+
+  assert.match(source, /const showCoverHint = computed\(\(\) => isCoverHovered\.value \|\| isCoverFocused\.value\);/);
+  assert.match(source, /v-if="showCoverHint"/);
+  assert.match(source, /<ChevronDown v-if="isNowPlayingOpen"/);
+  assert.match(source, /<ChevronUp v-else/);
+  assert.doesNotMatch(source, /v-else-if="isNowPlayingOpen"/);
 });

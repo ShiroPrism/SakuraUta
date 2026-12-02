@@ -21,3 +21,28 @@ test('TabsTrigger 使用手型光标，分词流 / 词表均复用', async () =>
   assert.match(view, /<TabsTrigger value="flow">/);
   assert.match(view, /<TabsTrigger value="table">/);
 });
+
+test('globals.css 在 @layer base 恢复非禁用按钮与 role=button 的手型基准', async () => {
+  const globals = await readFile(path.join(RENDERER, 'styles/globals.css'), 'utf8');
+
+  assert.match(
+    globals,
+    /@layer base\s*\{[\s\S]*button:not\(:disabled\),[\s\S]*\[role='button'\]:not\(\[aria-disabled='true'\]\)\s*\{\s*cursor:\s*pointer;\s*\}/
+  );
+});
+
+test('定位当前播放歌曲按钮与下拉选项使用手型光标', async () => {
+  const [songList, queueList, selectItem, voicePicker] = await Promise.all([
+    readFile(path.join(RENDERER, 'components/SongListPanel.vue'), 'utf8'),
+    readFile(path.join(RENDERER, 'components/PlaybackQueueList.vue'), 'utf8'),
+    readFile(path.join(RENDERER, 'components/ui/select/SelectItem.vue'), 'utf8'),
+    readFile(path.join(RENDERER, 'components/TtsVoicePicker.vue'), 'utf8')
+  ]);
+
+  assert.match(songList, /class="[^"]*cursor-pointer[^"]*disabled:cursor-not-allowed[^"]*"[\s\S]*?'定位当前播放歌曲'/);
+  assert.match(queueList, /class="[^"]*cursor-pointer[^"]*disabled:cursor-not-allowed[^"]*"[\s\S]*?'定位当前播放歌曲'/);
+  assert.match(selectItem, /cursor-pointer/);
+  assert.doesNotMatch(selectItem, /cursor-default/);
+  assert.match(voicePicker, /cursor-pointer/);
+  assert.doesNotMatch(voicePicker, /cursor-default/);
+});

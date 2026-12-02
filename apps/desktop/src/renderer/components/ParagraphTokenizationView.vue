@@ -134,7 +134,7 @@
 
           <p
             v-if="showTranslation && line.translationText"
-            class="min-w-0 text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            class="min-w-0 select-text text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
             {{ line.translationText }}
           </p>

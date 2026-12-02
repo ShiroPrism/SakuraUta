@@ -129,7 +129,7 @@
       </span>
       <button
         type="button"
-        class="h-8 shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
+        class="h-8 shrink-0 cursor-pointer rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
         :disabled="!!anki.customProfile"
         :title="
           anki.customProfile ? '已有自定义映射；切换到「自定义映射」继续编辑' : '复制当前内置映射为可编辑的自定义映射'
@@ -187,7 +187,7 @@
         </div>
         <button
           type="button"
-          class="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
+          class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="anki.isLoading || anki.fieldRows.length === 0"
           :title="
             anki.isLoading ? '正在读取 Anki 数据' : anki.fieldRows.length === 0 ? '字段尚未读取' : '编辑字段与内容模板'

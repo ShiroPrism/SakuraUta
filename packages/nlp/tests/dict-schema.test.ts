@@ -281,6 +281,10 @@ test('catalog：七套官方词典齐备（ja 4 / zh 2 / ko 1），默认值正�
     TOKENIZER_DICTIONARIES.map((spec) => spec.id),
     ['ipadic', 'ipadic-neologd', 'unidic', 'sudachidict', 'jieba', 'cc-cedict', 'ko-dic']
   );
+  assert.deepEqual(
+    TOKENIZER_DICTIONARIES.map((spec) => spec.label),
+    ['IPADIC', 'IPADIC NEologd', 'UniDic', 'SudachiDict', 'Jieba', 'CC-CEDICT', 'ko-dic']
+  );
   assert.equal(DEFAULT_JA_DICT_KIND, 'ipadic');
   assert.equal(DEFAULT_ZH_DICT_KIND, 'jieba');
   assert.equal(JA_TOKENIZER_DICTIONARIES[0].id, DEFAULT_JA_DICT_KIND);

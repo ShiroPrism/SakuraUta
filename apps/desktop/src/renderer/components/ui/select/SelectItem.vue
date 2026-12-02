@@ -24,7 +24,7 @@ const forwardedProps = useForwardProps(delegatedProps);
     v-bind="forwardedProps"
     :class="
       cn(
-        'relative flex w-full cursor-default items-center rounded-md py-1.5 pr-8 pl-2.5 text-sm text-[var(--ok-text-secondary)] outline-hidden select-none',
+        'relative flex w-full cursor-pointer items-center rounded-md py-1.5 pr-8 pl-2.5 text-sm text-[var(--ok-text-secondary)] outline-hidden select-none',
         'focus:bg-accent focus:text-accent-foreground',
         'data-[state=checked]:font-medium data-[state=checked]:text-[var(--ok-text-primary)]',
         'data-[disabled]:pointer-events-none data-[disabled]:text-[var(--ok-text-disabled)]',

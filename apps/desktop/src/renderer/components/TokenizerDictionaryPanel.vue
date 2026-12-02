@@ -42,9 +42,12 @@
     <p v-if="isLoading" class="py-1 text-xs text-[var(--ok-text-muted)]">加载中…</p>
 
     <!-- 官方设置页展示全部 7 套（ADR-0057）：日语 / 中文 / 韩语三组。 -->
-    <div v-else class="space-y-4">
+    <div v-else class="space-y-5">
       <section v-for="group in groups" :key="group.language" class="space-y-1.5">
-        <p class="text-xs font-medium text-[var(--ok-text-muted)]">{{ group.title }}</p>
+        <h5 class="flex items-center gap-2 text-[13px] font-semibold text-[var(--ok-text-primary)]">
+          <span class="h-3.5 w-[3px] shrink-0 rounded-full bg-[var(--ok-brand)]" aria-hidden="true" />
+          {{ group.title }}
+        </h5>
         <p v-if="group.note" class="text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ group.note }}</p>
         <ul class="divide-y divide-[var(--ok-divider)]">
           <li v-for="item in group.items" :key="item.id" class="flex items-start gap-3 py-2.5">

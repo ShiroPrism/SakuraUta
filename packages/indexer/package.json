@@ -19,8 +19,8 @@
     "@okashi/core": "workspace:*",
     "@okashi/nlp": "workspace:*",
     "@okashi/lyric-parser": "workspace:*",
-    "better-sqlite3": "^13.0.2",
+    "better-sqlite3": "^13.2.0",
     "fast-xml-parser": "^5.12.1",
-    "music-metadata": "^11.12.1"
+    "music-metadata": "^13.0.4"
   }
 }

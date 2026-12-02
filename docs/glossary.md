@@ -187,7 +187,7 @@
 | 术语 | 定义 |
 |------|------|
 | **electron-vite** | 基于 Vite 的 Electron 构建编排工具，统一管理 main / preload / renderer 三段。SakuraUta 的桌面端构建入口（`electron.vite.config.ts`），产物输出到 `out/`（ADR-0006）。 |
-| **ABI** | Node 原生模块的二进制接口版本（`process.versions.modules`）。系统 Node 24.x 为 137，Electron 42.8.0 为 146（内嵌 V8 更新）。ABI 不匹配的原生模块无法互相加载（ADR-0005）。 |
+| **ABI** | Node 原生模块的二进制接口版本（`process.versions.modules`）。系统 Node 24.x 为 137，Electron 45.5.0（Node 24.22.3）为 150（内嵌 V8 更新）。ABI 不匹配的原生模块无法互相加载（ADR-0005）。 |
 | **N-API** | Node-API，跨 ABI 稳定的原生模块接口。better-sqlite3 13.x 基于 N-API 随包内置 `prebuilds/`，Node 与 Electron 通用，无需 electron-rebuild（ADR-0005）。 |
 | **EPERM / 文件锁** | Windows 下被进程加载的 `.node`（DLL）允许改名但禁止删除，`unlink` 报 `EPERM`。排查方式：PowerShell 枚举各进程 Modules 中落在仓库 `node_modules` 内的文件（ADR-0005）。 |
 | **out/** | electron-vite 产物目录：`out/main/` 含 5 个入口（`main.js`、`indexWorker.js`、`wordStatsWorker.js`、`edgeTtsWorker.js`、`dictionaryImportWorker.js`），`out/preload/preload.cjs`，`out/renderer/`。 |

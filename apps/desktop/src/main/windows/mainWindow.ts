@@ -2,7 +2,7 @@ import { BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
 let mainWindow: BrowserWindow | null = null;
 
@@ -21,7 +21,7 @@ export function getMainWindow(): BrowserWindow | null {
 }
 
 export function getRendererEntryUrl(): string {
-  return pathToFileURL(path.join(__dirname, '..', 'renderer', 'index.html')).toString();
+  return pathToFileURL(path.join(moduleDir, '..', 'renderer', 'index.html')).toString();
 }
 
 /**
@@ -35,7 +35,7 @@ export function getDevRendererUrl(): string | undefined {
 export function createMainWindow(): BrowserWindow {
   const devRendererUrl = getDevRendererUrl();
   const isDev = Boolean(devRendererUrl);
-  const devIconPath = path.join(__dirname, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+  const devIconPath = path.join(moduleDir, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
 
   const win = new BrowserWindow({
     width: 1200,
@@ -49,7 +49,7 @@ export function createMainWindow(): BrowserWindow {
     // 之间那一小段不闪白（渲染层挂载后会按实际主题覆写，见 `window-set-background-color`）。
     backgroundColor: '#111113',
     webPreferences: {
-      preload: path.join(__dirname, '..', 'preload', 'preload.cjs'),
+      preload: path.join(moduleDir, '..', 'preload', 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true
     }

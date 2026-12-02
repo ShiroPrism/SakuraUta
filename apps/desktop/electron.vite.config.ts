@@ -80,11 +80,13 @@ export default defineConfig({
     optimizeDeps: {
       include: ['@okashi/core'],
       // Vite 的依赖缓存键只包含 lockfile / 配置哈希，不包含 linked workspace
-      // 的 dist 内容。把 core 构建产物哈希写进 esbuild define（参与配置哈希），
+      // 的 dist 内容。把 core 构建产物哈希写进 rolldownOptions.transform.define（参与配置哈希），
       // 保证 core 变化时重新预构建并更换 browserHash，避免浏览器继续命中旧模块缓存。
-      esbuildOptions: {
-        define: {
-          __OKASHI_CORE_BUILD_HASH__: JSON.stringify(coreBuildHash())
+      rolldownOptions: {
+        transform: {
+          define: {
+            __OKASHI_CORE_BUILD_HASH__: JSON.stringify(coreBuildHash())
+          }
         }
       }
     },

@@ -1,9 +1,9 @@
 {
   "name": "SakuraUta",
   "private": true,
-  "version": "0.90.0",
+  "version": "0.90.1",
   "description": "SakuraUta monorepo",
-  "packageManager": "pnpm@10.5.2",
+  "packageManager": "pnpm@10.34.9",
   "engines": {
     "node": "^20.17.0 || ^22.13.0 || >=23.5.0",
     "pnpm": ">=10"
@@ -66,19 +66,19 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "@types/better-sqlite3": "^7.6.13",
-    "@types/node": "^24.3.0",
-    "better-sqlite3": "^13.0.2",
-    "eslint": "^10.8.1",
-    "eslint-config-prettier": "^10.1.8",
-    "eslint-plugin-vue": "^10.10.0",
-    "globals": "^17.9.0",
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/node": "^24.19.4",
+    "better-sqlite3": "^13.2.0",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "eslint-plugin-vue": "^10.13.0",
+    "globals": "^17.15.0",
     "husky": "^9.1.7",
-    "lint-staged": "^17.3.0",
-    "prettier": "^3.9.6",
-    "tsx": "^4.20.5",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1",
+    "tsx": "^4.23.15",
     "typescript": "^5.9.2",
-    "typescript-eslint": "^8.66.0"
+    "typescript-eslint": "^8.74.0"
   },
   "pnpm": {
     "patchedDependencies": {

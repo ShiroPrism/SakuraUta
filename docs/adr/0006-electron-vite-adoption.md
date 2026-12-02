@@ -5,6 +5,8 @@
 - **Supersedes:** `tsc` 编译 main/preload + `concurrently`/`wait-on` 手工编排的开发流程
 
 > **修订注记（2026-11-27）**：后续架构收敛后，桌面端构建为单一主进程入口 `src/main/index.ts` 加 4 个 worker 入口（`indexWorker`、`wordStatsWorker`、`edgeTtsWorker`、`dictionaryImportWorker`）；`main-dev.ts` 与纯浏览器开发入口 `vite.config.ts`（`dev:desktop:browser`）均已移除，Electron 桌面壳为唯一开发与产品运行环境。
+>
+> **修订注记（2026-12-02）**：桌面构建链升级至 `electron-vite@6.0.0` + `vite@8.4.0`（Rolldown）；`electron.vite.config.ts` 中 `renderer.optimizeDeps.esbuildOptions.define` 同步迁移为 `renderer.optimizeDeps.rolldownOptions.transform.define`；`electron-vite@6` 会对主进程 ESM 产物注入 `const __dirname = import.meta.dirname` shim，主进程源码不得在模块顶层重复声明 `const __dirname`（`mainWindow.ts` 已改为 `moduleDir`）。
 
 ## Context
 

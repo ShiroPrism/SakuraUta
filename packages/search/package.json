@@ -17,6 +17,6 @@
   },
   "dependencies": {
     "@okashi/core": "workspace:*",
-    "better-sqlite3": "^13.0.2"
+    "better-sqlite3": "^13.2.0"
   }
 }

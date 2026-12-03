@@ -1,0 +1,4 @@
+{"file": ".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md", "reason": "Schema v4 核心契约、常量与运行时补水规范"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "core 与 desktop 主进程/渲染层跨层边界与类型同步要求"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "SakuraUta 架构边界与 ADR/change-log 规范"}
+{"file": ".trellis/spec/frontend/type-safety.md", "reason": "前端与跨层 TypeScript 类型安全规范"}

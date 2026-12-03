@@ -1501,7 +1501,7 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
   );
 
   assert.equal(grammarAlignmentMessage('full'), null);
-  assert.equal(grammarAlignmentMessage('partial'), '部分歌词行已修改，仅展示仍匹配的段落');
+  assert.equal(grammarAlignmentMessage('partial'), '部分段落无法与当前歌词对齐，仅展示可匹配的段落');
 });
 
 test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-html / 自动外链', () => {

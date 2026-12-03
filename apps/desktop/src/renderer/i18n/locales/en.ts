@@ -1020,7 +1020,7 @@ const en: MessageSchema = {
       }
     },
     alignment: {
-      partial: 'Some lyric lines were modified; showing only matching parts'
+      partial: 'Some sections do not align with the current lyrics; showing only matching sections'
     },
     sharedSpan: {
       single: 'Shares {count} lines with Part {ordinal}',

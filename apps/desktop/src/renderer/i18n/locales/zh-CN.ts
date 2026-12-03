@@ -1014,7 +1014,7 @@ const zhCN = {
       }
     },
     alignment: {
-      partial: '部分歌词行已修改，仅展示仍匹配的段落'
+      partial: '部分段落无法与当前歌词对齐，仅展示可匹配的段落'
     },
     sharedSpan: {
       single: '与第 {ordinal} 段共用 {count} 行',

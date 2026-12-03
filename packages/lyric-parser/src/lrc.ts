@@ -20,10 +20,10 @@ const TITLE_LINE_SEPARATOR = /^(.+?)(?:\s+-\s+|\s*[－–—]\s*)(.+)$/u;
  * 覆盖 1,231 首歌，无一首歌因此变成空歌词。
  */
 const CREDIT_LINE_PATTERNS: readonly RegExp[] = [
-  // 中日文标签：词/曲/编曲/制作/演唱 等
-  /^\s*(?:词|詞|作词|作詞|作曲|曲|编曲|編曲|編词|編詞|混音|录音|錄音|制作人|製作人|歌|唄|演唱|歌手)\s*[:：]/,
-  // 英文标签，允许 `Lyrics by：` 形态
-  /^\s*(?:Lyrics?|Music|Arrangement|Arrange|Composed|Composer|Produced|Producer|Singer|Vocal|Vo\.?)\s*(?:by\s*)?[:：]/i,
+  // 中日文标签：词/曲/编曲/制作/演唱 等（支持复合标签与 : / ： / ∶(U+2236) / ︰(U+FE30)）
+  /^\s*(?:词|詞|作词|作詞|作曲|曲|编曲|編曲|編词|編詞|混音|录音|錄音|制作人|製作人|歌|唄|演唱|歌手)(?:\s*[/／、・&＆]\s*(?:词|詞|作词|作詞|作曲|曲|编曲|編曲|編词|編詞|混音|录音|錄音|制作人|製作人|歌|唄|演唱|歌手))*\s*[:：\u2236\ufe30]/,
+  // 英文标签，允许 `Lyrics by：`、`Vocal Arrangement：`、`Vocal/Guitar：` 等形态
+  /^\s*(?:Lyrics?|Music|Arrangement|Arrange|Composed|Composer|Produced|Producer|Singer|Vocal|Vo\.?)(?:\s+(?:Arrangement|Arrange|Production|Director|Editing|Mix))?(?:\s*[/／&＆]\s*(?:Lyrics?|Music|Arrangement|Arrange|Composed|Composer|Produced|Producer|Singer|Vocal|Vo\.?|Guitar|Bass|Drums?|Piano|Strings?|Keyboard|Synth|Chorus|Rap))*\s*(?:by\s*)?[:：\u2236\ufe30]/i,
   // 英文标签 + by 但无冒号（`Lyrics by 菅野祐悟`）
   /^\s*(?:Lyrics?|Music|Arrangement|Composed|Produced)\s+by\s+\S/i
 ];

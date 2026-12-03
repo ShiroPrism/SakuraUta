@@ -90,7 +90,14 @@ test('isCreditLine：词曲编曲等署名行命中（含半角冒号与空格�
     'Lyrics by：菅野祐悟',
     'Composed by：Hiroyuki Sawano',
     'Lyrics by 菅野祐悟',
-    'Producer：Yoshiki'
+    'Producer：Yoshiki',
+    '作詞∶畑亜貴',
+    '作曲∶白戸佑輔',
+    '词︰ケリー',
+    '作曲、編曲：myu',
+    '曲/编曲：おぐらあすか',
+    'Vocal Arrangement：SHINKUNG',
+    'Vocal/Guitar：Hattori'
   ]) {
     assert.equal(isCreditLine(text), true, `${JSON.stringify(text)} 应判为署名行`);
   }
@@ -102,6 +109,8 @@ test('isCreditLine：真歌词不误伤', () => {
     '曲がり角で君を見た',
     '歌うよ朝が来るまで',
     '詞にならない想い',
+    '歌声の止むときは運命の終わり',
+    'Open your eyes',
     'music が止まらない夜',
     'Love ：それでも進む',
     '',
@@ -117,12 +126,15 @@ test('parseLrcWithStats：署名行整行排除并单独计数（真歌词行保
     '[00:02.58]词：川上洋平',
     '[00:03.91]曲：川上洋平',
     '[00:05.53]编曲：[Alexandros]/Takashi Saze',
+    '[00:06.10]作詞∶畑亜貴',
+    '[00:06.50]词︰ケリー',
+    '[00:07.00]作曲、編曲：myu',
     '[00:35.92]Blinding lights are fading out from the night',
     '[00:39.36]曲がり角で君を見た'
   ].join('\n');
 
   const result = parseLrcWithStats(content, 's1');
-  assert.equal(result.creditLineCount, 3, '词/曲/编曲 三行应被排除');
+  assert.equal(result.creditLineCount, 6, '六行署名信息应被排除');
   assert.deepEqual(
     result.lines.map((line) => line.rawText),
     ['閃光 - [Alexandros]', 'Blinding lights are fading out from the night', '曲がり角で君を見た']

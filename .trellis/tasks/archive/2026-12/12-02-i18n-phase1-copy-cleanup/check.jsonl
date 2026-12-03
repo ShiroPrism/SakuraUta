@@ -1,0 +1,3 @@
+{"file": "CONTEXT.md", "reason": "Verify user-facing terms match domain glossary"}
+{"file": "docs/adr/0083-i18n-architecture-and-copy-contract.md", "reason": "Verify Phase 1 scope excludes vue-i18n and keeps easter eggs intact"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Run required typecheck, test, architecture, lint, and format gates"}

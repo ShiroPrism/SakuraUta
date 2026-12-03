@@ -1,0 +1,4 @@
+{"file": "CONTEXT.md", "reason": "Domain terminology contract for UI copy alignment"}
+{"file": "docs/adr/0083-i18n-architecture-and-copy-contract.md", "reason": "Two-phase i18n and copy normalization boundaries"}
+{"file": ".trellis/spec/frontend/index.md", "reason": "Renderer conventions, UI component contract, and view bindings"}
+{"file": ".agents/skills/project-verify/SKILL.md", "reason": "Verification gates and module regression rules"}

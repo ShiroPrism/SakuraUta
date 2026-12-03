@@ -1,0 +1,29 @@
+{
+  "id": "i18n-support",
+  "name": "i18n-support",
+  "title": "桌面端 i18n 多语言支持与全仓文案治理",
+  "description": "分两阶段完成全仓中文文案治理/精简/术语归一化与桌面端 i18n（zh-CN/en）基础设施落地",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P1",
+  "creator": "makeinu",
+  "assignee": "makeinu",
+  "createdAt": "2026-12-02",
+  "completedAt": "2026-12-03",
+  "branch": null,
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-02-i18n-phase1-copy-cleanup",
+    "12-02-i18n-phase2-i18n-runtime"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}

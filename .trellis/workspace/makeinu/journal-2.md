@@ -865,3 +865,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 98: 桌面端中英双语 i18n 运行时与全仓文案治理 (0.91.0)
+<!-- trellis-session: v=2 fp=98b43ba858fc2060 -->
+
+**Date**: 2026-12-03
+**Task**: 桌面端中英双语 i18n 运行时与全仓文案治理 (0.91.0)
+**Branch**: `main`
+
+### Summary
+
+完成 0.91.0 全仓文案治理（Phase 1）、Walküre 随机标语与设置页释义词典布局调整、桌面端 zh-CN/en 双语 i18n 运行时与后端结构化错误码（Phase 2）、修复 SelectItem 切换语言后选中态文案未同步刷新的根因 Bug，补充 ADR-0083 与 change-log/0.91.0.md，并归档 3 个 i18n 任务。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `5570fd6` | feat(desktop): 新增中英双语 i18n 运行时、全仓文案收敛与特制 Walküre 标语 (0.91.0) |
+
+### Status
+
+[OK] **Completed**

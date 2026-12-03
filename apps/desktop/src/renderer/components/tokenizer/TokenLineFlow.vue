@@ -9,7 +9,7 @@
       class="w-6 shrink-0 whitespace-nowrap pt-1.5 text-right text-[11px] tabular-nums"
       :class="isReadActive ? 'font-medium text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'"
     >
-      {{ isReadActive ? '朗读中' : lineIndex + 1 }}
+      {{ isReadActive ? t('tokenizer.lineFlow.reading') : lineIndex + 1 }}
     </span>
 
     <div class="min-w-0 flex-1">
@@ -18,12 +18,12 @@
         v-if="isBlankLine"
         class="inline-block rounded-md border border-dashed border-[var(--ok-border)] px-2 py-1 text-[11px] text-[var(--ok-text-disabled)]"
       >
-        空行
+        {{ t('tokenizer.lineFlow.blankLine') }}
       </span>
 
       <!-- 有文本但没有 token：纯符号/空白行（语种路由判定为 null），把这件事显式说出来 -->
       <span v-else-if="tokens.length === 0" class="inline-block py-1 text-xs text-[var(--ok-text-muted)]">
-        该行无 token
+        {{ t('tokenizer.lineFlow.noTokens') }}
       </span>
 
       <TokenPillFlow v-else :tokens="tokens" @select="(token, event) => emit('select', token, event)" />
@@ -48,16 +48,18 @@
       v-if="lang"
       class="mt-1 shrink-0 rounded-full bg-[var(--ok-surface-2)] px-2 py-0.5 text-[10px] text-[var(--ok-text-muted)]"
     >
-      {{ lang }}
+      {{ languageLabel(lang) }}
     </span>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
+import { languageLabel } from '../../utils/displayLabels.js';
 import TokenPillFlow from './TokenPillFlow.vue';
 
 interface Props {
@@ -76,6 +78,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), { showSpeak: true });
+const { t } = useI18n();
 
 const emit = defineEmits<{
   select: [token: TokenDetail, event: MouseEvent];

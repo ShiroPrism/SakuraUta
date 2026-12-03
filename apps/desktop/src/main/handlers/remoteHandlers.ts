@@ -69,7 +69,7 @@ export async function handleRemotePlaylistDetailRequest(
   try {
     const detail = ctx.getPlaylistDetail(playlistId);
     if (!detail) {
-      writeJson(res, 404, { error: '在线歌单不存在' });
+      writeJson(res, 404, { error: '在线歌单不存在', code: 'remote_playlist_not_found' });
       return true;
     }
     writeJson(res, 200, detail);
@@ -109,7 +109,11 @@ export async function handleRemotePlaylistDeleteRequest(
   if (!result.ok) {
     const status =
       result.code === 'not_found' ? 404 : result.code === 'busy' ? 409 : result.code === 'locked' ? 423 : 500;
-    writeJson(res, status, { error: result.message });
+    const code =
+      result.code === 'not_found' || result.code === 'busy' || result.code === 'locked'
+        ? `remote_playlist_delete_${result.code}`
+        : 'remote_playlist_delete_failed';
+    writeJson(res, status, { error: result.message, code });
     return true;
   }
 
@@ -164,7 +168,13 @@ export async function handleRemotePlaylistSyncRequest(
   const result = ctx.syncPlaylist(playlistId);
   if (!result.ok) {
     const status = result.code === 'busy' ? 409 : result.code === 'needs_login' ? 401 : 404;
-    writeJson(res, status, { error: result.message });
+    const code =
+      result.code === 'busy'
+        ? 'remote_playlist_sync_busy'
+        : result.code === 'needs_login'
+          ? 'remote_login_required'
+          : 'remote_playlist_not_found';
+    writeJson(res, status, { error: result.message, code });
     return true;
   }
   writeJson(res, 200, { started: true });

@@ -10,9 +10,9 @@
       <button
         type="button"
         class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="全屏"
+        :aria-label="t('nav.fullscreen')"
         :aria-pressed="isFullScreen"
-        :title="isFullScreen ? '退出全屏' : '进入全屏'"
+        :title="isFullScreen ? t('nav.exitFullscreen') : t('nav.enterFullscreen')"
         @click="toggleFullscreen"
       >
         <component :is="isFullScreen ? Minimize : Maximize" :size="16" />
@@ -38,8 +38,8 @@
       <button
         type="button"
         class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="最小化"
-        title="最小化"
+        :aria-label="t('nav.minimize')"
+        :title="t('nav.minimize')"
         @click="minimize"
       >
         <Minus :size="16" />
@@ -47,9 +47,9 @@
       <button
         type="button"
         class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="最大化"
+        :aria-label="t('nav.maximize')"
         :aria-pressed="isMaximized"
-        :title="isMaximized ? '还原窗口' : '最大化'"
+        :title="isMaximized ? t('nav.restoreWindow') : t('nav.maximize')"
         @click="maximize"
       >
         <component :is="isMaximized ? Copy : Square" :size="14" />
@@ -57,8 +57,8 @@
       <button
         type="button"
         class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="关闭播放面板"
-        title="关闭播放面板"
+        :aria-label="t('nav.collapsePlayer')"
+        :title="t('nav.collapsePlayer')"
         @click="emit('close')"
       >
         <X :size="16" />
@@ -68,6 +68,7 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { Maximize, Minimize, Minus, Square, Copy, X } from '@lucide/vue';
 import type { SongAudioSourceKind } from '@okashi/core';
 import AudioSourceBadge from './AudioSourceBadge.vue';
@@ -96,6 +97,7 @@ const emit = defineEmits<{
 }>();
 
 const { isElectron, isMaximized, isFullScreen, minimize, maximize, toggleFullscreen } = useWindowControls();
+const { t } = useI18n();
 </script>
 
 <style scoped>

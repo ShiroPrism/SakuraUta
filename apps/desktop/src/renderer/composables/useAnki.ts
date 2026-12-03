@@ -1,5 +1,6 @@
 import { ref } from 'vue';
 import type { AnkiModalTarget, AnkiCardPayload, AnkiSubmitResult } from '@shared/types/anki.js';
+import { t } from '../i18n/index.js';
 import { apiErrorMessage, apiPost } from '../utils/apiClient.js';
 
 function toPlainAnkiPayload(payload: AnkiCardPayload): AnkiCardPayload {
@@ -55,11 +56,15 @@ export function useAnki() {
   // 这里只兜传输层失败（400/500/网络），文案规则走 apiErrorMessage（唯一一份）。
   const submitCard = async (payload: AnkiCardPayload): Promise<AnkiSubmitResult> => {
     try {
-      return await apiPost<AnkiSubmitResult>('/api/anki/cards', '制卡请求', toPlainAnkiPayload(payload));
+      return await apiPost<AnkiSubmitResult>(
+        '/api/anki/cards',
+        t('anki.card.submitRequest'),
+        toPlainAnkiPayload(payload)
+      );
     } catch (err) {
       return {
         status: 'error',
-        message: apiErrorMessage(err, '制卡失败，请检查 Anki 是否正在运行')
+        message: apiErrorMessage(err, t('anki.card.submitFailedFallback'))
       };
     }
   };

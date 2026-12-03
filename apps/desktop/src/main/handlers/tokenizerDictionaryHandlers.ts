@@ -88,16 +88,27 @@ export async function handleTokenizerDictionaryDownloadRequest(
     // 重建进行中不接受换词典：中途换口径会让这轮重建产出半新半旧的数据。
     if (context.isRebuilding()) {
       res.writeHead(409);
-      res.end(JSON.stringify({ error: '正在重建索引，请等重建结束后再下载词典。' }));
+      res.end(
+        JSON.stringify({
+          error: '正在重建索引，请等重建结束后再下载词典。',
+          code: 'tokenizer_download_blocked_by_rebuild'
+        })
+      );
       return true;
     }
 
     const result = context.startDownload(id);
     if (!result.started) {
       // 已有任务在跑 → 409 冲突；其它原因（未知 id / 绑定版本不足）→ 400。
-      const status = context.isDownloading() ? 409 : 400;
+      const downloadingConflict = context.isDownloading();
+      const status = downloadingConflict ? 409 : 400;
       res.writeHead(status);
-      res.end(JSON.stringify({ error: result.reason ?? '无法开始下载' }));
+      res.end(
+        JSON.stringify({
+          error: result.reason ?? '无法开始下载',
+          ...(downloadingConflict ? { code: 'tokenizer_download_in_progress' } : {})
+        })
+      );
       return true;
     }
 
@@ -145,7 +156,12 @@ export async function handleTokenizerDictionarySelectRequest(
 
     if (context.isRebuilding() || context.isIndexTaskRunning()) {
       res.writeHead(409);
-      res.end(JSON.stringify({ error: '正在索引或重建，请结束后再切换词典。' }));
+      res.end(
+        JSON.stringify({
+          error: '正在索引或重建，请结束后再切换词典。',
+          code: 'tokenizer_select_blocked_by_index'
+        })
+      );
       return true;
     }
 
@@ -205,17 +221,32 @@ export async function handleTokenizerDictionaryRemoveRequest(
 
     if (context.isDownloading()) {
       res.writeHead(409);
-      res.end(JSON.stringify({ error: '正在下载词典，请等下载结束后再删除。' }));
+      res.end(
+        JSON.stringify({
+          error: '正在下载词典，请等下载结束后再删除。',
+          code: 'tokenizer_remove_blocked_by_download'
+        })
+      );
       return true;
     }
     if (context.isRebuilding()) {
       res.writeHead(409);
-      res.end(JSON.stringify({ error: '正在重建索引，请等重建结束后再删除词典。' }));
+      res.end(
+        JSON.stringify({
+          error: '正在重建索引，请等重建结束后再删除词典。',
+          code: 'tokenizer_remove_blocked_by_rebuild'
+        })
+      );
       return true;
     }
     if (context.isIndexing()) {
       res.writeHead(409);
-      res.end(JSON.stringify({ error: '正在索引，请等索引结束后再删除词典。' }));
+      res.end(
+        JSON.stringify({
+          error: '正在索引，请等索引结束后再删除词典。',
+          code: 'tokenizer_remove_blocked_by_index'
+        })
+      );
       return true;
     }
 

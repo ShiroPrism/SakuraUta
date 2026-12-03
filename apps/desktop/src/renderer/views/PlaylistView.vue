@@ -34,9 +34,9 @@
           <ListMusic class="h-6 w-6" aria-hidden="true" />
         </span>
         <div class="space-y-1">
-          <p class="text-sm font-medium text-[var(--ok-text-primary)]">还没有在线歌单</p>
+          <p class="text-sm font-medium text-[var(--ok-text-primary)]">{{ t('playlists.emptyTitle') }}</p>
           <p class="max-w-[360px] text-sm leading-6 text-[var(--ok-text-muted)]">
-            点击右上角「添加在线歌单」，粘贴网易云歌单链接即可建立，歌词会进入搜索。
+            {{ t('playlists.emptyHint') }}
           </p>
         </div>
       </div>
@@ -64,8 +64,13 @@
                 {{ detail.playlist.name }}
               </h2>
               <p class="mt-1 text-sm tabular-nums text-[var(--ok-text-muted)]">
-                {{ platformLabel(detail.playlist.provider) }} · {{ detail.playlist.trackCount }} 首 · 上次同步
-                {{ formatSyncedAt(detail.playlist.lastSyncedAt) }}
+                {{
+                  t('playlists.detailSummary', {
+                    platform: platformLabel(detail.playlist.provider),
+                    count: detail.playlist.trackCount,
+                    time: formatSyncedAt(detail.playlist.lastSyncedAt)
+                  })
+                }}
               </p>
               <p v-if="detail.playlist.description" class="mt-1 line-clamp-1 text-sm text-[var(--ok-text-secondary)]">
                 {{ detail.playlist.description }}
@@ -74,24 +79,19 @@
           </div>
 
           <div class="playlist-detail-actions flex shrink-0 items-center gap-2">
-            <Button
-              variant="secondary"
-              :disabled="actionBusy"
-              title="重新拉取歌单信息与曲目列表；已有歌词不覆盖"
-              @click="onSync"
-            >
+            <Button variant="secondary" :disabled="actionBusy" :title="t('playlists.syncTitle')" @click="onSync">
               <RefreshCw :class="{ 'animate-spin': isSyncing }" />
-              {{ isSyncing ? '同步中…' : '同步' }}
+              {{ isSyncing ? t('playlists.syncing') : t('playlists.syncAction') }}
             </Button>
             <Button
               variant="quiet"
               class="text-[var(--ok-danger)] hover:text-[var(--ok-danger)]"
               :disabled="actionBusy"
-              :aria-label="`删除歌单 ${detail.playlist.name}`"
+              :aria-label="t('playlists.deletePlaylistAria', { name: detail.playlist.name })"
               @click="openDeleteDialog"
             >
               <Trash2 />
-              {{ isDeleting ? '删除中…' : '删除' }}
+              {{ isDeleting ? t('playlists.deleting') : t('playlists.deleteAction') }}
             </Button>
           </div>
         </div>
@@ -107,7 +107,7 @@
             class="shrink-0 cursor-pointer text-xs text-[var(--ok-text-muted)] hover:text-[var(--ok-text-primary)]"
             @click="onClearDeleteError"
           >
-            关闭
+            {{ t('common.close') }}
           </button>
         </div>
 
@@ -119,7 +119,7 @@
           :is-loading="isLoadingDetail"
           error=""
           :playing-song-id="playingSongId"
-          :empty-hint="'这个歌单还没有曲目。试试右上角的「同步」，或稍后重试。'"
+          :empty-hint="t('playlists.detailEmptyHint')"
           :context-key="String(selectedId ?? '')"
           @play="onPlaySong($event)"
           @refresh="onRefresh"
@@ -127,7 +127,7 @@
       </template>
 
       <div v-else class="flex flex-1 items-center justify-center text-sm text-[var(--ok-text-muted)]">
-        {{ error || '加载中…' }}
+        {{ error || t('common.loading') }}
       </div>
     </section>
 
@@ -179,7 +179,10 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ListMusic, RefreshCw, Trash2 } from '@lucide/vue';
+
+const { t } = useI18n();
 import PlaylistListPanel from '../components/PlaylistListPanel.vue';
 import SongListPanel from '../components/SongListPanel.vue';
 import OnlinePlaylistPageHeader from '../components/playlists/OnlinePlaylistPageHeader.vue';
@@ -291,7 +294,7 @@ const rows = computed<SongListRow[]>(() =>
   (props.detail?.tracks ?? []).map((track) => ({
     songId: track.songId,
     title: track.title,
-    artist: track.artists.join('、') || '未知艺人',
+    artist: track.artists.join('、') || t('playlists.unknownArtist'),
     album: track.album ?? '',
     hasCover: Boolean(track.coverPicId),
     fileSize: 0,

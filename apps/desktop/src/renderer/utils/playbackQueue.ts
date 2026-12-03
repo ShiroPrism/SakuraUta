@@ -6,6 +6,7 @@ import type {
   TrackQueueEntry
 } from '@shared/types/playbackQueue.js';
 import type { SearchMediaFilter } from '@shared/types/search.js';
+import { t } from '../i18n/index.js';
 
 /** `SongListPanel` 的播放事件载荷：点击发生时可见列表的浅拷贝快照。 */
 export interface SongListPlayPayload {
@@ -15,24 +16,32 @@ export interface SongListPlayPayload {
 
 export const searchQueueSource = (query: string, mediaFilter: SearchMediaFilter = 'all'): PlaybackQueueSource => ({
   kind: 'search',
-  label: `搜索结果 · ${query.trim() || '未命名查询'}${
-    mediaFilter === 'audio' ? ' · 仅音频' : mediaFilter === 'video' ? ' · 仅视频' : ''
+  label: `${t('search.queueSource.base', { query: query.trim() || t('search.queueSource.unnamed') })}${
+    mediaFilter === 'audio'
+      ? t('search.queueSource.audioSuffix')
+      : mediaFilter === 'video'
+        ? t('search.queueSource.videoSuffix')
+        : ''
   }`
 });
 
 export const libraryQueueSource = (): PlaybackQueueSource => ({
   kind: 'library',
-  label: '歌曲 · 整个曲库'
+  label: t('library.queueSource.library')
 });
 
 export const folderQueueSource = (directoryLabel: string): PlaybackQueueSource => ({
   kind: 'folder',
-  label: `文件夹 · ${directoryLabel.trim() || '未选择目录'}`
+  label: t('library.queueSource.folder', {
+    name: directoryLabel.trim() || t('library.queueSource.unnamedFolder')
+  })
 });
 
 export const onlinePlaylistQueueSource = (playlistName: string): PlaybackQueueSource => ({
   kind: 'online-playlist',
-  label: `在线歌单 · ${playlistName.trim() || '未命名歌单'}`
+  label: t('library.queueSource.onlinePlaylist', {
+    name: playlistName.trim() || t('library.queueSource.unnamedPlaylist')
+  })
 });
 
 /**
@@ -134,4 +143,5 @@ export const isCurrentPlaybackTarget = (input: {
   return input.targetQueueIndex === input.currentQueueIndex;
 };
 
-export const unplayableTrackMessage = (entry: TrackQueueEntry): string => `无法播放「${entry.title}」：该曲目不可取源`;
+export const unplayableTrackMessage = (entry: TrackQueueEntry): string =>
+  t('player.playback.unplayableTrack', { title: entry.title });

@@ -13,10 +13,10 @@
           </span>
           <div class="min-w-0">
             <DialogTitle class="text-[15px] font-semibold leading-6 text-[var(--ok-text-primary)]">
-              删除本地词典
+              {{ t('dictionary.tokenizer.removeDialogTitle') }}
             </DialogTitle>
             <DialogDescription class="mt-0.5 text-xs leading-5 text-[var(--ok-text-muted)]">
-              只删除本地词典文件，不会删除曲库、索引或已生成的分词结果。
+              {{ t('dictionary.tokenizer.removeDialogDesc') }}
             </DialogDescription>
           </div>
         </div>
@@ -24,7 +24,11 @@
 
       <div class="space-y-3 px-5 py-4">
         <p class="text-sm leading-6 text-[var(--ok-text-secondary)]">
-          确定删除<span class="font-semibold text-[var(--ok-text-primary)]">「{{ dictionaryLabel }}」</span>吗？
+          {{ t('dictionary.tokenizer.removeConfirmBefore')
+          }}<span class="font-semibold text-[var(--ok-text-primary)]">{{
+            t('dictionary.tokenizer.removeConfirmName', { label: dictionaryLabel })
+          }}</span
+          >{{ t('dictionary.tokenizer.removeConfirmAfter') }}
         </p>
 
         <div
@@ -43,16 +47,18 @@
       </div>
 
       <DialogFooter class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-3.5 sm:flex-row sm:justify-end">
-        <Button variant="secondary" size="sm" :disabled="isRemoving" @click="requestClose">取消</Button>
+        <Button variant="secondary" size="sm" :disabled="isRemoving" @click="requestClose">{{
+          t('common.cancel')
+        }}</Button>
         <Button
           variant="destructive"
           size="sm"
           :disabled="isRemoving"
-          :aria-label="`删除词典 ${dictionaryLabel}`"
+          :aria-label="t('dictionary.yomitan.deleteAria', { title: dictionaryLabel })"
           @click="$emit('confirm')"
         >
           <Trash2 class="size-3.5" />
-          {{ isRemoving ? '删除中…' : '删除词典' }}
+          {{ isRemoving ? t('dictionary.tokenizer.removingButton') : t('dictionary.tokenizer.removeConfirmButton') }}
         </Button>
       </DialogFooter>
     </DialogScrollContent>
@@ -61,6 +67,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Trash2, TriangleAlert } from '@lucide/vue';
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from './ui/dialog';
 import { Button } from './ui/button';
@@ -76,29 +83,29 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const { t } = useI18n();
+
 const effectiveTitle = computed(() => {
   if (props.language === 'zh') {
-    return '这是当前索引正在使用的中文词典';
+    return t('dictionary.tokenizer.removeEffectiveTitleZh');
   }
   if (props.language === 'ko') {
-    return '这是当前生效的韩语词典';
+    return t('dictionary.tokenizer.removeEffectiveTitleKo');
   }
-  return '这是当前索引正在使用的日语词典';
+  return t('dictionary.tokenizer.removeEffectiveTitleJa');
 });
 
 const effectiveBody = computed(() => {
   if (props.language === 'zh') {
-    return '删除后中文分词与拼音注音会降级，直到重新下载；已有分词结果保留，不需要重建。';
+    return t('dictionary.tokenizer.removeEffectiveBodyZh');
   }
   if (props.language === 'ko') {
-    return '删除后韩语分词与罗马字学习会降级，直到重新下载；已有分词结果保留，不需要重建。';
+    return t('dictionary.tokenizer.removeEffectiveBodyKo');
   }
-  return '删除后分词、注音与罗马音会降级，直到重新下载；已有分词结果保留，不需要重建。';
+  return t('dictionary.tokenizer.removeEffectiveBodyJa');
 });
 
-const idleBody = computed(() =>
-  props.language === 'ja' ? '需要时可以重新下载。' : '已有分词结果保留，需要时可以重新下载。'
-);
+const idleBody = computed(() => t('dictionary.tokenizer.removeIdleBody'));
 
 const emit = defineEmits<{
   'update:open': [value: boolean];

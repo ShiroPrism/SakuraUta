@@ -109,14 +109,14 @@ test('服务错误映射：冲突 409、时间轴编辑 400、未预期 500', as
     throw new LyricsTimelineServiceError('conflict', '文件已被外部修改', 409);
   });
   assert.equal(conflict.statusCode, 409);
-  assert.deepEqual(conflict.json(), { error: '文件已被外部修改' });
+  assert.deepEqual(conflict.json(), { error: '文件已被外部修改', code: 'lyrics_timeline_conflict' });
 
   const invalidTime = makeResponse();
   await handleLyricsTimelineRequest(makeRequest({ body: VALID_EDIT }), invalidTime, async () => {
     throw new LrcTimelineEditError('negative-time', '时间戳不能小于 0');
   });
   assert.equal(invalidTime.statusCode, 400);
-  assert.deepEqual(invalidTime.json(), { error: '时间戳不能小于 0' });
+  assert.deepEqual(invalidTime.json(), { error: '时间戳不能小于 0', code: 'lyrics_timeline_invalid_edit' });
 
   const unexpected = makeResponse();
   await handleLyricsTimelineRequest(makeRequest({ body: VALID_EDIT }), unexpected, async () => {

@@ -43,7 +43,7 @@
           </span>
         </div>
         <span v-if="selectedNode" class="max-w-[45%] shrink-0 truncate text-xs text-[var(--ok-text-muted)]">
-          本层 {{ selectedNode.directCount }} 首 · 含子目录 {{ selectedNode.songCount }} 首
+          {{ t('library.folders.selectedCount', { direct: selectedNode.directCount, total: selectedNode.songCount }) }}
         </span>
       </header>
 
@@ -69,11 +69,14 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import FolderTreePanel from '../components/FolderTreePanel.vue';
 import SongListPanel from '../components/SongListPanel.vue';
 import type { LibraryFolderNode, LibraryFolderRow } from '../composables/useLibraryFolders.js';
 import type { SongMeta } from '../composables/useSongList.js';
 import type { SongListPlayPayload } from '../utils/playbackQueue.js';
+
+const { t } = useI18n();
 
 interface Props {
   rows: LibraryFolderRow[];
@@ -105,7 +108,7 @@ defineEmits<{
 const breadcrumbLabel = computed(() => {
   const node = props.selectedNode;
   if (!node) {
-    return '未选择目录';
+    return t('library.folders.noSelection');
   }
   return node.relativePath || node.name;
 });

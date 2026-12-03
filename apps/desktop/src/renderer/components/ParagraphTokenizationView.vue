@@ -11,14 +11,14 @@
       v-if="isLoading && lines.length === 0"
       class="flex flex-1 items-center justify-center text-sm text-[var(--ok-text-secondary)]"
     >
-      加载段落分词中...
+      {{ t('lyrics.tokenization.loading') }}
     </div>
 
     <div
       v-else-if="lines.length === 0"
       class="flex flex-1 items-center justify-center text-sm text-[var(--ok-text-muted)]"
     >
-      当前段落暂无歌词内容
+      {{ t('lyrics.tokenization.paragraphEmpty') }}
     </div>
 
     <div
@@ -162,13 +162,17 @@
               class="grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)]"
               :disabled="previewDisabled"
               :aria-pressed="previewingLineId === line.lineId"
-              :aria-label="previewingLineId === line.lineId ? '停止试听这句' : '试听这句'"
+              :aria-label="
+                previewingLineId === line.lineId
+                  ? t('lyrics.tokenization.stopPreviewLine')
+                  : t('lyrics.tokenization.previewLine')
+              "
               :title="
                 previewDisabled
-                  ? '时间范围无效，无法试听'
+                  ? t('lyrics.tokenization.previewDisabledTitle')
                   : previewingLineId === line.lineId
-                    ? '停止试听这句'
-                    : '试听这句'
+                    ? t('lyrics.tokenization.stopPreviewLine')
+                    : t('lyrics.tokenization.previewLine')
               "
               @click="emit('play-line', line.lineId)"
             >
@@ -182,7 +186,7 @@
             class="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-[var(--ok-brand-text)]"
           >
             <Volume2 class="h-3 w-3" aria-hidden="true" />
-            当前句
+            {{ t('lyrics.tokenization.currentLineBadge') }}
           </span>
         </div>
       </div>
@@ -199,10 +203,12 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { LoaderCircle, Play, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
+import { ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
 import { centerRowInScroller, type CenterRowMode } from '../utils/centerRowInScroller.js';
 import {
   resolveParagraphSideTranslationLayout,
@@ -222,7 +228,7 @@ import {
 } from '../utils/tokenDisplay.js';
 
 const tokenPosLabel = (token: TokenDetail): string =>
-  token.lang === 'zh' || token.lang === 'ko' ? formatPosLabel(token.pos, token.lang) : posHead(token.pos);
+  token.lang ? formatPosLabel(token.pos, token.lang) : posHead(token.pos);
 
 interface Props {
   songId: string;
@@ -239,6 +245,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   'select-token': [token: TokenDetail, line: ParagraphTokenLine, tokenKey: string, event: MouseEvent];
@@ -367,15 +374,15 @@ function isLineTtsDisabled(line: ParagraphTokenLine): boolean {
 function lineTtsTitle(line: ParagraphTokenLine): string {
   const lang = lineTtsLanguage(line);
   if (!lang) {
-    return '当前语言不支持朗读';
+    return t('lyrics.tokenization.ttsUnsupportedLanguage');
   }
   if (tts.isEngineOffline(lang)) {
-    return 'TTS 引擎未连接，请到设置页检查';
+    return ttsDisconnectedHint();
   }
   if (isLineSpeaking(line) || isLineSynthesizing(line)) {
-    return '停止朗读';
+    return ttsStopLabel();
   }
-  return '朗读这句';
+  return t('lyrics.tokenization.ttsReadThisLine');
 }
 
 function onSpeakLine(line: ParagraphTokenLine): void {

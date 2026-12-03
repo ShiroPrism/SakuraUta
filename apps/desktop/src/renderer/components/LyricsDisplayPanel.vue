@@ -3,18 +3,12 @@
     <div v-show="lyricPanelMode === 'timeline'" class="h-full">
       <div v-if="isLyricTimelineVisible" class="pointer-events-none absolute top-1/2 right-1 z-10 -translate-y-1/2">
         <div
-          class="flex w-[118px] items-center justify-between rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2 py-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.2)] backdrop-blur-sm"
+          class="flex items-center gap-2 rounded-lg border border-[var(--ok-chip-active-border)]/45 bg-[color-mix(in_srgb,var(--ok-control-bg)_54%,transparent)] px-2.5 py-1.5 shadow-[0_6px_16px_rgba(0,0,0,0.2)] backdrop-blur-sm"
         >
-          <div class="flex flex-col leading-none">
-            <span class="text-[7px] tracking-[0.18em] text-[var(--ok-text-secondary)]">TIME</span>
-            <span class="font-mono text-[15px] font-semibold tracking-[0.01em] text-[var(--ok-text-primary)]">{{
-              formatTime(timelineDisplayTime)
-            }}</span>
-          </div>
-          <div class="flex items-center gap-1 text-[7px] tracking-[0.1em] text-[var(--ok-text-secondary)]">
-            <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ok-brand)]"></span>
-            <span>ON</span>
-          </div>
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-[var(--ok-brand)]"></span>
+          <span class="font-mono text-[15px] font-semibold tracking-[0.01em] text-[var(--ok-text-primary)]">{{
+            formatTime(timelineDisplayTime)
+          }}</span>
         </div>
       </div>
 
@@ -31,16 +25,16 @@
           v-if="displayedSongLines.length === 0"
           class="grid h-full place-items-center px-4 text-center text-sm text-[var(--ok-text-secondary)]"
         >
-          <p v-if="isSongLinesLoading">歌词加载中...</p>
+          <p v-if="isSongLinesLoading">{{ t('lyrics.display.loading') }}</p>
           <button
             v-else-if="songLinesError"
             type="button"
             class="cursor-pointer rounded-[10px] border border-[var(--ok-danger)] bg-[var(--ok-surface-3)] px-4 py-3 text-[var(--ok-danger)] transition hover:bg-[var(--ok-chip-hover)]"
             @click="onRetrySongLines"
           >
-            {{ songLinesError }} · 点击重试
+            {{ t('lyrics.display.retryWithReason', { error: songLinesError }) }}
           </button>
-          <p v-else>当前歌曲没有可显示的歌词。</p>
+          <p v-else>{{ t('lyrics.display.empty') }}</p>
         </div>
 
         <div
@@ -95,7 +89,7 @@
           "
           @click="toggleLyricTranslation"
         >
-          翻译
+          {{ t('lyrics.display.translationToggle') }}
         </button>
         <button
           v-if="canShowLyricRomaji"
@@ -107,7 +101,7 @@
           "
           @click="toggleLyricRomaji"
         >
-          罗马音
+          {{ t('lyrics.display.romajiToggle') }}
         </button>
       </div>
     </div>
@@ -149,20 +143,20 @@
       v-if="lyricPanelMode === 'timeline' && isLyricsContextMenuVisible"
       :ref="setLyricsContextMenuRef"
       role="menu"
-      aria-label="歌词显示设置"
+      :aria-label="t('lyrics.display.contextMenuAria')"
       class="fixed z-40 w-[264px] divide-y divide-[var(--ok-divider)] rounded-[10px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-1.5 text-[var(--ok-text-primary)] shadow-[0_10px_28px_rgba(0,0,0,0.14)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)]"
       :style="{ left: `${lyricsContextMenuPosition.x}px`, top: `${lyricsContextMenuPosition.y}px` }"
     >
       <div class="px-2.5 py-2">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-[var(--ok-text-secondary)]">字体大小</span>
+          <span class="text-xs font-medium text-[var(--ok-text-secondary)]">{{ t('lyrics.display.fontSize') }}</span>
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             @click="resetLyricFontSize"
           >
             <RotateCcw class="h-3 w-3" aria-hidden="true" />
-            默认
+            {{ t('lyrics.display.reset') }}
           </button>
         </div>
         <div
@@ -170,7 +164,7 @@
         >
           <button
             type="button"
-            aria-label="减小歌词字体"
+            :aria-label="t('lyrics.display.decreaseFontAria')"
             class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
             @click="decreaseLyricFontSize"
           >
@@ -181,7 +175,7 @@
           </span>
           <button
             type="button"
-            aria-label="增大歌词字体"
+            :aria-label="t('lyrics.display.increaseFontAria')"
             class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
             @click="increaseLyricFontSize"
           >
@@ -192,14 +186,14 @@
 
       <div class="px-2.5 py-2">
         <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-[var(--ok-text-secondary)]">点击时间偏移</span>
+          <span class="text-xs font-medium text-[var(--ok-text-secondary)]">{{ t('lyrics.display.clickOffset') }}</span>
           <button
             type="button"
             class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             @click="resetLyricClickOffset"
           >
             <RotateCcw class="h-3 w-3" aria-hidden="true" />
-            归零
+            {{ t('lyrics.display.reset') }}
           </button>
         </div>
         <div
@@ -207,7 +201,7 @@
         >
           <button
             type="button"
-            aria-label="歌词点击提前 0.5 秒"
+            :aria-label="t('lyrics.display.clickOffsetEarlierAria')"
             class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
             @click="adjustLyricClickOffset(-0.5)"
           >
@@ -216,14 +210,16 @@
           <span
             class="flex-1 text-center text-xs font-medium tabular-nums"
             :class="
-              lyricClickOffsetDisplay !== '0.0s' ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'
+              lyricClickOffsetDisplay !== t('lyrics.display.clickOffsetSeconds', { value: '0.0' })
+                ? 'text-[var(--ok-brand-text)]'
+                : 'text-[var(--ok-text-primary)]'
             "
           >
             {{ lyricClickOffsetDisplay }}
           </span>
           <button
             type="button"
-            aria-label="歌词点击延后 0.5 秒"
+            :aria-label="t('lyrics.display.clickOffsetLaterAria')"
             class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
             @click="adjustLyricClickOffset(0.5)"
           >
@@ -236,10 +232,10 @@
         <label
           class="flex cursor-pointer items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)]"
         >
-          <span class="text-[13px] font-medium text-[var(--ok-text-primary)]">显示注音</span>
+          <span class="text-[13px] font-medium text-[var(--ok-text-primary)]">{{ t('lyrics.display.showRuby') }}</span>
           <Switch
             :model-value="furiganaEnabled"
-            aria-label="显示注音"
+            :aria-label="t('lyrics.display.showRuby')"
             @update:model-value="toggleFuriganaFromContextMenu"
           />
         </label>
@@ -250,6 +246,7 @@
 
 <script setup lang="ts">
 import { computed, type CSSProperties, type ComponentPublicInstance } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from '@lucide/vue';
 import LyricsMetadataPanel from './LyricsMetadataPanel.vue';
 import { Switch } from './ui/switch';
@@ -335,6 +332,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const canShowLyricTranslation = computed(() => hasLyricTranslation(props.displayedSongLines));
 const canShowLyricRomaji = computed(() => hasLyricRomaji(props.displayedSongLines));

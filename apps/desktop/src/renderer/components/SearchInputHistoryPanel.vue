@@ -1,14 +1,14 @@
 <template>
   <section
     class="flex flex-col gap-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3"
-    aria-label="搜索"
+    :aria-label="t('search.regionLabel')"
   >
     <!-- 模式是搜索的从属条件，不是与输入框同级的主控件 -->
     <div class="flex items-center justify-between gap-3">
       <div
         class="inline-flex shrink-0 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-0.5"
         role="group"
-        aria-label="搜索模式"
+        :aria-label="t('search.modeGroupLabel')"
       >
         <button
           v-for="mode in searchModes"
@@ -41,16 +41,16 @@
             ref="mediaFilterTriggerRef"
             size="sm"
             class="h-7 shrink-0 gap-1 rounded-md px-2 text-[11px]"
-            :aria-label="`媒体类型筛选：${mediaFilterLabel}`"
+            :aria-label="t('search.mediaFilterAria', { label: mediaFilterLabel })"
             data-testid="search-media-filter"
           >
             <Funnel class="size-3 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
             <span>{{ mediaFilterLabel }}</span>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">全部</SelectItem>
-            <SelectItem value="audio">音频</SelectItem>
-            <SelectItem value="video">视频</SelectItem>
+            <SelectItem value="all">{{ t('search.mediaSelect.all') }}</SelectItem>
+            <SelectItem value="audio">{{ t('search.mediaSelect.audio') }}</SelectItem>
+            <SelectItem value="video">{{ t('search.mediaSelect.video') }}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -66,7 +66,7 @@
         <input
           :value="props.searchQuery"
           type="text"
-          aria-label="搜索词"
+          :aria-label="t('search.inputAria')"
           class="h-11 w-full rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] pr-10 pl-9 text-[15px] placeholder:text-[var(--ok-text-muted)] focus-visible:border-[var(--ok-border-strong)]"
           :style="{ color: 'var(--ok-text-primary)' }"
           :placeholder="placeholder"
@@ -76,7 +76,7 @@
         />
         <ClearInputButton
           v-if="props.searchQuery"
-          label="清空搜索词"
+          :label="t('search.clearInput')"
           :disabled="props.isSearchLocked"
           @clear="props.clearSearchQuery"
         />
@@ -86,7 +86,7 @@
         @click="props.handleSearch"
         :disabled="props.isSearching || props.isSearchLocked"
       >
-        {{ props.isSearching ? '搜索中...' : '搜索' }}
+        {{ props.isSearching ? t('search.searching') : t('search.submit') }}
       </button>
     </div>
 
@@ -95,7 +95,7 @@
       class="rounded-md border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-3 py-2 text-[11px] leading-relaxed text-[var(--ok-text-primary)]"
       role="status"
     >
-      正在重建索引，暂不可搜索。
+      {{ t('search.lockedBanner') }}
     </div>
 
     <!-- 历史是输入后的次级层：无外框卡片，只用分隔线与更轻的 chip -->
@@ -105,7 +105,7 @@
     >
       <div class="mb-2 flex items-center justify-between gap-3">
         <span class="text-[11px] font-medium text-[var(--ok-text-muted)]">
-          最近搜索 · {{ props.searchMode === 'raw' ? '原文' : '词汇' }}
+          {{ props.searchMode === 'raw' ? t('search.recentPrefixRaw') : t('search.recentPrefixVocabulary') }}
         </span>
         <div class="flex items-center gap-3 text-[11px]">
           <button
@@ -113,13 +113,13 @@
             @click="isHistoryExpanded = !isHistoryExpanded"
           >
             <component :is="isHistoryExpanded ? ChevronUp : ChevronDown" class="h-3 w-3" />
-            {{ isHistoryExpanded ? '收起' : '展开' }}
+            {{ isHistoryExpanded ? t('search.collapseHistory') : t('search.expandHistory') }}
           </button>
           <button
             class="cursor-pointer text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-danger)]"
             @click="props.clearSearchHistory"
           >
-            清空
+            {{ t('search.clearHistory') }}
           </button>
         </div>
       </div>
@@ -142,8 +142,8 @@
             class="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-muted)] opacity-0 transition-colors hover:border-[var(--ok-danger)] hover:text-[var(--ok-danger)] group-hover:opacity-100 focus-visible:opacity-100"
             @click.stop="props.removeSearchHistoryItem(item)"
             :disabled="props.isSearchLocked"
-            :aria-label="`删除搜索历史 ${item}`"
-            title="删除"
+            :aria-label="t('search.removeHistoryItem', { item })"
+            :title="t('common.delete')"
           >
             <X class="h-3 w-3" />
           </button>
@@ -153,9 +153,9 @@
           v-if="showCollapsedEllipsis"
           class="shrink-0 cursor-pointer rounded-[6px] border border-[var(--ok-border)] bg-transparent px-2.5 py-1 text-[11px] text-[var(--ok-text-muted)] transition-colors hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)]"
           @click="isHistoryExpanded = true"
-          title="展开更多搜索历史"
+          :title="t('search.expandMoreHistory')"
         >
-          ...
+          …
         </button>
       </div>
 
@@ -173,7 +173,7 @@
             ref="measureEllipsisRef"
             class="rounded-[6px] border border-[var(--ok-border)] px-2.5 py-1 text-[11px] whitespace-nowrap"
           >
-            ...
+            …
           </span>
         </div>
       </div>
@@ -183,15 +183,18 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ChevronDown, ChevronUp, Funnel, Search, X } from '@lucide/vue';
 import type { SearchMediaFilter, SearchMode } from '@shared/types/search.js';
 import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 
-const searchModes: ReadonlyArray<{ value: SearchMode; label: string }> = [
-  { value: 'vocabulary', label: '词汇搜索' },
-  { value: 'raw', label: '原文搜索' }
-];
+const { t } = useI18n();
+
+const searchModes = computed<ReadonlyArray<{ value: SearchMode; label: string }>>(() => [
+  { value: 'vocabulary', label: t('search.modes.vocabulary') },
+  { value: 'raw', label: t('search.modes.raw') }
+]);
 
 interface Props {
   searchQuery: string;
@@ -213,23 +216,21 @@ interface Props {
 const props = defineProps<Props>();
 
 const placeholder = computed(() =>
-  props.searchMode === 'raw'
-    ? '输入任意语言的歌词原文，支持片段'
-    : '输入日 / 英 / 中 / 韩词汇或读音，例如 食べる / taberu / love'
+  props.searchMode === 'raw' ? t('search.placeholderRaw') : t('search.placeholderVocabulary')
 );
 
 const modeHelper = computed(() =>
-  props.searchMode === 'raw' ? '任意语言 · 字面连续匹配' : '日 / 英 / 中 / 韩 · 词形与读音'
+  props.searchMode === 'raw' ? t('search.modeHelper.raw') : t('search.modeHelper.vocabulary')
 );
 
 const mediaFilterLabel = computed(() => {
   if (props.mediaFilter === 'video') {
-    return '仅视频';
+    return t('search.mediaFilter.video');
   }
   if (props.mediaFilter === 'audio') {
-    return '仅音频';
+    return t('search.mediaFilter.audio');
   }
-  return '全部媒体';
+  return t('search.mediaFilter.all');
 });
 
 const onMediaFilterChange = (value: unknown) => {

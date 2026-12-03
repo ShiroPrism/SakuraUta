@@ -5,13 +5,15 @@
     <!-- 面板标题「文件夹」已移除（侧栏导航已承担该标识）；展开/合上两枚 icon 功能挪到计数行右侧，
          与「N 个目录 · M 首」同行（0.41.3）。 -->
     <div class="flex flex-shrink-0 items-center gap-2">
-      <span class="text-sm text-[var(--ok-text-muted)]">{{ directoryCount }} 个目录 · {{ songCount }} 首</span>
+      <span class="text-sm text-[var(--ok-text-muted)]">
+        {{ t('library.folders.summary', { dirs: directoryCount, songs: songCount }) }}
+      </span>
       <div class="ml-auto flex items-center gap-1">
         <button
           type="button"
           class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-          title="全部展开"
-          aria-label="全部展开"
+          :title="t('library.folders.expandAll')"
+          :aria-label="t('library.folders.expandAll')"
           @click="$emit('expandAll')"
         >
           <ChevronsUpDown class="h-3.5 w-3.5" aria-hidden="true" />
@@ -19,8 +21,8 @@
         <button
           type="button"
           class="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-          title="全部合上"
-          aria-label="全部合上"
+          :title="t('library.folders.collapseAll')"
+          :aria-label="t('library.folders.collapseAll')"
           @click="$emit('collapseAll')"
         >
           <ChevronsDownUp class="h-3.5 w-3.5" aria-hidden="true" />
@@ -29,12 +31,22 @@
     </div>
 
     <div v-if="error" class="text-xs text-[var(--ok-danger)]">{{ error }}</div>
-    <div v-else-if="isLoading && rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">加载中...</div>
-    <div v-else-if="rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">暂无曲库目录</div>
+    <div v-else-if="isLoading && rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">
+      {{ t('common.loading') }}
+    </div>
+    <div v-else-if="rows.length === 0" class="text-xs text-[var(--ok-text-muted)]">
+      {{ t('library.folders.emptyTree') }}
+    </div>
 
     <!-- 目录名 16px 由继承得到（body 基准，别补 text-base——撞名史见 globals.css），计数 14px；
          与右栏歌曲列表（SongListPanel）同一批排版口径。 -->
-    <ul v-else role="tree" aria-label="曲库目录树" ref="treeScrollRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto">
+    <ul
+      v-else
+      role="tree"
+      :aria-label="t('library.folders.treeLabel')"
+      ref="treeScrollRef"
+      class="ok-scroll min-h-0 flex-1 overflow-y-auto"
+    >
       <li
         v-for="row in rows"
         :key="row.node.id"
@@ -51,7 +63,11 @@
           v-if="row.hasChildren"
           type="button"
           class="flex h-5 w-5 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-          :aria-label="`${row.isExpanded ? '折叠' : '展开'} ${row.node.name}`"
+          :aria-label="
+            row.isExpanded
+              ? t('library.folders.toggleCollapse', { name: row.node.name })
+              : t('library.folders.toggleExpand', { name: row.node.name })
+          "
           @click="$emit('toggle', row.node.id)"
         >
           <ChevronRight class="h-3.5 w-3.5 transition-transform" :class="{ 'rotate-90': row.isExpanded }" />
@@ -76,7 +92,10 @@
 
 <script setup lang="ts">
 import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ChevronRight, ChevronsDownUp, ChevronsUpDown, Folder, FolderOpen } from '@lucide/vue';
+
+const { t } = useI18n();
 import type { LibraryFolderRow } from '../composables/useLibraryFolders.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 

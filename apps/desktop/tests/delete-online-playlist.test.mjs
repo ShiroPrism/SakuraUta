@@ -195,12 +195,17 @@ test('DELETE handler 不接管其它方法 / 其它路径', async () => {
   );
 });
 
-test('确认弹窗展示歌单名，并明确本地文件与缓存不会被删除', () => {
+test('确认弹窗展示歌单名，并明确本地文件与缓存不会被删除', async () => {
+  const { default: zhCN } = await import('../src/renderer/i18n/locales/zh-CN.ts');
+  const { default: en } = await import('../src/renderer/i18n/locales/en.ts');
   const dialog = readTemplate('components/playlists/DeleteOnlinePlaylistDialog.vue');
   assert.match(dialog, /playlistName/, '弹窗必须接收并展示歌单名');
-  assert.match(dialog, /只移除在线歌单记录，不会删除本地曲库文件或播放缓存。/, '必须明确本地文件与缓存边界');
-  assert.match(dialog, /删除中…/, '处理中状态必须可见');
-  assert.match(dialog, /删除歌单/, '确认按钮文案必须是「删除歌单」');
+  assert.match(dialog, /t\('playlists\.dialogs\.deleteDesc'\)/, '必须明确本地文件与缓存边界');
+  assert.equal(zhCN.playlists.dialogs.deleteDesc, '仅移除歌单记录，不影响本地文件与缓存。');
+  assert.ok(en.playlists.dialogs.deleteDesc.length > 0);
+  assert.match(dialog, /t\('playlists\.deleting'\)/, '处理中状态必须可见');
+  assert.match(dialog, /t\('playlists\.dialogs\.deleteConfirmButton'\)/, '确认按钮文案必须是「删除歌单」');
+  assert.equal(zhCN.playlists.dialogs.deleteConfirmButton, '删除歌单');
   assert.match(dialog, /:disabled="isDeleting"/, '删除中必须禁用重复提交');
 });
 
@@ -220,7 +225,7 @@ test('main 用例：忙判定覆盖导入 / 索引族，写入只经 openIndexWr
 test('详情头部：删除按钮与同步共用 busy 判据', () => {
   const view = readTemplate('views/PlaylistView.vue');
   const viewSource = readSource('views/PlaylistView.vue');
-  assert.match(view, /class="playlist-detail-actions[\s\S]*?删除/, '详情动作区必须有删除入口');
+  assert.match(view, /class="playlist-detail-actions[\s\S]*?playlists\.deleteAction/, '详情动作区必须有删除入口');
   assert.match(viewSource, /const actionBusy = computed\(\(\) => props\.isDeleting \|\| props\.isSyncing\)/);
   assert.equal((view.match(/:disabled="actionBusy"/g) ?? []).length, 2, '同步 / 删除两个动作都必须看同一 busy 判据');
   assert.match(

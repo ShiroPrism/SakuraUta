@@ -1,5 +1,6 @@
 import { ref, watch, type Ref } from 'vue';
 
+import { t } from '../i18n/index.js';
 import { FALLBACK_LINE_DURATION_SEC } from '../utils/lyricLines.js';
 
 /**
@@ -117,7 +118,7 @@ export function useShadowReading(options: UseShadowReadingOptions) {
       };
       const onError = () => {
         detach();
-        reject(new Error('音频加载失败'));
+        reject(new Error(t('player.playback.audioLoadFailed')));
       };
 
       shadowAudio.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });

@@ -48,7 +48,7 @@ export async function handleImportPreviewRequest(
   }
 
   if (ctx.isRunning()) {
-    writeJson(res, 409, { error: '已有导入任务正在运行' });
+    writeJson(res, 409, { error: '已有导入任务正在运行', code: 'import_already_running' });
     return true;
   }
 
@@ -56,7 +56,7 @@ export async function handleImportPreviewRequest(
     const body = await parseJsonBody(req, IMPORT_PREVIEW_MAX_BODY_BYTES);
     const url = typeof body.url === 'string' ? body.url.trim() : '';
     if (!url) {
-      writeJson(res, 400, { error: '缺少歌单链接或 ID' });
+      writeJson(res, 400, { error: '缺少歌单链接或 ID', code: 'import_url_required' });
       return true;
     }
 
@@ -72,11 +72,14 @@ export async function handleImportPreviewRequest(
       return true;
     }
     if (error instanceof ImportError && error.code === 'bad_input') {
-      writeJson(res, 400, { error: error.message });
+      writeJson(res, 400, { error: error.message, code: 'import_bad_input' });
       return true;
     }
     console.error('Import preview error:', error);
-    writeJson(res, 502, { error: error instanceof Error ? error.message : '歌单拉取失败' });
+    writeJson(res, 502, {
+      error: error instanceof Error ? error.message : '歌单拉取失败',
+      code: 'import_fetch_failed'
+    });
   }
 
   return true;
@@ -92,11 +95,11 @@ export async function handleImportStartRequest(
   }
 
   if (ctx.isRunning()) {
-    writeJson(res, 409, { error: '已有导入任务正在运行' });
+    writeJson(res, 409, { error: '已有导入任务正在运行', code: 'import_already_running' });
     return true;
   }
   if (!ctx.hasPreview()) {
-    writeJson(res, 400, { error: '请先预览歌单' });
+    writeJson(res, 400, { error: '请先预览歌单', code: 'import_preview_required' });
     return true;
   }
 

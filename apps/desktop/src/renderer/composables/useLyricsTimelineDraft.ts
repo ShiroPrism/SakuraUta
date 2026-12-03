@@ -1,5 +1,6 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch, type ComponentPublicInstance } from 'vue';
 import type { LyricsTimelineLineEdit } from '@shared/types/lyrics.js';
+import { t } from '../i18n/index.js';
 import { ApiError, apiClient, apiErrorMessage } from '../utils/apiClient.js';
 import { useCorpusRevision } from './useLibraryRevision.js';
 import type { LyricsFileMetadata, LyricsMetadataEntry } from './useLyricsMetadata.js';
@@ -48,7 +49,7 @@ export function parseTimelineInput(value: string): number | null {
 
 export function formatDeltaMs(deltaMs: number): string {
   const sign = deltaMs >= 0 ? '+' : '-';
-  return `${sign}${(Math.abs(deltaMs) / 1000).toFixed(3)} 秒`;
+  return t('lyrics.timeline.deltaSeconds', { sign, value: (Math.abs(deltaMs) / 1000).toFixed(3) });
 }
 
 export function formatOffsetSeconds(deltaMs: number): string {
@@ -162,13 +163,13 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
   const timelineDraftSummary = computed(() => {
     const parts: string[] = [];
     if (pendingGlobalDeltaMs.value !== 0) {
-      parts.push(`整体偏移 ${formatDeltaMs(pendingGlobalDeltaMs.value)}`);
+      parts.push(t('lyrics.timeline.summaryGlobalOffset', { delta: formatDeltaMs(pendingGlobalDeltaMs.value) }));
     }
     if (dirtyLineCount.value > 0) {
-      parts.push(`${dirtyLineCount.value} 行单独调整`);
+      parts.push(t('lyrics.timeline.summaryLineCount', { count: dirtyLineCount.value }));
     }
     if (hasPendingGlobalOffsetInput.value) {
-      parts.push('偏移输入待确认');
+      parts.push(t('lyrics.timeline.summaryPendingInput'));
     }
     return parts.join(' · ');
   });
@@ -219,7 +220,7 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
 
   function setGlobalOffset(nextGlobalMs: number): boolean {
     if (!Number.isInteger(nextGlobalMs)) {
-      timelineEditError.value = '整体偏移必须是整数毫秒';
+      timelineEditError.value = t('lyrics.timeline.errorIntegerMs');
       return false;
     }
     const deltaMs = nextGlobalMs - pendingGlobalDeltaMs.value;
@@ -233,19 +234,19 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     if (freeEntries.length > 0) {
       const minimum = Math.min(...freeEntries.map(originalEntryMs));
       if (nextGlobalMs < -minimum) {
-        timelineEditError.value = `整体偏移最多可减 ${(minimum / 1000).toFixed(3)} 秒`;
+        timelineEditError.value = t('lyrics.timeline.errorMinLimit', { seconds: (minimum / 1000).toFixed(3) });
         return false;
       }
       const maximum = Math.max(...freeEntries.map(originalEntryMs));
       if (maximum + nextGlobalMs > MAX_TIMELINE_MS) {
-        timelineEditError.value = '整体偏移超过 LRC 可解析上限 99:59.999';
+        timelineEditError.value = t('lyrics.timeline.errorMaxLimit');
         return false;
       }
     }
     if (
       Object.values(lineTimeEdits.value).some((target) => target + deltaMs < 0 || target + deltaMs > MAX_TIMELINE_MS)
     ) {
-      timelineEditError.value = '整体偏移会使已有行时间超出 LRC 可解析范围';
+      timelineEditError.value = t('lyrics.timeline.errorEditedRangeLimit');
       return false;
     }
     if (Object.keys(lineTimeEdits.value).length > 0) {
@@ -269,7 +270,7 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     }
     const nextGlobalMs = parseGlobalOffsetInputMs(raw);
     if (nextGlobalMs === null) {
-      timelineEditError.value = '请输入有效的秒数';
+      timelineEditError.value = t('lyrics.timeline.errorInvalidSeconds');
       return false;
     }
     return setGlobalOffset(nextGlobalMs);
@@ -284,7 +285,7 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     const raw = globalOffsetInput.value.trim();
     const baseMs = raw ? parseGlobalOffsetInputMs(raw) : pendingGlobalDeltaMs.value;
     if (baseMs === null) {
-      timelineEditError.value = '请输入有效的秒数';
+      timelineEditError.value = t('lyrics.timeline.errorInvalidSeconds');
       return false;
     }
     return setGlobalOffset(baseMs + deltaMs);
@@ -308,16 +309,16 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     }
     const target = parseTimelineInput(lineTimeInput.value);
     if (target === null) {
-      timelineEditError.value = '时间格式应为 mm:ss.xxx';
+      timelineEditError.value = t('lyrics.timeline.errorTimeFormat');
       return false;
     }
     if (target < 0 || target > MAX_TIMELINE_MS) {
-      timelineEditError.value = '时间必须在 00:00.000 到 99:59.999 之间';
+      timelineEditError.value = t('lyrics.timeline.errorTimeRange');
       return false;
     }
     const key = editGroupKey(entry);
     if (!key) {
-      timelineEditError.value = '该行没有可编辑的源文件时间戳';
+      timelineEditError.value = t('lyrics.timeline.errorNoEditableTimestamp');
       return false;
     }
     const next = { ...lineTimeEdits.value };
@@ -364,12 +365,12 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
   function setLineTimeToCurrent(entry: LyricsMetadataEntry): void {
     const current = options.currentPlaybackTime();
     if (current === null || current === undefined || !Number.isFinite(current)) {
-      timelineEditError.value = '当前没有可用的播放时间';
+      timelineEditError.value = t('lyrics.timeline.errorNoPlaybackTime');
       return;
     }
     // 点「当前」会先让输入框 blur 并提交，从而退出编辑态；这里重新进入同一行的编辑态。
     if (!entry.editGroup?.length) {
-      timelineEditError.value = '该行没有可编辑的源文件时间戳';
+      timelineEditError.value = t('lyrics.timeline.errorNoEditableTimestamp');
       return;
     }
     editingEntryKey.value = editGroupKey(entry);
@@ -383,7 +384,7 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     }
     const current = parseTimelineInput(lineTimeInput.value);
     if (current === null) {
-      timelineEditError.value = '时间格式应为 mm:ss.xxx';
+      timelineEditError.value = t('lyrics.timeline.errorTimeFormat');
       return;
     }
     lineTimeInput.value = formatTimelineMs(Math.min(MAX_TIMELINE_MS, Math.max(0, current + deltaMs)));
@@ -402,14 +403,14 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     }
     const metadata = options.metadata();
     if (!metadata?.sourceFingerprint || !metadata.songId) {
-      timelineEditError.value = '当前歌词没有可保存的源文件';
+      timelineEditError.value = t('lyrics.timeline.errorNoSourceFile');
       return false;
     }
     const lineEdits: LyricsTimelineLineEdit[] = [];
     for (const [key, targetTimeMs] of Object.entries(lineTimeEdits.value)) {
       const entry = metadata.entries.find((candidate) => editGroupKey(candidate) === key);
       if (!entry?.editGroup?.length) {
-        timelineEditError.value = '歌词条目已变化，请刷新后重试';
+        timelineEditError.value = t('lyrics.timeline.errorEntriesChanged');
         return false;
       }
       lineEdits.push({ group: entry.editGroup, targetTimeMs });
@@ -429,14 +430,14 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
         lineEdits: lineEdits.length > 0 ? lineEdits : undefined
       });
       timelineEditGuard.undoAvailableSongId.value = result.undoAvailable ? result.songId : '';
-      timelineNotice.value = '已保存歌词时间轴，索引更新中。';
+      timelineNotice.value = t('lyrics.timeline.savedNotice');
       selfSavedFingerprint = result.metadata?.sourceFingerprint ?? null;
       options.onTimelineSaved?.(result.metadata);
       resetDraftState();
       isTimelineEditMode.value = false;
       return true;
     } catch (error) {
-      timelineEditError.value = apiErrorMessage(error, '保存歌词时间轴失败');
+      timelineEditError.value = apiErrorMessage(error, t('lyrics.timeline.saveFailedFallback'));
       return false;
     } finally {
       isSavingTimeline.value = false;
@@ -453,13 +454,13 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     try {
       const result = await apiClient.undoLyricsTimeline(metadata.songId);
       timelineEditGuard.undoAvailableSongId.value = '';
-      timelineNotice.value = '已撤销本次保存，索引更新中。';
+      timelineNotice.value = t('lyrics.timeline.undoneNotice');
       options.onTimelineSaved?.(result.metadata);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409) {
         timelineEditGuard.undoAvailableSongId.value = '';
       }
-      timelineEditError.value = apiErrorMessage(error, '撤销歌词时间轴保存失败');
+      timelineEditError.value = apiErrorMessage(error, t('lyrics.timeline.undoFailedFallback'));
     } finally {
       isSavingTimeline.value = false;
     }
@@ -530,7 +531,7 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
         return;
       }
       resetDraftState();
-      timelineNotice.value = '歌词源文件已在外部变化，未保存的草稿已清空。';
+      timelineNotice.value = t('lyrics.timeline.externalChangedDraftCleared');
     }
   );
 

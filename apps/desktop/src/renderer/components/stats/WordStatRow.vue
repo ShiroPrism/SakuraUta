@@ -54,8 +54,8 @@
     <div role="cell" class="flex justify-center px-2">
       <button
         type="button"
-        title="搜词"
-        aria-label="搜词"
+        :title="t('wordStats.row.searchAction')"
+        :aria-label="t('wordStats.row.searchAction')"
         class="inline-grid h-7 w-7 cursor-pointer place-items-center rounded-full bg-[var(--ok-control-bg)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)]"
         @click.stop="$emit('select', stat.word)"
       >
@@ -66,9 +66,12 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { Search } from '@lucide/vue';
 import { formatPosLabel, posCategoryChipClass } from '../../utils/tokenDisplay.js';
 import type { WordStat } from '../../types/ui.js';
+
+const { t } = useI18n();
 
 interface Props {
   rank: number;

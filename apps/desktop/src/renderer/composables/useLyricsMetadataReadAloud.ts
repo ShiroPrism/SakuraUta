@@ -1,8 +1,10 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, watch, type Ref } from 'vue';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
+import { t } from '../i18n/index.js';
 import { buildSelectedLineSegments } from '../utils/lyricLines.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import type { LyricsFileMetadata, LyricsMetadataEntry } from './useLyricsMetadata.js';
+import { ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
 import { useTtsPlayer, type TtsSpeechLine } from './useTtsPlayer.js';
 
 export const SELECTED_MULTI_KEY = '__selected__';
@@ -136,18 +138,18 @@ export function useLyricsMetadataReadAloud(options: UseLyricsMetadataReadAloudOp
   const readButtonTitle = (entry: LyricsMetadataEntry, index: number): string => {
     const language = entryLanguage(entry);
     if (!language) {
-      return '当前行不支持朗读';
+      return t('lyrics.tokenization.ttsUnsupportedLanguage');
     }
     if (!entry.rawText.trim()) {
-      return '这一行没有可朗读的文本';
+      return t('lyrics.tokenization.ttsEmptyLine');
     }
     if (isEntryReadActive(entry, index)) {
-      return '停止朗读';
+      return ttsStopLabel();
     }
     if (tts.isEngineOffline(language)) {
-      return 'TTS 引擎未连接，请到设置页检查';
+      return ttsDisconnectedHint();
     }
-    return '朗读此句';
+    return t('lyrics.tokenization.ttsReadLine');
   };
 
   const toggleEntrySpeak = (entry: LyricsMetadataEntry, index: number): void => {
@@ -191,15 +193,17 @@ export function useLyricsMetadataReadAloud(options: UseLyricsMetadataReadAloudOp
   );
   const readingSelectedTitle = computed(() => {
     if (isReadingSelected.value) {
-      return '停止朗读';
+      return ttsStopLabel();
     }
     if (!selectedReadLanguage.value) {
-      return options.selectedLineKeys.value.size === 0 ? '先选择要朗读的歌词行' : '所选行不支持朗读';
+      return options.selectedLineKeys.value.size === 0
+        ? t('lyrics.tokenization.ttsSelectFirst')
+        : t('lyrics.tokenization.ttsSelectedUnsupported');
     }
     if (tts.isEngineOffline(selectedReadLanguage.value)) {
-      return 'TTS 引擎未连接，请到设置页检查';
+      return ttsDisconnectedHint();
     }
-    return '按时间轴顺序朗读选中行';
+    return t('lyrics.tokenization.ttsReadSelectedOrder');
   });
 
   /** 朗读所选：按时间轴顺序单次朗读（不循环）；空行跳过。 */

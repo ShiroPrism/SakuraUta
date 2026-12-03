@@ -20,7 +20,7 @@
     <div class="flex min-w-0 flex-1 items-center gap-3">
       <button
         class="relative h-14 w-14 flex-shrink-0 cursor-pointer overflow-hidden rounded-lg bg-[var(--ok-control-bg)] shadow-[0_4px_12px_rgba(0,0,0,0.24)] transition hover:ring-2 hover:ring-[var(--ok-border-emphasis)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-        :aria-label="isNowPlayingOpen ? '收起播放面板' : '打开播放面板'"
+        :aria-label="isNowPlayingOpen ? t('nav.collapsePlayer') : t('nav.expandPlayer')"
         :aria-expanded="isNowPlayingOpen"
         @pointerenter="isCoverHovered = true"
         @pointerleave="isCoverHovered = false"
@@ -28,7 +28,7 @@
         @blur="isCoverFocused = false"
         @click="$emit('toggle-now-playing')"
       >
-        <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" alt="cover" />
+        <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" :alt="title" />
         <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
           <component :is="mediaKind === 'video' ? Video : Music" :size="20" />
         </div>
@@ -67,6 +67,7 @@
         :playback-rate-display="playbackRateDisplay"
         :playback-rate="playbackRate"
         :volume="volume"
+        :queue-mode="queueMode"
         @previous="$emit('previous')"
         @toggle-play="$emit('toggle-play')"
         @next="$emit('next')"
@@ -86,7 +87,7 @@
         class="ok-queue-toggle"
         :class="{ 'is-active': isQueueTabActive }"
         type="button"
-        aria-label="播放队列"
+        :aria-label="t('nav.playbackQueue')"
         @click="$emit('open-queue')"
       >
         <ListMusic :size="20" />
@@ -97,9 +98,13 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ChevronDown, ChevronUp, ListMusic, Music, Video } from '@lucide/vue';
+
+const { t } = useI18n();
 import PlayerControls from '../PlayerControls.vue';
 import PlayerProgressBar from '../PlayerProgressBar.vue';
+import type { PlaybackQueueMode } from '@shared/types/playbackQueue.js';
 import type { MediaBadgeKind } from '../../types/ui.js';
 import type { DisplayLyricLine } from '../../types/lyrics.js';
 import type { ProgressSegmentMarker } from '../../utils/grammarPanel.js';
@@ -127,6 +132,7 @@ interface Props {
   isNowPlayingOpen: boolean;
   /** 面板打开且左栏停在「播放队列」——只驱动高亮，不是开关状态。 */
   isQueueTabActive: boolean;
+  queueMode?: PlaybackQueueMode;
 }
 
 defineProps<Props>();

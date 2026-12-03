@@ -7,6 +7,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', 'src', 'renderer');
@@ -39,8 +41,17 @@ test('定位当前播放歌曲按钮与下拉选项使用手型光标', async ()
     readFile(path.join(RENDERER, 'components/TtsVoicePicker.vue'), 'utf8')
   ]);
 
-  assert.match(songList, /class="[^"]*cursor-pointer[^"]*disabled:cursor-not-allowed[^"]*"[\s\S]*?'定位当前播放歌曲'/);
-  assert.match(queueList, /class="[^"]*cursor-pointer[^"]*disabled:cursor-not-allowed[^"]*"[\s\S]*?'定位当前播放歌曲'/);
+  assert.match(
+    songList,
+    /class="[^"]*cursor-pointer[^"]*disabled:cursor-not-allowed[^"]*"[\s\S]*?'library\.locateCurrent'/
+  );
+  assert.equal(zhCN.library.locateCurrent, '定位当前播放歌曲');
+  assert.ok(en.library.locateCurrent.length > 0);
+  assert.match(
+    queueList,
+    /class="[^"]*cursor-pointer[^"]*disabled:cursor-not-allowed[^"]*"[\s\S]*?'player\.queue\.locateCurrent'/
+  );
+  assert.equal(zhCN.player.queue.locateCurrent, '定位当前播放项');
   assert.match(selectItem, /cursor-pointer/);
   assert.doesNotMatch(selectItem, /cursor-default/);
   assert.match(voicePicker, /cursor-pointer/);

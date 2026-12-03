@@ -5,9 +5,15 @@
         <h4 class="text-[13px] font-medium text-[var(--ok-text-secondary)]">{{ title }}</h4>
         <p v-if="description" class="mt-0.5 text-xs leading-5 text-[var(--ok-text-muted)]">{{ description }}</p>
       </div>
-      <Button variant="secondary" size="sm" :disabled="isRebuilding" :aria-label="`添加${title}`" @click="onAdd">
+      <Button
+        variant="secondary"
+        size="sm"
+        :disabled="isRebuilding"
+        :aria-label="t('settings.library.addDirAria', { title })"
+        @click="onAdd"
+      >
         <Plus class="size-3.5" aria-hidden="true" />
-        添加
+        {{ t('settings.library.addDir') }}
       </Button>
     </div>
 
@@ -25,7 +31,7 @@
             variant="ghost"
             size="icon-xs"
             :disabled="isRebuilding"
-            :aria-label="`移除${title} ${dir}`"
+            :aria-label="t('settings.library.removeDirAria', { title, dir })"
             @click="onRemove(index)"
           >
             <X class="size-3.5" aria-hidden="true" />
@@ -44,6 +50,7 @@
 
 <script setup lang="ts">
 import type { Component } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Plus, X } from '@lucide/vue';
 
 import { Button } from './ui/button';
@@ -60,4 +67,6 @@ interface Props {
 }
 
 defineProps<Props>();
+
+const { t } = useI18n();
 </script>

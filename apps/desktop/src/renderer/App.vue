@@ -10,6 +10,7 @@
     <RebuildBanner
       v-if="isRebuilding"
       :message="rebuildStatus.message"
+      :phase="rebuildStatus.phase"
       :processed-songs="rebuildStatus.processedSongs"
       :total-songs="rebuildStatus.totalSongs"
       :failed-songs="rebuildStatus.failedSongs"
@@ -20,6 +21,7 @@
         :items="visibleSidebarItems"
         :current-view="currentView"
         :collapsed="sidebarCollapsed"
+        :brand-slogan="brandSlogan"
         @select="navigateTo"
       />
 
@@ -79,6 +81,7 @@
         :volume="volume"
         :is-now-playing-open="isNowPlayingOpen"
         :is-queue-tab-active="isQueueTabActive"
+        :queue-mode="queueMode"
         @seek="onPlayerSeek"
         @previous="playPrevious"
         @toggle-play="toggleCurrentMedia"
@@ -240,10 +243,10 @@
         class="w-full max-w-md rounded-[14px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-5 shadow-2xl"
       >
         <h2 id="timeline-edit-guard-title" class="text-base font-semibold text-[var(--ok-text-primary)]">
-          歌词时间轴有未保存修改
+          {{ t('lyrics.timeline.guard.title') }}
         </h2>
         <p class="mt-2 text-sm leading-6 text-[var(--ok-text-secondary)]">
-          离开当前播放或面板前，请选择保存、放弃或取消。
+          {{ t('lyrics.timeline.guard.description') }}
         </p>
         <p v-if="timelineEditSaveError" class="mt-2 text-sm text-[var(--ok-danger)]" role="alert">
           {{ timelineEditSaveError }}
@@ -253,20 +256,20 @@
             class="cursor-pointer rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             @click="timelineEditGuard.cancel"
           >
-            取消
+            {{ t('lyrics.timeline.guard.cancel') }}
           </button>
           <button
             class="cursor-pointer rounded-lg border border-[var(--ok-danger)] bg-transparent px-3 py-2 text-sm text-[var(--ok-danger)] transition hover:bg-[var(--ok-surface-3)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             @click="timelineEditGuard.discard"
           >
-            放弃修改
+            {{ t('lyrics.timeline.guard.discard') }}
           </button>
           <button
             class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             :disabled="timelineEditSaving"
             @click="timelineEditGuard.saveAndContinue"
           >
-            {{ timelineEditSaving ? '保存中…' : '保存并继续' }}
+            {{ timelineEditSaving ? t('lyrics.timeline.guard.saving') : t('lyrics.timeline.guard.saveAndContinue') }}
           </button>
         </div>
       </div>
@@ -356,12 +359,14 @@ import { useVolumeTrim } from './composables/useVolumeTrim.js';
 import { useWebDefaultsGuard } from './composables/useWebDefaultsGuard.js';
 import { useWordStats } from './composables/useWordStats.js';
 import { buildProgressSegmentMarkers } from './utils/grammarPanel.js';
+import { pickNextBrandSlogan, STARTUP_BRAND_SLOGAN, type BrandSlogan } from './utils/brandSlogan.js';
 import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb } from './utils/volumeTrim.js';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import { SEARCH_PAGE_DEFAULT_HITS } from '@shared/types/search.js';
+import { hasTranslation, t, translateErrorCode } from './i18n/index.js';
 import { apiClient } from './utils/apiClient.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
@@ -1067,15 +1072,22 @@ const ankiDialogRef = ref<InstanceType<typeof AnkiCardDialog> | null>(null);
 
 const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
   const result = await submitAnkiCard(payload);
+  const translatedMessage =
+    result.status === 'error'
+      ? (translateErrorCode(result.code, result.params) ?? result.message)
+      : result.code && hasTranslation(`backend.ankiResult.${result.code}`)
+        ? t(`backend.ankiResult.${result.code}`, result.params ?? {})
+        : result.message;
+
   if (result.status === 'error') {
-    ankiDialogRef.value?.setFeedback('error', result.message, result.warnings ?? []);
+    ankiDialogRef.value?.setFeedback('error', translatedMessage, result.warnings ?? []);
   } else if (result.status === 'skipped') {
     // 通用 profile 的 skip 策略：没有写入任何东西，不能按成功自动关窗。
-    ankiDialogRef.value?.setFeedback('error', result.message, result.warnings ?? []);
+    ankiDialogRef.value?.setFeedback('error', translatedMessage, result.warnings ?? []);
   } else {
     // 服务端文案已带实际使用的笔记类型（自动发现的模型名对用户可见）；
     // warnings（目标词未命中 / 新词无释义）排在主文案下面，不另开面板。
-    ankiDialogRef.value?.setFeedback('success', `✓ ${result.message}`, result.warnings ?? []);
+    ankiDialogRef.value?.setFeedback('success', `✓ ${translatedMessage}`, result.warnings ?? []);
     setTimeout(() => closeAnkiModal(), 1800);
   }
 };
@@ -1083,6 +1095,45 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
 // ── 4. 模板绑定 ───────────────────────────────────────────────────────────────
 // 模板只解包「顶层 ref」：嵌在对象里的 ref 必须提到顶层，否则传下去的是 Ref 对象本身。
 const { sidebarCollapsed, currentView, pageTitle, navigateTo } = nav;
+const brandSlogan = ref<BrandSlogan>(STARTUP_BRAND_SLOGAN);
+let sloganRotateTimer: number | null = null;
+let pendingSloganRotation = false;
+
+const commitPendingSloganRotation = () => {
+  if (sloganRotateTimer !== null) {
+    window.clearTimeout(sloganRotateTimer);
+    sloganRotateTimer = null;
+  }
+  if (!pendingSloganRotation) {
+    return;
+  }
+  pendingSloganRotation = false;
+  brandSlogan.value = pickNextBrandSlogan(brandSlogan.value);
+};
+
+watch(
+  brandSlogan,
+  (next) => {
+    document.title = `SakuraUta - ${next.slogan}`;
+  },
+  { immediate: true }
+);
+
+watch(sidebarCollapsed, (collapsed, prevCollapsed) => {
+  if (collapsed && prevCollapsed === false) {
+    pendingSloganRotation = true;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      commitPendingSloganRotation();
+    } else {
+      if (sloganRotateTimer !== null) {
+        window.clearTimeout(sloganRotateTimer);
+      }
+      sloganRotateTimer = window.setTimeout(commitPendingSloganRotation, 220);
+    }
+  } else if (!collapsed && pendingSloganRotation) {
+    commitPendingSloganRotation();
+  }
+});
 const { themeMode } = appearance;
 const { isNowPlayingOpen, nowPlayingLeftTab, toggleNowPlaying, closeNowPlaying, openQueueTab } = panels;
 // 底栏队列按钮的高亮：面板打开且左栏停在「播放队列」。按钮只做导航（openQueueTab），不是开关。
@@ -1264,6 +1315,10 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  if (sloganRotateTimer !== null) {
+    window.clearTimeout(sloganRotateTimer);
+    sloganRotateTimer = null;
+  }
   window.removeEventListener('beforeunload', handleTimelineEditBeforeUnload);
 });
 </script>

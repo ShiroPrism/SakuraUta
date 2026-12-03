@@ -76,7 +76,7 @@ test('合并契约：预览与结果指向同一批曲目时，行数**恒等于
   );
   assert.deepEqual(
     rows.map((row) => row.status.label),
-    ['歌词已收', '无歌词', '取源失败'],
+    ['已收歌词', '无歌词', '获取音源失败'],
     '状态就地改写'
   );
 });
@@ -90,7 +90,7 @@ test('导入进行中：未出结果的行显示「待导入」，且行位置�
   assert.equal(rows.length, 4, '未完成的曲目仍占行，不消失');
   assert.deepEqual(
     rows.map((row) => row.status.label),
-    ['歌词已收', '待导入', '待导入', '待导入']
+    ['已收歌词', '待导入', '待导入', '待导入']
   );
   assert.deepEqual(
     rows.map((row) => row.index),
@@ -119,8 +119,8 @@ test('取源走 gdstudio 通道时，来源标注出现在行详情里', () => {
       }
     ]
   });
-  assert.equal(rows[0].status.label, '歌词已收');
-  assert.match(rows[0].artistsLabel, /GD音乐台/);
+  assert.equal(rows[0].status.label, '已收歌词');
+  assert.match(rows[0].artistsLabel, /备用音源/);
 });
 
 test('换源命中的曲目，详情标注来源平台', () => {
@@ -134,7 +134,7 @@ test('换源命中的曲目，详情标注来源平台', () => {
       }
     ]
   });
-  assert.match(rows[0].artistsLabel, /换源自酷我/);
+  assert.match(rows[0].artistsLabel, /匹配自酷我/);
 });
 
 test('预览缺失（离开页面后回来）：以结果为脊梁，列表不空', () => {
@@ -151,8 +151,8 @@ test('预览缺失（离开页面后回来）：以结果为脊梁，列表不�
     ]
   });
   assert.equal(rows.length, 2);
-  assert.equal(rows[0].status.label, '歌词已收');
-  assert.equal(rows[1].status.label, '取源失败');
+  assert.equal(rows[0].status.label, '已收歌词');
+  assert.equal(rows[1].status.label, '获取音源失败');
 });
 
 test('预览里有、结果里没有的新增行：追加在末尾，不丢结果', () => {

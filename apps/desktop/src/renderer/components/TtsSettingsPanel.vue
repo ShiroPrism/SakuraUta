@@ -5,14 +5,14 @@
 
     <!-- ── 语言 ── -->
     <div>
-      <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">语言</h4>
+      <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">{{ t('tts.languageTitle') }}</h4>
       <div
         class="inline-flex items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
         role="group"
-        aria-label="TTS 语言"
+        :aria-label="t('tts.languageGroupAria')"
       >
         <button
-          v-for="option in LANGUAGE_OPTIONS"
+          v-for="option in languageOptions"
           :key="option.value"
           type="button"
           class="inline-flex h-7 cursor-pointer items-center rounded-[5px] px-3 text-[13px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
@@ -31,13 +31,13 @@
 
     <!-- ── 引擎 ── -->
     <div>
-      <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">引擎</h4>
+      <h4 class="mb-2 text-[13px] font-medium text-[var(--ok-text-secondary)]">{{ t('tts.engineTitle') }}</h4>
 
       <!-- 两个互斥选项不值得各占一张整行卡片：分段控件 + 当前项细节一行。 -->
       <div
         class="inline-flex max-w-full items-center rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
         role="group"
-        aria-label="TTS 引擎"
+        :aria-label="t('tts.engineGroupAria')"
       >
         <label
           v-for="row in engineRows"
@@ -86,7 +86,7 @@
             inputmode="numeric"
             placeholder="50021"
             spellcheck="false"
-            aria-label="VOICEVOX 端口"
+            :aria-label="t('tts.portAria')"
             :aria-invalid="portError ? 'true' : undefined"
             @keydown.enter.prevent="onDetect"
           />
@@ -97,12 +97,12 @@
           >
             <LoaderCircle v-if="isChecking" class="size-3.5 animate-spin" aria-hidden="true" />
             <RefreshCw v-else class="size-3.5" aria-hidden="true" />
-            {{ isChecking ? '检测中…' : '检测' }}
+            {{ isChecking ? t('tts.checking') : t('tts.detect') }}
           </button>
         </div>
         <p v-if="portError" class="mt-1.5 text-xs text-[var(--ok-danger)]" role="alert">{{ portError }}</p>
         <p v-if="!activeRow.online" class="mt-1.5 text-xs text-[var(--ok-text-secondary)]">
-          请先启动 VOICEVOX，然后点「检测」，模型与 CPU/GPU 由客户端管理。
+          {{ t('tts.startVoicevoxHint') }}
         </p>
         <p class="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[var(--ok-text-muted)]">
           <a
@@ -112,7 +112,7 @@
             rel="noreferrer"
           >
             <Globe class="size-3.5" aria-hidden="true" />
-            VOICEVOX 官网
+            {{ t('tts.voicevoxHome') }}
           </a>
           <span aria-hidden="true">·</span>
           <a
@@ -129,8 +129,7 @@
 
       <!-- edge：零配置在线端点，没有端口、密钥或可检测的连接。 -->
       <p v-else class="mt-3 max-w-[520px] text-xs leading-relaxed text-[var(--ok-text-muted)]">
-        {{ activeLanguage === 'en' ? '英语在线合成' : '在线合成' }}，需要网络；微软
-        Edge「朗读」端点非官方，可能因网络或服务变更而失败。
+        {{ t('tts.edgeOnlineNote', { language: languageLabel(activeLanguage) }) }}
       </p>
     </div>
 
@@ -139,7 +138,7 @@
       <!-- 声音：VOICEVOX 声音多到需要搜索，搜索放在弹层内部；edge 声音用普通下拉。 -->
       <div class="flex items-center justify-between gap-6 py-3 first:pt-0">
         <div class="min-w-0">
-          <p class="text-[14px] text-[var(--ok-text-primary)]">声音</p>
+          <p class="text-[14px] text-[var(--ok-text-primary)]">{{ t('tts.voiceTitle') }}</p>
           <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ voiceHint }}</p>
         </div>
         <TtsVoicePicker
@@ -148,8 +147,8 @@
           :model-value="effectiveVoiceId"
           :disabled="engineVoices.length === 0"
           :placeholder="voiceSelectPlaceholder"
-          :search-placeholder="currentEngineId === 'voicevox' ? '搜索角色 / 风格' : '搜索语言 / 声音'"
-          aria-label="TTS 声音"
+          :search-placeholder="currentEngineId === 'voicevox' ? t('tts.searchRoleStyle') : t('tts.searchLangVoice')"
+          :aria-label="t('tts.voiceAria')"
           @update:model-value="onVoiceChange"
         />
         <Select
@@ -159,7 +158,7 @@
           :disabled="engineVoices.length === 0"
           @update:model-value="onVoiceChange"
         >
-          <SelectTrigger class="w-[220px] justify-between" aria-label="TTS 声音">
+          <SelectTrigger class="w-[220px] justify-between" :aria-label="t('tts.voiceAria')">
             <SelectValue :placeholder="voiceSelectPlaceholder" />
           </SelectTrigger>
           <SelectContent>
@@ -172,8 +171,7 @@
 
       <div class="flex items-center justify-between gap-6 py-3">
         <div class="min-w-0">
-          <p class="text-[14px] text-[var(--ok-text-primary)]">语速</p>
-          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">只作用于朗读。</p>
+          <p class="text-[14px] text-[var(--ok-text-primary)]">{{ t('tts.speedTitle') }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-3">
           <Slider
@@ -182,7 +180,7 @@
             :max="2"
             :step="0.05"
             class="w-40"
-            :aria-label="`朗读语速 ${speedDraft.toFixed(2)} 倍`"
+            :aria-label="t('tts.speedAria', { speed: speedDraft.toFixed(2) })"
             @update:model-value="(v) => onSpeedInput(v?.[0] ?? speedDraft)"
           />
           <span class="w-12 text-right text-xs tabular-nums text-[var(--ok-text-muted)]">
@@ -193,12 +191,12 @@
 
       <div class="flex items-center justify-between gap-6 py-3">
         <div class="min-w-0">
-          <p class="text-[14px] text-[var(--ok-text-primary)]">合成缓存</p>
-          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">按引擎 / 声音 / 语速缓存朗读音频。</p>
+          <p class="text-[14px] text-[var(--ok-text-primary)]">{{ t('tts.cacheTitle') }}</p>
+          <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ t('tts.cacheDesc') }}</p>
         </div>
         <div class="flex shrink-0 items-center gap-2">
           <span v-if="cacheClearedCount !== null" class="text-xs text-[var(--ok-text-muted)] tabular-nums">
-            已清空 {{ cacheClearedCount }} 个
+            {{ t('tts.cacheClearedCount', { count: cacheClearedCount }) }}
           </span>
           <button
             class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
@@ -206,7 +204,7 @@
             @click="clearCache"
           >
             <Trash2 class="size-3.5" aria-hidden="true" />
-            清空缓存
+            {{ t('tts.clearCacheButton') }}
           </button>
         </div>
       </div>
@@ -216,6 +214,7 @@
 
 <script setup lang="ts">
 import { computed, onActivated, onUnmounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { GitBranch, Globe, LoaderCircle, RefreshCw, Trash2 } from '@lucide/vue';
 
 import {
@@ -231,6 +230,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Slider } from './ui/slider';
 import { ttsEngineLabel, useTtsEngine } from '../composables/useTtsEngine.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
+import { languageLabel } from '../utils/displayLabels.js';
 
 /**
  * 设置页「语音合成」section 的内容面板。
@@ -253,9 +253,10 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const { t } = useI18n();
+
 const activeLanguage = ref<TtsLanguage>('ja');
-const LANGUAGE_LABELS: Record<TtsLanguage, string> = { ja: '日语', en: '英语', zh: '中文', ko: '韩语' };
-const LANGUAGE_OPTIONS = TTS_LANGUAGES.map((value) => ({ value, label: LANGUAGE_LABELS[value] }));
+const languageOptions = computed(() => TTS_LANGUAGES.map((value) => ({ value, label: languageLabel(value) })));
 const currentLanguageSettings = computed(() => props.settings.languages[activeLanguage.value]);
 
 const {
@@ -305,7 +306,7 @@ const engineRows = computed(() =>
       label: summary?.label ?? ttsEngineLabel(id, activeLanguage.value),
       active,
       online,
-      stateLabel: online ? '已连接' : '未连接'
+      stateLabel: online ? t('tts.connected') : t('tts.disconnected')
     };
   })
 );
@@ -318,7 +319,7 @@ const activeRow = computed(
       label: ttsEngineLabel(currentLanguageSettings.value.engineId, activeLanguage.value),
       active: true,
       online: false,
-      stateLabel: '未连接'
+      stateLabel: t('tts.disconnected')
     }
 );
 
@@ -357,7 +358,7 @@ const portError = ref('');
 const onDetect = async (): Promise<void> => {
   const port = Number(portDraft.value.trim());
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    portError.value = '端口需为 1–65535 的整数';
+    portError.value = t('tts.portError');
     return;
   }
   portError.value = '';
@@ -432,28 +433,23 @@ const effectiveVoiceId = computed(() => {
 /** 触发框占位：离线与「已连接但没取到声音」是两种不同的空，不能共用一句。 */
 const voiceSelectPlaceholder = computed(() => {
   if (!activeRow.value.online) {
-    return '未连接引擎';
+    return t('tts.voiceOfflinePlaceholder');
   }
-  return engineVoices.value.length === 0 ? '暂无声音' : '选择声音';
+  return engineVoices.value.length === 0 ? t('tts.voiceEmptyPlaceholder') : t('tts.voiceSelectPlaceholder');
 });
 
 const voiceHint = computed(() => {
   const engineId = currentEngineId.value;
+  const language = languageLabel(activeLanguage.value);
   if (!activeRow.value.online) {
-    return engineId === 'edge'
-      ? activeLanguage.value === 'en'
-        ? '连接后可选择英语在线声音。'
-        : '连接后可选择日语在线声音。'
-      : '连接后可选择全部「角色 · 风格」。';
+    return engineId === 'edge' ? t('tts.hintOfflineEdge', { language }) : t('tts.hintOfflineVoicevox');
   }
   if (engineVoices.value.length === 0) {
-    return engineId === 'edge'
-      ? '这次没有取到在线声音；重新进入设置页会再次获取。'
-      : '引擎已连接，但没有可用声音；请在 VOICEVOX 中确认已安装角色模型。';
+    return engineId === 'edge' ? t('tts.hintEmptyEdge') : t('tts.hintEmptyVoicevox');
   }
   return engineId === 'edge'
-    ? `共 ${engineVoices.value.length} 个${activeLanguage.value === 'en' ? '英语' : '日语'}在线声音。`
-    : `共 ${engineVoices.value.length} 个声音，按角色分组。`;
+    ? t('tts.hintCountEdge', { count: engineVoices.value.length, language })
+    : t('tts.hintCountVoicevox', { count: engineVoices.value.length });
 });
 
 const onVoiceChange = (value: unknown) => {

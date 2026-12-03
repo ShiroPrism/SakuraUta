@@ -3,7 +3,7 @@
     class="flex items-center justify-between gap-4 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-5 py-3.5"
   >
     <div class="min-w-0">
-      <p class="text-[14px] font-medium text-[var(--ok-text-primary)]">库索引</p>
+      <p class="text-[14px] font-medium text-[var(--ok-text-primary)]">{{ t('common.librarySave.title') }}</p>
       <p class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]" :title="statusText">
         {{ statusText }}
       </p>
@@ -26,6 +26,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { RefreshCw, Save } from '@lucide/vue';
 
 import { Button } from './ui/button';
@@ -44,16 +45,17 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const statusText = computed(() => resolveLibrarySaveStatus(props));
 
 const buttonLabel = computed(() => {
   if (props.isRebuilding) {
-    return '重建中…';
+    return t('common.librarySave.buttonRebuilding');
   }
   if (props.isApplying) {
-    return '保存中…';
+    return t('common.librarySave.buttonApplying');
   }
-  return '保存并索引';
+  return t('common.librarySave.buttonSave');
 });
 </script>

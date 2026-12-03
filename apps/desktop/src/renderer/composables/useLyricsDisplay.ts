@@ -1,4 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, type Ref } from 'vue';
+import { t } from '../i18n/index.js';
 
 interface UseLyricsDisplayOptions {
   lyricsContainer: Ref<HTMLDivElement | null>;
@@ -58,7 +59,7 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
   const lyricClickOffsetDisplay = computed(() => {
     const value = lyricClickOffset.value;
     const prefix = value > 0 ? '+' : '';
-    return `${prefix}${value.toFixed(1)}s`;
+    return t('lyrics.display.clickOffsetSeconds', { value: `${prefix}${value.toFixed(1)}` });
   });
 
   const closeLyricsContextMenu = () => {

@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { i18n } from '../src/renderer/i18n/index.ts';
 import { formatPosLabel, isDisplayableToken, showBaseForm } from '../src/renderer/utils/tokenDisplay.ts';
 
 const token = (surface, base, pos) => ({ surface, base, pos });
@@ -43,15 +44,30 @@ test('showBaseForm：韩语原型与缩略代词可见，虚词与同形词不�
   assert.equal(showBaseForm({ surface: '은', base: '은', pos: 'JX', lang: 'ko' }), false);
 });
 
-test('formatPosLabel：中韩返回简短中文词性标签，日英保持原始标签', () => {
-  assert.equal(formatPosLabel('n', 'zh'), '名词');
-  assert.equal(formatPosLabel('nr', 'zh'), '人名');
-  assert.equal(formatPosLabel('v', 'zh'), '动词');
-  assert.equal(formatPosLabel('uj', 'zh'), '助词');
-  assert.equal(formatPosLabel('NNG', 'ko'), '名词');
-  assert.equal(formatPosLabel('VV+EC', 'ko'), '动词');
-  assert.equal(formatPosLabel('NP+JKO', 'ko'), '代词');
-  assert.equal(formatPosLabel('EF', 'ko'), '终结词尾');
-  assert.equal(formatPosLabel('名詞-一般', 'ja'), '名詞-一般');
-  assert.equal(formatPosLabel('VERB', 'en'), 'VERB');
+test('formatPosLabel：四语学习面短词性标签随 UI locale 本地化', () => {
+  const prevLocale = i18n.global.locale.value;
+  try {
+    i18n.global.locale.value = 'zh-CN';
+    assert.equal(formatPosLabel('n', 'zh'), '名词');
+    assert.equal(formatPosLabel('nr', 'zh'), '人名');
+    assert.equal(formatPosLabel('v', 'zh'), '动词');
+    assert.equal(formatPosLabel('uj', 'zh'), '助词');
+    assert.equal(formatPosLabel('NNG', 'ko'), '名词');
+    assert.equal(formatPosLabel('VV+EC', 'ko'), '动词');
+    assert.equal(formatPosLabel('NP+JKO', 'ko'), '代词');
+    assert.equal(formatPosLabel('EF', 'ko'), '终结词尾');
+    assert.equal(formatPosLabel('名詞-一般', 'ja'), '名詞');
+    assert.equal(formatPosLabel('VERB', 'en'), '动词');
+
+    i18n.global.locale.value = 'en';
+    assert.equal(formatPosLabel('n', 'zh'), 'N');
+    assert.equal(formatPosLabel('nr', 'zh'), 'Person');
+    assert.equal(formatPosLabel('NNG', 'ko'), 'N');
+    assert.equal(formatPosLabel('VV+EC', 'ko'), 'V');
+    assert.equal(formatPosLabel('EF', 'ko'), 'Final E');
+    assert.equal(formatPosLabel('名詞-一般', 'ja'), 'N');
+    assert.equal(formatPosLabel('VERB', 'en'), 'V');
+  } finally {
+    i18n.global.locale.value = prevLocale;
+  }
 });

@@ -16,37 +16,39 @@
           </span>
         </div>
         <DialogDescription class="text-xs text-[var(--ok-text-muted)]">
-          选择歌词行作为例句，将制入 Anki 卡片
+          {{ t('anki.card.subtitle') }}
         </DialogDescription>
       </DialogHeader>
 
       <!-- Quick range selector -->
       <div class="flex items-center gap-2 border-b border-[var(--ok-divider)] px-6 py-2.5">
-        <span class="text-xs text-[var(--ok-text-muted)]">快速选中命中行的</span>
+        <span class="text-xs text-[var(--ok-text-muted)]">{{ t('anki.card.quickSelectPrefix') }}</span>
         <button
           v-for="range in [1, 2, 3]"
           :key="range"
           class="cursor-pointer rounded-full border border-[var(--ok-border)] px-3 py-0.5 text-xs text-[var(--ok-text-secondary)] transition hover:border-[var(--ok-brand-text)] hover:text-[var(--ok-text-primary)]"
           @click="selectRange(range)"
         >
-          ±{{ range }} 行
+          {{ t('anki.card.rangeChip', { range }) }}
         </button>
         <span class="ml-auto text-xs tabular-nums text-[var(--ok-text-muted)]">
-          已选 {{ selectedLines.length }} 行
+          {{ t('anki.card.selectedCount', { count: selectedLines.length }) }}
         </span>
         <button
           class="cursor-pointer text-xs text-[var(--ok-text-muted)] transition hover:text-[var(--ok-text-secondary)]"
           @click="clearSelection"
         >
-          清除
+          {{ t('anki.card.clearSelection') }}
         </button>
       </div>
 
       <!-- Lyric list -->
       <div ref="lyricListRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div v-if="isLoadingLyrics" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">加载歌词中...</div>
+        <div v-if="isLoadingLyrics" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
+          {{ t('anki.card.loadingLyrics') }}
+        </div>
         <div v-else-if="displayLines.length === 0" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
-          该歌曲暂无歌词数据
+          {{ t('anki.card.emptyLyrics') }}
         </div>
         <div v-else class="space-y-1.5">
           <label
@@ -82,7 +84,7 @@
                   v-if="isHitLine(line.time)"
                   class="rounded-[4px] border border-[var(--ok-brand-muted)] px-1.5 py-0.5 text-[10px] leading-none font-medium text-[var(--ok-brand-text)]"
                 >
-                  命中
+                  {{ t('anki.card.hitBadge') }}
                 </span>
               </div>
               <div v-if="line.translationText" class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
@@ -96,14 +98,16 @@
       <!-- Footer: deck name + submit -->
       <div class="flex items-center gap-3 border-t border-[var(--ok-divider)] px-6 py-4">
         <div class="flex flex-1 flex-col gap-1">
-          <label class="text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">牌组名称</label>
+          <label class="text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">{{
+            t('anki.card.deckLabel')
+          }}</label>
           <div class="relative">
             <input
               v-model="localDeckName"
               class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1.5 pr-10 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden transition focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring placeholder:text-[var(--ok-text-muted)]"
-              placeholder="选择或输入牌组"
+              :placeholder="t('anki.card.deckPlaceholder')"
             />
-            <ClearInputButton v-if="localDeckName" label="清空牌组名称" @clear="localDeckName = ''" />
+            <ClearInputButton v-if="localDeckName" :label="t('anki.card.clearDeckAria')" @clear="localDeckName = ''" />
           </div>
         </div>
         <div class="flex flex-col items-end gap-1">
@@ -114,8 +118,8 @@
             @click="handleSubmit"
           >
             <Layers class="h-4 w-4" />
-            <span v-if="isSubmitting">制卡中...</span>
-            <span v-else>制卡</span>
+            <span v-if="isSubmitting">{{ t('anki.card.submittingButton') }}</span>
+            <span v-else>{{ t('anki.card.submitButton') }}</span>
           </button>
         </div>
       </div>
@@ -137,6 +141,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Layers } from '@lucide/vue';
 import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '../ui/dialog';
 import { ClearInputButton } from '../ui/input';
@@ -184,6 +189,8 @@ const emit = defineEmits<{
   close: [];
   submit: [payload: AnkiCardPayload];
 }>();
+
+const { t } = useI18n();
 
 const isLoadingLyrics = ref(false);
 const allLines = ref<AnkiLyricLine[]>([]);
@@ -251,7 +258,7 @@ async function loadLyrics() {
     const [payload, songLines] = await Promise.all([
       apiGet<{ entries: LyricsMetadataEntry[] }>(
         `/api/lyrics-metadata?songId=${encodeURIComponent(songId)}`,
-        '歌词加载'
+        t('anki.card.loadLyricsRequest')
       ),
       apiClient.songLines(songId)
     ]);
@@ -298,11 +305,11 @@ async function handleSubmit() {
 
   const deckName = localDeckName.value.trim() || props.ankiProfile?.defaultDeck?.trim() || '';
   if (!deckName) {
-    setFeedback('error', '请先在设置页选择目标牌组');
+    setFeedback('error', t('anki.card.missingDeck'));
     return;
   }
   if (props.ankiProfile && !props.ankiNoteType.trim()) {
-    setFeedback('error', '请先在设置页选择目标笔记类型');
+    setFeedback('error', t('anki.card.missingNoteType'));
     return;
   }
 

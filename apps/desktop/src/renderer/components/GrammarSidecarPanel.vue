@@ -8,7 +8,7 @@
       class="grid min-h-0 flex-1 place-items-center text-sm text-[var(--ok-text-secondary)]"
       role="status"
     >
-      正在读取语法分析...
+      {{ t('grammar.sidecar.loading') }}
     </div>
 
     <div
@@ -24,7 +24,7 @@
       class="mx-4 my-3 rounded-[10px] border border-[var(--ok-divider)] px-4 py-3 text-xs leading-5 text-[var(--ok-text-muted)]"
       role="status"
     >
-      播放本地 `.suta` 歌词学习包曲目后会读取语法分析。
+      {{ t('grammar.sidecar.idle') }}
     </div>
 
     <div
@@ -45,10 +45,14 @@
       </p>
       <p class="mt-1 text-xs leading-5 text-[var(--ok-text-secondary)]">{{ statusMessage.description }}</p>
       <p v-if="status === 'invalid'" class="mt-2 text-xs text-[var(--ok-text-muted)]">
-        诊断：{{ result?.status === 'invalid' ? result.message : '分析文件无效' }}
+        {{
+          t('grammar.sidecar.invalidDetail', {
+            message: result?.status === 'invalid' ? result.message : t('grammar.sidecar.invalidFallback')
+          })
+        }}
       </p>
       <p v-else-if="status === 'unmatched'" class="mt-2 text-xs text-[var(--ok-text-muted)]">
-        诊断：分析文件与当前歌词的正文行无法对应。
+        {{ t('grammar.sidecar.unmatchedDetail') }}
       </p>
     </div>
 
@@ -100,6 +104,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { GrammarSidecarResult } from '@okashi/core';
 import GrammarBlockDetailPanel from './GrammarBlockDetailPanel.vue';
 import GrammarBlockListPanel from './GrammarBlockListPanel.vue';
@@ -142,6 +147,7 @@ interface GrammarBlockListPanelExpose {
 type GrammarView = 'overview' | 'detail';
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   'detail-context-change': [context: ActiveGrammarDetailContext | null];

@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 import { resolveLibrarySaveStatus } from '../src/renderer/utils/librarySaveStatus.ts';
 
@@ -27,15 +29,17 @@ const libraryIndexer = fs.readFileSync(path.join(here, '..', 'src', 'main', 'ser
 
 test('媒体库只有一个「保存并索引」，没有第二个重建入口', () => {
   assert.equal((librarySection.match(/<LibrarySaveBar\b/g) ?? []).length, 1);
-  assert.equal((saveBar.match(/保存并索引/g) ?? []).length, 1);
+  assert.match(saveBar, /common\.librarySave\.buttonSave/);
   assert.doesNotMatch(librarySection, /保存并重建/);
   assert.doesNotMatch(librarySection, /重建整个曲库索引/);
   assert.doesNotMatch(saveBar, /保存并重建/);
-  assert.match(saveBar, /重建中/);
-  assert.match(saveStatus, /正在索引/);
-  assert.match(saveStatus, /已保存，等待当前任务结束后自动索引/);
+  assert.match(saveBar, /common\.librarySave\.buttonRebuilding/);
+  assert.match(saveStatus, /common\.librarySave\.indexingStatus/);
+  assert.match(saveStatus, /common\.librarySave\.pendingStatus/);
   assert.match(saveBar, /resolveLibrarySaveStatus/);
   assert.match(librarySection, /:index-deferred-reason="indexDeferredReason"/);
+  assert.equal(zhCN.common.librarySave.buttonSave, '保存并索引');
+  assert.equal(en.common.librarySave.buttonSave, 'Save & Index');
 });
 
 test('保存条只渲染一条状态文案，索引错误单独成行', () => {
@@ -50,24 +54,32 @@ test('索引重建收口为词典卡底部的低强调 footer 行', () => {
   assert.doesNotMatch(panel, /isMaintenanceOpen|aria-expanded|ChevronDown|tokenizer-index-maintenance/);
   assert.doesNotMatch(panel, /索引维护/);
   assert.match(panel, /border-t border-\[var\(--ok-divider\)\][^"]*pt-3/);
-  assert.match(panel, /词典切换、索引规则升级、schema 回填或索引异常修复时，可重建整个曲库索引/);
+  assert.match(panel, /t\('dictionary\.tokenizer\.footerHint'\)/);
+  assert.match(zhCN.dictionary.tokenizer.footerHint, /词典切换、索引规则升级或索引异常修复时，可重建整个曲库索引/);
   const footer = panel.slice(panel.indexOf('border-t border-[var(--ok-divider)]'));
-  assert.match(footer, /variant="secondary"[\s\S]*?重建整个曲库索引/);
+  assert.match(footer, /variant="secondary"[\s\S]*?t\('dictionary\.tokenizer\.rebuildAllButton'\)/);
   assert.doesNotMatch(footer, /variant="ghost"/);
 });
 
 test('待重建横幅拥有唯一上下文动作，footer 不重复按钮', () => {
-  assert.match(panel, /v-if="pendingSwitches\.length > 0"[\s\S]*?应用词典并重建索引[\s\S]*?<\/Button>/);
-  assert.match(panel, /v-if="pendingSwitches\.length === 0"[\s\S]*?重建整个曲库索引/);
-  assert.match(panel, /完成上方词典重建后可用/);
+  assert.match(
+    panel,
+    /v-if="pendingSwitches\.length > 0"[\s\S]*?t\('dictionary\.tokenizer\.applyAndRebuild'\)[\s\S]*?<\/Button>/
+  );
+  assert.match(panel, /v-if="pendingSwitches\.length === 0"[\s\S]*?t\('dictionary\.tokenizer\.rebuildAllButton'\)/);
+  assert.match(panel, /t\('dictionary\.tokenizer\.pendingFooterHint'\)/);
   assert.equal(
     (panel.match(/@click="isRebuildConfirmOpen = true"/g) ?? []).length,
     2,
     '横幅与 footer 各有一个条件动作，任一时刻只显示一个'
   );
-  assert.match(panel, /'应用词典并重建' : '开始重建'/);
-  assert.match(panel, /应用词典并重建索引/);
-  assert.match(panel, /重建整个曲库索引/);
+  assert.match(panel, /t\('dictionary\.tokenizer\.confirmApplyAndRebuild'\)/);
+  assert.match(panel, /t\('dictionary\.tokenizer\.confirmStartRebuild'\)/);
+  assert.equal(zhCN.dictionary.tokenizer.pendingFooterHint, '请先完成上方待生效词典重建');
+  assert.equal(zhCN.dictionary.tokenizer.applyAndRebuild, '应用词典并重建索引');
+  assert.equal(zhCN.dictionary.tokenizer.rebuildAllButton, '重建整个曲库索引');
+  assert.equal(en.dictionary.tokenizer.applyAndRebuild, 'Apply & Rebuild Index');
+  assert.equal(en.dictionary.tokenizer.rebuildAllButton, 'Rebuild Full Library Index');
   assert.match(panel, /maintenanceBusy/);
 });
 
@@ -75,9 +87,11 @@ test('旧「到音乐库 / 索引维护」提示已删除，词典切换指向�
   assert.doesNotMatch(panel, /到「音乐库」执行一次重建/);
   assert.doesNotMatch(dictionaryComposable, /「音乐库」执行一次重建/);
   assert.doesNotMatch(dictionaryComposable, /「索引维护」/);
-  assert.match(dictionaryComposable, /「应用词典并重建索引」/);
+  assert.match(dictionaryComposable, /dictionary\.tokenizer\.selectNoticeRebuild/);
+  assert.equal(zhCN.dictionary.tokenizer.selectNoticeRebuild, '已切换，重建索引后生效。');
   assert.doesNotMatch(panel, /下方「索引维护」/);
-  assert.match(panel, /应用词典并重建索引后，切换才会生效/);
+  assert.match(panel, /dictionary\.tokenizer\.pendingSwitchLine[\s\S]*?dictionary\.tokenizer\.applyAndRebuild/);
+  assert.match(zhCN.dictionary.tokenizer.pendingSwitchLine, /重建后生效。/);
 });
 
 test('设置页把索引状态与重建动作透传到词典分区', () => {
@@ -120,7 +134,8 @@ test('保存条状态优先级：重建 > 保存 > 索引 > 词典延迟 notice 
 test('索引中禁用词典选用与删除，避免绕过索引族的词典守卫', () => {
   assert.match(panel, /:disabled="maintenanceBusy"/);
   assert.match(panel, /item\.downloading \|\| rebuilding \|\| isRebuilding \|\| isIndexing/);
-  assert.match(panel, /正在索引，词典切换、删除与重建将在完成后恢复/);
+  assert.match(panel, /t\('dictionary\.tokenizer\.indexingBusy'\)/);
+  assert.match(zhCN.dictionary.tokenizer.indexingBusy, /正在索引，完成后可操作词典/);
 });
 
 test('词典守卫先于索引置位，重建失败不消费目录保存留下的 pending', () => {

@@ -8,7 +8,7 @@
       <button
         type="button"
         class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        :title="sidebarCollapsed ? '展开侧边栏' : '收起侧边栏'"
+        :title="sidebarCollapsed ? t('nav.expandSidebar') : t('nav.collapseSidebar')"
         @click="emit('toggle-sidebar')"
       >
         <component :is="sidebarCollapsed ? PanelLeftOpen : PanelLeftClose" :size="16" />
@@ -22,9 +22,9 @@
         v-if="isElectron"
         type="button"
         class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="全屏"
+        :aria-label="t('nav.fullscreen')"
         :aria-pressed="isFullScreen"
-        :title="isFullScreen ? '退出全屏' : '进入全屏'"
+        :title="isFullScreen ? t('nav.exitFullscreen') : t('nav.enterFullscreen')"
         @click="toggleFullscreen"
       >
         <component :is="isFullScreen ? Minimize : Maximize" :size="16" />
@@ -41,8 +41,8 @@
       <button
         type="button"
         class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="最小化"
-        title="最小化"
+        :aria-label="t('nav.minimize')"
+        :title="t('nav.minimize')"
         @click="minimize"
       >
         <Minus :size="16" />
@@ -50,9 +50,9 @@
       <button
         type="button"
         class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="最大化"
+        :aria-label="t('nav.maximize')"
         :aria-pressed="isMaximized"
-        :title="isMaximized ? '还原窗口' : '最大化'"
+        :title="isMaximized ? t('nav.restoreWindow') : t('nav.maximize')"
         @click="maximize"
       >
         <component :is="isMaximized ? Copy : Square" :size="14" />
@@ -60,8 +60,8 @@
       <button
         type="button"
         class="flex h-full w-[46px] cursor-pointer items-center justify-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-danger)] hover:text-[var(--ok-brand-foreground)] active:brightness-90 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-        aria-label="退出应用"
-        title="退出应用"
+        :aria-label="t('nav.quitApp')"
+        :title="t('nav.quitApp')"
         @click="close"
       >
         <X :size="16" />
@@ -71,8 +71,11 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { Maximize, Minimize, Minus, Square, Copy, X, PanelLeftOpen, PanelLeftClose } from '@lucide/vue';
 import { useWindowControls } from '../../composables/useWindowControls.js';
+
+const { t } = useI18n();
 
 interface Props {
   pageTitle?: string;

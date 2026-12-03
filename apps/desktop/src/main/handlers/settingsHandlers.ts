@@ -11,6 +11,7 @@ import {
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
+import { isUiLocale, type UiLocale } from '@shared/types/locale.js';
 import type { WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
 import type { LibraryApplyResult } from '../services/libraryIndexer.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
@@ -24,6 +25,7 @@ export interface RebuildProgressState {
   failedSongs: number;
   currentSongId: string;
   message: string;
+  phase?: 'preparing' | 'indexing' | 'done' | 'failed' | 'cancelled';
   completed: boolean;
   startedAt: number;
   finishedAt: number;
@@ -53,6 +55,8 @@ export interface SettingsGetContext {
   getTtsSettings: () => Promise<TtsSettings>;
   /** 外链音源偏好与在线歌单可见性（ADR-0080）；随 `/api/settings` 一并下发。 */
   getOnlineServicesSettings?: () => Promise<OnlineServicesSettings>;
+  /** 界面语言（ADR-0083）；随 `/api/settings` 一并下发。 */
+  getUiLocale?: () => Promise<UiLocale>;
   getWebDavConnections: () => Promise<WebDavConnectionView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
@@ -131,6 +135,7 @@ export async function handleSettingsGetRequest(
     const onlineServices: OnlineServicesSettings = ctx.getOnlineServicesSettings
       ? await ctx.getOnlineServicesSettings()
       : { externalAudioPreference: 'youtube', showOnlinePlaylists: false };
+    const locale: UiLocale = ctx.getUiLocale ? await ctx.getUiLocale() : 'zh-CN';
     const webdavConnections = await ctx.getWebDavConnections();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
@@ -144,6 +149,7 @@ export async function handleSettingsGetRequest(
         webdavConnections,
         tts,
         onlineServices,
+        locale,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -214,7 +220,7 @@ export async function handleSettingsLibraryRequest(
 
   if (ctx.getRebuildInProgress()) {
     res.writeHead(409);
-    res.end(JSON.stringify({ error: 'Rebuild in progress' }));
+    res.end(JSON.stringify({ error: 'Rebuild in progress', code: 'rebuild_in_progress' }));
     return true;
   }
 
@@ -239,7 +245,13 @@ export async function handleSettingsLibraryRequest(
     const validation = await validateLibraryPaths({ audioDirs, lyricsDirs, videoDirs, subtitleDirs });
     if (!validation.ok) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: validation.message }));
+      res.end(
+        JSON.stringify({
+          error: validation.message,
+          code: validation.code,
+          ...(validation.params ? { params: validation.params } : {})
+        })
+      );
       return true;
     }
 
@@ -266,7 +278,7 @@ export async function handleSettingsLibraryRequest(
   } catch (error) {
     if (error instanceof WebDavValidationError) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: error.message }));
+      res.end(JSON.stringify({ error: error.message, code: 'webdav_validation_failed' }));
       return true;
     }
     console.error('Library settings update error:', error);
@@ -289,7 +301,7 @@ export async function handleSettingsRebuildRequest(
   // 索引任务不能被 rebuild 抢占：索引族同一时刻只允许一个任务（ADR-0038 决策 5）。
   if (ctx.getRebuildInProgress() || ctx.getAutoIndexInProgress()) {
     res.writeHead(409);
-    res.end(JSON.stringify({ error: 'Index or rebuild in progress' }));
+    res.end(JSON.stringify({ error: 'Index or rebuild in progress', code: 'index_or_rebuild_in_progress' }));
     return true;
   }
 
@@ -589,6 +601,56 @@ export async function handleSettingsOnlineServicesRequest(
     console.error('Online services settings update error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新在线服务设置失败' }));
+  }
+
+  return true;
+}
+
+export interface SettingsUiContext {
+  saveUiLocale: (locale: UiLocale) => Promise<UiLocale>;
+  onLocaleChanged?: (locale: UiLocale) => void;
+}
+
+/**
+ * POST /api/settings/ui —— 界面显示语言热切换与原生壳同步（ADR-0083）。
+ */
+export async function handleSettingsUiRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: SettingsUiContext
+): Promise<boolean> {
+  if (req.url !== '/api/settings/ui' || req.method !== 'POST') {
+    return false;
+  }
+
+  try {
+    const body = await parseJsonBody(req, SETTINGS_TTS_MAX_BODY_BYTES);
+    const keys = Object.keys(body);
+    if (keys.some((key) => key !== 'locale') || !isUiLocale(body.locale)) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: "locale must be 'zh-CN' or 'en'", code: 'invalid_locale' }));
+      return true;
+    }
+
+    const locale = await ctx.saveUiLocale(body.locale);
+    ctx.onLocaleChanged?.(locale);
+
+    res.writeHead(200);
+    res.end(JSON.stringify({ success: true, locale }));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('UI settings update error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新界面语言失败' }));
   }
 
   return true;

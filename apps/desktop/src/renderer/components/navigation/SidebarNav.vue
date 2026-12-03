@@ -20,7 +20,13 @@
         :class="collapsed ? 'max-w-0 opacity-0' : 'max-w-[140px] opacity-100'"
       >
         <h1 class="whitespace-nowrap text-base font-bold" style="color: var(--ok-brand)">SakuraUta</h1>
-        <p class="whitespace-nowrap text-[10px] text-[var(--ok-text-muted)]">音乐で日本語を学ぶ</p>
+        <p
+          class="whitespace-nowrap text-[10px]"
+          :style="{ color: currentBrandSlogan.color }"
+          :title="currentBrandSlogan.character"
+        >
+          {{ currentBrandSlogan.slogan }}
+        </p>
       </div>
     </div>
 
@@ -35,14 +41,14 @@
                 : 'border-transparent text-[var(--ok-text-secondary)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)]'
             "
             :aria-current="currentView === item.id ? 'page' : undefined"
-            :title="collapsed ? item.label : undefined"
+            :title="collapsed ? t(item.labelKey) : undefined"
             @click="onSelect(item.id)"
           >
             <component :is="item.icon" :size="20" class="flex-shrink-0" />
             <span
               class="overflow-hidden whitespace-nowrap transition-[max-width,opacity] duration-[var(--ok-motion-base)] ease-[var(--ok-ease)]"
               :class="collapsed ? 'max-w-0 opacity-0' : 'max-w-[150px] opacity-100'"
-              >{{ item.label }}</span
+              >{{ t(item.labelKey) }}</span
             >
           </button>
         </li>
@@ -52,17 +58,24 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import appLogo from '../../assets/app-logo.png';
 import type { ViewId, SidebarItem } from '../../types/ui.js';
 import { SIDEBAR_WIDTH_COLLAPSED, SIDEBAR_WIDTH_EXPANDED } from '../../composables/useAppNavigation.js';
+import { STARTUP_BRAND_SLOGAN, type BrandSlogan } from '../../utils/brandSlogan.js';
+
+const { t } = useI18n();
 
 interface Props {
   items: SidebarItem[];
   currentView: ViewId;
   collapsed?: boolean;
+  brandSlogan?: BrandSlogan;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
+const currentBrandSlogan = computed(() => props.brandSlogan ?? STARTUP_BRAND_SLOGAN);
 const emit = defineEmits<{
   (e: 'select', view: ViewId): void;
 }>();

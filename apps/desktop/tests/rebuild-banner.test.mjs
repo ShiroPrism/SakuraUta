@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
@@ -38,7 +40,9 @@ test('单行结构、状态语义与失败计数 danger', () => {
   assert.match(banner, /truncate text-xs text-\[var\(--ok-text-secondary\)\]/);
   assert.match(banner, /text-\[11px\] tabular-nums/);
   assert.match(banner, /v-if="failedSongs > 0" class="text-\[var\(--ok-danger\)\]"/);
-  assert.match(banner, /索引重建中/);
+  assert.match(banner, /t\('nav\.rebuildTitle'\)/);
+  assert.equal(zhCN.nav.rebuildTitle, '索引重建中');
+  assert.equal(en.nav.rebuildTitle, 'Rebuilding Index');
 });
 
 test('DESIGN 记录 Global Task Toast 并移除 --ok-rebuild-card alias', () => {

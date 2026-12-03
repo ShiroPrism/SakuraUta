@@ -50,6 +50,7 @@ export interface RebuildProgressState {
   failedSongs: number;
   currentSongId: string;
   message: string;
+  phase?: 'preparing' | 'indexing' | 'done' | 'failed' | 'cancelled';
   completed: boolean;
   startedAt: number;
   finishedAt: number;
@@ -116,6 +117,7 @@ const rebuildProgress: RebuildProgressState = {
   failedSongs: 0,
   currentSongId: '',
   message: '',
+  phase: 'done',
   completed: true,
   startedAt: 0,
   finishedAt: 0
@@ -644,6 +646,7 @@ function applyRebuildProgress(progress: IndexTaskProgress): void {
   }
   if (typeof progress.completed === 'boolean') {
     rebuildProgress.completed = progress.completed;
+    rebuildProgress.phase = progress.completed ? 'done' : 'indexing';
   }
 }
 
@@ -661,6 +664,7 @@ async function runRebuildWithPaths(
   rebuildProgress.failedSongs = 0;
   rebuildProgress.currentSongId = '';
   rebuildProgress.message = '准备重建索引';
+  rebuildProgress.phase = 'preparing';
   rebuildProgress.completed = false;
   rebuildProgress.startedAt = Date.now();
   rebuildProgress.finishedAt = 0;
@@ -712,6 +716,7 @@ export function launchLibraryRebuildTask(
 
       rebuildSucceeded = true;
       rebuildProgress.completed = true;
+      rebuildProgress.phase = 'done';
       rebuildProgress.message = '重建完成';
       rebuildProgress.finishedAt = Date.now();
       // 曲库整体重建完成（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
@@ -730,6 +735,7 @@ export function launchLibraryRebuildTask(
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
       rebuildProgress.completed = true;
+      rebuildProgress.phase = 'failed';
       rebuildProgress.message = `重建失败：${error instanceof Error ? error.message : '未知错误'}`;
       rebuildProgress.finishedAt = Date.now();
     } finally {
@@ -924,6 +930,7 @@ export async function requestRebuild(paths: LibraryPathsInput): Promise<void> {
   rebuildProgress.failedSongs = 0;
   rebuildProgress.currentSongId = '';
   rebuildProgress.message = '准备重建索引...';
+  rebuildProgress.phase = 'preparing';
   rebuildProgress.completed = false;
   rebuildProgress.startedAt = Date.now();
   rebuildProgress.finishedAt = 0;

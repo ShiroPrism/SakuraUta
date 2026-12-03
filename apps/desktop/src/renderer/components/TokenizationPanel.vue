@@ -10,7 +10,7 @@
       <div
         ref="viewToggleRef"
         role="tablist"
-        aria-label="分词视图切换"
+        :aria-label="t('lyrics.tokenization.viewToggleAria')"
         class="relative inline-flex items-center rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-0.5"
       >
         <span
@@ -34,14 +34,14 @@
           "
           @click="requestViewMode('line')"
         >
-          单行
+          {{ t('lyrics.tokenization.lineTab') }}
         </button>
         <button
           type="button"
           role="tab"
           data-tab-key="paragraph"
           :disabled="!canSwitchToParagraph"
-          :title="!canSwitchToParagraph ? '当前歌曲暂无段落解析' : undefined"
+          :title="!canSwitchToParagraph ? t('lyrics.tokenization.paragraphUnavailableTitle') : undefined"
           :aria-selected="activeToggleMode === 'paragraph'"
           class="relative z-10 cursor-pointer rounded-md px-2.5 py-1 text-xs font-medium transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45"
           :class="
@@ -51,7 +51,7 @@
           "
           @click="requestViewMode('paragraph')"
         >
-          段落
+          {{ t('lyrics.tokenization.paragraphTab') }}
         </button>
       </div>
 
@@ -68,7 +68,7 @@
           "
           @click="toggleParagraphTranslation"
         >
-          翻译
+          {{ t('lyrics.tokenization.translationToggle') }}
         </button>
         <button
           v-if="canShowParagraphRomaji"
@@ -82,7 +82,7 @@
           "
           @click="toggleParagraphRomaji"
         >
-          罗马音
+          {{ t('lyrics.tokenization.romajiToggle') }}
         </button>
       </div>
 
@@ -100,7 +100,7 @@
           :class="showSentenceBox ? 'rotate-180' : 'rotate-0'"
           aria-hidden="true"
         />
-        {{ showSentenceBox ? '隐藏原句' : '查看原句' }}
+        {{ showSentenceBox ? t('lyrics.tokenization.hideSentence') : t('lyrics.tokenization.showSentence') }}
       </button>
     </div>
 
@@ -135,13 +135,13 @@
       >
         <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
         <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-          未安装{{ missingDictionaryLanguageLabel }}分词词典，分词 / 注音不可用；请到「设置 → 分词词典」下载。
+          {{ t('lyrics.tokenization.missingDictionary', { language: missingDictionaryLanguageLabel }) }}
         </p>
       </div>
 
       <!-- Loading state -->
       <div v-if="isLoadingTokens" class="flex flex-1 items-center justify-center text-[var(--ok-text-secondary)]">
-        <span class="text-sm">加载分词中...</span>
+        <span class="text-sm">{{ t('lyrics.tokenization.loading') }}</span>
       </div>
 
       <!-- Error state -->
@@ -251,6 +251,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ChevronDown, LoaderCircle, Square, TriangleAlert, Volume2 } from '@lucide/vue';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
@@ -264,6 +265,7 @@ import {
 } from '../utils/tokenDisplay.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
+import { languageLabel, ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
 import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { TokenizationEmptyState } from '../types/ui.js';
@@ -314,6 +316,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const viewToggleRef = ref<HTMLElement | null>(null);
 const activeToggleMode = computed(() => props.activeTabMode ?? props.viewMode);
@@ -341,15 +344,15 @@ watch(
   }
 );
 
-const TOKENIZATION_EMPTY_MESSAGES: Record<TokenizationEmptyState, string> = {
-  'no-song': '播放歌曲后显示当前歌词分词',
-  'lyrics-loading': '歌词加载中...',
-  'no-lyrics': '当前歌曲暂无歌词',
-  'waiting-line': '等待当前歌词句...',
-  'no-tokens': '当前歌词行暂无分词数据'
+const TOKENIZATION_EMPTY_KEYS: Record<TokenizationEmptyState, string> = {
+  'no-song': 'emptyNoSong',
+  'lyrics-loading': 'emptyLyricsLoading',
+  'no-lyrics': 'emptyNoLyrics',
+  'waiting-line': 'emptyWaitingLine',
+  'no-tokens': 'emptyNoTokens'
 };
 
-const emptyMessage = computed(() => TOKENIZATION_EMPTY_MESSAGES[props.emptyState]);
+const emptyMessage = computed(() => t(`lyrics.tokenization.${TOKENIZATION_EMPTY_KEYS[props.emptyState]}`));
 
 /**
  * 点词块的打开入口：补上「这首歌的哪一行」—— 词卡据此显示制卡按钮并把命中行交给 Anki。
@@ -388,15 +391,15 @@ const missingDictionaryLanguageLabel = computed(() => {
   const lang = props.lineTokens?.language;
   if (lang === 'ja') {
     const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.jaState.value.effective);
-    return current && !current.usable ? '日语' : '';
+    return current && !current.usable ? languageLabel('ja') : '';
   }
   if (lang === 'zh') {
     const current = dictionaryStatus.items.value.find((item) => item.id === dictionaryStatus.zhState.value.effective);
-    return current && !current.usable ? '中文' : '';
+    return current && !current.usable ? languageLabel('zh') : '';
   }
   if (lang === 'ko') {
     const current = dictionaryStatus.items.value.find((item) => item.language === 'ko');
-    return current && !current.usable ? '韩语' : '';
+    return current && !current.usable ? languageLabel('ko') : '';
   }
   return '';
 });
@@ -420,15 +423,15 @@ const lineSpeakDisabled = computed(
 );
 const lineSpeakTitle = computed(() => {
   if (!lineLanguage.value) {
-    return '当前语言不支持朗读';
+    return t('lyrics.tokenization.ttsUnsupportedLanguage');
   }
   if (tts.isEngineOffline(lineLanguage.value)) {
-    return 'TTS 引擎未连接，请到设置页检查';
+    return ttsDisconnectedHint();
   }
   if (isLineSpeaking.value || isLineSynthesizing.value) {
-    return '停止朗读';
+    return ttsStopLabel();
   }
-  return '朗读整句';
+  return t('lyrics.tokenization.ttsReadThisLine');
 });
 
 const onSpeakLine = (): void => {

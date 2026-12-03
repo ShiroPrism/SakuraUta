@@ -14,6 +14,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const readUtf8 = (...segments) => fs.readFileSync(path.join(here, '..', ...segments), 'utf8').replace(/\r\n/g, '\n');
@@ -62,11 +64,14 @@ test('编辑态默认紧凑，只有正在编辑的行展开并推动歌词', ()
 });
 
 test('草稿状态文案位于还原 / 保存按钮下方', () => {
-  const saveAt = barSource.indexOf("{{ isSavingTimeline ? '保存中…' : '保存更改' }}");
+  const saveAt = barSource.indexOf("isSavingTimeline ? t('lyrics.timeline.saving') : t('lyrics.timeline.saveChanges')");
   const statusAt = barSource.indexOf('timelineDraftSummary');
   assert.ok(saveAt > 0, '保存按钮应存在');
   assert.ok(statusAt > saveAt, '草稿摘要必须排在操作按钮之后');
   assert.match(barSource, /max-w-\[240px\] text-right text-\[11px\] leading-4/);
+  assert.equal(zhCN.lyrics.timeline.saving, '保存中…');
+  assert.equal(zhCN.lyrics.timeline.saveChanges, '保存更改');
+  assert.ok(en.lyrics.timeline.saving && en.lyrics.timeline.saveChanges);
 });
 
 test('选中时间轴后输入框自动聚焦，失焦后关闭', () => {
@@ -96,8 +101,16 @@ test('已修改时间轴只改字体颜色并保留 aria 线索', () => {
     panelSource,
     /border-\[var\(--ok-brand-muted\)\] bg-\[var\(--ok-brand-subtle\)\] text-\[var\(--ok-brand-text\)\]/
   );
-  assert.match(panelSource, /\$\{isEntryTimeDirty\(entry\) \? '已修改，' : ''\}编辑行时间/);
-  assert.match(panelSource, /\$\{isEntryTimeDirty\(entry\) \? '已修改，' : ''\}行时间（mm:ss\.xxx）/);
+  assert.match(
+    panelSource,
+    /t\('lyrics\.metadata\.editLineTimeAria', \{\s*prefix: isEntryTimeDirty\(entry\) \? t\('lyrics\.metadata\.modifiedPrefix'\) : ''/
+  );
+  assert.match(
+    panelSource,
+    /t\('lyrics\.metadata\.lineTimeInputAria', \{\s*prefix: isEntryTimeDirty\(entry\) \? t\('lyrics\.metadata\.modifiedPrefix'\) : ''\s*\}/
+  );
+  assert.equal(zhCN.lyrics.metadata.modifiedPrefix, '已修改，');
+  assert.ok(en.lyrics.metadata.modifiedPrefix);
   assert.doesNotMatch(panelSource, /hasLineTimeOverride/);
   assert.doesNotMatch(draftSource, /hasLineTimeOverride/);
 });

@@ -35,7 +35,7 @@
         v-if="isLoading"
         class="pointer-events-none absolute inset-0 flex items-center justify-center bg-[color-mix(in_srgb,var(--ok-base)_45%,transparent)]"
       >
-        <span class="text-xs text-[var(--ok-text-secondary)]">视频加载中...</span>
+        <span class="text-xs text-[var(--ok-text-secondary)]">{{ t('player.video.loadingVideo') }}</span>
       </div>
     </div>
 
@@ -60,11 +60,11 @@
         data-testid="video-error"
       >
         <p class="font-medium">
-          {{ videoDecodeFailed ? '该视频的编码本机无法解码' : '该视频无法播放' }}
+          {{ videoDecodeFailed ? t('player.video.decodeFailedTitle') : t('player.video.unplayableTitle') }}
         </p>
         <p class="mt-1 break-all text-xs">{{ videoError }}</p>
         <p v-if="videoDecodeFailed" class="mt-1 text-xs text-[var(--ok-text-secondary)]">
-          可换用本机能解码的版本（例如 H.264/AVC 的 .mp4），或在有 HEVC 硬解的机器上播放。
+          {{ t('player.video.decodeHint') }}
         </p>
       </div>
 
@@ -81,7 +81,7 @@
         class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]"
         data-testid="video-subtitle-loading"
       >
-        字幕加载中...
+        {{ t('player.video.loadingSubtitles') }}
       </div>
 
       <div
@@ -89,7 +89,7 @@
         class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]"
         data-testid="video-subtitle-empty"
       >
-        这个视频没有可显示的字幕行。
+        {{ t('player.video.emptySubtitles') }}
       </div>
 
       <div
@@ -140,7 +140,7 @@
         "
         @click="toggleTranslation"
       >
-        翻译
+        {{ t('player.video.translationToggle') }}
       </button>
     </div>
   </div>
@@ -159,6 +159,7 @@ import {
   type ComponentPublicInstance,
   type CSSProperties
 } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { centerRowInScroller } from '../utils/centerRowInScroller.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
@@ -203,6 +204,8 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const { t } = useI18n();
 
 const panelRootRef = ref<HTMLElement | null>(null);
 const stageRootRef = ref<HTMLElement | null>(null);

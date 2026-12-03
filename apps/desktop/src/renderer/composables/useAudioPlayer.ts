@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue';
 import type { SearchHitItem as SearchHit } from '@shared/types/search.js';
+import { t } from '../i18n/index.js';
 import { getSongAudioUrl } from '../utils/audioUrl.js';
 import { apiClient } from '../utils/apiClient.js';
 import { composeVolume, dbToLinearGain } from '../utils/volumeTrim.js';
@@ -91,7 +92,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
 
       const onError = () => {
         cleanup();
-        reject(new Error('音频加载失败'));
+        reject(new Error(t('player.playback.audioLoadFailed')));
       };
 
       const cleanup = () => {
@@ -172,7 +173,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
 
       const audio = audioPlayer.value;
       if (!audio) {
-        throw new Error('播放器初始化失败');
+        throw new Error(t('player.playback.playerInitFailed'));
       }
 
       if (shouldResetSource) {
@@ -207,7 +208,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       playingSongId.value = previousPlayingSongId;
       options.currentQueueIndex.value = previousQueueIndex;
       options.clearPlaybackTargetTrackIndex?.();
-      options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
+      options.setError(
+        t('player.playback.playFailed', {
+          detail: playError instanceof Error ? playError.message : t('tts.unknownError')
+        })
+      );
     }
   };
 
@@ -277,7 +282,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       if ((playError as { name?: string } | null | undefined)?.name === 'AbortError') {
         return;
       }
-      options.setError(`播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`);
+      options.setError(
+        t('player.playback.playFailed', {
+          detail: playError instanceof Error ? playError.message : t('tts.unknownError')
+        })
+      );
     }
   };
 

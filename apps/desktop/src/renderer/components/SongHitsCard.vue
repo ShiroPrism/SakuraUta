@@ -13,8 +13,8 @@
       <button
         v-if="onPlaySong"
         class="inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border border-[var(--ok-border)] text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
-        :aria-label="`从开头播放 ${displayTitle}`"
-        :title="`从开头播放 ${displayTitle}`"
+        :aria-label="t('search.playSongTitle', { title: displayTitle })"
+        :title="t('search.playSongTitle', { title: displayTitle })"
         @click.stop="onPlaySong(songId, mediaKind ?? 'audio')"
       >
         <Play class="h-3.5 w-3.5" />
@@ -98,11 +98,11 @@
         <button
           v-if="openAnkiModal && hit.tokens.some((token) => isFullLearningNlpLanguage(token.lang))"
           class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-border)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--ok-brand-text)_45%,transparent)] hover:bg-[var(--ok-brand-subtle)] hover:text-[var(--ok-brand-text)]"
-          title="添加到 Anki"
+          :title="t('search.addToAnki')"
           @click.stop="openAnki(hit)"
         >
           <Layers class="h-3.5 w-3.5" />
-          Anki
+          {{ t('search.ankiButton') }}
         </button>
       </div>
     </div>
@@ -112,7 +112,10 @@
 <script setup lang="ts">
 import type { ComponentPublicInstance } from 'vue';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Layers, Play, Volume2 } from '@lucide/vue';
+
+const { t } = useI18n();
 import { isFullLearningNlpLanguage, stripMediaPrefix } from '@okashi/core';
 import AudioSourceBadge from './AudioSourceBadge.vue';
 import MediaKindBadge from './MediaKindBadge.vue';

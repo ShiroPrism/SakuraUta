@@ -2,6 +2,7 @@ import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
 import type { LyricsEditTokenRef } from '@shared/types/lyrics.js';
+import { t } from '../i18n/index.js';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import { withRequestTimeout, RequestTimeoutError } from '../utils/requestTimeout.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
@@ -36,6 +37,7 @@ export interface LyricsMetadataEntry {
 export interface LyricsFileMetadata {
   songId: string;
   sourcePath: string;
+  sourcePlatform?: string;
   /** 来源是真实本地文件还是在线歌词；决定“歌词来源”是否可定位到文件管理器。 */
   sourceKind: 'local-file' | 'online';
   tags: LyricsMetadataTag[];
@@ -122,10 +124,10 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
         const payload = await withRequestTimeout(
           apiGet<LyricsFileMetadata>(
             `/api/lyrics-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
-            '加载歌词元信息'
+            t('lyrics.errors.loadMetadataRequest')
           ),
           timeoutMs,
-          '加载歌词元信息超时'
+          t('lyrics.errors.loadMetadataTimeout')
         );
         if (!isCurrentRequest()) {
           return null;
@@ -156,7 +158,9 @@ export function useLyricsMetadata(options: UseLyricsMetadataOptions) {
         errorBySongId.value = {
           ...errorBySongId.value,
           [normalizedSongId]:
-            error instanceof ApiError || !(error instanceof Error) ? '加载歌词元信息失败' : error.message
+            error instanceof ApiError || !(error instanceof Error)
+              ? t('lyrics.errors.loadMetadataFailed')
+              : error.message
         };
         return null;
       } finally {

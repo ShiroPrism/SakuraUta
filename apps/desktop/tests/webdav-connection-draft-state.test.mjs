@@ -4,6 +4,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { useSettings } from '../src/renderer/composables/useSettings.ts';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const panel = fs.readFileSync(
@@ -28,9 +30,13 @@ test('保存连接后持久化快照同步，目录草稿独立标记', () => {
     /persistedWebDavConnections\.value = replace\(persistedWebDavConnections\.value, connection\)/
   );
   assert.match(panel, /persistedConnections: WebDavConnectionView\[\]/);
-  assert.match(panel, /目录待保存/);
+  assert.match(panel, /t\('webdav\.draftBadge'\)/);
   assert.match(panel, /isRootsDraft\(connection\)/);
-  assert.match(panel, /连接单独保存；目录选择在「保存并索引」后生效/);
+  assert.match(panel, /t\('webdav\.subtitle'\)/);
+  assert.equal(zhCN.webdav.draftBadge, '目录待保存');
+  assert.equal(zhCN.webdav.subtitle, '连接单独保存；目录选择在「保存并索引」后生效。');
+  assert.ok(en.webdav.draftBadge.length > 0);
+  assert.ok(en.webdav.subtitle.length > 0);
 });
 
 test('目录浏览使用请求序号，过期响应不回写', () => {

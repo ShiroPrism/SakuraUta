@@ -24,7 +24,7 @@
 
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-[var(--ok-text-primary)]">
-            {{ isLoggedIn && status?.profile ? status.profile.nickname : '网易云账号' }}
+            {{ isLoggedIn && status?.profile ? status.profile.nickname : t('playlists.accountChip.defaultName') }}
           </p>
           <p class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]">
             <template v-if="isLoggedIn && status?.profile">
@@ -34,14 +34,14 @@
               >
                 {{ vipLabel }}
               </span>
-              <span v-else class="text-[var(--ok-text-disabled)]">未开通会员</span>
+              <span v-else class="text-[var(--ok-text-disabled)]">{{ t('playlists.accountChip.noVip') }}</span>
             </template>
             <template v-else-if="status?.status === 'stale'">
               <span class="text-[var(--ok-danger)]">
-                {{ status.detail ?? '登录态已失效，请重新登录' }}
+                {{ status.detail ?? t('playlists.accountChip.staleDetailDefault') }}
               </span>
             </template>
-            <template v-else>登录后可用自己的会员音源与个人歌单</template>
+            <template v-else>{{ t('playlists.accountChip.loggedOutHint') }}</template>
           </p>
         </div>
       </div>
@@ -50,16 +50,16 @@
         <template v-if="isLoggedIn">
           <Button variant="quiet" size="sm" :disabled="isLoadingStatus" @click="onRefreshStatus">
             <RefreshCw :class="{ 'animate-spin': isLoadingStatus }" />
-            刷新
+            {{ t('common.refresh') }}
           </Button>
           <Button variant="quiet" size="sm" :disabled="isLoggingOut" @click="onLogout">
             <LogOut />
-            退出
+            {{ t('playlists.accountChip.logout') }}
           </Button>
         </template>
         <Button v-else-if="!qr" variant="secondary" :disabled="qr !== null" @click="onStartLogin">
           <QrCode />
-          {{ status?.status === 'stale' ? '重新连接' : '连接账号' }}
+          {{ status?.status === 'stale' ? t('playlists.accountChip.reconnect') : t('playlists.accountChip.connect') }}
         </Button>
       </div>
     </div>
@@ -81,7 +81,9 @@
         ></div>
 
         <div class="flex min-w-[220px] flex-1 flex-col">
-          <p class="text-[15px] font-semibold leading-snug text-[var(--ok-text-primary)]">用网易云音乐 App 扫一扫</p>
+          <p class="text-[15px] font-semibold leading-snug text-[var(--ok-text-primary)]">
+            {{ t('playlists.accountChip.scanPrompt') }}
+          </p>
           <p
             v-if="qrStatus"
             class="mt-2 flex items-center gap-1.5 text-[13px] leading-5"
@@ -92,14 +94,12 @@
             <component :is="qrStatus.icon" class="size-3.5 shrink-0" aria-hidden="true" />
             <span>{{ qrStatus.text }}</span>
           </p>
-          <p class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">扫码成功后会自动完成登录，无需输入密码。</p>
-
           <div class="mt-auto flex flex-wrap items-center gap-2 pt-4">
             <Button v-if="qr.state === 'expired'" variant="secondary" size="sm" @click="onStartLogin">
               <RefreshCw />
-              刷新二维码
+              {{ t('playlists.accountChip.refreshQr') }}
             </Button>
-            <Button variant="secondary" size="sm" @click="onCancelLogin"> 取消 </Button>
+            <Button variant="secondary" size="sm" @click="onCancelLogin">{{ t('common.cancel') }}</Button>
           </div>
         </div>
       </div>
@@ -109,10 +109,14 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Check, Heart, LogOut, QrCode, RefreshCw, TriangleAlert, UserRound } from '@lucide/vue';
+
+const { t } = useI18n();
 import type { NeteaseAuthStatusResponse } from '@shared/types/neteaseAuth.js';
 import { Button } from './ui/button';
 import type { NeteaseAccountController, NeteaseQrSession } from '../composables/useNeteaseAccount.js';
+import { neteaseVipBadgeLabel } from '../utils/displayLabels.js';
 
 interface Props {
   account: NeteaseAccountController;
@@ -136,13 +140,7 @@ watch(avatarSrc, () => {
   avatarFailed.value = false;
 });
 
-const vipLabel = computed(() => {
-  const vipType = status.value?.profile?.vipType ?? 0;
-  if (vipType === 11) return '黑胶VIP';
-  if (vipType === 21) return '黑胶SVIP';
-  if (vipType > 0) return '会员';
-  return '';
-});
+const vipLabel = computed(() => neteaseVipBadgeLabel(status.value?.profile?.vipType));
 
 /**
  * 扫码状态的三态呈现：图标 + 文案 + 颜色三重编码（不靠颜色单独传义）。
@@ -156,20 +154,20 @@ const qrStatus = computed<{ icon: typeof QrCode; class: string; text: string } |
     return {
       icon: Check,
       class: 'text-[var(--ok-brand-text)]',
-      text: '已扫码，请在手机上确认登录'
+      text: t('playlists.accountChip.qrScanned')
     };
   }
   if (qr.value.state === 'expired') {
     return {
       icon: TriangleAlert,
       class: 'text-[var(--ok-danger)]',
-      text: '二维码已过期，请刷新后重试'
+      text: t('playlists.accountChip.qrExpired')
     };
   }
   return {
     icon: QrCode,
     class: 'text-[var(--ok-text-secondary)]',
-    text: '等待扫码…'
+    text: t('playlists.accountChip.qrWaiting')
   };
 });
 

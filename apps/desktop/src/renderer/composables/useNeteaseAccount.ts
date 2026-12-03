@@ -18,6 +18,7 @@ import type {
   NeteaseQrUiStatus
 } from '@shared/types/neteaseAuth.js';
 
+import { t } from '../i18n/index.js';
 import { API_BASE } from '../utils/apiBase.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
@@ -74,7 +75,10 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     }
     isLoadingPlaylists.value = true;
     try {
-      const payload = await apiGet<NeteaseAuthPlaylistsResponse>('/api/netease-auth/playlists', '账号歌单');
+      const payload = await apiGet<NeteaseAuthPlaylistsResponse>(
+        '/api/netease-auth/playlists',
+        t('playlists.errors.accountPlaylistsRequest')
+      );
       if (!isLoggedIn.value) {
         return;
       }
@@ -88,7 +92,7 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
       liked.value = null;
       // 未登录 / 登录失效（401）不是错误态：入口由 status 决定；其余失败显式上屏。
       if (status.value?.status === 'loggedIn') {
-        error.value = apiErrorMessage(err, '账号歌单读取失败');
+        error.value = apiErrorMessage(err, t('playlists.errors.accountPlaylistsFailed'));
       }
     } finally {
       if (isLoggedIn.value) {
@@ -106,8 +110,11 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     error.value = '';
     try {
       status.value = options.validate
-        ? await apiPost<NeteaseAuthStatusResponse>('/api/netease-auth/refresh', '登录态校验')
-        : await apiGet<NeteaseAuthStatusResponse>('/api/netease-auth/status', '账号状态');
+        ? await apiPost<NeteaseAuthStatusResponse>(
+            '/api/netease-auth/refresh',
+            t('playlists.errors.refreshAuthRequest')
+          )
+        : await apiGet<NeteaseAuthStatusResponse>('/api/netease-auth/status', t('playlists.errors.authStatusRequest'));
       if (status.value.status === 'loggedIn' && options.loadPlaylists !== false) {
         void loadPlaylists();
       } else if (status.value.status !== 'loggedIn') {
@@ -115,7 +122,7 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
         liked.value = null;
       }
     } catch (err) {
-      error.value = apiErrorMessage(err, '账号状态获取失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.authStatusFailed'));
     } finally {
       isLoadingStatus.value = false;
     }
@@ -134,7 +141,7 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     try {
       const payload = await apiGet<NeteaseAuthQrStatusResponse>(
         `/api/netease-auth/qr-status?key=${encodeURIComponent(current.key)}`,
-        '扫码状态'
+        t('playlists.errors.qrStatusRequest')
       );
       if (token !== qrToken) {
         return;
@@ -154,7 +161,7 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
         return;
       }
       // 单拍网络波动不放弃轮询（继续下一拍）；连续失败由用户取消。
-      error.value = apiErrorMessage(err, '扫码状态查询失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.qrStatusFailed'));
       scheduleQrPoll();
     }
   };
@@ -165,7 +172,7 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     stopQrPolling();
     const token = qrToken;
     try {
-      const payload = await apiPost<NeteaseAuthQrResponse>('/api/netease-auth/qr', '获取登录二维码');
+      const payload = await apiPost<NeteaseAuthQrResponse>('/api/netease-auth/qr', t('playlists.errors.qrRequest'));
       // 请求在飞时弹窗可能已关闭 / 用户已取消；迟到的二维码不得重新出现。
       if (token !== qrToken) {
         return;
@@ -173,7 +180,7 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
       qr.value = { key: payload.key, svg: payload.svg, state: 'waiting' };
       scheduleQrPoll();
     } catch (err) {
-      error.value = apiErrorMessage(err, '获取登录二维码失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.qrFailed'));
     }
   };
 
@@ -187,12 +194,12 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     isLoggingOut.value = true;
     error.value = '';
     try {
-      await apiPost('/api/netease-auth/logout', '退出登录');
+      await apiPost('/api/netease-auth/logout', t('playlists.errors.logoutRequest'));
       playlists.value = null;
       liked.value = null;
       await refreshStatus();
     } catch (err) {
-      error.value = apiErrorMessage(err, '退出登录失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.logoutFailed'));
     } finally {
       isLoggingOut.value = false;
     }
@@ -214,9 +221,11 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     error.value = '';
     try {
       if (playlist.imported && playlist.importedRowId !== undefined) {
-        await apiPost('/api/remote-playlists/sync', '同步歌单', { id: playlist.importedRowId });
+        await apiPost('/api/remote-playlists/sync', t('playlists.errors.syncShortRequest'), {
+          id: playlist.importedRowId
+        });
       } else {
-        await apiPost('/api/netease-auth/import', '导入歌单', {
+        await apiPost('/api/netease-auth/import', t('playlists.errors.importShortRequest'), {
           kind: 'playlist',
           playlistId: playlist.id,
           name: playlist.name
@@ -225,7 +234,10 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
       }
       return true;
     } catch (err) {
-      error.value = apiErrorMessage(err, playlist.imported ? '同步失败' : '导入失败');
+      error.value = apiErrorMessage(
+        err,
+        playlist.imported ? t('playlists.errors.syncFailed') : t('playlists.errors.importFailed')
+      );
       return false;
     } finally {
       importingId.value = null;
@@ -238,14 +250,19 @@ export function useNeteaseAccount(options: UseNeteaseAccountOptions = {}) {
     error.value = '';
     try {
       if (liked.value?.imported && liked.value.importedRowId !== undefined) {
-        await apiPost('/api/remote-playlists/sync', '同步歌单', { id: liked.value.importedRowId });
+        await apiPost('/api/remote-playlists/sync', t('playlists.errors.syncShortRequest'), {
+          id: liked.value.importedRowId
+        });
       } else {
-        await apiPost('/api/netease-auth/import', '导入歌单', { kind: 'liked' });
+        await apiPost('/api/netease-auth/import', t('playlists.errors.importShortRequest'), { kind: 'liked' });
         liked.value = { ...(liked.value ?? { imported: false }), imported: true };
       }
       return true;
     } catch (err) {
-      error.value = apiErrorMessage(err, liked.value?.imported ? '同步失败' : '导入失败');
+      error.value = apiErrorMessage(
+        err,
+        liked.value?.imported ? t('playlists.errors.syncFailed') : t('playlists.errors.importFailed')
+      );
       return false;
     } finally {
       importingId.value = null;

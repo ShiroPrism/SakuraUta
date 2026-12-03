@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
@@ -36,23 +38,31 @@ const toKebabCase = (value) => value.replace(/[A-Z]/g, (letter) => `-${letter.to
 
 test('设置分区顺序、名称与图标只由一份清单维护', () => {
   const ids = [...settingsSections.matchAll(/id: '([^']+)'/g)].map((match) => match[1]);
-  const labels = [...settingsSections.matchAll(/label: '([^']+)'/g)].map((match) => match[1]);
+  const labelKeys = [...settingsSections.matchAll(/labelKey: '([^']+)'/g)].map((match) => match[1]);
 
   assert.deepEqual(ids, ['library', 'dictionary', 'voice', 'anki', 'general']);
-  assert.deepEqual(labels, ['媒体库', '词典', '语音', 'Anki', '通用']);
-  for (const [id, label, icon] of [
-    ['library', '媒体库', 'LibraryBig'],
-    ['dictionary', '词典', 'BookOpenText'],
-    ['voice', '语音', 'AudioLines'],
-    ['anki', 'Anki', 'Layers'],
-    ['general', '通用', 'Settings2']
+  assert.deepEqual(labelKeys, [
+    'settings.sections.library',
+    'settings.sections.dictionary',
+    'settings.sections.voice',
+    'settings.sections.anki',
+    'settings.sections.general'
+  ]);
+  for (const [id, icon] of [
+    ['library', 'LibraryBig'],
+    ['dictionary', 'BookOpenText'],
+    ['voice', 'AudioLines'],
+    ['anki', 'Layers'],
+    ['general', 'Settings2']
   ]) {
     assert.match(
       settingsSections,
-      new RegExp(`id: '${id}', label: '${label}', icon: ${icon} \\}`),
-      `${id} 的 label 与 icon 必须和清单绑定`
+      new RegExp(`id: '${id}', labelKey: 'settings\\.sections\\.${id}', icon: ${icon} \\}`),
+      `${id} 的 labelKey 与 icon 必须和清单绑定`
     );
   }
+  assert.deepEqual(Object.values(zhCN.settings.sections), ['媒体库', '词典', '语音', 'Anki', '通用']);
+  assert.deepEqual(Object.values(en.settings.sections), ['Library', 'Dictionaries', 'Voice', 'Anki', 'General']);
 });
 
 test('SettingsView 使用 KeepAlive 与条件链懒挂载五个分区', () => {
@@ -111,13 +121,17 @@ test('滚动位置由 SettingsView 集中保存和恢复，分区外壳只提供
 
 test('右侧导航固定五项，活动态、未保存提示与折叠态可访问', () => {
   const navOpeningTag = openingTagOf(sectionNav, 'nav');
-  assert.match(navOpeningTag, /aria-label="设置分区"/);
+  assert.match(navOpeningTag, /:aria-label="t\('settings\.nav\.ariaLabel'\)"/);
   assert.match(sectionNav, /v-for="section in SETTINGS_SECTIONS"/);
   assert.match(sectionNav, /:aria-current="activeSection === section\.id \? 'true' : undefined"/);
   assert.match(sectionNav, /:aria-label="sectionAriaLabel\(section\)"/);
   assert.match(sectionNav, /:title="sectionAriaLabel\(section\)"/);
   assert.match(sectionNav, /section\.id === 'library' && libraryDirty/);
-  assert.match(sectionNav, /`\$\{section\.label\}，有未保存修改`/);
+  assert.match(sectionNav, /t\('settings\.nav\.unsavedAria', \{ label \}\)/);
+  assert.equal(zhCN.settings.nav.ariaLabel, '设置分区');
+  assert.equal(zhCN.settings.nav.unsavedAria, '{label}，有未保存修改');
+  assert.equal(en.settings.nav.ariaLabel, 'Settings sections');
+  assert.equal(en.settings.nav.unsavedAria, '{label}, unsaved changes');
   assert.match(sectionNav, /class="settings-section-nav__dot[^"]*"[\s\S]*?aria-hidden="true"/);
   assert.match(sectionNav, /width: 184px/);
   assert.match(sectionNav, /@container \(max-width: 900px\)/);
@@ -217,11 +231,17 @@ test('分区内容保持原有设置归属', () => {
   assert.match(ankiSection, /<AnkiSettingsPanel/);
   assert.match(ankiSection, /id="anki-connect-url"/);
   assert.match(generalSection, /onUpdateThemeMode/);
-  assert.match(generalSection, /搜索历史上限/);
-  assert.match(generalSection, /记录无结果的搜索/);
-  assert.match(generalSection, /label: '歌曲'/);
-  assert.match(generalSection, /label: '视频'/);
-  assert.match(generalSection, /label: '朗读'/);
+  assert.match(generalSection, /t\('settings\.general\.searchHistoryLimit'\)/);
+  assert.match(generalSection, /t\('settings\.general\.recordNoResultSearch'\)/);
+  assert.match(generalSection, /label:\s*t\('settings\.general\.volumeSongLabel'\)/);
+  assert.match(generalSection, /label:\s*t\('settings\.general\.volumeVideoLabel'\)/);
+  assert.match(generalSection, /label:\s*t\('settings\.general\.volumeTtsLabel'\)/);
+  assert.equal(zhCN.settings.general.volumeSongLabel, '歌曲');
+  assert.equal(zhCN.settings.general.volumeVideoLabel, '视频');
+  assert.equal(zhCN.settings.general.volumeTtsLabel, '朗读');
+  assert.equal(en.settings.general.volumeSongLabel, 'Songs');
+  assert.equal(en.settings.general.volumeVideoLabel, 'Videos');
+  assert.equal(en.settings.general.volumeTtsLabel, 'Read Aloud');
 
   for (const [name, source] of [
     ['词典', dictionarySection],
@@ -247,8 +267,10 @@ test('Anki 未连接时先显示状态与连接引导，目标 / 字段配置只
   assert.match(ankiSection, /role="status"/);
   assert.match(ankiSection, /v-if="!isConnected"/);
   assert.match(ankiSection, /<AnkiSettingsPanel v-else/);
-  assert.match(ankiSection, /无法连接 AnkiConnect/);
-  assert.match(ankiSection, /技术详情/);
+  assert.match(ankiSection, /t\('settings\.anki\.emptyDisconnectedTitle'\)/);
+  assert.match(ankiSection, /t\('settings\.anki\.technicalDetails'\)/);
+  assert.equal(zhCN.settings.anki.emptyDisconnectedTitle, '无法连接 AnkiConnect');
+  assert.equal(en.settings.anki.emptyDisconnectedTitle, 'Unable to connect to AnkiConnect');
   assert.match(ankiSection, /https:\/\/docs\.ankiweb\.net\//);
   assert.match(ankiSection, /https:\/\/apps\.ankiweb\.net\//);
   assert.match(ankiSection, /https:\/\/ankiweb\.net\/shared\/info\/2055492159/);
@@ -259,7 +281,9 @@ test('Anki 未连接时先显示状态与连接引导，目标 / 字段配置只
 
 test('搜索历史上限失焦自动保存，不再显示应用按钮', () => {
   assert.match(generalSection, /@blur="onApplySearchHistoryLimit"/);
-  assert.match(generalSection, /移出输入框自动保存/);
+  assert.match(generalSection, /t\('settings\.general\.searchHistoryLimitHint'\)/);
+  assert.match(zhCN.settings.general.searchHistoryLimitHint, /失焦自动保存/);
+  assert.match(en.settings.general.searchHistoryLimitHint, /blur/i);
   assert.doesNotMatch(generalSection, /@click="onApplySearchHistoryLimit"/);
   assert.doesNotMatch(generalSection, />\s*应用\s*</);
 });

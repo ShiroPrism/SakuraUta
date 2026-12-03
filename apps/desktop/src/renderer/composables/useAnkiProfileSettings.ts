@@ -14,6 +14,7 @@ import {
   type AnkiProfileRole,
   type AnkiProfileValidation
 } from '@shared/types/ankiProfile.js';
+import { t } from '../i18n/index.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 const STORAGE_KEY = 'okashi.ankiProfiles.v1';
@@ -158,7 +159,7 @@ export function draftProfileFromModel(modelName: string, fieldNames: string[], d
     schemaVersion: 1,
     kind: 'anki-note-type-profile',
     id: 'custom',
-    displayName: '自定义映射',
+    displayName: t('anki.profile.customLabel'),
     match: {
       modelName: `^${escapeRegExp(modelName)}$`,
       requiredFields: [word, sentence].filter(Boolean) as string[]
@@ -248,7 +249,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
       label: profile.displayName,
       kind: 'builtin' as const
     }));
-    return [...builtins, { id: 'custom', label: '自定义映射', kind: 'custom' as const }];
+    return [...builtins, { id: 'custom', label: t('anki.profile.customLabel'), kind: 'custom' as const }];
   });
   const decks = computed(() => catalog.value?.decks ?? []);
   const models = computed(() => catalog.value?.models.map((model) => model.name) ?? []);
@@ -300,7 +301,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
       : draftProfileFromModel(options.noteType.value.trim(), fieldNames.value, options.deckName.value);
     const next = materializeProfileTemplates(draft);
     next.id = 'custom';
-    next.displayName = '自定义映射';
+    next.displayName = t('anki.profile.customLabel');
     next.source = { ...(next.source ?? {}), generatedBy: 'manual' };
     return next;
   }
@@ -349,18 +350,22 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     const seq = ++validationSeq;
     validationError.value = '';
     try {
-      const result = await apiPost<AnkiProfileValidation>('/api/anki/profile/validate', '校验 Anki 字段映射', {
-        url: options.connectUrl.value,
-        profile,
-        modelName
-      });
+      const result = await apiPost<AnkiProfileValidation>(
+        '/api/anki/profile/validate',
+        t('anki.profile.validateRequest'),
+        {
+          url: options.connectUrl.value,
+          profile,
+          modelName
+        }
+      );
       if (seq === validationSeq) {
         validation.value = result;
       }
     } catch (error) {
       if (seq === validationSeq) {
         validation.value = null;
-        validationError.value = apiErrorMessage(error, '校验 Anki 字段映射失败');
+        validationError.value = apiErrorMessage(error, t('anki.profile.validateFailed'));
       }
     }
   }
@@ -412,25 +417,28 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
       }
       if (url) {
         try {
-          catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', '读取 Anki 目录', { url });
+          catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', t('anki.profile.catalogRequest'), { url });
           lastCatalogUrl = url;
         } catch {
           // 启动早期 / AnkiConnect 短暂忙时可能瞬时失败；重试一次再报错。
           try {
             await new Promise((resolve) => setTimeout(resolve, 350));
-            catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', '读取 Anki 目录', { url });
+            catalog.value = await apiPost<AnkiCatalog>('/api/anki/catalog', t('anki.profile.catalogRequest'), { url });
             lastCatalogUrl = url;
           } catch (error) {
             catalog.value = null;
             lastCatalogUrl = '';
-            catalogError.value = apiErrorMessage(error, '无法读取 Anki 牌组 / 笔记类型');
+            catalogError.value = apiErrorMessage(error, t('anki.profile.catalogFailed'));
           }
         }
       } else {
         catalog.value = null;
         lastCatalogUrl = '';
       }
-      builtinProfiles.value = await apiGet<AnkiNoteTypeProfile[]>('/api/anki/profiles', '读取内置 Anki 映射');
+      builtinProfiles.value = await apiGet<AnkiNoteTypeProfile[]>(
+        '/api/anki/profiles',
+        t('anki.profile.profilesRequest')
+      );
 
       // 旧 localStorage / 手填值可能指向已不存在的笔记类型：归一化到当前匹配的模型，
       // 避免 UI 把“笔记类型不在列表”误报成“字段无法读取”。
@@ -485,7 +493,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
         validationError.value = '';
       }
     } catch (error) {
-      catalogError.value = apiErrorMessage(error, '读取 Anki 信息失败');
+      catalogError.value = apiErrorMessage(error, t('anki.profile.readInfoFailed'));
     } finally {
       isLoading.value = false;
     }

@@ -113,7 +113,7 @@ async function processTrack(
       lyricState = 'ok';
     } else {
       lyricState = 'untimed';
-      reasons.push('歌词无时间轴，未收（现有歌词模型的承载形态是带时间戳的 LRC）');
+      reasons.push('歌词无时间轴，未收录');
     }
   } catch (error) {
     reasons.push(`歌词：${messageOf(error)}`);

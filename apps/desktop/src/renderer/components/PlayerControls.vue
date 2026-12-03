@@ -14,7 +14,7 @@
         class="ok-player-controls__rate-btn"
         :class="{ 'is-open': isPlaybackRatePopoverVisible }"
         type="button"
-        aria-label="播放倍速"
+        :aria-label="t('player.controls.playbackRateAria')"
         :aria-expanded="isPlaybackRatePopoverVisible"
         @mousedown.prevent
       >
@@ -32,7 +32,7 @@
                 max="2.0"
                 step="0.1"
                 :value="playbackRate"
-                aria-label="播放倍速滑杆"
+                :aria-label="t('player.controls.playbackRateSliderAria')"
                 @input="emit('playback-rate-input', $event)"
               />
             </div>
@@ -48,7 +48,8 @@
       <button
         class="ok-player-controls__icon-btn"
         type="button"
-        aria-label="上一首"
+        :aria-label="queueMode === 'hits' ? t('player.controls.prevLine') : t('player.controls.prevTrack')"
+        :title="queueMode === 'hits' ? t('player.controls.prevLine') : t('player.controls.prevTrack')"
         :disabled="!canPlayPrevious"
         @click="emit('previous')"
       >
@@ -57,7 +58,7 @@
       <button
         class="ok-player-controls__play-btn"
         type="button"
-        :aria-label="isPlaying ? '暂停' : '播放'"
+        :aria-label="isPlaying ? t('player.controls.pause') : t('player.controls.play')"
         @click="emit('toggle-play')"
       >
         <Pause v-if="isPlaying" :size="26" />
@@ -66,7 +67,8 @@
       <button
         class="ok-player-controls__icon-btn"
         type="button"
-        aria-label="下一首"
+        :aria-label="queueMode === 'hits' ? t('player.controls.nextLine') : t('player.controls.nextTrack')"
+        :title="queueMode === 'hits' ? t('player.controls.nextLine') : t('player.controls.nextTrack')"
         :disabled="!canPlayNext"
         @click="emit('next')"
       >
@@ -91,8 +93,8 @@
         class="ok-player-controls__icon-btn"
         :class="{ 'is-open': isVolumePopoverVisible }"
         type="button"
-        :aria-label="volume <= 0 ? '取消静音' : '静音'"
-        :title="volume <= 0 ? '取消静音' : '静音'"
+        :aria-label="volume <= 0 ? t('player.controls.unmute') : t('player.controls.mute')"
+        :title="volume <= 0 ? t('player.controls.unmute') : t('player.controls.mute')"
         @mousedown.prevent
         @click="toggleMute"
       >
@@ -112,7 +114,7 @@
                 max="1"
                 step="0.01"
                 :value="volume"
-                aria-label="音量滑杆"
+                :aria-label="t('player.controls.volumeSliderAria')"
                 @input="emit('volume-input', $event)"
               />
             </div>
@@ -125,7 +127,9 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from '@lucide/vue';
+import type { PlaybackQueueMode } from '@shared/types/playbackQueue.js';
 
 interface Props {
   currentPlayTimeLabel: string;
@@ -136,12 +140,16 @@ interface Props {
   playbackRateDisplay?: string;
   playbackRate?: number;
   volume: number;
+  queueMode?: PlaybackQueueMode;
 }
 
 const props = withDefaults(defineProps<Props>(), {
   playbackRateDisplay: '1.0x',
-  playbackRate: 1
+  playbackRate: 1,
+  queueMode: 'tracks'
 });
+
+const { t } = useI18n();
 
 const emit = defineEmits<{
   previous: [];

@@ -1,6 +1,7 @@
 import { getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { LineTokensResponse } from '@shared/types/tokenization.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
+import { t } from '../i18n/index.js';
 import { onCorpusChanged } from './useLibraryRevision.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
 import { apiGet } from '../utils/apiClient.js';
@@ -173,7 +174,7 @@ export function useTokenization(options: UseTokenizationOptions) {
       try {
         const data = await apiGet<LineTokensResponse>(
           `/api/line-tokens?songId=${encodeURIComponent(songId)}&time=${time}`,
-          '获取分词'
+          t('lyrics.errors.fetchLineTokensRequest')
         );
         // 版本已前进：这份响应属于旧库/旧 token，不得进缓存。
         if (requestEpoch !== cacheEpoch) {
@@ -246,12 +247,6 @@ export function useTokenization(options: UseTokenizationOptions) {
         return; // 切歌后旧歌的迟到响应不得回到当前面板
       }
       lineTokens.value = data;
-    } catch (error) {
-      if (error instanceof Error && error.name === 'AbortError') {
-        return;
-      }
-      tokensError.value = error instanceof Error ? error.message : '获取分词失败';
-      lineTokens.value = null;
     } finally {
       if (!requestController.signal.aborted && fetchAbortController === requestController) {
         isLoadingTokens.value = false;

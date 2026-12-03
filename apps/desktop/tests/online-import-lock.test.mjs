@@ -84,7 +84,7 @@ test('锁恢复：后端确实 running 时才提示，且不发 preview / start'
   assert.equal(counters.refresh, 1);
   assert.equal(counters.preview, 0, '后端在跑就不要再发预览请求');
   assert.equal(counters.start, 0);
-  assert.match(entry.requestError.value, /已有导入任务正在运行/);
+  assert.match(entry.requestError.value, /已有导入任务进行中/);
 });
 
 test('任务浮层：导入弹窗打开时只显示弹窗内进度，关闭后浮层接管', () => {

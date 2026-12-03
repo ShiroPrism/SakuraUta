@@ -7,7 +7,7 @@
         class="border-[var(--ok-border-strong)] font-normal data-[state=open]:bg-[var(--ok-surface-3)]"
         :aria-expanded="open"
         aria-haspopup="dialog"
-        :aria-label="`首字筛选：${selectedLabel}`"
+        :aria-label="t('wordStats.initialPicker.ariaPrefix', { selected: selectedLabel })"
       >
         <CaseSensitive class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
         <span class="min-w-[2.5em] text-left">{{ triggerLabel }}</span>
@@ -23,15 +23,11 @@
       <div ref="contentRef" @keydown="onKeydown">
         <div class="flex items-center justify-between gap-2 px-1">
           <p class="min-w-0 truncate text-xs font-medium text-[var(--ok-text-secondary)]">
-            按{{
-              language === 'ja'
-                ? '读音首字'
-                : language === 'zh'
-                  ? '拼音首字母'
-                  : language === 'ko'
-                    ? '韩文辅音'
-                    : '首字母'
-            }}筛选
+            {{
+              t('wordStats.initialPicker.filterByPrefix', {
+                kind: t(`wordStats.initialPicker.kinds.${language}`)
+              })
+            }}
           </p>
           <div class="flex shrink-0 items-center gap-1">
             <button
@@ -44,7 +40,7 @@
               :aria-pressed="modelValue === null"
               @click="selectOption(null)"
             >
-              全部
+              {{ t('wordStats.initialPicker.all') }}
             </button>
             <button
               v-if="language !== 'en'"
@@ -57,7 +53,7 @@
               :aria-pressed="modelValue === WORD_STATS_OTHER_INITIAL"
               @click="selectOption(WORD_STATS_OTHER_INITIAL)"
             >
-              其他
+              {{ t('wordStats.initialPicker.other') }}
             </button>
           </div>
         </div>
@@ -66,7 +62,13 @@
           class="mt-2 grid gap-1"
           :class="language === 'ja' || language === 'ko' ? 'grid-cols-5' : 'grid-cols-6'"
           role="group"
-          :aria-label="language === 'ja' ? '五十音首字' : language === 'ko' ? '韩文基本辅音' : 'A 到 Z 首字母'"
+          :aria-label="
+            language === 'ja'
+              ? t('wordStats.initialPicker.groupAria.ja')
+              : language === 'ko'
+                ? t('wordStats.initialPicker.groupAria.ko')
+                : t('wordStats.initialPicker.groupAria.latin')
+          "
         >
           <template v-for="(row, rowIndex) in gridRows" :key="rowIndex">
             <template v-for="(value, columnIndex) in row" :key="`${rowIndex}:${columnIndex}`">
@@ -94,6 +96,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CaseSensitive, ChevronDown } from '@lucide/vue';
 import { WORD_STATS_EN_INITIALS, WORD_STATS_KO_INITIALS, WORD_STATS_OTHER_INITIAL } from '@okashi/core';
 import type { WordStatsLanguage } from '@shared/types/wordStats.js';
@@ -107,6 +110,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 const emit = defineEmits<{
   'update:modelValue': [value: string | null];
 }>();
@@ -148,16 +152,16 @@ const gridRows = computed<Array<Array<string | null>>>(() => {
 
 const triggerLabel = computed(() => {
   if (props.modelValue === null) {
-    return '首字';
+    return t('wordStats.initialPicker.triggerDefault');
   }
-  return props.modelValue === WORD_STATS_OTHER_INITIAL ? '其他' : props.modelValue;
+  return props.modelValue === WORD_STATS_OTHER_INITIAL ? t('wordStats.initialPicker.other') : props.modelValue;
 });
 
 const selectedLabel = computed(() => {
   if (props.modelValue === null) {
-    return '全部';
+    return t('wordStats.initialPicker.all');
   }
-  return props.modelValue === WORD_STATS_OTHER_INITIAL ? '其他' : props.modelValue;
+  return props.modelValue === WORD_STATS_OTHER_INITIAL ? t('wordStats.initialPicker.other') : props.modelValue;
 });
 
 const optionIndex = (value: string | null): number => flatOptions.value.indexOf(value);

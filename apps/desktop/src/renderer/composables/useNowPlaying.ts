@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
+import { t } from '../i18n/index.js';
 import { parseSongIdFallback } from '../utils/songId.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
 import { apiGet } from '../utils/apiClient.js';
@@ -34,7 +35,7 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
     try {
       const metadata = await apiGet<SongMetadata>(
         `/api/song-metadata?songId=${encodeURIComponent(normalizedSongId)}`,
-        '加载歌曲元信息'
+        t('player.playback.loadMetadataRequest')
       );
       songMetadataCache.value = {
         ...songMetadataCache.value,
@@ -62,7 +63,7 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
 
   const nowPlayingTitle = computed(() => {
     if (!options.playingSongId.value) {
-      return '未开始播放';
+      return t('player.playback.idleTitle');
     }
 
     const fallback = parseSongIdFallback(options.playingSongId.value);

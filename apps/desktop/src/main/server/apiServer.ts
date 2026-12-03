@@ -18,13 +18,16 @@ import {
   handleSettingsRebuildRequest,
   handleSettingsLibraryRequest,
   handleSettingsTtsRequest,
+  handleSettingsUiRequest,
   type SettingsGetContext,
   type SettingsOnlineServicesContext,
   type SettingsRebuildStatusContext,
   type SettingsRebuildContext,
   type SettingsLibraryContext,
-  type SettingsTtsContext
+  type SettingsTtsContext,
+  type SettingsUiContext
 } from '../handlers/settingsHandlers.js';
+import { createMenu } from '../windows/mainWindow.js';
 import {
   handleTtsCacheClearRequest,
   handleTtsEnginesRequest,
@@ -458,6 +461,7 @@ export async function startInProcessApiServer(): Promise<void> {
         })),
       getTtsSettings: () => workspaceConfig.readTtsSettings(),
       getOnlineServicesSettings: () => workspaceConfig.readOnlineServicesSettings(),
+      getUiLocale: () => workspaceConfig.readUiLocale(),
       getWebDavConnections: () => webDavConnectionService.listConnections(),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
@@ -542,6 +546,17 @@ export async function startInProcessApiServer(): Promise<void> {
     };
 
     if (await handleSettingsOnlineServicesRequest(req, res, settingsOnlineServicesCtx)) {
+      return;
+    }
+
+    const settingsUiCtx: SettingsUiContext = {
+      saveUiLocale: (locale) => workspaceConfig.writeUiLocale(locale),
+      onLocaleChanged: (locale) => {
+        createMenu(locale);
+      }
+    };
+
+    if (await handleSettingsUiRequest(req, res, settingsUiCtx)) {
       return;
     }
 

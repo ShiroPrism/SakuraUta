@@ -8,6 +8,7 @@ import * as libraryIndexer from './services/libraryIndexer.js';
 import { disposeYoutubeSandbox } from './services/youtubeSandbox.js';
 import { startInProcessApiServer } from './server/apiServer.js';
 import { createMainWindow, createMenu, getMainWindow, registerWindowControlHandlers } from './windows/mainWindow.js';
+import { mainMessages } from './i18n.js';
 
 // Test-only isolation. Agent smoke tests must not collide with a developer
 // instance's single-instance lock or write into the real userData directory.
@@ -170,13 +171,15 @@ if (!ownsSingleInstanceLock) {
 /** 只有拿到单实例锁的一方才注册任何 app / ipcMain 钩子（上面那段注释里的空集要求）。 */
 function registerMainProcess(): void {
   app.on('ready', async () => {
+    let initialLocale: Parameters<typeof createMenu>[0] = 'zh-CN';
     try {
       await bootstrapBackend();
+      initialLocale = await workspaceConfig.initOrReadUiLocale();
     } catch (error) {
       console.error('Backend bootstrap failed:', error);
     }
     createMainWindow();
-    createMenu();
+    createMenu(initialLocale);
     registerWindowControlHandlers();
 
     // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套），
@@ -234,21 +237,23 @@ function registerMainProcess(): void {
   // **全部走 HTTP**：renderer 的 `utils/apiClient.ts` 是唯一传输入口（ADR-0038 决策 3）。IPC 只保留
   // 原生面（对话框 / 窗口控制）与事件推送（`library-index-updated`）—— 见上方 onLibraryUpdated。
 
-  ipcMain.handle('pick-library-directory', () =>
-    pickPath({
-      title: '选择音乐库文件夹',
+  ipcMain.handle('pick-library-directory', () => {
+    const dialogs = mainMessages(workspaceConfig.getCachedUiLocale()).dialogs;
+    return pickPath({
+      title: dialogs.pickLibraryDirectoryTitle,
       properties: ['openDirectory']
-    })
-  );
+    });
+  });
 
-  ipcMain.handle('pick-yomitan-zip-file', () =>
-    pickPath({
-      title: '选择 Yomitan 词典压缩包',
+  ipcMain.handle('pick-yomitan-zip-file', () => {
+    const dialogs = mainMessages(workspaceConfig.getCachedUiLocale()).dialogs;
+    return pickPath({
+      title: dialogs.pickYomitanZipTitle,
       properties: ['openFile'],
       filters: [
-        { name: 'Yomitan Dictionary', extensions: ['zip'] },
-        { name: 'All Files', extensions: ['*'] }
+        { name: dialogs.yomitanZipFilterName, extensions: ['zip'] },
+        { name: dialogs.allFilesFilterName, extensions: ['*'] }
       ]
-    })
-  );
+    });
+  });
 }

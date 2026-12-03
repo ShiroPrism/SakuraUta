@@ -7,6 +7,7 @@ import {
   type TtsSpeakKind,
   type TtsStatus
 } from '@shared/types/tts.js';
+import { t } from '../i18n/index.js';
 import { API_BASE } from '../utils/apiBase.js';
 import { apiGet } from '../utils/apiClient.js';
 
@@ -530,7 +531,7 @@ const refreshEngineState = async (lang?: TtsLanguage): Promise<void> => {
   await Promise.all(
     languages.map(async (language) => {
       try {
-        const status = await apiGet<TtsStatus>(`/api/tts/status?lang=${language}`, '读取引擎状态');
+        const status = await apiGet<TtsStatus>(`/api/tts/status?lang=${language}`, t('tts.loadStatusRequest'));
         engineOfflineByLanguage.value = {
           ...engineOfflineByLanguage.value,
           [language]: status.state !== 'online'

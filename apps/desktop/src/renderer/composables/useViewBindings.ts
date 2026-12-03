@@ -3,6 +3,7 @@ import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload } from '@shared/types/playbackQueue.js';
+import { t } from '../i18n/index.js';
 import type { ThemeMode } from './useAppearance.js';
 import {
   folderQueueSource,
@@ -341,7 +342,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onCollapseAll: folders.collapseAll,
           onPlay: (payload: SongListPlayPayload) => {
             const node = folders.selectedNode.value;
-            const label = node ? node.relativePath || node.name : '未选择目录';
+            const label = node ? node.relativePath || node.name : t('library.folders.noSelection');
             return shell.playTrackQueue(buildTrackQueuePayload(payload, folderQueueSource(label)));
           },
           onRefresh: songLibrary.refreshSongs
@@ -370,7 +371,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           onClearDeleteError: playlists.clearDeleteError,
           // 行内播放：与「音乐库」「文件夹」同一条边（当前可见列表快照 + 从 0 秒整曲）。
           onPlaySong: (payload: SongListPlayPayload) => {
-            const playlistName = playlists.detail.value?.playlist.name ?? '未命名歌单';
+            const playlistName = playlists.detail.value?.playlist.name ?? t('library.queueSource.unnamedPlaylist');
             return shell.playTrackQueue(buildTrackQueuePayload(payload, onlinePlaylistQueueSource(playlistName)));
           },
           account,
@@ -532,6 +533,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           libraryNotice: settings.libraryNotice.value,
           searchHistoryLimit: search.searchHistoryLimit.value,
           recordNoResultSearchHistory: search.recordNoResultSearchHistory.value,
+          uiLocale: settings.uiLocale.value,
           themeMode: appearance.themeMode.value,
           ankiConnectUrl: settings.ankiConnectUrl.value,
           ankiProfileSettings,
@@ -552,6 +554,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           ttsTrimTruncated: trimTruncated.tts.value,
           onSaveTtsSettings: settings.saveTtsSettings,
           onSaveOnlineServicesSettings: settings.saveOnlineServicesSettings,
+          onUpdateUiLocale: settings.saveUiLocale,
           onBrowseAudioDir: settings.browseAudioDir,
           onApplyLibraryPath: settings.applyLibraryPath,
           onRebuildLibraryIndex: settings.rebuildLibraryIndex,

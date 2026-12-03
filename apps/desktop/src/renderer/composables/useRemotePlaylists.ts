@@ -1,4 +1,5 @@
 import { ref, watch, type Ref } from 'vue';
+import { t } from '../i18n/index.js';
 import { apiClient, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 import { pickPlaylistAfterDelete } from './onlinePlaylistEntry.js';
 import type { RemotePlaylistDetail, RemotePlaylistSummary } from '@shared/types/remote.js';
@@ -148,10 +149,13 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
       isLoadingList.value = true;
       error.value = '';
       try {
-        const payload = await apiGet<{ playlists?: unknown }>('/api/remote-playlists', '加载在线歌单列表');
+        const payload = await apiGet<{ playlists?: unknown }>(
+          '/api/remote-playlists',
+          t('playlists.errors.listRequest')
+        );
         playlists.value = Array.isArray(payload.playlists) ? (payload.playlists as RemotePlaylistSummary[]) : [];
       } catch (err) {
-        error.value = apiErrorMessage(err, '加载在线歌单列表失败');
+        error.value = apiErrorMessage(err, t('playlists.errors.listFailed'));
       } finally {
         isLoadingList.value = false;
       }
@@ -166,7 +170,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     try {
       const payload = await apiGet<RemotePlaylistDetail>(
         `/api/remote-playlists/detail?id=${encodeURIComponent(String(playlistId))}`,
-        '加载在线歌单详情'
+        t('playlists.errors.detailRequest')
       );
       if (token === detailRequestToken) {
         detail.value = payload;
@@ -174,7 +178,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     } catch (err) {
       if (token === detailRequestToken) {
         detail.value = null;
-        error.value = apiErrorMessage(err, '加载在线歌单详情失败');
+        error.value = apiErrorMessage(err, t('playlists.errors.detailFailed'));
       }
     } finally {
       if (token === detailRequestToken) {
@@ -206,7 +210,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
       try {
         await apiClient.remotePlaylistDelete(playlistId);
       } catch (err) {
-        deleteError.value = apiErrorMessage(err, '删除在线歌单失败');
+        deleteError.value = apiErrorMessage(err, t('playlists.errors.deleteFailed'));
         return false;
       }
 
@@ -251,9 +255,9 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
     }
     error.value = '';
     try {
-      await apiPost<{ started: boolean }>('/api/remote-playlists/sync', '同步在线歌单', { id });
+      await apiPost<{ started: boolean }>('/api/remote-playlists/sync', t('playlists.errors.syncRequest'), { id });
     } catch (err) {
-      error.value = apiErrorMessage(err, '同步失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.syncFailed'));
       return;
     }
 
@@ -266,7 +270,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
       try {
         const status = await apiGet<{ progress?: { state?: string; error?: string } }>(
           '/api/import/status',
-          '同步进度'
+          t('playlists.errors.syncStatusRequest')
         );
         if (token !== syncPollToken) {
           return;
@@ -278,7 +282,7 @@ export function useRemotePlaylists(options: UseRemotePlaylistsOptions) {
         isSyncing.value = false;
         // 同步失败必须显式可见（例如与索引族重写类任务互斥：索引运行中不允许起同步）。
         if (status.progress?.state === 'failed') {
-          error.value = status.progress.error || '同步失败';
+          error.value = status.progress.error || t('playlists.errors.syncFailed');
         }
         await refresh();
       } catch {

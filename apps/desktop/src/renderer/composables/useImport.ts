@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
+import { t } from '../i18n/index.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 // ── 外部歌单导入（renderer 侧）────────────────────────────────────────────────
@@ -18,17 +19,6 @@ export interface ImportCompletion {
   mode: ImportMode;
   playlist: { platform: ImportPlatformId; id: string; name: string; trackCount: number };
 }
-
-/**
- * 平台展示名。镜像 `@okashi/music-import` 的 `PLATFORM_LABELS`（该包不在 renderer 运行时依赖面，
- * 且导入它会把 `@meting/core` 拖进渲染进程）—— 这里只作展示映射，不含任何平台域名。
- */
-export const PLATFORM_LABELS: Record<ImportPlatformId, string> = {
-  netease: '网易云',
-  tencent: 'QQ音乐',
-  kuwo: '酷我',
-  kugou: '酷狗'
-};
 
 /** 预览 / 结果里的单曲（对应 design.md §2 的 `RemoteTrack` 展示子集）。 */
 export interface ImportTrack {
@@ -196,7 +186,10 @@ export function useImport(options: UseImportOptions) {
   const readStatus = async (): Promise<void> => {
     const token = pollToken;
     try {
-      const payload = await apiGet<ImportStatusResponse>('/api/import/status', '导入进度');
+      const payload = await apiGet<ImportStatusResponse>(
+        '/api/import/status',
+        t('playlists.errors.importStatusRequest')
+      );
       if (token !== pollToken) {
         return;
       }
@@ -216,7 +209,7 @@ export function useImport(options: UseImportOptions) {
       if (token !== pollToken) {
         return;
       }
-      error.value = apiErrorMessage(err, '获取导入进度失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.importStatusFailed'));
       // 单拍网络失败不得让「running」永久冻结：链若就此停掉，`status` 会一直停在 running，
       // 渲染层的「已有导入任务正在运行」守卫随后会锁死所有入口。保持重试，直到拿到终态。
       pollTimer = state.value === 'running' ? setTimeout(() => void readStatus(), POLL_ERROR_RETRY_MS) : null;
@@ -250,7 +243,10 @@ export function useImport(options: UseImportOptions) {
     stopPolling();
     const token = pollToken;
     try {
-      const payload = await apiGet<ImportStatusResponse>('/api/import/status', '导入进度');
+      const payload = await apiGet<ImportStatusResponse>(
+        '/api/import/status',
+        t('playlists.errors.importStatusRequest')
+      );
       if (token !== pollToken) {
         return null;
       }
@@ -264,7 +260,7 @@ export function useImport(options: UseImportOptions) {
       if (token !== pollToken) {
         return null;
       }
-      error.value = apiErrorMessage(err, '获取导入进度失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.importStatusFailed'));
       return null;
     }
   };
@@ -293,10 +289,12 @@ export function useImport(options: UseImportOptions) {
     status.value = null;
     completionKey = '';
     try {
-      preview.value = await apiPost<ImportPreview>('/api/import/preview', '歌单预览', { url: value });
+      preview.value = await apiPost<ImportPreview>('/api/import/preview', t('playlists.errors.previewRequest'), {
+        url: value
+      });
     } catch (err) {
       preview.value = null;
-      error.value = apiErrorMessage(err, '歌单拉取失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.previewFailed'));
     } finally {
       isLoadingPreview.value = false;
     }
@@ -313,13 +311,13 @@ export function useImport(options: UseImportOptions) {
     isStarting.value = true;
     error.value = '';
     try {
-      await apiPost<{ started: boolean; mode: ImportMode }>('/api/import/start', '开始导入', {
+      await apiPost<{ started: boolean; mode: ImportMode }>('/api/import/start', t('playlists.errors.startRequest'), {
         mode: mode.value
       });
       startPolling();
       return true;
     } catch (err) {
-      error.value = apiErrorMessage(err, '无法开始导入');
+      error.value = apiErrorMessage(err, t('playlists.errors.startFailed'));
       // 后端 409 说明确有任务在跑：立刻对齐一次，避免本地状态与后端分叉后锁死入口。
       void refreshStatusNow();
       return false;
@@ -334,9 +332,9 @@ export function useImport(options: UseImportOptions) {
    */
   const cancel = async (): Promise<void> => {
     try {
-      await apiPost<{ cancelled: boolean }>('/api/import/cancel', '取消导入');
+      await apiPost<{ cancelled: boolean }>('/api/import/cancel', t('playlists.errors.cancelRequest'));
     } catch (err) {
-      error.value = apiErrorMessage(err, '取消导入失败');
+      error.value = apiErrorMessage(err, t('playlists.errors.cancelFailed'));
     }
     startPolling();
   };

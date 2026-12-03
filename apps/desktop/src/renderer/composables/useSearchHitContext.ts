@@ -1,5 +1,6 @@
 import { computed, ref, watch, type Ref } from 'vue';
 import type { GroupedSearchResult, SearchHitItem, SearchTokenHit } from '@shared/types/search.js';
+import { t } from '../i18n/index.js';
 import {
   buildDisplayLyricLines,
   buildLinePlaybackKey,
@@ -85,7 +86,9 @@ export function useSearchHitContext(options: UseSearchHitContextOptions) {
 
     if (linesResult.status === 'rejected') {
       const reason = linesResult.reason;
-      options.setError(`加载歌词失败: ${reason instanceof Error ? reason.message : '未知错误'}`);
+      options.setError(
+        reason instanceof Error && reason.message ? reason.message : t('lyrics.errors.loadLyricsFailed')
+      );
     }
   };
 

@@ -28,7 +28,7 @@ export type TokenizationEmptyState = 'no-song' | 'lyrics-loading' | 'no-lyrics' 
 
 export interface SidebarItem {
   id: ViewId;
-  label: string;
+  labelKey: string;
   icon: LucideIcon;
 }
 

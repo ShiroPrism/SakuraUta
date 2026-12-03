@@ -4,14 +4,22 @@
       <CircleAlert :size="16" aria-hidden="true" />
       <span class="ok-error-toast__message">{{ message }}</span>
     </div>
-    <button type="button" class="ok-error-toast__close" aria-label="关闭播放错误提示" @click="emit('dismiss')">
+    <button
+      type="button"
+      class="ok-error-toast__close"
+      :aria-label="t('nav.dismissPlaybackError')"
+      @click="emit('dismiss')"
+    >
       <X :size="14" />
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { CircleAlert, X } from '@lucide/vue';
+
+const { t } = useI18n();
 
 interface Props {
   message: string;

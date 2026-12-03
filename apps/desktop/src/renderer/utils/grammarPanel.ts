@@ -13,6 +13,7 @@ import type {
   HydratedGrammarBlockV3
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
+import { t } from '../i18n/index.js';
 import {
   FALLBACK_LINE_DURATION_SEC,
   findDisplayLineIndex,
@@ -208,79 +209,79 @@ export function shouldResetGrammarTab(options: {
   return status === null || status === 'missing' || status === 'unsupported';
 }
 
-const PHRASE_KIND_LABELS: Record<GrammarPhraseKind, string> = {
-  token: '词',
-  phrase: '短语',
-  clause: '从句',
-  sentence: '句子',
-  discourse: '篇章'
+const PHRASE_KIND_KEYS: Record<GrammarPhraseKind, string> = {
+  token: 'token',
+  phrase: 'phrase',
+  clause: 'clause',
+  sentence: 'sentence',
+  discourse: 'discourse'
 };
 
-const UNCERTAINTY_KIND_LABELS: Record<GrammarUncertaintyV3['kind'], string> = {
-  ambiguity: '歧义',
-  translation: '释义',
-  syntax: '句法',
-  register: '语体',
-  cultural: '文化',
-  other: '其他'
+const UNCERTAINTY_KIND_KEYS: Record<GrammarUncertaintyV3['kind'], string> = {
+  ambiguity: 'ambiguity',
+  translation: 'translation',
+  syntax: 'syntax',
+  register: 'register',
+  cultural: 'cultural',
+  other: 'other'
 };
 
-const GRAMMAR_LABEL_TRANSLATIONS: Record<string, string> = {
-  'grammar:particle': '助词',
-  'grammar:conjugation': '活用',
-  'grammar:tense': '时态',
-  'grammar:aspect': '体',
-  'grammar:politeness': '敬语',
-  'syntax:subject': '主语',
-  'syntax:object': '宾语',
-  'syntax:modifier': '修饰',
-  'discourse:contrast': '转折',
-  'discourse:cause': '原因',
-  'discourse:memory': '回忆',
-  'register:casual': '口语',
-  'register:formal': '正式'
+const GRAMMAR_LABEL_KEYS: Record<string, string> = {
+  'grammar:particle': 'grammarParticle',
+  'grammar:conjugation': 'grammarConjugation',
+  'grammar:tense': 'grammarTense',
+  'grammar:aspect': 'grammarAspect',
+  'grammar:politeness': 'grammarPoliteness',
+  'syntax:subject': 'syntaxSubject',
+  'syntax:object': 'syntaxObject',
+  'syntax:modifier': 'syntaxModifier',
+  'discourse:contrast': 'discourseContrast',
+  'discourse:cause': 'discourseCause',
+  'discourse:memory': 'discourseMemory',
+  'register:casual': 'registerCasual',
+  'register:formal': 'registerFormal'
 };
 
-const REGISTER_LABELS: Record<string, string> = {
-  introspective: '内省',
-  reflective: '内省',
-  formal: '正式',
-  casual: '口语',
-  colloquial: '口语',
-  conversational: '口语',
-  polite: '敬体',
-  neutral: '中性',
-  literary: '书面',
-  written: '书面',
-  spoken: '口语',
-  humble: '谦逊',
-  honorific: '敬语'
+const REGISTER_KEYS: Record<string, string> = {
+  introspective: 'introspective',
+  reflective: 'introspective',
+  formal: 'formal',
+  casual: 'casual',
+  colloquial: 'casual',
+  conversational: 'casual',
+  polite: 'polite',
+  neutral: 'neutral',
+  literary: 'literary',
+  written: 'literary',
+  spoken: 'casual',
+  humble: 'humble',
+  honorific: 'honorific'
 };
 
-const ROLE_LABELS: Record<string, string> = {
-  subject: '主语',
-  object: '宾语',
-  'direct-object': '直接宾语',
-  'indirect-object': '间接宾语',
-  predicate: '谓语',
-  topic: '主题',
-  modifier: '修饰',
-  verb: '动词',
-  noun: '名词',
-  adjective: '形容词',
-  adverb: '副词',
-  particle: '助词',
-  auxiliary: '助动词',
-  complement: '补语',
-  clause: '从句',
-  phrase: '短语',
-  time: '时间',
-  place: '地点',
-  reason: '原因',
-  contrast: '转折',
-  continuation: '承接',
-  connector: '连接',
-  conjunction: '连词'
+const ROLE_KEYS: Record<string, string> = {
+  subject: 'subject',
+  object: 'object',
+  'direct-object': 'directObject',
+  'indirect-object': 'indirectObject',
+  predicate: 'predicate',
+  topic: 'topic',
+  modifier: 'modifier',
+  verb: 'verb',
+  noun: 'noun',
+  adjective: 'adjective',
+  adverb: 'adverb',
+  particle: 'particle',
+  auxiliary: 'auxiliary',
+  complement: 'complement',
+  clause: 'clause',
+  phrase: 'phrase',
+  time: 'time',
+  place: 'place',
+  reason: 'reason',
+  contrast: 'contrast',
+  continuation: 'continuation',
+  connector: 'connector',
+  conjunction: 'conjunction'
 };
 
 const CJK_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
@@ -300,11 +301,11 @@ export function presentGrammarLabel(label: GrammarLabel): GrammarLabelPresentati
   const canonical = `${label.namespace}:${label.key}`;
   const raw = suppliedDisplay || canonical;
   const key = `${label.namespace}:${label.key}`;
-  const knownText = GRAMMAR_LABEL_TRANSLATIONS[key];
-  if (knownText) {
+  const knownKey = GRAMMAR_LABEL_KEYS[key];
+  if (knownKey) {
     return {
       raw,
-      text: knownText,
+      text: t(`grammar.labels.${knownKey}`),
       reason: 'known-mapping',
       visibleInUi: true
     };
@@ -338,11 +339,13 @@ export function hasGrammarText(value: string | null | undefined): boolean {
 }
 
 export function grammarPhraseKindLabel(kind: GrammarPhraseKind): string {
-  return PHRASE_KIND_LABELS[kind] ?? kind;
+  const key = PHRASE_KIND_KEYS[kind];
+  return key ? t(`grammar.phraseKind.${key}`) : kind;
 }
 
 export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV3['kind']): string {
-  return UNCERTAINTY_KIND_LABELS[kind] ?? kind;
+  const key = UNCERTAINTY_KIND_KEYS[kind];
+  return key ? t(`grammar.uncertaintyKind.${key}`) : kind;
 }
 
 export function presentGrammarRegister(register: string | null | undefined): string | null {
@@ -350,9 +353,9 @@ export function presentGrammarRegister(register: string | null | undefined): str
   if (!trimmed) {
     return null;
   }
-  const mapped = REGISTER_LABELS[trimmed.toLowerCase()];
-  if (mapped) {
-    return mapped;
+  const key = REGISTER_KEYS[trimmed.toLowerCase()];
+  if (key) {
+    return t(`grammar.register.${key}`);
   }
   return isLearnerFacingText(trimmed) ? trimmed : null;
 }
@@ -362,9 +365,9 @@ export function grammarRoleText(role: string | null | undefined): string | null 
   if (!trimmed) {
     return null;
   }
-  const mapped = ROLE_LABELS[trimmed.toLowerCase()];
-  if (mapped) {
-    return mapped;
+  const key = ROLE_KEYS[trimmed.toLowerCase()];
+  if (key) {
+    return t(`grammar.role.${key}`);
   }
   return isLearnerFacingText(trimmed) ? trimmed : null;
 }
@@ -836,8 +839,8 @@ export function grammarSharedSpanCue(lineCount: number, otherOrdinals: readonly 
     return null;
   }
   return uniqueOrdinals.length === 1
-    ? `与第 ${uniqueOrdinals[0]} 段共用 ${lineCount} 行`
-    : `与其他 ${uniqueOrdinals.length} 段共用 ${lineCount} 行`;
+    ? t('grammar.sharedSpan.single', { ordinal: uniqueOrdinals[0], count: lineCount })
+    : t('grammar.sharedSpan.multiple', { blockCount: uniqueOrdinals.length, count: lineCount });
 }
 
 /**
@@ -902,7 +905,8 @@ export function resolvePlaybackFollowedBlockId(
  * source line; it is never a generated summary or a per-line translation.
  */
 export function grammarBlockOverviewFacts(block: GrammarBlockPresentation): GrammarBlockOverviewFacts {
-  const previewText = block.sourceLines.find((line) => line.text.trim().length > 0)?.text.trim() ?? '暂无原文';
+  const previewText =
+    block.sourceLines.find((line) => line.text.trim().length > 0)?.text.trim() ?? t('grammar.overview.noSourceText');
   return {
     previewText,
     sourceLineCount: block.sourceLines.length,
@@ -1127,26 +1131,26 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
   switch (status) {
     case 'missing':
       return {
-        title: '暂无语法分析',
-        description: '当前曲目使用普通 LRC，未包含 .suta 歌词学习包语法分析；原歌词与译文不受影响。',
+        title: t('grammar.status.missing.title'),
+        description: t('grammar.status.missing.description'),
         tone: 'quiet'
       };
     case 'unsupported':
       return {
-        title: '此条目不提供语法分析',
-        description: '段落解析仅支持本地音频曲目（.suta 歌词学习包）。',
+        title: t('grammar.status.unsupported.title'),
+        description: t('grammar.status.unsupported.description'),
         tone: 'quiet'
       };
     case 'invalid':
       return {
-        title: '语法分析暂不可用',
-        description: '学习包或内嵌语法分析的格式或引用无效；原歌词与播放不受影响。',
+        title: t('grammar.status.invalid.title'),
+        description: t('grammar.status.invalid.description'),
         tone: 'warning'
       };
     case 'unmatched':
       return {
-        title: '语法分析无法匹配当前歌词',
-        description: '学习包内的语法分析与内嵌歌词正文行无法对应；原歌词、译文与播放不受影响。',
+        title: t('grammar.status.unmatched.title'),
+        description: t('grammar.status.unmatched.description'),
         tone: 'warning'
       };
   }
@@ -1157,7 +1161,7 @@ export function grammarAlignmentMessage(alignment: GrammarAlignment): string | n
     case 'full':
       return null;
     case 'partial':
-      return '部分歌词行已修改，仅展示仍与当前歌词匹配的段落。';
+      return t('grammar.alignment.partial');
   }
 }
 

@@ -10,6 +10,7 @@ import type {
   TrackQueueEntry
 } from '@shared/types/playbackQueue.js';
 import { parseSongIdFallback } from '../utils/songId.js';
+import { t } from '../i18n/index.js';
 
 interface UsePlaybackQueueOptions {
   /** 运行时读取当前播放命中（播放器状态在本模块之后创建）。 */
@@ -240,7 +241,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
       updateHitPager(payload.page);
       return added > 0 ? firstNewIndex : null;
     } catch (error) {
-      hitQueueLoadError.value = error instanceof Error ? error.message : '加载下一页失败';
+      hitQueueLoadError.value = error instanceof Error ? error.message : t('player.playback.loadNextPageFailed');
       throw error;
     } finally {
       isLoadingNextPage.value = false;

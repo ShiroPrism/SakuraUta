@@ -3,16 +3,17 @@
     <p v-if="queueSource.label" class="mb-2 shrink-0 truncate text-xs text-[var(--ok-text-muted)]">
       {{ queueSource.label }}
       <template v-if="queueMode === 'hits' && hitQueueHasMore">
-        · 已加载 {{ queue.length }} / {{ hitQueueTotalHits }}
+        · {{ t('player.queue.loadedProgress', { loaded: queue.length, total: hitQueueTotalHits }) }}
       </template>
     </p>
 
     <div
       v-if="queue.length === 0"
-      class="flex flex-1 flex-col items-center justify-center gap-2 px-[14px] py-6 text-center text-[var(--ok-text-muted)]"
+      class="flex flex-1 flex-col items-center justify-center gap-1.5 px-[14px] py-6 text-center text-[var(--ok-text-muted)]"
     >
       <ListMusic class="h-7 w-7" aria-hidden="true" />
-      <p class="text-sm leading-6">播放队列为空：在搜索结果里点「入队播放」，或从列表点击歌曲开始播放。</p>
+      <p class="text-sm font-medium text-[var(--ok-text-secondary)]">{{ t('player.queue.emptyTitle') }}</p>
+      <p class="text-xs">{{ t('player.queue.emptyHint') }}</p>
     </div>
 
     <div
@@ -47,13 +48,13 @@
           :disabled="hitQueueIsLoading"
           @click="showMoreOrLoadMore"
         >
-          {{ hitQueueIsLoading ? '加载中…' : '显示更多' }}
+          {{ hitQueueIsLoading ? t('common.loading') : t('player.queue.showMore') }}
         </button>
         <span v-if="hasMoreHitEntries" class="text-[11px] text-[var(--ok-text-muted)]">
-          已显示 {{ visibleHitsQueue.length }} / {{ queue.length }} 条
+          {{ t('player.queue.shownProgress', { shown: visibleHitsQueue.length, total: queue.length }) }}
         </span>
         <span v-else class="text-[11px] text-[var(--ok-text-muted)]">
-          已加载 {{ queue.length }} / {{ hitQueueTotalHits }} 条
+          {{ t('player.queue.loadedProgress', { loaded: queue.length, total: hitQueueTotalHits }) }}
         </span>
         <span v-if="hitQueueLoadError" class="text-[11px] text-[var(--ok-danger)]">
           {{ hitQueueLoadError }}
@@ -68,9 +69,9 @@
         class="ml-[15px] mr-[15px] grid grid-cols-[40px_minmax(0,2.4fr)_minmax(0,1.4fr)_64px] gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
       >
         <span>#</span>
-        <span>歌曲</span>
-        <span>专辑</span>
-        <span>时长</span>
+        <span>{{ t('library.columns.title') }}</span>
+        <span>{{ t('library.columns.album') }}</span>
+        <span>{{ t('library.columns.duration') }}</span>
       </div>
 
       <div ref="containerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1" @scroll.passive="onQueueScroll">
@@ -88,8 +89,8 @@
                 :aria-current="index === currentIndex ? 'true' : undefined"
                 :aria-label="
                   index === currentIndex
-                    ? `暂停或继续播放 ${entry.title} - ${entry.artist}`
-                    : `播放 ${entry.title} - ${entry.artist}`
+                    ? t('library.rowAction.togglePlay', { title: entry.title, artist: entry.artist })
+                    : t('library.rowAction.playTrack', { title: entry.title, artist: entry.artist })
                 "
                 @click="playTrackEntry(index)"
               >
@@ -111,7 +112,7 @@
                     <img
                       v-if="!failedCoverIds.has(entry.songId)"
                       :src="getSongCoverUrl(entry.songId)"
-                      :alt="`${entry.title} cover`"
+                      :alt="entry.title"
                       class="absolute inset-0 h-full w-full object-cover"
                       loading="lazy"
                       decoding="async"
@@ -153,8 +154,8 @@
         type="button"
         class="cursor-pointer absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] shadow-[0_4px_12px_rgba(0,0,0,0.28)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-control-bg)]"
         :disabled="!canLocateCurrentTrack"
-        :aria-label="canLocateCurrentTrack ? '定位当前播放歌曲' : '当前播放歌曲不在播放队列中'"
-        :title="canLocateCurrentTrack ? '定位当前播放歌曲' : '当前播放歌曲不在播放队列中'"
+        :aria-label="canLocateCurrentTrack ? t('player.queue.locateCurrent') : t('player.queue.locateUnavailable')"
+        :title="canLocateCurrentTrack ? t('player.queue.locateCurrent') : t('player.queue.locateUnavailable')"
         @click="locateCurrentTrack"
       >
         <Crosshair class="h-4 w-4" />
@@ -165,6 +166,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, type ComponentPublicInstance } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Crosshair, ListMusic, Music, Volume2 } from '@lucide/vue';
 import type { SongAudioSourceKind } from '@okashi/core';
 import AudioSourceBadge from './AudioSourceBadge.vue';
@@ -215,6 +217,8 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const { t } = useI18n();
 
 // ── 命中队列：DOM 前缀 + 整页揭示（只服务 hits）────────────────────────────────
 // 曲目队列是本地列表的全量快照，改走下方虚拟窗口，不消费 renderLimit。

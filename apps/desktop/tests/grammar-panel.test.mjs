@@ -10,6 +10,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 import { anchorGrammarAnalysisToLrc, buildLrcContentProjection } from '@okashi/core';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
 import { computed, effectScope, ref } from 'vue';
@@ -1499,7 +1501,7 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
   );
 
   assert.equal(grammarAlignmentMessage('full'), null);
-  assert.equal(grammarAlignmentMessage('partial'), '部分歌词行已修改，仅展示仍与当前歌词匹配的段落。');
+  assert.equal(grammarAlignmentMessage('partial'), '部分歌词行已修改，仅展示仍匹配的段落');
 });
 
 test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-html / 自动外链', () => {
@@ -1532,7 +1534,9 @@ test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-
 
 test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐句与内联块组件彻底移除', () => {
   const overlaySource = readRendererSource('components', 'NowPlayingOverlay.vue');
-  assert.match(overlaySource, /label: '段落解析'/, '页签文案必须是段落解析');
+  assert.match(overlaySource, /label:\s*t\('player\.tabs\.grammar'\)/, '页签文案必须经 i18n 键维护');
+  assert.equal(zhCN.player.tabs.grammar, '段落解析', 'zh-CN 页签文案必须是段落解析');
+  assert.ok(en.player.tabs.grammar.length > 0);
   assert.doesNotMatch(overlaySource, /逐句精读|语法学习/, '旧页签文案不得残留');
 
   const grammarPanelStart = overlaySource.indexOf('<GrammarSidecarPanel');
@@ -1596,7 +1600,9 @@ test('紧凑总览：每个学习块只有一个导航按钮，不渲染 meaning
   const [listTemplate] = listSource.split('<script setup');
   assert.doesNotMatch(listSource, /metadataBlocks|data-grammar-metadata|歌曲信息/, 'v3 总览不得残留歌曲信息块');
   assert.match(listTemplate, /v-for="entry in blocks"/);
-  assert.match(listTemplate, /第 \{\{ entry\.ordinal \}\} 段/);
+  assert.match(listTemplate, /t\('grammar\.list\.ordinal', \{ ordinal: entry\.ordinal \}\)/);
+  assert.equal(zhCN.grammar.list.ordinal, '第 {ordinal} 段');
+  assert.ok(en.grammar.list.ordinal);
   assert.match(listTemplate, /overviewFacts\(entry\.block\)\.previewText/);
   assert.match(listTemplate, /blockFactLabel\(entry\)/);
   assert.match(listTemplate, /<ChevronRight/);
@@ -1612,7 +1618,7 @@ test('紧凑总览：每个学习块只有一个导航按钮，不渲染 meaning
   );
   assert.doesNotMatch(
     listTemplate,
-    /toggle-preview|听本段|aria-expanded|展开语法|收起语法|ChevronDown/,
+    /toggle-preview|listenBlock|听本段|aria-expanded|展开语法|收起语法|ChevronDown/,
     '总览不得提供试听或下拉/手风琴入口'
   );
   assert.match(listTemplate, /h-\[68px\] w-full max-w-full min-w-0/);
@@ -1624,7 +1630,7 @@ test('紧凑总览：每个学习块只有一个导航按钮，不渲染 meaning
     /<section[^>]*(?:entry\.block\.active|bg-\[var\(--ok-brand-subtle\)\])/s,
     'active 洗层不得落在包含正文的 section 上'
   );
-  assert.doesNotMatch(listSource, /听本段/, '元数据区不提供试听');
+  assert.doesNotMatch(listSource, /listenBlock|听本段/, '元数据区不提供试听');
   assert.doesNotMatch(listSource, /#[0-9a-fA-F]{3,8}\b/, '颜色必须走 --ok-* token');
   assert.doesNotMatch(listSource, /\bconfidence\b/, '总览不得泄漏置信度');
 });
@@ -1636,9 +1642,19 @@ test('块级共享提示：总览元信息与详情头各一处，语法条目�
   const [listTemplate] = listSource.split('<script setup');
   const [detailTemplate] = detailSource.split('<script setup');
 
-  assert.match(listSource, /共用 \$\{entry\.sharedSpan\.lineCount\} 行/, '总览元信息只追加共享行数');
-  assert.equal((listSource.match(/共用/g) ?? []).length, 1, '总览的共享提示只能来自块级 blockFactLabel');
-  assert.doesNotMatch(listTemplate, /共用|复用/, '总览模板不得逐项渲染复用标签');
+  assert.match(
+    listSource,
+    /t\('grammar\.list\.sharedLines', \{ count: entry\.sharedSpan\.lineCount \}\)/,
+    '总览元信息只追加共享行数'
+  );
+  assert.equal(zhCN.grammar.list.sharedLines, '共用 {count} 行');
+  assert.ok(en.grammar.list.sharedLines);
+  assert.equal(
+    (listSource.match(/grammar\.list\.sharedLines/g) ?? []).length,
+    1,
+    '总览的共享提示只能来自块级 blockFactLabel'
+  );
+  assert.doesNotMatch(listTemplate, /sharedLines|共用|复用/, '总览模板不得逐项渲染复用标签');
 
   assert.match(detailSource, /sharedSpanCue: string \| null/);
   assert.match(detailTemplate, /v-if="sharedSpanCue"/);
@@ -1647,7 +1663,7 @@ test('块级共享提示：总览元信息与详情头各一处，语法条目�
   const cueAt = detailTemplate.indexOf('data-grammar-shared-span-cue');
   assert.ok(cueAt > detailTemplate.indexOf('{{ title }}'), '共享提示必须位于详情标题之后');
   assert.ok(cueAt < detailTemplate.indexOf('ref="scrollBody"'), '共享提示必须留在固定头部而非阅读正文');
-  assert.doesNotMatch(detailTemplate, /共用|复用/, 'phrase/note/relation 不得出现逐项复用徽标');
+  assert.doesNotMatch(detailTemplate, /sharedLines|共用|复用/, 'phrase/note/relation 不得出现逐项复用徽标');
   assert.doesNotMatch(detailSource, /复用/, '详情不得引入复用徽标样式或文案');
 
   assert.match(
@@ -1663,30 +1679,42 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   const sidecarSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
   const [detailTemplate] = detailSource.split('<script setup');
 
-  assert.match(detailTemplate, /返回段落/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.backToList'\)/);
   assert.match(detailTemplate, /data-grammar-prev-block/);
   assert.match(detailTemplate, /data-grammar-next-block/);
   assert.match(detailTemplate, /v-for="line in block\.sourceLines"/);
-  assert.match(detailTemplate, /整段意思/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.meaningHeading'\)/);
   assert.match(detailTemplate, /\{\{ block\.block\.meaning \}\}/);
-  assert.match(detailTemplate, /原文/);
-  assert.match(detailTemplate, /语法结构/);
-  assert.match(detailTemplate, /语法说明/);
-  assert.match(detailTemplate, /补充信息/);
-  assert.match(detailTemplate, /isPreviewing \|\| isPreviewPending \? '停止试听' : '听本段'/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.sourceHeading'\)/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.structureHeading'\)/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.notesHeading'\)/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.contextHeading'\)/);
+  assert.match(
+    detailTemplate,
+    /isPreviewing \|\| isPreviewPending \? t\('grammar\.detail\.stopPreview'\) : t\('grammar\.detail\.listenBlock'\)/
+  );
   assert.match(detailTemplate, /:disabled="previewDisabled"/);
-  assert.match(detailTemplate, /无法试听本段：时间范围无效/);
-  assert.match(detailTemplate, /时间范围无效/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.previewDisabledAria'\)/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.invalidRange'\)/);
   assert.match(detailTemplate, /currentLineId === line\.lineId/);
-  assert.match(detailTemplate, /重叠/);
-  assert.match(detailTemplate, /试听中/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.overlap'\)/);
+  assert.match(detailTemplate, /t\('grammar\.detail\.previewing'\)/);
+  assert.equal(zhCN.grammar.detail.backToList, '返回段落');
+  assert.equal(zhCN.grammar.detail.meaningHeading, '整段意思');
+  assert.equal(zhCN.grammar.detail.sourceHeading, '原文');
+  assert.equal(zhCN.grammar.detail.structureHeading, '语法结构');
+  assert.equal(zhCN.grammar.detail.notesHeading, '语法说明');
+  assert.equal(zhCN.grammar.detail.contextHeading, '补充信息');
+  assert.equal(zhCN.grammar.detail.listenBlock, '听本段');
+  assert.equal(zhCN.grammar.detail.stopPreview, '停止试听');
+  assert.ok(en.grammar.detail.backToList && en.grammar.detail.listenBlock);
   assert.doesNotMatch(detailSource, /isLearningBlock|歌曲信息/, 'v3 详情不再包含歌曲信息分支');
   const sourceLinesStart = detailTemplate.indexOf('v-for="line in block.sourceLines"');
   const sourceLineEnd = detailTemplate.indexOf('</li>', sourceLinesStart);
   assert.ok(sourceLinesStart >= 0 && sourceLineEnd > sourceLinesStart);
   const sourceLineTemplate = detailTemplate.slice(sourceLinesStart, sourceLineEnd);
   assert.ok(
-    sourceLineTemplate.indexOf('{{ line.text }}') < sourceLineTemplate.indexOf('当前句'),
+    sourceLineTemplate.indexOf('{{ line.text }}') < sourceLineTemplate.indexOf("t('grammar.detail.currentLine')"),
     '当前句 cue 必须位于歌词文本之后，避免活动行整行右移'
   );
   const lineTagStart = detailTemplate.lastIndexOf('<li', sourceLinesStart);
@@ -1778,14 +1806,14 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   };
   const readingBodyFragments = [
     ['语法解释', 'p', '{{ phrase.phrase.explanation }}'],
-    ['释义', 'p', '释义：{{ phrase.phrase.gloss }}'],
+    ['释义', 'p', "t('grammar.detail.glossLabel', { gloss: phrase.phrase.gloss })"],
     ['备注', 'p', '{{ phrase.phrase.notes }}'],
-    ['短语替代理解', 'p', "{{ phrase.phrase.alternatives.join('；') }}"],
+    ['短语替代理解', 'p', "t('grammar.detail.alternativesLabel'"],
     ['跨行来源', 'p', '{{ sourceLine.segmentText }}'],
     ['语法说明（块级）', 'p', '{{ block.block.notes }}'],
     ['语法说明（条目）', 'p', '{{ note.explanation }}'],
     ['补充信息', 'p', '{{ uncertainty.message }}'],
-    ['替代理解', 'p', "{{ uncertainty.alternatives.join('；') }}"],
+    ['替代理解', 'p', "t('grammar.detail.uncertaintyAlternativesLabel'"],
     ['关系解释', 'p', '{{ relation.relation.explanation }}']
   ];
   for (const [label, tagName, needle] of readingBodyFragments) {
@@ -1796,13 +1824,28 @@ test('段落详情：完整原文 + 整段意思、直接语法正文与容器�
   }
   // 节标题 / 跨行来源标题 / 关系端点 / 短语角色仍是标签或辅助层，不得被一并升到 16px。
   for (const [label, tag] of [
-    ['跨行来源标题', bodyTagBefore('p', '跨行来源')],
-    ['语法说明关联结构', bodyTagBefore('p', '关联结构：{{ phraseSurface(note.scope.phraseId) }}')],
+    ['跨行来源标题', bodyTagBefore('p', "t('grammar.detail.crossLineSource')")],
+    [
+      '语法说明关联结构',
+      bodyTagBefore('p', "t('grammar.detail.relatedStructureLabel', { surface: phraseSurface(note.scope.phraseId) })")
+    ],
     ['短语角色', bodyTagBefore('span', '{{ grammarRoleText(phrase.phrase.role) }}')],
     ['关系端点', bodyTagBefore('p', '{{ relation.fromSurface }}')]
   ]) {
     assert.doesNotMatch(tag, /text-\[16px\]/, `${label}不得升到阅读正文`);
   }
+  assert.equal(zhCN.grammar.detail.glossLabel, '释义：{gloss}');
+  assert.equal(zhCN.grammar.detail.alternativesLabel, '其他可能：{items}');
+  assert.equal(zhCN.grammar.detail.uncertaintyAlternativesLabel, '替代理解：{items}');
+  assert.equal(zhCN.grammar.detail.crossLineSource, '跨行来源');
+  assert.equal(zhCN.grammar.detail.relatedStructureLabel, '关联结构：{surface}');
+  assert.ok(
+    en.grammar.detail.glossLabel &&
+      en.grammar.detail.alternativesLabel &&
+      en.grammar.detail.uncertaintyAlternativesLabel &&
+      en.grammar.detail.crossLineSource &&
+      en.grammar.detail.relatedStructureLabel
+  );
   assert.doesNotMatch(
     sourceLineTemplate,
     /font-medium|mt-1 flex min-h-5/,

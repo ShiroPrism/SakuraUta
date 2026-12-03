@@ -21,6 +21,7 @@ import {
   type WebDavConnection
 } from '@okashi/core';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
+import { isUiLocale, normalizeOsLocaleToUiLocale, type UiLocale } from '@shared/types/locale.js';
 import {
   TTS_ENGINES_BY_LANGUAGE,
   TTS_LANGUAGES,
@@ -128,6 +129,8 @@ export interface SettingsJson {
   /** 外链音源偏好与在线歌单可见性（ADR-0080）。 */
   externalAudioPreference?: ExternalAudioPreference;
   showOnlinePlaylists?: boolean;
+  /** 界面显示语言（ADR-0083）。 */
+  locale?: UiLocale;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -396,6 +399,54 @@ export async function writeOnlineServicesSettings(
   return { previous, next };
 }
 
+let cachedUiLocale: UiLocale | null = null;
+
+function resolveInitialUiLocale(settings: SettingsJson | null): UiLocale {
+  if (isUiLocale(settings?.locale)) {
+    return settings.locale;
+  }
+  return normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference());
+}
+
+export function getCachedUiLocale(): UiLocale {
+  if (!cachedUiLocale) {
+    cachedUiLocale = normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference());
+  }
+  return cachedUiLocale;
+}
+
+export async function readUiLocale(): Promise<UiLocale> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  const resolved = resolveInitialUiLocale(settings);
+  cachedUiLocale = resolved;
+  return resolved;
+}
+
+export async function initOrReadUiLocale(): Promise<UiLocale> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settings = await loadSettingsJson(root);
+  if (isUiLocale(settings?.locale)) {
+    cachedUiLocale = settings.locale;
+    return settings.locale;
+  }
+  const initial = normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference());
+  cachedUiLocale = initial;
+  try {
+    await patchSettingsJson(root, { locale: initial });
+  } catch {
+    // 只读工作区等极端场景不阻塞应用启动
+  }
+  return initial;
+}
+
+export async function writeUiLocale(locale: UiLocale): Promise<UiLocale> {
+  const root = await findWorkspaceRoot(process.cwd());
+  await patchSettingsJson(root, { locale });
+  cachedUiLocale = locale;
+  return locale;
+}
+
 /** 重建成功后回填生效值：此后查询侧与索引侧都使用新词典。 */
 export async function commitTokenizerDictionaryEffective(): Promise<void> {
   const root = await findWorkspaceRoot(process.cwd());
@@ -538,7 +589,18 @@ async function containsAudioLyricFile(directory: string): Promise<boolean> {
   return false;
 }
 
-export type LibraryPathValidation = { ok: true } | { ok: false; message: string };
+export type LibraryPathValidationCode =
+  | 'library_audio_dir_required'
+  | 'library_lyrics_dir_required'
+  | 'library_audio_path_not_absolute'
+  | 'library_lyrics_path_not_absolute'
+  | 'library_lyrics_files_missing'
+  | 'library_video_path_not_absolute'
+  | 'library_subtitle_path_not_absolute';
+
+export type LibraryPathValidation =
+  | { ok: true }
+  | { ok: false; code: LibraryPathValidationCode; message: string; params?: Record<string, string | number> };
 
 /**
  * 曲库路径校验（ADR-0038 决策 4 / 审计 A-06）。
@@ -558,21 +620,31 @@ export async function validateLibraryPaths(input: {
   const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = input;
 
   if (audioDirs.length === 0) {
-    return { ok: false, message: '至少需要一个音频文件夹' };
+    return { ok: false, code: 'library_audio_dir_required', message: '至少需要一个音频文件夹' };
   }
   if (lyricsDirs.length === 0) {
-    return { ok: false, message: '至少需要一个歌词文件夹' };
+    return { ok: false, code: 'library_lyrics_dir_required', message: '至少需要一个歌词文件夹' };
   }
 
   for (const dir of audioDirs) {
     if (!path.isAbsolute(dir)) {
-      return { ok: false, message: `音频路径必须是绝对路径: ${dir}` };
+      return {
+        ok: false,
+        code: 'library_audio_path_not_absolute',
+        message: `音频路径必须是绝对路径: ${dir}`,
+        params: { dir }
+      };
     }
     await access(dir);
   }
   for (const dir of lyricsDirs) {
     if (!path.isAbsolute(dir)) {
-      return { ok: false, message: `歌词路径必须是绝对路径: ${dir}` };
+      return {
+        ok: false,
+        code: 'library_lyrics_path_not_absolute',
+        message: `歌词路径必须是绝对路径: ${dir}`,
+        params: { dir }
+      };
     }
     await access(dir);
   }
@@ -585,14 +657,19 @@ export async function validateLibraryPaths(input: {
     }
   }
   if (!foundLrc) {
-    return { ok: false, message: '歌词目录中未检测到 .lrc 或 .suta 歌词文件' };
+    return { ok: false, code: 'library_lyrics_files_missing', message: '歌词目录中未检测到 .lrc 或 .suta 歌词文件' };
   }
 
   // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容：
   // 配了空目录是合法的（开关开启但暂时没有片子），与歌词目录的 .lrc 校验刻意不同。
   for (const dir of videoDirs) {
     if (!path.isAbsolute(dir)) {
-      return { ok: false, message: `视频路径必须是绝对路径: ${dir}` };
+      return {
+        ok: false,
+        code: 'library_video_path_not_absolute',
+        message: `视频路径必须是绝对路径: ${dir}`,
+        params: { dir }
+      };
     }
     await access(dir);
   }
@@ -600,7 +677,12 @@ export async function validateLibraryPaths(input: {
   // 字幕目录允许为空：视频功能可以先配目录、后放字幕；同目录字幕由扫描器兜底。
   for (const dir of subtitleDirs) {
     if (!path.isAbsolute(dir)) {
-      return { ok: false, message: `字幕路径必须是绝对路径: ${dir}` };
+      return {
+        ok: false,
+        code: 'library_subtitle_path_not_absolute',
+        message: `字幕路径必须是绝对路径: ${dir}`,
+        params: { dir }
+      };
     }
     await access(dir);
   }

@@ -34,7 +34,7 @@
               :style="leftTabIndicator.style.value"
             ></span>
             <button
-              v-for="tab in LEFT_TABS"
+              v-for="tab in leftTabs"
               :key="tab.id"
               :data-tab-key="tab.id"
               class="relative z-10 flex-1 cursor-pointer rounded-xl px-3 py-2 text-xs font-medium transition-colors"
@@ -258,6 +258,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
+import { useI18n } from 'vue-i18n';
 import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
 import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
@@ -289,17 +290,19 @@ interface Point {
   y: number;
 }
 
-const LEFT_TABS: { id: NowPlayingLeftTab; label: string }[] = [
-  { id: 'queue', label: '播放队列' },
-  { id: 'tokenization', label: '分词' }
-];
+const { t } = useI18n();
+
+const leftTabs = computed<{ id: NowPlayingLeftTab; label: string }[]>(() => [
+  { id: 'queue', label: t('player.tabs.queue') },
+  { id: 'tokenization', label: t('player.tabs.tokenization') }
+]);
 
 type RightPanelTab = 'timeline' | 'metadata' | 'grammar';
 
-const RIGHT_TABS: { id: RightPanelTab; label: string }[] = [
-  { id: 'timeline', label: '滚动歌词' },
-  { id: 'metadata', label: '歌词元信息' }
-];
+const baseRightTabs = computed<{ id: RightPanelTab; label: string }[]>(() => [
+  { id: 'timeline', label: t('player.tabs.timeline') },
+  { id: 'metadata', label: t('player.tabs.metadata') }
+]);
 
 interface Props {
   visible: boolean;
@@ -470,8 +473,8 @@ const lyricsPanelMode = computed<'timeline' | 'metadata'>(() =>
 const grammarEntryVisible = computed(() => isGrammarPanelEntryVisible(props.grammarResult));
 const rightTabs = computed(() =>
   grammarEntryVisible.value || rightTab.value === 'grammar'
-    ? [...RIGHT_TABS, { id: 'grammar' as const, label: '段落解析' }]
-    : RIGHT_TABS
+    ? [...baseRightTabs.value, { id: 'grammar' as const, label: t('player.tabs.grammar') }]
+    : baseRightTabs.value
 );
 
 /**

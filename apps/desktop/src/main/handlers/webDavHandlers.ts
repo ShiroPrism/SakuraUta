@@ -36,6 +36,16 @@ function statusForError(error: unknown): number {
   return 502;
 }
 
+function codeForWebDavError(error: unknown): string {
+  if (error instanceof WebDavError) {
+    if (error.code === 'auth') return 'webdav_auth_failed';
+    if (error.code === 'not_found') return 'webdav_not_found';
+    if (error.code === 'timeout') return 'webdav_timeout';
+    if (error.code === 'cancelled') return 'webdav_cancelled';
+  }
+  return 'webdav_unreachable';
+}
+
 function writeJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status).end(JSON.stringify(payload));
 }
@@ -117,11 +127,12 @@ export async function handleWebDavListRequest(
       return true;
     }
     if (error instanceof WebDavValidationError) {
-      writeJson(res, 400, { error: error.message });
+      writeJson(res, 400, { error: error.message, code: 'webdav_validation_failed' });
       return true;
     }
     writeJson(res, statusForError(error), {
-      error: error instanceof Error ? error.message : 'WebDAV list failed'
+      error: error instanceof Error ? error.message : 'WebDAV list failed',
+      code: codeForWebDavError(error)
     });
   }
   return true;
@@ -161,7 +172,7 @@ export async function handleWebDavConnectionSaveRequest(
     return false;
   }
   if (ctx.isIndexBusy()) {
-    writeJson(res, 409, { error: '索引进行中，无法保存 WebDAV 连接' });
+    writeJson(res, 409, { error: '索引进行中，无法保存 WebDAV 连接', code: 'webdav_blocked_by_index' });
     return true;
   }
   try {
@@ -183,19 +194,22 @@ export async function handleWebDavConnectionSaveRequest(
       return true;
     }
     if (error instanceof WebDavConflictError) {
-      writeJson(res, 409, { error: error.message });
+      writeJson(res, 409, { error: error.message, code: 'webdav_conflict' });
       return true;
     }
     if (error instanceof WebDavValidationError) {
-      writeJson(res, 400, { error: error.message });
+      writeJson(res, 400, { error: error.message, code: 'webdav_validation_failed' });
       return true;
     }
     if (isIndexWriteLockedError(error)) {
-      writeJson(res, 409, { error: error.message });
+      writeJson(res, 409, { error: error.message, code: 'index_write_locked' });
       return true;
     }
     console.error('WebDAV connection save error:', error);
-    writeJson(res, 500, { error: error instanceof Error ? error.message : '保存 WebDAV 连接失败' });
+    writeJson(res, 500, {
+      error: error instanceof Error ? error.message : '保存 WebDAV 连接失败',
+      code: 'webdav_unreachable'
+    });
   }
   return true;
 }
@@ -210,12 +224,12 @@ export async function handleWebDavConnectionDeleteRequest(
     return false;
   }
   if (ctx.isIndexBusy()) {
-    writeJson(res, 409, { error: '索引进行中，无法删除 WebDAV 连接' });
+    writeJson(res, 409, { error: '索引进行中，无法删除 WebDAV 连接', code: 'webdav_blocked_by_index' });
     return true;
   }
   const connectionId = url.searchParams.get('id')?.trim() ?? '';
   if (!connectionId) {
-    writeJson(res, 400, { error: 'connection id is required' });
+    writeJson(res, 400, { error: 'connection id is required', code: 'webdav_validation_failed' });
     return true;
   }
   try {
@@ -223,15 +237,18 @@ export async function handleWebDavConnectionDeleteRequest(
     writeJson(res, 200, { success: true });
   } catch (error) {
     if (isIndexWriteLockedError(error)) {
-      writeJson(res, 409, { error: error.message });
+      writeJson(res, 409, { error: error.message, code: 'index_write_locked' });
       return true;
     }
     if (error instanceof WebDavConflictError) {
-      writeJson(res, 409, { error: error.message });
+      writeJson(res, 409, { error: error.message, code: 'webdav_conflict' });
       return true;
     }
     console.error('WebDAV connection delete error:', error);
-    writeJson(res, 500, { error: error instanceof Error ? error.message : '删除 WebDAV 连接失败' });
+    writeJson(res, 500, {
+      error: error instanceof Error ? error.message : '删除 WebDAV 连接失败',
+      code: 'webdav_unreachable'
+    });
   }
   return true;
 }

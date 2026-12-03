@@ -8,6 +8,8 @@ import path from 'node:path';
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', 'src', 'renderer');
@@ -19,14 +21,18 @@ test('搜索输入面板：紧凑媒体下拉、三项文案与禁用态', async
   assert.match(source, /import \{ ChevronDown, ChevronUp, Funnel, Search, X \} from '@lucide\/vue';/);
   assert.match(source, /import \{ Select, SelectContent, SelectItem, SelectTrigger \} from '\.\/ui\/select';/);
   assert.match(source, /data-testid="search-media-filter"/);
-  assert.match(source, /:aria-label="`媒体类型筛选：\$\{mediaFilterLabel\}`"/);
+  assert.match(source, /:aria-label="t\('search\.mediaFilterAria', \{ label: mediaFilterLabel \}\)"/);
   assert.match(source, /<span>\{\{ mediaFilterLabel \}\}<\/span>/);
-  assert.match(source, /return '全部媒体';/);
-  assert.match(source, /return '仅视频';/);
-  assert.match(source, /return '仅音频';/);
-  assert.match(source, /<SelectItem value="all">全部<\/SelectItem>/);
-  assert.match(source, /<SelectItem value="audio">音频<\/SelectItem>/);
-  assert.match(source, /<SelectItem value="video">视频<\/SelectItem>/);
+  assert.match(source, /t\('search\.mediaFilter\.all'\)/);
+  assert.match(source, /t\('search\.mediaFilter\.video'\)/);
+  assert.match(source, /t\('search\.mediaFilter\.audio'\)/);
+  assert.match(source, /<SelectItem value="all">\{\{ t\('search\.mediaSelect\.all'\) \}\}<\/SelectItem>/);
+  assert.match(source, /<SelectItem value="audio">\{\{ t\('search\.mediaSelect\.audio'\) \}\}<\/SelectItem>/);
+  assert.match(source, /<SelectItem value="video">\{\{ t\('search\.mediaSelect\.video'\) \}\}<\/SelectItem>/);
+  assert.equal(zhCN.search.mediaFilter.all, '全部媒体');
+  assert.equal(zhCN.search.mediaFilter.video, '仅视频');
+  assert.equal(zhCN.search.mediaFilter.audio, '仅音频');
+  assert.equal(en.search.mediaFilter.all, 'All media');
   assert.match(source, /:disabled="props.isSearchLocked"/);
   assert.match(source, /@update:open="onMediaFilterOpenChange"/);
   assert.match(source, /ref="mediaFilterTriggerRef"/);
@@ -39,9 +45,11 @@ test('搜索结果面板：筛选专属零结果与「搜索全部媒体」', as
   const source = await read('components/SearchResultsPanel.vue');
 
   assert.match(source, /v-if="mediaFilter !== 'all'"/);
-  assert.match(source, /当前仅搜索\{\{ mediaFilter === 'video' \? '视频' : '音频' \}\}，没有找到结果。/);
+  assert.match(source, /t\('search\.emptyFiltered'/);
   assert.match(source, /@click="setMediaFilter\('all'\)"/);
-  assert.match(source, /搜索全部媒体/);
+  assert.match(source, /t\('search\.emptyFilteredAllMedia'\)/);
+  assert.equal(zhCN.search.emptyFilteredAllMedia, '搜索全部媒体');
+  assert.equal(en.search.emptyFilteredAllMedia, 'Search all media');
   assert.match(source, /v-else-if="searchMode === 'vocabulary'"/);
 });
 

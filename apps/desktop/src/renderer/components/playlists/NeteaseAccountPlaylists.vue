@@ -4,8 +4,8 @@
 <template>
   <section class="min-w-0 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3.5">
     <div class="mb-1.5 flex items-center justify-between gap-3">
-      <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">从网易云账号导入</h3>
-      <span v-if="isLoadingPlaylists" class="text-xs text-[var(--ok-text-muted)]">加载中…</span>
+      <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">{{ t('playlists.accountPlaylists.title') }}</h3>
+      <span v-if="isLoadingPlaylists" class="text-xs text-[var(--ok-text-muted)]">{{ t('common.loading') }}</span>
     </div>
 
     <ul
@@ -15,13 +15,15 @@
       <li class="flex items-center gap-3 py-2">
         <Heart class="size-4 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
         <div class="min-w-0 flex-1">
-          <p class="truncate text-[13px] text-[var(--ok-text-primary)]">我喜欢的音乐</p>
-          <p class="text-xs text-[var(--ok-text-muted)]">红心单曲 · 同步后进入本地搜索语料</p>
+          <p class="truncate text-[13px] text-[var(--ok-text-primary)]">
+            {{ t('playlists.accountPlaylists.likedTitle') }}
+          </p>
+          <p class="text-xs text-[var(--ok-text-muted)]">{{ t('playlists.accountPlaylists.likedSubtitle') }}</p>
         </div>
         <Button variant="secondary" size="sm" :disabled="importingId !== null" @click="onImportLiked">
           <LoaderCircle v-if="importingId === 'liked'" class="animate-spin" />
           <Download v-else />
-          {{ liked?.imported ? '同步' : '导入' }}
+          {{ liked?.imported ? t('playlists.syncAction') : t('playlists.linkImport.importButton') }}
         </Button>
       </li>
 
@@ -30,27 +32,33 @@
         <div class="min-w-0 flex-1">
           <p class="truncate text-[13px] text-[var(--ok-text-primary)]">{{ item.name }}</p>
           <p class="text-xs tabular-nums text-[var(--ok-text-muted)]">
-            {{ item.subscribed ? '收藏' : '创建' }} · {{ item.trackCount }} 首
-            <span v-if="item.imported" class="ml-1 text-[var(--ok-brand-text)]">· 已导入</span>
+            {{ item.subscribed ? t('playlists.accountPlaylists.subscribed') : t('playlists.accountPlaylists.created') }}
+            · {{ t('playlists.accountPlaylists.trackCount', { count: item.trackCount }) }}
+            <span v-if="item.imported" class="ml-1 text-[var(--ok-brand-text)]">
+              {{ t('playlists.accountPlaylists.importedTag') }}
+            </span>
           </p>
         </div>
         <Button variant="secondary" size="sm" :disabled="importingId !== null" @click="onImportPlaylist(item)">
           <LoaderCircle v-if="importingId === item.id" class="animate-spin" />
           <Download v-else />
-          {{ item.imported ? '同步' : '导入' }}
+          {{ item.imported ? t('playlists.syncAction') : t('playlists.linkImport.importButton') }}
         </Button>
       </li>
     </ul>
 
     <p v-else-if="!isLoadingPlaylists" class="py-1 text-xs text-[var(--ok-text-muted)]">
-      暂未读取到歌单（可点上方「刷新」重试）。
+      {{ t('playlists.accountPlaylists.empty') }}
     </p>
   </section>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Download, Heart, LoaderCircle, Music2 } from '@lucide/vue';
+
+const { t } = useI18n();
 import type { NeteaseAccountPlaylist, NeteaseAuthPlaylistsResponse } from '@shared/types/neteaseAuth.js';
 import { Button } from '../ui/button';
 import type { NeteaseAccountController } from '../../composables/useNeteaseAccount.js';

@@ -1,10 +1,12 @@
 <template>
-  <SettingsSectionFrame title="Anki" description="连接 AnkiConnect，连接成功后再选择制卡目标与字段映射。">
+  <SettingsSectionFrame :title="t('settings.anki.title')" :description="t('settings.anki.description')">
     <section class="rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]">
       <header class="flex flex-wrap items-start justify-between gap-3 px-5 pt-4">
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-2">
-            <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">Anki 制卡</h3>
+            <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">
+              {{ t('settings.anki.cardTitle') }}
+            </h3>
             <span
               class="inline-flex h-5 items-center gap-1.5 rounded-full border px-2 text-[11px] font-medium"
               :class="statusBadgeClass"
@@ -15,19 +17,18 @@
               {{ statusLabel }}
             </span>
           </div>
-          <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
-            需要 Anki 桌面版与 AnkiConnect 插件。
-          </p>
         </div>
       </header>
 
       <div class="space-y-5 px-5 pt-4 pb-5">
         <div>
-          <h4 class="mb-3 text-[13px] font-medium text-[var(--ok-text-secondary)]">连接</h4>
+          <h4 class="mb-3 text-[13px] font-medium text-[var(--ok-text-secondary)]">
+            {{ t('settings.anki.connectionTitle') }}
+          </h4>
           <div class="max-w-[560px]">
-            <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]" for="anki-connect-url"
-              >AnkiConnect 地址</label
-            >
+            <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]" for="anki-connect-url">{{
+              t('settings.anki.connectUrlLabel')
+            }}</label>
             <div class="flex items-center gap-2">
               <div class="relative min-w-0 flex-1">
                 <input
@@ -39,7 +40,11 @@
                   @change="onUrlCommitted"
                   @keydown.enter.prevent="onUrlCommitted"
                 />
-                <ClearInputButton v-if="ankiConnectUrl" label="清空 AnkiConnect 地址" @clear="clearAndRefresh" />
+                <ClearInputButton
+                  v-if="ankiConnectUrl"
+                  :label="t('settings.anki.clearUrlAria')"
+                  @clear="clearAndRefresh"
+                />
               </div>
               <button
                 type="button"
@@ -49,7 +54,13 @@
               >
                 <LoaderCircle v-if="isChecking" class="size-3.5 animate-spin" aria-hidden="true" />
                 <RefreshCw v-else class="size-3.5" aria-hidden="true" />
-                {{ isChecking ? '连接中…' : isConnected ? '刷新' : '连接' }}
+                {{
+                  isChecking
+                    ? t('settings.anki.connectingButton')
+                    : isConnected
+                      ? t('common.refresh')
+                      : t('settings.anki.connectButton')
+                }}
               </button>
             </div>
             <p class="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs text-[var(--ok-text-muted)]">
@@ -60,7 +71,7 @@
                 rel="noreferrer"
               >
                 <BookOpenText class="size-3.5" aria-hidden="true" />
-                Anki 官方文档
+                {{ t('settings.anki.docsLink') }}
               </a>
             </p>
           </div>
@@ -87,17 +98,17 @@
                     >1</span
                   >
                   <span>
-                    安装并打开
+                    {{ t('settings.anki.step1Prefix') }}
                     <a
                       class="inline-flex items-center gap-1 rounded-sm text-[var(--ok-brand-text)] underline-offset-2 transition-colors hover:text-[var(--ok-brand-hover)] hover:underline"
                       href="https://apps.ankiweb.net/"
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Anki 桌面版
+                      {{ t('settings.anki.step1Link') }}
                       <ExternalLink class="size-3" aria-hidden="true" />
                     </a>
-                    。
+                    {{ t('settings.anki.step1Suffix') }}
                   </span>
                 </li>
                 <li class="flex gap-2">
@@ -106,17 +117,17 @@
                     >2</span
                   >
                   <span>
-                    从
+                    {{ t('settings.anki.step2Prefix') }}
                     <a
                       class="inline-flex items-center gap-1 rounded-sm text-[var(--ok-brand-text)] underline-offset-2 transition-colors hover:text-[var(--ok-brand-hover)] hover:underline"
                       href="https://ankiweb.net/shared/info/2055492159"
                       target="_blank"
                       rel="noreferrer"
                     >
-                      AnkiWeb 插件页
+                      {{ t('settings.anki.step2Link') }}
                       <ExternalLink class="size-3" aria-hidden="true" />
                     </a>
-                    安装插件。
+                    {{ t('settings.anki.step2Suffix') }}
                   </span>
                 </li>
                 <li class="flex gap-2">
@@ -124,14 +135,14 @@
                     class="flex size-5 shrink-0 items-center justify-center rounded-full border border-[var(--ok-border-strong)] text-[11px] text-[var(--ok-text-muted)]"
                     >3</span
                   >
-                  <span>保持 Anki 运行，点上方「连接」；成功后这里会出现牌组与字段配置。</span>
+                  <span>{{ t('settings.anki.step3Text') }}</span>
                 </li>
               </ol>
               <details v-if="connectionState === 'disconnected' && catalogError" class="mt-3">
                 <summary
                   class="cursor-pointer text-[11px] text-[var(--ok-text-muted)] transition-colors hover:text-[var(--ok-text-secondary)]"
                 >
-                  技术详情
+                  {{ t('settings.anki.technicalDetails') }}
                 </summary>
                 <p
                   class="mt-1.5 select-text rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-1)] px-2.5 py-2 font-mono text-[11px] leading-relaxed break-all text-[var(--ok-text-muted)]"
@@ -151,6 +162,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { BookOpenText, CircleAlert, ExternalLink, Globe, LoaderCircle, RefreshCw } from '@lucide/vue';
 import type { AnkiProfileSettingsController } from '../../composables/useAnkiProfileSettings.js';
 import AnkiSettingsPanel from '../anki/AnkiSettingsPanel.vue';
@@ -166,6 +178,8 @@ interface Props {
 
 const props = defineProps<Props>();
 
+const { t } = useI18n();
+
 const connectionState = computed(() => props.ankiProfileSettings.connectionState);
 const isChecking = computed(() => connectionState.value === 'checking');
 const isConnected = computed(() => connectionState.value === 'connected');
@@ -174,13 +188,13 @@ const catalogError = computed(() => props.ankiProfileSettings.catalogError);
 const statusLabel = computed(() => {
   switch (connectionState.value) {
     case 'connected':
-      return '已连接';
+      return t('settings.anki.statusConnected');
     case 'checking':
-      return '连接中';
+      return t('settings.anki.statusChecking');
     case 'disconnected':
-      return '未连接';
+      return t('settings.anki.statusDisconnected');
     default:
-      return '未设置';
+      return t('settings.anki.statusUnconfigured');
   }
 });
 
@@ -213,26 +227,26 @@ const statusDotClass = computed(() => {
 const emptyTitle = computed(() => {
   switch (connectionState.value) {
     case 'checking':
-      return '正在读取 Anki 数据…';
+      return t('settings.anki.emptyCheckingTitle');
     case 'disconnected':
-      return '无法连接 AnkiConnect';
+      return t('settings.anki.emptyDisconnectedTitle');
     case 'unconfigured':
-      return '先填写 AnkiConnect 地址';
+      return t('settings.anki.emptyUnconfiguredTitle');
     default:
-      return '还没有连接到 Anki';
+      return t('settings.anki.emptyDefaultTitle');
   }
 });
 
 const emptyDescription = computed(() => {
   switch (connectionState.value) {
     case 'checking':
-      return '连接成功后，这里会显示牌组、笔记类型与字段映射。';
+      return t('settings.anki.emptyCheckingDesc');
     case 'disconnected':
-      return '请确认 Anki 正在运行，且 AnkiConnect 插件已安装并启用，然后点上方「连接」重试。';
+      return t('settings.anki.emptyDisconnectedDesc');
     case 'unconfigured':
-      return '地址通常是 http://localhost:8765。填写后点「连接」。';
+      return t('settings.anki.emptyUnconfiguredDesc');
     default:
-      return 'Anki 制卡需要 Anki 桌面版和 AnkiConnect 插件。连接成功后，牌组、笔记类型和字段映射会出现在这里。';
+      return t('settings.anki.emptyDefaultDesc');
   }
 });
 

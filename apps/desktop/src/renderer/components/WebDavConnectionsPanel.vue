@@ -3,14 +3,14 @@
     <header class="px-5 pt-4">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">WebDAV 连接</h3>
+          <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">{{ t('webdav.title') }}</h3>
           <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
-            连接单独保存；目录选择在「保存并索引」后生效。
+            {{ t('webdav.subtitle') }}
           </p>
         </div>
         <Button variant="secondary" size="sm" :disabled="isRebuilding" @click="openAddDialog">
           <Plus class="size-3.5" aria-hidden="true" />
-          添加 WebDAV
+          {{ t('webdav.addButton') }}
         </Button>
       </div>
     </header>
@@ -35,15 +35,21 @@
                   v-if="isRootsDraft(connection)"
                   class="rounded-full border border-[var(--ok-brand-muted)] px-2 py-0.5 text-[11px] text-[var(--ok-brand-text)]"
                 >
-                  目录待保存
+                  {{ t('webdav.draftBadge') }}
                 </span>
               </div>
               <p class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]" :title="connection.baseUrl">
                 {{ connection.baseUrl }}
               </p>
               <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
-                {{ connection.username || '匿名' }} · {{ videoRootCount(connection) }} 个视频根 ·
-                {{ subtitleRootCount(connection) }} 个字幕根 · {{ connection.hasPassword ? '已保存密码' : '无密码' }}
+                {{
+                  t('webdav.rootSummary', {
+                    user: connection.username || t('webdav.anonymousUser'),
+                    videos: videoRootCount(connection),
+                    subtitles: subtitleRootCount(connection),
+                    passwordState: connection.hasPassword ? t('webdav.passwordSaved') : t('webdav.passwordNone')
+                  })
+                }}
               </p>
               <p
                 v-if="statusById[connection.id]?.status === 'unavailable' && statusById[connection.id]?.message"
@@ -53,42 +59,47 @@
               </p>
               <ul v-if="failedRoots(connection.id).length > 0" class="mt-1 space-y-0.5 text-xs text-[var(--ok-danger)]">
                 <li v-for="root in failedRoots(connection.id)" :key="root.remotePath">
-                  目录 {{ root.remotePath }}：{{ root.message || '不可用' }}
+                  {{
+                    t('webdav.rootUnavailable', {
+                      path: root.remotePath,
+                      message: root.message || t('webdav.unavailableFallback')
+                    })
+                  }}
                 </li>
               </ul>
             </div>
             <div class="flex shrink-0 flex-wrap items-center justify-end gap-1">
               <Button variant="secondary" size="sm" :disabled="isRebuilding" @click="openBrowse(connection)">
                 <FolderOpen class="size-3.5" />
-                浏览目录
+                {{ t('webdav.browseButton') }}
               </Button>
               <Button variant="quiet" size="sm" :disabled="isRebuilding" @click="openEditDialog(connection)">
                 <Pencil class="size-3.5" />
-                编辑
+                {{ t('webdav.editButton') }}
               </Button>
               <Button
                 variant="quiet"
                 size="sm"
                 :disabled="isRebuilding"
-                :aria-label="`刷新 ${connection.label} 的连接状态`"
+                :aria-label="t('webdav.refreshAria', { label: connection.label })"
                 @click="checkConnection(connection.id)"
               >
                 <RefreshCw
                   class="size-3.5"
                   :class="{ 'animate-spin': statusById[connection.id]?.status === 'checking' }"
                 />
-                刷新
+                {{ t('common.refresh') }}
               </Button>
               <Button
                 variant="quiet"
                 size="sm"
                 class="text-[var(--ok-danger)] hover:text-[var(--ok-danger)]"
                 :disabled="isRebuilding"
-                :aria-label="`删除 ${connection.label}`"
+                :aria-label="t('webdav.deleteAria', { label: connection.label })"
                 @click="requestRemove(connection)"
               >
                 <Trash2 class="size-3.5 text-[var(--ok-danger)]" />
-                删除
+                {{ t('common.delete') }}
               </Button>
             </div>
           </div>
@@ -98,7 +109,7 @@
         v-else
         class="rounded-lg border border-dashed border-[var(--ok-border)] px-3 py-3 text-xs text-[var(--ok-text-muted)]"
       >
-        尚未保存 WebDAV 连接。添加后可直接浏览目录。
+        {{ t('webdav.emptyConnections') }}
       </p>
     </div>
 
@@ -143,22 +154,29 @@
                 </div>
                 <p class="mt-0.5 truncate text-xs text-[var(--ok-text-muted)]">{{ connection.baseUrl }}</p>
                 <div class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-[var(--ok-text-muted)]">
-                  <span>{{ pickerRootCount(connection) }} 个扫描根 · {{ connection.username || '匿名' }}</span>
+                  <span>
+                    {{
+                      t('webdav.pick.summary', {
+                        count: pickerRootCount(connection),
+                        user: connection.username || t('webdav.anonymousUser')
+                      })
+                    }}
+                  </span>
                   <span
                     v-if="pickerIsDraft(connection)"
                     class="rounded-full border border-[var(--ok-brand-muted)] px-2 py-0.5 text-[11px] text-[var(--ok-brand-text)]"
                   >
-                    目录待保存
+                    {{ t('webdav.draftBadge') }}
                   </span>
                 </div>
               </div>
               <Button variant="secondary" size="sm" @click="openBrowse(connection)">
                 <FolderOpen class="size-3.5" />
-                浏览目录
+                {{ t('webdav.browseButton') }}
               </Button>
             </li>
           </ul>
-          <p v-else class="text-xs text-[var(--ok-text-muted)]">尚未保存连接。</p>
+          <p v-else class="text-xs text-[var(--ok-text-muted)]">{{ t('webdav.pick.empty') }}</p>
         </div>
 
         <div
@@ -166,35 +184,47 @@
           class="ok-scroll min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4"
         >
           <label class="block space-y-1.5">
-            <span class="text-xs font-medium text-[var(--ok-text-secondary)]">名称（可选）</span>
-            <Input v-model="form.label" placeholder="留空则使用 URL 主机名" autocomplete="off" />
+            <span class="text-xs font-medium text-[var(--ok-text-secondary)]">{{ t('webdav.form.labelTitle') }}</span>
+            <Input v-model="form.label" :placeholder="t('webdav.form.labelPlaceholder')" autocomplete="off" />
           </label>
           <label class="block space-y-1.5">
-            <span class="text-xs font-medium text-[var(--ok-text-secondary)]">WebDAV URL</span>
+            <span class="text-xs font-medium text-[var(--ok-text-secondary)]">{{ t('webdav.form.urlTitle') }}</span>
             <Input
               v-model="form.baseUrl"
-              placeholder="http://127.0.0.1:5244/dav"
+              :placeholder="t('webdav.form.urlPlaceholder')"
               autocomplete="url"
               spellcheck="false"
             />
           </label>
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="space-y-1.5">
-              <span class="text-xs font-medium text-[var(--ok-text-secondary)]">用户名</span>
-              <Input v-model="form.username" placeholder="可留空" autocomplete="username" />
+              <span class="text-xs font-medium text-[var(--ok-text-secondary)]">
+                {{ t('webdav.form.usernameTitle') }}
+              </span>
+              <Input
+                v-model="form.username"
+                :placeholder="t('webdav.form.usernamePlaceholder')"
+                autocomplete="username"
+              />
             </label>
             <label class="space-y-1.5">
-              <span class="text-xs font-medium text-[var(--ok-text-secondary)]">密码</span>
+              <span class="text-xs font-medium text-[var(--ok-text-secondary)]">
+                {{ t('webdav.form.passwordTitle') }}
+              </span>
               <Input
                 v-model="form.password"
                 type="password"
                 autocomplete="new-password"
-                :placeholder="editingConnection?.hasPassword ? '已保存；留空则不修改' : '可留空'"
+                :placeholder="
+                  editingConnection?.hasPassword
+                    ? t('webdav.form.passwordPlaceholderSaved')
+                    : t('webdav.form.passwordPlaceholderEmpty')
+                "
               />
             </label>
           </div>
           <p class="text-xs leading-5 text-[var(--ok-text-muted)]">
-            只支持 http / https 的 Basic Auth WebDAV；URL 中不要填写用户名或密码。
+            {{ t('webdav.form.urlHint') }}
           </p>
         </div>
 
@@ -207,7 +237,7 @@
               @click="loadDirectory(parentPath(currentPath))"
             >
               <ChevronLeft class="size-3" />
-              上一级
+              {{ t('webdav.browse.upButton') }}
             </Button>
             <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
               <button
@@ -225,7 +255,7 @@
               variant="ghost"
               size="icon-xs"
               :disabled="isBrowsing"
-              aria-label="刷新目录"
+              :aria-label="t('webdav.browse.refreshDirAria')"
               @click="loadDirectory(currentPath)"
             >
               <RefreshCw class="size-3.5" />
@@ -234,7 +264,7 @@
           <div class="ok-scroll min-h-[120px] flex-1 overflow-y-auto px-3 py-2">
             <div v-if="isBrowsing" class="flex items-center gap-2 px-2 py-4 text-xs text-[var(--ok-text-muted)]">
               <LoaderCircle class="size-4 animate-spin" />
-              正在读取目录…
+              {{ t('webdav.browse.loading') }}
             </div>
             <p v-else-if="browseError" class="px-2 py-4 text-xs text-[var(--ok-danger)]">{{ browseError }}</p>
             <ul v-else-if="entries.length > 0" class="space-y-0.5">
@@ -250,16 +280,21 @@
                 </button>
               </li>
             </ul>
-            <p v-else class="px-2 py-4 text-xs text-[var(--ok-text-muted)]">此目录没有子目录。</p>
+            <p v-else class="px-2 py-4 text-xs text-[var(--ok-text-muted)]">{{ t('webdav.browse.noSubdirs') }}</p>
           </div>
           <div class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-3">
             <div class="flex flex-wrap items-center justify-between gap-2.5">
               <div class="min-w-0">
                 <p class="text-xs font-medium text-[var(--ok-text-primary)]">
-                  已选 {{ selectedRoots.length }} 个根目录
+                  {{ t('webdav.browse.selectedSummary', { count: selectedRoots.length }) }}
                 </p>
                 <p class="mt-0.5 text-[11px] text-[var(--ok-text-muted)]">
-                  视频 {{ selectedVideoRootCount }} · 字幕 {{ selectedSubtitleRootCount }}
+                  {{
+                    t('webdav.browse.selectedRoleCounts', {
+                      videos: selectedVideoRootCount,
+                      subtitles: selectedSubtitleRootCount
+                    })
+                  }}
                 </p>
               </div>
               <div class="flex flex-wrap items-center gap-2">
@@ -270,7 +305,7 @@
                   @click="selectCurrentRoot('video')"
                 >
                   <Check class="size-3.5" />
-                  添加为视频根
+                  {{ t('webdav.browse.setVideoRoot') }}
                 </Button>
                 <Button
                   variant="secondary"
@@ -279,7 +314,7 @@
                   @click="selectCurrentRoot('subtitle')"
                 >
                   <Check class="size-3.5" />
-                  添加为字幕根
+                  {{ t('webdav.browse.setSubtitleRoot') }}
                 </Button>
               </div>
             </div>
@@ -289,13 +324,13 @@
               role="status"
             >
               <TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" />
-              目录修改尚未保存；点击设置页底部「保存并索引」后生效。
+              {{ t('webdav.browse.unsavedDraftHint') }}
             </p>
             <div
               v-if="selectedRoots.length > 0"
               class="ok-scroll mt-2 max-h-[min(18vh,160px)] overflow-y-auto rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-1"
             >
-              <ul class="space-y-1" aria-label="已选扫描根">
+              <ul class="space-y-1" :aria-label="t('webdav.browse.selectedListAria')">
                 <li
                   v-for="root in selectedRoots"
                   :key="root.remotePath"
@@ -308,11 +343,15 @@
                       :key="`${root.remotePath}:${role}`"
                       class="inline-flex items-center gap-0.5 rounded bg-[var(--ok-surface-1)] px-1 text-[10px] text-[var(--ok-text-muted)]"
                     >
-                      {{ role === 'video' ? '视频' : '字幕' }}
+                      {{ role === 'video' ? t('webdav.browse.roleVideo') : t('webdav.browse.roleSubtitle') }}
                       <button
                         type="button"
                         class="cursor-pointer rounded p-0.5 hover:text-[var(--ok-danger)]"
-                        :aria-label="`移除${role === 'video' ? '视频' : '字幕'}根 ${root.remotePath}`"
+                        :aria-label="
+                          t(role === 'video' ? 'webdav.browse.removeVideoRoot' : 'webdav.browse.removeSubtitleRoot', {
+                            path: root.remotePath
+                          })
+                        "
                         @click="removeRootRole(root.remotePath, role)"
                       >
                         <X class="size-2.5" />
@@ -326,7 +365,7 @@
               v-else
               class="mt-2 rounded-md border border-dashed border-[var(--ok-border)] px-2.5 py-2 text-xs text-[var(--ok-text-muted)]"
             >
-              还没有选择扫描根。
+              {{ t('webdav.browse.emptyRoots') }}
             </p>
           </div>
         </div>
@@ -334,7 +373,7 @@
         <DialogFooter class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-3.5 sm:flex-row sm:justify-between">
           <Button v-if="step === 'pick'" variant="secondary" size="sm" @click="openFormDialog">
             <Plus class="size-3.5" />
-            新建连接
+            {{ t('webdav.dialogs.newConnectionButton') }}
           </Button>
           <Button
             v-else-if="step === 'browse'"
@@ -343,11 +382,11 @@
             :disabled="isBrowsing"
             @click="step = 'pick'"
           >
-            返回连接列表
+            {{ t('webdav.dialogs.backToListButton') }}
           </Button>
           <span v-else />
           <div class="flex items-center gap-2">
-            <Button variant="secondary" size="sm" @click="dialogOpen = false">取消</Button>
+            <Button variant="secondary" size="sm" @click="dialogOpen = false">{{ t('common.cancel') }}</Button>
             <Button
               v-if="step === 'form' || step === 'edit'"
               variant="secondary"
@@ -357,7 +396,7 @@
             >
               <LoaderCircle v-if="isTesting" class="size-3.5 animate-spin" />
               <Link v-else class="size-3.5" />
-              测试连接
+              {{ t('webdav.dialogs.testButton') }}
             </Button>
             <Button
               v-if="step === 'form'"
@@ -366,7 +405,7 @@
               @click="saveAndBrowse"
             >
               <FolderOpen class="size-3.5" />
-              保存并浏览目录
+              {{ t('webdav.dialogs.saveAndBrowseButton') }}
             </Button>
             <Button
               v-else-if="step === 'edit'"
@@ -374,7 +413,7 @@
               :disabled="isRebuilding || isTesting || isSaving"
               @click="saveEdit"
             >
-              保存
+              {{ t('common.save') }}
             </Button>
             <Button
               v-else-if="step === 'browse'"
@@ -382,7 +421,7 @@
               :disabled="isBrowsing || !activeConnection"
               @click="completeBrowse"
             >
-              完成
+              {{ t('webdav.dialogs.doneButton') }}
             </Button>
           </div>
         </DialogFooter>
@@ -392,21 +431,31 @@
     <Dialog :open="Boolean(removingConnection)" @update:open="(value) => !value && closeRemoveDialog()">
       <DialogScrollContent class="my-0 gap-0 overflow-hidden p-0 sm:max-w-[460px]">
         <DialogHeader class="border-b border-[var(--ok-divider)] px-5 pb-4 pr-14 pt-5 text-left">
-          <DialogTitle class="text-[15px] text-[var(--ok-text-primary)]">删除 WebDAV 连接</DialogTitle>
+          <DialogTitle class="text-[15px] text-[var(--ok-text-primary)]">
+            {{ t('webdav.dialogs.deleteTitle') }}
+          </DialogTitle>
           <DialogDescription class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
-            立即删除凭据、该连接的索引行与字幕缓存。远端文件不会被删除。
+            {{ t('webdav.dialogs.deleteDesc') }}
           </DialogDescription>
         </DialogHeader>
         <div class="px-5 py-4">
-          <p class="text-sm text-[var(--ok-text-primary)]">{{ removingConnection?.label }}</p>
+          <p class="text-sm text-[var(--ok-text-secondary)]">
+            {{ t('webdav.dialogs.deleteConfirmBefore') }}
+            <span class="font-semibold text-[var(--ok-text-primary)]">
+              {{ t('webdav.dialogs.deleteConfirmName', { label: removingConnection?.label ?? '' }) }}
+            </span>
+            {{ t('webdav.dialogs.deleteConfirmAfter') }}
+          </p>
           <p v-if="removeError" class="mt-2 text-xs text-[var(--ok-danger)]">{{ removeError }}</p>
         </div>
         <DialogFooter class="border-t border-[var(--ok-divider)] px-5 py-3.5 sm:flex-row sm:justify-end">
-          <Button variant="secondary" size="sm" :disabled="isRemoving" @click="closeRemoveDialog">取消</Button>
+          <Button variant="secondary" size="sm" :disabled="isRemoving" @click="closeRemoveDialog">
+            {{ t('common.cancel') }}
+          </Button>
           <Button variant="destructive" size="sm" :disabled="isRebuilding || isRemoving" @click="confirmRemove">
             <LoaderCircle v-if="isRemoving" class="size-3.5 animate-spin" />
             <Trash2 v-else class="size-3.5" />
-            删除连接
+            {{ isRemoving ? t('webdav.dialogs.deletingButton') : t('webdav.dialogs.deleteConfirmButton') }}
           </Button>
         </DialogFooter>
       </DialogScrollContent>
@@ -416,6 +465,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   Check,
   ChevronLeft,
@@ -466,6 +516,7 @@ interface StatusEntry {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const dialogOpen = ref(false);
 const step = ref<DialogStep>('pick');
@@ -519,7 +570,7 @@ const activeRootsDraft = computed(() => {
 });
 const breadcrumbs = computed(() => {
   const parts = currentPath.value.split('/').filter(Boolean);
-  const result = [{ label: '根', path: '/' }];
+  const result = [{ label: t('webdav.browse.rootCrumb'), path: '/' }];
   let accumulated = '';
   for (const part of parts) {
     accumulated += `/${part}`;
@@ -531,22 +582,22 @@ const formSignature = computed(
   () => `${form.value.baseUrl.trim()}\n${form.value.username.trim()}\n${form.value.password}`
 );
 const dialogTitle = computed(() => {
-  if (step.value === 'pick') return '选择 WebDAV 连接';
-  if (step.value === 'form') return '新建 WebDAV 连接';
-  if (step.value === 'edit') return '编辑 WebDAV 连接';
-  return activeConnection.value?.label ?? '浏览 WebDAV 目录';
+  if (step.value === 'pick') return t('webdav.dialogs.pickTitle');
+  if (step.value === 'form') return t('webdav.dialogs.formTitle');
+  if (step.value === 'edit') return t('webdav.dialogs.editTitle');
+  return activeConnection.value?.label ?? t('webdav.dialogs.browseFallbackTitle');
 });
 const dialogDescription = computed(() => {
   if (step.value === 'pick') {
-    return '选择已保存的连接直接浏览目录，或新建连接。';
+    return t('webdav.dialogs.pickDesc');
   }
   if (step.value === 'browse') {
-    return '依次进入目录并选择角色（视频根 / 字幕根）；同一路径可同时承担两种角色。目录修改在保存并索引后生效。';
+    return t('webdav.dialogs.browseDesc');
   }
   if (step.value === 'edit') {
-    return '名称可单独保存；修改地址 / 用户名 / 密码必须先测试连接成功。';
+    return t('webdav.dialogs.editDesc');
   }
-  return '先测试连接，成功后保存连接并进入目录浏览。只测试不会保存。';
+  return t('webdav.dialogs.formDesc');
 });
 
 watch(
@@ -604,10 +655,10 @@ function failedRoots(connectionId: string) {
 
 function statusLabel(connectionId: string): string {
   const status = statusById.value[connectionId]?.status ?? 'unknown';
-  if (status === 'checking') return '检测中';
-  if (status === 'ok') return '已连接';
-  if (status === 'unavailable') return '连接失败';
-  return '未检测';
+  if (status === 'checking') return t('webdav.status.checking');
+  if (status === 'ok') return t('webdav.status.ok');
+  if (status === 'unavailable') return t('webdav.status.unavailable');
+  return t('webdav.status.unknown');
 }
 
 function statusClass(connectionId: string): string {
@@ -701,13 +752,17 @@ function connectionPayload(): WebDavConnectionSaveInput {
 async function testCurrentConnection(): Promise<boolean> {
   if (!form.value.baseUrl.trim()) {
     dialogMessageOk.value = false;
-    dialogMessage.value = '请先填写 WebDAV URL';
+    dialogMessage.value = t('webdav.messages.enterUrlFirst');
     return false;
   }
   isTesting.value = true;
   dialogMessage.value = '';
   try {
-    const result = await apiPost<WebDavTestResult>('/api/webdav/test', '测试 WebDAV 连接', connectionPayload());
+    const result = await apiPost<WebDavTestResult>(
+      '/api/webdav/test',
+      t('webdav.messages.testRequest'),
+      connectionPayload()
+    );
     dialogMessageOk.value = result.ok;
     dialogMessage.value = result.message;
     if (result.ok) {
@@ -716,7 +771,7 @@ async function testCurrentConnection(): Promise<boolean> {
     return result.ok;
   } catch (error) {
     dialogMessageOk.value = false;
-    dialogMessage.value = apiErrorMessage(error, '测试 WebDAV 连接失败');
+    dialogMessage.value = apiErrorMessage(error, t('webdav.messages.testFailed'));
     return false;
   } finally {
     isTesting.value = false;
@@ -726,7 +781,7 @@ async function testCurrentConnection(): Promise<boolean> {
 async function saveAndBrowse(): Promise<void> {
   if (!form.value.baseUrl.trim()) {
     dialogMessageOk.value = false;
-    dialogMessage.value = '请先填写 WebDAV URL';
+    dialogMessage.value = t('webdav.messages.enterUrlFirst');
     return;
   }
   const duplicate = findWebDavConnectionByEndpoint(props.persistedConnections, form.value.baseUrl, form.value.username);
@@ -734,7 +789,7 @@ async function saveAndBrowse(): Promise<void> {
     form.value.password = '';
     openBrowse(duplicate);
     dialogMessageOk.value = true;
-    dialogMessage.value = `已有连接「${duplicate.label}」，已切换到该连接的目录浏览`;
+    dialogMessage.value = t('webdav.messages.duplicateExists', { label: duplicate.label });
     return;
   }
   const ok = await testCurrentConnection();
@@ -751,12 +806,12 @@ async function saveAndBrowse(): Promise<void> {
     currentPath.value = '/';
     entries.value = [];
     dialogMessageOk.value = true;
-    dialogMessage.value = '连接已保存';
+    dialogMessage.value = t('webdav.messages.saved');
     void loadDirectory('/');
     void checkConnection(saved.id);
   } catch (error) {
     dialogMessageOk.value = false;
-    dialogMessage.value = apiErrorMessage(error, '保存 WebDAV 连接失败');
+    dialogMessage.value = apiErrorMessage(error, t('webdav.messages.saveFailed'));
   } finally {
     isSaving.value = false;
   }
@@ -773,7 +828,7 @@ async function saveEdit(): Promise<void> {
     form.value.password.length > 0;
   if (changed && lastTestedSignature.value !== formSignature.value) {
     dialogMessageOk.value = false;
-    dialogMessage.value = '修改地址 / 用户名 / 密码后请先测试连接成功再保存';
+    dialogMessage.value = t('webdav.messages.testBeforeSave');
     return;
   }
   isSaving.value = true;
@@ -790,11 +845,11 @@ async function saveEdit(): Promise<void> {
     lastTestedSignature.value = '';
     step.value = 'pick';
     dialogMessageOk.value = true;
-    dialogMessage.value = '连接已保存';
+    dialogMessage.value = t('webdav.messages.saved');
     void checkConnection(saved.id);
   } catch (error) {
     dialogMessageOk.value = false;
-    dialogMessage.value = apiErrorMessage(error, '保存 WebDAV 连接失败');
+    dialogMessage.value = apiErrorMessage(error, t('webdav.messages.saveFailed'));
   } finally {
     isSaving.value = false;
   }
@@ -809,7 +864,7 @@ async function loadDirectory(path: string): Promise<void> {
   isBrowsing.value = true;
   browseError.value = '';
   try {
-    const result = await apiPost<WebDavDirectoryListing>('/api/webdav/list', '读取 WebDAV 目录', {
+    const result = await apiPost<WebDavDirectoryListing>('/api/webdav/list', t('webdav.messages.listRequest'), {
       connectionId: connection.id,
       path
     });
@@ -822,7 +877,7 @@ async function loadDirectory(path: string): Promise<void> {
     if (sequence !== browseSequence) {
       return;
     }
-    browseError.value = apiErrorMessage(error, '读取 WebDAV 目录失败');
+    browseError.value = apiErrorMessage(error, t('webdav.messages.listFailed'));
   } finally {
     if (sequence === browseSequence) {
       isBrowsing.value = false;
@@ -894,9 +949,13 @@ async function checkConnection(connectionId: string): Promise<void> {
     [connectionId]: { status: 'checking', message: '', roots: previousRoots }
   };
   try {
-    const status = await apiPost<WebDavConnectionStatusView>('/api/webdav/preflight', '检测 WebDAV 连接', {
-      connectionId
-    });
+    const status = await apiPost<WebDavConnectionStatusView>(
+      '/api/webdav/preflight',
+      t('webdav.messages.preflightRequest'),
+      {
+        connectionId
+      }
+    );
     if (
       statusSequence.get(connectionId) !== sequence ||
       !props.persistedConnections.some((connection) => connection.id === connectionId)
@@ -918,7 +977,7 @@ async function checkConnection(connectionId: string): Promise<void> {
       ...statusById.value,
       [connectionId]: {
         status: 'unavailable',
-        message: apiErrorMessage(error, '检测失败'),
+        message: apiErrorMessage(error, t('webdav.messages.preflightFailed')),
         roots: []
       }
     };
@@ -950,7 +1009,7 @@ async function confirmRemove(): Promise<void> {
     }
     closeRemoveDialog();
   } catch (error) {
-    removeError.value = apiErrorMessage(error, '删除 WebDAV 连接失败');
+    removeError.value = apiErrorMessage(error, t('webdav.messages.deleteFailed'));
   } finally {
     isRemoving.value = false;
   }

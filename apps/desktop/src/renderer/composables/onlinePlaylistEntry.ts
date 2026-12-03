@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.js';
 import type { ImportCompletion, ImportPlatformId } from './useImport.js';
 
 export interface PlaylistIdentity<Provider extends string = ImportPlatformId> {
@@ -26,7 +27,7 @@ export type OnlinePlaylistInputCheck = { ok: true; value: string } | { ok: false
 export function checkOnlinePlaylistInput(raw: string): OnlinePlaylistInputCheck {
   const value = raw.trim();
   if (!value) {
-    return { ok: false, message: '请粘贴网易云歌单链接或填写歌单 ID' };
+    return { ok: false, message: t('playlists.validation.emptyUrl') };
   }
   if (NETEASE_ID_PATTERN.test(value)) {
     return { ok: true, value };
@@ -47,7 +48,7 @@ export function checkOnlinePlaylistInput(raw: string): OnlinePlaylistInputCheck 
     return { ok: true, value };
   }
   if (EXTERNAL_MUSIC_HOSTS.some((domain) => host === domain || host.endsWith(`.${domain}`))) {
-    return { ok: false, message: '当前仅支持网易云歌单' };
+    return { ok: false, message: t('playlists.validation.neteaseOnly') };
   }
   return { ok: true, value };
 }

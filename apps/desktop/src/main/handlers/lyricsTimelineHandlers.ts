@@ -82,11 +82,14 @@ function parseUndoSongId(body: Record<string, unknown>): string | null {
 
 function writeError(res: ServerResponse, error: unknown, fallback: string): void {
   if (error instanceof LyricsTimelineServiceError) {
-    writeJson(res, error.httpStatus, { error: error.message });
+    writeJson(res, error.httpStatus, {
+      error: error.message,
+      code: `lyrics_timeline_${error.code.replace(/-/g, '_')}`
+    });
     return;
   }
   if (error instanceof LrcTimelineEditError) {
-    writeJson(res, 400, { error: error.message });
+    writeJson(res, 400, { error: error.message, code: 'lyrics_timeline_invalid_edit' });
     return;
   }
   console.error(fallback, error);
@@ -105,12 +108,12 @@ export async function handleLyricsTimelineRequest(
 
   const body = await parseJsonObjectBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
   if (!body) {
-    writeJson(res, 400, { error: '歌词时间轴请求体无效' });
+    writeJson(res, 400, { error: '歌词时间轴请求体无效', code: 'lyrics_timeline_invalid_request' });
     return true;
   }
   const input = parseEditRequest(body);
   if (!input) {
-    writeJson(res, 400, { error: '歌词时间轴参数无效' });
+    writeJson(res, 400, { error: '歌词时间轴参数无效', code: 'lyrics_timeline_invalid_request' });
     return true;
   }
 
@@ -134,12 +137,12 @@ export async function handleLyricsTimelineUndoRequest(
 
   const body = await parseJsonObjectBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
   if (!body) {
-    writeJson(res, 400, { error: '撤销请求体无效' });
+    writeJson(res, 400, { error: '撤销请求体无效', code: 'lyrics_timeline_invalid_request' });
     return true;
   }
   const songId = parseUndoSongId(body);
   if (!songId) {
-    writeJson(res, 400, { error: '撤销请求缺少 songId' });
+    writeJson(res, 400, { error: '撤销请求缺少 songId', code: 'lyrics_timeline_invalid_request' });
     return true;
   }
 

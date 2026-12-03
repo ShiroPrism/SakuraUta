@@ -1,10 +1,9 @@
 <template>
   <header class="flex min-w-0 items-center gap-3">
     <div class="flex min-w-0 flex-1 items-baseline gap-3">
-      <h1 class="shrink-0 whitespace-nowrap text-lg font-semibold text-[var(--ok-text-primary)]">在线歌单</h1>
-      <p class="page-description min-w-0 flex-1 truncate text-xs leading-5 text-[var(--ok-text-muted)]">
-        管理已导入的歌单，或连接网易云账号读取个人歌单。
-      </p>
+      <h1 class="shrink-0 whitespace-nowrap text-lg font-semibold text-[var(--ok-text-primary)]">
+        {{ t('playlists.pageTitle') }}
+      </h1>
     </div>
 
     <div class="ml-auto flex shrink-0 items-center gap-2">
@@ -30,7 +29,7 @@
 
       <Button class="whitespace-nowrap" @click="$emit('open-import')">
         <Plus />
-        添加在线歌单
+        {{ t('playlists.addOnlinePlaylist') }}
       </Button>
     </div>
   </header>
@@ -38,9 +37,12 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Heart, Plus, UserRound } from '@lucide/vue';
 import { Button } from '../ui/button';
 import type { NeteaseAccountState } from '../../composables/useOnlinePlaylistEntry.js';
+
+const { t } = useI18n();
 
 interface Props {
   accountState: NeteaseAccountState;
@@ -67,9 +69,13 @@ defineEmits<{
 
 const accountButtonLabel = computed(() => {
   if (props.accountState.kind === 'loggedIn') {
-    return props.accountState.profile?.nickname ? `网易云：${props.accountState.profile.nickname}` : '网易云账号';
+    return props.accountState.profile?.nickname
+      ? t('playlists.accountChip.connectedWithName', { name: props.accountState.profile.nickname })
+      : t('playlists.accountChip.defaultName');
   }
-  return props.accountState.kind === 'stale' ? '网易云登录已失效' : '网易云：未登录';
+  return props.accountState.kind === 'stale'
+    ? t('playlists.accountChip.stale')
+    : t('playlists.accountChip.disconnected');
 });
 
 const accountButtonClass = computed(() => {
@@ -88,12 +94,6 @@ const accountButtonClass = computed(() => {
    misjudge the space actually available beside the 280px playlist rail. */
 header {
   container-type: inline-size;
-}
-
-@container (max-width: 620px) {
-  .page-description {
-    display: none;
-  }
 }
 
 @container (max-width: 430px) {

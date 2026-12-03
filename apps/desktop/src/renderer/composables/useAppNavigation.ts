@@ -1,5 +1,6 @@
 import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { t } from '../i18n/index.js';
 import { SIDEBAR_ITEMS } from '../router.js';
 import type { ViewId } from '../types/ui.js';
 
@@ -10,17 +11,7 @@ import type { ViewId } from '../types/ui.js';
  * hash 持久化与启动恢复留在 router.ts（必须在 createRouter 之前种入 URL）。
  */
 
-// Titles shown in the custom title bar; per-page PageHeader hints were removed.
-const PAGE_TITLES: Partial<Record<ViewId, string>> = {
-  search: '搜词',
-  library: '音乐库',
-  folders: '文件夹',
-  playlists: '在线歌单',
-  'word-stats': '词频统计',
-  tokenize: '分词',
-  settings: '设置'
-};
-
+// 导航标题统一复用 SIDEBAR_ITEMS，不再维护第二份 PAGE_TITLES。
 const SIDEBAR_COLLAPSED_KEY = 'okashi:sidebar-collapsed';
 
 export const SIDEBAR_WIDTH_EXPANDED = 220;
@@ -109,7 +100,9 @@ export function useAppNavigation() {
    * 约 1s 的长任务期（窗口顶部只有标题栏，文案已经变了）；② 面板 300ms 入场动画期间。
    * 曲目身份由面板自己的标题栏承载，不在外层重复。
    */
-  const pageTitle = computed(() => PAGE_TITLES[currentView.value] ?? '搜词');
+  const pageTitle = computed(() =>
+    t(SIDEBAR_ITEMS.find((item) => item.id === currentView.value)?.labelKey ?? SIDEBAR_ITEMS[0]!.labelKey)
+  );
 
   return {
     currentView,

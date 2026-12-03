@@ -4,7 +4,7 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div class="flex items-center gap-2">
           <Select :model-value="scope" @update:model-value="onScopeChange">
-            <SelectTrigger aria-label="统计范围">
+            <SelectTrigger :aria-label="t('wordStats.scopeAria')">
               <component
                 :is="scope === 'playlist' ? ListMusic : scope === 'media' ? AudioLines : Library"
                 class="size-3.5 shrink-0 text-[var(--ok-text-muted)]"
@@ -13,22 +13,22 @@
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="library">整个曲库</SelectItem>
-              <SelectItem value="playlist">当前播放队列</SelectItem>
-              <SelectItem value="media">当前歌曲</SelectItem>
+              <SelectItem value="library">{{ t('wordStats.scopes.library') }}</SelectItem>
+              <SelectItem value="playlist">{{ t('wordStats.scopes.playlist') }}</SelectItem>
+              <SelectItem value="media">{{ t('wordStats.scopes.media') }}</SelectItem>
             </SelectContent>
           </Select>
 
           <Select :model-value="language" @update:model-value="onLanguageChange">
-            <SelectTrigger aria-label="统计语言">
+            <SelectTrigger :aria-label="t('wordStats.languageAria')">
               <Languages class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="ja">日语</SelectItem>
-              <SelectItem value="en">英语</SelectItem>
-              <SelectItem value="zh">中文</SelectItem>
-              <SelectItem value="ko">韩语</SelectItem>
+              <SelectItem value="ja">{{ languageLabel('ja') }}</SelectItem>
+              <SelectItem value="en">{{ languageLabel('en') }}</SelectItem>
+              <SelectItem value="zh">{{ languageLabel('zh') }}</SelectItem>
+              <SelectItem value="ko">{{ languageLabel('ko') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
@@ -37,12 +37,12 @@
 
         <div class="flex flex-wrap items-center gap-2">
           <Select :model-value="posFilter" @update:model-value="onPosFilterChange">
-            <SelectTrigger aria-label="词性筛选">
+            <SelectTrigger :aria-label="t('wordStats.posFilterAria')">
               <Funnel class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem v-for="option in POS_FILTER_OPTIONS" :key="option.value" :value="option.value">
+              <SelectItem v-for="option in posFilterOptions" :key="option.value" :value="option.value">
                 {{ option.label }}
               </SelectItem>
             </SelectContent>
@@ -53,7 +53,7 @@
           <Button
             variant="secondary"
             :aria-pressed="singleOnly"
-            :title="singleOnly ? '取消只出现一次筛选' : '只显示出现 1 次的词'"
+            :title="singleOnly ? t('wordStats.singleOnlyDisableTitle') : t('wordStats.singleOnlyEnableTitle')"
             :class="
               singleOnly
                 ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)] hover:bg-[var(--ok-brand-subtle)]'
@@ -63,35 +63,37 @@
           >
             <Check v-if="singleOnly" class="size-3.5" aria-hidden="true" />
             <ListFilter v-else class="size-3.5" aria-hidden="true" />
-            只出现一次
+            {{ t('wordStats.singleOnly') }}
           </Button>
         </div>
 
         <span class="hidden h-4 w-px bg-[var(--ok-divider)] sm:inline-block" aria-hidden="true"></span>
 
         <Select :model-value="sort" @update:model-value="onSortChange">
-          <SelectTrigger aria-label="统计排序">
+          <SelectTrigger :aria-label="t('wordStats.sortAria')">
             <ArrowDownWideNarrow class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="songCount">按歌曲数</SelectItem>
-            <SelectItem value="tokenCount">按次数</SelectItem>
+            <SelectItem value="songCount">{{ t('wordStats.sortOptions.songCount') }}</SelectItem>
+            <SelectItem value="tokenCount">{{ t('wordStats.sortOptions.tokenCount') }}</SelectItem>
           </SelectContent>
         </Select>
       </div>
 
       <div class="flex min-w-0 flex-wrap items-center justify-end gap-x-4 gap-y-1 text-xs text-[var(--ok-text-muted)]">
         <p v-if="scope === 'media'" class="max-w-[260px] min-w-0 truncate" :title="currentMediaTitle || undefined">
-          当前歌曲：{{ currentMediaTitle || '未选择' }}
+          {{ t('wordStats.currentMediaSummary', { title: currentMediaTitle || t('wordStats.unselectedMedia') }) }}
         </p>
         <p
           v-if="!isLoading && !loadError && !isRebuilding && (stats.length > 0 || totalWords > 0)"
           class="tabular-nums"
         >
-          {{ totalSongs }} 首歌 · {{ totalCount }} 次 · {{ totalWords }} 个词
+          {{ t('wordStats.summaryMetrics', { songs: totalSongs, count: totalCount, words: totalWords }) }}
         </p>
-        <p v-if="singleOnly && !isRebuilding" class="text-[var(--ok-text-secondary)]">仅显示出现 1 次的词</p>
+        <p v-if="singleOnly && !isRebuilding" class="text-[var(--ok-text-secondary)]">
+          {{ t('wordStats.singleOnlyBanner') }}
+        </p>
       </div>
     </div>
 
@@ -101,8 +103,7 @@
       role="status"
     >
       <p class="min-w-0 leading-relaxed">
-        当前中文分词词典为 CC-CEDICT（不含词性与拼音），按词性筛选可能为空；可在「设置 → 分词词典」切换为 Jieba
-        并重建索引。
+        {{ t('wordStats.ccCedictPosHint') }}
       </p>
     </div>
 
@@ -114,20 +115,24 @@
         class="flex min-h-0 flex-1 flex-col items-center justify-center gap-2 px-6 text-center text-sm text-[var(--ok-text-secondary)]"
       >
         <LoaderCircle class="size-4 animate-spin text-[var(--ok-text-muted)]" aria-hidden="true" />
-        <p>曲库正在重建索引，词频统计将在完成后自动更新</p>
+        <p>{{ t('wordStats.rebuilding') }}</p>
       </div>
 
       <template v-else>
         <div
           role="table"
           class="flex min-h-0 flex-1 flex-col"
-          aria-label="按词典形聚合的歌词用词统计"
+          :aria-label="t('wordStats.tableAria')"
           :aria-rowcount="Math.max(matchedWords, stats.length) + 1"
           :aria-colcount="columns.length"
         >
           <p class="sr-only">
-            词频统计，含{{ showReadingColumn ? '读音、' : ''
-            }}{{ showRomajiColumn ? '罗马音、' : '' }}词性、歌曲数、次数与占比。
+            {{
+              t('wordStats.tableCaption', {
+                reading: showReadingColumn ? t('wordStats.captionReadingSegment') : '',
+                romaji: showRomajiColumn ? t('wordStats.captionRomajiSegment') : ''
+              })
+            }}
           </p>
 
           <div
@@ -166,7 +171,7 @@
                   <Skeleton class="h-3.5 rounded-sm" :style="{ width: skeletonWidths[columnIndex] ?? '4rem' }" />
                 </div>
               </div>
-              <span class="sr-only">正在加载词频统计</span>
+              <span class="sr-only">{{ t('wordStats.loadingSrOnly') }}</span>
             </div>
 
             <div
@@ -174,7 +179,7 @@
               class="flex min-h-[264px] flex-col items-center justify-center gap-3 px-6 text-center"
             >
               <p class="max-w-[52ch] text-sm text-[var(--ok-danger)]">{{ loadError }}</p>
-              <Button variant="outline" size="sm" @click="$emit('retry')">重新加载</Button>
+              <Button variant="outline" size="sm" @click="$emit('retry')">{{ t('wordStats.reload') }}</Button>
             </div>
 
             <div
@@ -207,18 +212,22 @@
           class="flex h-9 shrink-0 items-center justify-between gap-3 border-t border-[var(--ok-border)] px-4 text-xs text-[var(--ok-text-muted)]"
           aria-live="polite"
         >
-          <span class="tabular-nums">已显示 {{ stats.length }} / {{ matchedWords }}</span>
+          <span class="tabular-nums">{{
+            t('wordStats.footerCount', { shown: stats.length, total: matchedWords })
+          }}</span>
           <div class="flex min-w-0 items-center gap-3">
             <span v-if="loadMoreError" class="min-w-0 truncate text-[var(--ok-danger)]" :title="loadMoreError">
               {{ loadMoreError }}
             </span>
-            <Button v-if="loadMoreError" variant="outline" size="xs" @click="$emit('load-more')"> 重试 </Button>
+            <Button v-if="loadMoreError" variant="outline" size="xs" @click="$emit('load-more')">
+              {{ t('wordStats.retry') }}
+            </Button>
             <span v-if="isLoadingMore" class="inline-flex items-center gap-2 tabular-nums">
               <LoaderCircle class="size-3.5 animate-spin" aria-hidden="true" />
-              正在加载更多单词…
+              {{ t('wordStats.loadingMore') }}
             </span>
-            <span v-else-if="!hasMore && stats.length > 0" class="tabular-nums">已全部显示</span>
-            <span v-else-if="hasMore && !loadError" class="tabular-nums">滚动到底部自动加载</span>
+            <span v-else-if="!hasMore && stats.length > 0" class="tabular-nums">{{ t('wordStats.allShown') }}</span>
+            <span v-else-if="hasMore && !loadError" class="tabular-nums">{{ t('wordStats.scrollToLoadMore') }}</span>
           </div>
         </div>
       </template>
@@ -237,6 +246,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   ArrowDownWideNarrow,
   AudioLines,
@@ -256,6 +266,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import Skeleton from '../components/ui/skeleton/Skeleton.vue';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
+import { languageLabel } from '../utils/displayLabels.js';
 import { calculateWordStatsVirtualRange, shouldAutoLoadMore } from '../utils/wordStatsVirtual.js';
 import type { WordStat } from '../types/ui.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
@@ -309,14 +320,16 @@ const emit = defineEmits<{
   'close-detail': [];
 }>();
 
-const POS_FILTER_OPTIONS = [
-  { value: 'content', label: '实词' },
-  { value: 'noun', label: '名词' },
-  { value: 'verb', label: '动词' },
-  { value: 'adjective', label: '形容词' },
-  { value: 'adverb', label: '副词' },
-  { value: 'all', label: '全部' }
-] as const;
+const { t } = useI18n();
+
+const posFilterOptions = computed(() => [
+  { value: 'content', label: t('wordStats.posOptions.content') },
+  { value: 'noun', label: t('wordStats.posOptions.noun') },
+  { value: 'verb', label: t('wordStats.posOptions.verb') },
+  { value: 'adjective', label: t('wordStats.posOptions.adjective') },
+  { value: 'adverb', label: t('wordStats.posOptions.adverb') },
+  { value: 'all', label: t('wordStats.posOptions.all') }
+]);
 
 const tokenizerDictionaries = useTokenizerDictionaries();
 const showReadingColumn = computed(() => props.language === 'ja' || props.language === 'zh');
@@ -335,19 +348,31 @@ interface ColumnDef {
 }
 
 const columns = computed<ColumnDef[]>(() => [
-  { key: 'rank', label: '#', cellClass: 'pl-4 pr-2 text-left tabular-nums' },
-  { key: 'word', label: '单词', cellClass: 'px-2 text-left font-medium' },
+  { key: 'rank', label: t('wordStats.columns.rank'), cellClass: 'pl-4 pr-2 text-left tabular-nums' },
+  { key: 'word', label: t('wordStats.columns.word'), cellClass: 'px-2 text-left font-medium' },
   ...(showReadingColumn.value
-    ? [{ key: 'reading', label: props.language === 'zh' ? '拼音' : '平假名', cellClass: 'px-2 text-left' }]
+    ? [
+        {
+          key: 'reading',
+          label: props.language === 'zh' ? t('wordStats.columns.readingZh') : t('wordStats.columns.readingDefault'),
+          cellClass: 'px-2 text-left'
+        }
+      ]
     : []),
   ...(showRomajiColumn.value
-    ? [{ key: 'romaji', label: props.language === 'ko' ? '罗马字' : '罗马音', cellClass: 'px-2 text-left' }]
+    ? [
+        {
+          key: 'romaji',
+          label: props.language === 'ko' ? t('wordStats.columns.romajiKo') : t('wordStats.columns.romajiDefault'),
+          cellClass: 'px-2 text-left'
+        }
+      ]
     : []),
-  { key: 'pos', label: '词性', cellClass: 'px-2 text-left' },
-  { key: 'songCount', label: '歌曲数', cellClass: 'px-2 text-left tabular-nums' },
-  { key: 'tokenCount', label: '次数', cellClass: 'px-2 text-left tabular-nums' },
-  { key: 'percentage', label: '占比', cellClass: 'px-2 text-left' },
-  { key: 'action', label: '搜词', cellClass: 'px-2 text-center' }
+  { key: 'pos', label: t('wordStats.columns.pos'), cellClass: 'px-2 text-left' },
+  { key: 'songCount', label: t('wordStats.columns.songCount'), cellClass: 'px-2 text-left tabular-nums' },
+  { key: 'tokenCount', label: t('wordStats.columns.tokenCount'), cellClass: 'px-2 text-left tabular-nums' },
+  { key: 'percentage', label: t('wordStats.columns.percentage'), cellClass: 'px-2 text-left' },
+  { key: 'action', label: t('wordStats.columns.action'), cellClass: 'px-2 text-center' }
 ]);
 
 const gridTemplate = computed(() => {
@@ -486,27 +511,27 @@ onBeforeUnmount(() => {
 
 const emptyTitle = computed(() => {
   if (props.scope === 'playlist') {
-    return '当前播放队列还没有可统计的内容';
+    return t('wordStats.empty.playlistTitle');
   }
   if (props.scope === 'media') {
-    return props.currentMediaTitle ? '当前歌曲没有可统计的歌词' : '还没有当前歌曲';
+    return props.currentMediaTitle
+      ? t('wordStats.empty.mediaNoLyricsTitle')
+      : t('wordStats.empty.mediaUnselectedTitle');
   }
-  return '这个口径下没有可统计的歌词词条';
+  return t('wordStats.empty.libraryTitle');
 });
 
 const emptyHint = computed(() => {
   if (props.scope === 'playlist') {
-    return '先搜索并播放一首歌，再回到这里查看它的用词。';
+    return t('wordStats.empty.playlistHint');
   }
   if (props.scope === 'media') {
-    return props.currentMediaTitle
-      ? '这首歌可能没有歌词，或歌词尚未完成分词；请确认曲库已索引并完成重建。'
-      : '先通过搜索、曲库或播放队列播放一首歌，再回来查看当前歌曲的用词。';
+    return props.currentMediaTitle ? t('wordStats.empty.mediaNoLyricsHint') : t('wordStats.empty.mediaUnselectedHint');
   }
   if (props.initial) {
-    return '换个首字或词性筛选试试。';
+    return t('wordStats.empty.libraryInitialHint');
   }
-  return '换个词性筛选试试；若整库为空，确认曲库已经完成索引。';
+  return t('wordStats.empty.libraryDefaultHint');
 });
 
 const onScopeChange = (value: unknown): void => {

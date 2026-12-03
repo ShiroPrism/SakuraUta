@@ -14,14 +14,16 @@
         "
         :disabled="disabled"
         aria-haspopup="listbox"
-        :aria-label="`${ariaLabel}：${selectedVoice?.name ?? placeholder}`"
+        :aria-label="
+          t('tts.voicePickerAria', { label: resolvedAriaLabel, current: selectedVoice?.name ?? resolvedPlaceholder })
+        "
         :title="selectedVoice?.name ?? undefined"
       >
         <span
           class="min-w-0 flex-1 truncate text-left"
           :class="selectedVoice ? 'text-[var(--ok-text-primary)]' : 'text-[var(--ok-text-muted)]'"
         >
-          {{ selectedVoice?.name ?? placeholder }}
+          {{ selectedVoice?.name ?? resolvedPlaceholder }}
         </span>
         <ChevronDown
           class="size-3.5 shrink-0 text-[var(--ok-text-muted)] transition-transform duration-[var(--ok-motion-base)] ease-[var(--ok-ease)] group-data-[state=open]:rotate-180"
@@ -35,7 +37,7 @@
         align="start"
         :side-offset="6"
         :collision-padding="8"
-        :aria-label="ariaLabel"
+        :aria-label="resolvedAriaLabel"
         class="z-50 w-[300px] overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-popover text-popover-foreground shadow-[0_16px_48px_rgba(0,0,0,0.42)] outline-hidden"
         @open-auto-focus.prevent
       >
@@ -50,11 +52,11 @@
               ref="searchInput"
               v-model="query"
               class="h-8 w-full min-w-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-8 pl-8 text-[13px] text-[var(--ok-text-primary)] outline-hidden transition-[color,box-shadow] placeholder:text-[var(--ok-text-muted)] focus-visible:ring-2 focus-visible:ring-ring"
-              :placeholder="searchPlaceholder"
+              :placeholder="resolvedSearchPlaceholder"
               spellcheck="false"
               role="combobox"
               aria-autocomplete="list"
-              :aria-label="searchPlaceholder"
+              :aria-label="resolvedSearchPlaceholder"
               :aria-expanded="open"
               :aria-controls="listboxId"
               :aria-activedescendant="activeOptionId"
@@ -62,14 +64,14 @@
               @keydown.up.prevent="move(-1)"
               @keydown.enter.prevent="selectActive"
             />
-            <ClearInputButton v-if="query" label="清空声音搜索" @clear="clearQuery" />
+            <ClearInputButton v-if="query" :label="t('tts.clearSearchAria')" @clear="clearQuery" />
           </div>
         </div>
 
         <div
           :id="listboxId"
           role="listbox"
-          :aria-label="ariaLabel"
+          :aria-label="resolvedAriaLabel"
           class="max-h-[280px] scroll-pt-9 overflow-y-auto px-1 pb-1"
         >
           <div v-for="(group, index) in groupedVoices" :key="group.name" role="group" :aria-label="group.name">
@@ -109,7 +111,7 @@
             </button>
           </div>
           <p v-if="filteredVoices.length === 0" class="px-2.5 py-2 text-xs text-[var(--ok-text-muted)]" role="status">
-            没有匹配的声音
+            {{ t('tts.noMatchedVoice') }}
           </p>
         </div>
       </PopoverContent>
@@ -119,6 +121,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Check, ChevronDown, Search } from '@lucide/vue';
 import { PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from 'reka-ui';
 
@@ -141,11 +144,17 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
-  placeholder: '选择声音',
-  searchPlaceholder: '搜索角色 / 风格',
+  placeholder: undefined,
+  searchPlaceholder: undefined,
   disabled: false,
-  ariaLabel: 'TTS 声音'
+  ariaLabel: undefined
 });
+
+const { t } = useI18n();
+
+const resolvedPlaceholder = computed(() => props.placeholder ?? t('tts.defaultSelectVoice'));
+const resolvedSearchPlaceholder = computed(() => props.searchPlaceholder ?? t('tts.defaultSearchPlaceholder'));
+const resolvedAriaLabel = computed(() => props.ariaLabel ?? t('tts.voiceAria'));
 
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>();
 

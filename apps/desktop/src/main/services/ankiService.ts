@@ -42,6 +42,17 @@ import {
 /** 新词未带释义（profile 声明 `extras.definitionField` 且该字段为空）。 */
 const WARNING_NEW_WORD_WITHOUT_DEFINITION = (field: string): string => `新词未带释义（${field} 为空）`;
 
+class AnkiTargetError extends Error {
+  readonly code: string;
+  readonly params?: Record<string, string | number>;
+
+  constructor(message: string, code: string, params?: Record<string, string | number>) {
+    super(message);
+    this.code = code;
+    this.params = params;
+  }
+}
+
 /** 已发现的笔记类型 + 命中的 profile（字段形状来自 Anki，不在这里自建模板）。 */
 export interface DiscoveredEggrollsModel {
   modelName: string;
@@ -76,10 +87,12 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
 
   if (wanted) {
     if (!modelNames.includes(wanted)) {
-      throw new Error(
-        `Anki 中找不到笔记类型「${wanted}」。请在设置页选择内置卡组或配置自定义映射，` +
-          `或把「笔记类型」留空以自动识别。已内置：${builtinProfileHint()}。` +
-          `当前候选：${formatModelCandidates(modelNames)}`
+      throw new AnkiTargetError(
+        `Anki 中找不到笔记类型「${wanted}」。请在设置中选择内置模板或配置字段映射，` +
+          `或留空以自动识别。内置支持：${builtinProfileHint()}；` +
+          `当前可用：${formatModelCandidates(modelNames)}`,
+        'anki_model_not_found',
+        { noteType: wanted }
       );
     }
 
@@ -87,10 +100,11 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
     const profile = matchProfile(wanted, fieldNames, undefined) ?? findBuiltinProfileForFields(fieldNames);
     const missing = profile ? getMissingProfileFields(profile, fieldNames) : [];
     if (!profile || missing.length > 0) {
-      throw new Error(
-        `笔记类型「${wanted}」不符合内置卡组映射${missing.length > 0 ? `（缺字段：${missing.join('、')}）` : ''}。` +
-          `请在设置页选择内置卡组或配置自定义映射。已内置：${builtinProfileHint()}。` +
-          `当前候选：${formatModelCandidates(modelNames)}`
+      throw new AnkiTargetError(
+        `笔记类型「${wanted}」不符合内置模板映射${missing.length > 0 ? `（缺字段：${missing.join('、')}）` : ''}。` +
+          `请在设置中选择内置模板或配置字段映射。内置支持：${builtinProfileHint()}；` +
+          `当前可用：${formatModelCandidates(modelNames)}`,
+        'anki_profile_invalid'
       );
     }
     return { modelName: wanted, fieldNames, profile };
@@ -120,9 +134,10 @@ export async function discoverEggrollsModel(url: string, override = ''): Promise
   }
 
   if (candidates.length === 0) {
-    throw new Error(
-      `未找到可识别的内置卡组笔记类型。请在设置页选择内置卡组或配置自定义映射。` +
-        `已内置：${builtinProfileHint()}。当前候选：${formatModelCandidates(modelNames)}`
+    throw new AnkiTargetError(
+      `未找到可识别的内置笔记类型。请在设置中选择内置模板或配置字段映射。` +
+        `内置支持：${builtinProfileHint()}；当前可用：${formatModelCandidates(modelNames)}`,
+      'anki_builtin_profile_not_found'
     );
   }
 
@@ -239,18 +254,23 @@ async function resolveAnkiTarget(payload: AnkiCardPayload): Promise<DiscoveredEg
 
   const validated = validateAnkiProfile(payload.profile);
   if (!validated.ok) {
-    throw new Error(`笔记类型 profile 无效：${validated.errors.join('；')}`);
+    throw new AnkiTargetError(`字段映射配置无效：${validated.errors.join('；')}`, 'anki_profile_invalid');
   }
   const modelName = payload.noteType.trim();
   if (!modelName) {
-    throw new Error('已选择笔记类型 profile，但没有指定笔记类型；请在设置页选择或填写笔记类型');
+    throw new AnkiTargetError(
+      '已配置字段映射，但未指定笔记类型，请在设置中选择或填写笔记类型',
+      'anki_note_type_missing'
+    );
   }
 
   const modelNames = await listModelNames(payload.ankiConnectUrl);
   if (!modelNames.includes(modelName)) {
-    throw new Error(
-      `Anki 中找不到笔记类型「${modelName}」。请在设置页刷新笔记类型列表后重选。` +
-        `当前候选：${formatModelCandidates(modelNames)}`
+    throw new AnkiTargetError(
+      `Anki 中找不到笔记类型「${modelName}」，请在设置中刷新列表后重选。` +
+        `当前可用：${formatModelCandidates(modelNames)}`,
+      'anki_model_not_found',
+      { noteType: modelName }
     );
   }
 
@@ -324,7 +344,8 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
   if (!payload.audioFilePath) {
     return {
       status: 'error',
-      message: '未解析到可切片的歌曲音频路径：视频条目暂不支持制卡；音频条目请确认已完成索引并且数据库路径正确'
+      code: 'anki_audio_unavailable',
+      message: '未找到可用的歌曲音频文件：视频条目暂不支持制卡；音频条目请确认已完成索引'
     };
   }
 
@@ -332,7 +353,8 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
   if (!(payload.songVolumeGain > 0)) {
     return {
       status: 'error',
-      message: '当前应用音量为 0，导出的音频会是静音；请调高底栏音量后再制卡'
+      code: 'anki_volume_muted',
+      message: '当前应用音量为 0，请调高底栏音量后再制卡'
     };
   }
 
@@ -344,7 +366,10 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
   } catch (targetError) {
     return {
       status: 'error',
-      message: targetError instanceof Error ? targetError.message : '未找到可用的 Anki 笔记类型'
+      message: targetError instanceof Error ? targetError.message : '未找到可用的 Anki 笔记类型',
+      ...(targetError instanceof AnkiTargetError
+        ? { code: targetError.code, ...(targetError.params ? { params: targetError.params } : {}) }
+        : {})
     };
   }
 
@@ -353,6 +378,7 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
   if (!validation.ok) {
     return {
       status: 'error',
+      code: 'anki_profile_invalid',
       message: `笔记类型「${target.modelName}」校验未通过：${validation.warnings.join('；')}`
     };
   }
@@ -374,7 +400,9 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
   if (policy === 'skip' && duplicate) {
     return {
       status: 'skipped',
-      message: `已存在同词笔记（${matchField}: ${payload.baseForm}，笔记类型: ${target.modelName}），按设置未新建`,
+      code: 'skipped',
+      params: { matchField, word: payload.baseForm, noteType: target.modelName },
+      message: `已存在同词笔记（${matchField}：${payload.baseForm}，笔记类型：${target.modelName}），按设置未新建`,
       noteId: duplicate.noteId
     };
   }
@@ -405,7 +433,11 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
       audioFilename = (await storeMediaFile(payload.ankiConnectUrl, filename, bytes)) || filename;
     } catch (mediaErr) {
       const mediaMsg = mediaErr instanceof Error ? mediaErr.message : '未知错误';
-      return { status: 'error', message: `保存音频到 Anki 媒体库失败: ${mediaMsg}` };
+      return {
+        status: 'error',
+        code: 'anki_media_store_failed',
+        message: `保存音频到 Anki 媒体库失败: ${mediaMsg}`
+      };
     }
 
     let result: AnkiSubmitResult;
@@ -420,7 +452,9 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
         result = withWarnings(
           {
             status: 'appended',
-            message: `已追加例句到已有笔记（${matchField}: ${payload.baseForm}，笔记类型: ${target.modelName}）`,
+            code: 'appended',
+            params: { matchField, word: payload.baseForm, noteType: target.modelName },
+            message: `已追加例句到已有笔记（${matchField}：${payload.baseForm}，笔记类型：${target.modelName}）`,
             noteId: duplicate.noteId
           },
           [...validation.warnings, ...warnings]
@@ -442,7 +476,9 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
         result = withWarnings(
           {
             status: 'added',
-            message: `已创建新笔记（${matchField}: ${payload.baseForm}，笔记类型: ${target.modelName}）`,
+            code: 'added',
+            params: { matchField, word: payload.baseForm, noteType: target.modelName },
+            message: `已创建新笔记（${matchField}：${payload.baseForm}，笔记类型：${target.modelName}）`,
             noteId
           },
           warnings

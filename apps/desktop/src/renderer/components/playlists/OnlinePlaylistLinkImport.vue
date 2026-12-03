@@ -1,14 +1,12 @@
 <template>
   <section class="min-w-0 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-3.5">
     <div class="mb-2.5">
-      <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">从网易云歌单链接导入</h3>
-      <p class="mt-0.5 text-xs leading-5 text-[var(--ok-text-muted)]">
-        只保存在线歌单与歌词，不下载音频。需要本地文件时，可在歌单详情中下载。
-      </p>
+      <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">{{ t('playlists.linkImport.title') }}</h3>
+      <p class="mt-0.5 text-xs leading-5 text-[var(--ok-text-muted)]">{{ t('playlists.linkImport.desc') }}</p>
     </div>
 
     <label for="online-playlist-url" class="text-xs font-medium text-[var(--ok-text-secondary)]">
-      网易云歌单链接或 ID
+      {{ t('playlists.linkImport.inputLabel') }}
     </label>
     <div class="mt-1.5 flex min-w-0 gap-2">
       <div class="relative min-w-0 flex-1">
@@ -18,18 +16,29 @@
           type="text"
           spellcheck="false"
           autocomplete="off"
-          placeholder="粘贴网易云歌单链接或歌单 ID"
+          :placeholder="t('playlists.linkImport.placeholder')"
           class="h-9 w-full min-w-0 rounded-[8px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] py-1 pr-10 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring disabled:text-[var(--ok-text-disabled)]"
           :disabled="isRunning"
           @input="$emit('update:url', ($event.target as HTMLInputElement).value)"
           @keydown.enter.prevent="onSubmit"
         />
-        <ClearInputButton v-if="url" label="清空歌单链接" :disabled="isRunning" @clear="$emit('update:url', '')" />
+        <ClearInputButton
+          v-if="url"
+          :label="t('playlists.linkImport.clearUrl')"
+          :disabled="isRunning"
+          @clear="$emit('update:url', '')"
+        />
       </div>
       <Button :disabled="!canSubmit" @click="onSubmit">
         <LoaderCircle v-if="isLoadingPreview || isStarting" class="animate-spin" />
         <Plus v-else />
-        {{ isLoadingPreview || isStarting ? '正在导入…' : requestStarted ? '已开始导入' : '导入' }}
+        {{
+          isLoadingPreview || isStarting
+            ? t('playlists.linkImport.importing')
+            : requestStarted
+              ? t('playlists.linkImport.started')
+              : t('playlists.linkImport.importButton')
+        }}
       </Button>
     </div>
 
@@ -45,11 +54,10 @@
       <div class="flex items-center justify-between gap-3 border-b border-[var(--ok-divider)] px-3 py-2">
         <div class="min-w-0">
           <p class="truncate text-sm font-medium text-[var(--ok-text-primary)]">
-            {{ preview?.name ?? '在线歌单' }}
+            {{ preview?.name ?? t('playlists.linkImport.defaultPlaylistName') }}
           </p>
           <p class="text-xs tabular-nums text-[var(--ok-text-muted)]">
-            {{ preview ? `${preview.trackCount} 首` : `${rows.length} 首` }}
-            · 仅保存在线
+            {{ t('playlists.linkImport.trackCountOnline', { count: preview ? preview.trackCount : rows.length }) }}
           </p>
         </div>
         <span v-if="running && progress" class="shrink-0 text-xs tabular-nums text-[var(--ok-text-muted)]">
@@ -85,7 +93,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CircleAlert, CircleCheck, CircleMinus, LoaderCircle, Plus } from '@lucide/vue';
+
+const { t } = useI18n();
 import { Button } from '../ui/button';
 import { ClearInputButton } from '../ui/input';
 import { buildImportRows, type RowTone } from '../../composables/importRows.js';

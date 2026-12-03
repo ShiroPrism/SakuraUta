@@ -1,5 +1,8 @@
 <template>
-  <nav class="settings-section-nav flex h-fit shrink-0 flex-col gap-1 self-center" aria-label="设置分区">
+  <nav
+    class="settings-section-nav flex h-fit shrink-0 flex-col gap-1 self-center"
+    :aria-label="t('settings.nav.ariaLabel')"
+  >
     <button
       v-for="section in SETTINGS_SECTIONS"
       :key="section.id"
@@ -23,7 +26,7 @@
             ? 'text-[var(--ok-brand-text)]'
             : 'text-[var(--ok-text-secondary)] group-hover:text-[var(--ok-text-primary)]'
         "
-        >{{ section.label }}</span
+        >{{ t(section.labelKey) }}</span
       >
       <span
         v-if="section.id === 'library' && libraryDirty"
@@ -35,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { SETTINGS_SECTIONS, type SettingsSectionDefinition, type SettingsSectionId } from './settingsSections';
 
 interface Props {
@@ -47,8 +51,12 @@ const emit = defineEmits<{
   'select-section': [section: SettingsSectionId];
 }>();
 
-const sectionAriaLabel = (section: SettingsSectionDefinition): string =>
-  section.id === 'library' && props.libraryDirty ? `${section.label}，有未保存修改` : section.label;
+const { t } = useI18n();
+
+const sectionAriaLabel = (section: SettingsSectionDefinition): string => {
+  const label = t(section.labelKey);
+  return section.id === 'library' && props.libraryDirty ? t('settings.nav.unsavedAria', { label }) : label;
+};
 </script>
 
 <style scoped>

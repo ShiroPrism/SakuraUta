@@ -194,10 +194,11 @@ test('分词页下拉选项带语言前缀、选定框只显示纯词典名；�
   const tokenizerView = fs.readFileSync(path.join(renderer, 'views', 'TokenizerView.vue'), 'utf8');
   const dictPanel = fs.readFileSync(path.join(renderer, 'components', 'TokenizerDictionaryPanel.vue'), 'utf8');
 
-  assert.match(tokenizerView, /DICTIONARY_LANGUAGE_LABELS[\s\S]*ja:\s*'日语'[\s\S]*zh:\s*'中文'[\s\S]*ko:\s*'韩语'/);
+  assert.match(tokenizerView, /import \{[\s\S]*languageLabel[\s\S]*\} from '\.\.\/utils\/displayLabels\.js'/);
+  assert.match(tokenizerView, /languageLabel\(option\.language\)/);
   assert.match(tokenizerView, /formatDropdownOptionLabel/);
   assert.match(tokenizerView, /<SelectValue[^>]*>\{\{\s*selectedDictionaryLabel\s*\}\}<\/SelectValue>/);
-  assert.match(tokenizerView, /effectiveDictionaryOptionLabel \|\| '当前词典'/);
+  assert.match(tokenizerView, /effectiveDictionaryOptionLabel \|\| t\('tokenizer\.currentDictionary'\)/);
   assert.match(tokenizerView, /formatDropdownOptionLabel\(option\)/);
 
   assert.match(dictPanel, /<h5[^>]*text-\[13px\] font-semibold text-\[var\(--ok-text-primary\)\][^>]*>/);

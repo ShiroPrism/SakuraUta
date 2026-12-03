@@ -2,6 +2,7 @@ import { computed, nextTick, ref } from 'vue';
 import { isFullLearningNlpLanguage } from '@okashi/core';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
+import { t } from '../i18n/index.js';
 import { apiGet } from '../utils/apiClient.js';
 
 /** 弹窗锚点坐标（视口坐标，px）。导出以便 `useTokenization` 的返回类型可被命名。 */
@@ -98,7 +99,10 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     isLoadingWordDetail.value = true;
 
     try {
-      const data = await apiGet<WordDetailResponse>(`/api/word-detail?${params.toString()}`, '加载词详情');
+      const data = await apiGet<WordDetailResponse>(
+        `/api/word-detail?${params.toString()}`,
+        t('lyrics.errors.fetchWordDetailRequest')
+      );
       if (seq === requestSeq) {
         wordDetail.value = data;
       }

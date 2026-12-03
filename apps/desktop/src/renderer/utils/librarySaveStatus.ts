@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.js';
+
 export interface LibrarySaveStatusInput {
   summary: string;
   isRebuilding: boolean;
@@ -16,18 +18,18 @@ export interface LibrarySaveStatusInput {
  */
 export function resolveLibrarySaveStatus(input: LibrarySaveStatusInput): string {
   if (input.isRebuilding) {
-    return '正在后台重建索引，完成后列表会自动刷新…';
+    return t('common.librarySave.rebuildingStatus');
   }
   if (input.isApplying) {
-    return '正在保存目录…';
+    return t('common.librarySave.applyingStatus');
   }
   if (input.isIndexing) {
-    return '正在索引…';
+    return t('common.librarySave.indexingStatus');
   }
   if (input.indexPending) {
     return input.indexDeferredReason === 'dictionary-rebuild-required' && input.notice
       ? input.notice
-      : '已保存，等待当前任务结束后自动索引…';
+      : t('common.librarySave.pendingStatus');
   }
   if (input.notice) {
     return input.notice;

@@ -17,6 +17,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { isTtsError, type SynthesizeResult, type TtsErrorKind } from '@okashi/tts';
 
 import {
+  TTS_LANGUAGES,
   TTS_MAX_SPEAK_TEXT_LENGTH,
   isTtsLanguage,
   type TtsEnginesResponse,
@@ -24,6 +25,7 @@ import {
   type TtsStatus,
   type TtsVoicesResponse
 } from '@shared/types/tts.js';
+
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 const ENGINES_PATH = '/api/tts/engines';
@@ -101,6 +103,8 @@ async function readBody(req: IncomingMessage, res: ServerResponse): Promise<Reco
   }
 }
 
+const ALLOWED_TTS_LANGUAGES_TEXT = TTS_LANGUAGES.map((lang) => `'${lang}'`).join(', ');
+
 /** GET /api/tts/engines：两行引擎摘要（本地 VOICEVOX / 在线 edge-tts）+ 当前 engineId。 */
 export async function handleTtsEnginesRequest(
   req: IncomingMessage,
@@ -113,7 +117,7 @@ export async function handleTtsEnginesRequest(
   }
   const language = readLanguage(url);
   if (!language) {
-    sendBadRequest(res, "lang query parameter must be 'ja' or 'en'");
+    sendBadRequest(res, `lang query parameter must be one of: ${ALLOWED_TTS_LANGUAGES_TEXT}`);
     return true;
   }
   try {
@@ -138,7 +142,7 @@ export async function handleTtsStatusRequest(
   }
   const language = readLanguage(url);
   if (!language) {
-    sendBadRequest(res, "lang query parameter must be 'ja' or 'en'");
+    sendBadRequest(res, `lang query parameter must be one of: ${ALLOWED_TTS_LANGUAGES_TEXT}`);
     return true;
   }
   try {
@@ -163,7 +167,7 @@ export async function handleTtsVoicesRequest(
   }
   const language = readLanguage(url);
   if (!language) {
-    sendBadRequest(res, "lang query parameter must be 'ja' or 'en'");
+    sendBadRequest(res, `lang query parameter must be one of: ${ALLOWED_TTS_LANGUAGES_TEXT}`);
     return true;
   }
   try {
@@ -197,7 +201,7 @@ export async function handleTtsSpeakRequest(
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     const language = body.lang;
     if (!isTtsLanguage(language)) {
-      sendBadRequest(res, "lang must be 'ja' or 'en'");
+      sendBadRequest(res, `lang must be one of: ${ALLOWED_TTS_LANGUAGES_TEXT}`);
       return true;
     }
     // kind 只约束调用方传什么文本（word = reading 假名 / line = 原文）；

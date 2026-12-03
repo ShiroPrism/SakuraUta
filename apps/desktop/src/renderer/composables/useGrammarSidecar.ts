@@ -1,5 +1,6 @@
 import { computed, getCurrentScope, onScopeDispose, ref, watch, type Ref } from 'vue';
 import type { GrammarSidecarResult } from '@okashi/core';
+import { t } from '../i18n/index.js';
 import { apiClient } from '../utils/apiClient.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
 
@@ -84,7 +85,7 @@ export function useGrammarSidecar(options: UseGrammarSidecarOptions) {
       if (generation !== requestGeneration || currentSongId !== songId) {
         return;
       }
-      error.value = reason instanceof Error ? reason.message : '语法分析请求失败';
+      error.value = reason instanceof Error ? reason.message : t('grammar.errors.requestFailed');
     } finally {
       if (generation === requestGeneration) {
         isLoading.value = false;

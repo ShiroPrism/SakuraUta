@@ -8,6 +8,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 import {
   hasLyricRomaji,
   hasLyricRubyHtml,
@@ -62,21 +64,50 @@ test('空白与纯空格文本不会误判为存在译文/罗马音/注音', () 
 
 test('三个全局播放面板按可用性门控对应开关', () => {
   const tokenPanel = readRenderer('components', 'TokenizationPanel.vue');
-  assert.match(tokenPanel, /v-if="canShowParagraphTranslation"[\s\S]*?>\s*翻译\s*<\/button>/);
-  assert.match(tokenPanel, /v-if="canShowParagraphRomaji"[\s\S]*?>\s*罗马音\s*<\/button>/);
+  assert.match(
+    tokenPanel,
+    /v-if="canShowParagraphTranslation"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.translationToggle'\)\s*\}\}\s*<\/button>/
+  );
+  assert.match(
+    tokenPanel,
+    /v-if="canShowParagraphRomaji"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.romajiToggle'\)\s*\}\}\s*<\/button>/
+  );
+  assert.equal(zhCN.lyrics.tokenization.translationToggle, '译文');
+  assert.equal(zhCN.lyrics.tokenization.romajiToggle, '罗马音');
+  assert.ok(en.lyrics.tokenization.translationToggle && en.lyrics.tokenization.romajiToggle);
 
   const displayPanel = readRenderer('components', 'LyricsDisplayPanel.vue');
   assert.match(displayPanel, /v-if="canShowLyricTranslation \|\| canShowLyricRomaji"/);
-  assert.match(displayPanel, /v-if="canShowLyricTranslation"[\s\S]*?>\s*翻译\s*<\/button>/);
-  assert.match(displayPanel, /v-if="canShowLyricRomaji"[\s\S]*?>\s*罗马音\s*<\/button>/);
-  assert.match(displayPanel, /v-if="canShowLyricRuby"[\s\S]*?>显示注音<\/span>[\s\S]*?<Switch/);
+  assert.match(
+    displayPanel,
+    /v-if="canShowLyricTranslation"[\s\S]*?>\s*\{\{\s*t\('lyrics\.display\.translationToggle'\)\s*\}\}\s*<\/button>/
+  );
+  assert.match(
+    displayPanel,
+    /v-if="canShowLyricRomaji"[\s\S]*?>\s*\{\{\s*t\('lyrics\.display\.romajiToggle'\)\s*\}\}\s*<\/button>/
+  );
+  assert.match(
+    displayPanel,
+    /v-if="canShowLyricRuby"[\s\S]*?>\{\{\s*t\('lyrics\.display\.showRuby'\)\s*\}\}<\/span>[\s\S]*?<Switch/
+  );
+  assert.equal(zhCN.lyrics.display.showRuby, '显示注音');
+  assert.ok(en.lyrics.display.showRuby);
   assert.doesNotMatch(displayPanel, /显示日语注音/);
   assert.doesNotMatch(displayPanel, /LYRIC TOOLS/);
   assert.match(displayPanel, /bg-\[var\(--ok-surface-1\)\]/);
 
   const metadataPanel = readRenderer('components', 'LyricsMetadataPanel.vue');
-  assert.match(metadataPanel, /v-if="metadataHasTranslation"[\s\S]*?>\s*翻译\s*<\/button>/);
-  assert.match(metadataPanel, /v-if="metadataHasRomaji"[\s\S]*?>\s*罗马音\s*<\/button>/);
+  assert.match(
+    metadataPanel,
+    /v-if="metadataHasTranslation"[\s\S]*?>\s*\{\{\s*t\('lyrics\.metadata\.translation'\)\s*\}\}\s*<\/button>/
+  );
+  assert.match(
+    metadataPanel,
+    /v-if="metadataHasRomaji"[\s\S]*?>\s*\{\{\s*t\('lyrics\.metadata\.romaji'\)\s*\}\}\s*<\/button>/
+  );
+  assert.equal(zhCN.lyrics.metadata.translation, '译文');
+  assert.equal(zhCN.lyrics.metadata.romaji, '罗马音');
+  assert.ok(en.lyrics.metadata.translation && en.lyrics.metadata.romaji);
   assert.match(metadataPanel, /v-if="entryLanguage\(entry\)"[\s\S]*?aria-hidden="true"/);
 });
 

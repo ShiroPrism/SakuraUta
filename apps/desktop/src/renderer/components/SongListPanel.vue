@@ -4,8 +4,10 @@
          筛选 / 排序 / 刷新是三个独立操作，各自保留可辨识边界，不合并成一个外壳。 -->
     <div class="flex flex-shrink-0 flex-wrap items-center justify-between gap-3 px-6 py-2">
       <span class="min-w-0 truncate text-sm text-[var(--ok-text-secondary)]">
-        <template v-if="isRemote">{{ songs.length }} 首歌曲</template>
-        <template v-else>{{ songs.length }} 首歌曲 · {{ formatFileSize(totalFileSize) }}</template>
+        <template v-if="isRemote">{{ t('library.songCount', { count: songs.length }) }}</template>
+        <template v-else>
+          {{ t('library.songCountWithSize', { count: songs.length, size: formatByteSize(totalFileSize) }) }}
+        </template>
       </span>
       <div class="flex min-w-0 shrink-0 items-center justify-end gap-2">
         <div class="relative">
@@ -15,11 +17,11 @@
           <input
             v-model="filterQuery"
             type="text"
-            placeholder="按歌名/歌手筛选"
-            aria-label="按歌名或歌手筛选"
+            :placeholder="t('library.filterPlaceholder')"
+            :aria-label="t('library.filterPlaceholder')"
             class="h-9 w-48 rounded-full border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1 pr-10 pl-9 text-sm text-[var(--ok-text-primary)] outline-hidden transition-[color,background-color,border-color,box-shadow] duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] placeholder:text-[var(--ok-text-muted)] hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-2)] focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring"
           />
-          <ClearInputButton v-if="filterQuery" label="清空筛选" @clear="filterQuery = ''" />
+          <ClearInputButton v-if="filterQuery" :label="t('library.clearFilter')" @clear="filterQuery = ''" />
         </div>
 
         <Select
@@ -28,7 +30,7 @@
           @update:open="onSortMenuOpenChange"
           @update:model-value="selectSort"
         >
-          <SelectTrigger aria-label="排序方式" class="rounded-[10px]">
+          <SelectTrigger :aria-label="t('library.sortMenuLabel')" class="rounded-[10px]">
             <component :is="currentSortIcon" class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
             <span class="flex w-[80px] items-center gap-1 text-left">
               <span class="min-w-0 flex-1 truncate">{{ currentSortLabel }}</span>
@@ -43,7 +45,7 @@
                 <component :is="option.icon" class="size-3.5 shrink-0" />
                 <span>{{ option.label }}</span>
                 <span v-if="sortField === option.field" class="text-xs text-[var(--ok-text-muted)]" aria-hidden="true">
-                  {{ sortOrder === 'asc' ? '升序' : '降序' }}
+                  {{ sortOrder === 'asc' ? t('library.sortAsc') : t('library.sortDesc') }}
                 </span>
               </span>
             </SelectItem>
@@ -60,7 +62,7 @@
           :disabled="isLoading"
           @click="$emit('refresh')"
         >
-          刷新
+          {{ t('common.refresh') }}
         </Button>
       </div>
     </div>
@@ -69,7 +71,7 @@
       v-if="isLoading && songs.length === 0"
       class="flex flex-1 items-center justify-center text-[var(--ok-text-muted)]"
     >
-      <span>加载中...</span>
+      <span>{{ t('common.loading') }}</span>
     </div>
 
     <div v-else-if="error" class="flex flex-1 items-center justify-center text-[var(--ok-danger)]">
@@ -81,34 +83,23 @@
       class="flex flex-1 flex-col items-center justify-center text-[var(--ok-text-muted)]"
     >
       <Music class="mb-3 h-10 w-10 opacity-60" />
-      <span class="mt-2">暂无歌曲</span>
+      <span class="mt-2">{{ t('library.emptyTitle') }}</span>
       <span class="mt-1 text-xs">{{ emptyHintText }}</span>
     </div>
 
     <div v-else class="flex min-h-0 flex-1 flex-col">
-      <!-- 表格排版契约（「音乐库」页 / 「文件夹」页共用）：
-           ① 字号：表头 14、行号/标题 16（**继承 body 基准**——别补 text-base，撞名史见 globals.css）、辅助列 14；
-           ② 行卡片横向内边距 24px（`px-6`，表头同值）；卡片外的留白 = 滚动条槽（ok-scroll 的 `stable both-edges`，
-              thin ≈10.5px）+ 列表容器 px-1（4px）≈ 14.5px ⇒ 表头 ml/mr 取 15px 对齐行文字。容器 `px-1` 与表头
-              `ml-[15px]` 是**一对**，只改一边会让表头与行文字错位（mr-[15px] 是同一口径的既有写法）；
-           ③ 数值列（时长 / 大小）左对齐，**表头与数值同左**；`大小` 列宽 60px 贴住内容（常见值 50.4–58px）——
-              定宽列留太多空档会把右缘留白撑大（曾达 42.4px vs 左缘 10.8px）；该单元格 `whitespace-nowrap`，
-              极端的 4 位 MB 值（1000+ MB）溢出到列外空档（仍在卡片内）而**不是换行**。
-           ④ `variant='remote'`（在线歌单）只保留「歌词」补充列：音频状态作为「歌曲」列内的 VIP 标识，
-              缓存不再单列（ADR-0050 后永久下载已退出，缓存只作播放体验设施）。歌词状态从
-              `SongListRow.remote` 读（展示态映射在歌单视图完成）。 -->
       <div
         class="song-grid ml-[15px] mr-[15px] grid gap-3 border-b border-[var(--ok-divider)] px-6 py-2 text-sm font-medium text-[var(--ok-text-muted)]"
         :class="[gridCols, { 'remote-grid': isRemote }]"
       >
         <span>#</span>
-        <span>歌曲</span>
-        <span :class="{ 'album-col': isRemote }">专辑</span>
-        <span>时长</span>
+        <span>{{ t('library.columns.title') }}</span>
+        <span :class="{ 'album-col': isRemote }">{{ t('library.columns.album') }}</span>
+        <span>{{ t('library.columns.duration') }}</span>
         <template v-if="isRemote">
-          <span class="text-center">歌词</span>
+          <span class="text-center">{{ t('library.columns.lyrics') }}</span>
         </template>
-        <span v-else>大小</span>
+        <span v-else>{{ t('library.columns.size') }}</span>
       </div>
 
       <div ref="listContainerRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-1" @scroll="onListScroll">
@@ -130,8 +121,8 @@
                 ]"
                 :aria-label="
                   song.songId === playingSongId
-                    ? `暂停或继续播放 ${song.title} - ${song.artist}`
-                    : `播放 ${song.title} - ${song.artist}`
+                    ? t('library.rowAction.togglePlay', { title: song.title, artist: song.artist })
+                    : t('library.rowAction.playTrack', { title: song.title, artist: song.artist })
                 "
                 :aria-current="song.songId === playingSongId ? 'true' : undefined"
                 @click="emitPlay(song)"
@@ -155,7 +146,7 @@
                     <img
                       v-if="readyCoverIds.has(song.songId)"
                       :src="getCoverSrc(song.songId)"
-                      :alt="`${song.title} cover`"
+                      :alt="song.title"
                       class="absolute inset-0 h-full w-full object-cover"
                     />
                   </span>
@@ -171,7 +162,7 @@
                       <Volume2
                         v-if="song.songId === playingSongId"
                         class="h-3.5 w-3.5 flex-shrink-0"
-                        aria-label="正在播放"
+                        :aria-label="t('library.rowAction.nowPlaying')"
                       />
                       <AudioSourceBadge v-if="!isRemote" :audio-source="song.audioSource" />
                       <span class="truncate">{{ song.title }}</span>
@@ -181,7 +172,7 @@
                         v-if="isRemote && song.remote?.audio === 'restricted'"
                         class="shrink-0 rounded border border-[color-mix(in_srgb,var(--ok-brand-text)_38%,transparent)] bg-[var(--ok-brand-subtle)] px-1 py-px text-[10px] font-medium leading-4 text-[var(--ok-brand-text)]"
                       >
-                        VIP
+                        {{ remoteAudioLabel(song.remote?.audio) }}
                       </span>
                       <span class="truncate">{{ song.artist }}</span>
                     </span>
@@ -192,7 +183,7 @@
                   song.album || '—'
                 }}</span>
                 <span class="text-sm tabular-nums text-[var(--ok-text-secondary)]">
-                  {{ formatDuration(song.duration) }}
+                  {{ formatQueueDuration(song.duration) }}
                 </span>
 
                 <template v-if="isRemote">
@@ -200,20 +191,20 @@
                   <span class="flex items-center justify-center gap-1 text-sm">
                     <template v-if="song.remote?.lyric === 'ok'">
                       <Check class="h-3.5 w-3.5 text-[var(--ok-brand-text)]" aria-hidden="true" />
-                      <span class="sr-only">已收歌词</span>
+                      <span class="sr-only">{{ t('library.remoteLyric.ok') }}</span>
                     </template>
                     <template v-else-if="song.remote?.lyric === 'untimed'">
                       <Minus class="h-3.5 w-3.5 text-[var(--ok-text-muted)]" aria-hidden="true" />
-                      <span class="text-xs text-[var(--ok-text-muted)]">无时间轴</span>
+                      <span class="text-xs text-[var(--ok-text-muted)]">{{ t('library.remoteLyric.untimed') }}</span>
                     </template>
                     <template v-else>
                       <X class="h-3.5 w-3.5 text-[var(--ok-danger)]" aria-hidden="true" />
-                      <span class="sr-only">无歌词</span>
+                      <span class="sr-only">{{ t('library.remoteLyric.missing') }}</span>
                     </template>
                   </span>
                 </template>
                 <span v-else class="whitespace-nowrap text-sm tabular-nums text-[var(--ok-text-secondary)]">
-                  {{ formatFileSize(song.fileSize) }}
+                  {{ formatByteSize(song.fileSize) }}
                 </span>
               </button>
 
@@ -234,8 +225,8 @@
       type="button"
       class="cursor-pointer absolute bottom-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] shadow-[0_4px_12px_rgba(0,0,0,0.28)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:border-[var(--ok-border-emphasis)] disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-control-bg)]"
       :disabled="!canLocatePlayingSong"
-      :aria-label="canLocatePlayingSong ? '定位当前播放歌曲' : '当前播放歌曲不在筛选结果中'"
-      :title="canLocatePlayingSong ? '定位当前播放歌曲' : '当前播放歌曲不在筛选结果中'"
+      :aria-label="canLocatePlayingSong ? t('library.locateCurrent') : t('library.locateUnavailable')"
+      :title="canLocatePlayingSong ? t('library.locateCurrent') : t('library.locateUnavailable')"
       @click="locatePlayingSong"
     >
       <Crosshair class="h-4 w-4" />
@@ -245,7 +236,10 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
+
+const { t } = useI18n();
 import {
   CalendarDays,
   Check,
@@ -266,7 +260,9 @@ import { Button } from './ui/button';
 import { ClearInputButton } from './ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger } from './ui/select';
 import type { SongListRow } from '../composables/useSongList.js';
-import type { SongListPlayPayload } from '../utils/playbackQueue.js';
+import { formatByteSize } from '../utils/displayLabels.js';
+import { formatQueueDuration, type SongListPlayPayload } from '../utils/playbackQueue.js';
+import { remoteAudioLabel } from '../utils/remotePlaylistDisplay.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 import { getSongCoverUrl } from '../utils/coverUrl.js';
 
@@ -316,19 +312,17 @@ interface SortOption {
   icon: typeof Music;
 }
 
-const SORT_OPTIONS: SortOption[] = [
+const sortOptions = computed<SortOption[]>(() => [
   // 「默认排序」= **不本地排序**，沿用列表的原始顺序：曲库/文件夹是后端按 `first_seen_at`（首次入库）
   // 升序返回的顺序，歌单是创作者顺序（`remote_playlist_tracks.position`）。它是三页的**初始**排序项。
-  { field: 'default', label: '默认排序', icon: ListOrdered },
-  { field: 'title', label: '歌曲名', icon: Music },
-  { field: 'artist', label: '歌手', icon: User },
-  { field: 'duration', label: '时长', icon: Timer },
-  { field: 'fileSize', label: '文件大小', icon: FolderOpen },
-  { field: 'modifiedAt', label: '修改时间', icon: CalendarDays },
-  { field: 'path', label: '文件路径', icon: FolderTree }
-];
-
-const DEFAULT_EMPTY_HINT = '请在设置中配置音乐文件路径';
+  { field: 'default', label: t('library.sortFields.default'), icon: ListOrdered },
+  { field: 'title', label: t('library.sortFields.title'), icon: Music },
+  { field: 'artist', label: t('library.sortFields.artist'), icon: User },
+  { field: 'duration', label: t('library.sortFields.duration'), icon: Timer },
+  { field: 'fileSize', label: t('library.sortFields.fileSize'), icon: FolderOpen },
+  { field: 'modifiedAt', label: t('library.sortFields.modifiedAt'), icon: CalendarDays },
+  { field: 'path', label: t('library.sortFields.path'), icon: FolderTree }
+]);
 
 /** 远程变体（在线歌单）的排序项白名单：只留对远程曲目有意义的字段（大小/修改时间/路径无意义）。 */
 const REMOTE_SORT_FIELDS: SortField[] = ['default', 'title', 'artist', 'duration'];
@@ -336,7 +330,7 @@ const REMOTE_SORT_FIELDS: SortField[] = ['default', 'title', 'artist', 'duration
 const isRemote = computed(() => props.variant === 'remote');
 
 const activeSortOptions = computed(() =>
-  isRemote.value ? SORT_OPTIONS.filter((option) => REMOTE_SORT_FIELDS.includes(option.field)) : SORT_OPTIONS
+  isRemote.value ? sortOptions.value.filter((option) => REMOTE_SORT_FIELDS.includes(option.field)) : sortOptions.value
 );
 
 // 两种变体的列网格。`library` = 既有「音乐库」/「文件夹」列；`remote` 在其后追加
@@ -359,13 +353,13 @@ const scrollTop = ref(0);
 const viewportHeight = ref(0);
 
 const currentSortLabel = computed(
-  () => SORT_OPTIONS.find((option) => option.field === sortField.value)?.label ?? '排序'
+  () => sortOptions.value.find((option) => option.field === sortField.value)?.label ?? t('library.sortDefaultLabel')
 );
 const currentSortIcon = computed(
-  () => SORT_OPTIONS.find((option) => option.field === sortField.value)?.icon ?? ListOrdered
+  () => sortOptions.value.find((option) => option.field === sortField.value)?.icon ?? ListOrdered
 );
 
-const emptyHintText = computed(() => props.emptyHint ?? DEFAULT_EMPTY_HINT);
+const emptyHintText = computed(() => props.emptyHint ?? t('library.emptyDefaultHint'));
 
 /**
  * 点击行时把**此刻的可见列表快照**原样带出。
@@ -668,21 +662,6 @@ onBeforeUnmount(() => {
   }
   resetCoverQueue();
 });
-
-function formatDuration(seconds: number): string {
-  if (!Number.isFinite(seconds) || seconds <= 0) return '--:--';
-  const minutes = Math.floor(seconds / 60);
-  const remainingSeconds = Math.floor(seconds % 60);
-  return `${minutes}:${String(remainingSeconds).padStart(2, '0')}`;
-}
-
-function formatFileSize(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '—';
-  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-  const unitIndex = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), units.length - 1);
-  const value = bytes / 1024 ** unitIndex;
-  return unitIndex === 0 ? `${Math.round(value)} ${units[unitIndex]}` : `${value.toFixed(1)} ${units[unitIndex]}`;
-}
 </script>
 
 <style scoped>

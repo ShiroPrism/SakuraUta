@@ -1,6 +1,7 @@
-import { ref, watch, onBeforeUnmount } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import type { ExternalAudioPreference } from '@okashi/core';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
+import { isUiLocale, type UiLocale } from '@shared/types/locale.js';
 
 import {
   TTS_ENGINES_BY_LANGUAGE,
@@ -12,7 +13,10 @@ import {
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
 import type { WebDavConnectionSaveInput, WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
-import { apiDelete, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+import { getUiLocale, setUiLocale, t } from '../i18n/index.js';
+import { apiDelete, apiGet, apiPost, formatActionError } from '../utils/apiClient.js';
+
+type RebuildPhase = 'preparing' | 'indexing' | 'done' | 'failed' | 'cancelled';
 
 interface RebuildProgress {
   totalSongs: number;
@@ -20,6 +24,7 @@ interface RebuildProgress {
   failedSongs: number;
   currentSongId: string;
   message: string;
+  phase?: RebuildPhase;
   completed: boolean;
   startedAt: number;
   finishedAt: number;
@@ -35,6 +40,8 @@ interface LoadSettingsPayload {
   tts?: TtsSettings;
   /** 外链音源偏好与在线歌单可见性（ADR-0080），随 `/api/settings` 一并下发。 */
   onlineServices?: OnlineServicesSettings;
+  /** 界面显示语言（ADR-0083），随 `/api/settings` 一并下发。 */
+  locale?: UiLocale;
   rebuildInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
@@ -42,6 +49,7 @@ interface LoadSettingsPayload {
     failedSongs?: number;
     currentSongId?: string;
     message?: string;
+    phase?: RebuildPhase;
     completed?: boolean;
     startedAt?: number;
     finishedAt?: number;
@@ -60,6 +68,7 @@ interface RebuildStatusPayload {
     failedSongs?: number;
     currentSongId?: string;
     message?: string;
+    phase?: RebuildPhase;
     completed?: boolean;
     startedAt?: number;
     finishedAt?: number;
@@ -229,7 +238,16 @@ export function useSettings(options: UseSettingsOptions) {
   const indexDeferredReason = ref<'' | 'dictionary-rebuild-required'>('');
   const lastIndexError = ref('');
   const isApplyingLibrary = ref(false);
-  const libraryNotice = ref('');
+  const libraryNoticeKind = ref<'' | 'index' | 'deferred'>('');
+  const libraryNotice = computed(() => {
+    if (libraryNoticeKind.value === 'index') {
+      return t('settings.library.indexNotice');
+    }
+    if (libraryNoticeKind.value === 'deferred') {
+      return t('settings.library.deferredNotice');
+    }
+    return '';
+  });
   const rebuildStatus = ref<RebuildProgress>({
     totalSongs: 0,
     processedSongs: 0,
@@ -256,6 +274,7 @@ export function useSettings(options: UseSettingsOptions) {
   const externalAudioPreference = ref<ExternalAudioPreference>('youtube');
   const showOnlinePlaylists = ref(false);
   const isSavingOnlineServices = ref(false);
+  const uiLocale = ref<UiLocale>(getUiLocale());
   const isBackendSettingsLoaded = ref(false);
 
   let rebuildPollTimer: number | null = null;
@@ -263,9 +282,6 @@ export function useSettings(options: UseSettingsOptions) {
   let rebuildPollUntil = 0;
   /** 是否已经看到本轮保存后的索引活动（用于在完成后收起“正在索引…”）。 */
   let indexNoticeArmed = false;
-
-  const INDEX_NOTICE = '已保存，正在索引…';
-  const DEFERRED_NOTICE = '路径已保存；词典待重建，重建完成后会自动索引新目录。';
 
   const stopRebuildPolling = () => {
     if (rebuildPollTimer !== null) {
@@ -289,11 +305,11 @@ export function useSettings(options: UseSettingsOptions) {
 
     if (indexDeferredReason.value === 'dictionary-rebuild-required') {
       indexNoticeArmed = true;
-      if (!libraryNotice.value || libraryNotice.value === INDEX_NOTICE) {
-        libraryNotice.value = DEFERRED_NOTICE;
+      if (!libraryNoticeKind.value || libraryNoticeKind.value === 'index') {
+        libraryNoticeKind.value = 'deferred';
       }
-    } else if (previousDeferred === 'dictionary-rebuild-required' && libraryNotice.value === DEFERRED_NOTICE) {
-      libraryNotice.value = '';
+    } else if (previousDeferred === 'dictionary-rebuild-required' && libraryNoticeKind.value === 'deferred') {
+      libraryNoticeKind.value = '';
     }
 
     if (payload.rebuildProgress) {
@@ -303,6 +319,7 @@ export function useSettings(options: UseSettingsOptions) {
         failedSongs: Number(payload.rebuildProgress.failedSongs ?? 0),
         currentSongId: String(payload.rebuildProgress.currentSongId ?? ''),
         message: String(payload.rebuildProgress.message ?? ''),
+        phase: payload.rebuildProgress.phase,
         completed: Boolean(payload.rebuildProgress.completed ?? false),
         startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
         finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
@@ -316,8 +333,8 @@ export function useSettings(options: UseSettingsOptions) {
       !indexPending.value &&
       indexDeferredReason.value === ''
     ) {
-      if (libraryNotice.value === INDEX_NOTICE) {
-        libraryNotice.value = '';
+      if (libraryNoticeKind.value === 'index') {
+        libraryNoticeKind.value = '';
       }
       indexNoticeArmed = false;
     }
@@ -325,7 +342,12 @@ export function useSettings(options: UseSettingsOptions) {
 
   const loadRebuildStatus = async () => {
     try {
-      applyRebuildStatus(await apiGet<RebuildStatusPayload>('/api/settings/rebuild-status', '读取重建状态'));
+      applyRebuildStatus(
+        await apiGet<RebuildStatusPayload>(
+          '/api/settings/rebuild-status',
+          t('settings.library.loadRebuildStatusRequest')
+        )
+      );
     } catch {
       // ignore rebuild status read failure
     }
@@ -333,7 +355,10 @@ export function useSettings(options: UseSettingsOptions) {
 
   const loadBackendSettings = async () => {
     try {
-      const payload = await apiGet<LoadSettingsPayload>('/api/settings', '读取后端设置');
+      const payload = await apiGet<LoadSettingsPayload>(
+        '/api/settings',
+        t('settings.library.loadBackendSettingsRequest')
+      );
       if (Array.isArray(payload.audioDirs)) {
         settingsAudioDirs.value = payload.audioDirs.filter((v) => typeof v === 'string' && v.trim());
       }
@@ -355,6 +380,10 @@ export function useSettings(options: UseSettingsOptions) {
         externalAudioPreference.value =
           payload.onlineServices.externalAudioPreference === 'netease' ? 'netease' : 'youtube';
         showOnlinePlaylists.value = payload.onlineServices.showOnlinePlaylists === true;
+      }
+      if (isUiLocale(payload.locale)) {
+        uiLocale.value = payload.locale;
+        setUiLocale(payload.locale);
       }
       applyRebuildStatus(payload);
       libraryDraftDirty.value = false;
@@ -385,13 +414,13 @@ export function useSettings(options: UseSettingsOptions) {
 
     const audioDirs = settingsAudioDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
     if (audioDirs.length === 0) {
-      options.setError('请先添加至少一个音频文件夹');
+      options.setError(t('settings.library.audioDirRequired'));
       return;
     }
 
     const lyricsDirs = settingsLyricsDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
     if (lyricsDirs.length === 0) {
-      options.setError('请先添加至少一个歌词文件夹');
+      options.setError(t('settings.library.lyricsDirRequired'));
       return;
     }
 
@@ -405,16 +434,20 @@ export function useSettings(options: UseSettingsOptions) {
 
     isApplyingLibrary.value = true;
     options.clearError();
-    libraryNotice.value = '';
+    libraryNoticeKind.value = '';
     indexNoticeArmed = false;
     try {
-      const payload = await apiPost<UpdateLibraryPayload>('/api/settings/library', '更新路径', {
-        audioDirs,
-        lyricsDirs,
-        videoDirs,
-        subtitleDirs,
-        webdavConnections
-      });
+      const payload = await apiPost<UpdateLibraryPayload>(
+        '/api/settings/library',
+        t('settings.library.updatePathRequest'),
+        {
+          audioDirs,
+          lyricsDirs,
+          videoDirs,
+          subtitleDirs,
+          webdavConnections
+        }
+      );
 
       if (Array.isArray(payload.audioDirs)) {
         settingsAudioDirs.value = payload.audioDirs;
@@ -433,9 +466,9 @@ export function useSettings(options: UseSettingsOptions) {
       }
       persistedWebDavConnections.value = cloneWebDavConnections(settingsWebDavConnections.value);
       if (payload.mode === 'deferred-rebuild') {
-        libraryNotice.value = DEFERRED_NOTICE;
+        libraryNoticeKind.value = 'deferred';
       } else {
-        libraryNotice.value = INDEX_NOTICE;
+        libraryNoticeKind.value = 'index';
         // 主进程的词典守卫是异步的：先进入“索引中”并保留最小轮询窗口，
         // 不因第一拍状态还没置位就停止轮询。
         isIndexing.value = true;
@@ -445,10 +478,8 @@ export function useSettings(options: UseSettingsOptions) {
       options.persistUiSettings();
       libraryDraftDirty.value = false;
     } catch (updateError) {
-      // `apiErrorMessage` 取到的正是 `validateLibraryPaths` 的曲库路径文案
-      // （400 + `{error}`，前端契约，逐字不变）；没有服务端文案时回落 '更新路径失败'，
-      // 与收敛前 `throw new Error(payload.error || '更新路径失败')` 等价。
-      options.setError(`更新失败: ${apiErrorMessage(updateError, '更新路径失败')}`);
+      // `formatActionError` 保留服务端 `validateLibraryPaths` 校验文案，同时避免无 detail 时拼出「更新失败：更新路径失败」。
+      options.setError(formatActionError(t('settings.library.updatePathFailed'), updateError));
     } finally {
       isApplyingLibrary.value = false;
       await loadRebuildStatus();
@@ -469,22 +500,22 @@ export function useSettings(options: UseSettingsOptions) {
       return;
     }
     if (isApplyingLibrary.value) {
-      options.setError('正在保存媒体库目录，请完成后再重建');
+      options.setError(t('settings.library.rebuildingBlockedByApply'));
       return;
     }
     if (isIndexing.value) {
-      options.setError('索引进行中，请完成后再重建');
+      options.setError(t('settings.library.rebuildingBlockedByIndex'));
       return;
     }
 
     isRebuilding.value = true;
     options.clearError();
-    libraryNotice.value = '';
+    libraryNoticeKind.value = '';
     try {
-      await apiPost('/api/settings/rebuild', '重建索引');
+      await apiPost('/api/settings/rebuild', t('settings.library.rebuildRequest'));
       startRebuildPolling();
     } catch (rebuildError) {
-      options.setError(`重建失败: ${apiErrorMessage(rebuildError, '重建索引失败')}`);
+      options.setError(formatActionError(t('settings.library.rebuildRequestFailed'), rebuildError));
     } finally {
       await loadRebuildStatus();
       if (!hasPollingWork()) {
@@ -493,93 +524,36 @@ export function useSettings(options: UseSettingsOptions) {
     }
   };
 
-  const browseAudioDir = async () => {
+  const browseDirInto = async (target: typeof settingsAudioDirs) => {
     if (isRebuilding.value) {
       return;
     }
 
     if (!window.okashi?.pickLibraryDirectory) {
-      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
+      options.setError(t('settings.library.dirPickerUnsupported'));
       return;
     }
 
     try {
       const selectedPath = await window.okashi.pickLibraryDirectory();
       if (selectedPath) {
-        settingsAudioDirs.value = [...settingsAudioDirs.value, selectedPath];
+        target.value = [...target.value, selectedPath];
         libraryDraftDirty.value = true;
         options.persistUiSettings();
       }
     } catch (pickError) {
-      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
+      options.setError(
+        t('settings.library.dirPickerFailed', {
+          message: pickError instanceof Error ? pickError.message : t('tts.unknownError')
+        })
+      );
     }
   };
 
-  const browseLyricsDir = async () => {
-    if (isRebuilding.value) {
-      return;
-    }
-
-    if (!window.okashi?.pickLibraryDirectory) {
-      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
-      return;
-    }
-
-    try {
-      const selectedPath = await window.okashi.pickLibraryDirectory();
-      if (selectedPath) {
-        settingsLyricsDirs.value = [...settingsLyricsDirs.value, selectedPath];
-        libraryDraftDirty.value = true;
-        options.persistUiSettings();
-      }
-    } catch (pickError) {
-      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
-    }
-  };
-
-  const browseVideoDir = async () => {
-    if (isRebuilding.value) {
-      return;
-    }
-
-    if (!window.okashi?.pickLibraryDirectory) {
-      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
-      return;
-    }
-
-    try {
-      const selectedPath = await window.okashi.pickLibraryDirectory();
-      if (selectedPath) {
-        settingsVideoDirs.value = [...settingsVideoDirs.value, selectedPath];
-        libraryDraftDirty.value = true;
-        options.persistUiSettings();
-      }
-    } catch (pickError) {
-      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
-    }
-  };
-
-  const browseSubtitleDir = async () => {
-    if (isRebuilding.value) {
-      return;
-    }
-
-    if (!window.okashi?.pickLibraryDirectory) {
-      options.setError('当前模式不支持系统目录选择，请在桌面应用中使用该功能');
-      return;
-    }
-
-    try {
-      const selectedPath = await window.okashi.pickLibraryDirectory();
-      if (selectedPath) {
-        settingsSubtitleDirs.value = [...settingsSubtitleDirs.value, selectedPath];
-        libraryDraftDirty.value = true;
-        options.persistUiSettings();
-      }
-    } catch (pickError) {
-      options.setError(`打开目录选择器失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`);
-    }
-  };
+  const browseAudioDir = () => browseDirInto(settingsAudioDirs);
+  const browseLyricsDir = () => browseDirInto(settingsLyricsDirs);
+  const browseVideoDir = () => browseDirInto(settingsVideoDirs);
+  const browseSubtitleDir = () => browseDirInto(settingsSubtitleDirs);
 
   const removeAudioDir = (index: number) => {
     settingsAudioDirs.value = settingsAudioDirs.value.filter((_, i) => i !== index);
@@ -615,11 +589,11 @@ export function useSettings(options: UseSettingsOptions) {
   const saveWebDavConnection = async (input: WebDavConnectionSaveInput): Promise<WebDavConnectionView> => {
     const payload = await apiPost<{ connection?: WebDavConnectionView }>(
       '/api/webdav/connections',
-      '保存 WebDAV 连接',
+      t('settings.library.saveWebdavRequest'),
       input
     );
     if (!payload.connection) {
-      throw new Error('保存 WebDAV 连接失败');
+      throw new Error(t('settings.library.saveWebdavFailed'));
     }
     const connection = payload.connection;
     const existingDraft = settingsWebDavConnections.value.find((item) => item.id === connection.id);
@@ -639,7 +613,7 @@ export function useSettings(options: UseSettingsOptions) {
   const removeWebDavConnection = async (connectionId: string): Promise<void> => {
     await apiDelete<{ success?: boolean }>(
       `/api/webdav/connections?id=${encodeURIComponent(connectionId)}`,
-      '删除 WebDAV 连接'
+      t('settings.library.deleteWebdavRequest')
     );
     settingsWebDavConnections.value = settingsWebDavConnections.value.filter(
       (connection) => connection.id !== connectionId
@@ -658,17 +632,17 @@ export function useSettings(options: UseSettingsOptions) {
     try {
       const payload = await apiPost<{ success?: boolean; tts?: TtsSettings; error?: string }>(
         '/api/settings/tts',
-        '保存 TTS 设置',
+        t('settings.voice.saveTtsRequest'),
         patch
       );
       // 200 但缺 `tts` 也是失败：收敛前是 `!response.ok || !payload.tts` 同一个分支，保留。
       if (!payload.tts) {
-        throw new Error(payload.error || '保存 TTS 设置失败');
+        throw new Error(payload.error || t('settings.voice.saveTtsFailed'));
       }
       ttsSettings.value = normalizeTtsSettings(payload.tts);
       return true;
     } catch (saveError) {
-      options.setError(`保存 TTS 设置失败: ${apiErrorMessage(saveError, '保存 TTS 设置失败')}`);
+      options.setError(formatActionError(t('settings.voice.saveTtsFailed'), saveError));
       return false;
     }
   };
@@ -681,19 +655,49 @@ export function useSettings(options: UseSettingsOptions) {
         success?: boolean;
         onlineServices?: OnlineServicesSettings;
         error?: string;
-      }>('/api/settings/online-services', '保存外链与在线服务设置', patch);
+      }>('/api/settings/online-services', t('settings.voice.saveOnlineServicesRequest'), patch);
       if (!payload.onlineServices) {
-        throw new Error(payload.error || '保存外链与在线服务设置失败');
+        throw new Error(payload.error || t('settings.voice.saveOnlineServicesFailed'));
       }
       externalAudioPreference.value =
         payload.onlineServices.externalAudioPreference === 'netease' ? 'netease' : 'youtube';
       showOnlinePlaylists.value = payload.onlineServices.showOnlinePlaylists === true;
       return true;
     } catch (saveError) {
-      options.setError(`保存外链与在线服务设置失败: ${apiErrorMessage(saveError, '保存外链与在线服务设置失败')}`);
+      options.setError(formatActionError(t('settings.voice.saveOnlineServicesFailed'), saveError));
       return false;
     } finally {
       isSavingOnlineServices.value = false;
+    }
+  };
+
+  /** 界面显示语言切换：先即时生效，再持久化并同步 Electron 原生菜单/对话框。 */
+  const saveUiLocale = async (next: UiLocale): Promise<boolean> => {
+    const previous = uiLocale.value;
+    if (next === previous) {
+      return true;
+    }
+    uiLocale.value = next;
+    setUiLocale(next);
+    try {
+      const payload = await apiPost<{ success?: boolean; locale?: UiLocale; error?: string }>(
+        '/api/settings/ui',
+        undefined,
+        {
+          locale: next
+        }
+      );
+      if (!isUiLocale(payload.locale)) {
+        throw new Error(payload.error || t('errors.save_locale_failed'));
+      }
+      uiLocale.value = payload.locale;
+      setUiLocale(payload.locale);
+      return true;
+    } catch (saveError) {
+      uiLocale.value = previous;
+      setUiLocale(previous);
+      options.setError(formatActionError(t('errors.save_locale_failed'), saveError));
+      return false;
     }
   };
 
@@ -733,8 +737,10 @@ export function useSettings(options: UseSettingsOptions) {
     externalAudioPreference,
     showOnlinePlaylists,
     isSavingOnlineServices,
+    uiLocale,
     isBackendSettingsLoaded,
     saveOnlineServicesSettings,
+    saveUiLocale,
     applyLibraryPath,
     rebuildLibraryIndex,
     browseAudioDir,

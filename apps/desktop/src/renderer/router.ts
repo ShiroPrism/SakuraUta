@@ -24,16 +24,16 @@ const NAVIGATION_STORAGE_KEY = 'okashi:desktop-nav';
 
 export const SIDEBAR_ITEMS: SidebarItem[] = [
   // 「搜词」是落地页（`/` → `/search`），故位于首项。
-  { id: 'search', label: '搜词', icon: Search },
-  { id: 'library', label: '音乐库', icon: Library },
+  { id: 'search', labelKey: 'nav.search', icon: Search },
+  { id: 'library', labelKey: 'nav.library', icon: Library },
   // 「文件夹」= 按磁盘目录浏览曲库（领域术语是「曲库目录」，见 CONTEXT.md）。
   // 位置紧随「音乐库」：两者是同一份数据的两种切法，相邻才读得出这层关系。
-  { id: 'folders', label: '文件夹', icon: FolderTree },
+  { id: 'folders', labelKey: 'nav.folders', icon: FolderTree },
   // 在线歌单是外部内容唯一的顶层入口（ADR-0046）；其余是学习/分析视图，设置收尾。
-  { id: 'playlists', label: '在线歌单', icon: ListMusic },
-  { id: 'word-stats', label: '词频统计', icon: ChartColumn },
-  { id: 'tokenize', label: '分词', icon: ScanText },
-  { id: 'settings', label: '设置', icon: Settings }
+  { id: 'playlists', labelKey: 'nav.playlists', icon: ListMusic },
+  { id: 'word-stats', labelKey: 'nav.wordStats', icon: ChartColumn },
+  { id: 'tokenize', labelKey: 'nav.tokenizer', icon: ScanText },
+  { id: 'settings', labelKey: 'nav.settings', icon: Settings }
 ];
 
 const routes: RouteRecordRaw[] = [

@@ -60,6 +60,7 @@
             v-else
             :search-history-limit="searchHistoryLimit"
             :record-no-result-search-history="recordNoResultSearchHistory"
+            :ui-locale="uiLocale"
             :theme-mode="themeMode"
             :song-volume-trim-db="songVolumeTrimDb"
             :video-volume-trim-db="videoVolumeTrimDb"
@@ -70,6 +71,7 @@
             :on-apply-search-history-limit="onApplySearchHistoryLimit"
             :on-update-search-history-limit="updateSearchHistoryLimit"
             :on-update-record-no-result="updateRecordNoResultSearchHistory"
+            :on-update-ui-locale="onUpdateUiLocale"
             :on-update-theme-mode="updateThemeMode"
             :on-update-song-volume-trim-db="updateSongVolumeTrimDb"
             :on-update-video-volume-trim-db="updateVideoVolumeTrimDb"
@@ -93,6 +95,7 @@ import type { AnkiProfileSettingsController } from '../composables/useAnkiProfil
 import { useSettingsSectionScroll } from '../composables/useSettingsSectionScroll.js';
 import type { ExternalAudioPreference } from '@okashi/core';
 import type { OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
+import type { UiLocale } from '@shared/types/locale.js';
 import type { TtsSettings, TtsSettingsPatch } from '@shared/types/tts.js';
 import type { WebDavConnectionSaveInput, WebDavConnectionView } from '@shared/types/webdav.js';
 import type { NeteaseAccountController } from '../composables/useNeteaseAccount.js';
@@ -123,6 +126,7 @@ interface Props {
   libraryDirty: boolean;
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
+  uiLocale: UiLocale;
   themeMode: ThemeMode;
   ankiConnectUrl: string;
   ankiProfileSettings: AnkiProfileSettingsController;
@@ -139,6 +143,7 @@ interface Props {
   ttsTrimTruncated: boolean;
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onSaveOnlineServicesSettings?: (patch: OnlineServicesSettingsPatch) => Promise<boolean>;
+  onUpdateUiLocale: (value: UiLocale) => Promise<boolean> | void;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
   onRebuildLibraryIndex: () => void;

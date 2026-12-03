@@ -1,5 +1,6 @@
 import { ref } from 'vue';
-import { ApiError, apiDelete, apiErrorMessage, apiGet, apiPatch, apiPost } from '../utils/apiClient.js';
+import { t } from '../i18n/index.js';
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, formatActionError } from '../utils/apiClient.js';
 
 /** Mirrors `DictionaryInfo` from `@okashi/dictionary` (format-neutral). */
 export interface DictionaryInfo {
@@ -31,17 +32,21 @@ export function useDictionaries() {
     isLoading.value = true;
     error.value = '';
     try {
-      const payload = await apiGet<{ dictionaries: DictionaryInfo[] }>('/api/dictionaries', '加载词典');
+      const payload = await apiGet<{ dictionaries: DictionaryInfo[] }>(
+        '/api/dictionaries',
+        t('dictionary.yomitan.loadRequest')
+      );
       dictionaries.value = Array.isArray(payload.dictionaries) ? payload.dictionaries : [];
     } catch (loadError) {
-      // 收敛前非 2xx 抛固定 `HTTP n`、不读服务端错误体，该语义逐字保留（不展示 ApiError.detail）。
-      error.value = `加载词典失败: ${
-        loadError instanceof ApiError
-          ? `HTTP ${loadError.status}`
-          : loadError instanceof Error
-            ? loadError.message
-            : '未知错误'
-      }`;
+      // 收敛前非 2xx 抛固定 `HTTP n`、不读服务端错误体。
+      error.value = t('dictionary.yomitan.loadFailed', {
+        detail:
+          loadError instanceof ApiError
+            ? `HTTP ${loadError.status}`
+            : loadError instanceof Error
+              ? loadError.message
+              : t('tts.unknownError')
+      });
     } finally {
       isLoading.value = false;
     }
@@ -51,16 +56,10 @@ export function useDictionaries() {
     isImporting.value = true;
     error.value = '';
     try {
-      await apiPost('/api/dictionaries/import', '导入词典', { zipPath });
+      await apiPost('/api/dictionaries/import', t('dictionary.yomitan.importRequest'), { zipPath });
       await load();
     } catch (importError) {
-      error.value = `导入失败: ${
-        importError instanceof ApiError
-          ? apiErrorMessage(importError, '导入失败')
-          : importError instanceof Error
-            ? importError.message
-            : '未知错误'
-      }`;
+      error.value = formatActionError(t('dictionary.yomitan.importFailed'), importError);
     } finally {
       isImporting.value = false;
     }
@@ -68,7 +67,7 @@ export function useDictionaries() {
 
   const pickAndImport = async (): Promise<void> => {
     if (!window.okashi?.pickYomitanZipFile) {
-      error.value = '当前模式不支持选择文件，请在桌面应用中使用该功能';
+      error.value = t('dictionary.yomitan.filePickerUnsupported');
       return;
     }
 
@@ -78,7 +77,9 @@ export function useDictionaries() {
         await importZip(selected);
       }
     } catch (pickError) {
-      error.value = `选择文件失败: ${pickError instanceof Error ? pickError.message : '未知错误'}`;
+      error.value = t('dictionary.yomitan.pickFileFailed', {
+        detail: pickError instanceof Error ? pickError.message : t('tts.unknownError')
+      });
     }
   };
 
@@ -94,16 +95,12 @@ export function useDictionaries() {
     enabledPending.value[id] = true;
     error.value = '';
     try {
-      await apiPost(`/api/dictionaries/${encodeURIComponent(id)}/enabled`, '更新词典', { enabled });
+      await apiPost(`/api/dictionaries/${encodeURIComponent(id)}/enabled`, t('dictionary.yomitan.updateRequest'), {
+        enabled
+      });
     } catch (updateError) {
       dictionary.enabled = previous;
-      error.value = `更新失败: ${
-        updateError instanceof ApiError
-          ? apiErrorMessage(updateError, '更新失败')
-          : updateError instanceof Error
-            ? updateError.message
-            : '未知错误'
-      }`;
+      error.value = formatActionError(t('dictionary.yomitan.updateFailed'), updateError);
     } finally {
       delete enabledPending.value[id];
     }
@@ -122,18 +119,12 @@ export function useDictionaries() {
     try {
       await apiPatch<{ sourceLanguage: string | null }>(
         `/api/dictionaries/${encodeURIComponent(id)}/language`,
-        '更新词典语种',
+        t('dictionary.yomitan.updateLangRequest'),
         { sourceLanguage }
       );
     } catch (updateError) {
       dictionary.sourceLanguage = previous;
-      error.value = `更新语种失败: ${
-        updateError instanceof ApiError
-          ? apiErrorMessage(updateError, '更新语种失败')
-          : updateError instanceof Error
-            ? updateError.message
-            : '未知错误'
-      }`;
+      error.value = formatActionError(t('dictionary.yomitan.updateLangFailed'), updateError);
     } finally {
       delete languagePending.value[id];
     }
@@ -142,16 +133,10 @@ export function useDictionaries() {
   const remove = async (id: string): Promise<void> => {
     error.value = '';
     try {
-      await apiDelete(`/api/dictionaries/${encodeURIComponent(id)}`, '删除词典');
+      await apiDelete(`/api/dictionaries/${encodeURIComponent(id)}`, t('dictionary.yomitan.deleteRequest'));
       await load();
     } catch (removeError) {
-      error.value = `删除失败: ${
-        removeError instanceof ApiError
-          ? apiErrorMessage(removeError, '删除失败')
-          : removeError instanceof Error
-            ? removeError.message
-            : '未知错误'
-      }`;
+      error.value = formatActionError(t('dictionary.yomitan.deleteFailed'), removeError);
     }
   };
 

@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { t } from '../i18n/index.js';
 
 export interface TimelineDraftActions {
   /** 保存草稿；true = 已保存并可继续，false = 保存失败、停留在当前面板。 */
@@ -77,7 +78,7 @@ export function useTimelineEditGuard() {
         settlePrompt(true);
       }
     } catch (error) {
-      saveError.value = error instanceof Error ? error.message : '保存失败';
+      saveError.value = error instanceof Error ? error.message : t('lyrics.errors.saveFailed');
     } finally {
       isSaving.value = false;
     }

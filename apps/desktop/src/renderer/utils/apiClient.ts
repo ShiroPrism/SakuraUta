@@ -24,7 +24,6 @@ import {
   type SearchMode,
   type SearchPageRequest
 } from '@shared/types/search.js';
-import type { RemotePlaylistDetail, RemotePlaylistsResponse } from '@shared/types/remote.js';
 import type { LibraryRevisionSnapshot } from '@shared/types/library.js';
 import type {
   LyricsTimelineEditRequest,
@@ -40,40 +39,78 @@ import type {
 } from '@shared/types/wordStats.js';
 import type { GrammarSidecarResult } from '@okashi/core';
 import type { SongLine } from '../types/media.js';
+import { t, translateErrorCode } from '../i18n/index.js';
 import { API_BASE } from './apiBase.js';
+
+export type ApiErrorParams = Record<string, string | number>;
 
 /**
  * HTTP 层错误。
  *
- * `detail` = 服务端 `{error}` 里的文案。**有 detail 时 `message` 就是它本身**，不拼任何前缀 ——
- * 因为多处 UI 直接展示 `message`，而 `workspaceConfig.validateLibraryPaths` 的曲库路径
- * 文案是前端契约（该文件 `:259` 明写「逐条错误文案是前端契约，不得改动」）。拼前缀会让它们失真。
+ * `detail` = 服务端 `{error}` 里的文案，`code`/`params` = 可选结构化错误码与插值参数。
+ * **有 detail 时 `message` 就是它本身**，不拼任何前缀 ——
+ * 多处展示由 `apiErrorMessage` 优先按 `code` 本地化，缺失时回落到 `detail ?? fallback`。
  *
  * 读不到 `{error}` 时 `detail` 为 `null`，`message` 回落 `${label}失败（HTTP n）`。
  */
 export class ApiError extends Error {
   readonly status: number;
   readonly detail: string | null;
+  readonly code: string | null;
+  readonly params: ApiErrorParams | null;
 
-  constructor(message: string, status: number, detail: string | null = null) {
+  constructor(
+    message: string,
+    status: number,
+    detail: string | null = null,
+    code: string | null = null,
+    params: ApiErrorParams | null = null
+  ) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
+    this.code = code;
+    this.params = params;
   }
+}
+
+interface ParsedErrorPayload {
+  detail: string | null;
+  code: string | null;
+  params: ApiErrorParams | null;
+}
+
+function normalizeErrorParams(value: unknown): ApiErrorParams | null {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+  const normalized: ApiErrorParams = {};
+  let hasEntries = false;
+  for (const [key, entry] of Object.entries(value)) {
+    if (typeof entry === 'string' || (typeof entry === 'number' && Number.isFinite(entry))) {
+      normalized[key] = entry;
+      hasEntries = true;
+    }
+  }
+  return hasEntries ? normalized : null;
 }
 
 /** 错误体是 best-effort：不是所有非 2xx 都带 JSON，读不到就当没有文案。 */
-async function readErrorDetail(response: Response): Promise<string | null> {
+async function readErrorPayload(response: Response): Promise<ParsedErrorPayload> {
   try {
-    const payload = (await response.json()) as { error?: unknown };
-    return typeof payload?.error === 'string' && payload.error.length > 0 ? payload.error : null;
+    const payload = (await response.json()) as { error?: unknown; code?: unknown; params?: unknown };
+    return {
+      detail: typeof payload?.error === 'string' && payload.error.length > 0 ? payload.error : null,
+      code: typeof payload?.code === 'string' && payload.code.length > 0 ? payload.code : null,
+      params: normalizeErrorParams(payload?.params)
+    };
   } catch {
-    return null;
+    return { detail: null, code: null, params: null };
   }
 }
 
-async function request<T>(path: string, label: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, label = t('common.api.defaultRequest'), init?: RequestInit): Promise<T> {
   let response: Response;
   try {
     // `/api/*` 的 JSON 全是实时数据，主进程也从不发 `Cache-Control`；Chromium 默认的
@@ -83,13 +120,19 @@ async function request<T>(path: string, label: string, init?: RequestInit): Prom
     response = await fetch(`${API_BASE}${path}`, { ...init, cache: init?.cache ?? 'no-store' });
   } catch (error) {
     if (error instanceof TypeError && /failed to fetch/i.test(error.message)) {
-      throw new ApiError(`${label}失败：连接被中断`, 0);
+      throw new ApiError(t('common.api.networkInterrupted', { label }), 0, null, 'network_interrupted', null);
     }
     throw error;
   }
   if (!response.ok) {
-    const detail = await readErrorDetail(response);
-    throw new ApiError(detail ?? `${label}失败（HTTP ${response.status}）`, response.status, detail);
+    const { detail, code, params } = await readErrorPayload(response);
+    throw new ApiError(
+      detail ?? t('common.api.httpStatusFailed', { label, status: response.status }),
+      response.status,
+      detail,
+      code,
+      params
+    );
   }
   return (await response.json()) as T;
 }
@@ -110,19 +153,19 @@ function sendInit(method: string, body?: unknown): RequestInit {
  * 既不减少重复也丢掉就近可读性。只有需要额外整形的端点（如 `songLines` 解包 `{lines}`）
  * 才值得具名方法。
  */
-export function apiGet<T>(path: string, label: string): Promise<T> {
+export function apiGet<T>(path: string, label?: string): Promise<T> {
   return request<T>(path, label);
 }
 
-export function apiPost<T>(path: string, label: string, body?: unknown): Promise<T> {
+export function apiPost<T>(path: string, label?: string, body?: unknown): Promise<T> {
   return request<T>(path, label, sendInit('POST', body));
 }
 
-export function apiPatch<T>(path: string, label: string, body?: unknown): Promise<T> {
+export function apiPatch<T>(path: string, label?: string, body?: unknown): Promise<T> {
   return request<T>(path, label, sendInit('PATCH', body));
 }
 
-export function apiDelete<T>(path: string, label: string): Promise<T> {
+export function apiDelete<T>(path: string, label?: string): Promise<T> {
   return request<T>(path, label, sendInit('DELETE'));
 }
 
@@ -140,12 +183,35 @@ export function apiDelete<T>(path: string, label: string): Promise<T> {
  */
 export function apiErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ApiError) {
+    const localized = translateErrorCode(error.code, error.params);
+    if (localized) {
+      return localized;
+    }
     return error.detail ?? fallback;
   }
   if (error instanceof Error && error.message) {
     return error.message;
   }
   return fallback;
+}
+
+/**
+ * 带动作前缀的错误文案格式化，避免 detail 或内层 Error 与前缀文案重复拼接（如「导入失败：导入失败」）。
+ */
+export function formatActionError(prefix: string, error: unknown, fallback = t('common.api.unknownError')): string {
+  const detail =
+    error instanceof ApiError
+      ? (translateErrorCode(error.code, error.params) ?? error.detail ?? '')
+      : error instanceof Error
+        ? error.message
+        : '';
+  if (!detail) {
+    return prefix;
+  }
+  if (detail === prefix || detail.startsWith(`${prefix}：`) || detail.startsWith(`${prefix}:`)) {
+    return detail;
+  }
+  return t('common.api.actionErrorWithDetail', { prefix, detail: detail || fallback });
 }
 
 export interface SearchWordStatsQuery {
@@ -172,12 +238,12 @@ export const apiClient = {
     if (page?.mediaFilter && page.mediaFilter !== 'all') {
       params.set('media', page.mediaFilter);
     }
-    return request<SearchApiResponse>(`/api/search?${params.toString()}`, '搜索请求');
+    return request<SearchApiResponse>(`/api/search?${params.toString()}`, t('common.api.requests.search'));
   },
 
   /** 词频统计（ADR-0013 / ADR-0071）：POST-only，动态集合也只走请求体。 */
   wordStats(query: SearchWordStatsQuery): Promise<WordStatsApiResponse> {
-    return apiPost<WordStatsApiResponse>('/api/word-stats', '词频统计请求', {
+    return apiPost<WordStatsApiResponse>('/api/word-stats', t('common.api.requests.wordStats'), {
       lang: query.lang,
       scope: query.scope,
       pos: query.pos,
@@ -202,26 +268,37 @@ export const apiClient = {
   async songLines(songId: string): Promise<SongLine[]> {
     const payload = await request<{ lines?: SongLine[] }>(
       `/api/song-lines?songId=${encodeURIComponent(songId)}`,
-      '歌词时间轴请求'
+      t('common.api.requests.songLines')
     );
     return payload.lines ?? [];
   },
 
   /** 歌词语法 sidecar：所有文件解析与校验都在 main，renderer 只消费五态结果。 */
   lyricGrammar(songId: string): Promise<GrammarSidecarResult> {
-    return request<GrammarSidecarResult>(`/api/lyric-grammar?songId=${encodeURIComponent(songId)}`, '语法分析请求');
+    return request<GrammarSidecarResult>(
+      `/api/lyric-grammar?songId=${encodeURIComponent(songId)}`,
+      t('common.api.requests.lyricGrammar')
+    );
   },
 
   /** 保存本地 LRC 时间轴编辑（ADR-0069）。文件写入与 sidecar 重投影都在 main。 */
   editLyricsTimeline(input: LyricsTimelineEditRequest): Promise<LyricsTimelineEditResponse> {
-    return apiPost<LyricsTimelineEditResponse>('/api/lyrics-timeline', '保存歌词时间轴', input);
+    return apiPost<LyricsTimelineEditResponse>(
+      '/api/lyrics-timeline',
+      t('common.api.requests.editLyricsTimeline'),
+      input
+    );
   },
 
   /** 撤销当前会话内最近一次歌词时间轴保存。 */
   undoLyricsTimeline(songId: string): Promise<LyricsTimelineUndoResponse> {
-    return apiPost<LyricsTimelineUndoResponse>('/api/lyrics-timeline/undo', '撤销歌词时间轴保存', {
-      songId
-    });
+    return apiPost<LyricsTimelineUndoResponse>(
+      '/api/lyrics-timeline/undo',
+      t('common.api.requests.undoLyricsTimeline'),
+      {
+        songId
+      }
+    );
   },
 
   /**
@@ -229,39 +306,20 @@ export const apiClient = {
    * 双域快照（catalog / token）—— 事件丢失后两域要能分别收敛。
    */
   libraryRevision(): Promise<LibraryRevisionSnapshot> {
-    return request<LibraryRevisionSnapshot>('/api/library-revision', '曲库版本探测');
-  },
-
-  /** 在线歌单列表（ADR-0042）：远程目录读面，`remoteLibraryService` 组装。 */
-  remotePlaylists(): Promise<RemotePlaylistsResponse> {
-    return request<RemotePlaylistsResponse>('/api/remote-playlists', '在线歌单列表请求');
-  },
-
-  /** 在线歌单详情（ADR-0042）：歌单元数据 + 曲目（歌词/音频/缓存状态）。 */
-  remotePlaylistDetail(playlistId: number): Promise<RemotePlaylistDetail> {
-    return request<RemotePlaylistDetail>(
-      `/api/remote-playlists/detail?id=${encodeURIComponent(String(playlistId))}`,
-      '在线歌单详情请求'
-    );
+    return request<LibraryRevisionSnapshot>('/api/library-revision', t('common.api.requests.libraryRevision'));
   },
 
   /** 删除在线歌单记录（不删本地文件）：孤儿远程曲目与其歌词投影由 main/indexer 清理。 */
   remotePlaylistDelete(playlistId: number): Promise<{ deleted: true; removedTracks: number; retainedTracks: number }> {
-    return apiDelete(`/api/remote-playlists?id=${encodeURIComponent(String(playlistId))}`, '删除在线歌单');
-  },
-
-  /** 同步在线歌单（批 2，ADR-0042）：成员/元数据刷新，歌词只补缺。 */
-  remotePlaylistSync(playlistId: number): Promise<{ started: boolean }> {
-    return request<{ started: boolean }>('/api/remote-playlists/sync', '同步在线歌单', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: playlistId })
-    });
+    return apiDelete(
+      `/api/remote-playlists?id=${encodeURIComponent(String(playlistId))}`,
+      t('common.api.requests.remotePlaylistDelete')
+    );
   },
 
   /** 时长回写（播放器实测时长，ADR-0004）。 */
   updateSongDuration(songId: string, durationSec: number): Promise<{ ok: boolean }> {
-    return request<{ ok: boolean }>('/api/song-duration', '时长回写', {
+    return request<{ ok: boolean }>('/api/song-duration', undefined, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ songId, durationSec })

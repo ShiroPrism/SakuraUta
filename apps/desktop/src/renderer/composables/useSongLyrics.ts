@@ -1,5 +1,6 @@
 import { getCurrentScope, onScopeDispose, ref, type Ref } from 'vue';
 import type { SongLine } from '../types/media.js';
+import { t } from '../i18n/index.js';
 import { ApiError, apiClient } from '../utils/apiClient.js';
 import { withRequestTimeout, RequestTimeoutError } from '../utils/requestTimeout.js';
 import { getCorpusRevision, onCorpusChanged } from './useLibraryRevision.js';
@@ -75,7 +76,11 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
     const request = (async (): Promise<SongLine[]> => {
       let lines: SongLine[];
       try {
-        lines = await withRequestTimeout(apiClient.songLines(normalizedSongId), timeoutMs, '加载歌词时间轴超时');
+        lines = await withRequestTimeout(
+          apiClient.songLines(normalizedSongId),
+          timeoutMs,
+          t('lyrics.errors.loadSongLinesTimeout')
+        );
       } catch (error) {
         if (!isCurrentRequest()) {
           return [];
@@ -92,9 +97,12 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
         }
         // 收敛前非 2xx 抛的是固定文案（**不**展示服务端 `{error}`），而 `useSearchHitContext:91`
         // 会把 message 拼进「加载歌词失败: …」给用户看 —— 这条错误语义按 Q15 原样保留。
-        const message = error instanceof ApiError || !(error instanceof Error) ? '加载歌词时间轴失败' : error.message;
+        const message =
+          error instanceof ApiError || !(error instanceof Error)
+            ? t('lyrics.errors.loadSongLinesFailed')
+            : error.message;
         errorBySongId.value = { ...errorBySongId.value, [normalizedSongId]: message };
-        throw error instanceof ApiError ? new Error('加载歌词时间轴失败') : error;
+        throw error instanceof ApiError ? new Error(t('lyrics.errors.loadSongLinesFailed')) : error;
       }
       if (!isCurrentRequest()) {
         return [];

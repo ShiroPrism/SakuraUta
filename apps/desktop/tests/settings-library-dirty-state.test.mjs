@@ -15,9 +15,13 @@ test('媒体库草稿标记初始为 false，并覆盖全部目录与 WebDAV 根
   assert.match(settings, /const libraryDraftDirty = ref\(false\)/);
   assert.equal(
     (settings.match(/libraryDraftDirty\.value = true/g) ?? []).length,
-    9,
-    '音频 / 歌词 / 视频 / 字幕的添加与移除各一处，另加 WebDAV 根草稿'
+    6,
+    'browseDirInto(1) + 音频/歌词/视频/字幕移除(4) + WebDAV 目录草稿(1)'
   );
+  assert.match(settings, /const browseAudioDir = \(\) => browseDirInto\(settingsAudioDirs\)/);
+  assert.match(settings, /const browseLyricsDir = \(\) => browseDirInto\(settingsLyricsDirs\)/);
+  assert.match(settings, /const browseVideoDir = \(\) => browseDirInto\(settingsVideoDirs\)/);
+  assert.match(settings, /const browseSubtitleDir = \(\) => browseDirInto\(settingsSubtitleDirs\)/);
   assert.match(settings, /libraryDraftDirty,/);
 });
 

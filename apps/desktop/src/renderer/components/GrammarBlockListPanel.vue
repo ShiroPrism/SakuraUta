@@ -1,7 +1,7 @@
 <template>
   <div class="flex h-full min-h-0 min-w-0 max-w-full flex-col" data-testid="grammar-block-overview">
     <div v-if="blocks.length === 0" class="grid min-h-0 flex-1 place-items-center px-5 text-center" role="status">
-      <p class="text-[14px] text-[var(--ok-text-muted)]">暂无语法段落</p>
+      <p class="text-[14px] text-[var(--ok-text-muted)]">{{ t('grammar.list.empty') }}</p>
     </div>
 
     <div
@@ -9,7 +9,7 @@
       ref="scrollContainer"
       class="ok-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-y-auto px-3 py-2"
       tabindex="-1"
-      aria-label="段落解析"
+      :aria-label="t('grammar.list.ariaLabel')"
       @scroll="renewManualScrollIntent"
       @wheel.passive="markManualScrollIntent"
       @pointerdown="markManualScrollIntent"
@@ -37,7 +37,7 @@
           >
             <span class="min-w-0">
               <span class="block text-[14px] leading-5 font-semibold tabular-nums text-[var(--ok-text-primary)]">
-                第 {{ entry.ordinal }} 段
+                {{ t('grammar.list.ordinal', { ordinal: entry.ordinal }) }}
               </span>
               <span class="mt-1 block truncate text-[12px] leading-[18px] tabular-nums text-[var(--ok-text-muted)]">
                 {{ blockRangeLabel(entry.block) }}
@@ -62,11 +62,11 @@
                 class="inline-flex items-center gap-1 text-[var(--ok-brand-text)]"
               >
                 <Volume2 :size="12" aria-hidden="true" />
-                当前段
+                {{ t('grammar.list.currentBlock') }}
               </span>
               <span v-if="entry.overlaps" class="inline-flex items-center gap-1 text-[var(--ok-text-secondary)]">
                 <Layers :size="12" aria-hidden="true" />
-                重叠
+                {{ t('grammar.list.overlap') }}
               </span>
               <ChevronRight :size="16" class="text-[var(--ok-text-muted)]" aria-hidden="true" />
             </span>
@@ -79,6 +79,7 @@
 
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ChevronRight, Layers, Volume2 } from '@lucide/vue';
 import type { GrammarBlockPresentation, GrammarBlockSectionPresentation } from '../utils/grammarPanel.js';
 import { grammarBlockOverviewFacts } from '../utils/grammarPanel.js';
@@ -93,6 +94,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 defineEmits<{
   'select-block': [blockId: string];
@@ -123,11 +125,11 @@ function blockFactLabel(entry: GrammarBlockSectionPresentation): string {
   const facts = grammarBlockOverviewFacts(entry.block);
   const parts = [
     facts.grammarPointCount > 0
-      ? `${facts.sourceLineCount} 行 · ${facts.grammarPointCount} 个语法点`
-      : `${facts.sourceLineCount} 行`
+      ? t('grammar.list.linesWithPoints', { lines: facts.sourceLineCount, points: facts.grammarPointCount })
+      : t('grammar.list.linesOnly', { lines: facts.sourceLineCount })
   ];
   if (entry.sharedSpan.cue !== null) {
-    parts.push(`共用 ${entry.sharedSpan.lineCount} 行`);
+    parts.push(t('grammar.list.sharedLines', { count: entry.sharedSpan.lineCount }));
   }
   return parts.join(' · ');
 }

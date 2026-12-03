@@ -15,6 +15,7 @@ import type {
   TokenizerDictionaryLanguageState,
   TokenizerDictionarySelectResponse
 } from '@shared/types/tokenizerDictionary.js';
+import { t } from '../i18n/index.js';
 import { ApiError, apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
 
 const POLL_INTERVAL_MS = 800;
@@ -55,7 +56,12 @@ export function useTokenizerDictionaries() {
       isLoading.value = true;
     }
     try {
-      applyPayload(await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典'));
+      applyPayload(
+        await apiGet<TokenizerDictionariesResponse>(
+          '/api/tokenizer-dictionaries',
+          t('dictionary.tokenizer.loadRequest')
+        )
+      );
       if (!options?.silent) {
         error.value = '';
       }
@@ -68,13 +74,14 @@ export function useTokenizerDictionaries() {
     } catch (loadError) {
       if (!options?.silent) {
         // 收敛前非 2xx 抛固定 `HTTP n`、不读服务端错误体，该语义逐字保留（不展示 ApiError.detail）。
-        error.value = `加载分词词典失败：${
-          loadError instanceof ApiError
-            ? `HTTP ${loadError.status}`
-            : loadError instanceof Error
-              ? loadError.message
-              : '未知错误'
-        }`;
+        error.value = t('dictionary.tokenizer.loadFailed', {
+          detail:
+            loadError instanceof ApiError
+              ? `HTTP ${loadError.status}`
+              : loadError instanceof Error
+                ? loadError.message
+                : t('tts.unknownError')
+        });
       }
     } finally {
       if (!options?.silent) {
@@ -96,17 +103,17 @@ export function useTokenizerDictionaries() {
     error.value = '';
     notice.value = '';
     try {
-      await apiPost('/api/tokenizer-dictionaries/download', '下载分词词典', { id });
+      await apiPost('/api/tokenizer-dictionaries/download', t('dictionary.tokenizer.downloadRequest'), { id });
       await load({ silent: true });
       startPolling();
     } catch (downloadError) {
       // 收敛前两个兜底本就不同（HTTP 失败='无法开始下载'，非 Error='下载失败'），逐字保留、不统一。
       error.value = `${
         downloadError instanceof ApiError
-          ? apiErrorMessage(downloadError, '无法开始下载')
+          ? apiErrorMessage(downloadError, t('dictionary.tokenizer.cannotStartDownload'))
           : downloadError instanceof Error
             ? downloadError.message
-            : '下载失败'
+            : t('dictionary.tokenizer.downloadFailed')
       }`;
     }
   };
@@ -117,20 +124,20 @@ export function useTokenizerDictionaries() {
     try {
       const payload = await apiPost<TokenizerDictionarySelectResponse>(
         '/api/tokenizer-dictionaries/select',
-        '切换分词词典',
+        t('dictionary.tokenizer.selectRequest'),
         { id }
       );
       await load({ silent: true });
       notice.value = payload.rebuildRequired
-        ? '已切换。请在上方待重建提示中点击「应用词典并重建索引」。'
-        : '已切换（当前索引已是该词典口径）。';
+        ? t('dictionary.tokenizer.selectNoticeRebuild')
+        : t('dictionary.tokenizer.selectNoticeReady');
     } catch (selectError) {
       error.value = `${
         selectError instanceof ApiError
-          ? apiErrorMessage(selectError, '切换失败')
+          ? apiErrorMessage(selectError, t('dictionary.tokenizer.selectFailed'))
           : selectError instanceof Error
             ? selectError.message
-            : '切换失败'
+            : t('dictionary.tokenizer.selectFailed')
       }`;
     }
   };
@@ -140,19 +147,19 @@ export function useTokenizerDictionaries() {
     error.value = '';
     notice.value = '';
     try {
-      await apiPost('/api/tokenizer-dictionaries/remove', '删除分词词典', { id });
+      await apiPost('/api/tokenizer-dictionaries/remove', t('dictionary.tokenizer.removeRequest'), { id });
       await load({ silent: true });
-      notice.value = '已删除本地词典。';
+      notice.value = t('dictionary.tokenizer.removeNoticeDone');
       return true;
     } catch (removeError) {
       // 删除可能已部分生效（例如目录已删、缓存清理失败）；先刷新一次状态再报错。
       await load({ silent: true });
       error.value = `${
         removeError instanceof ApiError
-          ? apiErrorMessage(removeError, '删除失败')
+          ? apiErrorMessage(removeError, t('dictionary.tokenizer.removeFailed'))
           : removeError instanceof Error
             ? removeError.message
-            : '删除失败'
+            : t('dictionary.tokenizer.removeFailed')
       }`;
       return false;
     }
@@ -177,7 +184,7 @@ export function useTokenizerDictionaries() {
           // 面板挂着「需重建」提示时，重建成功即任务完成——就地收敛文案，
           // 否则会与已消失的横幅 / 已切换的「使用中」徽标互相矛盾。
           if (wasRebuildRequired && !jaState.value.rebuildRequired && !zhState.value.rebuildRequired) {
-            notice.value = '重建完成，新词典已生效。';
+            notice.value = t('dictionary.tokenizer.rebuildFinishedNotice');
           }
         });
       }) ?? null;

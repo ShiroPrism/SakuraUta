@@ -2,18 +2,20 @@
   <div class="space-y-5 border-t border-[var(--ok-border)] pt-4">
     <div>
       <div class="mb-3 flex items-center justify-between gap-2">
-        <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">目标</h4>
+        <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">{{ t('anki.settings.targetTitle') }}</h4>
         <p class="text-xs text-[var(--ok-text-muted)]">
-          {{ anki.decks.length }} 个牌组 · {{ anki.models.length }} 个笔记类型
+          {{ t('anki.settings.targetSummary', { decks: anki.decks.length, models: anki.models.length }) }}
         </p>
       </div>
       <div class="mb-3">
-        <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">内置卡组</label>
+        <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">{{
+          t('anki.settings.builtinProfileLabel')
+        }}</label>
         <Select :model-value="anki.activeProfileId" :disabled="anki.isLoading" @update:model-value="onProfileChange">
           <SelectTrigger
             class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
           >
-            <SelectValue placeholder="选择内置卡组或自定义映射" />
+            <SelectValue :placeholder="t('anki.settings.builtinProfilePlaceholder')" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="option in anki.profileOptions" :key="option.id" :value="option.id">
@@ -22,17 +24,19 @@
           </SelectContent>
         </Select>
         <p class="mt-1.5 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-          内置卡组是已映射好的快捷选项；选择后会自动带出牌组与笔记类型。后续新增的社区卡组也会出现在这里。
+          {{ t('anki.settings.builtinProfileHint') }}
         </p>
       </div>
       <div class="grid grid-cols-2 gap-x-4 gap-y-3">
         <div>
-          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标牌组</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">{{
+            t('anki.settings.targetDeckLabel')
+          }}</label>
           <Select :model-value="anki.deckName" :disabled="anki.isLoading" @update:model-value="onDeckChange">
             <SelectTrigger
               class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
-              <SelectValue placeholder="选择牌组" />
+              <SelectValue :placeholder="t('anki.settings.targetDeckPlaceholder')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="deck in anki.decks" :key="deck" :value="deck">{{ deck }}</SelectItem>
@@ -40,12 +44,14 @@
           </Select>
         </div>
         <div>
-          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">目标笔记类型</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">{{
+            t('anki.settings.targetModelLabel')
+          }}</label>
           <Select :model-value="anki.noteType" :disabled="anki.isLoading" @update:model-value="onModelChange">
             <SelectTrigger
               class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
-              <SelectValue placeholder="选择笔记类型" />
+              <SelectValue :placeholder="t('anki.settings.targetModelPlaceholder')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="model in anki.models" :key="model" :value="model">{{ model }}</SelectItem>
@@ -54,7 +60,7 @@
         </div>
       </div>
       <p v-if="!anki.deckName || !anki.noteType" class="mt-2 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-        选择目标牌组和笔记类型后才能提交制卡；选择内置卡组会自动带出推荐项。
+        {{ t('anki.settings.selectDeckAndModelHint') }}
       </p>
       <div
         v-if="fieldWarning"
@@ -65,10 +71,14 @@
     </div>
 
     <div class="border-t border-[var(--ok-border)] pt-4">
-      <h4 class="mb-3 text-[13px] font-semibold text-[var(--ok-text-secondary)]">写入策略</h4>
+      <h4 class="mb-3 text-[13px] font-semibold text-[var(--ok-text-secondary)]">
+        {{ t('anki.settings.writePolicyTitle') }}
+      </h4>
       <div class="max-w-[260px]">
         <div>
-          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">同词笔记</label>
+          <label class="mb-1.5 block text-[13px] text-[var(--ok-text-muted)]">{{
+            t('anki.settings.duplicatePolicyLabel')
+          }}</label>
           <Select
             :model-value="anki.duplicatePolicy"
             :disabled="anki.isLoading"
@@ -77,19 +87,19 @@
             <SelectTrigger
               class="h-9 w-full rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
-              <SelectValue placeholder="选择同词处理" />
+              <SelectValue :placeholder="t('anki.settings.duplicatePolicyPlaceholder')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="skip">跳过（不新建）</SelectItem>
-              <SelectItem value="append">追加例句</SelectItem>
-              <SelectItem value="allow">允许重复新建</SelectItem>
+              <SelectItem value="skip">{{ t('anki.settings.duplicateSkip') }}</SelectItem>
+              <SelectItem value="append">{{ t('anki.settings.duplicateAppend') }}</SelectItem>
+              <SelectItem value="allow">{{ t('anki.settings.duplicateAllow') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
       </div>
       <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2 text-xs text-[var(--ok-text-muted)]">
-          <span>同词比对字段</span>
+          <span>{{ t('anki.settings.duplicateMatchFieldLabel') }}</span>
           <Select
             :model-value="anki.duplicateMatchField"
             :disabled="anki.isLoading"
@@ -98,7 +108,7 @@
             <SelectTrigger
               class="h-8 w-44 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] text-[14px]"
             >
-              <SelectValue placeholder="选择字段" />
+              <SelectValue :placeholder="t('anki.settings.selectFieldPlaceholder')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="field in anki.fieldNames" :key="field" :value="field">
@@ -106,14 +116,14 @@
               </SelectItem>
             </SelectContent>
           </Select>
-          <span>修改配置会写入自定义映射，不改 Anki 模板/CSS。</span>
+          <span>{{ t('anki.settings.localMappingOnlyHint') }}</span>
         </div>
         <label class="flex shrink-0 cursor-pointer items-center gap-2 text-[13px] text-[var(--ok-text-secondary)]">
-          添加后同步 AnkiWeb
+          {{ t('anki.settings.syncAfterAddLabel') }}
           <Switch
             :model-value="anki.syncAfterAdd"
             :disabled="anki.isLoading"
-            aria-label="添加后同步 AnkiWeb"
+            :aria-label="t('anki.settings.syncAfterAddLabel')"
             @update:model-value="(v) => anki.setSyncAfterAdd(Boolean(v))"
           />
         </label>
@@ -125,18 +135,16 @@
       class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2"
     >
       <span class="text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-        当前使用内置映射；编辑字段或内容会创建可编辑的自定义副本。
+        {{ t('anki.settings.usingBuiltinHint') }}
       </span>
       <button
         type="button"
         class="h-8 shrink-0 cursor-pointer rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)]"
         :disabled="!!anki.customProfile"
-        :title="
-          anki.customProfile ? '已有自定义映射；切换到「自定义映射」继续编辑' : '复制当前内置映射为可编辑的自定义映射'
-        "
+        :title="anki.customProfile ? t('anki.settings.alreadyCustomTitle') : t('anki.settings.copyToCustomTitle')"
         @click="onCopyToCustom"
       >
-        {{ anki.customProfile ? '已有自定义映射' : '复制为自定义映射' }}
+        {{ anki.customProfile ? t('anki.settings.alreadyCustomButton') : t('anki.settings.copyToCustomButton') }}
       </button>
     </div>
 
@@ -156,16 +164,27 @@
       v-if="anki.validation?.unresolvedRoles.length"
       class="rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 text-xs text-[var(--ok-text-secondary)]"
     >
-      未映射角色：{{ anki.validation.unresolvedRoles.map(ankiRoleLabel).join('、') }}
+      {{
+        t('anki.settings.unresolvedRoles', {
+          roles: anki.validation.unresolvedRoles.map(ankiRoleLabel).join(locale === 'en' ? ', ' : '、')
+        })
+      }}
     </div>
 
     <div class="border-t border-[var(--ok-border)] pt-4">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0">
-          <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">字段与内容</h4>
+          <h4 class="text-[13px] font-semibold text-[var(--ok-text-secondary)]">
+            {{ t('anki.settings.fieldsTitle') }}
+          </h4>
           <p class="mt-1 text-xs leading-relaxed text-[var(--ok-text-muted)]">
-            {{ anki.fieldRows.length }} 个字段 · 已填写 {{ configuredFieldCount }} 个模板 ·
-            {{ slotFieldCount }} 个例句槽字段
+            {{
+              t('anki.settings.fieldsSummary', {
+                total: anki.fieldRows.length,
+                configured: configuredFieldCount,
+                slots: slotFieldCount
+              })
+            }}
           </p>
           <div v-if="configuredPreview.length" class="mt-2 flex flex-wrap gap-1">
             <span
@@ -183,19 +202,23 @@
               +{{ hiddenConfiguredCount }}
             </span>
           </div>
-          <p v-else class="mt-2 text-xs text-[var(--ok-text-muted)]">还没有填写模板；角色字段默认使用内置内容。</p>
+          <p v-else class="mt-2 text-xs text-[var(--ok-text-muted)]">{{ t('anki.settings.fieldsDefaultHint') }}</p>
         </div>
         <button
           type="button"
           class="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-3)] px-3 text-[13px] text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-surface-2)] disabled:cursor-not-allowed disabled:border-[var(--ok-border)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="anki.isLoading || anki.fieldRows.length === 0"
           :title="
-            anki.isLoading ? '正在读取 Anki 数据' : anki.fieldRows.length === 0 ? '字段尚未读取' : '编辑字段与内容模板'
+            anki.isLoading
+              ? t('anki.settings.editFieldsLoadingTitle')
+              : anki.fieldRows.length === 0
+                ? t('anki.settings.editFieldsEmptyTitle')
+                : t('anki.settings.editFieldsTitle')
           "
           @click="fieldDialogOpen = true"
         >
           <TableProperties class="size-3.5" />
-          编辑字段与内容
+          {{ t('anki.settings.editFieldsButton') }}
         </button>
       </div>
     </div>
@@ -206,6 +229,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { TableProperties } from '@lucide/vue';
 
 import type { AnkiDuplicatePolicy, AnkiProfileRole } from '@shared/types/ankiProfile.js';
@@ -216,6 +240,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Switch } from '../ui/switch';
 
 const props = defineProps<{ anki: AnkiProfileSettingsController }>();
+
+const { t, locale } = useI18n();
 
 const fieldDialogOpen = ref(false);
 
@@ -230,15 +256,13 @@ const fieldWarning = computed(() => {
     return '';
   }
   if (!props.anki.noteType) {
-    return props.anki.activeProfileId !== 'custom'
-      ? '已选择内置卡组，但未在 Anki 中找到匹配的笔记类型；请点上方「刷新」或换一个模型。'
-      : '';
+    return props.anki.activeProfileId !== 'custom' ? t('anki.settings.warningNoMatchingModel') : '';
   }
   if (!selectedModel.value) {
-    return '当前笔记类型不在 Anki 列表中，请刷新或重新选择。';
+    return t('anki.settings.warningModelMissing');
   }
   if (selectedModel.value.fieldNames.length === 0) {
-    return '该笔记类型的字段无法读取（AnkiConnect 对部分本地化内置模型的已知限制），请换一个笔记类型。';
+    return t('anki.settings.warningModelFieldsEmpty');
   }
   return '';
 });

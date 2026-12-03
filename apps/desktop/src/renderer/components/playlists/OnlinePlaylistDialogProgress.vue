@@ -7,15 +7,17 @@
   >
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div class="min-w-0">
-        <p class="text-sm font-medium text-[var(--ok-text-primary)]">正在导入</p>
+        <p class="text-sm font-medium text-[var(--ok-text-primary)]">
+          {{ t('playlists.progress.dialogRunningTitle') }}
+        </p>
         <p class="mt-1 truncate text-xs text-[var(--ok-text-muted)]">
-          {{ progress.completed }} / {{ progress.total }} 首
+          {{ t('playlists.progress.completedOfTotal', { completed: progress.completed, total: progress.total }) }}
           <template v-if="progress.currentTitle"> · {{ progress.currentTitle }}</template>
         </p>
       </div>
       <Button variant="secondary" size="sm" @click="$emit('cancel')">
         <X />
-        取消
+        {{ t('common.cancel') }}
       </Button>
     </div>
     <div class="mt-3 h-[3px] overflow-hidden rounded-full bg-[var(--ok-border)]">
@@ -26,7 +28,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { X } from '@lucide/vue';
+
+const { t } = useI18n();
 import { Button } from '../ui/button';
 import type { OnlineImportProgress } from '../../composables/useImport.js';
 

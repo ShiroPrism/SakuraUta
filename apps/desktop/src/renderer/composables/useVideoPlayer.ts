@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, shallowRef, watch, type Ref } from 'vue';
 
+import { t } from '../i18n/index.js';
 import { getSongVideoUrl } from '../utils/mediaUrl.js';
 import { FALLBACK_LINE_DURATION_SEC } from '../utils/lyricLines.js';
 import { apiClient } from '../utils/apiClient.js';
@@ -325,21 +326,28 @@ const applyOutputSettings = (element: HTMLVideoElement): void => {
 
 const MEDIA_ERROR_ABORTED = 1;
 
-const MEDIA_ERROR_LABELS: Record<number, string> = {
-  1: '加载被中止',
-  2: '网络错误',
-  3: '解码失败',
-  4: '格式不支持'
+const mediaErrorLabel = (code: number): string => {
+  switch (code) {
+    case 1:
+      return t('player.playback.mediaErrorAborted');
+    case 2:
+      return t('player.playback.mediaErrorNetwork');
+    case 3:
+      return t('player.playback.mediaErrorDecode');
+    case 4:
+      return t('player.playback.mediaErrorUnsupported');
+    default:
+      return t('tts.unknownError');
+  }
 };
 
 const isAbortError = (error: unknown): boolean =>
   (error as { name?: string } | null | undefined)?.name === 'AbortError';
 
 const describeMediaError = (mediaError: MediaError | null): string => {
-  const label = mediaError ? (MEDIA_ERROR_LABELS[mediaError.code] ?? '未知错误') : '未知错误';
-  const code = mediaError ? String(mediaError.code) : '?';
+  const label = mediaError ? mediaErrorLabel(mediaError.code) : t('tts.unknownError');
   const detail = mediaError?.message ? `：${mediaError.message}` : '';
-  return `该视频无法播放（MediaError ${code} · ${label}${detail}）`;
+  return t('player.playback.unplayableSummary', { label, detail });
 };
 
 /**
@@ -761,7 +769,9 @@ const startVideoPlayback = async (
       // 源真的放不了：与 error 事件同一处置（给降级提示，而不是空白画面）。
       videoDecodeFailed.value = true;
     }
-    videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
+    videoError.value = t('player.playback.playFailed', {
+      detail: playError instanceof Error ? playError.message : t('tts.unknownError')
+    });
     handlePlaybackFailure(mode, previousHit, previousTime);
   }
 };
@@ -856,7 +866,9 @@ const resumeVideo = (): void => {
     if (isAbortError(playError)) {
       return;
     }
-    videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
+    videoError.value = t('player.playback.playFailed', {
+      detail: playError instanceof Error ? playError.message : t('player.playback.unknownError')
+    });
   });
 };
 
@@ -889,7 +901,9 @@ const replayGlobalFromElement = (): void => {
     if (isAbortError(playError)) {
       return;
     }
-    videoError.value = `播放失败: ${playError instanceof Error ? playError.message : '未知错误'}`;
+    videoError.value = t('player.playback.playFailed', {
+      detail: playError instanceof Error ? playError.message : t('player.playback.unknownError')
+    });
   });
 };
 

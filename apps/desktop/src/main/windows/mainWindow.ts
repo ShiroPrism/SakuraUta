@@ -1,6 +1,8 @@
 import { BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import type { UiLocale } from '@shared/types/locale.js';
+import { mainMessages } from '../i18n.js';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -160,24 +162,25 @@ function toggleWindowFullscreen(target: BrowserWindow): boolean {
   return next;
 }
 
-export function createMenu(): void {
+export function createMenu(locale: UiLocale = 'zh-CN'): void {
   // Use a minimal hidden menu on macOS to keep Cmd+Q and edit roles working.
   // On Windows/Linux the menu bar is hidden entirely.
   if (process.platform === 'darwin') {
+    const labels = mainMessages(locale).menu;
     const template: Electron.MenuItemConstructorOptions[] = [
       {
         label: 'SakuraUta',
-        submenu: [{ label: '退出', accelerator: 'CmdOrCtrl+Q', role: 'quit' }]
+        submenu: [{ label: labels.quit, accelerator: 'CmdOrCtrl+Q', role: 'quit' }]
       },
       {
-        label: '编辑',
+        label: labels.edit,
         submenu: [
-          { label: '撤销', accelerator: 'CmdOrCtrl+Z', role: 'undo' },
-          { label: '重做', accelerator: 'CmdOrCtrl+Y', role: 'redo' },
+          { label: labels.undo, accelerator: 'CmdOrCtrl+Z', role: 'undo' },
+          { label: labels.redo, accelerator: 'CmdOrCtrl+Y', role: 'redo' },
           { type: 'separator' },
-          { label: '剪切', accelerator: 'CmdOrCtrl+X', role: 'cut' },
-          { label: '复制', accelerator: 'CmdOrCtrl+C', role: 'copy' },
-          { label: '粘贴', accelerator: 'CmdOrCtrl+V', role: 'paste' }
+          { label: labels.cut, accelerator: 'CmdOrCtrl+X', role: 'cut' },
+          { label: labels.copy, accelerator: 'CmdOrCtrl+C', role: 'copy' },
+          { label: labels.paste, accelerator: 'CmdOrCtrl+V', role: 'paste' }
         ]
       }
     ];

@@ -10,6 +10,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
 const read = (...parts) => fs.readFileSync(path.join(renderer, ...parts), 'utf8');
@@ -59,25 +62,27 @@ test('quiet 变体有可见表面、无边框，并保留禁用态由基础样�
 });
 
 test('分词词典行文字动作与 footer 使用可见表面', () => {
-  assert.match(buttonBlockAt(tokenizer, '选用 ${item.label}'), /variant="secondary"/);
-  assert.match(buttonBlockAt(tokenizer, '重新下载 ${item.label}'), /variant="quiet"/);
-  const deleteButton = buttonBlockAt(tokenizer, '删除 ${item.label}');
+  assert.match(buttonBlockAt(tokenizer, "t('dictionary.tokenizer.selectAria'"), /variant="secondary"/);
+  assert.match(buttonBlockAt(tokenizer, "t('dictionary.tokenizer.redownloadAria'"), /variant="quiet"/);
+  const deleteButton = buttonBlockAt(tokenizer, "t('dictionary.tokenizer.deleteAria'");
   assert.match(deleteButton, /variant="quiet"/);
   assert.match(deleteButton, /text-\[var\(--ok-danger\)\]/);
-  const footerButton = buttonBlockAfter(tokenizer, 'schema 回填或索引异常修复时，可重建整个曲库索引');
+  const footerButton = buttonBlockAfter(tokenizer, "t('dictionary.tokenizer.footerHint')");
   assert.match(footerButton, /variant="secondary"/);
   assert.doesNotMatch(footerButton, /variant="ghost"/);
+  assert.equal(zhCN.dictionary.tokenizer.rebuildAllButton, '重建整个曲库索引');
+  assert.equal(en.dictionary.tokenizer.rebuildAllButton, 'Rebuild Full Library Index');
 });
 
 test('WebDAV 行文字动作 quiet，浏览目录 secondary，面包屑 / 图标刷新保持 ghost', () => {
-  assert.match(buttonBlockAt(webdav, '浏览目录'), /variant="secondary"/);
-  assert.match(buttonBlockAt(webdav, '编辑'), /variant="quiet"/);
-  assert.match(buttonBlockAt(webdav, '刷新 ${connection.label}'), /variant="quiet"/);
-  const deleteButton = buttonBlockAt(webdav, '删除 ${connection.label}');
+  assert.match(buttonBlockAt(webdav, "t('webdav.browseButton')"), /variant="secondary"/);
+  assert.match(buttonBlockAt(webdav, "t('webdav.editButton')"), /variant="quiet"/);
+  assert.match(buttonBlockAt(webdav, "t('webdav.refreshAria'"), /variant="quiet"/);
+  const deleteButton = buttonBlockAt(webdav, "t('webdav.deleteAria'");
   assert.match(deleteButton, /variant="quiet"/);
   assert.match(deleteButton, /text-\[var\(--ok-danger\)\]/);
-  assert.match(buttonBlockAt(webdav, '上一级'), /variant="ghost"/);
-  assert.match(buttonBlockAt(webdav, 'aria-label="刷新目录"'), /variant="ghost"/);
+  assert.match(buttonBlockAt(webdav, "t('webdav.browse.upButton')"), /variant="ghost"/);
+  assert.match(buttonBlockAt(webdav, ':aria-label="t(\'webdav.browse.refreshDirAria\')"'), /variant="ghost"/);
 });
 
 test('网易云账号的刷新 / 退出与歌单删除使用 quiet，同步保持 secondary', () => {

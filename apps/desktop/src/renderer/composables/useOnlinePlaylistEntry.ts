@@ -1,4 +1,5 @@
 import { computed, ref, shallowRef, type ComputedRef, type Ref } from 'vue';
+import { t } from '../i18n/index.js';
 import type { ImportCompletion, ImportMode, ImportState, OnlineImportProgress } from './useImport.js';
 import { checkOnlinePlaylistInput, findImportedPlaylistRowId } from './onlinePlaylistEntry.js';
 import type { NeteaseAuthStatusResponse } from '@shared/types/neteaseAuth.js';
@@ -69,7 +70,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
     if (status === 'stale') {
       return {
         kind: 'stale',
-        detail: options.account.status.value?.detail ?? '登录态已失效，请重新登录'
+        detail: options.account.status.value?.detail ?? t('playlists.accountChip.staleDetailDefault')
       };
     }
     return { kind: 'loggedOut' };
@@ -78,7 +79,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
   const requestStart = async (): Promise<void> => {
     const importer = manualImporter.value;
     if (!importer) {
-      requestError.value = '导入状态尚未就绪';
+      requestError.value = t('playlists.validation.notReady');
       return;
     }
     if (requestBusy.value) {
@@ -99,7 +100,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
       // 这里先 await 一次状态对齐，再决定是否拒绝；`/api/import/start` 的 409 仍是最终权威。
       const backendState = await importer.refreshStatusNow();
       if (backendState === 'running') {
-        requestError.value = '已有导入任务正在运行，请先等待完成或取消';
+        requestError.value = t('playlists.validation.alreadyRunning');
         return;
       }
       importer.resetImportForm();
@@ -113,7 +114,7 @@ export function useOnlinePlaylistEntry(options: UseOnlinePlaylistEntryOptions) {
       const started = await importer.startImport();
       if (!started) {
         // 后端拒绝（例如并发窗口里刚被别的任务占住）时同样对齐一次，让页面状态自愈。
-        requestError.value = importer.importError.value || '无法开始导入，请重试';
+        requestError.value = importer.importError.value || t('playlists.validation.cannotStart');
         return;
       }
       requestHandled.value = true;

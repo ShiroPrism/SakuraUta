@@ -3,6 +3,7 @@ import type { MediaKind } from '@okashi/core';
 import type { PlayTrackQueuePayload, TrackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { SearchHitItem } from '@shared/types/search.js';
 import { getSongAudioUrl, isSameAudioUrl } from '../utils/audioUrl.js';
+import { t } from '../i18n/index.js';
 import {
   isCurrentPlaybackTarget,
   searchQueueSource,
@@ -152,7 +153,13 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
         }
         target = queue.playbackQueue.value[newIndex];
       } catch (loadError) {
-        setError(`加载下一页失败: ${loadError instanceof Error ? loadError.message : '未知错误'}`);
+        const message = loadError instanceof Error && loadError.message ? loadError.message : '';
+        const fallback = t('player.playback.loadNextPageFailed');
+        setError(
+          message && message !== fallback
+            ? t('player.playback.loadNextPageFailedWithReason', { reason: message })
+            : fallback
+        );
         return;
       }
     }

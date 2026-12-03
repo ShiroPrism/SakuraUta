@@ -8,7 +8,8 @@
  * 而不是靠正则从 `.vue` 里刮出来跑。
  */
 
-import { PLATFORM_LABELS } from './useImport.js';
+import { t } from '../i18n/index.js';
+import { platformLabel } from '../utils/displayLabels.js';
 import type { ImportTrack, OnlineTrackResult, SourceFailureReason } from './useImport.js';
 
 /** 行的语义色调。`fail` 是唯一使用 `--ok-danger` 的档（真的播不了/ 写盘失败）。 */
@@ -31,15 +32,16 @@ export interface ImportRow {
 }
 
 /** 取源失败三类的展示口径（ADR-0043 决策 5）：顺序 = 补救手段从「换通道」到「需登录态」。 */
-export const SOURCE_FAILURE_ROWS: Array<{ key: SourceFailureReason; label: string; hint: string }> = [
-  { key: 'platform_marked', label: '平台标记不可取源', hint: '平台只给试听片段，可换解析通道' },
-  { key: 'no_match', label: '换源未命中', hint: '换平台没找到同一首' },
-  { key: 'no_url', label: '命中但无直链', hint: '找到了但拿不到直链（多需登录态）' }
-];
+const SOURCE_FAILURE_KEY_MAP: Record<SourceFailureReason, string> = {
+  platform_marked: 'playlists.importRows.platformRestricted',
+  no_match: 'playlists.importRows.noMatch',
+  no_url: 'playlists.importRows.noUrl'
+};
 
 /** 取源失败原因的用户可读标签。三类分开显示，因为补救手段完全不同。 */
 export function sourceFailureLabel(reason: SourceFailureReason): string {
-  return SOURCE_FAILURE_ROWS.find((row) => row.key === reason)?.label ?? '取源失败';
+  const key = SOURCE_FAILURE_KEY_MAP[reason];
+  return key ? t(key) : t('playlists.importRows.sourceFailed');
 }
 
 /**
@@ -51,10 +53,13 @@ export function sourceFailureLabel(reason: SourceFailureReason): string {
  */
 function previewStatus(track: ImportTrack): RowStatus {
   if (track.playable) {
-    return { label: '待导入', tone: 'muted', detail: '' };
+    return { label: t('playlists.importRows.pending'), tone: 'muted', detail: '' };
   }
   return {
-    label: track.unplayableReason === 'vip' ? '平台标 VIP' : '平台标记受限',
+    label:
+      track.unplayableReason === 'vip'
+        ? t('playlists.importRows.platformVip')
+        : t('playlists.importRows.platformRestricted'),
     tone: 'muted',
     detail: ''
   };
@@ -64,12 +69,14 @@ function onlineStatus(result: OnlineTrackResult): RowStatus {
   const notes: string[] = [];
   if (result.source) {
     if (result.source.channel === 'gdstudio') {
-      notes.push('GD音乐台');
+      notes.push(t('playlists.importRows.fallbackChannel'));
     } else if (result.source.resolvedFrom !== result.track.platform) {
-      notes.push(`换源自${PLATFORM_LABELS[result.source.resolvedFrom]}`);
+      notes.push(t('playlists.importRows.resolvedFrom', { platform: platformLabel(result.source.resolvedFrom) }));
     }
   } else if (result.sourceFailure) {
-    notes.push(`取源失败：${sourceFailureLabel(result.sourceFailure.reason)}`);
+    notes.push(
+      t('playlists.importRows.sourceFailedReason', { reason: sourceFailureLabel(result.sourceFailure.reason) })
+    );
   }
   if (result.reason) {
     notes.push(result.reason);
@@ -78,12 +85,21 @@ function onlineStatus(result: OnlineTrackResult): RowStatus {
 
   // 取源失败是最硬的信号（该曲真的播不了），优先于歌词状态。
   if (!result.source) {
-    return { label: result.sourceFailure ? '取源失败' : '不可在线播放', tone: 'fail', detail };
+    return {
+      label: result.sourceFailure ? t('playlists.importRows.sourceFailed') : t('playlists.importRows.unplayableOnline'),
+      tone: 'fail',
+      detail
+    };
   }
   if (result.lyricState === 'ok') {
-    return { label: '歌词已收', tone: 'brand', detail };
+    return { label: t('playlists.importRows.lyricOk'), tone: 'brand', detail };
   }
-  return { label: result.lyricState === 'untimed' ? '无时间轴' : '无歌词', tone: 'muted', detail };
+  return {
+    label:
+      result.lyricState === 'untimed' ? t('playlists.importRows.lyricUntimed') : t('playlists.importRows.lyricMissing'),
+    tone: 'muted',
+    detail
+  };
 }
 
 function trackOf(entry: ResultEntry): ImportTrack {
@@ -132,7 +148,7 @@ export function buildImportRows(input: BuildRowsInput): ImportRow[] {
   });
 
   const rowOf = (key: string, index: number, track: ImportTrack, status: RowStatus): ImportRow =>
-    toRow(key, index, track.title, track.artists.join('、') || '未知艺人', status);
+    toRow(key, index, track.title, track.artists.join('、') || t('playlists.unknownArtist'), status);
 
   const spine = input.previewTracks;
   const mapped = spine.map((track, index) => {

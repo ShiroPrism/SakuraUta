@@ -5,32 +5,36 @@
       :aria-describedby="undefined"
     >
       <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-4 pr-14">
-        <DialogTitle class="text-[var(--ok-text-primary)]">删除在线歌单</DialogTitle>
+        <DialogTitle class="text-[var(--ok-text-primary)]">{{ t('playlists.dialogs.deleteTitle') }}</DialogTitle>
         <DialogDescription class="text-sm text-[var(--ok-text-muted)]">
-          只移除在线歌单记录，不会删除本地曲库文件或播放缓存。
+          {{ t('playlists.dialogs.deleteDesc') }}
         </DialogDescription>
       </DialogHeader>
 
       <div class="space-y-3 px-5 py-4" data-delete-online-playlist-dialog-body>
         <p class="text-sm leading-6 text-[var(--ok-text-secondary)]">
-          确定删除
-          <span class="font-semibold text-[var(--ok-text-primary)]">「{{ playlistName }}」</span>
-          吗？仍被其他在线歌单引用的曲目会保留。
+          {{ t('playlists.dialogs.deleteConfirmBefore') }}
+          <span class="font-semibold text-[var(--ok-text-primary)]">
+            {{ t('playlists.dialogs.deleteConfirmName', { name: playlistName }) }}
+          </span>
+          {{ t('playlists.dialogs.deleteConfirmAfter') }}
         </p>
         <p v-if="error" class="text-xs leading-5 text-[var(--ok-danger)]" role="alert">{{ error }}</p>
       </div>
 
       <DialogFooter class="shrink-0 border-t border-[var(--ok-divider)] px-5 py-4 sm:flex-row sm:justify-end">
-        <Button variant="secondary" size="sm" :disabled="isDeleting" @click="requestClose">取消</Button>
+        <Button variant="secondary" size="sm" :disabled="isDeleting" @click="requestClose">
+          {{ t('common.cancel') }}
+        </Button>
         <Button
           variant="destructive"
           size="sm"
           :disabled="isDeleting"
-          :aria-label="`删除歌单 ${playlistName}`"
+          :aria-label="t('playlists.deletePlaylistAria', { name: playlistName })"
           @click="$emit('confirm')"
         >
           <Trash2 />
-          {{ isDeleting ? '删除中…' : '删除歌单' }}
+          {{ isDeleting ? t('playlists.deleting') : t('playlists.dialogs.deleteConfirmButton') }}
         </Button>
       </DialogFooter>
     </DialogScrollContent>
@@ -38,7 +42,10 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { Trash2 } from '@lucide/vue';
+
+const { t } = useI18n();
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from '../ui/dialog';
 import { Button } from '../ui/button';
 

@@ -8,6 +8,7 @@ import type {
   WordStatsSort
 } from '@shared/types/wordStats.js';
 import { getTokenRevision, onCorpusChanged } from './useLibraryRevision.js';
+import { t } from '../i18n/index.js';
 import { apiClient, apiErrorMessage } from '../utils/apiClient.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
 
@@ -242,7 +243,7 @@ export function useWordStats() {
       }
       loadedSignature = '';
       clearDisplayedStats();
-      loadError.value = apiErrorMessage(error, '词频统计加载失败');
+      loadError.value = apiErrorMessage(error, t('wordStats.errors.loadFailed'));
     } finally {
       if (seq === requestSeq) {
         isLoading.value = false;
@@ -315,7 +316,7 @@ export function useWordStats() {
       cached.loadedCount = merged.length;
     } catch (error) {
       if (seq === requestSeq) {
-        loadMoreError.value = apiErrorMessage(error, '加载更多失败');
+        loadMoreError.value = apiErrorMessage(error, t('wordStats.errors.loadMoreFailed'));
       }
     } finally {
       if (activeLoadMore?.seq === seq && activeLoadMore.signature === signature) {

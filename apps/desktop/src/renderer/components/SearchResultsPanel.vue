@@ -19,40 +19,50 @@
       <template v-if="queryInfo && queryInfo.originalWord !== queryInfo.displayBase">
         {{ queryInfo.originalWord }} →
       </template>
-      <span class="text-[var(--ok-text-secondary)]">原形 {{ queryInfo?.displayBase }}</span>
+      <span class="text-[var(--ok-text-secondary)]">
+        {{ t('search.queryDetailBase', { base: queryInfo?.displayBase ?? '' }) }}
+      </span>
       <template v-if="queryInfo?.primaryToken?.reading"> · {{ queryInfo.primaryToken.reading }}</template>
       <template v-if="queryInfo?.primaryToken?.pos"> · {{ queryInfo.primaryToken.pos }}</template>
     </div>
 
-    <div v-if="isSearching" class="px-[14px] py-6 text-center text-[var(--ok-text-muted)]">正在搜索...</div>
+    <div v-if="isSearching" class="px-[14px] py-6 text-center text-[var(--ok-text-muted)]">
+      {{ t('search.searching') }}
+    </div>
 
     <div
       v-else-if="results.length === 0 && hasSearched"
       class="flex flex-col items-center gap-2 px-[14px] py-6 text-center text-[var(--ok-text-muted)]"
     >
       <template v-if="mediaFilter !== 'all'">
-        <span>当前仅搜索{{ mediaFilter === 'video' ? '视频' : '音频' }}，没有找到结果。</span>
+        <span>
+          {{
+            t('search.emptyFiltered', {
+              media: mediaFilter === 'video' ? t('common.mediaKind.video') : t('common.mediaKind.audio')
+            })
+          }}
+        </span>
         <button
           class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
           @click="setMediaFilter('all')"
         >
-          搜索全部媒体
+          {{ t('search.emptyFilteredAllMedia') }}
         </button>
       </template>
       <template v-else-if="searchMode === 'vocabulary'">
-        <span>没有找到结果，请尝试其他单词。</span>
+        <span>{{ t('search.emptyVocabulary') }}</span>
         <button
           class="cursor-pointer rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-3 py-1.5 text-xs text-[var(--ok-brand-text)] transition-colors hover:bg-[var(--ok-control-hover)]"
           @click="setSearchMode('raw')"
         >
-          切换到原文搜索
+          {{ t('search.emptySwitchRaw') }}
         </button>
       </template>
-      <span v-else>没有找到包含该文本的歌词或字幕。</span>
+      <span v-else>{{ t('search.emptyRaw') }}</span>
     </div>
 
     <div v-else-if="results.length === 0" class="px-[14px] py-6 text-center text-[var(--ok-text-muted)]">
-      输入关键词开始搜索。
+      {{ t('search.emptyInitial') }}
     </div>
 
     <!--
@@ -83,11 +93,11 @@
           -->
           <button
             class="m-1.5 inline-flex shrink-0 cursor-pointer items-center gap-1 self-center rounded-lg border border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)] px-2 py-1.5 text-[11px] font-medium text-[var(--ok-brand-text)] transition-colors hover:bg-[color-mix(in_srgb,var(--ok-brand)_18%,transparent)]"
-            title="装载本次搜索的全部命中、从这句开始播放、并打开学习面板"
+            :title="t('search.enqueuePlayTitle')"
             @click.stop="playHitGlobally(hit)"
           >
             <ListMusic class="h-3.5 w-3.5" />
-            入队播放
+            {{ t('search.enqueuePlay') }}
           </button>
         </template>
       </SongHitsCard>
@@ -99,10 +109,10 @@
         :disabled="isLoadingMore"
         @click="loadMore"
       >
-        {{ isLoadingMore ? '加载中…' : '显示更多' }}
+        {{ isLoadingMore ? t('common.loading') : t('search.showMore') }}
       </button>
       <span class="text-[11px] text-[var(--ok-text-muted)]">
-        已显示 {{ visibleHitCount }} / {{ totalHits }} 条命中
+        {{ t('search.visibleCount', { visible: visibleHitCount, total: totalHits }) }}
       </span>
       <span v-if="loadMoreError" class="text-[11px] text-[var(--ok-danger)]">{{ loadMoreError }}</span>
     </div>
@@ -114,7 +124,10 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ListMusic } from '@lucide/vue';
+
+const { t } = useI18n();
 import SongHitsCard from './SongHitsCard.vue';
 import { countSearchHits } from '../utils/searchResultsPaging.js';
 import type {
@@ -258,12 +271,12 @@ const queryDetailTitle = computed(() => {
   if (!info) {
     return '';
   }
-  const parts = [`原形：${info.displayBase}`];
+  const parts = [t('search.queryDetailTooltip.base', { value: info.displayBase })];
   if (info.primaryToken?.reading) {
-    parts.push(`读音：${info.primaryToken.reading}`);
+    parts.push(t('search.queryDetailTooltip.reading', { value: info.primaryToken.reading }));
   }
   if (info.primaryToken?.pos) {
-    parts.push(`词性：${info.primaryToken.pos}`);
+    parts.push(t('search.queryDetailTooltip.pos', { value: info.primaryToken.pos }));
   }
   const conversion = info.originalWord !== info.displayBase ? `${info.originalWord} → ` : '';
   return `${conversion}${parts.join(' · ')}`;

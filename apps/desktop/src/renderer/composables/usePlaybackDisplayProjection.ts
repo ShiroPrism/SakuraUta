@@ -2,6 +2,7 @@ import { computed, watch, type ComputedRef, type Ref } from 'vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { MediaBadgeKind, VideoPanelBinding } from '../types/ui.js';
 import { buildDisplayLyricLines } from '../utils/lyricLines.js';
+import { t } from '../i18n/index.js';
 import { parseVideoSongIdFallback } from '../utils/songId.js';
 import type { useAudioPlayer } from './useAudioPlayer.js';
 import type { useLyricsDisplay } from './useLyricsDisplay.js';
@@ -103,7 +104,9 @@ export function usePlaybackDisplayProjection(options: UsePlaybackDisplayProjecti
   });
 
   const playerTitle = computed(() =>
-    currentMediaIsVideo.value ? videoDisplayIdentity.value?.title || '未开始播放' : nowPlaying.nowPlayingTitle.value
+    currentMediaIsVideo.value
+      ? videoDisplayIdentity.value?.title || t('player.playback.idleTitle')
+      : nowPlaying.nowPlayingTitle.value
   );
 
   /** 制卡 `{source}` 只认当前播放媒体：词卡来自其它歌曲时留空，避免写入错误来源。 */

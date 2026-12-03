@@ -7,12 +7,12 @@
       >
         <div class="flex shrink-0 flex-nowrap items-center justify-between gap-x-3">
           <div class="flex shrink-0 items-center gap-0">
-            <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">待分词文本</h3>
+            <h3 class="text-sm font-semibold text-[var(--ok-text-primary)]">{{ t('tokenizer.inputTitle') }}</h3>
             <div class="group relative shrink-0">
               <button
                 type="button"
                 class="grid size-6 cursor-pointer place-items-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="分词说明"
+                :aria-label="t('tokenizer.infoAria')"
                 aria-describedby="tokenizer-help"
               >
                 <Info class="size-3.5" aria-hidden="true" />
@@ -22,7 +22,7 @@
                 role="tooltip"
                 class="pointer-events-none absolute left-0 top-full z-50 mt-2 hidden w-[260px] rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-2.5 text-xs leading-relaxed text-[var(--ok-text-secondary)] shadow-[0_4px_14px_rgba(0,0,0,0.28)] group-hover:block group-focus-within:block"
               >
-                按行切分，整段按所选词典的语种解析；空行保留占位。结果展示引擎直出的全部 token（含标点），不做美化。
+                {{ t('tokenizer.infoTooltip') }}
               </div>
             </div>
           </div>
@@ -34,7 +34,7 @@
             中文两套只影响本页试跑、不提示重建。
           -->
           <div v-if="previewOptions.length > 1" class="flex min-w-0 items-center gap-2">
-            <span class="shrink-0 text-[11px] text-[var(--ok-text-muted)]">分词词典</span>
+            <span class="shrink-0 text-[11px] text-[var(--ok-text-muted)]">{{ t('tokenizer.dictionaryLabel') }}</span>
             <Select
               :model-value="previewDictionary || EFFECTIVE_DICTIONARY_VALUE"
               @update:model-value="
@@ -43,16 +43,18 @@
               "
             >
               <SelectTrigger
-                aria-label="分词词典"
-                :title="`切换分词词典：${selectedDictionaryLabel}（仅影响本页调试）`"
+                :aria-label="t('tokenizer.dictionaryLabel')"
+                :title="t('tokenizer.dictionaryTriggerTitle', { label: selectedDictionaryLabel })"
                 class="min-w-0 max-w-[190px] shrink"
               >
                 <BookOpen class="size-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
-                <SelectValue placeholder="当前词典" class="min-w-0 truncate">{{ selectedDictionaryLabel }}</SelectValue>
+                <SelectValue :placeholder="t('tokenizer.currentDictionary')" class="min-w-0 truncate">{{
+                  selectedDictionaryLabel
+                }}</SelectValue>
               </SelectTrigger>
               <SelectContent class="min-w-[220px]">
                 <SelectItem :value="EFFECTIVE_DICTIONARY_VALUE">
-                  {{ effectiveDictionaryOptionLabel || '当前词典' }}
+                  {{ effectiveDictionaryOptionLabel || t('tokenizer.currentDictionary') }}
                 </SelectItem>
                 <SelectItem v-for="option in alternativeDictionaryOptions" :key="option.id" :value="option.id">
                   {{ formatDropdownOptionLabel(option) }}
@@ -62,7 +64,7 @@
           </div>
         </div>
         <p class="mt-1 shrink-0 text-[11px] tabular-nums text-[var(--ok-text-muted)]">
-          {{ inputLineCount }} 行 · {{ charCount }} 字符
+          {{ t('tokenizer.inputMeta', { lines: inputLineCount, chars: charCount }) }}
         </p>
 
         <textarea
@@ -70,7 +72,7 @@
           rows="5"
           spellcheck="false"
           placeholder="例：やりますね。&#10;悔い改めて。"
-          aria-label="待分词文本"
+          :aria-label="t('tokenizer.inputAria')"
           class="tokenizer-textarea mt-3 min-h-[160px] w-full flex-none resize-none rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-3 py-2 font-mono text-sm leading-relaxed text-[var(--ok-text-primary)] outline-hidden placeholder:text-[var(--ok-text-disabled)] focus-visible:ring-2 focus-visible:ring-ring"
           @input="emit('update:inputText', ($event.target as HTMLTextAreaElement).value)"
           @keydown.ctrl.enter.prevent="emit('submit')"
@@ -80,17 +82,17 @@
         <div class="tokenizer-actions mt-3 flex shrink-0 flex-wrap items-center gap-2">
           <Button variant="secondary" @click="emit('fill-sample')">
             <Lightbulb />
-            填入示例
+            {{ t('tokenizer.fillSample') }}
           </Button>
           <Button variant="secondary" :disabled="inputText.length === 0" @click="emit('clear')">
             <Eraser />
-            清空
+            {{ t('tokenizer.clear') }}
           </Button>
           <!-- 本视图唯一品牌 CTA -->
           <Button class="ml-auto" :disabled="!canSubmit" @click="emit('submit')">
             <LoaderCircle v-if="isAnalyzing" class="animate-spin" />
             <ScanText v-else />
-            {{ isAnalyzing ? '分析中…' : '分析' }}
+            {{ isAnalyzing ? t('tokenizer.analyzing') : t('tokenizer.analyze') }}
           </Button>
         </div>
       </section>
@@ -105,11 +107,11 @@
             <TabsList class="bg-[var(--ok-surface-2)]">
               <TabsTrigger value="flow">
                 <ListTree />
-                分词流
+                {{ t('tokenizer.tabFlow') }}
               </TabsTrigger>
               <TabsTrigger value="table">
                 <Table2 />
-                词表
+                {{ t('tokenizer.tabTable') }}
               </TabsTrigger>
             </TabsList>
           </Tabs>
@@ -138,7 +140,7 @@
             >
               <EyeOff v-if="hideSymbols" />
               <Eye v-else />
-              {{ hideSymbols ? '已隐藏符号/未知词' : '隐藏符号/未知词' }}
+              {{ hideSymbols ? t('tokenizer.hideSymbolsActive') : t('tokenizer.hideSymbols') }}
             </Button>
 
             <Button
@@ -160,13 +162,13 @@
           v-if="result && result.tokenCount > 0"
           class="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--ok-divider)] px-5 py-2 text-xs tabular-nums text-[var(--ok-text-muted)]"
         >
-          <span>{{ result.lineCount }} 行</span>
-          <span>{{ result.tokenCount }} token</span>
-          <span>引擎 mode = {{ result.engine.mode }}</span>
-          <span>词典 = {{ result.engine.dictionary }}</span>
-          <span>语种 = {{ result.engine.language }}</span>
-          <span>{{ result.elapsedMs }} ms</span>
-          <span v-if="hideSymbols">已隐藏 {{ hiddenCount }} 个符号/未知词</span>
+          <span>{{ t('tokenizer.summary.lines', { count: result.lineCount }) }}</span>
+          <span>{{ t('tokenizer.summary.tokens', { count: result.tokenCount }) }}</span>
+          <span>{{ t('tokenizer.summary.mode', { value: result.engine.mode }) }}</span>
+          <span>{{ t('tokenizer.summary.dictionary', { value: result.engine.dictionary }) }}</span>
+          <span>{{ t('tokenizer.summary.lang', { value: languageLabel(result.engine.language) }) }}</span>
+          <span>{{ t('tokenizer.summary.elapsed', { ms: result.elapsedMs }) }}</span>
+          <span v-if="hideSymbols">{{ t('tokenizer.summary.hiddenSymbols', { count: hiddenCount }) }}</span>
         </div>
 
         <!--
@@ -181,8 +183,9 @@
         >
           <TriangleAlert class="mt-0.5 size-3.5 shrink-0 text-[var(--ok-text-secondary)]" aria-hidden="true" />
           <p class="min-w-0 text-xs leading-relaxed text-[var(--ok-text-secondary)]">
-            预览：<span class="font-medium text-[var(--ok-text-primary)]">{{ previewLabel }}</span
-            >，索引未重建。 这里只是试跑效果，搜索与词频统计仍按当前词典的口径。
+            {{ t('tokenizer.previewNoticePrefix')
+            }}<span class="font-medium text-[var(--ok-text-primary)]">{{ previewLabel }}</span
+            >{{ t('tokenizer.previewNoticeSuffix') }}
           </p>
         </div>
 
@@ -196,14 +199,14 @@
           v-else-if="!result"
           class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-text-muted)]"
         >
-          输入文本后点「分析」，这里会显示分词结果
+          {{ t('tokenizer.emptyPrompt') }}
         </div>
 
         <div
           v-else-if="result.tokenCount === 0"
           class="flex flex-1 items-center justify-center px-6 py-10 text-sm text-[var(--ok-text-muted)]"
         >
-          输入里没有可被引擎接管的文字（纯符号或空白）
+          {{ t('tokenizer.emptyNoText') }}
         </div>
 
         <!-- 结果内容 -->
@@ -213,7 +216,7 @@
             class="flex items-center gap-2 border-b border-[var(--ok-divider)] bg-[var(--ok-surface-2)] px-5 py-2 text-xs text-[var(--ok-text-secondary)]"
           >
             <TriangleAlert class="size-3.5 shrink-0 text-[var(--ok-danger)]" aria-hidden="true" />
-            几乎所有 token 的词性都是 unknown —— 所选词典可能不适配这段文本，或词典资产未就绪（pnpm fetch:dicts）。
+            {{ t('tokenizer.missingDictionaryWarning') }}
           </p>
 
           <!-- 分词流 -->
@@ -261,6 +264,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   BookOpen,
   Copy,
@@ -289,6 +293,7 @@ import WordDetailPopup from '../components/WordDetailPopup.vue';
 import type { DisplayLine, TokenTableRow } from '../composables/useTokenizer.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { useTtsPlayer, type TtsSpeechLine } from '../composables/useTtsPlayer.js';
+import { languageLabel, ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
@@ -323,6 +328,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   'update:inputText': [value: string];
@@ -379,18 +385,18 @@ const speakDisabledFor = (line: DisplayLine): boolean => {
 const speakTitleFor = (line: DisplayLine): string => {
   const language = lineLanguage(line);
   if (!language) {
-    return '当前语言不支持朗读';
+    return t('tokenizer.ttsUnsupportedLanguage');
   }
   if (!line.text.trim()) {
-    return '这一行没有可朗读的文本';
+    return t('tokenizer.ttsEmptyLine');
   }
   if (isReadActiveLine(line)) {
-    return '停止朗读';
+    return ttsStopLabel();
   }
   if (tts.isEngineOffline(language)) {
-    return 'TTS 引擎未连接，请到设置页检查';
+    return ttsDisconnectedHint();
   }
-  return '朗读此句';
+  return t('tokenizer.ttsReadLine');
 };
 
 const speakLine = (line: DisplayLine): void => {
@@ -417,19 +423,25 @@ const speakAllDisabled = computed(
     (tts.isEngineOffline(resultLanguage.value) && !isReadingAll.value)
 );
 const speakAllLabel = computed(() =>
-  isReadingAll.value ? `停止朗读（${tts.queueCurrent.value}/${tts.queueTotal.value}）` : '朗读全文'
+  isReadingAll.value
+    ? t('tokenizer.speakAllProgress', {
+        stop: ttsStopLabel(),
+        current: tts.queueCurrent.value,
+        total: tts.queueTotal.value
+      })
+    : t('tokenizer.speakAll')
 );
 const speakAllTitle = computed(() => {
   if (isReadingAll.value) {
-    return '停止朗读';
+    return ttsStopLabel();
   }
   if (!resultLanguage.value) {
-    return '当前语言不支持朗读';
+    return t('tokenizer.ttsUnsupportedLanguage');
   }
   if (tts.isEngineOffline(resultLanguage.value)) {
-    return 'TTS 引擎未连接，请到设置页检查';
+    return ttsDisconnectedHint();
   }
-  return '按行序连续朗读全部文本（跳过空行）';
+  return t('tokenizer.speakAllTitle');
 });
 
 let readFollowSuppressed = false;
@@ -561,14 +573,8 @@ onBeforeUnmount(() => {
 
 const EFFECTIVE_DICTIONARY_VALUE = '__effective__';
 
-const DICTIONARY_LANGUAGE_LABELS: Record<'ja' | 'ko' | 'zh', string> = {
-  ja: '日语',
-  zh: '中文',
-  ko: '韩语'
-};
-
 const formatDropdownOptionLabel = (option: { label: string; language: 'ja' | 'ko' | 'zh' }): string =>
-  `${DICTIONARY_LANGUAGE_LABELS[option.language]} · ${option.label}`;
+  `${languageLabel(option.language)} · ${option.label}`;
 
 const effectiveDictionaryOption = computed(() =>
   props.previewOptions.find((option) => option.id === props.effectiveDictionary)
@@ -583,7 +589,7 @@ const effectiveDictionaryOptionLabel = computed(() =>
 /** 触发器的显示文案：显式用当前选择，避免依赖选项注册时序导致首屏回落到 placeholder。 */
 const selectedDictionaryLabel = computed(() => {
   if (!props.previewDictionary) {
-    return effectiveDictionaryLabel.value || '当前词典';
+    return effectiveDictionaryLabel.value || t('tokenizer.currentDictionary');
   }
   return props.previewOptions.find((option) => option.id === props.previewDictionary)?.label ?? props.previewDictionary;
 });
@@ -599,12 +605,12 @@ const brandStateClass = (active: boolean): string | undefined =>
 
 const copyButtonLabel = computed(() => {
   if (props.copyState === 'done') {
-    return '已复制';
+    return t('tokenizer.copied');
   }
   if (props.copyState === 'failed') {
-    return '复制失败';
+    return t('tokenizer.copyFailed');
   }
-  return '复制 JSON';
+  return t('tokenizer.copyJson');
 });
 
 /** 被过滤掉的 token 数，用于在摘要行说明「隐藏」不是没分析出来。 */

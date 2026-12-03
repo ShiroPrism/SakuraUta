@@ -7,12 +7,14 @@
   >
     <table class="w-full text-left text-sm">
       <caption class="sr-only">
-        逐词分列表：含所在行号、词形、词典形、读音、罗马音、词性与路由语种
+        {{
+          t('tokenizer.table.caption')
+        }}
       </caption>
       <thead>
         <tr>
           <th
-            v-for="column in COLUMNS"
+            v-for="column in columns"
             :key="column.key"
             scope="col"
             class="sticky top-0 z-20 bg-[var(--ok-surface-1)] py-2.5 pr-4 text-xs font-medium text-[var(--ok-text-secondary)]"
@@ -48,7 +50,9 @@
             </span>
             <span v-else class="text-[var(--ok-text-muted)]">—</span>
           </td>
-          <td class="py-2.5 pr-4 text-[var(--ok-text-muted)]">{{ row.token.lang ?? '—' }}</td>
+          <td class="py-2.5 pr-4 text-[var(--ok-text-muted)]">
+            {{ row.token.lang ? languageLabel(row.token.lang) : '—' }}
+          </td>
         </tr>
       </tbody>
     </table>
@@ -57,9 +61,11 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenTableRow } from '../../composables/useTokenizer.js';
 import { posCategoryChipClass } from '../../utils/tokenDisplay.js';
+import { languageLabel } from '../../utils/displayLabels.js';
 import { useScrollRestore } from '../../composables/useScrollRestore.js';
 
 interface Props {
@@ -72,22 +78,24 @@ const emit = defineEmits<{
   select: [token: TokenDetail, event: MouseEvent | KeyboardEvent];
 }>();
 
+const { t } = useI18n();
+
 interface ColumnDef {
   key: string;
   label: string;
   class?: string;
 }
 
-const COLUMNS: ColumnDef[] = [
-  { key: 'seq', label: '#', class: 'w-14 pl-4' },
-  { key: 'line', label: '行', class: 'w-14' },
-  { key: 'surface', label: '词形' },
-  { key: 'base', label: '词典形' },
-  { key: 'reading', label: '读音' },
-  { key: 'romaji', label: '罗马音' },
-  { key: 'pos', label: '词性' },
-  { key: 'lang', label: '语种', class: 'w-16' }
-];
+const columns = computed<ColumnDef[]>(() => [
+  { key: 'seq', label: t('tokenizer.table.columns.seq'), class: 'w-14 pl-4' },
+  { key: 'line', label: t('tokenizer.table.columns.line'), class: 'w-14' },
+  { key: 'surface', label: t('tokenizer.table.columns.surface') },
+  { key: 'base', label: t('tokenizer.table.columns.base') },
+  { key: 'reading', label: t('tokenizer.table.columns.reading') },
+  { key: 'romaji', label: t('tokenizer.table.columns.romaji') },
+  { key: 'pos', label: t('tokenizer.table.columns.pos') },
+  { key: 'lang', label: t('tokenizer.table.columns.lang'), class: 'w-16' }
+]);
 
 const scrollRef = ref<HTMLElement | null>(null);
 useScrollRestore(scrollRef);

@@ -17,7 +17,7 @@
             {{ statusDetail }}
           </p>
           <p v-if="running" class="mt-1 text-xs tabular-nums text-[var(--ok-text-secondary)]">
-            {{ completed }} / {{ total }} 首
+            {{ t('playlists.progress.completedOfTotal', { completed, total }) }}
           </p>
 
           <div v-if="running" class="mt-2.5 h-[3px] overflow-hidden rounded-full bg-[var(--ok-border)]">
@@ -28,14 +28,14 @@
         <div class="flex shrink-0 items-center gap-1">
           <Button v-if="running" variant="secondary" size="sm" @click="$emit('cancel')">
             <X />
-            取消
+            {{ t('common.cancel') }}
           </Button>
           <button
             v-else-if="showClose"
             type="button"
             class="flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-            aria-label="关闭导入状态"
-            title="关闭"
+            :aria-label="t('playlists.progress.closeStatusAria')"
+            :title="t('common.close')"
             @click="$emit('dismiss')"
           >
             <X class="h-4 w-4" />
@@ -48,7 +48,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CircleAlert, CircleCheck, CircleMinus, LoaderCircle, X } from '@lucide/vue';
+
+const { t } = useI18n();
 import { Button } from '../ui/button';
 import type { OnlineImportProgress } from '../../composables/useImport.js';
 
@@ -77,18 +80,18 @@ const percent = computed(() =>
 );
 
 const statusTitle = computed(() => {
-  if (props.error && !props.progress) return '导入失败';
+  if (props.error && !props.progress) return t('playlists.progress.failedTitle');
   switch (props.progress?.state) {
     case 'running':
-      return '正在导入在线歌单';
+      return t('playlists.progress.runningTitle');
     case 'done':
-      return '导入完成';
+      return t('playlists.progress.doneTitle');
     case 'cancelled':
-      return '导入已取消';
+      return t('playlists.progress.cancelledTitle');
     case 'failed':
-      return '导入失败';
+      return t('playlists.progress.failedTitle');
     default:
-      return '在线歌单导入';
+      return t('playlists.progress.defaultTitle');
   }
 });
 
@@ -96,12 +99,18 @@ const summaryText = computed(() => {
   if (!props.progress) return '';
   if (running.value) return '';
   if (props.progress.error) return props.progress.error;
-  return `歌词已收 ${props.progress.lyricOk} · 无歌词 ${props.progress.lyricMissing} · 取源失败 ${props.progress.sourceFailed}`;
+  return t('playlists.progress.summary', {
+    ok: props.progress.lyricOk,
+    missing: props.progress.lyricMissing,
+    failed: props.progress.sourceFailed
+  });
 });
 
 const statusDetail = computed(() => {
   if (running.value) {
-    return currentTitle.value ? `正在处理：${currentTitle.value}` : '正在准备曲目…';
+    return currentTitle.value
+      ? t('playlists.progress.processingTitle', { title: currentTitle.value })
+      : t('playlists.progress.preparing');
   }
   return props.error || summaryText.value;
 });

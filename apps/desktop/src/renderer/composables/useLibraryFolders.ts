@@ -1,4 +1,5 @@
 import { computed, ref, watch, type Ref } from 'vue';
+import { t } from '../i18n/index.js';
 import type { SongMeta } from './useSongList.js';
 
 /**
@@ -11,12 +12,6 @@ import type { SongMeta } from './useSongList.js';
 
 /** 「未归属」顶层节点的身份（不属于任何配置扫描根的条目，prd R9）。 */
 export const ORPHAN_NODE_ID = '__orphan__';
-
-/**
- * 未归属节点的显示名。它不是磁盘目录，故不进路由含义的路径集合 ——
- * `id` 用哨兵值而不是空串，避免与"根节点 relativePath 为空"混淆。
- */
-const ORPHAN_NODE_NAME = '未归属';
 
 export interface LibraryFolderNode {
   /** 身份 = 绝对目录路径（根节点 = `rootPath`；未归属 = `ORPHAN_NODE_ID`）。 */
@@ -101,7 +96,7 @@ interface BuiltTree {
  * 同一个节点被计多次（祖先被它的每一首后代重复加），而 `directCount` 与右栏列表长度
  * 又是另一条口径 —— 三处数字必须自洽（AC3）。
  */
-function buildTree(songs: SongMeta[], roots: string[]): BuiltTree {
+function buildTree(songs: SongMeta[], roots: string[], orphanName: string): BuiltTree {
   const rootNodes: MutableFolderNode[] = [];
   // 渲染层按**逐字字符串**匹配：主进程保证 `rootPath` 与 `roots` 里的条目逐字相同
   // （`libraryRoots` 那侧已完成规整与去重），这里再做一次归一就是第二份规则。
@@ -204,7 +199,7 @@ function buildTree(songs: SongMeta[], roots: string[]): BuiltTree {
     directSongsById.set(ORPHAN_NODE_ID, orphanSongs);
     tree.push({
       id: ORPHAN_NODE_ID,
-      name: ORPHAN_NODE_NAME,
+      name: orphanName,
       absolutePath: '',
       relativePath: '',
       songCount: orphanSongs.length,
@@ -230,7 +225,7 @@ function firstNodeWithSongs(nodes: LibraryFolderNode[]): LibraryFolderNode | nul
 }
 
 export function useLibraryFolders(options: UseLibraryFoldersOptions) {
-  const built = computed(() => buildTree(options.songs.value, options.roots.value));
+  const built = computed(() => buildTree(options.songs.value, options.roots.value, t('library.folders.orphanNode')));
   const tree = computed(() => built.value.tree);
   const directSongsById = computed(() => built.value.directSongsById);
 
@@ -371,12 +366,11 @@ export function useLibraryFolders(options: UseLibraryFoldersOptions) {
     selectedSongs.value.reduce((total, song) => total + (Number.isFinite(song.fileSize) ? song.fileSize : 0), 0)
   );
 
-  /** 库空 → undefined（用组件自带文案）；库非空但该目录 0 首 → 区别于"库空"的文案。 */
   const emptyHint = computed<string | undefined>(() => {
     if (options.songs.value.length === 0) {
       return undefined;
     }
-    return '此目录下暂无已入库歌曲';
+    return t('library.folders.emptyDirHint');
   });
 
   return {

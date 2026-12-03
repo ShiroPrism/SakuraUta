@@ -11,6 +11,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { stripMediaPrefix } from '@okashi/core';
 import { parseSongIdFallback, parseVideoSongIdFallback } from '../src/renderer/utils/songId.ts';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', 'src', 'renderer');
@@ -74,7 +76,9 @@ test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip
   assert.doesNotMatch(source, /break-all/);
   assert.match(projection, /import \{ parseVideoSongIdFallback \} from '\.\.\/utils\/songId\.js';/);
   assert.match(projection, /videoDisplayIdentity\.value\?\.artist \?\? ''/);
-  assert.match(projection, /videoDisplayIdentity\.value\?\.title \|\| '未开始播放'/);
+  assert.match(projection, /videoDisplayIdentity\.value\?\.title \|\| t\('player\.playback\.idleTitle'\)/);
+  assert.equal(zhCN.player.playback.idleTitle, '未开始播放');
+  assert.equal(en.player.playback.idleTitle, 'Not playing');
   assert.doesNotMatch(app, /parseSongIdFallback\(stripMediaPrefix\(video\.currentVideoSongId/);
   assert.doesNotMatch(projection, /parseSongIdFallback\(stripMediaPrefix\(video\.currentVideoSongId/);
 });

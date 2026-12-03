@@ -19,6 +19,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { MediaKind } from '@okashi/core';
 
 interface Props {
@@ -26,11 +27,12 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const toneStyle = computed(() => {
   const color = props.mediaKind === 'video' ? '#a74eff' : '#4060ef';
   return { color, borderColor: color };
 });
 
-const label = computed(() => (props.mediaKind === 'video' ? '视频' : '音频'));
+const label = computed(() => (props.mediaKind === 'video' ? t('common.mediaKind.video') : t('common.mediaKind.audio')));
 </script>

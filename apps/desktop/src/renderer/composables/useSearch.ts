@@ -9,7 +9,8 @@ import {
   type SearchQueryMeta
 } from '@shared/types/search.js';
 
-import { apiClient } from '../utils/apiClient.js';
+import { t } from '../i18n/index.js';
+import { apiClient, apiErrorMessage } from '../utils/apiClient.js';
 import { appendResultGroups, countSearchHits } from '../utils/searchResultsPaging.js';
 
 interface UseSearchOptions {
@@ -295,7 +296,9 @@ export function useSearch(options: UseSearchOptions) {
         return;
       }
       // 自动刷新失败必须保留旧结果，不能用“空结果”冒充刷新成功。
-      options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
+      options.setError(
+        t('search.errors.searchFailed', { message: apiErrorMessage(searchError, t('search.errors.unknown')) })
+      );
       if (trigger !== 'remote-delete') {
         results.value = [];
         queryMeta.value = null;
@@ -352,14 +355,16 @@ export function useSearch(options: UseSearchOptions) {
           return;
         }
         applyPage(firstPage, false);
-        loadMoreError.value = '曲库已更新，已回到第 1 页';
+        loadMoreError.value = t('search.errors.revisionReset');
         return;
       }
 
       applyPage(payload, true);
     } catch (searchError) {
       if (generation === searchGeneration) {
-        loadMoreError.value = `加载更多失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`;
+        loadMoreError.value = t('search.errors.loadMoreFailed', {
+          message: apiErrorMessage(searchError, t('search.errors.unknown'))
+        });
       }
     } finally {
       // 世代变了也必须复位：新查询不会清 `isLoadingMore`（`applyPage` 只管页元数据），
@@ -416,13 +421,15 @@ export function useSearch(options: UseSearchOptions) {
       }
       applyPage(payload, false);
       if (loaded > SEARCH_PAGE_MAX_HITS) {
-        loadMoreError.value = '已加载结果较多，已回到第 1 页';
+        loadMoreError.value = t('search.errors.remoteTrimReset');
       }
     } catch (searchError) {
       if (!isCurrent()) {
         return;
       }
-      options.setError(`搜索失败: ${searchError instanceof Error ? searchError.message : '未知错误'}`);
+      options.setError(
+        t('search.errors.searchFailed', { message: apiErrorMessage(searchError, t('search.errors.unknown')) })
+      );
     } finally {
       if (isCurrent()) {
         isSearching.value = false;

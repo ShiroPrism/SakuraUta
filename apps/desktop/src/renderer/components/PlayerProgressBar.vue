@@ -9,7 +9,7 @@
     :class="{ 'is-dragging': isDragging }"
     role="slider"
     tabindex="0"
-    aria-label="播放进度"
+    :aria-label="t('player.progress.sliderAria')"
     :aria-valuemin="0"
     :aria-valuemax="Math.max(1, duration)"
     :aria-valuenow="currentPlayTime"
@@ -72,6 +72,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { formatTime } from '../utils/playbackTime.js';
 import { findDisplayLineTextAtOrBefore } from '../utils/lyricLines.js';
 import {
@@ -94,6 +95,8 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const { t } = useI18n();
 
 const emit = defineEmits<{
   seek: [event: Event];
@@ -231,7 +234,7 @@ const renderPreview = () => {
     previewAnchorLeft.value = (snapped.percent / 100) * rootWidth;
     previewLeft.value = previewAnchorLeft.value;
     previewLabel.value = formatTime(snapped.startSec);
-    previewSegmentLabel.value = `第 ${snapped.ordinal} 段`;
+    previewSegmentLabel.value = t('player.progress.segmentOrdinal', { ordinal: snapped.ordinal });
     previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, snapped.startSec);
     schedulePreviewLayout();
     return;
@@ -239,7 +242,7 @@ const renderPreview = () => {
   const previewTime = ratio * props.duration;
   previewLabel.value = formatTime(previewTime);
   const segment = findProgressSegmentAtTime(props.segmentMarkers ?? [], previewTime);
-  previewSegmentLabel.value = segment ? `第 ${segment.ordinal} 段` : null;
+  previewSegmentLabel.value = segment ? t('player.progress.segmentOrdinal', { ordinal: segment.ordinal }) : null;
   previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, previewTime);
   schedulePreviewLayout();
 };
@@ -275,7 +278,7 @@ const onPointerDown = (event: PointerEvent) => {
     previewLeft.value = previewAnchorLeft.value;
     snappedMarkerBlockId.value = snapped.blockId;
     previewLabel.value = formatTime(snapped.startSec);
-    previewSegmentLabel.value = `第 ${snapped.ordinal} 段`;
+    previewSegmentLabel.value = t('player.progress.segmentOrdinal', { ordinal: snapped.ordinal });
     previewText.value = findDisplayLineTextAtOrBefore(props.previewLines, snapped.startSec);
     schedulePreviewLayout();
     emit('seek', { target: { value: snapped.startSec } } as unknown as Event);

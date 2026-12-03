@@ -168,7 +168,7 @@ test('override 不存在：报可行动错误并列出候选，且不 createMode
     () => discoverEggrollsModel('http://anki-override-miss', '不存在的模型'),
     (error) => {
       assert.match(error.message, /不存在的模型/);
-      assert.match(error.message, /设置页选择内置卡组或配置自定义映射/);
+      assert.match(error.message, /设置中选择内置模板或配置字段映射/);
       assert.match(error.message, /留空/);
       assert.match(error.message, new RegExp(`${MODEL_FAMILY}\\.5`));
       return true;
@@ -183,8 +183,8 @@ test('没有任何可识别的内置 profile：报可行动错误（提示设置
   await assert.rejects(
     () => discoverEggrollsModel('http://anki-no-model', ''),
     (error) => {
-      assert.match(error.message, /未找到可识别的内置卡组/);
-      assert.match(error.message, /设置页选择内置卡组或配置自定义映射/);
+      assert.match(error.message, /未找到可识别的内置笔记类型/);
+      assert.match(error.message, /设置中选择内置模板或配置字段映射/);
       assert.match(error.message, /Basic/);
       return true;
     }

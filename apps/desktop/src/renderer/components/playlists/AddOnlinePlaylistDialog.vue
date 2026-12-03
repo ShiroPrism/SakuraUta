@@ -5,9 +5,9 @@
       :aria-describedby="undefined"
     >
       <DialogHeader class="shrink-0 border-b border-[var(--ok-divider)] px-5 py-4 pr-14">
-        <DialogTitle class="text-[var(--ok-text-primary)]">添加在线歌单</DialogTitle>
+        <DialogTitle class="text-[var(--ok-text-primary)]">{{ t('playlists.dialogs.addTitle') }}</DialogTitle>
         <DialogDescription class="text-sm text-[var(--ok-text-muted)]">
-          粘贴网易云歌单链接或 ID 导入；账号歌单在「网易云账号」弹窗中导入与同步。关闭弹窗不会中断正在运行的导入。
+          {{ t('playlists.dialogs.addDesc') }}
         </DialogDescription>
       </DialogHeader>
 
@@ -28,15 +28,15 @@
               <UserRound class="size-4" />
             </span>
             <div class="min-w-0">
-              <p class="text-sm text-[var(--ok-text-primary)]">先登录网易云</p>
+              <p class="text-sm text-[var(--ok-text-primary)]">{{ t('playlists.dialogs.connectSectionTitle') }}</p>
               <p class="truncate text-xs text-[var(--ok-text-muted)]">
-                登录后可导入自己的歌单与红心单曲；不登录也能用下面的公开链接导入。
+                {{ t('playlists.dialogs.connectSectionDesc') }}
               </p>
             </div>
           </div>
           <Button variant="secondary" size="sm" @click="$emit('request-login')">
             <LogIn />
-            去登录
+            {{ t('playlists.accountChip.connect') }}
           </Button>
         </section>
 
@@ -65,7 +65,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { LogIn, UserRound } from '@lucide/vue';
+
+const { t } = useI18n();
 import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '../ui/dialog';
 import { Button } from '../ui/button';
 import OnlinePlaylistLinkImport from './OnlinePlaylistLinkImport.vue';

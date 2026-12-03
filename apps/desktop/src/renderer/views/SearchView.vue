@@ -55,8 +55,8 @@
           class="flex min-h-0 flex-1 flex-col items-center justify-center text-[var(--ok-text-muted)]"
         >
           <MousePointerClick :size="32" class="mb-3 opacity-40" />
-          <p class="text-sm">尚未选中搜索命中</p>
-          <p class="mt-1 text-xs">点左侧搜索结果里的一句，这里显示它在整首歌里的位置</p>
+          <p class="text-sm">{{ t('search.noHitSelectedTitle') }}</p>
+          <p class="mt-1 text-xs">{{ t('search.noHitSelectedHint') }}</p>
         </div>
 
         <!-- 右栏按**媒体类型**切换：
@@ -99,8 +99,11 @@
 
 <script setup lang="ts">
 import { onActivated, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave } from 'vue-router';
 import { MousePointerClick } from '@lucide/vue';
+
+const { t } = useI18n();
 import SearchInputHistoryPanel from '../components/SearchInputHistoryPanel.vue';
 import SearchResultsPanel from '../components/SearchResultsPanel.vue';
 import LyricsMetadataPanel from '../components/LyricsMetadataPanel.vue';

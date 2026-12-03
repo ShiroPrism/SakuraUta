@@ -76,7 +76,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'ipadic',
     label: 'IPADIC',
-    description: '默认词典，形态素粒度较细，与既有索引口径一致。',
+    description: '默认日语词典，切分粒度较细，兼容现有索引。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 10519912,
@@ -86,7 +86,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'ipadic-neologd',
     label: 'IPADIC NEologd',
-    description: '在 IPADIC 基础上大量收录新词与专有名词，体积最大。',
+    description: '在 IPADIC 基础上收录大量新词与专有名词，体积较大。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 141644798,
@@ -96,7 +96,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'unidic',
     label: 'UniDic',
-    description: '词性体系与 IPADIC 不同（な-形容词为「形状詞」），切分粒度较粗。',
+    description: '现代日语词典，切分粒度较粗，词性分类与 IPADIC 不同。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 46359995,
@@ -106,7 +106,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'sudachidict',
     label: 'SudachiDict',
-    description: 'Sudachi 系词典。词典形取 normalized_form，词性体系与 IPADIC 不同。',
+    description: 'Sudachi 系词典，词典形归并更统一，词性分类与 IPADIC 不同。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 131412463,
@@ -116,7 +116,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'jieba',
     label: 'Jieba',
-    description: '默认中文学习与搜索词典，UD Chinese GSD 重训分词，带单级词性、拼音与繁简对照。',
+    description: '默认中文学习与搜索词典，支持词性、拼音与繁简对照。',
     language: 'zh',
     configurable: true,
     approxSizeBytes: 15430427,
@@ -126,7 +126,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'cc-cedict',
     label: 'CC-CEDICT',
-    description: 'CC-CEDICT 词典型分词，带拼音与繁简对照，但无词性标签；作为备选词典。',
+    description: '备选中文词典型分词，带拼音与繁简对照，不含词性标签。',
     language: 'zh',
     configurable: true,
     approxSizeBytes: 7251608,
@@ -136,7 +136,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'ko-dic',
     label: 'ko-dic',
-    description: '韩语标准分词词典，配合内置形态还原层支持谓词原型、罗马音与学习查词。',
+    description: '标准韩语词典，支持谓词原形还原、罗马音与学习查词。',
     language: 'ko',
     configurable: false,
     approxSizeBytes: 19875494,

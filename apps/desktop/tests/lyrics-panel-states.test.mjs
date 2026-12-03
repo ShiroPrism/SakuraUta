@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const renderer = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'src', 'renderer');
 
@@ -19,10 +21,14 @@ function readRendererSource(...segments) {
 test('LyricsDisplayPanel：空行时渲染三态，且仅空行时渲染', () => {
   const source = readRendererSource('components', 'LyricsDisplayPanel.vue');
   assert.match(source, /v-if="displayedSongLines\.length === 0"/);
-  assert.match(source, /<p v-if="isSongLinesLoading">歌词加载中\.\.\.<\/p>/);
+  assert.match(source, /<p v-if="isSongLinesLoading">\{\{\s*t\('lyrics\.display\.loading'\)\s*\}\}<\/p>/);
   assert.match(source, /v-else-if="songLinesError"[\s\S]*@click="onRetrySongLines"/);
-  assert.match(source, /· 点击重试/);
-  assert.match(source, /<p v-else>当前歌曲没有可显示的歌词。<\/p>/);
+  assert.match(source, /t\('lyrics\.display\.retryWithReason', \{ error: songLinesError \}\)/);
+  assert.match(source, /<p v-else>\{\{\s*t\('lyrics\.display\.empty'\)\s*\}\}<\/p>/);
+  assert.equal(zhCN.lyrics.display.loading, '歌词加载中…');
+  assert.equal(zhCN.lyrics.display.retryWithReason, '{error} · 点击重试');
+  assert.equal(zhCN.lyrics.display.empty, '当前歌曲暂无歌词');
+  assert.ok(en.lyrics.display.loading && en.lyrics.display.retryWithReason && en.lyrics.display.empty);
   // 有行时走原来的列表（v-else），空态不得与列表同时渲染。
   assert.match(source, /\n {8}<div\n {10}v-else\n {10}class="flex flex-col gap-3"/);
   // props 契约。

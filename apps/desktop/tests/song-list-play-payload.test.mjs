@@ -3,6 +3,8 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', 'src', 'renderer');
@@ -48,9 +50,12 @@ test('the queue has a single surface that branches by mode', async () => {
   assert.match(overlayList, /aria-current/);
   assert.match(overlayList, /SongHitsCard/);
   assert.match(overlayList, /<span>#<\/span>/);
-  assert.match(overlayList, /<span>歌曲<\/span>/);
-  assert.match(overlayList, /<span>专辑<\/span>/);
-  assert.match(overlayList, /<span>时长<\/span>/);
+  assert.match(overlayList, /t\('library\.columns\.title'\)/);
+  assert.match(overlayList, /t\('library\.columns\.album'\)/);
+  assert.match(overlayList, /t\('library\.columns\.duration'\)/);
+  assert.equal(zhCN.library.columns.title, '歌曲');
+  assert.equal(zhCN.library.columns.album, '专辑');
+  assert.equal(zhCN.library.columns.duration, '时长');
   assert.match(overlayList, /h-\[72px\].*rounded-lg border px-6/);
   assert.match(overlayList, /'border-transparent bg-\[var\(--ok-surface-1\)\] hover:bg-\[var\(--ok-surface-3\)\]'/);
   assert.match(overlayList, /import \{ getSongCoverUrl \} from '\.\.\/utils\/coverUrl\.js';/);
@@ -64,8 +69,11 @@ test('the queue has a single surface that branches by mode', async () => {
   assert.match(overlayList, /h-9 w-9 items-center justify-center rounded-full/);
   assert.match(overlayList, /:disabled="!canLocateCurrentTrack"/);
   assert.match(overlayList, /canLocateQueueTrack/);
-  assert.match(overlayList, /'定位当前播放歌曲'/);
-  assert.match(overlayList, /'当前播放歌曲不在播放队列中'/);
+  assert.match(overlayList, /'player\.queue\.locateCurrent'/);
+  assert.match(overlayList, /'player\.queue\.locateUnavailable'/);
+  assert.equal(zhCN.player.queue.locateCurrent, '定位当前播放项');
+  assert.equal(zhCN.player.queue.locateUnavailable, '当前播放项不在播放队列中');
+  assert.ok(en.player.queue.locateCurrent.length > 0);
   assert.match(overlayList, /<Crosshair class="h-4 w-4" \/>/);
   assert.match(overlayList, /smoothScrollTo\(container, targetTop\)/);
   assert.match(overlayList, /cancelSmoothScroll\(container\)/);
@@ -102,13 +110,18 @@ test('queue tracks branch is a full virtual list while hits keeps the DOM prefix
 
   // 命中队列：200 条 DOM 前缀 + 整页揭示不动。
   assert.match(hitsBranch, /visibleHitsQueue/);
-  assert.match(hitsBranch, /显示更多/);
+  assert.match(hitsBranch, /t\('player\.queue\.showMore'\)/);
+  assert.equal(zhCN.player.queue.showMore, '显示更多');
+  assert.equal(en.player.queue.showMore, 'Show more');
   assert.match(overlayList, /queueVisibleCount\(/);
   assert.match(overlayList, /revealQueuePage\(/);
   assert.doesNotMatch(overlayList, /visibleQueue\b/);
 
   // 曲目队列：没有可见前缀 / 渲染上限 / 「显示更多」。
-  assert.doesNotMatch(tracksBranch, /显示更多|已显示|renderLimit|visibleHitsQueue|hasMoreHitEntries/);
+  assert.doesNotMatch(
+    tracksBranch,
+    /player\.queue\.showMore|player\.queue\.shownProgress|显示更多|已显示|renderLimit|visibleHitsQueue|hasMoreHitEntries/
+  );
 
   // 曲目队列：固定表头在滚动容器外 + 固定行高虚拟窗口（与 SongListPanel 同口径）。
   assert.match(overlayList, /const ROW_HEIGHT = 80;/);
@@ -191,6 +204,8 @@ test('playback errors are visible outside the search route', async () => {
   assert.match(source, /<PlaybackErrorToast\s+:message="error"\s+@dismiss="error = ''"\s*\/>/);
   assert.match(toast, /role="alert"/);
   assert.match(toast, /aria-live="assertive"/);
-  assert.match(toast, /aria-label="关闭播放错误提示"/);
+  assert.match(toast, /:aria-label="t\('nav\.dismissPlaybackError'\)"/);
+  assert.equal(zhCN.nav.dismissPlaybackError, '关闭播放错误提示');
+  assert.ok(en.nav.dismissPlaybackError.length > 0);
   assert.match(toast, /bottom:\s*96px/);
 });

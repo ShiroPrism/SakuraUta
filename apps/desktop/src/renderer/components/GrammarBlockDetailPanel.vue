@@ -15,7 +15,7 @@
         @click="$emit('back')"
       >
         <ArrowLeft :size="14" aria-hidden="true" />
-        返回段落
+        {{ t('grammar.detail.backToList') }}
       </button>
 
       <div class="inline-flex shrink-0 items-center overflow-hidden rounded-lg border border-[var(--ok-border)]">
@@ -24,8 +24,8 @@
           data-grammar-prev-block
           class="inline-flex h-8 w-8 cursor-pointer items-center justify-center border-r border-[var(--ok-border)] bg-transparent text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-transparent"
           :disabled="!hasPrevious"
-          aria-label="上一段"
-          title="上一段"
+          :aria-label="t('grammar.detail.prevBlock')"
+          :title="t('grammar.detail.prevBlock')"
           @click="$emit('previous')"
         >
           <ChevronLeft :size="15" aria-hidden="true" />
@@ -35,8 +35,8 @@
           data-grammar-next-block
           class="inline-flex h-8 w-8 cursor-pointer items-center justify-center bg-transparent text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-transparent"
           :disabled="!hasNext"
-          aria-label="下一段"
-          title="下一段"
+          :aria-label="t('grammar.detail.nextBlock')"
+          :title="t('grammar.detail.nextBlock')"
           @click="$emit('next')"
         >
           <ChevronRight :size="15" aria-hidden="true" />
@@ -68,7 +68,7 @@
             class="inline-flex shrink-0 items-center gap-1 text-[11px] text-[var(--ok-text-secondary)]"
           >
             <Layers :size="12" aria-hidden="true" />
-            重叠
+            {{ t('grammar.detail.overlap') }}
           </span>
         </div>
       </div>
@@ -81,7 +81,7 @@
             role="status"
           >
             <LoaderCircle :size="12" aria-hidden="true" />
-            准备试听
+            {{ t('grammar.detail.previewPending') }}
           </span>
           <span
             v-else-if="isPreviewing"
@@ -89,7 +89,7 @@
             role="status"
           >
             <Headphones :size="12" aria-hidden="true" />
-            试听中
+            {{ t('grammar.detail.previewing') }}
           </span>
           <span
             v-else-if="showPlaybackCue"
@@ -97,9 +97,11 @@
             role="status"
           >
             <Volume2 :size="12" aria-hidden="true" />
-            当前段
+            {{ t('grammar.detail.currentBlock') }}
           </span>
-          <span v-else-if="previewDisabled" class="whitespace-nowrap text-[var(--ok-text-muted)]"> 时间范围无效 </span>
+          <span v-else-if="previewDisabled" class="whitespace-nowrap text-[var(--ok-text-muted)]">
+            {{ t('grammar.detail.invalidRange') }}
+          </span>
         </span>
 
         <button
@@ -107,13 +109,13 @@
           class="inline-flex h-8 w-[88px] shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2 text-[12px] text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-[var(--ok-surface-2)]"
           :disabled="previewDisabled"
           :aria-pressed="isPreviewing || isPreviewPending"
-          :aria-label="previewDisabled ? '无法试听本段：时间范围无效' : undefined"
-          :title="previewDisabled ? '时间范围无效，无法试听本段' : undefined"
+          :aria-label="previewDisabled ? t('grammar.detail.previewDisabledAria') : undefined"
+          :title="previewDisabled ? t('grammar.detail.previewDisabledTitle') : undefined"
           @click="$emit('toggle-preview', block.block.blockId)"
         >
           <Square v-if="isPreviewing || isPreviewPending" :size="13" aria-hidden="true" />
           <Headphones v-else :size="13" aria-hidden="true" />
-          {{ isPreviewing || isPreviewPending ? '停止试听' : '听本段' }}
+          {{ isPreviewing || isPreviewPending ? t('grammar.detail.stopPreview') : t('grammar.detail.listenBlock') }}
         </button>
       </div>
     </header>
@@ -136,9 +138,9 @@
             id="grammar-source-heading"
             class="text-[12px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
           >
-            原文
+            {{ t('grammar.detail.sourceHeading') }}
           </h3>
-          <ol class="mt-2.5 space-y-2" aria-label="本段完整原文">
+          <ol class="mt-2.5 space-y-2" :aria-label="t('grammar.detail.sourceListAria')">
             <li
               v-for="line in block.sourceLines"
               :key="line.lineId"
@@ -161,7 +163,7 @@
               <span class="flex h-4 items-baseline justify-end text-[12px] leading-4">
                 <span v-if="currentLineId === line.lineId" class="inline-flex items-baseline gap-1 whitespace-nowrap">
                   <Volume2 :size="12" class="self-center" aria-hidden="true" />
-                  {{ isPreviewPending ? '起句' : '当前句' }}
+                  {{ isPreviewPending ? t('grammar.detail.startLine') : t('grammar.detail.currentLine') }}
                 </span>
               </span>
             </li>
@@ -173,7 +175,7 @@
             id="grammar-meaning-heading"
             class="text-[12px] font-semibold tracking-[0.08em] text-[var(--ok-brand-text)]"
           >
-            整段意思
+            {{ t('grammar.detail.meaningHeading') }}
           </h3>
           <p
             class="mt-2.5 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
@@ -188,7 +190,7 @@
         class="mt-5 flex min-w-0 max-w-full flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--ok-divider)] pt-4"
       >
         <span v-if="readableRegister" class="text-[12px] text-[var(--ok-text-muted)]">
-          语体：{{ readableRegister }}
+          {{ t('grammar.detail.registerLabel', { register: readableRegister }) }}
         </span>
         <span
           v-for="(label, labelIndex) in blockLabels"
@@ -204,7 +206,9 @@
         class="mt-5 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-4"
         aria-labelledby="grammar-structure-heading"
       >
-        <h3 id="grammar-structure-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">语法结构</h3>
+        <h3 id="grammar-structure-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">
+          {{ t('grammar.detail.structureHeading') }}
+        </h3>
         <article
           v-for="phrase in block.phrases"
           :key="phrase.phrase.phraseId"
@@ -248,7 +252,7 @@
             v-if="hasGrammarText(phrase.phrase.gloss)"
             class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
-            释义：{{ phrase.phrase.gloss }}
+            {{ t('grammar.detail.glossLabel', { gloss: phrase.phrase.gloss }) }}
           </p>
           <p
             v-if="hasGrammarText(phrase.phrase.notes)"
@@ -260,13 +264,19 @@
             v-if="phrase.phrase.alternatives?.length"
             class="mt-1 min-w-0 max-w-full text-[16px] leading-[26px] text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
           >
-            其他可能：{{ phrase.phrase.alternatives.join('；') }}
+            {{
+              t('grammar.detail.alternativesLabel', {
+                items: phrase.phrase.alternatives.join(t('grammar.detail.alternativeJoiner'))
+              })
+            }}
           </p>
           <div
             v-if="phrase.sourceLines.length > 1"
             class="mt-2 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-2"
           >
-            <p class="text-[12px] tracking-[0.08em] text-[var(--ok-text-muted)]">跨行来源</p>
+            <p class="text-[12px] tracking-[0.08em] text-[var(--ok-text-muted)]">
+              {{ t('grammar.detail.crossLineSource') }}
+            </p>
             <p
               v-for="sourceLine in phrase.sourceLines"
               :key="sourceLine.lineId"
@@ -295,7 +305,9 @@
         class="mt-5 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-4"
         aria-labelledby="grammar-notes-heading"
       >
-        <h3 id="grammar-notes-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">语法说明</h3>
+        <h3 id="grammar-notes-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">
+          {{ t('grammar.detail.notesHeading') }}
+        </h3>
         <p
           v-if="hasGrammarText(block.block.notes)"
           class="mt-2 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
@@ -316,7 +328,7 @@
             v-if="note.scope.phraseId"
             class="mt-1 min-w-0 text-[12px] text-[var(--ok-text-muted)] [overflow-wrap:anywhere]"
           >
-            关联结构：{{ phraseSurface(note.scope.phraseId) }}
+            {{ t('grammar.detail.relatedStructureLabel', { surface: phraseSurface(note.scope.phraseId) }) }}
           </p>
           <div
             v-if="visibleGrammarLabels(noteLabels(note.labels)).length > 0"
@@ -338,7 +350,9 @@
         class="mt-5 min-w-0 max-w-full border-t border-[var(--ok-divider)] pt-4"
         aria-labelledby="grammar-context-heading"
       >
-        <h3 id="grammar-context-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">补充信息</h3>
+        <h3 id="grammar-context-heading" class="text-[12px] font-semibold text-[var(--ok-brand-text)]">
+          {{ t('grammar.detail.contextHeading') }}
+        </h3>
 
         <article
           v-for="uncertainty in block.uncertainties"
@@ -357,7 +371,11 @@
             v-if="uncertainty.alternatives.length > 0"
             class="mt-1 min-w-0 max-w-full whitespace-pre-wrap text-[16px] leading-[26px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
           >
-            替代理解：{{ uncertainty.alternatives.join('；') }}
+            {{
+              t('grammar.detail.uncertaintyAlternativesLabel', {
+                items: uncertainty.alternatives.join(t('grammar.detail.alternativeJoiner'))
+              })
+            }}
           </p>
         </article>
 
@@ -388,19 +406,13 @@
           </div>
         </article>
       </section>
-
-      <p
-        v-if="!hasDetails"
-        class="mt-5 border-t border-[var(--ok-divider)] pt-4 text-[14px] leading-[22px] text-[var(--ok-text-muted)]"
-      >
-        此段没有额外语法说明。
-      </p>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ArrowLeft, ChevronLeft, ChevronRight, Headphones, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { GrammarLabel } from '@okashi/core';
 import type { GrammarBlockPresentation } from '../utils/grammarPanel.js';
@@ -408,7 +420,6 @@ import {
   grammarPhraseKindLabel,
   grammarRoleText,
   grammarUncertaintyKindLabel,
-  hasGrammarBlockDetails,
   hasGrammarText,
   presentGrammarLabels,
   presentGrammarRegister,
@@ -437,6 +448,7 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const emit = defineEmits<{
   back: [];
@@ -449,7 +461,7 @@ const emit = defineEmits<{
 const scrollBody = ref<HTMLElement | null>(null);
 const heading = ref<HTMLElement | null>(null);
 const linePlaybackEnabled = computed(() => !props.previewDisabled);
-const title = computed(() => `第 ${props.ordinal} 段`);
+const title = computed(() => t('grammar.detail.ordinal', { ordinal: props.ordinal }));
 const showPlaybackCue = computed(
   () => props.block.active && !props.playbackCueSuppressed && !props.isPreviewing && !props.isPreviewPending
 );
@@ -485,7 +497,6 @@ const currentLineId = computed(() => {
 });
 const blockLabels = computed(() => visibleGrammarLabels(props.block.labels));
 const readableRegister = computed(() => presentGrammarRegister(props.block.block.register));
-const hasDetails = computed(() => hasGrammarBlockDetails(props.block));
 const headingId = computed(() => `grammar-detail-heading-${props.block.block.blockId}`);
 const blockRangeLabel = computed(
   () => `${formatTime(props.block.block.startTimeMs / 1000)}–${formatTime(props.block.block.endTimeMs / 1000)}`

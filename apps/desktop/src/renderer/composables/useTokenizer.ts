@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenizeApiResponse } from '@shared/types/tokenize.js';
 import type { TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
+import { t } from '../i18n/index.js';
 import { isDisplayableToken } from '../utils/tokenDisplay.js';
 import { ApiError, apiGet, apiPost } from '../utils/apiClient.js';
 import { useWordDetailPopup } from './useWordDetailPopup.js';
@@ -177,7 +178,10 @@ export function useTokenizer() {
    */
   const loadPreviewOptions = async (): Promise<void> => {
     try {
-      const payload = await apiGet<TokenizerDictionariesResponse>('/api/tokenizer-dictionaries', '加载分词词典');
+      const payload = await apiGet<TokenizerDictionariesResponse>(
+        '/api/tokenizer-dictionaries',
+        t('tokenizer.errors.loadDictionariesRequest')
+      );
       effectiveDictionary.value = payload.ja.effective;
       previewOptions.value = payload.items
         .filter((item) => item.installed && item.available)
@@ -204,7 +208,7 @@ export function useTokenizer() {
     try {
       const payload = await apiPost<TokenizeApiResponse>(
         '/api/tokenize',
-        '分词',
+        t('tokenizer.errors.tokenizeRequest'),
         // 词典选择只在用户显式选了非「当前词典」时带上；服务端按该词典的语种
         // 整段强制路由（日语候选词典同时是试跑），全程零副作用。
         previewDictionary.value ? { text, previewDictionary: previewDictionary.value } : { text }
@@ -222,11 +226,11 @@ export function useTokenizer() {
       error.value =
         err instanceof ApiError
           ? err.detail
-            ? `HTTP ${err.status}：${err.detail}`
-            : `HTTP ${err.status}`
+            ? t('tokenizer.errors.httpErrorWithDetail', { status: err.status, detail: err.detail })
+            : t('tokenizer.errors.httpError', { status: err.status })
           : err instanceof Error
             ? err.message
-            : '分词失败';
+            : t('tokenizer.errors.tokenizeFailed');
     } finally {
       if (seq === requestSeq) {
         isLoading.value = false;

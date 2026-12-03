@@ -1,5 +1,6 @@
 import { ref, computed, onMounted } from 'vue';
 import { parseSongIdFallback, type SongAudioSourceKind } from '@okashi/core';
+import { t } from '../i18n/index.js';
 import { ApiError, apiGet } from '../utils/apiClient.js';
 import type { RemoteRowAudioState } from '../utils/remotePlaylistDisplay.js';
 
@@ -90,7 +91,10 @@ export function useSongList() {
     error.value = '';
 
     try {
-      const data = await apiGet<{ songs: SongListItem[]; roots: string[] }>('/api/songs', '加载歌曲列表');
+      const data = await apiGet<{ songs: SongListItem[]; roots: string[] }>(
+        '/api/songs',
+        t('library.loadRequestLabel')
+      );
 
       roots.value = data.roots;
       songs.value = data.songs.map((item) => {
@@ -111,12 +115,10 @@ export function useSongList() {
         };
       });
     } catch (err) {
-      // 收敛前非 2xx 走 `throw new Error('Failed to fetch songs')`，即**不展示服务端文案**。
-      // 这条错误语义按 Q15 原样保留（含它本来就是英文这一点，别顺手"修正"成中文）。
       if (err instanceof ApiError) {
-        error.value = 'Failed to fetch songs';
+        error.value = t('library.loadFailed');
       } else {
-        error.value = err instanceof Error ? err.message : '加载歌曲列表失败';
+        error.value = err instanceof Error ? err.message : t('library.loadFailed');
       }
     } finally {
       isLoading.value = false;

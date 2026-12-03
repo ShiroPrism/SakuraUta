@@ -10,6 +10,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { hasAnyTokenReading } from '../src/renderer/utils/tokenDisplay.ts';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
@@ -88,7 +90,9 @@ test('Anki 选句歌词使用 16px / 26px 阅读正文，译文保持辅助层',
   assert.match(translationTag, /leading-5/);
 
   // 底部表单与状态反馈仍是辅助 / 控件层。
-  assert.match(openingTagBefore(source, 'label', '牌组名称'), /text-\[10px\]/);
+  assert.match(openingTagBefore(source, 'label', "t('anki.card.deckLabel')"), /text-\[10px\]/);
+  assert.equal(zhCN.anki.card.deckLabel, '牌组名称');
+  assert.equal(en.anki.card.deckLabel, 'Deck Name');
   assert.match(openingTagBefore(source, 'input', 'v-model="localDeckName"'), /text-sm\b/);
 });
 

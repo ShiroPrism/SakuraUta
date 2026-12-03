@@ -93,12 +93,22 @@ const ROOT = path.resolve(process.env.OKASHI_REPO_ROOT ?? readRootArg() ?? path.
 
 const ROUTER_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/router.ts');
 const UI_TYPES_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/types/ui.ts');
+const ZH_LOCALE_SOURCE = path.join(ROOT, 'apps/desktop/src/renderer/i18n/locales/zh-CN.ts');
 
 // ── 契约常量（唯一定义处；下面几组断言都从同一份常量出发）────────────────────
 // ⚠️ 「导入」自 0.40.0、「歌单」自 0.41.0 起以**真实功能**重建（外部歌单导入 / 在线歌单中心，
 // ADR-0041/0042），故回到本清单——本脚本的反 mock 语义不受影响（纯 mock 的原型数据仍在组 D 的死符号清单里）。
 const EXPECTED_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'tokenize', 'settings'];
-const EXPECTED_LABELS = ['搜词', '音乐库', '文件夹', '在线歌单', '词频统计', '分词', '设置'];
+const EXPECTED_LABEL_KEYS = [
+  'nav.search',
+  'nav.library',
+  'nav.folders',
+  'nav.playlists',
+  'nav.wordStats',
+  'nav.tokenizer',
+  'nav.settings'
+];
+const EXPECTED_LABELS = ['搜词', '音乐库', '文件夹', '在线歌单', '词频统计', '分词调试', '设置'];
 
 const read = (file) => {
   try {
@@ -141,8 +151,10 @@ test('A. 侧栏恰好 7 项，id 与 label 序列固定（搜词在首项）', (
   // ⚠️ 引号一律写成 `['"]` 字符类：把某条写成双引号时，`'…'` 形状的正则会**静默跳过**它
   // （条目数不变、id 序列不变 ⇒ 假绿）。放宽引号后，多写一条就必然改变条目数。
   const entries = [
-    ...block.matchAll(/\{\s*id:\s*['"]([^'"]+)['"]\s*,\s*label:\s*['"]([^'"]+)['"]\s*,\s*icon:\s*([A-Za-z0-9_]+)\s*\}/g)
-  ].map((match) => ({ id: match[1], label: match[2], icon: match[3] }));
+    ...block.matchAll(
+      /\{\s*id:\s*['"]([^'"]+)['"]\s*,\s*labelKey:\s*['"]([^'"]+)['"]\s*,\s*icon:\s*([A-Za-z0-9_]+)\s*\}/g
+    )
+  ].map((match) => ({ id: match[1], labelKey: match[2], icon: match[3] }));
 
   assert.equal(entries.length, EXPECTED_VIEWS.length, `SIDEBAR_ITEMS 必须恰好 ${EXPECTED_VIEWS.length} 项`);
   assert.deepEqual(
@@ -151,7 +163,23 @@ test('A. 侧栏恰好 7 项，id 与 label 序列固定（搜词在首项）', (
     '侧栏 id 序列（顺序即界面顺序，搜词必须是首项）'
   );
   assert.deepEqual(
-    entries.map((entry) => entry.label),
+    entries.map((entry) => entry.labelKey),
+    EXPECTED_LABEL_KEYS,
+    '侧栏 labelKey 序列：不得出现「首页」；「歌单」自 0.41.0 起以真实功能回归（ADR-0042）'
+  );
+
+  const zhSource = read(ZH_LOCALE_SOURCE);
+  const navMatch = /\bnav:\s*\{([\s\S]*?)\n\s*\},/.exec(zhSource);
+  assert.ok(navMatch, 'zh-CN.ts 中找不到 nav 语言包块');
+  const resolvedLabels = entries.map((entry) => {
+    assert.ok(entry.labelKey.startsWith('nav.'), `侧栏 labelKey 必须位于 nav 命名空间：${entry.labelKey}`);
+    const key = entry.labelKey.slice('nav.'.length);
+    const valueMatch = new RegExp(`\\b${key}:\\s*['"]([^'"]+)['"]`).exec(navMatch[1]);
+    assert.ok(valueMatch, `zh-CN.ts 找不到 ${entry.labelKey} 对应的中文文案`);
+    return valueMatch[1];
+  });
+  assert.deepEqual(
+    resolvedLabels,
     EXPECTED_LABELS,
     '侧栏 label 序列：不得出现「首页」；「歌单」自 0.41.0 起以真实功能回归（ADR-0042）'
   );

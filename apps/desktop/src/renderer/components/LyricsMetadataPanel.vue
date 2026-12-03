@@ -4,7 +4,9 @@
       class="mb-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-xs text-[var(--ok-text-secondary)]"
     >
       <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">显示</span>
+        <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">{{
+          t('lyrics.metadata.displaySection')
+        }}</span>
         <button
           v-if="metadataHasTranslation"
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
@@ -16,7 +18,7 @@
           :disabled="isTimelineEditMode"
           @click="toggleMetadataTranslation"
         >
-          翻译
+          {{ t('lyrics.metadata.translation') }}
         </button>
         <button
           v-if="metadataHasRomaji"
@@ -29,7 +31,7 @@
           :disabled="isTimelineEditMode"
           @click="toggleMetadataRomaji"
         >
-          罗马音
+          {{ t('lyrics.metadata.romaji') }}
         </button>
         <button
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed"
@@ -41,7 +43,7 @@
           :disabled="isTimelineEditMode"
           @click="toggleMetadataTimeline"
         >
-          时间轴
+          {{ t('lyrics.metadata.timeline') }}
         </button>
         <button
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
@@ -54,14 +56,14 @@
           :title="metadataTokensTitle"
           @click="toggleMetadataTokens"
         >
-          分词
+          {{ t('lyrics.metadata.tokens') }}
         </button>
 
         <span
           class="ml-2 text-[11px] uppercase tracking-[0.14em]"
           :class="isTimelineEditMode ? 'text-[var(--ok-text-disabled)]' : 'text-[var(--ok-text-muted)]'"
         >
-          选择
+          {{ t('lyrics.metadata.selectionSection') }}
         </span>
         <button
           class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
@@ -73,11 +75,13 @@
           :disabled="isTimelineEditMode"
           @click="toggleMultiSelect"
         >
-          多选
+          {{ t('lyrics.metadata.multiSelect') }}
         </button>
 
         <template v-if="canEditTimeline">
-          <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">编辑</span>
+          <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">{{
+            t('lyrics.metadata.editSection')
+          }}</span>
           <button
             class="cursor-pointer rounded-full border px-3 py-1.5 transition"
             :class="
@@ -86,17 +90,17 @@
                 : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
             "
             :aria-pressed="isTimelineEditMode"
-            :title="isTimelineEditMode ? '退出编辑并放弃未保存修改' : '编辑时间轴'"
+            :title="isTimelineEditMode ? t('lyrics.metadata.exitEditTitle') : t('lyrics.metadata.editTimeline')"
             @click="toggleTimelineEditMode"
           >
-            {{ isTimelineEditMode ? '退出编辑' : '编辑时间轴' }}
+            {{ isTimelineEditMode ? t('lyrics.metadata.exitEdit') : t('lyrics.metadata.editTimeline') }}
           </button>
         </template>
         <span
           v-if="isMultiSelectEnabled"
           class="rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-[11px] text-[var(--ok-text-muted)]"
         >
-          已选 {{ selectedLineKeys.size }} 行
+          {{ t('lyrics.metadata.selectedCount', { count: selectedLineKeys.size }) }}
         </span>
 
         <button
@@ -138,7 +142,7 @@
           @mousedown.prevent
           @click="undoTimelineSave"
         >
-          撤销本次保存
+          {{ t('lyrics.metadata.undoSave') }}
         </button>
       </div>
 
@@ -157,7 +161,11 @@
         >
           <Square v-if="isShadowActiveForSelected && !shadowIsLooping" class="h-3.5 w-3.5" />
           <Play v-else class="h-3.5 w-3.5" />
-          {{ isShadowActiveForSelected && !shadowIsLooping ? '停止' : '播放所选' }}
+          {{
+            isShadowActiveForSelected && !shadowIsLooping
+              ? t('lyrics.metadata.stopPreview')
+              : t('lyrics.metadata.previewSelected')
+          }}
         </button>
         <button
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
@@ -166,7 +174,11 @@
         >
           <Square v-if="isShadowActiveForSelected && shadowIsLooping" class="h-3.5 w-3.5" />
           <Repeat2 v-else class="h-3.5 w-3.5" />
-          {{ isShadowActiveForSelected && shadowIsLooping ? '停止循环' : '循环所选' }}
+          {{
+            isShadowActiveForSelected && shadowIsLooping
+              ? t('lyrics.metadata.stopLoop')
+              : t('lyrics.metadata.loopSelected')
+          }}
         </button>
         <!-- 朗读（TTS）与上面的原曲动作分组：文案用「朗读」，播放中变「停止朗读」。 -->
         <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
@@ -180,7 +192,7 @@
           <LoaderCircle v-if="isReadingSelectedSynthesizing" class="h-3.5 w-3.5 animate-spin" />
           <Square v-else-if="isReadingSelected" class="h-3.5 w-3.5" />
           <Volume2 v-else class="h-3.5 w-3.5" />
-          {{ isReadingSelected ? '停止朗读' : '朗读所选' }}
+          {{ isReadingSelected ? ttsStopLabel() : t('lyrics.metadata.readSelected') }}
         </button>
         <button
           class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
@@ -201,7 +213,7 @@
       @touchstart="markManualScrollIntent"
     >
       <div v-if="isLoading" class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]">
-        歌词元信息加载中...
+        {{ t('lyrics.metadata.loading') }}
       </div>
 
       <div
@@ -212,25 +224,25 @@
       </div>
 
       <div v-else-if="!metadata" class="grid h-full place-items-center text-sm text-[var(--ok-text-secondary)]">
-        当前歌曲没有可显示的歌词文件元信息。
+        {{ t('lyrics.metadata.empty') }}
       </div>
 
       <div v-else class="select-text">
         <header class="border-b border-[var(--ok-divider)] pb-4">
           <div class="grid gap-1.5">
             <div class="grid grid-cols-[80px_1fr] items-baseline gap-3">
-              <span class="text-[11px] text-[var(--ok-text-muted)]">歌词来源</span>
+              <span class="text-[11px] text-[var(--ok-text-muted)]">{{ t('lyrics.metadata.sourceLabel') }}</span>
               <button
                 v-if="canRevealSource"
                 type="button"
                 class="min-w-0 cursor-pointer break-all text-left text-xs leading-5 text-[var(--ok-text-muted)] underline decoration-[var(--ok-border-strong)] underline-offset-2 transition-colors hover:text-[var(--ok-brand-text)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ok-brand)]"
-                :title="`在文件管理器中显示：${metadata.sourcePath}`"
+                :title="t('lyrics.metadata.revealSourceTitle', { path: displaySourcePath })"
                 @click="revealSourceFile"
               >
-                {{ metadata.sourcePath }}
+                {{ displaySourcePath }}
               </button>
               <span v-else class="min-w-0 break-all text-xs leading-5 text-[var(--ok-text-muted)]">
-                {{ metadata.sourcePath }}
+                {{ displaySourcePath }}
               </span>
             </div>
             <div
@@ -238,14 +250,14 @@
               :key="`${tag.key}-${tag.rawText}`"
               class="grid grid-cols-[80px_1fr] items-baseline gap-3"
             >
-              <span class="text-[11px] text-[var(--ok-text-muted)]">{{ tag.label }}</span>
+              <span class="text-[11px] text-[var(--ok-text-muted)]">{{ tagDisplayLabel(tag) }}</span>
               <a
                 v-if="tag.href"
                 :href="tag.href"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="min-w-0 break-all text-sm leading-6 text-[var(--ok-brand-text)] underline decoration-[var(--ok-brand-muted)] underline-offset-2 transition-colors hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ok-brand)]"
-                :title="`在默认浏览器中打开：${tag.href}`"
+                :title="t('lyrics.metadata.openExternalTitle', { href: tag.href })"
               >
                 {{ tag.value }}
               </a>
@@ -254,13 +266,16 @@
               }}</span>
             </div>
           </div>
-          <p v-if="metadata.tags.length === 0" class="mt-3 text-xs text-[var(--ok-text-muted)]">未发现标签元信息。</p>
         </header>
 
         <section class="mt-5" aria-labelledby="timed-lyrics-heading">
           <div class="mb-3 flex items-end justify-between gap-3">
-            <p id="timed-lyrics-heading" class="text-sm font-semibold text-[var(--ok-text-primary)]">时间轴歌词</p>
-            <span class="text-[11px] tabular-nums text-[var(--ok-text-muted)]">{{ metadata.entries.length }} 行</span>
+            <p id="timed-lyrics-heading" class="text-sm font-semibold text-[var(--ok-text-primary)]">
+              {{ t('lyrics.metadata.timelineHeading') }}
+            </p>
+            <span class="text-[11px] tabular-nums text-[var(--ok-text-muted)]">{{
+              t('lyrics.metadata.lineCount', { count: metadata.entries.length })
+            }}</span>
           </div>
 
           <div v-if="metadata.entries.length > 0" class="space-y-2">
@@ -308,7 +323,11 @@
                           :class="
                             isEntryTimeDirty(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-primary)]'
                           "
-                          :aria-label="`${isEntryTimeDirty(entry) ? '已修改，' : ''}行时间（mm:ss.xxx）`"
+                          :aria-label="
+                            t('lyrics.metadata.lineTimeInputAria', {
+                              prefix: isEntryTimeDirty(entry) ? t('lyrics.metadata.modifiedPrefix') : ''
+                            })
+                          "
                           :aria-valuemin="0"
                           :aria-valuemax="MAX_TIMELINE_MS"
                           :aria-valuenow="parseTimelineInput(lineTimeInput) ?? undefined"
@@ -327,8 +346,8 @@
                           <button
                             type="button"
                             class="grid flex-1 cursor-pointer place-items-center text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
-                            aria-label="行时间增加 0.1 秒"
-                            title="增加 0.1 秒"
+                            :aria-label="t('lyrics.metadata.stepUpAria')"
+                            :title="t('lyrics.metadata.stepUpTitle')"
                             @mousedown.prevent
                             @click.stop="stepLineTime(entry, 100)"
                           >
@@ -337,8 +356,8 @@
                           <button
                             type="button"
                             class="grid flex-1 cursor-pointer place-items-center border-t border-[var(--ok-control-border)] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
-                            aria-label="行时间减少 0.1 秒"
-                            title="减少 0.1 秒"
+                            :aria-label="t('lyrics.metadata.stepDownAria')"
+                            :title="t('lyrics.metadata.stepDownTitle')"
                             @mousedown.prevent
                             @click.stop="stepLineTime(entry, -100)"
                           >
@@ -346,24 +365,24 @@
                           </button>
                         </div>
                       </div>
-                      <div class="flex items-center gap-1" aria-label="行时间编辑操作">
+                      <div class="flex items-center gap-1" :aria-label="t('lyrics.metadata.lineEditActionsAria')">
                         <button
                           type="button"
                           class="cursor-pointer rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-1.5 py-0.5 text-[10px] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-                          title="取当前播放时间"
+                          :title="t('lyrics.metadata.setCurrentTimeTitle')"
                           @mousedown.prevent
                           @click.stop="setLineTimeToCurrent(entry)"
                         >
-                          当前
+                          {{ t('lyrics.metadata.setCurrentTime') }}
                         </button>
                         <button
                           type="button"
                           class="cursor-pointer rounded-md px-1.5 py-0.5 text-[10px] text-[var(--ok-text-secondary)] transition hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-                          title="取消这一行的编辑"
+                          :title="t('lyrics.metadata.cancelLineEditTitle')"
                           @mousedown.prevent
                           @click.stop="cancelLineTimeEdit"
                         >
-                          取消
+                          {{ t('lyrics.metadata.cancel') }}
                         </button>
                       </div>
                     </div>
@@ -374,10 +393,19 @@
                         :class="isEntryTimeDirty(entry) ? 'text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'"
                         :title="
                           isEntryTimeDirty(entry)
-                            ? `已修改；点击编辑：${formatTimelineMs(entryDisplayMs(entry))}`
-                            : `编辑行时间：${formatTimelineMs(entryDisplayMs(entry))}`
+                            ? t('lyrics.metadata.editLineTimeDirtyTitle', {
+                                time: formatTimelineMs(entryDisplayMs(entry))
+                              })
+                            : t('lyrics.metadata.editLineTimeTitle', {
+                                time: formatTimelineMs(entryDisplayMs(entry))
+                              })
                         "
-                        :aria-label="`${isEntryTimeDirty(entry) ? '已修改，' : ''}编辑行时间 ${formatTimelineMs(entryDisplayMs(entry))}`"
+                        :aria-label="
+                          t('lyrics.metadata.editLineTimeAria', {
+                            prefix: isEntryTimeDirty(entry) ? t('lyrics.metadata.modifiedPrefix') : '',
+                            time: formatTimelineMs(entryDisplayMs(entry))
+                          })
+                        "
                         @click.stop="beginLineTimeEdit(entry)"
                       >
                         {{ formatTimelineMs(entryDisplayMs(entry)) }}
@@ -408,19 +436,19 @@
                       class="inline-flex items-center gap-1 self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
                       <Volume2 :size="12" aria-hidden="true" />
-                      当前句
+                      {{ t('lyrics.metadata.currentLineBadge') }}
                     </span>
                     <span
                       v-if="isEntryReadActive(entry, entryIndex)"
                       class="self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
-                      朗读中
+                      {{ t('lyrics.metadata.readingBadge') }}
                     </span>
                     <span
                       v-else-if="isLocatedEntry(entry)"
                       class="self-center rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
-                      {{ selectedEntryLabel ?? '命中' }}
+                      {{ selectedEntryLabel ?? t('lyrics.metadata.hitFallbackBadge') }}
                     </span>
                   </TokenPillFlow>
                   <p
@@ -438,19 +466,19 @@
                       class="ml-2 inline-flex items-center gap-1 align-middle rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
                       <Volume2 :size="12" aria-hidden="true" />
-                      当前句
+                      {{ t('lyrics.metadata.currentLineBadge') }}
                     </span>
                     <span
                       v-else-if="isLocatedEntry(entry)"
                       class="ml-2 inline-block rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 align-middle text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
-                      {{ selectedEntryLabel ?? '命中' }}
+                      {{ selectedEntryLabel ?? t('lyrics.metadata.hitFallbackBadge') }}
                     </span>
                     <span
                       v-if="isEntryReadActive(entry, entryIndex)"
                       class="ml-2 inline-block rounded-full border border-[var(--ok-brand-muted)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 align-middle text-[11px] leading-none font-normal text-[var(--ok-brand-text)]"
                     >
-                      朗读中
+                      {{ t('lyrics.metadata.readingBadge') }}
                     </span>
                   </p>
                   <p
@@ -475,10 +503,14 @@
                         : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'
                     "
                     :title="
-                      shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? '停止播放' : '播放此句'
+                      shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping
+                        ? t('lyrics.metadata.stopPreview')
+                        : t('lyrics.metadata.previewLine')
                     "
                     :aria-label="
-                      shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping ? '停止播放' : '播放此句'
+                      shadowActiveKey === buildEntryKey(entry, entryIndex) && !shadowIsLooping
+                        ? t('lyrics.metadata.stopPreview')
+                        : t('lyrics.metadata.previewLine')
                     "
                     @click.stop="playSingleLineForEntry(entry, entryIndex)"
                   >
@@ -496,10 +528,14 @@
                         : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] hover:bg-[var(--ok-control-hover)]'
                     "
                     :title="
-                      shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? '停止循环' : '循环此句'
+                      shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping
+                        ? t('lyrics.metadata.stopLoop')
+                        : t('lyrics.metadata.loopLine')
                     "
                     :aria-label="
-                      shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping ? '停止循环' : '循环此句'
+                      shadowActiveKey === buildEntryKey(entry, entryIndex) && shadowIsLooping
+                        ? t('lyrics.metadata.stopLoop')
+                        : t('lyrics.metadata.loopLine')
                     "
                     @click.stop="loopSingleLineForEntry(entry, entryIndex)"
                   >
@@ -530,18 +566,18 @@
                   </button>
                   <button
                     class="grid h-7 w-7 cursor-pointer place-items-center rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
-                    :title="perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制此句'"
-                    :aria-label="perLineCopyLabel[buildEntryKey(entry, entryIndex)] ?? '复制此句'"
+                    :title="lineCopyTitle(buildEntryKey(entry, entryIndex))"
+                    :aria-label="lineCopyTitle(buildEntryKey(entry, entryIndex))"
                     @click.stop="copyLine(entry, entryIndex)"
                   >
-                    <Check v-if="perLineCopyLabel[buildEntryKey(entry, entryIndex)] === '已复制'" class="h-3.5 w-3.5" />
+                    <Check v-if="perLineCopyState[buildEntryKey(entry, entryIndex)] === 'copied'" class="h-3.5 w-3.5" />
                     <Copy v-else class="h-3.5 w-3.5" />
                   </button>
                 </div>
               </div>
             </div>
           </div>
-          <p v-else class="text-sm text-[var(--ok-text-secondary)]">未发现带时间轴的歌词内容。</p>
+          <p v-else class="text-sm text-[var(--ok-text-secondary)]">{{ t('lyrics.metadata.emptyTimeline') }}</p>
         </section>
       </div>
     </div>
@@ -561,6 +597,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Check, ChevronDown, ChevronUp, Copy, LoaderCircle, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
@@ -576,7 +613,9 @@ import {
 } from '../composables/useLyricsTimelineDraft.js';
 import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
+import { hasTranslation } from '../i18n/index.js';
 import { hasLyricRomaji, hasLyricTranslation } from '../utils/lyricToggleAvailability.js';
+import { platformLabel, ttsStopLabel } from '../utils/displayLabels.js';
 import { centerRowInScroller, type CenterRowMode } from '../utils/centerRowInScroller.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import LyricsTimelineEditBar from './lyrics/LyricsTimelineEditBar.vue';
@@ -632,11 +671,49 @@ interface Props {
 }
 
 const props = defineProps<Props>();
-const metadataCopyLabel = ref('复制');
-const selectedCopyLabel = ref('复制所选');
+const { t } = useI18n();
+const metadataCopyState = ref<'idle' | 'copied' | 'failed'>('idle');
+const selectedCopyState = ref<{ status: 'idle' | 'copied' | 'failed'; count: number }>({ status: 'idle', count: 0 });
 const isMultiSelectEnabled = ref(false);
 const selectedLineKeys = ref<Set<string>>(new Set());
-const perLineCopyLabel = ref<Record<string, string>>({});
+const perLineCopyState = ref<Record<string, 'idle' | 'copied' | 'failed'>>({});
+
+const metadataCopyLabel = computed(() => {
+  if (metadataCopyState.value === 'copied') return t('lyrics.metadata.copied');
+  if (metadataCopyState.value === 'failed') return t('lyrics.metadata.copyFailed');
+  return t('lyrics.metadata.copy');
+});
+
+const selectedCopyLabel = computed(() => {
+  if (selectedCopyState.value.status === 'copied') {
+    return t('lyrics.metadata.copiedSelectedCount', { count: selectedCopyState.value.count });
+  }
+  if (selectedCopyState.value.status === 'failed') {
+    return t('lyrics.metadata.copyFailed');
+  }
+  return t('lyrics.metadata.copySelected');
+});
+
+const lineCopyTitle = (key: string): string => {
+  const status = perLineCopyState.value[key];
+  if (status === 'copied') return t('lyrics.metadata.copied');
+  if (status === 'failed') return t('lyrics.metadata.copyFailed');
+  return t('lyrics.metadata.copyLine');
+};
+
+const tagDisplayLabel = (tag: { key: string; label: string }): string =>
+  hasTranslation(`backend.lrcTags.${tag.key}`) ? t(`backend.lrcTags.${tag.key}`) : tag.label;
+
+const displaySourcePath = computed(() => {
+  const metadata = props.metadata;
+  if (!metadata) {
+    return '';
+  }
+  if (metadata.sourceKind === 'online' && metadata.sourcePlatform) {
+    return t('lyrics.metadata.onlineSourcePath', { platform: platformLabel(metadata.sourcePlatform) });
+  }
+  return metadata.sourcePath;
+});
 
 const resetSelectedLines = () => {
   selectedLineKeys.value = new Set();
@@ -705,10 +782,10 @@ const metadataHasRomaji = computed(() => hasLyricRomaji(props.metadata?.entries 
 
 const metadataTokensTitle = computed(() =>
   isTimelineEditMode.value
-    ? '编辑时间轴时已关闭分词'
+    ? t('lyrics.metadata.tokensDisabledEditing')
     : metadataHasTokens.value
-      ? '按词元显示原文，点击词元查词典'
-      : '当前歌曲没有可用的学习分词'
+      ? t('lyrics.metadata.tokensEnabledHint')
+      : t('lyrics.metadata.tokensUnavailableHint')
 );
 
 /** 只有开关打开且该行确有词元时才走词块渲染，其余行保持纯文本。 */
@@ -1019,19 +1096,25 @@ const buildCopyText = () => {
     return '';
   }
 
-  const headerLines = [`LRC Source: ${props.metadata.sourcePath}`, '', 'Text Metadata:'];
+  const headerLines = [
+    t('lyrics.metadata.copySourceHeader', { source: displaySourcePath.value }),
+    '',
+    t('lyrics.metadata.copyTagsHeader')
+  ];
 
   const tagLines =
     props.metadata.tags.length > 0
-      ? props.metadata.tags.map((tag) => `${tag.label}: ${tag.value}`)
-      : ['未发现标签元信息'];
+      ? props.metadata.tags.map((tag) =>
+          t('lyrics.metadata.copyTagLine', { label: tagDisplayLabel(tag), value: tag.value })
+        )
+      : [t('lyrics.metadata.copyNoTags')];
 
   const lyricLines =
     props.metadata.entries.length > 0
       ? props.metadata.entries.flatMap((entry) => buildSingleEntryText(entry).split('\n'))
-      : ['未发现带时间轴的歌词内容'];
+      : [t('lyrics.metadata.emptyTimeline')];
 
-  return [...headerLines, ...tagLines, '', 'Timed Lyrics:', ...lyricLines].join('\n');
+  return [...headerLines, ...tagLines, '', t('lyrics.metadata.copyLyricsHeader'), ...lyricLines].join('\n');
 };
 
 const copyLine = async (
@@ -1046,21 +1129,21 @@ const copyLine = async (
 
   try {
     await navigator.clipboard.writeText(text);
-    perLineCopyLabel.value = {
-      ...perLineCopyLabel.value,
-      [key]: '已复制'
+    perLineCopyState.value = {
+      ...perLineCopyState.value,
+      [key]: 'copied'
     };
   } catch {
-    perLineCopyLabel.value = {
-      ...perLineCopyLabel.value,
-      [key]: '复制失败'
+    perLineCopyState.value = {
+      ...perLineCopyState.value,
+      [key]: 'failed'
     };
   }
 
   window.setTimeout(() => {
-    perLineCopyLabel.value = {
-      ...perLineCopyLabel.value,
-      [key]: '复制此句'
+    perLineCopyState.value = {
+      ...perLineCopyState.value,
+      [key]: 'idle'
     };
   }, 1200);
 };
@@ -1082,13 +1165,13 @@ const copySelectedLines = async () => {
 
   try {
     await navigator.clipboard.writeText(selectedEntries.join('\n'));
-    selectedCopyLabel.value = `已复制 ${selectedEntries.length} 行`;
+    selectedCopyState.value = { status: 'copied', count: selectedEntries.length };
   } catch {
-    selectedCopyLabel.value = '复制失败';
+    selectedCopyState.value = { status: 'failed', count: 0 };
   }
 
   window.setTimeout(() => {
-    selectedCopyLabel.value = '复制所选';
+    selectedCopyState.value = { status: 'idle', count: 0 };
   }, 1500);
 };
 
@@ -1100,13 +1183,13 @@ const copyDisplayedMetadata = async () => {
 
   try {
     await navigator.clipboard.writeText(text);
-    metadataCopyLabel.value = '已复制';
+    metadataCopyState.value = 'copied';
   } catch {
-    metadataCopyLabel.value = '复制失败';
+    metadataCopyState.value = 'failed';
   }
 
   window.setTimeout(() => {
-    metadataCopyLabel.value = '复制';
+    metadataCopyState.value = 'idle';
   }, 1500);
 };
 
@@ -1115,7 +1198,7 @@ watch(
   () => {
     resetSelectedLines();
     isMultiSelectEnabled.value = false;
-    perLineCopyLabel.value = {};
+    perLineCopyState.value = {};
     playbackFollowPausedUntil = 0;
     props.stopShadowReading();
     dismissWordPopup();

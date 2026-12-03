@@ -11,6 +11,8 @@
 
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import { posCategory, posHead, type PosCategory } from '@okashi/core';
+import { hasTranslation, t } from '../i18n/index.js';
+import { languageLabel } from './displayLabels.js';
 
 /** 符号类词性：不是歌词文字，播放面板与调试页的"隐藏符号"开关都排除它们。 */
 export const SYMBOL_POS_PATTERN = /^(記号|補助記号|空白|unknown|PUNCT|SYM|x|w)$/;
@@ -137,127 +139,45 @@ export function posCategoryActiveSurfaceClass(pos?: string | null): string {
   return POS_CATEGORY_ACTIVE_SURFACE_CLASS[posCategory(pos)];
 }
 
-const ZH_POS_LABELS: Record<string, string> = {
-  n: '名词',
-  nr: '人名',
-  ns: '地名',
-  nt: '机构',
-  nz: '专名',
-  ng: '名词',
-  vn: '动名词',
-  an: '名形词',
-  v: '动词',
-  vg: '动词',
-  vd: '副动词',
-  a: '形容词',
-  ad: '副形词',
-  ag: '形容词',
-  b: '区别词',
-  z: '状态词',
-  d: '副词',
-  r: '代词',
-  m: '数词',
-  q: '量词',
-  t: '时间',
-  s: '处所',
-  f: '方位',
-  p: '介词',
-  c: '连词',
-  u: '助词',
-  uj: '助词',
-  ul: '助词',
-  uv: '助词',
-  uz: '助词',
-  ug: '助词',
-  y: '语气词',
-  e: '叹词',
-  o: '拟声词',
-  l: '习语',
-  i: '成语',
-  x: '符号',
-  w: '符号'
-};
-
-const KO_POS_LABELS: Record<string, string> = {
-  NNG: '名词',
-  NNP: '专名',
-  NNB: '依存名词',
-  NP: '代词',
-  NR: '数词',
-  VV: '动词',
-  VA: '形容词',
-  VX: '辅助谓词',
-  VCP: '肯定谓词',
-  VCN: '否定谓词',
-  MM: '冠形词',
-  MAG: '副词',
-  MAJ: '接续副词',
-  IC: '感叹词',
-  JKS: '主格助词',
-  JKC: '补格助词',
-  JKG: '属格助词',
-  JKO: '宾格助词',
-  JKB: '副词格助词',
-  JKV: '呼格助词',
-  JKQ: '引用助词',
-  JX: '补助词',
-  JC: '接续助词',
-  EP: '先语末词尾',
-  EF: '终结词尾',
-  EC: '连接词尾',
-  ETN: '名词性词尾',
-  ETM: '定语性词尾',
-  XPN: '前缀',
-  XSN: '名词后缀',
-  XSV: '动词后缀',
-  XSA: '形容后缀',
-  XR: '词根',
-  SL: '外文',
-  SH: '汉字',
-  SN: '数词',
-  SF: '标点',
-  SE: '省略号',
-  SSO: '标点',
-  SSC: '标点',
-  SC: '分隔符',
-  SY: '符号',
-  SP: '标点',
-  SW: '符号',
-  SO: '符号',
-  SS: '引号',
-  UNA: '未知'
-};
-
 /**
- * 学习面短词性展示文案：中韩原始词性标签（Jieba / Sejong）翻译为简短中文标签，
- * 日/英沿用原始标签；`tokenTitle` 与调试页仍显示原始词性标签。
+ * 学习面短词性展示文案：四语（ja / en / zh / ko）在学习界面走 `pos.*` i18n 词典，
+ * 按当前 UI 语言渲染简短标签；`tokenTitle` 与调试页仍显示引擎原始词性标签。
  */
 export function formatPosLabel(pos?: string | null, lang?: string): string {
   const trimmed = pos?.trim() ?? '';
   if (!trimmed) {
     return '';
   }
+  if (lang === 'ja') {
+    const head = posHead(trimmed);
+    const key = `pos.ja.${head}`;
+    return hasTranslation(key) ? t(key) : trimmed;
+  }
+  if (lang === 'en') {
+    const upper = trimmed.toUpperCase();
+    const key = `pos.en.${upper}`;
+    return hasTranslation(key) ? t(key) : trimmed;
+  }
   if (lang === 'zh') {
     const lower = trimmed.toLowerCase();
-    if (ZH_POS_LABELS[lower]) {
-      return ZH_POS_LABELS[lower];
+    if (hasTranslation(`pos.zh.${lower}`)) {
+      return t(`pos.zh.${lower}`);
     }
     const prefix = lower[0] ?? '';
-    if (prefix === 'n') return '名词';
-    if (prefix === 'v') return '动词';
-    if (prefix === 'a') return '形容词';
-    if (prefix === 'u') return '助词';
+    if (prefix === 'n' || prefix === 'v' || prefix === 'a' || prefix === 'u') {
+      return t(`pos.zh.${prefix}`);
+    }
     return trimmed;
   }
   if (lang === 'ko') {
     const head = trimmed.split('+')[0]?.trim().toUpperCase() ?? trimmed.toUpperCase();
-    if (KO_POS_LABELS[head]) {
-      return KO_POS_LABELS[head];
+    if (hasTranslation(`pos.ko.${head}`)) {
+      return t(`pos.ko.${head}`);
     }
-    if (head.startsWith('J')) return '助词';
-    if (head.startsWith('E')) return '词尾';
-    if (head.startsWith('XP') || head.startsWith('XS')) return '词缀';
-    if (head.startsWith('S')) return '符号';
+    if (head.startsWith('J')) return t('pos.ko.particle');
+    if (head.startsWith('E')) return t('pos.ko.ending');
+    if (head.startsWith('XP') || head.startsWith('XS')) return t('pos.ko.affix');
+    if (head.startsWith('S')) return t('pos.ko.symbol');
     return trimmed;
   }
   return trimmed;
@@ -289,17 +209,20 @@ export function showBaseForm(token: TokenDetail): boolean {
  * 字段顺序固定：词形 / 词典形 / 读音 / 罗马音 / 词性 / 语种 / 点击提示。
  */
 export function tokenTitle(token: TokenDetail): string {
-  const parts = [`词形：${token.surface}`, `词典形：${token.base}`];
+  const parts = [
+    t('lyrics.tokenTitle.surface', { value: token.surface }),
+    t('lyrics.tokenTitle.base', { value: token.base })
+  ];
   if (token.reading) {
-    parts.push(`读音：${token.reading}`);
+    parts.push(t('lyrics.tokenTitle.reading', { value: token.reading }));
   }
   if (token.romaji) {
-    parts.push(`罗马音：${token.romaji}`);
+    parts.push(t('lyrics.tokenTitle.romaji', { value: token.romaji }));
   }
-  parts.push(`词性：${token.pos ?? '—'}`);
+  parts.push(t('lyrics.tokenTitle.pos', { value: token.pos ?? '—' }));
   if (token.lang) {
-    parts.push(`语种：${token.lang}`);
+    parts.push(t('lyrics.tokenTitle.lang', { value: languageLabel(token.lang) }));
   }
-  parts.push('点击查看词典释义');
+  parts.push(t('lyrics.tokenTitle.clickHint'));
   return parts.join('\n');
 }

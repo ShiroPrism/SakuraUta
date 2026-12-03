@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
+import en from '../src/renderer/i18n/locales/en.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
@@ -137,12 +139,18 @@ test('最小窗口宽度下左栏收窄、详情动作整行换位、远程表�
 });
 
 test('在线歌单只保留歌词列；VIP 标识在歌曲列歌手名前，缓存列已移除', () => {
-  assert.match(songListSource, /<span class="text-center">歌词<\/span>/);
-  assert.doesNotMatch(songListSource, /<span class="text-center">音频<\/span>/, '音频列必须移除');
+  assert.match(songListSource, /<span class="text-center">\{\{ t\('library\.columns\.lyrics'\) \}\}<\/span>/);
+  assert.equal(zhCN.library.columns.lyrics, '歌词');
+  assert.equal(en.library.columns.lyrics, 'Lyrics');
+  assert.doesNotMatch(
+    songListSource,
+    /<span class="text-center">\{\{ t\('library\.columns\.audio'\) \}\}<\/span>/,
+    '音频列必须移除'
+  );
   assert.doesNotMatch(songListSource, /cache-col/, '缓存列必须移除');
   assert.match(
     songListSource,
-    /song\.remote\?\.audio === 'restricted'[\s\S]*?VIP[\s\S]*?song\.artist/,
+    /song\.remote\?\.audio === 'restricted'[\s\S]*?remoteAudioLabel[\s\S]*?song\.artist/,
     'VIP 标识必须位于歌手信息之前'
   );
 });
@@ -155,7 +163,8 @@ test('歌单详情动作使用真实 Button 组件（漏 import 会退化成原�
   );
   const detailActions = viewTemplate.match(/<div class="playlist-detail-actions[\s\S]*?<\/div>/)?.[0] ?? '';
   assert.equal((detailActions.match(/<Button\b/g) ?? []).length, 2, '同步 / 删除都应使用 Button 组件');
-  assert.match(detailActions, /删除/, '详情动作区应提供删除入口');
+  assert.match(detailActions, /playlists\.deleteAction/, '详情动作区应提供删除入口');
+  assert.equal(zhCN.playlists.deleteAction, '删除');
 });
 
 test('任务浮层只在所有弹窗都关闭时显示', () => {
@@ -172,9 +181,12 @@ test('任务浮层只在所有弹窗都关闭时显示', () => {
 });
 
 test('紧凑页头保留页面身份、账号状态和唯一 CTA', () => {
-  assert.match(headerTemplate, />在线歌单</, '页头必须保留页面身份');
+  assert.match(headerTemplate, /t\('playlists\.pageTitle'\)/, '页头必须保留页面身份');
+  assert.equal(zhCN.playlists.pageTitle, '在线歌单');
+  assert.equal(en.playlists.pageTitle, 'Online Playlists');
   assert.match(headerTemplate, /accountButtonLabel/, '页头必须保留账号状态');
-  assert.match(headerTemplate, /添加在线歌单/, '页头必须保留唯一新增入口');
+  assert.match(headerTemplate, /t\('playlists\.addOnlinePlaylist'\)/, '页头必须保留唯一新增入口');
+  assert.equal(zhCN.playlists.addOnlinePlaylist, '添加在线歌单');
   assert.match(headerTemplate, /@click="\$emit\('open-login'\)"/, '账号 chip 应只打开登录弹窗');
   assert.match(headerTemplate, /@click="\$emit\('open-import'\)"/, '主按钮应只打开导入弹窗');
   assert.equal((headerTemplate.match(/<Button\b/g) ?? []).length, 1, '页头只应有一个品牌 CTA');
@@ -187,7 +199,6 @@ test('紧凑页头在窄内容区不换行：说明文案与账号文字按容�
   );
   const rootTag = headerSource.match(/<header class="([^"]*)"/)?.[1] ?? '';
   assert.equal(rootTag.split(/\s+/).includes('flex-wrap'), false, '固定 40px 页头不得换行溢出');
-  assert.match(headerSource, /class="page-description[^"]*truncate/);
-  assert.match(headerSource, /@container \(max-width: 620px\)[\s\S]*?\.page-description\s*\{[\s\S]*?display:\s*none/);
+  assert.doesNotMatch(headerSource, /page-description/);
   assert.match(headerSource, /@container \(max-width: 430px\)[\s\S]*?\.account-label\s*\{[\s\S]*?display:\s*none/);
 });

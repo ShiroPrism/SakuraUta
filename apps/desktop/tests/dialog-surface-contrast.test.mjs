@@ -30,12 +30,12 @@ test('对话内容底使用 surface-1，控件使用 surface-2，避免同色消
 
 test('WebDAV 对话框 footer 的返回 / 取消 / 新建使用 secondary，不退回 ghost', () => {
   const mainFooter = footerAt(panel.indexOf('<DialogFooter'));
-  assert.match(mainFooter, /variant="secondary"[\s\S]{0,240}返回连接列表/);
-  assert.match(mainFooter, /variant="secondary"[\s\S]{0,240}取消/);
-  assert.match(mainFooter, /variant="secondary"[\s\S]{0,240}新建连接/);
+  assert.match(mainFooter, /variant="secondary"[\s\S]{0,240}webdav\.dialogs\.backToListButton/);
+  assert.match(mainFooter, /variant="secondary"[\s\S]{0,240}common\.cancel/);
+  assert.match(mainFooter, /variant="secondary"[\s\S]{0,240}webdav\.dialogs\.newConnectionButton/);
   assert.doesNotMatch(mainFooter, /variant="ghost"/);
 
   const deleteFooter = footerAt(panel.indexOf('<DialogFooter', panel.indexOf('</DialogFooter>')));
-  assert.match(deleteFooter, /variant="secondary"[\s\S]{0,120}取消/);
+  assert.match(deleteFooter, /variant="secondary"[\s\S]{0,120}common\.cancel/);
   assert.doesNotMatch(deleteFooter, /variant="ghost"/);
 });

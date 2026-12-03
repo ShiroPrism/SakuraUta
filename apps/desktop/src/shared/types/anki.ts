@@ -54,6 +54,8 @@ export type AnkiSubmitStatus = 'added' | 'appended' | 'skipped' | 'error';
 export interface AnkiSubmitResult {
   status: AnkiSubmitStatus;
   message: string;
+  code?: string;
+  params?: Record<string, string | number>;
   noteId?: number;
   /** 出卡成功但用户需要注意的事项（目标词未命中 / 新词无释义），在结果区逐条展示。 */
   warnings?: string[];

@@ -778,7 +778,7 @@ test('提交：profile 契约非法 → status:error（不触模型 / 媒体）'
   );
 
   assert.equal(result.status, 'error');
-  assert.match(result.message, /profile 无效/);
+  assert.match(result.message, /字段映射配置无效/);
   assert.equal(actions(calls).includes('modelNames'), false);
   assert.equal(actions(calls).includes('storeMediaFile'), false);
 });
@@ -789,7 +789,7 @@ test('提交：显式 profile 但笔记类型为空 / 不存在 → 可行动错
     ankiPayload({ profile: genericProfile(), noteType: '   ', ankiConnectUrl: 'http://anki-submit-empty-note-type' })
   );
   assert.equal(empty.status, 'error');
-  assert.match(empty.message, /没有指定笔记类型/);
+  assert.match(empty.message, /未指定笔记类型/);
 
   stubAnkiConnect({ models: { Generic: { fieldNames: GENERIC_FIELDS } } });
   const missing = await submitAnkiCard(

@@ -7,13 +7,8 @@
 
 import { parseRemoteSongId } from '@okashi/core';
 import type { RemotePlaylistDetailTrack } from '@shared/types/remote.js';
-
-const PLATFORM_LABELS: Record<string, string> = {
-  netease: '网易云',
-  tencent: 'QQ音乐',
-  kuwo: '酷我',
-  kugou: '酷狗'
-};
+import { t } from '../i18n/index.js';
+import { platformLabel } from './displayLabels.js';
 
 /** 在线歌单「音频」列的三种展示态。 */
 export type RemoteRowAudioState = 'restricted' | 'online' | 'unavailable';
@@ -38,13 +33,13 @@ export const remoteTrackAudioState = (
 
 /** 音频展示态文案：受限不等于不可发起取源。 */
 export const remoteAudioLabel = (audio: RemoteRowAudioState | undefined): string => {
-  if (audio === 'online') return '在线';
-  if (audio === 'restricted') return 'VIP';
+  if (audio === 'online') return t('playlists.audioState.online');
+  if (audio === 'restricted') return t('playlists.audioState.restricted');
   return '—';
 };
 
 /** 来源平台 id → 展示名；未知 id 原样返回（不吞成"未知平台"）。 */
-export const platformLabel = (provider: string): string => PLATFORM_LABELS[provider] ?? provider;
+export { platformLabel };
 
 /** 上次同步时间（毫秒时间戳）→ `YYYY-MM-DD HH:mm`；`0` / 非法值 → `—`。 */
 export const formatSyncedAt = (ms: number): string => {

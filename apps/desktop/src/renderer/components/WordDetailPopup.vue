@@ -50,7 +50,7 @@
               v-if="hasBaseFormChip && selectedToken"
               class="inline-flex items-center gap-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-surface-3)] px-2 py-0.5 text-[11px] text-[var(--ok-text-secondary)]"
             >
-              <span class="text-[var(--ok-text-muted)]">{{ isJapaneseToken ? '辞書形' : '原形' }}</span>
+              <span class="text-[var(--ok-text-muted)]">{{ t('lyrics.popup.baseForm') }}</span>
               <span class="font-medium text-[var(--ok-text-primary)]">{{ selectedToken.base }}</span>
             </span>
             <span
@@ -66,18 +66,20 @@
             v-if="canCreateCard"
             type="button"
             class="inline-flex h-8 shrink-0 cursor-pointer select-none items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-3 text-xs font-semibold text-[var(--ok-brand-foreground)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-            title="用这个单词和当前歌词行制卡"
-            aria-label="用这个单词和当前歌词行制卡"
+            :title="t('lyrics.popup.createCardTitle')"
+            :aria-label="t('lyrics.popup.createCardTitle')"
             @click="emit('create-card')"
           >
             <Layers class="h-3.5 w-3.5" />
-            <span>Anki</span>
+            <span>{{ t('lyrics.popup.ankiButton') }}</span>
           </button>
         </div>
       </div>
 
       <!-- Body -->
-      <div v-if="isLoading" class="px-4 pb-5 pt-1 text-center text-sm text-[var(--ok-text-secondary)]">加载中...</div>
+      <div v-if="isLoading" class="px-4 pb-5 pt-1 text-center text-sm text-[var(--ok-text-secondary)]">
+        {{ t('lyrics.popup.loading') }}
+      </div>
       <div v-else-if="wordDetail?.results && wordDetail.results.length > 0" class="space-y-4 px-4 pb-4">
         <div v-for="result in wordDetail.results" :key="result.dictionaryId" class="space-y-2">
           <!-- Dictionary group caption -->
@@ -85,7 +87,7 @@
             <BookOpen class="h-3 w-3 shrink-0" />
             <span class="font-medium">{{ result.dictionaryTitle }}</span>
             <span v-if="result.entries.length > 1" class="text-[var(--ok-text-muted)]">
-              · {{ result.entries.length }} 条
+              {{ t('lyrics.popup.entryCount', { count: result.entries.length }) }}
             </span>
           </div>
 
@@ -115,7 +117,7 @@
                 class="ml-auto inline-flex shrink-0 items-center gap-0.5 rounded-md px-1.5 py-0.5 text-[10px] font-medium text-[var(--ok-brand-text)]"
               >
                 <Check class="h-3 w-3" />
-                一致
+                {{ t('lyrics.popup.exactMatch') }}
               </span>
               <!-- 词条级朗读：每个词典词条各自可读，合成文本 = 该词条的 reading（无则 expression）。 -->
               <button
@@ -137,7 +139,7 @@
             <iframe
               :srcdoc="entry.glossaryHtml"
               sandbox="allow-same-origin"
-              title="词典释义"
+              :title="t('lyrics.popup.glossaryTitle')"
               class="block h-12 w-full border-0"
               @load="onGlossaryFrameLoad"
             />
@@ -147,8 +149,8 @@
 
       <!-- No entries found -->
       <div v-else class="px-4 pb-5 pt-1 text-center">
-        <p class="text-sm text-[var(--ok-text-muted)]">未找到词典释义</p>
-        <p class="mt-1 text-[11px] text-[var(--ok-text-muted)]">可在 设置 → 词典 中导入 Yomitan 词典</p>
+        <p class="text-sm text-[var(--ok-text-muted)]">{{ t('lyrics.popup.notFound') }}</p>
+        <p class="mt-1 text-[11px] text-[var(--ok-text-muted)]">{{ t('lyrics.popup.importHint') }}</p>
       </div>
     </div>
   </Teleport>
@@ -156,10 +158,12 @@
 
 <script setup lang="ts">
 import { computed, ref, onMounted, onUnmounted, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { BookOpen, Check, Layers, LoaderCircle, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail, WordDetailEntry, WordDetailResponse } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { formatPosLabel, posCategoryChipClass } from '../utils/tokenDisplay.js';
+import { ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 
 interface Point {
@@ -177,13 +181,13 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), { canCreateCard: false });
+const { t } = useI18n();
 const emit = defineEmits<{
   close: [];
   'create-card': [];
 }>();
 
 const popupRef = ref<HTMLElement | null>(null);
-const isJapaneseToken = computed(() => !props.selectedToken?.lang || props.selectedToken.lang === 'ja');
 const ttsLanguage = computed<TtsLanguage | null>(() => {
   const language = props.selectedToken?.lang;
   return isTtsLanguage(language) ? language : null;
@@ -221,15 +225,15 @@ const isSpeaking = computed(() => speakKey.value !== '' && tts.playingKey.value 
 const speakDisabled = computed(() => !ttsLanguage.value || !speakText.value || tts.isEngineOffline(ttsLanguage.value));
 const speakTitle = computed(() => {
   if (!ttsLanguage.value) {
-    return '当前词不支持朗读';
+    return t('lyrics.popup.ttsUnsupportedWord');
   }
   if (tts.isEngineOffline(ttsLanguage.value)) {
-    return 'TTS 引擎未连接，请到设置页检查';
+    return ttsDisconnectedHint();
   }
   if (isSpeaking.value || isSynthesizing.value) {
-    return '停止朗读';
+    return ttsStopLabel();
   }
-  return '朗读单词';
+  return t('lyrics.popup.ttsReadWord');
 });
 
 /** 词性/辞书形 chips 是否有内容；Anki 与 chips 同排，无 chips 时单独占右。 */
@@ -259,18 +263,18 @@ const entrySpeakDisabled = (entry: WordDetailEntry): boolean =>
 
 const entrySpeakTitle = (entry: WordDetailEntry): string => {
   if (!ttsLanguage.value) {
-    return '当前词不支持朗读';
+    return t('lyrics.popup.ttsUnsupportedWord');
   }
   if (!entrySpeakText(entry)) {
-    return '该词条没有可朗读的文本';
+    return t('lyrics.popup.ttsEmptyEntry');
   }
   if (isEntrySpeaking(entry) || isEntrySynthesizing(entry)) {
-    return '停止朗读';
+    return ttsStopLabel();
   }
   if (tts.isEngineOffline(ttsLanguage.value)) {
-    return 'TTS 引擎未连接，请到设置页检查';
+    return ttsDisconnectedHint();
   }
-  return `朗读「${entry.expression}」`;
+  return t('lyrics.popup.ttsReadEntry', { expression: entry.expression });
 };
 
 const onSpeakEntry = (entry: WordDetailEntry): void => {

@@ -193,7 +193,7 @@ export function getRemoteSongMetadata(
 export function getRemoteLyricsMetadata(
   dbPath: string,
   songId: string
-): (ParsedLrcMetadataContent & { sourcePath: string; sourceKind: 'online' }) | null {
+): (ParsedLrcMetadataContent & { sourcePath: string; sourcePlatform: string; sourceKind: 'online' }) | null {
   const record = getRemoteTrackRecord(dbPath, songId);
   if (!record || !record.lyricLrc || record.lyricLrc.trim().length === 0) {
     return null;
@@ -202,6 +202,7 @@ export function getRemoteLyricsMetadata(
   const label = PLATFORM_LABELS[record.provider as keyof typeof PLATFORM_LABELS] ?? record.provider;
   return {
     sourcePath: `在线歌词（${label}）`,
+    sourcePlatform: record.provider,
     sourceKind: 'online',
     tags: parsed.tags,
     entries: parsed.entries

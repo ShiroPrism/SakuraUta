@@ -57,7 +57,12 @@ export async function handleAudioFileRequest(
           console.error('External audio stream error:', error);
         }
         res.writeHead(status);
-        res.end(JSON.stringify({ error: error instanceof Error ? error.message : '外链音频播放失败' }));
+        res.end(
+          JSON.stringify({
+            error: error instanceof Error ? error.message : '外链音频播放失败',
+            ...(error instanceof RemoteMediaError ? { code: error.code } : {})
+          })
+        );
       }
       return true;
     }
@@ -483,6 +488,7 @@ export interface SongMetadata {
 export interface LyricsMetadataResponse {
   songId: string;
   sourcePath: string;
+  sourcePlatform?: string;
   sourceKind: 'local-file' | 'online';
   tags: Array<{
     key: string;
@@ -618,7 +624,12 @@ export async function handleRemoteAudioRequest(
       console.error('Remote audio error:', error);
     }
     res.writeHead(status);
-    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '远程音频失败' }));
+    res.end(
+      JSON.stringify({
+        error: error instanceof Error ? error.message : '远程音频失败',
+        ...(error instanceof RemoteMediaError ? { code: error.code } : {})
+      })
+    );
   }
 
   return true;
@@ -685,7 +696,12 @@ export async function handleRemoteCoverRequest(
       console.error('Remote cover error:', error);
     }
     res.writeHead(status);
-    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '远程封面失败' }));
+    res.end(
+      JSON.stringify({
+        error: error instanceof Error ? error.message : '远程封面失败',
+        ...(error instanceof RemoteMediaError ? { code: error.code } : {})
+      })
+    );
   }
 
   return true;

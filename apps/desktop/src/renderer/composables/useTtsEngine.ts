@@ -10,34 +10,28 @@ import type {
   TtsVoice,
   TtsVoicesResponse
 } from '@shared/types/tts.js';
+import { t, translateErrorCode } from '../i18n/index.js';
 import { ApiError, apiGet, apiPost } from '../utils/apiClient.js';
 
 /**
- * 失败 → 用户可见文案：服务端 `{error}` 优先，没有则回落 `HTTP <状态码>`。
+ * 失败 → 用户可见文案：服务端 `{code, error}` 优先，没有则回落 `HTTP <状态码>`。
  *
  * 刻意不用 apiClient 的 `apiErrorMessage`：那个的兜底是「调用点传入的默认文案」，
  * 而本文件的调用点已经套了「读取引擎状态失败: 」这类前缀 —— 换成默认文案会让前缀重复。
  */
 const failureText = (error: unknown): string => {
   if (error instanceof ApiError) {
-    return error.detail ?? `HTTP ${error.status}`;
+    return translateErrorCode(error.code, error.params) ?? error.detail ?? `HTTP ${error.status}`;
   }
-  return error instanceof Error && error.message ? error.message : '未知错误';
-};
-
-const EDGE_LABELS: Record<TtsLanguage, string> = {
-  ja: 'edge-tts',
-  en: 'edge-tts（英语）',
-  zh: 'edge-tts（中文）',
-  ko: 'edge-tts（韩语）'
+  return error instanceof Error && error.message ? error.message : t('tts.unknownError');
 };
 
 /** 引擎展示名的兜底（清单不可达时仍要把行画出来，不能空着）。 */
-export const ttsEngineLabel = (id: TtsEngineId, language: TtsLanguage = 'ja'): string => {
+export const ttsEngineLabel = (id: TtsEngineId, _language: TtsLanguage = 'ja'): string => {
   if (id === 'voicevox') {
     return 'VOICEVOX';
   }
-  return EDGE_LABELS[language];
+  return 'edge-tts';
 };
 
 /**
@@ -73,7 +67,7 @@ export function useTtsEngine(language: Ref<TtsLanguage>) {
 
   const loadEngines = async (generation: number, lang: TtsLanguage): Promise<void> => {
     try {
-      const payload = await apiGet<TtsEnginesResponse>(`/api/tts/engines?lang=${lang}`, '读取引擎清单');
+      const payload = await apiGet<TtsEnginesResponse>(`/api/tts/engines?lang=${lang}`, t('tts.loadEnginesRequest'));
       if (generation !== loadGeneration) {
         return;
       }
@@ -88,13 +82,13 @@ export function useTtsEngine(language: Ref<TtsLanguage>) {
         return;
       }
       engines.value = [];
-      error.value = `读取引擎清单失败: ${failureText(loadError)}`;
+      error.value = t('tts.loadEnginesFailed', { detail: failureText(loadError) });
     }
   };
 
   const loadStatus = async (generation: number, lang: TtsLanguage): Promise<void> => {
     try {
-      const payload = await apiGet<TtsStatus>(`/api/tts/status?lang=${lang}`, '读取引擎状态');
+      const payload = await apiGet<TtsStatus>(`/api/tts/status?lang=${lang}`, t('tts.loadStatusRequest'));
       if (generation !== loadGeneration) {
         return;
       }
@@ -104,7 +98,7 @@ export function useTtsEngine(language: Ref<TtsLanguage>) {
         return;
       }
       status.value = null;
-      error.value = `读取引擎状态失败: ${failureText(loadError)}`;
+      error.value = t('tts.loadStatusFailed', { detail: failureText(loadError) });
     }
   };
 
@@ -114,7 +108,7 @@ export function useTtsEngine(language: Ref<TtsLanguage>) {
    */
   const loadVoices = async (generation: number, lang: TtsLanguage): Promise<void> => {
     try {
-      const payload = await apiGet<TtsVoicesResponse>(`/api/tts/voices?lang=${lang}`, '读取声音清单');
+      const payload = await apiGet<TtsVoicesResponse>(`/api/tts/voices?lang=${lang}`, t('tts.loadVoicesRequest'));
       if (generation !== loadGeneration) {
         return;
       }
@@ -137,8 +131,9 @@ export function useTtsEngine(language: Ref<TtsLanguage>) {
     if (state !== 'online') {
       return '';
     }
+    const engine = summary?.label ?? ttsEngineLabel(id, language.value);
     const version = (isActive ? status.value?.version : null) ?? summary?.version ?? null;
-    return `已连接 ${summary?.label ?? ttsEngineLabel(id, language.value)}${version ? `（版本 ${version}）` : ''}`;
+    return version ? t('tts.connectedNoticeWithVersion', { engine, version }) : t('tts.connectedNotice', { engine });
   };
 
   /**
@@ -182,9 +177,11 @@ export function useTtsEngine(language: Ref<TtsLanguage>) {
     isClearingCache.value = true;
     error.value = '';
     try {
-      cacheClearedCount.value = (await apiPost<TtsCacheClearResponse>('/api/tts/cache/clear', '清空缓存')).removed;
+      cacheClearedCount.value = (
+        await apiPost<TtsCacheClearResponse>('/api/tts/cache/clear', t('tts.clearCacheRequest'))
+      ).removed;
     } catch (clearError) {
-      error.value = `清空缓存失败: ${failureText(clearError)}`;
+      error.value = t('tts.clearCacheFailed', { detail: failureText(clearError) });
     } finally {
       isClearingCache.value = false;
     }

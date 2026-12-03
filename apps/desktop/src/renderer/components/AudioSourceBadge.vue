@@ -16,6 +16,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { SongAudioSourceKind } from '@okashi/core';
 
 interface Props {
@@ -23,15 +24,28 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+const { t } = useI18n();
 
 const badge = computed(() => {
   switch (props.audioSource) {
     case 'youtube':
-      return { label: 'YT', title: 'YouTube 外链音源', testId: 'youtube-source-badge' };
+      return {
+        label: t('common.audioSource.youtubeLabel'),
+        title: t('common.audioSource.youtubeTitle'),
+        testId: 'youtube-source-badge'
+      };
     case 'netease':
-      return { label: '网易云', title: '网易云外链音源', testId: 'netease-source-badge' };
+      return {
+        label: t('common.audioSource.neteaseLabel'),
+        title: t('common.audioSource.neteaseTitle'),
+        testId: 'netease-source-badge'
+      };
     case 'external':
-      return { label: '外链', title: '多平台外链音源（网易云 / YouTube）', testId: 'multi-external-source-badge' };
+      return {
+        label: t('common.audioSource.externalLabel'),
+        title: t('common.audioSource.externalTitle'),
+        testId: 'multi-external-source-badge'
+      };
     default:
       return null;
   }

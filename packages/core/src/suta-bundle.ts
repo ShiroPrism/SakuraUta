@@ -6,7 +6,7 @@
  * 以便「外层和 LRC 合法、但内嵌 grammar 损坏或失配」的曲目仍能正常入库播放。
  */
 
-import type { GrammarAnalysisV3 } from './lyrics-grammar.js';
+import type { GrammarAnalysisV4 } from './lyrics-grammar.js';
 
 export const SUTA_BUNDLE_EXTENSION = '.suta';
 export const SUTA_BUNDLE_SCHEMA = 'sakurauta.lyric-study-bundle';
@@ -20,7 +20,7 @@ const AUDIO_SOURCE_KEY_REGEX = /^[a-z][a-z0-9_-]*$/;
 
 export type SutaAudioSources = Record<string, string[]>;
 
-export interface SutaBundleV1<TGrammar = GrammarAnalysisV3> {
+export interface SutaBundleV1<TGrammar = GrammarAnalysisV4> {
   schema: typeof SUTA_BUNDLE_SCHEMA;
   formatVersion: typeof SUTA_BUNDLE_FORMAT_VERSION;
   audioSources?: SutaAudioSources;
@@ -33,7 +33,10 @@ export type SutaContainerInvalidCode = 'json-parse' | 'unsupported-bundle-versio
 export type SutaContainerParseResult =
   | {
       ok: true;
+      /** Existing reader view: trim entries and omit platforms without nonblank values. */
       audioSources?: SutaAudioSources;
+      /** Lossless rewrite input: retain every validated platform array verbatim. */
+      rawAudioSources?: SutaAudioSources;
       lrcLines: string[];
       lrcText: string;
       rawGrammar: unknown;
@@ -176,26 +179,18 @@ export function parseSutaContainer(rawText: string): SutaContainerParseResult {
   return {
     ok: true,
     ...(audioSourcesResult.audioSources ? { audioSources: audioSourcesResult.audioSources } : {}),
+    ...(audioSourcesResult.rawAudioSources ? { rawAudioSources: audioSourcesResult.rawAudioSources } : {}),
     lrcLines,
     lrcText: lrcLines.join('\n'),
     rawGrammar: parsed.grammar
   };
 }
 
-function normalizeSutaAudioSourcesMap(raw: Readonly<Record<string, readonly string[]>>): SutaAudioSources | undefined {
-  const normalized: SutaAudioSources = {};
-  for (const [key, entries] of Object.entries(raw)) {
-    const cleaned = entries.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
-    if (cleaned.length > 0) {
-      normalized[key] = cleaned;
-    }
-  }
-  return Object.keys(normalized).length > 0 ? normalized : undefined;
-}
-
 function parseSutaAudioSources(
   raw: unknown
-): { ok: true; audioSources?: SutaAudioSources } | { ok: false; code: 'bundle-invalid'; message: string } {
+):
+  | { ok: true; audioSources?: SutaAudioSources; rawAudioSources?: SutaAudioSources }
+  | { ok: false; code: 'bundle-invalid'; message: string } {
   if (raw === undefined) {
     return { ok: true };
   }
@@ -207,6 +202,7 @@ function parseSutaAudioSources(
     };
   }
   const validated: Record<string, string[]> = {};
+  const rawValidated: Record<string, string[]> = {};
   for (const [key, value] of Object.entries(raw)) {
     if (!AUDIO_SOURCE_KEY_REGEX.test(key)) {
       return {
@@ -223,6 +219,7 @@ function parseSutaAudioSources(
       };
     }
     const items: string[] = [];
+    const rawItems: string[] = [];
     for (let i = 0; i < value.length; i += 1) {
       const entry = value[i];
       if (typeof entry !== 'string' || /[\r\n]/.test(entry) || entry.trim().length === 0) {
@@ -233,17 +230,23 @@ function parseSutaAudioSources(
         };
       }
       items.push(entry.trim());
+      rawItems.push(entry);
     }
+    rawValidated[key] = rawItems;
     if (items.length > 0) {
       validated[key] = items;
     }
   }
   return {
     ok: true,
-    audioSources: Object.keys(validated).length > 0 ? validated : undefined
+    audioSources: Object.keys(validated).length > 0 ? validated : undefined,
+    rawAudioSources: Object.keys(rawValidated).length > 0 ? rawValidated : undefined
   };
 }
 
+/**
+ * 按 ADR-0084 的半紧凑契约序列化：外层与 lrc 可读，audioSources / grammar 保持单行紧凑。
+ */
 export function serializeSutaBundle<TGrammar = unknown>(bundle: {
   schema?: typeof SUTA_BUNDLE_SCHEMA;
   formatVersion?: typeof SUTA_BUNDLE_FORMAT_VERSION;
@@ -251,13 +254,19 @@ export function serializeSutaBundle<TGrammar = unknown>(bundle: {
   lrc: readonly string[];
   grammar: TGrammar;
 }): string {
-  const normalizedAudioSources = bundle.audioSources ? normalizeSutaAudioSourcesMap(bundle.audioSources) : undefined;
-  const payload: SutaBundleV1<TGrammar> = {
-    schema: bundle.schema ?? SUTA_BUNDLE_SCHEMA,
-    formatVersion: bundle.formatVersion ?? SUTA_BUNDLE_FORMAT_VERSION,
-    ...(normalizedAudioSources ? { audioSources: normalizedAudioSources } : {}),
-    lrc: [...bundle.lrc],
-    grammar: bundle.grammar
-  };
-  return `${JSON.stringify(payload, null, 2)}\n`;
+  const hasAudioSources = bundle.audioSources !== undefined && Object.keys(bundle.audioSources).length > 0;
+  const schema = bundle.schema ?? SUTA_BUNDLE_SCHEMA;
+  const formatVersion = bundle.formatVersion ?? SUTA_BUNDLE_FORMAT_VERSION;
+  const lines = [
+    '{',
+    `  "schema": ${JSON.stringify(schema)},`,
+    `  "formatVersion": ${JSON.stringify(formatVersion)},`,
+    ...(hasAudioSources ? [`  "audioSources": ${JSON.stringify(bundle.audioSources)},`] : []),
+    '  "lrc": [',
+    ...bundle.lrc.map((line, index) => `    ${JSON.stringify(line)}${index === bundle.lrc.length - 1 ? '' : ','}`),
+    '  ],',
+    `  "grammar": ${JSON.stringify(bundle.grammar)}`,
+    '}'
+  ];
+  return `${lines.join('\n')}\n`;
 }

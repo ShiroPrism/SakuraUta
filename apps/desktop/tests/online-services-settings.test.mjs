@@ -152,7 +152,7 @@ test('readLyricsMetadataFile：.suta 渲染网易云与 YouTube 全部有效链�
         youtube: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5']
       },
       lrc: ['[ti:测试]', '[yt:https://youtu.be/Y_I_NOHVwzI]', '[00:01.00]歌詞'],
-      grammar: { schemaVersion: 3 }
+      grammar: { schemaVersion: 4 }
     }),
     'utf8'
   );

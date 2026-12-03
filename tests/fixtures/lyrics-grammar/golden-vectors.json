@@ -1,7 +1,6 @@
 {
   "contractVersions": {
-    "bilingualLyrics": 1,
-    "fingerprint": "sakurauta-lyric-text-fingerprint-v1",
+    "bilingualLyrics": 2,
     "isolation": 3,
     "lineId": "sakurauta-lyric-line-id-v3",
     "manifest": 2,
@@ -9,20 +8,18 @@
     "projection": "sakurauta-lrc-content-projection-v3",
     "repetitionCandidates": 2,
     "semanticAudit": 1,
-    "sidecar": 3
+    "sidecar": 4
   },
   "fixtures": [
     {
       "contentHash": "sha256:8385d8a9b343f12a1c61e7740383bb2b392d78daa13a3866b9261539a85222ed",
       "lines": [
         {
-          "fingerprint": "sha256:808b3400b4e4a74cab1dadb9abca075bf8a5ffe20d83c67157baf13de102abc3",
           "lineId": "l_001",
           "sourceOrder": 0,
           "text": "同じ"
         },
         {
-          "fingerprint": "sha256:808b3400b4e4a74cab1dadb9abca075bf8a5ffe20d83c67157baf13de102abc3",
           "lineId": "l_002",
           "sourceOrder": 1,
           "text": "同じ"
@@ -35,13 +32,11 @@
       "contentHash": "sha256:53705479f32cd51f79e972803c12432e534387a29e67cd62381d6a30c8fa5abc",
       "lines": [
         {
-          "fingerprint": "sha256:e1d155d14312ef85f6155081f3f076305f55063f6a07e41d08da62e9a31986c0",
           "lineId": "l_001",
           "sourceOrder": 0,
           "text": "君を想う"
         },
         {
-          "fingerprint": "sha256:7d057519558a3ca73a5a80654a7b0275881d835034466c77e8e40e26b3c4d00f",
           "lineId": "l_002",
           "sourceOrder": 1,
           "text": "夢を見る"
@@ -54,19 +49,16 @@
       "contentHash": "sha256:94eaea0266126d464128cf9e1f1fd6e2caaac7de0b88ddb18d930f3648ecd822",
       "lines": [
         {
-          "fingerprint": "sha256:fab2b0446f42bdbd4d9bda2cd71d25ef3702cbc90f894d1703e7169e54f7c3b4",
           "lineId": "l_001",
           "sourceOrder": 0,
           "text": "cafe"
         },
         {
-          "fingerprint": "sha256:290bd1aea7e5309366df9087182d59795d38b332ea6a61ef1f4716d1db94bec3",
           "lineId": "l_002",
           "sourceOrder": 1,
           "text": "́ emotion"
         },
         {
-          "fingerprint": "sha256:0e2c3833c3faf2f22474deb42201fce06d1bc30696a60f205f5eaf44d2cf3bad",
           "lineId": "l_003",
           "sourceOrder": 2,
           "text": "café emotion"
@@ -93,13 +85,11 @@
       "contentHash": "sha256:31b3ab22e3873a03c98e01731cc9743a15eb99c6f2d35f5d5926e28f9eab08ae",
       "lines": [
         {
-          "fingerprint": "sha256:3c74a78502b0eb21971281c7aacc276982cca58d1a60737e5c9cd47ddc3059dd",
           "lineId": "l_001",
           "sourceOrder": 0,
           "text": "君😀が"
         },
         {
-          "fingerprint": "sha256:b3e1a3f31dece436af13df0e2c321ce9e9e9360cf5c6442cc09001d7ee8ac4a0",
           "lineId": "l_002",
           "sourceOrder": 1,
           "text": "がくせい"
@@ -126,7 +116,6 @@
       "contentHash": "sha256:9371a338b8b0c81960f579bfddd52f4be3138e09f9cfe1b7466123143174b7f9",
       "lines": [
         {
-          "fingerprint": "sha256:f900cf11fa7907cdb28bd47a5d09ef830d97b7bd11ff70cc5e80e0fe586223c3",
           "lineId": "l_001",
           "sourceOrder": 0,
           "text": "最初の一行"
@@ -137,8 +126,8 @@
       "titleHint": "Track Title - Singer"
     }
   ],
-  "v3": {
-    "analysisSchemaVersion": 3,
+  "v4": {
+    "analysisSchemaVersion": 4,
     "isolation": {
       "distinctChildTranscripts": true,
       "stages": [
@@ -189,5 +178,41 @@
         "fail"
       ]
     }
+  },
+  "bundleSerialization": {
+    "input": {
+      "schema": "sakurauta.lyric-study-bundle",
+      "formatVersion": 1,
+      "audioSources": {
+        "netease": [
+          "https://music.163.com/song?id=42"
+        ],
+        "youtube": [
+          "https://youtu.be/asSqfb7YP4Y"
+        ],
+        "future-empty": [],
+        "forward-platform": [
+          "  padded value  "
+        ]
+      },
+      "lrc": [
+        "[00:01.00]君😀",
+        "[00:01.00]「你」和\"引号\""
+      ],
+      "grammar": {
+        "schema": "sakurauta.lyrics-grammar-analysis",
+        "schemaVersion": 4,
+        "extensions": {
+          "learnerLanguage": "zh-CN",
+          "samples": [
+            1,
+            0.75,
+            0.000001,
+            1e-7
+          ]
+        }
+      }
+    },
+    "expected": "{\n  \"schema\": \"sakurauta.lyric-study-bundle\",\n  \"formatVersion\": 1,\n  \"audioSources\": {\"netease\":[\"https://music.163.com/song?id=42\"],\"youtube\":[\"https://youtu.be/asSqfb7YP4Y\"],\"future-empty\":[],\"forward-platform\":[\"  padded value  \"]},\n  \"lrc\": [\n    \"[00:01.00]君😀\",\n    \"[00:01.00]「你」和\\\"引号\\\"\"\n  ],\n  \"grammar\": {\"schema\":\"sakurauta.lyrics-grammar-analysis\",\"schemaVersion\":4,\"extensions\":{\"learnerLanguage\":\"zh-CN\",\"samples\":[1,0.75,0.000001,1e-7]}}\n}\n"
   }
 }

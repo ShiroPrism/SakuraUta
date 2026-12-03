@@ -70,24 +70,6 @@
       }
     }
   ],
-  "lines": [
-    {
-      "fingerprint": "sha256:28b945f2240ac10a067ed2fed9c2be3b75b2045669d099e6dd39aa0293807311",
-      "language": "ko",
-      "lineId": "l_001",
-      "role": "text",
-      "sourceOrder": 0,
-      "text": "내일 또 만나요"
-    },
-    {
-      "fingerprint": "sha256:2fc844ef524f5923f8945f81ed32abbd89bd87ac710e94199ff603afbc65e205",
-      "language": "ko",
-      "lineId": "l_002",
-      "role": "text",
-      "sourceOrder": 1,
-      "text": "그때 웃어 줄래요?"
-    }
-  ],
   "meaningUnits": [
     {
       "confidence": 0.9,
@@ -101,14 +83,12 @@
             {
               "end": 8,
               "lineId": "l_001",
-              "start": 0,
-              "text": "내일 또 만나요"
+              "start": 0
             },
             {
               "end": 10,
               "lineId": "l_002",
-              "start": 0,
-              "text": "그때 웃어 줄래요?"
+              "start": 0
             }
           ]
         }
@@ -127,8 +107,7 @@
             {
               "end": 10,
               "lineId": "l_002",
-              "start": 0,
-              "text": "그때 웃어 줄래요?"
+              "start": 0
             }
           ]
         }
@@ -156,8 +135,7 @@
             {
               "end": 8,
               "lineId": "l_001",
-              "start": 0,
-              "text": "내일 또 만나요"
+              "start": 0
             }
           ]
         }
@@ -185,8 +163,7 @@
             {
               "end": 10,
               "lineId": "l_002",
-              "start": 0,
-              "text": "그때 웃어 줄래요?"
+              "start": 0
             }
           ]
         },
@@ -197,8 +174,7 @@
             {
               "end": 10,
               "lineId": "l_002",
-              "start": 0,
-              "text": "그때 웃어 줄래요?"
+              "start": 0
             }
           ]
         }
@@ -226,7 +202,7 @@
   ],
   "repetitionGroups": [],
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "source": {
     "contentHash": "sha256:7629e15db3bbe5ef6751400da42dd4ee47b0472d660d20333753d0cd30914f83",
     "lineCount": 2,

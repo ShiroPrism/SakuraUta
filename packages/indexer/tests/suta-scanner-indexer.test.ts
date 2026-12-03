@@ -55,7 +55,7 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
       path.join(dir, 'local-song.suta'),
       serializeSutaBundle({
         lrc: ['[00:01.00]青い風'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -67,7 +67,7 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
           youtube: ['not-a-valid-youtube-link', 'https://youtu.be/dQw4w9WgXcQ?si=share', 'https://youtu.be/Y_I_NOHVwzI']
         },
         lrc: ['[00:02.00]光の中へ'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -79,7 +79,7 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
           netease: ['bad', 'https://music.163.com/song?id=2139365702']
         },
         lrc: ['[00:02.10]星屑'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -92,7 +92,7 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
           youtube: ['https://youtu.be/Y_I_NOHVwzI']
         },
         lrc: ['[00:02.20]二重奏'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -102,7 +102,7 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
       path.join(dir, 'lrc-tag-ignored.suta'),
       serializeSutaBundle({
         lrc: ['[yt:https://youtu.be/Y_I_NOHVwzI]', '[00:02.50]無効フォールバック'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -111,7 +111,7 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
       path.join(dir, 'orphan-song.suta'),
       serializeSutaBundle({
         lrc: ['[00:03.00]孤立歌詞'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );

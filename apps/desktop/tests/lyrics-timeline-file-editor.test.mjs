@@ -30,6 +30,27 @@ function fingerprint(buffer) {
   return `sha256:${createHash('sha256').update(buffer).digest('hex')}`;
 }
 
+function assertHalfCompactSuta(raw) {
+  assert.equal(raw.includes('\r'), false, 'UTF-8 .suta 必须使用 LF 换行');
+  assert.equal(raw.endsWith('\n'), true, '.suta 末尾必须保留 LF');
+  const lrcBlock = raw.match(/^ {2}"lrc": \[\n([\s\S]*?)\n {2}\],$/m);
+  assert.ok(lrcBlock, '.suta 必须保留逐行 lrc 数组');
+  const lrcLines = lrcBlock[1].split('\n');
+  assert.ok(lrcLines.length > 0);
+  assert.ok(
+    lrcLines.every((line) => line.startsWith('    "')),
+    'lrc 每条必须独占一行并保留 4 空格缩进'
+  );
+
+  const audioSourcesLine = raw.split('\n').find((line) => line.startsWith('  "audioSources": '));
+  assert.ok(audioSourcesLine, '.suta 必须保留 audioSources');
+  assert.match(audioSourcesLine, /^ {2}"audioSources": \{.*\},$/u, 'audioSources 必须序列化为单行紧凑 JSON');
+
+  const grammarLine = raw.split('\n').find((line) => line.startsWith('  "grammar": '));
+  assert.ok(grammarLine, '.suta 必须包含 grammar');
+  assert.match(grammarLine, /^ {2}"grammar": \{.*\}$/u, 'grammar 必须序列化为单行紧凑 JSON');
+}
+
 async function createFixture({ asSuta = false } = {}) {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'okashi-lyrics-timeline-'));
   const musicDir = path.join(dir, 'library');
@@ -38,7 +59,12 @@ async function createFixture({ asSuta = false } = {}) {
   const sidecar = await readFile(path.join(FIXTURE_ROOT, 'sidecar.json'), 'utf8');
   const parsedSidecar = JSON.parse(sidecar);
   const textPath = path.join(musicDir, asSuta ? 'source.suta' : 'source.lrc');
-  const originalAudioSources = asSuta ? { youtube: ['https://youtu.be/Y_I_NOHVwzI'] } : undefined;
+  const originalAudioSources = asSuta
+    ? {
+        youtube: ['  https://youtu.be/Y_I_NOHVwzI  '],
+        empty_platform: []
+      }
+    : undefined;
   const initialContent = asSuta
     ? serializeSutaBundle({
         schema: SUTA_BUNDLE_SCHEMA,
@@ -116,11 +142,16 @@ test('.suta 学习包：整体偏移只更新内嵌 lrc（grammar 不变），�
     assert.equal(result.songId, fixture.songId);
 
     const updatedRaw = await readFile(fixture.textPath, 'utf8');
+    assertHalfCompactSuta(updatedRaw);
     const updatedContainer = parseSutaContainer(updatedRaw);
     assert.equal(updatedContainer.ok, true);
     if (!updatedContainer.ok) return;
     assert.match(updatedContainer.lrcText, /\[00:01\.50\]/);
-    assert.deepEqual(updatedContainer.audioSources, fixture.originalAudioSources);
+    assert.deepEqual(JSON.parse(updatedRaw).audioSources, fixture.originalAudioSources);
+    assert.deepEqual(updatedContainer.rawAudioSources, fixture.originalAudioSources);
+    assert.deepEqual(updatedContainer.audioSources, {
+      youtube: ['https://youtu.be/Y_I_NOHVwzI']
+    });
     assert.deepEqual(updatedContainer.rawGrammar, fixture.originalGrammar);
 
     const reread = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });
@@ -182,10 +213,16 @@ test('.suta 行时间倒序：grammar 保持不变，读取端按新 LRC 注入 
         }
       ]
     });
-    const updatedContainer = parseSutaContainer(await readFile(fixture.textPath, 'utf8'));
+    const updatedRaw = await readFile(fixture.textPath, 'utf8');
+    assertHalfCompactSuta(updatedRaw);
+    const updatedContainer = parseSutaContainer(updatedRaw);
     assert.equal(updatedContainer.ok, true);
     if (!updatedContainer.ok) return;
-    assert.deepEqual(updatedContainer.audioSources, fixture.originalAudioSources);
+    assert.deepEqual(JSON.parse(updatedRaw).audioSources, fixture.originalAudioSources);
+    assert.deepEqual(updatedContainer.rawAudioSources, fixture.originalAudioSources);
+    assert.deepEqual(updatedContainer.audioSources, {
+      youtube: ['https://youtu.be/Y_I_NOHVwzI']
+    });
     assert.deepEqual(updatedContainer.rawGrammar, fixture.originalGrammar);
 
     const reread = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: fixture.songId });

@@ -1,45 +1,51 @@
-# 歌词语法 Sidecar 契约（Schema v3）
+# 歌词学习包语法契约（Schema v4）
 
-> 本文档是 `packages/core/src/lyrics-grammar.ts`、桌面端只读 reader 与外部离线 Sidecar 生成器之间关于 Schema v3 纯正文 Sidecar、对齐判定与前端呈现的单一设计口径（决策见 ADR-0051 / ADR-0073 / ADR-0078）。
+## 1. 适用范围
 
-## 1. 设计目标与硬边界
+本地音频的 `.suta` 同时提供 LRC 和语法分析。普通 `.lrc` 返回 `missing`。语法契约故障由 main/core 隔离，歌词和播放继续消费外层已校验的 LRC。决策见 [ADR-0084](../../../docs/adr/0084-suta-grammar-v4-compact-projection.md)。
 
-1. **纯正文、零时间轴、零文件名/songId 耦合**：磁盘 `.json`（`sakurauta.lyrics-grammar-analysis`，`schemaVersion: 3`）不包含 `timeMs`、`startTimeMs`、`endTimeMs`、`lrcFile`、`songId` 或 `lrcProjectionHash`；翻唱（Cover）或修改 LRC 时间轴后无需修改 Sidecar 文件，直接复用。
-2. **单一真相与只读读取**：主进程（`grammarSidecar.ts`）永远以只读方式打开 `.json` 与 `.lrc`，按 **ADR-0017 默认口径**（`parseLrcWithStats(text, songId)`，自动排除 timed `Title - Artist` 首行、署名行、空行与 untimed 标签）建立纯正文投影并计算 `contentHash`，通过 `anchorGrammarAnalysisToLrc` 在内存中注入播放时间轴（`HydratedGrammarAnalysisV3`）。桌面端不写回、不重投影 `.json`（废除 ADR-0069 决策 5）。
-3. **v3-only**：reader 与校验器仅接受 `schemaVersion: 3`；遇到 v1 或 v2 显式返回 `{ status: 'invalid', code: 'unsupported-schema-version' }`，引导使用外部离线迁移工具 `migrate_v2_to_v3.py` 或重新生成。
-4. **学习块顺序与 UI 对齐反馈**：`blocks` 始终按每块首行的 `sourceOrder` 升序排列（不按时间戳排序）；`GrammarAlignment` 收敛为 `'full' | 'partial'`（加上顶层 `'unmatched'`）；`'full'` 不展示任何对齐提示横幅，仅 `'partial'` 展示轻量提示。
+## 2. 接口
 
-## 2. 跨仓核心常量与公式（Python & TypeScript 必须逐字节一致）
+- `parseSutaContainer(rawText)` 校验容器，返回 LRC、`rawGrammar`、供播放使用的规范化 `audioSources` 及供写回使用的 `rawAudioSources`。
+- `validateGrammarAnalysisV4(value)` 校验持久化结构与引用。通过后将 `value` 传给 `anchorGrammarAnalysisToLrc({ analysis, projection })`。
+- `GET /api/lyric-grammar?songId=…` 返回 `GrammarSidecarResult`，renderer 只消费该结果。
+- 离线迁移入口为 `python -X utf8 <skill>/scripts/migrate_v3_to_v4.py <文件或目录> [--dry-run] [--backup-dir <目录>]`。
 
-| 常量/公式 | 值 / 计算规则 |
+## 3. 持久化与补水
+
+- 顶层固定顺序为 `schema` → `formatVersion` → 可选 `audioSources` → `lrc` → `grammar`。文件为 UTF-8 无 BOM，LF 结尾。LRC 每条四空格缩进，语法和音源各占紧凑单行。
+- `grammar` 仅接受 `schemaVersion: 4`。持久化的 `source` 含 `sourceLanguages`、`lineCount` 和 `contentHash`。正文在 `lrc`，片段只存 `{ lineId, start, end }`。每个片段范围为 Unicode 码点 `[start, end)`，跨行后续片段从 0 开始。
+- 行 ID 以 1 为起点，格式为 `l_001` 等。哈希输入由 `sakurauta-lrc-content-projection-v3`、行数、NFC 正文序列按 LF 连接。投影沿用 ADR-0017，排除元数据、空行、署名和同时间戳译文。
+- `HydratedGrammarAnalysisV4` 包含补水的行、片段 `text` 和段落起止时间。段落起止为成员行时间的最小值和最大值。精确重复按 NFC 比较，最短 8 个码点。
+- 保存时间轴使用 `serializeSutaBundle`。从 `rawAudioSources` 保留原始平台数组和字符串，从 `rawGrammar` 保留磁盘语法。
+
+## 4. 状态矩阵
+
+| 场景 | HTTP 结果 |
 | --- | --- |
-| `schema` | `'sakurauta.lyrics-grammar-analysis'` |
-| `schemaVersion` | `3` |
-| `projection` 版本前缀 | `'sakurauta-lrc-content-projection-v3'` |
-| `lineId`（`sakurauta-lyric-line-id-v3`） | 1-based 补零顺序 ID：`l_${String(sourceOrder + 1).padStart(3, '0')}`（`l_001`, `l_002`, ...） |
-| `fingerprint`（`sakurauta-lyric-text-fingerprint-v1`） | `'sha256:' + sha256("sakurauta-lyric-text-fingerprint-v1\n" + NFC(text))` |
-| `contentHash` | `'sha256:' + sha256("sakurauta-lrc-content-projection-v3\n" + N + "\n" + lines.map(NFC).join("\n"))` |
-| 最短精确重复长度 | `8` Unicode 码点（NFC 后跨行边界匹配，不模糊） |
+| 行数和哈希一致且片段有效 | `ready`，`alignment: 'full'`，`unmatchedLineCount: 0` |
+| v1、v2 或 v3 | `invalid/unsupported-schema-version` |
+| v4 结构错误或正文范围、语义引用错误 | `invalid/schema-invalid` 或 `invalid/reference-invalid` |
+| 正文行数或哈希不同 | `unmatched`，附 `expected` 和 `actual` |
+| 普通 LRC | `missing` |
+| 视频、非 LRC 或远程输入 | `unsupported` |
 
-## 3. 磁盘 Schema v3 vs 运行态补水（Hydrated）
+## 5. 常见输入
 
-- **磁盘结构（`GrammarAnalysisV3`）**：
-  - `source`: `{ sourceLanguages: string[], lineCount: number, contentHash: string }`
-  - `lines[i]`: `{ lineId: "l_001", sourceOrder: 0, text: string, fingerprint: string, role: "text", language: string, languageSpans?: GrammarLanguageSpan[] }`
-  - `blocks[i]`: `{ blockId: string, lineIds: string[], meaning: { parts }, register?, labels, confidence, notes? }`（禁止 `b_meta` 与时间戳）
-  - `repetitionGroups`、`meaningUnits`、`phrases`、`relations`、`grammarNotes`、`uncertainties`、`extensions: { learnerLanguage, ... }`
-- **内存运行态（`HydratedGrammarAnalysisV3`）**：
-  - 主进程 `anchorGrammarAnalysisToLrc` 完成两段式锚定后在内存中生成：
-    1. **O(N) 快路径**：当 `analysis.source.contentHash === projection.contentHash` 且逐行 `lineId`、`sourceOrder`、`NFC(text)` 与 `fingerprint` 全等时，直接按 `lineId` 注入每行 `timeMs` 与每块 `[startTimeMs, endTimeMs]`（取成员行 min/max），返回 `alignment: 'full'`。
-    2. **有序 LCS 兜底路径**：仅当正文增删或局部变化导致 `contentHash` 不同时运行；按 NFC 正文做保序 LCS，保留全部成员行及语义片段完整命中的块（按首行 `sourceOrder` 排序），0 块命中返回 `unmatched`；全行与全块命中返回 `'full'`，否则返回 `'partial'`。
+- 仅修改时间轴，新的时间进入内存结果。仅修改同时间戳的译文，正文哈希保持一致。
+- 修改正文或删去全部正文，合法的 v4 分析返回 `unmatched`。
+- 格式正确但实际越界的码点区间在锚定时返回 `reference-invalid`。
 
-## 4. IPC / HTTP 五态与渲染层契约
+## 6. 回归断言
 
-`GET /api/lyric-grammar?songId=...` 返回 `GrammarSidecarResult`：
-- `'ready'`: `{ status: 'ready', contentHash, alignment: 'full' | 'partial', matchedLineCount, totalLineCount, unmatchedLineCount, analysis: HydratedGrammarAnalysisV3 }`
-- `'missing'`: `{ status: 'missing', contentHash }`
-- `'unsupported'`: `{ status: 'unsupported', reason: 'video' | 'non-lrc' | 'remote' }`
-- `'invalid'`: `{ status: 'invalid', code, message }`
-- `'unmatched'`: `{ status: 'unmatched', expected, actual }`
+- `pnpm check:lyrics-grammar --generator-dir <skill>` 比对两端 Schema、行 ID、内容哈希、Unicode 切片和序列化字节。
+- 桌面时间轴测试覆盖补水后的新版时间、原始音源键和空数组保留、撤销恢复原始字节。
+- 生成器 `selftest.py` 覆盖旧版拒收、作者文本选择器、迁移预演、备份、异常跳过和重复执行。
 
-渲染层 `grammarPanel.ts` 仅读取 `@okashi/core` 导出的类型，不解析 LRC、不重算哈希，且所有文本均为纯文本（禁止 `v-html`）。
+## 7. 写入示例
+
+```ts
+serializeSutaBundle({ lrc: editedLrc, grammar: container.rawGrammar, audioSources: container.rawAudioSources });
+```
+
+把补水对象作为 `grammar` 写回会引入行、时间和片段原文，使持久化校验失败。用规范化音源对象写回会丢失已有空平台键。

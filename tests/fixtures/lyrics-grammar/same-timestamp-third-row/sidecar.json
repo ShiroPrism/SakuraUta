@@ -63,24 +63,6 @@
       }
     }
   ],
-  "lines": [
-    {
-      "fingerprint": "sha256:e1d155d14312ef85f6155081f3f076305f55063f6a07e41d08da62e9a31986c0",
-      "language": "ja",
-      "lineId": "l_001",
-      "role": "text",
-      "sourceOrder": 0,
-      "text": "君を想う"
-    },
-    {
-      "fingerprint": "sha256:7d057519558a3ca73a5a80654a7b0275881d835034466c77e8e40e26b3c4d00f",
-      "language": "ja",
-      "lineId": "l_002",
-      "role": "text",
-      "sourceOrder": 1,
-      "text": "夢を見る"
-    }
-  ],
   "meaningUnits": [
     {
       "confidence": 0.9,
@@ -94,8 +76,7 @@
             {
               "end": 4,
               "lineId": "l_001",
-              "start": 0,
-              "text": "君を想う"
+              "start": 0
             }
           ]
         }
@@ -114,8 +95,7 @@
             {
               "end": 4,
               "lineId": "l_002",
-              "start": 0,
-              "text": "夢を見る"
+              "start": 0
             }
           ]
         }
@@ -142,8 +122,7 @@
             {
               "end": 4,
               "lineId": "l_001",
-              "start": 0,
-              "text": "君を想う"
+              "start": 0
             }
           ]
         }
@@ -170,8 +149,7 @@
             {
               "end": 4,
               "lineId": "l_002",
-              "start": 0,
-              "text": "夢を見る"
+              "start": 0
             }
           ]
         }
@@ -184,7 +162,7 @@
   "relations": [],
   "repetitionGroups": [],
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "source": {
     "contentHash": "sha256:53705479f32cd51f79e972803c12432e534387a29e67cd62381d6a30c8fa5abc",
     "lineCount": 2,

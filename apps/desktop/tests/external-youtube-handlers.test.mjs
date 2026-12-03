@@ -183,7 +183,7 @@ test('fileResolver：多平台外链条目正确解析音源与缓存键', async
         youtube: ['https://youtu.be/dQw4w9WgXcQ']
       },
       lrc: ['[00:01.00]君の夢'],
-      grammar: { schemaVersion: 3 }
+      grammar: { schemaVersion: 4 }
     }),
     'utf8'
   );
@@ -309,7 +309,7 @@ test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，�
     serializeSutaBundle({
       audioSources: { youtube: ['Ci_zad39Uhw'] },
       lrc: ['[00:01.00]test'],
-      grammar: { schemaVersion: 3 }
+      grammar: { schemaVersion: 4 }
     }),
     'utf8'
   );

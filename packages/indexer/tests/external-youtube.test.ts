@@ -81,7 +81,7 @@ test('外链音源曲目：仅 .suta 支持网易云/YouTube/双源入库，独�
       serializeSutaBundle({
         audioSources: { youtube: ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=5'] },
         lrc: ['[00:01.00]君が笑う'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -90,7 +90,7 @@ test('外链音源曲目：仅 .suta 支持网易云/YouTube/双源入库，独�
       serializeSutaBundle({
         audioSources: { netease: ['https://music.163.com/#/song?id=2139365702'] },
         lrc: ['[00:01.00]星が降る'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -102,7 +102,7 @@ test('外链音源曲目：仅 .suta 支持网易云/YouTube/双源入库，独�
           youtube: ['https://youtu.be/9bZkp7q19f0']
         },
         lrc: ['[00:01.00]夜明け'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -114,7 +114,7 @@ test('外链音源曲目：仅 .suta 支持网易云/YouTube/双源入库，独�
           youtube: ['not-a-valid-url']
         },
         lrc: ['[00:01.00]無効'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -175,7 +175,7 @@ test('外链音源曲目：本地音频绝对优先，增删本地音频与修�
       serializeSutaBundle({
         audioSources: { youtube: ['dQw4w9WgXcQ'] },
         lrc: ['[00:02.00]光の中へ'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -212,7 +212,7 @@ test('外链音源曲目：本地音频绝对优先，增删本地音频与修�
           youtube: ['https://youtu.be/9bZkp7q19f0']
         },
         lrc: ['[00:02.00]光の中へ'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -249,7 +249,7 @@ test('外链音源曲目：歌词根分开配置时只扫描 lyricsDirs，且不
       serializeSutaBundle({
         audioSources: { youtube: ['dQw4w9WgXcQ'] },
         lrc: ['[00:01.00]無視'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );
@@ -258,7 +258,7 @@ test('外链音源曲目：歌词根分开配置时只扫描 lyricsDirs，且不
       serializeSutaBundle({
         audioSources: { netease: ['2139365702'] },
         lrc: ['[00:01.00]有効'],
-        grammar: { schemaVersion: 3 }
+        grammar: { schemaVersion: 4 }
       }),
       'utf8'
     );

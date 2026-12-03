@@ -41,6 +41,41 @@ test('parseSutaContainer 支持 BOM 与序列化往返，且不校验 grammar �
   assert.deepEqual(parsed.rawGrammar, { broken: true });
 });
 
+test('serializeSutaBundle 输出半紧凑、稳定键序与末尾 LF', () => {
+  const serialized = serializeSutaBundle({
+    audioSources: {
+      youtube: ['https://youtu.be/asSqfb7YP4Y'],
+      netease: ['https://music.163.com/song?id=28190728']
+    },
+    lrc: ['[00:01.00] テスト', '[00:02.00] 二行目'],
+    grammar: {
+      schema: SUTA_BUNDLE_SCHEMA,
+      schemaVersion: 4,
+      nested: { enabled: true, values: [1, 2] }
+    }
+  });
+
+  assert.equal(
+    serialized,
+    [
+      '{',
+      '  "schema": "sakurauta.lyric-study-bundle",',
+      '  "formatVersion": 1,',
+      '  "audioSources": {"youtube":["https://youtu.be/asSqfb7YP4Y"],"netease":["https://music.163.com/song?id=28190728"]},',
+      '  "lrc": [',
+      '    "[00:01.00] テスト",',
+      '    "[00:02.00] 二行目"',
+      '  ],',
+      '  "grammar": {"schema":"sakurauta.lyric-study-bundle","schemaVersion":4,"nested":{"enabled":true,"values":[1,2]}}',
+      '}',
+      ''
+    ].join('\n')
+  );
+  assert.equal(serialized.endsWith('\n'), true);
+  assert.equal(serialized.includes('\r'), false);
+  assert.equal(serialized.split('\n').filter((line) => line.includes('[00:')).length, 2);
+});
+
 test('parseSutaContainer 拒绝非法 JSON、不支持的版本、额外顶层键、缺失或非法 lrc', () => {
   const badJson = parseSutaContainer('{bad');
   assert.equal(badJson.ok, false);
@@ -102,13 +137,14 @@ test('parseSutaContainer 拒绝非法 JSON、不支持的版本、额外顶层�
   if (!blankLrc.ok) assert.equal(blankLrc.code, 'bundle-invalid');
 });
 
-test('audioSources 解析支持多平台前向兼容、空值归一化、往返与非法字段拒收', () => {
+test('audioSources 保留原始数组、归一化读者视图，仅省略真正空对象', () => {
+  const originalAudioSources = {
+    youtube: ['  https://youtu.be/Y_I_NOHVwzI  ', '  https://youtu.be/dQw4w9WgXcQ  '],
+    netease: ['  https://music.163.com/#/song?id=123456  '],
+    empty_platform: []
+  };
   const serialized = serializeSutaBundle({
-    audioSources: {
-      youtube: ['https://youtu.be/Y_I_NOHVwzI', 'https://youtu.be/dQw4w9WgXcQ'],
-      netease: ['https://music.163.com/#/song?id=123456'],
-      empty_platform: []
-    },
+    audioSources: originalAudioSources,
     lrc: ['[00:01.00] テスト'],
     grammar: { ok: true }
   });
@@ -119,8 +155,25 @@ test('audioSources 解析支持多平台前向兼容、空值归一化、往返�
       youtube: ['https://youtu.be/Y_I_NOHVwzI', 'https://youtu.be/dQw4w9WgXcQ'],
       netease: ['https://music.163.com/#/song?id=123456']
     });
+    assert.deepEqual(parsed.rawAudioSources, originalAudioSources);
     assert.equal(Object.keys(JSON.parse(serialized)).join(','), 'schema,formatVersion,audioSources,lrc,grammar');
+    assert.deepEqual(JSON.parse(serialized).audioSources, originalAudioSources);
+    assert.equal(
+      serializeSutaBundle({
+        audioSources: parsed.rawAudioSources,
+        lrc: parsed.lrcLines,
+        grammar: parsed.rawGrammar
+      }),
+      serialized
+    );
   }
+
+  const withoutAudioSources = serializeSutaBundle({
+    audioSources: {},
+    lrc: ['[00:01.00] テスト'],
+    grammar: {}
+  });
+  assert.equal(Object.hasOwn(JSON.parse(withoutAudioSources), 'audioSources'), false);
 
   const emptyObject = parseSutaContainer(
     JSON.stringify({
@@ -134,6 +187,7 @@ test('audioSources 解析支持多平台前向兼容、空值归一化、往返�
   assert.equal(emptyObject.ok, true);
   if (emptyObject.ok) {
     assert.equal(emptyObject.audioSources, undefined);
+    assert.equal(emptyObject.rawAudioSources, undefined);
   }
 
   const invalidKey = parseSutaContainer(

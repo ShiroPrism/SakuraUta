@@ -1013,9 +1013,6 @@ const zhCN = {
         description: '语法分析与当前歌词行无法对应，原歌词、译文与播放不受影响'
       }
     },
-    alignment: {
-      partial: '部分段落无法与当前歌词对齐，仅展示可匹配的段落'
-    },
     sharedSpan: {
       single: '与第 {ordinal} 段共用 {count} 行',
       multiple: '与其他 {blockCount} 段共用 {count} 行'

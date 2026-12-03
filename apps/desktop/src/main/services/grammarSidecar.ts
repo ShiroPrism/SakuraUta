@@ -12,7 +12,7 @@ import {
   isSutaBundlePath,
   isVideoSongId,
   parseSutaContainer,
-  validateGrammarAnalysisV3,
+  validateGrammarAnalysisV4,
   type GrammarSidecarResult
 } from '@okashi/core';
 import { parseLrcWithStats } from '@okashi/lyric-parser';
@@ -93,7 +93,7 @@ interface ReadGrammarSidecarOptions {
 }
 
 /**
- * 从本地 `.suta` 歌词学习包读取、校验并按正文锚定内嵌 Schema v3 语法分析（只读）。
+ * 从本地 `.suta` 歌词学习包读取、校验并按正文锚定内嵌 Schema v4 语法分析（只读）。
  *
  * ADR-0079 起独立 `.json` Sidecar 已退场：普通 `.lrc` 曲目直接返回 `missing`，不再查找旁侧 `.json`。
  */
@@ -161,23 +161,15 @@ export async function readGrammarSidecar(options: ReadGrammarSidecarOptions): Pr
   }
 
   const projection = await buildLrcContentProjection(parseLrcWithStats(container.lrcText, songId).lines);
-  if (projection.lineCount === 0) {
-    return { status: 'missing', contentHash: projection.contentHash };
-  }
-
   const rawGrammar = container.rawGrammar;
-  if (
-    typeof rawGrammar === 'object' &&
-    rawGrammar !== null &&
-    !Array.isArray(rawGrammar) &&
-    ((rawGrammar as Record<string, unknown>).schemaVersion === 1 ||
-      (rawGrammar as Record<string, unknown>).schemaVersion === 2)
-  ) {
+  const schemaResult = validateGrammarAnalysisV4(rawGrammar);
+  if (!schemaResult.ok && schemaResult.issue.keyword === 'unsupported-schema-version') {
     return grammarInvalid('unsupported-schema-version');
   }
-
-  const schemaResult = validateGrammarAnalysisV3(rawGrammar);
   if (!schemaResult.ok) {
+    if (projection.lineCount === 0) {
+      return { status: 'missing', contentHash: projection.contentHash };
+    }
     return grammarInvalid('schema-invalid');
   }
 

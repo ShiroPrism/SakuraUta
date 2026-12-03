@@ -57,13 +57,6 @@
     </div>
 
     <template v-else-if="presentation">
-      <p
-        v-if="alignmentMessage"
-        class="shrink-0 px-4 pt-2.5 pb-1 text-xs leading-5 text-[var(--ok-text-muted)]"
-        role="status"
-      >
-        {{ alignmentMessage }}
-      </p>
       <GrammarBlockListPanel
         v-show="view === 'overview'"
         ref="listPanel"
@@ -117,7 +110,6 @@ import {
   getGrammarBlockPreviewRange,
   getGrammarLinePreviewRange,
   grammarStatusMessage,
-  grammarAlignmentMessage,
   resolveGrammarDetailCurrentLineId,
   resolvePlaybackFollowedBlockId,
   resolveGrammarPanelState
@@ -159,9 +151,6 @@ const GRAMMAR_PREVIEW_PROBE_TIMEOUT_MS = 5_000;
 const panelState = computed(() => resolveGrammarPanelState(props.result, props.isLoading, props.error));
 const status = computed(() => props.result?.status ?? 'missing');
 const statusMessage = computed(() => grammarStatusMessage(status.value === 'ready' ? 'missing' : status.value));
-const alignmentMessage = computed(() =>
-  props.result?.status === 'ready' ? grammarAlignmentMessage(props.result.alignment) : null
-);
 const presentation = computed(() =>
   props.result?.status === 'ready'
     ? buildGrammarPanelPresentation(props.result.analysis, props.displayLines, props.activeLyricIndex)

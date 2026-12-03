@@ -102,6 +102,7 @@ export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRe
     if (!container.ok) {
       throw new LyricsTimelineServiceError('read-failed', '读取 .suta 歌词学习包失败', 500);
     }
+    const rawAudioSources = container.rawAudioSources;
     const lrcBuffer = Buffer.from(container.lrcLines.join('\n'), 'utf8');
     const editedLrcBuffer = applyLrcTimelineEdit(lrcBuffer, {
       globalDeltaMs: input.globalDeltaMs,
@@ -110,7 +111,7 @@ export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRe
     const editedLines = editedLrcBuffer.toString('utf8').split('\n');
     newBuffer = Buffer.from(
       serializeSutaBundle({
-        ...(container.audioSources ? { audioSources: container.audioSources } : {}),
+        ...(rawAudioSources ? { audioSources: rawAudioSources } : {}),
         lrc: editedLines,
         grammar: container.rawGrammar
       }),

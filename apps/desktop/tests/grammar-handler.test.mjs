@@ -28,13 +28,16 @@ test('五态全部 200 + 原样透传，handler 不重写业务结果', async ()
   const statuses = [
     {
       status: 'ready',
-      projectionHash: 'sha256:' + '1'.repeat(64),
-      alignment: 'exact',
+      contentHash: 'sha256:' + '1'.repeat(64),
+      alignment: 'full',
+      matchedLineCount: 1,
+      totalLineCount: 1,
+      unmatchedLineCount: 0,
       analysis: {}
     },
-    { status: 'missing', projectionHash: 'sha256:' + '2'.repeat(64) },
+    { status: 'missing', contentHash: 'sha256:' + '2'.repeat(64) },
     { status: 'unsupported', reason: 'video' },
-    { status: 'invalid', code: 'schema-invalid', message: '语法分析文件不符合 Schema v2' },
+    { status: 'invalid', code: 'schema-invalid', message: '语法分析文件不符合 Schema v4' },
     { status: 'unmatched', expected: 'sha256:' + '3'.repeat(64), actual: 'sha256:' + '4'.repeat(64) }
   ];
   for (const status of statuses) {
@@ -63,7 +66,7 @@ test('缺 songId → 400；非 GET → 405；非本端点 → false', async () =
   const wrongMethod = makeResponse();
   await handleLyricGrammarRequest(makeRequest({ method: 'POST' }), wrongMethod, async () => ({
     status: 'missing',
-    projectionHash: 'sha256:' + '0'.repeat(64)
+    contentHash: 'sha256:' + '0'.repeat(64)
   }));
   assert.equal(wrongMethod.statusCode, 405);
 

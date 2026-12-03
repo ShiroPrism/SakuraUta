@@ -26,7 +26,6 @@ import {
   findProgressSegmentAtTime,
   getGrammarBlockPreviewRange,
   getGrammarLinePreviewRange,
-  grammarAlignmentMessage,
   grammarBlockOverviewFacts,
   grammarRoleText,
   grammarSharedSpanCue,
@@ -63,7 +62,6 @@ function line(lineId, sourceOrder, timeMs, text) {
     sourceOrder,
     timeMs,
     text,
-    fingerprint: `sha256:${'0'.repeat(64)}`,
     role: 'text',
     language: 'ja'
   };
@@ -156,7 +154,7 @@ function normalizeFixtureAnalysis(legacy) {
   }));
   return {
     ...legacy,
-    schemaVersion: 2,
+    schemaVersion: 4,
     repetitionGroups: [],
     meaningUnits,
     blocks,
@@ -175,7 +173,7 @@ function analysisFixture(overrides = {}) {
   ];
   return normalizeFixtureAnalysis({
     schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 3,
+    schemaVersion: 4,
     source: {
       sourceLanguages: ['ja'],
       lineCount: 3,
@@ -343,7 +341,7 @@ test('ready projection：block 按首行 sourceOrder + 文档顺序，phrase 按
   );
 });
 
-test('v2 occurrence 投影：每块选自己的共享 occurrence，override 与组合 meaning 同步生效', () => {
+test('v4 occurrence 投影：每块选自己的共享 occurrence，override 与组合 meaning 同步生效', () => {
   const analysis = analysisFixture({
     lines: [
       line('l_shared_a', 0, 1000, '同じ文'),
@@ -864,9 +862,9 @@ test('repetition cue：第 4/8 段共享 8 行时显示对方段号，尾部 mea
   assert.equal(learningById.get('b_chorus3').block.block.meaning, '共同副歌意思，去迎接全新的清晨');
 });
 
-test('repetition v3 fixture：共享 occurrence 在全部重复块展开，尾部 meaning 独立合成', async () => {
+test('repetition v4 fixture：共享 occurrence 在全部重复块展开，尾部 meaning 独立合成', async () => {
   const raw = readJsonFixture('lyrics-grammar', 'repetition', 'sidecar.json');
-  assert.equal(raw.schemaVersion, 3);
+  assert.equal(raw.schemaVersion, 4);
   assert.ok(raw.repetitionGroups.length >= 2, 'fixture 必须包含真实重复组');
   assert.deepEqual(
     raw.repetitionGroups.map((group) => group.occurrences.length),
@@ -973,7 +971,7 @@ test('block source group：完整保留 block 内原文，不携带逐行译文/
   }
 });
 
-test('section ordering：v3 块按 startTimeMs 顺序分配段号与重叠标记', () => {
+test('section ordering：v4 补水块按 startTimeMs 顺序分配段号与重叠标记', () => {
   const analysis = analysisFixture({
     blocks: [
       block('b_late', ['l_line_two', 'l_line_three'], 2000, 3000, '后段'),
@@ -1499,9 +1497,6 @@ test('status：ready/missing/unsupported/invalid/unmatched 五态、入口与页
     shouldResetGrammarTab({ result: { status: 'unsupported', reason: 'video' }, isLoading: false, error: '' }),
     true
   );
-
-  assert.equal(grammarAlignmentMessage('full'), null);
-  assert.equal(grammarAlignmentMessage('partial'), '部分段落无法与当前歌词对齐，仅展示可匹配的段落');
 });
 
 test('HTML-looking strings：保留为文本值，所有新面板模板禁用 v-html / 自动外链', () => {
@@ -1576,6 +1571,13 @@ test('静态接线：总览与详情由 Sidecar 显式状态机连接，旧逐�
   assert.match(panelSource, /:follow-enabled="view === 'overview'"/);
   assert.match(panelSource, /listPanel\.value\?\.focusBlock\(returnBlockId\)/, '返回时必须把焦点还给原行');
   assert.doesNotMatch(panelSource, /GrammarStudyLineListPanel|GrammarStudyFocusPanel|buildGrammarStudyDetail/);
+  assert.doesNotMatch(
+    panelSource,
+    /alignmentMessage|grammar\.alignment/,
+    'Schema v4 ready 态不得保留旧 partial 提示链路'
+  );
+  assert.equal('alignment' in zhCN.grammar, false);
+  assert.equal('alignment' in en.grammar, false);
   assert.doesNotMatch(panelSource, /GRAMMAR STUDY|歌词语法学习|逐句精读/, 'ready 面不得有内部重复标题或旧文案');
   assert.doesNotMatch(panelSource, /metadataBlocks|歌曲信息/, 'v3 已移除歌曲信息元数据块遗留分支');
   assert.equal(
@@ -2347,7 +2349,7 @@ test('refresh 在保留现有结果的同时绕过缓存重验，disabled 时仍
   scope.stop();
 });
 
-test('progress segment markers：过滤界外点、相同起点去重、支持部分对齐与 6px 吸附命中', () => {
+test('progress segment markers：过滤界外点、相同起点去重与 6px 吸附命中', () => {
   const analysis = analysisFixture({
     lines: [
       line('l_0', 0, 0, '前奏句'),
@@ -2368,10 +2370,10 @@ test('progress segment markers：过滤界外点、相同起点去重、支持�
     grammarNotes: [],
     uncertainties: []
   });
-  const readyPartial = {
+  const ready = {
     status: 'ready',
     contentHash: analysis.source.contentHash,
-    alignment: 'partial',
+    alignment: 'full',
     matchedLineCount: 5,
     totalLineCount: 5,
     unmatchedLineCount: 0,
@@ -2388,7 +2390,7 @@ test('progress segment markers：过滤界外点、相同起点去重、支持�
   assert.deepEqual(buildProgressSegmentMarkers(null, sampleDisplay), []);
   assert.deepEqual(buildProgressSegmentMarkers({ status: 'missing', contentHash: 'x' }, sampleDisplay), []);
 
-  const markers = buildProgressSegmentMarkers(readyPartial, sampleDisplay);
+  const markers = buildProgressSegmentMarkers(ready, sampleDisplay);
   assert.deepEqual(
     markers.map((item) => [item.ordinal, item.blockId, item.startSec]),
     [

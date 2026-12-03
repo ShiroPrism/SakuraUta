@@ -67,40 +67,6 @@
       }
     }
   ],
-  "lines": [
-    {
-      "fingerprint": "sha256:dae84c24f232203e3b94c5e4003d00aba213e99e502d63f16b2215c116696644",
-      "language": "ja",
-      "lineId": "l_001",
-      "role": "text",
-      "sourceOrder": 0,
-      "text": "君がくれた"
-    },
-    {
-      "fingerprint": "sha256:5d719b27e9a9905177571d504990c78bc7aa7905be0897ebfca4d57f9e213f93",
-      "language": "ja",
-      "lineId": "l_002",
-      "role": "text",
-      "sourceOrder": 1,
-      "text": "小さな約束を"
-    },
-    {
-      "fingerprint": "sha256:4720420b4aee38e7311d7d079bd51846c89537ddf367d0c07c110347901d8473",
-      "language": "ja",
-      "lineId": "l_003",
-      "role": "text",
-      "sourceOrder": 2,
-      "text": "今でも覚えている"
-    },
-    {
-      "fingerprint": "sha256:dae84c24f232203e3b94c5e4003d00aba213e99e502d63f16b2215c116696644",
-      "language": "ja",
-      "lineId": "l_004",
-      "role": "text",
-      "sourceOrder": 3,
-      "text": "君がくれた"
-    }
-  ],
   "meaningUnits": [
     {
       "confidence": 0.94,
@@ -114,26 +80,22 @@
             {
               "end": 5,
               "lineId": "l_001",
-              "start": 0,
-              "text": "君がくれた"
+              "start": 0
             },
             {
               "end": 6,
               "lineId": "l_002",
-              "start": 0,
-              "text": "小さな約束を"
+              "start": 0
             },
             {
               "end": 8,
               "lineId": "l_003",
-              "start": 0,
-              "text": "今でも覚えている"
+              "start": 0
             },
             {
               "end": 5,
               "lineId": "l_004",
-              "start": 0,
-              "text": "君がくれた"
+              "start": 0
             }
           ]
         }
@@ -152,8 +114,7 @@
             {
               "end": 8,
               "lineId": "l_003",
-              "start": 0,
-              "text": "今でも覚えている"
+              "start": 0
             }
           ]
         }
@@ -181,14 +142,12 @@
             {
               "end": 5,
               "lineId": "l_001",
-              "start": 0,
-              "text": "君がくれた"
+              "start": 0
             },
             {
               "end": 5,
               "lineId": "l_002",
-              "start": 0,
-              "text": "小さな約束"
+              "start": 0
             }
           ]
         }
@@ -216,8 +175,7 @@
             {
               "end": 8,
               "lineId": "l_003",
-              "start": 0,
-              "text": "今でも覚えている"
+              "start": 0
             }
           ]
         },
@@ -228,8 +186,7 @@
             {
               "end": 8,
               "lineId": "l_003",
-              "start": 0,
-              "text": "今でも覚えている"
+              "start": 0
             }
           ]
         }
@@ -256,8 +213,7 @@
             {
               "end": 5,
               "lineId": "l_004",
-              "start": 0,
-              "text": "君がくれた"
+              "start": 0
             }
           ]
         }
@@ -285,7 +241,7 @@
   ],
   "repetitionGroups": [],
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "source": {
     "contentHash": "sha256:109b4f8b52dfaa958923e663c6741b4be8f00cdd88269e669768686676fdcea3",
     "lineCount": 4,

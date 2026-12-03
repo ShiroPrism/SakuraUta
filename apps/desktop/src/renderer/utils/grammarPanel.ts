@@ -1,16 +1,15 @@
 import type {
-  GrammarAlignment,
   GrammarLabel,
-  GrammarNoteV3,
+  GrammarNoteV4,
   GrammarPhraseKind,
-  GrammarPhraseOccurrence,
-  GrammarPhraseV3,
-  GrammarRelationV3,
+  GrammarRelationV4,
   GrammarSidecarResult,
-  GrammarSourceSegment,
-  GrammarUncertaintyV3,
-  HydratedGrammarAnalysisV3,
-  HydratedGrammarBlockV3
+  GrammarUncertaintyV4,
+  HydratedGrammarAnalysisV4,
+  HydratedGrammarBlockV4,
+  HydratedGrammarPhraseOccurrence,
+  HydratedGrammarPhraseV4,
+  HydratedGrammarSourceSegment
 } from '@okashi/core';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import { t } from '../i18n/index.js';
@@ -82,19 +81,19 @@ export interface GrammarBlockSharedSpan {
 }
 
 export interface GrammarRelationPresentation {
-  relation: GrammarRelationV3;
+  relation: GrammarRelationV4;
   labels: GrammarLabelPresentation[];
   fromSurface: string;
   toSurface: string;
   active: boolean;
 }
 
-export type GrammarPhrasePresentationData = Omit<GrammarPhraseV3, 'occurrences'> & {
+export type GrammarPhrasePresentationData = Omit<HydratedGrammarPhraseV4, 'occurrences'> & {
   occurrenceId: string;
-  sourceSegments: GrammarSourceSegment[];
+  sourceSegments: HydratedGrammarSourceSegment[];
 };
 
-export type GrammarBlockPresentationData = Omit<HydratedGrammarBlockV3, 'meaning'> & {
+export type GrammarBlockPresentationData = Omit<HydratedGrammarBlockV4, 'meaning'> & {
   meaning: string;
 };
 
@@ -103,8 +102,8 @@ export interface GrammarBlockPresentation {
   labels: GrammarLabelPresentation[];
   sourceLines: GrammarSourceLinePresentation[];
   phrases: GrammarPhrasePresentation[];
-  notes: GrammarNoteV3[];
-  uncertainties: GrammarUncertaintyV3[];
+  notes: GrammarNoteV4[];
+  uncertainties: GrammarUncertaintyV4[];
   relations: GrammarRelationPresentation[];
   repetition: GrammarBlockRepetitionSummary;
   active: boolean;
@@ -217,7 +216,7 @@ const PHRASE_KIND_KEYS: Record<GrammarPhraseKind, string> = {
   discourse: 'discourse'
 };
 
-const UNCERTAINTY_KIND_KEYS: Record<GrammarUncertaintyV3['kind'], string> = {
+const UNCERTAINTY_KIND_KEYS: Record<GrammarUncertaintyV4['kind'], string> = {
   ambiguity: 'ambiguity',
   translation: 'translation',
   syntax: 'syntax',
@@ -343,7 +342,7 @@ export function grammarPhraseKindLabel(kind: GrammarPhraseKind): string {
   return key ? t(`grammar.phraseKind.${key}`) : kind;
 }
 
-export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV3['kind']): string {
+export function grammarUncertaintyKindLabel(kind: GrammarUncertaintyV4['kind']): string {
   const key = UNCERTAINTY_KIND_KEYS[kind];
   return key ? t(`grammar.uncertaintyKind.${key}`) : kind;
 }
@@ -375,7 +374,7 @@ export function grammarRoleText(role: string | null | undefined): string | null 
 /**
  * 把短语 `surface` 与会话内的当前行映射成只读字符区间。
  *
- * Schema v2 保证 `surface` 与每个 occurrence 的 source segments NFC 相等；
+ * Schema v4 补水后保证 `surface` 与每个 occurrence 的 source segments NFC 相等；
  * 因此本函数不做跨行 substring 推断，只返回可安全高亮的整段文本。
  */
 export function buildSurfaceSegments(surface: string, active: boolean): GrammarSurfaceSegment[] {
@@ -383,7 +382,7 @@ export function buildSurfaceSegments(surface: string, active: boolean): GrammarS
 }
 
 function occurrenceSourceOrder(
-  occurrences: readonly GrammarPhraseOccurrence[],
+  occurrences: readonly HydratedGrammarPhraseOccurrence[],
   sourceOrderByLineId: ReadonlyMap<string, number>
 ): number {
   const orders = occurrences
@@ -398,9 +397,9 @@ function analysisKey(timeMs: number, text: string): string {
 }
 
 function buildAnalysisCandidatesByKey(
-  analysis: HydratedGrammarAnalysisV3
-): Map<string, HydratedGrammarAnalysisV3['lines']> {
-  const candidatesByKey = new Map<string, HydratedGrammarAnalysisV3['lines']>();
+  analysis: HydratedGrammarAnalysisV4
+): Map<string, HydratedGrammarAnalysisV4['lines']> {
+  const candidatesByKey = new Map<string, HydratedGrammarAnalysisV4['lines']>();
   for (const line of analysis.lines) {
     const key = analysisKey(line.timeMs, line.text);
     const candidates = candidatesByKey.get(key) ?? [];
@@ -428,7 +427,7 @@ function buildDisplayIndicesByKey(displayLines: readonly DisplayLyricLine[]): Ma
  * Ambiguous rows stay readable but never borrow another row's display facts.
  */
 function buildDisplayLineMatchByGrammarLineId(
-  analysis: HydratedGrammarAnalysisV3,
+  analysis: HydratedGrammarAnalysisV4,
   displayLines: readonly DisplayLyricLine[]
 ): Map<string, { displayLineIndex: number; time: number }> {
   const analysisCandidatesByKey = buildAnalysisCandidatesByKey(analysis);
@@ -453,7 +452,7 @@ function buildDisplayLineMatchByGrammarLineId(
 }
 
 function presentGrammarLine(
-  line: HydratedGrammarAnalysisV3['lines'][number],
+  line: HydratedGrammarAnalysisV4['lines'][number],
   match: { displayLineIndex: number; time: number } | undefined
 ): GrammarLinePresentation {
   return {
@@ -474,7 +473,7 @@ function presentGrammarLine(
  * analysis，renderer 不重算 hash、不重解析 LRC。
  */
 export function mapDisplayLinesToGrammarLines(
-  analysis: HydratedGrammarAnalysisV3,
+  analysis: HydratedGrammarAnalysisV4,
   displayLines: readonly DisplayLyricLine[]
 ): GrammarLinePresentation[] {
   const linesByTimeAndText = buildAnalysisCandidatesByKey(analysis);
@@ -506,7 +505,7 @@ export function mapDisplayLinesToGrammarLines(
  * `timeMs + 正文` 唯一命中的 sidecar 行；零条或多条都是 null，不做任何兜底猜测。
  */
 export function resolveActiveGrammarLineId(
-  analysis: HydratedGrammarAnalysisV3,
+  analysis: HydratedGrammarAnalysisV4,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): string | null {
@@ -520,7 +519,7 @@ export function resolveActiveGrammarLineId(
 }
 
 export function resolveActiveGrammarLineIds(
-  analysis: HydratedGrammarAnalysisV3,
+  analysis: HydratedGrammarAnalysisV4,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): string[] {
@@ -528,7 +527,7 @@ export function resolveActiveGrammarLineIds(
   return lineId ? [lineId] : [];
 }
 
-function effectiveMeaningUnitTextById(analysis: HydratedGrammarAnalysisV3): Map<string, string> {
+function effectiveMeaningUnitTextById(analysis: HydratedGrammarAnalysisV4): Map<string, string> {
   const result = new Map<string, string>();
   for (const unit of analysis.meaningUnits) {
     for (const occurrence of unit.occurrences) {
@@ -538,16 +537,16 @@ function effectiveMeaningUnitTextById(analysis: HydratedGrammarAnalysisV3): Map<
   return result;
 }
 
-function effectiveBlockMeaning(block: HydratedGrammarBlockV3, textByOccurrenceId: ReadonlyMap<string, string>): string {
+function effectiveBlockMeaning(block: HydratedGrammarBlockV4, textByOccurrenceId: ReadonlyMap<string, string>): string {
   return block.meaning.parts
     .map((part) => `${part.textBefore ?? ''}${textByOccurrenceId.get(part.meaningUnitOccurrenceId) ?? ''}`)
     .join('');
 }
 
 function pickPhraseOccurrence(
-  occurrences: readonly GrammarPhraseOccurrence[],
+  occurrences: readonly HydratedGrammarPhraseOccurrence[],
   activeLineIds: ReadonlySet<string>
-): GrammarPhraseOccurrence {
+): HydratedGrammarPhraseOccurrence {
   return (
     occurrences.find((occurrence) => occurrence.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))) ??
     occurrences[0]
@@ -555,8 +554,8 @@ function pickPhraseOccurrence(
 }
 
 function phraseOccurrenceData(
-  phrase: GrammarPhraseV3,
-  occurrence: GrammarPhraseOccurrence
+  phrase: HydratedGrammarPhraseV4,
+  occurrence: HydratedGrammarPhraseOccurrence
 ): GrammarPhrasePresentationData {
   const override = occurrence.semanticOverride;
   return {
@@ -576,9 +575,9 @@ function phraseOccurrenceData(
 }
 
 function scopeAppliesToBlock(
-  scope: GrammarNoteV3['scope'],
+  scope: GrammarNoteV4['scope'],
   blockId: string,
-  phraseById: ReadonlyMap<string, GrammarPhraseV3>
+  phraseById: ReadonlyMap<string, HydratedGrammarPhraseV4>
 ): boolean {
   if (!scope.blockIds.includes(blockId)) {
     return false;
@@ -600,7 +599,7 @@ function scopeAppliesToBlock(
  * No text matching, span derivation, or schema validation happens here.
  */
 function buildRepetitionSummaryByBlockId(
-  analysis: Pick<HydratedGrammarAnalysisV3, 'repetitionGroups'>,
+  analysis: Pick<HydratedGrammarAnalysisV4, 'repetitionGroups'>,
   sourceOrderByLineId: ReadonlyMap<string, number>,
   blockOrderByBlockId: ReadonlyMap<string, number>
 ): Map<string, GrammarBlockRepetitionSummary> {
@@ -653,7 +652,7 @@ function buildRepetitionSummaryByBlockId(
  * 一条播放行可以同时命中多个 block / phrase，全部保留（不"选一个"）。
  */
 export function buildGrammarPanelPresentation(
-  analysis: HydratedGrammarAnalysisV3,
+  analysis: HydratedGrammarAnalysisV4,
   displayLines: readonly DisplayLyricLine[],
   activeLyricIndex: number
 ): GrammarPanelPresentation {
@@ -682,7 +681,7 @@ export function buildGrammarPanelPresentation(
       )
   }));
 
-  const blockFirstSourceOrder = (block: HydratedGrammarBlockV3): number => {
+  const blockFirstSourceOrder = (block: HydratedGrammarBlockV4): number => {
     let minOrder = Number.MAX_SAFE_INTEGER;
     for (const lineId of block.lineIds) {
       const order = sourceOrderByLineId.get(lineId);
@@ -925,7 +924,7 @@ export function grammarBlockOverviewFacts(block: GrammarBlockPresentation): Gram
  * 只有当它比 `endTimeMs` 更晚时才放宽终点 —— 显式写了更长终点的块保持原样。
  */
 export function getGrammarBlockPreviewRange(
-  block: Pick<HydratedGrammarBlockV3, 'startTimeMs' | 'endTimeMs'>,
+  block: Pick<HydratedGrammarBlockV4, 'startTimeMs' | 'endTimeMs'>,
   context?: GrammarBlockPreviewContext
 ): GrammarBlockPreviewRange | null {
   const { startTimeMs, endTimeMs } = block;
@@ -962,7 +961,7 @@ export function getGrammarBlockPreviewRange(
  * 同时沿用 {@link getGrammarBlockPreviewRange} 的块合法性守卫（反向 / 无效区间禁用）。
  */
 export function getGrammarLinePreviewRange(
-  block: Pick<HydratedGrammarBlockV3, 'startTimeMs' | 'endTimeMs'>,
+  block: Pick<HydratedGrammarBlockV4, 'startTimeMs' | 'endTimeMs'>,
   sourceLines: readonly Pick<GrammarSourceLinePresentation, 'lineId' | 'time' | 'sourceOrder'>[],
   lineId: string,
   displayLines: readonly DisplayLyricLine[]
@@ -1153,15 +1152,6 @@ export function grammarStatusMessage(status: 'missing' | 'unsupported' | 'invali
         description: t('grammar.status.unmatched.description'),
         tone: 'warning'
       };
-  }
-}
-
-export function grammarAlignmentMessage(alignment: GrammarAlignment): string | null {
-  switch (alignment) {
-    case 'full':
-      return null;
-    case 'partial':
-      return t('grammar.alignment.partial');
   }
 }
 

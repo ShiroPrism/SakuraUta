@@ -66,24 +66,6 @@
       }
     }
   ],
-  "lines": [
-    {
-      "fingerprint": "sha256:e8e5e6d99ae2b698dfb53bc9f22abc458a92b87aa5b577b294fdfce56ee9cd13",
-      "language": "zh",
-      "lineId": "l_001",
-      "role": "text",
-      "sourceOrder": 0,
-      "text": "你说明天再见"
-    },
-    {
-      "fingerprint": "sha256:eeac7d7d5b5d55c62b69e9fd33b35a75e036856097140598749dd5783a683b5e",
-      "language": "zh",
-      "lineId": "l_002",
-      "role": "text",
-      "sourceOrder": 1,
-      "text": "我却还没回信"
-    }
-  ],
   "meaningUnits": [
     {
       "confidence": 0.9,
@@ -97,14 +79,12 @@
             {
               "end": 6,
               "lineId": "l_001",
-              "start": 0,
-              "text": "你说明天再见"
+              "start": 0
             },
             {
               "end": 6,
               "lineId": "l_002",
-              "start": 0,
-              "text": "我却还没回信"
+              "start": 0
             }
           ]
         }
@@ -123,8 +103,7 @@
             {
               "end": 6,
               "lineId": "l_002",
-              "start": 0,
-              "text": "我却还没回信"
+              "start": 0
             }
           ]
         }
@@ -152,8 +131,7 @@
             {
               "end": 6,
               "lineId": "l_001",
-              "start": 0,
-              "text": "你说明天再见"
+              "start": 0
             }
           ]
         }
@@ -181,8 +159,7 @@
             {
               "end": 6,
               "lineId": "l_002",
-              "start": 0,
-              "text": "我却还没回信"
+              "start": 0
             }
           ]
         },
@@ -193,8 +170,7 @@
             {
               "end": 6,
               "lineId": "l_002",
-              "start": 0,
-              "text": "我却还没回信"
+              "start": 0
             }
           ]
         }
@@ -222,7 +198,7 @@
   ],
   "repetitionGroups": [],
   "schema": "sakurauta.lyrics-grammar-analysis",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "source": {
     "contentHash": "sha256:a423a1b51340233cbc5393235ac28633900957c9a3fe304ada180b86bad0a9e9",
     "lineCount": 2,

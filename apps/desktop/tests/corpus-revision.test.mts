@@ -181,28 +181,28 @@ const jsonResponse = (data: unknown): Response =>
   // 场景 16/17：语法 sidecar 最小 ready 形状（含一行、一个 block），够 useGrammarSidecar 入缓存。
   if (url.includes('/api/lyric-grammar')) {
     grammarRequests += 1;
-    const songId = new URL(url).searchParams.get('songId') ?? '';
+    const contentHash = `sha256:${'1'.repeat(64)}`;
     return jsonResponse({
       status: 'ready',
-      projectionHash: 'projection',
-      alignment: 'exact',
+      contentHash,
+      alignment: 'full',
+      matchedLineCount: 1,
+      totalLineCount: 1,
+      unmatchedLineCount: 0,
       analysis: {
         schema: 'sakurauta.lyrics-grammar-analysis',
-        schemaVersion: 2,
+        schemaVersion: 4,
         source: {
-          lrcFile: `${songId}.lrc`,
-          songId,
           sourceLanguages: ['ja'],
           lineCount: 1,
-          lrcProjectionHash: 'projection'
+          contentHash
         },
         lines: [
           {
-            lineId: 'l_one',
+            lineId: 'l_001',
             sourceOrder: 0,
             timeMs: 12000,
             text: '歌を歌う',
-            fingerprint: `sha256:${'0'.repeat(64)}`,
             role: 'text',
             language: 'ja'
           }
@@ -218,7 +218,7 @@ const jsonResponse = (data: unknown): Response =>
               {
                 occurrenceId: 'muo_one',
                 blockId: 'b_one',
-                sourceSegments: [{ lineId: 'l_one', start: 0, end: 4, text: '歌を歌う' }]
+                sourceSegments: [{ lineId: 'l_001', start: 0, end: 4, text: '歌を歌う' }]
               }
             ]
           }
@@ -226,7 +226,7 @@ const jsonResponse = (data: unknown): Response =>
         blocks: [
           {
             blockId: 'b_one',
-            lineIds: ['l_one'],
+            lineIds: ['l_001'],
             startTimeMs: 12000,
             endTimeMs: 12000,
             meaning: { parts: [{ meaningUnitOccurrenceId: 'muo_one' }] },

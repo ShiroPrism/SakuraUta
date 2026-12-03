@@ -2,45 +2,51 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA,
+  LYRICS_GRAMMAR_ANALYSIS_SCHEMA,
+  LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION,
+  LYRICS_GRAMMAR_LINE_ID_VERSION,
+  LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS,
+  LYRICS_GRAMMAR_PROJECTION_VERSION,
   anchorGrammarAnalysisToLrc,
   buildLrcContentProjection,
   codePointLength,
   computeGrammarContentHash,
-  grammarLineFingerprint,
   grammarLineId,
   sliceByCodePoint,
-  validateGrammarAnalysisV3,
-  type GrammarAnalysisV3,
-  type GrammarBlockV3,
+  validateGrammarAnalysisV4,
+  type GrammarAnalysisV4,
+  type GrammarBlockV4,
+  type GrammarContentProjection,
   type GrammarSourceSegment
 } from '../src/index.js';
 
 type InputLine = { time: number; rawText: string };
 
 function segmentsForLines(
-  analysis: Pick<GrammarAnalysisV3, 'lines'>,
+  projection: GrammarContentProjection,
   lineIndexes: readonly number[]
 ): GrammarSourceSegment[] {
   return lineIndexes.map((index) => {
-    const line = analysis.lines[index];
+    const line = projection.lines[index];
     return {
       lineId: line.lineId,
       start: 0,
-      end: codePointLength(line.text),
-      text: line.text
+      end: codePointLength(line.text)
     };
   });
 }
 
 function attachMeaning(
-  analysis: GrammarAnalysisV3,
-  block: GrammarBlockV3,
+  analysis: GrammarAnalysisV4,
+  projection: GrammarContentProjection,
+  block: GrammarBlockV4,
   lineIndexes: readonly number[],
   text = '整段意思'
 ): void {
   const suffix = block.blockId.slice(2);
-  const unitId = `mu_${suffix}`;
-  const occurrenceId = `muo_${suffix}`;
+  const unitId = 'mu_' + suffix;
+  const occurrenceId = 'muo_' + suffix;
   analysis.meaningUnits.push({
     meaningUnitId: unitId,
     text,
@@ -50,7 +56,7 @@ function attachMeaning(
       {
         occurrenceId,
         blockId: block.blockId,
-        sourceSegments: segmentsForLines(analysis, lineIndexes)
+        sourceSegments: segmentsForLines(projection, lineIndexes)
       }
     ]
   });
@@ -58,18 +64,19 @@ function attachMeaning(
 }
 
 function attachSharedMeaning(
-  analysis: GrammarAnalysisV3,
+  analysis: GrammarAnalysisV4,
+  projection: GrammarContentProjection,
   unitId: string,
-  entries: Array<{ block: GrammarBlockV3; lineIndexes: readonly number[] }>,
+  entries: Array<{ block: GrammarBlockV4; lineIndexes: readonly number[] }>,
   text = '共享段落意思'
 ): void {
   const occurrences = entries.map(({ block, lineIndexes }) => {
-    const occurrenceId = `muo_${unitId}_${block.blockId.slice(2)}`;
+    const occurrenceId = 'muo_' + unitId + '_' + block.blockId.slice(2);
     block.meaning = { parts: [{ meaningUnitOccurrenceId: occurrenceId }] };
     return {
       occurrenceId,
       blockId: block.blockId,
-      sourceSegments: segmentsForLines(analysis, lineIndexes)
+      sourceSegments: segmentsForLines(projection, lineIndexes)
     };
   });
   analysis.meaningUnits.push({
@@ -82,44 +89,37 @@ function attachSharedMeaning(
 }
 
 function addBlock(
-  analysis: GrammarAnalysisV3,
+  analysis: GrammarAnalysisV4,
+  projection: GrammarContentProjection,
   blockId: string,
   lineIndexes: readonly number[],
-  options: { meaning?: string; labels?: GrammarBlockV3['labels'] } = {}
-): GrammarBlockV3 {
-  const block: GrammarBlockV3 = {
+  options: { meaning?: string; labels?: GrammarBlockV4['labels'] } = {}
+): GrammarBlockV4 {
+  const block: GrammarBlockV4 = {
     blockId,
-    lineIds: lineIndexes.map((index) => analysis.lines[index].lineId),
+    lineIds: lineIndexes.map((index) => projection.lines[index].lineId),
     meaning: { parts: [] },
     labels: options.labels ?? [],
     confidence: 0.9
   };
   analysis.blocks.push(block);
-  attachMeaning(analysis, block, lineIndexes, options.meaning);
+  attachMeaning(analysis, projection, block, lineIndexes, options.meaning);
   return block;
 }
 
 async function makeAnalysis(
   lines: InputLine[],
-  extra?: (analysis: GrammarAnalysisV3) => void
-): Promise<GrammarAnalysisV3> {
+  extra?: (analysis: GrammarAnalysisV4, projection: GrammarContentProjection) => void
+): Promise<{ analysis: GrammarAnalysisV4; projection: GrammarContentProjection }> {
   const projection = await buildLrcContentProjection(lines);
-  const analysis: GrammarAnalysisV3 = {
-    schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 3,
+  const analysis: GrammarAnalysisV4 = {
+    schema: LYRICS_GRAMMAR_ANALYSIS_SCHEMA,
+    schemaVersion: LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION,
     source: {
       sourceLanguages: ['ja'],
       lineCount: projection.lineCount,
       contentHash: projection.contentHash
     },
-    lines: projection.lines.map((line) => ({
-      lineId: line.lineId,
-      sourceOrder: line.sourceOrder,
-      text: line.text,
-      fingerprint: line.fingerprint,
-      role: 'text',
-      language: 'ja'
-    })),
     repetitionGroups: [],
     meaningUnits: [],
     blocks: [],
@@ -131,58 +131,59 @@ async function makeAnalysis(
   };
   addBlock(
     analysis,
+    projection,
     'b_all',
-    analysis.lines.map((_, index) => index)
+    projection.lines.map((_, index) => index)
   );
-  extra?.(analysis);
-  return analysis;
+  extra?.(analysis, projection);
+  return { analysis, projection };
 }
 
-function validateReady(analysis: GrammarAnalysisV3): void {
-  const result = validateGrammarAnalysisV3(analysis);
-  assert.deepEqual(result.ok, true, result.ok ? undefined : JSON.stringify(result.issue));
+function validateReady(analysis: GrammarAnalysisV4): void {
+  const result = validateGrammarAnalysisV4(analysis);
+  assert.equal(result.ok, true, result.ok ? undefined : JSON.stringify(result.issue));
 }
 
-function validateKeyword(analysis: GrammarAnalysisV3, keyword: string): void {
-  const result = validateGrammarAnalysisV3(analysis);
+function validateKeyword(analysis: unknown, keyword: string): void {
+  const result = validateGrammarAnalysisV4(analysis);
   assert.equal(result.ok, false);
   if (!result.ok) {
     assert.equal(result.issue.keyword, keyword, JSON.stringify(result.issue));
   }
 }
 
-async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh'): Promise<GrammarAnalysisV3> {
+async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh') {
   return makeAnalysis(
     [
       { time: 1, rawText: firstText },
       { time: 2, rawText: 'middle!!' },
       { time: 3, rawText: lastText }
     ],
-    (analysis) => {
+    (analysis, projection) => {
       analysis.meaningUnits = [];
       analysis.blocks = [];
-      addBlock(analysis, 'b_first', [0]);
-      addBlock(analysis, 'b_middle', [1]);
-      addBlock(analysis, 'b_last', [2]);
+      const first = addBlock(analysis, projection, 'b_first', [0]);
+      const middle = addBlock(analysis, projection, 'b_middle', [1]);
+      const last = addBlock(analysis, projection, 'b_last', [2]);
       analysis.meaningUnits = [];
-      attachSharedMeaning(analysis, 'mu_shared', [
-        { block: analysis.blocks[0], lineIndexes: [0] },
-        { block: analysis.blocks[2], lineIndexes: [2] }
+      attachSharedMeaning(analysis, projection, 'mu_shared', [
+        { block: first, lineIndexes: [0] },
+        { block: last, lineIndexes: [2] }
       ]);
-      attachMeaning(analysis, analysis.blocks[1], [1]);
+      attachMeaning(analysis, projection, middle, [1]);
       analysis.repetitionGroups = [
         {
           repetitionId: 'rep_shared',
           occurrences: [
             {
               occurrenceId: 'repo_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(analysis, [0])
+              blockId: first.blockId,
+              sourceSegments: segmentsForLines(projection, [0])
             },
             {
               occurrenceId: 'repo_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(analysis, [2])
+              blockId: last.blockId,
+              sourceSegments: segmentsForLines(projection, [2])
             }
           ]
         }
@@ -191,7 +192,7 @@ async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh')
         {
           phraseId: 'p_shared',
           kind: 'phrase',
-          surface: 'abcdefgh',
+          surface: firstText,
           role: 'theme',
           labels: [],
           explanation: '共享短语',
@@ -199,13 +200,13 @@ async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh')
           occurrences: [
             {
               occurrenceId: 'po_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(analysis, [0])
+              blockId: first.blockId,
+              sourceSegments: segmentsForLines(projection, [0])
             },
             {
               occurrenceId: 'po_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(analysis, [2])
+              blockId: last.blockId,
+              sourceSegments: segmentsForLines(projection, [2])
             }
           ]
         }
@@ -214,77 +215,245 @@ async function makeSharedAnalysis(firstText = 'abcdefgh', lastText = 'abcdefgh')
   );
 }
 
-test('lineId / fingerprint：1-based 顺序行 ID，NFC 只进入 fingerprint', async () => {
-  assert.equal(grammarLineId(0), 'l_001');
-  assert.equal(grammarLineId(1), 'l_002');
-  assert.equal(grammarLineId(999), 'l_1000');
+test('Schema v4 export differs from v3 only by the planned outward shape', () => {
+  assert.equal(LYRICS_GRAMMAR_ANALYSIS_SCHEMA_VERSION, 4);
+  assert.equal(LYRICS_GRAMMAR_PROJECTION_VERSION, 'sakurauta-lrc-content-projection-v3');
+  assert.equal(LYRICS_GRAMMAR_LINE_ID_VERSION, 'sakurauta-lyric-line-id-v3');
+  assert.equal(LYRICS_GRAMMAR_MIN_REPETITION_CODE_POINTS, 8);
 
-  const nfc = await grammarLineFingerprint('café');
-  const nfd = await grammarLineFingerprint('cafe\u0301');
-  assert.equal(nfc, nfd);
+  const schema = LYRICS_GRAMMAR_ANALYSIS_JSON_SCHEMA as {
+    $id: string;
+    title: string;
+    required: string[];
+    properties: Record<string, unknown>;
+    $defs: Record<string, { required?: string[]; properties?: Record<string, unknown> }>;
+  };
+  assert.equal(schema.$id, 'https://sakurauta.app/schemas/lyrics-grammar-sidecar/v4.json');
+  assert.equal(schema.title, 'Lyrics Grammar Analysis Sidecar v4');
+  assert.deepEqual(Object.keys(schema.properties), [
+    'schema',
+    'schemaVersion',
+    'source',
+    'repetitionGroups',
+    'meaningUnits',
+    'blocks',
+    'phrases',
+    'relations',
+    'grammarNotes',
+    'uncertainties',
+    'extensions'
+  ]);
+  assert.deepEqual(schema.required, Object.keys(schema.properties));
+  assert.equal('line' in schema.$defs, false);
+  assert.equal('languageSpan' in schema.$defs, false);
+  assert.deepEqual(schema.$defs.segment.required, ['lineId', 'start', 'end']);
+  assert.deepEqual(Object.keys(schema.$defs.segment.properties ?? {}), ['lineId', 'start', 'end']);
 });
 
-test('投影：只要第 1 条正文；译文与时间戳变更不改变 contentHash', async () => {
-  const source = [
-    { time: 1.0, rawText: '君を想う' },
-    { time: 1.0, rawText: 'I miss you' },
-    { time: 1.0004, rawText: '第三行也是译文' },
-    { time: 2.0, rawText: '次の行' }
-  ];
-  const coverChangedTimingAndTranslation = [
-    { time: 11.0, rawText: '君を想う' },
-    { time: 11.0, rawText: 'updated translation' },
-    { time: 11.0004, rawText: 'translation 3' },
-    { time: 22.0, rawText: '次の行' }
-  ];
+test('lineId, contentHash and projection remain v3-compatible while fingerprints are gone', async () => {
+  assert.equal(grammarLineId(0), 'l_001');
+  assert.equal(grammarLineId(9), 'l_010');
+  assert.equal(grammarLineId(999), 'l_1000');
 
+  const source = [
+    { time: 1, rawText: '君を想う' },
+    { time: 1, rawText: 'I miss you' },
+    { time: 1.0004, rawText: '第三行也是译文' },
+    { time: 2, rawText: '次の行' }
+  ];
+  const shifted = [
+    { time: 11, rawText: '君を想う' },
+    { time: 11, rawText: 'updated translation' },
+    { time: 11.0004, rawText: 'translation 3' },
+    { time: 22, rawText: '次の行' }
+  ];
   const first = await buildLrcContentProjection(source);
-  const second = await buildLrcContentProjection(coverChangedTimingAndTranslation);
+  const second = await buildLrcContentProjection(shifted);
 
   assert.equal(first.lineCount, 2);
   assert.deepEqual(
     first.lines.map((line) => line.text),
     ['君を想う', '次の行']
   );
+  assert.equal('fingerprint' in first.lines[0], false);
   assert.equal(first.contentHash, second.contentHash);
   assert.equal(await computeGrammarContentHash(['君を想う', '次の行']), first.contentHash);
 });
 
-test('Schema v3：合法对象通过；v1 与 v2 返回 unsupported-schema-version', async () => {
-  const valid = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
-  assert.equal(validateGrammarAnalysisV3(valid).ok, true);
+test('v4 accepts canonical disk shape and rejects v1/v2/v3 plus removed fields', async () => {
+  const { analysis } = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
+  validateReady(analysis);
 
-  for (const legacyVersion of [1, 2]) {
-    const legacy = { ...structuredClone(valid), schemaVersion: legacyVersion };
-    const result = validateGrammarAnalysisV3(legacy);
-    assert.equal(result.ok, false);
-    if (!result.ok) {
-      assert.equal(result.issue.keyword, 'unsupported-schema-version');
-    }
+  for (const legacyVersion of [1, 2, 3]) {
+    validateKeyword({ ...structuredClone(analysis), schemaVersion: legacyVersion }, 'unsupported-schema-version');
   }
+
+  validateKeyword({ ...structuredClone(analysis), lines: [] }, 'additionalProperties');
+
+  const withSegmentText = structuredClone(analysis) as GrammarAnalysisV4 & {
+    meaningUnits: Array<{
+      occurrences: Array<{ sourceSegments: Array<GrammarSourceSegment & { text?: string }> }>;
+    }>;
+  };
+  withSegmentText.meaningUnits[0].occurrences[0].sourceSegments[0].text = '君を想う';
+  validateKeyword(withSegmentText, 'additionalProperties');
 });
 
-test('内容守卫：HTML、路径、重复 ID、learner language 与过深内容被拒绝', async () => {
-  const base = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
+test('pure structure validates canonical block order and collective line coverage', async () => {
+  const { analysis } = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+  validateReady(analysis);
 
-  const withHtml = structuredClone(base);
+  const nonCanonical = structuredClone(analysis);
+  nonCanonical.blocks[0].lineIds[0] = 'l_0001';
+  validateKeyword(nonCanonical, 'unresolved-line');
+
+  const uncovered = structuredClone(analysis);
+  uncovered.blocks[0].lineIds.pop();
+  validateKeyword(uncovered, 'uncovered-source-line');
+
+  const descending = structuredClone(analysis);
+  descending.blocks[0].lineIds = [grammarLineId(1), grammarLineId(0)];
+  validateKeyword(descending, 'non-monotonic-block');
+
+  const overlapping = await makeAnalysis(
+    [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目' }
+    ],
+    (value, projection) => {
+      value.meaningUnits = [];
+      value.blocks = [];
+      addBlock(value, projection, 'b_first', [0, 1]);
+      addBlock(value, projection, 'b_overlap', [1]);
+    }
+  );
+  validateReady(overlapping.analysis);
+});
+
+test('pure structure validates segment membership, cross-line continuity and positive integer spans', async () => {
+  const { analysis } = await makeAnalysis(
+    [
+      { time: 1, rawText: 'abcdefgh' },
+      { time: 2, rawText: 'ijklmnop' },
+      { time: 3, rawText: 'qrstuvwx' }
+    ],
+    (value, projection) => {
+      value.phrases = [
+        {
+          phraseId: 'p_segments',
+          kind: 'phrase',
+          surface: 'abcdefgh',
+          role: 'phrase',
+          labels: [],
+          explanation: '测试片段',
+          confidence: 0.8,
+          occurrences: [
+            {
+              occurrenceId: 'po_segments',
+              blockId: 'b_all',
+              sourceSegments: [
+                { lineId: projection.lines[0].lineId, start: 0, end: 8 },
+                { lineId: projection.lines[2].lineId, start: 0, end: 8 }
+              ]
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateKeyword(analysis, 'source-segments-not-contiguous');
+
+  const { analysis: membership } = await makeAnalysis(
+    [
+      { time: 1, rawText: 'abcdefgh' },
+      { time: 2, rawText: 'ijklmnop' }
+    ],
+    (value, projection) => {
+      value.meaningUnits = [];
+      value.blocks = [];
+      addBlock(value, projection, 'b_first', [0]);
+      addBlock(value, projection, 'b_second', [1]);
+      value.phrases = [
+        {
+          phraseId: 'p_membership',
+          kind: 'phrase',
+          surface: 'ijklmnop',
+          role: 'phrase',
+          labels: [],
+          explanation: '测试片段',
+          confidence: 0.8,
+          occurrences: [
+            {
+              occurrenceId: 'po_membership',
+              blockId: 'b_first',
+              sourceSegments: [{ lineId: projection.lines[1].lineId, start: 0, end: 8 }]
+            }
+          ]
+        }
+      ];
+    }
+  );
+  validateKeyword(membership, 'occurrence-block-mismatch');
+
+  const { analysis: invalidSpan } = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
+  invalidSpan.meaningUnits[0].occurrences[0].sourceSegments[0].end = 1;
+  invalidSpan.meaningUnits[0].occurrences[0].sourceSegments[0].start = 1;
+  validateKeyword(invalidSpan, 'invalid-codepoint-span');
+
+  const { analysis: crossLineStart } = await makeAnalysis([
+    { time: 1, rawText: 'abcdefgh' },
+    { time: 2, rawText: 'ijklmnop' }
+  ]);
+  crossLineStart.meaningUnits[0].occurrences[0].sourceSegments[1].start = 1;
+  validateKeyword(crossLineStart, 'source-segments-not-contiguous');
+
+  const { analysis: stillStructural } = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
+  stillStructural.meaningUnits[0].occurrences[0].sourceSegments[0].end = 99;
+  validateReady(stillStructural);
+});
+
+test('content guards, duplicate IDs, learner language and nesting depth fail in pure structure', async () => {
+  const { analysis } = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
+
+  const withHtml = structuredClone(analysis);
   withHtml.meaningUnits[0].text = '<strong>不许</strong>';
   validateKeyword(withHtml, 'html');
 
-  const withPath = structuredClone(base);
+  const withPath = structuredClone(analysis);
   withPath.extensions.sourcePath = 'F:/music/song.lrc';
   validateKeyword(withPath, 'absolute-path');
 
-  const duplicateId = structuredClone(base);
-  duplicateId.blocks[0].blockId = duplicateId.lines[0].lineId;
+  const duplicateId = structuredClone(analysis);
+  duplicateId.meaningUnits[0].meaningUnitId =
+    duplicateId.phrases[0]?.phraseId ?? duplicateId.meaningUnits[0].meaningUnitId;
+  duplicateId.phrases = [
+    {
+      phraseId: duplicateId.meaningUnits[0].meaningUnitId,
+      kind: 'phrase',
+      surface: '君を想う',
+      role: 'phrase',
+      labels: [],
+      explanation: '重复 ID',
+      confidence: 0.8,
+      occurrences: [
+        {
+          occurrenceId: 'po_duplicate',
+          blockId: 'b_all',
+          sourceSegments: segmentsForLines(await buildLrcContentProjection([{ time: 1, rawText: '君を想う' }]), [0])
+        }
+      ]
+    }
+  ];
   validateKeyword(duplicateId, 'duplicate-id');
 
-  const missingLanguage = structuredClone(base) as unknown as Record<string, unknown>;
+  const missingLanguage = structuredClone(analysis) as unknown as Record<string, unknown>;
   missingLanguage.extensions = {};
-  const missingResult = validateGrammarAnalysisV3(missingLanguage);
-  assert.equal(missingResult.ok, false);
+  assert.equal(validateGrammarAnalysisV4(missingLanguage).ok, false);
 
-  const englishOnly = structuredClone(base);
+  const englishOnly = structuredClone(analysis);
   englishOnly.meaningUnits[0].text = 'This explanation is written only in English.';
   validateKeyword(englishOnly, 'learner-text-not-in-target-language');
 
@@ -292,7 +461,7 @@ test('内容守卫：HTML、路径、重复 ID、learner language 与过深内�
   englishLearner.extensions.learnerLanguage = 'en';
   validateReady(englishLearner);
 
-  const deeplyNested = structuredClone(base);
+  const deeplyNested = structuredClone(analysis);
   let nested: unknown = 'leaf';
   for (let depth = 0; depth < 200; depth += 1) {
     nested = [nested];
@@ -301,183 +470,23 @@ test('内容守卫：HTML、路径、重复 ID、learner language 与过深内�
   validateKeyword(deeplyNested, 'content-nesting-too-deep');
 });
 
-test('repetition：相等、最少 8 code point、连续跨行、一块一 occurrence 都校验', async () => {
+test('repetition blocks, override rules, relations, notes and scopes stay in pure structure', async () => {
   const valid = await makeSharedAnalysis();
-  validateReady(valid);
+  validateReady(valid.analysis);
 
-  const mismatch = await makeSharedAnalysis('abcdefgh', 'abcdefgi');
-  validateKeyword(mismatch, 'repetition-text-mismatch');
+  const metadata = structuredClone(valid.analysis);
+  metadata.blocks[0].labels = [{ namespace: 'discourse', key: 'metadata' }];
+  validateKeyword(metadata, 'metadata-repetition-block');
 
-  const short = await makeSharedAnalysis('abcdefg', 'abcdefg');
-  validateKeyword(short, 'repetition-too-short');
-
-  const duplicateBlock = structuredClone(valid);
+  const duplicateBlock = structuredClone(valid.analysis);
   duplicateBlock.repetitionGroups[0].occurrences.push({
     occurrenceId: 'repo_duplicate',
     blockId: 'b_first',
-    sourceSegments: segmentsForLines(duplicateBlock, [0])
+    sourceSegments: structuredClone(duplicateBlock.repetitionGroups[0].occurrences[0].sourceSegments)
   });
   validateKeyword(duplicateBlock, 'repetition-duplicate-block');
 
-  const nonContiguous = await makeAnalysis([
-    { time: 1, rawText: 'abcdefgh' },
-    { time: 2, rawText: 'ijklmnop' }
-  ]);
-  nonContiguous.blocks.push({
-    blockId: 'b_placeholder',
-    lineIds: [nonContiguous.lines[0].lineId],
-    meaning: { parts: [] },
-    labels: [],
-    confidence: 0.5
-  });
-  attachMeaning(nonContiguous, nonContiguous.blocks.at(-1)!, [0]);
-  nonContiguous.repetitionGroups = [
-    {
-      repetitionId: 'rep_cross',
-      occurrences: [
-        {
-          occurrenceId: 'repo_a',
-          blockId: 'b_all',
-          sourceSegments: [
-            { lineId: nonContiguous.lines[0].lineId, start: 0, end: 7, text: 'abcdefg' },
-            { lineId: nonContiguous.lines[1].lineId, start: 0, end: 8, text: 'ijklmnop' }
-          ]
-        },
-        {
-          occurrenceId: 'repo_b',
-          blockId: 'b_placeholder',
-          sourceSegments: [{ lineId: nonContiguous.lines[0].lineId, start: 0, end: 8, text: 'abcdefgh' }]
-        }
-      ]
-    }
-  ];
-  validateKeyword(nonContiguous, 'source-segments-not-contiguous');
-});
-
-test('shared occurrence：缺成员 / 偏移不一致分别返回 incomplete / mismatch', async () => {
-  const missing = await makeSharedAnalysis();
-  missing.phrases[0].occurrences.pop();
-  validateKeyword(missing, 'shared-occurrence-incomplete');
-
-  const mismatch = await makeAnalysis(
-    [
-      { time: 1, rawText: 'abcdefghabcdefgh' },
-      { time: 2, rawText: 'middle!!' },
-      { time: 3, rawText: 'abcdefghabcdefgh' }
-    ],
-    (analysis) => {
-      analysis.meaningUnits = [];
-      analysis.blocks = [];
-      addBlock(analysis, 'b_first', [0]);
-      addBlock(analysis, 'b_middle', [1]);
-      addBlock(analysis, 'b_last', [2]);
-      analysis.meaningUnits = [];
-      attachSharedMeaning(analysis, 'mu_shared', [
-        { block: analysis.blocks[0], lineIndexes: [0] },
-        { block: analysis.blocks[2], lineIndexes: [2] }
-      ]);
-      attachMeaning(analysis, analysis.blocks[1], [1]);
-      analysis.repetitionGroups = [
-        {
-          repetitionId: 'rep_shared',
-          occurrences: [
-            {
-              occurrenceId: 'repo_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(analysis, [0])
-            },
-            {
-              occurrenceId: 'repo_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(analysis, [2])
-            }
-          ]
-        }
-      ];
-      analysis.phrases = [
-        {
-          phraseId: 'p_shared',
-          kind: 'phrase',
-          surface: 'abcdefgh',
-          role: 'theme',
-          labels: [],
-          explanation: '共享短语',
-          confidence: 0.9,
-          occurrences: [
-            {
-              occurrenceId: 'po_first',
-              blockId: 'b_first',
-              sourceSegments: [{ lineId: analysis.lines[0].lineId, start: 0, end: 8, text: 'abcdefgh' }]
-            },
-            {
-              occurrenceId: 'po_last',
-              blockId: 'b_last',
-              sourceSegments: [{ lineId: analysis.lines[2].lineId, start: 8, end: 16, text: 'abcdefgh' }]
-            }
-          ]
-        }
-      ];
-    }
-  );
-  validateKeyword(mismatch, 'shared-occurrence-mismatch');
-});
-
-test('meaning：parts 必须覆盖 block 的每一行', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '君を想う' },
-    { time: 2, rawText: '夢を見る' }
-  ]);
-  analysis.meaningUnits[0].occurrences[0].sourceSegments = analysis.meaningUnits[0].occurrences[0].sourceSegments.slice(
-    0,
-    1
-  );
-  validateKeyword(analysis, 'meaning-coverage-gap');
-});
-
-test('meaning parts：必须按 source order 且不得重叠；metadata 不得进入 repetition', async () => {
-  const overlap = await makeAnalysis([
-    { time: 1, rawText: '君を想う' },
-    { time: 2, rawText: '夢を見る' }
-  ]);
-  overlap.meaningUnits = [
-    {
-      meaningUnitId: 'mu_first',
-      text: '第一句意思',
-      labels: [],
-      confidence: 0.9,
-      occurrences: [
-        {
-          occurrenceId: 'muo_first',
-          blockId: 'b_all',
-          sourceSegments: segmentsForLines(overlap, [0])
-        }
-      ]
-    },
-    {
-      meaningUnitId: 'mu_both',
-      text: '整段意思',
-      labels: [],
-      confidence: 0.9,
-      occurrences: [
-        {
-          occurrenceId: 'muo_both',
-          blockId: 'b_all',
-          sourceSegments: segmentsForLines(overlap, [0, 1])
-        }
-      ]
-    }
-  ];
-  overlap.blocks[0].meaning.parts = [{ meaningUnitOccurrenceId: 'muo_first' }, { meaningUnitOccurrenceId: 'muo_both' }];
-  validateKeyword(overlap, 'meaning-part-overlap');
-
-  const metadata = await makeSharedAnalysis();
-  metadata.blocks[0].labels = [{ namespace: 'discourse', key: 'metadata' }];
-  validateKeyword(metadata, 'metadata-repetition-block');
-});
-
-test('scope：多 block canonical note 合法；悬空 block / occurrence 缺口 invalid', async () => {
-  const valid = await makeSharedAnalysis();
-  valid.grammarNotes.push({
+  valid.analysis.grammarNotes.push({
     noteId: 'g_shared',
     scope: {
       blockIds: ['b_first', 'b_last'],
@@ -488,7 +497,7 @@ test('scope：多 block canonical note 合法；悬空 block / occurrence 缺口
     labels: [],
     confidence: 0.8
   });
-  valid.uncertainties.push({
+  valid.analysis.uncertainties.push({
     uncertaintyId: 'u_shared',
     scope: {
       blockIds: ['b_first', 'b_last'],
@@ -500,53 +509,134 @@ test('scope：多 block canonical note 合法；悬空 block / occurrence 缺口
     alternatives: ['语气相同', '末次语气更确认'],
     confidence: 0.6
   });
-  validateReady(valid);
-
-  const dangling = structuredClone(valid);
-  dangling.grammarNotes[0].scope.blockIds = ['b_missing'];
-  validateKeyword(dangling, 'unresolved-block');
-
-  const gap = structuredClone(valid);
-  gap.grammarNotes[0].scope.occurrenceIds = ['po_first'];
-  validateKeyword(gap, 'scope-occurrence-block-gap');
-
-  const noPhrase = structuredClone(valid);
-  delete noPhrase.grammarNotes[0].scope.phraseId;
-  validateKeyword(noPhrase, 'scope-occurrence-without-phrase');
-
-  const unresolvedUncertainty = structuredClone(valid);
-  unresolvedUncertainty.uncertainties[0].scope.blockIds = ['b_missing'];
-  validateKeyword(unresolvedUncertainty, 'unresolved-block');
-});
-
-test('override：phrase / meaning-unit 仅在非空 reason 下生效，字段结构保持 v2', async () => {
-  const valid = await makeSharedAnalysis();
-  valid.meaningUnits[0].occurrences[0].semanticOverride = {
+  valid.analysis.meaningUnits[0].occurrences[0].semanticOverride = {
     reason: '该段语境不同，需要单独释义。',
     text: '第一段的单独释义'
   };
-  valid.phrases[0].occurrences[0].semanticOverride = {
+  valid.analysis.phrases[0].occurrences[0].semanticOverride = {
     reason: '现场语境让短语语气更强。',
     gloss: '更强烈的主题短语'
   };
-  validateReady(valid);
+  validateReady(valid.analysis);
 
-  const blankReason = structuredClone(valid);
+  const dangling = structuredClone(valid.analysis);
+  dangling.grammarNotes[0].scope.blockIds = ['b_missing'];
+  validateKeyword(dangling, 'unresolved-block');
+
+  const gap = structuredClone(valid.analysis);
+  gap.grammarNotes[0].scope.occurrenceIds = ['po_first'];
+  validateKeyword(gap, 'scope-occurrence-block-gap');
+
+  const selfRelation = structuredClone(valid.analysis);
+  selfRelation.relations = [
+    {
+      relationId: 'r_self',
+      fromPhraseId: 'p_shared',
+      toPhraseId: 'p_shared',
+      type: 'governs',
+      labels: [],
+      confidence: 0.5
+    }
+  ];
+  validateKeyword(selfRelation, 'self-relation');
+
+  const blankReason = structuredClone(valid.analysis);
   blankReason.phrases[0].occurrences[0].semanticOverride!.reason = '   ';
   validateKeyword(blankReason, 'empty-override-reason');
 
-  const blankText = structuredClone(valid);
-  blankText.meaningUnits[0].occurrences[0].semanticOverride!.text = '   ';
-  validateKeyword(blankText, 'empty-override-text');
+  const blankOverrideText = structuredClone(valid.analysis);
+  blankOverrideText.meaningUnits[0].occurrences[0].semanticOverride!.text = '   ';
+  validateKeyword(blankOverrideText, 'empty-override-text');
 });
 
-test('引用：phrase surface、relation、悬空 scope、越界 segment 都 invalid', async () => {
-  const base = await makeAnalysis([
-    { time: 1, rawText: '君を想う' },
-    { time: 2, rawText: '夢を見る' }
+test('anchor hydrates lines, segment text, times, block order and language from projection', async () => {
+  const { analysis } = await makeAnalysis(
+    [
+      { time: 1, rawText: '一行目' },
+      { time: 2, rawText: '二行目' },
+      { time: 3, rawText: '三行目' }
+    ],
+    (value, projection) => {
+      value.meaningUnits = [];
+      value.blocks = [];
+      addBlock(value, projection, 'b_last', [2]);
+      addBlock(value, projection, 'b_first', [0, 1]);
+    }
+  );
+  analysis.source.sourceLanguages = ['ja', 'en'];
+  const before = structuredClone(analysis);
+  const projection = await buildLrcContentProjection([
+    { time: 3, rawText: '一行目' },
+    { time: 2.5, rawText: '二行目' },
+    { time: 2.5, rawText: '（译文变更）' },
+    { time: 3.5, rawText: '三行目' }
   ]);
-  const surface = structuredClone(base);
-  surface.phrases = [
+
+  const result = await anchorGrammarAnalysisToLrc({ analysis, projection });
+  assert.equal(result.status, 'ready');
+  if (result.status !== 'ready') return;
+
+  assert.equal(result.alignment, 'full');
+  assert.equal(result.matchedLineCount, 3);
+  assert.equal(result.unmatchedLineCount, 0);
+  assert.deepEqual(
+    result.analysis.lines.map((line) => line.timeMs),
+    [3000, 2500, 3500]
+  );
+  assert.deepEqual(
+    result.analysis.lines.map((line) => line.language),
+    ['ja', 'ja', 'ja']
+  );
+  assert.deepEqual(
+    result.analysis.blocks.map((block) => [block.blockId, block.startTimeMs, block.endTimeMs]),
+    [
+      ['b_first', 2500, 3000],
+      ['b_last', 3500, 3500]
+    ]
+  );
+  assert.deepEqual(
+    result.analysis.meaningUnits
+      .flatMap((unit) => unit.occurrences)
+      .flatMap((occurrence) =>
+        occurrence.sourceSegments.map((segment) => ({ lineId: segment.lineId, text: segment.text }))
+      )
+      .sort((left, right) => left.lineId.localeCompare(right.lineId))
+      .map((segment) => segment.text),
+    ['一行目', '二行目', '三行目']
+  );
+  assert.equal('fingerprint' in result.analysis.lines[0], false);
+  assert.deepEqual(analysis, before, 'anchoring must not mutate the disk analysis');
+});
+
+test('anchor mismatch is unmatched and does not attempt a partial LCS projection', async () => {
+  const { analysis } = await makeAnalysis([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' }
+  ]);
+
+  const extra = await buildLrcContentProjection([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目' },
+    { time: 3, rawText: '未分析行' }
+  ]);
+  const extraResult = await anchorGrammarAnalysisToLrc({ analysis, projection: extra });
+  assert.deepEqual(extraResult, {
+    status: 'unmatched',
+    expected: analysis.source.contentHash,
+    actual: extra.contentHash
+  });
+
+  const changed = await buildLrcContentProjection([
+    { time: 1, rawText: '一行目' },
+    { time: 2, rawText: '二行目を変えた' }
+  ]);
+  const changedResult = await anchorGrammarAnalysisToLrc({ analysis, projection: changed });
+  assert.equal(changedResult.status, 'unmatched');
+});
+
+test('anchor checks projection-backed spans, phrase surfaces and repetition equivalence', async () => {
+  const { analysis, projection } = await makeAnalysis([{ time: 1, rawText: '君を想う' }]);
+  analysis.phrases = [
     {
       phraseId: 'p_bad',
       kind: 'phrase',
@@ -559,174 +649,192 @@ test('引用：phrase surface、relation、悬空 scope、越界 segment 都 inv
         {
           occurrenceId: 'po_bad',
           blockId: 'b_all',
-          sourceSegments: [{ lineId: surface.lines[0].lineId, start: 0, end: 3, text: '君を想' }]
+          sourceSegments: [{ lineId: projection.lines[0].lineId, start: 0, end: 3 }]
         }
       ]
     }
   ];
-  validateKeyword(surface, 'surface-mismatch');
-
-  const relation = structuredClone(base);
-  relation.relations = [
-    {
-      relationId: 'r_bad',
-      fromPhraseId: 'p_missing',
-      toPhraseId: 'p_missing_two',
-      type: 'governs',
-      labels: [],
-      confidence: 0.5
-    }
-  ];
-  validateKeyword(relation, 'unresolved-phrase');
-
-  const outOfRange = structuredClone(base);
-  outOfRange.meaningUnits[0].occurrences[0].sourceSegments[0].end = 99;
-  validateKeyword(outOfRange, 'invalid-codepoint-span');
-});
-
-test('Unicode：组合字符与 emoji 按 code point 计数', async () => {
-  const analysis = await makeAnalysis([{ time: 1, rawText: '😀e\u0301' }]);
-  assert.equal(codePointLength('😀'), 1);
-  assert.equal(codePointLength('e\u0301'), 2);
-  assert.equal(sliceByCodePoint('😀e\u0301', 1, 3), 'e\u0301');
-  analysis.lines[0].languageSpans = [
-    { start: 0, end: 1, language: 'ja' },
-    { start: 1, end: 3, language: 'ja' }
-  ];
   validateReady(analysis);
-});
+  const surfaceResult = await anchorGrammarAnalysisToLrc({ analysis, projection });
+  assert.deepEqual(surfaceResult, { status: 'invalid', code: 'reference-invalid' });
 
-test('内容锚定：翻译与时间戳-only 变化（含翻唱）均走 O(N) 快路径返回 full，块按 sourceOrder 排序', async () => {
-  const original = [
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' },
-    { time: 3, rawText: '三行目' }
-  ];
-  const analysis = await makeAnalysis(original);
+  const outOfRange = structuredClone(analysis);
+  outOfRange.phrases[0].surface = '君を想';
+  outOfRange.phrases[0].occurrences[0].sourceSegments[0].end = 99;
+  validateReady(outOfRange);
+  assert.equal((await anchorGrammarAnalysisToLrc({ analysis: outOfRange, projection })).status, 'invalid');
 
-  const shiftedProjection = await buildLrcContentProjection([
-    { time: 3, rawText: '一行目' },
-    { time: 2.5, rawText: '二行目' },
-    { time: 2.5, rawText: '（译文变更）' },
-    { time: 3.5, rawText: '三行目' }
-  ]);
-  assert.equal(analysis.source.contentHash, shiftedProjection.contentHash);
-
-  const result = await anchorGrammarAnalysisToLrc({ analysis, projection: shiftedProjection });
-  assert.equal(result.status, 'ready');
-  if (result.status !== 'ready') {
-    return;
-  }
-  assert.equal(result.alignment, 'full');
-  assert.equal(result.matchedLineCount, 3);
-  assert.equal(result.unmatchedLineCount, 0);
-  assert.deepEqual(
-    result.analysis.lines.map((line) => line.timeMs),
-    [3000, 2500, 3500]
+  const unequal = await makeSharedAnalysis('abcdefgh', 'abcdefgi');
+  validateReady(unequal.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: unequal.analysis, projection: unequal.projection })).status,
+    'invalid'
   );
-  assert.deepEqual(
-    result.analysis.blocks.map((block) => [block.startTimeMs, block.endTimeMs]),
-    [[2500, 3500]]
+
+  const short = await makeSharedAnalysis('abcdefg', 'abcdefg');
+  validateReady(short.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: short.analysis, projection: short.projection })).status,
+    'invalid'
   );
 });
 
-test('内容锚定：多出未分析行返回 partial，缺失行仅保留可完整对齐块', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' }
-  ]);
-  const projectionWithExtra = await buildLrcContentProjection([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' },
-    { time: 3, rawText: '未分析行' }
-  ]);
+test('shared occurrence incomplete/mismatch and meaning coverage/overlap are anchor checks', async () => {
+  const complete = await makeSharedAnalysis();
+  validateReady(complete.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: complete.analysis, projection: complete.projection })).status,
+    'ready'
+  );
 
-  const extraResult = await anchorGrammarAnalysisToLrc({ analysis, projection: projectionWithExtra });
-  assert.equal(extraResult.status, 'ready');
-  if (extraResult.status !== 'ready') {
-    return;
-  }
-  assert.equal(extraResult.alignment, 'partial');
-  assert.equal(extraResult.matchedLineCount, 2);
-  assert.equal(extraResult.totalLineCount, 3);
-  assert.equal(extraResult.analysis.lines.length, 3);
+  const missing = structuredClone(complete.analysis);
+  missing.phrases[0].occurrences.pop();
+  validateReady(missing);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: missing, projection: complete.projection })).status,
+    'invalid'
+  );
 
-  const multiBlockAnalysis = await makeAnalysis(
+  const mismatch = await makeAnalysis(
     [
-      { time: 1, rawText: '一行目' },
-      { time: 2, rawText: '缺失行' },
-      { time: 3, rawText: '三行目' }
+      { time: 1, rawText: 'abcdefghabcdefgh' },
+      { time: 2, rawText: 'middle!!' },
+      { time: 3, rawText: 'abcdefghabcdefgh' }
     ],
-    (value) => {
+    (value, projection) => {
       value.meaningUnits = [];
       value.blocks = [];
-      addBlock(value, 'b_last', [2]);
-      addBlock(value, 'b_first', [0]);
+      const first = addBlock(value, projection, 'b_first', [0]);
+      const middle = addBlock(value, projection, 'b_middle', [1]);
+      const last = addBlock(value, projection, 'b_last', [2]);
+      value.meaningUnits = [];
+      attachSharedMeaning(value, projection, 'mu_shared', [
+        { block: first, lineIndexes: [0] },
+        { block: last, lineIndexes: [2] }
+      ]);
+      attachMeaning(value, projection, middle, [1]);
+      value.repetitionGroups = [
+        {
+          repetitionId: 'rep_shared',
+          occurrences: [
+            {
+              occurrenceId: 'repo_first',
+              blockId: first.blockId,
+              sourceSegments: segmentsForLines(projection, [0])
+            },
+            {
+              occurrenceId: 'repo_last',
+              blockId: last.blockId,
+              sourceSegments: segmentsForLines(projection, [2])
+            }
+          ]
+        }
+      ];
+      value.phrases = [
+        {
+          phraseId: 'p_shared',
+          kind: 'phrase',
+          surface: 'abcdefgh',
+          role: 'theme',
+          labels: [],
+          explanation: '共享短语',
+          confidence: 0.9,
+          occurrences: [
+            {
+              occurrenceId: 'po_first',
+              blockId: first.blockId,
+              sourceSegments: [{ lineId: projection.lines[0].lineId, start: 0, end: 8 }]
+            },
+            {
+              occurrenceId: 'po_last',
+              blockId: last.blockId,
+              sourceSegments: [{ lineId: projection.lines[2].lineId, start: 8, end: 16 }]
+            }
+          ]
+        }
+      ];
     }
   );
-  const shrunkProjection = await buildLrcContentProjection([
-    { time: 1.5, rawText: '一行目' },
-    { time: 3.5, rawText: '三行目' }
+  validateReady(mismatch.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: mismatch.analysis, projection: mismatch.projection })).status,
+    'invalid'
+  );
+
+  const coverage = await makeAnalysis([
+    { time: 1, rawText: '君を想う' },
+    { time: 2, rawText: '夢を見る' }
   ]);
-  const partialResult = await anchorGrammarAnalysisToLrc({
-    analysis: multiBlockAnalysis,
-    projection: shrunkProjection
-  });
-  assert.equal(partialResult.status, 'ready');
-  if (partialResult.status !== 'ready') {
-    return;
-  }
-  assert.equal(partialResult.alignment, 'partial');
-  assert.deepEqual(
-    partialResult.analysis.blocks.map((block) => block.blockId),
-    ['b_first', 'b_last'],
-    'blocks sorted by first line sourceOrder'
+  coverage.analysis.meaningUnits[0].occurrences[0].sourceSegments.pop();
+  validateReady(coverage.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: coverage.analysis, projection: coverage.projection })).status,
+    'invalid'
+  );
+
+  const overlap = await makeAnalysis([
+    { time: 1, rawText: '君を想う' },
+    { time: 2, rawText: '夢を見る' }
+  ]);
+  overlap.analysis.meaningUnits = [
+    {
+      meaningUnitId: 'mu_first',
+      text: '第一句意思',
+      labels: [],
+      confidence: 0.9,
+      occurrences: [
+        {
+          occurrenceId: 'muo_first',
+          blockId: 'b_all',
+          sourceSegments: segmentsForLines(overlap.projection, [0])
+        }
+      ]
+    },
+    {
+      meaningUnitId: 'mu_both',
+      text: '整段意思',
+      labels: [],
+      confidence: 0.9,
+      occurrences: [
+        {
+          occurrenceId: 'muo_both',
+          blockId: 'b_all',
+          sourceSegments: segmentsForLines(overlap.projection, [0, 1])
+        }
+      ]
+    }
+  ];
+  overlap.analysis.blocks[0].meaning.parts = [
+    { meaningUnitOccurrenceId: 'muo_first' },
+    { meaningUnitOccurrenceId: 'muo_both' }
+  ];
+  validateReady(overlap.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: overlap.analysis, projection: overlap.projection })).status,
+    'invalid'
   );
 });
 
-test('内容锚定：插入在块中间的行破坏连续跨行，以及正文全异均返回 unmatched', async () => {
-  const analysis = await makeAnalysis([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目' }
-  ]);
-  const brokenSpanProjection = await buildLrcContentProjection([
-    { time: 1, rawText: '一行目' },
-    { time: 1.5, rawText: '未分析行' },
-    { time: 2, rawText: '二行目' }
-  ]);
-  assert.equal((await anchorGrammarAnalysisToLrc({ analysis, projection: brokenSpanProjection })).status, 'unmatched');
-
-  const unmatchedProjection = await buildLrcContentProjection([
-    { time: 1, rawText: '一行目' },
-    { time: 2, rawText: '二行目を変えた' }
-  ]);
-  const unmatchedResult = await anchorGrammarAnalysisToLrc({ analysis, projection: unmatchedProjection });
-  assert.equal(unmatchedResult.status, 'unmatched');
-  if (unmatchedResult.status === 'unmatched') {
-    assert.match(unmatchedResult.expected, /^sha256:/);
-    assert.match(unmatchedResult.actual, /^sha256:/);
-  }
-});
-
-test('跨行 NFC composition：分段原文可映射到同一个规范化 repetition / phrase 区间', async () => {
-  const analysis = await makeAnalysis(
+test('anchor normalizes NFC across lines for repetition, phrase and hydrated segment text', async () => {
+  const { analysis, projection } = await makeAnalysis(
     [
       { time: 1, rawText: 'cafe' },
       { time: 2, rawText: '\u0301 emotion' },
       { time: 3, rawText: 'café emotion' }
     ],
-    (value) => {
+    (value, projectionValue) => {
       value.meaningUnits = [];
       value.blocks = [];
-      addBlock(value, 'b_first', [0, 1]);
-      addBlock(value, 'b_last', [2]);
+      const first = addBlock(value, projectionValue, 'b_first', [0, 1]);
+      const last = addBlock(value, projectionValue, 'b_last', [2]);
       value.meaningUnits = [];
       attachSharedMeaning(
         value,
+        projectionValue,
         'mu_shared',
         [
-          { block: value.blocks[0], lineIndexes: [0, 1] },
-          { block: value.blocks[1], lineIndexes: [2] }
+          { block: first, lineIndexes: [0, 1] },
+          { block: last, lineIndexes: [2] }
         ],
         '咖啡的香气与情绪'
       );
@@ -736,13 +844,13 @@ test('跨行 NFC composition：分段原文可映射到同一个规范化 repeti
           occurrences: [
             {
               occurrenceId: 'repo_nfc_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(value, [0, 1])
+              blockId: first.blockId,
+              sourceSegments: segmentsForLines(projectionValue, [0, 1])
             },
             {
               occurrenceId: 'repo_nfc_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(value, [2])
+              blockId: last.blockId,
+              sourceSegments: segmentsForLines(projectionValue, [2])
             }
           ]
         }
@@ -759,13 +867,13 @@ test('跨行 NFC composition：分段原文可映射到同一个规范化 repeti
           occurrences: [
             {
               occurrenceId: 'po_nfc_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(value, [0, 1])
+              blockId: first.blockId,
+              sourceSegments: segmentsForLines(projectionValue, [0, 1])
             },
             {
               occurrenceId: 'po_nfc_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(value, [2])
+              blockId: last.blockId,
+              sourceSegments: segmentsForLines(projectionValue, [2])
             }
           ]
         }
@@ -773,19 +881,34 @@ test('跨行 NFC composition：分段原文可映射到同一个规范化 repeti
     }
   );
   validateReady(analysis);
+  const result = await anchorGrammarAnalysisToLrc({ analysis, projection });
+  assert.equal(result.status, 'ready');
+  if (result.status !== 'ready') return;
+  assert.deepEqual(
+    result.analysis.phrases[0].occurrences[0].sourceSegments.map((segment) => segment.text),
+    ['cafe', '\u0301 emotion']
+  );
+  assert.equal(
+    result.analysis.repetitionGroups[0].occurrences
+      .map((occurrence) =>
+        occurrence.sourceSegments
+          .map((segment) => segment.text)
+          .join('')
+          .normalize('NFC')
+      )
+      .every((text) => text === 'café emotion'),
+    true
+  );
 });
 
-test('跨行 surface 拼接：空格语种强制单空格，CJK 允许无空格或单空格，禁止多余空格', async () => {
-  const english = await makeAnalysis(
+test('cross-line surface spacing is checked at anchor for spaced and compact scripts', async () => {
+  const { analysis, projection } = await makeAnalysis(
     [
       { time: 1, rawText: 'I kept the door' },
       { time: 2, rawText: 'open for your echo' }
     ],
-    (value) => {
+    (value, projectionValue) => {
       value.source.sourceLanguages = ['en'];
-      value.lines.forEach((line) => {
-        line.language = 'en';
-      });
       value.phrases = [
         {
           phraseId: 'p_en',
@@ -799,70 +922,32 @@ test('跨行 surface 拼接：空格语种强制单空格，CJK 允许无空格�
             {
               occurrenceId: 'po_en',
               blockId: 'b_all',
-              sourceSegments: segmentsForLines(value, [0, 1])
+              sourceSegments: segmentsForLines(projectionValue, [0, 1])
             }
           ]
         }
       ];
     }
   );
-  validateReady(english);
+  validateReady(analysis);
+  assert.equal((await anchorGrammarAnalysisToLrc({ analysis, projection })).status, 'ready');
 
-  const englishMissingSpace = structuredClone(english);
-  englishMissingSpace.phrases[0].surface = 'I kept the dooropen for your echo';
-  validateKeyword(englishMissingSpace, 'surface-mismatch');
+  const missingSpace = structuredClone(analysis);
+  missingSpace.phrases[0].surface = 'I kept the dooropen for your echo';
+  validateReady(missingSpace);
+  assert.equal((await anchorGrammarAnalysisToLrc({ analysis: missingSpace, projection })).status, 'invalid');
 
-  const englishDoubleSpace = structuredClone(english);
-  englishDoubleSpace.phrases[0].surface = 'I kept the door  open for your echo';
-  validateKeyword(englishDoubleSpace, 'surface-mismatch');
-
-  const korean = await makeAnalysis(
-    [
-      { time: 1, rawText: '너에게 보내는' },
-      { time: 2, rawText: '짧은 편지야' }
-    ],
-    (value) => {
-      value.source.sourceLanguages = ['ko'];
-      value.lines.forEach((line) => {
-        line.language = 'ko';
-      });
-      value.phrases = [
-        {
-          phraseId: 'p_ko',
-          kind: 'phrase',
-          surface: '너에게 보내는 짧은 편지야',
-          role: 'phrase',
-          labels: [],
-          explanation: '跨行韩文需要空格',
-          confidence: 0.9,
-          occurrences: [
-            {
-              occurrenceId: 'po_ko',
-              blockId: 'b_all',
-              sourceSegments: segmentsForLines(value, [0, 1])
-            }
-          ]
-        }
-      ];
-    }
-  );
-  validateReady(korean);
-
-  const koreanMissingSpace = structuredClone(korean);
-  koreanMissingSpace.phrases[0].surface = '너에게 보내는짧은 편지야';
-  validateKeyword(koreanMissingSpace, 'surface-mismatch');
-
-  const japaneseJoined = await makeAnalysis(
+  const japanese = await makeAnalysis(
     [
       { time: 1, rawText: '泣いたり' },
       { time: 2, rawText: '笑ったり' }
     ],
-    (value) => {
+    (value, projectionValue) => {
       value.phrases = [
         {
           phraseId: 'p_ja',
           kind: 'clause',
-          surface: '泣いたり笑ったり',
+          surface: '泣いたり 笑ったり',
           role: 'clause',
           labels: [],
           explanation: '日语跨行并列结构',
@@ -871,146 +956,48 @@ test('跨行 surface 拼接：空格语种强制单空格，CJK 允许无空格�
             {
               occurrenceId: 'po_ja',
               blockId: 'b_all',
-              sourceSegments: segmentsForLines(value, [0, 1])
+              sourceSegments: segmentsForLines(projectionValue, [0, 1])
             }
           ]
         }
       ];
     }
   );
-  validateReady(japaneseJoined);
-
-  const japaneseSpaced = structuredClone(japaneseJoined);
-  japaneseSpaced.phrases[0].surface = '泣いたり 笑ったり';
-  validateReady(japaneseSpaced);
-
-  const japaneseDoubleSpaced = structuredClone(japaneseJoined);
-  japaneseDoubleSpaced.phrases[0].surface = '泣いたり  笑ったり';
-  validateKeyword(japaneseDoubleSpaced, 'surface-mismatch');
-
-  const japaneseBracket = await makeAnalysis(
-    [
-      { time: 1, rawText: '「泣いたり' },
-      { time: 2, rawText: '笑ったり」' }
-    ],
-    (value) => {
-      value.phrases = [
-        {
-          phraseId: 'p_ja_bracket',
-          kind: 'clause',
-          surface: '「泣いたり 笑ったり」',
-          role: 'clause',
-          labels: [],
-          explanation: '日语跨行括号内',
-          confidence: 0.9,
-          occurrences: [
-            {
-              occurrenceId: 'po_ja_bracket',
-              blockId: 'b_all',
-              sourceSegments: segmentsForLines(value, [0, 1])
-            }
-          ]
-        }
-      ];
-    }
+  validateReady(japanese.analysis);
+  assert.equal(
+    (await anchorGrammarAnalysisToLrc({ analysis: japanese.analysis, projection: japanese.projection })).status,
+    'ready'
   );
-  validateReady(japaneseBracket);
-
-  const japaneseOpeningBracketSpace = await makeAnalysis(
-    [
-      { time: 1, rawText: '「' },
-      { time: 2, rawText: '笑ったり」' }
-    ],
-    (value) => {
-      value.phrases = [
-        {
-          phraseId: 'p_ja_open',
-          kind: 'clause',
-          surface: '「 笑ったり」',
-          role: 'clause',
-          labels: [],
-          explanation: '左括号后不允许空格',
-          confidence: 0.9,
-          occurrences: [
-            {
-              occurrenceId: 'po_ja_open',
-              blockId: 'b_all',
-              sourceSegments: segmentsForLines(value, [0, 1])
-            }
-          ]
-        }
-      ];
-    }
-  );
-  validateKeyword(japaneseOpeningBracketSpace, 'surface-mismatch');
 });
 
-test('跨行空格 BlockView：英文跨行重复组与单行重复文本区间一致', async () => {
-  const analysis = await makeAnalysis(
-    [
-      { time: 1, rawText: 'I kept the door' },
-      { time: 2, rawText: 'open now' },
-      { time: 3, rawText: 'I kept the door open now' }
-    ],
-    (value) => {
-      value.source.sourceLanguages = ['en'];
-      value.lines.forEach((line) => {
-        line.language = 'en';
-      });
-      value.blocks = [];
-      addBlock(value, 'b_first', [0, 1]);
-      addBlock(value, 'b_last', [2]);
-      value.meaningUnits = [];
-      attachSharedMeaning(
-        value,
-        'mu_en_shared',
-        [
-          { block: value.blocks[0], lineIndexes: [0, 1] },
-          { block: value.blocks[1], lineIndexes: [2] }
-        ],
-        '我现在一直让门开着。'
-      );
-      value.repetitionGroups = [
+test('Unicode ranges use code points and reject UTF-16 lookalike ranges at anchor', async () => {
+  assert.equal(codePointLength('😀'), 1);
+  assert.equal(codePointLength('e\u0301'), 2);
+  assert.equal(sliceByCodePoint('😀e\u0301', 1, 3), 'e\u0301');
+
+  const { analysis, projection } = await makeAnalysis([{ time: 1, rawText: '😀e\u0301' }]);
+  analysis.phrases = [
+    {
+      phraseId: 'p_emoji',
+      kind: 'token',
+      surface: '😀e\u0301',
+      role: 'token',
+      labels: [],
+      explanation: 'emoji token',
+      confidence: 0.9,
+      occurrences: [
         {
-          repetitionId: 'rep_en_cross',
-          occurrences: [
-            {
-              occurrenceId: 'repo_en_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(value, [0, 1])
-            },
-            {
-              occurrenceId: 'repo_en_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(value, [2])
-            }
-          ]
+          occurrenceId: 'po_emoji',
+          blockId: 'b_all',
+          sourceSegments: [{ lineId: projection.lines[0].lineId, start: 0, end: 3 }]
         }
-      ];
-      value.phrases = [
-        {
-          phraseId: 'p_en_shared',
-          kind: 'clause',
-          surface: 'I kept the door open now',
-          role: 'clause',
-          labels: [],
-          explanation: '跨行与单行共享英文短语',
-          confidence: 0.9,
-          occurrences: [
-            {
-              occurrenceId: 'po_en_first',
-              blockId: 'b_first',
-              sourceSegments: segmentsForLines(value, [0, 1])
-            },
-            {
-              occurrenceId: 'po_en_last',
-              blockId: 'b_last',
-              sourceSegments: segmentsForLines(value, [2])
-            }
-          ]
-        }
-      ];
+      ]
     }
-  );
+  ];
   validateReady(analysis);
+  assert.equal((await anchorGrammarAnalysisToLrc({ analysis, projection })).status, 'ready');
+
+  analysis.phrases[0].occurrences[0].sourceSegments[0].end = 2;
+  validateReady(analysis);
+  assert.equal((await anchorGrammarAnalysisToLrc({ analysis, projection })).status, 'invalid');
 });

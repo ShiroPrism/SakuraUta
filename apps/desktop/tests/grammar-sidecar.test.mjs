@@ -14,6 +14,7 @@ import {
   SUTA_BUNDLE_FORMAT_VERSION,
   SUTA_BUNDLE_SCHEMA,
   buildLrcContentProjection,
+  parseSutaContainer,
   serializeSutaBundle
 } from '@okashi/core';
 
@@ -93,23 +94,14 @@ function parseTimedLrc(lrc) {
 
 async function makeAnalysis(_songId, lrc, options = {}) {
   const projection = await buildLrcContentProjection(parseTimedLrc(lrc));
-  const lines = projection.lines.map((line) => ({
-    lineId: line.lineId,
-    sourceOrder: line.sourceOrder,
-    text: line.text,
-    fingerprint: line.fingerprint,
-    role: 'text',
-    language: options.language ?? 'ja'
-  }));
   const analysis = {
     schema: 'sakurauta.lyrics-grammar-analysis',
-    schemaVersion: 3,
+    schemaVersion: 4,
     source: {
       sourceLanguages: [options.language ?? 'ja'],
       lineCount: projection.lineCount,
       contentHash: projection.contentHash
     },
-    lines,
     repetitionGroups: [],
     meaningUnits: [],
     blocks: [],
@@ -121,7 +113,7 @@ async function makeAnalysis(_songId, lrc, options = {}) {
   };
   const block = {
     blockId: 'b_all',
-    lineIds: lines.map((line) => line.lineId),
+    lineIds: projection.lines.map((line) => line.lineId),
     meaning: { parts: [] },
     labels: [{ namespace: 'discourse', key: 'memory' }],
     confidence: 0.9
@@ -136,17 +128,16 @@ async function makeAnalysis(_songId, lrc, options = {}) {
       {
         occurrenceId: 'muo_all',
         blockId: 'b_all',
-        sourceSegments: lines.map((line) => ({
+        sourceSegments: projection.lines.map((line) => ({
           lineId: line.lineId,
           start: 0,
-          end: [...line.text].length,
-          text: line.text
+          end: [...line.text].length
         }))
       }
     ]
   });
   block.meaning = { parts: [{ meaningUnitOccurrenceId: 'muo_all' }] };
-  options.mutate?.(analysis);
+  options.mutate?.(analysis, projection.lines);
   return analysis;
 }
 
@@ -206,10 +197,10 @@ test('ready：重复行 / 同时间戳 / emoji / 组合字符 / 跨行 phrase / 
   const lrc =
     '[00:01.00]同じ\n[00:01.00]same timestamp translation\n[00:02.00]同じ\n[00:03.00]君😀\n[00:04.00]か\u3099くせい\n';
   const analysis = await makeAnalysis(SONG_ID, lrc, {
-    mutate(value) {
+    mutate(value, lines) {
       value.blocks.push({
         blockId: 'b_cross',
-        lineIds: [value.lines[2].lineId, value.lines[3].lineId],
+        lineIds: [lines[2].lineId, lines[3].lineId],
         meaning: { parts: [{ meaningUnitOccurrenceId: 'muo_cross' }] },
         labels: [],
         confidence: 0.8
@@ -225,16 +216,14 @@ test('ready：重复行 / 同时间戳 / emoji / 组合字符 / 跨行 phrase / 
             blockId: 'b_cross',
             sourceSegments: [
               {
-                lineId: value.lines[2].lineId,
+                lineId: lines[2].lineId,
                 start: 0,
-                end: [...value.lines[2].text].length,
-                text: value.lines[2].text
+                end: [...lines[2].text].length
               },
               {
-                lineId: value.lines[3].lineId,
+                lineId: lines[3].lineId,
                 start: 0,
-                end: [...value.lines[3].text].length,
-                text: value.lines[3].text
+                end: [...lines[3].text].length
               }
             ]
           }
@@ -253,25 +242,38 @@ test('ready：重复行 / 同时间戳 / emoji / 组合字符 / 跨行 phrase / 
             occurrenceId: 'po_cross_all',
             blockId: 'b_all',
             sourceSegments: [
-              { lineId: value.lines[2].lineId, start: 0, end: 2, text: '君😀' },
-              { lineId: value.lines[3].lineId, start: 0, end: 2, text: 'か\u3099' }
+              { lineId: lines[2].lineId, start: 0, end: 2 },
+              { lineId: lines[3].lineId, start: 0, end: 2 }
             ]
           },
           {
             occurrenceId: 'po_cross_block',
             blockId: 'b_cross',
             sourceSegments: [
-              { lineId: value.lines[2].lineId, start: 0, end: 2, text: '君😀' },
-              { lineId: value.lines[3].lineId, start: 0, end: 2, text: 'か\u3099' }
+              { lineId: lines[2].lineId, start: 0, end: 2 },
+              { lineId: lines[3].lineId, start: 0, end: 2 }
             ]
           }
         ]
       });
-      value.lines[3].languageSpans = [{ start: 0, end: 2, language: 'ja' }];
     }
   });
   const fixture = await createFixture({ lrc, grammar: analysis });
   try {
+    const serialized = await readFile(fixture.textPath, 'utf8');
+    const container = parseSutaContainer(serialized);
+    assert.equal(container.ok, true);
+    if (!container.ok) return;
+    assert.equal(container.rawGrammar.schemaVersion, 4);
+    assert.equal(Object.hasOwn(container.rawGrammar, 'lines'), false);
+    for (const unit of container.rawGrammar.meaningUnits) {
+      for (const occurrence of unit.occurrences) {
+        for (const segment of occurrence.sourceSegments) {
+          assert.deepEqual(Object.keys(segment).sort(), ['end', 'lineId', 'start']);
+        }
+      }
+    }
+
     const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
     assert.equal(result.status, 'ready');
     assert.equal(result.analysis.lines.length, 4);
@@ -357,6 +359,39 @@ test('正文变化：返回 unmatched，不把分析强行贴到新正文', asyn
     assert.match(result.expected, /^sha256:/);
     assert.match(result.actual, /^sha256:/);
     assert.notEqual(result.expected, result.actual);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('元数据-only LRC：合法 v4 的零行投影进入锚定并返回 unmatched', async () => {
+  const analyzedLrc = '[00:01.00]君を想う\n';
+  const metadataOnlyLrc = '[ti:Artist - Song]\n[ar:Artist]\n';
+  const analysis = await makeAnalysis(SONG_ID, analyzedLrc);
+  const fixture = await createFixture({ lrc: metadataOnlyLrc, grammar: analysis });
+  try {
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'unmatched');
+    assert.equal(result.expected, analysis.source.contentHash);
+    assert.match(result.actual, /^sha256:[0-9a-f]{64}$/);
+    assert.notEqual(result.expected, result.actual);
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('v4 补水：码点区间越过原文边界时返回 reference-invalid', async () => {
+  const lrc = '[00:01.00]君を想う\n';
+  const analysis = await makeAnalysis(SONG_ID, lrc, {
+    mutate(value) {
+      value.meaningUnits[0].occurrences[0].sourceSegments[0].end = 99;
+    }
+  });
+  const fixture = await createFixture({ lrc, grammar: analysis });
+  try {
+    const result = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(result.status, 'invalid');
+    assert.equal(result.code, 'reference-invalid');
   } finally {
     await fixture.cleanup();
   }
@@ -459,27 +494,30 @@ test('invalid：容器损坏 / 版本不支持 / 非法内嵌 Schema / HTML / �
   }
 });
 
-test('v1 与 v2 内嵌 grammar：显式返回 unsupported-schema-version，不进入 v3 结构校验', async () => {
+test('v1 / v2 / v3 内嵌 grammar：显式返回 unsupported-schema-version，不进入 v4 结构校验', async () => {
   const lrc = '[00:01.00]君を想う\n';
   const fixture = await createFixture({ lrc });
   try {
-    const v1 = await makeAnalysis(SONG_ID, lrc);
-    v1.schemaVersion = 1;
-    await writeBundle(fixture, lrc, v1);
-    assert.deepEqual(await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID }), {
-      status: 'invalid',
-      code: 'unsupported-schema-version',
-      message: '内嵌语法分析不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。'
-    });
+    for (const schemaVersion of [1, 2, 3]) {
+      await writeBundle(fixture, lrc, { schemaVersion });
+      assert.deepEqual(await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID }), {
+        status: 'invalid',
+        code: 'unsupported-schema-version',
+        message: '内嵌语法分析不是 Schema v4（旧版 v1/v2/v3 需迁移或重新生成）。'
+      });
+    }
 
-    const v2 = await makeAnalysis(SONG_ID, lrc);
-    v2.schemaVersion = 2;
-    await writeBundle(fixture, lrc, v2);
-    assert.deepEqual(await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID }), {
-      status: 'invalid',
-      code: 'unsupported-schema-version',
-      message: '内嵌语法分析不是 Schema v3（旧版 v1/v2 需迁移或重新生成）。'
-    });
+    const metadataOnlyLrc = '[ti:Empty]\n';
+    await writeBundle(fixture, metadataOnlyLrc, { schemaVersion: 3 });
+    assert.equal(
+      (await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID })).code,
+      'unsupported-schema-version',
+      '零行投影也不能吞掉旧版 grammar 的显式版本错误'
+    );
+
+    await writeBundle(fixture, metadataOnlyLrc, {});
+    const emptyNonlegacy = await readGrammarSidecar({ dbPath: fixture.dbPath, songId: SONG_ID });
+    assert.equal(emptyNonlegacy.status, 'missing', '非旧版空学习包保持原有 missing 状态');
   } finally {
     await fixture.cleanup();
   }

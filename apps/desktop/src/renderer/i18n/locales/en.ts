@@ -1019,9 +1019,6 @@ const en: MessageSchema = {
         description: 'Analysis lines do not match current lyrics; lyrics, translations, and playback are unaffected'
       }
     },
-    alignment: {
-      partial: 'Some sections do not align with the current lyrics; showing only matching sections'
-    },
     sharedSpan: {
       single: 'Shares {count} lines with Part {ordinal}',
       multiple: 'Shares {count} lines with {blockCount} other parts'

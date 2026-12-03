@@ -887,3 +887,36 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 99: Schema v4 紧凑歌词学习包与全库迁移
+<!-- trellis-session: v=2 fp=218733454ed7a7e8 -->
+
+**Date**: 2026-12-04
+**Task**: Schema v4 紧凑歌词学习包与全库迁移
+**Branch**: `main`
+
+### Summary
+
+完成 SakuraUta 与 make-skills 的歌词学习包 Schema v4、双语 v2、半紧凑序列化、离线迁移和回归门禁；全库迁移 1,378 份合法文件，Python 与 App 验收全部通过，9 份既有异常保持原样。
+
+### Main Changes
+
+- SakuraUta 切换到 v4 语法契约、精确正文锚定和半紧凑 .suta 序列化。
+- make-skills 落地 v4 Schema、v4lib、配套流水线、迁移工具、黄金向量和技能文档。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `767f0ab` | feat(lyrics): 升级紧凑歌词学习包至 Schema v4 (0.92.0) |
+| `e578939` | feat(lyrics-grammar-sidecar): generate and migrate compact v4 bundles |
+
+### Testing
+
+- [OK] 生成器 selftest 31/31；全仓 pnpm test、typecheck、架构门禁、双仓语法门禁和桌面构建通过。
+- [OK] 全库 1,378 份迁移后 Python 与 App 全量验收通过；9 份既有异常逐字节保留。
+
+### Status
+
+[OK] **Completed**

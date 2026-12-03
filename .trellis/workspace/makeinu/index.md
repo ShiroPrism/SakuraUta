@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 98
-- **Last Active**: 2026-12-03
+- **Total Sessions**: 99
+- **Last Active**: 2026-12-04
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~889 | Active |
+| `journal-2.md` | ~922 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 99 | 2026-12-04 | Schema v4 紧凑歌词学习包与全库迁移 | `767f0ab`, `e578939` | `main` |
 | 98 | 2026-12-03 | 桌面端中英双语 i18n 运行时与全仓文案治理 (0.91.0) | `5570fd6` | `main` |
 | 97 | 2026-12-02 | 中韩完整学习面与 Lindera 7.2 升级 (0.90.0) | `b63d234` | `main` |
 | 96 | 2026-12-02 | 段落分词视图、GSAP 跨栏飞行动效与文件夹连播修复 | `be37c6e`, `30511c2` | `main` |

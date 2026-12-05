@@ -11,7 +11,7 @@
         <div class="flex items-center justify-between gap-6 py-3">
           <p class="min-w-0 text-[14px] text-[var(--ok-text-primary)]">{{ t('settings.general.language') }}</p>
           <Select :model-value="uiLocale" @update:model-value="handleLocaleChange">
-            <SelectTrigger class="w-[148px]" :aria-label="t('settings.general.language')">
+            <SelectTrigger class="w-[128px]" :aria-label="t('settings.general.language')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

@@ -6,6 +6,9 @@
  */
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { useDictionaries } from '../src/renderer/composables/useDictionaries.ts';
 
@@ -123,4 +126,14 @@ test('setSourceLanguage 乐观更新当前词典语种并在失败时回滚', as
   await state.setSourceLanguage('dict-a', 'zh');
   assert.equal(state.dictionaries.value[0].sourceLanguage, 'ko');
   assert.match(state.error.value, /更新语种失败/);
+});
+
+test('释义词典语种选择器为现有最长语言名保留完整宽度', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const source = fs.readFileSync(
+    path.join(here, '..', 'src', 'renderer', 'components', 'DictionaryManager.vue'),
+    'utf8'
+  );
+  assert.match(source, /<SelectTrigger[^>]+class="h-8 w-\[112px\] shrink-0 text-xs"/);
+  assert.doesNotMatch(source, /class="h-8 w-\[92px\] shrink-0 text-xs"/);
 });

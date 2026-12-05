@@ -44,7 +44,7 @@
             @update:model-value="(v) => onSourceLanguageChange(dict.id, v)"
           >
             <SelectTrigger
-              class="h-8 w-[92px] shrink-0 text-xs"
+              class="h-8 w-[112px] shrink-0 text-xs"
               :aria-label="t('dictionary.yomitan.sourceLangAria', { title: dict.title })"
             >
               <SelectValue />

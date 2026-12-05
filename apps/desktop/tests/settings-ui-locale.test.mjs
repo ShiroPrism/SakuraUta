@@ -394,7 +394,7 @@ test('useSettings 忽略晚到的启动 GET，不覆盖用户已提交的界面�
 test('SettingsGeneralSection 使用三语 Select，并仅在 zh-TW 显示内容转换 Switch', () => {
   const source = fs.readFileSync(path.join(renderer, 'components', 'settings', 'SettingsGeneralSection.vue'), 'utf8');
   assert.match(source, /<Select\s+:model-value="uiLocale"/);
-  assert.match(source, /<SelectTrigger[^>]+aria-label="t\('settings\.general\.language'\)"/);
+  assert.match(source, /<SelectTrigger[^>]+class="w-\[128px\]"[^>]+aria-label="t\('settings\.general\.language'\)"/);
   assert.match(source, /<SelectItem value="zh-CN">\{\{ t\('settings\.general\.languageZhCn'\)/);
   assert.match(source, /<SelectItem value="zh-TW">\{\{ t\('settings\.general\.languageZhTw'\)/);
   assert.match(source, /<SelectItem value="en">\{\{ t\('settings\.general\.languageEn'\)/);

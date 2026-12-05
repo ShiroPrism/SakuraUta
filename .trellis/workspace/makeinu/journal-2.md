@@ -920,3 +920,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 100: 分词面板单行与段落交互收口
+<!-- trellis-session: v=2 fp=6444b2109b746dc2 -->
+
+**Date**: 2026-12-05
+**Task**: 分词面板单行与段落交互收口
+**Branch**: `codex/tokenization-panel-redesign`
+
+### Summary
+
+重构单行与段落共享词元流、按需查词、底栏图标状态与显隐过渡，修复单句重播所有权、切歌清理和段落滚动居中；42 项分词测试、135 项索引器测试、corpus、typecheck、build 与 architecture 均通过。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `2671ee00d6104d6317923e430975dc15003377a0` | feat(desktop): 重构播放面板单行与段落分词交互 (0.93.0) |
+
+### Status
+
+[OK] **Completed**

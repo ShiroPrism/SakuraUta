@@ -79,7 +79,7 @@ const isSearching = ref(false);
    // useUiPreferences.ts
    export const UI_SETTINGS_STORAGE_KEY = 'okashi:desktop-settings';
    // 默认「开」的布尔偏好用 `!== false` 恢复（缺字段时保持开启）
-   options.showTokenSentenceBox.value = parsed.showTokenSentenceBox !== false;
+   options.showSubtitleTranslation.value = parsed.showSubtitleTranslation !== false;
    ```
 
    ⚠️ **新增一个偏好要同步改 5 处**：`StoredUiSettings` 类型、`UseUiPreferencesOptions`、

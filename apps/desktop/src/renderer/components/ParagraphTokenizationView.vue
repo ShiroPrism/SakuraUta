@@ -3,6 +3,7 @@
     ref="scrollContainerRef"
     data-paragraph-token-scroll
     class="ok-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto px-3 pt-2 pb-3"
+    style="overflow-anchor: none"
     @wheel.passive="markManualScrollIntent"
     @pointerdown="markManualScrollIntent"
     @touchstart.passive="markManualScrollIntent"
@@ -35,168 +36,113 @@
         isFlightHidden ? 'opacity-0' : ''
       ]"
     >
-      <div class="flex items-start gap-2.5">
-        <div
-          data-paragraph-token-body
-          class="min-w-0 flex-1"
-          :class="
-            showTranslation && sideLayout.useSideTranslation ? 'grid items-center gap-x-5' : 'flex flex-col gap-1.5'
-          "
-          :style="
-            showTranslation && sideLayout.useSideTranslation
-              ? { gridTemplateColumns: `${sideLayout.tokenColumnWidth}px minmax(0, 1fr)` }
-              : undefined
-          "
-        >
-          <div
-            data-paragraph-token-line-text
-            class="flex max-w-full flex-wrap items-end"
-            :class="line.hasTokens ? 'gap-x-1.5 gap-y-2' : ''"
-          >
-            <template v-for="(segment, segIndex) in line.segments" :key="`${line.lineId}-${segIndex}`">
-              <button
-                v-if="segment.kind === 'token'"
-                type="button"
-                class="inline-flex cursor-pointer flex-col items-center rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
-                :title="tokenTitle(segment.token)"
-                @mouseenter="hoveredTokenKey = segment.tokenKey"
-                @mouseleave="clearHoveredToken(segment.tokenKey)"
-                @focus="hoveredTokenKey = segment.tokenKey"
-                @blur="clearHoveredToken(segment.tokenKey)"
-                @click="(event) => emit('select-token', segment.token, line, segment.tokenKey, event)"
-              >
-                <span
-                  class="flex w-full flex-col items-center rounded-t-[6px] px-1.5 pt-0.5 pb-1 transition-colors duration-[var(--ok-motion-quick)]"
-                  :class="isTokenHighlighted(segment.tokenKey) ? posCategoryActiveSurfaceClass(segment.token.pos) : ''"
-                >
-                  <span
-                    v-if="furiganaEnabled && line.hasKanjiReading"
-                    class="block min-h-[16px] text-center text-[12px] leading-[16px] text-[var(--ok-token-reading)]"
-                  >
-                    {{ shouldShowTokenFurigana(segment.token, furiganaEnabled) ? segment.token.reading : '' }}
-                  </span>
-                  <span class="block text-[22px] leading-[30px] font-medium text-[var(--ok-text-primary)]">
-                    {{ segment.token.surface }}
-                  </span>
-                  <span
-                    v-if="showRomaji && line.hasTokenRomaji"
-                    class="block min-h-[16px] text-center text-[12px] leading-[16px] tracking-wide text-[var(--ok-text-secondary)]"
-                  >
-                    {{ segment.token.romaji || '' }}
-                  </span>
-                </span>
+      <PlaybackTokenFlow
+        data-paragraph-token-line-text
+        :line="line"
+        :furigana-enabled="furiganaEnabled"
+        :show-romaji="showRomaji"
+        :active-token-key="activeTokenKey"
+        @select-token="(token, tokenKey, event) => forwardTokenSelection(line, token, tokenKey, event)"
+      />
 
-                <span class="flex h-[3px] w-full items-center" aria-hidden="true">
-                  <span
-                    class="w-full rounded-full transition-all duration-[var(--ok-motion-quick)]"
-                    :class="[
-                      posCategoryBarClass(segment.token.pos),
-                      isTokenHighlighted(segment.tokenKey) ? 'h-[3px] opacity-100' : 'h-[2px] opacity-75'
-                    ]"
-                  ></span>
-                </span>
-
-                <span
-                  v-if="tokenPosLabel(segment.token)"
-                  class="mt-1 inline-block rounded-full px-2.5 py-0.5 text-[11px] leading-[16px] font-medium whitespace-nowrap transition-colors duration-[var(--ok-motion-quick)]"
-                  :class="
-                    isTokenHighlighted(segment.tokenKey)
-                      ? posCategorySolidChipClass(segment.token.pos)
-                      : posCategoryChipClass(segment.token.pos)
-                  "
-                >
-                  {{ tokenPosLabel(segment.token) }}
-                </span>
-              </button>
-
-              <span
-                v-else-if="segment.kind === 'spacer'"
-                aria-hidden="true"
-                data-paragraph-token-spacer
-                class="inline-block h-1 w-2.5 shrink-0"
-              ></span>
-
-              <span
-                v-else
-                class="whitespace-pre-wrap text-[var(--ok-text-primary)] [overflow-wrap:anywhere]"
-                :class="
-                  line.hasTokens
-                    ? line.hasTokenRomaji && showRomaji
-                      ? 'mb-[47px] px-0.5 text-[22px] leading-[30px]'
-                      : 'mb-[31px] px-0.5 text-[22px] leading-[30px]'
-                    : 'text-[18px] leading-[28px]'
-                "
-              >
-                {{ segment.text }}
-              </span>
-            </template>
-          </div>
-
-          <p
-            v-if="showTranslation && line.translationText"
-            class="min-w-0 select-text text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
-          >
-            {{ line.translationText }}
+      <div
+        v-if="!line.hasTokens && line.romajiText"
+        class="paragraph-disclosure paragraph-romaji-disclosure"
+        :class="{ 'is-collapsed': !showRomaji }"
+        :aria-hidden="showRomaji ? undefined : 'true'"
+      >
+        <div class="paragraph-disclosure-inner">
+          <p class="mt-1 text-[12px] leading-5 tracking-wide text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]">
+            {{ line.romajiText }}
           </p>
-        </div>
-
-        <div class="flex w-[68px] shrink-0 flex-col items-end gap-1 pt-0.5">
-          <div class="flex items-center gap-1.5">
-            <button
-              v-if="lineTtsLanguage(line)"
-              type="button"
-              class="grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)]"
-              :disabled="isLineTtsDisabled(line)"
-              :aria-pressed="isLineSpeaking(line) || isLineSynthesizing(line)"
-              :aria-label="lineTtsTitle(line)"
-              :title="lineTtsTitle(line)"
-              @click="onSpeakLine(line)"
-            >
-              <LoaderCircle v-if="isLineSynthesizing(line)" class="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-              <Square v-else-if="isLineSpeaking(line)" class="h-3 w-3" aria-hidden="true" />
-              <Volume2 v-else class="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-
-            <button
-              type="button"
-              class="grid h-7 w-7 cursor-pointer place-items-center rounded-full border border-[var(--ok-border)] bg-[var(--ok-surface-2)] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)]"
-              :disabled="previewDisabled"
-              :aria-pressed="previewingLineId === line.lineId"
-              :aria-label="
-                previewingLineId === line.lineId
-                  ? t('lyrics.tokenization.stopPreviewLine')
-                  : t('lyrics.tokenization.previewLine')
-              "
-              :title="
-                previewDisabled
-                  ? t('lyrics.tokenization.previewDisabledTitle')
-                  : previewingLineId === line.lineId
-                    ? t('lyrics.tokenization.stopPreviewLine')
-                    : t('lyrics.tokenization.previewLine')
-              "
-              @click="emit('play-line', line.lineId)"
-            >
-              <Square v-if="previewingLineId === line.lineId" class="h-3 w-3" aria-hidden="true" />
-              <Play v-else class="h-3.5 w-3.5 translate-x-[0.5px]" aria-hidden="true" />
-            </button>
-          </div>
-
-          <span
-            v-if="line.active"
-            class="inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-medium text-[var(--ok-brand-text)]"
-          >
-            <Volume2 class="h-3 w-3" aria-hidden="true" />
-            {{ t('lyrics.tokenization.currentLineBadge') }}
-          </span>
         </div>
       </div>
 
-      <p
-        v-if="showRomaji && !line.hasTokens && line.romajiText"
-        class="mt-1 text-[12px] leading-5 tracking-wide text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
-      >
-        {{ line.romajiText }}
-      </p>
+      <div class="paragraph-token-footer mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div
+          v-if="line.translationText"
+          class="paragraph-disclosure paragraph-translation-disclosure"
+          :class="{ 'is-collapsed': !showTranslation }"
+          :aria-hidden="showTranslation ? undefined : 'true'"
+        >
+          <div class="paragraph-disclosure-inner">
+            <p
+              class="min-w-0 select-text border-l-2 pl-3 text-[14px] leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              :class="line.active ? 'border-[var(--ok-brand)]' : 'border-[var(--ok-border)]'"
+            >
+              {{ line.translationText }}
+            </p>
+          </div>
+        </div>
+
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
+          <span
+            v-if="line.active"
+            class="border border-[var(--ok-brand-muted)] bg-transparent text-[var(--ok-brand-text)]"
+            :class="TOKENIZATION_FOOTER_CONTROL_GEOMETRY_CLASS"
+          >
+            {{ t('lyrics.tokenization.currentLineBadge') }}
+          </span>
+
+          <button
+            type="button"
+            class="cursor-pointer text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)]"
+            :class="[
+              TOKENIZATION_FOOTER_CONTROL_GEOMETRY_CLASS,
+              line.active ? 'bg-[var(--ok-surface-1)]' : 'bg-[var(--ok-surface-2)]'
+            ]"
+            :disabled="previewDisabled"
+            :aria-pressed="previewingLineId === line.lineId"
+            :aria-label="
+              previewDisabled
+                ? t('lyrics.tokenization.previewDisabledTitle')
+                : previewingLineId === line.lineId
+                  ? t('lyrics.tokenization.stopPreviewLine')
+                  : t('lyrics.tokenization.previewLine')
+            "
+            :title="
+              previewDisabled
+                ? t('lyrics.tokenization.previewDisabledTitle')
+                : previewingLineId === line.lineId
+                  ? t('lyrics.tokenization.stopPreviewLine')
+                  : t('lyrics.tokenization.previewLine')
+            "
+            @click="emit('play-line', line.lineId)"
+          >
+            <RotateCcw v-if="previewingLineId !== line.lineId" class="size-3 shrink-0" aria-hidden="true" />
+            <Square v-else class="size-3 shrink-0" aria-hidden="true" />
+            <span>
+              {{
+                previewingLineId === line.lineId
+                  ? t('lyrics.tokenization.actionStop')
+                  : t('lyrics.tokenization.actionReplay')
+              }}
+            </span>
+          </button>
+
+          <button
+            v-if="lineTtsLanguage(line)"
+            type="button"
+            class="cursor-pointer text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-[var(--ok-surface-2)] disabled:hover:text-[var(--ok-text-secondary)]"
+            :class="[
+              TOKENIZATION_FOOTER_CONTROL_GEOMETRY_CLASS,
+              line.active ? 'bg-[var(--ok-surface-1)]' : 'bg-[var(--ok-surface-2)]'
+            ]"
+            :disabled="isLineTtsDisabled(line)"
+            :aria-pressed="isLineSpeaking(line) || isLineSynthesizing(line)"
+            :aria-label="lineTtsTitle(line)"
+            :title="lineTtsTitle(line)"
+            @click="onSpeakLine(line)"
+          >
+            <LoaderCircle v-if="isLineSynthesizing(line)" class="size-3 shrink-0 animate-spin" aria-hidden="true" />
+            <Square v-else-if="isLineSpeaking(line)" class="size-3 shrink-0" aria-hidden="true" />
+            <Volume2 v-else class="size-3 shrink-0" aria-hidden="true" />
+            <span>
+              {{ isLineSpeaking(line) ? t('lyrics.tokenization.actionStop') : t('lyrics.tokenization.actionRead') }}
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -204,31 +150,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { LoaderCircle, Play, Square, Volume2 } from '@lucide/vue';
+import { LoaderCircle, RotateCcw, Square, Volume2 } from '@lucide/vue';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import { isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
 import { centerRowInScroller, type CenterRowMode } from '../utils/centerRowInScroller.js';
-import {
-  resolveParagraphSideTranslationLayout,
-  shouldShowTokenFurigana,
-  type ParagraphSideTranslationLayout,
-  type ParagraphTokenLine
-} from '../utils/paragraphTokenization.js';
+import type { ParagraphTokenLine } from '../utils/paragraphTokenization.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
-import {
-  formatPosLabel,
-  posCategoryActiveSurfaceClass,
-  posCategoryBarClass,
-  posCategoryChipClass,
-  posCategorySolidChipClass,
-  posHead,
-  tokenTitle
-} from '../utils/tokenDisplay.js';
-
-const tokenPosLabel = (token: TokenDetail): string =>
-  token.lang ? formatPosLabel(token.pos, token.lang) : posHead(token.pos);
+import { TOKENIZATION_FOOTER_CONTROL_GEOMETRY_CLASS } from '../utils/tokenizationFooterControls.js';
+import PlaybackTokenFlow from './PlaybackTokenFlow.vue';
 
 interface Props {
   songId: string;
@@ -253,72 +184,41 @@ const emit = defineEmits<{
 }>();
 
 const MANUAL_SCROLL_RESUME_MS = 850;
-const TOKEN_INLINE_GAP_PX = 6;
+const LAYOUT_CENTER_DEBOUNCE_MS = 70;
+const ROMAJI_LAYOUT_HOLD_MS = 650;
 
 const scrollContainerRef = ref<HTMLElement | null>(null);
-const hoveredTokenKey = ref<string | null>(null);
-const sideLayout = ref<ParagraphSideTranslationLayout>({ useSideTranslation: false, tokenColumnWidth: 0 });
-
 const activeLineId = computed(() => props.lines.find((line) => line.active)?.lineId ?? null);
 
 let manualScrollUntil = 0;
+let suppressLayoutCenterUntil = 0;
 let resizeObserver: ResizeObserver | null = null;
+let layoutCenterTimer: number | null = null;
+const observedRows = new Set<Element>();
 
-function isTokenHighlighted(tokenKey: string): boolean {
-  return props.activeTokenKey === tokenKey || hoveredTokenKey.value === tokenKey;
+function forwardTokenSelection(
+  line: ParagraphTokenLine,
+  token: TokenDetail,
+  tokenKey: string,
+  event: MouseEvent
+): void {
+  emit('select-token', token, line, tokenKey, event);
 }
 
-function clearHoveredToken(tokenKey: string): void {
-  if (hoveredTokenKey.value === tokenKey) {
-    hoveredTokenKey.value = null;
-  }
+function prefersReducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-function measureLineNaturalWidth(lineTextEl: HTMLElement): number {
-  const children = Array.from(lineTextEl.children) as HTMLElement[];
-  const hasTokenButtons = children.some((child) => child.tagName === 'BUTTON');
-  if (hasTokenButtons && children.length > 0) {
-    let total = TOKEN_INLINE_GAP_PX * Math.max(0, children.length - 1);
-    for (const child of children) {
-      total += child.getBoundingClientRect().width;
-    }
-    return Math.ceil(total);
+function clearLayoutCenterTimer(): void {
+  if (layoutCenterTimer !== null) {
+    window.clearTimeout(layoutCenterTimer);
+    layoutCenterTimer = null;
   }
-  const range = document.createRange();
-  range.selectNodeContents(lineTextEl);
-  return Math.ceil(range.getBoundingClientRect().width);
-}
-
-function measureSideTranslationLayout(): void {
-  if (!props.showTranslation || !props.lines.some((line) => Boolean(line.translationText))) {
-    sideLayout.value = { useSideTranslation: false, tokenColumnWidth: 0 };
-    return;
-  }
-  const container = scrollContainerRef.value;
-  if (!container) {
-    return;
-  }
-  const firstBody = container.querySelector<HTMLElement>('[data-paragraph-token-body]');
-  const lineTextEls = container.querySelectorAll<HTMLElement>('[data-paragraph-token-line-text]');
-  if (!firstBody || lineTextEls.length === 0) {
-    sideLayout.value = { useSideTranslation: false, tokenColumnWidth: 0 };
-    return;
-  }
-
-  const availableWidth = firstBody.getBoundingClientRect().width;
-  const lineNaturalWidths: number[] = [];
-  for (const el of lineTextEls) {
-    lineNaturalWidths.push(measureLineNaturalWidth(el));
-  }
-
-  sideLayout.value = resolveParagraphSideTranslationLayout({
-    availableWidth,
-    lineNaturalWidths
-  });
 }
 
 function markManualScrollIntent(): void {
   manualScrollUntil = Date.now() + MANUAL_SCROLL_RESUME_MS;
+  clearLayoutCenterTimer();
   const container = scrollContainerRef.value;
   if (container) {
     cancelSmoothScroll(container);
@@ -342,6 +242,40 @@ function centerActiveLine(mode: CenterRowMode = 'smooth'): void {
     return;
   }
   centerRowInScroller(container, target, mode);
+}
+
+function scheduleCenterAfterLayout(): void {
+  if (props.pauseAutoScroll || props.isFlightHidden || Date.now() < suppressLayoutCenterUntil) {
+    return;
+  }
+  clearLayoutCenterTimer();
+  layoutCenterTimer = window.setTimeout(
+    () => {
+      layoutCenterTimer = null;
+      void nextTick(() => centerActiveLine('smooth'));
+    },
+    prefersReducedMotion() ? 0 : LAYOUT_CENTER_DEBOUNCE_MS
+  );
+}
+
+function syncObservedRows(): void {
+  const container = scrollContainerRef.value;
+  if (!container || !resizeObserver) {
+    return;
+  }
+  const rows = new Set<Element>(container.querySelectorAll('[data-paragraph-token-line-id]'));
+  for (const row of observedRows) {
+    if (!rows.has(row)) {
+      resizeObserver.unobserve(row);
+      observedRows.delete(row);
+    }
+  }
+  for (const row of rows) {
+    if (!observedRows.has(row)) {
+      resizeObserver.observe(row);
+      observedRows.add(row);
+    }
+  }
 }
 
 // ── 逐句朗读（TTS，ADR-0034 插曲的消费者）──────────────────────────────────
@@ -396,33 +330,66 @@ function onSpeakLine(line: ParagraphTokenLine): void {
 }
 
 watch(
-  [() => props.lines, () => props.showTranslation, () => props.showRomaji, () => props.furiganaEnabled],
+  [() => props.lines, () => props.showTranslation, () => props.furiganaEnabled],
   () => {
     void nextTick(() => {
-      measureSideTranslationLayout();
+      syncObservedRows();
+      scheduleCenterAfterLayout();
     });
   },
   { flush: 'post' }
+);
+
+watch(
+  () => props.showRomaji,
+  () => {
+    suppressLayoutCenterUntil = Date.now() + ROMAJI_LAYOUT_HOLD_MS;
+    clearLayoutCenterTimer();
+    const container = scrollContainerRef.value;
+    if (container) {
+      cancelSmoothScroll(container);
+    }
+  },
+  { flush: 'sync' }
 );
 
 watch(activeLineId, (nextLineId) => {
   if (!nextLineId) {
     return;
   }
-  void nextTick(() => {
-    centerActiveLine('smooth');
-  });
+  void nextTick(() => centerActiveLine('smooth'));
 });
 
 watch(
-  () => props.isFlightHidden,
-  (hidden, wasHidden) => {
-    if (wasHidden && !hidden) {
-      void nextTick(() => {
-        measureSideTranslationLayout();
-        centerActiveLine('smooth');
-      });
+  () => props.pauseAutoScroll,
+  (paused) => {
+    if (paused) {
+      clearLayoutCenterTimer();
+      const container = scrollContainerRef.value;
+      if (container) {
+        cancelSmoothScroll(container);
+      }
+      return;
     }
+    scheduleCenterAfterLayout();
+  }
+);
+
+watch(
+  () => props.isFlightHidden,
+  (hidden) => {
+    if (hidden) {
+      clearLayoutCenterTimer();
+      const container = scrollContainerRef.value;
+      if (container) {
+        cancelSmoothScroll(container);
+      }
+      return;
+    }
+    void nextTick(() => {
+      syncObservedRows();
+      scheduleCenterAfterLayout();
+    });
   }
 );
 
@@ -431,12 +398,12 @@ onMounted(() => {
   const container = scrollContainerRef.value;
   if (container && typeof ResizeObserver !== 'undefined') {
     resizeObserver = new ResizeObserver(() => {
-      measureSideTranslationLayout();
+      scheduleCenterAfterLayout();
     });
     resizeObserver.observe(container);
   }
   void nextTick(() => {
-    measureSideTranslationLayout();
+    syncObservedRows();
     if (!props.isFlightHidden) {
       centerActiveLine('instant');
     }
@@ -444,11 +411,53 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  clearLayoutCenterTimer();
   resizeObserver?.disconnect();
   resizeObserver = null;
+  observedRows.clear();
   if (scrollContainerRef.value) {
     cancelSmoothScroll(scrollContainerRef.value);
   }
   tts.stopKey(activeSpeakKey);
 });
 </script>
+
+<style scoped>
+.paragraph-disclosure {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows var(--ok-motion-base) var(--ok-ease);
+}
+
+.paragraph-disclosure.is-collapsed {
+  grid-template-rows: 0fr;
+}
+
+.paragraph-disclosure-inner {
+  min-height: 0;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--ok-motion-base) var(--ok-ease),
+    transform var(--ok-motion-base) var(--ok-ease);
+}
+
+.paragraph-disclosure.is-collapsed .paragraph-disclosure-inner {
+  opacity: 0;
+  transform: translateY(-3px);
+}
+
+.paragraph-translation-disclosure {
+  flex: 1 0 13rem;
+  min-width: min(13rem, 100%);
+  max-width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .paragraph-disclosure,
+  .paragraph-disclosure-inner {
+    transition: none;
+  }
+}
+</style>

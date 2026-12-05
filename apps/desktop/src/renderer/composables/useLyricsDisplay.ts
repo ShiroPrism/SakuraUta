@@ -22,8 +22,6 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
    * 译文一起关掉（用户会读成 bug）。故 `toggleSubtitleTranslation` 里**不写**任何互斥分支。
    */
   const showSubtitleTranslation = ref(true);
-  /** 分词面板「当前行卡片」（原句 + 注音 + 罗马音 + 译文整块）的显隐开关（ADR-0033）。 */
-  const showTokenSentenceBox = ref(true);
   /** 段落分词视图的「翻译」与「罗马音」独立开关（默认开翻译、关罗马音）。 */
   const showParagraphTokenTranslation = ref(true);
   const showParagraphTokenRomaji = ref(false);
@@ -102,11 +100,6 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
    */
   const toggleSubtitleTranslation = () => {
     showSubtitleTranslation.value = !showSubtitleTranslation.value;
-  };
-
-  /** 分词面板「当前行卡片」的显隐（音频/视频共用同一个偏好，R5.3）。 */
-  const toggleTokenSentenceBox = () => {
-    showTokenSentenceBox.value = !showTokenSentenceBox.value;
   };
 
   const toggleParagraphTokenTranslation = () => {
@@ -245,7 +238,6 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     showLyricTranslation,
     showLyricRomaji,
     showSubtitleTranslation,
-    showTokenSentenceBox,
     showParagraphTokenTranslation,
     showParagraphTokenRomaji,
     lyricPanelMode,
@@ -265,7 +257,6 @@ export function useLyricsDisplay(options: UseLyricsDisplayOptions) {
     toggleLyricTranslation,
     toggleLyricRomaji,
     toggleSubtitleTranslation,
-    toggleTokenSentenceBox,
     toggleParagraphTokenTranslation,
     toggleParagraphTokenRomaji,
     setLyricPanelMode,

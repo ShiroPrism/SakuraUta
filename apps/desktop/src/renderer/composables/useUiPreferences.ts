@@ -22,8 +22,6 @@ type StoredUiSettings = {
   showLyricRomaji?: boolean;
   /** 视频字幕的译文开关（ADR-0033）。与 `showLyricTranslation` 刻意独立，默认 true = 显示。 */
   showSubtitleTranslation?: boolean;
-  /** 分词面板「当前行卡片」的显隐（ADR-0033），默认 true = 显示。 */
-  showTokenSentenceBox?: boolean;
   /** 段落分词视图的「翻译 / 罗马音」独立开关，默认开翻译、关罗马音。 */
   showParagraphTokenTranslation?: boolean;
   showParagraphTokenRomaji?: boolean;
@@ -63,7 +61,6 @@ interface UseUiPreferencesOptions {
   showLyricTranslation: Ref<boolean>;
   showLyricRomaji: Ref<boolean>;
   showSubtitleTranslation: Ref<boolean>;
-  showTokenSentenceBox: Ref<boolean>;
   showParagraphTokenTranslation?: Ref<boolean>;
   showParagraphTokenRomaji?: Ref<boolean>;
   lyricPanelMode: Ref<LyricPanelMode>;
@@ -101,7 +98,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
           showLyricTranslation: options.showLyricTranslation.value,
           showLyricRomaji: options.showLyricRomaji.value,
           showSubtitleTranslation: options.showSubtitleTranslation.value,
-          showTokenSentenceBox: options.showTokenSentenceBox.value,
           showParagraphTokenTranslation: options.showParagraphTokenTranslation?.value ?? true,
           showParagraphTokenRomaji: options.showParagraphTokenRomaji?.value ?? false,
           lyricPanelMode: options.lyricPanelMode.value,
@@ -152,7 +148,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       options.showMetadataTranslation.value = parsed.showMetadataTranslation !== false;
       // 默认 true 的写法（与 showMetadataTranslation 同款）：缺失/刷新后仍为「显示」。
       options.showSubtitleTranslation.value = parsed.showSubtitleTranslation !== false;
-      options.showTokenSentenceBox.value = parsed.showTokenSentenceBox !== false;
       if (options.showParagraphTokenTranslation) {
         options.showParagraphTokenTranslation.value = parsed.showParagraphTokenTranslation !== false;
       }
@@ -205,7 +200,6 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       options.showLyricTranslation,
       options.showLyricRomaji,
       options.showSubtitleTranslation,
-      options.showTokenSentenceBox,
       () => options.showParagraphTokenTranslation?.value,
       () => options.showParagraphTokenRomaji?.value,
       options.lyricPanelMode,

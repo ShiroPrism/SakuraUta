@@ -7,7 +7,6 @@ import {
   buildParagraphTokenLines,
   buildParagraphTokenSegments,
   resolveEffectiveTokenizationView,
-  resolveParagraphSideTranslationLayout,
   shouldShowTokenFurigana
 } from '../src/renderer/utils/paragraphTokenization.ts';
 import { computeSlidingTabStyle } from '../src/renderer/composables/useSlidingTabIndicator.ts';
@@ -322,6 +321,8 @@ test('主题令牌与静态契约：App.vue 具备对比度令牌，关键组件
   const prefsSource = readRenderer('composables', 'useUiPreferences.ts');
   const tokenPanelSource = readRenderer('components', 'TokenizationPanel.vue');
   const paragraphViewSource = readRenderer('components', 'ParagraphTokenizationView.vue');
+  const playbackFlowSource = readRenderer('components', 'PlaybackTokenFlow.vue');
+  const paragraphUtilsSource = readRenderer('utils', 'paragraphTokenization.ts');
   const flightSource = readRenderer('composables', 'useParagraphFlightTransition.ts');
   const detailSource = readRenderer('components', 'GrammarBlockDetailPanel.vue');
   const overlaySource = readRenderer('components', 'NowPlayingOverlay.vue');
@@ -335,24 +336,53 @@ test('主题令牌与静态契约：App.vue 具备对比度令牌，关键组件
   assert.match(prefsSource, /parsed\.showParagraphTokenTranslation\s*!==\s*false/);
   assert.match(prefsSource, /parsed\.showParagraphTokenRomaji\s*===\s*true/);
 
-  assert.match(tokenPanelSource, /单行/);
-  assert.match(tokenPanelSource, /段落/);
+  assert.match(tokenPanelSource, /data-tab-key="line"/);
+  assert.match(tokenPanelSource, /data-tab-key="paragraph"/);
   assert.match(tokenPanelSource, /min-h-\[48px\]/);
   assert.match(tokenPanelSource, /ParagraphTokenizationView/);
   assert.match(tokenPanelSource, /data-tab-indicator="token-view"/);
   assert.match(tokenPanelSource, /:disabled="!canSwitchToParagraph"/);
   assert.doesNotMatch(tokenPanelSource, /v-if="canSwitchToParagraph"\s+role="tablist"/);
-  assert.match(paragraphViewSource, /posCategoryBarClass/);
-  assert.match(paragraphViewSource, /posCategorySolidChipClass/);
-  assert.match(paragraphViewSource, /posHead/);
-  assert.match(paragraphViewSource, /segment\.token\.romaji/);
-  assert.match(paragraphViewSource, /text-\[22px\]/);
-  assert.match(paragraphViewSource, /resolveParagraphSideTranslationLayout/);
+  assert.match(paragraphViewSource, /PlaybackTokenFlow/);
+  assert.match(paragraphViewSource, /data-paragraph-token-line-text/);
+  assert.match(paragraphViewSource, /paragraph-translation-disclosure/);
+  assert.match(paragraphViewSource, /grid-template-rows/);
+  const translationStyle = paragraphViewSource.match(/\.paragraph-translation-disclosure\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(translationStyle, /flex: 1 0 13rem;/);
+  assert.match(translationStyle, /min-width: min\(13rem, 100%\);/);
+  assert.doesNotMatch(translationStyle, /transition:/);
+  assert.doesNotMatch(paragraphViewSource, /flex-basis/);
   assert.match(paragraphViewSource, /centerRowInScroller/);
   assert.match(paragraphViewSource, /useTtsPlayer/);
   assert.match(paragraphViewSource, /onSpeakLine/);
-  assert.match(paragraphViewSource, /data-paragraph-token-spacer/);
+  assert.doesNotMatch(paragraphViewSource, /resolveParagraphSideTranslationLayout/);
+  assert.doesNotMatch(paragraphViewSource, /measureLineNaturalWidth/);
+  assert.doesNotMatch(paragraphViewSource, /sideLayout/);
   assert.doesNotMatch(paragraphViewSource, /basis-\[190px\]/);
+  assert.match(
+    playbackFlowSource,
+    /Pick<ParagraphTokenLine, 'segments' \| 'hasTokens' \| 'hasKanjiReading' \| 'hasTokenRomaji'>/
+  );
+  assert.match(playbackFlowSource, /'select-token': \[token: TokenDetail, tokenKey: string, event: MouseEvent\]/);
+  assert.match(playbackFlowSource, /size\?: 'line' \| 'paragraph'/);
+  assert.match(playbackFlowSource, /aria-pressed/);
+  assert.match(playbackFlowSource, /shouldShowTokenFurigana/);
+  assert.match(playbackFlowSource, /posCategoryBarClass/);
+  assert.match(playbackFlowSource, /posCategorySolidChipClass/);
+  assert.match(playbackFlowSource, /segment\.token\.romaji/);
+  assert.match(playbackFlowSource, /text-\[22px\]/);
+  assert.match(playbackFlowSource, /text-\[24px\]/);
+  assert.match(playbackFlowSource, /data-paragraph-token-spacer/);
+  assert.match(playbackFlowSource, /grid-template-rows/);
+  assert.match(playbackFlowSource, /max-w-full/);
+  assert.match(playbackFlowSource, /\[overflow-wrap:anywhere\]/);
+  assert.match(playbackFlowSource, /transition-\[height,opacity\]/);
+  assert.doesNotMatch(playbackFlowSource, /transition-all/);
+  assert.match(playbackFlowSource, /measureRomajiTarget/);
+  assert.match(playbackFlowSource, /height: target\.height, width: target\.width/);
+  assert.match(playbackFlowSource, /fadeOffset/);
+  assert.match(playbackFlowSource, /onComplete:/);
+  assert.doesNotMatch(paragraphUtilsSource, /resolveParagraphSideTranslationLayout/);
   assert.match(flightSource, /import gsap from 'gsap'/);
   assert.match(flightSource, /isRectVisibleInContainer/);
   assert.match(flightSource, /animateReadingGridHeight/);
@@ -378,46 +408,4 @@ test('computeSlidingTabStyle：根据标签位置尺寸生成 translate3d 滑动
     height: '32px',
     transform: 'translate3d(128px, 8px, 0)'
   });
-});
-
-test('resolveParagraphSideTranslationLayout：整段全行可容下才放右侧，任一行放不下则整段放下方', () => {
-  assert.deepEqual(
-    resolveParagraphSideTranslationLayout({
-      availableWidth: 560,
-      lineNaturalWidths: [210, 260, 180]
-    }),
-    { useSideTranslation: true, tokenColumnWidth: 260 }
-  );
-
-  assert.deepEqual(
-    resolveParagraphSideTranslationLayout({
-      availableWidth: 560,
-      lineNaturalWidths: [210, 360.2, 180]
-    }),
-    { useSideTranslation: false, tokenColumnWidth: 0 }
-  );
-
-  assert.deepEqual(
-    resolveParagraphSideTranslationLayout({
-      availableWidth: 560,
-      lineNaturalWidths: [210.4, 240.1]
-    }),
-    { useSideTranslation: true, tokenColumnWidth: 241 }
-  );
-
-  assert.deepEqual(
-    resolveParagraphSideTranslationLayout({
-      availableWidth: 0,
-      lineNaturalWidths: [200]
-    }),
-    { useSideTranslation: false, tokenColumnWidth: 0 }
-  );
-
-  assert.deepEqual(
-    resolveParagraphSideTranslationLayout({
-      availableWidth: 560,
-      lineNaturalWidths: []
-    }),
-    { useSideTranslation: false, tokenColumnWidth: 0 }
-  );
 });

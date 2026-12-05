@@ -32,7 +32,6 @@ function makePreferences() {
     showLyricTranslation: ref(false),
     showLyricRomaji: ref(false),
     showSubtitleTranslation: ref(true),
-    showTokenSentenceBox: ref(true),
     lyricPanelMode: ref('timeline'),
     showMetadataTranslation: ref(true),
     showMetadataRomaji: ref(false),
@@ -47,6 +46,7 @@ function makePreferences() {
     normalizeVolumeTrimDb: (value) => value,
     settingsAudioDirs: ref([]),
     settingsLyricsDirs: ref([]),
+    settingsSubtitleDirs: ref([]),
     ankiConnectUrl: ref('http://localhost:8765'),
     ankiDeckName: ref('TestDeck'),
     // 与 useSettings 的默认一致：空 = 自动发现。

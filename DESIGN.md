@@ -169,9 +169,9 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 | 付属語 `--ok-pos-function` | `#f5c04a` | `#8a5a00` | 语法胶水、高频 |
 | その他 `--ok-pos-other` | `#9a9aa3` | `#5f5f69` | 展示残差 |
 
-- **Where:** 只挂在词性标签 / 徽标上；词形统一 `{colors.text-primary}`，读音继续 `{colors.brand-text}`。不得把分类色铺到词形、行背景、边框或正文（段落分词视图的行内底线与交互态实心胶囊例外见下节）。
+- **Where:** 只挂在词性标签 / 徽标上；词形统一 `{colors.text-primary}`，读音继续 `{colors.brand-text}`。不得把分类色铺到词形、行背景、边框或正文（播放面板分词词元流的行内底线与交互态实心胶囊例外见下节）。
 - **Chip:** 徽标背景是文字色 8% 与 `{colors.surface-2}` 的实底混色；锚定 surface-2 而不是透明，避免卡片 hover 到 `{colors.surface-3}` 时对比度下降。文字与背景对比度必须在明暗两套主题都 ≥ 4.5:1。交互实心胶囊使用 `--ok-pos-*` 填充配 `--ok-pos-solid-fg`（暗色 `#111113` / 亮色 `#ffffff`）。
-- **Scope:** 词块、词卡弹窗、播放面板分词紧凑卡与段落词流、分词调试页词表、词频表统一同一映射；同一词性不得在两个视图出现两种颜色。
+- **Scope:** 词块、词卡弹窗、播放面板单行和段落共用词元流、分词调试页词表、词频表统一同一映射；同一词性不得在两个视图出现两种颜色。
 - **No Customization:** v1 不提供逐类自定义、8+1 或完整词性色；8 色以上会超过 10px 标签的可辨识预算。
 - **Token Registration:** `--ok-pos-*` 不注册到 `globals.css` 的 `@theme inline`；用 `text-[var(--ok-pos-*)]` arbitrary value，避免 0.33.4 的 `--color-*` 撞名事故。
 
@@ -249,7 +249,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 形状语言是克制的圆角矩形：小元素 6px，控件与行卡片 8px，容器与卡片组 10px，播放主键、圆形图标按钮与进度条使用全圆 9999px。边框统一 1px，避免同时叠加粗边框与阴影。
 
-当前播放曲目行允许使用 3px 圆角状态条作为结构线索，但它是绝对定位元素，不是 `border-left`，也不改变行高。除此之外不使用彩色侧边竖条。
+当前播放曲目行允许使用 3px 圆角状态条作为结构线索，但它是绝对定位元素，不是 `border-left`，也不改变行高。段落分词译文使用 2px 左侧锚线，只有当前句的译文锚线使用品牌色。
 
 ## Components
 
@@ -322,23 +322,28 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 - **Reading Surface:** 歌词元信息面板的歌词区域使用 `{colors.surface-1}` 纸面；顶部工具条仍是 `{colors.surface-2}`。不要再把阅读面做成 `surface-2`，否则词块与背景同色。
 - **Token Block:** 所有词块统一 `{colors.surface-2}` 底、6px 圆角、**无边框**；hover 转 `{colors.surface-3}`，键盘焦点用 2px `{colors.brand}` outline（offset 1px）。不得用背景或边框区分词性。词形为阅读正文 16px / 26px；纯文本回退与词块模式同字号、同行高。同一展示行只要有一个词有读音，整行词块保留读音槽；整行无读音（如英语歌词）收起，不得强制留白。
 - **Hierarchy by Type:** 词形统一 `{colors.text-primary}`；词性标签按 Semantic POS Palette 的 `--ok-pos-*` 色组着色；读音继续 `{colors.brand-text}`。不再用词形三档文字色表达 content / particle / other。
-- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块；播放面板左栏的分词页签使用紧凑词卡（3 列、`min-h` 约 96px、gap 8px；词形行右侧 `→ 辞書形` 仅活用词；罗马音在 tooltip/词卡），徽标使用同一 POS 色组。紧凑词卡同样按展示行判定：同一行有读音才保留读音槽；整行无读音（如英语歌词）收起，不得强制留白，并按内容高度紧凑排列，词性紧跟词形；只有存在读音的行才保留约 96px 对齐高度，不得用固定高度制造空白。
+- **Shared Surface:** 元信息面板与侧栏分词调试页共用同一平铺词块。播放面板左栏分词页签使用下面定义的行内词元流，继承相同的词性色组。
 - **State:** 命中行用 `{colors.brand-subtle}` 洗层 + `{colors.brand-muted}` 边 + 「命中」文字标记；不要把命中做成词块背景分档。
 
-### Paragraph Tokenization View
+### Playback Tokenization
 
-- **Toolbar:** 仅在右栏处于「段落解析」（含概览列表与详情）且分析就绪时显示左栏顶部「单行 / 段落」分段切换（`48px` 紧凑头栏紧贴页签分隔线，与右栏详情头栏对齐）；单行下右侧保留「隐藏原句 / 查看原句」，段落态右侧切换为独立的「翻译」「罗马音」胶囊开关。从详情返回段落列表时左栏保持段落分词视图，只有离开「段落解析」切往「滚动歌词 / 歌词元信息」才退回单行分词；切歌时保持详情态并落到目标曲目的第 1 段。非段落解析页签下维持居中「隐藏原句 / 查看原句」零变化。
-- **Inline Token Unit:** 段落分词内的可点词元采用三层纵向结构（上：含汉字整词注音 `12px`、词形 `22px / 30px` 与词级罗马音 `12px`；中：2px `--ok-pos-*` 语义细横线；下：`posHead` `11px` 词性胶囊）。标点与空白保留为句内不可点击纯文本。
-- **Hover & Active State:** 悬停或词典弹窗打开期间，激活词元显示 `color-mix(in srgb, --ok-pos-* 14%, surface-2)` 浅底、3px 加粗横线，以及 `--ok-pos-*` 实底配 `--ok-pos-solid-fg` 文字的实心胶囊。
-- **Line Actions & Hierarchy:** 左侧每句保留「当前句」品牌标识，并在右侧动作槽并排提供逐句朗读（TTS，`ja` / `en`）与原曲单句试听图标按钮；活跃行通过 `centerRowInScroller` 在滚动列中垂直居中高亮；翻译（`14px / 22px`，`{colors.text-secondary}`）在当前段落**所有行**右侧都能留出充足宽度时整段统一并排放在右侧对齐，任意一行放不下时整段统一落到词流下方；右栏隐藏「原文」后「整段意思」铺满全宽。
+- **Toolbar:** 48px 工具条包含「单行 / 段落」分段切换。段落可用性随右栏段落解析状态。单行与段落都在右侧显示译文、罗马音独立开关。
+- **Shared Token Flow:** 单个词元自然占宽，按句序横向换行。上层含 12px 注音、词形和 12px 词级罗马音，中层为 2px 词性横线，下层为 11px 词性胶囊。词形在单行使用 24px，在段落使用 22px。标点和空白为不可点击的句内纯文本。
+- **Token State:** 悬停、键盘焦点或选中使用词性浅底、3px 横线和实心词性胶囊。释义弹窗打开期间标记触发词元。
+- **Single Line:** 词元流与译文按面板宽度自然换行。句尾以弱分隔线连接译文和右侧按「重播」「朗读」排列的两个图标加文字胶囊。空闲时以 `RotateCcw` 显示「重播」，重播进入等待或播放后改为 `Square` 并显示「停止」；朗读空闲时以 `Volume2` 显示「朗读」，合成中改为 `LoaderCircle animate-spin` 并继续显示「朗读」、播放中改为 `Square` 并显示「停止」。单行底栏不显示当前句徽标，完整动作语义同时由 `title` / `aria-label` 提供。译文与动作可独立显示，超高内容使用阅读区滚动。释义弹窗开合时歌词布局和已显示的内容保持稳定。
+- **Paragraph:** 词元流使用整句可用宽度。译文位于本句底栏左侧，2px 锚线为中性弱色，当前句用品牌色。底栏右侧先显示无图标、透明底、`{colors.brand-text}` 文字和 `{colors.brand-muted}` 1px 边框的「当前句」指示，随后固定排列两个图标加文字动作胶囊。三个控件共用 24px 高、8px 横向内边距、6px 圆角、11px 中等字重、紧凑图标间距且不换行的几何契约，宽度由图标与文字自然决定；两个动作的活跃行用 `{colors.surface-1}` 底，非活跃行用 `{colors.surface-2}` 底，沿底栏垂直居中，窄栏内可整组换行。行容器用 `aria-current` 表达当前句。动作状态映射与单行一致，图标和文字在控件内垂直居中；朗读合成中不显示「朗读中…」文案。单行底栏不显示「当前句」，但两个动作复用同一几何与状态映射。整句高亮按照最新布局尺寸在滚动列中居中。
+- **Disclosure:** 罗马音、注音和译文在正常布局中展开与收起，带动相邻内容连续移动。罗马音使用 GSAP 单词语元时间线，先移动词形与词性、再打开占位，最后淡入罗马音。关闭时按同等时长先淡出，再由词形与词性的移动时间线收起空间。罗马音开关不得触发段落自动回中，滚动容器禁用浏览器滚动锚定。显隐时长取自既有动效令牌，尊重系统减少动态效果及用户手动滚动。跨栏切换继续使用 ADR-0081 的编排。
 
-### Word Detail Popup
+- **Replay Ownership:** 单行重播按钮在跨栏退场的活动页签中间态仍保持原有几何，直到退场子树实际卸载。左栏段落行重播使用 `paragraph-token-line:${songId}:${lineId}` 自有 key，按该展示行时间与句尾边界直接调用影子播放。右栏「听本段」继续使用自己的 `grammar-block:${blockId}` key，两侧同 key 再次触发均切换为停止，状态不串到对方的标题或行。
+
+### Word Detail Content and Popup
 
 - **Header:** 词形/读音居左（`min-w-0 flex-1`），右上只放**圆形音频图标按钮**（TTS，无文字标签；离线置灰 + tooltip 引导到设置页）；词性 / 辞书形 chips 在下一行。词性 chip 使用 Semantic POS Palette；辞书形 chip 保持中性。
 - **Anki Action:** 「Anki」是 brand 填充的小号主按钮（Layers +「Anki」），固定在词性 / 辞书形 chips 行的最右侧（音频图标下方）；只有 `canCreateCard` 时出现，不做整宽 footer。
-- **No Close Button:** 不提供右上角关闭 X（与 Yomitan 网页版一致）；点击遮罩或 Esc 关闭。
+- **Containers:** 点击词元打开浮动词典，点击遮罩或 Esc 关闭。
 - **Loading:** 头部、音频与 chips 在词典结果加载期间保持可见，只有正文显示加载态。
-- **Body:** 词典结果分组；无结果提示；正文只在弹窗内部滚动。沙箱释义文档由宿主提供 16px / 1.65 基础排版（阅读正文的字号下限），词典自带 CSS 仍可覆盖具体样式。
+- **Body:** 词典结果分组，空结果显示提示。正文在弹窗内部滚动。沙箱释义文档由宿主提供 16px / 1.65 基础排版（阅读正文的字号下限），词典自带 CSS 仍可覆盖具体样式。
+- **Match State:** 精确匹配词条沿用既有匹配态，外框使用品牌弱边框，标题行使用品牌弱底并显示「一致」标记。
 
 ### Search Results
 
@@ -477,7 +482,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 - **Contrast:** 稳定阅读面以 WCAG AA 为目标：正文 ≥ 4.5:1，非文本控件 ≥ 3:1。`--ok-text-disabled` 仅用于禁用态；品牌填充上的小字不得依赖 3.99:1 的白字对比。
 - **Motion:** hover / press 120ms，状态切换 200ms，面板进出 320ms；统一使用 `{colors.brand}` 焦点环与 `--ok-ease`。`prefers-reduced-motion: reduce` 下全部降为 0.01ms。
-- **Allowed Layout Motion:** 仅允许已登记的绝对定位进度元素、disclosure 开合、侧栏折叠、窗口离散尺寸跳变，以及段落分词切换时的 GSAP 跨栏飞行编排（`ADR-0081`）；前四类各自有独立边界，不能把 `height` / `all` 用于普通卡片或 hover；GSAP 飞行仅作用于顶层 `fixed` 替身与「整段意思」容器尺寸过渡，只飞视口内可见句，在切换/关闭/切段打断时立即 `kill()` 并清理状态，`prefers-reduced-motion: reduce` 下直接瞬切。使用点与完整判据见 `docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md` 决策 4、`docs/adr/0036-shell-size-transitions.md` 与 `docs/adr/0081-paragraph-tokenization-and-gsap-flight-motion.md`。
+- **Allowed Layout Motion:** 仅允许已登记的绝对定位进度元素、disclosure 开合（含分词的罗马音、注音和译文）、侧栏折叠、窗口离散尺寸跳变，以及段落分词切换时的 GSAP 跨栏飞行与分词词元 GSAP 时间线编排（`ADR-0081`）；前四类各自有独立边界，不能把 `height` / `all` 用于普通卡片或 hover；GSAP 飞行仅作用于顶层 `fixed` 替身与「整段意思」容器尺寸过渡，只飞视口内可见句；词元时间线只能作用于当前可见词元，并在快速反向、换句、卸载时立即 `kill()` 和清理内联属性。两类 GSAP 动效在 `prefers-reduced-motion: reduce` 下均直接瞬切。使用点与完整判据见 `docs/adr/0033-per-token-romaji-and-subtitle-translation-display.md` 决策 4、`docs/adr/0036-shell-size-transitions.md` 与 `docs/adr/0081-paragraph-tokenization-and-gsap-flight-motion.md`。
 
 ## Do's and Don'ts
 

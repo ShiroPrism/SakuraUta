@@ -838,8 +838,6 @@ const en: MessageSchema = {
       paragraphUnavailableTitle: 'Paragraph view is unavailable for this track',
       translationToggle: 'Translation',
       romajiToggle: 'Romaji',
-      hideSentence: 'Hide Sentence',
-      showSentence: 'Show Sentence',
       missingDictionary:
         '{language} tokenizer dictionary is not installed; tokenization and furigana are unavailable. Download it in "Settings → Dictionaries".',
       loading: 'Loading…',
@@ -853,6 +851,9 @@ const en: MessageSchema = {
       previewLine: 'Preview line',
       previewDisabledTitle: 'Invalid time range; cannot preview',
       currentLineBadge: 'Current',
+      actionStop: 'Stop',
+      actionRead: 'Read',
+      actionReplay: 'Replay',
       ttsUnsupportedLanguage: 'Read-aloud is unsupported for this language',
       ttsEmptyLine: 'No readable text on this line',
       ttsReadLine: 'Read line aloud',

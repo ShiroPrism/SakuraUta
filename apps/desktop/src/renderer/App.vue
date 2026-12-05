@@ -144,7 +144,6 @@
       :furigana-enabled="furiganaEnabled"
       :show-lyric-translation="showLyricTranslation"
       :show-lyric-romaji="showLyricRomaji"
-      :show-token-sentence-box="showTokenSentenceBox"
       :playing-song-id="playingSongId"
       :show-paragraph-token-translation="showParagraphTokenTranslation"
       :show-paragraph-token-romaji="showParagraphTokenRomaji"
@@ -185,7 +184,6 @@
       :get-lyric-line-style="getLyricLineStyle"
       :toggle-lyric-translation="toggleLyricTranslation"
       :toggle-lyric-romaji="toggleLyricRomaji"
-      :toggle-token-sentence-box="toggleTokenSentenceBox"
       :toggle-paragraph-token-translation="toggleParagraphTokenTranslation"
       :toggle-paragraph-token-romaji="toggleParagraphTokenRomaji"
       :toggle-metadata-translation="toggleMetadataTranslation"
@@ -948,7 +946,6 @@ const prefs = useUiPreferences({
   showLyricTranslation: lyrics.showLyricTranslation,
   showLyricRomaji: lyrics.showLyricRomaji,
   showSubtitleTranslation: lyrics.showSubtitleTranslation,
-  showTokenSentenceBox: lyrics.showTokenSentenceBox,
   showParagraphTokenTranslation: lyrics.showParagraphTokenTranslation,
   showParagraphTokenRomaji: lyrics.showParagraphTokenRomaji,
   lyricPanelMode: lyrics.lyricPanelMode,
@@ -1174,7 +1171,6 @@ const {
   furiganaEnabled,
   showLyricTranslation,
   showLyricRomaji,
-  showTokenSentenceBox,
   showParagraphTokenTranslation,
   showParagraphTokenRomaji,
   lyricPanelMode,
@@ -1190,7 +1186,6 @@ const {
   getLyricLineStyle,
   toggleLyricTranslation,
   toggleLyricRomaji,
-  toggleTokenSentenceBox,
   toggleParagraphTokenTranslation,
   toggleParagraphTokenRomaji,
   toggleMetadataTranslation,

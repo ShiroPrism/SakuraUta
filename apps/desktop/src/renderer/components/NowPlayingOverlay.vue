@@ -76,24 +76,28 @@
               :line-tokens="lineTokens"
               :is-loading-tokens="isLoadingTokens"
               :tokens-error="tokensError"
-              :show-sentence-box="showTokenSentenceBox"
-              :toggle-sentence-box="toggleTokenSentenceBox"
               :view-mode="effectiveTokenViewMode"
               :active-tab-mode="displayedTokenViewMode"
               :can-switch-to-paragraph="canSwitchToParagraph"
               :paragraph-lines="paragraphLines"
               :is-paragraph-loading="isLyricsMetadataLoading"
+              :displayed-song-lines="displayedSongLines"
               :furigana-enabled="furiganaEnabled"
               :show-paragraph-translation="showParagraphTokenTranslation"
               :show-paragraph-romaji="showParagraphTokenRomaji"
               :paragraph-preview-disabled="activeGrammarDetail?.previewDisabled ?? true"
-              :paragraph-previewing-line-id="activeGrammarDetail?.previewingLineId ?? null"
+              :paragraph-previewing-line-id="paragraphPreviewingLineId"
               :is-paragraph-lines-hidden="paragraphLinesHiddenForFlight"
               :is-line-view-hidden="lineViewHiddenForFlight"
               :request-view-mode="requestTokenViewMode"
               :toggle-paragraph-translation="toggleParagraphTokenTranslation"
               :toggle-paragraph-romaji="toggleParagraphTokenRomaji"
               :play-paragraph-line="playParagraphLine"
+              :preview-line="playSingleLine"
+              :stop-line-preview="stopShadowReading"
+              :line-replay-supported="!currentMediaIsVideo"
+              :line-preview-active-key="currentMediaIsVideo ? '' : (shadowActiveKey ?? '')"
+              :line-preview-pending-key="currentMediaIsVideo ? '' : shadowPendingKey"
               :selected-token="selectedToken"
               :word-detail="wordDetail"
               :is-loading-word-detail="isLoadingWordDetail"
@@ -275,11 +279,14 @@ import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { MediaBadgeKind, NowPlayingLeftTab, TokenizationEmptyState, VideoPanelBinding } from '../types/ui.js';
 import { isGrammarPanelEntryVisible, shouldResetGrammarTab } from '../utils/grammarPanel.js';
 import {
+  buildParagraphTokenLinePreviewKey,
   buildParagraphTokenLines,
+  readParagraphTokenLinePreviewLineId,
   resolveEffectiveTokenizationView,
   type ActiveGrammarDetailContext,
   type TokenizationViewMode
 } from '../utils/paragraphTokenization.js';
+import { findDisplayLineIndex, getDisplayLineEndTime } from '../utils/lyricLines.js';
 import { useParagraphFlightTransition } from '../composables/useParagraphFlightTransition.js';
 import { writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
 import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
@@ -368,12 +375,6 @@ interface Props {
   furiganaEnabled: boolean;
   showLyricTranslation: boolean;
   showLyricRomaji: boolean;
-  /**
-   * 分词面板「当前行卡片」的显隐（ADR-0033），音频/视频共用。
-   * ⚠️ 视频字幕的译文开关**不在这里** —— 视频面板整块走 `videoPanel` 对象（`v-bind`），
-   * 单独再声明两个 props 会是没人用的死 API 面。
-   */
-  showTokenSentenceBox: boolean;
   playingSongId: string;
   showParagraphTokenTranslation: boolean;
   showParagraphTokenRomaji: boolean;
@@ -415,7 +416,6 @@ interface Props {
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
-  toggleTokenSentenceBox: () => void;
   toggleParagraphTokenTranslation: () => void;
   toggleParagraphTokenRomaji: () => void;
   toggleMetadataTranslation: () => void;
@@ -535,7 +535,6 @@ const flightLayerRef = ref<HTMLElement | null>(null);
 const leftTabsRef = ref<HTMLElement | null>(null);
 const rightTabsRef = ref<HTMLElement | null>(null);
 const grammarPanelRef = ref<{
-  playLine: (lineId: string) => void;
   openActiveBlockDetail: () => boolean;
 } | null>(null);
 
@@ -586,6 +585,13 @@ const paragraphLines = computed(() => {
     props.lyricsMetadata?.entries ?? [],
     activeGrammarDetail.value.currentLineId
   );
+});
+const paragraphPreviewingLineId = computed(() => {
+  const activeLineId = readParagraphTokenLinePreviewLineId(props.shadowActiveKey, props.playingSongId);
+  if (activeLineId) {
+    return activeLineId;
+  }
+  return readParagraphTokenLinePreviewLineId(props.shadowPendingKey, props.playingSongId);
 });
 
 const {
@@ -700,7 +706,20 @@ const requestTokenViewMode = async (targetMode: TokenizationViewMode): Promise<v
 };
 
 const playParagraphLine = (lineId: string): void => {
-  grammarPanelRef.value?.playLine(lineId);
+  const line = paragraphLines.value.find((candidate) => candidate.lineId === lineId);
+  if (!line) {
+    return;
+  }
+  const displayLineIndex = findDisplayLineIndex(props.displayedSongLines, line.time);
+  if (displayLineIndex < 0) {
+    return;
+  }
+  const displayLine = props.displayedSongLines[displayLineIndex];
+  props.playSingleLine(
+    displayLine.time,
+    getDisplayLineEndTime(props.displayedSongLines, displayLineIndex),
+    buildParagraphTokenLinePreviewKey(props.playingSongId, line.lineId)
+  );
 };
 
 watch(

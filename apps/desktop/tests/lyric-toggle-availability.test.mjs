@@ -66,11 +66,11 @@ test('三个全局播放面板按可用性门控对应开关', () => {
   const tokenPanel = readRenderer('components', 'TokenizationPanel.vue');
   assert.match(
     tokenPanel,
-    /v-if="canShowParagraphTranslation"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.translationToggle'\)\s*\}\}\s*<\/button>/
+    /v-if="canShowTranslationToggle"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.translationToggle'\)\s*\}\}\s*<\/button>/
   );
   assert.match(
     tokenPanel,
-    /v-if="canShowParagraphRomaji"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.romajiToggle'\)\s*\}\}\s*<\/button>/
+    /v-if="canShowRomajiToggle"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.romajiToggle'\)\s*\}\}\s*<\/button>/
   );
   assert.equal(zhCN.lyrics.tokenization.translationToggle, '译文');
   assert.equal(zhCN.lyrics.tokenization.romajiToggle, '罗马音');

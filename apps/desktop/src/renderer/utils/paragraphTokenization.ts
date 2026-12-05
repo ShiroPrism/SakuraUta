@@ -48,6 +48,23 @@ const WORD_SPACED_SCRIPT_PATTERN = /[\p{Script=Latin}\p{Script=Cyrillic}\p{Scrip
 const CJK_SCRIPT_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
 const TIME_MATCH_TOLERANCE_SEC = 0.05;
 
+export const PARAGRAPH_TOKEN_LINE_PREVIEW_PREFIX = 'paragraph-token-line:';
+
+export function buildParagraphTokenLinePreviewKey(songId: string, lineId: string): string {
+  return `${PARAGRAPH_TOKEN_LINE_PREVIEW_PREFIX}${songId}:${lineId}`;
+}
+
+export function readParagraphTokenLinePreviewLineId(key: string | null | undefined, songId: string): string | null {
+  if (!key || !songId) {
+    return null;
+  }
+  const scopedPrefix = `${PARAGRAPH_TOKEN_LINE_PREVIEW_PREFIX}${songId}:`;
+  if (!key.startsWith(scopedPrefix)) {
+    return null;
+  }
+  return key.slice(scopedPrefix.length) || null;
+}
+
 function normalizeLyricMatchText(text: string): string {
   return text.normalize('NFC').trim();
 }
@@ -270,43 +287,5 @@ export function resolveEffectiveTokenizationView(options: {
   return {
     effectiveView: 'paragraph',
     hideGrammarSource: options.isGrammarDetailView
-  };
-}
-
-export const PARAGRAPH_SIDE_TRANSLATION_MIN_WIDTH = 190;
-export const PARAGRAPH_SIDE_TRANSLATION_GAP = 20;
-
-export interface ParagraphSideTranslationLayout {
-  useSideTranslation: boolean;
-  tokenColumnWidth: number;
-}
-
-/**
- * 整段统一翻译布局判定：
- * 只有当当前段落的**每一行**右侧都能留出足够宽度容纳翻译时，整段才统一将翻译置于右侧并列对齐；
- * 只要任意一行放不下，整段所有行统一退回词流下方展示。
- */
-export function resolveParagraphSideTranslationLayout(options: {
-  availableWidth: number;
-  lineNaturalWidths: readonly number[];
-  minTranslationWidth?: number;
-  gap?: number;
-}): ParagraphSideTranslationLayout {
-  const minTranslationWidth = options.minTranslationWidth ?? PARAGRAPH_SIDE_TRANSLATION_MIN_WIDTH;
-  const gap = options.gap ?? PARAGRAPH_SIDE_TRANSLATION_GAP;
-
-  if (options.availableWidth <= 0 || options.lineNaturalWidths.length === 0) {
-    return { useSideTranslation: false, tokenColumnWidth: 0 };
-  }
-
-  const maxLineWidth = Math.max(...options.lineNaturalWidths);
-  if (maxLineWidth <= 0) {
-    return { useSideTranslation: false, tokenColumnWidth: 0 };
-  }
-
-  const fitsAll = maxLineWidth + gap + minTranslationWidth <= options.availableWidth;
-  return {
-    useSideTranslation: fitsAll,
-    tokenColumnWidth: fitsAll ? Math.ceil(maxLineWidth) : 0
   };
 }

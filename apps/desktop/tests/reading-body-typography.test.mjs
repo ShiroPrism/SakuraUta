@@ -96,7 +96,7 @@ test('Anki 选句歌词使用 16px / 26px 阅读正文，译文保持辅助层',
   assert.match(openingTagBefore(source, 'input', 'v-model="localDeckName"'), /text-sm\b/);
 });
 
-test('歌词元信息词块与纯文本回退统一 16px / 26px，附加行保持辅助层', () => {
+test('歌词元信息词块保持 16px / 26px，播放面板单行流使用共享阅读字号', () => {
   const tokenFlow = readText(path.join(renderer, 'components', 'tokenizer', 'TokenPillFlow.vue'));
   const wordFormTag = openingTagBefore(tokenFlow, 'span', '{{ token.surface }}');
 
@@ -120,27 +120,16 @@ test('歌词元信息词块与纯文本回退统一 16px / 26px，附加行保�
   assert.match(openingTagBefore(tokenFlow, 'span', '{{ posLabel(token) }}'), /text-\[10px\]/, '词性保持标签层');
 
   const tokenizationPanel = readText(path.join(renderer, 'components', 'TokenizationPanel.vue'));
-  const compactReadingTag = openingTagBefore(tokenizationPanel, 'div', "{{ token.reading || '' }}");
-  assert.match(compactReadingTag, /v-if="hasAnyReading"/, '紧凑词卡读音槽必须按整行判定');
-  assert.match(compactReadingTag, /mb-0\.5 h-4 text-xs/, '有读音时紧凑词卡读音槽保持 16px 行盒');
-  assert.match(tokenizationPanel, /hasAnyTokenReading/, '紧凑词卡必须复用整行读音判定');
+  assert.match(tokenizationPanel, /PlaybackTokenFlow/, '单行原文必须复用共享词元流');
+  assert.match(tokenizationPanel, /size="line"/, '单行原文使用放大一档的共享词元流');
+  assert.match(tokenizationPanel, /WordDetailPopup/, '单行查词必须复用既有释义弹窗');
   assert.match(
     tokenizationPanel,
-    /const hasAnyReading = computed\(\(\) => hasAnyTokenReading\(displayableTokens\.value\)\)/,
-    '紧凑词卡必须按展示词元计算读音槽'
+    /data-token-line-view[\s\S]*@click="replaySingleLine"[\s\S]*@click="onSpeakLine"/,
+    '单行重播与整句朗读必须留在歌词容器内'
   );
-  const compactCardTag = openingTagBefore(tokenizationPanel, 'button', 'v-for="(token, index) in displayableTokens"');
-  assert.doesNotMatch(compactCardTag, /\sclass="[^"]*min-h-\[96px\]/, '96px 高度不得是无条件静态类');
-  assert.match(
-    compactCardTag,
-    /:class="hasAnyReading \? 'min-h-\[96px\]' : ''"/,
-    '只有整行有读音时才保留 96px 对齐高度'
-  );
-  assert.match(
-    tokenizationPanel,
-    /v-if="token\.pos" :class="hasAnyReading \? 'mt-auto pt-1\.5' : 'mt-2'"/,
-    '无读音行词性紧跟词形，有读音行仍底部对齐'
-  );
+  assert.doesNotMatch(tokenizationPanel, /min-h-\[96px\]/, '旧等宽词卡矩阵不得回归');
+  assert.doesNotMatch(tokenizationPanel, /displayableTokens/, '单行面板不得另造第二套词元展示列表');
 
   const metadata = readText(path.join(renderer, 'components', 'LyricsMetadataPanel.vue'));
   const fallbackTag = openingTagBefore(metadata, 'p', "{{ entry.rawText || ' ' }}");

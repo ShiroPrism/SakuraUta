@@ -942,3 +942,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 101: 完成繁體中文介面與內容轉換 0.94.0
+<!-- trellis-session: v=2 fp=7b3dd0a374a410dd -->
+
+**Date**: 2026-12-06
+**Task**: 完成繁體中文介面與內容轉換 0.94.0
+**Branch**: `codex/traditional-chinese-support`
+
+### Summary
+
+完成 Batch A-D：三語 UI、獨立持久化與併發回滾、外置 LRC 與 SUTA V4 響應式繁中展示投影、OpenCC 離線資源與授權、專項與全量測試、Electron 初始/重啟/原生對話框/打包態實機驗證，並更新 ADR/spec/change-log。任務已歸檔。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `843d101` | feat(desktop): 新增繁體中文介面與內容轉換 (0.94.0) |
+
+### Status
+
+[OK] **Completed**

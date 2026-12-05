@@ -1,0 +1,12 @@
+{"file":".trellis/spec/frontend/index.md","reason":"前端规范入口"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"复用现有 Select/Switch 及设置组件规范"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"Vue 组件及 props 约定"}
+{"file":".trellis/spec/frontend/state-management.md","reason":"响应式状态、持久化与缓存边界"}
+{"file":".trellis/spec/frontend/type-safety.md","reason":"跨层 DTO 与类型安全"}
+{"file":".trellis/spec/frontend/lyrics-grammar-sidecar-contract.md","reason":"SUTA V4 正文锚定及运行态展示契约"}
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"测试与前端质量要求"}
+{"file":".trellis/spec/guides/cross-layer-thinking-guide.md","reason":"HTTP 设置与跨层一致性"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"复用投影和现有 UI 组件"}
+{"file":".trellis/spec/guides/repository-architecture-and-operations.md","reason":"仓库架构、验证及 ADR 约束"}
+{"file":"docs/adr/0083-i18n-architecture-and-copy-contract.md","reason":"现有 i18n 与设置持久化契约"}
+{"file":"docs/adr/0084-suta-grammar-v4-compact-projection.md","reason":"V4 精简磁盘结构及补水投影"}

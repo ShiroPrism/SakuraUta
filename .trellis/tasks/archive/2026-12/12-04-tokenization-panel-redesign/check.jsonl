@@ -1,0 +1,7 @@
+{"file":".trellis/spec/frontend/quality-guidelines.md","reason":"前端门禁和 Electron 实机验证"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"检查可访问性、视觉令牌和复用"}
+{"file":".agents/skills/project-verify/references/desktop-tokenizer.md","reason":"分词、释义词典与跨语种验证"}
+{"file":".agents/skills/project-verify/references/desktop-playback.md","reason":"播放、滚动与歌词联动验证"}
+{"file":".agents/skills/project-verify/references/desktop-tts.md","reason":"单词和整句朗读的回归"}
+{"file":".agents/skills/project-verify/references/desktop-anki.md","reason":"制卡出处和上下文回归"}
+{"file":"docs/adr/0082-zh-ko-full-learning-and-lindera-v7.md","reason":"采用当前四语完整学习范围"}

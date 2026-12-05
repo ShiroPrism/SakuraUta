@@ -1,0 +1,7 @@
+{"file":".trellis/spec/frontend/index.md","reason":"播放上下文、分词与罗马音现行契约"}
+{"file":".trellis/spec/frontend/component-guidelines.md","reason":"组件、滚动意图与状态归属"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"样式令牌和可复用交互控件"}
+{"file":".trellis/spec/guides/code-reuse-thinking-guide.md","reason":"保持词元切分与释义取数共用"}
+{"file":"docs/adr/0034-definition-popup-playback-interlude.md","reason":"保留释义弹窗插曲行为"}
+{"file":"docs/adr/0081-paragraph-tokenization-and-gsap-flight-motion.md","reason":"现有跨栏切换定位与清理"}
+{"file":"docs/adr/0082-zh-ko-full-learning-and-lindera-v7.md","reason":"现行多语学习能力"}

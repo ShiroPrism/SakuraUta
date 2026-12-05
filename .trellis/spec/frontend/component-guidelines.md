@@ -52,6 +52,7 @@ const emit = defineEmits<{
 - Reuse existing visual patterns before adding new one-off utility combinations.
 - Avoid introducing a second global style layer or ad-hoc CSS architecture.
 - `DESIGN.md` (repo root) is the visual source of truth. Colors, spacing, and motion must come from the `--ok-*` token set defined in `App.vue`; do not introduce parallel token names or hard-code hex values outside `App.vue`.
+- **界面语言不得改变字体来源**：`globals.css` 的 `--ok-font-ui` 是唯一界面字体栈，`html` 固定消费它。不要把 `system-ui` 单独留给浏览器按 `lang` 选择 CJK 字族；Windows 上 `zh-CN → Microsoft YaHei UI`、`zh-TW → Microsoft JhengHei UI` 会造成整页字重跳变，并连带改变日文名回退。显式栈保持 `Microsoft YaHei UI` 在 `Microsoft JhengHei UI` 之前。
 - No decorative gradients or background blobs. The only sanctioned non-flat visual element is the album-cover photo mode. CTA surfaces are solid.
 - Motion uses the three-step palette (`--ok-motion-quick/base/slow`) and `--ok-ease`; avoid ad-hoc durations/easings.
 - **文本可选性（`user-select`）的作用域落在"内容容器"，不落在"面板容器"**：要禁选就加在**滚动容器**上（`LyricsDisplayPanel` / `VideoPlaybackPanel` 的 `ok-scroll` 那一层），不要加在面板根 —— 面板里可能嵌着**本该可选**的东西：`LyricsMetadataPanel` 是 `LyricsDisplayPanel` 的**子组件**（自带 `select-text` + 三个复制按钮），视频字幕容器的**错误块**（报错文本要贴进 issue）也靠 `select-text` 反选回来。也不要做全局 `user-select: none` —— 「哪些面可选」是逐面的决定（ADR-0033 决策 3）。

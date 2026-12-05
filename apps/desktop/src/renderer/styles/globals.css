@@ -11,6 +11,14 @@
  * semantics always go through the --ok-brand-* tokens / brand utilities.
  */
 :root {
+  /*
+   * Locale must not select a different UI font. Chromium otherwise maps zh-CN
+   * to Microsoft YaHei UI and zh-TW to the visibly lighter JhengHei family,
+   * which also changes fallback rendering for Japanese names.
+   */
+  --ok-font-ui:
+    'Segoe UI Variable Text', 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Microsoft YaHei UI', 'PingFang SC',
+    'Microsoft JhengHei UI', 'PingFang TC', 'Yu Gothic UI', 'Hiragino Sans', sans-serif;
   --background: var(--ok-base);
   --foreground: var(--ok-text-primary);
   --card: var(--ok-surface-2);
@@ -109,6 +117,10 @@
 }
 
 @layer base {
+  html {
+    font-family: var(--ok-font-ui);
+  }
+
   * {
     @apply border-border outline-ring/50;
   }

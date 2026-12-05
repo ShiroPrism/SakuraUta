@@ -147,3 +147,19 @@ test('分词调试页特制梗文案与示例保持原文，不进入翻译语�
     assert.equal(value.includes('人間の三大欲求'), false);
   }
 });
+
+test('界面字体栈与语言解耦，繁体中文不会切到更细的 JhengHei 默认字体', () => {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const renderer = path.join(here, '..', 'src', 'renderer');
+  const globals = fs.readFileSync(path.join(renderer, 'styles', 'globals.css'), 'utf8');
+  const design = fs.readFileSync(path.join(here, '..', '..', '..', 'DESIGN.md'), 'utf8');
+  const stack = globals.match(/--ok-font-ui:\s*([\s\S]*?);/)?.[1] ?? '';
+
+  assert.match(stack, /Segoe UI/);
+  assert.match(stack, /Microsoft YaHei UI/);
+  assert.match(stack, /Microsoft JhengHei UI/);
+  assert.ok(stack.indexOf('Microsoft YaHei UI') < stack.indexOf('Microsoft JhengHei UI'));
+  assert.match(globals, /html\s*\{[^}]*font-family:\s*var\(--ok-font-ui\)/s);
+  assert.doesNotMatch(globals, /:lang\(zh-TW\)[\s\S]{0,120}font-(?:family|weight)/);
+  assert.match(design, /The Locale-Stable Font Rule/);
+});

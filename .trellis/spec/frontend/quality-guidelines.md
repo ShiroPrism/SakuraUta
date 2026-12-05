@@ -96,6 +96,7 @@ ESLint (`eslint.config.mjs`): flat config, `@typescript-eslint/recommended` + `e
   验 composable 之间的接线时，**整页 reload 或重启应用**再测，别拿 HMR 后的状态当结论
   （实测：HMR 状态下整句朗读不暂停音乐，reload 后同一段代码完全正常）。
 - When a composable's return shape changes, grep `App.vue` for `useXxx.<member>` call sites and confirm each member is actually exported — `.vue` gives no compile-time protection for this.
+- 切换界面语言时，除 DOM 文案与 `html.lang` 外还必须确认 `getComputedStyle(document.documentElement).fontFamily` 不随语言变化。Windows 实机至少对比简体、繁体与英语下的同一段中日文混排，不得让 `Microsoft JhengHei UI` 接管整页字形。
 - For search-related UI changes, include regression checks:
 	- `可愛い / かわいい`
 	- `痛い`

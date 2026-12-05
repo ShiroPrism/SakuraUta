@@ -189,7 +189,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 
 ## Typography
 
-**Display Font:** `-apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif`
+**Display Font:** `"Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, "Microsoft YaHei UI", "PingFang SC", "Microsoft JhengHei UI", "PingFang TC", "Yu Gothic UI", "Hiragino Sans", sans-serif`
 
 **Body Font:** 同一系统无衬线栈
 
@@ -214,6 +214,8 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 **The Reading Body Pixel Rule.** Windows 100% / 125% / 150% / 175% / 200% 缩放下，16px 阅读正文分别落在 16 / 20 / 24 / 28 / 32 个整数设备像素；15px 在 125% 等缩放下会落在半设备像素。阅读正文不得用 15px，也不得用字号 hack 换取紧凑。
 
 **The No Font Trick Rule.** 不用第二套衬线字体、手写字体或字体特效制造“学习感”；层级由字号、字重和颜色完成。
+
+**The Locale-Stable Font Rule.** `html.lang` 只表达语言语义，不得让浏览器按界面语言另选 CJK 字族。界面固定使用上面的显式系统字体栈，`Microsoft YaHei UI` 先于 `Microsoft JhengHei UI`；切换简体、繁体或英语时，日语歌名、歌手名与中文正文保持同一字形来源和字重。
 
 ## Layout
 

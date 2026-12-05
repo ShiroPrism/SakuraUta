@@ -11,7 +11,7 @@ import {
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
-import { isUiLocale, type UiLocale } from '@shared/types/locale.js';
+import { isUiLocale, type UiLocale, type UiSettings, type UiSettingsPatch } from '@shared/types/locale.js';
 import type { WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
 import type { LibraryApplyResult } from '../services/libraryIndexer.js';
 import { validateLibraryPaths } from '../services/workspaceConfig.js';
@@ -55,8 +55,8 @@ export interface SettingsGetContext {
   getTtsSettings: () => Promise<TtsSettings>;
   /** 外链音源偏好与在线歌单可见性（ADR-0080）；随 `/api/settings` 一并下发。 */
   getOnlineServicesSettings?: () => Promise<OnlineServicesSettings>;
-  /** 界面语言（ADR-0083）；随 `/api/settings` 一并下发。 */
-  getUiLocale?: () => Promise<UiLocale>;
+  /** 界面语言与简繁内容转换偏好；随 `/api/settings` 一并下发。 */
+  getUiSettings?: () => Promise<UiSettings>;
   getWebDavConnections: () => Promise<WebDavConnectionView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
@@ -135,7 +135,9 @@ export async function handleSettingsGetRequest(
     const onlineServices: OnlineServicesSettings = ctx.getOnlineServicesSettings
       ? await ctx.getOnlineServicesSettings()
       : { externalAudioPreference: 'youtube', showOnlinePlaylists: false };
-    const locale: UiLocale = ctx.getUiLocale ? await ctx.getUiLocale() : 'zh-CN';
+    const uiSettings: UiSettings = ctx.getUiSettings
+      ? await ctx.getUiSettings()
+      : { locale: 'zh-CN', convertSimplifiedContentToTraditional: false };
     const webdavConnections = await ctx.getWebDavConnections();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);
@@ -149,7 +151,7 @@ export async function handleSettingsGetRequest(
         webdavConnections,
         tts,
         onlineServices,
-        locale,
+        ...uiSettings,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -607,12 +609,15 @@ export async function handleSettingsOnlineServicesRequest(
 }
 
 export interface SettingsUiContext {
-  saveUiLocale: (locale: UiLocale) => Promise<UiLocale>;
+  saveUiSettings: (patch: UiSettingsPatch) => Promise<UiSettings>;
   onLocaleChanged?: (locale: UiLocale) => void;
 }
 
 /**
- * POST /api/settings/ui —— 界面显示语言热切换与原生壳同步（ADR-0083）。
+ * POST /api/settings/ui —— 界面语言与简繁内容转换偏好的独立 patch 保存。
+ *
+ * `locale` 与 `convertSimplifiedContentToTraditional` 可单独或一起提交；空 patch、
+ * 未知字段和字段类型错误都在 transport 边界拒绝。只有实际提交 locale 时才同步原生壳。
  */
 export async function handleSettingsUiRequest(
   req: IncomingMessage,
@@ -625,18 +630,40 @@ export async function handleSettingsUiRequest(
 
   try {
     const body = await parseJsonBody(req, SETTINGS_TTS_MAX_BODY_BYTES);
-    const keys = Object.keys(body);
-    if (keys.some((key) => key !== 'locale') || !isUiLocale(body.locale)) {
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
       res.writeHead(400);
-      res.end(JSON.stringify({ error: "locale must be 'zh-CN' or 'en'", code: 'invalid_locale' }));
+      res.end(JSON.stringify({ error: 'invalid UI settings patch', code: 'invalid_ui_settings' }));
+      return true;
+    }
+    const keys = Object.keys(body);
+    const hasLocale = Object.hasOwn(body, 'locale');
+    const hasConversionPreference = Object.hasOwn(body, 'convertSimplifiedContentToTraditional');
+    if (
+      keys.length === 0 ||
+      keys.some((key) => key !== 'locale' && key !== 'convertSimplifiedContentToTraditional') ||
+      (hasLocale && !isUiLocale(body.locale)) ||
+      (hasConversionPreference && typeof body.convertSimplifiedContentToTraditional !== 'boolean')
+    ) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'invalid UI settings patch', code: 'invalid_ui_settings' }));
       return true;
     }
 
-    const locale = await ctx.saveUiLocale(body.locale);
-    ctx.onLocaleChanged?.(locale);
+    const patch: UiSettingsPatch = {};
+    if (hasLocale) {
+      patch.locale = body.locale as UiLocale;
+    }
+    if (hasConversionPreference) {
+      patch.convertSimplifiedContentToTraditional = body.convertSimplifiedContentToTraditional as boolean;
+    }
+
+    const uiSettings = await ctx.saveUiSettings(patch);
+    if (patch.locale !== undefined) {
+      ctx.onLocaleChanged?.(uiSettings.locale);
+    }
 
     res.writeHead(200);
-    res.end(JSON.stringify({ success: true, locale }));
+    res.end(JSON.stringify({ success: true, ...uiSettings }));
   } catch (error) {
     if (error instanceof PayloadTooLargeError) {
       res.writeHead(413);
@@ -650,7 +677,7 @@ export async function handleSettingsUiRequest(
     }
     console.error('UI settings update error:', error);
     res.writeHead(500);
-    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新界面语言失败' }));
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : '更新界面设置失败' }));
   }
 
   return true;

@@ -52,6 +52,7 @@ export interface LineTokensResponse {
   rubyText?: string;
   romajiText?: string;
   translationText?: string;
+  isExternalLrc?: true;
   tokens: TokenDetail[];
 }
 

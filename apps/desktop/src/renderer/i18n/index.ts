@@ -1,7 +1,9 @@
+import { computed, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
-import type { UiLocale } from '@shared/types/locale.js';
+import { isUiLocale, type UiLocale } from '@shared/types/locale.js';
 import en from './locales/en.js';
 import zhCN, { type MessageSchema } from './locales/zh-CN.js';
+import zhTW from './locales/zh-TW.js';
 
 export type { MessageSchema };
 
@@ -11,12 +13,24 @@ export const i18n = createI18n({
   fallbackLocale: 'zh-CN',
   messages: {
     'zh-CN': zhCN,
+    'zh-TW': zhTW,
     en
   }
 });
 
+// Single renderer-owned preference. Display projection helpers must read the
+// effective computed below instead of duplicating locale/flag logic.
+const simplifiedContentConversionPreference = ref(false);
+
+export const convertSimplifiedContentToTraditional = computed(() => simplifiedContentConversionPreference.value);
+
+export const shouldConvertSimplifiedContent = computed(
+  () => getUiLocale() === 'zh-TW' && simplifiedContentConversionPreference.value
+);
+
 export function getUiLocale(): UiLocale {
-  return i18n.global.locale.value === 'en' ? 'en' : 'zh-CN';
+  const locale = i18n.global.locale.value;
+  return isUiLocale(locale) ? locale : 'zh-CN';
 }
 
 export function setUiLocale(locale: UiLocale): void {
@@ -24,6 +38,10 @@ export function setUiLocale(locale: UiLocale): void {
   if (typeof document !== 'undefined') {
     document.documentElement.lang = locale;
   }
+}
+
+export function setConvertSimplifiedContentToTraditional(value: boolean): void {
+  simplifiedContentConversionPreference.value = value;
 }
 
 export function hasTranslation(key: string): boolean {

@@ -138,7 +138,7 @@ test('歌词元信息词块保持 16px / 26px，播放面板单行流使用共�
   assert.doesNotMatch(fallbackTag, /text-base\b/);
   assert.doesNotMatch(fallbackTag, /text-\[15px\]/);
 
-  for (const needle of ['{{ entry.romajiText }}', '{{ entry.translationText }}']) {
+  for (const needle of ['{{ entry.romajiText }}', '{{ displayedTranslations[entryIndex] }}']) {
     const auxiliaryTag = openingTagBefore(metadata, 'p', needle);
     assert.match(auxiliaryTag, /text-sm\b/, `${needle} 保持 14px 辅助层`);
     assert.match(auxiliaryTag, /leading-6\b/, `${needle} 保持辅助行高`);

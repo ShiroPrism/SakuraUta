@@ -5,8 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
 import en from '../src/renderer/i18n/locales/en.ts';
+import zhTW from '../src/renderer/i18n/locales/zh-TW.ts';
 import { mainMessages } from '../src/main/i18n.ts';
 import { isUiLocale, normalizeOsLocaleToUiLocale, UI_LOCALES } from '../src/shared/types/locale.ts';
+import {
+  convertSimplifiedContentToTraditional,
+  i18n,
+  setConvertSimplifiedContentToTraditional,
+  setUiLocale,
+  shouldConvertSimplifiedContent
+} from '../src/renderer/i18n/index.ts';
 import { WALKURE_SLOGANS } from '../src/renderer/utils/brandSlogan.ts';
 
 function collectLeafMessages(node, prefix = '', out = new Map()) {
@@ -31,41 +39,56 @@ function extractPlaceholders(text) {
   return [...placeholders].sort();
 }
 
-test('zh-CN 与 en 语言包保持完全一致的叶子 key 与插值参数集合', () => {
+test('zh-CN、zh-TW 与 en 语言包保持完全一致的叶子 key 与插值参数集合', () => {
   const zhLeaves = collectLeafMessages(zhCN);
-  const enLeaves = collectLeafMessages(en);
+  for (const [locale, messages] of Object.entries({ 'zh-TW': zhTW, en })) {
+    const localizedLeaves = collectLeafMessages(messages);
+    assert.deepEqual([...zhLeaves.keys()].sort(), [...localizedLeaves.keys()].sort());
 
-  assert.deepEqual([...zhLeaves.keys()].sort(), [...enLeaves.keys()].sort());
-
-  for (const [key, zhValue] of zhLeaves.entries()) {
-    const enValue = enLeaves.get(key);
-    assert.equal(typeof enValue, 'string', `en 缺少 key: ${key}`);
-    assert.deepEqual(
-      extractPlaceholders(zhValue),
-      extractPlaceholders(enValue),
-      `key "${key}" 在 zh-CN 与 en 中的插值参数不一致`
-    );
+    for (const [key, zhValue] of zhLeaves.entries()) {
+      const localizedValue = localizedLeaves.get(key);
+      assert.equal(typeof localizedValue, 'string', `${locale} 缺少 key: ${key}`);
+      assert.deepEqual(
+        extractPlaceholders(zhValue),
+        extractPlaceholders(localizedValue),
+        `key "${key}" 在 zh-CN 与 ${locale} 中的插值参数不一致`
+      );
+    }
   }
 });
 
 test('Walküre 品牌语录保持特制日语原文，不进入任何翻译语言包', () => {
   const zhValues = [...collectLeafMessages(zhCN).values()];
   const enValues = [...collectLeafMessages(en).values()];
+  const zhTwValues = [...collectLeafMessages(zhTW).values()];
   for (const entry of WALKURE_SLOGANS) {
     assert.equal(zhValues.includes(entry.slogan), false);
     assert.equal(enValues.includes(entry.slogan), false);
+    assert.equal(zhTwValues.includes(entry.slogan), false);
   }
 });
 
-test('normalizeOsLocaleToUiLocale 与 mainMessages 覆盖 zh-CN 与 en', () => {
-  assert.deepEqual(UI_LOCALES, ['zh-CN', 'en']);
+test('zh-TW 保留日语词性标签与搜索示例原文', () => {
+  assert.deepEqual(zhTW.pos.ja, zhCN.pos.ja);
+  assert.match(zhTW.search.placeholderVocabulary, /食べる/);
+});
+
+test('normalizeOsLocaleToUiLocale 与 mainMessages 覆盖 zh-CN、zh-TW 与 en', () => {
+  assert.deepEqual(UI_LOCALES, ['zh-CN', 'zh-TW', 'en']);
   assert.equal(isUiLocale('zh-CN'), true);
+  assert.equal(isUiLocale('zh-TW'), true);
   assert.equal(isUiLocale('en'), true);
   assert.equal(isUiLocale('ja'), false);
 
   assert.equal(normalizeOsLocaleToUiLocale('zh-CN'), 'zh-CN');
-  assert.equal(normalizeOsLocaleToUiLocale('zh-TW'), 'zh-CN');
+  assert.equal(normalizeOsLocaleToUiLocale('zh-TW'), 'zh-TW');
+  assert.equal(normalizeOsLocaleToUiLocale('zh-Hant'), 'zh-TW');
+  assert.equal(normalizeOsLocaleToUiLocale('zh-Hant-HK'), 'zh-TW');
+  assert.equal(normalizeOsLocaleToUiLocale('zh-Hant-CN'), 'zh-TW');
+  assert.equal(normalizeOsLocaleToUiLocale('zh-HK'), 'zh-TW');
+  assert.equal(normalizeOsLocaleToUiLocale('zh_MO'), 'zh-TW');
   assert.equal(normalizeOsLocaleToUiLocale('zh_Hans'), 'zh-CN');
+  assert.equal(normalizeOsLocaleToUiLocale('zh-Hans-HK'), 'zh-CN');
   assert.equal(normalizeOsLocaleToUiLocale('zh'), 'zh-CN');
   assert.equal(normalizeOsLocaleToUiLocale(''), 'zh-CN');
   assert.equal(normalizeOsLocaleToUiLocale(undefined), 'zh-CN');
@@ -75,9 +98,35 @@ test('normalizeOsLocaleToUiLocale 与 mainMessages 覆盖 zh-CN 与 en', () => {
   assert.equal(normalizeOsLocaleToUiLocale('ko-KR'), 'en');
 
   const zhMain = mainMessages('zh-CN');
+  const zhTwMain = mainMessages('zh-TW');
   const enMain = mainMessages('en');
   assert.deepEqual(Object.keys(zhMain.menu).sort(), Object.keys(enMain.menu).sort());
+  assert.deepEqual(Object.keys(zhMain.menu).sort(), Object.keys(zhTwMain.menu).sort());
   assert.deepEqual(Object.keys(zhMain.dialogs).sort(), Object.keys(enMain.dialogs).sort());
+  assert.deepEqual(Object.keys(zhMain.dialogs).sort(), Object.keys(zhTwMain.dialogs).sort());
+});
+
+test('shouldConvertSimplifiedContent 是 zh-TW 与原始偏好的唯一有效态投影', () => {
+  const previousLocale = i18n.global.locale.value;
+  const previousPreference = convertSimplifiedContentToTraditional.value;
+  try {
+    setUiLocale('zh-CN');
+    setConvertSimplifiedContentToTraditional(true);
+    assert.equal(shouldConvertSimplifiedContent.value, false);
+
+    setUiLocale('zh-TW');
+    assert.equal(shouldConvertSimplifiedContent.value, true);
+
+    setUiLocale('en');
+    assert.equal(shouldConvertSimplifiedContent.value, false);
+
+    setUiLocale('zh-TW');
+    setConvertSimplifiedContentToTraditional(false);
+    assert.equal(shouldConvertSimplifiedContent.value, false);
+  } finally {
+    setConvertSimplifiedContentToTraditional(previousPreference);
+    setUiLocale(previousLocale);
+  }
 });
 
 test('分词调试页特制梗文案与示例保持原文，不进入翻译语言包', () => {
@@ -92,7 +141,8 @@ test('分词调试页特制梗文案与示例保持原文，不进入翻译语�
 
   const zhValues = [...collectLeafMessages(zhCN).values()];
   const enValues = [...collectLeafMessages(en).values()];
-  for (const value of [...zhValues, ...enValues]) {
+  const zhTwValues = [...collectLeafMessages(zhTW).values()];
+  for (const value of [...zhValues, ...enValues, ...zhTwValues]) {
     assert.equal(value.includes('やりますね'), false);
     assert.equal(value.includes('人間の三大欲求'), false);
   }

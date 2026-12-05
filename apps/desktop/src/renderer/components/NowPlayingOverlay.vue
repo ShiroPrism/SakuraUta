@@ -270,6 +270,7 @@ import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import GrammarSidecarPanel from './GrammarSidecarPanel.vue';
 import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
+import { isExternalLrcPath } from '@shared/types/lyrics.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
@@ -291,6 +292,7 @@ import { useParagraphFlightTransition } from '../composables/useParagraphFlightT
 import { writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
 import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
 import { useTimelineEditGuard } from '../composables/useTimelineEditGuard.js';
+import { shouldConvertSimplifiedContent } from '../i18n/index.js';
 
 interface Point {
   x: number;
@@ -583,7 +585,12 @@ const paragraphLines = computed(() => {
   return buildParagraphTokenLines(
     activeGrammarDetail.value.block,
     props.lyricsMetadata?.entries ?? [],
-    activeGrammarDetail.value.currentLineId
+    activeGrammarDetail.value.currentLineId,
+    {
+      isExternalLrc:
+        props.lyricsMetadata?.sourceKind === 'local-file' && isExternalLrcPath(props.lyricsMetadata.sourcePath),
+      convertSimplifiedContent: shouldConvertSimplifiedContent.value
+    }
   );
 });
 const paragraphPreviewingLineId = computed(() => {

@@ -491,7 +491,7 @@
                     v-if="effectiveShowMetadataTranslation && entry.translationText"
                     class="mt-1 whitespace-pre-wrap break-words text-sm leading-6 text-[var(--ok-text-secondary)]"
                   >
-                    {{ entry.translationText }}
+                    {{ displayedTranslations[entryIndex] }}
                   </p>
                 </div>
                 <div class="ml-2 flex flex-shrink-0 items-center gap-1 opacity-60 transition group-hover:opacity-100">
@@ -602,6 +602,9 @@ import { Check, ChevronDown, ChevronUp, Copy, LoaderCircle, Play, Repeat2, Squar
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { LyricsFileMetadata, LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
+import { isExternalLrcPath } from '@shared/types/lyrics.js';
+import { shouldConvertSimplifiedContent } from '../i18n/index.js';
+import { displayLrcTranslation } from '../utils/traditionalChinese.js';
 import { useLyricsMetadataReadAloud } from '../composables/useLyricsMetadataReadAloud.js';
 import {
   MAX_TIMELINE_MS,
@@ -761,6 +764,13 @@ const {
 
 // 编辑期临时覆盖显示偏好：只保留时间轴，但不永久改写用户的显示设置。
 const effectiveShowMetadataTranslation = computed(() => !isTimelineEditMode.value && props.showMetadataTranslation);
+const displayedTranslations = computed(() => {
+  const metadata = props.metadata;
+  if (!metadata) return [];
+  const isExternalLrc = metadata.sourceKind === 'local-file' && isExternalLrcPath(metadata.sourcePath);
+  const enabled = shouldConvertSimplifiedContent.value;
+  return metadata.entries.map((entry) => displayLrcTranslation(entry.translationText, isExternalLrc, enabled));
+});
 const effectiveShowMetadataRomaji = computed(() => !isTimelineEditMode.value && props.showMetadataRomaji);
 const effectiveShowMetadataTimeline = computed(() => isTimelineEditMode.value || props.showMetadataTimeline);
 const effectiveShowMetadataTokens = computed(() => !isTimelineEditMode.value && props.showMetadataTokens);

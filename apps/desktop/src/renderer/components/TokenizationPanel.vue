@@ -156,7 +156,7 @@
               v-if="showParagraphTranslation && displayedLineTokens.translationText"
               class="min-w-0 flex-1 select-text text-sm leading-[22px] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
             >
-              {{ displayedLineTokens.translationText }}
+              {{ displayedLineTranslation }}
             </p>
             <span v-else class="min-w-0 flex-1" aria-hidden="true"></span>
             <div class="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -227,6 +227,7 @@ import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import { useTtsPlayer } from '../composables/useTtsPlayer.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import { useSlidingTabIndicator } from '../composables/useSlidingTabIndicator.js';
+import { shouldConvertSimplifiedContent } from '../i18n/index.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { TokenizationEmptyState } from '../types/ui.js';
 import { languageLabel, ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
@@ -239,6 +240,7 @@ import {
   type TokenizationViewMode
 } from '../utils/paragraphTokenization.js';
 import { TOKENIZATION_FOOTER_CONTROL_GEOMETRY_CLASS } from '../utils/tokenizationFooterControls.js';
+import { displayLrcTranslation } from '../utils/traditionalChinese.js';
 import ParagraphTokenizationView from './ParagraphTokenizationView.vue';
 import PlaybackTokenFlow from './PlaybackTokenFlow.vue';
 import WordDetailPopup from './WordDetailPopup.vue';
@@ -331,6 +333,10 @@ const canShowParagraphTranslation = computed(() => hasParagraphTranslation(props
 const canShowParagraphRomaji = computed(() => hasParagraphRomaji(props.paragraphLines));
 
 const displayedLineTokens = computed(() => props.lineTokens);
+const displayedLineTranslation = computed(() => {
+  const line = displayedLineTokens.value;
+  return displayLrcTranslation(line?.translationText, line?.isExternalLrc, shouldConvertSimplifiedContent.value);
+});
 const isSingleViewActive = computed(() => props.viewMode === 'line' && activeToggleMode.value === 'line');
 
 const lineFlow = computed<Pick<

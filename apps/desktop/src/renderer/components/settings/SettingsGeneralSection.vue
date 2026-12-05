@@ -10,38 +10,33 @@
       <div class="divide-y divide-[var(--ok-divider)] px-5 pt-1 pb-4">
         <div class="flex items-center justify-between gap-6 py-3">
           <p class="min-w-0 text-[14px] text-[var(--ok-text-primary)]">{{ t('settings.general.language') }}</p>
-          <div
-            class="inline-flex shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
-            role="group"
-            :aria-label="t('settings.general.language')"
-          >
-            <button
-              type="button"
-              class="h-8 cursor-pointer rounded-[6px] px-3.5 text-[14px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
-              :class="
-                uiLocale === 'zh-CN'
-                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
-                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
-              "
-              :aria-pressed="uiLocale === 'zh-CN'"
-              @click="onUpdateUiLocale('zh-CN')"
-            >
-              {{ t('settings.general.languageZhCn') }}
-            </button>
-            <button
-              type="button"
-              class="h-8 cursor-pointer rounded-[6px] px-3.5 text-[14px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
-              :class="
-                uiLocale === 'en'
-                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
-                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
-              "
-              :aria-pressed="uiLocale === 'en'"
-              @click="onUpdateUiLocale('en')"
-            >
-              {{ t('settings.general.languageEn') }}
-            </button>
+          <Select :model-value="uiLocale" @update:model-value="handleLocaleChange">
+            <SelectTrigger class="w-[148px]" :aria-label="t('settings.general.language')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="zh-CN">{{ t('settings.general.languageZhCn') }}</SelectItem>
+              <SelectItem value="zh-TW">{{ t('settings.general.languageZhTw') }}</SelectItem>
+              <SelectItem value="en">{{ t('settings.general.languageEn') }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div v-if="uiLocale === 'zh-TW'" class="flex items-center justify-between gap-6 py-3">
+          <div class="min-w-0">
+            <p class="text-[14px] text-[var(--ok-text-primary)]">
+              {{ t('settings.general.convertSimplifiedContentToTraditional') }}
+            </p>
+            <p id="simplified-content-conversion-description" class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+              {{ t('settings.general.convertSimplifiedContentToTraditionalHint') }}
+            </p>
           </div>
+          <Switch
+            :model-value="convertSimplifiedContentToTraditional"
+            :aria-label="t('settings.general.convertSimplifiedContentToTraditional')"
+            aria-describedby="simplified-content-conversion-description"
+            @update:model-value="(v) => onUpdateConvertSimplifiedContentToTraditional(Boolean(v))"
+          />
         </div>
 
         <div class="flex items-center justify-between gap-6 py-3">
@@ -160,7 +155,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { UiLocale } from '@shared/types/locale.js';
+import { isUiLocale, type UiLocale } from '@shared/types/locale.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { Slider } from '../ui/slider';
 import { Switch } from '../ui/switch';
 import SettingsSectionFrame from './SettingsSectionFrame.vue';
@@ -173,6 +169,7 @@ interface Props {
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
   uiLocale: UiLocale;
+  convertSimplifiedContentToTraditional: boolean;
   themeMode: ThemeMode;
   songVolumeTrimDb: number;
   videoVolumeTrimDb: number;
@@ -184,6 +181,7 @@ interface Props {
   onUpdateSearchHistoryLimit: (value: number) => void;
   onUpdateRecordNoResult: (value: boolean) => void;
   onUpdateUiLocale: (value: UiLocale) => void;
+  onUpdateConvertSimplifiedContentToTraditional: (value: boolean) => void;
   onUpdateThemeMode: (value: ThemeMode) => void;
   onUpdateSongVolumeTrimDb: (value: number) => void;
   onUpdateVideoVolumeTrimDb: (value: number) => void;
@@ -191,6 +189,12 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+const handleLocaleChange = (value: unknown) => {
+  if (isUiLocale(value)) {
+    props.onUpdateUiLocale(value);
+  }
+};
 
 /** dB 读数：正数带 `+`，零与负数不带（`0.0 dB` / `+2.5 dB` / `-6.0 dB`）。 */
 const formatTrimDb = (value: number) => `${value > 0 ? '+' : ''}${value.toFixed(1)}`;

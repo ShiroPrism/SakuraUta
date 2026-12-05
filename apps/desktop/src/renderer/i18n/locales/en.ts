@@ -229,7 +229,11 @@ const en: MessageSchema = {
       interfaceSection: 'Appearance & Search',
       language: 'Language',
       languageZhCn: '简体中文',
+      languageZhTw: '繁體中文',
       languageEn: 'English',
+      convertSimplifiedContentToTraditional: 'Convert Simplified Chinese content',
+      convertSimplifiedContentToTraditionalHint:
+        'Display Simplified Chinese lyric translations and grammar analysis in Traditional Chinese without modifying the source files.',
       theme: 'Theme',
       themeDark: 'Dark',
       themeLight: 'Light',
@@ -1568,7 +1572,9 @@ const en: MessageSchema = {
   },
   errors: {
     invalid_locale: 'Unsupported UI language',
+    invalid_ui_settings: 'Invalid UI settings',
     save_locale_failed: 'Failed to save UI language',
+    save_ui_settings_failed: 'Failed to save UI settings',
     network_interrupted: 'Connection interrupted, please retry',
     rebuild_in_progress: 'Index rebuild in progress, please try again later',
     index_or_rebuild_in_progress: 'Indexing or rebuild is in progress, please try again later',

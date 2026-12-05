@@ -42,7 +42,9 @@ function assertPackagedLayout() {
   const required = [
     path.join(resourcesDir, 'app.asar'),
     path.join(resourcesDir, 'assets', 'kanji-variants', 'kanji-variants-trad-simp.json'),
-    path.join(resourcesDir, 'data', 'user-dict', 'ja.csv')
+    path.join(resourcesDir, 'data', 'user-dict', 'ja.csv'),
+    path.join(resourcesDir, 'licenses', 'opencc-js', 'LICENSE'),
+    path.join(resourcesDir, 'licenses', 'opencc-js', 'THIRD_PARTY_LICENSES.md')
   ];
   const missing = required.filter((file) => !existsSync(file));
   if (missing.length > 0) {

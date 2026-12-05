@@ -61,6 +61,7 @@
             :search-history-limit="searchHistoryLimit"
             :record-no-result-search-history="recordNoResultSearchHistory"
             :ui-locale="uiLocale"
+            :convert-simplified-content-to-traditional="convertSimplifiedContentToTraditional"
             :theme-mode="themeMode"
             :song-volume-trim-db="songVolumeTrimDb"
             :video-volume-trim-db="videoVolumeTrimDb"
@@ -72,6 +73,7 @@
             :on-update-search-history-limit="updateSearchHistoryLimit"
             :on-update-record-no-result="updateRecordNoResultSearchHistory"
             :on-update-ui-locale="onUpdateUiLocale"
+            :on-update-convert-simplified-content-to-traditional="onUpdateConvertSimplifiedContentToTraditional"
             :on-update-theme-mode="updateThemeMode"
             :on-update-song-volume-trim-db="updateSongVolumeTrimDb"
             :on-update-video-volume-trim-db="updateVideoVolumeTrimDb"
@@ -127,6 +129,7 @@ interface Props {
   searchHistoryLimit: number;
   recordNoResultSearchHistory: boolean;
   uiLocale: UiLocale;
+  convertSimplifiedContentToTraditional: boolean;
   themeMode: ThemeMode;
   ankiConnectUrl: string;
   ankiProfileSettings: AnkiProfileSettingsController;
@@ -144,6 +147,7 @@ interface Props {
   onSaveTtsSettings: (patch: TtsSettingsPatch) => Promise<boolean>;
   onSaveOnlineServicesSettings?: (patch: OnlineServicesSettingsPatch) => Promise<boolean>;
   onUpdateUiLocale: (value: UiLocale) => Promise<boolean> | void;
+  onUpdateConvertSimplifiedContentToTraditional: (value: boolean) => Promise<boolean> | void;
   onBrowseAudioDir: () => void;
   onApplyLibraryPath: () => void;
   onRebuildLibraryIndex: () => void;

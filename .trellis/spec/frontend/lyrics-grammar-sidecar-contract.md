@@ -49,3 +49,10 @@ serializeSutaBundle({ lrc: editedLrc, grammar: container.rawGrammar, audioSource
 ```
 
 把补水对象作为 `grammar` 写回会引入行、时间和片段原文，使持久化校验失败。用规范化音源对象写回会丢失已有空平台键。
+
+## 8. 简中学习文本的繁中显示
+
+- `GrammarSidecarPanel` 在 `shouldConvertSimplifiedContent.value` 为真时请求繁中展示投影。`buildGrammarPanelPresentation` 仅转换明确标注简中（`zh-CN` 或 `zh-Hans` 系列）的内容。
+- 白名单覆盖拼接后的段落释义、可见备注、短语解释和义项、关系与语法说明、不确定性说明及有文字含义的标签。释义先应用 occurrence override 并拼接 `textBefore`，再整句转换。仅转换能确认属于学习者说明的候选项。
+- 明确引用、已知正文片段及难以拆分的假名或谚文混合片段保留原样。无标记且无法与正文对应的纯汉字日语仍有歧义。
+- 分析缓存和补水结果保留原始内容。时间、ID、`contentHash`、片段原文、offset、机器标签和未知扩展沿用现有契约。切换转换时保留当前段落浏览位置和播放同步。

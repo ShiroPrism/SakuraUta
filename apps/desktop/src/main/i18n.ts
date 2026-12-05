@@ -36,6 +36,23 @@ const MESSAGES: Record<UiLocale, MainShellMessages> = {
       allFilesFilterName: '全部文件'
     }
   },
+  'zh-TW': {
+    menu: {
+      quit: '結束',
+      edit: '編輯',
+      undo: '復原',
+      redo: '重做',
+      cut: '剪下',
+      copy: '複製',
+      paste: '貼上'
+    },
+    dialogs: {
+      pickLibraryDirectoryTitle: '選擇音樂庫資料夾',
+      pickYomitanZipTitle: '選擇 Yomitan 詞典壓縮檔',
+      yomitanZipFilterName: 'Yomitan 詞典壓縮檔',
+      allFilesFilterName: '所有檔案'
+    }
+  },
   en: {
     menu: {
       quit: 'Quit',

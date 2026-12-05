@@ -1,5 +1,21 @@
+import { isAudioLyricSourcePath, isSutaBundlePath } from '@okashi/core';
 import type { TokenDetail } from './tokenization.js';
 import type { TokenLang } from './tokenize.js';
+
+export function isExternalLrcPath(sourcePath: string | null): boolean {
+  return sourcePath !== null && isAudioLyricSourcePath(sourcePath) && !isSutaBundlePath(sourcePath);
+}
+
+/** Raw indexed lines returned by `/api/song-lines`, before same-time grouping. */
+export interface SongLine {
+  time: number;
+  rawText: string;
+  /** Seconds. LRC has no authored end time and returns null. */
+  endTime: number | null;
+  rubyText?: string;
+  romajiText?: string;
+  isExternalLrc?: true;
+}
 
 /** 本地 LRC 源文件中的一个时间戳 token：物理行 + 行内序号。 */
 export interface LyricsEditTokenRef {

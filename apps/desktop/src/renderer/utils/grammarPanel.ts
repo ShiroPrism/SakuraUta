@@ -19,6 +19,12 @@ import {
   findLineIndexAtOrBefore,
   getDisplayLineEndTime
 } from './lyricLines.js';
+import {
+  convertSimplifiedChinese,
+  hasKanaOrHangul,
+  hasSimplifiedChineseMarkers,
+  QUOTED_LEARNER_TEXT
+} from './traditionalChinese.js';
 
 export interface GrammarLinePresentation {
   lineId: string;
@@ -285,9 +291,185 @@ const ROLE_KEYS: Record<string, string> = {
 
 const CJK_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
 const ASCII_IDENTIFIER_PATTERN = /[A-Za-z0-9_]/u;
+const MAX_CACHED_GRAMMAR_PROJECTED_TEXT = 512;
+const MAX_CACHED_GRAMMAR_PROJECTED_TEXT_LENGTH = 4096;
+
+type GrammarTextProjector = (text: string) => string;
+
+interface GrammarTextRange {
+  start: number;
+  end: number;
+}
+
+// Active-line changes rebuild the presentation for the same hydrated analysis.
+// Keep source scanning and per-field conversion memoized for that analysis object.
+const grammarTextProjectorByAnalysis = new WeakMap<HydratedGrammarAnalysisV4, GrammarTextProjector>();
 
 function isLearnerFacingText(value: string): boolean {
   return CJK_PATTERN.test(value) && !ASCII_IDENTIFIER_PATTERN.test(value) && !value.includes(':');
+}
+
+function isSimplifiedChineseLearnerLanguage(value: string): boolean {
+  const normalized = value.toLowerCase();
+  return normalized === 'zh-cn' || normalized === 'zh-hans' || normalized.startsWith('zh-hans-');
+}
+
+function collectKnownGrammarSourceTexts(analysis: HydratedGrammarAnalysisV4): string[] {
+  const sources = new Set<string>();
+  const add = (text: string | undefined): void => {
+    if (text) {
+      sources.add(text);
+    }
+  };
+
+  for (const line of analysis.lines) {
+    add(line.text);
+  }
+  for (const group of analysis.repetitionGroups) {
+    for (const occurrence of group.occurrences) {
+      for (const segment of occurrence.sourceSegments) {
+        add(segment.text);
+      }
+    }
+  }
+  for (const unit of analysis.meaningUnits) {
+    for (const occurrence of unit.occurrences) {
+      for (const segment of occurrence.sourceSegments) {
+        add(segment.text);
+      }
+    }
+  }
+  for (const phrase of analysis.phrases) {
+    add(phrase.surface);
+    for (const occurrence of phrase.occurrences) {
+      for (const segment of occurrence.sourceSegments) {
+        add(segment.text);
+      }
+    }
+  }
+
+  return [...sources].filter((text) => text.length > 0);
+}
+
+function collectProtectedGrammarTextRanges(text: string, knownSourceTexts: readonly string[]): GrammarTextRange[] {
+  const candidates: GrammarTextRange[] = [];
+  QUOTED_LEARNER_TEXT.lastIndex = 0;
+  for (const match of text.matchAll(QUOTED_LEARNER_TEXT)) {
+    if (match.index !== undefined && match[0]) {
+      candidates.push({ start: match.index, end: match.index + match[0].length });
+    }
+  }
+
+  for (const sourceText of knownSourceTexts) {
+    let start = text.indexOf(sourceText);
+    while (start >= 0) {
+      candidates.push({ start, end: start + sourceText.length });
+      start = text.indexOf(sourceText, start + Math.max(1, sourceText.length));
+    }
+  }
+
+  candidates.sort((left, right) => left.start - right.start || right.end - left.end);
+  const protectedRanges: GrammarTextRange[] = [];
+  for (const candidate of candidates) {
+    const previous = protectedRanges[protectedRanges.length - 1];
+    // Protect the full union of overlapping quotes and known source matches.
+    if (previous && candidate.start <= previous.end) {
+      previous.end = Math.max(previous.end, candidate.end);
+    } else {
+      protectedRanges.push({ ...candidate });
+    }
+  }
+  return protectedRanges;
+}
+
+function buildGrammarTextProjector(
+  analysis: HydratedGrammarAnalysisV4,
+  convertSimplifiedContent: boolean
+): GrammarTextProjector | null {
+  if (!convertSimplifiedContent || !isSimplifiedChineseLearnerLanguage(analysis.extensions.learnerLanguage)) {
+    return null;
+  }
+
+  const cachedProjector = grammarTextProjectorByAnalysis.get(analysis);
+  if (cachedProjector) {
+    return cachedProjector;
+  }
+
+  const knownSourceTexts = collectKnownGrammarSourceTexts(analysis);
+  const projectedTexts = new Map<string, string>();
+  const projector: GrammarTextProjector = (text: string): string => {
+    if (!text) {
+      return text;
+    }
+
+    const cachedText = projectedTexts.get(text);
+    if (cachedText !== undefined) {
+      return cachedText;
+    }
+
+    const protectedRanges = collectProtectedGrammarTextRanges(text, knownSourceTexts);
+    const convertUnprotectedText = (value: string): string =>
+      value && !hasKanaOrHangul(value) ? convertSimplifiedChinese(value) : value;
+
+    let cursor = 0;
+    let projected = '';
+    for (const range of protectedRanges) {
+      projected += convertUnprotectedText(text.slice(cursor, range.start));
+      projected += text.slice(range.start, range.end);
+      cursor = range.end;
+    }
+    projected += convertUnprotectedText(text.slice(cursor));
+    if (text.length <= MAX_CACHED_GRAMMAR_PROJECTED_TEXT_LENGTH) {
+      if (projectedTexts.size >= MAX_CACHED_GRAMMAR_PROJECTED_TEXT) {
+        const oldest = projectedTexts.keys().next();
+        if (!oldest.done) {
+          projectedTexts.delete(oldest.value);
+        }
+      }
+      projectedTexts.set(text, projected);
+    }
+    return projected;
+  };
+  grammarTextProjectorByAnalysis.set(analysis, projector);
+  return projector;
+}
+
+function projectOptionalGrammarText(
+  text: string | undefined,
+  projector: GrammarTextProjector | null
+): string | undefined {
+  return projector && text !== undefined ? projector(text) : text;
+}
+
+function projectGrammarLabels(labels: GrammarLabel[], projector: GrammarTextProjector | null): GrammarLabel[] {
+  if (!projector) {
+    return labels;
+  }
+  return labels.map((label) => (label.display === undefined ? label : { ...label, display: projector(label.display) }));
+}
+
+function projectPhraseAlternatives(
+  alternatives: string[] | undefined,
+  projector: GrammarTextProjector | null
+): string[] | undefined {
+  if (!projector || alternatives === undefined) {
+    return alternatives;
+  }
+  return alternatives.map((alternative) =>
+    hasSimplifiedChineseMarkers(alternative) ? projector(alternative) : alternative
+  );
+}
+
+function projectUncertaintyAlternative(
+  alternative: string,
+  kind: GrammarUncertaintyV4['kind'],
+  projector: GrammarTextProjector | null
+): string {
+  if (!projector) {
+    return alternative;
+  }
+  const isExplanationByKind = kind === 'ambiguity' || kind === 'translation';
+  return isExplanationByKind || hasSimplifiedChineseMarkers(alternative) ? projector(alternative) : alternative;
 }
 
 /**
@@ -537,10 +719,15 @@ function effectiveMeaningUnitTextById(analysis: HydratedGrammarAnalysisV4): Map<
   return result;
 }
 
-function effectiveBlockMeaning(block: HydratedGrammarBlockV4, textByOccurrenceId: ReadonlyMap<string, string>): string {
-  return block.meaning.parts
+function effectiveBlockMeaning(
+  block: HydratedGrammarBlockV4,
+  textByOccurrenceId: ReadonlyMap<string, string>,
+  projector: GrammarTextProjector | null
+): string {
+  const meaning = block.meaning.parts
     .map((part) => `${part.textBefore ?? ''}${textByOccurrenceId.get(part.meaningUnitOccurrenceId) ?? ''}`)
     .join('');
+  return projector ? projector(meaning) : meaning;
 }
 
 function pickPhraseOccurrence(
@@ -555,7 +742,8 @@ function pickPhraseOccurrence(
 
 function phraseOccurrenceData(
   phrase: HydratedGrammarPhraseV4,
-  occurrence: HydratedGrammarPhraseOccurrence
+  occurrence: HydratedGrammarPhraseOccurrence,
+  projector: GrammarTextProjector | null
 ): GrammarPhrasePresentationData {
   const override = occurrence.semanticOverride;
   return {
@@ -563,12 +751,14 @@ function phraseOccurrenceData(
     kind: phrase.kind,
     surface: phrase.surface,
     role: override?.role ?? phrase.role,
-    labels: override?.labels ?? phrase.labels,
-    explanation: override?.explanation ?? phrase.explanation,
-    gloss: override?.gloss ?? phrase.gloss,
+    labels: projectGrammarLabels(override?.labels ?? phrase.labels, projector),
+    explanation: projector
+      ? projector(override?.explanation ?? phrase.explanation)
+      : (override?.explanation ?? phrase.explanation),
+    gloss: projectOptionalGrammarText(override?.gloss ?? phrase.gloss, projector),
     confidence: phrase.confidence,
-    alternatives: override?.alternatives ?? phrase.alternatives,
-    notes: override?.notes ?? phrase.notes,
+    alternatives: projectPhraseAlternatives(override?.alternatives ?? phrase.alternatives, projector),
+    notes: projectOptionalGrammarText(override?.notes ?? phrase.notes, projector),
     occurrenceId: occurrence.occurrenceId,
     sourceSegments: occurrence.sourceSegments
   };
@@ -654,8 +844,10 @@ function buildRepetitionSummaryByBlockId(
 export function buildGrammarPanelPresentation(
   analysis: HydratedGrammarAnalysisV4,
   displayLines: readonly DisplayLyricLine[],
-  activeLyricIndex: number
+  activeLyricIndex: number,
+  convertSimplifiedContent = false
 ): GrammarPanelPresentation {
+  const grammarTextProjector = buildGrammarTextProjector(analysis, convertSimplifiedContent);
   const sourceOrderByLineId = new Map(analysis.lines.map((line) => [line.lineId, line.sourceOrder]));
   const analysisLineById = new Map(analysis.lines.map((line) => [line.lineId, line]));
   const blockOrderByBlockId = new Map(analysis.blocks.map((block, index) => [block.blockId, index]));
@@ -667,19 +859,28 @@ export function buildGrammarPanelPresentation(
   const phraseDocumentOrder = new Map(analysis.phrases.map((phrase, index) => [phrase.phraseId, index]));
 
   const phraseSurface = new Map(analysis.phrases.map((phrase) => [phrase.phraseId, phrase.surface]));
-  const relations: GrammarRelationPresentation[] = analysis.relations.map((relation) => ({
-    relation,
-    labels: presentGrammarLabels(relation.labels),
-    fromSurface: phraseSurface.get(relation.fromPhraseId) ?? relation.fromPhraseId,
-    toSurface: phraseSurface.get(relation.toPhraseId) ?? relation.toPhraseId,
-    active: analysis.phrases
-      .filter((phrase) => phrase.phraseId === relation.fromPhraseId || phrase.phraseId === relation.toPhraseId)
-      .some((phrase) =>
-        phrase.occurrences.some((occurrence) =>
-          occurrence.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))
+  const relations: GrammarRelationPresentation[] = analysis.relations.map((rawRelation) => {
+    const relation = grammarTextProjector
+      ? {
+          ...rawRelation,
+          labels: projectGrammarLabels(rawRelation.labels, grammarTextProjector),
+          explanation: projectOptionalGrammarText(rawRelation.explanation, grammarTextProjector)
+        }
+      : rawRelation;
+    return {
+      relation,
+      labels: presentGrammarLabels(relation.labels),
+      fromSurface: phraseSurface.get(relation.fromPhraseId) ?? relation.fromPhraseId,
+      toSurface: phraseSurface.get(relation.toPhraseId) ?? relation.toPhraseId,
+      active: analysis.phrases
+        .filter((phrase) => phrase.phraseId === relation.fromPhraseId || phrase.phraseId === relation.toPhraseId)
+        .some((phrase) =>
+          phrase.occurrences.some((occurrence) =>
+            occurrence.sourceSegments.some((segment) => activeLineIds.has(segment.lineId))
+          )
         )
-      )
-  }));
+    };
+  });
 
   const blockFirstSourceOrder = (block: HydratedGrammarBlockV4): number => {
     let minOrder = Number.MAX_SAFE_INTEGER;
@@ -714,7 +915,7 @@ export function buildGrammarPanelPresentation(
         )
         .map(({ phrase, occurrences }) => {
           const occurrence = pickPhraseOccurrence(occurrences, activeLineIds);
-          const phraseData = phraseOccurrenceData(phrase, occurrence);
+          const phraseData = phraseOccurrenceData(phrase, occurrence, grammarTextProjector);
           const active = phraseData.sourceSegments.some((segment) => activeLineIds.has(segment.lineId));
           return {
             phrase: phraseData,
@@ -766,18 +967,42 @@ export function buildGrammarPanelPresentation(
 
       const blockPresentation: GrammarBlockPresentationData = {
         ...block,
-        meaning: effectiveBlockMeaning(block, meaningTextByOccurrenceId)
+        labels: projectGrammarLabels(block.labels, grammarTextProjector),
+        notes: projectOptionalGrammarText(block.notes, grammarTextProjector),
+        meaning: effectiveBlockMeaning(block, meaningTextByOccurrenceId, grammarTextProjector)
       };
+      const blockNotes = analysis.grammarNotes
+        .filter((note) => scopeAppliesToBlock(note.scope, block.blockId, phraseById))
+        .map((note) =>
+          grammarTextProjector
+            ? {
+                ...note,
+                explanation: grammarTextProjector(note.explanation),
+                labels: projectGrammarLabels(note.labels, grammarTextProjector)
+              }
+            : note
+        );
+      const blockUncertainties = analysis.uncertainties
+        .filter((uncertainty) => scopeAppliesToBlock(uncertainty.scope, block.blockId, phraseById))
+        .map((uncertainty) =>
+          grammarTextProjector
+            ? {
+                ...uncertainty,
+                message: grammarTextProjector(uncertainty.message),
+                alternatives: uncertainty.alternatives.map((alternative) =>
+                  projectUncertaintyAlternative(alternative, uncertainty.kind, grammarTextProjector)
+                )
+              }
+            : uncertainty
+        );
 
       return {
         block: blockPresentation,
-        labels: presentGrammarLabels(block.labels),
+        labels: presentGrammarLabels(blockPresentation.labels),
         sourceLines,
         phrases,
-        notes: analysis.grammarNotes.filter((note) => scopeAppliesToBlock(note.scope, block.blockId, phraseById)),
-        uncertainties: analysis.uncertainties.filter((uncertainty) =>
-          scopeAppliesToBlock(uncertainty.scope, block.blockId, phraseById)
-        ),
+        notes: blockNotes,
+        uncertainties: blockUncertainties,
         relations: blockRelations,
         repetition: repetitionByBlockId.get(block.blockId) ?? { sharedLineIds: [], otherBlockIds: [] },
         active: block.lineIds.some((lineId) => activeLineIds.has(lineId))

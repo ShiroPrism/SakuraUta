@@ -461,7 +461,7 @@ export async function startInProcessApiServer(): Promise<void> {
         })),
       getTtsSettings: () => workspaceConfig.readTtsSettings(),
       getOnlineServicesSettings: () => workspaceConfig.readOnlineServicesSettings(),
-      getUiLocale: () => workspaceConfig.readUiLocale(),
+      getUiSettings: () => workspaceConfig.readUiSettings(),
       getWebDavConnections: () => webDavConnectionService.listConnections(),
       getStatusSnapshot: () => libraryIndexer.getStatusSnapshot()
     };
@@ -550,7 +550,7 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     const settingsUiCtx: SettingsUiContext = {
-      saveUiLocale: (locale) => workspaceConfig.writeUiLocale(locale),
+      saveUiSettings: (patch) => workspaceConfig.writeUiSettings(patch),
       onLocaleChanged: (locale) => {
         createMenu(locale);
       }

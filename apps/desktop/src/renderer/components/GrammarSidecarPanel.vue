@@ -101,6 +101,7 @@ import { useI18n } from 'vue-i18n';
 import type { GrammarSidecarResult } from '@okashi/core';
 import GrammarBlockDetailPanel from './GrammarBlockDetailPanel.vue';
 import GrammarBlockListPanel from './GrammarBlockListPanel.vue';
+import { shouldConvertSimplifiedContent } from '../i18n/index.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { ActiveGrammarDetailContext } from '../utils/paragraphTokenization.js';
 import { readGrammarPanelView, writeGrammarPanelView } from '../composables/useGrammarPanelView.js';
@@ -153,7 +154,12 @@ const status = computed(() => props.result?.status ?? 'missing');
 const statusMessage = computed(() => grammarStatusMessage(status.value === 'ready' ? 'missing' : status.value));
 const presentation = computed(() =>
   props.result?.status === 'ready'
-    ? buildGrammarPanelPresentation(props.result.analysis, props.displayLines, props.activeLyricIndex)
+    ? buildGrammarPanelPresentation(
+        props.result.analysis,
+        props.displayLines,
+        props.activeLyricIndex,
+        shouldConvertSimplifiedContent.value
+      )
     : null
 );
 const sections = computed(() => (presentation.value ? buildGrammarBlockSections(presentation.value.blocks) : []));

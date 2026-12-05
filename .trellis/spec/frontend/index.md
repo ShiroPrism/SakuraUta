@@ -134,6 +134,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - 歌词语法分析随本地音频的 `.suta` 提供。main/core 按 Schema v4 校验磁盘结构与内嵌 LRC 投影，按正文补水并返回五态。Renderer 使用 `ready/full` 数据呈现，高亮与试听使用补水时间。语法不可用时歌词和播放仍可使用。见 [Lyrics Grammar Sidecar Contract](./lyrics-grammar-sidecar-contract.md)。
 - ⚠️ **但句级罗马音有两条刻意不同源的口径，别合并**：滚动歌词的罗马音行（`/api/song-lines`）走 `formatKanaAsSpacedRomaji`（**逐假名单位**，跟唱用）；分词面板的句级串（`/api/line-tokens`）走 `buildPerTokenRomajiText`（**按分词**，看词用）。判定"这是重复实现还是刻意分叉"的方法见 `guides/code-reuse-thinking-guide.md` Pattern 5，决策见 ADR-0033 决策 1。
 - ⚠️ **译文只作展示，不能成为可检索内容**（ADR-0029 §4 / ADR-0033 决策 5，2026-10-24 硬性口径）：任何要显示译文的展示面都必须走 `fileResolver` 的**读原文件**路径（`readLyricsMetadataFile` → `buildLyricsEntries`）。音频侧 `translationRow?.raw_text` 的 DB 例外仍成立，但它的译文行**必须零 `lyric_tokens`**；角色判定统一为“同时间戳第 1 条正文、其余译文”（`@okashi/core` 的 `classifyTimedLyricLines`），阶段一 / `enrichTokens` / 增量清理 / 远程投影共用。**不得按是否含假名挑正文**：网易云译文可能保留 `の`/`この`。字幕 `timedCandidates` 只把同组 `text` 排到 `translation` 前，译文轨仍不入库。判媒体类型走 `resolveSongMediaKind`，不要自己 `SELECT media_kind`。
+- **外置 LRC 的繁中展示**。`/api/song-lines` 和 `/api/line-tokens` 用可选 `isExternalLrc: true` 标记 `.lrc` 来源。元信息由 `sourceKind === 'local-file'` 和真实 `.lrc` 路径判定。合并后的译文经 `displayLrcTranslation` 派生显示，开关和语言条件见 [设置契约](./state-management.md#界面语言与内容转换设置)。简中特征只用于转换判断，原有同时间戳配对规则不变。未知语种、含假名或谚文的译文和歧义引用保留原样。进度预览、制卡、编辑与原始响应继续消费未转换的文本。
 - `LyricsDisplayPanel` 是**全应用唯一**的实时歌词展示组件；非实时数据不得复用它。
 - **滚动歌词居中只有一次主滚动，后续全是"只测再修"**（0.86.0）：active 行带 360ms `font-size` 过渡，折行长行在字号
   变大后会多折一行，行高到过渡结束才稳定——所以 `useLyricsTimeline` 按节奏 `[0, 140, 400, 460]` 多档重测。

@@ -105,6 +105,46 @@ const isSearching = ref(false);
    `ipc-native-surface-only` 门禁断言（白名单 = `pick*` / `window*` / `on*`）。
    改 `preload.ts` 时**以门禁为准**，别只改本文；门禁变红说明你正在往原生面里塞业务能力。
 
+## 界面语言与内容转换设置
+
+### 1. 适用范围
+
+通用设置、原生菜单与对话框、外置 LRC 译文及 SUTA V4 学习文本共用这一份界面偏好。
+
+### 2. 接口
+
+- `GET /api/settings` 同时返回 `locale` 和 `convertSimplifiedContentToTraditional`。
+- `POST /api/settings/ui` 接收 `UiSettingsPatch`，成功返回 `{ success: true, locale, convertSimplifiedContentToTraditional }`。
+
+### 3. 读写契约
+
+- `locale` 可为 `zh-CN`、`zh-TW`、`en`。转换偏好为布尔值，缺失时归一为 `false`。两字段可独立更新，`data/settings.json` 按 patch 合并并串行落盘。
+- renderer 立即呈现用户选择，按操作顺序发送 patch。每个字段用服务端最后确认的值回滚，迟到的读取或写入响应不能覆盖较新的用户操作。
+- 主进程把 `settings.json` 的完整临时文件原子替换为正式文件；Windows 文件监控或并发读取短暂占用目标时，允许在串行写队列内对 `EPERM` / `EBUSY` 做有界退避重试。
+- `i18n/index.ts` 的 `shouldConvertSimplifiedContent` 是展示端生效条件。非 `zh-TW` 隐藏开关并暂停转换，持久化值保留。
+
+### 4. 校验与错误
+
+| 输入 | 结果 |
+| --- | --- |
+| 空 patch、未知字段、非法语言或非布尔开关 | `400`，`invalid_ui_settings` |
+| 无效 JSON 或超出请求大小限制 | 分别返回 `400` 或 `413` |
+| 落盘失败 | `500`，renderer 回滚该字段的最新失败操作 |
+
+### 5. 常见输入
+
+- 旧配置 `{ "locale": "en" }` 读取为英文界面、转换关闭。
+- 仅提交 `{ "convertSimplifiedContentToTraditional": true }` 保留当前语言，返回繁中后生效。
+- `"false"` 是字符串，必须拒绝，无配置写入。
+
+### 6. 回归断言
+
+`settings-ui-locale.test.mjs` 覆盖旧配置、非法 patch、并发保存、失败回滚及保留其他配置。`i18n-locales-parity.test.mjs` 校验三语 key 和插值占位符。Electron 实机连续切换还需核对落盘、控件语言、`html.lang`、原生壳及已加载内容热更新。
+
+### 7. 调用示例
+
+展示 computed 读取 `shouldConvertSimplifiedContent.value`，保存只发送 `{ locale: 'zh-TW' }` 或独立布尔 patch。保存整份乐观状态可能覆盖另一字段已确认的值。把转换结果写入歌词、语法缓存或业务 API 会污染原始数据。
+
 ## Sync and Drift Controls
 
 - API contract changes must co-evolve with renderer typings.

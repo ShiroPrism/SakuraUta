@@ -79,7 +79,8 @@ export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[
       endTime,
       rubyText: primary.rubyText,
       romajiText: primary.romajiText,
-      translationText: translation?.rawText
+      translationText: translation?.rawText,
+      ...(translation?.isExternalLrc ? { isExternalLrc: true } : {})
     });
   }
 

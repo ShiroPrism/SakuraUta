@@ -27,4 +27,5 @@ export interface DisplayLyricLine {
   rubyText?: string;
   romajiText?: string;
   translationText?: string;
+  isExternalLrc?: true;
 }

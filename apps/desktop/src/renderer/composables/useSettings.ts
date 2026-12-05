@@ -1,4 +1,4 @@
-import { computed, ref, watch, onBeforeUnmount } from 'vue';
+import { computed, getCurrentInstance, ref, watch, onBeforeUnmount } from 'vue';
 import type { ExternalAudioPreference } from '@okashi/core';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
 import { isUiLocale, type UiLocale } from '@shared/types/locale.js';
@@ -13,7 +13,14 @@ import {
   type TtsSettingsPatch
 } from '@shared/types/tts.js';
 import type { WebDavConnectionSaveInput, WebDavConnectionView, WebDavRootUpdateInput } from '@shared/types/webdav.js';
-import { getUiLocale, setUiLocale, t } from '../i18n/index.js';
+import {
+  convertSimplifiedContentToTraditional,
+  getUiLocale,
+  setConvertSimplifiedContentToTraditional,
+  setUiLocale,
+  shouldConvertSimplifiedContent,
+  t
+} from '../i18n/index.js';
 import { apiDelete, apiGet, apiPost, formatActionError } from '../utils/apiClient.js';
 
 type RebuildPhase = 'preparing' | 'indexing' | 'done' | 'failed' | 'cancelled';
@@ -42,6 +49,8 @@ interface LoadSettingsPayload {
   onlineServices?: OnlineServicesSettings;
   /** 界面显示语言（ADR-0083），随 `/api/settings` 一并下发。 */
   locale?: UiLocale;
+  /** 繁中界面是否将简中 LRC / SUTA 学习者文本转换为繁中显示。 */
+  convertSimplifiedContentToTraditional?: boolean;
   rebuildInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
@@ -277,11 +286,29 @@ export function useSettings(options: UseSettingsOptions) {
   const uiLocale = ref<UiLocale>(getUiLocale());
   const isBackendSettingsLoaded = ref(false);
 
+  let confirmedUiLocale = uiLocale.value;
+  let confirmedConvertSimplifiedContentToTraditional = convertSimplifiedContentToTraditional.value;
+  let uiLocaleIntentRevision = 0;
+  let conversionPreferenceIntentRevision = 0;
+  let uiLocaleStateRevision = 0;
+  let conversionPreferenceStateRevision = 0;
+  let uiSettingsSaveTail: Promise<void> = Promise.resolve();
+
   let rebuildPollTimer: number | null = null;
   /** 保存后至少轮询一小段：主进程的索引守卫是异步的，第一拍可能还没置位。 */
   let rebuildPollUntil = 0;
   /** 是否已经看到本轮保存后的索引活动（用于在完成后收起“正在索引…”）。 */
   let indexNoticeArmed = false;
+
+  /** UI 设置 patch 共用一条请求链，保证 HTTP 到达顺序与用户点击顺序一致。 */
+  const enqueueUiSettingsSave = (operation: () => Promise<boolean>): Promise<boolean> => {
+    const result = uiSettingsSaveTail.then(operation, operation);
+    uiSettingsSaveTail = result.then(
+      () => undefined,
+      () => undefined
+    );
+    return result;
+  };
 
   const stopRebuildPolling = () => {
     if (rebuildPollTimer !== null) {
@@ -354,6 +381,8 @@ export function useSettings(options: UseSettingsOptions) {
   };
 
   const loadBackendSettings = async () => {
+    const uiLocaleRevisionAtStart = uiLocaleStateRevision;
+    const conversionPreferenceRevisionAtStart = conversionPreferenceStateRevision;
     try {
       const payload = await apiGet<LoadSettingsPayload>(
         '/api/settings',
@@ -381,9 +410,18 @@ export function useSettings(options: UseSettingsOptions) {
           payload.onlineServices.externalAudioPreference === 'netease' ? 'netease' : 'youtube';
         showOnlinePlaylists.value = payload.onlineServices.showOnlinePlaylists === true;
       }
-      if (isUiLocale(payload.locale)) {
-        uiLocale.value = payload.locale;
-        setUiLocale(payload.locale);
+      // A slow startup GET must not overwrite a language or conversion intent
+      // the user already changed while it was in flight.
+      if (uiLocaleStateRevision === uiLocaleRevisionAtStart) {
+        const loadedLocale = isUiLocale(payload.locale) ? payload.locale : uiLocale.value;
+        uiLocale.value = loadedLocale;
+        setUiLocale(loadedLocale);
+        confirmedUiLocale = loadedLocale;
+      }
+      if (conversionPreferenceStateRevision === conversionPreferenceRevisionAtStart) {
+        const loadedConversionPreference = payload.convertSimplifiedContentToTraditional === true;
+        setConvertSimplifiedContentToTraditional(loadedConversionPreference);
+        confirmedConvertSimplifiedContentToTraditional = loadedConversionPreference;
       }
       applyRebuildStatus(payload);
       libraryDraftDirty.value = false;
@@ -673,32 +711,83 @@ export function useSettings(options: UseSettingsOptions) {
 
   /** 界面显示语言切换：先即时生效，再持久化并同步 Electron 原生菜单/对话框。 */
   const saveUiLocale = async (next: UiLocale): Promise<boolean> => {
-    const previous = uiLocale.value;
-    if (next === previous) {
+    if (next === uiLocale.value) {
       return true;
     }
+    const intentRevision = ++uiLocaleIntentRevision;
+    uiLocaleStateRevision += 1;
     uiLocale.value = next;
     setUiLocale(next);
-    try {
-      const payload = await apiPost<{ success?: boolean; locale?: UiLocale; error?: string }>(
-        '/api/settings/ui',
-        undefined,
-        {
-          locale: next
+
+    return enqueueUiSettingsSave(async () => {
+      try {
+        const payload = await apiPost<{ success?: boolean; locale?: UiLocale; error?: string }>(
+          '/api/settings/ui',
+          undefined,
+          {
+            locale: next
+          }
+        );
+        if (!isUiLocale(payload.locale)) {
+          throw new Error(payload.error || t('errors.save_locale_failed'));
         }
-      );
-      if (!isUiLocale(payload.locale)) {
-        throw new Error(payload.error || t('errors.save_locale_failed'));
+        confirmedUiLocale = payload.locale;
+        uiLocaleStateRevision += 1;
+        if (intentRevision === uiLocaleIntentRevision) {
+          uiLocale.value = payload.locale;
+          setUiLocale(payload.locale);
+        }
+        return true;
+      } catch (saveError) {
+        if (intentRevision !== uiLocaleIntentRevision) {
+          return false;
+        }
+        uiLocale.value = confirmedUiLocale;
+        setUiLocale(confirmedUiLocale);
+        uiLocaleStateRevision += 1;
+        options.setError(formatActionError(t('errors.save_locale_failed'), saveError));
+        return false;
       }
-      uiLocale.value = payload.locale;
-      setUiLocale(payload.locale);
+    });
+  };
+
+  /** 简中内容转换偏好独立保存；UI 是否生效只由 i18n 模块的单一 computed 判定。 */
+  const saveConvertSimplifiedContentToTraditional = async (next: boolean): Promise<boolean> => {
+    if (next === convertSimplifiedContentToTraditional.value) {
       return true;
-    } catch (saveError) {
-      uiLocale.value = previous;
-      setUiLocale(previous);
-      options.setError(formatActionError(t('errors.save_locale_failed'), saveError));
-      return false;
     }
+    const intentRevision = ++conversionPreferenceIntentRevision;
+    conversionPreferenceStateRevision += 1;
+    setConvertSimplifiedContentToTraditional(next);
+
+    return enqueueUiSettingsSave(async () => {
+      try {
+        const payload = await apiPost<{
+          success?: boolean;
+          convertSimplifiedContentToTraditional?: boolean;
+          error?: string;
+        }>('/api/settings/ui', t('errors.save_ui_settings_failed'), {
+          convertSimplifiedContentToTraditional: next
+        });
+        if (typeof payload.convertSimplifiedContentToTraditional !== 'boolean') {
+          throw new Error(payload.error || t('errors.save_ui_settings_failed'));
+        }
+        confirmedConvertSimplifiedContentToTraditional = payload.convertSimplifiedContentToTraditional;
+        conversionPreferenceStateRevision += 1;
+        if (intentRevision === conversionPreferenceIntentRevision) {
+          setConvertSimplifiedContentToTraditional(payload.convertSimplifiedContentToTraditional);
+        }
+        return true;
+      } catch (saveError) {
+        if (intentRevision !== conversionPreferenceIntentRevision) {
+          return false;
+        }
+        setConvertSimplifiedContentToTraditional(confirmedConvertSimplifiedContentToTraditional);
+        conversionPreferenceStateRevision += 1;
+        options.setError(formatActionError(t('errors.save_ui_settings_failed'), saveError));
+        return false;
+      }
+    });
   };
 
   watch([isRebuilding, isIndexing, indexPending], () => {
@@ -709,9 +798,11 @@ export function useSettings(options: UseSettingsOptions) {
     stopRebuildPolling();
   });
 
-  onBeforeUnmount(() => {
-    stopRebuildPolling();
-  });
+  if (getCurrentInstance()) {
+    onBeforeUnmount(() => {
+      stopRebuildPolling();
+    });
+  }
 
   return {
     settingsAudioDirs,
@@ -738,9 +829,12 @@ export function useSettings(options: UseSettingsOptions) {
     showOnlinePlaylists,
     isSavingOnlineServices,
     uiLocale,
+    convertSimplifiedContentToTraditional,
+    shouldConvertSimplifiedContent,
     isBackendSettingsLoaded,
     saveOnlineServicesSettings,
     saveUiLocale,
+    saveConvertSimplifiedContentToTraditional,
     applyLibraryPath,
     rebuildLibraryIndex,
     browseAudioDir,

@@ -1,5 +1,7 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { isExternalLrcPath, type SongLine } from '@shared/types/lyrics.js';
+import type { LineTokensResponse } from '@shared/types/tokenization.js';
 
 import {
   JAPANESE_READING_LANGUAGE,
@@ -35,6 +37,7 @@ import {
   readLyricsMetadataFile,
   resolveAudioSource,
   resolveSongMediaKind,
+  resolveTextPath,
   runExclusivePerDrive
 } from './fileResolver.js';
 import { dedupeRoots, resolveLibraryRoot } from './libraryRoots.js';
@@ -106,9 +109,7 @@ export async function buildRomajiTextWithFallback(
   return undefined;
 }
 
-export async function handleSongLines(
-  songId: string
-): Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>> {
+export async function handleSongLines(songId: string): Promise<SongLine[]> {
   const currentDbPath = getCurrentDbPath();
   const analyzer = getAnalyzer();
   if (!currentDbPath || !songId.trim()) {
@@ -128,6 +129,8 @@ export async function handleSongLines(
     if (rows.length === 0) {
       return [];
     }
+
+    const isExternalLrc = isExternalLrcPath(await resolveTextPath(currentDbPath, songId));
 
     // Bulk-fetch all tokens for these lyric lines in one query, then group by lyric_id.
     // This is ~100ms regardless of song length vs seconds with per-line analyzer calls.
@@ -215,7 +218,8 @@ export async function handleSongLines(
           // 消费方据此决定"播到自带句尾"还是退回"下一行 − 0.2s"的推断。
           endTime: row.end_time === null ? null : Number(row.end_time),
           rubyText,
-          romajiText
+          romajiText,
+          ...(isExternalLrc ? { isExternalLrc: true as const } : {})
         };
       })
     );
@@ -631,25 +635,7 @@ export async function handleLyricsMetadata(songId: string) {
   };
 }
 
-interface LineTokensResult {
-  songId: string;
-  time: number;
-  rawText: string;
-  language: LanguageCode | null;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-  tokens: Array<{
-    surface: string;
-    base: string;
-    reading?: string;
-    pos?: string;
-    romaji?: string;
-    lang?: LanguageCode;
-  }>;
-}
-
-export async function handleLineTokens(songId: string, time: number): Promise<LineTokensResult | null> {
+export async function handleLineTokens(songId: string, time: number): Promise<LineTokensResponse | null> {
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath || !songId.trim()) {
     return null;
@@ -678,6 +664,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     // 字幕译文只存在于**展示层**（字幕文件）—— 在库里找它结构上不可能找到，这是既有缺陷的根因。
     // ⚠️ 判媒体类型统一走 `resolveSongMediaKind`（列存在性守卫只在那里有一份），不要自己查列。
     let translationText: string | undefined;
+    let isExternalLrc = false;
     if (resolveSongMediaKind(currentDbPath, songId) === 'video') {
       // 与视频字幕面板**同一条**路径（`buildLyricsEntries` 的同时间戳分组口径），
       // 保证两处显示同一行的译文逐字相同（R4.4）。
@@ -687,6 +674,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     } else {
       // 音频条目：维持既有 DB 逻辑，行为逐字不变（R4.5）。
       translationText = translationRow?.raw_text;
+      isExternalLrc = translationRow !== undefined && isExternalLrcPath(await resolveTextPath(currentDbPath, songId));
     }
 
     // 词形学习面（ja / en）从 lyric_tokens 读 token；ko / zh 保持只搜索、不展示词卡。
@@ -753,6 +741,7 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
       rubyText,
       romajiText,
       translationText,
+      ...(isExternalLrc ? { isExternalLrc: true } : {}),
       tokens
     };
   } finally {

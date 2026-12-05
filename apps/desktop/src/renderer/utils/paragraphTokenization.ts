@@ -3,6 +3,7 @@ import type { TokenLang } from '@shared/types/tokenize.js';
 import type { LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 import type { GrammarBlockPresentation } from './grammarPanel.js';
 import { isDisplayableToken } from './tokenDisplay.js';
+import { displayLrcTranslation } from './traditionalChinese.js';
 import type { NowPlayingLeftTab } from '../types/ui.js';
 
 export type TokenizationViewMode = 'line' | 'paragraph';
@@ -229,7 +230,11 @@ function findMatchingMetadataEntry(
 export function buildParagraphTokenLines(
   block: GrammarBlockPresentation,
   metadataEntries: readonly LyricsMetadataEntry[],
-  currentLineId: string | null
+  currentLineId: string | null,
+  translationDisplay: { isExternalLrc: boolean; convertSimplifiedContent: boolean } = {
+    isExternalLrc: false,
+    convertSimplifiedContent: false
+  }
 ): ParagraphTokenLine[] {
   return block.sourceLines.map((line) => {
     const matched = findMatchingMetadataEntry(line, metadataEntries);
@@ -257,7 +262,11 @@ export function buildParagraphTokenLines(
       hasKanjiReading,
       hasTokenRomaji,
       romajiText: matched?.romajiText,
-      translationText: matched?.translationText,
+      translationText: displayLrcTranslation(
+        matched?.translationText,
+        translationDisplay.isExternalLrc,
+        translationDisplay.convertSimplifiedContent
+      ),
       segments
     };
   });

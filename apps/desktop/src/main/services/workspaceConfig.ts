@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import path from 'node:path';
-import { access, cp, mkdir, readFile, readdir, writeFile } from 'node:fs/promises';
+import { access, cp, mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { setTimeout as delay } from 'node:timers/promises';
 import electron from 'electron';
 import {
   DEFAULT_JA_DICT_KIND,
@@ -21,7 +23,13 @@ import {
   type WebDavConnection
 } from '@okashi/core';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
-import { isUiLocale, normalizeOsLocaleToUiLocale, type UiLocale } from '@shared/types/locale.js';
+import {
+  isUiLocale,
+  normalizeOsLocaleToUiLocale,
+  type UiLocale,
+  type UiSettings,
+  type UiSettingsPatch
+} from '@shared/types/locale.js';
 import {
   TTS_ENGINES_BY_LANGUAGE,
   TTS_LANGUAGES,
@@ -131,6 +139,8 @@ export interface SettingsJson {
   showOnlinePlaylists?: boolean;
   /** 界面显示语言（ADR-0083）。 */
   locale?: UiLocale;
+  /** 繁中界面下是否将简中歌词译文与语法解析转换为繁中显示（默认关闭）。 */
+  convertSimplifiedContentToTraditional?: boolean;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -143,6 +153,71 @@ export async function loadSettingsJson(root: string): Promise<SettingsJson | nul
   }
 }
 
+const settingsWriteTails = new Map<string, Promise<void>>();
+
+async function withSettingsWriteQueue<T>(settingsPath: string, operation: () => Promise<T>): Promise<T> {
+  const previous = settingsWriteTails.get(settingsPath) ?? Promise.resolve();
+  const result = previous.then(operation, operation);
+  const tail = result.then(
+    () => undefined,
+    () => undefined
+  );
+  settingsWriteTails.set(settingsPath, tail);
+  void tail.finally(() => {
+    if (settingsWriteTails.get(settingsPath) === tail) {
+      settingsWriteTails.delete(settingsPath);
+    }
+  });
+  return result;
+}
+
+async function replaceSettingsFile(temporaryPath: string, settingsPath: string): Promise<void> {
+  const retryableCodes = new Set(['EPERM', 'EBUSY']);
+  let waitMs = 10;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      await rename(temporaryPath, settingsPath);
+      return;
+    } catch (error) {
+      const code = error instanceof Error && 'code' in error ? String(error.code) : '';
+      if (!retryableCodes.has(code) || attempt === 7) {
+        throw error;
+      }
+      // Windows file watchers/readers can briefly prevent replacement. Keep the
+      // complete-file swap atomic and retry within the serialized write queue.
+      await delay(waitMs);
+      waitMs *= 2;
+    }
+  }
+}
+
+async function mutateSettingsJson(
+  root: string,
+  mutate: (settings: SettingsJson) => SettingsJson
+): Promise<SettingsJson> {
+  const settingsPath = path.resolve(root, 'data/settings.json');
+  return withSettingsWriteQueue(settingsPath, async () => {
+    const existing = (await loadSettingsJson(root)) ?? {};
+    const next = mutate(existing);
+    await mkdir(path.dirname(settingsPath), { recursive: true });
+    const temporaryPath = `${settingsPath}.${process.pid}.${randomUUID()}.tmp`;
+    try {
+      await writeFile(temporaryPath, JSON.stringify(next, null, 2), 'utf8');
+      // Rename swaps the complete file atomically, so a concurrent GET can never
+      // observe a partially written settings.json and fall back to OS defaults.
+      await replaceSettingsFile(temporaryPath, settingsPath);
+    } finally {
+      await rm(temporaryPath, { force: true }).catch(() => undefined);
+    }
+    return next;
+  });
+}
+
+async function waitForPendingSettingsWrite(root: string): Promise<void> {
+  const settingsPath = path.resolve(root, 'data/settings.json');
+  await settingsWriteTails.get(settingsPath);
+}
+
 /**
  * 读-合并-写地更新 `data/settings.json`。
  *
@@ -150,11 +225,7 @@ export async function loadSettingsJson(root: string): Promise<SettingsJson | nul
  * `tokenizerDictionary` 由不同的入口分别保存，整体覆盖会互相抹掉对方的字段。
  */
 export async function patchSettingsJson(root: string, patch: Partial<SettingsJson>): Promise<void> {
-  const settingsPath = path.resolve(root, 'data/settings.json');
-  const dir = path.dirname(settingsPath);
-  const existing = (await loadSettingsJson(root)) ?? {};
-  await mkdir(dir, { recursive: true });
-  await writeFile(settingsPath, JSON.stringify({ ...existing, ...patch }, null, 2), 'utf8');
+  await mutateSettingsJson(root, (existing) => ({ ...existing, ...patch }));
 }
 
 /**
@@ -399,52 +470,72 @@ export async function writeOnlineServicesSettings(
   return { previous, next };
 }
 
-let cachedUiLocale: UiLocale | null = null;
+let cachedUiSettings: UiSettings | null = null;
+let uiSettingsWriteRevision = 0;
 
-function resolveInitialUiLocale(settings: SettingsJson | null): UiLocale {
-  if (isUiLocale(settings?.locale)) {
-    return settings.locale;
-  }
-  return normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference());
+function resolveUiSettings(settings: SettingsJson | null): UiSettings {
+  return {
+    locale: isUiLocale(settings?.locale)
+      ? settings.locale
+      : normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference()),
+    convertSimplifiedContentToTraditional: settings?.convertSimplifiedContentToTraditional === true
+  };
+}
+
+function cacheUiSettings(settings: UiSettings): UiSettings {
+  cachedUiSettings = settings;
+  return settings;
 }
 
 export function getCachedUiLocale(): UiLocale {
-  if (!cachedUiLocale) {
-    cachedUiLocale = normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference());
-  }
-  return cachedUiLocale;
+  cachedUiSettings ??= resolveUiSettings(null);
+  return cachedUiSettings.locale;
+}
+
+export async function readUiSettings(): Promise<UiSettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const writeRevisionAtStart = uiSettingsWriteRevision;
+  await waitForPendingSettingsWrite(root);
+  const loaded = resolveUiSettings(await loadSettingsJson(root));
+  return writeRevisionAtStart === uiSettingsWriteRevision ? cacheUiSettings(loaded) : loaded;
 }
 
 export async function readUiLocale(): Promise<UiLocale> {
-  const root = await findWorkspaceRoot(process.cwd());
-  const settings = await loadSettingsJson(root);
-  const resolved = resolveInitialUiLocale(settings);
-  cachedUiLocale = resolved;
-  return resolved;
+  return (await readUiSettings()).locale;
 }
 
 export async function initOrReadUiLocale(): Promise<UiLocale> {
   const root = await findWorkspaceRoot(process.cwd());
   const settings = await loadSettingsJson(root);
-  if (isUiLocale(settings?.locale)) {
-    cachedUiLocale = settings.locale;
-    return settings.locale;
+  const resolved = cacheUiSettings(resolveUiSettings(settings));
+  if (!isUiLocale(settings?.locale)) {
+    try {
+      uiSettingsWriteRevision += 1;
+      await patchSettingsJson(root, { locale: resolved.locale });
+    } catch {
+      // 只读工作区等极端场景不阻塞应用启动
+    }
   }
-  const initial = normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference());
-  cachedUiLocale = initial;
-  try {
-    await patchSettingsJson(root, { locale: initial });
-  } catch {
-    // 只读工作区等极端场景不阻塞应用启动
-  }
-  return initial;
+  return resolved.locale;
+}
+
+export async function writeUiSettings(patch: UiSettingsPatch): Promise<UiSettings> {
+  const root = await findWorkspaceRoot(process.cwd());
+  uiSettingsWriteRevision += 1;
+  const written = await mutateSettingsJson(root, (existing) => {
+    const current = resolveUiSettings(existing);
+    return {
+      ...existing,
+      locale: patch.locale ?? current.locale,
+      convertSimplifiedContentToTraditional:
+        patch.convertSimplifiedContentToTraditional ?? current.convertSimplifiedContentToTraditional
+    };
+  });
+  return cacheUiSettings(resolveUiSettings(written));
 }
 
 export async function writeUiLocale(locale: UiLocale): Promise<UiLocale> {
-  const root = await findWorkspaceRoot(process.cwd());
-  await patchSettingsJson(root, { locale });
-  cachedUiLocale = locale;
-  return locale;
+  return (await writeUiSettings({ locale })).locale;
 }
 
 /** 重建成功后回填生效值：此后查询侧与索引侧都使用新词典。 */

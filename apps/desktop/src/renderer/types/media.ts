@@ -8,20 +8,7 @@
 
 import type { SongAudioSourceKind } from '@okashi/core';
 
-/** `/api/song-lines` 返回的单行歌词（时间轴渲染与分词行同步共用）。 */
-export interface SongLine {
-  time: number;
-  rawText: string;
-  /**
-   * 该行的**自带结束时间**（秒），来自字幕源文件（ADR-0032）。
-   *
-   * `null` = 这一行没有自带结束时间：`.lrc` 行**全部**如此（格式里没有结束时间），
-   * 消费方须退回既有的"下一行 − 0.2s"推断。因此**不能**把 `null` 当成 0 或当成"没有时限"。
-   */
-  endTime: number | null;
-  rubyText?: string;
-  romajiText?: string;
-}
+export type { SongLine } from '@shared/types/lyrics.js';
 
 /** `/api/song-metadata` 返回的歌曲元数据。 */
 export interface SongMetadata {

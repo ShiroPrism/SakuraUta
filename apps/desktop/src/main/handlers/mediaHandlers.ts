@@ -4,7 +4,8 @@ import { stat } from 'node:fs/promises';
 import { pipeline, type Readable } from 'node:stream';
 import { isRemoteSongId, type ExternalAudioSourceRef, type SongAudioSourceKind } from '@okashi/core';
 import { WebDavError, type WebDavRange } from '@okashi/indexer';
-import type { TokenDetail } from '@shared/types/tokenization.js';
+import type { SongLine } from '@shared/types/lyrics.js';
+import type { LineTokensResponse, TokenDetail } from '@shared/types/tokenization.js';
 import type { TokenLang } from '@shared/types/tokenize.js';
 import type { AudioSource, CoverSource } from '../services/fileResolver.js';
 import { RemoteMediaError } from '../services/remoteMediaError.js';
@@ -348,9 +349,7 @@ export async function handleCoverFileRequest(
 export async function handleSongLinesRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  getSongLines: (
-    songId: string
-  ) => Promise<Array<{ time: number; rawText: string; rubyText?: string; romajiText?: string }>>
+  getSongLines: (songId: string) => Promise<SongLine[]>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/song-lines')) {
     return false;
@@ -372,28 +371,10 @@ export async function handleSongLinesRequest(
   return true;
 }
 
-export interface LineTokensResult {
-  songId: string;
-  time: number;
-  rawText: string;
-  language: 'ja' | 'ko' | 'zh' | 'en' | null;
-  rubyText?: string;
-  romajiText?: string;
-  translationText?: string;
-  tokens: Array<{
-    surface: string;
-    base: string;
-    reading?: string;
-    pos?: string;
-    romaji?: string;
-    lang?: 'ja' | 'ko' | 'zh' | 'en';
-  }>;
-}
-
 export async function handleLineTokensRequest(
   req: IncomingMessage,
   res: ServerResponse,
-  getLineTokens: (songId: string, time: number) => Promise<LineTokensResult | null>
+  getLineTokens: (songId: string, time: number) => Promise<LineTokensResponse | null>
 ): Promise<boolean> {
   if (!req.url?.startsWith('/api/line-tokens')) {
     return false;

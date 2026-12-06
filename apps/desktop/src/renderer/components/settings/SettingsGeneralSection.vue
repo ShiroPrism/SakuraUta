@@ -77,6 +77,49 @@
 
         <div class="flex items-center justify-between gap-6 py-3">
           <div class="min-w-0">
+            <p class="text-[14px] text-[var(--ok-text-primary)]">
+              {{ t('settings.general.nowPlayingOpenAnimation') }}
+            </p>
+            <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">
+              {{ t('settings.general.nowPlayingOpenAnimationHint') }}
+            </p>
+          </div>
+          <div
+            class="inline-flex shrink-0 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] p-0.5"
+            role="group"
+            :aria-label="t('settings.general.nowPlayingOpenAnimation')"
+          >
+            <button
+              type="button"
+              class="h-8 cursor-pointer whitespace-nowrap rounded-[6px] px-3.5 text-[14px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
+              :class="
+                nowPlayingOpenAnimation === 'dock-morph'
+                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
+              "
+              :aria-pressed="nowPlayingOpenAnimation === 'dock-morph'"
+              @click="onUpdateNowPlayingOpenAnimation('dock-morph')"
+            >
+              {{ t('settings.general.nowPlayingOpenAnimationDockMorph') }}
+            </button>
+            <button
+              type="button"
+              class="h-8 cursor-pointer whitespace-nowrap rounded-[6px] px-3.5 text-[14px] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)]"
+              :class="
+                nowPlayingOpenAnimation === 'editorial-split'
+                  ? 'bg-[var(--ok-brand-subtle)] font-medium text-[var(--ok-brand-text)]'
+                  : 'text-[var(--ok-text-secondary)] hover:text-[var(--ok-text-primary)]'
+              "
+              :aria-pressed="nowPlayingOpenAnimation === 'editorial-split'"
+              @click="onUpdateNowPlayingOpenAnimation('editorial-split')"
+            >
+              {{ t('settings.general.nowPlayingOpenAnimationEditorialSplit') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="flex items-center justify-between gap-6 py-3">
+          <div class="min-w-0">
             <p class="text-[14px] text-[var(--ok-text-primary)]">{{ t('settings.general.searchHistoryLimit') }}</p>
             <p class="mt-0.5 text-xs text-[var(--ok-text-muted)]">{{ t('settings.general.searchHistoryLimitHint') }}</p>
           </div>
@@ -163,6 +206,8 @@ import SettingsSectionFrame from './SettingsSectionFrame.vue';
 
 const { t } = useI18n();
 
+import type { NowPlayingOpenAnimation } from '../../composables/useAppearance.js';
+
 type ThemeMode = 'dark' | 'light';
 
 interface Props {
@@ -171,6 +216,7 @@ interface Props {
   uiLocale: UiLocale;
   convertSimplifiedContentToTraditional: boolean;
   themeMode: ThemeMode;
+  nowPlayingOpenAnimation: NowPlayingOpenAnimation;
   songVolumeTrimDb: number;
   videoVolumeTrimDb: number;
   ttsVolumeTrimDb: number;
@@ -183,6 +229,7 @@ interface Props {
   onUpdateUiLocale: (value: UiLocale) => void;
   onUpdateConvertSimplifiedContentToTraditional: (value: boolean) => void;
   onUpdateThemeMode: (value: ThemeMode) => void;
+  onUpdateNowPlayingOpenAnimation: (value: NowPlayingOpenAnimation) => void;
   onUpdateSongVolumeTrimDb: (value: number) => void;
   onUpdateVideoVolumeTrimDb: (value: number) => void;
   onUpdateTtsVolumeTrimDb: (value: number) => void;

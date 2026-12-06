@@ -16,6 +16,7 @@
 - 将 `gsap` 加入 `apps/desktop/package.json` 的 `devDependencies`（由 `electron-vite` 打包进 renderer，不进入 `packages/*` 或主进程）。
 - **边界约束**：`gsap` 只用于多元素协同的时间轴编排与 FLIP 跨容器过渡（如本次左/右栏跨容器逐句飞行与「整段意思」扩宽同步）；常规 hover、disclosure、页签、弹窗与面板进出继续沿用既有的 CSS `--ok-motion-*` / `--ok-ease` 令牌，不得在全仓用 GSAP 替代标准 CSS 过渡。
 - **2026-12-05 补充**：分词词元的罗马音显隐是一个需要同时协调词元宽高、词形位移、词性位移与透明度的局部时间线，允许在 `PlaybackTokenFlow.vue` 使用同一 `gsap` 依赖。打开与关闭使用镜像的时长和阶段顺序，关闭必须完整淡出后再收空间。该时间线只操作当前可见词元，快速反向、换句和卸载时必须 `kill()` 并清理内联属性，`prefers-reduced-motion: reduce` 下直接切换。
+- **2026-12-06 补充**：桌面端动态交互效果（含多元素协同、FLIP 位移、内容展开/收起与滚动歌词译文/罗马音的锚定居中过渡等）**优先使用 `gsap`** 编排，以保证时序一致与可打断性；常规极简 hover 仍可直接用 CSS `--ok-motion-*` 令牌。所有 GSAP 动效统一遵守：仅操作当前视口/局部可见元素、快速反向/切歌/卸载时立即 `kill()` 并 `clearProps`、在 `prefers-reduced-motion: reduce` 下瞬切降级。
 
 ### 决策 2：基于顶层 `fixed` 替身层与可视区过滤的跨栏 FLIP 编排
 

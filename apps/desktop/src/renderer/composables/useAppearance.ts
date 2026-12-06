@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue';
 
 export type ThemeMode = 'dark' | 'light';
+export type NowPlayingOpenAnimation = 'dock-morph' | 'editorial-split';
 
 /**
  * 主题底色 —— `frame: false` 窗口在尺寸过渡期露出的区域由**主进程**的窗口 `backgroundColor`
@@ -23,6 +24,7 @@ const THEME_BASE_COLOR: Record<ThemeMode, string> = {
  */
 export function useAppearance() {
   const themeMode = ref<ThemeMode>('dark');
+  const nowPlayingOpenAnimation = ref<NowPlayingOpenAnimation>('dock-morph');
 
   // Propagate theme to <html> so Teleport-ed elements (portals to body) inherit CSS vars,
   // and hand the matching base color to the main process (window backgroundColor, see R2).
@@ -37,6 +39,7 @@ export function useAppearance() {
   );
 
   return {
-    themeMode
+    themeMode,
+    nowPlayingOpenAnimation
   };
 }

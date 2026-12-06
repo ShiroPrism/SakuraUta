@@ -15,6 +15,7 @@ import { SUTA_BUNDLE_FORMAT_VERSION, SUTA_BUNDLE_SCHEMA, parseSutaContainer, ser
 import {
   clearLyricsTimelineUndoForTests,
   editLyricsFile,
+  editSutaAudioSources,
   undoLyricsFile
 } from '../src/main/services/lyricsTimelineFileEditor.ts';
 import { readGrammarSidecar } from '../src/main/services/grammarSidecar.ts';
@@ -262,6 +263,57 @@ test('视频条目与在线歌词不进入 LRC 编辑', async () => {
         globalDeltaMs: 500
       }),
       (error) => error instanceof LyricsTimelineServiceError && error.code === 'not-editable'
+    );
+  } finally {
+    await fixture.cleanup();
+  }
+});
+
+test('.suta 外链编辑：只改写 audioSources（规范化/去重/保留其他键），lrc 与 grammar 不变', async () => {
+  clearLyricsTimelineUndoForTests();
+  const fixture = await createFixture({ asSuta: true });
+  try {
+    const db = new Database(fixture.dbPath);
+    db.exec('ALTER TABLE song_state ADD COLUMN media_path TEXT; ALTER TABLE song_state ADD COLUMN source_id TEXT;');
+    db.prepare('UPDATE song_state SET media_path = ? WHERE song_id = ?').run('C:/music/local.flac', fixture.songId);
+    db.close();
+
+    const before = parseSutaContainer(fixture.originalContent);
+    const result = await editSutaAudioSources(fixture.dbPath, {
+      songId: fixture.songId,
+      sourceFingerprint: fingerprint(Buffer.from(fixture.originalContent, 'utf8')),
+      netease: ['  https://music.163.com/#/song?id=12345 ', '12345'],
+      youtube: []
+    });
+    assert.equal(result.songId, fixture.songId);
+
+    const raw = await readFile(fixture.textPath, 'utf8');
+    const after = parseSutaContainer(raw);
+    assert.equal(after.ok, true);
+    assert.deepEqual(after.rawAudioSources, {
+      netease: ['https://music.163.com/song?id=12345'],
+      empty_platform: []
+    });
+    assert.deepEqual(after.lrcLines, before.lrcLines);
+    assert.deepEqual(after.rawGrammar, before.rawGrammar);
+
+    await assert.rejects(
+      editSutaAudioSources(fixture.dbPath, {
+        songId: fixture.songId,
+        sourceFingerprint: fingerprint(Buffer.from(raw, 'utf8')),
+        netease: ['not a link'],
+        youtube: []
+      }),
+      (error) => error instanceof LyricsTimelineServiceError && error.code === 'invalid-source'
+    );
+    await assert.rejects(
+      editSutaAudioSources(fixture.dbPath, {
+        songId: fixture.songId,
+        sourceFingerprint: fingerprint(Buffer.from(fixture.originalContent, 'utf8')),
+        netease: [],
+        youtube: []
+      }),
+      (error) => error instanceof LyricsTimelineServiceError && error.code === 'conflict'
     );
   } finally {
     await fixture.cleanup();

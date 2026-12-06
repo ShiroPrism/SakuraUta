@@ -4,10 +4,8 @@
       v-if="rendered"
       ref="panelRootRef"
       class="fixed inset-0 z-40 flex flex-col bg-[var(--ok-base)]"
-      :class="[leaving ? 'ok-np-leave' : 'ok-np-enter']"
-      :style="{ '--np-enter-ms': cssMs(enterMs), '--np-leave-ms': cssMs(leaveMs) }"
+      :class="leaving ? 'pointer-events-none' : ''"
       :data-theme="themeMode"
-      @animationend="onPanelAnimationEnd"
     >
       <NowPlayingTitleBar
         :revealed="chromeRevealed"
@@ -22,6 +20,7 @@
       <div class="np-content grid min-h-0 flex-1 gap-6 p-4 pb-[100px]">
         <!-- Left panel -->
         <div
+          data-np-col="left"
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
           <div ref="leftTabsRef" class="np-tabs relative flex border-b border-[var(--ok-border)] p-2">
@@ -116,6 +115,7 @@
              视频条目的分词面板照常可用（它的行就在 song_lyrics 里）。 -->
         <div
           v-if="currentMediaIsVideo"
+          data-np-col="right"
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-4"
           data-testid="now-playing-right-video"
         >
@@ -124,6 +124,7 @@
 
         <div
           v-else
+          data-np-col="right"
           class="flex min-h-0 flex-col overflow-hidden rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)]"
         >
           <div ref="rightTabsRef" class="np-tabs relative flex border-b border-[var(--ok-border)] p-2">
@@ -153,7 +154,11 @@
               {{ tab.label }}
             </button>
           </div>
-          <div class="min-h-0 flex-1" :class="rightTab === 'grammar' ? 'flex flex-col' : 'p-4'">
+          <!-- 元信息页签与「段落解析」一样收紧上下内边距，把纵向空间让给歌词。 -->
+          <div
+            class="min-h-0 flex-1"
+            :class="rightTab === 'grammar' ? 'flex flex-col' : rightTab === 'metadata' ? 'px-4 py-2' : 'p-4'"
+          >
             <LyricsDisplayPanel
               v-show="rightTab !== 'grammar'"
               class="min-h-0 flex-1"
@@ -261,8 +266,19 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch, type ComponentPublicInstance, type CSSProperties } from 'vue';
+import {
+  computed,
+  nextTick,
+  onBeforeUnmount,
+  onMounted,
+  ref,
+  watch,
+  type ComponentPublicInstance,
+  type CSSProperties
+} from 'vue';
 import { useI18n } from 'vue-i18n';
+import gsap from 'gsap';
+import type { NowPlayingOpenAnimation } from '../composables/useAppearance.js';
 import NowPlayingTitleBar from './NowPlayingTitleBar.vue';
 import PlaybackQueueList from './PlaybackQueueList.vue';
 import TokenizationPanel from './TokenizationPanel.vue';
@@ -316,6 +332,7 @@ const baseRightTabs = computed<{ id: RightPanelTab; label: string }[]>(() => [
 interface Props {
   visible: boolean;
   themeMode: 'dark' | 'light';
+  openAnimation?: NowPlayingOpenAnimation;
   tokenizationEmptyState: TokenizationEmptyState;
   /** 当前媒体是否在播：歌词元信息面板的播放跟随只在播放中生效。 */
   isPlaying: boolean;
@@ -443,7 +460,9 @@ interface Props {
   onWordPopupDismiss: () => void;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  openAnimation: 'dock-morph'
+});
 
 const emit = defineEmits<{
   close: [];
@@ -511,24 +530,15 @@ watch(
   }
 );
 
-// Self-timed slide animation: Vue <Transition> transitionend detection proved unreliable
-// in this shell, so drive enter/leave with CSS keyframes and explicit timers instead.
-//
-// 下面两个常量是面板入场/出场时长的**唯一来源**：既喂给 CSS（`--np-enter-ms` /
-// `--np-leave-ms`），又喂给 JS 计时器。分开写死两处，改一处就会让标题栏的入场闸门
-// 与动画实际结束时刻错位。
-const PANEL_ENTER_MS = 300;
-const PANEL_LEAVE_MS = 220;
+// 面板开合动效统一由 GSAP 编排（ADR-0081），支持「底栏展开 dock-morph / 分镜展开 editorial-split」两套方案。
+const PANEL_BOTTOM_BAR_HEIGHT_PX = 72;
+const DOCK_MORPH_ENTER_MS = 380;
+const DOCK_MORPH_LEAVE_MS = 240;
+const EDITORIAL_SPLIT_ENTER_MS = 360;
+const EDITORIAL_SPLIT_LEAVE_MS = 220;
+const REVEAL_FUSE_EXTRA_MS = 400;
 
-/**
- * 动效降级判据与 `App.vue` 里的 `prefers-reduced-motion` 令牌覆写一致。降级时 JS 计时归零
- * （标题栏不该为一段不存在的动画干等 300ms），但 CSS 时长保留 0.01ms 而不是写 0 ——
- * 0 会让 `animation-fill-mode: both` 的终态生效时机依赖浏览器实现细节。
- */
-const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-const enterMs = reducedMotion ? 0 : PANEL_ENTER_MS;
-const leaveMs = reducedMotion ? 0 : PANEL_LEAVE_MS;
-const cssMs = (ms: number) => `${Math.max(ms, 0.01)}ms`;
+const isReducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const rendered = ref(props.visible);
 const leaving = ref(false);
@@ -780,17 +790,38 @@ watch(
 const chromeRevealed = ref(false);
 let leaveTimer: number | null = null;
 let revealTimer: number | null = null;
-
-/**
- * 保险丝时长：窗口不可见或首帧被长任务吃掉时动画可能压根不跑，`animationend` 也就不会来，
- * 标题栏不能因此永远停在 opacity 0。
- */
-const REVEAL_FUSE_EXTRA_MS = 400;
+let panelMotionTimeline: gsap.core.Timeline | null = null;
+let panelMotionSeq = 0;
 
 const clearLeaveTimer = () => {
   if (leaveTimer !== null) {
     window.clearTimeout(leaveTimer);
     leaveTimer = null;
+  }
+};
+
+const clearPanelMotionProps = () => {
+  const root = panelRootRef.value;
+  if (!root) {
+    return;
+  }
+  const cols = [...root.querySelectorAll<HTMLElement>('[data-np-col]')];
+  const targets = [root, ...cols];
+  gsap.killTweensOf(targets);
+  // 直接按属性移除而非 `gsap.set({ clearProps: '...visibility...' })`，避免 Chromium 在重算样式时将右栏 `.ok-scroll` 的 scrollTop 重置为 0。
+  for (const el of targets) {
+    el.style.removeProperty('transform');
+    el.style.removeProperty('opacity');
+    el.style.removeProperty('visibility');
+    el.style.removeProperty('clip-path');
+    el.style.removeProperty('will-change');
+  }
+};
+
+const killPanelMotionTimeline = () => {
+  if (panelMotionTimeline) {
+    panelMotionTimeline.kill();
+    panelMotionTimeline = null;
   }
 };
 
@@ -802,7 +833,7 @@ const revealChrome = () => {
   chromeRevealed.value = true;
 };
 
-const scheduleChromeReveal = () => {
+const scheduleChromeReveal = (enterMs: number) => {
   if (revealTimer !== null) {
     window.clearTimeout(revealTimer);
   }
@@ -810,77 +841,225 @@ const scheduleChromeReveal = () => {
   revealTimer = window.setTimeout(revealChrome, enterMs + REVEAL_FUSE_EXTRA_MS);
 };
 
-/**
- * 闸门挂在面板入场动画的 `animationend` 上，而不是「插入 DOM 后等 300ms」的计时器。
- * 实测（CDP 文档时间轴，同一次打开）：面板动画 startTime=200059、duration=300、终点 200359，
- * 而插入 DOM 发生在 199892 —— 动画起点被同拍里装载队列/定位/起播的长任务推迟了约 167ms。
- * 从插入那刻起算的 300ms 计时器会在 200192 翻闸门、200209 就开始淡入，比动画真实终点
- * **早 150ms**，即面板还在滑入时标题栏已经浮现，不满足「先完整播完入场动画」。
- * `animationend` 天然对齐动画的真实终点，长短任务都追得上。
- *
- * ⚠️ scoped 样式会把关键帧重命名（`ok-np-slide-in` → `ok-np-slide-in-0829f847`），
- * 所以这里只能前缀匹配，不能判等。
- */
-const PANEL_ENTER_ANIMATION_PREFIX = 'ok-np-slide-in';
+const playPanelEnter = async () => {
+  const seq = ++panelMotionSeq;
+  clearLeaveTimer();
+  killPanelMotionTimeline();
+  leaving.value = false;
+  rendered.value = true;
 
-const onPanelAnimationEnd = (event: AnimationEvent) => {
-  // 子元素的动画同样会冒泡上来，必须限定在面板根节点自己的动画上。
-  if (event.target !== panelRootRef.value) return;
-  if (!event.animationName.startsWith(PANEL_ENTER_ANIMATION_PREFIX)) return;
+  if (isReducedMotion()) {
+    await nextTick();
+    if (seq !== panelMotionSeq) {
+      return;
+    }
+    clearPanelMotionProps();
+    revealChrome();
+    return;
+  }
+
+  const mode: NowPlayingOpenAnimation = props.openAnimation ?? 'dock-morph';
+  const expectedEnterMs = mode === 'editorial-split' ? EDITORIAL_SPLIT_ENTER_MS : DOCK_MORPH_ENTER_MS;
+  scheduleChromeReveal(expectedEnterMs);
+
+  await nextTick();
+  if (seq !== panelMotionSeq) {
+    return;
+  }
+
+  const root = panelRootRef.value;
+  if (!root) {
+    revealChrome();
+    return;
+  }
+
+  clearPanelMotionProps();
+  const leftCol = root.querySelector<HTMLElement>('[data-np-col="left"]');
+  const rightCol = root.querySelector<HTMLElement>('[data-np-col="right"]');
+  const cols = [leftCol, rightCol].filter((el): el is HTMLElement => el !== null);
+
+  const timeline = gsap.timeline({
+    onComplete: () => {
+      if (panelMotionTimeline === timeline) {
+        panelMotionTimeline = null;
+      }
+      if (seq !== panelMotionSeq) {
+        return;
+      }
+      clearPanelMotionProps();
+      revealChrome();
+    }
+  });
+  panelMotionTimeline = timeline;
+
+  if (mode === 'editorial-split') {
+    gsap.set(root, { opacity: 0, willChange: 'opacity' });
+    if (leftCol) {
+      gsap.set(leftCol, { opacity: 0, x: -24, willChange: 'transform,opacity' });
+    }
+    if (rightCol) {
+      gsap.set(rightCol, { opacity: 0, x: 24, willChange: 'transform,opacity' });
+    }
+
+    timeline.to(root, { opacity: 1, duration: 0.22, ease: 'power2.out' }, 0);
+    if (leftCol) {
+      timeline.to(leftCol, { opacity: 1, x: 0, duration: 0.32, ease: 'power3.out' }, 0.04);
+    }
+    if (rightCol) {
+      timeline.to(rightCol, { opacity: 1, x: 0, duration: 0.32, ease: 'power3.out' }, 0.07);
+    }
+    return;
+  }
+
+  const bottomInset = Math.max(0, window.innerHeight - PANEL_BOTTOM_BAR_HEIGHT_PX);
+  gsap.set(root, {
+    opacity: 1,
+    clipPath: `inset(${bottomInset}px 0px 0px 0px round 16px 16px 0px 0px)`,
+    willChange: 'clip-path'
+  });
+  if (cols.length > 0) {
+    gsap.set(cols, { opacity: 0, y: 20, willChange: 'transform,opacity' });
+  }
+
+  timeline.to(
+    root,
+    {
+      clipPath: 'inset(0px 0px 0px 0px round 0px 0px 0px 0px)',
+      duration: DOCK_MORPH_ENTER_MS / 1000,
+      ease: 'expo.out'
+    },
+    0
+  );
+  if (cols.length > 0) {
+    timeline.to(
+      cols,
+      {
+        opacity: 1,
+        y: 0,
+        duration: 0.26,
+        stagger: 0.05,
+        ease: 'power2.out'
+      },
+      0.09
+    );
+  }
+};
+
+const finishPanelLeave = () => {
+  clearLeaveTimer();
+  killPanelMotionTimeline();
+  clearPanelMotionProps();
+  leaving.value = false;
+  rendered.value = false;
+  // ⚠️ 这里**刻意不做任何全屏补偿**：全屏是纯用户态 —— 内外两个全屏按钮都只是「即时切换
+  // 当次状态」，谁点的谁负责，面板的开关生命周期完全不参与。
+  //
+  // 0.25.0–0.32.0 期间此处曾无条件 `exitFullScreen()`，前提是「全屏只可能是本面板申请的」。
+  // 0.26.0 给外层标题栏加了全屏按钮（外加 F11 / 系统手势）后该前提已不成立，于是在全屏
+  // 状态下关面板会把**不是面板申请的**那次全屏一并归还 —— 关面板变成隐式的退出全屏。
+  // 见 change-log/0.32.1.md。别再把全屏状态塞回面板的生命周期。
+};
+
+const playPanelLeave = () => {
+  const seq = ++panelMotionSeq;
+  clearLeaveTimer();
+  killPanelMotionTimeline();
+  if (!rendered.value) {
+    return;
+  }
+
+  // 入场没播完就被关掉：补齐标题栏，让退场的是一块完整的面板。
   revealChrome();
+
+  const root = panelRootRef.value;
+  if (!root || isReducedMotion()) {
+    finishPanelLeave();
+    return;
+  }
+
+  const mode: NowPlayingOpenAnimation = props.openAnimation ?? 'dock-morph';
+  const expectedLeaveMs = mode === 'editorial-split' ? EDITORIAL_SPLIT_LEAVE_MS : DOCK_MORPH_LEAVE_MS;
+  leaving.value = true;
+
+  // 保险丝：窗口隐藏或 ticker 被节流时确保面板最终正常卸除。
+  leaveTimer = window.setTimeout(() => {
+    if (seq === panelMotionSeq) {
+      finishPanelLeave();
+    }
+  }, expectedLeaveMs + 160);
+
+  const leftCol = root.querySelector<HTMLElement>('[data-np-col="left"]');
+  const rightCol = root.querySelector<HTMLElement>('[data-np-col="right"]');
+  const cols = [leftCol, rightCol].filter((el): el is HTMLElement => el !== null);
+
+  const timeline = gsap.timeline({
+    onComplete: () => {
+      if (panelMotionTimeline === timeline) {
+        panelMotionTimeline = null;
+      }
+      if (seq === panelMotionSeq) {
+        finishPanelLeave();
+      }
+    }
+  });
+  panelMotionTimeline = timeline;
+
+  if (mode === 'editorial-split') {
+    if (leftCol) {
+      timeline.to(leftCol, { opacity: 0, x: -18, duration: 0.18, ease: 'power2.in' }, 0);
+    }
+    if (rightCol) {
+      timeline.to(rightCol, { opacity: 0, x: 18, duration: 0.18, ease: 'power2.in' }, 0);
+    }
+    timeline.to(root, { opacity: 0, duration: 0.22, ease: 'power2.in' }, 0.02);
+    return;
+  }
+
+  const bottomInset = Math.max(0, window.innerHeight - PANEL_BOTTOM_BAR_HEIGHT_PX);
+  if (cols.length > 0) {
+    timeline.to(cols, { opacity: 0, duration: 0.14, ease: 'power1.in' }, 0);
+  }
+  timeline.to(
+    root,
+    {
+      clipPath: `inset(${bottomInset}px 0px 0px 0px round 16px 16px 0px 0px)`,
+      duration: DOCK_MORPH_LEAVE_MS / 1000,
+      ease: 'power3.inOut'
+    },
+    0.02
+  );
 };
 
 watch(
   () => props.visible,
   (isVisible) => {
-    clearLeaveTimer();
-
     if (isVisible) {
-      leaving.value = false;
-      rendered.value = true;
-      scheduleChromeReveal();
+      void playPanelEnter();
       return;
     }
-
-    if (!rendered.value) {
-      return;
-    }
-
-    // 入场没播完就被关掉：补齐标题栏，让滑出去的是一块完整的面板（此时入场动画已被
-    // `ok-np-leave` 取消，`animationend` 不会再来，只能在这里直接补）。
-    revealChrome();
-    leaving.value = true;
-    leaveTimer = window.setTimeout(() => {
-      leaving.value = false;
-      rendered.value = false;
-      leaveTimer = null;
-      // ⚠️ 这里**刻意不做任何全屏补偿**：全屏是纯用户态 —— 内外两个全屏按钮都只是「即时切换
-      // 当次状态」，谁点的谁负责，面板的开关生命周期完全不参与。
-      //
-      // 0.25.0–0.32.0 期间此处曾无条件 `exitFullScreen()`，前提是「全屏只可能是本面板申请的」。
-      // 0.26.0 给外层标题栏加了全屏按钮（外加 F11 / 系统手势）后该前提已不成立，于是在全屏
-      // 状态下关面板会把**不是面板申请的**那次全屏一并归还 —— 关面板变成隐式的退出全屏。
-      // 见 change-log/0.32.1.md。别再把全屏状态塞回面板的生命周期。
-    }, leaveMs);
+    playPanelLeave();
   }
 );
 
-// 面板挂载时就已是打开态（正常流程不会发生，`isNowPlayingOpen` 初值为 false）也要计时，
-// 否则标题栏会永远停在 opacity 0。
-if (props.visible) {
-  scheduleChromeReveal();
-}
+onMounted(() => {
+  if (props.visible) {
+    void playPanelEnter();
+  }
+});
+
+onBeforeUnmount(() => {
+  panelMotionSeq += 1;
+  clearLeaveTimer();
+  if (revealTimer !== null) {
+    window.clearTimeout(revealTimer);
+    revealTimer = null;
+  }
+  killPanelMotionTimeline();
+  clearPanelMotionProps();
+});
 </script>
 
 <style scoped>
-.ok-np-enter {
-  animation: ok-np-slide-in var(--np-enter-ms, 300ms) cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.ok-np-leave {
-  animation: ok-np-slide-out var(--np-leave-ms, 220ms) ease-in both;
-}
-
 .np-content {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
@@ -910,28 +1089,6 @@ if (props.visible) {
   .np-tabs > button {
     flex: 0 0 auto;
     min-width: 120px;
-  }
-}
-
-@keyframes ok-np-slide-in {
-  from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes ok-np-slide-out {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(100%);
   }
 }
 </style>

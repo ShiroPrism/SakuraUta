@@ -1,11 +1,13 @@
 import type {
+  LyricsAudioSourcesEditRequest,
+  LyricsAudioSourcesEditResponse,
   LyricsMetadataPayload,
   LyricsTimelineEditRequest,
   LyricsTimelineEditResponse,
   LyricsTimelineUndoResponse
 } from '@shared/types/lyrics.js';
 
-import { editLyricsFile, undoLyricsFile } from './lyricsTimelineFileEditor.js';
+import { editLyricsFile, editSutaAudioSources, undoLyricsFile } from './lyricsTimelineFileEditor.js';
 import { LyricsTimelineServiceError } from './lyricsTimelineErrors.js';
 import { scheduleAutoIndex } from './libraryIndexer.js';
 import { getCurrentDbPath } from './searchRuntime.js';
@@ -32,6 +34,23 @@ export async function editLyricsTimeline(input: LyricsTimelineEditRequest): Prom
     songId: result.songId,
     indexQueued: true,
     undoAvailable: true,
+    metadata: await readMetadataPayload(result.songId)
+  };
+}
+
+/** 保存 `.suta` 外链（audioSources）并重新排队增量索引（外链决定无本地音频曲目的 media_path）。 */
+export async function editLyricsAudioSources(
+  input: LyricsAudioSourcesEditRequest
+): Promise<LyricsAudioSourcesEditResponse> {
+  const dbPath = getCurrentDbPath();
+  if (!dbPath) {
+    throw new LyricsTimelineServiceError('not-editable', '当前没有可编辑的本地歌曲', 409);
+  }
+  const result = await editSutaAudioSources(dbPath, input);
+  scheduleAutoIndex('lyrics-edit', { immediate: true });
+  return {
+    songId: result.songId,
+    indexQueued: true,
     metadata: await readMetadataPayload(result.songId)
   };
 }

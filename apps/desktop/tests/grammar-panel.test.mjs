@@ -2140,8 +2140,8 @@ test('详情顶部间距收紧与上/下一段快捷切换契约', () => {
 
   assert.match(
     overlaySource,
-    /:class="rightTab === 'grammar' \? 'flex flex-col' : 'p-4'"/,
-    '段落解析页签不再叠加外层 p-4 留白'
+    /:class="rightTab === 'grammar' \? 'flex flex-col' : rightTab === 'metadata' \? 'px-4 py-2' : 'p-4'"/,
+    '段落解析与元信息页签不再叠加外层 p-4 留白'
   );
   assert.match(detailSource, /min-h-\[48px\][\s\S]*?px-4 py-2/, '详情头部收紧高度与上下内边距');
   assert.match(detailSource, /previous: \[\];\s*next: \[\];/);

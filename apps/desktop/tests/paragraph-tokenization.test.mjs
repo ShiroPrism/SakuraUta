@@ -379,7 +379,15 @@ test('主题令牌与静态契约：App.vue 具备对比度令牌，关键组件
   assert.match(playbackFlowSource, /transition-\[height,opacity\]/);
   assert.doesNotMatch(playbackFlowSource, /transition-all/);
   assert.match(playbackFlowSource, /measureRomajiTarget/);
+  assert.match(playbackFlowSource, /const renderedShowRomaji = ref\(props\.showRomaji\)/);
+  assert.match(playbackFlowSource, /'is-collapsed': !renderedShowRomaji/);
+  assert.match(playbackFlowSource, /if \(!visible\) \{[\s\S]*?renderedShowRomaji\.value = false;/);
+  assert.match(playbackFlowSource, /Math\.ceil\(Math\.max\(rect\.width, innerWidth\)\)/);
   assert.match(playbackFlowSource, /height: target\.height, width: target\.width/);
+  assert.match(
+    playbackFlowSource,
+    /timeline\.set\(snapshot\.element,\s*\{\s*clearProps:\s*'height,width'\s*\},\s*spaceEndOffset\)/
+  );
   assert.match(playbackFlowSource, /fadeOffset/);
   assert.match(playbackFlowSource, /onComplete:/);
   assert.doesNotMatch(paragraphUtilsSource, /resolveParagraphSideTranslationLayout/);

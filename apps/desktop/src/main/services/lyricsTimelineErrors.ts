@@ -1,5 +1,12 @@
 export type LyricsTimelineServiceErrorCode =
-  'not-editable' | 'conflict' | 'read-failed' | 'write-failed' | 'undo-unavailable' | 'undo-conflict' | 'empty-edit';
+  | 'not-editable'
+  | 'conflict'
+  | 'read-failed'
+  | 'write-failed'
+  | 'undo-unavailable'
+  | 'undo-conflict'
+  | 'empty-edit'
+  | 'invalid-source';
 
 export class LyricsTimelineServiceError extends Error {
   readonly code: LyricsTimelineServiceErrorCode;

@@ -82,7 +82,11 @@ import {
   type AnkiCardsContext
 } from '../handlers/ankiHandlers.js';
 import { handleLyricGrammarRequest } from '../handlers/grammarHandlers.js';
-import { handleLyricsTimelineRequest, handleLyricsTimelineUndoRequest } from '../handlers/lyricsTimelineHandlers.js';
+import {
+  handleLyricsAudioSourcesRequest,
+  handleLyricsTimelineRequest,
+  handleLyricsTimelineUndoRequest
+} from '../handlers/lyricsTimelineHandlers.js';
 import {
   handleTokenizerDictionariesListRequest,
   handleTokenizerDictionaryDownloadRequest,
@@ -633,6 +637,10 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleLyricsTimelineRequest(req, res, lyricsTimelineService.editLyricsTimeline)) {
+      return;
+    }
+
+    if (await handleLyricsAudioSourcesRequest(req, res, lyricsTimelineService.editLyricsAudioSources)) {
       return;
     }
 

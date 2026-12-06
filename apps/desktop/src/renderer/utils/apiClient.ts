@@ -26,6 +26,8 @@ import {
 } from '@shared/types/search.js';
 import type { LibraryRevisionSnapshot } from '@shared/types/library.js';
 import type {
+  LyricsAudioSourcesEditRequest,
+  LyricsAudioSourcesEditResponse,
   LyricsTimelineEditRequest,
   LyricsTimelineEditResponse,
   LyricsTimelineUndoResponse
@@ -286,6 +288,15 @@ export const apiClient = {
     return apiPost<LyricsTimelineEditResponse>(
       '/api/lyrics-timeline',
       t('common.api.requests.editLyricsTimeline'),
+      input
+    );
+  },
+
+  /** 保存 `.suta` 学习包的外链（网易云 / YouTube）。 */
+  editLyricsAudioSources(input: LyricsAudioSourcesEditRequest): Promise<LyricsAudioSourcesEditResponse> {
+    return apiPost<LyricsAudioSourcesEditResponse>(
+      '/api/lyrics-audio-sources',
+      t('common.api.requests.editLyricsAudioSources'),
       input
     );
   },

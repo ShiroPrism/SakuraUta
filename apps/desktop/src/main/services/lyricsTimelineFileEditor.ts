@@ -3,16 +3,19 @@ import { chmod, readFile, rename, stat, unlink, writeFile } from 'node:fs/promis
 import path from 'node:path';
 
 import {
+  formatCanonicalNeteaseSongUrl,
+  formatCanonicalYoutubeUrl,
   isAudioLyricSourcePath,
   isRemoteSongId,
   isSutaBundlePath,
+  normalizeNeteaseSongId,
   parseSutaContainer,
   serializeSutaBundle
 } from '@okashi/core';
-import { applyLrcTimelineEdit } from '@okashi/lyric-parser';
-import type { LyricsTimelineEditRequest } from '@shared/types/lyrics.js';
+import { applyLrcTimelineEdit, normalizeYoutubeVideoId } from '@okashi/lyric-parser';
+import type { LyricsAudioSourcesEditRequest, LyricsTimelineEditRequest } from '@shared/types/lyrics.js';
 
-import { resolveSongMediaKind, resolveTextPath } from './fileResolver.js';
+import { resolveAudioSource, resolveSongMediaKind, resolveTextPath } from './fileResolver.js';
 import { LyricsTimelineServiceError } from './lyricsTimelineErrors.js';
 
 interface TimelineUndoSnapshot {
@@ -138,6 +141,111 @@ export async function editLyricsFile(dbPath: string, input: LyricsTimelineEditRe
     savedAt: Date.now()
   };
 
+  return { songId };
+}
+
+function normalizeSourceEntries(
+  raw: readonly string[],
+  normalize: (value: string) => string | null,
+  format: (id: string) => string,
+  label: string
+): string[] {
+  const out: string[] = [];
+  for (const entry of raw) {
+    const trimmed = entry.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const id = normalize(trimmed);
+    if (!id) {
+      throw new LyricsTimelineServiceError('invalid-source', `无效的${label}链接：${trimmed}`, 400);
+    }
+    const canonical = format(id);
+    if (!out.includes(canonical)) {
+      out.push(canonical);
+    }
+  }
+  return out;
+}
+
+/**
+ * 编辑 `.suta` 学习包的 `audioSources` 外链（网易云 / YouTube）。
+ * 只原子改写顶层 `audioSources`，原样保留 `lrc` 与 `grammar`；其它平台键原样保留。
+ */
+export async function editSutaAudioSources(
+  dbPath: string,
+  input: LyricsAudioSourcesEditRequest
+): Promise<LyricsFileEditResult> {
+  const songId = input.songId.trim();
+  if (!dbPath || !songId) {
+    throw new LyricsTimelineServiceError('not-editable', '当前没有可编辑的本地歌曲', 409);
+  }
+  const textPath = await requireEditableLrc(dbPath, songId);
+  if (!isSutaBundlePath(textPath)) {
+    throw new LyricsTimelineServiceError('not-editable', '只有 .suta 歌词学习包支持编辑外链', 409);
+  }
+
+  const netease = normalizeSourceEntries(
+    input.netease,
+    normalizeNeteaseSongId,
+    formatCanonicalNeteaseSongUrl,
+    '网易云'
+  );
+  const youtube = normalizeSourceEntries(input.youtube, normalizeYoutubeVideoId, formatCanonicalYoutubeUrl, 'YouTube');
+
+  // 无本地音频的外链曲目必须至少保留一个有效外链，否则扫描会把它当孤儿歌词丢弃。
+  const audio = await resolveAudioSource(dbPath, songId);
+  if (audio?.kind === 'external' && netease.length === 0 && youtube.length === 0) {
+    throw new LyricsTimelineServiceError('invalid-source', '该曲目没有本地音频，至少需要保留一个外链', 400);
+  }
+
+  let oldBuffer: Buffer;
+  let oldStat;
+  try {
+    [oldBuffer, oldStat] = await Promise.all([readFile(textPath), stat(textPath)]);
+  } catch {
+    throw new LyricsTimelineServiceError('read-failed', '读取歌词源文件失败', 500);
+  }
+  if (computeFingerprint(oldBuffer) !== input.sourceFingerprint) {
+    throw new LyricsTimelineServiceError('conflict', '歌词源文件已被外部修改，请重新加载后再保存', 409);
+  }
+
+  let rawText: string;
+  try {
+    rawText = new TextDecoder('utf-8', { fatal: true }).decode(oldBuffer);
+  } catch {
+    throw new LyricsTimelineServiceError('read-failed', '读取 .suta 歌词学习包失败', 500);
+  }
+  const container = parseSutaContainer(rawText);
+  if (!container.ok) {
+    throw new LyricsTimelineServiceError('read-failed', '读取 .suta 歌词学习包失败', 500);
+  }
+
+  const nextSources: Record<string, string[]> = { ...(container.rawAudioSources ?? {}) };
+  delete nextSources.netease;
+  delete nextSources.youtube;
+  const ordered: Record<string, string[]> = {
+    ...(netease.length > 0 ? { netease } : {}),
+    ...(youtube.length > 0 ? { youtube } : {}),
+    ...nextSources
+  };
+
+  const newBuffer = Buffer.from(
+    serializeSutaBundle({
+      ...(Object.keys(ordered).length > 0 ? { audioSources: ordered } : {}),
+      lrc: container.lrcLines,
+      grammar: container.rawGrammar
+    }),
+    'utf8'
+  );
+
+  try {
+    await writeBufferAtomic(textPath, newBuffer, oldStat.mode);
+  } catch {
+    throw new LyricsTimelineServiceError('write-failed', '写入歌词源文件失败', 500);
+  }
+  // 外链保存不进入时间轴撤销栈：旧快照的指纹已失效，必须丢弃以免误撤销。
+  lastUndoSnapshot = null;
   return { songId };
 }
 

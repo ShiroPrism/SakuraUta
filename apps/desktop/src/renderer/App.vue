@@ -100,6 +100,7 @@
     <NowPlayingOverlay
       :visible="isNowPlayingOpen"
       :theme-mode="themeMode"
+      :open-animation="nowPlayingOpenAnimation"
       :tokenization-empty-state="tokenizationEmptyState"
       :is-playing="playerIsPlaying"
       v-model:left-tab="nowPlayingLeftTab"
@@ -942,6 +943,7 @@ const prefs = useUiPreferences({
   recordNoResultSearchHistory: search.recordNoResultSearchHistory,
   clampSearchHistoryLimit: search.clampSearchHistoryLimit,
   themeMode: appearance.themeMode,
+  nowPlayingOpenAnimation: appearance.nowPlayingOpenAnimation,
   furiganaEnabled: lyrics.furiganaEnabled,
   showLyricTranslation: lyrics.showLyricTranslation,
   showLyricRomaji: lyrics.showLyricRomaji,
@@ -1131,7 +1133,7 @@ watch(sidebarCollapsed, (collapsed, prevCollapsed) => {
     commitPendingSloganRotation();
   }
 });
-const { themeMode } = appearance;
+const { themeMode, nowPlayingOpenAnimation } = appearance;
 const { isNowPlayingOpen, nowPlayingLeftTab, toggleNowPlaying, closeNowPlaying, openQueueTab } = panels;
 // 底栏队列按钮的高亮：面板打开且左栏停在「播放队列」。按钮只做导航（openQueueTab），不是开关。
 const isQueueTabActive = computed(() => isNowPlayingOpen.value && nowPlayingLeftTab.value === 'queue');

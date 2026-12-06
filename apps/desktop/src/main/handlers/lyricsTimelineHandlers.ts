@@ -2,6 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import { LrcTimelineEditError } from '@okashi/lyric-parser';
 import type {
+  LyricsAudioSourcesEditRequest,
+  LyricsAudioSourcesEditResponse,
   LyricsEditTokenRef,
   LyricsTimelineEditRequest,
   LyricsTimelineEditResponse,
@@ -121,6 +123,56 @@ export async function handleLyricsTimelineRequest(
     writeJson(res, 200, await editTimeline(input));
   } catch (error) {
     writeError(res, error, '保存歌词时间轴失败');
+  }
+  return true;
+}
+
+function parseStringList(value: unknown): string[] | null {
+  if (!Array.isArray(value) || value.length > 20) {
+    return null;
+  }
+  return value.every((item) => typeof item === 'string' && item.length <= 512 && !/[\r\n]/.test(item))
+    ? (value as string[])
+    : null;
+}
+
+function parseAudioSourcesRequest(body: Record<string, unknown>): LyricsAudioSourcesEditRequest | null {
+  const songId = typeof body.songId === 'string' ? body.songId.trim() : '';
+  if (!songId || songId.length > 1024) {
+    return null;
+  }
+  if (typeof body.sourceFingerprint !== 'string' || !FINGERPRINT_PATTERN.test(body.sourceFingerprint)) {
+    return null;
+  }
+  const netease = parseStringList(body.netease);
+  const youtube = parseStringList(body.youtube);
+  if (!netease || !youtube) {
+    return null;
+  }
+  return { songId, sourceFingerprint: body.sourceFingerprint, netease, youtube };
+}
+
+export async function handleLyricsAudioSourcesRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  editSources: (input: LyricsAudioSourcesEditRequest) => Promise<LyricsAudioSourcesEditResponse>
+): Promise<boolean> {
+  const url = new URL(req.url ?? '', `http://${req.headers.host}`);
+  if (url.pathname !== '/api/lyrics-audio-sources' || req.method !== 'POST') {
+    return false;
+  }
+
+  const body = await parseJsonObjectBody(req, MAX_LYRICS_TIMELINE_BODY_BYTES);
+  const input = body ? parseAudioSourcesRequest(body) : null;
+  if (!input) {
+    writeJson(res, 400, { error: '外链请求参数无效', code: 'lyrics_timeline_invalid_request' });
+    return true;
+  }
+
+  try {
+    writeJson(res, 200, await editSources(input));
+  } catch (error) {
+    writeError(res, error, '保存外链失败');
   }
   return true;
 }

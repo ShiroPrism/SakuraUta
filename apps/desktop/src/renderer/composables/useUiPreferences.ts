@@ -1,5 +1,5 @@
 import { watch, type Ref } from 'vue';
-import type { ThemeMode } from './useAppearance.js';
+import type { NowPlayingOpenAnimation, ThemeMode } from './useAppearance.js';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
 
 /**
@@ -16,6 +16,7 @@ export const UI_SETTINGS_STORAGE_KEY = 'okashi:desktop-settings';
 type StoredUiSettings = {
   searchHistoryLimit?: number;
   themeMode?: ThemeMode;
+  nowPlayingOpenAnimation?: NowPlayingOpenAnimation;
   furiganaEnabled?: boolean;
   recordNoResultSearchHistory?: boolean;
   showLyricTranslation?: boolean;
@@ -56,6 +57,7 @@ interface UseUiPreferencesOptions {
   clampSearchHistoryLimit: (value: number) => number;
   // 外观
   themeMode: Ref<ThemeMode>;
+  nowPlayingOpenAnimation?: Ref<NowPlayingOpenAnimation>;
   // 歌词显示
   furiganaEnabled: Ref<boolean>;
   showLyricTranslation: Ref<boolean>;
@@ -93,6 +95,7 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
         JSON.stringify({
           searchHistoryLimit: options.searchHistoryLimit.value,
           themeMode: options.themeMode.value,
+          nowPlayingOpenAnimation: options.nowPlayingOpenAnimation?.value ?? 'dock-morph',
           furiganaEnabled: options.furiganaEnabled.value,
           recordNoResultSearchHistory: options.recordNoResultSearchHistory.value,
           showLyricTranslation: options.showLyricTranslation.value,
@@ -134,6 +137,10 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
 
       options.searchHistoryLimit.value = options.clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
       options.themeMode.value = parsed.themeMode === 'light' ? 'light' : 'dark';
+      if (options.nowPlayingOpenAnimation) {
+        options.nowPlayingOpenAnimation.value =
+          parsed.nowPlayingOpenAnimation === 'editorial-split' ? 'editorial-split' : 'dock-morph';
+      }
       options.furiganaEnabled.value = parsed.furiganaEnabled !== false;
       options.recordNoResultSearchHistory.value = parsed.recordNoResultSearchHistory !== false;
       options.showLyricRomaji.value = parsed.showLyricRomaji === true;
@@ -195,6 +202,7 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
   watch(
     [
       options.themeMode,
+      () => options.nowPlayingOpenAnimation?.value,
       options.furiganaEnabled,
       options.recordNoResultSearchHistory,
       options.showLyricTranslation,

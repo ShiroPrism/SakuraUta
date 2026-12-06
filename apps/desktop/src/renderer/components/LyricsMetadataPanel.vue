@@ -1,115 +1,135 @@
 <template>
   <div class="flex h-full min-h-0 flex-col overflow-hidden">
     <div
-      class="mb-3 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-3 text-xs text-[var(--ok-text-secondary)]"
+      class="mb-2 rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-2.5 py-2 text-xs text-[var(--ok-text-secondary)]"
     >
-      <div class="flex flex-wrap items-center gap-2">
-        <span class="text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">{{
-          t('lyrics.metadata.displaySection')
-        }}</span>
-        <button
-          v-if="metadataHasTranslation"
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :class="
-            effectiveShowMetadataTranslation
-              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-          "
-          :disabled="isTimelineEditMode"
-          @click="toggleMetadataTranslation"
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <!-- 左侧：显示层连体分段条，中英等所有语言保持统一的单行阅读控制 -->
+        <div
+          class="inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-0.5"
+          role="group"
+          :aria-label="t('lyrics.metadata.displaySection')"
         >
-          {{ t('lyrics.metadata.translation') }}
-        </button>
-        <button
-          v-if="metadataHasRomaji"
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :class="
-            effectiveShowMetadataRomaji
-              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-          "
-          :disabled="isTimelineEditMode"
-          @click="toggleMetadataRomaji"
-        >
-          {{ t('lyrics.metadata.romaji') }}
-        </button>
-        <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed"
-          :class="
-            effectiveShowMetadataTimeline
-              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-          "
-          :disabled="isTimelineEditMode"
-          @click="toggleMetadataTimeline"
-        >
-          {{ t('lyrics.metadata.timeline') }}
-        </button>
-        <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :class="
-            effectiveShowMetadataTokens
-              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-          "
-          :disabled="isTimelineEditMode || (!metadataHasTokens && !effectiveShowMetadataTokens)"
-          :title="metadataTokensTitle"
-          @click="toggleMetadataTokens"
-        >
-          {{ t('lyrics.metadata.tokens') }}
-        </button>
-
-        <span
-          class="ml-2 text-[11px] uppercase tracking-[0.14em]"
-          :class="isTimelineEditMode ? 'text-[var(--ok-text-disabled)]' : 'text-[var(--ok-text-muted)]'"
-        >
-          {{ t('lyrics.metadata.selectionSection') }}
-        </span>
-        <button
-          class="cursor-pointer rounded-full border px-3 py-1.5 transition disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :class="
-            isMultiSelectEnabled
-              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
-              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
-          "
-          :disabled="isTimelineEditMode"
-          @click="toggleMultiSelect"
-        >
-          {{ t('lyrics.metadata.multiSelect') }}
-        </button>
-
-        <template v-if="canEditTimeline">
-          <span class="ml-2 text-[11px] uppercase tracking-[0.14em] text-[var(--ok-text-muted)]">{{
-            t('lyrics.metadata.editSection')
-          }}</span>
           <button
-            class="cursor-pointer rounded-full border px-3 py-1.5 transition"
+            v-if="metadataHasTranslation"
+            type="button"
+            :class="[segmentBtnClass, segmentBtnStateClass(effectiveShowMetadataTranslation)]"
+            :aria-pressed="effectiveShowMetadataTranslation"
+            :disabled="isTimelineEditMode"
+            @click="toggleMetadataTranslation"
+          >
+            {{ t('lyrics.metadata.translation') }}
+          </button>
+          <button
+            v-if="metadataHasRomaji"
+            type="button"
+            :class="[segmentBtnClass, segmentBtnStateClass(effectiveShowMetadataRomaji)]"
+            :aria-pressed="effectiveShowMetadataRomaji"
+            :disabled="isTimelineEditMode"
+            @click="toggleMetadataRomaji"
+          >
+            {{ t('lyrics.metadata.romaji') }}
+          </button>
+          <button
+            type="button"
+            :class="[segmentBtnClass, segmentBtnStateClass(effectiveShowMetadataTimeline)]"
+            :aria-pressed="effectiveShowMetadataTimeline"
+            :disabled="isTimelineEditMode"
+            @click="toggleMetadataTimeline"
+          >
+            {{ t('lyrics.metadata.timeline') }}
+          </button>
+          <button
+            type="button"
+            :class="[segmentBtnClass, segmentBtnStateClass(effectiveShowMetadataTokens)]"
+            :aria-pressed="effectiveShowMetadataTokens"
+            :disabled="isTimelineEditMode || (!metadataHasTokens && !effectiveShowMetadataTokens)"
+            :title="metadataTokensTitle"
+            @click="toggleMetadataTokens"
+          >
+            {{ t('lyrics.metadata.tokens') }}
+          </button>
+        </div>
+
+        <!-- 右侧：固定三槽动作区（多选 · 编辑下拉/退出 · 复制） -->
+        <div class="ml-auto flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            :class="[toolbarBtnClass, toolbarBtnStateClass(isMultiSelectEnabled)]"
+            :aria-pressed="isMultiSelectEnabled"
+            :disabled="isAnyEditActive"
+            @click="toggleMultiSelect"
+          >
+            <ListChecks class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ t('lyrics.metadata.multiSelect') }}</span>
+          </button>
+
+          <div v-if="canEditTimeline" ref="editMenuRef" class="relative">
+            <button
+              type="button"
+              :class="[toolbarBtnClass, toolbarBtnStateClass(isAnyEditActive || isEditMenuOpen)]"
+              :aria-expanded="canEditLinks && !isAnyEditActive ? isEditMenuOpen : undefined"
+              :aria-haspopup="canEditLinks && !isAnyEditActive ? 'menu' : undefined"
+              :aria-pressed="isAnyEditActive"
+              :title="editTriggerTitle"
+              :disabled="isSavingLinks"
+              @click="handleEditTriggerClick"
+            >
+              <X v-if="isAnyEditActive" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <Pencil v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>{{ isAnyEditActive ? t('lyrics.metadata.exitEdit') : t('lyrics.metadata.editSection') }}</span>
+              <ChevronDown
+                v-if="canEditLinks && !isAnyEditActive"
+                class="h-3 w-3 shrink-0 opacity-70 transition-transform duration-150"
+                :class="isEditMenuOpen ? 'rotate-180' : ''"
+                aria-hidden="true"
+              />
+            </button>
+
+            <div
+              v-if="isEditMenuOpen && canEditLinks && !isAnyEditActive"
+              role="menu"
+              class="absolute right-0 top-full z-30 mt-1.5 min-w-[10.5rem] rounded-[10px] border border-[var(--ok-border)] bg-[var(--ok-surface-1)] p-1 shadow-[0_8px_24px_rgba(0,0,0,0.12)]"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                class="flex w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
+                @click="selectTimelineEdit"
+              >
+                <Clock class="h-3.5 w-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+                <span>{{ t('lyrics.metadata.editTimeline') }}</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                class="flex w-full cursor-pointer items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-xs text-[var(--ok-text-primary)] transition-colors hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--ok-brand)]"
+                @click="selectLinkEdit"
+              >
+                <Link2 class="h-3.5 w-3.5 shrink-0 text-[var(--ok-text-muted)]" aria-hidden="true" />
+                <span>{{ t('lyrics.metadata.editLinks') }}</span>
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            class="inline-flex min-w-[4.75rem] shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
             :class="
-              isTimelineEditMode
-                ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              metadataCopyState === 'copied'
+                ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-brand-text)]'
                 : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
             "
-            :aria-pressed="isTimelineEditMode"
-            :title="isTimelineEditMode ? t('lyrics.metadata.exitEditTitle') : t('lyrics.metadata.editTimeline')"
-            @click="toggleTimelineEditMode"
+            @click="copyDisplayedMetadata"
           >
-            {{ isTimelineEditMode ? t('lyrics.metadata.exitEdit') : t('lyrics.metadata.editTimeline') }}
+            <component
+              :is="metadataCopyState === 'copied' ? Check : Copy"
+              class="h-3.5 w-3.5 shrink-0"
+              aria-hidden="true"
+            />
+            <span aria-live="polite">{{ metadataCopyLabel }}</span>
           </button>
-        </template>
-        <span
-          v-if="isMultiSelectEnabled"
-          class="rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1 text-[11px] text-[var(--ok-text-muted)]"
-        >
-          {{ t('lyrics.metadata.selectedCount', { count: selectedLineKeys.size }) }}
-        </span>
-
-        <button
-          class="ml-auto inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)]"
-          @click="copyDisplayedMetadata"
-        >
-          <Copy class="h-3.5 w-3.5" />
-          {{ metadataCopyLabel }}
-        </button>
+        </div>
       </div>
 
       <LyricsTimelineEditBar
@@ -150,12 +170,67 @@
         {{ timelineEditError }}
       </p>
 
+      <form
+        v-if="isLinkEditing"
+        class="mt-3 grid gap-3 border-t border-[var(--ok-divider)] pt-3"
+        @submit.prevent="saveLinks"
+      >
+        <div class="grid grid-cols-[repeat(auto-fit,minmax(16rem,1fr))] gap-3">
+          <label class="grid gap-1">
+            <span class="text-[11px] text-[var(--ok-text-muted)]">{{ t('lyrics.metadata.linksNeteaseLabel') }}</span>
+            <textarea
+              v-model="neteaseLinksInput"
+              rows="2"
+              spellcheck="false"
+              class="w-full resize-y rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2 py-1.5 font-mono text-xs text-[var(--ok-text-primary)] outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+              :placeholder="t('lyrics.metadata.linksPlaceholder')"
+              :disabled="isSavingLinks"
+            ></textarea>
+          </label>
+          <label class="grid gap-1">
+            <span class="text-[11px] text-[var(--ok-text-muted)]">{{ t('lyrics.metadata.linksYoutubeLabel') }}</span>
+            <textarea
+              v-model="youtubeLinksInput"
+              rows="2"
+              spellcheck="false"
+              class="w-full resize-y rounded-md border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2 py-1.5 font-mono text-xs text-[var(--ok-text-primary)] outline-none focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+              :placeholder="t('lyrics.metadata.linksPlaceholder')"
+              :disabled="isSavingLinks"
+            ></textarea>
+          </label>
+        </div>
+        <p class="text-[11px] leading-5 text-[var(--ok-text-muted)]">{{ t('lyrics.metadata.linksHint') }}</p>
+        <p v-if="linkError" class="text-xs text-[var(--ok-danger)]" role="alert">{{ linkError }}</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button
+            type="submit"
+            class="cursor-pointer whitespace-nowrap rounded-lg border border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] px-3 py-1.5 text-[var(--ok-text-primary)] transition-colors disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="isSavingLinks"
+          >
+            {{ isSavingLinks ? t('lyrics.metadata.linksSaving') : t('lyrics.metadata.linksSave') }}
+          </button>
+          <button
+            type="button"
+            class="cursor-pointer whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+            :disabled="isSavingLinks"
+            @click="closeLinkEditing"
+          >
+            {{ t('lyrics.metadata.linksCancel') }}
+          </button>
+        </div>
+      </form>
+      <p v-else-if="linkNotice" class="mt-2 text-xs text-[var(--ok-text-secondary)]">{{ linkNotice }}</p>
+
       <div
         v-if="isMultiSelectEnabled"
-        class="mt-2 flex flex-wrap items-center gap-2 border-t border-[var(--ok-divider)] pt-2"
+        class="mt-2 flex flex-wrap items-center gap-1.5 border-t border-[var(--ok-divider)] pt-2"
       >
+        <span class="mr-1 whitespace-nowrap text-xs font-medium tabular-nums text-[var(--ok-text-secondary)]">
+          {{ t('lyrics.metadata.selectedCount', { count: selectedLineKeys.size }) }}
+        </span>
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
           @click="playSelected"
         >
@@ -168,7 +243,8 @@
           }}
         </button>
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
           @click="loopSelected"
         >
@@ -183,7 +259,8 @@
         <!-- 朗读（TTS）与上面的原曲动作分组：文案用「朗读」，播放中变「停止朗读」。 -->
         <span class="mx-0.5 h-4 w-px bg-[var(--ok-divider)]" aria-hidden="true"></span>
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="readingSelectedDisabled"
           :aria-pressed="isReadingSelected"
           :title="readingSelectedTitle"
@@ -195,7 +272,8 @@
           {{ isReadingSelected ? ttsStopLabel() : t('lyrics.metadata.readSelected') }}
         </button>
         <button
-          class="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          type="button"
+          class="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-[var(--ok-control-text)] transition-colors hover:bg-[var(--ok-control-hover)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
           :disabled="selectedLineKeys.size === 0"
           @click="copySelectedLines"
         >
@@ -598,11 +676,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onDeactivated, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Check, ChevronDown, ChevronUp, Copy, LoaderCircle, Play, Repeat2, Square, Volume2 } from '@lucide/vue';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  Copy,
+  Link2,
+  ListChecks,
+  LoaderCircle,
+  Pencil,
+  Play,
+  Repeat2,
+  Square,
+  Volume2,
+  X
+} from '@lucide/vue';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { LyricsFileMetadata, LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
 import { isExternalLrcPath } from '@shared/types/lyrics.js';
+import { isSutaBundlePath } from '@okashi/core';
+import { apiClient, apiErrorMessage } from '../utils/apiClient.js';
 import { shouldConvertSimplifiedContent } from '../i18n/index.js';
 import { displayLrcTranslation } from '../utils/traditionalChinese.js';
 import { useLyricsMetadataReadAloud } from '../composables/useLyricsMetadataReadAloud.js';
@@ -674,6 +769,20 @@ interface Props {
 }
 
 const props = defineProps<Props>();
+
+// 工具栏样式：左侧连体分段条 + 右侧紧凑动作按钮，中 / 英 / 繁共用同一单行骨架。
+const segmentBtnClass =
+  'cursor-pointer whitespace-nowrap rounded-md px-2.5 py-1 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-1px] focus-visible:outline-[var(--ok-brand)] disabled:cursor-not-allowed';
+const segmentBtnStateClass = (active: boolean): string =>
+  active
+    ? 'bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)] shadow-[inset_0_0_0_1px_var(--ok-chip-active-border)]'
+    : 'text-[var(--ok-text-secondary)] hover:bg-[var(--ok-control-hover)] hover:text-[var(--ok-text-primary)] disabled:bg-transparent disabled:text-[var(--ok-text-disabled)] disabled:hover:bg-transparent';
+const toolbarBtnClass =
+  'inline-flex shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border px-2.5 py-1.5 text-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)] disabled:cursor-not-allowed disabled:border-transparent disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]';
+const toolbarBtnStateClass = (active: boolean): string =>
+  active
+    ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+    : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]';
 const { t } = useI18n();
 const metadataCopyState = ref<'idle' | 'copied' | 'failed'>('idle');
 const selectedCopyState = ref<{ status: 'idle' | 'copied' | 'failed'; count: number }>({ status: 'idle', count: 0 });
@@ -717,6 +826,144 @@ const displaySourcePath = computed(() => {
   }
   return metadata.sourcePath;
 });
+
+// 外链编辑：仅 `.suta` 学习包（audioSources 是外链的唯一真相源，ADR-0079 / ADR-0080）。
+const isLinkEditing = ref(false);
+// 编辑下拉菜单：将「编辑时间轴」与「编辑外链」收进单一入口，常态不额外占用行宽且天然互斥。
+const isEditMenuOpen = ref(false);
+const editMenuRef = ref<HTMLElement | null>(null);
+const isAnyEditActive = computed(() => isTimelineEditMode.value || isLinkEditing.value);
+const isSavingLinks = ref(false);
+const neteaseLinksInput = ref('');
+const youtubeLinksInput = ref('');
+const linkError = ref('');
+const linkNotice = ref('');
+
+const canEditLinks = computed(() => {
+  const metadata = props.metadata;
+  return (
+    props.canEdit === true &&
+    !!metadata?.sourceFingerprint &&
+    metadata.sourceKind === 'local-file' &&
+    isSutaBundlePath(metadata.sourcePath)
+  );
+});
+
+const tagValuesOf = (...keys: string[]): string =>
+  (props.metadata?.tags ?? [])
+    .filter((tag) => keys.includes(tag.key))
+    .map((tag) => tag.value)
+    .join('\n');
+
+const closeLinkEditing = () => {
+  isLinkEditing.value = false;
+  linkError.value = '';
+};
+
+const openLinkEditing = () => {
+  isMultiSelectEnabled.value = false;
+  resetSelectedLines();
+  neteaseLinksInput.value = tagValuesOf('netease');
+  youtubeLinksInput.value = tagValuesOf('yt', 'youtube');
+  linkError.value = '';
+  linkNotice.value = '';
+  isLinkEditing.value = true;
+};
+
+const editTriggerTitle = computed(() => {
+  if (isTimelineEditMode.value) return t('lyrics.metadata.exitEditTitle');
+  if (isLinkEditing.value) return t('lyrics.metadata.exitEdit');
+  return canEditLinks.value ? t('lyrics.metadata.editSection') : t('lyrics.metadata.editTimeline');
+});
+
+const handleEditTriggerClick = () => {
+  if (isTimelineEditMode.value) {
+    toggleTimelineEditMode();
+    return;
+  }
+  if (isLinkEditing.value) {
+    closeLinkEditing();
+    return;
+  }
+  if (!canEditLinks.value) {
+    toggleTimelineEditMode();
+    return;
+  }
+  isEditMenuOpen.value = !isEditMenuOpen.value;
+};
+
+const selectTimelineEdit = () => {
+  isEditMenuOpen.value = false;
+  closeLinkEditing();
+  if (!isTimelineEditMode.value) {
+    toggleTimelineEditMode();
+  }
+};
+
+const selectLinkEdit = () => {
+  isEditMenuOpen.value = false;
+  if (isTimelineEditMode.value) {
+    return;
+  }
+  openLinkEditing();
+};
+
+const handleEditMenuOutsidePointer = (event: PointerEvent) => {
+  const root = editMenuRef.value;
+  if (root && event.target instanceof Node && !root.contains(event.target)) {
+    isEditMenuOpen.value = false;
+  }
+};
+
+const handleEditMenuKeydown = (event: KeyboardEvent) => {
+  if (event.key === 'Escape') {
+    isEditMenuOpen.value = false;
+  }
+};
+
+const detachEditMenuListeners = () => {
+  document.removeEventListener('pointerdown', handleEditMenuOutsidePointer);
+  document.removeEventListener('keydown', handleEditMenuKeydown);
+};
+
+watch(isEditMenuOpen, (open) => {
+  if (open) {
+    document.addEventListener('pointerdown', handleEditMenuOutsidePointer);
+    document.addEventListener('keydown', handleEditMenuKeydown);
+  } else {
+    detachEditMenuListeners();
+  }
+});
+
+const splitLinkLines = (text: string): string[] =>
+  text
+    .split(/\r\n|\n|\r/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+const saveLinks = async () => {
+  const metadata = props.metadata;
+  if (!metadata?.sourceFingerprint || isSavingLinks.value) {
+    return;
+  }
+  isSavingLinks.value = true;
+  linkError.value = '';
+  try {
+    const result = await apiClient.editLyricsAudioSources({
+      songId: metadata.songId,
+      sourceFingerprint: metadata.sourceFingerprint,
+      netease: splitLinkLines(neteaseLinksInput.value),
+      youtube: splitLinkLines(youtubeLinksInput.value)
+    });
+    props.onTimelineSaved?.(result.metadata);
+    linkNotice.value = t('lyrics.metadata.linksSavedNotice');
+    isLinkEditing.value = false;
+  } catch (error) {
+    linkError.value = apiErrorMessage(error, t('lyrics.metadata.linksSaveFailedFallback'));
+  } finally {
+    isSavingLinks.value = false;
+  }
+};
 
 const resetSelectedLines = () => {
   selectedLineKeys.value = new Set();
@@ -1087,7 +1334,8 @@ const buildSingleEntryText = (entry: {
   translationText?: string;
   romajiText?: string;
 }) => {
-  const prefix = effectiveShowMetadataTimeline.value ? `${entry.timestampLabel} ` : '';
+  // 与 LRC 源文件一致：`[mm:ss.xx]歌词`，译文 / 罗马音行沿用同一时间戳。
+  const prefix = effectiveShowMetadataTimeline.value ? `[${entry.timestampLabel}]` : '';
   const lines = [`${prefix}${entry.rawText}`.trimEnd()];
 
   if (effectiveShowMetadataRomaji.value && entry.romajiText) {
@@ -1101,30 +1349,15 @@ const buildSingleEntryText = (entry: {
   return lines.join('\n');
 };
 
+/** 只复制当前显示的实际歌词：时间轴 / 翻译 / 罗马音随显示开关；不含来源与标签头。 */
 const buildCopyText = () => {
   if (!props.metadata) {
     return '';
   }
-
-  const headerLines = [
-    t('lyrics.metadata.copySourceHeader', { source: displaySourcePath.value }),
-    '',
-    t('lyrics.metadata.copyTagsHeader')
-  ];
-
-  const tagLines =
-    props.metadata.tags.length > 0
-      ? props.metadata.tags.map((tag) =>
-          t('lyrics.metadata.copyTagLine', { label: tagDisplayLabel(tag), value: tag.value })
-        )
-      : [t('lyrics.metadata.copyNoTags')];
-
-  const lyricLines =
-    props.metadata.entries.length > 0
-      ? props.metadata.entries.flatMap((entry) => buildSingleEntryText(entry).split('\n'))
-      : [t('lyrics.metadata.emptyTimeline')];
-
-  return [...headerLines, ...tagLines, '', t('lyrics.metadata.copyLyricsHeader'), ...lyricLines].join('\n');
+  return props.metadata.entries
+    .map((entry) => buildSingleEntryText(entry))
+    .filter((line) => line.trim().length > 0)
+    .join('\n');
 };
 
 const copyLine = async (
@@ -1206,6 +1439,9 @@ const copyDisplayedMetadata = async () => {
 watch(
   () => props.metadata?.sourcePath,
   () => {
+    isEditMenuOpen.value = false;
+    closeLinkEditing();
+    linkNotice.value = '';
     resetSelectedLines();
     isMultiSelectEnabled.value = false;
     perLineCopyState.value = {};
@@ -1240,10 +1476,22 @@ watch(
   () => dismissWordPopup()
 );
 
+// 外链编辑与时间轴编辑互斥：按钮已互相禁用，这里兜底其它入口进入时间轴编辑的情况。
+watch(isTimelineEditMode, (editing) => {
+  if (editing) {
+    closeLinkEditing();
+  }
+});
+
 onDeactivated(() => {
+  isEditMenuOpen.value = false;
+  detachEditMenuListeners();
   dismissWordPopup();
   stopReadAloudIfOwned();
 });
 
-onBeforeUnmount(() => dismissWordPopup());
+onBeforeUnmount(() => {
+  detachEditMenuListeners();
+  dismissWordPopup();
+});
 </script>

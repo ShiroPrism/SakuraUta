@@ -159,14 +159,16 @@ test('侧栏宽度单源维护，收起补偿经根节点继承给设置页', ()
 });
 
 test('设置布局在宽窗口补偿光学中心，导航卡片按内容高度垂直居中', () => {
+  assert.match(settingsView, /class="settings-shell[^"]*"/);
   assert.match(settingsView, /class="settings-layout[^"]*"/);
+  assert.doesNotMatch(settingsView, /\[container-type:inline-size\]|@container/);
   assert.match(
     settingsView,
-    /\.settings-layout\s*\{[\s\S]*?transform:\s*translateX\(0\);[\s\S]*?transition:\s*transform var\(--ok-motion-base\) var\(--ok-ease\);/
+    /\.settings-shell\s*\{[\s\S]*?padding-left:\s*0;[\s\S]*?transition:\s*padding-left var\(--ok-motion-base\) var\(--ok-ease\);/
   );
   assert.match(
     settingsView,
-    /@container \(min-width: 1270px\)\s*\{\s*\.settings-layout\s*\{\s*transform:\s*translateX\(var\(--ok-sidebar-collapse-shift,\s*0px\)\);\s*\}\s*\}/
+    /@media \(min-width: 1490px\)\s*\{\s*\.settings-shell\s*\{\s*padding-left:\s*calc\(var\(--ok-sidebar-collapse-shift,\s*0px\) \* 2\);\s*\}\s*\}/
   );
   const navOpeningTag = openingTagOf(sectionNav, 'nav');
   assert.match(navOpeningTag, /\bh-fit\b/);

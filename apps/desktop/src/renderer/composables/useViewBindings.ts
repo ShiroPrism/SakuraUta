@@ -4,7 +4,7 @@ import type { MediaKind } from '@okashi/core';
 import type { SearchHitItem } from '@shared/types/search.js';
 import type { PlayTrackQueuePayload } from '@shared/types/playbackQueue.js';
 import { t } from '../i18n/index.js';
-import type { ThemeMode } from './useAppearance.js';
+import type { NowPlayingOpenAnimation, ThemeMode } from './useAppearance.js';
 import {
   folderQueueSource,
   buildTrackQueuePayload,
@@ -536,6 +536,7 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           uiLocale: settings.uiLocale.value,
           convertSimplifiedContentToTraditional: settings.convertSimplifiedContentToTraditional.value,
           themeMode: appearance.themeMode.value,
+          nowPlayingOpenAnimation: appearance.nowPlayingOpenAnimation.value,
           ankiConnectUrl: settings.ankiConnectUrl.value,
           ankiProfileSettings,
           // TTS 设置本体（连接端口 / 声音 / 语速）；引擎与声音的运行时状态
@@ -578,6 +579,9 @@ export function useViewBindings(context: ViewBindingContext): ComputedRef<Record
           },
           'onUpdate:themeMode': (value: ThemeMode) => {
             appearance.themeMode.value = value;
+          },
+          'onUpdate:nowPlayingOpenAnimation': (value: NowPlayingOpenAnimation) => {
+            appearance.nowPlayingOpenAnimation.value = value;
           },
           // 写回经 setter（写入侧归一）：`±12 dB` 由 normalizeVolumeTrimDb 在写入侧与恢复侧两处保证（ADR-0040）。
           'onUpdate:songVolumeTrimDb': (value: number) => {

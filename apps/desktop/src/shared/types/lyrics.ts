@@ -35,6 +35,14 @@ export interface LyricsTimelineEditRequest {
   lineEdits?: LyricsTimelineLineEdit[];
 }
 
+/** 编辑 `.suta` 学习包 `audioSources` 外链（每行一个网易云 / YouTube 链接或 ID；空数组表示清除该平台）。 */
+export interface LyricsAudioSourcesEditRequest {
+  songId: string;
+  sourceFingerprint: string;
+  netease: string[];
+  youtube: string[];
+}
+
 /**
  * `/api/lyrics-metadata` 与时间轴保存响应的公共歌词元信息形状。
  *
@@ -69,6 +77,12 @@ export interface LyricsTimelineEditResponse {
   songId: string;
   indexQueued: boolean;
   undoAvailable: boolean;
+  metadata: LyricsMetadataPayload | null;
+}
+
+export interface LyricsAudioSourcesEditResponse {
+  songId: string;
+  indexQueued: boolean;
   metadata: LyricsMetadataPayload | null;
 }
 

@@ -1,5 +1,5 @@
 <template>
-  <div class="h-full min-h-0 overflow-hidden [container-type:inline-size]" data-settings-view>
+  <div class="settings-shell h-full min-h-0 overflow-hidden" data-settings-view>
     <div class="settings-layout mx-auto flex h-full min-h-0 w-full max-w-[1120px] gap-6 px-4 py-4">
       <div ref="contentRef" class="min-h-0 min-w-0 flex-1">
         <KeepAlive>
@@ -63,6 +63,7 @@
             :ui-locale="uiLocale"
             :convert-simplified-content-to-traditional="convertSimplifiedContentToTraditional"
             :theme-mode="themeMode"
+            :now-playing-open-animation="nowPlayingOpenAnimation"
             :song-volume-trim-db="songVolumeTrimDb"
             :video-volume-trim-db="videoVolumeTrimDb"
             :tts-volume-trim-db="ttsVolumeTrimDb"
@@ -75,6 +76,7 @@
             :on-update-ui-locale="onUpdateUiLocale"
             :on-update-convert-simplified-content-to-traditional="onUpdateConvertSimplifiedContentToTraditional"
             :on-update-theme-mode="updateThemeMode"
+            :on-update-now-playing-open-animation="updateNowPlayingOpenAnimation"
             :on-update-song-volume-trim-db="updateSongVolumeTrimDb"
             :on-update-video-volume-trim-db="updateVideoVolumeTrimDb"
             :on-update-tts-volume-trim-db="updateTtsVolumeTrimDb"
@@ -107,6 +109,7 @@ import SettingsGeneralSection from '../components/settings/SettingsGeneralSectio
 import SettingsLibrarySection from '../components/settings/SettingsLibrarySection.vue';
 import SettingsSectionNav from '../components/settings/SettingsSectionNav.vue';
 import SettingsVoiceSection from '../components/settings/SettingsVoiceSection.vue';
+import type { NowPlayingOpenAnimation } from '../composables/useAppearance.js';
 import type { SettingsSectionId } from '../components/settings/settingsSections';
 
 type ThemeMode = 'dark' | 'light';
@@ -131,6 +134,7 @@ interface Props {
   uiLocale: UiLocale;
   convertSimplifiedContentToTraditional: boolean;
   themeMode: ThemeMode;
+  nowPlayingOpenAnimation: NowPlayingOpenAnimation;
   ankiConnectUrl: string;
   ankiProfileSettings: AnkiProfileSettingsController;
   ttsSettings: TtsSettings;
@@ -171,6 +175,7 @@ const emit = defineEmits<{
   'update:searchHistoryLimit': [value: number];
   'update:recordNoResultSearchHistory': [value: boolean];
   'update:themeMode': [value: ThemeMode];
+  'update:nowPlayingOpenAnimation': [value: NowPlayingOpenAnimation];
   'update:songVolumeTrimDb': [value: number];
   'update:videoVolumeTrimDb': [value: number];
   'update:ttsVolumeTrimDb': [value: number];
@@ -184,6 +189,7 @@ const { selectSection } = useSettingsSectionScroll({ activeSection, containerRef
 const updateSearchHistoryLimit = (value: number) => emit('update:searchHistoryLimit', value);
 const updateRecordNoResultSearchHistory = (value: boolean) => emit('update:recordNoResultSearchHistory', value);
 const updateThemeMode = (value: ThemeMode) => emit('update:themeMode', value);
+const updateNowPlayingOpenAnimation = (value: NowPlayingOpenAnimation) => emit('update:nowPlayingOpenAnimation', value);
 const updateSongVolumeTrimDb = (value: number) => emit('update:songVolumeTrimDb', value);
 const updateVideoVolumeTrimDb = (value: number) => emit('update:videoVolumeTrimDb', value);
 const updateTtsVolumeTrimDb = (value: number) => emit('update:ttsVolumeTrimDb', value);
@@ -191,19 +197,25 @@ const updateAnkiConnectUrl = (value: string) => emit('update:ankiConnectUrl', va
 </script>
 
 <style scoped>
-.settings-layout {
+.settings-shell {
   /*
-   * Keep the no-offset transform in the base rule so the transition is always
-   * active and starts in the same style update as the global sidebar width.
-   * The offset is only applied below when the container has enough external slack.
+   * Keep padding-left on the main layout thread with the exact same easing/duration
+   * as SidebarNav's width transition, and gate on viewport @media (not container queries)
+   * so mid-transition container width never crosses a breakpoint and triggers jitter.
    */
-  transform: translateX(0);
-  transition: transform var(--ok-motion-base) var(--ok-ease);
+  padding-left: 0;
+  transition: padding-left var(--ok-motion-base) var(--ok-ease);
 }
 
-@container (min-width: 1270px) {
-  .settings-layout {
-    transform: translateX(var(--ok-sidebar-collapse-shift, 0px));
+@media (min-width: 1490px) {
+  .settings-shell {
+    padding-left: calc(var(--ok-sidebar-collapse-shift, 0px) * 2);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .settings-shell {
+    transition: none;
   }
 }
 </style>

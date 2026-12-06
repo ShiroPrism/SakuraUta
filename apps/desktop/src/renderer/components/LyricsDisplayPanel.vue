@@ -13,9 +13,9 @@
       </div>
 
       <div
-        class="ok-scroll h-full overflow-x-hidden overflow-y-auto pr-2 select-none"
-        :ref="setLyricsContainerRef"
-        @scroll="onLyricsScroll"
+        class="ok-scroll h-full overflow-x-hidden overflow-y-auto pr-2 select-none [overflow-anchor:none]"
+        :ref="handleLyricsContainerRef"
+        @scroll="handleLyricsScroll"
         @wheel.passive="onLyricsWheel"
         @pointerdown="onLyricsPointerDown"
         @touchstart.passive="onLyricsTouchStart"
@@ -49,31 +49,41 @@
             v-for="(line, index) in displayedSongLines"
             :key="`${line.time}-${index}`"
             :ref="lyricLineRefFor(index)"
-            class="flex w-full min-w-0 cursor-pointer flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
-            :class="
-              index === activeLyricIndex ? 'font-semibold text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'
-            "
-            :style="getLyricLineStyle(index === activeLyricIndex)"
+            class="w-full min-w-0 cursor-pointer"
             @click="onLyricLineClick(line.time)"
           >
-            <span
-              v-if="furiganaEnabled"
-              class="block w-full max-w-full furigana-line [overflow-wrap:anywhere]"
-              v-html="line.rubyText || line.rawText"
-            ></span>
-            <span v-else class="block w-full max-w-full [overflow-wrap:anywhere]">{{ line.rawText }}</span>
-            <span
-              v-if="showLyricRomaji && line.romajiText"
-              class="mt-1 block w-full max-w-full text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+            <!-- 内层负责字号/缩放/色彩过渡，外层专门承接 GSAP 译文/罗马音让位位移，避免 transform 冲突。 -->
+            <div
+              class="flex w-full min-w-0 flex-col items-center text-center transition-[transform,opacity,filter,color,text-shadow,font-size] duration-[360ms] ease-[cubic-bezier(0.22,1,0.36,1)] will-change-[transform,opacity]"
+              :class="
+                index === activeLyricIndex ? 'font-semibold text-[var(--ok-brand-text)]' : 'text-[var(--ok-text-muted)]'
+              "
+              :style="getLyricLineStyle(index === activeLyricIndex)"
             >
-              {{ line.romajiText }}
-            </span>
-            <span
-              v-if="showLyricTranslation && line.translationText"
-              class="mt-1 block w-full max-w-full text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
-            >
-              {{ displayedTranslations[index] }}
-            </span>
+              <span
+                v-if="furiganaEnabled"
+                data-lyric-main
+                class="block w-full max-w-full furigana-line [overflow-wrap:anywhere]"
+                v-html="line.rubyText || line.rawText"
+              ></span>
+              <span v-else data-lyric-main class="block w-full max-w-full [overflow-wrap:anywhere]">{{
+                line.rawText
+              }}</span>
+              <span
+                v-if="renderedShowRomaji && line.romajiText"
+                data-lyric-subline="romaji"
+                class="mt-1 block w-full max-w-full text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              >
+                {{ line.romajiText }}
+              </span>
+              <span
+                v-if="renderedShowTranslation && line.translationText"
+                data-lyric-subline="translation"
+                class="mt-1 block w-full max-w-full text-[0.56em] leading-[1.35] text-[var(--ok-text-secondary)] [overflow-wrap:anywhere]"
+              >
+                {{ displayedTranslations[index] }}
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -245,11 +255,12 @@
 </template>
 
 <script setup lang="ts">
-import { computed, type CSSProperties, type ComponentPublicInstance } from 'vue';
+import { computed, ref, watch, type CSSProperties, type ComponentPublicInstance } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from '@lucide/vue';
 import LyricsMetadataPanel from './LyricsMetadataPanel.vue';
 import { Switch } from './ui/switch';
+import { useLyricsSublineMotion } from '../composables/useLyricsSublineMotion.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
@@ -345,8 +356,45 @@ const canShowLyricTranslation = computed(() => hasLyricTranslation(props.display
 const canShowLyricRomaji = computed(() => hasLyricRomaji(props.displayedSongLines));
 const canShowLyricRuby = computed(() => hasLyricRubyHtml(props.displayedSongLines));
 
+const localScrollerRef = ref<HTMLDivElement | null>(null);
+const lineElements = new Map<number, HTMLElement>();
+
+const handleLyricsContainerRef = (el: Element | ComponentPublicInstance | null) => {
+  localScrollerRef.value = el instanceof HTMLDivElement ? el : null;
+  props.setLyricsContainerRef(el);
+};
+
+const { renderedShowTranslation, renderedShowRomaji, isAnchoringScroll, resetImmediately } = useLyricsSublineMotion({
+  scrollerRef: localScrollerRef,
+  lineElements,
+  activeLyricIndex: () => props.activeLyricIndex,
+  showTranslation: () => props.showLyricTranslation,
+  showRomaji: () => props.showLyricRomaji,
+  lineCount: () => props.displayedSongLines.length,
+  isTimelineMode: () => props.lyricPanelMode === 'timeline'
+});
+
+watch(
+  () => props.displayedSongLines,
+  () => {
+    resetImmediately();
+  }
+);
+
+const handleLyricsScroll = () => {
+  if (isAnchoringScroll.value) {
+    return;
+  }
+  props.onLyricsScroll();
+};
+
 // Cached per-index function refs: inline arrow refs inside v-for are not supported by Vue.
 const lyricLineRefFor = (index: number) => (el: Element | ComponentPublicInstance | null) => {
+  if (el instanceof HTMLElement) {
+    lineElements.set(index, el);
+  } else {
+    lineElements.delete(index);
+  }
   props.setLyricLineRef(el, index);
 };
 </script>

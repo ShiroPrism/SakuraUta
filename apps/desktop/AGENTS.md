@@ -38,6 +38,7 @@
 - 跨层共享类型放 `src/shared/types/*` 并通过 `@shared/*` 引用，不要用相对路径穿透 `main/preload/renderer` 层级。
 - 样式优先使用现有 Tailwind 体系；不要重新引入新的全局样式文件。
 - UI 组件优先复用 `components/ui/*`（shadcn-vue → reka-ui 封装）；缺变体先扩展，无合适原语再自建。契约见 [.trellis/spec/frontend/ui-component-contract.md](../../.trellis/spec/frontend/ui-component-contract.md)。
+- 动态交互效果（多元素协同、时间轴编排、FLIP 位移、展开/收起过渡等）优先使用 `gsap`（见 ADR-0081 与 [component-guidelines.md](../../.trellis/spec/frontend/component-guidelines.md)）；须做好中断 `kill()` / 清理内联属性与 `prefers-reduced-motion` 降级。
 - SQLite 访问保持使用 `better-sqlite3`，不要回退到 `node:sqlite`。
 - 不使用 emoji 图标，始终使用 Lucide 图标库。
 

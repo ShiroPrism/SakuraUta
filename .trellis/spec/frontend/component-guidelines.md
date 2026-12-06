@@ -77,7 +77,7 @@ const emit = defineEmits<{
 ### KeepAlive Scroll and Shell-Coupled Layout
 
 - **滚动恢复必须注册在 KeepAlive 直接缓存的根组件上**：滚动容器嵌在子组件时，`onActivated` / `onDeactivated` 可能不在滚动容器这一层可靠触发，切页后 `scrollTop` 会归零。跨顶层视图离开时用 `onBeforeRouteLeave` 在 DOM 隐藏前保存；返回时在 `onActivated` 恢复。参考 `views/SettingsView.vue` 与 `composables/useSettingsSectionScroll.ts`。
-- **不要让 JS 计时器同步外壳动画与布局位移**：在同一 tick 挂过渡类并改变布局状态，会有概率被浏览器合并为一次样式重算，表现为先跳一下再回正。应让过渡属性常驻，并由同一次 CSS 状态更新驱动外壳与内容位移；只在可用空间确实足够时启用固定位移（如设置页的 `@container (min-width: 1270px)`），避免窄窗口溢出。参考 `App.vue` 的 `--ok-sidebar-collapse-shift` 与 `SettingsView.vue` 的 `.settings-layout`。
+- **不要让 JS 计时器同步外壳动画与布局位移**：在同一 tick 挂过渡类并改变布局状态，会有概率被浏览器合并为一次样式重算，表现为先跳一下再回正。应让过渡属性常驻，并由同一次 CSS 状态更新驱动外壳与内容位移；只在视口可用空间确实足够时启用固定补偿（如设置页 `.settings-shell` 在 `@media (min-width: 1490px)` 下的 `padding-left` 主线程布局互补，避免 `@container` 临界翻转与 GPU `transform` 跨线程竞态）。参考 `App.vue` 的 `--ok-sidebar-collapse-shift` 与 `SettingsView.vue` 的 `.settings-shell`。
 
 ### 「用户手动滚动意图」标记的三条硬要求
 
@@ -95,6 +95,8 @@ const emit = defineEmits<{
 - 单行分词跟随当前播放或试听的展示句，播放换句只更新歌词上下文。单句重播和整句朗读使用展示句的出处与语种。单行重播范围只由歌曲、展示行和句尾边界决定，跨栏动画切换活动页签时仍保留，直至退场子树卸载。单行和段落使用同一份词元流与词性映射，并共用译文、罗马音显隐状态。
 - 单行和段落的释义请求由用户激活词元触发，复用 `useWordDetailPopup` 和插曲式暂停。弹窗关闭时清除触发词元高亮；切歌等上下文变更作废在途请求。制卡以点词时捕获的歌词句为出处，迟到结果不得覆盖当前释义。
 - 罗马音开关使用 `gsap` 局部时间线。打开时先让词形上移、词性下移，再展开词元占位，最后淡入罗马音；展开过程中收回临时位移，禁止再用整行 FLIP 或 CSS 网格过渡叠加同一属性。关闭使用镜像时长，先完整淡出，再让词形、词性移动并同步收回空间。快速反向点击、换句和卸载必须终止旧时间线并清理内联宽高、透明度和 transform。
+- **动态交互优先使用 `gsap`**：桌面端需要多元素协同、FLIP 几何位移或分阶段时序编排的动态交互优先采用 `gsap`（见 ADR-0081），并遵守三条底线：① 仅对视口内/局部可见元素做动画，且不得与同一节点上的 CSS `transition` 叠加驱动同一属性；② 快速反向点击、切歌、切页签与卸载必须 `kill()` 旧时间线并 `clearProps` 清理内联样式；③ `prefers-reduced-motion: reduce` 下跳过时间线直接落位。
+- **滚动歌词译文/罗马音开关锚定居中**（`useLyricsSublineMotion.ts`）：打开时记录原文行坐标 → 切换 DOM 并同步补偿 `scrollTop` 保持 `active` 行居中（屏蔽本次程序化 `scroll` 事件）→ 用 `gsap` 让上下行从原坐标平滑移开腾出空间 → 译文/罗马音渐变淡入；关闭时镜像执行（先淡出副行 → 卸载 DOM 并同步锚定居中 → 上下行平滑合拢）。滚动容器设 `overflow-anchor: none` 防止浏览器自动锚定干扰。
 - 段落当前行的底栏先显示无图标、透明底、品牌文字和 `brand-muted` 1px 边框的「当前句」指示，行容器保留 `aria-current`；随后固定按「重播」「朗读」排列两个图标加文字胶囊。三个控件共享唯一几何常量 `box-border inline-flex h-6 shrink-0 items-center justify-center gap-1 whitespace-nowrap rounded-md px-2 text-[11px] font-medium`，宽度按图标与文字自然决定，单行不显示当前句，但两个动作复用同一几何。重播空闲使用 `RotateCcw` +「重播」，等待或播放使用 `Square` +「停止」；朗读空闲使用 `Volume2` +「朗读」，合成中使用 `LoaderCircle animate-spin` +「朗读」，播放中使用 `Square` +「停止」。图标与文字在控件内垂直居中，朗读合成中不出现「朗读中…」文案；URL / 禁用 / 播放中语义同时由 `title`、`aria-label`、`aria-pressed` 与 `disabled` 承担。段落译文与指示、操作区属于同一组件行。译文显隐改变尺寸时，基于动画后的最新活动行测量居中；罗马音开关只改变当前可见词元布局，不得把 `ResizeObserver` 回调转成自动回中，滚动容器设置 `overflow-anchor: none` 以保持用户当前 `scrollTop`。用户手动滚动、词典弹窗与跨栏飞行的跟随限制照常生效。切视图、切歌与减少动态效果下检查挂起居中和动画回调。
 - 左栏段落行重播使用 `paragraph-token-line:${songId}:${lineId}` 自有 key，按展示行时间与 `getDisplayLineEndTime` 边界直接起播，停止态由同一 key 派生，并经左栏有界解析回 `lineId`。该 key 不得调用 `GrammarSidecarPanel.playLine`，也不得生成 `grammar-block:` key，右栏「听本段」的 `previewingBlockId` 保持独立。
 

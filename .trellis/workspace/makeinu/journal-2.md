@@ -986,3 +986,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 103: 0.95.0 Portable workspace, multi-root audio, VTT subtitles & library UX
+<!-- trellis-session: v=2 fp=5ce0b121f21bf4a5 -->
+
+**Date**: 2026-12-07
+**Task**: 0.95.0 Portable workspace, multi-root audio, VTT subtitles & library UX
+**Branch**: `main`
+
+### Summary
+
+Implemented portable Windows data layout and empty library roots (ADR-0085), multi-root audio identity and VTT/audio subtitle pairing (ADR-0086), word stats excludeRemote fix, incremental index progress banner, debounced auto-save with removal confirmation dialog, startup reconciliation, and bright red destructive token.
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `ead694b` | feat(desktop): 便携安装目录、空目录配置、多根音频与 VTT 字幕及媒体库体验升级 (0.95.0) |
+
+### Status
+
+[OK] **Completed**

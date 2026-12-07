@@ -2049,7 +2049,8 @@ test('块试听逐行同步：shadowPlaybackTime 驱动右侧当前句与 phrase
   assert.match(overlaySource, /:shadow-playback-time="shadowPlaybackTime"/);
   assert.match(overlaySource, /:pinned-preview-line-time="tokenizationPinnedLineTime"/);
   assert.match(appSource, /shadowPlaybackTime: shadow\.shadowPlaybackTime/);
-  assert.match(appSource, /:shadow-playback-time="shadowPlaybackTime"/);
+  assert.match(appSource, /const grammarShadowPlaybackTime = computed\(/);
+  assert.match(appSource, /:shadow-playback-time="grammarShadowPlaybackTime"/);
   assert.match(appSource, /const tokenizationPinnedLineTime = tokenizationSync\.metadataPinnedTokenLineTime/);
   assert.match(appSource, /:tokenization-pinned-line-time="tokenizationPinnedLineTime"/);
   assert.doesNotMatch(appSource, /:tokenization-pinned-line-time="tokenizationSync\.metadataPinnedTokenLineTime"/);

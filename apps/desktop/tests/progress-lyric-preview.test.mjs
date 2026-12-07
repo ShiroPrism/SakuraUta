@@ -85,7 +85,10 @@ test('组合根经底栏把当前媒体展示行传给进度条，并在媒体/�
     read('components/PlayerProgressBar.vue')
   ]);
 
-  assert.match(app, /const progressPreviewLines = computed\(\(\) => currentMediaDisplayLines\.value\);/);
+  assert.match(
+    app,
+    /const progressPreviewLines = computed\(\(\) =>\s*currentMediaIsVideo\.value\s*\?\s*currentMediaDisplayLines\.value\s*:\s*applyTemporaryOffsetToDisplayLines\(currentMediaDisplayLines\.value, lyrics\.temporaryLyricOffset\.value\)\s*\);/s
+  );
   assert.match(app, /:preview-lines="progressPreviewLines"/);
   assert.match(
     app,

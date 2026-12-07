@@ -733,18 +733,25 @@ const en: MessageSchema = {
       loading: 'Loading lyrics…',
       retryWithReason: '{error} · Click to retry',
       empty: 'No lyrics for this track',
+      furiganaToggle: 'Furigana',
       translationToggle: 'Translation',
       romajiToggle: 'Romaji',
-      contextMenuAria: 'Lyrics display settings',
-      fontSize: 'Font Size',
       reset: 'Reset',
-      decreaseFontAria: 'Decrease lyrics font size',
-      increaseFontAria: 'Increase lyrics font size',
-      clickOffset: 'Click Offset',
-      clickOffsetEarlierAria: 'Shift lyric click 0.5s earlier',
-      clickOffsetLaterAria: 'Shift lyric click 0.5s later',
-      clickOffsetSeconds: '{value}s',
-      showRuby: 'Show Furigana'
+      offsetTrigger: 'Offset',
+      offsetTriggerAria: 'Adjust temporary lyric offset',
+      temporaryOffsetTitle: 'Temporary Offset',
+      temporaryOffsetInputAria: 'Temporary offset in seconds',
+      temporaryOffsetStepMinusAria: 'Decrease temporary offset by 0.1s',
+      temporaryOffsetStepPlusAria: 'Increase temporary offset by 0.1s',
+      temporaryOffsetSecondsUnit: 's',
+      temporaryOffsetSeconds: '{value}s',
+      temporaryOffsetQuickDelta: '{sign}{value}s',
+      temporaryOffsetSave: 'Save to Lyrics File',
+      temporaryOffsetSaving: 'Saving…',
+      temporaryOffsetSavedNotice: 'Saved to lyrics file; updating index',
+      temporaryOffsetUndoneNotice: 'Save undone; updating index',
+      temporaryOffsetReadonlyHint: 'Lyrics source is read-only; offset applies to this playback only',
+      temporaryOffsetInvalidInput: 'Enter a valid number of seconds'
     },
     metadata: {
       displaySection: 'Display',
@@ -817,7 +824,8 @@ const en: MessageSchema = {
       copyTagsHeader: 'Metadata tags:',
       copyTagLine: '{label}: {value}',
       copyNoTags: 'No metadata tags',
-      copyLyricsHeader: 'Lyrics:'
+      copyLyricsHeader: 'Lyrics:',
+      temporaryOffsetBanner: 'Temporary playback offset {delta} active (source timestamps below remain unchanged)'
     },
     timeline: {
       globalOffset: 'Global Offset',
@@ -859,7 +867,12 @@ const en: MessageSchema = {
         cancel: 'Cancel',
         discard: 'Discard',
         saving: 'Saving…',
-        saveAndContinue: 'Save & Continue'
+        saveAndContinue: 'Save & Continue',
+        offsetTitle: 'Unsaved Temporary Lyric Offset',
+        offsetDescription:
+          'This track has an unsaved temporary lyric offset. Save it to the lyrics source file before switching?',
+        offsetDiscard: 'Discard Offset',
+        offsetSaveAndContinue: 'Save & Continue'
       }
     },
     tokenization: {
@@ -867,6 +880,7 @@ const en: MessageSchema = {
       lineTab: 'Line',
       paragraphTab: 'Paragraph',
       paragraphUnavailableTitle: 'Paragraph view is unavailable for this track',
+      furiganaToggle: 'Furigana',
       translationToggle: 'Translation',
       romajiToggle: 'Romaji',
       missingDictionary:

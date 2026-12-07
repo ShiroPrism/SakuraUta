@@ -132,6 +132,25 @@ test('没有读音的词元不带单词罗马音，句级串退到词形', async
   }
 });
 
+test('无 reading 的纯假名未知词（如特殊片假名）仍生成单词罗马音', async () => {
+  const { dir, db } = await makeDb();
+  try {
+    insertLine(db, 'song/a', 8, 80, 'Yeah ライライラヴィンギュ');
+    insertToken(db, 8, 0, 'Yeah', null, '感動詞-一般');
+    insertToken(db, 8, 1, 'ライライラヴィンギュ', null, '名詞-一般');
+
+    const line = readPerTokenDataByTime(db, 'song/a')['80.000'];
+    const [latin, katakana] = line.tokens;
+    assert.equal(latin.romaji, undefined);
+    assert.equal(katakana.reading, undefined);
+    assert.equal(katakana.romaji, 'rairairavyingyu');
+    assert.equal(line.romajiText, 'Yeah rairairavyingyu');
+  } finally {
+    db.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
 test('没有 token 的行不产生条目，不退回逐假名口径', async () => {
   const { dir, db } = await makeDb();
   try {

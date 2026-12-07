@@ -1,6 +1,11 @@
 import type Database from 'better-sqlite3';
 import { TOKEN_LEARNING_NLP_LANGUAGES } from '@okashi/core';
-import { buildKoreanPerTokenRomajiText, buildPerTokenRomajiText, romanizeKorean, toRomajiFromKana } from '@okashi/nlp';
+import {
+  buildJapaneseTokenRomaji,
+  buildKoreanPerTokenRomajiText,
+  buildPerTokenRomajiText,
+  romanizeKorean
+} from '@okashi/nlp';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 
 import { SONG_LINES_SQL } from './songLinesQuery.js';
@@ -55,8 +60,8 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
   for (const token of tokenRows) {
     const reading = token.reading ?? undefined;
     const romaji =
-      token.lang === 'ja' && reading
-        ? toRomajiFromKana(reading)
+      token.lang === 'ja'
+        ? buildJapaneseTokenRomaji({ surface: token.surface, reading })
         : token.lang === 'ko'
           ? romanizeKorean(token.surface) || undefined
           : undefined;

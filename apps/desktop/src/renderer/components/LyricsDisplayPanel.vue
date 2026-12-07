@@ -19,7 +19,6 @@
         @wheel.passive="onLyricsWheel"
         @pointerdown="onLyricsPointerDown"
         @touchstart.passive="onLyricsTouchStart"
-        @contextmenu.prevent="openLyricsContextMenu"
       >
         <div
           v-if="displayedSongLines.length === 0"
@@ -61,10 +60,11 @@
               :style="getLyricLineStyle(index === activeLyricIndex)"
             >
               <span
-                v-if="furiganaEnabled"
+                v-if="line.rubyText"
                 data-lyric-main
                 class="block w-full max-w-full furigana-line [overflow-wrap:anywhere]"
-                v-html="line.rubyText || line.rawText"
+                :class="{ 'is-furigana-hidden': !furiganaEnabled }"
+                v-html="line.rubyText"
               ></span>
               <span v-else data-lyric-main class="block w-full max-w-full [overflow-wrap:anywhere]">{{
                 line.rawText
@@ -88,9 +88,46 @@
         </div>
       </div>
 
-      <div v-if="canShowLyricTranslation || canShowLyricRomaji" class="absolute right-3 bottom-3 z-20 flex gap-2">
+      <div v-if="displayedSongLines.length > 0" class="absolute bottom-3 left-3 z-20">
+        <TemporaryOffsetControl
+          :song-id="playingSongId"
+          :offset-seconds="temporaryLyricOffset"
+          :can-save-to-source="canSaveTemporaryOffset"
+          :is-saving="isSavingTemporaryOffset"
+          :save-error="temporaryOffsetSaveError"
+          :save-notice="temporaryOffsetSaveNotice"
+          :can-undo-save="canUndoTemporaryOffsetSave"
+          :on-adjust-offset="adjustTemporaryLyricOffset"
+          :on-set-offset="setTemporaryLyricOffset"
+          :on-reset-offset="resetTemporaryLyricOffset"
+          :on-save-to-source="saveTemporaryLyricOffset"
+          :on-undo-save="undoTemporaryOffsetSave"
+          :on-clear-feedback="clearTemporaryOffsetFeedback"
+        />
+      </div>
+
+      <div
+        v-if="canShowLyricRuby || canShowLyricTranslation || canShowLyricRomaji"
+        class="absolute right-3 bottom-3 z-20 flex gap-2"
+      >
+        <button
+          v-if="canShowLyricRuby"
+          type="button"
+          :aria-pressed="furiganaEnabled"
+          class="cursor-pointer rounded-full border px-3 py-1.5 text-xs transition"
+          :class="
+            furiganaEnabled
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          @click="toggleFurigana"
+        >
+          {{ t('lyrics.display.furiganaToggle') }}
+        </button>
         <button
           v-if="canShowLyricTranslation"
+          type="button"
+          :aria-pressed="showLyricTranslation"
           class="cursor-pointer rounded-full border px-3 py-1.5 text-xs transition"
           :class="
             showLyricTranslation
@@ -103,6 +140,8 @@
         </button>
         <button
           v-if="canShowLyricRomaji"
+          type="button"
+          :aria-pressed="showLyricRomaji"
           class="cursor-pointer rounded-full border px-3 py-1.5 text-xs transition"
           :class="
             showLyricRomaji
@@ -125,6 +164,8 @@
       :error="lyricsMetadataError"
       :can-edit="canEditLyricsTimeline"
       :current-playback-time="currentPlaybackTime"
+      :temporary-lyric-offset="temporaryLyricOffset"
+      :consume-temporary-lyric-offset-for-edit="consumeTemporaryLyricOffsetForEdit"
       :on-timeline-saved="onLyricsTimelineSaved"
       :current-line-time="displayedSongLines[activeLyricIndex]?.time ?? null"
       :show-metadata-translation="showMetadataTranslation"
@@ -148,118 +189,14 @@
       :on-word-popup-close="onWordPopupClose"
       :on-word-popup-dismiss="onWordPopupDismiss"
     />
-
-    <div
-      v-if="lyricPanelMode === 'timeline' && isLyricsContextMenuVisible"
-      :ref="setLyricsContextMenuRef"
-      role="menu"
-      :aria-label="t('lyrics.display.contextMenuAria')"
-      class="fixed z-40 w-[264px] divide-y divide-[var(--ok-divider)] rounded-[10px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-1.5 text-[var(--ok-text-primary)] shadow-[0_10px_28px_rgba(0,0,0,0.14)] dark:shadow-[0_12px_32px_rgba(0,0,0,0.48)]"
-      :style="{ left: `${lyricsContextMenuPosition.x}px`, top: `${lyricsContextMenuPosition.y}px` }"
-    >
-      <div class="px-2.5 py-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-[var(--ok-text-secondary)]">{{ t('lyrics.display.fontSize') }}</span>
-          <button
-            type="button"
-            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-            @click="resetLyricFontSize"
-          >
-            <RotateCcw class="h-3 w-3" aria-hidden="true" />
-            {{ t('lyrics.display.reset') }}
-          </button>
-        </div>
-        <div
-          class="mt-2 flex items-center rounded-[8px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-0.5"
-        >
-          <button
-            type="button"
-            :aria-label="t('lyrics.display.decreaseFontAria')"
-            class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
-            @click="decreaseLyricFontSize"
-          >
-            <Minus class="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <span class="flex-1 text-center text-xs font-medium tabular-nums text-[var(--ok-text-primary)]">
-            {{ lyricFontSize }}px
-          </span>
-          <button
-            type="button"
-            :aria-label="t('lyrics.display.increaseFontAria')"
-            class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
-            @click="increaseLyricFontSize"
-          >
-            <Plus class="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div class="px-2.5 py-2">
-        <div class="flex items-center justify-between">
-          <span class="text-xs font-medium text-[var(--ok-text-secondary)]">{{ t('lyrics.display.clickOffset') }}</span>
-          <button
-            type="button"
-            class="inline-flex cursor-pointer items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] text-[var(--ok-text-muted)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)] hover:text-[var(--ok-text-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-            @click="resetLyricClickOffset"
-          >
-            <RotateCcw class="h-3 w-3" aria-hidden="true" />
-            {{ t('lyrics.display.reset') }}
-          </button>
-        </div>
-        <div
-          class="mt-2 flex items-center rounded-[8px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] p-0.5"
-        >
-          <button
-            type="button"
-            :aria-label="t('lyrics.display.clickOffsetEarlierAria')"
-            class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
-            @click="adjustLyricClickOffset(-0.5)"
-          >
-            <ChevronLeft class="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-          <span
-            class="flex-1 text-center text-xs font-medium tabular-nums"
-            :class="
-              lyricClickOffsetDisplay !== t('lyrics.display.clickOffsetSeconds', { value: '0.0' })
-                ? 'text-[var(--ok-brand-text)]'
-                : 'text-[var(--ok-text-primary)]'
-            "
-          >
-            {{ lyricClickOffsetDisplay }}
-          </span>
-          <button
-            type="button"
-            :aria-label="t('lyrics.display.clickOffsetLaterAria')"
-            class="grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] text-[var(--ok-text-secondary)] transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-3)] hover:text-[var(--ok-text-primary)] active:bg-[var(--ok-surface-active)] focus-visible:outline-2 focus-visible:outline-[var(--ok-brand)]"
-            @click="adjustLyricClickOffset(0.5)"
-          >
-            <ChevronRight class="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>
-      </div>
-
-      <div v-if="canShowLyricRuby" class="pt-1.5">
-        <label
-          class="flex cursor-pointer items-center justify-between gap-3 rounded-[8px] px-2.5 py-2 transition-colors duration-[var(--ok-motion-quick)] hover:bg-[var(--ok-surface-2)]"
-        >
-          <span class="text-[13px] font-medium text-[var(--ok-text-primary)]">{{ t('lyrics.display.showRuby') }}</span>
-          <Switch
-            :model-value="furiganaEnabled"
-            :aria-label="t('lyrics.display.showRuby')"
-            @update:model-value="toggleFuriganaFromContextMenu"
-          />
-        </label>
-      </div>
-    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch, type CSSProperties, type ComponentPublicInstance } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ChevronLeft, ChevronRight, Minus, Plus, RotateCcw } from '@lucide/vue';
 import LyricsMetadataPanel from './LyricsMetadataPanel.vue';
-import { Switch } from './ui/switch';
+import TemporaryOffsetControl from './lyrics/TemporaryOffsetControl.vue';
 import { useLyricsSublineMotion } from '../composables/useLyricsSublineMotion.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
@@ -268,13 +205,9 @@ import { shouldConvertSimplifiedContent } from '../i18n/index.js';
 import { displayLrcTranslations } from '../utils/traditionalChinese.js';
 import { hasLyricRomaji, hasLyricRubyHtml, hasLyricTranslation } from '../utils/lyricToggleAvailability.js';
 
-interface Point {
-  x: number;
-  y: number;
-}
-
 interface Props {
   lyricPanelMode: 'timeline' | 'metadata';
+  playingSongId: string;
   /** 当前媒体是否在播：元信息面板的播放跟随只在播放中生效。 */
   isPlaying: boolean;
   /** 只有播放上下文允许编辑本地 LRC 时间轴。 */
@@ -301,23 +234,24 @@ interface Props {
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
   showMetadataTokens: boolean;
-  isLyricsContextMenuVisible: boolean;
-  lyricsContextMenuPosition: Point;
-  lyricFontSize: number;
-  lyricClickOffsetDisplay: string;
+  temporaryLyricOffset: number;
+  canSaveTemporaryOffset: boolean;
+  isSavingTemporaryOffset: boolean;
+  temporaryOffsetSaveError: string;
+  temporaryOffsetSaveNotice: string;
+  canUndoTemporaryOffsetSave: boolean;
   formatTime: (seconds: number) => string;
   setLyricsContainerRef: (element: Element | ComponentPublicInstance | null) => void;
-  setLyricsContextMenuRef: (element: Element | ComponentPublicInstance | null) => void;
   setLyricLineRef: (element: Element | ComponentPublicInstance | null, index: number) => void;
   onLyricsScroll: () => void;
   onLyricsWheel: () => void;
   onLyricsPointerDown: () => void;
   onLyricsTouchStart: () => void;
-  openLyricsContextMenu: (event: MouseEvent) => void;
   onLyricLineClick: (time: number) => void;
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
+  toggleFurigana: () => void;
   toggleMetadataTranslation: () => void;
   toggleMetadataRomaji: () => void;
   toggleMetadataTimeline: () => void;
@@ -336,12 +270,13 @@ interface Props {
   onWordPopupClose: () => void;
   onWordPopupDismiss: () => void;
   openAnkiModal: (target: AnkiModalTarget) => void;
-  decreaseLyricFontSize: () => void;
-  increaseLyricFontSize: () => void;
-  resetLyricFontSize: () => void;
-  adjustLyricClickOffset: (delta: number) => void;
-  resetLyricClickOffset: () => void;
-  toggleFuriganaFromContextMenu: () => void;
+  adjustTemporaryLyricOffset: (delta: number) => void;
+  setTemporaryLyricOffset: (value: number) => void;
+  resetTemporaryLyricOffset: () => void;
+  saveTemporaryLyricOffset: () => void;
+  undoTemporaryOffsetSave: () => void;
+  clearTemporaryOffsetFeedback: () => void;
+  consumeTemporaryLyricOffsetForEdit: () => number;
 }
 
 const props = defineProps<Props>();

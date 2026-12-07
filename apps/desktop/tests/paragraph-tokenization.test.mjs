@@ -353,6 +353,14 @@ test('主题令牌与静态契约：App.vue 具备对比度令牌，关键组件
   assert.doesNotMatch(translationStyle, /transition:/);
   assert.doesNotMatch(paragraphViewSource, /flex-basis/);
   assert.match(paragraphViewSource, /centerRowInScroller/);
+  assert.match(
+    paragraphViewSource,
+    /watch\(\s*\[\(\) => props\.lines, \(\) => props\.showTranslation\],[\s\S]*?scheduleCenterAfterLayout\(\);/
+  );
+  assert.match(
+    paragraphViewSource,
+    /watch\(\s*\[\(\) => props\.showRomaji, \(\) => props\.furiganaEnabled\],[\s\S]*?suppressLayoutCenterUntil = Date\.now\(\) \+ ROMAJI_LAYOUT_HOLD_MS;/
+  );
   assert.match(paragraphViewSource, /useTtsPlayer/);
   assert.match(paragraphViewSource, /onSpeakLine/);
   assert.doesNotMatch(paragraphViewSource, /resolveParagraphSideTranslationLayout/);
@@ -378,15 +386,17 @@ test('主题令牌与静态契约：App.vue 具备对比度令牌，关键组件
   assert.match(playbackFlowSource, /\[overflow-wrap:anywhere\]/);
   assert.match(playbackFlowSource, /transition-\[height,opacity\]/);
   assert.doesNotMatch(playbackFlowSource, /transition-all/);
-  assert.match(playbackFlowSource, /measureRomajiTarget/);
+  assert.match(playbackFlowSource, /measureDisclosureTarget/);
+  assert.match(playbackFlowSource, /const renderedShowFurigana = ref\(props\.furiganaEnabled\)/);
+  assert.match(playbackFlowSource, /'is-collapsed': !renderedShowFurigana/);
   assert.match(playbackFlowSource, /const renderedShowRomaji = ref\(props\.showRomaji\)/);
   assert.match(playbackFlowSource, /'is-collapsed': !renderedShowRomaji/);
-  assert.match(playbackFlowSource, /if \(!visible\) \{[\s\S]*?renderedShowRomaji\.value = false;/);
+  assert.match(playbackFlowSource, /if \(!visible\) \{[\s\S]*?options\.setRendered\(false\);/);
   assert.match(playbackFlowSource, /Math\.ceil\(Math\.max\(rect\.width, innerWidth\)\)/);
   assert.match(playbackFlowSource, /height: target\.height, width: target\.width/);
   assert.match(
     playbackFlowSource,
-    /timeline\.set\(snapshot\.element,\s*\{\s*clearProps:\s*'height,width'\s*\},\s*spaceEndOffset\)/
+    /nextTimeline\.set\(snapshot\.element,\s*\{\s*clearProps:\s*'height,width'\s*\},\s*spaceEndOffset\)/
   );
   assert.match(playbackFlowSource, /fadeOffset/);
   assert.match(playbackFlowSource, /onComplete:/);

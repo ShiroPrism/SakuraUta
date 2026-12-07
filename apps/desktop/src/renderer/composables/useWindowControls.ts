@@ -176,7 +176,7 @@ const exitFullScreen = async (): Promise<void> => {
 
 const close = async () => {
   if (!isElectron) return;
-  if (!(await useTimelineEditGuard().confirmLeave())) return;
+  if (!(await useTimelineEditGuard().confirmLeave('window-close'))) return;
   await window.okashi.windowClose();
 };
 

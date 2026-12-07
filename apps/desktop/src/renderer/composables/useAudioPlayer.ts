@@ -137,8 +137,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     return serverError || t('player.playback.audioLoadFailed');
   };
 
-  const playResult = async (result: SearchHit) => {
-    if (!(await timelineEditGuard.confirmLeave())) {
+  const playResult = async (result: SearchHit, playOptions?: { isAutoAdvance?: boolean }) => {
+    const isSwitchingSong = Boolean(playingSongId.value) && result.songId !== playingSongId.value;
+    const leaveReason = isSwitchingSong
+      ? playOptions?.isAutoAdvance
+        ? 'auto-song-switch'
+        : 'manual-song-switch'
+      : 'tab-switch';
+    if (!(await timelineEditGuard.confirmLeave(leaveReason))) {
       return;
     }
     const generation = (playGeneration += 1);

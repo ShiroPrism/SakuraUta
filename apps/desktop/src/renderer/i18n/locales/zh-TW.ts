@@ -727,18 +727,25 @@ const zhTW: MessageSchema = {
       loading: '歌詞載入中…',
       retryWithReason: '{error} · 點選重試',
       empty: '當前歌曲暫無歌詞',
+      furiganaToggle: '注音',
       translationToggle: '譯文',
       romajiToggle: '羅馬音',
-      contextMenuAria: '歌詞顯示設定',
-      fontSize: '字型大小',
       reset: '重置',
-      decreaseFontAria: '減小歌詞字型',
-      increaseFontAria: '增大歌詞字型',
-      clickOffset: '點選偏移',
-      clickOffsetEarlierAria: '歌詞點選提前 0.5 秒',
-      clickOffsetLaterAria: '歌詞點選延後 0.5 秒',
-      clickOffsetSeconds: '{value} 秒',
-      showRuby: '顯示注音'
+      offsetTrigger: '偏移',
+      offsetTriggerAria: '調整暫時時間偏移',
+      temporaryOffsetTitle: '暫時偏移',
+      temporaryOffsetInputAria: '暫時偏移秒數',
+      temporaryOffsetStepMinusAria: '暫時偏移減少 0.1 秒',
+      temporaryOffsetStepPlusAria: '暫時偏移增加 0.1 秒',
+      temporaryOffsetSecondsUnit: '秒',
+      temporaryOffsetSeconds: '{value}s',
+      temporaryOffsetQuickDelta: '{sign}{value}s',
+      temporaryOffsetSave: '儲存至歌詞檔案',
+      temporaryOffsetSaving: '儲存中…',
+      temporaryOffsetSavedNotice: '已儲存至歌詞檔案，索引更新中',
+      temporaryOffsetUndoneNotice: '已撤銷儲存，索引更新中',
+      temporaryOffsetReadonlyHint: '當前歌詞來源為唯讀，僅本次播放生效',
+      temporaryOffsetInvalidInput: '請輸入有效的秒數'
     },
     metadata: {
       displaySection: '顯示',
@@ -811,7 +818,8 @@ const zhTW: MessageSchema = {
       copyTagsHeader: '標籤元資訊：',
       copyTagLine: '{label}：{value}',
       copyNoTags: '暫無標籤元資訊',
-      copyLyricsHeader: '歌詞正文：'
+      copyLyricsHeader: '歌詞正文：',
+      temporaryOffsetBanner: '當前播放已暫時偏移 {delta}（下方時間軸仍顯示原始檔原值）'
     },
     timeline: {
       globalOffset: '整體偏移',
@@ -853,7 +861,11 @@ const zhTW: MessageSchema = {
         cancel: '取消',
         discard: '放棄修改',
         saving: '儲存中…',
-        saveAndContinue: '儲存並繼續'
+        saveAndContinue: '儲存並繼續',
+        offsetTitle: '暫時時間偏移尚未儲存',
+        offsetDescription: '當前歌曲已調整暫時時間偏移，離開前是否將其儲存到歌詞原始檔？',
+        offsetDiscard: '放棄偏移',
+        offsetSaveAndContinue: '儲存並繼續'
       }
     },
     tokenization: {
@@ -861,6 +873,7 @@ const zhTW: MessageSchema = {
       lineTab: '單行',
       paragraphTab: '段落',
       paragraphUnavailableTitle: '當前歌曲暫無段落解析',
+      furiganaToggle: '注音',
       translationToggle: '譯文',
       romajiToggle: '羅馬音',
       missingDictionary: '未安裝{language}分詞詞典，分詞 / 注音不可用；請到「設定 → 詞典」下載。',

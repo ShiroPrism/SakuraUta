@@ -18,6 +18,7 @@ import {
 } from '@okashi/core';
 import {
   buildFuriganaHtml,
+  buildJapaneseTokenRomaji,
   buildKoreanPerTokenRomajiText,
   buildPerTokenRomajiText,
   containsHangul,
@@ -699,8 +700,8 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     const tokens = tokenRows.map((row) => {
       const reading = row.reading ?? undefined;
       let romaji: string | undefined;
-      if (row.lang === JAPANESE_READING_LANGUAGE && reading) {
-        romaji = toRomajiFromKana(reading);
+      if (row.lang === JAPANESE_READING_LANGUAGE) {
+        romaji = buildJapaneseTokenRomaji({ surface: row.surface, reading });
       } else if (row.lang === 'ko') {
         romaji = romanizeKorean(row.surface) || undefined;
       }

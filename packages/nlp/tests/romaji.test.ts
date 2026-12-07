@@ -7,7 +7,12 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildPerTokenRomajiText, containsJapaneseScript, formatKanaAsSpacedRomaji } from '../src/romaji.js';
+import {
+  buildJapaneseTokenRomaji,
+  buildPerTokenRomajiText,
+  containsJapaneseScript,
+  formatKanaAsSpacedRomaji
+} from '../src/romaji.js';
 
 test('buildPerTokenRomajiText: 每个 token 整词转换，单空格连接', () => {
   assert.equal(
@@ -78,4 +83,18 @@ test('containsJapaneseScript: 纯拉丁 / 韩文行不产生罗马音行（防�
   assert.equal(containsJapaneseScript('Yeah そう'), true);
   assert.equal(containsJapaneseScript('閃光'), true);
   assert.equal(containsJapaneseScript('カタカナ'), true);
+});
+
+test('buildJapaneseTokenRomaji: 优先使用 reading，缺省 reading 的纯假名词直接转写词形', () => {
+  assert.equal(buildJapaneseTokenRomaji({ surface: '本当', reading: 'ほんとう' }), 'hontou');
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'ライライラヴィンギュ', reading: null }), 'rairairavyingyu');
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'コーヒー' }), 'koohii');
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'たべる' }), 'taberu');
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'Yeah' }), undefined);
+  assert.equal(buildJapaneseTokenRomaji({ surface: '薔薇' }), undefined);
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'ー' }), undefined);
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'っ' }), undefined);
+  assert.equal(buildJapaneseTokenRomaji({ surface: 'ッ' }), undefined);
+  assert.equal(buildJapaneseTokenRomaji({ surface: '・' }), undefined);
+  assert.equal(buildJapaneseTokenRomaji({ surface: '、' }), undefined);
 });

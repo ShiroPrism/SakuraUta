@@ -143,6 +143,39 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
 
   const getSongLinesError = (songId: string): string => errorBySongId.value[songId] ?? '';
 
+  /**
+   * 临时时间偏移写回源文件后，就地按同增量平移当前缓存歌词行时间，
+   * 使滚动歌词与进度预览在后台增量索引完成前无闪烁过渡。
+   */
+  const shiftCachedSongLines = (songId: string, deltaSec: number): void => {
+    const normalizedSongId = songId.trim();
+    if (!normalizedSongId || !Number.isFinite(deltaSec) || deltaSec === 0) {
+      return;
+    }
+    const cached = linesBySongId.value[normalizedSongId];
+    if (!cached) {
+      return;
+    }
+    const shiftedLines = cached.lines.map((line) => {
+      const nextTime = Math.max(0, line.time + deltaSec);
+      if (typeof line.endTime !== 'number') {
+        return { ...line, time: nextTime };
+      }
+      return {
+        ...line,
+        time: nextTime,
+        endTime: Math.max(nextTime, line.endTime + deltaSec)
+      };
+    });
+    linesBySongId.value = {
+      ...linesBySongId.value,
+      [normalizedSongId]: {
+        lines: shiftedLines,
+        revision: cached.revision
+      }
+    };
+  };
+
   // 只有 catalog 变化才作废歌词行：时长/metadata（view）与 enrich（tokens）都不改歌词原文，
   // 让它们清空本缓存只会在播放面板上闪一次空。
   const stopCorpusSubscription = onCorpusChanged(({ catalogChanged }) => {
@@ -172,6 +205,7 @@ export function useSongLyrics(options: UseSongLyricsOptions) {
     ensureSongLines,
     getSongLines,
     isLoadingSongLines,
-    getSongLinesError
+    getSongLinesError,
+    shiftCachedSongLines
   };
 }

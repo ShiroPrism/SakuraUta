@@ -28,14 +28,15 @@
               <span
                 v-if="line.hasKanjiReading"
                 class="playback-token-disclosure"
-                :class="{ 'is-collapsed': !furiganaEnabled }"
-                :aria-hidden="furiganaEnabled ? undefined : 'true'"
+                data-playback-token-furigana
+                :class="{ 'is-collapsed': !renderedShowFurigana }"
+                :aria-hidden="renderedShowFurigana ? undefined : 'true'"
               >
                 <span
                   class="block min-h-[16px] max-w-full min-w-0 text-center text-[12px] leading-[16px] text-[var(--ok-token-reading)] [overflow-wrap:anywhere]"
                   :class="size === 'line' ? 'min-h-[18px] text-[13px] leading-[18px]' : ''"
                 >
-                  {{ shouldShowTokenFurigana(segment.token, furiganaEnabled) ? segment.token.reading : '' }}
+                  {{ shouldShowTokenFurigana(segment.token, true) ? segment.token.reading : '' }}
                 </span>
               </span>
 
@@ -165,6 +166,7 @@ const emit = defineEmits<{
 const flowRef = ref<HTMLElement | null>(null);
 const hoveredTokenKey = ref<string | null>(null);
 // 控制 `.is-collapsed` 的本地渲染态：关闭时先等 GSAP 完成淡出与空间收缩，再切为折叠态以免瞬间被 `0fr` 压没。
+const renderedShowFurigana = ref(props.furiganaEnabled);
 const renderedShowRomaji = ref(props.showRomaji);
 
 const tokenPosLabel = (token: TokenDetail): string =>
@@ -198,7 +200,7 @@ function clearHoveredToken(tokenKey: string): void {
   }
 }
 
-interface RomajiMotionSnapshot {
+interface DisclosureMotionSnapshot {
   element: HTMLElement;
   surface: HTMLElement | null;
   position: HTMLElement | null;
@@ -210,8 +212,14 @@ interface RomajiMotionSnapshot {
   positionY: number;
 }
 
-let romajiTimeline: gsap.core.Timeline | null = null;
-let romajiMotionToken = 0;
+interface DisclosureMotionOptions {
+  selector: string;
+  revealOffsetY: number;
+  surfaceShiftSign: number;
+  positionShiftSign: number;
+  getRendered: () => boolean;
+  setRendered: (visible: boolean) => void;
+}
 
 function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -226,48 +234,7 @@ function readMotionBaseSeconds(): number {
   return raw.endsWith('ms') ? value / 1000 : value;
 }
 
-function captureRomajiMotion(): RomajiMotionSnapshot[] {
-  const flow = flowRef.value;
-  if (!flow) {
-    return [];
-  }
-  return [...flow.querySelectorAll<HTMLElement>('[data-playback-token-romaji]')].map((element) => {
-    const rect = element.getBoundingClientRect();
-    const button = element.closest('button');
-    const surface = button?.querySelector<HTMLElement>('[data-playback-token-surface]') ?? null;
-    const position = button?.querySelector<HTMLElement>('[data-playback-token-pos]') ?? null;
-    const elementY = Number(gsap.getProperty(element, 'y')) || 0;
-    const surfaceY = surface ? Number(gsap.getProperty(surface, 'y')) || 0 : 0;
-    const positionY = position ? Number(gsap.getProperty(position, 'y')) || 0 : 0;
-    return {
-      element,
-      surface,
-      position,
-      height: Math.ceil(rect.height),
-      width: Math.ceil(rect.width),
-      opacity: Number.parseFloat(getComputedStyle(element).opacity) || 0,
-      elementY,
-      surfaceY,
-      positionY
-    };
-  });
-}
-
-function clearRomajiMotion(snapshots: readonly RomajiMotionSnapshot[]): void {
-  for (const snapshot of snapshots) {
-    const targets = [snapshot.element, snapshot.surface, snapshot.position].filter(Boolean);
-    gsap.killTweensOf(targets);
-    gsap.set(snapshot.element, { clearProps: 'height,width,opacity,transform,will-change' });
-    if (snapshot.surface) {
-      gsap.set(snapshot.surface, { clearProps: 'transform,will-change' });
-    }
-    if (snapshot.position) {
-      gsap.set(snapshot.position, { clearProps: 'transform,will-change' });
-    }
-  }
-}
-
-function measureRomajiTarget(element: HTMLElement): { height: number; width: number } {
+function measureDisclosureTarget(element: HTMLElement): { height: number; width: number } {
   const rect = element.getBoundingClientRect();
   const inner = element.firstElementChild instanceof HTMLElement ? element.firstElementChild : null;
   const innerWidth = inner ? inner.scrollWidth : 0;
@@ -277,167 +244,262 @@ function measureRomajiTarget(element: HTMLElement): { height: number; width: num
   };
 }
 
-async function animateRomajiVisibility(visible: boolean): Promise<void> {
-  const token = ++romajiMotionToken;
-  romajiTimeline?.kill();
-  romajiTimeline = null;
+function createTokenDisclosureMotion(options: DisclosureMotionOptions) {
+  let timeline: gsap.core.Timeline | null = null;
+  let motionToken = 0;
 
-  const snapshots = captureRomajiMotion();
-  if (snapshots.length === 0) {
-    renderedShowRomaji.value = visible;
-    return;
-  }
-
-  if (prefersReducedMotion()) {
-    renderedShowRomaji.value = visible;
-    await nextTick();
-    if (token !== romajiMotionToken) {
-      return;
+  const captureSnapshots = (): DisclosureMotionSnapshot[] => {
+    const flow = flowRef.value;
+    if (!flow) {
+      return [];
     }
-    clearRomajiMotion(snapshots);
-    return;
-  }
-
-  if (visible) {
-    // 打开时先摘掉 `.is-collapsed`，让 Grid 恢复 `1fr` 再统一测量自然尺寸。
-    renderedShowRomaji.value = true;
-    await nextTick();
-    if (token !== romajiMotionToken) {
-      return;
-    }
-  }
-
-  // Batch Read：打开时先统一清除内联宽高再一次性测量所有目标尺寸，避免循环内读写交错及小数像素裁切。
-  let targets: Array<{ height: number; width: number }>;
-  if (visible) {
-    gsap.set(
-      snapshots.map((snapshot) => snapshot.element),
-      { clearProps: 'height,width,opacity,transform' }
-    );
-    targets = snapshots.map((snapshot) => measureRomajiTarget(snapshot.element));
-  } else {
-    targets = snapshots.map(() => ({ height: 0, width: 0 }));
-  }
-
-  const baseDuration = readMotionBaseSeconds();
-  const motionDuration = Math.max(0.08, Math.min(0.14, baseDuration * 0.6));
-  const spaceDuration = Math.max(0.14, Math.min(0.22, baseDuration * 0.9));
-  const fadeDuration = Math.max(0.09, Math.min(0.16, baseDuration * 0.7));
-  const outDuration = Math.max(0.14, Math.min(0.18, fadeDuration));
-  const spaceOffset = motionDuration * 0.55;
-  const spaceEndOffset = spaceOffset + spaceDuration;
-  const fadeOffset = spaceEndOffset + 0.01;
-  const verticalShift = props.size === 'line' ? 4 : 3;
-  const timeline = gsap.timeline({
-    onComplete: () => {
-      if (token !== romajiMotionToken) {
-        return;
-      }
-      romajiTimeline = null;
-      if (!visible) {
-        // 先切换为 `.is-collapsed`，等下一拍 DOM 落定后再清理内联样式，避免闪回 1 帧。
-        renderedShowRomaji.value = false;
-        void nextTick(() => {
-          if (token === romajiMotionToken) {
-            clearRomajiMotion(snapshots);
-          }
-        });
-        return;
-      }
-      clearRomajiMotion(snapshots);
-    }
-  });
-  romajiTimeline = timeline;
-
-  for (let index = 0; index < snapshots.length; index += 1) {
-    const snapshot = snapshots[index];
-    const target = targets[index];
-    const startElementY = visible ? (snapshot.opacity > 0 ? snapshot.elementY : -3) : snapshot.elementY;
-    gsap.set(snapshot.element, {
-      height: snapshot.height,
-      width: snapshot.width,
-      opacity: snapshot.opacity,
-      y: startElementY,
-      willChange: 'height, width, opacity, transform'
+    return [...flow.querySelectorAll<HTMLElement>(options.selector)].map((element) => {
+      const rect = element.getBoundingClientRect();
+      const button = element.closest('button');
+      const surface =
+        options.surfaceShiftSign !== 0
+          ? (button?.querySelector<HTMLElement>('[data-playback-token-surface]') ?? null)
+          : null;
+      const position =
+        options.positionShiftSign !== 0
+          ? (button?.querySelector<HTMLElement>('[data-playback-token-pos]') ?? null)
+          : null;
+      const elementY = Number(gsap.getProperty(element, 'y')) || 0;
+      const surfaceY = surface ? Number(gsap.getProperty(surface, 'y')) || 0 : 0;
+      const positionY = position ? Number(gsap.getProperty(position, 'y')) || 0 : 0;
+      return {
+        element,
+        surface,
+        position,
+        height: Math.ceil(rect.height),
+        width: Math.ceil(rect.width),
+        opacity: Number.parseFloat(getComputedStyle(element).opacity) || 0,
+        elementY,
+        surfaceY,
+        positionY
+      };
     });
-    if (snapshot.surface) {
-      gsap.set(snapshot.surface, { y: snapshot.surfaceY, willChange: 'transform' });
+  };
+
+  const clearSnapshots = (snapshots: readonly DisclosureMotionSnapshot[]): void => {
+    for (const snapshot of snapshots) {
+      const targets = [snapshot.element, snapshot.surface, snapshot.position].filter(Boolean);
+      gsap.killTweensOf(targets);
+      gsap.set(snapshot.element, { clearProps: 'height,width,opacity,transform,will-change' });
+      if (snapshot.surface) {
+        gsap.set(snapshot.surface, { clearProps: 'transform,will-change' });
+      }
+      if (snapshot.position) {
+        gsap.set(snapshot.position, { clearProps: 'transform,will-change' });
+      }
     }
-    if (snapshot.position) {
-      gsap.set(snapshot.position, { y: snapshot.positionY, willChange: 'transform' });
+  };
+
+  const animateVisibility = async (visible: boolean): Promise<void> => {
+    const token = ++motionToken;
+    timeline?.kill();
+    timeline = null;
+
+    const snapshots = captureSnapshots();
+    if (snapshots.length === 0) {
+      options.setRendered(visible);
+      return;
+    }
+
+    if (prefersReducedMotion()) {
+      options.setRendered(visible);
+      await nextTick();
+      if (token !== motionToken) {
+        return;
+      }
+      clearSnapshots(snapshots);
+      return;
     }
 
     if (visible) {
-      if (snapshot.surface) {
-        timeline.to(snapshot.surface, { y: -verticalShift, duration: motionDuration, ease: 'power2.out' }, 0);
-      }
-      if (snapshot.position) {
-        timeline.to(snapshot.position, { y: verticalShift, duration: motionDuration, ease: 'power2.out' }, 0);
-      }
-      timeline.to(
-        snapshot.element,
-        { height: target.height, width: target.width, duration: spaceDuration, ease: 'power2.out' },
-        spaceOffset
-      );
-      // 空间展开结束即释放宽高锁，让随后的淡入在自然 max-content 宽度下完成，避免长罗马音末尾字母被裁。
-      timeline.set(snapshot.element, { clearProps: 'height,width' }, spaceEndOffset);
-      if (snapshot.surface) {
-        timeline.to(snapshot.surface, { y: 0, duration: spaceDuration, ease: 'power2.out' }, spaceOffset);
-      }
-      if (snapshot.position) {
-        timeline.to(snapshot.position, { y: 0, duration: spaceDuration, ease: 'power2.out' }, spaceOffset);
-      }
-      timeline.to(snapshot.element, { opacity: 1, y: 0, duration: fadeDuration, ease: 'power2.out' }, fadeOffset);
-    } else {
-      const hideMotionOffset = outDuration;
-      const hideSpaceOffset = hideMotionOffset + motionDuration * 0.55;
-      timeline.to(snapshot.element, { opacity: 0, y: -3, duration: outDuration, ease: 'power2.in' }, 0);
-      if (snapshot.surface) {
-        timeline.to(
-          snapshot.surface,
-          { y: -verticalShift, duration: motionDuration, ease: 'power2.out' },
-          hideMotionOffset
-        );
-      }
-      if (snapshot.position) {
-        timeline.to(
-          snapshot.position,
-          { y: verticalShift, duration: motionDuration, ease: 'power2.out' },
-          hideMotionOffset
-        );
-      }
-      timeline.to(
-        snapshot.element,
-        { height: 0, width: 0, duration: spaceDuration, ease: 'power2.inOut' },
-        hideSpaceOffset
-      );
-      if (snapshot.surface) {
-        timeline.to(snapshot.surface, { y: 0, duration: spaceDuration, ease: 'power2.inOut' }, hideSpaceOffset);
-      }
-      if (snapshot.position) {
-        timeline.to(snapshot.position, { y: 0, duration: spaceDuration, ease: 'power2.inOut' }, hideSpaceOffset);
+      // 打开时先摘掉 `.is-collapsed`，让 Grid 恢复 `1fr` 再统一测量自然尺寸。
+      options.setRendered(true);
+      await nextTick();
+      if (token !== motionToken) {
+        return;
       }
     }
-  }
+
+    // Batch Read：打开时先统一清除内联宽高再一次性测量所有目标尺寸，避免循环内读写交错及小数像素裁切。
+    let targets: Array<{ height: number; width: number }>;
+    if (visible) {
+      gsap.set(
+        snapshots.map((snapshot) => snapshot.element),
+        { clearProps: 'height,width,opacity,transform' }
+      );
+      targets = snapshots.map((snapshot) => measureDisclosureTarget(snapshot.element));
+    } else {
+      targets = snapshots.map(() => ({ height: 0, width: 0 }));
+    }
+
+    const baseDuration = readMotionBaseSeconds();
+    const motionDuration = Math.max(0.08, Math.min(0.14, baseDuration * 0.6));
+    const spaceDuration = Math.max(0.14, Math.min(0.22, baseDuration * 0.9));
+    const fadeDuration = Math.max(0.09, Math.min(0.16, baseDuration * 0.7));
+    const outDuration = Math.max(0.14, Math.min(0.18, fadeDuration));
+    const spaceOffset = motionDuration * 0.55;
+    const spaceEndOffset = spaceOffset + spaceDuration;
+    const fadeOffset = spaceEndOffset + 0.01;
+    const verticalShift = props.size === 'line' ? 4 : 3;
+
+    const nextTimeline = gsap.timeline({
+      onComplete: () => {
+        if (token !== motionToken) {
+          return;
+        }
+        timeline = null;
+        if (!visible) {
+          // 先切换为 `.is-collapsed`，等下一拍 DOM 落定后再清理内联样式，避免闪回 1 帧。
+          options.setRendered(false);
+          void nextTick(() => {
+            if (token === motionToken) {
+              clearSnapshots(snapshots);
+            }
+          });
+          return;
+        }
+        clearSnapshots(snapshots);
+      }
+    });
+    timeline = nextTimeline;
+
+    for (let index = 0; index < snapshots.length; index += 1) {
+      const snapshot = snapshots[index];
+      const target = targets[index];
+      const startElementY = visible
+        ? snapshot.opacity > 0
+          ? snapshot.elementY
+          : options.revealOffsetY
+        : snapshot.elementY;
+      gsap.set(snapshot.element, {
+        height: snapshot.height,
+        width: snapshot.width,
+        opacity: snapshot.opacity,
+        y: startElementY,
+        willChange: 'height, width, opacity, transform'
+      });
+      if (snapshot.surface) {
+        gsap.set(snapshot.surface, { y: snapshot.surfaceY, willChange: 'transform' });
+      }
+      if (snapshot.position) {
+        gsap.set(snapshot.position, { y: snapshot.positionY, willChange: 'transform' });
+      }
+
+      if (visible) {
+        if (snapshot.surface) {
+          nextTimeline.to(
+            snapshot.surface,
+            { y: verticalShift * options.surfaceShiftSign, duration: motionDuration, ease: 'power2.out' },
+            0
+          );
+        }
+        if (snapshot.position) {
+          nextTimeline.to(
+            snapshot.position,
+            { y: verticalShift * options.positionShiftSign, duration: motionDuration, ease: 'power2.out' },
+            0
+          );
+        }
+        nextTimeline.to(
+          snapshot.element,
+          { height: target.height, width: target.width, duration: spaceDuration, ease: 'power2.out' },
+          spaceOffset
+        );
+        // 空间展开结束即释放宽高锁，让随后的淡入在自然 max-content 宽度下完成，避免末尾字符被裁。
+        nextTimeline.set(snapshot.element, { clearProps: 'height,width' }, spaceEndOffset);
+        if (snapshot.surface) {
+          nextTimeline.to(snapshot.surface, { y: 0, duration: spaceDuration, ease: 'power2.out' }, spaceOffset);
+        }
+        if (snapshot.position) {
+          nextTimeline.to(snapshot.position, { y: 0, duration: spaceDuration, ease: 'power2.out' }, spaceOffset);
+        }
+        nextTimeline.to(snapshot.element, { opacity: 1, y: 0, duration: fadeDuration, ease: 'power2.out' }, fadeOffset);
+      } else {
+        const hideMotionOffset = outDuration;
+        const hideSpaceOffset = hideMotionOffset + motionDuration * 0.55;
+        nextTimeline.to(
+          snapshot.element,
+          { opacity: 0, y: options.revealOffsetY, duration: outDuration, ease: 'power2.in' },
+          0
+        );
+        if (snapshot.surface) {
+          nextTimeline.to(
+            snapshot.surface,
+            { y: verticalShift * options.surfaceShiftSign, duration: motionDuration, ease: 'power2.out' },
+            hideMotionOffset
+          );
+        }
+        if (snapshot.position) {
+          nextTimeline.to(
+            snapshot.position,
+            { y: verticalShift * options.positionShiftSign, duration: motionDuration, ease: 'power2.out' },
+            hideMotionOffset
+          );
+        }
+        nextTimeline.to(
+          snapshot.element,
+          { height: 0, width: 0, duration: spaceDuration, ease: 'power2.inOut' },
+          hideSpaceOffset
+        );
+        if (snapshot.surface) {
+          nextTimeline.to(snapshot.surface, { y: 0, duration: spaceDuration, ease: 'power2.inOut' }, hideSpaceOffset);
+        }
+        if (snapshot.position) {
+          nextTimeline.to(snapshot.position, { y: 0, duration: spaceDuration, ease: 'power2.inOut' }, hideSpaceOffset);
+        }
+      }
+    }
+  };
+
+  const reset = (nextVisible: boolean): void => {
+    motionToken += 1;
+    timeline?.kill();
+    timeline = null;
+    options.setRendered(nextVisible);
+    clearSnapshots(captureSnapshots());
+  };
+
+  return { animateVisibility, reset, getRendered: options.getRendered };
 }
 
-function resetRomajiMotion(): void {
-  romajiMotionToken += 1;
-  romajiTimeline?.kill();
-  romajiTimeline = null;
-  renderedShowRomaji.value = props.showRomaji;
-  for (const snapshot of captureRomajiMotion()) {
-    const targets = [snapshot.element, snapshot.surface, snapshot.position].filter(Boolean);
-    gsap.killTweensOf(targets);
-    gsap.set(snapshot.element, { clearProps: 'height,width,opacity,transform,will-change' });
-    if (snapshot.surface) {
-      gsap.set(snapshot.surface, { clearProps: 'transform,will-change' });
-    }
-    if (snapshot.position) {
-      gsap.set(snapshot.position, { clearProps: 'transform,will-change' });
-    }
+const furiganaMotion = createTokenDisclosureMotion({
+  selector: '[data-playback-token-furigana]',
+  revealOffsetY: 3,
+  surfaceShiftSign: 0,
+  positionShiftSign: 0,
+  getRendered: () => renderedShowFurigana.value,
+  setRendered: (visible) => {
+    renderedShowFurigana.value = visible;
   }
-}
+});
+
+const romajiMotion = createTokenDisclosureMotion({
+  selector: '[data-playback-token-romaji]',
+  revealOffsetY: -3,
+  surfaceShiftSign: -1,
+  positionShiftSign: 1,
+  getRendered: () => renderedShowRomaji.value,
+  setRendered: (visible) => {
+    renderedShowRomaji.value = visible;
+  }
+});
+
+const animateFuriganaVisibility = (visible: boolean) => furiganaMotion.animateVisibility(visible);
+const resetFuriganaMotion = () => furiganaMotion.reset(props.furiganaEnabled);
+const animateRomajiVisibility = (visible: boolean) => romajiMotion.animateVisibility(visible);
+const resetRomajiMotion = () => romajiMotion.reset(props.showRomaji);
+
+watch(
+  () => props.furiganaEnabled,
+  (visible) => {
+    void animateFuriganaVisibility(visible);
+  }
+);
 
 watch(
   () => props.showRomaji,
@@ -449,11 +511,15 @@ watch(
 watch(
   () => props.line.segments,
   () => {
+    resetFuriganaMotion();
     resetRomajiMotion();
   }
 );
 
-onBeforeUnmount(resetRomajiMotion);
+onBeforeUnmount(() => {
+  resetFuriganaMotion();
+  resetRomajiMotion();
+});
 </script>
 
 <style scoped>
@@ -464,9 +530,6 @@ onBeforeUnmount(resetRomajiMotion);
   max-width: 100%;
   opacity: 1;
   overflow: hidden;
-  transition:
-    grid-template-rows var(--ok-motion-base) var(--ok-ease),
-    opacity var(--ok-motion-base) var(--ok-ease);
 }
 
 .playback-token-disclosure.is-collapsed {
@@ -521,7 +584,6 @@ onBeforeUnmount(resetRomajiMotion);
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .playback-token-disclosure,
   .playback-line-romaji {
     transition: none;
   }

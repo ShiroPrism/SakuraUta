@@ -1,7 +1,7 @@
 /**
- * 歌词 / 分词展示开关按数据可用性显示（ADR-0082）：
+ * 歌词 / 分词展示开关按数据可用性显示（ADR-0082 / ADR-0087）：
  * - 纯中文（只有拼音注音，无罗马音）或纯英语（无注音无罗马音）不得出现空转的「罗马音」按钮；
- * - 滚动歌词右键「显示注音」只在存在 `<ruby>` 时展示，覆盖日语假名与中文拼音。
+ * - 滚动歌词右下角与左栏分词顶栏的「注音」显式胶囊仅在存在 `<ruby>` 或汉字读音时展示，覆盖日语假名与中文拼音。
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,18 +66,31 @@ test('三个全局播放面板按可用性门控对应开关', () => {
   const tokenPanel = readRenderer('components', 'TokenizationPanel.vue');
   assert.match(
     tokenPanel,
+    /v-if="canShowFuriganaToggle"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.furiganaToggle'\)\s*\}\}\s*<\/button>/
+  );
+  assert.match(
+    tokenPanel,
     /v-if="canShowTranslationToggle"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.translationToggle'\)\s*\}\}\s*<\/button>/
   );
   assert.match(
     tokenPanel,
     /v-if="canShowRomajiToggle"[\s\S]*?>\s*\{\{\s*t\('lyrics\.tokenization\.romajiToggle'\)\s*\}\}\s*<\/button>/
   );
+  assert.equal(zhCN.lyrics.tokenization.furiganaToggle, '注音');
   assert.equal(zhCN.lyrics.tokenization.translationToggle, '译文');
   assert.equal(zhCN.lyrics.tokenization.romajiToggle, '罗马音');
-  assert.ok(en.lyrics.tokenization.translationToggle && en.lyrics.tokenization.romajiToggle);
+  assert.ok(
+    en.lyrics.tokenization.furiganaToggle &&
+      en.lyrics.tokenization.translationToggle &&
+      en.lyrics.tokenization.romajiToggle
+  );
 
   const displayPanel = readRenderer('components', 'LyricsDisplayPanel.vue');
-  assert.match(displayPanel, /v-if="canShowLyricTranslation \|\| canShowLyricRomaji"/);
+  assert.match(displayPanel, /v-if="canShowLyricRuby \|\| canShowLyricTranslation \|\| canShowLyricRomaji"/);
+  assert.match(
+    displayPanel,
+    /v-if="canShowLyricRuby"[\s\S]*?>\s*\{\{\s*t\('lyrics\.display\.furiganaToggle'\)\s*\}\}\s*<\/button>/
+  );
   assert.match(
     displayPanel,
     /v-if="canShowLyricTranslation"[\s\S]*?>\s*\{\{\s*t\('lyrics\.display\.translationToggle'\)\s*\}\}\s*<\/button>/
@@ -86,15 +99,9 @@ test('三个全局播放面板按可用性门控对应开关', () => {
     displayPanel,
     /v-if="canShowLyricRomaji"[\s\S]*?>\s*\{\{\s*t\('lyrics\.display\.romajiToggle'\)\s*\}\}\s*<\/button>/
   );
-  assert.match(
-    displayPanel,
-    /v-if="canShowLyricRuby"[\s\S]*?>\{\{\s*t\('lyrics\.display\.showRuby'\)\s*\}\}<\/span>[\s\S]*?<Switch/
-  );
-  assert.equal(zhCN.lyrics.display.showRuby, '显示注音');
-  assert.ok(en.lyrics.display.showRuby);
-  assert.doesNotMatch(displayPanel, /显示日语注音/);
-  assert.doesNotMatch(displayPanel, /LYRIC TOOLS/);
-  assert.match(displayPanel, /bg-\[var\(--ok-surface-1\)\]/);
+  assert.equal(zhCN.lyrics.display.furiganaToggle, '注音');
+  assert.ok(en.lyrics.display.furiganaToggle);
+  assert.doesNotMatch(displayPanel, /@contextmenu|role="menu"|显示日语注音|LYRIC TOOLS/);
 
   const metadataPanel = readRenderer('components', 'LyricsMetadataPanel.vue');
   assert.match(

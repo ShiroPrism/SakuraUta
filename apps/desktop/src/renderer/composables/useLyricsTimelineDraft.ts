@@ -12,6 +12,7 @@ export interface UseLyricsTimelineDraftOptions {
   metadata: () => LyricsFileMetadata | null;
   canEdit: () => boolean;
   currentPlaybackTime: () => number | null | undefined;
+  consumeInitialGlobalOffsetMs?: () => number;
   onEnterEditMode: () => void;
   onTimelineSaved?: (metadata: LyricsFileMetadata | null) => void;
 }
@@ -481,6 +482,10 @@ export function useLyricsTimelineDraft(options: UseLyricsTimelineDraftOptions) {
     isTimelineEditMode.value = true;
     timelineEditError.value = '';
     timelineNotice.value = '';
+    const initialMs = options.consumeInitialGlobalOffsetMs?.() ?? 0;
+    if (initialMs !== 0 && !setGlobalOffset(initialMs)) {
+      globalOffsetInput.value = formatOffsetSeconds(initialMs);
+    }
   }
 
   watch(hasTimelineDraft, (dirty) => {

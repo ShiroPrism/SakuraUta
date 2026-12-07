@@ -89,6 +89,7 @@
               :is-paragraph-lines-hidden="paragraphLinesHiddenForFlight"
               :is-line-view-hidden="lineViewHiddenForFlight"
               :request-view-mode="requestTokenViewMode"
+              :toggle-furigana="toggleFurigana"
               :toggle-paragraph-translation="toggleParagraphTokenTranslation"
               :toggle-paragraph-romaji="toggleParagraphTokenRomaji"
               :play-paragraph-line="playParagraphLine"
@@ -163,6 +164,7 @@
               v-show="rightTab !== 'grammar'"
               class="min-h-0 flex-1"
               :lyric-panel-mode="lyricsPanelMode"
+              :playing-song-id="playingSongId"
               :is-playing="isPlaying"
               :can-edit-lyrics-timeline="canEditLyricsTimeline"
               :current-playback-time="currentPlaybackTime"
@@ -186,23 +188,24 @@
               :show-metadata-romaji="showMetadataRomaji"
               :show-metadata-timeline="showMetadataTimeline"
               :show-metadata-tokens="showMetadataTokens"
-              :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
-              :lyrics-context-menu-position="lyricsContextMenuPosition"
-              :lyric-font-size="lyricFontSize"
-              :lyric-click-offset-display="lyricClickOffsetDisplay"
+              :temporary-lyric-offset="temporaryLyricOffset"
+              :can-save-temporary-offset="canSaveTemporaryOffset"
+              :is-saving-temporary-offset="isSavingTemporaryOffset"
+              :temporary-offset-save-error="temporaryOffsetSaveError"
+              :temporary-offset-save-notice="temporaryOffsetSaveNotice"
+              :can-undo-temporary-offset-save="canUndoTemporaryOffsetSave"
               :format-time="formatTime"
               :set-lyrics-container-ref="setLyricsContainerRef"
-              :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
               :set-lyric-line-ref="setLyricLineRef"
               :on-lyrics-scroll="onLyricsScroll"
               :on-lyrics-wheel="onLyricsWheel"
               :on-lyrics-pointer-down="onLyricsPointerDown"
               :on-lyrics-touch-start="onLyricsTouchStart"
-              :open-lyrics-context-menu="openLyricsContextMenu"
               :on-lyric-line-click="onLyricLineClick"
               :get-lyric-line-style="getLyricLineStyle"
               :toggle-lyric-translation="toggleLyricTranslation"
               :toggle-lyric-romaji="toggleLyricRomaji"
+              :toggle-furigana="toggleFurigana"
               :toggle-metadata-translation="toggleMetadataTranslation"
               :toggle-metadata-romaji="toggleMetadataRomaji"
               :toggle-metadata-timeline="toggleMetadataTimeline"
@@ -215,12 +218,13 @@
               :play-multiple-segments="playMultipleSegments"
               :loop-multiple-segments="loopMultipleSegments"
               :stop-shadow-reading="stopShadowReading"
-              :decrease-lyric-font-size="decreaseLyricFontSize"
-              :increase-lyric-font-size="increaseLyricFontSize"
-              :reset-lyric-font-size="resetLyricFontSize"
-              :adjust-lyric-click-offset="adjustLyricClickOffset"
-              :reset-lyric-click-offset="resetLyricClickOffset"
-              :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+              :adjust-temporary-lyric-offset="adjustTemporaryLyricOffset"
+              :set-temporary-lyric-offset="setTemporaryLyricOffset"
+              :reset-temporary-lyric-offset="resetTemporaryLyricOffset"
+              :save-temporary-lyric-offset="saveTemporaryLyricOffset"
+              :undo-temporary-offset-save="undoTemporaryOffsetSave"
+              :clear-temporary-offset-feedback="clearTemporaryOffsetFeedback"
+              :consume-temporary-lyric-offset-for-edit="consumeTemporaryLyricOffsetForEdit"
               :open-anki-modal="openAnkiModal"
               :on-word-popup-open="onWordPopupOpen"
               :on-word-popup-close="onWordPopupClose"
@@ -401,10 +405,12 @@ interface Props {
   showMetadataRomaji: boolean;
   showMetadataTimeline: boolean;
   showMetadataTokens: boolean;
-  isLyricsContextMenuVisible: boolean;
-  lyricsContextMenuPosition: Point;
-  lyricFontSize: number;
-  lyricClickOffsetDisplay: string;
+  temporaryLyricOffset: number;
+  canSaveTemporaryOffset: boolean;
+  isSavingTemporaryOffset: boolean;
+  temporaryOffsetSaveError: string;
+  temporaryOffsetSaveNotice: string;
+  canUndoTemporaryOffsetSave: boolean;
   lineTokens: LineTokensResponse | null;
   isLoadingTokens: boolean;
   tokensError: string;
@@ -424,17 +430,16 @@ interface Props {
   shadowIsLooping: boolean;
   formatTime: (seconds: number) => string;
   setLyricsContainerRef: (element: Element | ComponentPublicInstance | null) => void;
-  setLyricsContextMenuRef: (element: Element | ComponentPublicInstance | null) => void;
   setLyricLineRef: (element: Element | ComponentPublicInstance | null, index: number) => void;
   onLyricsScroll: () => void;
   onLyricsWheel: () => void;
   onLyricsPointerDown: () => void;
   onLyricsTouchStart: () => void;
-  openLyricsContextMenu: (event: MouseEvent) => void;
   onLyricLineClick: (time: number) => void;
   getLyricLineStyle: (isActive: boolean) => CSSProperties;
   toggleLyricTranslation: () => void;
   toggleLyricRomaji: () => void;
+  toggleFurigana: () => void;
   toggleParagraphTokenTranslation: () => void;
   toggleParagraphTokenRomaji: () => void;
   toggleMetadataTranslation: () => void;
@@ -446,12 +451,13 @@ interface Props {
   playMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   loopMultipleSegments: (segments: { start: number; end: number | null }[], key: string) => void;
   stopShadowReading: () => void;
-  decreaseLyricFontSize: () => void;
-  increaseLyricFontSize: () => void;
-  resetLyricFontSize: () => void;
-  adjustLyricClickOffset: (delta: number) => void;
-  resetLyricClickOffset: () => void;
-  toggleFuriganaFromContextMenu: () => void;
+  adjustTemporaryLyricOffset: (delta: number) => void;
+  setTemporaryLyricOffset: (value: number) => void;
+  resetTemporaryLyricOffset: () => void;
+  saveTemporaryLyricOffset: () => void;
+  undoTemporaryOffsetSave: () => void;
+  clearTemporaryOffsetFeedback: () => void;
+  consumeTemporaryLyricOffsetForEdit: () => number;
   openWordPopup: (token: TokenDetail, event: MouseEvent, origin?: WordPopupOrigin) => void;
   closeWordPopup: () => void;
   /** 右栏「歌词元信息」面板自建词卡的释义暂停回调：与左栏分词页签共用同一条插曲。 */
@@ -476,14 +482,14 @@ const requestRightTab = async (tab: RightPanelTab): Promise<void> => {
   if (tab === rightTab.value) {
     return;
   }
-  if (!(await timelineEditGuard.confirmLeave())) {
+  if (!(await timelineEditGuard.confirmLeave('tab-switch'))) {
     return;
   }
   rightTab.value = tab;
 };
 
 const requestClose = async (): Promise<void> => {
-  if (!(await timelineEditGuard.confirmLeave())) {
+  if (!(await timelineEditGuard.confirmLeave('panel-close'))) {
     return;
   }
   emit('close');
@@ -667,7 +673,7 @@ const requestTokenViewMode = async (targetMode: TokenizationViewMode): Promise<v
     return;
   }
 
-  if (rightTab.value !== 'grammar' && !(await timelineEditGuard.confirmLeave())) {
+  if (rightTab.value !== 'grammar' && !(await timelineEditGuard.confirmLeave('tab-switch'))) {
     return;
   }
 

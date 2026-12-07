@@ -187,7 +187,7 @@ test('composition root has a single ended handler and no list-only playback bypa
   assert.doesNotMatch(source, /const playSongFromList/);
   assert.doesNotMatch(orchestrator, /const playSongFromList/);
   assert.match(orchestrator, /playNext/);
-  assert.match(orchestrator, /playTrackQueueEntry\(target,\s*nextIndex\)/);
+  assert.match(orchestrator, /playTrackQueueEntry\(target,\s*nextIndex(?:,\s*playOptions)?\)/);
 });
 
 test('list and queue row clicks toggle the current playback target instead of restarting', async () => {

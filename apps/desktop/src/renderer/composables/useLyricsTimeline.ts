@@ -3,6 +3,7 @@ import type { ComponentPublicInstance } from 'vue';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
 import { centerRowInScroller, measureRowCenterDelta } from '../utils/centerRowInScroller.js';
 import { buildDisplayLyricLines } from '../utils/lyricLines.js';
+import { applyTemporaryOffsetToTime } from '../utils/temporaryLyricOffset.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { SongLine } from '../types/media.js';
 
@@ -13,26 +14,27 @@ interface UseLyricsTimelineOptions {
    */
   songLines: Readonly<Ref<SongLine[]>>;
   currentPlayTime: Ref<number>;
-  lyricClickOffset: Ref<number>;
+  temporaryLyricOffset: Ref<number>;
   lyricsContainer: Ref<HTMLDivElement | null>;
-  closeLyricsContextMenu: () => void;
-  isAdjustingLyricLayout: () => boolean;
 }
 
 export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   const lyricLineRefs = ref<Array<HTMLElement | null>>([]);
   const isLyricScrolling = ref(false);
+  const isOffsetPreviewTimelineVisible = ref(false);
   const scrollFocusLyricIndex = ref(-1);
   const lyricTopSpacerHeight = ref(52);
   const lyricBottomSpacerHeight = ref(90);
   const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   let hideLyricScrollTimelineTimer: number | null = null;
+  let hideOffsetPreviewTimelineTimer: number | null = null;
   let isAutoScrollingLyrics = false;
   let autoLyricScrollResetTimer: number | null = null;
   let manualLyricScrollIntentTimer: number | null = null;
   let hasManualLyricScrollIntent = false;
 
-  const getEffectiveLyricTime = (lineTime: number) => Math.max(0, lineTime + options.lyricClickOffset.value);
+  const getEffectiveLyricTime = (lineTime: number) =>
+    applyTemporaryOffsetToTime(lineTime, options.temporaryLyricOffset.value);
 
   // 展示行的构造口径与搜索侧的命中上下文窗口共用一份实现（ADR-0023）：
   // 同一批歌词在两处显示的文本必然一致，差异只来自各自的取行范围。
@@ -54,9 +56,18 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     return index;
   });
 
-  const isLyricTimelineVisible = computed(() => isLyricScrolling.value);
+  const isLyricTimelineVisible = computed(() => isLyricScrolling.value || isOffsetPreviewTimelineVisible.value);
 
   const timelineDisplayTime = computed(() => {
+    if (
+      !isLyricScrolling.value &&
+      isOffsetPreviewTimelineVisible.value &&
+      activeLyricIndex.value < 0 &&
+      displayedSongLines.value.length > 0
+    ) {
+      return getEffectiveLyricTime(displayedSongLines.value[0].time);
+    }
+
     const index =
       isLyricScrolling.value && scrollFocusLyricIndex.value >= 0 ? scrollFocusLyricIndex.value : activeLyricIndex.value;
 
@@ -118,6 +129,13 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     if (hideLyricScrollTimelineTimer !== null) {
       window.clearTimeout(hideLyricScrollTimelineTimer);
       hideLyricScrollTimelineTimer = null;
+    }
+  };
+
+  const clearHideOffsetPreviewTimer = () => {
+    if (hideOffsetPreviewTimelineTimer !== null) {
+      window.clearTimeout(hideOffsetPreviewTimelineTimer);
+      hideOffsetPreviewTimelineTimer = null;
     }
   };
 
@@ -451,17 +469,12 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
   );
 
   const onLyricsScroll = () => {
-    if (options.isAdjustingLyricLayout()) {
-      return;
-    }
-
     const fromManualIntent = hasManualLyricScrollIntent;
     if (isAutoScrollingLyrics && !fromManualIntent) {
       return;
     }
 
     if (fromManualIntent) {
-      options.closeLyricsContextMenu();
       hasManualLyricScrollIntent = false;
     }
 
@@ -484,6 +497,37 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     }
     // 走同一条有界重试：索引变化可能发生在行还没挂载时（面板刚打开那一拍里塞着约 1s 的长任务）。
     requestActiveLyricCenter();
+  });
+
+  // 调整临时时间偏移时立即解除手动滚动锁定并跟随滚动到偏移后的位置，
+  // 同时点亮右侧滚动时间提示，让用户直观感知偏移对齐效果。
+  watch(options.temporaryLyricOffset, () => {
+    clearHideLyricScrollTimer();
+    clearHideOffsetPreviewTimer();
+    isLyricScrolling.value = false;
+    hasManualLyricScrollIntent = false;
+    if (displayedSongLines.value.length > 0) {
+      isOffsetPreviewTimelineVisible.value = true;
+      hideOffsetPreviewTimelineTimer = window.setTimeout(() => {
+        isOffsetPreviewTimelineVisible.value = false;
+        hideOffsetPreviewTimelineTimer = null;
+      }, 850);
+    }
+    if (!isLyricsSurfaceMeasurable()) {
+      return;
+    }
+    const index = activeLyricIndex.value;
+    if (index >= 0) {
+      requestActiveLyricCenter('smooth');
+      return;
+    }
+    if (displayedSongLines.value.length > 0) {
+      cancelCenterAttempts();
+      recalculateLyricEdgeSpacers();
+      void nextTick().then(() => {
+        scrollLyricLineToCenter(0, 'smooth');
+      });
+    }
   });
 
   watch(
@@ -531,6 +575,7 @@ export function useLyricsTimeline(options: UseLyricsTimelineOptions) {
     }
     // 隐藏滚动提示的定时器由本模块拥有，卸载时自行收口（此前由 App.vue 代为清理）。
     clearHideLyricScrollTimer();
+    clearHideOffsetPreviewTimer();
     // 居中重试的定时器与歌词面观察者同样由本模块拥有。
     cancelCenterAttempts();
     lyricsSurfaceObserver?.disconnect();

@@ -725,18 +725,25 @@ const zhCN = {
       loading: '歌词加载中…',
       retryWithReason: '{error} · 点击重试',
       empty: '当前歌曲暂无歌词',
+      furiganaToggle: '注音',
       translationToggle: '译文',
       romajiToggle: '罗马音',
-      contextMenuAria: '歌词显示设置',
-      fontSize: '字体大小',
       reset: '重置',
-      decreaseFontAria: '减小歌词字体',
-      increaseFontAria: '增大歌词字体',
-      clickOffset: '点击偏移',
-      clickOffsetEarlierAria: '歌词点击提前 0.5 秒',
-      clickOffsetLaterAria: '歌词点击延后 0.5 秒',
-      clickOffsetSeconds: '{value} 秒',
-      showRuby: '显示注音'
+      offsetTrigger: '偏移',
+      offsetTriggerAria: '调整临时时间偏移',
+      temporaryOffsetTitle: '临时偏移',
+      temporaryOffsetInputAria: '临时偏移秒数',
+      temporaryOffsetStepMinusAria: '临时偏移减少 0.1 秒',
+      temporaryOffsetStepPlusAria: '临时偏移增加 0.1 秒',
+      temporaryOffsetSecondsUnit: '秒',
+      temporaryOffsetSeconds: '{value}s',
+      temporaryOffsetQuickDelta: '{sign}{value}s',
+      temporaryOffsetSave: '保存到歌词文件',
+      temporaryOffsetSaving: '保存中…',
+      temporaryOffsetSavedNotice: '已保存到歌词文件，索引更新中',
+      temporaryOffsetUndoneNotice: '已撤销保存，索引更新中',
+      temporaryOffsetReadonlyHint: '当前歌词来源为只读，仅本次播放生效',
+      temporaryOffsetInvalidInput: '请输入有效的秒数'
     },
     metadata: {
       displaySection: '显示',
@@ -809,7 +816,8 @@ const zhCN = {
       copyTagsHeader: '标签元信息：',
       copyTagLine: '{label}：{value}',
       copyNoTags: '暂无标签元信息',
-      copyLyricsHeader: '歌词正文：'
+      copyLyricsHeader: '歌词正文：',
+      temporaryOffsetBanner: '当前播放已临时偏移 {delta}（下方时间轴仍显示源文件原值）'
     },
     timeline: {
       globalOffset: '整体偏移',
@@ -851,7 +859,11 @@ const zhCN = {
         cancel: '取消',
         discard: '放弃修改',
         saving: '保存中…',
-        saveAndContinue: '保存并继续'
+        saveAndContinue: '保存并继续',
+        offsetTitle: '临时时间偏移尚未保存',
+        offsetDescription: '当前歌曲已调整临时时间偏移，离开前是否将其保存到歌词源文件？',
+        offsetDiscard: '放弃偏移',
+        offsetSaveAndContinue: '保存并继续'
       }
     },
     tokenization: {
@@ -859,6 +871,7 @@ const zhCN = {
       lineTab: '单行',
       paragraphTab: '段落',
       paragraphUnavailableTitle: '当前歌曲暂无段落解析',
+      furiganaToggle: '注音',
       translationToggle: '译文',
       romajiToggle: '罗马音',
       missingDictionary: '未安装{language}分词词典，分词 / 注音不可用；请到「设置 → 词典」下载。',

@@ -52,9 +52,23 @@
       </div>
 
       <div
-        v-if="canShowTranslationToggle || canShowRomajiToggle"
+        v-if="canShowFuriganaToggle || canShowTranslationToggle || canShowRomajiToggle"
         class="flex flex-wrap items-center justify-end gap-1.5"
       >
+        <button
+          v-if="canShowFuriganaToggle"
+          type="button"
+          :aria-pressed="furiganaEnabled"
+          class="cursor-pointer rounded-full border px-2.5 py-1 text-xs transition-colors duration-[var(--ok-motion-quick)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ok-brand)]"
+          :class="
+            furiganaEnabled
+              ? 'border-[var(--ok-chip-active-border)] bg-[var(--ok-chip-active-bg)] text-[var(--ok-text-primary)]'
+              : 'border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-[var(--ok-control-text)] hover:bg-[var(--ok-control-hover)]'
+          "
+          @click="toggleFurigana"
+        >
+          {{ t('lyrics.tokenization.furiganaToggle') }}
+        </button>
         <button
           v-if="canShowTranslationToggle"
           type="button"
@@ -231,7 +245,13 @@ import { shouldConvertSimplifiedContent } from '../i18n/index.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import type { TokenizationEmptyState } from '../types/ui.js';
 import { languageLabel, ttsDisconnectedHint, ttsStopLabel } from '../utils/displayLabels.js';
-import { hasParagraphRomaji, hasParagraphTranslation } from '../utils/lyricToggleAvailability.js';
+import {
+  hasLyricRomaji,
+  hasLyricRubyHtml,
+  hasLyricTranslation,
+  hasParagraphRomaji,
+  hasParagraphTranslation
+} from '../utils/lyricToggleAvailability.js';
 import { buildLinePlaybackKey, findDisplayLineIndex, getDisplayLineEndTime } from '../utils/lyricLines.js';
 import {
   buildParagraphTokenSegments,
@@ -270,6 +290,7 @@ interface Props {
   isParagraphLinesHidden?: boolean;
   isLineViewHidden?: boolean;
   requestViewMode: (mode: TokenizationViewMode) => void;
+  toggleFurigana: () => void;
   toggleParagraphTranslation: () => void;
   toggleParagraphRomaji: () => void;
   playParagraphLine: (lineId: string) => void;
@@ -359,15 +380,25 @@ const lineFlow = computed<Pick<
   };
 });
 
-const canShowLineTranslation = computed(() => Boolean(displayedLineTokens.value?.translationText));
-const canShowLineRomaji = computed(() =>
-  Boolean(lineFlow.value?.hasTokenRomaji || displayedLineTokens.value?.romajiText?.trim())
+const canShowLineTranslation = computed(
+  () => hasLyricTranslation(props.displayedSongLines) || Boolean(displayedLineTokens.value?.translationText?.trim())
+);
+const canShowLineRomaji = computed(
+  () =>
+    hasLyricRomaji(props.displayedSongLines) ||
+    Boolean(lineFlow.value?.hasTokenRomaji || displayedLineTokens.value?.romajiText?.trim())
 );
 const canShowTranslationToggle = computed(() =>
   isSingleViewActive.value ? canShowLineTranslation.value : canShowParagraphTranslation.value
 );
 const canShowRomajiToggle = computed(() =>
   isSingleViewActive.value ? canShowLineRomaji.value : canShowParagraphRomaji.value
+);
+const canShowFuriganaToggle = computed(
+  () =>
+    hasLyricRubyHtml(props.displayedSongLines) ||
+    Boolean(lineFlow.value?.hasKanjiReading) ||
+    props.paragraphLines.some((line) => line.hasKanjiReading)
 );
 
 const openSingleTokenPopup = (token: TokenDetail, tokenKey: string, event: MouseEvent): void => {

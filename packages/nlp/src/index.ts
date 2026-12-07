@@ -512,6 +512,7 @@ export type { KoreanRawToken } from './korean-morphology.js';
 // Romaji / Furigana helpers (extracted from main-dev.ts)
 export {
   toHiragana,
+  buildJapaneseTokenRomaji,
   buildPerTokenRomajiText,
   buildKoreanPerTokenRomajiText,
   romanizeKorean,

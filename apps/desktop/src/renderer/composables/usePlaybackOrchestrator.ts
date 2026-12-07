@@ -10,12 +10,14 @@ import {
   shouldAutoAdvanceTrackQueue,
   unplayableTrackMessage
 } from '../utils/playbackQueue.js';
+import { applyTemporaryOffsetToSegment } from '../utils/temporaryLyricOffset.js';
 import type { useAudioPlayer } from './useAudioPlayer.js';
 import type { usePlaybackPanels } from './usePlaybackPanels.js';
 import type { usePlaybackQueue } from './usePlaybackQueue.js';
 import type { useSearch } from './useSearch.js';
 import type { useSearchHitContext } from './useSearchHitContext.js';
 import type { useShadowReading } from './useShadowReading.js';
+import { useTimelineEditGuard } from './useTimelineEditGuard.js';
 import type { useVideoPlayer } from './useVideoPlayer.js';
 
 export interface UsePlaybackOrchestratorOptions {
@@ -28,6 +30,8 @@ export interface UsePlaybackOrchestratorOptions {
   hitContext: ReturnType<typeof useSearchHitContext>;
   currentMediaIsVideo: ComputedRef<boolean>;
   currentMediaSongId: ComputedRef<string>;
+  getTemporaryLyricOffset?: () => number;
+  onBeforeSwitchToVideo?: () => void;
   setError: (message: string) => void;
 }
 
@@ -37,18 +41,19 @@ export interface UsePlaybackOrchestratorOptions {
 export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions) {
   const { audio, video, shadow, queue, panels, search, hitContext, currentMediaIsVideo, currentMediaSongId, setError } =
     options;
+  const timelineEditGuard = useTimelineEditGuard();
 
-  const playResult = async (hit: SearchHitItem) => {
-    await audio.playResult(hit);
+  const playResult = async (hit: SearchHitItem, playOptions?: { isAutoAdvance?: boolean }) => {
+    await audio.playResult(hit, playOptions);
   };
 
-  const playSongById = async (songId: string) => {
-    await playResult({ songId, time: 0, rawText: '', mediaKind: 'audio', tokens: [] });
+  const playSongById = async (songId: string, playOptions?: { isAutoAdvance?: boolean }) => {
+    await playResult({ songId, time: 0, rawText: '', mediaKind: 'audio', tokens: [] }, playOptions);
   };
 
-  const playTrackById = async (songId: string, index: number) => {
+  const playTrackById = async (songId: string, index: number, playOptions?: { isAutoAdvance?: boolean }) => {
     queue.setPlaybackTargetTrackIndex(index);
-    await playSongById(songId);
+    await playSongById(songId, playOptions);
   };
 
   /** 播放/暂停按钮与当前行点击共用的唯一出口（视频时调 `toggleVideo`）。 */
@@ -61,7 +66,11 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
   }
 
   /** 曲目队列条目（含不可取源条目）的唯一播放入口。 */
-  const playTrackQueueEntry = async (entry: TrackQueueEntry, index: number) => {
+  const playTrackQueueEntry = async (
+    entry: TrackQueueEntry,
+    index: number,
+    playOptions?: { isAutoAdvance?: boolean }
+  ) => {
     if (!entry.playable) {
       setError(unplayableTrackMessage(entry));
       return;
@@ -77,7 +86,7 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
       toggleCurrentMedia();
       return;
     }
-    await playTrackById(entry.songId, index);
+    await playTrackById(entry.songId, index, playOptions);
   };
 
   /**
@@ -118,11 +127,17 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
   /**
    * 入队播放某个队列条目的**唯一分派点**（design §3.2）。
    */
-  const playQueueEntry = async (hit: SearchHitItem) => {
+  const playQueueEntry = async (hit: SearchHitItem, playOptions?: { isAutoAdvance?: boolean }) => {
     if (hit.mediaKind !== 'video') {
-      await playResult(hit);
+      await playResult(hit, playOptions);
       return;
     }
+
+    const leaveReason = playOptions?.isAutoAdvance ? 'auto-song-switch' : 'manual-song-switch';
+    if (!(await timelineEditGuard.confirmLeave(leaveReason))) {
+      return;
+    }
+    options.onBeforeSwitchToVideo?.();
 
     queue.setCursorToHit(hit);
     const openedHere = !panels.isNowPlayingOpen.value;
@@ -136,7 +151,7 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
     }
   };
 
-  const playNext = async () => {
+  const playNext = async (playOptions?: { isAutoAdvance?: boolean }) => {
     if (!queue.canPlayNext.value) {
       return;
     }
@@ -167,10 +182,10 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
       return;
     }
     if (target.mode === 'tracks') {
-      await playTrackQueueEntry(target, nextIndex);
+      await playTrackQueueEntry(target, nextIndex, playOptions);
       return;
     }
-    await playQueueEntry(target);
+    await playQueueEntry(target, playOptions);
   };
 
   const playPrevious = async () => {
@@ -213,11 +228,17 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
     ) {
       return;
     }
-    await playNext();
+    await playNext({ isAutoAdvance: true });
   };
 
   /** 搜索结果卡片上的 ▶：装载该次搜索的播放队列 → 游标落到该歌首条命中 → 从 0 秒播放整曲。 */
   const playSongFromSearchResults = async (songId: string, mediaKind: MediaKind = 'audio') => {
+    if (mediaKind === 'video') {
+      if (!(await timelineEditGuard.confirmLeave('manual-song-switch'))) {
+        return;
+      }
+      options.onBeforeSwitchToVideo?.();
+    }
     queue.replaceFromResults(
       search.results.value,
       searchQueueSource(search.queryMeta.value?.word ?? search.searchQuery.value, search.mediaFilter.value),
@@ -243,6 +264,10 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
       return;
     }
     if (entry.mediaKind === 'video') {
+      if (!(await timelineEditGuard.confirmLeave('manual-song-switch'))) {
+        return;
+      }
+      options.onBeforeSwitchToVideo?.();
       queue.setCursorToHit(entry);
       await video.playVideoLine(songId, 0);
       return;
@@ -324,18 +349,34 @@ export function usePlaybackOrchestrator(options: UsePlaybackOrchestratorOptions)
     audio.onSeek(event);
   };
 
-  // 歌词面板侧的单句播放目标恒为「当前播放歌曲」（ADR-0023）。
-  const playSingleLine = (startSec: number, endSec: number | null, key: string) =>
-    shadow.playSingleLine(startSec, endSec, key, audio.playingSongId.value);
+  // 歌词面板侧的单句播放目标恒为「当前播放歌曲」（ADR-0023），且按临时时间偏移对齐实际音频（ADR-0087）。
+  const getCurrentOffset = () => options.getTemporaryLyricOffset?.() ?? 0;
 
-  const loopSingleLine = (startSec: number, endSec: number | null, key: string) =>
-    shadow.loopSingleLine(startSec, endSec, key, audio.playingSongId.value);
+  const playSingleLine = (startSec: number, endSec: number | null, key: string) => {
+    const shifted = applyTemporaryOffsetToSegment(startSec, endSec, getCurrentOffset());
+    shadow.playSingleLine(shifted.start, shifted.end, key, audio.playingSongId.value);
+  };
 
-  const playMultipleSegments = (segments: { start: number; end: number | null }[], key: string) =>
-    shadow.playMultipleSegments(segments, key, audio.playingSongId.value);
+  const loopSingleLine = (startSec: number, endSec: number | null, key: string) => {
+    const shifted = applyTemporaryOffsetToSegment(startSec, endSec, getCurrentOffset());
+    shadow.loopSingleLine(shifted.start, shifted.end, key, audio.playingSongId.value);
+  };
 
-  const loopMultipleSegments = (segments: { start: number; end: number | null }[], key: string) =>
-    shadow.loopMultipleSegments(segments, key, audio.playingSongId.value);
+  const playMultipleSegments = (segments: { start: number; end: number | null }[], key: string) => {
+    const currentOffset = getCurrentOffset();
+    const shiftedSegments = segments.map((segment) =>
+      applyTemporaryOffsetToSegment(segment.start, segment.end, currentOffset)
+    );
+    shadow.playMultipleSegments(shiftedSegments, key, audio.playingSongId.value);
+  };
+
+  const loopMultipleSegments = (segments: { start: number; end: number | null }[], key: string) => {
+    const currentOffset = getCurrentOffset();
+    const shiftedSegments = segments.map((segment) =>
+      applyTemporaryOffsetToSegment(segment.start, segment.end, currentOffset)
+    );
+    shadow.loopMultipleSegments(shiftedSegments, key, audio.playingSongId.value);
+  };
 
   return {
     playResult,

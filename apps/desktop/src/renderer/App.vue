@@ -157,10 +157,12 @@
       :show-metadata-romaji="showMetadataRomaji"
       :show-metadata-timeline="showMetadataTimeline"
       :show-metadata-tokens="showMetadataTokens"
-      :is-lyrics-context-menu-visible="isLyricsContextMenuVisible"
-      :lyrics-context-menu-position="lyricsContextMenuPosition"
-      :lyric-font-size="lyricFontSize"
-      :lyric-click-offset-display="lyricClickOffsetDisplay"
+      :temporary-lyric-offset="temporaryLyricOffset"
+      :can-save-temporary-offset="canSaveTemporaryOffset"
+      :is-saving-temporary-offset="isSavingTemporaryOffset"
+      :temporary-offset-save-error="temporaryOffsetSaveError"
+      :temporary-offset-save-notice="temporaryOffsetSaveNotice"
+      :can-undo-temporary-offset-save="canUndoTemporaryOffsetSave"
       :line-tokens="lineTokens"
       :is-loading-tokens="isLoadingTokens"
       :tokens-error="tokensError"
@@ -174,22 +176,21 @@
       :is-shadow-playing="isShadowPlaying"
       :shadow-active-key="shadowActiveKey"
       :shadow-pending-key="shadowPendingKey"
-      :shadow-playback-time="shadowPlaybackTime"
+      :shadow-playback-time="grammarShadowPlaybackTime"
       :tokenization-pinned-line-time="tokenizationPinnedLineTime"
       :shadow-is-looping="shadowIsLooping"
       :format-time="formatTime"
       :set-lyrics-container-ref="setLyricsContainerRef"
-      :set-lyrics-context-menu-ref="setLyricsContextMenuRef"
       :set-lyric-line-ref="setLyricLineRef"
       :on-lyrics-scroll="onLyricsScroll"
       :on-lyrics-wheel="onLyricsWheel"
       :on-lyrics-pointer-down="onLyricsPointerDown"
       :on-lyrics-touch-start="onLyricsTouchStart"
-      :open-lyrics-context-menu="openLyricsContextMenu"
       :on-lyric-line-click="seekToLyricTime"
       :get-lyric-line-style="getLyricLineStyle"
       :toggle-lyric-translation="toggleLyricTranslation"
       :toggle-lyric-romaji="toggleLyricRomaji"
+      :toggle-furigana="toggleFurigana"
       :toggle-paragraph-token-translation="toggleParagraphTokenTranslation"
       :toggle-paragraph-token-romaji="toggleParagraphTokenRomaji"
       :toggle-metadata-translation="toggleMetadataTranslation"
@@ -201,12 +202,13 @@
       :play-multiple-segments="playMultipleSegments"
       :loop-multiple-segments="loopMultipleSegments"
       :stop-shadow-reading="stopShadowReading"
-      :decrease-lyric-font-size="decreaseLyricFontSize"
-      :increase-lyric-font-size="increaseLyricFontSize"
-      :reset-lyric-font-size="resetLyricFontSize"
-      :adjust-lyric-click-offset="adjustLyricClickOffset"
-      :reset-lyric-click-offset="resetLyricClickOffset"
-      :toggle-furigana-from-context-menu="toggleFuriganaFromContextMenu"
+      :adjust-temporary-lyric-offset="adjustTemporaryLyricOffset"
+      :set-temporary-lyric-offset="setTemporaryLyricOffset"
+      :reset-temporary-lyric-offset="resetTemporaryLyricOffset"
+      :save-temporary-lyric-offset="saveTemporaryLyricOffset"
+      :undo-temporary-offset-save="undoTemporaryOffsetSave"
+      :clear-temporary-offset-feedback="clearTemporaryOffsetFeedback"
+      :consume-temporary-lyric-offset-for-edit="consumeTemporaryLyricOffsetForEdit"
       :open-word-popup="openWordPopup"
       :close-word-popup="closeWordPopup"
       :on-word-popup-open="beginWordPopup"
@@ -236,48 +238,69 @@
       @submit="handleAnkiSubmit"
     />
 
-    <div
-      v-if="timelineEditPromptOpen"
-      class="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="timeline-edit-guard-title"
-    >
+    <Teleport to="body">
       <div
-        class="w-full max-w-md rounded-[14px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-5 shadow-2xl"
+        v-if="timelineEditPromptOpen"
+        :data-theme="themeMode"
+        class="fixed inset-0 z-[80] grid place-items-center bg-black/45 p-4"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="timeline-edit-guard-title"
       >
-        <h2 id="timeline-edit-guard-title" class="text-base font-semibold text-[var(--ok-text-primary)]">
-          {{ t('lyrics.timeline.guard.title') }}
-        </h2>
-        <p class="mt-2 text-sm leading-6 text-[var(--ok-text-secondary)]">
-          {{ t('lyrics.timeline.guard.description') }}
-        </p>
-        <p v-if="timelineEditSaveError" class="mt-2 text-sm text-[var(--ok-danger)]" role="alert">
-          {{ timelineEditSaveError }}
-        </p>
-        <div class="mt-5 flex justify-end gap-2">
-          <button
-            class="cursor-pointer rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-            @click="timelineEditGuard.cancel"
-          >
-            {{ t('lyrics.timeline.guard.cancel') }}
-          </button>
-          <button
-            class="cursor-pointer rounded-lg border border-[var(--ok-danger)] bg-transparent px-3 py-2 text-sm text-[var(--ok-danger)] transition hover:bg-[var(--ok-surface-3)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-            @click="timelineEditGuard.discard"
-          >
-            {{ t('lyrics.timeline.guard.discard') }}
-          </button>
-          <button
-            class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
-            :disabled="timelineEditSaving"
-            @click="timelineEditGuard.saveAndContinue"
-          >
-            {{ timelineEditSaving ? t('lyrics.timeline.guard.saving') : t('lyrics.timeline.guard.saveAndContinue') }}
-          </button>
+        <div
+          class="w-full max-w-md rounded-[14px] border border-[var(--ok-border-strong)] bg-[var(--ok-surface-1)] p-5 shadow-2xl"
+        >
+          <h2 id="timeline-edit-guard-title" class="text-base font-semibold text-[var(--ok-text-primary)]">
+            {{
+              timelineEditPromptKind === 'temporary-offset'
+                ? t('lyrics.timeline.guard.offsetTitle')
+                : t('lyrics.timeline.guard.title')
+            }}
+          </h2>
+          <p class="mt-2 text-sm leading-6 text-[var(--ok-text-secondary)]">
+            {{
+              timelineEditPromptKind === 'temporary-offset'
+                ? t('lyrics.timeline.guard.offsetDescription')
+                : t('lyrics.timeline.guard.description')
+            }}
+          </p>
+          <p v-if="timelineEditSaveError" class="mt-2 text-sm text-[var(--ok-danger)]" role="alert">
+            {{ timelineEditSaveError }}
+          </p>
+          <div class="mt-5 flex justify-end gap-2">
+            <button
+              class="cursor-pointer rounded-lg border border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-sm text-[var(--ok-control-text)] transition hover:bg-[var(--ok-control-hover)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+              @click="timelineEditGuard.cancel"
+            >
+              {{ t('lyrics.timeline.guard.cancel') }}
+            </button>
+            <button
+              class="cursor-pointer rounded-lg border border-[var(--ok-danger)] bg-transparent px-3 py-2 text-sm text-[var(--ok-danger)] transition hover:bg-[var(--ok-surface-3)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+              @click="timelineEditGuard.discard"
+            >
+              {{
+                timelineEditPromptKind === 'temporary-offset'
+                  ? t('lyrics.timeline.guard.offsetDiscard')
+                  : t('lyrics.timeline.guard.discard')
+              }}
+            </button>
+            <button
+              class="cursor-pointer rounded-lg bg-[var(--ok-brand)] px-3 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition hover:bg-[var(--ok-brand-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--ok-brand)]"
+              :disabled="timelineEditSaving"
+              @click="timelineEditGuard.saveAndContinue"
+            >
+              {{
+                timelineEditSaving
+                  ? t('lyrics.timeline.guard.saving')
+                  : timelineEditPromptKind === 'temporary-offset'
+                    ? t('lyrics.timeline.guard.offsetSaveAndContinue')
+                    : t('lyrics.timeline.guard.saveAndContinue')
+              }}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Teleport>
   </div>
 </template>
 
@@ -334,6 +357,7 @@ import { useRemotePlaylists } from './composables/useRemotePlaylists.js';
 import { useLibraryFolders } from './composables/useLibraryFolders.js';
 import { useLyricsDisplay } from './composables/useLyricsDisplay.js';
 import { useLyricsMetadata, type LyricsFileMetadata } from './composables/useLyricsMetadata.js';
+import { useCorpusRevision } from './composables/useLibraryRevision.js';
 import { useTimelineEditGuard } from './composables/useTimelineEditGuard.js';
 import { useLyricsTimeline } from './composables/useLyricsTimeline.js';
 import { useNowPlaying } from './composables/useNowPlaying.js';
@@ -370,8 +394,13 @@ import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb } from './utils/volumeTrim.js';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
 import { SEARCH_PAGE_DEFAULT_HITS } from '@shared/types/search.js';
+import {
+  applyTemporaryOffsetToDisplayLines,
+  applyTemporaryOffsetToSegmentMarkers,
+  validateTemporaryOffsetSave
+} from './utils/temporaryLyricOffset.js';
 import { hasTranslation, t, translateErrorCode } from './i18n/index.js';
-import { apiClient } from './utils/apiClient.js';
+import { ApiError, apiClient, apiErrorMessage } from './utils/apiClient.js';
 
 // 提示错误：搜索/播放/设置三条链路共用的界面提示位（SearchView 展示）。
 const error = ref('');
@@ -482,7 +511,7 @@ onlinePlaylistEntry.setManualImporter({
 });
 // 歌词显示状态（字号、偏移、右键菜单、翻译/罗马音开关）
 const lyricsContainer = ref<HTMLDivElement | null>(null);
-const lyrics = useLyricsDisplay({ lyricsContainer });
+const lyrics = useLyricsDisplay();
 
 // 音量补偿（ADR-0040）：设备级**校准**平面（三路 dB 系数、持久化），与底栏主控（会话级、刻意不持久化）分开持有。
 // ⚠️ 必须在 `useAudioPlayer` **之前**创建：歌曲路的合成落在 owner 内部（派生值需要主控本身），
@@ -501,7 +530,8 @@ const audio = useAudioPlayer({
   clearPlaybackTargetTrackIndex: queue.clearPlaybackTargetTrackIndex,
   getEffectiveLyricTime: (lineTime) => lyricsTimeline.getEffectiveLyricTime(lineTime),
   onBeforeSwitchSong: () => {
-    lyrics.lyricClickOffset.value = 0;
+    lyrics.resetTemporaryLyricOffset();
+    clearTemporaryOffsetFeedback();
   },
   // 全局播放器的"开始播放"一律先打断影子播放与视频播放器，保证同一时刻只有一路在响
   // （ADR-0026 的矩阵：主 `<audio>` / 影子 / 视频 三路）。
@@ -536,12 +566,8 @@ const retrySongLines = () => {
 const lyricsTimeline = useLyricsTimeline({
   songLines: playbackSongLines,
   currentPlayTime: audio.currentPlayTime,
-  lyricClickOffset: lyrics.lyricClickOffset,
-  lyricsContainer,
-  closeLyricsContextMenu: () => {
-    lyrics.closeLyricsContextMenu();
-  },
-  isAdjustingLyricLayout: lyrics.isAdjustingLyricLayout
+  temporaryLyricOffset: lyrics.temporaryLyricOffset,
+  lyricsContainer
 });
 
 // 歌词元信息的按 songId 键共享缓存（ADR-0023）：播放上下文跟随当前播放歌曲自动加载，
@@ -551,7 +577,9 @@ const lyricsMetadata = computed(() => lyricsMetadataStore.getLyricsMetadata(audi
 const isLyricsMetadataLoading = computed(() => lyricsMetadataStore.isLoadingLyricsMetadata(audio.playingSongId.value));
 const lyricsMetadataError = computed(() => lyricsMetadataStore.getLyricsMetadataError(audio.playingSongId.value));
 const timelineEditGuard = useTimelineEditGuard();
+const corpusRevision = useCorpusRevision();
 const {
+  promptKind: timelineEditPromptKind,
   promptOpen: timelineEditPromptOpen,
   isSaving: timelineEditSaving,
   saveError: timelineEditSaveError
@@ -709,6 +737,137 @@ watch(currentMediaSongId, (songId) => {
   }
 });
 
+const isSavingTemporaryOffset = ref(false);
+const temporaryOffsetSaveError = ref('');
+const temporaryOffsetSaveNotice = ref('');
+
+const clearTemporaryOffsetFeedback = (): void => {
+  temporaryOffsetSaveError.value = '';
+  temporaryOffsetSaveNotice.value = '';
+};
+
+const canSaveTemporaryOffset = computed(() => {
+  if (currentMediaIsVideo.value) {
+    return false;
+  }
+  const metadata = lyricsMetadata.value;
+  return (
+    metadata?.editable === true &&
+    typeof metadata.sourceFingerprint === 'string' &&
+    metadata.entries.some((entry) => (entry.editGroup?.length ?? 0) > 0)
+  );
+});
+
+const canUndoTemporaryOffsetSave = computed(() => {
+  const songId = audio.playingSongId.value;
+  return (
+    !currentMediaIsVideo.value &&
+    canSaveTemporaryOffset.value &&
+    Boolean(songId) &&
+    timelineEditGuard.undoAvailableSongId.value === songId
+  );
+});
+
+const saveTemporaryLyricOffset = async (): Promise<boolean> => {
+  if (isSavingTemporaryOffset.value) {
+    return false;
+  }
+  const metadata = lyricsMetadata.value;
+  const validation = validateTemporaryOffsetSave(metadata, lyrics.temporaryLyricOffset.value);
+  if (!validation.ok) {
+    if (validation.reason === 'zero') {
+      return true;
+    }
+    const message =
+      validation.reason === 'min-limit'
+        ? t('lyrics.timeline.errorMinLimit', { seconds: validation.minLimitSeconds ?? '0.000' })
+        : validation.reason === 'max-limit'
+          ? t('lyrics.timeline.errorMaxLimit')
+          : t('lyrics.timeline.errorNoSourceFile');
+    temporaryOffsetSaveError.value = message;
+    timelineEditGuard.saveError.value = message;
+    return false;
+  }
+  if (!metadata?.sourceFingerprint || !metadata.songId) {
+    return false;
+  }
+
+  isSavingTemporaryOffset.value = true;
+  temporaryOffsetSaveError.value = '';
+  temporaryOffsetSaveNotice.value = '';
+  try {
+    const result = await apiClient.editLyricsTimeline({
+      songId: metadata.songId,
+      sourceFingerprint: metadata.sourceFingerprint,
+      globalDeltaMs: validation.globalDeltaMs
+    });
+    timelineEditGuard.undoAvailableSongId.value = result.undoAvailable ? result.songId : '';
+    songLineStore.shiftCachedSongLines(result.songId, validation.globalDeltaMs / 1000);
+    lyrics.resetTemporaryLyricOffset();
+    onLyricsTimelineSaved(result.metadata);
+    temporaryOffsetSaveNotice.value = t('lyrics.display.temporaryOffsetSavedNotice');
+    return true;
+  } catch (saveErr) {
+    const message = apiErrorMessage(saveErr, t('lyrics.timeline.saveFailedFallback'));
+    temporaryOffsetSaveError.value = message;
+    timelineEditGuard.saveError.value = message;
+    return false;
+  } finally {
+    isSavingTemporaryOffset.value = false;
+  }
+};
+
+const undoTemporaryOffsetSave = async (): Promise<void> => {
+  const songId = lyricsMetadata.value?.songId;
+  if (!songId || isSavingTemporaryOffset.value) {
+    return;
+  }
+  isSavingTemporaryOffset.value = true;
+  temporaryOffsetSaveError.value = '';
+  try {
+    const result = await apiClient.undoLyricsTimeline(songId);
+    timelineEditGuard.undoAvailableSongId.value = '';
+    onLyricsTimelineSaved(result.metadata);
+    temporaryOffsetSaveNotice.value = t('lyrics.display.temporaryOffsetUndoneNotice');
+  } catch (undoErr) {
+    if (undoErr instanceof ApiError && undoErr.status === 409) {
+      timelineEditGuard.undoAvailableSongId.value = '';
+    }
+    temporaryOffsetSaveError.value = apiErrorMessage(undoErr, t('lyrics.timeline.undoFailedFallback'));
+  } finally {
+    isSavingTemporaryOffset.value = false;
+  }
+};
+
+const consumeTemporaryLyricOffsetForEdit = (): number => {
+  const offsetMs = Math.round(lyrics.temporaryLyricOffset.value * 1000);
+  if (offsetMs !== 0) {
+    lyrics.resetTemporaryLyricOffset();
+    clearTemporaryOffsetFeedback();
+  }
+  return offsetMs;
+};
+
+watch([canSaveTemporaryOffset, lyrics.temporaryLyricOffset], ([canSave, offsetSec]) => {
+  timelineEditGuard.setTemporaryOffsetGuard(
+    canSave && offsetSec !== 0
+      ? {
+          save: saveTemporaryLyricOffset,
+          discard: () => {
+            lyrics.resetTemporaryLyricOffset();
+            clearTemporaryOffsetFeedback();
+          }
+        }
+      : null
+  );
+});
+
+watch(corpusRevision, () => {
+  if (temporaryOffsetSaveNotice.value) {
+    temporaryOffsetSaveNotice.value = '';
+  }
+});
+
 /**
  * 语法 sidecar 只跟随本地音频条目；视频不发起请求（reader 自己也会拒绝，但入口
  * 在 renderer 提前收窄，避免一次无意义的文件 I/O）。缓存按 songId + 曲库版本归属。
@@ -777,13 +936,20 @@ const currentMediaSongLinesLoading = computed(() =>
     ? songLineStore.isLoadingSongLines(video.currentVideoSongId.value ?? '')
     : isSongLinesLoading.value
 );
-/** 底栏播放进度条只预读当前媒体的原文，不跟随面板开关或附加文本偏好。 */
-const progressPreviewLines = computed(() => currentMediaDisplayLines.value);
-/** 底栏播放进度条分段坐标：仅本地音频且具备 ready 段落解析时有值。 */
+/** 底栏播放进度条只预读当前媒体的原文，音频存在临时偏移时同步平移预览时间。 */
+const progressPreviewLines = computed(() =>
+  currentMediaIsVideo.value
+    ? currentMediaDisplayLines.value
+    : applyTemporaryOffsetToDisplayLines(currentMediaDisplayLines.value, lyrics.temporaryLyricOffset.value)
+);
+/** 底栏播放进度条分段坐标：仅本地音频且具备 ready 段落解析时有值，存在临时偏移时同步平移。 */
 const progressSegmentMarkers = computed(() =>
   currentMediaIsVideo.value
     ? []
-    : buildProgressSegmentMarkers(grammarSidecarResult.value, lyricsTimeline.displayedSongLines.value)
+    : applyTemporaryOffsetToSegmentMarkers(
+        buildProgressSegmentMarkers(grammarSidecarResult.value, lyricsTimeline.displayedSongLines.value),
+        lyrics.temporaryLyricOffset.value
+      )
 );
 const currentMediaActiveLineIndex = computed(() =>
   currentMediaIsVideo.value ? videoActiveLineIndex.value : lyricsTimeline.activeLyricIndex.value
@@ -798,7 +964,8 @@ const tokenizationSync = useTokenizationSync({
   displayedSongLines: currentMediaDisplayLines,
   shadowPlaybackTime: shadow.shadowPlaybackTime,
   shadowRequestedSegmentStart: shadow.shadowRequestedSegmentStart,
-  shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart
+  shadowCurrentSegmentStart: shadow.shadowCurrentSegmentStart,
+  temporaryLyricOffset: lyrics.temporaryLyricOffset
 });
 const tokenizationEmptyState = computed(() =>
   resolveTokenizationEmptyState({
@@ -960,10 +1127,6 @@ const prefs = useUiPreferences({
   showMetadataTranslation: lyrics.showMetadataTranslation,
   showMetadataRomaji: lyrics.showMetadataRomaji,
   showMetadataTimeline: lyrics.showMetadataTimeline,
-  lyricFontSize: lyrics.lyricFontSize,
-  lyricClickOffset: lyrics.lyricClickOffset,
-  normalizeLyricFontSize: lyrics.normalizeLyricFontSize,
-  normalizeLyricClickOffset: lyrics.normalizeLyricClickOffset,
   songVolumeTrimDb: volumeTrim.songVolumeTrimDb,
   videoVolumeTrimDb: volumeTrim.videoVolumeTrimDb,
   ttsVolumeTrimDb: volumeTrim.ttsVolumeTrimDb,
@@ -1021,6 +1184,11 @@ const playbackOrchestrator = usePlaybackOrchestrator({
   hitContext,
   currentMediaIsVideo,
   currentMediaSongId,
+  getTemporaryLyricOffset: () => lyrics.temporaryLyricOffset.value,
+  onBeforeSwitchToVideo: () => {
+    lyrics.resetTemporaryLyricOffset();
+    clearTemporaryOffsetFeedback();
+  },
   setError: (message) => {
     error.value = message;
   }
@@ -1066,10 +1234,6 @@ const toggleSidebar = () => {
 // 模板 ref 适配：子组件把元素或组件实例回传过来，这里收敛为具体 DOM 类型
 const setLyricsContainerRef = (element: Element | ComponentPublicInstance | null) => {
   lyricsContainer.value = element instanceof HTMLDivElement ? element : null;
-};
-
-const setLyricsContextMenuRef = (element: Element | ComponentPublicInstance | null) => {
-  lyrics.lyricsContextMenuRef.value = element instanceof HTMLElement ? element : null;
 };
 
 // ── 3. Anki 提交反馈（弹窗内部状态 + 提交结果）────────────────────────────────
@@ -1191,26 +1355,20 @@ const {
   showMetadataRomaji,
   showMetadataTimeline,
   showMetadataTokens,
-  lyricFontSize,
-  lyricClickOffsetDisplay,
-  isLyricsContextMenuVisible,
-  lyricsContextMenuPosition,
-  openLyricsContextMenu,
+  temporaryLyricOffset,
   getLyricLineStyle,
   toggleLyricTranslation,
   toggleLyricRomaji,
+  toggleFurigana,
   toggleParagraphTokenTranslation,
   toggleParagraphTokenRomaji,
   toggleMetadataTranslation,
   toggleMetadataRomaji,
   toggleMetadataTimeline,
   toggleMetadataTokens,
-  decreaseLyricFontSize,
-  increaseLyricFontSize,
-  resetLyricFontSize,
-  adjustLyricClickOffset,
-  resetLyricClickOffset,
-  toggleFuriganaFromContextMenu
+  adjustTemporaryLyricOffset,
+  setTemporaryLyricOffset,
+  resetTemporaryLyricOffset
 } = lyrics;
 const {
   isLyricTimelineVisible,
@@ -1241,6 +1399,14 @@ const {
 } = tokenization;
 const { isShadowPlaying, shadowActiveKey, shadowPendingKey, shadowPlaybackTime, shadowIsLooping, stopShadowReading } =
   shadow;
+const grammarShadowPlaybackTime = computed(() => {
+  const time = shadowPlaybackTime.value;
+  if (time === null || currentMediaIsVideo.value) {
+    return time;
+  }
+  const offset = temporaryLyricOffset.value;
+  return offset === 0 ? time : Math.max(0, time - offset);
+});
 const { isRebuilding, isIndexing, rebuildStatus, indexStatus, ankiConnectUrl, ankiDeckName, ankiNoteType } = settings;
 const { songVolume } = audio;
 
@@ -1530,5 +1696,24 @@ html[data-theme='light'] {
   font-size: 0.45em;
   color: var(--ok-token-reading);
   user-select: none;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--ok-motion-base) var(--ok-ease),
+    transform var(--ok-motion-base) var(--ok-ease),
+    font-size var(--ok-motion-base) var(--ok-ease);
+}
+
+.furigana-line.is-furigana-hidden rt {
+  opacity: 0;
+  transform: translateY(0.35em);
+  font-size: 0;
+  pointer-events: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .furigana-line rt {
+    transition: none;
+  }
 }
 </style>

@@ -5,7 +5,7 @@
  * `handlers/queryHandlers.ts` 与 `services/searchRuntime.ts` **各写一份**
  * （审计 A-05），IPC 通道删除后只保留一处 —— 否则下一次改口径仍会分叉。
  */
-import { romanizeKorean, toRomajiFromKana } from '@okashi/nlp';
+import { buildJapaneseTokenRomaji, romanizeKorean } from '@okashi/nlp';
 import {
   WORD_STATS_EN_INITIALS,
   WORD_STATS_JA_INITIALS,
@@ -86,8 +86,8 @@ export function toWordStatsApiResponse(result: WordStatsResult): WordStatsApiRes
     word: entry.word,
     reading: entry.reading,
     romaji:
-      entry.lang === 'ja' && entry.reading
-        ? toRomajiFromKana(entry.reading)
+      entry.lang === 'ja'
+        ? (buildJapaneseTokenRomaji({ surface: entry.word, reading: entry.reading }) ?? '')
         : entry.lang === 'ko'
           ? (romanizeKorean(entry.word) ?? '')
           : '',

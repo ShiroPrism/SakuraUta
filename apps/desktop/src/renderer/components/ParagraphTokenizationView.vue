@@ -330,7 +330,7 @@ function onSpeakLine(line: ParagraphTokenLine): void {
 }
 
 watch(
-  [() => props.lines, () => props.showTranslation, () => props.furiganaEnabled],
+  [() => props.lines, () => props.showTranslation],
   () => {
     void nextTick(() => {
       syncObservedRows();
@@ -341,7 +341,7 @@ watch(
 );
 
 watch(
-  () => props.showRomaji,
+  [() => props.showRomaji, () => props.furiganaEnabled],
   () => {
     suppressLayoutCenterUntil = Date.now() + ROMAJI_LAYOUT_HOLD_MS;
     clearLayoutCenterTimer();

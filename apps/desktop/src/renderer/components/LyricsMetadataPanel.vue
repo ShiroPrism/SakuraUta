@@ -150,6 +150,17 @@
       />
 
       <div
+        v-if="!isTimelineEditMode && temporaryLyricOffset !== 0"
+        class="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--ok-brand-text)]"
+      >
+        <span>{{
+          t('lyrics.metadata.temporaryOffsetBanner', {
+            delta: `${formatTemporaryLyricOffsetSeconds(temporaryLyricOffset)}s`
+          })
+        }}</span>
+      </div>
+
+      <div
         v-if="timelineNotice || canUndoTimelineSave"
         class="mt-2 flex flex-wrap items-center gap-2 text-xs text-[var(--ok-text-secondary)]"
       >
@@ -713,6 +724,7 @@ import { useScrollRestore } from '../composables/useScrollRestore.js';
 import { useWordDetailPopup } from '../composables/useWordDetailPopup.js';
 import { hasTranslation } from '../i18n/index.js';
 import { hasLyricRomaji, hasLyricTranslation } from '../utils/lyricToggleAvailability.js';
+import { formatTemporaryLyricOffsetSeconds } from '../utils/temporaryLyricOffset.js';
 import { platformLabel, ttsStopLabel } from '../utils/displayLabels.js';
 import { centerRowInScroller, type CenterRowMode } from '../utils/centerRowInScroller.js';
 import { cancelSmoothScroll } from '../utils/smoothScroll.js';
@@ -764,11 +776,17 @@ interface Props {
   canEdit?: boolean;
   /** 全局播放器当前时间（秒），供「取当前播放时间」使用。 */
   currentPlaybackTime?: number | null;
+  /** 播放上下文当前的临时时间偏移（秒）；只读提示，不改写行首源文件时间戳显示。 */
+  temporaryLyricOffset?: number;
+  /** 进入时间轴编辑态时读取并归零当前临时时间偏移（返回毫秒），实现平滑接力。 */
+  consumeTemporaryLyricOffsetForEdit?: () => number;
   /** 保存成功后把新元信息送回组合根，更新按 songId 归属的唯一缓存。 */
   onTimelineSaved?: (metadata: LyricsFileMetadata | null) => void;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), {
+  temporaryLyricOffset: 0
+});
 
 // 工具栏样式：左侧连体分段条 + 右侧紧凑动作按钮，中 / 英 / 繁共用同一单行骨架。
 const segmentBtnClass =
@@ -1002,6 +1020,7 @@ const {
   metadata: () => props.metadata,
   canEdit: () => props.canEdit === true,
   currentPlaybackTime: () => props.currentPlaybackTime,
+  consumeInitialGlobalOffsetMs: () => props.consumeTemporaryLyricOffsetForEdit?.() ?? 0,
   onEnterEditMode: () => {
     isMultiSelectEnabled.value = false;
     resetSelectedLines();

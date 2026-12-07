@@ -2,6 +2,7 @@ import { computed, ref, watch, type Ref } from 'vue';
 import type { LyricPanelMode } from './useLyricsDisplay.js';
 import type { NowPlayingLeftTab } from '../types/ui.js';
 import { findLineIndexAtOrBefore } from '../utils/lyricLines.js';
+import { applyTemporaryOffsetToTime } from '../utils/temporaryLyricOffset.js';
 
 interface UseTokenizationSyncOptions {
   playingSongId: Ref<string>;
@@ -16,6 +17,8 @@ interface UseTokenizationSyncOptions {
   shadowRequestedSegmentStart: Ref<number | null>;
   /** 影子播放真正 seek 后的当前段起点；null = 未处于影子播放。 */
   shadowCurrentSegmentStart: Ref<number | null>;
+  /** 当前歌曲的临时时间偏移（秒）；用于把实际音频播放时间映射回源歌词行。 */
+  temporaryLyricOffset?: Ref<number>;
 }
 
 /**
@@ -38,7 +41,15 @@ export function useTokenizationSync(options: UseTokenizationSyncOptions) {
       return null;
     }
     const lines = options.displayedSongLines.value;
-    const index = findLineIndexAtOrBefore(lines, rawTime);
+    const offset = options.temporaryLyricOffset?.value ?? 0;
+    if (offset === 0) {
+      const index = findLineIndexAtOrBefore(lines, rawTime);
+      return index >= 0 ? lines[index].time : null;
+    }
+    const effectiveLines = lines.map((line) => ({
+      time: applyTemporaryOffsetToTime(line.time, offset)
+    }));
+    const index = findLineIndexAtOrBefore(effectiveLines, rawTime);
     return index >= 0 ? lines[index].time : null;
   };
 

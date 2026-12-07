@@ -38,6 +38,27 @@ export function toHiragana(text: string): string {
 
 const SMALL_KANA_PATTERN = /[ゃゅょぁぃぅぇぉゎゕゖゝゞゟ]/;
 const HIRAGANA_PATTERN = /[\u3041-\u309f]/;
+const PURE_KANA_PATTERN = /^[\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff]+$/;
+
+/**
+ * 单个日语分词的罗马音：优先使用词典读音；若未登录纯假名词（如外来语/新造片假名词）
+ * 缺省 `reading` 且 `surface` 为纯假名时，直接对 `surface` 转写，确保词卡同样显示罗马音。
+ */
+export function buildJapaneseTokenRomaji(token: { surface: string; reading?: string | null }): string | undefined {
+  const reading = token.reading?.trim();
+  if (reading) {
+    const converted = wanakanaToRomaji(reading).trim();
+    return converted || undefined;
+  }
+
+  const surface = token.surface.trim();
+  if (!surface || !PURE_KANA_PATTERN.test(surface)) {
+    return undefined;
+  }
+
+  const converted = wanakanaToRomaji(surface).trim();
+  return /[A-Za-z]/.test(converted) ? converted : undefined;
+}
 
 /**
  * 文本是否含日文文字（假名 / 汉字）。

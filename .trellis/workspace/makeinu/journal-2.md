@@ -964,3 +964,25 @@ Upgraded SakuraUta lyrics grammar sidecar to timestamp-free, content-only Schema
 ### Status
 
 [OK] **Completed**
+
+
+## Session 102: 修复桌面端休眠/锁屏唤醒白屏与崩溃自愈
+<!-- trellis-session: v=2 fp=2502f19ef16ddf8e -->
+
+**Date**: 2026-12-07
+**Task**: 修复桌面端休眠/锁屏唤醒白屏与崩溃自愈
+**Branch**: `main`
+
+### Summary
+
+新增主进程窗口恢复策略、诊断日志、powerMonitor/GPU 巡检、超限/假死三语原生弹窗与单测，发布 0.94.2。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `1e3f5dd` | fix(desktop): 修复休眠或锁屏唤醒后白屏并补齐主进程崩溃自愈 (0.94.2) |
+
+### Status
+
+[OK] **Completed**

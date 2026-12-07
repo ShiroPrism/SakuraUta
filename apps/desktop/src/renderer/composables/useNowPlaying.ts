@@ -76,8 +76,12 @@ export function useNowPlaying(options: UseNowPlayingOptions) {
   });
 
   const currentAudioSource = computed(() => {
-    if (!options.playingSongId.value) return undefined;
-    return currentSongMetadata.value?.audioSource;
+    const songId = options.playingSongId.value;
+    if (!songId) return undefined;
+    if (currentSongMetadata.value?.songId === songId) {
+      return currentSongMetadata.value.audioSource;
+    }
+    return songMetadataCache.value[songId]?.audioSource;
   });
 
   watch(

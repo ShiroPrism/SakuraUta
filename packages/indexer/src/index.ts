@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { DEFAULT_ROUTE_LANGUAGE, classifyTimedLyricLines, isIndexedNlpLanguage } from '@okashi/core';
@@ -138,6 +139,13 @@ export interface IndexRunSummary {
   unavailableTextSourceIds?: string[];
 }
 
+export interface LibraryChangeCheckResult {
+  hasChanges: boolean;
+  scannedSongs: number;
+  changedSongs: number;
+  removedSongs: number;
+}
+
 /**
  * 扫描并配对歌曲（文件系统阶段，见 scanner.ts）。容忍不可用根：
  * 不可访问的根会被跳过并 warn，而不是让整轮扫描失败。
@@ -150,6 +158,7 @@ export async function scanSongFiles(args: ScanOptions): Promise<SongFile[]> {
 export interface Indexer {
   rebuild(): Promise<void>;
   index(): Promise<IndexRunSummary>;
+  detectChanges(): Promise<LibraryChangeCheckResult>;
   upsert(records: IndexRecord[]): Promise<void>;
   backfillDurations(options?: {
     onProgress?: (filled: number, total: number, currentSongId?: string) => void;
@@ -426,13 +435,93 @@ export class SqliteIndexer implements Indexer {
     return withIndexWriteLock(this.dbPath, 'index', () => this.indexFromScan(outcome));
   }
 
-  private async indexFromScan(outcome: ScanOutcome): Promise<IndexRunSummary> {
+  /**
+   * 仅扫描并只读比对 `song_state`，不取写锁、不改 schema、不写库（用于启动前判断是否需要弹增量索引）。
+   */
+  async detectChanges(): Promise<LibraryChangeCheckResult> {
+    const outcome = await this.runScan();
     const songs = outcome.songs.map(toSongState);
-    const subtitleFilesBySongId = groupSubtitleFilesBySong(outcome);
+
+    if (!existsSync(this.dbPath)) {
+      return {
+        hasChanges: songs.length > 0,
+        scannedSongs: songs.length,
+        changedSongs: songs.length,
+        removedSongs: 0
+      };
+    }
+
+    try {
+      const db = new Database(this.dbPath, { readonly: true });
+      try {
+        const hasSongStateTable = db
+          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'song_state'")
+          .get();
+        if (!hasSongStateTable) {
+          return {
+            hasChanges: songs.length > 0,
+            scannedSongs: songs.length,
+            changedSongs: songs.length,
+            removedSongs: 0
+          };
+        }
+        const previousState = readSongStates(db, this.resolveMediaKind);
+        const { changedSongs, removedSongIds } = this.diffScannedSongs(previousState, songs, outcome);
+        return {
+          hasChanges: changedSongs.length > 0 || removedSongIds.length > 0,
+          scannedSongs: songs.length,
+          changedSongs: changedSongs.length,
+          removedSongs: removedSongIds.length
+        };
+      } finally {
+        db.close();
+      }
+    } catch {
+      return {
+        hasChanges: true,
+        scannedSongs: songs.length,
+        changedSongs: songs.length,
+        removedSongs: 0
+      };
+    }
+  }
+
+  private diffScannedSongs(
+    previousState: Map<string, SongState>,
+    songs: SongState[],
+    outcome: ScanOutcome
+  ): { changedSongs: SongState[]; removedSongIds: string[] } {
     const currentState = new Map<string, SongState>();
     for (const song of songs) {
       currentState.set(song.songId, song);
     }
+
+    const removedSongIds = [...previousState.keys()].filter((songId) => {
+      if (currentState.has(songId)) {
+        return false;
+      }
+      return !isExemptFromRemoval(
+        previousState.get(songId)!,
+        outcome.unavailableDirs,
+        outcome.unavailableMediaSourceIds,
+        outcome.unavailableTextSourceIds
+      );
+    });
+
+    const changedSongs: SongState[] = [];
+    for (const song of songs) {
+      const prev = previousState.get(song.songId);
+      if (songStateChanged(prev, song)) {
+        changedSongs.push(song);
+      }
+    }
+
+    return { changedSongs, removedSongIds };
+  }
+
+  private async indexFromScan(outcome: ScanOutcome): Promise<IndexRunSummary> {
+    const songs = outcome.songs.map(toSongState);
+    const subtitleFilesBySongId = groupSubtitleFilesBySong(outcome);
 
     const db = new Database(this.dbPath);
     try {
@@ -440,25 +529,7 @@ export class SqliteIndexer implements Indexer {
       applyPerformancePragmas(db);
 
       const previousState = readSongStates(db, this.resolveMediaKind);
-      const removedSongIds = [...previousState.keys()].filter((songId) => {
-        if (currentState.has(songId)) {
-          return false;
-        }
-        return !isExemptFromRemoval(
-          previousState.get(songId)!,
-          outcome.unavailableDirs,
-          outcome.unavailableMediaSourceIds,
-          outcome.unavailableTextSourceIds
-        );
-      });
-
-      const changedSongs: SongState[] = [];
-      for (const song of songs) {
-        const prev = previousState.get(song.songId);
-        if (songStateChanged(prev, song)) {
-          changedSongs.push(song);
-        }
-      }
+      const { changedSongs, removedSongIds } = this.diffScannedSongs(previousState, songs, outcome);
 
       const totalSongs = songs.length;
       const unchangedSongs = songs.length - changedSongs.length;

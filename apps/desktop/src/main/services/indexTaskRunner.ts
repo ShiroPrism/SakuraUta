@@ -64,7 +64,13 @@ export function getCurrentIndexTask(): { kind: IndexWorkerMode; runId: string; s
   return currentTask ? { kind: currentTask.kind, runId: currentTask.runId, startedAt: currentTask.startedAt } : null;
 }
 
-const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['backfill', 'enrich', 'reproject', 'word-stats']);
+const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set([
+  'backfill',
+  'enrich',
+  'reproject',
+  'word-stats',
+  'check-changes'
+]);
 /** 「重写级」任务：与 index/rebuild 同类（可抢 light；被 index/rebuild 抢先）。 */
 const REMOTE_HEAVY_KINDS: ReadonlySet<IndexWorkerMode> = new Set(['import-online']);
 

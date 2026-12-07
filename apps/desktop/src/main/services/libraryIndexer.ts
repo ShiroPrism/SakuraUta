@@ -2,7 +2,7 @@ import path from 'node:path';
 import { watch, type FSWatcher } from 'node:fs';
 import { access } from 'node:fs/promises';
 
-import type { IndexRunSummary, WebDavScanConnection } from '@okashi/indexer';
+import type { IndexRunSummary, LibraryChangeCheckResult, WebDavScanConnection } from '@okashi/indexer';
 import type { WebDavRootUpdateInput } from '@shared/types/webdav.js';
 
 import { clearPathCaches } from './fileResolver.js';
@@ -57,6 +57,8 @@ export interface RebuildProgressState {
 }
 
 let rebuildInProgress = false;
+let startupCheckInProgress = false;
+let startupCheckInFlight: Promise<void> | null = null;
 let autoIndexInProgress = false;
 let autoIndexPending = false;
 let autoIndexDebounceTimer: NodeJS.Timeout | null = null;
@@ -536,6 +538,18 @@ let backgroundPhasePending: BackgroundPhaseDirs | null = null;
  * 且同样先跑 reproject 收敛 —— 本轮的半成品（事务级回滚）由它补上。
  */
 async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
+  if (startupCheckInFlight) {
+    await startupCheckInFlight.catch(() => undefined);
+  }
+  if (
+    autoIndexInProgress ||
+    rebuildInProgress ||
+    (autoIndexPending && indexDeferredReason !== 'dictionary-rebuild-required')
+  ) {
+    backgroundPhasePending = null;
+    return;
+  }
+
   backgroundPhaseState.active = true;
   backgroundPhaseState.startedAt = Date.now();
   backgroundPhaseState.lastError = '';
@@ -644,11 +658,45 @@ export function scheduleStartupWebDavIndex(): void {
 }
 
 /**
- * 启动自动增量对账：应用启动后统一扫描已保存的本地与 WebDAV 目录，
- * 补齐应用关闭期间的文件变动或上次未完成同步（零变化轮次不发更新事件）。
+ * 启动自动增量对账：应用启动后先只读扫描比对本地与 WebDAV 目录是否有变更，
+ * 只有确实检测到新增/修改/删除时才触发增量索引并显示顶部提示条（无变化时不弹加载提示）。
  */
 export function scheduleStartupLibraryIndex(): void {
-  scheduleAutoIndex('startup');
+  if (startupCheckInFlight || backgroundPhaseInFlight || autoIndexInProgress || autoIndexPending || rebuildInProgress) {
+    return;
+  }
+
+  startupCheckInProgress = true;
+  startupCheckInFlight = (async () => {
+    try {
+      const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
+      if (autoIndexInProgress || autoIndexPending || rebuildInProgress) {
+        return;
+      }
+
+      const task = await startIndexTask({
+        ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs, subtitleDirs })),
+        mode: 'check-changes'
+      });
+      const result = await task.done;
+      if (!result.ok) {
+        if (!result.cancelled) {
+          console.error(`[startup-check] ${result.error ?? '启动变更检测失败'}`);
+        }
+        return;
+      }
+
+      const check = result.summary as LibraryChangeCheckResult | undefined;
+      if (check?.hasChanges && !autoIndexInProgress && !rebuildInProgress) {
+        scheduleAutoIndex('startup', { immediate: true });
+      }
+    } catch (error) {
+      console.error(`[startup-check] ${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      startupCheckInProgress = false;
+      startupCheckInFlight = null;
+    }
+  })();
 }
 
 export async function startLibraryWatchers(
@@ -1044,6 +1092,7 @@ export function resumePendingIndexAfterDictionaryResolved(): void {
 export function getStatusSnapshot() {
   return {
     rebuildInProgress,
+    startupCheckInProgress,
     // 快照是**拷贝**：调用方（HTTP 层）不得再直接改写 service 状态（ADR-0038 决策 4）。
     rebuildProgress: { ...rebuildProgress },
     indexProgress: { ...indexProgress },
@@ -1066,6 +1115,7 @@ export function getStatusSnapshot() {
 export function getRebuildStatusSnapshot() {
   return {
     rebuildInProgress,
+    startupCheckInProgress,
     rebuildProgress: { ...rebuildProgress },
     indexProgress: { ...indexProgress },
     indexInProgress: autoIndexInProgress,

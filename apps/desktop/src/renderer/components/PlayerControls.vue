@@ -17,6 +17,7 @@
         :aria-label="t('player.controls.playbackRateAria')"
         :aria-expanded="isPlaybackRatePopoverVisible"
         @mousedown.prevent
+        @click="togglePlaybackRate"
       >
         {{ playbackRateDisplay }}
       </button>
@@ -204,6 +205,35 @@ watch(
 
 const toggleMute = () => {
   emit('volume-change', props.volume > 0 ? 0 : lastNonZeroVolume.value);
+};
+
+/**
+ * 倍速按钮点击 = 恢复 1.0x / 切回上次调整过的非 1.0x 倍速。
+ *
+ * 从未调整过非 1.0x 倍速时点击保持 1.0x 不变；
+ * 倍速仍是全局唯一主控，这里只发 `playback-rate-change`，不另存第二份状态。
+ */
+const isNonDefaultPlaybackRate = (value: number) => Math.abs(value - 1) > 1e-6;
+const lastNonDefaultPlaybackRate = ref<number | null>(
+  isNonDefaultPlaybackRate(props.playbackRate) ? props.playbackRate : null
+);
+watch(
+  () => props.playbackRate,
+  (value) => {
+    if (isNonDefaultPlaybackRate(value)) {
+      lastNonDefaultPlaybackRate.value = value;
+    }
+  }
+);
+
+const togglePlaybackRate = () => {
+  if (isNonDefaultPlaybackRate(props.playbackRate)) {
+    emit('playback-rate-change', 1);
+    return;
+  }
+  if (lastNonDefaultPlaybackRate.value !== null) {
+    emit('playback-rate-change', lastNonDefaultPlaybackRate.value);
+  }
 };
 
 const volumeControlRef = ref<HTMLElement | null>(null);

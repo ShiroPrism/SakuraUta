@@ -379,6 +379,7 @@ import { resolveTokenizationEmptyState } from './utils/tokenizationEmptyState.js
 import { useTokenizer } from './composables/useTokenizer.js';
 import { useTtsPlayer } from './composables/useTtsPlayer.js';
 import { useUiPreferences } from './composables/useUiPreferences.js';
+import { usePlaybackStatePersistence } from './composables/usePlaybackStatePersistence.js';
 import { useGrammarSidecar } from './composables/useGrammarSidecar.js';
 import { useVideoPlayer } from './composables/useVideoPlayer.js';
 import { useViewBindings } from './composables/useViewBindings.js';
@@ -907,6 +908,7 @@ const displayProjection = usePlaybackDisplayProjection({
   songLineStore,
   currentMediaIsVideo,
   currentMediaSongId,
+  currentQueueEntry: queue.currentEntry,
   currentAnkiTarget,
   formatTime
 });
@@ -1138,6 +1140,14 @@ const prefs = useUiPreferences({
   ankiConnectUrl: settings.ankiConnectUrl,
   ankiDeckName: settings.ankiDeckName,
   ankiNoteType: settings.ankiNoteType
+});
+
+// 播放状态持久化（当前媒体 / 进度 / 播放队列 / 输出设置，ADR-0088）。
+const playbackPersistence = usePlaybackStatePersistence({
+  audio,
+  video,
+  queue,
+  currentMediaIsVideo
 });
 
 // Anki profile：设置页编辑、制卡弹窗读取同一个全局生效 profile；内置卡组只是可选项。
@@ -1467,6 +1477,7 @@ const viewBindings = useViewBindings({
 
 // ── 6. 挂载引导 ───────────────────────────────────────────────────────────────
 const handleTimelineEditBeforeUnload = (event: BeforeUnloadEvent): void => {
+  playbackPersistence.flushPlaybackState();
   if (!timelineEditGuard.isDirty.value) {
     return;
   }
@@ -1474,11 +1485,17 @@ const handleTimelineEditBeforeUnload = (event: BeforeUnloadEvent): void => {
   event.returnValue = '';
 };
 
+const handlePlaybackStatePageHide = (): void => {
+  playbackPersistence.flushPlaybackState();
+};
+
 onMounted(() => {
   window.addEventListener('beforeunload', handleTimelineEditBeforeUnload);
-  // 启动恢复顺序固定：UI 偏好（含 searchHistoryLimit）→ 搜索历史（按其切片）→ 后端设置
+  window.addEventListener('pagehide', handlePlaybackStatePageHide);
+  // 启动恢复顺序固定：UI 偏好（含 searchHistoryLimit）→ 播放状态（含输出设置与队列）→ 搜索历史 → 后端设置
   // （后端返回的库路径可能覆盖本地缓存的那份）。
   prefs.restoreUiPreferences();
+  playbackPersistence.restorePlaybackState();
   try {
     search.loadSearchHistoryFromStorage();
   } catch {
@@ -1493,7 +1510,9 @@ onBeforeUnmount(() => {
     window.clearTimeout(sloganRotateTimer);
     sloganRotateTimer = null;
   }
+  playbackPersistence.flushPlaybackState();
   window.removeEventListener('beforeunload', handleTimelineEditBeforeUnload);
+  window.removeEventListener('pagehide', handlePlaybackStatePageHide);
 });
 </script>
 

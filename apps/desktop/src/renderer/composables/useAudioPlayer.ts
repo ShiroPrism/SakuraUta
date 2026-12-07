@@ -137,7 +137,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     return serverError || t('player.playback.audioLoadFailed');
   };
 
-  const playResult = async (result: SearchHit, playOptions?: { isAutoAdvance?: boolean }) => {
+  const playResult = async (result: SearchHit, playOptions?: { isAutoAdvance?: boolean; startTime?: number }) => {
     const isSwitchingSong = Boolean(playingSongId.value) && result.songId !== playingSongId.value;
     const leaveReason = isSwitchingSong
       ? playOptions?.isAutoAdvance
@@ -220,7 +220,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       if (isStalePlay(generation)) {
         return;
       }
-      audio.currentTime = Math.max(0, result.time);
+      audio.currentTime = Math.max(0, playOptions?.startTime ?? result.time);
       currentPlayTime.value = audio.currentTime;
       await audio.play();
       if (isStalePlay(generation)) {
@@ -253,13 +253,47 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     }
   };
 
+  /**
+   * 启动恢复上次暂停的音频状态（ADR-0088）：只还原身份、歌词、进度与已知时长，
+   * 不设置 `<audio>` `src`，避免在打开应用时触发磁盘或外链媒体流请求。
+   */
+  const restorePausedAudio = (state: { songId: string; hit: SearchHit; currentTime: number; duration: number }) => {
+    playGeneration += 1;
+    pendingLoadGeneration = 0;
+    activeAudioUrl.value = '';
+    playingSongId.value = state.songId;
+    currentPlayingHit.value = { ...state.hit };
+    currentPlayTime.value = Math.max(0, state.currentTime);
+    duration.value = Math.max(0, state.duration);
+    isPlaying.value = false;
+    isLoading.value = false;
+    void options.ensureSongLines(state.songId).catch(() => undefined);
+  };
+
   const onLyricLineClick = async (targetTime: number) => {
+    const effectiveTime = options.getEffectiveLyricTime(targetTime);
+    if (!activeAudioUrl.value) {
+      if (!playingSongId.value) {
+        return;
+      }
+      await playResult(
+        currentPlayingHit.value ?? {
+          songId: playingSongId.value,
+          time: 0,
+          rawText: '',
+          mediaKind: 'audio',
+          tokens: []
+        },
+        { startTime: effectiveTime }
+      );
+      return;
+    }
     const audio = audioPlayer.value;
-    if (!audio || !activeAudioUrl.value) {
+    if (!audio) {
       return;
     }
 
-    audio.currentTime = options.getEffectiveLyricTime(targetTime);
+    audio.currentTime = effectiveTime;
     currentPlayTime.value = audio.currentTime;
     if (audio.paused) {
       // 恢复全局播放同样要让其它播放器静默（同一时刻只允许一个音频在响）。
@@ -272,8 +306,24 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     if (pendingLoadGeneration !== 0) {
       return;
     }
+    if (!activeAudioUrl.value) {
+      if (!playingSongId.value) {
+        return;
+      }
+      await playResult(
+        currentPlayingHit.value ?? {
+          songId: playingSongId.value,
+          time: 0,
+          rawText: '',
+          mediaKind: 'audio',
+          tokens: []
+        },
+        { startTime: currentPlayTime.value }
+      );
+      return;
+    }
     const audio = audioPlayer.value;
-    if (!audio || !activeAudioUrl.value) {
+    if (!audio) {
       return;
     }
 
@@ -331,12 +381,22 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   };
 
   const onSeek = (event: Event) => {
+    const target = event.target as HTMLInputElement;
+    const nextTime = Math.max(0, Number(target.value));
+    if (!Number.isFinite(nextTime)) {
+      return;
+    }
+    if (!activeAudioUrl.value) {
+      if (playingSongId.value) {
+        currentPlayTime.value = nextTime;
+      }
+      return;
+    }
     const audio = audioPlayer.value;
     if (!audio) {
       return;
     }
-    const target = event.target as HTMLInputElement;
-    audio.currentTime = Number(target.value);
+    audio.currentTime = nextTime;
     currentPlayTime.value = audio.currentTime;
   };
 
@@ -457,6 +517,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     songVolume,
     playbackRate,
     playResult,
+    restorePausedAudio,
     onLyricLineClick,
     togglePlay,
     pauseAudio,

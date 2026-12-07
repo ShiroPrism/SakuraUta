@@ -91,6 +91,8 @@ export interface UseVideoPlayer {
   previewVideoLine: (songId: string, start: number, end: number | null, key: string) => Promise<void>;
   /** 结束局部试听：停住并恢复被挂起的全局视频（保持暂停在原位，不自动续播）。 */
   endPreview: () => Promise<void>;
+  /** 启动恢复上次暂停的视频状态（ADR-0088）：只还原身份、进度与已知时长，不主动拉流。 */
+  restorePausedVideo: (state: { songId: string; hitTime: number; currentTime: number; duration: number }) => void;
   toggleVideo: () => void;
   seekVideo: (time: number) => void;
   /** 试听内的定位（搜索页字幕行点击）；不触碰全局视频。 */
@@ -872,6 +874,30 @@ const resumeVideo = (): void => {
   });
 };
 
+/** 启动恢复上次暂停的视频状态（ADR-0088）：只还原身份、进度与已知时长，不主动拉流。 */
+const restorePausedVideo = (state: {
+  songId: string;
+  hitTime: number;
+  currentTime: number;
+  duration: number;
+}): void => {
+  videoPlayGeneration += 1;
+  clearLineBoundary();
+  clearPreviewSession();
+
+  if (videoElement) {
+    videoElement.pause();
+    clearElementSource(videoElement);
+  }
+
+  isVideoPlaying.value = false;
+  videoCurrentTime.value = Math.max(0, state.currentTime);
+  videoDuration.value = Math.max(0, state.duration);
+  videoError.value = null;
+  videoDecodeFailed.value = false;
+  currentVideoHit.value = { songId: state.songId, time: Math.max(0, state.hitTime) };
+};
+
 /** 清源与状态（切走时用）。 */
 const stopVideo = (): void => {
   // 让在途的"等元数据 → seek → play"续段作废。
@@ -920,6 +946,9 @@ const toggleVideo = (): void => {
 
   const element = getVideoElement();
   if (!element.getAttribute('src')) {
+    if (currentVideoHit.value) {
+      void playVideoLine(currentVideoHit.value.songId, videoCurrentTime.value);
+    }
     return;
   }
 
@@ -953,6 +982,10 @@ const seekVideo = (time: number): void => {
   }
 
   clearLineBoundary();
+  if (!videoElement?.getAttribute('src') && currentVideoHit.value) {
+    videoCurrentTime.value = target;
+    return;
+  }
   getVideoElement().currentTime = target;
   videoCurrentTime.value = target;
 };
@@ -987,6 +1020,7 @@ function buildApi(): UseVideoPlayer {
     playVideoLine,
     previewVideoLine,
     endPreview,
+    restorePausedVideo,
     toggleVideo,
     seekVideo,
     seekPreview,

@@ -320,6 +320,7 @@ test('GET /api/settings/rebuild-status：保留重建字段并透出索引状态
       assert.equal(response.status, 200);
       const payload = await response.json();
       assert.equal(payload.rebuildInProgress, false);
+      assert.equal(payload.startupCheckInProgress, false);
       assert.ok(payload.rebuildProgress);
       assert.equal(payload.indexProgress.processedSongs, 8);
       assert.equal(payload.indexProgress.totalSongs, 10);

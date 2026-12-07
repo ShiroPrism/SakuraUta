@@ -52,6 +52,7 @@ interface LoadSettingsPayload {
   /** 繁中界面是否将简中 LRC / SUTA 学习者文本转换为繁中显示。 */
   convertSimplifiedContentToTraditional?: boolean;
   rebuildInProgress?: boolean;
+  startupCheckInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
     processedSongs?: number;
@@ -82,6 +83,7 @@ interface LoadSettingsPayload {
 
 interface RebuildStatusPayload {
   rebuildInProgress?: boolean;
+  startupCheckInProgress?: boolean;
   rebuildProgress?: {
     totalSongs?: number;
     processedSongs?: number;
@@ -253,6 +255,8 @@ export function useSettings(options: UseSettingsOptions) {
   /** 媒体库是否存在尚未保存的用户修改；只服务设置页导航提示，不持久化。 */
   const libraryDraftDirty = ref(false);
   const isRebuilding = ref(false);
+  /** 启动目录变更检测中：静默轮询，不触发顶部「媒体库索引中」提示条。 */
+  const isStartupChecking = ref(false);
   /** 增量索引的运行 / 排队状态；与重建状态分开，索引中允许继续保存。 */
   const isIndexing = ref(false);
   const indexPending = ref(false);
@@ -371,11 +375,16 @@ export function useSettings(options: UseSettingsOptions) {
   };
 
   const hasPollingWork = () =>
-    isRebuilding.value || isIndexing.value || indexPending.value || Date.now() < rebuildPollUntil;
+    isRebuilding.value ||
+    isStartupChecking.value ||
+    isIndexing.value ||
+    indexPending.value ||
+    Date.now() < rebuildPollUntil;
 
   const applyRebuildStatus = (payload: RebuildStatusPayload) => {
     const previousDeferred = indexDeferredReason.value;
     isRebuilding.value = Boolean(payload.rebuildInProgress);
+    isStartupChecking.value = Boolean(payload.startupCheckInProgress);
     isIndexing.value = Boolean(payload.indexInProgress);
     indexPending.value = Boolean(payload.indexPending);
     indexDeferredReason.value =
@@ -870,7 +879,7 @@ export function useSettings(options: UseSettingsOptions) {
     });
   };
 
-  watch([isRebuilding, isIndexing, indexPending], () => {
+  watch([isRebuilding, isIndexing, indexPending, isStartupChecking], () => {
     if (hasPollingWork()) {
       startRebuildPolling();
       return;

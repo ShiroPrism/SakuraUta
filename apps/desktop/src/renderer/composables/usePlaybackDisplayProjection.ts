@@ -1,5 +1,7 @@
 import { computed, watch, type ComputedRef, type Ref } from 'vue';
+import { isRemoteSongId, type SongAudioSourceKind } from '@okashi/core';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
+import type { PlaybackQueueEntry } from '@shared/types/playbackQueue.js';
 import type { MediaBadgeKind, VideoPanelBinding } from '../types/ui.js';
 import { buildDisplayLyricLines } from '../utils/lyricLines.js';
 import { t } from '../i18n/index.js';
@@ -20,8 +22,28 @@ export interface UsePlaybackDisplayProjectionOptions {
   songLineStore: ReturnType<typeof useSongLyrics>;
   currentMediaIsVideo: ComputedRef<boolean>;
   currentMediaSongId: ComputedRef<string>;
+  currentQueueEntry?: ComputedRef<PlaybackQueueEntry | null>;
   currentAnkiTarget: Ref<AnkiModalTarget | null>;
   formatTime: (seconds: number) => string;
+}
+
+/**
+ * 只有外链音源或在线曲目才在加载/缓冲时显示「正在加载音频…」动画；
+ * 本地磁盘音频在切歌与 seek 时不显示网络加载提示。
+ */
+export function shouldShowAudioLoadingIndicator(options: {
+  isVideo: boolean;
+  isAudioLoading: boolean;
+  songId: string;
+  audioSource?: SongAudioSourceKind;
+}): boolean {
+  if (options.isVideo || !options.isAudioLoading || !options.songId) {
+    return false;
+  }
+  if (isRemoteSongId(options.songId)) {
+    return true;
+  }
+  return options.audioSource === 'youtube' || options.audioSource === 'netease' || options.audioSource === 'external';
 }
 
 /**
@@ -128,15 +150,34 @@ export function usePlaybackDisplayProjection(options: UsePlaybackDisplayProjecti
   const playerIsPlaying = computed(() =>
     currentMediaIsVideo.value ? video.isVideoPlaying.value : audio.isPlaying.value
   );
-  const playerIsLoading = computed(() => (currentMediaIsVideo.value ? false : audio.isLoading.value));
+  const playerAudioSource = computed(() => {
+    const songId = currentMediaSongId.value;
+    if (!songId || currentMediaIsVideo.value) {
+      return undefined;
+    }
+    const metadataSource = nowPlaying.currentAudioSource.value;
+    if (metadataSource) {
+      return metadataSource;
+    }
+    const queueEntry = options.currentQueueEntry?.value;
+    if (queueEntry && queueEntry.songId === songId) {
+      return queueEntry.audioSource;
+    }
+    return undefined;
+  });
+
+  const playerIsLoading = computed(() =>
+    shouldShowAudioLoadingIndicator({
+      isVideo: currentMediaIsVideo.value,
+      isAudioLoading: audio.isLoading.value,
+      songId: currentMediaSongId.value,
+      audioSource: playerAudioSource.value
+    })
+  );
 
   /** 当前媒体的类型：底栏用于无封面图标与标题截断，全屏标题栏用于徽标；未播媒体时为 null。 */
   const playerMediaKind = computed<MediaBadgeKind>(() =>
     currentMediaSongId.value ? (currentMediaIsVideo.value ? 'video' : 'audio') : null
-  );
-
-  const playerAudioSource = computed(() =>
-    currentMediaSongId.value && !currentMediaIsVideo.value ? nowPlaying.currentAudioSource.value : undefined
   );
 
   /** 全屏播放面板右栏的视频输入面（舞台 = 面板；跟随播放进度，走平滑滚动；优先级压过搜索页）。 */

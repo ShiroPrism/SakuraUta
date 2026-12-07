@@ -241,3 +241,82 @@ test('rebuildLibraryIndex 调 POST /api/settings/rebuild 并启动轮询；索�
     harness.restore();
   }
 });
+
+test('启动目录变更检测期间静默轮询，不触发 isIndexing；无变化停止轮询，有变化切入索引', async () => {
+  let statusPayload = {
+    rebuildInProgress: false,
+    startupCheckInProgress: true,
+    indexInProgress: false,
+    indexPending: false,
+    indexDeferredReason: '',
+    lastIndexError: ''
+  };
+  const harness = installHarness({
+    '/api/settings': () =>
+      jsonResponse({
+        audioDirs: ['/audio'],
+        lyricsDirs: ['/lyrics'],
+        videoDirs: [],
+        subtitleDirs: [],
+        webdavConnections: [],
+        ...statusPayload
+      }),
+    '/api/settings/rebuild-status': () => jsonResponse(statusPayload)
+  });
+
+  try {
+    const settings = createSettings();
+    await settings.loadBackendSettings();
+    await nextTick();
+
+    assert.equal(settings.isIndexing.value, false, '启动检测期间不得显示媒体库索引中弹窗');
+    assert.equal(settings.indexPending.value, false);
+    assert.equal(harness.intervals.size, 1, '启动检测期间需保持静默状态轮询');
+
+    // 情况 1：无变化，startupCheckInProgress 落回 false，轮询停止且不弹索引条
+    statusPayload = {
+      rebuildInProgress: false,
+      startupCheckInProgress: false,
+      indexInProgress: false,
+      indexPending: false,
+      indexDeferredReason: '',
+      lastIndexError: ''
+    };
+    await harness.runIntervals();
+    await nextTick();
+
+    assert.equal(settings.isIndexing.value, false);
+    assert.equal(harness.intervals.size, 0, '无变化时检测结束后必须停止轮询');
+
+    // 情况 2：检测到变化后由检测切入增量索引
+    statusPayload = {
+      rebuildInProgress: false,
+      startupCheckInProgress: true,
+      indexInProgress: false,
+      indexPending: false,
+      indexDeferredReason: '',
+      lastIndexError: ''
+    };
+    await settings.loadBackendSettings();
+    await nextTick();
+    assert.equal(harness.intervals.size, 1);
+
+    statusPayload = {
+      rebuildInProgress: false,
+      startupCheckInProgress: false,
+      indexInProgress: true,
+      indexPending: false,
+      indexDeferredReason: '',
+      lastIndexError: ''
+    };
+    await harness.runIntervals();
+    await nextTick();
+
+    assert.equal(settings.isIndexing.value, true, '检测到变更后切入增量索引时应显示进度条');
+    assert.equal(harness.intervals.size, 1, '索引期间保持轮询');
+
+    settings.stopRebuildPolling();
+  } finally {
+    harness.restore();
+  }
+});

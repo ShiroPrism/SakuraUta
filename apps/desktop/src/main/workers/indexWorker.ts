@@ -20,6 +20,7 @@ import {
   SqliteIndexer,
   rebuildWordStatsAtPath,
   type IndexRunSummary,
+  type LibraryChangeCheckResult,
   type WebDavScanConnection,
   type WordStatsBuildSummary
 } from '@okashi/indexer';
@@ -37,7 +38,7 @@ import {
 } from '@okashi/music-import';
 
 export type IndexWorkerMode =
-  'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject' | 'word-stats';
+  'index' | 'rebuild' | 'enrich' | 'backfill' | 'import-online' | 'reproject' | 'word-stats' | 'check-changes';
 
 /** `backfill` 与 `enrich` 的计数摘要（形状与 `Indexer` 接口一致）。 */
 export type IndexCountsSummary =
@@ -68,7 +69,12 @@ export interface ReprojectSummary {
 
 /** 任务完成时回传的摘要：`index` 是完整 `IndexRunSummary`，`rebuild` 无摘要。 */
 export type IndexTaskSummary =
-  IndexRunSummary | IndexCountsSummary | OnlineImportSummary | ReprojectSummary | WordStatsBuildSummary;
+  | IndexRunSummary
+  | IndexCountsSummary
+  | OnlineImportSummary
+  | ReprojectSummary
+  | WordStatsBuildSummary
+  | LibraryChangeCheckResult;
 
 export interface IndexWorkerRequest {
   runId: string;
@@ -460,6 +466,12 @@ async function run(): Promise<void> {
 
     case 'word-stats': {
       const summary = await rebuildWordStatsAtPath(request.dbPath);
+      post({ type: 'done', runId: request.runId, summary });
+      return;
+    }
+
+    case 'check-changes': {
+      const summary = await new SqliteIndexer(baseOptions()).detectChanges();
       post({ type: 'done', runId: request.runId, summary });
       return;
     }

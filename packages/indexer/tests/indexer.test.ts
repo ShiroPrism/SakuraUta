@@ -701,3 +701,63 @@ test('onIndexProgress 从未变更曲目数起算并推进到全部媒体数', a
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('detectChanges 仅在有新增/变更/删除时返回 hasChanges=true，无变化不触发索引', async () => {
+  const emptyDir = await mkdtemp(path.join(tmpdir(), 'okashi-indexer-detect-empty-'));
+  const { dir, dbPath, textPath } = await makeLibrary();
+  try {
+    assert.deepEqual(await makeIndexer(emptyDir, path.join(emptyDir, 'missing.sqlite')).detectChanges(), {
+      hasChanges: false,
+      scannedSongs: 0,
+      changedSongs: 0,
+      removedSongs: 0
+    });
+
+    const indexer = makeIndexer(dir, dbPath);
+    assert.deepEqual(await indexer.detectChanges(), {
+      hasChanges: true,
+      scannedSongs: 1,
+      changedSongs: 1,
+      removedSongs: 0
+    });
+
+    await indexer.index();
+    assert.deepEqual(await indexer.detectChanges(), {
+      hasChanges: false,
+      scannedSongs: 1,
+      changedSongs: 0,
+      removedSongs: 0
+    });
+
+    await writeFile(path.join(dir, 'song2.mp3'), Buffer.from('a2'));
+    await writeFile(path.join(dir, 'song2.lrc'), LRC_TWO_LINES, 'utf8');
+    assert.deepEqual(await indexer.detectChanges(), {
+      hasChanges: true,
+      scannedSongs: 2,
+      changedSongs: 1,
+      removedSongs: 0
+    });
+
+    await indexer.index();
+    await writeFile(textPath, LRC_THREE_LINES, 'utf8');
+    assert.deepEqual(await indexer.detectChanges(), {
+      hasChanges: true,
+      scannedSongs: 2,
+      changedSongs: 1,
+      removedSongs: 0
+    });
+
+    await indexer.index();
+    await rm(path.join(dir, 'song2.mp3'));
+    await rm(path.join(dir, 'song2.lrc'));
+    assert.deepEqual(await indexer.detectChanges(), {
+      hasChanges: true,
+      scannedSongs: 1,
+      changedSongs: 0,
+      removedSongs: 1
+    });
+  } finally {
+    await rm(emptyDir, { recursive: true, force: true });
+    await rm(dir, { recursive: true, force: true });
+  }
+});

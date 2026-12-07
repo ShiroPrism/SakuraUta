@@ -60,6 +60,7 @@ export interface SettingsGetContext {
   getWebDavConnections: () => Promise<WebDavConnectionView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
+    startupCheckInProgress?: boolean;
     rebuildProgress: RebuildProgressState;
     indexProgress?: RebuildProgressState;
     autoIndexInProgress: boolean;
@@ -88,6 +89,7 @@ export interface SettingsGetContext {
 export interface SettingsRebuildStatusContext {
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
+    startupCheckInProgress?: boolean;
     rebuildProgress: RebuildProgressState;
     indexProgress?: RebuildProgressState;
     indexInProgress: boolean;
@@ -155,6 +157,7 @@ export async function handleSettingsGetRequest(
         onlineServices,
         ...uiSettings,
         rebuildInProgress: snap.rebuildInProgress,
+        startupCheckInProgress: Boolean(snap.startupCheckInProgress),
         rebuildProgress: snap.rebuildProgress,
         indexProgress: snap.indexProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
@@ -197,6 +200,7 @@ export async function handleSettingsRebuildStatusRequest(
     res.end(
       JSON.stringify({
         rebuildInProgress: snap.rebuildInProgress,
+        startupCheckInProgress: Boolean(snap.startupCheckInProgress),
         rebuildProgress: snap.rebuildProgress,
         indexProgress: snap.indexProgress,
         indexInProgress: snap.indexInProgress,

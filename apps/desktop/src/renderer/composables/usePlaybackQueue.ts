@@ -174,6 +174,32 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     pendingTrackIndex.value = null;
   };
 
+  /** 启动恢复持久化队列与游标（ADR-0088）。 */
+  const restoreQueue = (queue: PlaybackQueue, index: number) => {
+    queueGeneration += 1;
+    queueRevision.value += 1;
+    hitQueueLoadError.value = '';
+    pendingTrackIndex.value = null;
+
+    if (queue.mode === 'hits') {
+      activeQueue.value = {
+        mode: 'hits',
+        source: { ...queue.source },
+        entries: queue.entries.map((entry) => ({ ...entry, mode: 'hits' as const })),
+        pager: queue.pager ? { ...queue.pager } : null
+      };
+    } else {
+      activeQueue.value = {
+        mode: 'tracks',
+        source: { ...queue.source },
+        entries: queue.entries.map((entry) => ({ ...entry, mode: 'tracks' as const }))
+      };
+    }
+
+    currentQueueIndex.value =
+      Number.isInteger(index) && index >= 0 && index < activeQueue.value.entries.length ? index : -1;
+  };
+
   /**
    * 把完整歌组追加到命中队列；按 `songId + time` 去重。
    * 组粒度分页保证只追加新歌组，正常情况下不会命中已有 songId。
@@ -362,6 +388,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     isLoadingNextPage,
     replaceFromResults,
     replaceFromTracks,
+    restoreQueue,
     loadNextHitPage,
     loadMoreHits,
     playQueueItem,

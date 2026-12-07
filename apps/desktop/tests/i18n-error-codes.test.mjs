@@ -133,27 +133,36 @@ test('apiPost：网络异常与服务端 code/params 透传到 ApiError', async 
   }
 });
 
-test('validateLibraryPaths：保留逐字中文 message 并附带结构化 code / params', async () => {
-  const emptyAudio = await validateLibraryPaths({ audioDirs: [], lyricsDirs: ['Z:/lrc'] });
-  assert.equal(emptyAudio.ok, false);
-  assert.equal(emptyAudio.code, 'library_audio_dir_required');
-  assert.equal(emptyAudio.message, '至少需要一个音频文件夹');
-  assertErrorCodeDefined(emptyAudio.code);
+test('validateLibraryPaths：四类目录允许为空且仅对非空项校验绝对路径与可访问性', async () => {
+  const emptyAll = await validateLibraryPaths({ audioDirs: [], lyricsDirs: [], videoDirs: [], subtitleDirs: [] });
+  assert.equal(emptyAll.ok, true);
 
-  const relAudio = await validateLibraryPaths({ audioDirs: ['relative-dir'], lyricsDirs: ['Z:/lrc'] });
+  const emptyDirs = await validateLibraryPaths({
+    audioDirs: [process.cwd()],
+    lyricsDirs: [process.cwd()],
+    videoDirs: [],
+    subtitleDirs: []
+  });
+  assert.equal(emptyDirs.ok, true);
+
+  const relAudio = await validateLibraryPaths({
+    audioDirs: ['relative-dir'],
+    lyricsDirs: ['Z:/lrc'],
+    videoDirs: [],
+    subtitleDirs: []
+  });
   assert.equal(relAudio.ok, false);
   assert.equal(relAudio.code, 'library_audio_path_not_absolute');
   assert.deepEqual(relAudio.params, { dir: 'relative-dir' });
   assert.equal(relAudio.message, '音频路径必须是绝对路径: relative-dir');
   assertErrorCodeDefined(relAudio.code);
 
-  const emptyLyrics = await validateLibraryPaths({ audioDirs: [process.cwd()], lyricsDirs: [] });
-  assert.equal(emptyLyrics.ok, false);
-  assert.equal(emptyLyrics.code, 'library_lyrics_dir_required');
-  assert.equal(emptyLyrics.message, '至少需要一个歌词文件夹');
-  assertErrorCodeDefined(emptyLyrics.code);
-
-  const relLyrics = await validateLibraryPaths({ audioDirs: [process.cwd()], lyricsDirs: ['relative-lrc'] });
+  const relLyrics = await validateLibraryPaths({
+    audioDirs: [process.cwd()],
+    lyricsDirs: ['relative-lrc'],
+    videoDirs: [],
+    subtitleDirs: []
+  });
   assert.equal(relLyrics.ok, false);
   assert.equal(relLyrics.code, 'library_lyrics_path_not_absolute');
   assert.deepEqual(relLyrics.params, { dir: 'relative-lrc' });
@@ -162,15 +171,13 @@ test('validateLibraryPaths：保留逐字中文 message 并附带结构化 code 
   const relVideo = await validateLibraryPaths({
     audioDirs: [process.cwd()],
     lyricsDirs: [process.cwd()],
-    videoDirs: ['relative-vid']
+    videoDirs: ['relative-vid'],
+    subtitleDirs: []
   });
-  if (relVideo.code === 'library_video_path_not_absolute') {
-    assert.deepEqual(relVideo.params, { dir: 'relative-vid' });
-    assertErrorCodeDefined(relVideo.code);
-  } else {
-    assert.equal(relVideo.code, 'library_lyrics_files_missing');
-    assertErrorCodeDefined(relVideo.code);
-  }
+  assert.equal(relVideo.ok, false);
+  assert.equal(relVideo.code, 'library_video_path_not_absolute');
+  assert.deepEqual(relVideo.params, { dir: 'relative-vid' });
+  assertErrorCodeDefined(relVideo.code);
 });
 
 test('settingsHandlers：重建/索引冲突与路径校验返回结构化 code', async () => {

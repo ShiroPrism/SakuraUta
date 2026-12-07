@@ -4,7 +4,8 @@ import fsPromises from 'node:fs/promises';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { DriveCircuit, scanLibrary, walkAndPair } from '../src/scanner.js';
+import { buildScopedAudioSongId } from '@okashi/core';
+import { DriveCircuit, hashLibraryRoot, scanLibrary, walkAndPair } from '../src/scanner.js';
 
 const LRC_ONE_LINE = '[00:01.00]テスト行\n';
 
@@ -26,7 +27,7 @@ test('walkAndPair 只返回音频+LRC 配对，忽略孤儿 lrc', async () => {
 
     const songs = await walkAndPair([root], [root]);
     assert.equal(songs.length, 1);
-    assert.equal(songs[0].songId, 'song1');
+    assert.equal(songs[0].songId, buildScopedAudioSongId(hashLibraryRoot(root), 'song1'));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -61,25 +62,30 @@ test('audioDir 与 lyricsDir 为同一目录树时只遍历一次（ADR-0016）'
   }
 });
 
-test('跨 lyricsDirs 重复 songId first-wins（ADR-0016）', async () => {
+test('跨 lyricsDirs 同名文件各自独立入库并借用本地音频（ADR-0086）', async () => {
   const root = await makeTree();
   try {
-    await mkdir(path.join(root, 'audio'), { recursive: true });
-    await mkdir(path.join(root, 'lyrics1'), { recursive: true });
-    await mkdir(path.join(root, 'lyrics2'), { recursive: true });
-    for (const dir of ['audio', 'lyrics1', 'lyrics2']) {
-      await mkdir(path.join(root, dir, 'jp'), { recursive: true });
+    const audioDir = path.join(root, 'audio');
+    const lyrics1 = path.join(root, 'lyrics1');
+    const lyrics2 = path.join(root, 'lyrics2');
+    for (const dir of [audioDir, lyrics1, lyrics2]) {
+      await mkdir(path.join(dir, 'jp'), { recursive: true });
     }
-    await writeFile(path.join(root, 'audio', 'jp', 'song.mp3'), Buffer.from('x'));
-    await writeFile(path.join(root, 'lyrics1', 'jp', 'song.lrc'), LRC_ONE_LINE, 'utf8');
-    await writeFile(path.join(root, 'lyrics2', 'jp', 'song.lrc'), LRC_ONE_LINE, 'utf8');
+    const audioPath = path.join(audioDir, 'jp', 'song.mp3');
+    await writeFile(audioPath, Buffer.from('x'));
+    await writeFile(path.join(lyrics1, 'jp', 'song.lrc'), LRC_ONE_LINE, 'utf8');
+    await writeFile(path.join(lyrics2, 'jp', 'song.lrc'), LRC_ONE_LINE, 'utf8');
 
-    const songs = await walkAndPair(
-      [path.join(root, 'audio')],
-      [path.join(root, 'lyrics1'), path.join(root, 'lyrics2')]
+    const songs = await walkAndPair([audioDir], [lyrics1, lyrics2]);
+    assert.equal(songs.length, 2);
+    assert.deepEqual(
+      songs.map((song) => song.songId).sort(),
+      [
+        buildScopedAudioSongId(hashLibraryRoot(lyrics1), 'jp/song'),
+        buildScopedAudioSongId(hashLibraryRoot(lyrics2), 'jp/song')
+      ].sort()
     );
-    assert.equal(songs.length, 1);
-    assert.ok(songs[0].textPath.includes('lyrics1'), '应保留第一个 lyrics 根的文件');
+    assert.ok(songs.every((song) => song.mediaPath === audioPath));
   } finally {
     await rm(root, { recursive: true, force: true });
   }
@@ -113,7 +119,7 @@ test('子目录 readdir 失败：根进入 unavailableDirs，其余歌曲正常�
 
     const outcome = await scanLibrary({ audioDirs: [root], lyricsDirs: [root] });
     assert.equal(outcome.songs.length, 1, '可见子目录的歌曲应正常产出');
-    assert.equal(outcome.songs[0].songId, 'ok/a');
+    assert.equal(outcome.songs[0].songId, buildScopedAudioSongId(hashLibraryRoot(root), 'ok/a'));
     assert.deepEqual(outcome.unavailableDirs, [path.resolve(root)], '根应被标记为不可用');
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -137,7 +143,7 @@ test('stat 失败：所属根进入 unavailableDirs，该歌曲本轮跳过（AD
 
     const outcome = await scanLibrary({ audioDirs: [root], lyricsDirs: [root] });
     assert.equal(outcome.songs.length, 1, 'stat 失败的歌曲应被跳过');
-    assert.equal(outcome.songs[0].songId, 'a');
+    assert.equal(outcome.songs[0].songId, buildScopedAudioSongId(hashLibraryRoot(root), 'a'));
     assert.deepEqual(outcome.unavailableDirs, [path.resolve(root)], 'stat 失败应把所属根标记为不可用');
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -242,8 +248,72 @@ test('驱动器熔断：连续 stat 失败后剩余请求快速失败，不再�
 
     assert.equal(statMock.mock.callCount(), 5, '跳闸后不应再对死盘发起 stat');
     assert.equal(outcome.songs.length, 1, '只有 a 成功产出');
-    assert.equal(outcome.songs[0].songId, 'a');
+    assert.equal(outcome.songs[0].songId, buildScopedAudioSongId(hashLibraryRoot(root), 'a'));
     assert.deepEqual(outcome.unavailableDirs, [path.resolve(root)]);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('空扫描根合法且不回退扫描 cwd（ADR-0085）', async () => {
+  const outcome = await scanLibrary({ audioDirs: [], lyricsDirs: [] });
+  assert.equal(outcome.songs.length, 0);
+  assert.deepEqual(outcome.unavailableDirs, []);
+});
+
+test('同根本地音频优先于跨根借用，跨根借用优先于外链（ADR-0086）', async () => {
+  const root = await makeTree();
+  const rootA = path.join(root, 'rootA');
+  const rootB = path.join(root, 'rootB');
+  try {
+    await mkdir(rootA, { recursive: true });
+    await mkdir(rootB, { recursive: true });
+    await writeFile(path.join(rootA, 'Shared.mp3'), Buffer.from('a'));
+    await writeFile(path.join(rootA, 'Shared.lrc'), LRC_ONE_LINE, 'utf8');
+    await writeFile(path.join(rootB, 'Shared.mp3'), Buffer.from('b'));
+    await writeFile(path.join(rootB, 'Shared.lrc'), LRC_ONE_LINE, 'utf8');
+
+    const songs = await walkAndPair([rootA, rootB], [rootA, rootB]);
+    assert.equal(songs.length, 2);
+    const byId = new Map(songs.map((song) => [song.songId, song]));
+    assert.equal(
+      byId.get(buildScopedAudioSongId(hashLibraryRoot(rootA), 'Shared'))?.mediaPath,
+      path.join(rootA, 'Shared.mp3')
+    );
+    assert.equal(
+      byId.get(buildScopedAudioSongId(hashLibraryRoot(rootB), 'Shared'))?.mediaPath,
+      path.join(rootB, 'Shared.mp3')
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('音频字幕配对：.vtt / .srt / .ass、语言后缀、双后缀 (.wav.ja.vtt) 与优先级 .suta > .lrc > .ass > .srt > .vtt', async () => {
+  const root = await makeTree();
+  try {
+    await writeFile(path.join(root, 'Track01.wav'), Buffer.from('wav'));
+    await writeFile(path.join(root, 'Track01.wav.vtt'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nfallback\n', 'utf8');
+    await writeFile(path.join(root, 'Track01.wav.ja.vtt'), 'WEBVTT\n\n00:01.000 --> 00:02.000\n日本語\n', 'utf8');
+
+    await writeFile(path.join(root, 'Track02.mp3'), Buffer.from('mp3'));
+    await writeFile(path.join(root, 'Track02.vtt'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nvtt\n', 'utf8');
+    await writeFile(path.join(root, 'Track02.srt'), '1\n00:00:01,000 --> 00:00:02,000\nsrt\n', 'utf8');
+
+    await writeFile(path.join(root, 'Track03.flac'), Buffer.from('flac'));
+    await writeFile(path.join(root, 'Track03.vtt'), 'WEBVTT\n\n00:01.000 --> 00:02.000\nvtt\n', 'utf8');
+    await writeFile(path.join(root, 'Track03.lrc'), LRC_ONE_LINE, 'utf8');
+
+    await writeFile(path.join(root, 'Orphan.vtt'), 'WEBVTT\n\n00:01.000 --> 00:02.000\norphan\n', 'utf8');
+
+    const songs = await walkAndPair([root], [root]);
+    const h = hashLibraryRoot(root);
+    assert.equal(songs.length, 3);
+    const byId = new Map(songs.map((song) => [song.songId, song]));
+
+    assert.equal(byId.get(buildScopedAudioSongId(h, 'Track01'))?.textPath, path.join(root, 'Track01.wav.ja.vtt'));
+    assert.equal(byId.get(buildScopedAudioSongId(h, 'Track02'))?.textPath, path.join(root, 'Track02.srt'));
+    assert.equal(byId.get(buildScopedAudioSongId(h, 'Track03'))?.textPath, path.join(root, 'Track03.lrc'));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

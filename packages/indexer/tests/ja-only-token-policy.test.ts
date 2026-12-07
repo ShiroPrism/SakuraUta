@@ -15,6 +15,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { buildScopedAudioSongId } from '@okashi/core';
 import {
   StubNlpAnalyzer,
   detectLanguage,
@@ -24,6 +25,7 @@ import {
   type Token
 } from '@okashi/nlp';
 import { SqliteIndexer, type IndexRecord } from '../src/index.js';
+import { hashLibraryRoot } from '../src/scanner.js';
 
 const JA_LINE = '君を想う';
 const KO_LINE = '사랑해';
@@ -623,15 +625,19 @@ test('英日双语歌带中文译文时不被稀释：纯汉字行按 ja 分词�
 
     await new SqliteIndexer({ dbPath, audioDirs: [dir], analyzer: new StubNlpAnalyzer() }).index();
 
+    const h = hashLibraryRoot(dir);
+    const jaSongId = buildScopedAudioSongId(h, 'ja-bilingual');
+    const zhSongId = buildScopedAudioSongId(h, 'zh-shared');
+
     // 阶段一：日语歌里的「絶対」必须走 ja，不得因为译文或英语行被判成 zh（零 token）
     withDb(dbPath, (db) => {
       const jaLangs = db
         .prepare(
           `SELECT DISTINCT lt.lang FROM lyric_tokens lt
            JOIN song_lyrics sl ON sl.id = lt.lyric_id
-           WHERE sl.song_id = 'ja-bilingual' AND sl.original_text = '絶対'`
+           WHERE sl.song_id = ? AND sl.original_text = '絶対'`
         )
-        .all() as Array<{ lang: string }>;
+        .all(jaSongId) as Array<{ lang: string }>;
       assert.deepEqual(jaLangs, [{ lang: 'ja' }], '阶段一日语歌纯汉字行必须生成 ja 兜底 token');
     });
 
@@ -649,16 +655,16 @@ test('英日双语歌带中文译文时不被稀释：纯汉字行按 ja 分词�
         .prepare(
           `SELECT DISTINCT lt.lang FROM lyric_tokens lt
            JOIN song_lyrics sl ON sl.id = lt.lyric_id
-           WHERE sl.song_id = 'ja-bilingual' AND sl.original_text = '絶対'`
+           WHERE sl.song_id = ? AND sl.original_text = '絶対'`
         )
-        .all() as Array<{ lang: string }>;
+        .all(jaSongId) as Array<{ lang: string }>;
       const zhLangs = db
         .prepare(
           `SELECT DISTINCT lt.lang FROM lyric_tokens lt
            JOIN song_lyrics sl ON sl.id = lt.lyric_id
-           WHERE sl.song_id = 'zh-shared' AND sl.original_text = '絶対'`
+           WHERE sl.song_id = ? AND sl.original_text = '絶対'`
         )
-        .all() as Array<{ lang: string }>;
+        .all(zhSongId) as Array<{ lang: string }>;
       assert.deepEqual(jaLangs, [{ lang: 'ja' }], '富化后日语歌「絶対」必须是 ja');
       assert.deepEqual(zhLangs, [{ lang: 'zh' }], '富化后中文歌「絶対」必须是 zh，不能被日语歌串写');
     });

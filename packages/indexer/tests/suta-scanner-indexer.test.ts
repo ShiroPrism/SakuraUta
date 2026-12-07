@@ -11,11 +11,13 @@ import {
   SUTA_BUNDLE_FORMAT_VERSION,
   SUTA_BUNDLE_SCHEMA,
   YOUTUBE_EXTERNAL_SOURCE_ID,
+  buildScopedAudioSongId,
   formatExternalMediaRef,
   serializeSutaBundle
 } from '@okashi/core';
 import { StubNlpAnalyzer } from '@okashi/nlp';
 import { SqliteIndexer, scanSongFiles } from '../src/index.js';
+import { hashLibraryRoot } from '../src/scanner.js';
 
 async function makeTempDir(): Promise<string> {
   return mkdtemp(path.join(tmpdir(), 'okashi-suta-indexer-'));
@@ -116,11 +118,17 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
       'utf8'
     );
 
+    const h = hashLibraryRoot(dir);
     const scanned = await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] });
     assert.equal(scanned.length, 4);
     assert.deepEqual(
       scanned.map((s) => s.songId),
-      ['local-song', 'multi-song', 'ncm-song', 'yt-song']
+      [
+        buildScopedAudioSongId(h, 'local-song'),
+        buildScopedAudioSongId(h, 'multi-song'),
+        buildScopedAudioSongId(h, 'ncm-song'),
+        buildScopedAudioSongId(h, 'yt-song')
+      ]
     );
     assert.equal(scanned[1].sourceId, MULTI_EXTERNAL_SOURCE_ID);
     assert.equal(scanned[1].mediaPath, formatExternalMediaRef({ netease: ['2139365702'], youtube: ['Y_I_NOHVwzI'] }));
@@ -138,8 +146,8 @@ test('.suta 学习包：本地音频、外链音源与孤儿跳过语义', async
 
     const states = readSongStates(dbPath);
     assert.equal(states.length, 4);
-    assert.deepEqual(readSongLyrics(dbPath, 'local-song'), ['青い風']);
-    assert.deepEqual(readSongLyrics(dbPath, 'yt-song'), ['光の中へ']);
+    assert.deepEqual(readSongLyrics(dbPath, buildScopedAudioSongId(h, 'local-song')), ['青い風']);
+    assert.deepEqual(readSongLyrics(dbPath, buildScopedAudioSongId(h, 'yt-song')), ['光の中へ']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -185,11 +193,12 @@ test('.suta 同目录无条件优先于 .lrc，且外层损坏时绝不静默回
     assert.equal(summary.scannedSongs, 1);
     assert.equal(summary.indexedSongs, 1);
 
+    const h = hashLibraryRoot(dir);
     const states = readSongStates(dbPath);
     assert.equal(states.length, 1);
-    assert.equal(states[0].song_id, 'priority');
+    assert.equal(states[0].song_id, buildScopedAudioSongId(h, 'priority'));
     assert.equal(path.basename(states[0].text_path), 'priority.suta');
-    assert.deepEqual(readSongLyrics(dbPath, 'priority'), ['学习包里的歌词']);
+    assert.deepEqual(readSongLyrics(dbPath, buildScopedAudioSongId(h, 'priority')), ['学习包里的歌词']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -222,11 +231,12 @@ test('同目录由 .lrc 升级为同名 .suta 时，增量索引保持 songId �
     assert.equal(second.indexedSongs, 1);
     assert.equal(second.removedSongs, 0);
 
+    const h = hashLibraryRoot(dir);
     states = readSongStates(dbPath);
     assert.equal(states.length, 1);
-    assert.equal(states[0].song_id, 'upgrade');
+    assert.equal(states[0].song_id, buildScopedAudioSongId(h, 'upgrade'));
     assert.equal(path.basename(states[0].text_path), 'upgrade.suta');
-    assert.deepEqual(readSongLyrics(dbPath, 'upgrade'), ['升级后学习包歌词']);
+    assert.deepEqual(readSongLyrics(dbPath, buildScopedAudioSongId(h, 'upgrade')), ['升级后学习包歌词']);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

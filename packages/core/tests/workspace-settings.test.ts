@@ -16,8 +16,8 @@ const abs = (...parts: string[]) => path.resolve(ROOT, ...parts);
 
 test('默认值：无 settings、无 env、无 runtime', () => {
   const resolved = resolveWorkspacePaths({ root: ROOT });
-  assert.deepEqual(resolved.audioDirs, [abs('data/library')]);
-  assert.deepEqual(resolved.lyricsDirs, [abs('data/library')]);
+  assert.deepEqual(resolved.audioDirs, []);
+  assert.deepEqual(resolved.lyricsDirs, []);
   assert.deepEqual(resolved.videoDirs, []);
   assert.deepEqual(resolved.subtitleDirs, []);
   assert.equal(resolved.dbPath, abs('data/okashi.sqlite'));
@@ -79,9 +79,23 @@ test('findWorkspaceRootSync 与 resolveWorkspaceRootSync：优先 OKASHI_APP_ROO
   }
 });
 
-test('歌词目录缺省回落到音频目录；显式为空数组的 runtime 不触发回落之外的语义', () => {
+test('歌词目录缺省回落到音频目录；纯歌词目录或显式空 runtime 不触发默认 data/library', () => {
   const resolved = resolveWorkspacePaths({ root: ROOT, settings: { audioDirs: ['F:\\Music'] } });
   assert.deepEqual(resolved.lyricsDirs, ['F:\\Music']);
+
+  // audioDirs 为空而 lyricsDirs 非空：纯外链 .suta 场景，audioDirs 保持 []
+  const lyricsOnly = resolveWorkspacePaths({ root: ROOT, settings: { lyricsDirs: ['F:\\Lyrics'] } });
+  assert.deepEqual(lyricsOnly.audioDirs, []);
+  assert.deepEqual(lyricsOnly.lyricsDirs, ['F:\\Lyrics']);
+
+  // runtime.audioDirs 显式为空数组 = 明确「清空音频目录」（不得回落到 settings / env）
+  const clearedAudio = resolveWorkspacePaths({
+    root: ROOT,
+    settings: { audioDirs: ['F:\\Music'] },
+    runtime: { audioDirs: [] }
+  });
+  assert.deepEqual(clearedAudio.audioDirs, []);
+  assert.deepEqual(clearedAudio.lyricsDirs, []);
 
   // runtime.videoDirs 显式为空数组 = 明确「不扫视频」（不得回落到 settings / env）
   const noVideo = resolveWorkspacePaths({

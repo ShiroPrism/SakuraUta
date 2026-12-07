@@ -195,3 +195,73 @@ test('草稿标记由媒体库动作实际驱动，并且只在成功读写后�
     }
   }
 });
+
+test('增删文件夹后自动防抖保存并清除草稿标记（无需手动点击保存）', async () => {
+  const originalWindow = globalThis.window;
+  const originalFetch = globalThis.fetch;
+  let saveRequests = 0;
+
+  globalThis.window = {
+    okashi: {
+      pickLibraryDirectory: async () => '/picked/auto'
+    },
+    setInterval: globalThis.setInterval,
+    clearInterval: globalThis.clearInterval
+  };
+  globalThis.fetch = async (url, init = {}) => {
+    const pathname = new URL(String(url)).pathname;
+    if (pathname === '/api/settings/library') {
+      saveRequests += 1;
+      const body = JSON.parse(String(init.body ?? '{}'));
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          mode: 'index',
+          deferredReason: null,
+          audioDirs: body.audioDirs ?? [],
+          lyricsDirs: body.lyricsDirs ?? [],
+          videoDirs: body.videoDirs ?? [],
+          subtitleDirs: body.subtitleDirs ?? [],
+          webdavConnections: []
+        })
+      };
+    }
+    if (pathname === '/api/settings/rebuild-status') {
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ rebuildInProgress: false, indexInProgress: false })
+      };
+    }
+    throw new Error(`unexpected request: ${String(url)}`);
+  };
+
+  try {
+    const settings = useSettings({
+      setError: () => {},
+      clearError: () => {},
+      persistUiSettings: () => {}
+    });
+
+    await settings.browseAudioDir();
+    settings.settingsAudioDirs.value = ['/keep', '/drop'];
+    settings.removeAudioDir(1);
+    assert.equal(saveRequests, 0, '短防抖窗口内连续改动应合并为一次保存');
+
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.equal(saveRequests, 1, '防抖到期后应自动保存并索引');
+    assert.equal(settings.libraryDraftDirty.value, false, '自动保存成功后应清除草稿标记');
+    assert.deepEqual(settings.settingsAudioDirs.value, ['/keep']);
+
+    settings.stopRebuildPolling();
+    await nextTick();
+  } finally {
+    globalThis.fetch = originalFetch;
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  }
+});

@@ -18,10 +18,15 @@ test('设置页拆成音乐、本地视频与 WebDAV 三张来源卡', () => {
   assert.match(librarySection, /t\('settings\.library\.videoTitle'\)/);
   assert.match(librarySection, /<WebDavConnectionsPanel/);
   assert.doesNotMatch(librarySection, />\s*音乐库\s*</, '旧的“音乐库”总盒标题应移除');
-  assert.equal(zhCN.settings.library.musicTitle, '音乐文件夹');
+  assert.equal(zhCN.settings.library.musicTitle, '本地音频文件夹');
   assert.equal(zhCN.settings.library.videoTitle, '本地视频文件夹');
-  assert.equal(en.settings.library.musicTitle, 'Music Folders');
+  assert.equal(zhCN.settings.library.videoDirsDesc, '存放本地视频文件的文件夹。');
+  assert.equal(en.settings.library.musicTitle, 'Local Audio Folders');
   assert.equal(en.settings.library.videoTitle, 'Local Video Folders');
+  assert.match(zhCN.settings.library.musicDesc, /\.vtt/);
+  assert.match(en.settings.library.musicDesc, /\.vtt/);
+  assert.doesNotMatch(zhCN.settings.library.lyricsDirsDesc, /\.vtt/);
+  assert.doesNotMatch(en.settings.library.lyricsDirsDesc, /\.vtt/);
 });
 
 test('音频/歌词/视频/字幕共用目录列表组件，宽屏两栏、窄屏堆叠', () => {
@@ -32,6 +37,11 @@ test('音频/歌词/视频/字幕共用目录列表组件，宽屏两栏、窄�
   assert.match(librarySection, /:title="t\('settings\.library\.subtitleDirsTitle'\)"/);
   assert.match(directoryList, /rounded-lg border/);
   assert.match(directoryList, /:aria-label="t\('settings\.library\.removeDirAria', \{ title, dir \}\)"/);
+  assert.match(directoryList, /<Dialog\b/);
+  assert.match(directoryList, /:open="removeDialogOpen"/);
+  assert.match(directoryList, /t\('settings\.library\.removeDirConfirmTitle'\)/);
+  assert.match(directoryList, /t\('settings\.library\.removeDirConfirmButton'\)/);
+  assert.doesNotMatch(directoryList, /@click="onRemove\(index\)"/);
   assert.equal(zhCN.settings.library.audioDirsTitle, '音频文件夹');
   assert.equal(zhCN.settings.library.lyricsDirsTitle, '歌词文件夹');
   assert.equal(zhCN.settings.library.subtitleDirsTitle, '字幕文件夹');

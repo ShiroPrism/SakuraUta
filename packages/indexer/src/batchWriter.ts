@@ -147,13 +147,13 @@ export async function parseSongForIndex(song: SongState, circuit: DriveCircuit):
       circuit.recordSuccess(song.textPath);
     }
 
-    if (song.mediaKind === 'video') {
-      const format = detectSubtitleFormat(song.textPath);
-      if (!format) {
+    const subtitleFormat = detectSubtitleFormat(song.textPath);
+    if (song.mediaKind === 'video' || subtitleFormat !== null) {
+      if (!subtitleFormat) {
         return { ok: false, song, errorMessage: `unsupported subtitle format: ${song.textPath}` };
       }
       const content = decodeSubtitleBuffer(contentBuffer).text;
-      const parsed = parseSubtitle(content, format, { sourcePath: song.textPath });
+      const parsed = parseSubtitle(content, subtitleFormat, { sourcePath: song.textPath });
       return {
         ok: true,
         song,

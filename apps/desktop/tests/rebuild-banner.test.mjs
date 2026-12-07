@@ -41,8 +41,12 @@ test('单行结构、状态语义与失败计数 danger', () => {
   assert.match(banner, /text-\[11px\] tabular-nums/);
   assert.match(banner, /v-if="failedSongs > 0" class="text-\[var\(--ok-danger\)\]"/);
   assert.match(banner, /t\('nav\.rebuildTitle'\)/);
+  assert.match(banner, /t\('nav\.indexTitle'\)/);
+  assert.match(app, /v-if="isRebuilding \|\| isIndexing"/);
   assert.equal(zhCN.nav.rebuildTitle, '索引重建中');
+  assert.equal(zhCN.nav.indexTitle, '媒体库索引中');
   assert.equal(en.nav.rebuildTitle, 'Rebuilding Index');
+  assert.equal(en.nav.indexTitle, 'Indexing Library');
 });
 
 test('DESIGN 记录 Global Task Toast 并移除 --ok-rebuild-card alias', () => {

@@ -63,6 +63,17 @@ interface LoadSettingsPayload {
     startedAt?: number;
     finishedAt?: number;
   };
+  indexProgress?: {
+    totalSongs?: number;
+    processedSongs?: number;
+    failedSongs?: number;
+    currentSongId?: string;
+    message?: string;
+    phase?: RebuildPhase;
+    completed?: boolean;
+    startedAt?: number;
+    finishedAt?: number;
+  };
   indexInProgress?: boolean;
   indexPending?: boolean;
   indexDeferredReason?: string;
@@ -82,6 +93,7 @@ interface RebuildStatusPayload {
     startedAt?: number;
     finishedAt?: number;
   };
+  indexProgress?: LoadSettingsPayload['indexProgress'];
   indexInProgress?: boolean;
   indexPending?: boolean;
   indexDeferredReason?: string;
@@ -267,6 +279,17 @@ export function useSettings(options: UseSettingsOptions) {
     startedAt: 0,
     finishedAt: 0
   });
+  const indexStatus = ref<RebuildProgress>({
+    totalSongs: 0,
+    processedSongs: 0,
+    failedSongs: 0,
+    currentSongId: '',
+    message: '',
+    phase: 'done',
+    completed: true,
+    startedAt: 0,
+    finishedAt: 0
+  });
 
   // Anki settings
   const ankiConnectUrl = ref('http://localhost:8765');
@@ -299,6 +322,35 @@ export function useSettings(options: UseSettingsOptions) {
   let rebuildPollUntil = 0;
   /** 是否已经看到本轮保存后的索引活动（用于在完成后收起“正在索引…”）。 */
   let indexNoticeArmed = false;
+  const AUTO_APPLY_LIBRARY_DEBOUNCE_MS = 600;
+  let autoApplyLibraryTimer: ReturnType<typeof setTimeout> | null = null;
+  let pendingAutoLibraryApply = false;
+
+  const clearAutoLibraryApplyTimer = () => {
+    if (autoApplyLibraryTimer !== null) {
+      clearTimeout(autoApplyLibraryTimer);
+      autoApplyLibraryTimer = null;
+    }
+  };
+
+  const scheduleAutoLibraryApply = () => {
+    clearAutoLibraryApplyTimer();
+    if (isRebuilding.value) {
+      return;
+    }
+    if (isApplyingLibrary.value) {
+      pendingAutoLibraryApply = true;
+      return;
+    }
+    autoApplyLibraryTimer = setTimeout(() => {
+      autoApplyLibraryTimer = null;
+      if (!libraryDraftDirty.value || isRebuilding.value) {
+        return;
+      }
+      void applyLibraryPath();
+    }, AUTO_APPLY_LIBRARY_DEBOUNCE_MS);
+    (autoApplyLibraryTimer as unknown as { unref?: () => void }).unref?.();
+  };
 
   /** UI 设置 patch 共用一条请求链，保证 HTTP 到达顺序与用户点击顺序一致。 */
   const enqueueUiSettingsSave = (operation: () => Promise<boolean>): Promise<boolean> => {
@@ -350,6 +402,19 @@ export function useSettings(options: UseSettingsOptions) {
         completed: Boolean(payload.rebuildProgress.completed ?? false),
         startedAt: Number(payload.rebuildProgress.startedAt ?? 0),
         finishedAt: Number(payload.rebuildProgress.finishedAt ?? 0)
+      };
+    }
+    if (payload.indexProgress) {
+      indexStatus.value = {
+        totalSongs: Number(payload.indexProgress.totalSongs ?? 0),
+        processedSongs: Number(payload.indexProgress.processedSongs ?? 0),
+        failedSongs: Number(payload.indexProgress.failedSongs ?? 0),
+        currentSongId: String(payload.indexProgress.currentSongId ?? ''),
+        message: String(payload.indexProgress.message ?? ''),
+        phase: payload.indexProgress.phase,
+        completed: Boolean(payload.indexProgress.completed ?? false),
+        startedAt: Number(payload.indexProgress.startedAt ?? 0),
+        finishedAt: Number(payload.indexProgress.finishedAt ?? 0)
       };
     }
 
@@ -424,6 +489,8 @@ export function useSettings(options: UseSettingsOptions) {
         confirmedConvertSimplifiedContentToTraditional = loadedConversionPreference;
       }
       applyRebuildStatus(payload);
+      clearAutoLibraryApplyTimer();
+      pendingAutoLibraryApply = false;
       libraryDraftDirty.value = false;
       isBackendSettingsLoaded.value = true;
     } catch {
@@ -446,23 +513,15 @@ export function useSettings(options: UseSettingsOptions) {
   };
 
   const applyLibraryPath = async () => {
+    clearAutoLibraryApplyTimer();
     if (isRebuilding.value || isApplyingLibrary.value) {
       return;
     }
 
     const audioDirs = settingsAudioDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
-    if (audioDirs.length === 0) {
-      options.setError(t('settings.library.audioDirRequired'));
-      return;
-    }
-
     const lyricsDirs = settingsLyricsDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
-    if (lyricsDirs.length === 0) {
-      options.setError(t('settings.library.lyricsDirRequired'));
-      return;
-    }
 
-    // 视频目录可以为空（不扫视频）；只有非空时才由后端校验「绝对路径 + 可访问」。
+    // 四类目录均允许为空；非空路径由后端校验「绝对路径 + 可访问」。
     const videoDirs = settingsVideoDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
     const subtitleDirs = settingsSubtitleDirs.value.map((d) => d.trim()).filter((d) => d.length > 0);
     const webdavConnections = settingsWebDavConnections.value.map(({ id, roots }) => ({
@@ -510,6 +569,17 @@ export function useSettings(options: UseSettingsOptions) {
         // 主进程的词典守卫是异步的：先进入“索引中”并保留最小轮询窗口，
         // 不因第一拍状态还没置位就停止轮询。
         isIndexing.value = true;
+        indexStatus.value = {
+          totalSongs: 0,
+          processedSongs: 0,
+          failedSongs: 0,
+          currentSongId: '',
+          message: '',
+          phase: 'preparing',
+          completed: false,
+          startedAt: Date.now(),
+          finishedAt: 0
+        };
         indexNoticeArmed = true;
         startRebuildPolling(3000);
       }
@@ -523,6 +593,10 @@ export function useSettings(options: UseSettingsOptions) {
       await loadRebuildStatus();
       if (hasPollingWork()) {
         startRebuildPolling();
+      }
+      if (pendingAutoLibraryApply && !isRebuilding.value && libraryDraftDirty.value) {
+        pendingAutoLibraryApply = false;
+        scheduleAutoLibraryApply();
       }
     }
   };
@@ -578,6 +652,7 @@ export function useSettings(options: UseSettingsOptions) {
         target.value = [...target.value, selectedPath];
         libraryDraftDirty.value = true;
         options.persistUiSettings();
+        scheduleAutoLibraryApply();
       }
     } catch (pickError) {
       options.setError(
@@ -597,30 +672,35 @@ export function useSettings(options: UseSettingsOptions) {
     settingsAudioDirs.value = settingsAudioDirs.value.filter((_, i) => i !== index);
     libraryDraftDirty.value = true;
     options.persistUiSettings();
+    scheduleAutoLibraryApply();
   };
 
   const removeLyricsDir = (index: number) => {
     settingsLyricsDirs.value = settingsLyricsDirs.value.filter((_, i) => i !== index);
     libraryDraftDirty.value = true;
     options.persistUiSettings();
+    scheduleAutoLibraryApply();
   };
 
   const removeVideoDir = (index: number) => {
     settingsVideoDirs.value = settingsVideoDirs.value.filter((_, i) => i !== index);
     libraryDraftDirty.value = true;
     options.persistUiSettings();
+    scheduleAutoLibraryApply();
   };
 
   const removeSubtitleDir = (index: number) => {
     settingsSubtitleDirs.value = settingsSubtitleDirs.value.filter((_, i) => i !== index);
     libraryDraftDirty.value = true;
     options.persistUiSettings();
+    scheduleAutoLibraryApply();
   };
 
-  /** 根目录仍是设置页草稿：只有「保存并索引」才写入并参与索引。 */
+  /** 根目录改动先进入媒体库状态，并经短防抖自动保存并触发增量索引。 */
   const updateWebDavConnectionRoots = (connections: WebDavConnectionView[]) => {
     settingsWebDavConnections.value = connections;
     libraryDraftDirty.value = true;
+    scheduleAutoLibraryApply();
   };
 
   /** 连接元数据 / 凭据立即保存；不触发重建，也不把连接本身算作媒体库草稿。 */
@@ -800,6 +880,7 @@ export function useSettings(options: UseSettingsOptions) {
 
   if (getCurrentInstance()) {
     onBeforeUnmount(() => {
+      clearAutoLibraryApplyTimer();
       stopRebuildPolling();
     });
   }
@@ -820,6 +901,7 @@ export function useSettings(options: UseSettingsOptions) {
     isApplyingLibrary,
     libraryNotice,
     rebuildStatus,
+    indexStatus,
     ankiConnectUrl,
     ankiDeckName,
     ankiNoteType,

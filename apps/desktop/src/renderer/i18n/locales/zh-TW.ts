@@ -102,6 +102,8 @@ const zhTW: MessageSchema = {
     playbackQueue: '播放佇列',
     rebuildTitle: '索引重建中',
     rebuildDefaultMessage: '後臺更新中，可正常播放',
+    indexTitle: '媒體庫索引中',
+    indexDefaultMessage: '後臺更新中，可正常播放',
     rebuildFailedCount: '（失敗 {count}）'
   },
   settings: {
@@ -118,19 +120,20 @@ const zhTW: MessageSchema = {
     },
     library: {
       title: '媒體庫',
-      description: '配置本地媒體資料夾與 WebDAV 連線，修改後需儲存並索引。',
-      musicTitle: '音樂資料夾',
-      musicDesc: '音訊與歌詞按相對路徑配對；兩類資料夾可分別配置。',
+      description: '配置本地媒體資料夾與 WebDAV 連線，增刪資料夾後會自動儲存並觸發增量索引。',
+      musicTitle: '本地音訊資料夾',
+      musicDesc:
+        '音訊與歌詞/字幕按相對路徑自動配對，支援 .lrc / .suta 及 .ass / .srt / .vtt 音訊字幕；兩類資料夾可分別配置。',
       audioDirsTitle: '音訊資料夾',
       audioDirsDesc: '存放本地音訊檔案的資料夾。',
       audioDirsEmpty: '尚未新增音訊資料夾',
       lyricsDirsTitle: '歌詞資料夾',
-      lyricsDirsDesc: '可與音訊分開放置，同名相對路徑自動配對。',
-      lyricsDirsEmpty: '尚未新增歌詞資料夾（需包含 .lrc 或 .suta 檔案）',
+      lyricsDirsDesc: '可與音訊分開放置，按同名相對路徑自動配對。',
+      lyricsDirsEmpty: '尚未新增歌詞資料夾（留空時僅使用音訊資料夾）',
       videoTitle: '本地影片資料夾',
-      videoDesc: '僅掃描帶 .ass / .srt 外掛字幕的 .mkv / .mp4。',
+      videoDesc: '僅掃描帶 .ass / .srt / .vtt 外掛字幕的 .mkv / .mp4。',
       videoDirsTitle: '影片資料夾',
-      videoDirsDesc: '本地影片所在資料夾。',
+      videoDirsDesc: '存放本地影片檔案的資料夾。',
       videoDirsEmpty: '尚未新增影片資料夾',
       subtitleDirsTitle: '字幕資料夾',
       subtitleDirsDesc: '可選獨立字幕資料夾；為空時讀取影片同目錄字幕。',
@@ -138,6 +141,10 @@ const zhTW: MessageSchema = {
       addDir: '新增',
       addDirAria: '新增{title}',
       removeDirAria: '移除{title} {dir}',
+      removeDirConfirmTitle: '移除資料夾',
+      removeDirConfirmDesc: '移除後將自動更新索引，不再包含該資料夾中的媒體（不會刪除硬碟上的原始檔案）。',
+      removeDirConfirmBody: '確定移除「{dir}」嗎？',
+      removeDirConfirmButton: '確認移除',
       onlineServicesTitle: '外鏈音源與線上服務',
       onlineServicesDesc: '設定外鏈音源偏好、網易雲帳號與線上歌單入口，修改即時生效。',
       externalAudioTitle: '首選外鏈音源',
@@ -1049,7 +1056,7 @@ const zhTW: MessageSchema = {
   wordStats: {
     scopeAria: '統計範圍',
     scopes: {
-      library: '整個曲庫',
+      library: '全部媒體',
       playlist: '當前播放佇列',
       media: '當前媒體'
     },
@@ -1069,17 +1076,17 @@ const zhTW: MessageSchema = {
     singleOnlyBanner: '僅顯示出現 1 次的詞',
     sortAria: '統計排序',
     sortOptions: {
-      songCount: '按歌曲數',
+      songCount: '按媒體數',
       tokenCount: '按次數'
     },
     currentMediaSummary: '當前媒體：{title}',
     unselectedMedia: '未選擇',
-    summaryMetrics: '{songs} 首歌 · {count} 次 · {words} 個詞',
+    summaryMetrics: '{songs} 個媒體 · {count} 次 · {words} 個詞',
     ccCedictPosHint:
       '當前中文分詞詞典為 CC-CEDICT（不含詞性與拼音），按詞性篩選可能為空；可在「設定 → 詞典」切換為 Jieba 並重建索引。',
-    rebuilding: '曲庫正在重建索引，詞頻統計將在完成後自動更新',
-    tableAria: '按詞典形聚合的歌詞用詞統計',
-    tableCaption: '詞頻統計，含{reading}{romaji}詞性、歌曲數、次數與佔比。',
+    rebuilding: '媒體庫正在重建索引，詞頻統計將在完成後自動更新',
+    tableAria: '按詞典形聚合的歌詞與字幕用詞統計',
+    tableCaption: '詞頻統計，含{reading}{romaji}詞性、媒體數、次數與佔比。',
     captionReadingSegment: '讀音、',
     captionRomajiSegment: '羅馬音、',
     columns: {
@@ -1090,7 +1097,7 @@ const zhTW: MessageSchema = {
       romajiKo: '羅馬字',
       romajiDefault: '羅馬音',
       pos: '詞性',
-      songCount: '歌曲數',
+      songCount: '媒體數',
       tokenCount: '次數',
       percentage: '佔比',
       action: '搜詞'
@@ -1104,14 +1111,14 @@ const zhTW: MessageSchema = {
     scrollToLoadMore: '滾動到底部自動載入',
     empty: {
       playlistTitle: '當前播放佇列還沒有可統計的內容',
-      playlistHint: '先播放一首曲目，再回到這裡檢視用詞統計',
-      mediaNoLyricsTitle: '當前媒體沒有可統計的歌詞',
-      mediaNoLyricsHint: '當前媒體可能暫無歌詞或尚未分詞，請在設定中索引並重建',
+      playlistHint: '先播放一個媒體，再回到這裡檢視用詞統計',
+      mediaNoLyricsTitle: '當前媒體沒有可統計的歌詞或字幕',
+      mediaNoLyricsHint: '當前媒體可能暫無歌詞/字幕或尚未分詞，請在設定中索引並重建',
       mediaUnselectedTitle: '尚未選擇當前媒體',
-      mediaUnselectedHint: '先從搜尋、曲庫或播放佇列播放一首曲目，再檢視當前媒體用詞',
+      mediaUnselectedHint: '先從搜尋、媒體庫或播放佇列播放一個媒體，再檢視當前媒體用詞',
       libraryTitle: '當前篩選條件下暫無可統計詞彙',
       libraryInitialHint: '可更換首字或詞性篩選試試',
-      libraryDefaultHint: '可更換詞性篩選；若曲庫為空，請先在設定中建立索引'
+      libraryDefaultHint: '可更換詞性篩選；若媒體庫為空，請先在設定中建立索引'
     },
     initialPicker: {
       ariaPrefix: '首字篩選：{selected}',
@@ -1660,6 +1667,13 @@ const zhTW: MessageSchema = {
       done: '重建完成',
       failed: '重建失敗',
       cancelled: '重建已取消'
+    },
+    indexPhase: {
+      preparing: '正在掃描媒體資料夾…',
+      indexing: '後臺增量索引中…',
+      done: '索引完成',
+      failed: '索引失敗',
+      cancelled: '索引已取消'
     },
     lrcTags: {
       ti: '曲名',

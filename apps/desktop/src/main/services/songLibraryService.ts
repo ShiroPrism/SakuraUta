@@ -1,5 +1,6 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { detectSubtitleFormat } from '@okashi/lyric-parser';
 import { isExternalLrcPath, type SongLine } from '@shared/types/lyrics.js';
 import type { LineTokensResponse } from '@shared/types/tokenization.js';
 
@@ -337,11 +338,11 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
  * 去重也在这里做一次，`roots` 与逐条归属共用同一份结果。
  */
 export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []): Promise<SongsResponse> {
-  const libraryRoots = dedupeRoots(roots);
-  const allCandidateRoots = dedupeRoots([...libraryRoots, ...lyricsRoots]);
+  const audioRoots = dedupeRoots(roots);
+  const effectiveLyricsRoots = dedupeRoots(lyricsRoots.length > 0 ? lyricsRoots : audioRoots);
   const currentDbPath = getCurrentDbPath();
   if (!currentDbPath) {
-    return { songs: [], roots: libraryRoots };
+    return { songs: [], roots: effectiveLyricsRoots };
   }
 
   let db: Database.Database | undefined;
@@ -379,21 +380,34 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
       .map((row) => ({ song_id: row.song_id, media_path: row.media_path }));
     startMetadataBackfill(currentDbPath, missingRows);
 
-    const matchedExtraLyricsRoots = new Set<string>();
+    const matchedExtraAudioRoots = new Set<string>();
     const songs = rows.map((row): SongListItem => {
       const fallback = parseSongIdFallback(row.song_id);
-      const isYoutubeExternal = isExternalAudioSourceId(row.source_id);
-      if (isYoutubeExternal) {
-        const match = resolveLibraryRoot(row.text_path, allCandidateRoots);
-        if (match && !libraryRoots.includes(match.rootPath)) {
-          matchedExtraLyricsRoots.add(match.rootPath);
-        }
+      const isExternal = isExternalAudioSourceId(row.source_id);
+      // 归属基准（ADR-0086 修订 ADR-0035）：音频条目统一优先以 `text_path` 归属有效歌词根，
+      // 确保多根同名与跨根借用音频时条目落在文本所在目录；未命中才回落音频根。
+      const textMatch = resolveLibraryRoot(row.text_path, effectiveLyricsRoots);
+      const fallbackPath = isExternal ? row.text_path : row.media_path;
+      const fallbackMatch = textMatch ? null : resolveLibraryRoot(fallbackPath, audioRoots);
+      if (fallbackMatch && !effectiveLyricsRoots.includes(fallbackMatch.rootPath)) {
+        matchedExtraAudioRoots.add(fallbackMatch.rootPath);
+      }
+      const match = textMatch ?? fallbackMatch;
+      const resolvedDirSource = textMatch ? row.text_path : fallbackPath;
+      const dirPath =
+        typeof resolvedDirSource === 'string' && resolvedDirSource
+          ? path.dirname(resolvedDirSource)
+          : typeof row.text_path === 'string'
+            ? path.dirname(row.text_path)
+            : '';
+
+      if (isExternal) {
         return {
           songId: row.song_id,
           audioPath: '',
           rootPath: match?.rootPath ?? null,
           relativeDir: match?.relativeDir ?? null,
-          dirPath: typeof row.text_path === 'string' ? path.dirname(row.text_path) : '',
+          dirPath,
           fileSize: 0,
           modifiedAt: Number(row.modified_at_ms ?? 0),
           duration: Number(row.duration_sec ?? 0),
@@ -404,16 +418,12 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
           audioSource: audioSourceKindFromSourceId(row.source_id)
         };
       }
-      // 归属基准 = `media_path` 相对**音频扫描根**（不是 songId —— 那个相对的是歌词根，
-      // 两者可分开配置，见 ADR-0035）。无归属时两个字段为 null，条目仍带 dirPath 照常返回，
-      // 由 renderer 收进「未归属」节点，不静默消失（prd R9）。
-      const match = resolveLibraryRoot(row.media_path, libraryRoots);
       return {
         songId: row.song_id,
         audioPath: row.media_path,
         rootPath: match?.rootPath ?? null,
         relativeDir: match?.relativeDir ?? null,
-        dirPath: typeof row.media_path === 'string' ? path.dirname(row.media_path) : '',
+        dirPath,
         fileSize: Number(row.file_size_bytes ?? 0),
         modifiedAt: Number(row.modified_at_ms ?? 0),
         duration: Number(row.duration_sec ?? 0),
@@ -426,9 +436,9 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
     });
 
     const responseRoots =
-      matchedExtraLyricsRoots.size > 0
-        ? dedupeRoots([...libraryRoots, ...allCandidateRoots.filter((r) => matchedExtraLyricsRoots.has(r))])
-        : libraryRoots;
+      matchedExtraAudioRoots.size > 0
+        ? dedupeRoots([...effectiveLyricsRoots, ...audioRoots.filter((r) => matchedExtraAudioRoots.has(r))])
+        : effectiveLyricsRoots;
     return { songs, roots: responseRoots };
   } finally {
     db?.close();
@@ -665,16 +675,16 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     // ⚠️ 判媒体类型统一走 `resolveSongMediaKind`（列存在性守卫只在那里有一份），不要自己查列。
     let translationText: string | undefined;
     let isExternalLrc = false;
-    if (resolveSongMediaKind(currentDbPath, songId) === 'video') {
-      // 与视频字幕面板**同一条**路径（`buildLyricsEntries` 的同时间戳分组口径），
-      // 保证两处显示同一行的译文逐字相同（R4.4）。
-      // ⚠️ 每次请求读 + 解析整份字幕文件，无缓存 —— 这是 design D5 显式接受的代价（R4.7 / I5）。
+    const textPath = await resolveTextPath(currentDbPath, songId);
+    const isSubtitleText = Boolean(textPath && detectSubtitleFormat(textPath));
+    if (resolveSongMediaKind(currentDbPath, songId) === 'video' || isSubtitleText) {
+      // 视频字幕与音频字幕共用同一字幕分组译文路径（`buildLyricsEntries`）。
       const metadata = await readLyricsMetadataFile(currentDbPath, songId);
       translationText = pickTranslationTextAtTime(metadata?.entries ?? [], lineTime);
     } else {
       // 音频条目：维持既有 DB 逻辑，行为逐字不变（R4.5）。
       translationText = translationRow?.raw_text;
-      isExternalLrc = translationRow !== undefined && isExternalLrcPath(await resolveTextPath(currentDbPath, songId));
+      isExternalLrc = translationRow !== undefined && isExternalLrcPath(textPath);
     }
 
     // 词形学习面（ja / en）从 lyric_tokens 读 token；ko / zh 保持只搜索、不展示词卡。

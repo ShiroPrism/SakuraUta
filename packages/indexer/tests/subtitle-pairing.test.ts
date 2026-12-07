@@ -4,9 +4,11 @@ import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { buildScopedAudioSongId } from '@okashi/core';
 import { StubNlpAnalyzer } from '@okashi/nlp';
 import { SqliteIndexer } from '../src/index.js';
 import {
+  hashLibraryRoot,
   normalizeScanArgs,
   normalizeSubtitleLanguageSuffix,
   pickPrimarySubtitle,
@@ -249,7 +251,7 @@ test('配对：视频根里同时有音频/LRC 时两组各自独立产出（vid
     assert.deepEqual(
       outcome.songs.map((song) => [song.songId, song.mediaKind]).sort(),
       [
-        ['song1', 'audio'],
+        [buildScopedAudioSongId(hashLibraryRoot(root), 'song1'), 'audio'],
         [`video:${VIDEO_BASE}`, 'video']
       ].sort()
     );
@@ -268,7 +270,7 @@ test('配对：不传 videoDirs 时扫描结果与改动前一致（音频零回
     const songs = await walkAndPair([root], [root]);
     assert.deepEqual(
       songs.map((song) => song.songId),
-      ['song1']
+      [buildScopedAudioSongId(hashLibraryRoot(root), 'song1')]
     );
 
     const outcome = await scanLibrary({ audioDirs: [root], lyricsDirs: [root] });
@@ -629,6 +631,46 @@ test('嵌套字幕根：baseKey 相对最具体的字幕根计算', async () => 
     });
     assert.equal(outcome.songs.length, 1);
     assert.ok(outcome.songs[0].textPath.endsWith(path.join('subs', 'Show', '01.ass')));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('pickPrimarySubtitle 与视频/音频字幕入库支持 .vtt 且写 end_sec（ADR-0086）', async () => {
+  assert.equal(pickPrimarySubtitle(['show.vtt', 'show.srt']), 'show.srt');
+  assert.equal(pickPrimarySubtitle(['show.vtt', 'show.ass']), 'show.ass');
+  assert.equal(pickPrimarySubtitle(['show.ja.vtt', 'show.chs.vtt']), 'show.ja.vtt');
+
+  const root = await makeTree();
+  const dbPath = path.join(root, 'test.sqlite');
+  try {
+    const vtt = ['WEBVTT', '', '00:01.000 --> 00:03.250', 'ささやき声', ''].join('\n');
+    await writeFile(path.join(root, 'asmr01.wav'), Buffer.from('dummy-wav'));
+    await writeFile(path.join(root, 'asmr01.wav.vtt'), vtt, 'utf8');
+    await writeFile(path.join(root, 'clip01.mkv'), Buffer.from('dummy-mkv'));
+    await writeFile(path.join(root, 'clip01.vtt'), vtt, 'utf8');
+
+    const indexer = new SqliteIndexer({
+      dbPath,
+      audioDirs: [root],
+      lyricsDirs: [root],
+      videoDirs: [root],
+      analyzer: new StubNlpAnalyzer()
+    });
+    await indexer.rebuild();
+
+    const audioSongId = buildScopedAudioSongId(hashLibraryRoot(root), 'asmr01');
+    const audioRows = readRows<{ original_text: string; end_sec: number | null; media_kind: string }>(
+      dbPath,
+      `SELECT original_text, end_sec, media_kind FROM song_lyrics WHERE song_id = '${audioSongId}'`
+    );
+    assert.deepEqual(audioRows, [{ original_text: 'ささやき声', end_sec: 3.25, media_kind: 'audio' }]);
+
+    const videoRows = readRows<{ original_text: string; end_sec: number | null; media_kind: string }>(
+      dbPath,
+      `SELECT original_text, end_sec, media_kind FROM song_lyrics WHERE song_id = 'video:clip01'`
+    );
+    assert.deepEqual(videoRows, [{ original_text: 'ささやき声', end_sec: 3.25, media_kind: 'video' }]);
   } finally {
     await rm(root, { recursive: true, force: true });
   }

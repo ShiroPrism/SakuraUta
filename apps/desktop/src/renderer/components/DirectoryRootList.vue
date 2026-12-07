@@ -32,7 +32,7 @@
             size="icon-xs"
             :disabled="isRebuilding"
             :aria-label="t('settings.library.removeDirAria', { title, dir })"
-            @click="onRemove(index)"
+            @click="requestRemove(index, dir)"
           >
             <X class="size-3.5" aria-hidden="true" />
           </Button>
@@ -45,15 +45,43 @@
     >
       {{ emptyText }}
     </p>
+
+    <Dialog :open="removeDialogOpen" @update:open="(value) => !value && closeRemoveDialog()">
+      <DialogScrollContent class="my-0 gap-0 overflow-hidden p-0 sm:max-w-[460px]">
+        <DialogHeader class="border-b border-[var(--ok-divider)] px-5 pb-4 pr-14 pt-5 text-left">
+          <DialogTitle class="text-[15px] text-[var(--ok-text-primary)]">
+            {{ t('settings.library.removeDirConfirmTitle') }}
+          </DialogTitle>
+          <DialogDescription class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
+            {{ t('settings.library.removeDirConfirmDesc') }}
+          </DialogDescription>
+        </DialogHeader>
+        <div class="px-5 py-4">
+          <p class="break-all text-sm text-[var(--ok-text-secondary)]">
+            {{ t('settings.library.removeDirConfirmBody', { dir: pendingRemove?.dir ?? '' }) }}
+          </p>
+        </div>
+        <DialogFooter class="border-t border-[var(--ok-divider)] px-5 py-3.5 sm:flex-row sm:justify-end">
+          <Button variant="secondary" size="sm" @click="closeRemoveDialog">
+            {{ t('common.cancel') }}
+          </Button>
+          <Button variant="destructive" size="sm" :disabled="isRebuilding" @click="confirmRemove">
+            <Trash2 class="size-3.5" aria-hidden="true" />
+            {{ t('settings.library.removeDirConfirmButton') }}
+          </Button>
+        </DialogFooter>
+      </DialogScrollContent>
+    </Dialog>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { Component } from 'vue';
+import { ref, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Plus, X } from '@lucide/vue';
+import { Plus, Trash2, X } from '@lucide/vue';
 
 import { Button } from './ui/button';
+import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from './ui/dialog';
 
 interface Props {
   title: string;
@@ -66,7 +94,30 @@ interface Props {
   onRemove: (index: number) => void;
 }
 
-defineProps<Props>();
+const props = defineProps<Props>();
 
 const { t } = useI18n();
+const pendingRemove = ref<{ index: number; dir: string } | null>(null);
+const removeDialogOpen = ref(false);
+
+function requestRemove(index: number, dir: string): void {
+  if (props.isRebuilding) {
+    return;
+  }
+  pendingRemove.value = { index, dir };
+  removeDialogOpen.value = true;
+}
+
+function closeRemoveDialog(): void {
+  removeDialogOpen.value = false;
+}
+
+function confirmRemove(): void {
+  const target = pendingRemove.value;
+  if (!removeDialogOpen.value || !target || props.isRebuilding) {
+    return;
+  }
+  removeDialogOpen.value = false;
+  props.onRemove(target.index);
+}
 </script>

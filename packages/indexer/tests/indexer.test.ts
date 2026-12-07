@@ -654,3 +654,50 @@ test('只有署名行的歌词文件：零歌词行且索引不失败（ADR-0017
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('onIndexProgress 从未变更曲目数起算并推进到全部媒体数', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'okashi-indexer-progress-'));
+  const dbPath = path.join(dir, 'test.sqlite');
+  try {
+    await writeFile(path.join(dir, 'song1.mp3'), Buffer.from('a1'));
+    await writeFile(path.join(dir, 'song1.lrc'), LRC_TWO_LINES, 'utf8');
+    await writeFile(path.join(dir, 'song2.mp3'), Buffer.from('a2'));
+    await writeFile(path.join(dir, 'song2.lrc'), LRC_TWO_LINES, 'utf8');
+
+    const first = await makeIndexer(dir, dbPath).index();
+    assert.equal(first.indexedSongs, 2);
+
+    await writeFile(path.join(dir, 'song3.mp3'), Buffer.from('a3'));
+    await writeFile(path.join(dir, 'song3.lrc'), LRC_THREE_LINES, 'utf8');
+
+    const events: Array<{
+      totalSongs: number;
+      processedSongs: number;
+      failedSongs: number;
+      completed: boolean;
+      message?: string;
+    }> = [];
+    const second = await new SqliteIndexer({
+      dbPath,
+      audioDirs: [dir],
+      analyzer: new StubNlpAnalyzer(),
+      onIndexProgress: (progress) => {
+        events.push({ ...progress });
+      }
+    }).index();
+
+    assert.equal(second.scannedSongs, 3);
+    assert.equal(second.indexedSongs, 1);
+    assert.equal(second.skippedSongs, 2);
+    assert.equal(events[0]?.totalSongs, 0);
+    assert.equal(events[0]?.completed, false);
+    const afterScan = events.filter((item) => item.totalSongs === 3);
+    assert.ok(afterScan.length >= 2);
+    assert.equal(afterScan[0]?.processedSongs, 2);
+    assert.equal(afterScan[afterScan.length - 1]?.processedSongs, 3);
+    assert.equal(afterScan[afterScan.length - 1]?.totalSongs, 3);
+    assert.equal(afterScan[afterScan.length - 1]?.completed, true);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

@@ -8,6 +8,7 @@
 import path from 'node:path';
 import { parseAss } from './ass.js';
 import { parseSrt } from './srt.js';
+import { parseVtt } from './vtt.js';
 import type {
   SubtitleFormat,
   SubtitleLanguageHint,
@@ -40,6 +41,9 @@ export function detectSubtitleFormat(filePath: string): SubtitleFormat | null {
   }
   if (extension === '.srt') {
     return 'srt';
+  }
+  if (extension === '.vtt') {
+    return 'vtt';
   }
   return null;
 }
@@ -303,7 +307,7 @@ export function parseSubtitle(
   options?: SubtitleParseOptions
 ): SubtitleParseResult {
   const assParsed = format === 'ass' ? parseAss(content) : null;
-  const parsed = assParsed ?? parseSrt(content);
+  const parsed = assParsed ?? (format === 'vtt' ? parseVtt(content) : parseSrt(content));
   const hasJapaneseDialogue = assParsed?.styleContext.hasJapaneseDialogueStyle ?? false;
   normalizeTimestampRoles(parsed.lines, hasJapaneseDialogue);
   const lines = mergeSameTimestampTextLines(parsed.lines);

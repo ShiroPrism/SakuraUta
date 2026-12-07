@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import fsPromises from 'node:fs/promises';
 import type { Dirent } from 'node:fs';
 import path from 'node:path';
 import {
   MAX_SUTA_BUNDLE_BYTES,
   VIDEO_SONG_ID_PREFIX,
+  buildScopedAudioSongId,
   externalSourceIdFromRef,
   formatExternalMediaRef,
   isAudioLyricSourcePath,
@@ -148,7 +150,7 @@ export type ScanOptions =
 
 const AUDIO_EXTENSIONS = new Set(['.mp3', '.flac', '.wav', '.m4a', '.ogg', '.aac', '.opus']);
 const VIDEO_EXTENSIONS = new Set(['.mkv', '.mp4']);
-const SUBTITLE_EXTENSIONS = new Set(['.ass', '.srt']);
+const SUBTITLE_EXTENSIONS = new Set(['.ass', '.srt', '.vtt']);
 
 async function readBoundedTextFile(
   filePath: string,
@@ -242,11 +244,13 @@ export function normalizeScanArgs(args: ScanOptions): {
   if (typeof args === 'string') {
     return { audioDirs: [args], lyricsDirs: [args], videoDirs: [], subtitleDirs: [] };
   }
+  const clean = (dirs?: readonly string[]): string[] =>
+    (dirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
   return {
-    audioDirs: args.audioDirs.length > 0 ? args.audioDirs : ['.'],
-    lyricsDirs: args.lyricsDirs.length > 0 ? args.lyricsDirs : ['.'],
-    videoDirs: (args.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0),
-    subtitleDirs: (args.subtitleDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0)
+    audioDirs: clean(args.audioDirs),
+    lyricsDirs: clean(args.lyricsDirs),
+    videoDirs: clean(args.videoDirs),
+    subtitleDirs: clean(args.subtitleDirs)
   };
 }
 
@@ -322,7 +326,7 @@ export function pickPrimarySubtitle(candidates: string[]): string {
 
   const rankOf = (filePath: string): { format: number; language: number[] } => {
     const extension = path.extname(filePath).toLowerCase();
-    const formatRank = extension === '.ass' ? 0 : extension === '.srt' ? 1 : 2;
+    const formatRank = extension === '.ass' ? 0 : extension === '.srt' ? 1 : extension === '.vtt' ? 2 : 3;
     const baseKey = normalizePathKey(filePath.slice(0, -extension.length));
     return { format: formatRank, language: languageRankVector(baseKey) };
   };
@@ -379,6 +383,40 @@ function normalizeSongId(rootDir: string, filePath: string): string {
   const rel = path.relative(rootDir, filePath);
   const ext = path.extname(rel);
   return rel.slice(0, -ext.length).split(path.sep).join('/');
+}
+
+/**
+ * 稳定扫描根哈希（ADR-0086）：对规范化根路径取 SHA-1 前 8 位十六进制，
+ * 使不同根下的同名文件拥有独立 `songId`，且增删/重排根顺序时不漂移。
+ */
+export function hashLibraryRoot(rootDir: string): string {
+  let normalized = path.resolve(rootDir).replaceAll('\\', '/').replace(/\/+$/, '');
+  if (!normalized) {
+    normalized = '/';
+  }
+  normalized = normalized.normalize('NFC');
+  if (process.platform === 'win32') {
+    normalized = normalized.toLowerCase();
+  }
+  return createHash('sha1').update(normalized).digest('hex').slice(0, 8);
+}
+
+function normalizeAudioSubtitleRelativeStem(rootDir: string, filePath: string): string {
+  const rel = path.relative(rootDir, filePath);
+  const subExt = path.extname(rel);
+  let stem = rel.slice(0, -subExt.length);
+
+  const langSuffix = subtitleLanguageSuffix(stem.normalize('NFC').toLowerCase());
+  if (langSuffix && stem.length > langSuffix.length + 1) {
+    stem = stem.slice(0, -(langSuffix.length + 1));
+  }
+
+  const maybeAudioExt = path.extname(stem).toLowerCase();
+  if (AUDIO_EXTENSIONS.has(maybeAudioExt) && stem.length > maybeAudioExt.length) {
+    stem = stem.slice(0, -maybeAudioExt.length);
+  }
+
+  return stem.split(path.sep).join('/');
 }
 
 function buildRelativeBaseKey(rootDir: string, filePath: string, ext: string): string {
@@ -691,22 +729,39 @@ async function walkAndPairCandidates(
     }
   }
 
-  const audioByBaseKey = new Map<string, { path: string; root: string }>();
-  for (const usage of rootUsages) {
-    if (!usage.asAudio) {
+  const audioRoots = dedupeResolved(audioDirs);
+  const lyricRoots = dedupeResolved(lyricsDirs);
+
+  const audioByRootAndKey = new Map<string, Map<string, { path: string; root: string }>>();
+  const globalAudioByBaseKey = new Map<string, { path: string; root: string }>();
+  const allAudioFiles = new Set<string>();
+  for (const root of audioRoots) {
+    for (const filePath of filesByRoot.get(root) ?? []) {
+      const ext = path.extname(filePath).toLowerCase();
+      if (AUDIO_EXTENSIONS.has(ext)) {
+        allAudioFiles.add(filePath);
+      }
+    }
+  }
+  for (const filePath of allAudioFiles) {
+    const audioRoot = mostSpecificRoot(filePath, audioRoots);
+    if (!audioRoot) {
       continue;
     }
-    for (const filePath of filesByRoot.get(usage.root) ?? []) {
-      const ext = path.extname(filePath).toLowerCase();
-      if (!AUDIO_EXTENSIONS.has(ext)) {
-        continue;
-      }
-      const baseKey = buildRelativeBaseKey(usage.root, filePath, ext);
-      if (audioByBaseKey.has(baseKey)) {
-        console.warn(`[scan] Duplicate audio baseKey "${baseKey}" — keeping first, skipping ${filePath}`);
-        continue;
-      }
-      audioByBaseKey.set(baseKey, { path: filePath, root: usage.root });
+    const ext = path.extname(filePath).toLowerCase();
+    const baseKey = buildRelativeBaseKey(audioRoot, filePath, ext);
+    let rootMap = audioByRootAndKey.get(audioRoot);
+    if (!rootMap) {
+      rootMap = new Map();
+      audioByRootAndKey.set(audioRoot, rootMap);
+    }
+    if (!rootMap.has(baseKey)) {
+      rootMap.set(baseKey, { path: filePath, root: audioRoot });
+    } else {
+      console.warn(`[scan] Duplicate audio baseKey "${baseKey}" in ${audioRoot} — keeping first, skipping ${filePath}`);
+    }
+    if (!globalAudioByBaseKey.has(baseKey)) {
+      globalAudioByBaseKey.set(baseKey, { path: filePath, root: audioRoot });
     }
   }
 
@@ -714,49 +769,82 @@ async function walkAndPairCandidates(
     filePath: string;
     root: string;
     baseKey: string;
-    songId: string;
+    relativeStem: string;
   }
-  const lyricGroups = new Map<string, { suta?: LyricCandidateFile; lrc?: LyricCandidateFile }>();
-  for (const usage of rootUsages) {
-    if (!usage.asLyrics) {
+  interface AudioTextGroup {
+    root: string;
+    baseKey: string;
+    suta?: LyricCandidateFile;
+    lrc?: LyricCandidateFile;
+    subtitles: LyricCandidateFile[];
+  }
+  const lyricGroups = new Map<string, AudioTextGroup>();
+  const allAudioTextFiles = new Set<string>();
+  for (const root of lyricRoots) {
+    for (const filePath of filesByRoot.get(root) ?? []) {
+      if (isAudioLyricSourcePath(filePath) || isSubtitleFilePath(filePath)) {
+        allAudioTextFiles.add(filePath);
+      }
+    }
+  }
+  for (const filePath of allAudioTextFiles) {
+    const lyricRoot = mostSpecificRoot(filePath, lyricRoots);
+    if (!lyricRoot) {
       continue;
     }
-    for (const filePath of filesByRoot.get(usage.root) ?? []) {
-      if (!isAudioLyricSourcePath(filePath)) {
-        continue;
+    const isSuta = isSutaBundlePath(filePath);
+    const isLrc = !isSuta && path.extname(filePath).toLowerCase() === '.lrc';
+    const relativeStem =
+      isSuta || isLrc ? normalizeSongId(lyricRoot, filePath) : normalizeAudioSubtitleRelativeStem(lyricRoot, filePath);
+    const baseKey = buildPairingBaseKey(relativeStem);
+    const groupKey = `${lyricRoot}\u0000${baseKey}`;
+    const group = lyricGroups.get(groupKey) ?? { root: lyricRoot, baseKey, subtitles: [] };
+    const entry: LyricCandidateFile = { filePath, root: lyricRoot, baseKey, relativeStem };
+    if (isSuta) {
+      if (group.suta) {
+        console.warn(`[scan] Duplicate .suta "${relativeStem}" in ${lyricRoot} — keeping first, skipping ${filePath}`);
+      } else {
+        group.suta = entry;
       }
-      const ext = path.extname(filePath).toLowerCase();
-      const baseKey = buildRelativeBaseKey(usage.root, filePath, ext);
-      const songId = normalizeSongId(usage.root, filePath);
-      const group = lyricGroups.get(songId) ?? {};
-      const entry: LyricCandidateFile = { filePath, root: usage.root, baseKey, songId };
-      if (isSutaBundlePath(filePath)) {
-        if (group.suta) {
-          console.warn(`[scan] Duplicate .suta songId "${songId}" — keeping first, skipping ${filePath}`);
-        } else {
-          group.suta = entry;
-        }
-      } else if (group.lrc) {
-        console.warn(`[scan] Duplicate .lrc songId "${songId}" — keeping first, skipping ${filePath}`);
+    } else if (isLrc) {
+      if (group.lrc) {
+        console.warn(`[scan] Duplicate .lrc "${relativeStem}" in ${lyricRoot} — keeping first, skipping ${filePath}`);
       } else {
         group.lrc = entry;
       }
-      lyricGroups.set(songId, group);
+    } else {
+      group.subtitles.push(entry);
     }
+    lyricGroups.set(groupKey, group);
   }
 
+  const rootHashCache = new Map<string, string>();
+  const getRootHash = (rootDir: string): string => {
+    let cached = rootHashCache.get(rootDir);
+    if (!cached) {
+      cached = hashLibraryRoot(rootDir);
+      rootHashCache.set(rootDir, cached);
+    }
+    return cached;
+  };
+
   const candidates: PairedCandidate[] = [];
-  for (const [songId, group] of lyricGroups) {
-    const selected = group.suta ?? group.lrc;
+  for (const group of lyricGroups.values()) {
+    let selected = group.suta ?? group.lrc;
+    if (!selected && group.subtitles.length > 0) {
+      const primaryPath = pickPrimarySubtitle(group.subtitles.map((item) => item.filePath));
+      selected = group.subtitles.find((item) => item.filePath === primaryPath) ?? group.subtitles[0];
+    }
     if (!selected) {
       continue;
     }
-    if (group.suta && group.lrc) {
-      console.info(`[scan] 同目录存在 .suta 学习包，优先使用并忽略 .lrc：${group.suta.filePath}`);
+    if (group.suta && (group.lrc || group.subtitles.length > 0)) {
+      console.info(`[scan] 同目录存在 .suta 学习包，优先使用并忽略其它文本：${group.suta.filePath}`);
     }
 
-    const { filePath, root: lyricRoot, baseKey } = selected;
-    const audio = audioByBaseKey.get(baseKey);
+    const { filePath, root: lyricRoot, baseKey, relativeStem } = selected;
+    const songId = buildScopedAudioSongId(getRootHash(lyricRoot), relativeStem);
+    const audio = audioByRootAndKey.get(lyricRoot)?.get(baseKey) ?? globalAudioByBaseKey.get(baseKey);
     let mediaPath = audio?.path ?? '';
     const audioRoot = audio?.root ?? '';
     let sourceId: string | undefined;
@@ -774,7 +862,7 @@ async function walkAndPairCandidates(
         });
         circuit.recordSuccess(filePath);
         if (!read.ok) {
-          console.warn(`[scan] .suta 学习包不可用（${read.reason}），已跳过且不回退 .lrc：${filePath}`);
+          console.warn(`[scan] .suta 学习包不可用（${read.reason}），已跳过且不回退：${filePath}`);
           continue;
         }
         sutaText = read.text;
@@ -787,7 +875,7 @@ async function walkAndPairCandidates(
 
       const container = parseSutaContainer(sutaText);
       if (!container.ok) {
-        console.warn(`[scan] .suta 学习包容器无效（${container.code}），已跳过且不回退 .lrc：${filePath}`);
+        console.warn(`[scan] .suta 学习包容器无效（${container.code}），已跳过且不回退：${filePath}`);
         continue;
       }
 
@@ -837,7 +925,7 @@ async function walkAndPairCandidates(
         }
       }
     } else if (!audio) {
-      // ADR-0080：独立 `.lrc` 不再支持外链音源声明，无配对本地音频一律视为孤儿歌词跳过。
+      // ADR-0080 / ADR-0086：独立 `.lrc` 与音频字幕无配对本地音频一律视为孤儿跳过。
       continue;
     }
 

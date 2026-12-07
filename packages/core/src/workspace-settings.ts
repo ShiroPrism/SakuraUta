@@ -83,12 +83,17 @@ export const DEFAULT_AUDIO_DIR = 'data/library';
 export const DEFAULT_DB_RELATIVE_PATH = 'data/okashi.sqlite';
 export const DEFAULT_DICTIONARY_DB_RELATIVE_PATH = 'data/dictionaries.sqlite';
 
+/** 去掉空白项；用于 runtime 显式数组（保留 `[]`）。 */
+function cleanDirs(values: readonly string[]): string[] {
+  return values.map((value) => value.trim()).filter((value) => value.length > 0);
+}
+
 /** 去掉空白项；空数组视为「未提供」（与 settings.json 的缺省语义一致）。 */
 function nonEmpty(values: readonly string[] | undefined | null): string[] | null {
   if (!values || values.length === 0) {
     return null;
   }
-  const trimmed = values.map((value) => value.trim()).filter((value) => value.length > 0);
+  const trimmed = cleanDirs(values);
   return trimmed.length > 0 ? trimmed : null;
 }
 
@@ -111,7 +116,8 @@ function resolveDirs(root: string, dirs: readonly string[]): string[] {
 /**
  * 解析曲库路径与两个数据库路径。优先级逐条与改动前一致（桌面端 `workspaceConfig.getWorkspacePaths`）。
  *
- * ⚠️ 视频目录**不**回落到音频目录：空数组就是「不扫视频」的开关关闭态。
+ * 四类目录（audioDirs / lyricsDirs / videoDirs / subtitleDirs）缺省均为 `[]`（ADR-0085）；
+ * 仅当 `lyricsDirs` 未显式设置且 `audioDirs` 非空时，`lyricsDirs` 回落到 `audioDirs`。
  */
 export function resolveWorkspacePaths(input: ResolveWorkspacePathsInput): ResolvedWorkspacePaths {
   const root = input.root;
@@ -120,13 +126,17 @@ export function resolveWorkspacePaths(input: ResolveWorkspacePathsInput): Resolv
   const runtime = input.runtime ?? {};
 
   const audioSource =
-    nonEmpty(runtime.audioDirs) ?? nonEmpty(settings?.audioDirs) ?? envDirList(env, 'OKASHI_AUDIO_DIR');
-  const audioDirs = audioSource ? resolveDirs(root, audioSource) : resolveDirs(root, [DEFAULT_AUDIO_DIR]);
+    runtime.audioDirs !== null && runtime.audioDirs !== undefined
+      ? cleanDirs(runtime.audioDirs)
+      : (nonEmpty(settings?.audioDirs) ?? envDirList(env, 'OKASHI_AUDIO_DIR') ?? []);
+  const audioDirs = resolveDirs(root, audioSource);
 
   const lyricsSource =
-    nonEmpty(runtime.lyricsDirs) ?? nonEmpty(settings?.lyricsDirs) ?? envDirList(env, 'OKASHI_LYRICS_DIR');
-  // 歌词目录缺省回落到**音频目录**（已解析为绝对路径）。
-  const lyricsDirs = lyricsSource ? resolveDirs(root, lyricsSource) : [...audioDirs];
+    runtime.lyricsDirs !== null && runtime.lyricsDirs !== undefined
+      ? cleanDirs(runtime.lyricsDirs)
+      : (nonEmpty(settings?.lyricsDirs) ?? envDirList(env, 'OKASHI_LYRICS_DIR'));
+  // 歌词目录缺省或显式为空时，若音频目录非空则回落到音频目录，否则保持空数组。
+  const lyricsDirs = lyricsSource && lyricsSource.length > 0 ? resolveDirs(root, lyricsSource) : [...audioDirs];
 
   const videoSource =
     runtime.videoDirs !== null && runtime.videoDirs !== undefined

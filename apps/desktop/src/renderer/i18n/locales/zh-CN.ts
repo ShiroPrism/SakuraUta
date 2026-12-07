@@ -100,6 +100,8 @@ const zhCN = {
     playbackQueue: '播放队列',
     rebuildTitle: '索引重建中',
     rebuildDefaultMessage: '后台更新中，可正常播放',
+    indexTitle: '媒体库索引中',
+    indexDefaultMessage: '后台更新中，可正常播放',
     rebuildFailedCount: '（失败 {count}）'
   },
   settings: {
@@ -116,19 +118,20 @@ const zhCN = {
     },
     library: {
       title: '媒体库',
-      description: '配置本地媒体文件夹与 WebDAV 连接，修改后需保存并索引。',
-      musicTitle: '音乐文件夹',
-      musicDesc: '音频与歌词按相对路径配对；两类文件夹可分别配置。',
+      description: '配置本地媒体文件夹与 WebDAV 连接，增删目录后会自动保存并触发增量索引。',
+      musicTitle: '本地音频文件夹',
+      musicDesc:
+        '音频与歌词/字幕按相对路径自动配对，支持 .lrc / .suta 及 .ass / .srt / .vtt 音频字幕；两类文件夹可分别配置。',
       audioDirsTitle: '音频文件夹',
       audioDirsDesc: '存放本地音频文件的文件夹。',
       audioDirsEmpty: '尚未添加音频文件夹',
       lyricsDirsTitle: '歌词文件夹',
-      lyricsDirsDesc: '可与音频分开放置，同名相对路径自动配对。',
-      lyricsDirsEmpty: '尚未添加歌词文件夹（需包含 .lrc 或 .suta 文件）',
+      lyricsDirsDesc: '可与音频分开放置，按同名相对路径自动配对。',
+      lyricsDirsEmpty: '尚未添加歌词文件夹（留空时仅使用音频文件夹）',
       videoTitle: '本地视频文件夹',
-      videoDesc: '仅扫描带 .ass / .srt 外挂字幕的 .mkv / .mp4。',
+      videoDesc: '仅扫描带 .ass / .srt / .vtt 外挂字幕的 .mkv / .mp4。',
       videoDirsTitle: '视频文件夹',
-      videoDirsDesc: '本地视频所在文件夹。',
+      videoDirsDesc: '存放本地视频文件的文件夹。',
       videoDirsEmpty: '尚未添加视频文件夹',
       subtitleDirsTitle: '字幕文件夹',
       subtitleDirsDesc: '可选独立字幕文件夹；为空时读取视频同目录字幕。',
@@ -136,6 +139,10 @@ const zhCN = {
       addDir: '添加',
       addDirAria: '添加{title}',
       removeDirAria: '移除{title} {dir}',
+      removeDirConfirmTitle: '移除文件夹',
+      removeDirConfirmDesc: '移除后将自动更新索引，不再包含该目录中的媒体（不会删除硬盘上的原始文件）。',
+      removeDirConfirmBody: '确定移除「{dir}」吗？',
+      removeDirConfirmButton: '确认移除',
       onlineServicesTitle: '外链音源与在线服务',
       onlineServicesDesc: '设置外链音源偏好、网易云账号与在线歌单入口，修改即时生效。',
       externalAudioTitle: '首选外链音源',
@@ -1047,7 +1054,7 @@ const zhCN = {
   wordStats: {
     scopeAria: '统计范围',
     scopes: {
-      library: '整个曲库',
+      library: '全部媒体',
       playlist: '当前播放队列',
       media: '当前媒体'
     },
@@ -1067,17 +1074,17 @@ const zhCN = {
     singleOnlyBanner: '仅显示出现 1 次的词',
     sortAria: '统计排序',
     sortOptions: {
-      songCount: '按歌曲数',
+      songCount: '按媒体数',
       tokenCount: '按次数'
     },
     currentMediaSummary: '当前媒体：{title}',
     unselectedMedia: '未选择',
-    summaryMetrics: '{songs} 首歌 · {count} 次 · {words} 个词',
+    summaryMetrics: '{songs} 个媒体 · {count} 次 · {words} 个词',
     ccCedictPosHint:
       '当前中文分词词典为 CC-CEDICT（不含词性与拼音），按词性筛选可能为空；可在「设置 → 词典」切换为 Jieba 并重建索引。',
-    rebuilding: '曲库正在重建索引，词频统计将在完成后自动更新',
-    tableAria: '按词典形聚合的歌词用词统计',
-    tableCaption: '词频统计，含{reading}{romaji}词性、歌曲数、次数与占比。',
+    rebuilding: '媒体库正在重建索引，词频统计将在完成后自动更新',
+    tableAria: '按词典形聚合的歌词与字幕用词统计',
+    tableCaption: '词频统计，含{reading}{romaji}词性、媒体数、次数与占比。',
     captionReadingSegment: '读音、',
     captionRomajiSegment: '罗马音、',
     columns: {
@@ -1088,7 +1095,7 @@ const zhCN = {
       romajiKo: '罗马字',
       romajiDefault: '罗马音',
       pos: '词性',
-      songCount: '歌曲数',
+      songCount: '媒体数',
       tokenCount: '次数',
       percentage: '占比',
       action: '搜词'
@@ -1102,14 +1109,14 @@ const zhCN = {
     scrollToLoadMore: '滚动到底部自动加载',
     empty: {
       playlistTitle: '当前播放队列还没有可统计的内容',
-      playlistHint: '先播放一首曲目，再回到这里查看用词统计',
-      mediaNoLyricsTitle: '当前媒体没有可统计的歌词',
-      mediaNoLyricsHint: '当前媒体可能暂无歌词或尚未分词，请在设置中索引并重建',
+      playlistHint: '先播放一个媒体，再回到这里查看用词统计',
+      mediaNoLyricsTitle: '当前媒体没有可统计的歌词或字幕',
+      mediaNoLyricsHint: '当前媒体可能暂无歌词/字幕或尚未分词，请在设置中索引并重建',
       mediaUnselectedTitle: '尚未选择当前媒体',
-      mediaUnselectedHint: '先从搜索、曲库或播放队列播放一首曲目，再查看当前媒体用词',
+      mediaUnselectedHint: '先从搜索、媒体库或播放队列播放一个媒体，再查看当前媒体用词',
       libraryTitle: '当前筛选条件下暂无可统计词汇',
       libraryInitialHint: '可更换首字或词性筛选试试',
-      libraryDefaultHint: '可更换词性筛选；若曲库为空，请先在设置中建立索引'
+      libraryDefaultHint: '可更换词性筛选；若媒体库为空，请先在设置中建立索引'
     },
     initialPicker: {
       ariaPrefix: '首字筛选：{selected}',
@@ -1658,6 +1665,13 @@ const zhCN = {
       done: '重建完成',
       failed: '重建失败',
       cancelled: '重建已取消'
+    },
+    indexPhase: {
+      preparing: '正在扫描媒体目录…',
+      indexing: '后台增量索引中…',
+      done: '索引完成',
+      failed: '索引失败',
+      cancelled: '索引已取消'
     },
     lrcTags: {
       ti: '曲名',

@@ -127,4 +127,4 @@ if (!deployedEdgeTtsSource.includes('okashi: Edge')) {
   await run('git', ['apply', edgeTtsPatchPath], deployedEdgeTtsDir);
 }
 
-await run(pnpmCommand, ['exec', 'electron-builder', '--win', 'nsis'], __dirname);
+await run(pnpmCommand, ['exec', 'electron-builder', '--win', 'nsis', 'zip'], __dirname);

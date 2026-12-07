@@ -1,4 +1,5 @@
 import { parseWebDavVideoSongId } from './webdav.js';
+import { stripAudioRootPrefix } from './song-id.js';
 
 // 歌词文字判定（ADR-0017）：入库与词频统计共用的单一口径
 export {
@@ -187,8 +188,15 @@ export {
   type WordStatsSort
 } from './word-stats.js';
 
-// songId 兜底展示解析（浏览器安全单一实现）
-export { parseSongIdFallback, type ParseSongIdFallbackOptions } from './song-id.js';
+// songId 兜底展示解析与根前缀契约（浏览器安全单一实现）
+export {
+  LOCAL_AUDIO_ROOT_SONG_ID_PREFIX,
+  buildScopedAudioSongId,
+  isScopedAudioSongId,
+  parseSongIdFallback,
+  stripAudioRootPrefix,
+  type ParseSongIdFallbackOptions
+} from './song-id.js';
 
 /**
  * 媒体类型的**取值集合**（ADR-0027 / ADR-0030 N8）：唯一的真源。
@@ -265,7 +273,10 @@ export function stripMediaPrefix(songId: string): string {
   if (webDavVideo) {
     return webDavVideo.remotePath.slice(1);
   }
-  return isVideoSongId(songId) ? songId.slice(VIDEO_SONG_ID_PREFIX.length) : songId;
+  if (isVideoSongId(songId)) {
+    return songId.slice(VIDEO_SONG_ID_PREFIX.length);
+  }
+  return stripAudioRootPrefix(songId);
 }
 
 /** 由 `songId` 前缀推出媒体类型（与 `song_state.media_kind` 同源，见 ADR-0027）。 */

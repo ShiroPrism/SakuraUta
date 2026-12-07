@@ -198,6 +198,7 @@ export interface SqliteIndexerOptions {
     message?: string;
     completed: boolean;
   }) => void;
+  onIndexProgress?: SqliteIndexerOptions['onRebuildProgress'];
 }
 
 export class SqliteIndexer implements Indexer {
@@ -216,18 +217,15 @@ export class SqliteIndexer implements Indexer {
   private readonly processConcurrency: number;
   private readonly commitEverySongs: number;
   private readonly onRebuildProgress?: SqliteIndexerOptions['onRebuildProgress'];
+  private readonly onIndexProgress?: SqliteIndexerOptions['onIndexProgress'];
   private readonly resolveMediaKind = createMediaKindResolver();
 
   constructor(options: SqliteIndexerOptions) {
     this.dbPath = options.dbPath;
 
-    if (options.audioDirs && options.audioDirs.length > 0) {
-      this.audioDirs = options.audioDirs;
-    } else {
-      throw new Error('SqliteIndexer requires non-empty audioDirs');
-    }
-
-    this.lyricsDirs = options.lyricsDirs && options.lyricsDirs.length > 0 ? options.lyricsDirs : [...this.audioDirs];
+    this.audioDirs = (options.audioDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
+    const cleanedLyricsDirs = (options.lyricsDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
+    this.lyricsDirs = cleanedLyricsDirs.length > 0 ? cleanedLyricsDirs : [...this.audioDirs];
     this.videoDirs = (options.videoDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
     this.subtitleDirs = (options.subtitleDirs ?? []).map((dir) => dir.trim()).filter((dir) => dir.length > 0);
     this.webdavConnections = options.webdavConnections ?? [];
@@ -252,6 +250,7 @@ export class SqliteIndexer implements Indexer {
     this.processConcurrency = Math.max(1, options.processConcurrency ?? 1);
     this.commitEverySongs = Math.max(1, options.commitEverySongs ?? 100);
     this.onRebuildProgress = options.onRebuildProgress;
+    this.onIndexProgress = options.onIndexProgress;
   }
 
   /**
@@ -416,6 +415,13 @@ export class SqliteIndexer implements Indexer {
   }
 
   async index(): Promise<IndexRunSummary> {
+    this.onIndexProgress?.({
+      totalSongs: 0,
+      processedSongs: 0,
+      failedSongs: 0,
+      completed: false,
+      message: '正在扫描媒体目录...'
+    });
     const outcome = await this.runScan();
     return withIndexWriteLock(this.dbPath, 'index', () => this.indexFromScan(outcome));
   }
@@ -454,8 +460,19 @@ export class SqliteIndexer implements Indexer {
         }
       }
 
+      const totalSongs = songs.length;
+      const unchangedSongs = songs.length - changedSongs.length;
+      let processedSongs = unchangedSongs;
       let indexedSongs = 0;
       let failedSongs = 0;
+
+      this.onIndexProgress?.({
+        totalSongs,
+        processedSongs,
+        failedSongs: 0,
+        completed: false,
+        message: changedSongs.length > 0 ? '开始增量索引' : '正在更新索引'
+      });
 
       const deleteSongLyrics = db.prepare('DELETE FROM song_lyrics WHERE song_id = ?;');
       const deleteLyricTokens = db.prepare(`
@@ -500,6 +517,15 @@ export class SqliteIndexer implements Indexer {
             if (!prepared.ok) {
               console.warn(`Index failed (${prepared.song.songId}): ${prepared.errorMessage}`);
               failedSongs += 1;
+              processedSongs += 1;
+              this.onIndexProgress?.({
+                totalSongs,
+                processedSongs,
+                failedSongs,
+                currentSongId: prepared.song.songId,
+                completed: false,
+                message: `索引失败：${prepared.song.songId}`
+              });
               continue;
             }
 
@@ -527,6 +553,15 @@ export class SqliteIndexer implements Indexer {
             );
             upsertSubtitleFiles(db, prepared.song.songId, subtitleFilesBySongId.get(prepared.song.songId) ?? []);
             indexedSongs += 1;
+            processedSongs += 1;
+            this.onIndexProgress?.({
+              totalSongs,
+              processedSongs,
+              failedSongs,
+              currentSongId: prepared.song.songId,
+              completed: false,
+              message: `已处理：${prepared.song.songId}`
+            });
           }
           db.exec('COMMIT;');
         } catch (error) {
@@ -537,8 +572,23 @@ export class SqliteIndexer implements Indexer {
 
       const prunedTranslationTokens = pruneTranslationTokens(db);
       if (indexedSongs > 0 || removedSongIds.length > 0 || prunedTranslationTokens > 0 || !isWordStatsReady(db)) {
+        this.onIndexProgress?.({
+          totalSongs,
+          processedSongs,
+          failedSongs,
+          completed: false,
+          message: '正在更新词频统计'
+        });
         rebuildWordStats(db);
       }
+
+      this.onIndexProgress?.({
+        totalSongs,
+        processedSongs,
+        failedSongs,
+        completed: true,
+        message: '索引完成'
+      });
 
       return {
         scannedSongs: songs.length,

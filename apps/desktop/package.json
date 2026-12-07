@@ -1,6 +1,6 @@
 {
   "name": "@okashi/desktop",
-  "version": "0.94.2",
+  "version": "0.95.0",
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",
@@ -100,9 +100,15 @@
           "arch": [
             "x64"
           ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
         }
       ],
-      "artifactName": "SakuraUta-${version}-setup-${arch}.${ext}"
+      "artifactName": "SakuraUta-${version}-portable-${arch}.${ext}"
     },
     "mac": {
       "icon": "icon.icns"
@@ -110,7 +116,10 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "perMachine": false
+      "perMachine": false,
+      "deleteAppDataOnUninstall": false,
+      "include": "build/installer.nsh",
+      "artifactName": "SakuraUta-${version}-setup-${arch}.${ext}"
     }
   }
 }

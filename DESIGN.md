@@ -154,7 +154,7 @@ SakuraUta 看起来应该像一张为反复听歌、查词和做笔记而整理�
 ### Semantic
 
 - **Clear Warning Red** (`{colors.danger}`): 删除、破坏性操作与错误文本。不得从品牌粉推导危险语义。
-- **Clear Warning Red Strong** (`--ok-danger-strong`): 破坏性实心按钮的填充色，由 `danger` 与黑混色；白字必须在明暗两套主题都达到 4.5:1。
+- **Clear Warning Red Strong** (`--ok-danger-strong`, `#dc2626`): 破坏性实心按钮的填充色；高饱和亮红，白字在明暗两套主题均达到 4.5:1 以上（4.83:1）。
 
 ### Semantic POS Palette
 

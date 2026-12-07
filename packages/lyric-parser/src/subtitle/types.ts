@@ -5,7 +5,7 @@
  * 都在解析层换算完，包外不需要知道原格式。
  */
 
-export type SubtitleFormat = 'ass' | 'srt';
+export type SubtitleFormat = 'ass' | 'srt' | 'vtt';
 
 export type SubtitleLineRole = 'text' | 'translation' | 'excluded';
 

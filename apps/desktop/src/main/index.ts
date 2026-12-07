@@ -1,4 +1,5 @@
 import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
+import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { onLibraryUpdated } from './services/libraryEvents.js';
@@ -17,6 +18,25 @@ import {
 import { attachAppRecoveryHooks, recoverMainWindowIfNeeded } from './windows/windowRecovery.js';
 import { mainMessages } from './i18n.js';
 
+function ensureWritableWinPackagedDirs(installDir: string): void {
+  const requiredDirs = [path.join(installDir, 'data'), path.join(installDir, 'user-data')];
+  for (const dir of requiredDirs) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      const probe = path.join(dir, `.write-test-${process.pid}-${Date.now()}`);
+      writeFileSync(probe, '');
+      unlinkSync(probe);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      dialog.showErrorBox(
+        'SakuraUta 无法写入安装目录',
+        `SakuraUta 将全部配置、词典、索引与缓存保存在安装目录内（不写入系统 C 盘用户目录）。\n\n当前目录不可写：\n${dir}\n\n请将软件安装或解压到有写入权限的目录（例如 D:\\SakuraUta）后再启动。\n\n错误详情：${detail}`
+      );
+      app.exit(1);
+    }
+  }
+}
+
 // Test-only isolation. Agent smoke tests must not collide with a developer
 // instance's single-instance lock or write into the real userData directory.
 // Production never sets this variable.
@@ -28,10 +48,17 @@ if (testUserDataDir) {
     // Test profiles are self-contained unless the caller pinned a workspace.
     process.env['OKASHI_APP_ROOT'] = path.join(resolvedTestUserDataDir, 'workspace');
   }
+} else if (app.isPackaged && process.platform === 'win32') {
+  const installDir = path.dirname(process.execPath);
+  ensureWritableWinPackagedDirs(installDir);
+  app.setPath('userData', path.join(installDir, 'user-data'));
+  if (!process.env['OKASHI_APP_ROOT']?.trim()) {
+    process.env['OKASHI_APP_ROOT'] = installDir;
+  }
 } else {
   // Product identity and profile are intentionally separate from the internal
-  // okashi namespace. Development gets its own profile/lock, while installed
-  // builds use the stable SakuraUta directory.
+  // okashi namespace. Development gets its own profile/lock, while non-Windows
+  // installed builds use the standard SakuraUta directory.
   app.setPath('userData', path.join(app.getPath('appData'), app.isPackaged ? 'SakuraUta' : 'SakuraUta-dev'));
 }
 
@@ -55,7 +82,8 @@ if (!app.isPackaged) {
 // These env vars must be set before any worker/analyzer is created because
 // worker_threads inherit process.env at spawn time.
 if (app.isPackaged && !process.env['OKASHI_APP_ROOT']?.trim()) {
-  process.env['OKASHI_APP_ROOT'] = path.join(app.getPath('userData'), 'workspace');
+  process.env['OKASHI_APP_ROOT'] =
+    process.platform === 'win32' ? path.dirname(process.execPath) : path.join(app.getPath('userData'), 'workspace');
 }
 if (app.isPackaged) {
   if (!process.env['OKASHI_ASSETS_DIR']) {
@@ -83,7 +111,7 @@ async function bootstrapBackend(): Promise<void> {
   }
 
   await startInProcessApiServer();
-  libraryIndexer.scheduleStartupWebDavIndex();
+  libraryIndexer.scheduleStartupLibraryIndex();
 
   // 启动收敛（ADR-0042 决策 7 的 2026-10-05 修订注记）：补做上次会话被中断的收尾工作
   // （缺投影重投影 + enrich 补真 token；不跑 backfill）。fire-and-forget，无缺时空转。

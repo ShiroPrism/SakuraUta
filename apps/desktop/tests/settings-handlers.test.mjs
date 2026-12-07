@@ -82,6 +82,17 @@ function makeContext(overrides = {}) {
           startedAt: 0,
           finishedAt: 0
         },
+        indexProgress: {
+          totalSongs: 10,
+          processedSongs: 8,
+          failedSongs: 0,
+          currentSongId: 'audio/new.mp3',
+          message: '已处理：audio/new.mp3',
+          phase: 'indexing',
+          completed: false,
+          startedAt: 100,
+          finishedAt: 0
+        },
         indexInProgress: true,
         indexPending: false,
         indexDeferredReason: '',
@@ -310,6 +321,8 @@ test('GET /api/settings/rebuild-status：保留重建字段并透出索引状态
       const payload = await response.json();
       assert.equal(payload.rebuildInProgress, false);
       assert.ok(payload.rebuildProgress);
+      assert.equal(payload.indexProgress.processedSongs, 8);
+      assert.equal(payload.indexProgress.totalSongs, 10);
       assert.equal(payload.indexInProgress, true);
       assert.equal(payload.indexPending, false);
       assert.equal(payload.indexDeferredReason, '');

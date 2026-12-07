@@ -8,12 +8,13 @@
     :data-theme="themeMode"
   >
     <RebuildBanner
-      v-if="isRebuilding"
-      :message="rebuildStatus.message"
-      :phase="rebuildStatus.phase"
-      :processed-songs="rebuildStatus.processedSongs"
-      :total-songs="rebuildStatus.totalSongs"
-      :failed-songs="rebuildStatus.failedSongs"
+      v-if="isRebuilding || isIndexing"
+      :mode="isRebuilding ? 'rebuild' : 'index'"
+      :message="isRebuilding ? rebuildStatus.message : indexStatus.message"
+      :phase="isRebuilding ? rebuildStatus.phase : indexStatus.phase"
+      :processed-songs="isRebuilding ? rebuildStatus.processedSongs : indexStatus.processedSongs"
+      :total-songs="isRebuilding ? rebuildStatus.totalSongs : indexStatus.totalSongs"
+      :failed-songs="isRebuilding ? rebuildStatus.failedSongs : indexStatus.failedSongs"
     />
 
     <div class="relative z-10 flex h-screen">
@@ -1230,7 +1231,7 @@ const {
 } = tokenization;
 const { isShadowPlaying, shadowActiveKey, shadowPendingKey, shadowPlaybackTime, shadowIsLooping, stopShadowReading } =
   shadow;
-const { isRebuilding, rebuildStatus, ankiConnectUrl, ankiDeckName, ankiNoteType } = settings;
+const { isRebuilding, isIndexing, rebuildStatus, indexStatus, ankiConnectUrl, ankiDeckName, ankiNoteType } = settings;
 const { songVolume } = audio;
 
 // ── 5. RouterView 绑定表（ADR-0021）───────────────────────────────────────────
@@ -1372,7 +1373,7 @@ body {
   --ok-current-track-bg-hover: color-mix(in srgb, var(--ok-brand) 26%, var(--ok-surface-1));
   --ok-brand-foreground: #ffffff;
   --ok-danger: #e5484d;
-  --ok-danger-strong: color-mix(in srgb, var(--ok-danger) 78%, black);
+  --ok-danger-strong: #dc2626;
   --ok-overlay: rgba(0, 0, 0, 0.5);
   /* 顶边进度条在 hover/拖动时的品牌柔光；置为 transparent 即可整套退回「无发光」契约 */
   --ok-progress-halo: rgba(237, 45, 122, 0.34);
@@ -1438,7 +1439,7 @@ html[data-theme='light'] {
   --ok-current-track-bg-hover: color-mix(in srgb, var(--ok-brand) 14%, var(--ok-surface-1));
   --ok-brand-foreground: #ffffff;
   --ok-danger: #d03b3b;
-  --ok-danger-strong: color-mix(in srgb, var(--ok-danger) 78%, black);
+  --ok-danger-strong: #dc2626;
   --ok-overlay: rgba(255, 255, 255, 0.4);
   --ok-progress-halo: rgba(237, 45, 122, 0.28);
 

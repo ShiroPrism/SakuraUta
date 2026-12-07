@@ -217,6 +217,9 @@
 
 | 术语 | 定义 |
 |------|------|
+| **打包态工作区布局（Portable Install Layout）** | Windows 打包版与免安装便携包（`zip`）将全部运行期写入隔离在安装/解压目录内：`<installDir>/data/` 存放 `settings.json`、`okashi.sqlite`、`dictionaries.sqlite`、`dicts/`、`user-dict/` 与各类缓存，`<installDir>/user-data/` 存放 Electron/Chromium `userData`（取代过去的 `AppData\Roaming\SakuraUta`）；启动前同步探测目录可写性，若装在受限目录则直接弹窗中止而绝不静默回退 C 盘。见 ADR-0085。 |
+| **稳定根作用域 songId（Root-scoped Audio Song ID）** | 为使不同扫描根下的同名音频/学习包互不覆盖且不随配置排序漂移，本地音频条目 `songId` 形如 `root:<8位rootSha1>/<相对去扩展名路径>`（`root` 经 `path.resolve`、`/` 归一化、NFC 与 Windows 小写折叠后取 SHA-1 前 8 位）。展示层统一经 `stripMediaPrefix` / `parseSongIdFallback` 剥离前缀。见 ADR-0086。 |
+| **WebVTT 字幕解析** | `@okashi/lyric-parser` 在 `.ass` 与 `.srt` 之外统一支持的第三种字幕格式（`SubtitleFormat = 'ass' | 'srt' | 'vtt'`），支持 `WEBVTT` 头、`NOTE`/`STYLE`/`REGION` 块、`MM:SS.mmm` / `HH:MM:SS.mmm` 时间戳、cue setting 参数与 `<v>`/`<i>`/`<b>`/`<c>` 行内标签剥离。音视频均按文本扩展名分派字幕解析并写入 `end_sec`。见 ADR-0086。 |
 | **应用图标族（App Icon Set）** | 同一份品牌图形为桌面发布生成的全部图标资产：透明母版、真矢量源、Windows 多层 ICO、macOS ICNS 与通用 PNG。它们由 `pnpm build:icons` 一次生成，不允许手工改单层文件。见 ADR-0076。 |
 | **图标母版（Icon Master）** | `apps/desktop/build/icon_master_1024.png`：1024×1024 RGBA、透明背景、主体长边 820px 的最高保真位图。它是 ICO/ICNS 的大尺寸来源，不是界面内的小图标。 |
 | **图标安全区（Icon Safe Area）** | 图标母版中主体有效边界到画布边缘的最小留白；当前硬约束为至少 90px，主体长边 820px，用于避免 Windows/macOS 异形遮罩切边。 |

@@ -108,10 +108,22 @@ const WATCHED_FILE_EXTENSIONS = new Set([
   '.mkv',
   '.mp4',
   '.ass',
-  '.srt'
+  '.srt',
+  '.vtt'
 ]);
 const libraryWatchers: FSWatcher[] = [];
 const rebuildProgress: RebuildProgressState = {
+  totalSongs: 0,
+  processedSongs: 0,
+  failedSongs: 0,
+  currentSongId: '',
+  message: '',
+  phase: 'done',
+  completed: true,
+  startedAt: 0,
+  finishedAt: 0
+};
+const indexProgress: RebuildProgressState = {
   totalSongs: 0,
   processedSongs: 0,
   failedSongs: 0,
@@ -240,6 +252,35 @@ async function buildIndexTaskRequest(dirs: {
   };
 }
 
+function applyIndexProgress(progress: IndexTaskProgress): void {
+  if (typeof progress.total === 'number') {
+    indexProgress.totalSongs = progress.total;
+  }
+  if (typeof progress.processed === 'number') {
+    indexProgress.processedSongs = progress.processed;
+  }
+  if (typeof progress.failed === 'number') {
+    indexProgress.failedSongs = progress.failed;
+  }
+  if (typeof progress.currentSongId === 'string') {
+    indexProgress.currentSongId = progress.currentSongId;
+  }
+  if (typeof progress.message === 'string') {
+    indexProgress.message = progress.message;
+  }
+  if (typeof progress.completed === 'boolean') {
+    indexProgress.completed = progress.completed;
+    if (progress.completed) {
+      indexProgress.phase = 'done';
+    } else if (
+      typeof progress.total === 'number' &&
+      (progress.total > 0 || (typeof progress.processed === 'number' && progress.message !== '正在扫描媒体目录...'))
+    ) {
+      indexProgress.phase = 'indexing';
+    }
+  }
+}
+
 async function runIncrementalIndexWithPaths(
   audioDirs: string[],
   lyricsDirs: string[],
@@ -256,7 +297,8 @@ async function runIncrementalIndexWithPaths(
       videoDirs: resolvedVideoDirs,
       subtitleDirs: resolvedSubtitleDirs
     })),
-    mode: 'index'
+    mode: 'index',
+    onProgress: applyIndexProgress
   });
 
   const result = await task.done;
@@ -293,6 +335,15 @@ async function triggerAutoIndexNow(): Promise<void> {
   autoIndexInProgress = true;
   lastIndexStartedAt = Date.now();
   lastIndexError = '';
+  indexProgress.totalSongs = 0;
+  indexProgress.processedSongs = 0;
+  indexProgress.failedSongs = 0;
+  indexProgress.currentSongId = '';
+  indexProgress.message = '正在扫描媒体目录...';
+  indexProgress.phase = 'preparing';
+  indexProgress.completed = false;
+  indexProgress.startedAt = lastIndexStartedAt;
+  indexProgress.finishedAt = 0;
 
   try {
     const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
@@ -300,6 +351,10 @@ async function triggerAutoIndexNow(): Promise<void> {
     // Clear cached paths — incremental index may have added/removed/changed songs.
     clearPathCaches();
     lastIndexSummary = summary;
+    indexProgress.completed = true;
+    indexProgress.phase = 'done';
+    indexProgress.message = '索引完成';
+    indexProgress.finishedAt = Date.now();
     // 曲库数据已变（ADR-0016）：通知 renderer 自动刷新歌曲列表（ADR-0018：带版本号）。
     // ⚠️ 零变化扫描（scanned>0 / indexed=0 / removed=0）必须**零事件、零版本推进**：
     // 实机曾以 1369 scanned / 0 indexed 空转仍广播，让播放面板学习缓存整批闪空。
@@ -313,6 +368,10 @@ async function triggerAutoIndexNow(): Promise<void> {
     scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: true });
   } catch (error) {
     lastIndexError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
+    indexProgress.completed = true;
+    indexProgress.phase = 'failed';
+    indexProgress.message = lastIndexError;
+    indexProgress.finishedAt = Date.now();
     console.error(lastIndexError);
   } finally {
     autoIndexInProgress = false;
@@ -582,6 +641,14 @@ export function scheduleStartupWebDavIndex(): void {
   })().catch((error) => {
     console.error(`[webdav-startup] ${error instanceof Error ? error.message : String(error)}`);
   });
+}
+
+/**
+ * 启动自动增量对账：应用启动后统一扫描已保存的本地与 WebDAV 目录，
+ * 补齐应用关闭期间的文件变动或上次未完成同步（零变化轮次不发更新事件）。
+ */
+export function scheduleStartupLibraryIndex(): void {
+  scheduleAutoIndex('startup');
 }
 
 export async function startLibraryWatchers(
@@ -979,6 +1046,7 @@ export function getStatusSnapshot() {
     rebuildInProgress,
     // 快照是**拷贝**：调用方（HTTP 层）不得再直接改写 service 状态（ADR-0038 决策 4）。
     rebuildProgress: { ...rebuildProgress },
+    indexProgress: { ...indexProgress },
     autoIndexInProgress,
     autoIndexPending,
     watcherReady,
@@ -999,6 +1067,7 @@ export function getRebuildStatusSnapshot() {
   return {
     rebuildInProgress,
     rebuildProgress: { ...rebuildProgress },
+    indexProgress: { ...indexProgress },
     indexInProgress: autoIndexInProgress,
     indexPending: autoIndexPending,
     indexDeferredReason,

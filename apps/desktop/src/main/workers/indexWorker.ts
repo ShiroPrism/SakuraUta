@@ -261,7 +261,19 @@ async function run(): Promise<void> {
   switch (request.mode) {
     case 'index': {
       // 两阶段入库（ADR-0007）：index 不加载分词引擎，真实 token 由后台 enrich 补充。
-      const summary = await new SqliteIndexer(baseOptions()).index();
+      const summary = await new SqliteIndexer({
+        ...baseOptions(),
+        onIndexProgress: (value) =>
+          progress({
+            phase: 'index',
+            total: value.totalSongs,
+            processed: value.processedSongs,
+            failed: value.failedSongs,
+            currentSongId: value.currentSongId,
+            message: value.message,
+            completed: value.completed
+          })
+      }).index();
       post({ type: 'done', runId: request.runId, summary });
       return;
     }

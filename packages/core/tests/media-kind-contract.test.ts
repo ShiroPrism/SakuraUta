@@ -15,6 +15,7 @@ import assert from 'node:assert/strict';
 import {
   MEDIA_KINDS,
   VIDEO_SONG_ID_PREFIX,
+  buildScopedAudioSongId,
   isMediaKind,
   isVideoSongId,
   mediaKindOfSongId,
@@ -44,10 +45,15 @@ test('无前缀 songId 不受影响：判定为音频、原样返回、kind 推�
   }
 });
 
-test('前缀剥离幂等：双重剥离不再改变结果', () => {
+test('前缀剥离幂等：双重剥离不再改变结果，且兼容 root-scoped 音频 songId', () => {
   const songId = VIDEO_SONG_ID_PREFIX + 'Artist - Title';
   const once = stripMediaPrefix(songId);
   assert.equal(stripMediaPrefix(once), once);
+
+  const scopedAudio = buildScopedAudioSongId('deadbeef', 'Folder/Artist - Title');
+  assert.equal(mediaKindOfSongId(scopedAudio), 'audio');
+  assert.equal(stripMediaPrefix(scopedAudio), 'Folder/Artist - Title');
+  assert.equal(stripMediaPrefix(stripMediaPrefix(scopedAudio)), 'Folder/Artist - Title');
 });
 
 test('MEDIA_KINDS 与 MediaKind 取值域一致', () => {

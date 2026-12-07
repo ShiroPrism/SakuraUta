@@ -17,7 +17,6 @@ import {
   type ResolvedWorkspacePaths
 } from '@okashi/core/workspace-settings';
 import {
-  isAudioLyricSourcePath,
   resolveDefaultExternalAudioPreference,
   type ExternalAudioPreference,
   type WebDavConnection
@@ -52,11 +51,12 @@ export async function findWorkspaceRoot(startDir: string): Promise<string> {
     return path.resolve(configuredRoot);
   }
 
-  // Installed apps cannot rely on cwd containing pnpm-workspace.yaml. Keep
-  // writable data under userData so an installed build never writes into the
-  // installation directory (or the developer's repository data).
+  // Windows packaged builds keep writable data in the installation/portable
+  // directory (never C-drive AppData). Non-Windows packaged builds keep userData.
   if (electron.app.isPackaged) {
-    return path.join(electron.app.getPath('userData'), 'workspace');
+    return process.platform === 'win32'
+      ? path.dirname(process.execPath)
+      : path.join(electron.app.getPath('userData'), 'workspace');
   }
 
   return findWorkspaceRootSync(startDir) ?? path.resolve(startDir);
@@ -79,7 +79,6 @@ export async function ensurePackagedWorkspace(): Promise<void> {
   const dataDir = path.join(root, 'data');
   const dirs = [
     dataDir,
-    path.join(dataDir, 'library'),
     path.join(dataDir, 'dicts'),
     path.join(dataDir, 'dicts-cache'),
     path.join(dataDir, 'user-dict'),
@@ -654,32 +653,6 @@ export function setRuntimeLibraryPaths(
   }
 }
 
-/** 歌词目录校验：递归找一份 `.lrc` 或 `.suta`。 */
-async function containsAudioLyricFile(directory: string): Promise<boolean> {
-  const queue: string[] = [directory];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (!current) {
-      continue;
-    }
-
-    const entries = await readdir(current, { withFileTypes: true });
-    for (const entry of entries) {
-      const absolutePath = path.join(current, entry.name);
-      if (entry.isDirectory()) {
-        queue.push(absolutePath);
-        continue;
-      }
-
-      if (entry.isFile() && isAudioLyricSourcePath(entry.name)) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
-
 export type LibraryPathValidationCode =
   | 'library_audio_dir_required'
   | 'library_lyrics_dir_required'
@@ -694,12 +667,8 @@ export type LibraryPathValidation =
   | { ok: false; code: LibraryPathValidationCode; message: string; params?: Record<string, string | number> };
 
 /**
- * 曲库路径校验（ADR-0038 决策 4 / 审计 A-06）。
- *
- * 原先这套策略整段写在 HTTP handler 里（含遍历歌词目录树），规则只存在于传输层、
- * 也没有第二个调用方 —— 现在归 service，handler 只解析请求体。
- *
- * ⚠️ 逐条错误**文案是前端契约**，不得改动。
+ * 曲库路径校验（ADR-0038 决策 4 / ADR-0085）：
+ * 四类目录均允许为空列表与空目录，仅对已配置路径校验「绝对路径 + 可访问」。
  * `access()` 的失败（目录不可访问）刻意向外抛：与既有行为一致，由 handler 的 catch 包成 500。
  */
 export async function validateLibraryPaths(input: {
@@ -709,13 +678,6 @@ export async function validateLibraryPaths(input: {
   subtitleDirs: string[];
 }): Promise<LibraryPathValidation> {
   const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = input;
-
-  if (audioDirs.length === 0) {
-    return { ok: false, code: 'library_audio_dir_required', message: '至少需要一个音频文件夹' };
-  }
-  if (lyricsDirs.length === 0) {
-    return { ok: false, code: 'library_lyrics_dir_required', message: '至少需要一个歌词文件夹' };
-  }
 
   for (const dir of audioDirs) {
     if (!path.isAbsolute(dir)) {
@@ -740,19 +702,7 @@ export async function validateLibraryPaths(input: {
     await access(dir);
   }
 
-  let foundLrc = false;
-  for (const dir of lyricsDirs) {
-    if (await containsAudioLyricFile(dir)) {
-      foundLrc = true;
-      break;
-    }
-  }
-  if (!foundLrc) {
-    return { ok: false, code: 'library_lyrics_files_missing', message: '歌词目录中未检测到 .lrc 或 .suta 歌词文件' };
-  }
-
-  // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容：
-  // 配了空目录是合法的（开关开启但暂时没有片子），与歌词目录的 .lrc 校验刻意不同。
+  // 视频目录只校验「绝对路径 + 可访问」，**不**校验扩展名与内容。
   for (const dir of videoDirs) {
     if (!path.isAbsolute(dir)) {
       return {

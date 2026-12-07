@@ -61,6 +61,7 @@ export interface SettingsGetContext {
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
+    indexProgress?: RebuildProgressState;
     autoIndexInProgress: boolean;
     autoIndexPending: boolean;
     watcherReady: boolean;
@@ -88,6 +89,7 @@ export interface SettingsRebuildStatusContext {
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
     rebuildProgress: RebuildProgressState;
+    indexProgress?: RebuildProgressState;
     indexInProgress: boolean;
     indexPending: boolean;
     indexDeferredReason: '' | 'dictionary-rebuild-required';
@@ -154,6 +156,7 @@ export async function handleSettingsGetRequest(
         ...uiSettings,
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
+        indexProgress: snap.indexProgress,
         autoIndexInProgress: snap.autoIndexInProgress,
         autoIndexPending: snap.autoIndexPending,
         indexInProgress: snap.autoIndexInProgress,
@@ -195,6 +198,7 @@ export async function handleSettingsRebuildStatusRequest(
       JSON.stringify({
         rebuildInProgress: snap.rebuildInProgress,
         rebuildProgress: snap.rebuildProgress,
+        indexProgress: snap.indexProgress,
         indexInProgress: snap.indexInProgress,
         indexPending: snap.indexPending,
         indexDeferredReason: snap.indexDeferredReason,

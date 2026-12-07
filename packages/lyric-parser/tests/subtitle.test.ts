@@ -119,6 +119,8 @@ test('detectSubtitleFormat：按扩展名探测，大小写不敏感，其他文
   assert.equal(detectSubtitleFormat('a.ass'), 'ass');
   assert.equal(detectSubtitleFormat('A.ASS'), 'ass');
   assert.equal(detectSubtitleFormat('dir/b.srt'), 'srt');
+  assert.equal(detectSubtitleFormat('dir/c.vtt'), 'vtt');
+  assert.equal(detectSubtitleFormat('dir/C.VTT'), 'vtt');
   assert.equal(detectSubtitleFormat('c.lrc'), null);
   assert.equal(detectSubtitleFormat('d.txt'), null);
 });
@@ -540,3 +542,58 @@ test(
     );
   }
 );
+
+test('WebVTT：WEBVTT 头、NOTE/STYLE/REGION、cue settings、MM:SS.mmm 与 HH:MM:SS.mmm、行内标签与实体', () => {
+  const vtt = [
+    '\uFEFFWEBVTT - ASMR Track 01',
+    'Kind: captions',
+    'Language: ja',
+    '',
+    'NOTE',
+    'This multi-line comment block',
+    'must be completely ignored.',
+    '',
+    'STYLE',
+    '::cue { color: white; }',
+    '',
+    'REGION',
+    'id:top',
+    '',
+    '1',
+    '00:01.250 --> 00:04.500 align:start position:10%',
+    '<v Speaker><c.whisper>ねえ、</c>聞こえてる？</v>',
+    '',
+    '00:05.000 --> 00:08.000',
+    '<i>ささやき</i> &amp; &lt;吐息&gt; <00:06.100>テスト',
+    '',
+    'cue-hour',
+    '01:02:03.400 --> 01:02:05.900 line:90%',
+    '一行目',
+    '二行目',
+    '',
+    'bad --> cue',
+    'ignored invalid text',
+    '',
+    '00:10.000 --> 00:11.000',
+    '<v 空></v>',
+    ''
+  ].join('\n');
+
+  const result = parseSubtitle(vtt, 'vtt', { sourcePath: 'Track01.ja.vtt' });
+  assert.equal(result.format, 'vtt');
+  assert.equal(result.counts.invalid, 1);
+  assert.equal(result.counts.excluded, 1);
+  assert.equal(result.counts.text, 3);
+
+  assert.deepEqual(
+    result.lines
+      .filter((line) => line.role === 'text')
+      .map((line) => ({ time: line.time, endTime: line.endTime, rawText: line.rawText })),
+    [
+      { time: 1.25, endTime: 4.5, rawText: 'ねえ、聞こえてる？' },
+      { time: 5, endTime: 8, rawText: 'ささやき & <吐息> テスト' },
+      { time: 3723.4, endTime: 3725.9, rawText: '一行目\n二行目' }
+    ]
+  );
+  assert.equal(result.timedCandidates.length, 3);
+});

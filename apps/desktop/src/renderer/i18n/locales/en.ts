@@ -102,6 +102,8 @@ const en: MessageSchema = {
     playbackQueue: 'Playback Queue',
     rebuildTitle: 'Rebuilding Index',
     rebuildDefaultMessage: 'Updating in background; playback remains available',
+    indexTitle: 'Indexing Library',
+    indexDefaultMessage: 'Updating in background; playback remains available',
     rebuildFailedCount: '({count} failed)'
   },
   settings: {
@@ -118,17 +120,18 @@ const en: MessageSchema = {
     },
     library: {
       title: 'Media Library',
-      description: 'Configure local media folders and WebDAV connections. Save & Index after making changes.',
-      musicTitle: 'Music Folders',
-      musicDesc: 'Audio and lyrics pair by relative path; each can be configured separately.',
+      description: 'Configure local media folders and WebDAV connections. Changes save and index automatically.',
+      musicTitle: 'Local Audio Folders',
+      musicDesc:
+        'Audio pairs with lyrics/subtitles (.lrc, .suta, .ass, .srt, .vtt) by relative path; each can be configured separately.',
       audioDirsTitle: 'Audio Folders',
       audioDirsDesc: 'Folders containing local audio files.',
       audioDirsEmpty: 'No audio folders added yet',
       lyricsDirsTitle: 'Lyrics Folders',
-      lyricsDirsDesc: 'Can be stored separately from audio; matching relative paths pair automatically.',
-      lyricsDirsEmpty: 'No lyrics folders added yet (requires .lrc or .suta files)',
+      lyricsDirsDesc: 'Can be stored separately and paired by relative path.',
+      lyricsDirsEmpty: 'No lyrics folders added yet (falls back to audio folders when empty)',
       videoTitle: 'Local Video Folders',
-      videoDesc: 'Scans .mkv / .mp4 files with sidecar .ass / .srt subtitles only.',
+      videoDesc: 'Scans .mkv / .mp4 files with sidecar .ass / .srt / .vtt subtitles only.',
       videoDirsTitle: 'Video Folders',
       videoDirsDesc: 'Folders containing local video files.',
       videoDirsEmpty: 'No video folders added yet',
@@ -138,6 +141,11 @@ const en: MessageSchema = {
       addDir: 'Add',
       addDirAria: 'Add {title}',
       removeDirAria: 'Remove {title} {dir}',
+      removeDirConfirmTitle: 'Remove Folder',
+      removeDirConfirmDesc:
+        'The index will update automatically to exclude media from this folder. Original files on disk will not be deleted.',
+      removeDirConfirmBody: 'Are you sure you want to remove "{dir}"?',
+      removeDirConfirmButton: 'Remove',
       onlineServicesTitle: 'External Audio & Online Services',
       onlineServicesDesc:
         'Configure external audio preference, NetEase account, and online playlists (saved immediately).',
@@ -1055,9 +1063,9 @@ const en: MessageSchema = {
   wordStats: {
     scopeAria: 'Statistics scope',
     scopes: {
-      library: 'Entire Library',
+      library: 'All Media',
       playlist: 'Current Queue',
-      media: 'Current Track'
+      media: 'Current Media'
     },
     languageAria: 'Language',
     posFilterAria: 'Part of speech filter',
@@ -1075,17 +1083,17 @@ const en: MessageSchema = {
     singleOnlyBanner: 'Showing words with count 1 only',
     sortAria: 'Sort order',
     sortOptions: {
-      songCount: 'By Songs',
+      songCount: 'By Media',
       tokenCount: 'By Count'
     },
     currentMediaSummary: 'Current media: {title}',
     unselectedMedia: 'None selected',
-    summaryMetrics: '{songs} tracks · {count} occurrences · {words} words',
+    summaryMetrics: '{songs} media · {count} occurrences · {words} words',
     ccCedictPosHint:
       'The active Chinese dictionary is CC-CEDICT (no POS tags or pinyin), so POS filtering may return empty results. Switch to Jieba and rebuild the index in "Settings → Dictionaries".',
     rebuilding: 'Rebuilding library index; word statistics will update automatically once complete',
     tableAria: 'Word frequency statistics aggregated by base form',
-    tableCaption: 'Word statistics including {reading}{romaji}POS, song count, frequency, and share.',
+    tableCaption: 'Word statistics including {reading}{romaji}POS, media count, frequency, and share.',
     captionReadingSegment: 'reading, ',
     captionRomajiSegment: 'romaji, ',
     columns: {
@@ -1096,7 +1104,7 @@ const en: MessageSchema = {
       romajiKo: 'Romanization',
       romajiDefault: 'Romaji',
       pos: 'POS',
-      songCount: 'Tracks',
+      songCount: 'Media',
       tokenCount: 'Count',
       percentage: 'Share',
       action: 'Search'
@@ -1110,11 +1118,11 @@ const en: MessageSchema = {
     scrollToLoadMore: 'Scroll to bottom to load more',
     empty: {
       playlistTitle: 'No statistics for current queue',
-      playlistHint: 'Play a track first to view word statistics here',
-      mediaNoLyricsTitle: 'No countable lyrics for current media',
-      mediaNoLyricsHint: 'This track may lack lyrics or tokens; index and rebuild in Settings',
-      mediaUnselectedTitle: 'No current track selected',
-      mediaUnselectedHint: 'Play a track from Search, Library, or Queue to inspect its words',
+      playlistHint: 'Play a media item first to view word statistics here',
+      mediaNoLyricsTitle: 'No countable lyrics or subtitles for current media',
+      mediaNoLyricsHint: 'This media item may lack lyrics/subtitles or tokens; index and rebuild in Settings',
+      mediaUnselectedTitle: 'No current media selected',
+      mediaUnselectedHint: 'Play a media item from Search, Library, or Queue to inspect its words',
       libraryTitle: 'No words match the current filters',
       libraryInitialHint: 'Try changing the initial character or POS filter',
       libraryDefaultHint: 'Try changing the POS filter, or index your library in Settings if empty'
@@ -1671,6 +1679,13 @@ const en: MessageSchema = {
       done: 'Rebuild completed',
       failed: 'Rebuild failed',
       cancelled: 'Rebuild cancelled'
+    },
+    indexPhase: {
+      preparing: 'Scanning media folders…',
+      indexing: 'Indexing changes in background…',
+      done: 'Indexing complete',
+      failed: 'Indexing failed',
+      cancelled: 'Indexing cancelled'
     },
     lrcTags: {
       ti: 'Title',

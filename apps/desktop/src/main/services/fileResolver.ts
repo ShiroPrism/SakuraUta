@@ -607,18 +607,15 @@ export async function readLyricsMetadataFile(dbPath: string, songId: string): Pr
 
   const contentBuffer = await readFile(textPath);
 
-  // 视频条目的 `text_path` 存的是**字幕文件**（ADR-0030 §2 的中性列名），而 `resolveTextPath`
-  // 返回的正是它 —— 函数名与列名同词，不再有「resolveLyricsPath 却返回字幕」这种错位。
-  // 字幕没有 `[ti:]` / `[ar:]` 这类标签 → `tags` 恒为空数组；
-  // entries 走与 LRC 分支**同一段**分组逻辑，形状一字不变（C1 design.md §7 / R5.5）。
-  if (resolveSongMediaKind(dbPath, songId) === 'video') {
-    const format = detectSubtitleFormat(textPath);
-    if (!format) {
-      // 不变量被破坏（扫描器只配 `.ass` / `.srt`）：给空视图而不是把字幕按 LRC 解析成垃圾。
+  // 字幕文件（视频或音频配 `.ass` / `.srt` / `.vtt`）按格式走字幕解析，保持只读。
+  const subtitleFormat = detectSubtitleFormat(textPath);
+  if (resolveSongMediaKind(dbPath, songId) === 'video' || subtitleFormat !== null) {
+    if (!subtitleFormat) {
+      // 不变量被破坏（扫描器只配 `.ass` / `.srt` / `.vtt`）：给空视图而不是把字幕按 LRC 解析成垃圾。
       return { sourcePath: textPath, sourceKind: 'local-file', tags: [], entries: [], editable: false };
     }
     const content = decodeSubtitleBuffer(contentBuffer).text;
-    const { timedCandidates } = parseSubtitle(content, format, { sourcePath: textPath });
+    const { timedCandidates } = parseSubtitle(content, subtitleFormat, { sourcePath: textPath });
     return {
       sourcePath: textPath,
       sourceKind: 'local-file',

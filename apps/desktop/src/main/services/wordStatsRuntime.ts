@@ -140,6 +140,24 @@ export function toWordStatsRuntimeError(event: { message: string; code?: string 
   return error;
 }
 
+/** 构造传入词频只读 worker 的消息载荷；所有查询过滤选项（含 `excludeRemote`）均须显式透传。 */
+export function buildWordStatsWorkerRequest(requestId: string, input: RunWordStatsRequest): WordStatsWorkerRequest {
+  return {
+    requestId,
+    dbPath: input.dbPath,
+    lang: input.lang ?? 'ja',
+    posFilter: input.posFilter ?? 'content',
+    scope: input.scope,
+    songIds: [...new Set((input.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))],
+    excludeRemote: Boolean(input.excludeRemote),
+    limit: input.limit,
+    offset: input.offset,
+    sort: input.sort,
+    initial: input.initial,
+    singleOnly: Boolean(input.singleOnly)
+  };
+}
+
 /**
  * 发起统计请求。
  *
@@ -148,19 +166,7 @@ export function toWordStatsRuntimeError(event: { message: string; code?: string 
  */
 export function runWordStats(input: RunWordStatsRequest): Promise<WordStatsReadResult> {
   const requestId = `word-stats-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-  const request: WordStatsWorkerRequest = {
-    requestId,
-    dbPath: input.dbPath,
-    lang: input.lang ?? 'ja',
-    posFilter: input.posFilter ?? 'content',
-    scope: input.scope,
-    songIds: [...new Set((input.songIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0))],
-    limit: input.limit,
-    offset: input.offset,
-    sort: input.sort,
-    initial: input.initial,
-    singleOnly: Boolean(input.singleOnly)
-  };
+  const request = buildWordStatsWorkerRequest(requestId, input);
 
   return new Promise<WordStatsReadResult>((resolve, reject) => {
     if (active) {

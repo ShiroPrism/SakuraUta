@@ -7,7 +7,14 @@ import * as searchRuntime from './services/searchRuntime.js';
 import * as libraryIndexer from './services/libraryIndexer.js';
 import { disposeYoutubeSandbox } from './services/youtubeSandbox.js';
 import { startInProcessApiServer } from './server/apiServer.js';
-import { createMainWindow, createMenu, getMainWindow, registerWindowControlHandlers } from './windows/mainWindow.js';
+import {
+  createMainWindow,
+  createMenu,
+  getMainWindow,
+  registerWindowControlHandlers,
+  safeSendToWindow
+} from './windows/mainWindow.js';
+import { attachAppRecoveryHooks, recoverMainWindowIfNeeded } from './windows/windowRecovery.js';
 import { mainMessages } from './i18n.js';
 
 // Test-only isolation. Agent smoke tests must not collide with a developer
@@ -178,14 +185,23 @@ function registerMainProcess(): void {
     } catch (error) {
       console.error('Backend bootstrap failed:', error);
     }
-    createMainWindow();
+    const windowOptions = {
+      getLocale: () => workspaceConfig.getCachedUiLocale(),
+      isQuitting: () => shutdownGateDone
+    };
+    attachAppRecoveryHooks({
+      getMainWindow,
+      getUserDataPath: () => app.getPath('userData'),
+      isQuitting: () => shutdownGateDone
+    });
+    createMainWindow(windowOptions);
     createMenu(initialLocale);
     registerWindowControlHandlers();
 
     // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套），
     // 并带上曲库版本号让 renderer 作废派生缓存（ADR-0018）。
     onLibraryUpdated((payload) => {
-      getMainWindow()?.webContents.send('library-index-updated', payload);
+      safeSendToWindow(getMainWindow(), 'library-index-updated', payload);
     });
   });
 
@@ -199,6 +215,7 @@ function registerMainProcess(): void {
       existing.restore();
     }
     existing.focus();
+    recoverMainWindowIfNeeded(existing, 'second-instance');
   });
 
   app.on('window-all-closed', () => {
@@ -229,7 +246,10 @@ function registerMainProcess(): void {
 
   app.on('activate', () => {
     if (getMainWindow() === null) {
-      createMainWindow();
+      createMainWindow({
+        getLocale: () => workspaceConfig.getCachedUiLocale(),
+        isQuitting: () => shutdownGateDone
+      });
     }
   });
 

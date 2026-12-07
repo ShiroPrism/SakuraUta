@@ -1,8 +1,9 @@
-import { BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { UiLocale } from '@shared/types/locale.js';
 import { mainMessages } from '../i18n.js';
+import { attachMainWindowRecovery } from './windowRecovery.js';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -22,6 +23,19 @@ export function getMainWindow(): BrowserWindow | null {
   return mainWindow;
 }
 
+export function safeSendToWindow(win: BrowserWindow | null | undefined, channel: string, ...args: unknown[]): boolean {
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed() || win.webContents.isCrashed()) {
+    return false;
+  }
+  win.webContents.send(channel, ...args);
+  return true;
+}
+
+export interface CreateMainWindowOptions {
+  getLocale?: () => UiLocale;
+  isQuitting?: () => boolean;
+}
+
 export function getRendererEntryUrl(): string {
   return pathToFileURL(path.join(moduleDir, '..', 'renderer', 'index.html')).toString();
 }
@@ -34,7 +48,7 @@ export function getDevRendererUrl(): string | undefined {
   return process.env['ELECTRON_RENDERER_URL'];
 }
 
-export function createMainWindow(): BrowserWindow {
+export function createMainWindow(options: CreateMainWindowOptions = {}): BrowserWindow {
   const devRendererUrl = getDevRendererUrl();
   const isDev = Boolean(devRendererUrl);
   const devIconPath = path.join(moduleDir, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
@@ -71,7 +85,13 @@ export function createMainWindow(): BrowserWindow {
     return { action: 'deny' };
   });
 
-  applyWebDefaultsPolicy(win);
+  applyWebDefaultsPolicy(win, startUrl);
+  attachMainWindowRecovery(win, {
+    getStartUrl: () => startUrl,
+    getLocale: options.getLocale ?? (() => 'zh-CN'),
+    getUserDataPath: () => app.getPath('userData'),
+    isQuitting: options.isQuitting ?? (() => false)
+  });
 
   if (isDev) {
     win.webContents.openDevTools();
@@ -82,22 +102,22 @@ export function createMainWindow(): BrowserWindow {
   });
 
   win.on('maximize', () => {
-    win.webContents.send('window-maximized-state', true);
+    safeSendToWindow(win, 'window-maximized-state', true);
   });
 
   win.on('unmaximize', () => {
-    win.webContents.send('window-maximized-state', false);
+    safeSendToWindow(win, 'window-maximized-state', false);
   });
 
   // 全屏状态同样双通道回传：按钮点击走 invoke 的返回值，其它来源（F11 —— 由本文件的
   // `applyWebDefaultsPolicy` 显式绑定、macOS 绿灯、系统手势）只能靠这两个事件，
   // 否则按钮图标会与实际状态脱节。
   win.on('enter-full-screen', () => {
-    win.webContents.send('window-fullscreen-state', true);
+    safeSendToWindow(win, 'window-fullscreen-state', true);
   });
 
   win.on('leave-full-screen', () => {
-    win.webContents.send('window-fullscreen-state', false);
+    safeSendToWindow(win, 'window-fullscreen-state', false);
   });
 
   return win;
@@ -115,7 +135,7 @@ export function createMainWindow(): BrowserWindow {
  * - **导航**：拖放/链接跳转会把整个窗口带走并丢掉当前状态。放行与当前页面同一
  *   protocol + host + pathname 的目标（dev HMR 刷新 / reload 走这条），其余一律拦下。
  */
-function applyWebDefaultsPolicy(win: BrowserWindow): void {
+function applyWebDefaultsPolicy(win: BrowserWindow, startUrl: string): void {
   const contents = win.webContents;
 
   void contents.setVisualZoomLevelLimits(1, 1);
@@ -140,7 +160,7 @@ function applyWebDefaultsPolicy(win: BrowserWindow): void {
   });
 
   contents.on('will-navigate', (event, url) => {
-    if (!isSameAppDocument(url, contents.getURL())) {
+    if (!isSameAppDocument(url, contents.getURL()) && !isSameAppDocument(url, startUrl)) {
       event.preventDefault();
     }
   });

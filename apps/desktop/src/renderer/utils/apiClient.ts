@@ -335,5 +335,10 @@ export const apiClient = {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ songId, durationSec })
     });
+  },
+
+  /** 获取主进程最近记录的音频流加载错误（用于 `<audio>` 仅报通用 error 时补充可读提示）。 */
+  getAudioError(songId: string): Promise<{ error: string | null }> {
+    return request<{ error: string | null }>(`/api/audio-error?songId=${encodeURIComponent(songId)}`);
   }
 };

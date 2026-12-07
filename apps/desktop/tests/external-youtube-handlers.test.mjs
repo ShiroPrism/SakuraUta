@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { createServer, get as httpGet } from 'node:http';
 import { existsSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -9,7 +9,11 @@ import { Readable } from 'node:stream';
 import Database from 'better-sqlite3';
 
 import { externalAudioCacheKey, serializeSutaBundle, youtubeAudioCacheKey } from '@okashi/core';
-import { handleAudioFileRequest, handleCoverFileRequest } from '../src/main/handlers/mediaHandlers.js';
+import {
+  handleAudioErrorRequest,
+  handleAudioFileRequest,
+  handleCoverFileRequest
+} from '../src/main/handlers/mediaHandlers.js';
 import {
   clearPathCaches,
   getAudioMimeType,
@@ -380,4 +384,237 @@ test('resolveCoverSource + handleCoverFileRequest：同名本地封面优先，�
     clearPathCaches();
     await rm(dir, { recursive: true, force: true });
   }
+});
+
+test('handleAudioFileRequest：外链音频流在客户端中途断开时不触发未捕获 AbortError', async () => {
+  const uncaughtErrors = [];
+  const unhandledRejections = [];
+  const onUncaught = (error) => uncaughtErrors.push(error);
+  const onUnhandled = (reason) => unhandledRejections.push(reason);
+  process.on('uncaughtException', onUncaught);
+  process.on('unhandledRejection', onUnhandled);
+
+  let upstreamAborted = false;
+  let resolveAborted;
+  const abortedPromise = new Promise((resolve) => {
+    resolveAborted = resolve;
+  });
+
+  try {
+    await withServer(
+      (req, res) => {
+        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': '1000000' });
+        res.write(Buffer.alloc(16384, 0x61));
+        req.on('close', () => {
+          if (!res.destroyed) {
+            res.destroy();
+          }
+        });
+      },
+      async (upstreamUrl) => {
+        await withServer(
+          async (req, res) => {
+            await handleAudioFileRequest(
+              req,
+              res,
+              async () => ({
+                kind: 'external',
+                sources: { netease: ['2139365702'], youtube: [] },
+                textPath: 'F:/fake/a.suta'
+              }),
+              getAudioMimeType,
+              async () => {
+                const controller = new AbortController();
+                const upstreamRes = await fetch(upstreamUrl, { signal: controller.signal });
+                return {
+                  status: upstreamRes.status,
+                  headers: {
+                    'Accept-Ranges': 'bytes',
+                    'Content-Length': '1000000',
+                    'Content-Type': 'audio/mpeg'
+                  },
+                  body: Readable.fromWeb(upstreamRes.body),
+                  abort: () => {
+                    upstreamAborted = true;
+                    controller.abort();
+                    resolveAborted();
+                  }
+                };
+              }
+            );
+          },
+          async (baseUrl) => {
+            await new Promise((resolve) => {
+              const clientReq = httpGet(`${baseUrl}/api/audio-file?songId=NT-Abort-Mid`, (clientRes) => {
+                clientRes.once('data', () => {
+                  clientReq.destroy();
+                  resolve();
+                });
+              });
+              clientReq.on('error', () => undefined);
+            });
+            await abortedPromise;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+        );
+      }
+    );
+
+    assert.equal(upstreamAborted, true);
+    assert.deepEqual(uncaughtErrors, []);
+    assert.deepEqual(unhandledRejections, []);
+  } finally {
+    process.off('uncaughtException', onUncaught);
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('handleAudioFileRequest：客户端在 openExternalAudioStream 返回前断开时不触发未捕获 AbortError', async () => {
+  const uncaughtErrors = [];
+  const unhandledRejections = [];
+  const onUncaught = (error) => uncaughtErrors.push(error);
+  const onUnhandled = (reason) => unhandledRejections.push(reason);
+  process.on('uncaughtException', onUncaught);
+  process.on('unhandledRejection', onUnhandled);
+
+  let upstreamAborted = false;
+  let resolveOpened;
+  const openedPromise = new Promise((resolve) => {
+    resolveOpened = resolve;
+  });
+  let releaseUpstream;
+  const upstreamGate = new Promise((resolve) => {
+    releaseUpstream = resolve;
+  });
+  let resolveAborted;
+  const abortedPromise = new Promise((resolve) => {
+    resolveAborted = resolve;
+  });
+
+  try {
+    await withServer(
+      (req, res) => {
+        res.writeHead(200, { 'Content-Type': 'audio/mpeg', 'Content-Length': '1000000' });
+        res.write(Buffer.alloc(16384, 0x62));
+        req.on('close', () => {
+          if (!res.destroyed) {
+            res.destroy();
+          }
+        });
+      },
+      async (upstreamUrl) => {
+        await withServer(
+          async (req, res) => {
+            await handleAudioFileRequest(
+              req,
+              res,
+              async () => ({
+                kind: 'external',
+                sources: { netease: ['2139365702'], youtube: [] },
+                textPath: 'F:/fake/a.suta'
+              }),
+              getAudioMimeType,
+              async () => {
+                resolveOpened();
+                await upstreamGate;
+                const controller = new AbortController();
+                const upstreamRes = await fetch(upstreamUrl, { signal: controller.signal });
+                return {
+                  status: upstreamRes.status,
+                  headers: {
+                    'Accept-Ranges': 'bytes',
+                    'Content-Length': '1000000',
+                    'Content-Type': 'audio/mpeg'
+                  },
+                  body: Readable.fromWeb(upstreamRes.body),
+                  abort: () => {
+                    upstreamAborted = true;
+                    controller.abort();
+                    resolveAborted();
+                  }
+                };
+              }
+            );
+          },
+          async (baseUrl) => {
+            const clientReq = httpGet(`${baseUrl}/api/audio-file?songId=NT-Abort-Early`);
+            clientReq.on('error', () => undefined);
+            await openedPromise;
+            clientReq.destroy();
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            releaseUpstream();
+            await abortedPromise;
+            await new Promise((resolve) => setTimeout(resolve, 50));
+          }
+        );
+      }
+    );
+
+    assert.equal(upstreamAborted, true);
+    assert.deepEqual(uncaughtErrors, []);
+    assert.deepEqual(unhandledRejections, []);
+  } finally {
+    process.off('uncaughtException', onUncaught);
+    process.off('unhandledRejection', onUnhandled);
+  }
+});
+
+test('handleAudioErrorRequest：记录外链音频加载失败并在后续成功时清除', async () => {
+  let shouldFail = true;
+
+  await withServer(
+    async (req, res) => {
+      if (handleAudioErrorRequest(req, res)) {
+        return;
+      }
+      await handleAudioFileRequest(
+        req,
+        res,
+        async () => ({
+          kind: 'external',
+          sources: { netease: [], youtube: ['Z-WqVQT5_ok'] },
+          textPath: 'F:/fake/a.suta'
+        }),
+        getAudioMimeType,
+        async () => {
+          if (shouldFail) {
+            throw new RemoteMediaError(
+              'youtube_unplayable',
+              'YouTube 音频流校验未通过（SPS 持续受限），请稍后重试或切换网络节点'
+            );
+          }
+          return {
+            status: 200,
+            headers: {
+              'Accept-Ranges': 'bytes',
+              'Content-Length': '4',
+              'Content-Type': 'audio/webm'
+            },
+            body: Readable.from([Buffer.from('OKOK')]),
+            abort: () => undefined
+          };
+        }
+      );
+    },
+    async (baseUrl) => {
+      const songId = 'MORE MORE JUMP! - Test';
+      const failedRes = await fetch(`${baseUrl}/api/audio-file?songId=${encodeURIComponent(songId)}`);
+      assert.equal(failedRes.status, 404);
+
+      const errorRes = await fetch(`${baseUrl}/api/audio-error?songId=${encodeURIComponent(songId)}`);
+      assert.equal(errorRes.status, 200);
+      assert.deepEqual(await errorRes.json(), {
+        error: 'YouTube 音频流校验未通过（SPS 持续受限），请稍后重试或切换网络节点'
+      });
+
+      shouldFail = false;
+      const okRes = await fetch(`${baseUrl}/api/audio-file?songId=${encodeURIComponent(songId)}`);
+      assert.equal(okRes.status, 200);
+      assert.equal(await okRes.text(), 'OKOK');
+
+      const clearedRes = await fetch(`${baseUrl}/api/audio-error?songId=${encodeURIComponent(songId)}`);
+      assert.equal(clearedRes.status, 200);
+      assert.deepEqual(await clearedRes.json(), { error: null });
+    }
+  );
 });

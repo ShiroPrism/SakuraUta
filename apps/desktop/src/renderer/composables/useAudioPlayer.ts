@@ -53,6 +53,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   const currentPlayTime = ref(0);
   const duration = ref(0);
   const isPlaying = ref(false);
+  const isLoading = ref(false);
   const currentPlayingHit = ref<SearchHit | null>(null);
   const volume = ref(0.2);
   const playbackRate = ref(1);
@@ -121,8 +122,20 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
    * 与 `useShadowReading.playbackGeneration` 同一形状：**异步续段与失败清理都必须认世代号**。
    */
   let playGeneration = 0;
+  let pendingLoadGeneration = 0;
 
   const isStalePlay = (generation: number) => generation !== playGeneration;
+
+  const resolveAudioFailureDetail = async (songId: string): Promise<string> => {
+    if (!songId) {
+      return t('player.playback.audioLoadFailed');
+    }
+    const serverError = await apiClient
+      .getAudioError(songId)
+      .then((res) => res.error?.trim() || '')
+      .catch(() => '');
+    return serverError || t('player.playback.audioLoadFailed');
+  };
 
   const playResult = async (result: SearchHit) => {
     if (!(await timelineEditGuard.confirmLeave())) {
@@ -157,6 +170,14 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     }
 
     try {
+      if (shouldResetSource || (audioPlayer.value && audioPlayer.value.readyState < 1)) {
+        pendingLoadGeneration = generation;
+        isLoading.value = true;
+      } else {
+        pendingLoadGeneration = 0;
+        isLoading.value = false;
+      }
+
       if (shouldResetSource) {
         // 这一段在第一个 `await` 之前同步跑完：后发起的请求必然覆盖先发起的，无需世代号。
         activeAudioUrl.value = resolvedAudioUrl;
@@ -196,6 +217,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       audio.currentTime = Math.max(0, result.time);
       currentPlayTime.value = audio.currentTime;
       await audio.play();
+      if (isStalePlay(generation)) {
+        return;
+      }
+      pendingLoadGeneration = 0;
+      isLoading.value = false;
       options.consumePlaybackTargetTrackIndex?.();
       // 起播成功后不再写游标/当前命中：落点已在上面乐观写过。
     } catch (playError) {
@@ -203,16 +229,21 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       if (isStalePlay(generation)) {
         return;
       }
+      pendingLoadGeneration = 0;
+      isLoading.value = false;
       // 回滚乐观落点：宁可回到"上一次真正起播成功的目标"，也绝不报告一个没到达的落点。
       currentPlayingHit.value = previousPlayingHit;
       playingSongId.value = previousPlayingSongId;
       options.currentQueueIndex.value = previousQueueIndex;
       options.clearPlaybackTargetTrackIndex?.();
-      options.setError(
-        t('player.playback.playFailed', {
-          detail: playError instanceof Error ? playError.message : t('tts.unknownError')
-        })
-      );
+      let detail = playError instanceof Error ? playError.message : t('tts.unknownError');
+      if (playError instanceof Error && playError.message === t('player.playback.audioLoadFailed')) {
+        detail = await resolveAudioFailureDetail(result.songId);
+        if (isStalePlay(generation)) {
+          return;
+        }
+      }
+      options.setError(t('player.playback.playFailed', { detail }));
     }
   };
 
@@ -232,6 +263,9 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   };
 
   const togglePlay = async () => {
+    if (pendingLoadGeneration !== 0) {
+      return;
+    }
     const audio = audioPlayer.value;
     if (!audio || !activeAudioUrl.value) {
       return;
@@ -363,6 +397,45 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     }
   };
 
+  const handleAudioWaiting = () => {
+    if (activeAudioUrl.value) {
+      isLoading.value = true;
+    }
+  };
+
+  const handleAudioPlaying = () => {
+    isPlaying.value = true;
+    isLoading.value = false;
+  };
+
+  const handleAudioCanPlay = () => {
+    if (pendingLoadGeneration === 0) {
+      isLoading.value = false;
+    }
+  };
+
+  const handleAudioPause = () => {
+    isPlaying.value = false;
+    if (pendingLoadGeneration === 0) {
+      isLoading.value = false;
+    }
+  };
+
+  const handleAudioError = () => {
+    if (pendingLoadGeneration !== 0 || !activeAudioUrl.value) {
+      return;
+    }
+    isLoading.value = false;
+    isPlaying.value = false;
+    const failedSongId = playingSongId.value;
+    void resolveAudioFailureDetail(failedSongId).then((detail) => {
+      if (playingSongId.value !== failedSongId || !activeAudioUrl.value) {
+        return;
+      }
+      options.setError(t('player.playback.playFailed', { detail }));
+    });
+  };
+
   return {
     audioPlayer,
     activeAudioUrl,
@@ -370,6 +443,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     currentPlayTime,
     duration,
     isPlaying,
+    isLoading,
     currentQueueIndex: options.currentQueueIndex,
     currentPlayingHit,
     volume,
@@ -387,6 +461,11 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     setVolume,
     setPlaybackRate,
     handleAudioTimeUpdate,
-    handleLoadedMetadata
+    handleLoadedMetadata,
+    handleAudioWaiting,
+    handleAudioPlaying,
+    handleAudioCanPlay,
+    handleAudioPause,
+    handleAudioError
   };
 }

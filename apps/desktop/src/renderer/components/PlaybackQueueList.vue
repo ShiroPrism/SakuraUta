@@ -133,10 +133,12 @@
                         class="h-3.5 w-3.5 flex-shrink-0 text-[var(--ok-brand-text)]"
                         aria-hidden="true"
                       />
-                      <AudioSourceBadge :audio-source="entry.audioSource" />
                       <span class="truncate">{{ entry.title }}</span>
                     </span>
-                    <span class="mt-0.5 block truncate text-sm text-[var(--ok-text-muted)]">{{ entry.artist }}</span>
+                    <span class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-[var(--ok-text-muted)]">
+                      <AudioSourceBadge :audio-source="entry.audioSource" />
+                      <span class="truncate">{{ entry.artist }}</span>
+                    </span>
                   </span>
                 </span>
                 <span class="truncate text-sm text-[var(--ok-text-secondary)]">{{ entry.album || '—' }}</span>

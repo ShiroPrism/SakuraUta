@@ -1,7 +1,7 @@
 import path from 'node:path';
 import Database from 'better-sqlite3';
 import { detectSubtitleFormat } from '@okashi/lyric-parser';
-import { isExternalLrcPath, type SongLine } from '@shared/types/lyrics.js';
+import type { SongLine } from '@shared/types/lyrics.js';
 import type { LineTokensResponse } from '@shared/types/tokenization.js';
 
 import {
@@ -10,6 +10,7 @@ import {
   audioSourceKindFromSourceId,
   classifyTimedLyricLines,
   externalSourceIdFromRef,
+  isAudioLyricSourcePath,
   isExternalAudioSourceId,
   isRemoteSongId,
   parseSongIdFallback,
@@ -131,7 +132,8 @@ export async function handleSongLines(songId: string): Promise<SongLine[]> {
       return [];
     }
 
-    const isExternalLrc = isExternalLrcPath(await resolveTextPath(currentDbPath, songId));
+    const textPath = await resolveTextPath(currentDbPath, songId);
+    const isExternalLrc = textPath !== null ? isAudioLyricSourcePath(textPath) : isRemoteSongId(songId);
 
     // Bulk-fetch all tokens for these lyric lines in one query, then group by lyric_id.
     // This is ~100ms regardless of song length vs seconds with per-line analyzer calls.
@@ -684,7 +686,8 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     } else {
       // 音频条目：维持既有 DB 逻辑，行为逐字不变（R4.5）。
       translationText = translationRow?.raw_text;
-      isExternalLrc = translationRow !== undefined && isExternalLrcPath(textPath);
+      isExternalLrc =
+        translationRow !== undefined && (textPath !== null ? isAudioLyricSourcePath(textPath) : isRemoteSongId(songId));
     }
 
     // 词形学习面（ja / en）从 lyric_tokens 读 token；ko / zh 保持只搜索、不展示词卡。

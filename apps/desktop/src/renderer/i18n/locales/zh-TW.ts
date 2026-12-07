@@ -666,6 +666,7 @@ const zhTW: MessageSchema = {
       prevTrack: '上一首',
       play: '播放',
       pause: '暫停',
+      loading: '正在載入音訊',
       nextLine: '下一句',
       nextTrack: '下一首',
       mute: '靜音',
@@ -696,6 +697,7 @@ const zhTW: MessageSchema = {
     },
     playback: {
       audioLoadFailed: '音訊載入失敗',
+      loadingAudio: '正在載入音訊…',
       playerInitFailed: '播放器初始化失敗',
       playFailed: '播放失敗: {detail}',
       loadMetadataRequest: '載入歌曲元資訊',

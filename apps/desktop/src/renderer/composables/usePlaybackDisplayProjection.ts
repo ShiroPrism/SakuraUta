@@ -128,6 +128,7 @@ export function usePlaybackDisplayProjection(options: UsePlaybackDisplayProjecti
   const playerIsPlaying = computed(() =>
     currentMediaIsVideo.value ? video.isVideoPlaying.value : audio.isPlaying.value
   );
+  const playerIsLoading = computed(() => (currentMediaIsVideo.value ? false : audio.isLoading.value));
 
   /** 当前媒体的类型：底栏用于无封面图标与标题截断，全屏标题栏用于徽标；未播媒体时为 null。 */
   const playerMediaKind = computed<MediaBadgeKind>(() =>
@@ -175,6 +176,7 @@ export function usePlaybackDisplayProjection(options: UsePlaybackDisplayProjecti
     playerCurrentTime,
     playerDuration,
     playerIsPlaying,
+    playerIsLoading,
     playerMediaKind,
     playerAudioSource,
     nowPlayingVideoPanel,

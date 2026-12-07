@@ -695,11 +695,11 @@ import {
 import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { TokenDetail } from '@shared/types/tokenization.js';
 import type { LyricsFileMetadata, LyricsMetadataEntry } from '../composables/useLyricsMetadata.js';
-import { isExternalLrcPath } from '@shared/types/lyrics.js';
+import { isConvertibleLyricSource } from '@shared/types/lyrics.js';
 import { isSutaBundlePath } from '@okashi/core';
 import { apiClient, apiErrorMessage } from '../utils/apiClient.js';
 import { shouldConvertSimplifiedContent } from '../i18n/index.js';
-import { displayLrcTranslation } from '../utils/traditionalChinese.js';
+import { displayLrcTranslations } from '../utils/traditionalChinese.js';
 import { useLyricsMetadataReadAloud } from '../composables/useLyricsMetadataReadAloud.js';
 import {
   MAX_TIMELINE_MS,
@@ -1014,9 +1014,13 @@ const effectiveShowMetadataTranslation = computed(() => !isTimelineEditMode.valu
 const displayedTranslations = computed(() => {
   const metadata = props.metadata;
   if (!metadata) return [];
-  const isExternalLrc = metadata.sourceKind === 'local-file' && isExternalLrcPath(metadata.sourcePath);
+  const isConvertible = isConvertibleLyricSource(metadata.sourceKind, metadata.sourcePath);
   const enabled = shouldConvertSimplifiedContent.value;
-  return metadata.entries.map((entry) => displayLrcTranslation(entry.translationText, isExternalLrc, enabled));
+  return displayLrcTranslations(
+    metadata.entries.map((entry) => entry.translationText),
+    isConvertible,
+    enabled
+  );
 });
 const effectiveShowMetadataRomaji = computed(() => !isTimelineEditMode.value && props.showMetadataRomaji);
 const effectiveShowMetadataTimeline = computed(() => isTimelineEditMode.value || props.showMetadataTimeline);

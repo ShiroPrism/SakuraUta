@@ -286,7 +286,7 @@ import LyricsDisplayPanel from './LyricsDisplayPanel.vue';
 import GrammarSidecarPanel from './GrammarSidecarPanel.vue';
 import VideoPlaybackPanel from './VideoPlaybackPanel.vue';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
-import { isExternalLrcPath } from '@shared/types/lyrics.js';
+import { isConvertibleLyricSource } from '@shared/types/lyrics.js';
 import type { WordPopupOrigin } from '../composables/useWordDetailPopup.js';
 import type { LineTokensResponse, TokenDetail, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { AnkiModalTarget } from '@shared/types/anki.js';
@@ -597,8 +597,9 @@ const paragraphLines = computed(() => {
     props.lyricsMetadata?.entries ?? [],
     activeGrammarDetail.value.currentLineId,
     {
-      isExternalLrc:
-        props.lyricsMetadata?.sourceKind === 'local-file' && isExternalLrcPath(props.lyricsMetadata.sourcePath),
+      isExternalLrc: props.lyricsMetadata
+        ? isConvertibleLyricSource(props.lyricsMetadata.sourceKind, props.lyricsMetadata.sourcePath)
+        : false,
       convertSimplifiedContent: shouldConvertSimplifiedContent.value
     }
   );

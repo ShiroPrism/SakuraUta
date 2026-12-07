@@ -58,10 +58,15 @@
       <button
         class="ok-player-controls__play-btn"
         type="button"
-        :aria-label="isPlaying ? t('player.controls.pause') : t('player.controls.play')"
+        :aria-label="
+          isLoading ? t('player.controls.loading') : isPlaying ? t('player.controls.pause') : t('player.controls.play')
+        "
+        :title="isLoading ? t('player.controls.loading') : undefined"
+        :aria-busy="isLoading"
         @click="emit('toggle-play')"
       >
-        <Pause v-if="isPlaying" :size="26" />
+        <Loader2 v-if="isLoading" class="ok-player-controls__spinner" :size="24" />
+        <Pause v-else-if="isPlaying" :size="26" />
         <Play v-else :size="26" />
       </button>
       <button
@@ -128,7 +133,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from '@lucide/vue';
+import { Loader2, Pause, Play, SkipBack, SkipForward, Volume1, Volume2, VolumeX } from '@lucide/vue';
 import type { PlaybackQueueMode } from '@shared/types/playbackQueue.js';
 
 interface Props {
@@ -137,6 +142,7 @@ interface Props {
   canPlayPrevious: boolean;
   canPlayNext: boolean;
   isPlaying: boolean;
+  isLoading?: boolean;
   playbackRateDisplay?: string;
   playbackRate?: number;
   volume: number;
@@ -144,6 +150,7 @@ interface Props {
 }
 
 const props = withDefaults(defineProps<Props>(), {
+  isLoading: false,
   playbackRateDisplay: '1.0x',
   playbackRate: 1,
   queueMode: 'tracks'
@@ -473,7 +480,21 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
+.ok-player-controls__spinner {
+  animation: ok-player-controls-spin 0.9s linear infinite;
+}
+
+@keyframes ok-player-controls-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .ok-player-controls__spinner {
+    animation: none;
+  }
+
   .ok-player-controls__play-btn,
   .ok-player-controls__icon-btn,
   .ok-player-controls__rate-btn {

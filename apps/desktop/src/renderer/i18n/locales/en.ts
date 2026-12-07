@@ -672,6 +672,7 @@ const en: MessageSchema = {
       prevTrack: 'Previous track',
       play: 'Play',
       pause: 'Pause',
+      loading: 'Loading audio',
       nextLine: 'Next line',
       nextTrack: 'Next track',
       mute: 'Mute',
@@ -702,6 +703,7 @@ const en: MessageSchema = {
     },
     playback: {
       audioLoadFailed: 'Failed to load audio',
+      loadingAudio: 'Loading audio…',
       playerInitFailed: 'Failed to initialize player',
       playFailed: 'Playback failed: {detail}',
       loadMetadataRequest: 'Load track metadata',

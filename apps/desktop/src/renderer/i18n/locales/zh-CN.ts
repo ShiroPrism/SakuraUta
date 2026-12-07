@@ -664,6 +664,7 @@ const zhCN = {
       prevTrack: '上一首',
       play: '播放',
       pause: '暂停',
+      loading: '正在加载音频',
       nextLine: '下一句',
       nextTrack: '下一首',
       mute: '静音',
@@ -694,6 +695,7 @@ const zhCN = {
     },
     playback: {
       audioLoadFailed: '音频加载失败',
+      loadingAudio: '正在加载音频…',
       playerInitFailed: '播放器初始化失败',
       playFailed: '播放失败: {detail}',
       loadMetadataRequest: '加载歌曲元信息',

@@ -18,6 +18,14 @@ import {
 import { attachAppRecoveryHooks, recoverMainWindowIfNeeded } from './windows/windowRecovery.js';
 import { mainMessages } from './i18n.js';
 
+// 兜底捕获第三方流媒体/网络层逃逸出的异步错误，避免在 Windows 下触发原生 Electron Error 模态弹窗。
+process.on('uncaughtException', (error) => {
+  console.error('[main] uncaughtException:', error);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] unhandledRejection:', reason);
+});
+
 function ensureWritableWinPackagedDirs(installDir: string): void {
   const requiredDirs = [path.join(installDir, 'data'), path.join(installDir, 'user-data')];
   for (const dir of requiredDirs) {

@@ -23,7 +23,6 @@
          dragging the window is only possible from here while the panel is open). -->
     <div class="drag flex h-full min-w-0 flex-1 items-center justify-center gap-1.5 px-3">
       <template v-if="title">
-        <AudioSourceBadge v-if="mediaKind !== 'video'" :audio-source="audioSource" />
         <span class="truncate text-xs font-medium text-[var(--ok-brand-text)]">{{ title }}</span>
         <template v-if="artist">
           <span class="text-xs text-[var(--ok-text-muted)]" aria-hidden="true">&middot;</span>
@@ -71,7 +70,6 @@
 import { useI18n } from 'vue-i18n';
 import { Maximize, Minimize, Minus, Square, Copy, X } from '@lucide/vue';
 import type { SongAudioSourceKind } from '@okashi/core';
-import AudioSourceBadge from './AudioSourceBadge.vue';
 import { useWindowControls } from '../composables/useWindowControls.js';
 import type { MediaBadgeKind } from '../types/ui.js';
 

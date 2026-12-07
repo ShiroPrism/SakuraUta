@@ -72,7 +72,7 @@ test('底栏只让视频走两行标题，并把完整标题放进原生 tooltip
   assert.match(source, /line-clamp-2 whitespace-normal \[overflow-wrap:anywhere\]/);
   assert.match(source, /:title="mediaKind === 'video' \? title : undefined"/);
   assert.match(source, /<div class="flex min-w-0 items-start gap-1\.5">/);
-  assert.match(source, /<p v-if="artist"/);
+  assert.match(source, /<p v-(?:else-)?if="artist"/);
   assert.doesNotMatch(source, /break-all/);
   assert.match(projection, /import \{ parseVideoSongIdFallback \} from '\.\.\/utils\/songId\.js';/);
   assert.match(projection, /videoDisplayIdentity\.value\?\.artist \?\? ''/);
@@ -87,7 +87,7 @@ test('全屏标题栏保持 38px 单行且不显示媒体类型徽标，空 arti
   const source = await read('components/NowPlayingTitleBar.vue');
 
   assert.doesNotMatch(source, /MediaKindBadge/);
-  assert.match(source, /<AudioSourceBadge v-if="mediaKind !== 'video'" :audio-source="audioSource" \/>/);
+  assert.doesNotMatch(source, /AudioSourceBadge/);
   assert.match(source, /class="ok-np-chrome flex h-\[38px\][^"]*items-center/);
   assert.match(source, /<template v-if="artist">/);
   assert.match(source, /&middot;/);

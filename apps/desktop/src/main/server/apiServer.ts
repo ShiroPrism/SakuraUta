@@ -38,6 +38,7 @@ import {
 } from '../handlers/ttsHandlers.js';
 import { PayloadTooLargeError, parseJsonBody } from '../handlers/httpBody.js';
 import {
+  handleAudioErrorRequest,
   handleAudioFileRequest,
   handleCoverFileRequest,
   handleLyricsMetadataRequest,
@@ -450,6 +451,10 @@ export async function startInProcessApiServer(): Promise<void> {
         openRemoteAudioStream(searchRuntime.getCurrentDbPath(), songId, rangeHeader)
       )
     ) {
+      return;
+    }
+
+    if (handleAudioErrorRequest(req, res)) {
       return;
     }
 

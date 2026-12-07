@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { computed } from 'vue';
-import { isExternalLrcPath } from '../src/shared/types/lyrics.ts';
+import { isConvertibleLyricSource, isExternalLrcPath } from '../src/shared/types/lyrics.ts';
 import {
   setConvertSimplifiedContentToTraditional,
   setUiLocale,
@@ -10,7 +10,11 @@ import {
 } from '../src/renderer/i18n/index.ts';
 import { buildDisplayLyricLines, findDisplayLineTextAtOrBefore } from '../src/renderer/utils/lyricLines.ts';
 import { buildParagraphTokenLines } from '../src/renderer/utils/paragraphTokenization.ts';
-import { convertSimplifiedChinese, displayLrcTranslation } from '../src/renderer/utils/traditionalChinese.ts';
+import {
+  convertSimplifiedChinese,
+  displayLrcTranslation,
+  displayLrcTranslations
+} from '../src/renderer/utils/traditionalChinese.ts';
 
 test('offline conversion uses Taiwanese vocabulary', () => {
   assert.equal(convertSimplifiedChinese('计算机软件与网络'), '計算機軟體與網路');
@@ -40,8 +44,51 @@ test('external LRC and positive Simplified Chinese evidence are both required', 
   assert.equal(displayLrcTranslation('这句是「国会図書館」', true, true), '這句是「国会図書館」');
   assert.equal(displayLrcTranslation('这句说明「君の声」', true, true), '這句說明「君の声」');
   assert.equal(displayLrcTranslation('那个小小的约定', true, true), '那個小小的約定');
+  assert.equal(displayLrcTranslation('请相信明天会更好', true, true), '請相信明天會更好');
+  assert.equal(displayLrcTranslation('樱花飘落', true, true), '櫻花飄落');
+  assert.equal(displayLrcTranslation('蓝天白云', true, true), '藍天白雲');
+  assert.equal(displayLrcTranslation('拥抱你', true, true), '擁抱你');
   assert.equal(displayLrcTranslation('这是我们的记忆', undefined, true), '这是我们的记忆');
   assert.equal(displayLrcTranslation('这是我们的记忆', true, false), '这是我们的记忆');
+});
+
+test('isConvertibleLyricSource covers .lrc, .suta, and online songs while excluding subtitles', () => {
+  assert.equal(isConvertibleLyricSource('local-file', 'C:\\test\\song.LRC'), true);
+  assert.equal(isConvertibleLyricSource('local-file', 'C:\\test\\song.suta'), true);
+  assert.equal(isConvertibleLyricSource('online', 'remote:netease:12345'), true);
+  assert.equal(isConvertibleLyricSource('local-file', 'C:\\test\\video.ass'), false);
+  assert.equal(isConvertibleLyricSource('local-file', 'C:\\test\\video.srt'), false);
+  assert.equal(isConvertibleLyricSource('local-file', null), false);
+});
+
+test('displayLrcTranslations uses song-level context without converting Japanese or Traditional lines', () => {
+  const input = [
+    '请相信明天会更好',
+    '樱花飘落',
+    '会更好',
+    '国会図書館',
+    '这是「国会図書館」',
+    '這是原有的繁體譯文',
+    undefined
+  ];
+  assert.deepEqual(displayLrcTranslations(input, true, true), [
+    '請相信明天會更好',
+    '櫻花飄落',
+    '會更好',
+    '国会図書館',
+    '這是「国会図書館」',
+    '這是原有的繁體譯文',
+    undefined
+  ]);
+  assert.deepEqual(displayLrcTranslations(input, [true, true, false, true, true, true, true], true), [
+    '請相信明天會更好',
+    '櫻花飄落',
+    '会更好',
+    '国会図書館',
+    '這是「国会図書館」',
+    '這是原有的繁體譯文',
+    undefined
+  ]);
 });
 
 test('only the selected second LRC line is projected, without changing anchors or raw data', () => {

@@ -6,6 +6,17 @@ export function isExternalLrcPath(sourcePath: string | null): boolean {
   return sourcePath !== null && isAudioLyricSourcePath(sourcePath) && !isSutaBundlePath(sourcePath);
 }
 
+/**
+ * 判定曲目歌词源是否支持简体译文自动转换（覆盖本地 `.lrc`、`.suta` 学习包及在线歌曲；
+ * 排除 `.srt` / `.ass` / `.vtt` 等视频字幕）。
+ */
+export function isConvertibleLyricSource(sourceKind: 'local-file' | 'online', sourcePath: string | null): boolean {
+  if (sourceKind === 'online') {
+    return true;
+  }
+  return sourcePath !== null && isAudioLyricSourcePath(sourcePath);
+}
+
 /** Raw indexed lines returned by `/api/song-lines`, before same-time grouping. */
 export interface SongLine {
   time: number;

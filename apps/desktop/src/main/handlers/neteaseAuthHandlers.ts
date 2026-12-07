@@ -28,6 +28,7 @@ import type {
 import { NeteaseAuthRequiredError } from '../services/neteaseSessionService.js';
 import { NeteaseSessionError } from '@okashi/music-import';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
+import { pipeUpstreamToResponse } from './mediaHandlers.js';
 
 const AUTH_BODY_MAX_BYTES = 8 * 1024;
 
@@ -247,11 +248,16 @@ export async function handleNeteaseAuthAvatarRequest(
       writeJson(res, 404, { error: '暂无头像' });
       return true;
     }
-    res.writeHead(200, {
-      'Content-Type': stream.contentType,
-      ...(stream.contentLength !== undefined ? { 'Content-Length': String(stream.contentLength) } : {})
-    });
-    stream.body.pipe(res);
+    pipeUpstreamToResponse(
+      { body: stream.body, abort: () => stream.body.destroy() },
+      res,
+      200,
+      {
+        'Content-Type': stream.contentType,
+        ...(stream.contentLength !== undefined ? { 'Content-Length': String(stream.contentLength) } : {})
+      },
+      '[netease-auth] 头像响应失败'
+    );
   } catch (error) {
     // 头像失败不阻断任何功能（面板给占位）。
     console.warn('[netease-auth] 头像响应失败：', error instanceof Error ? error.message : error);

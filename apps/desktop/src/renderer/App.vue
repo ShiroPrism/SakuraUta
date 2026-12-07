@@ -56,7 +56,11 @@
           @timeupdate="handleAudioTimeUpdate"
           @loadedmetadata="handleLoadedMetadata"
           @play="isPlaying = true"
-          @pause="isPlaying = false"
+          @playing="handleAudioPlaying"
+          @waiting="handleAudioWaiting"
+          @canplay="handleAudioCanPlay"
+          @pause="handleAudioPause"
+          @error="handleAudioError"
           @ended="onAudioEnded"
         />
       </div>
@@ -77,6 +81,7 @@
         :can-play-previous="canPlayPrevious"
         :can-play-next="canPlayNext"
         :is-playing="playerIsPlaying"
+        :is-loading="playerIsLoading"
         :playback-rate-display="playbackRateDisplay"
         :playback-rate="playbackRate"
         :volume="volume"
@@ -94,9 +99,8 @@
         @toggle-now-playing="toggleNowPlaying"
         @open-queue="openQueueTab"
       />
+      <PlaybackErrorToast :message="error" @dismiss="error = ''" />
     </Teleport>
-
-    <PlaybackErrorToast :message="error" @dismiss="error = ''" />
 
     <NowPlayingOverlay
       :visible="isNowPlayingOpen"
@@ -757,6 +761,7 @@ const {
   playerCurrentTime,
   playerDuration,
   playerIsPlaying,
+  playerIsLoading,
   playerMediaKind,
   playerAudioSource,
   nowPlayingVideoPanel,
@@ -1153,7 +1158,12 @@ const {
   setVolume,
   setPlaybackRate,
   handleAudioTimeUpdate,
-  handleLoadedMetadata
+  handleLoadedMetadata,
+  handleAudioWaiting,
+  handleAudioPlaying,
+  handleAudioCanPlay,
+  handleAudioPause,
+  handleAudioError
 } = audio;
 const {
   playbackQueue,

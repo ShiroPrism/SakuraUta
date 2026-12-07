@@ -53,7 +53,16 @@
             {{ title }}
           </p>
         </div>
-        <p v-if="artist" class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
+        <p
+          v-if="isLoading"
+          class="flex items-center gap-1.5 truncate text-xs text-[var(--ok-brand-text)]"
+          role="status"
+          aria-live="polite"
+        >
+          <Loader2 class="ok-player-loading-spinner flex-shrink-0" :size="12" aria-hidden="true" />
+          <span class="truncate">{{ t('player.playback.loadingAudio') }}</span>
+        </p>
+        <p v-else-if="artist" class="truncate text-xs text-[var(--ok-text-secondary)]">{{ artist }}</p>
       </div>
     </div>
 
@@ -64,6 +73,7 @@
         :can-play-previous="canPlayPrevious"
         :can-play-next="canPlayNext"
         :is-playing="isPlaying"
+        :is-loading="isLoading"
         :playback-rate-display="playbackRateDisplay"
         :playback-rate="playbackRate"
         :volume="volume"
@@ -99,7 +109,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ChevronDown, ChevronUp, ListMusic, Music, Video } from '@lucide/vue';
+import { ChevronDown, ChevronUp, ListMusic, Loader2, Music, Video } from '@lucide/vue';
 
 const { t } = useI18n();
 import PlayerControls from '../PlayerControls.vue';
@@ -126,6 +136,7 @@ interface Props {
   canPlayPrevious: boolean;
   canPlayNext: boolean;
   isPlaying: boolean;
+  isLoading?: boolean;
   playbackRateDisplay: string;
   playbackRate: number;
   volume: number;
@@ -135,7 +146,9 @@ interface Props {
   queueMode?: PlaybackQueueMode;
 }
 
-defineProps<Props>();
+withDefaults(defineProps<Props>(), {
+  isLoading: false
+});
 
 /** 封面悬浮 / 键盘聚焦时才浮出上拉打开或下拉收起提示（打开/关闭两态对称）。 */
 const isCoverHovered = ref(false);
@@ -212,6 +225,16 @@ defineEmits<{
   animation: ok-now-playing-bounce 1.2s ease-in-out infinite;
 }
 
+.ok-player-loading-spinner {
+  animation: ok-player-loading-spin 0.9s linear infinite;
+}
+
+@keyframes ok-player-loading-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @keyframes ok-now-playing-bounce {
   0%,
   100% {
@@ -223,7 +246,8 @@ defineEmits<{
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ok-now-playing-hint__icon {
+  .ok-now-playing-hint__icon,
+  .ok-player-loading-spinner {
     animation: none;
   }
 

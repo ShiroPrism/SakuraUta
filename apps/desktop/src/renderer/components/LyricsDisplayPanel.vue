@@ -265,7 +265,7 @@ import type { AnkiModalTarget } from '@shared/types/anki.js';
 import type { LyricsFileMetadata } from '../composables/useLyricsMetadata.js';
 import type { DisplayLyricLine } from '../types/lyrics.js';
 import { shouldConvertSimplifiedContent } from '../i18n/index.js';
-import { displayLrcTranslation } from '../utils/traditionalChinese.js';
+import { displayLrcTranslations } from '../utils/traditionalChinese.js';
 import { hasLyricRomaji, hasLyricRubyHtml, hasLyricTranslation } from '../utils/lyricToggleAvailability.js';
 
 interface Point {
@@ -346,8 +346,10 @@ interface Props {
 
 const props = defineProps<Props>();
 const displayedTranslations = computed(() =>
-  props.displayedSongLines.map((line) =>
-    displayLrcTranslation(line.translationText, line.isExternalLrc, shouldConvertSimplifiedContent.value)
+  displayLrcTranslations(
+    props.displayedSongLines.map((line) => line.translationText),
+    props.displayedSongLines.map((line) => line.isExternalLrc),
+    shouldConvertSimplifiedContent.value
   )
 );
 const { t } = useI18n();

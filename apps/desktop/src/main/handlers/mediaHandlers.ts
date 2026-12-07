@@ -12,6 +12,139 @@ import { RemoteMediaError } from '../services/remoteMediaError.js';
 import type { RemoteAudioStream, RemoteCoverStream } from '../services/remotePlaybackService.js';
 import type { VideoSource } from '../services/videoResolver.js';
 
+const EXPECTED_STREAM_CLOSE_CODES = new Set(['ABORT_ERR', 'ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE']);
+const AUDIO_ERROR_TTL_MS = 30_000;
+const AUDIO_ERROR_MAX_ENTRIES = 32;
+const recentAudioErrors = new Map<string, { message: string; at: number }>();
+
+function pruneExpiredAudioErrors(now: number): void {
+  for (const [key, entry] of recentAudioErrors) {
+    if (now - entry.at > AUDIO_ERROR_TTL_MS) {
+      recentAudioErrors.delete(key);
+    }
+  }
+}
+
+function recordAudioError(songId: string, message: string): void {
+  const normalizedSongId = songId.trim();
+  const normalizedMessage = message.trim();
+  if (!normalizedSongId || !normalizedMessage) {
+    return;
+  }
+  const now = Date.now();
+  pruneExpiredAudioErrors(now);
+  recentAudioErrors.delete(normalizedSongId);
+  recentAudioErrors.set(normalizedSongId, { message: normalizedMessage, at: now });
+  while (recentAudioErrors.size > AUDIO_ERROR_MAX_ENTRIES) {
+    const oldestKey = recentAudioErrors.keys().next().value;
+    if (oldestKey === undefined) {
+      break;
+    }
+    recentAudioErrors.delete(oldestKey);
+  }
+}
+
+function clearAudioError(songId: string): void {
+  const normalizedSongId = songId.trim();
+  if (normalizedSongId) {
+    recentAudioErrors.delete(normalizedSongId);
+  }
+}
+
+function getRecentAudioError(songId: string): string | null {
+  const normalizedSongId = songId.trim();
+  if (!normalizedSongId) {
+    return null;
+  }
+  const now = Date.now();
+  const entry = recentAudioErrors.get(normalizedSongId);
+  if (!entry) {
+    return null;
+  }
+  if (now - entry.at > AUDIO_ERROR_TTL_MS) {
+    recentAudioErrors.delete(normalizedSongId);
+    return null;
+  }
+  return entry.message;
+}
+
+export function handleAudioErrorRequest(req: IncomingMessage, res: ServerResponse): boolean {
+  if (!req.url?.startsWith('/api/audio-error') || req.method !== 'GET') {
+    return false;
+  }
+  const url = new URL(req.url, `http://${req.headers.host}`);
+  const songId = url.searchParams.get('songId') || '';
+  res.writeHead(200);
+  res.end(JSON.stringify({ error: getRecentAudioError(songId) }));
+  return true;
+}
+
+function isExpectedStreamCloseError(error: unknown): boolean {
+  if (!(error instanceof Error)) {
+    return false;
+  }
+  const code = (error as NodeJS.ErrnoException).code;
+  return error.name === 'AbortError' || (typeof code === 'string' && EXPECTED_STREAM_CLOSE_CODES.has(code));
+}
+
+export interface UpstreamStreamLike {
+  body: Readable;
+  abort?: () => void;
+}
+
+export function pipeUpstreamToResponse(
+  upstream: UpstreamStreamLike,
+  res: ServerResponse,
+  status: number,
+  headers: Record<string, string>,
+  errorLabel: string
+): void {
+  const abortUpstream = () => {
+    try {
+      upstream.abort?.();
+    } catch {
+      // 忽略清理阶段的重复中止异常
+    }
+  };
+
+  // 确保即使在 pipeline 拆卸之后触发 AbortError，也不会变成未捕获异常。
+  upstream.body.on('error', () => undefined);
+
+  if (res.destroyed || res.closed) {
+    abortUpstream();
+    upstream.body.destroy();
+    return;
+  }
+
+  res.writeHead(status, headers);
+
+  let aborted = false;
+  const abortOnce = () => {
+    if (aborted) {
+      return;
+    }
+    aborted = true;
+    abortUpstream();
+  };
+
+  // 客户端断开（切歌 / seek / 关面板）→ 仅在尚未写完时中止上游，避免连接泄漏。
+  res.once('close', () => {
+    if (!res.writableEnded) {
+      abortOnce();
+    }
+  });
+
+  pipeline(upstream.body, res, (error) => {
+    if (error) {
+      const closedByClient = aborted || res.writableEnded;
+      abortOnce();
+      if (!closedByClient && !isExpectedStreamCloseError(error)) {
+        console.error(`${errorLabel}:`, error);
+      }
+    }
+  });
+}
+
 export async function handleAudioFileRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -46,24 +179,24 @@ export async function handleAudioFileRequest(
       }
       try {
         const upstream = await openExternalAudioStream(songId, source.sources, req.headers.range);
-        res.writeHead(upstream.status, upstream.headers);
-        res.on('close', () => {
-          upstream.abort();
-          upstream.body.destroy();
-        });
-        upstream.body.pipe(res);
+        clearAudioError(songId);
+        pipeUpstreamToResponse(upstream, res, upstream.status, upstream.headers, 'External audio stream error');
       } catch (error) {
-        const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
-        if (status >= 500) {
-          console.error('External audio stream error:', error);
+        const errorMessage = error instanceof Error ? error.message : '外链音频播放失败';
+        recordAudioError(songId, errorMessage);
+        if (!res.headersSent && !res.destroyed && !res.closed) {
+          const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
+          if (status >= 500) {
+            console.error('External audio stream error:', error);
+          }
+          res.writeHead(status);
+          res.end(
+            JSON.stringify({
+              error: errorMessage,
+              ...(error instanceof RemoteMediaError ? { code: error.code } : {})
+            })
+          );
         }
-        res.writeHead(status);
-        res.end(
-          JSON.stringify({
-            error: error instanceof Error ? error.message : '外链音频播放失败',
-            ...(error instanceof RemoteMediaError ? { code: error.code } : {})
-          })
-        );
       }
       return true;
     }
@@ -105,8 +238,10 @@ export async function handleAudioFileRequest(
     createReadStream(audioPath).pipe(res);
   } catch (error) {
     console.error('Audio stream error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Audio stream failed' }));
+    if (!res.headersSent && !res.destroyed && !res.closed) {
+      res.writeHead(500);
+      res.end(JSON.stringify({ error: 'Audio stream failed' }));
+    }
   }
 
   return true;
@@ -301,12 +436,7 @@ export async function handleCoverFileRequest(
         if (stream.contentLength !== undefined && Number.isFinite(stream.contentLength)) {
           headers['Content-Length'] = String(stream.contentLength);
         }
-        res.writeHead(200, headers);
-        res.on('close', () => {
-          stream.abort();
-          stream.body.destroy();
-        });
-        stream.body.pipe(res);
+        pipeUpstreamToResponse(stream, res, 200, headers, 'External cover stream error');
         return true;
       }
       if (!coverSource.fallbackPath) {
@@ -339,8 +469,10 @@ export async function handleCoverFileRequest(
     createReadStream(coverFilePath).pipe(res);
   } catch (error) {
     console.error('Cover stream error:', error);
-    res.writeHead(500);
-    res.end(JSON.stringify({ error: 'Cover stream failed' }));
+    if (!res.headersSent && !res.destroyed && !res.closed) {
+      res.writeHead(500);
+      res.end(JSON.stringify({ error: 'Cover stream failed' }));
+    }
   }
 
   return true;
@@ -592,25 +724,24 @@ export async function handleRemoteAudioRequest(
 
   try {
     const upstream = await openStream(songId, req.headers.range);
-    res.writeHead(upstream.status, upstream.headers);
-    // 客户端断开（切歌 / 关面板）→ 中止上游，避免连接泄漏。
-    res.on('close', () => {
-      upstream.abort();
-      upstream.body.destroy();
-    });
-    upstream.body.pipe(res);
+    clearAudioError(songId);
+    pipeUpstreamToResponse(upstream, res, upstream.status, upstream.headers, 'Remote audio error');
   } catch (error) {
-    const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
-    if (status >= 500) {
-      console.error('Remote audio error:', error);
+    const errorMessage = error instanceof Error ? error.message : '远程音频失败';
+    recordAudioError(songId, errorMessage);
+    if (!res.headersSent && !res.destroyed && !res.closed) {
+      const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
+      if (status >= 500) {
+        console.error('Remote audio error:', error);
+      }
+      res.writeHead(status);
+      res.end(
+        JSON.stringify({
+          error: errorMessage,
+          ...(error instanceof RemoteMediaError ? { code: error.code } : {})
+        })
+      );
     }
-    res.writeHead(status);
-    res.end(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : '远程音频失败',
-        ...(error instanceof RemoteMediaError ? { code: error.code } : {})
-      })
-    );
   }
 
   return true;
@@ -665,24 +796,21 @@ export async function handleRemoteCoverRequest(
     if (stream.contentLength !== undefined && Number.isFinite(stream.contentLength)) {
       headers['Content-Length'] = String(stream.contentLength);
     }
-    res.writeHead(200, headers);
-    res.on('close', () => {
-      stream.abort();
-      stream.body.destroy();
-    });
-    stream.body.pipe(res);
+    pipeUpstreamToResponse(stream, res, 200, headers, 'Remote cover error');
   } catch (error) {
-    const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
-    if (status >= 500) {
-      console.error('Remote cover error:', error);
+    if (!res.headersSent && !res.destroyed && !res.closed) {
+      const status = error instanceof RemoteMediaError ? error.httpStatus : 500;
+      if (status >= 500) {
+        console.error('Remote cover error:', error);
+      }
+      res.writeHead(status);
+      res.end(
+        JSON.stringify({
+          error: error instanceof Error ? error.message : '远程封面失败',
+          ...(error instanceof RemoteMediaError ? { code: error.code } : {})
+        })
+      );
     }
-    res.writeHead(status);
-    res.end(
-      JSON.stringify({
-        error: error instanceof Error ? error.message : '远程封面失败',
-        ...(error instanceof RemoteMediaError ? { code: error.code } : {})
-      })
-    );
   }
 
   return true;

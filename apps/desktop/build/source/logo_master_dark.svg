@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title">
+  <title id="title">SakuraUta App Icon (Dark)</title>
+  <defs>
+    <linearGradient id="darkBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#272032"/>
+      <stop offset="100%" stop-color="#16121d"/>
+    </linearGradient>
+    <linearGradient id="noteGrad" x1="20%" y1="84%" x2="78%" y2="16%">
+      <stop offset="0%" stop-color="#ff7ba2"/>
+      <stop offset="50%" stop-color="#ffa6c0"/>
+      <stop offset="100%" stop-color="#ffd4e2"/>
+    </linearGradient>
+  </defs>
+  <rect x="24" y="24" width="976" height="976" rx="224" fill="url(#darkBg)" stroke="#3b2f4d" stroke-width="8"/>
+  <g transform="translate(508.00, 508.00) scale(1.053) translate(-495.00, -507.00)">
+    <path transform="translate(0, 3)" d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 C 268 796, 260 792, 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="#9a6727" stroke="#9a6727" stroke-width="70" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 C 268 796, 260 792, 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="#c99448" stroke="#c99448" stroke-width="62" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 C 268 796, 260 792, 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="#ffffff" stroke="#ffffff" stroke-width="36" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 L 285 774 L 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="url(#noteGrad)" stroke="#bd873c" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+</svg>

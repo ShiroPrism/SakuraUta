@@ -23,10 +23,13 @@ except ImportError as error:
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_SVG_SOURCE = ROOT / "apps/desktop/build/source/logo_master.svg"
+DEFAULT_SMALL_SVG_SOURCE = ROOT / "apps/desktop/build/source/logo_master_small.svg"
+DEFAULT_DARK_SVG_SOURCE = ROOT / "apps/desktop/build/source/logo_master_dark.svg"
+DEFAULT_DARK_SMALL_SVG_SOURCE = ROOT / "apps/desktop/build/source/logo_master_dark_small.svg"
 DEFAULT_SOURCE = ROOT / "apps/desktop/build/source/logo_raw.png"
 DEFAULT_OUT = ROOT / "apps/desktop/build"
 DEFAULT_PREVIEW = ROOT / "preview.png"
-RENDERER_LOGO = ROOT / "apps/desktop/src/renderer/assets/app-logo.png"
+RENDERER_LOGO = ROOT / "apps/desktop/src/renderer/assets/app-logo.svg"
 
 MASTER_SIZE = 1024
 BODY_LONG_EDGE = 820
@@ -652,9 +655,21 @@ def validate_outputs(master_path: Path, svg_path: Path, icons: dict[int, Image.I
             if white_fraction > 0.16:
                 fail(f"icon_{size}.png outer edge still has a white matte ({white_fraction:.1%})")
 
-    with Image.open(RENDERER_LOGO) as renderer_logo:
-        if renderer_logo.size != (128, 128) or renderer_logo.mode != "RGBA":
-            fail("renderer app-logo.png must be 128x128 RGBA")
+    if not RENDERER_LOGO.exists():
+        fail(f"renderer app-logo.svg not found: {RENDERER_LOGO}")
+    renderer_svg = RENDERER_LOGO.read_text(encoding="utf-8").lower()
+    if "<image" in renderer_svg or 'viewbox="0 0 1024 1024"' not in renderer_svg:
+        fail("renderer app-logo.svg must be a true 1024x1024 vector without embedded raster")
+
+    if DEFAULT_DARK_SVG_SOURCE.exists():
+        dark_ico_entries = parse_ico(out_dir / "icon-dark.ico")
+        if [size for size, _, _ in dark_ico_entries] != list(ICO_SIZES):
+            fail(f"dark ICO sizes mismatch: {dark_ico_entries}")
+        if any(bits != 32 for _, _, bits in dark_ico_entries):
+            fail("all dark ICO entries must be 32-bit")
+        with Image.open(out_dir / "icon-dark.png") as dark_png:
+            if dark_png.size != (512, 512) or dark_png.mode != "RGBA":
+                fail("icon-dark.png must be 512x512 RGBA")
 
 
 def print_report(master_path: Path, svg_path: Path, out_dir: Path, preview_path: Path, icons: dict[int, Image.Image]) -> None:
@@ -667,11 +682,23 @@ def print_report(master_path: Path, svg_path: Path, out_dir: Path, preview_path:
         ("icon.ico", out_dir / "icon.ico", "16/24/32/48/64/128/256"),
         ("icon.icns", out_dir / "icon.icns", "16 -> 1024 full tree"),
         ("icon.png", out_dir / "icon.png", "512 Linux fallback"),
-        ("app-logo.png", RENDERER_LOGO, "sidebar 128px"),
+        *(
+            [
+                ("icon-dark.ico", out_dir / "icon-dark.ico", "dark-mode runtime 16..256"),
+                ("icon-dark.png", out_dir / "icon-dark.png", "dark-mode runtime 512"),
+            ]
+            if DEFAULT_DARK_SVG_SOURCE.exists()
+            else []
+        ),
+        ("app-logo.svg", RENDERER_LOGO, "sidebar transparent vector"),
         ("preview.png", preview_path, "checkerboard QA"),
     ]
     for label, path, detail in rows:
-        print(f"PASS  {label:<24} {path.relative_to(ROOT)}  {detail}")
+        try:
+            display_path = path.relative_to(ROOT)
+        except ValueError:
+            display_path = path
+        print(f"PASS  {label:<24} {display_path}  {detail}")
     for size in ICO_SIZES:
         tier = "optimized" if size in SMALL_ICO_SIZES else "vector"
         print(f"PASS  {size:>3}x{size:<3} icon               {tier}")
@@ -754,10 +781,16 @@ def main() -> None:
             master = compose_master(raw, out_dir / "icon_master_1024.png")
         vectorize(out_dir / "icon_master_1024.png", out_dir / "icon.svg", vtracer)
 
+    small_svg_source = DEFAULT_SMALL_SVG_SOURCE if DEFAULT_SMALL_SVG_SOURCE.exists() else None
     icons: dict[int, Image.Image] = {}
     for size in ICO_SIZES:
         if is_svg_source:
-            icon = render_svg_taskbar_tier(out_dir / "icon.svg", size, resvg_py)
+            tier_svg = (
+                small_svg_source
+                if size in SMALL_ICO_SIZES and small_svg_source is not None
+                else (out_dir / "icon.svg")
+            )
+            icon = render_svg_taskbar_tier(tier_svg, size, resvg_py)
         else:
             source_image = render_svg(
                 out_dir / "icon.svg", size * 8 if size in SMALL_ICO_SIZES else size, resvg_py
@@ -771,11 +804,34 @@ def main() -> None:
     icons[512].save(icons_dir / "icon_512.png", optimize=True)
     icons[1024].save(icons_dir / "icon_1024.png", optimize=True)
     icons[512].save(out_dir / "icon.png", optimize=True)
-    RENDERER_LOGO.parent.mkdir(parents=True, exist_ok=True)
-    icons[128].save(RENDERER_LOGO, optimize=True)
 
     write_ico(out_dir / "icon.ico", icons)
     write_icns(out_dir / "icon.icns", icons)
+
+    if is_svg_source and DEFAULT_DARK_SVG_SOURCE.exists():
+        dark_small = DEFAULT_DARK_SMALL_SVG_SOURCE if DEFAULT_DARK_SMALL_SVG_SOURCE.exists() else DEFAULT_DARK_SVG_SOURCE
+        dark_icons: dict[int, Image.Image] = {}
+        for size in ICO_SIZES:
+            dark_svg = dark_small if size in SMALL_ICO_SIZES else DEFAULT_DARK_SVG_SOURCE
+            dark_icons[size] = render_svg_taskbar_tier(dark_svg, size, resvg_py)
+        dark_rendered = render_svg(DEFAULT_DARK_SVG_SOURCE, MASTER_SIZE, resvg_py)
+        dark_bbox = dark_rendered.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
+        if dark_bbox is None:
+            fail("dark source SVG has no visible foreground")
+        dark_cropped = dark_rendered.crop(dark_bbox)
+        dark_scale = BODY_LONG_EDGE / max(dark_cropped.size)
+        dark_resized = dark_cropped.resize(
+            (max(1, round(dark_cropped.width * dark_scale)), max(1, round(dark_cropped.height * dark_scale))),
+            Image.Resampling.LANCZOS,
+        )
+        dark_master = Image.new("RGBA", (MASTER_SIZE, MASTER_SIZE), (0, 0, 0, 0))
+        dark_master.alpha_composite(
+            dark_resized,
+            ((MASTER_SIZE - dark_resized.width) // 2, (MASTER_SIZE - dark_resized.height) // 2),
+        )
+        dark_master.resize((512, 512), Image.Resampling.LANCZOS).save(out_dir / "icon-dark.png", optimize=True)
+        write_ico(out_dir / "icon-dark.ico", dark_icons)
+
     make_preview(master, icons, preview_path)
     validate_outputs(out_dir / "icon_master_1024.png", out_dir / "icon.svg", icons, out_dir)
     print_report(

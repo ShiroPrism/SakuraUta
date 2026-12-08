@@ -82,6 +82,16 @@
         ]
       },
       {
+        "from": "build",
+        "to": "icons",
+        "filter": [
+          "icon.ico",
+          "icon-dark.ico",
+          "icon.png",
+          "icon-dark.png"
+        ]
+      },
+      {
         "from": "node_modules/opencc-js",
         "to": "licenses/opencc-js",
         "filter": [

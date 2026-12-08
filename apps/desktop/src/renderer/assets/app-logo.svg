@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title">
+  <title id="title">SakuraUta Sidebar Logo</title>
+  <defs>
+    <linearGradient id="noteGrad" x1="20%" y1="84%" x2="78%" y2="16%">
+      <stop offset="0%" stop-color="#ff6e99"/>
+      <stop offset="50%" stop-color="#ff9ab7"/>
+      <stop offset="100%" stop-color="#ffcce0"/>
+    </linearGradient>
+  </defs>
+  <g transform="translate(506.00, 512.00) scale(1.170) translate(-495.00, -507.00)">
+    <path transform="translate(0, 3)" d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 C 268 796, 260 792, 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="#966221" stroke="#966221" stroke-width="70" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 C 268 796, 260 792, 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="#be883c" stroke="#be883c" stroke-width="62" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 C 268 796, 260 792, 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="#ffffff" stroke="#ffffff" stroke-width="36" stroke-linejoin="round" stroke-linecap="round"/>
+    <path d="M 508 206 C 512 174, 548 172, 562 198 C 588 250, 636 292, 688 336 C 750 388, 768 468, 742 544 C 724 596, 692 634, 668 632 C 704 584, 720 518, 696 456 C 672 396, 594 374, 532 338 L 498 686 C 486 764, 418 828, 338 828 C 312 828, 290 822, 274 812 L 285 774 L 244 782 C 230 742, 236 686, 268 646 C 316 584, 404 580, 464 620 L 508 206 Z" fill="url(#noteGrad)" stroke="#b37b31" stroke-width="5" stroke-linejoin="round"/>
+  </g>
+</svg>

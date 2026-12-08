@@ -1,4 +1,5 @@
-import { app, BrowserWindow, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } from 'electron';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { UiLocale } from '@shared/types/locale.js';
@@ -48,10 +49,20 @@ export function getDevRendererUrl(): string | undefined {
   return process.env['ELECTRON_RENDERER_URL'];
 }
 
+export function resolveWindowIconPath(dark: boolean): string | undefined {
+  const fileName =
+    process.platform === 'win32' ? (dark ? 'icon-dark.ico' : 'icon.ico') : dark ? 'icon-dark.png' : 'icon.png';
+  const baseDir = app.isPackaged
+    ? path.join(process.resourcesPath, 'icons')
+    : path.join(moduleDir, '..', '..', 'build');
+  const candidate = path.join(baseDir, fileName);
+  return existsSync(candidate) ? candidate : undefined;
+}
+
 export function createMainWindow(options: CreateMainWindowOptions = {}): BrowserWindow {
   const devRendererUrl = getDevRendererUrl();
   const isDev = Boolean(devRendererUrl);
-  const devIconPath = path.join(moduleDir, '..', '..', 'build', process.platform === 'win32' ? 'icon.ico' : 'icon.png');
+  const initialIconPath = resolveWindowIconPath(nativeTheme.shouldUseDarkColors);
 
   const win = new BrowserWindow({
     width: 1200,
@@ -60,7 +71,7 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
     minHeight: 700,
     frame: false,
     titleBarStyle: 'hidden',
-    ...(isDev ? { icon: devIconPath } : {}),
+    ...(initialIconPath ? { icon: initialIconPath } : {}),
     // 首帧底色：与 `useAppearance` 的默认 `themeMode = 'dark'` 一致，保证「启动 → 主题同步」
     // 之间那一小段不闪白（渲染层挂载后会按实际主题覆写，见 `window-set-background-color`）。
     backgroundColor: '#111113',
@@ -97,7 +108,27 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
     win.webContents.openDevTools();
   }
 
+  if (process.platform === 'darwin' && initialIconPath) {
+    app.dock?.setIcon(initialIconPath);
+  }
+
+  const onNativeThemeUpdated = (): void => {
+    const nextIconPath = resolveWindowIconPath(nativeTheme.shouldUseDarkColors);
+    if (!nextIconPath) {
+      return;
+    }
+    if (process.platform === 'darwin') {
+      app.dock?.setIcon(nextIconPath);
+      return;
+    }
+    if (!win.isDestroyed()) {
+      win.setIcon(nextIconPath);
+    }
+  };
+  nativeTheme.on('updated', onNativeThemeUpdated);
+
   win.on('closed', () => {
+    nativeTheme.off('updated', onNativeThemeUpdated);
     mainWindow = null;
   });
 

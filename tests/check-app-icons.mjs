@@ -13,7 +13,7 @@ import { inflateSync } from 'node:zlib';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BUILD = path.join(ROOT, 'apps/desktop/build');
 const ICONS = path.join(BUILD, 'icons');
-const RENDERER_LOGO = path.join(ROOT, 'apps/desktop/src/renderer/assets/app-logo.png');
+const RENDERER_LOGO = path.join(ROOT, 'apps/desktop/src/renderer/assets/app-logo.svg');
 const EXPECTED_ICO = [16, 24, 32, 48, 64, 128, 256];
 const EXPECTED_ICNS = new Map([
   ['icp4', 16],
@@ -278,8 +278,23 @@ function main() {
   const linux = readPng(path.join(BUILD, 'icon.png'));
   assert(linux.width === 512 && linux.height === 512, 'icon.png must be 512x512');
 
-  const rendererLogo = readPng(RENDERER_LOGO);
-  assert(rendererLogo.width === 128 && rendererLogo.height === 128, 'renderer app-logo.png must be 128x128');
+  const darkIco = parseIco(path.join(BUILD, 'icon-dark.ico'));
+  assert(
+    darkIco.map(({ width }) => width).join(',') === EXPECTED_ICO.join(','),
+    'dark ICO layers do not match 16/24/32/48/64/128/256'
+  );
+  assert(
+    darkIco.every(({ bits }) => bits === 32),
+    'all dark ICO layers must be 32-bit'
+  );
+  const darkPng = readPng(path.join(BUILD, 'icon-dark.png'));
+  assert(darkPng.width === 512 && darkPng.height === 512, 'icon-dark.png must be 512x512');
+
+  assert(existsSync(RENDERER_LOGO), 'renderer app-logo.svg is missing');
+  const rendererSvg = readFileSync(RENDERER_LOGO, 'utf8');
+  assert(/<svg\b/iu.test(rendererSvg), 'renderer app-logo.svg has no svg root');
+  assert(/viewBox="0 0 1024 1024"/u.test(rendererSvg), 'renderer app-logo.svg viewBox must be 1024x1024');
+  assert(!/<image\b/iu.test(rendererSvg), 'renderer app-logo.svg must not embed a raster image');
 
   const previewPath = path.join(ROOT, 'preview.png');
   let preview = null;
@@ -293,7 +308,8 @@ function main() {
       `edge haze ${(masterStats.whiteFraction * 100).toFixed(1)}%`
   );
   console.log(`✓ icon.ico ${ico.length} layers / icon.icns ${icns.length} entries / icon.png 512`);
-  console.log('✓ renderer app-logo.png 128');
+  console.log(`✓ icon-dark.ico ${darkIco.length} layers / icon-dark.png 512`);
+  console.log('✓ renderer app-logo.svg (native vector)');
   if (preview) {
     console.log(`✓ preview.png ${preview.width}x${preview.height}`);
   } else {

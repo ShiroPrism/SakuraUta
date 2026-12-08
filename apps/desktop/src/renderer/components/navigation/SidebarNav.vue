@@ -60,7 +60,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import appLogo from '../../assets/app-logo.png';
+import appLogo from '../../assets/app-logo.svg';
 import type { ViewId, SidebarItem } from '../../types/ui.js';
 import { SIDEBAR_WIDTH_COLLAPSED, SIDEBAR_WIDTH_EXPANDED } from '../../composables/useAppNavigation.js';
 import { STARTUP_BRAND_SLOGAN, type BrandSlogan } from '../../utils/brandSlogan.js';

@@ -295,7 +295,7 @@ const zhTW: MessageSchema = {
       indexingBusy: '正在索引，完成後可操作詞典。',
       jaGroupTitle: '日語分詞詞典',
       zhGroupTitle: '中文分詞詞典',
-      zhGroupNote: '預設使用 Jieba（含詞性與拼音）；CC-CEDICT 不帶詞性與拼音。',
+      zhGroupNote: '預設使用 Jieba（有詞性等欄位）；CC-CEDICT 詞性標註不可用，但含拼音與簡繁詞形。',
       zhGroupAttribution: '中文詞典資料：Jieba（MIT）；CC-CEDICT（CC BY-SA 4.0）。',
       koGroupTitle: '韓語分詞詞典',
       minBindingVersion: '需要分詞引擎 ≥ {min}（當前 {current}）',
@@ -324,11 +324,16 @@ const zhTW: MessageSchema = {
       badgePendingRebuild: '已選擇 · 待重建',
       badgeSelectedMissing: '已選擇 · 未安裝',
       badgeInstalled: '已下載',
+      badgeBundledReadOnly: '內建',
+      badgeDeleted: '已刪除',
+      restoreButton: '恢復',
+      sizeGuidance: '顯示的是壓縮檔下載大小。詞彙覆蓋、詞條屬性與連線表也會影響體積，下載較大並不代表更適合。',
       progressWithTotal: '{percent} · {received} / {total}',
       progressReceivedOnly: '已下載 {received}',
       progressConnecting: '正在連線…',
-      removeDialogTitle: '刪除本地詞典',
-      removeDialogDesc: '只刪除本地詞典檔案，不會刪除曲庫、索引或已生成的分詞結果。',
+      removeDialogTitle: '刪除詞典',
+      removeDialogDesc:
+        '可寫詞典會刪除工作區檔案；內建詞典會停用並可從同一位置恢復。曲庫、索引與已生成的分詞結果不會刪除。',
       removeConfirmBefore: '確定刪除',
       removeConfirmName: '「{label}」',
       removeConfirmAfter: '嗎？',
@@ -338,7 +343,7 @@ const zhTW: MessageSchema = {
       removeEffectiveBodyZh: '刪除後將暫停中文分詞與拼音功能，重新下載即可恢復。',
       removeEffectiveBodyKo: '刪除後將暫停韓語分詞與羅馬音功能，重新下載即可恢復。',
       removeEffectiveBodyJa: '刪除後將暫停日語分詞、注音與羅馬音功能，重新下載即可恢復。',
-      removeIdleBody: '需要時可以重新下載。',
+      removeIdleBody: '需要時可以重新下載；內建詞典可以恢復。',
       removingButton: '刪除中…',
       removeConfirmButton: '刪除詞典',
       loadFailed: '載入分詞詞典失敗：{detail}',
@@ -347,13 +352,16 @@ const zhTW: MessageSchema = {
       selectNoticeRebuild: '已切換，重建索引後生效。',
       selectNoticeReady: '已切換，當前索引已生效。',
       selectFailed: '切換失敗',
-      removeNoticeDone: '已刪除本地詞典。',
+      removeNoticeDone: '已刪除詞典。',
       removeFailed: '刪除失敗',
+      restoreNoticeDone: '已恢復內建詞典。',
+      restoreFailed: '恢復失敗',
       rebuildFinishedNotice: '重建完成，新詞典已生效。',
       loadRequest: '載入分詞詞典',
       downloadRequest: '下載分詞詞典',
       selectRequest: '切換分詞詞典',
-      removeRequest: '刪除分詞詞典'
+      removeRequest: '刪除分詞詞典',
+      restoreRequest: '恢復內建分詞詞典'
     }
   },
   tts: {
@@ -1098,7 +1106,7 @@ const zhTW: MessageSchema = {
     unselectedMedia: '未選擇',
     summaryMetrics: '{songs} 個媒體 · {count} 次 · {words} 個詞',
     ccCedictPosHint:
-      '當前中文分詞詞典為 CC-CEDICT（不含詞性與拼音），按詞性篩選可能為空；可在「設定 → 詞典」切換為 Jieba 並重建索引。',
+      '當前中文詞典為 CC-CEDICT，詞性標註不可用，按詞性篩選可能為空；它仍提供拼音與簡繁詞形。可在「設定 → 詞典」切換為 Jieba 並重建索引。',
     rebuilding: '媒體庫正在重建索引，詞頻統計將在完成後自動更新',
     tableAria: '按詞典形聚合的歌詞與字幕用詞統計',
     tableCaption: '詞頻統計，含{reading}{romaji}詞性、媒體數、次數與佔比。',
@@ -1668,13 +1676,19 @@ const zhTW: MessageSchema = {
   },
   backend: {
     dictCatalog: {
-      ipadic: '預設日語詞典，切分粒度較細，相容現有索引',
-      'ipadic-neologd': '在 IPADIC 基礎上收錄大量新詞與專有名詞，體積較大',
-      unidic: '現代日語詞典，切分粒度較粗，詞性分類與 IPADIC 不同',
-      sudachidict: 'Sudachi 系詞典，詞典形歸併更統一，詞性分類與 IPADIC 不同',
-      jieba: '預設中文學習與搜尋詞典，支援詞性、拼音與繁簡對照',
-      'cc-cedict': '備選中文詞典型分詞，帶拼音與繁簡對照，不含詞性標籤',
-      'ko-dic': '標準韓語詞典，支援謂詞原形還原、羅馬音與學習查詞'
+      ipadic: '日常歌詞的預設選擇。經典 MeCab 詞表最省空間，常用詞夠用，新詞和專名涵蓋較少。',
+      'ipadic-neologd':
+        '適合歌詞裡經常出現人名、地名和網路新詞的曲庫。在 IPADIC 上增加大量網路詞條，是四套日語詞典中下載量最大的一套。',
+      unidic:
+        '適合想細看詞形和活用的使用者。依統一的短單位規則切分，斷詞和詞性可能與 IPADIC 不同。更豐富的詞形、讀音和活用欄位占用更多空間。',
+      sudachidict:
+        '適合現代用語和複合詞較多的歌詞。詞彙涵蓋更廣，並提供正規化詞形，便於合併不同寫法。較廣的詞表帶來更大的下載量。',
+      jieba:
+        '中文斷詞的預設選擇。結巴詞表有詞性、詞頻和拼音，適合按詞搜尋和區分實詞。下載量比 CC-CEDICT 大，個別詞可能缺拼音。',
+      'cc-cedict':
+        '中文斷詞的輕量備選。採用社群漢英詞表，包含簡繁詞形和拼音。此版本缺少可用的詞性標註，依賴詞性的篩選能力較弱。',
+      'ko-dic':
+        '韓語歌詞的斷詞詞典。收錄活用形式和複合詞結構，幫助把變形的詞還原為原形，方便查詞。形態資訊占用空間，少見活用仍可能無法還原。'
     },
     rebuildPhase: {
       preparing: '準備重建索引…',

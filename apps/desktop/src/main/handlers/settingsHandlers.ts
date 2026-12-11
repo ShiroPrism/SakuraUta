@@ -56,7 +56,7 @@ export interface SettingsGetContext {
   /** 外链音源偏好与在线歌单可见性（ADR-0080）；随 `/api/settings` 一并下发。 */
   getOnlineServicesSettings?: () => Promise<OnlineServicesSettings>;
   /** 界面语言与简繁内容转换偏好；随 `/api/settings` 一并下发。 */
-  getUiSettings?: () => Promise<UiSettings>;
+  getUiSettings: () => Promise<UiSettings>;
   getWebDavConnections: () => Promise<WebDavConnectionView[]>;
   getStatusSnapshot: () => {
     rebuildInProgress: boolean;
@@ -139,9 +139,7 @@ export async function handleSettingsGetRequest(
     const onlineServices: OnlineServicesSettings = ctx.getOnlineServicesSettings
       ? await ctx.getOnlineServicesSettings()
       : { externalAudioPreference: 'youtube', showOnlinePlaylists: false };
-    const uiSettings: UiSettings = ctx.getUiSettings
-      ? await ctx.getUiSettings()
-      : { locale: 'zh-CN', convertSimplifiedContentToTraditional: false };
+    const uiSettings = await ctx.getUiSettings();
     const webdavConnections = await ctx.getWebDavConnections();
     const snap = ctx.getStatusSnapshot();
     res.writeHead(200);

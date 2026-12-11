@@ -4,6 +4,10 @@ import tailwindcss from '@tailwindcss/vite';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { FIRST_LAUNCH_PREVIEW_API_PORT, FIRST_LAUNCH_PREVIEW_RENDERER_PORT } from './src/shared/firstLaunchPreview.js';
+
+const firstLaunchPreview =
+  process.env.NODE_ENV_ELECTRON_VITE === 'development' && process.env.OKASHI_DEV_FIRST_LAUNCH === '1';
 
 /** linked workspace 的 dist 不在 pnpm lockfile 里，显式纳入 Vite 的依赖缓存键。 */
 function coreBuildHash(): string {
@@ -72,6 +76,10 @@ export default defineConfig({
   renderer: {
     root: path.resolve(__dirname, 'src/renderer'),
     plugins: [vue(), tailwindcss()],
+    define: {
+      __OKASHI_PREVIEW_API_PORT__: JSON.stringify(firstLaunchPreview ? FIRST_LAUNCH_PREVIEW_API_PORT : null)
+    },
+    ...(firstLaunchPreview ? { cacheDir: path.resolve(__dirname, 'node_modules/.vite-first-launch') } : {}),
     // `@okashi/core` 是 workspace linked 包：Vite 默认不预构建 linked 依赖，直接对
     // `packages/core/dist/index.js`（含 `export … from './xxx.js'` 的 re-export 链）做 ESM 分析。
     // 实测该分析会得到**错误的导出集**（只有 default）——消费方全部报
@@ -98,7 +106,8 @@ export default defineConfig({
     },
     server: {
       host: '127.0.0.1',
-      port: 5173,
+      port: firstLaunchPreview ? FIRST_LAUNCH_PREVIEW_RENDERER_PORT : 5173,
+      strictPort: firstLaunchPreview,
       middlewareMode: false
     },
     build: {

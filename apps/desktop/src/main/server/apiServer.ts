@@ -92,6 +92,7 @@ import {
   handleTokenizerDictionariesListRequest,
   handleTokenizerDictionaryDownloadRequest,
   handleTokenizerDictionaryRemoveRequest,
+  handleTokenizerDictionaryRestoreRequest,
   handleTokenizerDictionarySelectRequest
 } from '../handlers/tokenizerDictionaryHandlers.js';
 import {
@@ -139,10 +140,21 @@ import {
   resolveCachedExternalAudioPath
 } from '../services/externalAudioPlaybackService.js';
 import { disposeYoutubeSandbox } from '../services/youtubeSandbox.js';
+import { listenInProcessApiServer } from './apiServerListen.js';
 
-const ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
+const DEFAULT_ALLOWED_ORIGINS = new Set(['http://localhost:5173', 'http://127.0.0.1:5173', 'null']);
 
-export async function startInProcessApiServer(): Promise<void> {
+export interface InProcessApiServerOptions {
+  /** 监听端口；正常桌面运行时固定为 3001。 */
+  port?: number;
+  /** 允许携带 CORS 响应的 Origin 集合。 */
+  allowedOrigins?: ReadonlySet<string>;
+  /** 端口占用时是否拒绝启动。预览实例必须开启，正常实例保留既有降级行为。 */
+  failOnPortInUse?: boolean;
+}
+
+export async function startInProcessApiServer(options: InProcessApiServerOptions = {}): Promise<void> {
+  const allowedOrigins = options.allowedOrigins ?? DEFAULT_ALLOWED_ORIGINS;
   // 视频路径缓存必须与「曲库变更」同寿：`libraryIndexer` 在索引完成点只清它自己那份
   // 音频/歌词路径缓存（`fileResolver.clearPathCaches`），本模块的缓存是新文件、它不认识。
   // 不作废的话，新入库的视频条目在本进程内会一直命中缓存的 `null` → 端点 404
@@ -162,7 +174,7 @@ export async function startInProcessApiServer(): Promise<void> {
 
   const server = createServer(async (req, res) => {
     const requestOrigin = req.headers.origin;
-    if (requestOrigin && ALLOWED_ORIGINS.has(requestOrigin)) {
+    if (requestOrigin && allowedOrigins.has(requestOrigin)) {
       res.setHeader('Access-Control-Allow-Origin', requestOrigin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
@@ -216,6 +228,7 @@ export async function startInProcessApiServer(): Promise<void> {
         }
         return result;
       },
+      restore: (id: string) => dictionaryAssets.restoreBundledDictionary(id),
       select: async (id: string) => {
         const result = await dictionaryAssets.selectDictionary(id);
         // 待重建切换被撤回（切回 effective）时，消费目录保存留下的 pending 索引。
@@ -247,6 +260,10 @@ export async function startInProcessApiServer(): Promise<void> {
     }
 
     if (await handleTokenizerDictionaryRemoveRequest(req, res, tokenizerDictionaryCtx)) {
+      return;
+    }
+
+    if (await handleTokenizerDictionaryRestoreRequest(req, res, tokenizerDictionaryCtx)) {
       return;
     }
 
@@ -745,26 +762,8 @@ export async function startInProcessApiServer(): Promise<void> {
     }
   });
 
-  const PORT = 3001;
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(PORT, '127.0.0.1', () => {
-      server.off('error', reject);
-      console.log(`✓ In-process backend API server running at http://127.0.0.1:${PORT}`);
-      resolve();
-    });
-  }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code !== 'EADDRINUSE') {
-      throw error;
-    }
-    // Port conflicts are an environment problem, not a reason to leave the
-    // app windowless. The caller logs the bootstrap failure, but the window
-    // must still be created so the user sees a real application.
-    console.error(
-      `In-process API server could not listen on 127.0.0.1:${PORT}: ${error.message}. ` +
-        'The window will still open; API-backed features are unavailable until the port is free.'
-    );
-  });
+  const port = options.port ?? 3001;
+  await listenInProcessApiServer(server, port, options.failOnPortInUse === true);
 
   // 远程缓存的启动清理（ADR-0042 决策 6）：清 `.part` 残留 / 无主条目 / 曲目已不存在的孤儿，
   // 再跑一次上限淘汰。库路径未就绪时跳过（孤儿判定需要远程表；拿不到就只做不了孤儿清理，

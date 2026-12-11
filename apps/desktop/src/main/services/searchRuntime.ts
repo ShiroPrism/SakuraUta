@@ -93,12 +93,13 @@ async function runInitializeServices(): Promise<void> {
 }
 
 function createAnalyzer(
-  dictPaths: { dictDir: string; userDictDir: string },
+  dictPaths: { dictDir: string; bundledDictDir?: string; userDictDir: string },
   jaDictKind: string,
   zhDictKind: string
 ): WorkerAnalyzer {
   return new WorkerAnalyzer({
     dictDir: dictPaths.dictDir,
+    bundledDictDir: dictPaths.bundledDictDir,
     userDictDir: dictPaths.userDictDir,
     jaDictKind,
     zhDictKind
@@ -288,6 +289,7 @@ function getPreviewAnalyzer(jaDictKind: string | undefined, zhDictKind: string |
   const dictPaths = resolveDictPaths();
   const created = new LinderaAnalyzer({
     dictDir: dictPaths.dictDir,
+    bundledDictDir: dictPaths.bundledDictDir,
     userDictDir: dictPaths.userDictDir,
     jaDictKind: jaDictKind ?? currentJaDictKind,
     zhDictKind: zhDictKind ?? currentZhDictKind,

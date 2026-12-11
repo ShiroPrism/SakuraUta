@@ -128,7 +128,7 @@ export function useUiPreferences(options: UseUiPreferencesOptions) {
       const parsed = JSON.parse(rawSettings) as StoredUiSettings;
 
       options.searchHistoryLimit.value = options.clampSearchHistoryLimit(parsed.searchHistoryLimit ?? 10);
-      options.themeMode.value = parsed.themeMode === 'light' ? 'light' : 'dark';
+      options.themeMode.value = parsed.themeMode === 'dark' ? 'dark' : 'light';
       if (options.nowPlayingOpenAnimation) {
         options.nowPlayingOpenAnimation.value =
           parsed.nowPlayingOpenAnimation === 'editorial-split' ? 'editorial-split' : 'dock-morph';

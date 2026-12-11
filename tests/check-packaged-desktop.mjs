@@ -7,26 +7,29 @@
  * business flows stay in their existing suites.
  *
  * Usage:
- *   node tests/check-packaged-desktop.mjs
- *   node tests/check-packaged-desktop.mjs --exe <path> --timeout <ms>
+ *   node --import tsx tests/check-packaged-desktop.mjs
+ *   node --import tsx tests/check-packaged-desktop.mjs --exe <path> --timeout <ms>
  *
  * The check uses a temporary userData directory so it never touches the real
  * profile or the developer's library. It fails when port 3001 is already in
  * use instead of silently probing another instance's API.
  */
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { request } from 'node:http';
+import { createServer, request } from 'node:http';
+import { normalizeOsLocaleToUiLocale } from '../apps/desktop/src/shared/types/locale.ts';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const ROOT_VERSION = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version;
 const DEFAULT_EXE = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/SakuraUta.exe');
 const DEFAULT_RESOURCES = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/resources');
 const API_PORT = 3001;
+const hostOsLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+const expectedUiLocale = normalizeOsLocaleToUiLocale(hostOsLocale);
 
 const argv = process.argv.slice(2);
 const flag = (name, fallback) => {
@@ -39,10 +42,18 @@ const resourcesDir = path.resolve(flag('--resources', DEFAULT_RESOURCES));
 const timeoutMs = Number(flag('--timeout', '45000'));
 
 function assertPackagedLayout() {
+  const bundledIpadic = path.join(resourcesDir, 'dicts', 'lindera-ipadic');
   const required = [
     path.join(resourcesDir, 'app.asar'),
     path.join(resourcesDir, 'assets', 'kanji-variants', 'kanji-variants-trad-simp.json'),
     path.join(resourcesDir, 'data', 'user-dict', 'ja.csv'),
+    path.join(bundledIpadic, 'metadata.json'),
+    path.join(bundledIpadic, 'dict.trie'),
+    path.join(bundledIpadic, 'dict.valsidx'),
+    path.join(bundledIpadic, 'dict.words'),
+    path.join(bundledIpadic, 'matrix.mtx'),
+    path.join(bundledIpadic, 'NOTICE.txt'),
+    path.join(bundledIpadic, '.okashi-dict-pin'),
     path.join(resourcesDir, 'licenses', 'opencc-js', 'LICENSE'),
     path.join(resourcesDir, 'licenses', 'opencc-js', 'THIRD_PARTY_LICENSES.md')
   ];
@@ -62,7 +73,17 @@ function assertPackagedLayout() {
     throw new Error(`Personal data leaked into package:\n${leaked.join('\n')}`);
   }
 
-  // 0.60.0 起词典全部按需下载；安装包（resources）不得再携带任何 lindera-* 词典。
+  const bundledRoot = path.join(resourcesDir, 'dicts');
+  const bundledEntries = existsSync(bundledRoot) ? readdirSync(bundledRoot) : [];
+  if (bundledEntries.length !== 1 || bundledEntries[0] !== 'lindera-ipadic') {
+    throw new Error(`Bundled dictionary root must contain only lindera-ipadic: ${bundledEntries.join(', ')}`);
+  }
+  const metadata = JSON.parse(readFileSync(path.join(bundledIpadic, 'metadata.json'), 'utf8'));
+  if (metadata.format_version !== 3) {
+    throw new Error(`Bundled IPADIC must use Lindera v7 format 3, got ${JSON.stringify(metadata.format_version)}`);
+  }
+
+  // 随包词典只在 resources/dicts 的显式白名单中；可写 data/dicts 不得混入任何词典。
   const dictsDir = path.join(resourcesDir, 'data', 'dicts');
   const packagedDicts = existsSync(dictsDir) ? readdirSync(dictsDir).filter((name) => name.startsWith('lindera-')) : [];
   if (packagedDicts.length > 0) {
@@ -97,24 +118,59 @@ function killTree(pid) {
   }
 }
 
-function getJson(url) {
-  return new Promise((resolve, reject) => {
-    const req = request(url, { method: 'GET' }, (res) => {
-      let body = '';
-      res.on('data', (chunk) => (body += chunk));
-      res.on('end', () => {
-        try {
-          resolve({ status: res.statusCode, body: JSON.parse(body) });
-        } catch (error) {
-          reject(new Error(`Invalid JSON from ${url}: ${error.message}`));
-        }
-      });
+async function reserveTcpPort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      server.off('error', reject);
+      resolve();
     });
+  });
+  const address = server.address();
+  const port = typeof address === 'object' && address ? address.port : null;
+  await new Promise((resolve) => server.close(() => resolve()));
+  if (!port) {
+    throw new Error('Unable to reserve a CDP port');
+  }
+  return port;
+}
+
+function requestJson(url, options = {}) {
+  return new Promise((resolve, reject) => {
+    const body = options.body === undefined ? null : JSON.stringify(options.body);
+    const req = request(
+      url,
+      {
+        method: options.method ?? 'GET',
+        headers: body
+          ? {
+              'Content-Type': 'application/json',
+              'Content-Length': Buffer.byteLength(body)
+            }
+          : undefined
+      },
+      (res) => {
+        let body = '';
+        res.on('data', (chunk) => (body += chunk));
+        res.on('end', () => {
+          try {
+            resolve({ status: res.statusCode, body: JSON.parse(body) });
+          } catch (error) {
+            reject(new Error(`Invalid JSON from ${url}: ${error.message}`));
+          }
+        });
+      }
+    );
     req.on('error', reject);
     req.setTimeout(3000, () => req.destroy(new Error('request timeout')));
+    if (body) req.write(body);
     req.end();
   });
 }
+
+const getJson = (url) => requestJson(url);
+const postJson = (url, body) => requestJson(url, { method: 'POST', body });
 
 async function waitForApi(deadline) {
   let lastError = '';
@@ -133,6 +189,40 @@ async function waitForApi(deadline) {
   throw new Error(`Packaged API did not become ready: ${lastError}`);
 }
 
+async function waitForCdpRendererHash(port, deadline) {
+  let lastError = '';
+  while (Date.now() < deadline) {
+    try {
+      const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
+      const page = targets.find((target) => target.type === 'page' && target.url.startsWith('file://'));
+      if (page) {
+        return new URL(page.url).hash;
+      }
+      lastError = `No file:// page in ${targets.length} CDP targets`;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`Packaged renderer did not appear in CDP: ${lastError}`);
+}
+
+async function waitForFirstLaunchMarker(settingsPath, deadline) {
+  let lastSettings = null;
+  while (Date.now() < deadline) {
+    try {
+      lastSettings = JSON.parse(await readFile(settingsPath, 'utf8'));
+      if (lastSettings?.firstLaunch?.completed === true) {
+        return lastSettings;
+      }
+    } catch {
+      // The marker is written asynchronously after the window opens.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error(`First-launch marker was not completed: ${JSON.stringify(lastSettings)}`);
+}
+
 async function main() {
   if (!existsSync(exePath)) {
     throw new Error(`Packaged executable not found: ${exePath}`);
@@ -149,13 +239,15 @@ async function main() {
   assertPackagedLayout();
 
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'sakurauta-packaged-'));
+  const cdpPort = await reserveTcpPort();
   const child = spawn(exePath, [], {
     detached: false,
     stdio: 'ignore',
     windowsHide: true,
     env: {
       ...process.env,
-      OKASHI_TEST_USER_DATA_DIR: userDataDir
+      OKASHI_TEST_USER_DATA_DIR: userDataDir,
+      OKASHI_TEST_CDP_PORT: String(cdpPort)
     }
   });
 
@@ -174,7 +266,39 @@ async function main() {
           'The check would otherwise validate another instance.'
       );
     }
+    const settings = await getJson(`http://127.0.0.1:${API_PORT}/api/settings`);
+    if (settings.status !== 200 || settings.body.locale !== expectedUiLocale) {
+      throw new Error(
+        `Fresh packaged profile locale ${JSON.stringify(settings.body.locale)} does not match ` +
+          `host locale ${hostOsLocale} normalized to ${expectedUiLocale}: ${JSON.stringify(settings)}`
+      );
+    }
+    const dictionaries = await getJson(`http://127.0.0.1:${API_PORT}/api/tokenizer-dictionaries`);
+    if (dictionaries.status !== 200) {
+      throw new Error(`Bundled dictionary status failed: HTTP ${dictionaries.status}`);
+    }
+    const ipadic = dictionaries.body.items.find((item) => item.id === 'ipadic');
+    if (ipadic?.bundled !== true || ipadic.installed !== true || ipadic.usable !== true) {
+      throw new Error(`Bundled IPADIC status is not ready: ${JSON.stringify(ipadic)}`);
+    }
+    const tokenized = await postJson(`http://127.0.0.1:${API_PORT}/api/tokenize`, { text: 'こんにちは' });
+    if (tokenized.status !== 200 || tokenized.body.engine?.dictionary !== 'ipadic' || tokenized.body.tokenCount < 1) {
+      throw new Error(`Offline bundled IPADIC tokenization failed: ${JSON.stringify(tokenized)}`);
+    }
+    const copiedIntoWorkspace = path.join(userDataDir, 'workspace', 'data', 'dicts', 'lindera-ipadic');
+    if (existsSync(copiedIntoWorkspace)) {
+      throw new Error(`Bundled IPADIC was copied into the writable workspace: ${copiedIntoWorkspace}`);
+    }
+    const initialHash = await waitForCdpRendererHash(cdpPort, Date.now() + timeoutMs);
+    if (initialHash !== '#/settings') {
+      throw new Error(`Fresh packaged profile did not open Settings first: ${initialHash || '(empty hash)'}`);
+    }
+    const settingsPath = path.join(userDataDir, 'workspace', 'data', 'settings.json');
+    await waitForFirstLaunchMarker(settingsPath, Date.now() + timeoutMs);
     console.log(`✓ Packaged app API ready (version ${info.version}, mode ${info.mode})`);
+    console.log(`✓ Fresh profile locale ${expectedUiLocale} matches host locale ${hostOsLocale}`);
+    console.log('✓ Fresh packaged profile opened Settings and completed the one-time route marker');
+    console.log('✓ Bundled IPADIC status and offline tokenization passed without workspace copy');
     console.log('✓ Required resources present; no personal data in package');
   } finally {
     if (child.pid && child.exitCode === null) {

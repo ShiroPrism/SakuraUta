@@ -10,6 +10,7 @@ apps/desktop/release
 apps/desktop/release.prev
 apps/desktop/release.prev-*
 apps/desktop/.deploy-app
+apps/desktop/build/bundled-dicts
 coverage/
 .*/
 # 远程 CI 暂不启用：.github 继续本地忽略（ADR-0074）。

@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type {
   TokenizerDictionariesResponse,
   TokenizerDictionaryRemoveResponse,
+  TokenizerDictionaryRestoreResponse,
   TokenizerDictionarySelectResponse
 } from '@shared/types/tokenizerDictionary.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
@@ -11,6 +12,7 @@ const LIST_PATH = '/api/tokenizer-dictionaries';
 const DOWNLOAD_PATH = '/api/tokenizer-dictionaries/download';
 const SELECT_PATH = '/api/tokenizer-dictionaries/select';
 const REMOVE_PATH = '/api/tokenizer-dictionaries/remove';
+const RESTORE_PATH = '/api/tokenizer-dictionaries/restore';
 
 const MAX_BODY_BYTES = 8 * 1024;
 
@@ -19,6 +21,7 @@ interface TokenizerDictionaryContext {
   startDownload: (id: string) => { started: boolean; reason?: string };
   select: (id: string) => Promise<{ ok: true; rebuildRequired: boolean } | { ok: false; reason: string }>;
   remove: (id: string) => Promise<{ removed: true } | { removed: false; reason: string }>;
+  restore: (id: string) => Promise<{ restored: true } | { restored: false; reason: string }>;
   isDownloading: () => boolean;
   isRebuilding: () => boolean;
   /** 仅 `index` 任务在跑（不含 backfill / enrich / reproject 收尾链）。 */
@@ -274,6 +277,50 @@ export async function handleTokenizerDictionaryRemoveRequest(
     console.error('Tokenizer dictionary remove error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: 'Failed to remove dictionary' }));
+  }
+  return true;
+}
+
+/** POST /api/tokenizer-dictionaries/restore —— 恢复用户此前删除的随包词典。 */
+export async function handleTokenizerDictionaryRestoreRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  context: TokenizerDictionaryContext
+): Promise<boolean> {
+  if (req.url !== RESTORE_PATH || req.method !== 'POST') {
+    return false;
+  }
+  try {
+    const body = await parseJsonBody(req, MAX_BODY_BYTES);
+    const id = readId(body);
+    if (id === null) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'id must be a non-empty string' }));
+      return true;
+    }
+    const result = await context.restore(id);
+    if (!result.restored) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: result.reason }));
+      return true;
+    }
+    const payload: TokenizerDictionaryRestoreResponse = { restored: true, id };
+    res.writeHead(200);
+    res.end(JSON.stringify(payload));
+  } catch (error) {
+    if (error instanceof PayloadTooLargeError) {
+      res.writeHead(413);
+      res.end(JSON.stringify({ error: error.message }));
+      return true;
+    }
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('Tokenizer dictionary restore error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: 'Failed to restore dictionary' }));
   }
   return true;
 }

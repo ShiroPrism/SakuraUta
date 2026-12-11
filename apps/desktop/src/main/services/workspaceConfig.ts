@@ -22,6 +22,7 @@ import {
   type WebDavConnection
 } from '@okashi/core';
 import type { OnlineServicesSettings, OnlineServicesSettingsPatch } from '@shared/types/onlineServices.js';
+import type { FirstLaunchSettings } from '@shared/types/firstLaunch.js';
 import {
   isUiLocale,
   normalizeOsLocaleToUiLocale,
@@ -140,6 +141,8 @@ export interface SettingsJson {
   locale?: UiLocale;
   /** 繁中界面下是否将简中歌词译文与语法解析转换为繁中显示（默认关闭）。 */
   convertSimplifiedContentToTraditional?: boolean;
+  /** 一次性首窗设置路由标记。缺失代表旧版已有用户配置。 */
+  firstLaunch?: FirstLaunchSettings;
 }
 
 export async function loadSettingsJson(root: string): Promise<SettingsJson | null> {
@@ -190,6 +193,19 @@ async function replaceSettingsFile(temporaryPath: string, settingsPath: string):
   }
 }
 
+async function writeSettingsFile(settingsPath: string, next: SettingsJson): Promise<void> {
+  await mkdir(path.dirname(settingsPath), { recursive: true });
+  const temporaryPath = `${settingsPath}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporaryPath, JSON.stringify(next, null, 2), 'utf8');
+    // Rename swaps the complete file atomically, so a concurrent GET can never
+    // observe a partially written settings.json and fall back to OS defaults.
+    await replaceSettingsFile(temporaryPath, settingsPath);
+  } finally {
+    await rm(temporaryPath, { force: true }).catch(() => undefined);
+  }
+}
+
 async function mutateSettingsJson(
   root: string,
   mutate: (settings: SettingsJson) => SettingsJson
@@ -198,16 +214,7 @@ async function mutateSettingsJson(
   return withSettingsWriteQueue(settingsPath, async () => {
     const existing = (await loadSettingsJson(root)) ?? {};
     const next = mutate(existing);
-    await mkdir(path.dirname(settingsPath), { recursive: true });
-    const temporaryPath = `${settingsPath}.${process.pid}.${randomUUID()}.tmp`;
-    try {
-      await writeFile(temporaryPath, JSON.stringify(next, null, 2), 'utf8');
-      // Rename swaps the complete file atomically, so a concurrent GET can never
-      // observe a partially written settings.json and fall back to OS defaults.
-      await replaceSettingsFile(temporaryPath, settingsPath);
-    } finally {
-      await rm(temporaryPath, { force: true }).catch(() => undefined);
-    }
+    await writeSettingsFile(settingsPath, next);
     return next;
   });
 }
@@ -225,6 +232,90 @@ async function waitForPendingSettingsWrite(root: string): Promise<void> {
  */
 export async function patchSettingsJson(root: string, patch: Partial<SettingsJson>): Promise<void> {
   await mutateSettingsJson(root, (existing) => ({ ...existing, ...patch }));
+}
+
+function getElectronPackagedForFirstLaunchPreview(): boolean {
+  try {
+    return electron.app.isPackaged;
+  } catch {
+    // 非 Electron 环境默认按生产态处理；只有实际开发态才允许环境变量强制预览。
+    return true;
+  }
+}
+
+/**
+ * 开发调试入口专用：仅未打包且显式设置 `OKASHI_DEV_FIRST_LAUNCH=1` 时强制本进程直接打开设置页。
+ */
+export function shouldForceFirstLaunchPreview(
+  env: NodeJS.ProcessEnv = process.env,
+  isPackaged: boolean = getElectronPackagedForFirstLaunchPreview()
+): boolean {
+  return env.OKASHI_DEV_FIRST_LAUNCH === '1' && !isPackaged;
+}
+
+/**
+ * 在任何其它设置写入之前初始化首启路由标记。
+ *
+ * 只有工作区尚无 `settings.json` 时才创建 `completed: false`。已有文件（包括
+ * 没有标记的旧配置）必须保持原样，避免升级用户被误判为全新安装。
+ */
+export async function initializeFirstLaunchState(
+  osLocale: string | undefined = getOsLocaleForDefaultPreference()
+): Promise<void> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settingsPath = path.resolve(root, 'data/settings.json');
+  await withSettingsWriteQueue(settingsPath, async () => {
+    if (existsSync(settingsPath)) {
+      return;
+    }
+    await writeSettingsFile(settingsPath, {
+      locale: normalizeOsLocaleToUiLocale(osLocale),
+      firstLaunch: { completed: false }
+    });
+  });
+}
+
+/**
+ * 读取本次启动是否需要直接打开设置页。
+ *
+ * 无设置文件 = 新工作区；`completed: false` = 上次启动途中关闭；
+ * 缺失标记 = 旧版已有配置，沿用正常启动路由。
+ */
+export async function shouldOpenSettingsOnFirstLaunch(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    isPackaged?: boolean;
+  } = {}
+): Promise<boolean> {
+  const root = await findWorkspaceRoot(process.cwd());
+  const settingsPath = path.resolve(root, 'data/settings.json');
+  await waitForPendingSettingsWrite(root);
+  if (shouldForceFirstLaunchPreview(options.env, options.isPackaged)) {
+    return true;
+  }
+  if (!existsSync(settingsPath)) {
+    return true;
+  }
+  const settings = await loadSettingsJson(root);
+  return settings?.firstLaunch?.completed === false;
+}
+
+/**
+ * 主进程完成一次性首启路由后幂等写入标记。
+ *
+ * 标记落盘失败只影响下一次启动是否再次进入设置页，不能阻止本次主窗口打开；
+ * 因此该函数记录错误后正常返回。重复调用只会把 `completed` 再次写成 `true`。
+ */
+export async function completeFirstLaunch(): Promise<void> {
+  try {
+    const root = await findWorkspaceRoot(process.cwd());
+    await mutateSettingsJson(root, (existing) => ({
+      ...existing,
+      firstLaunch: { completed: true }
+    }));
+  } catch (error) {
+    console.error('Unable to mark first launch complete:', error);
+  }
 }
 
 /**
@@ -282,6 +373,27 @@ export async function writeTokenizerDictionarySetting(language: 'ja' | 'zh', id:
     next.effectiveZh = previous.effectiveZh ?? previous.zh ?? DEFAULT_ZH_DICT_KIND;
   }
   await patchSettingsJson(root, { tokenizerDictionary: next });
+}
+
+/** 停用或恢复随包词典。文件本身保持只读，用户意图写入 settings.json。 */
+export async function setBundledDictionaryDeleted(id: string, deleted: boolean): Promise<void> {
+  const root = await findWorkspaceRoot(process.cwd());
+  await mutateSettingsJson(root, (existing) => {
+    const previous = existing.tokenizerDictionary ?? {};
+    const ids = new Set(previous.deletedBundledIds ?? []);
+    if (deleted) {
+      ids.add(id);
+    } else {
+      ids.delete(id);
+    }
+    return {
+      ...existing,
+      tokenizerDictionary: {
+        ...previous,
+        deletedBundledIds: [...ids]
+      }
+    };
+  });
 }
 
 export const DEFAULT_TTS_SPEED = 1.0;
@@ -472,11 +584,12 @@ export async function writeOnlineServicesSettings(
 let cachedUiSettings: UiSettings | null = null;
 let uiSettingsWriteRevision = 0;
 
-function resolveUiSettings(settings: SettingsJson | null): UiSettings {
+export function resolveUiSettings(
+  settings: SettingsJson | null,
+  osLocale: string | undefined = getOsLocaleForDefaultPreference()
+): UiSettings {
   return {
-    locale: isUiLocale(settings?.locale)
-      ? settings.locale
-      : normalizeOsLocaleToUiLocale(getOsLocaleForDefaultPreference()),
+    locale: isUiLocale(settings?.locale) ? settings.locale : normalizeOsLocaleToUiLocale(osLocale),
     convertSimplifiedContentToTraditional: settings?.convertSimplifiedContentToTraditional === true
   };
 }

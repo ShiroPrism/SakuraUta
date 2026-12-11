@@ -27,6 +27,8 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const RENDERER_DIR = path.join(REPO_ROOT, 'apps/desktop/src/renderer');
 const ROUTER_FILE = path.join(RENDERER_DIR, 'router.ts');
 const BINDINGS_FILE = path.join(RENDERER_DIR, 'composables/useViewBindings.ts');
+const MAIN_INDEX_FILE = path.join(REPO_ROOT, 'apps/desktop/src/main/index.ts');
+const MAIN_WINDOW_FILE = path.join(REPO_ROOT, 'apps/desktop/src/main/windows/mainWindow.ts');
 
 /** 侧栏七个顶层视图（ADR-0021；ADR-0046 起「在线歌单」吸收导入页）：任一从三方同源中掉队都要报警。 */
 const CORE_VIEWS = ['search', 'library', 'folders', 'playlists', 'word-stats', 'tokenize', 'settings'];
@@ -57,6 +59,8 @@ function collectMatches(source, pattern) {
 async function runStaticChecks() {
   const routerSource = await readFile(ROUTER_FILE, 'utf8');
   const bindingsSource = await readFile(BINDINGS_FILE, 'utf8');
+  const mainIndexSource = await readFile(MAIN_INDEX_FILE, 'utf8');
+  const mainWindowSource = await readFile(MAIN_WINDOW_FILE, 'utf8');
 
   const sidebarStart = routerSource.indexOf('SIDEBAR_ITEMS');
   const sidebarEnd = routerSource.indexOf('];', sidebarStart);
@@ -92,6 +96,12 @@ async function runStaticChecks() {
     routerImports.length >= CORE_VIEWS.length,
     `imports=${routerImports.length}`
   );
+  check(
+    '全新配置由主进程注入 /settings 初始路由',
+    mainIndexSource.includes("initialRoute = '/settings'") &&
+      mainWindowSource.includes('appendInitialRouteHash(entryUrl, options.initialRoute)'),
+    'main index + mainWindow'
+  );
 }
 
 // ---------------------------------------------------------------- 实机（CDP）模式
@@ -110,11 +120,15 @@ async function runLiveChecks(endpoint) {
     );
     return;
   }
-  // Dev serves the renderer from Vite (5173); packaged builds load the same
+  // Dev and first-launch preview serve the renderer on loopback; packaged builds load the same
   // renderer from app.asar via file://. Both are valid product-equivalent
   // targets for this probe.
   const page = targets.find(
-    (target) => target.type === 'page' && (target.url.includes('5173') || target.url.startsWith('file://'))
+    (target) =>
+      target.type === 'page' &&
+      (target.url.startsWith('http://127.0.0.1:') ||
+        target.url.startsWith('http://localhost:') ||
+        target.url.startsWith('file://'))
   );
   if (!page) {
     check('CDP 找到渲染进程页面目标', false, `targets=${targets.length}`);

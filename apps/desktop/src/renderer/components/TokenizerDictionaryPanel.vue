@@ -5,6 +5,9 @@
         {{ t('dictionary.tokenizer.engineVersion', { version: bindingVersion || '…' }) }}
       </span>
     </div>
+    <p class="mb-3 text-xs leading-relaxed text-[var(--ok-text-muted)]">
+      {{ t('dictionary.tokenizer.sizeGuidance') }}
+    </p>
 
     <!-- 已选择但索引仍是旧词典：这期间查询侧仍按旧词典工作，必须让用户看到 -->
     <div
@@ -78,6 +81,18 @@
                 >
                   {{ badgeOf(item) }}
                 </span>
+                <span
+                  v-if="item.bundled"
+                  class="rounded-[4px] border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ok-text-secondary)]"
+                >
+                  {{ t('dictionary.tokenizer.badgeBundledReadOnly') }}
+                </span>
+                <span
+                  v-if="item.deleted"
+                  class="rounded-[4px] bg-[var(--ok-surface-3)] px-1.5 py-0.5 text-[11px] leading-none text-[var(--ok-text-muted)]"
+                >
+                  {{ t('dictionary.tokenizer.badgeDeleted') }}
+                </span>
               </div>
 
               <p class="mt-0.5 text-xs leading-relaxed text-[var(--ok-text-muted)]">{{ descriptionOf(item) }}</p>
@@ -121,7 +136,7 @@
 
               <template v-else>
                 <button
-                  v-if="!item.installed"
+                  v-if="!item.bundled && !item.installed"
                   class="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-[var(--ok-border-strong)] bg-[var(--ok-surface-2)] px-2.5 text-[13px] font-medium text-[var(--ok-text-primary)] transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:bg-[var(--ok-surface-3)]"
                   :aria-label="t('dictionary.tokenizer.downloadAria', { label: item.label })"
                   @click="download(item.id)"
@@ -145,7 +160,7 @@
                 </Button>
 
                 <Button
-                  v-if="item.installed"
+                  v-if="!item.bundled && item.installed"
                   variant="quiet"
                   size="sm"
                   class="text-[13px]"
@@ -154,6 +169,18 @@
                 >
                   <RefreshCw class="size-3.5" aria-hidden="true" />
                   {{ t('dictionary.tokenizer.redownloadButton') }}
+                </Button>
+
+                <Button
+                  v-if="canRestoreTokenizerDictionary(item)"
+                  variant="secondary"
+                  size="sm"
+                  class="text-[13px]"
+                  :disabled="maintenanceBusy"
+                  @click="restore(item.id)"
+                >
+                  <RotateCcw class="size-3.5" aria-hidden="true" />
+                  {{ t('dictionary.tokenizer.restoreButton') }}
                 </Button>
               </template>
 
@@ -252,13 +279,17 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { BookMarked, Check, Download, RefreshCw, Trash2, TriangleAlert } from '@lucide/vue';
+import { BookMarked, Check, Download, RefreshCw, RotateCcw, Trash2, TriangleAlert } from '@lucide/vue';
 
 import type { TokenizerDictionaryItem, TokenizerDictionaryLanguageState } from '@shared/types/tokenizerDictionary.js';
 import { useTokenizerDictionaries } from '../composables/useTokenizerDictionaries.js';
 import { hasTranslation } from '../i18n/index.js';
 import { formatByteSize, languageLabel } from '../utils/displayLabels.js';
-import { canRemoveTokenizerDictionary, canSelectTokenizerDictionary } from '../utils/tokenizerDictionary.js';
+import {
+  canRemoveTokenizerDictionary,
+  canRestoreTokenizerDictionary,
+  canSelectTokenizerDictionary
+} from '../utils/tokenizerDictionary.js';
 import RemoveDictionaryDialog from './RemoveDictionaryDialog.vue';
 import { Button } from './ui/button';
 import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollContent, DialogTitle } from './ui/dialog';
@@ -286,7 +317,8 @@ const {
   load,
   download,
   select,
-  remove
+  remove,
+  restore
 } = useTokenizerDictionaries();
 
 onMounted(() => {

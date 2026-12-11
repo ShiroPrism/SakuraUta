@@ -13,6 +13,7 @@ import type {
   TokenizerDictionariesResponse,
   TokenizerDictionaryItem,
   TokenizerDictionaryLanguageState,
+  TokenizerDictionaryRestoreResponse,
   TokenizerDictionarySelectResponse
 } from '@shared/types/tokenizerDictionary.js';
 import { t } from '../i18n/index.js';
@@ -165,6 +166,31 @@ export function useTokenizerDictionaries() {
     }
   };
 
+  const restore = async (id: string): Promise<boolean> => {
+    error.value = '';
+    notice.value = '';
+    try {
+      await apiPost<TokenizerDictionaryRestoreResponse>(
+        '/api/tokenizer-dictionaries/restore',
+        t('dictionary.tokenizer.restoreRequest'),
+        { id }
+      );
+      await load({ silent: true });
+      notice.value = t('dictionary.tokenizer.restoreNoticeDone');
+      return true;
+    } catch (restoreError) {
+      await load({ silent: true });
+      error.value = `${
+        restoreError instanceof ApiError
+          ? apiErrorMessage(restoreError, t('dictionary.tokenizer.restoreFailed'))
+          : restoreError instanceof Error
+            ? restoreError.message
+            : t('dictionary.tokenizer.restoreFailed')
+      }`;
+      return false;
+    }
+  };
+
   // 重建完成 → 主进程先回填生效值（`commitTokenizerDictionaryEffective`）、再广播
   // `library-updated('rebuild')`（`libraryIndexer.launchLibraryRebuildTask`）。
   // 面板停留在设置页时若不自刷新，「已选 X，索引仍是 Y」的提示会一直挂着，
@@ -208,6 +234,7 @@ export function useTokenizerDictionaries() {
     load,
     download,
     select,
-    remove
+    remove,
+    restore
   };
 }

@@ -38,7 +38,7 @@ import { analyzeEnglish } from './english-analyzer.js';
 import { detectLanguage, containsHan, type LanguageCode, type LanguageContext } from './language.js';
 import { segmentMixedScript } from './mixed-script.js';
 import { katakanaToHiragana } from './reading-variants.js';
-import { resolveDictDir } from './dict-paths.js';
+import { resolveBundledDictDir, resolveDictDir, resolveDictionaryDirectory } from './dict-paths.js';
 import { loadFieldMapping, type DictFieldMapping } from './dict-schema.js';
 import { DEFAULT_JA_DICT_KIND, DEFAULT_ZH_DICT_KIND } from './dict-catalog.js';
 
@@ -57,6 +57,8 @@ export interface SearchAnalysis {
 export interface LinderaAnalyzerOptions {
   /** 词典根目录（含 lindera-ipadic/ 等）。默认 resolveDictDir()。 */
   dictDir?: string;
+  /** 随包只读词典根；缺省读取 `OKASHI_BUNDLED_DICT_DIR`。 */
+  bundledDictDir?: string;
   /**
    * 日语分词词典选择（ADR-0020）：目录名为 `lindera-<jaDictKind>`。
    * 默认 `DEFAULT_JA_DICT_KIND`（ipadic）。字段位由该词典的 schema 自动定位。
@@ -150,6 +152,7 @@ interface LoadedLang {
  */
 export class LinderaAnalyzer implements NlpAnalyzer {
   private readonly dictDir: string;
+  private readonly bundledDictDir?: string;
   private readonly mode: LinderaMode;
   private readonly userDictDir?: string;
   private readonly quiet: boolean;
@@ -162,6 +165,7 @@ export class LinderaAnalyzer implements NlpAnalyzer {
 
   constructor(options?: LinderaAnalyzerOptions) {
     this.dictDir = options?.dictDir ?? resolveDictDir();
+    this.bundledDictDir = options?.bundledDictDir ?? resolveBundledDictDir();
     this.mode = options?.mode ?? 'normal';
     this.userDictDir = options?.userDictDir;
     this.quiet = options?.quiet ?? true;
@@ -243,9 +247,14 @@ export class LinderaAnalyzer implements NlpAnalyzer {
    * 由 `jaDictKind` / `zhDictKind` 决定目录名 `lindera-<kind>`；ko 走固定映射。
    */
   private resolveLangDictPath(lang: Exclude<LanguageCode, 'en'>): string {
-    const dirName =
-      lang === 'ja' ? `lindera-${this.jaDictKind}` : lang === 'zh' ? `lindera-${this.zhDictKind}` : KO_DICT_DIR_NAME;
-    return path.join(this.dictDir, dirName);
+    const id = lang === 'ja' ? this.jaDictKind : lang === 'zh' ? this.zhDictKind : 'ko-dic';
+    return (
+      resolveDictionaryDirectory({
+        dictDir: this.dictDir,
+        bundledDictDir: this.bundledDictDir,
+        id
+      })?.directory ?? path.join(this.dictDir, lang === 'ko' ? KO_DICT_DIR_NAME : `lindera-${id}`)
+    );
   }
 
   /**

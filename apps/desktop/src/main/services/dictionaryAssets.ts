@@ -25,12 +25,20 @@ import {
   installDictionary,
   inspectDictionary,
   isDictionaryAvailable,
-  type InstallProgress
+  isPathInsideDirectory,
+  resolveBundledDictDir,
+  resolveDictionaryDirectory,
+  type InstallProgress,
+  type TokenizerDictionarySettings
 } from '@okashi/nlp';
 
 import type { TokenizerDictionaryItem, TokenizerDictionariesResponse } from '@shared/types/tokenizerDictionary.js';
 import { findWorkspaceRoot } from './workspaceConfig.js';
-import { readTokenizerDictionarySettings, writeTokenizerDictionarySetting } from './workspaceConfig.js';
+import {
+  readTokenizerDictionarySettings,
+  setBundledDictionaryDeleted,
+  writeTokenizerDictionarySetting
+} from './workspaceConfig.js';
 
 /** 单个词典的下载运行态。 */
 interface DownloadState {
@@ -71,12 +79,17 @@ export function isDownloading(): boolean {
   return false;
 }
 
-async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string }> {
+async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string; bundledDictDir?: string }> {
   const root = await findWorkspaceRoot(process.cwd());
   return {
     dictDir: path.resolve(root, 'data', 'dicts'),
-    cacheDir: path.resolve(root, 'data', 'dicts-cache')
+    cacheDir: path.resolve(root, 'data', 'dicts-cache'),
+    bundledDictDir: resolveBundledDictDir()
   };
+}
+
+function isBundledDictionaryDeleted(settings: TokenizerDictionarySettings, id: string): boolean {
+  return settings.deletedBundledIds?.includes(id) === true;
 }
 
 /**
@@ -90,7 +103,7 @@ async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string }> 
  */
 export async function getDictionaryStatus(options?: { rebuilding?: boolean }): Promise<TokenizerDictionariesResponse> {
   const bindingVersion = getEngineBindingVersion();
-  const { dictDir } = await dictionaryDirs();
+  const { dictDir, bundledDictDir } = await dictionaryDirs();
   const settings = await readTokenizerDictionarySettings();
 
   const selectedJa = JA_TOKENIZER_DICTIONARIES.some((spec) => spec.id === settings.ja)
@@ -109,9 +122,26 @@ export async function getDictionaryStatus(options?: { rebuilding?: boolean }): P
   const items: TokenizerDictionaryItem[] = [];
   for (const spec of TOKENIZER_DICTIONARIES) {
     const state = stateFor(spec.id);
-    const installed = await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir });
+    const workspaceInstalled = await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir });
+    const bundledAsset =
+      spec.id === 'ipadic' && bundledDictDir
+        ? await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir: bundledDictDir })
+        : null;
+    const bundled = bundledAsset?.installed === true;
+    const deleted = bundled && isBundledDictionaryDeleted(settings, spec.id);
+    const installed = !deleted && (workspaceInstalled.upToDate || bundledAsset?.upToDate === true);
+    const usable = !deleted && (workspaceInstalled.installed || bundledAsset?.installed === true);
+    const installedVersion = deleted
+      ? null
+      : workspaceInstalled.upToDate
+        ? (workspaceInstalled.installedVersion ?? null)
+        : bundledAsset?.upToDate
+          ? (bundledAsset.installedVersion ?? null)
+          : workspaceInstalled.installed
+            ? (workspaceInstalled.installedVersion ?? null)
+            : null;
     // 韩语只有一套：目录完整即视为「使用中」，不需要选用 / 重建。
-    const koActive = spec.language === 'ko' && installed.installed;
+    const koActive = spec.language === 'ko' && usable;
     items.push({
       id: spec.id,
       label: spec.label,
@@ -121,9 +151,11 @@ export async function getDictionaryStatus(options?: { rebuilding?: boolean }): P
       approxSizeBytes: spec.approxSizeBytes,
       minBindingVersion: spec.minBindingVersion,
       available: isDictionaryAvailable(spec, bindingVersion),
-      installed: installed.upToDate,
-      usable: installed.installed,
-      installedVersion: installed.upToDate ? (installed.installedVersion ?? null) : null,
+      installed,
+      bundled,
+      deleted,
+      usable,
+      installedVersion,
       effective:
         spec.language === 'ja' ? spec.id === effectiveJa : spec.language === 'zh' ? spec.id === effectiveZh : koActive,
       selected:
@@ -169,8 +201,8 @@ export interface DictionaryDownloadHooks {
 /**
  * 启动一次下载（立即返回，进度由状态端点轮询）。
  *
- * 接受 catalog 里**任意已知 id**（含 ko / zh）：不内置词典后，韩 / 中词典也只剩下载
- * 这一条获取路径。是否可「选用」与能否下载是两件事，不在这里耦合。
+ * 接受 catalog 里**任意已知 id**（含 ko / zh）。随包 IPADIC 的恢复走独立标记，
+ * 其他词典通过这里下载。是否可「选用」与能否下载是两件事，不在这里耦合。
  *
  * 错误**不抛出**给 HTTP 层，而是记进该词典的 `error` 里：下载是长任务，
  * 失败原因要能留在界面上让用户看到，而不是变成一个瞬时的 500。
@@ -265,15 +297,22 @@ export async function selectDictionary(
       reason: `${spec.label} 需要 lindera ≥ ${spec.minBindingVersion}，当前绑定为 ${bindingVersion}`
     };
   }
-  const { dictDir } = await dictionaryDirs();
-  const installed = await inspectDictionary({ id, version: bindingVersion, dictDir });
-  if (!installed.upToDate) {
+  const { dictDir, bundledDictDir } = await dictionaryDirs();
+  const settings = await readTokenizerDictionarySettings();
+  const bundledDeleted = spec.id === 'ipadic' && isBundledDictionaryDeleted(settings, spec.id);
+  const workspaceInstalled = await inspectDictionary({ id, version: bindingVersion, dictDir });
+  const bundledInstalled =
+    spec.id === 'ipadic' && bundledDictDir && !bundledDeleted
+      ? await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir: bundledDictDir })
+      : null;
+  const resolved = bundledDeleted ? null : resolveDictionaryDirectory({ dictDir, bundledDictDir, id });
+  if (!workspaceInstalled.upToDate && bundledInstalled?.upToDate !== true && !resolved) {
     return { ok: false, reason: `${spec.label} 尚未下载完成，请先下载。` };
   }
 
   await writeTokenizerDictionarySetting(language, id);
-  const settings = await readTokenizerDictionarySettings();
-  const effective = language === 'ja' ? (settings.effectiveJa ?? id) : (settings.effectiveZh ?? id);
+  const nextSettings = await readTokenizerDictionarySettings();
+  const effective = language === 'ja' ? (nextSettings.effectiveJa ?? id) : (nextSettings.effectiveZh ?? id);
   return { ok: true, rebuildRequired: effective !== id };
 }
 
@@ -293,10 +332,58 @@ export async function removeDictionary(id: string): Promise<{ removed: true } | 
   }
 
   const bindingVersion = getEngineBindingVersion();
-  const { dictDir, cacheDir } = await dictionaryDirs();
+  const { dictDir, cacheDir, bundledDictDir } = await dictionaryDirs();
   const targetDir = path.join(dictDir, dictionaryDirName(spec.id));
+  const settings = await readTokenizerDictionarySettings();
+  const bundledInstalled =
+    spec.id === 'ipadic' && bundledDictDir
+      ? await inspectDictionary({ id: spec.id, version: bindingVersion, dictDir: bundledDictDir })
+      : null;
+  const hasBundledAsset = bundledInstalled?.installed === true;
+
+  if (hasBundledAsset) {
+    const selectedJa = settings.ja ?? DEFAULT_JA_DICT_KIND;
+    const effectiveJa = settings.effectiveJa ?? selectedJa;
+    const alternativeJa =
+      selectedJa === effectiveJa && effectiveJa !== spec.id
+        ? await inspectDictionary({ id: effectiveJa, version: bindingVersion, dictDir })
+        : null;
+    if (!alternativeJa?.installed) {
+      return {
+        removed: false,
+        reason: `请先下载并应用另一套日语词典，再删除 ${spec.label}。`
+      };
+    }
+    if (bundledDictDir && isPathInsideDirectory(targetDir, bundledDictDir)) {
+      return { removed: false, reason: `${spec.label} 的只读安装资源不允许直接写入。` };
+    }
+    if (existsSync(targetDir)) {
+      try {
+        await rm(targetDir, { recursive: true, force: true });
+      } catch (error) {
+        if (existsSync(targetDir)) {
+          const reason = error instanceof Error ? error.message : String(error);
+          return { removed: false, reason: `删除 ${spec.label} 失败：${reason}` };
+        }
+      }
+    }
+    try {
+      const cachedZip = path.join(cacheDir, dictionaryAssetName(spec.id, bindingVersion));
+      await rm(cachedZip, { force: true });
+      await rm(`${cachedZip}.part`, { force: true });
+    } catch (error) {
+      console.warn(`[dictionary] ${spec.label} 缓存清理失败：`, error);
+    }
+    await setBundledDictionaryDeleted(spec.id, true);
+    downloads.delete(spec.id);
+    return { removed: true };
+  }
+
   if (!existsSync(targetDir)) {
     return { removed: false, reason: `${spec.label} 尚未下载。` };
+  }
+  if (bundledDictDir && isPathInsideDirectory(targetDir, bundledDictDir)) {
+    return { removed: false, reason: `${spec.label} 由安装包以只读资产提供，无法从设置页删除。` };
   }
 
   try {
@@ -320,4 +407,27 @@ export async function removeDictionary(id: string): Promise<{ removed: true } | 
 
   downloads.delete(spec.id);
   return { removed: true };
+}
+
+/** 恢复用户此前删除的随包词典；只改变 settings 中的停用标记。 */
+export async function restoreBundledDictionary(
+  id: string
+): Promise<{ restored: true } | { restored: false; reason: string }> {
+  const spec = findTokenizerDictionary(id);
+  if (!spec || id !== 'ipadic') {
+    return { restored: false, reason: `未知的内置词典：${id}` };
+  }
+  const { dictDir, bundledDictDir } = await dictionaryDirs();
+  const bundledInstalled = bundledDictDir
+    ? await inspectDictionary({
+        id: spec.id,
+        version: getEngineBindingVersion(),
+        dictDir: bundledDictDir
+      })
+    : null;
+  if (bundledInstalled?.installed !== true || !resolveDictionaryDirectory({ dictDir, bundledDictDir, id: spec.id })) {
+    return { restored: false, reason: `${spec.label} 的安装资源不可用。` };
+  }
+  await setBundledDictionaryDeleted(spec.id, false);
+  return { restored: true };
 }

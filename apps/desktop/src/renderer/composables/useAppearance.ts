@@ -23,7 +23,7 @@ const THEME_BASE_COLOR: Record<ThemeMode, string> = {
  * `<html>` 上的 data-theme 是 Teleport 到 body 的浮层继承 CSS 变量的前提。
  */
 export function useAppearance() {
-  const themeMode = ref<ThemeMode>('dark');
+  const themeMode = ref<ThemeMode>('light');
   const nowPlayingOpenAnimation = ref<NowPlayingOpenAnimation>('dock-morph');
 
   // Propagate theme to <html> so Teleport-ed elements (portals to body) inherit CSS vars,

@@ -463,8 +463,18 @@ export {
 } from './reading-variants.js';
 
 // Dictionary asset resolution
-export { resolveAssetsDir, resolveDictDir, resolveDictPaths } from './dict-paths.js';
-export type { DictPaths } from './dict-paths.js';
+export {
+  MIN_DICTIONARY_FORMAT_VERSION,
+  REQUIRED_DICTIONARY_FILES,
+  isDictionaryDirectoryUsable,
+  isPathInsideDirectory,
+  resolveAssetsDir,
+  resolveBundledDictDir,
+  resolveDictDir,
+  resolveDictPaths,
+  resolveDictionaryDirectory
+} from './dict-paths.js';
+export type { DictPaths, ResolvedDictionaryDirectory } from './dict-paths.js';
 
 // Tokenizer dictionary catalog（ADR-0020 / ADR-0057）：受管分词词典清单 + 选择解析
 export {

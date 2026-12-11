@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 import type { NlpAnalyzer, Token } from './index.js';
 import { LinderaAnalyzer, type LinderaAnalyzerOptions, type SearchAnalysis } from './lindera-analyzer.js';
 import type { LanguageContext } from './language.js';
+import { resolveBundledDictDir, resolveDictDir } from './dict-paths.js';
 import type { WorkerRequest, WorkerResponse } from './worker.js';
 
 const DEFAULT_LRU_CAPACITY = 1000;
@@ -113,8 +114,14 @@ export class WorkerAnalyzer implements NlpAnalyzer {
 
   constructor(options?: LinderaAnalyzerOptions & { workerPath?: string; lruCapacity?: number }) {
     const { workerPath, lruCapacity, ...analyzerOptions } = options ?? {};
-    this.analyzerOptions = analyzerOptions;
-    this.fallback = new LinderaAnalyzer({ ...analyzerOptions, quiet: false });
+    // 主线程与 worker 必须收到同一组显式路径。worker_threads 虽会继承 env，
+    // 但把解析结果固化在 workerData 可避免测试、预览与打包态各自猜测。
+    this.analyzerOptions = {
+      ...analyzerOptions,
+      dictDir: analyzerOptions.dictDir ?? resolveDictDir(),
+      bundledDictDir: analyzerOptions.bundledDictDir ?? resolveBundledDictDir()
+    };
+    this.fallback = new LinderaAnalyzer({ ...this.analyzerOptions, quiet: false });
     this.cache = new FifoLruCache(lruCapacity ?? DEFAULT_LRU_CAPACITY);
 
     if (workerPath) {

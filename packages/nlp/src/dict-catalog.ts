@@ -76,7 +76,7 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'ipadic',
     label: 'IPADIC',
-    description: '默认日语词典，切分粒度较细，兼容现有索引。',
+    description: '日常歌词的默认选择。经典 MeCab 词表最省空间，常用词够用，新词和专名覆盖较少。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 10519912,
@@ -86,7 +86,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'ipadic-neologd',
     label: 'IPADIC NEologd',
-    description: '在 IPADIC 基础上收录大量新词与专有名词，体积较大。',
+    description:
+      '适合歌词里经常出现人名、地名和网络新词的曲库。在 IPADIC 上增加大量网络词条，是四套日语词典中下载量最大的一套。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 141644798,
@@ -96,7 +97,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'unidic',
     label: 'UniDic',
-    description: '现代日语词典，切分粒度较粗，词性分类与 IPADIC 不同。',
+    description:
+      '适合想细看词形和活用的用户。按统一的短单位规则切分，切词和词性可能与 IPADIC 不同。更丰富的词形、读音和活用字段占用更多空间。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 46359995,
@@ -106,7 +108,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'sudachidict',
     label: 'SudachiDict',
-    description: 'Sudachi 系词典，词典形归并更统一，词性分类与 IPADIC 不同。',
+    description:
+      '适合现代用语和复合词较多的歌词。词汇覆盖更广，并提供归一化词形，便于合并不同写法。较广的词表带来更大的下载量。',
     language: 'ja',
     configurable: true,
     approxSizeBytes: 131412463,
@@ -116,7 +119,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'jieba',
     label: 'Jieba',
-    description: '默认中文学习与搜索词典，支持词性、拼音与繁简对照。',
+    description:
+      '中文分词的默认选择。结巴词表有词性、词频和拼音，适合按词搜索和区分实词。下载量比 CC-CEDICT 大，个别词可能缺拼音。',
     language: 'zh',
     configurable: true,
     approxSizeBytes: 15430427,
@@ -126,7 +130,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'cc-cedict',
     label: 'CC-CEDICT',
-    description: '备选中文词典型分词，带拼音与繁简对照，不含词性标签。',
+    description:
+      '中文分词的轻量备选。采用社区汉英词表，带简繁词形和拼音。此版本缺少可用的词性标注，依赖词性的筛选能力较弱。',
     language: 'zh',
     configurable: true,
     approxSizeBytes: 7251608,
@@ -136,7 +141,8 @@ export const TOKENIZER_DICTIONARIES: readonly TokenizerDictionarySpec[] = [
   {
     id: 'ko-dic',
     label: 'ko-dic',
-    description: '标准韩语词典，支持谓词原形还原、罗马音与学习查词。',
+    description:
+      '韩语歌词的分词词典。收录活用形式和复合词结构，帮助把变形的词还原为原形，方便查词。形态信息占用空间，少见活用仍可能无法还原。',
     language: 'ko',
     configurable: false,
     approxSizeBytes: 19875494,
@@ -216,6 +222,8 @@ export function dictionaryDownloadUrl(id: string, version: string): string {
 
 /** 设置文件里「分词词典选择」的形状（`data/settings.json` 的子集）。 */
 export interface TokenizerDictionarySettings {
+  /** 用户已删除的随包词典 id。随包文件保持只读，停用状态写入可写设置。 */
+  deletedBundledIds?: string[];
   /** **期望**值：用户选择的日语词典。重建索引时以它为准。 */
   ja?: string;
   /**

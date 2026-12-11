@@ -30,6 +30,10 @@ export interface TokenizerDictionaryItem {
   available: boolean;
   /** 本机是否已安装且经验证（目录完整 + pin 命中）。设置页的下载/重下按钮用它。 */
   installed: boolean;
+  /** 该词典是否由安装包 / 便携包 / 首次启动预览以只读资产提供。 */
+  bundled?: boolean;
+  /** 随包词典已被用户停用；文件仍在安装资源中，可通过恢复重新启用。 */
+  deleted?: boolean;
   /**
    * 目录完整、引擎可加载（不要求 pin 精确匹配）。「当前能不能分词」用它。
    *
@@ -103,5 +107,15 @@ export interface TokenizerDictionaryRemoveRequest {
 /** `POST /api/tokenizer-dictionaries/remove` 的响应。 */
 export interface TokenizerDictionaryRemoveResponse {
   removed: true;
+  id: string;
+}
+
+/** `POST /api/tokenizer-dictionaries/restore` 的请求与响应。 */
+export interface TokenizerDictionaryRestoreRequest {
+  id: string;
+}
+
+export interface TokenizerDictionaryRestoreResponse {
+  restored: true;
   id: string;
 }

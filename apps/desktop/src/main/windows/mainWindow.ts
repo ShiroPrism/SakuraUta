@@ -2,8 +2,9 @@ import { app, BrowserWindow, ipcMain, Menu, nativeTheme, shell } from 'electron'
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import type { UiLocale } from '@shared/types/locale.js';
+import { normalizeOsLocaleToUiLocale, type UiLocale } from '@shared/types/locale.js';
 import { mainMessages } from '../i18n.js';
+import { appendInitialRouteHash } from './initialRoute.js';
 import { attachMainWindowRecovery } from './windowRecovery.js';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -35,10 +36,19 @@ export function safeSendToWindow(win: BrowserWindow | null | undefined, channel:
 export interface CreateMainWindowOptions {
   getLocale?: () => UiLocale;
   isQuitting?: () => boolean;
+  initialRoute?: string;
 }
 
 export function getRendererEntryUrl(): string {
   return pathToFileURL(path.join(moduleDir, '..', 'renderer', 'index.html')).toString();
+}
+
+export function getSystemUiLocale(): UiLocale {
+  try {
+    return normalizeOsLocaleToUiLocale(app.getLocale());
+  } catch {
+    return normalizeOsLocaleToUiLocale(undefined);
+  }
 }
 
 /**
@@ -72,9 +82,8 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
     frame: false,
     titleBarStyle: 'hidden',
     ...(initialIconPath ? { icon: initialIconPath } : {}),
-    // 首帧底色：与 `useAppearance` 的默认 `themeMode = 'dark'` 一致，保证「启动 → 主题同步」
-    // 之间那一小段不闪白（渲染层挂载后会按实际主题覆写，见 `window-set-background-color`）。
-    backgroundColor: '#111113',
+    // 首帧底色：与 `useAppearance` 的默认亮色主题一致，避免启动时先闪暗色。
+    backgroundColor: '#fafafa',
     webPreferences: {
       preload: path.join(moduleDir, '..', 'preload', 'preload.cjs'),
       nodeIntegration: false,
@@ -83,7 +92,8 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
   });
   mainWindow = win;
 
-  const startUrl = devRendererUrl ?? getRendererEntryUrl();
+  const entryUrl = devRendererUrl ?? getRendererEntryUrl();
+  const startUrl = appendInitialRouteHash(entryUrl, options.initialRoute);
 
   win.loadURL(startUrl);
 
@@ -98,8 +108,11 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
 
   applyWebDefaultsPolicy(win, startUrl);
   attachMainWindowRecovery(win, {
-    getStartUrl: () => startUrl,
-    getLocale: options.getLocale ?? (() => 'zh-CN'),
+    // Recovery is a reload of the normal renderer entry, not a replay of the
+    // first-launch decision. Hash restoration then reopens the user's latest
+    // route instead of pinning the process to Settings.
+    getStartUrl: () => entryUrl,
+    getLocale: options.getLocale ?? getSystemUiLocale,
     getUserDataPath: () => app.getPath('userData'),
     isQuitting: options.isQuitting ?? (() => false)
   });
@@ -213,7 +226,7 @@ function toggleWindowFullscreen(target: BrowserWindow): boolean {
   return next;
 }
 
-export function createMenu(locale: UiLocale = 'zh-CN'): void {
+export function createMenu(locale: UiLocale = getSystemUiLocale()): void {
   // Use a minimal hidden menu on macOS to keep Cmd+Q and edit roles working.
   // On Windows/Linux the menu bar is hidden entirely.
   if (process.platform === 'darwin') {
@@ -309,7 +322,7 @@ export function registerWindowControlHandlers(): void {
    *   到达 `setBackgroundColor`（Electron 对非法颜色串会抛）。
    * - 返回 `win.getBackgroundColor()`（**主进程回读的实际生效值**），而**不是**入参值：
    *   探针据此比对「渲染层认为的底色」与「主进程真值」两侧一致，无需另开读接口。
-   * - 底色初值在 `createMainWindow` 里给（`#111113`，与默认暗色主题一致）；本 handler 只做后续同步。
+   * - 底色初值在 `createMainWindow` 里给（`#fafafa`，与默认亮色主题一致）；本 handler 只做后续同步。
    */
   ipcMain.handle('window-set-background-color', (_event, color: unknown) => {
     const target = BrowserWindow.getFocusedWindow() ?? mainWindow;

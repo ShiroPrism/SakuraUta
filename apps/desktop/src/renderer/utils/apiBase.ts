@@ -9,4 +9,8 @@
  * `utils/mediaUrl.ts` / `utils/coverUrl.ts`）**共用这一份**。此前基址有两份互相矛盾的
  * 真相（apiClient 用 `127.0.0.1`、其余全用 `localhost`），改端口或改绑定地址时必然漏改。
  */
-export const API_BASE = 'http://127.0.0.1:3001';
+declare const __OKASHI_PREVIEW_API_PORT__: number | null;
+
+const previewPort = typeof __OKASHI_PREVIEW_API_PORT__ === 'undefined' ? null : __OKASHI_PREVIEW_API_PORT__;
+
+export const API_BASE = `http://127.0.0.1:${previewPort ?? 3001}`;

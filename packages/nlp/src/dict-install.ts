@@ -29,6 +29,13 @@ import {
   dictionaryDownloadUrl,
   findTokenizerDictionary
 } from './dict-catalog.js';
+import {
+  REQUIRED_DICTIONARY_FILES,
+  isPathInsideDirectory,
+  isDictionaryDirectoryUsable,
+  resolveBundledDictDir,
+  resolveDictionaryDirectory
+} from './dict-paths.js';
 import type { LanguageCode } from './language.js';
 
 /**
@@ -36,8 +43,7 @@ import type { LanguageCode } from './language.js';
  * lindera v7.0.0 起词典二进制格式升级为 v3（metadata.json `format_version >= 3`），
  * 不兼容旧版 v2/v6 资产（ADR-0082）。
  */
-const REQUIRED_DICT_FILES = ['metadata.json', 'dict.trie', 'dict.valsidx', 'dict.words', 'matrix.mtx'] as const;
-const MIN_DICT_FORMAT_VERSION = 3;
+const REQUIRED_DICT_FILES = REQUIRED_DICTIONARY_FILES;
 
 /** pin 标记文件名，与历史脚本保持一致（内容是 `<version>:<sha256>`）。 */
 const PIN_FILE_NAME = '.okashi-dict-pin';
@@ -97,18 +103,8 @@ function pinContent(version: string, sha256: string | null): string {
   return `${version}:${sha256 ?? 'unpinned'}`;
 }
 
-function hasSupportedFormatVersion(dir: string): boolean {
-  try {
-    const raw = readFileSync(path.join(dir, 'metadata.json'), 'utf8');
-    const parsed = JSON.parse(raw) as { format_version?: unknown };
-    return typeof parsed.format_version === 'number' && parsed.format_version >= MIN_DICT_FORMAT_VERSION;
-  } catch {
-    return false;
-  }
-}
-
 function directoryLooksComplete(dir: string): boolean {
-  return REQUIRED_DICT_FILES.every((file) => existsSync(path.join(dir, file))) && hasSupportedFormatVersion(dir);
+  return isDictionaryDirectoryUsable(dir);
 }
 
 /** 读取已有的 pin 文件内容（无则 undefined）。 */
@@ -162,11 +158,14 @@ export async function inspectDictionary(options: {
 export function inspectInstalledLanguages(options: {
   /** 词典根目录（`data/dicts`）。 */
   dictDir: string;
+  /** 随包只读词典根；缺省读取 `OKASHI_BUNDLED_DICT_DIR`。 */
+  bundledDictDir?: string | null;
   /** 当前日语词典选择（决定 `lindera-<jaDictKind>`，与查询/索引侧同源）。 */
   jaDictKind: string;
   /** 当前中文词典选择（决定 `lindera-<zhDictKind>`，与查询/索引侧同源）。 */
   zhDictKind: string;
 }): ReadonlySet<LanguageCode> {
+  const bundledDictDir = options.bundledDictDir ?? resolveBundledDictDir();
   const probes: readonly (readonly [Exclude<LanguageCode, 'en'>, string])[] = [
     ['ja', options.jaDictKind],
     ['ko', 'ko-dic'],
@@ -174,7 +173,7 @@ export function inspectInstalledLanguages(options: {
   ];
   const available = new Set<LanguageCode>(['en']);
   for (const [language, dictId] of probes) {
-    if (directoryLooksComplete(path.join(options.dictDir, dictionaryDirName(dictId)))) {
+    if (resolveDictionaryDirectory({ dictDir: options.dictDir, bundledDictDir, id: dictId })) {
       available.add(language);
     }
   }
@@ -254,7 +253,12 @@ async function downloadToFile(
  */
 function extractZip(zipPath: string, outDir: string): void {
   if (process.platform === 'win32') {
-    const command = `Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' -DestinationPath '${outDir.replaceAll("'", "''")}' -Force`;
+    // A parent PowerShell 7 can leave its modules on PSModulePath. Load the
+    // archive module that ships with the Windows PowerShell process we start.
+    const command = [
+      "Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Archive') -ErrorAction Stop",
+      `Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' -DestinationPath '${outDir.replaceAll("'", "''")}' -Force -ErrorAction Stop`
+    ].join('; ');
     execFileSync('powershell', ['-NoProfile', '-Command', command], { stdio: 'pipe' });
     return;
   }
@@ -275,6 +279,10 @@ function extractZip(zipPath: string, outDir: string): void {
  */
 export async function installDictionary(options: InstallDictionaryOptions): Promise<InstallDictionaryResult> {
   const { id, version, dictDir, cacheDir } = options;
+  const bundledDictDir = resolveBundledDictDir();
+  if (bundledDictDir && isPathInsideDirectory(dictDir, bundledDictDir)) {
+    throw new Error(`分词词典只能安装到可写工作区，不能写入随包只读目录：${dictDir}`);
+  }
   const spec = findTokenizerDictionary(id);
   if (!spec) {
     throw new Error(`未知的分词词典 id：${id}`);

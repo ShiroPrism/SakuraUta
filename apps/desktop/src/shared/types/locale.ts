@@ -9,7 +9,7 @@ export function isUiLocale(value: unknown): value is UiLocale {
 export function normalizeOsLocaleToUiLocale(osLocale: string | null | undefined): UiLocale {
   const trimmed = typeof osLocale === 'string' ? osLocale.trim() : '';
   if (!trimmed) {
-    return 'zh-CN';
+    return 'en';
   }
 
   const parts = trimmed.toLowerCase().replaceAll('_', '-').split('-');

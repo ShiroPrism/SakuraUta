@@ -2,6 +2,7 @@ import { app, BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'ele
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { FIRST_LAUNCH_PREVIEW_API_PORT, FIRST_LAUNCH_PREVIEW_RENDERER_PORT } from '@shared/firstLaunchPreview.js';
 import { onLibraryUpdated } from './services/libraryEvents.js';
 import * as workspaceConfig from './services/workspaceConfig.js';
 import * as searchRuntime from './services/searchRuntime.js';
@@ -12,11 +13,15 @@ import {
   createMainWindow,
   createMenu,
   getMainWindow,
+  getSystemUiLocale,
   registerWindowControlHandlers,
   safeSendToWindow
 } from './windows/mainWindow.js';
 import { attachAppRecoveryHooks, recoverMainWindowIfNeeded } from './windows/windowRecovery.js';
 import { mainMessages } from './i18n.js';
+
+const FIRST_LAUNCH_PREVIEW_ORIGINS = new Set([`http://127.0.0.1:${FIRST_LAUNCH_PREVIEW_RENDERER_PORT}`]);
+const firstLaunchPreviewMode = workspaceConfig.shouldForceFirstLaunchPreview(process.env, app.isPackaged);
 
 // 兜底捕获第三方流媒体/网络层逃逸出的异步错误，避免在 Windows 下触发原生 Electron Error 模态弹窗。
 process.on('uncaughtException', (error) => {
@@ -97,9 +102,15 @@ if (app.isPackaged) {
   if (!process.env['OKASHI_ASSETS_DIR']) {
     process.env['OKASHI_ASSETS_DIR'] = path.join(process.resourcesPath, 'assets');
   }
+  if (!process.env['OKASHI_BUNDLED_DICT_DIR']) {
+    process.env['OKASHI_BUNDLED_DICT_DIR'] = path.join(process.resourcesPath, 'dicts');
+  }
 }
 
 async function bootstrapBackend(): Promise<void> {
+  // 必须早于任何启动期设置写入：否则自动写入 locale 会把全新工作区伪装成
+  // “已有 settings.json”的升级用户，途中关闭后也无法继续首次启动设置路由。
+  await workspaceConfig.initializeFirstLaunchState();
   await workspaceConfig.ensurePackagedWorkspace();
   await searchRuntime.initializeServices();
   const initialPaths = await workspaceConfig.getWorkspacePaths();
@@ -118,7 +129,15 @@ async function bootstrapBackend(): Promise<void> {
     console.error(watcherError);
   }
 
-  await startInProcessApiServer();
+  await startInProcessApiServer(
+    firstLaunchPreviewMode
+      ? {
+          port: FIRST_LAUNCH_PREVIEW_API_PORT,
+          allowedOrigins: FIRST_LAUNCH_PREVIEW_ORIGINS,
+          failOnPortInUse: true
+        }
+      : undefined
+  );
   libraryIndexer.scheduleStartupLibraryIndex();
 
   // 启动收敛（ADR-0042 决策 7 的 2026-10-05 修订注记）：补做上次会话被中断的收尾工作
@@ -214,16 +233,35 @@ if (!ownsSingleInstanceLock) {
 /** 只有拿到单实例锁的一方才注册任何 app / ipcMain 钩子（上面那段注释里的空集要求）。 */
 function registerMainProcess(): void {
   app.on('ready', async () => {
-    let initialLocale: Parameters<typeof createMenu>[0] = 'zh-CN';
+    let initialLocale: Parameters<typeof createMenu>[0] = getSystemUiLocale();
+    let initialRoute: string | undefined;
     try {
       await bootstrapBackend();
       initialLocale = await workspaceConfig.initOrReadUiLocale();
+      if (await workspaceConfig.shouldOpenSettingsOnFirstLaunch()) {
+        initialRoute = '/settings';
+      }
     } catch (error) {
       console.error('Backend bootstrap failed:', error);
+      if (firstLaunchPreviewMode) {
+        console.error('首次启动预览后端未就绪，拒绝创建可能连到错误后端的窗口。');
+        libraryIndexer.stopLibraryWatchers();
+        disposeYoutubeSandbox();
+        await withTimeout(
+          Promise.allSettled([
+            libraryIndexer.cancelIndexTasks(),
+            searchRuntime.getAnalyzer()?.terminate() ?? Promise.resolve()
+          ]).then(() => undefined),
+          SHUTDOWN_GATE_BUDGET_MS
+        );
+        app.exit(1);
+        return;
+      }
     }
     const windowOptions = {
       getLocale: () => workspaceConfig.getCachedUiLocale(),
-      isQuitting: () => shutdownGateDone
+      isQuitting: () => shutdownGateDone,
+      ...(initialRoute ? { initialRoute } : {})
     };
     attachAppRecoveryHooks({
       getMainWindow,
@@ -231,6 +269,12 @@ function registerMainProcess(): void {
       isQuitting: () => shutdownGateDone
     });
     createMainWindow(windowOptions);
+    if (initialRoute) {
+      // The marker is idempotent bookkeeping for the next launch. Opening the
+      // settings window must not wait for it, and write failures are logged by
+      // completeFirstLaunch without rolling back this first-launch route.
+      void workspaceConfig.completeFirstLaunch();
+    }
     createMenu(initialLocale);
     registerWindowControlHandlers();
 

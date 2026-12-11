@@ -322,6 +322,7 @@ async function run(): Promise<void> {
       const dictPaths = resolveDictPaths();
       const analyzer = new WorkerAnalyzer({
         dictDir: dictPaths.dictDir,
+        bundledDictDir: dictPaths.bundledDictDir,
         userDictDir: dictPaths.userDictDir,
         jaDictKind: request.jaDictKind,
         zhDictKind: request.zhDictKind

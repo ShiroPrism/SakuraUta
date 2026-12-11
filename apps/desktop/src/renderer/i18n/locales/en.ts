@@ -300,7 +300,8 @@ const en: MessageSchema = {
       indexingBusy: 'Indexing in progress; dictionary actions will unlock when finished.',
       jaGroupTitle: 'Japanese Tokenizer Dictionaries',
       zhGroupTitle: 'Chinese Tokenizer Dictionaries',
-      zhGroupNote: 'Uses Jieba by default (with POS tags & pinyin); CC-CEDICT omits POS tags and pinyin.',
+      zhGroupNote:
+        'Uses Jieba by default (with POS and related fields). CC-CEDICT has no usable POS tags, but does include pinyin and simplified/traditional forms.',
       zhGroupAttribution: 'Chinese dictionary data: Jieba (MIT); CC-CEDICT (CC BY-SA 4.0).',
       koGroupTitle: 'Korean Tokenizer Dictionary',
       minBindingVersion: 'Requires tokenizer engine >= {min} (current {current})',
@@ -329,11 +330,17 @@ const en: MessageSchema = {
       badgePendingRebuild: 'Selected · Rebuild Pending',
       badgeSelectedMissing: 'Selected · Not Installed',
       badgeInstalled: 'Downloaded',
+      badgeBundledReadOnly: 'Bundled',
+      badgeDeleted: 'Deleted',
+      restoreButton: 'Restore',
+      sizeGuidance:
+        'Sizes are compressed download sizes. Vocabulary coverage, per-entry attributes and connection tables also affect size, so a larger download is not inherently more suitable.',
       progressWithTotal: '{percent} · {received} / {total}',
       progressReceivedOnly: 'Downloaded {received}',
       progressConnecting: 'Connecting…',
-      removeDialogTitle: 'Delete Local Dictionary',
-      removeDialogDesc: 'Removes local dictionary files only; library tracks and existing index data stay intact.',
+      removeDialogTitle: 'Delete Dictionary',
+      removeDialogDesc:
+        'Writable dictionaries remove their workspace files. Bundled dictionaries are disabled and can be restored here. Library tracks, index data, and existing tokens stay intact.',
       removeConfirmBefore: 'Delete ',
       removeConfirmName: '"{label}"',
       removeConfirmAfter: '?',
@@ -343,7 +350,7 @@ const en: MessageSchema = {
       removeEffectiveBodyZh: 'Chinese tokenization and pinyin will pause until re-downloaded.',
       removeEffectiveBodyKo: 'Korean tokenization and romanization will pause until re-downloaded.',
       removeEffectiveBodyJa: 'Japanese tokenization, furigana, and romaji will pause until re-downloaded.',
-      removeIdleBody: 'You can re-download it anytime.',
+      removeIdleBody: 'You can re-download or restore it anytime.',
       removingButton: 'Deleting…',
       removeConfirmButton: 'Delete Dictionary',
       loadFailed: 'Failed to load tokenizer dictionaries: {detail}',
@@ -352,13 +359,16 @@ const en: MessageSchema = {
       selectNoticeRebuild: 'Switched; rebuild index to take effect.',
       selectNoticeReady: 'Switched; already active in current index.',
       selectFailed: 'Failed to switch dictionary',
-      removeNoticeDone: 'Local dictionary deleted.',
+      removeNoticeDone: 'Dictionary deleted.',
       removeFailed: 'Delete failed',
+      restoreNoticeDone: 'Bundled dictionary restored.',
+      restoreFailed: 'Restore failed',
       rebuildFinishedNotice: 'Rebuild finished; new dictionary is now active.',
       loadRequest: 'Load tokenizer dictionaries',
       downloadRequest: 'Download tokenizer dictionary',
       selectRequest: 'Switch tokenizer dictionary',
-      removeRequest: 'Delete tokenizer dictionary'
+      removeRequest: 'Delete tokenizer dictionary',
+      restoreRequest: 'Restore bundled tokenizer dictionary'
     }
   },
   tts: {
@@ -1106,7 +1116,7 @@ const en: MessageSchema = {
     unselectedMedia: 'None selected',
     summaryMetrics: '{songs} media · {count} occurrences · {words} words',
     ccCedictPosHint:
-      'The active Chinese dictionary is CC-CEDICT (no POS tags or pinyin), so POS filtering may return empty results. Switch to Jieba and rebuild the index in "Settings → Dictionaries".',
+      'The active Chinese dictionary is CC-CEDICT, which has no usable POS tags, so POS filtering may return empty results. It still provides pinyin and simplified/traditional forms. Switch to Jieba and rebuild the index in "Settings → Dictionaries".',
     rebuilding: 'Rebuilding library index; word statistics will update automatically once complete',
     tableAria: 'Word frequency statistics aggregated by base form',
     tableCaption: 'Word statistics including {reading}{romaji}POS, media count, frequency, and share.',
@@ -1681,13 +1691,20 @@ const en: MessageSchema = {
   },
   backend: {
     dictCatalog: {
-      ipadic: 'Default Japanese dictionary with fine-grained morphemes, compatible with existing indexes',
-      'ipadic-neologd': 'Expanded IPADIC with modern terms and proper nouns; largest download size',
-      unidic: 'Modern Japanese dictionary with coarser segmentation and UniDic POS taxonomy',
-      sudachidict: 'Sudachi dictionary with unified normalized base forms',
-      jieba: 'Default Chinese study & search dictionary with POS tags, pinyin, and Simplified/Traditional mapping',
-      'cc-cedict': 'Alternative lexicon-based Chinese dictionary with pinyin and Simplified/Traditional forms (no POS)',
-      'ko-dic': 'Standard Korean dictionary supporting predicate lemmatization and romanization'
+      ipadic:
+        'The default for everyday Japanese lyrics. The classic MeCab lexicon is compact and covers common words, with narrower coverage of recent terms and proper names.',
+      'ipadic-neologd':
+        'Useful for lyrics with names, places, and internet vocabulary. It adds many web-derived entries to IPADIC, making it the largest Japanese download.',
+      unidic:
+        'Useful for studying word forms and inflections. Its consistent short-unit rules can split or tag words differently from IPADIC. Extra word-form, reading, and inflection fields take more space.',
+      sudachidict:
+        'Useful for modern expressions and compounds. A broader lexicon takes more space, and normalized forms help group variant spellings.',
+      jieba:
+        'The default for Chinese lyrics. Jieba includes part of speech, frequency, and pinyin, which help with word search and filtering. It is a larger download than CC-CEDICT. Some entries lack pinyin.',
+      'cc-cedict':
+        'A smaller Chinese option based on a community Chinese–English lexicon with simplified and traditional forms and pinyin. This build lacks usable part-of-speech tags, so filters that rely on them are limited.',
+      'ko-dic':
+        'For Korean lyrics. It stores inflected forms and compound structure, which help recover dictionary forms for lookup. These details take space, and some uncommon inflections still resist normalization.'
     },
     rebuildPhase: {
       preparing: 'Preparing index rebuild…',

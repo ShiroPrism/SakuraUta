@@ -1008,3 +1008,28 @@ Implemented portable Windows data layout and empty library roots (ADR-0085), mul
 ### Status
 
 [OK] **Completed**
+
+
+## Session 104: 首次启动直达设置与随包 IPADIC
+<!-- trellis-session: v=2 fp=d336fde4817ed14c -->
+
+**Date**: 2026-12-11
+**Task**: 首次启动直达设置与随包 IPADIC
+**Branch**: `main`
+
+### Summary
+
+全新工作区直达设置媒体库，按系统语言初始化并默认亮色。随包提供最小日语词典 IPADIC，词典管理和媒体目录统一在设置页。清理独立首屏遗留，完成桌面与打包态验证。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `9968f23` | feat(desktop): 首次启动直达设置并随包提供只读 IPADIC (ADR-0089) |
+| `17e9cd8` | fix(desktop): 增量索引结束后接续后台富化链 |
+| `72bccec` | test(desktop): 串行化桌面测试并覆盖系统语言与首启路由 |
+| `f42af08` | docs(project): 更新系统语言、首启路由与词典契约 |
+
+### Status
+
+[OK] **Completed**

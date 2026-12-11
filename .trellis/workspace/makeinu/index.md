@@ -8,8 +8,8 @@
 
 <!-- @@@auto:current-status -->
 - **Active File**: `journal-2.md`
-- **Total Sessions**: 103
-- **Last Active**: 2026-12-07
+- **Total Sessions**: 104
+- **Last Active**: 2026-12-11
 <!-- @@@/auto:current-status -->
 
 ---
@@ -19,7 +19,7 @@
 <!-- @@@auto:active-documents -->
 | File | Lines | Status |
 |------|-------|--------|
-| `journal-2.md` | ~1010 | Active |
+| `journal-2.md` | ~1035 | Active |
 | `journal-1.md` | ~1991 | Archived |
 <!-- @@@/auto:active-documents -->
 
@@ -30,6 +30,7 @@
 <!-- @@@auto:session-history -->
 | # | Date | Title | Commits | Branch |
 |---|------|-------|---------|--------|
+| 104 | 2026-12-11 | 首次启动直达设置与随包 IPADIC | `9968f23`, `17e9cd8`, `72bccec`, `f42af08` | `main` |
 | 103 | 2026-12-07 | 0.95.0 Portable workspace, multi-root audio, VTT subtitles & library UX | `ead694b` | `main` |
 | 102 | 2026-12-07 | 修复桌面端休眠/锁屏唤醒白屏与崩溃自愈 | `1e3f5dd` | `main` |
 | 101 | 2026-12-06 | 完成繁體中文介面與內容轉換 0.94.0 | `843d101` | `codex/traditional-chinese-support` |

@@ -211,3 +211,30 @@ test('installDictionary：进度回调会报告 checking，并在跳过时以 do
     ws.dispose();
   }
 });
+
+test('installDictionary：优先通过自定义 fetchImpl 下载并校验 HTTP 状态', async () => {
+  const ws = makeTempWorkspace();
+  const requestedUrls: string[] = [];
+  const stubFetch: typeof fetch = async (input) => {
+    requestedUrls.push(String(input));
+    return new Response('not found', { status: 404, statusText: 'Not Found' });
+  };
+  try {
+    await assert.rejects(
+      () =>
+        installDictionary({
+          id: 'ipadic',
+          version: IPADIC_VERSION,
+          dictDir: ws.dictDir,
+          cacheDir: ws.cacheDir,
+          fetchImpl: stubFetch
+        }),
+      /HTTP 404/
+    );
+    assert.equal(requestedUrls.length, 1);
+    assert.match(requestedUrls[0], /lindera-ipadic-.*\.zip$/);
+    assert.deepEqual(readdirSync(ws.cacheDir), []);
+  } finally {
+    ws.dispose();
+  }
+});

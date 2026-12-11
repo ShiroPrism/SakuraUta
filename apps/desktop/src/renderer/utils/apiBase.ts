@@ -13,4 +13,18 @@ declare const __OKASHI_PREVIEW_API_PORT__: number | null;
 
 const previewPort = typeof __OKASHI_PREVIEW_API_PORT__ === 'undefined' ? null : __OKASHI_PREVIEW_API_PORT__;
 
-export const API_BASE = `http://127.0.0.1:${previewPort ?? 3001}`;
+/** 从窗口查询串解析主进程注入的动态 API 端口；无效或缺失时回退预览端口或 3001。 */
+export function resolveApiPort(search: string, fallbackPreviewPort: number | null = null): number {
+  const raw = new URLSearchParams(search).get('apiPort')?.trim();
+  if (raw && /^\d+$/.test(raw)) {
+    const parsed = Number.parseInt(raw, 10);
+    if (Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535) {
+      return parsed;
+    }
+  }
+  return fallbackPreviewPort ?? 3001;
+}
+
+const runtimeSearch = typeof window !== 'undefined' ? (window.location?.search ?? '') : '';
+
+export const API_BASE = `http://127.0.0.1:${resolveApiPort(runtimeSearch, previewPort)}`;

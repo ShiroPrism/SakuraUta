@@ -18,17 +18,46 @@ import {
   safeSendToWindow
 } from './windows/mainWindow.js';
 import { attachAppRecoveryHooks, recoverMainWindowIfNeeded } from './windows/windowRecovery.js';
+import { appendDiagnosticLog, getDiagnosticLogPath } from './windows/windowRecoveryPolicy.js';
 import { mainMessages } from './i18n.js';
 
 const FIRST_LAUNCH_PREVIEW_ORIGINS = new Set([`http://127.0.0.1:${FIRST_LAUNCH_PREVIEW_RENDERER_PORT}`]);
 const firstLaunchPreviewMode = workspaceConfig.shouldForceFirstLaunchPreview(process.env, app.isPackaged);
 
+function formatDiagnosticError(error: unknown): { message: string; stack?: string } {
+  if (error instanceof Error) {
+    return { message: error.message, ...(error.stack ? { stack: error.stack } : {}) };
+  }
+  return { message: String(error) };
+}
+
+function logMainDiagnostic(event: string, error: unknown): string {
+  try {
+    const userDataDir = app.getPath('userData');
+    appendDiagnosticLog(userDataDir, event, formatDiagnosticError(error));
+    return getDiagnosticLogPath(userDataDir);
+  } catch {
+    return '';
+  }
+}
+
+function parseConfiguredApiPort(raw: string | undefined): number | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed || !/^\d+$/.test(trimmed)) {
+    return undefined;
+  }
+  const parsed = Number.parseInt(trimmed, 10);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 65535 ? parsed : undefined;
+}
+
 // 兜底捕获第三方流媒体/网络层逃逸出的异步错误，避免在 Windows 下触发原生 Electron Error 模态弹窗。
 process.on('uncaughtException', (error) => {
   console.error('[main] uncaughtException:', error);
+  logMainDiagnostic('uncaught-exception', error);
 });
 process.on('unhandledRejection', (reason) => {
   console.error('[main] unhandledRejection:', reason);
+  logMainDiagnostic('unhandled-rejection', reason);
 });
 
 function ensureWritableWinPackagedDirs(installDir: string): void {
@@ -41,10 +70,8 @@ function ensureWritableWinPackagedDirs(installDir: string): void {
       unlinkSync(probe);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      dialog.showErrorBox(
-        'SakuraUta 无法写入安装目录',
-        `SakuraUta 将全部配置、词典、索引与缓存保存在安装目录内（不写入系统 C 盘用户目录）。\n\n当前目录不可写：\n${dir}\n\n请将软件安装或解压到有写入权限的目录（例如 D:\\SakuraUta）后再启动。\n\n错误详情：${detail}`
-      );
+      const dialogs = mainMessages(getSystemUiLocale()).dialogs;
+      dialog.showErrorBox(dialogs.unwritableInstallDirTitle, dialogs.unwritableInstallDirBody(dir, detail));
       app.exit(1);
     }
   }
@@ -107,7 +134,7 @@ if (app.isPackaged) {
   }
 }
 
-async function bootstrapBackend(): Promise<void> {
+async function bootstrapBackend(): Promise<number> {
   // 必须早于任何启动期设置写入：否则自动写入 locale 会把全新工作区伪装成
   // “已有 settings.json”的升级用户，途中关闭后也无法继续首次启动设置路由。
   await workspaceConfig.initializeFirstLaunchState();
@@ -129,20 +156,29 @@ async function bootstrapBackend(): Promise<void> {
     console.error(watcherError);
   }
 
-  await startInProcessApiServer(
+  const configuredApiPort = parseConfiguredApiPort(process.env['OKASHI_API_PORT']);
+  const apiPort = await startInProcessApiServer(
     firstLaunchPreviewMode
       ? {
           port: FIRST_LAUNCH_PREVIEW_API_PORT,
           allowedOrigins: FIRST_LAUNCH_PREVIEW_ORIGINS,
           failOnPortInUse: true
         }
-      : undefined
+      : configuredApiPort !== undefined
+        ? {
+            port: configuredApiPort,
+            failOnPortInUse: true
+          }
+        : app.isPackaged
+          ? { port: 0 }
+          : { port: 3001, fallbackToEphemeral: true }
   );
   libraryIndexer.scheduleStartupLibraryIndex();
 
   // 启动收敛（ADR-0042 决策 7 的 2026-10-05 修订注记）：补做上次会话被中断的收尾工作
   // （缺投影重投影 + enrich 补真 token；不跑 backfill）。fire-and-forget，无缺时空转。
   libraryIndexer.scheduleStartupConvergence();
+  return apiPort;
 }
 
 async function pickPath(dialogOptions: OpenDialogOptions): Promise<string | null> {
@@ -232,19 +268,28 @@ if (!ownsSingleInstanceLock) {
 
 /** 只有拿到单实例锁的一方才注册任何 app / ipcMain 钩子（上面那段注释里的空集要求）。 */
 function registerMainProcess(): void {
+  let activeApiPort: number | undefined;
+
   app.on('ready', async () => {
     let initialLocale: Parameters<typeof createMenu>[0] = getSystemUiLocale();
     let initialRoute: string | undefined;
     try {
-      await bootstrapBackend();
+      activeApiPort = await bootstrapBackend();
       initialLocale = await workspaceConfig.initOrReadUiLocale();
       if (await workspaceConfig.shouldOpenSettingsOnFirstLaunch()) {
         initialRoute = '/settings';
       }
     } catch (error) {
       console.error('Backend bootstrap failed:', error);
-      if (firstLaunchPreviewMode) {
-        console.error('首次启动预览后端未就绪，拒绝创建可能连到错误后端的窗口。');
+      const logPath = logMainDiagnostic('backend-bootstrap-failed', error);
+      if (firstLaunchPreviewMode || app.isPackaged) {
+        if (app.isPackaged && !firstLaunchPreviewMode) {
+          const dialogs = mainMessages(getSystemUiLocale()).dialogs;
+          const detail = error instanceof Error ? error.message : String(error);
+          dialog.showErrorBox(dialogs.backendBootstrapFailedTitle, dialogs.backendBootstrapFailedBody(detail, logPath));
+        } else {
+          console.error('首次启动预览后端未就绪，拒绝创建可能连到错误后端的窗口。');
+        }
         libraryIndexer.stopLibraryWatchers();
         disposeYoutubeSandbox();
         await withTimeout(
@@ -261,7 +306,8 @@ function registerMainProcess(): void {
     const windowOptions = {
       getLocale: () => workspaceConfig.getCachedUiLocale(),
       isQuitting: () => shutdownGateDone,
-      ...(initialRoute ? { initialRoute } : {})
+      ...(initialRoute ? { initialRoute } : {}),
+      ...(activeApiPort ? { apiPort: activeApiPort } : {})
     };
     attachAppRecoveryHooks({
       getMainWindow,
@@ -328,7 +374,8 @@ function registerMainProcess(): void {
     if (getMainWindow() === null) {
       createMainWindow({
         getLocale: () => workspaceConfig.getCachedUiLocale(),
-        isQuitting: () => shutdownGateDone
+        isQuitting: () => shutdownGateDone,
+        ...(activeApiPort ? { apiPort: activeApiPort } : {})
       });
     }
   });

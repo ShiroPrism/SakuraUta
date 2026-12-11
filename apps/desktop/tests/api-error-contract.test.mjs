@@ -14,7 +14,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ApiError, apiErrorMessage, apiGet } from '../src/renderer/utils/apiClient.ts';
-import { API_BASE } from '../src/renderer/utils/apiBase.ts';
+import { API_BASE, resolveApiPort } from '../src/renderer/utils/apiBase.ts';
 import { getSongAudioUrl, isSameAudioUrl } from '../src/renderer/utils/audioUrl.ts';
 import { getSongVideoUrl } from '../src/renderer/utils/mediaUrl.ts';
 import { getSongCoverUrl } from '../src/renderer/utils/coverUrl.ts';
@@ -65,6 +65,16 @@ test('apiErrorMessage：非 ApiError 的 Error 用它自己的 message（等价�
 test('apiErrorMessage：非 Error 的抛出回落默认文案', () => {
   assert.equal(apiErrorMessage('boom', '更新路径失败'), '更新路径失败');
   assert.equal(apiErrorMessage(undefined, '保存 TTS 设置失败'), '保存 TTS 设置失败');
+});
+
+test('resolveApiPort：优先使用有效 apiPort 查询参数，否则回退预览端口或 3001', () => {
+  assert.equal(resolveApiPort('?apiPort=54321', null), 54321);
+  assert.equal(resolveApiPort('?foo=bar&apiPort=49152', 3002), 49152);
+  assert.equal(resolveApiPort('', 3002), 3002);
+  assert.equal(resolveApiPort('', null), 3001);
+  assert.equal(resolveApiPort('?apiPort=0', null), 3001);
+  assert.equal(resolveApiPort('?apiPort=70000', null), 3001);
+  assert.equal(resolveApiPort('?apiPort=abc', 3002), 3002);
 });
 
 test('基址只有一份真相，业务 JSON 与三个媒体 URL 构造器共用它', () => {

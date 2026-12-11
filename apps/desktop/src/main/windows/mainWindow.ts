@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalizeOsLocaleToUiLocale, type UiLocale } from '@shared/types/locale.js';
 import { mainMessages } from '../i18n.js';
-import { appendInitialRouteHash } from './initialRoute.js';
+import { appendApiPortQuery, appendInitialRouteHash } from './initialRoute.js';
 import { attachMainWindowRecovery } from './windowRecovery.js';
 
 const moduleDir = path.dirname(fileURLToPath(import.meta.url));
@@ -37,6 +37,7 @@ export interface CreateMainWindowOptions {
   getLocale?: () => UiLocale;
   isQuitting?: () => boolean;
   initialRoute?: string;
+  apiPort?: number;
 }
 
 export function getRendererEntryUrl(): string {
@@ -92,8 +93,8 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
   });
   mainWindow = win;
 
-  const entryUrl = devRendererUrl ?? getRendererEntryUrl();
-  const startUrl = appendInitialRouteHash(entryUrl, options.initialRoute);
+  const baseUrl = appendApiPortQuery(devRendererUrl ?? getRendererEntryUrl(), options.apiPort);
+  const startUrl = appendInitialRouteHash(baseUrl, options.initialRoute);
 
   win.loadURL(startUrl);
 
@@ -111,7 +112,7 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
     // Recovery is a reload of the normal renderer entry, not a replay of the
     // first-launch decision. Hash restoration then reopens the user's latest
     // route instead of pinning the process to Settings.
-    getStartUrl: () => entryUrl,
+    getStartUrl: () => baseUrl,
     getLocale: options.getLocale ?? getSystemUiLocale,
     getUserDataPath: () => app.getPath('userData'),
     isQuitting: options.isQuitting ?? (() => false)

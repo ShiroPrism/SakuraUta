@@ -19,9 +19,12 @@ import { createHash } from 'node:crypto';
 import { createWriteStream, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { mkdir, rename, rm, stat, statfs, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { promisify } from 'node:util';
+
+const execFileAsync = promisify(execFile);
 
 import {
   dictionaryAssetName,
@@ -83,6 +86,8 @@ export interface InstallDictionaryOptions {
   cacheDir: string;
   /** 进度回调；下载阶段会高频调用。 */
   onProgress?: (progress: InstallProgress) => void;
+  /** 可选自定义 fetch（如 Electron 桌面端注入 `net.fetch` 以继承系统代理）。 */
+  fetchImpl?: typeof fetch;
 }
 
 export interface InstallDictionaryResult {
@@ -206,11 +211,12 @@ function sha256File(filePath: string): string {
 async function downloadToFile(
   url: string,
   destPath: string,
-  onChunk: (receivedBytes: number, totalBytes: number) => void
+  onChunk: (receivedBytes: number, totalBytes: number) => void,
+  fetchImpl: typeof fetch = fetch
 ): Promise<{ sha256: string; totalBytes: number }> {
   const response = await (async (): Promise<Response> => {
     try {
-      return await fetch(url, {
+      return await fetchImpl(url, {
         headers: { 'User-Agent': 'okashi-fetch-dicts' },
         redirect: 'follow'
       });
@@ -251,7 +257,8 @@ async function downloadToFile(
  * - Windows：PowerShell `Expand-Archive`（系统 tar 可能是 GNU tar，不认 zip）
  * - Unix：`unzip`，回退 `tar`（macOS/Linux 的 bsdtar 支持 zip）
  */
-function extractZip(zipPath: string, outDir: string): void {
+async function extractZip(zipPath: string, outDir: string): Promise<void> {
+  const execOptions = { maxBuffer: 10 * 1024 * 1024 };
   if (process.platform === 'win32') {
     // A parent PowerShell 7 can leave its modules on PSModulePath. Load the
     // archive module that ships with the Windows PowerShell process we start.
@@ -259,13 +266,16 @@ function extractZip(zipPath: string, outDir: string): void {
       "Import-Module (Join-Path $PSHOME 'Modules\\Microsoft.PowerShell.Archive') -ErrorAction Stop",
       `Expand-Archive -LiteralPath '${zipPath.replaceAll("'", "''")}' -DestinationPath '${outDir.replaceAll("'", "''")}' -Force -ErrorAction Stop`
     ].join('; ');
-    execFileSync('powershell', ['-NoProfile', '-Command', command], { stdio: 'pipe' });
+    await execFileAsync('powershell', ['-NoProfile', '-Command', command], {
+      ...execOptions,
+      windowsHide: true
+    });
     return;
   }
   try {
-    execFileSync('unzip', ['-q', zipPath, '-d', outDir], { stdio: 'pipe' });
+    await execFileAsync('unzip', ['-q', zipPath, '-d', outDir], execOptions);
   } catch {
-    execFileSync('tar', ['-xf', zipPath, '-C', outDir], { stdio: 'pipe' });
+    await execFileAsync('tar', ['-xf', zipPath, '-C', outDir], execOptions);
   }
 }
 
@@ -331,14 +341,19 @@ export async function installDictionary(options: InstallDictionaryOptions): Prom
   } else {
     const partialPath = `${zipPath}.part`;
     try {
-      const result = await downloadToFile(dictionaryDownloadUrl(id, version), partialPath, (received, total) => {
-        report(options, {
-          phase: 'downloading',
-          receivedBytes: received,
-          totalBytes: total,
-          percent: total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : -1
-        });
-      });
+      const result = await downloadToFile(
+        dictionaryDownloadUrl(id, version),
+        partialPath,
+        (received, total) => {
+          report(options, {
+            phase: 'downloading',
+            receivedBytes: received,
+            totalBytes: total,
+            percent: total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : -1
+          });
+        },
+        options.fetchImpl
+      );
       sha256 = result.sha256;
 
       report(options, {
@@ -368,7 +383,7 @@ export async function installDictionary(options: InstallDictionaryOptions): Prom
 
   try {
     report(options, { phase: 'extracting', receivedBytes: 0, totalBytes: 0, percent: 100 });
-    extractZip(zipPath, stageDir);
+    await extractZip(zipPath, stageDir);
 
     // 官方 zip 会包一层同名根目录，需要上提一层。
     const entries = readdirSync(stageDir);

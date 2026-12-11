@@ -11,8 +11,8 @@
  *   node --import tsx tests/check-packaged-desktop.mjs --exe <path> --timeout <ms>
  *
  * The check uses a temporary userData directory so it never touches the real
- * profile or the developer's library. It fails when port 3001 is already in
- * use instead of silently probing another instance's API.
+ * profile or the developer's library. It also verifies that packaged builds
+ * bind a dynamic API port and work even when port 3001 is occupied.
  */
 import { execFileSync, spawn } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -27,7 +27,7 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..
 const ROOT_VERSION = JSON.parse(readFileSync(path.join(REPO_ROOT, 'package.json'), 'utf8')).version;
 const DEFAULT_EXE = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/SakuraUta.exe');
 const DEFAULT_RESOURCES = path.join(REPO_ROOT, 'apps/desktop/release/win-unpacked/resources');
-const API_PORT = 3001;
+const LEGACY_API_PORT = 3001;
 const hostOsLocale = Intl.DateTimeFormat().resolvedOptions().locale;
 const expectedUiLocale = normalizeOsLocaleToUiLocale(hostOsLocale);
 
@@ -44,6 +44,7 @@ const timeoutMs = Number(flag('--timeout', '45000'));
 function assertPackagedLayout() {
   const bundledIpadic = path.join(resourcesDir, 'dicts', 'lindera-ipadic');
   const required = [
+    path.join(resourcesDir, 'LICENSE'),
     path.join(resourcesDir, 'app.asar'),
     path.join(resourcesDir, 'assets', 'kanji-variants', 'kanji-variants-trad-simp.json'),
     path.join(resourcesDir, 'data', 'user-dict', 'ja.csv'),
@@ -172,11 +173,26 @@ function requestJson(url, options = {}) {
 const getJson = (url) => requestJson(url);
 const postJson = (url, body) => requestJson(url, { method: 'POST', body });
 
-async function waitForApi(deadline) {
+async function occupyLegacyPortIfFree(port) {
+  const blocker = createServer((_req, res) => {
+    res.writeHead(200);
+    res.end('occupied');
+  });
+  return await new Promise((resolve) => {
+    blocker.once('error', () => {
+      resolve(null);
+    });
+    blocker.listen(port, '127.0.0.1', () => {
+      resolve(blocker);
+    });
+  });
+}
+
+async function waitForApi(apiPort, deadline) {
   let lastError = '';
   while (Date.now() < deadline) {
     try {
-      const { status, body } = await getJson(`http://127.0.0.1:${API_PORT}/api/info`);
+      const { status, body } = await getJson(`http://127.0.0.1:${apiPort}/api/info`);
       if (status === 200) {
         return body;
       }
@@ -186,19 +202,26 @@ async function waitForApi(deadline) {
     }
     await new Promise((resolve) => setTimeout(resolve, 500));
   }
-  throw new Error(`Packaged API did not become ready: ${lastError}`);
+  throw new Error(`Packaged API did not become ready on port ${apiPort}: ${lastError}`);
 }
 
-async function waitForCdpRendererHash(port, deadline) {
+async function waitForCdpRendererPage(port, deadline) {
   let lastError = '';
   while (Date.now() < deadline) {
     try {
       const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
       const page = targets.find((target) => target.type === 'page' && target.url.startsWith('file://'));
       if (page) {
-        return new URL(page.url).hash;
+        const parsed = new URL(page.url);
+        const rawApiPort = parsed.searchParams.get('apiPort');
+        const apiPort = rawApiPort && /^\d+$/.test(rawApiPort) ? Number.parseInt(rawApiPort, 10) : NaN;
+        if (Number.isInteger(apiPort) && apiPort >= 1 && apiPort <= 65535) {
+          return { hash: parsed.hash, apiPort };
+        }
+        lastError = `Missing valid apiPort query param in ${page.url}`;
+      } else {
+        lastError = `No file:// page in ${targets.length} CDP targets`;
       }
-      lastError = `No file:// page in ${targets.length} CDP targets`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
@@ -228,16 +251,9 @@ async function main() {
     throw new Error(`Packaged executable not found: ${exePath}`);
   }
 
-  const occupiedBy = listeningPid(API_PORT);
-  if (occupiedBy !== null) {
-    throw new Error(
-      `Port ${API_PORT} is already in use by PID ${occupiedBy}. ` +
-        'Close the running dev/packaged instance before running this check.'
-    );
-  }
-
   assertPackagedLayout();
 
+  const legacyPortBlocker = await occupyLegacyPortIfFree(LEGACY_API_PORT);
   const userDataDir = await mkdtemp(path.join(os.tmpdir(), 'sakurauta-packaged-'));
   const cdpPort = await reserveTcpPort();
   const child = spawn(exePath, [], {
@@ -251,29 +267,36 @@ async function main() {
     }
   });
 
+  let boundApiPort;
   try {
-    const info = await waitForApi(Date.now() + timeoutMs);
+    const deadline = Date.now() + timeoutMs;
+    const { hash: initialHash, apiPort } = await waitForCdpRendererPage(cdpPort, deadline);
+    boundApiPort = apiPort;
+    if (apiPort === LEGACY_API_PORT) {
+      throw new Error(`Expected packaged build to avoid occupied port ${LEGACY_API_PORT}`);
+    }
+    const info = await waitForApi(apiPort, deadline);
     if (info.mode !== 'packaged') {
       throw new Error(`Expected mode=packaged, got ${JSON.stringify(info)}`);
     }
     if (info.version !== ROOT_VERSION) {
       throw new Error(`Expected version ${ROOT_VERSION}, got ${JSON.stringify(info)}`);
     }
-    const ownerPid = listeningPid(API_PORT);
+    const ownerPid = listeningPid(apiPort);
     if (ownerPid !== null && ownerPid !== child.pid) {
       throw new Error(
-        `API port ${API_PORT} is owned by PID ${ownerPid}, not the launched process ${child.pid}. ` +
+        `API port ${apiPort} is owned by PID ${ownerPid}, not the launched process ${child.pid}. ` +
           'The check would otherwise validate another instance.'
       );
     }
-    const settings = await getJson(`http://127.0.0.1:${API_PORT}/api/settings`);
+    const settings = await getJson(`http://127.0.0.1:${apiPort}/api/settings`);
     if (settings.status !== 200 || settings.body.locale !== expectedUiLocale) {
       throw new Error(
         `Fresh packaged profile locale ${JSON.stringify(settings.body.locale)} does not match ` +
           `host locale ${hostOsLocale} normalized to ${expectedUiLocale}: ${JSON.stringify(settings)}`
       );
     }
-    const dictionaries = await getJson(`http://127.0.0.1:${API_PORT}/api/tokenizer-dictionaries`);
+    const dictionaries = await getJson(`http://127.0.0.1:${apiPort}/api/tokenizer-dictionaries`);
     if (dictionaries.status !== 200) {
       throw new Error(`Bundled dictionary status failed: HTTP ${dictionaries.status}`);
     }
@@ -281,7 +304,7 @@ async function main() {
     if (ipadic?.bundled !== true || ipadic.installed !== true || ipadic.usable !== true) {
       throw new Error(`Bundled IPADIC status is not ready: ${JSON.stringify(ipadic)}`);
     }
-    const tokenized = await postJson(`http://127.0.0.1:${API_PORT}/api/tokenize`, { text: 'こんにちは' });
+    const tokenized = await postJson(`http://127.0.0.1:${apiPort}/api/tokenize`, { text: 'こんにちは' });
     if (tokenized.status !== 200 || tokenized.body.engine?.dictionary !== 'ipadic' || tokenized.body.tokenCount < 1) {
       throw new Error(`Offline bundled IPADIC tokenization failed: ${JSON.stringify(tokenized)}`);
     }
@@ -289,13 +312,12 @@ async function main() {
     if (existsSync(copiedIntoWorkspace)) {
       throw new Error(`Bundled IPADIC was copied into the writable workspace: ${copiedIntoWorkspace}`);
     }
-    const initialHash = await waitForCdpRendererHash(cdpPort, Date.now() + timeoutMs);
     if (initialHash !== '#/settings') {
       throw new Error(`Fresh packaged profile did not open Settings first: ${initialHash || '(empty hash)'}`);
     }
     const settingsPath = path.join(userDataDir, 'workspace', 'data', 'settings.json');
-    await waitForFirstLaunchMarker(settingsPath, Date.now() + timeoutMs);
-    console.log(`✓ Packaged app API ready (version ${info.version}, mode ${info.mode})`);
+    await waitForFirstLaunchMarker(settingsPath, deadline);
+    console.log(`✓ Packaged app API ready on dynamic port ${apiPort} (version ${info.version}, mode ${info.mode})`);
     console.log(`✓ Fresh profile locale ${expectedUiLocale} matches host locale ${hostOsLocale}`);
     console.log('✓ Fresh packaged profile opened Settings and completed the one-time route marker');
     console.log('✓ Bundled IPADIC status and offline tokenization passed without workspace copy');
@@ -307,11 +329,14 @@ async function main() {
     for (let attempt = 0; attempt < 20 && child.exitCode === null; attempt += 1) {
       await new Promise((resolve) => setTimeout(resolve, 250));
     }
+    if (legacyPortBlocker) {
+      await new Promise((resolve) => legacyPortBlocker.close(() => resolve()));
+    }
     await rm(userDataDir, { recursive: true, force: true }).catch(() => undefined);
   }
 
-  if (listeningPid(API_PORT) !== null) {
-    throw new Error(`Port ${API_PORT} still in use after stopping the packaged app`);
+  if (boundApiPort !== undefined && listeningPid(boundApiPort) !== null) {
+    throw new Error(`Port ${boundApiPort} still in use after stopping the packaged app`);
   }
 }
 

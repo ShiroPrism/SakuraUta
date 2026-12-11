@@ -68,9 +68,12 @@ test('标记写失败不阻塞窗口，正常重启继续使用既有路由恢�
     workspaceConfig,
     /catch \(error\) \{\s*console\.error\('Unable to mark first launch complete:', error\);/
   );
-  assert.match(mainWindow, /const entryUrl = devRendererUrl \?\? getRendererEntryUrl\(\)/);
-  assert.match(mainWindow, /const startUrl = appendInitialRouteHash\(entryUrl, options\.initialRoute\)/);
-  assert.match(mainWindow, /getStartUrl: \(\) => entryUrl/);
+  assert.match(
+    mainWindow,
+    /const baseUrl = appendApiPortQuery\(devRendererUrl \?\? getRendererEntryUrl\(\), options\.apiPort\)/
+  );
+  assert.match(mainWindow, /const startUrl = appendInitialRouteHash\(baseUrl, options\.initialRoute\)/);
+  assert.match(mainWindow, /getStartUrl: \(\) => baseUrl/);
 });
 
 test('设置页仍默认打开媒体库分区，没有首启分区跳转或提醒状态', () => {

@@ -22,34 +22,35 @@
 !macroend
 
 !macro customRemoveFiles
-  StrCpy $R9 "1"
+  StrCpy $R8 "1"
   ${IfNot} ${isUpdated}
     ${IfNot} ${Silent}
-      ${If} ${Cmd} 'MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "是否同时删除用户数据（设置、索引数据库、词典与缓存）？" IDYES'
-        StrCpy $R9 "0"
+      ${If} ${Cmd} 'MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "是否同时删除用户数据（设置、索引数据库、词典与缓存）？$\r$\nDelete user data (settings, index DB, dictionaries, and cache)?" IDYES'
+        StrCpy $R8 "0"
       ${EndIf}
     ${Else}
       ClearErrors
       ${GetParameters} $R0
       ${GetOptions} $R0 "--delete-app-data" $R1
       ${IfNot} ${Errors}
-        StrCpy $R9 "0"
+        StrCpy $R8 "0"
       ${EndIf}
     ${EndIf}
   ${EndIf}
 
   SetOutPath $TEMP
-  ${If} $R9 == "1"
+  ${If} $R8 == "1"
     FindFirst $R1 $R2 "$INSTDIR\*.*"
     ${DoWhile} $R2 != ""
       ${If} $R2 != "."
       ${AndIf} $R2 != ".."
       ${AndIf} $R2 != "data"
       ${AndIf} $R2 != "user-data"
-        IfFileExists "$INSTDIR\$R2\*.*" 0 +3
+        ${If} ${FileExists} "$INSTDIR\$R2\*.*"
           RMDir /r "$INSTDIR\$R2"
-          Goto +2
+        ${Else}
           Delete "$INSTDIR\$R2"
+        ${EndIf}
       ${EndIf}
       FindNext $R1 $R2
     ${Loop}

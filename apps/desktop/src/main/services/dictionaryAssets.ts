@@ -88,6 +88,26 @@ async function dictionaryDirs(): Promise<{ dictDir: string; cacheDir: string; bu
   };
 }
 
+/** 桌面端优先走 Electron `net.fetch`（自动继承系统代理），纯 Node 单测回退全局 `fetch`。 */
+function resolveDesktopDictionaryFetch(): typeof fetch {
+  if (!process.versions.electron) {
+    return fetch;
+  }
+  return async (input, init) => {
+    try {
+      const { app, net } = await import('electron');
+      if (!app.isReady()) {
+        await app.whenReady();
+      }
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      const response = await net.fetch(url, init as Parameters<typeof net.fetch>[1]);
+      return response as unknown as Response;
+    } catch {
+      return fetch(input, init);
+    }
+  };
+}
+
 function isBundledDictionaryDeleted(settings: TokenizerDictionarySettings, id: string): boolean {
   return settings.deletedBundledIds?.includes(id) === true;
 }
@@ -248,7 +268,8 @@ export function startDictionaryDownload(
         version: bindingVersion,
         dictDir,
         cacheDir,
-        onProgress
+        onProgress,
+        fetchImpl: resolveDesktopDictionaryFetch()
       });
       state.percent = 100;
       if (result.sha256WasUnpinned) {

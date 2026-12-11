@@ -1,8 +1,18 @@
 {
   "name": "SakuraUta",
   "private": true,
-  "version": "0.96.0",
+  "version": "1.0.0-beta.1",
   "description": "SakuraUta monorepo",
+  "license": "MIT",
+  "author": "ShiroPrism",
+  "homepage": "https://github.com/ShiroPrism/SakuraUta#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShiroPrism/SakuraUta.git"
+  },
+  "bugs": {
+    "url": "https://github.com/ShiroPrism/SakuraUta/issues"
+  },
   "packageManager": "pnpm@10.34.9",
   "engines": {
     "node": "^20.17.0 || ^22.13.0 || >=23.5.0",

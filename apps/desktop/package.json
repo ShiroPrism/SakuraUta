@@ -1,6 +1,14 @@
 {
   "name": "@okashi/desktop",
-  "version": "0.96.0",
+  "version": "1.0.0-beta.1",
+  "description": "Local-first language learning and cross-lingual lyric comprehension music player",
+  "license": "MIT",
+  "author": "ShiroPrism",
+  "homepage": "https://github.com/ShiroPrism/SakuraUta",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ShiroPrism/SakuraUta.git"
+  },
   "private": true,
   "type": "module",
   "main": "./out/main/main.js",
@@ -57,6 +65,7 @@
   "build": {
     "appId": "com.sakurauta.desktop",
     "productName": "SakuraUta",
+    "copyright": "Copyright © 2026 ShiroPrism",
     "directories": {
       "app": ".deploy-app",
       "output": "release",
@@ -96,6 +105,10 @@
           "icon.png",
           "icon-dark.png"
         ]
+      },
+      {
+        "from": "../../LICENSE",
+        "to": "LICENSE"
       },
       {
         "from": "node_modules/opencc-js",

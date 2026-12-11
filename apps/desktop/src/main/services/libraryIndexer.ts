@@ -347,6 +347,7 @@ async function triggerAutoIndexNow(): Promise<void> {
   indexProgress.startedAt = lastIndexStartedAt;
   indexProgress.finishedAt = 0;
 
+  let backgroundDirs: BackgroundPhaseDirs | null = null;
   try {
     const { audioDirs, lyricsDirs, videoDirs, subtitleDirs } = await getWorkspacePaths();
     const summary = await runIncrementalIndexWithPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
@@ -366,8 +367,7 @@ async function triggerAutoIndexNow(): Promise<void> {
       await initializeServices();
       emitLibraryUpdated('index');
     }
-    // 索引完成后的后台阶段：reproject（收敛，无缺空转）→ backfill → enrich 串行链（ADR-0042 修订注记 / ADR-0004 / ADR-0007）。
-    scheduleBackgroundPhase({ audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: true });
+    backgroundDirs = { audioDirs, lyricsDirs, videoDirs, subtitleDirs, includeBackfill: true };
   } catch (error) {
     lastIndexError = `自动增量索引失败：${error instanceof Error ? error.message : '未知错误'}`;
     indexProgress.completed = true;
@@ -378,6 +378,11 @@ async function triggerAutoIndexNow(): Promise<void> {
   } finally {
     autoIndexInProgress = false;
     lastIndexFinishedAt = Date.now();
+    // 后台链的忙碌判断包含 autoIndexInProgress；必须在索引状态复位后再调度，
+    // 否则新曲库只留下阶段一整句兜底 token，首次启用随包词典也无法立即按词搜索。
+    if (backgroundDirs) {
+      scheduleBackgroundPhase(backgroundDirs);
+    }
     if (autoIndexPending && !rebuildInProgress) {
       scheduleAutoIndex('pending-change');
     }

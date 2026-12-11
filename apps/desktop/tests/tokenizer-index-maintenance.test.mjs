@@ -153,3 +153,18 @@ test('词典守卫先于索引置位，重建失败不消费目录保存留下�
     '重建失败 / 取消时不得消费 pending'
   );
 });
+
+test('增量索引结束后再启动后台富化链，首次启用内置词典即可按词搜索', () => {
+  const trigger = libraryIndexer.slice(
+    libraryIndexer.indexOf('async function triggerAutoIndexNow'),
+    libraryIndexer.indexOf('/**', libraryIndexer.indexOf('async function triggerAutoIndexNow'))
+  );
+  const clearBusy = trigger.indexOf('autoIndexInProgress = false');
+  const schedule = trigger.indexOf('scheduleBackgroundPhase(backgroundDirs)');
+  assert.ok(clearBusy >= 0 && schedule > clearBusy);
+  assert.doesNotMatch(
+    trigger.slice(0, clearBusy),
+    /scheduleBackgroundPhase\(\{/,
+    '索引仍标记运行时启动后台链会被忙碌判断直接丢弃'
+  );
+});

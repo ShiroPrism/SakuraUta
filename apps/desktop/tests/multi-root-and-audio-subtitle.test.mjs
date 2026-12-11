@@ -13,7 +13,7 @@ import { StubNlpAnalyzer } from '@okashi/nlp';
 
 import { clearPathCaches, readLyricsMetadataFile } from '../src/main/services/fileResolver.ts';
 import { closeIndexReadDbs } from '../src/main/services/indexDb.ts';
-import { initializeServices } from '../src/main/services/searchRuntime.ts';
+import { getAnalyzer, initializeServices } from '../src/main/services/searchRuntime.ts';
 import { handleAllSongs, handleLineTokens } from '../src/main/services/songLibraryService.ts';
 
 test('handleAllSongs 按 text_path 归属多根同名条目（跨根借用本地音频不串目录）与音频 .vtt 只读解析', async () => {
@@ -100,6 +100,9 @@ test('handleAllSongs 按 text_path 归属多根同名条目（跨根借用本地
     assert.ok(lineTokens);
     assert.equal(lineTokens.rawText, 'ねえ、聞こえてる？');
   } finally {
+    await getAnalyzer()
+      ?.terminate()
+      .catch(() => undefined);
     closeIndexReadDbs();
     clearPathCaches();
     if (previousAppRoot === undefined) {

@@ -218,6 +218,7 @@
         :index-pending="indexPending"
         :index-deferred-reason="indexDeferredReason"
         :is-applying="isApplyingLibrary"
+        :is-auto-apply-pending="isAutoApplyPending"
         :notice="libraryNotice"
         :last-index-error="lastIndexError"
         :on-apply="onApplyLibraryPath"
@@ -260,6 +261,7 @@ interface Props {
   indexPending: boolean;
   indexDeferredReason: '' | 'dictionary-rebuild-required';
   isApplyingLibrary: boolean;
+  isAutoApplyPending?: boolean;
   libraryNotice: string;
   lastIndexError: string;
   libraryDirty: boolean;

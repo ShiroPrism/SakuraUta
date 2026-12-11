@@ -12,13 +12,14 @@ import {
   externalSourceIdFromRef,
   isAudioLyricSourcePath,
   isExternalAudioSourceId,
+  isLyricToken,
   isRemoteSongId,
+  isTokenLearningNlpLanguage,
   parseSongIdFallback,
   type SongAudioSourceKind
 } from '@okashi/core';
 import {
   buildFuriganaHtml,
-  buildJapaneseTokenRomaji,
   buildKoreanPerTokenRomajiText,
   buildPerTokenRomajiText,
   containsHangul,
@@ -32,7 +33,8 @@ import {
   restoreLatinSpacingFromRawText,
   toHiragana,
   type DisplayToken,
-  type LanguageCode
+  type LanguageCode,
+  type Token as NlpToken
 } from '@okashi/nlp';
 
 import {
@@ -49,9 +51,53 @@ import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryS
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexRead, openIndexReadOnce, runIndexWrite } from './indexDb.js';
 import { getCurrentIndexTask } from './indexTaskRunner.js';
-import { hasTokenizableLineText, readLearningLineTokenRows, resolveLineTokenRows } from './lineTokenLookup.js';
-import { readPerTokenDataByTime, type PerTokenLineData } from './metadataRomaji.js';
+import {
+  hasTokenizableLineText,
+  readLearningLineTokenRows,
+  resolveLineTokenRows,
+  type LearningLineTokenRow
+} from './lineTokenLookup.js';
+import {
+  buildPerTokenLineDataFromRows,
+  mapLearningTokenRowToDetail,
+  readPerTokenDataByTime,
+  type PerTokenLineData
+} from './metadataRomaji.js';
 import { SONG_LINES_SQL } from './songLinesQuery.js';
+
+/**
+ * 过滤掉阶段一 `pos='unknown'` 兜底产物及非歌词符号，仅保留学习面允许的真实词元。
+ * 纯内存变换，不触碰索引库写锁（ADR-0038）。
+ */
+function normalizeAnalyzedLearningTokens(
+  rawTokens: ReadonlyArray<NlpToken>,
+  fallbackLanguage: LanguageCode
+): LearningLineTokenRow[] {
+  const cleaned = rawTokens.filter((token) => token.surface.trim().length > 0);
+  const fallbackOnly = cleaned.length === 0 || cleaned.every((token) => token.pos === 'unknown' && !token.reading);
+  if (fallbackOnly) {
+    return [];
+  }
+  const result: LearningLineTokenRow[] = [];
+  for (const token of cleaned) {
+    if (token.pos === 'unknown' || !isLyricToken(token)) {
+      continue;
+    }
+    const lang = token.lang ?? fallbackLanguage;
+    if (!isTokenLearningNlpLanguage(lang)) {
+      continue;
+    }
+    result.push({
+      tokenIndex: result.length,
+      surface: token.surface,
+      baseForm: token.base,
+      reading: token.reading ?? null,
+      pos: token.pos ?? null,
+      lang
+    });
+  }
+  return result;
+}
 
 // 连接与 schema 收敛统一走 `indexDb`（ADR-0038 决策 2）；本模块只读/短写，不自己 open。
 /** 歌曲主语种判定只基于同时间戳组首行（正文行），排除中文译文行对假名占比的稀释。 */
@@ -187,15 +233,11 @@ export async function handleSongLines(songId: string): Promise<SongLine[]> {
           // DB has no tokens for this line — run the analyzer as one-off fallback
           try {
             const analyzedTokens = await analyzer.analyze(row.raw_text, { songPrimary });
-            lineTokens = analyzedTokens
-              .filter((token) =>
-                (TOKEN_LEARNING_NLP_LANGUAGES as readonly string[]).includes(token.lang ?? lineLanguage)
-              )
-              .map((token) => ({
-                surface: token.surface,
-                reading: token.reading,
-                lang: token.lang ?? lineLanguage
-              }));
+            lineTokens = normalizeAnalyzedLearningTokens(analyzedTokens, lineLanguage).map((token) => ({
+              surface: token.surface,
+              reading: token.reading ?? undefined,
+              lang: token.lang
+            }));
           } catch {
             // keep empty
           }
@@ -633,6 +675,58 @@ export async function handleLyricsMetadata(songId: string) {
     db.close();
   }
   const songPrimary = detectSongPrimaryLanguage(metadata.entries.map((entry) => entry.rawText));
+  const missingByKey = new Map<string, { rawText: string; language: LanguageCode }>();
+  for (const entry of metadata.entries) {
+    const timeKey = entry.time.toFixed(3);
+    if (dataByTime[timeKey] || !hasTokenizableLineText(entry.rawText)) {
+      continue;
+    }
+    const language = detectLanguage(entry.rawText, { songPrimary });
+    if (!language || !isTokenLearningNlpLanguage(language)) {
+      continue;
+    }
+    if (!missingByKey.has(entry.rawText)) {
+      missingByKey.set(entry.rawText, { rawText: entry.rawText, language });
+    }
+  }
+
+  if (missingByKey.size > 0) {
+    const analyzer = getAnalyzer();
+    if (analyzer) {
+      const uniqueTargets = [...missingByKey.values()];
+      try {
+        const contexts = uniqueTargets.map(() => ({ songPrimary }));
+        const batches = analyzer.analyzeBatch
+          ? await analyzer.analyzeBatch(
+              uniqueTargets.map((item) => item.rawText),
+              contexts
+            )
+          : await Promise.all(uniqueTargets.map((item) => analyzer.analyze(item.rawText, { songPrimary })));
+        const liveByText = new Map<string, PerTokenLineData>();
+        for (let i = 0; i < uniqueTargets.length; i += 1) {
+          const target = uniqueTargets[i];
+          const normalized = normalizeAnalyzedLearningTokens(batches[i] ?? [], target.language);
+          const lineData = buildPerTokenLineDataFromRows(normalized);
+          if (lineData) {
+            liveByText.set(target.rawText, lineData);
+          }
+        }
+        for (const entry of metadata.entries) {
+          const timeKey = entry.time.toFixed(3);
+          if (dataByTime[timeKey]) {
+            continue;
+          }
+          const live = liveByText.get(entry.rawText);
+          if (live) {
+            dataByTime[timeKey] = live;
+          }
+        }
+      } catch {
+        // 按需实时分词失败时保持已有入库数据降级，不阻断歌词元信息展示
+      }
+    }
+  }
+
   return {
     songId,
     ...metadata,
@@ -655,6 +749,13 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
   }
 
   let db: Database.Database | undefined;
+  let lineTime: number;
+  let japaneseRow: { id: number; time: number; raw_text: string };
+  let translationRow: { raw_text: string } | undefined;
+  let songPrimary: LanguageCode | null;
+  let language: LanguageCode | null;
+  let tokenRows: LearningLineTokenRow[];
+
   try {
     db = openIndexReadOnce(currentDbPath);
 
@@ -664,101 +765,96 @@ export async function handleLineTokens(songId: string, time: number): Promise<Li
     if (selectedRows === null) {
       return null;
     }
-    const { lineTime, japaneseRow, translationRow } = selectedRows;
+    lineTime = selectedRows.lineTime;
+    japaneseRow = selectedRows.japaneseRow;
+    translationRow = selectedRows.translationRow;
     if (!hasTokenizableLineText(japaneseRow.raw_text)) {
       return null;
     }
 
     const songRows = db.prepare(SONG_LINES_SQL).all(songId) as Array<{ time: number; raw_text: string }>;
-    const songPrimary = detectPrimaryLanguageForRows(songRows);
-    const language = detectLanguage(japaneseRow.raw_text, { songPrimary });
+    songPrimary = detectPrimaryLanguageForRows(songRows);
+    language = detectLanguage(japaneseRow.raw_text, { songPrimary });
 
-    // 译文来源按媒体类型分叉（ADR-0029 §4 / ADR-0033）：译文轨**不入库**，所以视频条目的
-    // 字幕译文只存在于**展示层**（字幕文件）—— 在库里找它结构上不可能找到，这是既有缺陷的根因。
-    // ⚠️ 判媒体类型统一走 `resolveSongMediaKind`（列存在性守卫只在那里有一份），不要自己查列。
-    let translationText: string | undefined;
-    let isExternalLrc = false;
-    const textPath = await resolveTextPath(currentDbPath, songId);
-    const isSubtitleText = Boolean(textPath && detectSubtitleFormat(textPath));
-    if (resolveSongMediaKind(currentDbPath, songId) === 'video' || isSubtitleText) {
-      // 视频字幕与音频字幕共用同一字幕分组译文路径（`buildLyricsEntries`）。
-      const metadata = await readLyricsMetadataFile(currentDbPath, songId);
-      translationText = pickTranslationTextAtTime(metadata?.entries ?? [], lineTime);
-    } else {
-      // 音频条目：维持既有 DB 逻辑，行为逐字不变（R4.5）。
-      translationText = translationRow?.raw_text;
-      isExternalLrc =
-        translationRow !== undefined && (textPath !== null ? isAudioLyricSourcePath(textPath) : isRemoteSongId(songId));
-    }
-
-    // 词形学习面（ja / en）从 lyric_tokens 读 token；ko / zh 保持只搜索、不展示词卡。
-    // 查询已统一收敛在 `lineTokenLookup`：只读 ja / en，过滤 unknown 兜底残留；
-    // 单字助词仍保留（它们是合法 token）。
-    const tokenRows = readLearningLineTokenRows(db, japaneseRow.id, language);
-
-    // Build tokens array with romaji
-    const tokens = tokenRows.map((row) => {
-      const reading = row.reading ?? undefined;
-      let romaji: string | undefined;
-      if (row.lang === JAPANESE_READING_LANGUAGE) {
-        romaji = buildJapaneseTokenRomaji({ surface: row.surface, reading });
-      } else if (row.lang === 'ko') {
-        romaji = romanizeKorean(row.surface) || undefined;
-      }
-      return {
-        surface: row.surface,
-        base: row.baseForm,
-        reading,
-        pos: row.pos ?? undefined,
-        romaji,
-        lang: row.lang
-      };
-    });
-
-    // 日语生成假名注音 + 分词罗马音；中文生成拼音注音（无罗马音）；韩语生成修订版罗马字（无注音）。
-    let rubyText: string | undefined;
-    let romajiText: string | undefined;
-    if (language === JAPANESE_READING_LANGUAGE) {
-      const displayTokens = tokenRows
-        .filter((token) => token.lang === JAPANESE_READING_LANGUAGE)
-        .map((token) => ({
-          surface: token.surface,
-          reading: token.reading ?? undefined
-        }));
-      rubyText = await buildFuriganaHtmlWithFallback(japaneseRow.raw_text, displayTokens);
-      // 句级罗马音**按分词**分段（每个 token 整词转换，单空格连接）—— 与滚动歌词的逐假名单位
-      // 口径刻意不同源（ADR-0033）。`tokens[].romaji` 仍是单 token 粒度，不随本行改变。
-      romajiText = buildPerTokenRomajiText(displayTokens);
-    } else if (language === 'zh') {
-      const displayTokens = tokenRows
-        .filter((token) => token.lang === 'zh')
-        .map((token) => ({
-          surface: token.surface,
-          reading: token.reading ?? undefined
-        }));
-      if (displayTokens.some((token) => Boolean(token.reading))) {
-        rubyText = buildFuriganaHtml(japaneseRow.raw_text, displayTokens);
-      }
-    } else if (language === 'ko') {
-      const koTokens = tokenRows.filter((token) => token.lang === 'ko');
-      romajiText =
-        koTokens.length > 0
-          ? buildKoreanPerTokenRomajiText(koTokens) || undefined
-          : romanizeKorean(japaneseRow.raw_text) || undefined;
-    }
-
-    return {
-      songId,
-      time: Number(japaneseRow.time),
-      rawText: japaneseRow.raw_text,
-      language,
-      rubyText,
-      romajiText,
-      translationText,
-      ...(isExternalLrc ? { isExternalLrc: true } : {}),
-      tokens
-    };
+    // 词形学习面从 lyric_tokens 读 token，过滤 unknown 兜底残留；纯内存按需分词在关闭只读连接后执行。
+    tokenRows = readLearningLineTokenRows(db, japaneseRow.id, language);
   } finally {
     db?.close();
   }
+
+  if (tokenRows.length === 0 && language && isTokenLearningNlpLanguage(language)) {
+    const analyzer = getAnalyzer();
+    if (analyzer) {
+      try {
+        const analyzed = await analyzer.analyze(japaneseRow.raw_text, { songPrimary });
+        tokenRows = normalizeAnalyzedLearningTokens(analyzed, language);
+      } catch {
+        // 按需实时分词失败时保持空词元降级，不阻断播放页
+      }
+    }
+  }
+
+  // 译文来源按媒体类型分叉（ADR-0029 §4 / ADR-0033）：译文轨**不入库**，所以视频条目的
+  // 字幕译文只存在于**展示层**（字幕文件）—— 在库里找它结构上不可能找到，这是既有缺陷的根因。
+  // ⚠️ 判媒体类型统一走 `resolveSongMediaKind`（列存在性守卫只在那里有一份），不要自己查列。
+  let translationText: string | undefined;
+  let isExternalLrc = false;
+  const textPath = await resolveTextPath(currentDbPath, songId);
+  const isSubtitleText = Boolean(textPath && detectSubtitleFormat(textPath));
+  if (resolveSongMediaKind(currentDbPath, songId) === 'video' || isSubtitleText) {
+    // 视频字幕与音频字幕共用同一字幕分组译文路径（`buildLyricsEntries`）。
+    const metadata = await readLyricsMetadataFile(currentDbPath, songId);
+    translationText = pickTranslationTextAtTime(metadata?.entries ?? [], lineTime);
+  } else {
+    // 音频条目：维持既有 DB 逻辑，行为逐字不变（R4.5）。
+    translationText = translationRow?.raw_text;
+    isExternalLrc =
+      translationRow !== undefined && (textPath !== null ? isAudioLyricSourcePath(textPath) : isRemoteSongId(songId));
+  }
+
+  const tokens = tokenRows.map(mapLearningTokenRowToDetail);
+
+  // 日语生成假名注音 + 分词罗马音；中文生成拼音注音（无罗马音）；韩语生成修订版罗马字（无注音）。
+  let rubyText: string | undefined;
+  let romajiText: string | undefined;
+  if (language === JAPANESE_READING_LANGUAGE) {
+    const displayTokens = tokenRows
+      .filter((token) => token.lang === JAPANESE_READING_LANGUAGE)
+      .map((token) => ({
+        surface: token.surface,
+        reading: token.reading ?? undefined
+      }));
+    rubyText = await buildFuriganaHtmlWithFallback(japaneseRow.raw_text, displayTokens);
+    // 句级罗马音**按分词**分段（每个 token 整词转换，单空格连接）—— 与滚动歌词的逐假名单位
+    // 口径刻意不同源（ADR-0033）。`tokens[].romaji` 仍是单 token 粒度，不随本行改变。
+    romajiText = buildPerTokenRomajiText(displayTokens);
+  } else if (language === 'zh') {
+    const displayTokens = tokenRows
+      .filter((token) => token.lang === 'zh')
+      .map((token) => ({
+        surface: token.surface,
+        reading: token.reading ?? undefined
+      }));
+    if (displayTokens.some((token) => Boolean(token.reading))) {
+      rubyText = buildFuriganaHtml(japaneseRow.raw_text, displayTokens);
+    }
+  } else if (language === 'ko') {
+    const koTokens = tokenRows.filter((token) => token.lang === 'ko');
+    romajiText =
+      koTokens.length > 0
+        ? buildKoreanPerTokenRomajiText(koTokens) || undefined
+        : romanizeKorean(japaneseRow.raw_text) || undefined;
+  }
+
+  return {
+    songId,
+    time: Number(japaneseRow.time),
+    rawText: japaneseRow.raw_text,
+    language,
+    rubyText,
+    romajiText,
+    translationText,
+    ...(isExternalLrc ? { isExternalLrc: true } : {}),
+    tokens
+  };
 }

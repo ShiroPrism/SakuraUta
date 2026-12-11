@@ -15,6 +15,53 @@ export interface PerTokenLineData {
   tokens: TokenDetail[];
 }
 
+export interface LearningLineTokenLike {
+  surface: string;
+  baseForm: string;
+  reading: string | null;
+  pos: string | null;
+  lang: string;
+}
+
+export function mapLearningTokenRowToDetail(token: LearningLineTokenLike): TokenDetail {
+  const reading = token.reading ?? undefined;
+  const romaji =
+    token.lang === 'ja'
+      ? buildJapaneseTokenRomaji({ surface: token.surface, reading })
+      : token.lang === 'ko'
+        ? romanizeKorean(token.surface) || undefined
+        : undefined;
+  return {
+    surface: token.surface,
+    base: token.baseForm,
+    reading,
+    pos: token.pos ?? undefined,
+    romaji,
+    lang: token.lang as TokenDetail['lang']
+  };
+}
+
+export function buildPerTokenLineDataFromRows(
+  tokenRows: ReadonlyArray<LearningLineTokenLike>
+): PerTokenLineData | null {
+  if (tokenRows.length === 0) {
+    return null;
+  }
+  const tokens = tokenRows.map(mapLearningTokenRowToDetail);
+  const japaneseTokens = tokens.filter((token) => token.lang === 'ja');
+  const koreanTokens = tokens.filter((token) => token.lang === 'ko');
+  const romajiText =
+    japaneseTokens.length > 0
+      ? buildPerTokenRomajiText(japaneseTokens)
+      : koreanTokens.length > 0
+        ? buildKoreanPerTokenRomajiText(koreanTokens) || undefined
+        : undefined;
+  return {
+    romajiText,
+    tokens
+  };
+}
+
 /**
  * 歌词元信息面板的逐行数据：词元 + 日语句级罗马音。
  *
@@ -22,7 +69,7 @@ export interface PerTokenLineData {
  * **不是**滚动歌词的逐假名单位口径（ADR-0033）。词元与罗马音出自同一次整首读取，
  * 不另开查询。
  *
- * 词元覆盖词形学习面（ja / en）；罗马音只对日语 token 生成。
+ * 词元覆盖词形学习面（ja / en / zh / ko）；罗马音只对日语 / 韩语 token 生成。
  * 只读、纯查询：调用方负责连接生命周期。没有入库 token 的行不产生条目，
  * 避免静默退回另一套口径。
  */
@@ -56,45 +103,25 @@ export function readPerTokenDataByTime(db: Database.Database, songId: string): R
     lang: string;
   }>;
 
-  const tokensByLyricId = new Map<number, TokenDetail[]>();
+  const tokensByLyricId = new Map<number, LearningLineTokenLike[]>();
   for (const token of tokenRows) {
-    const reading = token.reading ?? undefined;
-    const romaji =
-      token.lang === 'ja'
-        ? buildJapaneseTokenRomaji({ surface: token.surface, reading })
-        : token.lang === 'ko'
-          ? romanizeKorean(token.surface) || undefined
-          : undefined;
     const list = tokensByLyricId.get(token.lyric_id) ?? [];
     list.push({
       surface: token.surface,
-      base: token.base_form,
-      reading,
-      pos: token.pos ?? undefined,
-      romaji,
-      lang: token.lang as TokenDetail['lang']
+      baseForm: token.base_form,
+      reading: token.reading,
+      pos: token.pos,
+      lang: token.lang
     });
     tokensByLyricId.set(token.lyric_id, list);
   }
 
   const dataByTime: Record<string, PerTokenLineData> = {};
   for (const row of rows) {
-    const tokens = tokensByLyricId.get(row.id);
-    if (!tokens || tokens.length === 0) {
-      continue;
+    const lineData = buildPerTokenLineDataFromRows(tokensByLyricId.get(row.id) ?? []);
+    if (lineData) {
+      dataByTime[Number(row.time).toFixed(3)] = lineData;
     }
-    const japaneseTokens = tokens.filter((token) => token.lang === 'ja');
-    const koreanTokens = tokens.filter((token) => token.lang === 'ko');
-    const romajiText =
-      japaneseTokens.length > 0
-        ? buildPerTokenRomajiText(japaneseTokens)
-        : koreanTokens.length > 0
-          ? buildKoreanPerTokenRomajiText(koreanTokens) || undefined
-          : undefined;
-    dataByTime[Number(row.time).toFixed(3)] = {
-      romajiText,
-      tokens
-    };
   }
   return dataByTime;
 }

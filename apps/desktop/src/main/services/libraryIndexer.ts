@@ -79,6 +79,9 @@ export interface BackgroundPhaseState {
   step: 'reproject' | 'backfill' | 'enrich' | null;
   startedAt: number;
   stepStartedAt: number;
+  /** 后台富化进度（当前仅 enrich 步填报唯一行文本计数）。 */
+  processed: number;
+  total: number;
   /** 最近一次非取消失败（`step：原因`）；新一轮链开始时清空。'' = 无错误。 */
   lastError: string;
   lastFinishedAt: number;
@@ -89,6 +92,8 @@ const backgroundPhaseState: BackgroundPhaseState = {
   step: null,
   startedAt: 0,
   stepStartedAt: 0,
+  processed: 0,
+  total: 0,
   lastError: '',
   lastFinishedAt: 0
 };
@@ -443,10 +448,20 @@ async function runEnrichTask(
 ): Promise<'ok' | 'cancelled' | 'failed'> {
   backgroundPhaseState.step = 'enrich';
   backgroundPhaseState.stepStartedAt = Date.now();
+  backgroundPhaseState.processed = 0;
+  backgroundPhaseState.total = 0;
   try {
     const task = await startIndexTask({
       ...(await buildIndexTaskRequest({ audioDirs, lyricsDirs, videoDirs, subtitleDirs })),
-      mode: 'enrich'
+      mode: 'enrich',
+      onProgress: (progress) => {
+        if (typeof progress.processed === 'number') {
+          backgroundPhaseState.processed = progress.processed;
+        }
+        if (typeof progress.total === 'number') {
+          backgroundPhaseState.total = progress.total;
+        }
+      }
     });
     const result = await task.done;
     if (result.ok) {
@@ -557,6 +572,8 @@ async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
 
   backgroundPhaseState.active = true;
   backgroundPhaseState.startedAt = Date.now();
+  backgroundPhaseState.processed = 0;
+  backgroundPhaseState.total = 0;
   backgroundPhaseState.lastError = '';
   let dirs: BackgroundPhaseDirs | null = initial;
   try {
@@ -612,6 +629,8 @@ async function runBackgroundPhase(initial: BackgroundPhaseDirs): Promise<void> {
   } finally {
     backgroundPhaseState.active = false;
     backgroundPhaseState.step = null;
+    backgroundPhaseState.processed = 0;
+    backgroundPhaseState.total = 0;
     backgroundPhaseState.lastFinishedAt = Date.now();
   }
 }
@@ -822,6 +841,7 @@ export function launchLibraryRebuildTask(
 ): void {
   void (async () => {
     let rebuildSucceeded = false;
+    let backgroundDirs: BackgroundPhaseDirs | null = null;
     try {
       await runRebuildWithPaths(audioDirs, lyricsDirs, videoDirs, subtitleDirs);
       // 重建成功 → 把"期望值"固化为"生效值"，此后查询侧与索引侧都是新词典。
@@ -843,15 +863,16 @@ export function launchLibraryRebuildTask(
       emitLibraryUpdated('rebuild');
       // 重建后的后台阶段（ADR-0007）：**不跑 backfill** —— 重建已保全旧时长，
       // 不为新歌触发一次全量音频解码（那是 backfill 的语义，只在增量索引后跑）。
-      // reproject 为收敛式、每条链都跑：rebuild 清空了 `remote:` 投影，由此补回
-      // （即使它被紧随的自动增量索引抢占，后者的链也会补 —— 见 runBackgroundPhase）。
-      scheduleBackgroundPhase({
+      // reproject 为收敛式、每条链都跑：rebuild 清空了 `remote:` 投影，由此补回。
+      // 必须在 finally 复位 `rebuildInProgress = false` 之后再调度，否则
+      // `runBackgroundPhase` 会因看到 `rebuildInProgress === true` 而立即退出并吞掉整条链。
+      backgroundDirs = {
         audioDirs,
         lyricsDirs,
         videoDirs: await resolveVideoDirs(videoDirs),
         subtitleDirs: await resolveSubtitleDirs(subtitleDirs),
         includeBackfill: false
-      });
+      };
     } catch (error) {
       console.error('Settings update/rebuild error:', error);
       rebuildProgress.completed = true;
@@ -865,6 +886,8 @@ export function launchLibraryRebuildTask(
         // 只有成功重建才允许消费 pending：失败时保留待办，避免用旧词典口径跑增量索引。
         if (autoIndexPending) {
           scheduleAutoIndex('rebuild-finished');
+        } else if (backgroundDirs) {
+          scheduleBackgroundPhase(backgroundDirs);
         }
       }
     }
@@ -1127,7 +1150,8 @@ export function getRebuildStatusSnapshot() {
     indexPending: autoIndexPending,
     indexDeferredReason,
     lastIndexSummary: lastIndexSummary ? { ...lastIndexSummary } : null,
-    lastIndexError
+    lastIndexError,
+    backgroundPhase: { ...backgroundPhaseState }
   };
 }
 

@@ -210,13 +210,13 @@ test('重建完成 → 面板就地刷新（无需重进设置页）；非 rebui
   assert.equal(state.jaState.value.rebuildRequired, true);
   assert.match(state.notice.value, /重建/, '选择后应提示需重建');
 
-  // ② 非 rebuild 事件（enrich / metadata / index…）不得触发取数
+  // ② 非 rebuild/enrich 事件不得触发取数
   const afterSelect = statusRequests;
   emitLibraryUpdated({ revision: 5, reason: 'enrich' });
   await sleep(120);
   assert.equal(statusRequests, afterSelect, 'enrich 事件不应触发取数');
 
-  // ③ 重建完成：主进程先回填 effective、再广播 'rebuild'
+  // ③ 基础重建完成：主进程先回填 effective、再广播 'rebuild'，此时进入后台分词提示
   backend = { ...backend, ja: { desired: 'unidic', effective: 'unidic' } };
   emitLibraryUpdated({ revision: 6, reason: 'rebuild' });
 
@@ -226,8 +226,19 @@ test('重建完成 → 面板就地刷新（无需重进设置页）；非 rebui
   );
   assert.equal(state.jaState.value.effective, 'unidic');
   assert.equal(state.items.value.find((item) => item.id === 'unidic')?.effective, true, '徽标归属应就地切换');
-  assert.equal(state.notice.value, '重建完成，新词典已生效。', '「需重建」提示应就地收敛，不得与横幅矛盾');
+  assert.equal(
+    state.notice.value,
+    '基础索引已重建，正在后台分词（播放时已可实时分词）…',
+    '基础重建后应提示正在后台分词，而不是提前宣告全部分词完成'
+  );
   assert.ok(statusRequests > afterSelect, '必须重新取数');
+
+  // ④ 后台 enrich 完成：广播 'enrich'，收敛为最终完成文案（仍不重复拉取字典列表）
+  const afterRebuild = statusRequests;
+  emitLibraryUpdated({ revision: 7, reason: 'enrich' });
+  await sleep(50);
+  assert.equal(state.notice.value, '词典分词已完成，新词典已生效。');
+  assert.equal(statusRequests, afterRebuild, 'enrich 完成事件只收敛提示文案，不重复请求列表');
 });
 
 test('中文切换同样走「待重建 → 重建完成刷新」', async () => {

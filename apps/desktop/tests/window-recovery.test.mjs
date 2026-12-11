@@ -252,3 +252,18 @@ test('mainWindow.ts 与 index.ts 正确接入恢复钩子与 safeSendToWindow', 
   assert.match(indexSrc, /safeSendToWindow\(getMainWindow\(\),\s*'library-index-updated'/);
   assert.doesNotMatch(indexSrc, /getMainWindow\(\)\?\.webContents\.send\(/);
 });
+
+test('启动与单实例恢复消除无窗残留与竞态', async () => {
+  const mainWindowSrc = await fs.readFile(path.join(MAIN_DIR, 'windows', 'mainWindow.ts'), 'utf8');
+  const indexSrc = await fs.readFile(path.join(MAIN_DIR, 'index.ts'), 'utf8');
+
+  assert.match(
+    mainWindowSrc,
+    /win\.on\('closed',\s*\(\)\s*=>\s*\{[\s\S]*disposeYoutubeSandbox\(\);[\s\S]*mainWindow = null;/
+  );
+  assert.match(indexSrc, /app\.whenReady\(\)\.then\(/);
+  assert.doesNotMatch(indexSrc, /app\.on\('ready'/);
+  assert.match(indexSrc, /existing\.isDestroyed\(\)/);
+  assert.match(indexSrc, /existing\.show\(\)/);
+  assert.match(indexSrc, /pendingSecondInstanceFocus/);
+});

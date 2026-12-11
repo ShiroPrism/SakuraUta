@@ -36,7 +36,7 @@ import { useI18n } from 'vue-i18n';
  */
 const props = withDefaults(
   defineProps<{
-    mode?: 'rebuild' | 'index';
+    mode?: 'rebuild' | 'index' | 'enrich';
     message: string;
     phase?: 'preparing' | 'indexing' | 'done' | 'failed' | 'cancelled';
     processedSongs: number;
@@ -50,9 +50,23 @@ const props = withDefaults(
 
 const { t, te } = useI18n();
 
-const titleText = computed(() => (props.mode === 'index' ? t('nav.indexTitle') : t('nav.rebuildTitle')));
+const titleText = computed(() => {
+  if (props.mode === 'index') {
+    return t('nav.indexTitle');
+  }
+  if (props.mode === 'enrich') {
+    return t('nav.enrichTitle');
+  }
+  return t('nav.rebuildTitle');
+});
 
 const statusMessage = computed(() => {
+  if (props.mode === 'enrich') {
+    if (props.totalSongs <= 0) {
+      return t('nav.enrichPreparingMessage');
+    }
+    return props.message || t('nav.enrichDefaultMessage');
+  }
   const phaseGroup = props.mode === 'index' ? 'indexPhase' : 'rebuildPhase';
   if (props.phase && te(`backend.${phaseGroup}.${props.phase}`)) {
     return t(`backend.${phaseGroup}.${props.phase}`);

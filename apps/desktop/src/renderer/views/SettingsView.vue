@@ -16,6 +16,7 @@
             :index-pending="indexPending"
             :index-deferred-reason="indexDeferredReason"
             :is-applying-library="isApplyingLibrary"
+            :is-auto-apply-pending="isAutoApplyPending"
             :library-notice="libraryNotice"
             :last-index-error="lastIndexError"
             :library-dirty="libraryDirty"
@@ -41,6 +42,7 @@
             v-else-if="activeSection === 'dictionary'"
             :is-rebuilding="isRebuilding"
             :is-indexing="isIndexing"
+            :is-enriching="isEnriching"
             :last-index-error="lastIndexError"
             :on-rebuild-library-index="onRebuildLibraryIndex"
           />
@@ -123,9 +125,11 @@ interface Props {
   persistedWebdavConnections?: WebDavConnectionView[];
   isRebuilding: boolean;
   isIndexing: boolean;
+  isEnriching?: boolean;
   indexPending: boolean;
   indexDeferredReason: '' | 'dictionary-rebuild-required';
   isApplyingLibrary: boolean;
+  isAutoApplyPending?: boolean;
   libraryNotice: string;
   lastIndexError: string;
   libraryDirty: boolean;

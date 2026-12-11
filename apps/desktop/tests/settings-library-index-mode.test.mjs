@@ -323,3 +323,79 @@ test('启动目录变更检测期间静默轮询，不触发 isIndexing；无变
     harness.restore();
   }
 });
+
+test('防抖期进入 isAutoApplyPending，backgroundPhase enrich 驱动 isEnriching 与 showEnrichBanner', async () => {
+  let statusPayload = {
+    rebuildInProgress: true,
+    startupCheckInProgress: false,
+    indexInProgress: false,
+    indexPending: false,
+    indexDeferredReason: '',
+    lastIndexError: '',
+    backgroundPhase: { active: false, step: null, processed: 0, total: 0, lastError: '' }
+  };
+  const harness = installHarness({
+    '/api/settings/library': () =>
+      jsonResponse({
+        success: true,
+        mode: 'index',
+        deferredReason: null,
+        audioDirs: ['/audio'],
+        lyricsDirs: ['/lyrics'],
+        videoDirs: [],
+        subtitleDirs: []
+      }),
+    '/api/settings/rebuild': () => jsonResponse({ success: true }),
+    '/api/settings/rebuild-status': () => jsonResponse(statusPayload)
+  });
+
+  try {
+    const settings = createSettings();
+    settings.settingsAudioDirs.value = ['/audio'];
+    settings.removeAudioDir(0);
+    assert.equal(settings.isAutoApplyPending.value, true, '删改目录防抖期内保存按钮应立即进入加载锁定态');
+
+    await settings.applyLibraryPath();
+    assert.equal(settings.isAutoApplyPending.value, false);
+
+    // 模拟重建结束后切入 backgroundPhase enrich
+    await settings.loadRebuildStatus();
+    assert.equal(settings.isRebuilding.value, true);
+
+    statusPayload = {
+      rebuildInProgress: false,
+      startupCheckInProgress: false,
+      indexInProgress: false,
+      indexPending: false,
+      indexDeferredReason: '',
+      lastIndexError: '',
+      backgroundPhase: { active: true, step: 'enrich', processed: 120, total: 500, lastError: '' }
+    };
+    await harness.runIntervals();
+    await nextTick();
+
+    assert.equal(settings.isRebuilding.value, false);
+    assert.equal(settings.isEnriching.value, true);
+    assert.equal(settings.showEnrichBanner.value, true);
+    assert.deepEqual(settings.enrichStatus.value, { processed: 120, total: 500 });
+
+    statusPayload = {
+      rebuildInProgress: false,
+      startupCheckInProgress: false,
+      indexInProgress: false,
+      indexPending: false,
+      indexDeferredReason: '',
+      lastIndexError: '',
+      backgroundPhase: { active: false, step: null, processed: 0, total: 0, lastError: '' }
+    };
+    await harness.runIntervals();
+    await nextTick();
+
+    assert.equal(settings.isEnriching.value, false);
+    assert.equal(settings.showEnrichBanner.value, false);
+
+    settings.stopRebuildPolling();
+  } finally {
+    harness.restore();
+  }
+});

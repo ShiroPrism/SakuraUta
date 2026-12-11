@@ -79,6 +79,13 @@ interface LoadSettingsPayload {
   indexPending?: boolean;
   indexDeferredReason?: string;
   lastIndexError?: string;
+  backgroundPhase?: {
+    active?: boolean;
+    step?: 'reproject' | 'backfill' | 'enrich' | null;
+    processed?: number;
+    total?: number;
+    lastError?: string;
+  };
 }
 
 interface RebuildStatusPayload {
@@ -108,6 +115,7 @@ interface RebuildStatusPayload {
     durationMs: number;
   } | null;
   lastIndexError?: string;
+  backgroundPhase?: LoadSettingsPayload['backgroundPhase'];
 }
 
 interface UpdateLibraryPayload {
@@ -263,6 +271,13 @@ export function useSettings(options: UseSettingsOptions) {
   const indexDeferredReason = ref<'' | 'dictionary-rebuild-required'>('');
   const lastIndexError = ref('');
   const isApplyingLibrary = ref(false);
+  const isAutoApplyPending = ref(false);
+  const isEnriching = ref(false);
+  const enrichStatus = ref<{ processed: number; total: number }>({ processed: 0, total: 0 });
+  const postRebuildEnrichPending = ref(false);
+  const showEnrichBanner = computed(
+    () => isEnriching.value && (enrichStatus.value.total > 0 || postRebuildEnrichPending.value)
+  );
   const libraryNoticeKind = ref<'' | 'index' | 'deferred'>('');
   const libraryNotice = computed(() => {
     if (libraryNoticeKind.value === 'index') {
@@ -330,11 +345,14 @@ export function useSettings(options: UseSettingsOptions) {
   let autoApplyLibraryTimer: ReturnType<typeof setTimeout> | null = null;
   let pendingAutoLibraryApply = false;
 
+  let seenEnrichActiveAfterRebuild = false;
+
   const clearAutoLibraryApplyTimer = () => {
     if (autoApplyLibraryTimer !== null) {
       clearTimeout(autoApplyLibraryTimer);
       autoApplyLibraryTimer = null;
     }
+    isAutoApplyPending.value = false;
   };
 
   const scheduleAutoLibraryApply = () => {
@@ -346,8 +364,10 @@ export function useSettings(options: UseSettingsOptions) {
       pendingAutoLibraryApply = true;
       return;
     }
+    isAutoApplyPending.value = true;
     autoApplyLibraryTimer = setTimeout(() => {
       autoApplyLibraryTimer = null;
+      isAutoApplyPending.value = false;
       if (!libraryDraftDirty.value || isRebuilding.value) {
         return;
       }
@@ -378,11 +398,13 @@ export function useSettings(options: UseSettingsOptions) {
     isRebuilding.value ||
     isStartupChecking.value ||
     isIndexing.value ||
+    isEnriching.value ||
     indexPending.value ||
     Date.now() < rebuildPollUntil;
 
   const applyRebuildStatus = (payload: RebuildStatusPayload) => {
     const previousDeferred = indexDeferredReason.value;
+    const wasRebuilding = isRebuilding.value;
     isRebuilding.value = Boolean(payload.rebuildInProgress);
     isStartupChecking.value = Boolean(payload.startupCheckInProgress);
     isIndexing.value = Boolean(payload.indexInProgress);
@@ -390,6 +412,30 @@ export function useSettings(options: UseSettingsOptions) {
     indexDeferredReason.value =
       payload.indexDeferredReason === 'dictionary-rebuild-required' ? 'dictionary-rebuild-required' : '';
     lastIndexError.value = typeof payload.lastIndexError === 'string' ? payload.lastIndexError : '';
+
+    if (isRebuilding.value) {
+      postRebuildEnrichPending.value = true;
+      seenEnrichActiveAfterRebuild = false;
+    } else if (wasRebuilding) {
+      // 重建刚落幕到后台收敛链启动之间存在微秒/首拍间隙：延长最小轮询窗口防止提前停表。
+      rebuildPollUntil = Math.max(rebuildPollUntil, Date.now() + 3000);
+    }
+
+    const bg = payload.backgroundPhase;
+    const bgActive = Boolean(bg?.active);
+    const bgEnriching =
+      bgActive && (bg?.step === 'enrich' || (postRebuildEnrichPending.value && bg?.step === 'reproject'));
+    isEnriching.value = bgEnriching;
+    enrichStatus.value = {
+      processed: Number(bg?.processed ?? 0),
+      total: Number(bg?.total ?? 0)
+    };
+    if (bgEnriching) {
+      seenEnrichActiveAfterRebuild = true;
+    } else if (!isRebuilding.value && !bgActive && (seenEnrichActiveAfterRebuild || Date.now() >= rebuildPollUntil)) {
+      postRebuildEnrichPending.value = false;
+      seenEnrichActiveAfterRebuild = false;
+    }
 
     if (indexDeferredReason.value === 'dictionary-rebuild-required') {
       indexNoticeArmed = true;
@@ -630,11 +676,13 @@ export function useSettings(options: UseSettingsOptions) {
     }
 
     isRebuilding.value = true;
+    postRebuildEnrichPending.value = true;
+    seenEnrichActiveAfterRebuild = false;
     options.clearError();
     libraryNoticeKind.value = '';
     try {
       await apiPost('/api/settings/rebuild', t('settings.library.rebuildRequest'));
-      startRebuildPolling();
+      startRebuildPolling(3000);
     } catch (rebuildError) {
       options.setError(formatActionError(t('settings.library.rebuildRequestFailed'), rebuildError));
     } finally {
@@ -879,7 +927,7 @@ export function useSettings(options: UseSettingsOptions) {
     });
   };
 
-  watch([isRebuilding, isIndexing, indexPending, isStartupChecking], () => {
+  watch([isRebuilding, isIndexing, isEnriching, indexPending, isStartupChecking], () => {
     if (hasPollingWork()) {
       startRebuildPolling();
       return;
@@ -904,13 +952,17 @@ export function useSettings(options: UseSettingsOptions) {
     libraryDraftDirty,
     isRebuilding,
     isIndexing,
+    isEnriching,
+    showEnrichBanner,
     indexPending,
     indexDeferredReason,
     lastIndexError,
     isApplyingLibrary,
+    isAutoApplyPending,
     libraryNotice,
     rebuildStatus,
     indexStatus,
+    enrichStatus,
     ankiConnectUrl,
     ankiDeckName,
     ankiNoteType,

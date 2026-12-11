@@ -58,6 +58,7 @@ const en: MessageSchema = {
       pendingStatus: 'Saved; auto-indexing queued after active task…',
       buttonRebuilding: 'Rebuilding…',
       buttonApplying: 'Saving…',
+      buttonIndexing: 'Indexing…',
       buttonSave: 'Save & Index'
     },
     api: {
@@ -104,6 +105,9 @@ const en: MessageSchema = {
     rebuildDefaultMessage: 'Updating in background; playback remains available',
     indexTitle: 'Indexing Library',
     indexDefaultMessage: 'Updating in background; playback remains available',
+    enrichTitle: 'Tokenizing Lyrics',
+    enrichDefaultMessage: 'Tokenizing in background; playback ready',
+    enrichPreparingMessage: 'Loading tokenizer dictionary…',
     rebuildFailedCount: '({count} failed)'
   },
   settings: {
@@ -363,7 +367,9 @@ const en: MessageSchema = {
       removeFailed: 'Delete failed',
       restoreNoticeDone: 'Bundled dictionary restored.',
       restoreFailed: 'Restore failed',
-      rebuildFinishedNotice: 'Rebuild finished; new dictionary is now active.',
+      rebuildEnrichingNotice:
+        'Base index rebuilt; tokenizing in background (live tokenization active during playback)…',
+      rebuildFinishedNotice: 'Dictionary tokenization complete; new dictionary is now active.',
       loadRequest: 'Load tokenizer dictionaries',
       downloadRequest: 'Download tokenizer dictionary',
       selectRequest: 'Switch tokenizer dictionary',

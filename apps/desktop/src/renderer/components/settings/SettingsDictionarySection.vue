@@ -15,6 +15,7 @@
         <TokenizerDictionaryPanel
           :is-rebuilding="isRebuilding"
           :is-indexing="isIndexing"
+          :is-enriching="isEnriching"
           :last-index-error="lastIndexError"
           :on-rebuild-library-index="onRebuildLibraryIndex"
         />
@@ -32,6 +33,7 @@ import SettingsSectionFrame from './SettingsSectionFrame.vue';
 interface Props {
   isRebuilding: boolean;
   isIndexing: boolean;
+  isEnriching?: boolean;
   lastIndexError: string;
   onRebuildLibraryIndex: () => void;
 }

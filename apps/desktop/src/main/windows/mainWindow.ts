@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { normalizeOsLocaleToUiLocale, type UiLocale } from '@shared/types/locale.js';
 import { mainMessages } from '../i18n.js';
+import { disposeYoutubeSandbox } from '../services/youtubeSandbox.js';
 import { appendApiPortQuery, appendInitialRouteHash } from './initialRoute.js';
 import { attachMainWindowRecovery } from './windowRecovery.js';
 
@@ -96,7 +97,7 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
   const baseUrl = appendApiPortQuery(devRendererUrl ?? getRendererEntryUrl(), options.apiPort);
   const startUrl = appendInitialRouteHash(baseUrl, options.initialRoute);
 
-  win.loadURL(startUrl);
+  void win.loadURL(startUrl).catch(() => undefined);
 
   // 外部链接交给系统默认浏览器。渲染层的 `target="_blank"` 若无人接管，
   // Electron 会在应用内再开一个没有地址栏的 BrowserWindow——看起来像“应用开了个新窗”。
@@ -143,6 +144,8 @@ export function createMainWindow(options: CreateMainWindowOptions = {}): Browser
 
   win.on('closed', () => {
     nativeTheme.off('updated', onNativeThemeUpdated);
+    // 确保主窗关闭时同步销毁隐藏的 YouTube 沙箱窗口，防止其阻塞 window-all-closed 导致进程残留。
+    disposeYoutubeSandbox();
     mainWindow = null;
   });
 

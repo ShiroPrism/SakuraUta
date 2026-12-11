@@ -11,9 +11,10 @@ export interface LibrarySaveStatusInput {
 }
 
 /**
- * 媒体库保存条的唯一状态文案优先级（ADR-0068）。
+ * 媒体库保存条的唯一状态文案优先级（ADR-0068 及 2026-12-12 修订）。
  *
- * 索引运行中允许继续保存，因此「等待当前任务结束后自动索引」必须独立于一次性 notice 可见；
+ * 目录增删保持可编辑并会在后台自动排队下一轮增量索引，而「保存并索引」按钮在保存、
+ * 防抖与增量索引期间保持加载禁用；「等待当前任务结束后自动索引」仍需独立于一次性 notice 可见；
  * 词典待重建的延迟索引则保留解释性 notice，避免只显示一条无上下文的排队提示。
  */
 export function resolveLibrarySaveStatus(input: LibrarySaveStatusInput): string {

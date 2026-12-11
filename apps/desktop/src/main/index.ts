@@ -141,21 +141,6 @@ async function bootstrapBackend(): Promise<number> {
   await workspaceConfig.ensurePackagedWorkspace();
   await searchRuntime.initializeServices();
   const initialPaths = await workspaceConfig.getWorkspacePaths();
-  try {
-    // videoDirs 一并交给监听器：不传时它自己会回落到 settings.json（同源取数），
-    // 显式透传是为了让「启动即监听用户配好的视频目录」这件事在读代码时就成立。
-    await libraryIndexer.startLibraryWatchers(
-      initialPaths.audioDirs,
-      initialPaths.lyricsDirs,
-      initialPaths.videoDirs,
-      initialPaths.subtitleDirs
-    );
-  } catch (error) {
-    const watcherError = `初始化目录监听失败：${error instanceof Error ? error.message : '未知错误'}`;
-    libraryIndexer.setWatcherError(watcherError);
-    console.error(watcherError);
-  }
-
   const configuredApiPort = parseConfiguredApiPort(process.env['OKASHI_API_PORT']);
   const apiPort = await startInProcessApiServer(
     firstLaunchPreviewMode
@@ -173,6 +158,21 @@ async function bootstrapBackend(): Promise<number> {
           ? { port: 0 }
           : { port: 3001, fallbackToEphemeral: true }
   );
+
+  // 目录监听异步启动，避免不可达或慢速目录阻塞主窗口创建。
+  void libraryIndexer
+    .startLibraryWatchers(
+      initialPaths.audioDirs,
+      initialPaths.lyricsDirs,
+      initialPaths.videoDirs,
+      initialPaths.subtitleDirs
+    )
+    .catch((error) => {
+      const watcherError = `初始化目录监听失败：${error instanceof Error ? error.message : '未知错误'}`;
+      libraryIndexer.setWatcherError(watcherError);
+      console.error(watcherError);
+    });
+
   libraryIndexer.scheduleStartupLibraryIndex();
 
   // 启动收敛（ADR-0042 决策 7 的 2026-10-05 修订注记）：补做上次会话被中断的收尾工作
@@ -269,8 +269,22 @@ if (!ownsSingleInstanceLock) {
 /** 只有拿到单实例锁的一方才注册任何 app / ipcMain 钩子（上面那段注释里的空集要求）。 */
 function registerMainProcess(): void {
   let activeApiPort: number | undefined;
+  let backendReady = false;
+  let pendingSecondInstanceFocus = false;
 
-  app.on('ready', async () => {
+  const cleanupBeforeExit = async (): Promise<void> => {
+    libraryIndexer.stopLibraryWatchers();
+    disposeYoutubeSandbox();
+    await withTimeout(
+      Promise.allSettled([
+        libraryIndexer.cancelIndexTasks(),
+        searchRuntime.getAnalyzer()?.terminate() ?? Promise.resolve()
+      ]).then(() => undefined),
+      SHUTDOWN_GATE_BUDGET_MS
+    );
+  };
+
+  void app.whenReady().then(async () => {
     let initialLocale: Parameters<typeof createMenu>[0] = getSystemUiLocale();
     let initialRoute: string | undefined;
     try {
@@ -290,15 +304,7 @@ function registerMainProcess(): void {
         } else {
           console.error('首次启动预览后端未就绪，拒绝创建可能连到错误后端的窗口。');
         }
-        libraryIndexer.stopLibraryWatchers();
-        disposeYoutubeSandbox();
-        await withTimeout(
-          Promise.allSettled([
-            libraryIndexer.cancelIndexTasks(),
-            searchRuntime.getAnalyzer()?.terminate() ?? Promise.resolve()
-          ]).then(() => undefined),
-          SHUTDOWN_GATE_BUDGET_MS
-        );
+        await cleanupBeforeExit();
         app.exit(1);
         return;
       }
@@ -309,39 +315,87 @@ function registerMainProcess(): void {
       ...(initialRoute ? { initialRoute } : {}),
       ...(activeApiPort ? { apiPort: activeApiPort } : {})
     };
-    attachAppRecoveryHooks({
-      getMainWindow,
-      getUserDataPath: () => app.getPath('userData'),
-      isQuitting: () => shutdownGateDone
-    });
-    createMainWindow(windowOptions);
-    if (initialRoute) {
-      // The marker is idempotent bookkeeping for the next launch. Opening the
-      // settings window must not wait for it, and write failures are logged by
-      // completeFirstLaunch without rolling back this first-launch route.
-      void workspaceConfig.completeFirstLaunch();
-    }
-    createMenu(initialLocale);
-    registerWindowControlHandlers();
+    try {
+      attachAppRecoveryHooks({
+        getMainWindow,
+        getUserDataPath: () => app.getPath('userData'),
+        isQuitting: () => shutdownGateDone
+      });
+      const win = createMainWindow(windowOptions);
+      backendReady = true;
+      if (pendingSecondInstanceFocus) {
+        pendingSecondInstanceFocus = false;
+        if (!win.isDestroyed()) {
+          if (win.isMinimized()) {
+            win.restore();
+          }
+          if (!win.isVisible()) {
+            win.show();
+          }
+          win.focus();
+        }
+      }
+      if (initialRoute) {
+        // The marker is idempotent bookkeeping for the next launch. Opening the
+        // settings window must not wait for it, and write failures are logged by
+        // completeFirstLaunch without rolling back this first-launch route.
+        void workspaceConfig.completeFirstLaunch();
+      }
+      createMenu(initialLocale);
+      registerWindowControlHandlers();
 
-    // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套），
-    // 并带上曲库版本号让 renderer 作废派生缓存（ADR-0018）。
-    onLibraryUpdated((payload) => {
-      safeSendToWindow(getMainWindow(), 'library-index-updated', payload);
-    });
+      // 曲库变更 → renderer 自动刷新歌曲列表（ADR-0016 查询路径配套），
+      // 并带上曲库版本号让 renderer 作废派生缓存（ADR-0018）。
+      onLibraryUpdated((payload) => {
+        safeSendToWindow(getMainWindow(), 'library-index-updated', payload);
+      });
+    } catch (error) {
+      console.error('Main window setup failed:', error);
+      const logPath = logMainDiagnostic('main-window-create-failed', error);
+      if (firstLaunchPreviewMode || app.isPackaged) {
+        if (app.isPackaged && !firstLaunchPreviewMode) {
+          const dialogs = mainMessages(getSystemUiLocale()).dialogs;
+          const detail = error instanceof Error ? error.message : String(error);
+          dialog.showErrorBox(dialogs.backendBootstrapFailedTitle, dialogs.backendBootstrapFailedBody(detail, logPath));
+        }
+        await cleanupBeforeExit();
+        app.exit(1);
+      }
+    }
   });
 
   // 第二实例启动：不做任何事，只把已有窗口叫到前台（R1：第一实例的 3001/9222 服务不得中断）。
   app.on('second-instance', () => {
-    const existing = getMainWindow();
-    if (!existing) {
+    if (shutdownGateDone) {
       return;
     }
-    if (existing.isMinimized()) {
-      existing.restore();
+    const existing = getMainWindow();
+    if (existing && !existing.isDestroyed()) {
+      if (existing.isMinimized()) {
+        existing.restore();
+      }
+      if (!existing.isVisible()) {
+        existing.show();
+      }
+      existing.focus();
+      recoverMainWindowIfNeeded(existing, 'second-instance');
+      return;
     }
-    existing.focus();
-    recoverMainWindowIfNeeded(existing, 'second-instance');
+    if (!backendReady) {
+      pendingSecondInstanceFocus = true;
+      return;
+    }
+    const recreated = createMainWindow({
+      getLocale: () => workspaceConfig.getCachedUiLocale(),
+      isQuitting: () => shutdownGateDone,
+      ...(activeApiPort ? { apiPort: activeApiPort } : {})
+    });
+    if (!recreated.isDestroyed()) {
+      if (!recreated.isVisible()) {
+        recreated.show();
+      }
+      recreated.focus();
+    }
   });
 
   app.on('window-all-closed', () => {

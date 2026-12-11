@@ -190,7 +190,7 @@
                 variant="quiet"
                 size="sm"
                 class="text-[13px] text-[var(--ok-danger)] hover:text-[var(--ok-danger)]"
-                :disabled="item.downloading || rebuilding || isRebuilding || isIndexing"
+                :disabled="item.downloading || rebuilding || isRebuilding || isIndexing || isEnriching"
                 :aria-label="t('dictionary.tokenizer.deleteAria', { label: item.label })"
                 @click="askRemove(item)"
               >
@@ -277,7 +277,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { BookMarked, Check, Download, RefreshCw, RotateCcw, Trash2, TriangleAlert } from '@lucide/vue';
 
@@ -297,11 +297,12 @@ import { Dialog, DialogDescription, DialogFooter, DialogHeader, DialogScrollCont
 interface Props {
   isRebuilding: boolean;
   isIndexing: boolean;
+  isEnriching?: boolean;
   onRebuildLibraryIndex: () => void;
   lastIndexError?: string;
 }
 
-const props = withDefaults(defineProps<Props>(), { lastIndexError: '' });
+const props = withDefaults(defineProps<Props>(), { isEnriching: false, lastIndexError: '' });
 
 const { t } = useI18n();
 
@@ -319,7 +320,10 @@ const {
   select,
   remove,
   restore
-} = useTokenizerDictionaries();
+} = useTokenizerDictionaries({
+  isEnriching: toRef(props, 'isEnriching'),
+  isRebuilding: toRef(props, 'isRebuilding')
+});
 
 onMounted(() => {
   void load();
@@ -343,7 +347,7 @@ const pendingSwitches = computed(() => {
 
 const isRebuildConfirmOpen = ref(false);
 
-const maintenanceBusy = computed(() => props.isRebuilding || props.isIndexing || rebuilding.value);
+const maintenanceBusy = computed(() => props.isRebuilding || props.isIndexing || props.isEnriching || rebuilding.value);
 
 const confirmRebuild = (): void => {
   isRebuildConfirmOpen.value = false;

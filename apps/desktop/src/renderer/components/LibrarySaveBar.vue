@@ -16,8 +16,8 @@
         {{ lastIndexError }}
       </p>
     </div>
-    <Button class="shrink-0" size="sm" :disabled="isRebuilding || isApplying" @click="onApply">
-      <RefreshCw v-if="isRebuilding || isApplying" class="size-3.5 animate-spin" aria-hidden="true" />
+    <Button class="shrink-0" size="sm" :disabled="isButtonBusy" @click="onApply">
+      <RefreshCw v-if="isButtonBusy" class="size-3.5 animate-spin" aria-hidden="true" />
       <Save v-else class="size-3.5" aria-hidden="true" />
       {{ buttonLabel }}
     </Button>
@@ -39,22 +39,34 @@ interface Props {
   indexPending: boolean;
   indexDeferredReason: '' | 'dictionary-rebuild-required';
   isApplying: boolean;
+  isAutoApplyPending?: boolean;
   notice: string;
   lastIndexError: string;
   onApply: () => void;
 }
 
-const props = defineProps<Props>();
+const props = withDefaults(defineProps<Props>(), { isAutoApplyPending: false });
 const { t } = useI18n();
 
 const statusText = computed(() => resolveLibrarySaveStatus(props));
+
+const isIndexingBusy = computed(
+  () => props.isIndexing || (props.indexPending && props.indexDeferredReason !== 'dictionary-rebuild-required')
+);
+
+const isButtonBusy = computed(
+  () => props.isRebuilding || props.isApplying || Boolean(props.isAutoApplyPending) || isIndexingBusy.value
+);
 
 const buttonLabel = computed(() => {
   if (props.isRebuilding) {
     return t('common.librarySave.buttonRebuilding');
   }
-  if (props.isApplying) {
+  if (props.isApplying || props.isAutoApplyPending) {
     return t('common.librarySave.buttonApplying');
+  }
+  if (isIndexingBusy.value) {
+    return t('common.librarySave.buttonIndexing');
   }
   return t('common.librarySave.buttonSave');
 });

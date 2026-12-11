@@ -58,6 +58,7 @@ const zhTW: MessageSchema = {
       pendingStatus: '已儲存，等待當前任務結束後自動索引…',
       buttonRebuilding: '重建中…',
       buttonApplying: '儲存中…',
+      buttonIndexing: '索引中…',
       buttonSave: '儲存並索引'
     },
     api: {
@@ -104,6 +105,9 @@ const zhTW: MessageSchema = {
     rebuildDefaultMessage: '後臺更新中，可正常播放',
     indexTitle: '媒體庫索引中',
     indexDefaultMessage: '後臺更新中，可正常播放',
+    enrichTitle: '後臺分詞中',
+    enrichDefaultMessage: '後臺處理詞元快取，可正常播放',
+    enrichPreparingMessage: '正在載入分詞詞典…',
     rebuildFailedCount: '（失敗 {count}）'
   },
   settings: {
@@ -356,7 +360,8 @@ const zhTW: MessageSchema = {
       removeFailed: '刪除失敗',
       restoreNoticeDone: '已恢復內建詞典。',
       restoreFailed: '恢復失敗',
-      rebuildFinishedNotice: '重建完成，新詞典已生效。',
+      rebuildEnrichingNotice: '基礎索引已重建，正在後臺分詞（播放時已可即時分詞）…',
+      rebuildFinishedNotice: '詞典分詞已完成，新詞典已生效。',
       loadRequest: '載入分詞詞典',
       downloadRequest: '下載分詞詞典',
       selectRequest: '切換分詞詞典',

@@ -7,7 +7,7 @@
  * 轮询只在确实有下载在跑时开启，下载结束即停，避免空闲时反复打接口。
  */
 
-import { onMounted, onUnmounted, ref } from 'vue';
+import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue';
 
 import type {
   TokenizerDictionariesResponse,
@@ -23,7 +23,12 @@ const POLL_INTERVAL_MS = 800;
 
 const EMPTY_STATE: TokenizerDictionaryLanguageState = { desired: '', effective: '', rebuildRequired: false };
 
-export function useTokenizerDictionaries() {
+export interface UseTokenizerDictionariesOptions {
+  isEnriching?: Ref<boolean>;
+  isRebuilding?: Ref<boolean>;
+}
+
+export function useTokenizerDictionaries(options?: UseTokenizerDictionariesOptions) {
   const items = ref<TokenizerDictionaryItem[]>([]);
   const bindingVersion = ref('');
   const jaState = ref<TokenizerDictionaryLanguageState>({ ...EMPTY_STATE });
@@ -198,19 +203,70 @@ export function useTokenizerDictionaries() {
   // 只在 `'rebuild'` 取数：生效值只有重建这一个来源；其余事件（enrich / metadata /
   // index / reproject）高频且与本面板数据无关，每个都刷是白刷。
   let unsubscribeLibraryUpdated: (() => void) | null = null;
+  const awaitingEnrichAfterRebuild = ref(false);
+  let seenEnrichForRebuildNotice = false;
+  let enrichFallbackTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const clearEnrichFallbackTimer = (): void => {
+    if (enrichFallbackTimer !== null) {
+      clearTimeout(enrichFallbackTimer);
+      enrichFallbackTimer = null;
+    }
+  };
+
+  const resolveRebuildEnrichNotice = (): void => {
+    clearEnrichFallbackTimer();
+    awaitingEnrichAfterRebuild.value = false;
+    seenEnrichForRebuildNotice = false;
+    notice.value = t('dictionary.tokenizer.rebuildFinishedNotice');
+  };
+
+  if (options?.isEnriching) {
+    watch(options.isEnriching, (enriching) => {
+      if (!awaitingEnrichAfterRebuild.value) {
+        return;
+      }
+      if (enriching) {
+        seenEnrichForRebuildNotice = true;
+        clearEnrichFallbackTimer();
+        return;
+      }
+      if (seenEnrichForRebuildNotice) {
+        resolveRebuildEnrichNotice();
+      }
+    });
+  }
 
   onMounted(() => {
     unsubscribeLibraryUpdated =
       window.okashi?.onLibraryUpdated?.((payload) => {
+        if (payload.reason === 'enrich') {
+          if (awaitingEnrichAfterRebuild.value) {
+            resolveRebuildEnrichNotice();
+          }
+          return;
+        }
         if (payload.reason !== 'rebuild') {
           return;
         }
         const wasRebuildRequired = jaState.value.rebuildRequired || zhState.value.rebuildRequired;
         void load({ silent: true }).then(() => {
-          // 面板挂着「需重建」提示时，重建成功即任务完成——就地收敛文案，
-          // 否则会与已消失的横幅 / 已切换的「使用中」徽标互相矛盾。
+          // 面板挂着「需重建」提示时，基础索引完成先进入后台分词提示，
+          // 等 enrich 完成（事件或轮询状态落回 false）再收敛为最终完成文案。
           if (wasRebuildRequired && !jaState.value.rebuildRequired && !zhState.value.rebuildRequired) {
-            notice.value = t('dictionary.tokenizer.rebuildFinishedNotice');
+            awaitingEnrichAfterRebuild.value = true;
+            seenEnrichForRebuildNotice = Boolean(options?.isEnriching?.value);
+            notice.value = t('dictionary.tokenizer.rebuildEnrichingNotice');
+            clearEnrichFallbackTimer();
+            if (options?.isEnriching && !options.isEnriching.value && !options?.isRebuilding?.value) {
+              enrichFallbackTimer = setTimeout(() => {
+                enrichFallbackTimer = null;
+                if (awaitingEnrichAfterRebuild.value && !options.isEnriching?.value && !options.isRebuilding?.value) {
+                  resolveRebuildEnrichNotice();
+                }
+              }, 3500);
+              (enrichFallbackTimer as unknown as { unref?: () => void }).unref?.();
+            }
           }
         });
       }) ?? null;
@@ -219,6 +275,7 @@ export function useTokenizerDictionaries() {
   onUnmounted(() => {
     unsubscribeLibraryUpdated?.();
     unsubscribeLibraryUpdated = null;
+    clearEnrichFallbackTimer();
     stopPolling();
   });
 

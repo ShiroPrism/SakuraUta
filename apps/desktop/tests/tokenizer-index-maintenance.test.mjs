@@ -33,6 +33,12 @@ const libraryIndexer = fs.readFileSync(path.join(here, '..', 'src', 'main', 'ser
 test('媒体库只有一个「保存并索引」，没有第二个重建入口', () => {
   assert.equal((librarySection.match(/<LibrarySaveBar\b/g) ?? []).length, 1);
   assert.match(saveBar, /common\.librarySave\.buttonSave/);
+  assert.match(saveBar, /common\.librarySave\.buttonIndexing/);
+  assert.match(saveBar, /isButtonBusy/);
+  assert.match(saveBar, /isAutoApplyPending/);
+  assert.match(saveBar, /:disabled="isButtonBusy"/);
+  assert.equal(zhCN.common.librarySave.buttonIndexing, '索引中…');
+  assert.equal(en.common.librarySave.buttonIndexing, 'Indexing…');
   assert.doesNotMatch(librarySection, /保存并重建/);
   assert.doesNotMatch(librarySection, /重建整个曲库索引/);
   assert.doesNotMatch(saveBar, /保存并重建/);
@@ -100,10 +106,12 @@ test('旧「到音乐库 / 索引维护」提示已删除，词典切换指向�
 test('设置页把索引状态与重建动作透传到词典分区', () => {
   assert.match(settingsView, /:is-rebuilding="isRebuilding"/);
   assert.match(settingsView, /:is-indexing="isIndexing"/);
+  assert.match(settingsView, /:is-enriching="isEnriching"/);
   assert.match(settingsView, /:index-deferred-reason="indexDeferredReason"/);
   assert.match(settingsView, /:on-rebuild-library-index="onRebuildLibraryIndex"/);
   assert.match(dictionarySection, /:is-rebuilding="isRebuilding"/);
   assert.match(dictionarySection, /:is-indexing="isIndexing"/);
+  assert.match(dictionarySection, /:is-enriching="isEnriching"/);
   assert.match(dictionarySection, /:on-rebuild-library-index="onRebuildLibraryIndex"/);
 });
 

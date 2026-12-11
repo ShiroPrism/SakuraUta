@@ -47,3 +47,11 @@
 **遗留：**
 - 发布版 sudachi-wasm 疑似未优化构建是终极根因；未来自建优化 WASM（Rust+wasm-pack）可再获 10x+，届时可考虑取消两阶段。
 - 千首库首次富化约 20-40 分钟（1 worker，含 DB 替换开销）；期间搜索召回渐进改善。
+
+## 修订注记（2026-12-12）：播放读时按需分词与后台富化进度可见
+
+- 实机复现两类问题：① `launchLibraryRebuildTask` 此前在 `rebuildInProgress = false` 复位之前调度 `scheduleBackgroundPhase`，导致 `runBackgroundPhase` 因忙碌守卫立即退出并静默吞掉 `enrich`；② 切换词典重建时阶段一秒级完成即提示「重建完成」，而阶段二 `enrich` 在后台运行千余首歌曲时前台无进度展示且播放读路径只读 DB 并过滤 `pos='unknown'`，造成点歌零分词。
+- 修正：
+  1. `launchLibraryRebuildTask` 改在 `finally` 复位 `rebuildInProgress = false` 后再调度后台收敛链。
+  2. `/api/settings/rebuild-status` 透出 `backgroundPhase`（含 `enrich` 的 `processed / total`），顶部状态条（`mode="enrich"`）与词典页在 `enrich` 全部完成前持续反馈进度，不提前宣称词典分词完成。
+  3. `/api/line-tokens` 与 `/api/lyrics-metadata` 在未命中已入库学习词元时，使用 `searchRuntime.getAnalyzer()` 执行**纯内存读时按需实时分词**（过滤 `unknown` 兜底与非歌词符号），严守 ADR-0038 索引库单写者边界、绝不在播放读路径写 SQLite。

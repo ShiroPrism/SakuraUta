@@ -56,6 +56,7 @@ const zhCN = {
       pendingStatus: '已保存，等待当前任务结束后自动索引…',
       buttonRebuilding: '重建中…',
       buttonApplying: '保存中…',
+      buttonIndexing: '索引中…',
       buttonSave: '保存并索引'
     },
     api: {
@@ -102,6 +103,9 @@ const zhCN = {
     rebuildDefaultMessage: '后台更新中，可正常播放',
     indexTitle: '媒体库索引中',
     indexDefaultMessage: '后台更新中，可正常播放',
+    enrichTitle: '后台分词中',
+    enrichDefaultMessage: '后台处理词元缓存，可正常播放',
+    enrichPreparingMessage: '正在加载分词词典…',
     rebuildFailedCount: '（失败 {count}）'
   },
   settings: {
@@ -354,7 +358,8 @@ const zhCN = {
       removeFailed: '删除失败',
       restoreNoticeDone: '已恢复内置词典。',
       restoreFailed: '恢复失败',
-      rebuildFinishedNotice: '重建完成，新词典已生效。',
+      rebuildEnrichingNotice: '基础索引已重建，正在后台分词（播放时已可实时分词）…',
+      rebuildFinishedNotice: '词典分词已完成，新词典已生效。',
       loadRequest: '加载分词词典',
       downloadRequest: '下载分词词典',
       selectRequest: '切换分词词典',

@@ -8,13 +8,23 @@
     :data-theme="themeMode"
   >
     <RebuildBanner
-      v-if="isRebuilding || isIndexing"
-      :mode="isRebuilding ? 'rebuild' : 'index'"
-      :message="isRebuilding ? rebuildStatus.message : indexStatus.message"
-      :phase="isRebuilding ? rebuildStatus.phase : indexStatus.phase"
-      :processed-songs="isRebuilding ? rebuildStatus.processedSongs : indexStatus.processedSongs"
-      :total-songs="isRebuilding ? rebuildStatus.totalSongs : indexStatus.totalSongs"
-      :failed-songs="isRebuilding ? rebuildStatus.failedSongs : indexStatus.failedSongs"
+      v-if="isRebuilding || isIndexing || showEnrichBanner"
+      :mode="isRebuilding ? 'rebuild' : isIndexing ? 'index' : 'enrich'"
+      :message="isRebuilding ? rebuildStatus.message : isIndexing ? indexStatus.message : ''"
+      :phase="
+        isRebuilding
+          ? rebuildStatus.phase
+          : isIndexing
+            ? indexStatus.phase
+            : enrichStatus.total > 0
+              ? 'indexing'
+              : 'preparing'
+      "
+      :processed-songs="
+        isRebuilding ? rebuildStatus.processedSongs : isIndexing ? indexStatus.processedSongs : enrichStatus.processed
+      "
+      :total-songs="isRebuilding ? rebuildStatus.totalSongs : isIndexing ? indexStatus.totalSongs : enrichStatus.total"
+      :failed-songs="isRebuilding ? rebuildStatus.failedSongs : isIndexing ? indexStatus.failedSongs : 0"
     />
 
     <div class="relative z-10 flex h-screen">
@@ -1417,7 +1427,17 @@ const grammarShadowPlaybackTime = computed(() => {
   const offset = temporaryLyricOffset.value;
   return offset === 0 ? time : Math.max(0, time - offset);
 });
-const { isRebuilding, isIndexing, rebuildStatus, indexStatus, ankiConnectUrl, ankiDeckName, ankiNoteType } = settings;
+const {
+  isRebuilding,
+  isIndexing,
+  showEnrichBanner,
+  rebuildStatus,
+  indexStatus,
+  enrichStatus,
+  ankiConnectUrl,
+  ankiDeckName,
+  ankiNoteType
+} = settings;
 const { songVolume } = audio;
 
 // ── 5. RouterView 绑定表（ADR-0021）───────────────────────────────────────────

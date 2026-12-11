@@ -1,0 +1,2 @@
+{"file": ".trellis/spec/frontend/quality-guidelines.md", "reason": "检查启动流程、路由和组件质量"}
+{"file": ".trellis/spec/guides/repository-architecture-and-operations.md", "reason": "检查设置、HTTP 与工作区隔离"}

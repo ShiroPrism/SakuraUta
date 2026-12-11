@@ -118,7 +118,7 @@ const isSearching = ref(false);
 
 ### 3. 读写契约
 
-- `locale` 可为 `zh-CN`、`zh-TW`、`en`。转换偏好为布尔值，缺失时归一为 `false`。两字段可独立更新，`data/settings.json` 按 patch 合并并串行落盘。
+- `locale` 可为 `zh-CN`、`zh-TW`、`en`。缺失或非法的语言字段由系统语言经 `normalizeOsLocaleToUiLocale` 归一，renderer 首帧同样以 `navigator.language` 走该映射，设置接口返回后以持久化值优先。转换偏好为布尔值，缺失时归一为 `false`。两字段可独立更新，`data/settings.json` 按 patch 合并并串行落盘。
 - renderer 立即呈现用户选择，按操作顺序发送 patch。每个字段用服务端最后确认的值回滚，迟到的读取或写入响应不能覆盖较新的用户操作。
 - 主进程把 `settings.json` 的完整临时文件原子替换为正式文件；Windows 文件监控或并发读取短暂占用目标时，允许在串行写队列内对 `EPERM` / `EBUSY` 做有界退避重试。
 - `i18n/index.ts` 的 `shouldConvertSimplifiedContent` 是展示端生效条件。非 `zh-TW` 隐藏开关并暂停转换，持久化值保留。
@@ -139,7 +139,7 @@ const isSearching = ref(false);
 
 ### 6. 回归断言
 
-`settings-ui-locale.test.mjs` 覆盖旧配置、非法 patch、并发保存、失败回滚及保留其他配置。`i18n-locales-parity.test.mjs` 校验三语 key 和插值占位符。Electron 实机连续切换还需核对落盘、控件语言、`html.lang`、原生壳及已加载内容热更新。
+`settings-ui-locale.test.mjs` 覆盖系统语言首帧、持久化语言优先、旧配置、非法 patch、并发保存、失败回滚及保留其他配置。`i18n-locales-parity.test.mjs` 校验三语 key 和插值占位符。Electron 实机连续切换还需核对落盘、控件语言、`html.lang`、原生壳及已加载内容热更新。
 
 ### 7. 调用示例
 

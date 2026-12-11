@@ -148,6 +148,8 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 
 ## App Shell Boundaries
 
+全新配置的一次性设置页路由由主进程在创建窗口前决定。持久标记、正常重启与隔离预览见[首次启动路由契约](./first-launch-routing.md)。
+
 - `App.vue` 是组合根，只做三件事：装配 composable、模板绑定（含 ref 解包）、挂载引导。业务规则一律落在 `composables/use*.ts`（ADR-0022）。
 - 原 `AudioPlayerStateKey` / `AudioPlayerActionsKey` provide 面已于 0.52.1 删除（无 inject 消费者）；新增跨层级供数前先立新的架构决策，不复用旧 key。
 - View 的 props/事件由 `composables/useViewBindings.ts` 按路由 name 投影（ADR-0021 的数据流不变）；新增 View 必须在该表补一个 case，并在 `ViewBindingContext` 里补所需依赖。

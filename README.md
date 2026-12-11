@@ -56,7 +56,7 @@ docs/             ADR 与术语表
 ## 快速开始
 
 ```bash
-pnpm install && pnpm fetch:dicts # 默认四套日语词典；安装版在设置页按需下载；--all 装 7 套（中韩仅词汇搜索）
+pnpm install && pnpm fetch:dicts # 开发态默认四套日语词典；--all 装 7 套
 pnpm dev:cli -- rebuild          # 首次建库
 pnpm dev:cli -- search 食べる    # 冒烟验证
 ```
@@ -70,6 +70,19 @@ pnpm dev:desktop
 ```
 
 > better-sqlite3 13.x 内置 N-API prebuilt 二进制，Node 与 Electron 通用，启动前无需任何原生模块重编译。
+
+### 预览首次启动设置路由
+
+```bash
+pnpm dev:desktop:setup
+```
+
+每次启动都会让 Electron 主窗口直接打开普通设置页的媒体库分区，不显示独立配置页。预览使用独立端口（Vite `5174`、API `3002`、CDP `9223`），
+语言、主题和设置数据保存在独立的 `data/.first-launch-preview/`。预览使用与打包版相同的只读 IPADIC 资产。
+首次准备该资产需要联网，准备后可以断网启动预览并验证日语歌词分词。
+要重测完全空白的配置，关闭预览后重命名该目录，再运行命令。
+若 `9223` 已被占用，可用 `OKASHI_SETUP_DEBUG_PORT` 指定预览的 CDP 端口。
+预览与常规开发共用主进程和 preload 的编译目录，修改这两部分后请只重启正在调试的那一个实例。
 
 ### 遇到端口冲突时
 
@@ -88,13 +101,9 @@ pnpm check:packaged-desktop           # 冒烟验证 unpacked 产物可独立启
 打包产物位于 `apps/desktop/release/`，上一次成功产物移到 `release.prev/`；若该目录被系统
 文件句柄占用（Windows Search 等），会优先整体轮换到 `release.prev-<timestamp>/` 再尝试清理；
 若旧目录本身无法重命名，则把当前产物归档到时间戳目录并继续构建。归档清理失败时保留供人工处理，两种历史产物均不入库。
-安装包只携带程序、静态资源与 `data/user-dict/ja.csv` 种子；**不内置任何分词词典**
-（IPADIC / IPADIC NEologd / UniDic / SudachiDict / CC-CEDICT / Jieba / ko-dic 均在设置页「分词词典」按需下载，
-已下载的词典也可在设置页删除以释放空间）。
-安装态 `userData` 固定为 `%APPDATA%\SakuraUta`（业务工作区为
-`%APPDATA%\SakuraUta\workspace`），首次启动会在其中创建可写数据目录；开发态使用
-`%APPDATA%\SakuraUta-dev`，业务数据仍留在仓库 `data/`。安装包不会写入安装目录，也不会读取
-仓库里的个人曲库、索引库或缓存。
+全新配置按系统语言映射到简体中文、繁体中文或英语（不支持的系统语言回退英语），并默认使用亮色主题。Windows 安装包和便携包仅内置只读 IPADIC；全新配置首次打开时直接进入设置页的媒体库分区，可
+按需安装 SudachiDict 等其他分词词典。用户切换到并应用另一套日语词典后，可以在设置页删除 IPADIC，也可随时恢复。
+Windows 安装版和便携包在安装或解压目录下使用 `user-data/` 和 `data/`。常规开发态使用 `%APPDATA%\SakuraUta-dev` 和仓库 `data/`。
 项目尚未发布，不迁移旧 `@okashi/desktop` 目录。
 
 打包产物为 `apps/desktop/release/SakuraUta-<version>-setup-x64.exe`，unpacked 可执行文件为
@@ -139,8 +148,8 @@ pnpm check:app-shell             # 侧栏 / 路由表 / 绑定表三方同源；
 
 - **改索引 / 分词口径 / schema 结构需要重建**：零历史兼容基线（indexer DDL 一步建表，不在运行期做旧库列迁移）。桌面端入口是「设置 → 分词词典」底部的重建入口，CLI `pnpm dev:cli -- rebuild` 同源可用。日常新增 / 删除扫描根走媒体库的「保存并索引」，不再触发全量重建。
 - 当前数据库主表结构：`song_lyrics` + `lyric_tokens` + `song_state` + `song_subtitles`（以及词频统计与远程曲目表），旧版不兼容库直接重建。
-- 搜索有两种模式：**词汇搜索**查 `lyric_tokens`（日语按词典形 / 读音，英语按屈折 lemma；中韩索引 token 只服务该模式）；**原文搜索**直接对 `song_lyrics.original_text` 做字面连续匹配，覆盖所有语言与字幕正文，不依赖 NLP。
-- 官方完整学习能力覆盖**日语（`ja`）与英语（`en`）**（均支持分词、词形信息、词卡详情、释义词典、TTS、Anki 与词频统计；英语走内置 UPOS / 屈折 lemma，不依赖外置分词词典）；中文与韩语词典仍仅服务词汇搜索。改分词口径后需要一次全库重建（ADR-0063 / ADR-0064）。
+- 搜索有两种模式：**词汇搜索**查 `lyric_tokens`（日语按词典形 / 读音，英语按屈折 lemma；中韩也可按词元搜索）；**原文搜索**直接对 `song_lyrics.original_text` 做字面连续匹配，覆盖所有语言与字幕正文，不依赖 NLP。
+- 完整学习能力覆盖日语、英语、中文和韩语。英语使用内置分析器；日语随包提供 IPADIC，中文和韩语分词词典可按需下载。改分词口径后需要一次全库重建（ADR-0082）。
 - 搜索结果按歌曲分组，每首歌包含 `hits[]` 行，默认不截断结果数量。
 - 桌面端会监控音频/LRC 文件增删改，自动触发防抖增量索引（约 2s 延迟）；全量 rebuild 仅在切换路径、切换词典或 schema 变更时需要。
 - `better-sqlite3` 13.x 使用 N-API prebuilt 二进制（`prebuilds/`），Node 与 Electron 共用同一份产物，无需按 ABI 重编译。Electron 桌面壳是唯一的开发与产品运行环境（见根 `AGENTS.md` §核心边界与 `docs/glossary.md` §架构边界与协作）。

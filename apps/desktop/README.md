@@ -67,9 +67,11 @@ pnpm package:desktop
 ```
 
 安装包输出为 `release/SakuraUta-<version>-setup-x64.exe`，unpacked 可执行文件为
-`release/win-unpacked/SakuraUta.exe`。安装态 userData 为 `%APPDATA%\SakuraUta`，业务工作区为
-`%APPDATA%\SakuraUta\workspace`；开发态 userData 为 `%APPDATA%\SakuraUta-dev`，业务工作区仍是
-仓库 `data/`。产品版本只由 root 与 `apps/desktop/package.json` 维护。
+`release/win-unpacked/SakuraUta.exe`。Windows 安装版与便携包以安装或解压目录下的 `user-data/` 保存
+Electron 用户数据，以 `data/` 保存业务数据。安装资源内置一份只读 IPADIC。全新配置按系统语言映射到简体中文、繁体中文或英语（不支持的系统语言回退英语），并默认使用亮色主题。
+全新配置首次打开时直接进入设置页的媒体库分区，可在其中安装其他分词词典；切换到并应用另一套日语词典后，可删除 IPADIC，也可恢复。已有配置升级后按正常路由恢复上次页面。
+常规开发态使用 `%APPDATA%\SakuraUta-dev` 和仓库 `data/`，首次启动设置路由可通过 `pnpm dev:desktop:setup` 隔离预览。
+产品版本只由 root 与 `apps/desktop/package.json` 维护。
 
 ## 应用图标
 

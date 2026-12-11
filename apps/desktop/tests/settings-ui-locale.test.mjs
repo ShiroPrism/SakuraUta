@@ -17,6 +17,8 @@ import {
 import { useSettings } from '../src/renderer/composables/useSettings.ts';
 import {
   convertSimplifiedContentToTraditional,
+  getUiLocale,
+  resolveRendererBootstrapLocale,
   setConvertSimplifiedContentToTraditional,
   setUiLocale,
   shouldConvertSimplifiedContent
@@ -108,6 +110,15 @@ function resetUiState() {
   setUiLocale('zh-CN');
   setConvertSimplifiedContentToTraditional(false);
 }
+
+test('renderer i18n 首帧使用浏览器系统语言并复用唯一映射', () => {
+  const navigatorLanguage = typeof navigator === 'undefined' ? undefined : navigator.language;
+  assert.equal(getUiLocale(), resolveRendererBootstrapLocale(navigatorLanguage));
+  assert.equal(resolveRendererBootstrapLocale('zh-CN'), 'zh-CN');
+  assert.equal(resolveRendererBootstrapLocale('zh-Hant-TW'), 'zh-TW');
+  assert.equal(resolveRendererBootstrapLocale('en-GB'), 'en');
+  assert.equal(resolveRendererBootstrapLocale('fr-FR'), 'en');
+});
 
 test('POST /api/settings/ui：拒绝空 patch、未知字段与非法字段类型', async () => {
   let saved = 0;
@@ -385,6 +396,24 @@ test('useSettings 忽略晚到的启动 GET，不覆盖用户已提交的界面�
     assert.equal(harness.settings.convertSimplifiedContentToTraditional.value, true);
     assert.equal(shouldConvertSimplifiedContent.value, true);
     assert.equal(harness.settings.isBackendSettingsLoaded.value, true);
+  } finally {
+    harness.restore();
+    resetUiState();
+  }
+});
+
+test('useSettings 启动 GET 的持久化语言优先于 renderer 系统语言首帧', async () => {
+  resetUiState();
+  setUiLocale('zh-CN');
+  const harness = createSettingsHarness();
+  try {
+    const loading = harness.settings.loadBackendSettings();
+    await waitFor(() => harness.requests.length === 1);
+    harness.requests[0].resolve(jsonResponse({ locale: 'en', convertSimplifiedContentToTraditional: false }));
+    await loading;
+
+    assert.equal(harness.settings.uiLocale.value, 'en');
+    assert.equal(getUiLocale(), 'en');
   } finally {
     harness.restore();
     resetUiState();

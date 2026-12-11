@@ -90,8 +90,8 @@ test('normalizeOsLocaleToUiLocale 与 mainMessages 覆盖 zh-CN、zh-TW 与 en',
   assert.equal(normalizeOsLocaleToUiLocale('zh_Hans'), 'zh-CN');
   assert.equal(normalizeOsLocaleToUiLocale('zh-Hans-HK'), 'zh-CN');
   assert.equal(normalizeOsLocaleToUiLocale('zh'), 'zh-CN');
-  assert.equal(normalizeOsLocaleToUiLocale(''), 'zh-CN');
-  assert.equal(normalizeOsLocaleToUiLocale(undefined), 'zh-CN');
+  assert.equal(normalizeOsLocaleToUiLocale(''), 'en');
+  assert.equal(normalizeOsLocaleToUiLocale(undefined), 'en');
   assert.equal(normalizeOsLocaleToUiLocale('en-US'), 'en');
   assert.equal(normalizeOsLocaleToUiLocale('en'), 'en');
   assert.equal(normalizeOsLocaleToUiLocale('ja-JP'), 'en');

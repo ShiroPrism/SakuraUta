@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computed, ref } from 'vue';
 import { useOnlinePlaylistEntry } from '../src/renderer/composables/useOnlinePlaylistEntry.js';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 const runningProgress = {
   state: 'running',

@@ -43,6 +43,9 @@ import {
 } from '../src/renderer/utils/grammarPanel.ts';
 import { useGrammarSidecar } from '../src/renderer/composables/useGrammarSidecar.ts';
 import { applyLibraryUpdatedPayload, getCorpusRevision } from '../src/renderer/composables/useLibraryRevision.ts';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');

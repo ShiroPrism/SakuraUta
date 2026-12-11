@@ -12,7 +12,10 @@ import { fileURLToPath } from 'node:url';
 import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
 import en from '../src/renderer/i18n/locales/en.ts';
 
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
 import { resolveLibrarySaveStatus } from '../src/renderer/utils/librarySaveStatus.ts';
+
+setUiLocale('zh-CN');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');

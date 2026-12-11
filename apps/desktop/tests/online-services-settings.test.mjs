@@ -47,6 +47,10 @@ test('settingsHandlers：GET /api/settings 返回 onlineServices，POST /api/set
           },
           voicevox: { port: 50021 }
         }),
+        getUiSettings: async () => ({
+          locale: 'en',
+          convertSimplifiedContentToTraditional: false
+        }),
         getOnlineServicesSettings: async () => current,
         getWebDavConnections: async () => [],
         getStatusSnapshot: () => ({

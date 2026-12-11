@@ -10,6 +10,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
 
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
+
 globalThis.localStorage = {
   getItem: () => null,
   setItem: () => undefined

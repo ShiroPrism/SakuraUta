@@ -17,6 +17,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ref } from 'vue';
 import { ORPHAN_NODE_ID, useLibraryFolders } from '../src/renderer/composables/useLibraryFolders.ts';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 /** 造一条 `SongMeta`；只填被测逻辑要用的字段。 */
 function song(songId, { rootPath = null, relativeDir = null, dirPath = '', fileSize = 1000 } = {}) {

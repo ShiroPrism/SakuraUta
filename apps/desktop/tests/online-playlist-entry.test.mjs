@@ -4,6 +4,9 @@ import {
   checkOnlinePlaylistInput,
   findImportedPlaylistRowId
 } from '../src/renderer/composables/onlinePlaylistEntry.js';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 test('输入门禁：纯数字歌单 ID 放行', () => {
   assert.deepEqual(checkOnlinePlaylistInput('123456789'), { ok: true, value: '123456789' });

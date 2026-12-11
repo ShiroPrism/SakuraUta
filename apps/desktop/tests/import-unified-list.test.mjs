@@ -15,6 +15,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildImportRows } from '../src/renderer/composables/importRows.js';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const linkImportPath = path.join(

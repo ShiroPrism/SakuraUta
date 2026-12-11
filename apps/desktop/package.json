@@ -8,8 +8,8 @@
     "dev": "node ../../scripts/ensure-electron.mjs && pnpm --dir ../.. build && electron-vite dev",
     "build": "pnpm run typecheck && electron-vite build",
     "typecheck": "tsc -p tsconfig.json --noEmit && vue-tsc -p tsconfig.renderer.json --noEmit",
-    "test": "node ./node_modules/tsx/dist/cli.mjs --test \"tests/*.test.mjs\" && node ./node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json \"tests/corpus-revision.test.mts\"",
-    "test:renderer": "node ./node_modules/tsx/dist/cli.mjs --test \"tests/*.test.mjs\"",
+    "test": "node ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 \"tests/*.test.mjs\" && node ./node_modules/tsx/dist/cli.mjs --tsconfig tsconfig.json \"tests/corpus-revision.test.mts\"",
+    "test:renderer": "node ./node_modules/tsx/dist/cli.mjs --test --test-concurrency=1 \"tests/*.test.mjs\"",
     "prepare:bundled-ipadic": "pnpm --dir ../.. run prepare:bundled-ipadic",
     "package:win": "pnpm run build && pnpm run package:win:prebuilt",
     "package:win:prebuilt": "pnpm run prepare:bundled-ipadic && node ./package-win.mjs"

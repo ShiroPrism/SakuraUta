@@ -10,6 +10,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { nextTick } from 'vue';
 import { useSettings } from '../src/renderer/composables/useSettings.ts';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 const jsonResponse = (payload, status = 200) => ({
   ok: status >= 200 && status < 300,

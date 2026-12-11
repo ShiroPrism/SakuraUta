@@ -5,9 +5,21 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const { canRemoveTokenizerDictionary, canSelectTokenizerDictionary } =
-  await import('../src/renderer/utils/tokenizerDictionary.ts');
+const {
+  canRemoveTokenizerDictionary,
+  canRestoreTokenizerDictionary,
+  canSelectTokenizerDictionary,
+  isBundledTokenizerDictionary
+} = await import('../src/renderer/utils/tokenizerDictionary.ts');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const dictionaryPanel = fs.readFileSync(
+  path.join(here, '..', 'src', 'renderer', 'components', 'TokenizerDictionaryPanel.vue'),
+  'utf8'
+);
 
 const buildItem = (id, label, language, configurable, overrides = {}) => ({
   id,
@@ -82,4 +94,38 @@ test('canRemove：目录可用或 pin 精确已安装才可删；下载中不可
     false,
     '下载中不可删'
   );
+});
+
+test('内置只读词典可停用、从其他词典切回，并可从删除状态恢复', () => {
+  const bundled = buildItem('ipadic', 'IPADIC', 'ja', true, { bundled: true, effective: true, selected: true });
+  const bundledUnselected = buildItem('ipadic', 'IPADIC', 'ja', true, {
+    bundled: true,
+    effective: false,
+    selected: false,
+    installed: true,
+    usable: true
+  });
+  const deleted = buildItem('ipadic', 'IPADIC', 'ja', true, {
+    bundled: true,
+    deleted: true,
+    installed: false,
+    usable: false
+  });
+  assert.equal(isBundledTokenizerDictionary(bundled), true);
+  assert.equal(canRemoveTokenizerDictionary(bundled), false, '生效中的内置词典必须先切走再删除');
+  assert.equal(canRemoveTokenizerDictionary(bundledUnselected), true, '切到其他词典后内置 IPADIC 可删除');
+  assert.equal(canSelectTokenizerDictionary(bundled), false, '已生效且已选择的内置项不需要选用');
+  assert.equal(canSelectTokenizerDictionary(bundledUnselected), true, '用户应能从其他日语词典切回内置 IPADIC');
+  assert.equal(canRestoreTokenizerDictionary(deleted), true);
+  assert.equal(canSelectTokenizerDictionary(deleted), false);
+  assert.equal(canRemoveTokenizerDictionary(deleted), false);
+});
+
+test('设置页标明内置只读状态，隐藏内置词典的下载动作并解释压缩尺寸', () => {
+  assert.match(dictionaryPanel, /v-if="item\.bundled"/);
+  assert.match(dictionaryPanel, /t\('dictionary\.tokenizer\.badgeBundledReadOnly'\)/);
+  assert.match(dictionaryPanel, /v-if="!item\.bundled && !item\.installed"/);
+  assert.match(dictionaryPanel, /v-if="!item\.bundled && item\.installed"/);
+  assert.match(dictionaryPanel, /canRestoreTokenizerDictionary\(item\)/);
+  assert.match(dictionaryPanel, /t\('dictionary\.tokenizer\.sizeGuidance'\)/);
 });

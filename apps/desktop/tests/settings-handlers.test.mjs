@@ -115,6 +115,10 @@ function makeContext(overrides = {}) {
         },
         voicevox: { port: 50021 }
       }),
+      getUiSettings: async () => ({
+        locale: 'en',
+        convertSimplifiedContentToTraditional: false
+      }),
       getWebDavConnections: async () => [],
       getStatusSnapshot: () => ({
         rebuildInProgress: false,

@@ -15,6 +15,10 @@
 import assert from 'node:assert/strict';
 import { createRenderer, defineComponent, effectScope, h, ref } from 'vue';
 
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
+
 interface Entry {
   word: string;
   reading: string;

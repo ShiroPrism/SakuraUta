@@ -15,6 +15,7 @@ import { handleSettingsLibraryRequest, handleSettingsRebuildRequest } from '../s
 import {
   handleTokenizerDictionaryDownloadRequest,
   handleTokenizerDictionaryRemoveRequest,
+  handleTokenizerDictionaryRestoreRequest,
   handleTokenizerDictionarySelectRequest
 } from '../src/main/handlers/tokenizerDictionaryHandlers.ts';
 import {
@@ -209,6 +210,7 @@ test('tokenizerDictionaryHandlers：409 冲突全部返回可翻译 code', async
     startDownload: () => ({ started: false, reason: 'blocked' }),
     select: async () => ({ ok: false, reason: 'blocked' }),
     remove: async () => ({ removed: false, reason: 'blocked' }),
+    restore: async () => ({ restored: false, reason: 'blocked' }),
     isDownloading: () => false,
     isRebuilding: () => false,
     isIndexTaskRunning: () => false,
@@ -260,6 +262,28 @@ test('tokenizerDictionaryHandlers：409 冲突全部返回可翻译 code', async
     assert.equal(rmRes.json().code, expectedCode);
     assertErrorCodeDefined(expectedCode);
   }
+});
+
+test('tokenizerDictionaryHandlers：随包词典恢复返回成功响应', async () => {
+  const response = makeResponse();
+  const context = {
+    getStatus: async () => ({ items: [] }),
+    startDownload: () => ({ started: false }),
+    select: async () => ({ ok: false, reason: 'blocked' }),
+    remove: async () => ({ removed: false, reason: 'blocked' }),
+    restore: async (id) => ({ restored: true, id }),
+    isDownloading: () => false,
+    isRebuilding: () => false,
+    isIndexTaskRunning: () => false,
+    isIndexing: () => false
+  };
+  await handleTokenizerDictionaryRestoreRequest(
+    makeJsonRequest('POST', '/api/tokenizer-dictionaries/restore', { id: 'ipadic' }),
+    response,
+    context
+  );
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), { restored: true, id: 'ipadic' });
 });
 
 test('lyricsTimelineHandlers：service error / edit error / 400 返回结构化 code', async () => {

@@ -17,6 +17,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRenderer, defineComponent, h } from 'vue';
 
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
+
 // ---------------------------------------------------------------- 假后端 + 假桥
 
 /** 假主进程的词典选择状态：desired=用户选择，effective=索引实际口径。 */
@@ -250,7 +254,7 @@ test('删除本地词典 → 状态刷新 + 提示', async () => {
 
   const ok = await state.remove('ipadic');
   assert.equal(ok, true);
-  assert.equal(state.notice.value, '已删除本地词典。');
+  assert.equal(state.notice.value, '已删除词典。');
 
   const after = state.items.value.find((item) => item.id === 'ipadic');
   assert.equal(after?.installed, false);

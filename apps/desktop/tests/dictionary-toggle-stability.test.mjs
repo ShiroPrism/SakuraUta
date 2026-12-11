@@ -11,6 +11,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { useDictionaries } from '../src/renderer/composables/useDictionaries.ts';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 afterEach(() => {
   delete globalThis.fetch;

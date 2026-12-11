@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { computed, ref } from 'vue';
 
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
+
 const { usePlaybackQueue } = await import('../src/renderer/composables/usePlaybackQueue.ts');
 const { usePlaybackOrchestrator } = await import('../src/renderer/composables/usePlaybackOrchestrator.ts');
 const { getSongAudioUrl } = await import('../src/renderer/utils/audioUrl.ts');

@@ -7,6 +7,9 @@ import { ref } from 'vue';
 
 import { getBuiltinProfiles } from '../src/main/services/ankiProfileService.ts';
 import { draftProfileFromModel, useAnkiProfileSettings } from '../src/renderer/composables/useAnkiProfileSettings.ts';
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
 
 afterEach(() => {
   delete globalThis.localStorage;

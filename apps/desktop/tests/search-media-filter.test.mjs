@@ -9,6 +9,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { setUiLocale } from '../src/renderer/i18n/index.ts';
+
+setUiLocale('zh-CN');
+
 const storage = new Map();
 let historyWrites = 0;
 globalThis.localStorage = {

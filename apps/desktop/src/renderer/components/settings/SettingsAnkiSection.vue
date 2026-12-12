@@ -157,6 +157,8 @@
         <AnkiSettingsPanel v-else :anki="ankiProfileSettings" />
       </div>
     </section>
+
+    <AnkiFfmpegCard />
   </SettingsSectionFrame>
 </template>
 
@@ -165,6 +167,7 @@ import { computed, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { BookOpenText, CircleAlert, ExternalLink, Globe, LoaderCircle, RefreshCw } from '@lucide/vue';
 import type { AnkiProfileSettingsController } from '../../composables/useAnkiProfileSettings.js';
+import AnkiFfmpegCard from '../anki/AnkiFfmpegCard.vue';
 import AnkiSettingsPanel from '../anki/AnkiSettingsPanel.vue';
 import { ClearInputButton } from '../ui/input';
 import SettingsSectionFrame from './SettingsSectionFrame.vue';

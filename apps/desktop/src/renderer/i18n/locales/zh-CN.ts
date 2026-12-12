@@ -230,7 +230,29 @@ const zhCN = {
       step2Link: 'AnkiWeb 插件页',
       step2Suffix: '安装插件。',
       step3Text: '保持 Anki 运行，点击上方「连接」。',
-      technicalDetails: '技术详情'
+      technicalDetails: '技术详情',
+      ffmpegTitle: '音频切片工具（ffmpeg）',
+      ffmpegStatusSystem: '系统 PATH 可用',
+      ffmpegStatusManaged: '已下载至应用目录',
+      ffmpegStatusMissing: '未安装',
+      ffmpegStatusChecking: '检测中…',
+      ffmpegDescSystem: '已检测到系统 PATH 中的 ffmpeg（{version}），Anki 音频切片将优先直接使用。',
+      ffmpegDescManaged:
+        '已下载至应用数据目录（{version}），Anki 音频切片将直接调用该目录中的 ffmpeg，无需配置系统环境变量。',
+      ffmpegDescMissing:
+        '未在系统 PATH 中检测到 ffmpeg。一键下载到应用数据目录后即可直接用于 Anki 音频切片，无需手动配置环境变量。',
+      ffmpegDescUnsupported: '当前平台暂不支持自动下载，请手动安装 ffmpeg 并添加到系统 PATH。',
+      ffmpegDownloadButton: '一键下载 (~28 MB)',
+      ffmpegDownloadingButton: '下载中…',
+      ffmpegRedownloadButton: '重下',
+      ffmpegRedetectButton: '重新检测',
+      ffmpegManagedPathLabel: '存放路径：{path}',
+      ffmpegLoadRequest: '检测 ffmpeg 状态',
+      ffmpegDownloadRequest: '下载 ffmpeg',
+      ffmpegRemoveRequest: '删除应用目录 ffmpeg',
+      ffmpegLoadFailed: '检测 ffmpeg 状态失败：{detail}',
+      ffmpegDownloadFailed: '下载 ffmpeg 失败',
+      ffmpegRemoveFailed: '删除 ffmpeg 失败'
     },
     general: {
       title: '通用',
@@ -268,6 +290,7 @@ const zhCN = {
     yomitan: {
       title: '释义词典',
       description: '导入 Yomitan .zip 词典后，点击歌词或词频统计里的单词即可查看释义。',
+      officialDictionariesLink: 'Yomitan 官方词典合集',
       importButton: '导入',
       importingButton: '导入中…',
       empty: '尚未导入词典',
@@ -291,7 +314,7 @@ const zhCN = {
       deleteRequest: '删除词典'
     },
     tokenizer: {
-      engineVersion: '引擎版本 {version}',
+      engineVersion: 'lindera 引擎版本 {version}',
       pendingSwitchLine: '{language}词典已选「{desired}」，当前索引仍使用「{effective}」，重建后生效。',
       applyAndRebuild: '应用词典并重建索引',
       indexingBusy: '正在索引，完成后可操作词典。',
@@ -328,6 +351,7 @@ const zhCN = {
       badgeInstalled: '已下载',
       badgeBundledReadOnly: '内置',
       badgeDeleted: '已删除',
+      badgeRecommended: '推荐',
       restoreButton: '恢复',
       sizeGuidance: '显示的是压缩包下载大小。词汇覆盖、词条属性与连接表也会影响体积，下载更大并不代表更适合。',
       progressWithTotal: '{percent} · {received} / {total}',

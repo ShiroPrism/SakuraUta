@@ -78,6 +78,7 @@ import { handleTokenizeRequest } from '../handlers/tokenizeHandlers.js';
 import {
   handleAnkiCardsRequest,
   handleAnkiCatalogRequest,
+  handleAnkiFfmpegRequest,
   handleAnkiProfilesRequest,
   handleAnkiValidateProfileRequest,
   type AnkiCardsContext
@@ -108,6 +109,7 @@ import { clearVideoPathCaches, getVideoMimeType, resolveVideoSource } from '../s
 import { closeIndexReadDbs } from '../services/indexDb.js';
 import { closeDictionaryService } from '../services/dictionaryService.js';
 import * as dictionaryAssets from '../services/dictionaryAssets.js';
+import * as ffmpegAssets from '../services/ffmpegAssets.js';
 import { shouldConvergeAfterDictionaryInstall } from '../services/dictionaryConvergePolicy.js';
 import * as dictionaryService from '../services/dictionaryService.js';
 import * as workspaceConfig from '../services/workspaceConfig.js';
@@ -721,6 +723,17 @@ export async function startInProcessApiServer(options: InProcessApiServerOptions
       }
 
       if (await handleAnkiCardsRequest(req, res, ankiCtx)) {
+        return;
+      }
+
+      if (
+        await handleAnkiFfmpegRequest(req, res, {
+          getStatus: () => ffmpegAssets.getFfmpegStatus(),
+          startDownload: () => ffmpegAssets.startFfmpegDownload(),
+          removeManaged: () => ffmpegAssets.removeManagedFfmpeg(),
+          isDownloading: () => ffmpegAssets.isFfmpegDownloading()
+        })
+      ) {
         return;
       }
 

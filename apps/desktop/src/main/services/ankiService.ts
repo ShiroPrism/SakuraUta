@@ -1,6 +1,7 @@
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
+import { resolveFfmpegExecutable } from './ffmpegAssets.js';
 import { runFfmpegAudioSlice } from './ffmpegSlicer.js';
 import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult, DuplicateNoteInfo } from '@shared/types/anki.js';
 import { validateAnkiProfile, type AnkiNoteTypeProfile } from '@shared/types/ankiProfile.js';
@@ -302,6 +303,8 @@ export async function sliceAudio(
     throw new Error('音频片段时长无效：结束时间必须晚于开始时间');
   }
 
+  const executablePath = await resolveFfmpegExecutable();
+
   // 播放有效增益（主控 × 歌曲补偿，已钳位 0..1）作为线性系数交给 ffmpeg `volume`；
   // 1 = 不加滤镜。gain ≤ 1 不会放大，因此不存在编码削波。
   await runFfmpegAudioSlice({
@@ -309,7 +312,8 @@ export async function sliceAudio(
     outputPath,
     startSec,
     durationSec: duration,
-    volumeGain: songVolumeGain
+    volumeGain: songVolumeGain,
+    executablePath
   });
   return outputPath;
 }

@@ -235,7 +235,30 @@ const en: MessageSchema = {
       step2Link: 'AnkiWeb Add-on Page',
       step2Suffix: '.',
       step3Text: 'Keep Anki running and click "Connect" above.',
-      technicalDetails: 'Technical Details'
+      technicalDetails: 'Technical Details',
+      ffmpegTitle: 'Audio Slicer (ffmpeg)',
+      ffmpegStatusSystem: 'System PATH',
+      ffmpegStatusManaged: 'App Managed',
+      ffmpegStatusMissing: 'Not Installed',
+      ffmpegStatusChecking: 'Checking…',
+      ffmpegDescSystem: 'Detected ffmpeg in system PATH ({version}); Anki audio slicing will use it directly.',
+      ffmpegDescManaged:
+        'Downloaded to the app data directory ({version}); Anki audio slicing invokes it directly with no PATH setup required.',
+      ffmpegDescMissing:
+        'ffmpeg was not found in system PATH. Download it into the app data directory with one click—no environment variable setup needed.',
+      ffmpegDescUnsupported:
+        'Automatic download is not supported on this platform. Please install ffmpeg and add it to system PATH.',
+      ffmpegDownloadButton: 'Download (~28 MB)',
+      ffmpegDownloadingButton: 'Downloading…',
+      ffmpegRedownloadButton: 'Redownload',
+      ffmpegRedetectButton: 'Re-detect',
+      ffmpegManagedPathLabel: 'Location: {path}',
+      ffmpegLoadRequest: 'Check ffmpeg status',
+      ffmpegDownloadRequest: 'Download ffmpeg',
+      ffmpegRemoveRequest: 'Remove managed ffmpeg',
+      ffmpegLoadFailed: 'Failed to check ffmpeg status: {detail}',
+      ffmpegDownloadFailed: 'Failed to download ffmpeg',
+      ffmpegRemoveFailed: 'Failed to remove ffmpeg'
     },
     general: {
       title: 'General',
@@ -275,6 +298,7 @@ const en: MessageSchema = {
     yomitan: {
       title: 'Lookup Dictionaries',
       description: 'Import Yomitan .zip dictionaries to look up words in lyrics or word stats.',
+      officialDictionariesLink: 'Yomitan Official Dictionaries',
       importButton: 'Import',
       importingButton: 'Importing…',
       empty: 'No dictionaries imported yet',
@@ -298,7 +322,7 @@ const en: MessageSchema = {
       deleteRequest: 'Delete dictionary'
     },
     tokenizer: {
-      engineVersion: 'Engine v{version}',
+      engineVersion: 'lindera engine v{version}',
       pendingSwitchLine: '{language} dictionary set to "{desired}"; index still uses "{effective}" until rebuilt.',
       applyAndRebuild: 'Apply & Rebuild Index',
       indexingBusy: 'Indexing in progress; dictionary actions will unlock when finished.',
@@ -336,6 +360,7 @@ const en: MessageSchema = {
       badgeInstalled: 'Downloaded',
       badgeBundledReadOnly: 'Bundled',
       badgeDeleted: 'Deleted',
+      badgeRecommended: 'Recommended',
       restoreButton: 'Restore',
       sizeGuidance:
         'Sizes are compressed download sizes. Vocabulary coverage, per-entry attributes and connection tables also affect size, so a larger download is not inherently more suitable.',

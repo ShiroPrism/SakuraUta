@@ -74,3 +74,27 @@ export interface AnkiModalTarget {
   /** 词卡入口的 token 词性（可选，用于写入 `VocabPoS`）。 */
   pos?: string;
 }
+
+export type FfmpegSource = 'system' | 'managed' | 'missing';
+
+export interface FfmpegStatus {
+  source: FfmpegSource;
+  available: boolean;
+  version: string | null;
+  managedInstalled: boolean;
+  managedPath: string;
+  downloadSupported: boolean;
+  downloading: boolean;
+  progressPercent: number | null;
+  receivedBytes: number;
+  totalBytes: number;
+  error: string | null;
+}
+
+export interface FfmpegDownloadResponse {
+  accepted: true;
+}
+
+export interface FfmpegRemoveResponse {
+  removed: true;
+}

@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildFfmpegSliceArgs, runFfmpegAudioSlice } from '../src/main/services/ffmpegSlicer.js';
+import {
+  buildFfmpegSliceArgs,
+  parseFfmpegVersionOutput,
+  probeFfmpegVersion,
+  runFfmpegAudioSlice
+} from '../src/main/services/ffmpegSlicer.js';
 
 test('buildFfmpegSliceArgs omits -filter:a when volumeGain is 1 or omitted', () => {
   assert.deepEqual(
@@ -112,5 +117,38 @@ test('runFfmpegAudioSlice invokes runner and maps ENOENT / generic errors', asyn
         throw err;
       }),
     /音频切片失败: Invalid data found when processing input/
+  );
+});
+
+test('runFfmpegAudioSlice uses executablePath when provided', async () => {
+  let capturedFile = '';
+  await runFfmpegAudioSlice(
+    {
+      inputPath: 'in.mp3',
+      outputPath: 'out.mp3',
+      startSec: 0,
+      durationSec: 1.5,
+      executablePath: 'C:/SakuraUta/data/bin/ffmpeg.exe'
+    },
+    async (file) => {
+      capturedFile = file;
+    }
+  );
+  assert.equal(capturedFile, 'C:/SakuraUta/data/bin/ffmpeg.exe');
+});
+
+test('parseFfmpegVersionOutput & probeFfmpegVersion extract version or return null on failure', async () => {
+  assert.equal(
+    parseFfmpegVersionOutput('ffmpeg version 6.1.1-essentials_build Copyright (c) 2000-2023\nbuilt with gcc'),
+    '6.1.1-essentials_build'
+  );
+  assert.equal(parseFfmpegVersionOutput('   \n  '), null);
+
+  assert.equal(await probeFfmpegVersion('C:/bin/ffmpeg.exe', async () => 'ffmpeg version 6.1.1 Copyright'), '6.1.1');
+  assert.equal(
+    await probeFfmpegVersion('missing-ffmpeg', async () => {
+      throw new Error('ENOENT');
+    }),
+    null
   );
 });

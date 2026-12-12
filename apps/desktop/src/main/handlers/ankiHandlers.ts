@@ -1,7 +1,13 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
 import type { ExternalAudioSourceRef } from '@okashi/core';
-import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult } from '@shared/types/anki.js';
+import type {
+  AnkiCardPayload,
+  AnkiLyricLine,
+  AnkiSubmitResult,
+  FfmpegRemoveResponse,
+  FfmpegStatus
+} from '@shared/types/anki.js';
 import type { AudioSource } from '../services/fileResolver.js';
 import {
   validateAnkiProfile,
@@ -47,6 +53,13 @@ export interface AnkiProfileValidationContext {
     profile: AnkiNoteTypeProfile,
     modelName: string
   ) => Promise<AnkiProfileValidation>;
+}
+
+export interface AnkiFfmpegContext {
+  getStatus: () => Promise<FfmpegStatus>;
+  startDownload: () => { started: true } | { started: false; reason: 'already_downloading' | 'unsupported_platform' };
+  removeManaged: () => Promise<FfmpegRemoveResponse>;
+  isDownloading: () => boolean;
 }
 
 /** 分词 token：`surface` / `base` 必填，`reading` / `pos` 可选（形状非法 → 400）。 */
@@ -310,4 +323,64 @@ export async function handleAnkiValidateProfileRequest(
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'unknown' }));
   }
   return true;
+}
+
+/**
+ * `/api/anki/ffmpeg*` —— 检测 / 一键下载 / 删除应用目录托管的 `ffmpeg`。
+ */
+export async function handleAnkiFfmpegRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: AnkiFfmpegContext
+): Promise<boolean> {
+  const pathname = pathnameOf(req);
+  if (pathname === '/api/anki/ffmpeg' && req.method === 'GET') {
+    try {
+      const status = await ctx.getStatus();
+      res.writeHead(200);
+      res.end(JSON.stringify(status));
+    } catch (error) {
+      console.error('Anki ffmpeg status error:', error);
+      res.writeHead(500);
+      res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'unknown' }));
+    }
+    return true;
+  }
+
+  if (pathname === '/api/anki/ffmpeg/download' && req.method === 'POST') {
+    const result = ctx.startDownload();
+    if (result.started) {
+      res.writeHead(202);
+      res.end(JSON.stringify({ accepted: true }));
+      return true;
+    }
+    if (result.reason === 'already_downloading') {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: 'ffmpeg download already in progress' }));
+      return true;
+    }
+    res.writeHead(400);
+    res.end(JSON.stringify({ error: 'Automatic ffmpeg download is not supported on this platform' }));
+    return true;
+  }
+
+  if (pathname === '/api/anki/ffmpeg/remove' && req.method === 'POST') {
+    if (ctx.isDownloading()) {
+      res.writeHead(409);
+      res.end(JSON.stringify({ error: 'Cannot remove ffmpeg while download is in progress' }));
+      return true;
+    }
+    try {
+      const removed = await ctx.removeManaged();
+      res.writeHead(200);
+      res.end(JSON.stringify(removed));
+    } catch (error) {
+      console.error('Anki ffmpeg remove error:', error);
+      res.writeHead(500);
+      res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'unknown' }));
+    }
+    return true;
+  }
+
+  return false;
 }

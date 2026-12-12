@@ -3,7 +3,18 @@
     <header class="px-5 pt-4">
       <div class="flex items-start justify-between gap-3">
         <div class="min-w-0">
-          <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">{{ t('dictionary.yomitan.title') }}</h3>
+          <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <h3 class="text-[16px] font-semibold text-[var(--ok-text-primary)]">{{ t('dictionary.yomitan.title') }}</h3>
+            <a
+              class="inline-flex cursor-pointer items-center gap-1 rounded-sm text-xs font-normal text-[var(--ok-brand-text)] underline-offset-2 transition-colors duration-[var(--ok-motion-quick)] ease-[var(--ok-ease)] hover:text-[var(--ok-brand-hover)] hover:underline"
+              href="https://yomitan.wiki/dictionaries/"
+              target="_blank"
+              rel="noreferrer"
+            >
+              <ExternalLink class="size-3" aria-hidden="true" />
+              {{ t('dictionary.yomitan.officialDictionariesLink') }}
+            </a>
+          </div>
           <p class="mt-1 text-[13px] leading-relaxed text-[var(--ok-text-muted)]">
             {{ t('dictionary.yomitan.description') }}
           </p>
@@ -81,7 +92,7 @@
 <script setup lang="ts">
 import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { BookOpen, Plus } from '@lucide/vue';
+import { BookOpen, ExternalLink, Plus } from '@lucide/vue';
 import { useDictionaries } from '../composables/useDictionaries.js';
 import { languageLabel, type SupportedDisplayLanguage } from '../utils/displayLabels.js';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';

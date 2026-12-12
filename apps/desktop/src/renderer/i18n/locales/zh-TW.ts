@@ -232,7 +232,29 @@ const zhTW: MessageSchema = {
       step2Link: 'AnkiWeb 外掛頁',
       step2Suffix: '安裝外掛。',
       step3Text: '保持 Anki 執行，點選上方「連線」。',
-      technicalDetails: '技術詳情'
+      technicalDetails: '技術詳情',
+      ffmpegTitle: '音訊切片工具（ffmpeg）',
+      ffmpegStatusSystem: '系統 PATH 可用',
+      ffmpegStatusManaged: '已下載至應用目錄',
+      ffmpegStatusMissing: '未安裝',
+      ffmpegStatusChecking: '偵測中…',
+      ffmpegDescSystem: '已偵測到系統 PATH 中的 ffmpeg（{version}），Anki 音訊切片將優先直接使用。',
+      ffmpegDescManaged:
+        '已下載至應用資料目錄（{version}），Anki 音訊切片將直接呼叫該目錄中的 ffmpeg，無需設定系統環境變數。',
+      ffmpegDescMissing:
+        '未在系統 PATH 中偵測到 ffmpeg。一鍵下載到應用資料目錄後即可直接用於 Anki 音訊切片，無需手動設定環境變數。',
+      ffmpegDescUnsupported: '目前平台暫不支援自動下載，請手動安裝 ffmpeg 並加入到系統 PATH。',
+      ffmpegDownloadButton: '一鍵下載 (~28 MB)',
+      ffmpegDownloadingButton: '下載中…',
+      ffmpegRedownloadButton: '重下',
+      ffmpegRedetectButton: '重新偵測',
+      ffmpegManagedPathLabel: '存放路徑：{path}',
+      ffmpegLoadRequest: '偵測 ffmpeg 狀態',
+      ffmpegDownloadRequest: '下載 ffmpeg',
+      ffmpegRemoveRequest: '刪除應用目錄 ffmpeg',
+      ffmpegLoadFailed: '偵測 ffmpeg 狀態失敗：{detail}',
+      ffmpegDownloadFailed: '下載 ffmpeg 失敗',
+      ffmpegRemoveFailed: '刪除 ffmpeg 失敗'
     },
     general: {
       title: '通用',
@@ -270,6 +292,7 @@ const zhTW: MessageSchema = {
     yomitan: {
       title: '釋義詞典',
       description: '匯入 Yomitan .zip 詞典後，點選歌詞或詞頻統計裡的單詞即可檢視釋義。',
+      officialDictionariesLink: 'Yomitan 官方詞典合集',
       importButton: '匯入',
       importingButton: '匯入中…',
       empty: '尚未匯入詞典',
@@ -293,7 +316,7 @@ const zhTW: MessageSchema = {
       deleteRequest: '刪除詞典'
     },
     tokenizer: {
-      engineVersion: '引擎版本 {version}',
+      engineVersion: 'lindera 引擎版本 {version}',
       pendingSwitchLine: '{language}詞典已選「{desired}」，當前索引仍使用「{effective}」，重建後生效。',
       applyAndRebuild: '應用詞典並重建索引',
       indexingBusy: '正在索引，完成後可操作詞典。',
@@ -330,6 +353,7 @@ const zhTW: MessageSchema = {
       badgeInstalled: '已下載',
       badgeBundledReadOnly: '內建',
       badgeDeleted: '已刪除',
+      badgeRecommended: '推薦',
       restoreButton: '恢復',
       sizeGuidance: '顯示的是壓縮檔下載大小。詞彙覆蓋、詞條屬性與連線表也會影響體積，下載較大並不代表更適合。',
       progressWithTotal: '{percent} · {received} / {total}',

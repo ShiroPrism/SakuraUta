@@ -80,6 +80,7 @@ export async function ensurePackagedWorkspace(): Promise<void> {
   const dataDir = path.join(root, 'data');
   const dirs = [
     dataDir,
+    path.join(dataDir, 'bin'),
     path.join(dataDir, 'dicts'),
     path.join(dataDir, 'dicts-cache'),
     path.join(dataDir, 'user-dict'),

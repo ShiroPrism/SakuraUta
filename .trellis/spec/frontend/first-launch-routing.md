@@ -24,7 +24,7 @@
 
 ## 默认值与设置内容
 
-- 新配置以 Electron 系统语言经 `normalizeOsLocaleToUiLocale` 映射到 `zh-CN`、`zh-TW` 或 `en`，不支持的系统语言回退英语。已保存语言优先。
+- 新配置以 Electron 系统语言经 `normalizeOsLocaleToUiLocale` 映射到 `zh-CN`、`zh-TW`、`en` 或 `ja`，不支持的系统语言回退英语。已保存语言优先。
 - renderer 首帧使用 `navigator.language` 的同一映射，`/api/settings` 返回后以持久化语言为准。主题默认亮色。
 - 分词词典下载、选择、删除与恢复，媒体库目录、语言和主题全部在现有设置页完成。随包 IPADIC 的只读资源与可写工作区规则不变。
 

@@ -26,6 +26,7 @@ import {
 import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
 import en from '../src/renderer/i18n/locales/en.ts';
 import zhTW from '../src/renderer/i18n/locales/zh-TW.ts';
+import ja from '../src/renderer/i18n/locales/ja.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const renderer = path.join(here, '..', 'src', 'renderer');
@@ -117,6 +118,7 @@ test('renderer i18n 首帧使用浏览器系统语言并复用唯一映射', () 
   assert.equal(resolveRendererBootstrapLocale('zh-CN'), 'zh-CN');
   assert.equal(resolveRendererBootstrapLocale('zh-Hant-TW'), 'zh-TW');
   assert.equal(resolveRendererBootstrapLocale('en-GB'), 'en');
+  assert.equal(resolveRendererBootstrapLocale('ja-JP'), 'ja');
   assert.equal(resolveRendererBootstrapLocale('fr-FR'), 'en');
 });
 
@@ -134,7 +136,7 @@ test('POST /api/settings/ui：拒绝空 patch、未知字段与非法字段类�
   };
 
   for (const body of [
-    { locale: 'ja' },
+    { locale: 'fr' },
     { locale: 'en', extra: 1 },
     {},
     { convertSimplifiedContentToTraditional: 'yes' },
@@ -156,7 +158,7 @@ test('POST /api/settings/ui：拒绝空 patch、未知字段与非法字段类�
   }
 });
 
-test('POST /api/settings/ui：三语与独立转换偏好可分别或同时 patch', async () => {
+test('POST /api/settings/ui：四语与独立转换偏好可分别或同时 patch', async () => {
   const patches = [];
   const notified = [];
   let state = { locale: 'zh-CN', convertSimplifiedContentToTraditional: false };
@@ -173,6 +175,7 @@ test('POST /api/settings/ui：三语与独立转换偏好可分别或同时 patc
 
   const requests = [
     { body: { locale: 'en' }, expected: { locale: 'en', convertSimplifiedContentToTraditional: false } },
+    { body: { locale: 'ja' }, expected: { locale: 'ja', convertSimplifiedContentToTraditional: false } },
     { body: { locale: 'zh-TW' }, expected: { locale: 'zh-TW', convertSimplifiedContentToTraditional: false } },
     {
       body: { convertSimplifiedContentToTraditional: true },
@@ -196,7 +199,7 @@ test('POST /api/settings/ui：三语与独立转换偏好可分别或同时 patc
     patches,
     requests.map((item) => item.body)
   );
-  assert.deepEqual(notified, ['en', 'zh-TW', 'zh-CN']);
+  assert.deepEqual(notified, ['en', 'ja', 'zh-TW', 'zh-CN']);
 });
 
 test('GET /api/settings：返回归一化后的 locale 与转换偏好', async () => {
@@ -420,27 +423,48 @@ test('useSettings 启动 GET 的持久化语言优先于 renderer 系统语言�
   }
 });
 
-test('SettingsGeneralSection 使用三语 Select，并仅在 zh-TW 显示内容转换 Switch', () => {
+test('SettingsGeneralSection 使用四语 Select，并仅在 zh-TW 显示内容转换 Switch', () => {
   const source = fs.readFileSync(path.join(renderer, 'components', 'settings', 'SettingsGeneralSection.vue'), 'utf8');
   assert.match(source, /<Select\s+:model-value="uiLocale"/);
   assert.match(source, /<SelectTrigger[^>]+class="w-\[128px\]"[^>]+aria-label="t\('settings\.general\.language'\)"/);
   assert.match(source, /<SelectItem value="zh-CN">\{\{ t\('settings\.general\.languageZhCn'\)/);
   assert.match(source, /<SelectItem value="zh-TW">\{\{ t\('settings\.general\.languageZhTw'\)/);
   assert.match(source, /<SelectItem value="en">\{\{ t\('settings\.general\.languageEn'\)/);
+  assert.match(source, /<SelectItem value="ja">\{\{ t\('settings\.general\.languageJa'\)/);
   assert.match(source, /v-if="uiLocale === 'zh-TW'"/);
   assert.match(source, /:model-value="convertSimplifiedContentToTraditional"/);
   assert.match(source, /onUpdateConvertSimplifiedContentToTraditional\(Boolean\(v\)\)/);
   assert.doesNotMatch(source, /跟随系统/);
 });
 
-test('语言选项使用各自文字形，转换开关与说明在三份语言包中完整', () => {
-  for (const messages of [zhCN, zhTW, en]) {
+test('语言选项使用各自文字形，转换开关与说明在四份语言包中完整', () => {
+  for (const messages of [zhCN, zhTW, en, ja]) {
     assert.equal(messages.settings.general.languageZhCn, '简体中文');
     assert.equal(messages.settings.general.languageZhTw, '繁體中文');
     assert.equal(messages.settings.general.languageEn, 'English');
+    assert.equal(messages.settings.general.languageJa, '日本語');
     assert.ok(messages.settings.general.convertSimplifiedContentToTraditional);
     assert.ok(messages.settings.general.convertSimplifiedContentToTraditionalHint);
     assert.ok(messages.errors.invalid_ui_settings);
     assert.ok(messages.errors.save_ui_settings_failed);
+  }
+});
+
+test('useSettings 切换到 ja 时更新 getUiLocale 且不启用简繁转换', async () => {
+  resetUiState();
+  setConvertSimplifiedContentToTraditional(true);
+  const harness = createSettingsHarness();
+  try {
+    const saving = harness.settings.saveUiLocale('ja');
+    await waitFor(() => harness.requests.length === 1);
+    assert.equal(JSON.parse(harness.requests[0].init.body).locale, 'ja');
+    harness.requests[0].resolve(jsonResponse({ success: true, locale: 'ja' }));
+    assert.equal(await saving, true);
+    assert.equal(harness.settings.uiLocale.value, 'ja');
+    assert.equal(getUiLocale(), 'ja');
+    assert.equal(shouldConvertSimplifiedContent.value, false);
+  } finally {
+    harness.restore();
+    resetUiState();
   }
 });

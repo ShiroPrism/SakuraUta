@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
 import zhTW from '../src/renderer/i18n/locales/zh-TW.ts';
 import en from '../src/renderer/i18n/locales/en.ts';
+import ja from '../src/renderer/i18n/locales/ja.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const desktop = path.join(here, '..');
@@ -82,13 +83,14 @@ test('设置页仍默认打开媒体库分区，没有首启分区跳转或提�
   assert.doesNotMatch(app, /navigateToSettingsSection|reminderSections|dismissReminder/i);
 });
 
-test('三套翻译已删除首启页、加载、错误与完成动作文案', () => {
-  for (const locale of [zhCN, zhTW, en]) {
+test('四套翻译已删除首启页、加载、错误与完成动作文案', () => {
+  for (const locale of [zhCN, zhTW, en, ja]) {
     assert.equal('firstLaunch' in locale, false);
   }
   assert.equal(zhCN.settings.sections.library, '媒体库');
   assert.equal(zhTW.settings.sections.library, '媒體庫');
   assert.equal(en.settings.sections.library, 'Library');
+  assert.equal(ja.settings.sections.library, 'ライブラリ');
 });
 
 test('dev 预览继续强制全新路由并隔离工作区、API、renderer 与 CDP 端口', () => {

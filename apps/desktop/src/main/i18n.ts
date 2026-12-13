@@ -125,6 +125,38 @@ const MESSAGES: Record<UiLocale, MainShellMessages> = {
       backendBootstrapFailedBody: (detail, logPath) =>
         `The application background service failed to initialize, so library and lyric features cannot start.\n\nError detail: ${detail}${logPath ? `\n\nDiagnostic log: ${logPath}` : ''}`
     }
+  },
+  ja: {
+    menu: {
+      quit: '終了',
+      edit: '編集',
+      undo: '元に戻す',
+      redo: 'やり直し',
+      cut: '切り取り',
+      copy: 'コピー',
+      paste: '貼り付け'
+    },
+    dialogs: {
+      pickLibraryDirectoryTitle: 'ライブラリフォルダーを選択',
+      pickYomitanZipTitle: 'Yomitan 辞書アーカイブを選択',
+      yomitanZipFilterName: 'Yomitan 辞書アーカイブ',
+      allFilesFilterName: 'すべてのファイル',
+      rendererCrashTitle: '画面の描画が中断されました',
+      rendererCrashMessage: 'アプリ画面で異常終了が繰り返し発生し、自動復旧できませんでした。',
+      rendererCrashDetail: '画面を再読み込みするか、アプリを一度終了してから開き直してください。',
+      windowUnresponsiveTitle: 'ウィンドウが応答していません',
+      windowUnresponsiveMessage:
+        'アプリ画面が長時間応答していません。高負荷な処理中か、グラフィックコンテキストのリセットが必要な可能性があります。',
+      recoveryReloadButton: '再読み込み',
+      recoveryWaitButton: '待機を続ける',
+      recoveryQuitButton: 'アプリを終了',
+      unwritableInstallDirTitle: 'SakuraUta はインストールフォルダーに書き込めません',
+      unwritableInstallDirBody: (dir, detail) =>
+        `SakuraUta は設定・辞書・インデックス・キャッシュをすべてインストールフォルダー内に保存します（システムドライブのユーザーフォルダーには書き込みません）。\n\n現在のフォルダーには書き込み権限がありません：\n${dir}\n\n書き込み可能なフォルダー（例：D:\\SakuraUta）にインストールまたは展開してから再起動してください。\n\nエラー詳細：${detail}`,
+      backendBootstrapFailedTitle: 'SakuraUta バックグラウンドサービスの起動に失敗しました',
+      backendBootstrapFailedBody: (detail, logPath) =>
+        `バックグラウンドサービスを正常に起動できなかったため、ライブラリや歌詞機能を開始できません。\n\nエラー詳細：${detail}${logPath ? `\n\n診断ログ：${logPath}` : ''}`
+    }
   }
 };
 

@@ -1,4 +1,4 @@
-export const UI_LOCALES = ['zh-CN', 'zh-TW', 'en'] as const;
+export const UI_LOCALES = ['zh-CN', 'zh-TW', 'en', 'ja'] as const;
 
 export type UiLocale = (typeof UI_LOCALES)[number];
 
@@ -13,6 +13,9 @@ export function normalizeOsLocaleToUiLocale(osLocale: string | null | undefined)
   }
 
   const parts = trimmed.toLowerCase().replaceAll('_', '-').split('-');
+  if (parts[0] === 'ja') {
+    return 'ja';
+  }
   if (parts[0] !== 'zh') {
     return 'en';
   }

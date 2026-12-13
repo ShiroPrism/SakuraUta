@@ -227,7 +227,7 @@ test('mainMessages 三语恢复弹窗字段完整且非空', () => {
     'recoveryQuitButton'
   ];
 
-  for (const locale of ['zh-CN', 'zh-TW', 'en']) {
+  for (const locale of ['zh-CN', 'zh-TW', 'en', 'ja']) {
     const dialogs = mainMessages(locale).dialogs;
     for (const key of requiredKeys) {
       assert.equal(typeof dialogs[key], 'string', `${locale}.dialogs.${key} 缺失`);

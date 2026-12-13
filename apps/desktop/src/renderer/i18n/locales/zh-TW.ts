@@ -263,6 +263,7 @@ const zhTW: MessageSchema = {
       languageZhCn: '简体中文',
       languageZhTw: '繁體中文',
       languageEn: 'English',
+      languageJa: '日本語',
       convertSimplifiedContentToTraditional: '簡體中文內容自動轉換',
       convertSimplifiedContentToTraditionalHint: '將簡體中文歌詞翻譯及語法解析轉換為繁體中文顯示，不修改原始檔案。',
       theme: '介面主題',

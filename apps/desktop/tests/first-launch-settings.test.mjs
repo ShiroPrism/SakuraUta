@@ -63,12 +63,13 @@ test('首次启动：全新工作区写入待路由标记，途中重启继续�
   });
 });
 
-test('首次启动：系统语言映射支持简中、繁中、英语与不支持语言回退，已保存语言优先', async () => {
+test('首次启动：系统语言映射支持简中、繁中、英语、日语与不支持语言回退，已保存语言优先', async () => {
   const cases = [
     { osLocale: 'zh-CN', expected: 'zh-CN' },
     { osLocale: 'zh-Hant-HK', expected: 'zh-TW' },
     { osLocale: 'en-US', expected: 'en' },
-    { osLocale: 'ja-JP', expected: 'en' }
+    { osLocale: 'ja-JP', expected: 'ja' },
+    { osLocale: 'ko-KR', expected: 'en' }
   ];
 
   for (const { osLocale, expected } of cases) {
@@ -85,6 +86,7 @@ test('首次启动：系统语言映射支持简中、繁中、英语与不支�
 
   assert.equal(resolveUiSettings({ locale: 'zh-TW' }, 'en-US').locale, 'zh-TW');
   assert.equal(resolveUiSettings({ locale: 'en' }, 'zh-Hans').locale, 'en');
+  assert.equal(resolveUiSettings({ locale: 'ja' }, 'en-US').locale, 'ja');
 });
 
 test('首次启动：已有 settings.json 但无标记字段按正常重启处理，且启动不迁移改写', async () => {

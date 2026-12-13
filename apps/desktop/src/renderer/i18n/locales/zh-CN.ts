@@ -261,6 +261,7 @@ const zhCN = {
       languageZhCn: '简体中文',
       languageZhTw: '繁體中文',
       languageEn: 'English',
+      languageJa: '日本語',
       convertSimplifiedContentToTraditional: '简体中文内容自动转换',
       convertSimplifiedContentToTraditionalHint: '将简体中文歌词翻译及语法解析转换为繁体中文显示，不修改原始文件。',
       theme: '界面主题',

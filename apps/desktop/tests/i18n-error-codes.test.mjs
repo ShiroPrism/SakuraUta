@@ -10,6 +10,7 @@ import { ApiError, apiErrorMessage, apiPost } from '../src/renderer/utils/apiCli
 import { i18n } from '../src/renderer/i18n/index.ts';
 import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
 import en from '../src/renderer/i18n/locales/en.ts';
+import ja from '../src/renderer/i18n/locales/ja.ts';
 import { validateLibraryPaths } from '../src/main/services/workspaceConfig.ts';
 import { handleSettingsLibraryRequest, handleSettingsRebuildRequest } from '../src/main/handlers/settingsHandlers.ts';
 import {
@@ -66,6 +67,7 @@ function makeResponse() {
 function assertErrorCodeDefined(code) {
   assert.ok(Object.hasOwn(zhCN.errors, code), `zh-CN.errors missing key: ${code}`);
   assert.ok(Object.hasOwn(en.errors, code), `en.errors missing key: ${code}`);
+  assert.ok(Object.hasOwn(ja.errors, code), `ja.errors missing key: ${code}`);
 }
 
 test('ApiError 与 apiErrorMessage：按当前 locale 翻译 code + params，未知 code 回落 detail', () => {
@@ -85,6 +87,9 @@ test('ApiError 与 apiErrorMessage：按当前 locale 翻译 code + params，未
 
     i18n.global.locale.value = 'en';
     assert.equal(apiErrorMessage(err, 'fallback'), 'Audio folder path must be absolute: ./music');
+
+    i18n.global.locale.value = 'ja';
+    assert.equal(apiErrorMessage(err, 'fallback'), '音声パスは絶対パスである必要があります：./music');
 
     const unknownCodeErr = new ApiError('raw server error', 400, 'raw server error', 'nonexistent_error_code');
     assert.equal(apiErrorMessage(unknownCodeErr, 'fallback'), 'raw server error');

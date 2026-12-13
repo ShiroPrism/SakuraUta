@@ -267,6 +267,7 @@ const en: MessageSchema = {
       languageZhCn: '简体中文',
       languageZhTw: '繁體中文',
       languageEn: 'English',
+      languageJa: '日本語',
       convertSimplifiedContentToTraditional: 'Convert Simplified Chinese content',
       convertSimplifiedContentToTraditionalHint:
         'Display Simplified Chinese lyric translations and grammar analysis in Traditional Chinese without modifying the source files.',

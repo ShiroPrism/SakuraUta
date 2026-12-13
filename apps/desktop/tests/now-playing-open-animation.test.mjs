@@ -11,6 +11,7 @@ import { UI_SETTINGS_STORAGE_KEY, useUiPreferences } from '../src/renderer/compo
 import zhCN from '../src/renderer/i18n/locales/zh-CN.ts';
 import en from '../src/renderer/i18n/locales/en.ts';
 import zhTW from '../src/renderer/i18n/locales/zh-TW.ts';
+import ja from '../src/renderer/i18n/locales/ja.ts';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const RENDERER = path.join(HERE, '..', 'src', 'renderer');
@@ -98,13 +99,13 @@ test('NowPlayingOverlay 使用 GSAP 编排方案 B/C，完成后清理 transform
   assert.doesNotMatch(overlaySource, /ok-np-enter|ok-np-leave|ok-np-slide-in/);
 });
 
-test('设置页通用界面分区与三语 i18n 包含 dock-morph 与 editorial-split 选项', () => {
+test('设置页通用界面分区与四语 i18n 包含 dock-morph 与 editorial-split 选项', () => {
   const generalSource = readRenderer('components', 'settings', 'SettingsGeneralSection.vue');
   assert.match(generalSource, /onUpdateNowPlayingOpenAnimation\('dock-morph'\)/);
   assert.match(generalSource, /onUpdateNowPlayingOpenAnimation\('editorial-split'\)/);
   assert.match(generalSource, /t\('settings\.general\.nowPlayingOpenAnimation'\)/);
 
-  for (const locale of [zhCN, en, zhTW]) {
+  for (const locale of [zhCN, en, zhTW, ja]) {
     assert.ok(locale.settings.general.nowPlayingOpenAnimation);
     assert.ok(locale.settings.general.nowPlayingOpenAnimationHint);
     assert.ok(locale.settings.general.nowPlayingOpenAnimationDockMorph);

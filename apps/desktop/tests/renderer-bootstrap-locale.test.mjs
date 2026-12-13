@@ -7,6 +7,7 @@ test('renderer 首帧按 navigator.language 选择系统归一化界面语言', 
     { osLocale: 'zh-CN', expected: 'zh-CN' },
     { osLocale: 'zh-Hant-HK', expected: 'zh-TW' },
     { osLocale: 'en-US', expected: 'en' },
+    { osLocale: 'ja-JP', expected: 'ja' },
     { osLocale: 'fr-FR', expected: 'en' }
   ];
 

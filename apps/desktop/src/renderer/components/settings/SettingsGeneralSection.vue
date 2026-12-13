@@ -18,6 +18,7 @@
               <SelectItem value="zh-CN">{{ t('settings.general.languageZhCn') }}</SelectItem>
               <SelectItem value="zh-TW">{{ t('settings.general.languageZhTw') }}</SelectItem>
               <SelectItem value="en">{{ t('settings.general.languageEn') }}</SelectItem>
+              <SelectItem value="ja">{{ t('settings.general.languageJa') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>

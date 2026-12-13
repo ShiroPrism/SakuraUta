@@ -2,6 +2,7 @@ import { computed, ref } from 'vue';
 import { createI18n } from 'vue-i18n';
 import { isUiLocale, normalizeOsLocaleToUiLocale, type UiLocale } from '@shared/types/locale.js';
 import en from './locales/en.js';
+import ja from './locales/ja.js';
 import zhCN, { type MessageSchema } from './locales/zh-CN.js';
 import zhTW from './locales/zh-TW.js';
 
@@ -24,7 +25,8 @@ export const i18n = createI18n({
   messages: {
     'zh-CN': zhCN,
     'zh-TW': zhTW,
-    en
+    en,
+    ja
   }
 });
 

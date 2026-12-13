@@ -16,6 +16,7 @@ import {
   isRemoteSongId,
   isTokenLearningNlpLanguage,
   parseSongIdFallback,
+  stripAudioRootPrefix,
   type SongAudioSourceKind
 } from '@okashi/core';
 import {
@@ -323,8 +324,8 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
         const metadata = await readSongMetadata(row.song_id, row.media_path);
         resolved.push({
           songId: row.song_id,
-          title: metadata.title,
-          artist: metadata.artist,
+          title: metadata.cachedTitle,
+          artist: metadata.cachedArtist,
           album: metadata.album,
           hasCover: metadata.hasCover
         });
@@ -463,6 +464,7 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
           audioSource: audioSourceKindFromSourceId(row.source_id)
         };
       }
+      const displayMeta = resolveCachedSongDisplayMeta(row.song_id, row.meta_title, row.meta_artist, fallback);
       return {
         songId: row.song_id,
         audioPath: row.media_path,
@@ -472,8 +474,8 @@ export async function handleAllSongs(roots: string[], lyricsRoots: string[] = []
         fileSize: Number(row.file_size_bytes ?? 0),
         modifiedAt: Number(row.modified_at_ms ?? 0),
         duration: Number(row.duration_sec ?? 0),
-        title: row.meta_title || fallback.title,
-        artist: row.meta_artist || fallback.artist,
+        title: displayMeta.title,
+        artist: displayMeta.artist,
         album: row.meta_album || '',
         hasCover: Boolean(row.meta_has_cover),
         audioSource: 'local'
@@ -519,21 +521,65 @@ interface SongStateRow {
 // `migrateIndexSchemaIdentifiers` + `meta_*` 补列，因此本模块不再持有 schema 知识，
 // 也不再为了跑迁移而把读路径开成 rw。
 
-async function readSongMetadata(songId: string, audioPath: string): Promise<SongMetadata> {
+interface ResolvedSongMetadata extends SongMetadata {
+  cachedTitle: string;
+  cachedArtist: string;
+}
+
+/**
+ * 修正历史缓存在 `song_state.meta_title/meta_artist` 里的旧版目录前缀回落值：
+ * 早期代码曾把 `parseSongIdFallback` 的带路径结果直接写入库，导致重建前仍显示 `ASMR/...` 或把含 ` - ` 的父目录拆成歌手。
+ */
+function resolveCachedSongDisplayMeta(
+  songId: string,
+  metaTitle: string | null | undefined,
+  metaArtist: string | null | undefined,
+  fallback: { title: string; artist: string }
+): { title: string; artist: string } {
+  const stripped = stripAudioRootPrefix(songId);
+  const hasDirPrefix = stripped.includes('/') || stripped.includes('\\');
+
+  if (hasDirPrefix && metaTitle) {
+    if (
+      metaArtist &&
+      (metaTitle.includes('/') || metaTitle.includes('\\')) &&
+      `${metaArtist} - ${metaTitle}` === stripped
+    ) {
+      return fallback;
+    }
+    if (metaTitle === stripped) {
+      return {
+        title: fallback.title,
+        artist: metaArtist || fallback.artist
+      };
+    }
+  }
+
+  return {
+    title: metaTitle || fallback.title,
+    artist: metaArtist || fallback.artist
+  };
+}
+
+async function readSongMetadata(songId: string, audioPath: string): Promise<ResolvedSongMetadata> {
   const fallback = parseSongIdFallback(songId);
   try {
     const { parseFile } = await import('music-metadata');
     // 每驱动器互斥（ADR-0016）：与封面解析共享同一队列，避免并发音频解析。
     const metadata = await runExclusivePerDrive(audioPath, () => parseFile(audioPath));
+    const cachedTitle = metadata.common.title?.trim() ?? '';
+    const cachedArtist = metadata.common.artist?.trim() ?? '';
     return {
       songId,
-      title: metadata.common.title || fallback.title,
-      artist: metadata.common.artist || fallback.artist,
+      title: cachedTitle || fallback.title,
+      artist: cachedArtist || fallback.artist,
       album: metadata.common.album || '',
-      hasCover: (metadata.common.picture?.length ?? 0) > 0
+      hasCover: (metadata.common.picture?.length ?? 0) > 0,
+      cachedTitle,
+      cachedArtist
     };
   } catch {
-    return { songId, ...fallback, album: '', hasCover: false };
+    return { songId, ...fallback, album: '', hasCover: false, cachedTitle: '', cachedArtist: '' };
   }
 }
 
@@ -585,10 +631,11 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
 
     if (row && row.meta_title != null) {
       // Cache hit — no parseFile needed.
+      const displayMeta = resolveCachedSongDisplayMeta(songId, row.meta_title, row.meta_artist, fallback);
       return {
         songId,
-        title: row.meta_title || fallback.title,
-        artist: row.meta_artist || fallback.artist,
+        title: displayMeta.title,
+        artist: displayMeta.artist,
         album: row.meta_album || '',
         hasCover: Boolean(row.meta_has_cover),
         audioSource: 'local'
@@ -599,7 +646,7 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   }
 
   // Cache miss — parse the audio file once（锁外，慢 I/O），再尽力写回。
-  const metadata = await readSongMetadata(songId, audioPath);
+  const { cachedTitle, cachedArtist, ...displayMetadata } = await readSongMetadata(songId, audioPath);
   try {
     await runIndexWrite(
       currentDbPath,
@@ -607,7 +654,7 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
       (db) => {
         db.prepare(
           'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
-        ).run(metadata.title, metadata.artist, metadata.album, metadata.hasCover ? 1 : 0, songId);
+        ).run(cachedTitle, cachedArtist, displayMetadata.album, displayMetadata.hasCover ? 1 : 0, songId);
       },
       // 索引任务在跑时不写回：本次仍返回解析结果，下次切歌再补（幂等）。
       { skipWhen: () => getCurrentIndexTask() !== null }
@@ -615,7 +662,7 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   } catch {
     // 写回失败不影响本次展示。
   }
-  return { ...metadata, audioSource: 'local' };
+  return { ...displayMetadata, audioSource: 'local' };
 }
 
 /**

@@ -28,10 +28,19 @@
         @blur="isCoverFocused = false"
         @click="$emit('toggle-now-playing')"
       >
-        <img v-if="coverUrl" :src="coverUrl" class="h-full w-full object-cover" :alt="title" />
-        <div v-else class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
+        <div class="flex h-full w-full items-center justify-center text-[var(--ok-text-muted)]">
           <component :is="mediaKind === 'video' ? Video : Music" :size="20" />
         </div>
+        <img
+          v-if="showCoverImage"
+          :key="coverUrl"
+          :src="coverUrl"
+          class="absolute inset-0 h-full w-full object-cover"
+          :class="isCoverLoaded ? 'opacity-100' : 'opacity-0'"
+          :alt="title"
+          @load="onCoverLoad"
+          @error="onCoverError"
+        />
         <!-- 悬浮 / 键盘聚焦时浮出「上拉打开 / 下拉收起」提示，两态保持对称。 -->
         <span
           v-if="showCoverHint"
@@ -107,7 +116,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ChevronDown, ChevronUp, ListMusic, Loader2, Music, Video } from '@lucide/vue';
 
@@ -146,9 +155,31 @@ interface Props {
   queueMode?: PlaybackQueueMode;
 }
 
-withDefaults(defineProps<Props>(), {
+const props = withDefaults(defineProps<Props>(), {
   isLoading: false
 });
+
+const isCoverLoaded = ref(false);
+const isCoverFailed = ref(false);
+const showCoverImage = computed(() => Boolean(props.coverUrl) && !isCoverFailed.value);
+
+watch(
+  () => props.coverUrl,
+  () => {
+    isCoverLoaded.value = false;
+    isCoverFailed.value = false;
+  }
+);
+
+const onCoverLoad = () => {
+  isCoverLoaded.value = true;
+  isCoverFailed.value = false;
+};
+
+const onCoverError = () => {
+  isCoverLoaded.value = false;
+  isCoverFailed.value = true;
+};
 
 /** 封面悬浮 / 键盘聚焦时才浮出上拉打开或下拉收起提示（打开/关闭两态对称）。 */
 const isCoverHovered = ref(false);

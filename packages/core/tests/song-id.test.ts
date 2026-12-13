@@ -24,8 +24,8 @@ test('parseSongIdFallback uses basename when directory prefix exists and basenam
     title: '标题'
   });
   assert.deepEqual(parseSongIdFallback('专辑 - 合集/无分隔标题'), {
-    artist: '专辑',
-    title: '合集/无分隔标题'
+    artist: 'Unknown Artist',
+    title: '无分隔标题'
   });
 });
 
@@ -59,7 +59,15 @@ test('root-scoped audio songId helpers and parseSongIdFallback stripping', () =>
 
   assert.deepEqual(parseSongIdFallback(scoped), {
     artist: 'Unknown Artist',
-    title: 'ASMR/Track01'
+    title: 'Track01'
+  });
+  assert.deepEqual(parseSongIdFallback(buildScopedAudioSongId('a1b2c3d4', 'ASMR/Sub/戦いしか知らなかった少女')), {
+    artist: 'Unknown Artist',
+    title: '戦いしか知らなかった少女'
+  });
+  assert.deepEqual(parseSongIdFallback('ASMR\\Sub\\Track02'), {
+    artist: 'Unknown Artist',
+    title: 'Track02'
   });
   assert.deepEqual(parseSongIdFallback(buildScopedAudioSongId('0123abcd', '13.3g - 潜在的なアイ')), {
     artist: '13.3g',

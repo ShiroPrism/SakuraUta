@@ -58,10 +58,29 @@ export interface StartIndexTaskParams extends Omit<IndexWorkerRequest, 'runId'> 
 }
 
 let currentTask: IndexTaskHandle | null = null;
+const idleListeners = new Set<() => void>();
 
 /** 当前在跑的索引族任务（无则 null）。 */
 export function getCurrentIndexTask(): { kind: IndexWorkerMode; runId: string; startedAt: number } | null {
   return currentTask ? { kind: currentTask.kind, runId: currentTask.runId, startedAt: currentTask.startedAt } : null;
+}
+
+/** 订阅索引族任务回到空闲态的通知（用于在任务抢占或收尾期间延迟的后台回写）。 */
+export function onIndexTaskIdle(listener: () => void): () => void {
+  idleListeners.add(listener);
+  return () => {
+    idleListeners.delete(listener);
+  };
+}
+
+function notifyIndexTaskIdle(): void {
+  for (const listener of [...idleListeners]) {
+    try {
+      listener();
+    } catch {
+      // 单个监听器异常不得影响其它订阅者
+    }
+  }
 }
 
 const LIGHT_KINDS: ReadonlySet<IndexWorkerMode> = new Set([
@@ -135,7 +154,12 @@ export async function startIndexTask(params: StartIndexTaskParams): Promise<Inde
     // 非取消路径上锁已由 worker 自己的 finally 释放 ⇒ 这里读不到锁文件，是空操作。
     void forceReleaseIndexLockForOwnProcess(requestFields.dbPath)
       .catch(() => undefined)
-      .finally(() => settle(result));
+      .finally(() => {
+        settle(result);
+        if (currentTask === null) {
+          notifyIndexTaskIdle();
+        }
+      });
   };
 
   worker.on('message', (event: IndexTaskProgress | { type: 'done' | 'error'; runId: string }) => {

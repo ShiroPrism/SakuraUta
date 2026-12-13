@@ -144,8 +144,8 @@
                       <Music class="h-4 w-4" />
                     </span>
                     <img
-                      v-if="readyCoverIds.has(song.songId)"
-                      :src="getCoverSrc(song.songId)"
+                      v-if="getCoverSrc(song)"
+                      :src="getCoverSrc(song)"
                       :alt="song.title"
                       class="absolute inset-0 h-full w-full object-cover"
                     />
@@ -264,7 +264,7 @@ import { formatByteSize } from '../utils/displayLabels.js';
 import { formatQueueDuration, type SongListPlayPayload } from '../utils/playbackQueue.js';
 import { remoteAudioLabel } from '../utils/remotePlaylistDisplay.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
-import { getSongCoverUrl } from '../utils/coverUrl.js';
+import { buildSongCoverVersion, getSongCoverUrl } from '../utils/coverUrl.js';
 
 interface Props {
   songs: SongListRow[];
@@ -561,75 +561,83 @@ watch([filterQuery, sortField, sortOrder], resetVirtualViewport);
 watch(() => props.contextKey, resetVirtualViewport);
 
 const coverQueue: string[] = [];
-const queuedCoverIds = new Set<string>();
-const activeCoverIds = ref(new Set<string>());
-const readyCoverIds = ref(new Set<string>());
-const failedCoverIds = ref(new Set<string>());
+const queuedCoverUrls = new Set<string>();
+const activeCoverUrls = ref(new Set<string>());
+const readyCoverUrls = ref(new Set<string>());
+const failedCoverUrls = ref(new Set<string>());
 const activeCoverLoads = new Map<string, HTMLImageElement>();
 
-function updateCoverSet(setRef: { value: Set<string> }, songId: string, add: boolean) {
+function getCoverUrlForSong(song: SongListRow): string {
+  return getSongCoverUrl(song.songId, buildSongCoverVersion(song.modifiedAt, song.fileSize));
+}
+
+function updateCoverSet(setRef: { value: Set<string> }, coverUrl: string, add: boolean) {
   const next = new Set(setRef.value);
   if (add) {
-    next.add(songId);
+    next.add(coverUrl);
   } else {
-    next.delete(songId);
+    next.delete(coverUrl);
   }
   setRef.value = next;
 }
 
 function resetCoverQueue() {
   coverQueue.length = 0;
-  queuedCoverIds.clear();
+  queuedCoverUrls.clear();
   for (const loader of activeCoverLoads.values()) {
     loader.onload = null;
     loader.onerror = null;
     loader.src = '';
   }
   activeCoverLoads.clear();
-  activeCoverIds.value = new Set();
+  activeCoverUrls.value = new Set();
 }
 
-function settleCover(songId: string, loaded: boolean) {
-  const loader = activeCoverLoads.get(songId);
+function settleCover(coverUrl: string, loaded: boolean) {
+  const loader = activeCoverLoads.get(coverUrl);
   if (loader) {
     loader.onload = null;
     loader.onerror = null;
-    activeCoverLoads.delete(songId);
+    activeCoverLoads.delete(coverUrl);
   }
-  updateCoverSet(activeCoverIds, songId, false);
-  updateCoverSet(loaded ? readyCoverIds : failedCoverIds, songId, true);
+  updateCoverSet(activeCoverUrls, coverUrl, false);
+  updateCoverSet(loaded ? readyCoverUrls : failedCoverUrls, coverUrl, true);
   processCoverQueue();
 }
 
 function processCoverQueue() {
-  while (activeCoverIds.value.size < MAX_ACTIVE_COVERS && coverQueue.length > 0) {
-    const songId = coverQueue.shift();
-    if (!songId) continue;
-    queuedCoverIds.delete(songId);
-    if (readyCoverIds.value.has(songId) || failedCoverIds.value.has(songId) || activeCoverIds.value.has(songId))
+  while (activeCoverUrls.value.size < MAX_ACTIVE_COVERS && coverQueue.length > 0) {
+    const coverUrl = coverQueue.shift();
+    if (!coverUrl) continue;
+    queuedCoverUrls.delete(coverUrl);
+    if (
+      readyCoverUrls.value.has(coverUrl) ||
+      failedCoverUrls.value.has(coverUrl) ||
+      activeCoverUrls.value.has(coverUrl)
+    )
       continue;
 
-    updateCoverSet(activeCoverIds, songId, true);
+    updateCoverSet(activeCoverUrls, coverUrl, true);
     const preload = new Image();
-    activeCoverLoads.set(songId, preload);
-    preload.onload = () => settleCover(songId, true);
-    preload.onerror = () => settleCover(songId, false);
-    preload.src = getSongCoverUrl(songId);
+    activeCoverLoads.set(coverUrl, preload);
+    preload.onload = () => settleCover(coverUrl, true);
+    preload.onerror = () => settleCover(coverUrl, false);
+    preload.src = coverUrl;
   }
 }
 
 function enqueueCover(song: SongListRow) {
-  const { songId } = song;
+  const coverUrl = getCoverUrlForSong(song);
   if (
-    readyCoverIds.value.has(songId) ||
-    failedCoverIds.value.has(songId) ||
-    activeCoverIds.value.has(songId) ||
-    queuedCoverIds.has(songId)
+    readyCoverUrls.value.has(coverUrl) ||
+    failedCoverUrls.value.has(coverUrl) ||
+    activeCoverUrls.value.has(coverUrl) ||
+    queuedCoverUrls.has(coverUrl)
   ) {
     return;
   }
-  queuedCoverIds.add(songId);
-  coverQueue.push(songId);
+  queuedCoverUrls.add(coverUrl);
+  coverQueue.push(coverUrl);
   processCoverQueue();
 }
 
@@ -647,8 +655,9 @@ watch(
   { immediate: true }
 );
 
-function getCoverSrc(songId: string): string | undefined {
-  return readyCoverIds.value.has(songId) ? getSongCoverUrl(songId) : undefined;
+function getCoverSrc(song: SongListRow): string | undefined {
+  const coverUrl = getCoverUrlForSong(song);
+  return readyCoverUrls.value.has(coverUrl) ? coverUrl : undefined;
 }
 
 onBeforeUnmount(() => {

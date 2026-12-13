@@ -401,6 +401,7 @@ import { buildProgressSegmentMarkers } from './utils/grammarPanel.js';
 import { pickNextBrandSlogan, STARTUP_BRAND_SLOGAN, type BrandSlogan } from './utils/brandSlogan.js';
 import { formatTime } from './utils/playbackTime.js';
 import { getSongAudioUrl } from './utils/audioUrl.js';
+import { buildSongCoverVersion } from './utils/coverUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb } from './utils/volumeTrim.js';
 import type { AnkiCardPayload } from '@shared/types/anki.js';
@@ -619,7 +620,20 @@ const hitContext = useSearchHitContext({
   }
 });
 
-const nowPlaying = useNowPlaying({ playingSongId: audio.playingSongId });
+const songLibrary = useSongList();
+
+const songCoverVersionById = computed(() => {
+  const versions = new Map<string, string | undefined>();
+  for (const song of songLibrary.songs.value) {
+    versions.set(song.songId, buildSongCoverVersion(song.modifiedAt, song.fileSize));
+  }
+  return versions;
+});
+
+const nowPlaying = useNowPlaying({
+  playingSongId: audio.playingSongId,
+  getSongCoverVersion: (songId) => songCoverVersionById.value.get(songId)
+});
 const appearance = useAppearance();
 
 // 离散尺寸跳变（最大化 / 还原 / 全屏切换）的过渡窗口开关（0.35.0 R3、DESIGN.md §6 例外 4、
@@ -1112,14 +1126,14 @@ watch(
   { immediate: true }
 );
 
-const songLibrary = useSongList();
-
-// 曲库目录树（文件夹视图的派生）：只吃 `songLibrary` 的同一份全量数据与路由 query 里的
-// 选中目录，不自己取数 —— 切目录因此不产生新请求（AC4），曲库刷新时随 `songs` 自动重建。
 const folderTree = useLibraryFolders({
   songs: songLibrary.songs,
   roots: songLibrary.roots,
   requestedId: nav.currentFolderId
+});
+
+watch(songLibrary.songs, (songs) => {
+  queue.syncTrackMetadata(songs);
 });
 
 // UI 偏好的持久化适配层（localStorage 单键）。必须在它接管的 ref 全部创建之后。
@@ -1184,6 +1198,7 @@ const derived = useDerivedDataRefresh({
   invalidatePlaylistWordStatsCache: wordStats.invalidatePlaylistCache,
   invalidateMediaWordStatsCache: wordStats.invalidateMediaCache,
   refreshSongs: songLibrary.refreshSongs,
+  invalidateNowPlayingMetadata: nowPlaying.invalidateMetadata,
   refreshSearchAfterRemoteDelete: search.refreshAfterRemoteDelete
 });
 

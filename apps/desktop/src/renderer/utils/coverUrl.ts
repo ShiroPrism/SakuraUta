@@ -10,8 +10,26 @@
  */
 import { API_BASE } from './apiBase.js';
 
-export const getSongCoverUrl = (songId: string): string =>
-  `${API_BASE}/api/cover-file?songId=${encodeURIComponent(songId)}`;
+/**
+ * 根据音频文件修改时间与字节大小构造封面缓存版本串，用于在歌曲文件变更后刷新浏览器封面缓存。
+ */
+export const buildSongCoverVersion = (modifiedAt?: number, fileSize?: number): string | undefined => {
+  const mtime =
+    typeof modifiedAt === 'number' && Number.isFinite(modifiedAt) && modifiedAt > 0 ? Math.floor(modifiedAt) : 0;
+  const size = typeof fileSize === 'number' && Number.isFinite(fileSize) && fileSize > 0 ? Math.floor(fileSize) : 0;
+  if (mtime === 0 && size === 0) {
+    return undefined;
+  }
+  return size > 0 ? `${mtime}-${size}` : String(mtime);
+};
+
+export const getSongCoverUrl = (songId: string, version?: number | string | null): string => {
+  const base = `${API_BASE}/api/cover-file?songId=${encodeURIComponent(songId)}`;
+  if (version === undefined || version === null || version === '' || version === 0) {
+    return base;
+  }
+  return `${base}&v=${encodeURIComponent(String(version))}`;
+};
 
 /**
  * 在线歌单封面（ADR-0042）：歌单封面不是曲目属性，用 `playlistId` 参数走同一端点

@@ -59,6 +59,8 @@ export const toTrackQueueEntries = (rows: SongListRow[]): TrackQueueEntry[] =>
     artist: row.artist,
     album: row.album,
     durationSec: row.duration,
+    ...(row.modifiedAt > 0 ? { modifiedAt: row.modifiedAt } : {}),
+    ...(row.fileSize > 0 ? { fileSize: row.fileSize } : {}),
     mediaKind: 'audio',
     audioSource: row.audioSource,
     playable: row.remote ? row.remote.audio !== 'unavailable' : true

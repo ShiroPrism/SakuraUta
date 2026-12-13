@@ -110,13 +110,14 @@
                       <Music class="h-4 w-4" />
                     </span>
                     <img
-                      v-if="!failedCoverIds.has(entry.songId)"
-                      :src="getSongCoverUrl(entry.songId)"
+                      v-if="!failedCoverUrls.has(getTrackCoverUrl(entry))"
+                      :key="getTrackCoverUrl(entry)"
+                      :src="getTrackCoverUrl(entry)"
                       :alt="entry.title"
                       class="absolute inset-0 h-full w-full object-cover"
                       loading="lazy"
                       decoding="async"
-                      @error="markCoverFailed(entry.songId)"
+                      @error="markCoverFailed(getTrackCoverUrl(entry))"
                     />
                   </span>
                   <span class="min-w-0">
@@ -189,7 +190,7 @@ import {
   revealQueuePage
 } from '../utils/queuePaging.js';
 import { readQueueScroll, resolveQueueInitialScroll, writeQueueScroll } from '../utils/queueScrollMemory.js';
-import { getSongCoverUrl } from '../utils/coverUrl.js';
+import { buildSongCoverVersion, getSongCoverUrl } from '../utils/coverUrl.js';
 import { cancelSmoothScroll, smoothScrollTo } from '../utils/smoothScroll.js';
 
 interface Props {
@@ -321,13 +322,16 @@ const playTrackEntry = (index: number) => {
   props.onPlayEntry(index);
 };
 
-const failedCoverIds = ref<Set<string>>(new Set());
+const failedCoverUrls = ref<Set<string>>(new Set());
 
-const markCoverFailed = (songId: string) => {
-  if (failedCoverIds.value.has(songId)) {
+const getTrackCoverUrl = (entry: TrackQueueEntry): string =>
+  getSongCoverUrl(entry.songId, buildSongCoverVersion(entry.modifiedAt, entry.fileSize));
+
+const markCoverFailed = (coverUrl: string) => {
+  if (failedCoverUrls.value.has(coverUrl)) {
     return;
   }
-  failedCoverIds.value = new Set([...failedCoverIds.value, songId]);
+  failedCoverUrls.value = new Set([...failedCoverUrls.value, coverUrl]);
 };
 
 // ── 当前项滚入视野 ────────────────────────────────────────────────────────────

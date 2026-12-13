@@ -33,6 +33,7 @@ interface UseDerivedDataRefreshOptions {
   invalidatePlaylistWordStatsCache: () => void;
   invalidateMediaWordStatsCache: () => void;
   refreshSongs: () => void | Promise<void>;
+  invalidateNowPlayingMetadata?: () => void;
   /**
    * 在线歌单或 WebDAV 连接删除完成后重跑当前搜索（ADR-0042 / ADR-0067）。
    * 事件订阅仍然只有本模块一份；useSearch 不另开 IPC 监听。
@@ -205,6 +206,9 @@ export function useDerivedDataRefresh(options: UseDerivedDataRefreshOptions) {
         // 只在 catalog/tokens 时重取 —— view 事件与词频统计无关，重取只会造成闪加载。
         applyLibraryUpdatedPayload(payload);
         void options.refreshSongs();
+        if (payload.reason === 'index' || payload.reason === 'rebuild' || payload.reason === 'metadata') {
+          options.invalidateNowPlayingMetadata?.();
+        }
         if (payload.impact !== 'view') {
           reloadVisibleDerivedData();
         }

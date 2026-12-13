@@ -58,13 +58,13 @@ test('the queue has a single surface that branches by mode', async () => {
   assert.equal(zhCN.library.columns.duration, '时长');
   assert.match(overlayList, /h-\[72px\].*rounded-lg border px-6/);
   assert.match(overlayList, /'border-transparent bg-\[var\(--ok-surface-1\)\] hover:bg-\[var\(--ok-surface-3\)\]'/);
-  assert.match(overlayList, /import \{ getSongCoverUrl \} from '\.\.\/utils\/coverUrl\.js';/);
+  assert.match(overlayList, /import \{ buildSongCoverVersion, getSongCoverUrl \} from '\.\.\/utils\/coverUrl\.js';/);
   assert.match(overlayList, /<img\s/);
-  assert.match(overlayList, /:src="getSongCoverUrl\(entry\.songId\)"/);
-  assert.match(overlayList, /failedCoverIds\.has\(entry\.songId\)/);
+  assert.match(overlayList, /:src="getTrackCoverUrl\(entry\)"/);
+  assert.match(overlayList, /failedCoverUrls\.has\(getTrackCoverUrl\(entry\)\)/);
   assert.match(overlayList, /loading="lazy"/);
   assert.match(overlayList, /decoding="async"/);
-  assert.match(overlayList, /@error="markCoverFailed\(entry\.songId\)"/);
+  assert.match(overlayList, /@error="markCoverFailed\(getTrackCoverUrl\(entry\)\)"/);
   assert.match(overlayList, /v-if="queueMode === 'tracks'"/);
   assert.match(overlayList, /h-9 w-9 items-center justify-center rounded-full/);
   assert.match(overlayList, /:disabled="!canLocateCurrentTrack"/);

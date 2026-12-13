@@ -206,7 +206,18 @@ export function readSongStates(
   return map;
 }
 
-export function upsertSongState(db: Database.Database, song: SongState): void {
+export function upsertSongState(
+  db: Database.Database,
+  song: SongState,
+  options?: { preserveMetadata?: boolean }
+): void {
+  const metaResetClause = options?.preserveMetadata
+    ? ''
+    : `,
+        meta_title = NULL,
+        meta_artist = NULL,
+        meta_album = NULL,
+        meta_has_cover = 0`;
   db.prepare(
     `
       INSERT INTO song_state (
@@ -232,7 +243,7 @@ export function upsertSongState(db: Database.Database, song: SongState): void {
         media_last_modified = excluded.media_last_modified,
         text_etag = excluded.text_etag,
         text_last_modified = excluded.text_last_modified,
-        text_content_hash = excluded.text_content_hash
+        text_content_hash = excluded.text_content_hash${metaResetClause}
     `
   ).run(
     song.songId,

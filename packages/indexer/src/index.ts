@@ -620,7 +620,8 @@ export class SqliteIndexer implements Indexer {
               previous.fileSizeBytes === prepared.song.fileSizeBytes;
             upsertSongState(
               db,
-              audioUnchanged ? { ...prepared.song, durationSec: previous.durationSec } : prepared.song
+              audioUnchanged ? { ...prepared.song, durationSec: previous.durationSec } : prepared.song,
+              { preserveMetadata: audioUnchanged }
             );
             upsertSubtitleFiles(db, prepared.song.songId, subtitleFilesBySongId.get(prepared.song.songId) ?? []);
             indexedSongs += 1;

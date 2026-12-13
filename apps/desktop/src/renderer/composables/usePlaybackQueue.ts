@@ -370,6 +370,74 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     }
   };
 
+  /**
+   * 曲库列表刷新后就地同步活动曲目队列中对应曲目的展示元数据与封面版本，
+   * 保持既有队列顺序、滚动世代（`queueRevision`）和当前游标不变。
+   */
+  const syncTrackMetadata = (
+    songs: ReadonlyArray<{
+      songId: string;
+      title: string;
+      artist: string;
+      album: string;
+      duration: number;
+      modifiedAt?: number;
+      fileSize?: number;
+    }>
+  ): boolean => {
+    const current = activeQueue.value;
+    if (current.mode !== 'tracks' || current.entries.length === 0 || songs.length === 0) {
+      return false;
+    }
+
+    const bySongId = new Map(songs.map((song) => [song.songId, song]));
+    let changed = false;
+    const nextEntries = current.entries.map((entry) => {
+      const latest = bySongId.get(entry.songId);
+      if (!latest) {
+        return entry;
+      }
+
+      const nextDurationSec = latest.duration > 0 ? latest.duration : entry.durationSec;
+      const nextModifiedAt =
+        typeof latest.modifiedAt === 'number' && latest.modifiedAt > 0 ? latest.modifiedAt : entry.modifiedAt;
+      const nextFileSize =
+        typeof latest.fileSize === 'number' && latest.fileSize > 0 ? latest.fileSize : entry.fileSize;
+
+      if (
+        entry.title === latest.title &&
+        entry.artist === latest.artist &&
+        entry.album === latest.album &&
+        entry.durationSec === nextDurationSec &&
+        entry.modifiedAt === nextModifiedAt &&
+        entry.fileSize === nextFileSize
+      ) {
+        return entry;
+      }
+
+      changed = true;
+      return {
+        ...entry,
+        title: latest.title,
+        artist: latest.artist,
+        album: latest.album,
+        durationSec: nextDurationSec,
+        ...(nextModifiedAt !== undefined ? { modifiedAt: nextModifiedAt } : {}),
+        ...(nextFileSize !== undefined ? { fileSize: nextFileSize } : {})
+      };
+    });
+
+    if (!changed) {
+      return false;
+    }
+
+    activeQueue.value = {
+      ...current,
+      entries: nextEntries
+    };
+    return true;
+  };
+
   return {
     activeQueue,
     playbackQueue,
@@ -396,6 +464,7 @@ export function usePlaybackQueue(options: UsePlaybackQueueOptions) {
     setPlaybackTargetTrackIndex,
     clearPlaybackTargetTrackIndex,
     consumePlaybackTargetTrackIndex,
-    setCursorToHit
+    setCursorToHit,
+    syncTrackMetadata
   };
 }

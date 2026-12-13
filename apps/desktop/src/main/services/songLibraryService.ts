@@ -51,7 +51,7 @@ import { emitLibraryUpdated } from './libraryEvents.js';
 import { getRemoteLyricsMetadata, getRemoteSongMetadata } from './remoteLibraryService.js';
 import { getAnalyzer, getCurrentDbPath } from './searchRuntime.js';
 import { openIndexRead, openIndexReadOnce, runIndexWrite } from './indexDb.js';
-import { getCurrentIndexTask } from './indexTaskRunner.js';
+import { getCurrentIndexTask, onIndexTaskIdle } from './indexTaskRunner.js';
 import {
   hasTokenizableLineText,
   readLearningLineTokenRows,
@@ -306,13 +306,113 @@ export interface SongsResponse {
  * 后台 metadata 补全（ADR-0016 查询路径）：/api/songs 立即返回缓存行 +
  * songId 解析的 fallback，缺失行由此处**串行**（每驱动器互斥）补读音频
  * 头并写回 song_state，完成后 emitLibraryUpdated 让前端自动刷新。
- * 防重入：同一时刻只跑一轮；期间新出现的缺失行等下一轮 /api/songs 触发。
+ * 防重入：同一时刻只跑一轮；期间新出现的缺失行等当前轮收尾后补跑，
+ * 若遇索引任务占用或写锁忙碌则订阅空闲/退避重试，避免静默跳过导致列表卡在回落名。
  */
 let metadataBackfillInFlight: Promise<void> | null = null;
+let pendingMetadataBackfillDbPath: string | null = null;
+let metadataBackfillRetryTimer: NodeJS.Timeout | null = null;
+let metadataBackfillIdleUnsubscribe: (() => void) | null = null;
+let metadataBackfillLockRetries = 0;
+let lastMetadataBackfillDbPath = '';
+
+const MAX_METADATA_BACKFILL_LOCK_RETRIES = 6;
+const METADATA_BACKFILL_LOCK_RETRY_MS = 500;
+const METADATA_BACKFILL_IDLE_SETTLE_MS = 120;
+
+function queryMissingMetadataRows(dbPath: string): Array<{ song_id: string; media_path: string }> {
+  let db: Database.Database | undefined;
+  try {
+    db = openIndexReadOnce(dbPath);
+    const rows = db
+      .prepare(
+        "SELECT song_id, media_path, source_id FROM song_state WHERE media_kind = 'audio' AND meta_title IS NULL ORDER BY first_seen_at ASC, song_id ASC"
+      )
+      .all() as Array<{ song_id: string; media_path: string; source_id?: string | null }>;
+    return rows
+      .filter((row) => !isExternalAudioSourceId(row.source_id))
+      .map((row) => ({ song_id: row.song_id, media_path: row.media_path }));
+  } catch {
+    return [];
+  } finally {
+    db?.close();
+  }
+}
+
+function scheduleMetadataBackfillAfterTaskIdle(dbPath: string): void {
+  pendingMetadataBackfillDbPath = dbPath;
+
+  const scheduleRetry = () => {
+    if (metadataBackfillRetryTimer) {
+      clearTimeout(metadataBackfillRetryTimer);
+    }
+    metadataBackfillRetryTimer = setTimeout(() => {
+      metadataBackfillRetryTimer = null;
+      if (getCurrentIndexTask() !== null) {
+        return;
+      }
+      const targetDbPath = pendingMetadataBackfillDbPath;
+      pendingMetadataBackfillDbPath = null;
+      if (metadataBackfillIdleUnsubscribe) {
+        metadataBackfillIdleUnsubscribe();
+        metadataBackfillIdleUnsubscribe = null;
+      }
+      if (targetDbPath) {
+        const rows = queryMissingMetadataRows(targetDbPath);
+        if (rows.length > 0) {
+          startMetadataBackfill(targetDbPath, rows);
+        }
+      }
+    }, METADATA_BACKFILL_IDLE_SETTLE_MS);
+    metadataBackfillRetryTimer.unref?.();
+  };
+
+  if (!metadataBackfillIdleUnsubscribe) {
+    metadataBackfillIdleUnsubscribe = onIndexTaskIdle(scheduleRetry);
+  }
+  if (getCurrentIndexTask() === null) {
+    scheduleRetry();
+  }
+}
+
+function scheduleMetadataBackfillAfterLock(dbPath: string): void {
+  if (metadataBackfillLockRetries >= MAX_METADATA_BACKFILL_LOCK_RETRIES) {
+    return;
+  }
+  metadataBackfillLockRetries += 1;
+  pendingMetadataBackfillDbPath = dbPath;
+  if (metadataBackfillRetryTimer) {
+    clearTimeout(metadataBackfillRetryTimer);
+  }
+  metadataBackfillRetryTimer = setTimeout(() => {
+    metadataBackfillRetryTimer = null;
+    const targetDbPath = pendingMetadataBackfillDbPath;
+    pendingMetadataBackfillDbPath = null;
+    if (targetDbPath) {
+      const rows = queryMissingMetadataRows(targetDbPath);
+      if (rows.length > 0) {
+        startMetadataBackfill(targetDbPath, rows);
+      }
+    }
+  }, METADATA_BACKFILL_LOCK_RETRY_MS);
+  metadataBackfillRetryTimer.unref?.();
+}
 
 function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: string; media_path: string }>): void {
-  if (metadataBackfillInFlight || missingRows.length === 0) {
+  if (missingRows.length === 0) {
     return;
+  }
+  if (metadataBackfillInFlight) {
+    pendingMetadataBackfillDbPath = dbPath;
+    return;
+  }
+  if (lastMetadataBackfillDbPath !== dbPath) {
+    lastMetadataBackfillDbPath = dbPath;
+    metadataBackfillLockRetries = 0;
+  }
+  if (metadataBackfillRetryTimer) {
+    clearTimeout(metadataBackfillRetryTimer);
+    metadataBackfillRetryTimer = null;
   }
 
   metadataBackfillInFlight = (async () => {
@@ -363,13 +463,28 @@ function startMetadataBackfill(dbPath: string, missingRows: Array<{ song_id: str
       },
       { skipWhen: () => getCurrentIndexTask() !== null }
     );
-    const written = outcome.ok ? outcome.value : 0;
-    // 只有至少一行真的写回才广播：全失败的一轮（读不到音频头等）不得刷新任何缓存。
-    if (written > 0) {
-      emitLibraryUpdated('metadata');
+    if (outcome.ok) {
+      metadataBackfillLockRetries = 0;
+      // 只有至少一行真的写回才广播：全失败的一轮（读不到音频头等）不得刷新任何缓存。
+      if (outcome.value > 0) {
+        emitLibraryUpdated('metadata');
+      }
+    } else if (outcome.reason === 'skipped') {
+      scheduleMetadataBackfillAfterTaskIdle(dbPath);
+    } else if (outcome.reason === 'locked') {
+      scheduleMetadataBackfillAfterLock(dbPath);
     }
   })().finally(() => {
     metadataBackfillInFlight = null;
+    if (!pendingMetadataBackfillDbPath || metadataBackfillRetryTimer || metadataBackfillIdleUnsubscribe) {
+      return;
+    }
+    const nextDbPath = pendingMetadataBackfillDbPath;
+    pendingMetadataBackfillDbPath = null;
+    const nextRows = queryMissingMetadataRows(nextDbPath);
+    if (nextRows.length > 0) {
+      startMetadataBackfill(nextDbPath, nextRows);
+    }
   });
 
   // 后台运行，不阻塞调用方；异常已在 readSongMetadata 单曲粒度吞掉。
@@ -498,6 +613,8 @@ interface SongMetadata {
   artist: string;
   album: string;
   hasCover: boolean;
+  modifiedAt?: number;
+  fileSize?: number;
   audioSource?: SongAudioSourceKind;
 }
 
@@ -622,12 +739,28 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
     audioSource: 'local'
   };
 
+  let modifiedAt: number;
+  let fileSize: number;
+
   // Fast path: 读缓存只走只读池（读路径不得以 rw 打开，也不得被索引写锁连坐）。
   try {
     const row = openIndexRead(currentDbPath)
-      .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
+      .prepare(
+        'SELECT meta_title, meta_artist, meta_album, meta_has_cover, modified_at_ms, file_size_bytes FROM song_state WHERE song_id = ?'
+      )
       .get(songId) as
-      { meta_title?: string; meta_artist?: string; meta_album?: string; meta_has_cover?: number } | undefined;
+      | {
+          meta_title?: string | null;
+          meta_artist?: string | null;
+          meta_album?: string | null;
+          meta_has_cover?: number | null;
+          modified_at_ms?: number | null;
+          file_size_bytes?: number | null;
+        }
+      | undefined;
+
+    modifiedAt = Number(row?.modified_at_ms ?? 0);
+    fileSize = Number(row?.file_size_bytes ?? 0);
 
     if (row && row.meta_title != null) {
       // Cache hit — no parseFile needed.
@@ -638,6 +771,8 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
         artist: displayMeta.artist,
         album: row.meta_album || '',
         hasCover: Boolean(row.meta_has_cover),
+        modifiedAt,
+        fileSize,
         audioSource: 'local'
       };
     }
@@ -662,7 +797,7 @@ export async function handleSongMetadata(songId: string): Promise<SongMetadata |
   } catch {
     // 写回失败不影响本次展示。
   }
-  return { ...displayMetadata, audioSource: 'local' };
+  return { ...displayMetadata, modifiedAt, fileSize, audioSource: 'local' };
 }
 
 /**

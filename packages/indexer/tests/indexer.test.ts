@@ -761,3 +761,69 @@ test('detectChanges 仅在有新增/变更/删除时返回 hasChanges=true，无
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('index 增量：仅改 LRC 时保留 song_state.meta_* 缓存，改音频时清空 meta_* 以便重读标签', async () => {
+  const { dir, dbPath, textPath } = await makeLibrary();
+  const mediaPath = path.join(dir, 'song1.mp3');
+  try {
+    const indexer = makeIndexer(dir, dbPath);
+    await indexer.index();
+    const songId = (await scanSongFiles({ audioDirs: [dir], lyricsDirs: [dir] }))[0].songId;
+
+    const db = new Database(dbPath);
+    db.prepare(
+      'UPDATE song_state SET meta_title = ?, meta_artist = ?, meta_album = ?, meta_has_cover = ? WHERE song_id = ?'
+    ).run('Old Title', 'Old Artist', 'Old Album', 1, songId);
+    db.close();
+
+    // 1) 仅修改 LRC：音频未变，meta_* 必须原样保留
+    await writeFile(textPath, LRC_THREE_LINES, 'utf8');
+    const lrcOnlySummary = await indexer.index();
+    assert.equal(lrcOnlySummary.indexedSongs, 1);
+
+    const afterLrcDb = new Database(dbPath, { readonly: true });
+    const afterLrcRow = afterLrcDb
+      .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
+      .get(songId) as {
+      meta_title: string | null;
+      meta_artist: string | null;
+      meta_album: string | null;
+      meta_has_cover: number;
+    };
+    afterLrcDb.close();
+    assert.deepEqual(afterLrcRow, {
+      meta_title: 'Old Title',
+      meta_artist: 'Old Artist',
+      meta_album: 'Old Album',
+      meta_has_cover: 1
+    });
+
+    // 2) 修改音频文件（size 与 mtime 均变更，先小幅推进 mtime 避免同毫秒碰撞）
+    const beforeMedia = await fsPromises.stat(mediaPath);
+    await writeFile(mediaPath, Buffer.from('updated-audio-content-with-new-tags'));
+    const bumpedTime = new Date(beforeMedia.mtimeMs + 1000);
+    await fsPromises.utimes(mediaPath, bumpedTime, bumpedTime);
+
+    const audioChangedSummary = await indexer.index();
+    assert.equal(audioChangedSummary.indexedSongs, 1);
+
+    const afterAudioDb = new Database(dbPath, { readonly: true });
+    const afterAudioRow = afterAudioDb
+      .prepare('SELECT meta_title, meta_artist, meta_album, meta_has_cover FROM song_state WHERE song_id = ?')
+      .get(songId) as {
+      meta_title: string | null;
+      meta_artist: string | null;
+      meta_album: string | null;
+      meta_has_cover: number;
+    };
+    afterAudioDb.close();
+    assert.deepEqual(afterAudioRow, {
+      meta_title: null,
+      meta_artist: null,
+      meta_album: null,
+      meta_has_cover: 0
+    });
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

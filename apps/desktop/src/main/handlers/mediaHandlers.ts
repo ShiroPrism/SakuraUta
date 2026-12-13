@@ -595,6 +595,8 @@ export interface SongMetadata {
   artist: string;
   album: string;
   hasCover: boolean;
+  modifiedAt?: number;
+  fileSize?: number;
   audioSource?: SongAudioSourceKind;
 }
 

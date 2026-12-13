@@ -165,6 +165,8 @@ function normalizeTrackQueueEntry(raw: unknown): TrackQueueEntry | null {
     return null;
   }
   const audioSource = normalizeAudioSource(raw.audioSource);
+  const modifiedAt = normalizeNonNegativeNumber(raw.modifiedAt);
+  const fileSize = normalizeNonNegativeNumber(raw.fileSize);
   return {
     mode: 'tracks',
     songId: raw.songId,
@@ -172,6 +174,8 @@ function normalizeTrackQueueEntry(raw: unknown): TrackQueueEntry | null {
     artist: typeof raw.artist === 'string' ? raw.artist : '',
     album: typeof raw.album === 'string' ? raw.album : '',
     durationSec: normalizeNonNegativeNumber(raw.durationSec),
+    ...(modifiedAt > 0 ? { modifiedAt } : {}),
+    ...(fileSize > 0 ? { fileSize } : {}),
     mediaKind: 'audio',
     ...(audioSource ? { audioSource } : {}),
     playable: raw.playable !== false

@@ -43,6 +43,8 @@ export interface TrackQueueEntry {
   artist: string;
   album: string;
   durationSec: number;
+  modifiedAt?: number;
+  fileSize?: number;
   mediaKind: 'audio';
   audioSource?: SongAudioSourceKind;
   playable: boolean;

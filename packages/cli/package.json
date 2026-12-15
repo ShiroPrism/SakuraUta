@@ -1,6 +1,7 @@
 {
   "name": "@okashi/cli",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "bin": {
     "okashi": "dist/cli.js"

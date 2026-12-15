@@ -3,7 +3,7 @@
   "private": true,
   "version": "1.0.0-beta.1",
   "description": "SakuraUta monorepo",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "author": "ShiroPrism",
   "homepage": "https://github.com/ShiroPrism/SakuraUta#readme",
   "repository": {

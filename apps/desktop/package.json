@@ -2,7 +2,7 @@
   "name": "@okashi/desktop",
   "version": "1.0.0-beta.1",
   "description": "Local-first language learning and cross-lingual lyric comprehension music player",
-  "license": "MIT",
+  "license": "GPL-3.0-only",
   "author": "ShiroPrism",
   "homepage": "https://github.com/ShiroPrism/SakuraUta",
   "repository": {

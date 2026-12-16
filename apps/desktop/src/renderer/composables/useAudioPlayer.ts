@@ -156,6 +156,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
 
     const resolvedAudioUrl = getSongAudioUrl(result.songId);
     const shouldResetSource = activeAudioUrl.value !== resolvedAudioUrl;
+    const targetTime = Math.max(0, playOptions?.startTime ?? result.time);
 
     // ── 乐观落点 ──────────────────────────────────────────────────────────────
     // 游标与"当前命中"随**请求**立即前进，不等音频就绪。两处原因：
@@ -166,11 +167,15 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
     const previousPlayingHit = currentPlayingHit.value;
     const previousPlayingSongId = playingSongId.value;
     const previousQueueIndex = options.currentQueueIndex.value;
+    const previousPlayTime = currentPlayTime.value;
     const hitQueueIndex = options.findQueueIndex(result);
     currentPlayingHit.value = { ...result };
     // 整曲播放（time = 0）没有命中句身份，但音频侧身份必须按请求前进；
     // 否则同一首歌/下一首的自然结束会读到上一条身份（`ended` 自动推进守卫）。
     playingSongId.value = result.songId;
+    if (shouldResetSource) {
+      currentPlayTime.value = targetTime;
+    }
     if (hitQueueIndex >= 0) {
       options.currentQueueIndex.value = hitQueueIndex;
     }
@@ -213,6 +218,8 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
           return;
         }
         audio.load();
+      } else if (audio.error != null) {
+        audio.load();
       }
 
       await ensureAudioReady(audio);
@@ -220,7 +227,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       if (isStalePlay(generation)) {
         return;
       }
-      audio.currentTime = Math.max(0, playOptions?.startTime ?? result.time);
+      audio.currentTime = targetTime;
       currentPlayTime.value = audio.currentTime;
       await audio.play();
       if (isStalePlay(generation)) {
@@ -241,6 +248,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
       currentPlayingHit.value = previousPlayingHit;
       playingSongId.value = previousPlayingSongId;
       options.currentQueueIndex.value = previousQueueIndex;
+      currentPlayTime.value = previousPlayTime;
       options.clearPlaybackTargetTrackIndex?.();
       let detail = playError instanceof Error ? playError.message : t('tts.unknownError');
       if (playError instanceof Error && playError.message === t('player.playback.audioLoadFailed')) {
@@ -437,7 +445,7 @@ export function useAudioPlayer(options: UseAudioPlayerOptions) {
   };
 
   const handleAudioTimeUpdate = () => {
-    if (!audioPlayer.value) {
+    if (!audioPlayer.value || pendingLoadGeneration !== 0) {
       return;
     }
     currentPlayTime.value = audioPlayer.value.currentTime;

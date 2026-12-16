@@ -370,3 +370,122 @@ test('App.vue 接入 usePlaybackStatePersistence 并在挂载恢复与卸载刷�
   assert.match(appSource, /playbackPersistence\.restorePlaybackState\(\)/);
   assert.match(appSource, /playbackPersistence\.flushPlaybackState\(\)/);
 });
+
+test('useAudioPlayer.playResult：切歌时乐观同步目标时间并在同源错误重试时重新加载', async () => {
+  const originalWindow = globalThis.window;
+  globalThis.window = { okashi: {} };
+
+  try {
+    const queue = usePlaybackQueue({
+      getPlayingHit: () => null,
+      playEntry: async () => {},
+      playTrackEntry: async () => {},
+      fetchHitPage: async () => ({
+        results: [],
+        page: { totalHits: 0, totalGroups: 0, nextCursor: null, hasMore: false }
+      })
+    });
+
+    const errors = [];
+    const audio = useAudioPlayer({
+      currentQueueIndex: queue.currentQueueIndex,
+      songVolumeTrimDb: ref(0),
+      ensureSongLines: async () => {},
+      findQueueIndex: () => -1,
+      getEffectiveLyricTime: (t) => t,
+      onBeforeSwitchSong: () => {},
+      stopOtherPlayback: () => {},
+      setError: (msg) => errors.push(msg),
+      clearError: () => {}
+    });
+
+    let loadCalls = 0;
+    let shouldFailPlay = false;
+    let releasePlay = null;
+    let sawOptimisticTimeDuringLoad = false;
+    let keptOptimisticTimeOnResetTimeUpdate = false;
+    const fakeAudio = {
+      readyState: 1,
+      currentTime: 0,
+      volume: 1,
+      playbackRate: 1,
+      paused: true,
+      error: null,
+      load() {
+        loadCalls += 1;
+        this.error = null;
+        sawOptimisticTimeDuringLoad = audio.currentPlayTime.value === 104;
+        // 模拟 Chromium load() 将元素 currentTime 归零并触发 timeupdate
+        this.currentTime = 0;
+        audio.handleAudioTimeUpdate();
+        keptOptimisticTimeOnResetTimeUpdate = audio.currentPlayTime.value === 104;
+      },
+      async play() {
+        if (shouldFailPlay) {
+          throw new Error('decode failed');
+        }
+        if (releasePlay) {
+          await releasePlay;
+        }
+        this.paused = false;
+      },
+      addEventListener() {},
+      removeEventListener() {}
+    };
+    audio.audioPlayer.value = fakeAudio;
+
+    // 1. 切歌期间：乐观推进 currentPlayTime，并在 pendingLoadGeneration !== 0 时忽略 load 归零产生的 timeupdate
+    let resolvePlayGate;
+    releasePlay = new Promise((resolve) => {
+      resolvePlayGate = resolve;
+    });
+    const playPromise = audio.playResult({
+      songId: 'Artist - Song A',
+      time: 104,
+      rawText: 'line',
+      mediaKind: 'audio',
+      tokens: []
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(sawOptimisticTimeDuringLoad, true, '切歌瞬间应先于 load() 将进度投影到目标句时间');
+    assert.equal(keptOptimisticTimeOnResetTimeUpdate, true, '加载窗口内不得被重置后的 audio.currentTime=0 覆盖');
+    resolvePlayGate();
+    releasePlay = null;
+    await playPromise;
+    assert.equal(loadCalls, 1);
+    assert.equal(fakeAudio.currentTime, 104);
+
+    // 2. 切歌失败回滚 currentPlayTime
+    shouldFailPlay = true;
+    await audio.playResult({
+      songId: 'Artist - Song B',
+      time: 99,
+      rawText: 'line b',
+      mediaKind: 'audio',
+      tokens: []
+    });
+    assert.equal(audio.playingSongId.value, 'Artist - Song A');
+    assert.equal(audio.currentPlayTime.value, 104, '切歌失败时应回滚到上一首位置');
+    assert.equal(errors.length, 1);
+
+    // 3. 同源 error != null 重试时必须调用 audio.load()
+    shouldFailPlay = false;
+    fakeAudio.error = { code: 2 };
+    fakeAudio.readyState = 1;
+    await audio.playResult({
+      songId: 'Artist - Song A',
+      time: 42,
+      rawText: 'line retry',
+      mediaKind: 'audio',
+      tokens: []
+    });
+    assert.equal(loadCalls, 3, '同 URL 在 error 状态重试时应重新触发 load()');
+    assert.equal(fakeAudio.currentTime, 42);
+  } finally {
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  }
+});

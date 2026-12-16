@@ -13,6 +13,7 @@ import type { RemoteAudioStream, RemoteCoverStream } from '../services/remotePla
 import type { VideoSource } from '../services/videoResolver.js';
 
 const EXPECTED_STREAM_CLOSE_CODES = new Set(['ABORT_ERR', 'ERR_STREAM_PREMATURE_CLOSE', 'ECONNRESET', 'EPIPE']);
+const LOCAL_MEDIA_OPEN_RANGE_CHUNK_BYTES = 2 * 1024 * 1024;
 const AUDIO_ERROR_TTL_MS = 30_000;
 const AUDIO_ERROR_MAX_ENTRIES = 32;
 const recentAudioErrors = new Map<string, { message: string; at: number }>();
@@ -145,6 +146,89 @@ export function pipeUpstreamToResponse(
   });
 }
 
+interface ParsedByteRange {
+  start: number;
+  end: number;
+}
+
+/**
+ * 解析 HTTP `Range: bytes=...` 请求头。
+ *
+ * 对开放式范围（如浏览器媒体元素常用的 `bytes=0-`）按 `maxOpenEndedChunkBytes`
+ * 切分响应块，避免单次大文件流长期占用本地 HTTP/1.1 连接池。
+ */
+function parseByteRange(
+  rangeHeader: string,
+  totalSize: number,
+  maxOpenEndedChunkBytes?: number
+): ParsedByteRange | null {
+  if (!Number.isFinite(totalSize) || totalSize <= 0) {
+    return null;
+  }
+  const match = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+  if (!match || (!match[1] && !match[2])) {
+    return null;
+  }
+
+  let start: number;
+  let end: number;
+  if (!match[1]) {
+    const suffixLength = Number(match[2]);
+    if (!Number.isFinite(suffixLength) || suffixLength <= 0) {
+      return null;
+    }
+    start = Math.max(0, totalSize - suffixLength);
+    end = totalSize - 1;
+  } else {
+    start = Number(match[1]);
+    if (!Number.isFinite(start) || start < 0 || start >= totalSize) {
+      return null;
+    }
+    if (match[2]) {
+      const requestedEnd = Number(match[2]);
+      if (!Number.isFinite(requestedEnd)) {
+        return null;
+      }
+      end = Math.min(requestedEnd, totalSize - 1);
+    } else if (maxOpenEndedChunkBytes !== undefined && maxOpenEndedChunkBytes > 0) {
+      end = Math.min(start + maxOpenEndedChunkBytes - 1, totalSize - 1);
+    } else {
+      end = totalSize - 1;
+    }
+  }
+
+  if (start > end) {
+    return null;
+  }
+  return { start, end };
+}
+
+function pipeLocalFileToResponse(
+  filePath: string,
+  res: ServerResponse,
+  status: number,
+  headers: Record<string, string>,
+  errorLabel: string,
+  range?: ParsedByteRange
+): void {
+  if (res.destroyed || res.closed) {
+    return;
+  }
+  const stream = range
+    ? createReadStream(filePath, { start: range.start, end: range.end })
+    : createReadStream(filePath);
+  pipeUpstreamToResponse(
+    {
+      body: stream,
+      abort: () => stream.destroy()
+    },
+    res,
+    status,
+    headers,
+    errorLabel
+  );
+}
+
 export async function handleAudioFileRequest(
   req: IncomingMessage,
   res: ServerResponse,
@@ -208,34 +292,46 @@ export async function handleAudioFileRequest(
     const rangeHeader = req.headers.range;
 
     if (rangeHeader) {
-      const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
-      if (!match) {
-        res.writeHead(416);
+      const range = parseByteRange(rangeHeader, totalSize, LOCAL_MEDIA_OPEN_RANGE_CHUNK_BYTES);
+      if (!range) {
+        res.writeHead(416, {
+          'Content-Range': `bytes */${totalSize}`,
+          'Cache-Control': 'no-store'
+        });
         res.end();
         return true;
       }
 
-      const start = match[1] ? Number(match[1]) : 0;
-      const end = match[2] ? Number(match[2]) : totalSize - 1;
-      const chunkSize = end - start + 1;
-
-      res.writeHead(206, {
-        'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+      const chunkSize = range.end - range.start + 1;
+      const headers = {
+        'Content-Range': `bytes ${range.start}-${range.end}/${totalSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': String(chunkSize),
-        'Content-Type': mimeType
-      });
+        'Content-Type': mimeType,
+        'Cache-Control': 'no-store'
+      };
+      if (req.method === 'HEAD') {
+        res.writeHead(206, headers);
+        res.end();
+        return true;
+      }
 
-      createReadStream(audioPath, { start, end }).pipe(res);
+      pipeLocalFileToResponse(audioPath, res, 206, headers, 'Audio stream error', range);
       return true;
     }
 
-    res.writeHead(200, {
+    const headers = {
       'Content-Length': String(totalSize),
       'Content-Type': mimeType,
-      'Accept-Ranges': 'bytes'
-    });
-    createReadStream(audioPath).pipe(res);
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store'
+    };
+    if (req.method === 'HEAD') {
+      res.writeHead(200, headers);
+      res.end();
+      return true;
+    }
+    pipeLocalFileToResponse(audioPath, res, 200, headers, 'Audio stream error');
   } catch (error) {
     console.error('Audio stream error:', error);
     if (!res.headersSent && !res.destroyed && !res.closed) {
@@ -288,34 +384,46 @@ export async function handleVideoFileRequest(
       const rangeHeader = req.headers.range;
 
       if (rangeHeader) {
-        const match = /bytes=(\d*)-(\d*)/.exec(rangeHeader);
-        if (!match) {
-          res.writeHead(416);
+        const range = parseByteRange(rangeHeader, totalSize, LOCAL_MEDIA_OPEN_RANGE_CHUNK_BYTES);
+        if (!range) {
+          res.writeHead(416, {
+            'Content-Range': `bytes */${totalSize}`,
+            'Cache-Control': 'no-store'
+          });
           res.end();
           return true;
         }
 
-        const start = match[1] ? Number(match[1]) : 0;
-        const end = match[2] ? Number(match[2]) : totalSize - 1;
-        const chunkSize = end - start + 1;
-
-        res.writeHead(206, {
-          'Content-Range': `bytes ${start}-${end}/${totalSize}`,
+        const chunkSize = range.end - range.start + 1;
+        const headers = {
+          'Content-Range': `bytes ${range.start}-${range.end}/${totalSize}`,
           'Accept-Ranges': 'bytes',
           'Content-Length': String(chunkSize),
-          'Content-Type': mimeType
-        });
+          'Content-Type': mimeType,
+          'Cache-Control': 'no-store'
+        };
+        if (req.method === 'HEAD') {
+          res.writeHead(206, headers);
+          res.end();
+          return true;
+        }
 
-        createReadStream(source.path, { start, end }).pipe(res);
+        pipeLocalFileToResponse(source.path, res, 206, headers, 'Video stream error', range);
         return true;
       }
 
-      res.writeHead(200, {
+      const headers = {
         'Content-Length': String(totalSize),
         'Content-Type': mimeType,
-        'Accept-Ranges': 'bytes'
-      });
-      createReadStream(source.path).pipe(res);
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store'
+      };
+      if (req.method === 'HEAD') {
+        res.writeHead(200, headers);
+        res.end();
+        return true;
+      }
+      pipeLocalFileToResponse(source.path, res, 200, headers, 'Video stream error');
       return true;
     }
 
@@ -461,12 +569,17 @@ export async function handleCoverFileRequest(
     const coverFilePath = coverSource.kind === 'external-cover' ? coverSource.fallbackPath! : coverSource.path;
     const fileStat = await stat(coverFilePath);
     const mimeType = getImageMimeType(coverFilePath);
-    res.writeHead(200, {
-      'Content-Length': String(fileStat.size),
-      'Content-Type': mimeType,
-      'Cache-Control': 'max-age=3600'
-    });
-    createReadStream(coverFilePath).pipe(res);
+    pipeLocalFileToResponse(
+      coverFilePath,
+      res,
+      200,
+      {
+        'Content-Length': String(fileStat.size),
+        'Content-Type': mimeType,
+        'Cache-Control': 'max-age=3600'
+      },
+      'Cover stream error'
+    );
   } catch (error) {
     console.error('Cover stream error:', error);
     if (!res.headersSent && !res.destroyed && !res.closed) {

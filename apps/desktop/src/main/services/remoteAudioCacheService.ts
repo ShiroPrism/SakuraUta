@@ -368,7 +368,8 @@ export function openCachedAudio(
         'Content-Range': `bytes ${start}-${end}/${totalSize}`,
         'Accept-Ranges': 'bytes',
         'Content-Length': String(chunkSize),
-        'Content-Type': hit.contentType
+        'Content-Type': hit.contentType,
+        'Cache-Control': 'no-store'
       },
       body: createReadStream(hit.file, { start, end })
     };
@@ -379,7 +380,8 @@ export function openCachedAudio(
     headers: {
       'Content-Length': String(totalSize),
       'Content-Type': hit.contentType,
-      'Accept-Ranges': 'bytes'
+      'Accept-Ranges': 'bytes',
+      'Cache-Control': 'no-store'
     },
     body: createReadStream(hit.file)
   };

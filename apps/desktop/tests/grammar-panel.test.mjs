@@ -2499,3 +2499,22 @@ test('song switching isolation / corpus revision：切歌不串分析，换库�
   assert.ok(requests.length > requestsBeforeCacheHit, '曲库版本前进后旧缓存不得复用');
   scope.stop();
 });
+
+test('跨曲切换停留在详情态时优先对齐目标曲目当前播放段，而非硬编码回第 1 段', () => {
+  const panelSource = readRendererSource('components', 'GrammarSidecarPanel.vue');
+  assert.match(
+    panelSource,
+    /function resolveDetailEntryBlockId\(\): string \| null \{[\s\S]*?resolvePlaybackFollowedBlockId\(activeSectionBlockIds\.value, null, sectionIds\) \?\? sectionIds\[0\]/,
+    '详情态入口块计算应先按当前播放句匹配 active 段，无匹配时才回落第 1 段'
+  );
+  assert.match(
+    panelSource,
+    /function applyIdentityView\([\s\S]*?pendingRestorePlaybackSync\.value = sections\.value\.length === 0;[\s\S]*?const targetBlockId = resolveDetailEntryBlockId\(\)/,
+    '身份切换（切歌）进入详情态时应调用 resolveDetailEntryBlockId 并保留异步 sections 到达后的补齐标记'
+  );
+  assert.match(
+    panelSource,
+    /watch\(analysis, \(nextAnalysis, previousAnalysis\) => \{[\s\S]*?const targetBlockId = resolveDetailEntryBlockId\(\);[\s\S]*?selectedBlockId\.value = targetBlockId;/,
+    'analysis 切换且停留在详情态时应直接对齐当前播放段'
+  );
+});

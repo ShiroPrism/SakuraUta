@@ -169,20 +169,24 @@ const activeSectionBlockIds = computed(() => {
 });
 const analysisIdentity = computed(() => (props.result?.status === 'ready' ? props.result.contentHash : null));
 const analysis = computed(() => (props.result?.status === 'ready' ? props.result.analysis : null));
+
+function resolveDetailEntryBlockId(): string | null {
+  const sectionIds = sections.value.map((entry) => entry.block.block.blockId);
+  if (sectionIds.length === 0) {
+    return null;
+  }
+  return resolvePlaybackFollowedBlockId(activeSectionBlockIds.value, null, sectionIds) ?? sectionIds[0];
+}
+
 // 离开页签 / 关闭播放面板会卸载本组件；同一次分析内恢复原浏览位置（详情页不丢）。
 const restoredView = readGrammarPanelView(analysisIdentity.value);
 const view = ref<GrammarView>(restoredView.view);
 const selectedBlockId = ref<string | null>(restoredView.blockId);
 if (restoredView.view === 'detail' && selectedBlockId.value === null && sections.value.length > 0) {
-  selectedBlockId.value =
-    resolvePlaybackFollowedBlockId(
-      activeSectionBlockIds.value,
-      null,
-      sections.value.map((entry) => entry.block.block.blockId)
-    ) ?? sections.value[0].block.block.blockId;
+  selectedBlockId.value = resolveDetailEntryBlockId();
 }
 const lastViewedBlockId = ref<string | null>(selectedBlockId.value);
-const pendingRestorePlaybackSync = ref(restoredView.view === 'detail' && restoredView.blockId !== null);
+const pendingRestorePlaybackSync = ref(restoredView.view === 'detail');
 const focusDetailHeadingOnMount = ref(false);
 const listPanel = ref<GrammarBlockListPanelExpose | null>(null);
 const pendingPreviewKey = ref<string | null>(null);
@@ -589,10 +593,10 @@ function applyIdentityView(identity: string | null) {
         pendingRestorePlaybackSync.value = true;
       }
     } else {
-      pendingRestorePlaybackSync.value = false;
-      const firstBlockId = sections.value[0]?.block.block.blockId ?? null;
-      selectedBlockId.value = firstBlockId;
-      lastViewedBlockId.value = firstBlockId;
+      pendingRestorePlaybackSync.value = sections.value.length === 0;
+      const targetBlockId = resolveDetailEntryBlockId();
+      selectedBlockId.value = targetBlockId;
+      lastViewedBlockId.value = targetBlockId;
     }
   } else {
     selectedBlockId.value = null;
@@ -609,7 +613,7 @@ watch(selectedBlockId, (blockId) => {
 
 watch(analysisIdentity, applyIdentityView);
 watch(analysis, (nextAnalysis, previousAnalysis) => {
-  // 首次载入（previous=null）不重置；跨曲切换时若停留在详情态则直接切到目标曲目的第 1 段。
+  // 首次载入（previous=null）不重置；跨曲切换时若停留在详情态则对齐到目标曲目当前播放段（无匹配时落第 1 段）。
   if (previousAnalysis && nextAnalysis && nextAnalysis !== previousAnalysis) {
     if (view.value === 'detail' && sections.value.length > 0) {
       stopOwnedPreview();
@@ -617,9 +621,9 @@ watch(analysis, (nextAnalysis, previousAnalysis) => {
       lastPreviewedLineId.value = null;
       focusDetailHeadingOnMount.value = false;
       pendingRestorePlaybackSync.value = false;
-      const firstBlockId = sections.value[0].block.block.blockId;
-      selectedBlockId.value = firstBlockId;
-      lastViewedBlockId.value = firstBlockId;
+      const targetBlockId = resolveDetailEntryBlockId();
+      selectedBlockId.value = targetBlockId;
+      lastViewedBlockId.value = targetBlockId;
     } else {
       resetToOverview();
     }
@@ -645,12 +649,12 @@ watch([view, selectedBlockId, analysisIdentity], () => {
   writeGrammarPanelView(identity, view.value, selectedBlockId.value);
 });
 
-// 恢复的块 id 在当前分析里不存在时，在详情态回落第 1 段，避免空详情。
+// 恢复的块 id 在当前分析里不存在时，在详情态回落当前播放段（或第 1 段），避免空详情。
 watch(
   [sections, selectedBlock],
   () => {
     if (sections.value.length > 0 && view.value === 'detail' && !selectedBlock.value) {
-      selectedBlockId.value = sections.value[0].block.block.blockId;
+      selectedBlockId.value = resolveDetailEntryBlockId();
     }
   },
   { immediate: true }

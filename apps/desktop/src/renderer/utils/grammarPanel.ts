@@ -260,7 +260,9 @@ const REGISTER_KEYS: Record<string, string> = {
   written: 'literary',
   spoken: 'casual',
   humble: 'humble',
-  honorific: 'honorific'
+  honorific: 'honorific',
+  poetic: 'poetic',
+  slang: 'slang'
 };
 
 const ROLE_KEYS: Record<string, string> = {
@@ -286,7 +288,20 @@ const ROLE_KEYS: Record<string, string> = {
   contrast: 'contrast',
   continuation: 'continuation',
   connector: 'connector',
-  conjunction: 'conjunction'
+  conjunction: 'conjunction',
+  condition: 'condition',
+  concession: 'concession',
+  manner: 'manner',
+  question: 'question',
+  request: 'request',
+  imperative: 'imperative',
+  desire: 'desire',
+  invitation: 'invitation',
+  vocative: 'vocative',
+  exclamation: 'exclamation',
+  negation: 'negation',
+  quote: 'quote',
+  theme: 'theme'
 };
 
 const CJK_PATTERN = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;

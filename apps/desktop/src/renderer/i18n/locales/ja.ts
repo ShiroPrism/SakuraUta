@@ -1074,7 +1074,9 @@ const ja: MessageSchema = {
       neutral: '中立',
       literary: '文語',
       humble: '謙譲',
-      honorific: '尊敬'
+      honorific: '尊敬',
+      poetic: '詩的',
+      slang: '俗語'
     },
     role: {
       subject: '主語',
@@ -1099,7 +1101,20 @@ const ja: MessageSchema = {
       contrast: '対比',
       continuation: '継続',
       connector: '接続表現',
-      conjunction: '接続詞'
+      conjunction: '接続詞',
+      condition: '条件',
+      concession: '譲歩',
+      manner: '様態',
+      question: '疑問',
+      request: '依頼',
+      imperative: '命令',
+      desire: '願望',
+      invitation: '勧誘',
+      vocative: '呼びかけ',
+      exclamation: '感嘆',
+      negation: '否定',
+      quote: '引用',
+      theme: '主題'
     },
     status: {
       missing: {

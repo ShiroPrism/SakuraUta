@@ -1050,7 +1050,9 @@ const zhTW: MessageSchema = {
       neutral: '中性',
       literary: '書面',
       humble: '謙遜',
-      honorific: '敬語'
+      honorific: '敬語',
+      poetic: '詩意',
+      slang: '俚語'
     },
     role: {
       subject: '主語',
@@ -1075,7 +1077,20 @@ const zhTW: MessageSchema = {
       contrast: '轉折',
       continuation: '承接',
       connector: '連線',
-      conjunction: '連詞'
+      conjunction: '連詞',
+      condition: '條件',
+      concession: '讓步',
+      manner: '方式',
+      question: '疑問',
+      request: '請求',
+      imperative: '祈使',
+      desire: '願望',
+      invitation: '邀約',
+      vocative: '呼格',
+      exclamation: '感嘆',
+      negation: '否定',
+      quote: '引語',
+      theme: '主旨'
     },
     status: {
       missing: {

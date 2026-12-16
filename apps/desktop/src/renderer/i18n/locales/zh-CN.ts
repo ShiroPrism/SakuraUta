@@ -1048,7 +1048,9 @@ const zhCN = {
       neutral: '中性',
       literary: '书面',
       humble: '谦逊',
-      honorific: '敬语'
+      honorific: '敬语',
+      poetic: '诗意',
+      slang: '俚语'
     },
     role: {
       subject: '主语',
@@ -1073,7 +1075,20 @@ const zhCN = {
       contrast: '转折',
       continuation: '承接',
       connector: '连接',
-      conjunction: '连词'
+      conjunction: '连词',
+      condition: '条件',
+      concession: '让步',
+      manner: '方式',
+      question: '疑问',
+      request: '请求',
+      imperative: '祈使',
+      desire: '愿望',
+      invitation: '邀约',
+      vocative: '呼格',
+      exclamation: '感叹',
+      negation: '否定',
+      quote: '引语',
+      theme: '主旨'
     },
     status: {
       missing: {

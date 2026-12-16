@@ -1062,7 +1062,9 @@ const en: MessageSchema = {
       neutral: 'Neutral',
       literary: 'Literary',
       humble: 'Humble',
-      honorific: 'Honorific'
+      honorific: 'Honorific',
+      poetic: 'Poetic',
+      slang: 'Slang'
     },
     role: {
       subject: 'Subject',
@@ -1087,7 +1089,20 @@ const en: MessageSchema = {
       contrast: 'Contrast',
       continuation: 'Continuation',
       connector: 'Connector',
-      conjunction: 'Conjunction'
+      conjunction: 'Conjunction',
+      condition: 'Condition',
+      concession: 'Concession',
+      manner: 'Manner',
+      question: 'Question',
+      request: 'Request',
+      imperative: 'Imperative',
+      desire: 'Desire',
+      invitation: 'Invitation',
+      vocative: 'Vocative',
+      exclamation: 'Exclamation',
+      negation: 'Negation',
+      quote: 'Quote',
+      theme: 'Theme'
     },
     status: {
       missing: {

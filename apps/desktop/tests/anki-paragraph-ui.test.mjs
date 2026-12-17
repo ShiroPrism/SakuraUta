@@ -118,7 +118,11 @@ test('弹窗接线：按目标曲目取语法、当前来源块优先、只读�
   assert.match(dialog, /data-anki-paragraph-preview/);
   assert.match(dialog, /selectedParagraphCandidate\?\.text/);
   assert.match(dialog, /selectedParagraphCandidate\?\.meaning/);
-  assert.doesNotMatch(dialog, /<textarea/);
+  const paragraphPreview = dialog.slice(
+    dialog.indexOf('data-anki-paragraph-preview'),
+    dialog.indexOf('<!-- Lyric list (line mode) -->')
+  );
+  assert.doesNotMatch(paragraphPreview, /<textarea/);
   assert.doesNotMatch(dialog, /v-model="paragraphText"/);
   assert.doesNotMatch(dialog, /v-model="paragraphMeaning"/);
   assert.match(dialog, /const submittedLines = paragraphCandidate \? paragraphCandidate\.lines : sorted/);
@@ -127,7 +131,7 @@ test('弹窗接线：按目标曲目取语法、当前来源块优先、只读�
     /blockId: paragraphCandidate\.blockId,\s*text: paragraphCandidate\.text,\s*translation: paragraphCandidate\.meaning/
   );
   assert.match(dialog, /selectedLines: submittedLines,[\s\S]*?paragraphDraft/);
-  assert.match(dialog, /getAnkiAudioRange\(sorted, timingDisplayLines\.value\)/);
+  assert.match(dialog, /function handleSubmit\(\)[\s\S]*?const range = selectedAudioRange\.value/);
   assert.match(dialog, /previous\[1\] !== songId/);
   assert.match(dialog, /resetParagraphState\(\)/);
   assert.match(dialog, /generation !== lyricsRequestGeneration/);

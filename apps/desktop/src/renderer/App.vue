@@ -245,7 +245,7 @@
       :anki-note-type="ankiNoteType"
       :anki-profile="ankiProfileSettings.activeProfile ?? undefined"
       :anki-sync-after-add="ankiProfileSettings.syncAfterAdd"
-      :song-volume-gain="songVolume"
+      :song-volume-gain="isVideoSongId(currentAnkiTarget.songId) ? videoVolume : songVolume"
       :preview-selection="previewAnkiSelection"
       :stop-selection-preview="stopAnkiSelectionPreview"
       :selection-preview-active-key="ankiSelectionPreviewActiveKey"

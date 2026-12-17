@@ -106,6 +106,15 @@ function simpleProfile(overrides = {}) {
   };
 }
 
+const localVideoContext = {
+  videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+  sliceSentenceAudio: async (_inputPath, _start, _end, outputDir, filename) => {
+    const outputPath = path.join(outputDir, filename);
+    await writeFile(outputPath, MP3_BYTES);
+    return outputPath;
+  }
+};
+
 function videoPayload(overrides = {}) {
   return {
     baseForm: '茄子',
@@ -458,7 +467,7 @@ test('新建 5mdld：TTS 音频按 MIME 取扩展名、引用 Anki 返回名写�
       wordAudio: { language: 'ja', text: 'なす' }
     }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       captureVideoStill: makeCapture(captureCalls),
       synthesizeWordAudio: synthesize
     }
@@ -470,7 +479,8 @@ test('新建 5mdld：TTS 音频按 MIME 取扩展名、引用 Anki 返回名写�
   assert.equal(result.warnings.includes(NO_DEFINITION_WARNING), false);
 
   const stores = callsOf(calls, 'storeMediaFile');
-  assert.equal(stores.length, 2);
+  assert.equal(stores.length, 3);
+  const sentenceStore = stores.find((call) => call.params.filename.startsWith('su_aud_'));
   const imageStore = stores.find((call) => call.params.filename.startsWith('su_img_'));
   const wordStore = stores.find((call) => call.params.filename.startsWith('su_word_'));
   assert.match(wordStore.params.filename, /^su_word_[0-9a-f-]{36}\.wav$/);
@@ -480,6 +490,7 @@ test('新建 5mdld：TTS 音频按 MIME 取扩展名、引用 Anki 返回名写�
   const addedFields = callsOf(calls, 'addNote')[0].params.note.fields;
   assert.equal(addedFields.VocabDefSC, '茄子的词典释义');
   assert.equal(addedFields.VocabAudio, `[sound:actual_${wordStore.params.filename}]`);
+  assert.equal(addedFields.SentAudio1, `[sound:actual_${sentenceStore.params.filename}]`);
   assert.equal(addedFields.Alt1, `<img src="actual_${imageStore.params.filename}">`);
   assert.equal(callsOf(calls, 'deleteMediaFile').length, 0);
 });
@@ -495,7 +506,7 @@ test('新建单词缺少词典释义：拒绝制卡，不登记媒体也不写�
       wordDefinition: '',
       wordAudio: { language: 'ja', text: 'なす' }
     }),
-    { synthesizeWordAudio: synthesize }
+    { ...localVideoContext, synthesizeWordAudio: synthesize }
   );
 
   assert.equal(result.status, 'error');
@@ -536,7 +547,7 @@ test('去重查询失败：不把错误当“无重复”，拒绝写入且不�
     }
   });
 
-  const result = await submitAnkiCard(videoPayload({ noteType: MODEL_NAME }));
+  const result = await submitAnkiCard(videoPayload({ noteType: MODEL_NAME }), localVideoContext);
 
   assert.equal(result.status, 'error');
   assert.equal(result.code, 'anki_duplicate_lookup_failed');
@@ -552,7 +563,7 @@ test('新建单词音频：audio/mpeg 使用 .mp3 扩展名；无截图的视频
   const synthesize = makeSynth({ mimeType: 'audio/mpeg', bytes: MP3_BYTES });
 
   const result = await submitAnkiCard(videoPayload({ wordAudio: { language: 'ja', text: 'なす' } }), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+    ...localVideoContext,
     synthesizeWordAudio: synthesize
   });
 
@@ -577,7 +588,7 @@ test('旧自定义 5mdld 副本缺 wordAudio：实时模型匹配时自动补充
       wordAudio: { language: 'ja', text: 'なす' }
     }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       synthesizeWordAudio: synthesize
     }
   );
@@ -614,7 +625,7 @@ test('跳过重复词：不合成词音频、不登记任何媒体，直接 skip
   const result = await submitAnkiCard(
     videoPayload({ noteType: MODEL_NAME, profile, wordAudio: { language: 'ja', text: 'なす' } }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       synthesizeWordAudio: synthesize
     }
   );
@@ -648,16 +659,18 @@ test('追加已有笔记：不合成词音频，只写目标例句槽，绝不�
   const result = await submitAnkiCard(
     videoPayload({ noteType: MODEL_NAME, profile, wordAudio: { language: 'ja', text: 'なす' } }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       synthesizeWordAudio: synthesize
     }
   );
 
   assert.equal(result.status, 'appended');
   assert.equal(synthesize.calls.length, 0);
-  assert.equal(callsOf(calls, 'storeMediaFile').length, 0);
+  const stores = callsOf(calls, 'storeMediaFile');
+  assert.equal(stores.length, 1);
   const updatedFields = callsOf(calls, 'updateNoteFields')[0].params.note.fields;
   assert.equal('VocabAudio' in updatedFields, false);
+  assert.equal(updatedFields.SentAudio2, `[sound:${stores[0].params.filename}]`);
   assert.match(updatedFields.SentKanji2, /麻婆茄子/);
   assert.match(updatedFields.SentFurigana2, /<b>茄子\[なす\]<\/b>/);
   assert.equal(updatedFields.SentDefSC2, '麻婆茄子');
@@ -868,7 +881,7 @@ test('追加冲突：submitAnkiCard 在任何媒体 / 字段写入前返回 anki
   const result = await submitAnkiCard(
     videoPayload({ noteType: 'Mixed', profile, wordAudio: { language: 'ja', text: 'なす' } }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       synthesizeWordAudio: synthesize
     }
   );
@@ -894,7 +907,7 @@ test('缺少 VocabAudio 字段：5mdld 仍可选发现；不合成词音频、�
   assert.equal(model.modelName, MODEL_NAME);
 
   const result = await submitAnkiCard(videoPayload({ wordAudio: { language: 'ja', text: 'なす' } }), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+    ...localVideoContext,
     synthesizeWordAudio: synthesize
   });
 
@@ -921,12 +934,13 @@ test('VocabAudio 被 {{text:}} 剥离或仅在句子模板中出现：均视为�
   });
   const synthA = makeSynth();
   const strippedResult = await submitAnkiCard(videoPayload({ wordAudio: { language: 'ja', text: 'なす' } }), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+    ...localVideoContext,
     synthesizeWordAudio: synthA
   });
   assert.equal(strippedResult.status, 'added');
   assert.equal(synthA.calls.length, 0);
-  assert.equal(callsOf(stripped.calls, 'storeMediaFile').length, 0);
+  assert.equal(callsOf(stripped.calls, 'storeMediaFile').length, 1);
+  assert.match(callsOf(stripped.calls, 'storeMediaFile')[0].params.filename, /^su_aud_/);
 
   const sentenceOnlyProfile = simpleProfile({
     roles: {
@@ -957,12 +971,13 @@ test('VocabAudio 被 {{text:}} 剥离或仅在句子模板中出现：均视为�
       wordAudio: { language: 'ja', text: 'なす' }
     },
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       synthesizeWordAudio: synthB
     }
   );
   assert.equal(sentenceResult.status, 'added');
   assert.equal(synthB.calls.length, 0);
+  assert.ok(sentenceResult.warnings.includes('anki_video_audio_mapping_missing'));
 });
 
 // ── service：VOICEVOX 离线 / 可选失败不阻断 ──────────────────────────
@@ -984,7 +999,7 @@ test('VOICEVOX 离线：在写入任何媒体前返回 anki_word_voicevox_offlin
       wordAudio: { language: 'ja', text: 'なす' }
     }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       captureVideoStill: async () => {
         captureCount += 1;
         return '';
@@ -1009,7 +1024,7 @@ test('VOICEVOX 离线：在写入任何媒体前返回 anki_word_voicevox_offlin
   const noMapping = stubAnkiConnect({ models: { [MODEL_NAME]: { fieldNames: noMappingFields } } });
   let offlineCount = 0;
   const skippedOffline = await submitAnkiCard(videoPayload({ wordAudio: { language: 'ja', text: 'なす' } }), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+    ...localVideoContext,
     synthesizeWordAudio: async () => {
       offlineCount += 1;
       throw new AnkiVoicevoxOfflineError('VOICEVOX 未连接');
@@ -1017,7 +1032,8 @@ test('VOICEVOX 离线：在写入任何媒体前返回 anki_word_voicevox_offlin
   });
   assert.equal(skippedOffline.status, 'added');
   assert.equal(offlineCount, 0);
-  assert.equal(callsOf(noMapping.calls, 'storeMediaFile').length, 0);
+  assert.equal(callsOf(noMapping.calls, 'storeMediaFile').length, 1);
+  assert.match(callsOf(noMapping.calls, 'storeMediaFile')[0].params.filename, /^su_aud_/);
 });
 
 test('可选合成失败：继续出卡，带 anki_word_audio_unavailable，保留截图与句音频字段', async () => {
@@ -1036,7 +1052,7 @@ test('可选合成失败：继续出卡，带 anki_word_audio_unavailable，保�
       wordAudio: { language: 'ja', text: 'なす' }
     }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       captureVideoStill: makeCapture(captureCalls),
       synthesizeWordAudio: synthesize
     }
@@ -1046,14 +1062,12 @@ test('可选合成失败：继续出卡，带 anki_word_audio_unavailable，保�
   assert.equal(ANKI_WARNING_WORD_AUDIO_UNAVAILABLE, 'anki_word_audio_unavailable');
   assert.equal(result.warnings.includes(ANKI_WARNING_WORD_AUDIO_UNAVAILABLE), true);
   assert.equal(synthesize.calls.length, 1);
-  assert.equal(callsOf(calls, 'storeMediaFile').length, 1);
+  assert.equal(callsOf(calls, 'storeMediaFile').length, 2);
   assert.equal(callsOf(calls, 'deleteMediaFile').length, 0);
   const addedFields = callsOf(calls, 'addNote')[0].params.note.fields;
   assert.match(addedFields.Alt1, /^<img src="actual_su_img_/);
-  assert.equal(
-    Object.values(addedFields).some((value) => value.includes('[sound:')),
-    false
-  );
+  assert.match(addedFields.SentAudio1, /^\[sound:actual_su_aud_/);
+  assert.equal(addedFields.VocabAudio, '');
 
   // 同时存在句音频时，buildFields 仍分别写入两个参数。
   const built = buildFields(getBuiltinProfiles()[0], {
@@ -1090,7 +1104,7 @@ test('词音频登记失败：原卡继续写入，带 anki_word_audio_unavailab
       wordAudio: { language: 'ja', text: 'なす' }
     }),
     {
-      videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+      ...localVideoContext,
       captureVideoStill: makeCapture(captureCalls),
       synthesizeWordAudio: synthesize
     }
@@ -1099,7 +1113,7 @@ test('词音频登记失败：原卡继续写入，带 anki_word_audio_unavailab
   assert.equal(result.status, 'added');
   assert.equal(result.warnings.includes(ANKI_WARNING_WORD_AUDIO_UNAVAILABLE), true);
   assert.equal(synthesize.calls.length, 1);
-  assert.equal(callsOf(calls, 'storeMediaFile').length, 2);
+  assert.equal(callsOf(calls, 'storeMediaFile').length, 3);
   assert.equal(callsOf(calls, 'deleteMediaFile').length, 0);
   const addedFields = callsOf(calls, 'addNote')[0].params.note.fields;
   assert.match(addedFields.Alt1, /^<img src="actual_su_img_/);
@@ -1179,7 +1193,7 @@ test('写卡失败：回滚本次登记的实际词音频与截图名', async ()
           wordAudio: { language: 'ja', text: 'なす' }
         }),
         {
-          videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+          ...localVideoContext,
           captureVideoStill: makeCapture(captureCalls),
           synthesizeWordAudio: synthesize
         }
@@ -1189,7 +1203,7 @@ test('写卡失败：回滚本次登记的实际词音频与截图名', async ()
 
   const stores = callsOf(calls, 'storeMediaFile').map((call) => `actual_${call.params.filename}`);
   const deletes = callsOf(calls, 'deleteMediaFile').map((call) => call.params.filename);
-  assert.equal(stores.length, 2);
+  assert.equal(stores.length, 3);
   assert.deepEqual(deletes.sort(), stores.sort());
   assert.equal(fs.existsSync(captureCalls[0].outputDir), false, '临时目录必须清理');
 });

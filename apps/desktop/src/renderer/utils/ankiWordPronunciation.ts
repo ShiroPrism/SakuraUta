@@ -1,6 +1,5 @@
-import type { WordDetailResponse } from '@shared/types/tokenization.js';
+import type { AnkiDefinitionSource, WordDetailResponse } from '@shared/types/tokenization.js';
 import type { TtsLanguage } from '@shared/types/tts.js';
-import { ANKI_WORD_DEFINITION_MAX_LENGTH } from '@shared/types/anki.js';
 import { apiGet } from './apiClient.js';
 import { withRequestTimeout } from './requestTimeout.js';
 
@@ -11,12 +10,15 @@ export interface AnkiWordMetadata {
   reading: string;
   /** 单词 TTS 合成文本；辞典无法确定时回退到词典形本身。 */
   pronunciation: string;
-  /** 词典释义纯文本；多义项按行分隔，供 Anki 释义字段使用。 */
+  /** 首部可用词典的简洁草稿，缺少草稿时用同一词典的完整文本。 */
   definition: string;
+  definitionSources: AnkiDefinitionSource[];
+  lookupFailed: boolean;
 }
 
-function defaultLookup(word: string, language?: TtsLanguage | null): Promise<WordDetailResponse> {
-  const params = new URLSearchParams({ base: word });
+function defaultLookup(word: string, surface: string, language?: TtsLanguage | null): Promise<WordDetailResponse> {
+  const params = new URLSearchParams({ base: word, anki: '1' });
+  if (surface && surface !== word) params.set('surface', surface);
   if (language) {
     params.set('lang', language);
   }
@@ -43,18 +45,6 @@ function extractUnambiguousJapaneseReading(word: string, result: WordDetailRespo
   return readings.size === 1 ? [...readings][0] : null;
 }
 
-function extractDefinition(result: WordDetailResponse | null): string {
-  const text = (result?.previewGlosses ?? [])
-    .map((gloss) => gloss.trim())
-    .filter(Boolean)
-    .join('\n')
-    .trim();
-  if (text.length <= ANKI_WORD_DEFINITION_MAX_LENGTH) {
-    return text;
-  }
-  return `${text.slice(0, ANKI_WORD_DEFINITION_MAX_LENGTH - 1).trimEnd()}…`;
-}
-
 /**
  * 弹窗预览与制卡共用的词典取数：一次查询同时得到词典形读音、
  * 单词发音文本和独立单词释义，避免词语原型读音与释义来自不同请求。
@@ -64,7 +54,8 @@ export async function resolveAnkiWordMetadata(
   surface: string,
   tokenReading: string,
   language?: TtsLanguage | null,
-  lookup: (word: string) => Promise<WordDetailResponse> = (word) => defaultLookup(word, language)
+  lookup: (word: string, surface: string) => Promise<WordDetailResponse> = (word, surfaceText) =>
+    defaultLookup(word, surfaceText, language)
 ): Promise<AnkiWordMetadata> {
   const word = (baseForm ?? '').trim().normalize('NFC');
   const rawReading = (tokenReading ?? '').trim();
@@ -76,12 +67,12 @@ export async function resolveAnkiWordMetadata(
   const fallbackReading = isJapanese ? (isKana(word) ? word : sameSurface && tokenKana ? tokenKana : '') : rawReading;
 
   if (!word) {
-    return { reading: fallbackReading, pronunciation: '', definition: '' };
+    return { reading: fallbackReading, pronunciation: '', definition: '', definitionSources: [], lookupFailed: false };
   }
 
   let detail: WordDetailResponse | null;
   try {
-    detail = await lookup(word);
+    detail = await lookup(word, surfaceText);
   } catch {
     detail = null;
   }
@@ -102,10 +93,14 @@ export async function resolveAnkiWordMetadata(
         : (dictionaryReading ?? word)
     : word;
 
+  const definitionSources = detail?.ankiDefinitions ?? [];
+  const firstSource = definitionSources[0];
   return {
     reading,
     pronunciation,
-    definition: extractDefinition(detail)
+    definition: firstSource?.draft || firstSource?.text || '',
+    definitionSources,
+    lookupFailed: detail === null
   };
 }
 

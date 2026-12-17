@@ -36,6 +36,7 @@ test('buildFfmpegSliceArgs omits -filter:a when volumeGain is 1 or omitted', () 
       '-i',
       'C:/music/track.flac',
       '-y',
+      '-vn',
       '-acodec',
       'libmp3lame',
       '-b:a',
@@ -53,7 +54,7 @@ test('buildFfmpegSliceArgs omits -filter:a when volumeGain is 1 or omitted', () 
       startSec: 0,
       durationSec: 2
     }),
-    ['-ss', '0', '-i', 'a.mp3', '-y', '-acodec', 'libmp3lame', '-b:a', '192k', '-t', '2', 'b.mp3']
+    ['-ss', '0', '-i', 'a.mp3', '-y', '-vn', '-acodec', 'libmp3lame', '-b:a', '192k', '-t', '2', 'b.mp3']
   );
 });
 
@@ -72,6 +73,7 @@ test('buildFfmpegSliceArgs includes -filter:a volume when gain differs from 1', 
       '-i',
       'in.mp3',
       '-y',
+      '-vn',
       '-acodec',
       'libmp3lame',
       '-b:a',
@@ -102,6 +104,7 @@ test('runFfmpegAudioSlice invokes runner and maps ENOENT / generic errors', asyn
     '-i',
     'in.mp3',
     '-y',
+    '-vn',
     '-acodec',
     'libmp3lame',
     '-b:a',

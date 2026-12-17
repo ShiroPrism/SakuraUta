@@ -129,7 +129,7 @@ export interface AnkiProfileSource {
  * 这些字段**只在实时模型确实存在时**才写；不写未知字段。
  * - `posField`：写入 token 词性（词卡入口带上 `pos` 时）。
  * - `timestampField`：写入创建时间戳（毫秒）。
- * - `definitionField`：新词卡写入词典释义；新建时缺失释义会被拒绝，追加不覆盖已有释义。
+ * - `definitionField`：新词卡写入弹窗中确认的单词释义；新建时缺失释义会被拒绝，追加不覆盖已有释义。
  */
 export interface AnkiProfileExtras {
   posField?: string;

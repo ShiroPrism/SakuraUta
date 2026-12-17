@@ -89,7 +89,7 @@ test('useAnki 原样转发可选的 videoStillTimeSec，旧消息不带该字段
   assert.equal('videoStillTimeSec' in requestBody, false);
 });
 
-test('弹窗只为本地视频且有图片映射时提供默认附图的开关，缺少映射时提示但不禁用纯文字提交', () => {
+test('弹窗只为本地视频且有图片映射时提供默认附图的开关，开关独立于例句音频', () => {
   const dialog = readRendererSource('components', 'anki', 'AnkiCardDialog.vue');
 
   assert.match(dialog, /import \{ isVideoSongId, isWebDavVideoSongId \} from '@okashi\/core'/);
@@ -125,6 +125,11 @@ test('弹窗只为本地视频且有图片映射时提供默认附图的开关�
     /shouldOfferVideoStill\.value && videoStillEnabled\.value[\s\S]*?getAnkiVideoStillTimeSec\(sorted, timingDisplayLines\.value, props\.hitTime\)/
   );
   assert.match(dialog, /\.\.\.\(videoStillTimeSec !== null \? \{ videoStillTimeSec \} : \{\}\)/);
+  assert.match(dialog, /audioStartSec: range\.startSec,\s*audioEndSec: range\.endSec/);
+  assert.match(
+    readRendererSource('App.vue'),
+    /:song-volume-gain="isVideoSongId\(currentAnkiTarget\.songId\) \? videoVolume : songVolume"/
+  );
 });
 
 test('截图开关在关闭和更换目标时重置，不泄漏到下一次弹窗', () => {
@@ -167,6 +172,7 @@ test('四种界面语言覆盖视频截图领域错误码，并保留 Main 返�
     'anki_video_still_unrenderable',
     'anki_video_still_not_appendable',
     'anki_video_still_failed',
+    'anki_video_audio_failed',
     'anki_image_store_failed'
   ];
   for (const [locale, messages] of [
@@ -180,6 +186,7 @@ test('四种界面语言覆盖视频截图领域错误码，并保留 Main 返�
       assert.ok(messages.errors[code].trim(), `${locale} 的 errors.${code} 不得为空`);
     }
     assert.match(messages.errors.anki_video_still_failed, /\{detail\}/, `${locale} 必须透出截图失败详情`);
+    assert.match(messages.errors.anki_video_audio_failed, /\{detail\}/, `${locale} 必须透出音轨截取失败详情`);
     assert.match(messages.errors.anki_image_store_failed, /\{detail\}/, `${locale} 必须透出图片登记失败详情`);
   }
 });

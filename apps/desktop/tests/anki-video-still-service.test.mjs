@@ -15,6 +15,7 @@ import { submitAnkiCard } from '../src/main/services/ankiService.ts';
 import { handleAnkiCardsRequest } from '../src/main/handlers/ankiHandlers.ts';
 
 const STILL_BYTES = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0xff, 0xd9]);
+const AUDIO_BYTES = Buffer.from('test mp3');
 
 const TWO_SLOT_FIELDS = [
   'Word',
@@ -179,10 +180,16 @@ function makeCapture(record) {
   };
 }
 
-function localContext(record = []) {
+function localContext(record = [], audioCuts = []) {
   return {
     videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
-    captureVideoStill: makeCapture(record)
+    captureVideoStill: makeCapture(record),
+    sliceSentenceAudio: async (inputPath, startSec, endSec, outputDir, filename, volumeGain) => {
+      audioCuts.push({ inputPath, startSec, endSec, outputDir, filename, volumeGain });
+      const outputPath = path.join(outputDir, filename);
+      await writeFile(outputPath, AUDIO_BYTES);
+      return outputPath;
+    }
   };
 }
 
@@ -192,7 +199,7 @@ afterEach(() => {
 
 // ── service: 新建 / 追加 / 取消附图 ─────────────────────────────────────
 
-test('新建本地视频卡：按传入秒数取帧，引用 Anki 返回的实际文件名，不出音轨', async () => {
+test('新建本地视频卡：分别截取例句区间音轨和画面，使用 Anki 返回的媒体名称', async () => {
   const { calls } = stubAnkiConnect({
     models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } },
     handlers: {
@@ -200,32 +207,40 @@ test('新建本地视频卡：按传入秒数取帧，引用 Anki 返回的实�
     }
   });
   const captureCalls = [];
+  const audioCuts = [];
 
-  const result = await submitAnkiCard(videoPayload({ videoStillTimeSec: 1.5 }), localContext(captureCalls));
+  const result = await submitAnkiCard(
+    videoPayload({ videoStillTimeSec: 1.75, audioFilePath: 'ignored.mp3' }),
+    localContext(captureCalls, audioCuts)
+  );
 
   assert.equal(result.status, 'added');
   assert.equal(result.noteId, 1001);
   assert.equal(captureCalls.length, 1);
   assert.equal(captureCalls[0].videoFilePath, 'F:/videos/clip.mkv');
-  assert.equal(captureCalls[0].timeSec, 1.5);
+  assert.equal(captureCalls[0].timeSec, 1.75);
   assert.match(captureCalls[0].filename, /^su_img_[0-9a-f-]{36}\.jpg$/);
   assert.equal(fs.existsSync(captureCalls[0].outputDir), false, '临时截图目录必须在提交后清理');
 
   const stores = callsOf(calls, 'storeMediaFile');
-  assert.equal(stores.length, 1);
-  assert.equal(stores[0].params.filename, captureCalls[0].filename);
-  assert.equal(stores[0].params.data, STILL_BYTES.toString('base64'));
-  assert.equal(stores[0].params.filename.endsWith('.mp3'), false);
+  assert.equal(stores.length, 2);
+  assert.equal(audioCuts.length, 1);
+  const [audioCut] = audioCuts;
+  assert.equal(audioCut.inputPath, 'F:/videos/clip.mkv');
+  assert.deepEqual([audioCut.startSec, audioCut.endSec, audioCut.volumeGain], [1.5, 3, 0.5]);
+  assert.match(audioCut.filename, /^su_aud_[0-9a-f-]{36}\.mp3$/);
+  assert.equal(stores[0].params.filename, audioCut.filename);
+  assert.equal(stores[0].params.data, AUDIO_BYTES.toString('base64'));
+  assert.equal(stores[1].params.filename, captureCalls[0].filename);
+  assert.equal(stores[1].params.data, STILL_BYTES.toString('base64'));
 
   const addedFields = callsOf(calls, 'addNote')[0].params.note.fields;
   const expectedTag = `<img src="stored_${captureCalls[0].filename}">`;
   assert.equal(addedFields.Picture1, expectedTag);
   assert.equal(addedFields.Picture2, '');
   assert.equal(addedFields.Picture1.includes(captureCalls[0].filename), true);
-  assert.equal(
-    Object.values(addedFields).some((value) => value.includes('[sound:')),
-    false
-  );
+  assert.equal(addedFields.SentenceAudio1, `[sound:stored_${audioCut.filename}]`);
+  assert.equal(addedFields.SentenceAudio2, '');
   assert.equal(callsOf(calls, 'deleteMediaFile').length, 0);
 });
 
@@ -235,7 +250,7 @@ test('追加本地视频截图：只更新目标空槽及其对应图片字段�
     handlers: {
       findNotes: () => [77],
       notesInfo: () => [existingNote()],
-      storeMediaFile: () => 'actual_append.jpg'
+      storeMediaFile: ({ filename }) => (filename.endsWith('.mp3') ? 'actual_append.mp3' : 'actual_append.jpg')
     }
   });
   const captureCalls = [];
@@ -245,15 +260,17 @@ test('追加本地视频截图：只更新目标空槽及其对应图片字段�
   assert.equal(result.status, 'appended');
   assert.equal(result.noteId, 77);
   assert.equal(captureCalls[0].timeSec, 2.5);
-  assert.equal(callsOf(calls, 'storeMediaFile').length, 1);
+  assert.equal(callsOf(calls, 'storeMediaFile').length, 2);
   assert.equal(callsOf(calls, 'addNote').length, 0);
 
   const updates = callsOf(calls, 'updateNoteFields');
   assert.equal(updates.length, 1);
   assert.equal(updates[0].params.note.id, 77);
   const updatedFields = updates[0].params.note.fields;
-  assert.deepEqual(Object.keys(updatedFields).sort(), ['Picture2', 'Sentence2', 'Translation2']);
+  assert.deepEqual(Object.keys(updatedFields).sort(), ['Picture2', 'Sentence2', 'SentenceAudio2', 'Translation2']);
   assert.equal(updatedFields.Picture2, '<img src="actual_append.jpg">');
+  assert.equal(updatedFields.SentenceAudio2, '[sound:actual_append.mp3]');
+  assert.equal(updatedFields.SentenceAudio1, undefined);
   assert.match(updatedFields.Sentence2, /<b>echo echo<\/b>/);
   assert.equal(updatedFields.Sentence1, undefined);
   assert.equal(updatedFields.Translation1, undefined);
@@ -261,7 +278,7 @@ test('追加本地视频截图：只更新目标空槽及其对应图片字段�
   assert.equal(callsOf(calls, 'deleteMediaFile').length, 0);
 });
 
-test('取消附图的追加：不取帧、不登记媒体，也不覆盖独立图片字段与音频字段', async () => {
+test('取消附图的段落追加：保留图片，仅登记段落区间音轨到对应例句槽', async () => {
   const { calls } = stubAnkiConnect({
     models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } },
     handlers: {
@@ -269,24 +286,26 @@ test('取消附图的追加：不取帧、不登记媒体，也不覆盖独立�
       notesInfo: () => [existingNote()]
     }
   });
-  let captureCount = 0;
-
-  const result = await submitAnkiCard(videoPayload(), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
-    captureVideoStill: async () => {
-      captureCount += 1;
-      throw new Error('取消附图后不应取帧');
-    }
-  });
+  const captureCalls = [];
+  const audioCuts = [];
+  const result = await submitAnkiCard(
+    videoPayload({
+      paragraphDraft: { blockId: 'p1', text: 'echo echo', translation: '回声' },
+      audioStartSec: 1.5,
+      audioEndSec: 5.25
+    }),
+    localContext(captureCalls, audioCuts)
+  );
 
   assert.equal(result.status, 'appended');
-  assert.equal(captureCount, 0);
-  assert.equal(callsOf(calls, 'storeMediaFile').length, 0);
+  assert.equal(captureCalls.length, 0);
+  assert.deepEqual([audioCuts[0].startSec, audioCuts[0].endSec], [1.5, 5.25]);
+  assert.equal(callsOf(calls, 'storeMediaFile').length, 1);
   const updatedFields = callsOf(calls, 'updateNoteFields')[0].params.note.fields;
-  assert.deepEqual(Object.keys(updatedFields).sort(), ['Sentence2', 'Translation2']);
+  assert.deepEqual(Object.keys(updatedFields).sort(), ['Sentence2', 'SentenceAudio2', 'Translation2']);
   assert.equal('Picture1' in updatedFields, false);
   assert.equal('Picture2' in updatedFields, false);
-  assert.equal('SentenceAudio2' in updatedFields, false);
+  assert.equal(updatedFields.SentenceAudio2, `[sound:${audioCuts[0].filename}]`);
 });
 
 test('5mdld 式组合模板：仅目标槽配置 {image} 时追加写入该槽，未配置的槽拒绝且不生成媒体', async () => {
@@ -331,7 +350,7 @@ test('5mdld 式组合模板：仅目标槽配置 {image} 时追加写入该槽�
     handlers: {
       findNotes: () => [77],
       notesInfo: () => [existingNote()],
-      storeMediaFile: () => 'combined_actual.jpg'
+      storeMediaFile: ({ filename }) => (filename.endsWith('.mp3') ? filename : 'combined_actual.jpg')
     }
   });
   const combinedCapture = [];
@@ -352,7 +371,7 @@ test('5mdld 式组合模板：仅目标槽配置 {image} 时追加写入该槽�
   assert.equal(combined.status, 'appended');
   assert.equal(combinedCapture.length, 1);
   const updatedFields = callsOf(combinedCalls, 'updateNoteFields')[0].params.note.fields;
-  assert.deepEqual(Object.keys(updatedFields).sort(), ['Sentence2', 'Translation2']);
+  assert.deepEqual(Object.keys(updatedFields).sort(), ['Sentence2', 'SentenceAudio2', 'Translation2']);
   assert.equal(updatedFields.Translation2, '回声回声<br><img src="combined_actual.jpg">');
 });
 
@@ -388,31 +407,41 @@ test('重复跳过（skip）发生在取帧与媒体登记之前', async () => {
   );
 });
 
-test('本地视频纯文字卡：没有图片映射也可新建，不取帧也不登记音频', async () => {
+test('本地视频无图片映射时仍可新建带例句音频的卡', async () => {
   const { calls } = stubAnkiConnect({ models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } } });
-  let captureCount = 0;
-
-  const result = await submitAnkiCard(videoPayload({ profile: profileWithoutImage() }), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
-    captureVideoStill: async () => {
-      captureCount += 1;
-      throw new Error('纯文字卡不应取帧');
-    }
-  });
+  const captureCalls = [];
+  const audioCuts = [];
+  const result = await submitAnkiCard(
+    videoPayload({ profile: profileWithoutImage() }),
+    localContext(captureCalls, audioCuts)
+  );
 
   assert.equal(result.status, 'added');
-  assert.equal(captureCount, 0);
-  assert.equal(callsOf(calls, 'storeMediaFile').length, 0);
+  assert.equal(captureCalls.length, 0);
+  assert.equal(callsOf(calls, 'storeMediaFile').length, 1);
   const addedFields = callsOf(calls, 'addNote')[0].params.note.fields;
   assert.match(addedFields.Sentence1, /echo/);
   assert.equal('Picture1' in addedFields, false);
-  assert.equal(
-    Object.values(addedFields).some((value) => value.includes('[sound:')),
-    false
-  );
+  assert.equal(addedFields.SentenceAudio1, `[sound:${audioCuts[0].filename}]`);
 });
 
 // ── service: 领域校验与来源 ──────────────────────────────────────────
+
+test('视频笔记没有例句音频字段时，保留截图并提示配置音频字段', async () => {
+  const { calls } = stubAnkiConnect({ models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } } });
+  const profile = imageProfile();
+  delete profile.roles.sentenceAudio;
+  const audioCuts = [];
+  const result = await submitAnkiCard(videoPayload({ profile, videoStillTimeSec: 1.5 }), localContext([], audioCuts));
+
+  assert.equal(result.status, 'added');
+  assert.ok(result.warnings.includes('anki_video_audio_mapping_missing'));
+  assert.equal(audioCuts.length, 0);
+  assert.deepEqual(
+    callsOf(calls, 'storeMediaFile').map((call) => path.extname(call.params.filename)),
+    ['.jpg']
+  );
+});
 
 test('截图能力校验：缺映射 / 被 {{text:}} 剥离 / 未对齐多槽追加均拒绝且不生成媒体', async () => {
   // 无 image 映射
@@ -501,6 +530,8 @@ test('来源与条目校验：远程视频 / 缺失来源 / 非视频 / 非法�
   });
   assert.equal(missingSource.status, 'error');
   assert.equal(missingSource.code, 'anki_video_source_unavailable');
+  const missingAudioSource = await submitAnkiCard(videoPayload(), { videoSource: null });
+  assert.equal(missingAudioSource.code, 'anki_video_source_unavailable');
 
   const audioWithStill = await submitAnkiCard(
     videoPayload({ songId: 'song-1', videoStillTimeSec: 1.5 }),
@@ -518,12 +549,33 @@ test('来源与条目校验：远程视频 / 缺失来源 / 非视频 / 非法�
 
 // ── service: 失败不留孤儿媒体 ─────────────────────────────────────────
 
+test('例句音轨切片失败时保留制卡内容，且不登记截图或音频', async () => {
+  const { calls } = stubAnkiConnect({ models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } } });
+  const captureCalls = [];
+  let tempDir;
+  const result = await submitAnkiCard(videoPayload({ videoStillTimeSec: 1.5 }), {
+    ...localContext(captureCalls),
+    sliceSentenceAudio: async (_inputPath, _start, _end, outputDir) => {
+      tempDir = outputDir;
+      throw new Error('video has no audio stream');
+    }
+  });
+
+  assert.equal(result.status, 'error');
+  assert.equal(result.code, 'anki_video_audio_failed');
+  assert.equal(result.params.detail, 'video has no audio stream');
+  assert.equal(captureCalls.length, 0);
+  assert.equal(callsOf(calls, 'storeMediaFile').length, 0);
+  assert.equal(callsOf(calls, 'addNote').length, 0);
+  assert.equal(fs.existsSync(tempDir), false);
+});
+
 test('取帧失败与图片登记失败：返回领域错误、不写卡、清理临时目录', async () => {
   // 取帧失败
   const { calls: captureFailCalls } = stubAnkiConnect({ models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } } });
   let captureOutputDir = null;
   const captureFailed = await submitAnkiCard(videoPayload({ videoStillTimeSec: 1.5 }), {
-    videoSource: { kind: 'local', path: 'F:/videos/clip.mkv' },
+    ...localContext(),
     captureVideoStill: async (input) => {
       captureOutputDir = input.outputDir;
       throw new Error('取帧炸了');
@@ -542,8 +594,9 @@ test('取帧失败与图片登记失败：返回领域错误、不写卡、清�
   const { calls: storeFailCalls } = stubAnkiConnect({
     models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } },
     handlers: {
-      storeMediaFile: () => {
-        throw new Error('disk full');
+      storeMediaFile: ({ filename }) => {
+        if (filename.endsWith('.jpg')) throw new Error('disk full');
+        return 'actual_audio.mp3';
       }
     }
   });
@@ -554,8 +607,12 @@ test('取帧失败与图片登记失败：返回领域错误、不写卡、清�
   assert.match(storeFailed.params.detail, /disk full/);
   assert.equal(fs.existsSync(storeCapture[0].outputDir), false);
   assert.deepEqual(
-    actions(storeFailCalls).filter((action) => ['addNote', 'updateNoteFields', 'deleteMediaFile'].includes(action)),
+    actions(storeFailCalls).filter((action) => ['addNote', 'updateNoteFields'].includes(action)),
     []
+  );
+  assert.deepEqual(
+    callsOf(storeFailCalls, 'deleteMediaFile').map((call) => call.params.filename),
+    ['actual_audio.mp3']
   );
 });
 
@@ -564,7 +621,7 @@ test('写卡失败回滚本次登记的实际媒体名：新建 addNote 与追�
   const { calls: addFailCalls } = stubAnkiConnect({
     models: { ImageModel: { fieldNames: TWO_SLOT_FIELDS } },
     handlers: {
-      storeMediaFile: () => 'actual_add_failed.jpg',
+      storeMediaFile: ({ filename }) => `actual_${filename}`,
       addNote: () => {
         throw new Error('add boom');
       }
@@ -577,8 +634,12 @@ test('写卡失败回滚本次登记的实际媒体名：新建 addNote 与追�
   );
   assert.equal(fs.existsSync(addCapture[0].outputDir), false);
   const addDeletes = callsOf(addFailCalls, 'deleteMediaFile');
-  assert.equal(addDeletes.length, 1);
-  assert.equal(addDeletes[0].params.filename, 'actual_add_failed.jpg');
+  assert.deepEqual(
+    addDeletes.map((call) => call.params.filename),
+    callsOf(addFailCalls, 'storeMediaFile')
+      .map((call) => `actual_${call.params.filename}`)
+      .reverse()
+  );
 
   // updateNoteFields 失败
   const { calls: updateFailCalls } = stubAnkiConnect({
@@ -586,7 +647,7 @@ test('写卡失败回滚本次登记的实际媒体名：新建 addNote 与追�
     handlers: {
       findNotes: () => [77],
       notesInfo: () => [existingNote()],
-      storeMediaFile: () => 'actual_append_failed.jpg',
+      storeMediaFile: ({ filename }) => `actual_${filename}`,
       updateNoteFields: () => {
         throw new Error('update boom');
       }
@@ -599,8 +660,12 @@ test('写卡失败回滚本次登记的实际媒体名：新建 addNote 与追�
   );
   assert.equal(fs.existsSync(updateCapture[0].outputDir), false);
   const updateDeletes = callsOf(updateFailCalls, 'deleteMediaFile');
-  assert.equal(updateDeletes.length, 1);
-  assert.equal(updateDeletes[0].params.filename, 'actual_append_failed.jpg');
+  assert.deepEqual(
+    updateDeletes.map((call) => call.params.filename),
+    callsOf(updateFailCalls, 'storeMediaFile')
+      .map((call) => `actual_${call.params.filename}`)
+      .reverse()
+  );
 });
 
 // ── handler: 本地 vs 远程传输 ─────────────────────────────────────────

@@ -79,7 +79,7 @@ test('GET /api/word-detail：把 ?lang= 原样透传给 lookup', async () => {
   let captured = null;
   const res = makeResponse();
   const handled = await handleWordDetailRequest(
-    makeRequest('GET', '/api/word-detail?surface=%EC%82%AC%EB%9E%91&base=%EC%82%AC%EB%9E%91&lang=ko'),
+    makeRequest('GET', '/api/word-detail?surface=%EC%82%AC%EB%9E%91&base=%EC%82%AC%EB%9E%91&lang=ko&anki=1'),
     res,
     async (candidates, sourceLanguage) => {
       captured = { candidates, sourceLanguage };
@@ -89,4 +89,5 @@ test('GET /api/word-detail：把 ?lang= 原样透传给 lookup', async () => {
   assert.equal(handled, true);
   assert.equal(res.statusCode, 200);
   assert.deepEqual(captured, { candidates: ['사랑'], sourceLanguage: 'ko' });
+  assert.deepEqual(res.json().ankiDefinitions, []);
 });

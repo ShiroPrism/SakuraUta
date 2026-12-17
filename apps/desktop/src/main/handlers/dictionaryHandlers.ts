@@ -258,7 +258,8 @@ export async function handleWordDetailRequest(
         base: base || undefined,
         reading: reading || undefined
       },
-      await lookup(candidates, lang)
+      await lookup(candidates, lang),
+      url.searchParams.get('anki') === '1'
     );
     res.writeHead(200);
     res.end(JSON.stringify(response));

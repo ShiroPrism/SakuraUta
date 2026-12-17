@@ -579,12 +579,27 @@ const ja: MessageSchema = {
       wordAudioPreview: '試聴',
       wordAudioStop: '試聴を停止',
       wordAudioPreviewFailed: '発音を試聴できませんでした。もう一度お試しください。',
+      appendButton: '例文を追加',
+      existingWordButton: '単語は登録済み',
+      wordLookupChecking: '対象デッキを確認しています…',
+      wordLookupFailed: 'この単語が対象デッキにあるか確認できませんでした。送信時にもう一度確認します',
+      wordLookupRequest: 'Anki の単語を確認',
+      wordExistsAppend: '既存の単語があります：例文スロット {slot}/{total} に追加します',
+      wordExistsAppendFull: '既存の単語がありますが、例文スロットが満杯です',
+      wordExistsSkip: '既存の単語があります：現在の設定ではスキップします',
+      wordExistsAllow: '既存の単語があります：現在の設定では新しいカードをもう一枚作成できます',
+      wordDefinitionLabel: '単語の意味（編集可能）',
+      wordDefinitionPlaceholder: '辞書の下書きを編集するか、Yomitan から意味をコピーしてください',
+      wordDefinitionRequired: '単語の意味を入力してください',
+      wordDefinitionSource: '辞書',
+      wordDefinitionFillFull: '定義の全文を入力',
+      wordDefinitionTooLong: '単語の意味を {limit} 文字以内に短くしてください。',
+      wordDefinitionLookupFailed: '辞書の検索に失敗しました。手入力するか Yomitan から貼り付けてください。',
       videoStillLabel: '動画の静止画を添付',
-      videoStillHint: 'ヒット字幕行の中点を使用します。チェックを外すとテキストのみのカードを作成します',
-      videoStillMappingHint:
-        '現在のノートタイプには表示可能な画像フィールドが設定されていません。Anki 設定で画像フィールドを設定してください。テキストのみのカードは作成できます',
+      videoStillHint: '該当する字幕行の中間時点を使用します',
+      videoStillMappingHint: '静止画を添付するには Anki 設定で画像フィールドを割り当ててください',
       wordDefinitionUnavailable:
-        '単語の辞書的な意味が見つかりません。新しい単語カードの作成には辞書の意味が必要です。先に「設定 → 辞書」で意味を確認できる辞書を追加して有効にしてください。既存の単語への例文追加には影響しません。',
+        '有効な辞書からこの単語の編集可能なテキストを取得できませんでした。手入力するか Yomitan から貼り付けてください。',
       deckLabel: 'デッキ名',
       deckPlaceholder: 'デッキを選択または入力',
       clearDeckAria: 'デッキ名をクリア',
@@ -1779,6 +1794,9 @@ const ja: MessageSchema = {
       '画像フィールドがカードテンプレートに含まれていないか、テキスト専用テンプレートで HTML が除去されるか、検証できませんでした。フィールドとテンプレートのマッピングを確認してください',
     anki_video_still_not_appendable:
       '追加先のスロットに表示可能な画像フィールドがありません。各例文スロットに対応する画像テンプレートを設定するか、画像の添付を解除してください',
+    anki_video_audio_failed: '動画の音声を切り出せませんでした：{detail}',
+    anki_video_audio_mapping_missing:
+      'カードを保存しました。動画の音声を添付するには、このノートタイプに例文音声フィールドを割り当ててください。',
     anki_video_still_failed: '動画の静止画を取得できませんでした：{detail}',
     anki_word_voicevox_offline:
       'VOICEVOX を起動してからもう一度お試しください。発音の添付を解除してカードを作成することもできます。',
@@ -1786,7 +1804,7 @@ const ja: MessageSchema = {
     anki_word_audio_field_conflict:
       '追加を中止しました。対象の例文スロットが単語音声のフィールドと重複しています。単語音声を別フィールドに割り当てるか、重複を解消してから再試行してください。',
     anki_word_definition_unavailable:
-      '単語の辞書的な意味が見つからないため、新しいカードの作成を中止しました。先に「設定 → 辞書」でこの単語を含む辞書を追加して有効にしてから再試行してください。既存の単語への例文追加には影響しません。',
+      '新しい単語カードの作成には単語の意味が必要です。ダイアログに意味を入力するか、Yomitan からコピーして再試行してください。既存の単語への例文追加には影響しません。',
     anki_duplicate_lookup_failed:
       '既存の Anki ノートを確認できず、同じ単語のカードが既にあるか判定できないため書き込みを中止しました：{detail}',
     anki_model_not_found:

@@ -56,11 +56,21 @@ export interface LineTokensResponse {
   tokens: TokenDetail[];
 }
 
+/** Editable text from one dictionary, in configured dictionary priority order. */
+export interface AnkiDefinitionSource {
+  dictionaryId: string;
+  dictionaryTitle: string;
+  draft: string;
+  text: string;
+}
+
 export interface WordDetailResponse {
   term: string;
   surface?: string;
   base?: string;
   reading?: string;
   previewGlosses: string[];
+  /** Included when /api/word-detail is requested for Anki. */
+  ankiDefinitions?: AnkiDefinitionSource[];
   results: WordDetailDictionaryResult[];
 }

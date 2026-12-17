@@ -35,7 +35,7 @@ const FFMPEG_MISSING_MESSAGE =
 const VIDEO_STILL_NO_OUTPUT_MESSAGE = '视频截图失败: 所选时间点没有可用的画面，请确认视频可播放且时间点在视频范围内';
 const VIDEO_STILL_TIMEOUT_MESSAGE = '视频截图失败: FFmpeg 取帧超时，请稍后重试或更换视频';
 
-/** Build CLI arguments matching the legacy fluent-ffmpeg invocation order. */
+/** Slice the audio stream from either an audio file or a video container. */
 export function buildFfmpegSliceArgs(params: SliceAudioParams): string[] {
   const args: string[] = [
     '-ss',
@@ -43,6 +43,7 @@ export function buildFfmpegSliceArgs(params: SliceAudioParams): string[] {
     '-i',
     params.inputPath,
     '-y',
+    '-vn',
     '-acodec',
     'libmp3lame',
     '-b:a',

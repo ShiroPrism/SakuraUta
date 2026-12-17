@@ -52,7 +52,12 @@ test('词典形已有对应读音直接沿用；歧义和字典不可用时交�
   );
 });
 
+function definitionSource(dictionaryId, draft, text = draft) {
+  return { dictionaryId, dictionaryTitle: dictionaryId, draft, text };
+}
+
 test('单词元数据：同一次查询返回词典形读音、发音文本与独立释义', async () => {
+  const definitionSources = [definitionSource('ja-dict', '弹奏\n奏响（乐器）')];
   const metadata = await resolveAnkiWordMetadata('掻き鳴らす', '掻き鳴らせ', 'かきならせ', 'ja', async (word) => {
     assert.equal(word, '掻き鳴らす');
     return {
@@ -64,14 +69,17 @@ test('单词元数据：同一次查询返回词典形读音、发音文本与�
           ]
         }
       ],
-      previewGlosses: ['弹奏', '奏响（乐器）']
+      previewGlosses: ['弹奏', '奏响（乐器）'],
+      ankiDefinitions: definitionSources
     };
   });
 
   assert.deepEqual(metadata, {
     reading: 'かきならす',
     pronunciation: 'かきならす',
-    definition: '弹奏\n奏响（乐器）'
+    definition: '弹奏\n奏响（乐器）',
+    definitionSources,
+    lookupFailed: false
   });
 });
 
@@ -83,24 +91,50 @@ test('单词元数据：活用词无确定词典读音时清空词卡读音，�
   assert.deepEqual(metadata, {
     reading: '',
     pronunciation: '走る',
-    definition: ''
+    definition: '',
+    definitionSources: [],
+    lookupFailed: true
   });
 });
 
 test('英语单词元数据：不写读音，仍取得独立释义', async () => {
-  const metadata = await resolveAnkiWordMetadata('run', 'ran', '', 'en', async (word) => {
+  const definitionSources = [definitionSource('en-dict', 'to move quickly on foot\nto operate')];
+  const metadata = await resolveAnkiWordMetadata('run', 'ran', '', 'en', async (word, surface) => {
     assert.equal(word, 'run');
+    assert.equal(surface, 'ran');
     return {
       results: [],
-      previewGlosses: ['to move quickly on foot', 'to operate']
+      previewGlosses: ['to move quickly on foot', 'to operate'],
+      ankiDefinitions: definitionSources
     };
   });
 
   assert.deepEqual(metadata, {
     reading: '',
     pronunciation: 'run',
-    definition: 'to move quickly on foot\nto operate'
+    definition: 'to move quickly on foot\nto operate',
+    definitionSources,
+    lookupFailed: false
   });
+});
+
+test('单词元数据：预填首部词典的草稿，无草稿时使用该词典的全文', async () => {
+  const metadata = await resolveAnkiWordMetadata('掻き鳴らす', '掻き鳴らせ', 'かきならせ', 'ja', async () => ({
+    results: [],
+    previewGlosses: ['[動詞-一般] 5-dan transitive', 'forms かき鳴らす 掻き鳴らす', 'JMdict'],
+    ankiDefinitions: [definitionSource('first', 'to strum (an instrument)\nto pluck', 'Full first definition')]
+  }));
+
+  assert.equal(metadata.definition, 'to strum (an instrument)\nto pluck');
+  assert.equal(metadata.definition.includes('JMdict'), false);
+
+  const withoutDraft = await resolveAnkiWordMetadata('掻き鳴らす', '掻き鳴らせ', 'かきならせ', 'ja', async () => ({
+    results: [],
+    previewGlosses: ['[動詞-一般] 5-dan transitive', 'forms かき鳴らす 掻き鳴らす', 'JMdict'],
+    ankiDefinitions: [definitionSource('first', '', '弦をはじいて鳴らす'), definitionSource('second', 'to strum')]
+  }));
+  assert.equal(withoutDraft.definition, '弦をはじいて鳴らす');
+  assert.equal(withoutDraft.definitionSources.length, 2);
 });
 
 test('只有勾选附上单词发音的请求才透传单词音频配置', async (context) => {
@@ -128,16 +162,27 @@ test('单词释义随制卡 payload 透传到 Main', async (context) => {
   assert.equal(requests[0].wordDefinition, '吃；食用');
 });
 
-test('Anki 弹窗接线：使用元数据中的词典形读音与释义，缺失时给出提示', () => {
+test('Anki 弹窗接线：预查牌组、编辑释义，追加态隐藏新词专用选项', () => {
   const dialogPath = path.join(HERE, '..', 'src', 'renderer', 'components', 'anki', 'AnkiCardDialog.vue');
   const dialog = fs.readFileSync(dialogPath, 'utf8').replace(/\r\n/g, '\n');
 
   assert.match(dialog, /resolveAnkiWordMetadata/);
+  assert.match(dialog, /apiPost<AnkiWordLookupResult>\(\s*'\/api\/anki\/word-lookup'/);
+  assert.match(dialog, /data-anki-word-target-status/);
+  assert.match(dialog, /data-anki-word-definition-editor/);
+  assert.match(dialog, /v-model="wordDefinitionInput"/);
+  assert.match(dialog, /v-model="definitionSourceId"/);
+  assert.match(dialog, /@click="fillFullDefinition"/);
+  assert.match(dialog, /wordDefinitionInput\.value = selectedDefinitionSource\.value\.text/);
+  assert.match(dialog, /v-if="showNewWordOptions"/);
+  assert.match(dialog, /v-if="showWordAudioOption"/);
   assert.match(dialog, /data-anki-word-definition-missing/);
-  assert.match(dialog, /wordDefinitionUnavailable/);
+  assert.match(dialog, /wordDefinitionRequired/);
   assert.match(dialog, /reading: wordMetadata\.value \? wordMetadata\.value\.reading : props\.reading/);
-  assert.match(dialog, /wordDefinition: wordMetadata\.value\.definition/);
+  assert.match(dialog, /submittedWordDefinition/);
   assert.match(dialog, /isLoadingWordMetadata/);
+  assert.match(dialog, /canSubmitWordTarget/);
+  assert.match(dialog, /submitButtonLabel/);
 });
 
 test('单词试听复用 TTS 播放路径，并将 VOICEVOX 离线状态交给制卡弹窗', async (context) => {

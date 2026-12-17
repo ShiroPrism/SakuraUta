@@ -567,12 +567,28 @@ const en: MessageSchema = {
       wordAudioPreview: 'Preview',
       wordAudioStop: 'Stop preview',
       wordAudioPreviewFailed: 'Pronunciation preview is temporarily unavailable. Try again.',
+      appendButton: 'Append sentence',
+      existingWordButton: 'Word exists',
+      wordLookupChecking: 'Checking the target deck…',
+      wordLookupFailed:
+        'Could not confirm whether this word exists in the target deck. It will be checked again on submit',
+      wordLookupRequest: 'Check Anki word',
+      wordExistsAppend: 'Existing word found: will append to sentence slot {slot}/{total}',
+      wordExistsAppendFull: 'Existing word found, but all sentence slots are full',
+      wordExistsSkip: 'Existing word found: current policy skips it',
+      wordExistsAllow: 'Existing word found: current policy allows another new card',
+      wordDefinitionLabel: 'Word definition (editable)',
+      wordDefinitionPlaceholder: 'Edit the dictionary draft, or paste a definition from Yomitan',
+      wordDefinitionRequired: 'Enter a word definition',
+      wordDefinitionSource: 'Definition dictionary',
+      wordDefinitionFillFull: 'Fill with full definition',
+      wordDefinitionTooLong: 'Shorten the definition to {limit} characters or fewer.',
+      wordDefinitionLookupFailed: 'Dictionary lookup failed. Enter a definition or paste one from Yomitan.',
       videoStillLabel: 'Attach video still',
-      videoStillHint: 'Uses the midpoint of the hit subtitle line; uncheck to create a text-only card',
-      videoStillMappingHint:
-        'The current note type has no visible image field mapped. Configure an image field mapping in Anki settings; you can still create a text-only card',
+      videoStillHint: 'Use the midpoint of the matched subtitle line',
+      videoStillMappingHint: 'Map an image field in Anki settings to attach video stills',
       wordDefinitionUnavailable:
-        'No dictionary definition was found. Creating a new vocabulary card requires a definition; import and enable a definition dictionary in Settings → Dictionaries first. Appending to an existing word is unaffected.',
+        'The enabled dictionaries returned no editable text for this word. Enter a definition or paste one from Yomitan.',
       deckLabel: 'Deck Name',
       deckPlaceholder: 'Choose or type a deck name',
       clearDeckAria: 'Clear deck name',
@@ -1759,6 +1775,8 @@ const en: MessageSchema = {
       'The image field is not on any card template, is stripped by a text-only template, or could not be validated; check the field and template mapping',
     anki_video_still_not_appendable:
       'No renderable image field exists for the target append slot; add a matching image template for each sentence slot or turn off the picture',
+    anki_video_audio_failed: 'Could not extract the video audio: {detail}',
+    anki_video_audio_mapping_missing: 'Card saved. Map a sentence audio field in this note type to attach video audio.',
     anki_video_still_failed: 'Failed to capture the video still: {detail}',
     anki_word_voicevox_offline:
       'Start VOICEVOX and try again. You can also turn off word pronunciation to create the card.',
@@ -1766,7 +1784,7 @@ const en: MessageSchema = {
     anki_word_audio_field_conflict:
       'Appending was cancelled because the target sentence slot shares a field with word pronunciation. Map word pronunciation to a separate field or resolve the conflict, then try again.',
     anki_word_definition_unavailable:
-      'No dictionary definition was found, so creating the new card was cancelled. Import and enable a definition dictionary containing this word in Settings → Dictionaries, then try again. Appending to an existing word is unaffected.',
+      'Creating a new vocabulary card requires a word definition. Enter one in the dialog or paste a definition from Yomitan, then try again. Appending to an existing word is unaffected.',
     anki_duplicate_lookup_failed:
       'Could not query existing Anki notes, so duplicate status could not be confirmed and writing was cancelled: {detail}',
     anki_model_not_found:

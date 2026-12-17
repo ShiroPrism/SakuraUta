@@ -1,4 +1,4 @@
-import type { AnkiNoteTypeProfile } from './ankiProfile.js';
+import type { AnkiDuplicatePolicy, AnkiNoteTypeProfile } from './ankiProfile.js';
 import type { TtsLanguage } from './tts.js';
 
 /** 词音频合成或登记失败时的非阻断 warning token（前端按 code 本地化）。 */
@@ -65,7 +65,7 @@ export interface AnkiCardPayload {
   audioFilePath: string;
   audioStartSec: number;
   audioEndSec: number;
-  /** 播放时的有效线性增益（主控 × 歌曲音量补偿，已钳位 0..1）；切片按它缩放，所听即所得。 */
+  /** 播放源的有效线性增益（主控 × 音量补偿，已钳位 0..1），切片按其缩放。 */
   songVolumeGain: number;
   /** 目标词的词性（词卡入口带 `selectedToken.pos` 时写入 profile 的 `extras.posField`）。 */
   pos?: string;
@@ -86,6 +86,35 @@ export interface AnkiCardPayload {
   wordAudio?: AnkiWordAudioRequest;
   /** 可选：单词词典释义纯文本（新建笔记写入 profile.extras.definitionField）。 */
   wordDefinition?: string;
+}
+
+/** 弹窗打开时预查目标牌组是否已有同词笔记（只读，不写 Anki）。 */
+export interface AnkiWordLookupRequest {
+  baseForm: string;
+  ankiConnectUrl: string;
+  deckName: string;
+  /** 空字符串 = 自动发现内置 profile。 */
+  noteType: string;
+  profile?: AnkiNoteTypeProfile;
+}
+
+export interface AnkiExistingNoteInfo {
+  noteId: number;
+  matchField: string;
+  /** 第一个空例句槽的 0-based 下标；没有空槽时为 null。 */
+  emptySlotIndex: number | null;
+  emptySlotCount: number;
+  slotCount: number;
+}
+
+export interface AnkiWordLookupResult {
+  status: 'ok' | 'error';
+  message?: string;
+  code?: string;
+  params?: Record<string, string | number>;
+  modelName?: string;
+  duplicatePolicy?: AnkiDuplicatePolicy;
+  existing: AnkiExistingNoteInfo | null;
 }
 
 /** Main 从索引库解析的视频来源；绝不从客户端 HTTP body 接收路径。 */
@@ -111,6 +140,15 @@ export interface AnkiCardSubmitContext {
   videoSource?: AnkiResolvedVideoSource | null;
   /** 处理器已确认外链音源未缓存：跳过例句音频的必填/切片校验，仍生成文字卡。 */
   skipSentenceAudio?: boolean;
+  /** 内部例句音频切片入口；缺省使用 FFmpeg。 */
+  sliceSentenceAudio?: (
+    inputPath: string,
+    startSec: number,
+    endSec: number,
+    outputDir: string,
+    filename: string,
+    volumeGain: number
+  ) => Promise<string>;
   /** 内部截图入口；缺省使用 FFmpeg 取帧。 */
   captureVideoStill?: AnkiVideoStillCapture;
   /** 内部单词音频合成入口（测试可注入）；缺省使用 TTS 服务。 */

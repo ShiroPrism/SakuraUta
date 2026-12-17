@@ -20,6 +20,85 @@
         </DialogDescription>
       </DialogHeader>
 
+      <div
+        v-if="showNewWordOptions"
+        data-anki-word-definition-editor
+        class="shrink-0 space-y-1.5 border-b border-[var(--ok-divider)] px-4 py-2"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+          <label for="anki-card-word-definition" class="text-[11px] font-medium text-[var(--ok-text-muted)]">
+            {{ t('anki.card.wordDefinitionLabel') }}
+          </label>
+          <div v-if="selectedDefinitionSource" class="ml-auto flex min-w-0 max-w-full items-center gap-1.5">
+            <Select v-if="definitionSources.length > 1" v-model="definitionSourceId" :disabled="isSubmitting">
+              <SelectTrigger
+                class="h-7 min-w-0 max-w-48 shrink px-2 text-xs"
+                :aria-label="t('anki.card.wordDefinitionSource')"
+              >
+                <SelectValue class="truncate" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="source in definitionSources" :key="source.dictionaryId" :value="source.dictionaryId">
+                  {{ source.dictionaryTitle }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+            <span
+              v-else
+              class="max-w-48 truncate text-xs text-[var(--ok-text-muted)]"
+              :title="selectedDefinitionSource.dictionaryTitle"
+            >
+              {{ selectedDefinitionSource.dictionaryTitle }}
+            </span>
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              class="h-7 shrink-0"
+              :disabled="isSubmitting"
+              @click="fillFullDefinition"
+            >
+              {{ t('anki.card.wordDefinitionFillFull') }}
+            </Button>
+          </div>
+        </div>
+        <textarea
+          id="anki-card-word-definition"
+          ref="wordDefinitionEditor"
+          v-model="wordDefinitionInput"
+          rows="1"
+          :aria-invalid="definitionTooLong || undefined"
+          :disabled="isLoadingWordMetadata || isSubmitting"
+          :placeholder="t('anki.card.wordDefinitionPlaceholder')"
+          class="ok-scroll field-sizing-content block max-h-[min(6rem,18vh)] min-h-8 w-full resize-none overflow-y-auto rounded-md border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-2.5 py-1.5 text-[13px] leading-5 text-[var(--ok-text-primary)] outline-hidden transition focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring placeholder:text-[var(--ok-text-muted)] disabled:cursor-not-allowed disabled:opacity-60"
+        />
+        <p v-if="definitionTooLong" role="alert" class="text-[11px] leading-4 text-[var(--ok-danger)]">
+          {{ t('anki.card.wordDefinitionTooLong', { limit: ANKI_WORD_DEFINITION_MAX_LENGTH }) }}
+        </p>
+        <p
+          v-else-if="wordDefinitionMissing"
+          data-anki-word-definition-missing
+          role="status"
+          class="text-[11px] leading-4 text-[var(--ok-text-muted)]"
+        >
+          {{
+            t(
+              wordMetadata?.lookupFailed
+                ? 'anki.card.wordDefinitionLookupFailed'
+                : 'anki.card.wordDefinitionUnavailable'
+            )
+          }}
+        </p>
+        <p
+          v-else-if="definitionEmpty"
+          data-anki-word-definition-required
+          role="alert"
+          class="text-[11px] leading-4 text-[var(--ok-danger)]"
+        >
+          {{ t('anki.card.wordDefinitionRequired') }}
+        </p>
+      </div>
+
       <!-- Selection toolbar: Suta paragraph picker, selection summary, preview -->
       <div
         data-anki-toolbar
@@ -122,12 +201,20 @@
       </div>
 
       <div
-        v-if="showWordDefinitionWarning"
-        data-anki-word-definition-missing
+        v-if="wordTargetStatus"
+        data-anki-word-target-status
+        :data-status-kind="wordTargetStatus.kind"
         role="status"
-        class="shrink-0 border-b border-[var(--ok-divider)] px-4 py-2 text-xs leading-[18px] text-[var(--ok-danger)]"
+        class="shrink-0 border-b border-[var(--ok-divider)] px-4 py-2 text-xs leading-[18px]"
+        :class="
+          wordTargetStatus.kind === 'danger'
+            ? 'text-[var(--ok-danger)]'
+            : wordTargetStatus.kind === 'warn'
+              ? 'text-[var(--ok-text-secondary)]'
+              : 'text-[var(--ok-brand-text)]'
+        "
       >
-        {{ t('anki.card.wordDefinitionUnavailable') }}
+        {{ wordTargetStatus.text }}
       </div>
 
       <!-- Selected Suta paragraph preview -->
@@ -226,7 +313,7 @@
       </div>
 
       <div
-        v-if="shouldOfferWordAudio"
+        v-if="showWordAudioOption"
         class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--ok-divider)] px-4 py-2"
       >
         <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
@@ -300,19 +387,11 @@
         </div>
         <button
           class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-4 text-sm font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-          :disabled="
-            selectedLines.length === 0 ||
-            isSubmitting ||
-            isLoadingWordMetadata ||
-            submitFeedback?.type === 'success' ||
-            (paragraphMode && !selectedParagraphCandidate) ||
-            (wordAudioEnabled && !wordAudio)
-          "
+          :disabled="submitDisabled"
           @click="handleSubmit"
         >
           <Layers class="h-4 w-4" />
-          <span v-if="isSubmitting">{{ t('anki.card.submittingButton') }}</span>
-          <span v-else>{{ t('anki.card.submitButton') }}</span>
+          <span>{{ submitButtonLabel }}</span>
         </button>
       </div>
 
@@ -345,10 +424,12 @@ import { Button } from '../ui/button';
 import { ClearInputButton } from '../ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import {
+  ANKI_WORD_DEFINITION_MAX_LENGTH,
   type AnkiCardPayload,
   type AnkiLyricLine,
   type AnkiModalTarget,
-  type AnkiParagraphDraft
+  type AnkiParagraphDraft,
+  type AnkiWordLookupResult
 } from '@shared/types/anki.js';
 import {
   getConfiguredImageFields,
@@ -360,12 +441,18 @@ import { shouldConvertSimplifiedContent, translateErrorCode } from '../../i18n/i
 import { TTS_MAX_SPEAK_TEXT_LENGTH, isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
 import { useGrammarSidecar } from '../../composables/useGrammarSidecar.js';
 import { useTtsPlayer } from '../../composables/useTtsPlayer.js';
-import { apiClient, apiGet } from '../../utils/apiClient.js';
+import { apiClient, apiErrorMessage, apiGet, apiPost } from '../../utils/apiClient.js';
 import { buildDisplayLyricLines } from '../../utils/lyricLines.js';
 import { getAnkiAudioRange, getAnkiVideoStillTimeSec } from '../../utils/ankiAudioRange.js';
 import { buildAnkiHitHighlightSegments } from '../../utils/ankiHitHighlight.js';
 import { selectHitLineOnly, toggleContiguousSelection } from '../../utils/ankiLyricSelection.js';
 import { resolveAnkiWordMetadata, type AnkiWordMetadata } from '../../utils/ankiWordPronunciation.js';
+import {
+  canSubmitForWordLookupMode,
+  requiresWordDefinitionForMode,
+  resolveAnkiWordLookupMode,
+  showsNewWordOptions
+} from '../../utils/ankiWordLookup.js';
 import { buildAnkiParagraphCandidates, type AnkiParagraphCandidate } from '../../utils/ankiParagraphContext.js';
 
 /**
@@ -431,10 +518,17 @@ let activeSelectionPreviewKey = '';
 const videoStillEnabled = ref(false);
 let lyricsRequestGeneration = 0;
 const wordAudioEnabled = ref(false);
-const wordAudio = ref<AnkiCardPayload['wordAudio']>();
 const wordAudioPreviewError = ref('');
 const wordMetadata = ref<AnkiWordMetadata | null>(null);
 const isLoadingWordMetadata = ref(false);
+const wordDefinitionInput = ref('');
+const wordDefinitionEditor = ref<HTMLTextAreaElement | null>(null);
+const definitionSourceId = ref('');
+const wordLookup = ref<AnkiWordLookupResult | null>(null);
+const isLoadingWordLookup = ref(false);
+const wordLookupError = ref('');
+let wordLookupGeneration = 0;
+let wordLookupTimer: ReturnType<typeof setTimeout> | null = null;
 let activePreviewKey = '';
 const shouldOfferWordAudio = computed(
   () =>
@@ -442,6 +536,29 @@ const shouldOfferWordAudio = computed(
     props.baseForm.trim().length <= TTS_MAX_SPEAK_TEXT_LENGTH &&
     (!props.ankiProfile || getConfiguredWordAudioFields(props.ankiProfile).length > 0)
 );
+const definitionLanguage = computed<TtsLanguage | undefined>(() => {
+  const sourceLanguage = props.pronunciationSource?.language;
+  if (sourceLanguage) return sourceLanguage;
+  const profileLanguage = props.ankiProfile?.language;
+  return isTtsLanguage(profileLanguage) ? profileLanguage : undefined;
+});
+const requiresWordDefinition = computed(() => Boolean(props.ankiProfile?.extras?.definitionField));
+const effectiveDeckName = computed(() => localDeckName.value.trim() || props.ankiProfile?.defaultDeck?.trim() || '');
+const wordLookupMode = computed(() => resolveAnkiWordLookupMode(wordLookup.value, isLoadingWordLookup.value));
+const showNewWordOptions = computed(() => showsNewWordOptions(wordLookupMode.value));
+const showWordAudioOption = computed(() => showNewWordOptions.value && shouldOfferWordAudio.value);
+const knownExistingNote = computed(() => (wordLookup.value?.status === 'ok' ? wordLookup.value.existing : null));
+const wordAudio = computed<AnkiCardPayload['wordAudio'] | undefined>(() => {
+  const metadata = wordMetadata.value;
+  const source = props.pronunciationSource;
+  if (!metadata || !showWordAudioOption.value || !source) {
+    return undefined;
+  }
+  return {
+    language: source.language,
+    text: metadata.pronunciation.length <= TTS_MAX_SPEAK_TEXT_LENGTH ? metadata.pronunciation : props.baseForm.trim()
+  };
+});
 const wordAudioPreviewKey = computed(() =>
   wordAudio.value ? `anki-word:${wordAudio.value.language}:${wordAudio.value.text}` : ''
 );
@@ -450,21 +567,136 @@ const isWordAudioPreviewActive = computed(
     Boolean(wordAudioPreviewKey.value) &&
     (tts.playingKey.value === wordAudioPreviewKey.value || tts.synthesizingKey.value === wordAudioPreviewKey.value)
 );
-const definitionLanguage = computed<TtsLanguage | undefined>(() => {
-  const sourceLanguage = props.pronunciationSource?.language;
-  if (sourceLanguage) return sourceLanguage;
-  const profileLanguage = props.ankiProfile?.language;
-  return isTtsLanguage(profileLanguage) ? profileLanguage : undefined;
-});
 const displayReading = computed(() => (wordMetadata.value ? wordMetadata.value.reading : props.reading));
-const requiresWordDefinition = computed(() => Boolean(props.ankiProfile?.extras?.definitionField));
-const showWordDefinitionWarning = computed(
-  () =>
-    !isLoadingWordMetadata.value &&
-    Boolean(wordMetadata.value) &&
-    !wordMetadata.value?.definition &&
-    requiresWordDefinition.value
+const wordDefinitionRequired = computed(
+  () => requiresWordDefinition.value && requiresWordDefinitionForMode(wordLookupMode.value)
 );
+const definitionEmpty = computed(
+  () => !isLoadingWordMetadata.value && wordDefinitionRequired.value && !wordDefinitionInput.value.trim()
+);
+const definitionSources = computed(() => wordMetadata.value?.definitionSources ?? []);
+const selectedDefinitionSource = computed(() =>
+  definitionSources.value.find((source) => source.dictionaryId === definitionSourceId.value)
+);
+const definitionTooLong = computed(
+  () => showNewWordOptions.value && wordDefinitionInput.value.trim().length > ANKI_WORD_DEFINITION_MAX_LENGTH
+);
+const wordDefinitionMissing = computed(
+  () => Boolean(wordMetadata.value) && definitionSources.value.length === 0 && !wordDefinitionInput.value.trim()
+);
+
+async function fillFullDefinition() {
+  if (!selectedDefinitionSource.value) return;
+
+  wordDefinitionInput.value = selectedDefinitionSource.value.text;
+  await nextTick();
+  const editor = wordDefinitionEditor.value;
+  if (!editor) return;
+
+  editor.focus({ preventScroll: true });
+  editor.setSelectionRange(0, 0);
+  editor.scrollTop = 0;
+}
+const canSubmitWordTarget = computed(() => canSubmitForWordLookupMode(wordLookupMode.value));
+const submitButtonLabel = computed(() => {
+  if (isSubmitting.value) return t('anki.card.submittingButton');
+  if (wordLookupMode.value === 'append' || wordLookupMode.value === 'append-full') {
+    return t('anki.card.appendButton');
+  }
+  if (wordLookupMode.value === 'skip') return t('anki.card.existingWordButton');
+  return t('anki.card.submitButton');
+});
+const wordTargetStatus = computed<{ kind: 'info' | 'warn' | 'danger'; text: string } | null>(() => {
+  const mode = wordLookupMode.value;
+  if (mode === 'checking') {
+    return { kind: 'info', text: t('anki.card.wordLookupChecking') };
+  }
+  if (wordLookupError.value || wordLookup.value?.status === 'error') {
+    const localized =
+      wordLookup.value?.status === 'error' ? translateErrorCode(wordLookup.value.code, wordLookup.value.params) : null;
+    return { kind: 'warn', text: localized ?? t('anki.card.wordLookupFailed') };
+  }
+  const existing = knownExistingNote.value;
+  if (mode === 'append' && existing) {
+    return {
+      kind: 'info',
+      text: t('anki.card.wordExistsAppend', {
+        slot: (existing.emptySlotIndex ?? 0) + 1,
+        total: existing.slotCount
+      })
+    };
+  }
+  if (mode === 'append-full') return { kind: 'danger', text: t('anki.card.wordExistsAppendFull') };
+  if (mode === 'skip') return { kind: 'warn', text: t('anki.card.wordExistsSkip') };
+  if (mode === 'allow-existing') return { kind: 'info', text: t('anki.card.wordExistsAllow') };
+  return null;
+});
+
+function clearWordLookupTimer(): void {
+  if (wordLookupTimer !== null) {
+    clearTimeout(wordLookupTimer);
+    wordLookupTimer = null;
+  }
+}
+
+async function loadWordLookup(): Promise<void> {
+  const generation = ++wordLookupGeneration;
+  const baseForm = props.baseForm.trim();
+  const ankiConnectUrl = props.ankiConnectUrl.trim();
+  const deckName = effectiveDeckName.value;
+  if (!props.visible || !baseForm || !ankiConnectUrl || !deckName) {
+    wordLookup.value = null;
+    wordLookupError.value = '';
+    isLoadingWordLookup.value = false;
+    return;
+  }
+  isLoadingWordLookup.value = true;
+  wordLookupError.value = '';
+  try {
+    const result = await apiPost<AnkiWordLookupResult>('/api/anki/word-lookup', t('anki.card.wordLookupRequest'), {
+      baseForm,
+      ankiConnectUrl,
+      deckName,
+      noteType: props.ankiNoteType,
+      ...(props.ankiProfile ? { profile: props.ankiProfile } : {})
+    });
+    if (generation !== wordLookupGeneration || !props.visible) {
+      return;
+    }
+    wordLookup.value = result;
+  } catch (error) {
+    if (generation !== wordLookupGeneration || !props.visible) {
+      return;
+    }
+    wordLookup.value = null;
+    wordLookupError.value = apiErrorMessage(error, t('anki.card.wordLookupFailed'));
+  } finally {
+    if (generation === wordLookupGeneration) {
+      isLoadingWordLookup.value = false;
+    }
+  }
+}
+
+function scheduleWordLookup(delay = 180): void {
+  clearWordLookupTimer();
+  wordLookupGeneration += 1;
+  wordLookup.value = null;
+  wordLookupError.value = '';
+  const canLookup =
+    props.visible &&
+    Boolean(props.baseForm.trim()) &&
+    Boolean(props.ankiConnectUrl.trim()) &&
+    Boolean(effectiveDeckName.value);
+  if (!canLookup) {
+    isLoadingWordLookup.value = false;
+    return;
+  }
+  isLoadingWordLookup.value = true;
+  wordLookupTimer = setTimeout(() => {
+    wordLookupTimer = null;
+    void loadWordLookup();
+  }, delay);
+}
 
 function stopWordAudioPreview() {
   tts.stopKey(activePreviewKey);
@@ -486,21 +718,14 @@ function previewWordAudio() {
 }
 
 watch(
-  () =>
-    [
-      props.visible,
-      shouldOfferWordAudio.value,
-      props.baseForm,
-      props.pronunciationSource,
-      props.reading,
-      definitionLanguage.value
-    ] as const,
-  async ([visible, offered, baseForm, source, reading, language], _previous, onCleanup) => {
+  () => [props.visible, props.baseForm, props.pronunciationSource, props.reading, definitionLanguage.value] as const,
+  async ([visible, baseForm, source, reading, language], _previous, onCleanup) => {
     stopWordAudioPreview();
     wordAudioPreviewError.value = '';
-    wordAudio.value = undefined;
     wordMetadata.value = null;
-    wordAudioEnabled.value = Boolean(visible && offered && source);
+    wordDefinitionInput.value = '';
+    definitionSourceId.value = '';
+    wordAudioEnabled.value = false;
     if (!visible || !baseForm.trim()) {
       isLoadingWordMetadata.value = false;
       return;
@@ -520,18 +745,45 @@ watch(
       );
       if (!obsolete) {
         wordMetadata.value = metadata;
-        if (offered && source) {
-          wordAudio.value = {
-            language: source.language,
-            text: metadata.pronunciation.length <= TTS_MAX_SPEAK_TEXT_LENGTH ? metadata.pronunciation : baseForm.trim()
-          };
-        }
+        wordDefinitionInput.value = metadata.definition;
+        definitionSourceId.value = metadata.definitionSources[0]?.dictionaryId ?? '';
+        wordAudioEnabled.value = showWordAudioOption.value;
       }
     } finally {
       if (!obsolete) {
         isLoadingWordMetadata.value = false;
       }
     }
+  },
+  { immediate: true }
+);
+
+watch(
+  showWordAudioOption,
+  (available) => {
+    if (!available) {
+      wordAudioEnabled.value = false;
+      stopWordAudioPreview();
+      wordAudioPreviewError.value = '';
+      return;
+    }
+    wordAudioEnabled.value = true;
+  },
+  { immediate: true }
+);
+
+watch(
+  () =>
+    [
+      props.visible,
+      props.baseForm,
+      props.ankiConnectUrl,
+      effectiveDeckName.value,
+      props.ankiNoteType,
+      props.ankiProfile
+    ] as const,
+  () => {
+    scheduleWordLookup();
   },
   { immediate: true }
 );
@@ -621,6 +873,18 @@ const isSelectionPreviewActive = computed(
 );
 const canPreviewSelection = computed(
   () => Boolean(selectionPreviewKey.value) && !isLoadingLyrics.value && !isSubmitting.value
+);
+const submitDisabled = computed(
+  () =>
+    selectedLines.value.length === 0 ||
+    isSubmitting.value ||
+    isLoadingWordMetadata.value ||
+    submitFeedback.value?.type === 'success' ||
+    (paragraphMode.value && !selectedParagraphCandidate.value) ||
+    !canSubmitWordTarget.value ||
+    definitionEmpty.value ||
+    definitionTooLong.value ||
+    (showWordAudioOption.value && wordAudioEnabled.value && !wordAudio.value)
 );
 
 function stopActiveSelectionPreview() {
@@ -783,15 +1047,7 @@ async function loadLyrics() {
 }
 
 async function handleSubmit() {
-  if (
-    selectedLines.value.length === 0 ||
-    isSubmitting.value ||
-    isLoadingWordMetadata.value ||
-    submitFeedback.value?.type === 'success' ||
-    (paragraphMode.value && !selectedParagraphCandidate.value) ||
-    (wordAudioEnabled.value && !wordAudio.value)
-  )
-    return;
+  if (submitDisabled.value) return;
 
   submitFeedback.value = null;
   wordAudioPreviewError.value = '';
@@ -808,9 +1064,9 @@ async function handleSubmit() {
     return;
   }
 
-  // 与影子跟读共用结束点口径；切片侧不再额外加 padding。
+  // 导出和试听直接使用同一个区间。
   const sorted = [...selectedLines.value].sort((a, b) => a.time - b.time);
-  const range = getAnkiAudioRange(sorted, timingDisplayLines.value);
+  const range = selectedAudioRange.value;
   if (!range) return;
   const videoStillTimeSec =
     shouldOfferVideoStill.value && videoStillEnabled.value
@@ -829,6 +1085,7 @@ async function handleSubmit() {
     : undefined;
   // 段落源行按 Suta sourceOrder 提交，使文本与源分词保持同一顺序；音频仍按时间排序计算。
   const submittedLines = paragraphCandidate ? paragraphCandidate.lines : sorted;
+  const submittedWordDefinition = showNewWordOptions.value ? wordDefinitionInput.value.trim() : '';
 
   const payload: AnkiCardPayload = {
     baseForm: props.baseForm,
@@ -843,8 +1100,8 @@ async function handleSubmit() {
     audioStartSec: range.startSec,
     audioEndSec: range.endSec,
     ...(videoStillTimeSec !== null ? { videoStillTimeSec } : {}),
-    ...(shouldOfferWordAudio.value && wordAudioEnabled.value && wordAudio.value ? { wordAudio: wordAudio.value } : {}),
-    ...(wordMetadata.value?.definition ? { wordDefinition: wordMetadata.value.definition } : {}),
+    ...(showWordAudioOption.value && wordAudioEnabled.value && wordAudio.value ? { wordAudio: wordAudio.value } : {}),
+    ...(submittedWordDefinition ? { wordDefinition: submittedWordDefinition } : {}),
     songVolumeGain: props.songVolumeGain,
     ...(props.pos ? { pos: props.pos } : {}),
     ...(props.sourceTitle ? { sourceTitle: props.sourceTitle } : {}),
@@ -857,6 +1114,9 @@ async function handleSubmit() {
 
 function handleClose() {
   if (isSubmitting.value) return;
+  clearWordLookupTimer();
+  wordLookupGeneration += 1;
+  isLoadingWordLookup.value = false;
   stopWordAudioPreview();
   stopActiveSelectionPreview();
   resetParagraphState();
@@ -875,6 +1135,9 @@ function handleDialogOpenChange(open: boolean) {
 function setFeedback(type: 'success' | 'error', message: string, warnings: string[] = []) {
   isSubmitting.value = false;
   submitFeedback.value = { type, message, warnings };
+  if (type === 'error') {
+    scheduleWordLookup(0);
+  }
 }
 
 // Expose so parent can set feedback after submit resolves
@@ -940,6 +1203,8 @@ watch(
 
 onBeforeUnmount(() => {
   lyricsRequestGeneration += 1;
+  clearWordLookupTimer();
+  wordLookupGeneration += 1;
   stopWordAudioPreview();
   stopActiveSelectionPreview();
 });

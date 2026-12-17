@@ -81,6 +81,7 @@ import {
   handleAnkiFfmpegRequest,
   handleAnkiProfilesRequest,
   handleAnkiValidateProfileRequest,
+  handleAnkiWordLookupRequest,
   type AnkiCardsContext
 } from '../handlers/ankiHandlers.js';
 import { handleLyricGrammarRequest } from '../handlers/grammarHandlers.js';
@@ -719,6 +720,14 @@ export async function startInProcessApiServer(options: InProcessApiServerOptions
       if (
         await handleAnkiValidateProfileRequest(req, res, {
           validateProfileAgainstModel: ankiProfileService.validateProfileAgainstModel
+        })
+      ) {
+        return;
+      }
+
+      if (
+        await handleAnkiWordLookupRequest(req, res, {
+          lookupAnkiWord: ankiService.lookupAnkiWord
         })
       ) {
         return;

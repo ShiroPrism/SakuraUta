@@ -63,6 +63,8 @@ test('弹窗布局：单行工具栏与紧凑行距把主要高度留给歌词�
   assert.match(dialog, /<DialogDescription class="sr-only">/);
   assert.match(dialog, /data-anki-toolbar/);
   assert.equal((dialog.match(/data-anki-toolbar/g) ?? []).length, 1);
+  assert.match(dialog, /<\/DialogHeader>[\s\S]*?data-anki-word-definition-editor[\s\S]*?data-anki-toolbar/);
+  assert.match(dialog, /field-sizing-content[^\n]*max-h-\[min\(6rem,18vh\)\][^\n]*resize-none overflow-y-auto/);
   assert.match(dialog, /<div v-else class="space-y-1">/);
   assert.match(dialog, /rounded-\[8px\] border px-3 py-2 transition-colors/);
   assert.match(dialog, /id="anki-card-deck-name"/);

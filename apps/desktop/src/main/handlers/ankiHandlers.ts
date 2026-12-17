@@ -8,6 +8,8 @@ import type {
   AnkiParagraphDraft,
   AnkiSubmitResult,
   AnkiWordAudioRequest,
+  AnkiWordLookupRequest,
+  AnkiWordLookupResult,
   FfmpegRemoveResponse,
   FfmpegStatus
 } from '@shared/types/anki.js';
@@ -53,6 +55,10 @@ export interface AnkiCardsContext {
 
 export interface AnkiCatalogContext {
   getAnkiCatalog: (url: string) => Promise<AnkiCatalog>;
+}
+
+export interface AnkiWordLookupContext {
+  lookupAnkiWord: (request: AnkiWordLookupRequest) => Promise<AnkiWordLookupResult>;
 }
 
 export interface AnkiProfilesContext {
@@ -319,6 +325,69 @@ export async function handleAnkiCardsRequest(
       return true;
     }
     console.error('Anki submit error:', error);
+    res.writeHead(500);
+    res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'unknown' }));
+  }
+
+  return true;
+}
+
+/** `POST /api/anki/word-lookup` —— 打开弹窗时只读预查同词笔记与空例句槽。 */
+export async function handleAnkiWordLookupRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  ctx: AnkiWordLookupContext
+): Promise<boolean> {
+  if (pathnameOf(req) !== '/api/anki/word-lookup' || req.method !== 'POST') {
+    return false;
+  }
+
+  try {
+    const body = await parseJsonBody(req);
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'Invalid Anki word lookup payload' }));
+      return true;
+    }
+    const stringFields = ['baseForm', 'ankiConnectUrl', 'deckName', 'noteType'] as const;
+    if (
+      stringFields.some((field) => typeof body[field] !== 'string') ||
+      !String(body.baseForm).trim() ||
+      !String(body.ankiConnectUrl).trim() ||
+      !String(body.deckName).trim()
+    ) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'Invalid Anki word lookup payload' }));
+      return true;
+    }
+
+    let profile: AnkiNoteTypeProfile | undefined;
+    if (body.profile !== undefined) {
+      const validated = validateAnkiProfile(body.profile);
+      if (!validated.ok) {
+        res.writeHead(400);
+        res.end(JSON.stringify({ error: `Invalid Anki profile: ${validated.errors.join('; ')}` }));
+        return true;
+      }
+      profile = validated.profile;
+    }
+
+    const result = await ctx.lookupAnkiWord({
+      baseForm: body.baseForm as string,
+      ankiConnectUrl: body.ankiConnectUrl as string,
+      deckName: body.deckName as string,
+      noteType: body.noteType as string,
+      ...(profile ? { profile } : {})
+    });
+    res.writeHead(200);
+    res.end(JSON.stringify(result));
+  } catch (error) {
+    if (error instanceof SyntaxError) {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: 'malformed JSON body' }));
+      return true;
+    }
+    console.error('Anki word lookup error:', error);
     res.writeHead(500);
     res.end(JSON.stringify({ error: error instanceof Error ? error.message : 'unknown' }));
   }

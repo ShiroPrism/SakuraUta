@@ -1033,3 +1033,25 @@ Implemented portable Windows data layout and empty library roots (ADR-0085), mul
 ### Status
 
 [OK] **Completed**
+
+
+## Session 105: Anki 制卡链路完善与硬伤修复
+<!-- trellis-session: v=2 fp=95cf1604da9f6105 -->
+
+**Date**: 2026-12-17
+**Task**: Anki 制卡链路完善与硬伤修复
+**Branch**: `codex/anki-lyric-export`
+
+### Summary
+
+完成 Anki 逐句/段落导出、英文空格与多行 ; 分隔、命中行高亮、本地视频截图、词典形单词发音与独立释义、外链未缓存纯文本卡、去重失败保护、HTML 转义及四语契约/回归；归档 12-17-anki-export-video-still。
+
+### Git Commits
+
+| Hash | Message |
+|------|---------|
+| `4449fdd82a3e6e6719b96521b0cd011062f0f658` | feat(anki): complete paragraph, media, and vocabulary export |
+
+### Status
+
+[OK] **Completed**

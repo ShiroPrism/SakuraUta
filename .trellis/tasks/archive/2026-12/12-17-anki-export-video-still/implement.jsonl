@@ -1,0 +1,5 @@
+{"file":"docs/adr/0038-architecture-convergence.md","reason":"Main transport and FFmpeg ownership boundaries"}
+{"file":".agents/skills/project-verify/references/desktop-anki.md","reason":"Anki transport, media, field profile, regression and real collection verification contract"}
+{"file":"docs/adr/0060-anki-note-type-profiles.md","reason":"Anki roles, templates, append and live note type ownership"}
+{"file":".trellis/spec/frontend/ui-component-contract.md","reason":"Existing dialog controls, visual tokens and runtime conventions"}
+{"file":".trellis/tasks/12-17-anki-lyric-export/research/video-stills.md","reason":"Source anchors for video, FFmpeg and Anki media. Use approved PRD for enablement and frame timestamp"}

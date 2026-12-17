@@ -1,0 +1,13 @@
+ℹ tests 907
+ℹ suites 0
+ℹ pass 907
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 135737.7051
+
+Final pass on the completed source with punctuation and screenshot service regressions:
+pnpm check:renderer exited 0 with 921 passed, 0 failed, 0 skipped.
+pnpm check:architecture exited 0 with 14 passed and all gates reporting zero violations.
+Desktop typecheck/build, targeted ESLint/Prettier, and the focused Anki and FFmpeg test run passed.

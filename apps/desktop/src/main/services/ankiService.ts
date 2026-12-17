@@ -455,7 +455,7 @@ export async function sliceAudio(
   try {
     await fs.access(audioFilePath);
   } catch {
-    throw new Error('例句音频的源文件不可访问（可能已被移动或删除），请重新扫描曲库后重试');
+    throw new Error('例句音频文件不可访问（源文件可能已被移动或删除），请重新扫描曲库后重试');
   }
   await fs.mkdir(outputDir, { recursive: true });
 

@@ -709,7 +709,11 @@ function needsJoinSpace(left: string, right: string): boolean {
   return leftOk && rightOk;
 }
 
-function joinSegmentTexts(texts: Iterable<string>): string {
+/**
+ * 按文字脚本与标点衔接相邻文本片段：英语等有词距文字自动补一个空格，
+ * 中日文等无词距文字不额外插空格；已有边界空白或贴靠标点不重复补空格。
+ */
+export function joinSegmentTexts(texts: Iterable<string>): string {
   const parts: string[] = [];
   for (const text of texts) {
     if (!text) {

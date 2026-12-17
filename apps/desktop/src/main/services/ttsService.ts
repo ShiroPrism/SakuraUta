@@ -14,6 +14,7 @@
  */
 
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   EdgeTtsEngine,
@@ -22,6 +23,7 @@ import {
   VoicevoxEngineClient,
   VoicevoxTtsEngine,
   edgeCacheKey,
+  isRetryableTtsError,
   isTtsError,
   voicevoxCacheKey,
   type SynthesizeResult,
@@ -35,6 +37,7 @@ import {
   type TtsEngineSummary,
   type TtsLanguage,
   type TtsLanguageSettings,
+  type TtsSettings,
   type TtsStatus,
   type TtsVoice,
   type TtsVoicesResponse
@@ -44,6 +47,42 @@ import { findWorkspaceRoot, readTtsSettings } from './workspaceConfig.js';
 
 /** 主机固定回环：VOICEVOX 引擎只监听本机。 */
 const VOICEVOX_HOST = '127.0.0.1';
+
+/** Anki 单词音频的 Edge 重试策略：1 次初始请求 + 3 次递增退避。 */
+const ANKI_EDGE_RETRY_DELAYS_MS = [750, 1500, 3000] as const;
+
+/** 可选单词音频的整体时限：避免多次 60s Edge 超时拖住制卡。 */
+const ANKI_SPEECH_DEADLINE_MS = 25_000;
+
+/**
+ * Anki 单词音频：已配置 VOICEVOX，但引擎未启动 / 无法连接。
+ *
+ * 普通朗读仍按 `TtsError('engine_offline')` 处理；Anki 需要可操作的领域区分，
+ * 且不得自动启动引擎或在引擎之间回退。
+ */
+export class AnkiVoicevoxOfflineError extends Error {
+  readonly code = 'anki_word_voicevox_offline';
+  readonly port: number | null;
+
+  constructor(message: string, options?: { cause?: unknown; port?: number }) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
+    this.name = 'AnkiVoicevoxOfflineError';
+    this.port = options?.port ?? null;
+  }
+}
+
+/**
+ * `speakAnkiWord` 的可选运行时覆盖（测试 / 已解析依赖的调用方）。
+ * 生产调用不传，使用模块内真实的设置读取、引擎与缓存。
+ */
+export interface AnkiSpeechRuntimeOverrides {
+  readTtsSettings?: () => Promise<TtsSettings>;
+  getCache?: () => Promise<TtsCache>;
+  getEdgeEngine?: (language: TtsLanguage) => TtsEngine;
+  sleep?: (delayMs: number) => Promise<void>;
+  edgeRetryDelaysMs?: readonly number[];
+  deadlineMs?: number;
+}
 
 /** 一次 VOICEVOX 装配（client/engine 二件套），端口是它的缓存键。 */
 interface VoicevoxRuntime {
@@ -60,6 +99,8 @@ interface VoicevoxRuntime {
 
 let voicevoxRuntime: VoicevoxRuntime | null = null;
 let cache: TtsCache | null = null;
+/** Anki 单词音频的同配置同文本在途请求去重（仅共享进行中的合成，不缓存结果）。 */
+const ankiWordInflight = new Map<string, Promise<SynthesizeResult>>();
 
 /**
  * edge 的声线列表与合成共用一个 client；两种语言各一个 engine，
@@ -87,9 +128,8 @@ const edgeEngines: Record<TtsLanguage, TtsEngine> = {
  * 没有子进程要收：旧 runtime 只是一组 HTTP 引用，直接换即可
  * （所以也不需要并发闸 —— 最坏情况是同一个端口被建两次）。
  */
-async function getVoicevoxRuntime(): Promise<VoicevoxRuntime> {
-  const settings = await readTtsSettings();
-  const port = settings.voicevox.port;
+async function getVoicevoxRuntime(portOverride?: number): Promise<VoicevoxRuntime> {
+  const port = portOverride ?? (await readTtsSettings()).voicevox.port;
   if (voicevoxRuntime && voicevoxRuntime.port === port) {
     return voicevoxRuntime;
   }
@@ -238,7 +278,109 @@ export async function speak(language: TtsLanguage, text: string): Promise<Synthe
   const languageSettings = settings.languages[language];
   return languageSettings.engineId === 'edge'
     ? speakEdge(language, text, languageSettings)
-    : speakVoicevox(text, languageSettings);
+    : speakVoicevox(text, languageSettings, settings.voicevox.port);
+}
+
+/**
+ * `POST /api/tts/speak`（`purpose: 'anki-word'`）与 Anki 制卡 worker 的单词音频入口。
+ *
+ * 与 `speak` 共用同一套语言配置、声音选择与磁盘缓存：
+ *   - Edge：只对 `retryable` 的暂时性错误做有限重试（1 初始 + 3 递增退避），不切换引擎；
+ *     永久错误立即上抛。
+ *   - VOICEVOX：已配置但引擎未启动 / 不可达时立即抛 `AnkiVoicevoxOfflineError`，不重试、
+ *     不自动启动引擎。
+ */
+export async function speakAnkiWord(
+  language: TtsLanguage,
+  text: string,
+  overrides: AnkiSpeechRuntimeOverrides = {}
+): Promise<SynthesizeResult> {
+  const settings = await (overrides.readTtsSettings ?? readTtsSettings)();
+  const inflightKey = ankiWordInflightKey(language, text, settings);
+  const existing = ankiWordInflight.get(inflightKey);
+  if (existing) {
+    return existing;
+  }
+
+  const pending = withAnkiDeadline(overrides.deadlineMs ?? ANKI_SPEECH_DEADLINE_MS, (signal) =>
+    speakAnkiWordWithDeadline(language, text, settings, overrides, signal)
+  ).finally(() => {
+    if (ankiWordInflight.get(inflightKey) === pending) {
+      ankiWordInflight.delete(inflightKey);
+    }
+  });
+  ankiWordInflight.set(inflightKey, pending);
+  return pending;
+}
+
+/** 按语言槽、引擎、声音偏好、语速、VOICEVOX 端口与文本区分在途请求。 */
+function ankiWordInflightKey(language: TtsLanguage, text: string, settings: TtsSettings): string {
+  const slot = settings.languages[language];
+  return JSON.stringify([
+    language,
+    slot.engineId,
+    slot.speed,
+    slot.voiceByEngine[slot.engineId] ?? '',
+    slot.engineId === 'voicevox' ? settings.voicevox.port : null,
+    text
+  ]);
+}
+
+async function speakAnkiWordWithDeadline(
+  language: TtsLanguage,
+  text: string,
+  settings: TtsSettings,
+  overrides: AnkiSpeechRuntimeOverrides,
+  signal: AbortSignal
+): Promise<SynthesizeResult> {
+  const languageSettings = settings.languages[language];
+  if (languageSettings.engineId !== 'edge') {
+    try {
+      return await speakVoicevox(text, languageSettings, settings.voicevox.port);
+    } catch (error) {
+      if (signal.aborted) {
+        throw createAnkiDeadlineError();
+      }
+      if (isTtsError(error) && error.kind === 'engine_offline') {
+        throw new AnkiVoicevoxOfflineError(
+          `VOICEVOX 引擎未启动或无法连接（127.0.0.1:${settings.voicevox.port}）。请先启动 VOICEVOX 官方客户端后重试。`,
+          { cause: error, port: settings.voicevox.port }
+        );
+      }
+      throw error;
+    }
+  }
+
+  const engine = (overrides.getEdgeEngine ?? ((lang) => edgeEngines[lang]))(language);
+  const ttsCache = await (overrides.getCache ?? getCache)();
+  return speakEdgeWithAnkiRetries(language, text, languageSettings, engine, ttsCache, {
+    sleep: overrides.sleep ?? ((delayMs) => delay(delayMs)),
+    delaysMs: overrides.edgeRetryDelaysMs ?? ANKI_EDGE_RETRY_DELAYS_MS,
+    signal
+  });
+}
+
+/** Anki 单词音频的整体时限：到点先拒绝调用方，再取消可终止的 Edge worker。 */
+async function withAnkiDeadline<T>(deadlineMs: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(createAnkiDeadlineError());
+      controller.abort();
+    }, deadlineMs);
+  });
+  try {
+    return await Promise.race([run(controller.signal), timeout]);
+  } finally {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+    }
+  }
+}
+
+function createAnkiDeadlineError(): TtsError {
+  return new TtsError('engine_error', '单词发音生成超时，请稍后重试或取消单词发音。', { retryable: false });
 }
 
 /**
@@ -246,8 +388,8 @@ export async function speak(language: TtsLanguage, text: string): Promise<Synthe
  * 缓存键的 engine 维度 = `voicevox:<引擎版本>`（与 CLI 共用 `voicevoxCacheKey`）：
  * 引擎升级必须让旧缓存失效，且两端同键共用同一份缓存文件。
  */
-async function speakVoicevox(text: string, settings: TtsLanguageSettings): Promise<SynthesizeResult> {
-  const rt = await getVoicevoxRuntime();
+async function speakVoicevox(text: string, settings: TtsLanguageSettings, port?: number): Promise<SynthesizeResult> {
+  const rt = await getVoicevoxRuntime(port);
   let voices: Voice[];
   try {
     voices = await rt.engine.listVoices();
@@ -318,21 +460,90 @@ async function speakEdge(
   text: string,
   settings: TtsLanguageSettings
 ): Promise<SynthesizeResult> {
-  const engine = edgeEngines[language];
+  const ttsCache = await getCache();
+  return speakEdgeOnce(language, text, settings, edgeEngines[language], ttsCache);
+}
+
+/** 单次 Edge 合成尝试：选声线 → 查缓存 → 合成后落盘。 */
+async function speakEdgeOnce(
+  language: TtsLanguage,
+  text: string,
+  settings: TtsLanguageSettings,
+  engine: TtsEngine,
+  ttsCache: TtsCache,
+  signal?: AbortSignal
+): Promise<SynthesizeResult> {
   const voices = await engine.listVoices();
   const voice = pickEdgeVoice(voices, language, settings.voiceByEngine.edge);
   if (!voice) {
     throw new TtsError('engine_error', 'edge-tts 没有可用声音');
   }
   const key = edgeCacheKey({ voiceId: voice.id, speed: settings.speed, text });
-  const ttsCache = await getCache();
   const hit = await ttsCache.get(key);
   if (hit) {
     return { data: hit, mimeType: 'audio/mpeg' };
   }
-  const result = await engine.synthesize({ text, voiceId: voice.id, speed: settings.speed });
+  const result = await engine.synthesize({
+    text,
+    voiceId: voice.id,
+    speed: settings.speed,
+    ...(signal ? { signal } : {})
+  });
   await ttsCache.set(key, result.data);
   return result;
+}
+
+interface EdgeAnkiRetryOptions {
+  sleep: (delayMs: number) => Promise<void>;
+  delaysMs: readonly number[];
+  signal: AbortSignal;
+}
+
+/**
+ * Anki 单词音频的 Edge 重试：初始 1 次 + 至多 `delaysMs.length` 次递增退避。
+ * 只重试带 `retryable` 标记的 TtsError；永久错误与重试耗尽都保持原类型上抛。
+ */
+async function speakEdgeWithAnkiRetries(
+  language: TtsLanguage,
+  text: string,
+  settings: TtsLanguageSettings,
+  engine: TtsEngine,
+  ttsCache: TtsCache,
+  options: EdgeAnkiRetryOptions
+): Promise<SynthesizeResult> {
+  let retries = 0;
+  for (;;) {
+    if (options.signal.aborted) {
+      throw createAnkiDeadlineError();
+    }
+    try {
+      return await speakEdgeOnce(language, text, settings, engine, ttsCache, options.signal);
+    } catch (error) {
+      if (options.signal.aborted) {
+        throw createAnkiDeadlineError();
+      }
+      if (!isRetryableTtsError(error) || retries >= options.delaysMs.length) {
+        throw withAnkiRetryExhaustedContext(error, retries);
+      }
+      const delayMs = options.delaysMs[retries];
+      retries += 1;
+      await options.sleep(delayMs);
+      if (options.signal.aborted) {
+        throw createAnkiDeadlineError();
+      }
+    }
+  }
+}
+
+/** 重试耗尽时保留原错误类型，并补充已重试次数以便界面给出可操作提示。 */
+function withAnkiRetryExhaustedContext(error: unknown, retries: number): unknown {
+  if (retries === 0 || !isTtsError(error)) {
+    return error;
+  }
+  return new TtsError(error.kind, `已重试 ${retries} 次仍失败：${error.message}`, {
+    cause: error,
+    retryable: error.retryable
+  });
 }
 
 /** `POST /api/tts/cache/clear`。 */

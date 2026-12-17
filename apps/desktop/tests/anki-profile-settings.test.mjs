@@ -8,6 +8,14 @@ import { ref } from 'vue';
 import { getBuiltinProfiles } from '../src/main/services/ankiProfileService.ts';
 import { draftProfileFromModel, useAnkiProfileSettings } from '../src/renderer/composables/useAnkiProfileSettings.ts';
 import { setUiLocale } from '../src/renderer/i18n/index.ts';
+import {
+  ANKI_TEMPLATE_MARKERS,
+  defaultTemplateForRole,
+  isImageSlotAligned,
+  materializeProfileTemplates,
+  renderAnkiTemplate,
+  validateAnkiTemplate
+} from '../src/shared/types/ankiProfile.ts';
 
 setUiLocale('zh-CN');
 
@@ -216,4 +224,140 @@ test('控制器：清空地址后刷新会丢掉旧目录，不把旧连接当�
   await controller.refresh();
   assert.equal(controller.catalog, null);
   assert.equal(controller.connectionState, 'unconfigured');
+});
+
+test('图片标记：{image} 可校验可渲染；image 角色默认模板只物化到显式映射字段', () => {
+  assert.equal(ANKI_TEMPLATE_MARKERS.includes('image'), true);
+  assert.deepEqual(validateAnkiTemplate('{translation}<br>{image}'), []);
+  assert.equal(
+    renderAnkiTemplate('{translation}<br>{image}', {
+      translation: '我喜欢茄子',
+      image: '<img src="still.jpg">'
+    }),
+    '我喜欢茄子<br><img src="still.jpg">'
+  );
+  assert.equal(renderAnkiTemplate('{unknown}', {}), '{unknown}');
+
+  const builtin = getBuiltinProfiles()[0];
+  const copied = materializeProfileTemplates(builtin);
+  assert.equal(builtin.templates, undefined);
+  assert.equal(copied.roles.image, undefined);
+  assert.equal(Object.values(copied.templates).includes('{image}'), false);
+
+  const withImage = { ...copied, roles: { ...copied.roles, image: { field: 'Alt1' } } };
+  assert.equal(defaultTemplateForRole(withImage, 'image'), '{image}');
+  assert.equal(materializeProfileTemplates(withImage).templates.Alt1, '{image}');
+});
+
+test('图片槽位对齐：单槽单字段或等长多槽数组才参与追加', () => {
+  const makeProfile = (sentenceSlots, image) => ({
+    schemaVersion: 1,
+    kind: 'anki-note-type-profile',
+    id: 'image-slots',
+    displayName: 'Image slots',
+    roles: {
+      word: { field: 'Word' },
+      sentence:
+        sentenceSlots === 1
+          ? { field: 'Sentence1' }
+          : {
+              fields: Array.from({ length: sentenceSlots }, (_, index) => `Sentence${index + 1}`)
+            },
+      ...(image ? { image } : {})
+    }
+  });
+
+  assert.equal(isImageSlotAligned(makeProfile(1)), false);
+  assert.equal(isImageSlotAligned(makeProfile(1, { field: 'Picture' })), true);
+  assert.equal(isImageSlotAligned(makeProfile(4, { field: 'Picture' })), false);
+  assert.equal(isImageSlotAligned(makeProfile(4, { fields: ['Picture1', 'Picture2', 'Picture3', 'Picture4'] })), true);
+  assert.equal(isImageSlotAligned(makeProfile(4, { fields: ['Picture1', 'Picture2'] })), false);
+});
+
+test('控制器：显式映射 image 角色，不抢占其它角色或自动字段，也不覆盖既有模板', async () => {
+  installLocalStorage();
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, warnings: [], unresolvedRoles: [], resolvedFields: {} })
+  });
+  const modelName = 'ImageModel';
+  const controller = useAnkiProfileSettings({
+    connectUrl: ref('http://127.0.0.1:8765'),
+    deckName: ref(''),
+    noteType: ref(modelName),
+    persist: () => {}
+  });
+  controller.catalog = {
+    decks: [],
+    models: [
+      {
+        name: modelName,
+        fieldNames: ['Word', 'Sentence', 'Picture', 'SecondPicture', 'Alt1', 'NoteID', 'VocabPoS']
+      }
+    ]
+  };
+  await controller.handleModelChange(modelName);
+  controller.customProfile = {
+    ...controller.customProfile,
+    extras: { timestampField: 'NoteID', posField: 'VocabPoS' }
+  };
+  controller.updateFieldTemplate('Alt1', '{source}');
+
+  assert.equal(controller.fieldRows.find((row) => row.field === 'Picture')?.canMapAsImage, true);
+  assert.equal(controller.fieldRows.find((row) => row.field === 'Word')?.canMapAsImage, false);
+  assert.equal(controller.fieldRows.find((row) => row.field === 'NoteID')?.canMapAsImage, false);
+
+  controller.setImageFieldRole('Picture', true);
+  assert.deepEqual(controller.customProfile?.roles.image, { field: 'Picture' });
+  assert.equal(controller.customProfile?.templates.Picture, '{image}');
+  assert.equal(controller.fieldRows.find((row) => row.field === 'Picture')?.role, 'image');
+  assert.equal(controller.imageSlotAligned, true);
+
+  controller.setImageFieldRole('Word', true);
+  controller.setImageFieldRole('NoteID', true);
+  assert.deepEqual(controller.customProfile?.roles.word, { field: 'Word' });
+  assert.deepEqual(controller.customProfile?.roles.image, { field: 'Picture' });
+
+  controller.setImageFieldRole('Alt1', true);
+  assert.equal(controller.customProfile?.templates.Alt1, '{source}');
+  assert.deepEqual(controller.customProfile?.roles.image, { fields: ['Picture', 'Alt1'] });
+  assert.equal(controller.imageSlotAligned, false);
+
+  controller.setImageFieldRole('Alt1', false);
+  assert.equal(controller.customProfile?.templates.Alt1, '{source}');
+  assert.deepEqual(controller.customProfile?.roles.image, { field: 'Picture' });
+  controller.setImageFieldRole('Picture', false);
+  assert.equal(controller.customProfile?.roles.image, undefined);
+  assert.equal(controller.customProfile?.templates.Picture, undefined);
+});
+
+test('复制 5mdld 后可在既有例句字段模板追加 {image}，不自动改动其它字段', () => {
+  installLocalStorage();
+  globalThis.fetch = async () => ({
+    ok: true,
+    json: async () => ({ ok: true, warnings: [], unresolvedRoles: [], resolvedFields: {} })
+  });
+  const builtin = getBuiltinProfiles()[0];
+  const fields = [...builtin.match.requiredFields, 'SentKanji2', 'SentDefSC2', 'SentAudio2', 'NoteID', 'Alt1'];
+  const controller = useAnkiProfileSettings({
+    connectUrl: ref('http://127.0.0.1:8765'),
+    deckName: ref(builtin.defaultDeck),
+    noteType: ref('eggrolls-JLPT10k-v3.5'),
+    persist: () => {}
+  });
+  controller.builtinProfiles = [builtin];
+  controller.catalog = {
+    decks: [builtin.defaultDeck],
+    models: [{ name: 'eggrolls-JLPT10k-v3.5', fieldNames: fields }]
+  };
+  controller.activeProfileId = builtin.id;
+
+  assert.equal(controller.copyActiveToCustom(), true);
+  controller.updateFieldTemplate('SentDefSC1', '{translation}<br>{image}');
+
+  assert.equal(controller.customProfile?.templates.SentDefSC1, '{translation}<br>{image}');
+  assert.equal(controller.customProfile?.roles.image, undefined);
+  assert.equal(controller.customProfile?.roles.sentenceTranslation.fields?.[0], 'SentDefSC1');
+  assert.equal(builtin.templates, undefined);
+  assert.equal(controller.fieldRows.find((row) => row.field === 'SentDefSC1')?.canMapAsImage, false);
 });

@@ -36,6 +36,15 @@ export type AnkiProfileRole = (typeof ANKI_PROFILE_ROLES)[number];
 /** 必填角色：没有词条或例句就不成其为制卡目标。 */
 export const ANKI_PROFILE_REQUIRED_ROLES = ['word', 'sentence'] as const;
 
+/** 与例句槽一一对应的固定角色；`image` 是否按槽对齐由 `isImageSlotAligned` 决定。 */
+export const ANKI_SLOT_ROLES = ['sentence', 'sentenceReading', 'sentenceTranslation', 'sentenceAudio'] as const;
+
+export type AnkiSlotRole = (typeof ANKI_SLOT_ROLES)[number];
+
+export function isAnkiSlotRole(role: AnkiProfileRole): role is AnkiSlotRole {
+  return (ANKI_SLOT_ROLES as readonly string[]).includes(role);
+}
+
 /**
  * 自定义映射的字段内容模板只认这组固定标记。
  *
@@ -50,6 +59,8 @@ export const ANKI_TEMPLATE_MARKERS = [
   'sentenceFurigana',
   'translation',
   'audio',
+  'wordAudio',
+  'image',
   'pos',
   'source',
   'tags'
@@ -118,7 +129,7 @@ export interface AnkiProfileSource {
  * 这些字段**只在实时模型确实存在时**才写；不写未知字段。
  * - `posField`：写入 token 词性（词卡入口带上 `pos` 时）。
  * - `timestampField`：写入创建时间戳（毫秒）。
- * - `definitionField`：刻意留空，由用户后续手填；为空时出卡带 warning。
+ * - `definitionField`：新词卡写入词典释义；新建时缺失释义会被拒绝，追加不覆盖已有释义。
  */
 export interface AnkiProfileExtras {
   posField?: string;
@@ -161,6 +172,33 @@ export interface AnkiProfileValidation {
   warnings: string[];
   unresolvedRoles: AnkiProfileRole[];
   resolvedFields: Partial<Record<AnkiProfileRole, string[]>>;
+  /** 实时模板的渲染能力；检测到时用于保护写入字段中的可见空白。 */
+  templateCapabilities?: AnkiTemplateCapabilities;
+  /** 当前 profile 在实时模型上的图片渲染能力；仅在请求视频截图时作为硬门禁。 */
+  imageCapability?: AnkiImageCapability;
+  /** 当前 profile 在实时模型上的单词音频能力；仅在请求词音频时使用。 */
+  wordAudioCapability?: AnkiWordAudioCapability;
+}
+
+export interface AnkiWordAudioCapability {
+  /** profile 中会渲染 `{wordAudio}` 的字段（含 wordAudio 角色的旧物化 `{audio}`）。 */
+  configuredFields: string[];
+  /** 其中真实存在、在卡片模板上可见且未被 `{{text:...}}` 剥离的字段。 */
+  playableFields: string[];
+}
+
+export interface AnkiTemplateCapabilities {
+  /** 模板脚本会从 innerHTML 的文本节点中删除空白。 */
+  stripsHtmlTextWhitespace: boolean;
+}
+
+export interface AnkiImageCapability {
+  /** profile 中有效模板包含 `{image}` 的字段。 */
+  configuredFields: string[];
+  /** 其中真实存在、在卡片模板上可见且未被 `{{text:...}}` 剥 HTML 的字段。 */
+  renderableFields: string[];
+  /** 至少有一个可渲染图片字段能与当前例句槽对齐，可安全参与追加。 */
+  appendAligned: boolean;
 }
 
 /** 发现的牌组与笔记类型（`POST /api/anki/catalog` 的响应体）。 */
@@ -409,10 +447,20 @@ export function validateAnkiTemplate(template: string): string[] {
 
 /** 把已知标记替换成值；缺值按空串处理。未知道具不会被替换。 */
 export function renderAnkiTemplate(template: string, values: Partial<Record<AnkiTemplateMarker, string>>): string {
-  return template.replace(
-    /\{(word|reading|sentence|sentenceFurigana|translation|audio|pos|source|tags)\}/g,
-    (_match, marker: AnkiTemplateMarker) => values[marker] ?? ''
+  return template.replace(TEMPLATE_MARKER_PATTERN, (match, marker: string) =>
+    KNOWN_TEMPLATE_MARKERS.has(marker) ? (values[marker as AnkiTemplateMarker] ?? '') : match
   );
+}
+
+/** 按现有标记语法解析模板，不维护第二份标记清单。 */
+export function templateHasMarker(template: string, marker: AnkiTemplateMarker): boolean {
+  TEMPLATE_MARKER_PATTERN.lastIndex = 0;
+  for (const match of template.matchAll(TEMPLATE_MARKER_PATTERN)) {
+    if (match[1] === marker) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -437,9 +485,11 @@ export function defaultTemplateForRole(profile: AnkiNoteTypeProfile, role: AnkiP
     case 'sentenceTranslation':
       return '{translation}';
     case 'sentenceAudio':
-    case 'wordAudio':
       return '{audio}';
+    case 'wordAudio':
+      return '{wordAudio}';
     case 'image':
+      return '{image}';
     case 'notes':
       return null;
     default:
@@ -623,6 +673,254 @@ export function getRoleSlots(role: AnkiProfileRoleFields | undefined): string[] 
 /** `roles.sentence` 的槽数（未映射时为 0）。 */
 export function getSentenceSlotCount(profile: AnkiNoteTypeProfile): number {
   return getRoleSlots(profile.roles.sentence).length;
+}
+
+/**
+ * `roles.image` 的追加槽位对齐：
+ * - 单字段映射只在单槽例句模型上安全；
+ * - `fields[]` 映射必须与例句槽数量一致且按同序排列；
+ * - 不满足时仍可用于新建，追加不得写入该字段。
+ */
+export function isImageSlotAligned(profile: AnkiNoteTypeProfile): boolean {
+  const image = profile.roles.image;
+  const sentenceSlots = getSentenceSlotCount(profile);
+  if (!image || sentenceSlots <= 0) {
+    return false;
+  }
+  if (Array.isArray(image.fields)) {
+    return image.fields.length === sentenceSlots;
+  }
+  return image.field ? sentenceSlots === 1 : false;
+}
+
+/**
+ * profile 中实际会渲染 `{image}` 的字段：显式模板与未设模板时的 image 角色默认 `{image}`。
+ * 不按字段名猜测图片字段。
+ */
+export function getConfiguredImageFields(profile: AnkiNoteTypeProfile): string[] {
+  const fields = new Set<string>();
+  const templates = profile.templates ?? {};
+  for (const field of getRoleSlots(profile.roles.image)) {
+    const effectiveTemplate = Object.prototype.hasOwnProperty.call(templates, field) ? templates[field] : '{image}';
+    if (templateHasMarker(effectiveTemplate, 'image')) {
+      fields.add(field);
+    }
+  }
+  for (const [field, template] of Object.entries(templates)) {
+    if (templateHasMarker(template, 'image')) {
+      fields.add(field);
+    }
+  }
+  return [...fields];
+}
+
+/** 句子槽角色占用的字段：这些字段属于例句配置，不当作词音频的专属目标。 */
+function getSentenceRoleFields(profile: AnkiNoteTypeProfile): Set<string> {
+  const fields = new Set<string>();
+  for (const role of ANKI_SLOT_ROLES) {
+    for (const field of getRoleSlots(profile.roles[role])) {
+      fields.add(field);
+    }
+  }
+  return fields;
+}
+
+/**
+ * profile 中实际会渲染单词音频的字段。
+ *
+ * - 显式模板里的 `{wordAudio}` 标记（任意字段均可）；
+ * - `wordAudio` 角色的默认模板 `{wordAudio}`；
+ * - 兼容旧版 `materializeProfileTemplates` 为 `wordAudio` 角色生成的精确 `{audio}`，
+ *   且该字段不属于句子槽角色（不改变既有句子 `{audio}` 语义）。
+ */
+export function getConfiguredWordAudioFields(profile: AnkiNoteTypeProfile): string[] {
+  const fields = new Set<string>();
+  const templates = profile.templates ?? {};
+  const sentenceFields = getSentenceRoleFields(profile);
+
+  for (const field of getRoleSlots(profile.roles.wordAudio)) {
+    if (sentenceFields.has(field)) {
+      continue;
+    }
+    const hasExplicitTemplate = Object.prototype.hasOwnProperty.call(templates, field);
+    if (!hasExplicitTemplate) {
+      fields.add(field);
+      continue;
+    }
+    const template = templates[field] ?? '';
+    if (templateHasMarker(template, 'wordAudio')) {
+      fields.add(field);
+      continue;
+    }
+    if (template.trim() === '{audio}') {
+      fields.add(field);
+    }
+  }
+  for (const [field, template] of Object.entries(templates)) {
+    if (!sentenceFields.has(field) && templateHasMarker(template, 'wordAudio')) {
+      fields.add(field);
+    }
+  }
+  return [...fields];
+}
+
+/**
+ * 为缺少 `wordAudio` 映射的旧自定义副本补充内置映射（典型场景：复制 5mdld 后只改了图片模板）。
+ *
+ * 仅当词条字段一致、至少第一个例句字段一致且目标字段未被其它角色占用时补充；
+ * 不替换已有 `wordAudio` 角色，也不改动任何既有字段内容模板。
+ * `fieldNames` 传入实时模型字段时，还要求内置必填字段与目标字段都真实存在。
+ */
+export function withBuiltinWordAudioMapping(
+  profile: AnkiNoteTypeProfile,
+  builtinProfile: AnkiNoteTypeProfile | null | undefined,
+  fieldNames?: readonly string[]
+): AnkiNoteTypeProfile {
+  if (!builtinProfile || getRoleSlots(profile.roles.wordAudio).length > 0) {
+    return profile;
+  }
+  const builtinWordAudio = getRoleSlots(builtinProfile.roles.wordAudio);
+  if (builtinWordAudio.length === 0) {
+    return profile;
+  }
+
+  const profileWord = getRoleSlots(profile.roles.word)[0];
+  const builtinWord = getRoleSlots(builtinProfile.roles.word)[0];
+  if (!profileWord || !builtinWord || profileWord !== builtinWord) {
+    return profile;
+  }
+
+  const builtinFirstSentence = getRoleSlots(builtinProfile.roles.sentence)[0];
+  if (!builtinFirstSentence || !getRoleSlots(profile.roles.sentence).includes(builtinFirstSentence)) {
+    return profile;
+  }
+
+  const occupied = new Set<string>();
+  for (const role of ANKI_PROFILE_ROLES) {
+    for (const field of getRoleSlots(profile.roles[role])) {
+      occupied.add(field);
+    }
+  }
+  if (builtinWordAudio.some((field) => occupied.has(field))) {
+    return profile;
+  }
+
+  const explicitTemplates = profile.templates ?? {};
+  if (builtinWordAudio.some((field) => Object.prototype.hasOwnProperty.call(explicitTemplates, field))) {
+    return profile;
+  }
+  if (Object.values(explicitTemplates).some((template) => templateHasMarker(template, 'wordAudio'))) {
+    return profile;
+  }
+
+  if (fieldNames) {
+    const present = new Set(fieldNames);
+    if (!present.has(builtinWord) || !present.has(builtinFirstSentence)) {
+      return profile;
+    }
+    if (!builtinWordAudio.every((field) => present.has(field))) {
+      return profile;
+    }
+    const required = builtinProfile.match?.requiredFields ?? [];
+    if (!required.every((field) => present.has(field))) {
+      return profile;
+    }
+  }
+
+  const builtinRole = builtinProfile.roles.wordAudio;
+  if (!builtinRole) {
+    return profile;
+  }
+  return {
+    ...profile,
+    roles: {
+      ...profile.roles,
+      wordAudio: Array.isArray(builtinRole.fields)
+        ? { fields: [...builtinRole.fields] }
+        : { field: builtinRole.field as string }
+    }
+  };
+}
+
+/** 单个图片模板字段能否在追加时安全落到当前例句槽。 */
+export function isImageFieldAppendAligned(profile: AnkiNoteTypeProfile, field: string): boolean {
+  const sentenceSlots = getSentenceSlotCount(profile);
+  if (sentenceSlots <= 0) {
+    return false;
+  }
+  let aligned = getRoleSlots(profile.roles.image).includes(field) && isImageSlotAligned(profile);
+  for (const role of ANKI_SLOT_ROLES) {
+    const slots = getRoleSlots(profile.roles[role]);
+    if (slots.includes(field) && slots.length === sentenceSlots) {
+      aligned = true;
+    }
+  }
+  return aligned;
+}
+
+export type AnkiImageSlotMode = 'new' | 'append';
+
+/**
+ * 给定可渲染图片字段，返回实际会写入目标槽位的字段。
+ * - 新建：槽位 0 的例句角色字段、非槽模板字段，以及未对齐 image 角色的首字段；
+ * - 追加：仅长度与例句槽一致的槽位角色字段，或对齐的 image 角色字段。
+ */
+export function getImageFieldsForSlot(
+  profile: AnkiNoteTypeProfile,
+  candidateFields: readonly string[],
+  mode: AnkiImageSlotMode,
+  slotIndex: number
+): string[] {
+  if (candidateFields.length === 0 || !Number.isInteger(slotIndex) || slotIndex < 0) {
+    return [];
+  }
+  const candidates = new Set(candidateFields);
+  const sentenceSlots = getSentenceSlotCount(profile);
+  const active = new Set<string>();
+  const roleFields = new Set<string>();
+
+  for (const role of ANKI_PROFILE_ROLES) {
+    const slots = getRoleSlots(profile.roles[role]);
+    for (const [index, field] of slots.entries()) {
+      roleFields.add(field);
+      if (!candidates.has(field)) {
+        continue;
+      }
+      if (role === 'image') {
+        if (isImageSlotAligned(profile)) {
+          if (index === slotIndex) {
+            active.add(field);
+          }
+        } else if (mode === 'new' && slotIndex === 0 && index === 0) {
+          active.add(field);
+        }
+        continue;
+      }
+      if (isAnkiSlotRole(role)) {
+        if (mode === 'append') {
+          if (slots.length === sentenceSlots && index === slotIndex) {
+            active.add(field);
+          }
+        } else if (index === slotIndex) {
+          active.add(field);
+        }
+        continue;
+      }
+      if (mode === 'new') {
+        active.add(field);
+      }
+    }
+  }
+
+  if (mode === 'new') {
+    for (const field of Object.keys(profile.templates ?? {})) {
+      if (!roleFields.has(field) && candidates.has(field)) {
+        active.add(field);
+      }
+    }
+  }
+
+  return [...active];
 }
 
 /** 固定标签缺省值：应用注入 `okashi`，5mdld profile 显式写同名值。 */

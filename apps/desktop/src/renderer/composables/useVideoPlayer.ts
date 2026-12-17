@@ -64,6 +64,8 @@ export interface UseVideoPlayer {
   previewSongId: Readonly<Ref<string | null>>;
   previewCurrentTime: Readonly<Ref<number>>;
   previewIsPlaying: Readonly<Ref<boolean>>;
+  /** 当前试听请求的 key（含加载中）；用于对话框等外部入口判断自己的试听是否仍生效。 */
+  previewActiveKey: Readonly<Ref<string>>;
 
   // ── 画面宿主（全应用唯一的 `<video>` 的搬运面）──────────────────────────────
   /**
@@ -162,7 +164,7 @@ let videoPlayGeneration = 0;
  * 暂停与恢复**不动**它 —— 与音频影子同口径（"end-of-line stop stays effective after resume"）。
  */
 let lineEndSec: number | null = null;
-let previewKey = '';
+const previewActiveKey = ref('');
 
 /**
  * 被局部试听挂起的全局视频快照。试听不写 `currentVideoHit` / `videoCurrentTime`，
@@ -375,13 +377,13 @@ const writeDurationBack = (songId: string, durationSec: number): void => {
  */
 const clearLineBoundary = (): void => {
   lineEndSec = null;
-  previewKey = '';
+  previewActiveKey.value = '';
 };
 
 /** 武装 / 覆盖句尾边界（`null` = 本次请求不带边界 → 等价于解除）。 */
 const applyLineBoundary = (boundary: { endSec: number; key: string } | null): void => {
   lineEndSec = boundary ? boundary.endSec : null;
-  previewKey = boundary ? boundary.key : '';
+  previewActiveKey.value = boundary ? boundary.key : '';
 };
 
 /** 清掉试听会话状态（不碰元素、不恢复全局源 —— 调用方决定下一步）。 */
@@ -800,7 +802,7 @@ const previewVideoLine = async (songId: string, start: number, end: number | nul
   const endSec =
     typeof end === 'number' && Number.isFinite(end) && end > startSec ? end : startSec + FALLBACK_LINE_DURATION_SEC;
 
-  if (key !== '' && previewKey === key && previewIsPlaying.value) {
+  if (key !== '' && previewActiveKey.value === key && previewIsPlaying.value) {
     stopVideoPreview();
     return;
   }
@@ -1015,6 +1017,7 @@ function buildApi(): UseVideoPlayer {
     previewSongId,
     previewCurrentTime,
     previewIsPlaying,
+    previewActiveKey,
     registerVideoStage,
     videoAspectRatioFor,
     playVideoLine,

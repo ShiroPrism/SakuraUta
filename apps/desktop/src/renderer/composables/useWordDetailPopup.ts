@@ -15,6 +15,8 @@ export interface Point {
 export interface WordPopupOrigin {
   songId: string;
   lineTime: number;
+  /** 来自 Suta 段落分词视图时记录当前块，供重叠段落优先选择。 */
+  blockId?: string;
 }
 
 interface UseWordDetailPopupOptions {
@@ -213,8 +215,10 @@ export function useWordDetailPopup(options: UseWordDetailPopupOptions = {}) {
     const target: AnkiModalTarget = {
       baseForm: token.base,
       reading: token.reading ?? '',
+      pronunciationSource: { language: token.lang, surface: token.surface },
       songId: currentOrigin.songId,
       hitTime: currentOrigin.lineTime,
+      ...(currentOrigin.blockId ? { paragraphBlockId: currentOrigin.blockId } : {}),
       // 词性随目标一起带到制卡弹窗 → 主进程写进 VocabPoS（没有就不写空话）。
       ...(token.pos ? { pos: token.pos } : {})
     };

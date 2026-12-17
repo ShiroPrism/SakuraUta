@@ -1,4 +1,4 @@
-export { TtsError, isTtsError } from './errors.js';
+export { TtsError, isTtsError, isRetryableTtsError } from './errors.js';
 export type { TtsErrorKind } from './errors.js';
 export type {
   EngineState,

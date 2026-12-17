@@ -1,14 +1,24 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 
-import type { ExternalAudioSourceRef } from '@okashi/core';
+import { isVideoSongId, type ExternalAudioSourceRef } from '@okashi/core';
 import type {
+  AnkiCardSubmitContext,
   AnkiCardPayload,
   AnkiLyricLine,
+  AnkiParagraphDraft,
   AnkiSubmitResult,
+  AnkiWordAudioRequest,
   FfmpegRemoveResponse,
   FfmpegStatus
 } from '@shared/types/anki.js';
+import {
+  ANKI_PARAGRAPH_BLOCK_ID_MAX_LENGTH,
+  ANKI_PARAGRAPH_TEXT_MAX_LENGTH,
+  ANKI_WORD_DEFINITION_MAX_LENGTH
+} from '@shared/types/anki.js';
+import { TTS_MAX_SPEAK_TEXT_LENGTH, isTtsLanguage } from '@shared/types/tts.js';
 import type { AudioSource } from '../services/fileResolver.js';
+import type { VideoSource } from '../services/videoResolver.js';
 import {
   validateAnkiProfile,
   type AnkiCatalog,
@@ -36,7 +46,9 @@ export interface AnkiCardsContext {
     songId: string,
     sources: ExternalAudioSourceRef
   ) => Promise<string | null> | string | null;
-  submitAnkiCard: (payload: AnkiCardPayload) => Promise<AnkiSubmitResult>;
+  /** 解析索引库里的视频来源；视频截图只接受 `kind === 'local'`。 */
+  resolveVideoSource?: (songId: string) => Promise<VideoSource | null>;
+  submitAnkiCard: (payload: AnkiCardPayload, context?: AnkiCardSubmitContext) => Promise<AnkiSubmitResult>;
 }
 
 export interface AnkiCatalogContext {
@@ -89,6 +101,47 @@ function isAnkiLyricLine(value: unknown): value is AnkiCardPayload['selectedLine
   );
 }
 
+/** 可选段落快照：接受块 ID、原文快照与整段意思，并限制尺寸，避免任意大对象进入字段组装。 */
+function parseAnkiParagraphDraft(value: unknown): AnkiParagraphDraft | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const draft = value as Record<string, unknown>;
+  if (
+    typeof draft.blockId !== 'string' ||
+    !draft.blockId.trim() ||
+    draft.blockId.length > ANKI_PARAGRAPH_BLOCK_ID_MAX_LENGTH ||
+    typeof draft.text !== 'string' ||
+    !draft.text.trim() ||
+    draft.text.length > ANKI_PARAGRAPH_TEXT_MAX_LENGTH ||
+    typeof draft.translation !== 'string' ||
+    draft.translation.length > ANKI_PARAGRAPH_TEXT_MAX_LENGTH
+  ) {
+    return null;
+  }
+  return {
+    blockId: draft.blockId,
+    text: draft.text,
+    translation: draft.translation
+  };
+}
+
+/** 可选词音频：语言必须是受支持的 TTS 语种，文本非空且不超过共享上限。 */
+function parseAnkiWordAudio(value: unknown): AnkiWordAudioRequest | null {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return null;
+  }
+  const request = value as Record<string, unknown>;
+  if (!isTtsLanguage(request.language) || typeof request.text !== 'string') {
+    return null;
+  }
+  const text = request.text.trim();
+  if (!text || text.length > TTS_MAX_SPEAK_TEXT_LENGTH) {
+    return null;
+  }
+  return { language: request.language, text };
+}
+
 /** 形状校验：字段齐全且类型正确才算合法请求体；否则返回 null（→ 400）。 */
 function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | null {
   const stringFields = [
@@ -127,6 +180,38 @@ function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | 
   if (body.syncAfterAdd !== undefined && typeof body.syncAfterAdd !== 'boolean') {
     return null;
   }
+  if (
+    body.videoStillTimeSec !== undefined &&
+    (typeof body.videoStillTimeSec !== 'number' ||
+      !Number.isFinite(body.videoStillTimeSec) ||
+      body.videoStillTimeSec < 0)
+  ) {
+    return null;
+  }
+  if (
+    body.wordDefinition !== undefined &&
+    (typeof body.wordDefinition !== 'string' || body.wordDefinition.length > ANKI_WORD_DEFINITION_MAX_LENGTH)
+  ) {
+    return null;
+  }
+
+  let paragraphDraft: AnkiParagraphDraft | undefined;
+  if (body.paragraphDraft !== undefined) {
+    const parsed = parseAnkiParagraphDraft(body.paragraphDraft);
+    if (!parsed) {
+      return null;
+    }
+    paragraphDraft = parsed;
+  }
+
+  let wordAudio: AnkiWordAudioRequest | undefined;
+  if (body.wordAudio !== undefined) {
+    const parsed = parseAnkiWordAudio(body.wordAudio);
+    if (!parsed) {
+      return null;
+    }
+    wordAudio = parsed;
+  }
 
   // profile 是契约数据：形状不合法直接 400（业务上是否适配实时模型交给 service 校验）。
   let profile: AnkiNoteTypeProfile | undefined;
@@ -143,6 +228,7 @@ function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | 
     reading: body.reading as string,
     songId: body.songId as string,
     selectedLines: body.selectedLines as AnkiCardPayload['selectedLines'],
+    ...(paragraphDraft ? { paragraphDraft } : {}),
     deckName: body.deckName as string,
     noteType: body.noteType as string,
     ankiConnectUrl: body.ankiConnectUrl as string,
@@ -153,7 +239,10 @@ function parseAnkiCardPayload(body: Record<string, unknown>): AnkiCardPayload | 
     ...(typeof body.pos === 'string' ? { pos: body.pos } : {}),
     ...(typeof body.sourceTitle === 'string' ? { sourceTitle: body.sourceTitle } : {}),
     ...(profile ? { profile } : {}),
-    ...(typeof body.syncAfterAdd === 'boolean' ? { syncAfterAdd: body.syncAfterAdd } : {})
+    ...(typeof body.syncAfterAdd === 'boolean' ? { syncAfterAdd: body.syncAfterAdd } : {}),
+    ...(typeof body.videoStillTimeSec === 'number' ? { videoStillTimeSec: body.videoStillTimeSec } : {}),
+    ...(wordAudio ? { wordAudio } : {}),
+    ...(typeof body.wordDefinition === 'string' ? { wordDefinition: body.wordDefinition } : {})
   };
 }
 
@@ -186,16 +275,28 @@ export async function handleAnkiCardsRequest(
       return true;
     }
 
-    // 与原 IPC handler 相同的参数补全：renderer 只传 songId，音频路径由服务端从索引库解析。
+    // 与原 IPC handler 相同的参数补全：renderer 只传 songId，媒体路径由服务端从索引库解析。
     let audioFilePath = payload.audioFilePath;
     let externalUncachedWarning: string | null = null;
-    if (!audioFilePath && payload.songId) {
+    let submitContext: AnkiCardSubmitContext | undefined;
+    if (isVideoSongId(payload.songId)) {
+      audioFilePath = '';
+      const source = await ctx.resolveVideoSource?.(payload.songId);
+      submitContext = {
+        videoSource: source
+          ? source.kind === 'local'
+            ? { kind: 'local', path: source.path }
+            : { kind: 'webdav' }
+          : null
+      };
+    } else if (!audioFilePath && payload.songId) {
       if (ctx.resolveAudioSource) {
         const source = await ctx.resolveAudioSource(payload.songId);
         if (source?.kind === 'external') {
           audioFilePath = (await ctx.resolveCachedExternalAudioPath?.(payload.songId, source.sources)) ?? '';
           if (!audioFilePath) {
             externalUncachedWarning = '该外链曲目尚未缓存，已跳过原曲音频切片';
+            submitContext = { ...(submitContext ?? {}), skipSentenceAudio: true };
           }
         } else {
           audioFilePath = source?.path ?? '';
@@ -205,7 +306,7 @@ export async function handleAnkiCardsRequest(
       }
     }
 
-    const result = await ctx.submitAnkiCard({ ...payload, audioFilePath });
+    const result = await ctx.submitAnkiCard({ ...payload, audioFilePath }, submitContext);
     if (externalUncachedWarning && (result.status === 'added' || result.status === 'appended')) {
       result.warnings = [...(result.warnings ?? []), externalUncachedWarning];
     }

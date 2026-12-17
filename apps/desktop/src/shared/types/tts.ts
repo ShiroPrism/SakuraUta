@@ -112,6 +112,8 @@ export interface TtsSpeakRequest {
   lang: TtsLanguage;
   text: string;
   kind: TtsSpeakKind;
+  /** `anki-word`：Anki 单词音频路径（有限重试与 VOICEVOX 离线专用错误）。 */
+  purpose?: 'anki-word';
 }
 
 /** `POST /api/tts/cache/clear` 的响应。 */

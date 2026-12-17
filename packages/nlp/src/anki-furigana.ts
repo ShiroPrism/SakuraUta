@@ -10,6 +10,7 @@
  * 但输出格式不同 —— 这里是 Anki 的 `surface[reading]` 文本语法，不是 `<ruby>` HTML。
  */
 
+import { findTokenTargetRanges } from '@okashi/core';
 import { containsKanji, escapeHtml } from './furigana.js';
 import { toHiragana } from './romaji.js';
 
@@ -42,6 +43,8 @@ export interface AnkiSentenceFormatOptions extends AnkiSentenceReadingOptions {
   wrap?: AnkiHighlightWrap;
   /** 是否给目标词加高亮标签，默认 true（`none` 高亮策略传 false）。 */
   highlight?: boolean;
+  /** 是否把英文词间空白编码为 `&nbsp;<wbr>`（供会清理 DOM 文本空白的模板保留空格）。 */
+  encodeEnglishWordGaps?: boolean;
 }
 
 export interface AnkiSentenceReading {
@@ -101,42 +104,6 @@ function locateTokens(rawText: string, tokens: AnkiSentenceToken[]): LocatedToke
   return located;
 }
 
-interface TokenRange {
-  from: number;
-  to: number;
-}
-
-/**
- * 找连续 token 序列，其 `base` 拼接等于目标词（优先，覆盖活用形）；base 一处都没命中时
- * 再用 `surface` 拼接兜底（分词器把活用形拆散、base 为空等历史数据）。
- */
-function findTargetRanges(located: LocatedToken[], target: string): TokenRange[] {
-  if (!target) {
-    return [];
-  }
-
-  const collect = (pick: (token: LocatedToken) => string): TokenRange[] => {
-    const ranges: TokenRange[] = [];
-    for (let from = 0; from < located.length; from += 1) {
-      let acc = '';
-      for (let to = from; to < located.length; to += 1) {
-        acc += pick(located[to]);
-        if (!target.startsWith(acc)) {
-          break;
-        }
-        if (acc === target) {
-          ranges.push({ from, to });
-          break;
-        }
-      }
-    }
-    return ranges;
-  };
-
-  const byBase = collect((token) => token.base);
-  return byBase.length > 0 ? byBase : collect((token) => token.surface);
-}
-
 /** 该 token 会生成 `surface[reading]`（只有含汉字且有读音的 token 才会）。 */
 function tokenHasReading(token: LocatedToken): boolean {
   return Boolean(token.reading) && containsKanji(token.surface);
@@ -148,8 +115,47 @@ function isLatinToken(token: LocatedToken | undefined): boolean {
 }
 
 function normalizeFuriganaGap(gap: string, previous: LocatedToken | undefined, next: LocatedToken | undefined): string {
-  const preserveSpace = isLatinToken(previous) || isLatinToken(next);
-  return gap.replace(/\s+/g, preserveSpace ? ' ' : '');
+  if (isLatinToken(previous) || isLatinToken(next)) {
+    return gap.replace(/\s+/g, ' ');
+  }
+  return gap.replace(/\s+/g, (_space, offset: number, source: string) => (source[offset - 1] === ';' ? ' ' : ''));
+}
+
+const HTML_WORD_GAP = '&nbsp;<wbr>';
+const LATIN_BEFORE_GAP = /\p{Script=Latin}[\p{P}\p{S}\p{M}\p{Nd}]*$/u;
+const LATIN_AFTER_GAP = /^[\p{P}\p{S}\p{M}\p{Nd}]*\p{Script=Latin}/u;
+
+function isProtectedAnkiGap(text: string, gapStart: number, gapEnd: number): boolean {
+  if (LATIN_BEFORE_GAP.test(text.slice(0, gapStart)) || LATIN_AFTER_GAP.test(text.slice(gapEnd))) {
+    return true;
+  }
+  return gapEnd < text.length && text.slice(0, gapStart).endsWith(';');
+}
+
+function renderWithEnglishWordGaps(
+  text: string,
+  start: number,
+  end: number,
+  renderText: (value: string) => string
+): string {
+  const segment = text.slice(start, end);
+  let result = '';
+  let cursor = 0;
+  for (const { 0: gap, index } of segment.matchAll(/\s+/gu)) {
+    const gapStart = start + index;
+    const gapEnd = gapStart + gap.length;
+    if (!isProtectedAnkiGap(text, gapStart, gapEnd)) {
+      continue;
+    }
+    result += renderText(segment.slice(cursor, index)) + HTML_WORD_GAP;
+    cursor = index + gap.length;
+  }
+  return result + renderText(segment.slice(cursor));
+}
+
+/** 保护拉丁文附近的词间空格与 `; ` 行分隔符后的空格（可隔着标点），在转义和组装卡片模板时插入可折行的 HTML。 */
+export function protectAnkiEnglishWordGaps(text: string, renderText = (value: string) => value): string {
+  return renderWithEnglishWordGaps(text, 0, text.length, renderText);
 }
 
 /** 单个 token 的渲染片段：注音语法 / ruby HTML / 纯文本。 */
@@ -184,12 +190,18 @@ function fallbackText(
   syntax: AnkiHighlightSyntax,
   wrap: AnkiHighlightWrap,
   highlight: boolean,
-  allOccurrences: boolean
+  allOccurrences: boolean,
+  encodeEnglishWordGaps: boolean
 ): AnkiSentenceReading {
+  const escapeFallback = (start: number, end: number): string =>
+    encodeEnglishWordGaps
+      ? renderWithEnglishWordGaps(text, start, end, (value) => escapeFor(syntax, value))
+      : escapeFor(syntax, text.slice(start, end));
+
   if (syntax === 'anki-furigana' || !highlight || wrap === 'none' || !target) {
     // 无 token 时没有可生成的注音，保留原文空格即可；不能把整句空白抹掉。
     return {
-      text: escapeFor(syntax, text),
+      text: escapeFallback(0, text.length),
       matched: Boolean(target) && text.includes(target)
     };
   }
@@ -204,15 +216,15 @@ function fallbackText(
     if (at < 0) {
       break;
     }
-    out += escapeHtml(text.slice(cursor, at));
-    out += `<${tag}>${escapeHtml(target)}</${tag}>`;
+    out += escapeFallback(cursor, at);
+    out += `<${tag}>${escapeFallback(at, at + target.length)}</${tag}>`;
     cursor = at + target.length;
     matched = true;
     if (!allOccurrences) {
       break;
     }
   }
-  out += escapeHtml(text.slice(cursor));
+  out += escapeFallback(cursor, text.length);
 
   return { text: out, matched };
 }
@@ -239,18 +251,19 @@ export function buildAnkiSentenceText(
   const wrap = options.wrap ?? 'b';
   const highlight = options.highlight ?? true;
   const allOccurrences = options.allOccurrences ?? true;
+  const encodeEnglishWordGaps = options.encodeEnglishWordGaps ?? false;
 
   // 没有分词数据时只能尽力而为：原文转义后整段使用，命中判断退化成子串包含。
   if (!text.trim() || !tokens || tokens.length === 0) {
-    return fallbackText(text, target, syntax, wrap, highlight, allOccurrences);
+    return fallbackText(text, target, syntax, wrap, highlight, allOccurrences, encodeEnglishWordGaps);
   }
 
   const located = locateTokens(text, tokens);
   if (located.length === 0) {
-    return fallbackText(text, target, syntax, wrap, highlight, allOccurrences);
+    return fallbackText(text, target, syntax, wrap, highlight, allOccurrences, encodeEnglishWordGaps);
   }
 
-  const ranges = findTargetRanges(located, target);
+  const ranges = findTokenTargetRanges(located, target);
   const activeRanges = allOccurrences ? ranges : ranges.slice(0, 1);
   const mark = highlight && wrap !== 'none';
 
@@ -276,28 +289,34 @@ export function buildAnkiSentenceText(
   let cursor = 0;
   let open = false;
 
+  const renderGap = (end: number, previous: LocatedToken | undefined, next?: LocatedToken): string => {
+    if (encodeEnglishWordGaps) {
+      return renderWithEnglishWordGaps(text, cursor, end, (value) =>
+        escapeFor(syntax, furigana ? value.replace(/\s+/g, '') : value)
+      );
+    }
+    const gap = text.slice(cursor, end);
+    return furigana ? escapeAnkiText(normalizeFuriganaGap(gap, previous, next)) : escapeFor(syntax, gap);
+  };
+
   for (let index = 0; index < located.length; index += 1) {
     const token = located[index];
+    const needsReadingDelimiter =
+      furigana &&
+      ((highlighted[index] && rangeHasReading.get(index) === true) || (!highlighted[index] && tokenHasReading(token)));
 
     // 标点保留，空白去掉；空格由下面的注音规则重新插入。
     if (token.start > cursor) {
-      const between = text.slice(cursor, token.start);
       // 高亮组只包目标词本身：先把标签收在词尾，再把词间空格放到标签外。
       // 日语 furigana 会把空白抹掉，行为不变；英语 bold 不会出现 `<b>built </b>`。
       if (open && !highlighted[index]) {
         out += `</${wrap}>`;
         open = false;
       }
-      out += furigana
-        ? escapeAnkiText(normalizeFuriganaGap(between, located[index - 1], token))
-        : escapeFor(syntax, between);
+      out += renderGap(token.start, located[index - 1], token);
     }
 
-    const needsSpace =
-      furigana &&
-      out.length > 0 &&
-      !out.endsWith(' ') &&
-      ((highlighted[index] && rangeHasReading.get(index) === true) || (!highlighted[index] && tokenHasReading(token)));
+    const needsSpace = needsReadingDelimiter && out.length > 0 && !out.endsWith(' ');
     if (needsSpace) {
       out += ' ';
     }
@@ -318,8 +337,7 @@ export function buildAnkiSentenceText(
     out += `</${wrap}>`;
   }
   if (cursor < text.length) {
-    const tail = text.slice(cursor);
-    out += furigana ? escapeAnkiText(normalizeFuriganaGap(tail, located.at(-1), undefined)) : escapeFor(syntax, tail);
+    out += renderGap(text.length, located.at(-1));
   }
 
   return {

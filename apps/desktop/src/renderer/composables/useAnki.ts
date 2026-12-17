@@ -24,12 +24,28 @@ function toPlainAnkiPayload(payload: AnkiCardPayload): AnkiCardPayload {
           }
         : {})
     })),
+    ...(payload.paragraphDraft
+      ? {
+          paragraphDraft: {
+            blockId: String(payload.paragraphDraft.blockId ?? ''),
+            text: String(payload.paragraphDraft.text ?? ''),
+            translation: String(payload.paragraphDraft.translation ?? '')
+          }
+        }
+      : {}),
     deckName: String(payload.deckName ?? ''),
     noteType: String(payload.noteType ?? ''),
     ankiConnectUrl: String(payload.ankiConnectUrl ?? ''),
     audioFilePath: String(payload.audioFilePath ?? ''),
     audioStartSec: Number(payload.audioStartSec),
     audioEndSec: Number(payload.audioEndSec),
+    ...(typeof payload.videoStillTimeSec === 'number' && Number.isFinite(payload.videoStillTimeSec)
+      ? { videoStillTimeSec: payload.videoStillTimeSec }
+      : {}),
+    ...(payload.wordAudio ? { wordAudio: { language: payload.wordAudio.language, text: payload.wordAudio.text } } : {}),
+    ...(typeof payload.wordDefinition === 'string' && payload.wordDefinition.trim()
+      ? { wordDefinition: payload.wordDefinition }
+      : {}),
     songVolumeGain: Number(payload.songVolumeGain ?? 1),
     ...(payload.pos ? { pos: String(payload.pos) } : {}),
     ...(payload.sourceTitle ? { sourceTitle: String(payload.sourceTitle) } : {}),

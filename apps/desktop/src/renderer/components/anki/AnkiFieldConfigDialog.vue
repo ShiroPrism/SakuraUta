@@ -63,12 +63,24 @@
             <span class="min-w-0 truncate text-xs text-[var(--ok-text-muted)]" :title="row.field">
               {{ row.field }}
             </span>
-            <span
-              class="inline-flex h-6 w-fit max-w-full items-center truncate rounded border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-1.5 text-[11px] whitespace-nowrap text-[var(--ok-text-secondary)]"
-              :title="fieldBadgeTitle(row)"
-            >
-              {{ fieldBadge(row) }}
-            </span>
+            <div class="flex min-w-0 flex-wrap items-center gap-1">
+              <span
+                class="inline-flex h-6 w-fit max-w-full items-center truncate rounded border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-1.5 text-[11px] whitespace-nowrap text-[var(--ok-text-secondary)]"
+                :title="fieldBadgeTitle(row)"
+              >
+                {{ fieldBadge(row) }}
+              </span>
+              <button
+                v-if="row.canMapAsImage"
+                type="button"
+                class="inline-flex h-5 cursor-pointer items-center rounded border border-[var(--ok-border)] bg-[var(--ok-surface-2)] px-1.5 text-[10px] whitespace-nowrap text-[var(--ok-brand-text)] transition-colors hover:border-[var(--ok-border-strong)] hover:bg-[var(--ok-surface-3)]"
+                :aria-pressed="row.role === 'image'"
+                :title="t('anki.roles.image')"
+                @click="onImageRoleToggle(row)"
+              >
+                {{ row.role === 'image' ? '−' : '+' }} {{ t('anki.roles.image') }}
+              </button>
+            </div>
             <input
               :value="row.template"
               :placeholder="fieldPlaceholder(row)"
@@ -118,6 +130,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Search } from '@lucide/vue';
 
+import { ANKI_TEMPLATE_MARKERS } from '@shared/types/ankiProfile.js';
 import type { AnkiFieldRow, AnkiProfileSettingsController } from '../../composables/useAnkiProfileSettings.js';
 import { ankiRoleLabel } from './ankiRoleLabels.js';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -136,17 +149,7 @@ const { t } = useI18n();
 
 const filterQuery = ref('');
 
-const TEMPLATE_MARKERS = [
-  '{word}',
-  '{reading}',
-  '{sentence}',
-  '{sentenceFurigana}',
-  '{translation}',
-  '{audio}',
-  '{pos}',
-  '{source}',
-  '{tags}'
-];
+const TEMPLATE_MARKERS = ANKI_TEMPLATE_MARKERS.map((marker) => `{${marker}}`);
 
 const filteredRows = computed(() => {
   const query = filterQuery.value.trim().toLowerCase();
@@ -154,7 +157,9 @@ const filteredRows = computed(() => {
     return props.anki.fieldRows;
   }
   return props.anki.fieldRows.filter((row) => {
-    const roleText = row.role ? ankiRoleLabel(row.role) : '';
+    const roleText = [row.role ? ankiRoleLabel(row.role) : '', row.canMapAsImage ? t('anki.roles.image') : ''].join(
+      ' '
+    );
     return (
       row.field.toLowerCase().includes(query) ||
       fieldBadge(row).toLowerCase().includes(query) ||
@@ -181,6 +186,9 @@ function extraLabel(kind: AnkiFieldRow['extraKind']): string {
 function fieldBadge(row: AnkiFieldRow): string {
   if (row.role) {
     const label = ankiRoleLabel(row.role);
+    if (row.role === 'image' && !props.anki.imageSlotAligned) {
+      return `${label} · ${t('anki.fieldConfig.newOnlyBadge')}`;
+    }
     return row.slotCount > 1 && row.slotIndex !== null
       ? t('anki.fieldConfig.slotBadge', { label, index: row.slotIndex + 1, count: row.slotCount })
       : label;
@@ -193,6 +201,9 @@ function fieldBadge(row: AnkiFieldRow): string {
 
 function fieldBadgeTitle(row: AnkiFieldRow): string {
   if (row.role) {
+    if (row.role === 'image' && !props.anki.imageSlotAligned) {
+      return `${ankiRoleLabel(row.role)} · ${t('anki.fieldConfig.newOnlyTitle')}`;
+    }
     return row.slotCount > 1
       ? t('anki.fieldConfig.slotTitle', {
           label: ankiRoleLabel(row.role),
@@ -228,5 +239,9 @@ function fieldPlaceholder(row: AnkiFieldRow): string {
 
 function onFieldTemplateChange(row: AnkiFieldRow, event: Event): void {
   props.anki.updateFieldTemplate(row.field, (event.target as HTMLInputElement).value);
+}
+
+function onImageRoleToggle(row: AnkiFieldRow): void {
+  props.anki.setImageFieldRole(row.field, row.role !== 'image');
 }
 </script>

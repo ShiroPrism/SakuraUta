@@ -157,7 +157,9 @@ test('body 形状非法（缺字段 / 类型不对 / selectedLines 非数组）�
     { ...VALID_PAYLOAD, selectedLines: [{ time: '12.3', rawText: '可愛い' }] },
     { ...VALID_PAYLOAD, audioStartSec: '12.3' },
     { ...VALID_PAYLOAD, songVolumeGain: '0.1' },
-    { ...VALID_PAYLOAD, songVolumeGain: 1.2 }
+    { ...VALID_PAYLOAD, songVolumeGain: 1.2 },
+    { ...VALID_PAYLOAD, wordDefinition: 42 },
+    { ...VALID_PAYLOAD, wordDefinition: 'x'.repeat(4001) }
   ];
   for (const body of invalidBodies) {
     const res = makeResponse();
@@ -194,6 +196,40 @@ test('分词 tokens 与词性 pos 透传给 service（SentFuriganaN 的注音 / 
   assert.equal(res.statusCode, 200);
   assert.equal(received.pos, '名詞');
   assert.deepEqual(received.selectedLines[0].tokens, tokens);
+});
+
+test('单词释义透传给 service；空白字符串也可到达 service 供其拒绝', async () => {
+  const res = makeResponse();
+  let received = null;
+  const handled = await handleAnkiCardsRequest(
+    makeRequest({ body: { ...VALID_PAYLOAD, wordDefinition: '可爱的词典释义' } }),
+    res,
+    makeCtx({
+      submitAnkiCard: async (payload) => {
+        received = payload;
+        return { status: 'added', message: 'ok', noteId: 8 };
+      }
+    })
+  );
+
+  assert.equal(handled, true);
+  assert.equal(res.statusCode, 200);
+  assert.equal(received.wordDefinition, '可爱的词典释义');
+
+  const blankRes = makeResponse();
+  let receivedBlank = null;
+  await handleAnkiCardsRequest(
+    makeRequest({ body: { ...VALID_PAYLOAD, wordDefinition: '   ' } }),
+    blankRes,
+    makeCtx({
+      submitAnkiCard: async (payload) => {
+        receivedBlank = payload;
+        return { status: 'error', code: 'anki_word_definition_unavailable', message: 'missing' };
+      }
+    })
+  );
+  assert.equal(blankRes.statusCode, 200);
+  assert.equal(receivedBlank.wordDefinition, '   ');
 });
 
 test('tokens 形状非法（缺 surface / base，类型不对，非数组）→ 400', async () => {
@@ -310,6 +346,7 @@ test('service 抛未预期异常 → 500 + {error: message}（renderer 经 ApiEr
 test('外链音源：命中播放缓存时传入缓存路径；未命中时跳过原曲切片并附带提示', async () => {
   const cachedRes = makeResponse();
   let receivedCached = null;
+  let cachedContext = null;
   await handleAnkiCardsRequest(
     makeRequest({ body: { ...VALID_PAYLOAD, songId: 'Artist - YT Cached' } }),
     cachedRes,
@@ -320,18 +357,21 @@ test('外链音源：命中播放缓存时传入缓存路径；未命中时跳�
         textPath: 'F:/fake/a.suta'
       }),
       resolveCachedExternalAudioPath: () => 'C:/cache/remote-audio/cached.bin',
-      submitAnkiCard: async (payload) => {
+      submitAnkiCard: async (payload, context) => {
         receivedCached = payload;
+        cachedContext = context;
         return { status: 'added', message: 'ok', noteId: 9 };
       }
     })
   );
   assert.equal(cachedRes.statusCode, 200);
   assert.equal(receivedCached.audioFilePath, 'C:/cache/remote-audio/cached.bin');
+  assert.equal(cachedContext?.skipSentenceAudio, undefined);
   assert.deepEqual(cachedRes.json(), { status: 'added', message: 'ok', noteId: 9 });
 
   const uncachedRes = makeResponse();
   let receivedUncached = null;
+  let uncachedContext = null;
   await handleAnkiCardsRequest(
     makeRequest({ body: { ...VALID_PAYLOAD, songId: 'Artist - YT Uncached' } }),
     uncachedRes,
@@ -342,14 +382,16 @@ test('外链音源：命中播放缓存时传入缓存路径；未命中时跳�
         textPath: 'F:/fake/b.suta'
       }),
       resolveCachedExternalAudioPath: () => null,
-      submitAnkiCard: async (payload) => {
+      submitAnkiCard: async (payload, context) => {
         receivedUncached = payload;
+        uncachedContext = context;
         return { status: 'added', message: 'ok', noteId: 10 };
       }
     })
   );
   assert.equal(uncachedRes.statusCode, 200);
   assert.equal(receivedUncached.audioFilePath, '');
+  assert.equal(uncachedContext?.skipSentenceAudio, true);
   assert.deepEqual(uncachedRes.json(), {
     status: 'added',
     message: 'ok',

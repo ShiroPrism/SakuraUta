@@ -230,7 +230,8 @@ test('POST /api/anki/cards：profile / templates / sourceTitle / syncAfterAdd �
         noteType: 'Generic',
         profile,
         sourceTitle: 'COLORS',
-        syncAfterAdd: true
+        syncAfterAdd: true,
+        wordDefinition: '可爱的词典释义'
       }
     }),
     res,
@@ -248,6 +249,7 @@ test('POST /api/anki/cards：profile / templates / sourceTitle / syncAfterAdd �
   assert.equal(received.profile.templates.Word, '{word}（{reading}）');
   assert.equal(received.sourceTitle, 'COLORS');
   assert.equal(received.syncAfterAdd, true);
+  assert.equal(received.wordDefinition, '可爱的词典释义');
   assert.equal(received.noteType, 'Generic');
 });
 
@@ -257,7 +259,9 @@ test('POST /api/anki/cards：profile 契约非法 / sourceTitle 非字符串 / s
     { ...VALID_PAYLOAD, profile: genericProfile({ roles: { word: { field: 'Word' } } }) },
     { ...VALID_PAYLOAD, profile: genericProfile({ templates: { Word: '{nope}' } }) },
     { ...VALID_PAYLOAD, sourceTitle: 42 },
-    { ...VALID_PAYLOAD, syncAfterAdd: 'yes' }
+    { ...VALID_PAYLOAD, syncAfterAdd: 'yes' },
+    { ...VALID_PAYLOAD, wordDefinition: 42 },
+    { ...VALID_PAYLOAD, wordDefinition: 'x'.repeat(4001) }
   ];
 
   for (const body of invalidBodies) {

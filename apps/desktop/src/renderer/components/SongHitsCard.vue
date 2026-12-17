@@ -192,6 +192,9 @@ const openAnki = (hit: SearchHitItem) => {
   props.openAnkiModal?.({
     baseForm: target.base,
     reading: target.reading ?? '',
+    ...(isFullLearningNlpLanguage(target.lang)
+      ? { pronunciationSource: { language: target.lang, surface: target.surface } }
+      : {}),
     songId: hit.songId,
     hitTime: hit.time,
     ...(target.pos ? { pos: target.pos } : {})

@@ -32,6 +32,7 @@ try {
   port.postMessage({
     ok: false,
     kind: isTtsError(error) ? error.kind : 'engine_error',
+    retryable: isTtsError(error) ? error.retryable : false,
     message: error instanceof Error ? error.message : String(error)
   });
 }

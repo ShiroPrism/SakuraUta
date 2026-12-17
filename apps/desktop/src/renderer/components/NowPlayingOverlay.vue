@@ -79,6 +79,7 @@
               :active-tab-mode="displayedTokenViewMode"
               :can-switch-to-paragraph="canSwitchToParagraph"
               :paragraph-lines="paragraphLines"
+              :paragraph-block-id="activeGrammarDetail?.block.block.blockId ?? null"
               :is-paragraph-loading="isLyricsMetadataLoading"
               :displayed-song-lines="displayedSongLines"
               :furigana-enabled="furiganaEnabled"

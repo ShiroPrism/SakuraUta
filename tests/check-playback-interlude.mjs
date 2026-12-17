@@ -278,6 +278,7 @@ test('制卡是第六条关闭路径：走 dismiss（不恢复），不是用户
     assert.deepEqual(cards[0].target, {
       baseForm: 'わかる',
       reading: 'わかる',
+      pronunciationSource: { language: 'ja', surface: 'わから' },
       pos: '動詞-一般',
       songId: 'song/a',
       hitTime: 12.5

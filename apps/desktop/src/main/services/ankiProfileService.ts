@@ -1,18 +1,28 @@
-import type { AnkiLyricLine } from '@shared/types/anki.js';
+import type { AnkiLyricLine, AnkiParagraphDraft } from '@shared/types/anki.js';
 import {
+  ANKI_SLOT_ROLES,
   ANKI_PROFILE_ROLES,
   DEFAULT_ANKI_PROFILE_TAGS,
+  getConfiguredImageFields,
+  getConfiguredWordAudioFields,
   getRoleSlots,
   getSentenceSlotCount,
+  isAnkiSlotRole,
+  isImageFieldAppendAligned,
+  isImageSlotAligned,
   renderAnkiTemplate,
+  templateHasMarker,
   validateAnkiProfile,
   type AnkiCatalog,
+  type AnkiImageCapability,
   type AnkiNoteTypeProfile,
   type AnkiProfileRole,
   type AnkiProfileValidation,
+  type AnkiTemplateCapabilities,
   type AnkiTemplateMarker
 } from '@shared/types/ankiProfile.js';
-import { buildAnkiSentenceText, type AnkiHighlightSyntax } from '@okashi/nlp';
+import { joinSegmentTexts } from '@okashi/core';
+import { buildAnkiSentenceText, escapeHtml, protectAnkiEnglishWordGaps, type AnkiHighlightSyntax } from '@okashi/nlp';
 
 import builtinEggrollsProfile from './ankiProfiles/builtin/eggrolls-jlpt10k-v3.json' with { type: 'json' };
 import {
@@ -28,6 +38,7 @@ import {
   syncCollection,
   updateNoteFields,
   type AnkiModelAnnotation,
+  type AnkiModelTemplates,
   type AnkiNoteFields
 } from './ankiConnectClient.js';
 
@@ -78,7 +89,11 @@ function roleEntries(profile: AnkiNoteTypeProfile): Array<[AnkiProfileRole, stri
 export function getMissingProfileFields(profile: AnkiNoteTypeProfile, fieldNames: string[]): string[] {
   const present = new Set(fieldNames);
   const missing: string[] = [];
-  for (const [, roleFields] of roleEntries(profile)) {
+  for (const [role, roleFields] of roleEntries(profile)) {
+    // 图片 / 词音频是可选的增量角色：模型缺这些字段不影响 profile 适用性。
+    if (role === 'wordAudio' || role === 'image') {
+      continue;
+    }
     for (const field of roleFields) {
       if (!present.has(field) && !missing.includes(field)) {
         missing.push(field);
@@ -300,7 +315,7 @@ export async function validateProfileAgainstModel(
   }
 
   const slotOwners = new Map<string, number>();
-  for (const role of SLOT_ROLES) {
+  for (const role of ANKI_SLOT_ROLES) {
     getRoleSlots(profile.roles[role]).forEach((field, index) => {
       const existing = slotOwners.get(field);
       if (existing !== undefined && existing !== index) {
@@ -334,8 +349,11 @@ export async function validateProfileAgainstModel(
 
   // ── 模板过滤器 / 字段是否在卡片上（老版本 AnkiConnect 缺接口时跳过，不阻断制卡） ──
   let templateText: string | null = null;
+  let templateCapabilities: AnkiTemplateCapabilities | undefined;
+  let visibleFields: Set<string> | null = null;
   try {
     const templates = await getModelTemplates(url, modelName);
+    templateCapabilities = detectTemplateCapabilities(templates);
     templateText = Object.values(templates ?? {})
       .map((template) => `${template?.Front ?? ''}\n${template?.Back ?? ''}`)
       .join('\n');
@@ -367,6 +385,10 @@ export async function validateProfileAgainstModel(
         warnings.push(`模板对字段「${field}」使用 {{text:...}}：HTML 会被剥离，模板中的高亮/注音不会显示`);
       }
     }
+    const definitionField = profile.extras?.definitionField;
+    if (definitionField && new RegExp(`\\{\\{\\s*text:${escapeRegExp(definitionField)}\\s*\\}\\}`).test(templateText)) {
+      warnings.push(`模板对释义字段「${definitionField}」使用 {{text:...}}：换行与 HTML 会被剥离`);
+    }
   }
 
   try {
@@ -394,7 +416,12 @@ export async function validateProfileAgainstModel(
           warnings.push(`模板字段「${field}」不在任何卡片模板上：写入后看不到`);
         }
       }
+      const definitionField = profile.extras?.definitionField;
+      if (definitionField && !visible.has(definitionField)) {
+        warnings.push(`释义字段「${definitionField}」不在任何卡片模板上：写入后看不到`);
+      }
     }
+    visibleFields = visible;
   } catch (error) {
     warnings.push(`无法读取笔记类型「${modelName}」的模板字段：${messageOf(error)}`);
   }
@@ -425,7 +452,63 @@ export async function validateProfileAgainstModel(
     }
   }
 
-  return { ok, warnings, unresolvedRoles: unresolved, resolvedFields };
+  const configuredImageFields = getConfiguredImageFields(profile);
+  if (configuredImageFields.length > 0 && !isImageSlotAligned(profile)) {
+    const imageSlots = getRoleSlots(profile.roles.image);
+    if (imageSlots.length > 0) {
+      warnings.push(
+        `image 角色有 ${imageSlots.length} 个字段，sentence 有 ${sentenceSlots} 个槽位：截图仅可用于新建，追加时不能写入图片字段`
+      );
+    }
+  }
+  const imageTextStripped = new Set<string>();
+  if (templateText !== null) {
+    for (const field of configuredImageFields) {
+      if (new RegExp(`\\{\\{\\s*text:${escapeRegExp(field)}\\s*\\}\\}`).test(templateText)) {
+        imageTextStripped.add(field);
+      }
+    }
+  }
+  const renderableImageFields =
+    templateText !== null && visibleFields !== null
+      ? configuredImageFields.filter(
+          (field) => fieldNames.includes(field) && visibleFields?.has(field) && !imageTextStripped.has(field)
+        )
+      : [];
+  const imageCapability: AnkiImageCapability = {
+    configuredFields: configuredImageFields,
+    renderableFields: renderableImageFields,
+    appendAligned: renderableImageFields.some((field) => isImageFieldAppendAligned(profile, field))
+  };
+
+  const configuredWordAudioFields = getConfiguredWordAudioFields(profile);
+  const wordAudioTextStripped = new Set<string>();
+  if (templateText !== null) {
+    for (const field of configuredWordAudioFields) {
+      if (new RegExp(`\\{\\{\\s*text:${escapeRegExp(field)}\\s*\\}\\}`).test(templateText)) {
+        wordAudioTextStripped.add(field);
+      }
+    }
+  }
+  const playableWordAudioFields =
+    templateText !== null && visibleFields !== null
+      ? configuredWordAudioFields.filter(
+          (field) => fieldNames.includes(field) && visibleFields?.has(field) && !wordAudioTextStripped.has(field)
+        )
+      : [];
+
+  return {
+    ok,
+    warnings,
+    unresolvedRoles: unresolved,
+    resolvedFields,
+    ...(templateCapabilities ? { templateCapabilities } : {}),
+    imageCapability,
+    wordAudioCapability: {
+      configuredFields: configuredWordAudioFields,
+      playableFields: playableWordAudioFields
+    }
+  };
 }
 
 function escapeRegExp(text: string): string {
@@ -485,14 +568,24 @@ export interface AnkiFieldData {
   reading?: string;
   pos?: string;
   selectedLines: AnkiLyricLine[];
+  /** 可选：完整 Suta 段落的原文快照与整段意思；原文与源行不一致时不复用源分词。 */
+  paragraphDraft?: AnkiParagraphDraft;
+  /** 可选：单词词典释义纯文本；新建时写入 profile.extras.definitionField。 */
+  definition?: string;
   /** `storeMediaFile` 返回的实际文件名；空则不写音频字段。 */
   audioFilename?: string;
+  /** 单词 TTS 音频的实际文件名；空则不写单词音频字段。 */
+  wordAudioFilename?: string;
+  /** `storeMediaFile` 返回的实际文件名；空则不写图片字段。 */
+  imageFilename?: string;
   /** 当前歌曲标题（`{source}` 标记；无法确定时为空）。 */
   sourceTitle?: string;
   /** 实时模型字段名：提供时只保留其中真实存在的字段（不写未知字段）。 */
   fieldNames?: string[];
   /** 目标槽位，默认 0（新建）。 */
   slotIndex?: number;
+  /** 实时笔记类型模板的渲染能力；用于在语义文本和 formatter 输出中保护英文词间空格。 */
+  templateCapabilities?: AnkiTemplateCapabilities;
 }
 
 export interface BuiltAnkiFields {
@@ -502,13 +595,49 @@ export interface BuiltAnkiFields {
   sentenceSlots: number;
 }
 
+const ANKI_LINE_SEPARATOR = '; ';
+
+function joinAnkiLineTexts(texts: Iterable<string>): string {
+  const parts: string[] = [];
+  for (const text of texts) {
+    if (text.trim().length > 0) {
+      parts.push(text.trim());
+    }
+  }
+  return parts.join(ANKI_LINE_SEPARATOR);
+}
+
 function joinSelectedLines(lines: AnkiLyricLine[]): {
-  rawText: string;
+  paragraphSourceText: string;
+  lineText: string;
   tokens: NonNullable<AnkiLyricLine['tokens']>;
 } {
-  const rawText = lines.map((line) => line.rawText ?? '').join('');
+  const paragraphSourceText = joinSegmentTexts(lines.map((line) => line.rawText ?? ''));
+  const lineText = joinAnkiLineTexts(lines.map((line) => line.rawText ?? ''));
   const tokens = lines.flatMap((line) => line.tokens ?? []);
-  return { rawText, tokens };
+  return { paragraphSourceText, lineText, tokens };
+}
+
+const HTML_WHITESPACE_STRIP_SIGNATURE = '|\\s+/g';
+
+function detectTemplateCapabilities(templates: AnkiModelTemplates): AnkiTemplateCapabilities | undefined {
+  const stripsHtmlTextWhitespace = Object.values(templates ?? {}).some((template) => {
+    const source = `${template?.Front ?? ''}\n${template?.Back ?? ''}`.replace(/\s+/g, '');
+    return source.includes('.innerHTML=') && source.includes(HTML_WHITESPACE_STRIP_SIGNATURE);
+  });
+  return stripsHtmlTextWhitespace ? { stripsHtmlTextWhitespace: true } : undefined;
+}
+
+/** 只读查询实时模板能力；查询失败不阻断制卡，也不启用额外的空白编码。 */
+export async function getModelTemplateCapabilities(
+  url: string,
+  modelName: string
+): Promise<AnkiTemplateCapabilities | undefined> {
+  try {
+    return detectTemplateCapabilities(await getModelTemplates(url, modelName));
+  } catch {
+    return undefined;
+  }
 }
 
 function mapSyntax(syntax: string | undefined): AnkiHighlightSyntax {
@@ -516,12 +645,6 @@ function mapSyntax(syntax: string | undefined): AnkiHighlightSyntax {
     return syntax;
   }
   return 'plain';
-}
-
-const SLOT_ROLES = ['sentence', 'sentenceReading', 'sentenceTranslation', 'sentenceAudio'] as const;
-
-function isSlotRole(role: AnkiProfileRole): role is (typeof SLOT_ROLES)[number] {
-  return (SLOT_ROLES as readonly string[]).includes(role);
 }
 
 function hasTemplate(profile: AnkiNoteTypeProfile, field: string): boolean {
@@ -535,6 +658,8 @@ interface TemplateValues extends Record<AnkiTemplateMarker, string> {
   sentenceFurigana: string;
   translation: string;
   audio: string;
+  wordAudio: string;
+  image: string;
   pos: string;
   source: string;
   tags: string;
@@ -547,6 +672,8 @@ interface DefaultRoleValues {
   sentenceReading: string;
   translation: string;
   audio: string;
+  wordAudio: string;
+  image: string;
 }
 
 /** 没有模板的角色字段默认值；`undefined` 表示该角色当前不写入。 */
@@ -554,7 +681,8 @@ function defaultRoleValue(
   role: AnkiProfileRole,
   index: number,
   slotIndex: number,
-  values: DefaultRoleValues
+  values: DefaultRoleValues,
+  imageSlotAligned = false
 ): string | undefined {
   switch (role) {
     case 'word':
@@ -569,9 +697,20 @@ function defaultRoleValue(
       return index === slotIndex ? values.translation : '';
     case 'sentenceAudio':
       return index === slotIndex ? values.audio : '';
+    case 'wordAudio':
+      return index === 0 ? values.wordAudio : '';
+    case 'image':
+      if (imageSlotAligned) {
+        return index === slotIndex ? values.image : '';
+      }
+      return index === 0 ? values.image : '';
     default:
       return undefined;
   }
+}
+
+function buildImageTag(imageFilename: string | undefined): string {
+  return imageFilename ? `<img src="${escapeHtml(imageFilename)}">` : '';
 }
 
 /**
@@ -584,12 +723,34 @@ function defaultRoleValue(
 export function buildFields(profile: AnkiNoteTypeProfile, data: AnkiFieldData): BuiltAnkiFields {
   const slotIndex = Math.max(0, data.slotIndex ?? 0);
   const sentenceSlots = Math.max(getSentenceSlotCount(profile), 1);
-  const { rawText, tokens } = joinSelectedLines(data.selectedLines);
-  const translation = data.selectedLines
-    .map((line) => line.translationText ?? '')
-    .filter(Boolean)
-    .join(' ');
+  const paragraphDraft = data.paragraphDraft;
+  const { paragraphSourceText, lineText, tokens: sourceTokens } = joinSelectedLines(data.selectedLines);
+  const rawText = paragraphDraft?.text ?? lineText;
+  // 段落快照仅用于确认所选段落：若它与源行不一致，旧 token 的字符命中不再可靠，宁可退回纯文本也不生成假注音/假高亮。
+  const tokens = paragraphDraft && paragraphDraft.text !== paragraphSourceText ? [] : sourceTokens;
+  const joinedTranslation = paragraphDraft
+    ? paragraphDraft.translation
+    : joinAnkiLineTexts(data.selectedLines.map((line) => line.translationText ?? ''));
+  const encodeEnglishWordGaps = data.templateCapabilities?.stripsHtmlTextWhitespace === true;
+  // 段落文案进入模板前先按纯文本转义，避免源文本里的标签字符被 Anki 当成 HTML 解释。
+  const splitParagraphLines = (value: string) => value.split(/\r\n|\r|\n/);
+  const formatParagraphPlainText = (value: string): string =>
+    splitParagraphLines(value)
+      .map((part) => (encodeEnglishWordGaps ? protectAnkiEnglishWordGaps(part, escapeHtml) : escapeHtml(part)))
+      .join('<br>');
+  const definition = data.definition?.trim() ? formatParagraphPlainText(data.definition) : '';
+  const sentenceText = paragraphDraft
+    ? formatParagraphPlainText(rawText)
+    : encodeEnglishWordGaps
+      ? protectAnkiEnglishWordGaps(rawText, escapeHtml)
+      : escapeHtml(rawText);
+  const translation = paragraphDraft
+    ? formatParagraphPlainText(joinedTranslation)
+    : encodeEnglishWordGaps
+      ? protectAnkiEnglishWordGaps(joinedTranslation, escapeHtml)
+      : escapeHtml(joinedTranslation);
   const templates = profile.templates ?? {};
+  const imageSlotAligned = isImageSlotAligned(profile);
 
   const highlight = profile.highlight;
   const syntax = highlight ? mapSyntax(highlight.syntax) : 'plain';
@@ -608,57 +769,102 @@ export function buildFields(profile: AnkiNoteTypeProfile, data: AnkiFieldData): 
     declaredTarget === 'sentence' && (syntax === 'plain' || !readingRoleMapped) ? 'sentence' : 'sentenceReading';
   const wantsHighlight = highlight !== undefined && highlight.syntax !== 'none' && wrap !== 'none';
 
-  const reading = buildAnkiSentenceText(rawText, tokens ?? [], target, {
-    syntax,
-    wrap,
-    allOccurrences,
-    highlight: wantsHighlight && effectiveTarget === 'sentenceReading'
-  });
-  const sentence = buildAnkiSentenceText(rawText, tokens ?? [], target, {
-    syntax: effectiveTarget === 'sentence' ? syntax : 'plain',
-    wrap,
-    allOccurrences,
-    highlight: wantsHighlight && effectiveTarget === 'sentence'
-  });
+  const renderSentence = (syntaxForValue: AnkiHighlightSyntax, highlight: boolean) => {
+    if (!paragraphDraft) {
+      return buildAnkiSentenceText(rawText, tokens ?? [], target, {
+        syntax: syntaxForValue,
+        wrap,
+        allOccurrences,
+        highlight,
+        encodeEnglishWordGaps
+      });
+    }
+    const parts = splitParagraphLines(rawText);
+    const rendered = parts.map((part) =>
+      buildAnkiSentenceText(part, parts.length === 1 ? (tokens ?? []) : [], target, {
+        syntax: syntaxForValue,
+        wrap,
+        allOccurrences,
+        highlight,
+        encodeEnglishWordGaps
+      })
+    );
+    return {
+      text: rendered.map((entry) => entry.text).join('<br>'),
+      matched: rendered.some((entry) => entry.matched)
+    };
+  };
+  const reading = renderSentence(syntax, wantsHighlight && effectiveTarget === 'sentenceReading');
+  const sentence = renderSentence(
+    effectiveTarget === 'sentence' ? syntax : 'plain',
+    wantsHighlight && effectiveTarget === 'sentence'
+  );
   // 模板显式使用 `{sentenceFurigana}` 时，高亮由该标记决定，不再看 effectiveTarget。
-  const renderedReading = buildAnkiSentenceText(rawText, tokens ?? [], target, {
-    syntax,
-    wrap,
-    allOccurrences,
-    highlight: wantsHighlight
-  });
+  const renderedReading = renderSentence(syntax, wantsHighlight);
 
   const audioValue = data.audioFilename ? `[sound:${data.audioFilename}]` : '';
+  const wordAudioValue = data.wordAudioFilename ? `[sound:${data.wordAudioFilename}]` : '';
+  const imageValue = buildImageTag(data.imageFilename);
   const values: TemplateValues = {
-    word: data.baseForm ?? '',
-    reading: data.reading ?? '',
-    sentence: rawText,
+    word: escapeHtml(data.baseForm ?? ''),
+    reading: escapeHtml(data.reading ?? ''),
+    sentence: sentenceText,
     sentenceFurigana: renderedReading.text,
     translation,
     audio: audioValue,
-    pos: data.pos ?? '',
-    source: data.sourceTitle ?? '',
-    tags: buildTags(profile).join(' ')
+    wordAudio: wordAudioValue,
+    image: imageValue,
+    pos: escapeHtml(data.pos ?? ''),
+    source: escapeHtml(data.sourceTitle ?? ''),
+    tags: escapeHtml(buildTags(profile).join(' '))
   };
   const defaultValues: DefaultRoleValues = {
-    word: data.baseForm ?? '',
-    reading: data.reading ?? '',
-    sentence: effectiveTarget === 'sentence' ? sentence.text : rawText,
+    word: escapeHtml(data.baseForm ?? ''),
+    reading: escapeHtml(data.reading ?? ''),
+    sentence: effectiveTarget === 'sentence' ? sentence.text : sentenceText,
     sentenceReading: reading.text,
     translation,
-    audio: audioValue
+    audio: audioValue,
+    wordAudio: wordAudioValue,
+    image: imageValue
   };
 
   const fields: AnkiNoteFields = {};
+  const sentenceRoleFields = new Set<string>();
+  for (const role of ANKI_SLOT_ROLES) {
+    for (const field of getRoleSlots(profile.roles[role])) {
+      sentenceRoleFields.add(field);
+    }
+  }
+  const wordAudioRoleFields = new Set(getRoleSlots(profile.roles.wordAudio));
 
   for (const [role, roleFields] of roleEntries(profile)) {
+    const isImageRole = role === 'image';
+    const isSlot = isAnkiSlotRole(role) || (isImageRole && imageSlotAligned);
     roleFields.forEach((field, index) => {
-      const isSlot = isSlotRole(role);
-      const value = hasTemplate(profile, field)
-        ? isSlot && index !== slotIndex
-          ? ''
-          : renderAnkiTemplate(templates[field], values)
-        : defaultRoleValue(role, index, slotIndex, defaultValues);
+      if (role === 'wordAudio' && sentenceRoleFields.has(field)) {
+        // 单词音频是独立内容：不与例句槽角色争同一字段。
+        return;
+      }
+      const inactiveImageField = isImageRole && !imageSlotAligned && index > 0;
+      let value: string | undefined;
+      if (hasTemplate(profile, field)) {
+        if (inactiveImageField || (isSlot && index !== slotIndex)) {
+          value = '';
+        } else if (
+          role === 'wordAudio' &&
+          wordAudioRoleFields.has(field) &&
+          !sentenceRoleFields.has(field) &&
+          (templates[field] ?? '').trim() === '{audio}'
+        ) {
+          // 兼容旧版 materializeProfileTemplates 为 wordAudio 角色生成的精确 `{audio}`。
+          value = wordAudioValue;
+        } else {
+          value = renderAnkiTemplate(templates[field], values);
+        }
+      } else {
+        value = defaultRoleValue(role, index, slotIndex, defaultValues, imageSlotAligned);
+      }
       if (value !== undefined) {
         fields[field] = value;
       }
@@ -680,7 +886,7 @@ export function buildFields(profile: AnkiNoteTypeProfile, data: AnkiFieldData): 
     fields[profile.extras.timestampField] = String(Date.now());
   }
   if (profile.extras?.definitionField && !hasValue(profile.extras.definitionField)) {
-    fields[profile.extras.definitionField] = '';
+    fields[profile.extras.definitionField] = definition;
   }
 
   const warnings: string[] = [];
@@ -721,16 +927,80 @@ export function pickModelFields(fields: AnkiNoteFields, fieldNames: string[]): A
   return picked;
 }
 
-/** 追加时只更新目标槽位的字段：四个例句角色在该槽的字段。 */
+export interface PickSlotFieldsOptions {
+  /** 缺省写音频字段（兼容既有音频制卡）；本地视频纯文本卡关闭。 */
+  includeAudio?: boolean;
+  /** 只有明确请求截图时才写图片角色字段；缺省保留既有图片。 */
+  includeImage?: boolean;
+}
+
+/** 追加时绝不能改写的单词音频字段：wordAudio 角色、独立渲染标记与旧版精确 `{audio}`。 */
+function getProtectedWordAudioFields(profile: AnkiNoteTypeProfile): Set<string> {
+  const protectedFields = new Set<string>([
+    ...getRoleSlots(profile.roles.wordAudio),
+    ...getConfiguredWordAudioFields(profile)
+  ]);
+  for (const [field, template] of Object.entries(profile.templates ?? {})) {
+    if (templateHasMarker(template, 'wordAudio')) {
+      protectedFields.add(field);
+    }
+  }
+  return protectedFields;
+}
+
+/**
+ * 目标例句槽内只要有字段同时受单词音频保护，追加前就必须拒绝。
+ * 若跳过该字段而写入同级字段，例句槽会处于残缺状态；主字段被跳过还会留下空槽，
+ * 导致下一次追加重复选中同一槽。
+ */
+export function getAppendSlotWordAudioConflict(profile: AnkiNoteTypeProfile, slotIndex: number): string | null {
+  const targetFields = new Set<string>();
+  for (const role of ANKI_SLOT_ROLES) {
+    const field = getRoleSlots(profile.roles[role])[slotIndex];
+    if (field) {
+      targetFields.add(field);
+    }
+  }
+  if (isImageSlotAligned(profile)) {
+    const imageField = getRoleSlots(profile.roles.image)[slotIndex];
+    if (imageField) {
+      targetFields.add(imageField);
+    }
+  }
+  if (targetFields.size === 0) {
+    return null;
+  }
+  for (const field of getProtectedWordAudioFields(profile)) {
+    if (targetFields.has(field)) {
+      return field;
+    }
+  }
+  return null;
+}
+
+/** 追加时只更新目标槽位的字段：例句角色，以及按需对齐的图片角色。 */
 export function pickSlotFields(
   profile: AnkiNoteTypeProfile,
   fields: AnkiNoteFields,
-  slotIndex: number
+  slotIndex: number,
+  options: PickSlotFieldsOptions = {}
 ): AnkiNoteFields {
+  const includeAudio = options.includeAudio ?? true;
+  const includeImage = options.includeImage ?? false;
   const picked: AnkiNoteFields = {};
-  for (const role of SLOT_ROLES) {
+  const protectedWordAudioFields = getProtectedWordAudioFields(profile);
+  for (const role of ANKI_SLOT_ROLES) {
+    if (role === 'sentenceAudio' && !includeAudio) {
+      continue;
+    }
     const field = getRoleSlots(profile.roles[role])[slotIndex];
-    if (field && field in fields) {
+    if (field && field in fields && !protectedWordAudioFields.has(field)) {
+      picked[field] = fields[field];
+    }
+  }
+  if (includeImage && isImageSlotAligned(profile)) {
+    const field = getRoleSlots(profile.roles.image)[slotIndex];
+    if (field && field in fields && !protectedWordAudioFields.has(field)) {
       picked[field] = fields[field];
     }
   }
@@ -750,7 +1020,7 @@ function escapeQueryValue(value: string): string {
 
 /**
  * 按 `duplicate.matchField` 找同词笔记（`findNotes` + `notesInfo`）。
- * 查询失败返回 null（与历史行为一致：AnkiConnect 抖动时宁可新建，也不阻断制卡）。
+ * 查询失败必须由调用方阻止写入：静默当作“无重复”会在 append 策略下误建重复词卡。
  */
 export async function findDuplicateByField(
   url: string,
@@ -760,26 +1030,22 @@ export async function findDuplicateByField(
   word: string,
   scope: 'collection' | 'deck' = 'deck'
 ): Promise<DuplicateNote | null> {
-  try {
-    if (!matchField || !word) {
-      return null;
-    }
-    const scopeClause = scope === 'collection' ? '' : `deck:"${escapeQueryValue(deckName)}" `;
-    const query = `${scopeClause}note:"${escapeQueryValue(modelName)}" ${matchField}:"${escapeQueryValue(word)}"`;
-    const noteIds = await findNoteIds(url, query);
-    if (noteIds.length === 0) {
-      return null;
-    }
-
-    const notes = await getNotesInfo(url, [noteIds[0]]);
-    const note = notes[0];
-    if (!note) {
-      return null;
-    }
-    return { noteId: note.noteId, fields: note.fields };
-  } catch {
+  if (!matchField || !word) {
     return null;
   }
+  const scopeClause = scope === 'collection' ? '' : `deck:"${escapeQueryValue(deckName)}" `;
+  const query = `${scopeClause}note:"${escapeQueryValue(modelName)}" ${matchField}:"${escapeQueryValue(word)}"`;
+  const noteIds = await findNoteIds(url, query);
+  if (noteIds.length === 0) {
+    return null;
+  }
+
+  const notes = await getNotesInfo(url, [noteIds[0]]);
+  const note = notes[0];
+  if (!note) {
+    return null;
+  }
+  return { noteId: note.noteId, fields: note.fields };
 }
 
 /** 去重字段：`duplicate.matchField` 缺省用 `roles.word` 的字段。 */
@@ -794,6 +1060,11 @@ export interface AnkiNoteWriteRequest {
   modelName: string;
   profile: AnkiNoteTypeProfile;
   fields: AnkiNoteFields;
+}
+
+/** 在已有笔记字段中找第一个空例句槽；-1 表示没有可追加槽位。 */
+export function findAvailableSentenceSlotIndex(profile: AnkiNoteTypeProfile, existingFields: AnkiNoteFields): number {
+  return getRoleSlots(profile.roles.sentence).findIndex((field) => !(existingFields[field] ?? '').trim());
 }
 
 export async function addNoteWithProfile(request: AnkiNoteWriteRequest): Promise<number> {
@@ -834,18 +1105,38 @@ export async function appendToExistingNoteByProfile(
     throw new Error('该 profile 没有映射 sentence 角色，无法追加例句');
   }
 
-  const slotIndex = sentenceFields.findIndex((field) => !(existing.fields[field] ?? '').trim());
+  const slotIndex = findAvailableSentenceSlotIndex(profile, existing.fields);
   if (slotIndex === -1) {
     throw new Error(`该笔记的 ${sentenceFields.length} 个例句槽已满，无法继续追加`);
   }
+  const conflictField = getAppendSlotWordAudioConflict(profile, slotIndex);
+  if (conflictField) {
+    throw new Error(
+      `例句槽字段「${conflictField}」与单词音频字段冲突：追加不会覆盖单词音频，请改用独立的单词音频字段或取消该槽冲突后重试`
+    );
+  }
+
+  const templateCapabilities =
+    data.templateCapabilities ??
+    (existing.modelName ? await getModelTemplateCapabilities(url, existing.modelName) : undefined);
 
   const built = buildFields(profile, {
     ...data,
+    ...(templateCapabilities ? { templateCapabilities } : {}),
     // 追加不变更词条 / extras：只组装目标槽位字段。
     fieldNames: data.fieldNames ?? undefined,
     slotIndex
   });
-  const slotFields = pickSlotFields(profile, built.fields, slotIndex);
+  const slotFields = pickSlotFields(profile, built.fields, slotIndex, {
+    includeAudio: Boolean(data.audioFilename),
+    includeImage: Boolean(data.imageFilename)
+  });
+  if (data.imageFilename) {
+    const expectedImageTag = buildImageTag(data.imageFilename);
+    if (!Object.values(slotFields).some((value) => value.includes(expectedImageTag))) {
+      throw new Error('该目标例句槽没有可渲染的图片字段，已取消写入');
+    }
+  }
   if (Object.keys(slotFields).length === 0) {
     throw new Error(`该 profile 的 sentence 槽位「${sentenceFields[slotIndex]}」没有可写字段`);
   }

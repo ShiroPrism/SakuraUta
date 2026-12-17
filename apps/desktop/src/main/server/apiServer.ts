@@ -334,6 +334,7 @@ export async function startInProcessApiServer(options: InProcessApiServerOptions
         getStatus: (language) => ttsService.getStatus(language),
         listVoices: (language) => ttsService.listVoices(language),
         speak: (language, text) => ttsService.speak(language, text),
+        speakAnkiWord: (language, text) => ttsService.speakAnkiWord(language, text),
         clearCache: () => ttsService.clearCache()
       };
 
@@ -694,6 +695,7 @@ export async function startInProcessApiServer(options: InProcessApiServerOptions
         resolveAudioSource: searchRuntime.handleResolveAudioSource,
         resolveCachedExternalAudioPath: (songId, sources) =>
           resolveCachedExternalAudioPath(searchRuntime.getCurrentDbPath(), songId, sources),
+        resolveVideoSource: handleResolveVideoSource,
         submitAnkiCard: ankiService.submitAnkiCard
       };
 

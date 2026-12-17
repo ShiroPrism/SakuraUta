@@ -56,6 +56,7 @@ test('混合行英文 token：词卡用英语 surface/base，无日语读音；A
     {
       baseForm: 'build',
       reading: '',
+      pronunciationSource: { language: 'en', surface: 'built' },
       songId: 'song-ja',
       hitTime: 12.5,
       pos: 'VERB'
@@ -79,6 +80,7 @@ test('同一混合行的日文 token：仍按日语读音/base 走词卡与制�
     {
       baseForm: 'ありがとう',
       reading: 'ありがとう',
+      pronunciationSource: { language: 'ja', surface: 'ありがとう' },
       songId: 'song-ja',
       hitTime: 12.5,
       pos: '感動詞'

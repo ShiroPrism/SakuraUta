@@ -29,6 +29,12 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(HERE, '../../..');
 
 const NO_MATCH_WARNING = '未在例句中找到目标词，已出卡但未高亮';
+const HTML_WHITESPACE_CLEANUP_SCRIPT = `<script>
+  el.innerHTML = el.innerHTML
+    .replace(/\\s*\\n\\s*/g, '')
+    .replace(/>\\s+</g, '><')
+    .replace(/(<[^>]+>)|\\s+/g, (m, tag) => tag || '');
+</script>`;
 
 // ── 夹具 ──────────────────────────────────────────────────────────────────
 
@@ -136,6 +142,25 @@ function ankiPayload(overrides = {}) {
     songVolumeGain: 0.5,
     ...overrides
   };
+}
+
+/** 5mdld 正面模板在浏览器 `el.innerHTML` 上执行的 `.SentDef` 空白清洗。 */
+function normalizeFiveMdldSentDef(html) {
+  return html
+    .replace(/\s*\n\s*/g, '')
+    .replace(/>\s+</g, '><')
+    .replace(/(<[^>]+>)|\s+/g, (_match, tag) => tag || '');
+}
+
+function visibleFiveMdldText(html) {
+  return normalizeFiveMdldSentDef(html)
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('<wbr>', '')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&#39;', "'")
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&amp;', '&');
 }
 
 /**
@@ -249,7 +274,7 @@ test('内置 5mdld profile：默认牌组 / 字段形状 / 4 槽 / 注音高亮 
   assert.equal(profile.id, 'eggrolls-jlpt10k-v3');
   assert.equal(profile.defaultDeck, 'eggrolls-JLPT10k-v3');
   assert.match(profile.match.modelName, /\\\.\\d\+/, '名称正则允许版本后缀');
-  for (const field of ['VocabKanji', 'SentKanji1', 'SentFurigana1', 'SentAudio1', 'SentDefSC1']) {
+  for (const field of ['VocabKanji', 'SentKanji1', 'SentFurigana1', 'SentAudio1', 'SentDefSC1', 'VocabDefSC']) {
     assert.equal(profile.match.requiredFields.includes(field), true, `requiredFields 缺 ${field}`);
   }
   assert.deepEqual(profile.roles.word, { field: 'VocabKanji' });
@@ -386,6 +411,27 @@ test('校验：字段全部存在 → ok，resolvedFields 带角色映射', asyn
   assert.deepEqual(result.unresolvedRoles, []);
   assert.deepEqual(result.resolvedFields.word, ['VocabKanji']);
   assert.deepEqual(result.resolvedFields.sentence, ['SentKanji1', 'SentKanji2', 'SentKanji3', 'SentKanji4']);
+  assert.equal(result.templateCapabilities, undefined);
+});
+
+test('校验：实时模板会清理 innerHTML 文本空白时返回能力', async () => {
+  stubAnkiConnect({
+    models: { [EGGROLLS_MODEL]: { fieldNames: eggrollsFields() } },
+    handlers: {
+      modelTemplates: () => ({
+        'Card 1': { Front: `<div class="SentDef"></div>${HTML_WHITESPACE_CLEANUP_SCRIPT}`, Back: '' }
+      })
+    }
+  });
+
+  const result = await validateProfileAgainstModel(
+    'http://anki-validate-whitespace',
+    getBuiltinProfiles()[0],
+    EGGROLLS_MODEL
+  );
+
+  assert.equal(result.ok, true, result.warnings.join('; '));
+  assert.deepEqual(result.templateCapabilities, { stripsHtmlTextWhitespace: true });
 });
 
 test('校验：模型不存在 → ok:false，所有角色未解决', async () => {
@@ -535,6 +581,330 @@ test('5mdld 组装：纯文本例句 + 注音高亮 + 词性 / NoteID / 空释�
   assert.equal(built.sentenceSlots, 4);
 });
 
+test('5mdld 组装：单词释义写入独立字段并安全转义换行', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({ definition: '第一义项 <b>x</b>\n第二义项 & y' }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.VocabDefSC, '第一义项 &lt;b&gt;x&lt;/b&gt;<br>第二义项 &amp; y');
+});
+
+test('逐句模式字段：歌词、译文、词条与读音按 HTML 实体转义', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      baseForm: 'A&B',
+      reading: 'R<1',
+      selectedLines: [
+        {
+          time: 1,
+          rawText: 'I <b>love</b> & you',
+          translationText: '<i>爱</i> & 你'
+        }
+      ]
+    }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.VocabKanji, 'A&amp;B');
+  assert.equal(built.fields.VocabFurigana, 'R&lt;1');
+  assert.equal(built.fields.SentKanji1, 'I &lt;b&gt;love&lt;/b&gt; &amp; you');
+  assert.equal(built.fields.SentDefSC1, '&lt;i&gt;爱&lt;/i&gt; &amp; 你');
+});
+
+test('5mdld 组装：英文译文经模板空白清洗后仍完整保留词间空格', () => {
+  const rawText = 'かき鳴らせ 光のファズで';
+  const tokens = [
+    { surface: 'かき鳴らせ', base: 'かき鳴らせ', reading: 'カキナラセ' },
+    { surface: '光', base: '光', reading: 'ヒカリ' },
+    { surface: 'の', base: 'の' },
+    { surface: 'ファズ', base: 'ファズ' },
+    { surface: 'で', base: 'で' }
+  ];
+
+  for (const translationText of ['Strum it loud with a fuzz of light', 'I want to make the thunder roar']) {
+    const built = buildFields(getBuiltinProfiles()[0], {
+      ...fieldData({
+        baseForm: '光',
+        selectedLines: [{ time: 39.66, rawText, translationText, tokens }],
+        templateCapabilities: { stripsHtmlTextWhitespace: true }
+      }),
+      fieldNames: eggrollsFields()
+    });
+    const encoded = translationText.replaceAll(' ', '&nbsp;<wbr>');
+
+    assert.equal(built.fields.SentKanji1, rawText);
+    assert.match(built.fields.SentFurigana1, /<b>光\[ひかり\]<\/b>/);
+    assert.equal(built.fields.SentDefSC1, encoded);
+    assert.equal(normalizeFiveMdldSentDef(built.fields.SentDefSC1), encoded);
+    assert.equal(visibleFiveMdldText(built.fields.SentDefSC1), translationText);
+  }
+});
+
+test('5mdld 组装：英文词间空格被保护，日文注音分隔空格仍为 ASCII 且日文例句不变', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      baseForm: '光',
+      reading: 'ひかり',
+      templateCapabilities: { stripsHtmlTextWhitespace: true },
+      selectedLines: [
+        {
+          time: 1,
+          rawText: 'I love 光 today',
+          tokens: [
+            { surface: 'I', base: 'I' },
+            { surface: 'love', base: 'love' },
+            { surface: '光', base: '光', reading: 'ヒカリ' },
+            { surface: 'today', base: 'today' }
+          ]
+        }
+      ]
+    }),
+    fieldNames: eggrollsFields()
+  });
+  const japanese = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({ templateCapabilities: { stripsHtmlTextWhitespace: true } }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.SentKanji1, 'I&nbsp;<wbr>love&nbsp;<wbr>光&nbsp;<wbr>today');
+  assert.equal(built.fields.SentFurigana1, 'I&nbsp;<wbr>love&nbsp;<wbr> <b>光[ひかり]</b>&nbsp;<wbr>today');
+  assert.equal(japanese.fields.SentFurigana1, '私[わたし]は <b>茄子[なす]</b>が 好き[すき]だ。');
+});
+
+test('5mdld 组装：标点与引号之间的英文空格在原文、读法和译文中均可显示', () => {
+  const result = buildFields(
+    getBuiltinProfiles()[0],
+    fieldData({
+      baseForm: 'hello',
+      templateCapabilities: { stripsHtmlTextWhitespace: true },
+      selectedLines: [
+        {
+          time: 1,
+          rawText: 'He said,',
+          translationText: 'He said,',
+          tokens: [
+            { surface: 'He', base: 'he' },
+            { surface: 'said', base: 'say' },
+            { surface: ',', base: ',' }
+          ]
+        },
+        {
+          time: 2,
+          rawText: '"hello"',
+          translationText: '"hello"',
+          tokens: [
+            { surface: '"', base: '"' },
+            { surface: 'hello', base: 'hello' },
+            { surface: '"', base: '"' }
+          ]
+        }
+      ]
+    })
+  );
+
+  assert.equal(result.fields.SentKanji1, 'He&nbsp;<wbr>said,;&nbsp;<wbr>&quot;hello&quot;');
+  assert.equal(visibleFiveMdldText(result.fields.SentKanji1), 'He said,; "hello"');
+  assert.equal(result.fields.SentFurigana1, 'He&nbsp;<wbr>said,;&nbsp;<wbr>&quot;<b>hello</b>&quot;');
+  assert.equal(visibleFiveMdldText(result.fields.SentFurigana1), 'He said,; "<b>hello</b>"');
+  assert.equal(visibleFiveMdldText(result.fields.SentDefSC1), 'He said,; "hello"');
+});
+
+test('通用 profile：多行英文的默认字段与模板字段保留空格、标点和高亮', () => {
+  const selectedLines = [
+    {
+      time: 1,
+      rawText: 'I kept the door',
+      translationText: 'Keep the door',
+      tokens: [
+        { surface: 'I', base: 'I' },
+        { surface: 'kept', base: 'keep' },
+        { surface: 'the', base: 'the' },
+        { surface: 'door', base: 'door' }
+      ]
+    },
+    {
+      time: 2,
+      rawText: 'open, for your echo!',
+      translationText: 'open, for your echo!',
+      tokens: [
+        { surface: 'open', base: 'open' },
+        { surface: ',', base: ',' },
+        { surface: 'for', base: 'for' },
+        { surface: 'your', base: 'your' },
+        { surface: 'echo', base: 'echo' },
+        { surface: '!', base: '!' }
+      ]
+    }
+  ];
+  const data = {
+    ...fieldData({ baseForm: 'echo', reading: '', selectedLines }),
+    fieldNames: GENERIC_FIELDS
+  };
+  const templateProfile = genericProfile({
+    templates: {
+      Sentence: '{sentenceFurigana}',
+      SentenceReading: '{sentence}',
+      Translation: 'Meaning: {translation}'
+    }
+  });
+
+  const defaults = buildFields(genericProfile(), data);
+  const templated = buildFields(templateProfile, data);
+
+  assert.equal(defaults.fields.Sentence, 'I kept the door; open, for your <b>echo</b>!');
+  assert.equal(defaults.fields.SentenceReading, 'I kept the door; open, for your echo!');
+  assert.equal(defaults.fields.Translation, 'Keep the door; open, for your echo!');
+  assert.equal(templated.fields.Sentence, defaults.fields.Sentence);
+  assert.equal(templated.fields.SentenceReading, defaults.fields.SentenceReading);
+  assert.equal(templated.fields.Translation, 'Meaning: Keep the door; open, for your echo!');
+  assert.equal(templated.fields.Translation.includes('&nbsp;'), false, '普通 profile 不编码 HTML 空白');
+});
+
+test('多行原文与译文以 `; ` 分隔：日文行间保留分号与空格，空白清洗后仍可见', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      templateCapabilities: { stripsHtmlTextWhitespace: true },
+      selectedLines: [
+        { time: 1, rawText: '泣いたり', translationText: 'Strum it loud' },
+        { time: 2, rawText: '笑ったり', translationText: 'with a fuzz of light' }
+      ]
+    }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.SentKanji1, '泣いたり;&nbsp;<wbr>笑ったり');
+  assert.equal(visibleFiveMdldText(built.fields.SentKanji1), '泣いたり; 笑ったり');
+  assert.equal(built.fields.SentFurigana1, '泣いたり;&nbsp;<wbr>笑ったり');
+  assert.equal(visibleFiveMdldText(built.fields.SentFurigana1), '泣いたり; 笑ったり');
+  assert.equal(
+    built.fields.SentDefSC1,
+    'Strum&nbsp;<wbr>it&nbsp;<wbr>loud;&nbsp;<wbr>with&nbsp;<wbr>a&nbsp;<wbr>fuzz&nbsp;<wbr>of&nbsp;<wbr>light'
+  );
+  assert.equal(visibleFiveMdldText(built.fields.SentDefSC1), 'Strum it loud; with a fuzz of light');
+});
+
+test('5mdld 组装：多行日文例句的 `; ` 在注音与空白清洗后仍保留', () => {
+  const selectedLines = [
+    {
+      time: 1,
+      rawText: '泣いたり',
+      translationText: 'Strum it loud',
+      tokens: [{ surface: '泣いたり', base: '泣く', reading: 'ナイタリ' }]
+    },
+    {
+      time: 2,
+      rawText: '笑ったり',
+      translationText: 'with a fuzz of light',
+      tokens: [{ surface: '笑ったり', base: '笑う', reading: 'ワラッタリ' }]
+    }
+  ];
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      baseForm: '笑う',
+      reading: 'わらう',
+      templateCapabilities: { stripsHtmlTextWhitespace: true },
+      selectedLines
+    }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.SentKanji1, '泣いたり;&nbsp;<wbr>笑ったり');
+  assert.equal(built.fields.SentFurigana1, '泣いたり[ないたり];&nbsp;<wbr> <b>笑ったり[わらったり]</b>');
+  assert.equal(
+    normalizeFiveMdldSentDef(built.fields.SentFurigana1),
+    '泣いたり[ないたり];&nbsp;<wbr><b>笑ったり[わらったり]</b>'
+  );
+  assert.equal(visibleFiveMdldText(built.fields.SentFurigana1), '泣いたり[ないたり]; <b>笑ったり[わらったり]</b>');
+  assert.equal(visibleFiveMdldText(built.fields.SentDefSC1), 'Strum it loud; with a fuzz of light');
+});
+
+test('多行日文例句与译文：不启用空白编码时仍以 `; ` 分隔且日语注音分隔不变', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      baseForm: '笑う',
+      reading: 'わらう',
+      selectedLines: [
+        {
+          time: 1,
+          rawText: '泣いたり',
+          translationText: '泣いたりする',
+          tokens: [{ surface: '泣いたり', base: '泣く', reading: 'ナイタリ' }]
+        },
+        {
+          time: 2,
+          rawText: '笑ったり',
+          translationText: '笑ったりする',
+          tokens: [{ surface: '笑ったり', base: '笑う', reading: 'ワラッタリ' }]
+        }
+      ]
+    }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.SentKanji1, '泣いたり; 笑ったり');
+  assert.equal(built.fields.SentFurigana1, '泣いたり[ないたり]; <b>笑ったり[わらったり]</b>');
+  assert.equal(built.fields.SentDefSC1, '泣いたりする; 笑ったりする');
+});
+
+test('多行日文译文：空白清洗后仍保留 `; ` 空格', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      templateCapabilities: { stripsHtmlTextWhitespace: true },
+      selectedLines: [
+        { time: 1, rawText: '泣いたり', translationText: '泣いたりする' },
+        { time: 2, rawText: '笑ったり', translationText: '笑ったりする' }
+      ]
+    }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.SentDefSC1, '泣いたりする;&nbsp;<wbr>笑ったりする');
+  assert.equal(visibleFiveMdldText(built.fields.SentDefSC1), '泣いたりする; 笑ったりする');
+});
+
+test('段落模式不受行分隔符影响：使用段落快照并按旧口径保留源 token', () => {
+  const built = buildFields(getBuiltinProfiles()[0], {
+    ...fieldData({
+      baseForm: '猫',
+      reading: 'ねこ',
+      templateCapabilities: { stripsHtmlTextWhitespace: true },
+      selectedLines: [
+        {
+          time: 1,
+          rawText: '私は',
+          tokens: [
+            { surface: '私', base: '私', reading: 'ワタシ' },
+            { surface: 'は', base: 'は' }
+          ]
+        },
+        {
+          time: 2,
+          rawText: '猫が好きだ。',
+          tokens: [
+            { surface: '猫', base: '猫', reading: 'ネコ' },
+            { surface: 'が', base: 'が' },
+            { surface: '好き', base: '好き', reading: 'スキ' },
+            { surface: 'だ', base: 'だ' },
+            { surface: '。', base: '。' }
+          ]
+        }
+      ],
+      paragraphDraft: {
+        blockId: 'b_01',
+        text: '私は猫が好きだ。',
+        translation: '我喜欢猫。'
+      }
+    }),
+    fieldNames: eggrollsFields()
+  });
+
+  assert.equal(built.fields.SentKanji1, '私は猫が好きだ。');
+  assert.equal(built.fields.SentFurigana1, '私[わたし]は <b>猫[ねこ]</b>が 好き[すき]だ。');
+  assert.equal(built.fields.SentDefSC1, '我喜欢猫。');
+  assert.equal(built.warnings.includes(NO_MATCH_WARNING), false);
+});
+
 test('5mdld 组装：只写实时模型存在的字段（不写未知字段）', () => {
   const fieldNames = ['VocabKanji', 'SentKanji1', 'SentFurigana1', 'SentDefSC1', 'SentAudio1'];
   const built = buildFields(getBuiltinProfiles()[0], {
@@ -679,6 +1049,69 @@ test('appendToExistingNoteByProfile：通用单槽写四字段；槽满报错', 
       ),
     /1 个例句槽已满/
   );
+});
+
+test('5mdld 追加：多行英文例句与译文写入目标槽并保留词间空格和标点', async () => {
+  let updated = null;
+  stubAnkiConnect({
+    models: { [EGGROLLS_MODEL]: { fieldNames: eggrollsFields() } },
+    handlers: {
+      modelTemplates: () => ({ 'Card 1': { Front: HTML_WHITESPACE_CLEANUP_SCRIPT, Back: '' } }),
+      notesInfo: () => [{ noteId: 7, modelName: EGGROLLS_MODEL, fields: { SentKanji1: { value: '既存例句' } } }],
+      updateNoteFields: ({ note }) => ((updated = note), null)
+    }
+  });
+
+  const warnings = await appendToExistingNoteByProfile(
+    'http://anki-append-five-mdld',
+    7,
+    getBuiltinProfiles()[0],
+    fieldData({
+      baseForm: 'echo',
+      reading: '',
+      audioFilename: 'okashi_echo.mp3',
+      fieldNames: eggrollsFields(),
+      selectedLines: [
+        {
+          time: 1,
+          rawText: 'I kept the door',
+          translationText: 'Keep the door',
+          tokens: [
+            { surface: 'I', base: 'I' },
+            { surface: 'kept', base: 'keep' },
+            { surface: 'the', base: 'the' },
+            { surface: 'door', base: 'door' }
+          ]
+        },
+        {
+          time: 2,
+          rawText: 'open, for your echo!',
+          translationText: 'open, for your echo!',
+          tokens: [
+            { surface: 'open', base: 'open' },
+            { surface: ',', base: ',' },
+            { surface: 'for', base: 'for' },
+            { surface: 'your', base: 'your' },
+            { surface: 'echo', base: 'echo' },
+            { surface: '!', base: '!' }
+          ]
+        }
+      ]
+    })
+  );
+
+  assert.deepEqual(updated, {
+    id: 7,
+    fields: {
+      SentKanji2:
+        'I&nbsp;<wbr>kept&nbsp;<wbr>the&nbsp;<wbr>door;&nbsp;<wbr>open,&nbsp;<wbr>for&nbsp;<wbr>your&nbsp;<wbr>echo!',
+      SentFurigana2:
+        'I&nbsp;<wbr>kept&nbsp;<wbr>the&nbsp;<wbr>door;&nbsp;<wbr>open,&nbsp;<wbr>for&nbsp;<wbr>your&nbsp;<wbr><b>echo</b>!',
+      SentDefSC2: 'Keep&nbsp;<wbr>the&nbsp;<wbr>door;&nbsp;<wbr>open,&nbsp;<wbr>for&nbsp;<wbr>your&nbsp;<wbr>echo!',
+      SentAudio2: '[sound:okashi_echo.mp3]'
+    }
+  });
+  assert.deepEqual(warnings, []);
 });
 
 test('标签：固定 okashi（过滤空串 / 去重）', () => {

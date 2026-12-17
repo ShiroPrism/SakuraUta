@@ -146,6 +146,47 @@ test('复制 5mdld 后逐字段等价（NoteID 时间戳除外）', () => {
   assert.deepEqual(after.warnings, before.warnings);
 });
 
+test('自定义 5mdld：英文译文与复制后改写模板都走同一空格保护，标签属性不变', () => {
+  const builtin = getBuiltinProfiles()[0];
+  const copy = materializeProfileTemplates(builtin);
+  const translationText = 'Strum it loud with a fuzz of light';
+  const encoded =
+    'Strum&nbsp;<wbr>it&nbsp;<wbr>loud&nbsp;<wbr>with&nbsp;<wbr>a&nbsp;<wbr>fuzz&nbsp;<wbr>of&nbsp;<wbr>light';
+  const data = fieldData({
+    fieldNames: EGGROLLS_FIELDS,
+    templateCapabilities: { stripsHtmlTextWhitespace: true },
+    selectedLines: [
+      {
+        time: 39.66,
+        rawText: 'かき鳴らせ 光のファズで',
+        translationText,
+        tokens: [
+          { surface: 'かき鳴らせ', base: 'かき鳴らせ', reading: 'カキナラセ' },
+          { surface: '光', base: '光', reading: 'ヒカリ' },
+          { surface: 'の', base: 'の' },
+          { surface: 'ファズ', base: 'ファズ' },
+          { surface: 'で', base: 'で' }
+        ]
+      }
+    ]
+  });
+
+  const builtinFields = buildFields(builtin, data);
+  const copiedFields = buildFields(copy, data);
+  delete builtinFields.fields.NoteID;
+  delete copiedFields.fields.NoteID;
+
+  assert.deepEqual(copiedFields.fields, builtinFields.fields);
+  assert.equal(copiedFields.fields.SentDefSC1, encoded);
+
+  copy.templates.SentDefSC1 = '<span class="meaning note" title="keep this gap">Meaning: {translation}</span>';
+  const customized = buildFields(copy, data);
+  assert.equal(
+    customized.fields.SentDefSC1,
+    `<span class="meaning note" title="keep this gap">Meaning: ${encoded}</span>`
+  );
+});
+
 test('通用 bold profile 复制等价：读法字段不会被额外加高亮', () => {
   const profile = genericProfile();
   const copy = materializeProfileTemplates(profile);

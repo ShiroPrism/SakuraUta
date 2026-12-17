@@ -88,7 +88,7 @@ export function buildDisplayLyricLines(songLines: SongLine[]): DisplayLyricLine[
 }
 
 /** 某个时间戳对应的展示行下标；无匹配返回 -1。 */
-export function findDisplayLineIndex(lines: readonly DisplayLyricLine[], time: number): number {
+export function findDisplayLineIndex(lines: readonly { time: number }[], time: number): number {
   const exact = lines.findIndex((line) => line.time === time);
   if (exact >= 0) {
     return exact;

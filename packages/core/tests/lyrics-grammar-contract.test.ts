@@ -13,6 +13,7 @@ import {
   codePointLength,
   computeGrammarContentHash,
   grammarLineId,
+  joinSegmentTexts,
   sliceByCodePoint,
   validateGrammarAnalysisV4,
   type GrammarAnalysisV4,
@@ -968,6 +969,14 @@ test('cross-line surface spacing is checked at anchor for spaced and compact scr
     (await anchorGrammarAnalysisToLrc({ analysis: japanese.analysis, projection: japanese.projection })).status,
     'ready'
   );
+});
+
+test('joinSegmentTexts：英语词距、标点与中日文紧凑边界共用同一规则', () => {
+  assert.equal(joinSegmentTexts(['I kept the door', 'open for your echo']), 'I kept the door open for your echo');
+  assert.equal(joinSegmentTexts(['open', ',', 'for', 'your', 'echo', '!']), 'open, for your echo!');
+  assert.equal(joinSegmentTexts(['already ', 'spaced']), 'already spaced');
+  assert.equal(joinSegmentTexts(['泣いたり', '笑ったり']), '泣いたり笑ったり');
+  assert.equal(joinSegmentTexts(['你好。', '世界。']), '你好。世界。');
 });
 
 test('Unicode ranges use code points and reject UTF-16 lookalike ranges at anchor', async () => {

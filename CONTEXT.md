@@ -585,13 +585,19 @@ _Avoid_: 词典数据库路径（该旧 JMDict 路径选择概念已移除）；
 点击歌词 token 后，按 `surface / base_form / reading` 到本地词典库查词、按词典优先级合并返回释义的过程。
 
 **制卡（Card Creation）**:
-把一个单词与选中的若干歌词行（例句）导出为一张 Anki 卡片。卡片正面是词形与读音，例句音频由所选行切片。可通过词典释义弹窗发起，以「词 + 例句行」为单位。
+把一个单词及其在歌词或字幕中的例句制作成 Anki 卡片。音频例句取自选中行的原曲音频，视频例句可附上对应字幕行的画面。
 _Avoid_: 导出（泛指文件）、背词（学习行为，不是卡片生产）
 
 **沙箱渲染（Sandboxed Rendering）**:
 词典 HTML/CSS 内容在隔离的 `<iframe sandbox>` 中渲染，无脚本、无外联资源加载，与应用自身 UI 完全隔离。
 
 ### Anki 制卡
+
+**段落例句（Paragraph Example）**:
+用命中歌词所在的完整段落及其「整段意思」制作的例句。制卡弹窗只读展示所选段落与整段意思，原文沿用源歌词分词保留注音和目标词高亮；需要调整范围时退回逐句选择。
+
+**例句截图（Example Still）**:
+附在例句上的本地视频画面，取自命中字幕行的中点。
 
 **牌组（Deck）**:
 Anki 中卡片的分组与调度容器；一个牌组可以混放多种笔记类型的笔记，本身不拥有字段。界面沿用 Anki 的「牌组」，用户口语中的「卡组」是同义词。
@@ -610,7 +616,7 @@ _Avoid_: 笔记类型（模板只是其中一部分）
 _Avoid_: 改字段（应用不创建/重命名字段）
 
 **字段内容模板（Field Template）**:
-自定义映射里按“目标字段名 → 受控标记字符串”描述字段内容，例如 `SentFurigana1: "{sentenceFurigana}"`、`Notes: "{word}（{reading}）"`。只认固定标记（word / reading / sentence / sentenceFurigana / translation / audio / pos / source / tags），不支持 Handlebars、正则或条件表达式；模板优先于角色默认内容。
+自定义映射里按“目标字段名 → 受控标记字符串”描述字段内容，例如 `SentFurigana1: "{sentenceFurigana}"`、`Notes: "{word}（{reading}）"`。固定标记包含词形、读音、例句、译文、音频、图片等，字段内容模板优先于角色默认内容。
 _Avoid_: 卡片模板（那是 Anki 的 HTML 模板，应用不修改）、Handlebars 模板
 
 **笔记类型 profile（Note Type Profile）**:

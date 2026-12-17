@@ -280,6 +280,8 @@ interface Props {
   activeTabMode?: TokenizationViewMode;
   canSwitchToParagraph: boolean;
   paragraphLines: ParagraphTokenLine[];
+  /** 段落分词当前所属 Suta 块；从该视图打开词卡时透传给重叠段落选择。 */
+  paragraphBlockId?: string | null;
   isParagraphLoading: boolean;
   displayedSongLines: DisplayLyricLine[];
   furiganaEnabled: boolean;
@@ -347,7 +349,11 @@ const openParagraphTokenPopup = (token: TokenDetail, line: ParagraphTokenLine, t
     return;
   }
   activeParagraphTokenKey.value = tokenKey;
-  props.openWordPopup(token, event, { songId: props.songId, lineTime: line.time });
+  props.openWordPopup(token, event, {
+    songId: props.songId,
+    lineTime: line.time,
+    ...(props.paragraphBlockId ? { blockId: props.paragraphBlockId } : {})
+  });
 };
 
 const canShowParagraphTranslation = computed(() => hasParagraphTranslation(props.paragraphLines));

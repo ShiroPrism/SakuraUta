@@ -21,6 +21,7 @@ interface EdgeTtsWorkerResult {
   ok: boolean;
   data?: Uint8Array;
   kind?: TtsErrorKind;
+  retryable?: boolean;
   message?: string;
 }
 
@@ -32,7 +33,11 @@ export class EdgeTtsWorkerClient implements EdgeClient {
     return this.voices.listVoices(localePrefix);
   }
 
-  synthesize(options: { text: string; voiceShortName: string; speed: number }): Promise<Buffer> {
+  synthesize(options: { text: string; voiceShortName: string; speed: number; signal?: AbortSignal }): Promise<Buffer> {
+    const signal = options.signal;
+    if (signal?.aborted) {
+      return Promise.reject(new TtsError('engine_offline', 'edge-tts 合成已取消', { retryable: false }));
+    }
     const request: EdgeTtsWorkerRequest = {
       text: options.text,
       voiceShortName: options.voiceShortName,
@@ -46,16 +51,27 @@ export class EdgeTtsWorkerClient implements EdgeClient {
           return;
         }
         settled = true;
+        signal?.removeEventListener('abort', onAbort);
         void worker.terminate();
         action();
       };
+      const onAbort = (): void => {
+        finish(() => reject(new TtsError('engine_offline', 'edge-tts 合成已取消', { retryable: false })));
+      };
+      signal?.addEventListener('abort', onAbort, { once: true });
 
       worker.once('message', (message: EdgeTtsWorkerResult) => {
         if (message.ok && message.data) {
           finish(() => resolve(Buffer.from(message.data as Uint8Array)));
           return;
         }
-        finish(() => reject(new TtsError(message.kind ?? 'engine_error', message.message ?? 'edge-tts 合成失败')));
+        finish(() =>
+          reject(
+            new TtsError(message.kind ?? 'engine_error', message.message ?? 'edge-tts 合成失败', {
+              retryable: message.retryable
+            })
+          )
+        );
       });
       worker.once('error', (error) => {
         finish(() =>

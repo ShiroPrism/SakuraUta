@@ -234,8 +234,10 @@
       :visible="isAnkiModalOpen"
       :base-form="currentAnkiTarget.baseForm"
       :reading="currentAnkiTarget.reading"
+      :pronunciation-source="currentAnkiTarget.pronunciationSource"
       :song-id="currentAnkiTarget.songId"
       :hit-time="currentAnkiTarget.hitTime"
+      :paragraph-block-id="currentAnkiTarget.paragraphBlockId"
       :pos="currentAnkiTarget.pos"
       :source-title="ankiSourceTitle"
       :anki-connect-url="ankiConnectUrl"
@@ -244,6 +246,10 @@
       :anki-profile="ankiProfileSettings.activeProfile ?? undefined"
       :anki-sync-after-add="ankiProfileSettings.syncAfterAdd"
       :song-volume-gain="songVolume"
+      :preview-selection="previewAnkiSelection"
+      :stop-selection-preview="stopAnkiSelectionPreview"
+      :selection-preview-active-key="ankiSelectionPreviewActiveKey"
+      :selection-preview-pending-key="ankiSelectionPreviewPendingKey"
       @close="closeAnkiModal"
       @submit="handleAnkiSubmit"
     />
@@ -404,7 +410,8 @@ import { getSongAudioUrl } from './utils/audioUrl.js';
 import { buildSongCoverVersion } from './utils/coverUrl.js';
 import { getSongVideoUrl } from './utils/mediaUrl.js';
 import { composeVolume, dbToLinearGain, isTrimTruncated, normalizeVolumeTrimDb } from './utils/volumeTrim.js';
-import type { AnkiCardPayload } from '@shared/types/anki.js';
+import { isVideoSongId } from '@okashi/core';
+import { ANKI_WARNING_WORD_AUDIO_UNAVAILABLE, type AnkiCardPayload } from '@shared/types/anki.js';
 import { SEARCH_PAGE_DEFAULT_HITS } from '@shared/types/search.js';
 import {
   applyTemporaryOffsetToDisplayLines,
@@ -923,6 +930,43 @@ const currentMediaIsPlaying = computed(() =>
 
 const { isAnkiModalOpen, currentAnkiTarget, openAnkiModal, closeAnkiModal, submitCard: submitAnkiCard } = useAnki();
 
+/**
+ * Anki 选段试听复用既有单句播放通道：音频走 shadow、视频走同一 `<video>` 试听会话，
+ * 不新增第三个播放器。关闭/切换选择时只停止本次弹窗发起的 key，避免误停别的试听。
+ */
+const previewAnkiSelection = (startSec: number, endSec: number | null, key: string, songId: string): void => {
+  if (isVideoSongId(songId)) {
+    if (video.previewActiveKey.value === key && !video.previewIsPlaying.value) {
+      void video.endPreview();
+      return;
+    }
+    void video.previewVideoLine(songId, startSec, endSec, key).catch(() => {});
+    return;
+  }
+  shadow.playSingleLine(startSec, endSec, key, songId);
+};
+
+const stopAnkiSelectionPreview = (key: string): void => {
+  if (!key) return;
+  if (video.previewActiveKey.value === key) {
+    void video.endPreview();
+    return;
+  }
+  if (shadow.shadowActiveKey.value === key || shadow.shadowPendingKey.value === key) {
+    shadow.stopShadowReading();
+  }
+};
+
+const ankiSelectionPreviewActiveKey = computed(() => {
+  const songId = currentAnkiTarget.value?.songId ?? '';
+  return isVideoSongId(songId) ? video.previewActiveKey.value : shadow.shadowActiveKey.value;
+});
+
+const ankiSelectionPreviewPendingKey = computed(() => {
+  const songId = currentAnkiTarget.value?.songId ?? '';
+  return isVideoSongId(songId) ? '' : shadow.shadowPendingKey.value;
+});
+
 const displayProjection = usePlaybackDisplayProjection({
   audio,
   video,
@@ -1181,6 +1225,9 @@ const ankiProfileSettings = useAnkiProfileSettings({
   noteType: settings.ankiNoteType,
   persist: prefs.persistUiSettings
 });
+watch(isAnkiModalOpen, (open) => {
+  if (open) void ankiProfileSettings.loadBuiltinProfiles().catch(() => {});
+});
 
 const derived = useDerivedDataRefresh({
   currentView: nav.currentView,
@@ -1275,7 +1322,9 @@ const setLyricsContainerRef = (element: Element | ComponentPublicInstance | null
 const ankiDialogRef = ref<InstanceType<typeof AnkiCardDialog> | null>(null);
 
 const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
+  const target = currentAnkiTarget.value;
   const result = await submitAnkiCard(payload);
+  if (currentAnkiTarget.value !== target) return;
   const translatedMessage =
     result.status === 'error'
       ? (translateErrorCode(result.code, result.params) ?? result.message)
@@ -1283,16 +1332,22 @@ const handleAnkiSubmit = async (payload: AnkiCardPayload) => {
         ? t(`backend.ankiResult.${result.code}`, result.params ?? {})
         : result.message;
 
+  const warnings = (result.warnings ?? []).map((warning) => translateErrorCode(warning) ?? warning);
   if (result.status === 'error') {
-    ankiDialogRef.value?.setFeedback('error', translatedMessage, result.warnings ?? []);
+    ankiDialogRef.value?.setFeedback('error', translatedMessage, warnings);
   } else if (result.status === 'skipped') {
     // 通用 profile 的 skip 策略：没有写入任何东西，不能按成功自动关窗。
-    ankiDialogRef.value?.setFeedback('error', translatedMessage, result.warnings ?? []);
+    ankiDialogRef.value?.setFeedback('error', translatedMessage, warnings);
   } else {
     // 服务端文案已带实际使用的笔记类型（自动发现的模型名对用户可见）；
     // warnings（目标词未命中 / 新词无释义）排在主文案下面，不另开面板。
-    ankiDialogRef.value?.setFeedback('success', `✓ ${translatedMessage}`, result.warnings ?? []);
-    setTimeout(() => closeAnkiModal(), 1800);
+    ankiDialogRef.value?.setFeedback('success', `✓ ${translatedMessage}`, warnings);
+    setTimeout(
+      () => {
+        if (currentAnkiTarget.value === target) closeAnkiModal();
+      },
+      result.warnings?.includes(ANKI_WARNING_WORD_AUDIO_UNAVAILABLE) ? 4_500 : 1_800
+    );
   }
 };
 

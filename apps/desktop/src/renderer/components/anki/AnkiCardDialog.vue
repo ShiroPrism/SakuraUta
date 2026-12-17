@@ -1,76 +1,197 @@
 <template>
   <Dialog :open="visible" @update:open="handleDialogOpenChange">
     <DialogScrollContent
-      class="my-0 flex max-h-[85vh] w-full max-w-[calc(100vw-2rem)] min-h-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[540px]"
+      class="my-0 flex max-h-[92vh] w-full max-w-[calc(100vw-1.5rem)] min-h-0 flex-col gap-0 overflow-hidden p-0 sm:max-w-[620px]"
     >
-      <DialogHeader class="shrink-0 gap-1 border-b border-[var(--ok-divider)] px-6 py-4 pr-14 text-left">
-        <div class="flex items-baseline gap-3">
-          <DialogTitle class="text-2xl leading-tight font-bold text-[var(--ok-text-primary)]">{{
+      <DialogHeader class="shrink-0 gap-0 border-b border-[var(--ok-divider)] px-4 py-3 pr-11 text-left">
+        <div class="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+          <DialogTitle class="text-xl leading-tight font-bold text-[var(--ok-text-primary)]">{{
             baseForm
           }}</DialogTitle>
           <span
-            v-if="reading"
-            class="rounded-full bg-[var(--ok-brand-subtle)] px-2.5 py-0.5 text-sm text-[var(--ok-brand-text)]"
+            v-if="displayReading"
+            class="rounded-full bg-[var(--ok-brand-subtle)] px-2 py-0.5 text-[11px] leading-none text-[var(--ok-brand-text)]"
           >
-            {{ reading }}
+            {{ displayReading }}
           </span>
         </div>
-        <DialogDescription class="text-xs text-[var(--ok-text-muted)]">
+        <DialogDescription class="sr-only">
           {{ t('anki.card.subtitle') }}
         </DialogDescription>
       </DialogHeader>
 
-      <!-- Quick range selector -->
-      <div class="flex items-center gap-2 border-b border-[var(--ok-divider)] px-6 py-2.5">
-        <span class="text-xs text-[var(--ok-text-muted)]">{{ t('anki.card.quickSelectPrefix') }}</span>
-        <button
-          v-for="range in [1, 2, 3]"
-          :key="range"
-          class="cursor-pointer rounded-full border border-[var(--ok-border)] px-3 py-0.5 text-xs text-[var(--ok-text-secondary)] transition hover:border-[var(--ok-brand-text)] hover:text-[var(--ok-text-primary)]"
-          @click="selectRange(range)"
+      <!-- Selection toolbar: Suta paragraph picker, selection summary, preview -->
+      <div
+        data-anki-toolbar
+        class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-[var(--ok-divider)] px-4 py-2"
+      >
+        <div
+          v-if="paragraphCandidates.length > 0"
+          data-anki-paragraph-bar
+          class="flex flex-[1_1_auto] items-center gap-1.5"
         >
-          {{ t('anki.card.rangeChip', { range }) }}
-        </button>
-        <span class="ml-auto text-xs tabular-nums text-[var(--ok-text-muted)]">
-          {{ t('anki.card.selectedCount', { count: selectedLines.length }) }}
-        </span>
-        <button
-          class="cursor-pointer text-xs text-[var(--ok-text-muted)] transition hover:text-[var(--ok-text-secondary)]"
-          @click="clearSelection"
-        >
-          {{ t('anki.card.clearSelection') }}
-        </button>
+          <span
+            class="shrink-0 rounded-[4px] bg-[var(--ok-surface-3)] px-1.5 py-0.5 text-[10px] leading-none font-semibold tracking-wide text-[var(--ok-text-muted)]"
+            >Suta</span
+          >
+          <Select
+            v-if="paragraphCandidates.length > 1"
+            :model-value="selectedParagraphCandidate?.blockId ?? ''"
+            @update:model-value="handleParagraphBlockChange"
+          >
+            <SelectTrigger
+              class="h-7 min-w-[112px] flex-1 border-[var(--ok-control-border)] bg-[var(--ok-control-bg)] text-xs text-[var(--ok-control-text)]"
+              :aria-label="t('anki.card.paragraphSelectLabel')"
+              :title="t('anki.card.paragraphOverlapHint')"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="candidate in paragraphCandidates" :key="candidate.blockId" :value="candidate.blockId">
+                {{ paragraphOptionLabel(candidate) }}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+          <span
+            v-else
+            class="min-w-0 truncate text-xs text-[var(--ok-text-secondary)]"
+            :title="selectedParagraphCandidate ? paragraphOptionLabel(selectedParagraphCandidate) : undefined"
+          >
+            {{ selectedParagraphCandidate ? paragraphOptionLabel(selectedParagraphCandidate) : '' }}
+          </span>
+          <Button
+            v-if="!paragraphMode"
+            type="button"
+            variant="secondary"
+            size="xs"
+            class="h-7 shrink-0 px-2.5"
+            @click="enterParagraphMode"
+          >
+            {{ t('anki.card.useParagraph') }}
+          </Button>
+        </div>
+
+        <div v-if="!paragraphMode" class="flex shrink-0 items-center gap-2">
+          <span class="text-xs tabular-nums text-[var(--ok-text-muted)]">
+            {{ t('anki.card.selectedCount', { count: selectedLines.length }) }}
+          </span>
+          <button
+            type="button"
+            class="cursor-pointer text-xs text-[var(--ok-text-muted)] transition hover:text-[var(--ok-text-secondary)]"
+            @click="resetToHitLine"
+          >
+            {{ t('anki.card.hitLineOnly') }}
+          </button>
+        </div>
+
+        <div class="ml-auto flex shrink-0 items-center gap-2">
+          <Button
+            v-if="paragraphMode"
+            type="button"
+            variant="quiet"
+            size="xs"
+            class="h-7 px-2.5"
+            @click="exitParagraphMode"
+          >
+            <ArrowLeft class="size-3" aria-hidden="true" />
+            {{ t('anki.card.backToLines') }}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            size="xs"
+            class="h-7 px-2.5"
+            :data-anki-selection-preview="paragraphMode ? 'paragraph' : 'lines'"
+            :disabled="!canPreviewSelection"
+            :aria-pressed="isSelectionPreviewActive"
+            @click="toggleSelectionPreview"
+          >
+            <Square v-if="isSelectionPreviewActive" class="size-3" aria-hidden="true" />
+            <Volume2 v-else class="size-3" aria-hidden="true" />
+            {{
+              t(
+                isSelectionPreviewActive
+                  ? 'anki.card.stopSelectionPreview'
+                  : paragraphMode
+                    ? 'anki.card.previewParagraph'
+                    : 'anki.card.previewSelection'
+              )
+            }}
+          </Button>
+        </div>
       </div>
 
-      <!-- Lyric list -->
-      <div ref="lyricListRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div
+        v-if="showWordDefinitionWarning"
+        data-anki-word-definition-missing
+        role="status"
+        class="shrink-0 border-b border-[var(--ok-divider)] px-4 py-2 text-xs leading-[18px] text-[var(--ok-danger)]"
+      >
+        {{ t('anki.card.wordDefinitionUnavailable') }}
+      </div>
+
+      <!-- Selected Suta paragraph preview -->
+      <div
+        v-if="paragraphMode"
+        data-anki-paragraph-preview
+        class="ok-scroll min-h-0 flex-1 space-y-2.5 overflow-y-auto px-4 py-3"
+      >
+        <section>
+          <span class="text-[10px] font-medium tracking-widest text-[var(--ok-text-muted)] uppercase">
+            {{ t('anki.card.paragraphOriginalLabel') }}
+          </span>
+          <p
+            data-anki-paragraph-text
+            class="mt-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-[16px] leading-[26px] break-words whitespace-pre-wrap text-[var(--ok-text-primary)] select-text"
+          >
+            {{ selectedParagraphCandidate?.text ?? '' }}
+          </p>
+        </section>
+        <section>
+          <span class="text-[10px] font-medium tracking-widest text-[var(--ok-text-muted)] uppercase">
+            {{ t('anki.card.paragraphMeaningLabel') }}
+          </span>
+          <p
+            data-anki-paragraph-meaning
+            class="mt-1 rounded-md border border-[var(--ok-border)] bg-[var(--ok-control-bg)] px-3 py-2 text-[16px] leading-[26px] break-words whitespace-pre-wrap text-[var(--ok-text-primary)] select-text"
+          >
+            {{ selectedParagraphCandidate?.meaning ?? '' }}
+          </p>
+        </section>
+      </div>
+
+      <!-- Lyric list (line mode) -->
+      <div v-else ref="lyricListRef" class="ok-scroll min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <div v-if="isLoadingLyrics" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
           {{ t('anki.card.loadingLyrics') }}
         </div>
         <div v-else-if="displayLines.length === 0" class="py-8 text-center text-sm text-[var(--ok-text-muted)]">
           {{ t('anki.card.emptyLyrics') }}
         </div>
-        <div v-else class="space-y-1.5">
+        <div v-else class="space-y-1">
           <label
             v-for="line in displayLines"
             :key="line.time"
             :data-line-time="line.time"
             :data-hit-line="isHitLine(line.time) ? 'true' : undefined"
-            class="flex cursor-pointer items-start gap-3 rounded-[8px] border px-3.5 py-2.5 transition-colors"
-            :class="
+            :title="isHitLine(line.time) ? t('anki.card.hitLineLockedHint') : undefined"
+            class="flex items-start gap-2.5 rounded-[8px] border px-3 py-2 transition-colors"
+            :class="[
               selectedTimes.has(line.time)
                 ? 'border-[var(--ok-brand-muted)] bg-[var(--ok-brand-subtle)]'
-                : 'border-transparent hover:bg-[var(--ok-surface-3)]'
-            "
+                : 'border-transparent hover:bg-[var(--ok-surface-3)]',
+              isHitLine(line.time) ? 'cursor-default' : 'cursor-pointer'
+            ]"
           >
             <input
               type="checkbox"
-              class="mt-[3px] h-4 w-4 shrink-0 cursor-pointer accent-[var(--ok-brand)]"
+              class="mt-[5px] h-4 w-4 shrink-0 cursor-pointer accent-[var(--ok-brand)] disabled:cursor-not-allowed disabled:opacity-60"
+              :disabled="isSubmitting || isHitLine(line.time)"
               :checked="selectedTimes.has(line.time)"
               @change="toggleLine(line.time)"
             />
             <div class="min-w-0 flex-1">
-              <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+              <div class="flex flex-wrap items-baseline gap-x-2">
                 <span
                   class="text-[16px] leading-[26px]"
                   :class="
@@ -78,7 +199,16 @@
                       ? 'text-[var(--ok-text-primary)]'
                       : 'text-[var(--ok-text-secondary)]'
                   "
-                  >{{ line.rawText }}</span
+                  ><template v-if="isHitLine(line.time)"
+                    ><template v-for="(segment, segmentIndex) in hitLyricSegments" :key="`${line.time}-${segmentIndex}`"
+                      ><mark
+                        v-if="segment.matched"
+                        data-anki-hit-word="true"
+                        class="bg-transparent text-[var(--ok-brand-text)]"
+                        >{{ segment.text }}</mark
+                      ><template v-else>{{ segment.text }}</template></template
+                    ></template
+                  ><template v-else>{{ line.rawText }}</template></span
                 >
                 <span
                   v-if="isHitLine(line.time)"
@@ -87,7 +217,7 @@
                   {{ t('anki.card.hitBadge') }}
                 </span>
               </div>
-              <div v-if="line.translationText" class="mt-1 text-xs leading-5 text-[var(--ok-text-muted)]">
+              <div v-if="line.translationText" class="mt-0.5 text-xs leading-5 text-[var(--ok-text-muted)]">
                 {{ line.translationText }}
               </div>
             </div>
@@ -95,43 +225,109 @@
         </div>
       </div>
 
+      <div
+        v-if="shouldOfferWordAudio"
+        class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-[var(--ok-divider)] px-4 py-2"
+      >
+        <label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
+          <input
+            v-model="wordAudioEnabled"
+            type="checkbox"
+            :disabled="isSubmitting"
+            class="h-4 w-4 shrink-0 cursor-pointer accent-[var(--ok-brand)] disabled:cursor-not-allowed"
+          />
+          <span class="text-sm font-medium text-[var(--ok-text-primary)]">{{ t('anki.card.wordAudioLabel') }}</span>
+        </label>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          :disabled="!wordAudioEnabled || !wordAudio || isSubmitting"
+          @click="previewWordAudio"
+        >
+          <Volume2 class="h-4 w-4" />
+          {{ t(isWordAudioPreviewActive ? 'anki.card.wordAudioStop' : 'anki.card.wordAudioPreview') }}
+        </Button>
+        <p v-if="wordAudioPreviewError" role="status" class="basis-full text-xs text-[var(--ok-danger)]">
+          {{ wordAudioPreviewError }}
+        </p>
+      </div>
+
+      <!-- Local-video still option -->
+      <label
+        v-if="shouldOfferVideoStill"
+        data-anki-video-still-toggle
+        class="flex shrink-0 cursor-pointer items-start gap-2.5 border-t border-[var(--ok-divider)] px-4 py-2"
+      >
+        <input
+          v-model="videoStillEnabled"
+          data-anki-video-still-checkbox
+          type="checkbox"
+          :disabled="isSubmitting"
+          class="mt-0.5 h-4 w-4 shrink-0 cursor-pointer accent-[var(--ok-brand)] disabled:cursor-not-allowed"
+        />
+        <span class="min-w-0">
+          <span class="block text-sm font-medium text-[var(--ok-text-primary)]">
+            {{ t('anki.card.videoStillLabel') }}
+          </span>
+          <span class="mt-0.5 block text-xs leading-[18px] text-[var(--ok-text-muted)]">
+            {{ t('anki.card.videoStillHint') }}
+          </span>
+        </span>
+      </label>
+      <div
+        v-else-if="showVideoStillMappingHint"
+        data-anki-video-still-hint
+        role="status"
+        class="shrink-0 border-t border-[var(--ok-divider)] px-4 py-2 text-xs leading-[18px] text-[var(--ok-text-muted)]"
+      >
+        {{ t('anki.card.videoStillMappingHint') }}
+      </div>
+
       <!-- Footer: deck name + submit -->
-      <div class="flex items-center gap-3 border-t border-[var(--ok-divider)] px-6 py-4">
-        <div class="flex flex-1 flex-col gap-1">
-          <label class="text-[10px] uppercase tracking-widest text-[var(--ok-text-muted)]">{{
-            t('anki.card.deckLabel')
-          }}</label>
-          <div class="relative">
-            <input
-              v-model="localDeckName"
-              class="w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] py-1.5 pr-10 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden transition focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring placeholder:text-[var(--ok-text-muted)]"
-              :placeholder="t('anki.card.deckPlaceholder')"
-            />
-            <ClearInputButton v-if="localDeckName" :label="t('anki.card.clearDeckAria')" @clear="localDeckName = ''" />
-          </div>
+      <div class="flex shrink-0 flex-wrap items-center gap-2.5 border-t border-[var(--ok-divider)] px-4 py-2.5">
+        <label for="anki-card-deck-name" class="shrink-0 text-[10px] text-[var(--ok-text-muted)]">{{
+          t('anki.card.deckLabel')
+        }}</label>
+        <div class="relative min-w-[160px] flex-1">
+          <input
+            id="anki-card-deck-name"
+            v-model="localDeckName"
+            class="h-9 w-full rounded-lg border border-[var(--ok-border)] bg-[var(--ok-control-bg)] pr-9 pl-3 text-sm text-[var(--ok-text-primary)] outline-hidden transition focus-visible:border-[var(--ok-border-strong)] focus-visible:ring-2 focus-visible:ring-ring placeholder:text-[var(--ok-text-muted)]"
+            :placeholder="t('anki.card.deckPlaceholder')"
+          />
+          <ClearInputButton v-if="localDeckName" :label="t('anki.card.clearDeckAria')" @clear="localDeckName = ''" />
         </div>
-        <div class="flex flex-col items-end gap-1">
-          <span class="text-[10px] text-transparent">_</span>
-          <button
-            class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-5 py-2 text-sm font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
-            :disabled="selectedLines.length === 0 || isSubmitting"
-            @click="handleSubmit"
-          >
-            <Layers class="h-4 w-4" />
-            <span v-if="isSubmitting">{{ t('anki.card.submittingButton') }}</span>
-            <span v-else>{{ t('anki.card.submitButton') }}</span>
-          </button>
-        </div>
+        <button
+          class="inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--ok-brand)] px-4 text-sm font-semibold text-[var(--ok-brand-foreground)] transition-colors hover:bg-[var(--ok-brand-hover)] active:bg-[var(--ok-brand-active)] disabled:cursor-not-allowed disabled:bg-[var(--ok-surface-3)] disabled:text-[var(--ok-text-disabled)]"
+          :disabled="
+            selectedLines.length === 0 ||
+            isSubmitting ||
+            isLoadingWordMetadata ||
+            submitFeedback?.type === 'success' ||
+            (paragraphMode && !selectedParagraphCandidate) ||
+            (wordAudioEnabled && !wordAudio)
+          "
+          @click="handleSubmit"
+        >
+          <Layers class="h-4 w-4" />
+          <span v-if="isSubmitting">{{ t('anki.card.submittingButton') }}</span>
+          <span v-else>{{ t('anki.card.submitButton') }}</span>
+        </button>
       </div>
 
       <!-- Status feedback -->
       <div
         v-if="submitFeedback"
-        class="border-t border-[var(--ok-divider)] px-6 py-3 text-sm"
+        class="shrink-0 border-t border-[var(--ok-divider)] px-4 py-2.5 text-sm"
         :class="submitFeedback.type === 'error' ? 'text-[var(--ok-danger)]' : 'text-[var(--ok-brand-text)]'"
       >
         <div>{{ submitFeedback.message }}</div>
-        <div v-for="warning in submitFeedback.warnings" :key="warning" class="mt-1 text-xs text-[var(--ok-text-muted)]">
+        <div
+          v-for="warning in submitFeedback.warnings"
+          :key="warning"
+          class="mt-0.5 text-xs text-[var(--ok-text-muted)]"
+        >
           {{ warning }}
         </div>
       </div>
@@ -140,18 +336,37 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { ref, computed, watch, nextTick, onBeforeUnmount, toRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Layers } from '@lucide/vue';
+import { ArrowLeft, Layers, Square, Volume2 } from '@lucide/vue';
+import { isVideoSongId, isWebDavVideoSongId } from '@okashi/core';
 import { Dialog, DialogDescription, DialogHeader, DialogScrollContent, DialogTitle } from '../ui/dialog';
+import { Button } from '../ui/button';
 import { ClearInputButton } from '../ui/input';
-import type { AnkiLyricLine, AnkiCardPayload } from '@shared/types/anki.js';
-import type { AnkiNoteTypeProfile } from '@shared/types/ankiProfile.js';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import {
+  type AnkiCardPayload,
+  type AnkiLyricLine,
+  type AnkiModalTarget,
+  type AnkiParagraphDraft
+} from '@shared/types/anki.js';
+import {
+  getConfiguredImageFields,
+  getConfiguredWordAudioFields,
+  type AnkiNoteTypeProfile
+} from '@shared/types/ankiProfile.js';
 import type { DisplayLyricLine } from '../../types/lyrics.js';
+import { shouldConvertSimplifiedContent, translateErrorCode } from '../../i18n/index.js';
+import { TTS_MAX_SPEAK_TEXT_LENGTH, isTtsLanguage, type TtsLanguage } from '@shared/types/tts.js';
+import { useGrammarSidecar } from '../../composables/useGrammarSidecar.js';
+import { useTtsPlayer } from '../../composables/useTtsPlayer.js';
 import { apiClient, apiGet } from '../../utils/apiClient.js';
 import { buildDisplayLyricLines } from '../../utils/lyricLines.js';
-import { getAnkiAudioRange } from '../../utils/ankiAudioRange.js';
-import { selectRangeTimes } from '../../utils/ankiLyricSelection.js';
+import { getAnkiAudioRange, getAnkiVideoStillTimeSec } from '../../utils/ankiAudioRange.js';
+import { buildAnkiHitHighlightSegments } from '../../utils/ankiHitHighlight.js';
+import { selectHitLineOnly, toggleContiguousSelection } from '../../utils/ankiLyricSelection.js';
+import { resolveAnkiWordMetadata, type AnkiWordMetadata } from '../../utils/ankiWordPronunciation.js';
+import { buildAnkiParagraphCandidates, type AnkiParagraphCandidate } from '../../utils/ankiParagraphContext.js';
 
 /**
  * `/api/lyrics-metadata` 的一行：除展示字段外还带该行的分词（`tokens`）。
@@ -168,8 +383,11 @@ interface Props {
   visible: boolean;
   baseForm: string;
   reading: string;
+  pronunciationSource?: AnkiModalTarget['pronunciationSource'];
   songId: string;
   hitTime: number;
+  /** 段落分词入口记录的当前块；重叠段落用它优先。 */
+  paragraphBlockId?: string;
   /** 目标词的词性（词卡入口带 `selectedToken.pos` 时写入 `VocabPoS`）。 */
   pos?: string;
   /** 当前歌曲标题；仅当目标确实属于当前播放媒体时由 App 传入。 */
@@ -182,6 +400,11 @@ interface Props {
   ankiProfile?: AnkiNoteTypeProfile;
   ankiSyncAfterAdd?: boolean;
   songVolumeGain: number;
+  /** 复用主组合根的 shadow/video 试听通道；key 相同再次点击即停止。 */
+  previewSelection: (startSec: number, endSec: number | null, key: string, songId: string) => void;
+  stopSelectionPreview: (key: string) => void;
+  selectionPreviewActiveKey?: string;
+  selectionPreviewPendingKey?: string;
 }
 
 const props = defineProps<Props>();
@@ -191,6 +414,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const tts = useTtsPlayer();
 
 const isLoadingLyrics = ref(false);
 const allLines = ref<AnkiLyricLine[]>([]);
@@ -200,6 +424,131 @@ const lyricListRef = ref<HTMLDivElement | null>(null);
 const isSubmitting = ref(false);
 const localDeckName = ref(props.ankiDeckName);
 const submitFeedback = ref<{ type: 'success' | 'error'; message: string; warnings: string[] } | null>(null);
+const paragraphMode = ref(false);
+const selectedParagraphBlockId = ref<string | null>(null);
+const savedLineSelection = ref<Set<number> | null>(null);
+let activeSelectionPreviewKey = '';
+const videoStillEnabled = ref(false);
+let lyricsRequestGeneration = 0;
+const wordAudioEnabled = ref(false);
+const wordAudio = ref<AnkiCardPayload['wordAudio']>();
+const wordAudioPreviewError = ref('');
+const wordMetadata = ref<AnkiWordMetadata | null>(null);
+const isLoadingWordMetadata = ref(false);
+let activePreviewKey = '';
+const shouldOfferWordAudio = computed(
+  () =>
+    Boolean(props.pronunciationSource && props.baseForm.trim()) &&
+    props.baseForm.trim().length <= TTS_MAX_SPEAK_TEXT_LENGTH &&
+    (!props.ankiProfile || getConfiguredWordAudioFields(props.ankiProfile).length > 0)
+);
+const wordAudioPreviewKey = computed(() =>
+  wordAudio.value ? `anki-word:${wordAudio.value.language}:${wordAudio.value.text}` : ''
+);
+const isWordAudioPreviewActive = computed(
+  () =>
+    Boolean(wordAudioPreviewKey.value) &&
+    (tts.playingKey.value === wordAudioPreviewKey.value || tts.synthesizingKey.value === wordAudioPreviewKey.value)
+);
+const definitionLanguage = computed<TtsLanguage | undefined>(() => {
+  const sourceLanguage = props.pronunciationSource?.language;
+  if (sourceLanguage) return sourceLanguage;
+  const profileLanguage = props.ankiProfile?.language;
+  return isTtsLanguage(profileLanguage) ? profileLanguage : undefined;
+});
+const displayReading = computed(() => (wordMetadata.value ? wordMetadata.value.reading : props.reading));
+const requiresWordDefinition = computed(() => Boolean(props.ankiProfile?.extras?.definitionField));
+const showWordDefinitionWarning = computed(
+  () =>
+    !isLoadingWordMetadata.value &&
+    Boolean(wordMetadata.value) &&
+    !wordMetadata.value?.definition &&
+    requiresWordDefinition.value
+);
+
+function stopWordAudioPreview() {
+  tts.stopKey(activePreviewKey);
+  activePreviewKey = '';
+}
+
+function previewWordAudio() {
+  const audio = wordAudio.value;
+  if (!audio || !wordAudioEnabled.value || isSubmitting.value) return;
+  wordAudioPreviewError.value = '';
+  stopActiveSelectionPreview();
+  activePreviewKey = wordAudioPreviewKey.value;
+  void tts.speak(audio.text, activePreviewKey, 'word', audio.language, {
+    purpose: 'anki-word',
+    onError: (code) => {
+      wordAudioPreviewError.value = translateErrorCode(code) ?? t('anki.card.wordAudioPreviewFailed');
+    }
+  });
+}
+
+watch(
+  () =>
+    [
+      props.visible,
+      shouldOfferWordAudio.value,
+      props.baseForm,
+      props.pronunciationSource,
+      props.reading,
+      definitionLanguage.value
+    ] as const,
+  async ([visible, offered, baseForm, source, reading, language], _previous, onCleanup) => {
+    stopWordAudioPreview();
+    wordAudioPreviewError.value = '';
+    wordAudio.value = undefined;
+    wordMetadata.value = null;
+    wordAudioEnabled.value = Boolean(visible && offered && source);
+    if (!visible || !baseForm.trim()) {
+      isLoadingWordMetadata.value = false;
+      return;
+    }
+
+    let obsolete = false;
+    onCleanup(() => {
+      obsolete = true;
+    });
+    isLoadingWordMetadata.value = true;
+    try {
+      const metadata = await resolveAnkiWordMetadata(
+        baseForm,
+        source?.surface ?? '',
+        reading,
+        source?.language ?? language
+      );
+      if (!obsolete) {
+        wordMetadata.value = metadata;
+        if (offered && source) {
+          wordAudio.value = {
+            language: source.language,
+            text: metadata.pronunciation.length <= TTS_MAX_SPEAK_TEXT_LENGTH ? metadata.pronunciation : baseForm.trim()
+          };
+        }
+      }
+    } finally {
+      if (!obsolete) {
+        isLoadingWordMetadata.value = false;
+      }
+    }
+  },
+  { immediate: true }
+);
+
+watch(wordAudioEnabled, (enabled) => {
+  if (!enabled) {
+    stopWordAudioPreview();
+    wordAudioPreviewError.value = '';
+  }
+});
+
+const songIdRef = toRef(props, 'songId');
+const grammarDisabled = computed(() => !props.visible);
+const { result: grammarResult } = useGrammarSidecar({
+  songId: songIdRef,
+  disabled: grammarDisabled
+});
 
 // The lyric lines to display (all lines of the song)
 const displayLines = computed(() => allLines.value);
@@ -214,28 +563,141 @@ const hitTimes = computed(() => {
 
 const isHitLine = (time: number) => hitTimes.value.has(time);
 
+// 只给命中行计算目标词高亮；非命中行保持原文直出。
+const hitLyricSegments = computed(() => {
+  const hitLine = allLines.value.find((line) => isHitLine(line.time));
+  if (!hitLine) {
+    return [];
+  }
+  return buildAnkiHitHighlightSegments(
+    hitLine.rawText,
+    hitLine.tokens,
+    props.baseForm,
+    props.pronunciationSource?.surface
+  );
+});
+
 // Ordered selected lines for preview / submission
 const selectedLines = computed(() => allLines.value.filter((l) => selectedTimes.value.has(l.time)));
 
-function toggleLine(time: number) {
-  const next = new Set(selectedTimes.value);
-  if (next.has(time)) {
-    next.delete(time);
-  } else {
-    next.add(time);
-  }
-  selectedTimes.value = next;
+const isLocalVideo = computed(() => isVideoSongId(props.songId) && !isWebDavVideoSongId(props.songId));
+const hasImageMapping = computed(() => {
+  const profile = props.ankiProfile;
+  return profile ? getConfiguredImageFields(profile).length > 0 : false;
+});
+const shouldOfferVideoStill = computed(() => isLocalVideo.value && hasImageMapping.value);
+const showVideoStillMappingHint = computed(() => isLocalVideo.value && !hasImageMapping.value);
+
+function resetVideoStillState() {
+  videoStillEnabled.value = shouldOfferVideoStill.value;
 }
 
-function selectRange(range: number) {
-  const next = selectRangeTimes(allLines.value, props.hitTime, range);
+const paragraphCandidates = computed(() =>
+  buildAnkiParagraphCandidates({
+    result: grammarResult.value,
+    lines: allLines.value,
+    hitTime: props.hitTime,
+    preferredBlockId: props.paragraphBlockId,
+    convertSimplifiedContent: shouldConvertSimplifiedContent.value
+  })
+);
+
+const selectedParagraphCandidate = computed(
+  () => paragraphCandidates.value.find((candidate) => candidate.blockId === selectedParagraphBlockId.value) ?? null
+);
+
+const selectedAudioRange = computed(() => getAnkiAudioRange(selectedLines.value, timingDisplayLines.value));
+const selectionPreviewKey = computed(() => {
+  const range = selectedAudioRange.value;
+  if (!range) return '';
+  const modeKey = paragraphMode.value ? `paragraph:${selectedParagraphCandidate.value?.blockId ?? ''}` : 'lines';
+  return `anki-selection:${props.songId}:${modeKey}:${range.startSec}:${range.endSec}`;
+});
+const isSelectionPreviewActive = computed(
+  () =>
+    Boolean(selectionPreviewKey.value) &&
+    (props.selectionPreviewActiveKey === selectionPreviewKey.value ||
+      props.selectionPreviewPendingKey === selectionPreviewKey.value)
+);
+const canPreviewSelection = computed(
+  () => Boolean(selectionPreviewKey.value) && !isLoadingLyrics.value && !isSubmitting.value
+);
+
+function stopActiveSelectionPreview() {
+  if (!activeSelectionPreviewKey) return;
+  props.stopSelectionPreview(activeSelectionPreviewKey);
+  activeSelectionPreviewKey = '';
+}
+
+function toggleSelectionPreview() {
+  const range = selectedAudioRange.value;
+  const key = selectionPreviewKey.value;
+  if (!range || !key || isLoadingLyrics.value || isSubmitting.value) return;
+  stopWordAudioPreview();
+  activeSelectionPreviewKey = key;
+  props.previewSelection(range.startSec, range.endSec, key, props.songId);
+}
+
+watch(selectionPreviewKey, (next) => {
+  if (activeSelectionPreviewKey && activeSelectionPreviewKey !== next) {
+    stopActiveSelectionPreview();
+  }
+});
+
+function paragraphOptionLabel(candidate: AnkiParagraphCandidate): string {
+  return t('anki.card.paragraphOption', { index: candidate.ordinal, lines: candidate.lines.length });
+}
+
+function resetParagraphState() {
+  paragraphMode.value = false;
+  selectedParagraphBlockId.value = null;
+  savedLineSelection.value = null;
+}
+
+function applyParagraphCandidate(candidate: AnkiParagraphCandidate) {
+  selectedParagraphBlockId.value = candidate.blockId;
+  selectedTimes.value = new Set(candidate.lines.map((line) => line.time));
+}
+
+function enterParagraphMode() {
+  const candidate = selectedParagraphCandidate.value;
+  if (!candidate) return;
+  savedLineSelection.value = new Set(selectedTimes.value);
+  paragraphMode.value = true;
+  submitFeedback.value = null;
+  applyParagraphCandidate(candidate);
+}
+
+function handleParagraphBlockChange(value: unknown) {
+  if (typeof value !== 'string') return;
+  const candidate = paragraphCandidates.value.find((entry) => entry.blockId === value);
+  if (!candidate) return;
+  selectedParagraphBlockId.value = candidate.blockId;
+  if (paragraphMode.value) {
+    applyParagraphCandidate(candidate);
+  }
+}
+
+function exitParagraphMode() {
+  if (!paragraphMode.value) return;
+  paragraphMode.value = false;
+  if (savedLineSelection.value !== null) {
+    selectedTimes.value = new Set(savedLineSelection.value);
+  }
+  savedLineSelection.value = null;
+}
+
+function toggleLine(time: number) {
+  if (isHitLine(time)) return;
+  const next = toggleContiguousSelection(allLines.value, selectedTimes.value, props.hitTime, time);
   if (next) {
     selectedTimes.value = next;
   }
 }
 
-function clearSelection() {
-  selectedTimes.value = new Set();
+function resetToHitLine() {
+  exitParagraphMode();
+  selectedTimes.value = selectHitLineOnly(allLines.value, props.hitTime);
 }
 
 function scrollToHitLine() {
@@ -251,8 +713,16 @@ function scrollToHitLine() {
 }
 
 async function loadLyrics() {
+  const generation = ++lyricsRequestGeneration;
   const songId = props.songId.trim();
-  if (!songId) return;
+  resetParagraphState();
+  selectedTimes.value = new Set();
+  if (!songId) {
+    allLines.value = [];
+    timingDisplayLines.value = [];
+    isLoadingLyrics.value = false;
+    return;
+  }
   isLoadingLyrics.value = true;
   try {
     const [payload, songLines] = await Promise.all([
@@ -262,6 +732,9 @@ async function loadLyrics() {
       ),
       apiClient.songLines(songId)
     ]);
+    if (generation !== lyricsRequestGeneration || !props.visible || props.songId.trim() !== songId) {
+      return;
+    }
     // 只保留展示 + 制卡需要的字段：tokens 必须带上（SentFuriganaN 的注音与高亮由它生成）。
     allLines.value = (payload.entries ?? []).map((entry) => ({
       time: entry.time,
@@ -285,23 +758,45 @@ async function loadLyrics() {
       builtDisplayLines.length > 0
         ? builtDisplayLines
         : allLines.value.map((line) => ({ time: line.time, rawText: line.rawText, endTime: null }));
-    // Pre-select the hit line
-    selectedTimes.value = new Set([props.hitTime]);
+    // 命中行始终是选择锚点；歌词行缺失时保持空选择并禁用提交。
+    selectedTimes.value = selectHitLineOnly(allLines.value, props.hitTime);
   } catch {
+    if (generation !== lyricsRequestGeneration || !props.visible || props.songId.trim() !== songId) {
+      return;
+    }
     allLines.value = [];
     timingDisplayLines.value = [];
   } finally {
-    isLoadingLyrics.value = false;
+    if (generation === lyricsRequestGeneration) {
+      isLoadingLyrics.value = false;
+    }
   }
 
+  if (generation !== lyricsRequestGeneration || !props.visible) {
+    return;
+  }
   await nextTick();
+  if (generation !== lyricsRequestGeneration || !props.visible) {
+    return;
+  }
   scrollToHitLine();
 }
 
 async function handleSubmit() {
-  if (selectedLines.value.length === 0 || isSubmitting.value) return;
+  if (
+    selectedLines.value.length === 0 ||
+    isSubmitting.value ||
+    isLoadingWordMetadata.value ||
+    submitFeedback.value?.type === 'success' ||
+    (paragraphMode.value && !selectedParagraphCandidate.value) ||
+    (wordAudioEnabled.value && !wordAudio.value)
+  )
+    return;
 
   submitFeedback.value = null;
+  wordAudioPreviewError.value = '';
+  stopWordAudioPreview();
+  stopActiveSelectionPreview();
 
   const deckName = localDeckName.value.trim() || props.ankiProfile?.defaultDeck?.trim() || '';
   if (!deckName) {
@@ -317,20 +812,39 @@ async function handleSubmit() {
   const sorted = [...selectedLines.value].sort((a, b) => a.time - b.time);
   const range = getAnkiAudioRange(sorted, timingDisplayLines.value);
   if (!range) return;
+  const videoStillTimeSec =
+    shouldOfferVideoStill.value && videoStillEnabled.value
+      ? getAnkiVideoStillTimeSec(sorted, timingDisplayLines.value, props.hitTime)
+      : null;
 
   isSubmitting.value = true;
 
+  const paragraphCandidate = paragraphMode.value ? selectedParagraphCandidate.value : null;
+  const paragraphDraft: AnkiParagraphDraft | undefined = paragraphCandidate
+    ? {
+        blockId: paragraphCandidate.blockId,
+        text: paragraphCandidate.text,
+        translation: paragraphCandidate.meaning
+      }
+    : undefined;
+  // 段落源行按 Suta sourceOrder 提交，使文本与源分词保持同一顺序；音频仍按时间排序计算。
+  const submittedLines = paragraphCandidate ? paragraphCandidate.lines : sorted;
+
   const payload: AnkiCardPayload = {
     baseForm: props.baseForm,
-    reading: props.reading,
+    reading: wordMetadata.value ? wordMetadata.value.reading : props.reading,
     songId: props.songId,
-    selectedLines: sorted,
+    selectedLines: submittedLines,
+    ...(paragraphDraft ? { paragraphDraft } : {}),
     deckName,
     noteType: props.ankiNoteType,
     ankiConnectUrl: props.ankiConnectUrl,
     audioFilePath: '',
     audioStartSec: range.startSec,
     audioEndSec: range.endSec,
+    ...(videoStillTimeSec !== null ? { videoStillTimeSec } : {}),
+    ...(shouldOfferWordAudio.value && wordAudioEnabled.value && wordAudio.value ? { wordAudio: wordAudio.value } : {}),
+    ...(wordMetadata.value?.definition ? { wordDefinition: wordMetadata.value.definition } : {}),
     songVolumeGain: props.songVolumeGain,
     ...(props.pos ? { pos: props.pos } : {}),
     ...(props.sourceTitle ? { sourceTitle: props.sourceTitle } : {}),
@@ -343,6 +857,10 @@ async function handleSubmit() {
 
 function handleClose() {
   if (isSubmitting.value) return;
+  stopWordAudioPreview();
+  stopActiveSelectionPreview();
+  resetParagraphState();
+  videoStillEnabled.value = false;
   submitFeedback.value = null;
   emit('close');
 }
@@ -363,15 +881,54 @@ function setFeedback(type: 'success' | 'error', message: string, warnings: strin
 defineExpose({ setFeedback });
 
 watch(
-  () => props.visible,
-  (val) => {
-    if (val) {
-      localDeckName.value = props.ankiDeckName;
-      submitFeedback.value = null;
-      isSubmitting.value = false;
-      loadLyrics();
+  paragraphCandidates,
+  (candidates) => {
+    if (paragraphMode.value) {
+      if (!candidates.some((candidate) => candidate.blockId === selectedParagraphBlockId.value)) {
+        exitParagraphMode();
+      }
+      return;
     }
-  }
+    if (candidates.length === 0) {
+      selectedParagraphBlockId.value = null;
+      return;
+    }
+    if (!candidates.some((candidate) => candidate.blockId === selectedParagraphBlockId.value)) {
+      selectedParagraphBlockId.value = candidates[0].blockId;
+    }
+  },
+  { immediate: true }
+);
+
+watch(
+  () => [props.visible, props.songId, props.hitTime, props.paragraphBlockId] as const,
+  ([visible, songId, hitTime, paragraphBlockId], previous) => {
+    if (!visible) {
+      stopWordAudioPreview();
+      stopActiveSelectionPreview();
+      lyricsRequestGeneration += 1;
+      isLoadingLyrics.value = false;
+      resetParagraphState();
+      videoStillEnabled.value = false;
+      selectedTimes.value = new Set();
+      allLines.value = [];
+      timingDisplayLines.value = [];
+      return;
+    }
+    const targetChanged =
+      !previous ||
+      previous[0] !== visible ||
+      previous[1] !== songId ||
+      previous[2] !== hitTime ||
+      previous[3] !== paragraphBlockId;
+    if (!targetChanged) return;
+    localDeckName.value = props.ankiDeckName;
+    submitFeedback.value = null;
+    isSubmitting.value = false;
+    resetVideoStillState();
+    void loadLyrics();
+  },
+  { immediate: true }
 );
 
 watch(
@@ -381,10 +938,9 @@ watch(
   }
 );
 
-onMounted(() => {
-  if (props.visible) {
-    localDeckName.value = props.ankiDeckName;
-    loadLyrics();
-  }
+onBeforeUnmount(() => {
+  lyricsRequestGeneration += 1;
+  stopWordAudioPreview();
+  stopActiveSelectionPreview();
 });
 </script>

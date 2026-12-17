@@ -1,10 +1,30 @@
 import path from 'node:path';
 import os from 'node:os';
 import fs from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { isVideoSongId, isWebDavVideoSongId } from '@okashi/core';
+import { escapeHtml } from '@okashi/nlp';
 import { resolveFfmpegExecutable } from './ffmpegAssets.js';
-import { runFfmpegAudioSlice } from './ffmpegSlicer.js';
-import type { AnkiCardPayload, AnkiLyricLine, AnkiSubmitResult, DuplicateNoteInfo } from '@shared/types/anki.js';
-import { validateAnkiProfile, type AnkiNoteTypeProfile } from '@shared/types/ankiProfile.js';
+import { runFfmpegAudioSlice, runFfmpegVideoStill } from './ffmpegSlicer.js';
+import type { TtsLanguage } from '@shared/types/tts.js';
+import {
+  ANKI_ERROR_WORD_AUDIO_FIELD_CONFLICT,
+  ANKI_ERROR_WORD_VOICEVOX_OFFLINE,
+  ANKI_WARNING_WORD_AUDIO_UNAVAILABLE,
+  type AnkiCardPayload,
+  type AnkiCardSubmitContext,
+  type AnkiLyricLine,
+  type AnkiSubmitResult,
+  type DuplicateNoteInfo
+} from '@shared/types/anki.js';
+import {
+  getImageFieldsForSlot,
+  getSentenceSlotCount,
+  validateAnkiProfile,
+  withBuiltinWordAudioMapping,
+  type AnkiNoteTypeProfile,
+  type AnkiTemplateCapabilities
+} from '@shared/types/ankiProfile.js';
 
 import {
   checkAnkiAvailable,
@@ -19,8 +39,11 @@ import {
   buildFields,
   findBuiltinProfileForFields,
   findDuplicateByField,
+  findAvailableSentenceSlotIndex,
   getBuiltinEggrollsProfile,
   getBuiltinProfiles,
+  getAppendSlotWordAudioConflict,
+  getModelTemplateCapabilities,
   getMissingProfileFields,
   matchProfile,
   profileFullyResolved,
@@ -28,8 +51,10 @@ import {
   scoreProfileMatch,
   syncAfterAdd,
   validateProfileAgainstModel,
+  type DuplicateNote,
   type AnkiFieldData
 } from './ankiProfileService.js';
+import { AnkiVoicevoxOfflineError, speakAnkiWord } from './ttsService.js';
 
 /**
  * Anki 制卡编排：发现笔记类型 → profile 校验 → 切片/媒体 → 写入（新建 / 追加）→ 可选同步。
@@ -152,7 +177,11 @@ function toFieldData(
   payload: AnkiCardPayload,
   audioFilename: string,
   fieldNames: string[] | undefined,
-  slotIndex = 0
+  slotIndex = 0,
+  templateCapabilities?: AnkiTemplateCapabilities,
+  imageFilename = '',
+  wordAudioFilename = '',
+  definitionText = ''
 ): AnkiFieldData {
   return {
     baseForm: payload.baseForm,
@@ -161,12 +190,17 @@ function toFieldData(
     ...(payload.sourceTitle ? { sourceTitle: payload.sourceTitle } : {}),
     selectedLines: payload.selectedLines as AnkiLyricLine[],
     ...(audioFilename ? { audioFilename } : {}),
+    ...(wordAudioFilename ? { wordAudioFilename } : {}),
+    ...(imageFilename ? { imageFilename } : {}),
     ...(fieldNames ? { fieldNames } : {}),
-    slotIndex
+    slotIndex,
+    ...(templateCapabilities ? { templateCapabilities } : {}),
+    ...(definitionText.trim() ? { definition: definitionText.trim() } : {}),
+    ...(payload.paragraphDraft ? { paragraphDraft: payload.paragraphDraft } : {})
   };
 }
 
-/** 新词未带释义：profile 声明了 `extras.definitionField` 且该字段为空时提示（5mdld 文案不变）。 */
+/** 直接调用 addNewNote 时的新词缺释义软警告；submitAnkiCard 对新词改为拒绝写入。 */
 function definitionWarnings(profile: AnkiNoteTypeProfile, fields: Record<string, string>): string[] {
   const field = profile.extras?.definitionField;
   if (!field || !(field in fields)) {
@@ -213,13 +247,28 @@ export async function addNewNote(
   url: string,
   payload: AnkiCardPayload,
   audioFilename: string,
-  model: DiscoveredEggrollsModel | { modelName: string; fieldNames: string[] }
+  model: DiscoveredEggrollsModel | { modelName: string; fieldNames: string[] },
+  imageFilename = '',
+  wordAudioFilename = ''
 ): Promise<{ noteId: number; warnings: string[] }> {
   const profile =
     ('profile' in model ? model.profile : undefined) ??
     findBuiltinProfileForFields(model.fieldNames) ??
     getBuiltinEggrollsProfile();
-  const built = buildFields(profile, toFieldData(payload, audioFilename, model.fieldNames, 0));
+  const templateCapabilities = await getModelTemplateCapabilities(url, model.modelName);
+  const built = buildFields(
+    profile,
+    toFieldData(
+      payload,
+      audioFilename,
+      model.fieldNames,
+      0,
+      templateCapabilities,
+      imageFilename,
+      wordAudioFilename,
+      payload.wordDefinition ?? ''
+    )
+  );
   const warnings = [...built.warnings, ...definitionWarnings(profile, built.fields)];
 
   const noteId = await addNoteWithProfile({
@@ -237,13 +286,14 @@ export async function appendToExistingNote(
   url: string,
   noteId: number,
   payload: AnkiCardPayload,
-  audioFilename: string
+  audioFilename: string,
+  imageFilename = ''
 ): Promise<string[]> {
   return appendToExistingNoteByProfile(
     url,
     noteId,
     getBuiltinEggrollsProfile(),
-    toFieldData(payload, audioFilename, undefined, 0)
+    toFieldData(payload, audioFilename, undefined, 0, undefined, imageFilename)
   );
 }
 
@@ -318,6 +368,30 @@ export async function sliceAudio(
   return outputPath;
 }
 
+export async function extractVideoStill(
+  videoFilePath: string,
+  timeSec: number,
+  outputDir: string,
+  filename: string
+): Promise<string> {
+  try {
+    await fs.access(videoFilePath);
+  } catch {
+    throw new Error('视频文件不可访问（可能已被移动或删除），请重新扫描曲库后重试');
+  }
+  await fs.mkdir(outputDir, { recursive: true });
+
+  const outputPath = path.join(outputDir, filename);
+  const executablePath = await resolveFfmpegExecutable();
+  await runFfmpegVideoStill({
+    inputPath: videoFilePath,
+    outputPath,
+    timeSec,
+    executablePath
+  });
+  return outputPath;
+}
+
 export { storeMediaFile };
 
 /** best-effort 回滚已登记的媒体：失败只记日志，不掩盖上层错误。 */
@@ -329,11 +403,33 @@ async function deleteMediaFileBestEffort(url: string, filename: string): Promise
   }
 }
 
+async function deleteMediaFilesBestEffort(url: string, filenames: readonly string[]): Promise<void> {
+  for (const filename of [...filenames].reverse()) {
+    await deleteMediaFileBestEffort(url, filename);
+  }
+}
+
+function ankiError(code: string, message: string, params?: Record<string, string | number>): AnkiSubmitResult {
+  return { status: 'error', code, message, ...(params ? { params } : {}) };
+}
+
+/** 单词音频文件名扩展名跟随 TTS 实际 MIME。 */
+function extensionForTtsMime(mimeType: string): string {
+  const normalized = mimeType.split(';')[0].trim().toLowerCase();
+  if (normalized === 'audio/wav' || normalized === 'audio/x-wav' || normalized === 'audio/wave') {
+    return '.wav';
+  }
+  return '.mp3';
+}
+
 function withWarnings(result: AnkiSubmitResult, warnings: string[]): AnkiSubmitResult {
   return warnings.length > 0 ? { ...result, warnings } : result;
 }
 
-export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubmitResult> {
+export async function submitAnkiCard(
+  payload: AnkiCardPayload,
+  context: AnkiCardSubmitContext = {}
+): Promise<AnkiSubmitResult> {
   const available = await checkAnkiAvailable(payload.ankiConnectUrl);
   if (!available) {
     return {
@@ -342,24 +438,36 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
     };
   }
 
-  // 音频是制卡的必经步骤：没有可切片的源文件就明确失败，不静默出无音频卡。
-  // `resolveAudioPath` 只解析音频条目（视频条目的 `media_path` 是视频文件，见 `fileResolver`），
-  // 所以「空」有两种成因：音频条目解析失败，或视频条目（本版明确不支持制卡）。
-  if (!payload.audioFilePath) {
-    return {
-      status: 'error',
-      code: 'anki_audio_unavailable',
-      message: '未找到可用的歌曲音频文件：视频条目暂不支持制卡；音频条目请确认已完成索引'
-    };
+  const isVideoEntry = isVideoSongId(payload.songId);
+  const wantsStill = payload.videoStillTimeSec !== undefined;
+  const stillTimeSec = payload.videoStillTimeSec;
+  let localVideoPath = '';
+
+  if (isVideoEntry && (isWebDavVideoSongId(payload.songId) || context.videoSource?.kind === 'webdav')) {
+    return ankiError('anki_video_remote_unsupported', 'WebDAV 远程视频暂不支持制卡，请改用本地视频或音频条目');
   }
 
-  // 所听即所得：导出电平 = 当前主控 × 歌曲补偿（audio.songVolume）。0 会导出整段静音，直接阻断。
-  if (!(payload.songVolumeGain > 0)) {
-    return {
-      status: 'error',
-      code: 'anki_volume_muted',
-      message: '当前应用音量为 0，请调高底栏音量后再制卡'
-    };
+  if (!isVideoEntry) {
+    if (wantsStill) {
+      return ankiError('anki_video_still_requires_video', '只有本地视频条目可以附带视频截图');
+    }
+    // 音频是音频条目的必经步骤：没有可切片的源文件就明确失败，不静默出无音频卡。
+    // 例外：处理器确认外链曲目尚未缓存时显式跳过例句音频，仍可创建纯文本卡。
+    if (!context.skipSentenceAudio && !payload.audioFilePath) {
+      return ankiError('anki_audio_unavailable', '未找到可用的歌曲音频文件，请确认音频条目已完成索引');
+    }
+    // 所听即所得：导出电平 = 当前主控 × 歌曲补偿（audio.songVolume）。0 会导出整段静音，直接阻断。
+    if (!context.skipSentenceAudio && !(payload.songVolumeGain > 0)) {
+      return ankiError('anki_volume_muted', '当前应用音量为 0，请调高底栏音量后再制卡');
+    }
+  } else if (wantsStill) {
+    if (typeof stillTimeSec !== 'number' || !Number.isFinite(stillTimeSec) || stillTimeSec < 0) {
+      return ankiError('anki_video_still_time_invalid', '视频截图时间无效：必须是非负有限秒数');
+    }
+    if (context.videoSource?.kind !== 'local' || !context.videoSource.path.trim()) {
+      return ankiError('anki_video_source_unavailable', '未找到该本地视频文件，请重新扫描曲库后重试');
+    }
+    localVideoPath = context.videoSource.path;
   }
 
   // 先做纯元数据操作（发现 / 校验 / 去重），再做不可逆的媒体写入。
@@ -377,6 +485,15 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
     };
   }
 
+  // 旧自定义副本（如为截图改过模板的 5mdld）可能缺少 wordAudio 映射：
+  // 实时模型匹配内置形状时只补充缺失映射，不动既有模板与已有 wordAudio 角色。
+  const builtinForModel =
+    findBuiltinProfileForFields(target.fieldNames) ?? matchProfile(target.modelName, target.fieldNames, undefined);
+  const profileWithWordAudio = withBuiltinWordAudioMapping(target.profile, builtinForModel, target.fieldNames);
+  if (profileWithWordAudio !== target.profile) {
+    target = { ...target, profile: profileWithWordAudio };
+  }
+
   // 每次提交前用实时模型重校验，防止设置页校验后模型被改（字段漂移不静默写）。
   const validation = await validateProfileAgainstModel(payload.ankiConnectUrl, target.profile, target.modelName);
   if (!validation.ok) {
@@ -389,17 +506,26 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
 
   const policy = target.profile.duplicate?.policy ?? 'skip';
   const matchField = resolveDuplicateMatchField(target.profile);
-  const duplicate =
-    policy === 'allow'
-      ? null
-      : await findDuplicateByField(
-          payload.ankiConnectUrl,
-          payload.deckName,
-          target.modelName,
-          matchField,
-          payload.baseForm,
-          target.profile.duplicate?.scope ?? 'deck'
-        );
+  let duplicate: DuplicateNote | null = null;
+  if (policy !== 'allow') {
+    try {
+      duplicate = await findDuplicateByField(
+        payload.ankiConnectUrl,
+        payload.deckName,
+        target.modelName,
+        matchField,
+        payload.baseForm,
+        target.profile.duplicate?.scope ?? 'deck'
+      );
+    } catch (lookupErr) {
+      const detail = lookupErr instanceof Error ? lookupErr.message : '未知错误';
+      return ankiError(
+        'anki_duplicate_lookup_failed',
+        `查询已有 Anki 笔记失败，无法确认是否已有同词卡片，已取消写入：${detail}`,
+        { detail }
+      );
+    }
+  }
 
   if (policy === 'skip' && duplicate) {
     return {
@@ -411,47 +537,217 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
     };
   }
 
+  const isAppend = Boolean(duplicate && policy === 'append');
+  let appendSlotIndex: number | null = null;
+  if (isAppend && duplicate) {
+    const sentenceSlots = getSentenceSlotCount(target.profile);
+    if (sentenceSlots === 0) {
+      return { status: 'error', message: '该 profile 没有映射 sentence 角色，无法追加例句' };
+    }
+    const availableSlot = findAvailableSentenceSlotIndex(target.profile, duplicate.fields);
+    if (availableSlot === -1) {
+      return { status: 'error', message: `该笔记的 ${sentenceSlots} 个例句槽已满，无法继续追加` };
+    }
+    appendSlotIndex = availableSlot;
+    const conflictField = getAppendSlotWordAudioConflict(target.profile, appendSlotIndex);
+    if (conflictField) {
+      return ankiError(
+        ANKI_ERROR_WORD_AUDIO_FIELD_CONFLICT,
+        `例句槽字段「${conflictField}」与单词音频字段冲突：请将单词音频映射到独立字段或取消该槽的冲突后重试`
+      );
+    }
+  }
+
+  // 新词卡必须带词典释义：目标 profile 声明的释义字段须真实存在且本次拿到释义。
+  // 追加/跳过已有笔记不触碰原词释义；不能用空字符串静默建出缺义项的新词卡。
+  const definitionField = target.profile.extras?.definitionField;
+  let definitionText = '';
+  if (!isAppend && definitionField) {
+    if (!target.fieldNames.includes(definitionField)) {
+      return ankiError(
+        'anki_word_definition_unavailable',
+        `当前笔记类型缺少单词释义字段「${definitionField}」，无法创建带释义的新词卡。请检查 Anki 字段映射后重试`
+      );
+    }
+    definitionText = (payload.wordDefinition ?? '').trim();
+    if (!definitionText) {
+      return ankiError(
+        'anki_word_definition_unavailable',
+        '未找到该单词的词典释义，已取消新建卡片。请先在「设置 → 词典」导入并启用含该词的释义词典，再重试；给已有单词追加例句不受影响'
+      );
+    }
+  }
+
+  if (wantsStill) {
+    const capability = validation.imageCapability;
+    if (!capability || capability.configuredFields.length === 0) {
+      return ankiError(
+        'anki_video_still_mapping_missing',
+        '当前笔记类型没有配置可显示的图片字段：请在「设置 → Anki → 编辑字段与内容」中为 HTML 字段添加 {image}；复制 5mdld 后可在对应的 SentDef 槽位模板中组合 {translation}<br>{image}'
+      );
+    }
+    if (capability.renderableFields.length === 0) {
+      return ankiError(
+        'anki_video_still_unrenderable',
+        '图片字段未出现在卡片模板、会被 {{text:...}} 剥离，或当前无法校验；请检查字段与模板映射'
+      );
+    }
+    const destinationSlot = isAppend ? (appendSlotIndex ?? 0) : 0;
+    const usableImageFields = getImageFieldsForSlot(
+      target.profile,
+      capability.renderableFields,
+      isAppend ? 'append' : 'new',
+      destinationSlot
+    );
+    if (usableImageFields.length === 0) {
+      return ankiError(
+        isAppend ? 'anki_video_still_not_appendable' : 'anki_video_still_unrenderable',
+        isAppend
+          ? '当前追加槽位没有可渲染的图片字段：请为各例句槽配置对应的 {image} 模板，或取消附图'
+          : '当前新建槽位没有可渲染的图片字段：请检查 image 角色槽位与 {image} 模板'
+      );
+    }
+  }
+
+  // 仅新建笔记且存在真实可播放的单词音频字段时才合成：
+  // 追加 / 跳过 / 缺映射都不触发 TTS，也不产生额外媒体。
+  const wantsWordAudio =
+    payload.wordAudio !== undefined && !isAppend && (validation.wordAudioCapability?.playableFields.length ?? 0) > 0;
+  let wordAudioBytes: Uint8Array | null = null;
+  let wordAudioMimeType = '';
+  let wordAudioWarning: string | null = null;
+
+  if (wantsWordAudio && payload.wordAudio) {
+    try {
+      const synthesize: (language: TtsLanguage, text: string) => Promise<{ data: Uint8Array; mimeType: string }> =
+        context.synthesizeWordAudio ?? ((language, text) => speakAnkiWord(language, text));
+      const synthesized = await synthesize(payload.wordAudio.language, payload.wordAudio.text);
+      wordAudioBytes = synthesized.data;
+      wordAudioMimeType = synthesized.mimeType;
+    } catch (wordErr) {
+      if (wordErr instanceof AnkiVoicevoxOfflineError) {
+        return ankiError(
+          ANKI_ERROR_WORD_VOICEVOX_OFFLINE,
+          'VOICEVOX 未启动或未连接：请启动 VOICEVOX 后重试，或取消勾选单词音频'
+        );
+      }
+      wordAudioWarning = ANKI_WARNING_WORD_AUDIO_UNAVAILABLE;
+    }
+  }
+
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), 'okashi-anki-'));
   try {
-    const safeBase = payload.baseForm.replace(/[^\w\u3000-\u9fff\u30a0-\u30ff\u3040-\u309f]/g, '_');
-    const filename = `okashi_${safeBase}_${Date.now()}.mp3`;
+    const audioMediaName = `su_aud_${randomUUID()}.mp3`;
+    const imageMediaName = `su_img_${randomUUID()}.jpg`;
+    let slicedAudioPath: string | null = null;
+    let extractedStillPath: string | null = null;
 
-    let slicedPath: string;
-    try {
-      slicedPath = await sliceAudio(
-        payload.audioFilePath,
-        payload.audioStartSec,
-        payload.audioEndSec,
-        tempDir,
-        filename,
-        payload.songVolumeGain
-      );
-    } catch (audioErr) {
-      const audioMsg = audioErr instanceof Error ? audioErr.message : '音频切片失败';
-      return { status: 'error', message: audioMsg };
+    if (!isVideoEntry && !context.skipSentenceAudio) {
+      try {
+        slicedAudioPath = await sliceAudio(
+          payload.audioFilePath,
+          payload.audioStartSec,
+          payload.audioEndSec,
+          tempDir,
+          audioMediaName,
+          payload.songVolumeGain
+        );
+      } catch (audioErr) {
+        const audioMsg = audioErr instanceof Error ? audioErr.message : '音频切片失败';
+        return { status: 'error', message: audioMsg };
+      }
+    } else if (wantsStill) {
+      try {
+        const capture =
+          context.captureVideoStill ??
+          ((input: { videoFilePath: string; timeSec: number; outputDir: string; filename: string }) =>
+            extractVideoStill(input.videoFilePath, input.timeSec, input.outputDir, input.filename));
+        extractedStillPath = await capture({
+          videoFilePath: localVideoPath,
+          timeSec: stillTimeSec as number,
+          outputDir: tempDir,
+          filename: imageMediaName
+        });
+      } catch (stillErr) {
+        const detail = stillErr instanceof Error ? stillErr.message : '视频截图失败';
+        return ankiError('anki_video_still_failed', detail, { detail });
+      }
     }
 
-    let audioFilename: string;
-    try {
-      const bytes = await fs.readFile(slicedPath);
-      audioFilename = (await storeMediaFile(payload.ankiConnectUrl, filename, bytes)) || filename;
-    } catch (mediaErr) {
-      const mediaMsg = mediaErr instanceof Error ? mediaErr.message : '未知错误';
-      return {
-        status: 'error',
-        code: 'anki_media_store_failed',
-        message: `保存音频到 Anki 媒体库失败: ${mediaMsg}`
-      };
+    const storedMedia: string[] = [];
+    let audioFilename = '';
+    let imageFilename = '';
+    let wordAudioFilename = '';
+
+    if (slicedAudioPath) {
+      try {
+        const bytes = await fs.readFile(slicedAudioPath);
+        audioFilename = (await storeMediaFile(payload.ankiConnectUrl, audioMediaName, bytes)) || audioMediaName;
+        storedMedia.push(audioFilename);
+      } catch (mediaErr) {
+        const mediaMsg = mediaErr instanceof Error ? mediaErr.message : '未知错误';
+        await deleteMediaFilesBestEffort(payload.ankiConnectUrl, storedMedia);
+        return {
+          status: 'error',
+          code: 'anki_media_store_failed',
+          message: `保存音频到 Anki 媒体库失败: ${mediaMsg}`
+        };
+      }
     }
+
+    if (extractedStillPath) {
+      try {
+        const bytes = await fs.readFile(extractedStillPath);
+        imageFilename = (await storeMediaFile(payload.ankiConnectUrl, imageMediaName, bytes)) || imageMediaName;
+        storedMedia.push(imageFilename);
+      } catch (mediaErr) {
+        const mediaMsg = mediaErr instanceof Error ? mediaErr.message : '未知错误';
+        await deleteMediaFilesBestEffort(payload.ankiConnectUrl, storedMedia);
+        return ankiError('anki_image_store_failed', `保存图片到 Anki 媒体库失败: ${mediaMsg}`, {
+          detail: mediaMsg
+        });
+      }
+    }
+
+    if (wordAudioBytes) {
+      const wordAudioMediaName = `su_word_${randomUUID()}${extensionForTtsMime(wordAudioMimeType)}`;
+      try {
+        const storedName = await storeMediaFile(
+          payload.ankiConnectUrl,
+          wordAudioMediaName,
+          Buffer.from(wordAudioBytes)
+        );
+        wordAudioFilename = storedName || wordAudioMediaName;
+        storedMedia.push(wordAudioFilename);
+      } catch (mediaErr) {
+        // 单词音频是附加媒体：登记失败不阻断原卡，也不回滚已有例句音频 / 图片。
+        wordAudioWarning = ANKI_WARNING_WORD_AUDIO_UNAVAILABLE;
+        console.warn(
+          '保存单词音频到 Anki 媒体库失败，继续制卡:',
+          mediaErr instanceof Error ? mediaErr.message : mediaErr
+        );
+      }
+    }
+
+    const fieldData = toFieldData(
+      payload,
+      audioFilename,
+      target.fieldNames,
+      isAppend ? (appendSlotIndex ?? 0) : 0,
+      validation.templateCapabilities,
+      imageFilename,
+      wordAudioFilename,
+      definitionText
+    );
 
     let result: AnkiSubmitResult;
     try {
-      if (duplicate && policy === 'append') {
+      if (isAppend && duplicate) {
         const warnings = await appendToExistingNoteByProfile(
           payload.ankiConnectUrl,
           duplicate.noteId,
           target.profile,
-          toFieldData(payload, audioFilename, target.fieldNames, 0)
+          fieldData
         );
         result = withWarnings(
           {
@@ -461,14 +757,21 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
             message: `已追加例句到已有笔记（${matchField}：${payload.baseForm}，笔记类型：${target.modelName}）`,
             noteId: duplicate.noteId
           },
-          [...validation.warnings, ...warnings]
+          [...validation.warnings, ...warnings, ...(wordAudioWarning ? [wordAudioWarning] : [])]
         );
       } else {
-        const built = buildFields(target.profile, toFieldData(payload, audioFilename, target.fieldNames, 0));
+        const built = buildFields(target.profile, fieldData);
+        if (imageFilename) {
+          const expectedImageTag = `<img src="${escapeHtml(imageFilename)}">`;
+          if (!Object.values(built.fields).some((value) => value.includes(expectedImageTag))) {
+            throw new Error('当前新建槽位没有可渲染的图片字段，已取消写入');
+          }
+        }
         const warnings = [
           ...validation.warnings,
           ...built.warnings,
-          ...definitionWarnings(target.profile, built.fields)
+          ...definitionWarnings(target.profile, built.fields),
+          ...(wordAudioWarning ? [wordAudioWarning] : [])
         ];
         const noteId = await addNoteWithProfile({
           url: payload.ankiConnectUrl,
@@ -489,8 +792,8 @@ export async function submitAnkiCard(payload: AnkiCardPayload): Promise<AnkiSubm
         );
       }
     } catch (writeErr) {
-      // 媒体已入库但卡片没写成：回滚媒体，避免孤儿文件。
-      await deleteMediaFileBestEffort(payload.ankiConnectUrl, audioFilename);
+      // 媒体已入库但卡片没写成：回滚本次创建的全部媒体，避免孤儿文件。
+      await deleteMediaFilesBestEffort(payload.ankiConnectUrl, storedMedia);
       throw writeErr;
     }
 

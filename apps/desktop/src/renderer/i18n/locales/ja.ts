@@ -554,18 +554,37 @@ const ja: MessageSchema = {
       placeholderDefault: '既定：{template}',
       placeholderPos: '空欄で品詞を使用',
       placeholderTimestamp: '空欄でタイムスタンプを使用',
-      placeholderDefinition: '空欄のまま維持',
+      placeholderDefinition: '空欄で辞書の意味を使用',
       placeholderUnused: '空欄で書き込まない'
     },
     card: {
       subtitle: '例文として Anki カードに含める歌詞行を選択してください',
-      quickSelectPrefix: 'ヒット行の前後を選択：',
-      rangeChip: '±{range} 行',
       selectedCount: '{count} 行選択中',
-      clearSelection: 'クリア',
+      hitLineOnly: 'ヒットのみ',
+      hitLineLockedHint: 'ヒット行は例文から外せません',
+      previewSelection: '試聴',
+      previewParagraph: '段落を試聴',
+      stopSelectionPreview: '試聴を停止',
       loadingLyrics: '歌詞を読み込み中…',
       emptyLyrics: '歌詞がありません',
       hitBadge: 'ヒット',
+      paragraphSelectLabel: '使用する Suta 段落を選択',
+      paragraphOption: '第 {index} 段落 · {lines} 行',
+      paragraphOverlapHint: '複数の段落がこのヒット行を共有しています。別の段落も選べます',
+      useParagraph: '段落全体を使用',
+      backToLines: '行選択に戻る',
+      paragraphOriginalLabel: '段落の原文',
+      paragraphMeaningLabel: '段落全体の意味',
+      wordAudioLabel: '辞書形の発音を添付',
+      wordAudioPreview: '試聴',
+      wordAudioStop: '試聴を停止',
+      wordAudioPreviewFailed: '発音を試聴できませんでした。もう一度お試しください。',
+      videoStillLabel: '動画の静止画を添付',
+      videoStillHint: 'ヒット字幕行の中点を使用します。チェックを外すとテキストのみのカードを作成します',
+      videoStillMappingHint:
+        '現在のノートタイプには表示可能な画像フィールドが設定されていません。Anki 設定で画像フィールドを設定してください。テキストのみのカードは作成できます',
+      wordDefinitionUnavailable:
+        '単語の辞書的な意味が見つかりません。新しい単語カードの作成には辞書の意味が必要です。先に「設定 → 辞書」で意味を確認できる辞書を追加して有効にしてください。既存の単語への例文追加には影響しません。',
       deckLabel: 'デッキ名',
       deckPlaceholder: 'デッキを選択または入力',
       clearDeckAria: 'デッキ名をクリア',
@@ -1744,9 +1763,32 @@ const ja: MessageSchema = {
     youtube_login_required: 'このトラックの再生には YouTube のログイン確認が必要です',
     youtube_unplayable: 'この動画は現在 YouTube 上で再生できません',
     anki_audio_unavailable:
-      '利用可能な音声ファイルが見つかりません：動画項目は現在カード作成に対応していません。音声項目はインデックス済みであることを確認してください',
+      '利用可能な音声ファイルが見つかりません。音声項目がインデックス済みであることを確認してください',
     anki_volume_muted: 'アプリの現在音量が 0 です。ボトムバーの音量を上げてからカードを作成してください',
     anki_media_store_failed: 'Anki メディアコレクションへの音声保存に失敗しました',
+    anki_image_store_failed: 'Anki メディアコレクションへの画像保存に失敗しました：{detail}',
+    anki_video_remote_unsupported:
+      'WebDAV のリモート動画は現在カード作成に対応していません。ローカル動画または音声項目を使用してください',
+    anki_video_still_requires_video: '動画の静止画はローカル動画項目にのみ添付できます',
+    anki_video_still_time_invalid: '動画の静止画時刻が無効です。0 以上の有限秒数で指定してください',
+    anki_video_source_unavailable:
+      'ローカル動画ファイルが見つかりません。ライブラリを再スキャンしてから再試行してください',
+    anki_video_still_mapping_missing:
+      '現在のノートタイプには表示可能な画像フィールドが設定されていません。「設定 → Anki → フィールドと内容を編集」で HTML フィールドに画像マーカーを追加してください。5mdld を複製した場合は対応する SentDef スロットのテンプレートに訳文と画像を組み合わせられます',
+    anki_video_still_unrenderable:
+      '画像フィールドがカードテンプレートに含まれていないか、テキスト専用テンプレートで HTML が除去されるか、検証できませんでした。フィールドとテンプレートのマッピングを確認してください',
+    anki_video_still_not_appendable:
+      '追加先のスロットに表示可能な画像フィールドがありません。各例文スロットに対応する画像テンプレートを設定するか、画像の添付を解除してください',
+    anki_video_still_failed: '動画の静止画を取得できませんでした：{detail}',
+    anki_word_voicevox_offline:
+      'VOICEVOX を起動してからもう一度お試しください。発音の添付を解除してカードを作成することもできます。',
+    anki_word_audio_unavailable: 'カードを保存しました。単語の発音は添付されませんでした。',
+    anki_word_audio_field_conflict:
+      '追加を中止しました。対象の例文スロットが単語音声のフィールドと重複しています。単語音声を別フィールドに割り当てるか、重複を解消してから再試行してください。',
+    anki_word_definition_unavailable:
+      '単語の辞書的な意味が見つからないため、新しいカードの作成を中止しました。先に「設定 → 辞書」でこの単語を含む辞書を追加して有効にしてから再試行してください。既存の単語への例文追加には影響しません。',
+    anki_duplicate_lookup_failed:
+      '既存の Anki ノートを確認できず、同じ単語のカードが既にあるか判定できないため書き込みを中止しました：{detail}',
     anki_model_not_found:
       'Anki にノートタイプ「{noteType}」が見つかりません。設定で選び直すかフィールドマッピングを確認してください',
     anki_builtin_profile_not_found:

@@ -535,7 +535,7 @@ export type { DisplayToken } from './romaji.js';
 export { containsKanji, buildFuriganaHtml, escapeHtml } from './furigana.js';
 
 // Anki 制卡的注音 / 目标词高亮（写入 SentFuriganaN 的唯一实现）
-export { buildAnkiSentenceReading, buildAnkiSentenceText } from './anki-furigana.js';
+export { buildAnkiSentenceReading, buildAnkiSentenceText, protectAnkiEnglishWordGaps } from './anki-furigana.js';
 export type {
   AnkiHighlightSyntax,
   AnkiHighlightWrap,

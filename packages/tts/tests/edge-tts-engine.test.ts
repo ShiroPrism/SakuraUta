@@ -92,3 +92,22 @@ test('synthesize 透传 text/voice/speed，返回 MP3 mime', async () => {
   assert.equal(result.mimeType, 'audio/mpeg');
   assert.equal(result.data.toString(), 'mp3-bytes');
 });
+
+test('synthesize 透传可选的 AbortSignal', async () => {
+  const controller = new AbortController();
+  let captured: AbortSignal | undefined;
+  const engine = new EdgeTtsEngine({
+    client: client({
+      synthesize: async (options) => {
+        captured = options.signal;
+        return Buffer.from('mp3');
+      }
+    }),
+    localePrefix: 'ja-JP',
+    group: '日语'
+  });
+
+  await engine.synthesize({ text: '食べる', voiceId: 'ja-JP-NanamiNeural', speed: 1, signal: controller.signal });
+
+  assert.equal(captured, controller.signal);
+});

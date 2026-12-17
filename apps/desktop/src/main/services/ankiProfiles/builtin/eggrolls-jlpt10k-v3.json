@@ -6,7 +6,7 @@
   "language": "ja",
   "match": {
     "modelName": "^eggrolls-JLPT10k-v3(\\.\\d+)?$",
-    "requiredFields": ["VocabKanji", "SentKanji1", "SentFurigana1", "SentAudio1", "SentDefSC1"]
+    "requiredFields": ["VocabKanji", "SentKanji1", "SentFurigana1", "SentAudio1", "SentDefSC1", "VocabDefSC"]
   },
   "defaultDeck": "eggrolls-JLPT10k-v3",
   "roles": {
@@ -15,7 +15,8 @@
     "sentence": { "fields": ["SentKanji1", "SentKanji2", "SentKanji3", "SentKanji4"] },
     "sentenceReading": { "fields": ["SentFurigana1", "SentFurigana2", "SentFurigana3", "SentFurigana4"] },
     "sentenceTranslation": { "fields": ["SentDefSC1", "SentDefSC2", "SentDefSC3", "SentDefSC4"] },
-    "sentenceAudio": { "fields": ["SentAudio1", "SentAudio2", "SentAudio3", "SentAudio4"] }
+    "sentenceAudio": { "fields": ["SentAudio1", "SentAudio2", "SentAudio3", "SentAudio4"] },
+    "wordAudio": { "field": "VocabAudio" }
   },
   "highlight": {
     "target": "sentenceReading",

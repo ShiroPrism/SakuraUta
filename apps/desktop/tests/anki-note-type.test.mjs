@@ -75,6 +75,7 @@ function payload(overrides = {}) {
     audioStartSec: 1,
     audioEndSec: 2,
     songVolumeGain: 1,
+    wordDefinition: '茄子的词典释义',
     ...overrides
   };
 }
@@ -89,6 +90,7 @@ function stubAnkiConnect({ models = {}, handlers = {} } = {}) {
     deckNames: () => ['Default'],
     modelNames: () => Object.keys(models),
     modelFieldNames: ({ modelName }) => models[modelName]?.fieldNames ?? [],
+    modelTemplates: () => ({}),
     findNotes: () => [],
     notesInfo: () => [],
     addNote: () => 1001,
@@ -218,13 +220,27 @@ test('新建笔记：SentKanji1 纯文本、SentFurigana1 带注音与目标词 
   assert.equal(addedNote.fields.VocabKanji, '茄子');
   assert.equal(addedNote.fields.VocabFurigana, 'なす');
   assert.equal(addedNote.fields.VocabPoS, '名詞');
-  assert.equal(addedNote.fields.VocabDefSC, '', '释义不自动填');
+  assert.equal(addedNote.fields.VocabDefSC, '茄子的词典释义');
   assert.equal(addedNote.fields.SentKanji1, '麻婆茄子');
   assert.equal(addedNote.fields.SentFurigana1, '麻婆[まーぼー] <b>茄子[なす]</b>');
   assert.equal(addedNote.fields.SentDefSC1, '麻婆茄子');
   assert.equal(addedNote.fields.SentAudio1, '[sound:okashi_x.mp3]');
   assert.deepEqual(addedNote.options, { allowDuplicate: true, duplicateScope: 'deck' });
-  // 新词没释义 → 只有这一条警告。
+  assert.deepEqual(warnings, []);
+});
+
+test('新建笔记 helper：释义为空时保留空字段并给出明确警告', async () => {
+  let addedNote = null;
+  stubAnkiConnect({ handlers: { addNote: ({ note }) => ((addedNote = note), 1001) } });
+
+  const { warnings } = await addNewNote(
+    'http://anki-add-no-definition',
+    payload({ wordDefinition: '' }),
+    'okashi_x.mp3',
+    makeModel(`${MODEL_FAMILY}.5`)
+  );
+
+  assert.equal(addedNote.fields.VocabDefSC, '');
   assert.deepEqual(warnings, [NO_DEFINITION_WARNING]);
 });
 
@@ -236,6 +252,7 @@ test('新建笔记：目标词不在例句里 → 仍然出卡，带「未高亮
     'http://anki-add-miss',
     payload({
       baseForm: 'トマト',
+      wordDefinition: '番茄的词典释义',
       selectedLines: [
         { time: 1, rawText: '麻婆茄子', tokens: [{ surface: '麻婆茄子', base: '麻婆茄子', reading: 'マーボーナス' }] }
       ]
@@ -246,7 +263,7 @@ test('新建笔记：目标词不在例句里 → 仍然出卡，带「未高亮
 
   assert.equal(addedNote.fields.SentFurigana1, '麻婆茄子[まーぼーなす]');
   assert.equal(addedNote.fields.SentKanji1, '麻婆茄子');
-  assert.deepEqual(warnings, [NO_MATCH_WARNING, NO_DEFINITION_WARNING]);
+  assert.deepEqual(warnings, [NO_MATCH_WARNING]);
 });
 
 test('新建笔记：只发送模型真实存在的字段（不塞未知字段，避免 addNote 因字段名失败）', async () => {

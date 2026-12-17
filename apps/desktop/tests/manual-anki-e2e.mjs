@@ -72,6 +72,7 @@ try {
     baseForm: '茄子',
     reading: 'なす',
     pos: '名詞',
+    wordDefinition: '茄子的词典释义',
     songId: 'e2e-song',
     selectedLines: [
       {
@@ -106,8 +107,8 @@ try {
   assert.equal(fields1.SentDefSC1, '麻婆茄子');
   assert.equal(fields1.VocabPoS, '名詞');
   assert.equal(fields1.SentAudio1, '');
-  assert.equal(fields1.VocabDefSC, '');
-  assert.equal(added.warnings.includes('新词未带释义（VocabDefSC 为空）'), true);
+  assert.equal(fields1.VocabDefSC, '茄子的词典释义');
+  assert.equal(added.warnings.includes('新词未带释义（VocabDefSC 为空）'), false);
   assert.equal(added.warnings.includes('未在例句中找到目标词，已出卡但未高亮'), false);
 
   // 自定义字段模板：复制内置 5mdld profile 后逐字段等价；模板改写必须真实写入。
@@ -115,6 +116,7 @@ try {
     baseForm: '茄子',
     reading: 'なす',
     pos: '名詞',
+    wordDefinition: '茄子的词典释义',
     selectedLines: basePayload.selectedLines,
     audioFilename: '',
     fieldNames: model.fieldNames

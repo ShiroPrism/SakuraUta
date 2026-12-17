@@ -176,12 +176,13 @@ const requestSpeech = async (
   text: string,
   kind: TtsSpeakKind,
   lang: TtsLanguage,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  purpose?: 'anki-word'
 ): Promise<Blob> => {
   const response = await fetch(`${API_BASE}/api/tts/speak`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ lang, text, kind }),
+    body: JSON.stringify({ lang, text, kind, ...(purpose ? { purpose } : {}) }),
     signal
   });
   if (!response.ok) {
@@ -190,8 +191,8 @@ const requestSpeech = async (
     if (response.status === 503) {
       engineOfflineByLanguage.value = { ...engineOfflineByLanguage.value, [lang]: true };
     }
-    const payload = (await response.json().catch(() => null)) as { error?: string } | null;
-    throw new Error(payload?.error ?? `HTTP ${response.status}`);
+    const payload = (await response.json().catch(() => null)) as { error?: string; code?: string } | null;
+    throw Object.assign(new Error(payload?.error ?? `HTTP ${response.status}`), { code: payload?.code });
   }
   engineOfflineByLanguage.value = { ...engineOfflineByLanguage.value, [lang]: false };
   return response.blob();
@@ -266,7 +267,13 @@ export const splitSpeechText = (text: string): string[] => {
  *   等新一段播完统一恢复；
  * - 失败（含引擎离线 503）= 本次插曲结束：恢复被暂停的那一路。
  */
-const speak = async (text: string, key: string, kind: TtsSpeakKind, lang: TtsLanguage): Promise<void> => {
+const speak = async (
+  text: string,
+  key: string,
+  kind: TtsSpeakKind,
+  lang: TtsLanguage,
+  options?: { purpose?: 'anki-word'; onError?: (code: string | undefined) => void }
+): Promise<void> => {
   const trimmed = text.trim();
   if (!assembled || !trimmed || !key) {
     return;
@@ -287,7 +294,7 @@ const speak = async (text: string, key: string, kind: TtsSpeakKind, lang: TtsLan
   activeController = controller;
 
   try {
-    const blob = await requestSpeech(trimmed, kind, lang, controller.signal);
+    const blob = await requestSpeech(trimmed, kind, lang, controller.signal, options?.purpose);
     if (generation !== playbackGeneration) {
       return;
     }
@@ -309,6 +316,8 @@ const speak = async (text: string, key: string, kind: TtsSpeakKind, lang: TtsLan
     }
     clearCurrent();
     assembled.endInterlude();
+    const code = (speakError as { code?: unknown } | null)?.code;
+    options?.onError?.(typeof code === 'string' ? code : undefined);
   }
 };
 

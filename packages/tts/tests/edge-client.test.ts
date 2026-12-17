@@ -13,7 +13,7 @@ import {
   toEdgeVoices,
   type EdgeTtsLike
 } from '../src/edge-client.js';
-import { TtsError } from '../src/errors.js';
+import { TtsError, isRetryableTtsError } from '../src/errors.js';
 import type { FetchLike } from '../src/index.js';
 
 const RAW_VOICES = [
@@ -202,6 +202,74 @@ test('错误归一：403 → engine_error；网络 → engine_offline；空音�
   });
   await assert.rejects(
     () => voiceHttpError.listVoices('ja-JP'),
-    (error) => error instanceof TtsError && error.kind === 'engine_error'
+    (error) => error instanceof TtsError && error.kind === 'engine_error' && error.retryable === true
   );
+});
+
+test('错误归一标记可重试性：429 / 超时 / 网络 / 5xx 可重试，403 / 非法帧 / 空音频不可重试', async () => {
+  const cases: Array<{ message: string; kind: 'engine_error' | 'engine_offline'; retryable: boolean }> = [
+    { message: 'Unexpected server response: 429', kind: 'engine_error', retryable: true },
+    { message: 'Unexpected server response: 503', kind: 'engine_error', retryable: true },
+    { message: 'Timed out waiting for Edge TTS', kind: 'engine_offline', retryable: true },
+    { message: 'ECONNRESET', kind: 'engine_offline', retryable: true },
+    { message: 'WebSocket closed before turn.end (code 1006)', kind: 'engine_offline', retryable: true },
+    { message: 'Unexpected server response: 403', kind: 'engine_error', retryable: false },
+    { message: 'Invalid audio frame header', kind: 'engine_error', retryable: false }
+  ];
+
+  for (const item of cases) {
+    const client = new NodeEdgeTtsClient({
+      createTts: () =>
+        fakeTts({
+          streamAudio: async function* () {
+            yield Buffer.alloc(0);
+            throw new Error(item.message);
+          }
+        }),
+      fetch: fetchVoices
+    });
+    await assert.rejects(
+      () => client.synthesize({ text: 'テスト', voiceShortName: 'ja-JP-NanamiNeural', speed: 1 }),
+      (error) =>
+        error instanceof TtsError &&
+        error.kind === item.kind &&
+        error.retryable === item.retryable &&
+        isRetryableTtsError(error) === item.retryable,
+      item.message
+    );
+  }
+
+  const empty = new NodeEdgeTtsClient({
+    createTts: () =>
+      fakeTts({
+        streamAudio: async function* () {}
+      }),
+    fetch: fetchVoices
+  });
+  await assert.rejects(
+    () => empty.synthesize({ text: 'テスト', voiceShortName: 'ja-JP-NanamiNeural', speed: 1 }),
+    (error) =>
+      error instanceof TtsError &&
+      error.kind === 'bad_response' &&
+      error.retryable === false &&
+      isRetryableTtsError(error) === false
+  );
+});
+
+test('listVoices 的 HTTP 错误也保留可重试性：500 / 429 可重试，403 不可重试', async () => {
+  for (const [status, retryable] of [
+    [500, true],
+    [429, true],
+    [403, false]
+  ] as const) {
+    const client = new NodeEdgeTtsClient({
+      createTts: () => fakeTts(),
+      fetch: (async () => new Response('nope', { status })) as FetchLike
+    });
+    await assert.rejects(
+      () => client.listVoices('ja-JP'),
+      (error) => error instanceof TtsError && error.kind === 'engine_error' && error.retryable === retryable,
+      String(status)
+    );
+  }
 });

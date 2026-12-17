@@ -232,7 +232,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { TableProperties } from '@lucide/vue';
 
-import type { AnkiDuplicatePolicy, AnkiProfileRole } from '@shared/types/ankiProfile.js';
+import { isAnkiSlotRole, type AnkiDuplicatePolicy } from '@shared/types/ankiProfile.js';
 import type { AnkiProfileSettingsController } from '../../composables/useAnkiProfileSettings.js';
 import AnkiFieldConfigDialog from './AnkiFieldConfigDialog.vue';
 import { ankiRoleLabel } from './ankiRoleLabels.js';
@@ -244,8 +244,6 @@ const props = defineProps<{ anki: AnkiProfileSettingsController }>();
 const { t, locale } = useI18n();
 
 const fieldDialogOpen = ref(false);
-
-const SLOT_ROLES = new Set<AnkiProfileRole>(['sentence', 'sentenceReading', 'sentenceTranslation', 'sentenceAudio']);
 
 const selectedModel = computed(
   () => props.anki.catalog?.models.find((model) => model.name === props.anki.noteType) ?? null
@@ -269,7 +267,7 @@ const fieldWarning = computed(() => {
 
 const configuredFieldCount = computed(() => props.anki.fieldRows.filter((row) => row.template.trim()).length);
 const slotFieldCount = computed(
-  () => props.anki.fieldRows.filter((row) => row.role && SLOT_ROLES.has(row.role)).length
+  () => props.anki.fieldRows.filter((row) => row.role && isAnkiSlotRole(row.role)).length
 );
 const configuredPreview = computed(() =>
   props.anki.fieldRows

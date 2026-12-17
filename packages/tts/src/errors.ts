@@ -11,14 +11,24 @@ export type TtsErrorKind = 'engine_offline' | 'engine_error' | 'bad_response';
 
 export class TtsError extends Error {
   readonly kind: TtsErrorKind;
+  /**
+   * 暂时性故障（限流 / 超时 / 网络中断等）为 true，上层可据此做有限重试；
+   * 永久性失败（鉴权拒绝、响应损坏等）为 false。默认 false，避免无依据重试。
+   */
+  readonly retryable: boolean;
 
-  constructor(kind: TtsErrorKind, message: string, options?: { cause?: unknown }) {
+  constructor(kind: TtsErrorKind, message: string, options?: { cause?: unknown; retryable?: boolean }) {
     super(message, options);
     this.name = 'TtsError';
     this.kind = kind;
+    this.retryable = options?.retryable === true;
   }
 }
 
 export function isTtsError(error: unknown): error is TtsError {
   return error instanceof TtsError;
+}
+
+export function isRetryableTtsError(error: unknown): error is TtsError {
+  return isTtsError(error) && error.retryable;
 }

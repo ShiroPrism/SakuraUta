@@ -26,6 +26,7 @@ import {
   type TtsVoicesResponse
 } from '@shared/types/tts.js';
 
+import { AnkiVoicevoxOfflineError } from '../services/ttsService.js';
 import { PayloadTooLargeError, parseJsonBody } from './httpBody.js';
 
 const ENGINES_PATH = '/api/tts/engines';
@@ -43,6 +44,7 @@ export interface TtsHandlerContext {
   getStatus: (language: TtsLanguage) => Promise<TtsStatus>;
   listVoices: (language: TtsLanguage) => Promise<TtsVoicesResponse>;
   speak: (language: TtsLanguage, text: string) => Promise<SynthesizeResult>;
+  speakAnkiWord: (language: TtsLanguage, text: string) => Promise<SynthesizeResult>;
   clearCache: () => Promise<number>;
 }
 
@@ -77,6 +79,11 @@ function sendTtsError(res: ServerResponse, error: unknown, fallback: string): vo
   if (isTtsError(error)) {
     res.writeHead(ttsErrorStatus(error.kind));
     res.end(JSON.stringify({ error: error.message, code: error.kind }));
+    return;
+  }
+  if (error instanceof AnkiVoicevoxOfflineError) {
+    res.writeHead(503);
+    res.end(JSON.stringify({ error: error.message, code: 'anki_word_voicevox_offline' }));
     return;
   }
   console.error(`${fallback}:`, error);
@@ -181,9 +188,10 @@ export async function handleTtsVoicesRequest(
 }
 
 /**
- * POST /api/tts/speak `{ lang, text, kind }` → 音频字节（Content-Type 来自合成结果的 mimeType：
+ * POST /api/tts/speak `{ lang, text, kind, purpose? }` → 音频字节（Content-Type 来自合成结果的 mimeType：
  * VOICEVOX `audio/wav` / edge `audio/mpeg`）。
  * 缓存命中直发；引擎离线 503 + `{ error, code }`（renderer 据此置灰/提示）。
+ * `purpose: 'anki-word'` 走 Anki 单词音频路径（Edge 有限重试；VOICEVOX 离线返回专用 code）。
  */
 export async function handleTtsSpeakRequest(
   req: IncomingMessage,
@@ -222,8 +230,14 @@ export async function handleTtsSpeakRequest(
       res.end(JSON.stringify({ error: "kind must be 'word' or 'line'" }));
       return true;
     }
+    const purpose = body.purpose;
+    if (purpose !== undefined && purpose !== 'anki-word') {
+      res.writeHead(400);
+      res.end(JSON.stringify({ error: "purpose must be 'anki-word' when provided" }));
+      return true;
+    }
 
-    const audio = await ctx.speak(language, text);
+    const audio = purpose === 'anki-word' ? await ctx.speakAnkiWord(language, text) : await ctx.speak(language, text);
     res.writeHead(200, {
       'Content-Type': audio.mimeType,
       'Content-Length': String(audio.data.byteLength),

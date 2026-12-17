@@ -71,6 +71,49 @@ export function isLyricToken(token: LyricTokenLike): boolean {
   return !isSymbolPos(token.pos) && isLyricText(token.base);
 }
 
+/** 连续 token 目标词匹配所需的最小 token 形状（`base` 缺省时退回 `surface`）。 */
+export interface LyricTargetTokenLike {
+  surface: string;
+  base?: string | null;
+}
+
+/** 连续 token 匹配结果：`from`、`to` 都是 token 数组下标，闭区间。 */
+export interface TokenTargetRange {
+  from: number;
+  to: number;
+}
+
+/**
+ * 找连续 token 序列，其词典形拼接等于目标词（优先，覆盖活用形）；词典形一处都没命中时
+ * 再用表面形拼接兜底（分词器把活用形拆散、base 为空等历史数据）。
+ */
+export function findTokenTargetRanges(tokens: readonly LyricTargetTokenLike[], target: string): TokenTargetRange[] {
+  if (!target) {
+    return [];
+  }
+
+  const collect = (pick: (token: LyricTargetTokenLike) => string): TokenTargetRange[] => {
+    const ranges: TokenTargetRange[] = [];
+    for (let from = 0; from < tokens.length; from += 1) {
+      let acc = '';
+      for (let to = from; to < tokens.length; to += 1) {
+        acc += pick(tokens[to]);
+        if (!target.startsWith(acc)) {
+          break;
+        }
+        if (acc === target) {
+          ranges.push({ from, to });
+          break;
+        }
+      }
+    }
+    return ranges;
+  };
+
+  const byBase = collect((token) => token.base || token.surface);
+  return byBase.length > 0 ? byBase : collect((token) => token.surface);
+}
+
 /** 同一时间戳歌词分组所需的最小形状。 */
 export interface TimedLyricLineLike {
   time: number;

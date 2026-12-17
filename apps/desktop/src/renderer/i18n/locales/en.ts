@@ -542,18 +542,37 @@ const en: MessageSchema = {
       placeholderDefault: 'Default: {template}',
       placeholderPos: 'Blank uses POS tag',
       placeholderTimestamp: 'Blank uses timestamp',
-      placeholderDefinition: 'Leave blank to keep empty',
+      placeholderDefinition: 'Blank uses dictionary definition',
       placeholderUnused: 'Blank to skip writing'
     },
     card: {
       subtitle: 'Choose lyric lines as context sentences for this Anki card',
-      quickSelectPrefix: 'Around hit line',
-      rangeChip: '±{range} lines',
       selectedCount: '{count} selected',
-      clearSelection: 'Clear',
+      hitLineOnly: 'Hit only',
+      hitLineLockedHint: 'The hit line must stay in the example',
+      previewSelection: 'Preview',
+      previewParagraph: 'Preview paragraph',
+      stopSelectionPreview: 'Stop preview',
       loadingLyrics: 'Loading lyrics…',
       emptyLyrics: 'No lyrics available',
       hitBadge: 'Hit',
+      paragraphSelectLabel: 'Choose the Suta paragraph to use',
+      paragraphOption: 'Paragraph {index} · {lines} lines',
+      paragraphOverlapHint: 'Several paragraphs share this hit line; choose another one if needed',
+      useParagraph: 'Use paragraph',
+      backToLines: 'Line selection',
+      paragraphOriginalLabel: 'Paragraph text',
+      paragraphMeaningLabel: 'Whole-paragraph meaning',
+      wordAudioLabel: 'Attach dictionary-form pronunciation',
+      wordAudioPreview: 'Preview',
+      wordAudioStop: 'Stop preview',
+      wordAudioPreviewFailed: 'Pronunciation preview is temporarily unavailable. Try again.',
+      videoStillLabel: 'Attach video still',
+      videoStillHint: 'Uses the midpoint of the hit subtitle line; uncheck to create a text-only card',
+      videoStillMappingHint:
+        'The current note type has no visible image field mapped. Configure an image field mapping in Anki settings; you can still create a text-only card',
+      wordDefinitionUnavailable:
+        'No dictionary definition was found. Creating a new vocabulary card requires a definition; import and enable a definition dictionary in Settings → Dictionaries first. Appending to an existing word is unaffected.',
       deckLabel: 'Deck Name',
       deckPlaceholder: 'Choose or type a deck name',
       clearDeckAria: 'Clear deck name',
@@ -1726,10 +1745,30 @@ const en: MessageSchema = {
     sandbox_unavailable: 'External audio playback runtime is not ready',
     youtube_login_required: 'YouTube sign-in is required to play this track',
     youtube_unplayable: 'This YouTube track is currently unplayable',
-    anki_audio_unavailable:
-      'Audio source file unavailable: video entries are not supported yet; ensure audio is indexed',
+    anki_audio_unavailable: 'Audio source file unavailable; ensure the audio entry is indexed',
     anki_volume_muted: 'App volume is muted; raise the bottom bar volume before creating cards',
     anki_media_store_failed: 'Failed to save audio clip to Anki media collection',
+    anki_image_store_failed: 'Failed to save the image to Anki media collection: {detail}',
+    anki_video_remote_unsupported: 'WebDAV remote video cards are not supported yet; use a local video or audio entry',
+    anki_video_still_requires_video: 'Video stills can only be attached to local video entries',
+    anki_video_still_time_invalid: 'Invalid video still time; it must be a finite non-negative number of seconds',
+    anki_video_source_unavailable: 'Local video file not found; rescan the library and try again',
+    anki_video_still_mapping_missing:
+      'The current note type has no visible image field mapped. In Settings → Anki → Edit fields and content, add the image marker to an HTML field; after copying 5mdld, compose translation and image in the matching SentDef slot template',
+    anki_video_still_unrenderable:
+      'The image field is not on any card template, is stripped by a text-only template, or could not be validated; check the field and template mapping',
+    anki_video_still_not_appendable:
+      'No renderable image field exists for the target append slot; add a matching image template for each sentence slot or turn off the picture',
+    anki_video_still_failed: 'Failed to capture the video still: {detail}',
+    anki_word_voicevox_offline:
+      'Start VOICEVOX and try again. You can also turn off word pronunciation to create the card.',
+    anki_word_audio_unavailable: 'Card saved without word pronunciation.',
+    anki_word_audio_field_conflict:
+      'Appending was cancelled because the target sentence slot shares a field with word pronunciation. Map word pronunciation to a separate field or resolve the conflict, then try again.',
+    anki_word_definition_unavailable:
+      'No dictionary definition was found, so creating the new card was cancelled. Import and enable a definition dictionary containing this word in Settings → Dictionaries, then try again. Appending to an existing word is unaffected.',
+    anki_duplicate_lookup_failed:
+      'Could not query existing Anki notes, so duplicate status could not be confirmed and writing was cancelled: {detail}',
     anki_model_not_found:
       'Anki note type "{noteType}" not found; select another template or configure field mapping in Settings',
     anki_builtin_profile_not_found: 'No recognized built-in Anki note type found; configure mapping in Settings',

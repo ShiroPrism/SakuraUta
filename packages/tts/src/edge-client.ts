@@ -54,7 +54,7 @@ export type CreateEdgeTts = (options: { voiceShortName: string; speed: number })
 export interface EdgeClient {
   /** `localePrefix` 是 locale 前缀：`ja-JP`（精确）或 `en-`（全部英语 locale）。 */
   listVoices(localePrefix: string): Promise<EdgeVoice[]>;
-  synthesize(options: { text: string; voiceShortName: string; speed: number }): Promise<Buffer>;
+  synthesize(options: { text: string; voiceShortName: string; speed: number; signal?: AbortSignal }): Promise<Buffer>;
 }
 
 export interface NodeEdgeTtsClientOptions {
@@ -126,19 +126,36 @@ function normalizeEdgeError(error: unknown, prefix: string): TtsError {
   }
   const message = error instanceof Error ? error.message : String(error);
   if (/429|too many requests/i.test(message)) {
-    return new TtsError('engine_error', `${prefix}：请求过于频繁（429）。请稍后重试。`, {
-      cause: error
+    return new TtsError('engine_error', `${prefix}：请求过于频繁（429），请稍后重试。`, {
+      cause: error,
+      retryable: true
     });
   }
   if (/403|forbidden|unauthorized/i.test(message)) {
-    return new TtsError('engine_error', `${prefix}：端点拒绝（403）。检查网络或系统时钟后重试。`, {
-      cause: error
+    return new TtsError('engine_error', `${prefix}：端点拒绝（403），请检查网络或系统时钟后重试。`, {
+      cause: error,
+      retryable: false
     });
   }
-  if (/timeout|timed out|ECONN|ENOTFOUND|EAI_AGAIN|socket|closed before turn|network/i.test(message)) {
-    return new TtsError('engine_offline', `${prefix}：网络不可达、超时或连接被中断。`, { cause: error });
+  if (/timeout|timed out|ECONN|ENOTFOUND|EAI_AGAIN|no address|socket|closed before turn|network/i.test(message)) {
+    return new TtsError('engine_offline', `${prefix}：网络不可达、超时或连接被中断。`, {
+      cause: error,
+      retryable: true
+    });
   }
-  return new TtsError('engine_error', `${prefix}：${message}`, { cause: error });
+  const statusMatch = /(?:HTTP|server response:?)\s*(\d{3})\b/i.exec(message);
+  if (statusMatch && isRetryableHttpStatus(Number(statusMatch[1]))) {
+    return new TtsError('engine_error', `${prefix}：服务端暂时不可用（HTTP ${statusMatch[1]}），请稍后重试。`, {
+      cause: error,
+      retryable: true
+    });
+  }
+  return new TtsError('engine_error', `${prefix}：${message}`, { cause: error, retryable: false });
+}
+
+/** `408 / 425 / 429 / 5xx` 属于暂时性 HTTP 失败；其余非 2xx 视为永久失败。 */
+function isRetryableHttpStatus(status: number): boolean {
+  return status === 408 || status === 425 || status === 429 || (status >= 500 && status <= 599);
 }
 
 export class NodeEdgeTtsClient implements EdgeClient {
@@ -200,7 +217,10 @@ export class NodeEdgeTtsClient implements EdgeClient {
         signal: AbortSignal.timeout(VOICE_TIMEOUT_MS)
       });
       if (!response.ok) {
-        throw new TtsError('engine_error', `读取 edge-tts 声线失败：HTTP ${response.status}`);
+        const detail = response.status === 429 ? '请求过于频繁（429），请稍后重试。' : `HTTP ${response.status}`;
+        throw new TtsError('engine_error', `读取 edge-tts 声线失败：${detail}`, {
+          retryable: isRetryableHttpStatus(response.status)
+        });
       }
       const raw: unknown = await response.json();
       if (!Array.isArray(raw)) {

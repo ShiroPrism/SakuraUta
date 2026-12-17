@@ -55,6 +55,8 @@ export interface SynthesizeRequest {
   voiceId: string;
   /** 语速，0.5–2.0；VOICEVOX 映射 speedScale，edge 映射 rate。 */
   speed: number;
+  /** 可选取消信号；当前由 desktop 的 Edge worker 客户端用于超时终止。 */
+  signal?: AbortSignal;
 }
 
 export interface SynthesizeResult {

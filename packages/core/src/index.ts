@@ -7,13 +7,16 @@ export {
   SYMBOL_POS_PREFIXES,
   classifyStoredLyricLines,
   classifyTimedLyricLines,
+  findTokenTargetRanges,
   isLyricText,
   isLyricToken,
   isSymbolPos,
   timedLyricGroupKey,
   type StoredLyricLineLike,
   type TimedLyricLineLike,
-  type LyricTokenLike
+  type LyricTargetTokenLike,
+  type LyricTokenLike,
+  type TokenTargetRange
 } from './lyric-text.js';
 
 // NLP 语种边界（ADR-0057 / ADR-0063 / ADR-0064）：词形学习面 ja/en；完整学习面 ja/en；
@@ -95,6 +98,7 @@ export {
   grammarInvalid,
   grammarLineId,
   grammarSidecarInvalidMessage,
+  joinSegmentTexts,
   sliceByCodePoint,
   validateGrammarAnalysisV4,
   type GrammarAlignment,

@@ -29,6 +29,7 @@ This section defines the renderer-side conventions for `apps/desktop/src/rendere
 - [Type Safety](./type-safety.md)
 - [Library List Contract](./library-list-contract.md)
 - [Lyrics Grammar Sidecar Contract](./lyrics-grammar-sidecar-contract.md)
+- [Anki 制卡导出契约](./anki-card-export-contract.md)
 - [Token Learning Surface (ja / en)](./token-learning-surface.md)
 - [UI Component Contract](./ui-component-contract.md)
 

@@ -7,7 +7,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildAnkiSentenceReading, buildAnkiSentenceText } from '../src/index.js';
+import { buildAnkiSentenceReading, buildAnkiSentenceText, protectAnkiEnglishWordGaps } from '../src/index.js';
 
 const token = (surface, base, reading) => ({ surface, base, ...(reading ? { reading } : {}) });
 
@@ -64,6 +64,58 @@ test('混合行：英语 lemma 目标词只高亮一次，拉丁词间空格保�
   assert.equal(result.matched, true);
   assert.equal(result.text, '君[きみ]は I <b>built</b> a home');
   assert.equal(result.text.match(/built/g)?.length, 1, '目标词不得重复');
+});
+
+test('英文词间空格可编码为 HTML 空隙，同时保留日文注音分隔空格', () => {
+  const mixed = buildAnkiSentenceText(
+    'I love 光 today',
+    [token('I', 'I'), token('love', 'love'), token('光', '光', 'ヒカリ'), token('today', 'today')],
+    '光',
+    { syntax: 'anki-furigana', wrap: 'b', encodeEnglishWordGaps: true }
+  );
+  assert.equal(mixed.text, 'I&nbsp;<wbr>love&nbsp;<wbr> <b>光[ひかり]</b>&nbsp;<wbr>today');
+
+  const japanese = buildAnkiSentenceText(
+    '私は 茄子が好きだ。',
+    [
+      token('私', '私', 'ワタシ'),
+      token('は', 'は'),
+      token('茄子', '茄子', 'ナス'),
+      token('が', 'が'),
+      token('好き', '好き', 'スキ'),
+      token('だ', 'だ'),
+      token('。', '。')
+    ],
+    '茄子',
+    { syntax: 'anki-furigana', wrap: 'b', encodeEnglishWordGaps: true }
+  );
+  assert.equal(japanese.text, '私[わたし]は <b>茄子[なす]</b>が 好き[すき]だ。');
+});
+
+test('行分隔符 `; ` 的可见空格：CJK 两侧也编码为 HTML 空隙，并保留日文注音分隔空格', () => {
+  const tokens = [token('泣いたり', '泣く', 'ナイタリ'), token('笑ったり', '笑う', 'ワラッタリ')];
+
+  assert.equal(protectAnkiEnglishWordGaps('泣いたり; 笑ったり'), '泣いたり;&nbsp;<wbr>笑ったり');
+  assert.equal(
+    buildAnkiSentenceText('泣いたり; 笑ったり', tokens, '笑う', { syntax: 'anki-furigana', wrap: 'b' }).text,
+    '泣いたり[ないたり]; <b>笑ったり[わらったり]</b>'
+  );
+  assert.equal(
+    buildAnkiSentenceText('泣いたり; 笑ったり', tokens, '笑う', {
+      syntax: 'anki-furigana',
+      wrap: 'b',
+      encodeEnglishWordGaps: true
+    }).text,
+    '泣いたり[ないたり];&nbsp;<wbr> <b>笑ったり[わらったり]</b>'
+  );
+  assert.equal(
+    buildAnkiSentenceText('泣いたり; 笑ったり', [tokens[0]], '泣く', {
+      syntax: 'anki-furigana',
+      wrap: 'b'
+    }).text,
+    '<b>泣いたり[ないたり]</b>; 笑ったり',
+    '末行没有 token 时，尾部分隔符也保留 `; ` 空格'
+  );
 });
 
 test('多 token 目标：连续 token 的 base 拼接命中时整段高亮（気になる）', () => {

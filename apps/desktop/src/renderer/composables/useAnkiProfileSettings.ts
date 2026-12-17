@@ -5,8 +5,10 @@ import {
   defaultTemplateForRole,
   getRoleSlots,
   getSentenceSlotCount,
+  isImageSlotAligned,
   materializeProfileTemplates,
   validateAnkiProfile,
+  withBuiltinWordAudioMapping,
   type AnkiCatalog,
   type AnkiCatalogModel,
   type AnkiDuplicatePolicy,
@@ -16,6 +18,7 @@ import {
 } from '@shared/types/ankiProfile.js';
 import { t } from '../i18n/index.js';
 import { apiErrorMessage, apiGet, apiPost } from '../utils/apiClient.js';
+import { withRequestTimeout } from '../utils/requestTimeout.js';
 
 const STORAGE_KEY = 'okashi.ankiProfiles.v1';
 
@@ -44,6 +47,8 @@ export interface AnkiFieldRow {
   defaultTemplate: string | null;
   extraKind: 'pos' | 'timestamp' | 'definition' | null;
   isExtra: boolean;
+  /** 可由用户显式设为图片角色；不自动推断，也不抢占其它角色或自动字段。 */
+  canMapAsImage: boolean;
 }
 
 export interface AnkiProfileSettingsController {
@@ -66,9 +71,11 @@ export interface AnkiProfileSettingsController {
   validationError: string;
   catalogError: string;
   connectionState: AnkiConnectionState;
+  imageSlotAligned: boolean;
   isLoading: boolean;
   syncAfterAdd: boolean;
   refresh: () => Promise<void>;
+  loadBuiltinProfiles: () => Promise<void>;
   selectProfile: (id: string) => void;
   handleModelChange: (name: string) => Promise<void>;
   handleDeckChange: (name: string) => void;
@@ -76,6 +83,7 @@ export interface AnkiProfileSettingsController {
   setDuplicatePolicy: (policy: AnkiDuplicatePolicy) => void;
   setDuplicateMatchField: (field: string) => void;
   updateFieldTemplate: (field: string, template: string) => void;
+  setImageFieldRole: (field: string, enabled: boolean) => void;
   setSyncAfterAdd: (value: boolean) => void;
   toPayloadExtras: () => {
     profile?: AnkiNoteTypeProfile;
@@ -132,6 +140,8 @@ function escapeRegExp(value: string): string {
  */
 export function draftProfileFromModel(modelName: string, fieldNames: string[], deckName: string): AnkiNoteTypeProfile {
   const used = new Set<string>();
+  const wordAudio = pickField(fieldNames, [/^(?:word|vocab(?:ulary)?|pronunciation)[ _-]?(?:audio|sound)$/], used);
+  if (wordAudio) used.add(wordAudio);
   const word = pickField(fieldNames, [/word|vocab|expression|kanji|単語|单词|語彙/], used) ?? fieldNames[0];
   if (word) used.add(word);
 
@@ -170,7 +180,8 @@ export function draftProfileFromModel(modelName: string, fieldNames: string[], d
       ...(wordReading ? { wordReading: { field: wordReading } } : {}),
       ...(sentence ? { sentence: { field: sentence } } : {}),
       ...(sentenceTranslation ? { sentenceTranslation: { field: sentenceTranslation } } : {}),
-      ...(sentenceAudio ? { sentenceAudio: { field: sentenceAudio } } : {})
+      ...(sentenceAudio ? { sentenceAudio: { field: sentenceAudio } } : {}),
+      ...(wordAudio && wordAudio !== word ? { wordAudio: { field: wordAudio } } : {})
     },
     highlight: { target: 'sentence', syntax: 'bold', wrap: 'b' },
     duplicate: { policy: 'skip' },
@@ -222,6 +233,10 @@ function roleInfoForField(
   return null;
 }
 
+function isAutomaticExtraField(profile: AnkiNoteTypeProfile, field: string): boolean {
+  return [profile.extras?.posField, profile.extras?.timestampField, profile.extras?.definitionField].includes(field);
+}
+
 export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): AnkiProfileSettingsController {
   const builtinProfiles = ref<AnkiNoteTypeProfile[]>([]);
   const customProfile = ref<AnkiNoteTypeProfile | null>(null);
@@ -233,10 +248,14 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
   const isLoading = ref(false);
   const syncAfterAdd = ref(false);
   let lastCatalogUrl = '';
+  let pendingBuiltinProfiles: Promise<void> | null = null;
 
   const activeProfile = computed<AnkiNoteTypeProfile | null>(() => {
     if (activeProfileId.value === 'custom') {
-      return customProfile.value;
+      const custom = customProfile.value;
+      return custom
+        ? builtinProfiles.value.reduce((profile, builtin) => withBuiltinWordAudioMapping(profile, builtin), custom)
+        : null;
     }
     return builtinProfiles.value.find((profile) => profile.id === activeProfileId.value) ?? null;
   });
@@ -263,6 +282,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     }
     return catalog.value ? 'connected' : 'disconnected';
   });
+  const imageSlotAligned = computed(() => (activeProfile.value ? isImageSlotAligned(activeProfile.value) : false));
   const fieldRows = computed<AnkiFieldRow[]>(() => {
     const profile = activeProfile.value;
     const templates = profile?.templates ?? {};
@@ -286,7 +306,8 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
         slotCount: info?.slotCount ?? 0,
         defaultTemplate: profile && role ? defaultTemplateForRole(profile, role) : null,
         extraKind,
-        isExtra: extraKind !== null
+        isExtra: extraKind !== null,
+        canMapAsImage: Boolean(profile) && extraKind === null && (role === null || role === 'image')
       };
     });
   });
@@ -336,6 +357,25 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     } catch {
       // 损坏的本地数据：保持默认，不阻断设置页。
     }
+  }
+
+  async function loadBuiltinProfiles(): Promise<void> {
+    if (builtinProfiles.value.length > 0) return;
+    if (!pendingBuiltinProfiles) {
+      const label = t('anki.profile.profilesRequest');
+      pendingBuiltinProfiles = withRequestTimeout(
+        apiGet<AnkiNoteTypeProfile[]>('/api/anki/profiles', label),
+        5_000,
+        label
+      )
+        .then((profiles) => {
+          builtinProfiles.value = profiles;
+        })
+        .finally(() => {
+          pendingBuiltinProfiles = null;
+        });
+    }
+    await pendingBuiltinProfiles;
   }
 
   let validationSeq = 0;
@@ -435,10 +475,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
         catalog.value = null;
         lastCatalogUrl = '';
       }
-      builtinProfiles.value = await apiGet<AnkiNoteTypeProfile[]>(
-        '/api/anki/profiles',
-        t('anki.profile.profilesRequest')
-      );
+      await loadBuiltinProfiles();
 
       // 旧 localStorage / 手填值可能指向已不存在的笔记类型：归一化到当前匹配的模型，
       // 避免 UI 把“笔记类型不在列表”误报成“字段无法读取”。
@@ -547,6 +584,57 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     void validateActive();
   }
 
+  function setImageFieldRole(field: string, enabled: boolean): void {
+    const target = field.trim();
+    if (!target) {
+      return;
+    }
+    const next = toCustomDraft(activeProfile.value);
+    const currentImageFields = getRoleSlots(next.roles.image);
+    const currentlyImage = currentImageFields.includes(target);
+    if (enabled === currentlyImage) {
+      return;
+    }
+    if (enabled) {
+      const owner = roleInfoForField(next, target);
+      if ((owner && owner.role !== 'image') || isAutomaticExtraField(next, target)) {
+        return;
+      }
+    }
+
+    const imageFields = enabled
+      ? [...currentImageFields, target]
+      : currentImageFields.filter((slot) => slot !== target);
+    const nextRoles = { ...next.roles };
+    if (imageFields.length === 0) {
+      delete nextRoles.image;
+    } else if (imageFields.length === 1) {
+      nextRoles.image = { field: imageFields[0] };
+    } else {
+      nextRoles.image = { fields: imageFields };
+    }
+    next.roles = nextRoles;
+
+    const nextTemplates = { ...(next.templates ?? {}) };
+    if (enabled) {
+      if (!Object.prototype.hasOwnProperty.call(nextTemplates, target)) {
+        nextTemplates[target] = '{image}';
+      }
+    } else if (nextTemplates[target]?.trim() === '{image}') {
+      delete nextTemplates[target];
+    }
+    if (Object.keys(nextTemplates).length > 0) {
+      next.templates = nextTemplates;
+    } else {
+      delete next.templates;
+    }
+
+    customProfile.value = next;
+    activeProfileId.value = 'custom';
+    persistProfiles();
+    void validateActive();
+  }
+
   function copyActiveToCustom(overwrite = false): boolean {
     const base = activeProfile.value;
     if (!base) {
@@ -630,9 +718,11 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     validationError,
     catalogError,
     connectionState,
+    imageSlotAligned,
     isLoading,
     syncAfterAdd,
     refresh,
+    loadBuiltinProfiles,
     selectProfile,
     handleModelChange,
     handleDeckChange,
@@ -640,6 +730,7 @@ export function useAnkiProfileSettings(options: UseAnkiProfileSettingsOptions): 
     setDuplicatePolicy,
     setDuplicateMatchField,
     updateFieldTemplate,
+    setImageFieldRole,
     setSyncAfterAdd,
     toPayloadExtras
   }) as unknown as AnkiProfileSettingsController;

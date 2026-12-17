@@ -46,7 +46,8 @@ export class EdgeTtsEngine implements TtsEngine {
     const data = await this.client.synthesize({
       text: req.text,
       voiceShortName: req.voiceId,
-      speed: req.speed
+      speed: req.speed,
+      ...(req.signal ? { signal: req.signal } : {})
     });
     return { data, mimeType: 'audio/mpeg' };
   }

@@ -8,7 +8,13 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyTimedLyricLines, isLyricText, isLyricToken, isSymbolPos } from '../src/index.js';
+import {
+  classifyTimedLyricLines,
+  findTokenTargetRanges,
+  isLyricText,
+  isLyricToken,
+  isSymbolPos
+} from '../src/index.js';
 
 test('isLyricText：假名/汉字/拉丁/数字均算歌词文字', () => {
   for (const text of ['愛', 'かわいい', 'コーヒー', 'LOVE', 'Ｂｕｂｅｅ', '１', '2025', '日々', '아일릿']) {
@@ -116,6 +122,59 @@ test('isLyricToken：真实歌词词条保留（含多语言与无词性占位�
   assert.equal(isLyricToken({ base: 'Bubee', pos: 'SL' }), true);
   // 两阶段入库的占位 token（pos=unknown）由调用方口径另行排除，不在此判定
   assert.equal(isLyricToken({ base: '嗤', pos: 'unknown' }), true);
+});
+
+test('findTokenTargetRanges：词典形命中活用形 token', () => {
+  const tokens = [
+    { surface: '彼', base: '彼' },
+    { surface: 'が', base: 'が' },
+    { surface: '掻き鳴らせ', base: '掻き鳴らす' }
+  ];
+
+  assert.deepEqual(findTokenTargetRanges(tokens, '掻き鳴らす'), [{ from: 2, to: 2 }]);
+});
+
+test('findTokenTargetRanges：连续多 token 的词典形拼接命中整段', () => {
+  const tokens = [
+    { surface: '彼', base: '彼' },
+    { surface: 'が', base: 'が' },
+    { surface: '気', base: '気' },
+    { surface: 'に', base: 'に' },
+    { surface: 'なる', base: 'なる' }
+  ];
+
+  assert.deepEqual(findTokenTargetRanges(tokens, '気になる'), [{ from: 2, to: 4 }]);
+});
+
+test('findTokenTargetRanges：词典形全部未命中时按表面形拼接兜底', () => {
+  const tokens = [
+    { surface: '走った', base: '走る' },
+    { surface: '。', base: '。' }
+  ];
+
+  assert.deepEqual(findTokenTargetRanges(tokens, '走った'), [{ from: 0, to: 0 }]);
+
+  const multiToken = [
+    { surface: '気', base: '別語' },
+    { surface: 'になる', base: '別語' }
+  ];
+  assert.deepEqual(findTokenTargetRanges(multiToken, '気になる'), [{ from: 0, to: 1 }]);
+});
+
+test('findTokenTargetRanges：重复出现全部返回，空目标与未命中返回空数组', () => {
+  const tokens = [
+    { surface: '猫', base: '猫' },
+    { surface: 'と', base: 'と' },
+    { surface: '猫', base: '猫' }
+  ];
+
+  assert.deepEqual(findTokenTargetRanges(tokens, '猫'), [
+    { from: 0, to: 0 },
+    { from: 2, to: 2 }
+  ]);
+  assert.deepEqual(findTokenTargetRanges(tokens, ''), []);
+  assert.deepEqual(findTokenTargetRanges(tokens, '犬'), []);
+  assert.deepEqual(findTokenTargetRanges([], '猫'), []);
 });
 
 test('classifyTimedLyricLines：日文正文与中文译文按时间戳分组', () => {
